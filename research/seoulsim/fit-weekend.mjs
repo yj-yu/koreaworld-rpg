@@ -6,6 +6,7 @@
 //
 //   node research/seoulsim/fit-weekend.mjs [--agents 40000] [--iters 60] [--write]
 // --write prints the best parameters as the new WEEKEND literal; copy it into citizen-sim.js.
+import { pathToFileURL } from 'node:url';
 import { loadInputs, world, synthesize, calibrate, calibrateWeekend, presenceAt, rngFor, WEEKEND_AWAY } from './engine.mjs';
 import { WEEKEND } from '../../scripts/lib/citizen-sim.mjs';
 
@@ -49,4 +50,4 @@ async function main() {
   console.log('best', JSON.stringify(bf));
   console.log('WEEKEND =', JSON.stringify(best));
 }
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

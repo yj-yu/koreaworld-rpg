@@ -5,6 +5,7 @@
 // thought. The brain is the rule brain, or a fake GPU server with a fixed latency to measure what pooling buys.
 //   node research/seoulsim/mind-bench.mjs [--population 5000000] [--players 300] [--view 30] [--hours 24] [--latency 0]
 //        [--concurrency 256] [--hot 20000]
+import { pathToFileURL } from 'node:url';
 import { MindService, PooledBrain } from './society/mind-service.mjs';
 import { RuleBrain } from './society/llm.mjs';
 import { rngFor } from './engine.mjs';
@@ -36,7 +37,7 @@ export async function bench(o = {}) {
   return { population: N, players, view, hours, latencyMs: lat, wallMs: wall, thoughtsPerSec: Math.round(thoughts / (wall / 1000)), meanActivePerHour: Math.round(rows.reduce((a, x) => a + x.active, 0) / hours), msPerHour: Math.round(wall / hours), ...st };
 }
 
-const isMain = process.argv[1] && new URL(import.meta.url).pathname === process.argv[1];
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? +argv[i + 1] : d; };
   console.log(JSON.stringify(await bench({ population: arg('--population', 5e6), players: arg('--players', 300), view: arg('--view', 30), hours: arg('--hours', 24), latency: arg('--latency', 0), concurrency: arg('--concurrency', 256), hot: arg('--hot', 20000) }), null, 1));

@@ -15545,5 +15545,7 @@
 "고속도로 휴게소": "Expressway rest area",
 "주유, 충전, 먹거리": "Fuel, charging, food",
 "연료 {p} %": "Fuel {p} %",
-"3 km 안에 보이는 주유소가 없어요. 큰길가 주유소 간판을 찾거나 지도에서 주유소를 검색해 보세요": "No gas station in sight within 3 km. Look for a station sign on a main road or search the map for one"
+"3 km 안에 보이는 주유소가 없어요. 큰길가 주유소 간판을 찾거나 지도에서 주유소를 검색해 보세요": "No gas station in sight within 3 km. Look for a station sign on a main road or search the map for one",
+"⛽ 연료 경고등이 켜졌어요. 남은 연료로 약 {km} km, 가까운 주유소에 들르세요(폰 지도에서 보여요)": "⛽ The fuel warning light is on. About {km} km left, stop at a nearby gas station (shown on the phone map)",
+"🔋 배터리가 10 % 아래예요. 남은 전기로 약 {km} km, 가까운 전기차 충전소에 들르세요(폰 지도에서 보여요)": "🔋 Battery below 10 %. About {km} km left, stop at a nearby EV charging station (shown on the phone map)"
 }

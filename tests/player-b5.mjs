@@ -1,4 +1,5 @@
 // 플레이어 성격 추정 모형(public/god/b5.js) 시험: 닫힌 해와 일치, 장면 열쇠 형식, 합성 플레이어 회복과 구간 보정.
+import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { estimate, ITEMS, ITEM, predict, T5, profiles } from '../public/god/b5.js';
@@ -21,7 +22,7 @@ const pr0 = predict(P, e0, { band: 1 }), pr1 = predict(P, e1, { band: 1 });
 ok(Math.abs(pr0.ls.m - pr0.ls.base) < 0.15, 'prior prediction ~ population');
 ok(pr1.lonely.m < pr0.lonely.m && pr1.ls.m > pr0.ls.m, 'E up -> lonely down, ls up');
 // 6) 합성 플레이어 회복과 80% 구간 적중 (research/player-b5/validate.mjs)
-const out = execFileSync('node', [new URL('../research/player-b5/validate.mjs', import.meta.url).pathname, '400'], { encoding: 'utf8' });
+const out = execFileSync(process.execPath, [fileURLToPath(new URL('../research/player-b5/validate.mjs', import.meta.url)), '400'], { encoding: 'utf8' });
 const row = name => out.split('\n').find(l => l.startsWith('| ' + name + ' |'))?.split('|').map(s => s.trim()).filter(Boolean);
 const items = row('문항 20개'); ok(items && items.slice(1, 6).every(v => +v > 0.7), 'items recovery > .7');
 for (const l of out.split('\n').filter(l => /^\| [^|-]/.test(l) && !l.startsWith('| 증거'))) { const cov = parseFloat(l.split('|').at(-3)); ok(cov >= 70 && cov <= 90, 'coverage ' + l); }

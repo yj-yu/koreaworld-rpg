@@ -1,9 +1,10 @@
 // 역, 시장, 주유소 주차장 드나듦의 명절 배율(traffic-ext/lot-gates.js lotDay): 명절 앞 사흘 시장 장보기, 주유소; 당일 시장 쉼; 연휴 KTX 역 붐빔
 // Run: node tests/lot-gates-holidays.mjs
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const W = new URL('..', import.meta.url).pathname;
-const { lotDay, LOT_EVE, LOT_DAY, LOT_HOL } = await import(W + 'public/traffic-ext/lot-gates.js');
+const W = fileURLToPath(new URL('..', import.meta.url));
+const { lotDay, LOT_EVE, LOT_DAY, LOT_HOL } = await import('../public/traffic-ext/lot-gates.js');
 const at = s => Date.parse(s + '+09:00');
 // 2027 설날 2월 7일(일), 연휴 2월 6~9일(대체공휴일 9일)
 assert.equal(lotDay('market', at('2027-02-04T12:00')), LOT_EVE.market, 'eve: market shopping');

@@ -8,6 +8,7 @@
 //     tests/regional-beach-walkers.mjs): Wednesday 14:00 at least 2 people within 80 m at each point and 10 at the two (before: 0 and 3,
 //     the whole area 1 and 3), the evening as before (3 or more at 20:00 at each), quiet at 23:00.
 // Run: node tests/regional-plates-day-walks.mjs (offline)
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -52,7 +53,7 @@ import * as M from '../public/npc/regional-crowd.js';
   assert.ok(M.promHourW(3, false, 1) === M.PROM_WD[3] && M.promHourW(14, true, 1) > M.promHourW(14, false, 1), 'night unchanged, weekends busier');
   const out = {};
   for (const [name, la, lo] of [['od0', 34.7432, 127.7600], ['od1', 34.74437, 127.76247]]) {
-    const r = spawnSync(process.execPath, [new URL('./regional-beach-walkers.mjs', import.meta.url).pathname, String(la), String(lo)], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./regional-beach-walkers.mjs', import.meta.url)), String(la), String(lo)], { encoding: 'utf8', maxBuffer: 1 << 26 });
     const m = /^RES (.*)$/m.exec(r.stdout);
     assert.ok(m, `${name}: ${(r.stderr || '').slice(-1500)}`);
     out[name] = JSON.parse(m[1]);

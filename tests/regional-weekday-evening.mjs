@@ -28,7 +28,7 @@ if (!process.argv[2]) {
   delete globalThis.__game;
   const out = {};
   for (const [name, la, lo] of [['Samsan-dong', 35.5380, 129.3395], ['Sangnam-dong', 35.2240, 128.6795]]) {
-    const r = spawnSync(process.execPath, [new URL(import.meta.url).pathname, String(la), String(lo)], { encoding: 'utf8', timeout: 900000 });
+    const r = spawnSync(process.execPath, [import.meta.filename, String(la), String(lo)], { encoding: 'utf8', timeout: 900000 });
     const line = (r.stdout || '').split('\n').find(l => l.startsWith('RES '));
     assert.ok(line, `${name}: ran (${(r.stderr || '').slice(-400)})`);
     const R = JSON.parse(line.slice(4));

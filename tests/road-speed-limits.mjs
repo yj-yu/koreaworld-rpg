@@ -16,7 +16,7 @@ import '../scripts/lib/han-river.mjs';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
 const ROOT = process.cwd();
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')), O = manifest.origin;
-globalThis.fetch = async url => { const u = String(url), s = u.startsWith('file:') ? '' : u.replace(/^\.?\//, ''), fp = u.startsWith('file:') ? new URL(u).pathname : path.join(ROOT, 'public', s); if (!s.includes('../') && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; } return { ok: false, status: 404 }; };
+globalThis.fetch = async url => { const u = String(url), s = u.startsWith('file:') ? '' : u.replace(/^\.?\//, ''), fp = u.startsWith('file:') ? new URL(u) : path.join(ROOT, 'public', s); if (!s.includes('../') && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; } return { ok: false, status: 404 }; };
 const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p }); await kr.readyP;
 const loaded = new Map(); let cc = 1;
 const streamer = { get committedCount() { return cc; }, *roadWaysAround(x, z, r) { const x0 = Math.floor((x - r) / CHUNK_SIZE), x1 = Math.floor((x + r) / CHUNK_SIZE), z0 = Math.floor((z - r) / CHUNK_SIZE), z1 = Math.floor((z + r) / CHUNK_SIZE); for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) yield* (loaded.get(tx + ',' + tz) || []); }, roadSegsAround: () => [] };
@@ -44,7 +44,7 @@ const town = [{ c: 1, w: 8, L: 500, mx: 0, mz: 0 }]; for (let i = 0; i < 40; i++
 edgeLimits(town); assert.equal(Math.round(town[0].vl * 3.6), 50, 'a road in town: 50');
 console.log('[PASS] 1. legal limits by road class and place');
 // 게임처럼 거리 교통(carjack/street-traffic.js flow)이 차 속도를 길 제한속도에 맞춘다
-globalThis.window = globalThis; globalThis.document = { baseURI: 'file://' + ROOT + '/public/' };
+globalThis.window = globalThis; globalThis.document = { baseURI: new URL('../public/', import.meta.url).href };
 const { createStreetTraffic } = await import('../public/carjack/street-traffic.js');
 const ST = createStreetTraffic(); globalThis.__game.traffic = T; globalThis.__game.st = st;
 const [la, lo] = [36.80, 127.17], X = (lo - O.lon) * O.kx, Z = (O.lat - la) * O.kz, ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE);

@@ -13,7 +13,7 @@ if (!process.argv[2]) {
   const { NIGHT_PED } = await import('../public/traffic-ext/nightlife.js');
   const out = {};
   for (const [name, la, lo] of [['Chungjang-ro', 35.1478, 126.9168], ['Dongseong-ro', 35.8680, 128.5970]]) {
-    const r = spawnSync(process.execPath, [new URL(import.meta.url).pathname, String(la), String(lo)], { encoding: 'utf8', timeout: 900000 });
+    const r = spawnSync(process.execPath, [import.meta.filename, String(la), String(lo)], { encoding: 'utf8', timeout: 900000 });
     const line = (r.stdout || '').split('\n').find(l => l.startsWith('RES '));
     assert.ok(line, `${name}: ran (${(r.stderr || '').slice(-400)})`);
     const R = JSON.parse(line.slice(4)), N = k => R[k].people, I = k => R[k].in80;

@@ -7,6 +7,7 @@
 // Usage:
 //   node scripts/asset-intake.mjs --event $GITHUB_EVENT_PATH --report report.md --out result.json [--write]
 //   node scripts/asset-intake.mjs --zip local.zip --author someone --report report.md [--write]   (local test)
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -84,7 +85,12 @@ async function main() {
       author ||= ev.issue?.user?.login || '';
       issue ||= ev.issue?.number;
       const urls = [...new Set(body.match(ATTACH_RE) || [])];
-      if (!urls.length) { out.skip = 'no zip attachment'; fs.writeFileSync(val('--out') || '/dev/null', JSON.stringify(out)); console.log('[asset-intake] no zip attachment, nothing to do'); return; }
+      if (!urls.length) {
+        out.skip = 'no zip attachment';
+        if (val('--out')) fs.writeFileSync(val('--out'), JSON.stringify(out));
+        console.log('[asset-intake] no zip attachment, nothing to do');
+        return;
+      }
       zipUrl = urls[urls.length - 1];
       zipBytes = await download(zipUrl);
     }
@@ -106,4 +112,4 @@ async function main() {
   console.log(md);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main().catch(e => { console.error(e); process.exit(1); });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(e => { console.error(e); process.exit(1); });

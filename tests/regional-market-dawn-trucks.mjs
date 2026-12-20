@@ -65,7 +65,7 @@ assert.equal(all.reduce((t, r) => t + r.parkOff, 0), 0, 'parked trucks stand in 
 console.log(`[PASS] 2. ${markets.length} market lots, 30 min: 05:30 ${res[5.5].reduce((t, r) => t + r.dawnMoves, 0)} dawn truck moves, 13:00 and 22:00 none shown; 0 seen appearing or vanishing, 0 overlaps`);
 
 // 3) runtime
-const rt = execFileSync(process.execPath, [new URL(import.meta.url).pathname, 'runtime'], { encoding: 'utf8', maxBuffer: 1 << 24 });
+const rt = execFileSync(process.execPath, [import.meta.filename, 'runtime'], { encoding: 'utf8', maxBuffer: 1 << 24 });
 const line = rt.split('\n').find(l => l.startsWith('[PASS] 3.')); assert.ok(line, rt.slice(-2000)); console.log(line);
 console.log('=== REGIONAL MARKET DAWN TRUCKS TESTS PASSED ===');
 

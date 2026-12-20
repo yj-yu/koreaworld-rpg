@@ -1,13 +1,14 @@
 // 광역시 사진 명소: 굽기 확인, 데이터(광역시마다 1~2곳, 그 도시 안), 판정(사진 모드에서만 한 번 도장, 전체 완성),
 // 화면(가까이 오면 알림 한 번, 사진 모드면 구도 틀, 도장 알림과 보상, 저장, 퀘스트 카드와 '다음 명소로'),
 // 영어 화면(public/i18n/i18n.js 를 vm 에서 페이지처럼 돌려 글 조각마다 한국어가 안 남는지)
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
 
 const root = new URL('../', import.meta.url);
-execFileSync(process.execPath, [new URL('scripts/bake-photo-spots.mjs', root).pathname, '--check'], { stdio: 'pipe' });
+execFileSync(process.execPath, [fileURLToPath(new URL('scripts/bake-photo-spots.mjs', root)), '--check'], { stdio: 'pipe' });
 const O = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root), 'utf8')).origin;
 const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 const { PHOTO_DATA } = await import('../public/journey/photo-data.js');

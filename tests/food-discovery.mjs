@@ -1,10 +1,11 @@
 // 광역시 시장,먹거리 골목 발견(public/journey/food-data.js) 검사: 굽기 일치(근거 없으면 굽기 실패), 데이터 모양, 영어 소개, 판정, 보상, 저장
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
-execFileSync(process.execPath, [new URL('scripts/bake-food-discovery.mjs', root).pathname, '--check'], { stdio: 'pipe' });
+execFileSync(process.execPath, [fileURLToPath(new URL('scripts/bake-food-discovery.mjs', root)), '--check'], { stdio: 'pipe' });
 const { FOOD_DATA } = await import('../public/journey/food-data.js');
 const { CITY_DATA } = await import('../public/journey/city-data.js');
 const { createCityCore } = await import('../public/journey/city-core.js');

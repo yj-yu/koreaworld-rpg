@@ -1,12 +1,13 @@
 // 도시 퀴즈: 사실 근거(도는 city-data full, 인구 순위는 korea-demography 2022, 시장은 food-data, 노선은 rail-data 정차역), 보기 3개 중 정답 하나,
 // 틀린 보기가 정답일 수 없음, 굽기 확인, 화면(배너 뒤 열림, 키 1/2/3 와 Esc, 20 s 넘김, 도시마다 한 번, 그만 보기와 다시 켜기, 보상), 영어 화면
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
 
 const root = new URL('../', import.meta.url);
-execFileSync(process.execPath, [new URL('scripts/bake-quiz.mjs', root).pathname, '--check'], { stdio: 'pipe' });
+execFileSync(process.execPath, [fileURLToPath(new URL('scripts/bake-quiz.mjs', root)), '--check'], { stdio: 'pipe' });
 const O = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root), 'utf8')).origin;
 const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 const { CITY_DATA } = await import('../public/journey/city-data.js');

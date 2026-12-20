@@ -5,11 +5,12 @@
 //    lakes, sea and land untouched; never raised; a non-bridge road over the stream turns it back to land at its height before the water pass;
 //    a wide river keeps its deeper DEM bed in the middle. 2. A real offline tile (WorldCover river, Ulsan Taehwa): no river cell at bank level.
 // Run: node tests/stream-channel.mjs
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const W = new URL('..', import.meta.url).pathname;
+const W = fileURLToPath(new URL('..', import.meta.url));
 const K = await import('../src/korea-stream.js');
 const { carveStreams, STREAM_DEPTH, STREAM_BANK_R } = K;
 assert.equal(STREAM_DEPTH, 3); assert.equal(STREAM_BANK_R, 30);

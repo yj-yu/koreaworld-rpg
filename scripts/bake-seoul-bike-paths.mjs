@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { decodeChunk, decodeTerrainTile } from '../src/chunk-decode.js';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'public/traffic-ext/bike-paths-seoul.json');
 const DIR = path.join(ROOT, 'public/chunks');
 const S = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/hangang-water.json'), 'utf8')).spine;

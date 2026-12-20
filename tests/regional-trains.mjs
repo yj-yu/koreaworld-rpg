@@ -13,9 +13,9 @@ import * as THREE from 'three';
 
 const ROOT = process.cwd(), PUB = path.join(ROOT, 'public') + '/';
 globalThis.window = globalThis;
-globalThis.document = { baseURI: 'file://' + PUB };
+globalThis.document = { baseURI: new URL('../public/', import.meta.url).href };
 globalThis.fetch = async url => {
-  const s = String(url).replace('file://' + PUB, '').replace(/^\.?\//, ''), fp = path.join(PUB, s);
+  const s = String(url).replace(document.baseURI, '').replace(/^\.?\//, ''), fp = path.join(PUB, s);
   if (!s.includes('://') && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
   return { ok: false, status: 404 };
 };

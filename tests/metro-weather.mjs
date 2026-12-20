@@ -4,10 +4,11 @@
 //  3. 실황 6~9월 그날 최고 33도 이상이면 폭염 배율, 10월이나 실황 아님, 최고 32도는 그대로;
 //  4. createMetroFlow가 쓴다(소스 확인).
 // Run: node tests/metro-weather.mjs
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const W = new URL('..', import.meta.url).pathname;
-const { metroWx, METRO_WX, metroOpen } = await import(W + 'public/npc/regional-crowd.js');
+const W = fileURLToPath(new URL('..', import.meta.url));
+const { metroWx, METRO_WX, metroOpen } = await import('../public/npc/regional-crowd.js');
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ~ ${b}`);
 
 near(metroWx(false, 12, null, 7), 1);
@@ -35,7 +36,7 @@ assert.match(src, /wx = metroWx\(ctx\.wkEnd, ctx\.h\)/, 'createMetroFlow uses me
 assert.match(src, /lt = w => Math\.max\(nyeMetro\(\), /); assert.match(src, /metroOpen\(ctx\.h, 'down', lt\('down'\)\)/); assert.match(src, /metroOpen\(ctx\.h, 'up', lt\('up'\)\)/);
 /* 12월 31일 밤 연장 운행 */
 assert.equal(metroOpen(1.5, 'down', 26.1), 1); assert.equal(metroOpen(2.2, 'down', 26.1), 0); assert.equal(metroOpen(1.5, 'down', 0), 0);
-{ const { nyeMetro } = await import(W + 'public/traffic-ext/nightlife.js'), T = Date.parse('2026-12-31T16:30:00Z'); assert.equal(nyeMetro(T), 26.1, '1/1 01:30 KST'); assert.equal(nyeMetro(Date.parse('2026-12-30T16:30:00Z')), 0); assert.equal(nyeMetro(Date.parse('2026-12-31T05:00:00Z')), 26.1); }
+{ const { nyeMetro } = await import('../public/traffic-ext/nightlife.js'), T = Date.parse('2026-12-31T16:30:00Z'); assert.equal(nyeMetro(T), 26.1, '1/1 01:30 KST'); assert.equal(nyeMetro(Date.parse('2026-12-30T16:30:00Z')), 0); assert.equal(nyeMetro(Date.parse('2026-12-31T05:00:00Z')), 26.1); }
 assert.match(src, /서울교통공사/, 'source cited');
 // 운행 시간: 새벽에는 닫힘, 막차 뒤 올라오는 사람만 0:45까지
 for (const h of [1, 2, 3, 4, 5]) { assert.equal(metroOpen(h, 'down'), 0, `down ${h}`); assert.equal(metroOpen(h, 'up'), 0, `up ${h}`); }

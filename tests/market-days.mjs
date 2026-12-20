@@ -1,5 +1,6 @@
 // 오일장: 굽기 확인(korea.json o5 와 같음), 장날 규칙(KST 날짜 끝자리, 뉴스 앱과 같음), 노점 배치(도로 가장자리 안쪽),
 // 화면(알림 하루 한 번, 장 서는 시각에 노점 InstancedMesh 3개, 멀어지거나 장이 끝나면 dispose, 오늘 장 카드), 영어 화면
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -7,7 +8,7 @@ import vm from 'node:vm';
 import * as THREE from 'three';
 
 const root = new URL('../', import.meta.url);
-execFileSync(process.execPath, [new URL('scripts/bake-market-days.mjs', root).pathname, '--check'], { stdio: 'pipe' });
+execFileSync(process.execPath, [fileURLToPath(new URL('scripts/bake-market-days.mjs', root)), '--check'], { stdio: 'pipe' });
 const KR = JSON.parse(readFileSync(new URL('public/data/news/korea.json', root), 'utf8'));
 const { MARKET_DATA } = await import('../public/journey/market-data.js');
 const { createMarketCore, kstDay, PROP_R, DROP_R } = await import('../public/journey/market-core.js');

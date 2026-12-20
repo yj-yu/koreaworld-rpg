@@ -4,7 +4,7 @@
 // 사용: python3 scripts/fetch-overture-turn-bans.py 다음 node scripts/build-turn-bans.mjs
 import fs from 'node:fs';
 import path from 'node:path';
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(import.meta.dirname, '..');
 const f = path.join(ROOT, 'public/data/turn-bans.json'), J = JSON.parse(fs.readFileSync(f, 'utf8'));
 if (!Array.isArray(J.s?.[0])) { console.log('[turn-bans] already packed'); process.exit(0); }
 const R = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).mapRoads;

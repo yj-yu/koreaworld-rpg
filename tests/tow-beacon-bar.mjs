@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const ROOT = process.cwd();
 globalThis.fetch = async u => { const b = fs.readFileSync(path.join(ROOT, 'public', String(u))); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
-const { loadTrafficPack, parkedGeometry } = await import(path.join(ROOT, 'src/fleet/models.js'));
+const { loadTrafficPack, parkedGeometry } = await import('../src/fleet/models.js');
 await loadTrafficPack('models/traffic-pack.fmb');
 const g = parkedGeometry('truck_1t', 'tow'), P = g.attributes.position, C = g.attributes.color, cls = {}, lens = [], dark = [];
 for (let i = 0; i < P.count; i++) {

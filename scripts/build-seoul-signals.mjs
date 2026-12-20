@@ -3,6 +3,7 @@
 // License / Provenance: Public data from Seoul Metropolitan Government (서울특별시 교통정보과 / 공공누리)
 // Usage: node scripts/build-seoul-signals.mjs [path/to/seoul_intersections.xlsx], then node scripts/build-osm-signal-gaps.mjs (OSM gap fill)
 
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -342,4 +343,4 @@ function build() {
   );
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) build();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) build();

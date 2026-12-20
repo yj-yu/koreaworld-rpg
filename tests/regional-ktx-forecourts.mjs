@@ -79,7 +79,7 @@ const cc2 = new ChunkCollider(); for (const c of near) cc2.setChunk(`${c.tx},${c
 function* ways(x, z) { const c = near.find(c => c.tx === Math.floor(x / CHUNK_SIZE) && c.tz === Math.floor(z / CHUNK_SIZE)); if (c) yield* c.roads; }
 const streamerOf = () => ({ root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, roadWaysAround: ways, korea: { buildChunk: async () => ({ signs: [] }) } });
 const fetch0 = globalThis.fetch;
-globalThis.fetch = async u => { const s = String(u); if (s.startsWith('file:')) { const f = new URL(s).pathname; return fs.existsSync(f) ? new Response(fs.readFileSync(f)) : new Response(null, { status: 404 }); } return new Response(null, { status: 404 }); };
+globalThis.fetch = async u => { const s = String(u); if (s.startsWith('file:')) { const f = new URL(s); return fs.existsSync(f) ? new Response(fs.readFileSync(f)) : new Response(null, { status: 404 }); } return new Response(null, { status: 404 }); };
 const H = () => 0;
 async function runtime(chunks) {
   const scene = new THREE.Scene(), layer = KF.create({ scene, streamer: streamerOf(), coll: cc2, isLowSpec: () => false, heightAt: H, manifest: { origin: O, chunks } });

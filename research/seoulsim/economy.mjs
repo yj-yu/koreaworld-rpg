@@ -8,6 +8,7 @@
 //
 // Usage: node research/seoulsim/economy.mjs [--agents 200000] [--seed 1] [--weeks 52] [--bake] [--out out/economy]
 
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, rngFor, loadInputs, world, synthesize, calibrate, assignDestinations } from './engine.mjs';
@@ -383,7 +384,7 @@ export function runScenarios(B, weeks = 52) {
 }
 
 // CLI ---------------------------------------------------------------------------------------------------------------------------------
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
   const agents = +arg('agents', 200000), seed = +arg('seed', 1), weeks = +arg('weeks', 52), out = arg('out', 'out/economy');

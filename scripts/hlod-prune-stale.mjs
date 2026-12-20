@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { decodeChunk, decodeHLOD, encodeHLOD } from '../src/chunk-format.js';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
 const CD = path.resolve(args.includes('--dir') ? args[args.indexOf('--dir') + 1] : path.join(ROOT, 'public/chunks'));
 const CHECK = args.includes('--check'), SAME_R = 0.6, SAME_DH = 0.15;

@@ -110,7 +110,7 @@ function simGap(row, cars) {
 }
 
 // 5) runtime
-const rt = execFileSync(process.execPath, [new URL(import.meta.url).pathname, 'runtime'], { encoding: 'utf8', maxBuffer: 1 << 24 });
+const rt = execFileSync(process.execPath, [import.meta.filename, 'runtime'], { encoding: 'utf8', maxBuffer: 1 << 24 });
 for (const l of rt.split('\n').filter(l => l.startsWith('[info]'))) console.log(l);
 const line = rt.split('\n').find(l => l.startsWith('[PASS] 5.')); assert.ok(line, rt.slice(-2000)); console.log(line);
 console.log('=== REGIONAL LOT BAY LINES TESTS PASSED ===');

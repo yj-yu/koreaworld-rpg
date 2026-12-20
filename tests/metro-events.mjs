@@ -1,9 +1,10 @@
 // 행사 가까운 도시철도 출입구: news.js 소식의 행사 인파(crowd)만큼 드나드는 사람이 늘어남(도시 전체 배율 e.city는 빼고, METRO_EV 캡).
 // Run: node tests/metro-events.mjs
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const W = new URL('..', import.meta.url).pathname;
-const { createMetroFlow, metroEvent, METRO_EV } = await import(W + 'public/npc/regional-crowd.js');
+const W = fileURLToPath(new URL('..', import.meta.url));
+const { createMetroFlow, metroEvent, METRO_EV } = await import('../public/npc/regional-crowd.js');
 
 // 1) metroEvent: 소식 없으면 1, 배율 그대로, 캡, 1 아래(도시 배율이 줄여도)는 1
 {
@@ -28,19 +29,19 @@ const src = fs.readFileSync(W + 'public/news/news.js', 'utf8');
 assert.match(src, /const crowd = \(x, z, ev\) =>/); assert.match(src, /if \(e\.city && !ev && /);
 console.log(`metro events OK: up ${base} -> ${ev} in 5 min at an event`);
 // 4) 버스 정류장 줄: 행사 배율이면 더 길게(WAIT_MAX까지)
-{ const { waitTarget, WAIT_MAX, evCrowd } = await import(W + 'public/npc/regional-crowd.js');
+{ const { waitTarget, WAIT_MAX, evCrowd } = await import('../public/npc/regional-crowd.js');
   let a = 0, b = 0; for (let hk = 0; hk < 200; hk++) { a += waitTarget(21, hk * 7919, true); b += waitTarget(21, hk * 7919, true, 2.5); assert.ok(waitTarget(21, hk * 7919, true, 9) <= WAIT_MAX); }
   assert.ok(b > a * 1.5, `shelter lines at an event ${b} vs ${a}`); assert.equal(evCrowd(0, 0, { crowd: () => 2 }), 2);
   assert.match(fs.readFileSync(W + 'public/npc/regional-crowd.js', 'utf8'), /waitTarget\(h, q\.hk, !!ctx\.we, evCrowd\(q\.x, q\.z\)\)/); console.log('shelter lines OK', a, b); }
 // 5) 택시: 행사 가까이 택시 몫과 승강장 손님(taxi-demand.js), 걷는 사람 무게 w는 그대로
-{ const { createTaxiDemand, eventW, EVENT_TAXI, EVENT_RANK } = await import(W + 'public/traffic-ext/taxi-demand.js');
+{ const { createTaxiDemand, eventW, EVENT_TAXI, EVENT_RANK } = await import('../public/traffic-ext/taxi-demand.js');
   const TD = createTaxiDemand((la, lo) => [lo * 1e3, -la * 1e3]);
   const prev = globalThis.__game; globalThis.__game = {};
   const a = TD.at(0, 0, 15); globalThis.__game = { news: { crowd: () => 2.5 } }; const b = TD.at(0, 0, 15); globalThis.__game = prev;
   assert.equal(a.taxi, 0); assert.equal(b.taxi, EVENT_TAXI); assert.equal(b.rank, EVENT_RANK); assert.equal(b.w, a.w); assert.equal(b.why, 'event');
   assert.equal(eventW(0, 0, { crowd: () => 1.75 }), .5); assert.equal(eventW(0, 0, { crowd: () => .7 }), 0); console.log('event taxis OK'); }
 // 6) 가게 안 손님: 행사 가까이 치킨, 호프 붐빔(crowd.event, eventMul), city-interact가 들어간 자리 소식 배율로 곱함
-{ const { eventMul } = await import(W + 'public/lib/shop-hours.js'), J = JSON.parse(fs.readFileSync(W + 'public/data/city-interact.json', 'utf8'));
+{ const { eventMul } = await import('../public/lib/shop-hours.js'), J = JSON.parse(fs.readFileSync(W + 'public/data/city-interact.json', 'utf8'));
   assert.equal(eventMul('chicken', J.crowd, 2.6), 1.6); assert.equal(eventMul('chicken', J.crowd, 1.4), 1.2); assert.equal(eventMul('bank', J.crowd, 3), 1); assert.equal(eventMul('pub', J.crowd, undefined), 1); assert.equal(eventMul('pub', J.crowd, .8), 1);
   assert.match(fs.readFileSync(W + 'public/interact/city-interact.js', 'utf8'), /\* eventMul\(J\.crowd\?\.event\?\.\[c\.sk\] \? c\.sk : kind, J\.crowd, \(window\.__game \|\| g\)\.news\?\.crowd\?\.\(ent\.x, ent\.z, 1\)\)/);
   for (const k of Object.keys(J.crowd.event)) if (k !== 'note') assert.ok(J.rooms[k] || Object.values(J.rooms).includes(k), 'enterable kind ' + k); console.log('event shops OK'); }

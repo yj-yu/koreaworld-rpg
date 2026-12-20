@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ROOF_PALETTE, CHUNK_SIZE, rnd } from '../src/chunk-format.js';
@@ -58,7 +59,7 @@ globalThis.postMessage = (...a) => globalThis.self.postMessage(...a);
 globalThis.fetch = async () => ({ json: async () => ({ circles: [] }) });
 const handlers = [];
 try {
-  for (const url of [new URL('../src/chunk-worker.js', import.meta.url).href, 'file://' + path.join(tmp, 'src/chunk-worker.js')]) {
+  for (const url of [new URL('../src/chunk-worker.js', import.meta.url).href, pathToFileURL(path.join(tmp, 'src/chunk-worker.js')).href]) {
     await import(url);
     const h = self.onmessage, ready = new Promise(r => { rr = r; });
     h({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES, roofPalette: ROOF_PALETTE } });

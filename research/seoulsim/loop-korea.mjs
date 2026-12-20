@@ -19,6 +19,7 @@
 //
 // Deterministic for a fixed seed. Writes out/loop/loop-korea-<seed>.json and docs/research/LOOP-KOREA.md.
 //   node research/seoulsim/loop-korea.mjs [--years 6] [--agents 100000] [--sample 3000] [--seed 1] [--no-doc]
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, rngFor } from './engine.mjs';
@@ -193,7 +194,7 @@ ${L.years.length > 1 ? last.news.map(t => '- ' + t).join('\n') : ''}
 `;
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
   const L = await runLoopKorea({ years: +arg('--years', 6), agents: +arg('--agents', 100000), sample: +arg('--sample', 3000), seed: +arg('--seed', 1) });

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 시장 아케이드 지붕(망원시장, 광장시장 거리 모델)의 아랫면이 다시 검은 판이 되지 않는지 본다.
 // 높이 4 m 위에서 아래를 보는 어두운 면(밝기 0.5 미만)이 150 m2를 넘으면 실패 (scripts/patches/arcade-roof-underside.mjs).
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -9,7 +10,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 for (const id of ['mangwon-street', 'gwangjang-street']) {
-  const doc = await io.read(new URL(`../public/models/heroes/${id}.glb`, import.meta.url).pathname);
+  const doc = await io.read(fileURLToPath(new URL(`../public/models/heroes/${id}.glb`, import.meta.url)));
   let dark = 0, lit = 0;
   for (const node of doc.getRoot().listNodes()) {
     const mesh = node.getMesh(); if (!mesh) continue;

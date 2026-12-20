@@ -99,7 +99,7 @@ const CF = rj('public/traffic-ext/car-free.json'), CFM = rj('public/traffic-ext/
   // metro-entrances.js with the file and without
   const ent = async withMall => {
     const scene = new THREE.Scene(), prev = globalThis.document, pf = globalThis.fetch;
-    globalThis.document = { baseURI: 'file://' + ROOT + '/public/' };
+    globalThis.document = { baseURI: new URL('../public/', import.meta.url).href };
     globalThis.fetch = async u => { const s = String(u); if (s.endsWith('regional-metro.json')) return { ok: true, json: async () => RM }; if (s.endsWith('subway-meta.json')) return { ok: true, json: async () => rj('public/data/subway-meta.json') }; if (s.endsWith('mall-exits.json')) return withMall ? { ok: true, json: async () => ME } : { ok: false, status: 404, json: async () => null }; return { ok: false, status: 404 }; };
     const { createMetroEntrances } = await import('../public/props-ext/metro-entrances.js');
     const me = createMetroEntrances({ THREE }, scene, () => 0);

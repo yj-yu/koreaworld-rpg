@@ -158,9 +158,9 @@ async function run(X, Z, secs, hour, rail) {
     if (pin(mx + nx, mz + nz)) { nx = -nx; nz = -nz; }
     assert.ok(nx > 0.7, `the Iksan front faces east (normal ${nx.toFixed(2)},${nz.toFixed(2)})`);
     H.front = [mx, mz, nx, nz]; }
-  globalThis.window = globalThis; globalThis.document = { baseURI: 'file://' + path.join(ROOT, 'public') + '/' };
+  globalThis.window = globalThis; globalThis.document = { baseURI: new URL('../public/', import.meta.url).href };
   const f0 = globalThis.fetch;
-  globalThis.fetch = async url => { const s = String(url).replace('file://' + path.join(ROOT, 'public') + '/', '').replace(/^\.?\//, ''), fp = path.join(ROOT, 'public', s); if (!s.includes('://') && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; } return { ok: false, status: 404 }; };
+  globalThis.fetch = async url => { const s = String(url).replace(document.baseURI, '').replace(/^\.?\//, ''), fp = path.join(ROOT, 'public', s); if (!s.includes('://') && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; } return { ok: false, status: 404 }; };
   globalThis.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 0); globalThis.cancelAnimationFrame = id => clearTimeout(id); globalThis.__game = { env: { tod: 'noon' } };
   const { createRailways } = await import('../public/props-ext/railways.js'), sc = new THREE.Scene(), rw = createRailways({ THREE }, sc, () => 40);
   assert.equal(rw.version, 0, 'version 0 before the first build');

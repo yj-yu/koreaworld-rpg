@@ -6,13 +6,14 @@
 //     outdoor people and a crowd multiplier like Seoul streets, and Seoul cells are never overwritten;
 //  2. npc.js wiring: regional capacity loading, peak-hour reference, regional per-chunk ceiling, countInView().
 // Run: node tests/korea-regional-citizens.mjs
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 
-const W = new URL('..', import.meta.url).pathname;
-const { decodeKCapTile } = await import(W + 'public/npc/regional-crowd.js');
-const { createCitizenDensity, crowdMix } = await import(W + 'public/npc/citizen-density.js');
+const W = fileURLToPath(new URL('..', import.meta.url));
+const { decodeKCapTile } = await import('../public/npc/regional-crowd.js');
+const { createCitizenDensity, crowdMix } = await import('../public/npc/citizen-density.js');
 const O = JSON.parse(fs.readFileSync(W + 'public/chunks/manifest.json', 'utf8')).origin;
 const cap = fs.readFileSync(W + 'public/data/citizens/capacity.bin'), curves = JSON.parse(fs.readFileSync(W + 'public/data/citizens/curves.json', 'utf8'));
 const dens = createCitizenDensity(cap.buffer.slice(cap.byteOffset, cap.byteOffset + cap.byteLength), curves);

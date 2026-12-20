@@ -13,7 +13,7 @@ import path from 'node:path';
 import { PNG } from 'pngjs';
 import { encodeDemPatches, decodeDemPatches, patchHeight, PATCH_R, PATCH_CELL, PATCH_FEATHER } from '../src/dem-patches.js';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(import.meta.dirname, '..');
 const rd = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const man = JSON.parse(rd('public/chunks/manifest.json')), O = man.origin, xz = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 

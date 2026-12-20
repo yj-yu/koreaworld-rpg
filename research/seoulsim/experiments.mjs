@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Reproduces docs/research/RESULTS.md: baseline with validation, calibration ablation, remote work counterfactual,
 // and agent count convergence. Usage: node research/seoulsim/experiments.mjs [--out out/seoulsim-exp] [--agents 200000]
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { main, parseArgs } from './run.mjs';
@@ -9,7 +10,7 @@ import { weekendFit } from './fit-weekend.mjs';
 
 const argv = process.argv.slice(2), get = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
 const OUT = get('--out', 'out/seoulsim-exp'), N = +get('--agents', 200000), DAYS = 7, SEEDS = '1,2,3';
-const DOC = path.join(path.dirname(new URL(import.meta.url).pathname), '../../docs/research/RESULTS.md');
+const DOC = fileURLToPath(new URL('../../docs/research/RESULTS.md', import.meta.url));
 const go = async (name, extra) => (await main(parseArgs(['--agents', String(N), '--days', String(DAYS), '--seeds', SEEDS, '--quiet', '--out', path.join(OUT, name), ...extra])));
 
 const base = await go('baseline', ['--live', '500', '--society', '300', '--society-days', '3']);

@@ -6,6 +6,7 @@
 //   node research/seoulsim/korea-run.mjs --agents 100000 --seeds 1 --years 10 --out out/korea-small
 //   npm run sim:korea                                                  (also rewrites docs/research/KOREA-DEMOGRAPHY.md
 //                                                                       and public/data/korea-demography.json)
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -147,4 +148,4 @@ export async function main(a) {
   return { res, rows, game };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main(parseArgs(process.argv.slice(2)));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(parseArgs(process.argv.slice(2)));

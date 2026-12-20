@@ -1,5 +1,6 @@
 // The mapped station replaces one Korea tile building. Its two covered
 // approaches must stay open even though the station itself is closed.
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -17,7 +18,7 @@ assert.ok(meta?.glb && hero?.kr && hero.est && meta.approxDims, 'keep the local 
 assert.ok(Math.abs(world.landmarkDemY[id] - 96.46) < .2, 'station center DEM');
 const ex = heroLandmarkExclusion(hero, lon => (lon-o.lon)*o.kx, lat => (o.lat-lat)*o.kz);
 const buildings = JSON.parse(execFileSync(process.execPath, [
-  new URL('../scripts/palaces/dump-korea-buildings.mjs', import.meta.url).pathname,
+  fileURLToPath(new URL('../scripts/palaces/dump-korea-buildings.mjs', import.meta.url)),
   ...[ex.x-60, ex.z-60, ex.x+60, ex.z+60].map(String)
 ]));
 const local = ({ pts }) => {
@@ -39,7 +40,7 @@ assert.ok(shell.every(([x,z]) => Math.abs(Math.abs(x)-11.5) < .8 && Math.abs(Mat
   'the roof must follow the old station footprint');
 
 const buf = read(meta.glb);
-const fp = new URL('../contributions/assets/' + id + '.json', import.meta.url).pathname;
+const fp = fileURLToPath(new URL('../contributions/assets/' + id + '.json', import.meta.url));
 assert.deepEqual(checkManifest(fp, JSON.parse(readFileSync(fp))).errors, []);
 const { scene } = await new GLTFLoader()
   .parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset+buf.byteLength), '');

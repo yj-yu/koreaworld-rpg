@@ -7,7 +7,7 @@
 //   npm run sim -- --agents 200000 --days 1 --seeds 1 --export-network --out out/population
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { daySchedule, ACT } from '../../scripts/lib/citizen-sim.mjs';
 import { loadInputs } from '../seoulsim/engine.mjs';
 import { runSociety, snowball } from '../seoulsim/society/index.mjs';
@@ -40,7 +40,7 @@ export async function snapshot() {
   return files;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = await snapshot(), check = process.argv.includes('--check'); let bad = 0;
   fs.mkdirSync(DIR, { recursive: true });
   for (const [f, s] of Object.entries(files)) {

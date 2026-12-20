@@ -19,6 +19,7 @@
 // Everything is deterministic for a fixed seed. Writes out/loop/loop-<seed>.json and docs/research/LOOP.md.
 //
 //   node research/seoulsim/loop.mjs [--years 5] [--agents 60000] [--society 200] [--seed 1] [--no-doc]
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, loadInputs, simulate, buildNetwork, rngFor, ROLE_NAMES } from './engine.mjs';
@@ -140,7 +141,7 @@ ${L.years.length > 1 ? L.years[L.years.length - 1].news.map(t => '- ' + t).join(
 `;
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
   const L = await runLoop({ years: +arg('--years', 5), agents: +arg('--agents', 60000), society: +arg('--society', 200), seed: +arg('--seed', 1), brain: brainFrom({ brain: arg('--brain', 'rule'), endpoint: arg('--endpoint'), model: arg('--model'), record: arg('--record'), replay: arg('--replay'), kinds: arg('--kinds')?.split(',') }) });

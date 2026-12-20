@@ -32,7 +32,7 @@ if (process.argv.length < 4) {
     if (sampled && city !== 'busan') continue;
     let line = null;
     for (const [la, lo] of cands) {
-      const r = spawnSync(process.execPath, [new URL(import.meta.url).pathname, String(la), String(lo)], { encoding: 'utf8', maxBuffer: 1 << 24 });
+      const r = spawnSync(process.execPath, [import.meta.filename, String(la), String(lo)], { encoding: 'utf8', maxBuffer: 1 << 24 });
       if (r.status === 3) { console.log(`[info] ${city} ${la},${lo}: no zone (no arterial near the site)`); continue; }
       if (r.status) { console.error(r.stdout.slice(-3000), r.stderr.slice(-3000)); throw new Error(`${city} ${la},${lo}: exit ${r.status}`); }
       line = `${la},${lo} ` + r.stdout.split('\n').find(l => l.startsWith('[result]')).slice(9); break;

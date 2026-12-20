@@ -4,6 +4,7 @@
 // manifest place, added at boot) broke every camera-less scene raycast in Seoul and the regions alike. Every Sprite in the game (labels, chat bubbles,
 // glows, smoke, the news marker) is display-only and carries a no-op raycast, like the batched meshes (shell-pool, arch-instancing, landmarks).
 // Run: node tests/sprite-raycast.mjs
+import { dirname } from 'node:path';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import * as THREE from 'three';
@@ -59,7 +60,7 @@ assert.throws(() => new THREE.Raycaster(new THREE.Vector3(0, 5, 0), new THREE.Ve
 // 2. every Sprite construction in src/ and public/ (bundled and lazy modules) marks its sprite display-only: per file, as many no-op raycasts as Sprite constructions
 const files = [];
 const walk = d => { for (const n of readdirSync(d)) { const p = d + '/' + n; if (n === 'node_modules' || n === 'vendor' || n === 'chunks' || n === 'korea' || n === 'data' || n === 'models') continue; const st = statSync(p); if (st.isDirectory()) walk(p); else if (/\.(m?js)$/.test(n) && !/\.min\.js$/.test(n)) files.push(p); } };
-const root = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const root = dirname(import.meta.dirname);
 walk(root + '/src'); walk(root + '/public');
 let sites = 0;
 for (const f of files) {

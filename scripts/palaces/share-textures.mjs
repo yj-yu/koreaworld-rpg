@@ -8,7 +8,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 
-const DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../public/models/heroes');
+const DIR = path.resolve(import.meta.dirname, '../../public/models/heroes');
 const TEX = path.join(DIR, 'tex');
 const SHARED = new Set(['palace-atlas', 'palace-giwa', 'hanyang-wall-stone', 'church-atlas']);
 const check = process.argv.includes('--check');

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { decodeChunk } from '../src/chunk-format.js';
 import { setSeoulDistrictBoundaries, detectSeoulDistrict } from '../src/districts.js';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(import.meta.dirname, '..');
 setSeoulDistrictBoundaries(JSON.parse(fs.readFileSync(path.join(root, 'public/data/seoul-district-boundaries.json'), 'utf8')));
 const dir = path.join(root, 'public/chunks');
 const O = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).origin; // main.js detectDistrictName과 동일 원점

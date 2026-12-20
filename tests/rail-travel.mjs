@@ -1,10 +1,11 @@
 // 지방 철도 여행 카드,철도 여행자 도장(public/journey/rail-*.js) 검사: 굽기 일치, 시간표, 여행 판정, 도장, UI 한 바퀴
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
-execFileSync(process.execPath, [new URL('scripts/bake-rail-travel.mjs', root).pathname, '--check'], { stdio: 'pipe' });
+execFileSync(process.execPath, [fileURLToPath(new URL('scripts/bake-rail-travel.mjs', root)), '--check'], { stdio: 'pipe' });
 const { RAIL_DATA } = await import('../public/journey/rail-data.js');
 const { createRailCore, STAMP_R } = await import('../public/journey/rail-core.js');
 const rail = JSON.parse(readFileSync(new URL('research/nationsim/data/regional_rail.json', root), 'utf8'));

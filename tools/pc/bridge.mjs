@@ -117,13 +117,9 @@ export async function exportJourney(input) {
   checkHeader(input);
   const { schema, world, journey, ...unknown } = input;
   if (Object.keys(unknown).length) throw Error('unsupported journey envelope');
+  // Check the original record before encoding can omit fields. Import uses
+  // the same check on the decoder's report, including nested fields.
   const valid = known(validate(journey));
-  // The game fills optional defaults while reading. Never silently strip
-  // new fields added by an editor when writing back an older web format.
-  for (const [before, after] of [[journey.trips, valid.trips], [journey.tour, valid.tour],
-    [journey.tour?.active, valid.tour?.active]]) {
-    if (before && Object.keys(before).some(k => !Object.hasOwn(after, k))) throw Error('unsupported nested journey fields');
-  }
   const code = await encode(valid);
   await decode(code); // Also enforce the web reader's size limits.
   return code;

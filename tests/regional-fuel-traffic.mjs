@@ -150,7 +150,7 @@ function sim(hour, mins, standCar, cb = 0b010101) {
   for (const [nm, la, lo] of [['dongdaegu', 35.8796, 128.6286], ['seomyeon', 35.1577, 129.0597]]) {
     let line = null;
     for (const [a, b] of pick(la, lo, 6)) {
-      const r = spawnSync(process.execPath, [new URL(import.meta.url).pathname, 'runtime', String(a), String(b)], { encoding: 'utf8', maxBuffer: 1 << 24 });
+      const r = spawnSync(process.execPath, [import.meta.filename, 'runtime', String(a), String(b)], { encoding: 'utf8', maxBuffer: 1 << 24 });
       if (r.status === 3) { console.log(`[info] ${nm} ${a.toFixed(5)},${b.toFixed(5)}: ${r.stdout.trim().split('\n').at(-1)}`); continue; }
       assert.equal(r.status, 0, r.stdout.slice(-2000) + r.stderr.slice(-2000));
       line = r.stdout.split('\n').find(l => l.startsWith('[result]')).slice(9); break;

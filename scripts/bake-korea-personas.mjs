@@ -5,6 +5,7 @@
 // 정적 자료라 매 프레임 비용이 없고, 받는 조각 수에 상한이 있다(npc-sim.js PS_MAX).
 // 자료: nvidia/Nemotron-Personas-Korea, CC BY 4.0 (색인에 출처, 리비전, 라이선스를 적는다)
 //   node scripts/bake-korea-personas.mjs --input /tmp/npk-korea.jsonl [--per 300] [--check]
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import { auditRecordJoints } from './import-nemotron-personas.mjs';
 
@@ -53,7 +54,7 @@ export function bake(rows, units, { per = 300, meta = {} } = {}) {
   return { index, shards };
 }
 
-if (process.argv[1] && new URL('file://' + process.argv[1]).href === import.meta.url) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const inp = arg('input'); if (!inp) { console.error('usage: --input <jsonl> [--per 300] [--check]'); process.exit(2); }
   const lines = fs.readFileSync(inp, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
   const meta = lines[0]?._meta || {}, rows = lines.filter(r => !r._meta);

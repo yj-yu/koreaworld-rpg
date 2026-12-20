@@ -10,7 +10,7 @@ import path from 'node:path';
 
 const from = process.argv[process.argv.indexOf('--from') + 1];
 if (!from || from.startsWith('--')) throw new Error('--from <원본 GLB 폴더> 필요');
-const OUT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../public/models');
+const OUT = path.resolve(import.meta.dirname, '../public/models');
 
 function read(file) {
   const b = Buffer.from(fs.readFileSync(file));

@@ -15,6 +15,7 @@
 // 95% interval over seeds), per seed metrics-<seed>.json, presence-<seed>.csv, od-<seed>.csv, contacts-<seed>.csv,
 // optional edges-<seed>.csv and agents-<seed>.csv (--export-network), live-<seed>.json (--live),
 // society-<seed>.json (--society: AI society tier, research/seoulsim/society), REPORT.md.
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -175,4 +176,4 @@ Inputs and their SHA-256 are in manifest.json. Methods: docs/research/SEOULSIM-O
 `;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main(parseArgs(process.argv.slice(2))).catch(e => { console.error(e); process.exit(1); });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(parseArgs(process.argv.slice(2))).catch(e => { console.error(e); process.exit(1); });

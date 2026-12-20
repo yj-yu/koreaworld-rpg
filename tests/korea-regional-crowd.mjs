@@ -6,13 +6,14 @@
 // hours draws a bigger crowd; npc.js is wired to it. On-screen counts need the browser (gpu-a): npc.js needs the game's sidewalk,
 // building and road indexes, so this test measures the crowd scale and the people-in-view cap it sets.
 // Run: node tests/korea-regional-crowd.mjs
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const W = new URL('..', import.meta.url).pathname;
-const RC = await import(W + 'public/npc/regional-crowd.js');
-const { MARKET_DATA } = await import(W + 'public/journey/market-data.js');
+const W = fileURLToPath(new URL('..', import.meta.url));
+const RC = await import('../public/npc/regional-crowd.js');
+const { MARKET_DATA } = await import('../public/journey/market-data.js');
 const manifest = JSON.parse(fs.readFileSync(W + 'public/chunks/manifest.json', 'utf8'));
 const O = manifest.origin, toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 
@@ -21,7 +22,7 @@ const O = manifest.origin, toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat
   const d = JSON.parse(fs.readFileSync(W + 'public/data/news/pulse.json', 'utf8')).dep;
   const s = d.map((_, h) => 0.25 * d[(h + 23) % 24] + 0.5 * d[h] + 0.25 * d[(h + 1) % 24]), m = Math.max(...s);
   s.forEach((v, h) => assert.ok(Math.abs(Math.max(0.04, v / m) - RC.PED_SHARE[h]) < 0.006, `PED_SHARE[${h}] ${RC.PED_SHARE[h]} vs pulse.json ${(v / m).toFixed(3)}`));
-  const R = await import(W + 'public/traffic-ext/regional.js'), am = a => [6, 7, 8, 9].reduce((b, h) => (a[h] > a[b] ? h : b), 6), pm = a => [16, 17, 18, 19, 20].reduce((b, h) => (a[h] > a[b] ? h : b), 16);
+  const R = await import('../public/traffic-ext/regional.js'), am = a => [6, 7, 8, 9].reduce((b, h) => (a[h] > a[b] ? h : b), 6), pm = a => [16, 17, 18, 19, 20].reduce((b, h) => (a[h] > a[b] ? h : b), 16);
   console.log(`[info] peaks: people ${am(RC.PED_SHARE)} h and ${pm(RC.PED_SHARE)} h, traffic ${am(R.RUSH_SHARE)} h and ${pm(R.RUSH_SHARE)} h`);
   assert.ok(Math.abs(am(RC.PED_SHARE) - am(R.RUSH_SHARE)) <= 1 && pm(RC.PED_SHARE) === pm(R.RUSH_SHARE), 'people and traffic peak together');
   console.log('[PASS] 0. hourly people curve matches the repo departures and the traffic rush peaks');
@@ -29,7 +30,7 @@ const O = manifest.origin, toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat
 
 // 1) Seomyeon and Dongseong-ro: regional, busy at 12 and 18, near empty at 03
 globalThis.fetch = async url => { const s = String(url).replace(/^\.?\//, ''), fp = path.join(W, 'public', s); if (!s.includes('://') && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; } return { ok: false }; };
-const { createKoreaStreamer } = await import(W + 'src/korea-stream.js');
+const { createKoreaStreamer } = await import('../src/korea-stream.js');
 const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p }); await kr.readyP;
 const C = RC.createRegionalCrowd(MARKET_DATA, toXZ), CROWD_MAX = 40;
 for (const [name, la, lo] of [['Seomyeon', 35.1578, 129.0597], ['Dongseong-ro', 35.8695, 128.5960]]) {

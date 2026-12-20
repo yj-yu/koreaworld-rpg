@@ -972,8 +972,8 @@ async function main() {
   //   워커 팔레트,유리 판정을 바꾸면 이 컴파일러 없이 node scripts/recolor-hlod.mjs 만 다시 돌리면 됨
   // 그 전에 h≥40m 건물을 블록으로 덧붙인다(청크당 상위 8동만이면 고층 단지가 Mid→HLOD 전환에서 듬성해짐, C30 측정).
   //   순서 고정: hlod-add-tall.mjs(블록 추가, 크기 바뀜) → recolor-hlod.mjs(색만). manifest의 hlod 크기는 아래에서 최종 파일로 잰다.
-  execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'hlod-add-tall.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
-  execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'recolor-hlod.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(import.meta.dirname, 'hlod-add-tall.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(import.meta.dirname, 'recolor-hlod.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
   const hlodFinalBytes = fs.statSync(path.join(OUT_DIR, 'hlod.bin')).size, hlodFinalBlocks = (hlodFinalBytes - 12) / 24; // 헤더 12B + 블록 24B
 
   // 25개 자치구 실제 상가 한글 간판 컴파일

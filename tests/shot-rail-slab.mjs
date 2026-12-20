@@ -22,11 +22,10 @@ import * as THREE from 'three';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')), O = manifest.origin;
-const PUB = path.resolve('public') + '/';
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
-globalThis.document = { baseURI: 'file://' + PUB };
+globalThis.document = { baseURI: new URL('../public/', import.meta.url).href };
 globalThis.fetch = async url => {
-  const s = String(url).replace('file://' + PUB, '').replace(/^\.?\//, ''), i = s.indexOf('korea/');
+  const s = String(url).replace(document.baseURI, '').replace(/^\.?\//, ''), i = s.indexOf('korea/');
   const fp = s.endsWith('korea-overview.bin') ? 'public/data/korea-overview.bin' : s.endsWith('korea-atlas.json') ? 'public/data/korea-atlas.json' : path.join('public', i >= 0 ? s.slice(i) : s);
   if (!fs.existsSync(fp)) return { ok: false, status: 404 };
   const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => ab(b) };

@@ -4,7 +4,7 @@
 // 사용: python3 scripts/fetch-overture-road-routes.py, 다음 node scripts/build-route-shields.mjs [--check]
 import fs from 'node:fs';
 import path from 'node:path';
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(import.meta.dirname, '..');
 const CHECK = process.argv.includes('--check');
 const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8'));
 const O = man.origin, R = man.mapRoads, OW = man.mapOW || '', MW = man.mapW || {};

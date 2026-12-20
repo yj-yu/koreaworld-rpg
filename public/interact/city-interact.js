@@ -675,7 +675,7 @@ export async function createCityInteract(g) {
       // 산 리터만큼 연료통에(app-ext/fleet.js FUEL). 통에 안 들어가는 만큼은 넣지 않고 그 값은 돌려받음(주유기는 넣은 만큼만 계산)
       if (fx === 'fuel' && c) {
         const tk = c.tank ?? 50, f0 = Number.isFinite(c.fuel) ? c.fuel : tk, l = Math.max(0, Math.min(fw / fp, tk - f0)), back = Math.floor((fw - l * fp) / 10) * 10;
-        c.fuel = f0 + l; try { localStorage.setItem('seoulworld-rpg.fuel.v1', c.fuel.toFixed(2)); } catch {}
+        c.fuel = f0 + l; try { const K = 'seoulworld-rpg.fuel-by.v1', o = JSON.parse(localStorage.getItem(K) || '{}') || {}; o[c.vid || 'sedan_c'] = +c.fuel.toFixed(2); localStorage.setItem(K, JSON.stringify(o)); } catch {}
         if (back > 0) g.quests?.().then(q => q?.addWon?.(back), () => {});
         g.toast(fmt(I?.tr?.(fT) ?? fT, { k: fkn, l: l.toFixed(1), p: fp.toLocaleString(), r: I?.on ? I.en(fr) : fr }) + ' ' + fmt(I?.tr?.(T.fuelTank) ?? T.fuelTank, { f: c.fuel.toFixed(0), t: tk }) + (back > 0 ? ' ' + fmt(I?.tr?.(T.fuelBack) ?? T.fuelBack, { w: back.toLocaleString() }) : '')); pop('⛽'); return;
       }

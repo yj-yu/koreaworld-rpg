@@ -28,7 +28,7 @@ import path from 'node:path';
 import { decodeChunk, decodeHLOD, encodeHLOD } from '../src/chunk-format.js';
 import { minAreaRect } from '../src/footprint-metrics.js';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
 const opt = (k, d) => args.includes(k) ? args[args.indexOf(k) + 1] : d;
 const CD = path.resolve(opt('--dir', path.join(ROOT, 'public/chunks')));

@@ -13,6 +13,7 @@
 // --record (write every exchange to record-<track>-<seed>.jsonl; with an llm agent this is what makes the run
 // reproducible), --record-messages (also store prompts, larger), --all-decisions (daily track: ask the agent
 // every step, not only salient ones; makes a new track), --timeout MS.
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
@@ -84,4 +85,4 @@ export function report(r) {
   return lines.join('\n');
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) bench(parseArgs(process.argv.slice(2))).catch(e => { console.error(e); process.exit(1); });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) bench(parseArgs(process.argv.slice(2))).catch(e => { console.error(e); process.exit(1); });

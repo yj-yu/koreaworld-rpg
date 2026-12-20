@@ -1,12 +1,13 @@
 // 정상 전망: 굽기 확인(아틀라스 산 정상, 사진 명소 v/h), 높은 곳 판정(지형 높이), 직접 둘러보기 270° 로 도장(카메라를 바꾸지 않음),
 // 걷기만, 한 번만, 안내(화살표, 도심 방향), 카드, 영어 화면
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
 
 const root = new URL('../', import.meta.url);
-execFileSync(process.execPath, [new URL('scripts/bake-viewpoints.mjs', root).pathname, '--check'], { stdio: 'pipe' });
+execFileSync(process.execPath, [fileURLToPath(new URL('scripts/bake-viewpoints.mjs', root)), '--check'], { stdio: 'pipe' });
 const O = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root), 'utf8')).origin;
 const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 const { VIEW_DATA } = await import('../public/journey/view-data.js');

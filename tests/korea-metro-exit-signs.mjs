@@ -13,7 +13,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 
 const W = path.resolve(import.meta.dirname, '..');
-const ME = await import(W + '/public/props-ext/metro-entrances.js'), { createMetroFlow } = await import(W + '/public/npc/regional-crowd.js');
+const ME = await import('../public/props-ext/metro-entrances.js'), { createMetroFlow } = await import('../public/npc/regional-crowd.js');
 const { signNo, signUV, drawSignAtlas, SIGN_N, SIGN_S, SIGN_Y } = ME;
 
 // 1) numbers and atlas

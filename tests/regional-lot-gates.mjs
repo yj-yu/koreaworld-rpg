@@ -95,7 +95,7 @@ console.log(`[PASS] 2. 30 min: 08:00 ${r8.moves} moves (${r8.stats.arrivals} arr
 
 // 3) runtime: the real traffic manager on real Dongdaegu tiles (harness of tests/korea-roadworks.mjs, copied), 08:00, the player 12 m
 //   inside the Dongdaegu station lot by the gate, looking up its aisle
-const rt = execFileSync(process.execPath, [new URL(import.meta.url).pathname, 'runtime'], { encoding: 'utf8', maxBuffer: 1 << 24 });
+const rt = execFileSync(process.execPath, [import.meta.filename, 'runtime'], { encoding: 'utf8', maxBuffer: 1 << 24 });
 const line = rt.split('\n').find(l => l.startsWith('[PASS] 3.')); assert.ok(line, rt.slice(-2000)); console.log(line);
 console.log('=== REGIONAL LOT GATES TESTS PASSED ===');
 

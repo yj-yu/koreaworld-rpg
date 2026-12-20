@@ -23,7 +23,7 @@ console.log('[PASS] 1. hours: downtowns 23:00 to 02:00, stations 05:00 to 07:00 
 
 // 2) places, with the station files read the way a page fetches them
 const realFetch = globalThis.fetch;
-globalThis.fetch = async u => { const f = new URL(String(u)).pathname; return fs.existsSync(f) ? { ok: true, json: async () => JSON.parse(fs.readFileSync(f, 'utf8')) } : { ok: false }; };
+globalThis.fetch = async u => { const f = new URL(u); return fs.existsSync(f) ? { ok: true, json: async () => JSON.parse(fs.readFileSync(f, 'utf8')) } : { ok: false }; };
 const D = TD.createTaxiDemand(toXZ), n = await D.load(new URL('../public/traffic-ext/regional.js', import.meta.url).href);
 globalThis.fetch = realFetch;
 const ktx = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/props-ext/ktx-stations.json'), 'utf8')).s, metro = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/props-ext/regional-metro.json'), 'utf8')).s;

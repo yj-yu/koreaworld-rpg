@@ -90,7 +90,7 @@ if (process.argv[2] === 'runtime') { await runtime(+process.argv[3], +process.ar
 {
   const res = [];
   for (const [nm, la, lo] of [['seomyeon', 35.1496, 129.06305], ['dongdaegu', 35.88581, 128.62849]]) {
-    const r = spawnSync(process.execPath, [new URL(import.meta.url).pathname, 'runtime', String(la), String(lo)], { encoding: 'utf8', maxBuffer: 1 << 24 });
+    const r = spawnSync(process.execPath, [import.meta.filename, 'runtime', String(la), String(lo)], { encoding: 'utf8', maxBuffer: 1 << 24 });
     assert.equal(r.status, 0, r.stdout.slice(-2000) + r.stderr.slice(-2000));
     const line = r.stdout.split('\n').find(l => l.startsWith('[result]')).slice(9);
     console.log(`[info] ${nm}: ${r.stdout.split('\n').find(l => l.startsWith('[info]'))?.slice(7)}`); res.push(`${nm} ${line}`);

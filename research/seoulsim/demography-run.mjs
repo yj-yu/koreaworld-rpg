@@ -8,6 +8,7 @@
 //
 // Outputs in --out: manifest.json (inputs SHA-256, parameters, git commit), baseline-<seed>.json, scenarios.json,
 // validation.json, REPORT.md. With --publish: docs/research/DEMOGRAPHY.md and public/data/demography.json.
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -154,4 +155,4 @@ export async function main(a) {
   return { runs, scen, rows, man, game, report: rep };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main(parseArgs(process.argv.slice(2)));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(parseArgs(process.argv.slice(2)));

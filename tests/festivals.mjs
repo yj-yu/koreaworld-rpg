@@ -1,5 +1,6 @@
 // 지역 축제 달력: 굽기 확인(korea.json fest 와 같은 기간,위치), 일반 이름(장소 + 주제), 기간 규칙(뉴스 앱과 같음), 계절 글,
 // 등불 줄 배치(도로 안, 줄 높이), 화면(도착 배너 한 줄, 도시 밖 축제 알림, 등불 InstancedMesh 3개와 dispose, 달력 카드), 영어 화면
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -7,7 +8,7 @@ import vm from 'node:vm';
 import * as THREE from 'three';
 
 const root = new URL('../', import.meta.url);
-execFileSync(process.execPath, [new URL('scripts/bake-festivals.mjs', root).pathname, '--check'], { stdio: 'pipe' });
+execFileSync(process.execPath, [fileURLToPath(new URL('scripts/bake-festivals.mjs', root)), '--check'], { stdio: 'pipe' });
 const KR = JSON.parse(readFileSync(new URL('public/data/news/korea.json', root), 'utf8'));
 const { FEST_DATA } = await import('../public/journey/festival-data.js');
 const { createFestivalCore, seasonText, kstNow, DECO_R, DROP_R, POLE_H, SAG } = await import('../public/journey/festival-core.js');

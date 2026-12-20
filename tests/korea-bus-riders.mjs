@@ -2,11 +2,12 @@
 // and are hidden there (boarded); riders step out of the rear door and walk off; borrowed citizens get their own place back later.
 // Node drives the module with a fake bus and crowd and plays the npc.js target walk (a.st with h hides on arrival) in a few lines.
 // Run: node tests/korea-bus-riders.mjs
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { fileURLToPath } from 'node:url';
-import { createBusRiders } from '../public/npc/regional-crowd.js';
+const W = fileURLToPath(new URL('..', import.meta.url));
+const { createBusRiders } = await import('../public/npc/regional-crowd.js');
 
 // a bus heading +z (forward (0, 1), right of travel (-1, 0)), 11 m long, dwelling at the origin; the kerb is at x < -1.25
 const bus = (dw = 9) => ({ isBus: true, active: true, slot: 2, len: 11, _dw: 9, edge: { kr: 1, id: 7 }, motion: [0, 0, dw, 0, 0, 0, 0, 0, 1] });
@@ -74,7 +75,7 @@ const step = (crowd, dt) => { for (const a of crowd) { if (a.ab) continue; if (a
 
 // 4) npc.js wiring
 {
-  const s = fs.readFileSync(fileURLToPath(new URL('../public/npc/npc.js', import.meta.url)), 'utf8');
+  const s = fs.readFileSync(W + 'public/npc/npc.js', 'utf8');
   assert.match(s, /regRide = m\.createBusRiders\(\)/, 'created with the regional crowd (regional only)');
   assert.match(s, /const t = globalThis\.__game\?\.traffic;\s+return t\?\.cityBuses \?\? t\?\.agents \?\? \[\]/, 'traffic fleet with a fallback for older hosts');
   assert.match(s, /const buses = busFleet\(\)/);

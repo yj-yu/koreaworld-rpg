@@ -7,14 +7,15 @@
 //  4. taxi ranks (public/traffic-ext/regional.js createTaxiRanks): more fares in the 5 minutes after a train than without;
 //  5. wiring: sign-extras hands the trains over and loads ktx-stations.js, npc.js runs the door flow.
 // Run: node tests/korea-ktx-stations.mjs
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-const W = new URL('..', import.meta.url).pathname;
-const { detectArrivals, trainHead, ARR_GAP, ARR_N } = await import(W + 'public/props-ext/ktx-stations.js');
-const { stationRate, createStationFlow, STN_SPAN } = await import(W + 'public/npc/regional-crowd.js');
-const { createTaxiRanks, rankBoost } = await import(W + 'public/traffic-ext/regional.js');
+const W = fileURLToPath(new URL('..', import.meta.url));
+const { detectArrivals, trainHead, ARR_GAP, ARR_N } = await import('../public/props-ext/ktx-stations.js');
+const { stationRate, createStationFlow, STN_SPAN } = await import('../public/npc/regional-crowd.js');
+const { createTaxiRanks, rankBoost } = await import('../public/traffic-ext/regional.js');
 
 // 1) data
 {
@@ -25,7 +26,7 @@ const { createTaxiRanks, rankBoost } = await import(W + 'public/traffic-ext/regi
     assert.ok(d.length >= 2, `${n}: ${d.length} doors`);
     for (const [dx, dz, y, e] of d) assert.ok(Math.hypot(dx - x, dz - z) < 350 && Math.abs(y) <= 180 && (e === 0 || e === 1), `${n} door near its station`);
   }
-  const out = execFileSync('node', [W + 'scripts/bake-ktx-stations.mjs', '--check'], { encoding: 'utf8' });
+  const out = execFileSync(process.execPath, [W + 'scripts/bake-ktx-stations.mjs', '--check'], { encoding: 'utf8' });
   assert.match(out, /--check OK|--check: no raw input/, 'bake reproducible (or raw input absent)');
   console.log('[PASS] 1. ' + j.s.map(s => `${s[0]} ${s[3].length} doors (${s[3].filter(d => d[3]).length} est)`).join(', '));
 }

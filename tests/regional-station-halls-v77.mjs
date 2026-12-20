@@ -146,8 +146,8 @@ const band = (r, pad = 0) => { const f = front(r), D = Math.min(30, Math.max(...
   console.log(`[info] 1 m from a wall facing it: moved to ${f.x.toFixed(1)},${f.z.toFixed(1)} (view clear ${!shotView(f.x, f.z, 1.7, W)})`);
   assert.ok(f && !shotView(f.x, f.z, 1.7, W) && coll.roofAt(f.x, f.z) < 0, 'moved to a spot with a clear view');
   // the drawn viaduct at Cheonan-Asan
-  globalThis.window = globalThis; globalThis.document = { baseURI: 'file://' + path.join(ROOT, 'public') + '/' };
-  globalThis.fetch = async url => { const s = String(url).replace('file://' + path.join(ROOT, 'public') + '/', '').replace(/^\.?\//, ''), fp = path.join(ROOT, 'public', s); if (!s.includes('://') && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; } return { ok: false, status: 404 }; };
+  globalThis.window = globalThis; globalThis.document = { baseURI: new URL('../public/', import.meta.url).href };
+  globalThis.fetch = async url => { const s = String(url).replace(document.baseURI, '').replace(/^\.?\//, ''), fp = path.join(ROOT, 'public', s); if (!s.includes('://') && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; } return { ok: false, status: 404 }; };
   globalThis.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 0); globalThis.cancelAnimationFrame = id => clearTimeout(id); globalThis.__game = { env: { tod: 'noon' } };
   const { createRailways } = await import('../public/props-ext/railways.js'), sc = new THREE.Scene(), rw = createRailways({ THREE }, sc, () => 40);
   const [X, Z] = toXZ(36.7940, 127.1040);
