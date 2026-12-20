@@ -23,6 +23,7 @@ import {
   verifyGlbBuffer,
   watermarkGlbBuffer,
 } from '../scripts/lib/glb-watermark.mjs';
+import { markHeritageGlb } from '../scripts/lib/heritage-watermark.mjs';
 import { buildRegistryEntry, watermarkFile } from '../scripts/watermark-assets.mjs';
 import { verifyThirdPartyUntouched } from '../scripts/verify-asset-watermark.mjs';
 
@@ -493,6 +494,9 @@ try {
       const byPath = new Map(reg.assets.map(a => [a.path, a]));
       for (const rel of [
         'models/heroes/jongmyo.glb',
+        'models/heroes/gyeongju-donggung-wolji.glb',
+        'models/heroes/gyeongju-bunhwangsa-pagoda.glb',
+        'models/heroes/ganghwa-bugeunri-dolmen.glb',
         'models/heroes/changdeokgung-donhwamun.glb',
         'models/heroes/gyeongju-cheomseongdae.glb',
         'models/heroes/jongno-tower.glb',
@@ -552,6 +556,27 @@ try {
     const tp = verifyThirdPartyUntouched(ROOT, reg);
     assert.ok(tp.checked >= 96, `expected >= 96 excluded third-party GLBs, checked ${tp.checked}`);
     assert.deepEqual(tp.violations, [], `third-party exclusion violations: ${tp.violations.join('; ')}`);
+
+    // Own-work contributions with a separate CC BY licence must not be
+    // republished as CC BY-SA when refreshing the rest of the catalogue.
+    for (const rel of ['models/gallery-plinth.glb','models/lobby-atm.glb','models/indoor-drink-vendor.glb']) {
+      assert.ok(watermarkFile('public/' + rel, { checkOnly: true }).refused, rel);
+      assert.ok(!reg?.assets.some(e => e.path === rel), rel);
+    }
+    const live = path.join(ROOT, 'public/models/heroes/gyeongju-cheomseongdae.glb');
+    const preview = path.join(tmpDir, 'cheom-preview.glb');
+    const original = fs.readFileSync(live);
+    const { json, bin } = parseGlbBuffer(original);
+    delete json.asset.extras.koopWatermark;
+    fs.writeFileSync(preview, buildGlbBuffer(json, bin));
+    const ledger = reg && fs.readFileSync(regAbs);
+    if (ledger) {
+      markHeritageGlb('gyeongju-cheomseongdae', preview);
+      assert.ok(verifyGlbBuffer(fs.readFileSync(preview)).passed);
+      assert.throws(() => markHeritageGlb('gyeongju-donggung-wolji', live), /named hero/);
+      assert.deepEqual(fs.readFileSync(regAbs), ledger);
+      assert.deepEqual(fs.readFileSync(live), original);
+    }
 
     // Verify all 3 Poly Haven manifests remain CC0-1.0 with ownWork !== true
     for (const mf of [

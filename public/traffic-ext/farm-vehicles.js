@@ -133,6 +133,7 @@ export function createFarmVehicles({ THREE, scene, assetUrl }) {
     let nm = 0;
     // 낮에만 움직이는 트랙터, 농사철 비율(farmWork)만큼
     const g = globalThis.__game, fw = farmWork(g?.month ?? kstMonth(), g?.weather?.mode, g?.clockH?.() ?? g?.hour, g?.weather?.liveOn || g?.weather?.climOn ? g.weather.feelsC ?? g.weather.liveData?.tempC : NaN, normMean(g)) * farmHol(); // 폭염 기준은 체감온도, 겨울 월동 채소는 평년 기온
+    api.near = parked; api.fw = tod !== 'night' ? fw : 0; // 세워 둔 농기계와 농사 비율 (npc/npc-places.js 농부 장면이 읽음)
     if (tod !== 'night' && fw > 0) for (const r of movers) {
       if (farmPick(r.ph) >= fw) continue;
       const [x, z, yaw] = along(r, t0), y = ground(x, z); if (y === null || hypot(x - P.x, z - P.z) > 900) continue;

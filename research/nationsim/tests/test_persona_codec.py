@@ -14,6 +14,7 @@ import numpy as np
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "research"))
 
+from nationsim.population import resolve_ko_personas_dir  # noqa: E402
 from nationsim.persona_codec import (  # noqa: E402
     CODEC_BYTES,
     DecoupledConditioner,
@@ -24,11 +25,10 @@ from nationsim.persona_codec import (  # noqa: E402
 )
 
 
-def _sample_real_rows(n: int = 2000) -> tuple[dict[str, np.ndarray], dict]:
-    d = REPO / "data" / "ko-personas-10pct"
+def _sample_real_rows(spec: str, n: int = 2000) -> tuple[dict[str, np.ndarray], dict]:
+    d = resolve_ko_personas_dir(spec)
     dicts = json.loads((d / "dictionaries.json").read_text("utf8"))
-    con = duckdb.connect()
-    q = f"""
+    q = """
         SELECT c.agent_id, c.sido_id, c.sigungu_id, c.sex, c.age, c.marital_id, c.edu_id,
                c.lfp_status, c.ksco7_id, c.ksic_id, c.surname_id, c.given_name_id,
                s.hh_role, s.hh_size, s.spouse_id, s.mother_id, s.father_id,
@@ -42,20 +42,22 @@ def _sample_real_rows(n: int = 2000) -> tuple[dict[str, np.ndarray], dict]:
                p.speech_register_base, p.lifestyle_archetype, p.hobby_mask,
                h.chronic_risk_idx, h.mobility_impairment, h.social_ties_cnt, h.digital_literacy,
                h.civic_tax_pref, h.civic_welfare_pref, h.civic_transit_pref, h.civic_housing_pref
-        FROM read_parquet('{d}/core_demographics.parquet') c
-        JOIN read_parquet('{d}/spatial_kinship_od.parquet') s USING(agent_id)
-        JOIN read_parquet('{d}/economy_finance.parquet') e USING(agent_id)
-        JOIN read_parquet('{d}/psyche_behavior.parquet') p USING(agent_id)
-        JOIN read_parquet('{d}/health_policy_civic.parquet') h USING(agent_id)
-        WHERE c.agent_id < {n}
+        FROM read_parquet(?) c
+        JOIN read_parquet(?) s USING(agent_id)
+        JOIN read_parquet(?) e USING(agent_id)
+        JOIN read_parquet(?) p USING(agent_id)
+        JOIN read_parquet(?) h USING(agent_id)
+        WHERE c.agent_id < ?
         ORDER BY c.agent_id
     """
-    tbl = con.execute(q).fetchnumpy()
+    files = ["core_demographics", "spatial_kinship_od", "economy_finance", "psyche_behavior", "health_policy_civic"]
+    with duckdb.connect() as con:
+        tbl = con.execute(q, [*(str(d / f"{name}.parquet") for name in files), n]).fetchnumpy()
     return tbl, dicts
 
 
-def test_codec_roundtrip():
-    cols, _ = _sample_real_rows(2000)
+def test_codec_roundtrip(personas_10pct):
+    cols, _ = _sample_real_rows(personas_10pct, 2000)
     buf = PersonaCodec.encode_batch(cols)
     assert buf.shape == (2000, CODEC_BYTES) and buf.dtype == np.uint8
     dec = PersonaCodec.decode_batch(buf)
@@ -102,8 +104,8 @@ def test_codec_roundtrip():
     print(f"  codec roundtrip OK: 23 discrete 100% exact, 26 continuous min R^2 = {min_r2:.6f}")
 
 
-def test_decoupled_conditioner_and_prefix():
-    cols, dicts = _sample_real_rows(500)
+def test_decoupled_conditioner_and_prefix(personas_10pct):
+    cols, dicts = _sample_real_rows(personas_10pct, 500)
     buf = PersonaCodec.encode_batch(cols)
     z = PersonaCodec.to_latent_matrix(buf)
     assert z.shape == (500, 32)
@@ -140,8 +142,8 @@ def test_decoupled_conditioner_and_prefix():
     )
 
 
-def test_narrative_sidecar_and_drift():
-    cols, dicts = _sample_real_rows(20)
+def test_narrative_sidecar_and_drift(personas_10pct):
+    cols, dicts = _sample_real_rows(personas_10pct, 20)
     sido_names = dicts["provinces"]
     records = []
     for i in range(10):
@@ -169,13 +171,13 @@ def test_narrative_sidecar_and_drift():
     assert len(viols) == 4, f"Expected 4 drift violations, got {viols}"
 
     with tempfile.TemporaryDirectory() as td:
-        sp = NarrativeSidecarStore.write_sidecar(Path(td) / "ext_narrative.parquet", records)
+        sp = NarrativeSidecarStore.write_sidecar(Path(td) / "시민's memories.parquet", records)
         hit = NarrativeSidecarStore.lookup_single(sp, int(cols["agent_id"][0]))
         miss = NarrativeSidecarStore.lookup_single(sp, int(cols["agent_id"][15]))
         assert hit is not None and hit["drift_checked"] is True
         assert miss is None
         joined = NarrativeSidecarStore.join_core_and_sidecar(
-            REPO / "data" / "ko-personas-10pct", sp, agent_ids=[int(cols["agent_id"][0]), int(cols["agent_id"][15])]
+            resolve_ko_personas_dir(personas_10pct), sp, agent_ids=[int(cols["agent_id"][0]), int(cols["agent_id"][15])]
         )
         assert len(joined) == 2
         by_id = {r["agent_id"]: r for r in joined}
@@ -185,7 +187,7 @@ def test_narrative_sidecar_and_drift():
 
 
 if __name__ == "__main__":
-    test_codec_roundtrip()
-    test_decoupled_conditioner_and_prefix()
-    test_narrative_sidecar_and_drift()
+    test_codec_roundtrip("10pct")
+    test_decoupled_conditioner_and_prefix("10pct")
+    test_narrative_sidecar_and_drift("10pct")
     print("[PASS] PersonaCodec v2, DecoupledConditioner, PersonaPrefixProjector, NarrativeSidecarStore")

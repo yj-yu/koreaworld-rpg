@@ -1,0 +1,46 @@
+// 시민 집 점유 형태 (public/lib/tenure.js tenureOf): 시민 자료 housing_type은 거처 종류라 자가, 전세, 월세가 없었다.
+//   2025 인구주택총조사 표본 표 44(시도), 표 43(거처 종류)으로 시민마다 고정해 고르고, god/body.js 주거비 몫, 재산세, 주거급여가 쓴다 (추정)
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { tenureOf, tenureMix, TENURE_SIDO, TENURE_NAT, TENURE_KINDS } from '../public/lib/tenure.js';
+import { REGIONS, housingShareOf } from '../public/lib/kr-life-economy.js';
+const sum = a => a.reduce((x, y) => x + y, 0);
+for (const id of Object.keys(TENURE_SIDO)) { assert.ok(REGIONS[id], id + ' 지역 id'); assert.ok(Math.abs(sum(TENURE_SIDO[id]) - 100) < .25, id + ' 합 100'); }
+assert.equal(Object.keys(TENURE_SIDO).length, 17);
+assert.ok(Math.abs(sum(TENURE_NAT) - 100) < .01);
+for (const ht of ['', '아파트', '주택 이외의 거처', '비주거용 건물 내 주택']) assert.ok(Math.abs(sum(tenureMix('jeonnam', ht)) - 1) < 1e-9);
+// 큰 표본으로 고르면 시도 비율에 가깝다 (거처 종류 모름)
+const draw = (id, ht, N = 20000) => { const c = { 자가: 0, 전세: 0, 월세: 0, 무상: 0 }; for (let i = 0; i < N; i++) c[tenureOf({ uuid: 'u' + i, housing_type: ht }, id)]++; return Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v / N])); };
+const se = draw('seoul', ''), jn = draw('jeonnam', '');
+console.log('[info] 서울', se, '전남', jn);
+assert.ok(Math.abs(se.자가 - .42) < .015 && Math.abs(se.월세 - .337) < .015 && Math.abs(se.전세 - .217) < .015, '서울 42, 22, 34 %');
+assert.ok(Math.abs(jn.자가 - .709) < .015 && Math.abs(jn.월세 - .15) < .015, '전남 자가 71 %, 월세 15 %');
+assert.deepEqual(draw('gangnam', '', 2000), draw('seoul', '', 2000), '강남은 서울 값');
+// 아파트는 자가가 많고, 주택 이외의 거처(오피스텔, 고시원)는 월세가 많다
+const apt = tenureMix('seoul', '아파트'), etc = tenureMix('seoul', '주택 이외의 거처');
+assert.ok(apt[0] > .5 && etc[2] > .5 && apt[0] > etc[0], '서울 아파트 자가 > 절반, 주택 이외 월세 > 절반');
+// 같은 시민은 늘 같은 값, 자료에 적힌 점유 형태는 그대로
+const n = { uuid: 'abc', housing_type: '다세대주택' };
+assert.equal(tenureOf(n, 'busan'), tenureOf({ ...n }, 'busan'));
+assert.equal(tenureOf({ housing_type: '아파트 (전세)' }, 'seoul'), '전세');
+assert.equal(tenureOf({ housing_type: '사글세 방' }, 'seoul'), '월세');
+assert.equal(tenureOf({ tenure: '무상' }, 'seoul'), '무상');
+assert.ok(TENURE_KINDS.includes(tenureOf({}, 'national')));
+// 주거비 몫: 월세 > 기본 > 전세 > 자가 > 무상
+const R = REGIONS.seoul, sh = k => housingShareOf(R, k);
+assert.ok(sh('월세') > sh('전세') && sh('전세') > sh('자가') && sh('자가') > sh('무상'));
+// body.js가 점유 형태를 쓴다
+const src = fs.readFileSync('public/god/body.js', 'utf8');
+assert.match(src, /import \{ tenureOf \} from '\.\.\/lib\/tenure\.js';/);
+assert.match(src, /housingShareOf\(reg, tn\)/);
+assert.match(src, /propTax\(tn, /);
+assert.match(src, /tenureOf\(n, rid\) === '월세'/);
+const BD = await import('../public/god/body.js');
+if (BD.monthOf) {
+  const jul = Date.UTC(2027, 6, 26, 3), base = { age: 45, occupation: '사무직', family_type: '혼자 사는 1인 가구', district: '종로구', districtShort: '종로', province: '서울' };
+  let own = 0, paid = 0;
+  for (let i = 0; i < 200; i++) { const c = { ...base, uuid: 'p' + i, housing_type: '아파트' }, mo = BD.monthOf(c, jul); if (mo.tenure === '자가') { own++; if (mo.pt < 0) paid++; } else assert.equal(mo.pt, 0, '자가 아니면 재산세 없음'); }
+  console.log('[info] 7월 서울 아파트 1인 200명 중 자가', own, '재산세', paid);
+  assert.ok(own > 60 && paid === own, '자가 시민은 7월에 재산세');
+}
+console.log('[PASS] tenure');

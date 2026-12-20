@@ -1,0 +1,19 @@
+{
+  "id": "gangneung-imyeonggwan-gate",
+  "kind": "landmark",
+  "name": "Main Gate of Imyeonggwan Guesthouse, Gangneung (강릉 임영관 삼문)",
+  "files": [
+    "models/heroes/gangneung-imyeonggwan-gate.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.8919027,
+    37.7529334
+  ],
+  "notes": "Original timber geometry by scripts/gen-gable-treasures.mjs. References from Wikimedia Commons, no embedded photos. Footprint from OpenStreetMap contributors (ODbL). Dimensions, facade, lighting and position estimated."
+}

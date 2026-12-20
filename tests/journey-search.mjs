@@ -45,7 +45,20 @@ assert.ok(src.includes("jp = import(/* @vite-ignore */ new URL('journey/search-i
 assert.ok(/const teleportByInput = async txt => \{[\s\S]{0,400}init\(\); await (?:jp;|Promise\.all\(\[jp\b)/.test(src), 'teleportByInput waits for the rows');
 assert.ok(existsSync(new URL('public/journey/search-index.js', root)));
 // 같은 자료를 다시 받아도 한 번만 넣는다. 동명 장소의 거리별 구분은 nav-search-nationwide에서 검증한다.
-assert.match(src, /const key = row\.join\('\|'\);\s*if \(!seen\.has\(key\)\) \{ seen\.add\(key\); db\.push\(row\); \}/);
+// Exercise the same insertion function used by journey rows and late map extensions.
+const insert = src.match(/const pushDb = (row => \{[\s\S]*?\n  \});/);
+assert.ok(insert, 'search row insertion function');
+const pins = [], pushPin = vm.runInNewContext('(' + insert[1] + ')', { db: pins, seen: new Map() });
+const original = [...rows[0]], enriched = Object.assign([...original], { en: 'Museum' });
+pushPin(original);
+pushPin(enriched);
+pushPin([...original]);
+assert.equal(pins.length, 1, 'duplicate journey rows share one pin');
+assert.equal(pins[0].en, 'Museum', 'enrichment survives another unlabelled duplicate');
+const distant = [...original];
+distant[3] += 1000;
+pushPin(distant);
+assert.equal(pins.length, 2, 'keep namesakes at distinct coordinates');
 
 // 4. 영어 화면: 이름과 부제 모두
 const dict = JSON.parse(readFileSync(new URL('public/i18n/en.json', root), 'utf8'));

@@ -44,3 +44,11 @@ const spx = sx => spouseOf({ uuid: 'w2', age: 45, occupation: '회사원', distr
 assert.ok(spx('여자').work === spx('남자').work);
 if (spx('여자').work) assert.ok(spx('여자').net > spx('남자').net, '남편 벌이가 더 큼');
 console.log('[PASS] regional-wages');
+// 19세 아래 학생은 용돈(KID_ALLOW): 초등 저학년 2만, 고등학생 8.5만, 주거비 몫 0
+{ const { KID_ALLOW, monthOf: mo } = await import('../public/god/body.js');
+  const k = a => ({ uuid: 'k' + a, age: a, occupation: '학생', district: '마포구', family_type: '부모와 자녀' });
+  assert.equal(payOf(k(8)), 2); assert.equal(payOf(k(17)), 8.5); assert.equal(payOf(k(20)), 51, '대학생 용돈(알바몬 2024)'); assert.equal(KID_ALLOW.length, 4);
+  assert.equal(mo(k(12), Date.UTC(2026, 11, 10, 3)).housingShare, 0); assert.ok(mo(k(30), Date.UTC(2026, 11, 10, 3)).housingShare > 0);
+  const T = Date.UTC(2026, 11, 10, 3), solo = { ...k(21), uuid: 's21', family_type: '혼자 거주', housing_type: '월세' };
+  assert.equal(mo(k(21), T).housingShare, 0, '부모와 사는 대학생은 집세 없음'); assert.ok(mo(solo, T).housingShare > 0, '혼자 사는 대학생은 주거비');
+  console.log('[PASS] kid allowance'); }

@@ -1,49 +1,22 @@
 // Same sampled FNV signature as public/carjack/street-traffic.js.
 // It is a version hint. On its own it cannot prove two roads are the same.
 import assert from 'node:assert/strict';
+import { roadOrder } from '../../src/traffic/bus-lanes.js';
+import { busLaneCoverage, decodeBusLanes, enoughLane } from './seoul-bus-lanes.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 export const roadSig = rs => { let h = 2166136261; for (const r of rs) for (let i = 0; i < r.length; i += 7) h = Math.imul(h ^ Math.round(r[i] * 10), 16777619); return (h >>> 0).toString(36) + ':' + rs.length; };
 
 // OA-22396 segment index. Keep in sync with the builder's documented thresholds.
 export function busLaneRoads(roads, b) {
-  let o = 0;
-  const vr = () => { let r = 0, s = 0, c; do { c = b[o++]; r += (c & 127) * 2 ** s; s += 7; } while (c & 128); return r; };
-  const zz = v => (v % 2 ? -(v + 1) / 2 : v / 2);
-  const G = 40, grid = new Map(), gk = (i, j) => i * 100003 + j;
-  for (let lx = 0, lz = 0; o < b.length;) {
-    const code = vr(), n = vr(), pts = [];
-    for (let i = 0; i < n; i++) { lx += zz(vr()); lz += zz(vr()); pts.push(lx, lz); }
-    for (let i = 2; i < pts.length; i += 2) {
-      const s = [pts[i - 2], pts[i - 1], pts[i], pts[i + 1], code & 1];
-      for (let a = Math.floor(Math.min(s[0], s[2]) / G); a <= Math.floor(Math.max(s[0], s[2]) / G); a++)
-        for (let c = Math.floor(Math.min(s[1], s[3]) / G); c <= Math.floor(Math.max(s[1], s[3]) / G); c++) { const k = gk(a, c); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(s); }
-    }
-  }
-  // 점 근처(lim 안) 나란한 버스차로 선 종류: bit0 중앙, bit1 가로변
-  function kinds(x, z, ux, uz, lim) {
-    let f = 0;
-    for (let a = Math.floor((x - lim) / G); a <= Math.floor((x + lim) / G); a++) for (let c = Math.floor((z - lim) / G); c <= Math.floor((z + lim) / G); c++) for (const s of grid.get(gk(a, c)) || []) {
-      const dx = s[2] - s[0], dz = s[3] - s[1], L = Math.hypot(dx, dz); if (L < 0.5) continue;
-      if (Math.abs((dx * ux + dz * uz) / L) < 0.9) continue;
-      const t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / (L * L)));
-      if (Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t) <= lim) f |= s[4] ? 1 : 2;
-    }
-    return f;
-  }
+  const measure = busLaneCoverage(decodeBusLanes(b));
   const v = roads.map(r => {
     if (r[0] > 3 || r.length < 6) return '0';
-    const lim = (r[1] || 14) / 2 + 4;
-    let n = 0, c = 0, k = 0;
-    for (let i = 2; i + 3 < r.length; i += 2) {
-      const ax = r[i], az = r[i + 1], L = Math.hypot(r[i + 2] - ax, r[i + 3] - az); if (L < 1) continue;
-      const ux = (r[i + 2] - ax) / L, uz = (r[i + 3] - az) / L;
-      for (let s = Math.min(5, L / 2); s < L; s += 10) { const f = kinds(ax + ux * s, az + uz * s, ux, uz, lim); n++; if (f & 1) c++; if (f & 2) k++; }
-    }
-    const t = (n && c / n >= 0.4 ? 1 : 0) | (n && k / n >= 0.4 ? 2 : 0);
-    return String(t);
+    const { total, median, curb } = measure(r, (r[1] || 14) / 2 + 4, 2);
+    if (!total) return '0';
+    return String((enoughLane(median, total, .4) ? 1 : 0) | (enoughLane(curb, total, .4) ? 2 : 0));
   }).join('');
-  return { n: roads.length, sig: roadSig(roads), v };
+  return { n: roads.length, sig: roadSig(roads), order: roadOrder(roads), v };
 }
 
 // An alignment can refine intermediate control points and effective widths.

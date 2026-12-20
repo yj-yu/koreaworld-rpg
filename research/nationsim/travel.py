@@ -25,14 +25,13 @@ build_travel.py (roadgraph.py, needs scipy); speeds and access rules are ASSUMED
 """
 from __future__ import annotations
 
-import io
 import json
-import zipfile
 from pathlib import Path
 
 import numpy as np
 
 from .backend import Backend
+from .bake_io import save_npz as save_npz
 
 DATA = Path(__file__).resolve().parent / "data"
 DEFAULT_PATH = DATA / "travel_korea.npz"
@@ -52,23 +51,6 @@ DEFAULT_K = 1.3 / 7.0         # seconds per straight meter where a zone pair has
 def _zone_grid(z):
     x0, z0 = GX0 // z, GZ0 // z
     return x0, z0, -(-(GX0 + NX) // z) - x0, -(-(GZ0 + NZ) // z) - z0
-
-
-def save_npz(path: Path, arrays: dict, meta: dict) -> None:
-    """Deterministic npz (fixed zip timestamps, sorted names, deflate)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    arrays = dict(arrays)
-    arrays["meta"] = np.frombuffer(json.dumps(meta, ensure_ascii=False, sort_keys=True).encode("utf8"), np.uint8)
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for name in sorted(arrays):
-            b = io.BytesIO()
-            np.lib.format.write_array(b, np.ascontiguousarray(arrays[name]), allow_pickle=False)
-            zi = zipfile.ZipInfo(name + ".npy", date_time=(1980, 1, 1, 0, 0, 0))
-            zi.compress_type = zipfile.ZIP_DEFLATED
-            zi.external_attr = 0o644 << 16
-            z.writestr(zi, b.getvalue(), compresslevel=9)
-    path.write_bytes(buf.getvalue())
 
 
 class TravelTable:
@@ -92,9 +74,9 @@ class TravelTable:
 
     @classmethod
     def load(cls, path: Path | str = DEFAULT_PATH) -> "TravelTable":
-        d = np.load(Path(path))
-        arrays = {k: d[k] for k in d.files if k != "meta"}
-        meta = json.loads(bytes(d["meta"]).decode("utf8"))
+        with np.load(Path(path), allow_pickle=False) as d:
+            arrays = {k: d[k] for k in d.files if k != "meta"}
+            meta = json.loads(bytes(d["meta"]).decode("utf8"))
         if meta.get("version") != VERSION:
             raise ValueError(f"travel table version {meta.get('version')} != {VERSION}")
         return cls(arrays, meta)

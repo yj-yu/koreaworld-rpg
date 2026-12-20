@@ -1,7 +1,9 @@
 // Wave B2 verification: byte-identity, backward-compatible client tests, resilient client state machine,
 // HTTP fallback + auth/timeout handling, and live cross-language Python backbone.py E2E + auto-reconnect.
+import { PY, runBackbone, stop as stopService } from '../research/nationsim/client/live-process.mjs';
+import { hasNumpy } from '../scripts/lib/python.mjs';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -587,15 +589,6 @@ function createMockWSClass() {
 // -----------------------------------------------------------------------------
 // 4. Cross-language live Python backbone.py E2E + Kill/Restart Auto-Reconnect
 // -----------------------------------------------------------------------------
-function hasPythonNumpy() {
-  try {
-    execFileSync('python3', ['-c', 'import numpy'], { stdio: 'pipe' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function spawnBackbone(port = 0, originUtcMs = 0) {
   const args = [
     path.join(root, 'research/nationsim/backbone.py'),
@@ -607,67 +600,22 @@ async function spawnBackbone(port = 0, originUtcMs = 0) {
     '--tick', '0.2',
     '--idle-tick', '1.0',
   ];
-  const proc = spawn('python3', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
-  const onExit = () => {
-    if (proc.exitCode === null && proc.signalCode === null) {
-      try { proc.kill('SIGKILL'); } catch { /* ignore */ }
-    }
-  };
-  process.once('exit', onExit);
-  proc.once('exit', () => { process.off('exit', onExit); });
-
-  let stderr = '';
-  let stdout = '';
-  proc.stderr.setEncoding('utf8');
-  proc.stderr.on('data', (d) => { stderr += d; });
-
-  const boundPort = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      try { proc.kill('SIGKILL'); } catch { /* ignore */ }
-      reject(new Error(`backbone.py startup timed out. stdout=${stdout} stderr=${stderr}`));
-    }, 15000);
-    proc.stdout.setEncoding('utf8');
-    proc.stdout.on('data', (chunk) => {
-      stdout += chunk;
-      const m = stdout.match(/nationsim backbone listening http:\/\/127\.0\.0\.1:(\d+) ws:\/\/127\.0\.0\.1:(\d+)/);
-      if (m) {
-        clearTimeout(timer);
-        resolve(Number(m[1]));
-      }
-    });
-    proc.once('error', (err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
-    proc.once('exit', (code, sig) => {
-      clearTimeout(timer);
-      reject(new Error(`backbone.py exited early (code=${code}, sig=${sig}). stderr=${stderr}`));
-    });
-  });
-
-  const stop = async () => {
-    if (proc.exitCode !== null || proc.signalCode !== null) return proc.exitCode;
-    return await new Promise((resolve) => {
-      const killTimer = setTimeout(() => {
-        try { proc.kill('SIGKILL'); } catch { /* ignore */ }
-      }, 5000);
-      proc.once('exit', (code) => {
-        clearTimeout(killTimer);
-        resolve(code);
-      });
-      try { proc.kill('SIGTERM'); } catch { /* ignore */ }
-    });
-  };
-
+  const { p: proc, port: boundPort } = await runBackbone(args, root);
+  let closed;
+  const stop = () => closed ??= stopService(proc, 5000).then(() => proc.exitCode);
   return { proc, port: boundPort, stop };
 }
 
-if (!hasPythonNumpy()) {
+if (!hasNumpy(PY)) {
   if (requirePython) {
-    throw new Error('python3 with numpy is required (--require-python)');
+    throw new Error('Python with NumPy is required (--require-python)');
   }
-  console.log('[SKIP] python3/numpy unavailable; pure-Node backbone client tests passed');
+  console.log('[SKIP] Python/NumPy unavailable; pure-Node backbone client tests passed');
 } else {
+  // Cover CUDA detection and the missing-module case even on a CPU-only CI runner.
+  execFileSync(PY, ['-B', '-m', 'unittest', 'nationsim.tests.test_backbone.TestProfilesAndPreflight'], {
+    cwd: path.join(root, 'research'), windowsHide: true, stdio: 'pipe',
+  });
   // Pin WorldClock to Thursday 12:00 PM game time (matching test-talk.mjs) for deterministic daytime street traffic
   const originUtcMs = Math.round(Date.now() - (3 * 86400 + 12 * 3600) * 25);
   let srv1 = null;
@@ -726,12 +674,12 @@ if (!hasPythonNumpy()) {
     const snapBeforeKill = feed.status().lastSnapMs;
     assert.equal(typeof snapBeforeKill, 'number', 'lastSnapMs recorded before kill');
     const exitCode1 = await srv1.stop();
-    assert.equal(exitCode1, 0, 'backbone.py exited cleanly on SIGTERM');
+    assert.equal(exitCode1, 0, 'backbone.py shut down cleanly');
     srv1 = null;
 
     await waitFor(
       () => feed.status().mode === 'reconnecting' && feed.status().connected === false,
-      { timeoutMs: 5000, stepMs: 40, label: 'reconnecting state after server SIGTERM' },
+      { timeoutMs: 5000, stepMs: 40, label: 'reconnecting state after server shutdown' },
     );
 
     srv2 = await spawnBackbone(port, originUtcMs);

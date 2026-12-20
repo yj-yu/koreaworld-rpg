@@ -2,17 +2,27 @@
 export default function make(__lib) {
 const { getSh, fmt, ldJ, svJ, romanizeKo, matchTok, toChoseong, parseExternalMapInput, rankSearchMatch, inKorea, QUICK_JUMPS, KOREA_QUICK_JUMPS, NORTH_JUMPS, loadGuide } = __lib;
 const _SR = getSh().ui.srch;
+// Keep Korean syllables and initial-consonant queries intact. Fold Latin
+// accents in both names and input, including pasted decomposed spellings.
+const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
 const ltn = q => /[a-z]/i.test(q) && q.toLowerCase().replace(/[^a-z0-9]/g, '');
 function createSearchManager({ manifest, st, teleport, onToast, bridges, map, streamer }) {
   const { lat, lon, kx, kz } = manifest.origin, pos = st.pos, doc = document, SR = _SR;
   const xz = (a, o) => [(o - lon) * kx, -(a - lat) * kz], ll = (x, z) => [lat - z / kz, lon + x / kx];
   const fx = (...v) => v.map(x => x.toFixed(4)) + '', fj = u => fetch(u).then(r => r.json()).catch(() => 0);
   const [rt, inp, ls, ce, nv, kk, t0] = SR.ids.split(',').map(s => doc.getElementById('sw-' + s)), wh = doc.getElementById('where'), ds = rt.dataset;
-  let jp = null, ldI = 0, db = [], seen = new Set(), ex = 0, op = false, tab = 'a', tb = t0, ai = 0, vw = [], nt = 0, rid = 0, nom = [], ct = '';
+  let jp = null, ldI = 0, db = [], seen = new Map(), ex = 0, op = false, tab = 'a', tb = t0, ai = 0, vw = [], nt = 0, rid = 0, nom = [], ct = '';
   const dist = i => Math.hypot(i[3] - pos.x, i[4] - pos.z) / 1e3, esc = s => (s || '').replace(/</g, '&lt;');
   const pushDb = row => {
     const key = row.join('|');
-    if (!seen.has(key)) { seen.add(key); db.push(row); }
+    const existing = seen.get(key);
+    if (existing) {
+      // A later map extension may supply the English name for an existing pin.
+      if (row.en) existing.en = row.en;
+      return;
+    }
+    seen.set(key, row);
+    db.push(row);
   };
   const add = (n, s, c, a, o) => pushDb([n, s, c, ...xz(a, o)]);
   const stg = v => (v ? svJ(ds.k, v) : ldJ(ds.k, []));
@@ -94,17 +104,23 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   };
   // 영어로 찾기 ("Gyeongbokgung", "Busan", "Haeundae"): 로마자 표기(즉시)와 en.json 번역(불러온 뒤)을 함께 비교한다
   const I = () => globalThis.window?.__i18n || void (doc?.head && doc.baseURI && (ldI ||= doc.head.appendChild(Object.assign(doc.createElement('script'), { src: new URL('i18n/i18n.js', doc.baseURI).href, onload: () => op && draw() }))));
-  const enOf = i => i.en ?? (I()?.en ? i.en = ltn(I().en(i[0]) || '') || '' : '');
+  const enOf = i => {
+    if (i.en) return i.en;
+    const name = I()?.en?.(i[0]);
+    if (name) i.en = ltn(fold(name)) || '';
+    return i.en || '';
+  };
   const rmAll = i => (i.rma ??= ltn(romanizeKo((i[0] || '') + ' ' + (i[1] || ''))) || '');
   // 자료마다 띄어쓰기만 다른 가까운 장소는 먼저 나온 결과를 남긴다.
   function appendUnique(results, place) {
-    const name = place[0].replace(/\s+/g, '');
-    if (!results.some(r => r[0].replace(/\s+/g, '') === name && Math.hypot(place[3] - r[3], place[4] - r[4]) < 400))
+    const name = nameKey(place);
+    if (!results.some(r => nameKey(r) === name && Math.hypot(place[3] - r[3], place[4] - r[4]) < 400))
       results.push(place);
   }
   // Search rows are append-only. Cache text on the row, never distance or a
   // missing translation: the player can move and the dictionary can load later.
   const compact = s => s.toLowerCase().replace(/\s+/g, '');
+  const nameKey = row => row.nameKey ??= compact(row[0].normalize('NFC'));
   function prepareQuery(q, latin) {
     const whole = compact(q);
     const tokens = q.trim().toLowerCase().split(/\s+/);
@@ -112,7 +128,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     const mixed = latin && /[가-힣ㄱ-ㅎ]/.test(q);
     const initials = /[ㄱ-ㅎ]/.test(q);
     return i => {
-      const text = i.key ??= compact(i[0] + ' ' + i[1]);
+      const text = i.key ??= compact(fold(i[0] + ' ' + (i[1] || '')));
       const cho = initials ? (i.cho ??= toChoseong(text)) : '';
       if (matchTok(text, cho, whole)) return true;
       if (latin && !mixed && (rmAll(i).includes(latin) || enOf(i).includes(latin))) return true;
@@ -123,6 +139,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   }
   const find = (q, c = tab) => {
     init();
+    q = fold(q);
     const matches = [], latin = ltn(q), accepts = prepareQuery(q, latin);
     for (const i of db) {
       if (c !== 'a' && i[2] !== c) continue;

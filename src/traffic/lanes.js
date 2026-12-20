@@ -31,11 +31,30 @@ export const laneOffset = (e, lane, wid = 1.9, s = -1) => {
     if (v != null) {
       const first = i ? L.at(s,0) : v, last = i < n-1 ? L.at(s,n-1) : v;
       const step = 2.4, reserve = step*(n-1);
-      const left = laneMin(e,wid,s)-.24, right = laneRight(e,s)-wid*.5-.06;
+      // Use a common 1.9 m car to place both directions, with the same
+      // 30 cm kerb allowance used to clamp the moving traffic. Account
+      // for wider bodies without shifting the divider for narrow ones.
+      const width = L.facing ? Mmax(1.9, wid) : wid;
+      const margin = L.facing ? .3 : .06;
+      const left = laneMin(e,width,s) - (.3-margin), right = laneRight(e,s)-width*.5-margin;
       // On narrow one-way lanes (up to 3 m each), leave up to one kerb
       // sample of clearance (0.06 + 0.44 m) while preserving the 2.4 m spacing.
       const pad = e.ow && !e.sep && n > 1 && e.w <= 3*n ? Mmin(.44, Mmax(0, (right-left-reserve)*.5)) : 0;
-      const lo = left+pad, hi = right-pad;
+      const hi = right-pad;
+      let lo = left+pad;
+      if (L.facing) {
+        // Reserve one gap at the divider. If the drawn road lacks room
+        // for all surveyed lanes, taper the outer lanes into one another
+        // as in the unsurveyed case, sharing space in both directions.
+        const outer = n + L.facing.n - 2;
+        const room = Mmax(0, hi-lo-step);
+        if (outer && room < outer*step) return Mmin(hi, hi-room*(n-1)/outer+i*step);
+        // Slide the divider between the inner tracks just far enough
+        // for both sets of lanes to fit between the kerbs.
+        const opposite = L.facing.at(e.L-s, 0);
+        const across = left + step * L.facing.n;
+        lo = Mmax(lo, Mmin(hi-reserve, Mmax(across, (first-opposite+step)*.5)));
+      }
       if (last-first <= hi-lo) return v + Mmax(lo-first,Mmin(0,hi-last));
       if (hi-lo <= reserve + 1e-6) return .5*(lo+hi) + (i-.5*(n-1))*step;
       return lo+i*step + (v-first-i*step)*(hi-lo-reserve)/(last-first-reserve);

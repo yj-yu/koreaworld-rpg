@@ -23,21 +23,46 @@ export function gameClock(utcMs, clock = {}) {
 
 export const tileOf = (x, z) => [Math.floor(x / TILE), Math.floor(z / TILE)];
 
+// Check the fixed blocks while indexing, without decoding every path in the city.
+function checkTile(dv, off, size) {
+  if (size < HEADER) throw new Error('truncated NSIM tile');
+  if (dv.getUint32(off, true) !== 0x4d49534e || dv.getUint8(off + 4) !== 1 || dv.getUint16(off + 6, true) !== REC) {
+    throw new Error('not an NSIM v1 tile');
+  }
+  const fl = dv.getUint8(off + 5), count = dv.getUint32(off + 24, true);
+  const stride = REC + (fl & 8 ? 10 : 0) + (fl & (16 | 64) ? 1 : 0);
+  if (HEADER + count * stride > size) throw new Error('truncated NSIM tile records');
+  const ms = dv.getFloat64(off + 16, true);
+  if (!Number.isFinite(ms) || !Number.isFinite(dv.getFloat32(off + 28, true)) || (fl & 16 && fl & 64)) {
+    throw new Error('invalid NSIM tile header');
+  }
+  return ms;
+}
+
 /** Decode one tile message. Positions in meters (absolute frame), times in game ms. With the identity block
  * (header flag 8) each record also has hx, hz (home), wx, wz (work or school) in meters and age (band 0..13).
  * With the path block (flag 16) a transit record may have path = [x, z, g, ...]: waypoints along roads, g = fraction
  * of [t0, t1] (first = position at t0), ending with tx, tz, 1. Flag 32: ug = [1 if underground from this waypoint on, 0].
  * Flag 64: path and ug from the compact block. */
 export function decodeTile(buf) {
-  if (!buf || buf.byteLength < HEADER) throw new Error('truncated NSIM tile');
-  const dv = new DataView(buf);
-  if (dv.getUint32(0, true) !== 0x4d49534e || dv.getUint8(4) !== 1 || dv.getUint16(6, true) !== REC) throw new Error('not an NSIM v1 tile');
-  const tx = dv.getInt32(8, true), tz = dv.getInt32(12, true), snapMs = dv.getFloat64(16, true), count = dv.getUint32(24, true);
+  if (!buf) throw new Error('truncated NSIM tile');
+  const dv = new DataView(buf), snapMs = checkTile(dv, 0, buf.byteLength);
+  const tx = dv.getInt32(8, true), tz = dv.getInt32(12, true), count = dv.getUint32(24, true);
   const ox = tx * TILE, oz = tz * TILE, density = [], fl = dv.getUint8(5), io = HEADER + count * REC;
-  if (io > buf.byteLength || (fl & 8 && io + count * 10 > buf.byteLength)) throw new Error('truncated NSIM tile records');
   const recs = new Array(count);
   let po = io + (fl & 8 ? count * 10 : 0), withPath = [];
-  const T = [], S = [], vr = () => { let v = 0, s = 1, b; do { b = dv.getUint8(po++); v += (b & 127) * s; s *= 128; } while (b > 127); return v; };
+  // Store shared points in parallel arrays, with no per-waypoint object allocation.
+  const xs = [], zs = [], successor = [], bytes = new Uint8Array(buf);
+  const vr = () => {
+    let v = 0;
+    for (let s = 0; s <= 28 && po < bytes.length; s += 7) {
+      const b = bytes[po++];
+      if (s === 28 && b > 15) break;
+      v |= (b & 127) << s;
+      if (b < 128) return v >>> 0;
+    }
+    throw new Error('invalid NSIM path integer');
+  };
   const zz = (v = vr()) => (v & 1 ? -(v + 1) / 2 : v / 2), mt = q => Math.floor((dv.getInt16(q, true) + 5) / 10);
   for (let k = 0; k < 6; k++) density.push(dv.getUint32(32 + 4 * k, true));
   for (let i = 0, o = HEADER; i < count; i++, o += REC) {
@@ -54,46 +79,117 @@ export function decodeTile(buf) {
       rc.wx = ox + dv.getInt16(q + 4, true) * 10; rc.wz = oz + dv.getInt16(q + 6, true) * 10; rc.age = dv.getUint8(q + 8);
     }
     if (fl & 16) {
+      if (po >= buf.byteLength) throw new Error('truncated NSIM path');
       const n = dv.getUint8(po++);
-      if (n) { const r = recs[i], p = r.path = []; for (let k = 0; k < n; k++, po += 6) p.push(ox + dv.getInt16(po, true) * 0.1, oz + dv.getInt16(po + 2, true) * 0.1, dv.getUint16(po + 4, true) / 65535); p.push(r.tx, r.tz, 1); withPath.push(r); }
+      if (!n) continue;
+      if (po + n * 6 > buf.byteLength) throw new Error('truncated NSIM waypoints');
+      const r = recs[i], p = r.path = [];
+      let g = 0;
+      for (let k = 0; k < n; k++, po += 6) {
+        const next = dv.getUint16(po + 4, true);
+        if ((!k && next) || next < g) throw new Error('invalid NSIM path fraction');
+        g = next;
+        p.push(ox + dv.getInt16(po, true) * 0.1, oz + dv.getInt16(po + 2, true) * 0.1, g / 65535);
+      }
+      p.push(r.tx, r.tz, 1);
+      withPath.push(r);
     }
     if (fl & 64) {
-      const h = vr(), n = h >> 2, r = recs[i], p = [], d = [0];
-      let x = mt(o + 8), z = mt(o + 10), q, L = 0, j, k, g = 0, e = 0;
+      const h = vr(), n = h >>> 2;
+      if (!h) continue;
+      if (!n || (h & 2 && !(fl & 32)) || n - 1 > buf.byteLength - po) throw new Error('invalid NSIM path header');
+      const r = recs[i], p = r.path = [];
+      let x = mt(o + 8), z = mt(o + 10), prev = -1, run = 0, g = 0, dg = 0, distance = 0;
       if (h & 1) { x += zz(); z += zz(); }
-      for (k = 0; k < n; k++) {
-        if (k) {
-          const a = L-- > 0 ? 0 : vr(), lx = x, lz = z;
-          if (a & 1) { x += zz(a >> 1); z += zz(); j = T.push([x, z]) - 1; } else if (a & 2) j = T.length - 1 - (a >> 2); else { if (a) L = a >> 2; j = S[q]; }
-          S[q] = q = j; [x, z] = T[j]; d[k] = Math.floor(Math.sqrt((x - lx) ** 2 + (z - lz) ** 2) + 0.5);
-          j = Math.min(65535, d[k - 1] ? g + Math.floor((g - e) * d[k] / d[k - 1] + 0.5) : g) + zz(); e = g; g = j;
+      p.push(ox + x, oz + z, 0);
+      for (let k = 1; k < n; k++) {
+        const lx = x, lz = z;
+        let j;
+        if (run) {
+          run--;
+          j = successor[prev];
+        } else {
+          const a = vr();
+          if (a & 1) {
+            j = xs.length;
+            xs.push(x + zz(a >>> 1));
+            zs.push(z + zz());
+          } else if (a & 2) j = xs.length - 1 - (a >>> 2);
+          else { run = a >>> 2; j = successor[prev]; }
         }
+        if (j === undefined || j < 0 || run >= n - k) throw new Error('invalid NSIM waypoint reference');
+        if (prev >= 0) successor[prev] = j;
+        prev = j;
+        x = xs[j];
+        z = zs[j];
+        const step = Math.floor(Math.sqrt((x - lx) ** 2 + (z - lz) ** 2) + 0.5);
+        const predicted = distance ? Math.min(65535, g + Math.floor(dg * step / distance + 0.5)) : g;
+        dg = predicted + zz() - g;
+        g += dg;
+        if (dg < 0 || g > 65535) throw new Error('invalid NSIM path fraction');
+        distance = step;
         p.push(ox + x, oz + z, g / 65535);
       }
-      if (n) {
-        p.push(r.tx, r.tz, 1); r.path = p;
-        if (fl & 32) for (let v = 0, c, u = r.ug = []; u.length < n; v ^= 1) for (c = h & 2 ? vr() : n; c--;) u.push(v);
+      p.push(r.tx, r.tz, 1);
+      if (fl & 32) {
+        const u = r.ug = [];
+        for (let v = 0; u.length < n; v ^= 1) {
+          const c = h & 2 ? vr() : n;
+          if (c > n - u.length || (!c && (v || u.length))) throw new Error('invalid NSIM underground run');
+          for (let k = 0; k < c; k++) u.push(v);
+        }
       }
     }
   }
-  if (fl & 16 && fl & 32) for (const r of withPath) { const n = r.path.length / 3 - 1; r.ug = []; for (let k = 0; k < n; k++) r.ug.push(dv.getUint8(po + (k >> 3)) >> (k & 7) & 1); po += (n + 7) >> 3; }
+  if (fl & 16 && fl & 32) for (const r of withPath) {
+    const n = r.path.length / 3 - 1, bytes = (n + 7) >> 3;
+    if (po + bytes > buf.byteLength) throw new Error('truncated NSIM underground flags');
+    r.ug = [];
+    for (let k = 0; k < n; k++) r.ug.push(dv.getUint8(po + (k >> 3)) >> (k & 7) & 1);
+    po += bytes;
+  }
   return { tx, tz, flags: fl, snapMs, agentScale: dv.getFloat32(28, true), density, recs };
 }
 
 
-/** Index an hour pack (bake_static.pack_hour: "NSPK" header, entries tx, tz, offset, length, then the tile blobs).
- * Returns Map "tx_tz" -> ArrayBuffer slice that decodeTile reads unchanged. */
-export function unpackHour(buf) {
+// Validate the directory once. The feed only slices tiles near the player.
+function indexHour(buf, expectedHour) {
   if (!buf || buf.byteLength < 16) throw new Error('truncated NSPK hour pack');
-  const dv = new DataView(buf), out = new Map();
+  const dv = new DataView(buf), entries = new Map();
   if (dv.getUint32(0, true) !== 0x4b50534e || dv.getUint8(4) !== 1) throw new Error('not an NSPK v1 hour pack');
-  const size = dv.getUint16(6, true), count = dv.getUint32(8, true);
-  if (size < 16 || 16 + count * size > buf.byteLength) throw new Error('truncated NSPK index');
+  const size = dv.getUint16(6, true), count = dv.getUint32(8, true), hour = dv.getUint32(12, true);
+  if (hour > 23 || (expectedHour !== undefined && expectedHour !== hour)) throw new Error('unexpected NSPK hour');
+  let end = 16 + count * size, snapshot;
+  if (size < 16 || end > buf.byteLength) throw new Error('invalid NSPK index');
   for (let i = 0, o = 16; i < count; i++, o += size) {
+    const tx = dv.getInt32(o, true), tz = dv.getInt32(o + 4, true), key = `${tx}_${tz}`;
     const off = dv.getUint32(o + 8, true), len = dv.getUint32(o + 12, true);
-    if (off + len > buf.byteLength) throw new Error('truncated NSPK tile entry');
-    out.set(`${dv.getInt32(o, true)}_${dv.getInt32(o + 4, true)}`, buf.slice(off, off + len));
+    if (entries.has(key) || off < end || off + len > buf.byteLength) throw new Error('invalid NSPK tile entry');
+    const ms = checkTile(dv, off, len);
+    if (dv.getInt32(off + 8, true) !== tx || dv.getInt32(off + 12, true) !== tz ||
+        (ms % 864e5 + 864e5) % 864e5 !== hour * 36e5 || (i && ms !== snapshot)) {
+      throw new Error('mismatched NSPK tile ' + key);
+    }
+    snapshot = ms;
+    end = off + len;
+    entries.set(key, o);
   }
+  return {
+    entries,
+    read(key) {
+      const o = entries.get(key);
+      if (o === undefined) return null;
+      const off = dv.getUint32(o + 8, true);
+      return buf.slice(off, off + dv.getUint32(o + 12, true));
+    },
+  };
+}
+
+/** A map from tile keys to NSIM blobs. Optionally check against the hour in the filename. */
+export function unpackHour(buf, expectedHour) {
+  const { entries, read } = indexHour(buf, expectedHour);
+  const out = new Map();
+  for (const key of entries.keys()) out.set(key, read(key));
   return out;
 }
 
@@ -196,7 +292,8 @@ function authHeaders(wsStr, tok) {
  * clock() -> gameClock(now), busy() -> true while the first tiles of the current area are still on their way,
  * agentScale(), stop() }. hx, hz, wx, wz, age are undefined when the tile has no identity block, path without a path block,
  * under (true while in the subway) without an underground block.
- * Static hourly tiles hold one baked day; their times are shifted to the current game day.
+ * Static hourly tiles hold one baked day. Their times are shifted to the current game day.
+ * Each view retries failed downloads after one, two and four polls. Missing individual tiles can be empty.
  */
 export function start({
   wsUrl = '',
@@ -215,8 +312,9 @@ export function start({
   const maxMs = Number.isFinite(reconnectMaxMs) && reconnectMaxMs >= baseMs ? reconnectMaxMs : Math.max(30000, baseMs);
   let activeToken = typeof token === 'string' ? token.trim() : '';
   let activeWsUrl = normWs(wsUrl);
-  let ws = null, center = '', hour = -1, timer = 0, reconnTimer = 0, retries = 0, lastSnapMs = null, gen = 0;
-  let logged = false, stopped = false, useStatic = !activeWsUrl, inflight = 0, subT = 0, packH = -1, packP = null, rid = 0;
+  let ws = null, center = '', slot = null, timer = 0, reconnTimer = 0, retries = 0, lastSnapMs = null, gen = 0;
+  let logged = false, stopped = false, useStatic = !activeWsUrl, loading = null, subT = 0, packH = -1, packP = null, rid = 0;
+  let attempts = 0, retryIn = 0, retryKeys = null;
   const pending = new Map();
   const aborts = new Set();
 
@@ -281,8 +379,7 @@ export function start({
     return keys;
   };
   // shift: whole game days between the tile snapshot and now (static tiles are one baked day; live tiles 0)
-  const put = (buf) => {
-    const t = decodeTile(buf);
+  const put = (t) => {
     t.shift = Math.round((gameNow() - t.snapMs) / 864e5) * 864e5;
     lastSnapMs = t.snapMs;
     tiles.set(`${t.tx}_${t.tz}`, t);
@@ -290,51 +387,77 @@ export function start({
   };
   const seg = (rec, x, z, now) => ({ id: rec.id, activity: ACT[rec.act] || 'home', archetype: rec.arch, x, z, hx: rec.hx, hz: rec.hz, wx: rec.wx, wz: rec.wz, age: rec.age, path: rec.path, ...(rec.ug && { under: underAt(rec, now) }) });
   const prune = (keys) => { for (const k of tiles.keys()) if (!keys.includes(k)) tiles.delete(k); };
-  const fetchStatic = (keys, h) => {
-    if (!staticBase) return;
-    const myGen = gen;
-    if (pack) { // one request per game hour; a tile change inside the hour slices the cached pack
-      if (packH !== h || !packP) {
-        const ac = typeof AbortController === 'function' ? new AbortController() : null;
-        if (ac) aborts.add(ac);
-        packH = h;
-        const p = fetch(`${staticBase}/nsim_h${h}.bin`, ac ? { signal: ac.signal } : undefined)
-          .then(r => (!r || !r.ok || stopped || myGen !== gen || ac?.signal?.aborted ? null : r.arrayBuffer()))
-          .then(b => {
-            if (b && !stopped && myGen === gen && !ac?.signal?.aborted) return unpackHour(b);
-            if (packP === p) { packH = -1; packP = null; }
-            return null;
-          })
-          .catch((e) => {
-            if (packP === p) { packH = -1; packP = null; }
-            if (!stopped && myGen === gen && !ac?.signal?.aborted) log(e);
-            return null;
-          })
-          .finally(() => {
-            if (ac) aborts.delete(ac);
-          });
-        packP = p;
+  const readStatic = async (file) => {
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    if (ac) aborts.add(ac);
+    const timeout = ac && setTimeout(() => ac.abort(), 8000);
+    try {
+      const response = await fetch(`${staticBase}/${file}`, ac ? { signal: ac.signal } : undefined);
+      if (!response?.ok) {
+        // An unoccupied tile normally has no individual file.
+        if (!pack && (!response?.status || response.status === 404)) return null;
+        throw new Error('failed to load ' + file);
       }
-      inflight++;
-      packP.then(m => {
-        if (m && !stopped && useStatic && myGen === gen && h === hour) {
-          for (const k of keys) { const b = m.get(k); if (b) put(b); }
-        }
-      }).catch(log).finally(() => inflight--);
-      return;
+      return await response.arrayBuffer();
+    } finally {
+      if (ac) { clearTimeout(timeout); aborts.delete(ac); }
     }
-    for (const k of keys) {
-      const ac = typeof AbortController === 'function' ? new AbortController() : null;
-      if (ac) aborts.add(ac);
-      inflight++;
-      fetch(`${staticBase}/nsim_${k}_${h}.bin`, ac ? { signal: ac.signal } : undefined)
-        .then(r => (!r || !r.ok || stopped || myGen !== gen || ac?.signal?.aborted ? null : r.arrayBuffer()))
-        .then(b => { if (b && !stopped && useStatic && myGen === gen && !ac?.signal?.aborted && h === hour) put(b); })
-        .catch((e) => { if (!stopped && myGen === gen && !ac?.signal?.aborted) log(e); })
-        .finally(() => {
-          inflight--;
-          if (ac) aborts.delete(ac);
-        });
+  };
+  const fetchStatic = async (keys, h) => {
+    if (!staticBase) return;
+    // Only the latest neighborhood may update the cache, even on a return trip within one hour.
+    const batch = loading = {};
+    const current = () => !stopped && useStatic && batch === loading;
+    const missing = [];
+    try {
+      if (pack) {
+        if (packH !== h || !packP) {
+          packH = h;
+          packP = readStatic(`nsim_h${h}.bin`).then(b => indexHour(b, h));
+        }
+        const index = await packP;
+        if (!current()) return;
+        const next = [];
+        for (const key of keys) {
+          const b = index.read(key);
+          if (b) next.push(decodeTile(b));
+        }
+        // Decode the entire neighborhood before publishing any of it.
+        tiles.clear();
+        lastSnapMs = null;
+        for (const t of next) put(t);
+      } else {
+        await Promise.all(keys.map(async key => {
+          try {
+            const b = await readStatic(`nsim_${key}_${h}.bin`);
+            if (!current()) return;
+            if (!b) { tiles.delete(key); return; }
+            const t = decodeTile(b);
+            if (`${t.tx}_${t.tz}` !== key || (t.snapMs % 864e5 + 864e5) % 864e5 !== h * 36e5) {
+              throw new Error('mismatched NSIM tile ' + key);
+            }
+            put(t);
+          } catch (e) {
+            if (current()) { missing.push(key); log(e); }
+          }
+        }));
+      }
+    } catch (e) {
+      if (current()) {
+        packP = null;
+        missing.push(...keys);
+        log(e);
+      }
+    } finally {
+      if (current()) {
+        loading = null;
+        if (!tiles.size) lastSnapMs = null;
+        // A transient failure must recover for a stationary player. Bound retries per view.
+        if (missing.length && attempts < 3) {
+          retryKeys = missing;
+          retryIn = 2 ** attempts++;
+        }
+      }
     }
   };
   const status = () => ({
@@ -352,7 +475,7 @@ export function start({
     if (err) log(err);
     useStatic = true;
     center = '';
-    hour = -1;
+    slot = null;
     if (!stopped && staticBase) poll();
     if (!stopped && activeWsUrl && reconnect && !reconnTimer) {
       const exp = Math.min(maxMs, baseMs * (2 ** Math.min(retries, 10)));
@@ -381,6 +504,9 @@ export function start({
       retries = 0;
       logged = false;
       useStatic = false;
+      loading = packP = null;
+      tiles.clear();
+      lastSnapMs = null;
       center = '';
       subT = Date.now();
       poll();
@@ -389,8 +515,8 @@ export function start({
       if (stopped || ws !== sock) return;
       try {
         if (typeof ev.data !== 'string') {
-          if (ev.data instanceof ArrayBuffer) put(ev.data);
-          else if (ArrayBuffer.isView(ev.data)) put(ev.data.buffer.slice(ev.data.byteOffset, ev.data.byteOffset + ev.data.byteLength));
+          if (ev.data instanceof ArrayBuffer) put(decodeTile(ev.data));
+          else if (ArrayBuffer.isView(ev.data)) put(decodeTile(ev.data.buffer.slice(ev.data.byteOffset, ev.data.byteOffset + ev.data.byteLength)));
           return;
         }
         const m = JSON.parse(ev.data);
@@ -413,9 +539,19 @@ export function start({
   };
   function poll() {
     try {
-      const keys = around(), c = keys[4], h = ((Math.floor(gameNow() / 3.6e6) % 24) + 24) % 24;
+      const keys = around(), c = keys[4], nextSlot = Math.floor(gameNow() / 3.6e6);
       if (useStatic) {
-        if (c !== center || h !== hour) { center = c; hour = h; prune(keys); fetchStatic(keys, h); }
+        if (c !== center || nextSlot !== slot) {
+          if (nextSlot !== slot) tiles.clear();
+          else prune(keys);
+          if (!tiles.size) lastSnapMs = null;
+          attempts = retryIn = 0;
+          center = c;
+          slot = nextSlot;
+          fetchStatic(keys, (slot % 24 + 24) % 24);
+        } else if (retryIn && --retryIn === 0) {
+          fetchStatic(retryKeys, (slot % 24 + 24) % 24);
+        }
       } else if (ws && ws.readyState === 1 && c !== center) {
         center = c; prune(keys); subT = Date.now(); ws.send(JSON.stringify({ sub: keys }));
       }
@@ -483,9 +619,9 @@ export function start({
       aborts.clear();
       retries = 0;
       center = '';
-      hour = -1;
+      slot = null;
       packH = -1;
-      packP = null;
+      loading = packP = null;
       subT = 0;
       logged = false;
       tiles.clear();
@@ -506,7 +642,7 @@ export function start({
       return status();
     },
     clock: () => gameClock(nowMs(), clock),
-    busy: () => inflight > 0 || (!useStatic && (!ws || ws.readyState === 0 || (subT > 0 && Date.now() - subT < 3000))),
+    busy: () => !stopped && (!!loading || (!useStatic && (!ws || ws.readyState === 0 || (subT > 0 && Date.now() - subT < 3000)))),
     agentScale: () => { for (const t of tiles.values()) return t.agentScale; return 1; },
     stop() {
       stopped = true;
@@ -519,8 +655,9 @@ export function start({
       for (const ac of aborts) { try { ac.abort(); } catch { /* ignore */ } }
       aborts.clear();
       packH = -1;
-      packP = null;
+      loading = packP = null;
       tiles.clear();
+      lastSnapMs = null;
       fail();
     },
   };

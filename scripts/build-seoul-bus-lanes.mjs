@@ -15,38 +15,31 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { busLaneCoverage, decodeBusLanes, enoughLane } from './lib/seoul-bus-lanes.mjs';
 import { RFLAG_BUSLANE, RFLAG_CURBBUS, RFLAG_EXPLICIT, RFLAG_ONEWAY, CHUNK_MAGIC, QUANT, chunkOrigin } from '../src/chunk-decode.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ai = process.argv.indexOf('--dir'), SRC = path.join(ROOT, 'data/roads/seoul-bus-lanes-oa22396.bin'), DIR = ai > 0 ? path.resolve(process.argv[ai + 1]) : path.join(ROOT, 'public/chunks');
 const CHECK = process.argv.includes('--check'), STATS = process.argv.includes('--stats');
-if (!fs.existsSync(SRC)) { console.log('[skip] data/roads/seoul-bus-lanes-oa22396.bin 없음'); process.exit(0); }
+if (!fs.existsSync(SRC)) throw new Error('Missing data/roads/seoul-bus-lanes-oa22396.bin');
 
-const b = fs.readFileSync(SRC);
-let o = 0;
-const vr = () => { let r = 0, s = 0, c; do { c = b[o++]; r += (c & 127) * 2 ** s; s += 7; } while (c & 128); return r; };
-const zz = v => (v % 2 ? -(v + 1) / 2 : v / 2);
-const items = [];
-for (let lx = 0, lz = 0; o < b.length;) {
-  const code = vr(), n = vr(), pts = [];
-  for (let i = 0; i < n; i++) { lx += zz(vr()); lz += zz(vr()); pts.push(lx, lz); }
-  items.push({ code, pts });
-}
+const items = decodeBusLanes(fs.readFileSync(SRC)), measure = busLaneCoverage(items);
 const G = 40, grid = new Map(), gk = (i, j) => i * 100003 + j;
 let cenLen = 0, curbLen = 0;
 for (const { code, pts } of items) for (let i = 2; i < pts.length; i += 2) {
   const s = [pts[i - 2], pts[i - 1], pts[i], pts[i + 1], code & 1], L = Math.hypot(s[2] - s[0], s[3] - s[1]);
   if (code & 1) cenLen += L; else curbLen += L;
+  if (!STATS) continue;
   for (let a = Math.floor(Math.min(s[0], s[2]) / G); a <= Math.floor(Math.max(s[0], s[2]) / G); a++)
     for (let c = Math.floor(Math.min(s[1], s[3]) / G); c <= Math.floor(Math.max(s[1], s[3]) / G); c++) (grid.get(gk(a, c)) || grid.set(gk(a, c), []).get(gk(a, c))).push(s);
 }
 // 점(x, z), 진행 방향(ux, uz) 근처 나란한 버스차로 선: 가장 가까운 것의 [수직 거리, 부호(+ = 진행 방향 왼쪽), 중앙 여부]
-const near = (x, z, ux, uz, lim, type) => {
+const near = (x, z, ux, uz, lim) => {
   let best = null;
   const gi = Math.floor(x / G), gj = Math.floor(z / G);
   for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const s of grid.get(gk(gi + a, gj + c)) || []) {
     const dx = s[2] - s[0], dz = s[3] - s[1], L = Math.hypot(dx, dz);
-    if (!L || type != null && s[4] !== type || Math.abs(dx * ux + dz * uz) / L < .9) continue;
+    if (!L || Math.abs(dx * ux + dz * uz) / L < .9) continue;
     const t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / (L * L))), d = Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t);
     if (d <= lim && (!best || d < best[0])) best = [d, (dz * (x - s[0]) - dx * (z - s[1])) * Math.sign(dx * ux + dz * uz) / L, s[4]];
   }
@@ -70,24 +63,22 @@ for (const f of files) {
     q += 6 + n * 4;
     let want = 0;
     if (c <= 3 && w >= 6) {
-      let tot = 0, hit = 0, hitK = 0;
-      for (let j = 2; j < P.length; j += 2) {
+      const { total: tot, median: hit, curb: hitK } = measure(P, w / 2 + 2);
+      // 방향별 좌우 진단만 4 m 간격으로 표본을 뽑는다. 차로 판정은 겹치는 길이로 한다.
+      if (STATS && fl & RFLAG_ONEWAY) for (let j = 2; j < P.length; j += 2) {
         const ax = P[j - 2], az = P[j - 1], dx = P[j] - ax, dz = P[j + 1] - az, L = Math.hypot(dx, dz);
         if (!L) continue;
         const ux = dx / L, uz = dz / L, m = Math.max(1, Math.round(L / 4));
         for (let k = 0; k < m; k++) {
-          const x = ax + ux * L * (k + .5) / m, z = az + uz * L * (k + .5) / m, r = near(x, z, ux, uz, w / 2 + 2, 1);
-          tot += L / m;
-          if (r) hit += L / m;
-          if (near(x, z, ux, uz, w / 2 + 2, 0)) hitK += L / m;
-          const a = STATS && fl & RFLAG_ONEWAY && near(x, z, ux, uz, w / 2 + 2);
+          const x = ax + ux * L * (k + .5) / m, z = az + uz * L * (k + .5) / m;
+          const a = near(x, z, ux, uz, w / 2 + 2);
           if (a) side[a[2]][a[1] > 0 ? 1 : 0] += L / m;
         }
       }
-      want = tot > 0 && hit >= 20 && hit / tot >= .45 ? RFLAG_BUSLANE : 0;
+      want = enoughLane(hit, tot, .45, 20) ? RFLAG_BUSLANE : 0;
       if (want) { byC[c] = (byC[c] || 0) + tot; onLen += tot; }
       // 가로변 버스차로(005): 중앙이 아니고 교량,명시 도로(RFLAG_EXPLICIT, CONT 비트를 씀)가 아닌 차도만
-      else if (!(fl & RFLAG_EXPLICIT) && tot > 0 && hitK >= 20 && hitK / tot >= .45) { want = RFLAG_CURBBUS; kOn++; kLen += tot; }
+      else if (!(fl & RFLAG_EXPLICIT) && enoughLane(hitK, tot, .45, 20)) { want = RFLAG_CURBBUS; kOn++; kLen += tot; }
     }
     if (want & RFLAG_BUSLANE) on++; else if (fl & RFLAG_BUSLANE) off++;
     const nf = fl & RFLAG_EXPLICIT ? (fl & ~RFLAG_BUSLANE) | want : (fl & ~(RFLAG_BUSLANE | RFLAG_CURBBUS)) | want;

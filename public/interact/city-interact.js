@@ -14,12 +14,13 @@ import { termDay } from '../lib/sun-times.js';
 import { logSpend } from '../lib/spend-log.js';
 import { LOTTO, lottoDrawOf, lottoNet, lottoOnSale, lottoPrize, lottoRank } from '../lib/lotto.js';
 import { restEv, restFront } from '../lib/ev-charge.js';
+import { selfStation } from '../lib/fuel-self.js';
 export { restEv };
 export { lunarLate };
 const { busEtaMin, crowdDayMul, cultureDay, eventMul, dayType, hoursFor, inCore, roadKmh, isOpenAt, LUNCH, lunchOf, martOff, subKind, weeklyOff } = shopHours;
 // 차에 맞는 연료(J.fuelPrice.kind: 1톤 탑차 경유, 택시 LPG, 나머지 휘발유)와 그 시도 평균값
 // 셀프 주유소(J.fuelPrice.self): 이름에 셀프가 있거나 이름 해시가 share 안이면 셀프(평균 - gap x (1 - share)), 아니면 직원 주유(평균 + gap x share). LPG는 직원만
-export const selfStation = (S, name) => { if (/셀프/.test(name || '')) return true; let h = 2166136261; for (const c of String(name || '')) h = Math.imul(h ^ c.codePointAt(0), 16777619); h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ h >>> 16) >>> 0) / 4294967296 < S.share; };
+export { selfStation } from '../lib/fuel-self.js'; /* 주유소 사람(npc/npc-places.js)도 같은 규칙 */
 export const fuelOf = (FP, vid, sido, name) => {
   const k = FP.kind?.[vid] ?? 'gas', t = k === 'gas' ? { all: FP.gas, region: FP.region } : FP[k], p = t.region?.[sido] ?? t.all, S = FP.self;
   if (!S || name == null || !S.kinds.includes(k)) return { k, p, self: false };

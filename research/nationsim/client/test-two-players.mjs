@@ -7,29 +7,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { PY, run, stop, killAll } from './live-process.mjs';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { start } from './nationsim-feed.js';
 
 if (typeof WebSocket === 'undefined') { console.log('skip: this node has no global WebSocket'); process.exit(0); }
 const here = path.dirname(fileURLToPath(import.meta.url)), ns = path.resolve(here, '..'), root = path.resolve(ns, '../..');
-const PY = process.env.NSIM_PY || 'python3', AGENTS = 40000, SEED = 3, SYN = '4x3';
-const kids = [];
-const killAll = () => { for (const p of kids) if (p.exitCode === null && p.signalCode === null) try { p.kill('SIGTERM'); } catch { /* gone */ } };
-process.on('exit', killAll);
+const AGENTS = 40000, SEED = 3, SYN = '4x3';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-function run(args, word, timeoutMs = 60000) {
-  const p = spawn(PY, args, { env: { ...process.env, PYTHONUNBUFFERED: '1', PYTHONDONTWRITEBYTECODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-  kids.push(p);
-  let log = '';
-  return new Promise((ok, no) => {
-    const t = setTimeout(() => no(new Error(`${args[0]} not ready:\n${log}`)), timeoutMs);
-    const on = d => { log += d; const m = log.match(new RegExp(word + ' ws://([\\d.]+):(\\d+)')); if (m) { clearTimeout(t); ok({ p, port: +m[2] }); } };
-    p.stdout.on('data', on); p.stderr.on('data', on);
-    p.on('exit', c => { clearTimeout(t); no(new Error(`${args[0]} exited ${c}:\n${log}`)); });
-  });
-}
 const ask = (port, req, key) => new Promise((ok) => {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`), t = setTimeout(() => { ws.close(); ok(null); }, 3000);
   ws.onopen = () => ws.send(JSON.stringify(req));
@@ -116,7 +103,7 @@ print(json.dumps({i: [float(p.home_x[i]), float(p.home_z[i]), float(p.work_x[i])
   assert.ok(maxE <= 5.0001, `home and work equal the server population within 5 m (max ${maxE.toFixed(2)} m)`);
 
   A.stop(); B.stop(); A = B = null;
-  for (const p of [rel.p, srv.p]) { p.kill('SIGTERM'); await new Promise(r => (p.exitCode !== null ? r() : p.on('exit', r))); }
+  for (const p of [rel.p, srv.p]) await stop(p);
   assert.equal(rel.p.exitCode, 0); assert.equal(srv.p.exitCode, 0);
   console.log(`ok: two players via one relay, shared tile ${hot[0][0]}: ${ma.size} agents, same ids and positions at the same game time, `
     + `${sample.length} identities equal on both clients and to the server population (max ${maxE.toFixed(1)} m); e.g. ${one.npc.persona} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);

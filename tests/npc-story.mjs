@@ -21,6 +21,18 @@ const ST = create(J, { now: () => 12.5, game: () => ({ news }), hobby: () => '�
 const BAD = [0x2014, 0x2013, 0xB7].map(c => String.fromCharCode(c));
 const clean = s => BAD.every(b => !s.includes(b)) && !/\{|\}|undefined|null|NaN/.test(s);
 
+// A previous job does not imply retirement. A paid helper is not a homemaker.
+for (const [occupation, role] of [['사무직', 'x'], ['가사 도우미', 'x'], ['가사', 'h'], ['은퇴', 'r'], ['전직 바텐더, 현재 구직중', 'u'], ['무직', 'u']]) {
+  const citizen = { uuid: occupation, displayName: '시민', age: 44, occupation, anchors: {} };
+  assert.equal(ST.facts(citizen, {}).rl, role);
+  for (const lv of ['L0', 'L1']) {
+    const s = ST.tell(citizen, {}, 'job', lv);
+    assert.ok(s && clean(s));
+    if (role === 'u') assert.doesNotMatch(s, /은퇴|일은 그만|회사에 다|일터|근무|일이 쉽/);
+  }
+}
+assert.equal(ST.facts({ age: 72, occupation: '영업 사원' }, {}).rl, 'x');
+
 // 1. 의도 분류
 const cases = { '오늘 하루 어떠셨어요?': 'day', '무슨 일 하세요?': 'job', '어디 사세요?': 'home', '가족이랑 같이 사세요?': 'fam', '요즘 별일 없어요?': 'recent', '사는 얘기 좀 들려주세요': 'all', '대통령 어떻게 생각해요?': 'pol', '이번 선거 누구 찍을 거예요?': 'pol', '안녕하세요': null };
 for (const [t, k] of Object.entries(cases)) assert.equal(ST.intent(t), k, t);

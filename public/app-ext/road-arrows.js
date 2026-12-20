@@ -59,14 +59,19 @@ export default function makeRoadArrows(__lib) {
     }
 
     const cells = new Map();
+    let offset = 0;
     for (let i = 0; i < cellCount; i++) {
       const o = 16 + i * 12;
       const gx = dv.getInt16(o, true);
       const gz = dv.getInt16(o + 2, true);
       const start = dv.getUint32(o + 4, true);
       const cnt = dv.getUint16(o + 8, true);
-      cells.set(cellKey(gx, gz), { start, cnt });
+      const key = cellKey(gx, gz);
+      if (cells.has(key) || start !== offset || !cnt || start + cnt > count) throw new Error('Invalid SARW directory');
+      offset += cnt;
+      cells.set(key, { start, cnt });
     }
+    if (offset !== count) throw new Error('Incomplete SARW directory');
     return { version, flags, count, cellCount, recBase, dv, cells };
   }
 

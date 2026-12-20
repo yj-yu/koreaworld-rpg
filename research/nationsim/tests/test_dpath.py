@@ -154,7 +154,8 @@ def test_real_trips_within_a_meter(korea):
     eng = Engine(korea, Backend("numpy"), t_start=8 * 3600.0)
     idx = tiles.TileIndex(eng)
     rp = roadpath.RoadPaths()
-    nb = tiles.neighborhood(0, 0) + tiles.neighborhood(4, 7)
+    # Include the next column east to keep over 5,000 waypoints after the capacity refresh.
+    nb = tiles.neighborhood(0, 0) + tiles.neighborhood(4, 7) + [(6, z) for z in range(6, 9)]
     raw = tiles.encode_tiles(idx, nb, ident=True, paths=rp, path_tiles=True)
     dlt = tiles.encode_tiles(idx, nb, ident=True, paths=rp, path_tiles=True, path_codec="delta")
     wps = sum(same_as_raw(raw[k], dlt[k]) for k in raw)

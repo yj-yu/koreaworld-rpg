@@ -1,5 +1,5 @@
 // Generator for 3 reusable Korean Prehistoric and Ancient Heritage
-// GLB archetypes plus a declarative 18-site nationwide placement catalog
+// GLB archetypes plus a declarative 17-site nationwide placement catalog
 // (outside Seoul 25-gu and baked chunks).
 // Produces:
 //   - public/models/heroes/shared-kr-ancient-reservoir-dyke.glb
@@ -1665,7 +1665,7 @@ const ARCHETYPES = {
 };
 
 // ============================================================================
-// 18 Verified Regional Korean Prehistoric & Ancient Heritage Sites (5/5/8)
+// 17 Verified Regional Korean Prehistoric & Ancient Heritage Sites (5/4/8)
 // Exact IDs, Korean/English names, gu keys, and verified coords from Survey 3
 // ============================================================================
 
@@ -1721,19 +1721,6 @@ const PREHISTORIC_ANCIENT_SITES = [
     scale: 1.00,
     ry: -0.35,
     tcLabel: '선사유적 부여 송국리 청동기 유적',
-  },
-  {
-    id: 'ancient-ulsan-cheonjeonri',
-    variant: 'prehistoric-hut-site',
-    name: '울산 천전리 명문과 암각화',
-    enName: 'Ulsan Cheonjeonri Inscriptions and Petroglyphs',
-    gu: '울산 울주군',
-    enGu: 'Ulju, Ulsan',
-    lat: 35.614346,
-    lon: 129.175091,
-    scale: 0.98,
-    ry: 0.45,
-    tcLabel: '선사유적 울산 천전리 명문과 암각화',
   },
   {
     id: 'ancient-jeju-hangpaduri',

@@ -7,7 +7,7 @@ const meta = JSON.parse(bytes('data/landmarks-meta.json')).meta;
 const worldStatic = JSON.parse(bytes('data/world-static.json'));
 const en = JSON.parse(bytes('i18n/en.json'));
 
-async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes }) {
+async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes, hall }) {
   const heroes = worldStatic.heroLandmarks.filter(e => e.id === id);
   assert.equal(heroes.length, 1, `${id}: expected single heroLandmarks entry`);
   const [hero] = heroes;
@@ -23,8 +23,9 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes }) {
   const entries = meta.filter(e => e.id === id);
   assert.equal(entries.length, 1, `${id}: expected single landmarks-meta entry`);
   const [asset] = entries;
-  assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length === 1);
-  assert.equal(asset.yOff, -1.5, `${id}: expected yOff=-1.5`);
+  assert.ok(asset.approxFacade && asset.approxDims && !asset.far);
+  assert.equal(asset.yOff, hall ? 0 : -1.5);
+  if (!hall) assert.equal(asset.coll.length, 1);
 
   const manifest = JSON.parse(readFileSync(`contributions/assets/${id}.json`, 'utf8'));
   assert.equal(manifest.id, id);
@@ -39,18 +40,31 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes }) {
   const model = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
   const draws = model.meshes.flatMap(m => m.primitives);
   const triangles = draws.reduce((sum, p) => sum + model.accessors[p.indices].count / 3, 0);
-  assert.equal(draws.length, 2, `${id}: expected 2 draw calls (panel + glow)`);
+  assert.equal(draws.length, hall ? 3 : 2);
   assert.ok(triangles <= maxTris && glb.length <= maxBytes, `${id}: budget exceeded (${triangles} tris, ${glb.length} bytes)`);
-  assert.equal(model.materials.filter(m => m.emissiveFactor?.some(v => v > 0)).length, 1, `${id}: expected 1 emissive material`);
+  assert.equal(model.materials.filter(m => m.emissiveFactor?.some(v => v > 0)).length, hall ? 2 : 1);
+
+  if (hall) {
+    assert.ok(model.images.some(t => t.name === 'Tile courses'));
+    assert.ok(model.images.some(t => t.name === 'Temple plaques'));
+    assert.equal(model.materials.filter(m => m.extras?.receiveShadow).length, 2);
+    const blocked = (x, z) => asset.coll.some(([l,r,a,b]) => x >= l && x <= r && z >= a && z <= b);
+    const heights = asset.plat.map(p => p.h);
+    assert.ok(draws.some(p => model.accessors[p.indices].count === 12));
+    assert.deepEqual(heights, [1.02, .85, .68, .51, .34, .17]);
+    assert.ok(blocked(-1.86, 8.35) && blocked(0, -1.45));
+    assert.ok(!blocked(0, 3.12) && blocked(2, 3.12));
+  }
 
   let minY = Infinity, maxY = -Infinity;
   for (const node of model.nodes) {
+    if (node.mesh == null) continue;
     const a = model.accessors[model.meshes[node.mesh].primitives[0].attributes.POSITION];
     const yAt = y => (node.translation?.[1] || 0) + (node.scale?.[1] || 1) * y / (a.normalized ? 32767 : 1);
     minY = Math.min(minY, yAt(a.min[1]));
     maxY = Math.max(maxY, yAt(a.max[1]));
   }
-  assert.ok(minY >= -0.05 && minY <= 0.1, `${id}: base should sit at Y=0 (got ${minY})`);
+  assert.ok(Math.abs(minY - (hall ? -2 : 0)) <= .05, `${id}: base at ${minY}`);
   assert.ok(Math.abs(maxY - h) < 0.5, `${id}: model height mismatch (${maxY} vs ${h})`);
   return { id, triangles, bytes: glb.length, height: +maxY.toFixed(2) };
 }
@@ -60,9 +74,10 @@ const bongjeongsa = await checkHeritage({
   name: '안동 봉정사 극락전',
   enName: 'Andong Bongjeongsa Geungnakjeon Hall',
   gu: '경북 안동시',
-  h: 7.6,
-  maxTris: 2000,
-  maxBytes: 75000
+  h: 8.13,
+  hall: true,
+  maxTris: 12000,
+  maxBytes: 768 * 1024
 });
 const uisangdae = await checkHeritage({
   id: 'yangyang-naksansa-uisangdae',

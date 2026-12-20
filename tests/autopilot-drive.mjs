@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { createAutopilot, alleyStop, followingBrake, steeringLimit, turnClearance } from '../public/traffic-ext/autopilot.js';
 import { signalPhaseState, signalFlash, SIGNAL_FLAG, SIGNAL_VEH, createTrafficManager } from '../src/traffic/index.js';
+import { bikePose, bikeObstacles } from '../public/traffic-ext/cyclists.js';
+import { drivingBody, touch } from '../public/traffic-ext/street-contact.js';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack as loadFleetTrafficPack } from '../src/fleet/models.js';
 import { setFleetSpecs, FleetSpecs } from '../src/fleet/specs.js';
@@ -355,6 +357,26 @@ try {
     const r = { name, route: Math.round(route), reach: AP.reach, km: +(dist / 1000).toFixed(2), arrived, sec: Math.round(t), kmh: +(dist / Math.max(1, t) * 3.6).toFixed(1), stoppedSec: Math.round(stopped), offPct: +(100 * off / Math.max(1, n)).toFixed(1), laneDevAvg: +(latSum / Math.max(1, n)).toFixed(2), straddlePct: +(100 * stradN / Math.max(1, lnN)).toFixed(1), longStraddlePct: +(100 * stradL / Math.max(1, lnN)).toFixed(1), centrePct: +(100 * centreN / Math.max(1, lnN)).toFixed(1), lcPerKm: +(lcN / Math.max(0.1, dist / 1000)).toFixed(2), maxLatAcc: +maxLatAcc.toFixed(1), hardBrakesPerKm: +(hard / 30 / Math.max(0.1, dist / 1000)).toFixed(2), reds, crosses, hits: ovl, alley: Math.round(alT), busLane: Math.round(busT), tail: [AP.tail, AP.tN, +(AP.gd || 0).toFixed(0)], goalM: +Math.hypot(car.pos.x - gx, car.pos.z - gz).toFixed(1), piers: piers.length, pierHits: sHits, errs, hb, why: Object.fromEntries(Object.entries(why).map(([a, b]) => [a, Math.round(b)])) };
     rows.push(r);
     if (mode === 'out') {
+      // 신촌에서 고가 기둥을 피하려고 옮긴 오른쪽 차로에 자전거가 있었다.
+      // 같은 지점, 속도와 방향에서 2초간 실제 범퍼 판정으로 간격을 확인한다.
+      const testCar = { id: car.id, pos: new THREE.Vector3(-3431.194, 0, 1200.328), yaw: 4.934, speed: 7.917, steer: .125 };
+      const rider = { on: true }, bikes = bikeObstacles([rider]);
+      const follow = createAutopilot({ ...traffic.apm.X, st: { mode: 'drive', car: testCar },
+        sig: () => 0, hit: () => false, obs(x, z, r, add) { bikes(x, 0, z, r, add); } });
+      await new Promise(setImmediate);
+      assert.ok(follow.set(true, gx, gz));
+      const angle = Math.atan2(100, -41), dx = Math.sin(angle), dz = Math.cos(angle), speed = 4.094;
+      const advance = s => bikePose(rider, -3424.974 + dx * s, 0, 1199.504 + dz * s, dx, dz, speed);
+      advance(0);
+      for (let frame = 0; frame < 60; frame++) {
+        follow.update(dt);
+        if (!frame) assert.equal(follow.AP.why[3]?.ref, rider.obstacle.ref, '자전거를 앞차로 인식');
+        stepCar(testCar, spec, dt);
+        advance((frame + 1) * dt * speed);
+        assert.ok(!touch(drivingBody(testCar, spec), rider.obstacle, .52, dt, dx * speed, dz * speed), '자전거와 접촉');
+      }
+      assert.ok(testCar.speed > 0 && testCar.speed < speed + .5, '자전거 뒤에서 서행');
+
       // 신촌오거리 동쪽 방향. 정차한 구급차 뒤에서 4초 기다리면
       // 정지 차량 우회만 중앙 버스전용차로로 들어가 차체가 걸쳤다.
       const c = { id: car.id, pos: new THREE.Vector3(-3660.286, 0, 1255.717), yaw: 4.369, speed: 0 };

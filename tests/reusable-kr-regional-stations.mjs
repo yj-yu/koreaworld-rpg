@@ -255,12 +255,20 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
     assert.ok(d >= 250, `${id} vs ${other.hero.id}: distance ${d.toFixed(1)} m < 250 m`);
   }
 
-  // Clearance >= 250 m vs all other landmarks in world-static.json.
+  // Check the two neighbours on the Expo grounds against their bounding
+  // circles. Preserve the 250 m spacing rule for every other pair.
   for (const h of existingHeroes) {
     if (catalogIdSet.has(h.id)) continue;
     const d = distM(hero.lat, hero.lon, h.lat, h.lon);
     if (d < minHeroClearance) minHeroClearance = d;
-    assert.ok(d >= 250, `${id} vs existing ${h.id}: distance ${d.toFixed(1)} m < 250 m`);
+    if (id === 'station-ktx-yeosu-expo' && h.id === 'yeosu-sky-tower') {
+      const tower = metaDoc.meta.find(m => m.id === h.id);
+      assert.deepEqual([hero.lat, hero.lon], [34.753, 127.7488], 'do not relocate the station');
+      assert.ok(h.lat < hero.lat && h.lon > hero.lon && d > 115 && d < 117, 'Sky Tower southeast of station');
+      assert.ok(tower.r > 0 && d - meta.r - tower.r >= 50, 'keep 50 m clear between Expo bounds');
+    } else {
+      assert.ok(d >= 250, `${id} vs existing ${h.id}: distance ${d.toFixed(1)} m < 250 m`);
+    }
   }
 }
 

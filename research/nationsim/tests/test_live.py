@@ -3,7 +3,6 @@
 import asyncio
 import json
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -12,6 +11,8 @@ from pathlib import Path
 import pytest
 
 from nationsim import tiles
+from nationsim.clock import WorldClock
+from nationsim.tests.service_process import close_service, ready_line, request_stop, start_service
 from nationsim.fanout import Fanout, parse_sub, tile_key_of_blob
 
 ROOT = Path(__file__).resolve().parents[1]          # research/nationsim
@@ -122,41 +123,19 @@ def test_relay_sub_needs_trusted_peer():
 # ---------------------------------------------------------------------------------------------- processes
 def _start(args, ready_word, timeout=60.0):
     env = dict(os.environ, PYTHONUNBUFFERED="1")
-    p = subprocess.Popen([sys.executable, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                         env=env, start_new_session=True)
-    t0 = time.time()
-    lines = []
-    while time.time() - t0 < timeout:
-        line = p.stdout.readline()
-        if not line:
-            if p.poll() is not None:
-                break
-            continue
-        lines.append(line)
-        if ready_word in line:
-            url = line.split("ws://", 1)[1].split()[0]
-            return p, int(url.rsplit(":", 1)[1])
-    _kill(p)
-    raise RuntimeError("process did not become ready:\n" + "".join(lines))
-
-
-def _kill(p):
-    if p.poll() is None:
-        p.send_signal(signal.SIGTERM)
-        try:
-            p.wait(10)
-        except subprocess.TimeoutExpired:
-            p.kill()
-            p.wait(5)
+    p = start_service(args, stderr=subprocess.STDOUT, env=env, start_new_session=os.name != "nt")
+    try:
+        line = ready_line(p, ready_word, timeout)
+        url = line.split("ws://", 1)[1].split()[0]
+        return p, int(url.rsplit(":", 1)[1])
+    except BaseException:
+        close_service(p)
+        raise
 
 
 def _stop_clean(p) -> int:
-    p.send_signal(signal.SIGTERM)
-    try:
-        return p.wait(15)
-    finally:
-        _kill(p)
-
+    request_stop(p)
+    return p.wait(15)
 
 def _client(port, seconds, extra=()):
     out = subprocess.run([sys.executable, str(CLIENT), "--port", str(port), "--seconds", str(seconds), *extra],
@@ -169,32 +148,44 @@ SERVER_ARGS = ["--agents", "40000", "--seed", "3", "--synthetic", "4x3", "--back
                "--tick", "0.25", "--heartbeat", "1", "--port", "0"]
 
 
+def _start_daytime_server():
+    # At night the selected tiles can stay empty. Identical frames are
+    # correctly suppressed, so a push-count test must start during activity.
+    # Use the same Thursday noon as test-two-players.mjs, including for latency.
+    origin = round(time.time() * 1000 - WorldClock().utc_ms(3 * 86400 + 12 * 3600))
+    clock_args = ["--origin-utc-ms", str(origin)]
+    server, port = _start([str(ROOT / "run_server.py"), *SERVER_ARGS, *clock_args], "nationsim listening")
+    return server, port, clock_args
+
+
 def test_server_multiprocess_pushes_and_clean_shutdown():
     pytest.importorskip("websockets")
-    srv, port = _start([str(ROOT / "run_server.py"), *SERVER_ARGS], "nationsim listening")
+    srv, port, clock_args = _start_daytime_server()
     try:
-        res = _client(port, 10.0, ["--busiest", "9"])
+        res = _client(port, 10.0, [*clock_args, "--busiest", "9"])
         assert res["error"] is None, res
+        assert res["records"] > 0 and res["bad"] == 0, res
         assert res["decoded"] >= 20, res            # at least N tile pushes decoded over about 10 s
-        assert res["heartbeats"] >= 5 and res["bad"] == 0
+        assert res["heartbeats"] >= 5
         assert res["stats"]["sim_errors"] == 0 and res["stats"]["loop_lag_ms_max"] < 2000
         assert srv.poll() is None                   # still alive after the client left
         code = _stop_clean(srv)
         assert code == 0
         assert "nationsim stopped" in srv.stdout.read()
     finally:
-        _kill(srv)
+        close_service(srv)
 
 
 def test_relay_multiprocess_one_upstream_per_tile():
     pytest.importorskip("websockets")
-    srv, port = _start([str(ROOT / "run_server.py"), *SERVER_ARGS], "nationsim listening")
+    srv, port, clock_args = _start_daytime_server()
     rel = None
     try:
         rel, rport = _start([str(ROOT / "relay.py"), "--upstream", f"ws://127.0.0.1:{port}", "--port", "0"],
                             "relay listening")
-        res = _client(rport, 8.0, ["--busiest", "9", "--conns", "6", "--upstream-port", str(port)])
+        res = _client(rport, 8.0, [*clock_args, "--busiest", "9", "--conns", "6", "--upstream-port", str(port)])
         assert res["error"] is None, res
+        assert res["records"] > 0 and res["bad"] == 0, res
         assert res["decoded"] >= 6 * 10, res
         assert res["stats"]["upstream_connects"] == 1 and res["stats"]["upstream_tiles"] == 9
         up = res["upstream_stats"]
@@ -202,6 +193,5 @@ def test_relay_multiprocess_one_upstream_per_tile():
         assert _stop_clean(rel) == 0
         assert _stop_clean(srv) == 0
     finally:
-        if rel is not None:
-            _kill(rel)
-        _kill(srv)
+        close_service(rel)
+        close_service(srv)

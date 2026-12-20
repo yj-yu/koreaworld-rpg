@@ -3,6 +3,8 @@ import { hypot } from '../lib/hyp.js';
 import { breakNow, holyDay, kstDate, lunarEve, lunarPhase, schoolCeremony, suneungNow } from '../lib/kr-holidays.js';
 import * as shopHours from '../lib/shop-hours.js';
 import { TEMPLES } from '../journey/bell-core.js';
+import { restShare } from '../traffic-ext/rest-stops.js';
+import { selfStation } from '../lib/fuel-self.js';
 export { holyDay };
 
 // rainWalk.place interpolates from 12 cm beside the head to the midpoint.
@@ -172,6 +174,13 @@ const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Mat
 // 추운 날 입김 (추정): 기온(게임 시각, liveData.tempC) BREATH[0]도 밑에서 보이기 시작해 BREATH[1]도에서 가장 짙음.
 // 숨 한 번에 내쉬는 몫(BR_EX)만 얼굴 앞에 김이 나왔다 흩어짐. 숨 주기는 쉴 때 약 4초(분당 15회), 달릴 때 2초
 export const BREATH = [8, -4], BR_EX = .45;
+// 휴게소 사람(ex 안 restLots 장면): 휴게소 건물 앞 REST_R m 안, 한낮 걷는 사람 REST_WALK명, 차양 아래 서 있는 사람 REST_STAND명(restShare 배율 전, 추정)
+export const REST_R = 260, REST_WALK = 8, REST_STAND = 5;
+// 주유소 직원(ex 안 주유소 장면): 플레이어 FUEL_R m 안 앞마당, 간판 찾는 거리 FUEL_SIGN m, 첫째 근무 FUEL_H, 둘째 FUEL_H2(추정)
+export const FUEL_R = 150, FUEL_SIGN = 45, FUEL_H = [6, 22], FUEL_H2 = [8, 20];
+// 농부(ex 안 농기계 장면): 플레이어 FARMER_R m 안 세워 둔 트랙터 옆, 농사 비율(farmWork) x FARMER_K 몫(추정)에 한 명.
+// 65세 이상 몫 FARM_OLD: 2025 농림어업총조사 농가인구 250만 7천 명 중 128만 5천 명 51.3 %
+export const FARMER_R = 120, FARMER_K = .5, FARM_OLD = .513;
 export const breathK = t => !(t < BREATH[0]) ? 0 : min(1, (BREATH[0] - t) / (BREATH[0] - BREATH[1]));
 // 한여름 맑은 한낮 양산 (data/npc/places.json k.psol, 추정): 체감온도(weather.feelsC, 없으면 기온) t도 이상, 게임 시각 h 안, 비, 눈, 안개 아니고 구름 적음
 // 비 올 때 우산 쓴 사람 몫(%): 실황 강수량이 적으면 덜 쓴다 (이슬비 0.3 mm/h 아래 55%, 1 mm/h 아래 80%, 그 위 다, 추정). 실황이 아니면 다
@@ -331,7 +340,7 @@ function skyStep(a,x,z,project) {
 }
 
 export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = () => new Date(), pg: pgF = () => null, wx = () => '', bl = () => null }) {
-  const [P, HR, SW] = await Promise.all([getJ('data/npc/places.json'), getJ('data/hanriver-parks.json').catch(() => []), getJ('data/subway-stations.json').catch(() => ({}))]), K = P.k, G = 300, grid = new Map();
+  const [P, HR, SW, CI] = await Promise.all([getJ('data/npc/places.json'), getJ('data/hanriver-parks.json').catch(() => []), getJ('data/subway-stations.json').catch(() => ({})), getJ('data/city-interact.json').catch(() => null)]), K = P.k, G = 300, grid = new Map();
   const han = HR.map(p => [toX(p.c[1]), toZ(p.c[0])]), nts = (P.nt || []).map(([la, lo]) => [toX(lo), toZ(la)]);
   // 낮 번화가 보행가 (명동, 인사동, 남대문시장, 동대문, 가로수길): K.day 시간 인파 배율 K.dyMul
   const dys = (P.dy || []).map(([la, lo]) => [toX(lo), toZ(la)]), dayHot = (x, z, h) => inW(h, [K.day]) && dys.some(([a, b]) => hypot(a - x, b - z) < K.dyR);
@@ -389,6 +398,13 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
     around(SG.ch, px, pz, r, p => { seen.push(p); cb(p); });
     for (const L of [scene?.userData?.churches?.map(([x, z]) => [x, z, 0]) || [], TPL]) for (const p of L)
       if (hypot(p[0] - px, p[1] - pz) < r && !seen.some(q => hypot(q[0] - p[0], q[1] - p[1]) < CH_DUP)) { seen.push(p); cb(p); }
+  };
+  // 주유소 앞마당의 간판 이름(받은 청크 signInfo [x, z, y, 이름]에서 /주유소/ FUEL_SIGN m 안 가장 가까운 것). 찾으면 기억, 못 찾으면 15초 뒤 다시(간판 청크가 늦게 옴)
+  const fNames = new Map(), fuelName = q => {
+    const c = fNames.get(q.key), t = +now(); if (c && (c.n || t - c.t < 15e3)) return c.n;
+    let b = '', bd = FUEL_SIGN;
+    for (const grp of globalThis.__game?.streamer?.root?.children || []) for (const o of grp.children || []) for (const g of o.userData?.signInfo || []) if (/주유소/.test(g[3] || '')) { const d = hypot(g[0] - q.x, g[1] - q.z); if (d < bd) { bd = d; b = g[3]; } }
+    fNames.set(q.key, { n: b, t }); return b;
   };
   const around = (g, px, pz, r, cb) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of g.get(floor(px / G + i) + ',' + floor(pz / G + j)) || []) if (hypot(p[0] - px, p[1] - pz) < r) cb(p); };
   // 장면 하나: 자리(가장 가까운 보도) 둘레 후보 오프셋 중 보도이고 남과 0.75m 떨어진 곳에 한 명씩. f(k, u) -> [모습 번호, 로컬 x(옆), 로컬 z(앞, 가게 쪽 +), 바라보는 방향 더하기, 덧붙일 값]
@@ -706,6 +722,48 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
           const ex = dx + (g[0] - dx) / L * .45, ez = dz + (g[1] - dz) / L * .45; nd++;
           out.push({ i: id + ':r', a: ar[[4, 2, 4, 0][q % 4]], x: g[0], z: g[1], y: atan2(ex - g[0], ez - g[1]), ac: 'exercise_run', pts: [g[0], g[1], ex, ez] });
         } }
+      // 고속도로 휴게소(props/rest-areas.js scene.userData.restLots, 지방만): 차에서 내린 사람이 주차 칸 사이 흰 선을 따라 건물 앞 차양까지
+      //   걸어갔다 돌아오고(3점 경로), 몇 명은 차양 아래 서서 쉬거나 휴대폰을 본다. 사람 수는 휴게소 차 드나듦과 같은 시간, 요일 비(traffic-ext/rest-stops.js
+      //   restShare: 낮 1, 새벽 .15, 주말 1.13, 명절, 눈 오는 날)에 맞춤. 비 오면 걷는 사람 .6. 자리, 수는 추정(방문객 수 자료 없음). 플레이어 REST_R m 안 휴게소만
+      const RL = scene?.userData?.restLots;
+      if (RL?.size) { const rs = restShare(h), ws = rs * (rain ? .6 : 1);
+        for (const L of RL.values()) {
+          if (!Number.isFinite(L.fu)) continue;
+          const at = (u, n) => [L.ox + L.ux * u + L.nx * n, L.oz + L.uz * u + L.nz * n], [cx, cz] = at(L.fu, L.fn); if (hypot(cx - px, cz - pz) > REST_R) continue;
+          const id = 'ra:' + L.id, nW = Math.round(REST_WALK * ws), nS = Math.round(REST_STAND * rs), f0 = L.fu - L.fw / 2 + 1.5, f1 = L.fu + L.fw / 2 - 1.5, nL = floor((L.lu1 - L.lu0) / 2.5);
+          for (let k = 0; k < nW && nL > 0; k++) {
+            const q = hs(id + ':w' + k), u = L.lu0 + 2.5 * (1 + q % (nL - 1 || 1)), uf = max(f0, min(f1, u + ((q >>> 8) % 9 - 4))), P = [at(u, L.nA + 16), at(u, L.fn - 5), at(uf, L.fn + .5)];
+            if (!P.every(([x, z]) => L.ok?.(x, z) ?? true)) continue;
+            out.push({ i: id + ':w' + k, a: ar[[0, 1, 4, 7, 8, 5, 2, 3][q % 8]], x: P[0][0], z: P[0][1], y: atan2(P[1][0] - P[0][0], P[1][1] - P[0][1]), ac: 'errand_shop', pts: P.flat() });
+          }
+          for (let k = 0; k < nS; k++) {
+            const q = hs(id + ':s' + k), uf = f0 + (q % 1000) / 1000 * (f1 - f0), [x, z] = at(uf, L.fn - 1 + (q >>> 10) % 3), [tx, tz] = at(uf, L.nA);
+            if (!(L.ok?.(x, z) ?? true)) continue;
+            out.push({ i: id + ':s' + k, a: ar[[0, 1, 7, 8, 4, 2][q % 6]], x, z, y: atan2(tx - x, tz - z), ac: 'social_chat', ph: q % 3 === 0 });
+          }
+        } }
+      // 주유소 직원(traffic-ext/fuel-stations.js 지방 앞마당, __game.fuelStations, fuelStationsOsm drawn()): 간판 이름(streamer signInfo, 주유소 FUEL_SIGN m 안)이
+      //   셀프가 아닌 곳(lib/fuel-self.js, city-interact 주유 값과 같은 규칙, 전국 셀프 61 %)만 작업복 직원이 주유기 섬 옆 차로 쪽에 선다.
+      //   한 명은 FUEL_H, 반쯤은 둘째가 FUEL_H2 시간(영업, 근무 시간은 추정). 이름 모르는 앞마당은 셀프인지 몰라 비움
+      const FS = CI?.fuelPrice?.self, G0 = globalThis.__game;
+      if (FS && inW(h, [FUEL_H])) for (const k of ['fuelStations', 'fuelStationsOsm']) for (const q of G0?.[k]?.drawn?.() || []) {
+        if (hypot(q.x - px, q.z - pz) > FUEL_R) continue;
+        const nm = fuelName(q); if (!nm || selfStation(FS, nm)) continue;
+        const u = hs('fs:' + q.key), c = cos(q.yaw), sn = sin(q.yaw), n = 1 + (u % 2 === 0 && inW(h, [FUEL_H2]));
+        for (let j = 0; j < n; j++) {
+          const sd = j ? -1 : 1, lx = sd * 2.85 * (q.sd || 1), lz = (j ? 1.6 : -1.6) * (q.sl || 1), x = q.x + lx * c + lz * sn, z = q.z - lx * sn + lz * c;
+          out.push({ i: 'fs:' + q.key + ':' + j, a: ar[4], x, z, y: atan2(sd * c, -sd * sn), ac: 'work_focus', wv: (u >>> 4) % 3 ? 0 : 1e9 });
+        }
+      }
+      // 농사철 농부(traffic-ext/farm-vehicles.js __game.farmVehicles near, fw): 세워 둔 트랙터 옆에서 일하는 사람 한 명. 낮, 농사철, 비와 눈, 폭염 낮,
+      //   명절은 farmWork, farmHol이 이미 fw에 담음(밤이면 0). 트랙터마다 해시가 fw x FARMER_K 아래일 때만. 어르신 몫은 농가인구 고령 비율(FARM_OLD)
+      const FV = G0?.farmVehicles, fwk = (FV?.fw || 0) * FARMER_K;
+      if (fwk > 0) for (const [, x0, z0, yaw, kd] of FV.near || []) {
+        if (kd || hypot(x0 - px, z0 - pz) > FARMER_R) continue;
+        const id = 'fm:' + (x0 | 0) + ',' + (z0 | 0), q = hs(id); if ((q % 1000) / 1000 >= fwk) continue;
+        const sd = q & 1 ? 1 : -1, c = cos(yaw), sn = sin(yaw), lx = sd * 2.4, lz = ((q >>> 3) % 3 - 1) * .8, x = x0 + lx * c + lz * sn, z = z0 - lx * sn + lz * c;
+        out.push({ i: id, a: ar[((q >>> 6) % 1000) / 1000 < FARM_OLD ? 7 + ((q >>> 16) & 1) : 4], x, z, y: atan2(x0 - x, z0 - z), ac: 'work_focus' });
+      }
       // 평일 오전, 오후 커피 타임(K.cof): 바닥 면적 K.cfA㎡ 이상 큰 상업 건물(오피스로 추정) 앞 보도에 직장인 2~4명이 둥글게 서서
       // 잠깐 이야기한다 (일부 휴대폰). 15분마다 바뀌고 최대 K.cfMax무리. 아파트 단지(종류 1, 큰 바닥) 앞에는 작업복 차림 경비원 한 명(K.grd 시간)
       if (!rain && (!we && inW(h, K.cof) || inW(h, [K.grd]))) { let nc = 0, ng = 0; const sl = floor(h * 4);

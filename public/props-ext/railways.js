@@ -437,6 +437,7 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
           // Embedded street tracks run near asphalt grade. Share these
           // final samples with the tram wheels and overhead contact wire.
           for (let i=0;i<S.length;i++) if (S[i][3]!==1) S[i][2]=g[i]-.31;
+          northRail()?.tramGrade?.(S,px,pz,low?220:500,window.__game?.streamer?.collider);
           newTrams.push(S);
         }
         for (const s of S) { const kk = Math.floor(s[0] / 20) + ',' + Math.floor(s[1] / 20); (kG.get(kk) || kG.set(kk, []).get(kk)).push(s); }
@@ -452,11 +453,13 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
         if (a[3] != 3 && b[3] != 3) { const n = Math.max(1, Math.ceil(L / 2.5)); for (let k = 0; k < n; k++) { const f = k / n; tCell(nTG, a[0] + dx * f, a[1] + dz * f, [a[0] + dx * f, a[1] + dz * f, a[2] + (b[2] - a[2]) * f, a[3] == 1 || b[3] == 1 ? 1 : 0]); } }
         if (a[3] == 3 || b[3] == 3) continue; // 차량기지,역 구내처럼 여러 선로가 한 차도를 함께 건너는 곳: 실제론 지하,고가차도라 차도 위엔 그리지 않음
         const O = (s, o, dy) => [s[0] + nx * o, s[2] + dy, s[1] + nz * o];
+        const detail=p.kpTram && a[8]!==undefined ? a[8]||b[8] : near;
+        const paved=p.kpTram && (a[8]===2||b[8]===2) && a[3]!==1 && b[3]!==1;
         const road = a[3] == 2 && b[3] == 2, br = a[3] == 1 || b[3] == 1, top = road ? .05 : .3;
-        if (!road) {
+        if (!road && !paved) {
           // 자갈 노반: 윗면(침목 무늬) + 양쪽 비탈
           // [BLDG-A] V72 regional segment with real sleepers along all of it: no painted sleeper pattern (aR.y 9 is outside the shader band)
-          const ry = p.kr && near && (a[0] - px) ** 2 + (a[1] - pz) ** 2 < slR * slR && (b[0] - px) ** 2 + (b[1] - pz) ** 2 < slR * slR ? 9 : 0;
+          const ry = p.kr && detail && (a[0] - px) ** 2 + (a[1] - pz) ** 2 < slR * slR && (b[0] - px) ** 2 + (b[1] - pz) ** 2 < slR * slR ? 9 : 0;
           quad(O(a, -CL - .1, top), O(a, CL + .1, top), O(b, CL + .1, top), O(b, -CL - .1, top), C_BAL, [a[4], ry || -CL - .1], [a[4], ry || CL + .1], [b[4], ry || CL + .1], [b[4], ry || -CL - .1]);
           if (slope) for (const sd of [-1, 1]) {
             // [BLDG-A] V72 regional ground track: each slope reaches 0.1 m under that side's ground (stored with the raised base)
@@ -467,15 +470,21 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
         }
         // 레일 2줄: 윗면 + 양 옆면
         const rt = top + .17, rb = top;
-        if (near || road) for (const g of [-GAUGE, GAUGE]) {
+        if (detail || road) for (const g of [-GAUGE, GAUGE]) {
           quad(O(a, g - .035, rt), O(a, g + .035, rt), O(b, g + .035, rt), O(b, g - .035, rt), C_RAILT);
           quad(O(a, g - .035, rb), O(a, g - .035, rt), O(b, g - .035, rt), O(b, g - .035, rb), C_RAIL);
           quad(O(a, g + .035, rt), O(a, g + .035, rb), O(b, g + .035, rb), O(b, g + .035, rt), C_RAIL);
           // [BLDG-A] V72 regional rail foot (0.14 m wide) on the sleeper tops
-          if (p.kr && !road) quad(O(a, g - .07, top + .05), O(a, g + .07, top + .05), O(b, g + .07, top + .05), O(b, g - .07, top + .05), C_RAIL);
+          if (paved) {
+            // Grooved channel and a concrete sill which meets bare
+            // terrain where the pavement ends midway across the track.
+            quad(O(a,g-.09,rt-.014),O(a,g+.09,rt-.014),O(b,g+.09,rt-.014),O(b,g-.09,rt-.014),C_DECK);
+            quad(O(a,g-.19,rt-.028),O(a,g+.19,rt-.028),O(b,g+.19,rt-.028),O(b,g-.19,rt-.028),C_CON);
+            for(const d of [-.19,.19])quad(O(a,g+d,rt-.028),O(a,g+d,0),O(b,g+d,0),O(b,g+d,rt-.028),C_CON);
+          } else if (p.kr && !road) quad(O(a, g - .07, top + .05), O(a, g + .07, top + .05), O(b, g + .07, top + .05), O(b, g - .07, top + .05), C_RAIL);
         }
         // [BLDG-A] V72 regional sleepers: every SLEEPER_P m of track length within slR m of the player (bridges too, not crossings)
-        if (p.kr && !road && near && SL.length < SLEEPER_MAX * 4 && Math.hypot(a[0] - px, a[1] - pz) < slR + 10) {
+        if (p.kr && !road && !paved && detail && SL.length < SLEEPER_MAX * 4 && Math.hypot(a[0] - px, a[1] - pz) < slR + 10) {
           const yaw = Math.atan2(dx, dz);
           // stop 2.5 m short of a level crossing road point (the deck and boom area)
           const t0 = a[3] == 2 ? a[4] + 2.5 : a[4], t1 = b[3] == 2 ? b[4] - 2.5 : b[4];

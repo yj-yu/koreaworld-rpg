@@ -11,8 +11,8 @@ const dir='public/data/seoul-lines';
 const read=ext=>fs.readFileSync(path.join(input,'A058_L.'+ext));
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const dbf=read('dbf'), shp=read('shp');
-const {rows}=parseDbf(dbf), {records}=parseShp(shp);
-if(rows.length!==records.length || !read('prj').toString().includes('600000')) throw Error('Expected matching EPSG:5186 A058_L files');
+const {records}=parseShp(shp), {rows}=parseDbf(dbf,{shapeCount:records.length});
+if(!read('prj').toString().includes('600000')) throw Error('Expected matching EPSG:5186 A058_L files');
 const bins=new Map(), counts={};
 for(let i=0;i<rows.length;i++) {
   const r=rows[i], g=records[i]?.geometry;

@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-worldcup-stadium",
+  "kind": "landmark",
+  "name": "Gwangju World Cup Stadium (광주 월드컵경기장)",
+  "files": [
+    "models/heroes/gwangju-worldcup-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.87496,
+    35.13371
+  ],
+  "notes": "Original procedural football venue, scripts/gen-world-cup-venues.mjs, references in source. OpenStreetMap contributors (ODbL) site. Estimated canopy, orientation, match lighting and stands. Raised pitch to clear sampled terrain."
+}

@@ -8,7 +8,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { wgs84ToLocal } from '../scripts/lib/ngii-hdmap.js';
-import { buildBinary } from '../scripts/build-seoul-turn-arrows.mjs';
+import { gunzipSync } from 'node:zlib';
+import { sampled } from './helpers/coverage.mjs';
+import { buildBinary, KIND_MAP, reindexBinary } from '../scripts/build-seoul-turn-arrows.mjs';
 import makeRoadArrows from '../public/app-ext/road-arrows.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,8 +29,10 @@ assert.equal(rawBuf.byteLength, 16 + data.cellCount * 12 + data.count * 12, 'exa
 
 // Validate every record in binary
 const seenKinds = new Set();
-let totalFromCells = 0;
+let totalFromCells = 0, boundaries = 0, dir = 16;
 for (const cell of data.cells.values()) {
+  const cx = data.dv.getInt16(dir, true), cz = data.dv.getInt16(dir + 2, true);
+  dir += 12;
   totalFromCells += cell.cnt;
   for (let i = cell.start; i < cell.start + cell.cnt; i++) {
     const o = data.recBase + i * 12;
@@ -42,11 +46,47 @@ for (const cell of data.cells.values()) {
     assert.ok(deg >= 0 && deg < 360, `valid deg=${deg}`);
     assert.ok(kind >= 0 && kind <= 11, `valid kind=${kind}`);
     assert.ok(len >= 2.5 && len <= 8.0, `valid len=${len}`);
+    assert.equal(Math.floor(x / mod.CELL_SIZE), cx);
+    assert.equal(Math.floor(z / mod.CELL_SIZE), cz);
+    if (x % mod.CELL_SIZE === 0 || z % mod.CELL_SIZE === 0) {
+      // The left or top of a 130 m query can land exactly on this cell boundary.
+      const east = x % mod.CELL_SIZE === 0;
+      const near = mod.queryCells(data, x + (east ? 130 : 0), z + (east ? 0 : 130), 130, data.count);
+      assert.ok(near.some(r => r.x === x && r.z === z && r.kind === kind), 'missing boundary marking');
+      boundaries++;
+    }
     seenKinds.add(kind);
   }
 }
 assert.equal(totalFromCells, data.count, 'cell directory counts sum to header count');
+assert.ok(boundaries > 0);
+assert.ok(reindexBinary(rawBuf).buf.equals(rawBuf), 'the deployed SARW index must be reproducible');
 assert.equal(seenKinds.size, 12, 'all 12 arrow kinds 0..11 must be present');
+
+// A direct run checks each stored marking against the rounded Seoul TOPIS export.
+if (!sampled) {
+  const source = JSON.parse(gunzipSync(fs.readFileSync(path.join(ROOT, 'data/ngii/seoul-a055-turn-arrows.geojson.gz'))));
+  const found = new Set(), unmeasured = new Set();
+  // Half a 0.1 m record step plus half a microdegree per coordinate.
+  const tolerance = Math.hypot(0.05 + 0.045, 0.05 + 0.056);
+  for (const { geometry, properties: p } of source.features) {
+    const kind = KIND_MAP[p.A055_KND_C];
+    if (p.EVE_CDE !== '001' || kind === undefined || (p.DRN == null && kind !== 11)) continue;
+    const [lon, lat] = geometry.coordinates;
+    const [x, , z] = wgs84ToLocal(lat, lon);
+    const length = p.LENX > 0 ? Math.min(8, Math.max(2.5, p.LENX)) : 5;
+    const angle = (((p.DRN ?? 0) % 360) + 360) % 360;
+    for (const r of mod.queryCells(data, x, z, tolerance, 20)) {
+      if (kind !== r.kind || Math.round(length * 10) !== Math.round(r.len * 10) ||
+          Math.round(angle * 10) % 3600 !== Math.round(r.deg * 10)) continue;
+      const key = [r.x, r.z, r.kind].join(',');
+      found.add(key);
+      if (p.DRN == null) unmeasured.add(key);
+    }
+  }
+  assert.equal(found.size, data.count, 'each displayed marking must match a survey point and its attributes');
+  console.log('Seoul TOPIS A055_P', found.size, 'matched,', unmeasured.size, 'bicycle symbols without DRN');
+}
 
 // 2. Verify Gangnam / Teheran-ro real arrows and road-aligned DRN angles
 const [gx, , gz] = wgs84ToLocal(37.498, 127.028, 0);
@@ -75,6 +115,27 @@ assert.equal(parsedSynth.count, 2);
 const qSynth = mod.queryCells(parsedSynth, 125, -565, 50, 10);
 assert.equal(qSynth.length, 2);
 assert.ok(Math.abs(qSynth[0].x - 123.4) < 0.11 && Math.abs(qSynth[0].z - (-567.8)) < 0.11);
+
+// Quantizing the position must precede the floor, including on negative axes.
+const edge = buildBinary([
+  { x: 249.96, z: -250.04, deg: 0, kind: 0, len: 5 },
+  { x: -0.04, z: 0, deg: 90, kind: 2, len: 4 },
+]).buf;
+const boundaryData = mod.parseArrowsBinary(edge);
+assert.equal(mod.queryCells(boundaryData, 250, -250, 0, 10).length, 1);
+assert.equal(mod.queryCells(boundaryData, 0, 0, 0, 10).length, 1);
+const wrongCell = Buffer.from(edge);
+wrongCell.writeInt16LE(-1, 16);
+assert.ok(reindexBinary(wrongCell).buf.equals(edge));
+const overlap = Buffer.from(edge);
+overlap.writeUInt32LE(0, 32);
+assert.throws(() => mod.parseArrowsBinary(overlap), /directory/);
+const duplicate = Buffer.from(edge);
+duplicate.copy(duplicate, 28, 16, 20);
+assert.throws(() => mod.parseArrowsBinary(duplicate), /directory/);
+assert.throws(() => reindexBinary(edge.subarray(0, -1)), /Truncated/);
+assert.throws(() => reindexBinary(Buffer.concat([edge, Buffer.alloc(1)])), /complete/);
+assert.throws(() => buildBinary([{ ...synth[0], deg: NaN }]), /record/);
 
 // 4. Verify createRoadArrows runtime, slope-tilted matrices, out-of-Seoul culling, and dispose()
 const scene = new THREE.Scene();

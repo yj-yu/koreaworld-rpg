@@ -1,8 +1,7 @@
 // Phone AI Oracle & Universal Agent Connector unit + live backbone E2E tests.
+import { runBackbone, stop } from '../research/nationsim/client/live-process.mjs';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -38,31 +37,6 @@ function makeMemStorage() {
     setItem: (k, v) => { m.set(k, String(v)); },
     removeItem: k => { m.delete(k); },
   };
-}
-
-function getFreePort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.listen(0, '127.0.0.1', () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
-    s.on('error', reject);
-  });
-}
-
-async function waitForHealth(baseUrl, startupFailure, ms = 12000) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    const failure = startupFailure();
-    if (failure) throw failure;
-    try {
-      const r = await fetch(baseUrl + '/healthz', { signal: AbortSignal.timeout(1500) });
-      if (r.ok) return await r.json();
-    } catch {}
-    await new Promise(r => setTimeout(r, 120));
-  }
-  throw new Error('backbone did not become healthy in time');
 }
 
 // 1) Baked repo-context.json integrity & measured vs estimated separation
@@ -185,37 +159,25 @@ const phoneJs = fs.readFileSync(path.join(ROOT, 'public/phone/phone.js'), 'utf8'
 assert.ok(phoneJs.includes("new URL('phone/ai.js', D.baseURI)"), 'phone.js must lazy-load phone/ai.js');
 
 // 6) Live cross-language E2E against research/nationsim/backbone.py (/api/context, /api/oracle, WS oracle)
-const port = await getFreePort();
 const token = 'test-oracle-token-987';
-const baseUrl = `http://127.0.0.1:${port}`;
-const proc = spawn(
-  'python3',
-  [
-    'research/nationsim/backbone.py',
-    '--profile', 'rtx5080-dev',
-    '--backend', 'numpy',
-    '--synthetic', '2x2',
-    '--agents', '64',
-    '--host', '127.0.0.1',
-    '--port', String(port),
-    '--token', token,
-    '--oracle-provider', 'local',
-  ],
-  { cwd: ROOT, stdio: ['ignore', 'ignore', 'pipe'] },
-);
-
-// Attach cleanup before polling. A failed import can terminate Python before
-// the first health check, leaving a late 'exit' waiter unresolved (exit code 13).
-let stderr = '', startupFailure;
-proc.stderr.setEncoding('utf8').on('data', chunk => { stderr = (stderr + chunk).slice(-4096); });
-proc.once('error', err => { startupFailure = err; });
-const closed = new Promise(resolve => proc.once('close', (code, signal) => {
-  startupFailure ??= new Error(`backbone.py stopped (${signal ?? code})\n${stderr}`);
-  resolve();
-}));
+// Let the server bind its own ephemeral port, then use the address it reports.
+const { p: proc, port } = await runBackbone([
+  'research/nationsim/backbone.py',
+  '--profile', 'rtx5080-dev',
+  '--backend', 'numpy',
+  '--synthetic', '2x2',
+  '--agents', '64',
+  '--host', '127.0.0.1',
+  '--port', '0',
+  '--token', token,
+  '--oracle-provider', 'local',
+], ROOT);
+const baseUrl = 'http://127.0.0.1:' + port;
 
 try {
-  const hz = await waitForHealth(baseUrl, () => startupFailure);
+  const health = await fetch(baseUrl + '/healthz', { signal: AbortSignal.timeout(5000) });
+  assert.equal(health.status, 200);
+  const hz = await health.json();
   assert.equal(hz.ok, true);
   assert.equal(hz.auth, true);
 
@@ -270,10 +232,8 @@ try {
   assert.equal(wsReply.ok, true);
   assert.ok(wsReply.reply.includes('대한민국 구조 지표'));
 } finally {
-  if (!startupFailure) proc.kill('SIGTERM');
-  const timeout = setTimeout(() => proc.kill('SIGKILL'), 5000);
-  await closed;
-  clearTimeout(timeout);
+  await stop(proc, 5000);
+  assert.equal(proc.exitCode, 0, 'backbone exited cleanly');
 }
 
 console.log('[PASS] phone-ai-oracle: repo-context, 6 providers, security, and live backbone /api/context + /api/oracle + WS E2E');

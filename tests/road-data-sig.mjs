@@ -1,17 +1,18 @@
 // Per-map-road data files must be built for the current map roads (public/chunks/manifest.json mapRoads). The game skips a file whose
 // sig differs: 4a2d79747 moved four points of one map road without a rebake, and lane paint, street traffic and speed limits were
 // all off on main ('[lane-paint] road-lanes.json is for other map roads, skipped'). bus-lane-roads.json went stale too (its builder's
-// --check); autopilot only compares the road count, so it kept working, and would not notice redrawn or reordered roads.
+// --check). Autopilot now verifies all road coordinates and the order of the entries.
 // Rebake: scripts/build-bus-lane-roads.mjs, scripts/match-osm-lanes.mjs --osm=..., scripts/build-speed-limits.mjs; without their raw
 // inputs and with the road count unchanged, scripts/resign-road-data.mjs --from=<rev>.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { matchingBusLanes } from '../src/traffic/bus-lanes.js';
 import { alignTables } from '../scripts/lib/map-road-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// the signature the game computes (public/carjack/street-traffic.js, scripts/build-road-paint.mjs, public/traffic-ext/autopilot.js)
+// the signature the game computes (public/carjack/street-traffic.js, scripts/build-road-paint.mjs)
 const roadSig = rs => { let h = 2166136261; for (const r of rs) for (let i = 0; i < r.length; i += 7) h = Math.imul(h ^ Math.round(r[i] * 10), 16777619); return (h >>> 0).toString(36) + ':' + rs.length; };
 const roads = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).mapRoads;
 assert.ok(Array.isArray(roads) && roads.length > 1000, 'manifest.mapRoads');
@@ -35,6 +36,7 @@ const bad = [];
 for (const { f, w, b } of files) {
   const j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
   seen.add(f);
+  if (f === 'bus-lane-roads.json') assert.ok(matchingBusLanes(roads, j) === j.v, 'autopilot rejected the current bus lanes');
   if (j.sig !== sig) bad.push(`${f} (sig ${j.sig}, map roads ${sig}): rerun ${b}`);
   else if (w && j.v.length !== roads.length * w) bad.push(`${f}: ${j.v.length} values for ${roads.length} roads x ${w}`);
   if (j.n !== undefined) assert.equal(j.n, roads.length, `${f}: n`);

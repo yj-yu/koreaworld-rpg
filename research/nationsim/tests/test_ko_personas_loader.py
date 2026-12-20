@@ -26,11 +26,15 @@ from nationsim.play_calibration import (
 from nationsim.run_server import build_args, make_hub
 
 
-def test_load_ko_personas_and_lazy_talk_card():
+def test_load_ko_personas_and_lazy_talk_card(personas_10pct):
     R = regions.load_korea()
-    pop = population.load_ko_personas("10pct", R, n=2000, seed=2026)
+    pop = population.load_ko_personas(personas_10pct, R, n=2000, seed=2026)
     assert pop.n == 2000
-    assert pop.estimated is False
+    assert pop.estimated is True
+    assert pop.meta["estimated_regions"] == int(R.estimated.sum())
+    ids = pop.meta["ko_personas"]["agent_ids"]
+    expected = np.random.default_rng(2026).choice(pop.meta["ko_personas"]["total_rows"], 2000, replace=False)
+    np.testing.assert_array_equal(ids, np.sort(expected))
     assert pop.meta["placement"] == "ko_personas_parquet"
     assert abs(pop.meta["people_represented"] - 51_217_221.0) < 1.0
     assert np.isfinite(pop.home_x).all() and np.isfinite(pop.work_x).all()
@@ -39,16 +43,18 @@ def test_load_ko_personas_and_lazy_talk_card():
     eng.step(300.0)
     info = talk.agent_info(eng, R, 0)
     assert info is not None
-    assert info["estimated"] is False
+    assert info["estimated"] is True
     assert "ko_persona" in info
     kp = info["ko_persona"]
+    assert kp["agent_id"] == int(ids[0])
+    assert kp["estimated"] is True
     assert kp["name"] and len(kp["name"]) >= 2
     assert kp["sex"] in ("남자", "여자")
     assert len(kp["big5"]) == 5
     assert 0.0 <= kp["weather_shelter_elast"] <= 1.0
 
 
-def test_play_calibration_privacy_mrp_and_trust_region():
+def test_play_calibration_privacy_mrp_and_trust_region(personas_10pct):
     # 1. Privacy contract rejects PII and fine coordinates
     bad_rec = {
         "schema": SCHEMA_ID,
@@ -115,13 +121,13 @@ def test_play_calibration_privacy_mrp_and_trust_region():
         jf.write_text(json.dumps(records[:60]), encoding="utf8")
         cal2 = load_play_calibration(jf)
         assert isinstance(cal2, CalibratedArchetypeBrain)
-        args = build_args(["--personas", "10pct", "--agents", "500", "--play-calib", str(jf)])
+        args = build_args(["--personas", personas_10pct, "--agents", "500", "--play-calib", str(jf)])
         hub = make_hub(args)
         assert hub.engine.n == 500
         assert isinstance(hub.engine.brain, CalibratedArchetypeBrain)
 
 
 if __name__ == "__main__":
-    test_load_ko_personas_and_lazy_talk_card()
-    test_play_calibration_privacy_mrp_and_trust_region()
+    test_load_ko_personas_and_lazy_talk_card("10pct")
+    test_play_calibration_privacy_mrp_and_trust_region("10pct")
     print("[PASS] test_ko_personas_loader: KO-Personas Parquet loader, lazy talk card, KOSIS-MRP debiasing, +-35% trust region, run_server CLI")

@@ -35,6 +35,29 @@ from . import tiles
 MAX_SUB = 25
 
 
+def stop_on_stdin_close(stop):
+    """Opt-in parent lifetime for platforms without asyncio signal handlers."""
+    import os
+    import threading
+
+    loop = asyncio.get_running_loop()
+
+    def watch():
+        # A daemon avoids holding up ordinary signal shutdown. Read the raw
+        # pipe so the thread never owns a buffered stdin lock at interpreter exit.
+        try:
+            while os.read(0, 4096):
+                pass
+        except OSError:
+            pass  # A broken pipe also means the parent has gone.
+        try:
+            loop.call_soon_threadsafe(stop)
+        except RuntimeError:
+            pass  # The event loop already shut down.
+
+    threading.Thread(target=watch, name="parent-pipe", daemon=True).start()
+
+
 def parse_sub(msg: str, max_sub: int = MAX_SUB) -> list[tuple[int, int]] | None:
     """Parse a subscription message; None if invalid. Duplicates removed, order kept, at most max_sub keys."""
     try:

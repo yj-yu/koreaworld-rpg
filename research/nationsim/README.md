@@ -65,6 +65,12 @@ in the wire format); see "Calibration" below.
   live server; with `--pack` (`layout="pack"`) one hour pack `nsim_h<hour>.bin` per game hour instead: 16 byte
   header (`NSPK`, version, entry size, count, hour), 16 byte entries (tx, tz, offset, length), then the unchanged
   tile blobs, so a static deploy holds 24 files.
+  The feed indexes the directory once and decodes up to nine nearby tiles together. A new hour replaces
+  the previous snapshot even if it is empty. A failed download or invalid tile is retried after one, two
+  and four polls. An individual tile returning HTTP 404 means there is no tile at that location.
+  시간별 파일은 목록을 한 번 읽고 주변 타일을 최대 9개까지 함께 해석합니다. 새 시간대의 자료가
+  비어 있어도 이전 시간대의 기록을 지웁니다. 내려받기에 실패하거나 내용이 잘못되면 조회 주기 기준
+  1회, 2회, 4회 간격으로 다시 시도합니다. 개별 타일의 HTTP 404 응답은 빈 지역으로 처리합니다.
 - **Client** (`client/nationsim-feed.js`, about 5.1 KB gzip, no dependencies): `decodeTile`, `positionAt` (follows
   the waypoints of the path block or the compact path block when a record has them), `underAt` (true while the agent rides the subway,
   underground block),
@@ -142,9 +148,23 @@ against the previous commit with a state and tile hash, and in `tests/test_calen
 
 ## Usage
 
+The Node checks use `python` on Windows and `python3` elsewhere. Set `PYTHON` to one executable path
+to use a virtual environment, or `NSIM_PY` to override it for NationSim clients. The live tests start the
+engine and relay at game time Thursday noon so the selected tiles contain active trips. On Windows the
+test parent gives `run_server.py`, `relay.py` and `backbone.py` a pipe and `--stop-on-stdin-close`.
+Closing it lets the service finish normally, including any backbone checkpoint. Only use this option with
+a supervisor that holds stdin open. It is off by default.
+
+Node 검사는 Windows에서 `python`, 그 외에서는 `python3`을 사용합니다. 가상 환경을 쓰려면
+`PYTHON`에 실행 파일 경로를 넣으세요. NationSim 클라이언트에서는 `NSIM_PY`가 우선합니다.
+실시간 전송 검사는 이동 중인 시민을 확인할 수 있도록 게임 시각 목요일 정오에 시작합니다.
+Windows에서는 상위 프로세스가 `run_server.py`, `relay.py`, `backbone.py`에 표준 입력 파이프와
+`--stop-on-stdin-close`를 전달합니다. 파이프를 닫으면 서버가 정상 종료하고 백본의 체크포인트도
+저장됩니다. 표준 입력을 열어 두는 상위 프로세스가 있을 때만 이 옵션을 사용하세요. 기본값은 꺼짐입니다.
+
 ```bash
 # tests (numpy only)
-python3 -m venv /tmp/nsim-venv && /tmp/nsim-venv/bin/pip install numpy pytest websockets
+python3 -m venv /tmp/nsim-venv && /tmp/nsim-venv/bin/pip install numpy pytest websockets duckdb pyarrow
 /tmp/nsim-venv/bin/python -m pytest -q research/nationsim/tests
 node research/nationsim/client/test-decode.mjs
 # with torch available the tests also run on torch CPU; NSIM_TEST_CUDA=1 adds CUDA
@@ -168,7 +188,7 @@ python research/nationsim/tests/fixture.py   # regenerate the JS decoder fixture
 python research/nationsim/bake_seoul_tiles.py                 # demo City Hall to Gangnam -> public/nationsim/tiles (24 hour packs)
 python research/nationsim/bake_seoul_tiles.py --area seoul    # all of Seoul -> out/nationsim-seoul-tiles (gitignored)
 python research/nationsim/bake_seoul_tiles.py --calib kosis --out out/nationsim-kosis   # measured calibration
-python research/nationsim/bake_seoul_tiles.py --calib kosis --ident --paths --travel table   # the committed demo (every feature, compact path block, 3.66 MB)
+python research/nationsim/bake_seoul_tiles.py --calib kosis --ident --paths --travel table   # the committed demo (every feature, compact path block, 3.64 MB)
 python research/nationsim/build_kosis.py                      # rebuild data/kosis_calib.json (--check: compare)
 python -m nationsim.calib --agents 1000000                    # (from research/) before / after validation tables
 node research/nationsim/client/test-npc-feed.mjs              # npc-sim crowd from the feed; flag off untouched
@@ -411,8 +431,8 @@ were taken before the one-way streets commit (c4cd76bb6); the demo bake and the 
 after it.
 
 Static demo tiles (`public/nationsim/tiles`, `bake_seoul_tiles.py --calib kosis --ident --paths --travel table`,
-with one-way streets; the numbers in this paragraph are for the bit4 path block, `--path-codec raw`, which still
-gives these bytes; the committed packs now use the compact block, 3.66 MB, see "Compact path block"):
+historical measurements of the raw bit4 path block with one-way streets, before the regional road refresh.
+The committed packs use the compact block. See "Compact path block").
 24 hour packs, 5.45 MB (gzip 4.07 MB), against 2.21 MB without `--paths`. Largest packs
 8:00 0.82 MB, 19:00 0.74 MB, 20:00 0.61 MB, 9:00 0.59 MB; 0:00 to 5:00 under 9 KB each. 68,209 records, 38,567
 with waypoints (13.5 per path, 6 bytes each: the waypoints are 3.1 MB of the 3.2 MB the path block adds), 468 with
@@ -610,15 +630,24 @@ lookup in `engine.py` / `plans.py`.
 
 ## Synthetic population data (all already in the repo, no downloads)
 
-`capacity.py` bakes a nationwide 1 km cell table (`data/capacity_1km.npz`, 0.83 MB, byte reproducible:
-`python research/nationsim/build_capacity.py`, about 5 s with 8 processes, under 0.5 GB RAM). Cells use the wire
-tile grid (meters from SEOUL_ORIGIN, x east, z south, cell `floor(x / 1000), floor(z / 1000)`).
+The 1 km table in `data/capacity_1km.npz` is an estimate. Run
+`python research/nationsim/build_capacity.py` to rebuild it from the inputs below. The bake checks the
+atlas entries, SKRB records and signs, SKLC rasters including coastal sea masks, and SCAP counts and scales.
+A failed bake leaves the last complete file in place. Coordinates are metres from SEOUL_ORIGIN,
+x east and z south. A cell is `floor(x / 1000), floor(z / 1000)`.
+
+전국 1 km 격자별 거주, 일자리, 학교 수용량은 추정치입니다. `python research/nationsim/build_capacity.py`로
+다시 만듭니다. 목록에 있는 건물, 토지 피복 타일과 서울 자료를 검증한 뒤 완성된 파일을 교체합니다.
+건물 8,346,774동을 읽고 국외 추정 영역을 제외한 82,608개 격자를 사용합니다. 층수는 서울과 같이
+0.5층에서 올립니다. 서울의 구별 거주 보정은 유지합니다. 지역 안에서 배치할 때의 상대 가중치이므로
+수용량을 실제 인구로 볼 수 없습니다. 원본의 440동 또는 보강 자료의 900동에 도달한 청크는
+일부 건물이 빠졌을 가능성이 있습니다. 두 상한 사이의 수만으로 누락을 판단하지 않습니다.
 
 | Input | Format | Used for |
 |---|---|---|
-| `public/korea/m_{gx}_{gz}.bin` (741 files) | SKRB macro tiles, deflate-raw, 16 km = 32 x 32 chunks of 500 m; per building kind (1 apartment, 2 house, 3 commercial, 4 civic or education, 6 industrial), height, footprint polygon or box (reader: `src/korea-stream.js` readSlot; writer: `scripts/build-korea-buildings.mjs`; V-World building GIS plus Overture gap fill) | floor area per cell, 8.18M buildings |
+| `public/korea/m_{gx}_{gz}.bin` (741 files) | SKRB macro tiles, deflate-raw, 16 km = 32 x 32 chunks of 500 m; per building kind (1 apartment, 2 house, 3 commercial, 4 civic or education, 6 industrial), height, footprint polygon or box (reader: `src/korea-stream.js` readSlot; writer: `scripts/build-korea-buildings.mjs`; V-World building GIS plus Overture gap fill) | floor area per cell, 8,346,774 buildings |
 | `public/korea/lc_{gx}_{gz}.bin` (727 files) | SKLC, deflate-raw, 400 x 400 u8 at 40 m, ESA WorldCover 2021 mapped to game cover (0 = built up) | built up area, fallback where no buildings |
-| `public/data/citizens/capacity.bin` | SCAP, per 500 m Seoul chunk residents, jobs, students (from the full Seoul chunk buildings, `scripts/build-citizen-capacity.mjs`) | Seoul cells (divided back by its scales so units match) |
+| `public/data/citizens/capacity.bin` | SCAP, per 500 m Seoul chunk residents, jobs, students (from the full Seoul chunk buildings, `scripts/build-citizen-capacity.mjs`) | Seoul cells with the city scales removed and relative district adjustments retained |
 | `public/data/korea-atlas.json` | 134 regions `[sido, name, lat, lon, radius km]`, tile lists | region centres; the repo has no sido or sigungu boundaries |
 | `research/nationsim/data/kosis_calib.json` (from `research/seoulsim/data/korea-targets.json`, `research/seoulsim/data/economy-kr.json`, `public/data/social/korea-social.json`; `build_kosis.py`) | measured sido age table, sigungu population and 65+, sido jobs, capital region commuting | only with `load_korea(calib="kosis")`, see below |
 | `public/data/world-static.json`, `research/seoulsim/data/living-pop-gu-2025.json` | Seoul gu centres, living population by hour | Seoul gu totals (measured) |
@@ -629,16 +658,16 @@ m2 (commercial), / 50 m2 (industrial), civic split half education (students = ne
 and half public jobs (net / 30 m2). Built up cells without buildings get a low density fallback (3145 cells, 0.3
 percent of residents). The macro tiles and the land cover also cover North Korea and Japan; those cells are dropped
 with an approximate exclusion shape (`capacity.NORTH_KOREA_LONLAT`, `JAPAN_BOXES`, about 2 km tolerance); none of
-the 90,584 chunks with Korean shop signs falls inside it. Result: 82,608 cells, raw residential capacity 65.4M
-people units (1.28 x the population), so only relative weights are used.
+the 90,584 chunks with Korean shop signs falls inside it. Result: 82,608 cells, raw residential capacity 66.17M
+people units (1.28 x the default population), so only relative weights are used.
 
 Regions: every cell goes to the nearest region centre (Seoul cells, 2 or more Seoul chunks, only to Seoul gu; the
 rest only to atlas entries). Seoul gu keep their measured totals. For every other sido the rounded sido total is
 split over its regions by residential capacity (jobs: the same total by non residential capacity);
 `load_korea(split="national")` splits the non Seoul total at once instead (cells near a sido border can belong to
-a region of the neighbouring sido, so a region is a catchment, not an administrative unit). Per sido the raw
-capacity to population ratio is 1.0 to 1.6, so both splits agree within about 25 percent per sido. Spot checks:
-Chuncheon catchment 281k (registered about 286k), Ulleung 6.6k (about 9k). `load_korea(use_capacity=False)` and
+a region of the neighbouring sido, so each region is an approximate catchment). Outside Seoul,
+the raw capacity to population ratio by sido ranges from 1.03 to 1.66. The Chuncheon catchment holds
+about 284,000 people in this model and Ulleungdo about 6,500. `load_korea(use_capacity=False)` and
 `population.build(..., use_cells=False)` give the previous disc placement unchanged (synthetic regions too).
 
 ### Measured calibration (KOSIS)
@@ -663,8 +692,17 @@ No file records a licence; KOSIS and MOIS publish these tables for free reuse wi
 re-verified). There is no sigungu age table beyond 0 to 4 and 65+, no household table by region, and no commuting
 table outside the capital region or below sido level.
 
-Converter: `build_kosis.py` copies what is used into `data/kosis_calib.json` (20 KB, deterministic bytes, sources,
-periods, input hashes and the licence note inside; `--check` compares). Method (`calib.py`):
+Run `python research/nationsim/build_kosis.py --check` to reproduce the 20 KB calibration file.
+It records the sources, periods and licence note. All three statistical files are hashed in full.
+The two multipurpose map files contribute the region mapping inputs. For the atlas these are province, name,
+latitude and longitude in row order. For Seoul they are the sorted set of district names. The hashes cover
+compact UTF-8 JSON followed by one line feed, so rebuilding an unrelated landmark leaves calibration unchanged.
+
+`python research/nationsim/build_kosis.py --check`로 통계 보정 파일을 원본과 대조합니다. 통계 파일 세 개는
+파일 전체를 비교합니다. 지도 파일 두 개는 지역 연결에 쓰이는 전국 시도, 이름, 위도, 경도 순서와 서울의
+정렬된 자치구 이름 목록을 비교합니다. 이와 관계없는 건물이 바뀌어도 통계 보정을 다시 할 필요가 없습니다.
+
+Method (`calib.py`):
 
 - **Region residents**: each sigungu keeps its 2026-11 share of its sido, applied to the 2024-12 sido total, so the
   17 sido totals equal the registration exactly (region level). Mapping onto the 159 regions (stored per sigungu in
@@ -751,6 +789,56 @@ Calibration hooks for other real data:
 - `regions.cell_people(R)`: estimated residents and jobs per cell, for validation against SGIS 1 km grid
   population (격자 인구) or the Seoul living population by hour.
 
+## Optional KO-Personas datasets
+
+These are synthetic people. The age, sex and province totals come from the registration tables in this
+repository. Names, family relationships, addresses and individual behaviour are simulated. Neither build
+needs the other. Install NumPy, DuckDB and PyArrow in a Python environment, then run either command.
+Omit `--out` to use the paths for `--personas 10pct` or `--personas 51m`. With a custom directory, pass the
+same path to `--personas`. The full build writes several GiB. Keep enough room for a second copy when rebuilding.
+
+```sh
+python scripts/build_ko_personas_10pct.py --out out/people-sample
+python scripts/build_ko_personas_full_51m.py --out out/people-full
+python research/nationsim/run_server.py --personas out/people-sample --agents 2000 --backend numpy
+```
+
+The builder checks column names, row counts and the order of every agent ID in all five modules before
+replacing the dataset. It writes Parquet checksums last and leaves local extensions alone. Stop readers
+before replacing a dataset in use. An update to an existing directory replaces files individually.
+
+The server samples without replacement and keeps the original ID for each selected row. It checks those
+IDs across the demographics, locations and behaviour files even when the row groups differ. Only selected
+row groups need decoding. Larger loads stream in batches and assign the nearest region in metres. In a tie
+the first region wins. The agent and conversation card remain labelled as estimates.
+
+The loader and codec integration tests use `data/ko-personas-10pct` if present. On a fresh checkout pytest
+builds the 10% dataset once in a temporary directory and removes it after the session. Allow about 420 MiB
+for the files. For a small offline check without that build, run
+`python -m pytest research/nationsim/tests/test_ko_personas_sample.py`.
+
+### 합성 인구 자료 선택하기
+
+시도, 성별, 연령대별 인원은 저장소의 주민등록 통계에서 가져옵니다. 이름과 가족 관계, 거주지,
+개인의 행동은 시뮬레이션을 위한 추정입니다. Python 환경에 NumPy, DuckDB, PyArrow를 설치한 뒤
+위의 표본 또는 전국판 생성 명령 중 하나를 실행합니다. 두 자료는 각각 독립적으로 만들 수 있습니다.
+`--out`을 생략하면 서버의 `--personas 10pct` 또는 `--personas 51m`에 대응하는 경로에 저장합니다.
+직접 지정한 경로는 서버의 `--personas`에도 그대로 사용합니다. 전국판은 수 GiB가 필요하고,
+다시 생성할 때는 기존 파일과 새 파일을 모두 담을 공간이 필요합니다.
+
+생성기는 다섯 파일의 열 이름, 행 수, 전체 시민 ID 순서를 검사한 뒤 기존 파일을 하나씩 교체합니다.
+체크섬을 마지막에 기록하고 별도 확장 파일은 남겨 둡니다. 기존 자료를 교체할 때는 읽는 프로그램을
+먼저 종료하세요.
+
+서버는 중복 없이 표본을 뽑고 각 시민의 원래 ID를 보존합니다. 인구, 위치, 행동 파일마다 행을 나눈
+단위가 달라도 선택한 행의 ID를 대조합니다. 표본이 들어 있는 묶음만 읽고, 큰 자료는 나누어 처리합니다.
+거주지에서 미터 단위로 가장 가까운 지역을 찾고 거리가 같으면 먼저 나오는 지역을 고릅니다.
+시민과 대화 카드에는 모형 추정임을 표시합니다.
+
+로더와 코덱 통합 시험은 `data/ko-personas-10pct`가 있으면 그 자료를 읽습니다. 새로 받은 저장소에서는
+pytest가 임시 폴더에 10% 표본을 한 번 만들고 시험이 끝나면 지웁니다. 파일에 약 420 MiB가 필요합니다.
+표본을 만들지 않고 작은 입력으로 검사하려면 `python -m pytest research/nationsim/tests/test_ko_personas_sample.py`를 실행합니다.
+
 ## Travel times (optional road and subway table, ESTIMATED speeds)
 
 Default trips stay straight line x 1.3 at one door to door speed (`travel=None` or `"line"`, byte identical to
@@ -758,16 +846,58 @@ before: `tests/test_travel.py` checks the engine state digest recorded on the pr
 travel="table")` (or a `travel.TravelTable`; `state_at(..., travel=...)`, `bench.py --travel table`) uses
 `data/travel_korea.npz` instead. Built offline, no path finding at run time:
 
-```bash
-python3 research/nationsim/build_travel.py      # needs numpy + scipy (build only), about 5 min with 8 processes, 6 GB RAM
-python3 research/nationsim/build_travel.py --no-oneway   # the files before one way streets, byte for byte
-```
+### Replacing static snapshots / 시연 파일 교체
+
+`bake_static.py` and `bake_seoul_tiles.py` write into a temporary `.nsim-stage-*` directory on the output
+volume. Allow space for both generations. The demo builder retires old NSIM files when switching
+layouts. Library calls to `bake()` keep other hours by default. The manifest describes the requested hours.
+Files are replaced individually, with the manifest last. For a live site build in a separate directory
+and switch after success. If a process stops abruptly or rollback fails, check `.nsim-previous` for the
+previous files before removing it or publishing again.
+
+두 생성기는 출력 폴더 안에 임시 자료를 만듭니다. 두 세대의 자료를 모두 담을 공간이 필요합니다.
+시연 자료의 저장 방식을 바꾸면 이전 형식의 NSIM 파일을 정리합니다. `bake()`의 기본 설정은
+요청하지 않은 시간의 파일을 남깁니다. 목록에는 이번에 요청한 시간만 적습니다.
+파일을 하나씩 바꾼 뒤 목록을 마지막에 교체합니다. 운영 중에는 다른 폴더에서 생성을 마친 뒤
+서비스 경로를 바꾸세요. 작업이 강제 종료됐거나 복구가 실패했다면 다음 작업 전에
+`.nsim-previous`에 남은 이전 파일을 확인하세요.
+
+### Rebuilding the road tables / 도로망과 통행 시간표 재생성
+
+Use `python research/nationsim/build_travel.py --paths` with NumPy and SciPy to build both archives.
+`--workers 1` runs serially. Multiple workers receive the graph once per process on Windows and Linux.
+The archives have fixed member order, timestamps and file attributes. Build the capacity table first.
+After changing statistical inputs, run `python research/nationsim/build_kosis.py` and verify with `--check`.
+Rebuild both demo areas with the commands below and check their manifests before publishing them.
+
+NumPy와 SciPy를 설치한 환경에서 수용량 자료를 먼저 만든 뒤
+`python research/nationsim/build_travel.py --paths`로 경로와 시간표를 함께 만듭니다.
+`--workers 1`은 순차 실행입니다. Windows와 Linux에서 병렬 실행 시 도로망은 작업 프로세스마다 한 번만
+넘깁니다. 통계 원본이 바뀌면 `python research/nationsim/build_kosis.py`로 통계 입력을 다시 만들고
+`--check`로 확인합니다. 마지막으로 아래 명령에 따라 서울과 부산 시연 자료를 모두 만들고 목록과 대조합니다.
+
+서울 청크와 전국 SKRR의 일방통행 표시는 차량 경로에 적용하고, 보행 경로에서는 양방향을 허용합니다.
+램프와 고속도로의 연결 지점이 표시된 구간은 같은 지점을 공유해야 진입할 수 있습니다.
+지나가는 길이 가깝다는 이유만으로 연결하지 않습니다. 연결 정보가 없는 옛 도로와 자료가 끊긴 곳의
+보정, 1 km 격자 안에서 합친 도로, 통행 속도와 대칭인 통행 시간표는 모형 추정입니다.
+같은 평면 좌표에 놓인 위아래 도로가 분리되지 않을 수 있습니다. 모형은 주변에 합법적인 경로를 찾지
+못한 구간을 `drive_fallback`에 집계하고 역방향 비용을 높여 다시 탐색합니다. 실제 운전 안내에 사용할 수 없습니다.
+
+The current travel table is 5.95 MB including regional rail. The 24 hourly packs for the Seoul demo
+total 3,641,696 bytes (2.82 MB with gzip), with 67,926 records, 38,458 paths and 516,444 waypoints.
+The Busan demo has 38,470 records, 20,915 paths and 278,542 waypoints in 2,138,366 bytes.
+These are seeded simulations. A record can appear across hours and tiles.
+
+지역 철도까지 포함한 시간표는 5.95 MB입니다. 서울 시연의 24개 시간대 자료는 3,641,696바이트로
+기록 67,926건에 경로 38,458개와 경유지 516,444개가 들어 있습니다. 부산 시연은 2,138,366바이트로
+기록 38,470건에 경로 20,915개와 경유지 278,542개가 들어 있습니다. 모의실험의 같은 사람이 여러
+시간대와 구역에 등장할 수 있습니다.
 
 Data (all already in the repo, read only, no downloads):
 
 | Input | Content | Licence |
 |---|---|---|
-| `public/korea/r_*.bin` (529 SKRR tiles) | national roads outside Seoul, 1.55M lines, 10.9M points, road class from the road name address map (expressway, daero, ro, gil) and width | MOIS road name address map TL_SPRD_MANAGE, KOGL Type 1 |
+| `public/korea/r_*.bin` (529 SKRR tiles) | roads outside Seoul, 1.64M lines, 11.6M points, routed carriageways, ramps and address roads | MOIS TL_SPRD_MANAGE, NGII surveys (KOGL Type 1), OpenStreetMap (ODbL-1.0) |
 | `public/chunks/c_*.bin` (2624 Seoul chunks) | Seoul roads classes 0 to 5 (motorway / trunk to service; footways, paths and streams skipped) | OpenStreetMap via Overture, ODbL-1.0 |
 | `public/data/tunnel-roads.json` | Seoul tunnels and underpasses (not in the chunks) | OpenStreetMap via Overture, ODbL-1.0 |
 | `public/data/subway-stations.json` | 307 Seoul subway stations, lines, station links | OpenStreetMap via Overture (ODbL-1.0), Wikidata (CC0) |
@@ -780,43 +910,37 @@ The table therefore contains ODbL derived data (treat the file as ODbL-1.0, plus
 
 Method (`roadgraph.py`):
 
-1. Road graph: segments joined at shared vertices (0.1 m). 860k of 1.41M dangling ends are snapped to another
-   road's segment within 5 m (the simplified national lines drop the junction vertex where a straight road passes
-   a T junction); never onto expressways. Seoul and national data are joined at the chunk border (1689 links,
-   80 m), tunnels to Seoul roads (61 links, 30 m). National expressways share almost no vertex with other roads
-   (ramps are not in the address map), so each expressway vertex within 30 m of another road gets an access link
-   costing 1 km extra (4004 links; ASSUMED stand in for ramps and the detour to the real interchange). Fragments
-   within 500 m of the main network get one link (2420, data gaps); islands without a bridge stay separate.
+1. Join road segments on their shared vertices at 0.1 m resolution. For mapped carriageways and ramps
+   (`REGIONAL_ROUTED` in `src/chunk-decode.js`), shared vertices supply the junctions. These roads do not
+   acquire proximity links just because they pass above a street. Coincident vertices in the projected
+   data can still join different levels. For the remaining network, connect
+   860,987 dangling ends to nearby segments within 5 m, with 1,817 estimated border links and 63 tunnel
+   links. Legacy expressways without mapped junctions still have 1,078 estimated access links within
+   30 m of a local road, with a 1 km detour penalty. An additional 2,437 links bridge gaps of up to
+   500 m between road components at nodes with local street access.
 2. Node graph: every 1 km cell splits into the connected components of its own road pieces (a cell cut by a river
    without a bridge gives two nodes); the node sits at the length weighted centroid; segments crossing a cell
-   border link two nodes with time (|rep_a - a| + |a b| + |b - rep_b|) / speed. 279k nodes, 317k edges.
+   border link two nodes with time (|rep_a - a| + |a b| + |b - rep_b|) / speed. 285,913 nodes and 320,445 unordered pairs.
 3. Speeds, km/h, urban / rural, blended by log density between 500 and 5000 people units per km2 (ASSUMED, order
    of the Seoul TOPIS daytime averages in the city): national expressway 80 / 95, urban expressway 50 / 90,
    daero or primary 24 / 60, wide ro or secondary 22 / 50, ro or tertiary 20 / 40, gil or residential 15 / 30,
    service 10 / 20. Peak congestion stays with `traffic.py` (BPR multiplier on road trips).
 4. Access: a 500 m sub cell maps to the node with the most road length in it; a sub cell keeps its own node only
-   when that node is badly connected to the cell's main node (17k sub cells, rivers and ridges), otherwise the main
-   node: 99k access nodes. Sub cells without roads take the nearest node within 3 km.
+   when that node is badly connected to the cell's main node (18,832 sub cells, rivers and ridges), otherwise the main
+   node: 100,464 access nodes. Sub cells without roads take the nearest node within 3 km.
 5. Exact shortest times (scipy Dijkstra) are compressed into: a local table (each access node to the main node of
    the 5 x 5 surrounding cells, u8 in 16 s units), and mean seconds per straight meter per zone pair for longer
-   trips: 2 km zones (window +-3 zones, from a 1 hour limited Dijkstra of all 134k candidate nodes), 4 km zones
-   (window +-6) and 16 km zones (all pairs), both from full Dijkstra of one source per 4 km zone (6837), u8 log
+   trips: 2 km zones (window +-3 zones, from a 1 hour limited Dijkstra of all 134,501 candidate nodes), 4 km zones
+   (window +-6) and 16 km zones (all pairs), both from full Dijkstra of one source per 4 km zone (6,838), u8 log
    scale. Islands (no road link): ferry estimate 30 min + line route at 30 km/h (ASSUMED).
-6. One way streets (default; `--no-oneway` ignores them): the Seoul chunks carry the OSM one way flag per road
-   (`RFLAG_ONEWAY` = 2 in the road flags, travel in the order of the points, the flag the street traffic uses since
-   `manifest.mapOW`): 78k of 9.8M segments, 99.6 percent of the class 0 roads (motorway / trunk, drawn as two
-   carriageways), 84 percent of primary, 40 percent of secondary, 14 percent of tertiary, 6 percent of residential
-   and service roads. The national tiles have no one way data (the road name address map TL_SPRD_MANAGE is used
-   for class and width only; `public/korea/r_*.bin` keeps only the bridge flag) and neither has
-   `public/data/tunnel-roads.json`, so those stay two way. Duplicate segments keep the union of their directions,
-   a snap connector follows the direction of the segment it joins, border, tunnel, expressway access and fragment
-   links are two way. Within a 1 km cell one way is ignored (the cell's pieces form the node); a crossing segment
-   gives a directed node edge per allowed direction, the fastest per direction (632k directed edges for the 317k
-   pairs; 717 pairs are one way, 565 pairs have a different crossing per direction). Nodes that one way gaps trap
-   (no way out or in, 353 nodes, almost all in Seoul) get the reverse of their one way edges (302 edges), so
-   every node stays reachable. Exact times are directed Dijkstra. The run time lookup is unchanged and stays
-   symmetric: the local table takes the larger of both directions and the zone ratios average both directions,
-   so a road trip takes as long as its reverse (`travel.py` unchanged; `tests/test_travel.py` checks symmetry).
+6. Vehicle paths follow the one way flags of both the Seoul chunks and regional SKRR roads in the order of
+   the points. There are 73,858 flagged polylines across 261 regional tiles. The separate tunnel file lacks
+   directions. Duplicate segments use the union of their directions. Connectors follow the direction of the
+   street they join. The 1 km graph collapses direction within each component of a cell and retains the fastest
+   crossing in each allowed direction. Of the 320,445 node pairs, 16,097 have only one direction. Missing links
+   can leave nodes with no way in or out. The model added 725 estimated reverse edges to restore reachability.
+   The local table takes the larger time and the zone ratios average both directions, keeping the time estimate
+   symmetric even where the route differs. Walks use the undirected graph.
 7. Subway: station graph per line (OSM links plus the Euclidean minimum spanning tree of each line's stations,
    because the OSM links have gaps), 32 km/h commercial speed, track 1.15 x straight, 30 s dwell, 3 min wait,
    4 min transfer, 1 min vertical access per end (all ASSUMED); all 307 x 306 station times (u16 s) and the 3
@@ -942,23 +1066,23 @@ Measured (2026-12-11, 1M agents, `--calib kosis`, identity block, `--travel tabl
 | 3x3 around (7, 6), the busiest Seoul tile, 12:00 | 1343 | 41.8 (31.5) | 37.4 (28.2) | 20 / 23 ms |
 
 So a relay at about 45 MB/s carries about 1.9 times the 8:00 tiles (paths make the morning records 120 bytes)
-and 1.1 times the 12:00 ones. Demo bake (`bake_seoul_tiles.py --calib kosis --ident --paths --travel table`, 35
+and 1.1 times the 12:00 ones. Historical demo measurements before the regional road refresh (`bake_seoul_tiles.py --calib kosis --ident --paths --travel table`, 35
 s): 3.66 MB against 5.45 MB (gzip 2.83 MB against 4.07 MB; 53.6 against 79.9 bytes per record), path and
 underground blocks 1.42 MB against 3.22 MB for 520,280 waypoints; 8:00 pack 0.44 MB against 0.82 MB, 12:00 0.29
 against 0.33 MB, 19:00 0.46 against 0.74 MB. JS decode of an hour pack (node, 108 tiles, median): 8:00 3.3 ms
 against 0.7 ms for the bit4 pack, 12:00 0.9 against 0.3 ms, 19:00 2.4 against 0.6 ms (once per game hour, 90 real
 s). Python decode of the 24 demo packs 0.6 s. Feed module 5,205 bytes with gzip -9 (was 4,728).
 Tests: `tests/test_dpath.py` (fixture, round trip against the bit4 codec, old readers, varints, recode, codec
-selection, empty tiles, real road trips around (0, 0) and (4, 7) and real subway trips within 1 m with the same
+selection, empty tiles, real road trips around (0, 0), (4, 7) and the adjacent column, and real subway trips within 1 m with the same
 underground flags at every sampled time, determinism, overlapping requests) and `client/test-dpath.mjs` (JS
 decoder, positionAt and underAt against Python, against the bit4 fixture, readers without bit6, feed, and every
-hour pack of the demo: JS and Python decode the same waypoint doubles, 38,567 paths).
+hour pack of the current demo. JS and Python decode the same waypoint doubles for 38,458 paths).
 
 Design (`roadpath.py`, numpy only at run time; the reasons are measured below):
 
-1. Coarse route of the whole trip on a baked node graph (`data/roadpath_korea.npz`, 2.7 MB, built with
-   `build_travel.py --paths-only` from the same graph as the travel table: 279k nodes, one per road component of a
-   1 km cell, 317k edges with the midpoint of the crossing road segment). Weighted A* on length, cached per
+1. Coarse route of the whole trip on a baked node graph (`data/roadpath_korea.npz`, 2.78 MB, built with
+   `build_travel.py --paths-only` from the same graph as the travel table: 285,913 nodes, one per road component of a
+   1 km cell, 321,311 edge records with the midpoint of the crossing road segment). Weighted A* on length, cached per
    (origin node, destination node). Trip time is spread over origin, crossing midpoints, destination by straight
    length, so a trip's position at a given time is the same in every tile and every snapshot.
 2. Street route only near the tile: each leg of that polyline lies in one 1 km cell; legs in the tile and the 8
@@ -992,16 +1116,15 @@ Design (`roadpath.py`, numpy only at run time; the reasons are measured below):
    trip longer than a walk (straight line x 1.3 at least `plans.WALK_MAX_M`, as `plans.trip_duration`) is a
    vehicle trip. Its coarse route uses the directed edge records (version 2 file: records sorted by ei, ej, dir;
    dir bit 0 ei to ej, bit 1 ej to ei, bit 2 the record of the undirected graph; a pair whose carriageways cross
-   the border at two points has a record and a midpoint per direction; 317,202 records against 316,637 edges,
-   2.72 MB as before), its street legs the directed cell graph (one way chunk pieces only in their direction).
+   the border at two points has a record and a midpoint per direction; 321,311 records for 320,445 pairs,
+   2.78 MB), its street legs the directed cell graph (one way chunk pieces only in their direction).
    A leg end within 30 m (`SNAP_EDGE_M`) of a one way piece starts at its head or ends at its tail, so the
    vehicle joins the carriageway that goes its way (the crossing midpoints lie on such pieces). A leg without a
    legal route inside its cell plus 300 m (one way data gaps, a carriageway whose way back leaves the window: 3
    to 5 percent of the vehicle legs in central Seoul) takes the route with the least wrong way driving (against
    the direction at 50 times the cost, `WRONG_WAY_X`), counted in `stats["drive_fallback"]`. Walks, the walks to
-   and from subway stations and `RoadPaths(oneway=False)` use the undirected graphs: the undirected records of
-   the version 2 file are the version 1 edges byte for byte, so these routes and `oneway=False` tiles are byte
-   identical to before (tested against the previous code and file). Turns cost nothing.
+   and from subway stations and `RoadPaths(oneway=False)` use the undirected graph. The undirected records
+   in version 2 match version 1 edges built from the same road inputs with `--no-oneway`. Turns cost nothing.
 7. Both A* searches run in an optional compiled helper (`_astar.c`, about 80 lines of C, built once per process
    with the system `cc` into a private temporary directory that is removed after loading; nothing is installed;
    `NSIM_ASTAR=py` or no compiler: the pure Python loop). Same heap order, closed set and arithmetic (heuristic
@@ -1221,7 +1344,7 @@ positions are measured (median of OSM bus stops named "<station>역" within 900 
 p50 184 m, p90 581 m), the rest approximate. Speeds and waits are ASSUMED by kind (metro 32 km/h, 240 to 300 s
 wait; light rail 30 km/h; Donghae line 50 km/h, 600 s; KTX 170 km/h, 1200 s wait, 300 s access per end, 1200 s
 transfer). The combined network (674 stations, the 307 Seoul stations first; KTX 서울역, 용산, 수서, 청량리 merge
-into the Seoul station) is added to `data/travel_korea.npz` as `rg_*` arrays (5.15 to 5.91 MB), and a trip takes
+into the Seoul station) is added to `data/travel_korea.npz` as `rg_*` arrays (5.95 MB total), and a trip takes
 the fastest of road, Seoul subway and this network. Rail legs in the path block run along the station chain with
 the underground flag ("in a train"; elevated lines and KTX too).
 
@@ -1257,8 +1380,8 @@ Centum City):
 python research/nationsim/bake_seoul_tiles.py --area busan --calib kosis --detail metro --ident --paths --travel table
 ```
 
-28 s, 2.6 GB RSS; 2.14 MB in 24 packs (gzip 1.62 MB; 86 to 110 tiles per hour, largest 19:00 with 0.25 MB),
-20,737 paths, 189 with regional rail legs; 8:00 has 3,627 records. `tests/test_regional_metro.py` re-bakes hours 8
+The 24 packs total 2.14 MB (gzip 1.62 MB) with 86 to 110 tiles per hour. The largest pack at 19:00 is 0.25 MB.
+Of 20,915 paths, 193 include regional rail. There are 3,655 records at 8:00. `tests/test_regional_metro.py` re-bakes hours 8
 and 12 byte for byte; `client/test-busan.mjs` decodes every pack in JS like Python and runs the feed on it. The
 game always reads `nationsim/tiles`, so to look at Busan without touching `src/`: serve a copy of the site where
 `nationsim/tiles` is the Busan directory (or bake with `--out public/nationsim/tiles` locally, do not commit),
@@ -1286,8 +1409,9 @@ road times are uncongested, so the metro wins less often than in reality; dong n
   the nearest entry of their sido and the gravity decay is fitted on capital region flows only; regions are nearest
   centre catchments, not administrative areas; school points are hashed points in
   residential cells, not real schools; inside a 1 km cell homes and workplaces are uniform (not on buildings).
-- The macro tiles keep at most 440 buildings per 500 m chunk (largest first); 1177 chunks hit the cap and their
-  cells hold 15 percent of the residents, so dense low rise areas are somewhat under weighted.
+- Counts at 440 or 900 buildings in a 500 m chunk suggest possible truncation. Of the input chunks,
+  770 are at one of these limits. After the geographic filter, 25 cells carry this flag and hold
+  0.66 percent of the residents under the default split. Dense areas may still be underrepresented.
 - The tile index is rebuilt for each push (a global sort); fine at 10M agents on a GPU, but a per tile
   incremental index would be needed for many concurrent snapshot times.
 - One engine process, one GPU; one relay process saturates one CPU core at about 2000 busy clients; no persistence (state is regenerated from seeds plus the clock, which is the point of the

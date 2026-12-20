@@ -4,7 +4,7 @@
 // 번들 밖 모듈. vignette.js가 새로 깃들 때만 부른다. 소원이 있는 동안만 1초에 한 번 거리를 본다(그리기 코드 없음).
 // 글: public/data/god/wishes.json (놀이용 글)
 import { isRestDay } from '../lib/kr-holidays.js';
-const noWork = n => !n?.occupation || /무직/.test(n.occupation) || n.age >= 65 || n.age < 20; // small-wish.js noWork 와 같은 규칙
+import { noWork } from '../lib/kr-occupation.js';
 const D = document, U = p => new URL(p, D.baseURI).href;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);

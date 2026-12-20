@@ -22,9 +22,14 @@ assert.equal(takeHome(0).net, 0); assert.equal(takeHome(-5).net, 0);
 // 6. 몸의 지갑이 씀 (평균 0.85 대신)
 const body = fs.readFileSync(new URL('../public/god/body.js', import.meta.url), 'utf8');
 assert.ok(body.includes(`import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, EITC, npOn, NP_AVG_MAN, propTax, resTax, childAllow, wageK } from '../lib/kr-paycheck.js';`), 'import');
-assert.ok(body.includes('pc = job ? takeHome(gross, now ?? Date.now(), n.age) : null, net = pc ? pc.net : gross;'), 'monthOf');
+assert.ok(body.includes("pc = job ? takeHome(gross, t, n.age, SELF.test(n.occupation || '')) : null /* 자영업자는 지역가입자 보험료 */, net = pc ? pc.net : gross;"), 'monthOf');
 assert.doesNotMatch(body.replace(/TAKE = 0\.85/, ''), /\* TAKE\b/);
 const { monthOf } = await import('../public/god/body.js');
+for (const t of [d26, d27]) {
+  const budget = monthOf({ age: 41, occupation: '회사원', sim: { wageMan: 300 } }, t);
+  const { net, ins, tax } = budget;
+  assert.deepEqual({ net, ins, tax }, takeHome(3e6, t, 41), 'wallet uses the selected year');
+}
 const m = monthOf({ uuid: 'x', age: 41, occupation: '사무원', family_type: '혼자 거주' }, d26);
 assert.ok(m.net > 0 && m.net % 10 === 0);
 assert.ok(m.gross > m.net && Math.abs(m.gross - m.ins - m.tax - m.net) < 20, 'breakdown adds up');
@@ -56,3 +61,12 @@ console.log('paycheck OK');
   assert.equal(m62.ins, b.ins); assert.equal(m45.ins, a.ins);
   console.log('paycheck np age OK');
 }
+// 자영업자(지역가입자): 국민연금, 건강보험, 장기요양 두 배, 고용보험 0
+{ const { takeHome: th } = await import('../public/lib/kr-paycheck.js');
+  const t = Date.UTC(2026, 11, 10), e = th(4e6, t, 45), s = th(4e6, t, 45, true);
+  assert.ok(s.net < e.net && s.ins > e.ins * 1.8 && s.ins < e.ins * 2.1, 'self ins ' + e.ins + ' ' + s.ins); assert.equal(s.tax, e.tax);
+  const { monthOf } = await import('../public/god/body.js'), b = { uuid: 'p1', age: 45, district: '마포구', household_type: '1인 가구' };
+  assert.ok(monthOf({ ...b, occupation: '도소매 가게 사장' }, t).net < monthOf({ ...b, occupation: '도소매 판매' }, t).net);
+  const o = th(3e6, t, 66), y = th(3e6, t, 64);
+  assert.ok(o.ins < y.ins, '65세 이상 고용보험료 없음 ' + o.ins + ' ' + y.ins);
+  console.log('self-employed insurance OK'); }

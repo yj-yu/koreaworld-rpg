@@ -6,9 +6,9 @@ import { setNpcTemplates, planAt } from '../public/npc/core.js';
 import { swap, seedOf } from '../public/god/body.js';
 
 const data = file => JSON.parse(readFileSync(new URL('../public/data/npc/' + file + '.json', import.meta.url)));
-const { plans, plansRest } = data('routines');
+const { plans, plansRest, hikes = {} } = data('routines');
 setNpcTemplates(data('templates'));
-const initial = () => data('seoul-citizens').citizens.map(n => ({ ...n, planW: plans[n.uuid], planR: plansRest[n.uuid] }));
+const initial = () => data('seoul-citizens').citizens.map(n => ({ ...n, anchors: { ...n.anchors, ...(hikes[n.uuid] ? { hike: hikes[n.uuid] } : {}) }, planW: plans[n.uuid], planR: plansRest[n.uuid] })); // 산행 장소는 런타임(npc.js)처럼 routines.json hikes에서
 const db = new Map(), ls = {
   getItem: k => db.get(k) ?? null, setItem: (k, v) => db.set(k, String(v)), removeItem: k => db.delete(k),
 };

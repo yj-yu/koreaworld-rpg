@@ -323,6 +323,31 @@ assert.equal(store.reload().recall(a.uuid).visits,2);
 snapshot=null;
 assert.equal(store.reload().recall(a.uuid),undefined);
 store.dispose();
+// A failed idle write remains pending for a body switch or a page flush.
+{
+  const target = new EventTarget();
+  let idle, attempts = 0, committed;
+  target.requestIdleCallback = callback => { idle = callback; return 1; };
+  target.cancelIdleCallback = () => { idle = null; };
+  const book = memoryStorage('try-again', () => committed, (_, value) => {
+    if (++attempts === 1) return false;
+    if (attempts === 2) throw new DOMException('Storage full', 'QuotaExceededError');
+    committed = value;
+  }, target);
+  const notes = book.reload();
+  notes.apply({type:'talk',id:a.uuid,at:100,place:'Mapo'});
+  idle();
+  assert.equal(idle, null);
+  const leave = () => target.dispatchEvent(new Event('koop:body-save', { cancelable:true }));
+  assert.equal(leave(), false);
+  assert.equal(committed, undefined);
+  assert.equal(notes.recall(a.uuid).visits, 1);
+  assert.equal(leave(), true);
+  assert.equal(book.reload().recall(a.uuid).visits, 1);
+  target.dispatchEvent(new Event('pagehide'));
+  assert.equal(attempts, 3);
+  book.dispose();
+}
 for(let i=0;i<10000;i++) j.apply({type:'talk',id:'p'+i,at:i+1,place:'Seoul'});
 assert.equal(j.snapshot().people.length,MAX_PEOPLE);
 assert.equal(j.recall('p0'),undefined);

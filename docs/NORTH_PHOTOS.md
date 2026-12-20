@@ -36,6 +36,7 @@ These links to Wikimedia Commons are grouped by place and visual detail. Years i
 | 두 청사 / Western court buildings | 중앙 통로, 기둥, 금속 간판과 지지대 / Central aisles, columns, roof boards and supports | [1 (2012)](https://commons.wikimedia.org/?curid=20972737), [2 (2011)](https://commons.wikimedia.org/?curid=22137523), [3 (2011)](https://commons.wikimedia.org/?curid=22138226), [4 (2011)](https://commons.wikimedia.org/?curid=22137505), [5 (2011)](https://commons.wikimedia.org/?curid=22138200), [6 (2018)](https://commons.wikimedia.org/?curid=99263732), [7 (2011)](https://commons.wikimedia.org/?curid=20974483), [8 (2019)](https://commons.wikimedia.org/?curid=141032562), [9 (2019)](https://commons.wikimedia.org/?curid=141032567) |
 | 강변 두 박물관 / River galleries | 열주, 기둥머리, 옥상 그림과 조명 / Colonnades, capitals, painted cut-outs and lights | [1 (2014)](https://commons.wikimedia.org/?curid=36440595), [2](https://commons.wikimedia.org/?curid=141690964), [3 (2008)](https://commons.wikimedia.org/?curid=5140934), [4 (2019)](https://commons.wikimedia.org/?curid=141032568), [5 (2019)](https://commons.wikimedia.org/?curid=141032571), [6 (2018)](https://commons.wikimedia.org/?curid=99263551), [7 (2018)](https://commons.wikimedia.org/?curid=99263550), [8 (2012)](https://commons.wikimedia.org/?curid=26361532), [9 (2012)](https://commons.wikimedia.org/?curid=26360023), [10 (2014)](https://commons.wikimedia.org/?curid=31720990), [11](https://commons.wikimedia.org/?curid=11334864), [12 (2007)](https://commons.wikimedia.org/?curid=56778214), [13 (2018)](https://commons.wikimedia.org/?curid=99292715) |
 | 곽산역과 고읍역 / Kwaksan and Koup | 승강장 쪽 정면, 별관, 역명판과 정원 / Platform fronts, wings, signs and shrubs | [1 (2015)](https://commons.wikimedia.org/?curid=131802587), [2 (2015)](https://commons.wikimedia.org/?curid=131802588) |
+| 청산리 온실 / Chongsan-ri greenhouse | 둥근 피복, 가로 묶음, 걷힌 아랫단 / Arched film, horizontal ties and the raised skirt | [1 (2013)](https://commons.wikimedia.org/?curid=31661141) |
 | 평안도와 황해도 농가 / Rural houses | 안뜰, 처마, 문틀과 담장 / Courtyards, eaves, door frames and low walls | [1 (2015)](https://commons.wikimedia.org/?curid=47777723), [2 (2013)](https://commons.wikimedia.org/?curid=31632955), [3 (2012)](https://commons.wikimedia.org/?curid=31722928), [4 (2008)](https://commons.wikimedia.org/?curid=26285000), [5 (2011)](https://commons.wikimedia.org/?curid=31637230), [6 (2013)](https://commons.wikimedia.org/?curid=39256115), [7 (2013)](https://commons.wikimedia.org/?curid=39256663), [8 (2013)](https://commons.wikimedia.org/?curid=31632606) |
 | 개성 기와집 / Kaesong tiled houses | 용마루, 창방, 돌담과 개울 / Ridge lines, transverse beams, stone walls and stream | [1 (2012)](https://commons.wikimedia.org/?curid=39950454), [2 (2011)](https://commons.wikimedia.org/?curid=31812305), [3 (2011)](https://commons.wikimedia.org/?curid=31812311), [4 (2011)](https://commons.wikimedia.org/?curid=31812314), [5 (2011)](https://commons.wikimedia.org/?curid=31812308), [6 (2011)](https://commons.wikimedia.org/?curid=31812312), [7 (2011)](https://commons.wikimedia.org/?curid=31812316) |
 | 개성 공동주택 / Kaesong flats | 박공과 수평 난간, 계단실 / Gables, horizontal railings and stairwells | [1 (2015)](https://commons.wikimedia.org/?curid=47777875), [2 (2012)](https://commons.wikimedia.org/?curid=21478508), [3 (2011)](https://commons.wikimedia.org/?curid=24690241), [4](https://commons.wikimedia.org/?curid=161882363), [5](https://commons.wikimedia.org/?curid=374319), [6](https://commons.wikimedia.org/?curid=57298702), [7 (2016)](https://commons.wikimedia.org/?curid=63969817), [8 (2012)](https://commons.wikimedia.org/?curid=21478069) |
@@ -150,6 +151,10 @@ Photographs taken at ponds and streams, including a pond in Busan and reed wetla
 
 [Animal Diversity Web](https://animaldiversity.org/accounts/Hydropotes_inermis/) gives a body length of 775 to 1,000 mm and describes the fur and grassland habitat. The 2014 photographs from the Civilian Control Zone show the size of a young deer against the grass. An adult female in Gyeonggi informed the outline of the game animal. Its presence at the fictional central post is illustrative.
 
+중부 초소에 걸린 고라니 그림은 [여주에서 찍은 사진](https://commons.wikimedia.org/?curid=71589302)의 둥근 귀와 밝은 턱, [걷는 모습](https://commons.wikimedia.org/?curid=130792974)의 뒷다리와 등선을 보며 그렸다. [갈대 이삭](https://commons.wikimedia.org/?curid=39094537)의 작은 가지가 늘어진 모습과 [잎의 방향](https://commons.wikimedia.org/?curid=73640694)은 실내의 마른 갈대와 표본 그림에 참고했다. 서랍장 위의 굽은 물길과 주변 지형은 상상으로 만든 모형이다.
+
+The central room's field plate draws on the ears and pale jaw of a [water deer in Yeoju](https://commons.wikimedia.org/?curid=71589302) and the hocks and back of a [walking deer](https://commons.wikimedia.org/?curid=130792974). The drawings and dried stems use the hanging side branches of a [reed panicle](https://commons.wikimedia.org/?curid=39094537) and the [angle of its blades](https://commons.wikimedia.org/?curid=73640694). The stream and banks on the cabinet form an invented landscape.
+
 [유네스코 강원생태평화 생물권보전지역](https://www.unesco.org/en/mab/gangwon-eco-peace)의 동부 산악 지형 설명을 참고했다. 산양은 [동물다양성정보망](https://animaldiversity.org/accounts/Naemorhedus_caudatus/)이 소개한 어깨높이 55~80cm 범위에서 약 73cm로 그렸다. 국립생태원에서 찍은 사진에서는 뿔의 마디와 목의 흰 털, 발굽 위의 밝은 털을 살폈다. 바위와 산양이 고개를 돌리는 거리는 연출이다.
 
 UNESCO describes the transition from plains to mountains toward the east. The goral stands about 73 cm at the shoulder, within the 55 to 80 cm range in Animal Diversity Web. Photographs taken at the National Institute of Ecology in Korea informed the horn ridges, white throat and light fur above the hooves. The ledge and reaction distances are artistic choices.
@@ -251,3 +256,69 @@ The September 2015 photographs show a low, open edge beyond the suspension bridg
 [원산 해안선](https://www.openstreetmap.org/way/22805141)과 [장덕도](https://www.openstreetmap.org/way/300974599) 사이에서 40m 격자 27곳의 높이가 주변 바다보다 높았다. [Sentinel-2 L2A의 2026년 5월 1일 분류](https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/S/CJ/2026/5/S2B_52SCJ_20260501_0_L2A/SCL.tif)에서 각 격자 중심을 포함하는 20m 화소가 모두 물(분류 6)이었다. 길보다 큰 화소이므로 수면 판별에만 썼다. 이곳의 물을 게임의 공통 해수면으로 되돌리고 보행 높이는 별도로 유지했다. 조수와 실제 바닥 높이는 측정하지 않았다.
 
 Between the mainland and Jangdok, 27 samples of the 40 m elevation grid rose above the surrounding sea. The 20 m Sentinel-2 scene classification pixel at each centre was water (class 6) on 1 May 2026. These pixels exceed the width of the path. We used them to identify water and kept the mapped walk on a separate deck over the game's continuous sea plane. Tide and actual deck elevation were not measured.
+
+<a id="sunan"></a>
+### 순안공항 제2항공역사 / Sunan Terminal 2
+
+[청사 정면](https://commons.wikimedia.org/?curid=62426816)에서 지붕 아래로 말려 들어가는 금속판, 둥근 기둥과 옥상 글자를 보았다. [계류장 쪽](https://commons.wikimedia.org/?curid=47774919)은 아랫부분에 유리창과 흰 띠가 교차하고 윗부분은 넓은 유리벽이다. [탑승교 옆 사진](https://commons.wikimedia.org/?curid=45948086)을 참고해 날개 달린 말과 노란 번호판을 그렸다. [기체 옆면](https://commons.wikimedia.org/?curid=26361655)과 [기수와 엔진](https://commons.wikimedia.org/?curid=31660762)을 보고 두 엔진과 날개 끝, 붉은 창문 띠를 만들었다.
+
+The [street side](https://commons.wikimedia.org/?curid=62426816) shows the rolled metal canopy, round columns and rooftop lettering. On the [apron](https://commons.wikimedia.org/?curid=47774919), ribbons of glazing and white panels sit below the upper glass wall. A [view along that wall](https://commons.wikimedia.org/?curid=45948086) informed the winged horse drawing and yellow gate signs. [Side](https://commons.wikimedia.org/?curid=26361655) and [front](https://commons.wikimedia.org/?curid=31660762) views informed the twin engines, upturned wingtips and red window stripe.
+
+[지도](https://www.openstreetmap.org/way/365298038)의 청사 외곽과 층수, [출발층 도로](https://www.openstreetmap.org/way/588207197), 탑승교 선 여섯 개를 참고했다. 기체의 주기 위치, 짐수레, 조명, 승하차 공간의 높이와 시민의 이동은 장면을 위해 추정했다. 사진 파일은 배포하지 않는다.
+
+The model follows the mapped [terminal outline and storey count](https://www.openstreetmap.org/way/365298038), the [departures ramp](https://www.openstreetmap.org/way/588207197) and six boarding bridge traces. The aircraft stand, baggage train, lighting, kerb heights and walking paths are estimates. The photographs stay outside the game.
+<a id="changjon"></a>
+### 창전거리 만수대살림집 / Mansudae Apartments on Changjon Street
+
+[1동 정면](https://commons.wikimedia.org/?curid=132450612)에서 둥글게 말리는 양 끝과 더 안쪽에 있는 중앙 창문, 흰 벽을 띠처럼 감싸는 발코니를 살폈다. [2013년 야경](https://commons.wikimedia.org/?curid=132450704)과 [2019년 야경](https://commons.wikimedia.org/?curid=141032800)의 색은 서로 다르다. 게임의 주황색 옥탑과 푸른 조명은 2013년 쪽에 가깝게 그렸다. [네거리에서 본 저층부](https://commons.wikimedia.org/?curid=141032769), [4동의 곡면](https://commons.wikimedia.org/?curid=132451272), [6동](https://commons.wikimedia.org/?curid=132451596)과 [7동](https://commons.wikimedia.org/?curid=132451741)의 창 배치도 참고했다.
+
+The [front of block 1](https://commons.wikimedia.org/?curid=132450612) shows rounded ends, recessed central windows and white balcony bands. Lighting colours differ between [2013](https://commons.wikimedia.org/?curid=132450704) and [2019](https://commons.wikimedia.org/?curid=141032800). The orange crowns and cool strips draw on the earlier view. Other references show the [base at the junction](https://commons.wikimedia.org/?curid=141032769), the [curve of block 4](https://commons.wikimedia.org/?curid=132451272) and the windows on [block 6](https://commons.wikimedia.org/?curid=132451596) and [block 7](https://commons.wikimedia.org/?curid=132451741).
+
+[서쪽 거리](https://commons.wikimedia.org/?curid=132451927)에는 층수가 다른 쌍둥이 동들이 이어진다. [11동](https://commons.wikimedia.org/?curid=132451947)은 넓은 정면 위에 지붕이 셋이다. 인민극장 건너편 [12동](https://commons.wikimedia.org/?curid=132452095), [13동](https://commons.wikimedia.org/?curid=132452243), [14동](https://commons.wikimedia.org/?curid=132452367)은 계단실과 발코니가 만나는 수직선을 강조했다.
+
+[West of the junction](https://commons.wikimedia.org/?curid=132451927), paired towers step down along the street. [Block 11](https://commons.wikimedia.org/?curid=132451947) has three caps over a wide facade. The models of [12](https://commons.wikimedia.org/?curid=132452095), [13](https://commons.wikimedia.org/?curid=132452243) and [14](https://commons.wikimedia.org/?curid=132452367) emphasise the vertical strips between stairs and balconies.
+
+외곽선, 층수와 높이는 [지도에 기록된 값](NORTH_REFERENCES.csv)을 따랐다. 높이는 별도 실측으로 확인하지 않았다. 40 m 간격의 지형에서 동마다 기단 높이를 따로 잡았다. 보이지 않는 면, 창호와 현관 위치, 불을 켜는 방식 및 49개 보행 경로는 추정했다. 사진은 배포하지 않는다.
+
+Footprints, storeys and heights follow the [map entries](NORTH_REFERENCES.csv). Heights have no independent survey check here. Each block uses its own base elevation from the 40 m terrain grid. Hidden sides, window divisions, doors, lighting and 49 walking paths are estimates. No photograph is included in the game.
+
+<a id="streetcars"></a>
+### 평양의 전차 / Pyongyang trams
+
+[2019년 사진](https://commons.wikimedia.org/?curid=141031333)에는 양끝의 경사진 운전실과 짧은 가운데 칸, 붉은 줄 두 개, 넓은 창, 검은 문 다섯 곳이 보인다. 사진 설명은 무궤도전차라고 하지만 파일 제목과 분류, 바퀴와 선로, 지붕의 집전장치를 근거로 궤도전차로 해석했다. [녹색 도장](https://commons.wikimedia.org/?curid=131813278)은 평양 사진에서 참고했다.
+
+The [2019 photograph](https://commons.wikimedia.org/?curid=141031333) shows sloping cabs, a short middle section, two red stripes, broad windows and five dark doorways. Its caption says trolleybus. The title and category identify a tram, consistent with the wheels, track and roof collector. The [green livery](https://commons.wikimedia.org/?curid=131813278) comes from another Pyongyang view.
+
+[운전실 쪽 세 짝 문](https://commons.wikimedia.org/?curid=31723115)과 [넓은 네 짝 문](https://commons.wikimedia.org/?curid=47776585)을 따로 접는다. [가을 거리 사진](https://commons.wikimedia.org/?curid=23330901)에서 세 칸의 연결부를, [길을 건너려는 보행자 사진](https://commons.wikimedia.org/?curid=10423510)에서 운전실 옆 창과 전조등을 봤다. 짧은 전차는 [옆면](https://commons.wikimedia.org/?curid=26044640)과 [정면](https://commons.wikimedia.org/?curid=21874274)을 함께 참고했다. 지붕 장치와 창의 비율, 도색은 사진 속 차량을 바탕으로 그렸다. 사진과 로고를 파일에 넣지 않았다.
+
+The [cab door](https://commons.wikimedia.org/?curid=31723115) has three leaves and the [wide entrance](https://commons.wikimedia.org/?curid=47776585) has four. The joints follow the [autumn street view](https://commons.wikimedia.org/?curid=23330901), the lights and cab windows follow a [street crossing](https://commons.wikimedia.org/?curid=10423510). For the shorter cars, compare the [side](https://commons.wikimedia.org/?curid=26044640) and [front](https://commons.wikimedia.org/?curid=21874274) for the roof equipment, glazing and paint. All geometry and artwork are original.
+
+평양 1, 2, 3번은 양방향 경로의 정차 위치 79곳을 따른다. 3번의 승강장 역할로 기록된 세 정차 자료는 지도상 두 지점에 해당하며 모두 진행 방향 오른쪽에 있다. 나머지도 같은 쪽으로 가정했다. 청진과 원산에서는 문이 열리지 않는다. 짧은 차체 13.9m, 굴절식 약 26m와 30.3m, 대차 위치, 전선 높이 5.39m, 문의 열림 방식과 동작, 내부와 배차는 추정이다. 차량 번호는 도색 예시다. 청진의 녹색 도색과 원산의 차량 구성은 현지 사진으로 확인하지 못했다.
+
+Pyongyang lines 1, 2 and 3 use 79 stop positions across both directions. Three platform entries on line 3 refer to two distinct mapped points, both to the right of the track. Opening on the right at the other stops is an assumption. In Chongjin and Wonsan the doors stay closed. Estimated dimensions include a 13.9 m short car, two articulated designs of about 26 and 30.3 m, bogie centres and a contact wire 5.39 m above the rail. Door mechanisms, their motion, vestibules and the service pattern are estimates. Numbers are illustrative. The green livery in Chongjin and fleet mix in Wonsan remain unverified.
+
+<a id="chongsan"></a>
+### 청산리혁명사적관 / Chongsan-ri Revolutionary Museum
+
+[위키데이터](https://www.wikidata.org/wiki/Q113535526)의 지점은 [본관](https://www.openstreetmap.org/way/1075612566) 안에 있다. [2012년 사진](https://commons.wikimedia.org/?curid=31722920) 왼쪽의 낮은 건물은 [서쪽 별관](https://www.openstreetmap.org/way/1075612565)으로 보았다. 정면의 세 출입구, 창 위의 푸른 유리, 기둥 사이의 꽃 장식, 붉은 손잡이와 현판을 따로 그렸다. 별관 현판의 글자는 판독할 수 없어 색만 표시했다. 실제 사진 파일을 게임에 싣지 않는다.
+
+The [Wikidata point](https://www.wikidata.org/wiki/Q113535526) falls in the [main footprint](https://www.openstreetmap.org/way/1075612566). The low building on the left in the [2012 photograph](https://commons.wikimedia.org/?curid=31722920) is interpreted as the [west annex](https://www.openstreetmap.org/way/1075612565). The three entrances, blue transoms, floral bands, red handles and wooden name board are drawn from scratch. Only the tone of the unreadable annex plaque is shown. The photograph stays outside the game.
+
+본관은 지도 외곽을 약 42m x 53m, 별관은 약 26m x 26m로 단순화했다. 마당의 [서쪽](https://www.openstreetmap.org/way/1272560673)과 [동쪽](https://www.openstreetmap.org/way/1272560672) 잔디 구역을 따라 길을 냈다. 계단은 단차를 줄여 재구성했고 후면, 지붕, 수목의 위치, 높이와 재료는 추정이다. 본관 뒤 [작은 건물](https://www.openstreetmap.org/way/1075612563)은 사진에서 지붕 위로 솟지 않는다. 높이나 층수 기록이 없어 면적에 따른 추정치 6.5m를 사용했다.
+
+The map outlines are approximated by a main hall of about 42 by 53 m and a 26 by 26 m annex. The approach follows the space between the [west](https://www.openstreetmap.org/way/1272560673) and [east](https://www.openstreetmap.org/way/1272560672) lawns. Short risers divide the climb. The rear, roof, planting positions, heights and materials are estimates. A [small building](https://www.openstreetmap.org/way/1075612563) behind the museum does not project above the roof in this view. In the absence of a recorded height or floor count it uses the 6.5 m estimate for its footprint size.
+
+<a id="chongsan-hall"></a>
+### 청산리 마을회관 / Chongsan-ri Community Hall
+
+[지도에 마을회관으로 분류된 건물](https://www.openstreetmap.org/way/1075612383)의 폭은 앞쪽 약 31m, 가운데 약 20m, 뒤쪽 약 26m다. 앞뒤 길이는 약 51m다. [2013년 청산리 사진](https://commons.wikimedia.org/?curid=31661141)을 따라 양옆보다 뒤로 들어간 중앙부에 출입문 세 개를 냈다. 중앙 지붕은 양옆 두 지붕보다 높고 처마 양끝이 들려 있다. 사진 속 글귀와 그림이 있던 자리에는 마을 이름과 새로 그린 농촌 풍경을 넣었다. 마을회관은 검색을 위한 설명이며 공식 명칭은 확인하지 못했다.
+
+The [mapped community centre](https://www.openstreetmap.org/way/1075612383) is about 31 m wide in front, 20 m in the middle and 26 m at the rear. It is about 51 m deep. The [2013 photograph](https://commons.wikimedia.org/?curid=31661141) guides the recessed entrance, three doors, tall middle roof, lower side roofs and rising eaves. The boards carry the village name and newly drawn rural scenery. Community Hall is a descriptive search name. The official name is unconfirmed.
+
+마당의 계단과 겹치던 [옆길](https://www.openstreetmap.org/way/1075612282)과 [진입로](https://www.openstreetmap.org/way/1075612290) 일부를 걸을 수 있는 포장으로 바꿨다. [2008년 농장 사진](https://commons.wikimedia.org/?curid=47897358)의 붉은 트랙터와 짐칸은 [맞은편 밭](https://www.openstreetmap.org/way/1075723032) 가장자리에 놓았다. 차량 위치, 계단 높이와 개수, 건물의 높이와 뒷면, 담장과 수목은 추정이다. 게임은 원본 사진을 내려받지 않는다.
+
+Walkable paving replaces short sections of the [side road](https://www.openstreetmap.org/way/1075612282) and [approach](https://www.openstreetmap.org/way/1075612290) that overlapped the steps. The tractor and trailer draw on the [2008 farm photograph](https://commons.wikimedia.org/?curid=47897358). Their placement on the [opposite field margin](https://www.openstreetmap.org/way/1075723032) is estimated, as are riser counts, heights, the back of the building, the wall and planting. The game does not download these photographs.
+
+센티넬 2호의 2025년 9월 21일과 2026년 5월 14일 자연색 영상에서 회관 안에 중심이 드는 10m 화소 12개는 사적관 안의 22개보다 대체로 어두웠다. 나무와 그림자가 섞이므로 두 지붕의 명암 차이만 참고했다. 재료는 확인할 수 없다.
+
+On 21 September 2025 and 14 May 2026 the median of the 12 Sentinel-2 natural colour pixels centred on the hall footprint was darker than that of the 22 centred on the museum. At 10 m resolution trees and shadows mix with the roofs. Only relative brightness guided the design. The images cannot confirm the materials. Tile 51SYD, Level 2A. Contains modified Copernicus Sentinel data (2025 and 2026).

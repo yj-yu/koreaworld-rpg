@@ -28,7 +28,7 @@ const mo = monthOf(n, Date.UTC(2026, 8, 10, 3));
 assert.ok(mo.hb > 0 && mo.hbKind === '추석', JSON.stringify({ hb: mo.hb, k: mo.hbKind }));
 assert.equal(monthOf(n, Date.UTC(2026, 9, 10, 3)).hb, 0);
 const a = settleWallet(n, 1e6, 48, Date.UTC(2026, 8, 24, 3)), b = settleWallet(n, 1e6, 48, Date.UTC(2026, 9, 24, 3));
-assert.ok(a.pay === 1 && a.ye === mo.hb + mo.hi, 'settle ' + JSON.stringify(a));
+assert.ok(a.pay === 1 && a.ye === mo.hb + mo.hi + mo.pt, 'settle ' /* 9월은 자가면 재산세 절반도(lib/tenure.js) */ + JSON.stringify(a));
 assert.ok(b.pay === 1 && b.ye === monthOf(n, Date.UTC(2026, 9, 24, 3)).hi, 'settle oct ' + JSON.stringify(b));
 // 화면, 폰, 영어
 const ui = fs.readFileSync(new URL('../public/life/life-ui.js', import.meta.url), 'utf8'), ph = fs.readFileSync(new URL('../public/phone/phone.js', import.meta.url), 'utf8');
@@ -36,3 +36,21 @@ assert.ok(ui.includes('T.bodyHbSeol') && ph.includes('(mo.hb || 0)'));
 const lu = JSON.parse(fs.readFileSync(new URL('../public/data/life-ui.json', import.meta.url), 'utf8')), en = JSON.parse(fs.readFileSync(new URL('../public/i18n/en.json', import.meta.url), 'utf8'));
 for (const k of ['bodyHbSeol', 'bodyHbChu']) assert.ok(en[lu.t[k]], k);
 console.log('holiday-bonus ok', share.toFixed(2), got.length);
+// 공무원 명절휴가비(공무원수당 등에 관한 규정 18조의3): 모두, 월봉급액 60 % (봉급은 보수의 0.65 어림), 20일 보수 지급일 기준 달
+{ const civ = seeds.map(s => holBonus(4e6, s, 2026, 9, true).won);
+  assert.ok(civ.every(v => v === Math.round(4e6 * HOL_BONUS.civil * HOL_BONUS.netK / 1000) * 1000), 'every civil servant ' + civ[0]);
+  assert.equal(holBonus(4e6, 's1', 2026, 8, true).won, 0);
+  const { CIVIL } = await import('../public/god/body.js'); assert.ok(CIVIL.test('공공행정 사무') && !CIVIL.test('제조 사무'));
+  const fs = await import('node:fs'), ph = fs.readFileSync(new URL('../public/phone/phone.js', import.meta.url), 'utf8'), PJ = JSON.parse(fs.readFileSync(new URL('../public/data/phone.json', import.meta.url), 'utf8'));
+  assert.ok(/payHbCiv/.test(ph) && /명절휴가비/.test(PJ.t.payHbCivChu));
+  console.log('civil holiday allowance OK'); }
+// 자영업자(가게 사장)는 연말정산, 건보 정산, 명절 상여 없음
+{ const { monthOf, SELF } = await import('../public/god/body.js');
+  assert.ok(SELF.test('도소매 가게 사장') && !SELF.test('제조 사무'));
+  const base = { age: 45, district: '마포구', household_type: '1인 가구' }; let hbN = 0, yeN = 0;
+  for (const s of seeds) { const emp = monthOf({ ...base, uuid: s, occupation: '도소매 판매' }, Date.UTC(2027, 1, 10, 3)), own = monthOf({ ...base, uuid: s, occupation: '도소매 가게 사장' }, Date.UTC(2027, 1, 10, 3)), own9 = monthOf({ ...base, uuid: s, occupation: '도소매 가게 사장' }, Date.UTC(2026, 8, 10, 3)), emp9 = monthOf({ ...base, uuid: s, occupation: '도소매 판매' }, Date.UTC(2026, 8, 10, 3));
+    assert.equal(own.ye, 0); assert.equal(own9.hb, 0); assert.equal(own.hi, 0); if (emp9.hb) hbN++; if (emp.ye) yeN++; }
+  assert.ok(hbN > 0 && yeN > 0, 'employees still get them ' + hbN + ' ' + yeN);
+  const fs = await import('node:fs'), ph = fs.readFileSync(new URL('../public/phone/phone.js', import.meta.url), 'utf8'), PJ = JSON.parse(fs.readFileSync(new URL('../public/data/phone.json', import.meta.url), 'utf8'));
+  assert.ok(/BD\.SELF\?\.test\(me\.occupation/.test(ph) && /'ownIn'/.test(ph) && PJ.t.ownFrom && PJ.t.ownT && /\{v\}/.test(PJ.t.ownIn), 'shop income message');
+  console.log('self-employed extras OK'); }

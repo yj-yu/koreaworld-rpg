@@ -162,8 +162,16 @@ import * as habiro from './habiro.mjs';
 import * as chongjinGallery from './chongjin-gallery.mjs';
 import * as mokchong from './mokchong.mjs';
 import * as frontier from './dmz-scenery.mjs';
+import * as chongsan from './chongsan.mjs';
+import * as village from './village-hall.mjs';
+import * as changjon from './changjon-blocks.mjs';
+import * as sunan from './sunan-terminal.mjs';
 import * as kwangbok from './kwangbok-cycles.mjs';
 const heritage = {
+  ...chongsan,
+  ...village,
+  ...changjon,
+  ...sunan,
   ...kwangbok,
   ...frontier,
   ...habiro, ...chongjinGallery, ...mokchong,

@@ -3,6 +3,7 @@
 //     표본 청크(서울, 부산, 제주, 울릉, 개성, 해주, 쓰시마, 백령, 휴전선 근처)에서 같음
 //  2. scripts/repair-korea-heights-scope.mjs --check: 범위 밖 청크가 모두 채움 전(488bb3b6d) 그대로(git 기록 없으면 건너뜀), 두 번 돌려도 같음(멱등은 --check 0)
 //  3. src/wall-units.js: 낮은 k 2 이웃(옥상 − 지반 ≤ 8.5 m) 풋프린트 위 옥상 + 3.3 m 아래에는 실외기,방범창 없음(한옥 곡선 지붕 몫), 높은 이웃(9 m)은 예전대로 옥상 위면 걸림
+import { python, hasNumpy } from '../scripts/lib/python.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -16,13 +17,15 @@ const inR = makeInRegion(JSON.parse(fs.readFileSync('data/overture-korea-cores.j
 const sample = [[37.5665, 126.978], [35.1578, 129.0597], [33.4996, 126.5312], [37.484, 130.905], [37.97, 126.55], [38.04, 125.71], [34.2, 129.29], [37.96, 124.68], [38.2, 127.2], [37.95, 126.68], [35.815, 127.153], [36.5391, 128.518]]
   .map(([la, lo]) => { const [x, z] = toXZ(la, lo); return [Math.floor(x / CHUNK), Math.floor(z / CHUNK)]; });
 const js = sample.map(([tx, tz]) => { if (manifest.chunks[`${tx},${tz}`]) return false; const [la, lo] = toLL((tx + 0.5) * CHUNK, (tz + 0.5) * CHUNK); return inR(lo, la); });
-const py = spawnSync('python3', ['-c', `import importlib.util, json, sys
+const py = hasNumpy() && spawnSync(python, ['-c', `import importlib.util, json, sys
 s = importlib.util.spec_from_file_location('fk', 'scripts/fill-korea-heights.py'); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
 ok = m.load_scope(); print(json.dumps([ok(a, b) for a, b in json.loads(sys.argv[1])]))`, JSON.stringify(sample)], { encoding: 'utf8' });
-if (py.status === 0) {
+if (py) {
+  if (py.error) throw py.error;
+  assert.equal(py.status, 0, py.stderr);
   assert.deepEqual(JSON.parse(py.stdout.trim().split('\n').at(-1)), js, 'fill scope = Overture scope');
   assert.ok(js.filter(Boolean).length >= 5 && js.filter(v => !v).length >= 5, `both sides sampled ${js}`);
-} else console.log('  (python3 or numpy missing: scope comparison skipped)', py.stderr.split('\n').filter(Boolean).at(-1));
+} else console.log('  (Python or NumPy missing: scope comparison skipped)');
 // 2
 let gitOk = true;
 try { execFileSync('git', ['cat-file', '-e', '488bb3b6d^{commit}'], { stdio: 'ignore' }); } catch { gitOk = false; }
@@ -43,4 +46,4 @@ const badLow = lowH.filter(it => it.over && it.y < 3.5 + 3.3);
 assert.equal(badLow.length, 0, `no unit or bar over a 3.5 m house below its roof allowance (${badLow.length})`);
 assert.ok(lowH.filter(it => !it.over).length >= 3, 'units still hang on the other walls of the tall building');
 assert.ok(lowH.every(it => !(it.z > 11.9 && it.x > 2 && it.x < 18 && it.y < 6.8)), 'shared wall: nothing below the low roof allowance');
-console.log(`[PASS] korea-heights-scope fill scope = Overture scope on ${sample.length} sample chunks${py.status === 0 ? '' : ' (skipped)'} | repair ${gitOk ? 'clean' : 'skipped'} | wall units over a 3.5 m house below +3.3 m: 0 (${lowH.length} items), next to a 9 m house: ${midH.length} items`);
+console.log(`[PASS] korea-heights-scope fill scope = Overture scope on ${sample.length} sample chunks${py ? '' : ' (skipped)'} | repair ${gitOk ? 'clean' : 'skipped'} | wall units over a 3.5 m house below +3.3 m: 0 (${lowH.length} items), next to a 9 m house: ${midH.length} items`);

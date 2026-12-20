@@ -218,6 +218,20 @@ const HDD_SUM = HDD.reduce((a, b) => a + b, 0), HEAT_YEAR = 330000;
 export const GAS_516 = { seoul: 11539, busan: 11981, daegu: 12302, incheon: 11614, gwangju: 11365, daejeon: 11988, ulsan: 11805, sejong: 12726, gyeonggi: 11673,
   gangwon: 12618, chungbuk: 12119, chungnam: 12487, jeonbuk: 12108, jeonnam: 12412, gyeongbuk: 12276, gyeongnam: 12605, jeju: 13964 };
 export const gasK = id => (GAS_516[id === 'gangnam' ? 'seoul' : id] || GAS_516.seoul) / GAS_516.seoul;
+// 난방 연료 시도 차이: 2025 인구주택총조사 표본 표 39 시도별 개별난방 방식 비중(%, 도시가스, 기름, LPG, 전기; 신재생, 기타는 도시가스 값으로 봄).
+//   쓸모 열 1 MJ 값(서울 도시가스 = 1, 추정; 전국 몫 84.2, 9, 3.5, 2.3): 도시가스 516 MJ 11,539원 / 보일러 효율 .9, 실내등유 1,547원/L(오피넷 2026-12-19 전국) / 36.6 MJ / .85,
+//   프로판 2,879원/kg(오피넷 판매소 2026-12 5주) / 50.2 MJ / .9, 전기 250원/kWh(누진 2, 3단계 어림) / 3.6 MJ. 중앙, 지역난방 가구 몫은 표에 없어 모두 개별난방으로 봄(단순화)
+export const HEAT_FUEL = { seoul: [99.6, .1, 0, .2], busan: [92.5, 5.4, .6, 1], daegu: [93.8, 4, .7, 1.1], incheon: [95.8, 1.9, 1, 1], gwangju: [97.1, 1.9, .3, .5],
+  daejeon: [96.6, 1.9, .3, .9], ulsan: [96.2, 2.2, .6, .7], sejong: [71.4, 12.8, 3, 10.7], gyeonggi: [91.1, 3.3, 2.7, 2.3], gangwon: [56.3, 17.3, 15.7, 7.1],
+  chungbuk: [68.3, 15.4, 7, 6.8], chungnam: [69.3, 18.6, 5, 5.1], jeonbuk: [73.3, 19.1, 2.6, 3.7], jeonnam: [58.3, 32.8, 4.4, 3.4], gyeongbuk: [65.9, 22.1, 5.2, 4.1],
+  gyeongnam: [73, 17.3, 5.6, 3], jeju: [23.2, 31.9, 41.8, 2.5] };
+const GAS_MJ = GAS_516.seoul / 516 / .9;
+export const FUEL_REL = [1, 1547 / 36.6 / .85 / GAS_MJ, 2879 / 50.2 / .9 / GAS_MJ, 250 / 3.6 / GAS_MJ];
+export const heatK = id => {
+  const k = id === 'gangnam' ? 'seoul' : id, f = HEAT_FUEL[k]; if (!f) return 1; /* 전국(모르는 곳)은 HEAT_YEAR가 이미 전국 어림 */
+  const other = 100 - f[1] - f[2] - f[3];
+  return (other * gasK(k) + f[1] * FUEL_REL[1] + f[2] * FUEL_REL[2] + f[3] * FUEL_REL[3]) / 100;
+};
 export function seasonalUtility(month1to12, regionId = 'national', hhSize = 2.3) {
   const m = +month1to12;
   const reg = REGIONS[regionId] || REGIONS.national;
@@ -229,14 +243,14 @@ export function seasonalUtility(month1to12, regionId = 'national', hhSize = 2.3)
   }
   const hdd = m >= 1 && m <= 12 ? Math.max(0, 18 - T[m - 1]) * MDAYS[m - 1] : 0;
   if (hdd > 0) {
-    const won = Math.round(HEAT_YEAR * hdd / HDD_SUM * scale * gasK(reg.id) / 1000) * 1000;
+    const won = Math.round(HEAT_YEAR * hdd / HDD_SUM * scale * heatK(reg.id) / 1000) * 1000; /* 도시가스 값과 기름, LPG, 전기 난방 몫 */
     if (won > 0) return { extraWon: won, season: m === 12 || m <= 2 ? 'winter' : 'heat', label: '난방비(추정)' };
   }
   return { extraWon: 0, season: 'mild', label: '' };
 }
 
 /**
- * 주거 형태에 따른 주거비 비중 조정(추정): 월세는 높고, 자가는 관리비 중심이라 낮다.
+ * 점유 형태(lib/tenure.js tenureOf)에 따른 주거비 비중 조정(추정): 월세는 높고, 자가는 관리비 중심이라 낮다.
  */
 export function housingShareOf(region, housingType = '') {
   const base = (region || REGIONS.national).housingShare;
@@ -244,6 +258,7 @@ export function housingShareOf(region, housingType = '') {
   if (/월세|사글세/.test(ht)) return Math.min(0.32, base + 0.05);
   if (/자가/.test(ht)) return Math.max(0.06, base - 0.04);
   if (/전세/.test(ht)) return Math.max(0.07, base - 0.02);
+  if (/무상/.test(ht)) return Math.max(0.04, base - 0.06); /* 관사, 가족 집 등 집세 없이 관리비만 (추정) */
   return base;
 }
 

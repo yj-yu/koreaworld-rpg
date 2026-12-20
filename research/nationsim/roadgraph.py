@@ -6,7 +6,8 @@ Inputs (all already in the repo, read only):
   of 500 m; writer scripts/build-korea-roads.mjs, reader src/korea-stream.js). Source: Ministry of the Interior and
   Safety road name address map TL_SPRD_MANAGE (KOGL Type 1), lines simplified (Douglas Peucker 0.75 m) and split per
   500 m chunk. Class: 0 expressway (ROA_CLS_SE 1), 1 daero (2), 2 ro at least 20 m wide, 3 other ro or gil at least
-  8 m, 4 narrow gil. Chunks that hold Seoul chunk data are left out (Seoul comes from public/chunks).
+  8 m, 4 narrow gil. Routed motorways and ramps use OSM topology and NGII survey inputs via scripts/lib/motorways.mjs.
+  Chunks that hold Seoul chunk data are left out (Seoul comes from public/chunks).
 - public/chunks/c_{tx}_{tz}.bin: Seoul 500 m chunks (SEOU, src/chunk-decode.js decodeChunk; built by
   scripts/build-chunks.mjs from OpenStreetMap via Overture, ODbL). Road classes 0 motorway or trunk, 1 primary,
   2 secondary, 3 tertiary, 4 residential, 5 service; 6 footway, 7 path, 8 waterway are not roads for cars and are
@@ -32,10 +33,11 @@ import json
 import math
 import struct
 import time
-import zlib
 from pathlib import Path
 
 import numpy as np
+
+from .bake_io import read_macro, tile_jobs
 
 REPO = Path(__file__).resolve().parents[2]
 CHUNK = 500
@@ -43,7 +45,9 @@ CELL = 1000
 GX0, GZ0, NX, NZ = -230, -130, 680, 640           # 1 km cell grid (same as traffic.TrafficParams)
 SKRR_MAGIC = 0x52524B53
 SEOU_MAGIC = 0x554F4553
-RFLAG_ONEWAY = 2          # chunk road flag (src/chunk-decode.js): OSM one way in the order of the points
+RFLAG_ONEWAY = 2          # src/chunk-decode.js, travel in the order of the points
+REGIONAL_ROUTED = 48      # SKRR only, both bits mark routed carriageways and ramps
+ROUTED = 3                # internal source alongside national (0), Seoul (1) and tunnels (2)
 
 # Door to door network speeds in km/h per road class, (urban, rural). ASSUMED: urban values follow the order of the
 # Seoul TOPIS daytime averages (urban expressways about 50, arterials about 20 to 25 km/h, city wide about 23);
@@ -66,68 +70,103 @@ def _now():
 
 
 # --------------------------------------------------------------------------------------------- readers
-def read_national(repo: Path = REPO):
-    """Points (int64 decimeters, [P, 2]), road id per point, class per road."""
+def _national_slot(raw, start, end, tx, tz):
+    """Decode a nonempty SKRR slot for both the nationwide bake and the on-demand street graph."""
+    if not 4104 <= start < start + 2 <= end <= len(raw):
+        raise ValueError(f"invalid SKRR slot bounds at {tx}, {tz}")
+    org = np.array([(tx * CHUNK + 250) * 10, (tz * CHUNK + 250) * 10], np.int64)
+    count = struct.unpack_from("<H", raw, start)[0]
+    o = start + 2
+    for _ in range(count):
+        if o + 6 > end:
+            raise ValueError(f"incomplete SKRR road at {tx}, {tz}")
+        c, flags, _w, k = struct.unpack_from("<BBHH", raw, o)
+        o += 6
+        if k < 2 or o + k * 4 > end:
+            raise ValueError(f"invalid SKRR polyline at {tx}, {tz}")
+        p = np.frombuffer(raw, "<i2", k * 2, o).reshape(-1, 2).astype(np.int64) + org
+        o += k * 4
+        yield (6 if c == 0 else min(c, 4), p, bool(flags & RFLAG_ONEWAY),
+               (flags & REGIONAL_ROUTED) == REGIONAL_ROUTED)
+    if o != end:
+        raise ValueError(f"unexpected SKRR payload at {tx}, {tz}")
+
+
+def read_national(repo: Path = REPO, oneway: bool = False, *, topology: bool = False):
+    """Points (int64 decimeters), road id per point and class per road. Optionally include direction
+    and a mask of mapped carriageways whose junctions must use shared vertices."""
     atlas = json.loads((repo / "public/data/korea-atlas.json").read_text("utf8"))
     rt = atlas["rTiles"]
-    pts, rid, cls = [], [], []
-    r = 0
-    for i in range(0, len(rt), 2):
-        gx, gz = int(rt[i]), int(rt[i + 1])
-        raw = zlib.decompress((repo / f"public/korea/r_{gx}_{gz}.bin").read_bytes(), -15)
-        if struct.unpack_from("<I", raw, 0)[0] != SKRR_MAGIC:
-            raise ValueError(f"r_{gx}_{gz}.bin: not SKRR")
-        offs = np.frombuffer(raw, "<u4", 1025, 4)
-        for sl in range(1024):
-            o, e = int(offs[sl]), int(offs[sl + 1])
+    pts, rid, cls, ow, routed = [], [], [], [], []
+    for path, gx, gz in tile_jobs(repo, rt, "r", atlas_order=True):
+        raw, offs = read_macro(path, SKRR_MAGIC)
+        for sl, (o, e) in enumerate(zip(offs, offs[1:])):
             if o == e:
                 continue
             tx, tz = gx * 32 + (sl & 31), gz * 32 + (sl >> 5)
-            org = np.array([(tx * CHUNK + 250) * 10, (tz * CHUNK + 250) * 10], np.int64)
-            n = struct.unpack_from("<H", raw, o)[0]
-            o += 2
-            for _ in range(n):
-                c, _f, _w, k = struct.unpack_from("<BBHH", raw, o)
-                o += 6
-                p = np.frombuffer(raw, "<i2", k * 2, o).reshape(-1, 2).astype(np.int64) + org
-                o += k * 4
+            for c, p, one, mapped in _national_slot(raw, o, e, tx, tz):
                 pts.append(p)
-                rid.append(np.full(k, r, np.int64))
-                cls.append(6 if c == 0 else min(c, 4))   # 6: national expressway
-                r += 1
-    return np.concatenate(pts), np.concatenate(rid), np.array(cls, np.int8)
+                rid.append(np.full(len(p), len(cls), np.int64))
+                cls.append(c)
+                ow.append(one and oneway)
+                routed.append(mapped)
+    out = np.concatenate(pts), np.concatenate(rid), np.array(cls, np.int8)
+    if topology:
+        return (*out, np.array(ow, bool), np.array(routed, bool))
+    return (*out, np.array(ow, bool)) if oneway else out
 
 
 def seoul_chunk_keys(repo: Path = REPO) -> set:
-    return {tuple(int(v) for v in f.name[2:-4].split("_")) for f in (repo / "public/chunks").glob("c_*.bin")}
+    directory = repo / "public/chunks"
+    manifest = json.loads((directory / "manifest.json").read_text("utf8"))["chunks"]
+    paths = {f.name: f for f in directory.glob("c_*.bin")}
+    if not manifest or len(paths) != len(manifest) or set(paths) != {entry["file"] for entry in manifest.values()}:
+        raise ValueError("Seoul road chunks do not match public/chunks/manifest.json")
+    for key, entry in manifest.items():
+        tx, tz = entry["tx"], entry["tz"]
+        if key != f"{tx},{tz}" or entry["file"] != f"c_{tx}_{tz}.bin":
+            raise ValueError(f"{key}: coordinates differ from the Seoul chunk manifest")
+        path = paths[entry["file"]]
+        if path.stat().st_size != entry["bytes"]:
+            raise ValueError(f"{path}: size differs from public/chunks/manifest.json")
+    return {(entry["tx"], entry["tz"]) for entry in manifest.values()}
+
+
+def _seoul_roads(path):
+    """Decode SEOU roads identically at bake time and for the live street graph."""
+    raw = path.read_bytes()
+    if len(raw) < 20:
+        raise ValueError(f"{path.name}: truncated SEOU header")
+    magic, version, tx, tz, bc, rc = struct.unpack_from("<IHhhHH", raw)
+    if magic != SEOU_MAGIC or version != 1 or path.name != f"c_{tx}_{tz}.bin":
+        raise ValueError(f"{path.name}: invalid SEOU chunk header")
+    org = np.array([(tx * CHUNK + 250) * 10, (tz * CHUNK + 250) * 10], np.int64)
+    o = 20
+    for i in range(bc + rc):
+        if o + 6 > len(raw):
+            raise ValueError(f"{path.name}: incomplete SEOU record {i}")
+        c, flags, _w, k = struct.unpack_from("<BBHH", raw, o)
+        o += 6
+        # The chunk writer retains single-point placeholders to keep record indices stable.
+        if k == 0 or o + 4 * k > len(raw):
+            raise ValueError(f"{path.name}: invalid SEOU points at record {i}")
+        if i >= bc and c <= 5:
+            p = np.frombuffer(raw, "<i2", k * 2, o).reshape(-1, 2).astype(np.int64) + org
+            yield c, p, bool(flags & RFLAG_ONEWAY)
+        o += 4 * k
+    if o != len(raw):
+        raise ValueError(f"{path.name}: unexpected SEOU payload")
 
 
 def read_seoul(repo: Path = REPO, oneway: bool = False):
-    """Seoul chunk roads as read_national; with oneway also a bool per road: the OSM one way flag of the chunk
-    (RFLAG_ONEWAY = 2 in the road flags, src/chunk-decode.js; traffic follows the order of the points)."""
+    """Seoul chunks with optional OSM direction flags in polyline order."""
     pts, rid, cls, ow = [], [], [], []
-    r = 0
-    for f in sorted((repo / "public/chunks").glob("c_*.bin")):
-        raw = f.read_bytes()
-        magic, _ver, tx, tz, bc, rc = struct.unpack_from("<IHhhHH", raw, 0)
-        if magic != SEOU_MAGIC:
-            raise ValueError(f"{f.name}: not a SEOU chunk")
-        o = 20
-        for _ in range(bc):
-            k = struct.unpack_from("<H", raw, o + 4)[0]
-            o += 6 + 4 * k
-        org = np.array([(tx * CHUNK + 250) * 10, (tz * CHUNK + 250) * 10], np.int64)
-        for _ in range(rc):
-            c, f, _w, k = struct.unpack_from("<BBHH", raw, o)
-            o += 6
-            if c <= 5:
-                p = np.frombuffer(raw, "<i2", k * 2, o).reshape(-1, 2).astype(np.int64) + org
-                pts.append(p)
-                rid.append(np.full(k, r, np.int64))
-                cls.append(c)
-                ow.append(bool(f & RFLAG_ONEWAY))
-                r += 1
-            o += 4 * k
+    for path in sorted((repo / "public/chunks").glob("c_*.bin")):
+        for c, p, one in _seoul_roads(path):
+            pts.append(p)
+            rid.append(np.full(len(p), len(cls), np.int64))
+            cls.append(c)
+            ow.append(one)
     out = np.concatenate(pts), np.concatenate(rid), np.array(cls, np.int8)
     return (*out, np.array(ow, bool)) if oneway else out
 
@@ -145,8 +184,10 @@ def read_tunnels(repo: Path = REPO):
 
 # --------------------------------------------------------------------------------------------- graph
 def _seglen(P, u, v):
+    # Decimetre deltas on this grid fit exactly when squared. Avoid platform-specific
+    # hypot rounding that can flip a shortest path between collinear road vertices.
     d = (P[u] - P[v]).astype(np.float64)
-    return np.hypot(d[:, 0], d[:, 1]) * 0.1
+    return np.sqrt(d[:, 0] ** 2 + d[:, 1] ** 2) * 0.1
 
 
 def _segments(sources):
@@ -164,7 +205,10 @@ def _segments_dir(sources):
         pts, rid, cls = src_[:3]
         ok = np.nonzero(rid[1:] == rid[:-1])[0]
         ow = src_[3][rid[ok]] if len(src_) > 3 else np.zeros(ok.shape[0], bool)
-        segs.append((ok + base, ok + 1 + base, cls[rid[ok]], np.full(ok.shape[0], s, np.int8), ow))
+        source = np.full(ok.shape[0], s, np.int8)
+        if len(src_) > 4:
+            source[src_[4][rid[ok]]] = ROUTED
+        segs.append((ok + base, ok + 1 + base, cls[rid[ok]], source, ow))
         allp.append(pts)
         base += pts.shape[0]
     allp = np.concatenate(allp)
@@ -190,7 +234,7 @@ def _segments_dir(sources):
     return P, a[first], b[first], cls[first], src[first], m
 
 
-def _snap_to_segments(P, u, v, cls, vsrc, dangling, tol_m, mask=None):
+def _snap_to_segments(P, u, v, cls, vsrc, dangling, tol_m, mask=None, source=None):
     """Connector edges from dangling vertices to the nearest segment (not incident to them) within tol_m. A connector
     joins the dangling vertex d to both ends of the segment: length |d p| + |p end| (p = projection). Returns
     (cu, cv, clen, ccls), with mask (directions per segment, bit 0 u -> v, bit 1 v -> u) also the directions of
@@ -208,6 +252,8 @@ def _snap_to_segments(P, u, v, cls, vsrc, dangling, tol_m, mask=None):
     mz = pa[seg, 1] + (pb[seg, 1] - pa[seg, 1]) * t
     hk = np.floor(mx / G).astype(np.int64) * 1_000_003 + np.floor(mz / G).astype(np.int64)
     tgt = (cls[seg] != 0) & (cls[seg] != 6)                         # never snap onto an expressway (access only at interchanges)
+    if source is not None:
+        tgt &= source[seg] != ROUTED   # a nearby ramp is accessible only at a mapped junction
     hk, seg = hk[tgt], seg[tgt]
     order = np.argsort(hk, kind="stable")
     hks, segs = hk[order], seg[order]
@@ -236,17 +282,17 @@ def _snap_to_segments(P, u, v, cls, vsrc, dangling, tol_m, mask=None):
     l2 = np.maximum(ex * ex + ez * ez, 1e-9)
     tt = np.clip((px * ex + pz * ez) / l2, 0.0, 1.0)
     qx, qz = ax + ex * tt, az + ez * tt
-    dist = np.hypot(P[dv, 0] - qx, P[dv, 1] - qz)
-    ok = dist <= tol
-    cd, cs, dv, dist, qx, qz, tt = cd[ok], cs[ok], dv[ok], dist[ok], qx[ok], qz[ok], tt[ok]
-    # nearest segment per dangling vertex (ties: lower segment index)
-    order = np.lexsort((cs, dist, cd))
-    cd, cs, dv, dist, qx, qz = cd[order], cs[order], dv[order], dist[order], qx[order], qz[order]
-    first = np.ones(cd.shape[0], bool)
-    first[1:] = cd[1:] != cd[:-1]
-    cs, dv, dist, qx, qz = cs[first], dv[first], dist[first], qx[first], qz[first]
-    la = (dist + np.hypot(qx - pa[cs, 0], qz - pa[cs, 1])) * 0.1
-    lb = (dist + np.hypot(qx - pb[cs, 0], qz - pb[cs, 1])) * 0.1
+    # Compare squared distances in the original decimetre frame. Only the winning projections
+    # need square roots. Keep the lower segment index on ties, including collinear overlaps.
+    d2 = (P[dv, 0] - qx) ** 2 + (P[dv, 1] - qz) ** 2
+    ok = np.flatnonzero(d2 <= tol * tol)
+    order = ok[np.lexsort((cs[ok], d2[ok], cd[ok]))]
+    first = np.ones(order.shape[0], bool)
+    first[1:] = cd[order[1:]] != cd[order[:-1]]
+    idx = order[first]
+    cs, dv, dist, qx, qz = cs[idx], dv[idx], np.sqrt(d2[idx]), qx[idx], qz[idx]
+    la = (dist + np.sqrt((qx - pa[cs, 0]) ** 2 + (qz - pa[cs, 1]) ** 2)) * 0.1
+    lb = (dist + np.sqrt((qx - pb[cs, 0]) ** 2 + (qz - pb[cs, 1]) ** 2)) * 0.1
     cu = np.concatenate([dv, dv])
     cv = np.concatenate([u[cs], v[cs]])
     out = cu, cv, np.concatenate([la, lb]), np.concatenate([cls[cs], cls[cs]])
@@ -298,7 +344,7 @@ def speed_ms(cls, urban):
 def build_graph(repo: Path = REPO, verbose: bool = True, oneway: bool = True):
     """Road node graph. Returns dict with node arrays (x, z meters, cell, length), edges (i, j, seconds) and
     stats. Edges ei < ej are undirected (the fastest crossing segment of the pair, as without one way). With oneway
-    (OSM one way flags of the Seoul chunks) also directed edges di -> dj (the fastest crossing segment that allows
+    (one way flags in the Seoul chunks and SKRR tiles) also directed edges di -> dj (the fastest crossing segment that allows
     that direction; ds seconds, dxa, dxb its ends in di's and dj's cell, dseg its id; sel the id of the undirected
     edge's segment), used by build_tables and build_paths. Within a cell one way is ignored (the cell's road
     pieces form the node), only segments crossing a cell border are directed."""
@@ -306,13 +352,15 @@ def build_graph(repo: Path = REPO, verbose: bool = True, oneway: bool = True):
     from scipy.sparse.csgraph import connected_components
     log = print if verbose else (lambda *a, **k: None)
     t0 = _now()
-    nat, seo, tun = read_national(repo), read_seoul(repo, oneway=oneway), read_tunnels(repo)
+    sk = seoul_chunk_keys(repo)
+    nat = read_national(repo, oneway=oneway, topology=True)
+    seo, tun = read_seoul(repo, oneway=oneway), read_tunnels(repo)
     log(f"[travel] read roads: national {nat[0].shape[0]} pts, Seoul {seo[0].shape[0]} pts, tunnels "
         f"{tun[0].shape[0]} pts ({_now() - t0:.1f} s)")
     P, u, v, cls, src, em = _segments_dir([nat, seo, tun])      # em: directions per segment (3 both)
     nV = P.shape[0]
-    # vertex source (first seen): 0 national, 1 Seoul, 2 tunnel
-    vsrc = np.full(nV, 3, np.int8)
+    # Shared vertices connect normally. Routed-only vertices do not get proximity links.
+    vsrc = np.full(nV, ROUTED, np.int8)
     np.minimum.at(vsrc, u, src)
     np.minimum.at(vsrc, v, src)
     deg = np.bincount(u, minlength=nV) + np.bincount(v, minlength=nV)
@@ -320,11 +368,10 @@ def build_graph(repo: Path = REPO, verbose: bool = True, oneway: bool = True):
     log(f"[travel] {nV} vertices, {u.shape[0]} segments, {dangling.shape[0]} dangling ends ({_now() - t0:.1f} s)")
     L = _seglen(P, u, v)
     # 1) snap dangling ends onto other segments of the same source
-    cu, cv, cl, cc, cm = _snap_to_segments(P, u, v, cls, vsrc, dangling[vsrc[dangling] < 2], SNAP_M, em)
+    cu, cv, cl, cc, cm = _snap_to_segments(P, u, v, cls, vsrc, dangling[vsrc[dangling] < 2], SNAP_M, em, src)
     n_oneway = int((em != 3).sum())
     log(f"[travel] snapped {cu.shape[0] // 2} dangling ends to segments within {SNAP_M} m ({_now() - t0:.1f} s)")
     # 2) Seoul / national border: dangling ends near the other source's chunks -> nearest vertex of the other source
-    sk = seoul_chunk_keys(repo)
     ctx, ctz = np.floor_divide(P[:, 0], CHUNK * 10), np.floor_divide(P[:, 1], CHUNK * 10)
     near_seoul = np.zeros(nV, bool)
     near_out = np.zeros(nV, bool)
@@ -349,10 +396,8 @@ def build_graph(repo: Path = REPO, verbose: bool = True, oneway: bool = True):
     # 3) tunnels -> Seoul roads
     d = dangling[vsrc[dangling] == 2]
     ext.append(_nearest_vertex(P, d, np.nonzero(vsrc == 1)[0], TUNNEL_SNAP_M))
-    # 4) interchanges: the national expressway lines share almost no vertex with other roads (ramps are not in the
-    # road name map), so every expressway vertex within IC_M of a vertex of another national road gets a link that
-    # costs IC_EXTRA_M more (ramp and the detour to the real interchange, ASSUMED). This allows access at more
-    # places than real interchanges (also under overpasses), the extra length stands for the average detour.
+    # Proximity access is an estimate only for old address-map expressways without mapped
+    # junctions. A nearby street under a routed motorway is not an interchange.
     ex_v = np.zeros(nV, bool)
     ot_v = np.zeros(nV, bool)
     nat0 = (src == 0) & (cls == 6)
@@ -469,10 +514,14 @@ def build_graph(repo: Path = REPO, verbose: bool = True, oneway: bool = True):
     _, lab = connected_components(coo_matrix((np.ones(lo.shape[0]), (lo, hi)), shape=(nn, nn)), directed=False)
     big = np.argmax(np.bincount(lab))
     from scipy.spatial import cKDTree
-    mainn = np.nonzero(lab == big)[0]
-    other = np.nonzero(lab != big)[0]
+    # A fragment may cross a controlled road without a junction. Require a non-routed
+    # vertex at each end of a gap estimate. Split points added above have no source tag.
+    local = np.zeros(ncomp, bool)
+    local[comp[:len(vsrc)][vsrc != ROUTED]] = True
+    mainn = np.nonzero((lab == big) & local[used])[0]
+    other = np.nonzero((lab != big) & local[used])[0]
     gap_links = 0
-    if other.shape[0]:
+    if other.shape[0] and mainn.shape[0]:
         dd, ii = cKDTree(np.stack([xs[mainn], zs[mainn]], 1)).query(np.stack([xs[other], zs[other]], 1))
         o = np.lexsort((other, dd, lab[other]))
         first = np.ones(o.shape[0], bool)
@@ -506,6 +555,7 @@ def build_graph(repo: Path = REPO, verbose: bool = True, oneway: bool = True):
     node_of_piece = nid[comp[u[intra]]]
     okp = node_of_piece >= 0
     stats = {"vertices": int(nV), "segments": int(u.shape[0]), "dangling": int(dangling.shape[0]),
+             "routed_segments": int((src == ROUTED).sum()),
              "snapped": int(cu.shape[0] // 2), "border_links": int(sum(e[0].shape[0] for e in ext[:2])),
              "tunnel_links": int(ext[2][0].shape[0]), "expressway_links": int(ext[3][0].shape[0]), "components": int(ncomp), "nodes": int(used.sum()),
              "edges": int(lo.shape[0]), "fragment_links": gap_links, "build_graph_s": round(_now() - t0, 1)}
@@ -571,8 +621,6 @@ MIN_PAIR_M = 1500.0          # pairs used to fit the zone ratios
 ACC_DETOUR = 1.25            # access from a position to its node: straight distance x detour / local street speed
 SUB = 2 * NX, 2 * NZ         # 500 m sub cell grid
 
-_W = {}                      # worker globals (fork)
-
 
 def _zone_of(cell, z):
     tx, tz = cell % NX + GX0, cell // NX + GZ0
@@ -600,9 +648,8 @@ def _merge_sparse(parts):
     return uk, np.bincount(inv, s, uk.shape[0]), np.bincount(inv, c, uk.shape[0])
 
 
-def _local_job(batch):
+def _local_job(batch, G):
     from scipy.sparse.csgraph import dijkstra
-    G = _W
     D = dijkstra(G["A"], directed=True, indices=batch, limit=LOCAL_LIMIT_S)
     win = G["main_of_cell_win"][batch]                   # [b, 25] main node of the window cells (-1 none)
     rows = np.arange(batch.shape[0])[:, None]
@@ -627,9 +674,8 @@ def _local_job(batch):
     return loc.astype(np.float32), to_main.astype(np.float32), _sparse_acc(np.concatenate(keys), np.concatenate(vals))
 
 
-def _far_job(batch):
+def _far_job(batch, G):
     from scipy.sparse.csgraph import dijkstra
-    G = _W
     D = dijkstra(G["A"], directed=True, indices=batch)
     Dc = D[:, G["fin"]]
     out4k, out4v, out16k, out16v = [], [], [], []
@@ -656,12 +702,24 @@ def _far_job(batch):
             _sparse_acc(np.concatenate(out16k), np.concatenate(out16v)))
 
 
-def _pool_map(fn, batches, workers):
+def _init_worker(fn, data):
+    # Each child gets the read-only graph once, including on platforms that use spawn.
+    global _worker_fn, _worker_data
+    _worker_fn, _worker_data = fn, data
+
+
+def _run_batch(batch):
+    return _worker_fn(batch, _worker_data)
+
+
+def _pool_map(fn, batches, workers, data):
     import multiprocessing as mp
     if workers <= 1:
-        return [fn(b) for b in batches]
-    with mp.get_context("fork").Pool(workers) as p:
-        return p.map(fn, batches, chunksize=1)
+        return [fn(batch, data) for batch in batches]
+    # Preserve batch order for the floating point reductions. Passing data with each task
+    # would copy the full graph for every batch on Windows.
+    with mp.get_context().Pool(min(workers, len(batches)), initializer=_init_worker, initargs=(fn, data)) as pool:
+        return pool.map(_run_batch, batches, chunksize=1)
 
 
 def _sym_window(uk, s, c, nzx, nzz, x0, z0, W):
@@ -738,11 +796,10 @@ def build_tables(g: dict, workers: int = 8, verbose: bool = True) -> dict:
         win[ok, k] = main_of_cell[(tz[ok] + dz) * NX + tx[ok] + dx]
     z2x0, z2z0, z2nx, z2nz = _zone_grid(Z2)
     c2x, c2z = _zone_of(cell[cand], Z2)
-    _W.clear()
-    _W.update(A=A, main_of_cell_win=win, main_of_node=main_of_node, cand=cand, x=g["x"], z=g["z"], cell=cell,
+    data = dict(A=A, main_of_cell_win=win, main_of_node=main_of_node, cand=cand, x=g["x"], z=g["z"], cell=cell,
               cx=g["x"][cand], cz=g["z"][cand], c2x=c2x, c2z=c2z, z2x0=z2x0, z2z0=z2z0, z2nz=z2nz)
     batches = np.array_split(cand, max(1, cand.shape[0] // 256))
-    res = _pool_map(_local_job, batches, workers)
+    res = _pool_map(_local_job, batches, workers, data)
     loc = np.concatenate([r[0] for r in res])
     to_main = np.concatenate([r[1] for r in res])
     k2 = _merge_sparse([r[2] for r in res])
@@ -769,14 +826,14 @@ def build_tables(g: dict, workers: int = 8, verbose: bool = True) -> dict:
     z4x0, z4z0, z4nx, z4nz = _zone_grid(Z4)
     z16x0, z16z0, z16nx, z16nz = _zone_grid(Z16)
     f16x, f16z = _zone_of(cell[fin], Z16)
-    _W.update(fin=fin, fx=g["x"][fin], fz=g["z"][fin], f4x=f4x, f4z=f4z, f16x=f16x, f16z=f16z, z4x0=z4x0,
+    data.update(fin=fin, fx=g["x"][fin], fz=g["z"][fin], f4x=f4x, f4z=f4z, f16x=f16x, f16z=f16z, z4x0=z4x0,
               z4z0=z4z0, z4nz=z4nz, z16x0=z16x0, z16z0=z16z0, z16nz=z16nz, z16n=z16nx * z16nz)
     batches = np.array_split(far_src, max(1, far_src.shape[0] // 32))
-    res = _pool_map(_far_job, batches, workers)
+    res = _pool_map(_far_job, batches, workers, data)
     k4 = _merge_sparse([r[0] for r in res])
     k16 = _merge_sparse([r[1] for r in res])
     del res
-    _W.clear()
+    del data
     log(f"[travel] far pass: {far_src.shape[0]} sources ({_now() - t0:.1f} s)")
     K2, _ = _sym_window(*k2, z2nx, z2nz, z2x0, z2z0, W2)
     K4, _ = _sym_window(*k4, z4nx, z4nz, z4x0, z4z0, W4)

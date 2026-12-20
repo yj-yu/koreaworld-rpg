@@ -1,4 +1,4 @@
-// Pure-JS V-World WFS 2.0 helper and GeoJSON converter for NGII Precision Road Map (정밀도로지도).
+// Pure-JS V-World WFS 1.1.0 helper and GeoJSON converter for NGII Precision Road Map (정밀도로지도).
 // Builds EPSG:4326 WFS GetFeature requests, tiles large bounding boxes to avoid the 1,000-feature cap,
 // and normalizes V-World GeoJSON FeatureCollections into the KO-OP ngii-hdmap local 3D schema.
 import fs from 'node:fs';
@@ -213,24 +213,12 @@ function pickAttr(props, ...names) {
   return undefined;
 }
 
-function extractFeatures(entry) {
-  if (!entry) return [];
-  if (Array.isArray(entry)) {
-    const out = [];
-    for (const item of entry) {
-      if (item && item.type === 'FeatureCollection' && Array.isArray(item.features)) {
-        out.push(...item.features);
-      } else if (item && item.type === 'Feature') {
-        out.push(item);
-      }
-    }
-    return out;
+function* extractFeatures(entry) {
+  // A whole-city collection can exceed the call argument limit of push(...items).
+  for (const item of Array.isArray(entry) ? entry : [entry]) {
+    if (item?.type === 'FeatureCollection' && Array.isArray(item.features)) yield* item.features;
+    else if (item?.type === 'Feature') yield item;
   }
-  if (entry.type === 'FeatureCollection' && Array.isArray(entry.features)) {
-    return entry.features;
-  }
-  if (entry.type === 'Feature') return [entry];
-  return [];
 }
 
 function extractPointCoord(geom) {
@@ -263,24 +251,68 @@ function extractPolygonRings(geom) {
   return [];
 }
 
+// Review bounds for South Korean roads. This rejects invalid numeric sentinels
+// in the survey. A value inside the bounds still needs a local grade check.
+const validZ = z => Number.isFinite(z) && z >= -200 && z <= 2000;
+const degrees = n => typeof n === 'string' && n.trim() ? Number(n) : n;
+
 function projectCoord(coord, origin) {
-  const lon = Number(coord[0]);
-  const lat = Number(coord[1]);
+  const lon = degrees(coord[0]);
+  const lat = degrees(coord[1]);
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
     throw new Error('Expected WGS84 longitude, latitude');
   }
   // WFS can return XY even for a layer with 3D source geometry.
-  const elev = Number.isFinite(coord[2]) ? coord[2] : null;
+  const elev = validZ(coord[2]) ? coord[2] : null;
   const [x, y, z] = wgs84ToLocal(lat, lon, elev, origin);
   return { lon, lat, elev, local: [round3(x), elev === null ? null : round3(y), round3(z)] };
 }
 
-function featureDedupKey(feature, explicitId, fallbackGeomKey) {
-  if (explicitId) return `id:${explicitId}`;
-  if (feature && feature.id !== undefined && feature.id !== null && String(feature.id).trim() !== '') {
-    return `fid:${String(feature.id).trim()}`;
+function featureIds(feature, ...aliases) {
+  // The road network joins on properties.id. Only the WFS identifier
+  // distinguishes survey objects sharing that code, even in the same tile.
+  const wfsId = String(feature.id ?? '').trim();
+  const id = String(pickAttr(feature.properties, 'ID', ...aliases) ?? '').trim() || wfsId;
+  const meta = wfsId ? { id, wfsId } : { id };
+  const version = pickAttr(feature.properties, 'Version');
+  const updated = pickAttr(feature.properties, 'UpdateDate');
+  if (version != null) meta.version = version;
+  if (updated != null) meta.updateDate = updated;
+  // Keep the flat output for existing readers and identify breaks. A new
+  // consumer must not connect disjoint paths or fill a second polygon as a hole.
+  const { type, coordinates } = feature.geometry;
+  if (type === 'MultiLineString' && coordinates.length > 1) {
+    meta.partLengths = coordinates.map(part =>
+      part.filter(pt => Array.isArray(pt) && pt.length >= 2).length);
   }
-  return `geom:${fallbackGeomKey}`;
+  if (type === 'MultiPolygon' && coordinates.length > 1) {
+    meta.ringsPerPolygon = coordinates.map(poly => poly.filter(ring =>
+      ring.some(pt => Array.isArray(pt) && pt.length >= 2)).length);
+  }
+  return meta;
+}
+
+function featureDedupKey(ids, shape) {
+  return ids.wfsId ? `fid:${ids.wfsId}` : JSON.stringify([ids.id, ids.partLengths || ids.ringsPerPolygon, shape]);
+}
+
+// NGII 정밀도로지도 구축 매뉴얼 (2023.07), tables 9.17 and 9.18.
+// LinkType 4 and 5 describe bus and reversible lanes. Only RoadType
+// identifies a bridge, elevated road, tunnel or underground road.
+function structure(roadType) {
+  return {
+    isOverpass: roadType === 3 || roadType === 5,
+    isUnderpass: roadType === 2 || roadType === 4,
+  };
+}
+
+function markClass(kind) {
+  // Tables 9.49 and 9.50. Seoul has 5321 crossings with TYPE 1.
+  // The 544 approach to a raised crossing is not a second crossing.
+  return {
+    isCrosswalk: kind === '5321' || kind === '533' || kind === '534',
+    isTurnArrow: /^(537[12349]|538[123]|539[12]|543[12])$/.test(kind),
+  };
 }
 
 /**
@@ -318,7 +350,7 @@ export function convertWfsGeoJsonToHdMap(layerResults = {}, meta = {}) {
   for (const [rawKey, entry] of Object.entries(layerResults || {})) {
     const key = resolveHdMapLayerKey(rawKey);
     if (!key) continue;
-    grouped[key].push(...extractFeatures(entry));
+    for (const feature of extractFeatures(entry)) grouped[key].push(feature);
   }
 
   let minZ = Infinity;
@@ -339,14 +371,14 @@ export function convertWfsGeoJsonToHdMap(layerResults = {}, meta = {}) {
       const coord = extractPointCoord(f?.geometry);
       if (!coord || coord.length < 2) continue;
       const p = f.properties || {};
-      const id = String(pickAttr(p, 'ID', 'NodeID', 'node_id') ?? f.id ?? '').trim();
+      const ids = featureIds(f, 'NodeID', 'node_id');
       const proj = projectCoord(coord, origin);
-      const dedup = featureDedupKey(f, id, `${proj.local[0]},${proj.local[1]},${proj.local[2]}`);
+      const dedup = featureDedupKey(ids, proj.local);
       if (seen.has(dedup)) continue;
       seen.add(dedup);
       trackZ(proj.elev);
       layers.nodes.push({
-        id,
+        ...ids,
         nodeType: Number(pickAttr(p, 'NodeType', 'node_type') ?? 0) || 0,
         itsNodeId: String(pickAttr(p, 'ITSNodeID', 'its_node_id') ?? ''),
         lat: round7(proj.lat),
@@ -363,7 +395,7 @@ export function convertWfsGeoJsonToHdMap(layerResults = {}, meta = {}) {
       const parts = extractLineParts(f?.geometry);
       if (!parts.length) continue;
       const p = f.properties || {};
-      const id = String(pickAttr(p, 'ID', 'LinkID', 'link_id') ?? f.id ?? '').trim();
+      const ids = featureIds(f, 'LinkID', 'link_id');
       const pts = [];
       let linkMinZ = Infinity;
       let linkMaxZ = -Infinity;
@@ -375,7 +407,7 @@ export function convertWfsGeoJsonToHdMap(layerResults = {}, meta = {}) {
         }
       }
       if (!pts.length) continue;
-      const dedup = featureDedupKey(f, id, `${pts[0].join(',')}|${pts[pts.length - 1].join(',')}`);
+      const dedup = featureDedupKey(ids, pts);
       if (seen.has(dedup)) continue;
       seen.add(dedup);
       for (const [, y] of pts) {
@@ -384,21 +416,26 @@ export function convertWfsGeoJsonToHdMap(layerResults = {}, meta = {}) {
         if (y < linkMinZ) linkMinZ = y;
         if (y > linkMaxZ) linkMaxZ = y;
       }
-      const roadType = Number(pickAttr(p, 'RoadType', 'road_type') ?? 1) || 1;
-      const linkType = Number(pickAttr(p, 'LinkType', 'link_type') ?? 1) || 1;
+      const roadType = Number(pickAttr(p, 'RoadType', 'road_type')) || 0;
+      const linkType = Number(pickAttr(p, 'LinkType', 'link_type')) || 0;
       const maxSpeed = Number(pickAttr(p, 'MaxSpeed', 'max_speed') ?? 0) || 0;
-      const laneNo = Number(pickAttr(p, 'LaneNo', 'lane_no') ?? 1) || 1;
+      const laneNo = Number(pickAttr(p, 'LaneNo', 'lane_no')) || 0;
       layers.links.push({
-        id,
+        ...ids,
         fromNodeId: String(pickAttr(p, 'FromNodeID', 'from_node_id') ?? ''),
         toNodeId: String(pickAttr(p, 'ToNodeID', 'to_node_id') ?? ''),
+        lLinkId: String(pickAttr(p, 'L_LinkID', 'l_link_id') ?? ''),
+        rLinkId: String(pickAttr(p, 'R_LinkID', 'r_link_id') ?? ''),
+        itsLinkId: String(pickAttr(p, 'ITSLinkID', 'its_link_id') ?? ''),
+        sectionId: String(pickAttr(p, 'SectionID', 'section_id') ?? ''),
+        roadNo: String(pickAttr(p, 'RoadNo', 'road_no') ?? ''),
+        roadRank: String(pickAttr(p, 'RoadRank', 'road_rank') ?? ''),
         roadType,
         linkType,
         laneNo,
         maxSpeed,
         length: Number(pickAttr(p, 'Length', 'length') ?? 0) || 0,
-        isOverpass: roadType === 5 || roadType === 3 || linkType === 4,
-        isUnderpass: roadType === 4 || roadType === 2 || linkType === 5,
+        ...structure(roadType),
         elevRange: Number.isFinite(linkMinZ) ? [round3(linkMinZ), round3(linkMaxZ)] : null,
         pts,
       });
@@ -412,7 +449,7 @@ export function convertWfsGeoJsonToHdMap(layerResults = {}, meta = {}) {
       const parts = extractLineParts(f?.geometry);
       if (!parts.length) continue;
       const p = f.properties || {};
-      const id = String(pickAttr(p, 'ID') ?? f.id ?? '').trim();
+      const ids = featureIds(f);
       const pts = [];
       for (const part of parts) {
         for (const coord of part) {
@@ -422,15 +459,15 @@ export function convertWfsGeoJsonToHdMap(layerResults = {}, meta = {}) {
         }
       }
       if (!pts.length) continue;
-      const dedup = featureDedupKey(f, id, `${pts[0].join(',')}|${pts[pts.length - 1].join(',')}`);
+      const dedup = featureDedupKey(ids, pts);
       if (seen.has(dedup)) continue;
       seen.add(dedup);
       for (const pt of pts) trackZ(pt[1]);
       const kind = String(pickAttr(p, 'Kind', 'KIND') ?? '').trim();
       const type = String(pickAttr(p, 'Type', 'TYPE') ?? '').trim();
-      const isStopLine = kind === '530' || type === '530';
+      const isStopLine = kind === '530';
       const item = {
-        id,
+        ...ids,
         type,
         kind,
         isStopLine,
@@ -450,7 +487,7 @@ export function convertWfsGeoJsonToHdMap(layerResults = {}, meta = {}) {
       const rawRings = extractPolygonRings(f?.geometry);
       if (!rawRings.length) continue;
       const p = f.properties || {};
-      const id = String(pickAttr(p, 'ID') ?? f.id ?? '').trim();
+      const ids = featureIds(f);
       const rings = [];
       let sumX = 0, sumY = 0, sumZ = 0, cnt = 0;
       for (const rawRing of rawRings) {
@@ -468,16 +505,15 @@ export function convertWfsGeoJsonToHdMap(layerResults = {}, meta = {}) {
       }
       if (!cnt) continue;
       const center = [round3(sumX / cnt), Number.isFinite(sumY) ? round3(sumY / cnt) : null, round3(sumZ / cnt)];
-      const dedup = featureDedupKey(f, id, center.join(','));
+      const dedup = featureDedupKey(ids, rings);
       if (seen.has(dedup)) continue;
       seen.add(dedup);
       for (const ring of rings) for (const pt of ring) trackZ(pt[1]);
       const kind = String(pickAttr(p, 'Kind', 'KIND') ?? '').trim();
       const type = String(pickAttr(p, 'Type', 'TYPE') ?? '').trim();
-      const isCrosswalk = kind === '5321' || kind === '532' || kind === '5322' || type === '4';
-      const isTurnArrow = /^537\d?$/.test(kind) || type === '1';
+      const { isCrosswalk, isTurnArrow } = markClass(kind);
       const item = {
-        id,
+        ...ids,
         type,
         kind,
         isCrosswalk,
@@ -499,17 +535,18 @@ export function convertWfsGeoJsonToHdMap(layerResults = {}, meta = {}) {
       const coord = extractPointCoord(f?.geometry);
       if (!coord || coord.length < 2) continue;
       const p = f.properties || {};
-      const id = String(pickAttr(p, 'ID') ?? f.id ?? '').trim();
+      const ids = featureIds(f);
       const proj = projectCoord(coord, origin);
-      const dedup = featureDedupKey(f, id, proj.local.join(','));
+      const dedup = featureDedupKey(ids, proj.local);
       if (seen.has(dedup)) continue;
       seen.add(dedup);
       trackZ(proj.elev);
       layers.signals.push({
-        id,
+        ...ids,
         type: String(pickAttr(p, 'Type', 'TYPE') ?? '').trim(),
         subType: String(pickAttr(p, 'SubType', 'sub_type') ?? '').trim(),
         linkId: String(pickAttr(p, 'LinkID', 'link_id') ?? ''),
+        refLane: String(pickAttr(p, 'Ref_Lane', 'RefLane') ?? ''),
         postId: String(pickAttr(p, 'PostID', 'post_id') ?? ''),
         lat: round7(proj.lat),
         lon: round7(proj.lon),
@@ -526,7 +563,7 @@ export function convertWfsGeoJsonToHdMap(layerResults = {}, meta = {}) {
       const rawRings = extractPolygonRings(f?.geometry);
       if (!rawRings.length) continue;
       const p = f.properties || {};
-      const id = String(pickAttr(p, 'ID') ?? f.id ?? '').trim();
+      const ids = featureIds(f);
       const rings = [];
       let sumX = 0, sumY = 0, sumZ = 0, cnt = 0;
       for (const rawRing of rawRings) {
@@ -544,38 +581,40 @@ export function convertWfsGeoJsonToHdMap(layerResults = {}, meta = {}) {
       }
       if (!cnt) continue;
       const center = [round3(sumX / cnt), Number.isFinite(sumY) ? round3(sumY / cnt) : null, round3(sumZ / cnt)];
-      const dedup = featureDedupKey(f, id, center.join(','));
+      const dedup = featureDedupKey(ids, rings);
       if (seen.has(dedup)) continue;
       seen.add(dedup);
       for (const ring of rings) for (const pt of ring) trackZ(pt[1]);
-      out.push(buildItem(id, p, center, rings));
+      out.push(buildItem(ids, p, center, rings));
     }
     return out;
   };
 
   // A3_DRIVEWAYSECTION
-  layers.driveways = convertPolygonLayer(grouped.driveways, (id, p, center, rings) => ({
-    id,
-    roadType: Number(pickAttr(p, 'RoadType', 'road_type') ?? 1) || 1,
+  layers.driveways = convertPolygonLayer(grouped.driveways, (ids, p, center, rings) => ({
+    ...ids,
+    roadType: Number(pickAttr(p, 'RoadType', 'road_type')) || 0,
     kind: String(pickAttr(p, 'Kind', 'KIND') ?? '').trim(),
     center,
     rings,
   }));
 
   // A4_SUBSIDIARYSECTION
-  layers.sidewalks = convertPolygonLayer(grouped.sidewalks, (id, p, center, rings) => ({
-    id,
+  layers.sidewalks = convertPolygonLayer(grouped.sidewalks, (ids, p, center, rings) => ({
+    ...ids,
     type: String(pickAttr(p, 'Type', 'TYPE') ?? '').trim(),
+    subType: String(pickAttr(p, 'SubType', 'sub_type') ?? '').trim(),
     kind: String(pickAttr(p, 'Kind', 'KIND') ?? '').trim(),
     center,
     rings,
   }));
 
   // C4_SPEEDBUMP
-  layers.speedBumps = convertPolygonLayer(grouped.speedBumps, (id, p, center, rings) => ({
-    id,
+  layers.speedBumps = convertPolygonLayer(grouped.speedBumps, (ids, p, center, rings) => ({
+    ...ids,
     type: String(pickAttr(p, 'Type', 'TYPE') ?? '').trim(),
     linkId: String(pickAttr(p, 'LinkID', 'link_id') ?? ''),
+    refLane: String(pickAttr(p, 'Ref_Lane', 'RefLane') ?? ''),
     center,
     rings,
   }));
@@ -746,31 +785,57 @@ export function markTileCompleted(checkpoint, regionId, layerKey, tileIdx, info 
   return checkpoint;
 }
 
-function convertedItemDedupKey(item, kind) {
-  if (item && item.id !== undefined && item.id !== null && String(item.id).trim() !== '') {
-    return `id:${String(item.id).trim()}`;
+// Resumed files produced without WFS IDs may have retained numeric
+// sentinels and obsolete class flags. Do not mutate the caller's input.
+function upgradeLegacy(row, layer) {
+  const missing = p => p[1] !== null && !validZ(p[1]);
+  const clean = p => missing(p) ? [p[0], null, p[2]] : p;
+  const item = { ...row };
+  if (item.pos) item.pos = clean(item.pos);
+  if (item.pts?.some(missing)) {
+    item.pts = item.pts.map(clean);
+    if (layer === 'links') {
+      let min = Infinity, max = -Infinity;
+      for (const [, y] of item.pts) if (y !== null) {
+        min = Math.min(min, y);
+        max = Math.max(max, y);
+      }
+      item.elevRange = Number.isFinite(min) ? [min, max] : null;
+    }
   }
-  if (kind === 'point' && Array.isArray(item?.pos)) {
-    return `pos:${item.pos.join(',')}`;
+  if (item.rings?.some(r => r.some(missing))) {
+    item.rings = item.rings.map(r => r.map(clean));
+    item.center = [item.center[0], null, item.center[2]];
   }
-  if (kind === 'line' && Array.isArray(item?.pts) && item.pts.length) {
-    return `pts:${item.pts[0].join(',')}|${item.pts[item.pts.length - 1].join(',')}`;
-  }
-  if (kind === 'polygon' && Array.isArray(item?.center)) {
-    return `ctr:${item.center.join(',')}`;
-  }
-  return `raw:${JSON.stringify(item)}`;
+  if (layer === 'links') Object.assign(item, structure(item.roadType));
+  if (layer === 'lineMarks') item.isStopLine = item.kind === '530';
+  if (layer === 'surfaceMarks') Object.assign(item, markClass(item.kind));
+  return item;
 }
 
-function mergeLayerItems(existingArr = [], incomingArr = [], kind = 'point') {
+function mergeLayerItems(existingArr, incomingArr, layer) {
   const seen = new Set();
+  const legacy = new Map();
   const out = [];
   for (const arr of [existingArr, incomingArr]) {
     if (!Array.isArray(arr)) continue;
-    for (const item of arr) {
-      const k = convertedItemDedupKey(item, kind);
+    for (const row of arr) {
+      const item = row.wfsId ? row : upgradeLegacy(row, layer);
+      const shape = item.pos || item.pts || item.rings;
+      const k = featureDedupKey(item, shape);
       if (seen.has(k)) continue;
       seen.add(k);
+      // An older checkpoint has no WFS IDs. Adopt the first matching
+      // object only when the full geometry and the join code both agree.
+      if (!item.wfsId) legacy.set(k, out.length);
+      else if (legacy.size) {
+        const key = featureDedupKey({ ...item, wfsId: null }, shape);
+        if (legacy.has(key)) {
+          out[legacy.get(key)] = item;
+          legacy.delete(key);
+          continue;
+        }
+      }
       out.push(item);
     }
   }
@@ -785,20 +850,18 @@ export function mergeHdMapOutputs(existing, incoming) {
   if (!existing || !existing.layers) return incoming;
   if (!incoming || !incoming.layers) return existing;
 
-  const eLayers = existing.layers;
-  const iLayers = incoming.layers;
-
-  const nodes = mergeLayerItems(eLayers.nodes, iLayers.nodes, 'point');
-  const links = mergeLayerItems(eLayers.links, iLayers.links, 'line');
-  const lineMarks = mergeLayerItems(eLayers.lineMarks, iLayers.lineMarks, 'line');
+  const merge = key => mergeLayerItems(existing.layers[key], incoming.layers[key], key);
+  const nodes = merge('nodes');
+  const links = merge('links');
+  const lineMarks = merge('lineMarks');
   const stopLines = lineMarks.filter(item => item.isStopLine);
-  const surfaceMarks = mergeLayerItems(eLayers.surfaceMarks, iLayers.surfaceMarks, 'polygon');
+  const surfaceMarks = merge('surfaceMarks');
   const crosswalks = surfaceMarks.filter(item => item.isCrosswalk);
   const turnArrows = surfaceMarks.filter(item => item.isTurnArrow);
-  const signals = mergeLayerItems(eLayers.signals, iLayers.signals, 'point');
-  const driveways = mergeLayerItems(eLayers.driveways, iLayers.driveways, 'polygon');
-  const sidewalks = mergeLayerItems(eLayers.sidewalks, iLayers.sidewalks, 'polygon');
-  const speedBumps = mergeLayerItems(eLayers.speedBumps, iLayers.speedBumps, 'polygon');
+  const signals = merge('signals');
+  const driveways = merge('driveways');
+  const sidewalks = merge('sidewalks');
+  const speedBumps = merge('speedBumps');
 
   // Count coordinates after deduplication, excluding derived subsets such as stop lines.
   let minZ = Infinity, maxZ = -Infinity, missingZ = 0;

@@ -20,6 +20,7 @@ import {
   mergeHdMapOutputs,
   loadCheckpoint,
   saveCheckpoint,
+  tileKey,
   isTileCompleted,
   markTileCompleted,
 } from './lib/vworld-hdmap.js';
@@ -109,7 +110,7 @@ export async function fetchWfsTile({
         return json;
       }
       if (Array.isArray(json?.features)) {
-        return { type: 'FeatureCollection', features: json.features };
+        return { ...json, type: 'FeatureCollection' };
       }
       throw new Error('Expected a V-World WFS feature collection');
     } catch (err) {
@@ -268,13 +269,27 @@ export async function runFetchJob(cfg, {
     ? loadCheckpoint(checkpointPath)
     : { version: 1, updatedAt: null, completed: {}, meta: {} };
 
+  // The checkpoint indexes tiles by number. A different grid can put the
+  // same tile number in a different district and hide a missing request.
+  const bounds = { ...checkpoint.meta?.bounds };
   if (cfg.resume && checkpoint.meta?.tileDeg && Number(checkpoint.meta.tileDeg) !== cfg.tileDeg) {
-    warn(
-      `[vworld-hdmap] Warning: checkpoint tileDeg=${checkpoint.meta.tileDeg} differs from current --tile=${cfg.tileDeg}`
-    );
+    throw new Error('Checkpoint uses a different --tile. Start in a fresh output location.');
+  }
+  for (const region of cfg.regions) {
+    if (bounds[region.id] && bounds[region.id].join() !== region.bbox.join()) {
+      throw new Error(`Checkpoint bbox differs for ${region.id}. Start in a fresh output location.`);
+    }
+    bounds[region.id] = region.bbox;
+  }
+  // Older checkpoints counted pages at the service cap as complete.
+  if (cfg.resume && !checkpoint.meta?.bounds) {
+    for (const [id, record] of Object.entries(checkpoint.completed)) {
+      if (record.count >= Math.min(1000, cfg.maxFeatures)) delete checkpoint.completed[id];
+    }
   }
   checkpoint.meta = {
     ...checkpoint.meta,
+    bounds,
     tileDeg: cfg.tileDeg,
     layers: cfg.layers,
     preset: cfg.preset || cfg.region || 'custom',
@@ -367,6 +382,14 @@ export async function runFetchJob(cfg, {
       : cfg.out;
 
     let currentHdMap = cfg.resume ? readJsonIfExists(regionOutPath) : null;
+    if (!currentHdMap && item.completedRequests && cfg.layers.some(layer =>
+      tiles.some((_, i) => checkpoint.completed[tileKey(region.id, layer, i)]?.count > 0))) {
+      throw new Error(`Missing output for ${region.id}. Restore it or start in a fresh output location.`);
+    }
+    if (currentHdMap?.bbox && currentHdMap.bbox.join() !== region.bbox.join()) {
+      throw new Error(`Existing output bbox differs for ${region.id}. Start in a fresh output location.`);
+    }
+    let cappedInRegion = 0;
     let pendingLayerResults = {};
     let pendingCount = 0;
 
@@ -383,7 +406,7 @@ export async function runFetchJob(cfg, {
         pendingLayerResults = {};
         pendingCount = 0;
       }
-      if (cfg.splitByRegion || cfg.resume || stoppedByMaxRequests) {
+      if (cfg.splitByRegion || cfg.resume || stoppedByMaxRequests || cappedInRegion) {
         saveCheckpoint(checkpointPath, checkpoint);
       }
     };
@@ -437,14 +460,18 @@ export async function runFetchJob(cfg, {
           fetchedInLayer++;
           const count = fc.features.length;
           rawCount += count;
-          if (count >= cfg.maxFeatures) {
+          // The service can cap a page below maxFeatures. Keep its useful
+          // geometries, but leave the tile pending until a full response.
+          if (count >= Math.min(cfg.maxFeatures, 1000) ||
+              Number(fc.numberMatched) > count || Number(fc.totalFeatures) > count ||
+              Number(fc.numberReturned) > count) {
             cappedTiles++;
+            cappedInRegion++;
             warn(
-              `[vworld-hdmap] Warning: ${region.id}/${layerKey} (${typename}) tile ${i + 1}/${tiles.length} hit maxFeatures=${cfg.maxFeatures}; consider a smaller --tile`
+              `[vworld-hdmap] Incomplete: ${region.id}/${layerKey} tile ${i + 1}/${tiles.length} returned ${count} features`
             );
-          }
+          } else markTileCompleted(checkpoint, region.id, layerKey, i, { count });
           collections.push(fc);
-          markTileCompleted(checkpoint, region.id, layerKey, i, { count });
 
           if (cfg.delayMs > 0 && (i + 1 < tiles.length) && (cfg.maxRequests === null || requestsMade < cfg.maxRequests)) {
             await sleep(cfg.delayMs);
@@ -499,6 +526,7 @@ export async function runFetchJob(cfg, {
       tiles: tiles.length,
       totalRequests: item.totalRequests,
       completedRequests: doneNow,
+      cappedTiles: cappedInRegion,
       complete: doneNow >= item.totalRequests,
       stats: st,
     });
@@ -531,12 +559,13 @@ export async function runFetchJob(cfg, {
       totalTiles: allRegions.reduce((s, r) => s + (r.tiles || 0), 0),
       totalRequests: allRegions.reduce((s, r) => s + (r.totalRequests || 0), 0),
       completedRequests: allRegions.reduce((s, r) => s + (r.completedRequests || 0), 0),
+      complete: allRegions.every(r => r.complete),
       regions: allRegions,
     });
   }
 
   if (cappedTiles > 0) {
-    warn(`[vworld-hdmap] ${cappedTiles} tile requests hit maxFeatures=${cfg.maxFeatures}. Re-run with a smaller --tile to avoid truncation.`);
+    warn(`[vworld-hdmap] ${cappedTiles} possibly truncated tiles. Re-run with a smaller --tile in a fresh output location.`);
   }
 
   if (stoppedByMaxRequests) {
@@ -553,6 +582,7 @@ export async function runFetchJob(cfg, {
     log(
       `[vworld-hdmap] Resume next run with: node scripts/fetch-vworld-hdmap.mjs ${resumeTarget} --resume` +
       (cfg.splitByRegion ? ` --out-dir=${cfg.outDir}` : ` --out=${cfg.out}`) +
+      ` --tile=${cfg.tileDeg} --layers=${cfg.layers.join(',')} --max-features=${cfg.maxFeatures}` +
       ` --max-requests=${cfg.maxRequests}`
     );
   }
@@ -567,6 +597,7 @@ export async function runFetchJob(cfg, {
     totalRequests,
     completedRequests: finalCompleted,
     remainingRequests: finalRemaining,
+    complete: finalRemaining === 0,
     checkpointPath,
     indexPath,
     regions: regionSummaries,
@@ -595,7 +626,8 @@ async function runCli() {
     process.exit(1);
   }
 
-  await runFetchJob(cfg, { key });
+  const result = await runFetchJob(cfg, { key });
+  if (result.cappedTiles) process.exitCode = 2;
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

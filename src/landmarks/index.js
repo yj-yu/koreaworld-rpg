@@ -1360,6 +1360,28 @@ export function createLandmarkManager({
   for (const slot of ['normalMap', 'roughnessMap']) bindSharedPbr(bellPaint, slot, bellPaint[slot]);
   allMats.push(bellPaint);
 
+  // Commons: National Assembly Building of South Korea night view.jpg.
+  // Estimated downlight falloff in model metres, independent of terrain height.
+  const assemblyWash = mats.heritage.clone();
+  assemblyWash.emissive.setHex(0xffffff);
+  assemblyWash.onBeforeCompile = shader => {
+    const varying = 'varying float vAssemblyHeight;\n';
+    shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvAssemblyHeight = position.y;');
+    shader.fragmentShader = varying + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+      #include <emissivemap_fragment>
+      float h = vAssemblyHeight;
+      vec3 wash = h > 40.0
+        ? vec3(.82, .95, 1.) * (1. - .92 * smoothstep(42., 57., h))
+        : h > 34.0
+          ? vec3(1.4, 1.13, .75) * (.2 + smoothstep(34., 37., h))
+          : vec3(.92, .96, 1.) * (.14 + 1.6 * smoothstep(24., 33., h));
+      totalEmissiveRadiance *= wash * vColor.rgb;
+    `);
+  };
+  for (const slot of ['normalMap', 'roughnessMap']) bindSharedPbr(assemblyWash, slot, assemblyWash[slot]);
+  allMats.push(assemblyWash);
+
   const blueRoofMaterial = mats.heritage.clone();
   blueRoofMaterial.emissive.setHex(0x193d78);
   for (const slot of ['normalMap', 'roughnessMap']) bindSharedPbr(blueRoofMaterial, slot, blueRoofMaterial[slot]);
@@ -1409,7 +1431,7 @@ export function createLandmarkManager({
       boundR: Math.max(meta.r, meta.h * 0.55) + 30,
       nearGroup,
       farMesh,
-      heritageMaterial: meta.id === 'cheongwadae' ? blueRoofMaterial : meta.id === 'bosingak' ? bellPaint : mats.heritage,
+      heritageMaterial: meta.id === 'assembly' ? assemblyWash : meta.id === 'cheongwadae' ? blueRoofMaterial : meta.id === 'bosingak' ? bellPaint : mats.heritage,
       loadRegion,
       nearLoaded: false,
       nearFetched: false, // 한 번이라도 빌더를 받아 조립했는지 (LRU 해제 후에도 유지, 지연 로딩 검증용)
@@ -1740,6 +1762,7 @@ export function createLandmarkManager({
     mats.stone.emissiveIntensity = lastTodId === 'night' ? 0.14 : lastTodId === 'sunset' ? 0.04 : 0.0;
     mats.metal.emissiveIntensity = lastTodId === 'night' ? 0.09 : lastTodId === 'sunset' ? 0.03 : 0.0;
     mats.heritage.emissiveIntensity = lastTodId === 'night' ? 0.24 : lastTodId === 'sunset' ? 0.12 : 0.0;
+    assemblyWash.emissiveIntensity = lastTodId === 'night' ? .84 : lastTodId === 'sunset' ? .32 : 0;
     bellPaint.emissiveIntensity = lastTodId === 'night' ? .66 : lastTodId === 'sunset' ? .38 : .18;
     blueRoofMaterial.emissiveIntensity = lastTodId === 'night' ? 0.32 : lastTodId === 'sunset' ? 0.14 : 0;
     mats.glow.emissiveIntensity = lastTodId === 'night' ? 1.85 : lastTodId === 'sunset' ? 1.15 : lastTodId === 'morning' ? 0.35 : 0.18;
@@ -1803,8 +1826,11 @@ export function createLandmarkManager({
       // later be replaced by zoom 14. Re-seat its near rigid GLBs on the
       // existing staggered fit tick, including the roof and collision tops.
       if (isNear && !e.water && (!e.demSynced || e.kr && !e.fit && (fitTick + i) % 30 === 0) && heightAt) {
-        if (!hasTerrainAt || hasTerrainAt(e.x, e.z)) {
-          const liveY = heightAt(e.x, e.z);
+        // An approach can be at the foot of stairs or on an upper bridge.
+        // groundOffset stores world dx, dz and the approach height in the model.
+        const sx = e.x + (e.groundOffset?.[0] ?? 0), sz = e.z + (e.groundOffset?.[1] ?? 0);
+        if (!hasTerrainAt || hasTerrainAt(sx, sz)) {
+          const liveY = heightAt(sx, sz) - (e.groundOffset?.[2] ?? 0);
           const deltaY = liveY - e.y;
           if (deltaY) for (const fp of e.footprints) { fp.top += deltaY; if (fp.low != null) fp.low += deltaY; }
           if (deltaY && e.viewWalls) for (const w of e.viewWalls) { w.top += deltaY; w.low += deltaY; }

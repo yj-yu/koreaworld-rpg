@@ -751,6 +751,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
   palette.users++;
   const material=palette.stone;
   const shapes=[];
+  const horizon=sites.reduce((r,p)=>Math.max(r,p.horizon||0),shared?4300:15500);
   const objects=sites.map(p=>{
     const spec=directory.get(p.key);
     const r=p.angle*PI/180;
@@ -786,7 +787,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
       }
     },
     update(pos, loaded, treeSeason, seasonTint, skyHour) {
-      group.visible=sites.some(p=>(pos.x-p.x)**2+(pos.z-p.z)**2<(shared?4300:15500)**2);
+      group.visible=sites.some(p=>(pos.x-p.x)**2+(pos.z-p.z)**2<horizon**2);
       if(!group.visible)return;
       const hour=globalThis.__game.clockH?.() ?? 12;
       for(const showTime of clocks)showTime(pos,hour);
@@ -798,7 +799,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
         const fine=p.spec.detail;
         const data=fine && detail?.get(fine.hash)?.data;
         const ready=!fine || data?.byteLength===fine.count*13;
-        const level=ready && d<(p.near||870)?'near':d<(p.h>=130?7500:4200)?'far':null;
+        const level=ready && d<(p.near||870)?'near':d<(p.horizon||(p.h>=130?7500:4200))?'far':null;
         const flowing=p.spec.flow && level==='near' && !reduced?.matches;
         const leaves=level && p.spec.leaves?.[level==='near'?1:0];
         const turf=level && p.spec.turf?.[level==='near'?1:0];

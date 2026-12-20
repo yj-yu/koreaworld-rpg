@@ -1,14 +1,14 @@
 // GT Tower East sits above two retained Gangnam storefront volumes. Only
 // metadata changes. No ground mask, relabelled shop, second HLOD or new road.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { landmarkPlan } from './lib/landmark-plan.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const check = process.argv.includes('--check');
-const { item, far, finishes, dem } = JSON.parse(process.argv.includes('--stdin')
-  ? readFileSync(0) : execFileSync('python3',
-  ['-B', 'scripts/blender/gt_tower_plan.py'], { cwd: root }));
+const { item, far, finishes, dem } = process.argv.includes('--stdin')
+  ? JSON.parse(readFileSync(0, 'utf8'))
+  : landmarkPlan('scripts/blender/gt_tower_plan.py');
 const { id, name } = item;
 const changes = [];
 function update(file, mutate) {

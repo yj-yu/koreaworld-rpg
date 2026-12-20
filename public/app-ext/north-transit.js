@@ -48,6 +48,15 @@ export function service({ path,stops,city,line }) {
     const a=t-departures[i], b=max(0,travel-a);
     return wrap(start+(a<ramp?.5*acc*a*a:b<ramp?run-.5*acc*b*b:v*(a-.5*ramp)),length);
   }
+  // Leave the doors latched while coasting, braking and during both
+  // margins of the stop. Use service time across the wrap at stop zero.
+  function opening(t){
+    t=wrap(t,duration);
+    const i=segment(departures,t);
+    const left=departures[i+1]-t;
+    const k=clamp((min(left,wait-left)-.75)/1.4,1);
+    return k*k*(3-2*k);
+  }
   function xy(s) {
     const d=wrap(s,length),i=segment(dist,d),k=i*2;
     const u=(d-dist[i])/(dist[i+1]-dist[i]);
@@ -65,7 +74,7 @@ export function service({ path,stops,city,line }) {
     }
     return { miss:sqrt(best), arc };
   }
-  return { length,duration,city,line,distance,timeAt,xy,nearest };
+  return { length,duration,city,line,distance,timeAt,opening,xy,nearest };
 }
 
 // Only geometry that the rail renderer actually drew is eligible. Interpolate
@@ -85,13 +94,18 @@ function profile(tracks,px,pz) {
         index.get(k).push(seg);
       }
   }
-  function top(x,z,clearance=.93) {
+  function top(x,z,clearance=.93,contact) {
     let value,e=clearance*clearance;
     const segs=index.get(key(x,z));
     if(segs)for(const a of segs) {
       const u=x-a.x,v=z-a.z,t=clamp((u*a.dx+v*a.dz)/a.d,1);
       const err=(u-a.dx*t)**2+(v-a.dz*t)**2;
-      if(err<e){ e=err;value=a.y+t*a.dy; }
+      if(err<e){
+        e=err;value=a.y+t*a.dy;
+        // Track tiles simplify the mapped line by up to 30 cm. Seat
+        // the bogie on the same chord without changing service time.
+        if(contact){contact[0]=a.x+t*a.dx;contact[1]=a.z+t*a.dz;}
+      }
     }
     return value;
   }
@@ -155,14 +169,27 @@ export function paint(T,number,lamp) {
     fill(x,0,128,14,lamp?'#ecd4a1':'#536a77');
     fill(x,86,128,42,lamp?'#261d16':'#2a383b');
     fill(x+15,34,4,71,lamp?'#362819':'#89908a');
-    // Anonymous seated silhouettes behind the tinted glass.
+    // Depth behind the fixed handrail and high window vent.
     for(let j=0;j<i;j++){
-      const a=x+35+j*34,b=58+(j+i)%2*13;
-      c.fillStyle=lamp?'#100e0a':'#19252c';
-      c.beginPath();c.arc(a,b,11,0,Math.PI*2);c.fill();
-      fill(a-16,b+12,32,30,c.fillStyle);
+      const a=x+35+j*34,b=58+(j+i)%2*11;
+      const coat=lamp?'#1f1b12':['#20323b','#474338','#1e2c31','#252d33'][i+j-1]||'#303738';
+      const hair=lamp?'#130f09':'#182026';
+      c.fillStyle=coat;c.beginPath();c.roundRect(a-15,b+12,30,42,9);c.fill();
+      c.fillStyle=lamp?'#423327':'#766356';
+      c.beginPath();c.ellipse(a,b,8,12,0,0,Math.PI*2);c.fill();
+      c.fillStyle=hair;c.beginPath();c.ellipse(a-2,b-4,9,10,-.3,0,Math.PI*2);c.fill();
+      fill(a-11,b-4,8,i===3&&j===1?21:10,hair);
     }
-    if(!lamp)fill(x,29,128,28,'#a4b7b932');
+    if(!lamp){
+      fill(x,29,128,28,'#a4b7b934');
+      c.fillStyle='#c7dbea1e';c.beginPath();c.moveTo(x+52,0);c.lineTo(x+117,0);
+      c.lineTo(x+58,128);c.lineTo(x+3,128);c.fill();
+    }
+    // The narrow vent is set into the pane. Keep it in its own lighting
+    // pass, so the transom never glows and the far car keeps the same grid.
+    fill(x,41,128,6,lamp?'#000':'#17242c');
+    fill(x,41,128,2,lamp?'#000':'#aeb5b2');
+    fill(x+39,0,3,42,lamp?'#000':'#161d1f');
   }
   fill(0,128,128,128,'#242623');
   c.save();c.translate(64,193);c.scale(.7,2.7);
@@ -170,9 +197,125 @@ export function paint(T,number,lamp) {
   c.fillStyle='#ffd698';c.fillText(number?String(number):'전차',0,0);c.restore();
   fill(128,128,128,128,lamp?'#fff3bd':'#fffbdd');
   fill(256,128,128,128,'#ed4230');
+  // Each cell is 128 px. Make the splits and handles part of the same
+  // map as the glass so the doors remain in place in the distant model.
+  const round=(x,y,w,h,r,col)=>{
+    c.fillStyle=col;c.beginPath();c.roundRect(x,y,w,h,r);c.fill();
+  };
+  const black=lamp?'#000':'#1d2728', cream=lamp?'#000':'#f5f1e6';
+  const line=lamp?'#000':'#737a75',inside=lamp?'#5c482a':'#23363f';
+  const body=lamp?'#000':'#c93032';
+  const text=(msg,x,y,w,h,col)=>{
+    c.save();c.translate(x,y);
+    c.font='bold 52px sans-serif';c.textAlign='center';c.textBaseline='middle';
+    c.scale(w/142,h/38);c.fillStyle=col;c.fillText(msg,0,1.5);c.restore();
+  };
+  // Three leaves at the cab and four at the full width doors.
+  for(const n of [3,4]){
+    const x=128*(n-3),w=120/n;
+    fill(x,256,128,128,black);
+    for(let j=0;j<n;j++){
+      const u=x+4+j*w;
+      fill(u,258,w-1,124,cream);
+      for(const y of [262,320]){
+        round(u+4,y,w-9,y===262?54:42,6,black);
+        round(u+6,y+2,w-13,y===262?50:38,4,y===262?inside:black);
+      }
+      fill(u+7,289,w-15,3,line);
+      fill(u+7,264,2,49,line);
+      if(j===0)fill(u+1,312,3,13,black);
+    }
+  }
+  // Black glazed pairs and the contrasting fleet number below them.
+  fill(384,128,128,128,black);
+  for(const x of [388,451]){
+    fill(x,131,57,79,lamp?'#000':'#22313c');
+    round(x+4,134,49,39,4,inside);
+    fill(x+4,141,48,6,lamp?'#493d29':'#455866');
+    fill(x+4,174,49,2,line);
+    fill(x+4,184,49,17,lamp?'#160f0d':'#1a232b');
+    fill(x,205,57,6,lamp?'#000':'#891f30');
+  }
+  fill(384,216,128,40,cream);
+  if(!lamp)text('10'+String(3+(Number(number)||0)).padStart(2,'0'),448,236,94,18,'#812731');
+  // Cab glass, a driver and two rails, behind separate wipers.
+  fill(384,256,128,128,lamp?'#312612':'#385563');
+  fill(384,256,128,21,black);
+  fill(384,363,128,21,black);
+  fill(464,297,3,74,line);
+  round(408,313,17,24,8,black);
+  round(400,335,34,30,9,black);
+  fill(384,308,128,8,lamp?'#342815':'#9fb4b634');
+  fill(384,346,128,2,line);
+  // A fleet number in the observed 10xx series, illustrative per route.
+  fill(0,384,128,128,body);
+  if(!lamp)text('10'+String(13+(Number(number)||0)*7),64,448,94,70,'#fff2de');
+  fill(256,384,128,128,lamp?'#000':'#b8242b');
+  if(!lamp)text('11'+String(61+(Number(number)||0)*4),320,448,98,75,'#fff2de');
+  fill(128,384,128,128,cream);
+  for(let y=397;y<493;y+=12)fill(138,y,108,6,line);
+  // Hub, recessed axle head and rim bolts. Cell 15 is the vestibule.
+  fill(256,256,128,128,'#000');
+  if(!lamp){
+    for(const [r,col] of [[65,'#202529'],[48,'#495256'],[38,'#283133'],[20,'#8f918c'],[13,'#767875']])
+      round(320-r,320-r,2*r,2*r,r,col);
+    for(let j=0;j<6;j++){
+      const t=j*Math.PI/3;
+      round(317+Math.cos(t)*28,317+Math.sin(t)*28,6,6,3,'#a5aba8');
+    }
+  }
+  fill(384,384,128,128,lamp?'#624925':'#2b3534');
+  fill(395,391,106,12,lamp?'#fff1a7':'#adac92');
+  fill(388,408,120,42,lamp?'#8c6740':'#425c63');
+  fill(384,456,128,56,lamp?'#211b10':'#212524');
+  for(const x of [399,491]){
+    fill(x,392,4,120,lamp?'#b87f25':'#d6a547');
+    fill(x,468,15,34,lamp?'#383027':'#814e32');
+  }
   const texture=new T.CanvasTexture(canvas);
   texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
   return texture;
+}
+
+// Deform the small, contiguous set of door vertices. Keep the common
+// geometry immutable because another tram may be moving at the same time.
+function fold(source,copy,ranges,amount){
+  const pos=source.attributes.position, normal=source.attributes.normal;
+  const to=copy.attributes.position, n=copy.attributes.normal;
+  const s=Math.sin(amount*1.43), c=Math.cos(amount*1.43);
+  for(let i=0;i<ranges.length;i++){
+    const start=ranges[i].start, end=ranges[i+1]?.start??pos.count;
+    if(end-start===12){
+      // Sliding doors first unlock outwards and then clear the jambs.
+      const width=(pos.getX(end-2)-pos.getX(start))*.48;
+      const gap=width*clamp((amount-.12)/.88,1);
+      for(let k=start;k<end;k++){
+        to.setX(k,pos.getX(k)+(k<start+6?-gap:gap));
+        to.setZ(k,pos.getZ(k)+.086*clamp(amount/.12,1));
+      }
+      continue;
+    }
+    for(let j=start;j<end;j+=6){
+      const index=(j-start)/6, right=index>=2;
+      const fixed=pos.getX(right?end-2:start);
+      const flip=index%2===1 || right&&end-start===18;
+      const base=pos.getX(flip?j+1:j);
+      const inner=pos.getX(start+7), leaves=right?(end-start)/6-2:2;
+      const width=Math.abs(fixed-inner)/leaves;
+      for(let k=j;k<j+6;k++){
+        const x=pos.getX(k);
+        to.setX(k,fixed+(x-fixed)*c);
+        to.setZ(k,pos.getZ(k)-(x===base?0:width*s));
+        n.setX(k,(flip?-1:1)*normal.getZ(k)*s);
+        n.setZ(k,normal.getZ(k)*c);
+      }
+    }
+  }
+  for(const a of [to,n]){
+    const first=ranges[0].start;
+    a.clearUpdateRanges();a.addUpdateRange(first*3,(pos.count-first)*3);
+    a.needsUpdate=true;
+  }
 }
 
 export function streetcars({ T,scene,lines,cars,decode }) {
@@ -203,7 +346,24 @@ export function streetcars({ T,scene,lines,cars,decode }) {
       active.push(route);
     }
   }
-  function draw(route,key,near,pose){
+  // A slot is reusable. Allocate its private copy only on the first
+  // near stop. Do not touch the buffers again while fully open.
+  const doors=new Map(), reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  function atStop(mesh,geometry,parts,amount){
+    if(!amount||!parts?.length)return geometry;
+    let own=doors.get(mesh);
+    if(own?.source!==geometry){
+      own?.copy.dispose();
+      own={source:geometry,copy:geometry.clone(),last:-1};
+      doors.set(mesh,own);
+    }
+    if(own.last!==amount){
+      fold(geometry,own.copy,parts,amount);
+      own.last=amount;
+    }
+    return own.copy;
+  }
+  function draw(route,key,near,pose,amount){
     const [x,y,z,dx,dy,dz,d,n]=pose;
     const g=key+(near?'near':'far');
     if(!geometries.has(g))geometries.set(g,geo(directory.get(key)[near?'near':'far']));
@@ -220,18 +380,32 @@ export function streetcars({ T,scene,lines,cars,decode }) {
     }
     used++;m.visible=true;m.castShadow=near;m.receiveShadow=true;
     m.name=route.city+' 전차 '+(route.line||'');
-    m.geometry=geometry;m.material=material;
+    m.geometry=atStop(m,geometry,directory.get(key).motion,amount);m.material=material;
     m.position.set(x,y,z);
     m.rotation.set(0,-Math.atan2(dz,dx),Math.atan2(dy,d),'YXZ');
-    m.scale.x=d/n;
+    m.scale.x=hypot(d,dy)/n;
   }
-  function pose(route,arc,len) {
-    const [x,z]=route.xy(arc-len*.5), [a,b]=route.xy(arc+len*.5);
-    const h=top(x,z), t=top(a,b);
-    if (h==null || t==null || Math.abs(t-h)>len*.185)return;
-    return [(x+a)/2,(h+t)/2,(z+b)/2,a-x,t-h,b-z,hypot(a-x,b-z),len];
+  // The two bogies carry each short car. On the articulated set the
+  // inner bogies sit under the hinges. Sample the same point on both
+  // sides of a joint, then extend the cab beyond its outer bogie.
+  const high=['nose','middle','rear'],low=['swiftNose','swiftLink','swiftRear'];
+  const current=directory.has('swiftLink');
+  const short=[-3.98,3.98];
+  const pivots={
+    nose:[-5.05,1.48],middle:[-5.05,5.05],rear:[-1.48,5.05],
+    swiftNose:[-4.98,1.36],swiftLink:[-3.13,3.13],swiftRear:[-1.36,4.98],
+  };
+  function pose(route,arc,key) {
+    const [lo,hi]=pivots[key]??short, n=hi-lo;
+    const back=route.xy(arc+lo), front=route.xy(arc+hi);
+    const h=top(back[0],back[1],.93,back), t=top(front[0],front[1],.93,front);
+    const [x,z]=back,[a,b]=front;
+    if(h==null||t==null||Math.abs(t-h)>n*.185)return;
+    const dx=a-x, dy=t-h, dz=b-z, d=hypot(dx,dz);
+    if(d<n*.5)return;
+    const k=-lo/n;
+    return [x+dx*k,h+dy*k,z+dz*k,dx,dy,dz,d,n];
   }
-  const modern=['nose','middle','rear'];
   function frame(now,pos,skyHour) {
     const dt=last==null ? 0 : clamp((now-last)*.001,.18);
     last=now;elapsed+=dt;
@@ -245,22 +419,30 @@ export function streetcars({ T,scene,lines,cars,decode }) {
     const shown=[];
     for (const r of active)for(let i=0;i<r.count;i++) {
       if ((hour<5 || hour>23) && i%3) continue;
-      const arc=r.distance(r.phase+elapsed+i*r.duration/r.count);
+      const t=r.phase+elapsed+i*r.duration/r.count, arc=r.distance(t);
       const [x,z]=r.xy(arc),dist=(x-pos.x)**2+(z-pos.z)**2;
-      if(dist>550**2 || shown.some(q=>(x-q[0])**2+(z-q[1])**2<29**2))continue;
+      if(dist>550**2 || shown.some(q=>(x-q[0])**2+(z-q[1])**2<33**2))continue;
       const green=r.city==='청진시';
-      const car=green || (i+r.line)%3===0;
-      const keys=car?[green?'green':'cream']:modern, step=car?13.9:8.84;
-      const list=keys.map((_,j)=>pose(r,arc-j*step,step));
+      const type=(i+r.line)%3,car=green||type===0;
+      const sleek=current&&type===2&&r.city==='평양시';
+      const keys=car?[green?'green':'cream']:sleek?low:high;
+      const step=car?13.9:sleek?8.11:current?10.1:8.84;
+      const list=keys.map((key,j)=>pose(r,arc-j*step,key));
       if(list.some(v=>!v))continue;
       shown.push([x,z]);
-      keys.forEach((name,j)=>draw(r,name,dist<185**2,list[j]));
+      // Two mapped points with a platform role on line 3 lie to the
+      // right. Use this as a visual estimate elsewhere in Pyongyang.
+      const near=dist<185**2, moving=near&&r.city==='평양시'&&!reduced?.matches;
+      const amount=moving?r.opening(t):0;
+      keys.forEach((name,j)=>draw(r,name,near,list[j],amount));
     }
     for(let i=used;i<pool.length;i++)pool[i].visible=false;
   }
   function dispose() {
     rebuild([]);
     scene.remove(group);
+    for(const {copy} of doors.values())copy.dispose();
+    doors.clear();
     for(const g of geometries.values())g.dispose();
     for(const m of materials.values()){
       m.map.dispose();

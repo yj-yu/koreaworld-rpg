@@ -59,7 +59,7 @@ AREAS = {
 }
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--area", choices=sorted(AREAS), default="demo")
     ap.add_argument("--agents", type=int, default=1_000_000)
@@ -76,12 +76,11 @@ def main():
                     help="trip durations: straight line (default) or road and subway table (subway underground)")
     ap.add_argument("--path-codec", choices=("raw", "delta"), default="delta",
                     help="with --paths: delta (compact block, header flag bit6, default) or raw (bit4 block)")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
+    if a.agents <= 0:
+        ap.error("--agents must be positive")
     bbox, out = AREAS[a.area]
     out = Path(a.out) if a.out else out
-    if out.exists():  # both layouts
-        for f in out.glob("nsim_*.bin"):
-            f.unlink()
     calib = None if a.calib == "none" else a.calib
     detail = None if a.detail == "none" else a.detail
     pop = population.build(regions.load_korea(calib=calib, **({"detail": detail} if detail else {})), a.agents, a.seed)
@@ -92,19 +91,21 @@ def main():
         paths = roadpath.RoadPaths.load()
         if paths is None:
             raise SystemExit(f"--paths: {roadpath.DEFAULT_PATH} missing (build_travel.py --paths-only)")
+
+    def describe(m, stage):
+        files = list(stage.glob("nsim_*.bin"))
+        total = sum(f.stat().st_size for f in files)
+        m.update(area=a.area, bbox=bbox, agents=a.agents, seed=a.seed, weekday="mon", files=len(files), bytes=total)
+        if calib:
+            m["calib"] = calib
+        if detail:
+            m["detail"] = detail
+        if a.travel != "line":
+            m["travel"] = a.travel
+
     m = bake(eng, out, 0, bbox=bbox, agent_scale=pop.meta["agent_scale"], layout="tile" if a.per_tile else "pack",
-             ident=a.ident, paths=paths, path_codec=a.path_codec)
-    files = list(out.glob("nsim_*.bin"))
-    total = sum(f.stat().st_size for f in files)
-    m.update(area=a.area, bbox=bbox, agents=a.agents, seed=a.seed, weekday="mon", files=len(files), bytes=total)
-    if calib:
-        m["calib"] = calib
-    if detail:
-        m["detail"] = detail
-    if a.travel != "line":
-        m["travel"] = a.travel
-    (out / "manifest.json").write_text(json.dumps(m, indent=1), "utf8")
-    print(json.dumps({"out": str(out), "files": len(files), "bytes": total}))
+             ident=a.ident, paths=paths, path_codec=a.path_codec, finalize=describe, prune=True)
+    print(json.dumps({"out": str(out), "files": m["files"], "bytes": m["bytes"]}))
 
 
 if __name__ == "__main__":

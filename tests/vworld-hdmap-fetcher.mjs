@@ -1,4 +1,4 @@
-// Unit tests for V-World WFS 2.0 HD Map fetcher, URL builder, bbox tiler, and GeoJSON converter.
+// Unit tests for V-World WFS 1.1.0 HD Map fetcher, URL builder, bbox tiler, and GeoJSON converter.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -367,6 +367,93 @@ import { SEOUL_ORIGIN } from '../src/districts.js';
   assert.deepEqual((await tile('{"type":"FeatureCollection","features":[]}')).features, []);
 }
 
+// Different WFS features may have the same NGII join ID in one district.
+// Keep both records through overlap removal, JSON serialization and resume.
+{
+  const feature = (id, kind, coordinates) => ({
+    type: 'Feature', id, properties: { id: 'shared', kind, type: '1' },
+    geometry: { type: 'LineString', coordinates },
+  });
+  const a = [127, 37.5, 0], b = [127.001, 37.5, -1.66e302], c = [127.002, 37.5, -3];
+  const one = feature('b3.1', '5321', [a, b, c]);
+  const two = feature('b3.2', '5371', [a, b, c]);
+  const three = feature('b3.3', '599', [a, c]);
+  const convert = (...surfaceMarks) => convertWfsGeoJsonToHdMap({ surfaceMarks });
+  const all = convert(one, two, three, one);
+  const first = JSON.parse(JSON.stringify(convert(one, two)));
+  const merged = mergeHdMapOutputs(first, convert(one, three));
+  for (const m of [all, merged]) {
+    assert.deepEqual(m.layers.surfaceMarks.map(f => f.id), ['shared', 'shared', 'shared']);
+    assert.deepEqual(m.layers.crosswalks.map(f => f.wfsId), ['b3.1']);
+    assert.deepEqual(m.layers.turnArrows.map(f => f.wfsId), ['b3.2']);
+    assert.equal(m.layers.surfaceMarks[0].center[1], null);
+    assert.equal(m.stats.missingZ, 2);
+    assert.deepEqual(m.stats.elevRange, { min: -3, max: 0 });
+  }
+  const low = [127, 37.5, -200], high = [127, 37.5, 2000];
+  const links = [feature(null, '', [a, low, c]), feature(null, '', [a, high, c])];
+  const fallback = convertWfsGeoJsonToHdMap({ links: [...links, links[1]] });
+  assert.equal(fallback.stats.links, 2);
+  assert.deepEqual(fallback.stats.elevRange, { min: -200, max: 2000 });
+  assert.equal(mergeHdMapOutputs(fallback, fallback).stats.links, 2);
+  assert.throws(() => convert(feature('bad', '', [[null, 37.5, 0], a])), /WGS84/);
+
+  // Resuming an older local file must adopt the matching WFS ID, retain
+  // the second geometry, and repair invalid elevations outside that tile.
+  const prior = convert(one, three);
+  for (const mark of prior.layers.surfaceMarks) delete mark.wfsId;
+  const other = prior.layers.surfaceMarks[1];
+  other.rings[0][0][1] = -2149631155;
+  other.isTurnArrow = true;
+  const updated = mergeHdMapOutputs(prior, convert(one, two));
+  assert.deepEqual(updated.layers.surfaceMarks.map(f => f.wfsId), ['b3.1', undefined, 'b3.2']);
+  assert.equal(updated.layers.surfaceMarks[1].center[1], null);
+  assert.equal(updated.stats.missingZ, 3);
+  assert.equal(updated.stats.turnArrows, 1);
+  assert.deepEqual(updated.stats.elevRange, { min: -3, max: 0 });
+
+  const kinds = ['5321', '533', '534', '544', '5383', '5392', '5431', undefined];
+  const byKind = convert(...kinds.map((kind, i) => feature(i, kind, [a, c])));
+  assert.deepEqual(byKind.layers.crosswalks.map(f => f.kind), ['5321', '533', '534']);
+  assert.deepEqual(byKind.layers.turnArrows.map(f => f.kind), ['5383', '5392', '5431']);
+}
+
+// Keep network joins and part boundaries in the regional survey export.
+{
+  const a = [126.96, 37.52, 3], b = [126.96, 37.521, 4];
+  const c = [126.97, 37.52, 7], d = [126.97, 37.521, 8];
+  const feature = (type, coordinates, properties) => ({ type: 'Feature', properties, geometry: { type, coordinates } });
+  const lines = [feature('MultiLineString', [[a,b], [c,d]], {
+    id: 'lane', itslinkid: '0007', l_linkid: 'l', r_linkid: 'r', sectionid: 's1', roadno: '20',
+    roadrank: '102', version: '2020', updatedate: '20250101',
+  })];
+  const polys = [feature('MultiPolygon', [[[a,b,c,a], [a,c,b,a]], [[b,c,d,b]]], { ref_lane: 3 })];
+  const out = convertWfsGeoJsonToHdMap({
+    links: lines, surfaceLines: lines, speedBumps: polys, surfaceMarks: polys,
+    signals: [feature('Point', c, { ref_lane: 2 })],
+  }).layers;
+  for (const l of [out.links[0], out.lineMarks[0]]) assert.deepEqual(l.partLengths, [2,2]);
+  for (const p of [out.speedBumps[0], out.surfaceMarks[0]]) assert.deepEqual(p.ringsPerPolygon, [2,1]);
+  const row = out.links[0];
+  assert.deepEqual([row.itsLinkId, row.lLinkId, row.rLinkId, row.sectionId, row.roadNo, row.roadRank],
+    ['0007','l','r','s1','20','102']);
+  assert.deepEqual([row.version, row.updateDate], ['2020','20250101']);
+  assert.deepEqual([out.speedBumps[0].refLane, out.signals[0].refLane], ['3','2']);
+}
+
+// A2 bus and reversible lanes can occur at any level, including tunnels.
+{
+  const links = [[1,4], [1,5], [2,4], [3,5], [5,6], [undefined,4]].map(([roadtype,linktype], id) => ({
+    type: 'Feature', id, properties: { roadtype, linktype, laneno: 0 },
+    geometry: { type: 'LineString', coordinates: [[127,37.5,1], [127.001,37.5,2]] },
+  }));
+  const rows = convertWfsGeoJsonToHdMap({ links }).layers.links;
+  assert.deepEqual(rows.filter(f => f.isOverpass).map(f => f.wfsId), ['3','4']);
+  assert.deepEqual(rows.filter(f => f.isUnderpass).map(f => f.wfsId), ['2']);
+  assert.equal(rows[0].laneNo, 0);
+  assert.equal(rows.at(-1).roadType, 0);
+}
+
 // 5. CLI arg parsing + fetchWfsTile secret redaction on error
 {
   const parsed = parseCliArgs([
@@ -609,6 +696,48 @@ import { SEOUL_ORIGIN } from '../src/districts.js';
     assert.equal(res3.requestsMade, 0);
     assert.equal(res3.skippedTiles, 8);
     assert.equal(calledUrls.length, 8);
+
+    // Neither a full page nor a short page with more advertised features
+    // can certify coverage. Re-fetch only those tiles on resume.
+    const cappedDir = path.join(tmpDir, 'capped');
+    const args = ['--preset=gangnam', '--layers=links', '--tile=0.01', '--delay=0',
+      '--max-features=2', '--out-dir=' + cappedDir];
+    let n = 0;
+    const options = {
+      key: 'test', retries: 0, log() {}, warn() {},
+      fetchImpl: async url => {
+        const response = await mockFetch(url);
+        const { features } = JSON.parse(await response.text());
+        ++n;
+        // The service sometimes omits the outer collection type.
+        return Response.json(n === 1 ? { features } :
+          { features: features.slice(0, 1), numberMatched: n === 2 ? '3' : 1 });
+      },
+    };
+    const result = await runFetchJob(parseCliArgs(args), options);
+    assert.equal(result.cappedTiles, 2);
+    assert.equal(result.remainingRequests, 2);
+    assert.equal(result.complete, false);
+    assert.equal(result.regions[0].complete, false);
+    const incomplete = JSON.parse(fs.readFileSync(result.indexPath));
+    assert.equal(incomplete.complete, false);
+    assert.equal(incomplete.regions[0].complete, false);
+    assert.equal(incomplete.regions[0].cappedTiles, 2);
+    const checkpoint = loadCheckpoint(result.checkpointPath);
+    assert.equal(isTileCompleted(checkpoint, 'gangnam', 'links', 0), false);
+    assert.equal(isTileCompleted(checkpoint, 'gangnam', 'links', 1), false);
+    assert.equal(isTileCompleted(checkpoint, 'gangnam', 'links', 2), true);
+    const restart = parseCliArgs([...args, '--resume']);
+    await assert.rejects(runFetchJob({ ...restart, tileDeg: .005 }, options), /tile/);
+    const changed = [{ ...restart.regions[0], bbox: [37.49,127.02,37.51,127.04] }];
+    await assert.rejects(runFetchJob({ ...restart, regions: changed }, options), /bbox/);
+    const done = await runFetchJob(restart, options);
+    assert.equal(done.requestsMade, 2);
+    assert.equal(done.complete, true);
+    assert.equal(done.regions[0].complete, true);
+    assert.equal(done.remainingRequests, 0);
+    fs.renameSync(path.join(cappedDir, 'gangnam.json'), path.join(cappedDir, 'moved.json'));
+    await assert.rejects(runFetchJob(restart, options), /Missing output/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

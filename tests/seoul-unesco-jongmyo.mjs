@@ -132,6 +132,9 @@ function decodeGeometryProbe(buf) {
           const wy = m[1] * px + m[5] * py + m[9] * pz + m[13];
           const wz = m[2] * px + m[6] * py + m[10] * pz + m[14];
           assert.ok(Number.isFinite(wx) && Number.isFinite(wy) && Number.isFinite(wz), 'Non-finite vertex coordinate');
+          if (json.materials[prim.material].name === "Night_Emissive") {
+            assert.ok(wz > 10 || Math.abs(wx) > 46, "Keep artificial light strips and glowing windows off the main shrine");
+          }
           wpos[i * 3] = wx;
           wpos[i * 3 + 1] = wy;
           wpos[i * 3 + 2] = wz;

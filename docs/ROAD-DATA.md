@@ -1,5 +1,9 @@
 # 서울 도로를 다시 만들 때 필요한 자료
 
+기존 [8종 3D 가공본](../data/ngii/README.md#한국어)과 [좌표, 코드, API 명세](ROAD-SOURCES.md#한국어)에서 범위를 먼저 조회한다. 빈 구간과 판본 차이를 확인하고 아래 자료로 보완한다.
+
+Check the [eight processed layers](../data/ngii/README.md) and [3D source guide](ROAD-SOURCES.md#english) first. Cover both approaches and neighbouring sheets, verify lane topology and compare surveyed deck separation with the mesh before changing a road.
+
 먼저 한강대교 양안과 노들섬, 노량진, 성수의 도로와 연결 램프를 한 세트로 받는다. 도곽 경계에서 이음새를 확인할 수 있도록 인접 도곽까지 포함한다. 교량 상판과 강변 하부도로는 같은 평면 좌표에 서로 다른 높이가 있다.
 
 ## 먼저 받을 자료
@@ -12,7 +16,7 @@
 2. 높이가 없거나 상하부 분리가 불명확하면 도로 관리기관의 **교량, 지하차도, 터널 및 램프 종단면도와 횡단면도**를 우선한다. 지표면 수치표고모형은 주변 지형과 접속부에 쓰고, 구조물의 높이를 대신하지 않는다.
 3. [국가교통정보센터](https://www.its.go.kr/)의 **표준노드링크**는 분기 방향과 연결 관계 대조용이다. [서울 열린데이터광장](https://data.seoul.go.kr/)에서 버스전용차로, 교통안전시설 등 필요한 보조 자료를 확인한다. 실제 배포 범위와 파일명은 기관, 버전에 따라 다르다.
 
-원자료는 raw/ 아래에 별도 보관한다. 공개 저장소나 게임에 넣기 전에 출처 표기, 재배포와 가공 허용 범위를 확인한다.
+원자료는 외부 저장소나 Git에서 제외한 로컬 `raw/`에서만 다룬다. 공개 저장소나 게임에 넣기 전에 출처 표기, 재배포와 가공 허용 범위를 확인한다.
 
 저장소의 [정밀도로지도 변환기 안내](NGII-HDMAP-GUIDE.md)를 참고해 raw/ngii-hdmap/ 아래에 원본을 풀고 `node scripts/import-ngii-hdmap.mjs`를 실행한다. 현재 A1, A2, B2, B3, C1을 읽는다. A3와 C3는 추후 대조용으로 보관한다. JSON 변환 후에도 게임 노면과의 정합 및 주행 검증이 필요하다.
 
@@ -48,6 +52,21 @@ Python 3.11 이상에서 실행한다. 같은 폴더에 서울 지형 격자와 
 - 서울 도로의 차로 수는 경로 길이의 60%를 넘는 구간에서 지도값이 일치할 때 채택한다. 양방향 도로는 두 방향의 값이 같아야 한다. 나머지는 폭으로 추정한다. 양방향 도로는 양쪽 차로를 같은 폭으로 그리므로 중앙선도 도로 단면의 정중앙을 따른다. 실측 중앙선은 노면과 방향이 맞는 구간에서 선의 종류와 점선 방향을 정한다. 한쪽 두 차로 이상은 두 줄을 기본으로 그린다. 실제 차로 수가 양쪽에서 다른 지점의 위치는 추정이다.
 - 진행 방향과 거의 나란한 흰 점선이 차로 경계에서 35cm 넘게 어긋나면 도로 폭과 차로 수로 계산한 점선을 사용한다. 합류처럼 비스듬히 이동하는 선에는 이 기준을 적용하지 않는다.
 - `joins`는 연결한 지점 수다. `multiLaneJoins`는 그중 한 방향에 두 차로 이상인 곳이다. 차로 구분선이 없는 좁은 길도 중앙선과 도로 가장자리를 맞추기 위해 검사한다.
+
+## Regional mapped mid-block crossings
+
+For the national mid-block crossing layer, use the dated Geofabrik extract `south-korea-261219.osm.pbf` (MD5 `d6d4e5786537953f0e382d0fca807181`, SHA-256 `e9b02d34bc32b630b376d31db79497f076a26e643d40c32fa193b98b0b2b68b6`) and `osmium==4.4.0`. The PBF is an OpenStreetMap contributors extract under ODbL-1.0. `scripts/extract-korea-crossings.py` writes only `highway=crossing` nodes and their `crossing` and `crossing:markings` tags to an ignored raw JSONL gzip file. `scripts/build-korea-crossings.mjs` matches them to the public regional road packs. This snapshot had 81,281 mapped nodes; 32,684 were retained after filtering (3,045 unmarked or prohibited, 24,153 too far from a road, 2,431 near an intersection, 5,954 duplicates and 13,014 in Seoul-covered chunks). The output is 271 regional macro tiles and 298,171 compressed bytes. These positions are mapped features fitted to simplified road geometry, not surveyed paint or signal positions. Width and class come from the existing road pack and the rendered crosswalk is illustrative.
+
+```sh
+mkdir -p raw/osm/2026-12-19
+curl -fL https://download.geofabrik.de/asia/south-korea/south-korea-261219.osm.pbf -o raw/osm/2026-12-19/south-korea.osm.pbf
+echo 'e9b02d34bc32b630b376d31db79497f076a26e643d40c32fa193b98b0b2b68b6  raw/osm/2026-12-19/south-korea.osm.pbf' | sha256sum -c -
+python3 -m pip install osmium==4.4.0
+python3 scripts/extract-korea-crossings.py raw/osm/2026-12-19/south-korea.osm.pbf
+node scripts/build-korea-crossings.mjs
+```
+
+The build writes only macro tiles with retained crossings as `public/korea/xw_{x}_{z}.bin`, updates `xwTiles` in `public/data/korea-atlas.json`, and can be repeated from the same source and road packs. Runtime requests each 16 km tile only when a regional 500 m chunk needs a crossing. The source, coverage counts and generated files are distinct from field validation; unmapped or unmarked crossings remain absent.
 
 ## Checking road markings
 

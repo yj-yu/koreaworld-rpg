@@ -9,12 +9,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { PY, run, stop, killAll } from './live-process.mjs';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { start } from './nationsim-feed.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), ns = path.resolve(here, '..'), root = path.resolve(ns, '../..');
-const PY = process.env.NSIM_PY || 'python3', AGENTS = 40000, SEED = 3, SYN = '4x3';
+const AGENTS = 40000, SEED = 3, SYN = '4x3';
 const rd = f => fs.readFileSync(path.join(root, f)), ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const kx = 111320 * Math.cos(37.5665 * Math.PI / 180), toLL = (x, z) => [37.5665 - z / 110950, 126.978 + x / kx];
 const toXZ = (la, lo) => [(lo - 126.978) * kx, (37.5665 - la) * 110950];
@@ -38,6 +39,24 @@ const units = JSON.parse(rd('public/data/gov/korea-gov.json')).units;
   assert.ok(!old.npc.sim.home.includes('부산'), 'without the units table the old Seoul guess stays: ' + old.npc.sim.home);
   const t = await S.nsTalk(77);
   assert.deepEqual([t.npc.uuid, t.npc.persona, t.npc.sim.home], [q.npc.uuid, q.npc.persona, q.npc.sim.home], 'no ask(): nsTalk = nsAgent');
+  const replica = S.nsAgent(77, 1).npc;
+  const card = { agent_id: 5412, name: '박하늘', sex: q.npc.sex === '여자' ? '남자' : '여자',
+    age: 37, ksic16: '제조', ksco7: '사무', hobbies: ['산책'], estimated: true };
+  feed.ask = async () => ({ id: 77, ko_persona: card });
+  const rich = (await S.nsTalk(77)).npc;
+  assert.equal(rich.uuid, q.npc.uuid);
+  assert.equal(rich.sim.agent, 77);
+  assert.equal(rich.koPersona.agent_id, 5412);
+  assert.equal(rich.sim.estimated, true);
+  assert.equal(rich.displayName, card.name);
+  assert.equal(rich.age, card.age);
+  assert.equal(rich.sex, card.sex);
+  assert.equal(rich.occupation, '제조 사무');
+  assert.equal(rich.hobbies_and_interests, '산책');
+  const other = (await S.nsTalk(77, 1)).npc;
+  assert.deepEqual([other.uuid, other.displayName, other.age, other.sex],
+    [replica.uuid, replica.displayName, replica.age, replica.sex]);
+  assert.notEqual(other.koPersona?.agent_id, card.agent_id);
   const off = create(cap, { dongs, toLL, nationsim: false, feed: () => { throw new Error('flag off must not read the feed'); } });
   assert.equal(await off.nsTalk(77), null);
   const stat = start({ staticBase: '', getPlayerXZ: () => [0, 0] });
@@ -46,21 +65,7 @@ const units = JSON.parse(rd('public/data/gov/korea-gov.json')).units;
 
 // 2. live server and relay ------------------------------------------------------------------------------------------
 if (typeof WebSocket === 'undefined') { console.log('ok (part 1); skip live part: this node has no global WebSocket'); process.exit(0); }
-const kids = [];
-const killAll = () => { for (const p of kids) if (p.exitCode === null && p.signalCode === null) try { p.kill('SIGTERM'); } catch { /* gone */ } };
-process.on('exit', killAll);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function run(args, word, timeoutMs = 60000) {
-  const p = spawn(PY, args, { env: { ...process.env, PYTHONUNBUFFERED: '1', PYTHONDONTWRITEBYTECODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-  kids.push(p);
-  let log = '';
-  return new Promise((ok, no) => {
-    const t = setTimeout(() => no(new Error(`${args[0]} not ready:\n${log}`)), timeoutMs);
-    const on = d => { log += d; const m = log.match(new RegExp(word + ' ws://([\\d.]+):(\\d+)')); if (m) { clearTimeout(t); ok({ p, port: +m[2] }); } };
-    p.stdout.on('data', on); p.stderr.on('data', on);
-    p.on('exit', c => { clearTimeout(t); no(new Error(`${args[0]} exited ${c}:\n${log}`)); });
-  });
-}
 const askRaw = (port, req, key) => new Promise((ok) => {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`), t = setTimeout(() => { ws.close(); ok(null); }, 3000);
   ws.onopen = () => ws.send(JSON.stringify(req));
@@ -135,7 +140,7 @@ print(json.dumps(out))`;
   assert.equal(rich.npc.sim.server.id, ids[0]);
 
   A.stop(); A = null;
-  for (const p of [rel.p, srv.p]) { p.kill('SIGTERM'); await new Promise(r => (p.exitCode !== null ? r() : p.on('exit', r))); }
+  for (const p of [rel.p, srv.p]) await stop(p);
   assert.equal(rel.p.exitCode, 0); assert.equal(srv.p.exitCode, 0);
   console.log(`ok: nationwide sigungu names offline; two agents asked through the relay match the server population and the closed form `
     + `state (${segsChecked} plan segments); e.g. ${rich.npc.persona} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);

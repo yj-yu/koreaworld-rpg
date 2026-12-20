@@ -359,6 +359,122 @@ export const facade = shader => softenHighlights(shader, 'wall');
 export function prepareLandmarkMaterial(m, glass = /glass|glazing|curtainwall/i.test(m.name), time, frontage, id) {
   if (!m.isMeshStandardMaterial) return;
   if (m.userData?.roadSurface === true) Object.assign(m, roadDepth);
+  if (id === 'gyeongju-cheomseongdae') {
+    // Keep the 27 granite courses in a single untextured draw. The game
+    // controls the amber wash with its existing sunset and night gain.
+    m.metalness = 0;
+    m.roughness = .94;
+    m.userData.receiveShadow = true;
+    m.emissive.setRGB(1, .42, .078);
+    m.onBeforeCompile = shader => {
+      const hook = '#include <emissivemap_fragment>';
+      const point = 'varying vec3 vGranite;\n';
+      shader.vertexShader = point + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvGranite = position;');
+      shader.fragmentShader = point + shader.fragmentShader.replace(hook, hook + `
+        vec3 nStone = inverseTransformDirection(normal, viewMatrix);
+        float level = clamp(vGranite.y / 9.17, 0., 1.);
+        float outside = smoothstep(.98, 1.38, length(vGranite.xz));
+        float lamp = .64 + .36 * abs(nStone.x - .42 * nStone.z);
+        float shade = clamp(.8 - .65 * nStone.y, .08, 1.);
+        vec3 cell = fract(floor(vGranite * 79.) * vec3(.1031, .1030, .0973));
+        cell += dot(cell, cell.yzx + 33.33);
+        float grain = fract((cell.x + cell.y) * cell.z);
+        float pixel = length(fwidth(vGranite));
+        diffuseColor.rgb *= .915 + .31 * (grain - .5) * (1. - smoothstep(.008, .032, pixel));
+        totalEmissiveRadiance *= diffuseColor.rgb * outside * lamp * shade * (2.26 - .91 * level);
+      `);
+    };
+    return;
+  }
+  if (id === 'jongmyo' && m.name === 'Night_Emissive') m.emissive.setRGB(.32, .176, .0704);
+  if (id === 'jongmyo' && (m.name === 'Timber_Dancheong' || m.name === 'Roof_Giwa')) {
+    // Apply reflected light to the paint and tiles, preserving dark iron and joints.
+    m.userData.receiveShadow = true;
+    if (m.name === 'Roof_Giwa') m.emissive.setRGB(.068, .081, .11);
+    else m.emissive.setRGB(.19, .115, .054);
+    m.onBeforeCompile = shader => {
+      const hook = '#include <emissivemap_fragment>';
+      shader.fragmentShader = shader.fragmentShader.replace(hook, hook + `
+        vec3 shrineNormal = inverseTransformDirection(normal, viewMatrix);
+        float bounce = max(0.0, dot(shrineNormal, normalize(vec3(-.25, -.38, .89))));
+        totalEmissiveRadiance *= diffuseColor.rgb * (.24 + .76 * bounce);
+      `);
+    };
+    return;
+  }
+  const ganghwa = id === 'ganghwa-bugeunri-dolmen' && m.name === 'ganghwa_dolmen_panel';
+  const gochang = id === 'gochang-dolmen-park' && m.name === 'gochang_panel';
+  if (ganghwa || gochang || (id === 'hwasun-dolmen-park' && m.name === 'hwasun_dolmen_park_panel')) {
+    if (gochang) m.defines.GOCHANG = 1;
+    if (ganghwa) m.defines.GANGHWA = 1;
+    m.metalness = 0;
+    m.roughness = .96;
+    m.userData.receiveShadow = true;
+    if (gochang) m.emissive.setRGB(.65, .45, .23);
+    else if (ganghwa) m.emissive.setRGB(.75, .54, .3);
+    else m.emissive.setRGB(.44, .3, .16);
+    m.onBeforeCompile = shader => {
+      const hook = '#include <emissivemap_fragment>';
+      // Reuse the stone grain hash. The fourth component confines stronger
+      // weathering to the cap, leaving the rail and paths unchanged.
+      const point = 'varying vec4 vPark;\nvarying vec3 vParkNormal;\n';
+      shader.vertexShader = point + shader.vertexShader.replace('#include <begin_vertex>',
+        `#include <begin_vertex>
+        // These parks use millimetre mesh nodes. Older cached copies
+        // use metres. Keep the lights and grit local under model rotation.
+        float metres = length(modelMatrix[0].xyz) < .01 ? .001 : 1.;
+        vPark.xyz = position * metres;
+        vParkNormal = normal;
+#if defined(GANGHWA) || defined(GOCHANG)
+        vPark.w = 0.;
+#else
+        vPark.w = float(abs(vPark.x + 1.2) < 3.7 && abs(vPark.z + 3.8) < 2.55 && vPark.y > .39);
+#endif
+`);
+      shader.fragmentShader = point + shader.fragmentShader.replace(hook, hook + `
+        vec3 stoneNormal = normalize(vParkNormal) * (gl_FrontFacing ? 1. : -1.);
+#ifdef GOCHANG
+        vec3 toPath = vec3(-5.8, 1.8, -1.6) - vPark.xyz;
+        vec3 toRail = vec3(8.2, 1.8, 1.) - vPark.xyz;
+#elif defined(GANGHWA)
+        vec3 toPath = vec3(2.6, .4, 1.4) - vPark.xyz;
+        vec3 toRail = vec3(-5.6, .4, -4.4) - vPark.xyz;
+#else
+        vec3 toPath = vec3(-4.8, 1.1, 1.2) - vPark.xyz;
+        vec3 toRail = vec3(3.6, 1.3, .6) - vPark.xyz;
+#endif
+        float falloff = 1. - smoothstep(2., 9., length(toPath));
+        float facing = max(0., dot(stoneNormal, normalize(toPath)));
+        float fill = max(0., dot(stoneNormal, normalize(toRail))) * (1. - smoothstep(2., 8., length(toRail)));
+#ifdef GOCHANG
+        vec3 entry = vec3(5.6, 1.8, 7.6) - vPark.xyz;
+        fill = 1.7 * max(fill, max(0., dot(stoneNormal, normalize(entry))) * (1. - smoothstep(2., 8., length(entry))));
+        falloff = max(falloff, .54 * (1. - smoothstep(4., 11., length(toRail))));
+#endif
+        vec3 seed = fract(floor(vPark.xyz * (68. + 46. * vPark.w)) * vec3(.1031, .1030, .0973));
+        seed += dot(seed, seed.yzx + 33.33);
+        float grit = fract((seed.x + seed.y) * seed.z) - .5;
+#if defined(GANGHWA) || defined(GOCHANG)
+        vec3 flake = floor(vPark.xyz * vec3(16., 32., 16.) + grit * .55);
+        vec3 mineral = fract(flake * vec3(.1031, .11369, .13787));
+        mineral += dot(mineral, mineral.yzx + 19.19);
+        float mica = fract((mineral.x + mineral.y) * mineral.z);
+        float closeUp = smoothstep(.64, .82, vPark.y) * (1. - smoothstep(.018, .046, length(fwidth(vPark.xyz))));
+        diffuseColor.rgb *= 1. + closeUp * ((mica - .5) * .28 + grit * .14);
+        diffuseColor.rgb *= 1. + .22 * grit * (1. - smoothstep(.009, .036, length(fwidth(vPark.xyz))));
+#else
+        float pixel = length(fwidth(vPark.xyz)) * (1. - .27 * vPark.w);
+        grit *= 1. - smoothstep(.009, .036, pixel);
+        diffuseColor.rgb *= 1. + (.22 + .26 * vPark.w) * grit;
+        float pale = smoothstep(.21, .40, vPark.w * (diffuseColor.g + .22 * grit));
+        diffuseColor.rgb += vec3(0.24, 0.25, 0.23) * pale;
+#endif
+        totalEmissiveRadiance *= diffuseColor.rgb * (falloff * (.16 + .94 * facing) + .52 * fill);
+      `);
+    };
+    return;
+  }
   if (m.name === 'JonggakStone' || m.name === 'JonggakLit') {
     m.defines.USE_UV = '';
     m.onBeforeCompile = punchedWindows;

@@ -101,17 +101,15 @@ function readShpZip() {
     const base = shpName.slice(0, -4).toLowerCase();
     const sib = ext => names.find(n => n.toLowerCase() === base + ext);
     const shp = parseShp(files[shpName]);
-    const dbfName = sib('.dbf');
-    const dbf = dbfName ? parseDbf(files[dbfName], { encoding: opt.encoding || 'euc-kr' }) : { rows: [], fields: [] };
+    const dbfName = sib('.dbf') || sib('.dbf.dbf'); // Original A055_P archive
+    if (!dbfName) throw Error(`${shpName}: missing DBF`);
+    const dbf = parseDbf(files[dbfName], { encoding: opt.encoding || 'euc-kr', shapeCount: shp.records.length });
     const prjName = sib('.prj');
     let crs = opt.srs || (prjName ? detectCrsFromPrj(new TextDecoder().decode(files[prjName])) : '');
     if (!crs) {
       const g = shp.records.find(r => r.geometry)?.geometry;
       const p = g?.coordinates || g?.parts?.[0]?.[0];
       crs = p ? detectCrsFromCoords(p[0], p[1]) : 'EPSG:5179';
-    }
-    if (dbf.rows.length !== shp.records.length) {
-      throw Error(`${shpName}: ${shp.records.length} shapes but ${dbf.rows.length} live rows (deleted rows present?)`);
     }
     const conv = p => {
       const [lon, lat] = tmToWgs84(p[0], p[1], crs);
@@ -120,9 +118,9 @@ function readShpZip() {
     let n = 0;
     shp.records.forEach((rec, i) => {
       const g = rec.geometry;
-      if (!g) return;
+      if (!g || !dbf.rows[i]) return;
       const props = {};
-      for (const [k, v] of Object.entries(dbf.rows[i] || {})) {
+      for (const [k, v] of Object.entries(dbf.rows[i])) {
         if (drop.has(k) || v === '' || v === null) continue;
         props[k] = typeof v === 'number' && !Number.isInteger(v) ? r2(v) : v;
       }

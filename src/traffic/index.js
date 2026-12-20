@@ -3,6 +3,7 @@ import { Mmin, Mmax, Mabs, Mfloor, Mround, Mceil, Msin, Mcos, Matan2, Msqrt, PI 
 import { CELL_SIZE as OB, createObstacleGrid } from './obstacles.js';
 import { parkingPlane } from './parking-plane.js';
 import { busDisplay } from './bus-display.js';
+import { matchingBusLanes } from './bus-lanes.js';
 import { BOARD_RADIUS, WAVE_RADIUS, canWaveToBus, waveToBus, stepBusDoors, frameBusExit } from './bus-call.js';
 import * as THREE from '../three-ns.js';
 import { InstancedBufferAttribute } from 'three';
@@ -805,7 +806,8 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
       const be = RX.remapRoad(graph, E1, a);
       dropHail(a); a.nf = a.nx = a.n2 = a.n2e = a.rc = null; a.turn = 0;
       if (be) {
-        a.edge = be; a.lane = pickLane(a, be);
+        // Keep the lane through streaming, clamping to the rebuilt road.
+        a.lane = pickLane(a, be, 1); a.edge = be;
         if (a.isBus && be.kr) rebindBus(a);
       } else a.respawn = 1;
     }
@@ -1811,6 +1813,25 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   // kind: 0 AI 차, 1 차도 위 보행자, 2 걷는 플레이어, 3 플레이어 차, 4 인도 위 보행자(차를 막지 않는다)
   // 같은 쪽으로 가는 플레이어 차보다 이 차가 앞서 있으면(합류,나란히 달리다 앞선 차) 플레이어 차 때문에 서지 않는다(서로 기다리는 교착 방지).
   const aheadOfPlayer = (x, z, tx, tz) => { const c = st?.car; if (!c) return false; const fx = -Msin(c.yaw), fz = -Mcos(c.yaw); return fx * tx + fz * tz > 0.3 && (x - c.pos.x) * fx + (z - c.pos.z) * fz > 0; };
+  // When a lane ends, the player can be outside the current lane but
+  // directly in the path of the merging car. Check the destination lane
+  // before crossing the join and while moving across to its centre.
+  function playerInMerge(ag, o, along, lim) {
+    if (ag.swT > 0 || ag.turn || ag.cv) return false;
+    const m = ag.motion, e = ag.edge, s = m[0] + along;
+    if (s > e.L) {
+      const n = ag.nx;
+      if (!n || ag.nf !== e || s-e.L > n.L || ag.lane < laneCount(n) ||
+          e.dx1 * n.dx0 + e.dz1 * n.dz0 < .97) return false;
+      laneP(ag, n, s-e.L, pickLane(ag, n, 1));
+    } else {
+      const target = ownOff(ag, e, s);
+      if (Mabs(target - ag.lo) < ag.wid * .5) return false;
+      laneP(ag, e, s, ag.lane, target);
+    }
+    return _lp[2] * m[7] + _lp[3] * m[8] > .92 &&
+      Mabs((o.z - _lp[7]) * _lp[2] - (o.x - _lp[6]) * _lp[3]) < lim;
+  }
   function aheadLimit(ag, sp) {
     const m = ag.motion, x = m[4], z = m[6], y = m[5], tx = m[7], tz = m[8], hw = ag.edge?.kr && !ag.edge.c, look = Mmin(hw ? 60 : 42, 7 + m[1] * (hw ? 1.6 : 2.2) + ag.len * 0.5); /* 고속도로는 HW_GAP_K 간격만큼 멀리. 도심도 3 m/s²로 앞차 속도까지 줄일 거리만큼 본다 */
     // A slowing right turn still needs to see traffic coming from the side.
@@ -1969,7 +1990,13 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
           // (a 서울대입구 bus at 41 km/h drove through a walker who stepped in from 4 m beside its lane, estimate).
           // 서 있거나 막 움직이려는 차는 내 앞길 쪽으로 걸어오는 차도 위 보행자가 4초 안에 닿을 거리면 출발하지 않는다(추정).
           // 가속이 실제만큼 느려지자 보행자가 다가오는 횡단보도로 출발했다가 그 위에 멈춰 섰다(서울대입구 우회전 차).
-        } else if (lat > lim || along > look + o.r || o.kind === 3 && (-Msin(st.car.yaw) * tx - Mcos(st.car.yaw) * tz < -0.5 && lat > ag.wid * 0.5 + pR - 0.4 || aheadOfPlayer(x, z, tx, tz) || ag.blockT > 5 && lat > ag.wid * 0.5 + 1.3)) continue;
+        } else if (along > look + o.r) continue;
+        else if (o.kind === 3) {
+          const dot = -Msin(st.car.yaw) * tx - Mcos(st.car.yaw) * tz;
+          if (aheadOfPlayer(x, z, tx, tz) || dot < -.5 && lat > ag.wid * .5 + pR - .4) continue;
+          if ((lat > lim || ag.blockT > 5 && lat > ag.wid * .5 + 1.3) &&
+              (dot < .92 || !playerInMerge(ag, o, along, lim))) continue;
+        } else if (lat > lim) continue;
         // (마주 오는 플레이어 차가 옆 차로로 비켜 있으면 막힌 것으로 보지 않는다: 서서 기다리다 그쪽으로 비켜 가며 들이받았다.)
         // (플레이어 차 때문에 5초 넘게 섰는데 그 차가 내 앞길 정면이 아니라 옆으로 비켜 있으면 붙어서 지나간다. 서로 기다리는 고리를 푼다.)
         // [BLDG-B] tighter standing gap in a congestion zone at rush hour (regional.js JAM_GAP)
@@ -3249,6 +3276,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   let apEid = -1e6;
   const apHP = { x: 0, y: 0, z: 0 }, apPO = { kind: 0, pk: 1, x: 0, y: 0, z: 0, ref: null };
   const apX = {
+    busLanes: data => matchingBusLanes(manifest?.mapRoads, data),
     THREE, fleetTurn, fleetRoot: () => globalThis.__game?.fleet?.root,
     mkEdge: (c, w, pts) => mkEdge(--apEid, -1, -1, c, w, Float32Array.from(pts)), ways: (x, z, r) => streamer?.roadWaysAround ? streamer.roadWaysAround(x, z, r) : [],
     hit: (x, z, y, r) => (apHP.x = x, apHP.z = z, !!coll?.push?.(apHP, r, y)), road: (x, z) => !coll?.kindAt || coll.kindAt(x, z) === 1,
@@ -3267,6 +3295,9 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     crossClear: (L, ea) => signalPhaseState(L, simTime, 1 - ea, _sigOut).veh === SIGNAL_VEH.RED && !_sigOut.ped && !phaseFlash,
     obs: (x, z, r, f) => {
       visitObstacles(x, z, r, f);
+      const bikes = krN ? cyc : cycS, y = st?.car?.pos?.y ?? st?.pos?.y ?? 0;
+      bikes?.city?.obs?.(x, y, z, r, f);
+      bikes?.inner?.obs?.(x, y, z, r, f);
       // 골목,갓길 주차 차량(장애물 격자에 없다)도 멈춘 차로 본다
       for (const q of parked) { const m = q.motion; if ((m[4] - x) ** 2 + (m[6] - z) ** 2 < r * r) { apPO.x = m[4]; apPO.z = m[6]; apPO.y = m[5]; apPO.ref = q; f(apPO); } }
     },

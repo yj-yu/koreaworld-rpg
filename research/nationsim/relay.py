@@ -30,7 +30,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from nationsim.fanout import MAX_SUB, Fanout, raise_nofile, tile_key_of_blob, ws_options  # noqa: E402
+from nationsim.fanout import MAX_SUB, Fanout, raise_nofile, stop_on_stdin_close, tile_key_of_blob, ws_options  # noqa: E402
 
 
 class Relay:
@@ -221,6 +221,7 @@ def main(argv=None):
     ap.add_argument("--upstream", default="ws://127.0.0.1:8765")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8766)
+    ap.add_argument("--stop-on-stdin-close", action="store_true", help="stop when a supervising process closes stdin")
     ap.add_argument("--max-sub", type=int, default=MAX_SUB)
     ap.add_argument("--upstream-max-sub", type=int, default=4096)
     ap.add_argument("--linger", type=float, default=10.0)
@@ -231,8 +232,13 @@ def main(argv=None):
     raise_nofile()
     r = Relay(a.upstream, a.max_sub, a.upstream_max_sub, a.linger, send_timeout=a.send_timeout,
               max_clients=a.max_clients, log=lambda m: print(m, flush=True), ask_timeout=a.ask_timeout)
-    asyncio.run(r.run(a.host, a.port, ready=lambda p: print(f"nationsim relay listening ws://{a.host}:{p} "
-                                                             f"upstream={a.upstream}", flush=True)))
+
+    def ready(port):
+        if a.stop_on_stdin_close:
+            stop_on_stdin_close(r.stop)
+        print(f"nationsim relay listening ws://{a.host}:{port} upstream={a.upstream}", flush=True)
+
+    asyncio.run(r.run(a.host, a.port, ready=ready))
     print(f"nationsim relay stopped delivered={r.fan.stats['delivered']}", flush=True)
 
 

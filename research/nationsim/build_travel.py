@@ -31,7 +31,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # research/ so tha
 from nationsim import roadgraph, roadpath, travel  # noqa: E402
 
 SOURCES = {
-    "national_roads": "public/korea/r_*.bin: MOIS road name address map TL_SPRD_MANAGE (KOGL Type 1)",
+    "national_roads": ("public/korea/r_*.bin: MOIS road name address map TL_SPRD_MANAGE (KOGL Type 1), "
+                       "routed carriageways and ramps from OpenStreetMap (ODbL-1.0) with NGII survey inputs"),
     "seoul_roads": "public/chunks/c_*.bin, public/data/tunnel-roads.json: OpenStreetMap via Overture (ODbL-1.0)",
     "subway": "public/data/subway-stations.json: OpenStreetMap via Overture (ODbL-1.0), Wikidata (CC0-1.0)",
     "density": "research/nationsim/data/capacity_1km.npz (estimated)"}
@@ -64,9 +65,9 @@ def main(argv=None):
     if a.add_regional:
         import json
         import numpy as np
-        d = np.load(a.out)
-        arrays = {k: d[k] for k in d.files if k != "meta" and not k.startswith("rg_")}
-        meta = json.loads(bytes(d["meta"]).decode("utf8"))
+        with np.load(a.out, allow_pickle=False) as d:
+            arrays = {k: d[k] for k in d.files if k != "meta" and not k.startswith("rg_")}
+            meta = json.loads(bytes(d["meta"]).decode("utf8"))
         meta.pop("regional", None)
         meta["sources"] = {k: v for k, v in meta["sources"].items() if k != "regional_rail"}
         _add_regional(arrays, meta)

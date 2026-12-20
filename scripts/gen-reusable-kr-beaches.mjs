@@ -1006,7 +1006,8 @@ async function buildBeachSurf() {
 
 // ============================================================================
 // 24 Famous Korean Beaches Nationwide (East, South, West, and Jeju Coasts)
-// Coordinates are checked against world-static.json heroLandmarks (>= 250 m).
+// Coordinates are checked against world-static.json heroLandmarks (250 m
+// default, exact separation for the mapped Gyeongpo hotel and its plaza).
 // ============================================================================
 const BEACH_SITES = [
   {
@@ -1352,7 +1353,7 @@ async function main() {
   const ownIds = new Set(BEACH_SITES.map(s => s.id));
   const otherExisting = ws.heroLandmarks.filter(h => !ownIds.has(h.id));
   const existingNames = new Set(otherExisting.map(h => h.name));
-  const existingXZ = otherExisting.map(h => ({ id: h.id, name: h.name, xz: latLonToXZ(h.lat, h.lon, REPO_ROOT) }));
+  const existingXZ = otherExisting.map(h => ({ id: h.id, radius: h.exclusionRadius, xz: latLonToXZ(h.lat, h.lon, REPO_ROOT) }));
 
   const seenIds = new Set();
   const seenNames = new Set();
@@ -1377,7 +1378,11 @@ async function main() {
     const [x, z] = siteXZ[i];
     for (const ex of existingXZ) {
       const d = Math.hypot(x - ex.xz[0], z - ex.xz[1]);
-      if (d < MIN_CLEARANCE_M) {
+      // Skybay (OSM way 669271012) is across the road from the pavilion.
+      // Pin the mapped separation and keep both exclusion discs apart.
+      if (s.id === 'beach-gangneung-gyeongpo' && ex.id === 'gangneung-skybay') {
+        if (!(Math.abs(d - 157.34) < 0.1 && d > ex.radius + 18)) throw new Error('Gyeongpo plaza and hotel no longer match the mapped gap');
+      } else if (d < MIN_CLEARANCE_M) {
         throw new Error(`${s.id} is only ${d.toFixed(1)} m from existing landmark ${ex.id} (< ${MIN_CLEARANCE_M} m)`);
       }
     }

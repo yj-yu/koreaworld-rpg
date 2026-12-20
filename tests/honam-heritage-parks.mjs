@@ -1,7 +1,10 @@
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Raycaster, Vector3 } from 'three';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateBytes } from 'gltf-validator';
 import { inspectGlb, checkGlbStats, checkManifestDoc } from '../public/contribute/asset-checks.mjs';
+import { verifyGlbBuffer } from '../scripts/lib/glb-watermark.mjs';
 import { hasAiPunct } from '../scripts/lib/ai-punct.mjs';
 
 const PRE_INTEGRATION = process.argv.includes('--pre-integration');
@@ -81,6 +84,27 @@ for (const entry of batch.landmarks) {
   assert.equal(report.issues.numWarnings, 0, `${id}: gltf-validator warnings`);
 
   const st = inspectGlb(glbBuf);
+  if (id === 'gochang-dolmen-park') {
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(glbBuf).buffer, '');
+    scene.updateMatrixWorld(true);
+    const watermark = verifyGlbBuffer(glbBuf);
+    const registry = JSON.parse(readFileSync('data/asset-watermark-registry.json', 'utf8'));
+    assert.ok(watermark.passed, 'missing Gochang project credit');
+    assert.equal(registry.assets.find(a => a.path === meta.glb)?.sha256, watermark.sha256);
+    assert.ok(meta.coll.length >= 6);
+    assert.equal(st.drawCalls, 2);
+    for (const [i,[left,right,back,front,top]] of meta.coll.slice(0,6).entries()) {
+      const x=(left+right)/2, z=(back+front)/2;
+      const point = new Vector3(x,top+1,z);
+      const down = new Raycaster(point,new Vector3(0,-1,0));
+      const [crown] = down.intersectObject(scene,true);
+      assert.ok(crown && Math.abs(crown.point.y-top)<.32, 'cap height at exhibit '+i);
+      const height = [.98, .87, .74, .42, .43, .37][i];
+      const up = new Raycaster(new Vector3(x,height,z),new Vector3(0,1,0));
+      const [under] = up.intersectObject(scene,true);
+      assert.ok(under && under.point.y<crown.point.y-.82, 'open chamber under cap '+i);
+    }
+  }
   const glbChk = checkGlbStats(st, 'landmark', meta.glb);
   assert.deepEqual(glbChk.errors, [], `${id}: checkGlbStats errors: ${glbChk.errors.join('; ')}`);
   const spanX = st.max[0] - st.min[0];

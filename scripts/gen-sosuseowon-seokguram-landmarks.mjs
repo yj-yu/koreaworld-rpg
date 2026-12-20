@@ -1,524 +1,291 @@
-// 경북 유네스코 세계유산 대표 문화유산 랜드마크 2종 (영주 소수서원 강학당, 경주 석굴암 석굴 전실).
-// 영주 소수서원 강학당: 경북 영주시, 사적 제55호, 유네스코 세계유산 한국의 서원, 폭 약 15m x 10m, 높이 약 8.2m (낮은 화강암 장대석 기단과 전면 돌계단, 소박한 백골집 정면 4칸 측면 3칸 자연 소나무 기둥, 중앙 개방 대청마루와 좌우 백회벽 온돌방 및 한지 창호, 소수서원 사액 현판, 곡선이 유려한 팔작 기와지붕과 은은한 야간 등불 조명).
-// 경주 석굴암 석굴 전실: 경북 경주시 토함산, 국보 제24호, 유네스코 세계유산, 폭 약 18m x 16m, 높이 약 10.6m (계단식 화강암 석축 기단과 넓은 전면 돌계단 및 석난간, 뒤편 화강암 호석 위에 솟은 둥근 잔디 봉분, 전면 붉은 기둥 3칸 목조 전실과 격자 유리목조 출입문, 단청 공포, 팔작 기와지붕과 경건한 야간 석굴 전실 조명).
-// 치수, 외벽 비례, 공포, 창호, 봉분 곡률과 야간 조명은 공개 문화재 정보에 맞춘 추정(est, approxFacade, approxDims).
-import { Document, NodeIO } from '@gltf-transform/core';
-import { Color, Vector3 } from 'three';
+// Original geometry from Wikimedia Commons reference views Seokguram_sukwangjeon.jpg,
+// 정면에서 바라본 경주 석굴암 석굴.jpg, 소수서원 강학당.jpg and Sosuseowon.jpg.
+// No embedded photographs. Estimated dimensions, paint, site orientation and evening light.
+import { NodeIO } from '@gltf-transform/core';
+import { weld } from '@gltf-transform/functions';
+import { createHeritageBuilder, exportHeritageGlb, addBox, addQuad, addStrut, addPolyFrustum, addBlob } from './lib/heritage-park-kit.mjs';
+import { PNG } from 'pngjs';
+import { finishStone } from './lib/stone-grain.mjs';
 
-function triNormal(a, b, c) {
-  const ab = new Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-  const ac = new Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
-  const n = ab.cross(ac);
-  const len = n.length();
-  return len > 1e-6 ? [n.x / len, n.y / len, n.z / len] : [0, 1, 0];
-}
+const red=0x8e3428, dark=0x50281d, pine=0x33674e, jade=0x579375, gold=0xe9ac59;
+const gray=0xb7afa1, pale=0xd4ccbb, shadow=0x665e51, paper=0xe6e3d4;
+const tile=0x404348, ridge=0x626469, signs=[-1,1];
 
-async function exportBuckets(buckets, names, emissive, outPath, matOpts = {}) {
-  const doc = new Document();
-  const buffer = doc.createBuffer();
-  const scene = doc.createScene();
-  for (const [lit, faces] of buckets.entries()) {
-    if (!faces.length) continue;
-    const pos = [], norm = [], color = [], idx = [];
-    for (const [pts, n, c] of faces) {
-      const k = pos.length / 3;
-      const fn = n || triNormal(pts[0], pts[1], pts[2]);
-      for (const q of pts) {
-        pos.push(...q);
-        norm.push(...fn);
-        color.push(...c);
+for(const grotto of [true,false]){
+  const id=grotto?'gyeongju-seokguram':'yeongju-sosuseowon';
+  const b=createHeritageBuilder({emissive:grotto?[.052,.028,.014]:[.16,.098,.053]});
+  const box=(x,y,z,w,h,d,c,k=0)=>addBox(b,x-w/2,x+w/2,y,y+h,z-d/2,z+d/2,c,k,{bottom:true});
+  const beam=(p,q,r,c)=>addStrut(b,p,q,r,c);
+  const drum=(x,y,z,r,t,h,c,n=12)=>addPolyFrustum(b,{cx:x,cz:z,y0:y,y1:y+h,r0:r,r1:t,sides:n,hex:c,capBot:true});
+  const panel=(x,y,z,w,h,c,k=0)=>addQuad(b,[x-w/2,y,z],[x+w/2,y,z],[x+w/2,y+h,z],[x-w/2,y+h,z],c,k);
+  const floor=grotto?.86:1.08, base=floor-.29, head=floor+(grotto?3.02:2.64);
+  const X=grotto?4.95:5.6, Z=grotto?1.87:3.45, cz=grotto?2.28:0;
+  const front=cz+Z, rear=cz-Z, width=X+1.28, depth=Z+1.25;
+  const columns=grotto?[-X,-1.65,1.65,X]:[-X,-2.8,0,2.8,X];
+  // The downhill edge needs a skirt over the mountain DEM, beneath the dressed coping.
+  const foot=X+.75, toe=front+.76;
+  box(0,grotto?-4:-1,cz,foot*2,grotto?4:1,2*(Z+.72),0x908879);
+  for(let side of signs){
+    for(let i=0;i<10;i++)box(foot*((i+.5)/5-1),0,cz+side*(Z+.55),foot/5-.012,base-.13,.34,i%3?gray:0xaba394);
+  }
+  box(0,.002,cz,foot*2-.12,base-.135,2*(Z+.44),gray);
+  box(0,base-.13,cz,foot*2+.08,.13,2*(Z+.76),pale);
+  const tread=grotto?.31:.38, count=grotto?19:5;
+  for(let i=0;i<count;i++){
+    const bottom=grotto?-4.45:-1;
+    box(grotto?0:2.8,bottom,toe+tread*(i+.5),grotto?7.3:1.6,base-bottom-(i+1)*(grotto?.22:.17),tread,i%2?gray:pale);
+  }
+  for(let i=0;i<23;i++)box(0,base+.09,cz+Z*(2*(i+.5)/23-1),X*2+.15,.2,2*Z/23-.007,i%3?0x865034:0x70422d);
+  for(const s of signs)box(0,base+.07,cz+s*Z,2*X+.25,.218,.19,red);
+  // The school has one enclosed end bay. Its open sliding doors wrap the veranda.
+  function door(x,z,w,turn=false){
+    const part=(a,y,t,d,h,c)=>box(x+(turn?t:a),floor+y,z+(turn?a:t),turn?.045:d,h,turn?d:.045,c);
+    part(0,.018,0,w,head-floor-.02,pine);
+    part(0,.51,.031,w-.105,head-floor-.62,paper);
+    for(let j=0;j<6;j++)part((j-2.5)*w/6,.07,.04,.018,.38,jade);
+    part(0,.485,.057,w,.042,red);
+    part(-w*.32,1,.064,.048,.124,0x39332e);
+  }
+  if(!grotto){
+    box(-4.18,floor,0,2.7,head-floor,5.8,0x93503b);
+    for(const s of signs){
+      box(-4.19,floor+.32,s*2.94,2.01,1.61,.15,dark);
+      box(-4.19,floor+.41,s*3.04,1.81,1.44,.08,0x23473b,2);
+      for(let i=-8;i<=8;i++)box(-4.19+i*.103,floor+.4,s*3.10,.023,1.46,.04,jade);
+      for(let i=0;i<10;i++)box(-4.19,floor+.43+i*.153,s*3.115,1.83,.024,.034,pine);
+      for(let i=0;i<3;i++)for(const edge of signs){
+        door(-1.4+2.8*i+edge*.94,s*2.84,.81);
+        if(s>0)door(4.94,2.04*(i-1)+edge*.67,.61,true);
       }
-      if (pts.length === 3) {
-        idx.push(k, k + 1, k + 2);
-      } else {
-        idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      const stairs=s<0?1:6;
+      for(let j=0;j<stairs;j++)box(s*(6.62+j*.36),-1,.98,.36,1+.79-.21*(j+1),1.42,gray);
+    }
+    for(const s of signs)box(s*X,base+.05,0,.2,.24,2*Z,red);
+  }else{
+    // Earth above the rotunda stops behind the timber vestibule.
+    const mound=-5.73;
+    drum(0,-2.4,mound,5.53,5.5,4,0x93897a,32);
+    for(let i=0;i<13;i++){
+      const a=i*Math.PI/26,d=(i+1)*Math.PI/26;
+      addPolyFrustum(b,{cz:mound,y0:1.6+9*Math.sin(a),y1:1.6+9*Math.sin(d),
+        r0:5.5*Math.cos(a),r1:i===12?0:5.5*Math.cos(d),sides:32,
+        hex:i<4?0x577446:i<9?0x668051:0x738e56,capTop:false,capBot:false});
+    }
+    box(0,floor,-.06,X*2,head-floor,.19,0x342a21);
+    for(const s of signs){
+      box(s*(X-.06),floor,cz,.11,head-floor,2*Z,0xd38d47);
+      for(let j=0;j<12;j++)box(s*X,floor+1.42,rear+j*.3,.06,1.57,.07,red);
+      box(s*X,floor+1.36,cz,.122,.13,2*Z,red);
+      box(s*2.61,floor,.56,2.77,head-floor,.44,shadow);
+      for(let j=0;j<5;j++)box(s*1.38,floor+j*.57,.946,.49,.564,.55,j%2?gray:0xaea18c);
+    }
+    for(const x of [-3.3,0,3.3])for(const s of signs)door(x+s*1.077,front-.13,.92);
+    // Seen through the portal only. Shape the neck, chest and shoulders
+    // with elliptical sections instead of stretching a sphere into the torso.
+    const stone=0xc7af89;
+    const oval=(x,y,z,rx,ry,rz,c=stone,sub=1)=>addBlob(b,{x,y:y+floor,z,rx,ry,rz,hex:c,shadeHex:c,sunHex:c,jit:0,sub,flattenBottom:1,skyBias:0});
+    const line=(a,d,r,c)=>beam([a[0],a[1]+floor,a[2]],[d[0],d[1]+floor,d[2]],r,c);
+    drum(0,floor,.62,.91,.91,.12,shadow);
+    drum(0,floor+.12,.62,.84,.69,.09,gray);
+    drum(0,floor+.21,.62,.63,.63,.31,0x98836a);
+    drum(0,floor+.52,.62,.64,.91,.1,gray);
+    drum(0,floor+.62,.62,.91,.91,.062,stone);
+    for(let k=-2;k<=2;k++){
+      const a=k*.59;
+      drum(.62*Math.sin(a),floor+.21,.62+.62*Math.cos(a),.035,.034,.31,pale,6);
+    }
+    const sections=[[.81,.38,.29],[1.06,.355,.28],[1.36,.406,.31],[1.57,.468,.27],[1.68,.402,.235],[1.765,.148,.154],[1.9,.15,.15]];
+    const pt=([y,w,d],k)=>[w*Math.sin(k*Math.PI/8),floor+y,.69+d*Math.cos(k*Math.PI/8)];
+    for(let i=1;i<sections.length;i++)for(let k=0;k<16;k++){
+      const a=sections[i-1],d=sections[i];
+      addQuad(b,pt(a,k),pt(a,k+1),pt(d,k+1),pt(d,k),stone);
+    }
+    for(const s of signs){
+      oval(s*.335,.835,.82,.473,.162,.34,stone,2);
+      oval(s*.43,1.343,.71,.128,.323,.155);
+      oval(s*.211,2.026,.685,.046,.146,.071);
+    }
+    oval(0,2.054,.695,.226,.278,.232,0xdac39e,2);
+    oval(0,2.222,.666,.24,.174,.223,0xa99272);
+    oval(0,2.389,.669,.071,.054,.089);
+    for(const s of signs){
+      oval(.088*s,2.045,.895,.065,.018,.024,0xbd9e78);
+      line([s*.032,2.05,.923],[s*.092,2.039,.92],.008,shadow);
+      line([s*.092,2.039,.92],[s*.143,2.057,.896],.008,shadow);
+      line([s*.029,2.094,.925],[s*.111,2.114,.892],.012,0x947753);
+      line([s*.111,2.114,.892],[s*.162,2.098,.852],.009,0x947753);
+    }
+    oval(0,2.01,.921,.028,.072,.032);
+    oval(0,1.963,.928,.045,.026,.036);
+    oval(0,1.91,.9,.064,.01,.013,0x745741);
+    oval(0,1.894,.895,.054,.013,.01);
+    oval(-.445,1.123,.89,.101,.139,.227);
+    oval(-.45,.913,1.134,.077,.162,.055);
+    oval(.295,1.104,.856,.219,.119,.158);
+    oval(.121,1.035,1.002,.177,.054,.092);
+    for(let k=0;k<4;k++)line([-.49+k*.026,.868,1.166],[-.5+k*.03,.736,1.149],.014,stone);
+    for(let k=0;k<4;k++){
+      const fold=t=>[t,1.215+.06*k+.69*(t+.24)**2,.704+.309*Math.sqrt(1-(t/.433)**2)];
+      for(let j=-4;j<3;j++)line(fold(j*.082),fold((j+1)*.082),.015,0xab926c);
+    }
+    // Incised nimbus and a pair of round stone jambs frame the statue.
+    panel(0,floor+.55,.047,2.38,2.44,0x503e2d,2);
+    for(let k=0;k<32;k++){
+      const halo=j=>[.493*Math.cos(j*Math.PI/16),2.089+.493*Math.sin(j*Math.PI/16),.151];
+      line(halo(k),halo(k+1),.039,0xba9861);
+    }
+    for(const s of signs){
+      drum(s*1.074,floor,1.43,.17,.17,2.47,gray);
+      for(const y of [.11,1.14,2.25])drum(s*1.074,floor+y,1.43,.208,.206,.136,pale);
+      box(s*1.084,floor+2.391,1.43,.5,.32,.47,gray);
+    }
+    for(let i=-8;i<8;i++){
+      const arch=k=>[k*.14,2.873-.246*(k/8)**2,1.41];
+      line(arch(i),arch(i+1),.166,pale);
+    }
+  }
+  // Stone shoes, tapered round posts, interlocking bracket arms and painted end grain.
+  for(const x of columns)for(const z of [rear,front,...(Math.abs(x)===X?[cz-Z/3,cz+Z/3]:[])]){
+    drum(x,base,z,.27,.222,.25,gray);
+    drum(x,base+.25,z,.192,.158,head-base-.24,red);
+    for(let j=0;j<3;j++){
+      box(x,head+.185*j,z,.37+.315*j,.175,.38+.282*j,j===1?red:pine);
+      for(const s of signs)box(x+s*(.123+.151*j),head+.185*j+.033,z,.071,.105,.41+.28*j,jade);
+    }
+  }
+  for(const s of signs){
+    for(let k=0;k<4;k++){
+      const y=head-.077+k*.13,c=[red,pine,red,jade][k];
+      box(0,y,cz+s*Z,2*X+.35,.129,.28,c);
+      box(s*X,y,cz,.28,.129,2*Z,c);
+    }
+    for(let i=-12;i<=12;i++){
+      const x=i*X/13;
+      panel(x,head+.082,cz+s*Z+s*.146,.21,.075,gold);
+    }
+  }
+  box(0,head+.45,cz,2*X+.55,.22,2*Z+.55,dark);
+  // The grotto has full gable ends. The lecture hall's hip slopes terminate
+  // below the raised gables. Trace tile seams down the swept surface.
+  const eave=head+.91, peak=grotto?7.38:7.78, span=grotto?width:4.34;
+  const slope=(x,t)=>eave+.62*(x/width)**4+(peak-eave+.195*(x/span)**2-.62*(x/width)**4)*(1-t)**1.55;
+  const length=t=>span+(width-span)*Math.max(0,(t-.5)*2);
+  const lower=(p,d)=>[p[0],p[1]-d,p[2]];
+  for(const s of signs){
+    // Close the soffit between the ceiling and the upturned eaves.
+    for(let j=-12;j<12;j++){
+      const lip=k=>[width*k/12,slope(width*k/12,1)-.235,cz+s*depth];
+      const inner=k=>[(X+.25)*k/12,head+.59,cz+s*(Z+.25)];
+      addQuad(b,lip(j),lip(j+1),inner(j+1),inner(j),0x265541);
+    }
+    const sideY=slope(width,1)-.2;
+    addQuad(b,[s*width,sideY,cz-depth],[s*width,sideY,cz+depth],
+      [s*(X+.25),head+.59,cz+Z+.25],[s*(X+.25),head+.59,cz-Z-.25],pine);
+    for(let i=-10;i<=10;i++){
+      beam([s*width,sideY-.05,cz+i*depth/10],[s*(X+.23),head+.51,cz+i*(Z+.23)/10],.065,jade);
+    }
+    const point=(u,t)=>[u*length(t),slope(u*length(t),t),cz+s*t*depth];
+    for(let i=-12;i<12;i++){
+      for(let k=0;k<6;k++){
+        const a=point(i/12,k/6),d=point((i+1)/12,k/6),e=point((i+1)/12,(k+1)/6),f=point(i/12,(k+1)/6);
+        addQuad(b,a,d,e,f,i%3?tile:0x44494d);
+        if(k===5){
+          addQuad(b,f,e,lower(e,.235),lower(f,.235),0x9d8e78);
+          addQuad(b,lower(f,.235),lower(e,.235),lower(d,.19),lower(a,.19),pine);
+        }
       }
     }
-    const attr = (array, type = 'VEC3') => doc.createAccessor().setBuffer(buffer).setType(type).setArray(array);
-    const mat = doc.createMaterial()
-      .setRoughnessFactor(lit ? 0.30 : (matOpts.rough ?? 0.72))
-      .setMetallicFactor(lit ? 0.05 : (matOpts.metal ?? 0.05))
-      .setDoubleSided(true);
-    if (lit) mat.setEmissiveFactor(emissive);
-    const IndexArr = pos.length / 3 > 65535 ? Uint32Array : Uint16Array;
-    const prim = doc.createPrimitive().setMaterial(mat).setIndices(attr(new IndexArr(idx), 'SCALAR'));
-    for (const [k, a] of Object.entries({ POSITION: pos, NORMAL: norm, COLOR_0: color })) {
-      prim.setAttribute(k, attr(new Float32Array(a)));
-    }
-    scene.addChild(doc.createNode(names[lit]).setMesh(doc.createMesh().addPrimitive(prim)));
-  }
-  await new NodeIO().write(outPath, doc);
-}
-
-function addBox(buckets, x0, x1, y0, y1, z0, z1, hex, lit = 0) {
-  const c = new Color(hex).toArray();
-  const q = (a, b, d, e) => buckets[lit].push([[a, b, d, e], null, c]);
-  q([x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [x1, y0, z1]);
-  q([x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z0]);
-  q([x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [x1, y0, z0]);
-  q([x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]);
-  q([x0, y1, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1]);
-}
-
-function addPillar(buckets, x0, x1, y0, y1, z0, z1, hex, lit = 0) {
-  const c = new Color(hex).toArray();
-  const q = (a, b, d, e) => buckets[lit].push([[a, b, d, e], null, c]);
-  q([x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [x1, y0, z1]);
-  q([x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z0]);
-  q([x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [x1, y0, z0]);
-  q([x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]);
-}
-
-function addStrut(buckets, p0, p1, r, hex, lit = 0) {
-  const c = new Color(hex).toArray();
-  const dir = new Vector3(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]);
-  const len = dir.length();
-  if (len < 1e-4) return;
-  dir.divideScalar(len);
-  const up = Math.abs(dir.y) > 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
-  const u = new Vector3().crossVectors(dir, up).normalize().multiplyScalar(r);
-  const v = new Vector3().crossVectors(dir, u).normalize().multiplyScalar(r);
-  const ring = (p, s) => [
-    [p[0] + u.x * s, p[1] + u.y * s, p[2] + u.z * s],
-    [p[0] + v.x * s, p[1] + v.y * s, p[2] + v.z * s],
-    [p[0] - u.x * s, p[1] - u.y * s, p[2] - u.z * s],
-    [p[0] - v.x * s, p[1] - v.y * s, p[2] - v.z * s],
-  ];
-  const a = ring(p0, 1), b = ring(p1, 1);
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4;
-    buckets[lit].push([[a[i], b[i], b[j], a[j]], null, c]);
-  }
-}
-
-// 팔작 기와지붕 생성기 (지붕 곡선, 합각면, 내림마루, 추녀마루, 용마루, 처마 막새 및 야간 처마 조명)
-function addPaljakRoof(buckets, {
-  cx = 0, cz = 0, eaveX, eaveZ, ridgeX, eaveH, ridgeH, topH,
-  eaveLift = 0.56, ridgeLift = 0.20, xSegs = 4, zSegs = 3,
-  gableSplit = 0.44, glowHex = '#f5d48a', addGlow = true,
-  gableHex = '#dfd9cb',
-}) {
-  const pushQuad = (a, b, c, d, hex, lit = 0) => {
-    buckets[lit].push([[a, b, c, d], null, new Color(hex).toArray()]);
-  };
-  const roofY = (lx, lzAbs) => {
-    const uz = Math.min(1, lzAbs / eaveZ);
-    const ux = Math.min(1, Math.abs(lx) / eaveX);
-    const rh = ridgeH + ridgeLift * Math.pow(Math.min(1, Math.abs(lx) / ridgeX), 2);
-    const eh = eaveH + eaveLift * ux * ux;
-    const slope = Math.pow(1 - uz, 1.44);
-    return eh + (rh - eh) * slope;
-  };
-
-  for (let iz = 0; iz < zSegs; iz++) {
-    const t0 = iz / zSegs;
-    const t1 = (iz + 1) / zSegs;
-    const z0 = t0 * eaveZ;
-    const z1 = t1 * eaveZ;
-    const halfSpan = t => (t < gableSplit ? ridgeX : ridgeX + ((t - gableSplit) / (1 - gableSplit)) * (eaveX - ridgeX));
-    const hs0 = halfSpan(t0);
-    const hs1 = halfSpan(t1);
-    for (let ix = 0; ix < xSegs; ix++) {
-      const u0 = -1 + (ix / xSegs) * 2;
-      const u1 = -1 + ((ix + 1) / xSegs) * 2;
-      const x00 = u0 * hs0, x10 = u1 * hs0;
-      const x01 = u0 * hs1, x11 = u1 * hs1;
-      const y00 = roofY(x00, z0), y10 = roofY(x10, z0);
-      const y01 = roofY(x01, z1), y11 = roofY(x11, z1);
-      const tileHex = (ix + iz) % 2 === 0 ? '#343a42' : '#3e454e';
-      pushQuad([cx + x01, y01, cz + z1], [cx + x00, y00, cz + z0], [cx + x10, y10, cz + z0], [cx + x11, y11, cz + z1], tileHex, 0);
-      pushQuad([cx + x11, y11, cz - z1], [cx + x10, y10, cz - z0], [cx + x00, y00, cz - z0], [cx + x01, y01, cz - z1], tileHex, 0);
-    }
-  }
-
-  const sideZ0 = gableSplit * eaveZ;
-  for (const sx of [-1, 1]) {
-    const x0 = sx * ridgeX;
-    const x1 = sx * eaveX;
-    for (let j = 0; j < 2; j++) {
-      const v0 = -1 + (j / 2) * 2;
-      const v1 = -1 + ((j + 1) / 2) * 2;
-      const z00 = v0 * sideZ0, z10 = v1 * sideZ0;
-      const z01 = v0 * eaveZ, z11 = v1 * eaveZ;
-      const y0 = roofY(x0, sideZ0);
-      const y1 = roofY(x1, eaveZ);
-      const tileHex = j % 2 === 0 ? '#363c44' : '#404750';
-      if (sx > 0) {
-        pushQuad([cx + x1, y1, cz + z01], [cx + x0, y0, cz + z00], [cx + x0, y0, cz + z10], [cx + x1, y1, cz + z11], tileHex, 0);
-      } else {
-        pushQuad([cx + x1, y1, cz + z11], [cx + x0, y0, cz + z10], [cx + x0, y0, cz + z00], [cx + x1, y1, cz + z01], tileHex, 0);
+    for(let i=-23;i<=23;i++){
+      for(let j=0;j<6;j++){
+        const a=point(i/23,j/6),d=point(i/23,(j+1)/6);
+        const raised=p=>[p[0],p[1]+.046,p[2]];
+        const cap=p=>[p[0]-.062,p[1],p[2]];
+        const edge=p=>[p[0]+.062,p[1],p[2]];
+        addQuad(b,cap(a),cap(d),raised(d),raised(a),ridge);
+        addQuad(b,raised(a),raised(d),edge(d),edge(a),0x50545a);
+      }
+      const t=point(i/23,1);
+      beam(lower(t,.07),[t[0],t[1]-.07,t[2]+s*.061],.109,tile);
+      if(i%2===0){
+        beam(lower(t,.3),lower(point(i/23,.66),.45),.094,i%4?pine:jade);
+        beam(lower(t,.3),[t[0],t[1]-.30,t[2]+s*.042],.054,gold);
       }
     }
-    const gx = sx * ridgeX;
-    const yPeak = roofY(gx, 0);
-    const yShoulder = roofY(gx, sideZ0);
-    const gablePts = sx > 0
-      ? [[cx + gx, yShoulder, cz - sideZ0], [cx + gx, yPeak, cz], [cx + gx, yShoulder, cz + sideZ0]]
-      : [[cx + gx, yShoulder, cz + sideZ0], [cx + gx, yPeak, cz], [cx + gx, yShoulder, cz - sideZ0]];
-    buckets[0].push([gablePts, null, new Color(gableHex).toArray()]);
-    addStrut(buckets, [cx + gx, yPeak, cz], [cx + gx, yShoulder, cz + sideZ0], 0.12, '#272c33', 0);
-    addStrut(buckets, [cx + gx, yPeak, cz], [cx + gx, yShoulder, cz - sideZ0], 0.12, '#272c33', 0);
-    addStrut(buckets, [cx + gx, yShoulder, cz + sideZ0], [cx + sx * eaveX, roofY(sx * eaveX, eaveZ), cz + eaveZ], 0.14, '#252a30', 0);
-    addStrut(buckets, [cx + gx, yShoulder, cz - sideZ0], [cx + sx * eaveX, roofY(sx * eaveX, eaveZ), cz - eaveZ], 0.14, '#252a30', 0);
-  }
-
-  for (let ix = 0; ix < xSegs; ix++) {
-    const lx0 = -eaveX + (ix / xSegs) * (eaveX * 2);
-    const lx1 = -eaveX + ((ix + 1) / xSegs) * (eaveX * 2);
-    const y0 = roofY(lx0, eaveZ), y1 = roofY(lx1, eaveZ);
-    pushQuad([cx + lx0, y0 - 0.24, cz + eaveZ], [cx + lx0, y0, cz + eaveZ], [cx + lx1, y1, cz + eaveZ], [cx + lx1, y1 - 0.24, cz + eaveZ], '#dad5ca', 0);
-    pushQuad([cx + lx1, y1 - 0.24, cz - eaveZ], [cx + lx1, y1, cz - eaveZ], [cx + lx0, y0, cz - eaveZ], [cx + lx0, y0 - 0.24, cz - eaveZ], '#cec9be', 0);
-    if (addGlow) {
-      pushQuad([cx + lx0, y0 - 0.40, cz + eaveZ - 0.24], [cx + lx0, y0 - 0.22, cz + eaveZ - 0.24], [cx + lx1, y1 - 0.22, cz + eaveZ - 0.24], [cx + lx1, y1 - 0.40, cz + eaveZ - 0.24], glowHex, 1);
-      pushQuad([cx + lx1, y1 - 0.40, cz - eaveZ + 0.24], [cx + lx1, y1 - 0.22, cz - eaveZ + 0.24], [cx + lx0, y0 - 0.22, cz - eaveZ + 0.24], [cx + lx0, y0 - 0.40, cz - eaveZ + 0.24], glowHex, 1);
+    for(let j=0;j<6;j++){
+      const t=j/6,u=(j+1)/6;
+      if(grotto||j<3){
+        const a=point(1,t),d=point(1,u);
+        for(const side of signs){
+          const x=side*span;
+          addQuad(b,[x,a[1],a[2]],[x,d[1],d[2]],[x,head+.47,d[2]],[x,head+.47,a[2]],red);
+          beam([x,a[1]+.04,a[2]],[x,d[1]+.04,d[2]],.127,tile);
+        }
+      }
+    }
+    if(!grotto){
+      const hip=(u,t)=>[s*length(t),slope(length(t),t),cz+u*t*depth];
+      for(let k=3;k<6;k++){
+        const t=k/6,d=(k+1)/6;
+        addQuad(b,hip(-1,t),hip(1,t),hip(1,d),hip(-1,d),tile);
+        for(let i=-19;i<=19;i++){
+          const a=hip(i/19,t),e=hip(i/19,d);
+          addQuad(b,[a[0],a[1],a[2]-.06],[e[0],e[1],e[2]-.06],lower(e,-.06),lower(a,-.06),ridge);
+        }
+        for(const v of signs)beam(hip(v,t),hip(v,d),.151,tile);
+      }
+      addQuad(b,hip(-1,1),hip(1,1),lower(hip(1,1),.22),lower(hip(-1,1),.22),pine);
     }
   }
-  for (const sx of [-1, 1]) {
-    const ye = roofY(sx * eaveX, eaveZ);
-    if (sx > 0) {
-      pushQuad([cx + eaveX, ye - 0.24, cz + eaveZ], [cx + eaveX, ye, cz + eaveZ], [cx + eaveX, ye, cz - eaveZ], [cx + eaveX, ye - 0.24, cz - eaveZ], '#d4cfc4', 0);
-      if (addGlow) pushQuad([cx + eaveX - 0.24, ye - 0.40, cz + eaveZ - 0.26], [cx + eaveX - 0.24, ye - 0.22, cz + eaveZ - 0.26], [cx + eaveX - 0.24, ye - 0.22, cz - eaveZ + 0.26], [cx + eaveX - 0.24, ye - 0.40, cz - eaveZ + 0.26], glowHex, 1);
-    } else {
-      pushQuad([cx - eaveX, ye - 0.24, cz - eaveZ], [cx - eaveX, ye, cz - eaveZ], [cx - eaveX, ye, cz + eaveZ], [cx - eaveX, ye - 0.24, cz + eaveZ], '#d4cfc4', 0);
-      if (addGlow) pushQuad([cx - eaveX + 0.24, ye - 0.40, cz - eaveZ + 0.26], [cx - eaveX + 0.24, ye - 0.22, cz - eaveZ + 0.26], [cx - eaveX + 0.24, ye - 0.22, cz + eaveZ - 0.26], [cx - eaveX + 0.24, ye - 0.40, cz + eaveZ - 0.26], glowHex, 1);
+  for(let j=-8;j<8;j++){
+    const spine=i=>[span*i/8,slope(span*i/8,0)+.078,cz];
+    beam(spine(j),spine(j+1),.15,tile);
+  }
+  const outPath='public/models/heroes/'+id+'.glb';
+  const stats=await exportHeritageGlb(b,{prefix:id,outPath});
+  const io=new NodeIO(),doc=await io.read(outPath);
+
+  const prim=doc.getRoot().listMeshes()[0].listPrimitives()[0];
+  const pos=prim.getAttribute('POSITION'),normal=prim.getAttribute('NORMAL'),color=prim.getAttribute('COLOR_0');
+  // Each polygon has its own constant paint colour. Keep a row of
+  // progressively brighter samples per colour to retain the dancheong at dusk.
+  const palette=new Map(),png=new PNG({width:64,height:128});
+  const uv=doc.createAccessor().setBuffer(doc.getRoot().listBuffers()[0]).setType('VEC2').setArray(new Float32Array(2*pos.getCount()));
+  for(let i=0;i<pos.getCount();i++){
+    const [x,y,z]=pos.getElement(i,[]),rgb=color.getElement(i,[]);
+    const key=rgb.map(v=>Math.round(v*64)).join(',');
+    if(!palette.has(key)){
+      const row=palette.size;
+      if(row>=128) throw Error('Night palette overflow');
+      palette.set(key,row);
+      for(let u=0;u<64;u++){
+        const paint=rgb.map(v=>Math.round(255*(v*u/63)**.4545));
+        png.data.set([...paint,255],4*(64*row+u));
+      }
+    }
+    const [,ny,nz]=normal.getElement(i,[]);
+    const indirect=grotto && Math.abs(x)<1.24 && z>.05 && z<1.7?.91:y>eave-.19?.057:y<base?.09:.34+.38*Math.exp(-((Math.abs(x)-1.6)**2)/3);
+    const wash=indirect*(z<rear && !grotto?.39:1)*Math.max(.26,.69+.26*ny+.19*nz);
+    uv.setElement(i,[(.5+63*wash)/64,(palette.get(key)+.5)/128]);
+  }
+  prim.setAttribute('TEXCOORD_0',uv);
+  const tex=doc.createTexture('Eave and doorway wash').setImage(PNG.sync.write(png)).setMimeType('image/png');
+  const mat=prim.getMaterial().setEmissiveTexture(tex).setEmissiveFactor([.46,.335,.208]);
+  mat.getEmissiveTextureInfo().setMinFilter(9729);
+  finishStone(doc);
+  const grain=prim.getAttribute('TEXCOORD_1');
+  for(let i=0;i<pos.getCount();i++){
+    const [x,y,z]=pos.getElement(i,[]);
+    if(y>base+.02 && y<eave-.18 && z>rear-.8){
+      // The paper and painted timber do not share the masonry's flecks.
+      grain.setElement(i,[.501,.501]);
     }
   }
-
-  for (let i = 0; i < 2; i++) {
-    const lx0 = -ridgeX + (i / 2) * (ridgeX * 2);
-    const lx1 = -ridgeX + ((i + 1) / 2) * (ridgeX * 2);
-    addStrut(buckets, [cx + lx0, roofY(lx0, 0), cz], [cx + lx1, roofY(lx1, 0), cz], 0.16, '#262b32', 0);
+  uv.setArray(Uint16Array.from(uv.getArray(),v=>Math.round(v*65535))).setNormalized(true);
+  for(const mesh of doc.getRoot().listMeshes()){
+    const rgb=mesh.listPrimitives()[0].getAttribute('COLOR_0');
+    rgb.setArray(Uint8Array.from(rgb.getArray(),v=>Math.round(v*255))).setNormalized(true);
   }
-  for (const sx of [-1, 1]) {
-    const lx = sx * (ridgeX - 0.08);
-    const base = roofY(lx, 0);
-    addBox(buckets, cx + lx - 0.16, cx + lx + 0.16, base, topH, cz - 0.12, cz + 0.12, '#363b42', 0);
-  }
+  await doc.transform(weld());
+  await io.write(outPath,doc);
+  console.log(id,stats);
 }
-
-// 정다각형 기둥/절두체 생성기 (석굴암 둥근 잔디 봉분 및 호석 표현)
-function addPolyFrustum(buckets, {
-  cx = 0, cz = 0, y0, y1, r0, r1, sides = 12,
-  hex, altHex = null, lit = 0, capTop = true, capBot = false,
-  angleOff = 0,
-}) {
-  const c0 = new Color(hex).toArray();
-  const c1 = altHex ? new Color(altHex).toArray() : c0;
-  const ring = (y, r) => {
-    const pts = [];
-    for (let i = 0; i < sides; i++) {
-      const a = angleOff + (i / sides) * Math.PI * 2;
-      pts.push([cx + Math.cos(a) * r, y, cz + Math.sin(a) * r]);
-    }
-    return pts;
-  };
-  const bot = ring(y0, r0);
-  const top = ring(y1, r1);
-  for (let i = 0; i < sides; i++) {
-    const j = (i + 1) % sides;
-    const col = i % 2 === 0 ? c0 : c1;
-    buckets[lit].push([[bot[i], top[i], top[j], bot[j]], null, col]);
-  }
-  if (capTop && r1 > 1e-4) {
-    const center = [cx, y1, cz];
-    for (let i = 0; i < sides; i++) {
-      const j = (i + 1) % sides;
-      buckets[lit].push([[center, top[j], top[i]], [0, 1, 0], c0]);
-    }
-  }
-  if (capBot && r0 > 1e-4) {
-    const center = [cx, y0, cz];
-    for (let i = 0; i < sides; i++) {
-      const j = (i + 1) % sides;
-      buckets[lit].push([[center, bot[i], bot[j]], [0, -1, 0], c0]);
-    }
-  }
-}
-
-// 1. 영주 소수서원 강학당 (사적 제55호, 폭 15m x 10m, 높이 8.2m, 최초 사액서원 명륜당/강학당)
-async function buildSosuseowon() {
-  const buckets = [[], []];
-  const pushQuad = (a, b, c, d, hex, lit = 0) => {
-    buckets[lit].push([[a, b, c, d], null, new Color(hex).toArray()]);
-  };
-
-  // 1) 낮은 화강암 장대석 기단과 전면 돌계단 (y: 0.0 ~ 0.94m)
-  addBox(buckets, -6.55, 6.55, 0.0, 0.42, -4.15, 4.15, '#9d978c', 0);
-  addBox(buckets, -6.30, 6.30, 0.42, 0.80, -3.90, 3.90, '#b3ada1', 0);
-  addBox(buckets, -6.42, 6.42, 0.80, 0.94, -4.02, 4.02, '#c8c2b6', 0);
-
-  // 전면(+Z) 중앙 돌계단 (3단)과 소맷돌
-  const stairHW = 1.65;
-  for (let s = 0; s < 3; s++) {
-    const y0 = (s / 3) * 0.92;
-    const y1 = ((s + 1) / 3) * 0.92;
-    const z0 = 3.92 + (2 - s) * 0.30;
-    const z1 = 3.92 + (3 - s) * 0.30;
-    addBox(buckets, -stairHW, stairHW, y0, y1, z0, z1, s % 2 === 0 ? '#c3bdb1' : '#b2aca0', 0);
-  }
-  for (const sx of [-1, 1]) {
-    const x0 = sx * stairHW;
-    const x1 = sx * (stairHW + 0.24);
-    addBox(buckets, Math.min(x0, x1), Math.max(x0, x1), 0.0, 0.84, 3.92, 4.82, '#a49e92', 0);
-  }
-
-  // 기단 전면/측면 은은한 야간 서원 경관 조명 띠
-  pushQuad([-5.8, 0.62, 3.96], [-5.8, 0.76, 3.96], [-2.2, 0.76, 3.96], [-2.2, 0.62, 3.96], '#f3d28b', 1);
-  pushQuad([2.2, 0.62, 3.96], [2.2, 0.76, 3.96], [5.8, 0.76, 3.96], [5.8, 0.62, 3.96], '#f3d28b', 1);
-
-  // 2) 정면 4칸 측면 3칸 백골집 목조 구조: 자연 화강암 초석, 단청 없는 자연 소나무 기둥 (y: 0.94 ~ 4.18m)
-  const colXs = [-5.70, -2.85, 0.0, 2.85, 5.70];
-  const colZs = [-3.30, -1.10, 1.10, 3.30];
-
-  // 대청마루 및 좌우 온돌방 하부 목조 툇마루 데크 (y: 0.94 ~ 1.38m)
-  addBox(buckets, -5.82, 5.82, 0.94, 1.38, -3.42, 3.42, '#8b6a4b', 0);
-  // 중앙 대청마루 우물마루 상판
-  addBox(buckets, -2.85, 2.85, 1.38, 1.44, -3.28, 3.28, '#9d7a58', 0);
-
-  // 좌우 백회벽 온돌방(동재/서재 협실) 본체 (x: -5.62..-2.86, +2.86..+5.62)
-  addBox(buckets, -5.62, -2.86, 1.38, 4.16, -3.22, 3.16, '#ebe5d8', 0);
-  addBox(buckets, 2.86, 5.62, 1.38, 4.16, -3.22, 3.16, '#ebe5d8', 0);
-
-  // 중앙 개방 대청마루 후면 백회벽과 목조 판벽 (z: -3.26..-3.02)
-  addBox(buckets, -2.86, 2.86, 1.38, 4.16, -3.26, -3.02, '#e6dfd1', 0);
-  // 중앙 대청마루 상부 천장 반자 및 대들보
-  addBox(buckets, -2.86, 2.86, 3.96, 4.18, -3.22, 3.22, '#795a3f', 0);
-
-  // 외곽 자연 화강암 초석 및 자연 소나무 기둥 (4x3칸 외곽 + 중앙 마루 내부 기둥)
-  for (let ix = 0; ix < colXs.length; ix++) {
-    for (let iz = 0; iz < colZs.length; iz++) {
-      const isPerimeter = ix === 0 || ix === colXs.length - 1 || iz === 0 || iz === colZs.length - 1;
-      if (!isPerimeter) continue;
-      const cx = colXs[ix], cz = colZs[iz];
-      addBox(buckets, cx - 0.25, cx + 0.25, 0.94, 1.24, cz - 0.25, cz + 0.25, '#bdb7ab', 0);
-      addPillar(buckets, cx - 0.16, cx + 0.16, 1.22, 4.16, cz - 0.16, cz + 0.16, '#846346');
-    }
-  }
-
-  // 3) 좌우 온돌방 한지 격자 창호(창호문) 및 중앙 개방 마루 후면 창호 + 야간 은은한 등불 발광
-  // 좌우 협실 전면 창호
-  for (const [x0, x1] of [[-5.32, -3.18], [3.18, 5.32]]) {
-    const xm = (x0 + x1) * 0.5;
-    pushQuad([x0, 1.72, 3.20], [x0, 3.54, 3.20], [x1, 3.54, 3.20], [x1, 1.72, 3.20], '#f4d998', 1);
-    // 창호 목조 테두리 및 세로/가로 격자 문살
-    pushQuad([xm - 0.04, 1.70, 3.23], [xm - 0.04, 3.56, 3.23], [xm + 0.04, 3.56, 3.23], [xm + 0.04, 1.70, 3.23], '#5c412c', 0);
-    pushQuad([x0, 2.58, 3.23], [x0, 2.66, 3.23], [x1, 2.66, 3.23], [x1, 2.58, 3.23], '#5c412c', 0);
-    pushQuad([x0, 2.12, 3.23], [x0, 2.18, 3.23], [x1, 2.18, 3.23], [x1, 2.12, 3.23], '#6c4f37', 0);
-    pushQuad([x0, 3.06, 3.23], [x0, 3.12, 3.23], [x1, 3.12, 3.23], [x1, 3.06, 3.23], '#6c4f37', 0);
-    // 후면 창호
-    pushQuad([x1, 2.08, -3.26], [x1, 3.46, -3.26], [x0, 3.46, -3.26], [x0, 2.08, -3.26], '#e9ca86', 1);
-    pushQuad([xm + 0.04, 2.06, -3.29], [xm + 0.04, 3.48, -3.29], [xm - 0.04, 3.48, -3.29], [xm - 0.04, 2.06, -3.29], '#5c412c', 0);
-  }
-  // 좌우 측면 창호
-  pushQuad([5.66, 2.12, 0.88], [5.66, 3.48, 0.88], [5.66, 3.48, -0.88], [5.66, 2.12, -0.88], '#edd08e', 1);
-  pushQuad([5.69, 2.12, 0.04], [5.69, 3.48, 0.04], [5.69, 3.48, -0.04], [5.69, 2.12, -0.04], '#5c412c', 0);
-  pushQuad([-5.66, 2.12, -0.88], [-5.66, 3.48, -0.88], [-5.66, 3.48, 0.88], [-5.66, 2.12, 0.88], '#edd08e', 1);
-  pushQuad([-5.69, 2.12, -0.04], [-5.69, 3.48, -0.04], [-5.69, 3.48, 0.04], [-5.69, 2.12, 0.04], '#5c412c', 0);
-
-  // 중앙 개방 대청마루 후면 판문 및 은은한 등불 발광
-  for (const [x0, x1] of [[-2.45, -0.35], [0.35, 2.45]]) {
-    pushQuad([x0, 1.66, -2.99], [x0, 3.46, -2.99], [x1, 3.46, -2.99], [x1, 1.66, -2.99], '#f5d996', 1);
-    const xm = (x0 + x1) * 0.5;
-    pushQuad([xm - 0.04, 1.66, -2.96], [xm - 0.04, 3.46, -2.96], [xm + 0.04, 3.46, -2.96], [xm + 0.04, 1.66, -2.96], '#5e432d', 0);
-  }
-  // 대청마루 처마 아래 걸린 은은한 전통 사각 등불 2개
-  for (const lx of [-1.42, 1.42]) {
-    addBox(buckets, lx - 0.14, lx + 0.14, 3.32, 3.74, 2.55, 2.83, '#fae09e', 1);
-    addBox(buckets, lx - 0.17, lx + 0.17, 3.74, 3.82, 2.52, 2.86, '#4c3524', 0);
-  }
-
-  // 4) 소수서원 사액 현판 (전면 중앙 상인방 아래 걸린 명종 하사 현판)
-  addBox(buckets, -1.16, 1.16, 3.44, 4.02, 3.36, 3.48, '#2f2219', 0);
-  pushQuad([-1.02, 3.54, 3.50], [-1.02, 3.92, 3.50], [1.02, 3.92, 3.50], [1.02, 3.54, 3.50], '#e7dac0', 0);
-  pushQuad([-0.82, 3.66, 3.52], [-0.82, 3.80, 3.52], [0.82, 3.80, 3.52], [0.82, 3.66, 3.52], '#382a1e', 0);
-
-  // 5) 단청 없는 자연 소나무 창방, 익공 보머리, 처마 도리 (y: 4.08 ~ 4.56m)
-  addBox(buckets, -5.96, 5.96, 4.08, 4.28, -3.56, 3.56, '#7b5c41', 0);
-  for (const cx of colXs) {
-    addPillar(buckets, cx - 0.18, cx + 0.18, 4.26, 4.46, 3.44, 3.88, '#6a4e36');
-    addPillar(buckets, cx - 0.18, cx + 0.18, 4.26, 4.46, -3.88, -3.44, '#6a4e36');
-  }
-  addBox(buckets, -6.26, 6.26, 4.42, 4.58, -3.86, 3.86, '#624630', 0);
-
-  // 6) 곡선이 유려한 팔작 기와지붕 (폭 15.0m x 10.0m, 높이 8.20m)
-  addPaljakRoof(buckets, {
-    eaveX: 7.50,
-    eaveZ: 5.00,
-    ridgeX: 4.15,
-    eaveH: 4.52,
-    ridgeH: 7.74,
-    topH: 8.20,
-    eaveLift: 0.56,
-    ridgeLift: 0.20,
-    xSegs: 4,
-    zSegs: 3,
-    glowHex: '#f5d690',
-    gableHex: '#e6dfd2',
-  });
-
-  await exportBuckets(
-    buckets,
-    ['YeongjuSosuseowon_panel', 'YeongjuSosuseowon_glow'],
-    [0.68, 0.54, 0.28],
-    'public/models/heroes/yeongju-sosuseowon.glb',
-    { rough: 0.72, metal: 0.04 }
-  );
-  console.log('Generated public/models/heroes/yeongju-sosuseowon.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
-}
-
-// 2. 경주 석굴암 석굴 전실 (국보 제24호, 폭 18m x 16m, 높이 10.6m, 통일신라 석굴 사원, 화강암 석축 기단과 계단, 잔디 봉분, 목조 전실)
-async function buildSeokguram() {
-  const buckets = [[], []];
-  const pushQuad = (a, b, c, d, hex, lit = 0) => {
-    buckets[lit].push([[a, b, c, d], null, new Color(hex).toArray()]);
-  };
-
-  // 1) 계단식 화강암 석축 기단 및 넓은 전면 돌계단, 석난간 (y: 0.0 ~ 2.15m)
-  // 하단 석축 기단 (폭 17.6m x 깊이 13.0m)
-  addBox(buckets, -8.80, 8.80, 0.0, 1.15, -7.80, 5.20, '#999387', 0);
-  // 상단 화강암 테라스 (폭 16.0m x 깊이 11.8m)
-  addBox(buckets, -8.00, 8.00, 1.15, 2.00, -7.20, 4.60, '#b0aa9e', 0);
-  // 테라스 갑석
-  addBox(buckets, -8.14, 8.14, 2.00, 2.15, -7.32, 4.72, '#c8c2b6', 0);
-
-  // 전면(+Z) 넓은 화강암 돌계단 (6단, z: 4.60 ~ 7.60)
-  const stairHW = 2.45;
-  for (let s = 0; s < 6; s++) {
-    const y0 = (s / 6) * 2.14;
-    const y1 = ((s + 1) / 6) * 2.14;
-    const z0 = 4.60 + (5 - s) * 0.50;
-    const z1 = 4.60 + (6 - s) * 0.50;
-    addBox(buckets, -stairHW, stairHW, y0, y1, z0, z1, s % 2 === 0 ? '#c3bdb1' : '#b2aca0', 0);
-  }
-  // 돌계단 좌우 소맷돌(난간석)
-  for (const sx of [-1, 1]) {
-    const x0 = sx * stairHW;
-    const x1 = sx * (stairHW + 0.34);
-    addBox(buckets, Math.min(x0, x1), Math.max(x0, x1), 0.0, 2.05, 4.60, 7.60, '#a49e92', 0);
-  }
-
-  // 상단 테라스 전면 화강암 석난간 (좌우 동자석 기둥 + 난간 상부 돌대)
-  for (const [rx0, rx1] of [[-7.80, -2.85], [2.85, 7.80]]) {
-    addBox(buckets, rx0, rx1, 2.74, 2.94, 4.38, 4.62, '#c5bfb3', 0);
-    for (let k = 0; k < 3; k++) {
-      const px = rx0 + 0.25 + (k / 2) * (rx1 - rx0 - 0.50);
-      addPillar(buckets, px - 0.15, px + 0.15, 2.15, 2.76, 4.36, 4.64, '#b4aea2');
-    }
-  }
-
-  // 기단 전면 은은한 야간 문화재 경관 조명 띠
-  pushQuad([-7.2, 1.56, 4.66], [-7.2, 1.76, 4.66], [-3.1, 1.76, 4.66], [-3.1, 1.56, 4.66], '#f3d184', 1);
-  pushQuad([3.1, 1.56, 4.66], [3.1, 1.76, 4.66], [7.2, 1.76, 4.66], [7.2, 1.56, 4.66], '#f3d184', 1);
-
-  // 2) 뒤편 원형 화강암 석굴을 감싸는 둥근 잔디 봉분과 화강암 호석 (cz = -2.2, y: 2.15 ~ 10.60m)
-  const domeZ = -2.20;
-  // 하부 화강암 호석 (원형 석축 테두리)
-  addPolyFrustum(buckets, {
-    cx: 0, cz: domeZ, y0: 2.15, y1: 3.35, r0: 6.20, r1: 5.95, sides: 12,
-    hex: '#a59f93', altHex: '#9c968a', capTop: true,
-  });
-  // 다단 반구형 잔디 봉분 (부드러운 곡률의 6단 절두체)
-  const domeRings = [
-    { y0: 3.35, y1: 4.85, r0: 5.88, r1: 5.50, hex: '#4f6c42', altHex: '#48643c' },
-    { y0: 4.85, y1: 6.35, r0: 5.50, r1: 4.85, hex: '#577449', altHex: '#506c43' },
-    { y0: 6.35, y1: 7.75, r0: 4.85, r1: 3.92, hex: '#5e7b4f', altHex: '#567348' },
-    { y0: 7.75, y1: 8.95, r0: 3.92, r1: 2.75, hex: '#638053', altHex: '#5b784c' },
-    { y0: 8.95, y1: 9.85, r0: 2.75, r1: 1.48, hex: '#688557', altHex: '#607d50' },
-    { y0: 9.85, y1: 10.42, r0: 1.48, r1: 0.45, hex: '#6d8a5c', altHex: '#658255' },
-  ];
-  for (let i = 0; i < domeRings.length; i++) {
-    const r = domeRings[i];
-    addPolyFrustum(buckets, {
-      cx: 0, cz: domeZ,
-      y0: r.y0, y1: r.y1, r0: r.r0, r1: r.r1, sides: 12,
-      hex: r.hex, altHex: r.altHex, capTop: i === domeRings.length - 1,
-    });
-  }
-  // 봉분 정상 화강암 덮개돌 (topH = 10.60m)
-  addPolyFrustum(buckets, {
-    cx: 0, cz: domeZ, y0: 10.40, y1: 10.60, r0: 0.46, r1: 0.34, sides: 8,
-    hex: '#a9a397', altHex: '#9e988c', capTop: true,
-  });
-
-  // 3) 전면 3칸 목조 전실 (석굴 출입 보호각, z: 0.40 ~ 3.90, y: 2.15 ~ 5.85m)
-  const colXs = [-4.05, -1.35, 1.35, 4.05];
-  const colZs = [0.45, 2.15, 3.85];
-
-  // 목조 전실 본체 백회벽 및 내부 석굴 연결 통로벽
-  addBox(buckets, -3.96, 3.96, 2.15, 5.18, 0.55, 3.74, '#e5dfd2', 0);
-  addBox(buckets, -4.16, 4.16, 2.15, 2.38, 0.38, 3.94, '#7a5238', 0);
-
-  // 화강암 초석 및 붉은 기둥 (전실 외곽)
-  for (let ix = 0; ix < colXs.length; ix++) {
-    for (let iz = 0; iz < colZs.length; iz++) {
-      const isPerimeter = ix === 0 || ix === colXs.length - 1 || iz === 0 || iz === colZs.length - 1;
-      if (!isPerimeter) continue;
-      const cx = colXs[ix], cz = colZs[iz];
-      addBox(buckets, cx - 0.26, cx + 0.26, 2.15, 2.44, cz - 0.26, cz + 0.26, '#c3bdb1', 0);
-      addPillar(buckets, cx - 0.18, cx + 0.18, 2.42, 5.14, cz - 0.18, cz + 0.18, '#8d3629');
-    }
-  }
-
-  // 전면 3칸 격자 유리목조 출입문과 경건한 야간 석굴 내부 발광
-  for (let i = 0; i < 3; i++) {
-    const x0 = colXs[i] + 0.24;
-    const x1 = colXs[i + 1] - 0.24;
-    const xm = (x0 + x1) * 0.5;
-    const yLo = 2.46;
-    const yHi = 4.78;
-    const ym = (yLo + yHi) * 0.5;
-    // 중앙 출입 포털과 좌우 격자창의 따뜻한 경건 발광
-    pushQuad([x0, yLo, 3.79], [x0, yHi, 3.79], [x1, yHi, 3.79], [x1, yLo, 3.79], i === 1 ? '#fae09a' : '#edd086', 1);
-    // 목조 격자 문틀 및 세로/가로 문살
-    pushQuad([xm - 0.05, yLo - 0.02, 3.83], [xm - 0.05, yHi + 0.02, 3.83], [xm + 0.05, yHi + 0.02, 3.83], [xm + 0.05, yLo - 0.02, 3.83], '#4f2f20', 0);
-    pushQuad([x0, yLo + 0.52, 3.83], [x0, yLo + 0.60, 3.83], [x1, yLo + 0.60, 3.83], [x1, yLo + 0.52, 3.83], '#4f2f20', 0);
-    pushQuad([x0, ym - 0.04, 3.83], [x0, ym + 0.04, 3.83], [x1, ym + 0.04, 3.83], [x1, ym - 0.04, 3.83], '#7a3527', 0);
-    pushQuad([x0, ym + 0.62, 3.83], [x0, ym + 0.68, 3.83], [x1, ym + 0.68, 3.83], [x1, ym + 0.62, 3.83], '#4f2f20', 0);
-  }
-  // 전실 좌우 측면 격자창
-  pushQuad([4.01, 2.95, 2.95], [4.01, 4.45, 2.95], [4.01, 4.45, 1.35], [4.01, 2.95, 1.35], '#e9c880', 1);
-  pushQuad([4.04, 2.95, 2.19], [4.04, 4.45, 2.19], [4.04, 4.45, 2.11], [4.04, 2.95, 2.11], '#4f2f20', 0);
-  pushQuad([-4.01, 2.95, 1.35], [-4.01, 4.45, 1.35], [-4.01, 4.45, 2.95], [-4.01, 2.95, 2.95], '#e9c880', 1);
-  pushQuad([-4.04, 2.95, 2.11], [-4.04, 4.45, 2.11], [-4.04, 4.45, 2.19], [-4.04, 2.95, 2.19], '#4f2f20', 0);
-
-  // 단청 공포 띠 (붉은 창방, 청록 평방, 주심포/주간포 공포, 도리)
-  addBox(buckets, -4.32, 4.32, 5.06, 5.26, 0.25, 4.08, '#8c3528', 0);
-  addBox(buckets, -4.52, 4.52, 5.26, 5.44, 0.10, 4.24, '#3e6e5a', 0);
-  const bracketXs = [-4.05, -2.70, -1.35, 0.0, 1.35, 2.70, 4.05];
-  for (let i = 0; i < bracketXs.length; i++) {
-    const bx = bracketXs[i];
-    const hex = i % 2 === 0 ? '#47745e' : '#9c3d2d';
-    addPillar(buckets, bx - 0.20, bx + 0.20, 5.42, 5.74, 3.92, 4.40, hex);
-  }
-  addBox(buckets, -4.76, 4.76, 5.72, 5.90, -0.04, 4.48, '#5d3b28', 0);
-
-  // 4) 목조 전실 팔작 기와지붕 (cz = 2.15, 폭 11.5m x 깊이 6.1m, 지붕 마루 높이 8.75m)
-  addPaljakRoof(buckets, {
-    cx: 0,
-    cz: 2.15,
-    eaveX: 5.75,
-    eaveZ: 3.05,
-    ridgeX: 2.95,
-    eaveH: 5.82,
-    ridgeH: 8.32,
-    topH: 8.75,
-    eaveLift: 0.50,
-    ridgeLift: 0.18,
-    xSegs: 4,
-    zSegs: 3,
-    glowHex: '#f6d488',
-    gableHex: '#e1dbd0',
-  });
-
-  await exportBuckets(
-    buckets,
-    ['GyeongjuSeokguram_panel', 'GyeongjuSeokguram_glow'],
-    [0.72, 0.56, 0.28],
-    'public/models/heroes/gyeongju-seokguram.glb',
-    { rough: 0.72, metal: 0.05 }
-  );
-  console.log('Generated public/models/heroes/gyeongju-seokguram.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
-}
-
-await buildSosuseowon();
-await buildSeokguram();

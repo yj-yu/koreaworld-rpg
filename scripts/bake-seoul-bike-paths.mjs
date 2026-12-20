@@ -9,6 +9,7 @@
 //   node scripts/bake-seoul-bike-paths.mjs --check  -> 다시 구워 비교
 import fs from 'node:fs';
 import path from 'node:path';
+import { joinBikePaths } from './lib/join-bike-paths.mjs';
 import { decodeChunk, decodeTerrainTile } from '../src/chunk-decode.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -18,15 +19,35 @@ const S = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/hangang-water.
 // 한강 물에서 WATER_R m 안, 강 방향과 이루는 각의 코사인 COS 넘게, 잇는 끝점 거리 JOIN m, 남기는 길 MIN_PATH m
 const WATER_R = 220, COS = 0.8, JOIN = 1.5, MIN_PATH = 300;
 
-// 가장 가까운 중심선 점: 거리, 반폭, 접선
-function spineAt(x, z) {
-  let best = { d: Infinity };
-  for (let i = 1; i < S.length; i++) {
-    const [ax, az, aw] = S[i - 1], [bx, bz, bw] = S[i], dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (d < best.d) { const l = Math.sqrt(L); best = { d, hw: (aw + (bw - aw) * t) / 2, tx: dx / l, tz: dz / l }; }
+// A cell's centre is at most half a diagonal from any query in it.
+// An edge farther than the nearest one by a whole diagonal cannot win
+// anywhere in the cell. Retain survey order for ties at bends.
+const SPINE_CELL = 400, localEdges = new Map();
+const spine = S.slice(1).map(([bx, bz, bw], i) => {
+  const [ax, az, aw] = S[i], dx = bx - ax, dz = bz - az;
+  return { ax, az, aw, bw, dx, dz, length2: dx * dx + dz * dz };
+}).filter(e => e.length2 > 0);
+function closest(x, z, edges) {
+  let d = Infinity, edge, fraction;
+  for (const e of edges) {
+    const u = x - e.ax, v = z - e.az;
+    const t = Math.max(0, Math.min(1, (u * e.dx + v * e.dz) / e.length2));
+    const dist = Math.hypot(u - e.dx * t, v - e.dz * t);
+    if (dist < d) { d = dist; edge = e; fraction = t; }
   }
-  return best;
+  const length = Math.sqrt(edge.length2);
+  return { d, hw: (edge.aw + (edge.bw - edge.aw) * fraction) / 2, tx: edge.dx / length, tz: edge.dz / length };
+}
+function spineAt(x, z) {
+  const i = Math.floor(x / SPINE_CELL), j = Math.floor(z / SPINE_CELL), k = i * 100003 + j;
+  let edges = localEdges.get(k);
+  if (!edges) {
+    const cx = (i + .5) * SPINE_CELL, cz = (j + .5) * SPINE_CELL;
+    const limit = closest(cx, cz, spine).d + Math.SQRT2 * SPINE_CELL + 1e-6;
+    edges = spine.filter(e => closest(cx, cz, [e]).d <= limit);
+    localEdges.set(k, edges);
+  }
+  return closest(x, z, edges);
 }
 // 한강 물 칸(격자 WCELL m로 묶음)
 const WCELL = 100, water = new Map();
@@ -34,7 +55,7 @@ function loadWater() {
   for (const f of fs.readdirSync(DIR).sort()) {
     const m = f.match(/^height_(-?\d+)_(-?\d+)\.bin$/); if (!m) continue;
     const q0 = spineAt(+m[1] * 1000 + 500, +m[2] * 1000 + 500); if (q0.d - q0.hw > 1200) continue;
-    let t; try { t = decodeTerrainTile(fs.readFileSync(path.join(DIR, f)), false); } catch { continue; }
+    const t = decodeTerrainTile(fs.readFileSync(path.join(DIR, f)), false);
     for (let j = t.halo; j < t.n - t.halo; j++) for (let i = t.halo; i < t.n - t.halo; i++) {
       if (t.cover[j * t.n + i] !== 3) continue;
       const x = t.x0 + i * t.cell, z = t.z0 + j * t.cell, q = spineAt(x, z); if (q.d > q.hw + 100) continue; // 한강 본류만 (샛강, 연못 뺌)
@@ -71,7 +92,7 @@ function bake() {
   for (const f of fs.readdirSync(DIR).sort()) {
     const m = f.match(/^c_(-?\d+)_(-?\d+)\.bin$/); if (!m) continue;
     const q = spineAt(+m[1] * 500 + 250, +m[2] * 500 + 250); if (q.d - q.hw > 600) continue;
-    try { chunks.push(decodeChunk(fs.readFileSync(path.join(DIR, f)))); } catch { /* 깨진 청크 건너뜀 */ }
+    chunks.push(decodeChunk(fs.readFileSync(path.join(DIR, f))));
   }
   for (const c of chunks) for (const r of c.roads) if (r.c <= 2 && !(r.flags & 1)) {
     const p = r.pts;
@@ -91,25 +112,7 @@ function bake() {
     }
   }
   // 2. 끝점이 JOIN m 안이고 방향이 이어지면 잇기 (한 번에 하나씩, 결정적 순서)
-  const r1 = v => Math.round(v * 10) / 10;
-  const end = (p, head) => head ? [p[0], p[1], p[0] - p[2], p[1] - p[3]] : [p.at(-2), p.at(-1), p.at(-2) - p.at(-4), p.at(-1) - p.at(-3)];
-  const rev = p => { const o = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };
-  let list = pieces.map(p => p.map(r1)), joined = true;
-  while (joined) {
-    joined = false;
-    outer: for (let a = 0; a < list.length; a++) for (let b = 0; b < list.length; b++) {
-      if (a === b) continue;
-      for (const [ra, rb] of [[false, false], [false, true], [true, false]]) {
-        const A = ra ? rev(list[a]) : list[a], B = rb ? rev(list[b]) : list[b];
-        const [ax, az, adx, adz] = end(A, false), [bx, bz, bdx, bdz] = end(B, true);
-        if (Math.hypot(ax - bx, az - bz) > JOIN) continue;
-        // A 끝의 나가는 방향과 B 머리의 들어오는 방향(-bd)이 60도 안
-        const la = Math.hypot(adx, adz) || 1, lb = Math.hypot(bdx, bdz) || 1;
-        if ((adx * -bdx + adz * -bdz) / la / lb < 0.5) continue;
-        list[a] = A.concat(B.slice(Math.hypot(ax - bx, az - bz) < 0.05 ? 2 : 0)); list.splice(b, 1); joined = true; break outer;
-      }
-    }
-  }
+  const list = joinBikePaths(pieces, JOIN);
   const len = p => { let L = 0; for (let i = 2; i < p.length; i += 2) L += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return L; };
   const paths = list.filter(p => len(p) >= MIN_PATH).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   return {

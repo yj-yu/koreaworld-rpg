@@ -244,13 +244,14 @@ export function create(capBuf, o = {}) {
   if (!koTables && !o.sync && typeof fetch !== 'undefined') getJ('../data/npc/ko-personas-tables.json').then(t => { if (t?.provinces) koTables = t; }, () => {});
   const koOf = (sido, sx, age, seed, ro) => (koTables && age >= 19 ? sampleKoPersona(koTables, { sido: sido || '서울', sex: sx, age, seed, employed: ro === ROLE.WORKER || ro === ROLE.SHOPKEEPER || ro === ROLE.NIGHT }) : null);
   function nsPerson(g, k, hour, pool, ans) {
-    const ro = Math.min(g.archetype >> 3, 5), a = NS_ACT[g.activity] ?? ACT.OUT, ak = ACTK[a], id = g.id * 64 + k, known = g.hx !== undefined, b = known && !k ? Math.min(g.age, 13) : -1, I = ident(id, ro, pool, b), { r, sx, sex, hsz, v } = I;
-    let name = I.name, age = I.age;
+    const ro = Math.min(g.archetype >> 3, 5), a = NS_ACT[g.activity] ?? ACT.OUT, ak = ACTK[a], id = g.id * 64 + k, known = g.hx !== undefined, b = known && !k ? Math.min(g.age, 13) : -1;
+    // Only the original agent owns the server card. Replicas have their own seeded identities.
+    const srvKp = !k && ans?.ko_persona;
+    const I = ident(id, ro, pool, b, srvKp), { r, sx, sex, age, hsz, v } = I;
+    const name = srvKp?.name || I.name;
     let [hd, [la, lo]] = known ? nsChunk(g.hx, g.hz) : nsChunk(g.x, g.z), [wd, [wla, wlo]] = known ? nsChunk(g.wx, g.wz) : [null, [la, lo]];
     if (ans) { hd = nsReg(ans.region, hd); if (known) wd = nsReg(ans.work_region, wd); }
-    const srvKp = ans?.ko_persona, kp = srvKp || koOf(hd?.sido || '서울', sx, age, r, ro);
-    if (srvKp?.name) name = srvKp.name;
-    if (srvKp?.age > 0) age = srvKp.age;
+    const kp = srvKp || koOf(hd?.sido || '서울', sx, age, r, ro);
     const hl = pl(hd), wl = pl(wd), away = wd && wl !== hl, h0 = Math.floor(hour), kid = ro === ROLE.CHILD || ro === ROLE.STUDENT;
     const job = srvKp?.ksic16 ? `${srvKp.ksic16} ${srvKp.ksco7}` : (!kid && kp?.employed ? kp.occupation : JOB[ro]);
     const row = (t0, t1, x) => [t0, t1, ACTK[x], x === ACT.HOME ? 'home' : x === ACT.OUT ? 'leisure' : x === ACT.TRANSIT ? 'shelter' : 'work', x === ACT.TRANSIT ? 1.3 : 1, x === ACT.HOME || x === ACT.WORK || x === ACT.SCHOOL ? 1 : 0, ACTK[x]];
@@ -272,12 +273,12 @@ export function create(capBuf, o = {}) {
     const kpHob = kp?.hobbies?.length ? kp.hobbies.join(' ') : '';
     const npc = Object.assign({}, v, {
       uuid: 'nsim:' + g.id + ':' + k, displayName: name, age, sex, occupation: job, districtShort: hd?.gu || v.districtShort, family_type: FT[Math.min(4, hsz - 1)],
-      ...(kpHob && !v.hobbies_and_interests ? { hobbies_and_interests: kpHob } : {}),
+      ...(kpHob && (srvKp || !v.hobbies_and_interests) ? { hobbies_and_interests: kpHob } : {}),
       ...(kp ? { koPersona: kp } : {}),
       persona: (known
         ? `${kid ? `${name} ${job}${ro === ROLE.CHILD ? '는' : '은'} ${hl || '이 동네'}에 사는 ${age}살입니다.` : `${name} 씨는 ${hl || '이 동네'}에 사는 ${age}세 ${job}입니다.`}${away && !talk ? ` ${nm(wd)}${kid ? ' 학교에 다닙니다.' : '에서 일합니다.'}` : ''}`
         : `${kid ? `${name} ${job}${ro === ROLE.CHILD ? '는' : '은'} ${age}살입니다.` : `${name} 씨는 ${age}세 ${job}입니다.`}${talk ? '' : ` 지금 ${hl || '이 동네'} 근처에 나와 있습니다.`}`) + talk,
-      plan, rel: [], sim: { agent: g.id, replica: k, role: ro, home: hl, work: known ? wl : '', nsim: true, estimated: !srvKp, ...(kp ? { ksco: kp.ksco || kp.ksco7 || '', register: kp.register || kp.speech_register || '', weatherElast: kp.weatherElast ?? kp.weather_shelter_elast, mpc: kp.mpc } : {}), ...(ans ? { server: ans } : {}), ...(g.path ? { at: [g.x, g.z], route: g.path } : {}) },
+      plan, rel: [], sim: { agent: g.id, replica: k, role: ro, home: hl, work: known ? wl : '', nsim: true, estimated: true, ...(kp ? { ksco: kp.ksco || kp.ksco7 || '', register: kp.register || kp.speech_register || '', weatherElast: kp.weatherElast ?? kp.weather_shelter_elast, mpc: kp.mpc } : {}), ...(ans ? { server: ans } : {}), ...(g.path ? { at: [g.x, g.z], route: g.path } : {}) },
       anchors: { ...(v.anchors || {}), home: { lat: la, lon: lo, label: `${hl} ${known ? '집' : '동네'}` }, work: { lat: wla, lon: wlo, label: away ? `${nm(wd)} ${kid ? '학교' : '일터'}` : `${hl} 동네` } },
     });
     const u = ((r >>> 8) % 1e4) / 1e4; let grp = 4; for (let j = 0, acc = 0; j < 5; j++) if ((acc += ROLE_GROUP[ro][j]) > u) { grp = j; break; }
@@ -393,8 +394,10 @@ export function create(capBuf, o = {}) {
   }
   // id와 역할에서 이름, 나이, 성별, 가구 크기, 말투를 빌릴 페르소나 v (결정적)
   // band >= 0: 서버 나이대(0 = 0-9세, 1 = 10-14세, ..., 13 = 70세 이상) 안에서 고른다 [NSIM]
-  function ident(id, ro, pool, band = -1) {
-    const r = mix(id, 2026), [a0, a1] = band < 0 ? AGE[ro] : band ? [band * 5 + 5, band < 13 ? band * 5 + 9 : 88] : [0, 9], age = a0 + (r % (a1 - a0 + 1)), sx = (r >>> 9) & 1, sex = sx ? '여자' : '남자';
+  function ident(id, ro, pool, band = -1, card) {
+    const r = mix(id, 2026), [a0, a1] = band < 0 ? AGE[ro] : band ? [band * 5 + 5, band < 13 ? band * 5 + 9 : 88] : [0, 9];
+    const age = Number.isInteger(card?.age) && card.age >= 0 ? card.age : a0 + (r % (a1 - a0 + 1));
+    const sx = card?.sex === '여자' ? 1 : card?.sex === '남자' ? 0 : (r >>> 9) & 1, sex = sx ? '여자' : '남자';
     const g1 = G1[sx ? 'f' : 'm'], g2 = G2[sx ? 'f' : 'm'], name = wpick(SUR, ((r >>> 11) % 1e4) / 1e4) + g1[(r >>> 3) % g1.length] + g2[(r >>> 17) % g2.length];
     const hsz = age < 20 ? 3 + ((r >>> 5) & 1) : wpick(HH, ((r >>> 13) % 1e3) / 1e3);
     const same = (pool || []).filter(p => p.sex === sex), v = (same.length ? same : pool || [])[(r >>> 4) % Math.max(1, (same.length ? same : pool || []).length)] || {};

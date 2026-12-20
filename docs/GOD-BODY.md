@@ -1,5 +1,7 @@
 # 신과 몸
 
+[한국어](#신과-몸) | [English](#english)
+
 플레이어는 시뮬레이션 바깥의 신이고, 세상을 만지려면 몸에 깃들어야 합니다 ([STORY.md](STORY.md)). 그래서 상태는 두 주인으로 나뉩니다. 신의 것은 몸을 바꿔도 따라오고, 몸의 것은 그 몸에 남습니다. 몸에 깃들면 그 사람의 관계, 집, 지갑, 피로를 그대로 이어받고, 떠나면 그 몸의 것은 그 몸에 남겨 둡니다.
 
 ## 몸은 둘 중 하나
@@ -22,9 +24,11 @@
 | 욕구, 기분 효과, 생활 능력, 행복 포인트와 특성, 인생 목표, 일기, 방 꾸미기 | 몸 | `seoulworld-rpg.life.v1` 전체 |
 | 지갑(돈) | 몸 | `seoulworld.quests.v1`의 `won` |
 | 깃들어 일한 임금 중 다음 월급날 실수령에서 뺄 몫 | 몸 | `seoulworld-rpg.wage.v1` (12차, `public/npc/life-pay.js`) |
+| 지출 기록 | 몸 | `seoulworld-rpg.spend.v1` |
 | 연락처, 함께 사는 가족, 메시지, 집, 전화번호 | 몸 | `seoulworld-rpg.phone.v1`의 `ct fam msgs unread home num` |
 | 수배 단계 | 몸 (저장 안 함) | 몸을 바꾸면 풀린다 |
 | 시민이 이 몸에 대해 가진 호감, 대화, 함께한 기억 | 몸 | `seoulsim.nim.key.mem` |
+| 시민과의 만남, 소식, 외출 기억 | 몸 | `seoulsim.nim.key.citizen-memory` |
 | 낯익음(여러 번 마주친 시민) | 몸 | `seoulsim.nim.key.seen` |
 | 말벗 기록(외로운 시민의 단골) | 몸 | `seoulworld-rpg.psy.v1` |
 | 이 몸이 시민에게 한 일(도움, 다툼)과 동네 평판 | 몸 | `seoulsim.nim.key.deed`, `seoulsim.nim.key.rep` |
@@ -35,9 +39,11 @@
 
 `body.switchTo(id, n)` 하나만 몸을 바꿉니다 (지금은 `public/npc/npc-ui.js`의 `liveAs`가 부릅니다).
 
-1. `koop:body-save` 이벤트: 메모리에 몸 상태를 들고 있는 모듈(생활, 폰, 퀘스트, 시민 기억)이 바로 저장합니다.
-2. 지금 저장 키들의 몸 몫을 떠나는 몸 칸에 넣고, 들어가는 몸 칸을 저장 키들에 풉니다. 지금 몸의 값은 저장 키에만 있고 몸 칸은 비워 둡니다 (같은 값을 두 곳에 두지 않습니다).
-3. `koop:body {id, prev, n, fresh, away}` 이벤트: 모듈들이 저장 키에서 다시 읽습니다. 아직 불러오지 않은 모듈은 나중에 불러올 때 저장 키를 읽으므로 따로 할 일이 없습니다.
+1. 생활, 폰, 퀘스트, 시민 기억은 몸을 바꾸기 전에 `koop:body-save`를 받고 바로 저장합니다. 저장에 실패한 모듈은 `preventDefault()`로 전환을 중단합니다. 시민 기억 자동 저장이 실패하면 다음 저장 때 다시 시도합니다.
+2. 이어하기 정보를 바꾸고 떠나는 몸의 상태를 그 몸의 칸에 넣습니다. 들어오는 몸의 상태는 저장 키에 풀고 칸은 비웁니다. 몸 목록은 마지막에 씁니다. 쓰기 중 오류가 나면 성공한 순서의 반대로 이어하기 정보까지 복구합니다. 먼저 저장에 성공한 진도는 원래 몸의 것입니다.
+3. 성공했을 때만 `koop:body`로 `id`, `prev`, `n`, `fresh`, `away`를 보냅니다. 실행 중인 모듈은 바뀐 상태를 다시 읽고, 나중에 시작하는 모듈은 그때 읽습니다.
+
+이 복구는 실패 후에도 저장소에 접근할 수 있을 때 작동합니다. 브라우저는 여러 키의 쓰기를 한꺼번에 보장하지 않습니다. 쓰는 도중 탭이 닫히는 경우까지 복구하지는 못합니다.
 
 ## 처음 깃드는 시민 몸
 
@@ -49,14 +55,15 @@
 - 집 안의 가족: 그 시각에 집에 있을 가족(출근, 등교 시간에는 나가 있음, 부모가 나이 들었으면 하루 종일 집)이 거리 시민과 같은 NPC 모델로 집 안에 있습니다. `npc.js`의 `guests`가 거리 시민의 인스턴스 메시에 가족을 함께 그리고, 집 안 화면을 그릴 때만 그 메시를 실내 장면으로 옮깁니다 (새 메시, 새 draw call 없음). 나이와 성별은 호칭과 이 몸의 나이에서 추정합니다. 가족은 가구를 돌아 걸으며 소파와 의자를 옮겨 앉고 부엌(냉장고, 싱크대, 가스레인지)에 다녀옵니다. 밥을 지으면 식탁으로 모이고, 함께 먹으면 식탁에 온 가족 수만큼 친구 욕구가 더 찹니다(👪 가족과 한 끼). E로 말을 걸면 그 시각다운 한마디("왔어? 밥 먹자")를 하고 친구 욕구가 찹니다(5분에 한 번). 가족이 앉은 자리에는 앉을 수 없습니다.
 - 집 앞 길 (`public/home/famout.js`): 가족 시민은 집에 있는 시간대(일과에서 1분 단위로 읽음)가 끝나면 다음 일과 장소 쪽으로 집을 나서고, 시작에 맞춰 돌아옵니다. 깃든 몸이 집 300m 안에 있으면 그 길을 `nav.js` 칸 길 찾기로 집에서 200m까지 직접 걷게 하고(게임 시계 1시간이 90초라 단순화), 그동안과 집에 있는 동안은 거리 시민 체계가 그 사람을 따로 세우지 않습니다(`npc.hide`). 집 안(home.js)도 같은 일과를 읽어서, 길 위나 회사에 있는 사람은 집 안에 없습니다. 마주치면 "다녀올게!", "다녀왔습니다!" 같은 한마디와 함께 친구 욕구가 조금 찹니다.
 - 원래 알던 친구, 동료, 이웃의 문자도 그 사이다운 말로 옵니다.
-- 지갑: 한 달 돈의 흐름(`monthOf`)에서. 실수령 월급은 2024 임금근로 일자리 연령대 월평균(국가데이터처, 2026-02 발표)의 0.85, 생활비는 그 69%(2024 가계동향 평균소비성향)와 가구 생활비 중 이 사람 몫 가운데 작은 값입니다. 가구 생활비는 가구원 수로 늘고(2024 전체 가구 월 289만 원, 2023 1인 가구 163만 원에 맞춘 규모 탄력 0.65), 몫은 혼자 1, 부모와 사는 40세 미만 0.25, 그 밖 0.85입니다. 배우자가 있으면 맞벌이인지 정합니다(`spouseOf`): 유배우 가구 맞벌이 비율(국가데이터처 지역별고용조사 2024 하반기 30대 61.5%, 40대 59.2%, 50대 58.0%, 2025 하반기 전체 48.6%, 29세 이하와 60세 이상은 발표 기사에 없어 추정 50%, 33%)을 시민마다 고정된 운으로 뽑고, 맞벌이면 배우자는 같은 연령대 평균 임금의 0.8을 벌며 생활비는 두 사람 벌이 비율로 나눕니다. 외벌이면 버는 쪽이 거의 다 내고, 이 몸이 벌지 않는 쪽이면 배우자가 벌고 이 몸은 용돈만큼 씁니다. 외벌이 가구의 배우자는 낮에도 집에 있습니다. 나의 생활 창의 나 탭에 한 달 실수령, 이 몸이 내는 생활비, 저축, 맞벌이 여부가 나옵니다. 나머지는 저축입니다. 지갑 시작값은 월급날(25일, 추정)에서 며칠 지났는지에 따라 이번 달 생활비가 남은 만큼입니다. 소득 없는 사람은 용돈, 연금 수준. 모두 추정입니다.
+- 지갑은 `monthOf`의 한 달 수입과 지출로 추정합니다. 일하는 시민은 모형 임금이나 연령, 성별, 지역, 업종에 따른 추정 임금에서 보험료와 세금을 뺍니다. 가구원 수, 배우자 소득, 지역 물가, 계절 광열비로 이 사람이 낼 생활비를 계산합니다. 나머지는 저축입니다. `walletOf`는 마지막 급여일 이후 지난 날짜로 시작 잔액을 추정합니다.
 - 생활 능력: 직업과 학력에서 (조리 직업은 요리, 교사와 연구직은 지식 등). 추정입니다.
 - 욕구: 그 사람의 마음 상태(`psyche.js`, 외로움, 스트레스, 시간 빈곤, 삶의 만족)에서.
 
 같은 몸에 다시 깃들면 떠날 때 그대로입니다. 다만 떠나 있던 동안 그 사람은 스스로 살았습니다.
 
 - 6시간 넘게 떠나 있었다면 욕구를 그 사람의 마음 상태로 다시 맞춥니다.
-- 떠나 있던 날짜마다 통장을 정산합니다 (`settleWallet`, 단순화): 날마다 생활비 하루치, 1일에 주거비(생활비의 13%, 자동이체), 25일에 실수령 월급이 들어오고 저축 몫은 바로 빠집니다. 통장이 바닥나면 더 쓰지 않습니다. 다시 깃들 때 "자리 비운 사이 통장: 월급 +, 저축 -, 생활비 -" 한 줄로 알려 줍니다.
+- 직업란의 `가사`는 집안일을 전담하는 역할입니다. 가사 도우미, 사무직과 연구직은 일하는 직업으로 셉니다. 구직 중인 시민과 가사 전담자에게는 직장 급여나 근무 수당이 붙지 않습니다. 학생은 학교 목적지를 그대로 사용합니다.
+- `settleWallet`은 떠난 시각 이후부터 돌아온 시각까지 지난 한국 시각 자정을 최대 92일치 셉니다. 자정을 넘기지 않으면 잔액을 그대로 둡니다. 해당 월의 생활비, 1일 주거비, 지급일의 급여와 저축, 추가 정산액을 추정하고 미리 받은 임금을 차감합니다. 잔액을 넘겨 쓰지 않습니다.
 
 ## 지켜야 할 것
 
@@ -64,13 +71,13 @@
 - 깃든 시민은 거리에 또 한 명 나오지 않습니다 (`npc.js` 명단에서 뺍니다).
 - 이 몸이 원래 알던 사람과의 대화는 처음 만남으로 치지 않습니다.
 - 나의 생활 창 맨 위에 지금 몸이 누구인지와, 무엇이 몸의 것이고 무엇이 신의 것인지 한 줄로 보입니다.
-- 몸 저장소(`seoulworld-rpg.body.v1`)는 시민 몸 열두 개까지, 그리고 전체 60만 자(대략 1.2MB, 브라우저 저장 한도 5MB의 4분의 1 아래)까지만 둡니다. 넘으면 가장 오래 떠나 있던 시민 몸부터 잊습니다. 나의 캐릭터와 지금 몸은 지우지 않습니다.
+- `seoulworld-rpg.body.v1`에는 현재 깃든 몸 외에 시민을 열두 명까지 기억합니다. 60만 자를 넘으면 오래전에 떠난 시민부터 지웁니다. 나의 캐릭터와 지금 몸은 지우지 않습니다.
 - 가족 시민의 배고픔과 기운은 저장하지 않고 일과에서 계산합니다 (`family.js famNeeds`): 일어난 시각부터 기운이 줄고 일한 시간만큼 더 줄며, 점심(학교 급식 포함)이나 같이 먹은 저녁 뒤로 배고픔이 다시 찹니다. 집에서 말을 걸면 그 상태를 말하고, 지친 사람은 앉아 쉬고 배고픈 사람은 부엌에 더 자주 갑니다.
-- 시험: `node tests/god-body.mjs` (test:oss).
+- `node tests/god-body.mjs`, `node tests/citizen-memory.mjs`, `node tests/citizen-drawer.mjs`로 소유권과 저장 실패, 재시도, 폰 전환을 시험합니다.
 
 ## 남은 약점
 
-- 통장은 월급, 주거비, 하루 생활비, 저축만 다룹니다. 업종별 월급(경제 모형), 카드 결제와 대출, 전세와 월세 구분, 배우자 소득은 연령대 평균의 0.8로 둔 단순화입니다. 가구 생활비 몫은 단순한 비율입니다.
+- 소득과 가구 생활비 분담은 모형 추정입니다. 신용카드 빚과 대출은 다루지 않습니다.
 - 나의 캐릭터(`me`)는 신이 떠나 있는 동안 시간이 멈춥니다. 놀이를 위한 단순화입니다.
 - 가족 시민의 일과는 빌린 것이고, 마음은 일과와 가구에서 나온 모형 추정입니다. 열두 몸보다 오래된 몸의 가족은 잊힙니다. 학교 위치는 학교 구역 자료의 가장 가까운 곳(1.5km 안)이고 학원 위치는 가까운 역 둘레로 둔 추정입니다.
 - 인생 목표의 '여러 구 가 보기'는 신의 탐험 기록을 씁니다. 몸마다 따로 세야 맞습니다.
@@ -78,3 +85,51 @@
 - 가족 시민의 지갑은 따로 없습니다. 맞벌이 배우자의 소득은 가구 생활비 몫을 나누는 데만 쓰입니다. 가족의 배고픔과 기운은 일과에서 나온 추정이고, 같이 먹은 저녁은 이번 실행 동안만 기억합니다.
 - 시민 몸의 집 평면은 건물과 집 이름으로 고른 추정이고, 가구는 기본 세트에서 시작합니다. 그 사람의 가구 유형(1인, 부부, 자녀)에 맞춘 살림이 필요합니다.
 - 경제 창의 일한 기록은 아직 신 쪽에 남아 있습니다.
+
+## English
+
+### What belongs to whom
+
+In KO-OP you keep your identity as a god while you play as different citizens. A body is either your own character (`me`) or one citizen's UUID. Return to that body to pick up its life, home, contacts and wallet. A citizen you possess no longer appears separately in the street.
+
+The active ID in `seoulworld-rpg.body.v1` must agree with the citizen resume key `seoulsim.nim.key.life`. An absent resume key means `me`. If a saved citizen cannot be found, the game returns to your character.
+
+| State | Owner | Storage |
+|---|---|---|
+| Powers, prologue, personality, bonds, wishes and avatar | God | `seoulworld-rpg.god.v1` |
+| XP, level, exploration, photos, gates and job counts | God | Everything except `won` in `seoulworld.quests.v1` |
+| Play history | God | `seoulworld-rpg.playlog.v1` |
+| Settings, photos and achievements | God | Other fields of `seoulworld-rpg.phone.v1` |
+| Needs, mood, skills, traits, goals, diary and furnishings | Body | `seoulworld-rpg.life.v1` |
+| Wallet | Body | `won` in `seoulworld.quests.v1` |
+| Advance against the next paycheck and spending history | Body | `seoulworld-rpg.wage.v1`, `seoulworld-rpg.spend.v1` |
+| Contacts, family, messages, home and phone number | Body | `ct`, `fam`, `msgs`, `unread`, `home` and `num` in `seoulworld-rpg.phone.v1` |
+| Conversations, social memory and familiarity | Body | `seoulsim.nim.key.mem`, `seoulsim.nim.key.citizen-memory`, `seoulsim.nim.key.seen` |
+| Companionship, deeds and local reputation | Body | `seoulworld-rpg.psy.v1`, `seoulsim.nim.key.deed`, `seoulsim.nim.key.rep` |
+| Wanted level | Body | Cleared on a switch |
+
+Keep both tables in sync with `SCOPE` in [body.js](../public/god/body.js). Award XP and money through `quests.addXp(xp, won)` or `addWon(w)` so each goes to the correct owner. Existing contacts and a home inherited from a citizen do not count towards achievements.
+
+### Switching and recovery
+
+`liveAs` in [npc-ui.js](../public/npc/npc-ui.js) calls `body.switchTo`.
+
+1. While the old body is still current, life, phone, quests and citizen memory flush on the cancelable `koop:body-save` event. A failed writer calls `preventDefault()`. This stops the switch before any owner changes. An unsuccessful idle journal write stays pending for another flush.
+2. Update the resume markers. Copy the outgoing body fields into its slot and unpack the incoming fields into the live keys. The active slot has no duplicate copy. Write the body index last. If storage rejects a write, undo completed writes in reverse order, including the resume markers. Successfully flushed progress still belongs to the outgoing body.
+3. Only after success, dispatch `koop:body` with `id`, `prev`, `n`, `fresh` and `away`. Loaded modules reread their state. Other modules read it when they start.
+
+Storage can reject a write at any time. This rollback handles synchronous failures while storage remains accessible. Browser storage does not provide a transaction across keys or protect against a tab closing during a write. At most 12 inactive citizens are kept. The oldest inactive slots go first when the serialized index exceeds 600,000 characters. The player's own slot and the active body are protected.
+
+### Living as a citizen
+
+On first entry, `seedOf` uses the home anchor and the relationship graph in `routines.json`. Friends, neighbors and coworkers recognize the new owner. Occupation and education inform skills. The psyche model informs needs. Family members are generated estimates based on the household type, with plausible names, ages and routines. They can send messages and share activities. You cannot possess them.
+
+[family.js](../public/god/family.js) recreates family members for remembered citizens. Adults borrow suitable schedules and children use estimated school and study hours. Nearby routes use [famout.js](../public/home/famout.js) for walking to and from home. The indoor and street scenes share the schedule and character meshes to avoid showing someone twice. A family member at home can sit, talk or join dinner. Hunger and energy follow the routine and meals. The shared meal memory lasts for this session.
+
+The occupation label `가사` describes a homemaker. Paid domestic help, office staff and researchers count as workers. Job seekers and homemakers receive no employment wages or shift advances. Students keep their school destination.
+
+The wallet is a model estimate. `monthOf` combines pay, deductions, household size, the citizen's share, regional costs and seasonal utilities. A working spouse can change the share but has no separate wallet. `walletOf` estimates the starting balance using time since payday. When a citizen returns, `settleWallet` counts KST midnights after departure through the instant of return, up to the last 92 days. Without a midnight crossing the balance stays unchanged. Each month uses its own daily costs, housing on the first, pay, savings and adjustments. Payday also accounts for advance wages. Cash limits spending. After a long absence, needs are estimated again. Your own character pauses while you are away.
+
+Family schedules, school locations, interiors and finances are estimates. The model does not track card debt or loans. Evicted households are forgotten. The district goal uses shared exploration and the economy history still follows the player.
+
+Run `node tests/god-body.mjs`, `node tests/citizen-memory.mjs` and `node tests/citizen-drawer.mjs` to check ownership, retries, rollback and the phone handoff.

@@ -1,10 +1,10 @@
 """
 scripts/blender/gen_hero_jongmyo.py
-Blender 4.0.2 Headless Hero Landmark Generator (code: MIT, 3D model: CC-BY-SA-4.0)
+Blender 4.3.2 Headless Hero Landmark Generator (code: MIT, 3D model: CC-BY-SA-4.0)
 
 Jongmyo Shrine Jeongjeon (National Treasure No. 227, UNESCO World Heritage 1995,
 Jongno-gu Hunjeong-dong, 37.574938, 126.993979).
-Zero-JS GLB Hero Asset (public/models/heroes/jongmyo.glb) loaded via GLTFLoader.
+GLB Hero Asset (public/models/heroes/jongmyo.glb) loaded via GLTFLoader.
 
 Coordinate Frame & Clearance Envelope:
   - Local Three.js frame rotated by ry = -0.39230 rad, +X along the 101 m ESE
@@ -925,12 +925,6 @@ def build_woldae_terrace(stone, timber, em, rng):
     for sx in (-12.5, +12.5, -39.0, +39.0):
         add_jeongnyodae(stone, timber, em, sx, Y_LOW, 37.5)
 
-    # --- Restrained Warm Golden Under-Coping Woldae Shadow Graze Strips (tucked behind coping lip) ---
-    for sx0, sx1 in ((-49.0, -37.8), (-30.2, -5.0), (5.0, 30.2), (37.8, 49.0)):
-        em.slim_box((sx0 + sx1) * 0.5, Y_UP - 0.31, 20.08, sx1 - sx0, 0.06, 0.06, EM_WARM, 0.88,
-                    cap_top=False, cap_bottom=True, back=False)
-        em.slim_box((sx0 + sx1) * 0.5, Y_LOW - 0.33, 42.58, sx1 - sx0, 0.06, 0.06, EM_WARM, 0.86,
-                    cap_top=False, cap_bottom=True, back=False)
 
 
 # ---------------------------------------------------------------------------
@@ -1339,80 +1333,56 @@ def build_main_matbae_roof(roof, timber):
 # ---------------------------------------------------------------------------
 # 4. Main 101 m 19-Bay Spirit Shrine (Jeongjeon)
 # ---------------------------------------------------------------------------
-def build_spirit_chamber(timber, em, bx, y0, z_wall):
-    """
-    Single ceremonial spirit chamber bay (1 of 19):
-    heavy timber threshold & jambs, 4-leaf recessed dark pine panmun shutters,
-    vertical battens, horizontal ttijang rails, forged iron strap hinges & ring pulls,
-    and upper gyochang wooden lattice transom with warm recessed night glow.
-    """
-    open_w = 3.68
-    door_h = 2.48
-    y_door0 = y0 + 0.16
-    y_door1 = y_door0 + door_h
-    y_trans0 = y_door1 + 0.12
-    trans_h = 0.96
+def build_spirit_chamber(timber, bx, y0, z_wall):
+    """Closed red panmun and rolled blind, based on 종묘 정전 신실 (2013)."""
+    def face(x0, y1, x1, y2, z, color, shade=1):
+        timber.add_quad((bx+x0, y0+y1, z_wall+z), (bx+x1, y0+y1, z_wall+z),
+                        (bx+x1, y0+y2, z_wall+z), (bx+x0, y0+y2, z_wall+z), color, shade)
 
-    # Heavy timber threshold (munjibang), intermediate transom lintel, header & side jambs
-    # Embedded cleanly back to z_wall - 0.12 (core wall front z=4.35), front at z_wall + 0.16
-    timber.slim_box(bx, y0 + 0.04, z_wall + 0.02, open_w + 0.36, 0.12, 0.28, WOOD_BATTEN, 0.94)
-    timber.slim_box(bx, y_door1,   z_wall + 0.02, open_w + 0.36, 0.12, 0.28, WOOD_BATTEN, 0.95)
-    timber.slim_box(bx, y_trans0 + trans_h, z_wall + 0.02, open_w + 0.36, 0.14, 0.28, RED_DARK, 0.96)
+    timber.slim_box(bx, y0, z_wall, 4.04, .22, .42, RED_COL)
+    timber.slim_box(bx, y0+3.7, z_wall, 4.04, .16, .42, RED_DARK)
+    face(-1.85, .22, 1.85, 3.7, .025, WOOD_DARK)
+    for i in range(12):
+        x = (i-6)*.3066
+        face(x+.007, .22, x+.3, 3.7, .06, 0xb5462e, (.94, .88, 1, .97, .91)[i%5])
+        for y in (.56, 1.66, 2.78):
+            u = x+.153
+            timber.add_quad((bx+u-.047,y0+y,z_wall+.083), (bx+u,y0+y-.06,z_wall+.10),
+                            (bx+u+.047,y0+y,z_wall+.083), (bx+u,y0+y+.06,z_wall+.10), IRON_DARK)
+
+    # Faceted reed roll, shaded binding bands, and suspension cords.
+    section = [(2.89,.08), (2.84,.23), (2.94,.355), (3.1,.37), (3.34,.18)]
+    for k, ((ya, za), (yb, zb)) in enumerate(zip(section, section[1:])):
+        timber.add_quad((bx-1.83,y0+ya,z_wall+za), (bx+1.83,y0+ya,z_wall+za),
+                        (bx+1.83,y0+yb,z_wall+zb), (bx-1.83,y0+yb,z_wall+zb),
+                        0xb18a64, (.52,.72,1,.88)[k])
     for side in (-1, 1):
-        timber.slim_box(bx + side * (open_w * 0.5 + 0.10), y0 + 0.16, z_wall + 0.02,
-                        0.18, door_h + trans_h + 0.12, 0.28, WOOD_BATTEN, 0.94)
-
-    # 4 recessed dark aged-pine panmun shutter leaves (front face at z_wall + 0.06)
-    leaf_w = (open_w - 0.08) / 4.0
-    for li in range(4):
-        lx = bx - open_w * 0.5 + 0.04 + (li + 0.5) * leaf_w
-        timber.box(lx, y_door0, z_wall + 0.03, leaf_w - 0.02, door_h, 0.06,
-                   WOOD_DOOR, 0.94 + 0.04 * (li % 2),
-                   cap_top=False, cap_bottom=False, front=True, back=False, left=True, right=True)
-        # Vertical raised batten strip seated directly on shutter front (z_wall + 0.06)
-        timber.lattice_bar(
-            (lx, y_door0 + 0.02, z_wall + 0.06),
-            (lx, y_door1 - 0.02, z_wall + 0.06),
-            0.042, 0.038, (0.0, 0.0, 1.0), WOOD_BATTEN, 0.92
-        )
-
-    # 2 horizontal ttijang cross-rails seated flush on shutter front (z_wall + 0.06..0.11, closed sides/bottom)
-    for ry in (y_door0 + 0.42, y_door1 - 0.48):
-        timber.box(bx, ry, z_wall + 0.085, open_w - 0.02, 0.10, 0.05, WOOD_BATTEN, 0.90,
-                   cap_top=True, cap_bottom=True, front=True, back=False, left=True, right=True)
-        # Forged iron strap hinges seated flush on ttijang front (z_wall + 0.11..0.145)
-        for sx in (-1, 1):
-            hx = bx + sx * (open_w * 0.5 - 0.34)
-            timber.box(hx, ry + 0.012, z_wall + 0.1275, 0.46, 0.075, 0.035, IRON_DARK, 1.00,
-                       cap_top=True, cap_bottom=True, front=True, back=False, left=True, right=True)
-
-    # Center twin forged iron lockplates seated flush on shutter front (z_wall + 0.06..0.105)
-    # and ring pulls directly attached to lockplate front (z_wall + 0.10..0.145, zero gap!)
-    for sx in (-0.18, +0.18):
-        timber.box(bx + sx, y_door0 + 1.12, z_wall + 0.0825, 0.16, 0.24, 0.045, IRON_DARK, 1.04,
-                   cap_top=True, cap_bottom=True, front=True, back=False, left=True, right=True)
-        timber.box(bx + sx, y_door0 + 1.08, z_wall + 0.1225, 0.11, 0.11, 0.045, IRON_DARK, 1.10,
-                   cap_top=True, cap_bottom=True, front=True, back=False, left=True, right=True)
-
-    # Upper Gyochang wooden lattice transom: full-opening amber pane tucked cleanly into jambs/lintel/header
-    em.box(bx, y_trans0 - 0.01, z_wall + 0.02, open_w + 0.02, trans_h + 0.02, 0.04,
-           EM_CHAMBER, 0.92,
-           cap_top=False, cap_bottom=False, front=True, back=False, left=False, right=False)
-    # Crisp wooden gyochang lattice muntins cleanly proud at z_wall + 0.075 (+0.035 m ahead of emissive pane)
-    for vi in range(5):
-        mx = bx - (open_w * 0.5 - 0.52) + vi * ((open_w - 1.04) / 4.0)
-        timber.lattice_bar(
-            (mx, y_trans0, z_wall + 0.075),
-            (mx, y_trans0 + trans_h, z_wall + 0.075),
-            0.036, 0.040, (0.0, 0.0, 1.0), WOOD_BATTEN, 0.98
-        )
-    for hy_f in (0.33, 0.67):
-        hy = y_trans0 + trans_h * hy_f
-        timber.lattice_bar(
-            (bx - open_w * 0.5, hy, z_wall + 0.085),
-            (bx + open_w * 0.5, hy, z_wall + 0.085),
-            0.034, 0.040, (0.0, 0.0, 1.0), WOOD_BATTEN, 0.96
-        )
+        x = bx+side*1.94
+        timber.slim_box(x, y0, z_wall+.03, .2, 3.7, .34, RED_COL)
+        face(side*1.94-.022, .26, side*1.94+.022, 3.68, .22, DAN_GREEN)
+        # Projecting rounded sill ends with a recessed centre.
+        for r, z, col in ((.165,.40,RED_COL),(.096,.42,RED_DARK)):
+            def rim(i):
+                a = i*math.pi/3
+                return (x+r*math.cos(a), y0+.17+r*math.sin(a), z_wall+z)
+            for i in range(6):
+                timber.add_tri((x,y0+.17,z_wall+z), rim(i), rim(i+1), col)
+                if z == .40:
+                    a,b = rim(i),rim(i+1)
+                    timber.add_quad(a, (*a[:2],z_wall+.18), (*b[:2],z_wall+.18), b, col, .84)
+        for u in (.48, 1.41):
+            h = u*side
+            face(h-.045,3.31,h+.045,3.41,.21,DAN_OCHRE)
+            face(h-.016,2.88,h+.016,3.32,.385,0xe2c397)
+        h = 1.75*side
+        timber.add_quad((bx+h-.014,y0+1.6,z_wall+.28), (bx+h+.014,y0+1.6,z_wall+.28),
+                        (bx+h+.014,y0+3.24,z_wall+.39), (bx+h-.014,y0+3.24,z_wall+.39), DAN_CREAM)
+        for offset in (-.038,.038):
+            def loop(i,r):
+                a = i*math.pi/3
+                return (bx+h+offset+r*math.cos(a), y0+1.49+2.6*r*math.sin(a), z_wall+.29+offset*.3)
+            for i in range(6):
+                timber.add_quad(loop(i,.063),loop(i+1,.063),loop(i+1,.035),loop(i,.035),DAN_CREAM)
 
 
 def build_main_shrine(stone, timber, roof, em, rng):
@@ -1439,9 +1409,16 @@ def build_main_shrine(stone, timber, roof, em, rng):
         cx1 = (48.05 if sx > 0 else -47.25)
         build_coping_strip(stone, cx0, cx1, -8.05, +7.65, Y_PLINTH - 0.20, 0.23, seg_len=3.9)
 
-    # Front colonnade open timber gallery floor (toekan umulmaru, lz = +4.45..+7.55, y = +2.03..+2.13)
-    timber.box(0.0, Y_PLINTH + 0.03, 6.00, 93.8, 0.10, 3.05, WOOD_FLOOR, 0.96,
-               cap_top=True, cap_bottom=False, back=False)
+    # Stone gallery paving with narrow recessed joints.
+    stone.box(0, Y_PLINTH, 6, 93.8, .10, 3.05, STONE_GROUT, .84, back=False)
+    for i in range(57):
+        x = COL_XS[0] + i*BAY_W/3
+        for j in range(3):
+            z = 4.49+j
+            y = Y_PLINTH+.13
+            end = x+BAY_W/3-.025
+            stone.add_quad((x,y,z), (x,y,z+.975), (end,y,z+.975), (end,y,z),
+                           STONE_PAVE_A, (.88, .95, .92, 1)[(i+3*j)%4])
 
     # --- 40 Turned Entasis Main Columns (20 Front + 20 Rear) on Chamfered Juchoseok ---
     y_col0 = Y_PLINTH + 0.28
@@ -1520,14 +1497,11 @@ def build_main_shrine(stone, timber, roof, em, rng):
     # --- All 19 Individual Spirit Chambers (19-sil) along Recessed Gallery Wall (lz = +4.45) ---
     for i in range(N_CHAMBERS):
         bx = (COL_XS[i] + COL_XS[i + 1]) * 0.5
-        build_spirit_chamber(timber, em, bx, Y_PLINTH, Z_CHAMBER)
+        build_spirit_chamber(timber, bx, Y_PLINTH, Z_CHAMBER)
 
     # --- Unbroken 101.4 m Corrugated Matbae Roof + Double Eaves ---
     build_main_matbae_roof(roof, timber)
 
-    # --- Restrained Warm Golden Front & Rear Under-Eave Uplights (tucked behind rafters) ---
-    em.slim_box(0.0, Y_EAVE + 0.02, Z_FRONT_COL + 0.62, 93.6, 0.09, 0.10, EM_WARM, 0.95)
-    em.slim_box(0.0, Y_EAVE + 0.02, Z_REAR_COL - 0.62,  93.6, 0.09, 0.10, EM_WARM, 0.86)
 
 
 # ---------------------------------------------------------------------------
@@ -1685,9 +1659,6 @@ def build_flanking_pavilions(stone, timber, roof, em):
         build_mangwa(roof, w_ridge[-1][0], w_ridge[-1][1] + 0.02, w_ridge[-1][2] + 0.06,
                      axis="z", side=+1, scale=0.72)
 
-        # Restrained warm inner-eave uplight mounted cleanly onto wing courtyard dori
-        em.slim_box(inner_x + in_dir * 0.19, y_c1 + 0.34, wz, 0.06, 0.08, 9.6, EM_WARM, 0.88,
-                    cap_bottom=True, left=(in_dir < 0), right=(in_dir > 0))
 
 
 # ---------------------------------------------------------------------------
@@ -1702,7 +1673,7 @@ def build_scene():
     timber = BucketBuilder("Timber_Dancheong", roughness=0.70, metallic=0.04)
     roof   = BucketBuilder("Roof_Giwa",        roughness=0.80, metallic=0.05)
     em     = BucketBuilder("Night_Emissive",   roughness=0.35, metallic=0.05,
-                           emissive_rgb=(1.0, 0.77, 0.42), emissive_strength=1.55)
+                           emissive_rgb=(1.0, .55, .22), emissive_strength=1.55)
 
     build_woldae_terrace(stone, timber, em, rng)
     build_main_shrine(stone, timber, roof, em, rng)

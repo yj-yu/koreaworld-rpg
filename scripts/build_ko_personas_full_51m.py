@@ -2,17 +2,16 @@
 """
 KO-Personas-Full-51M Builder (Exact 1:1 National Synthetic Population of South Korea)
 ===================================================================================
-Streams 17 provinces sequentially (peak RAM < 2.0 GB) to synthesize ALL 51,217,221
-unique residents of South Korea (exact 1:1 MOIS DT_1B04005N end-of-2024, zero
-rounding error across all 714 sido x sex x 5-yr age strata) into 5 composable,
-column-extensible ZSTD Parquet modules (~4.1 GB total, ~85 B/agent for 58 columns).
+Stream 17 provinces of synthetic agents with one row per person in the
+end-of-2024 registration totals. Individuals and relationships are estimates.
 
 Keyed globally by `agent_id` (uint32, 0..51,217,220), `household_id` (int32),
 and global `spouse_id`/`mother_id`/`father_id` (int32).
-Zero U+00B7 middle dots. 100% deterministic (seed=20265121).
+Seed 20265121.
 """
+import argparse
+from contextlib import ExitStack
 import gc
-import hashlib
 import json
 import math
 import time
@@ -23,17 +22,13 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-ROOT = Path("/home/antigravity/seoulworld-rpg-ralph")
-NPC4M = ROOT / "data" / "npc-4m"
-OUT = ROOT / "data" / "ko-personas-51m"
-OUT.mkdir(parents=True, exist_ok=True)
+from ko_personas_dataset import (
+    GIVEN_NAMES, NPC4M, PROVS, ROOT, SURNAMES, finish_dataset, staged_dataset, write_json,
+)
 
+DEFAULT_OUT = ROOT / "data" / "ko-personas-51m"
 SEED = 20265121
 
-PROVS = [
-    "서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종",
-    "경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주",
-]
 PROV_TO_ID = {p: i for i, p in enumerate(PROVS)}
 BLDG_PREFIX_TO_PROV = {
     "서울": "서울", "부산": "부산", "대구": "대구", "인천": "인천",
@@ -54,10 +49,6 @@ SEOUL_CODE_TO_GU = {
     "11740": "서울-강동구",
 }
 
-KSCO_NAMES = [
-    "0_비취업", "1_관리자", "2_전문가", "3_사무", "4_서비스",
-    "5_판매", "6_농림어업", "7_기능원", "8_장치조작", "9_단순노무",
-]
 KSCO_OVERALL_SHARE = np.array([0.016, 0.228, 0.176, 0.118, 0.094, 0.052, 0.082, 0.101, 0.133], dtype=np.float64)
 KSCO_FEMALE_SHARE = np.array([0.188, 0.483, 0.528, 0.691, 0.525, 0.379, 0.111, 0.097, 0.514], dtype=np.float64)
 KOSIS_LFP_BANDS = [
@@ -71,35 +62,6 @@ KOSIS_MARITAL_TARGET = {
     0: np.array([0.3287, 0.5830, 0.0883]),
     1: np.array([0.2351, 0.5690, 0.1959]),
 }
-SURNAMES = [
-    ("김", 21.51), ("이", 14.70), ("박", 8.43), ("최", 4.70), ("정", 4.35),
-    ("강", 2.37), ("조", 2.13), ("윤", 2.05), ("장", 2.00), ("임", 1.66),
-    ("한", 1.56), ("오", 1.54), ("서", 1.51), ("신", 1.49), ("권", 1.42),
-    ("황", 1.40), ("안", 1.38), ("송", 1.37), ("전", 1.12), ("홍", 1.12),
-    ("유", 1.03), ("고", 0.96), ("문", 0.93), ("양", 0.93), ("손", 0.92),
-    ("배", 0.81), ("백", 0.77), ("허", 0.66), ("남", 0.56), ("심", 0.55),
-    ("노", 0.52), ("하", 0.47), ("곽", 0.42), ("성", 0.40), ("차", 0.39),
-    ("주", 0.39), ("우", 0.39), ("구", 0.38), ("민", 0.35), ("진", 0.34),
-    ("기타", 10.75),
-]
-GIVEN_NAMES = {
-    "pre1950_M": ["영수", "영호", "영식", "정웅", "성호", "종수", "병철", "상철", "춘식", "만수", "광수", "영철", "동수", "재호", "기철"],
-    "pre1950_F": ["영자", "정자", "순자", "춘자", "경자", "옥자", "명자", "숙자", "영숙", "정숙", "순옥", "말순", "옥순", "분순", "복순"],
-    "1950_69_M": ["영수", "성수", "영철", "정수", "상훈", "성훈", "재훈", "진수", "현수", "승호", "경수", "창수", "병호", "동현", "태호"],
-    "1950_69_F": ["영숙", "정숙", "미숙", "경숙", "영희", "명숙", "현숙", "경희", "은숙", "미경", "선희", "정희", "혜숙", "순희", "은희"],
-    "1970_89_M": ["정훈", "성훈", "지훈", "현우", "민수", "준호", "동현", "승현", "재현", "진우", "태현", "상현", "성민", "영진", "우진"],
-    "1970_89_F": ["지영", "은영", "현정", "은정", "미영", "수진", "지현", "혜진", "은주", "선영", "유진", "지혜", "수정", "소영", "민정"],
-    "1990_07_M": ["민준", "서준", "도윤", "예준", "시우", "하준", "주원", "지호", "지후", "준우", "현준", "건우", "도현", "우진", "선우"],
-    "1990_07_F": ["서연", "서윤", "지우", "서현", "민서", "하은", "하윤", "윤서", "지유", "지민", "채원", "지윤", "수빈", "예은", "다은"],
-    "2008p_M":   ["이준", "서준", "하준", "도윤", "은우", "시우", "지호", "예준", "유준", "수호", "로한", "이안", "선우", "도현", "우주"],
-    "2008p_F":   ["서아", "이서", "아윤", "지아", "지안", "서윤", "아린", "하린", "하윤", "시하", "채아", "유주", "소율", "다인", "나윤"],
-}
-HOBBY_TAGS = [
-    "등산", "러닝", "헬스", "골프", "축구", "요가", "자전거", "수영",
-    "카페탐방", "맛집", "요리", "베이킹", "독서", "영화", "드라마", "웹툰",
-    "게임", "음악감상", "공연전시", "사진", "여행", "캠핑", "낚시", "반려동물",
-    "주식투자", "부동산관심", "어학공부", "자격증", "봉사활동", "종교모임", "동호회", "육아커뮤니티",
-]
 
 
 def hamilton_apportion(values: np.ndarray, total_int: int) -> np.ndarray:
@@ -113,7 +75,12 @@ def hamilton_apportion(values: np.ndarray, total_int: int) -> np.ndarray:
     return floors
 
 
-def build_full_51m():
+def build_full_51m(out=DEFAULT_OUT):
+    with staged_dataset(out) as stage, ExitStack() as files:
+        _build(stage, files)
+
+
+def _build(out, files):
     t0 = time.perf_counter()
     print("=== Streaming Build: KO-Personas-Full-51M (Exact 1:1 South Korea = 51,217,221) ===", flush=True)
 
@@ -248,7 +215,9 @@ def build_full_51m():
     def append_parquet(name: str, arrays: dict):
         tbl = pa.table({k: pa.array(v) for k, v in arrays.items()})
         if name not in writers:
-            writers[name] = pq.ParquetWriter(OUT / name, tbl.schema, compression="zstd", compression_level=3)
+            writers[name] = files.enter_context(
+                pq.ParquetWriter(out / name, tbl.schema, compression="zstd", compression_level=3)
+            )
         # Write in 1M-row chunks so row groups are uniform and fast for DuckDB predicate pushdown
         n_rows = len(next(iter(arrays.values())))
         for st in range(0, n_rows, 1_000_000):
@@ -673,51 +642,34 @@ def build_full_51m():
         del chronic_risk_idx, mobility_impairment, social_ties_cnt, digital_literacy, civic_tax_pref, civic_welfare_pref, civic_transit_pref, civic_housing_pref
         gc.collect()
 
-    for w in writers.values():
-        w.close()
-
-    # Copy dictionaries + write full 51M manifest & SHA256SUMS
-    d10 = json.loads((ROOT / "data/ko-personas-10pct/dictionaries.json").read_text(encoding="utf-8"))
-    d10["schema"] = "ko-personas-51m/v1"
-    d10["total_agents"] = N_TOTAL
-    d10["adults_19plus"] = tot_adults
-    d10["minors_0_18"] = tot_minors
-    d10["total_households"] = hh_offset
-    d10["scale_vs_korea"] = "1:1 EXACT FULL NATION (MOIS DT_1B04005N 2024-12 = 51,217,221)"
-    (OUT / "dictionaries.json").write_text(json.dumps(d10, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    sizes = {}
-    sums = []
-    tot_b = 0
-    for f in sorted(OUT.glob("*.parquet")):
-        sz = f.stat().st_size
-        tot_b += sz
-        sizes[f.name] = round(sz / (1024 * 1024), 2)
-        h = hashlib.sha256()
-        with f.open("rb") as fp:
-            for chunk in iter(lambda: fp.read(8 * 1024 * 1024), b""):
-                h.update(chunk)
-        sums.append(f"{h.hexdigest()}  {f.name}")
-    (OUT / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
-
+    files.close()
+    sizes, column_count = finish_dataset(
+        out, full=True, seed=SEED, total=N_TOTAL, adults=tot_adults, households=hh_offset,
+        districts=uniq_dists, given_names=gn_list, sectors=ec["sectors"], represented=N_TOTAL,
+    )
+    tot_b = sum(sizes.values())
     summary = {
         "dataset": "KO-Personas-Full-51M",
-        "scale": "1:1 EXACT South Korea (51,217,221 residents)",
+        "scale": f"1:1 synthetic population of South Korea ({N_TOTAL:,} agents)",
+        "estimated": True,
         "total_agents": N_TOTAL,
         "adults_19plus": tot_adults,
         "minors_0_18": tot_minors,
         "total_households": hh_offset,
         "one_person_hh_pct": round(tot_1p_hh / hh_offset * 100.0, 2),
         "total_workers": tot_workers,
-        "module_sizes_mb": sizes,
+        "module_sizes_mb": {name: round(n / (1024 * 1024), 2) for name, n in sizes.items()},
         "total_gb": round(tot_b / (1024 ** 3), 3),
-        "bytes_per_agent_58_cols": round(tot_b / N_TOTAL, 2),
+        "total_columns_across_modules": column_count,
+        "bytes_per_agent": round(tot_b / N_TOTAL, 2),
         "build_elapsed_s": round(time.perf_counter() - t0, 1),
     }
-    (OUT / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json(out / "summary.json", summary)
     print(f"\n=== KO-Personas-Full-51M COMPLETE in {summary['build_elapsed_s']}s ===", flush=True)
     print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
 
 
 if __name__ == "__main__":
-    build_full_51m()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="dataset directory")
+    build_full_51m(parser.parse_args().out)

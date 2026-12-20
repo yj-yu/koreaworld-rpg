@@ -1,0 +1,576 @@
+{
+  "schemaVersion": 1,
+  "model": "2020",
+  "source": {
+    "publisher": {"ko":"국토지리정보원","en":"National Geographic Information Institute, Korea"},
+    "title": {"ko":"정밀도로지도 구축 매뉴얼","en":"HD map production manual"},
+    "edition": "2023.07",
+    "url": "https://www.ngii.go.kr/kor/contents/view.do?sq=1379&board_code=contents_data",
+    "geometryTable": "9.1",
+    "referenceTable": "9.8",
+    "scope": {
+      "ko": "9장의 데이터 모델 2020 중 수집 대상 8종. 영문은 설명용 번역입니다.",
+      "en": "Eight selected layers of data model 2020 in chapter 9. English labels are explanatory translations."
+    }
+  },
+  "usage": [
+    {
+      "ko": "layers의 키는 레이어 약자, fields의 키는 매뉴얼의 필드명입니다. 현재 WFS 속성명은 소문자로 대조합니다. alias와 wfs는 수집기 이름입니다.",
+      "en": "Look up the layer abbreviation under layers and manual field name under fields. Compare lower-case property names in this WFS feed. The collector supplies alias and wfs."
+    },
+    {
+      "ko": "원래 코드 문자열을 보존하세요. codes는 표에 있는 값만 담습니다. 결측, 미등재, 표에 있는 기타 값은 따로 셉니다. 검증 없이 앞의 0을 지우거나 가상의 기본값을 넣지 마세요.",
+      "en": "Preserve the source string. Only listed values appear in codes. Count missing, unlisted and explicit other values separately. Do not strip leading zeroes or infer defaults without validation."
+    },
+    {
+      "ko": "각 객체의 Version을 확인하세요. 연도와 출처가 다르면 의미를 재검증하세요. observations는 표준 정의와 분리한 관측 예시입니다.",
+      "en": "Check Version on each feature. Recheck meanings across editions and sources. The observations section gives sample diagnostics separate from the manual."
+    },
+    {
+      "ko": "표 9.1은 원본 도형 형식입니다. 서비스에 Z가 남아 있는지, 수직 기준과 단위가 무엇인지 따로 확인하세요. 결측 높이는 미상으로 둡니다.",
+      "en": "Table 9.1 describes source geometry. Check whether the service keeps Z, its vertical datum and its units separately. Preserve missing elevations as unknown."
+    }
+  ],
+  "common": {
+    "section": "9.3.2",
+    "fieldTable": "9.4",
+    "fields": {
+      "ID": {
+        "table": "9.5",
+        "note": {
+          "ko": "레이어 코드를 포함한 12자리 객체 ID. 수집본에서 WFS feature.id와 properties.id는 별개입니다. 중복 속성 ID의 형상과 연결을 확인하세요.",
+          "en": "Twelve-character object ID including the layer prefix. In this feed, WFS feature.id and properties.id are distinct. Check geometry and references for repeated property IDs."
+        }
+      },
+      "AdminCode": {
+        "table": "9.6",
+        "note": {
+          "ko": "표준노드링크 권역코드 세 자리. 행정안전부 시군구 코드와 구분하세요.",
+          "en": "Three-character ITS region code. Keep separate from the administrative district code."
+        }
+      },
+      "UpdateDate": {
+        "format": "YYYYMMDD",
+        "note": {"ko":"구축, 갱신 또는 수정한 날입니다. 측량일은 메타데이터에서 확인합니다.","en":"Creation, update or correction date. Check survey dates in metadata."}
+      },
+      "Version": {
+        "format": "YYYY",
+        "note": {"ko":"객체의 데이터 모델 연도입니다.","en":"Year of the feature data model."}
+      },
+      "HistType": {
+        "table": "9.7",
+        "format": "<layer><suffix>",
+        "suffixes": {
+          "001": {"ko":"객체 생성","en":"Create feature"},
+          "002": {"ko":"도형과 속성 수정","en":"Edit geometry and attributes"},
+          "003": {"ko":"도형 수정","en":"Edit geometry"},
+          "004": {"ko":"도형 분할","en":"Split geometry"},
+          "005": {"ko":"도형 합병","en":"Merge geometries"},
+          "006": {"ko":"위치 이동","en":"Move"},
+          "007": {"ko":"속성 수정","en":"Edit attributes"},
+          "008": {"ko":"객체 삭제","en":"Delete feature"}
+        }
+      }
+    }
+  },
+  "layers": {
+    "A1": {
+      "name": "A1_NODE",
+      "alias": "nodes",
+      "wfs": "lt_p_a1node",
+      "geometry": "PointZ",
+      "section": "9.4.1",
+      "fieldTable": "9.11",
+      "fields": {
+        "NodeType": {
+          "table": "9.12",
+          "codes": {
+            "1": {"ko":"평면교차로","en":"At-grade junction"},
+            "2": {"ko":"입체교차로","en":"Grade-separated junction"},
+            "3": {"ko":"터널 시종점","en":"Tunnel endpoint"},
+            "4": {"ko":"교량 시종점","en":"Bridge endpoint"},
+            "5": {"ko":"지하차도 시종점","en":"Underpass endpoint"},
+            "6": {"ko":"고가차도 시종점","en":"Elevated road endpoint"},
+            "7": {"ko":"도로 차로 수 변화","en":"Lane count change"},
+            "8": {"ko":"톨게이트 시종점","en":"Toll gate section endpoint"},
+            "9": {"ko":"요금소","en":"Toll booth"},
+            "10": {"ko":"회전교차로","en":"Roundabout"},
+            "99": {"ko":"기타유형","en":"Other node"}
+          }
+        },
+        "ITSNodeID": {
+          "note": {
+            "ko": "같은 표준 노드 ID를 여러 차로가 공유할 수 있습니다. 차로 노드를 이 값으로 합치지 마세요.",
+            "en": "Multiple lanes may share a standard node ID. Keep the lane nodes distinct."
+          }
+        }
+      }
+    },
+    "A2": {
+      "name": "A2_LINK",
+      "alias": "links",
+      "wfs": "lt_l_a2link",
+      "geometry": "PolyLineZ",
+      "section": "9.4.2",
+      "fieldTable": "9.15",
+      "fields": {
+        "RoadRank": {
+          "table": "9.16",
+          "codes": {
+            "1": {"ko":"고속도로","en":"Expressway"},
+            "2": {"ko":"국도","en":"National highway"},
+            "3": {"ko":"특별광역시도","en":"Special or metropolitan city road"},
+            "4": {"ko":"국가지원지방도","en":"State-supported provincial road"},
+            "5": {"ko":"지방도","en":"Provincial road"},
+            "6": {"ko":"시도","en":"City road"},
+            "7": {"ko":"군도","en":"County road"},
+            "8": {"ko":"구도","en":"District road"},
+            "9": {"ko":"기타도로","en":"Other road class"}
+          }
+        },
+        "RoadType": {
+          "table": "9.17",
+          "codes": {
+            "1": {"ko":"일반도로","en":"Ordinary road"},
+            "2": {"ko":"터널","en":"Tunnel"},
+            "3": {"ko":"교량","en":"Bridge"},
+            "4": {"ko":"지하도로","en":"Underpass"},
+            "5": {"ko":"고가도로","en":"Elevated road"}
+          }
+        },
+        "LinkType": {
+          "table": "9.18",
+          "codes": {
+            "1": {"ko":"교차로 내 주행경로","en":"Path through a junction"},
+            "2": {"ko":"하이패스 톨게이트차로","en":"Hi-Pass toll lane"},
+            "3": {"ko":"비하이패스 톨게이트차로","en":"Non-Hi-Pass toll lane"},
+            "4": {"ko":"버스전용차로","en":"Bus lane"},
+            "5": {"ko":"가변차선차로","en":"Reversible lane"},
+            "6": {"ko":"일반주행차로","en":"Ordinary travel lane"},
+            "7": {"ko":"휴게소 진입로","en":"Service area entrance"},
+            "8": {"ko":"휴게소 내 주행경로","en":"Path inside a service area"},
+            "9": {"ko":"휴게소 진출로","en":"Service area exit"},
+            "10": {"ko":"졸음쉼터 진입로","en":"Rest stop entrance"},
+            "11": {"ko":"졸음쉼터 내 주행경로","en":"Path inside a rest stop"},
+            "12": {"ko":"졸음쉼터 진출로","en":"Rest stop exit"},
+            "13": {"ko":"입체교차로 진입로, 감속 분기","en":"Diverge from the main road into an interchange"},
+            "14": {"ko":"입체교차로 진출로, 가속 합류","en":"Merge from an interchange onto the main road"},
+            "99": {"ko":"기타차로","en":"Other lane"}
+          }
+        },
+        "FromNodeID": {"references":"A1.ID"},
+        "ToNodeID": {"references":"A1.ID"},
+        "R_LinkID": {"references":"A2.ID"},
+        "L_LinkID": {"references":"A2.ID"},
+        "SectionID": {
+          "references": ["A3.ID","A4.ID"]
+        },
+        "LaneNo": {
+          "note": {
+            "ko": "진행방향 기준 차로번호입니다. 전일제 버스전용차로는 따로 번호를 매깁니다. 최댓값으로 차로 수를 추정하지 마세요.",
+            "en": "Lane number in the direction of travel. Full-time bus lanes are numbered separately. Avoid using the maximum as a lane count."
+          }
+        },
+        "Length": {"unit":"m"},
+        "ITSLinkID": {
+          "note": {"ko":"외부 표준 링크를 가리킵니다. 진행방향과 기준일도 확인하세요.","en":"Identifies an external standard link. Check direction and reference date."}
+        }
+      },
+      "notes": [
+        {
+          "ko": "RoadType으로 구조물을, RoadRank로 등급을, LinkType으로 차로 기능을 판정합니다. 버스전용차로에는 시간제와 요일제도 포함됩니다.",
+          "en": "Use RoadType for structure, RoadRank for road class and LinkType for lane use. Bus lanes include time- and day-dependent restrictions."
+        },
+        {
+          "ko": "FromNodeID에서 ToNodeID로 진행합니다. 좌우 링크는 옆 차로와의 관계입니다. 같은 평면 위치에서 서로 다른 층을 연결하지 마세요.",
+          "en": "Travel from FromNodeID to ToNodeID. Left and right links describe adjacent lanes. Do not connect separate levels at coincident XY."
+        }
+      ]
+    },
+    "A3": {
+      "name": "A3_DRIVEWAYSECTION",
+      "alias": "driveways",
+      "wfs": "lt_c_a3drivewaysection",
+      "geometry": "PolygonZ",
+      "section": "9.4.3",
+      "fieldTable": "9.21",
+      "fields": {
+        "Kind": {
+          "table": "9.22",
+          "codes": {
+            "1": {"ko":"주행구간","en":"Driving section"},
+            "7": {"ko":"자율주행금지구간","en":"Area where autonomous driving is prohibited"}
+          }
+        },
+        "RoadType": {
+          "table": "9.23",
+          "codes": {
+            "1": {"ko":"일반도로","en":"Ordinary road"},
+            "2": {"ko":"터널","en":"Tunnel"},
+            "3": {"ko":"교량","en":"Bridge"},
+            "4": {"ko":"지하도로","en":"Underpass"},
+            "5": {"ko":"고가도로","en":"Elevated road"}
+          }
+        }
+      },
+      "notes": [
+        {
+          "ko": "표 9.23에서 일반도로 1은 Kind 7에만 사용합니다. 이 구간은 내부 A1, A2가 없을 수 있습니다.",
+          "en": "Table 9.23 limits RoadType 1 to Kind 7. Such sections may lack interior A1 nodes and A2 links."
+        }
+      ]
+    },
+    "A4": {
+      "name": "A4_SUBSIDIARYSECTION",
+      "alias": "sidewalks",
+      "wfs": "lt_c_a4subsidiarysection",
+      "geometry": "PolygonZ",
+      "section": "9.4.4",
+      "fieldTable": "9.27",
+      "fields": {
+        "SubType": {
+          "table": "9.28",
+          "codes": {
+            "1": {"ko":"휴게소","en":"Service area"},
+            "2": {"ko":"졸음쉼터","en":"Rest stop"},
+            "3": {"ko":"보도","en":"Sidewalk"},
+            "4": {"ko":"자전거도로","en":"Cycleway"},
+            "9": {"ko":"기타부속구간","en":"Other auxiliary section"}
+          }
+        },
+        "Direction": {
+          "table": "9.29",
+          "codes": {
+            "1": {"ko":"상행","en":"Route start to end"},
+            "2": {"ko":"하행","en":"Route end to start"},
+            "3": {"ko":"양방향","en":"Both directions"}
+          }
+        },
+        "GasStation": {
+          "table": "9.30",
+          "codes": {
+            "0": {"ko":"미존재","en":"Absent"},
+            "1": {"ko":"존재","en":"Present"}
+          }
+        },
+        "LpgStation": {
+          "table": "9.30",
+          "codes": {
+            "0": {"ko":"미존재","en":"Absent"},
+            "1": {"ko":"존재","en":"Present"}
+          }
+        },
+        "EvCharger": {
+          "table": "9.30",
+          "codes": {
+            "0": {"ko":"미존재","en":"Absent"},
+            "1": {"ko":"존재","en":"Present"}
+          }
+        },
+        "Toilet": {
+          "table": "9.31",
+          "codes": {
+            "0": {"ko":"미존재","en":"Absent"},
+            "1": {"ko":"존재","en":"Present"}
+          }
+        }
+      },
+      "notes": [
+        {
+          "ko": "sidewalks 중 보도는 SubType 3입니다. 보도와 자전거도로의 편의시설 값은 규정상 0입니다.",
+          "en": "Only SubType 3 in sidewalks represents a sidewalk. Facility flags are zero by convention on sidewalks and cycleways."
+        },
+        {
+          "ko": "Direction은 180쪽 본문의 노선 기점과 종점 기준으로 읽습니다. 순환노선과 기존 구간의 예외를 확인하세요.",
+          "en": "Use the route direction rules on page 180. Check exceptions for circular routes and existing sections."
+        }
+      ]
+    },
+    "B2": {
+      "name": "B2_SURFACELINEMARK",
+      "alias": "surfaceLines",
+      "wfs": "lt_l_b2surfacelinemark",
+      "geometry": "PolyLineZ",
+      "section": "9.4.7",
+      "fieldTable": "9.43",
+      "fields": {
+        "Type": {
+          "table": "9.44",
+          "codes": {
+            "111": {"ko":"황색 단선 실선","en":"yellow single, solid","colour":"yellow","lineCount":1,"pattern":"solid"},
+            "112": {"ko":"황색 단선 점선","en":"yellow single, dashed","colour":"yellow","lineCount":1,"pattern":"dashed"},
+            "113": {"ko":"황색 단선 좌점혼선","en":"yellow single, mixed, dashed on the left","colour":"yellow","lineCount":1,"geometryUnspecified":true},
+            "114": {"ko":"황색 단선 우점혼선","en":"yellow single, mixed, dashed on the right","colour":"yellow","lineCount":1,"geometryUnspecified":true},
+            "121": {"ko":"황색 겹선 실선","en":"yellow double, solid","colour":"yellow","lineCount":2,"pattern":"solid"},
+            "122": {"ko":"황색 겹선 점선","en":"yellow double, dashed","colour":"yellow","lineCount":2,"pattern":"dashed"},
+            "123": {
+              "ko": "황색 겹선 좌점혼선",
+              "en": "yellow double, mixed, dashed on the left",
+              "colour": "yellow",
+              "lineCount": 2,
+              "left": "dashed",
+              "right": "solid"
+            },
+            "124": {
+              "ko": "황색 겹선 우점혼선",
+              "en": "yellow double, mixed, dashed on the right",
+              "colour": "yellow",
+              "lineCount": 2,
+              "left": "solid",
+              "right": "dashed"
+            },
+            "211": {"ko":"백색 단선 실선","en":"white single, solid","colour":"white","lineCount":1,"pattern":"solid"},
+            "212": {"ko":"백색 단선 점선","en":"white single, dashed","colour":"white","lineCount":1,"pattern":"dashed"},
+            "213": {"ko":"백색 단선 좌점혼선","en":"white single, mixed, dashed on the left","colour":"white","lineCount":1,"geometryUnspecified":true},
+            "214": {"ko":"백색 단선 우점혼선","en":"white single, mixed, dashed on the right","colour":"white","lineCount":1,"geometryUnspecified":true},
+            "221": {"ko":"백색 겹선 실선","en":"white double, solid","colour":"white","lineCount":2,"pattern":"solid"},
+            "222": {"ko":"백색 겹선 점선","en":"white double, dashed","colour":"white","lineCount":2,"pattern":"dashed"},
+            "223": {"ko":"백색 겹선 좌점혼선","en":"white double, mixed, dashed on the left","colour":"white","lineCount":2,"left":"dashed","right":"solid"},
+            "224": {
+              "ko": "백색 겹선 우점혼선",
+              "en": "white double, mixed, dashed on the right",
+              "colour": "white",
+              "lineCount": 2,
+              "left": "solid",
+              "right": "dashed"
+            },
+            "311": {"ko":"청색 단선 실선","en":"blue single, solid","colour":"blue","lineCount":1,"pattern":"solid"},
+            "312": {"ko":"청색 단선 점선","en":"blue single, dashed","colour":"blue","lineCount":1,"pattern":"dashed"},
+            "313": {"ko":"청색 단선 좌점혼선","en":"blue single, mixed, dashed on the left","colour":"blue","lineCount":1,"geometryUnspecified":true},
+            "314": {"ko":"청색 단선 우점혼선","en":"blue single, mixed, dashed on the right","colour":"blue","lineCount":1,"geometryUnspecified":true},
+            "321": {"ko":"청색 겹선 실선","en":"blue double, solid","colour":"blue","lineCount":2,"pattern":"solid"},
+            "322": {"ko":"청색 겹선 점선","en":"blue double, dashed","colour":"blue","lineCount":2,"pattern":"dashed"},
+            "323": {"ko":"청색 겹선 좌점혼선","en":"blue double, mixed, dashed on the left","colour":"blue","lineCount":2,"left":"dashed","right":"solid"},
+            "324": {"ko":"청색 겹선 우점혼선","en":"blue double, mixed, dashed on the right","colour":"blue","lineCount":2,"left":"solid","right":"dashed"},
+            "999": {"ko":"기타 선","en":"Other line"}
+          },
+          "note": {
+            "ko": "색상, 겹수, 형태 순입니다. geometryUnspecified는 표에 이름만 있고 도형 설명이 없는 단선 혼선 6종입니다. 임의로 겹선을 만들지 마세요. 999에는 청실선과 백실선 조합도 포함됩니다.",
+            "en": "Digits encode colour, line count and pattern. geometryUnspecified marks six single mixed codes with no shape description in the table. Avoid synthesizing a second line. 999 includes a blue solid line paired with a white solid line."
+          }
+        },
+        "Kind": {
+          "table": "9.45",
+          "codes": {
+            "501": {"ko":"중앙선","en":"Centre line"},
+            "502": {"ko":"유턴구역선","en":"U-turn zone line"},
+            "503": {"ko":"차선","en":"Lane divider"},
+            "504": {"ko":"버스전용차선","en":"Bus lane boundary"},
+            "505": {"ko":"길가장자리구역선","en":"Road edge line"},
+            "506": {"ko":"진로변경제한선","en":"Lane change restriction line"},
+            "515": {"ko":"주정차금지선","en":"Stopping and parking restriction line"},
+            "525": {"ko":"유도선","en":"Guidance line"},
+            "530": {"ko":"정지선","en":"Stop line"},
+            "531": {"ko":"안전지대","en":"Safety zone"},
+            "535": {"ko":"자전거도로","en":"Cycle lane"},
+            "599": {"ko":"기타선","en":"Other regulatory line"},
+            "5011": {"ko":"가변차선","en":"Reversible lane line"}
+          }
+        },
+        "R_LinkID": {"references":"A2.ID"},
+        "L_LinkID": {"references":"A2.ID"}
+      },
+      "notes": [
+        {
+          "ko": "Kind는 규제 의미, Type은 선 모양입니다. 중앙선의 색 등 두 필드가 맞지 않으면 검토 대상으로 보존하세요.",
+          "en": "Kind describes the regulatory role and Type the appearance. Flag conflicts such as unexpected centre line colours for review."
+        },
+        {
+          "ko": "좌우를 진행방향에 맞추세요. 형상 방향을 반전하면 겹선의 좌우 패턴과 좌우 링크를 함께 바꿉니다. 원본 코드는 보존하세요.",
+          "en": "Orient left and right to travel. If a path is reversed, swap both double-line sides and left/right links in the derived view. Keep the source codes."
+        },
+        {
+          "ko": "210쪽에서 정지선에는 좌우 링크를 입력하지 않습니다. 인접 차로가 없는 쪽도 비울 수 있습니다.",
+          "en": "Page 210 leaves both link IDs blank for stop lines. A missing adjacent lane can also leave one side blank."
+        }
+      ]
+    },
+    "B3": {
+      "name": "B3_SURFACEMARK",
+      "alias": "surfaceMarks",
+      "wfs": "lt_c_b3surfacemark",
+      "geometry": "PolygonZ",
+      "section": "9.4.8",
+      "fieldTable": "9.48",
+      "fields": {
+        "Type": {
+          "table": "9.49",
+          "codes": {
+            "1": {"ko":"화살표","en":"Arrow"},
+            "5": {"ko":"횡단보도","en":"Crossing"}
+          }
+        },
+        "Kind": {
+          "table": "9.50",
+          "codes": {
+            "533": {"ko":"고원식횡단보도","en":"Raised pedestrian crossing"},
+            "534": {"ko":"자전거횡단보도","en":"Bicycle crossing"},
+            "544": {"ko":"오르막경사면","en":"Uphill slope marking"},
+            "599": {"ko":"기타 지시표시","en":"Other instruction marking"},
+            "5321": {"ko":"횡단보도","en":"Pedestrian crossing"},
+            "5371": {"ko":"직진","en":"Straight"},
+            "5372": {"ko":"좌회전","en":"Turn left"},
+            "5373": {"ko":"우회전","en":"Turn right"},
+            "5374": {"ko":"좌우회전","en":"Turn left or right"},
+            "5379": {"ko":"전방향","en":"All directions"},
+            "5381": {"ko":"직진 및 좌회전","en":"Straight or left"},
+            "5382": {"ko":"직진 및 우회전","en":"Straight or right"},
+            "5383": {"ko":"직진 및 유턴","en":"Straight or U-turn"},
+            "5391": {"ko":"유턴","en":"U-turn"},
+            "5392": {"ko":"좌회전 및 유턴","en":"Left or U-turn"},
+            "5431": {"ko":"차로변경, 좌로합류","en":"Merge left"},
+            "5432": {"ko":"차로변경, 우로합류","en":"Merge right"}
+          }
+        },
+        "LinkID": {
+          "references": "A2.ID",
+          "note": {
+            "ko": "222~223쪽에서 화살표는 진행방향의 첫 링크를 참조합니다. 대각선이나 양방향을 하나로 그린 횡단보도의 링크는 비울 수 있습니다.",
+            "en": "Pages 222 to 223 reference the first link along an arrow. Diagonal crossings and crossings drawn across both directions may lack a link."
+          }
+        }
+      },
+      "notes": [
+        {
+          "ko": "표에 있는 Kind를 정확히 대조합니다. Type과 충돌하면 중복 생성하지 말고 검토 대상으로 둡니다. 544는 횡단보도와 구분하세요.",
+          "en": "Use exact Kind codes. Flag conflicts with Type and do not emit duplicate features. Keep 544 separate from crossings."
+        }
+      ]
+    },
+    "C1": {
+      "name": "C1_TRAFFICLIGHT",
+      "alias": "signals",
+      "wfs": "lt_p_c1trafficlight",
+      "geometry": "PointZ",
+      "section": "9.4.9",
+      "fieldTable": "9.53",
+      "fields": {
+        "Type": {
+          "table": "9.54",
+          "codes": {
+            "1": {"ko":"차량횡형 삼색등","en":"Horizontal vehicle signal, three lights"},
+            "2": {"ko":"차량횡형 사색등 A","en":"Horizontal vehicle signal, four lights A"},
+            "3": {"ko":"차량횡형 사색등 B","en":"Horizontal vehicle signal, four lights B"},
+            "4": {"ko":"차량횡형 화살표삼색등","en":"Horizontal vehicle arrow signal, three lights"},
+            "5": {"ko":"차량종형 삼색등","en":"Vertical vehicle signal, three lights"},
+            "6": {"ko":"차량종형 화살표삼색등","en":"Vertical vehicle arrow signal, three lights"},
+            "7": {"ko":"차량종형 사색등","en":"Vertical vehicle signal, four lights"},
+            "8": {"ko":"버스삼색등","en":"Bus signal, three lights"},
+            "9": {"ko":"가변형 가변등","en":"Variable lane control signal"},
+            "10": {"ko":"경보형 가변등","en":"Variable warning signal"},
+            "11": {"ko":"보행등","en":"Pedestrian signal"},
+            "12": {"ko":"자전거종형 삼색등","en":"Vertical bicycle signal, three lights"},
+            "13": {"ko":"자전거종형 이색등","en":"Vertical bicycle signal, two lights"},
+            "14": {"ko":"차량보조등 종형삼색등","en":"Supplementary vertical vehicle signal, three lights"},
+            "15": {"ko":"차량보조등 종형사색등","en":"Supplementary vertical vehicle signal, four lights"},
+            "99": {"ko":"기타 신호등 유형","en":"Other signal"}
+          }
+        },
+        "LinkID": {
+          "references": "A2.ID",
+          "note": {
+            "ko": "차량 신호는 적용받는 진행방향 차로 중 가장 왼쪽 링크를 가리킵니다.",
+            "en": "Vehicle signals reference the leftmost affected link in the direction of travel."
+          }
+        },
+        "Ref_Lane": {
+          "note": {
+            "ko": "234~235쪽에서 차량용은 제어받는 차로 수, 보행자 및 자전거용은 신호등에서 도로를 바라본 왼편 진행방향의 전체 차로 수입니다.",
+            "en": "Pages 234 to 235 count affected lanes for vehicle signals. For pedestrian and bicycle signals count lanes in the direction on the left when facing the road from the signal."
+          }
+        },
+        "postID": {
+          "references": "C6.ID",
+          "note": {"ko":"지주 레이어 C6은 수집 대상 8종 밖에 있습니다.","en":"The pole layer C6 is outside the eight selected layers."}
+        }
+      },
+      "notes": [
+        {
+          "ko": "227쪽에서 점은 신호등 중앙입니다. 한 지주에 여러 등이 있을 수 있습니다. 등기구의 Z를 노면 높이로 적용하지 마세요.",
+          "en": "Page 227 locates each point at the centre of a signal head. One pole may have several heads. Do not use head Z as pavement elevation."
+        }
+      ]
+    },
+    "C4": {
+      "name": "C4_SPEEDBUMP",
+      "alias": "speedBumps",
+      "wfs": "lt_c_c4speedbump",
+      "geometry": "PolygonZ",
+      "section": "9.4.12",
+      "fieldTable": "9.66",
+      "fields": {
+        "Type": {
+          "table": "9.67",
+          "codes": {
+            "1": {"ko":"높이 있는 방지턱","en":"Raised speed bump","raised":true},
+            "2": {"ko":"높이 없는 방지턱 표시","en":"Flat painted bump marking","raised":false},
+            "3": {"ko":"기타 방지턱","en":"Other bump","raised":null}
+          }
+        },
+        "LinkID": {
+          "references": "A2.ID",
+          "note": {"ko":"진행방향에서 영향을 받는 가장 왼쪽 링크입니다.","en":"Leftmost affected link in the direction of travel."}
+        },
+        "Ref_Lane": {
+          "note": {"ko":"영향을 받는 전체 차로 수입니다.","en":"Number of affected lanes."}
+        }
+      },
+      "notes": [
+        {
+          "ko": "Type은 높이 유무입니다. 1의 실제 높이는 별도로 확인하고, 도색만 한 2는 평면으로 유지하며 충격을 주지 않습니다. 3은 높이 미상입니다.",
+          "en": "Type describes relief. Verify the height of 1 independently, keep 2 flat without a collision impulse, and treat the relief of 3 as unknown."
+        },
+        {
+          "ko": "260쪽 예외에 따라 여러 방향에 걸친 경우 LinkID와 Ref_Lane이 비어 있을 수 있습니다.",
+          "en": "Page 260 allows missing LinkID and Ref_Lane when multiple travel directions are involved."
+        }
+      ]
+    }
+  },
+  "observations": {
+    "source": {
+      "ko": "브이월드 WFS 국토지리정보원 정밀도로지도, 17개 도시와 10개 고속도로 구간의 수집본",
+      "en": "V-World WFS, NGII HD maps, snapshot of 17 cities and 10 expressway sections"
+    },
+    "fetched": "2026-12-13T08:14:56.032Z",
+    "method": {
+      "ko": "레이어별 feature.id 중복 제거 후 주요 속성의 원문 코드와 위 표를 대조했습니다. 여러 제작 버전이 섞인 표본이며 수집일은 측량일과 다릅니다. 필드마다 따로 센 값이라 합산할 수 없습니다.",
+      "en": "Selected raw codes compared with the tables after deduplication by feature.id per layer. This sample spans model editions. The timestamp records retrieval. Counts are independent by field and can overlap."
+    },
+    "uniqueFeatures": {"A1":669018,"A2":722877,"A3":16113,"A4":89169,"B2":1429141,"B3":443138,"C1":182617,"C4":10484},
+    "exceptions": {
+      "A1.NodeType": {
+        "unlisted": {"07":82,"01":36,"04":18,"05":12,"06":4,"08":4,"03":2},
+        "missing": 13
+      },
+      "A2.RoadType": {"missing":2},
+      "A2.LinkType": {"missing":2},
+      "B2.Type": {
+        "unlisted": {"11":2,"101":1},
+        "missing": 1
+      },
+      "B2.Kind": {
+        "unlisted": {"111":2,"x":1},
+        "missing": 3
+      },
+      "B3.Type": {"missing":2},
+      "B3.Kind": {
+        "unlisted": {"524":623},
+        "missing": 1
+      }
+    },
+    "interpretation": {
+      "ko": "missing은 null 또는 속성 부재, unlisted는 이 판의 표에 없는 원문 값입니다. 01 같은 앞자리 0, 불완전한 유형, 다른 버전의 코드 후보는 별도로 검토하세요. 오류로 확정하거나 맞춰 넣지 않습니다.",
+      "en": "missing covers null or absent properties. unlisted contains literal values not listed in this edition. Review padding such as 01, incomplete types and possible codes from other editions separately. Avoid automatic correction."
+    },
+    "numericChecks": {
+      "A2.LaneNo": {"0":18,"91":30961,"92":1512,"93":177,"94":18,"95":1},
+      "C1.Ref_Lane": {"0":95,"91":8,"92":1},
+      "C4.Ref_Lane": {"0":2945}
+    },
+    "numericNote": {
+      "ko": "숫자 필드의 검토 예시입니다. 연결과 주변 형상을 확인하세요. 158쪽의 유턴 링크 한 건에서 91을 1로 고친 사례는 전체에 일률적으로 적용하지 않습니다.",
+      "en": "Selected numeric values for topology and geometry checks. A correction from 91 to 1 on one U-turn link on page 158 is an example, not a general conversion rule."
+    }
+  }
+}

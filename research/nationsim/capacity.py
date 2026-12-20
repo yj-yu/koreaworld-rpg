@@ -7,16 +7,16 @@ Inputs (all already in the repo, read only):
 - public/korea/m_{gx}_{gz}.bin: nationwide building macro tiles (SKRB, deflate-raw, 16 km = 32 x 32 chunks of 500 m;
   layout in src/korea-stream.js readSlot, writer scripts/build-korea-buildings.mjs). Per building: use kind
   (1 apartment, 2 house, 3 commercial or office, 4 civic or education, 6 industrial), height, footprint polygon or
-  oriented box. Sources there: V-World building GIS (AL_D164 / AL_D162) plus Overture gap fill. The writer keeps at
-  most 440 buildings per 500 m chunk (largest and tallest first), so very dense chunks are truncated; such chunks are
-  counted in the output meta. Inside Seoul the m tiles only hold gap fill buildings; the full Seoul building set
+  oriented box. Sources there: V-World building GIS (AL_D164 / AL_D162) plus Overture gap fill. The original writer
+  caps a 500 m chunk at 440 buildings. patch-korea-buildings-overture.mjs fills gaps up to 900. Counts equal to
+  either cap suggest possible truncation. Inside Seoul the m tiles hold gap fills. The full Seoul building set
   lives in public/chunks and is summarised by public/data/citizens/capacity.bin (see below).
 - public/korea/lc_{gx}_{gz}.bin: ESA WorldCover 2021 baked to 40 m (SKLC, deflate-raw; class 0 = built up,
   scripts/build-korea-landcover.py). Gives the built up area per cell, used as a fallback where building data is
   missing and as a land mask.
 - public/data/citizens/capacity.bin: Seoul per 500 m chunk residents, jobs, students (SCAP, scripts/
   build-citizen-capacity.mjs; floor area from the full Seoul chunk buildings with archetype kinds, scaled to Seoul
-  totals). Divided back by its scales so that its units match the raw nationwide estimate below.
+  totals). Remove the city-wide scales, retaining the relative residential adjustment by district.
 
 Method (same unit rates as scripts/build-citizen-capacity.mjs ASSUMPTIONS, so Seoul and the rest agree):
 floor area = footprint x floors, floors = round(height / storey height of the kind) clamped to 1..80;
@@ -32,11 +32,13 @@ from __future__ import annotations
 
 import json
 import math
-import zlib
+import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+
+from .bake_io import inflate, read_macro, save_npz, tile_jobs
 
 REPO = Path(__file__).resolve().parents[2]
 DATA = Path(__file__).resolve().parent / "data"
@@ -59,7 +61,7 @@ ASSUMPTIONS = {
 }
 # storey height by kind, from scripts/build-korea-buildings.mjs resolveHeight (the writer derived heights this way)
 STOREY_M = {1: 2.95, 2: 3.05, 3: 3.65, 4: 3.65, 5: 3.65, 6: 4.8, 7: 3.65}
-MAX_BLDG_PER_CHUNK = 440  # writer cap (scripts/build-korea-buildings.mjs)
+BUILDING_LIMITS = (440, 900)  # build-korea-buildings.mjs and patch-korea-buildings-overture.mjs
 
 # The macro tiles (Overture gap fill) and the land cover also cover North Korea and Japan (Tsushima, Kyushu, western
 # Honshu). Cells there are dropped. Approximate exclusion shapes (lon, lat), drawn from general geography with about
@@ -104,56 +106,68 @@ def foreign_mask(x: np.ndarray, z: np.ndarray) -> np.ndarray:
 # flags per cell
 F_SEOUL = 1        # cell holds at least 2 Seoul capacity.bin chunks (Seoul values used)
 F_FALLBACK = 2     # residential / job capacity from land cover fallback (no buildings)
-F_TRUNCATED = 4    # at least one 500 m chunk hit the 440 building cap of the macro tiles
+F_TRUNCATED = 4    # possible truncation, a 500 m chunk is at one of the two writer limits
 
 
-def _inflate(path: Path) -> bytes:
-    return zlib.decompress(path.read_bytes(), -15)
-
-
-def _poly_area(pts: np.ndarray) -> float:
-    x, z = pts[0::2], pts[1::2]
-    return 0.5 * abs(float(np.dot(x, np.roll(z, -1)) - np.dot(z, np.roll(x, -1))))
+# SKRB uses a 4 byte header followed by a 6 byte box or 3..15 pairs of uint16 coordinates.
+_BOX = struct.Struct("<HBBHHBB")
+_POLYS = [struct.Struct(f"<{2 * n}H") for n in range(16)]
 
 
 def decode_macro(path: Path, gx: int, gz: int):
-    """Decode one SKRB macro tile. Returns (cx, cz, kind, height_m, footprint_m2, truncated, signed) where the first
-    five are numpy arrays per building (centroid in game meters); truncated lists the (x, z) centres of chunks at the
-    440 building cap and signed the centres of chunks with at least one shop sign (Korean small business registry,
-    so only South Korean chunks have signs)."""
-    buf = _inflate(path)
-    if len(buf) < 4104 or int.from_bytes(buf[:4], "little") != SKRB_MAGIC:
-        raise ValueError(f"{path}: not an SKRB macro tile")
-    offs = np.frombuffer(buf, "<u4", count=1025, offset=4)
+    """Return building centres, kinds, heights and areas, plus at-limit and signed chunk centres."""
+    buf, offs = read_macro(path, SKRB_MAGIC)
     cxs, czs, kinds, hs, areas, trunc, signed = [], [], [], [], [], [], []
-    rd16 = lambda o: buf[o] | (buf[o + 1] << 8)  # noqa: E731
-    for sl in range(1024):
-        o0, o1 = int(offs[sl]), int(offs[sl + 1])
-        if o1 <= o0 + 2:
+    for sl, (o, end) in enumerate(zip(offs, offs[1:])):
+        if o == end:
             continue
+        if end > len(buf) or end & 1 or end < o + 3:
+            raise ValueError(f"{path}: invalid SKRB slot {sl} bounds")
         tz = gz * MACRO_CHUNKS + (sl >> 5)
         tx = gx * MACRO_CHUNKS + (sl & 31)
-        bx, bz = tx * CHUNK_M - 250.0, tz * CHUNK_M - 250.0  # dequantised coord = base - 250 + q / 64
-        o = o0
-        nb = rd16(o); o += 2
-        if nb >= MAX_BLDG_PER_CHUNK:
-            trunc.append((tx * CHUNK_M + 250.0, tz * CHUNK_M + 250.0))
+        bx, bz = tx * CHUNK_M - 250.0, tz * CHUNK_M - 250.0
+        nb = buf[o] | (buf[o + 1] << 8)
+        o += 2
+        if nb in BUILDING_LIMITS:
+            trunc.append((bx + CHUNK_M, bz + CHUNK_M))
         for _ in range(nb):
-            hd = rd16(o); h8 = buf[o + 2]; nv = hd & 15; kd = (hd >> 4) & 7; o += 4
-            h = max(3.5, h8 * 0.5) if h8 <= 180 else 90.0 + (h8 - 180) * 5.0
+            if o + _BOX.size >= end:
+                raise ValueError(f"{path}: incomplete SKRB building in slot {sl}")
+            hd, h8, _, qx, qz, w, d = _BOX.unpack_from(buf, o)
+            nv = hd & 15
             if nv == 0:
-                cx = bx + rd16(o) / 64.0; cz = bz + rd16(o + 2) / 64.0
-                a = (2 * buf[o + 4] * 0.25) * (2 * buf[o + 5] * 0.25)
-                o += 6
+                cx, cz = bx + qx / 64.0, bz + qz / 64.0
+                a = w * d * 0.25
+                o += _BOX.size
             else:
-                q = np.frombuffer(buf, "<u2", count=nv * 2, offset=o).astype(np.float64) / 64.0
+                o += 4
+                if nv < 3 or o + nv * 4 >= end:
+                    raise ValueError(f"{path}: invalid SKRB polygon in slot {sl}")
+                q = _POLYS[nv].unpack_from(buf, o)
                 o += nv * 4
-                q[0::2] += bx; q[1::2] += bz
-                cx = float(q[0::2].mean()); cz = float(q[1::2].mean())
-                a = _poly_area(q) if nv >= 3 else 0.0
-            cxs.append(cx); czs.append(cz); kinds.append(kd); hs.append(h); areas.append(a)
-        if o < o1 and buf[o] > 0:
-            signed.append((tx * CHUNK_M + 250.0, tz * CHUNK_M + 250.0))
+                # Use local integer units for the shoelace sum. Absolute coordinates can lose
+                # precision for small footprints far from Seoul.
+                cx = bx + sum(q[::2]) / (64 * nv)
+                cz = bz + sum(q[1::2]) / (64 * nv)
+                twice = 0
+                for i in range(0, len(q), 2):
+                    twice += q[i - 2] * q[i + 1] - q[i - 1] * q[i]
+                a = abs(twice) / (2 * 64**2)
+            cxs.append(cx)
+            czs.append(cz)
+            kinds.append((hd >> 4) & 7)
+            hs.append(max(3.5, h8 * 0.5) if h8 <= 180 else 90.0 + (h8 - 180) * 5.0)
+            areas.append(a)
+        count = buf[o]
+        o += 1
+        if count:
+            signed.append((bx + CHUNK_M, bz + CHUNK_M))
+        for _ in range(count):
+            if o + 6 > end:
+                raise ValueError(f"{path}: incomplete SKRB sign in slot {sl}")
+            o += 6 + buf[o + 5]
+        if o > end or end - o > 1 or (o < end and buf[o] != 0):
+            raise ValueError(f"{path}: invalid SKRB slot {sl} length")
     return (np.array(cxs), np.array(czs), np.array(kinds, np.uint8), np.array(hs), np.array(areas), trunc, signed)
 
 
@@ -163,7 +177,8 @@ def building_capacity(kind: np.ndarray, height: np.ndarray, footprint: np.ndarra
     storey = np.full(kind.shape, 3.65)
     for k, s in STOREY_M.items():
         storey[kind == k] = s
-    floors = np.clip(np.rint(height / storey), 1, A["max_floors"])
+    # Heights are positive. Match Math.round in build-citizen-capacity.mjs at half storeys.
+    floors = np.clip(np.floor(height / storey + 0.5), 1, A["max_floors"])
     net = footprint * floors * A["net_ratio"]
     res = np.where((kind == 1) | (kind == 2), net / A["m2_per_resident"], 0.0)
     edu = A["civic_education_share"]
@@ -176,15 +191,18 @@ def building_capacity(kind: np.ndarray, height: np.ndarray, footprint: np.ndarra
 
 
 def decode_landcover(path: Path, gx: int, gz: int):
-    """Built up area and land area (m2) per 1 km cell of one SKLC 16 km tile: dict (tx, tz) -> (built, land)."""
-    buf = _inflate(path)
-    if int.from_bytes(buf[:4], "little") != SKLC_MAGIC:
+    """Built up area and land area (m2) per 1 km cell of one SKLC 16 km tile: (tx0, tz0, built, land)."""
+    buf = inflate(path)
+    if len(buf) < 8 or int.from_bytes(buf[:4], "little") != SKLC_MAGIC:
         raise ValueError(f"{path}: not an SKLC tile")
-    n = buf[4] | (buf[5] << 8); cell = buf[6] | (buf[7] << 8)
-    cov = np.frombuffer(buf, np.uint8, count=n * n, offset=8).reshape(n, n)  # [z row, x col]
-    per = int(round(CELL_M / cell))
+    n, cell = struct.unpack_from("<HH", buf, 4)
+    # Coastal tiles have a trailing one-bit sea mask. Capacity needs only the cover classes.
+    if (n, cell) != (400, 40) or len(buf) not in (8 + n * n, 8 + n * n + n * n // 8):
+        raise ValueError(f"{path}: invalid SKLC dimensions or payload size")
+    cov = np.frombuffer(buf, np.uint8, count=n * n, offset=8).reshape(n, n)
+    per = int(CELL_M / cell)
     m = n // per
-    c = cov[: m * per, : m * per].reshape(m, per, m, per)
+    c = cov.reshape(m, per, m, per)
     px = cell * cell
     built = (c == BUILT_CLASS).sum(axis=(1, 3)) * px
     land = ((c != 13) & (c != 255)).sum(axis=(1, 3)) * px
@@ -196,14 +214,21 @@ def decode_landcover(path: Path, gx: int, gz: int):
 def decode_scap(path: Path):
     """Seoul capacity.bin: arrays tx, tz (500 m chunk index), residents, jobs, students (scaled), and the scales."""
     b = path.read_bytes()
-    if int.from_bytes(b[:4], "little") != SCAP_MAGIC:
+    if len(b) < 24 or int.from_bytes(b[:4], "little") != SCAP_MAGIC:
         raise ValueError(f"{path}: not SCAP")
-    n = int.from_bytes(b[8:12], "little")
-    rs, js = np.frombuffer(b, "<f4", count=2, offset=12)
-    rec = np.frombuffer(b, np.dtype([("tx", "<i2"), ("tz", "<i2"), ("res", "<u4"), ("jobs", "<u4"), ("stu", "<u4"),
-                                     ("retail", "<u2"), ("leisure", "<u2")]),
-                        count=n, offset=24)
-    return rec, float(rs), float(js)
+    version, flags, n, rs, js = struct.unpack_from("<HHIff", b, 4)
+    if version != 1 or flags != 1:
+        raise ValueError(f"{path}: expected estimated SCAP v1")
+    if not all(math.isfinite(v) and v > 0 for v in (rs, js)):
+        raise ValueError(f"{path}: invalid SCAP scales")
+    dtype = np.dtype([("tx", "<i2"), ("tz", "<i2"), ("res", "<u4"), ("jobs", "<u4"), ("stu", "<u4"),
+                      ("retail", "<u2"), ("leisure", "<u2")])
+    if not n or len(b) != 24 + n * dtype.itemsize:
+        raise ValueError(f"{path}: invalid SCAP record count")
+    rec = np.frombuffer(b, dtype, count=n, offset=24)
+    if np.unique(_key(rec["tx"], rec["tz"])).size != n:
+        raise ValueError(f"{path}: duplicate SCAP chunks")
+    return rec, rs, js
 
 
 @dataclass
@@ -249,12 +274,11 @@ class CellTable:
         return np.where(ks[i] == key, order[i], -1)
 
     def save(self, path: Path = DEFAULT_PATH) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(path, tx=self.tx.astype(np.int16), tz=self.tz.astype(np.int16),
-                            res=self.res.astype(np.float32), jobs=self.jobs.astype(np.float32),
-                            students=self.students.astype(np.float32), built_m2=self.built_m2.astype(np.float32),
-                            flags=self.flags.astype(np.uint8),
-                            meta=np.frombuffer(json.dumps(self.meta, ensure_ascii=False).encode("utf8"), np.uint8))
+        arrays = {"tx": self.tx.astype(np.int16), "tz": self.tz.astype(np.int16),
+                  "res": self.res.astype(np.float32), "jobs": self.jobs.astype(np.float32),
+                  "students": self.students.astype(np.float32), "built_m2": self.built_m2.astype(np.float32),
+                  "flags": self.flags.astype(np.uint8)}
+        save_npz(path, arrays, self.meta)
 
 
 def _key(tx, tz):
@@ -266,31 +290,30 @@ def load(path: Path | str = DEFAULT_PATH) -> CellTable | None:
     path = Path(path)
     if not path.exists():
         return None
-    d = np.load(path)
-    meta = json.loads(bytes(d["meta"]).decode("utf8"))
-    return CellTable(d["tx"].astype(np.int32), d["tz"].astype(np.int32), d["res"].astype(np.float64),
-                     d["jobs"].astype(np.float64), d["students"].astype(np.float64), d["built_m2"].astype(np.float64),
-                     d["flags"].astype(np.uint8), meta=meta)
+    with np.load(path, allow_pickle=False) as d:
+        meta = json.loads(bytes(d["meta"]).decode("utf8"))
+        return CellTable(d["tx"].astype(np.int32), d["tz"].astype(np.int32), d["res"].astype(np.float64),
+                         d["jobs"].astype(np.float64), d["students"].astype(np.float64), d["built_m2"].astype(np.float64),
+                         d["flags"].astype(np.uint8), meta=meta)
 
 
 def _macro_job(args):
-    path, gx, gz = args
-    cx, cz, kind, h, a, trunc, signed = decode_macro(Path(path), gx, gz)
-    res, jobs, stu, net = building_capacity(kind, h, a)
-    tx = np.floor(cx / CELL_M).astype(np.int64); tz = np.floor(cz / CELL_M).astype(np.int64)
+    cx, cz, kind, h, a, trunc, signed = decode_macro(*args)
+    res, jobs, stu, _ = building_capacity(kind, h, a)
+    # Only send per-cell sums to the parent. Share the same group index across all three estimates.
+    keys, inv = np.unique(_key(np.floor(cx / CELL_M), np.floor(cz / CELL_M)), return_inverse=True)
+    sums = np.column_stack([np.bincount(inv, weights=v) for v in (res, jobs, stu)])
     tt = np.array([[math.floor(x / CELL_M), math.floor(z / CELL_M)] for x, z in trunc], np.int64).reshape(-1, 2)
     sg = np.array(signed, np.float64).reshape(-1, 2)
-    return tx, tz, res, jobs, stu, net, len(kind), tt, sg
+    return keys, sums, len(kind), _key(tt[:, 0], tt[:, 1]), sg
 
 
 def bake(repo: Path = REPO, workers: int = 8, verbose: bool = True) -> CellTable:
     """Build the nationwide cell table from the repo files (deterministic). See build_capacity.py."""
     atlas = json.loads((repo / "public/data/korea-atlas.json").read_text("utf8"))
-    mt, lt = atlas["mTiles"], atlas["lcTiles"]
-    macros = sorted({(mt[i], mt[i + 1]) for i in range(0, len(mt), 2)})
-    lcs = sorted({(lt[i], lt[i + 1]) for i in range(0, len(lt), 2)})
-    jobs_in = [(str(repo / f"public/korea/m_{gx}_{gz}.bin"), gx, gz) for gx, gz in macros
-               if (repo / f"public/korea/m_{gx}_{gz}.bin").exists()]
+    jobs_in = tile_jobs(repo, atlas["mTiles"], "m")
+    lcs = tile_jobs(repo, atlas["lcTiles"], "lc")
+    rec, rscale, jscale = decode_scap(repo / "public/data/citizens/capacity.bin")
     if workers > 1:
         from concurrent.futures import ProcessPoolExecutor
         with ProcessPoolExecutor(workers) as ex:
@@ -298,27 +321,17 @@ def bake(repo: Path = REPO, workers: int = 8, verbose: bool = True) -> CellTable
     else:
         parts = [_macro_job(j) for j in jobs_in]
     acc: dict[int, np.ndarray] = {}
-
-    def add(key, col, val):
-        u, inv = np.unique(key, return_inverse=True)
-        s = np.bincount(inv, weights=val)
-        for kk, vv in zip(u.tolist(), s.tolist()):
-            row = acc.get(kk)
-            if row is None:
-                row = acc[kk] = np.zeros(7)
-            row[col] += vv
-
     n_bldg, trunc_keys, signed = 0, [], []
-    for tx, tz, res, jobs, stu, net, nb, tt, sg in parts:
+    for keys, sums, nb, tt, sg in parts:
         signed.append(sg)
         n_bldg += nb
-        if nb:
-            k = _key(tx, tz)
-            add(k, 0, res); add(k, 1, jobs); add(k, 2, stu); add(k, 3, net)
-        if len(tt):
-            trunc_keys.extend(_key(tt[:, 0], tt[:, 1]).tolist())
+        for key, row in zip(keys.tolist(), sums):
+            if key in acc:
+                acc[key] += row
+            else:
+                acc[key] = row
+        trunc_keys.extend(tt.tolist())
     # Seoul from capacity.bin (500 m chunks -> 1 km cells), in raw units
-    rec, rscale, jscale = decode_scap(repo / "public/data/citizens/capacity.bin")
     stx = np.floor(rec["tx"] * CHUNK_M / CELL_M).astype(np.int64)
     stz = np.floor(rec["tz"] * CHUNK_M / CELL_M).astype(np.int64)
     sk = _key(stx, stz)
@@ -329,11 +342,8 @@ def bake(repo: Path = REPO, workers: int = 8, verbose: bool = True) -> CellTable
     seoul = {kk: (s_res[i], s_job[i], s_stu[i], int(scnt[i])) for i, kk in enumerate(su.tolist())}
     # land cover
     built = {}
-    for gx, gz in lcs:
-        p = repo / f"public/korea/lc_{gx}_{gz}.bin"
-        if not p.exists():
-            continue
-        tx0, tz0, b, land = decode_landcover(p, gx, gz)
+    for job in lcs:
+        tx0, tz0, b, land = decode_landcover(*job)
         jj, ii = np.nonzero(land > 0)
         for j, i in zip(jj.tolist(), ii.tolist()):
             kk = int(_key(tx0 + i, tz0 + j))
@@ -341,7 +351,7 @@ def bake(repo: Path = REPO, workers: int = 8, verbose: bool = True) -> CellTable
     A = ASSUMPTIONS
     keys = sorted(set(acc) | set(seoul) | {k for k, v in built.items() if v > 0})
     n = len(keys)
-    out = np.zeros((n, 5)); flags = np.zeros(n, np.uint8)
+    out = np.zeros((n, 4)); flags = np.zeros(n, np.uint8)
     tset = set(trunc_keys)
     for i, kk in enumerate(keys):
         row = acc.get(kk)
@@ -359,7 +369,7 @@ def bake(repo: Path = REPO, workers: int = 8, verbose: bool = True) -> CellTable
             flags[i] |= F_FALLBACK
         if kk in tset:
             flags[i] |= F_TRUNCATED
-        out[i] = (r, j, s, bm, 0)
+        out[i] = (r, j, s, bm)
     karr = np.array(keys, np.int64)
     tz = (karr // 65536 - 32768).astype(np.int32); tx = (karr % 65536 - 32768).astype(np.int32)
     foreign = foreign_mask((tx + 0.5) * CELL_M, (tz + 0.5) * CELL_M) & ~(flags & F_SEOUL).astype(bool)
@@ -375,7 +385,9 @@ def bake(repo: Path = REPO, workers: int = 8, verbose: bool = True) -> CellTable
                     "public/korea/lc_*.bin (ESA WorldCover 2021, CC BY 4.0, via scripts/build-korea-landcover.py)",
                     "public/data/citizens/capacity.bin (Seoul, scripts/build-citizen-capacity.mjs)"],
         "macro_tiles": len(jobs_in), "landcover_tiles": len(lcs), "buildings": int(n_bldg),
-        "truncated_chunks": len(tset), "seoul_cells": int((flags & F_SEOUL).astype(bool).sum()),
+        "truncated_chunks": len(trunc_keys), "building_limits": list(BUILDING_LIMITS),
+        "seoul_cells": int((flags & F_SEOUL).astype(bool).sum()),
+        "truncated_cells": int((flags & F_TRUNCATED).astype(bool).sum()),
         "fallback_cells": int((flags & F_FALLBACK).astype(bool).sum()), "foreign_dropped": dropped,
         "seoul_scap_scales": [rscale, jscale],
         "raw_totals": {"res": float(out[:, 0].sum()), "jobs": float(out[:, 1].sum()), "students": float(out[:, 2].sum())},

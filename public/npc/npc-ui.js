@@ -805,16 +805,7 @@ export function create(X) {
     if (life) { const nn = g?.life?.state?.n; if (nn) try { const m = ldJ(NEED_KEY, {}) || {}, t = Date.now(); m[life.n.uuid] = { t, n: { soc: nn.soc, ene: nn.ene, fun: nn.fun, hun: nn.hun, hyg: nn.hyg } }; for (const k of Object.keys(m)) if (!(t - m[k].t < 864e5)) delete m[k]; svJ(NEED_KEY, m); } catch {} }
     let r;
     try {
-      const ls = globalThis.localStorage, prev = ls?.getItem(lifeKey);
-      if (n) ls?.setItem(lifeKey, n.uuid);
-      else { ls?.removeItem(lifeKey); ls?.removeItem(CONT_KEY); }
-      try {
-        r = body.switchTo(n?.uuid || 'me', n, { find: findNpc, toXZ: (la, lo) => [toX(lo), toZ(la)] });
-      } catch (error) {
-        if (prev == null) ls?.removeItem(lifeKey);
-        else ls.setItem(lifeKey, prev);
-        throw error;
-      }
+      r = body.switchTo(n?.uuid || 'me', n, { lifeKey, contKey: CONT_KEY, find: findNpc, toXZ: (la, lo) => [toX(lo), toZ(la)] });
     } catch {
       if (!quiet && S.open && g?.interact?.inside) closeDrawer();
       onToast?.('시민을 저장하지 못했어요. 이 기기의 저장 공간을 확인해 주세요.');

@@ -90,13 +90,19 @@ if (uNight > .16 && uNight < .8) {
 }
 #endif`;
 
+const nightVeil = `#if (defined(KR_RIDGE)||defined(KR_SKYLINE))&&!defined(FOG_EXP2)
+float airNight=smoothstep(.55,.98,uNight)*smoothstep(160.,600.,cameraPosition.y);
+float haze=airNight*smoothstep(.12,.83,vFogDepth/fogFar)*(1.-fogFactor);
+fgC+=vec3(.026,.066,.13)*haze;
+fogFactor+=.14*haze;
+#endif`;
 export function fogChunk(source = ShaderChunk.fog_fragment) {
   const s = minifyGLSL(source, false);
   const ramp = 'float fogFactor=smoothstep(fogNear,fogFar,vFogDepth);';
   const mix = 'gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,fogFactor);';
   assert.ok(s.includes(mix) && s.includes(ramp), 'review the upstream fog program');
   return s.replace(ramp, ramp + depth('fogFactor','vFogDepth','fogFar'))
-    .replace(mix, minifyGLSL(tint + '\n' + ridge, false)+'\n'+mix.replace('fogColor','fgC'));
+    .replace(mix, minifyGLSL(tint + '\n' + ridge + '\n' + nightVeil, false)+'\n'+mix.replace('fogColor','fgC'));
 }
 export const lakeDepth = depth('fg','dm','uFogFar');
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
@@ -119,7 +125,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     // coordinates so the parapet turns with the instanced block.
     const profile = '/* distant floors */';
     data.hlod[0]=data.hlod[0].split(profile)[0]+profile+`
-vRoof=vec3(position.xz+.5,position.y);
+vRoof=position.xz+.5;
 `;
     data.hlod[1]=data.hlod[1].split(profile)[0]+profile+`
 vec2 roofPixel=max(fwidth(vRoof.xy),vec2(.001));

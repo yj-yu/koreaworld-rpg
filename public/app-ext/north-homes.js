@@ -24,6 +24,17 @@ const finishes = [[.30,.53,.52],[.21,.40,.45],[.42,.50,.44],[.32,.46,.55],[.57,.
 const bands = [[.79,.53,.38],[.31,.55,.65],[.77,.66,.40],[.46,.66,.62],[.56,.61,.69]].map(linear);
 const sheet = linear([.81,.83,.80]), frame = linear([.69,.71,.68]);
 
+// The film diffuses light from the sky. The low ends have a greenish
+// cast through the skirt, with no lit storeys or exposed masonry.
+const hoop = linear([.39,.41,.39]), strap = linear([.285,.30,.287]);
+const veil = linear([.883,.899,.886]), garden = linear([.49,.51,.408]);
+// Sixteen chords follow the existing elliptical walking surface.
+const divisions=16;
+const arch=Array.from({length:divisions+1},(_,i)=>{
+  const a=(i/divisions-.5)*PI;
+  return [sin(a),cos(a)];
+});
+
 // Clip a planar roof face to the mapped outline. Work relative to the
 // building centre so a remote footprint keeps its sub-metre cut points.
 function clip(poly, a, b, c) {
@@ -44,10 +55,15 @@ function clip(poly, a, b, c) {
 // Each plane [a,b,c] drops rise*(a*u+b*v+c) metres below the ridge.
 // Clipping their lower envelope also gives the wall tops on angled ends.
 // The round span is an inscribed semicircle with a fixed number of ribs.
-function slopes(shape, half, run, inset) {
+function slopes(shape, half, run, inset, tunnel) {
   if (!shape) return [[0,0,0]];
   const planes = [];
-  if (shape === 3) {
+  if (tunnel) {
+    for (let i=0;i<divisions;i++) {
+      const [a,b]=arch[i], [c,d]=arch[i+1], m=(b-d)/(c-a);
+      planes.push([0,m/run,1-b-m*a]);
+    }
+  } else if (shape === 3) {
     const step = PI/12;
     for (let i=-6; i<6; i++) {
       const a=i*step, b=a+step;
@@ -91,13 +107,16 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
   const rect=n===4 && poly.every(([u,v]) => half-abs(u)<.12 && run-abs(v)<.12);
   const home=k===2 || (k===0 && h<8.6), tiled=shape===2 && (idx===8 || idx===15);
   const barrel=shape===3, industrial=k===6;
+  // In the KP map, the 3.5 m utility buildings with round roofs
+  // correspond to greenhouse outlines. Other arches keep their finish.
+  const tunnel=barrel && industrial && h===3.5;
   const seed=(Math.imul(round(cx*10),73856093) ^ Math.imul(round(cz*10),19349663))>>>0;
   const f=(seed%997)/997, g=((seed>>>9)%991)/991;
   const paint=finishes[seed%finishes.length], band=bands[(seed>>>8)%bands.length];
   const choices=surfaces[k] || surfaces[0];
   const wc=barrel ? tint(sheet,.86) : tiled ? tint(trim,.93+.08*f) :
     tint(choices[floor(choices.length*f)],.92+.12*g);
-  const rc=barrel ? sheet : tint(linear(palette[idx] || palette[5]),.91+.17*g);
+  const rc=tunnel ? tint(veil,.86+.11*f) : barrel ? sheet : tint(linear(palette[idx] || palette[5]),.91+.17*g);
   const ridgeColor=tint(rc,home&&!tiled?1.29:.78), dark=tint(wc,.50), rim=tiled ? timber : tint(rc,.71);
   const feet=height(cx,cz), minWall=barrel ? .9 : 2.48;
   const rise=shape ? min(max(.12,top-high-minWall), barrel ? min(3.8,run*.8) :
@@ -115,10 +134,10 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
   // Two intersections a fraction of a millimetre apart can be the same
   // vertex after packing, especially far from the projection origin.
   const at=(u,y,v)=>[fround(cx+u*ax-v*az),fround(y),fround(cz+u*az+v*ax)];
-  const planes=slopes(shape,half,run,inset);
+  const planes=slopes(shape,half,run,inset,tunnel);
   const roofY=(u,v)=>top-rise*max(...planes.map(([a,b,c])=>a*u+b*v+c));
   const ridge=shape ? [cx-span*ax,cz-span*az,cx+span*ax,cz+span*az,rise,run,inset,barrel] : undefined;
-  const onRoof=tiled ? -10000 : undefined;
+  const onRoof=tunnel ? 7000 : tiled ? -10000 : undefined;
 
   // Give rectangular houses a projecting fascia, including the open underside.
   // For L-shaped rows and courtyards preserve each re-entrant corner exactly.
@@ -171,7 +190,7 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
       }
     }
   }
-  else if (rect) roofPolys.push([[-U,-V],[U,-V],[U,V],[-U,V]]);
+  else if (rect && !tunnel) roofPolys.push([[-U,-V],[U,-V],[U,V],[-U,V]]);
   else if (poly.every(([u,v],i)=>{
     const [a,b]=poly[(i+1)%n], [x,z]=poly[(i+2)%n];
     return ((a-u)*(z-b) - (b-v)*(x-a))*orient>=0;
@@ -189,12 +208,20 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
       for (let i=0; i<tris.length; i+=3) roofPolys.push([poly[tris[i]],poly[tris[i+1]],poly[tris[i+2]]]);
     }
   }
-  for (const plane of planes) {
+  // The near film pass needs exactly the same edge cuts, including
+  // Float32 rounding far from the origin. Only keep positions and fan
+  // lengths. A negative length marks an end panel across the ridge.
+  const panels=tunnel && detail ? [] : null, offset=wall.p.length;
+  for (let i=0;i<planes.length;i++) {
+    const plane=planes[i];
     const [a,b,c]=plane, norm=hypot(a*rise,b*rise,1);
     const nx=(ax*a-az*b)*rise/norm, nz=(az*a+ax*b)*rise/norm;
     for (const piece of roofPolys) {
       let polygon=piece;
-      for (const other of planes) {
+      // Each chord of the half ellipse is bounded by just its neighbours.
+      const lo=tunnel ? max(0,i-1) : 0, hi=tunnel ? min(i+2,planes.length) : planes.length;
+      for (let j=lo;j<hi;j++) {
+        const other=planes[j];
         if (other!==plane) polygon=clip(polygon,a-other[0],b-other[1],c-other[2]);
         if (polygon.length<3) break;
       }
@@ -204,19 +231,25 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
       for (const [u,v] of polygon) {
         const point=at(u,top-rise*(a*u+b*v+c),v);
         if (last && point[0]===last[0] && point[2]===last[2] && point[1]===last[1]) continue;
-        wall.v(...point,nx,1/norm,nz,rc,onRoof);
+        if (tunnel) {
+          const r=v/run, t=Math.sqrt(max(0,1-r*r));
+          const s=rise*r/hypot(rise*r,run*t);
+          const m=min(.86,max(-.86,s));
+          wall.v(...point,-az*m,Math.sqrt(1-m*m),ax*m,tint(rc,1-.21*abs(s)),onRoof);
+        } else wall.v(...point,nx,1/norm,nz,rc,onRoof);
         last=point;
       }
+      panels?.push(wall.p.length/3-start);
       for (let j=start+2; j<wall.p.length/3; j++) wall.t(start,j-1,j);
     }
   }
 
   let windows=0;
-  const doorSide=poly.map(([u,v],i)=>{
+  const doorSide=barrel ? [] : poly.map(([u,v],i)=>{
     const [p,q]=poly[(i+1)%n];
     return (u-p)*orient>2 && abs(v-q)<abs(p-u)*.5 ? v+q+abs(p-u)*.16 : -Infinity;
   });
-  const entrance=doorSide.indexOf(max(...doorSide));
+  const entrance=barrel ? -1 : doorSide.indexOf(max(...doorSide));
   for (let i=0; i<n; i++) {
     const [u,v]=poly[i], [p,q]=poly[(i+1)%n], du=p-u, dv=q-v;
     const j=(i+1)%n, x=pts[2*i], z=pts[2*i+1], dx=pts[2*j]-x, dz=pts[2*j+1]-z;
@@ -226,6 +259,50 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
     const front=abs(du)>abs(dv), south=nz>.22;
     const side=(s,y,d=0)=>[fround(x+s*tx+d*nx),fround(y),fround(z+s*tz+d*nz)];
     const face=(B,a,b,y,Y,d,color,style)=>quad(B,[side(a,y,d),side(b,y,d),side(b,Y,d),side(a,Y,d)],nx,0,nz,color,style);
+    if (tunnel) {
+      // Follow the chord junctions in edge order, including oblique cuts.
+      // Each vertical section is convex, so a single fan meets the roof.
+      const skin=(s,y,c)=>wall.v(...side(s,y),nx*.86,.51,nz*.86,c,7000);
+      const start=skin(0,base,garden), film=tint(veil,.86+.098*g);
+      let last=skin(0,roofY(u,v),film);
+      if (abs(dv)>.001) for (let j=1;j<divisions;j++) {
+        const [r,h]=arch[dv>0 ? j : divisions-j];
+        const t=(run*r-v)/dv;
+        if (t<=1e-6 || t>=.999999) continue;
+        const next=skin(t*len,eave+rise*h,film);
+        wall.t(start,last,next);
+        last=next;
+      }
+      wall.q(start,last,skin(len,roofY(p,q),film),skin(len,base,garden));
+      panels?.push((front?1:-1)*(wall.p.length/3-start));
+      if (!detail || len<.28) continue;
+      // Soil shows through the gap below the rolled edge. Leave a little
+      // extra clearance above the low side of a graded plot.
+      const low=(x,z)=>min(eave-.26,height(x,z)+.22+.105*f);
+      const a=low(x,z), b=low(pts[2*j],pts[2*j+1]);
+      quad(detail,[side(0,base,.037),side(len,base,.037),side(len,b,.037),side(0,a,.037)],nx,0,nz,tint(garden,.71+.31*f));
+      quad(detail,[side(0,a-.015,.055),side(len,b-.015,.055),side(len,b+.083,.055),side(0,a+.083,.055)],nx*.86,.51,nz*.86,hoop);
+      if (!front && len>1.8 && abs(u+p)>half && v*q<0) {
+        // Fit a framed end door beneath the actual roof on both sides.
+        const w=min(.86,len*.32,max(.53,run*.36));
+        const s=min(len-w-.12,max(w+.12,-v*len/dv));
+        const l=s-w, r=s+w;
+        const [X,,Z]=side(s,base), y=height(X,Z);
+        const lintel=min(y+2.16,roofY(u+du*l/len,v+dv*l/len)-.09,roofY(u+du*r/len,v+dv*r/len)-.09);
+        if (lintel-y<1.8) continue;
+        face(detail,l,r,base,lintel,.103,strap);
+        const rail=(a,b,y,t,d,c)=>quad(detail,[side(a,y,d),side(b,y,d),side(b,t,d),side(a,t,d)],nx*.86,.51,nz*.86,c);
+        rail(l+.082,r-.082,y+.062,lintel-.091,.138,tint(veil,.54+f*.17));
+        const paired=w>.71, latch=paired ? s+.082 : r-.34;
+        if (paired) rail(s-.03,s+.03,y+.048,lintel-.072,.178,strap);
+        rail(l,r,y+.971,y+1.03,.185,strap);
+        rail(latch,latch+.186,y+1.032,y+1.091,.215,coal);
+        const stays=paired ? [[l+.074,s-.027],[r-.074,s+.027]] : [[l+.074,r-.074]];
+        for (const [L,R] of stays)
+          quad(detail,[side(L,y+.08,.169),side(R,y+.924,.169),side(R,y+.979,.169),side(L,y+.135,.169)],nx,0,nz,hoop);
+      }
+      continue;
+    }
     const shadow=.87+.13*abs(nx), plain=barrel || len<1.6 || (home && !front && len<4.4) ||
       (k===1 && !front && len<run*2.2 && half>1.55*run);
     const bays=max(1,round(len/(industrial ? 4.25 : home ? 2.92+.65*g : 3.07)));
@@ -399,7 +476,7 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
         block(u,top+.4,v,.48,.13,.5,coal,true);
       }
     }
-    if (barrel && rect) {
+    if (barrel && rect && !tunnel) {
       const spacing=max(1,round(half/2.8));
       for (let j=1; j<spacing; j++) {
         const u=half*(2*j/spacing-1);
@@ -411,6 +488,11 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
         }
       }
     }
+    // The array travels by structured clone. Keep the optional drawing
+    // data separate from the numbered collision records.
+    if (panels) (coll.covers ||= []).push({
+      index:coll.length, panels, points:new Float32Array(wall.p.slice(offset)),
+    });
     coll.push({pts,x0,z0,x1,z1,top,k,ridge,gw:false,win:windows,proceduralFacade:shape===2 ? 4 : shape===1 ? 2 : 0});
   }
   if (counter) {

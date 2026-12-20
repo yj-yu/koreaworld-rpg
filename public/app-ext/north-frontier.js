@@ -1,7 +1,7 @@
 // Hand-drawn masonry, weathered metal, timber and a wetland field guide.
 // All cells are authored at 256 px. The posts are disused and stay unlit.
 export function paintHeritage(g,cell,lamps) {
-  if (cell<5 || cell>15) return false;
+  if (cell<3 || cell>15) return false;
   if (lamps) return true;
   let n=19331+cell;
   const rand=()=>((n=Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
@@ -26,6 +26,100 @@ export function paintHeritage(g,cell,lamps) {
       rect(rand()*256,rand()*256,b,b*.81,pick(['#fff3d136','#4e422846','#452e142c']));
     }
   };
+  if(cell===3 || cell===4){
+    // Field collection in the old gate hall. The two sheets are drawn
+    // once on the same atlas as the plaster. Share the paper and ink.
+    const oval=(x,y,w,h,t,c)=>{
+      g.fillStyle=c;g.beginPath();g.ellipse(x,y,w,h,t,0,2*Math.PI);g.fill();
+    };
+    function stroke(x,y,u,v,a,b,w,c){
+      g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(x,y);
+      g.quadraticCurveTo(u,v,a,b);g.stroke();
+    }
+    rect(0,0,256,256,'#eee7ce');
+    rect(8,8,240,240,'#88775c');rect(10,10,236,236,'#f8edd3');
+    rect(15,15,226,226,cell===4?'#b5ced4':'#e9dbbe');
+    g.lineCap='round';
+    function reed(x,y,s,t){
+      g.save();g.translate(x,y);g.scale(s,s);g.rotate(t);
+      stroke(0,0,5,-132,29,-171,2.7,'#8f7751');
+      for(const j of [0,1,2,3]){
+        const z=-51-j*21,u=j%2?1:-1;
+        poly(j%2?'#948557':'#7b794d',[j*3,z,j*3+u*20,z-26,j*3+u*45,z-34,
+          j*3+u*63,z-32,j*3+u*35,z-31,j*3+u*15,z-14,j*3,z+10]);
+      }
+      for(let i=0;i<15;i++){
+        const u=(i%2?1:-1)*(6+11*rand()),a=19+2*i,b=-153-2*i;
+        stroke(16,-148,a+u,b,34+i*1.65+u,b-5,1.3,'#926d45');
+        for(let j=0;j<12;j++) {
+          const v=rand(),d=rand()*6-3;
+          oval(21+u*v+i*2*v+15*v,-151-(i*2+7)*v+d,3.6,.93,-.72+d*.13,
+            pick(['#b68955','#835c36','#dac18c','#f3e3b3']));
+        }
+      }
+      g.restore();
+    }
+    if(cell===3){
+      // Dried blades and panicles mounted under short paper bands.
+      reed(51,224,.91,-.116);reed(102,229,1.036,.174);
+      for(const [x,y] of [[52,165],[59,192],[117,174],[107,203],[143,99],[48,95]]){
+        rect(x-9,y,19,6,'#91744d8c');rect(x-10,y-1.5,19,6,'#fff9dd');
+      }
+      rect(167,169,66,63,'#917953');rect(169,171,62,59,'#f8edd3');
+      for(let k=0;k<=10;k++)rect(178,178+k*4.5,k%5?4:8,1,'#5a503d');
+      stroke(192,220,199,202,220,182,1.4,'#684831');
+      for(let i=0;i<10;i++){
+        const u=198+1.89*i,v=212-3.1*i;
+        oval(u+(i%2?-3:3),v,2.5,6.61,i%2?-.36:1.12,i%2?'#9a6a3d':'#ac8251');
+      }
+    }else{
+      const haze=g.createLinearGradient(0,15,0,145);
+      haze.addColorStop(0,'#99bbc6');haze.addColorStop(1,'#ffe0ae');
+      rect(15,15,226,130,haze);
+      oval(184,73,23,25,0,'#fff2cd');
+      poly('#829490',[15,112,55,76,78,85,105,74,142,88,177,69,219,84,241,73,241,135,15,135]);
+      poly('#506766',[15,86,51,91,78,109,103,111,156,92,196,103,241,94,241,151,15,151]);
+      rect(15,130,226,111,'#bea567');
+      for(let i=0;i<630;i++){
+        const x=20+216*rand(),y=132+108*rand();
+        poly(pick(['#66754e','#dbc17d','#937747','#edda9b']),[x-1,y,x+1.4,y,x+rand()*9-5,y-7-rand()*20]);
+      }
+      // The foreshortened pale jaw faces the viewer. Vary the widths
+      // of the paired ears, bend the rear hocks and separate the hooves.
+      const dark='#352c27';
+      oval(134,215,63,7.1,-.032,'#3f4a327a');
+      for(const [x,z,u,a,b,c] of [[108,126,114,154,126,203],[166,137,192,176,178,207],
+          [105,135,97,175,95,216],[159,146,177,183,164,218]]){
+        const col=b===126||b===178?'#764f32':'#a66c3c';
+        poly(col,[x-9,z,x+12,z,u+3,a,b+1.7,c,b-2.6,c,u-4,a]);
+        poly(dark,[b-2.5,c-3,b+2,c-1,b+2,c+3,b-7,c+3]);
+      }
+      oval(139,132,50,27,-.047,'#976138');
+      oval(165,133,23,26,-.11,'#a56f46');
+      oval(136,146,38,13,-.107,'#dcc69b');
+      oval(111,131,20,28,-.12,'#b57945');
+      for(let i=0;i<123;i++)oval(111+70*rand(),116+23*rand(),1.7,.63,-.2,pick(['#5d412d73','#edc89179']));
+      poly('#bb804d',[94,141,85,91,108,89,127,129,109,149]);
+      poly('#f0dab2',[95,133,92,102,104,98,102,122]);
+      for(const s of [-1,1]){
+        oval(96+s*17,67,8.4,21,.61*s,'#815735');
+        oval(96+s*17,66,6.35,16.3,.61*s,'#e5c08c');
+        oval(96+s*15,69,2.3,11.2,.61*s,'#905d43');
+      }
+      oval(96,89,16,21,-.045,'#c79056');
+      for(const s of [-1,1]){
+        oval(96+s*10,85,4.6,4.7,0,'#edd7af');
+        oval(96+s*10,86,3.75,3.3,.32*s,dark);
+        oval(95+s*10,85,.9,.93,0,'#ffefca');
+      }
+      oval(96,103,10.12,9.39,0,'#f9e7bf');
+      oval(96,99,6.6,4.7,0,dark);
+      stroke(91,106,96,109,101,106,1.24,dark);
+      reed(32,228,.48,-.2);reed(217,235,.43,-.1);
+    }
+    dust();
+    return true;
+  }
   if(cell===5) {
     // Irregular fieldstone under limewash. The plinth holds damp,
     // the pale mortar softens towards the overhanging floor slab.

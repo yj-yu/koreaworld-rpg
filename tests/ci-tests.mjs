@@ -19,6 +19,11 @@ assert.deepEqual(splitChecks(plan(['public/app-ext/skyline-light.js'])), []);
 assert.deepEqual(splitChecks(plan(['src/main.js'])), ['render','flight','ui','remaining']);
 assert.deepEqual(splitChecks({ render:true, flight:true, selected:new Map([['autopilot-drive.mjs',1]]) }), ['render','flight']);
 assert.deepEqual(splitChecks({ ui:true, selected:new Map(Array.from({length:100},(_,i)=>[i+'.mjs',1])) }), ['ui','remaining']);
+for (const file of ['public/nationsim/tiles/nsim_h8.bin', 'public/nationsim/tiles-busan/manifest.json',
+  'research/nationsim/roadgraph.py', 'research/nationsim/data/kosis_calib.json']) {
+  // Isolate the dynamic rule from the separate literal-path scan.
+  assert.ok(plan([file], ['nationsim-tiles.mjs'], () => '').selected.has('nationsim-tiles.mjs'), file);
+}
 const searchBody = plan(['public/app-ext/search.js']);
 assert.equal(searchBody.areas, 'screens');
 assert.ok(searchBody.ui && searchBody.selected.has('search.mjs') && searchBody.selected.has('search-teleport.mjs'));
@@ -61,15 +66,40 @@ for (const file of ['scripts/lib/fleet-bake/models.js', 'scripts/bake-fleet-mode
 assert.ok(names(['public/app-ext/fleet.js']).includes('online-taxi-live.mjs'));
 assert.ok(names(['src/korea-stream.js']).includes('fast-terrain-sea.mjs'));
 
-const before = { scripts: { build: 'vite build' } };
+for (const [file, test] of [
+  ['north-wardrobe', 'north-wardrobe'], ['citizen-avatar', 'citizen-avatar'], ['npc-avatars', 'citizen-avatar'],
+  ['npc-geo', 'npc-look'], ['walk-style', 'walk-style'], ['foot-shade', 'foot-shade'],
+]) {
+  const appearance = plan(['public/npc/' + file + '.js']);
+  assert.ok(!appearance.ui && appearance.selected.has(test + '.mjs'), file);
+}
+assert.equal(plan(['public/npc/north-wardrobe.js', 'public/npc/npc-ui.js']).areas, 'all');
+assert.equal(plan(['public/npc/npc-geo.js', 'public/phone/phone.js']).areas, 'phone');
+assert.equal(plan(['public/npc/new-feature.js']).areas, 'all');
+
+assert.deepEqual(names(['scripts/share-ngii-layer.mjs']), ['ngii-hdmap-importer.mjs']);
+assert.deepEqual(names(['scripts/export-hd-tiles-geojson.mjs']), ['export-hd-tiles-geojson.mjs']);
+
+const before = { scripts: { build: 'vite build', 'test:street': 'node scripts/roads.mjs --check && node tests/phone.mjs' } };
 const pc = { scripts: { ...before.scripts, 'pc:play': 'node tools/pc/play.mjs', 'test:pc-native': 'node tools/pc/play.mjs --verify' } };
 const withPackage = (after, ...paths) => plan(['package.json', ...paths], undefined, undefined, { before, after });
 const helpers = withPackage(pc);
 assert.ok(helpers.selected.has('pc-compat.mjs') && !helpers.docsOnly && !helpers.testsOnly);
 assert.ok(!helpers.render && !helpers.flight && !helpers.ui);
+const street = { scripts: { ...before.scripts, 'test:street': before.scripts['test:street'] + ' && node tests/walk-together-hidden.mjs' } };
+const justTest = withPackage(street);
+assert.deepEqual([...justTest.selected.keys()], ['walk-together-hidden.mjs']);
+assert.ok(!justTest.ui && !justTest.render && !justTest.flight);
+const removed = plan(['package.json'], undefined, undefined, { before: street, after: before });
+assert.deepEqual([...removed.selected.keys()], [...justTest.selected.keys()]);
+const together = withPackage(street, 'public/npc/npc.js', 'tests/walk-together-hidden.mjs');
+assert.ok(together.ui && !together.render && !together.flight && !splitChecks(together).length);
+assert.ok(together.selected.has('npc-sim.mjs') && together.selected.has('walk-together-hidden.mjs'));
 const combined = withPackage(pc, 'src/streamer.js', 'public/phone/phone.js');
 assert.ok(combined.flight && !combined.render && combined.areas === 'phone');
 for (const check of [plan(['package.json']), withPackage(pc, 'package-lock.json'),
+  withPackage({ scripts: { ...before.scripts, 'test:street': 'node scripts/custom.mjs' } }),
+  withPackage({ scripts: { ...street.scripts, postinstall: 'changed' } }),
   withPackage({ ...pc, dependencies: { three: 'changed' } }),
   withPackage({ scripts: { ...pc.scripts, build: 'changed' } })]) {
   assert.ok(check.render && check.flight && check.areas === 'all');
@@ -102,7 +132,16 @@ for (const name of [taxi, queue, 'crowd-grip.mjs', 'north-pages.mjs']) {
 }
 assert(plan(['public/north/dmz-pines.bin']).selected.has('north-map.mjs'));
 for(const path of ['public/dmz/heron.js','public/dmz/border.js'])assert(plan([path]).selected.has('dmz-heron.mjs'));
-for(const path of ['public/app-ext/north-fair.js','public/north/fair-stall.bin'])assert(plan([path]).selected.has('north-fair.mjs'));
+const northRuns = (...files) => executionPlan(names(files)).map(entry => entry.name);
+assert.deepEqual(northRuns('public/npc/north-wardrobe.js', 'tests/north-wardrobe.mjs'), ['north-wardrobe.mjs']);
+assert.deepEqual(northRuns('public/north/fair-stall.bin', 'scripts/north/fair-stall.mjs', 'public/app-ext/north-fair.js'), ['north-fair.mjs']);
+assert.deepEqual(northRuns('public/north/cycles.bin', 'tests/north-cycles.mjs'), ['north-cycles.mjs']);
+assert.deepEqual(northRuns('tests/dmz-goral.mjs'), ['dmz-goral.mjs']);
+assert.deepEqual(northRuns('public/app-ext/north-study.js'), ['north-studies.mjs']);
+const atlas = northRuns('public/north/atlas.bin', 'tests/north-wardrobe.mjs');
+assert.ok(atlas.includes('north-map.mjs') && !atlas.includes('north-wardrobe.mjs'));
+assert.ok(northRuns('public/app-ext/north-world.js').includes('north-map.mjs'));
+assert.ok(northRuns('scripts/north/verify.mjs').includes('north-map.mjs'));
 const imported = ['north-homes.mjs', 'north-studies.mjs', 'north-pages.mjs', 'crowd-grip.mjs',
   'north-wardrobe.mjs', 'north-cycles.mjs', 'north-park.mjs', 'north-waiting.mjs', 'north-signals.mjs', 'north-pier.mjs', 'north-fair.mjs', 'dmz-border.mjs', 'dmz-cranes.mjs', 'dmz-heron.mjs', 'dmz-goral.mjs'];
 const parents = ['north-map.mjs', 'npc-gait.mjs'];

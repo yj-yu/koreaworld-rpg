@@ -1,3 +1,6 @@
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Box3, FrontSide, Raycaster, Vector3 } from 'three';
+import { prepareLandmarkMaterial } from '../src/surface-highlights.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateBytes } from 'gltf-validator';
@@ -52,6 +55,49 @@ for (const entry of batch.landmarks) {
 
   // GLB validator + budget + bounds + material separation checks
   const glbBuf = readFileSync(`public/${meta.glb}`);
+  if (id === 'ganghwa-bugeunri-dolmen') {
+    const {scene} = await new GLTFLoader().parseAsync(Uint8Array.from(glbBuf).buffer, '');
+    scene.updateMatrixWorld();
+    const stone = scene.children.find(o => o.material?.name === 'ganghwa_dolmen_panel');
+    assert.ok(stone, 'missing Ganghwa stone');
+    const bounds = new Box3(), v = new Vector3();
+    const positions = stone.geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      v.fromBufferAttribute(positions, i).applyMatrix4(stone.matrixWorld);
+      if (Math.abs(v.x + 1.5) < 3.4 && Math.abs(v.z + 1.5) < 2.75 && v.y > .70) bounds.expandByPoint(v);
+    }
+    const size = bounds.getSize(new Vector3());
+    assert.ok(Math.abs(size.x - 6.5) < .005 && Math.abs(size.z - 5.2) < .005);
+    assert.ok(Math.abs(bounds.max.y - .68 - 2.6) < .005, 'height above soil');
+    prepareLandmarkMaterial(stone.material, undefined, null, null, id);
+    assert.equal(stone.material.defines.GANGHWA, 1);
+    assert.ok(stone.material.userData.receiveShadow && stone.material.emissive.r > stone.material.emissive.b);
+    scene.traverse(m => { if (m.isMesh) m.material.side = FrontSide; });
+    const ray = (x,y,z,dx,dy,dz) => new Raycaster(new Vector3(x-1.5,y+.68,z-1.5),
+      new Vector3(dx,dy,dz), 0, 5).intersectObject(scene,true).map(h => h.distance);
+    const top = 3 - ray(0,3,0,0,-1,0)[0];
+    const base = .1 + ray(0,.1,0,0,1,0)[0];
+    assert.ok(base > 1.2 && Math.abs(top - base - 1.2) < .06, 'open chamber and cap thickness');
+    // Just outside the protected area the turf must meet the park datum.
+    for (const [x,z] of [[-4.4,0],[4.5,0],[0,3.5],[0,-3.5]]) {
+      const y = .68 + 3 - ray(x,3,z,0,-1,0)[0] + meta.yOff;
+      assert.ok(y <= .05, 'raised soil on the approach');
+    }
+    // A pedestrian with 0.4 m clearance can follow each path centre.
+    for (const [l,r,a,b] of meta.coll) {
+      assert.ok(!(a < 4.9 && b > 4.1 && l < 7.6 && r > -8.9), 'central walk blocked');
+      assert.ok(!(l < 7.2 && r > 6.4 && a < 10.6 && b > -1.9), 'east loop blocked');
+    }
+    for (const side of [-1,1]) {
+      assert.equal(ray(0,.65,0,side,0,0).length,0,'chamber open along its length');
+      const [gap] = ray(0,.65,0,0,0,side);
+      assert.ok(gap > .45 && gap < .75, 'two separated slabs');
+      const bearing = side*.89-.27;
+      const [,support] = ray(0,3,bearing,0,-1,0);
+      const underside = ray(0,.6,bearing,0,1,0).at(-1);
+      assert.ok(3-support >= .6+underside, 'support reaches cap');
+    }
+  }
   const report = await validateBytes(glbBuf);
   assert.equal(report.issues.numErrors, 0, `${id}: gltf-validator errors`);
   assert.equal(report.issues.numWarnings, 0, `${id}: gltf-validator warnings`);
@@ -65,6 +111,10 @@ for (const entry of batch.landmarks) {
   const spanX = maxX - minX;
   const spanZ = maxZ - minZ;
   const halfDiag = Math.hypot(spanX, spanZ) / 2;
+  if (id === 'ganghwa-bugeunri-dolmen') {
+    assert.equal(stats.drawCalls, 2);
+    assert.equal(stats.textures.length, 0);
+  }
   assert.ok(stats.tris >= 1200 && stats.tris <= 20000, `${id}: tris=${stats.tris} out of [1200, 20000]`);
   assert.ok(glbBuf.length <= 700000, `${id}: bytes=${glbBuf.length} > 700000`);
   assert.ok(stats.drawCalls >= 2 && stats.drawCalls <= 3, `${id}: drawCalls=${stats.drawCalls} out of [2, 3]`);

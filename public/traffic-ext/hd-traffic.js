@@ -511,6 +511,24 @@ function bind(graph, x, z, data, touched, stopRem) {
     }
     if (hd.fallback != null || hd.mid || hd.zones.length || hd.ln) { touched.add(e); e.hd = hd; }
   }
+  // Both directions of a two-way map road use the same centreline in
+  // reverse. Pair only those exact shapes. An adjacent one-way ramp or
+  // a different route joining the same two nodes has its own lanes.
+  for (const [e, row] of rows) {
+    if (row.deck || e.ow || e.sep || !e.hd?.ln || e.u === e.v) continue;
+    for (const id of graph.nodes[e.v]?.[3] || []) {
+      const opposite = graph.edges[id];
+      if (id >= e.id || opposite.v !== e.u || opposite.ri !== e.ri || opposite.ow || opposite.sep ||
+          !opposite.hd?.ln || !rows.has(opposite) || rows.get(opposite).deck) continue;
+      const a = e.pts, b = opposite.pts;
+      if (a.length !== b.length) continue;
+      let i = 0;
+      for (let j = b.length - 2; j >= 0 && a[i] === b[j] && a[i+1] === b[j+1]; j -= 2) i += 2;
+      if (i !== a.length) continue;
+      e.hd.ln.facing = { n: opposite.hd.ln.n, at: opposite.hd.ln.at };
+      opposite.hd.ln.facing = { n: e.hd.ln.n, at: e.hd.ln.at };
+    }
+  }
   medians(rows);
   anchorHeads(approaches,signals,touched);
 }

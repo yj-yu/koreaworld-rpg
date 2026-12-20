@@ -2,6 +2,7 @@
 // Proper names (people, places, facilities) don't need keys: the runtime translator romanizes them.
 // Fix a failure by adding the Korean string and its English to en.json, or a proper name to public/i18n/keep-ko.json.
 import assert from 'node:assert/strict';
+import './i18n-dictionary.mjs';
 import { collect, translator } from '../scripts/i18n-extract.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -38,6 +39,7 @@ const ctx = vm.createContext({ window: win, document: { documentElement: { lang:
 vm.runInContext(fs.readFileSync('public/i18n/i18n.js', 'utf8'), ctx);
 await win.__i18n.enable();
 const tr = win.__i18n.tr;
+assert.equal(tr('첫 문장을 바꿨습니다. 다시 읽어 보니 이게 더 나 같습니다.'), 'I changed the first sentence. Reading it back, it sounds more like me now.');
 assert.equal(tr('강남구'), 'Gangnam-gu');
 assert.equal(tr('종로구 가회동'), 'Jongno-gu Gahoe-dong');
 assert.equal(tr('김민준'), 'Kim Minjun');

@@ -103,6 +103,11 @@ def height_of(t, area, estimated, prior, fid=None):
     if prior and prior > 24 and fid in TOKWON_CAMPUS:
         return TOKWON_CAMPUS[fid], 'hillsideEstimate'
     if prior and prior > 12:
+        # The narrow building behind Chongsan-ri museum does not rise
+        # above the central cornice in photo 31722920. Retain its map
+        # footprint and use the low-rise fallback for its area class.
+        if fid == 'w1075612563':
+            return 6.5, 'photoEstimate'
         if fid in RYONGTONG_EAST:
             return RYONGTONG_EAST[fid], 'photoEstimate'
         if fid in RYONGTONG_UPHILL:

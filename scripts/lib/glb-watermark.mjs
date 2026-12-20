@@ -55,7 +55,8 @@ export function loadExcludedManifestPaths(rootDir) {
     if (!name.endsWith('.json') || name.startsWith('_')) continue;
     try {
       const doc = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
-      if (doc.ownWork !== true && Array.isArray(doc.files)) {
+      // The mark declares CC BY-SA. Leave other licences intact, even for original contributions.
+      if ((doc.ownWork !== true || (doc.license && doc.license !== WATERMARK_LICENSE)) && Array.isArray(doc.files)) {
         for (const f of doc.files) {
           if (typeof f === 'string') excluded.add(normalizePublicRel(f));
         }

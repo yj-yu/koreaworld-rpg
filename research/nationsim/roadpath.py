@@ -62,16 +62,17 @@ import json
 import math
 import os
 import shutil
-import struct
 import subprocess
 import tempfile
 import threading
-import zlib
 from array import array
 from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
+
+from . import roadgraph as RG
+from .bake_io import read_macro
 
 DATA = Path(__file__).resolve().parent / "data"
 DEFAULT_PATH = DATA / "roadpath_korea.npz"
@@ -97,9 +98,6 @@ H_COARSE = 25.0         # coarse A* heuristic speed (m/s): about the expressway 
 # (one way streets in their direction)
 LEG_STREET, LEG_UNDER, LEG_PLAIN, LEG_DRIVE = 0, 1, 2, 3
 PIECE_M = 500.0         # underground and straight legs are cut into pieces of at most this length (cell = midpoint)
-SKRR_MAGIC = 0x52524B53
-SEOU_MAGIC = 0x554F4553
-RFLAG_ONEWAY = 2        # chunk road flag (src/chunk-decode.js): OSM one way in the order of the points
 SNAP_EDGE_M = 30.0      # a vehicle leg end within this distance of a one way piece enters / leaves along it
 WRONG_WAY_X = 50.0      # vehicle legs without a legal route in the cell graph: cost factor of a one way piece driven
                         # against its direction (data gaps; the route uses as little wrong way as it can)
@@ -127,8 +125,8 @@ class _LRU(OrderedDict):
 class RoadSource:
     """Road polylines per 500 m chunk from the repo files (read on demand, cached). Returns lists of
     (class, points int64 decimeters [k, 2], source 0 national / 1 Seoul / 2 tunnel); box(..., oneway=True) adds
-    the one way flag per road (OSM flag of the Seoul chunks, travel in the order of the points; the national
-    tiles and the tunnel file have no one way data)."""
+    the one way flag per road (Seoul chunks and national SKRR tiles, travel in the order of the points).
+    The separate tunnel file has no direction data. Mapped ramps use shared junctions."""
 
     def __init__(self, repo: Path = REPO):
         self.repo = Path(repo)
@@ -138,53 +136,25 @@ class RoadSource:
 
     def _national(self, tx, tz):
         gx, gz = tx // 32, tz // 32
-        raw = self.rtiles.get_((gx, gz))
-        if raw is None:
-            f = self.repo / f"public/korea/r_{gx}_{gz}.bin"
-            raw = zlib.decompress(f.read_bytes(), -15) if f.exists() else b""
-            if raw and struct.unpack_from("<I", raw, 0)[0] != SKRR_MAGIC:
-                raw = b""
-            self.rtiles.put((gx, gz), raw)
-        if not raw:
+        tile = self.rtiles.get_((gx, gz))
+        if tile is None:
+            path = self.repo / f"public/korea/r_{gx}_{gz}.bin"
+            tile = read_macro(path, RG.SKRR_MAGIC) if path.exists() else (b"", ())
+            self.rtiles.put((gx, gz), tile)
+        raw, offsets = tile
+        if not offsets:
             return []
         sl = (tz - gz * 32) * 32 + (tx - gx * 32)
-        o, e = struct.unpack_from("<II", raw, 4 + 4 * sl)
+        o, e = offsets[sl:sl + 2]
         if o == e:
             return []
-        org = np.array([(tx * CHUNK + 250) * 10, (tz * CHUNK + 250) * 10], np.int64)
-        n = struct.unpack_from("<H", raw, o)[0]
-        o += 2
-        out = []
-        for _ in range(n):
-            c, _f, _w, k = struct.unpack_from("<BBHH", raw, o)
-            o += 6
-            p = np.frombuffer(raw, "<i2", k * 2, o).reshape(-1, 2).astype(np.int64) + org
-            o += k * 4
-            out.append((6 if c == 0 else min(c, 4), p, 0, False))
-        return out
+        return [(c, p, 0, one, routed) for c, p, one, routed in RG._national_slot(raw, o, e, tx, tz)]
 
     def _seoul(self, tx, tz):
-        f = self.repo / f"public/chunks/c_{tx}_{tz}.bin"
-        if not f.exists():
+        path = self.repo / f"public/chunks/c_{tx}_{tz}.bin"
+        if not path.exists():
             return None
-        raw = f.read_bytes()
-        magic, _ver, _tx, _tz, bc, rc = struct.unpack_from("<IHhhHH", raw, 0)
-        if magic != SEOU_MAGIC:
-            return None
-        o = 20
-        for _ in range(bc):
-            k = struct.unpack_from("<H", raw, o + 4)[0]
-            o += 6 + 4 * k
-        org = np.array([(tx * CHUNK + 250) * 10, (tz * CHUNK + 250) * 10], np.int64)
-        out = []
-        for _ in range(rc):
-            c, f, _w, k = struct.unpack_from("<BBHH", raw, o)
-            o += 6
-            if c <= 5:
-                out.append((c, np.frombuffer(raw, "<i2", k * 2, o).reshape(-1, 2).astype(np.int64) + org, 1,
-                            bool(f & RFLAG_ONEWAY)))
-            o += 4 * k
-        return out
+        return [(c, p, 1, one, False) for c, p, one in RG._seoul_roads(path)]
 
     def tunnels(self):
         if self._tunnels is None:
@@ -204,17 +174,17 @@ class RoadSource:
     def chunk(self, tx, tz):
         return [r[:3] for r in self._chunk(tx, tz)]
 
-    def box(self, x0, z0, x1, z1, oneway=False):
-        """Roads of every chunk touching the box (meters), plus tunnels crossing it; oneway: 4-tuples with the one
-        way flag."""
+    def box(self, x0, z0, x1, z1, oneway=False, *, topology=False):
+        """Roads touching the box, with optional direction and mapped junction flags."""
         out = []
         for cz in range(int(math.floor(z0 / CHUNK)), int(math.floor(z1 / CHUNK)) + 1):
             for cx in range(int(math.floor(x0 / CHUNK)), int(math.floor(x1 / CHUNK)) + 1):
-                out += self._chunk(cx, cz) if oneway else self.chunk(cx, cz)
+                rows = self._chunk(cx, cz)
+                out.extend(rows if topology else (r[:4 if oneway else 3] for r in rows))
         for c, p in self.tunnels():
             if (p[:, 0].max() >= x0 * 10 and p[:, 0].min() <= x1 * 10 and p[:, 1].max() >= z0 * 10
                     and p[:, 1].min() <= z1 * 10):
-                out.append((c, p, 2, False) if oneway else (c, p, 2))
+                out.append((c, p, 2, False, False) if topology else (c, p, 2, False) if oneway else (c, p, 2))
         return out
 
 
@@ -395,26 +365,26 @@ class CellGraph:
     walking (and cells without one way pieces) use the undirected graph."""
 
     def __init__(self, src: RoadSource, cx: int, cz: int, oneway: bool = True):
-        from . import roadgraph as RG
         self.cx, self.cz = cx, cz
         self.dsearch = None
         x0, z0 = cx * CELL - MARGIN_M, cz * CELL - MARGIN_M
         x1, z1 = (cx + 1) * CELL + MARGIN_M, (cz + 1) * CELL + MARGIN_M
-        roads = src.box(x0, z0, x1, z1, oneway=True)
+        roads = src.box(x0, z0, x1, z1, topology=True)
         self.n = 0
         if not roads:
             self.xy = np.zeros((0, 2))
             return
         sources = []
         for s in (0, 1, 2):
-            rs = [(c, p, ow and oneway) for c, p, k, ow in roads if k == s and p.shape[0] >= 2]
+            rs = [(c, p, ow and oneway, routed) for c, p, k, ow, routed in roads if k == s and p.shape[0] >= 2]
             if not rs:
                 sources.append((np.zeros((0, 2), np.int64), np.zeros(0, np.int64), np.zeros(0, np.int8),
                                 np.zeros(0, bool)))
                 continue
-            pts = np.concatenate([p for _, p, _o in rs])
-            rid = np.repeat(np.arange(len(rs)), [p.shape[0] for _, p, _o in rs])
-            sources.append((pts, rid, np.array([c for c, _, _o in rs], np.int8), np.array([o for *_, o in rs], bool)))
+            classes, lines, directions, mapped = zip(*rs)
+            pts = np.concatenate(lines)
+            rid = np.repeat(np.arange(len(rs)), [len(p) for p in lines])
+            sources.append((pts, rid, np.array(classes, np.int8), np.array(directions, bool), np.array(mapped, bool)))
         P, u, v, cls, sseg, em = RG._segments_dir(sources)
         ib = (P[:, 0] >= x0 * 10) & (P[:, 0] <= x1 * 10) & (P[:, 1] >= z0 * 10) & (P[:, 1] <= z1 * 10)
         keep = ib[u] | ib[v]
@@ -428,7 +398,7 @@ class CellGraph:
         if nV == 0:
             self.xy = np.zeros((0, 2))
             return
-        vsrc = np.full(nV, 3, np.int8)
+        vsrc = np.full(nV, RG.ROUTED, np.int8)
         np.minimum.at(vsrc, u, sseg)
         np.minimum.at(vsrc, v, sseg)
         deg = np.bincount(u, minlength=nV) + np.bincount(v, minlength=nV)
@@ -436,7 +406,7 @@ class CellGraph:
         L = RG._seglen(P, u, v)
         eu, ev, el, ec, eo = [u], [v], [L], [cls], [em]
         if u.shape[0]:
-            cu, cv, cl, cc, cm = RG._snap_to_segments(P, u, v, cls, vsrc, dang[vsrc[dang] < 2], SNAP_M, em)
+            cu, cv, cl, cc, cm = RG._snap_to_segments(P, u, v, cls, vsrc, dang[vsrc[dang] < 2], SNAP_M, em, sseg)
             eu += [cu]; ev += [cv]; el += [cl]; ec += [cc]; eo += [cm]  # noqa: E702
         links = []
         for a, b, tol in ((0, 1, RG.BORDER_M), (1, 0, RG.BORDER_M), (2, 1, RG.TUNNEL_SNAP_M)):
@@ -648,14 +618,15 @@ class RoadPaths:
 
     def __init__(self, path: Path | str = DEFAULT_PATH, repo: Path | str = REPO, window: int = WINDOW,
                  max_wp: int = MAX_WP, tol_m: float = TOL_M, cost: str = "length", oneway: bool = True):
-        d = np.load(Path(path))
-        meta = json.loads(bytes(d["meta"]).decode("utf8"))
+        with np.load(Path(path), allow_pickle=False) as src:
+            d = {k: src[k] for k in src.files}
+        meta = json.loads(bytes(d.pop("meta")).decode("utf8"))
         if meta.get("version") not in VERSIONS:
             raise ValueError(f"road path graph version {meta.get('version')} not in {VERSIONS}")
         self.meta = meta
         self.oneway = bool(oneway)
         ne = d["ei"].shape[0]
-        dirs = d["dir"].astype(np.int64) if "dir" in d.files else np.full(ne, 7, np.int64)
+        dirs = d["dir"].astype(np.int64) if "dir" in d else np.full(ne, 7, np.int64)
         und = np.flatnonzero(dirs & 4)                      # the undirected graph (version 1 edges)
         sub = und
         pick = (lambda k: d[k][sub]) if not self.oneway else (lambda k: d[k])
@@ -1279,7 +1250,6 @@ def _mst(x, z):
 def _station_graph(d):
     """Station node graph as roadgraph.build_subway (same links, spanning tree fill and ASSUMED times) in CSR
     arrays, with the owner station of every node and station positions (regions.to_xz)."""
-    from . import roadgraph as RG
     from .regions import to_xz
     st = d["stations"]
     ids = [s_["id"] for s_ in st]

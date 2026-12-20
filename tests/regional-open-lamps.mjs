@@ -106,13 +106,18 @@ console.log('[PASS] 1. Songdo 4 and Dunsan 5: lamps on the dark open ground', JS
   assert.ok(bl.every(b => sp.isBldg(b)), 'synthetic buildings count as buildings');
   const way = { c: 7, w: 2.6, pts: [[X0 + 5, Z0 + 200], [X0 + 495, Z0 + 200]] };
   const trail = { c: 7, w: 2.6, pts: [[X0 + 100, Z0 + 420], [X0 + 250, Z0 + 420]] };
-  const run2 = (roads, lit = null, bls = bl) => {
+  const run2 = (roads, lit = null, bls = bl, yardExclusions) => {
     const rd = sp.run(sp.roadIndex(roads, 9, undefined, 0.3)), bA = bls === bl ? bAt : sp.gridIndex(bls, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
-    OL.place({ tx: TX, tz: TZ, coll: bls, blds: bls, bAt: bA, rd, H: () => 0, cover: cov, roads, ex: [], parks: [], mk: [], lit });
+    OL.place({ tx: TX, tz: TZ, coll: bls, blds: bls, bAt: bA, rd, H: () => 0, cover: cov, roads, ex: [], parks: [], mk: [], lit, yardExclusions });
     return OL.placeSteps.last.lamps.filter(l => l.k === 'path');
   };
   const P = run2([way, trail]);
   assert.ok(P.length >= 9, `lamps along the park footway (${P.length})`);
+  // A near model can replace the path with a stair. Keep the other lamps
+  // at the same stations outside the projected landmark footprint.
+  const { x, z } = P[3];
+  const stairs = new Float64Array([x-9, z-9, x+9, z-9, x+9, z+9, x-9, z+9]);
+  assert.deepEqual(run2([way, trail], null, bl, [stairs]), P.filter(l => l.x !== x));
   for (const l of P) {
     assert.ok(cov(l.x, l.z) === 2, `path lamps on park ground only (${l.x - X0}, ${l.z - Z0})`);
     assert.ok(Math.abs(l.z - (Z0 + 200) - 2.0) < 1e-6, 'beside the way, half width + 0.7 m to its left');

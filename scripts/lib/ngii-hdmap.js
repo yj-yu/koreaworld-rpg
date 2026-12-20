@@ -298,12 +298,17 @@ export function parseShp(buf) {
 
 /**
  * Parse a dBASE III/IV (.dbf) binary buffer with EUC-KR/CP949 or UTF-8 decoding.
+ * Supply shapeCount when joining by record number. A deleted row then keeps a null slot
+ * so the next feature still gets its own attributes. Standalone reads return live rows.
  */
-export function parseDbf(buf, { encoding } = {}) {
+export function parseDbf(buf, { encoding, shapeCount } = {}) {
   const dv = toDataView(buf, 'DBF');
   ensureBytes(dv, 0, 32, 'DBF header');
 
   const numRecords = dv.getUint32(4, true);
+  if (shapeCount !== undefined && numRecords !== shapeCount) {
+    throw new Error(`SHP/DBF record count mismatch: ${shapeCount} shapes, ${numRecords} DBF rows`);
+  }
   const headerBytes = dv.getUint16(8, true);
   const recordBytes = dv.getUint16(10, true);
   const ldid = dv.getUint8(29);
@@ -333,6 +338,9 @@ export function parseDbf(buf, { encoding } = {}) {
     pos += 32;
   }
 
+  if (pos >= headerBytes || bytes[pos] !== 0x0d || fields.reduce((n, f) => n + f.length, 1) > recordBytes) {
+    throw new Error('Invalid DBF field layout');
+  }
   const expectedBody = headerBytes + numRecords * recordBytes;
   if (expectedBody > dv.byteLength) {
     throw new Error(`Truncated DBF body (expected ${expectedBody} bytes, got ${dv.byteLength})`);
@@ -341,7 +349,10 @@ export function parseDbf(buf, { encoding } = {}) {
   const rows = [];
   for (let r = 0; r < numRecords; r++) {
     const base = headerBytes + r * recordBytes;
-    const deleted = bytes[base] === 0x2a;
+    if (bytes[base] === 0x2a) {
+      if (shapeCount !== undefined) rows.push(null);
+      continue;
+    }
     const row = {};
     let fOff = base + 1;
     for (const f of fields) {
@@ -356,7 +367,7 @@ export function parseDbf(buf, { encoding } = {}) {
         row[f.name] = raw;
       }
     }
-    if (!deleted) rows.push(row);
+    rows.push(row);
   }
 
   return { fields, rows, encoding: normalizedEnc };
@@ -425,8 +436,8 @@ export function convertNgiiLayer(layerName, shp, dbf, { crs = 'EPSG:5186', origi
 
   for (let i = 0; i < shp.records.length; i++) {
     const geom = shp.records[i].geometry;
+    if (!geom || rows[i] === null) continue;
     const row = rows[i] || {};
-    if (!geom) continue;
 
     if (layerName === 'A1_NODE' && geom.type === 'Point') {
       const p = projectPoint(geom.coordinates, crs, origin);

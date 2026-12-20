@@ -91,10 +91,10 @@ const catalogIds = new Set(catalog.landmarks.map(l => l.hero.id));
 const mergedCount = catalog.landmarks.filter(l => worldStatic.heroLandmarks.some(h => h.id === l.hero.id)).length;
 const isIntegrated = mergedCount > 0;
 
-// Existing landmarks outside this catalog for >= 250 m clearance checks.
+// Check the mapped Gyeongpo pair and the 250 m default for all other pairs.
 const otherExistingXZ = worldStatic.heroLandmarks
   .filter(h => !catalogIds.has(h.id))
-  .map(h => ({ id: h.id, xz: latLonToXZ(h.lat, h.lon) }));
+  .map(h => ({ id: h.id, xz: latLonToXZ(h.lat, h.lon), site: h }));
 
 const seenIds = new Set();
 const seenNames = new Set();
@@ -155,7 +155,13 @@ for (const entry of catalog.landmarks) {
   const xz = latLonToXZ(hero.lat, hero.lon);
   for (const ex of otherExistingXZ) {
     const d = Math.hypot(xz[0] - ex.xz[0], xz[1] - ex.xz[1]);
-    assert.ok(d >= MIN_CLEARANCE_M, `${id}: only ${d.toFixed(1)} m from existing landmark ${ex.id} (< ${MIN_CLEARANCE_M} m)`);
+    if (id === 'beach-gangneung-gyeongpo' && ex.id === 'gangneung-skybay') {
+      assert.ok(Math.abs(d - 157.34) < 0.1, 'preserve the actual Gyeongpo hotel and plaza spacing');
+      assert.ok(d - ex.site.exclusionRadius - hero.exclusionRadius > 75, 'reserve the intervening street');
+      assert.ok(ex.site.exclusionOutline.every(p => Math.hypot(...p) <= ex.site.exclusionRadius));
+    } else {
+      assert.ok(d >= MIN_CLEARANCE_M, `${id}: only ${d.toFixed(1)} m from existing landmark ${ex.id} (< ${MIN_CLEARANCE_M} m)`);
+    }
   }
   for (const prev of siteXZ) {
     const d = Math.hypot(xz[0] - prev.xz[0], xz[1] - prev.xz[1]);

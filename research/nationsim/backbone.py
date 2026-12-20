@@ -50,7 +50,7 @@ from nationsim import population, regions, talk, tiles  # noqa: E402
 from nationsim.backend import Backend  # noqa: E402
 from nationsim.clock import WorldClock  # noqa: E402
 from nationsim.engine import Engine  # noqa: E402
-from nationsim.fanout import MAX_SUB, Client, Fanout, parse_sub, raise_nofile  # noqa: E402
+from nationsim.fanout import MAX_SUB, Client, Fanout, parse_sub, raise_nofile, stop_on_stdin_close  # noqa: E402
 from nationsim.plans import ACT_NAMES  # noqa: E402
 from nationsim.server import TileHub  # noqa: E402
 
@@ -159,21 +159,24 @@ def _query_nvidia_smi() -> dict | None:
         return None
 
 
+_DETECT_TORCH = object()
+
+
 def preflight_gpu(
     backend: str = "auto",
     device: str | None = None,
     vram_limit_gb: float = 0.0,
     allow_cpu_fallback: bool = False,
-    torch_mod=None,
+    torch_mod=_DETECT_TORCH,
     nvidia_smi_fn=None,
 ) -> dict:
     """Inspect PyTorch CUDA / nvidia-smi, enforce optional VRAM fraction, verify sm_120 kernel execution,
-    and decide the effective (backend, device) pair with actionable guidance on mismatch."""
+    and decide the effective (backend, device) pair with actionable guidance on mismatch.
+    Omit torch_mod for auto-detection. An explicit None models a host without PyTorch."""
     smi_fn = _query_nvidia_smi if nvidia_smi_fn is None else nvidia_smi_fn
-    if torch_mod is None:
+    if torch_mod is _DETECT_TORCH:
         try:
-            import torch as _torch
-            torch_mod = _torch
+            import torch as torch_mod
         except Exception:
             torch_mod = None
 
@@ -1892,6 +1895,7 @@ def build_args(argv=None):
     ap.add_argument("--vram-limit-gb", type=float, default=None, help="per-process CUDA VRAM cap in GB")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--stop-on-stdin-close", action="store_true", help="stop when a supervising process closes stdin")
     ap.add_argument("--token", default="", help="optional bearer/query auth token (or NSIM_TOKEN env var)")
     ap.add_argument("--heartbeat", type=float, default=5.0)
     ap.add_argument("--max-clients", type=int, default=10000)
@@ -2117,6 +2121,8 @@ def main(argv=None):
     )
 
     def ready(bound_port):
+        if a.stop_on_stdin_close:
+            stop_on_stdin_close(srv.stop)
         print(
             f"nationsim backbone listening http://{cfg['host']}:{bound_port} "
             f"ws://{cfg['host']}:{bound_port} profile={cfg['profile']} "

@@ -1,0 +1,19 @@
+{
+  "id": "seoul-wongaksa",
+  "kind": "landmark",
+  "name": "Ten-story Stone Pagoda at Wongaksa Temple Site, Seoul (서울 원각사지 십층석탑)",
+  "files": [
+    "models/heroes/seoul-wongaksa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.98833,
+    37.57167
+  ],
+  "notes": "Original geometry by scripts/gen-wongaksa.mjs. Korean National Treasure, 1467, 12 m marble pagoda. Estimated proportions, simplified relief panels, glass enclosure and night illumination. Reference views on Wikimedia Commons, Wongaksa01.jpg and Tapgol Park Pagoda.jpg."
+}

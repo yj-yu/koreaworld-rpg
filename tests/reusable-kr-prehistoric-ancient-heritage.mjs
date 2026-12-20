@@ -157,13 +157,13 @@ for (const spec of EXPECTED_ARCHETYPES) {
   });
 }
 
-// 2) Verify declarative placement catalog across 18 regional prehistoric & ancient heritage sites.
+// 2) Verify declarative placement catalog across 17 regional prehistoric & ancient heritage sites.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/prehistoric-ancient-heritage.json');
 assert.equal(catalog.catalog, 'reusable-kr-prehistoric-ancient-heritage');
 assert.equal(catalog.batch, 'reusable-kr-prehistoric-ancient-heritage');
 assert.equal(catalog.testFile, 'tests/reusable-kr-prehistoric-ancient-heritage.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'prehistoric-ancient-heritage.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 18, `prehistoric-ancient-heritage.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length, 17, `prehistoric-ancient-heritage.json: expected 17 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -284,7 +284,7 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
 }
 
 assert.equal(variantCounts['ancient-reservoir-dyke'], 5, `expected 5 ancient reservoir dykes, got ${variantCounts['ancient-reservoir-dyke']}`);
-assert.equal(variantCounts['prehistoric-hut-site'], 5, `expected 5 prehistoric hut sites, got ${variantCounts['prehistoric-hut-site']}`);
+assert.equal(variantCounts['prehistoric-hut-site'], 4, `expected 4 prehistoric hut sites, got ${variantCounts['prehistoric-hut-site']}`);
 assert.equal(variantCounts['stone-icehouse-monument'], 8, `expected 8 stone icehouse monuments, got ${variantCounts['stone-icehouse-monument']}`);
 assert.equal(seenI18n.get('경기 연천군'), 'Yeoncheon, Gyeonggi', 'missing expected new gu translation for 경기 연천군');
 
@@ -323,3 +323,34 @@ console.log(
     minSiblingClearanceM: Math.round(minSiblingClearance),
   }
 );
+
+// The eighteenth site has a dedicated rock face instead of a dwelling.
+{
+  const id='ancient-ulsan-cheonjeonri';
+  assert.ok(!catalogIdSet.has(id));
+  const meta=metaDoc.meta.filter(e=>e.id===id);
+  const hero=existingHeroes.filter(e=>e.id===id);
+  assert.equal(meta.length,1);
+  assert.equal(hero.length,1);
+  const [m]=meta;
+  assert.equal(m.glb,'models/heroes/'+id+'.glb');
+  assert.equal(m.scale??1,1);
+  assert.equal(m.coll.length,3);
+  assert.ok(m.coll.every(c=>c[3]<1),'clear approach to the rock');
+  assert.ok(treeClearDoc.circles.some(([lat,lon])=>lat===hero[0].lat && lon===hero[0].lon));
+  assert.ok(enDoc[hero[0].name]);
+  const glb=readFileSync('public/'+m.glb);
+  const {issues}=await validateBytes(glb);
+  assert.equal(issues.numErrors+issues.numWarnings,0);
+  const stats=inspectGlb(glb);
+  assert.equal(stats.drawCalls,2);
+  assert.ok(glb.length<1280*1024 && stats.tris<12000);
+  const model=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
+  const face=model.meshes.flatMap(mesh=>mesh.primitives).find(p=>model.materials[p.material].name==='Cheonjeonri engraved face');
+  const mat=model.materials[face.material];
+  assert.equal(mat.emissiveTexture.index,mat.pbrMetallicRoughness.baseColorTexture.index);
+  const pos=model.accessors[face.attributes.POSITION];
+  const span=pos.max.map((x,i)=>x-pos.min[i]);
+  assert.ok(Math.abs(span[0]-9.5)<.2 && Math.abs(span[1]-2.7)<.25);
+  assert.ok(span[2]>.68 && span[2]<1,'projecting brow');
+}

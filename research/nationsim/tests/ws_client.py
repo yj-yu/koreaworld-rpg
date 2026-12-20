@@ -69,7 +69,7 @@ async def one(port, keys, seconds, res, clock):
 
 
 async def main(a):
-    clock = WorldClock()
+    clock = WorldClock(origin_utc_ms=a.origin_utc_ms)
     hot_port = a.upstream_port or a.port
     if a.tiles:
         keys = a.tiles.split(",")
@@ -96,6 +96,7 @@ async def main(a):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, required=True)
+    ap.add_argument("--origin-utc-ms", type=int, default=0, help="match the engine clock for latency")
     ap.add_argument("--seconds", type=float, default=10.0)
     ap.add_argument("--busiest", type=int, default=9)
     ap.add_argument("--conns", type=int, default=1)

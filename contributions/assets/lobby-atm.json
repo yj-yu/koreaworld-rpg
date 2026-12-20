@@ -1,0 +1,15 @@
+{
+  "id": "lobby-atm",
+  "kind": "prop",
+  "name": "Lobby cash terminal",
+  "files": [
+    "models/lobby-atm.glb"
+  ],
+  "license": "CC-BY-4.0",
+  "author": "eetaekim",
+  "attribution": "eetaekim, Lobby cash terminal, CC BY 4.0",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "notes": "Original procedural indoor prop. Dimensions estimated, front faces +Z, no external textures."
+}

@@ -12,7 +12,6 @@ import http.server
 import json
 import os
 import re
-import signal
 import socket
 import struct
 import subprocess
@@ -37,6 +36,7 @@ from nationsim.backend import Backend  # noqa: E402
 from nationsim.clock import WorldClock  # noqa: E402
 from nationsim.engine import Engine  # noqa: E402
 from nationsim.server import TileHub  # noqa: E402
+from nationsim.tests.service_process import close_service, ready_line, request_stop, start_service  # noqa: E402
 
 BACKBONE_SCRIPT = str(Path(__file__).resolve().parents[1] / "backbone.py")
 
@@ -498,7 +498,14 @@ class TestProfilesAndPreflight(unittest.TestCase):
     def test_preflight_nvidia_smi_when_no_torch(self):
         smi = lambda: {"source": "nvidia-smi", "name": "RTX 5080", "vram_total_mb": 16303.0,
                        "vram_free_mb": 15900.0, "vram_used_mb": 403.0, "compute_cap": "sm_120"}
-        res = backbone.preflight_gpu(backend="auto", device=None, torch_mod=None, nvidia_smi_fn=smi)
+        from unittest.mock import patch
+        fake = types.SimpleNamespace(__version__="local-cpu", cuda=types.SimpleNamespace(is_available=lambda: False))
+        with patch.dict(sys.modules, torch=fake):
+            detected = backbone.preflight_gpu(backend="auto", device=None, nvidia_smi_fn=smi)
+            res = backbone.preflight_gpu(backend="auto", device=None, torch_mod=None, nvidia_smi_fn=smi)
+        self.assertEqual(detected["torch_version"], "local-cpu")
+        self.assertIsNone(res["torch_version"])
+        self.assertIn("not installed", res["guidance"])
         self.assertTrue(res["ok"])
         self.assertEqual(res["backend"], "numpy")
         self.assertEqual(res["gpu"]["compute_cap"], "sm_120")
@@ -506,54 +513,36 @@ class TestProfilesAndPreflight(unittest.TestCase):
 
 # ------------------------------------------------------------------------------ Part 3: Live Loopback Server E2E
 class TestLiveBackboneLoopback(unittest.TestCase):
-    @staticmethod
-    def _close_proc(proc: subprocess.Popen | None):
-        if proc is None:
-            return
-        try:
-            if proc.poll() is None:
-                proc.terminate()
-                proc.wait(timeout=5.0)
-        finally:
-            for stream in (proc.stdout, proc.stderr):
-                if stream is not None:
-                    try:
-                        stream.close()
-                    except Exception:
-                        pass
-
-    def _spawn_backbone(self, extra_args: list[str], env_extra: dict[str, str] | None = None):
+    def _spawn_backbone(self, extra_args: list[str], env_extra: dict[str, str] | None = None, *, pipe=False):
         env = os.environ.copy()
-        env["PYTHONPATH"] = RESEARCH_DIR + (":" + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        env["PYTHONPATH"] = RESEARCH_DIR + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         if env_extra:
             env.update(env_extra)
-        proc = subprocess.Popen(
-            [sys.executable, BACKBONE_SCRIPT, *extra_args],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            env=env,
-        )
-        ready_line = ""
-        deadline = time.monotonic() + 15.0
-        while time.monotonic() < deadline:
-            line = proc.stdout.readline()
-            if not line:
-                if proc.poll() is not None:
-                    err = proc.stderr.read()
-                    self._close_proc(proc)
-                    raise RuntimeError(f"backbone exited early ({proc.returncode}): {err}")
-                time.sleep(0.05)
-                continue
-            if "nationsim backbone listening " in line:
-                ready_line = line.strip()
-                break
-        if not ready_line:
-            self._close_proc(proc)
-            raise RuntimeError("timed out waiting for backbone ready line")
-        m = re.search(r"http://([^:\s]+):(\d+)\s+ws://([^:\s]+):(\d+)", ready_line)
-        self.assertIsNotNone(m, f"unexpected ready line: {ready_line}")
-        return proc, m.group(1), int(m.group(2)), ready_line
+        proc = start_service([BACKBONE_SCRIPT, *extra_args], stderr=subprocess.PIPE, env=env, pipe=pipe)
+        try:
+            line = ready_line(proc, "nationsim backbone listening ", 15.0)
+            m = re.search(r"http://([^:\s]+):(\d+)\s+ws://([^:\s]+):(\d+)", line)
+            self.assertIsNotNone(m, f"unexpected ready line: {line}")
+            return proc, m.group(1), int(m.group(2)), line
+        except BaseException:
+            close_service(proc)
+            raise
+
+    def test_parent_pipe_flushes_checkpoint(self):
+        with tempfile.TemporaryDirectory() as state:
+            proc, _, _, _ = self._spawn_backbone([
+                "--profile", "rtx5080-dev", "--backend", "numpy", "--synthetic", "2x2",
+                "--agents", "64", "--port", "0", "--state-dir", state,
+            ], pipe=True)
+            try:
+                self.assertIsNotNone(proc.stdin)
+                request_stop(proc)
+                self.assertEqual(proc.wait(timeout=5.0), 0)
+                saved = json.loads((Path(state) / "backbone-state.json").read_text("utf-8"))
+                self.assertEqual(saved["agents"], 64)
+                self.assertEqual(list(Path(state).glob("*.tmp")), [])
+            finally:
+                close_service(proc)
 
     def test_full_http_ws_minds_idle_active_and_checkpoint(self):
         _MockMindHandler.chat_calls = []
@@ -699,15 +688,15 @@ class TestLiveBackboneLoopback(unittest.TestCase):
                 self.assertIn("checkpoint", st)
                 self.assertTrue(st["minds"]["connected"])
 
-                # 6. SIGTERM clean exit 0 + atomic checkpoint verification
-                proc.send_signal(signal.SIGTERM)
+                # 6. Clean exit 0 and atomic checkpoint verification
+                request_stop(proc)
                 rc = proc.wait(timeout=10.0)
-                self._close_proc(proc)
+                close_service(proc)
                 proc = None
-                self.assertEqual(rc, 0, f"expected clean exit 0 on SIGTERM, got {rc}")
+                self.assertEqual(rc, 0, f"expected clean exit 0, got {rc}")
 
                 ckpt_file = Path(tmpdir) / "backbone-state.json"
-                self.assertTrue(ckpt_file.exists(), "checkpoint file missing after SIGTERM")
+                self.assertTrue(ckpt_file.exists(), "checkpoint file missing after shutdown")
                 tmp_files = list(Path(tmpdir).glob("*.tmp"))
                 self.assertEqual(tmp_files, [], f"stray .tmp files left behind: {tmp_files}")
                 ckpt = json.loads(ckpt_file.read_text("utf-8"))
@@ -716,7 +705,7 @@ class TestLiveBackboneLoopback(unittest.TestCase):
                 self.assertTrue(ckpt["estimated"])
                 self.assertGreaterEqual(ckpt["ticks"], 1)
             finally:
-                self._close_proc(proc)
+                close_service(proc)
                 mind_srv.shutdown()
                 mind_srv.server_close()
 
@@ -775,22 +764,19 @@ class TestLiveBackboneLoopback(unittest.TestCase):
             self.assertEqual(ws_ok.status_code, 101)
             ws_ok.close()
 
-            proc.send_signal(signal.SIGTERM)
+            request_stop(proc)
             rc = proc.wait(timeout=10.0)
-            self._close_proc(proc)
+            close_service(proc)
             proc = None
             self.assertEqual(rc, 0)
         finally:
-            self._close_proc(proc)
+            close_service(proc)
 
 
 # ------------------------------------------------------------------------------ Part 4: Hardening Regressions
 class TestBackboneHardeningRegressions(unittest.TestCase):
     def _spawn(self, extra_args: list[str], env_extra: dict[str, str] | None = None):
         return TestLiveBackboneLoopback._spawn_backbone(self, extra_args, env_extra=env_extra)
-
-    def _close(self, proc: subprocess.Popen | None):
-        TestLiveBackboneLoopback._close_proc(proc)
 
     def test_stdlib_ws_close_returns_quickly_on_stuck_drain_and_locked_send(self):
         class _StuckWriter:
@@ -898,7 +884,7 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
             # 6. 64-bit payload length with MSB set (1 << 63)
             _assert_close_1002(struct.pack("!BBQ", 0x82, 0x80 | 127, 1 << 63) + mask, "64-bit MSB length")
         finally:
-            self._close(proc)
+            close_service(proc)
 
     def test_non_ascii_auth_tokens_and_chunked_post_chat(self):
         secret = "chunked-auth-token"
@@ -979,7 +965,7 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
             status, _, _ = _raw_http(host, port, big_chunk_req)
             self.assertEqual(status, 413)
         finally:
-            self._close(proc)
+            close_service(proc)
             mind_srv.shutdown()
             mind_srv.server_close()
 
@@ -1064,7 +1050,7 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
             finally:
                 if ws is not None:
                     ws.close()
-                self._close(proc)
+                close_service(proc)
                 _MockMindHandler.chat_delay = 0.0
                 mind_srv.shutdown()
                 mind_srv.server_close()
@@ -1186,7 +1172,7 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
             self.assertTrue(wd_after["minds_connected"], "invalid chat ids must not poison minds_connected")
             self.assertEqual(_MockMindHandler.chat_calls, [], "invalid chat ids must not call mind-service")
         finally:
-            self._close(proc)
+            close_service(proc)
             mind_srv.shutdown()
             mind_srv.server_close()
 
@@ -1210,17 +1196,17 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                 self.assertEqual(code, 200)
                 self.assertIsNone(st["checkpoint"]["restored_from_utc_ms"])
 
-                proc.send_signal(signal.SIGTERM)
+                request_stop(proc)
                 rc = proc.wait(timeout=10.0)
                 stderr_text = proc.stderr.read()
-                self._close(proc)
+                close_service(proc)
                 proc = None
                 self.assertEqual(rc, 0)
                 self.assertIn("warning", stderr_text.lower(), f"expected warning in stderr, got: {stderr_text!r}")
                 repaired = json.loads(ckpt1.read_text("utf-8"))
                 self.assertEqual(repaired["version"], 1)
             finally:
-                self._close(proc)
+                close_service(proc)
 
         # Case B: Boolean saved_utc_ms: true is rejected (restored_from_utc_ms is None)
         with tempfile.TemporaryDirectory() as tmpdir2:
@@ -1241,15 +1227,15 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                 self.assertEqual(code, 200)
                 self.assertIsNone(st["checkpoint"]["restored_from_utc_ms"])
 
-                proc.send_signal(signal.SIGTERM)
+                request_stop(proc)
                 rc = proc.wait(timeout=10.0)
                 stderr_text = proc.stderr.read()
-                self._close(proc)
+                close_service(proc)
                 proc = None
                 self.assertEqual(rc, 0)
                 self.assertIn("warning", stderr_text.lower(), f"expected warning for bool saved_utc_ms: {stderr_text!r}")
             finally:
-                self._close(proc)
+                close_service(proc)
 
     def test_chunked_truncated_eof_strict_rfc9112_and_unicode_chat_id(self):
         _MockMindHandler.chat_calls = []
@@ -1349,7 +1335,7 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
             self.assertTrue(res["ok"])
             self.assertEqual(res["mind_id"], "\u00b2")
         finally:
-            self._close(proc)
+            close_service(proc)
             mind_srv.shutdown()
             mind_srv.server_close()
 
@@ -1373,23 +1359,23 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                 idle_sock = socket.create_connection((host, port), timeout=5.0)
                 idle_sock.sendall(b"GET /healthz HTTP/1.1\r\n")
 
-                # Confirm server is up and accepted the socket before sending SIGTERM
+                # Confirm server is up and accepted the socket before requesting shutdown
                 code, _, hz = _http_req(f"http://{host}:{port}/healthz")
                 self.assertEqual(code, 200)
                 self.assertTrue(hz["ok"])
 
                 t0 = time.monotonic()
-                proc.send_signal(signal.SIGTERM)
+                request_stop(proc)
                 rc = proc.wait(timeout=5.0)
                 elapsed = time.monotonic() - t0
-                self._close(proc)
+                close_service(proc)
                 proc = None
 
-                self.assertEqual(rc, 0, f"expected clean exit 0 on SIGTERM, got {rc}")
-                self.assertLess(elapsed, 3.0, f"SIGTERM with idle HTTP socket took {elapsed:.3f}s (>= 3.0s)")
+                self.assertEqual(rc, 0, f"expected clean exit 0, got {rc}")
+                self.assertLess(elapsed, 3.0, f"Shutdown with idle HTTP socket took {elapsed:.3f}s (>= 3.0s)")
 
                 ckpt_file = Path(tmpdir) / "backbone-state.json"
-                self.assertTrue(ckpt_file.exists(), "backbone-state.json missing after SIGTERM")
+                self.assertTrue(ckpt_file.exists(), "backbone-state.json missing after shutdown")
                 ckpt = json.loads(ckpt_file.read_text("utf-8"))
                 self.assertEqual(ckpt["version"], 1)
                 self.assertEqual(ckpt["agents"], 300)
@@ -1399,7 +1385,7 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                         idle_sock.close()
                     except Exception:
                         pass
-                self._close(proc)
+                close_service(proc)
 
     def test_context_and_oracle_proxy_without_key_leak(self):
         from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -1476,7 +1462,7 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                 os.environ.pop("ANTHROPIC_API_KEY", None)
             else:
                 os.environ["ANTHROPIC_API_KEY"] = old_key
-            self._close(proc)
+            close_service(proc)
             fake_srv.shutdown()
             fake_srv.server_close()
 

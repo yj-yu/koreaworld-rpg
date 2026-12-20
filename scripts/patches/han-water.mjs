@@ -335,6 +335,8 @@ void main(){
     col=mix(col,water,.34+.52*day);
   }
   vec2 camera=cameraPosition.xz-vW.xz;
+  float aerial=S(90.,410.,cameraPosition.y-vW.y)*S(.56,.98,uF.z);
+  col=mix(col,vec3(.009,.033,.078)+col*vec3(.34,.47,.62),aerial);
   float dl=max(.05,length(camera)), eye=cameraPosition.y-vW.y;
   vec2 view=-camera/dl;
   float slope=max(.00001,eye/dl);
@@ -502,6 +504,14 @@ SEVIT
     #endif
     if(dist<25.&&station>b.x&&station<b.y)
       shade=max(shade,1.-S(-5.,18.,dist));
+    // Diffuse spill remains visible when looking parallel to a bridge.
+    if(aerial>0.&&dist<95.&&station>b.x&&station<b.y){
+      float pool=1.-S(0.,95.,abs(dist));
+      float post=sin((station-b.x)*.122+wave.y*1.7);
+      float ripple=.54+.46*sin(dist*.59+t*1.8+wave.x*4.+station*.13);
+      vec3 wash=b.z<0.?vec3(.08,.53,1.):mix(uP[i],vec3(1.,.63,.28),.38);
+      shine+=wash*aerial*pool*pool*(.12+.23*ripple+.21*post*post);
+    }
     float signEye=sign(dot(cameraPosition.xz-o,n)), facing=-signEye*dot(n,view);
     if(facing<=.035||side*signEye<hw-6.||eye<=.01)continue;
     float along=max(0.,dist)/facing;
@@ -588,6 +598,10 @@ SEVIT
     float pin=1.-S(.19,1.2+aa+min(4.,along*.013),bulb);
     vec3 white=mix(vec3(1.,.84,.64),vec3(.83,.93,1.),float(!rail));
     float fall=1./(1.+phase*phase*.33);
+    // Broaden the reflected lamp lobes in the view direction at altitude.
+    float tail=1.-S(12.,105.,abs(y-level));
+    float glint=(.13+.87*grain)*(.24+.76*fleck);
+    shine+=aerial*smear*tail*glint*(hue*.85+white*.38);
     shine+=smear*S(-6.,14.,dist)*(direct*(.37+.75*grain)+lamps*fleck*(.12+.5*flutter)*lamp
       +white*pin*fall*(.046+.68*grain*grain));
   }

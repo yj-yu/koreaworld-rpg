@@ -38,6 +38,6 @@ console.log('eitc ok', aug.ei);
 // 폰 월급 문자: 월급 밖 몫(연말정산, 명절 상여, 근로장려금)은 한 줄씩 따로
 {
   const ph = fs.readFileSync(new URL('../public/phone/phone.js', import.meta.url), 'utf8'), P = JSON.parse(fs.readFileSync(new URL('../public/data/phone.json', import.meta.url), 'utf8'));
-  assert.match(ph, /for \(const \[k, t\] of \[\['ye', 'payYe'\], \['hi', 'payHi'\], \['hb', mo\.hbKind === '설날' \? 'payHbSeol' : 'payHbChu'\], \['ei', 'payEi'\], \['pt', 'payPt'\], \['rt', 'payRt'\], \['ca', 'payCa'\]\]\) if \(mo\[k\]\) msg\(T\.payFrom/);
+  assert.match(ph, /for \(const \[k, t\] of \[\['ye', 'payYe'\], \['hi', 'payHi'\], \['hb', \(civ && T\.payHbCivSeol \? 'payHbCiv' : 'payHb'\) \+ \(mo\.hbKind === '설날' \? 'Seol' : 'Chu'\)\], \['ei', 'payEi'\], \['pt', 'payPt'\], \['rt', 'payRt'\], \['ca', 'payCa'\]\]\) if \(mo\[k\]\) msg\(T\.payFrom/);
   for (const k of ['payYe', 'payYeOut', 'payHi', 'payHiOut', 'payHbSeol', 'payHbChu', 'payEi']) assert.ok(en[P.t[k]], k);
 }

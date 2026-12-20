@@ -49,6 +49,29 @@ export function pickWeighted(weights, u) {
   return weights.length - 1;
 }
 
+// 시도별 농림어업 일자리 몫: 원본 표(kscoSido)의 농림어업 직업 몫은 시도마다 거의 같아(서울 5.7 %, 전남 5.8 %) 실제와 다르다.
+//   2025 상반기 지역별고용조사(국가데이터처, 취업자의 산업 및 직업별 특성) 산업중분류 농업 구성비로 맞춘다: 강원 10.8, 충북 11.9, 충남 11.4,
+//   전북 14.4, 전남 17.0, 경북 18.4, 경남 9.5, 제주 10.1 %. 표에 없는 아홉 시도는 전국 농업 1,357천 명에서 여덟 곳 합 1,159천 명을 뺀 198천 명을
+//   그 시도 취업자 20,052천 명에 고르게 나눈 1.0 %(추정). 임업, 어업을 더한 대분류(전국 4.9 %)는 농업(4.7 %) 비로 늘림(추정)
+export const AGRI_SIDO = { 서울: 1, 부산: 1, 대구: 1, 인천: 1, 광주: 1, 대전: 1, 울산: 1, 세종: 1, 경기: 1, 강원: 10.8, 충북: 11.9, 충남: 11.4, 전북: 14.4, 전남: 17, 경북: 18.4, 경남: 9.5, 제주: 10.1 };
+export const AGRI_IDX = 5, AGRI_ALL = 4.9 / 4.7, AGRI_TAB = .051; /* 원본 표 전국 농림어업 직업 몫(남녀 평균) */
+// 성별 몫 비(원본 표 남 .058, 여 .044)는 그대로 두고 시도 몫 t로 농림어업 무게를 바꾼다: 다른 직업 무게 합이 1 - w일 때 w' = t (1 - w) / (1 - t)
+//   nat: 그 행 농림어업 몫이 전국 평균일 때의 값(원본 표 AGRI_TAB, 65세 이상 행은 전 연령 전국 4.9 %여서 시도 비만 곱함)
+export function agriWeights(row, prov, nat = AGRI_TAB) {
+  const w = row?.[AGRI_IDX], a = AGRI_SIDO[prov]; if (!(w > 0) || !a) return row;
+  const tot = row.reduce((x, y) => x + y, 0), t = Math.min(.6, a / 100 * AGRI_ALL * (w / tot) / nat), out = row.slice();
+  out[AGRI_IDX] = t * (tot - w) / (1 - t); return out;
+}
+
+// 65세 이상 취업자 직업: 원본 표는 나이와 상관없이 같은 직업 몫이라 은퇴 뒤 일하는 노인이 사무직, 전문가로도 많이 나왔다.
+//   2023 노인실태조사(보건복지부 2024-10-16) 일하는 노인 직종: 단순 노무 33.0, 농림어업 숙련 20.3, 서비스 14.4, 판매 12.5 %.
+//   나머지 19.8 %는 원본 표(시도, 성별) 비율대로 나눈다(추정). 그 위에 시도 농업 비(agriWeights, 전국 4.9 % 기준, 0.6 상한)를 곱한다
+export const OLD_JOB_AGE = 65, OLD_JOBS = { 단순노무: 33, 농림어업: 20.3, 서비스: 14.4, 판매: 12.5 };
+export function oldWeights(row, names) {
+  const fx = names.map(k => OLD_JOBS[k]), rest = 100 - fx.reduce((x, v) => x + (v || 0), 0), oth = row.reduce((x, w, i) => x + (fx[i] == null ? w : 0), 0);
+  return row.map((w, i) => (fx[i] != null ? fx[i] : oth > 0 ? rest * w / oth : 0) / 100);
+}
+
 function ageBandIdx(age, bands) {
   for (let i = 0; i < bands.length; i++) {
     if (age >= bands[i][0] && age <= bands[i][1]) return i;
@@ -79,8 +102,10 @@ export function sampleKoPersona(tables, opt = {}) {
   let ksicCode = '';
   let occupation = age < 19 ? '학생' : age >= 65 ? '은퇴' : '가사';
   if (employed) {
-    const k7 = pickWeighted(tables.kscoSido[pIdx][sx], u01(seed, 2));
-    const ks = pickWeighted(tables.ksicSido[pIdx], u01(seed, 3));
+    const old = age >= OLD_JOB_AGE, row = tables.kscoSido[pIdx][sx];
+    const k7 = pickWeighted(old ? agriWeights(oldWeights(row, tables.ksco), prov, AGRI_ALL * .047) : agriWeights(row, prov), u01(seed, 2));
+    // 농림어업 직업은 농림어업이 든 업종(기반산업)으로 (원본 표는 업종과 직업을 따로 뽑아 '교육 농림어업' 같은 짝이 나왔다)
+    const ks = tables.ksco[k7] === '농림어업' && tables.ksic.includes('기반산업') ? tables.ksic.indexOf('기반산업') : pickWeighted(tables.ksicSido[pIdx], u01(seed, 3));
     ksco = tables.ksco[k7] || '사무';
     ksic = tables.ksic[ks] || '서비스';
     ksicCode = tables.ksicCode?.[ks] || '';

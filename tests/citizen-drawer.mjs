@@ -1,4 +1,5 @@
 // node tests/citizen-drawer.mjs with Playwright. Render the actual drawer without loading the 3D world.
+import { python } from '../scripts/lib/python.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -10,7 +11,7 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 function driver() {
   try { return require.resolve('playwright'); } catch {
-    return execFileSync(process.env.PYTHON || 'python3', ['-c',
+    return execFileSync(python, ['-c',
       "import pathlib, playwright; print(pathlib.Path(playwright.__file__).parent / 'driver' / 'package')"
     ], { encoding:'utf8' }).trim();
   }
@@ -248,6 +249,21 @@ try {
           lines:manager.chatLog(npc.uuid).length,
         });
         window.phoneRace = {
+          async failedSave() {
+            const owner = drawer.life, original = Storage.prototype.setItem;
+            let failed = false;
+            Storage.prototype.setItem = function (key,value) {
+              if (!failed && key === 'seoulworld-rpg.phone.v1') {
+                failed = true;
+                throw new DOMException('Storage full','QuotaExceededError');
+              }
+              original.call(this,key,value);
+            };
+            try {
+              await drawer.liveAs(friend,true,13.5);
+              return failed && drawer.life === owner && localStorage.getItem(NID[0]+'.life') === owner.n.uuid;
+            } finally { Storage.prototype.setItem = original; }
+          },
           async unpaid() {
             const old = G.interact, owner = drawer.life;
             let asked = 0;
@@ -1168,6 +1184,7 @@ try {
 
   // The previous owner can still have both a focused draft and a delayed reply.
   assert.equal(await page.evaluate(() => window.phoneRace.unpaid()), true, 'failed checkout keeps the current body');
+  assert.equal(await page.evaluate(() => window.phoneRace.failedSave()),true,'failed phone save keeps the current body');
   await page.evaluate(() => window.phoneRace.start());
   await page.locator('#ph .row').filter({hasText:pair.recipient}).first().tap();
   await messages.first().waitFor();

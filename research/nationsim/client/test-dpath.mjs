@@ -5,6 +5,7 @@
 // (recoded to the compact block by Python when they are baked with the bit4 block), with the decode time per pack.
 // Run: NSIM_PY=<python with numpy> node research/nationsim/client/test-dpath.mjs
 //      (fixture: python research/nationsim/tests/fixture_dpath.py)
+import { python, hasNumpy } from '../../../scripts/lib/python.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { decodeTile, positionAt, underAt, unpackHour, start } from './nationsim-feed.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '../../..');
-const PY = process.env.NSIM_PY || 'python3';
+const PY = process.env.NSIM_PY || python;
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const buf = ab(fs.readFileSync(path.join(here, 'fixture-tile-dpath.bin')));
 const rawBuf = ab(fs.readFileSync(path.join(here, 'fixture-tile-dpath-raw.bin')));
@@ -99,8 +100,8 @@ for f in sorted(glob.glob(os.path.join(sys.argv[2], "nsim_h*.bin"))):
             if "under" in d: sha.update(d["under"][i].astype(np.uint8).tobytes())
     out[h] = [sha.hexdigest(), n, w]
 print(json.dumps(out))`;
-let truth;
-try { truth = JSON.parse(execFileSync(PY, ['-c', py, path.join(root, 'research'), dir, tmp], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' }, maxBuffer: 1 << 26 }).toString()); } catch (e) { truth = null; console.warn('python with numpy not available (NSIM_PY): real trip check skipped', e.message.split('\n')[0]); }
+const truth = hasNumpy(PY) ? JSON.parse(execFileSync(PY, ['-c', py, path.join(root, 'research'), dir, tmp], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' }, maxBuffer: 1 << 26 }).toString()) : null;
+if (!truth) console.warn('Python or NumPy unavailable (NSIM_PY): reference comparison skipped');
 if (truth) {
   let trips = 0, wps = 0, worst = 0, worstH = -1, bytes = 0;
   for (const [h, [hex, n, w]] of Object.entries(truth)) {

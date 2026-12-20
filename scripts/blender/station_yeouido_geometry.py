@@ -100,7 +100,8 @@ def layout():
            distant_box((43,80,-21,54,14), .66435, 0x668492),
            distant_box((50,72,-18,52,16), .66435, 0xb7c1c7, 14)]
     return {
-        'lg-twin-towers': dict(coll=mass, far=lg, walls=[12]*12+[0]*5),
+        # Keep the open office floors from scripts/patches/han-towers.mjs.
+        'lg-twin-towers': dict(coll=mass, far=lg, walls=[18]*12+[0]*5),
         'fki-tower': dict(coll=[[-32.5,32.5,-19,19,FKI_HEIGHT],
                                 dict(pts=hall_ring(0), h=SILL),
                                 dict(pts=hall_ring(.5), low=SILL, h=16),

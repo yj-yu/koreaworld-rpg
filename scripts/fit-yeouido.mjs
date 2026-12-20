@@ -1,15 +1,15 @@
 // Reapply after regenerating Seoul chunks. The old two solids cover pedestrian links
 // at Parc.1. Preserve both building indices, all roads, searches and resident links.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { landmarkPlan } from './lib/landmark-plan.mjs';
 import { decodeChunk } from '../src/chunk-decode.js';
 import { isHiddenFootprint } from './lib/carriageway-buildings.mjs';
 import { hideBuildings } from './lib/hide-buildings.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const check = process.argv.includes('--check');
-const plan = JSON.parse(execFileSync('python3', ['scripts/blender/station_yeouido_plan.py', '-'], { cwd: ROOT }));
+const plan = landmarkPlan('scripts/blender/station_yeouido_plan.py', '-');
 const metaFile = path.join(ROOT, 'public/data/landmarks-meta.json');
 const prev = readFileSync(metaFile, 'utf8'), data = JSON.parse(prev);
 for (const {farShapes, ...site} of plan) {

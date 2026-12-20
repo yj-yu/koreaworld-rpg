@@ -581,12 +581,12 @@ class NarrativeSidecarStore:
         p = Path(sidecar_path)
         if not p.exists():
             return None
-        con = duckdb.connect()
-        row = con.execute(
-            f"SELECT agent_id, source_tag, lang, bio_text, episodic_mem_json, token_cnt, drift_checked "
-            f"FROM read_parquet('{p}') WHERE agent_id = ? LIMIT 1",
-            [int(agent_id)],
-        ).fetchone()
+        with duckdb.connect() as con:
+            row = con.execute(
+                "SELECT agent_id, source_tag, lang, bio_text, episodic_mem_json, token_cnt, drift_checked "
+                "FROM read_parquet(?) WHERE agent_id = ? LIMIT 1",
+                [str(p), int(agent_id)],
+            ).fetchone()
         if row is None:
             return None
         return {
@@ -610,25 +610,28 @@ class NarrativeSidecarStore:
         import duckdb
 
         d = Path(personas_dir)
-        s = Path(sidecar_path)
-        con = duckdb.connect()
+        files = ["core_demographics", "spatial_kinship_od", "economy_finance"]
+        params = [str(d / f"{name}.parquet") for name in files] + [str(sidecar_path)]
         if agent_ids is not None:
-            id_csv = ",".join(str(int(a)) for a in agent_ids)
-            where = f"WHERE c.agent_id IN ({id_csv})"
-            lim = ""
+            if len(agent_ids) == 0:
+                return []
+            marks = ",".join("?" for _ in agent_ids)
+            suffix = f"WHERE c.agent_id IN ({marks})"
+            params.extend(int(a) for a in agent_ids)
         else:
-            where = ""
-            lim = f"LIMIT {int(limit)}"
+            suffix = "LIMIT ?"
+            params.append(int(limit))
         q = f"""
             SELECT c.agent_id, c.sido_id, c.sex, c.age, c.ksco7_id,
                    sp.hh_size, e.income_decile, e.mpc,
                    n.source_tag, n.bio_text, n.token_cnt, n.drift_checked
-            FROM read_parquet('{d}/core_demographics.parquet') c
-            JOIN read_parquet('{d}/spatial_kinship_od.parquet') sp USING(agent_id)
-            JOIN read_parquet('{d}/economy_finance.parquet') e USING(agent_id)
-            LEFT JOIN read_parquet('{s}') n USING(agent_id)
-            {where}
-            {lim}
+            FROM read_parquet(?) c
+            JOIN read_parquet(?) sp USING(agent_id)
+            JOIN read_parquet(?) e USING(agent_id)
+            LEFT JOIN read_parquet(?) n USING(agent_id)
+            {suffix}
         """
-        cols = [desc[0] for desc in con.execute(q).description]
-        return [dict(zip(cols, r)) for r in con.execute(q).fetchall()]
+        with duckdb.connect() as con:
+            cur = con.execute(q, params)
+            cols = [desc[0] for desc in cur.description]
+            return [dict(zip(cols, r)) for r in cur.fetchall()]

@@ -1,0 +1,19 @@
+{
+  "id": "busan-maritime-museum",
+  "kind": "landmark",
+  "name": "Korea National Maritime Museum, Busan (부산 국립해양박물관)",
+  "files": [
+    "models/heroes/busan-maritime-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0802043,
+    35.0785415
+  ],
+  "notes": "Original procedural exterior from scripts/blender/gen_hero_busan_maritime_museum.py. Metres, GLB +Z faces the stairs inland. The museum (https://www.mmk.or.kr/?folder=knmm&page=facility) lists a maximum height of 34.9 m, four storeys above ground and one basement. Junglim Architecture (https://junglim.com/en/natl-maritime-museum-of-korea/) documents the raised terrace, curved silver cladding, triangular glazing and illuminated lobby. The harbour wing and roof plant were also checked visually against https://mbs.nocutnews.co.kr/news/6469598. The anchor and roof axes approximate the game's regional map and OpenStreetMap ways 243644910 and 463037433 (OpenStreetMap contributors, ODbL). Profile curves, garden extent, bay divisions, entrance heights, roof details and lighting are visual estimates (est=1, approxDims, approxFacade). The 6.5 m skirt accommodates variation in the terrain tiles. No source images or logos are embedded."
+}

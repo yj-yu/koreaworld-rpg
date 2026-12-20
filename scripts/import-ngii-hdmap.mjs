@@ -69,7 +69,7 @@ export function importNgiiHdmapDir(dir, { srs = '', encoding = '', bbox = null, 
       const cpg = fs.readFileSync(cpgPath, 'utf8').trim();
       if (cpg) enc = cpg;
     }
-    const dbf = dbfPath ? parseDbf(fs.readFileSync(dbfPath), enc ? { encoding: enc } : {}) : { rows: [] };
+    const dbf = dbfPath ? parseDbf(fs.readFileSync(dbfPath), { encoding: enc, shapeCount: shp.records.length }) : { rows: [] };
 
     let fileCrs = srs ? normalizeCrs(srs) : null;
     if (!fileCrs && prjPath) fileCrs = detectCrsFromPrj(fs.readFileSync(prjPath, 'utf8'));

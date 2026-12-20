@@ -28,8 +28,27 @@ const s0 = a.s, others = on.slice(1).map(r => [r, r.s]);
 for (let k = 0; k < 30; k++) C.update(0.1, 0, 0, 12, 2000 + k);
 assert.ok(a.on && Math.abs(a.s - s0) < 1e-9, `held before the crossing (moved ${a.s - s0})`);
 assert.ok(C.stats.held >= 1);
+function nearby(y = 0, radius = 0.1) {
+  const found = [];
+  C.obs(x, y, z, radius, o => found.push(o));
+  return found;
+}
+const held = nearby();
+assert.equal(held.length, 1);
+const { ref } = held[0];
+assert.equal(ref.kind, 'bicycle');
+assert.equal(ref.motion[1], 0, 'a waiting rider has no forward velocity');
+assert.ok(Math.hypot(fx - ref.motion[7], fz - ref.motion[8]) < 1e-6);
+assert.equal(nearby(6).length, 0, 'rider below the bridge');
 assert.ok(others.some(([r, s]) => r.on && Math.abs(r.s - s) > 1), 'the others ride on');
 shut = [];
 for (let k = 0; k < 10; k++) C.update(0.1, 0, 0, 12, 3000 + k);
 assert.ok(a.on && a.s - s0 > 1, `rides on once the booms rise (${a.s - s0})`);
+assert.equal(nearby().length, 0, 'old position cleared');
+assert.ok(nearby(0, 10).some(o => o.ref === ref && o.ref.motion[1] === a.v));
+a.down = 1;
+assert.ok(!nearby(0, 10).some(o => o.ref === ref), 'fallen rider removed');
+a.down = 0;
+a.on = false;
+assert.ok(!nearby(0, 10).some(o => o.ref === ref), 'inactive rider removed');
 console.log('[PASS] cyclists at level crossings: street riders wait while the alarm is on, then ride on');

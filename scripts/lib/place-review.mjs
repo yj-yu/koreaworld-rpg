@@ -15,11 +15,15 @@ export function reviewPlace(doc, items, world, english) {
   function compare(place, source) {
     if (!place.name || !Number.isFinite(place.lat) || !Number.isFinite(place.lon)) return;
     const meters = distance(doc, place);
-    const sameName = key(place.name) === name;
+    const other = key(place.name);
+    const sameName = other === name;
+    // A grouped landmark can already cover a proposed attraction. Report it
+    // separately: the pin may mark the whole site, not this particular gate.
+    const grouped = !sameName && other.includes(',') && other.split(',').includes(name);
     // Search merges space variants under 400 m. Flag other names only at
     // almost identical coordinates, e.g. a local alias for the same site.
-    if (meters < (sameName ? 400 : 15)) {
-      matches.push({ name: place.name, source, meters, sameName });
+    if (meters < (sameName || grouped ? 400 : 15)) {
+      matches.push({ name: place.name, source, meters, sameName, grouped });
     }
   }
   for (const { doc: other } of items) {
@@ -30,7 +34,7 @@ export function reviewPlace(doc, items, world, english) {
   for (const [name, , lon, lat] of world.jumpSpots) compare({ name, lat, lon }, 'jumpSpots');
   for (const [name, lat, lon] of world.koreaJumpSpots) compare({ name, lat, lon }, 'koreaJumpSpots');
   matches.sort((a, b) => Number(b.sameName) - Number(a.sameName) || a.meters - b.meters);
-  const labels = [doc.name, doc.region, doc.description].filter(Boolean).map(s => s.trim());
+  const labels = [doc.name, doc.region, doc.description].filter(Boolean).map(s => s.trim().normalize('NFC'));
   const missing = [...new Set(labels)].filter(s => /[가-힣]/.test(s) && !english[s]?.trim());
   return { matches, missing };
 }

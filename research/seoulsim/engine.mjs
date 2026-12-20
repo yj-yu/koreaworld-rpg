@@ -264,7 +264,7 @@ export function calibrate(W, P, inputs, opt = {}) {
   const iters = opt.iters ?? 8, damp = opt.damp ?? 0.8, obs = inputs.living.gus.map(g => inputs.living.tot[g].wd[14]), log = [];
   for (let it = 0; it <= iters; it++) {
     assignDestinations(W, P, opt);
-    const sim = presenceAt(W, P, 14, false, 0);
+    const sim = presenceAt(W, P, 14, false, 0, opt.wfh ?? 0);
     const err = Math.sqrt(sim.reduce((s, v, g) => s + (v - obs[g]) ** 2, 0) / W.G) / (obs.reduce((a, b) => a + b, 0) / W.G);
     log.push({ iter: it, nrmse14: +err.toFixed(5) });
     if (it === iters) break;

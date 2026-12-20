@@ -1,0 +1,19 @@
+{
+  "id": "daegu-the-arc",
+  "kind": "landmark",
+  "name": "The ARC River Culture Pavilion, Daegu (대구 디아크 문화관)",
+  "files": [
+    "models/heroes/daegu-the-arc.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.4680497,
+    35.8388117
+  ],
+  "notes": "Original procedural exterior from scripts/blender/gen_hero_daegu_the_arc.py. The origin approximates the center of the existing game footprint. Y is up in metres, the recessed portal faces -Z and the skirt extends 0.7 m below the entrance datum. WITHWORKS reports height 19.8 m (https://www.withworks.kr/thearc). AURUM identifies the north-south axis and 1935.10 m² footprint (https://www.aurum.re.kr/Bits/BuildingDoc.aspx?mm=4&num=5131&ss=1). Visual references for the silver ETFE envelope, cantilever, portal, skylights and blue illumination are the architect's project photographs and description (https://asymptote.net/projects/the-arc-river-culture-multimedia-museum/). Media Architecture Biennale describes the roof terrace and two reflecting pools (https://awards.mediaarchitecture.org/mab/project/186). The 32.47 x 70.01 m envelope, panel counts, opening placement, roof pavilion, material colours, pools and lighting are estimates. The exterior simplifies the landscaped berm and omits the below-grade galleries. No photographic textures."
+}

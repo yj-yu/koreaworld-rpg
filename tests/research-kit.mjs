@@ -1,9 +1,10 @@
 // Open research kit (research/kit): agent adapters, tracks, record and replay, committed baseline and data snapshot.
+import { python } from '../scripts/lib/python.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { bench } from '../research/kit/bench.mjs';
 import { compare } from '../research/kit/compare.mjs';
 import { llmAgent, Meter, societyBrain } from '../research/kit/agent.mjs';
@@ -56,7 +57,13 @@ assert.match(compare([a.result, c.result]), /example-contrarian/);
   assert.equal(JSON.stringify(s2.result.tracks.society.summary), JSON.stringify(r1.result.tracks.society.summary), 'replay reproduces the society run');
   assert.equal(JSON.stringify(d2.result.tracks.daily.summary), JSON.stringify(r1.result.tracks.daily.summary), 'replay reproduces the daily run');
   // python example, when python is installed
-  let py = null; try { execSync('python3 --version', { stdio: 'ignore' }); py = 'python3'; } catch {}
+  let py;
+  try {
+    execFileSync(python, ['--version'], { stdio: 'ignore' });
+    // cmd: takes a shell command. Let the shell expand the quoted path
+    // instead of interpolating its contents as command text.
+    py = process.env.PYTHON ? (process.platform === 'win32' ? '"%PYTHON%"' : '"$PYTHON"') : python;
+  } catch (error) { if (error.code !== 'ENOENT') throw error; }
   if (py) { const p = await run(`cmd:${py} research/kit/examples/python_agent.py`, { track: 'society' }); assert.equal(p.result.agent, 'example-python'); assert.equal(p.result.tracks.society.summary['compliance.validShare'].mean, 1); }
   // a program that dies: the run finishes on rule answers and reports errors
   // a program that dies at start fails loudly; one that dies mid run finishes on rule answers and reports errors

@@ -53,12 +53,18 @@ LICENCE = ("Korean government statistics (Statistics Korea KOSIS, Ministry of th
            "these tables for free reuse with attribution of the source agency. Not re-verified here.")
 
 
-def _sha(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+def _input_hashes(raw, atlas, seoul_gu):
+    # Only these two indexes enter the region mapping. Both JSON files
+    # also change when unrelated landmarks or texture packs are added.
+    inputs = {**raw,
+              "atlas": dumps([r[:4] for r in atlas]),
+              "world": dumps(sorted(seoul_gu))}
+    return {k: hashlib.sha256(b).hexdigest()[:16] for k, b in sorted(inputs.items())}
 
 
 def build(root: Path = ROOT) -> dict:
-    js = {k: json.loads((root / v).read_text("utf8")) for k, v in SRC.items()}
+    raw = {k: (root / v).read_bytes() for k, v in SRC.items()}
+    js = {k: json.loads(b) for k, b in raw.items()}
     tg = js["targets"]
     sido = list(tg["provinces"])
     reg = tg["ageStructure"]["registration2024"]
@@ -118,7 +124,9 @@ def build(root: Path = ROOT) -> dict:
             "commute": {"what": "commuters between Seoul, Incheon and Gyeonggi (persons, rounded to thousands)",
                         "agency": "Statistics Korea, 2020 Population and Housing Census (KIRI weekly trend "
                         "2021-12-06)", "period": "2020", "via": SRC["economy"]},
-            "inputs_sha256_16": {k: _sha(root / v) for k, v in sorted(SRC.items())},
+            "inputs_sha256_16": _input_hashes(raw, atlas, seoul_gu),
+            "hash_scope": {"atlas": "regions, first four fields per row", "world": "sorted district names",
+                           "format": "UTF-8 compact JSON with LF for these two indexes, full files otherwise"},
         },
         "age_bands": list(AGE_BANDS),
         "sido": sido,
@@ -131,7 +139,7 @@ def build(root: Path = ROOT) -> dict:
     }
 
 
-def dumps(d: dict) -> bytes:
+def dumps(d: dict | list) -> bytes:
     return (json.dumps(d, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf8")
 
 

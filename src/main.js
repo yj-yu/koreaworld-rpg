@@ -3,7 +3,7 @@ import * as THREE from './three-ns.js';
 import { taskTravel } from './task-travel.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
-  assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
+  assetUrl, nightUniform, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
   createChunkStreamer, tracePass, cityLight, loadPbr, bounds, KOREA_WORLD_BOUNDS, fmt, ldJ, axes, pickY,
 } from './streamer.js';
 import { SEOUL_DONGS, SEOUL_HERO_LANDMARKS, detectSeoulDistrictStrict } from './districts.js';
@@ -648,10 +648,32 @@ const upSun = (x, y, z) => {
   const sx = sn(x + _camFwd.x / fl * off), sy = sn(alt > 25 ? g : y), sz = sn(z + _camFwd.z / fl * off), sd = 600 + S;
   sun.target.position.set(sx, sy, sz); sun.position.set(sx + sunDir.x * sd, sy + sunDir.y * sd, sz + sunDir.z * sd);
 };
+let flightGlow, loadingGlow, cityBlocks, loadingBlocks;
 const upFog = h => {
   const near = streamer?.archNear(camera, CAMERA_NEAR) ?? CAMERA_NEAR;
   if (camera.near !== near) { camera.near = near; upCam(); }
   const alt = Mx(0, h); scene.fog.near = (env?.fogNear ?? 260) + alt * 2.5; scene.fog.far = (env?.fogFar ?? 5800) + alt * 6;
+  const light = nightUniform.value;
+  if (alt > 75 && light > .44 && manifest?.mapRoads && !loadingGlow) {
+    loadingGlow = import('./flight-lights.js').then(async ({ flightLights }) => {
+      flightGlow = await flightLights(manifest.mapRoads, heightAt, coverAt, nightUniform, { value: 0 });
+      scene.add(flightGlow);
+    }).catch(e => console.warn('Seoul road lights', e));
+  }
+  const overSeoul = Ma(camera.position.x) < 24000 && Ma(camera.position.z) < 24000;
+  if (!loadingBlocks && overSeoul && light > .44 && alt > 60 && streamer?.hlod) {
+    loadingBlocks = Promise.all([import('./night-buildings.js'), getJ(assetUrl('data/seoul-night-buildings.bin'), 'arrayBuffer')])
+      .then(([m, buf]) => { cityBlocks = m.nightBuildings(scene, streamer.hlod, buf, heightAt); })
+      .catch(e => console.warn('Seoul night buildings', e));
+  }
+  cityBlocks?.update(camera.position, overSeoul && light > .44 && alt > 80);
+  if (flightGlow) {
+    flightGlow.visible = light > .44 && alt > 100 && Ma(camera.position.x) < 30000 && Ma(camera.position.z) < 30000;
+    const u = flightGlow.material.uniforms;
+    u.time.value = performance.now() * .001;
+    u.altitude.value = alt;
+    u.horizon.value = scene.fog.far;
+  }
   const tf = Mx(24e3, alt * 10); if (Ma(camera.far - tf) > 25) { camera.far = tf; upCam(); }
 };
 let vistaT = 0, camSY = NaN;

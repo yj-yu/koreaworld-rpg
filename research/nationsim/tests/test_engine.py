@@ -104,6 +104,23 @@ def test_numpy_and_torch_agree(pop):
     assert_same(host_state(a), host_state(b))
 
 
+def test_query_tables_across_backends(B, pop):
+    # Exercise both directions without changing the engine's cached tables.
+    host = Backend("numpy")
+    engine = Engine(pop, B, t_start=8 * 3600.0)
+    day = int(engine.now // plans.DAY)
+    cached = engine.table(day)
+    ids = np.array([0, 8, pop.n - 1, 8], np.int64)
+    tables = {d: B.to_numpy(engine.table(d)) for d in (day - 1, day, day + 1)}
+    expected = plans.state_at(host, pop.to(host), ids, engine.now, tables.__getitem__)
+    from_engine = plans.state_at(host, pop.to(host), ids, engine.now, engine.table)
+    from_host = plans.state_at(B, engine.pop, B.asarray(ids), engine.now, tables.__getitem__)
+    for name, values in expected.items():
+        assert np.array_equal(values, from_engine[name]), name
+        assert np.array_equal(values, B.to_numpy(from_host[name])), name
+    assert engine.table(day) is cached
+
+
 def test_memory_budget(pop):
     e = Engine(pop, Backend("numpy"))
     assert e.state_bytes_per_agent <= 64

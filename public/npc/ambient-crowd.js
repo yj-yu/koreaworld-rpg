@@ -816,6 +816,13 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     }
     stats.tail = tLive;
   }
+  // Return the time represented by this visible step for extrapolation.
+  function moveOnPath(i, dl, rate, gain, dt, frames) {
+    const dx = P.x - P.tz * lat[i] - x[i], dz = P.z + P.tx * lat[i] - z[i];
+    const k = gain ? gain(dt, frames, v[i], dx, dz) : min(1, dl * rate);
+    x[i] += dx * k; z[i] += dz * k;
+    return gain ? dt || 1 : dl;
+  }
   function frame(dt, E) {
     frameN++; EE = E; clk += dt;
     if (!E.nets?.length) { stats.n = live; return; }
@@ -885,9 +892,8 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         if (fall.t >= 3) falls.delete(i);
         continue;
       }
-      // walkers past 50 m (walking): the full step every other frame at twice the time; in between they glide on at their last
-      // velocity and stride phase (vxS, vzS), so the motion stays smooth at about half the cost
-      // past 110 m (a few pixels tall) every fourth frame
+      // Update every other frame past 50 m and every fourth past 110 m.
+      // On the intervening frames use the last velocity.
       const lod = dd > 50 && st[i] === WALK && !hl[i] && fade[i] >= 1 && mate[i] < 0 && g3[i] < 0, lk = lod ? dd > 110 ? 4 : 2 : 1; far[i] = lod ? lk : 0;
       if (lod && (i + frameN) & (lk - 1)) {
         stats.walk++; const ex = vxS[i] * dt, ez = vzS[i] * dt; x[i] += ex; z[i] += ez;
@@ -928,9 +934,8 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         if (v[i] < .05 && !(mate[i] >= 0 && mate[mate[i]] === i && mate[i] < i) && g3[i] < 0) { if ((stk[i] += dl) > 6) { stk[i] = 0; stats.unjam = (stats.unjam || 0) + 1; if (!seen(i, E)) leave(i); else { d[i] = -d[i]; latT[i] = d[i] * rr[i] * latMax(ch[i], d[i] * rr[i]); v[i] = v0[i] * .5; } } }
         else stk[i] = 0;
         sg[i] = at(ch[i], s[i], sg[i]);
-        const tx = P.x - P.tz * lat[i], tz = P.z + P.tx * lat[i], k = min(1, dl * 7);
         const ox = x[i], oz = z[i]; nxW[i] = -P.tz; nzW[i] = P.tx;
-        x[i] += (tx - x[i]) * k; z[i] += (tz - z[i]) * k;
+        const interval = moveOnPath(i, dl, 7, ch[i].strideGain, dt, lk);
         // props, the player and the near citizens: the carjack avoid() through a proxy, every third frame near the player
         if (av && dd < avR && i % 3 === phase3) {
           const o = px[i] ||= { x: 0, y: 0, z: 0 };
@@ -945,15 +950,15 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
           }
         }
         const mx = x[i] - ox, mz = z[i] - oz, ml = hypot(mx, mz);
-        vxS[i] = mx / dl; vzS[i] = mz / dl;
+        vxS[i] = mx / interval; vzS[i] = mz / interval;
         if (ml > 1e-4) { const ty = atan2(mx, mz), dy = atan2(sin(ty - yaw[i]), cos(ty - yaw[i])); yaw[i] += dy * min(1, dl * 6); }
         gait[i] = v[i] > .12 ? 1 : 0;
         ph[i] = E.phase ? E.phase(ph[i], ml, arch[i], i) : (ph[i] + ml * .7) % 1;
       } else if (S === WAIT) {
         stats.wait++;
         sg[i] = at(ch[i], s[i], sg[i]);
-        const tx = P.x - P.tz * lat[i], tz = P.z + P.tx * lat[i], k = min(1, dl * 3);
-        const ox = x[i], oz = z[i]; x[i] += (tx - x[i]) * k; z[i] += (tz - z[i]) * k;
+        const ox = x[i], oz = z[i];
+        moveOnPath(i, dl, 3);
         const ml = hypot(x[i] - ox, z[i] - oz);
         if (ml > .01 * dl * 60) { gait[i] = 1; ph[i] = E.phase ? E.phase(ph[i], ml, arch[i], i) : (ph[i] + ml * .7) % 1; } else gait[i] = 0;
         // face the crossing
@@ -973,8 +978,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         // a stop by the building side: drift there
         sg[i] = at(ch[i], s[i], sg[i]);
         lat[i] += max(-.5 * dl, min(.5 * dl, latT[i] - lat[i]));
-        const tx = P.x - P.tz * lat[i], tz = P.z + P.tx * lat[i], k = min(1, dl * 2);
-        x[i] += (tx - x[i]) * k; z[i] += (tz - z[i]) * k;
+        moveOnPath(i, dl, 2);
         if (hl[i]) {
           // hailing: turn to the road, arm up for about 2.5 s every 7 s (the wave clip, -3), else stand watching the traffic
           const kb = kerb(ch[i], E), ry = atan2(-P.tz * kb, P.tx * kb);

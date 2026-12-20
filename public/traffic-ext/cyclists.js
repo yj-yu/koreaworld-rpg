@@ -25,6 +25,36 @@ export const rideTemp = (t = globalThis.__game?.weather?.feelsC ?? globalThis.__
 const NEAR = 900, FAR = 700, SPAWN_MIN = 160, SPAWN_MAX = 600;
 const hs = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
+// Reuse each rider's pose for the next driving step, including turns and
+// waits at rail crossings. Length spans the wheels, width uses the two
+// contact radii in road-impacts.js. Keep the same reference while following.
+export function bikePose(rider, x, y, z, fx, fz, speed) {
+  const obj = rider.obstacle ??= {
+    kind: 0,
+    ref: { kind: 'bicycle', len: 1.73, wid: 1.04, motion: new Float64Array(9) },
+  };
+  obj.x = x;
+  obj.y = y;
+  obj.z = z;
+  const m = obj.ref.motion;
+  m[1] = speed;
+  m[4] = x;
+  m[5] = y;
+  m[6] = z;
+  m[7] = fx;
+  m[8] = fz;
+}
+
+export function bikeObstacles(riders) {
+  return function visit(x, y, z, radius, add) {
+    for (const rider of riders) {
+      const o = rider.obstacle;
+      if (!rider.on || rider.down > 0 || !o || Math.abs(o.y - y) > 3.5) continue;
+      if ((o.x - x) ** 2 + (o.z - z) ** 2 <= radius * radius) add(o);
+    }
+  };
+}
+
 // one geometry: bike (phone.js mkBike sizes, forward +z) and a rider seated on it
 export function bikeRiderGeometry(THREE) {
   const parts = [], V = (a, b, c) => new THREE.Vector3(a, b, c);
@@ -134,7 +164,9 @@ export function createCyclists(data, ctx) {
       if (r.on) {
         // keep right: 0.9 m to the right of the travel direction
         const [x, z, dx, dz] = at(r.path, r.s), l = Math.hypot(dx, dz) || 1, fx = dx / l * r.dir, fz = dz / l * r.dir, ox = x - fz * 0.9, oz = z + fx * 0.9;
-        M.compose(P.set(ox, ctx.heightAt(ox, oz), oz), Q.setFromAxisAngle(UP, Math.atan2(fx, fz)), S1); riding++;
+        const y = ctx.heightAt(ox, oz);
+        bikePose(r, ox, y, oz, fx, fz, r.v);
+        M.compose(P.set(ox, y, oz), Q.setFromAxisAngle(UP, Math.atan2(fx, fz)), S1); riding++;
       } else M.compose(P.set(0, -9999, 0), Q.identity(), S0);
       mesh.setMatrixAt(r.i, M);
     }
@@ -143,5 +175,5 @@ export function createCyclists(data, ctx) {
   }
   function dispose() { if (mesh) { ctx.scene?.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null; } }
   const rest = () => { if (mesh && !riders.some(r => r.on)) mesh.visible = false; };
-  return { update, dispose, rest, stats, riders, paths };
+  return { update, dispose, rest, stats, riders, paths, obs: bikeObstacles(riders) };
 }

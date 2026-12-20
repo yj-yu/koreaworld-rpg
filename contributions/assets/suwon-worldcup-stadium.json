@@ -1,0 +1,19 @@
+{
+  "id": "suwon-worldcup-stadium",
+  "kind": "landmark",
+  "name": "Suwon World Cup Stadium (수원 월드컵경기장)",
+  "files": [
+    "models/heroes/suwon-worldcup-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.036865,
+    37.286466
+  ],
+  "notes": "Original procedural football venue, scripts/gen-world-cup-venues.mjs, references in source. OpenStreetMap contributors (ODbL) site. Estimated canopy, orientation, match lighting and stands. Raised pitch to clear sampled terrain."
+}

@@ -1,0 +1,226 @@
+// Match each live placement to the source buildings and check both LOD
+// transitions, the night channels and the clear space under the overhangs.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { Box3, Group, Scene, Vector3 } from 'three';
+import { WORLD_STATIC } from '../scripts/lib/world-static.mjs';
+import { heroLandmarkExclusion, heroLandmarkHitsBuilding } from '../src/districts.js';
+import { ChunkCollider, pointInPoly } from '../src/streamer.js';
+import { createWalking } from '../src/walking.js';
+import { inspectGlb } from '../public/contribute/asset-checks.mjs';
+import { localLandmarkFiles } from './helpers/landmark-meshes.mjs';
+
+const heights = new Map([
+  ['jeju-dream-tower', 169], ['daejeon-expo-tower', 193],
+  ['daegu-the-arc', 19.8], ['yeosu-sky-tower', 67],
+  ['busan-maritime-museum', 34.9], ['cheongju-culture-factory', 33],
+  ['gangneung-skybay', 91.64], ['busan-nurimaru', 24.6], ['gyeongju-jungdo-tower', 68],
+]);
+const json = path => JSON.parse(readFileSync(path));
+const { origin } = json('public/chunks/manifest.json');
+const catalog = json('public/data/landmarks-meta.json');
+catalog.meta = catalog.meta.filter(m => heights.has(m.id));
+const en = json('public/i18n/en.json');
+
+function checkSite(e) {
+  const { id, x, z } = e;
+  const sites = WORLD_STATIC.heroLandmarks.filter(s => s.id === id);
+  assert.equal(sites.length, 1);
+  const site = sites[0];
+  assert.ok(site.est && site.kr && e.approxFacade && e.approxDims && en[site.name]);
+  const spec = json('contributions/assets/' + id + '.json');
+  assert.deepEqual([e.lon, e.lat], spec.origin);
+  assert.deepEqual(spec.files, [e.glb]);
+  const glb = inspectGlb(readFileSync('public/' + e.glb));
+  const museum = id === 'busan-maritime-museum';
+  const [triangles, kib] = {
+    'busan-maritime-museum': [14000, 500],
+    'gangneung-skybay': [14000, 490],
+    'busan-nurimaru': [15000, 510],
+    'gyeongju-jungdo-tower': [17000, 620],
+  }[id] ?? [12000, 350];
+  assert.ok(glb.drawCalls <= 4 && glb.tris <= triangles && glb.bytes < kib * 1024, id);
+  assert.ok(glb.min[1] < 0 && Math.abs(glb.max[1] - heights.get(id)) < .05, id);
+  const exclusion = heroLandmarkExclusion(site,
+    lon => (lon - origin.lon) * origin.kx, lat => (origin.lat - lat) * origin.kz);
+  const entrance = {
+    'busan-maritime-museum': [11.5, 75],
+    'cheongju-culture-factory': [-7, 16],
+    'gangneung-skybay': [19, 18],
+    'busan-nurimaru': [0, -35],
+    'gyeongju-jungdo-tower': [0, 17],
+  }[id];
+  if (entrance) {
+    assert.ok(site.excludeYards && exclusion.poly, 'keep procedural parking and lamps off the model');
+    const [u, v] = entrance;
+    const c = Math.cos(e.ry), s = Math.sin(e.ry);
+    assert.ok(pointInPoly(x + u*c + v*s, z - u*s + v*c, exclusion.poly), id + ' entrance within yard mask');
+  }
+  // Include the mall west of the Daejeon tower and neighbours across the
+  // junction in Jeju. Expanding the mask into either would erase real blocks.
+  const bounds = [x - 180, z - 180, x + 180, z + 180].map(String);
+  const buildings = JSON.parse(execFileSync(process.execPath,
+    ['scripts/palaces/dump-korea-buildings.mjs', ...bounds]));
+  const hits = buildings.filter(({ pts }) => {
+    let cx = 0, cz = 0;
+    for (let i = 0; i < pts.length; i += 2) { cx += pts[i]; cz += pts[i + 1]; }
+    return heroLandmarkHitsBuilding(exclusion, pts, cx * 2 / pts.length, cz * 2 / pts.length);
+  });
+  assert.equal(hits.length, museum ? 2 : 1, id + ' changed neighbours');
+  assert.equal(hits.filter(b => pointInPoly(x, z, b.pts)).length, 1, id + ' anchor outside source building');
+  if (museum) assert.deepEqual(hits.map(b => b.h).sort(), [33, 35], 'exhibition hall and linked wing');
+  if (id === 'cheongju-culture-factory') {
+    assert.equal(hits[0].h, 36, 'replace only the stepped hall');
+    assert.ok(buildings.some(b => b.h === 41.5 && !hits.includes(b)), 'preserve the adjacent art museum');
+  }
+}
+
+// Start facing inward from a local approach and use the real walking capsule.
+function approach(e, coll, lateral, distance, base, yaw = e.ry) {
+  const c = Math.cos(yaw), s = Math.sin(yaw), foot = e.y + base;
+  const pos = new Vector3(e.x + lateral*c + distance*s, foot, e.z - lateral*s + distance*c);
+  const state = { pos, camYaw: yaw, yaw, onGround: true, vy: 0, walkPhase: 0 };
+  const actor = new Group();
+  for (const k of ['la','ra','ll','rl']) actor.userData[k] = new Group();
+  const keys = new Set(['KeyW']);
+  const surface = (x, z, y, step) => Math.max(foot, manager.platformAt(x, z, y, step));
+  const walk = createWalking([coll, state, {}, {}, keys, new Vector3()],
+    [() => foot, surface, () => {}, () => actor], { t: [], lsK: [] });
+  const depth = () => (pos.x - e.x)*s + (pos.z - e.z)*c;
+  return { pos, walk, keys, depth };
+}
+
+function walkToMuseum(e, coll) {
+  const { pos, walk, keys, depth } = approach(e, coll, 11.5, 77, 0);
+  const levels = new Set();
+  for (let i = 0; i < 370; i++) {
+    walk.updateWalk(.1);
+    levels.add(Math.round((pos.y - e.y) * 1000));
+  }
+  assert.equal(levels.size, 33, 'all 32 risers accessible without jumping');
+  assert.ok(Math.abs(pos.y - e.y - 5.6) < .01, 'terrace elevation');
+  assert.ok(depth() > 30 && depth() < 30.4, 'stop outside the glass doors');
+  keys.clear();
+  keys.add('KeyS');
+  for (let i = 0; i < 355; i++) walk.updateWalk(.1);
+  assert.ok(depth() > 78 && Math.abs(pos.y - e.y) < .01, 'return to the plaza');
+}
+
+function walkFlight(e, coll, side, lateral, from, base, target, top, doorway = false) {
+  const { pos, walk, keys, depth } = approach(e, coll, lateral, from, base, e.ry + side*Math.PI/2);
+  const label = e.id + ' approach ' + side;
+  for (let i = 0; i < 265 && (doorway || depth() > target); i++) walk.updateWalk(.05);
+  assert.ok(Math.abs(depth() - target) < .09, label + ' clearance');
+  assert.ok(Math.abs(pos.y - e.y - top) < .01, label + ' landing');
+  keys.clear();
+  keys.add('KeyS');
+  for (let i = 0; i < 265 && depth() < from; i++) walk.updateWalk(.05);
+  assert.ok(depth() >= from && Math.abs(pos.y - e.y - base) < .01, label + ' descent');
+}
+
+const restore = localLandmarkFiles();
+const local = globalThis.fetch;
+globalThis.fetch = async url => url === 'data/landmarks-meta.json' ? Response.json(catalog) : local(url);
+let manager, scale = 1;
+try {
+  const { createLandmarkManager } = await import('../src/landmarks/index.js');
+  const coll = new ChunkCollider();
+  let sampling = false;
+  const museum = WORLD_STATIC.heroLandmarks.find(l => l.id === 'busan-maritime-museum');
+  const mx = (museum.lon - origin.lon) * origin.kx, mz = (origin.lat - museum.lat) * origin.kz;
+  const atApron = (x,z) => Math.hypot(x - mx + 61.84, z - mz - 45.65) < .1;
+  const atBridge = (x,z) => Math.hypot(x - 191790.51, z - 267819.12) < .15;
+  manager = createLandmarkManager({ scene: new Scene(), origin, coll, nearScale: () => scale,
+    hasTerrainAt: (x,z) => sampling && (atApron(x,z) || atBridge(x,z)),
+    heightAt: (x,z) => atApron(x,z) ? 3.2 : atBridge(x,z) ? 23.4 : 7.23 });
+  assert.deepEqual(new Set(manager.entries.map(e => e.id)), new Set(heights.keys()));
+  for (const e of manager.entries) {
+    checkSite(e);
+    const at = d => manager.update({ x: e.x, z: e.z + d });
+    const solid = (x, z, y) => {
+      const c = Math.cos(e.ry), s = Math.sin(e.ry);
+      return e.footprints.some(f => (f.low ?? -Infinity) <= e.y + y && f.top >= e.y + y &&
+        pointInPoly(e.x + x*c + z*s, e.z - x*s + z*c, f.pts));
+    };
+    assert.ok(solid(0, 0, 1.6), e.id);
+    if (e.id === 'busan-maritime-museum') {
+      sampling = true;
+      at(250);
+      await e.nearPromise;
+      assert.equal(e.y, 3.2, 'terrain sample belongs at stair foot');
+      assert.ok(!solid(-85, -22, 1.6) && solid(-85, -22, 9), 'under the glazed bridge');
+      walkToMuseum(e, coll);
+      at(4000);
+    }
+    if (e.id === 'cheongju-culture-factory') {
+      assert.ok(solid(-30, 38, 1.6) && !solid(10, 38, 1.6), 'open west lawn');
+      assert.ok(!solid(-7, 19, 1.6) && solid(-7, 19, 4.5) && solid(-7, 16, 1.6), 'atrium canopy');
+    }
+    if (e.id === 'gangneung-skybay') {
+      assert.ok(solid(29, 0, 40) && solid(-29, 0, 40) && !solid(0, 0, 40) && solid(0, 0, 75), 'sky bridge');
+      for (const x of [-19, 19]) {
+        assert.ok(!solid(x, 17, 1.6) && solid(x, 17, 5) && solid(x, 14.5, 1.6), 'recessed hotel doors');
+        walkFlight(e, coll, 0, x, 22, 0, 15, 0, true);
+      }
+    }
+    if (e.id === 'busan-nurimaru') {
+      sampling = true;
+      at(250);
+      await e.nearPromise;
+      assert.ok(Math.abs(e.y - 12.4) < .01, 'align the upper bridge with the hillside');
+      assert.ok(!solid(0, 14, 1.6) && solid(0, 14, 5) && !solid(0, 14, 7), 'open sea-facing galleries');
+      const bx = e.x - 30*Math.sin(e.ry), bz = e.z - 30*Math.cos(e.ry);
+      assert.equal(manager.platformAt(bx, bz, 23.4), 23.4, 'bridge deck');
+      assert.ok(!solid(0, -30, 7) && solid(0, -30, 10.7), 'clear below the bridge');
+      walkFlight(e, coll, 2, 0, 36, 11, 21.9, 11, true);
+      walkFlight(e, coll, 0, 0, 35, -4.76, 22, 0);
+      walkFlight(e, coll, 3, 19.65, 11, 0, -2, 5.5);
+      at(4000);
+    }
+    if (e.id === 'gyeongju-jungdo-tower') {
+      // Allow for the slope just beyond the bottom treads on the two low sides.
+      for (const [side, base] of [-1.49, 1.5, .38, -1.73].entries()) {
+        walkFlight(e, coll, side, 0, 20, base, 11.52, 1.9, true);
+      }
+      assert.ok(!solid(14, 0, 5) && solid(14, 0, 8) && !solid(14, 0, 48), 'tapering roofs');
+    }
+    if (e.id === 'daegu-the-arc') {
+      assert.ok(!solid(0, -16, 1.6) && solid(0, -16, 8) && solid(0, -12, 1.6), 'recessed entrance');
+    }
+    if (e.id === 'yeosu-sky-tower') {
+      assert.ok(!solid(0, 10, 1.6) && solid(0, 10, 12), 'walk under organ');
+    }
+    if (e.id === 'jeju-dream-tower') {
+      assert.ok(!solid(-18, -20, 100) && solid(30, -34, 100) && solid(-8, 27, 100), 'separate towers');
+    }
+    for (scale of [1, .6]) {
+      const d = scale * e.nearRadius;
+      at(4000);
+      assert.ok(e.farMesh.visible && !e.nearLoaded);
+      at(d - 1);
+      assert.ok(e.farMesh.visible, e.id + ' must stay visible while loading');
+      await e.nearPromise;
+      at(d - 1);
+      assert.ok(e.nearGroup.visible && !e.farMesh.visible, e.id);
+      const box = new Box3().setFromObject(e.nearGroup);
+      assert.ok(Math.abs(box.max.y - e.y - e.h) < .05 && box.min.y < e.y);
+      e.farMesh.geometry.computeBoundingBox();
+      assert.ok(Math.abs(e.farMesh.geometry.boundingBox.max.y - e.h) < .01);
+      const glow = [...e.glbMats].filter(m => m._em);
+      assert.ok(glow.length > 0);
+      for (const id of ['night', 'noon']) {
+        manager.setTod({ id });
+        assert.ok(glow.every(m => m.emissiveIntensity === (id === 'night' ? e.emissiveNight : 0)));
+      }
+      at(d + 1);
+      assert.ok(!e.nearGroup.visible && e.farMesh.visible);
+      at(4000);
+      assert.ok(!e.nearLoaded && !e.nearPromise);
+    }
+  }
+} finally {
+  manager?.dispose();
+  restore();
+}
+console.log('[PASS] Regional landmarks, neighbours, stairs, clearances, lighting, streaming and eviction');

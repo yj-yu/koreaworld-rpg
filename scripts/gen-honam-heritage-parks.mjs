@@ -1,5 +1,7 @@
 // Generates the 4 Honam UNESCO Sansa, Dolmen, and Classical Garden Heritage Park GLBs,
 // their CC-BY-SA-4.0 contribution manifests, and the declarative batch manifest for M3.
+import {BufferGeometry, Float32BufferAttribute} from 'three';
+import { markHeritageGlb } from './lib/heritage-watermark.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -191,151 +193,80 @@ function addBoulder(b, { x = 0, y = 0, z = 0, rx = 1.2, ry = 0.85, rz = 1.0, mos
   });
 }
 
-/**
- * Sculptural Bronze Age Granite Dolmen (goindol):
- * style 'table' = northern takjasik (tall upright orthostat slabs + massive flat-beveled capstone)
- * style 'capstone' = southern badukpansik (enormous rounded monolith capstone on 3-4 low support stones).
- */
-function addDolmen(b, {
-  x = 0, z = 0, y = 0, ry = 0,
-  capW = 4.6, capD = 3.2, capH = 1.25,
-  supportH = 1.65, style = 'table', seed = 1,
-} = {}) {
-  const cosR = Math.cos(ry);
-  const sinR = Math.sin(ry);
-  const xf = (lx, ly, lz) => [x + lx * cosR + lz * sinR, ly, z - lx * sinR + lz * cosR];
+// The upright slabs and fractured lip follow the approach photograph
+// https://commons.wikimedia.org/wiki/File:Korea-Gwangju-Gochang_Dolmens_5349-06.JPG
+// Preserve the six estimated exhibit envelopes rather than claiming surveyed positions.
+function addDolmen(b, { x, z, y, ry, capW, capD, capH, supportH, style, seed }) {
+  const {sin,cos,sign,abs,PI} = Math;
+  const table = style === 'table';
+  const rand = mulberry32(seed);
+  const surface = b.buckets[BUCKET.MATTE];
+  const shape = (v,p) => sign(v) * abs(v)**p;
+  const base = y + supportH;
+  const tilt = (rand()-.5)*.12;
+  const bed = (u,v) => base + tilt*u - .045*v;
 
-  const boxL = (lx0, lx1, ly0, ly1, lz0, lz1, hex) => {
-    const p00 = xf(lx0, ly0, lz1), p10 = xf(lx1, ly0, lz1), p11 = xf(lx1, ly1, lz1), p01 = xf(lx0, ly1, lz1);
-    const q00 = xf(lx1, ly0, lz0), q10 = xf(lx0, ly0, lz0), q11 = xf(lx0, ly1, lz0), q01 = xf(lx1, ly1, lz0);
-    addQuad(b, p00, p10, p11, p01, hex, 0);
-    addQuad(b, q00, q10, q11, q01, hex, 0);
-    addQuad(b, p10, q00, q01, p11, hex, 0);
-    addQuad(b, q10, p00, p01, q11, hex, 0);
-    addQuad(b, p01, p11, q01, q11, hex, 0);
-  };
-
-  // Low gravel/pebble prehistoric apron ring beneath the dolmen.
-  addPolyFrustum(b, {
-    cx: x,
-    cz: z,
-    y0: y - 0.08,
-    y1: y + 0.09,
-    r0: Math.max(capW, capD) * 0.62,
-    r1: Math.max(capW, capD) * 0.58,
-    sides: 10,
-    hex: '#a29b8e',
-    altHex: '#968f83',
-  });
-
-  if (style === 'table') {
-    // Twin tall upright granite orthostat slabs (goimdol) + back closure slab.
-    const slabOff = capW * 0.28;
-    const slabD = capD * 0.36;
-    boxL(-slabOff - 0.28, -slabOff + 0.24, y, y + supportH + 0.06, -slabD, slabD, '#938e84');
-    boxL(slabOff - 0.24, slabOff + 0.28, y, y + supportH + 0.06, -slabD, slabD, '#8c877d');
-    // Partial rear chamber slab.
-    boxL(-slabOff + 0.16, slabOff - 0.16, y, y + supportH * 0.72, -slabD - 0.08, -slabD + 0.20, '#7c776e');
-
-    // Layered beveled monolithic capstone (deopgaedol) with weathered granite upper face.
-    const hw = capW * 0.5;
-    const hd = capD * 0.5;
-    const y0 = y + supportH;
-    const yMid = y0 + capH * 0.42;
-    const yTop = y0 + capH;
-
-    // Lower flared overhang skirt of the capstone.
-    const b0 = xf(-hw * 0.88, y0, hd * 0.86), b1 = xf(hw * 0.90, y0, hd * 0.84), b2 = xf(hw * 0.86, y0, -hd * 0.88), b3 = xf(-hw * 0.90, y0, -hd * 0.84);
-    const m0 = xf(-hw, yMid, hd), m1 = xf(hw, yMid, hd * 0.96), m2 = xf(hw * 0.96, yMid, -hd), m3 = xf(-hw * 0.98, yMid, -hd * 0.94);
-    const t0 = xf(-hw * 0.76, yTop, hd * 0.72), t1 = xf(hw * 0.78, yTop - 0.08, hd * 0.70), t2 = xf(hw * 0.74, yTop - 0.10, -hd * 0.74), t3 = xf(-hw * 0.78, yTop, -hd * 0.70);
-
-    addQuad(b, b0, b1, m1, m0, '#7c776e', 0);
-    addQuad(b, b1, b2, m2, m1, '#777269', 0);
-    addQuad(b, b2, b3, m3, m2, '#757067', 0);
-    addQuad(b, b3, b0, m0, m3, '#7b766d', 0);
-    // Underside belly of capstone.
-    addQuad(b, b3, b2, b1, b0, '#68635b', 0);
-    // Upper weathered bevels + lichen-tinted granite crown.
-    addQuad(b, m0, m1, t1, t0, '#a6a094', 0);
-    addQuad(b, m1, m2, t2, t1, '#9c968b', 0);
-    addQuad(b, m2, m3, t3, t2, '#948f84', 0);
-    addQuad(b, m3, m0, t0, t3, '#a09a8f', 0);
-    addQuad(b, t0, t1, t2, t3, '#b2aca0', 0);
-
-    // Subtle organic granite shoulder boulders fused onto the capstone top for natural rock silhouette.
-    addBlob(b, {
-      x: xf(-hw * 0.25, yTop - 0.14, 0.08)[0],
-      y: yTop - 0.14,
-      z: xf(-hw * 0.25, yTop - 0.14, 0.08)[2],
-      rx: hw * 0.45,
-      ry: capH * 0.24,
-      rz: hd * 0.45,
-      shadeHex: '#8d887e',
-      midHex: '#a39e92',
-      sunHex: '#b8b3a6',
-      jit: 0.16,
-      sub: 0,
-      flattenBottom: 0.5,
-      seed: seed + 13,
-    });
-    return;
+  // Each ring shares its vertices, so weathered edges can remain smooth
+  // while a narrow recessed layer around the rim catches grazing light.
+  function stone(n, profile, sample, brightness) {
+    const positions = [], indices = [], colors = [];
+    const phase = rand()*PI*2;
+    let prev;
+    for (const [k,[radius,h,light]] of profile.entries()) {
+      const row = [];
+      for (let j=0;j<(radius ? n : 1);j++) {
+        const a = j*2*PI/n;
+        const wear = 1+.062*sin(3*a+phase)+.035*cos(7*a-phase)+.039*(rand()-.5);
+        const [u,w,v] = sample(a,radius*wear,h,phase,k);
+        row.push(positions.length/3);
+        positions.push(x+u*cos(ry)+v*sin(ry),w,z-u*sin(ry)+v*cos(ry));
+        const grain = brightness * light * (.83+.27*rand()+.12*sin(u*13+v*17+w*5));
+        colors.push(grain*1.09,grain,grain*(.83+.09*rand()));
+      }
+      if (prev) for(let j=0;j<n;j++) {
+        const i=(j+1)%n;
+        if(prev.length>1) indices.push(prev[j],row[j%row.length],prev[i]);
+        if(row.length>1) indices.push(row[j],row[i],prev[i%prev.length]);
+      }
+      prev = row;
+    }
+    const geom = new BufferGeometry();
+    geom.setAttribute('position',new Float32BufferAttribute(positions,3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+    const offset=surface.pos.length/3;
+    surface.pos.push(...positions);
+    surface.norm.push(...geom.attributes.normal.array);
+    surface.color.push(...colors);
+    for (const i of indices) surface.idx.push(i+offset);
+    geom.dispose();
   }
 
-  // Southern badukpansik style: 4 low stout support boulders + enormous sculpted boulder capstone.
-  const supOffs = [
-    [-capW * 0.26, -capD * 0.22],
-    [capW * 0.25, -capD * 0.20],
-    [-capW * 0.24, capD * 0.24],
-    [capW * 0.26, capD * 0.22],
-  ];
-  for (let i = 0; i < supOffs.length; i++) {
-    const sp = xf(supOffs[i][0], y + supportH * 0.48, supOffs[i][1]);
-    addBoulder(b, {
-      x: sp[0],
-      y: sp[1],
-      z: sp[2],
-      rx: 0.56,
-      ry: supportH * 0.58,
-      rz: 0.50,
-      mossy: false,
-      seed: seed + 100 + i * 17,
-    });
+  // Irregular soil at the foot of the stones fades into the existing grass.
+  stone(32, [[0,-.58,.4],[.48,-.54,.61],[.83,-.39,.86],[1,-.18,1],[.7,.12,.72],[0,.16,.38]],
+    (a,r,h)=>[r*capW*.54*cos(a),y+h,r*capD*.62*sin(a)],.16);
+  for (const side of [-1,1]) for (const end of table ? [0] : [-1,1]) {
+    const lean = (rand()-.5)*.26;
+    stone(20, [[0,0,.4],[.84,.01,.5],[1,.2,.8],[.94,.48,1],[.89,.68,.84],[.76,.9,.93],[.54,1,.7],[0,1,.66]],
+      (a,r,h,phase) => {
+        const p = table ? .53 : .87;
+        const u = capW*(side*((table?.19:.226)-.025*h)+r*shape(cos(a),p)*(table?.113:.115))+lean*h;
+        const v = capD*(end*.218+r*shape(sin(a),p)*(table?.358:.142))+.06*sin(phase+4*h);
+        return [u,y-.21+h*(bed(u,v)-y+.32),v];
+      },table?.29:.21);
   }
 
-  // Sculpted massive monolithic capstone built from overlapping weathered granite rock masses.
-  const centerY = y + supportH + capH * 0.42;
-  addBlob(b, {
-    x,
-    y: centerY,
-    z,
-    rx: capW * 0.52,
-    ry: capH * 0.58,
-    rz: capD * 0.50,
-    shadeHex: '#7d786f',
-    midHex: '#9d988c',
-    sunHex: '#b8b2a5',
-    jit: 0.12,
-    sub: 1,
-    flattenBottom: 0.58,
-    skyBias: 0.14,
-    seed: seed + 211,
-  });
-  const lobeA = xf(-capW * 0.22, centerY - 0.08, capD * 0.08);
-  addBlob(b, {
-    x: lobeA[0],
-    y: lobeA[1],
-    z: lobeA[2],
-    rx: capW * 0.34,
-    ry: capH * 0.46,
-    rz: capD * 0.36,
-    shadeHex: '#7a756c',
-    midHex: '#969186',
-    sunHex: '#afa99d',
-    jit: 0.14,
-    sub: 0,
-    flattenBottom: 0.6,
-    seed: seed + 251,
-  });
+  const layers = [[0,0,.46],[.48,.012,.5],[.72,.05,.51],[.88,.12,.65],[.96,.25,.79],
+    [.93,.31,.46],[.99,.36,.84],[1,.47,.91],[.97,.58,.72],[.91,.71,1],[.73,.84,1.12],
+    [.48,.93,1.18],[.25,.98,1.13],[.1,.99,1.09],[0,1,1.1]];
+  stone(48,layers,(a,r,h,phase,k)=>{
+    const p = table ? .69 : .94;
+    const rim = r*(table ? 1 : 1-.18*h*h);
+    const u = capW*.48*rim*shape(cos(a),p);
+    const v = capD*.48*rim*shape(sin(a),p);
+    const split = .048*sin(4*a+phase)+.025*cos(9*a+k*.35)+.015*sin(19*a);
+    return [u,bed(u,v)+capH*(h+split*r+.034*r*sin(11*a+phase)),v];
+  },table?.16:.247);
 }
 
 // ============================================================================
@@ -1325,9 +1256,17 @@ const SITES = [
     hx: 20,
     hz: 16,
     build: buildGochangDolmenPark,
-    notes: 'Original procedural GLB exterior of Gochang UNESCO Dolmen Park (Historic Site No. 391), featuring six Bronze Age northern table-type and southern capstone granite dolmens on an open grassy megalith meadow, flagstone and stepping-stone walkways, thatched Bronze Age viewing shelter, stone heritage stele, mature zelkova and Korean red pine groves, park benches, warm trail lamps, and terrain plinth skirt generated by scripts/gen-honam-heritage-parks.mjs. Dimensions, rock forms, and park layout are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
+    notes: 'Original procedural GLB exterior of Gochang UNESCO Dolmen Park (Historic Site No. 391), featuring six Bronze Age northern table-type and southern capstone granite dolmens on an open grassy megalith meadow, flagstone and stepping-stone walkways, thatched Bronze Age viewing shelter, stone heritage stele, mature zelkova and Korean red pine groves, park benches, warm trail lamps, and terrain plinth skirt generated by scripts/gen-honam-heritage-parks.mjs. Plate edges and supports reference https://commons.wikimedia.org/wiki/File:Korea-Gwangju-Gochang_Dolmens_5349-06.JPG without photo pixels. Dimensions, rock shapes, lighting and park layout are estimates (est, approxFacade, approxDims).',
   },
 ];
+
+async function exportPark(site, b) {
+  const outPath = path.join(REPO_ROOT, 'public/models/heroes', `${site.id}.glb`);
+  const gochang = site.id === 'gochang-dolmen-park';
+  const stats = await exportHeritageGlb(b, { prefix: site.prefix, outPath, millimetres: gochang });
+  if (gochang) stats.bytes = markHeritageGlb(site.id, outPath);
+  return stats;
+}
 
 async function main() {
   const landmarks = [];
@@ -1352,8 +1291,7 @@ async function main() {
     };
 
     const { b, coll, yOff } = site.build(dem);
-    const outPath = path.join(REPO_ROOT, 'public/models/heroes', `${site.id}.glb`);
-    const stats = await exportHeritageGlb(b, { prefix: site.prefix, outPath });
+    const stats = await exportPark(site, b);
 
     const halfDiag = Math.hypot(stats.spanX, stats.spanZ) / 2;
     const h = Number(stats.maxY.toFixed(2));
@@ -1433,4 +1371,9 @@ async function main() {
   console.log(`[gen-honam] Wrote batch manifest: ${path.relative(REPO_ROOT, batchPath)}`);
 }
 
-await main();
+if (process.argv.includes('--gochang-only')) {
+  // The current DEM at Gochang uses the minimum 2.6 m skirt.
+  const site = SITES.find(s => s.id === 'gochang-dolmen-park');
+  const { b } = site.build({ drop: 0 });
+  console.log(await exportPark(site, b));
+} else await main();

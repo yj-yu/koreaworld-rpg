@@ -12,7 +12,9 @@
 
 V-World는 해외 IP에서 느릴 수 있어 한국 안의 PC에서 받는 편이 낫습니다. 국토정보플랫폼(https://map.ngii.go.kr/)의 수치지형도와 DEM은 파일로 받습니다.
 
-연결 확인: `node scripts/check-apis.mjs`
+일반 연결은 `node scripts/check-apis.mjs`, 도로 자료는 `node scripts/check-apis.mjs --roads`로 확인합니다. 후자는 A2, 전국 횡단보도, 서울 버스 승하차에 각 1건을 요청합니다. 연결 실패 시 종료 코드 1을 반환합니다. 기관별 활용 신청과 허용 도메인은 따로 확인합니다. [3D 도로 API 안내](ROAD-SOURCES.md#한국어)
+
+Run `node scripts/check-apis.mjs --roads` for one A2, national crossing and Seoul bus ridership request each. Missing keys or failed responses exit with code 1. Check provider approval, the registered origin and connectivity separately. See [3D road sources](ROAD-SOURCES.md#english).
 
 버스와 지하철 수집기는 HTTPS만 사용하며 다른 주소로 연결되는 요청을 거부합니다. 원본 자료를 받지 못하면 게임에서는 OSM 정류장 노선과 지하철 배차 간격에 따른 추정치를 사용합니다.
 

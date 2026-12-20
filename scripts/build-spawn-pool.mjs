@@ -41,7 +41,7 @@ const used = new Map(), c = [];
 for (const n of cit) {
   const plan = rt.plans?.[n.uuid];
   if (!plan || n.age < 20) continue;
-  const an = { ...n.anchors, home: { ...n.anchors.home, ...(rt.homes?.[n.uuid] || {}) } }, bl = [];
+  const an = { ...n.anchors, home: { ...n.anchors.home, ...(rt.homes?.[n.uuid] || {}) }, hike: rt.hikes?.[n.uuid] }, bl = [];
   for (const [a, b, act, k] of plan) {
     const s = Math.max(a, H0), e = Math.min(b, H1), p = an[k];
     if (e - s < .25 || act === 'home_rest' || !p) continue;

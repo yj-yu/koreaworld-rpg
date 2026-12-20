@@ -183,7 +183,9 @@ def state_at(B: Backend, pop, ids, t_abs: float, table_for_day, travel=None):
     plans, chains = {}, {}
     zero = B.zeros(n, "f64")
     for dd in (d - 1, d, d + 1):
-        tb = table_for_day(dd)  # [K, P], or [G, K, P] per region group (row of agent = pop.rgroup, archetype)
+        # A host-side query can reuse the device engine's cached tables and vice versa.
+        # Convert the small table before indexing it with the query's agent IDs.
+        tb = B.asarray(table_for_day(dd))
         plans[dd] = make_plan(B, pop, ids, dd, tb, B.cast(pop.rgroup[ids], "i64") if tb.ndim == 3 else None)
     chains[d - 1] = chain(B, plans[d - 1], zero, travel)
     a_prev = chains[d - 1][3]

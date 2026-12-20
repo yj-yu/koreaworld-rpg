@@ -1,17 +1,16 @@
 // Match the actual Blender silhouettes on both sides of the streaming boundary.
 // Reapply after generating the base map. Never change a chunk index or a street.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { landmarkPlan } from './lib/landmark-plan.mjs';
 import { decodeChunk } from '../src/chunk-decode.js';
 import { isHiddenFootprint } from './lib/carriageway-buildings.mjs';
 import { hideBuildings } from './lib/hide-buildings.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const check = process.argv.includes('--check');
-const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
-const plan = JSON.parse(execFileSync(python, ['-B', 'scripts/blender/station_yeouido_geometry.py'], { cwd: ROOT }));
+const plan = landmarkPlan('scripts/blender/station_yeouido_geometry.py');
 const pending = [];
 function load(name) {
   const file = path.join(ROOT, 'public/data', name + '.json'), before = readFileSync(file, 'utf8');

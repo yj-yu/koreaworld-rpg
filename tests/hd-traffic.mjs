@@ -294,6 +294,33 @@ for (const [x,z,regional] of [[0,0,false],[175000,267000,true]]) {
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async url => new Response(readFileSync(url));
+    // These are centreline pairs in the Seoul graph. The kerb samples
+    // use the carriageway widths measured in the corresponding chunks.
+    // On the first road the raw innermost tracks come within a metre.
+    // On the next the three-lane side is pushed left by its outer kerb.
+    const {laneOffset} = await import('../src/traffic/lanes.js');
+    for (const [x,z,X,Z,cr,cl,n,m] of [
+      [-2089,7871,-1683,7932,6.75,7.25,2,2],
+      [-1628,7942,-1513,7958,7.25,6.75,3,2],
+      [22,9146,78,9124,6.75,7.25,4,3]
+    ]) {
+      await hd.update((x+X)/2,(z+Z)/2,0);
+      const f = {...edge(x,z,X,Z),cr,cl}, r = {...edge(X,Z,x,z),cr:cl,cl:cr};
+      assert.equal(f.hd?.ln?.n, n);
+      assert.equal(r.hd?.ln?.n, m);
+      if (n === 2) assert.ok(f.hd.ln.at(209,0) + r.hd.ln.at(f.L-209,0) < 1);
+      const fit = cr + cl >= 2.5 + (n + m - 1) * 2.4;
+      for (let s = 0; s <= f.L; s += .25) {
+        const at = (e,t) => {
+          const a = Array.from({length:e.hd.ln.n}, (_,i)=>laneOffset(e,i,1.9,t));
+          assert.ok(a.at(-1) <= e.cr - 1.25 + 1e-6);
+          for (let i = 1; i < a.length; i++) assert.ok(a[i] - a[i-1] >= (fit ? 2.4 : 0) - 1e-6);
+          close(laneOffset(e,0,.8,t),a[0]);
+          return a[0];
+        };
+        assert.ok(at(f,s) + at(r,f.L-s) >= 2.4 - 1e-6, 'opposing cars at ' + s);
+      }
+    }
     // Express Bus Terminal. The viaduct in c_4_13 and c_3_13 used to
     // inherit the B3 crossings of the one-way streets on either side.
     await hd.update(2030,6810,0);

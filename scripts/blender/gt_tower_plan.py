@@ -55,7 +55,7 @@ def placement():
     # started partly within a shop or the shared stair corner untouched.
     inset = [list(map(lambda v: round(v, 3), project(u,v)))
              for u,v in ((-1.7,-15), (11.8,-15), (11.8,19.4), (-1.7,19.4))]
-    origin = json.loads((ROOT/'public/chunks/manifest.json').read_text())['origin']
+    origin = json.loads((ROOT/'public/chunks/manifest.json').read_text(encoding='utf-8'))['origin']
     item = dict(id=ID, name='GT타워', gu='서초구', inline=True,
                 lat=origin['lat']-Z/origin['kz'], lon=origin['lon']+X/origin['kx'],
                 h=TOP, r=39, coll=[dict(pts=inset, h=TOP)], near=1040, pre=360, ev=710,

@@ -1,5 +1,7 @@
 // Exercise the real chunk worker, including a KR build after a KP trip.
 import assert from 'node:assert/strict';
+import * as T from '../src/three-ns.js';
+import { bindings } from '../public/app-ext/north-film.js';
 import { encodeChunk, packRoofFlags, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 
@@ -96,6 +98,66 @@ const slab=await build(true,0,3,rectangle,1,28);
 assert.ok(slab.det.idx.length>120 && slab.coll[0].win>20);
 const shed=await build(true,1,6,rectangle,6,6);
 assert.equal(shed.coll[0].proceduralFacade,2);
+// Only the mapped 3.5 m utility arches carry tied plastic film. A
+// warehouse at the same height and a large barrel vault keep their roofs.
+for (const [shape,k,h] of [[1,6,3.5],[3,6,14],[3,2,3.5]]) {
+  const {coll}=await build(true,shape,8,rectangle,k,h);
+  assert(!coll.covers);
+}
+const cases=[rectangle,rotated,[19,24,48,24,50,25,49,30,21,32,18,31]];
+const field=new T.Scene(),film=bindings(T,field);
+for (const pts of cases) {
+  const near=await build(true,3,8,pts,6,3.5);
+  const mid=await build(true,3,8,pts,6,3.5,'mid');
+  assert.deepEqual(mid.wall,near.wall);
+  assert(!mid.coll && !mid.det);
+  const group=structuredClone(near.coll);
+  assert.equal(group.length,1);
+  assert.equal(group.covers.length,1);
+  const cover=group.covers[0], row=group[cover.index];
+  assert.equal(row.win,0);
+  assert.equal(row.ridge[7],true);
+  assert.equal(row.top,3.5);
+  assert(cover.panels.some(n=>n<0));
+  assert.equal(cover.panels.reduce((n,k)=>n+Math.abs(k)*3,0),cover.points.length);
+  assert.deepEqual(cover.points,near.wall.pos);
+  assert(near.det && near.det.idx.length>=60,'door, braces and rolled skirt');
+  // Project the roof triangles back onto the map. Neither the slant
+  // nor the extra outline corners should leave a hole or a double layer.
+  const {pos,idx,norm}=near.wall;
+  const cross=(a,b,c,d)=>a*d-b*c;
+  let roof=0,area=0;
+  for(let i=0;i<pts.length;i+=2){
+    const j=(i+2)%pts.length;
+    area+=cross(pts[i],pts[i+1],pts[j],pts[j+1]);
+  }
+  for(let i=0;i<idx.length;i+=3) {
+    const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;
+    if(Math.min(pos[a+1],pos[b+1],pos[c+1])<0)continue;
+    roof+=Math.abs(cross(pos[b]-pos[a],pos[b+2]-pos[a+2],pos[c]-pos[a],pos[c+2]-pos[a+2]));
+  }
+  assert(Math.abs(roof-Math.abs(area))<.002);
+  for(let j=1;j<norm.length;j+=3)assert(norm[j]>.45,'film must not get the masonry finish');
+  const rows=[{row,cover}];
+  film.show({rows,radius:116});
+  const mesh=field.getObjectByName('KP greenhouse bindings');
+  const {position,cloth}=mesh.geometry.attributes;
+  assert.deepEqual(position.array,cover.points);
+  assert.equal(position.count,cloth.count);
+  assert(cloth.array.every(Number.isFinite));
+  assert(mesh.geometry.index.array.every(i=>i<position.count));
+  assert(!mesh.material.depthWrite && mesh.material.forceSinglePass);
+  film.show({rows,radius:66});
+  assert.equal(field.children.length,1);
+  assert.equal(field.children[0],mesh);
+  assert.equal(mesh.material.uniforms.uRadius.value,66);
+}
+const m=field.children[0];
+let releases=0;
+for(const resource of [m.geometry,m.material])resource.addEventListener('dispose',()=>releases++);
+film.dispose();
+assert.equal(releases,2);
+assert.equal(field.children.length,0);
 assert.deepEqual(await build(false),before,'regional worker must not alter the Seoul build');
 delete globalThis.self;
 console.log('[PASS] Regional homes, roof profiles, courtyard, slabs, LOD continuity and KR round trip');

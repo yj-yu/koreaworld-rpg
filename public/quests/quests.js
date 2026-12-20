@@ -57,7 +57,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       [offer.x, offer.z, offer.atX, offer.atZ].every(Number.isFinite)) state.returnTrip = offer;
   const thumbs = new Map(), save = () => svJ(SKEY, state);
   // 레벨과 경험치, 탐험 기록은 신의 것이고 돈(won)은 지금 깃든 몸의 지갑이다 (public/god/body.js)
-  addEventListener('koop:body-save', save);
+  addEventListener('koop:body-save', event => { if (save() === false) event.preventDefault(); });
   addEventListener('koop:body', () => { state.won = +obj(ldJ(SKEY)).won || 0; save(); try { upHud(true); } catch {} });
 
   function reward(xp, won = 0) {

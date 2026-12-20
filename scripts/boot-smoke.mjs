@@ -2,6 +2,7 @@
 // 확인: 시작 버튼이 뜬다, 시작과 이동 입력 전후에 플레이어와 카메라 좌표가 유한하다,
 // 콘솔 에러와 페이지 예외가 0건이다. 전체 성능 게이트(npm run perf)보다 훨씬 빨라 병합마다 돌린다.
 // 사용: npm run build 후 node scripts/boot-smoke.mjs (Python Playwright 필요, PYTHON 환경변수로 경로 지정 가능)
+import { python } from './lib/python.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -105,7 +106,7 @@ print(json.dumps(out))
 const pyFile = path.join(os.tmpdir(), `boot-smoke-${process.pid}.py`);
 fs.writeFileSync(pyFile, py);
 const res = await new Promise(resolve => {
-  const ch = spawn(process.env.PYTHON || 'python3', [pyFile, url], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const ch = spawn(python, [pyFile, url], { stdio: ['ignore', 'pipe', 'pipe'] });
   let so = '', se = '';
   ch.stdout.on('data', d => { so += d; }); ch.stderr.on('data', d => { se += d; if (process.env.BOOT_TRACE) process.stderr.write(d); });
   ch.on('error', e => resolve({ code: 1, so, se: String(e) }));

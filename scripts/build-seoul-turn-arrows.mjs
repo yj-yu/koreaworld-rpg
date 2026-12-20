@@ -15,17 +15,15 @@
 //   Records (count * 12B): i32 x10, i32 z10, u16 deg10, u8 kind, u8 len10
 //     where x = x10 / 10, z = z10 / 10, deg = deg10 / 10 (0..359.9), len = len10 / 10 (m)
 //
-// Usage: node scripts/build-seoul-turn-arrows.mjs [--dir <a055-dir>] [--out <bin-path>]
+// Usage: node scripts/build-seoul-turn-arrows.mjs [--dir <a055-dir> | --reindex <sarw-file>] [--out <bin-path>]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import makeRoadArrows from '../public/app-ext/road-arrows.js';
 import { parseShp, parseDbf, tmToWgs84, wgs84ToLocal } from './lib/ngii-hdmap.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DEFAULT_DIRS = [
-  path.join(ROOT, '.cache', 'drive-road', 'a055'),
-  '/home/antigravity/yj-yu/koreaworld-rpg/.cache/drive-road/a055',
-];
+const DEFAULT_DIR = path.join(ROOT, '.cache', 'drive-road', 'a055');
 const DEFAULT_OUT = path.join(ROOT, 'public', 'data', 'seoul-turn-arrows.bin');
 
 export const CELL_SIZE = 250;
@@ -51,16 +49,20 @@ export const KIND_MAP = {
 };
 
 function parseArgs(argv) {
-  let dir = null;
+  let dir, reindex;
   let out = DEFAULT_OUT;
   for (let i = 2; i < argv.length; i++) {
-    if (argv[i] === '--dir' && argv[i + 1]) dir = argv[++i];
-    else if (argv[i] === '--out' && argv[i + 1]) out = path.resolve(argv[++i]);
+    const name = argv[i];
+    if (!['--dir', '--out', '--reindex'].includes(name) || !argv[i + 1] || argv[i + 1].startsWith('--')) {
+      throw new Error('Expected --dir, --out or --reindex followed by a path, got ' + name);
+    }
+    const filename = path.resolve(argv[++i]);
+    if (name === '--dir') dir = filename;
+    else if (name === '--reindex') reindex = filename;
+    else out = filename;
   }
-  if (!dir) {
-    dir = DEFAULT_DIRS.find(d => fs.existsSync(path.join(d, 'A055_P.shp'))) || DEFAULT_DIRS[0];
-  }
-  return { dir, out };
+  if (dir && reindex) throw new Error('Choose either a shapefile directory or an existing SARW file');
+  return { dir: dir || DEFAULT_DIR, reindex, out };
 }
 
 function resolveDbfPath(dir) {
@@ -72,11 +74,16 @@ function resolveDbfPath(dir) {
 }
 
 export function buildBinary(records) {
-  // Group records by 250m spatial cell
+  // Index the stored decimetres. Rounding can move a point into the next cell on either axis.
   const cellMap = new Map();
   for (const rec of records) {
-    const gx = Math.floor(rec.x / CELL_SIZE);
-    const gz = Math.floor(rec.z / CELL_SIZE);
+    const gx = Math.floor(Math.round(rec.x * 10) / (CELL_SIZE * 10));
+    const gz = Math.floor(Math.round(rec.z * 10) / (CELL_SIZE * 10));
+    if (![gx, gz].every(i => Number.isInteger(i) && i >= -32768 && i <= 32767) ||
+        !Number.isFinite(rec.deg) || !Number.isFinite(rec.len) ||
+        !Number.isInteger(rec.kind) || rec.kind < 0 || rec.kind > 11) {
+      throw new Error('Invalid SARW record at ' + rec.x + ',' + rec.z);
+    }
     const key = `${gx},${gz}`;
     let arr = cellMap.get(key);
     if (!arr) { arr = []; cellMap.set(key, arr); }
@@ -138,16 +145,54 @@ export function buildBinary(records) {
   return { buf, count, cellCount };
 }
 
+// Rebuild the index without reprojecting coordinates from the rounded GeoJSON export.
+export function reindexBinary(input) {
+  const { dv, count, flags, recBase } = makeRoadArrows({}).parseArrowsBinary(input);
+  if (!count || flags || dv.byteLength !== recBase + 12 * count) throw new Error('Expected a complete SARW v1 file');
+  for (let o = 16; o < recBase; o += 12) {
+    if (dv.getUint16(o + 10, true)) throw new Error('Unsupported SARW directory extension');
+  }
+  const records = [];
+  for (let o = recBase; o < dv.byteLength; o += 12) {
+    const deg = dv.getUint16(o + 8, true) / 10, len = dv.getUint8(o + 11) / 10;
+    if (deg >= 360 || len < 2.5 || len > 8) throw new Error('Invalid SARW angle or length');
+    records.push({
+      x: dv.getInt32(o, true) / 10, z: dv.getInt32(o + 4, true) / 10,
+      deg, kind: dv.getUint8(o + 10), len,
+    });
+  }
+  return buildBinary(records);
+}
+
+function publish(out, buf) {
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  const tmp = fs.mkdtempSync(path.join(path.dirname(out), '.sarw-'));
+  const file = path.join(tmp, 'arrows.bin');
+  try {
+    fs.writeFileSync(file, buf);
+    fs.renameSync(file, out);
+  } finally {
+    fs.rmSync(file, { force: true });
+    fs.rmdirSync(tmp);
+  }
+}
+
 function main() {
-  const { dir, out } = parseArgs(process.argv);
+  const { dir, out, reindex } = parseArgs(process.argv);
+  if (reindex) {
+    const { buf, count, cellCount } = reindexBinary(fs.readFileSync(reindex));
+    publish(out, buf);
+    console.log(`[build-seoul-turn-arrows] reindexed ${count} markings in ${cellCount} cells`);
+    return;
+  }
   const shpPath = path.join(dir, 'A055_P.shp');
   const dbfPath = resolveDbfPath(dir);
   if (!fs.existsSync(shpPath)) throw new Error(`A055_P.shp not found in ${dir}`);
 
   const t0 = Date.now();
   const shp = parseShp(fs.readFileSync(shpPath));
-  const dbf = parseDbf(fs.readFileSync(dbfPath));
-  const n = Math.min(shp.records.length, dbf.rows.length);
+  const n = shp.records.length;
+  const dbf = parseDbf(fs.readFileSync(dbfPath), { shapeCount: n });
 
   // Spatial hash for 1.5m deduplication per kind
   const dedupCell = 2.0;
@@ -175,7 +220,9 @@ function main() {
     if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
     if (Math.abs(x) >= SEOUL_MAX_X || Math.abs(z) >= SEOUL_MAX_Z) { skippedBounds++; continue; }
 
-    const drn = Number(row.DRN);
+    // The two bicycle symbols without DRN retain their unverified zero rotation.
+    if ((row.DRN == null || row.DRN === '') && kind !== 11) continue;
+    const drn = Number(row.DRN ?? 0);
     if (!Number.isFinite(drn)) continue;
     const rawLen = Number(row.LENX);
     const len = Number.isFinite(rawLen) && rawLen > 0 ? Math.max(2.5, Math.min(8.0, rawLen)) : 5.0;
@@ -206,9 +253,9 @@ function main() {
     blist.push(rec);
   }
 
+  if (!kept.length) throw new Error('No usable A055_P markings');
   const { buf, count, cellCount } = buildBinary(kept);
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, buf);
+  publish(out, buf);
 
   const dtMs = Date.now() - t0;
   console.log(`[build-seoul-turn-arrows] wrote ${out}`);

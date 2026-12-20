@@ -3,6 +3,7 @@ import argparse
 from math import cos, pi, sin
 from pathlib import Path
 import sys
+from subprocess import run
 from random import Random
 
 import bpy
@@ -42,11 +43,15 @@ def radial(angle, height, r):
 
 
 # Two-step stylobate. The bed dimensions and joints are model estimates.
-box(-2.72, -2.72, 0, 5.44, 5.44, 0.22, stone[2])
+# Eight bed stones and twelve foundation stones. The dimensions of
+# the individual slabs are estimated, as is the course-by-course layout.
+for row in range(2):
+    for col in range(4):
+        box(-2.72+col*1.36, -2.72+row*2.72, 0, 1.35, 2.71, .22, stone[(row+col)%4])
 for row in range(3):
-    for col in range(3):
-        box(-2.625+col*1.75+0.008, -2.625+row*1.75+0.008, 0.22,
-            1.734, 1.734, 0.25, stone[(col+2*row) % 4])
+    for col in range(4):
+        box(-2.625+col*1.3125+0.008, -2.625+row*1.75+0.008, 0.22,
+            1.2965, 1.734, 0.25, stone[(col+2*row) % 4])
 
 # A closed skin of individually dressed stones. Bake the weathering into the
 # vertex colors. Hidden backs and bottoms are replaced by shared bed joints.
@@ -56,7 +61,8 @@ joint = (0.13, 0.116, 0.098)
 levels = [base+(shoulder-base)*i/27 for i in range(28)]
 for i in range(27):
     z, top = levels[i:i+2]
-    count = 16 if i < 10 else 14 if i < 19 else 12
+    # 362 granite facing blocks, excluding the three-course opening.
+    count = 15 if i < 10 else 14 if i < 19 else 12 if i == 19 else 11
     step = 2*pi/count
     window = 12 <= i <= 14
     shift = -step/2 if window or i % 2 == 0 else 0
@@ -107,6 +113,22 @@ for bottom,upper in [(0,5),(5,10),(10,12),(12,15),(15,20),(20,27)]:
             quad(edge if bottom == 12 else edge[::-1],stone[2],.7)
 # A recessed backing prevents a bright sky from showing through the stone.
 box(-.65,-.94,levels[12],1.3,.08,levels[15]-levels[12],(.075,.062,.05))
+# Each window jamb is one continuous dressed stone.
+for side in (-1,1):
+    box(side*.415-.073,-1.69,levels[12],.146,.519,levels[15]-levels[12],stone[0])
+
+# Crossing beams in courses 19, 20, 25 and 26. Slightly proud ends
+# appear in the silhouette. The second pair runs at right angles.
+for row in (18,19,24,25):
+    for side in (-1,1):
+        r = radius(row/27)
+        span = r + (.105 if row<20 else .042)
+        q = side*.585-.143
+        if row%2:
+            box(q,-span,levels[row]+.013,.286,2*span,.269,stone[2])
+        else:
+            box(-span,q,levels[row]+.013,2*span,.286,.269,stone[2])
+
 # Two interlocking stone beam courses, with an open center.
 for level, z in enumerate((8.52, 8.845)):
     for side in (-1, 1):
@@ -137,3 +159,6 @@ bpy.ops.export_scene.gltf(filepath=str(args.output), export_format="GLB",
                           use_selection=True, export_yup=True, export_texcoords=False,
                           export_vertex_color="ACTIVE",
                           export_active_vertex_color_when_no_material=True)
+root = Path(__file__).resolve().parents[2]
+run(["node", str(root / "scripts/lib/heritage-watermark.mjs"),
+     "gyeongju-cheomseongdae", str(args.output.resolve())], cwd=root, check=True)

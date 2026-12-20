@@ -91,12 +91,12 @@ const files = {
   bumps: pts.bumps.map(p => ({ type: 'Feature', properties: { length_m: Math.round(p[3] * 10) / 10, depth_m: Math.round(p[4] * 10) / 10 }, geometry: { type: 'Polygon', coordinates: box(p) } })),
 };
 const notes = {
-  lanes: 'B2 surface lines kept by the game: kind 501 centre line, 503 lane line; type = NGII line type code (111 single solid, 112 single dashed, 121..124 double, 2xx = yellow or other colour variants, see README).',
-  links: 'A2 lane links, roadtype 1 and linktype 1 or 6 only; laneno = lane number counted from the centre, maxspeed km/h.',
+  lanes: 'B2 kind 501 centre lines, 503 lane lines. NGII 2023 table 9.44 uses 1xx yellow, 2xx white, 3xx blue. See README for dash patterns.',
+  links: 'A2 roadtype 1, linktype 1 or 6 only. laneno is a source code, never a lane count. maxspeed 0 means unknown.',
   stops: 'B2 kind 530 stop lines, 1 to 52 m pieces.',
   signals: 'C1 traffic light points; type = NGII signal type code. Point height is not road height.',
   crossings: 'B3 kind 5321 type 5 crosswalks as the minimum-area rectangle of the surveyed outline.',
-  bumps: 'C4 speed bump areas as the minimum-area rectangle of the surveyed outline.',
+  bumps: 'C4 markings as fitted rectangles. These tiles do not distinguish raised from painted bumps. Check survey-3d before modelling height.',
 };
 let bad = 0;
 for (const [name, features] of Object.entries(files)) {

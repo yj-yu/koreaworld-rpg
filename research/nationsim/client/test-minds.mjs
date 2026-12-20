@@ -12,12 +12,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { PY, run, stop, killAll } from './live-process.mjs';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { start } from './nationsim-feed.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), ns = path.resolve(here, '..'), root = path.resolve(ns, '../..');
-const PY = process.env.NSIM_PY || 'python3', AGENTS = 40000, SEED = 3, SYN = '4x3';
+const AGENTS = 40000, SEED = 3, SYN = '4x3';
 const rd = f => fs.readFileSync(path.join(root, f)), ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const kx = 111320 * Math.cos(37.5665 * Math.PI / 180), toLL = (x, z) => [37.5665 - z / 110950, 126.978 + x / kx];
 const bad = s => [0xb7, 0x2013, 0x2014].some(ch => s.includes(String.fromCharCode(ch)));
@@ -29,9 +30,8 @@ const { create } = await import('../../../public/npc/npc-sim.js');
 const cap = ab(rd('public/data/citizens/capacity.bin')), dongs = JSON.parse(rd('public/data/seoul-dongs.json'));
 const units = JSON.parse(rd('public/data/gov/korea-gov.json')).units;
 const pool = JSON.parse(rd('public/data/npc/seoul-citizens.json')).citizens.slice(0, 30);
-const kids = [], tmp = [];
-const killAll = () => { for (const p of kids) if (p.exitCode === null && p.signalCode === null) try { p.kill('SIGTERM'); } catch { /* gone */ } };
-process.on('exit', () => { killAll(); for (const d of tmp) fs.rmSync(d, { recursive: true, force: true }); });
+const tmp = [];
+process.on('exit', () => { for (const d of tmp) fs.rmSync(d, { recursive: true, force: true }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // 0. flags off and only ?minds: npc-sim output identical to origin/main -------------------------------------------------
@@ -42,9 +42,15 @@ let compared = 0;
   if (!old) console.log('skip part 0: git show origin/main:public/npc/npc-sim.js failed');
   else {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsim-npc-main-')); tmp.push(dir);
-    for (const f of fs.readdirSync(path.join(root, 'public/npc'))) if (f.endsWith('.js')) fs.copyFileSync(path.join(root, 'public/npc', f), path.join(dir, f));
-    fs.writeFileSync(path.join(dir, 'npc-sim.js'), old);
-    const M = await import(pathToFileURL(path.join(dir, 'npc-sim.js')).href);
+    // Keep ../lib imports relative to the temporary npc directory.
+    fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
+    for (const name of ['npc', 'lib']) {
+      const source = path.join(root, 'public', name), dest = path.join(dir, name);
+      fs.mkdirSync(dest);
+      for (const f of fs.readdirSync(source)) if (f.endsWith('.js')) fs.copyFileSync(path.join(source, f), path.join(dest, f));
+    }
+    fs.writeFileSync(path.join(dir, 'npc', 'npc-sim.js'), old);
+    const M = await import(pathToFileURL(path.join(dir, 'npc', 'npc-sim.js')).href);
     const tiles = []; for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) tiles.push([-2 + dx, 1 + dz]);
     const dump = (mk, flags) => {
       setFlags(flags);
@@ -67,18 +73,7 @@ let compared = 0;
 }
 
 // mind service (rule brain, loopback only) ----------------------------------------------------------------------------
-function run(cmd, args, word, re, timeoutMs = 60000) {
-  const p = spawn(cmd, args, { env: { ...process.env, PYTHONUNBUFFERED: '1', PYTHONDONTWRITEBYTECODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-  kids.push(p);
-  let log = '';
-  return new Promise((ok, no) => {
-    const t = setTimeout(() => no(new Error(`${args[0]} not ready:\n${log}`)), timeoutMs);
-    const on = d => { log += d; const m = log.match(re); if (m) { clearTimeout(t); ok({ p, port: +m[1] }); } };
-    p.stdout.on('data', on); p.stderr.on('data', on);
-    p.on('exit', c => { clearTimeout(t); no(new Error(`${args[0]} exited ${c}:\n${log}`)); });
-  });
-}
-const mind = await run(process.execPath, [path.join(root, 'research/seoulsim/society/mind-service.mjs'), '--port', '0'], 'mind', /mind service on :(\d+) \(pooled:rule\)/);
+const mind = await run([path.join(root, 'research/seoulsim/society/mind-service.mjs'), '--port', '0'], /mind service on :(\d+) \(pooled:rule\)/, process.execPath);
 const MURL = `http://127.0.0.1:${mind.port}`, mget = p => realFetch(MURL + p).then(r => r.json());
 
 // 1. both flags, no server bridge: nsTalk asks the mind service itself ----------------------------------------------------
@@ -110,9 +105,9 @@ const askRaw = (port, req, key) => new Promise((ok) => {
 const t0 = Date.now(), clock = { originUtcMs: Math.round(t0 - (3 * 86400 + 12 * 3600) * 25) };
 let A = null;
 try {
-  const srv = await run(PY, [path.join(ns, 'run_server.py'), '--agents', String(AGENTS), '--seed', String(SEED), '--synthetic', SYN, '--backend', 'numpy',
+  const srv = await run([path.join(ns, 'run_server.py'), '--agents', String(AGENTS), '--seed', String(SEED), '--synthetic', SYN, '--backend', 'numpy',
     '--rate', '2', '--tick', '0.25', '--heartbeat', '1', '--origin-utc-ms', String(clock.originUtcMs), '--port', '0',
-    '--minds', MURL, '--minds-every', '1', '--minds-nudge', '1'], 'nationsim', /nationsim listening ws:\/\/[\d.]+:(\d+)/);
+    '--minds', MURL, '--minds-every', '1', '--minds-nudge', '1'], 'nationsim listening');
   const stats = () => askRaw(srv.port, { stats: 1 }, 'stats');
   let hot = null;
   for (let i = 0; i < 30 && !hot?.length; i++) { hot = await askRaw(srv.port, { hot: 1 }, 'hot'); if (!hot?.length) await sleep(500); }
@@ -168,7 +163,7 @@ print(json.dumps([float(s["tx"][0]), float(s["tz"][0]), int(s["act"][0])]))`;
   assert.ok(!st.minds_override_ids.includes(oid) && st.minds_demoted + st.minds_expired > before, 'demoted when unseen: ' + JSON.stringify(st));
   assert.equal(st.sim_errors, 0, 'no tick errors: ' + st.last_error);
   A.stop(); A = null;
-  for (const p of [srv.p, mind.p]) { p.kill('SIGTERM'); await new Promise(r => (p.exitCode !== null || p.signalCode !== null ? r() : p.on('exit', r))); }
+  for (const p of [srv.p, mind.p]) await stop(p);
   assert.equal(srv.p.exitCode, 0);
   console.log(`ok: npc-sim equals origin/main with flags off and with only ?minds (${compared} cases); nsTalk without a bridge asks the mind `
     + `service; live: ask returns the mind (thought "${a0.mind.thought}"), ${st.minds_l1_promoted} L1 promotions in ${st.minds_l1_ticks} rounds, `

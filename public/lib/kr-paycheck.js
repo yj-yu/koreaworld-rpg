@@ -4,7 +4,7 @@
 //   국민연금 기준소득월액은 해마다 7월 고시 상하한 안에서 (2025-07~2026-06 40만~637만, 2026-07~2027-06 41만~659만 원; 다음 고시는 아직 반영 안 함).
 // 근로소득세: 국세청 근로소득 간이세액표(부양가족 1명) 예시 값을 이어 씀(200만 19,520, 300만 61,110, 400만 132,250, 500만 224,580원).
 //   500만 원 위는 누진 기울기를 늘려 어림(추정). 부양가족, 비과세 수당, 연말정산은 따지지 않음
-import { LUNAR, payDay } from './kr-holidays.js';
+import { LUNAR, payDay, benefitDay } from './kr-holidays.js';
 const RATES = [
   { from: '2026-01-01', np: .0475, hi: .03595, ltc: .004724, ei: .009 },
   { from: '2027-01-01', np: .05, hi: .03595, ltc: .004997, ei: .009 },
@@ -25,9 +25,12 @@ export function incomeTax(g) {
 /** 세전 월급(원) -> { net, ins, tax } 원. net은 10원 단위 버림 */
 // 국민연금은 18세 이상 60세 미만만 가입(국민연금법 8조). age를 주지 않으면 낸다고 봄
 export const npPays = age => age == null || !Number.isFinite(+age) || (+age >= 18 && +age < 60);
-export function takeHome(gross, t = Date.now(), age) {
-  const g = Math.max(0, +gross || 0), r = ratesAt(t);
-  const [, lo, cap] = npBaseAt(t), ins = (g > 0 && npPays(age) ? Math.min(Math.max(g, lo), cap) : 0) * r.np + g * (r.hi + r.ltc + r.ei), tax = incomeTax(g) * 1.1;
+// self: 자영업자(지역가입자). 국민연금(지역가입자는 9.5 % 모두 본인), 건강보험과 장기요양(지역 소득월액 보험료도 같은 요율을 혼자)은
+//   근로자 몫의 두 배, 고용보험은 임의가입이라 0(가입률이 낮아 뺌). 65세 이상은 새로 고용되면 실업급여 적용 제외(고용보험법 10조)라
+//   고용보험료 0(65세 전부터 일한 사람도 있지만 구분 못 해 단순화, economy/job-rules.js EI_MAX_AGE와 같은 기준). 소득세는 5월 종합소득세 대신 같은 간이세액으로 다달이 어림(단순화, 추정)
+export function takeHome(gross, t = Date.now(), age, self = false) {
+  const g = Math.max(0, +gross || 0), r = ratesAt(t), k = self ? 2 : 1;
+  const [, lo, cap] = npBaseAt(t), ins = (g > 0 && npPays(age) ? Math.min(Math.max(g, lo), cap) : 0) * r.np * k + g * ((r.hi + r.ltc) * k + (self || +age >= 65 ? 0 : r.ei)), tax = incomeTax(g) * 1.1;
   return { net: Math.floor(Math.max(0, g - ins - tax) / 10) * 10, ins: Math.round(ins), tax: Math.round(tax) };
 }
 export const netPay = (gross, t, age) => takeHome(gross, t, age).net;
@@ -55,15 +58,18 @@ export function hiSettle(gross, seed = '', y = 2026, m = 4) {
 // 중소기업중앙회 2026 추석자금 수요조사(2026-09-17)로 정액이면 1인 평균 66만 5천 원, 정률이면 기본급의 37.7 %.
 // 회사(사람마다 고정된 운)가 줄지, 정액인지 정률인지를 정하고(반반, 추정), 정률은 세전 월급에 곱함(기본급과 수당 구분 안 함, 단순화).
 // 세금과 보험을 떼고 90 %가 들어온다고 어림(추정). 명절 날짜보다 늦지 않은 마지막 월급날에 준다
-export const HOL_BONUS = { share: .61, fixed: 665000, rate: .377, fixedShare: .5, netK: .9 };
-const holMonth = (y, i) => { const md = LUNAR[y]?.[i]; if (!md) return null; let hm = +md.slice(0, 2), hy = y; const hd = +md.slice(2); if (payDay(hy, hm) > hd) { hm--; if (!hm) { hm = 12; hy--; } } return hy * 100 + hm; };
+// 공무원은 명절휴가비: 설날, 추석날 재직이면 모두 월봉급액의 60 %(공무원수당 등에 관한 규정 18조의3, 지방공무원도 같은 조). 월봉급액은 수당을 뺀 봉급표 값이라
+//   세전 월 보수의 0.65로 어림(추정)해 0.6 x 0.65 = 0.39. 명절 앞 마지막 보수 지급일(20일, benefitDay)에 줌(기관장이 앞뒤 15일 안에서 정하는 것은 단순화)
+export const HOL_BONUS = { share: .61, fixed: 665000, rate: .377, fixedShare: .5, netK: .9, civil: .6 * .65 };
+const holMonth = (y, i, pd = payDay) => { const md = LUNAR[y]?.[i]; if (!md) return null; let hm = +md.slice(0, 2), hy = y; const hd = +md.slice(2); if (pd(hy, hm) > hd) { hm--; if (!hm) { hm = 12; hy--; } } return hy * 100 + hm; };
 /** 이 달(y, m 1 ~ 12) 월급날에 받는 명절 상여(원, 실수령 어림)와 명절 이름. 없으면 { won: 0, kind: '' } */
-export function holBonus(gross, seed = '', y, m) {
+export function holBonus(gross, seed = '', y, m, civil = false) {
   const no = { won: 0, kind: '' };
   if (!(gross > 0)) return no;
   let kind = '';
-  for (const yy of [y, y + 1]) for (const [i, nm] of [[0, '설날'], [1, '추석']]) if (holMonth(yy, i) === y * 100 + m) kind = nm;
+  for (const yy of [y, y + 1]) for (const [i, nm] of [[0, '설날'], [1, '추석']]) if (holMonth(yy, i, civil ? benefitDay : payDay) === y * 100 + m) kind = nm;
   if (!kind) return no;
+  if (civil) return { won: Math.round(gross * HOL_BONUS.civil * HOL_BONUS.netK / 1000) * 1000, kind };
   const r = fnv('hb' + seed) % 10000 / 10000;
   if (r >= HOL_BONUS.share) return no;
   const fixed = fnv('hbk' + seed) % 2 === 0;

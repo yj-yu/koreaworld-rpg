@@ -1,0 +1,14 @@
+{
+  "id": "jeju-dream-tower",
+  "kind": "landmark",
+  "name": "Jeju Dream Tower (제주 드림타워)",
+  "files": ["models/heroes/jeju-dream-tower.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.4814595, 33.4852623],
+  "notes": "Original Blender exterior at 12 Noyeon-ro, Jeju. The public filing reports 38 floors and 169 m (https://kind.krx.co.kr/external/2021/08/13/001673/20210813004687/11012.htm). The resort describes a 62 m outdoor pool deck (https://www.jejudreamtower.com/kor/stay/Facilities.jdt). The hexagonal podium and gold pool coping follow the design description at https://www.headlinejeju.co.kr/news/articleView.html?idxno=303099. The estimated plot, tower positions, entrances, window rhythm, night pattern, colours and roof plant simplify the exterior (est 1, approxDims, approxFacade). The Y-up model uses a 3.3 m skirt below local ground to meet the slope. Local +X is east, -Z north. Generated with scripts/blender/gen_hero_jeju_dream_tower.py, four materials and no textures."
+}

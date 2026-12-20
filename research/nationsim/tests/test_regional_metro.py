@@ -180,12 +180,17 @@ def _digest(R, p):
     return h.hexdigest()[:32]
 
 
-@pytest.mark.parametrize("kw,want", [({}, ("9697b5ea54f72913b7780739a32b2f8b",)),
-                                     ({"calib": "kosis"}, ("ab2aa7de6eddc1541bb2306614b922e2",
-                                                           "a474dbda2e8bfc74dcbf2cd61cb7c03e"))])
+@pytest.mark.parametrize("kw,want", [
+    ({}, ("96f6cf3ea54e3c87440ea4d9535c2047",)),
+    ({"calib": "kosis"}, (
+        "a33a4e1114b3506d73c86f26902f331e",  # Linux, NumPy 1.26
+        "66675f616d1524c6bdb25ed820bd22f6",  # Linux, NumPy 2.2 and 2.5
+        "e3e3c4f06ed75b1921100e8c2cc39c1d",  # Windows, NumPy 1.26 and 2.2
+    )),
+])
 def test_default_regions_unchanged(kw, want):
-    """Digests recorded with origin/main (1798e6f70) before detail= existed (kosis: numpy 1.26 and numpy 2.5 give
-    different last bits in the commuting fit; each equals origin/main under the same numpy)."""
+    """Reference from 1798e6f70 (before detail=) with the refreshed capacity and calibration inputs.
+    Only the last bits of the commuting fit (R.od) differ across builds. All 20,000 agents match exactly."""
     R = regions.load_korea(**kw)
     assert len(R) == 159 and "detail" not in R.meta
     assert _digest(R, population.build(R, 20000, 7)) in want

@@ -53,7 +53,14 @@ export function sleepPeriod(n, row, h) {
   const night = n.plan?.[0]?.[2] === 'work_focus', bed = night ? 0 : bedHour(n);
   if (!night && h < 7 && h < bed - 24) return false; // 자정을 넘겨 자는 사람
   if (row[6] === 'sleep') return true;
-  return night ? h >= 7 && h < 15 : h >= bed || h < 7;
+  // 구운 일과에 아침 잠 행이 있으면 그 행이 끝난 뒤의 집 시간은 깨어 있는 시간이다 (전에는 7시 전이면 모두 잠으로 쳤다).
+  return night ? h >= 7 && h < 15 : h >= bed || (h < 7 && wakeHour(n.plan) == null);
+}
+
+// 구운 일과의 기상 시각: 첫 행이 잠이면 그 끝. 잠 행이 없는 일과(실행 중 만든 일과 등)는 null.
+export function wakeHour(plan) {
+  const r = plan?.[0];
+  return r && r[2] === 'home_rest' && r[6] === 'sleep' && r[0] < 12 ? r[1] : null;
 }
 
 // 일과 완료는 하루 동안 유효하다. 자정을 넘긴 뒤 끝난 작업은 새 날의 같은 일정을 완료시키지 않는다.
@@ -81,9 +88,10 @@ function start(night) {
 }
 
 // bed: 잠드는 시각(bedHour, 24를 넘으면 자정 뒤). 주지 않으면 예전처럼 23시 (외출 고르기는 사람을 모르고 일과만 받는다).
-function advance(v, night, a, b, act, bed = 23) {
+// wake: 일어나는 시각. 구운 일과에 잠 행이 있으면 그 끝(wakeHour), 없으면 예전처럼 7시.
+function advance(v, night, a, b, act, bed = 23, wake = 7) {
   const home = act === 'home_rest', work = act === 'work_focus', run = act === 'exercise_run';
-  const sleep = !home ? 0 : night ? overlap(a, b, 7, 15) : overlap(a, b, Math.max(0, bed - 24), 7) + overlap(a, b, bed, 24);
+  const sleep = !home ? 0 : night ? overlap(a, b, 7, 15) : overlap(a, b, Math.max(0, bed - 24), wake) + overlap(a, b, bed, 24);
   const awake = b - a - sleep;
   // 집과 일터에서 먹는 끼니도 반영한다. 실제 외출 식사와 겹치면 1에서 포화된다.
   let meal = act === 'lunch_local' ? awake : 0;
@@ -102,10 +110,10 @@ function advance(v, night, a, b, act, bed = 23) {
 
 // 활동을 정할 때와 상황판, 빙의 시작 때 같은 시계와 욕구를 쓴다.
 export function dailyNeeds(n, h) {
-  const night = n.plan?.[0]?.[2] === 'work_focus', v = start(night), bed = night ? 23 : bedHour(n);
+  const night = n.plan?.[0]?.[2] === 'work_focus', v = start(night), bed = night ? 23 : bedHour(n), wake = wakeHour(n.plan) ?? 7;
   for (const [a, b, act] of n.plan || []) {
     if (a >= h) break;
-    advance(v, night, a, Math.min(b, h), act, bed);
+    advance(v, night, a, Math.min(b, h), act, bed, wake);
   }
   const met = Object.values(n.met || {}).reduce((sum, x) => sum + x, 0);
   v.soc = clamp(v.soc + .06 * (n.ties?.length || 0) + .12 * met);

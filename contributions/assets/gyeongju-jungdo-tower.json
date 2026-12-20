@@ -1,0 +1,14 @@
+{
+  "id": "gyeongju-jungdo-tower",
+  "kind": "landmark",
+  "name": "Jungdo Tower, Hwangnyongwon, Gyeongju (경주 황룡원 중도타워)",
+  "files": ["models/heroes/gyeongju-jungdo-tower.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.290691045, 35.836155701],
+  "notes": "Original Blender study of the modern tower at 40 Expo-ro, Bomun. Location https://english.visitkorea.or.kr/svc/contents/contentsView.do?vcontsId=33889 and local footprint from OpenStreetMap way 566064600. Nine storeys and 68 m overall height per https://www.donga.com/news/article/all/20160715/79206930/1. The seven bays, curved hipped roofs, golden balcony rails and spire follow visual references https://cdn.imweb.me/upload/S20240123c45d0ce60e767/9e941d079dda3.png and https://lindagoeseast.com/2017/05/02/gyeongju-itinerary/. Profile, facade details, illumination and terrain-fitted stairs are estimated (est 1, approxFacade, approxDims). Deck at 1.90 m with a foundation down to -4 m. Local +Z faces southwest. Generated with scripts/blender/gen_hero_gyeongju_jungdo_tower.py without images, logos or external models."
+}

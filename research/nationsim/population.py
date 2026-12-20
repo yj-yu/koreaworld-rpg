@@ -271,101 +271,209 @@ def resolve_ko_personas_dir(spec: str) -> "Path":
     return p
 
 
-def load_ko_personas(spec: str, regions: Regions, n: int | None = None, seed: int = 2026) -> Population:
-    """Load grounded Korean agents from KO-Personas-10pct (5.12M) or KO-Personas-Full-51M (51.2M).
+def _persona_batches(path, cols, ids, total):
+    """Yield only requested rows, ordered by physical id across arbitrary row groups."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
 
-    Reads only the columns needed for NationSim kinematics from core_demographics.parquet,
-    spatial_kinship_od.parquet, and psyche_behavior.parquet via PyArrow. When n is given and
-    smaller than the dataset size, draws a deterministic seeded subsample of size n.
+    names = ["agent_id", *cols]
+    with pq.ParquetFile(path) as file:
+        if file.metadata.num_rows != total:
+            raise ValueError(f"{path.name}: expected {total} rows, found {file.metadata.num_rows}")
+        missing = set(names).difference(file.schema_arrow.names)
+        if missing:
+            raise ValueError(f"{path.name}: missing columns {sorted(missing)}")
+
+        if not pa.types.is_integer(file.schema_arrow.field("agent_id").type):
+            raise ValueError(f"{path.name}: expected integer agent_id")
+        start = out = 0
+        for group in range(file.num_row_groups):
+            stop = start + file.metadata.row_group(group).num_rows
+            if ids[out] < stop:
+                for batch in file.iter_batches(batch_size=262_144, columns=names, row_groups=[group]):
+                    end = start + batch.num_rows
+                    limit = int(ids.searchsorted(end))
+                    if limit > out:
+                        selected = ids[out:limit]
+                        if len(selected) != batch.num_rows:
+                            batch = batch.take(selected - start)
+                        for col in names:
+                            if col not in ("work_lat", "work_lon") and batch.column(col).null_count:
+                                raise ValueError(f"{path.name}: null {col} in rows [{start}, {end})")
+                        if not np.array_equal(batch.column("agent_id").to_numpy(), selected):
+                            raise ValueError(f"{path.name}: agent_id mismatch in rows [{start}, {end})")
+                        values = {c: batch.column(c).to_numpy(zero_copy_only=False) for c in cols}
+                        yield slice(out, limit), values
+                        out = limit
+                        if out == len(ids):
+                            return
+                        if ids[out] >= stop:
+                            break
+                    start = end
+            start = stop
+        raise ValueError(f"{path.name}: missing agent_id {ids[out]}")
+
+
+def _persona_inputs(directory, ids, total):
+    modules = [
+        ("core_demographics.parquet", ["age", "lfp_status", "ksco7_id"]),
+        ("spatial_kinship_od.parquet", ["home_lon", "home_lat", "work_lon", "work_lat"]),
+        ("psyche_behavior.parquet", ["lifestyle_archetype"]),
+    ]
+    streams = [_persona_batches(directory / file, cols, ids, total) for file, cols in modules]
+    # Sparse samples can decode the three independent files concurrently.
+    # Each worker retains only its selected rows. Stream large results serially.
+    if len(ids) <= 250_000 and len(ids) * 20 < total:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=len(streams)) as pool:
+            return list(pool.map(list, streams))
+    return streams
+
+
+def _region_lookup(regions, size):
+    """Build a bounded nearest-region lookup with the same tie order as np.argmin."""
+    rx = np.asarray(regions.x, dtype=np.float64)
+    rz = np.asarray(regions.z, dtype=np.float64)
+    if not 0 < len(rx) <= 32768 or not (np.isfinite(rx).all() and np.isfinite(rz).all()):
+        raise ValueError("expected finite region centres with int16 indices")
+
+    def direct(x, z):
+        result = np.empty(x.size, dtype=np.int16)
+        step = max(1, 1_000_000 // len(rx))
+        for lo in range(0, x.size, step):
+            sl = slice(lo, lo + step)
+            d2 = (x[sl, None] - rx) ** 2 + (z[sl, None] - rz) ** 2
+            result[sl] = np.argmin(d2, axis=1)
+        return result
+
+    # A grid pays off when many agents share the same neighbourhood. Include
+    # nearby coastal homes. More distant points still use the direct comparison.
+    side = 2048  # metres, power of two so cell edges stay exact
+    x0, z0 = int(rx.min() // side) - 16, int(rz.min() // side) - 16
+    nx, nz = int(rx.max() // side) - x0 + 17, int(rz.max() // side) - z0 + 17
+    cells = nx * nz
+    if size < 250_000 or cells > 250_000 or cells * len(rx) > 25_000_000:
+        return direct
+
+    # For each axis compute the nearest and farthest possible distance from a
+    # region centre to a cell. Only discard a centre when its lower bound is
+    # strictly larger than another centre's upper bound in the same cell.
+    def bounds(start, length, centres):
+        lo = (start + np.arange(length))[:, None] * side
+        hi = lo + side
+        return (np.maximum(0, np.maximum(lo - centres, centres - hi)) ** 2,
+                np.maximum((lo - centres) ** 2, (hi - centres) ** 2))
+
+    x_min, x_max = bounds(x0, nx, rx)
+    z_min, z_max = bounds(z0, nz, rz)
+    counts = np.empty(cells, dtype=np.int32)
+    groups = []
+    step = max(1, 500_000 // len(rx))
+    for start in range(0, cells, step):
+        tile = np.arange(start, min(start + step, cells))
+        ix, iz = tile % nx, tile // nx
+        limit = (x_max[ix] + z_max[iz]).min(axis=1)
+        keep = x_min[ix] + z_min[iz] <= limit[:, None]
+        counts[tile] = keep.sum(axis=1)
+        groups.append(np.nonzero(keep)[1].astype(np.int16))
+    candidates = np.concatenate(groups)
+    offsets = counts.cumsum() - counts
+
+    def nearest(x, z):
+        ix = np.floor(x / side).astype(np.int64) - x0
+        iz = np.floor(z / side).astype(np.int64) - z0
+        outside = (ix < 0) | (ix >= nx) | (iz < 0) | (iz >= nz)
+        tile = np.where(outside, 0, ix + iz * nx)
+        first, count = offsets[tile], counts[tile]
+        result = candidates[first]
+        best = (x - rx[result]) ** 2 + (z - rz[result]) ** 2
+        active = np.flatnonzero(count > 1)
+        # Candidate IDs are ascending. Strict improvement preserves the first tie.
+        for rank in range(1, int(count.max())):
+            other = candidates[first[active] + rank]
+            d2 = (x[active] - rx[other]) ** 2 + (z[active] - rz[other]) ** 2
+            closer = d2 < best[active]
+            update = active[closer]
+            result[update], best[update] = other[closer], d2[closer]
+            active = active[count[active] > rank + 1]
+        if outside.any():
+            result[outside] = direct(x[outside], z[outside])
+        return result
+
+    return nearest
+
+
+def load_ko_personas(spec: str, regions: Regions, n: int | None = None, seed: int = 2026) -> Population:
+    """Load synthetic KO-Personas agents or a sorted, seeded sample without replacement.
+
+    Scan only the required row groups and columns. Each module uses physical row
+    numbers as agent IDs, including the IDs used for the lazy conversation cards.
     """
     import json
     import pyarrow.parquet as pq
     from .regions import to_xz
 
-    data_dir = resolve_ko_personas_dir(spec)
+    data_dir = resolve_ko_personas_dir(spec).resolve()
     dicts = json.loads((data_dir / "dictionaries.json").read_text("utf8"))
-    pf_core = pq.ParquetFile(data_dir / "core_demographics.parquet")
-    total_rows = int(pf_core.metadata.num_rows)
-
-    take_idx: np.ndarray | None = None
-    if n is not None and 0 < n < total_rows:
-        rng = np.random.default_rng(seed)
-        take_idx = np.sort(rng.choice(total_rows, size=n, replace=False).astype(np.int64))
-        target_n = int(n)
+    core = data_dir / "core_demographics.parquet"
+    total = pq.read_metadata(core).num_rows
+    if not total:
+        raise ValueError(f"{core.name}: no agents")
+    if dicts.get("total_agents", total) != total:
+        raise ValueError(f"dictionaries.json: expected {total} agents")
+    # Original releases used the December 2024 register and omitted this numeric field.
+    people = float(dicts.get("people_represented", 51_217_221))
+    if not np.isfinite(people) or people <= 0:
+        raise ValueError("dictionaries.json: invalid people_represented")
+    if n is not None and 0 < n < total:
+        ids = np.random.default_rng(seed).choice(total, size=n, replace=False).astype(np.int64, copy=False)
+        ids.sort()
     else:
-        target_n = total_rows
+        ids = np.arange(total, dtype=np.int64)
+    size = len(ids)
+    demographics, locations, personality = _persona_inputs(data_dir, ids, total)
+    age = np.empty(size, dtype=np.uint8)
+    role = np.full(size, HOMEMAKER, dtype=np.uint8)
+    counts = np.zeros(6, dtype=np.int64)
+    for sl, columns in demographics:
+        years, lfp, job = columns["age"], columns["lfp_status"], columns["ksco7_id"]
+        age[sl] = np.searchsorted(_AGE_CUTS, years, side="right")
+        r = role[sl]
+        r[years >= 65] = RETIREE
+        employed = lfp == 1
+        r[employed] = WORKER
+        r[employed & ((job == 5) | (job == 6))] = SELF_EMPLOYED
+        r[(years >= 10) & ((years < 19) | ((years <= 24) & (lfp == 0)))] = STUDENT
+        r[years < 10] = CHILD
+        counts += np.bincount(r, minlength=6)
 
-    def _read_cols(fname: str, cols: list[str]) -> dict[str, np.ndarray]:
-        tbl = pq.read_table(data_dir / fname, columns=cols)
-        if take_idx is not None:
-            tbl = tbl.take(take_idx)
-        return {c: tbl[c].to_numpy(zero_copy_only=False) for c in cols}
+    home_x, home_z, work_x, work_z = (np.empty(size, dtype=np.float32) for _ in range(4))
+    region = np.empty(size, dtype=np.int16)
+    nearest = _region_lookup(regions, size)
+    for sl, columns in locations:
+        if not ((np.abs(columns["home_lat"]) <= 90).all() and (np.abs(columns["home_lon"]) <= 180).all()):
+            raise ValueError("spatial_kinship_od.parquet: invalid home coordinates")
+        hx, hz = to_xz(columns["home_lat"].astype(np.float64), columns["home_lon"].astype(np.float64))
+        wx, wz = to_xz(columns["work_lat"].astype(np.float64), columns["work_lon"].astype(np.float64))
+        stay = (role[sl] == RETIREE) | (role[sl] == HOMEMAKER) | ~np.isfinite(wx) | ~np.isfinite(wz)
+        home_x[sl], home_z[sl] = hx, hz
+        work_x[sl], work_z[sl] = np.where(stay, hx, wx), np.where(stay, hz, wz)
+        region[sl] = nearest(hx, hz)
 
-    core = _read_cols("core_demographics.parquet", ["agent_id", "age", "lfp_status", "ksco7_id"])
-    spat = _read_cols("spatial_kinship_od.parquet", ["home_lon", "home_lat", "work_lon", "work_lat"])
-    psy = _read_cols("psyche_behavior.parquet", ["lifestyle_archetype"])
+    arch = np.empty(size, dtype=np.uint8)
+    for sl, columns in personality:
+        arch[sl] = role[sl] * N_VARIANTS + columns["lifestyle_archetype"] % N_VARIANTS
 
-    hx, hz = to_xz(spat["home_lat"].astype(np.float64), spat["home_lon"].astype(np.float64))
-    wx, wz = to_xz(spat["work_lat"].astype(np.float64), spat["work_lon"].astype(np.float64))
-
-    age_raw = core["age"].astype(np.int16)
-    lfp = core["lfp_status"].astype(np.uint8)
-    ksco7 = core["ksco7_id"].astype(np.uint8)
-    age_band = np.searchsorted(_AGE_CUTS, age_raw, side="right").astype(np.uint8)
-
-    role = np.full(target_n, HOMEMAKER, dtype=np.uint8)
-    role[age_raw >= 65] = RETIREE
-    emp = lfp == 1
-    role[emp] = WORKER
-    role[emp & ((ksco7 == 5) | (ksco7 == 6))] = SELF_EMPLOYED
-    role[(age_raw >= 10) & ((age_raw < 19) | ((age_raw <= 24) & (lfp == 0)))] = STUDENT
-    role[age_raw < 10] = CHILD
-
-    # Keep retirees, homemakers, and any agent without an assigned workplace/school anchored at home
-    stay = (role == RETIREE) | (role == HOMEMAKER) | ~np.isfinite(wx) | ~np.isfinite(wz)
-    wx = np.where(stay, hx, wx)
-    wz = np.where(stay, hz, wz)
-
-    variant = (psy["lifestyle_archetype"].astype(np.uint8) % N_VARIANTS).astype(np.uint8)
-    arch = (role * N_VARIANTS + variant).astype(np.uint8)
-
-    # Assign nearest NationSim region in chunks to cap temporary memory
-    reg = np.empty(target_n, dtype=np.int16)
-    rx = regions.x.astype(np.float64)
-    rz = regions.z.astype(np.float64)
-    chunk = 250_000
-    for s in range(0, target_n, chunk):
-        e = min(target_n, s + chunk)
-        d2 = (hx[s:e, None] - rx[None, :]) ** 2 + (hz[s:e, None] - rz[None, :]) ** 2
-        reg[s:e] = np.argmin(d2, axis=1).astype(np.int16)
-
-    people = 51_217_221.0
     meta = {
         "regions": len(regions),
         "people_represented": people,
-        "agent_scale": people / max(target_n, 1),
-        "estimated_regions": 0,
-        "roles": np.bincount(role, minlength=6).tolist(),
+        "agent_scale": people / size,
+        "estimated_regions": int(regions.estimated.sum()),
+        "roles": counts.tolist(),
         "worker_role_id": WORKER,
         "placement": "ko_personas_parquet",
         "source": dicts.get("schema", data_dir.name),
-        "ko_personas": {
-            "dir": str(data_dir),
-            "total_rows": total_rows,
-            "agent_ids": core["agent_id"].astype(np.int64),
-        },
+        "ko_personas": {"dir": str(data_dir), "total_rows": total, "agent_ids": ids},
     }
-    return Population(
-        seed=seed,
-        home_x=hx.astype(np.float32),
-        home_z=hz.astype(np.float32),
-        work_x=wx.astype(np.float32),
-        work_z=wz.astype(np.float32),
-        region=reg,
-        age=age_band,
-        role=role,
-        arch=arch,
-        estimated=False,
-        meta=meta,
-    )
-
+    return Population(seed=seed, home_x=home_x, home_z=home_z, work_x=work_x, work_z=work_z,
+                      region=region, age=age, role=role, arch=arch, estimated=True, meta=meta)

@@ -1,5 +1,5 @@
 // Shared procedural Korean heritage architecture and scenic park GLB builder.
-// Zero runtime JS impact: build-time tool depending only on @gltf-transform/core, three, and Node built-ins.
+// Zero runtime JS impact: build-time tool depending only on @gltf-transform, three, and Node built-ins.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -314,7 +314,7 @@ export function createHeritageBuilder({
 /**
  * Export builder geometry to an uncompressed glTF 2.0 binary (.glb).
  */
-export async function exportHeritageGlb(b, { prefix, outPath }) {
+export async function exportHeritageGlb(b, { prefix, outPath, millimetres = false }) {
   if (!prefix || typeof prefix !== 'string') throw new Error('exportHeritageGlb: prefix is required');
   if (!outPath || typeof outPath !== 'string') throw new Error('exportHeritageGlb: outPath is required');
 
@@ -407,7 +407,28 @@ export async function exportHeritageGlb(b, { prefix, outPath }) {
   }
 
   fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
-  await new NodeIO().write(outPath, doc);
+  const io = new NodeIO();
+  if (millimetres) {
+    // Compact local parks only. Keep the pivot, materials and hard edges.
+    const { KHRMeshQuantization } = await import('@gltf-transform/extensions');
+    const { weldPrimitive } = await import('@gltf-transform/functions');
+    io.registerExtensions([KHRMeshQuantization]);
+    doc.createExtension(KHRMeshQuantization).setRequired(true);
+    for (const node of scene.listChildren()) {
+      for (const prim of node.getMesh().listPrimitives()) {
+        const pos = prim.getAttribute('POSITION');
+        const norm = prim.getAttribute('NORMAL');
+        const tint = prim.getAttribute('COLOR_0');
+        if (pos.getArray().some(v => Math.abs(v) > 32.767)) throw new Error('Park too wide for millimetres');
+        pos.setArray(Int16Array.from(pos.getArray(), v => Math.round(v * 1000)));
+        norm.setArray(Int8Array.from(norm.getArray(), v => Math.round(v * 127))).setNormalized(true);
+        tint.setArray(Uint8Array.from(tint.getArray(), v => Math.round(v * 255))).setNormalized(true);
+        weldPrimitive(prim, { overwrite: true });
+      }
+      node.setScale([.001, .001, .001]);
+    }
+  }
+  await io.write(outPath, doc);
   const bytes = fs.statSync(outPath).size;
 
   return {

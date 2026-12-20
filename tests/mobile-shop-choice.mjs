@@ -1,4 +1,5 @@
 // At the same table, the only prompt must disclose conversation before any purchase.
+import { python } from '../scripts/lib/python.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -8,7 +9,7 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 function driver() {
   try { return require.resolve('playwright'); } catch {
-    return execFileSync(process.env.PYTHON || 'python3', ['-c',
+    return execFileSync(python, ['-c',
       "import pathlib, playwright; print(pathlib.Path(playwright.__file__).parent / 'driver' / 'package')"
     ], { encoding:'utf8' }).trim();
   }

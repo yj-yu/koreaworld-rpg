@@ -1,0 +1,19 @@
+{
+  "id": "palace-kr-gate-hwaseomun",
+  "kind": "landmark",
+  "name": "Suwon Hwaseong Hwaseomun Gate (수원 화성 화서문 전각)",
+  "files": [
+    "models/heroes/palace-kr-gate-hwaseomun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.009669,
+    37.285582
+  ],
+  "notes": "Original procedural reconstruction in scripts/gen-hwaseong-gates.mjs. Existing world placement and gate axis retained. Visual reference on Wikimedia Commons, Hwaseomun_20081005.JPG. Dimensions, terrain fit, ornament and night lighting estimated. No photo pixels used."
+}

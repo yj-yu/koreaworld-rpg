@@ -1071,7 +1071,8 @@ const ARCHETYPES = {
 
 // ============================================================================
 // 20 Verified Regional Korean Railway Stations (8 KTX, 8 city, 4 branch)
-// Strictly outside Seoul 25-gu chunks, >= 250 m from all existing landmarks
+// Outside Seoul 25-gu chunks. Keep 250 m separation except mapped neighbours
+// sharing a site, where we check edge clearance at the original anchor.
 // ============================================================================
 
 const REGIONAL_STATION_SITES = [
@@ -1162,6 +1163,7 @@ const REGIONAL_STATION_SITES = [
   },
   {
     id: 'station-ktx-yeosu-expo',
+    neighbour: { id: 'yeosu-sky-tower', gap: 50 },
     variant: 'ktx',
     name: '여수엑스포역 KTX 역사',
     enName: 'Yeosu Expo KTX Station',
@@ -1382,23 +1384,33 @@ async function packLeanGlb(outPath) {
   return fs.statSync(outPath).size;
 }
 
-function resolveClearedCoord(site, externalHeroes, acceptedSites, distM, minClearM = MIN_CLEARANCE_M) {
+function resolveClearedCoord(site, externalHeroes, acceptedSites, distM, radii, siteRadius) {
   const nearestDist = (lat, lon) => {
     let minD = Infinity;
     let minId = null;
+    let clear = true;
     for (const h of externalHeroes) {
       const d = distM(lat, lon, h.lat, h.lon);
       if (d < minD) { minD = d; minId = h.id; }
+      // The station and Sky Tower share the Expo grounds. Keep their actual
+      // separation in the report. Never relax clearance for a nudged position.
+      if (site.neighbour?.id === h.id && lat === site.lat && lon === site.lon) {
+        const radius = radii.get(h.id);
+        if (!(radius > 0 && d >= siteRadius + radius + site.neighbour.gap)) {
+          throw new Error(`${site.id}: insufficient clearance from mapped neighbour ${h.id}`);
+        }
+      } else if (d < MIN_CLEARANCE_M) clear = false;
     }
     for (const o of acceptedSites) {
       const d = distM(lat, lon, o.lat, o.lon);
       if (d < minD) { minD = d; minId = o.id; }
+      if (d < MIN_CLEARANCE_M) clear = false;
     }
-    return { minD, minId };
+    return { minD, minId, clear };
   };
 
   const initial = nearestDist(site.lat, site.lon);
-  if (initial.minD >= minClearM) {
+  if (initial.clear) {
     return { lat: site.lat, lon: site.lon, nearestDist: initial.minD, nearestId: initial.minId, nudgedM: 0 };
   }
 
@@ -1409,7 +1421,7 @@ function resolveClearedCoord(site, externalHeroes, acceptedSites, distM, minClea
       const [cLat, cLon] = xzToLatLon(bx + Math.cos(a) * r, bz + Math.sin(a) * r, REPO_ROOT);
       if (isInsideSeoul25Gu(cLat, cLon)) continue;
       const chk = nearestDist(cLat, cLon);
-      if (chk.minD >= minClearM) {
+      if (chk.clear) {
         return {
           lat: +cLat.toFixed(5),
           lon: +cLon.toFixed(5),
@@ -1420,7 +1432,7 @@ function resolveClearedCoord(site, externalHeroes, acceptedSites, distM, minClea
       }
     }
   }
-  throw new Error(`${site.id}: unable to achieve >= ${minClearM} m clearance (nearest ${initial.minId} at ${initial.minD.toFixed(1)} m)`);
+  throw new Error(`${site.id}: unable to achieve >= ${MIN_CLEARANCE_M} m clearance (nearest ${initial.minId} at ${initial.minD.toFixed(1)} m)`);
 }
 
 function sampleDemBatched(pointsXZ, cacheDir) {
@@ -1498,15 +1510,19 @@ async function main() {
     });
   }
 
-  // 2) Resolve >= 250 m clearance against world-static.json heroLandmarks and sibling sites.
+  // 2) Resolve clearance against world-static.json heroLandmarks and sibling sites.
+  const { meta } = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'public/data/landmarks-meta.json'), 'utf8'));
+  const radii = new Map(meta.map(m => [m.id, m.r]));
   const resolvedSites = [];
   for (const s of REGIONAL_STATION_SITES) {
     if (s.gu.startsWith('서울') || isInsideSeoul25Gu(s.lat, s.lon)) {
       throw new Error(`${s.id}: site must be outside Seoul 25-gu bounding box`);
     }
-    const res = resolveClearedCoord(s, externalHeroes, resolvedSites, distM, MIN_CLEARANCE_M);
+    const radius = Math.ceil(archStats[s.variant].halfDiag * s.scale) + 1;
+    const res = resolveClearedCoord(s, externalHeroes, resolvedSites, distM, radii, radius);
     resolvedSites.push({
       ...s,
+      radius,
       lat: res.lat,
       lon: res.lon,
       nearestDist: res.nearestDist,
@@ -1556,8 +1572,7 @@ async function main() {
     }
 
     const scaledH = +(arch.baseHeight * s.scale).toFixed(2);
-    const scaledHalfDiag = arch.halfDiag * s.scale;
-    const metaR = Math.ceil(scaledHalfDiag) + 1;
+    const metaR = s.radius;
     const exclusionRadius = arch.exclusionRadius;
     const coll = scaleColl(arch.baseColl, s.scale);
 

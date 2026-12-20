@@ -1,0 +1,49 @@
+// 지방 시민 출퇴근길 길이: 시민 일과는 서울 시민 묶음에서 구워져 출퇴근길이 30분~1시간(scripts/bake-npc-routines.mjs com, 평균 약 43분)이다.
+// 2025 인구주택총조사 표본 표 28 시도별 통근, 통학 평균 소요시간(분)을 서울 값으로 나눈 비로 지방 시민의 출퇴근 행을 줄인다:
+//   출근길은 늦게 나서고(집에 더 있음), 퇴근길은 일찍 닿는다(다음 행이 그만큼 앞당겨짐). 서울보다 긴 곳은 없어 늘리지 않음 (모형 추정)
+export const COMMUTE_MIN = {
+  서울: 40.7, 부산: 32.5, 대구: 30.1, 인천: 39.7, 광주: 28.3, 대전: 29.3, 울산: 25.2, 세종: 29.4, 경기: 38.9,
+  강원: 21.6, 충북: 24.5, 충남: 24.4, 전북: 23.1, 전남: 21.3, 경북: 22.0, 경남: 24.3, 제주: 23.4,
+};
+export const COMMUTE_FLOOR = .2; // 가장 짧은 출퇴근 행(시간): 12분
+const mn = h => Math.round(h * 60) / 60; // 분 단위
+export const commuteK = sido => (COMMUTE_MIN[sido] ? Math.min(1, COMMUTE_MIN[sido] / COMMUTE_MIN.서울) : 1);
+/** plan [시작, 끝, 활동, 앵커, ...] 의 commute_transit 행을 k배로 줄인 새 일과 (k >= 1이면 그대로) */
+export function shortCommute(plan, k) {
+  if (!Array.isArray(plan) || !(k < 1) || !plan.some(r => r[2] === 'commute_transit')) return plan;
+  const out = plan.map(r => r.slice());
+  for (let i = 0; i < out.length; i++) {
+    const r = out[i]; if (r[2] !== 'commute_transit') continue;
+    const L = r[1] - r[0], cut = L - Math.max(Math.min(L, COMMUTE_FLOOR), L * k);
+    if (!(cut > 1e-6)) continue;
+    const nx = out[i + 1], pv = out[i - 1], toWork = nx && nx[3] === 'work';
+    if (toWork && pv && Math.abs(pv[1] - r[0]) < 1e-6) { r[0] = mn(r[0] + cut); pv[1] = r[0]; } // 출근길: 앞 행(집)이 길어짐
+    else if (!toWork && nx && Math.abs(nx[0] - r[1]) < 1e-6) { r[1] = mn(r[1] - cut); nx[0] = r[1]; } // 퇴근길: 다음 행이 앞당겨짐
+  }
+  return out;
+}
+// 출퇴근 수단: 시민의 출퇴근 행은 앵커가 정류장(shelter)이라 서울처럼 모두 버스, 지하철을 기다린다. 지방은 차로 다니는 사람이 많다
+//   (2025 인구주택총조사 표본 표 27 시도별 통근, 통학 이용 교통수단 %: 걸어서 + 자전거, 승용차 + 기타, 대중교통 = 시내버스 + 시외버스
+//   + 통근통학차량 + 전철 + 복합수단). 시민마다 해시로 하나를 정해 걷는 사람은 곧장 일터(아침) 또는 집(저녁)으로, 차로 다니는 사람은
+//   정류장에 서지 않고 집(아침, 차 타고 떠남) 또는 일터(저녁, 차 타러)에 둔다(실내). 대중교통은 그대로 정류장 (모형 추정)
+export const COMMUTE_MODE = { // [걷기, 차, 대중교통]
+  서울: [19.4, 24.8, 55.7], 부산: [19.6, 43.5, 36.9], 대구: [18.8, 55.7, 25.5], 인천: [17.8, 47.3, 34.7], 광주: [18.8, 59.5, 21.6],
+  대전: [21.9, 55.7, 22.4], 울산: [20.2, 60.8, 18.9], 세종: [24.4, 60.5, 15.0], 경기: [17.5, 49.6, 32.9], 강원: [22.7, 65.8, 11.3],
+  충북: [20.2, 65.7, 14.1], 충남: [19.8, 64.5, 15.7], 전북: [21.6, 64.5, 13.8], 전남: [20.1, 66.6, 13.4], 경북: [18.7, 68.3, 12.9],
+  경남: [20.0, 62.5, 17.4], 제주: [16.6, 66.2, 17.2],
+};
+/** 시도와 0..1 운(u)에서 'walk' | 'car' | 'transit' (시도 모르면 'transit': 예전 그대로) */
+export function commuteMode(sido, u) {
+  const m = COMMUTE_MODE[sido]; if (!m) return 'transit';
+  const s = m[0] + m[1] + m[2], v = u * s;
+  return v < m[0] ? 'walk' : v < m[0] + m[1] ? 'car' : 'transit';
+}
+/** 출퇴근 행(commute_transit)의 앵커를 수단에 맞춘 새 일과. transit이면 그대로 */
+export function modeCommute(plan, mode) {
+  if (!Array.isArray(plan) || mode === 'transit' || !plan.some(r => r[2] === 'commute_transit' && r[3] === 'shelter')) return plan;
+  return plan.map((r, i) => {
+    if (r[2] !== 'commute_transit' || r[3] !== 'shelter') return r;
+    const toWork = plan[i + 1]?.[3] === 'work';
+    return mode === 'walk' ? [r[0], r[1], r[2], toWork ? 'work' : 'home', ...r.slice(4)] : [r[0], r[1], r[2], toWork ? 'home' : 'work', r[4], 1, ...r.slice(6)];
+  });
+}

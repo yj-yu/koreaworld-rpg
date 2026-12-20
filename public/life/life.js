@@ -41,9 +41,9 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   const DEF = () => ({ n: Object.fromEntries(NEED.map(k => [k, 80])), ml: {}, sk: {}, asp: null, ast: 0, hp: 0, perk: [], cnt: { eatK: [], talkU: [] },
     room: { w: 0, f: 0, it: [['bed', 0, 5, 0], ['lamp', 0, 4, 0], ['plant', 7, 0, 0]] }, log: [], day: kstDay(), owned: { w: [0], f: [0] } });
   const sv = hydrateLifeState(DEF(), ldJ(KEY, {}), NEED);
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch {} };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(sv)); return true; } catch { return false; } };
   // 몸이 바뀌면(시민에게 깃들기, 돌아오기: public/god/body.js) 이 생활은 그 몸의 것으로 통째로 바뀐다. 신의 레벨과 권능은 따로 남는다.
-  addEventListener('koop:body-save', save);
+  addEventListener('koop:body-save', event => { if (save() === false) event.preventDefault(); });
   addEventListener('koop:body', () => { for (const k of Object.keys(sv)) delete sv[k]; Object.assign(sv, hydrateLifeState(DEF(), ldJ(KEY, {}), NEED)); save(); pill(); refresh(); });
   const has = p => sv.perk.includes(p);
   const Q = () => G.ensureQuests?.().catch(() => null);

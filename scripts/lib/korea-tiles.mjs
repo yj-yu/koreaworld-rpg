@@ -61,10 +61,11 @@ export function createKoreaTiles(ROOT) {
   };
   const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) c = !c; return c; };
   const inBld = (x, z) => { for (const b of bGrid.get(gk(x, z)) || []) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && pip(x, z, b.P)) return true; return false; };
-  const around = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { loadRoads(Math.floor(x / 500) + i, Math.floor(z / 500) + j); loadBlds(Math.floor(x / 500) + i, Math.floor(z / 500) + j); } };
+  const roadsAround = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) loadRoads(Math.floor(x / 500) + i, Math.floor(z / 500) + j); };
+  const around = (x, z) => { roadsAround(x, z); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) loadBlds(Math.floor(x / 500) + i, Math.floor(z / 500) + j); };
   const segsNear = (x, z, r) => { const o = new Set(); for (let i = Math.floor((x - r) / G); i <= Math.floor((x + r) / G); i++) for (let j = Math.floor((z - r) / G); j <= Math.floor((z + r) / G); j++) for (const e of rGrid.get(i + ',' + j) || []) o.add(e); return [...o]; };
   const inRoad = (x, z) => { for (const e of rGrid.get(gk(x, z)) || []) if (segP(x, z, e[0], e[1], e[2], e[3])[0] < e[4] + .3) return true; return false; };
 
   const bldsNear = (x, z, r) => { const o = new Set(); for (let i = Math.floor((x - r) / G); i <= Math.floor((x + r) / G); i++) for (let j = Math.floor((z - r) / G); j <= Math.floor((z + r) / G); j++) for (const b of bGrid.get(i + ',' + j) || []) o.add(b); return [...o]; };
-  return { O, xz, segP, around, segsNear, inRoad, inBld, bldsNear, pip };
+  return { O, xz, segP, around, roadsAround, segsNear, inRoad, inBld, bldsNear, pip };
 }

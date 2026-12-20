@@ -1,0 +1,19 @@
+{
+  "id": "busan-nurimaru",
+  "kind": "landmark",
+  "name": "Nurimaru APEC House, Busan (부산 누리마루 APEC 하우스)",
+  "files": [
+    "models/heroes/busan-nurimaru.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.151364606,
+    35.152349482
+  ],
+  "notes": "Original procedural exterior from scripts/blender/gen_hero_busan_nurimaru.py. Metres, GLB +Z faces the sea. Busan Metropolitan City (https://www.busan.go.kr/depart/ablandscape02/331329) describes three floors and completion in 2005. AURUM (https://www.aurum.re.kr/Bits/PostView.aspx?cpage=1&gid=0&mm=4&pid=5702&ss=3b) documents the domed pavilion and twelve diagonal piers. Published 24.6 m height, aluminium panels and double glazing from https://www.g2b.go.kr/pn/pnp/pnpe/UntyAtchFile/downloadFile.do?bidPbancNo=20241221907&bidPbancOrd=000&fileSeq=11&fileType=&prcmBsneSeCd=03#page=8. Visual references include https://big5chinese.visitkorea.or.kr/web_book/architecture_tour/img/pslider_31_03_01.jpg for the timber soffit and external stair and https://commons.wikimedia.org/wiki/File:Nurimaru_APEC_House.jpg for the side elevation. Centre and approach approximate OpenStreetMap ways 239280379 and 378317372 (OpenStreetMap contributors, ODbL). Dome profile, standing seams, floor levels, glass reflections, lighting, doors and deck outlines are visual estimates (est=1, approxDims, approxFacade). The skirt to -8 m and shore-facing lower stair adapt the plinth to the game's sloped terrain. No images, logos or third-party geometry are embedded."
+}

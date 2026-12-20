@@ -5,7 +5,8 @@ import { sampleKoPersona } from './ko-personas.js';
 import { regionalize } from './regional-citizen.js';
 import { hashString } from './core.js';
 import { isRestDay } from '../lib/kr-holidays.js';
-import { varyDay } from './work-day.js';
+import { varyDay, restWorks } from './work-day.js';
+import { shortCommute, commuteK, modeCommute } from './commute-time.js';
 
 export function createDirectory({ areas, origin }, tables, { citizens }, routines, pool) {
   const exits = new Map(pool.c);
@@ -23,18 +24,21 @@ export function createDirectory({ areas, origin }, tables, { citizens }, routine
     const names = new Set();
     return adults.map(base => {
       const uuid = 'national:' + area.key + ':' + base.uuid, seed = hashString(uuid);
-      const planR = routines.plansRest[base.uuid];
+      // 서울 일과의 산행 행은 서울의 산(장소 표시 'hike')을 가리킨다. 지역 시민은 산 자료가 없어 이 지역의 여가 자리로 돌린다 (단순화).
+      const local = p => p?.some(r => r[3] === 'hike') ? p.map(r => r[3] === 'hike' ? [r[0], r[1], r[2], 'leisure', ...r.slice(4)] : r) : p;
+      const ck = commuteK(area.sido), planR0 = shortCommute(local(routines.plansRest[base.uuid]), ck); /* 시도 평균 통근 시간 비로 출퇴근길을 줄임 (commute-time.js) */
       const traits = sampleKoPersona(tables, { sido: area.sido, sex: base.sex, age: base.age,
         seed, employed: routines.plans[base.uuid].some(row => row[2] === 'work_focus') });
       const point = i => xy(area.stops[(seed + i) % area.stops.length]);
       const n = regionalize(base, { sido: area.sido, sigungu: area.district, ...point(0) },
         [], {}, hashString, [], names);
-      // 직업별 출근 시각과 사람마다의 차이 (work-day.js, 생활시간조사 기반 단순화): 이 지역 직업과 id로
-      const planW = varyDay(routines.plans[base.uuid], { uuid, age: base.age, occupation: traits.occupation });
       const { home, work, leisure, shelter } = n.anchors;
       for (const [i, anchor] of [home, work, leisure, shelter].entries()) Object.assign(anchor, point(i));
+      // 이 지역의 집과 정류장을 배치한 뒤 일과를 맞춘다. 일하지 않는 사람은 직장에서 점심을 먹지 않는다.
+      const planR = modeCommute(planR0, n.commute); /* 출퇴근 수단은 regionalize가 정한 것 */
+      const planW = modeCommute(shortCommute(varyDay(local(routines.plans[base.uuid]), { uuid, age: base.age, occupation: traits.occupation, anchors: n.anchors }), ck), n.commute);
       // Keep the local cast ID for this area only. Saves keep their original key.
-      return Object.assign(n, { streetId: n.uuid, uuid, planW, planR, plan: rest ? planR : planW,
+      return Object.assign(n, { streetId: n.uuid, uuid, planW, planR, plan: rest && !restWorks(traits) ? planR : planW,
         occupation: traits.occupation, hobbies_and_interests: traits.hobbies.join(', '),
         persona: [n.region, traits.occupation, ...traits.hobbies].join(', ') });
     });

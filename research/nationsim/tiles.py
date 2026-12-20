@@ -668,13 +668,14 @@ def _read_delta(buf, o, count, r, ox, oz, under):
     def vr():
         nonlocal o
         v, s = 0, 0
-        while True:
+        while s < 32 and o < len(buf):
             b = buf[o]
             o += 1
             v |= (b & 127) << s
-            s += 7
-            if b < 128:
+            if b < 128 and v <= 0xFFFFFFFF:
                 return v
+            s += 7
+        raise ValueError("invalid NSIM path integer")
 
     def zz(v):
         return -(v + 1) // 2 if v & 1 else v // 2
@@ -683,6 +684,9 @@ def _read_delta(buf, o, count, r, ox, oz, under):
     for i in range(count):
         h = vr()
         n = h >> 2
+        # Every point after the first needs at least one fraction residual.
+        if (not n and h) or (h & 2 and not under) or n - 1 > len(buf) - o:
+            raise ValueError("invalid NSIM path header")
         if not n:
             paths.append(None)
             unders.append(None)
@@ -695,7 +699,7 @@ def _read_delta(buf, o, count, r, ox, oz, under):
             lx, lz = x, z
             if L:
                 L -= 1
-                j = S[q]
+                j = S.get(q, -1)
             else:
                 a = vr()
                 if a & 1:                                              # new point
@@ -706,8 +710,11 @@ def _read_delta(buf, o, count, r, ox, oz, under):
                     j = len(T) - 1 - (a >> 2)
                 else:                                                  # run of successors
                     L = a >> 2
-                    j = S[q]
-            S[q] = j
+                    j = S.get(q, -1)
+            if not 0 <= j < len(T) or L >= n - k:
+                raise ValueError("invalid NSIM waypoint reference")
+            if k >= 2:
+                S[q] = j
             q = j
             x, z = T[j]
             X.append(x)
@@ -715,11 +722,15 @@ def _read_delta(buf, o, count, r, ox, oz, under):
             d.append(math.floor(math.sqrt(float((x - lx) ** 2 + (z - lz) ** 2)) + 0.5))
             p = g[-1] + math.floor((g[-1] - g[-2]) * d[k] / d[k - 1] + 0.5) if k >= 2 and d[k - 1] > 0 else g[-1]
             g.append(min(p, 65535) + zz(vr()))
+            if not g[-2] <= g[-1] <= 65535:
+                raise ValueError("invalid NSIM path fraction")
         u = np.zeros(n, bool)
         if h & 2:
             k, val = 0, False
             while k < n:
                 c = vr()
+                if c > n - k or (c == 0 and (val or k)):
+                    raise ValueError("invalid NSIM underground run")
                 u[k:k + c] = val
                 k, val = k + c, not val
         paths.append(np.stack([ox + np.array(X, np.float64), oz + np.array(Z, np.float64),
@@ -736,11 +747,25 @@ def _pack(tx, tz, t_snap, recs, density, flags, agent_scale, idn=None, pblk=None
             + (ublk if ublk is not None else b""))
 
 
-def decode_tile(buf: bytes) -> dict:
-    """Decode a tile message. Returns header fields and records with absolute meters and game ms."""
-    (magic, ver, flags, rsize, tx, tz, snap_ms, count, scale, *density) = HEADER.unpack_from(buf, 0)
+def read_header(buf: bytes) -> tuple:
+    """Check fixed blocks without decoding paths for tiles outside a subscription."""
+    if len(buf) < HEADER.size:
+        raise ValueError("truncated NSIM tile")
+    fields = HEADER.unpack_from(buf)
+    magic, ver, flags, rsize, _, _, snap_ms, count, scale = fields[:9]
     if magic != MAGIC or ver != VERSION or rsize != REC.itemsize:
         raise ValueError("not an NSIM v1 tile")
+    if not math.isfinite(snap_ms) or not math.isfinite(scale) or (flags & F_PATH and flags & F_DPATH):
+        raise ValueError("invalid NSIM tile header")
+    stride = rsize + (IDENT.itemsize if flags & F_IDENT else 0) + bool(flags & (F_PATH | F_DPATH))
+    if HEADER.size + count * stride > len(buf):
+        raise ValueError("truncated NSIM tile records")
+    return fields
+
+
+def decode_tile(buf: bytes) -> dict:
+    """Decode a tile message. Returns header fields and records with absolute meters and game ms."""
+    _, _, flags, _, tx, tz, snap_ms, count, scale, *density = read_header(buf)
     r = np.frombuffer(buf, REC, count, HEADER.size)
     ox, oz = tx * TILE_M, tz * TILE_M
     unit = np.where(r["flags"] & R_COARSE, 10.0, 0.1)
@@ -753,10 +778,14 @@ def decode_tile(buf: bytes) -> dict:
         o = HEADER.size + count * REC.itemsize + (count * IDENT.itemsize if flags & F_IDENT else 0)
         paths = []
         for _ in range(count):
+            if o >= len(buf):
+                raise ValueError("truncated NSIM path")
             m = buf[o]
             o += 1
             if m:
                 a = np.frombuffer(buf, PATH_WP, m, o)
+                if a["g"][0] or np.any(a["g"][1:] < a["g"][:-1]):
+                    raise ValueError("invalid NSIM path fraction")
                 o += m * PATH_WP.itemsize
                 paths.append(np.stack([ox + a["x"] * 0.1, oz + a["z"] * 0.1, a["g"] / 65535.0], 1))
             else:

@@ -70,6 +70,40 @@ def test_derived_file_deterministic(data):
     assert keys == {t for r in data["sgg"] for t in r[5]}      # and every region receives a sigungu
 
 
+def test_region_hashes_follow_the_mapping_inputs(tmp_path):
+    files = {}
+    for key, relative in build_kosis.SRC.items():
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((build_kosis.ROOT / relative).read_bytes())
+        files[key] = path
+
+    def write(key, obj):
+        files[key].write_bytes(build_kosis.dumps(obj))
+
+    base = build_kosis.build(tmp_path)
+    before = base["sources"]["inputs_sha256_16"]
+    world = json.loads(files["world"].read_bytes())
+    atlas = json.loads(files["atlas"].read_bytes())
+    world["heroLandmarks"] = []
+    atlas["mTiles"] = []
+    write("world", world)
+    write("atlas", atlas)
+    assert build_kosis.build(tmp_path) == base
+
+    atlas["regions"][0][2] += 0.01
+    write("atlas", atlas)
+    changed = build_kosis.build(tmp_path)["sources"]["inputs_sha256_16"]
+    assert changed["atlas"] != before["atlas"]
+    assert changed["world"] == before["world"]
+    world["districts"].append({"name": "test district"})
+    write("world", world)
+    assert build_kosis.build(tmp_path)["sources"]["inputs_sha256_16"]["world"] != before["world"]
+    # Statistical inputs retain whole-file provenance, including their metadata.
+    files["targets"].write_bytes(files["targets"].read_bytes() + b"\n")
+    assert build_kosis.build(tmp_path)["sources"]["inputs_sha256_16"]["targets"] != before["targets"]
+
+
 def test_region_totals_exact(K, data):
     sid = calib._sido_idx(K, data["sido"])
     tot = np.bincount(sid, weights=K.residents, minlength=17)

@@ -1,0 +1,19 @@
+{
+  "id": "goyang-kintex-2",
+  "kind": "landmark",
+  "name": "Goyang KINTEX Exhibition Center 2 (고양 킨텍스 제2전시장)",
+  "files": [
+    "models/heroes/goyang-kintex-2.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7418189,
+    37.6647334
+  ],
+  "notes": "Original procedural exhibition hall by scripts/gen-goyang-kintex.mjs. Placement from OpenStreetMap contributors (ODbL), estimated dimensions, exterior and lighting. No logos."
+}

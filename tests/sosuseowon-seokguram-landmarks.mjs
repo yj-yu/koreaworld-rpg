@@ -23,8 +23,17 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes }) {
   const entries = meta.filter(e => e.id === id);
   assert.equal(entries.length, 1, `${id}: expected single landmarks-meta entry`);
   const [asset] = entries;
-  assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length === 1);
-  assert.equal(asset.yOff, -1.5, `${id}: expected yOff=-1.5`);
+  assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length === (id === 'gyeongju-seokguram' ? 2 : 1));
+  assert.equal(asset.yOff, 0);
+  const grotto = id === 'gyeongju-seokguram';
+  const [landing, ...steps] = asset.plat;
+  assert.equal(landing.h, grotto ? .57 : .79);
+  const count = grotto ? 19 : 5;
+  assert.equal(steps.length, grotto ? count : count + 7);
+  for (let i = 0; i < count; i++) {
+    const rise = (i === 0 ? landing.h : steps[i-1].h) - steps[i].h;
+    assert.ok(Math.abs(rise - (grotto ? .22 : .17)) < .001);
+  }
 
   const manifest = JSON.parse(readFileSync(`contributions/assets/${id}.json`, 'utf8'));
   assert.equal(manifest.id, id);
@@ -41,7 +50,11 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes }) {
   const triangles = draws.reduce((sum, p) => sum + model.accessors[p.indices].count / 3, 0);
   assert.equal(draws.length, 2, `${id}: expected 2 draw calls (panel + glow)`);
   assert.ok(triangles <= maxTris && glb.length <= maxBytes, `${id}: budget exceeded (${triangles} tris, ${glb.length} bytes)`);
-  assert.equal(model.materials.filter(m => m.emissiveFactor?.some(v => v > 0)).length, 1, `${id}: expected 1 emissive material`);
+  assert.equal(model.materials.filter(m => m.emissiveFactor?.some(v => v > 0)).length, 2, `${id}: missing interior or exterior lighting`);
+
+  const surface = draws.find(p => model.materials[p.material].emissiveTexture);
+  assert.ok(surface && surface.attributes.TEXCOORD_0 != null && surface.attributes.TEXCOORD_1 != null);
+  assert.ok(model.materials[surface.material].pbrMetallicRoughness.baseColorTexture.texCoord === 1);
 
   let minY = Infinity, maxY = -Infinity;
   for (const node of model.nodes) {
@@ -50,7 +63,7 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes }) {
     minY = Math.min(minY, yAt(a.min[1]));
     maxY = Math.max(maxY, yAt(a.max[1]));
   }
-  assert.ok(minY >= -0.05 && minY <= 0.1, `${id}: base should sit at Y=0 (got ${minY})`);
+  assert.ok(Math.abs(minY - (grotto ? -4.45 : -1)) < .01, `${id}: terrain skirt mismatch (got ${minY})`);
   assert.ok(Math.abs(maxY - h) < 0.5, `${id}: model height mismatch (${maxY} vs ${h})`);
   return { id, triangles, bytes: glb.length, height: +maxY.toFixed(2) };
 }
@@ -61,8 +74,8 @@ const sosuseowon = await checkHeritage({
   enName: 'Yeongju Sosuseowon Ganghakdang Lecture Hall',
   gu: '경북 영주시',
   h: 8.2,
-  maxTris: 2000,
-  maxBytes: 80000
+  maxTris: 15000,
+  maxBytes: 1300000
 });
 const seokguram = await checkHeritage({
   id: 'gyeongju-seokguram',
@@ -70,7 +83,7 @@ const seokguram = await checkHeritage({
   enName: 'Gyeongju Seokguram Grotto Sanctuary Pavilion',
   gu: '경북 경주시',
   h: 10.6,
-  maxTris: 2000,
-  maxBytes: 80000
+  maxTris: 15000,
+  maxBytes: 1300000
 });
 console.log('[PASS] Gyeongbuk UNESCO heritage landmarks (Sosuseowon, Seokguram)', sosuseowon, seokguram);

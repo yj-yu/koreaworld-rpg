@@ -323,11 +323,11 @@ export function scaffoldContribution(args) {
   }
   const id = String(args.id || '').trim().toLowerCase();
   if (!ID_RE.test(id)) throw new Error(`--id "${id}" 형식이 올바르지 않습니다 (영문 소문자,숫자,하이픈 2~48자).`);
-  const name = String(args.name || id).trim();
-  const region = String(args.region || detectRegionAuto(lat, lon)).trim();
+  const name = String(args.name || id).trim().normalize('NFC');
+  const region = String(args.region || detectRegionAuto(lat, lon)).trim().normalize('NFC');
   const contributor = String(args.contributor || 'community').replace(/^@/, '');
 
-  const sign = args.sign ? String(args.sign).trim() : plain ? null : name.slice(0, 11);
+  const sign = args.sign ? String(args.sign).trim().normalize('NFC') : plain ? null : name.slice(0, 11);
   const doc = type === 'building'
     ? {
         type: 'building',
@@ -342,7 +342,7 @@ export function scaffoldContribution(args) {
         ...(args.accent ? { accent: args.accent.toLowerCase() } : {}),
         style: args.style || 'panel',
         detail: args.detail ? String(args.detail).split(',').filter(Boolean) : ['crown', 'band'],
-        ...(args.sign ? { sign: String(args.sign).trim() } : {}),
+        ...(args.sign ? { sign } : {}),
         contributor,
         license: args.license || 'CC0-1.0',
       }
@@ -363,7 +363,7 @@ export function scaffoldContribution(args) {
             detail: args.detail ? String(args.detail).split(',').filter(Boolean) : ['crown', 'band', 'sign'],
           },
         }),
-        ...(args.desc ? { description: String(args.desc).trim() } : {}),
+        ...(args.desc ? { description: String(args.desc).trim().normalize('NFC') } : {}),
         contributor,
         license: args.license || 'CC0-1.0',
       };
@@ -423,7 +423,7 @@ function runCli() {
         const read = file => JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, file), 'utf8'));
         const { matches, missing } = reviewPlace(doc, items, read('data/world-static.json'), read('i18n/en.json'));
         for (const m of matches) {
-          console.warn(m.sameName ? '[Same name]' : '[Nearby]', m.name, Math.round(m.meters) + ' m', m.source);
+          console.warn(m.sameName ? '[Same name]' : m.grouped ? '[Grouped landmark]' : '[Nearby]', m.name, Math.round(m.meters) + ' m', m.source);
         }
         if (missing.length) console.warn('[public/i18n/en.json]', JSON.stringify(missing));
       }

@@ -4,6 +4,8 @@
 
 국토지리정보원(NGII) 정밀도로지도를 KO-OP 로컬 3D 좌표(`x, y, z`)와 출처 메타데이터가 포함된 JSON으로 수집, 변환하는 도구입니다. 원본 및 변환 데이터는 로컬 `raw/ngii-hdmap/`에 두고 커밋하지 않습니다 (`raw/`는 `.gitignore`에 포함됨).
 
+기존 도로를 확인할 때는 [3D 타일과 조회 명령](../data/ngii/README.md#한국어)부터 사용합니다. [8종 필드와 API 안내](ROAD-SOURCES.md#한국어)는 A2 높이, B2 차선 방향, 신호와 보행 자료를 연결하는 방법을 설명합니다. 아래의 게임용 HDR1, 작업용 3D 타일, WFS 수집기의 권역 JSON은 서로 다른 형식입니다.
+
 ## 게임에 적용한 범위
 
 원본은 국토지리정보원 정밀도로지도, 브이월드 WFS, 공공누리 제1유형입니다. 원본은 외부에 보관하고 저장소에서는 [게임에 사용한 파일별 SHA-256 및 구역별 집계](../public/data/hd/sources.json)를 관리합니다. 집계는 중복 제거와 변환을 마친 후보 수입니다. 겹치는 지역은 먼저 읽은 자료에 귀속합니다. 링크와 차선 수의 단위는 원본 객체를 단순화한 선분입니다.
@@ -132,6 +134,10 @@ node scripts/fetch-vworld-hdmap.mjs --preset=korea --resume --max-requests=5000
 
 지정한 요청 수에 도달하면 현재까지 수집한 권역 JSON, `checkpoint.json`, `index.json`을 안전하게 저장한 뒤 종료 코드 `0`으로 끝납니다. 다음 날 같은 명령을 다시 실행하면 중단 지점부터 이어서 수집합니다. 고속도로 축만 별도로 빠르게 수집할 때는 `--tile=0.01`을 함께 줄 수 있습니다.
 
+권역 JSON에서 `partLengths`는 분리된 선마다 정점 수, `ringsPerPolygon`은 다중 면마다 링 개수입니다. 선 사이에 새 선분을 만들거나 두 번째 면을 첫 번째 면의 구멍으로 취급하지 마세요. `id`로 도로를 연결하고 `wfsId`로 수집 객체를 식별합니다.
+
+8개 레이어를 받으려면 `--layers=all`을 추가합니다. `--resume`은 같은 권역 경계와 타일 크기를 요구합니다. 한 응답이 요청 상한이나 1,000건에 도달하거나 예고한 총수보다 적으면 해당 타일을 미완료로 둡니다. 이때는 종료 코드 2가 우선합니다. 더 작은 `--tile`과 새 출력 위치로 다시 수집합니다. `complete`는 요청 완료 여부이며 높이나 지역 수록률을 보장하지 않습니다. 이전 변환에서 버린 객체는 원본을 다시 읽어야 복구됩니다.
+
 ### 5. Google Drive로 결과물 전달
 
 수집이 끝나면 `raw/ngii-hdmap/vworld/` 폴더에 다음 파일이 생성됩니다:
@@ -142,7 +148,7 @@ node scripts/fetch-vworld-hdmap.mjs --preset=korea --resume --max-requests=5000
 전달 절차:
 1. `.env` 파일이나 `VWORLD_API_KEY`가 폴더 안에 포함되지 않았는지 확인합니다.
 2. `raw/ngii-hdmap/vworld/` 폴더를 그대로 또는 압축(`tar -czf vworld-hdmap.tar.gz -C raw/ngii-hdmap vworld`)해서 프로젝트 공용 Google Drive 폴더에 업로드합니다.
-3. 업로드한 파일명이나 폴더 링크와 `index.json` 요약(완료된 권역 목록)을 공유하면 메인 저장소 빌드 파이프라인에서 바로 이어받아 반영할 수 있습니다.
+3. 파일명과 `index.json`의 완료 범위를 공유합니다. 권역 JSON은 조사와 대조용입니다. 아래 재현 절차에서 요구하는 원본 묶음과 구별합니다.
 
 ## 방법 B. 국토정보플랫폼 SHP 파일 직접 임포트
 
@@ -175,6 +181,8 @@ node scripts/import-ngii-hdmap.mjs
 ---
 
 # NGII Precision Road Map (HD Map) Fetch and Import Guide
+
+For existing roads start with the [3D survey and query examples](../data/ngii/README.md) and the [field and API guide](ROAD-SOURCES.md#english). The game HDR1 tiles, the offline 3D survey and regional JSON from the WFS collector each have a different format.
 
 These tools fetch or convert National Geographic Information Institute (NGII) Precision Road Map data into provenance-tagged JSON using KO-OP local 3D coordinates (`x, y, z`). Keep raw downloads and generated files locally under `raw/ngii-hdmap/` and do not commit them (`raw/` is gitignored).
 
@@ -326,6 +334,10 @@ node scripts/fetch-vworld-hdmap.mjs --preset=korea --resume --max-requests=5000
 
 When the run hits `--max-requests`, it flushes the current region JSON, updates `checkpoint.json` and `index.json`, prints the resume command, and exits with code 0. Run the same command the next day to continue from the saved checkpoint.
 
+In regional JSON, split multipart `pts` by `partLengths` and group `rings` by `ringsPerPolygon`. This keeps separate paths and interior rings intact. Use `id` for network joins and `wfsId` to identify source features.
+
+Add `--layers=all` for all eight layers. Resume with identical bounds and tile size. Pages reaching the requested limit or 1,000 records, and short pages with a higher advertised total, stay pending and cause exit code 2 even at the request budget. Choose a smaller tile in a new output location. The `complete` flag covers requests. It makes no claim about local coverage or valid elevations. Recover previously discarded features by rereading the source.
+
 ### 5. Hand off `raw/ngii-hdmap/vworld/` via Google Drive
 
 After collection finishes (or after a major milestone such as Seoul or `major-cities`), `raw/ngii-hdmap/vworld/` contains:
@@ -336,7 +348,7 @@ After collection finishes (or after a major milestone such as Seoul or `major-ci
 Handoff steps:
 1. Verify that `.env` and `VWORLD_API_KEY` are not inside `raw/ngii-hdmap/vworld/`.
 2. Upload the `raw/ngii-hdmap/vworld/` folder directly, or archive it first (`tar -czf vworld-hdmap.tar.gz -C raw/ngii-hdmap vworld`), to the shared project Google Drive folder.
-3. Share the uploaded Drive folder or archive name along with the `index.json` summary so downstream build steps can ingest the verified HD Map files.
+3. Share the archive name and the completed regions in `index.json`. Regional JSON is for inspection. The snapshot build reads a separate delivery format.
 
 ## Option B. Import NGII vector SHP files directly
 

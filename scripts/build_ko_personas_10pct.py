@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
 """
-KO-Personas-10pct Builder (Exact 10% National Synthetic Population of South Korea)
-================================================================================
-Generates 5,121,722 unique, simulation-native, zero-prose-bloat Korean agents
-(4,391,899 adults 19+ and 729,823 minors 0-18 = exact 1:10 scale of MOIS
-DT_1B04005N end-of-2024 51,217,221 residents) across 5 composable, column-extensible
-Apache Parquet modules keyed by `agent_id` (uint32):
+Build a 1:10 synthetic population from the end-of-2024 registration totals.
+Read the checked-in inputs and write five related Parquet tables.
 
   1. core_demographics.parquet   -- Exact 714-cell KOSIS spine, native joint-exact
                                     sex x KSCO-7 (DT_1ES3B32J), sex x age x LFP
@@ -23,10 +19,10 @@ Apache Parquet modules keyed by `agent_id` (uint32):
   5. health_policy_civic.parquet -- Cardiovascular/heat vulnerability, mobility impairment,
                                     non-household ties, digital literacy, civic priors.
 
-Zero U+00B7 middle dots. 100% deterministic (seed=20261214).
+Seed 20261214.
 """
+import argparse
 import gc
-import hashlib
 import json
 import math
 import time
@@ -37,18 +33,14 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-ROOT = Path("/home/antigravity/seoulworld-rpg-ralph")
-NPC4M = ROOT / "data" / "npc-4m"
-OUT = ROOT / "data" / "ko-personas-10pct"
-OUT.mkdir(parents=True, exist_ok=True)
+from ko_personas_dataset import (
+    GIVEN_NAMES, NPC4M, PROVS, ROOT, SURNAMES, finish_dataset, staged_dataset,
+)
 
+DEFAULT_OUT = ROOT / "data" / "ko-personas-10pct"
 SEED = 20261214
 
 # Province mapping between buildings.parquet prefixes and 17 standard short names
-PROVS = [
-    "서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종",
-    "경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주",
-]
 PROV_TO_ID = {p: i for i, p in enumerate(PROVS)}
 BLDG_PREFIX_TO_PROV = {
     "서울": "서울", "부산": "부산", "대구": "대구", "인천": "인천",
@@ -70,12 +62,6 @@ SEOUL_CODE_TO_GU = {
     "11740": "서울-강동구",
 }
 
-# Official KOSIS DT_1ES3B32J (2025 H2) KSCO-7 9-class shares and exact female shares
-# Reference overall shares (KOSIS Economically Active Population Survey 2025, 9 civilian classes)
-KSCO_NAMES = [
-    "0_비취업", "1_관리자", "2_전문가", "3_사무", "4_서비스",
-    "5_판매", "6_농림어업", "7_기능원", "8_장치조작", "9_단순노무",
-]
 # Official approximate KSCO-7 9-class shares (summing to 1.0 across civilian employed)
 KSCO_OVERALL_SHARE = np.array([
     0.016,  # 1_관리자
@@ -116,41 +102,6 @@ KOSIS_MARITAL_TARGET = {
     1: np.array([0.2351, 0.5690, 0.1959]),  # F: never, married, widowed/divorced
 }
 
-# 2015 Korean Census top 40 surnames (exact shares, normalized to 1.0)
-SURNAMES = [
-    ("김", 21.51), ("이", 14.70), ("박", 8.43), ("최", 4.70), ("정", 4.35),
-    ("강", 2.37), ("조", 2.13), ("윤", 2.05), ("장", 2.00), ("임", 1.66),
-    ("한", 1.56), ("오", 1.54), ("서", 1.51), ("신", 1.49), ("권", 1.42),
-    ("황", 1.40), ("안", 1.38), ("송", 1.37), ("전", 1.12), ("홍", 1.12),
-    ("유", 1.03), ("고", 0.96), ("문", 0.93), ("양", 0.93), ("손", 0.92),
-    ("배", 0.81), ("백", 0.77), ("허", 0.66), ("남", 0.56), ("심", 0.55),
-    ("노", 0.52), ("하", 0.47), ("곽", 0.42), ("성", 0.40), ("차", 0.39),
-    ("주", 0.39), ("우", 0.39), ("구", 0.38), ("민", 0.35), ("진", 0.34),
-    ("기타", 10.75),
-]
-
-# Birth-cohort x sex Korean given names (preserves >2,000x vintage decay for negative control)
-GIVEN_NAMES = {
-    "pre1950_M": ["영수", "영호", "영식", "정웅", "성호", "종수", "병철", "상철", "춘식", "만수", "광수", "영철", "동수", "재호", "기철"],
-    "pre1950_F": ["영자", "정자", "순자", "춘자", "경자", "옥자", "명자", "숙자", "영숙", "정숙", "순옥", "말순", "옥순", "분순", "복순"],
-    "1950_69_M": ["영수", "성수", "영철", "정수", "상훈", "성훈", "재훈", "진수", "현수", "승호", "경수", "창수", "병호", "동현", "태호"],
-    "1950_69_F": ["영숙", "정숙", "미숙", "경숙", "영희", "명숙", "현숙", "경희", "은숙", "미경", "선희", "정희", "혜숙", "순희", "은희"],
-    "1970_89_M": ["정훈", "성훈", "지훈", "현우", "민수", "준호", "동현", "승현", "재현", "진우", "태현", "상현", "성민", "영진", "우진"],
-    "1970_89_F": ["지영", "은영", "현정", "은정", "미영", "수진", "지현", "혜진", "은주", "선영", "유진", "지혜", "수정", "소영", "민정"],
-    "1990_07_M": ["민준", "서준", "도윤", "예준", "시우", "하준", "주원", "지호", "지후", "준우", "현준", "건우", "도현", "우진", "선우"],
-    "1990_07_F": ["서연", "서윤", "지우", "서현", "민서", "하은", "하윤", "윤서", "지유", "지민", "채원", "지윤", "수빈", "예은", "다은"],
-    "2008p_M":   ["이준", "서준", "하준", "도윤", "은우", "시우", "지호", "예준", "유준", "수호", "로한", "이안", "선우", "도현", "우주"],
-    "2008p_F":   ["서아", "이서", "아윤", "지아", "지안", "서윤", "아린", "하린", "하윤", "시하", "채아", "유주", "소율", "다인", "나윤"],
-}
-
-HOBBY_TAGS = [
-    "등산", "러닝", "헬스", "골프", "축구", "요가", "자전거", "수영",
-    "카페탐방", "맛집", "요리", "베이킹", "독서", "영화", "드라마", "웹툰",
-    "게임", "음악감상", "공연전시", "사진", "여행", "캠핑", "낚시", "반려동물",
-    "주식투자", "부동산관심", "어학공부", "자격증", "봉사활동", "종교모임", "동호회", "육아커뮤니티",
-]
-
-
 def hamilton_apportion(values: np.ndarray, total_int: int) -> np.ndarray:
     """Exact largest-remainder apportionment preserving exact sum = total_int."""
     vals = np.asarray(values, dtype=np.float64)
@@ -171,10 +122,15 @@ def write_parquet(path: Path, arrays: dict):
     print(f"  -> Wrote {path.name}: {len(next(iter(arrays.values()))):,} rows, {len(arrays)} cols, {mb:.2f} MB", flush=True)
 
 
-def build_all():
+def build_all(out=DEFAULT_OUT):
+    with staged_dataset(out) as stage:
+        _build(stage)
+
+
+def _build(out):
     t0 = time.perf_counter()
     rng = np.random.default_rng(SEED)
-    print("=== Building KO-Personas-10pct (Exact 1:10 South Korea) ===", flush=True)
+    print("=== Building KO-Personas-10pct (Synthetic 1:10 South Korea) ===", flush=True)
 
     # ------------------------------------------------------------------
     # 0. Load official reference tables
@@ -190,10 +146,10 @@ def build_all():
     kosis_f = np.array(reg["female"], dtype=np.float64)  # (17, 21)
     kosis_3d = np.stack([kosis_m, kosis_f], axis=1)      # (17, 2, 21)
     kosis_total = int(round(kosis_3d.sum()))
-    N = int(round(kosis_total / 10.0))                   # 5,121,722 exact 1:10!
+    N = int(round(kosis_total / 10.0))
 
     counts_3d = hamilton_apportion(kosis_3d.ravel(), N).reshape(17, 2, 21)
-    print(f"[1/6] KOSIS DT_1B04005N total={kosis_total:,} -> exact 1:10 N={N:,}", flush=True)
+    print(f"[1/6] KOSIS DT_1B04005N total={kosis_total:,} -> 1:10 N={N:,}", flush=True)
 
     # Expand 714 cells into agent-level arrays (sido_id, sex, age)
     sido_id = np.empty(N, dtype=np.uint8)
@@ -468,22 +424,6 @@ def build_all():
             lo, hi = gn_slices[f"{era}_{stag}"]
             given_name_id[idx] = rng.integers(lo, hi, size=len(idx), dtype=np.uint16)
 
-    write_parquet(OUT / "core_demographics.parquet", {
-        "agent_id": agent_id,
-        "sido_id": sido_id,
-        "sigungu_id": sigungu_id,
-        "sex": sex,
-        "age": age,
-        "birth_year": birth_year,
-        "marital_id": marital_id,
-        "edu_id": edu_id,
-        "lfp_status": lfp_status,
-        "ksco7_id": ksco7_id,
-        "ksic_id": ksic_id,
-        "surname_id": surname_id,
-        "given_name_id": given_name_id,
-    })
-
     # ------------------------------------------------------------------
     # 3. Spatial Grounding, Census-Matched Kinship Graph, Real Schools & Inter-Sigungu OD
     # ------------------------------------------------------------------
@@ -504,9 +444,8 @@ def build_all():
     hh_1p_pct = float(np.mean(hh_sizes_by_hh == 1) * 100.0)
     print(f"      Households: {n_households:,} (mean size {N/n_households:.3f}, 1-person {hh_1p_pct:.2f}% vs 36.1% Census, max size {int(hh_sizes_by_hh.max())})", flush=True)
 
-    # Re-write updated surname_id into core_demographics? Update surname_id cleanly on disk right now!
-    # (Only children surnames changed to match father; takes <1.5s)
-    write_parquet(OUT / "core_demographics.parquet", {
+    # Household generation finalises children's surnames. Write the core table once.
+    write_parquet(out / "core_demographics.parquet", {
         "agent_id": agent_id,
         "sido_id": sido_id,
         "sigungu_id": sigungu_id,
@@ -710,7 +649,7 @@ def build_all():
 
     print(f"      Workers: {n_emp:,} | Inter-provincial capital OD active | Worker commute p50={np.median(ckm):.2f} km, mean={np.mean(ckm):.2f} km", flush=True)
 
-    write_parquet(OUT / "spatial_kinship_od.parquet", {
+    write_parquet(out / "spatial_kinship_od.parquet", {
         "agent_id": agent_id,
         "household_id": household_id,
         "hh_role": hh_role,
@@ -809,7 +748,7 @@ def build_all():
     p_wfh = np.sqrt(wfh_sec[ksic_id[emp_idx]] * wfh_ksco[ksco7_id[emp_idx]])
     wfh_eligible[emp_idx] = (rng.random(n_emp) < p_wfh).astype(np.uint8)
 
-    write_parquet(OUT / "economy_finance.parquet", {
+    write_parquet(out / "economy_finance.parquet", {
         "agent_id": agent_id,
         "annual_wage_krw_k": (np.round(annual_wage_krw_k / 100.0) * 100).astype(np.uint32),
         "hh_disposable_krw_k": (np.round(hh_disposable_krw_k / 100.0) * 100).astype(np.uint32),
@@ -885,7 +824,7 @@ def build_all():
     hobby_mask = (np.uint32(1) << h1) | (np.uint32(1) << h2) | (np.uint32(1) << h3)
 
     # Quantize continuous psyche/behavioral float32 columns to 0.01 precision for ultra-compact ZSTD dictionary compression
-    write_parquet(OUT / "psyche_behavior.parquet", {
+    write_parquet(out / "psyche_behavior.parquet", {
         "agent_id": agent_id,
         "b5_O": np.round(b5_O, 2).astype(np.float32),
         "b5_C": np.round(b5_C, 2).astype(np.float32),
@@ -928,7 +867,7 @@ def build_all():
     civic_transit_pref = np.clip(np.round(25.0 + 20.0 * (commute_mode == 2) + 8.0 * b5_O + rng.normal(0.0, 18.0, size=N)), -100, 100).astype(np.int8)
     civic_housing_pref = np.clip(np.round(22.0 + 25.0 * (housing_tenure != 0) - 18.0 * (housing_tenure == 0) + rng.normal(0.0, 22.0, size=N)), -100, 100).astype(np.int8)
 
-    write_parquet(OUT / "health_policy_civic.parquet", {
+    write_parquet(out / "health_policy_civic.parquet", {
         "agent_id": agent_id,
         "chronic_risk_idx": np.round(chronic_risk_idx, 3).astype(np.float32),
         "mobility_impairment": mobility_impairment,
@@ -941,84 +880,17 @@ def build_all():
     })
 
     # ------------------------------------------------------------------
-    # Metadata, Dictionaries, Extension Manifest & SHA256SUMS
-    # ------------------------------------------------------------------
-    dictionaries = {
-        "schema": "ko-personas-10pct/v1",
-        "total_agents": N,
-        "adults_19plus": n_adults,
-        "minors_0_18": n_minors,
-        "total_households": n_households,
-        "scale_vs_korea": "1:10 exact (MOIS DT_1B04005N 2024-12 = 51,217,221)",
-        "provinces": PROVS,
-        "districts": [str(d) for d in uniq_dists],
-        "sex": ["남자", "여자"],
-        "marital": ["미혼", "유배우", "사별/이혼"],
-        "education": ["미취학", "초등", "중등", "고등", "전문대", "대졸", "대학원"],
-        "lfp_status": ["미성년/학생", "취업", "실업", "비경제활동"],
-        "ksco7": KSCO_NAMES,
-        "ksic16": ec["sectors"]["ids"],
-        "ksic16_kr": ec["sectors"]["short"],
-        "housing_tenure": ["자가", "전세", "월세", "공공/기타"],
-        "commute_mode": ["비통근", "도보", "대중교통", "승용차", "광역/고속철"],
-        "speech_register": ["L0_해체", "L1_해요체", "L2_하십시오체", "L3_서비스경어"],
-        "surnames": [s for s, _ in SURNAMES],
-        "given_names": gn_list,
-        "hobby_tags_32bit": HOBBY_TAGS,
-    }
-    (OUT / "dictionaries.json").write_text(json.dumps(dictionaries, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    manifest = {
-        "dataset": "KO-Personas-10pct",
-        "version": "1.0.0",
-        "license": "CC-BY-4.0",
-        "seed": SEED,
-        "scale": "Exact 10% (1:10) National Microdata Sample of South Korea (5,121,722 agents: 4,391,899 adults + 729,823 minors)",
-        "extensibility_contract": (
-            "All modules share primary key `agent_id` (uint32, 0..5121721). "
-            "New simulation domains (e.g., energy, EV adoption, epidemiology, KGSS opinions, "
-            "human play calibration posteriors) attach zero-copy by adding `ext_<domain>.parquet` "
-            "with column `agent_id` and joining via DuckDB, Polars, or PyArrow."
-        ),
-        "modules": {
-            "core_demographics.parquet": {
-                "provenance": "MEASURED (KOSIS DT_1B04005N, DT_1ES3B32J, DT_1ES3B03J, DT_1MR2060, 2023 Census on Establishments, 2015 Surname Census)",
-                "columns": ["agent_id", "sido_id", "sigungu_id", "sex", "age", "birth_year", "marital_id", "edu_id", "lfp_status", "ksco7_id", "ksic_id", "surname_id", "given_name_id"],
-            },
-            "spatial_kinship_od.parquet": {
-                "provenance": "MEASURED buildings/schools/OA-15439/capital-OD + ESTIMATED kinship & gravity",
-                "columns": ["agent_id", "household_id", "hh_role", "hh_size", "spouse_id", "mother_id", "father_id", "home_building_id", "home_lon", "home_lat", "work_sido_id", "work_sigungu_id", "work_building_id", "work_lon", "work_lat", "school_idx", "commute_km", "commute_mode"],
-            },
-            "economy_finance.parquet": {
-                "provenance": "MEASURED 2025 KEF wages / 2026 Q3 KOSIS HIES / 2026 Household Finances + ESTIMATED micro-heterogeneity",
-                "columns": ["agent_id", "annual_wage_krw_k", "hh_disposable_krw_k", "income_decile", "housing_tenure", "monthly_spend_krw_k", "mpc", "debt_to_income", "wfh_eligible"],
-            },
-            "psyche_behavior.parquet": {
-                "provenance": "CALIBRATED psyche.json (Statistics Korea QoL 2024 + meta-analytic Big Five slopes; shared latent space with PLAYER-B5) + ESTIMATED behavioral elasticities",
-                "columns": ["agent_id", "b5_O", "b5_C", "b5_E", "b5_A", "b5_N", "life_satisfaction", "loneliness_prob", "stress_prob", "social_trust", "risk_aversion", "time_discount", "prosociality", "weather_shelter_elast", "price_elasticity", "speech_register_base", "lifestyle_archetype", "hobby_mask"],
-            },
-            "health_policy_civic.parquet": {
-                "provenance": "ESTIMATED vulnerability/digital-literacy + ASSUMED civic priors (pending KGSS replacement)",
-                "columns": ["agent_id", "chronic_risk_idx", "mobility_impairment", "social_ties_cnt", "digital_literacy", "civic_tax_pref", "civic_welfare_pref", "civic_transit_pref", "civic_housing_pref"],
-            },
-        },
-        "total_columns_across_modules": 58,
-    }
-    (OUT / "extension_manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    # SHA256SUMS
-    sums = []
-    total_bytes = 0
-    for f in sorted(OUT.glob("*.parquet")):
-        h = hashlib.sha256(f.read_bytes()).hexdigest()
-        total_bytes += f.stat().st_size
-        sums.append(f"{h}  {f.name}")
-    (OUT / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
-
+    sizes, column_count = finish_dataset(
+        out, full=False, seed=SEED, total=N, adults=n_adults, households=n_households,
+        districts=uniq_dists, given_names=gn_list, sectors=ec["sectors"], represented=kosis_total,
+    )
+    total_bytes = sum(sizes.values())
     elapsed = time.perf_counter() - t0
-    print(f"\n=== DONE in {elapsed:.1f} s ===", flush=True)
-    print(f"Total 5-module Parquet size: {total_bytes / (1024*1024):.2f} MB ({total_bytes / N:.1f} B/agent for 58 structured columns!)", flush=True)
+    print(f"Built {N:,} agents in {elapsed:.1f} s, {len(sizes)} modules, {column_count} columns, "
+          f"{total_bytes / (1024*1024):.2f} MiB ({total_bytes / N:.1f} B/agent)", flush=True)
 
 
 if __name__ == "__main__":
-    build_all()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="dataset directory")
+    build_all(parser.parse_args().out)

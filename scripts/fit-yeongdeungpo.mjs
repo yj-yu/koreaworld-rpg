@@ -2,14 +2,14 @@
 // searches, roads and neighbours. Only the height word of this building changes.
 // The height previously shared by the whole mall is now the top of office A.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { landmarkPlan } from './lib/landmark-plan.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const check = process.argv.includes('--check');
-const plan = JSON.parse(execFileSync('python3', ['-B', 'scripts/blender/times_square_plan.py'], { cwd: root }));
+const plan = landmarkPlan('scripts/blender/times_square_plan.py');
 const { site, chunk, index } = plan;
 const edits = new Map();
 function file(name) {

@@ -12,7 +12,7 @@
 // nobody rides), by daytime (dayRide: none before 06:00, full 07:00 to 19:00, none after 21:00, times the regional pedestrian curve) and
 // by place: up to PARK_SHARE of the pool within reach of a park path, and the city's street level (BIKE_CITIES) on its streets. All
 // shares are ESTIMATED (no cycling counts in the repo). Riders appear and leave only out of view (ctx.unseen) or beyond 700 m.
-import { bikeRiderGeometry, rideWx, rideTemp, ridePm, RIDE_WX } from './cyclists.js';
+import { bikeRiderGeometry, bikeObstacles, bikePose, rideWx, rideTemp, ridePm, RIDE_WX } from './cyclists.js';
 export { rideWx, rideTemp, ridePm, RIDE_WX };
 import { pedDensity } from '../npc/regional-crowd.js';
 import { sunTimes } from '../lib/sun-times.js';
@@ -150,9 +150,10 @@ export function createCityCyclists(parks, ctx) {
         mesh.setMatrixAt(r.i, M.makeScale(0, 0, 0));
         continue;
       }
+      let waiting = false;
       if (r.on) {
         if (r.kind === 'park') { r.s += r.dir * r.v * dt; if (r.s < 0 || r.s > r.path.L) r.on = false; }
-        else if (shut.length && (() => { const [x, , z, yaw] = pose(r); return xingAhead(x, z, Math.sin(yaw), Math.cos(yaw), shut); })()) held++;
+        else if (shut.length && (() => { const [x, , z, yaw] = pose(r); return xingAhead(x, z, Math.sin(yaw), Math.cos(yaw), shut); })()) { held++; waiting = true; }
         else { r.s += r.v * dt; while (r.on && r.s > r.e.L) { const n = nextEdge(r.e); if (!n) r.on = false; else { r.s -= r.e.L; r.e = n; } } if (r.on && !okEdge(r.e)) r.on = false; }
         if (r.on) { const [x, , z] = pose(r), d = Math.hypot(x - px, z - pz); if (d > FAR || r.i >= want && ctx.unseen(x, z, px, pz) && d > SPAWN_MIN) r.on = false; }
       }
@@ -161,8 +162,13 @@ export function createCityCyclists(parks, ctx) {
         if (streetsNow < streetN && (cand ||= streetEdges(px, pz)).length) spawnStreet(r, px, pz, Math.floor(now), cand);
         else if (nearPark) spawnPark(r, px, pz, Math.floor(now));
       }
-      if (r.on) { const [x, y, z, yaw] = pose(r); M.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, yaw), S1); riding++; r.kind === 'park' ? park++ : street++; }
-      else M.compose(P.set(0, -9999, 0), Q.identity(), S0);
+      if (r.on) {
+        const [x, y, z, yaw] = pose(r);
+        bikePose(r, x, y, z, Math.sin(yaw), Math.cos(yaw), waiting ? 0 : r.v);
+        M.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, yaw), S1);
+        riding++;
+        r.kind === 'park' ? park++ : street++;
+      } else M.compose(P.set(0, -9999, 0), Q.identity(), S0);
       mesh.setMatrixAt(r.i, M);
     }
     mesh.instanceMatrix.needsUpdate = true;
@@ -171,7 +177,7 @@ export function createCityCyclists(parks, ctx) {
   function dispose() { if (mesh) { ctx.scene?.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null; } }
   // parked (the other pool runs): hide the empty mesh so it costs no draw call
   const rest = () => { if (mesh && !riders.some(r => r.on)) mesh.visible = false; };
-  return { update, dispose, rest, stats, riders, paths, pose };
+  return { update, dispose, rest, stats, riders, paths, pose, obs: bikeObstacles(riders) };
 }
 
 // 서울: 한강공원 자전거길(cyclists.js, bike-paths-seoul.json)과 서울 길 자전거(이 파일: 시도 몫 서울 1.83 / 2.57, 서울 그래프는

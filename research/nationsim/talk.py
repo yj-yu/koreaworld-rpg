@@ -247,8 +247,7 @@ def _ko_persona_card(kp_meta: dict | None, i: int, ctx: dict | None = None) -> d
             _KP_DICTS[key] = dicts
         aids = kp_meta.get("agent_ids")
         aid = int(aids[i]) if aids is not None else int(i)
-        con = duckdb.connect()
-        q = f"""
+        q = """
             SELECT c.age, c.sex, c.sido_id, c.sigungu_id, c.marital_id, c.edu_id,
                    c.lfp_status, c.ksco7_id, c.ksic_id, c.surname_id, c.given_name_id,
                    s.hh_role, s.hh_size, s.spouse_id, s.mother_id, s.father_id,
@@ -262,24 +261,30 @@ def _ko_persona_card(kp_meta: dict | None, i: int, ctx: dict | None = None) -> d
                    p.speech_register_base, p.lifestyle_archetype, p.hobby_mask,
                    h.chronic_risk_idx, h.mobility_impairment, h.social_ties_cnt, h.digital_literacy,
                    h.civic_tax_pref, h.civic_welfare_pref, h.civic_transit_pref, h.civic_housing_pref
-            FROM '{dpath / 'core_demographics.parquet'}' c
-            JOIN '{dpath / 'spatial_kinship_od.parquet'}' s USING (agent_id)
-            JOIN '{dpath / 'economy_finance.parquet'}' e USING (agent_id)
-            JOIN '{dpath / 'psyche_behavior.parquet'}' p USING (agent_id)
-            JOIN '{dpath / 'health_policy_civic.parquet'}' h USING (agent_id)
-            WHERE c.agent_id = {aid}
+            FROM read_parquet(?) c
+            JOIN read_parquet(?) s USING (agent_id)
+            JOIN read_parquet(?) e USING (agent_id)
+            JOIN read_parquet(?) p USING (agent_id)
+            JOIN read_parquet(?) h USING (agent_id)
+            WHERE c.agent_id = ?
             LIMIT 1
         """
-        cur = con.execute(q)
-        cols = [desc[0] for desc in cur.description]
-        row = cur.fetchone()
+        files = ["core_demographics", "spatial_kinship_od", "economy_finance", "psyche_behavior", "health_policy_civic"]
+        with duckdb.connect() as con:
+            cur = con.execute(q, [*(str(dpath / f"{name}.parquet") for name in files), aid])
+            cols = [desc[0] for desc in cur.description]
+            row = cur.fetchone()
         if not row:
             return None
         rec = dict(zip(cols, row))
 
         # Optional zero-copy narrative sidecar lookup
         sidecar_path = dpath / "ext_narrative.parquet"
-        sidecar = NarrativeSidecarStore.lookup_single(sidecar_path, aid) if sidecar_path.exists() else None
+        try:
+            sidecar = NarrativeSidecarStore.lookup_single(sidecar_path, aid)
+        except (duckdb.Error, ValueError, OSError):
+            # A damaged optional extension must not hide the base profile.
+            sidecar = None
         rec["has_narrative_sidecar"] = 1 if sidecar is not None else 0
 
         codec_bytes = PersonaCodec.encode_single(rec)
@@ -302,6 +307,7 @@ def _ko_persona_card(kp_meta: dict | None, i: int, ctx: dict | None = None) -> d
         reg_lbl = reg_raw.split("_", 1)[1] if "_" in reg_raw else reg_raw
         out_card = {
             "agent_id": aid,
+            "estimated": True,
             "name": f"{sur}{giv}",
             "age": int(rec["age"]),
             "sex": dicts["sex"][int(rec["sex"])],

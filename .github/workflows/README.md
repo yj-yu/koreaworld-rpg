@@ -21,9 +21,11 @@ GitHub Actions에서 게임 화면을 여는 검사는 최저화질과 그림자
 
 | 변경 또는 실행 방식 | 추가 검사 |
 |---|---|
-| UI, 번역, NPC 등 | 해당 기능을 검사하고 UI 관련 변경이면 한영 PC,모바일 조작도 검사 |
+| UI, 번역, NPC | 공용 UI와 번역은 PC와 모바일에서 한국어와 영어로 검사합니다. 의상, 아바타, 걸음걸이, 발 그림자 등 등록된 외형 모듈만 바꾸면 해당 Node 검사만 추가합니다. 다른 NPC 파일은 기존 UI 검사를 유지합니다. |
+| 북부 지도와 DMZ | 독립된 기능 검사와 전용 데이터는 해당 기능만 검사합니다. 공용 로더, 지도 색인, 미등록 지도 데이터는 `north-map`을 실행합니다. 야간과 수동 전체 검사는 통합 범위를 유지합니다. |
+| 도로 GeoJSON 변환 | SHP와 XLSX 변환은 기존 임시 샘플로, HD 타일 내보내기는 합성 타일 한 장으로 검사합니다. |
 | 차량 모델 생성기와 팩, 차량 관리, 지역 지형 | 각각 전조등과 외형, 택시 승하차, 고속 이동 중 해안 높이 검사 |
-| `package.json`에서 `pc:*`, `test:pc-*` 명령만 변경 | PC 호환성 검사. 함께 바뀐 파일은 각각의 브라우저 검사 규칙을 적용하고 의존성, 잠금 파일, 빌드 명령을 바꾸면 전체 UI, 렌더링, 비행 검사 유지 |
+| `package.json`의 보조 명령 | `pc:*`, `test:pc-*`는 PC 호환성을 검사합니다. `test`나 `test:*`에서 `node tests/파일명.mjs` 항목만 추가하거나 빼면 해당 검사만 선택합니다. 다른 파일은 각자 필요한 검사를 유지합니다. 의존성, 잠금 파일, 빌드 명령이나 알 수 없는 변경에는 전체 UI, 렌더링, 비행 검사를 적용합니다. |
 | 렌더러, 카메라, 셰이더 | `npm run perf -- --render-only`로 PC,모바일 그리기 비용, 카메라, 시간대,차량 교체 시 GPU 메모리 확인 |
 | 청크, 스트리밍, GPU 업로드 | `npm run perf -- --flight-only`로 세 방향의 짧은 비행 확인 |
 | 공통 엔진, 성능 검사 코드 또는 두 영역을 모두 변경 | 두 검사 각 1회 |
@@ -53,9 +55,11 @@ Game sessions in GitHub Actions use Low with shadows disabled. Desktop uses `tou
 
 | Change or mode | Coverage |
 |---|---|
-| UI, translations, NPCs and other features | Related checks plus Korean and English desktop and mobile journeys for UI changes |
+| UI, translations and NPCs | Shared UI and locale changes run Korean and English desktop and mobile checks. Listed clothing, avatar, gait and foot shadow modules select focused Node tests. Other NPC paths retain UI coverage. |
+| Northern map and DMZ | Standalone feature tests and dedicated packs select their own checks. Shared loaders, the atlas and unknown map data select `north-map`. Nightly and manual full runs keep the integration suite. |
+| Road GeoJSON exporters | SHP and XLSX use temporary survey fixtures. The HD exporter uses one synthetic tile. |
 | Vehicle generator or pack, fleet manager, regional terrain | Lamps and exterior, taxi trips, or coastline heights at speed, respectively |
-| Only `pc:*` or `test:pc-*` commands change in `package.json` | PC compatibility. Other files still select their own browser checks. Changes to dependencies, the lockfile or build scripts retain all UI, rendering and flight checks. |
+| Helper commands in `package.json` | `pc:*` and `test:pc-*` select PC compatibility. Adding or removing direct `node tests/name.mjs` entries in `test` or `test:*` selects those tests. Other paths keep their own checks. Dependency, lockfile, build or unrecognized changes retain full UI, rendering and flight checks. |
 | Renderer, camera or shaders | `npm run perf -- --render-only` checks desktop and mobile draw calls, camera and GPU memory across lighting and vehicle swaps |
 | Chunks, streaming or GPU uploads | `npm run perf -- --flight-only` checks short flights in three directions |
 | Shared engine, performance checks or changes to both areas | Both probes once each |

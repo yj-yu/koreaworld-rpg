@@ -1,3 +1,4 @@
+import { prepareLandmarkMaterial } from '../src/surface-highlights.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Box3, Scene, Raycaster, Vector3 } from 'three';
@@ -46,6 +47,19 @@ for (const [id, calls, tris, bytes, height] of [
   console.log(id, count, 'triangles', bin.length, 'bytes');
   if (id === 'gyeongju-cheomseongdae') {
     const front = y => new Raycaster(new Vector3(.1,y,6),new Vector3(0,0,-1)).intersectObject(mesh)[0]?.point.z;
+    // The long stones on courses 19 and 25 project from the side.
+    for (const course of [19,25]) {
+      const y=.47+8.05*(course-.5)/27;
+      const end=probe([3,y,.585],[-1,0,0],2)[0].point.x;
+      assert.ok(end>1.46 && end<1.69);
+    }
+    const material=mesh.children[0].material;
+    prepareLandmarkMaterial(material,undefined,null,null,id);
+    assert.ok(material.userData.receiveShadow && material.emissive.r>material.emissive.g);
+    const shader={vertexShader:'#include <begin_vertex>',fragmentShader:'#include <emissivemap_fragment>'};
+    material.onBeforeCompile(shader);
+    assert.match(shader.vertexShader,/vGranite = position/);
+    assert.match(shader.fragmentShader,/totalEmissiveRadiance \*= diffuseColor/);
     // A shaded recess, with intact stone immediately above and below it.
     assert.ok(front(4.5) > .5 && front(4.5) < 1.1);
     assert.ok(front(3.8) > 1.5 && front(5.1) > 1.4);

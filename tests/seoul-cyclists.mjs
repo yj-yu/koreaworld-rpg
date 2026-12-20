@@ -9,12 +9,28 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import * as THREE from 'three';
+import { joinBikePaths } from '../scripts/lib/join-bike-paths.mjs';
 import { createCyclists } from '../public/traffic-ext/cyclists.js';
 
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')), O = manifest.origin;
 const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 const D = JSON.parse(fs.readFileSync('public/traffic-ext/bike-paths-seoul.json', 'utf8'));
 const SP = JSON.parse(fs.readFileSync('public/data/hangang-water.json', 'utf8')).spine;
+
+// Preserve the original greedy order when several ends lie in the
+// same search radius. A closer, later piece must not take priority.
+{
+  const join = paths => joinBikePaths(paths, 1.5);
+  const a = [0, 0, 4, 0], b = [5.5, 0, 10, 0], c = [4, 0, 8, 0];
+  assert.deepEqual(join([a, b, c]), [[...a, ...b], c]);
+  assert.deepEqual(join([a, [5.6, 0, 10, 0]]), [a, [5.6, 0, 10, 0]]);
+  assert.deepEqual(join([a, [4, 0, 4, 5]]), [a, [4, 0, 4, 5]]);
+  assert.deepEqual(join([a, [8, 0, 4, 0]]), [[0, 0, 4, 0, 8, 0]]);
+  assert.deepEqual(join([[4, 0, 0, 0], c]), [[0, 0, 4, 0, 8, 0]]);
+  assert.deepEqual(join([a, [-4, 0, -.04, 0]]), [[-4, 0, -0, 0, 4, 0]]);
+  assert.deepEqual(join([a, [8, 0, 12, 0], c]), [[0, 0, 4, 0, 8, 0, 12, 0]]);
+  assert.deepEqual(a, [0, 0, 4, 0]);
+}
 
 // 0
 {
@@ -89,8 +105,17 @@ T.onTeleport(st.pos);
 const step = n => { for (let i = 0; i < n; i++) T.update(1 / 30, st.pos, null, null); };
 step(30); for (let k = 0; k < 50 && !T.stats().cyclistsSeoul; k++) { await new Promise(r => setTimeout(r, 20)); step(2); }
 step(900);
+await T.prepareAutopilot();
+function nearbyBikes() {
+  const out = new Set();
+  T.apm.X.obs(st.pos.x, st.pos.z, 725, o => {
+    if (o.ref?.kind === 'bicycle') out.add(o.ref);
+  });
+  return out;
+}
 const cs = T.stats().cyclistsSeoul;
 assert.ok(cs && cs.riding > 0, 'Seoul traffic runs the Han park riders ' + JSON.stringify(cs));
+assert.equal(nearbyBikes().size, cs.riding + cs.city.riding, 'Han park and street riders in the driving query');
 console.log(`[PASS] 3. Seoul traffic: ${cs.riding} riders near Yeouido at 17:00`);
 // 4. 서울 길 자전거: 서울 몫(1.83 / 2.57), 서울 그래프 간선, 그 밖 길(c 1, 2)의 길가
 const [GX, GZ] = toXZ(37.5665, 126.978); st.pos.set(GX, 0, GZ); T.onTeleport(st.pos); globalThis.__game.hour = 10;
@@ -98,5 +123,6 @@ step(30 * 120);
 const cc = T.stats().cyclistsSeoul.city;
 console.log('[info] City Hall 10:00 street riders', JSON.stringify(cc));
 assert.ok(cc.city === '서울' && cc.want > 0 && cc.street > 0, 'street riders in Seoul');
+assert.equal(nearbyBikes().size, cc.street + T.stats().cyclistsSeoul.riding, 'street riders after teleport');
 console.log(`[PASS] 4. Seoul street riders: ${cc.street} at City Hall 10:00 (want ${cc.want})`);
 process.exit(0);

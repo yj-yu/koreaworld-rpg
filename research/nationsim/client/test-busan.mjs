@@ -3,6 +3,7 @@
 // the regional rail legs), the feed with staticBase pointing there and pack: true serves agents around Seomyeon and
 // Haeundae, and the manifest matches the files.
 // Run: NSIM_PY=<python with numpy> node research/nationsim/client/test-busan.mjs
+import { python, hasNumpy } from '../../../scripts/lib/python.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +15,7 @@ import { decodeTile, unpackHour, start } from './nationsim-feed.js';
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '../../..');
 const dir = path.join(root, 'public/nationsim/tiles-busan');
 if (!fs.existsSync(path.join(dir, 'manifest.json'))) { console.log('skip: Busan demo not baked'); process.exit(0); }
-const PY = process.env.NSIM_PY || 'python3';
+const PY = process.env.NSIM_PY || python;
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
 assert.equal(m.area, 'busan'); assert.equal(m.layout, 'pack'); assert.equal(m.path_codec, 'delta'); assert.equal(m.detail, 'metro');
@@ -42,8 +43,8 @@ for f in sorted(glob.glob(os.path.join(sys.argv[2], "nsim_h*.bin"))):
                 sha.update(d["under"][i].astype(np.uint8).tobytes()); u += int(d["under"][i].any())
     out[h] = [sha.hexdigest(), n, u]
 print(json.dumps(out))`;
-let truth = null;
-try { truth = JSON.parse(execFileSync(PY, ['-c', py, path.join(root, 'research'), dir], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' }, maxBuffer: 1 << 26 }).toString()); } catch (e) { console.warn('python with numpy not available (NSIM_PY): JS = Python check skipped', e.message.split('\n')[0]); }
+const truth = hasNumpy(PY) ? JSON.parse(execFileSync(PY, ['-c', py, path.join(root, 'research'), dir], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' }, maxBuffer: 1 << 26 }).toString()) : null;
+if (!truth) console.warn('Python or NumPy unavailable (NSIM_PY): reference comparison skipped');
 let trips = 0, rail = 0;
 for (let h = 0; h < 24; h++) {
   const tiles = [...unpackHour(ab(fs.readFileSync(path.join(dir, `nsim_h${h}.bin`)))).values()].map(decodeTile);

@@ -1,0 +1,14 @@
+{
+  "id": "daejeon-expo-tower",
+  "kind": "landmark",
+  "name": "Daejeon Expo Tower (대전 엑스포 타워)",
+  "files": ["models/heroes/daejeon-expo-tower.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.38332, 36.37497],
+  "notes": "Original exterior generated with Blender by scripts/blender/gen_hero_daejeon_expo_tower.py. Anchor from OpenStreetMap contributors (way 923326998, ODbL). HanmiGlobal project 121 gives the 193 m height and 43 floors above ground. The shifted wings, curved corners, glazing, recessed door group, roof screen and night illumination are approximations (est: 1, approxFacade, approxDims). The closed tower faces +Z at the river. Its plinth extends 2 m below the ground datum. The adjoining mall is a separate building."
+}

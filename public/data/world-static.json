@@ -33472,45 +33472,117 @@
       "id": "iksan-mireuksa-pagoda",
       "name": "익산 미륵사지 석탑",
       "gu": "전북 익산시",
-      "lat": 36.01194,
-      "lon": 127.03103,
+      "lat": 36.01240192,
+      "lon": 127.030571011,
       "h": 14.5,
-      "exclusionRadius": 18,
+      "exclusionRadius": 16,
       "kr": 1,
-      "est": 1
+      "est": 1,
+      "exclusionOutline": [
+        [
+          -5.6472,
+          -10.4512
+        ],
+        [
+          10.4512,
+          -5.6472
+        ],
+        [
+          5.6472,
+          10.4512
+        ],
+        [
+          -10.4512,
+          5.6472
+        ]
+      ]
     },
     {
       "id": "gongju-gongsanseong-geumseoru",
       "name": "공주 공산성 금서루",
       "gu": "충남 공주시",
-      "lat": 36.46282,
-      "lon": 127.12572,
-      "h": 12.5,
-      "exclusionRadius": 18,
+      "lat": 36.462830816,
+      "lon": 127.125725667,
+      "h": 12.92,
+      "exclusionRadius": 21,
       "kr": 1,
-      "est": 1
+      "est": 1,
+      "exclusionOutline": [
+        [
+          9.359,
+          -17.0602
+        ],
+        [
+          -1.296,
+          19.4155
+        ],
+        [
+          -9.359,
+          17.0602
+        ],
+        [
+          1.296,
+          -19.4155
+        ]
+      ]
     },
     {
       "id": "yeongju-buseoksa-muryangsujeon",
       "name": "영주 부석사 무량수전",
       "gu": "경북 영주시",
-      "lat": 36.9987,
-      "lon": 128.68755,
-      "h": 11.2,
+      "lat": 36.998955969,
+      "lon": 128.687488832,
+      "h": 11.5,
       "exclusionRadius": 15,
       "kr": 1,
-      "est": 1
+      "est": 1,
+      "exclusionOutline": [
+        [
+          -10.8699,
+          -11.2554
+        ],
+        [
+          14.2694,
+          -6.4206
+        ],
+        [
+          10.8699,
+          11.2554
+        ],
+        [
+          -14.2694,
+          6.4206
+        ]
+      ]
     },
     {
       "id": "hapcheon-haeinsa-janggyeong",
       "name": "합천 해인사 장경판전",
       "gu": "경남 합천군",
-      "lat": 35.80212,
-      "lon": 128.09815,
-      "h": 8.5,
-      "exclusionRadius": 24,
+      "lat": 35.801592735,
+      "lon": 128.098719487,
+      "h": 14.79,
+      "exclusionRadius": 38,
       "kr": 1,
-      "est": 1
+      "est": 1,
+      "exclusionOutline": [
+        [
+          -2.0702,
+          -38.0225
+        ],
+        [
+          33.9223,
+          17.2996
+        ],
+        [
+          -0.8636,
+          39.9312
+        ],
+        [
+          -36.8561,
+          -15.3909
+        ]
+      ]
     },
     {
       "id": "gangneung-ojukheon",
@@ -33560,12 +33632,30 @@
       "id": "andong-bongjeongsa-geungnakjeon",
       "name": "안동 봉정사 극락전",
       "gu": "경북 안동시",
-      "lat": 36.65341,
-      "lon": 128.66305,
-      "h": 7.6,
+      "lat": 36.65351365,
+      "lon": 128.662429515,
+      "h": 8.13,
       "exclusionRadius": 12,
       "kr": 1,
-      "est": 1
+      "est": 1,
+      "exclusionOutline": [
+        [
+          -6.41,
+          -5.4456
+        ],
+        [
+          7.1518,
+          -4.4266
+        ],
+        [
+          6.4062,
+          5.4955
+        ],
+        [
+          -7.1555,
+          4.4764
+        ]
+      ]
     },
     {
       "id": "yangyang-naksansa-uisangdae",
@@ -33714,12 +33804,30 @@
       "id": "yangsan-tongdosa-daeungjeon",
       "name": "양산 통도사 대웅전",
       "gu": "경남 양산시",
-      "lat": 35.48798,
-      "lon": 129.06378,
-      "h": 11.8,
-      "exclusionRadius": 16,
+      "lat": 35.487943948,
+      "lon": 129.063692169,
+      "h": 11.78,
+      "exclusionRadius": 47,
       "kr": 1,
-      "est": 1
+      "est": 1,
+      "exclusionOutline": [
+        [
+          -8.8374,
+          -46.0603
+        ],
+        [
+          21.6394,
+          -41.6099
+        ],
+        [
+          13.49,
+          14.1982
+        ],
+        [
+          -16.9867,
+          9.7478
+        ]
+      ]
     },
     {
       "id": "suncheon-songgwangsa-daeungbojeon",
@@ -41441,7 +41549,7 @@
       "gu": "울산 울주군",
       "lat": 35.60419,
       "lon": 129.17682,
-      "h": 9.1,
+      "h": 9.3,
       "exclusionRadius": 28,
       "kr": 1,
       "est": 1
@@ -41450,12 +41558,46 @@
       "id": "gongju-magoksa-daegwangbojeon",
       "name": "공주 마곡사 대광보전과 태화산 사찰숲",
       "gu": "충남 공주시",
-      "lat": 36.55958,
-      "lon": 127.01222,
-      "h": 11.2,
-      "exclusionRadius": 26,
+      "lat": 36.559205958,
+      "lon": 127.012129335,
+      "h": 19.3,
+      "exclusionRadius": 41,
       "kr": 1,
-      "est": 1
+      "est": 1,
+      "exclusionOutline": [
+        [
+          -11.6962,
+          -38.7711
+        ],
+        [
+          16.2534,
+          -37.0921
+        ],
+        [
+          14.8743,
+          -14.1335
+        ],
+        [
+          10.8815,
+          -14.3734
+        ],
+        [
+          11.4807,
+          9.0046
+        ],
+        [
+          -12.4761,
+          7.5655
+        ],
+        [
+          -11.0789,
+          -15.6926
+        ],
+        [
+          -13.0753,
+          -15.8125
+        ]
+      ]
     },
     {
       "id": "gyeongju-daereungwon-cheonmachong",
@@ -42528,10 +42670,10 @@
       "id": "ancient-ulsan-cheonjeonri",
       "name": "울산 천전리 명문과 암각화",
       "gu": "울산 울주군",
-      "lat": 35.614346,
-      "lon": 129.175091,
-      "h": 7.59,
-      "exclusionRadius": 25,
+      "lat": 35.61444,
+      "lon": 129.17417,
+      "h": 3.76,
+      "exclusionRadius": 9,
       "kr": 1,
       "est": 1
     },
@@ -42677,6 +42819,916 @@
       "exclusionRadius": 24,
       "kr": 1,
       "est": 1
+    },
+    {
+      "id": "jeju-dream-tower",
+      "name": "제주 드림타워",
+      "gu": "제주 제주시",
+      "lat": 33.4852623,
+      "lon": 126.4814595,
+      "h": 169,
+      "exclusionRadius": 100,
+      "exclusionOutline": [
+        [
+          11,
+          -79
+        ],
+        [
+          0,
+          -56
+        ],
+        [
+          -47,
+          -56
+        ],
+        [
+          -55,
+          -53
+        ],
+        [
+          -63,
+          -46
+        ],
+        [
+          -68,
+          -36
+        ],
+        [
+          -70,
+          -24
+        ],
+        [
+          -47,
+          43
+        ],
+        [
+          -32,
+          46
+        ],
+        [
+          -36,
+          60
+        ],
+        [
+          3,
+          65
+        ],
+        [
+          4,
+          56
+        ],
+        [
+          43,
+          39
+        ],
+        [
+          35,
+          26
+        ],
+        [
+          52,
+          -4
+        ],
+        [
+          52,
+          -78
+        ]
+      ],
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "daejeon-expo-tower",
+      "name": "대전 엑스포 타워",
+      "gu": "대전 유성구",
+      "lat": 36.37497,
+      "lon": 127.38332,
+      "h": 193,
+      "exclusionRadius": 31,
+      "exclusionOutline": [
+        [
+          -22,
+          14
+        ],
+        [
+          -21,
+          17
+        ],
+        [
+          -18,
+          18
+        ],
+        [
+          0,
+          18
+        ],
+        [
+          0,
+          16
+        ],
+        [
+          21,
+          16
+        ],
+        [
+          22,
+          15
+        ],
+        [
+          22,
+          -14
+        ],
+        [
+          21,
+          -17
+        ],
+        [
+          18,
+          -18
+        ],
+        [
+          0,
+          -18
+        ],
+        [
+          0,
+          -16
+        ],
+        [
+          -21,
+          -16
+        ],
+        [
+          -22,
+          -15
+        ]
+      ],
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "daegu-the-arc",
+      "name": "대구 디아크 문화관",
+      "gu": "대구 달성군",
+      "lat": 35.8388117,
+      "lon": 128.4680497,
+      "h": 19.8,
+      "exclusionRadius": 39,
+      "exclusionOutline": [
+        [
+          -4,
+          -35
+        ],
+        [
+          4,
+          -33
+        ],
+        [
+          12,
+          -24
+        ],
+        [
+          16,
+          -10
+        ],
+        [
+          16,
+          1
+        ],
+        [
+          13,
+          15
+        ],
+        [
+          5,
+          28
+        ],
+        [
+          -4,
+          35
+        ],
+        [
+          -10,
+          34
+        ],
+        [
+          -14,
+          28
+        ],
+        [
+          -16,
+          16
+        ],
+        [
+          -16,
+          -9
+        ],
+        [
+          -12,
+          -26
+        ]
+      ],
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "yeosu-sky-tower",
+      "name": "여수엑스포 스카이타워",
+      "gu": "전남 여수시",
+      "lat": 34.752722,
+      "lon": 127.750066,
+      "h": 67,
+      "exclusionRadius": 25,
+      "exclusionOutline": [
+        [
+          -9.17,
+          -19.41
+        ],
+        [
+          18,
+          1.03
+        ],
+        [
+          18.79,
+          6.63
+        ],
+        [
+          8.57,
+          20.21
+        ],
+        [
+          -21.8,
+          -2.63
+        ]
+      ],
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "busan-maritime-museum",
+      "excludeYards": true,
+      "name": "부산 국립해양박물관",
+      "gu": "부산 영도구",
+      "lat": 35.0785415,
+      "lon": 129.0802043,
+      "h": 34.9,
+      "exclusionRadius": 115,
+      "exclusionOutline": [
+        [
+          -79.5732,
+          -17.9195
+        ],
+        [
+          -57.0765,
+          -52.4144
+        ],
+        [
+          -23.473,
+          -70.1571
+        ],
+        [
+          -34.0422,
+          -103.0249
+        ],
+        [
+          -18.1247,
+          -111.4293
+        ],
+        [
+          -2.6176,
+          -77.7763
+        ],
+        [
+          6.275,
+          -80.2099
+        ],
+        [
+          69.7751,
+          40.0554
+        ],
+        [
+          -21.3081,
+          88.1474
+        ],
+        [
+          -26.4442,
+          78.4201
+        ],
+        [
+          -48.9975,
+          69.9732
+        ],
+        [
+          -81.2144,
+          8.9563
+        ],
+        [
+          -76.4038,
+          -16.2004
+        ]
+      ],
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "cheongju-culture-factory",
+      "excludeYards": true,
+      "name": "청주 문화제조창 본관",
+      "gu": "충북 청주시",
+      "lat": 36.6562702,
+      "lon": 127.4907645,
+      "h": 33,
+      "exclusionRadius": 96,
+      "exclusionOutline": [
+        [
+          48.5022,
+          72.0246
+        ],
+        [
+          12.6408,
+          75.1812
+        ],
+        [
+          13.5177,
+          85.1427
+        ],
+        [
+          2.56,
+          86.1072
+        ],
+        [
+          0.8941,
+          67.1804
+        ],
+        [
+          -5.0828,
+          67.7065
+        ],
+        [
+          -10.8699,
+          1.9607
+        ],
+        [
+          -16.8468,
+          2.4868
+        ],
+        [
+          -18.2936,
+          -13.9497
+        ],
+        [
+          -12.4483,
+          -15.97
+        ],
+        [
+          -43.3289,
+          -13.2518
+        ],
+        [
+          -48.8529,
+          -76.0092
+        ],
+        [
+          33.7397,
+          -84.283
+        ]
+      ],
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "iksan-mireuksa-east-pagoda",
+      "name": "익산 미륵사지 동원 구층석탑",
+      "gu": "전북 익산시",
+      "lat": 36.012084209,
+      "lon": 127.031789315,
+      "h": 27.8,
+      "exclusionRadius": 16,
+      "kr": 1,
+      "est": 1,
+      "exclusionOutline": [
+        [
+          -5.6472,
+          -10.4512
+        ],
+        [
+          10.4512,
+          -5.6472
+        ],
+        [
+          5.6472,
+          10.4512
+        ],
+        [
+          -10.4512,
+          5.6472
+        ]
+      ]
+    },
+    {
+      "id": "goyang-kintex-1",
+      "name": "고양 킨텍스 제1전시장",
+      "gu": "경기 고양시",
+      "lat": 37.6691318,
+      "lon": 126.7457062,
+      "h": 33.36,
+      "exclusionRadius": 110,
+      "exclusionPoly": [
+        [
+          37.6684973,
+          126.7436882
+        ],
+        [
+          37.6707878,
+          126.7456128
+        ],
+        [
+          37.6698234,
+          126.7477132
+        ],
+        [
+          37.6672805,
+          126.7463382
+        ],
+        [
+          37.6675027,
+          126.7451516
+        ]
+      ],
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "goyang-kintex-2",
+      "name": "고양 킨텍스 제2전시장",
+      "gu": "경기 고양시",
+      "lat": 37.6647334,
+      "lon": 126.7418189,
+      "h": 68,
+      "exclusionRadius": 110,
+      "exclusionPoly": [
+        [
+          37.6664915,
+          126.7406873
+        ],
+        [
+          37.6654009,
+          126.7430625
+        ],
+        [
+          37.6661088,
+          126.7436287
+        ],
+        [
+          37.66555,
+          126.7448458
+        ],
+        [
+          37.6628559,
+          126.7429161
+        ],
+        [
+          37.6634417,
+          126.7416402
+        ],
+        [
+          37.6641989,
+          126.7421898
+        ],
+        [
+          37.6647036,
+          126.7410906
+        ],
+        [
+          37.6639465,
+          126.7405409
+        ],
+        [
+          37.6645323,
+          126.739265
+        ]
+      ],
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "seoul-wongaksa",
+      "name": "서울 원각사지 십층석탑",
+      "gu": "종로구",
+      "lat": 37.57167,
+      "lon": 126.98833,
+      "h": 15,
+      "exclusionRadius": 6.6,
+      "est": 1
+    },
+    {
+      "id": "gyeongju-hwangboksa-pagoda",
+      "name": "경주 황복사지 삼층석탑",
+      "gu": "경북 경주시",
+      "lat": 35.831975,
+      "lon": 129.242335,
+      "h": 7.84,
+      "exclusionRadius": 4.15,
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "gyeongju-jeonghyesa-pagoda",
+      "name": "경주 정혜사지 십삼층석탑",
+      "gu": "경북 경주시",
+      "lat": 36.01917,
+      "lon": 129.15778,
+      "h": 5.9,
+      "exclusionRadius": 3.4,
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "namwon-baekjangam-pagoda",
+      "name": "남원 실상사 백장암 삼층석탑",
+      "gu": "전북 남원시",
+      "lat": 35.442937,
+      "lon": 127.620049,
+      "h": 5.42,
+      "exclusionRadius": 2.25,
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "jeongseon-sumanotap",
+      "name": "정선 정암사 수마노탑",
+      "gu": "강원 정선군",
+      "lat": 37.15722,
+      "lon": 128.90228,
+      "h": 9,
+      "exclusionRadius": 3.05,
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "gangneung-imyeonggwan-gate",
+      "name": "강릉 임영관 삼문",
+      "gu": "강원 강릉시",
+      "lat": 37.7529334,
+      "lon": 128.8919027,
+      "h": 7.01,
+      "exclusionRadius": 11,
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "gangjin-muwisa-geungnakbojeon",
+      "name": "강진 무위사 극락보전",
+      "gu": "전남 강진군",
+      "lat": 34.7388073,
+      "lon": 126.6867412,
+      "h": 8.55,
+      "exclusionRadius": 11,
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "suwon-worldcup-stadium",
+      "name": "수원 월드컵경기장",
+      "gu": "경기 수원시",
+      "lat": 37.286466,
+      "lon": 127.036865,
+      "h": 51.2,
+      "exclusionRadius": 112,
+      "exclusionOutline": [
+        [
+          93.3,
+          -11.44
+        ],
+        [
+          97.96,
+          55.95
+        ],
+        [
+          89.82,
+          80.8
+        ],
+        [
+          70.92,
+          95.97
+        ],
+        [
+          13.14,
+          107.2
+        ],
+        [
+          -45.63,
+          110.26
+        ],
+        [
+          -67.64,
+          100.11
+        ],
+        [
+          -81.54,
+          77.96
+        ],
+        [
+          -93.3,
+          11.44
+        ],
+        [
+          -97.96,
+          -55.95
+        ],
+        [
+          -89.82,
+          -80.8
+        ],
+        [
+          -70.92,
+          -95.97
+        ],
+        [
+          -13.14,
+          -107.2
+        ],
+        [
+          45.63,
+          -110.26
+        ],
+        [
+          67.64,
+          -100.11
+        ],
+        [
+          81.54,
+          -77.96
+        ]
+      ],
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "gwangju-worldcup-stadium",
+      "name": "광주 월드컵경기장",
+      "gu": "광주 서구",
+      "lat": 35.13371,
+      "lon": 126.87496,
+      "h": 61,
+      "exclusionRadius": 112,
+      "exclusionOutline": [
+        [
+          110,
+          0
+        ],
+        [
+          103,
+          60.83
+        ],
+        [
+          82.5,
+          101.25
+        ],
+        [
+          49.56,
+          126.41
+        ],
+        [
+          0,
+          135
+        ],
+        [
+          -49.56,
+          126.41
+        ],
+        [
+          -82.5,
+          101.25
+        ],
+        [
+          -103,
+          60.83
+        ],
+        [
+          -110,
+          0
+        ],
+        [
+          -103,
+          -60.83
+        ],
+        [
+          -82.5,
+          -101.25
+        ],
+        [
+          -49.56,
+          -126.41
+        ],
+        [
+          0,
+          -135
+        ],
+        [
+          49.56,
+          -126.41
+        ],
+        [
+          82.5,
+          -101.25
+        ],
+        [
+          103,
+          -60.83
+        ]
+      ],
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "bulguksa-court",
+      "name": "불국사 다보탑과 석가탑",
+      "gu": "경북 경주시",
+      "lat": 35.789992288,
+      "lon": 129.332096341,
+      "h": 12.39,
+      "exclusionRadius": 20,
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "gangneung-skybay",
+      "name": "강릉 스카이베이호텔 경포",
+      "gu": "강원 강릉시",
+      "lat": 37.804282785,
+      "lon": 128.9077377,
+      "h": 91.64,
+      "exclusionRadius": 64,
+      "exclusionOutline": [
+        [
+          -35.1872,
+          -50.6346
+        ],
+        [
+          -16.8563,
+          -48.6401
+        ],
+        [
+          48.1628,
+          20.624
+        ],
+        [
+          48.2216,
+          41.1422
+        ],
+        [
+          36.5561,
+          52.0927
+        ],
+        [
+          20.3231,
+          50.8721
+        ],
+        [
+          -48.8025,
+          -22.7666
+        ],
+        [
+          -50.4983,
+          -36.2619
+        ]
+      ],
+      "kr": 1,
+      "est": 1,
+      "excludeYards": true
+    },
+    {
+      "id": "busan-nurimaru",
+      "name": "부산 누리마루 APEC하우스",
+      "gu": "부산 해운대구",
+      "lat": 35.152349482,
+      "lon": 129.151364606,
+      "h": 24.6,
+      "exclusionRadius": 40,
+      "exclusionOutline": [
+        [
+          13.3626,
+          -33.9623
+        ],
+        [
+          23.6551,
+          -27.7927
+        ],
+        [
+          17.4855,
+          -17.5002
+        ],
+        [
+          24.5202,
+          -9.7857
+        ],
+        [
+          27.2688,
+          1.1891
+        ],
+        [
+          25.3852,
+          8.2213
+        ],
+        [
+          19.2156,
+          18.5138
+        ],
+        [
+          12.5294,
+          23.833
+        ],
+        [
+          3.4406,
+          25.3803
+        ],
+        [
+          -6.3353,
+          24.184
+        ],
+        [
+          -9.079,
+          24.8711
+        ],
+        [
+          -13.1921,
+          31.7328
+        ],
+        [
+          -21.7692,
+          26.5914
+        ],
+        [
+          -17.6561,
+          19.7297
+        ],
+        [
+          -18.3432,
+          16.9861
+        ],
+        [
+          -24.0061,
+          8.928
+        ],
+        [
+          -26.9252,
+          0.1828
+        ],
+        [
+          -25.3852,
+          -8.2213
+        ],
+        [
+          -19.2156,
+          -18.5138
+        ],
+        [
+          -13.9012,
+          -23.4895
+        ],
+        [
+          -2.9265,
+          -26.2381
+        ],
+        [
+          7.193,
+          -23.6698
+        ]
+      ],
+      "kr": 1,
+      "est": 1,
+      "excludeYards": true
+    },
+    {
+      "id": "gyeongju-jungdo-tower",
+      "name": "경주 황룡원 중도타워",
+      "gu": "경북 경주시",
+      "lat": 35.836155701,
+      "lon": 129.290691045,
+      "h": 68,
+      "exclusionRadius": 26,
+      "exclusionOutline": [
+        [
+          -4.8508,
+          -25.719
+        ],
+        [
+          25.1331,
+          -4.0405
+        ],
+        [
+          3.4545,
+          25.9435
+        ],
+        [
+          -26.5294,
+          4.2649
+        ]
+      ],
+      "kr": 1,
+      "est": 1,
+      "excludeYards": true
     }
   ],
   "photoSpots": [
@@ -43484,15 +44536,15 @@
     "jeju-gwandeokjeong": 11,
     "gyeongju-bunhwangsa-pagoda": 62.02,
     "gyeongju-donggung-wolji": 55.17,
-    "iksan-mireuksa-pagoda": 38,
-    "gongju-gongsanseong-geumseoru": 54,
-    "yeongju-buseoksa-muryangsujeon": 490.48,
-    "hapcheon-haeinsa-janggyeong": 653.03,
+    "iksan-mireuksa-pagoda": 51.27,
+    "gongju-gongsanseong-geumseoru": 63.09,
+    "yeongju-buseoksa-muryangsujeon": 493.38,
+    "hapcheon-haeinsa-janggyeong": 653.37,
     "gangneung-ojukheon": 14,
     "yeosu-jinnamgwan": 31.48,
     "gurye-hwaeomsa-gakhwangjeon": 263.95,
     "miryang-yeongnamnu": 5.46,
-    "andong-bongjeongsa-geungnakjeon": 301.12,
+    "andong-bongjeongsa-geungnakjeon": 303.15,
     "yangyang-naksansa-uisangdae": 7.71,
     "yesan-sudeoksa-daeungjeon": 162.64,
     "jeju-samseonghyeol": 58.45,
@@ -43506,7 +44558,7 @@
     "gimje-geumsansa-mireukjeon": 136.21,
     "yeoju-yeongneung-jeongjagak": 73.59,
     "gangjin-dasanchodang": 84.48,
-    "yangsan-tongdosa-daeungjeon": 169.42,
+    "yangsan-tongdosa-daeungjeon": 169.24,
     "suncheon-songgwangsa-daeungbojeon": 221.66,
     "youngpoong-jonggak": 40.9,
     "donga-media-center": 39.23,
@@ -44184,7 +45236,7 @@
     "buyeo-naseong-east-gate": 32.88,
     "hwasun-dolmen-park": 77.7,
     "ulsan-bangudae-petroglyphs": 61.04,
-    "gongju-magoksa-daegwangbojeon": 121.48,
+    "gongju-magoksa-daegwangbojeon": 116.67,
     "gyeongju-daereungwon-cheonmachong": 45.27,
     "gyeongju-hwangryongsa-site": 58.96,
     "gyeongju-poseokjeong": 49.32,
@@ -44282,7 +45334,7 @@
     "ancient-yeoncheon-jeongokri": 52.85,
     "ancient-gongju-seokjangri": 18.69,
     "ancient-buyeo-songgukri": 23.11,
-    "ancient-ulsan-cheonjeonri": 69.35,
+    "ancient-ulsan-cheonjeonri": 75.61,
     "ancient-jeju-hangpaduri": 167.86,
     "ancient-jeju-gosanri-neolithic": 15.29,
     "ancient-naju-bannam-tumuli": 20.04,
@@ -44360,7 +45412,29 @@
     "seoul-arts-opera": 75.66,
     "hangaram-design-museum": 62.69,
     "hangaram-art-museum": 55.86,
-    "hapjeong-mecenat-court": 20.377
+    "hapjeong-mecenat-court": 20.377,
+    "jeju-dream-tower": 57.13,
+    "daejeon-expo-tower": 44.91,
+    "daegu-the-arc": 15.76,
+    "yeosu-sky-tower": 8.78,
+    "busan-maritime-museum": 2.9,
+    "cheongju-culture-factory": 53,
+    "goyang-kintex-1": 9,
+    "goyang-kintex-2": 11.99,
+    "seoul-wongaksa": 35.74,
+    "gyeongju-hwangboksa-pagoda": 70.87,
+    "gyeongju-jeonghyesa-pagoda": 95.07,
+    "namwon-baekjangam-pagoda": 565.75,
+    "jeongseon-sumanotap": 1127.82,
+    "gangneung-imyeonggwan-gate": 21.72,
+    "gangjin-muwisa-geungnakbojeon": 157.23,
+    "suwon-worldcup-stadium": 67.04,
+    "gwangju-worldcup-stadium": 52.46,
+    "bulguksa-court": 246.18,
+    "iksan-mireuksa-east-pagoda": 49,
+    "gangneung-skybay": 4.21,
+    "busan-nurimaru": 11.52,
+    "gyeongju-jungdo-tower": 112.6
   },
   "jumpSpots": [
     [

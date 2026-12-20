@@ -1,4 +1,5 @@
 // node tests/music-focus.mjs. Real mobile phone and player, deterministic media events without a codec.
+import { python } from '../scripts/lib/python.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -8,7 +9,7 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 let driver;
 try { driver = require.resolve('playwright'); } catch {
-  driver = execFileSync(process.env.PYTHON || 'python3', ['-c',
+  driver = execFileSync(python, ['-c',
     "import pathlib, playwright; print(pathlib.Path(playwright.__file__).parent / 'driver' / 'package')"
   ], { encoding:'utf8' }).trim();
 }

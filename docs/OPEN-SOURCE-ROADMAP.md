@@ -36,5 +36,5 @@
 - 거리 생활(2026-12): 버스정류장 쉘터(`public/korea/bs_*.json`, `public/props-ext/korea-stops.js`)와 지상 철도(`rw_*.json`, `public/props-ext/railways.js`)는 이미 서울 밖에도 섭니다. `cp_*.bin`은 시민 시뮬레이션용 생활 수용력 추정 타일이라 거리 소품과 상관없습니다. 교차로 횡단보도 판은 워커가 도로 모양만으로 그려 서울 밖도 같습니다.
 - AI 차량과 신호(`src/traffic/index.js` refreshRegional): 서울 그래프에서 1.5 km 넘게 떨어지면 근경 청크 도로(c 0~4, 주소 도로 + OSM 골목)로 서울과 같은 규칙의 그래프를 만들어 붙입니다. 일방은 OSM 표시(워커 roadSegs `o`)와 나란한 짝 선 추정. 신호는 실제 자료가 없어 간선(c 1, 2)과 c 3 이하 길이 엇갈리는 교차로에만 추정으로 둡니다(`est`). 900 m 움직이거나 도로가 15 % 넘게 늘면 다시 만들고, 옛 간선 위 차는 끝에서 가까운 새 간선으로 넘어갑니다. 서울 노선 버스는 서울 밖에 띄우지 않습니다.
 - 가로수: 서울시 가로수 격자는 서울 청크에서만 쓰고, 서울 밖은 건물 25동 넘는 청크의 간선(c 1~3) 양쪽에 같은 GLB 수목 풀로 추정 배치합니다(들판 국도는 비움).
-- 아직 없음: 길 중간 횡단보도(xw), 실제 신호 위치, 버스 전용차로 표시, 지방 버스 노선. OSM 벡터 타일에는 신호,횡단보도 점이 없어 지금 받는 자료로는 채울 수 없습니다.
+- 길 중간 횡단보도(xw)는 OSM highway=crossing 점을 기존 지역 도로 중심선에 맞춘 추정 위치로 사용합니다. 서울은 `data/seoul-crossings.bin`, 서울 밖은 `public/korea/xw_*.bin`을 지역 청크 요청 시 지연 로드합니다. 길 중간 표식은 누락된 OSM 기록에 대해 보증하지 않습니다. 실제 신호 위치, 버스 전용차로 표시, 지방 버스 노선은 아직 없습니다.
 - 확인: `node tests/korea-regional-streets.mjs`, `node tests/korea-street-life.mjs`, `node tests/korea-overture-buildings.mjs`

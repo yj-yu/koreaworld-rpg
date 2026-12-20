@@ -1,3 +1,4 @@
+import { SEEKING, UNEMPLOYED } from '../lib/kr-occupation.js';
 import { stepWalkPhase } from './core.js';
 
 // Follow the steering direction without sliding backwards through tight turns.
@@ -190,7 +191,7 @@ if(aFade.w!=0. && b>=upper && b<upper+3){
 // restart a gesture every frame. Never extend a wait to finish a pose.
 // 직업 묶음 (시민 occupation 자유 문장): 책상 일, 몸 쓰는 일, 손님 맞는 일, 구직
 const JOB = [[/사무|비서|상담|프로그래머|전문가|변호사|컨설턴트|설계사|관리자|관제|연구원/, 'desk'], [/건설|청소|경비|포장|정비|조작원|운전원|설치|배달/, 'manual'], [/판매|서비스|영업|바텐더|모집인|접수/, 'serve']];
-const jobOf = o => !o ? '' : /구직|무직/.test(o) ? 'idle' : JOB.find(([r]) => r.test(o))?.[1] || '';
+const jobOf = o => !o ? '' : (SEEKING.test(o) || UNEMPLOYED.test(o)) ? 'idle' : JOB.find(([r]) => r.test(o))?.[1] || '';
 export function idleCue(a, dt, busy, wet, hour, tempC) {
   if (busy || a.xg || a.sit || !(a.wt > 0)) {
     a.restIn = 0;
