@@ -594,7 +594,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
   const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
   let kov = null, atlas = null, horizon = null, mvtTpl = null, tplP = null, gHex = 0, sCtx = null;
   let hanokXZ = [], roadR = [], poiR = [], luR = [], urls = ['', ''], roofP = [[1, 2, 6, 8, 9, 15], [1, 3, 4, 5, 10, 14]];
-  const demC = new Map(), demI = new Map(), mvtC = new Map(), mvtI = new Map(), chC = new Map(), chI = new Map(), mC = new Map(), mI = new Map(), mSet = new Set(), rC = new Map(), rI = new Map(), rSet = new Set(), lakeC = new Map(), lakeYC = new Map(), regXZ = [], placeXZ = [], lcSet = new Set(), lcC = new Map(), lcI = new Map(), sgSet = new Set(), sgC = new Map(), sgI = new Map();
+  const demC = new Map(), demI = new Map(), mvtC = new Map(), mvtI = new Map(), chC = new Map(), chI = new Map(), mC = new Map(), mI = new Map(), mSet = new Set(), rC = new Map(), rI = new Map(), rSet = new Set(), xwC = new Map(), xwI = new Map(), xwSet = new Set(), xwSlotC = new Map(), xwSlotI = new Map(), lakeC = new Map(), lakeYC = new Map(), regXZ = [], placeXZ = [], lcSet = new Set(), lcC = new Map(), lcI = new Map(), sgSet = new Set(), sgC = new Map(), sgI = new Map();
 
   const getCtx = () => sCtx ||= typeof OffscreenCanvas < 'u'
     ? new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true })
@@ -696,6 +696,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
       const lt = at.lcTiles || []; for (let i = 0; i < lt.length; i += 2) lcSet.add(`${lt[i]}_${lt[i + 1]}`);
       const st = at.sgTiles || []; for (let i = 0; i < st.length; i += 2) sgSet.add(`${st[i]}_${st[i + 1]}`);
       const rt = at.rTiles || []; for (let i = 0; i < rt.length; i += 2) rSet.add(`${rt[i]}_${rt[i + 1]}`);
+      const xt = at.xwTiles || []; for (let i = 0; i < xt.length; i += 2) xwSet.add(`${xt[i]}_${xt[i + 1]}`);
     }
     if (ovBuf) {
       southern = kov = decodeTerrainOverview(ovBuf);
@@ -783,6 +784,25 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
   };
   const getMacro = (gx, gz) => fetchMacro(mC, mI, mSet, 'm', 0x42524b53, gx, gz);
   const getRoadMacro = (gx, gz) => fetchMacro(rC, rI, rSet, 'r', 0x52524b53, gx, gz);
+  // National mid-block crossings are loaded with their 16 km road macro only when a regional chunk needs them.
+  const getCrossings = (tx, tz) => {
+    const ck = `${tx},${tz}`, hit = lruG(xwSlotC, ck); if (hit !== undefined) return Promise.resolve(hit);
+    return cached(xwSlotC, xwSlotI, ck, async () => {
+      const m = await fetchMacro(xwC, xwI, xwSet, 'xw', 0x4b525758, tx >> 5, tz >> 5);
+      if (!m) return lruS(xwSlotC, ck, [], 384);
+      const { u8, dv } = m, sl = ((tz & 31) << 5) | (tx & 31), o0 = dv.getUint32(4 + sl * 4, true), o1 = dv.getUint32(8 + sl * 4, true);
+      if (o1 === o0) return lruS(xwSlotC, ck, [], 384);
+      if (o0 < 16392 || o1 > u8.length || o1 < o0 + 2) return lruS(xwSlotC, ck, [], 384);
+      const n = dv.getUint16(o0, true); if (o0 + 2 + n * 10 !== o1) return lruS(xwSlotC, ck, [], 384);
+      const out = new Array(n * 6); let p = o0 + 2, j = 0;
+      for (let i = 0; i < n; i++, p += 10) {
+        const x = tx * 500 + 250 + dv.getInt16(p, true) / 10, z = tz * 500 + 250 + dv.getInt16(p + 2, true) / 10;
+        const ux = dv.getInt16(p + 4, true) / 1e4, uz = dv.getInt16(p + 6, true) / 1e4;
+        out[j++] = x - ux * 1.8; out[j++] = z - uz * 1.8; out[j++] = ux; out[j++] = uz; out[j++] = u8[p + 8] / 10; out[j++] = u8[p + 9];
+      }
+      return lruS(xwSlotC, ck, out, 384);
+    });
+  };
   // [BLDG-B] tile roads along OSM ways closed to motor vehicles become pedestrian ways (PED_WAYS above)
   let pedF = null;
   const pedR = r => (pedF ||= pedWay(O))(r);
@@ -1659,7 +1679,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     readyP, enableNorth, disableNorth, scenery, get north() { return north; }, get kov() { return kov; }, get atlas() { return atlas; }, get places() { return placeXZ; }, get regions() { return regXZ; },
     macroHeightAt, macroCoverAt, inKoreaTile, hasLandChunk, setTileMasked,
     setGroundFill: hex => { gHex = hex; horizon?.mat?.emissive.setHex(hex); north?.relief?.light(hex); },
-    buildTerrain, buildChunk, krSigns, krPublic, patchChunk, detectRegion,
+    buildTerrain, buildChunk, crossings: getCrossings, krSigns, krPublic, patchChunk, detectRegion,
     getLakeData: (tx, tz) => lruG(lakeC, `${tx},${tz}`) || null,
     roadNamesAt, get nameRev() { return nameRev; },
     hasLakeEntry: (tx, tz) => lakeC.has(`${tx},${tz}`),
