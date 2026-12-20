@@ -165,6 +165,26 @@ const {
     assert.equal((ls.innerHTML.match(/data-q=\d+/g) || []).length, 8, '8 quick-jump buttons rendered');
     assert.ok(ce.innerHTML.includes('<button data-q=c>링크 복사</button>'), 'Copy button (text in HTML so English mode reaches it) rendered inside #sw-cur');
 
+    // Keep the local result when a map lookup returns a spaced variant nearby.
+    // Another place with the same name across town should still be selectable.
+    const lookup = globalThis.fetch;
+    globalThis.fetch = async () => ({ json: async () => [0, 900].map(offset => ({
+      display_name: '광화 문, ' + (offset ? '먼 곳' : '가까운 곳'),
+      lat: lat + 654 / kz, lon: lon + (offset - 97) / kx,
+    })) });
+    try {
+      inp.value = '광화문';
+      inp.oninput();
+      await new Promise(done => setTimeout(done, 400));
+      assert.match(ls.innerHTML, /종로구/);
+      assert.doesNotMatch(ls.innerHTML, /가까운 곳/);
+      assert.match(ls.innerHTML, /먼 곳/);
+    } finally {
+      globalThis.fetch = lookup;
+      inp.value = '';
+      inp.oninput();
+    }
+
     // The guide shares the country's lightweight directory. Merely browsing
     // it must not create a teleport, or let a late response replace a query.
     assert.ok(ls.innerHTML.includes('data-tour=open'));

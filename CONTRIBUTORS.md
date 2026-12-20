@@ -85,6 +85,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 - 2026-12-12: Thank you for connecting Seoul facade styles to building age and structure, and for adding support for bus routes and subway timetables.
 - 2026-12-20: Thank you for making map travel accessible from the minimap and giving players control over mouse capture.
+- 2026-12-20: Thank you for adding Jeju Stone Park and removing duplicate places when search results include external map data.
 
 - Main areas: `tests`, `public/data`, `public/traffic-ext`, `scripts`
 - Biggest pieces of work:
@@ -213,6 +214,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 
 - 2026-12-12: 서울의 건축물 준공연도와 구조를 외벽에 반영하는 기능과 버스 노선, 지하철 시간표를 연결하는 기능을 함께 만들어 주셔서 고맙습니다.
 - 2026-12-20: 미니맵과 큰 지도에서 원하는 곳으로 바로 이동하고 마우스 잠금을 직접 선택할 수 있게 해 주셔서 고맙습니다.
+- 2026-12-20: 제주돌문화공원을 지도에 추가하고 외부 지도에서 찾은 같은 장소가 검색 결과에 한 번만 나오도록 개선해 주셔서 고맙습니다.
 
 - 주로 한 곳: `tests`, `public/data`, `public/traffic-ext`, `scripts`
 - 가장 큰 작업:

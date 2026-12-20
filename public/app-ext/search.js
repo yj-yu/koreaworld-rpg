@@ -95,6 +95,12 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   const I = () => globalThis.window?.__i18n || void (doc?.head && doc.baseURI && (ldI ||= doc.head.appendChild(Object.assign(doc.createElement('script'), { src: new URL('i18n/i18n.js', doc.baseURI).href, onload: () => op && draw() }))));
   const enOf = i => i.en ?? (I()?.en ? i.en = ltn(I().en(i[0]) || '') || '' : '');
   const rmAll = i => (i.rma ??= ltn(romanizeKo((i[0] || '') + ' ' + (i[1] || ''))) || '');
+  // 자료마다 띄어쓰기만 다른 가까운 장소는 먼저 나온 결과를 남긴다.
+  function appendUnique(results, place) {
+    const name = place[0].replace(/\s+/g, '');
+    if (!results.some(r => r[0].replace(/\s+/g, '') === name && Math.hypot(place[3] - r[3], place[4] - r[4]) < 400))
+      results.push(place);
+  }
   const find = (q, c = tab) => {
     init(); const ql = ltn(q);
     // Search runs on each keystroke. Compute each distance and score once per query.
@@ -107,10 +113,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     matches.sort((a, b) => a.score - b.score);
     const results = [];
     for (const { row: i } of matches) {
-      // 자료마다 띄어쓰기만 다른 가까운 장소는 한 번만 보여 준다.
-      const name = i[0].replace(/\s+/g, '');
-      if (results.some(r => r[0].replace(/\s+/g, '') === name && Math.hypot(i[3] - r[3], i[4] - r[4]) < 400)) continue;
-      results.push(i);
+      appendUnique(results, i);
       if (results.length === 14) break;
     }
     return results;
@@ -132,7 +135,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     const e = parseExternalMapInput(q);
     const recent = !q && tab === 'a' ? stg() : [];
     vw = e ? (e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon), e.source]] : [])
-      : [...recent, ...find(q, tab).filter(i => !recent.some(r => r[0] === i[0] && Math.hypot(r[3] - i[3], r[4] - i[4]) < 5)), ...(q[1] ? nom : [])];
+      : [...recent, ...find(q, tab).filter(i => !recent.some(r => r[0] === i[0] && Math.hypot(r[3] - i[3], r[4] - i[4]) < 5))];
+    if (!e && q[1]) for (const place of nom) appendUnique(vw, place);
     if (ai >= vw.length) ai = 0;
     const nav = (a, k, h, cls = '', end = '') => `<nav${cls}><b>${h}</b>${a.map((j, i) => `<button data-${k}=${i}>${enN(j[0])}</button>`).join('')}${end}</nav>`; // 머리글은 글자로 (CSS content는 영어로 바뀌지 않음)
     ls.innerHTML = (q || tab !== 'a' ? '' : '<button data-g=1>내 위치로 가기</button>' + nav(QUICK_JUMPS, 'q', '서울 명소') + nav(KOREA_QUICK_JUMPS, 'k', '수도권, 전국', ' class=kr') + nav(NORTH_JUMPS, 'n', '북한', ' class=kr', '<button data-tour=open>명소 더보기</button>' + (hereNorth() ? '<button data-tour=gallery>입체 전시</button>' : '')))

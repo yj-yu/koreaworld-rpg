@@ -1,0 +1,13 @@
+{
+  "type": "place",
+  "id": "jeju-stone-park",
+  "name": "제주돌문화공원",
+  "region": "제주 제주시 조천읍",
+  "category": "park",
+  "lat": 33.448,
+  "lon": 126.658,
+  "sign": "제주돌문화공원",
+  "description": "돌하르방과 전통 돌집을 따라 제주의 돌 문화와 설문대할망 설화를 만나는 공원",
+  "contributor": "eetaekim",
+  "license": "CC0-1.0"
+}
