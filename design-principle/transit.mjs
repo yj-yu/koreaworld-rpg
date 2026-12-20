@@ -29,7 +29,8 @@ export async function run({ page, device, url, side, capture }) {
     // Keep both builds in the same stopped, no-passing-bus state.
     // Only stop the world loop. The phone and schedule loaders still run.
     window.__loopHook = () => {};
-    await g.streamer.korea?.readyP;
+    // Regional labels load lazily on the first trip outside Seoul.
+    await g.streamer.enableKorea();
   });
   async function locate(x, z) {
     await page.evaluate(async ([x, z]) => {
