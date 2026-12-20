@@ -158,6 +158,21 @@ def central(gx, gz):
     return abs(gx * MACRO + MACRO / 2 - x) < 18000 and abs(gz * MACRO + MACRO / 2 - z) < 18000
 
 
+def wonsan_sea_level(h, land, x, z, cell):
+    """Keep the sea beneath the Jangdok piers on the common ocean plane."""
+    # Between coastline ways 22805141 and 300974599. All 27 raised samples
+    # here also classify as water in S2B_52SCJ_20260501_0_L2A (SCL 6).
+    # The causeway and suspension bridges have their own walkable decks.
+    # Leave the shore, the island and any inland water on their own levels.
+    if not (x <= 39800 and x + MACRO >= 40880 and z <= -178640 and z + MACRO >= -178480):
+        return
+    ix = x + cell * np.arange(h.shape[1])
+    iz = z + cell * np.arange(h.shape[0])[:, None]
+    sea = (ix >= 39800) & (ix <= 40880) & (iz >= -178640) & (iz <= np.where(ix < 39880, -178520, -178480))
+    h[sea] = 0
+    land[sea] = 3
+
+
 def bake(tile):
     gx, gz = tile
     x, z = gx * MACRO, gz * MACRO
@@ -232,6 +247,8 @@ def bake(tile):
     h[~resample(apron, step, cell)] = 0
     h = crop(h, cell)
     l = crop(l, step)
+    if step == cell:
+        wonsan_sea_level(h, l, x, z, cell)
     ov = (resample(h, cell, STEP).copy(), resample(l, step, STEP).copy())
     data = struct.pack('<4sHH', b'KPT1', cell, step) + packed_deltas(h) + l.tobytes()
     (OUT / f't_{key}.bin').write_bytes(zlib.compress(data, 9, wbits=-15))

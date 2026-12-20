@@ -127,10 +127,11 @@ export function portraitParts(lower=false, pigment) {
     bead([0,1.506,-.045],.091,.089,.075,coal,10,4);
     for(const s of both) {
       stem([s*.071,1.56,.038],[s*.084,1.51,.034],.026,.009,hair);
+      if(options.covered)continue;
       const u=s===1?.049:.055;
       bead([s*.041,1.578,.063],u,s===1?.041:.035,.05,hair,8,4);
     }
-    bead([0,1.594,.046],.042,.027,.061,hair,7,3);
+    if(!options.covered)bead([0,1.594,.046],.042,.027,.061,hair,7,3);
     if(woman){
       bead([0,1.495,-.119],.081,.057,.052,coal,9,4);
       if(wedding){

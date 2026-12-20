@@ -327,17 +327,52 @@ function paintKaeHeritage(g,lamps) {
   for(let i=0;i<7;i++)rect(9+i*3.45,65,1,28,'#585956');
   rule(9,87,24,63,1,'#677375');rule(8,54,13,48,1.2,'#9a9d93');
   rect(2,59,36,2,ink);rect(19,61,2,36,ink);
-  // Worn blue boards, matching door and steel glazing.
-  rect(40,41,37,60,'#477fa2');
-  rect(43,44,31,56,'#6da8d0');rect(46,46,25,49,'#5896bd');
-  for(let j=0;j<3;j++){
-    rect(48,48+j*15,21,14,'#80b3cf');rect(49,49+j*15,20,13,'#609bc2');
-  }
-  rect(41,97,35,2,'#414e52');
-  rect(78,41,50,60,'#669bc3');
-  for(let j=0;j<8;j++){
-    const x=79+j*6;
-    rect(x,42,1.2,58,'#517d9c');rect(x+1.2,42,2,58,'#7fb0d3');
+  // Three conference huts. Keep the fleck sequence of the other halls
+  // independent. The gravel, painted sheet, glazing and grilles share the
+  // two old blue rectangles in this cell, including their mip gutters.
+  {
+    let value=5381;
+    const rnd=()=>((value=Math.imul(value,1664525)+1013904223)>>>0)/4294967296;
+    rect(40,41,20,38,'#41769e');
+    rect(42,43,16,34,'#6caadd');
+    for(let j=0;j<3;j++){
+      rect(43,44+j*10.3,14,10,'#8cc8e7');
+      rect(43.6,44.9+j*10.3,13.2,8.9,'#5d9dc7');
+    }
+    rect(41,75,18,2,'#44505a');
+    // Painted boards with folds, rivet rows and a band of shade under
+    // the eaves. The sheet runs vertically on the fronts.
+    rect(60,41,18,38,'#6bb4e2');
+    for(let i=0;i<3;i++){
+      const x=61+5*i;
+      rect(x,42,.7,36,'#5299c9');rect(x+.7,42,.6,36,'#87c8ea');
+      for(const y of [46,59,69,76]){
+        dot(x+1.3,y,.48,'#3d7299');dot(x+1.45,y+.27,.26,'#d1e6f2');
+      }
+    }
+    for(let j=0;j<9;j++)rect(60,41+j,18,1,'rgba(16,49,79,'+(.52-j*.057)+')');
+    rect(40,79,24,22,'#d0dcea');
+    rect(42,81,20,18,'#435666');rect(43,82,18,16,'#182d3f');
+    for(let i=0;i<15;i++)rect(43,82+i,18,1,'rgba(89,125,153,'+(.045*i)+')');
+    rule(45,93,51,83,.85,'#6e8da1');rule(46,94,51,86,.45,'#587289');
+    rect(44,94,5,3,'#dce0d4');rect(56,95,4,2,'#c7cac3');
+    rect(42,98,20,1,'#f5f3ea');
+    // Drainage grilles parallel to the long walls.
+    rect(64,79,14,22,'#282c2e');
+    for(let y=79;y<=100;y+=2.5){
+      rect(64,y,14,1.12,'#737a7b');rect(64,y,14,.38,'#b4b6b1');
+    }
+    for(const x of [65,68,71,74,76])rect(x,79,.58,22,'#8e9591');
+    // Individual light and dark stones. A shadow lip gives each dry
+    // pebble an irregular silhouette without hundreds of extra meshes.
+    rect(78,41,50,60,'#554f48');
+    const tones=['#857d74','#a09083','#585451','#756e64','#aca9a2','#797367','#b4aea5','#645744','#504e4b','#c9c2ae'];
+    for(let i=0;i<670;i++){
+      const x=79+47*rnd(),y=42+57.5*rnd(),w=.65+1.63*rnd(),h=.52+1.79*rnd();
+      rect(x-.2,y+.53,w+.37,h,'#383735');
+      rect(x,y,w,h,tones[Math.floor(tones.length*rnd())]);
+      rect(x+.18,y,.47*w,.33,'#ffffff66');
+    }
   }
   rect(129,41,49,60,'#322f2b');
   rect(132,44,43,51,'#3d4143');rect(134,46,39,10,'#4a585a');

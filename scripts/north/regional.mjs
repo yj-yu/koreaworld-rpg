@@ -2,6 +2,7 @@
 // members, the colours and the arrangement of the lamps are photo estimates.
 import { TEX, PI, sin } from './model-kit.mjs';
 import { seaWalk } from '../../public/app-ext/north-land.js';
+import { wonsanPier } from './wonsan-pier.mjs';
 const faces=[-1,1], dark=0x354046;
 const steel=0x718b97, shade=0x435d6c, rail=0xe9e4d6, concrete=0xaaa799;
 
@@ -9,7 +10,7 @@ const steel=0x718b97, shade=0x435d6c, rail=0xe9e4d6, concrete=0xaaa799;
 // survey-based gate, stairs and bell are in kae-civic.mjs.
 
 // In Wonsan the west end hangs between two ochre portals. The longer
-// sections sit on concrete piles. Segment coordinates also drive shoreDeck.
+// approach along the sea wall widens at four paved outcrops.
 function suspended(m,len) {
   const y=6.92, x=len*.29, gold=0xd9a04c;
   for (const s of faces) {
@@ -57,10 +58,9 @@ function quay(m, len, width, span) {
 }
 
 export function walkway(m) {
-  for(let i=1;i<seaWalk.length;i++) {
-    const [x,z]=seaWalk[i-1],[a,b]=seaWalk[i];
-    m.frame((x+a)/2,(z+b)/2,Math.atan2(b-z,a-x),()=>quay(m,Math.hypot(a-x,b-z),4.08,i===1));
-  }
+  const [[x,z],[a,b]]=seaWalk;
+  m.frame((x+a)/2,(z+b)/2,Math.atan2(b-z,a-x),()=>quay(m,Math.hypot(a-x,b-z),4.08,true));
+  wonsanPier(m);
 }
 
 export function wonsan(m) {

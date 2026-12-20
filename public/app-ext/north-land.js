@@ -301,30 +301,73 @@ export function embankment(site,tower) {
   return { grade,deck };
 }
 
-// Wonsan. Local coordinates from OSM w148256117 and w301136627. The first
-// span crosses open water. A single centreline drives geometry and footing.
+// Wonsan. The links w148256117 and w300974596 describe the route down
+// the middle. The first is a suspension bridge, the rest is reclaimed
+// stone and concrete. Use the actual rim of w301136627 for the fishing
+// ledges and the far bend, both here and in the mesh generator.
 export const seaWalk = [
-  [-349.4,59.5],[-296.3,41.1],[-174,17.2],[-128,8.1],
-  [70,-30.5],[121,-41.1],[178.6,-31.4],[247.8,15.8],[297.6,19.2],
+  [-349.41,59.52],[-295.78,41.06],[-289.03,39.37],[-280.07,37.19],[119.95,-40.95],
+  [129.06,-41.45],[137.39,-41.33],[142.98,-40.77],[148.24,-40.24],[153.42,-39.29],
+  [158.07,-38.34],[163.27,-37],[168.52,-35.35],[174.07,-33.5],[178.58,-31.39],
+  [184.65,-28.36],[192.79,-24.16],[200.57,-19.46],[206.25,-14.8],[247.42,15.51],
+  [295.9,22.31],
 ];
+export const pierRim = [
+  [297.55,20.7],[297.14,24.29],[247.14,17.76],[205.28,-13.36],[199.2,-18.02],
+  [191.91,-22.82],[183.96,-26.93],[178.01,-29.98],[173.36,-32],[168.04,-34.08],
+  [162.71,-35.45],[157.75,-36.65],[153.37,-37.53],[147.97,-38.41],[142.94,-39.04],
+  [137.38,-39.53],[128.92,-39.33],[120.23,-39.1],[54.81,-26.28],[55.35,-23.71],
+  [21.24,-17.03],[20.71,-19.6],[-129.51,9.52],[-128.63,14.37],[-174.25,23.88],
+  [-175.37,18.46],[-210.35,25.34],[-210.1,26.55],[-222.86,29.06],[-223.11,27.85],
+  [-241.94,31.55],[-280.16,39.22],[-296.2,43.2],[-297.55,39.51],[-281.29,35.09],
+  [-281.11,35.94],[-176.67,15.54],[-130.22,6.45],[20.88,-22.47],[67.88,-32.24],
+  [67.1,-36.75],[70.77,-37.36],[70.58,-38.46],[75.76,-39.31],[76.66,-34.12],
+  [119.76,-42.5],[128.57,-43.19],[137.03,-43.08],[143.32,-42.8],[148.31,-42.33],
+  [153.29,-41.32],[158.74,-40.04],[163.95,-38.75],[169.12,-37.09],[174.49,-34.95],
+  [179.42,-32.81],[185.27,-29.98],[193.64,-26.01],[201.7,-20.7],[207.82,-15.85],
+  [248.26,13.85],
+];
+
+// Tangent of the mapped south edge, in the same local frame as the deck.
+// Leave the knees of the seated figure outside the lip and both of the
+// standing figure's feet on concrete. The people and positions are fictional.
+function fishingSpot(i,t,seated){
+  const [a,b]=pierRim[i],[x,z]=pierRim[i+1];
+  const yaw=Math.atan2(z-b,a-x), setback=seated?.166:.503;
+  return {x:a+(x-a)*t-setback*Math.sin(yaw), z:b+(z-b)*t-setback*Math.cos(yaw), yaw, seated};
+}
+export const pierSpots=[fishingSpot(30,.81,true),fishingSpot(21,.615,false)];
+
 export function shoreDeck(sites) {
   const line = sites.find(p => p.key === 'walkway'), pier = sites.find(p => p.key === 'wonsan');
   if (!line || !pier) return () => undefined;
   const c = Math.cos(pier.angle*Math.PI/180), s = Math.sin(pier.angle*Math.PI/180);
-  const pieces = seaWalk.slice(1).map(([x,z], k) => {
-    const [a,b] = seaWalk[k], d = Math.hypot(x-a,z-b);
-    return [line.x+a,line.z+b,(x-a)/d,(z-b)/d,d];
-  });
+  const [[x0,z0],[x1,z1]]=seaWalk, span=Math.hypot(x1-x0,z1-z0);
+  const u=(x1-x0)/span, v=(z1-z0)/span;
+  // Test only edges in this 16 m strip. The winding test casts a ray
+  // along +Z, so edges in other strips cannot change its parity.
+  const strips=Array.from({length:40},()=>[]);
+  for(let i=0;i<pierRim.length;i++){
+    const [x,z]=pierRim[i],[a,b]=pierRim[(i+1)%pierRim.length];
+    const edge=[x,z,a,b];
+    for(let j=Math.floor((Math.min(x,a)+320)/16);j<=Math.floor((Math.max(x,a)+320)/16);j++)
+      strips[j].push(edge);
+  }
   return (x,z) => {
     if (Math.abs(x-line.x) > 355 || Math.abs(z-line.z) > 432) return;
     const dx = x-pier.x, dz = z-pier.z;
     if (Math.abs(c*dx+s*dz)<=45.5 && Math.abs(c*dz-s*dx)<=5.74) return pier.y;
-    if (Math.abs(z-line.z) > 63) return;
-    for (let i=0; i<pieces.length; i++) {
-      const [a,b,u,v,len] = pieces[i], r=x-a, t=z-b;
-      if (Math.abs(t*u-r*v)>2.04) continue;
-      const d=r*u+t*v;
-      if (d>=-.55 && d<=len+.55) return line.y;
+    const r=x-line.x,t=z-line.z;
+    if(Math.abs(t)>63)return;
+    if(r<x1+2 && Math.abs((t-z0)*u-(r-x0)*v)<=2.04){
+      const d=(r-x0)*u+(t-z0)*v;
+      if(d>=-.55 && d<=span+.55)return line.y;
     }
+    if(r<-298 || r>298 || t>44 || t<-43.5)return;
+    let inside=false;
+    for(const [a,b,h,k] of strips[Math.floor((r+320)/16)]){
+      if((a>r)!==(h>r) && t<b+(k-b)*(r-a)/(h-a))inside=!inside;
+    }
+    if(inside)return line.y;
   };
 }

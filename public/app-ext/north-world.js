@@ -704,13 +704,14 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   const cycleCells=new Set(meta.cycleCells);
   // These vignettes use independent requests. Traversing the rest of the
   // city should never allocate their meshes or keep an old collider alive.
-  function streetFigure(key,offset,moduleName,fileName,make,open,close,dry){
+  function streetFigure(key,offset,moduleName,fileName,make,open,close,dry,sharedFile){
     const site=sites.find(p=>p.key===key);
     if(!site || !scene || !loadHeritage)return;
-    const [x,z]=offset(site);
+    const [x,z,spot]=offset(site);
     let actor,pending,retryAt=0;
     function clear(){
       pending?.abort();
+      if(pending && sharedFile?.loading===pending)sharedFile.loading=null;
       pending=null;
       actor?.dispose();
       actor=null;
@@ -728,18 +729,23 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
         if(pending)clear();
         return;
       }
-      if(pending || !game?.THREE || d2>95**2 || Date.now()<retryAt)return;
+      if(pending || sharedFile?.loading || !game?.THREE || d2>95**2 || Date.now()<retryAt)return;
       const job=pending=new AbortController();
-      Promise.all([loadHeritage(moduleName),file(fileName,job.signal)])
+      if(sharedFile)sharedFile.loading=job;
+      Promise.all([loadHeritage(moduleName),sharedFile?.bytes??file(fileName,job.signal)])
         .then(([module,bytes])=>{
           if(job!==pending || signal.aborted)return;
-          actor=module[make]({T:game.THREE,scene,site,collider,bytes,x,z});
+          actor=module[make]({T:game.THREE,scene,site,collider,bytes,x,z,spot});
+          if(sharedFile)sharedFile.bytes=bytes;
         }).catch(error=>{
           if(!signal.aborted && pending===job){
             retryAt=Date.now()+30000;
             console.warn('KP figure unavailable',key,error);
           }
-        }).finally(()=>{if(pending===job)pending=null;});
+        }).finally(()=>{
+          if(sharedFile?.loading===job)sharedFile.loading=null;
+          if(pending===job)pending=null;
+        });
     }
     return {watch,clear};
   }
@@ -750,6 +756,12 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   // On the pavement at the junction of ways 23715226 and 1105574676.
   const corner=streetFigure('okryugwan',p=>[p.x-42.4,p.z-35.57],
     'north-signals.js','okryu-signal','signalFigure',7,18.5,false);
+
+  // The two fits share the same vertex stream. Keep just the decoded
+  // bytes between the two bays. Each mesh and collider still leaves at 126 m.
+  const walkway=sites.find(p=>p.key==='walkway'),tackle={};
+  const anglers=land.pierSpots.map(spot=>streetFigure('walkway',
+    p=>[p.x+spot.x,p.z+spot.z,spot],'north-anglers.js','shore-fishing','fishing',6.5,18.5,true,tackle));
 
   let cycles,cycleJob;
   function cycleways(x,z,collider) {
@@ -849,9 +861,11 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       const panel=station || d.sites.some(s=>s.key==='pyArena'||s.key==='kumsusan'||s.key==='tokwonAcademy'||s.key==='hungnamRail'||
         s.key==='hamhungRail'||s.key==='rajinRail'||
         s.key==='jongjuStation'||s.key==='unjonStation'||s.key==='aprilHall'||s.key==='tongsin');
+      const finish=d.pack ? palette?.file||'heritage.js'
+        : d.sites.some(p=>p.key==='walkway')?'north-wonsan.js':null;
       const task=Promise.all([loadScenery(), capital && file('skyline'),
         d.pack ? file(d.pack) : modelData(capital?'models':'cities'),
-        panel && stationArt(), d.pack && loadHeritage?.(palette?.file||'heritage.js')]).then(([m,buf,models,art,paint])=>{
+        panel && stationArt(), finish && loadHeritage?.(finish)]).then(([m,buf,models,art,paint])=>{
         if (signal.aborted || d.task!==task)return;
         d.city=m.createPyongyang({
           scene, name:d.name, sites:d.sites, collider, models, detail:d.detail, blocks:buf && JSON.parse(td.decode(buf)),
@@ -902,6 +916,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       vehicles?.dispose();
       garden?.clear();
       corner?.clear();
+      for(const person of anglers)person?.clear();
+      tackle.bytes=null;
       cycleJob?.controller.abort();
       cycles?.dispose();cycles=null;
       rideJob?.controller.abort();
@@ -968,6 +984,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       shelters?.watch(pos,light);
       garden?.watch(pos,light,collider);
       corner?.watch(pos,light,collider);
+      for(const person of anglers)person?.watch(pos,light,collider);
+      if(tackle.bytes && (pos.x-walkway.x)**2+(pos.z-walkway.z)**2>500**2)tackle.bytes=null;
       for (const d of districts.values()) d.city?.update(pos, loaded, treeSeason, seasonTint, light);
     },
   };

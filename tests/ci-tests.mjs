@@ -74,7 +74,7 @@ for (const name of [taxi, queue, 'crowd-grip.mjs', 'north-pages.mjs']) {
 }
 assert(plan(['public/north/dmz-pines.bin']).selected.has('north-map.mjs'));
 const imported = ['north-homes.mjs', 'north-studies.mjs', 'north-pages.mjs', 'crowd-grip.mjs',
-  'north-wardrobe.mjs', 'north-cycles.mjs', 'north-park.mjs', 'north-waiting.mjs', 'north-signals.mjs', 'dmz-border.mjs', 'dmz-cranes.mjs', 'dmz-goral.mjs'];
+  'north-wardrobe.mjs', 'north-cycles.mjs', 'north-park.mjs', 'north-waiting.mjs', 'north-signals.mjs', 'north-pier.mjs', 'dmz-border.mjs', 'dmz-cranes.mjs', 'dmz-goral.mjs'];
 const parents = ['north-map.mjs', 'npc-gait.mjs'];
 assert.deepEqual(executionPlan([...parents, ...imported]).map(t => t.name), parents);
 const dedicated = ['validate-assets', 'i18n-coverage', 'indoor-furnishings', 'korea-bike-paths-water',

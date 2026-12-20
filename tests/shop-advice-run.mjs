@@ -598,6 +598,15 @@ await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성�
     await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'fuel', inRoom: true, name: 'OO주유소', cat: 4, icon: '⛽' });
     const er = all('ci-row'); assert.equal(er.length, 1); assert.ok(er[0].children.map(c => c.textContent).join(' ').includes('전기차는 기름을 넣지 않아요'));
     ci.close(); delete globalThis.__game.fuelStationsOsm; st.mode = mode0; st.car = null; ledger.length = 0; }
+  // 휴게소 건물 앞 차양 아래를 걸으면 먹거리 매장(J.menu.restFood, 전국 평균 값)
+  { const p0 = { x: st.pos.x, z: st.pos.z }, { restFront } = await import('../public/lib/ev-charge.js');
+    const L = new Map([[1, { ox: 0, oz: -15, ux: 1, uz: 0, nx: 0, nz: 1, lu0: -30, lu1: 30, nA: 0, fu: 0, fn: 20, fw: 40 }]]);
+    assert.ok(restFront(L, 10, 6)?.d < 2); assert.equal(restFront(L, 40, 5), null); assert.equal(restFront(L, 0, 20), null); assert.equal(restFront(new Map([[1, { ox: 0, oz: 0 }]]), 0, 0), null);
+    scene0.userData.restLots = L; st.mode = 'walk'; st.pos.x = 0; st.pos.z = 5; ci.update(0.2);
+    assert.equal(ci.current?.kind, 'restFood'); assert.equal(ci.current.label, J.t.restFood);
+    await ci.run(ci.current); const rows = all('ci-row').map(r => r.children.map(c => c.textContent).join(' ')).join(' ');
+    assert.ok(rows.includes('호두과자') && rows.includes('5,400') && rows.includes('11,500'), rows);
+    ci.close(); delete scene0.userData.restLots; st.pos.x = p0.x; st.pos.z = p0.z; }
   wallet.addWon = addWon;
 }
 // 인력사무소(J.dayLabor): 낮에는 안내만, 새벽 6시면 현장에 나가 노임 - 수수료 10 % - 고용보험 0.9 %를 받음

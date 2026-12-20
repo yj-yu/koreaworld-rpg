@@ -1447,11 +1447,11 @@ export function sonhwa(m) {
   officeGarden(m);
 }
 
-// Wonsan. The first point is the end of the existing w301136627 deck in
+// Wonsan. The first point joins the footpath at w300974598 in
 // lighthouse coordinates. The next span and breakwater follow w300974598,
 // w300974597 and w301136625. A flattened curb leaves the fishing bays open.
 const blue=0x428595, concrete=0xbdb9b0, metal=0x394951;
-const approach=[[-476.84,-71.78],[-431.03,-61.87],[-90.13,-14.67],[-22.95,-5.67]];
+const approach=[[-478.54,-68.68],[-431.03,-61.87],[-90.13,-14.67],[-22.95,-5.67]];
 function rail(m,x,z,len,y,step=2.72) {
   m.box(x,z,len,.114,y+.98,y+1.1,blue);
   m.rect(x,z,len,.14,y+1.1);

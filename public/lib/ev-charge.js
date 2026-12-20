@@ -16,3 +16,15 @@ export function evNearest(G, x, z, r) {
   const c = b && b.d <= Math.max(r, 25) ? b : null;
   return a && c ? (a.d <= c.d ? a : c) : a || c;
 }
+/** 휴게소 건물 앞 차양 아래(lot.fu, fn, fw: props/rest-areas.js)에 걸어서 서 있으면 { x, z, d } 또는 null. 먹거리 매장(interact/city-interact.js) */
+export const restFront = (lots, x, z) => {
+  let b = null;
+  for (const L of lots?.values?.() || []) {
+    if (!Number.isFinite(L.fu)) continue;
+    const dx = x - L.ox, dz = z - L.oz, u = dx * L.ux + dz * L.uz, n = dx * L.nx + dz * L.nz;
+    if (Math.abs(u - L.fu) > L.fw / 2 + 3 || Math.abs(n - L.fn) > 8) continue;
+    const cx = L.ox + L.ux * u + L.nx * L.fn, cz = L.oz + L.uz * u + L.nz * L.fn, d = Math.abs(n - L.fn);
+    if (!b || d < b.d) b = { x: cx, z: cz, d };
+  }
+  return b;
+};

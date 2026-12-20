@@ -91,7 +91,7 @@ export function make(L) {
       // 버스 줄(nA ~ nA + 12)
       let buses = 0;
       // [BLDG-B] stalls left empty by the static cars (lot for the rest area traffic, public/traffic-ext/rest-stops.js): bus [u], car [u, row n, row k]
-      const lot = { id: s.id, ox: s.ox, oz: s.oz, ux: s.ux, uz: s.uz, nx: s.nx, nz: s.nz, hw: s.hw, nA, lu0, lu1, bus: [], car: [], ok: (x, z) => !bld(x, z) && cover?.(x, z) !== 3 };
+      const lot = { id: s.id, ox: s.ox, oz: s.oz, ux: s.ux, uz: s.uz, nx: s.nx, nz: s.nz, hw: s.hw, nA, lu0, lu1, fu: cm, fn: nF - 3, fw: Mmax(cl, 20), bus: [], car: [], ok: (x, z) => !bld(x, z) && cover?.(x, z) !== 3 };
       for (let u = lu0 + 2; u + 2 <= lu1; u += 4) {
         if (!tileOk(u, nA + 1) || !tileOk(u, nA + 11)) continue;
         const g = H(...at(u, nA + 6)) + 0.1;

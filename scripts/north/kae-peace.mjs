@@ -8,7 +8,8 @@ const walnut=0x452d23, umber=0x57352a, bronze=0xa3703e, dark=0x312826;
 const grey=0x858177, red=0x873e30, jade=0x335e50, fir=0x345533;
 const art={
   title:[4,4,127,38], signing:[133,3,252,19], talks:[133,22,252,38],
-  window:[4,43,37,99], blueDoor:[42,43,75,99], blue:[80,43,126,99],
+  window:[4,43,37,99], blueDoor:[42,43,58,76], blue:[62,43,76,77],
+  blueGlass:[42,81,62,99], grille:[66,81,76,99], pebbles:[80,43,126,99],
   upper:[131,43,176,99], lattice:[181,43,214,99], wing:[219,43,252,99],
   fleck:[4,104,67,154], tin:[72,104,130,154], shrine:[135,104,190,154],
   under:[120,195,174,218], votive:[195,104,252,154], date:[4,159,74,190], years:[80,159,136,190],
@@ -306,34 +307,65 @@ function pitched(m,w,d,y,rise,col,tile,spacing) {
         const l=p(mix(a,b,t)),r=p(mix(e,c,t)),u=p(mix(a,b,t+1/n)),v=p(mix(e,c,t+1/n));
         patch(m,l,u,v,r,tile,tile==='blue'?0xf7ffff:0xf4e7db);
       }
-      for(let j=0;j<=n*4;j++)
-        m.beam([0,y+rise+.05,-dz+d*j/(4*n)],[s*dx,y+.05,-dz+d*j/(4*n)],.068,tint(col,.91));
+      for(let j=0;j<=n*4;j++){
+        const z=-dz+d*j/(4*n),colour=tint(col,.91);
+        if(tile!=='blue'){
+          m.beam([0,y+rise+.05,z],[s*dx,y+.05,z],.068,colour);
+          continue;
+        }
+        // A pressed seam has two slopes. The sheet below it already
+        // closes the underside, and both ends meet the folded flashing.
+        for(const side of signs){
+          const v=z+.034*side;
+          m.face([0,y+rise+.092,z],[s*dx,y+.092,z],
+            [s*dx,y+.027,v],[0,y+rise+.027,v],side<0?colour:col);
+        }
+      }
     }
     for(const h of signs)
       m.beam([s*dx,y-.026,h*dz],[0,y+rise-.026,h*dz],.157,tint(col,1.07));
-    m.box(s*dx,0,.117,d+.075,y-.097,y+.05,tint(col,1.08));
+    if(tile!=='blue'||m.near)m.box(s*dx,0,.117,d+.075,y-.097,y+.05,tint(col,1.08));
+    else {
+      const u=s*(dx+.058),v=dz+.037,c=tint(col,1.08);
+      m.face([u,y-.097,v],[u,y-.097,-v],[u,y+.05,-v],[u,y+.05,v],c);
+      m.face([u,y+.05,v],[u,y+.05,-v],[u-s*.117,y+.05,-v],[u-s*.117,y+.05,v],c);
+    }
   }
   m.box(0,0,.18,d+.25,y+rise-.061,y+rise+.097,col);
 }
+// The narrow window band sits high on the long walls. The silver reveals
+// recess the dark pane. Their count and depth are illustrative.
+function blueWindows(m,a,shade){
+  const metal=tint(0xbac8d0,shade),blue=tint(0x4a88b4,shade);
+  if(m.near){
+    m.box(0,a+.077,13.41,.105,.499,.557,blue);
+    m.box(0,a+.091,13.43,.167,1.542,1.585,tint(0x6caddb,shade));
+    m.box(0,a+.083,13.47,.153,2.307,2.396,tint(0x4376a4,shade));
+  }
+  for(let j=0;j<10;j++){
+    const u=(j-4.5)*1.26,z=a+(m.near?.086:.049);
+    panel(m,u,z,1.014,1.607,.695,'blueGlass',tint(0xf5fcff,shade));
+    if(!m.near)continue;
+    const corners=(w,l,t,v)=>[[u-w,l,v],[u+w,l,v],[u+w,t,v],[u-w,t,v]];
+    const outer=corners(.581,1.566,2.34,a+.144),inner=corners(.502,1.618,2.29,z);
+    const back=corners(.581,1.566,2.34,a+.026);
+    for(let k=0;k<4;k++){
+      const n=(k+1)%4;
+      m.face(outer[k],outer[n],inner[n],inner[k],k===2?0x788896:metal);
+      if(k%2)m.face(back[k],back[n],outer[n],outer[k],0x7994a6);
+    }
+  }
+}
+
 function blueRoom(m,x,z,shade) {
   const base=.16,top=2.98,w=5.54,d=13.44;
   m.frame(x,z,0,()=>{
     const shell=tint(0x659ec8,shade),trim=tint(0x467ea6,shade);
     solid(m,0,0,w,d,base-.22,top,shell);
-    m.box(0,0,w+.13,d+.14,base-.15,base+.175,0x747b77);
+    m.box(0,0,w+.13,d+.14,base-.15,base+.35,0xcac7bf);
     sides(m,w,d,(length,a,j)=>{
-      if(m.near)strip(m,0,a+.03,length,base+.17,top-base-.17,'blue',2.15,tint(0xffffff,shade));
-      if(j%2) {
-        for(let i=-2;i<=2;i++) {
-          const u=i*2.17;
-          if(m.near) {
-            m.box(u,a+.088,1.48,.147,1.01,2.43,trim);
-            panel(m,u,a+.182,1.32,1.097,1.25,'upper',0xdbecff);
-            m.box(u,a+.157,1.66,.32,.985,1.09,tint(shell,1.19));
-          }else panel(m,u,a+.059,1.34,1.07,1.28,'upper');
-        }
-        return;
-      }
+      if(m.near)strip(m,0,a+.03,length,base+.35,top-base-.35,'blue',.93,tint(0xffffff,shade));
+      if(j%2)return blueWindows(m,a,shade);
       m.tri([-w/2,top,a],[w/2,top,a],[0,top+.79,a],tint(shell,1.06));
       m.box(0,a+.093,1.85,.17,base+.16,base+2.46,trim);
       for(const s of signs){
@@ -351,27 +383,61 @@ function blueRoom(m,x,z,shade) {
     pitched(m,6.13,14.21,top-.024,.897,tint(shell,1.1),'blue',2.4);
   });
 }
+
+// Gravel toward the south, compacted earth to the north. The low
+// threshold crosses the long drains at the feet of the huts.
+function court(m,x){
+  const ground=.18;
+  function pad(u,v,w,d,key,width,height,tone){
+    if(!m.near){
+      flat(m,u,v,w,d,ground,key==='pebbles'?0x756d64:0xcab18e);
+      return;
+    }
+    const cols=Math.ceil(w/width),rows=Math.ceil(d/height);
+    for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+      const l=u+w*(i/cols-.5),r=l+w/cols,b=v+d*(.5-j/rows),a=b-d/rows;
+      const points=[[l,ground,b],[r,ground,b],[r,ground,a],[l,ground,a]];
+      if((i+j)%2)points.push(...points.splice(0,2));
+      patch(m,...points,key,tint(tone,.982+.018*cos(2.1*i+4.2*j)));
+    }
+  }
+  pad(x,43.46,4.92,6.5,'pebbles',.83,.94,0xfffffa);
+  pad(x,36.54,3.49,6.5,'fleck',1.19,1.43,0xffe2bd);
+  for(const side of signs){
+    pad(x+side*2.101,36.54,.719,6.5,'pebbles',.82,.94,0xf5efdf);
+    const u=x+1.853*side;
+    flat(m,u,40,.319,13.45,.197,0x797a74);
+    if(!m.near)continue;
+    for(let j=0;j<28;j++){
+      const a=33.28+.48*j,b=a+.48;
+      patch(m,[u-.117,.216,b],[u+.117,.216,b],[u+.117,.216,a],[u-.117,.216,a],'grille');
+    }
+  }
+  m.box(x,40,4.91,.43,.137,.217,0x888377,0,1,1,0xb0a896);
+  m.tread(x,40,4.91,.43,.23);
+  if(!m.near)return;
+  for(let j=0;j<4;j++){
+    const l=x-2.455+1.2275*j,r=l+1.2275;
+    patch(m,[l,.239,40.211],[r,.239,40.211],[r,.239,39.789],[l,.239,39.789],
+      'fleck',j%2?0xf3efdf:0xe4ded5);
+    if(j)flat(m,l,40,.023,.399,.257,0x837e72);
+  }
+  // Shallow stones scattered over the lip share the walking surface.
+  for(let j=0;j<26;j++){
+    const u=x+1.524*sin(7.21*j+.3),v=40.107+.092*cos(2.07*j);
+    const w=.019+.01*cos(7*j);
+    m.tri([u-w,.237,v+.017],[u+w,.237,v+.013],[u,.263,v-.017],j%3?grey:walnut);
+  }
+}
 export function panmungak(m) {
   m.frame(-2.7,0,0,()=>{
     panmunBlock(m);
     terrace(m);
     slab(m,0,26.94,37.64,7.28,.16,-.67,0xc9c1b3,TEX.paving,1.18);
-    slab(m,0,39.99,28.27,18.82,.16,-.84,0xb2a796,TEX.paving,1.21);
+    slab(m,0,39.99,28.27,18.82,.16,-.84,0xb2a796);
+    if(m.near)for(const z of [31.93,48.06])flat(m,0,z,28.27,2.65,.18,0xb2a796,TEX.paving,1.21);
     for(const j of [-1,0,1])blueRoom(m,j*10.57,40,.98-.024*j);
-    // The low concrete threshold is visible only between the three
-    // conference huts. Its ends meet the plinths. It never closes a path.
-    for(const s of signs) {
-      const x=s*5.285;
-      m.box(x,40,4.91,.43,.137,.23,0x8b887f,0,1,1,0xd7d3c9);
-      m.tread(x,40,4.91,.43,.23);
-      if(!m.near)continue;
-      for(const side of signs) {
-        flat(m,x,40+.281*side,4.88,.093,.186,0x565a58);
-        for(let j=-19;j<=19;j++)
-          flat(m,x+j*.122,40+.281*side,.064,.088,.199,0x94938b);
-      }
-      for(let i=-1;i<=1;i++) flat(m,x+1.21*i,40,.027,.39,.248,0x8c867f);
-    }
+    for(const s of signs)court(m,s*5.285);
     if(m.near) {
       for(const s of signs) {
         flat(m,s*7.66,26.97,.117,6.93,.208,stone);
