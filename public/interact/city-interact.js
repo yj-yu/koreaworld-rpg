@@ -233,7 +233,9 @@ export async function createCityInteract(g) {
   };
   // 전기차를 몰고 충전소(traffic-ext/fuel-stations.js 지방 OSM 충전 칸) 12 m 안: 급속충전(J.evCharge, 배터리는 app-ext/fleet.js BATT)
   const evNear = (x, z, out) => {
-    const c = st.car, E = J.evCharge; if (!E || !c?.ev) return;
+    const c = st.car, E = J.evCharge; if (!E || !c) return;
+    // 내연기관 차: 고속도로 휴게소에는 주유소도 있다(휴게소 주유소, 값은 그 시도 평균으로 둠, 추정). 가게 간판 주유소와 같은 메뉴
+    if (!c.ev) { const r = restEv(g.scene?.userData?.restLots, x, z); if (r) out.push({ kind: 'shop', sk: 'fuel', x: r.x, z: r.z, d: r.d, r: r.d + 1, name: T.restFuel, cat: 4, icon: '⛽', label: T.restFuel + ' ' + (shopRe.find(([k]) => k === 'fuel')?.[3] ?? '') }); return; }
     const b = globalThis.__game?.fuelStationsOsm?.evNear?.(x, z, 12) || restEv(g.scene?.userData?.restLots, x, z); if (!b) return;
     const { kW, p } = b.bays >= 3 ? E.fast : E.std;
     out.push({ kind: 'ev', x: b.x, z: b.z, d: b.d, r: b.rest ? b.d + 1 : 12, icon: '🔌', name: T.evName, label: fmt(T.evAt, { kw: kW }), run: () => evCharge(kW, p) });

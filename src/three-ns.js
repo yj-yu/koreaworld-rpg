@@ -44,7 +44,7 @@ export {
   Object3D,
   OneFactor,
   OneMinusDstColorFactor,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PMREMGenerator,
   PerspectiveCamera,
   PlaneGeometry,

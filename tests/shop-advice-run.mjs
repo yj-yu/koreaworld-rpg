@@ -29,7 +29,7 @@ let gu = '마포구';
 let worker = null;
 let wxNow = { mode: 'clear' };
 const openPanel = (sido = null, keys = new Set(), scene = new THREE.Scene()) => createCityInteract({ THREE, st, keys, camera: new THREE.PerspectiveCamera(), scene, velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => worker, toast: t => toasts.push(t), toLL: () => [37.5, 127], guAt: () => gu, quests: async () => wallet, traffic: () => ({ agents: [], regional: !!sido }), streamer: { nearestRoad: () => null, korea: { detectRegion: () => ({ sido }) } }, subway: () => ({ toggleModal() {} }), weather: () => wxNow });
-const keys = new Set(), ci = await openPanel(null, keys);
+const keys = new Set(), scene0 = new THREE.Scene(), ci = await openPanel(null, keys, scene0);
 const all = (cls, el = D.body) => el.children.flatMap(e => e.className === cls ? [e] : all(cls, e));
 // A paid row selects an item. Only the footer button commits the purchase.
 function pay(row) {
@@ -590,6 +590,10 @@ await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성�
       assert.equal(evNearest(Gx, 1030, 15, 3000).rest, true, '휴게소가 더 가까움'); assert.equal(evNearest(Gx, 2700, 15, 3000).bays, 2, '충전소가 더 가까움'); assert.equal(evNearest({}, 0, 0, 3000), null);
       assert.match(fs.readFileSync('public/phone/phone.js', 'utf8'), /map: \[\(\) => roadView\(\) \+ evCard\(\) \+/); assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /evNear\?\.\(x, z, 12\) \|\| restEv\(g\.scene\?\.userData\?\.restLots, x, z\)/); }
     st.car.ev = false; ci.update(0.2); assert.notEqual(ci.current?.kind, 'ev', '내연기관 차는 충전 안내 없음');
+    // 휴게소 주차장: 내연기관 차는 주유 안내(휴게소 주유소), 전기차는 충전
+    scene0.userData.restLots = new Map([[1, { ox: 0, oz: -15, ux: 1, uz: 0, nx: 0, nz: 1, lu0: -30, lu1: 30, nA: 0 }]]); globalThis.__game.fuelStationsOsm.evNear = () => null;
+    ci.update(0.2); assert.equal(ci.current?.kind, 'shop'); assert.equal(ci.current.sk, 'fuel'); assert.ok(ci.current.label.startsWith('휴게소 주유소'), ci.current.label);
+    st.car.ev = true; ci.update(0.2); assert.equal(ci.current?.kind, 'ev'); assert.ok(ci.current.label.includes('100 kW')); delete scene0.userData.restLots;
     st.car = { hp: 100, ev: true, cap: 80, batt: 30 };
     await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'fuel', inRoom: true, name: 'OO주유소', cat: 4, icon: '⛽' });
     const er = all('ci-row'); assert.equal(er.length, 1); assert.ok(er[0].children.map(c => c.textContent).join(' ').includes('전기차는 기름을 넣지 않아요'));

@@ -4,10 +4,16 @@
 // match the fetch() in the app exactly, otherwise the browser downloads the file twice.
 import fs from 'node:fs';
 
+// The shader file is asked for with a version query (src/seoul-boot.js '?paint=N', bumped with the worker's paint bits). Read it
+// from there so the preload URL stays the same as the fetch; without it every boot downloaded the 49 KB (gzip) file twice.
+export function shaderQuery(src = (() => { try { return fs.readFileSync('src/seoul-boot.js', 'utf8'); } catch { return ''; } })()) {
+  return src.match(/streamer-shaders\.json'\) \+ '(\?[^']*)'/)?.[1] || '';
+}
+
 // [path, goes through assetUrl()] in the order src/seoul-boot.js asks for them.
 const BOOT_DATA = [
   ['chunks/manifest.json', true],
-  ['data/streamer-shaders.json', true],
+  ['data/streamer-shaders.json' + shaderQuery(), true],
   ['data/world-static.json', false],
   ['data/seoul-dongs.json', false],
   ['data/han-river.json', false],
