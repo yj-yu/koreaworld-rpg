@@ -23,8 +23,15 @@ globalThis.fetch = async url => {
 };
 const tick = async (n = 20) => { for (let k = 0; k < n; k++) await new Promise(r => setImmediate(r)); };
 // 모든 bs_ 타일(전역) 정류장
-const ALL = [];
-for (const f of fs.readdirSync('public/korea').filter(f => /^bs_-?\d+_-?\d+\.json$/.test(f))) for (const s of JSON.parse(fs.readFileSync('public/korea/' + f, 'utf8'))) ALL.push([s[0] / 10, s[1] / 10]);
+const ALL = [], seenStops = new Set();
+for (const f of fs.readdirSync('public/korea').filter(f => /^bs_-?\d+_-?\d+\.json$/.test(f))) {
+  for (const [dx, dz, , , name] of JSON.parse(fs.readFileSync('public/korea/' + f, 'utf8'))) {
+    const x = dx / 10, z = dz / 10, id = [Math.round(x), Math.round(z), name].join(',');
+    if (seenStops.has(id)) continue;
+    seenStops.add(id);
+    ALL.push([x, z]);
+  }
+}
 const count400 = (x, z) => ALL.filter(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 160000).length;
 
 const { createKoreaStops } = await import('../public/props-ext/korea-stops.js');
@@ -188,6 +195,78 @@ assert.ok(w420 >= 1 && w280 <= w420);
   layers.forEach(a => a.dispose());
 }
 ks.dispose();
+// Move away and back while requests are in flight. Simulate failed
+// downloads and advance only the retry timers, without sleeping.
+{
+  const pending = [], timers = new Set(), ud = {};
+  const { setTimeout: later, clearTimeout: cancel } = globalThis;
+  globalThis.setTimeout = (fn, ms) => {
+    const task = { fn, ms };
+    timers.add(task);
+    return task;
+  };
+  globalThis.clearTimeout = t => timers.delete(t);
+  globalThis.fetch = (url, { signal } = {}) => new Promise(resolve => pending.push({ url, signal, resolve }));
+  const stops = createKoreaStops({ userData: ud });
+  const send = async (request, value, ok = true) => {
+    request.resolve({ ok, json: async () => value });
+    await tick();
+  };
+  const retry = () => {
+    assert.equal(timers.size, 1);
+    const [t] = timers;
+    assert.ok(t.ms >= 1000 && t.ms <= 60000);
+    timers.delete(t);
+    t.fn();
+    return t.ms;
+  };
+  try {
+    stops.update(8000, 8000);
+    await send(pending.shift(), null, false);
+    const first = retry();
+    await send(pending.shift(), { k: [0] });
+    assert.ok(retry() > first, 'back off when the index stays unavailable');
+    await send(pending.shift(), { k: [0, 0, 1, 0] });
+    const old = pending.shift();
+    stops.update(24000, 8000);
+    const away = pending.shift();
+    stops.update(8000, 8000);
+    assert.ok(old.signal.aborted && away.signal.aborted);
+    await send(pending.shift(), null, false);
+    for (let i = 0; i < 10; i++) stops.update(8000, 8000);
+    assert.equal(pending.length, 0, 'do not flood a failed tile');
+    retry();
+    const fresh = pending.shift();
+    assert.equal(fresh.url.href, old.url.href);
+    const stop = [80000, 80000, 1000, 0, 'A', '001', '12'];
+    await send(fresh, [stop, stop, [80000, 80200, -1000, 0, 'B'],
+      [155890, 80000, 1000, 0, 'C'], [155850, 80000, -1000, 0, 'D']]);
+    assert.deepEqual(ud.xs.map(s => [s.name, s.v]), [['A', 1], ['B', 1]]);
+    assert.equal(ud.xs[0].ref, '001');
+    const v = ud.xsV;
+    await send(old, [[80000, 80000, 1000, 0, 'old']]);
+    assert.equal(ud.xsV, v, 'late response after re-entry must not replace the active tile');
+    assert.equal(ud.xs[0].name, 'A');
+    // The third stop was surveyed east of the 16 km boundary but
+    // sits just west of it. It counts even outside the display radius.
+    stops.update(14095, 8000);
+    const neighbour = pending.shift();
+    assert.ok(neighbour.url.pathname.endsWith('bs_1_0.json'));
+    await send(neighbour, [[159800, 80000, 1000, 0, 'E']]);
+    assert.deepEqual(ud.xs.map(s => [s.name, !!s.v]), [['C', false], ['D', false]]);
+    stops.update(8000, 8000);
+    stops.update(24000, 8000);
+    await send(pending.shift(), [[null]]);
+    assert.equal(timers.size, 1);
+    stops.dispose();
+    assert.equal(timers.size, 0);
+    assert.deepEqual(ud.xs, []);
+  } finally {
+    stops.dispose();
+    globalThis.setTimeout = later;
+    globalThis.clearTimeout = cancel;
+  }
+}
 delete globalThis.document;
 globalThis.fetch = origFetch;
 console.log(`[PASS] regional-rural-stops Hwasun ${uN} city / ${vN} village stops | near lone stop ${rv.length} village | shelters skip village stops | rural shelters ${w420} in 420 m, ${w280} in 280 m`);

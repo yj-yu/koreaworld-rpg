@@ -1,53 +1,134 @@
 // 서울 밖 전국 버스정류장 자리 (public/data/korea-bus-stops.json 목록, public/korea/bs_*.json 16 km 타일, scripts/build-korea-bus-stops.mjs, OSM via Overture, ODbL).
 // 번들 밖 모듈, sign-extras.js createTowerNames가 불러온다. 플레이어 1.5 km 안 정류장을 scene.userData.xs(쉘터 자리 {name, x, z, tx, tz})로 넘기고
 // xsV를 올리면 src/props/bus-stops.js가 서울 정류장과 같은 쉘터,BIS를 빌드 때 정한 자리(차도 밖, 정류장 쪽)에 세운다. 600 m 움직일 때마다 다시 고른다.
-const R = 1500;
+const R = 1500, NEIGHBOR = 400, TILE = 16000;
+// Tiles are keyed by the survey point. The road projection, kerb offset
+// and sidewalk clearance in build-korea-bus-stops can move the shelter
+// across the tile boundary. Keep a small extra margin for those shifts.
+const SEARCH = R + NEIGHBOR, LOAD = SEARCH + 64;
+
+// Each visit owns the request and its retry. An old response cannot
+// replace a newer one even if the player returns to the same tile.
+function load(request, read, ready) {
+  const controller = new AbortController(), { signal } = controller;
+  let timer, delay = 1000;
+  async function attempt() {
+    if (signal.aborted) return;
+    let data;
+    try {
+      const response = await request(signal);
+      if (response.ok && !signal.aborted) data = read(await response.json());
+    } catch { /* A failed request or truncated JSON can be retried. */ }
+    if (signal.aborted) return;
+    if (data) { ready(data); return; }
+    timer = setTimeout(attempt, delay);
+    delay = Math.min(delay * 4, 60000);
+  }
+  attempt();
+  return () => { clearTimeout(timer); controller.abort(); };
+}
+
+function index(data) {
+  const k = data?.k;
+  if (Array.isArray(k) && !(k.length % 2) && k.every(Number.isSafeInteger)) return k;
+}
+
+function stops(rows) {
+  if (!Array.isArray(rows)) return;
+  for (const s of rows) {
+    if (!Array.isArray(s) || typeof s[4] !== 'string' ||
+        !Number.isFinite(s[0]) || !Number.isFinite(s[1]) ||
+        !Number.isFinite(s[2]) || !Number.isFinite(s[3]) || !(s[2] || s[3])) return;
+  }
+  return rows;
+}
+
+function nearby(tiles, px, pz) {
+  const xs = [], seen = new Set(), grid = new Map();
+  const cell = x => Math.floor(x / NEIGHBOR);
+  // Count the same unique stops that can be displayed, including
+  // neighbours just outside the player's 1.5 km display radius.
+  for (const { rows } of tiles) for (const s of rows) {
+    const x = s[0] / 10, z = s[1] / 10, d2 = (x - px) ** 2 + (z - pz) ** 2;
+    if (d2 >= SEARCH * SEARCH) continue;
+    const id = Math.round(x) + ',' + Math.round(z) + ',' + s[4];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const k = cell(x) + ',' + cell(z);
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(x, z);
+    if (d2 < R * R) xs.push({ name: s[4], x, z, tx: s[2] / 1000, tz: s[3] / 1000, ref: s[5], routes: s[6] });
+  }
+  // 마을 정류장은 400 m 안에 자기 자신과 맞은편 짝까지 두 곳 이하.
+  // rural-stops.js가 작은 쉘터나 기둥을 세운다. 노선과 정차는 그대로다.
+  outer: for (const s of xs) {
+    let n = 0;
+    const cx = cell(s.x), cz = cell(s.z);
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+      const a = grid.get(i + ',' + j);
+      if (!a) continue;
+      for (let q = 0; q < a.length; q += 2) {
+        if ((a[q] - s.x) ** 2 + (a[q + 1] - s.z) ** 2 < NEIGHBOR ** 2 && ++n > 2) continue outer;
+      }
+    }
+    s.v = 1;
+  }
+  return xs;
+}
+
 export function createKoreaStops(scene) {
-  let K = null, key = '', lp = null, api = null, disposed = false;
-  // update는 소품을 다시 놓을 때만 불리므로 데이터가 오면 마지막 자리로 한 번 더 부른다
-  const again = () => { if (disposed) return; key = ''; if (lp) api.update(lp[0], lp[1]); };
-  const T = new Map();
-  fetch(new URL('data/korea-bus-stops.json', document.baseURI)).then(r => r.json()).then(j => { if (disposed) return; K = j.k; again(); }, () => {});
-  const near = (px, pz, r = R) => {
-    const o = [];
-    for (let i = 0; i < K.length; i += 2) { const gx = K[i], gz = K[i + 1], cx = Math.max(gx * 16000, Math.min(px, gx * 16000 + 16000)), cz = Math.max(gz * 16000, Math.min(pz, gz * 16000 + 16000)); if ((cx - px) ** 2 + (cz - pz) ** 2 < r * r) o.push(gx + '_' + gz); }
-    return o;
-  };
-  return api = {
-    update(px, pz) {
-      if (disposed || !Number.isFinite(px) || !Number.isFinite(pz)) return;
-      lp = [px, pz];
-      if (!K) return;
-      // 400 m 이웃 수를 세려고 R + 400 m 안 타일까지 받음
-      const tiles = near(px, pz, R + 400);
-      for (const t of tiles) if (!T.has(t)) { T.set(t, null); fetch(new URL(`korea/bs_${t}.json`, document.baseURI)).then(r => r.ok ? r.json() : null).then(j => { if (!disposed && j && T.has(t)) { T.set(t, j); again(); } }, () => {}); }
-      // 멀어진 타일은 버린다(메모리)
-      for (const t of T.keys()) if (!tiles.includes(t)) T.delete(t);
-      const k = Math.round(px / 600) + ',' + Math.round(pz / 600);
-      if (k == key) return;
-      key = k;
-      const xs = [], seen = new Set();
-      for (const t of tiles) for (const s of T.get(t) || []) {
-        const x = s[0] / 10, z = s[1] / 10;
-        if ((x - px) ** 2 + (z - pz) ** 2 >= R * R) continue;
-        const dk = `${Math.round(x)},${Math.round(z)},${s[4] || ''}`;
-        if (seen.has(dk)) continue;
-        seen.add(dk);
-        xs.push({ name: s[4], x, z, tx: s[2] / 1000, tz: s[3] / 1000, ref: s[5], routes: s[6] });
+  let keys, last, bucket, disposed = false;
+  const cache = new Map(), ud = scene.userData;
+  function again() {
+    bucket = null;
+    if (last) update(...last);
+  }
+  const cancelIndex = load(signal => fetch(new URL('data/korea-bus-stops.json', document.baseURI), { signal }),
+    index, k => { keys = k; again(); });
+
+  function publish(xs) {
+    if (!xs.length && !ud.xs?.length) return;
+    ud.xs = xs;
+    ud.xsV = (ud.xsV | 0) + 1;
+  }
+
+  function update(px, pz) {
+    if (disposed || !Number.isFinite(px) || !Number.isFinite(pz)) return;
+    last = [px, pz];
+    if (!keys) return;
+    const k = Math.round(px / 600) + ',' + Math.round(pz / 600);
+    if (k === bucket) return;
+    bucket = k;
+    const active = [];
+    for (let i = 0; i < keys.length; i += 2) {
+      const gx = keys[i], gz = keys[i + 1];
+      const dx = Math.max(gx * TILE - px, px - (gx + 1) * TILE, 0);
+      const dz = Math.max(gz * TILE - pz, pz - (gz + 1) * TILE, 0);
+      if (dx * dx + dz * dz >= LOAD * LOAD) continue;
+      const t = gx + '_' + gz;
+      let tile = cache.get(t);
+      if (!tile) {
+        tile = { rows: [] };
+        tile.cancel = load(signal => fetch(new URL(`korea/bs_${t}.json`, document.baseURI), { signal }),
+          stops, rows => { tile.rows = rows; again(); });
+        cache.set(t, tile);
       }
-      // 마을 정류장 v = 1: 받은 타일 정류장 가운데 400 m 안이 자기 포함 2곳 이하(맞은편 짝뿐인 외딴 정류장). 서울식 유리 쉘터,BIS(src/props/bus-stops.js),
-      //   쉘터 글자(bus-boards.js)는 건너뛰고 public/props/rural-stops.js가 작은 마을 쉘터,표지 기둥을 세움. 버스 노선,정차(traffic-ext/regional.js)는 그대로 모든 정류장
-      const G = new Map(), gk = (x, z) => Math.floor(x / 400) + ',' + Math.floor(z / 400);
-      for (const t of tiles) for (const s of T.get(t) || []) { const x = s[0] / 10, z = s[1] / 10, k = gk(x, z); (G.get(k) || G.set(k, []).get(k)).push(x, z); }
-      for (const s of xs) {
-        let n = 0;
-        const i0 = Math.floor(s.x / 400), j0 = Math.floor(s.z / 400);
-        for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) { const a = G.get(i + ',' + j) || []; for (let q = 0; q < a.length; q += 2) if ((a[q] - s.x) ** 2 + (a[q + 1] - s.z) ** 2 < 160000) n++; }
-        if (n <= 2) s.v = 1;
-      }
-      const ud = scene.userData;
-      if (xs.length || ud.xs?.length) { ud.xs = xs; ud.xsV = (ud.xsV | 0) + 1; }
-    },
-    dispose() { if (disposed) return; disposed = true; T.clear(); lp = null; K = null; const ud = scene.userData; if (ud.xs?.length) { ud.xs = []; ud.xsV = (ud.xsV | 0) + 1; } },
-  };
+      active.push(tile);
+    }
+    for (const [t, tile] of cache) if (!active.includes(tile)) {
+      tile.cancel();
+      cache.delete(t);
+    }
+    publish(nearby(active, px, pz));
+  }
+
+  return { update, dispose() {
+    if (disposed) return;
+    disposed = true;
+    cancelIndex();
+    for (const tile of cache.values()) tile.cancel();
+    cache.clear();
+    last = keys = null;
+    publish([]);
+  } };
 }

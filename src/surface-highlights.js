@@ -368,21 +368,68 @@ const seowonTablets = {
   'museong_panel': [4.27,'樓歌絃'],
 };
 
+function tabletInk(m, text) {
+  if (!text || typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width=256;
+  canvas.height=64;
+  const ctx=canvas.getContext('2d');
+  ctx.font='bold 55px "Noto Serif CJK KR",serif';
+  ctx.fillStyle='#fff';
+  ctx.textAlign='center';
+  ctx.fillText(text,128,52);
+  const ink = new CanvasTexture(canvas);
+  m.addEventListener('dispose',()=>ink.dispose());
+  return ink;
+}
+
+// Decode the palace atlas node in metres. Keep the separate tiled roof unlit.
+function lightDosan(m) {
+  const ink = tabletInk(m,'院書山陶');
+  m.userData.receiveShadow = true;
+  m.emissive.setRGB(.68,.43,.22);
+  m.onBeforeCompile = shader => {
+    const varying = 'varying vec3 vDosan;\n';
+    const begin = '#include <begin_vertex>';
+    const hook = '#include <emissivemap_fragment>';
+    shader.uniforms.uDosanInk = { value: ink };
+    shader.vertexShader = varying + shader.vertexShader.replace(begin,begin + `
+      vDosan = position * 51.033022 + vec3(.689916,4.931781,.301302);
+    `);
+    shader.fragmentShader = varying + 'uniform sampler2D uDosanInk;\n' + shader.fragmentShader.replace(hook,hook + `
+      vec2 q = vDosan.xz - vec2(6.48,-21.96);
+      vec2 hall = vec2(dot(q,vec2(.99748,.07094)),dot(q,vec2(-.07094,.99748)));
+      vec2 label = (vec2(hall.x,vDosan.y)-vec2(1.235,7.295))/vec2(2.67,.71);
+      if (abs(hall.y-3.015)<.005 && all(lessThan(abs(label),vec2(.5)))) {
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.009),texture2D(uDosanInk,label+.5).a);
+      }
+      float paper = 0.;
+      #ifdef USE_MAP
+        paper = (1.-step(.121,vMapUv.y))*smoothstep(.19,.55,diffuseColor.g);
+      #endif
+      float detail = 1.-smoothstep(.018,.10,fwidth(vDosan.y));
+      float bars = smoothstep(.366,.49,abs(fract(vDosan.y*8.)-.5))*detail*paper;
+      diffuseColor.rgb *= 1.-.79*bars;
+      paper *= 1.-.93*bars;
+      if (abs(hall.x)<7.21 && abs(hall.y)<4.94 && vDosan.y<4.72 && abs(hall.x)>2.53) {
+        float course = (4.72-vDosan.y)*2.3;
+        vec2 block = vec2(hall.x*.78+.5*floor(course),course);
+        vec2 seams = abs(fract(block)-.5);
+        diffuseColor.rgb *= 1.-.42*detail*smoothstep(.464,.5,max(seams.x,seams.y));
+      }
+      vec3 p = vec3(hall.x,vDosan.y,hall.y)-vec3(0.,6.2,3.);
+      float porch = 1./(1.+dot(p*p,vec3(.04,.32,.23)));
+      vec2 east = vDosan.xz-vec2(11.73,-1.59);
+      vec2 west = vDosan.xz-vec2(-2.25,-2.53);
+      float book = 1./(1.+.21*min(dot(east,east),dot(west,west)));
+      totalEmissiveRadiance *= diffuseColor.rgb*(.09+.78*porch+.39*book)+vec3(.54,.45,.28)*paper;
+    `);
+  };
+}
+
 function seowonFinish(m, porch) {
   const tablet = seowonTablets[m.name];
-  let ink = null;
-  if (tablet && typeof document !== 'undefined') {
-    const canvas = document.createElement('canvas');
-    canvas.width=256;
-    canvas.height=64;
-    const ctx=canvas.getContext('2d');
-    ctx.font='bold 55px "Noto Serif CJK KR",serif';
-    ctx.fillStyle='#fff';
-    ctx.textAlign='center';
-    ctx.fillText(tablet[1],128,52);
-    ink = new CanvasTexture(canvas);
-    m.addEventListener('dispose',()=>ink.dispose());
-  }
+  const ink = tabletInk(m,tablet?.[1]);
   m.userData.receiveShadow = true;
   const paper = m.name.endsWith('_glow');
   if (!paper) m.emissive.setRGB(.68,.44,.23);
@@ -505,6 +552,7 @@ export const facade = shader => softenHighlights(shader, 'wall');
 export function prepareLandmarkMaterial(m, glass = /glass|glazing|curtainwall/i.test(m.name), time, frontage, id) {
   if (!m.isMeshStandardMaterial) return;
   if (m.userData?.roadSurface === true) Object.assign(m, roadDepth);
+  if (id === 'palace-kr-dosanseowon' && m.name === 'Palace_Atlas.004') return lightDosan(m);
   if (seowonPorches[id] && (seowonTablets[m.name] || m.name.endsWith('_glow'))) return seowonFinish(m,seowonPorches[id]);
   if (ridgeLamps[id] && m.name.endsWith('_panel')) return lightRidge(m, ridgeLamps[id]);
   if (id === 'andong-byeongsanseowon-mandaeru' && m.name === 'mandaeru_panel') {

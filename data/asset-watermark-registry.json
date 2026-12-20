@@ -21274,17 +21274,17 @@
     {
       "path": "models/heroes/palace-kr-dosanseowon.glb",
       "watermarkId": "models/heroes/palace-kr-dosanseowon.glb",
-      "sha256": "1ad7033c5a9ad93148447d1b875154c7d841124c428d6bc7256cb49be1ea03c1",
-      "bytes": 115948,
+      "sha256": "bb31402552c212051ba948355b648236b4b5b061ac1d8b2d33b9fcdebad241a6",
+      "bytes": 186300,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 927,
-      "matchedBits": 927,
-      "matchRate": 1,
-      "zScore": 30.4467,
-      "tris": 7418,
+      "geomBits": 1261,
+      "matchedBits": 1192,
+      "matchRate": 0.945282,
+      "zScore": 31.6244,
+      "tris": 10832,
       "quantTransforms": [
         {
           "s": [
