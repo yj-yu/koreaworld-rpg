@@ -2648,15 +2648,15 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     // 버스는 정류장 40m 앞부터 연석 쪽으로 붙어 선다.
     const sK = ag.isBus ? e.stopS : ag.hw && !ag.ic ? e.ts : 0, l0 = sK > 0 && m[0] > sK - 40 && m[0] < sK + 8 || ag.kb > simTime || ag.hl && ag.hl.s - m[0] < 40 ? kerbSide(e, m[0], ag.len) - ag.wid * 0.5 - 0.3 : ownOff(ag, e, m[0]);
     let lt = ag.swT > 0 ? Mmin(l0, Mmax(laneMin(e, ag.wid, m[0]), l0 - 2.8)) : l0;
-    // A queue at a red light or a blocked exit can stop beside a car
-    // returning to its lane, even without a timed kerb stop. Keep the same
-    // side clearance until the passing car's rear clears the queue.
+    // Hold clearance beside timed kerb stops and slow queues until the rear
+    // has passed. At a fork, lanes converge in local coordinates. A queue
+    // two lanes away must not delay the turn into a different exit.
     if (near && dt && !ag.cv && lt > ag.lo && m[1] > 0) {
       const ix = Mfloor(m[4] / OB), iz = Mfloor(m[6] / OB);
       for (let i = 0; i < 9; i++) for (const o of obAt(ix + i % 3 - 1, iz + ((i / 3) | 0) - 1) || []) {
         const q = !o.kind && o.ref;
         if (!q || q === ag || q.edge !== e || q.lo <= ag.lo ||
-            !(q.motion[2] > 0 || q.motion[1] < 2) ||
+            !(q.motion[2] > 0 || (q.motion[1] < 2 && Mabs(ag.lane - q.lane) <= 1)) ||
             Mabs(m[0] - q.motion[0]) >= (ag.len + q.len) * .5 + .3) continue;
         lt = Mmin(lt, Mmax(ag.lo, q.lo - (q.wid + ag.wid) * .5 - .2));
       }

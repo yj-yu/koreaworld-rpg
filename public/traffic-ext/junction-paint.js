@@ -53,6 +53,12 @@ export function junctionPaint(hd,{pos:p,detail,uv,col},out,{grid,cell,deckStart,
   const guides=hd.guides||[];
   const stops=(hd.stops || []).filter(Boolean).map(edge);
   const boundaries=[],verified=new Set();
+  // Two opposed stop bars can bound a B3 524 even without a third
+  // transverse stop. Require the fitted A2 approaches and the original
+  // municipal perimeter in both cells. Just one cell owns the marking.
+  const [owner,...zone]=hd.station?.keepClear||[];
+  const loop=zone.length===4 && zone.map((p,i)=>[...p,...zone[(i+1)%4],14]);
+  const inside=loop ? loop.map(edge) : null;
   for(const row of guides)if(row[4]===14) {
     const a=edge(row);
     if(a.h<4)continue;
@@ -70,11 +76,17 @@ export function junctionPaint(hd,{pos:p,detail,uv,col},out,{grid,cell,deckStart,
     // extrapolated approach pads can be contradicted by this survey.
     if(len<=4 || remove.has(i) || hw<5)continue;
     const m={x:x+1.8*dx,z:z+1.8*dz};
-    if(!boundaries.some(a=>abs(a.u*dz-a.v*dx)>.96 && near(a,m,10,hw*.6)))continue;
+    // A registered SXWK pad is always 3.6 m deep. Only compare an
+    // extrapolation with the entire B3 perimeter. On the fitted north
+    // exit, widening road 56 from 9.4 to 19.6 m extends the same pad
+    // across the eastern boundary. Test the original four corners on
+    // that keyed exit only. A changed road or city loop clears station.
+    const matched=hd.station?.approach && abs(hw-9.8)<.01 && hypot(m.x+473.43,m.z-3609.75)<.05;
+    const w=matched?4.7:hw;
+    if(!boundaries.some(a=>abs(a.u*dz-a.v*dx)>.96 && near(a,m,10,hw*.6)) &&
+       !inside?.every(a=>(m.z-a.z)*a.u-(m.x-a.x)*a.v>
+         1.8*abs(a.u*dz-a.v*dx)+w*abs(a.u*dx+a.v*dz)))continue;
     if(hd.crossings?.some(b=>b && hypot(m.x-b[0],m.z-b[1])<hw+b[4]+4))continue;
-    retire(i,end);
-  }
-  function retire(i,end) {
     for(let j=i;j<=end;j++)remove.add(j);
     // The kerb module appends its two wings immediately after their pad.
     // A fresh pad always begins at V=0, the wings start at V=.001.
@@ -159,8 +171,12 @@ export function junctionPaint(hd,{pos:p,detail,uv,col},out,{grid,cell,deckStart,
   }
   // Only complete outlines supported by the road at every station. Use
   // the material for the short inward strokes, not a quad per stroke.
-  boxes(guides,verified,(ring,inner,sides,inward)=>{
+  if(owner)for(const row of loop)verified.add(row);
+  boxes(owner ? guides.concat(loop) : guides,verified,(ring,inner,sides,inward)=>{
     const verts=[],ids=[];
+    // Across a cell boundary the owning apron can be 2.7 cm lower
+    // than the neighbouring asphalt. Bring the total lift to 4 cm.
+    const lift=owner && loop.includes(ring[0]) ? .018 : 0;
     for(let i=0;i<4;i++) {
       const j=i+1&3,n=Math.ceil(sides[i].h*2/1.5),len=Math.round(2*sides[i].h);
       if(out.detail.length+verts.length/5+2*n+2>limit)return;
@@ -171,7 +187,7 @@ export function junctionPaint(hd,{pos:p,detail,uv,col},out,{grid,cell,deckStart,
           const x=points[i][0]*(1-t)+points[j][0]*t,z=points[i][1]*(1-t)+points[j][1]*t;
           const y=surface(x,z);
           if(y==null || nearDeck(x,z,1) || occupied(x,z,.8) || prev!=null && abs(prev-y)>.28)return;
-          verts.push(x,y,z,points===ring?0:.8,len*t);
+          verts.push(x,y+lift,z,points===ring?0:.8,len*t);
           prev=y;
         }
         if(k) {
@@ -241,22 +257,7 @@ export function junctionPaint(hd,{pos:p,detail,uv,col},out,{grid,cell,deckStart,
     const seen=new Set(),covered=[];
     for(const arm of fitted) {
       if(!streetLines(hd,arm,detail,col,out,limit,
-        (x,z)=>surface(x,z,false,false,arm),avoid,bands,seen))continue;
-      // Samgakji. Require a successful station fit and four matching
-      // city edges. A 3.6 m SXWK crossing stays even inside the box.
-      const ring=arm.keepClear;
-      if(ring?.length===4 && ring.every(([x,z],i)=>{
-        const [X,Z]=ring[i+1&3];
-        return guides.some(([a,b,c,d,k])=>k===14 && hypot(x-a,z-b)<2.2 && hypot(X-c,Z-d)<2.2);
-      }))for(const {i,end,x,z,dx,dz,hw,len} of pads) {
-        if(len<=4 || remove.has(i))continue;
-        const X=x+1.8*dx,Z=z+1.8*dz;
-        // Test all four corners, including the long side facing a kerb.
-        if(ring.every(([a,b],j)=>{
-          const [A,B]=ring[j+1&3],u=A-a,v=B-b;
-          return u*(Z-b)-v*(X-a)>1.8*abs(u*dz-v*dx)+hw*abs(u*dx+v*dz);
-        }))retire(i,end);
-      }
+        (x,z)=>surface(x,z,false,false,arm),avoid,bands,seen,p))continue;
       if(arm.replace)for(const [start,end] of arm.replace)covered.push({start,end});
       else covered.push(arm);
     }

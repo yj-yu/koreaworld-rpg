@@ -12,6 +12,7 @@ import {hdNear} from '../public/traffic-ext/hd-roads.js';
 import {wgs84ToLocal} from './lib/ngii-hdmap.js';
 import {busSurvey} from './lib/bus-medians.mjs';
 import {busCorridors} from './lib/bus-platforms.mjs';
+import {samgakjiPlatform} from './lib/samgakji-platform.mjs';
 
 const root=process.argv[2];
 assert.ok(root && !root.startsWith('-'),'node scripts/build-hd-guides.mjs /path/to/survey-3d [--write]');
@@ -23,7 +24,9 @@ assert.equal(format,'KO-OP survey 1');
 assert.deepEqual(origin,JSON.parse(readFileSync('public/chunks/manifest.json')).origin);
 assert.deepEqual(layers.B2.fields.slice(0,5),['id','kind','type','l_linkid','r_linkid']);
 assert.deepEqual(layers.A2.fields.slice(1,3),['fromnodeid','tonodeid']);
+assert.deepEqual(layers.A2.fields.slice(3,8),['l_linkid','r_linkid','sectionid','itslinkid','roadrank']);
 assert.deepEqual(layers.A2.fields.slice(8,11),['roadtype','roadno','linktype']);
+assert.equal(layers.A2.fields[11],'laneno');
 assert.deepEqual(layers.B3.fields,['id','kind','type','linkid','updatedate']);
 assert.deepEqual(layers.A4.fields.slice(0,2),['id','subtype']);
 assert.equal(layers.A2.fields.at(-1),'updatedate');
@@ -56,7 +59,11 @@ const cell=(i,j)=>i*1e6+j;
 const grid=new Map(),lines=[];
 const totals={guides:0,bus:0,turns:0};
 const kinds=['guides','bus','turns'];
+const dedicated=busSurvey();
+const island=samgakjiPlatform();
 scan('B2',(_,props,parts)=>{
+  island.read(props,parts);
+  dedicated.boundary(props,parts);
   const [,kind,type,left,right]=props;
   const style=kind==='502' && type==='212'?2:kind==='525'?type==='212'?0:type==='312'?1:-1:-1;
   if(style<0)return;
@@ -84,8 +91,8 @@ scan('B2',(_,props,parts)=>{
     lines.push({style,points,samples,date:props[5]});
   }
 });
-const dedicated=busSurvey();
 scan('A2',(_,props,parts)=>{
+  island.read(props,parts);
   dedicated.add(props,parts);
   const id=props[0],junction=props[10]==='1';
   if(props[8]!=='1')return;
@@ -206,7 +213,9 @@ for(const [a,b] of bikes) {
 // a single 121 feature) and estimated bus lane width, in centimetres.
 // Six bits above the 9-bit width hold a conservative lower bound for
 // footway clearance, in 5 cm steps from 2.7 m.
-const {platforms,medians,widths}=busCorridors(scan,dedicated.medians(scan));
+const axes=dedicated.medians(scan);
+const {platforms,medians,widths}=busCorridors(scan,axes,dedicated.inferred);
+island.fit(axes,platforms);
 totals.medians=medians.length;
 totals.corridors=widths.filter(Boolean).length;
 for(const [k,run] of medians.entries()) {
@@ -217,7 +226,7 @@ for(const [k,run] of medians.entries()) {
   const gap=round(run.reduce((s,p)=>s+p[2],0)/run.length);
   line.writeInt16LE(gap+256*refs.length,2);
   const space=min(...run.map(p=>p[5]));
-  const width=round(run.reduce((s,p)=>s+p[3]+p[4],0)/run.length);
+  const width=round(run.reduce((s,p)=>s+(p[8]??p[3]+p[4]),0)/run.length);
   line.writeInt16LE(width+512*min(63,floor((space-270)/5)),4);
   // HGP5. Distances left and right of the directed 501 axis, in cm.
   // Up to two exact A4 inboard points precede the axis when required.

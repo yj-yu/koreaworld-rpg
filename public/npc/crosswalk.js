@@ -172,7 +172,7 @@ export function* zebraLinks(nets, all, grid, key, edges, sidewalk, roof, height,
           const k=e?c.p.length-2:0, px=c.p[k], pz=c.p[k+1], y=e?c.y1:c.y0;
           const d=hypot(px-a[0],pz-a[1]);
           if (corners && d<=8 && edges.get(c)[e?'n1':'n0'].some(q=>q[2] && !q[3] && q[0].c<=4))
-            corners.push([c,e,d]);
+            corners.push([c,e]);
           if (d>=16 || d>=limit && (d>=(spare?.[2]??7) || edges.get(c)[e?'n1':'n0'].length)) continue;
           if (d>=limit && c===best[0] || !floorOk(px,pz,y) || !clear(a,[px,pz,y],false)) continue;
           if (d<limit) {
@@ -235,10 +235,13 @@ export function* zebraLinks(nets, all, grid, key, edges, sidewalk, roof, height,
       return l && r && coll.crossingPaved(l,r) && route(p,l,r);
     }
   }
-  function route(p,a,b) {
+  function padFor(p,a,b) {
     // A curved corner can put the kerb beyond the end of the first pad.
     const reachW=max(...[a,b].map(q=>abs((q[0]-p.x)*p.ux+(q[1]-p.z)*p.uz)-.6));
-    if (reachW>p.w) p={...p,ext:reachW};
+    return reachW>p.w ? {...p,ext:reachW} : p;
+  }
+  function route(bar,a,b) {
+    const p=padFor(bar,a,b);
     if (hypot(a[0]-b[0],a[1]-b[1])>34 || !clear(a,b,p)) return;
     const corners=coll?.crossingPaved && [];
     const l=nearest(a,corners), r=l && nearest(b);
@@ -246,7 +249,7 @@ export function* zebraLinks(nets, all, grid, key, edges, sidewalk, roof, height,
     add(l[0],r[0],a,b,p);
     if (l[1]) add(l[1],r[0],a,b,p);
     if (r[1]) add(l[0],r[1],a,b,p);
-    if (corners?.length) queue.push({corners,a,b,p});
+    if (corners?.length) queue.push({corners,a,b,p,bar});
     return true;
   }
   // If this kerb already lies on the last straight section of the
@@ -305,22 +308,50 @@ export function* zebraLinks(nets, all, grid, key, edges, sidewalk, roof, height,
   // Both approaches must be short (8 m), and the detour at most 65%.
   // These are routing estimates, in addition to the actual ground checks.
   const endpoint=([c,e])=>e?[c.p.at(-2),c.p.at(-1),c.y1]:[c.p[0],c.p[1],c.y0];
+  const dist=(a,b)=>hypot(a[0]-b[0],a[1]-b[1]);
+  const approach=(a,from)=>clear(a,from,false) && coll.crossingPaved(a,from,true);
+  function corner(p,dir,point) {
+    // The centre line can be reachable from the nearest path but cut
+    // across asphalt from a side street. Project each end independently
+    // inside the paint, leaving the same shoulder room as connect().
+    const side=(point[1]-p.z)*p.ux-(point[0]-p.x)*p.uz, reach=min(2.4,p.depth-.57);
+    return landing(p,dir,sidewalk,floorOk,max(-reach,min(side,reach)));
+  }
+  function distanceVia(from,to,d,a,b) {
+    const r=dist(to,b);
+    if (r>8) return Infinity;
+    const l=dist(from,a), len=dist(a,b);
+    if (l>8 || len>34 || l+r+len>1.65*d ||
+        (from[0]-to[0])*(a[0]-b[0])+(from[1]-to[1])*(a[1]-b[1])<d*len*.65) return Infinity;
+    return l+r+len;
+  }
   const best=new Map();
-  for (const {corners,a,b,p} of queue) for (const A of corners) {
+  for (const {corners,a,b,p,bar} of queue) for (const A of corners) {
     yield;
     const from=endpoint(A);
     for (const q of links(A)) {
       if (!q[2] || q[3] || q[0].c>4) continue;
-      const to=endpoint(q), r=hypot(to[0]-b[0],to[1]-b[1]);
-      if (r>8) continue;
-      const d=hypot(from[0]-to[0],from[1]-to[1]), len=hypot(a[0]-b[0],a[1]-b[1]), walk=A[2]+r+len;
-      if (d<7 || walk>1.65*d || walk>=(best.get(q)?.walk??Infinity) ||
-          (from[0]-to[0])*(a[0]-b[0])+(from[1]-to[1])*(a[1]-b[1])<d*len*.65) continue;
+      const to=endpoint(q), d=dist(from,to), limit=best.get(q)?.walk??Infinity;
+      if (d<7) continue;
+      let l=a, r=b, walk=distanceVia(from,to,d,a,b);
+      if (walk>=limit) continue;
       const back=links(q).find(v=>v[0]===A[0] && v[1]===A[1]);
       if (!back?.[2] || back[3] || !floorOk(...from) || !floorOk(...to) ||
-          !clear(a,from,false) || !clear(b,to,false) || coll.crossingPaved(from,to) ||
-          !coll.crossingPaved(a,from,true) || !coll.crossingPaved(b,to,true)) continue;
-      const choice={back,a,b,p,A,walk,q};
+          coll.crossingPaved(from,to)) continue;
+      let pad=p;
+      const left=approach(a,from), right=approach(b,to);
+      if (!left || !right) {
+        yield;
+        if (!left) l=corner(bar,-1,from);
+        if (!right) r=corner(bar,1,to);
+        if (!l || !r) continue;
+        walk=distanceVia(from,to,d,l,r);
+        if (walk>=limit || (!left && !approach(l,from)) || (!right && !approach(r,to))) continue;
+        if (!coll.crossingPaved(l,r)) continue;
+        pad=padFor(bar,l,r);
+        if (!clear(l,r,pad)) continue;
+      }
+      const choice={back,a:l,b:r,p:pad,A,walk,q};
       best.set(q,choice);
       best.set(back,choice);
     }

@@ -4,9 +4,15 @@
 const {abs,hypot,min,max,round}=Math;
 const cm=x=>round(100*x)/100;
 
+// Samgakji. Four corners of B3 524 B3198F020114. The other vertices
+// stay within 4 cm of these edges (checked in fit-median-routes).
+export const keepClear=[[-494.28,3589.98],[-465.56,3611.97],[-478.71,3628],[-506.4,3606.86]];
+
 function box(hd,X,Z,u,v) {
-  let near,far,length,inset;
-  for(const [a,b,c,d] of hd.stops) {
+  let near,far,length,inset,finish;
+  const bars=[];
+  for(const bar of hd.stops) {
+    const [a,b,c,d]=bar;
     const t=(a-X)*u+(b-Z)*v,s=(b-Z)*u-(a-X)*v;
     const T=(c-X)*u+(d-Z)*v,S=(d-Z)*u-(c-X)*v;
     if(abs(t-T)>.25*abs(s-S) || abs(s-S)<7 || min(abs(s),abs(S))>1)continue;
@@ -14,6 +20,7 @@ function box(hd,X,Z,u,v) {
     if(abs(at)<2) {
       if(near)return;
       near=side;
+      bars.push(bar.join(','));
       // The paired road already carries the approach bar. Begin the
       // fill beyond its 22.5 cm half-depth and allow 4.5 cm for rounding.
       inset=min(1,max(0,max(t,T)+.27));
@@ -21,7 +28,9 @@ function box(hd,X,Z,u,v) {
     if(at>16 && at<34) {
       if(far)return;
       far=side;
+      bars.push(bar.join(','));
       length=at;
+      finish=min(t,T)-.27;
     }
   }
   if(!(near>0 && far<0))return;
@@ -50,9 +59,20 @@ function box(hd,X,Z,u,v) {
   for(const [a,b,,,w] of hd.crossings||[])if(covers(a,b,w))return;
   for(const {profile} of hd.survey.platforms||[])
     if(profile.some(([a,b,c,d])=>covers(a,b,1) || covers(c,d,1)))return;
-  const shift=(right-left)/2;
-  const x=X-v*shift,z=Z+u*shift;
-  return {axis:[X,Z,cm(length/2)],strip:[x+inset*u,z+inset*v,x+length*u,z+length*v,left+right].map(cm)};
+  // Match the entire independent city 014 loop before widening the
+  // support. Keep the old limits if any surface or city row is missing.
+  const zone=(hypot(X+495.78,Z-3618.58)<.04 || hypot(X+480,Z-3597.5)<.04) &&
+    keepClear.every(([x,z],i)=>{
+      const [a,b]=keepClear[(i+1)%4];
+      return hd.city?.some(([c,d,e,f,k])=>k===14 && hypot(c-x,d-z)<2.4 && hypot(e-a,f-b)<2.4);
+    });
+  const offsets=zone && keepClear.map(([x,z])=>(z-Z)*u-(x-X)*v);
+  const l=zone?-min(...offsets)+.2:left,r=zone?max(...offsets)+.2:right;
+  const shift=(r-l)/2;
+  // With a complete box the opposite approach also owns its bar.
+  const x=X-v*shift,z=Z+u*shift,end=zone?finish:length;
+  return {zone,bars:bars.sort().join('/'),axis:[X,Z,cm(length/2)],
+    strip:[x+inset*u,z+inset*v,x+end*u,z+end*v,l+r].map(cm)};
 }
 
 export function stopBoxes(roads,hd) {

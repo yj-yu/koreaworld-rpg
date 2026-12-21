@@ -1,7 +1,7 @@
 // Exercise the asset compiler and the near mesh together. The shader's
 // longitudinal distance is 5 * uv.y, including any asphalt end overhang.
 import assert from 'node:assert/strict';
-import { checkSamgakji } from './helpers/samgakji.mjs';
+import { checkSamgakji, samgakjiBox } from './helpers/samgakji.mjs';
 import fs from 'node:fs';
 import { BufferAttribute, BufferGeometry, Mesh, Raycaster, Vector3 } from 'three';
 import { paintGraph } from '../scripts/lib/paint-paths.mjs';
@@ -1029,7 +1029,7 @@ for(const [tx,tz,x,z,probes] of [
     widths.medians.find(r=>r.sides).sides[0]+=.25;
     refs.medians.find(r=>r.refs).refs.push([-490,3611]);
     for(const replacement of [
-      {movements:undefined},{movements:data.movements.filter(r=>r[4]!==2)},
+      {movements:undefined},{movements:data.movements.filter(r=>r[4]!==2)},{city:[]},
       {survey:widths},{survey:refs},
       {survey:{...survey,platforms:[{profile:[[-490,3611,-489,3612]]}]}}
     ])assert.ok(!forkEdges({...data,...replacement},tile).marks?.station,'stale bus approach '+x);
@@ -1070,6 +1070,14 @@ for(const [tx,tz,x,z,probes] of [
     return ray.intersectObjects(meshes).map(({object:{userData:r},face:{a}})=>
       [r.detail[a],Math.round(100*r.col[3*a+2])]);
   }
+  // One B3 keep-clear outline across two cells. A long automatic
+  // pad used to cut straight across the right half of this box.
+  const [owner,...ring]=station.keepClear;
+  assert.ok(owner && !STATIONS['-1,7'].keepClear[0]);
+  assert.deepEqual(STATIONS['-1,7'].keepClear.slice(1),ring);
+  const [fallback]=stopBoxes(ch.roads,{...hd,city:[]});
+  assert.ok(!fallback.zone && fallback.strip[4]<pairs[0].strip[4]);
+  assert.deepEqual(ring,samgakjiBox);
   checkSamgakji(layers);
   // B3 524 and the municipal 014 box agree. No pedestrian graph
   // edge should terminate in the middle of either traffic stream.
@@ -1082,14 +1090,16 @@ for(const [tx,tz,x,z,probes] of [
   const east=await hdChunk({tx:-1,tz});
   const city=east.city.filter(([x,z,,,k])=>k!==14 || Math.hypot(x+465.56,z-3611.97)>3);
   assert.equal(east.city.length-city.length,1);
-  assert.equal(liveWalks(await build(-1,tz,{hd:{...east,city}})).filter(phantom).length,2);
+  // The widened road already suppresses the western estimate at
+  // generation. Without all four city edges the eastern pad survives.
+  const recovered=liveWalks(await build(-1,tz,{hd:{...east,city}})).filter(phantom);
+  assert.equal(recovered.length,1);
+  assert.ok(Math.hypot(recovered[0].x+473.43,recovered[0].z-3609.75)<.02);
   const xw=new Float32Array([-483.44,3611.48,-.763,-.64638,3.6,4]);
-  assert.equal(liveWalks(await build(-1,tz,{xw})).filter(phantom).length,1);
-  // 506 solids end at the stop, 503 dashed geometry begins farther
-  // upstream. Check the shader mask too, not only the overlay triangles.
-  for(const [x,z,code] of [[-483.92,3591.22,3],[-486.32,3589.42,3],[-477.43,3582.35,3],
-    [-479.82,3580.55,3],[-449.21,3538.51,4],[-446.78,3540.33,4]])
-    assert.deepEqual(layers(x,z)[0],[code,62],'surveyed north divider at '+[x,z]);
+  const explicit=liveWalks(await build(-1,tz,{xw})).filter(phantom);
+  assert.equal(explicit.length,1);
+  assert.ok(Math.hypot(explicit[0].x+484.81,explicit[0].z-3610.31)<.02);
+  // The incoming half also replaces both procedural divider estimates.
   for(const s of [-11,-6.7])for(const t of [25.5,26.3,29,70]) {
     const x=p[2]+.6*t+.8*s,z=p[3]-.8*t+.6*s;
     const ray=new Raycaster(new Vector3(x,150,z),new Vector3(0,-1,0));
@@ -1102,7 +1112,7 @@ for(const [tx,tz,x,z,probes] of [
   }
   // Former inside shoulders end in the B3 524 box. Sample both
   // interpolated shader masks at the 52 cm inset and keep both kerbs.
-  for(const [t,s] of [[20.5,-3.56],[24,-3.67],[20.5,8.4],[25.5,8.39],[22,-13.77],[22,16.75]]) {
+  for(const [t,s] of [[20.5,-2.31],[24,-2.35],[20.5,2.4],[25.5,2.34],[22,-13.89],[22,21.85]]) {
     const x=p[2]+.6*t+.8*s,z=p[3]-.8*t+.6*s,road=roads[1];
     const ray=new Raycaster(new Vector3(x,150,z),new Vector3(0,-1,0));
     const {face,barycoord:w}=ray.intersectObject(meshes[1]).find(q=>road.detail[q.face.a]>=10);
@@ -1112,6 +1122,86 @@ for(const [tx,tz,x,z,probes] of [
     assert.equal(blend(i=>Math.floor(Math.max(0,-4*road.col[3*i]))>>7&1)>=.5,inner,'shoulder mask at '+[x,z]);
   }
   for(const m of meshes){m.geometry.dispose();m.material.dispose();}
+}
+// The island continues across the cell edge at Samgakji. Check the
+// finished mesh, including footways drawn ahead of the paint fit.
+{
+  const south=await hdChunk({tx:-1,tz:7}),north=await hdChunk({tx:-1,tz:6});
+  const platform=north.survey.platforms.find(({owned,profile:[p]})=>owned &&
+    Math.hypot(p[0]+420.78,p[1]-3522.76)<.04);
+  assert.ok(platform);
+  assert.deepEqual(south.survey.platforms.find(({profile:[p]})=>
+    Math.hypot(p[0]+420.78,p[1]-3522.76)<.04),{...platform,owned:false});
+  const roads=[await build(-1,7,{hd:south}),await build(-1,6,{hd:north})];
+  const mesh=roads.map(road=>{
+    const g=new BufferGeometry();
+    g.setAttribute('position',visiblePositions(road));
+    g.setIndex(new BufferAttribute(road.idx,1));
+    const m=new Mesh(g);
+    m.userData=road;
+    return m;
+  });
+  const hits=(x,z)=>new Raycaster(new Vector3(x,150,z),new Vector3(0,-1,0)).intersectObjects(mesh);
+  const code=h=>h.object.userData.detail[h.face.a];
+  const walks=h=>code(h)===1;
+  // Under each hand-over to the measured path the bus material
+  // remains, with both procedural paint margins nonnegative.
+  function masks(x,z) {
+    const h=hits(x,z).find(h=>code(h)>=10);
+    const {face,barycoord:w,object:{userData:{col}}}=h;
+    const channel=f=>w.x*f(col[3*face.a+2])+w.y*f(col[3*face.b+2])+w.z*f(col[3*face.c+2]);
+    return [channel(c=>(c>>8&255)-128),channel(c=>(c>>16)-64)];
+  }
+  for(let t=28;t<=92;t+=4) {
+    const q=-.012*(t-26);
+    for(const s of [-3.9,-.4,.4,3.6]) {
+      const x=-495.78+.6*t+.8*(q+s),z=3618.58-.8*t+.6*(q+s);
+      const [a,b]=masks(x,z);
+      assert.ok(a>=0 && b>=0,'measured paint over the bus lane '+[t,s,a,b]);
+    }
+    for(const s of [-7,10]) {
+      const x=-495.78+.6*t+.8*(q+s),z=3618.58-.8*t+.6*(q+s);
+      const [a,b]=masks(x,z);
+      // The incoming B2 506 and 503 stripes replace both dividers
+      // to the west. Leave estimates on the outgoing eastern half.
+      if(s<0)assert.ok(a>=0 && b>=0,'incoming survey '+[t,s,a,b]);
+      else assert.ok(a<0 || b<0,'outgoing lanes '+[t,s,a,b]);
+    }
+  }
+  let high=0,low=0;
+  for(const [x,z,X,Z] of platform.profile.slice(1,-1)) {
+    const a=hits((x+X)*.5,(z+Z)*.5);
+    const top=a.find(walks),base=a.find(h=>code(h)>=10);
+    assert.ok(top && base,'platform pavement '+[x,z]);
+    const h=top.point.y-base.point.y;
+    if(h>.09)high++;
+    if(h<.08)low++;
+    assert.ok(h>.005 && h<.23,'platform lift '+[x,z,h]);
+  }
+  assert.ok(high>=43 && low>=5,'continuous raised kerb and dropped crossing');
+  for(const [hd,x,z,count] of [[north,-390,3472.12,245],[north,-389.72,3471.7,130],
+    [south,-421.04,3516.26,220],[south,-449.24,3555.48,240]]) {
+    const p=hd.survey.medians.find(q=>Math.hypot(q[2]-x,q[3]-z)<.04);
+    assert.deepEqual(p.sides,[10.5,10.5]);
+    // Keep the full geometry check below. At the last 35 cm the B2
+    // stop bar takes precedence over the procedural longitudinal paint.
+    const stripe=p.slice();
+    if(x===-449.24) {
+      const d=Math.hypot(stripe[4]-x,stripe[5]-z);
+      stripe[4]+=(x-stripe[4])*.35/d;
+      stripe[5]+=(z-stripe[5])*.35/d;
+    }
+    checkBus(stripe,roads,-Infinity,Infinity,count);
+    for(let i=4;i<p.length;i+=2) {
+      const [a,b,A,B]=p.slice(i-2,i+2),d=Math.hypot(A-a,B-b);
+      for(let j=.5;j<d;j++)for(const s of [-2,0,2]) {
+        const u=(A-a)/d,v=(B-b)/d;
+        const q=hits(a+u*j-v*s,b+v*j+u*s);
+        assert.ok(q.some(h=>code(h)>=10) && !q.some(walks),'clear bus lanes '+[a,b,j,s]);
+      }
+    }
+  }
+  for(const m of mesh){m.geometry.dispose();m.material.dispose();}
 }
 // Saemunan-ro between the museum platform and the Salvation Army.
 // The original routes left part of the bend without any pavement.

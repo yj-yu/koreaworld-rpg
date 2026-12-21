@@ -4,6 +4,7 @@ import {sideEntrances} from './lib/side-entrances.mjs';
 import {sideStreet,lanePaths} from './lib/street-sections.mjs';
 import {sajik} from './lib/sajik-sections.mjs';
 import {throughLines} from './lib/through-lines.mjs';
+import {keepClear} from './lib/bus-junctions.mjs';
 import fs from 'node:fs';
 import {busLaneCoverage,decodeBusLanes,enoughLane} from './lib/seoul-bus-lanes.mjs';
 import {RFLAG_BUSLANE,RFLAG_CURBBUS,RFLAG_ONEWAY} from '../src/chunk-decode.js';
@@ -92,6 +93,47 @@ graph(70,[a,b]);
 graph(74,[c]);
 graph(71,[d]);
 graph(73,[e]);
+// Hangang-daero south of Samgakji. Distinct first lanes on both sides
+// of the blue line. Start at the measured yellow pair. The outer A2
+// centres fan out on the station side of the B2 505 refuge. The widths
+// below are fitted straight-strip estimates, not surveyed lane widths.
+// Keep the routing knots, including the two one-way side street joins.
+{
+  const {lanes,line}=survey(-427,3520,165,root,'A2,B2,B3');
+  const {p,points:[ring]}=line('B3198F020114');
+  assert.equal(p.kind,'524');
+  assert.deepEqual(ring[0],ring.at(-1));
+  const corners=[0,13,21,34,42];
+  for(const [i,[x,z]] of keepClear.entries()) {
+    assert.deepEqual(ring[corners[i]].slice(0,2),[x,z]);
+    const [a,b]=keepClear[(i+1)%4];
+    for(const [X,Z] of ring.slice(corners[i],corners[i+1]))
+      assert.ok(abs((X-x)*(b-z)-(Z-z)*(a-x))<.04*hypot(a-x,b-z));
+  }
+  const inside=lanes(['A223AF023171','A223AF023172'],1);
+  const opposite=lanes(['A223AF023553'],1);
+  for(const [id,a,b] of [['B2198F020911','A223AF023172',inside],
+    ['B2198F021337','A223AF023553',opposite]]) {
+    const {p,points}=line(id);
+    assert.equal(p.kind,'501');
+    assert.equal(p.r_linkid,a);
+    const [x,z,h]=points.at(-1);
+    assert.ok(b.some(([X,Z,H])=>hypot(x-X,z-Z)<2.4 && abs(h-H)<.35));
+  }
+  for(const [tz,i,key,ri,old,width] of [
+    [7,56,3487771754,1413,9.4,19.6],[6,8,2410867592,1411,9.8,20.4],
+    [7,60,2456484432,1414,10.1,11.8],[6,10,3285498239,1412,9.9,12.8],[6,26,3858577103,1454,11.5,13.2]
+  ]) {
+    const road=tile(-1,tz).roads[i],route=map.mapRoads[ri];
+    const {c,w,flags,pts}=road;
+    assert.equal(paintKey(c,old,flags,pts),key);
+    assert.ok(dm(w)===old || dm(w)===width);
+    assert.equal(dm(w),map.mapW[ri]);
+    assert.equal(map.mapOW[ri],'1');
+    assert.deepEqual([route[2],route[3],...route.slice(-2)],[pts[0],pts[1],pts.at(-2),pts.at(-1)].map(round));
+    map.mapW[ri]=road.w=width;
+  }
+}
 const south=fit(S,1),north=fit(N,-1);
 const lower=tile(-1,-1).roads,upper=tile(-1,-2).roads;
 // Accept the original OSM geometry or this exact rebuild. A concurrent

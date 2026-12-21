@@ -680,11 +680,14 @@ export function roadMarkings(ways,nearby,neighbours,dist,hd,bridges,fitted,heigh
         const reach=approach?approach.through+(approach.long?16:3):8.6;
         for(let j=i+step;P[j] && !profile[j];j+=step) {
           const dx=P[j][0]-P[i][0],dz=P[j][1]-P[i][1],d=hypot(dx,dz);
-          if(d>max(8.6,reach))break;
+          // The final tessellation row can land just beyond the last
+          // regular step. Only a measured approach can reach that end.
+          const atEnd=approach && !P[j+step] && abs(d-approach.through)<7.5;
+          if(d>max(8.6,reach) && !atEnd)break;
           const X=x+dx,Z=z+dz;
           const street=nearby(X,Z).some(s=>!s[9] && s[8]<=3 && abs(s[5]*nx+s[6]*nz)>.85 &&
             dist(X,Z,s[0],s[1],s[2],s[3])<s[4]+.35);
-          if(!street && !(approach && !P[j+step] && abs(d-approach.through)<7.5))continue;
+          if(!street && !atEnd)continue;
           if(d>8.6 && step*(dx*nz-dz*nx)<.965*d)break;
           // Include the next row inside the transverse pavement so
           // the last triangle cannot retreat before the overlap.
@@ -883,7 +886,8 @@ export function roadMarkings(ways,nearby,neighbours,dist,hd,bridges,fitted,heigh
         // A driveway opening interrupts the kerb line only. A full-width
         // crossing road or a conflicting carriageway still clears all lanes.
         if((r.c<=3 && r.w>=10 || median?.wide) && (main || median || col[3*(a+(n>>1))+1]<1 || turns.size)) {
-          let minor=false,branch=false,limit=18;
+          let minor=false,branch=false,limit=18,inner=18;
+          const paired=median?.bus?.refs && !median.end && !median.opening && median.target<0;
           const visit=(s,other)=>{
             const turn=turns.has(other) || main && other===main.r;
             const dot=abs(ux*s[5]+uz*s[6]);
@@ -893,6 +897,16 @@ export function roadMarkings(ways,nearby,neighbours,dist,hd,bridges,fitted,heigh
               if(!one && dot>=.985 && other && r.c<=other.c &&
                  r.w>=max(12,1.23*other.w) && dist(x,z,s[0],s[1],s[2],s[3])+s[4]<=hw+.05)minor=true;
               return;
+            }
+            // Measure the transverse road's actual footprint at the inner
+            // edge. Its full half-width extends across its direction, not
+            // past its endpoint. Keep the junction mask if it can reach
+            // either bus lane, including space for the edge stripe.
+            if(paired && !turn) {
+              const X=pos[3*end],Z=pos[3*end+2];
+              const p=(X-s[0])*nx+(Z-s[1])*nz,q=(X-s[2])*nx+(Z-s[3])*nz;
+              if(p*q<=0 || min(abs(p),abs(q))-dot*s[4]<5.5)
+                inner=min(inner,dist(X,Z,s[0],s[1],s[2],s[3])-s[4]-1.5);
             }
             const d=dist(x,z,s[0],s[1],s[2],s[3])-s[4]-1.5;
             if(d>=18)return;
@@ -931,6 +945,8 @@ export function roadMarkings(ways,nearby,neighbours,dist,hd,bridges,fitted,heigh
             }
             col[k]=max(col[k],(limit+6)/24);
           }
+          // Only the inner column changes. Keep the outer junction mask.
+          if(paired && inner>max(6,limit))col[3*end+1]=max(col[3*end+1],(inner+6)/24);
         }
         if(median?.apron)for(let j=a;j<=end;j++)col[3*j+1]=min(col[3*j+1],.25);
         if(fitted || !hasStyles || r.c===0 || one && count===1 ||

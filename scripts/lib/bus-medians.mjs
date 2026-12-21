@@ -74,17 +74,103 @@ function splitAtKerb(run,result) {
   splitAtKerb(run.slice(cut),result);
 }
 
-export function busSurvey() {
-  const ids=new Set(),lanes=grid();
-  function add(p,parts) {
-    if(!p[0] || p[8]!=='1' || p[10]!=='4')return;
-    ids.add(p[0]);
-    for(const line of parts)spread(lanes,path(line),460,{id:p[0],date:p.at(-1),from:p[1],to:p[2]});
+// Two consecutive ground links can be labelled as ordinary at a survey
+// boundary. A blue line alone can also be a kerbside bus lane. Check that
+// it actually separates two first lanes along the whole inner link.
+function divided({p,line},borders,links) {
+  const index=grid();
+  let count=0;
+  for(const [right,date,blue] of borders.get(p[0])||[]) {
+    const outside=links.get(right),q=outside?.p;
+    if(!q || q[10]!=='6' || q[3] || !q[4] || q[6]!==p[6] || q[7]!==p[7] ||
+        date!==p[13] || date!==q[13])continue;
+    const outer=grid();
+    spread(outer,outside.line,480,{});
+    spread(index,blue,600,{outer,date});
+    count++;
   }
-  return {add,medians:scan=>medians(scan,ids,lanes)};
+  if(!count)return false;
+  for(let k=1;k<line.length;k++) {
+    const {x,z,h,u,v,w,len}=segment(line,k),n=ceil(len/95);
+    if(!(len>0))return false;
+    for(let j=0;j<=n;j++) {
+      const t=len*j/n,X=x+t*u,Z=z+t*v,H=h+t*w;
+      function offset(b) {
+        const dot=u*b.u+v*b.v;
+        if(dot<.985)return;
+        const d=((X-b.x)*u+(Z-b.z)*v)/dot;
+        if(d< -20 || d>b.len+20 || abs(H-b.h-d*b.w)>30)return;
+        return (b.z+d*b.v-Z)*u-(b.x+d*b.u-X)*v;
+      }
+      if(!index.at(X,Z).some(blue=>{
+        const a=offset(blue);
+        if(!(a>=110 && a<=225))return false;
+        return blue.outer.at(X,Z).some(lane=>{
+          const w=offset(lane)-a;
+          return w>=110 && w<=225;
+        });
+      }))return false;
+    }
+  }
+  return index;
 }
 
-function medians(scan,ids,lanes) {
+// Require a unique dedicated continuation in both directions at the
+// exact A2 nodes. Allow one more verified link across a section split.
+function bridgeLanes(links,borders,accept) {
+  const starts=new Map(),ends=new Map(),candidates=[];
+  const unique=(map,k,value)=>map.set(k,map.has(k)?null:value);
+  for(const link of links.values())if(link) {
+    const {p}=link;
+    unique(starts,p[1],link);
+    unique(ends,p[2],link);
+    if(p[10]!=='6' || !p[6] || p[3] || p[4])continue;
+    link.divided=divided(link,borders,links);
+    if(link.divided)candidates.push(link);
+  }
+  function through(a,forward,first=true) {
+    const b=(forward?starts:ends).get(a.p[forward?2:1]);
+    if(!b || a===b)return false;
+    const x=forward?a.line:b.line,y=forward?b.line:a.line;
+    const [X,Z,H]=x.at(-1),[U,V,Y]=y[0];
+    const s=segment(x,x.length-1),r=segment(y,1);
+    if(hypot(X-U,Z-V)>4 || abs(H-Y)>20 || !(s.u*r.u+s.v*r.v>=.985))return false;
+    return b.p[10]==='4' || first && b.divided && a.p[13]===b.p[13] && through(b,forward,false);
+  }
+  for(const link of candidates)if(through(link,false) && through(link,true))accept(link);
+}
+
+export function busSurvey() {
+  const ids=new Set(),lanes=grid(),borders=new Map(),links=new Map(),inferred=new Map();
+  function boundary([id,kind,type,left,right,date],parts) {
+    if(kind!=='504' || type!=='311' || !id || !left || !right || !date || left===right)return;
+    if(!borders.has(left))borders.set(left,[]);
+    for(const line of parts)borders.get(left).push([right,date,path(line)]);
+    links.set(left,undefined);
+    links.set(right,undefined);
+  }
+  function include(p,line) {
+    ids.add(p[0]);
+    spread(lanes,line,460,{id:p[0],date:p.at(-1),from:p[1],to:p[2]});
+  }
+  function add(p,parts) {
+    if(!p[0] || p[8]!=='1')return;
+    const bus=p[10]==='4',id=p[0];
+    if(!bus && !links.has(id))return;
+    const first=parts.length===1?path(parts[0]):null;
+    if(bus)for(const line of parts)include(p,first||path(line));
+    const ok=links.get(id)===undefined && p[1] && p[2] && p[11]===1 && p[13] &&
+      first?.length>1;
+    links.set(id,ok?{p,line:first}:null);
+  }
+  function collect(scan) {
+    bridgeLanes(links,borders,({p,line,divided})=>{inferred.set(p[0],divided);include(p,line);});
+    return medians(scan,ids,lanes,inferred);
+  }
+  return {boundary,add,medians:collect,inferred};
+}
+
+function medians(scan,ids,lanes,inferred) {
   const marks=grid(),areas=grid(),paths=[];
   // Both single (111) and double (121) yellow markings can occur as
   // two records, one per direction. The bus link is on the right.
@@ -159,7 +245,9 @@ function medians(scan,ids,lanes) {
         }
       }
       // A lone 121 can represent both sides. A lone 111 cannot.
-      if(!pair && type!=='121' || pair && (id>pair.id ||
+      // An inferred lane never supplies both sides, even for a double marking.
+      if(!pair && (type!=='121' || inferred.has(link)) || pair && (id>pair.id ||
+          inferred.has(link) && inferred.has(pair.link) ||
           width<13 && type==='111' && pair.type==='111')) {
         close();continue;
       }
@@ -185,7 +273,17 @@ function medians(scan,ids,lanes) {
         close(continuous);
         if(continuous)run.push(last);
       }
-      run.push([X,Z,gap,left,right,space,h,date]);
+      const row=[X,Z,gap,left,right,space,h,date];
+      // The mean of two A2 offsets underestimates the lane beside a
+      // platform when its centreline runs close to the median. Take the
+      // 501 to 504 distance on the confirmed side where it is available.
+      const own=inferred.get(link),blue=own||inferred.get(pair?.link);
+      if(blue)for(const s of blue.at(x,z)) {
+        const q=sample(s,own?1:-1),w=own?-q:q-width;
+        const d=w-(own?right:left);
+        if(w>=280 && w<=380 && d>=110 && d<=225)row[8]=min(row[8]??Infinity,w);
+      }
+      run.push(row);
     }
     close();
   }

@@ -154,17 +154,20 @@ export function mk(I, b, h) {
     }
     const curb=station?.curb && intact(station.curb) &&
       (!arm || intact(arm.other) && stripeSignature(ch,hd,arm.incoming?arm.paths.concat(arm.incoming):arm.paths)===arm.sig) && station.curb;
+    const far=curb && station.returnCurb && intact(station.returnCurb) && station.returnCurb;
+    const shoulder=i=>curb && (curb[0]===i?curb:far?.[0]===i?far:null);
     flares=null;
-    function extra(x) {
+    function extra(x,curb) {
       for(let i=4;i<curb.length;i+=2)if(x<=curb[i])
         return x<curb[i-2]?0:curb[i-1]+(curb[i+1]-curb[i-1])*(x-curb[i-2])/(curb[i]-curb[i-2]);
       return 0;
     }
     if(curb)f.sw=(...args)=>{
       const q=strip(...args);
-      if(args[1]!==1 || args[6]!==curb[0])return q;
+      const fit=shoulder(args[6]);
+      if(args[1]!==1 || !fit)return q;
       return q.map((p,i)=>{
-        const d=extra(p[0]);
+        const d=extra(p[0],fit);
         if(!d)return p;
         const [u,v]=segN(q,i),a=[p[0]+u*d,p[1]+v*d];
         a.n=[u,v];
@@ -216,29 +219,30 @@ export function mk(I, b, h) {
         for(let j=start;j<end;j++)below.add(j);
       }
       if(edge && r===ways[edge]) {base=B.p.length;path=P;}
-      if(curb && r.w>7 && r.w<16 && (r===ways[curb[0]] || arm && r===ways[arm.other[0]])) {
+      if(curb && r.w>7 && (r===ways[curb[0]] || far && r===ways[far[0]] || arm && r===ways[arm.other[0]])) {
+        const fit=r===ways[curb[0]]?curb:far;
         flares??={shift:[],open:[],support:[]};
-        const start=B.p.length/3;
-        flares.support.push([start,start+3*rp.length]);
+        const start=B.p.length/3,n=r.w>16?5:3;
+        flares.support.push([start,start+n*rp.length]);
         for(let i=0;i<rp.length;i++) {
-          const [x]=rp[i],j=start+3*i;
-          const d=r===ways[curb[0]] && extra(x);
+          const [x]=rp[i],j=start+n*i;
+          const d=fit && extra(x,fit);
           if(d) {
             const [u,v]=segN(rp,i);
             flares.shift.push([3*j,u*d,v*d]);
           }
           if(arm) {
-            const [a,b,A,B]=arm.strip;
+            const [a,b,A,B]=arm.axis;
             const f=((x-a)*(A-a)+(rp[i][1]-b)*(B-b))/((A-a)**2+(B-b)**2);
             // Both keyed roads end inside the 524 box. Keep their inside
             // edges open back to those ends, including the gap to the 530.
-            if(f<=1 && (f>=0 || arm.keepClear))flares.open.push(j+2);
+            if(f<=1 && (f>=0 || station.keepClear))flares.open.push(j+n-1);
             // Replace both divider estimates on the incoming half only.
             // Include one extra row inside the box to stop interpolation
             // carrying a white stroke past the 530.
             if(arm.incoming && r===ways[curb[0]] && f>=-.05 && f<=1) {
               flares.incoming??=[j];
-              flares.incoming[1]=j+3;
+              flares.incoming[1]=j+n;
             }
           }
         }
@@ -286,12 +290,12 @@ export function mk(I, b, h) {
     }
     const arm=forks?.marks?.station?.approach;
     if(arm && flares?.support.length===2) {
-      const start=B.p.length/3;
-      junctionSurface(B,arm.strip,ranges);
-      const end=B.p.length/3,replace=flares.incoming && [[start,end],flares.incoming];
+      // Both roads now reach the same 501 axis. A second strip here
+      // would double the stop bar and cover part of the blue paint.
+      const replace=flares.incoming && [flares.incoming];
       const paths=replace?arm.paths.concat(arm.incoming):arm.paths;
-      (forks.marks.undivided??=[]).push({start,end,paths,replace,keepClear:replace && arm.keepClear,
-        support:flares.support,open:flares.open});
+      (forks.marks.undivided??=[]).push({start:0,end:0,paths,replace,
+        axis:arm.axis,support:flares.support,open:flares.open});
     }
     forks?.reserve?.(B);
     platforms=f.paint=null;

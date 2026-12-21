@@ -44793,6 +44793,17 @@
       "exclusionRadius": 13,
       "kr": 1,
       "est": 1
+    },
+    {
+      "id": "gwangju-hannamru",
+      "name": "남한산성 행궁 한남루",
+      "gu": "경기 광주시",
+      "lat": 37.4785481,
+      "lon": 127.1823123,
+      "h": 10.32,
+      "exclusionRadius": 13,
+      "kr": 1,
+      "est": 1
     }
   ],
   "photoSpots": [
@@ -46523,7 +46534,8 @@
     "gwangju-jihwamun": 370.57,
     "gwangju-jeonseungmun": 369.65,
     "gwangju-uigmun": 451.82,
-    "gwangju-jwaikmun": 311.8
+    "gwangju-jwaikmun": 311.8,
+    "gwangju-hannamru": 348.54
   },
   "jumpSpots": [
     [

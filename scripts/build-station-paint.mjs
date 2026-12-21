@@ -14,7 +14,7 @@ import {samseongGuides} from './lib/samseong-guides.mjs';
 import {registeredWalks,platformWalks,accessOffset} from './lib/platform-walks.mjs';
 import {medianWalks} from './lib/median-walks.mjs';
 import {throughStreets,sideCrossing} from './lib/through-streets.mjs';
-import {stopBoxes} from './lib/bus-junctions.mjs';
+import {stopBoxes,keepClear} from './lib/bus-junctions.mjs';
 import {diagonalArms} from './lib/diagonal-arms.mjs';
 
 const {abs,hypot,min,max,round}=Math;
@@ -640,9 +640,42 @@ for(const [tz,i,...paths] of JSON.parse(fs.readFileSync(url('data/roads/donhwamu
   }
   entry.connector=[stripeSignature(ch,hd,paths),keys,...paths];
 }
+// Samgakji Station. One stop marks the inner bus lane. A second
+// covers the parallel lanes beyond the island. Two pairs of B3
+// pedestrian bands separate those stops from the cross street.
+{
+  const tx=-1,tz=6,key=tx+','+tz;
+  const hd=await hdChunk({tx,tz});
+  const ch=decodeChunk(Uint8Array.from(fs.readFileSync(url('public/chunks/c_-1_6.bin'))).buffer);
+  const p=hd.survey.medians.find(q=>hypot(q.at(-2)+372.92,q.at(-1)-3447.76)<.04);
+  assert.ok(p?.sides && !p.refs.length);
+  const [x,z]=p.slice(-2),[u,v]=unit(x-p.at(-4),z-p.at(-3));
+  const along=(a,b)=>(a-x)*u+(b-z)*v,across=(a,b)=>(b-z)*u-(a-x)*v;
+  const bars=hd.stops.filter(([a,b,c,d])=>max(abs(along(a,b)),abs(along(c,d)))<2 &&
+    min(across(a,b),across(c,d))>=0 && max(across(a,b),across(c,d))<32);
+  assert.equal(bars.length,2);
+  const widths=bars.map(([a,b,c,d])=>abs(across(a,b)-across(c,d))).sort((a,b)=>a-b);
+  assert.ok(widths[0]>3 && widths[0]<4 && widths[1]>18);
+  const zebra=hd.crossings.filter(([a,b,U,V,w])=>
+    along(a,b)>2 && along(a,b)<11 && abs(U*u+V*v)>.99 && w>=8);
+  for(const side of [-1,1])assert.equal(zebra.filter(([a,b])=>side*across(a,b)>0).length,2);
+  const {pts,c,w,flags}=ch.roads[42];
+  assert.ok(c===2 && w>10 && !flags);
+  const start=along(pts[0],pts[1]),end=along(pts.at(-2),pts.at(-1));
+  assert.ok(min(start,end)>22 && max(start,end)<26 && across(pts[0],pts[1])<-7 &&
+    across(pts.at(-2),pts.at(-1))>18);
+  for(const [i,j] of [[26,0],[8,-2]]) {
+    const road=ch.roads[i];
+    assert.equal(road.c,1);
+    assert.deepEqual(road.pts.slice(j,j?undefined:2),pts.slice(j,j?undefined:2));
+  }
+  const entry=tiles[key]??={sig:stationSignature(ch,hd)};
+  entry.corridor=streetSignature(ch,hd,true);
+  (entry.stopPairs??=[]).push([x,z,cm(min(start,end))]);
+}
 const platforms=await platformWalks(registry.values(),hdChunk);
 assert.ok(Object.keys(platforms).length>=35,'missing A4 / B3 joins');
-const streets={};
+const streets={},paved=new Set();
 for(const [key,city] of registeredWalks(registry.values())) {
   const [tx,tz]=key.split(',').map(Number);
   const file=url('public/chunks/c_'+tx+'_'+tz+'.bin');
@@ -650,6 +683,18 @@ for(const [key,city] of registeredWalks(registry.values())) {
   const hd=await hdChunk({tx,tz});
   if(!hd?.survey?.medians?.length)continue;
   const ch=decodeChunk(Uint8Array.from(fs.readFileSync(file)).buffer);
+  // Before the carriageway is fitted to the 501 pair, its nominal
+  // edge leaves space for two short inner sidewalks. One would land
+  // on the centre paint and one would overlap the surveyed island.
+  if(tx===-1 && (tz===6 || tz===7)) {
+    const i=tz===6?10:56,{w,c,flags}=ch.roads[i];
+    assert.ok(c===1 && (flags&2) && cm(w)===(tz===6?12.8:19.6));
+    const island=hd.survey.platforms.find(({profile:[[x,z]]})=>hypot(x+420.78,z-3522.76)<.05);
+    assert.ok(island && island.owned===(tz===6));
+    const entry=tiles[key]??={sig:stationSignature(ch,hd)};
+    entry.corridor=streetSignature(ch,hd,true);
+    entry.innerWalk=[i,...island.profile[0].slice(0,2).map(cm)];
+  }
   const pairs=medianWalks(city,hd,tx,tz).filter(([x,z])=>!tunnels.some(t=>inside(t,x,z)));
   if(pairs.length) {
     const entry=tiles[key]??={sig:stationSignature(ch,hd)};
@@ -659,12 +704,18 @@ for(const [key,city] of registeredWalks(registry.values())) {
       (entry[own?'walks':'edges']??=[]).push(p);
     }
   }
-  for(const {axis,strip} of stopBoxes(ch.roads,hd)) {
+  for(const {axis,strip,bars,zone} of stopBoxes(ch.roads,hd)) {
     if(tunnels.some(t=>inside(t,axis[0],axis[1])))continue;
     const entry=tiles[key]??={sig:stationSignature(ch,hd)};
     entry.corridor=streetSignature(ch,hd,true);
     assert.ok(entry.corridor);
-    (entry.aprons??=[]).push(strip);
+    // The same two surveyed bars can be seen from opposite tiles.
+    // Both approaches need the axis. Only one owns the pavement.
+    if(zone)entry.keepClear=[!paved.has(bars),...keepClear];
+    if(!paved.has(bars)) {
+      (entry.aprons??=[]).push(strip);
+      paved.add(bars);
+    }
     (entry.stopPairs??=[]).push(axis);
   }
   const arms=throughStreets(ch.roads,hd,city);
@@ -684,13 +735,22 @@ for(const [key,city] of registeredWalks(registry.values())) {
   const ch=decodeChunk(Uint8Array.from(fs.readFileSync(url('public/chunks/c_-1_7.bin'))).buffer);
   const hd=await hdChunk({tx:-1,tz:7});
   const entry=tiles['-1,7']??={sig:stationSignature(ch,hd)};
+  assert.ok(tiles['-2,7'].keepClear?.[0] && entry.keepClear?.[0]===false);
   entry.corridor=streetSignature(ch,hd,true);
   assert.ok(entry.corridor);
   // Interpolate metres added at each projected x on straight roads
   // (index, paint key, then x / offset pairs). Reject a changed path.
   tiles['-2,7'].curb=[35,1552768267,-507.45,0,-494.57,2.69,-487.21,2.97,-485.37,2.9,-483.54,2,-481.49,0];
-  entry.curb=[60,2456484432,-492.1,0,-488.68,1.25,-486.97,1.99,-485.26,1.49,-483.55,0.9,-470,0.18,-463,0];
-  // Fill to the next A2 1/2 split (A223AF023169/3170) only.
+  // The other shoulder turns west along B223AF023272. Interpolate
+  // the last four metres to the side road. The north half-fillet
+  // follows B223AF023559 with a 35 cm clearance on the kerb side.
+  tiles['-2,7'].returnCurb=[21,154815338,-515,0,-511.6,.7,-509.2,1.85,-507.4,2.93,-505.6,4.06,
+    -503.8,5.6,-502,8.5,-499.27,9.1,-495.64,8.4,-493.8,7.7];
+  entry.curb=[60,3628313965,-492.1,0,-488.68,.4,-486.97,1.14,-485.26,.64,-483.55,.05,-470,0];
+  entry.arc=[[-492.84,3589.24],[-492.84,3589.24],[-494.37,3589.5],[-495.57,3589.91],
+    [-496.93,3590.13],[-498.76,3590.3],[-500.61,3590.28],[-502.06,3590.2]];
+  // Project the measured lines up to the next A2 1/2 split
+  // (A223AF023169/3170). Use the midpoints of the two 501 ends.
   // B2198F020911, 1337, B223AF023549, B2198F021336 and
   // B223AF023767/3768/3097. Resample bends to within 4 cm.
   const paths=[
@@ -709,15 +769,13 @@ for(const [key,city] of registeredWalks(registry.values())) {
     [212,-445.46,3538.51,-455.38,3552.29,-468.99,3570.86,-473.76,3577.36],
     [212,-447.9,3536.69,-460.6,3554.31,-474.24,3572.91,-475.11,3574.17,-478.35,3578.55]
   ];
-  // B3198F020114 (524) encloses the road between the two stop bars.
-  // The municipal 014 loop agrees at every corner. No B3 5321 or
-  // registered pedestrian crossing inside either outline.
-  const keepClear=[[-494.28,3589.98],[-465.56,3611.97],[-478.71,3628],[-506.4,3606.86]];
   for(const rows of [registry.values(),hd.crossings])for(const [x,z] of rows)
     assert.ok(!inside(keepClear,x,z),'recheck Samgakji crossings');
-  entry.approach={keepClear,incoming,sig:stripeSignature(ch,hd,paths.concat(incoming)),other:[56,3487771754],strip:[-476.457,3600.733,-436.621,3544.149,16],paths};
+  const axis=[1,2,-2,-1].map(i=>round(500*(paths[0].at(i)+paths[1].at(i)))/1000);
+  entry.approach={incoming,sig:stripeSignature(ch,hd,paths.concat(incoming)),other:[56,3288608920],axis,paths};
   const west=decodeChunk(Uint8Array.from(fs.readFileSync(url('public/chunks/c_-2_7.bin'))).buffer);
-  for(const [data,[i,key]] of [[west,tiles['-2,7'].curb],[ch,entry.curb],[ch,entry.approach.other]]) {
+  for(const [data,[i,key]] of [[west,tiles['-2,7'].curb],[west,tiles['-2,7'].returnCurb],
+      [ch,entry.curb],[ch,entry.approach.other]]) {
     const r=data.roads[i];
     assert.equal(paintKey(r.c,r.w,r.flags,r.pts),key,'Samgakji approach changed');
   }

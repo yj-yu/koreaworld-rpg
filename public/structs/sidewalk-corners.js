@@ -22,11 +22,15 @@ const wOf = W => W >= 15 ? 4 : W >= 9 ? 3 : 1.8;
 // another 12 m along a candidate plus the one metre end tolerance.
 const gridKey=(x,z)=>x*65536+z;
 let S = new Map(), cx0 = 0, cz0 = 0, B = null, TB, ht, F = [], XS = null, D = new Set();
-let verge,sections;
+let verge,sections,innerWalk,arc;
 // per chunk: B the road geometry builder, ways the chunk's roads (null for Mid chunks), T worker tables, h terrain height
 // hd: surveyed paint of this chunk (traffic-ext/hd-roads.js), or null
 export const reset = (b, ways, ch, T, h, hd, station) => {
   verge=station?.verge;
+  arc=station?.arc;
+  const [wi,x,z]=station?.innerWalk||[];
+  innerWalk=wi!=null && hd.survey?.platforms?.some(({profile:[p]})=>
+    hypot(p[0]-x,p[1]-z)<.02)?wi:-1;
   sections=verge?[]:null;
   B = b; TB = T; ht = h; cx0 = ch.tx * 500; cz0 = ch.tz * 500; S = new Map(); F = []; D = new Set(); XS = hd?.crossings?.length ? hd.crossings : null;
   (ways || []).forEach((r, wi) => {
@@ -134,6 +138,7 @@ export function outside(buffers, decode, contains, bounds, grid) {
 // halves at both ends and returns q cut back to where each drawn fillet starts.
 export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
   if (!B) return q;
+  if (s<0 && wi===innerWalk) return [];
   let out = q;
   for (let e = 0; e < 2; e++) {
     // A short pinch between two full strips is part of the same
@@ -175,6 +180,9 @@ export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
     if (check && (nbHit.outside(c.K,g) || g.some(([x,z,u,v,w]) =>
         hitsBldg(x,z) || hitsBldg(x + u*w*.5, z + v*w*.5)))) continue;
     D.add(key);
+    if(arc && wi===60 && s===1 && g.length===arc.length &&
+        hypot(g[0][0]+491.97,g[0][1]-3589.85)<.04)
+      for(let i=0;i<g.length;i++)[g[i][0],g[i][1]]=arc[i];
     draw(E, c, g);
     out = q2;
   }

@@ -193,7 +193,7 @@ function divide(run,limits,append) {
   if(start<run.length-1)append(run.slice(start));
 }
 
-export function busCorridors(scan,runs) {
+export function busCorridors(scan,runs,inferred) {
   const axes=grid(),lanes=grid(),near=grid(),candidates=[],traffic=grid(),areas=grid();
   for(const run of runs) {
     let distance=0,prev;
@@ -219,7 +219,7 @@ export function busCorridors(scan,runs) {
   const links=new Map();
   scan('A2',(bounds,props,parts)=>{
     if(props[8]!=='1')return;
-    const info={type:props[10],date:props.at(-1)};
+    const info={type:inferred?.has(props[0])?'4':props[10],date:props.at(-1)};
     if(info.type==='6' && props[11]>0 && props[11]<20 && axes.nearby(bounds,1750))
       for(const line of parts) {
         const points=path(line);

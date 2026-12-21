@@ -10,7 +10,10 @@ import { ChunkCollider } from '../src/streamer.js';
 let msg, transfers;
 globalThis.self = { postMessage: (m, t) => { msg = m; transfers = t; } };
 await import('../src/chunk-worker.js');
-self.onmessage({ data: { type: 'init', grid: { x0:0, z0:0, nx:2, nz:2, cell:500 }, tables: WORKER_TABLES } });
+// Each init starts a fresh world. Both the bare worker and the worker
+// loading the structures module need the same grid and road tables.
+const world={type:'init',grid:{x0:0,z0:0,nx:2,nz:2,cell:500},tables:WORKER_TABLES};
+await self.onmessage({data:{...world}});
 function build(offset=0, hd=null, c=2, w=14, flags=0) {
   const tx = offset/500, x=100+offset;
   const road = { c, w, flags, pts:[x,40,x,180] };
@@ -310,7 +313,7 @@ const prev=structuredClone(bridge);
 applyHdPaint(bridge,{ crossings:[[100,86,0,1,7,2]] });
 assert.deepEqual(bridge,prev,'no ground markings on raised, ambiguous or unsupported roads');
 // On the production path the extra arrays must be in the worker transfer list.
-await self.onmessage({ data:{ type:'init', sm:new URL('../public/structs/road-structs.js',import.meta.url).href,
+await self.onmessage({ data:{ ...world, sm:new URL('../public/structs/road-structs.js',import.meta.url).href,
   structs:Uint8Array.from(readFileSync(new URL('../public/data/road-structures.bin',import.meta.url))).buffer } });
 const express=build(0,{lanes:[[103,110,103,130,503,212]],bumps:[[100,105,0,1,5,1.5]]},0);
 assert.ok(express.detail.includes(4) && !express.detail.includes(5),'surface expressway lane, no hump');

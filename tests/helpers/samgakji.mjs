@@ -2,6 +2,9 @@
 // the native region reader use the same locations and expected paint.
 import assert from 'node:assert/strict';
 
+// Four independent B3198F020114 control points in local metres.
+export const samgakjiBox=[[-494.28,3589.98],[-465.56,3611.97],[-478.71,3628],[-506.4,3606.86]];
+
 export function checkSamgakji(layers) {
   // Four B3 arrows on either side, including the outer lane
   // south of the junction and the centre lane to its north.
@@ -22,4 +25,22 @@ export function checkSamgakji(layers) {
     [-470.82,3591.05,62],[-467.47,3593.56,62],[-443.32,3546.68,3],[-442.64,3547.19,3],
     [-446.14,3544.56,65],[-440.11,3549.08,62],[-438.33,3550.42,62]])
     assert.deepEqual(layers(x,z)[0],[3,blue],'measured paint at '+[x,z]);
+  // 506 solids end at the stop, 503 dashed geometry begins farther
+  // upstream.
+  for(const [x,z,code] of [[-483.92,3591.22,3],[-486.32,3589.42,3],[-477.43,3582.35,3],
+    [-479.82,3580.55,3],[-449.21,3538.51,4],[-446.78,3540.33,4]])
+    assert.deepEqual(layers(x,z)[0],[code,62],'surveyed north divider at '+[x,z]);
+  // Each painted edge should be on top and owned by one cell.
+  for(const [i,[x,z]] of samgakjiBox.entries()) {
+    const [a,b]=samgakjiBox[(i+1)%4],d=Math.hypot(a-x,b-z);
+    for(const t of [.02,.15,.36,.65,.88,.98]) {
+      const p=layers(x+t*(a-x)-.1*(b-z)/d,z+t*(b-z)+.1*(a-x)/d);
+      assert.equal(p[0][0],6,'keep-clear edge '+[x,z,t]);
+      assert.equal(p.filter(([k])=>k===6).length,1);
+    }
+  }
+  for(let t=8;t<23;t+=2)for(let s=-12;s<=19;s+=2) {
+    const hit=layers(-495.78+.6*t+.8*s,3618.58-.8*t+.6*s);
+    assert.ok(!hit.some(([k])=>k===2),'no estimated crossing inside 524 '+[t,s]);
+  }
 }

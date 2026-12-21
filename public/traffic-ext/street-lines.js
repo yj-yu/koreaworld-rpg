@@ -51,7 +51,7 @@ function cuts(x,z,dx,dz,length,boxes,yellow) {
   return result.sort((a,b)=>a[0]-b[0]);
 }
 
-export function streetLines(hd,{start,end,paths,replace,open},detail,col,out,limit,surface,avoid,bands,seen) {
+export function streetLines(hd,{start,end,paths,replace,open,axis,support},detail,col,out,limit,surface,avoid,bands,seen,pos) {
   const boxes=avoid.concat((hd.bumps||[]).filter(Boolean));
   for(const {x,z,u,v,w,h} of bands)boxes.push([x,z,u,v,w,h]);
   // At the tip of a new turn pocket the yellow line has priority.
@@ -106,6 +106,19 @@ export function streetLines(hd,{start,end,paths,replace,open},detail,col,out,lim
   // Drop only the former inside edge where the fitted strip now
   // carries surveyed 504 and 505 lines. Keep both kerbs intact.
   if(open) {
+    // After every measured stripe has landed, clear its procedural
+    // counterpart on both carriageways. Use the existing two signed
+    // margins at 8 steps/m. Keep the red surfacing and the outer lanes.
+    const [a,b,A,B]=axis,len=hypot(A-a,B-b),u=(A-a)/len,v=(B-b)/len;
+    for(const [from,to] of support)for(let i=3*from;i<3*to;i+=3) {
+      const x=pos[i]-a,z=pos[i+2]-b,t=x*u+z*v,q=z*u-x*v;
+      const s=min(t,len-t),m=min(4.6+q,5.35-q);
+      if(s< -6 || m< -11)continue;
+      const c=col[i+2]|0;
+      const h=max(c>>8&255,128+ceil(8*m));
+      const l=max(c>>16,min(127,64+ceil(8*s)));
+      col[i+2]=(c&255)|(h<<8)|(l<<16);
+    }
     for(const k of open) {
       const red=col[3*k];
       col[3*k]=red<0?red-.25*(128&~Math.floor(-4*red)):-red-32;

@@ -406,7 +406,7 @@ export function streetSignature(ch,hd,junction=false) {
   // vertices but different side widths or no reference points at all.
   if(junction) {
     if(!hd.movements || !survey?.medians || !survey.platforms)return;
-    layers.push(hd.movements);
+    layers.push(hd.movements,hd.city?.filter(p=>p[4]===14)||[]);
     for(const m of survey.medians)
       layers.push([[m.length,m.refs?.length??-1,...(m.sides||[])]],m.refs||[]);
     for(const p of survey.platforms)layers.push([[p.profile.length]],p.profile);

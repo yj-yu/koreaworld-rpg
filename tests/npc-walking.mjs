@@ -432,8 +432,8 @@ for (const reverse of [false,true]) {
 
 // A direct link at the same corner can start metres beyond the closest
 // chain. Both ends need uninterrupted pavement to the alternate route.
-function cornerLink({missing=false, elevated=false, safe=false, oneWay=false}={}) {
-  const all=[[-12.8,0],[12.8,0],[-12.9,3],[12.9,4]].map(([x,z])=>
+function cornerLink({missing=false, elevated=false, safe=false, oneWay=false, skew=false, gap=false}={}) {
+  const all=[[-12.8,0],[12.8,0],[-12.9,3],[12.9,skew?-4:4]].map(([x,z])=>
     ({p:[x,z,x,z+32],c:2,y0:.18,y1:.18}));
   const [,,left,right]=all;
   if (elevated) right.y0+=4;
@@ -449,8 +449,12 @@ function cornerLink({missing=false, elevated=false, safe=false, oneWay=false}={}
   if (!oneWay) edges.get(right).n0.push(back);
   const sw=(x,z,k=1)=>Math.abs(x)>=12 ? .18 : k===2 ? .02 : -Infinity;
   const coll={crossingPaved(a,b,pavementOnly) {
-    if (pavementOnly) return !missing || a[0]<0;
-    return safe || Math.abs(a[1]-b[1])<.01;
+    if (pavementOnly) {
+      if (skew && Math.min(Math.abs(a[1]),Math.abs(b[1]))<.9) return false;
+      return !missing || a[0]<0;
+    }
+    return safe || Math.abs(a[1]-b[1])<.01 ||
+      skew && !gap && Math.max(Math.abs(a[1]),Math.abs(b[1]))<1.5;
   }};
   exhaust(zebraLinks(nets,all,grid,key,edges,sw,()=>-Infinity,()=>0,()=>0,marks,coll));
   assert.equal(edges.get(left).n0[0],direct);
@@ -464,6 +468,16 @@ function cornerLink({missing=false, elevated=false, safe=false, oneWay=false}={}
   assert.deepEqual(back[3],[bx,bz,ax,az]);
   for (const opts of [{missing:true},{elevated:true},{safe:true},{oneWay:true}])
     assert.equal(cornerLink(opts)[0][3],undefined);
+  // The centre works for the main paths, but both corner approaches
+  // need their own landing inside the paint, on opposite sides.
+  const [out,home]=cornerLink({skew:true});
+  assert.ok(out[3],'approach both ends inside the marked width');
+  const [x,z,u,w]=out[3];
+  assert.ok(x<-12.5 && u>12.5 && z>.9 && z<1.24 && w<-.9 && w>-1.24);
+  assert.deepEqual(home[3],[u,w,x,z]);
+  assert.equal(home[6],out[6]);
+  for (const opts of [{gap:true},{missing:true},{elevated:true},{oneWay:true},{safe:true}])
+    assert.equal(cornerLink({skew:true,...opts})[0][3],undefined);
 }
 
 // A moving car, the far end of a stopped queue and a clear flyover.

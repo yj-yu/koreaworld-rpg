@@ -770,16 +770,19 @@ export function createNpcManager(
     }
     function clear(x,z,dx,dz,d) {
       const n=Math.ceil(d/.3), ox=dz*.4/d, oz=-dx*.4/d;
-      let last=swA(x,z);
+      const first=swA(x,z);
+      let last=first;
       for (let i=0;i<=n;i++) {
-        const u=x+dx*i/n, w=z+dz*i/n, y=swA(u,w), h=heightAt(u,w);
+        const u=x+dx*i/n, w=z+dz*i/n, y=i?swA(u,w):first, h=heightAt(u,w);
         if (abs(y-h)>.65 || abs(y-last)>.18 || coverAt(u,w)===3 ||
             rfA(u,w)>-1e8 || coll.push({x:u,z:w},.4,y) ||
-            coll.inTrafficLane(u,w,h) || coll.inTrafficLane(u+ox,w+oz,h) ||
-            coll.inTrafficLane(u-ox,w-oz,h)) return false;
+            coll.inTrafficLane(u,w,h) || rfA(u+ox,w+oz)>-1e8 || rfA(u-ox,w-oz)>-1e8 ||
+            coll.inTrafficLane(u+ox,w+oz,heightAt(u+ox,w+oz)) ||
+            coll.inTrafficLane(u-ox,w-oz,heightAt(u-ox,w-oz))) return false;
         last=y;
       }
-      return true;
+      // A clipped corner can leave a strip of road between two samples.
+      return !coll.crossingPaved || coll.crossingPaved([x,z,first],[x+dx,z+dz,last],true);
     }
     let count=0;
     for (const b of all) {
