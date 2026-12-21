@@ -1,6 +1,6 @@
 # 게임 원본과 PC 확장 / Game source and PC layers
 
-[한국어](#한국어) | [English](#english) | [실행 예 / Commands](#commands)
+[한국어](#한국어) | [English](#english) | [실행 예 / Commands](#commands) | [검증 인계 / Verification handoff](PC-HANDOFF.md)
 
 ## 한국어
 
@@ -54,6 +54,25 @@
 
 이 검사는 개발용 명령을 실행할 때만 파일을 읽는다. 에디터 코드, 선택형 PC 아트, 빌드 스크립트와 패키지 상태는 `pc:sync -- --check`와 해당 검사에서도 확인한다.
 
+### 바뀐 장소 검사
+
+건물 모델, 위치, 지면 기준, 크기, 조명이 바뀌면 `pc:impact`의 장소 목록을 확인한다. `assets.sites`는 웹의 장소 정보와 PC 배치 값을 함께 기록한 지문이다. 모형이나 공용 이미지를 고치면 이를 쓰는 모든 장소를 방문한다. 이전 기록에 지문이 없으면 파일 변경만 찾을 수 있다. 이때 위치를 고친 곳은 `--id`로 지정한다. 서울 지형 타일을 수정하면 그곳의 높이를 참조하는 건물을 다시 확인한다. 전국 지형은 `--id`로 고른다.
+
+1. 원본을 수정하기 전에 만든 기록을 유지한 채 `npm run pc:sync -- --target unreal`을 실행한다.
+2. `npm run pc:art:check -- --all`은 전체 배치와 기본 모델의 변환 기록, 메시 및 텍스처 파일을 검사한다.
+3. `npm run pc:art:check -- --visit`으로 변경된 장소를 실제 게임에서 방문한다. 다른 기준을 쓴다면 같은 명령에 `--from 경로`를 추가한다. 삭제한 장소는 배치 파일에서 사라졌는지 확인한다.
+4. 특정 장소를 다시 볼 때는 `npm run pc:art:check -- --id busan-nurimaru --id goyang-ikneung --visit`처럼 ID를 나열한다. 방문은 임시 브라우저에서만 진행한다.
+
+입구 높이는 `src/landmarks/ground-reference.js`에서 계산한다. 모델 중심에서 세계 좌표 X와 Z로 이동한 지점의 지면을 읽고, 모델 안 입구의 높이를 뺀 다음 원래 높이 보정을 적용한다. 지면이 준비되지 않으면 원본 고도를 유지한다. 경사에 맞춘 성벽과 떠 있는 물체의 기존 규칙도 유지한다. 낮, 노을, 밤에 카메라로 전송된 메시와 발광 강도를 확인한다. 이 검사는 가림, 그림자, 고해상도 교체 모델의 품질이나 언리얼 프레임 시간을 판정하지 않는다.
+
+### 지역 표본을 재사용하는 조건
+
+전국 검사에서 쓰는 17개 카메라는 각 위치의 3×3 지형 타일을 읽는다. `pc:sync`는 전체 장소와 모델을 확인한 뒤, 표본마다 실제로 읽은 파일과 누락된 이웃 파일, 배치와 지형 결과를 대조한다. 모델의 원본과 배치 정보를 갱신해도 멀리 있는 표본을 매번 다시 만들 필요는 없다.
+
+- 지역 건물의 모델 중심과 배치 제외 영역을 따로 확인한다. 두 위치가 주변 한 타일을 더한 범위 밖에 있고 배치 제외 영역이 단순한 원일 때만 먼 장소의 편집을 무시한다. 나무를 비울 원도 반경을 포함해 판정한다. 이동은 이전 위치와 새 위치의 표본 모두에 영향을 줄 수 있다.
+- 서울의 기준점, 다각형 경계와 전역 설정은 모든 표본의 입력이다. 일부 자료만 기록됐거나 좌표 원점이 다르면 파일 전체를 대조한다. 변환기, 게임 로더, 입력 파일의 기록이나 결과가 달라지면 다시 계산한다.
+- 이 범위는 오프라인 검사에만 쓰인다. 실시간 이동과 원본 기하 생성은 전체 자료를 읽는다. 다른 지역을 참조하는 새 계산을 추가하면 `region-reach.mjs`와 `tests/pc-reuse.mjs`도 검토한다. 전체 재계산은 팩을 준비한 뒤 `KOOP_REBUILD=1 node tools/pc/world/visits.mjs`로 실행한다.
+
 ### 소스에서 지역 간 이동 확인
 
 평소의 원본 검사는 짧게 유지한다. 지역, 교통, 시간에 따라 나중에 열리는 장소를 바꾸면 다음 수동 검사도 실행한다.
@@ -80,6 +99,9 @@
 
 - `pc:appearance`는 각 저장 칸에서 현재 조종하는 사람의 얼굴 값만 읽고 쓴다. 인물 교체, 외부 변경, 미래 형식이 감지되면 쓰기 전에 멈춘다. 다른 인물의 값은 유지한다. 설정 파일은 얼굴 값만 담는다. 닉네임, 외형 원본, 게임 저장은 넣지 않는다.
 - `pc:fit`은 같은 원본에서 GLB를 내보낸다. `--look`은 코디 번호다. 웹의 골격과 피부색, 액세서리 정보를 읽고 가까이서 보이는 표면과 모발을 생성한다. 게임 중 `KWO1`은 몸의 자세와 머리 부착물을 나눠 보낸다. 머리 형상을 48회 반복 전송하지 않는다.
+- `full`과 `ultra`에서는 목과 옷이 같은 경계와 뼈 가중치를 공유할 때만 말아 박은 옷깃을 만든다. 서로 다른 라펠과 지퍼는 원래 모양을 유지한다. 긴 머리는 기존 모발 방향과 색으로 안쪽 가닥과 끝을 만든다.
+- 캐주얼 후드의 끈과 고리는 원본 상의 삼각형에 고정한다. 걷거나 뛸 때 가슴 쪽은 옷과 함께 움직이고 끝은 원래 동작의 위상에 맞춰 흔들린다. 다른 옷이거나 고정점을 찾을 수 없으면 장식을 추가하지 않는다. `node tests/pc-tailoring.mjs`로 확인한다.
+- `npm run test:pc-expression`은 미리보기와 게임에서 머리를 돌릴 때 정점과 표면 법선이 일치하는지 확인한다. 옷깃이 자세에 따라 벌어지지 않는지도 검사한다. 게임에서 쓰는 뼈와 자세를 기준으로 검사하며 에디터에서의 조명과 재질은 별도로 확인한다.
 - `pc:fit -- --animate`는 시선, 눈꺼풀, 볼, 입과 눈썹이 움직이는 GLB를 내보낸다. `KWE1`은 같은 변형의 변화량을 추가로 전달한다. 지원하지 않는 얼굴에는 원본 자세를 적용한다. 과거의 얼굴 파일은 명시된 조절값만 읽고 새 조절값은 중립을 유지한다.
 - `mini`부터 지원하는 얼굴에는 선택 파일 `Palette.kwp`가 있다. `KWP1`은 같은 옷의 정점 순서대로 sRGB 세 채널과 재질 번호를 한 번 보낸다. 피부, 입술, 눈, 물기, 머리카락, 눈썹, 금속과 옷감을 구분한다. 기본 자세에 고정한 미세 무늬는 멀어지면 사라진다. 저장 파일과 프레임마다 보내는 항목은 늘지 않는다.
 - 파일 누락, 세션 또는 코디 세대 불일치, 한 삼각형에 섞인 재질 번호, 구형 재질이면 원래 `KWO1` 색을 사용한다. `npm run test:pc-outfit -- --all --sanitize`로 옷장과 잘못된 파일을 검사한다. 실제 기기에서는 편집기 재빌드와 베이크 후 표정, 옷의 움직임, 먼 거리에서의 깜박임을 확인한다.
@@ -165,6 +187,25 @@ Before editing, run `npm run pc:source:check -- --trace`. It starts the actual l
 
 The scan runs only in development commands. Also check editor code, optional desktop art, build scripts and package state with `pc:sync -- --check` and the applicable tests.
 
+### Check changed places
+
+Use the list in `pc:impact` when changing a model, position, ground reference, dimensions or lighting. Each digest in `assets.sites` covers source metadata and the placement exported for that site. A model or shared texture edit reaches every site that uses it. Earlier traces cover only file changes. Specify moved sites by ID in that case. A Seoul terrain tile edit also revisits sites that sample it. Select regional terrain changes by ID.
+
+1. Keep the pre-edit trace and run `npm run pc:sync -- --target unreal`.
+2. Run `npm run pc:art:check -- --all` to check every placement, the base model receipts and the referenced mesh and texture bytes.
+3. Run `npm run pc:art:check -- --visit` to enter changed locations in the game. Append `--from path` when using another baseline. Removed sites must be absent from the placement file.
+4. To repeat specific visits, use `npm run pc:art:check -- --id busan-nurimaru --id goyang-ikneung --visit`. The browser session is temporary.
+
+The shared function in `src/landmarks/ground-reference.js` samples the entrance at its world X and Z offset and subtracts its height in the model before applying the site's vertical adjustment. Unavailable ground retains the source datum. Keep existing rules for slope-fitted walls and floating objects. Visits check camera submissions and emission at noon, sunset and night. Review occlusion, shadows, higher art tiers and Unreal frame time separately.
+
+### Reusing inspection scenes
+
+Each of the 17 inspection cameras reads a 3×3 tile area. After indexing all models and placements, `pc:sync` checks the files actually read by each sample, absent neighbours and both the geometry and layout outputs. A new model or placement can update the atlas without rebuilding distant inspection scenes.
+
+- Check the model centre and the placement exclusion separately. Ignore changes to a regional landmark only when both are outside an additional tile of margin and its exclusion is a simple circle. Include the radius of each tree clearing. A move can affect samples near both the old and new locations.
+- Seoul reference locations, polygon boundaries and global settings remain dependencies of all samples. Use whole files for partial records or different origins. Changes to the converter, game loader, dependency records or output invalidate reuse.
+- Scope only the offline check. Live travel and geometry generation still use the complete source. Review `region-reach.mjs` and `tests/pc-reuse.mjs` when a calculation starts reading across regions. After staging the pack, force all samples with `KOOP_REBUILD=1 node tools/pc/world/visits.mjs`.
+
 ### Cross-region replay
 
 Keep ordinary source checks short. Run the following manually for delayed locations, transport or scheduled activities.
@@ -180,6 +221,9 @@ Keep ordinary source checks short. Run the following manually for delayed locati
 - A local observer reads `planAt`, `storyRole`, `sleepPeriod` and `dailyNeeds` from the original game. Skip people asleep at home. Look ahead 15 minutes within the same day. When the activity stays the same consider only the lowest need below 0.32. Waiting and recent meetings take priority. Only a cue crosses to the worker. Keep the plan and biography in the game. Supported faces can react for up to 3.6 seconds without changing a greeting, conversation, strong expression, simulation or save.
 - No model is required. Only use `--model MODEL_NAME` with a local OpenAI-compatible server you started at `http://127.0.0.1:8000/v1/chat/completions`. Model input excludes names, IDs, coordinates, wallet and conversations. Redirects are disabled. Invalid or missing responses fall back to rules. The model never writes a transaction, relationship or save.
 - `public/avatar` owns the base wardrobe, its skeleton and appearance fields. The PC portrait layer fits 32 more controls to the eye line and head bone of `m-suit-head` and `f-suit-head`. Other heads keep the original appearance. `pc:appearance` changes only the active body's PC face. Foreign revisions and unsupported files stop the write. Portable presets contain only sculpt values. `pc:fit` produces a GLB for inspection from a numbered outfit.
+- In `full` and `ultra`, add a rolled collar only for a closed seam with the same boundary and skin weights on the neck and shirt. Keep open lapels and zippers intact. Fit the undersides and tips of longer hair to the original guide shape and dye.
+- Bind the casual hoodie's eyelets to the original shirt triangles. The cords follow the chest and their free ends lag behind the walk and run cycles. Keep other tops and any garment without a complete set of anchors unchanged. Check with `node tests/pc-tailoring.mjs`.
+- `npm run test:pc-expression` checks the position and normal of the rotating head in the preview and game meshes. It checks that the collar stays closed through the source poses. Test materials and lighting separately in the engine.
 - `pc:fit -- --animate` exports a GLB with eye movement, blinks, cheeks, lips and brow motion. `KWE1` transmits the sparse changes for that same rig. Unsupported heads retain their original pose. Old presets leave new controls neutral.
 - Supported heads from `mini` upwards can supply `Palette.kwp`. The optional `KWP1` file carries three sRGB channels and a surface ID per vertex in outfit order. Skin, lips, eyes, wet margins, hair, brows, metal and fabric have distinct responses. Fine patterns follow the rest pose and fade with distance. There is no extra save or per-frame payload.
 - Fall back to the original `KWO1` colour for absent data, mismatched sessions or outfit revisions, mixed surface IDs on a triangle or older materials. Run `npm run test:pc-outfit -- --all --sanitize` for wardrobe and corrupt file tests. Rebuild and bake in the editor before inspecting facial motion, moving garments and distant shimmer on the device.

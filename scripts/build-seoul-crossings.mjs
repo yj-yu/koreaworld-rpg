@@ -22,9 +22,11 @@ const SRC = path.join(ROOT, 'raw/overture/crossings.json'), OUT = path.join(ROOT
 if (!fs.existsSync(SRC)) { console.log('[skip] raw/overture/crossings.json 없음 (python3 scripts/fetch-overture-crossings.py)'); process.exit(0); }
 const O = { lat: 37.5665, lon: 126.978, kx: 88237.38064104556, kz: 110950 };
 const G = 40, grid = new Map(), gk = (i, j) => i * 100003 + j, deg = new Map(), nk = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
+const roadLists = [];
 let wid = 0;
 for (const f of fs.readdirSync(DIR).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f))) {
   const ch = decodeChunk(new Uint8Array(fs.readFileSync(path.join(DIR, f))).buffer);
+  roadLists.push(ch.roads);
   for (const r of ch.roads) {
     if (r.c > 4 || r.w < 6 || r.flags & RFLAG_BRIDGE) continue;
     const p = r.pts, n = p.length / 2, id = wid++;
@@ -70,5 +72,5 @@ out.forEach((o, i) => {
 });
 const fitted = fitStationCrossings(buf);
 fs.writeFileSync(OUT, fitted);
-syncCrossingParking(fitted, true);
+syncCrossingParking(fitted, true, roadLists);
 console.log(`[crossings] OSM 횡단보도 ${rows.length}점 → 용산역 보정 포함 ${fitted.readUInt32LE(6)}곳 (태그 제외 ${skipTag}, 차도 밖 ${offRoad}, 교차로 ${atJ}, 중복 ${dup}), ${fitted.length} B`);

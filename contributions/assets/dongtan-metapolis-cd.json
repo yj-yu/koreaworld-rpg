@@ -1,0 +1,19 @@
+{
+  "id": "dongtan-metapolis-cd",
+  "kind": "landmark",
+  "name": "Dongtan Metapolis CD (동탄 메타폴리스 CD동)",
+  "files": [
+    "models/heroes/dongtan-metapolis-cd.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0684492,
+    37.2029579
+  ],
+  "notes": "Original geometry by scripts/gen-dongtan-metapolis.mjs. Plans from OpenStreetMap contributors (ODbL). Heights and floors from https://ko.wikipedia.org/wiki/메타폴리스. Podiums, facades, crowns and lights estimated."
+}

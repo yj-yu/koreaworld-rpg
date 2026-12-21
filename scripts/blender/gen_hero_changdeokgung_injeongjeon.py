@@ -62,7 +62,7 @@ def to_b(lx, ly, lz):
 # Authentic Changdeokgung Injeongjeon Architectural Palette
 # ---------------------------------------------------------------------------
 STONE_BASE    = 0xc8c1b4  # Honed granite ashlar wall
-STONE_LIGHT   = 0xded8cc  # Coping slab / balustrade cap / rank stone
+STONE_LIGHT   = 0xded8cc  # Coping slab / rank stone
 STONE_MID     = 0xbeb7a9  # Ashlar mid-tone variation
 STONE_DARK    = 0x9c9588  # Lower weathered skirt / shadow riser
 STONE_PAVE    = 0xc4bdb1  # Courtyard bakseok flagstones
@@ -532,7 +532,7 @@ C2Z = (-6.6, -3.3, 0.0, 3.3, 6.6)
 
 
 # ---------------------------------------------------------------------------
-# 1. Monumental 2-Tier Woldae, Ashlar Courses, Balustrades, Stairs & Dapdo
+# 1. Monumental 2-Tier Woldae, Ashlar Courses, Stairs & Dapdo
 # ---------------------------------------------------------------------------
 def build_ashlar_facade(stone, rng, x0, x1, y0, y1, z_fixed, along_x, outward_sign,
                         courses=3, block_len=1.85, thickness=0.055):
@@ -565,52 +565,6 @@ def build_ashlar_facade(stone, rng, x0, x1, y0, y1, z_fixed, along_x, outward_si
                           cap_top=True, cap_bottom=False,
                           front=True, back=True,
                           left=(outward_sign < 0), right=(outward_sign > 0))
-
-
-def build_balustrade_run(stone, x0, z0, x1, z1, y_base):
-    """Carved Joseon granite balustrade (jidaeseok, dongjaseok posts, dollandae top rail)."""
-    dx = x1 - x0
-    dz = z1 - z0
-    span = math.hypot(dx, dz)
-    if span < 0.4:
-        return
-    along_x = abs(dx) >= abs(dz)
-    cx, cz = (x0 + x1) * 0.5, (z0 + z1) * 0.5
-    # Base sill (jidaeseok) + mid rail + beveled top handrail (dollandae)
-    if along_x:
-        stone.box(cx, y_base, cz, span, 0.16, 0.38, STONE_BASE, 0.98)
-        stone.box(cx, y_base + 0.16, cz, span, 0.34, 0.20, STONE_MID, 0.94, cap_top=False)
-        stone.chamfer_box(cx, y_base + 0.50, cz, span, 0.24, 0.34, 0.045, STONE_LIGHT, 1.02)
-    else:
-        stone.box(cx, y_base, cz, 0.38, 0.16, span, STONE_BASE, 0.98)
-        stone.box(cx, y_base + 0.16, cz, 0.20, 0.34, span, STONE_MID, 0.94, cap_top=False)
-        stone.chamfer_box(cx, y_base + 0.50, cz, 0.34, 0.24, span, 0.045, STONE_LIGHT, 1.02)
-
-    # Intermediate carved dongjaseok posts every ~2.6 m
-    n_posts = max(1, int(span / 2.65))
-    for i in range(1, n_posts):
-        t = i / n_posts
-        px = x0 + dx * t
-        pz = z0 + dz * t
-        stone.box(px, y_base + 0.16, pz, 0.30, 0.62, 0.30, STONE_LIGHT, 0.99)
-        stone.chamfer_box(px, y_base + 0.78, pz, 0.38, 0.12, 0.38, 0.04, STONE_LIGHT, 1.05)
-
-
-def build_corner_pillar(stone, x, y_base, z, tall=False):
-    """Sculpted eomjigidung granite newel post with beveled plinth and lotus bud finial."""
-    h_shaft = 0.92 if tall else 0.84
-    w_s = 0.52 if tall else 0.46
-    stone.box(x, y_base, z, w_s + 0.10, 0.18, w_s + 0.10, STONE_BASE, 0.97)
-    stone.box(x, y_base + 0.18, z, w_s, h_shaft, w_s, STONE_LIGHT, 1.00)
-    stone.chamfer_box(x, y_base + 0.18 + h_shaft, z, w_s + 0.12, 0.14, w_s + 0.12, 0.05, STONE_LIGHT, 1.05)
-    # Sculpted lotus finial (yeonbong)
-    y_top = y_base + 0.32 + h_shaft
-    stone.lathe(x, z, [
-        (y_top, 0.15),
-        (y_top + 0.08, 0.20),
-        (y_top + 0.18, 0.16),
-        (y_top + 0.28, 0.05),
-    ], segs=8, hex_c=STONE_DAPDO, shade=1.04, smooth=True, cap_top=True)
 
 
 def build_phoenix_dapdo(stone, y_top, z_top, y_bot, z_bot, half_w=1.12):
@@ -762,7 +716,7 @@ def build_ceremonial_stairs(stone, half_w, z_top, z_bot, y_top, y_bot, n_steps, 
 def build_woldae_and_courtyard(stone, bronze, glow, rng):
     """
     Build 2-tier honed granite woldae (strictly inside localX [-16.95, +16.95]),
-    deep skirt to -3.5 m, balustrades, double phoenix-dapdo staircases,
+    deep skirt to -3.5 m, double phoenix-dapdo staircases,
     bronze deumeu cauldrons, eodo royal walkway, bakseok paving, and 10 pumgyeseok.
     """
     # --- Tier 1 Woldae (33.4 x 27.6 m, coping 33.9 x 28.1 m -> lx in [-16.95, +16.95]) ---
@@ -824,21 +778,8 @@ def build_woldae_and_courtyard(stone, bronze, glow, rng):
             stone.box(sx * 12.95, W2 + 0.015, fz, 1.55, 0.024, 2.08, STONE_PAVE, rng.uniform(0.95, 1.04),
                       cap_top=True, front=False, back=False, left=False, right=False)
 
-    # --- Tier 1 & Tier 2 Carved Stone Balustrades + Lotus Newel Posts ---
-    for y_b, hx, hz, gap in ((W1, 16.35, 13.45, 5.25), (W2, 13.85, 10.85, 5.05)):
-        # South front left & right runs
-        build_balustrade_run(stone, -hx, hz, -gap, hz, y_b)
-        build_balustrade_run(stone, gap, hz, hx, hz, y_b)
-        # Rear north run
-        build_balustrade_run(stone, -hx, -hz, hx, -hz, y_b)
-        # East & West side runs
-        build_balustrade_run(stone, -hx, -hz, -hx, hz, y_b)
-        build_balustrade_run(stone, hx, -hz, hx, hz, y_b)
-        # Corner & stair-flanking lotus pillars
-        for sx in (-1, 1):
-            for lz in (-hz, 0.0, hz):
-                build_corner_pillar(stone, sx * hx, y_b, lz, tall=(lz == hz))
-            build_corner_pillar(stone, sx * gap, y_b, hz, tall=True)
+    # KHS palace guide, Injeongjeon: both terrace edges are open.
+    # https://royal.khs.go.kr/ROYAL/contents/R701000000.do?schGroupCode=cdg
 
     # --- Grand South Double Ceremonial Staircases + Phoenix Dapdo ---
     build_ceremonial_stairs(stone, half_w=4.95, z_top=14.02, z_bot=16.65, y_top=W1, y_bot=0.0,

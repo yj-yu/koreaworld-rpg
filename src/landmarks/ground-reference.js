@@ -5,3 +5,13 @@
 export function hasFixedGround(id) {
   return id === 'samseong-parnas' || id.startsWith('hanyang-wall-');
 }
+
+// Stairs and bridges can put the walkable approach above the model origin.
+// Sample world dx,dz at the entrance. Preserve the source datum until ready.
+export function approachHeight(site, heightAt, ready) {
+  const offset = site.groundOffset;
+  const x = site.x + (offset?.[0] ?? 0), z = site.z + (offset?.[1] ?? 0);
+  if (ready && !ready(x, z)) return null;
+  const height = heightAt(x, z);
+  return height == null ? null : height - (offset?.[2] ?? 0);
+}

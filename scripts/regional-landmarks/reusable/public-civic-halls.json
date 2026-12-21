@@ -441,14 +441,14 @@
         "id": "civic-incheon-songdo-convensia",
         "name": "인천 송도컨벤시아",
         "gu": "인천 연수구",
-        "lat": 37.3886,
-        "lon": 126.6485,
+        "lat": 37.3877168,
+        "lon": 126.6466212,
         "h": 19.98,
         "exclusionRadius": 28,
         "kr": 1,
         "est": 1
       },
-      "demY": 0,
+      "demY": 6.84,
       "meta": {
         "id": "civic-incheon-songdo-convensia",
         "r": 36,
@@ -460,7 +460,7 @@
         "approxDims": true,
         "emissiveNight": 1.35,
         "glb": "models/heroes/shared-kr-convention-center.glb",
-        "ry": 0.6,
+        "ry": -0.7415,
         "scale": 1.08,
         "coll": [
           [
@@ -488,8 +488,8 @@
         "yOff": -1.5
       },
       "treeClear": [
-        37.3886,
-        126.6485,
+        37.3877168,
+        126.6466212,
         30,
         "컨벤션센터 인천 송도컨벤시아"
       ],

@@ -89,11 +89,11 @@ assert.ok(names(['public/npc/ambient-crowd.js']).includes('korea-crowd-time.mjs'
 assert.ok(names(['src/traffic/index.js']).includes('traffic-snu.mjs'));
 assert.ok(names(['src/traffic/index.js']).includes('traffic-fork-clearance.mjs'));
 assert.ok(names(['public/data/parking/p_-1_-1.bin']).includes('parking-crossings.mjs'));
-const derived = ['han-reflections', 'project-atlas', 'regional-night-lights', 'regress-playgrounds', 'twin'];
+const derived = ['han-reflections', 'project-atlas', 'promote-local-assets', 'regional-night-lights', 'regress-playgrounds', 'twin'];
 for (const [file, expected] of [
   ['public/chunks/manifest.json', ['han-reflections', 'regress-playgrounds', 'twin']],
-  ['public/chunks/c_-3_2.bin', ['regress-playgrounds', 'twin']],
-  ['public/chunks/height_4_-3.bin', ['han-reflections', 'regress-playgrounds']],
+  ['public/chunks/c_-3_2.bin', ['promote-local-assets', 'regress-playgrounds', 'twin']],
+  ['public/chunks/height_4_-3.bin', ['han-reflections', 'promote-local-assets', 'regress-playgrounds']],
   ['public/chunks/terrain_overview.bin', ['regress-playgrounds']],
   ['public/data/landmarks-meta.json', ['han-reflections', 'project-atlas']],
   ['public/project/img/landmarks-full.webp', ['project-atlas']],
@@ -108,6 +108,9 @@ for (const [file, expected] of [
   assert.deepEqual(derived.filter(name => picked.has(name + '.mjs')), expected, file);
 }
 assert.ok(names(['public/data/world-static.json']).includes('regional-station-halls-v77.mjs'));
+for (const file of ['scripts/build-bank-heights.mjs', 'public/structs/bank-heights.js', 'public/structs/pavement.js']) {
+  assert.ok(names([file]).includes('road-banks.mjs'), file);
+}
 for (const file of ['scripts/vite-glsl-minify.mjs', 'src/surface-highlights.js']) {
   assert.ok(names([file]).includes('vite-glsl-minify.mjs'), file);
 }

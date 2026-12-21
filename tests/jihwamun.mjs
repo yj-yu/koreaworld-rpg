@@ -61,7 +61,7 @@ for(const site of Object.values(terrainByGate)){
 
 // Measured centreline elevations from sample-dem.mjs at 2 m spacing.
 const gates=[
-  {id:'goyang-ikneung'},
+  {id:'goyang-hongneung'},{id:'goyang-ikneung'},{id:'goyang-myeongneung'},{id:'goyang-gyeongneung'},
   {id:'gwangju-jwaseungdang',bays:5,lip:4.05,threshold:1.42,steps:12,drop:.19,
     samples:[2.08,1.53,1.2,.88,.58,.27,0,-.22,-.42,-.62,-.83,-1.12,-1.56]},
   {id:'gwangju-iljanggak',bays:4,lip:2.74,threshold:.86,steps:15,drop:.195,
@@ -87,7 +87,7 @@ const gates=[
 ];
 const restore=localLandmarkFiles();
 const readMeta=JSON.parse(readFileSync('public/data/landmarks-meta.json'));
-globalThis.fetch=async()=>Response.json({...readMeta,meta:readMeta.meta.filter(m=>gates.some(g=>g.id===m.id))});
+globalThis.fetch=async()=>Response.json({...readMeta,meta:readMeta.meta.filter(m=>m.id==='goyang-hongneung-hongsalmun'||m.id==='goyang-myeongneung-hongsalmun'||m.id==='goyang-gyeongneung-hongsalmun'||gates.some(g=>g.id===m.id))});
 const {createLandmarkManager}=await import('../src/landmarks/index.js');
 try{ for(const gate of gates)await check(gate); }finally{ restore(); }
 
@@ -132,7 +132,7 @@ async function check({id,bays,lip,stones,R,D,threshold,height,steps,drop,samples
   }
   // Measure stone clearances at the outer arch, then trace the open passage.
   const V=(...p)=>new Vector3(...p);
-  if(id==='goyang-ikneung')return checkShrine({meta,world,cast,V,id});
+  if(id.startsWith('goyang-'))return checkShrine({meta,world,cast,V,id});
   const lanes=outer?[-3,3]:palace?[-3.15,3.15]:[0];
   if(lip){
     for(const u of [-3,-1,1,3]){
@@ -291,19 +291,21 @@ async function check({id,bays,lip,stones,R,D,threshold,height,steps,drop,samples
 // The terrain cuts across the foot of each staircase. Sample the same
 // triangles as the game so both edges use their own approach grades.
 function checkShrine({meta,world,cast,V,id}){
-  const tile=decodeTerrainTile(readFileSync('public/chunks/height_-7_-7.bin'));
+  const hong=id==='goyang-hongneung',gyeong=id==='goyang-gyeongneung',width=gyeong||hong?7.5:9.1;
+  const tile=decodeTerrainTile(readFileSync('public/chunks/height_'+(hong?'-8_-8':gyeong?'-8_-7':'-7_-7')+'.bin'));
   const ground=(u,v)=>sampleTri(tile.heights,tile.n,tile.n,tile.x0,tile.z0,tile.cell,u,v,tile.cover);
-  const a=meta.ry,c=Math.cos(a),s=Math.sin(a),F=1.65;
+  const a=meta.ry,c=Math.cos(a),s=Math.sin(a),F=gyeong?1.88:1.65;
   setLandmarkDemY(world.landmarkDemY);
   const coll=new ChunkCollider(),origin=JSON.parse(readFileSync('public/chunks/manifest.json')).origin;
   const lm=createLandmarkManager({scene:new Scene(),coll,heightAt:ground,origin});
   const {x,y,z}=lm.get(id),noop=()=>{};
   const floor=(u,v,h,step)=>Math.max(ground(u,v),lm.platformAt(u,v,h,step,true));
   const worldPoint=(u,v)=>V(x+u*c+v*s,y,z+v*c-u*s);
-  assert.equal(meta.plat.length,21);
+  const [westSteps,eastSteps]=hong?[7,10]:gyeong?[7,16]:id==='goyang-myeongneung'?[5,11]:[7,13];
+  assert.equal(meta.plat.length,1+westSteps+eastSteps);
   for(const side of [-1,1]){
-    for(let i=0;i<(side<0?7:13);i++){
-      const u=side*(9.1+.38*(i+.5)),h=F-.19*(i+1);
+    for(let i=0;i<(side<0?westSteps:eastSteps);i++){
+      const u=side*(width+.38*(i+.5)),h=F-.19*(i+1);
       // Probe just above the downhill ground under the top two treads.
       if(i<2){
         const low=(side<0?-.38:-1.16)+.03;
@@ -316,7 +318,8 @@ function checkShrine({meta,world,cast,V,id}){
       }
     }
     for(const h of [F+.82,F+1.69]){
-      assert.ok(cast(V(side*1.1,h,14),V(side*1.1,h,-4))>18);
+      const opening=cast(V(side*1.1,h,14),V(side*1.1,h,-4));
+      assert.ok(hong?opening>10.7&&opening<11:opening>18);
       assert.ok(cast(V(side*3.5,h,14),V(side*3.5,h,-4))<12);
     }
     for(const run of [false,true])for(const [lane,fps] of [[4.4,60],[3.65,30],[5.15,30]]){
@@ -337,5 +340,29 @@ function checkShrine({meta,world,cast,V,id}){
       assert.ok(past(),[side,lane,fps,run,...pos.toArray()].join(','));
     }
   }
-  console.log('PASS',id,'7 west and 13 east treads, open central bay, night materials and both directions');
+  if(hong||gyeong||id==='goyang-myeongneung'){
+    // Enter through the red gate, follow both right-angle bends, then
+    // climb to the open bay using the live walking and platform code.
+    const person=new Group(),pos=worldPoint(.61,hong?68.887:gyeong?93.265:61);
+    pos.y=ground(pos.x,pos.z);
+    for(const part of ['la','ra','ll','rl'])person.userData[part]=new Group();
+    const st={pos,vy:0,yaw:a,camYaw:a,walkPhase:0,onGround:true,mode:'walk'};
+    const {updateWalk}=createWalking([coll,st,{},{},new Set(['KeyW']),new Vector3()],
+      [ground,floor,noop,()=>person,noop,noop,noop],{t:[],lsK:[]});
+    for(const [u,v] of [[.61,16.2],[14.7,16.2],[14.7,4.4],[0,4.4]]){
+      const target=worldPoint(u,v);
+      st.camYaw=Math.atan2(pos.x-target.x,pos.z-target.z);
+      const remaining=()=>Math.hypot(pos.x-target.x,pos.z-target.z);
+      for(let i=0;i<3600&&remaining()>.09;i++)updateWalk(1/60);
+      assert.ok(remaining()<.1,'blocked before '+[u,v,remaining()]);
+    }
+    assert.ok(Math.abs(pos.y-y-F)<.05);
+    if(hong){
+      st.camYaw=a;
+      for(let i=0;i<60;i++)updateWalk(1/60);
+      const stop=(pos.x-x)*s+(pos.z-z)*c;
+      assert.ok(stop>3.1&&stop<3.8,"door stop "+stop);
+    }
+  }
+  console.log('PASS',id,westSteps,'west and',eastSteps,'east treads, central bay, night materials and both directions');
 }

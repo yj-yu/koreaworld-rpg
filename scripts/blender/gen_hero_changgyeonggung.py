@@ -721,6 +721,13 @@ def build_myeongjeongjeon(stone, timber, roof, em):
         bm_x = (bx0 + bx1) * 0.5
         timber.slim_box(bm_x, y_w2 + 1.42, z_front + 0.08, bw, 2.55, 0.06, WALL_HANJI, 1.02, cap_top=False)
         em.slim_box(bm_x, y_w2 + 1.58, z_front + 0.10, bw - 0.22, 2.20, 0.04, EM_WINDOW, 0.92, cap_top=False)
+        # Fine lattice in front of the hanji and emissive sheet.
+        for j in range(1,14):
+            timber.slim_box(bm_x+(j/14-.5)*(bw-.22), y_w2+1.58, z_front+.148,
+                            .038,2.20,.05,WOOD_DOOR,cap_top=False)
+        for j in range(1,9):
+            timber.slim_box(bm_x,y_w2+1.58+j*2.2/9,z_front+.148,
+                            bw-.22,.037,.05,WOOD_DOOR,cap_top=False)
         timber.slim_box(bm_x, y_w2 + 0.18, z_front + 0.13, 0.11, 3.85, 0.08, WOOD_DOOR, 1.0, cap_top=False)
     timber.slim_box(sx, y_w2 + 2.68, z_front + 0.13, 17.2, 0.10, 0.08, WOOD_DOOR, 1.0, cap_top=False)
 

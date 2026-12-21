@@ -1,49 +1,76 @@
 import patches from './bank-heights.js';
 
-// The game keeps lake-bed edits out of its simulation DEM. Only ground
-// ribbons need the higher envelope of the two meshes at a cut bank.
-function bankSurface(road,ranges,tiles,base,flip) {
+// Store the signed difference between the rendered and collision
+// surfaces. Interpolate before taking the higher of the two. A lift on
+// the low bank should stop where the simulation terrain rises above it.
+function bankSurface(road,ranges,tiles,base,flip,kerbBands) {
   let wet;
   for(const t of tiles) {
     const key=t.tx*65536+t.tz,patch=patches[key];
     if(!patch || t.n!==105 || t.cell!==10)continue;
-    const [rise,crease]=patch;
-    const heights=t.heights.slice(),axis=new Int8Array(heights.length);
+    const [rise,centres]=patch;
+    const offset=new Float32Array(t.heights.length),middle=new Map();
+    const axis=new Int8Array(offset.length);
     // Delta indices are in terrain vertex order, including the halo.
+    // Only four cells touch a changed vertex. Cache the original diagonal
+    // for these cells too, so zero means the whole cell is unchanged.
+    const mark=i=>{ if(!axis[i])axis[i]=flip(t.heights,t.cover,i,105)?1:-1; };
     let q=0;
-    for(let i=0;i<rise.length;i++) {
-      const d=rise[i];
+    for(let j=0;j<rise.length;j++) {
+      const d=rise[j];
       q+=abs(d);
-      heights[q]+=d>0?.25:rise[++i]*.01;
+      offset[q]=d>0?.25:rise[++j]*.01;
+      mark(q);mark(q-1);mark(q-105);mark(q-106);
     }
     q=0;
-    for(const c of crease)axis[q+=abs(c)]=c>0?1:-1;
-    (wet ||= new Map()).set(key,{t,axis,heights});
+    for(let j=0;j<centres.length;j+=2) {
+      q+=centres[j];
+      middle.set(q,centres[j+1]*.01);
+      mark(q);
+    }
+    (wet ||= new Map()).set(key,{t,offset,middle,axis});
   }
   if(!wet)return;
-  const sample=(x,z)=>{
+  function gap(x,z) {
     const b=wet.get(floor(x/1000)*65536+floor(z/1000));
-    if(!b)return base(x,z);
-    const {t,axis,heights:h}=b;
+    if(!b)return 0;
+    const {t,offset:h,middle,axis}=b;
     const X=(x-t.x0)/10,Z=(z-t.z0)/10,i=floor(X),j=floor(Z),q=j*105+i,u=X-i,v=Z-j;
-    const ad=axis[q]?axis[q]>0:flip(t.heights,t.cover,q,105);
-    const a=h[q],c=h[q+105],d=h[q+106],e=h[q+1];
-    if(ad)return u>v?a+(e-a)*u+(d-e)*v:a+(d-c)*u+(c-a)*v;
-    return u+v<=1?a+(e-a)*u+(c-a)*v:d+(c-d)*(1-u)+(e-d)*(1-v);
-  };
-  const {pos:p,bs}=road;
+    if(!axis[q])return 0;
+    const a=h[q],c=h[q+105],d=h[q+106],e=h[q+1],peak=middle.get(q);
+    const y=axis[q]>0
+      ? (u>v?a+(e-a)*u+(d-e)*v:a+(d-c)*u+(c-a)*v)
+      : (u+v<=1?a+(e-a)*u+(c-a)*v:d+(c-d)*(1-u)+(e-d)*(1-v));
+    // The centre weight tapers to zero on all four edges.
+    return peak ? y+peak*2*min(u,v,1-u,1-v) : y;
+  }
+  const {pos:p,bs}=road,side=new Int8Array(road.detail.length);
   let radius=bs[3]**2;
+  const lift=(k,y)=>{
+    p[k+1]+=y;
+    radius=max(radius,(p[k]-bs[0])**2+(p[k+1]-bs[1])**2+(p[k+2]-bs[2])**2);
+  };
   for(let i=0;i<ranges.length;i+=3)for(let k=3*ranges[i];k<3*ranges[i+1];k+=3) {
-    const x=p[k],z=p[k+2];
-    if(!wet.has(floor(x/1000)*65536+floor(z/1000)))continue;
-    const y=sample(x,z)-base(x,z);
-    if(y>0) {
-      p[k+1]+=y;
-      radius=max(radius,(x-bs[0])**2+(p[k+1]-bs[1])**2+(z-bs[2])**2);
+    const y=gap(p[k],p[k+2]);
+    side[k/3]=y>.02?1:y<-.02?-1:0;
+    if(!(y>0))continue;
+    lift(k,y);
+    // Both straight and curved walks emit their paired kerb bands
+    // directly after the paving. Move the profile with the inner edge
+    // (u=0), never the outside of the walk or a separate bridge deck.
+    const v=k/3;
+    if(ranges[i+2]<=.15 || road.detail[v]!==1 || road.uv[2*v]!==0)continue;
+    const end=ranges[i+1],n=end-ranges[i],last=end+n*kerbBands;
+    if(n%2 || last>(ranges[i+3]??road.detail.length))continue;
+    for(let row=end+((v-ranges[i])&~1);row<last;row+=n) {
+      if(road.detail[row]!==-1 || road.detail[row+1]!==-1)break;
+      lift(3*row,y);
+      lift(3*row+3,y);
     }
   }
   bs[3]=Math.sqrt(radius);
-  return {sample,direction(t,q){return wet.get(t.tx*65536+t.tz)?.axis[q];}};
+  return {raw:base,side,gap,sample:(x,z)=>base(x,z)+max(0,gap(x,z)),
+    split:(t,q)=>wet.get(t.tx*65536+t.tz)?.middle.has(q)};
 }
 
 // The terrain and the road are separate piecewise linear meshes. When a
@@ -52,10 +79,10 @@ function bankSurface(road,ranges,tiles,base,flip) {
 const {min,max,abs,floor,fround}=Math;
 const axes=[[1,0],[0,1],[1,1],[1,-1]];
 
-export function fitPavement(road,ranges,cell,ht,tiles=[],flip) {
+export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0) {
   if (!cell || !ranges.length) return;
   const {pos,idx,detail,col,uv,bs}=road, base=detail.length;
-  const bank=bankSurface(road,ranges,tiles,ht,flip);
+  const bank=bankSurface(road,ranges,tiles,ht,flip,kerbBands);
   if(bank)ht=bank.sample;
   const shore=!!bank || tiles.some(t=>t.cover.includes(3)),planes=shore ? 4 : 3;
   const tail=[],newIdx=[],shared=new Map(),slices=[];
@@ -69,8 +96,11 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip) {
     x/=poly.length;z/=poly.length;
     for(const t of tiles){
       const i=floor((x-t.x0)/cell),j=floor((z-t.z0)/cell);
-      if(i>=t.halo && j>=t.halo && i<t.n-1-t.halo && j<t.n-1-t.halo)
-        return (bank?.direction(t,j*t.n+i) || (flip(t.heights,t.cover,j*t.n+i,t.n)?1:-1))>0 ? 3 : 2;
+      if(i>=t.halo && j>=t.halo && i<t.n-1-t.halo && j<t.n-1-t.halo) {
+        const q=j*t.n+i;
+        if(bank?.split(t,q))return -1;
+        return flip(t.heights,t.cover,q,t.n) ? 3 : 2;
+      }
     }
     return -1;
   }
@@ -81,6 +111,7 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip) {
   function breaks(i,j) {
     const key=min(i,j)-offset, stride=abs(i-j),bit=stride<8 ? 1<<stride : 0;
     if (clear[key]&bit) return false;
+    if (bank && bank.side[i]*bank.side[j]<0) return true;
     const a=i*3,b=j*3,x=pos[a],z=pos[a+2],y=pos[a+1],dx=pos[b]-x,dz=pos[b+2]-z,d=pos[b+1]-y;
     for (let k=0;k<planes;k++) {
       const p=k===0 ? x : k===1 ? z : k===2 ? x+z : x-z;
@@ -140,13 +171,22 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip) {
       const u=abs(dx)>abs(dz) ? (x-pos[ax])/dx : (z-pos[ax+2])/dz;
       const orig=pos[ax+1]+(pos[bx+1]-pos[ax+1])*u;
       const v={x,z,y:elevation(x,z,orig),id:base+tail.length,a:lo,b:hi,t:u};
+      // A stream cell can add 25 cm to dry ground before the grade
+      // allowance. Cap only existing cuts on the outside of a raised
+      // walk. Keep the inner kerb, the design grade used by later cuts
+      // and shared tile borders unchanged. Preserve 12 cm of clearance.
+      if(bank && dy>=.19 && detail[lo]===1 && uv[2*lo]>0 && uv[2*hi]>0 &&
+         fround(x)%1000!==0 && fround(z)%1000!==0) {
+        const ceiling=bank.raw(x,z)+.375;
+        if(v.y>ceiling)v.bankY=min(v.y,max(ceiling,bank.sample(x,z)+dy-.07));
+      }
       list.push(v);tail.push(v);return v;
     }
     const v={x,z,y:elevation(x,z,a.y+t*(b.y-a.y)),id:base+tail.length,a:-1,b:-1,t,lo:a.id,hi:b.id};
     tail.push(v);return v;
   }
   // Convex pieces, each clipped to one DEM triangle.
-  function emit(poly,axis) {
+  function emit(poly,axis,split=false) {
     let diag=-1;
     for (let k=axis;k<planes;k++) {
       if (k===2) diag=diagonal(poly);
@@ -173,6 +213,30 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip) {
       }
       emit(less,k>=2 && diag>=0?planes:k+1);emit(more,k>=2 && diag>=0?planes:k);
       return;
+    }
+    // Within a clipped face both surfaces are affine. Clip at the
+    // line where the visible bank and simulation terrain exchange sides.
+    if (bank && !split) {
+      let lo=Infinity,hi=-Infinity;
+      for(const v of poly) {
+        v.gap=bank.gap(v.x,v.z);
+        lo=min(lo,v.gap);hi=max(hi,v.gap);
+      }
+      if (lo<-.02 && hi>.02) {
+        const lower=[],upper=[];
+        let a=poly[poly.length-1];
+        for(const b of poly) {
+          if (a.gap*b.gap<0) {
+            const q=cut(a,b,a.gap/(a.gap-b.gap));
+            lower.push(q);upper.push(q);
+          }
+          if(b.gap<=0)lower.push(b);
+          if(b.gap>=0)upper.push(b);
+          a=b;
+        }
+        emit(lower,planes,true);emit(upper,planes,true);
+        return;
+      }
     }
     const a=poly[0];
     for (let i=2;i<poly.length;i++) {
@@ -201,7 +265,10 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip) {
       j=idx[m+1];k=idx[m+2];
     }
     dy=ranges[first+2];
-    limit=min(.081,dy-.032);
+    // A raised strip has room for small folds. Keep a full 12 cm
+    // above the terrain at the kerb and avoid splitting flat walks.
+    // Leave 12 mm of the nominal 22 mm paint gap over the base grade.
+    limit=detail[i]===2 ? .01 : dy>.15 ? dy-.12 : min(.081,dy-.032);
     if (!breaks(i,j) && !breaks(j,k) && !breaks(k,i) && !corner(i,j,k)) continue;
     const start=newIdx.length;
     emit([point(i),point(j),point(k)],0);
@@ -218,8 +285,9 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip) {
   let radius=bs[3]**2;
   for (const v of tail) {
     const {x,y,z,id:i,t}=v,l=3*i,a=v.lo??v.a,b=v.hi??v.b;
-    p[l]=x;p[l+1]=y;p[l+2]=z;n[l+1]=1;
-    radius=max(radius,(x-bs[0])**2+(y-bs[1])**2+(z-bs[2])**2);
+    const height=v.bankY??y;
+    p[l]=x;p[l+1]=height;p[l+2]=z;n[l+1]=1;
+    radius=max(radius,(x-bs[0])**2+(height-bs[1])**2+(z-bs[2])**2);
     d[i]=d[a]*(1-t)+d[b]*t;
   }
   // Keep categorical paint bits discrete. Stop and crossing masks are

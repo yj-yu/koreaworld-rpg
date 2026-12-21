@@ -47,7 +47,9 @@ export function advanceLife(S, minutes) {
 //   67회차에 20대와 30대의 취침 기준을 각각 12분, 9분 앞당겼다. 야간 근무 중인 날은 아래의 낮 수면 규칙을 따른다.
 //   71회차에 40대 .05, 50대 -.15를 모두 -.1로 조정했다. 사본을 포함한 5,125명의 주 수면과 낮잠을 sleepPeriod로 쟀다.
 //   scripts/measure-routine-rules.mjs에서 조사 대비 40대 차이는 -0.21시간에서 -0.08시간, 50대는 +0.18시간에서 +0.11시간이 됐다.
-const BED_BASE = 23.69, BED_AGE = [-.3, -.3, .3, .1, -.1, -.1, -.75];
+//   82회차: 출퇴근 시간을 집과 일터 거리로 정하니 멀리 다니는 30대, 40대가 일찍 일어나 큰 표본 수면이 조사보다 0.13, 0.16시간 짧았다.
+//   30대 .1에서 0, 40대 -.1에서 -.2로 6분씩 앞당기고 BED_BASE를 23.69에서 23.72로 올려 평균 23시 28분을 지켰다 (30대 -0.07, 40대 -0.08).
+const BED_BASE = 23.72, BED_AGE = [-.3, -.3, .3, 0, -.2, -.1, -.75];
 const bedHash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 export function bedHour(n) {
   if (n._bed != null) return n._bed;

@@ -444,6 +444,26 @@ def check_pack(directory):
     return sorted(paths) + sorted(textures)
 
 
+def scene_materials(project):
+    """Mirror the build rule's source digest and the commandlet's material table."""
+    source = project / "Source"
+    graph = (source / "KOOPWorldEditor/KoopMaterials.h").read_bytes().decode("utf-8-sig")
+    revision = hashlib.sha256(graph.replace("\r\n", "\n").encode("utf-8")).hexdigest()[:16].upper()
+    table = (source / "KOOPWorld/Public/KoopSurfaces.h").read_text(encoding="utf-8-sig")
+    body = re.search(r"\bSceneStyles\s*\[\s*\]\s*=\s*\{([^}]*)\}", table)
+    ensure(body, "Missing secondary scene material table")
+    names = re.findall(r'TEXT\("([A-Za-z0-9_]+)"\)', body.group(1))
+    ensure(names and len(set(names)) == len(names), "Invalid secondary scene material table")
+    root = project / "Content/KOOP/Generated/V4"
+    return [root / f"M_V4_{style}_Front_G{revision}.uasset" for style in names]
+
+
+def check_scene_materials(project):
+    for asset in scene_materials(project):
+        ensure(asset.is_file() and asset.stat().st_size > 0,
+               "Rebuild the editor and bake the current scene material " + asset.name)
+
+
 def check_reader(meshes):
     compiler = shutil.which("c++")
     if not compiler:
@@ -611,6 +631,8 @@ def main():
             *(["-MaxParallelActions=2"] if args.profile == "mini" else []))
     if evaluate or args.action in ("all", "bake"):
         editor("bake", "-run=KoopBake", "-unattended", "-AllowCommandletRendering")
+    if evaluate or args.action in ("all", "bake", "smoke", "play", "review", "benchmark", "package", "visit"):
+        check_scene_materials(PROJECT)
     if evaluate or args.action in ("all", "smoke", "play", "review", "benchmark", "package", "visit"):
         runtime = PROJECT / "Content/KOOP/Runtime/World.json"
         ensure(runtime.is_file() and runtime.read_bytes() == (pack / "World.json").read_bytes(),

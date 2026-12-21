@@ -15,6 +15,10 @@ scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
 const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
 // Look towards the detailed facades of the original models.
 const views={
+ 'gs-tower':[-.63,.29,-1],
+ 'db-financial-center':[1,.22,-.58],
+ 'seoul-international-tower':[.72,.21,1],
+ 'aju-building':[-.76,.24,1],
  'korean-history-museum':[-1,.26,-.5],
  'sk-seorin':[.65,.5,-1],
  'mojeongyo':[-1,.13,-.38],
@@ -68,6 +72,10 @@ const views={
 // These GLBs wrap shopping floors drawn by the street chunk. Translate their
 // outlines to the generator's local origin, which need not be the mall centre.
 const podiums={
+ 'gs-tower':{chunk:'10_14',x:5260.9,z:7140.6,parts:[[166,5242.4,7141.7,6.5,6.108,-1.776],[167,5242.4,7141.7,6.5,6.425,-2.707]]},
+ 'db-financial-center':{chunk:'13_13',x:6771.4,z:6731.3,parts:[[244,6785.3,6713.7,6.5,6.486,-2.515]]},
+ 'seoul-international-tower':{chunk:'10_14',x:5270.9,z:7203.9,parts:[[168,5237.9,7196.3,6.5,6.337,-1.621]]},
+ 'aju-building':{chunk:'10_14',x:5222.15,z:7232.65,parts:[[169,5200.7,7229.9,6.5,5.385,-2.823]]},
  // These facades sit on the existing street walls and roofs.
  'korean-history-museum':{chunk:'-1_-2',x:-16.14,z:-825.46,parts:[[90,-12.4,-795.3,32.7,32.7,-0.17]]},
  'sk-seorin':{chunk:'0_-1',x:203.025,z:-366.3,parts:[[64,228.8,-382.7,160.2,159.802,-1.154]]},

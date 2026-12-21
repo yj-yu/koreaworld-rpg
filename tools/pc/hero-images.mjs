@@ -1,0 +1,12 @@
+// Only these public images can be referenced by an external hero GLB.
+// Asset inventory, model import and incremental reuse share the same list.
+export const heroImages = Object.freeze(['tex/church-atlas.jpg','tex/hanyang-wall-stone.jpg',
+  'tex/palace-atlas.jpg','tex/palace-giwa.jpg','tex/plaza-granite.png']);
+
+export function headerEnd(bytes,length) {
+  const end=bytes.length>=20 ? 20+bytes.readUInt32LE(12) : 0;
+  if (!end || bytes.toString('ascii',0,4)!=='glTF' || bytes.readUInt32LE(4)!==2 ||
+      bytes.readUInt32LE(8)!==length || bytes.toString('ascii',16,20)!=='JSON' || end>length)
+    throw Error('Invalid hero GLB');
+  return end;
+}

@@ -1111,10 +1111,12 @@ const PUBLIC_CIVIC_HALL_SITES = [
     enName: 'Incheon Songdo Convensia',
     gu: '인천 연수구',
     enGu: 'Yeonsu-gu, Incheon',
-    lat: 37.3886,
-    lon: 126.6485,
+    lat: 37.3877168,
+    lon: 126.6466212,
     scale: 1.08,
-    ry: 0.6,
+    // Southwest front of KR -59,39 #5. Elevation sampled from the streamed KR mesh.
+    ry: -0.7415,
+    terrainY: 6.84,
     tcLabel: '컨벤션센터 인천 송도컨벤시아',
   },
   {
@@ -1485,7 +1487,7 @@ async function main() {
     seenNames.add(s.name);
     seenEnNames.add(s.enName);
 
-    const demY = demYs[i];
+    const demY = s.terrainY ?? demYs[i];
     if (!Number.isFinite(demY)) throw new Error(`Invalid DEM elevation for ${s.id}: ${demY}`);
 
     for (let j = 0; j < resolvedSites.length; j++) {

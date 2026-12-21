@@ -1,11 +1,11 @@
 """
 scripts/blender/gen_hero_gyeonghuigung.py, Blender 4.0.2 Headless Hero Landmark Generator (MIT License)
 
-A26 Gyeonghuigung Palace Complex (경희궁 흥화문, 숭정전, Jongno-gu Sinmunno 2-ga, 37.57128, 126.96821)
+A26 Gyeonghuigung Palace Complex (경희궁 흥화문, 숭정문, 숭정전, 자정전, 태령전, Jongno-gu Sinmunno 2-ga, 37.57128, 126.96821)
 Zero-JS GLB Hero Asset (`public/models/heroes/gyeonghuigung.glb`) loaded via A25 GLTFLoader pipeline.
 
 Architecture (local Three.js frame rotated by ry = +0.56264 rad matching OSM footprints c_-2_-2 #224 & c_-2_-1 #8):
-  - Heunghwamun Gate (흥화문, center lx=-3.3, lz=+36.1):
+  - Sungjeongmun Gate (숭정문, center lx=-3.3, lz=+36.1):
       Granite stylobate with -2.5m+ slope skirt (y=-3.6m), walkable 3-bay central passage (3.1m royal bay + side bays),
       6x3 red dancheong wooden columns on granite plinths, open timber transom & swung-open palace doors,
       3-tier dancheong bracket frieze, gold-framed royal ink plaque (no text), sweeping curved hip-and-gable
@@ -13,12 +13,12 @@ Architecture (local Three.js frame rotated by ry = +0.56264 rad matching OSM foo
       night _emissive eaves/passage/lantern lighting.
   - Royal Courtyard (조정, 어도, 품계석, lz=-7.0..+29.5):
       HDEM-hugging stepped granite flagstones, raised central royal walkway (어도) with curbstones,
-      and 6 pairs of carved granite court rank stones (품계석).
+      and 5 pairs of carved granite court rank stones (품계석).
   - Sungjeongjeon Throne Hall (숭정전, center lx=-2.1, lz=-21.3):
       2-tier honed granite woldae (하월대 y=+0.85m, 상월대 y=+2.10m, skirt y=-3.2m) with carved stone
       balustrades, lotus corner posts, central royal staircase (어계) & carved phoenix ramp (답도),
       twin bronze fire-water cauldrons (드므), 5x4-bay red-column throne hall with folding wooden lattice
-      doors (분합문), grand sweeping double-eave paljak-jibung (중층 팔작지붕) with dancheong bracketry,
+      doors (분합문), grand sweeping single-storey paljak-jibung (단층 팔작지붕) with dancheong bracketry,
       sukiwa ribs, lime-banded main ridge (용마루), dragon finials (취두/잡상), and warm night _emissive lighting.
 
 4 merged PBR meshes (4 Draw Calls total, zero embedded textures, vertex-colored COLOR_0):
@@ -419,8 +419,8 @@ def add_balustrade_run(stone, x0, z0, x1, z1, y0, post_step=6.0):
             stone.cylinder(px, y0 + ph, pz, 0.16, 0.06, 0.22, 4, STONE_RAMP, 1.06, cap_top=True)
 
 
-def build_heunghwamun(stone, timber, roof, em):
-    """흥화문 (Heunghwamun Front Gate) at OSM c_-2_-1 #8 (gx=-3.55, gz=+36.1, fits strictly inside -13.3..+6.2)."""
+def build_sungjeongmun(stone, timber, roof, em):
+    """숭정문 (Sungjeongmun Front Gate) at OSM c_-2_-1 #8 (gx=-3.55, gz=+36.1, fits strictly inside -13.3..+6.2)."""
     gx, gz = -3.55, 36.1
     y_floor = -0.96
     y_skirt = -3.60
@@ -479,12 +479,12 @@ def build_heunghwamun(stone, timber, roof, em):
 def build_courtyard(stone):
     """Royal Courtyard Flagstones (조정 박석), Raised Royal Path (어도), and 5 Pairs of Rank Stones (품계석)."""
     stations = [
-        (-7.2,  0.14, -2.15),
-        (-2.0,  0.12, -2.30),
-        ( 3.5, -0.08, -2.48),
-        (10.0, -0.48, -2.68),
-        (16.5, -0.88, -2.88),
-        (23.0, -1.04, -3.08),
+        (-7.2,  0.40, -2.15),
+        (-2.0,  0.43, -2.30),
+        ( 3.5,  0.14, -2.48),
+        (10.0, -0.32, -2.68),
+        (16.5, -0.77, -2.88),
+        (23.0, -.96, -3.08),
         (29.2, -1.00, -3.28),
     ]
     cw = 22.0
@@ -629,38 +629,150 @@ def build_sungjeongjeon(stone, timber, roof, em):
             timber.slim_box(wx, y_w2 + 1.65, wz, 0.14, 1.85, 2.4, WOOD_DOOR, 0.96, cap_top=False)
             timber.slim_box(wx + side * 0.05, y_w2 + 1.78, wz, 0.06, 1.55, 2.1, WALL_HANJI, 1.0, cap_top=False)
 
-    # 5) Lower Sweeping Eave Roof (하층 처마 지붕)
-    build_paljak_roof(roof, timber, sx, y_eave1 + 0.78, sz, w=24.6, d=19.4, h=2.75, nx=5, ny=3, ribs=True, upper_ridge=False)
-
-    # 6) Upper Clerestory Tier (상층 목조 체부)
-    y_u0 = y_eave1 + 2.70
-    y_eave2 = y_u0 + 2.55
-    c2x = [sx - 7.4, sx - 4.4, sx - 1.5, sx + 1.5, sx + 4.4, sx + 7.4]
-    c2z = [sz - 5.1, sz - 1.8, sz + 1.8, sz + 5.1]
-    timber.box(sx, y_u0 - 0.25, sz, 14.2, 2.65, 9.6, WALL_PLASTER, 0.96, cap_top=False)
-    timber.slim_box(sx, y_u0 + 0.40, sz + 4.86, 11.4, 1.45, 0.12, WOOD_DOOR, 0.98, cap_top=False)
-    for ix, cx in enumerate(c2x):
-        for iz, cz in enumerate(c2z):
-            if 0 < ix < 5 and 0 < iz < 3:
-                continue
-            timber.cylinder(cx, y_u0, cz, 0.25, 0.22, y_eave2 - y_u0, 6, RED_COL, 1.0)
-
-    # Royal Gold-Framed Dark-Ink Plaque (숭정전 현판, blank dark ink panel, no text)
-    timber.slim_box(sx, y_eave2 - 0.95, sz + 5.45, 3.45, 1.42, 0.20, DAN_GOLD, 1.06)
-    timber.slim_box(sx, y_eave2 - 0.80, sz + 5.54, 2.95, 1.06, 0.10, PLAQUE_INK, 1.0)
-
-    # 7) Grand Sweeping Upper Paljak-Jibung Roof (상층 팔작지붕, iconic royal palace silhouette!)
-    build_paljak_roof(roof, timber, sx, y_eave2 + 0.78, sz, w=21.8, d=16.6, h=5.05, nx=5, ny=3, ribs=True, upper_ridge=True)
+    # Five by four bays, one paljak roof. AKS, E0032098.
+    # Estimated joinery; the tablet projects beyond the lintel.
+    for x in c1x:
+        for side in (-1, 1):
+            for j in range(3):
+                timber.slim_box(x, y_eave1-.51+j*.23, sz+side*(6.94+.20*j),
+                                .54+j*.17,.24,.68+.19*j,[DAN_TEAL,RED_COL,DAN_GREEN][j])
+    for i in range(5):
+        left, right = c1x[i]+.54, c1x[i+1]-.54
+        for j in range(1,12):
+            timber.slim_box(left+(right-left)*j/12, y_w2+1.48,z_front+.15,
+                            .033,1.92,.04,WOOD_DOOR)
+        for j in range(1,8):
+            timber.slim_box((left+right)/2,y_w2+1.48+j*.24,z_front+.15,
+                            right-left,.036,.04,WOOD_DOOR)
+    timber.slim_box(sx,y_eave1-.95,sz+7.84,3.45,1.42,.20,DAN_GOLD,1.06)
+    timber.slim_box(sx,y_eave1-.80,sz+7.95,2.95,1.06,.10,PLAQUE_INK)
+    build_paljak_roof(roof,timber,sx,y_eave1+.78,sz,w=24.6,d=19.4,h=5.65,
+                      nx=5,ny=4,ribs=True,upper_ridge=True)
 
     # 8) Warm Night _emissive Eaves, Woldae & Courtyard Lantern Lighting
     em.slim_box(sx, y_eave1 - 0.18, sz + 7.65, 19.6, 0.20, 0.22, EM_WARM, 1.0)
     em.slim_box(sx, y_eave1 - 0.18, sz - 7.65, 19.6, 0.20, 0.22, EM_WARM, 1.0)
-    em.slim_box(sx, y_eave2 - 0.18, sz + 6.15, 16.0, 0.20, 0.22, EM_WARM, 1.0)
-    em.slim_box(sx, y_eave2 - 0.18, sz - 6.15, 16.0, 0.20, 0.22, EM_WARM, 1.0)
     em.slim_box(sx, y_w1 - 0.04, sz + d1 * 0.5 + 0.30, w1 - 1.2, 0.16, 0.20, EM_WARM, 0.95)
     em.slim_box(sx, y_w2 - 0.04, sz + d2 * 0.5 + 0.28, w2 - 1.2, 0.16, 0.20, EM_WARM, 0.95)
     for side in (-1, 1):
         add_stone_lantern(stone, em, sx + side * 4.8, 0.10, sz + 14.3, skirt_y=-1.2)
+
+
+def build_rear_courts(stone, timber, roof):
+    """Approximate OSM footprints in c_-2_-2, relative to the hall axis.
+    Heights sampled from the game DEM. Preserve the central and west passages.
+    """
+    # Jajeongjeon and Taeryeongjeon. Dimensions include the eaves.
+    for x,z,y,w,d in [(-1,-61,-.25,19,14),(-46.75,-55.2,2.85,19,12)]:
+        stone.box(x,y-4,z,w,4.48,d,STONE_BASE)
+        for i in range(4):
+            stone.box(x,y-2,z+d/2+.2+.39*i,4.6,2.36-i*.18,.4,STONE_LIGHT)
+        timber.box(x,y+.48,z,w-4,3.65,d-4,WALL_PLASTER)
+        for side in [-1,1]:
+            front=z+side*(d/2-1.85)
+            for i in range(4):
+                u=x-7.5+5*i
+                timber.cylinder(u,y+.48,front,.23,.19,3.9,8,RED_COL)
+                if i==3: continue
+                timber.slim_box(u+2.5,y+.54,front,4.5,3.48,.17,WOOD_DOOR)
+                timber.slim_box(u+2.5,y+1.42,front+side*.10,4.24,2.26,.07,WALL_HANJI)
+                for j in range(1,16):
+                    timber.slim_box(u+.38+4.24*j/16,y+1.42,front+side*.15,.048,2.28,.05,WOOD_DOOR)
+                for j in range(1,7):
+                    timber.slim_box(u+2.5,y+1.42+2.26*j/7,front+side*.15,4.26,.045,.05,WOOD_DOOR)
+        build_paljak_roof(roof,timber,x,y+4.54,z,w=w,d=d,h=3.6,nx=6,ny=4)
+
+    # Open-front galleries, split at portals. The pitched planes and
+    # column grid use the same spans as the wall collision strips.
+    def gallery(x,z,end,along_z,level):
+        length=end-(z if along_z else x)
+        def point(u,v,h):
+            return (x-v,level+h,z+u) if along_z else (x+u,level+h,z+v)
+        def beam(u,v,h,w,d,dy,col):
+            a,b,c=point(u,v,h)
+            timber.box(a,b,c,d if along_z else w,dy,w if along_z else d,col)
+        for side in [-1,1]:
+            beam(length/2,side*2.45,3.25,length,.28,.38,DAN_GREEN)
+            beam(length/2,side*2.45,3.59,length,.31,.09,DAN_GOLD)
+            n=max(2,round(length/3.3))
+            for i in range(n+1):
+                a,b,c=point(length*i/n,side*2.45,-3.6)
+                timber.cylinder(a,b,c,.175,.15,6.9,7,RED_COL)
+            for j in range(4):
+                v0,v1=side*.99*j,side*.99*(j+1)
+                h0,h1=3.51+.12*(4-j)**2,3.51+.12*(3-j)**2
+                q=[point(-.3,v0,h0),point(-.3,v1,h1),point(length+.3,v1,h1),point(length+.3,v0,h0)]
+                if side<0:q.reverse()
+                roof.add_quad(*q,0x35404b,.95+j*.035)
+                roof.add_quad(*q[::-1],WOOD_DARK)
+            beam(length/2,side*3.9,3.36,length+.6,.23,.19,0x28303c)
+        beam(length/2,0,5.4,length+.9,.38,.24,RIDGE_MAIN)
+
+    for x,y in [(-30.65,-.15),(29.6,-.32)]:
+        gallery(x,-42,36,True,y)
+    for a,b,z,y in [(-34,-12.8,36,-.9),(6,33,36,-.6),(-34,-12,-42,.1),
+                    (-4,33,-42,.1),(-57,-51,-28.5,1),(-46,-40.7,-28.5,1)]:
+        gallery(a,z,b,False,y)
+    # Jajeongmun links the two courtyards.
+    for x in (-15,-10.8,-5.2,-1):
+        for z in (-45,-39):
+            timber.cylinder(x,-2.8,z,.24,.21,6.6,8,RED_COL)
+    build_paljak_roof(roof,timber,-8,4.1,-42,w=17.4,d=11,h=3.2,nx=5,ny=3)
+
+
+
+
+def build_outer_gate(stone, timber, roof, em):
+    # OSM 196071778, current relocated Heunghwamun. A shallow
+    # threshold follows the local terrain at the three openings.
+    gx, gz, y = 1.9, 231.1, -3.30
+    stone.box(gx,-5.5,gz,17.4,2.2,10.8,STONE_BASE)
+    for side in (-1,1):
+        for i in range(5):
+            stone.box(gx,-5.6,gz+side*(5.6+.4*i),12.,2.16-.16*i,.41,STONE_LIGHT)
+    for dx in (-8.2,-5.4,-1.9,1.9,5.4,8.2):
+        for dz in (-4.1,0,4.1):
+            stone.box(gx+dx,y,gz+dz,.77,.30,.77,STONE_LIGHT)
+            timber.cylinder(gx+dx,y+.3,gz+dz,.31,.27,4.3,10,RED_COL)
+        timber.box(gx+dx,y+4.4,gz,.39,.38,9.3,DAN_GREEN)
+    for side in (-1,1):
+        timber.box(gx+side*6.8,y,gz,2.8,4.48,7.9,WALL_PLASTER)
+    for u in (-5.17,-2.14,-1.66,1.66,2.14,5.17):
+        timber.box(gx+u,y+.1,gz-1.1,.15,3.4,2.1,RED_COL)
+        for h in (.6,1.8,3.1):
+            timber.box(gx+u,y+h,gz-1.1,.19,.07,2.1,WOOD_DARK)
+    timber.box(gx,y+3.62,gz,11.2,.55,.46,RED_DARK)
+    timber.box(gx,y+3.83,gz+4.60,3.05,1.18,.20,DAN_GOLD)
+    timber.box(gx,y+3.94,gz+4.71,2.72,.96,.12,PLAQUE_INK)
+    build_paljak_roof(roof,timber,gx,y+5.36,gz,w=20.8,d=14.6,h=4.4,nx=6,ny=4)
+    em.slim_box(gx,y+4.42,gz+5.1,15,.12,.16,EM_WARM)
+
+
+def build_geumcheon(stone):
+    # OSM 768444112. Today's bridge is east of the relocated gate.
+    # Local offsets, fitted to the DEM. Only the central stone span
+    # is detailed. The two longer abutments taper into the plaza.
+    def pos(u,z,h):
+        return (193.9+.862*u-.507*z,-7.42-.046*u+h,241.6+.507*u+.862*z)
+    for i in range(-21,21):
+        for j in range(-4,4):
+            shade=.92+((j*11+i*3)%7)*.018
+            stone.add_quad(pos(i,2*j,0),pos(i,2*j+2,0),pos(i+1,2*j+2,0),
+                           pos(i+1,2*j,0),STONE_PAVE,shade)
+        for side in (-1,1):
+            z=side*8
+            q=[pos(i,z,0),pos(i+1,z,0),pos(i+1,z,-1.4),pos(i,z,-1.4)]
+            stone.add_quad(*(q if side<0 else q[::-1]),STONE_BASE)
+    for side in (-1,1):
+        z=side*7.65
+        for i in range(-10,11,2):
+            x,y,v=pos(i,z,0)
+            stone.cylinder(x,y,v,.20,.18,.85,8,STONE_LIGHT)
+            stone.cylinder(x,y+.85,v,.24,.10,.16,8,STONE_LIGHT,cap_top=True)
+        for i in range(-10,10,2):
+            stone.ridge_strip([pos(i,z,.57),pos(i+2,z,.57)],.1,.14,STONE_LIGHT,1.02)
+
+
 
 
 def main():
@@ -672,8 +784,11 @@ def main():
     em     = BucketBuilder("Night_Emissive",   roughness=0.35, metallic=0.05,
                            emissive_rgb=(1.0, 0.78, 0.44), emissive_strength=1.65)
 
-    build_heunghwamun(stone, timber, roof, em)
+    build_sungjeongmun(stone, timber, roof, em)
+    build_outer_gate(stone,timber,roof,em)
+    build_geumcheon(stone)
     build_courtyard(stone)
+    build_rear_courts(stone,timber,roof)
     build_sungjeongjeon(stone, timber, roof, em)
 
     objs = [b.to_object() for b in (stone, timber, roof, em)]

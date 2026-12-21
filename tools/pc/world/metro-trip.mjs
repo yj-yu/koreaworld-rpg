@@ -1,6 +1,6 @@
 // Evaluated in a fresh offline game with the main loop paused. Use the
 // earnings from the taxi replay and the ordinary entrance and exit readers.
-export async function metroTrip({quest}) {
+export async function metroTrip({quest,inspect=false}) {
   const g=window.__game, {subway,st}=g;
   const [cities,q]=await Promise.all([g.loadCities(),g.ensureQuests()]);
   const origin=st.pos.clone(), balance=q.stats().won;
@@ -48,8 +48,12 @@ export async function metroTrip({quest}) {
         for (let i=0;i<32 && reader.pending;i++) await Promise.resolve();
         if (!reader.ticket) throw Error('Metro reader did not settle');
       }
+      // The optional graphics audit reads the existing render scene. It
+      // must not change the input sequence or write to the wallet.
+      if (inspect) await window.__koopStage('entry');
       const receipts=recentSpend().length;
       await pass(t.barrier);
+      if (inspect) await window.__koopStage('paid');
       const log=recentSpend();
       if (t.barrier.ticket.origin!==start || q.stats().won!==balance-fare ||
           log.length!==receipts+1 || log[0]?.[3]!==fare)
@@ -62,6 +66,7 @@ export async function metroTrip({quest}) {
         if (!door) throw Error('No platform for Seoul Station');
         st.camYaw=t.yaw;
         walk('passage',()=>t.cross,door.side);
+        if (inspect) await window.__koopStage('passage');
         walk('opposite platform',()=>!t.cross);
         walk('centre aisle',()=>Math.abs(t.x)<.23);
         st.camYaw=t.yaw+Math.PI;
@@ -84,8 +89,14 @@ export async function metroTrip({quest}) {
           t.step(.05,[1,0,true]);
           if (t.ride || Math.abs(t.z-t.path.edge+.49)>.01) throw Error('Passenger crossed a closed door');
         }
+        if (inspect) await window.__koopStage('closed');
         now=due+1700;
+        if (inspect) {
+          t.step(.05,[0,0,false]);
+          await window.__koopStage('open');
+        }
         walk('train',()=>t.ride);
+        if (inspect) await window.__koopStage('aboard');
         const platform=st.pos.clone(), ticket=t.barrier.ticket, boarded=t.ride;
         const r=t.run, next=r.start+1;
         if (r.order[next]!==stop || t.ride.cycle!==cycle || t.ride.doors!==1) throw Error('Wrong train');
@@ -93,6 +104,7 @@ export async function metroTrip({quest}) {
         now=arrival(next)-r.tracks[r.start].duration*500;
         t.step(.05,[0,0,false]);
         if (!(t.ride.speed>0 && !t.ride.doors && st.pos.distanceTo(platform)>20)) throw Error('Train did not depart');
+        if (inspect) await window.__koopStage('moving');
         // Hold the same exit input in motion and at the stop. A passenger
         // should reach the door but stay aboard until the service opens it.
         st.camYaw=t.yaw;
@@ -103,6 +115,7 @@ export async function metroTrip({quest}) {
         now=arrival(next)+1500;
         t.step(.05,[0,0,false]);
         if (t.ride.index!==next || t.ride.speed || t.ride.doors!==1) throw Error('Missed arrival');
+        if (inspect) await window.__koopStage('arrival');
         st.camYaw=t.yaw;
         walk('Seoul Station',()=>st.metro!==t);
         if (st.metro?.station!==stop || !st.metro.transfer || st.metro.ride) throw Error('Wrong station');
@@ -114,7 +127,9 @@ export async function metroTrip({quest}) {
         st.metro.step(.05,[0,0,false]);
       } finally { Date.now=real; }
       const dest=st.metro;
+      if (inspect) await window.__koopStage('alight');
       await pass(dest.settle);
+      if (inspect) await window.__koopStage('exit');
       walk('street',()=>!st.metro);
       // Discovery polls the actual passenger position independently of
       // g.tick. A slow frame can earn the station stamp before the exit.

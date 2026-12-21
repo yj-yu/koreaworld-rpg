@@ -63,6 +63,13 @@ try {
   } finally { fs.closeSync(fd); }
   const txt = fs.readFileSync(log, 'utf8');
   assert.equal(txt.split('\n').filter(l => /^(\d0대|60세 이상) \|/.test(l)).length, 5);
+  // 81회차: 편도 출근길이 한두 값에 몰리지 않고 평균과 긴 통근 몫이 통계 근처다 (전에는 30분 아니면 45분, 1시간 이상 0%)
+  { const m = /편도 출근길 .*평균 ([\d.]+)분, 30분 미만 ([\d.]+)%, 1시간 이상 ([\d.]+)%/.exec(txt); assert.ok(m && +m[1] > 35 && +m[1] < 46 && +m[2] > 15 && +m[3] > 20 && +m[3] < 38, 'commute: ' + (m && m.slice(1))); }
+  // 퇴근 상한이 긴 근무자를 주 52시간과 53시간 사이에서 자르지 않는다 (전에는 그 사이에 3%p가 몰렸다)
+  const weeks = /큰 표본, \d+명\).*52시간 초과 ([\d.]+)%, 53시간 이상 ([\d.]+)%/.exec(txt);
+  assert.ok(weeks, 'weekly hours for the replicated workforce');
+  const [, over52, atLeast53] = weeks.map(Number);
+  assert.ok(over52 >= atLeast53 && over52 - atLeast53 < 1.5 && atLeast53 > 5 && atLeast53 < 14, weeks[0]);
   // 야간 근무자가 있는 20대의 결과를 실행 중 수면 판정과 직접 대조한다.
   const young = JSON.parse(fs.readFileSync('public/data/npc/seoul-citizens.json')).citizens.filter(n => n.age >= 20 && n.age < 30);
   let minutes = 0;
@@ -92,5 +99,19 @@ try {
   }
   assert.ok(n > 150 && none < 20, `home dinner rows ${n}, days without an evening meal row ${none}`);
   for (const [u, blocks] of pool.c) for (const [a, b] of blocks) assert.ok(!R.plans[u].some(r => r[2] === 'dinner_local' && r[0] <= a && r[1] >= b), 'no start screen block inside a home dinner');
+}
+// 82회차: 출퇴근 시간은 집과 일터 사이 거리를 따른다 (전에는 무작위였다: 상관 0.06)
+{
+  const R = JSON.parse(fs.readFileSync('public/data/npc/routines.json', 'utf8')), cs = JSON.parse(fs.readFileSync('public/data/npc/seoul-citizens.json', 'utf8')).citizens;
+  const pts = [];
+  for (const c of cs) {
+    const p = R.plans[c.uuid], i = p.findIndex(r => r[2] === 'work_focus'), h = R.homes?.[c.uuid] || c.anchors.home, w = c.anchors.work;
+    if (i < 1 || p[i - 1][2] !== 'commute_transit' || !h || !w) continue;
+    pts.push([Math.hypot((h.lat - w.lat) * 111, (h.lon - w.lon) * 88.4), (p[i - 1][1] - p[i - 1][0]) * 60]);
+  }
+  const n = pts.length, mx = pts.reduce((s, q) => s + q[0], 0) / n, my = pts.reduce((s, q) => s + q[1], 0) / n;
+  const corr = pts.reduce((s, q) => s + (q[0] - mx) * (q[1] - my), 0) / Math.sqrt(pts.reduce((s, q) => s + (q[0] - mx) ** 2, 0) * pts.reduce((s, q) => s + (q[1] - my) ** 2, 0));
+  assert.ok(n >= 50 && corr > .8, `commute time follows home to work distance: n ${n}, corr ${corr.toFixed(2)}`);
+  assert.ok(my > 34 && my < 47, `mean one-way commute of the named workers ${my.toFixed(1)} min (Seoul 40.7)`);
 }
 console.log('[PASS] routine-rules: replica bake leaves the game file and the 125 plans as they are');

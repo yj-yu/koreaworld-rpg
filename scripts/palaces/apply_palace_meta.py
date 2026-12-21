@@ -132,6 +132,30 @@ def merge_keep_order(old, new, key, pre='palace-'):
     return out[:last + 1] + add + out[last + 1:] if last >= 0 else out + add
 
 
+def gyeongbok_approaches(meta):
+    # Camera-only strips follow the angled west face of the wall beside
+    # Gyeonghoeru. Keep the walking path and the stair entrance clear.
+    meta['viewWalls'] = []
+    for i in range(8):
+        z = 22.34 + i * 3.97
+        x = -39.79 - i * .17
+        meta['viewWalls'].append([round(x-.2, 2), round(x+1.11, 2),
+                                  round(z, 2), round(z+3.97, 2), -1.3, 3.5])
+
+    # Central passage of Geunjeongmun, north of Heungnyemun. Local Z
+    # follows the tilted stair nosings. The mesh spans z=243.9..254.5
+    # at x=15.5. Join the deck to the DEM on both sides.
+    def edge(x, z):
+        return [x, round(z + .05*(x-15.5), 3)]
+    profile = [(241.2, -.85), (243.9, .36), (254.5, .36), (256.2, -1.62)]
+    for (z, y), (end, top) in zip(profile, profile[1:]):
+        rise = (top-y)/(end-z)
+        meta['plat'].append(dict(
+            pts=[edge(12.95,z), edge(18.05,z), edge(18.05,end), edge(12.95,end)],
+            slope=[y, round(rise, 6), -z, round(-.05*rise, 7), -15.5]))
+    meta['walkSlope'] = 1
+
+
 def main():
     ws = json.load(open(WS_PATH))
     lm = json.load(open(LM_PATH))
@@ -164,8 +188,10 @@ def main():
         if pid.startswith('kr-') and not pid.startswith('kr-hanok-'): circles += tree_circles(pid, d, name)  # 한옥마을은 원이 너무 많아 뺌
         metas.append({'id': hid, 'r': round(r), **({'fitTilt': 1} if hid in FIT_TILT else {}), 'far': True, 'near': round(700 + r), 'approxDims': True,
                       'glb': f'models/heroes/{hid}.glb', 'ry': 0, 'emissiveNight': 1.5, 'coll': m['coll']})
-        if pid == 'gyeongbokgung' and m.get('plat'):
+        if pid in ('gyeongbokgung', 'deoksugung', 'changdeokgung') and m.get('plat'):
             metas[-1].update(plat=m['plat'], walkSlope=1)
+        if pid == 'gyeongbokgung':
+            gyeongbok_approaches(metas[-1])
         shapes = []
         for f in m['far']:
             if f[0] == 'b':

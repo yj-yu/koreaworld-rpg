@@ -1,0 +1,19 @@
+{
+  "id": "goyang-myeongneung-hongsalmun",
+  "kind": "landmark",
+  "name": "Myeongneung Red Arrow Gate and Ceremonial Path, Seooreung, Goyang (고양 서오릉 명릉 홍살문과 참도)",
+  "files": [
+    "models/heroes/goyang-myeongneung-hongsalmun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8994284,
+    37.6246168
+  ],
+  "notes": "Original geometry by scripts/gen-myeongneung.mjs. OpenStreetMap contributors (ODbL) way 480318771. Wikimedia Commons Myeongneung aerial and shrine photographs as references. Estimated gate position, dimensions, steps, ornament and night lighting."
+}

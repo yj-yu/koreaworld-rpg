@@ -32,9 +32,19 @@ export const COMMUTE_MODE = { // [걷기, 차, 대중교통]
   충북: [20.2, 65.7, 14.1], 충남: [19.8, 64.5, 15.7], 전북: [21.6, 64.5, 13.8], 전남: [20.1, 66.6, 13.4], 경북: [18.7, 68.3, 12.9],
   경남: [20.0, 62.5, 17.4], 제주: [16.6, 66.2, 17.2],
 };
-/** 시도와 0..1 운(u)에서 'walk' | 'car' | 'transit' (시도 모르면 'transit': 예전 그대로) */
-export function commuteMode(sido, u) {
+// 걷는 사람은 집과 일터가 가까운 사람이다: 직선 WALK_SURE km 안은 모두 걷고 WALK_MAX km 부터는 아무도 걷지 않는다(사이는 고르게 줄어듦).
+//   두 값은 추정: 서울 시민 일과의 일하는 68명에 넣으면 걷는 몫이 20%로 센서스 19.4%와 같다. 거리별 수단 통계는 구하지 못함 (모형 추정)
+export const WALK_SURE = 1, WALK_MAX = 2.5;
+/** 집과 일터 사이 직선 거리(km). 하나라도 없으면 null */
+export const commuteKm = (home, work) => (home?.lat != null && work?.lat != null ? Math.hypot((home.lat - work.lat) * 111, (home.lon - work.lon) * 88.4) : null);
+/** 시도와 0..1 운(u)에서 'walk' | 'car' | 'transit' (시도 모르면 'transit': 예전 그대로). km 을 주면 걷기는 거리로, 나머지는 시도의 차와 대중교통 비로 고른다 */
+export function commuteMode(sido, u, km) {
   const m = COMMUTE_MODE[sido]; if (!m) return 'transit';
+  if (km != null) {
+    const w = Math.min(1, Math.max(0, (WALK_MAX - km) / (WALK_MAX - WALK_SURE)));
+    if (u < w) return 'walk';
+    return (u - w) / (1 - w) * (m[1] + m[2]) < m[1] ? 'car' : 'transit';
+  }
   const s = m[0] + m[1] + m[2], v = u * s;
   return v < m[0] ? 'walk' : v < m[0] + m[1] ? 'car' : 'transit';
 }
@@ -46,4 +56,22 @@ export function modeCommute(plan, mode) {
     const toWork = plan[i + 1]?.[3] === 'work';
     return mode === 'walk' ? [r[0], r[1], r[2], toWork ? 'work' : 'home', ...r.slice(4)] : [r[0], r[1], r[2], toWork ? 'home' : 'work', r[4], 1, ...r.slice(6)];
   });
+}
+// 걷는 사람의 출퇴근길 길이: 굽기의 통근 시간은 대중교통 기준(15분 + 직선거리 / 시속 17 km)이라 직선 2 km를 15분에 걷게 된다.
+//   걷는 시간 = 직선거리 x WALK_DETOUR / WALK_KMH (추정: 길은 직선의 1.3배, 걸음은 시속 4.5 km). 이보다 짧은 출퇴근 행은
+//   출근길은 일찍 나서고(앞의 집 행이 짧아짐), 퇴근길은 늦게 닿게(다음 행이 짧아짐) 늘린다. 잠 행, 일어나서 나서기까지의 30분(굽기의 PREP), 다음 행의 마지막 15분은 건드리지 않는다 (모형 추정)
+export const WALK_KMH = 4.5, WALK_DETOUR = 1.3, WALK_PREP = .5;
+export const walkHours = km => km * WALK_DETOUR / WALK_KMH;
+/** 걷는 사람의 출퇴근 행을 걷는 시간만큼 늘린 새 일과 (늘릴 것이 없으면 그대로) */
+export function walkCommute(plan, km) {
+  if (!Array.isArray(plan) || !(km > 0)) return plan;
+  const need = walkHours(km); let out = plan;
+  for (let i = 0; i < plan.length; i++) {
+    if (plan[i][2] !== 'commute_transit' || need - (plan[i][1] - plan[i][0]) < 1 / 60) continue;
+    if (out === plan) out = plan.map(r => r.slice());
+    const r = out[i], nx = out[i + 1], pv = out[i - 1], toWork = nx && nx[3] === 'work', add = need - (r[1] - r[0]);
+    if (toWork) { if (pv && pv[6] !== 'sleep' && Math.abs(pv[1] - r[0]) < 1e-6) { r[0] = Math.min(r[0], mn(Math.max(pv[0] + WALK_PREP, r[0] - add))); pv[1] = r[0]; } }
+    else if (nx && Math.abs(nx[0] - r[1]) < 1e-6) { r[1] = Math.max(r[1], mn(Math.min(nx[1] - .25, r[1] + add))); nx[0] = r[1]; }
+  }
+  return out;
 }

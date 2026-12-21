@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import { checkSamgakji,samgakjiBox,checkStationEdges,checkStationCrossings } from './helpers/samgakji.mjs';
 import fs from 'node:fs';
-import { checkSejong } from './helpers/sejong.mjs';
+import { checkSejong,checkSejongEast } from './helpers/sejong.mjs';
 import { busCoordinate } from '../scripts/lib/gangnam-strokes.mjs';
 import { checkGangnam } from './helpers/gangnam.mjs';
+import { checkTeheran } from './helpers/teheran.mjs';
 import { BufferAttribute, BufferGeometry, Mesh, Raycaster, Vector3 } from 'three';
 import { paintGraph } from '../scripts/lib/paint-paths.mjs';
 import { createLaneMatcher } from '../scripts/lib/paint-count.mjs';
@@ -13,7 +14,7 @@ import { regionalChunk } from '../scripts/lib/paint-regions.mjs';
 import { compileMedian, compileSplit, compileCorridor, compileApproach } from '../scripts/build-road-medians.mjs';
 import { fitMojeongyo } from '../scripts/fit-mojeongyo-crossings.mjs';
 import { fitStationCrossings } from '../scripts/fit-station-crossings.mjs';
-import { MEDIANS,forkEdges,deckPaint,setPaint,stationSignature,streetSignature,medianSignature } from '../public/structs/road-paint.js';
+import { MEDIANS,entrances,forkEdges,deckPaint,setPaint,stationSignature,streetSignature,medianSignature } from '../public/structs/road-paint.js';
 import { STATIONS, SAMSEONG, PLATFORM_WALKS, SIDE_STREETS } from '../public/structs/station-paint.js';
 import { platformPads, streetPads } from '../public/traffic-ext/crossing-paint.js';
 import { throughStreets, sideCrossing } from '../scripts/lib/through-streets.mjs';
@@ -42,6 +43,54 @@ const compile=roads=>{
   graph.add({tx:0,tz:0,roads});
   return graph.bake();
 };
+{
+  // A side road ends on the axis of a sloping divided carriageway.
+  // Trim only its rendered strip, from either end, leaving a short
+  // overlap at both corners and the same arc at the first visible row.
+  const left=[-20,0,0,0,9,1,0,1,1,false],right=[0,0,20,0,10,1,0,2,1,false];
+  const side=(pts,segs=[left,right],extra={})=>{
+    const branch={c:4,w:8,f:0,pts,...extra},main={c:1,w:18,f:2,pts:[[-20,0],[0,0],[20,0]]};
+    entrances({tx:88,tz:88},[branch,main,main,{c:4,w:8,f:0,pts:[[0,0],[0,-20]]}],()=>segs);
+    return branch;
+  };
+  for(const reverse of [false,true]) {
+    const pts=[[0,0],[0,38]];
+    if(reverse)pts.reverse();
+    const r=side(pts),p=[0,3,6,9,12,15,19,22,25,28,31,34,38].map(z=>[0,z]);
+    assert.equal(r.mouth,reverse?-8.82:8.82);
+    if(reverse)p.reverse();
+    const q=p.slice(),i=reverse?q.length-1:0;
+    q[i]=[0,-2.2];
+    q.arc=1.5;
+    setPaint(q,p,r);
+    assert.deepEqual(q[i],[0,8.82]);
+    assert.equal(p[i][1],0);
+    assert.equal(r.pts.at(reverse?-1:0)[1],0);
+    if(reverse)q.reverse();
+    for(let a=1;a<q.length;a++)assert.ok(q[a][1]>q[a-1][1]);
+    assert.equal(q[4][1],12);
+    assert.ok(Math.abs(q.arc-(reverse?1.5:1.5+8.82+2.2))<1e-8);
+  }
+  const path=[[0,0],[0,40]];
+  for(const segs of [[left],[right],[left,[...right.slice(0,9),true]],
+    [left,[20,0,0,0,10,-1,0,2,1,false]],
+    [left,[0,0,-20,0,10,-1,0,2,1,false]],
+    [left,right,[0,0,0,-20,4,0,-1,3,4,false]]])
+    assert.equal(side(path,segs).mouth,undefined);
+  for(const extra of [{f:1},{f:2},{f:64},{beforeClip:path},{paintPath:path},{w:13}])
+    assert.equal(side(path,undefined,extra).mouth,undefined);
+  for(const p of [[[0,0],[0,12]],[[0,0],[9,31]]])assert.equal(side(p).mouth,undefined);
+  const bend=[[0,0],[0,4],[2,9],[5,20]],q=bend.slice();
+  setPaint(q,bend,{...side(path),pts:bend});
+  assert.deepEqual(q,bend);
+  // An uncut Han overlay has additional intermediate points. A
+  // genuine cut or a missing bend must not inherit the full fit.
+  const full=[[0,0],[0,20],[0,40]],dense=[[0,0],[0,5],[0,20],[0,30],[0,40]];
+  assert.equal(side(dense,undefined,{paintPath:full}).mouth,8.82);
+  assert.equal(side(full.slice(),undefined,{paintPath:full}).mouth,undefined);
+  assert.equal(side(dense.slice(0,-1),undefined,{paintPath:full}).mouth,undefined);
+  assert.equal(side(path,undefined,{paintPath:full}).mouth,undefined);
+}
 const first=r([10,80,28,80]), reverse=r([51,80,28,80]);
 const straight=compile([first,reverse]);
 assert.equal(straight.stats.joins,1);
@@ -838,6 +887,60 @@ function paintedLayers(meshes) {
       return [[tag,Math.round(100*blue)]];
     });
   };
+}
+// Both halves of the Teheran-ro seam must be loaded to catch a
+// stripe hidden underneath the adjacent tile's asphalt.
+{
+  const meshes=[];
+  for(const tz of [14,15]) {
+    const hd=await hdChunk({tx:9,tz}),ch=decodeChunk(await read(9,tz));
+    const original=structuredClone(hd);
+    const marks=forkEdges(hd,ch).marks;
+    assert.equal(marks.station.bands.length,tz===14?12:6);
+    assert.notEqual(marks.crossings,hd.crossings);
+    assert.deepEqual(hd,original);
+    assert.ok(!forkEdges({...hd,stops:hd.stops.slice(1)},ch).marks?.station);
+    assert.ok(!forkEdges({...hd,crossings:hd.crossings.slice(1)},ch).marks?.station);
+    assert.ok(!forkEdges(hd,{...ch,roads:ch.roads.slice(1)}).marks?.station);
+    const road=await build(9,tz,{hd,xw:Float32Array.from(midblock.get('9,'+tz))});
+    const geo=new BufferGeometry();
+    geo.setAttribute('position',visiblePositions(road));
+    geo.setAttribute('uv',new BufferAttribute(road.uv,2));
+    geo.setIndex(new BufferAttribute(road.idx,1));
+    const mesh=new Mesh(geo);
+    mesh.userData=road;
+    meshes.push(mesh);
+  }
+  checkTeheran(paintedLayers(meshes));
+}
+// Yeouinaru. Test both sides of the shared row after applying the
+// actual RPL1 normals. Both B3 pairs must span their full road width.
+{
+  const meshes=[];
+  for(const [tx,tz] of [[-9,8],[-8,9],[-8,8]]) {
+    const road=await build(tx,tz,{xw:Float32Array.from(midblock.get(tx+','+tz)||[])});
+    const geo=new BufferGeometry();
+    geo.setAttribute('position',visiblePositions(road));
+    geo.setAttribute('uv',new BufferAttribute(road.uv,2));
+    geo.setIndex(new BufferAttribute(road.idx,1));
+    const mesh=new Mesh(geo);
+    mesh.userData=road;
+    meshes.push(mesh);
+  }
+  const u=1/Math.hypot(1,.96),v=.96*u,layers=paintedLayers(meshes);
+  const top=(s,t)=>layers(-4011.5+u*s-v*t,4397.2+v*s+u*t)[0];
+  for(const s of [35.9,36,36.1,36.2])for(const t of [-1.78,-1.51])
+    assert.deepEqual(top(s,t),[3,3],'Yeouinaru double yellow '+[s,t]);
+  for(const [s,t] of [[-60,-1.81],[30,-1.84],[65,-1.47],[-4.9,55.5]])assert.deepEqual(top(s,t),[3,3]);
+  for(const [s,t] of [[-17.4,0],[26.1,-5],[3.07,20.2],[3.03,20.5],[2.9,21.2]])assert.deepEqual(top(s,t),[3,62]);
+  for(const d of [-9,-7,-4,0,4,7,9]) {
+    assert.equal(top(1.12+d,11.22)[0],2.25);
+    assert.equal(top(.565+d,6.985)[0],2);
+  }
+  for(const d of [-4,-2,0,2,4]) {
+    assert.equal(top(18.87,-4.11+d)[0],2.25);
+    assert.equal(top(21.59,-4.41+d)[0],2.25);
+  }
 }
 function checkBus(pair,roads,from=-Infinity,to=Infinity,minProbes=160) {
   let probes=0;
@@ -1880,10 +1983,10 @@ function section({pos,uv,col},ids,x,axis) {
   assert.equal(compileCorridor(ch,{...hd,links:hd.links.filter(([,z])=>z!==-713.2)}),undefined);
   const measured=await build(-1,-2),old=await build(-1,-2,{selectLanes:intact});
   const meshes=[];
-  for(const tz of [-1,-2]) {
-    const marks=midblock.get('-1,'+tz);
-    const part=marks?await build(-1,tz,{xw:Float32Array.from(marks)}):
-      tz===-2?measured:await build(-1,tz);
+  for(const [tx,tz] of [[-1,-1],[-1,-2],[0,-2]]) {
+    const marks=midblock.get(tx+','+tz);
+    const part=marks?await build(tx,tz,{xw:Float32Array.from(marks)}):
+      tx===-1 && tz===-2?measured:await build(tx,tz);
     const g=new BufferGeometry();
     g.setAttribute('position',visiblePositions(part));
     g.setAttribute('uv',new BufferAttribute(part.uv,2));
@@ -1892,7 +1995,8 @@ function section({pos,uv,col},ids,x,axis) {
     mesh.userData=part;
     meshes.push(mesh);
   }
-  checkSejong(paintedLayers(meshes));
+  checkSejong(paintedLayers(meshes.slice(0,2)));
+  checkSejongEast(paintedLayers(meshes.slice(2)));
   for(const m of meshes){m.geometry.dispose();m.material.dispose();}
   // Exercise the same indexed triangles used for walking, including
   // the overlapping portions of the two Sejong-daero carriageways.
@@ -1922,8 +2026,25 @@ function section({pos,uv,col},ids,x,axis) {
   assert.equal(fallback.continuation,null);
   assert.equal(fallback.verge.length,3);
   assert.equal(ready.verge[3],block.corner);
-  const worker={forecourt:true,turnBay:true};
+  const worker={forecourt:true,turnBay:true,kerbed:true};
   const bay=forkEdges(fullHD,ch,worker).marks.station;
+  // The eastern side road crosses a surveyed stop. Both edge strips
+  // must survive on old workers and when a lane in this arm changes.
+  function sideArm(data,capabilities) {
+    const fit=forkEdges(data,ch,capabilities);
+    const {c,w,flags,pts}=ch.roads[53],points=[];
+    for(let i=0;i<pts.length;i+=2)points.push([pts[i],pts[i+1]]);
+    fit.add(points,{c,w,f:flags,pts:points},16);
+    return fit.marks.undivided?.find(row=>row.start===16);
+  }
+  const arm=sideArm(fullHD,worker);
+  assert.equal(arm.paths.length,7);
+  assert.deepEqual(arm.kerbs,[[16,arm.end],[18,arm.end]]);
+  assert.equal(sideArm(fullHD,{forecourt:true}),undefined);
+  assert.equal(sideArm(fullHD,{forecourt:true,turnBay:true}),undefined);
+  const nearStop=fullHD.lanes.filter(([x,z])=>Math.hypot(x+46.5,z+690)>6);
+  assert.ok(nearStop.length<fullHD.lanes.length);
+  assert.equal(sideArm({...fullHD,lanes:nearStop},worker),undefined);
   assert.equal(bay.turnBay.paths.length,21);
   assert.equal(bay.verge[4],bay.turnBay.footway);
   assert.equal(bay.islands.length,1);

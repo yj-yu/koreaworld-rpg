@@ -1,0 +1,19 @@
+{
+  "id": "songdo-artwin-south",
+  "kind": "landmark",
+  "name": "Songdo Artwin Prugio South Tower (송도 아트윈 푸르지오 남측 타워)",
+  "files": [
+    "models/heroes/songdo-artwin-south.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6318882,
+    37.3921782
+  ],
+  "notes": "Original geometry by scripts/gen-songdo-residences.mjs. Placement by scripts/gen-songdo-residences.mjs using OpenStreetMap contributors (ODbL). Heights and floors from https://ko.wikipedia.org/wiki/송도_아트윈_푸르지오. Estimated facade, lighting and ornament."
+}

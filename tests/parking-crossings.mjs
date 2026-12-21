@@ -27,6 +27,17 @@ assert.ok(clear.pads > 50000 && clear.corners > 50000, `clear zones: ${clear.pad
   assert.deepEqual(clearParkedTile(old, -1, 2, zones), tile, 'Yongsan crossing did not clear parked car');
   assert.deepEqual(clearParkedTile(tile, -1, 2, zones), tile, 'parking repair is not stable');
 }
+// Teheran-ro. Restoring the six synthetic cars in memory catches
+// the five placements missed by checking the SXWK bands alone.
+{
+  const tile = fs.readFileSync('public/data/parking/p_2_3.bin');
+  const extra = Buffer.from('5f4702678e0586476f670e021f2c1d750e05862b67738e02a13c0e82cf0405390e834e00','hex');
+  const old = Buffer.concat([tile, extra]);
+  old.writeUInt32LE(tile.readUInt32LE(4) + 6, 4);
+  const marks = parkingClearZones([], fs.readFileSync('public/data/seoul-crossings.bin'));
+  assert.equal(clearParkedTile(old, 2, 3, marks).length, tile.length + 5*6);
+  assert.deepEqual(clearParkedTile(old, 2, 3, clear), tile, 'Teheran-ro approaches and corners');
+}
 const beside = (pts, x, z, fx, fz) => pts.some(([sx, sz]) => { const u = (sx - x) * fx + (sz - z) * fz, v = Math.abs(-(sx - x) * fz + (sz - z) * fx); return Math.abs(u) < 3.35 - 0.2 && v > 1.2 && v < 9.8; });
 let n = 0, zone = 0, shop = 0;
 for (const f of fs.readdirSync('public/data/parking').filter(f => /^p_/.test(f))) {

@@ -1,0 +1,19 @@
+{
+  "id": "songdo-central-1-west",
+  "kind": "landmark",
+  "name": "Songdo The Sharp Central Park 1 West Tower (송도 더샵 센트럴파크 1차 서측 타워)",
+  "files": [
+    "models/heroes/songdo-central-1-west.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6369541,
+    37.3973427
+  ],
+  "notes": "Original geometry by scripts/gen-songdo-residences.mjs. Placement by scripts/gen-songdo-residences.mjs using OpenStreetMap contributors (ODbL). Heights and floors from https://ko.wikipedia.org/wiki/송도_더샵_센트럴파크. Estimated facade, lighting and ornament."
+}

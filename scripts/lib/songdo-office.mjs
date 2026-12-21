@@ -1,0 +1,58 @@
+// Common GLB packing and registration for tower blocks.
+// Upper trim samples the left swatch, lobby trim the right swatch.
+import fs from 'node:fs';
+import {NodeIO} from '@gltf-transform/core';
+import {PNG} from 'pngjs';
+import {exportHeritageGlb} from './heritage-park-kit.mjs';
+
+export async function writeOffice({id,name,title,x,z,top,deck,plan,coll,far,walls,radius,b,uv,day,night,notes,
+  gu='인천 연수구',dem=3,treeRadius=27,glassShadow=false}){
+  const glb='models/heroes/'+id+'.glb',file='public/'+glb;
+  const stats=await exportHeritageGlb(b,{prefix:id,outPath:file});
+  const io=new NodeIO(),doc=await io.read(file),root=doc.getRoot();
+  const [glass,lights]=[day,night].map(img=>doc.createTexture().setMimeType('image/png').setImage(PNG.sync.write(img,{colorType:2})));
+  for(const mesh of root.listMeshes())for(const prim of mesh.listPrimitives()){
+    const mat=prim.getMaterial(),pos=prim.getAttribute('POSITION');
+    let coords=[];
+    if(mat.getName().endsWith('_water')){
+      coords=uv;
+      mat.setBaseColorTexture(glass).setEmissiveTexture(lights).setEmissiveFactor([1,1,1]);
+      if(glassShadow)mat.setExtras({receiveShadow:true});
+    }else if(mat.getName().endsWith('_glow')){
+      for(let i=0;i<pos.getCount();i++)coords.push(pos.getElement(i,[])[1]>deck?.25:.75,.08);
+      mat.setEmissiveTexture(lights);
+    }else continue;
+    if(coords.length!==pos.getCount()*2)throw Error('Incorrect facade UV count');
+    prim.setAttribute('TEXCOORD_0',doc.createAccessor().setType('VEC2').setArray(new Float32Array(coords)).setBuffer(root.listBuffers()[0]));
+  }
+  await io.write(file,doc);
+  console.log(id,stats.triangles,fs.statSync(file).size,stats.maxY);
+  const read=path=>JSON.parse(fs.readFileSync('public/'+path+'.json'));
+  const world=read('data/world-static'),catalog=read('data/landmarks-meta'),trees=read('data/landmark-tree-clear');
+  const origin=read('chunks/manifest').origin;
+  const ll=(x,z)=>[+(origin.lat-z/origin.kz).toFixed(7),+(origin.lon+x/origin.kx).toFixed(7)];
+  function put(list,value){
+    const i=list.findIndex(a=>a.id===value.id);
+    list[i<0?list.length:i]=value;
+  }
+  const names=read('i18n/en');
+  const [lat,lon]=ll(x,z);
+  put(catalog.meta,{id,r:radius,far:true,near:2450,pre:300,ev:650,approxDims:true,approxFacade:true,
+    emissiveNight:1,glb,ry:0,coll,yOff:0});
+  catalog.farShapes[id]=far;
+  catalog.skyline.walls[id]=walls;
+  put(world.heroLandmarks,{id,name,gu,lat,lon,h:top,exclusionRadius:radius,
+    exclusionPoly:plan.map(([a,c])=>ll(x+a,z+c)),kr:1,est:1});
+  world.landmarkDemY[id]=dem;
+  const label='지방 랜드마크 '+name,i=trees.circles.findIndex(a=>a[3]===label);
+  trees.circles[i<0?trees.circles.length:i]=[lat,lon,treeRadius,label];
+  if(!names[name]){
+    const path='public/i18n/en.json';
+    fs.writeFileSync(path,fs.readFileSync(path,'utf8').trimEnd().slice(0,-1).trimEnd()+',\n  '+JSON.stringify(name)+': '+JSON.stringify(title)+'\n}\n');
+  }
+  fs.writeFileSync('contributions/assets/'+id+'.json',JSON.stringify({id,kind:'landmark',name:title+' ('+name+')',files:[glb],
+    license:'CC-BY-SA-4.0',attribution:'KO-OP (yj-yu/koreaworld-rpg)',author:'yj-yu',ownWork:true,noBrands:true,aiAssisted:true,
+    origin:[lon,lat],notes},null,2)+'\n');
+  for(const [key,data] of [['world-static',world],['landmark-tree-clear',trees]])fs.writeFileSync('public/data/'+key+'.json',JSON.stringify(data,null,2)+'\n');
+  fs.writeFileSync('public/data/landmarks-meta.json',JSON.stringify(catalog,(_,v)=>Object.is(v,-0)?'__NEG_ZERO__':v).replaceAll('"__NEG_ZERO__"','-0'));
+}

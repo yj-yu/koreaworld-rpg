@@ -162,6 +162,46 @@ Search for `Pyongyang TV Tower` in Pyongyang to look up towards Moran Hill from 
 
 Search for `Hamhung Corner Flats`. Walk up to the shop below the curved balconies and look across the junction for `Hamhung Mint Gallery Flats` and `Hamhung Photo Studio and Street Flats`. The storefronts and parked bicycles are scenery. See the [location and source notes](NORTH_PHOTOS.md#hamhung-quarter) for the limits of the reconstruction.
 
+### 화성각 / Hwasonggak Restaurant
+
+`화성각` 앞 돌계단 여덟 단을 오르면 현판 너머로 식탁 사이로 곧게 뻗은 통로가 보인다. 통로 오른편과 왼편에 랭면이 놓인 상이 하나씩 있다. 푸른 의자 옆에 22번 팻말과 금속 그릇, 꽃병을 찾아보자. 뒤쪽 문을 나가면 안뜰이다. 하늘에서는 팔각 지붕과 큰 합각지붕의 옆면이 잘 보인다.
+
+조선신보는 여러 식사실을 합쳐 약 1,000석으로 소개한다. 여기서는 한 식사실을 상상해 식탁 24개를 놓았다. 건물의 대응 위치와 높이, 실내 동선과 뜰은 추정했다. 식사나 결제 기능은 없다.
+
+Climb eight steps to the plaque at `Hwasonggak Restaurant`. Look for two tables set with chilled noodles, a black number 22 sign, blue chairs and vases. Walk straight through the dining room to reach the inner garden. From the air, compare the octagonal bay with the steep gables on the main hall.
+
+Choson Sinbo describes about 1,000 seats across several rooms. The game imagines one dining room with 24 tables. The site identification, heights, interior routes and garden are estimates. The food and table settings are scenery.
+
+### 화성거리 살림집 / Homes on Hwasong Street
+
+평양에서 `화성거리`를 검색한다. 붉은 아치 쌍탑살림집은 3층 상가 앞에서, 원형지붕 팔각살림집은 건너편 원무늬 광장에서 둘러볼 수 있다. 비행 중에는 붉은 아치 사이로 보이는 유리 지붕과 팔각살림집 안뜰의 녹색 육각지붕을 찾아보자. 두 이름은 외관을 따서 붙였다. 상가와 살림집은 [사진](NORTH_PHOTOS.md#hwasong-homes)을 참고한 외관이다.
+
+Search for `Hwasong Street` in Pyongyang. Walk along the shops at the Red Arch Towers or look up from the blue pavement medallion near the Octagonal Towers. Fly over the street to see the glass between the arches and the green hexagonal roof inside the opposite court. The names describe the two pairs. Both sites are exteriors.
+
+### 평양역전백화점 / Pyongyang Yokjon Department Store
+
+평양역 광장에서 `평양역전백화점`을 찾는다. 녹색 차양 옆으로 들어가 화장품 매대에서 신발 전시장을 지나 다른 문으로 나올 수 있다. 사진에 나온 서로 다른 시기의 전시를 한 층에 모았다. 물건을 구입할 수는 없다. [외관과 매대 사진](NORTH_PHOTOS.md#yokjon-store)
+
+Search for `Pyongyang Yokjon Department Store` on Station Square. Enter beside the green canopy, walk past cosmetics and shoes, and leave by the other door. The ground floor combines displays from different years. Products are scenery. See the [photographs and estimates](NORTH_PHOTOS.md#yokjon-store).
+
+### 대성백화점 / Daesong Department Store
+
+`대성백화점`을 찾아 유리벽 왼쪽의 열린 문으로 들어간다. 꽃장식 기둥 사이 두 계단 중 한쪽을 걸어 올라가 가전제품과 옷을 보고 반대쪽으로 내려올 수 있다. 건너편 날개는 기둥 사이 길이 열려 있다. 간판과 밤의 유리벽은 [사진](NORTH_PHOTOS.md#daesong-store)을 참고했다. 상품 구입은 지원하지 않는다.
+
+Search for `Daesong Department Store`. Walk through the doors to the left of the glass court. Climb one stationary escalator between planted columns and return by the other. The shop displays are scenery. A passage runs underneath the side wing. See the [photographs and estimates](NORTH_PHOTOS.md#daesong-store).
+
+### 릉라물놀이장 / Rungna Water Park
+
+`릉라물놀이장`을 찾아가면 둥근 풀과 흰 물미끄럼대가 먼저 보인다. 수조를 왼쪽으로 돌아 철골탑에 오르거나 오른쪽 조약대에서 다리 쪽을 보자. 강을 향해 계단을 내려가면 배구장, 롱구장과 모래배구장이 있다. [자료와 추정 범위](NORTH_PHOTOS.md#rungna-water).
+
+Search for `Rungna Water Park`. Pass the round pool on the left to climb the slide tower, or take the stairs on the right for a view towards the bridge. The volleyball, basketball and beach volleyball courts occupy the lower terrace. [Sources and estimates](NORTH_PHOTOS.md#rungna-water).
+
+### 릉라도의 무지개 정문과 곱등어관 / The rainbow gate and dolphinarium on Rungna Island
+
+`릉라인민유원지 정문`의 강 쪽 보도를 따라가면 돌고래 윤곽 사이로 섬 안쪽이 보인다. `릉라곱등어관`에서는 잔디 사이로 난 계단을 올라 유리벽 한가운데로 들어가자. 중앙 통로는 수조 앞에 닿고, 양옆 계단은 꼭대기 줄 뒤에서 이어진다. [사진으로 확인한 부분과 추정한 부분](NORTH_PHOTOS.md#rungna-park)을 구분해 적었다.
+
+At `Rungna People’s Pleasure Ground Gate`, follow the riverside pavement and look up between the two dolphin outlines. At `Rungna Dolphinarium`, take the steps between the grassy banks and enter through the centre of the glass wall. The blue passage leads to the pool. Stairs on both sides meet behind the last row. See [photos and reconstruction notes](NORTH_PHOTOS.md#rungna-park).
+
 ### 송도원 광장과 회관 / Songdowon square and hall
 
 `송도원 국제친선소년회관`의 현관은 기둥 뒤로 물러나 있다. 세계지도 옆에서 계단을 오르면 머리 위로 유리벽이 튀어나온다. 운동장과 회관 사이의 좁은 길과 뒤편 안마당의 통로도 걸어갈 수 있다. [건물 위치와 창작한 부분](NORTH_PHOTOS.md#songdowon-hall)을 따로 적었다.

@@ -94,6 +94,33 @@ const zebra=[0,0,0,1,7,1.2];
     assert.deepEqual(m,intact,'keep crests, turns, UV changes and unpaired faces');
   }
 }
+// Three triangles meet at a point halfway along a sloped edge.
+// A centre fan, a broken fan or a changed texture must stay intact.
+{
+  const base=98;
+  function strip(ids=[1,0,2, 1,2,3, 1,3,4]) {
+    return {pos:[0,1,0, 2,2,0, 1,1.5,2, 3,2.5,2, 4,3,0],
+      uv:[0,3, 2,3, 1,5, 3,5, 4,3],norm:Array(5).fill([0,1,0]).flat(),
+      col:Array(15).fill(.6),detail:Array(5).fill(2),idx:ids.map(i=>i+base)};
+  }
+  for(const order of [undefined,[3,4,1, 0,2,1, 1,2,3]]) {
+    const m=strip(order);
+    compactPaintEdges(m,base,0,0);
+    assert.deepEqual(m.idx,[0,1,2, 0,2,3].map(i=>base+i));
+    assert.deepEqual(m.pos,[0,1,0, 1,1.5,2, 3,2.5,2, 4,3,0]);
+    assert.deepEqual(m.uv,[0,3, 1,5, 3,5, 4,3]);
+    assert.equal(m.detail.length,4);
+  }
+  for(const change of [m=>m.pos[4]+=.001,m=>m.pos[10]+=.001,m=>m.uv[7]+=.001,
+    m=>m.idx.push(base+1,base+4,base),m=>m.idx.splice(3,3),
+    m=>m.idx.splice(3,3,base+1,base+3,base+2)]) {
+    const m=strip();
+    change(m);
+    const original=structuredClone(m);
+    compactPaintEdges(m,base,0,0);
+    assert.deepEqual(m,original,'preserve topology, winding, height and texture');
+  }
+}
 // A long divider may spend most of the near-tile budget on internal
 // triangulation. Keep the crest, the transverse slope and the UV phase
 // even if the input triangles arrive in the opposite longitudinal order.
@@ -1137,11 +1164,12 @@ console.log('[PASS] Sadang opposing approaches share the same zebra phase');
   // The turning lane starts on a single yellow that forks into
   // a pair. Its white divider must leave room at the tip of the fork.
   const solid=(m,x,z)=>sample(m,x,z,d=>d===3)?.ink;
-  // Four approaches have separate lane groups. Invalidating one
+  // Five approaches have separate lane groups. Invalidating one
   // survey must restore that road only, leaving the others painted.
-  const entry=STATIONS['-1,-2'],arms=[entry.undivided,...entry.branches];
-  assert.equal(arms.length,4);
-  for(const row of arms)assertPainted(north,row,'Seoul police headquarters');
+  const entry=STATIONS['-1,-2'],arms=[entry.undivided,...entry.branches,entry.kerbed];
+  assert.equal(arms.length,5);
+  for(const row of arms.slice(0,4))assertPainted(north,row,'Seoul police headquarters');
+  assertPainted(north,arms[4],'Sejong-daero east arm');
   const cur=await hdChunk({tx:-1,tz:-2});
   const staleEast=await near(-1,-2,{...cur,lanes:cur.lanes.filter(([x,z])=>Math.hypot(x+368,z+842)>=25)});
   assert.ok(Math.abs(solid(north,-426.37,-842.715)-.03)<.001);
@@ -1249,6 +1277,27 @@ console.log('[PASS] Sadang opposing approaches share the same zebra phase');
   for(const [x,z] of [[-67,-553.35],[-77,-850.8],[-61.85,-405.9],[-60.8,-421.9]]) {
     const h=top(z<-500?north:south,x,z);
     assert.ok(h?.code===3 && h.ink<-.39,'534 reaches the visible pavement at '+[x,z]);
+  }
+  // The two 534s are placed last. Without the optional lane counts,
+  // more divider strokes compete for the same vertex allowance.
+  const waiting=await near(-1,-2,{...cur,paint:undefined});
+  for(const [x,z] of [[-67,-553.35],[-77,-850.8]]) {
+    const h=top(waiting,x,z);
+    assert.ok(h?.code===3 && h.ink<-.39,'keep 534 while loading at '+[x,z]);
+  }
+  assertPainted(waiting,arms[4],'retain the side street while loading');
+  const alley=await near(0,-2);
+  // Probe both edges of every bar and the middle of every gap.
+  // Verify shader phase and vertical clearance across the slope.
+  for(const t of [-.85,0,.85])for(let i=-3;i<=3;i++) {
+    for(const ds of [-.21,0,.21,.48]) {
+      if(ds===.48 && i===3)continue;
+      const s=i*.96+ds,x=12.2+s-.0147*t,z=-681.3+.0147*s+t;
+      const h=top(alley,x,z),base=sample(alley,x,z,d=>d===0);
+      assert.equal(h?.code,2,'unobstructed zebra at '+[x,z]);
+      assert.equal(phase(h.stripe,h.hw)<.24,ds!==.48,'bar spacing at '+[x,z]);
+      assert.ok(base && Math.abs(h.y-base.y-.022)<.001,'on the parking aisle at '+[x,z]);
+    }
   }
   for(const z of [-645,-592,-546,-545.15,-545.05,-544,-520,-496]) {
     const visible=(x,accept=()=>true)=>[north,south].map(m=>sample(m,x,z,accept)).filter(Boolean).sort((a,b)=>b.y-a.y)[0];

@@ -31,6 +31,8 @@ Code is AGPL-3.0-or-later ([LICENSE](LICENSE)). Own-work 3D models are CC-BY-SA-
 
 ## Pull request status
 
+See [how reviewers check the current merge and report regressions](docs/PR-REVIEW.md#english).
+
 Open a **Draft PR** if work is still in progress. Drafts must stay unmerged even when CI passes. When your work is complete, select **Ready for review** or open a regular PR directly. If more work is needed, select **Convert to draft**.
 
 A regular PR is ready to merge once [`verify` passes on the latest changes](.github/workflows/README.md) and any required [UI/UX approval](AGENTS.md#61-required-uiux-review) is recorded. AI agents need the author's explicit permission to mark another person's draft ready or merge it.
@@ -60,6 +62,8 @@ PR 전에는 `npm run check`와 `npm run perf:quick`을 돌려 주세요. 간판
 코드는 AGPL-3.0 이상([LICENSE](LICENSE)), 자체 제작 3D 모델은 CC-BY-SA-4.0을 따르며, 지도 데이터와 외부 에셋은 [LICENSE-DATA.md](LICENSE-DATA.md)와 [docs/ASSETS.md](docs/ASSETS.md)에 적힌 각 원출처 라이선스를 유지합니다.
 
 ### PR 상태
+
+[병합 검사와 수정 요청 기준](docs/PR-REVIEW.md#한국어)을 참고하세요.
 
 작업 중이면 **Draft PR**로 열어 주세요. Draft는 CI가 통과해도 머지하지 않습니다. 작업을 마치면 작성자가 **Ready for review**로 전환하거나 처음부터 일반 PR로 엽니다. 추가 작업이 필요하면 **Convert to draft**로 되돌려 주세요.
 

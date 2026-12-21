@@ -68,7 +68,7 @@ export function parcelAt(index,fingerprint,lower){
   return {p,x,z,dem,high,low,fitHeight,origin:manifest.origin};
 }
 
-export function installRetail(site,definition,asset,farShapes,english){
+export function installRetail(site,definition,asset,farShapes,english,wallTags){
   const {x,z,dem,fitHeight,origin:o}=site;
   const {id,name}=definition;
   const path='models/heroes/'+id+'.glb';
@@ -95,6 +95,10 @@ export function installRetail(site,definition,asset,farShapes,english){
     if(prior.length)Object.assign(prior[0],landmark);
     else data.meta.push(landmark);
     if(farShapes)data.farShapes[id]=farShapes;
+    if(wallTags){
+      assert.equal(wallTags.length,farShapes.length);
+      data.skyline.walls[id]=wallTags;
+    }
   });
   edit('data/world-static.json',data=>{
     assert.ok(!data.heroLandmarks.some(m=>m.id===id || m.name===name));

@@ -700,7 +700,94 @@ def heung_panels(F, us, vs, y0, y1):
             C_WHITE, 'band', top=False, bottom=True)
 
 
-def building(b, r, idx_total, royal_tomb=False, heung=None):
+def palace_bridge(pid, plat):
+    """OSM ways 381956900 and 779290371, terrain-relative approach grades.
+    Width and carved posts are estimates. Keep the railings off the lane.
+    """
+    if pid == 'gyeongbokgung':
+        F, width, length, base, rise = Frame(13.24,298.78,.024), 9.4, 12.8, -1.83, .017
+    elif pid == 'changdeokgung':
+        F, width, length, base, rise = Frame(-124,129.99,-1.674), 10.6, 12.45, -7.00, .268
+    else:
+        return
+    a = width/2
+    for i in range(16):
+        v0 = length*(i/16-.5)
+        v1 = v0+length/16
+        y = base+rise*(v0+v1)/2
+        box(F,-a,a,v0,v1,y-1.1,y,C_STONE,'ashlar',topcol=[0xbbb6aa,0xc7c2b6,0xbfbab2][i%3])
+        pts = [F.p(u,0,v) for u,v in [(-a,v0),(a,v0),(a,v1),(-a,v1)]]
+        plat.append(dict(pts=[[round(x,3),round(z,3)] for x,_,z in pts],
+                         h=round(y,3),slope=[round(y,3),0,0]))
+        for side in (-1,1):
+            u=side*(a-.25)
+            box(F,u-.15,u+.15,v0,v1,y,y+.22,C_STONE_D)
+            box(F,u-.10,u+.10,v0,v1,y+.61,y+.78,C_STONE_TOP)
+            if not i%2:
+                box(F,u-.18,u+.18,v0-.17,v0+.17,y-.12,y+.89,C_STONE)
+                column(F,u,v0,y+.89,y+1.01,.23,C_STONE_TOP,8)
+            if i%4==0:
+                add_coll(F,u-.17,u+.17,v0,v0+length/4,y+1.15)
+
+
+def royal_tablet(F, name, v, y):
+    width = 4.8 if name == '근정전' else 3.8
+    box(F,-width/2-.12,width/2+.12,v-.32,v-.12,y-.92,y+.92,0xc0a25e)
+    box(F,-width/2,width/2,v-.12,v,y-.80,y+.80,0x1c1a17)
+    print('Tablet', name, F.p(0,y,v), F.sa)
+
+
+
+
+def royal_approach(F, b, start, end):
+    """Three stone lanes and two rows of markers. Estimated paving modules."""
+    grade = b['court']
+    def level(z):
+        j = int(z)
+        return grade[j] + (grade[j+1]-grade[j])*(z-j) + .12
+    rows = math.ceil((end-start)/1.5)
+    for i in range(rows):
+        z0 = start+(end-start)*i/rows
+        z1 = start+(end-start)*(i+1)/rows
+        for j,(l,r) in enumerate([(-3.2,-2.97),(-2.97,-1.22),(-1.22,1.22),(1.22,2.97),(2.97,3.2)]):
+            h = .075 if j % 2 == 0 else 0
+            y0,y1 = level(z0)+h,level(z1)+h
+            tint = [0xbab5aa,0xadaaa1,0xc5bfb3,0xb5b2ac][(i*3+j)%4]
+            ATL.poly([F.p(l,y0,z0),F.p(r,y0,z0),F.p(r,y1,z1),F.p(l,y1,z1)],
+                     tint, None, (0,1,0))
+            for u in (l,r):
+                ATL.poly([F.p(u,y0,z0),F.p(u,y1,z1),F.p(u,y1-.38,z1),F.p(u,y0-.38,z0)],
+                         C_STONE_D, None, F.d(1 if u==r else -1,0))
+    for i in range(12):
+        z = start+2+(end-start-4)*i/11
+        y = level(z)
+        for x in (-4.6,4.6):
+            box(F,x-.34,x+.34,z-.26,z+.26,y-.85,y+.09,C_STONE_D)
+            box(F,x-.24,x+.24,z-.13,z+.13,y+.09,y+.86-.018*i,C_STONE)
+            add_coll(F,x-.24,x+.24,z-.13,z+.13,y+.86-.018*i)
+
+
+def court_steps(F, v, y0, y1, plat, landing):
+    # Match every visible tread with a walkable surface, including the
+    # landing. The side rails remain solid.
+    def surface(a,b,h):
+        pts = [F.p(u,0,z) for u,z in [(-2.8,a),(2.8,a),(2.8,b),(-2.8,b)]]
+        plat.append(dict(pts=[[round(x,3),round(z,3)] for x,_,z in pts],
+                         h=round(h,3),slope=[round(h,3),0,0]))
+    surface(landing,v,y1)
+    for i in range(6):
+        a = v+.38*i
+        h = y1-(y1-y0)*(i+1)/7
+        box(F,-2.8,2.8,a,a+.38,y0-.36,h,C_STONE_D,topcol=C_STONE_TOP)
+        surface(a,a+.38,h)
+        for x in (-2.64,2.64):
+            box(F,x-.12,x+.12,a,a+.38,h,h+.24,C_STONE)
+        box(F,-.92,.92,a,a+.38,h,h+.045,0xc4bdae)
+
+
+
+
+def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
     name = b['name']
     kind = b['kind']
     W, D = r['w'], r['d']
@@ -725,6 +812,13 @@ def building(b, r, idx_total, royal_tomb=False, heung=None):
     hs = 0.45 if kind == 'corridor' else min(1.1, max(0.55, 0.035 * D + 0.4))
     floor = gmax + (hs if heung is None else .48)
     ws, ds = Wc / 2 + 0.9, Dc / 2 + 0.9
+    court = b.get('court')
+    if court:
+        assert front == 1 and b['woldae'] == 2 and plat is not None
+        foot = ds + 5.8*2.2 + 6*.38
+        gmax = court[round(foot)] + .18
+        gmin = min(gmin,gmax-.45)
+        royal_approach(F,b,foot-.02,82 if name=='근정전' else 55)
     if b['woldae']:
         wt = b['woldae']
         for k in range(wt, 0, -1):
@@ -736,6 +830,12 @@ def building(b, r, idx_total, royal_tomb=False, heung=None):
             if wt >= 2 or k == 1:
                 stone_rail(F, fu0 + 0.2, fu1 - 0.2, fv0 + 0.2, fv1 - 0.2, ytop, skip_front=front)
             sv = fv1 if front > 0 else fv0
+            if court:
+                court_steps(F,sv,ytop-1.05,ytop,plat,ds if k==1 else ds+3.4*2.2)
+                add_coll(F,fu0,-2.8,fv0,fv1,ytop)
+                add_coll(F,2.8,fu1,fv0,fv1,ytop)
+                add_coll(F,-2.8,2.8,fv0,-ds,ytop)
+                continue
             for s in range(3):  # 계단
                 d0 = sv + front * (s * 0.35)
                 box(F, -2.8, 2.8, min(d0, d0 + front * 0.35), max(d0, d0 + front * 0.35), gmin - 0.4, ytop - (s + 1) * (ytop - gmin) / 4, C_STONE_D, 'ashlar', tile=4.0)
@@ -836,6 +936,8 @@ def building(b, r, idx_total, royal_tomb=False, heung=None):
     bay_v = Dc if kind == 'corridor' else 3.3
     if name == '근정전':
         bay_u, bay_v = Wc / 5, Dc / 5
+    if name == '중화전':
+        bay_u, bay_v = Wc / 5, Dc / 4
     if kind != 'raised':
         us, vs = grid_columns(Wc, Dc, bay_u, bay_v)
     if kind == 'gate':
@@ -882,6 +984,20 @@ def building(b, r, idx_total, royal_tomb=False, heung=None):
         railing(F, us, vs, floor + 0.45, plain)
     breg = 'plainband' if plain else ('gongpo' if major and kind != 'corridor' else 'band')
     band(F, us, vs, y_band0, y_band1, breg)
+    if court:
+        # Recessed folding door leaves and painted bracket ends.
+        for side in [-1,1]:
+            v = side*(Dc/2-.04)
+            for u0,u1 in zip(us,us[1:]):
+                for j in range(1,6):
+                    u = u0+(u1-u0)*j/6
+                    box(F,u-.05,u+.05,v-.06,v+.06,floor,y_band0,0x772e22)
+                for h in [.92, hc*.72, hc*.89]:
+                    box(F,u0,u1,v-.065,v+.065,floor+h,floor+h+.085,0x732d20)
+            for u in us:
+                for j,col in enumerate([0x24584a,0x9e4432,0x438174]):
+                    d = side*(Dc/2+.38+.22*j)
+                    box(F,u-.42,u+.42,d-.20,d+.20,y_band0+j*.30,y_band0+j*.30+.29,col)
     # 지붕
     if kind == 'corridor':
         rk = 'matbae'
@@ -937,8 +1053,13 @@ def building(b, r, idx_total, royal_tomb=False, heung=None):
         top = y2b1
         e2 = min(2.4, max(1.2, 0.18 * Du + 0.6))
         rw, rd = Wu + 2 * e2, Du + 2 * e2
-        if kind == 'hall':
+        if kind == 'hall' and not court:
             glow_strip(F, -Wc / 2, Wc / 2, front * (Dc / 2 + 0.25), y_band1 - 0.15)
+    if court:
+        if b['double']:
+            royal_tablet(F,name,Du/2+.65,y2b0-.68)
+        else:
+            royal_tablet(F,name,Dc/2+.98,y_band0-.68)
     ye = top + 0.35 - min(rd, D) * 0.16 * 0.42 - 0.2
     yr = ye + (0.44 if kind != 'corridor' else 0.42) * rd
     # 경회루의 깊은 팔작지붕에서 공포 띠가 기와 위로 삐져나오지 않게
@@ -4354,9 +4475,13 @@ def run(pid, atlas_img, giwa_img, use_auto_img=False):
                 # Non-tomb multi-rect service buildings (e.g., Seonjeongneung park corridors): keep largest non-overlapping wing cleanly
                 rects = [max(rects, key=lambda r: r['w'] * r['d'])]
             for r in rects:
-                top = max(top, minga(b, r) if b.get('folk') else building(b, r, len(rects), royal_tomb=is_royal))
+                if b.get('court'):
+                    top = max(top, building(b, r, len(rects), royal_tomb=is_royal, plat=plat))
+                else:
+                    top = max(top, minga(b, r) if b.get('folk') else building(b, r, len(rects), royal_tomb=is_royal))
         except Exception as ex:  # 한 동 실패가 전체를 막지 않게
             print('skip', b['name'], ex)
+    palace_bridge(pid,plat)
     walls(data, no_overlap=is_royal)
     top = max(top, features(data, royal_tomb=is_royal, tomb_lod=tomb_lod))
     for ob in list(bpy.context.scene.objects):

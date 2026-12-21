@@ -272,6 +272,52 @@ npm run pc:local -- --slot busan --exchange "$PRIVATE_FOLDER"
 npm run pc:drive -- --slot busan --exchange "$PRIVATE_FOLDER" --client "$KOOP_CLIENT"
 ```
 
+## Metro
+
+### 역에서 객차까지
+
+원본 `public/metro`가 시계, 승차권, 요금, 환승, 문, 정차, 승객과 이동을 결정한다. 지하철 안에서도 같은 시민과 지갑을 쓴다. 역을 새로 만들거나 역명을 고치면 원본 홀과 안내판을 그대로 읽는다. PC만의 별도 노선표를 만들 필요가 없다.
+
+- `SCN1`을 지원하는 PC 연결에서만 원본 카메라에 필요한 장면을 전달한다. 보이는 물체마다 위치와 회전을 보내고, 바뀌지 않은 메시와 안내판 그림은 세션 안에서 재사용한다. 가까운 승객은 거리에서 쓰는 옷, 보행과 표정 경로를 따른다.
+- 지상과 이어진 입구는 바깥을 함께 그린다. 승강장과 객차 구조를 미리 읽어도 실제로 보이는 장면만 그린다. 안내판과 사람 그림자만 준비된 동안에는 바깥을 가리지 않는다. 운행 중 문이 열리지 않으면 하차할 수 없다.
+- 긴 역간 선로는 사각형 경계에서 최대 30,720개 정점씩 나눈다. 양면을 포함해 한 조각을 2MiB 안에 담고 카메라에 가까운 쪽부터 보낸다. 원본 선로의 좌표와 조명은 유지한다.
+- PC가 받는 안내판은 게임이 역을 위해 만든 캔버스의 픽셀이다. 개인 화면, 경로, 브라우저 문서나 셰이더 원본을 전달하지 않는다. 임시 장면 파일은 연결을 닫을 때 지운다.
+
+`npm run test:pc-scenes`는 문이 열릴 때 부품이 움직이는지, 오랫동안 멈춘 뒤에도 미리 읽은 구조물이 남는지, 잘못된 입력을 거부하는지 검사한다. `npm run test:pc-scenes -- --sanitize --ride`는 로컬 게임으로 시청에서 서울역까지 10단계를 진행하고 변환한 좌표와 요금, 보상을 대조한다. 실제 언리얼 에디터에서도 입구 안팎, 승강장 문틈, 움직이는 안내판, 승객의 발과 하차 위치를 점검한다.
+
+### From street to train
+
+The original `public/metro` controls the clock, ticket, fare, transfers, doors, stops, passengers and movement. Keep the same resident and wallet. A new station or name change uses the original hall and displays without a second route table.
+
+- Only a PC connection negotiating `SCN1` receives scene data. Send visible transforms and reuse unchanged geometry and sign faces for the session. Nearby passengers reuse street clothing, gait and expression paths.
+- Keep the exterior at a street entrance. Prefetch platform and carriage structures but draw only visible parts. Keep the exterior until a structural draw is registered. Signs and passenger shadows alone do not qualify. The original service controls when alighting becomes possible.
+- Split long tracks between stations at quad boundaries, up to 30,720 vertices per segment. Each segment fits within 2 MiB including both windings. Send nearby segments first and retain the source positions and lighting.
+- Transfer only pixels from the game's detached station signs. Do not transmit a personal screen, browser document, file path or shader source. Remove temporary scene resources on disconnect.
+
+`npm run test:pc-scenes` checks moving doors, waiting through a long stop and invalid inputs. `npm run test:pc-scenes -- --sanitize --ride` exercises ten stages from City Hall to Seoul Station in the local game, checking transforms, fare and rewards. Inspect the street entrance, door clearance, moving signs, feet and arrival position in Unreal as a separate test.
+
+## Street fixtures
+
+### 정류장과 가로등
+
+가로등과 정류장은 도로와 보행자 배치를 따르는 시설이다. 웹에 원본이 바뀌면 같은 자료에서 PC 에셋을 다시 만든다.
+
+- `src/props/streetlights.js`의 팔 길이와 등기구 배치, `src/props/bus-stops.js`의 지붕, 벤치, 유리와 표지 면을 함께 쓴다. 제작 시 브라우저에서 원본 표지 셰이더로 바탕 그림을 굽는다. 정밀 모델에는 유리 클램프, 안전띠, 벤치 이음새와 조명 덮개를 더한다. 나사나 덮개가 보행 충돌이나 승차 판정을 바꾸지 않는다.
+- 설치된 `fixtures/bus-canopy`와 `fixtures/campus-led`를 양쪽이 쓸 수 있을 때 `STR1`이 원본의 현재 위치와 회전, 조명 위치와 밝기를 보낸다. 정류장 두 점과 캠퍼스등의 중앙 조명을 주변 가로등과 함께 관리한다. 간격과 광량은 게임 추정값이다. 원본에 없는 도로변 정류장을 새로 배치하지 않는다.
+- `SGN1`은 표시 중인 `bus-boards`가 실제 사용하는 글자와 색만 골라 작은 글자판에 담는다. 홀이나 객차가 시점을 가져가면 기존 지하철 장면으로 넘긴다. 글자판을 재구성해도 간판 전체나 개인 화면을 복제하지 않는다. 정류소 자료의 출처는 웹과 같다. `public/props-ext/bus-boards.js`에 명시한 Overture 경유 OpenStreetMap 자료의 ODbL 표시를 유지한다.
+- `npm run pc:art -- fixtures/bus-canopy --detail`로 편집용 GLB와 등록 양식을 꺼낸다. `fixtures/campus-led`, `fixtures/street-led`, `fixtures/alley-led`도 지원한다. 원본의 축과 크기, 기준점을 유지하고 새 GLB를 `out/pc/actors/ultra/fixtures/bus-canopy.glb`에 둔다. 기여자와 권리를 적은 양식을 `tools/pc/variants.json`에 추가한다. 언리얼의 정적 메시를 쓸 때는 `tools/pc/unreal-variants.json`에 `package` 경로를 포함해 등록한다. `npm run pc:sync -- --target unreal`로 다시 준비한다. 이때 GLB가 없어도 기본 모델과 도구가 만든 상세 모델을 둘 다 쓸 수 있다.
+- `npm run test:pc-stops`로 웹 브라우저 없이 호환성과 오류 처리를 검사한다. `npm run test:pc-stops -- --sanitize --art --visit`은 Playwright Chromium이 필요하다. 지붕 양쪽의 조명과 표지, 글자, 캠퍼스의 두 팔을 확인한다. UE 에디터에서도 새 팩과 이전 팩의 전환, 낮과 밤의 유리 반사, 버스 승하차와 표지 방향을 확인한다.
+
+### Bus stops and street lighting
+
+Derive PC models from the original game when the road or pavement layout changes.
+
+- Share arm length and lamp placement in `src/props/streetlights.js` and roof, seat, glazing and board surfaces in `src/props/bus-stops.js`. Bake the original panel shader during production. The detail model adds glass clips, visibility stripes, seat joints and lamp fittings. Decorative parts do not participate in collisions or boarding.
+- With both `fixtures/bus-canopy` and `fixtures/campus-led` installed, negotiate `STR1` for current placement, orientation and light output. Two roof lights per shelter and a central source per campus pole share the nearby light pool. Spacing and light levels are estimates. Keep the original game in charge of placement.
+- `SGN1` packs just the characters and colours in the visible `bus-boards` batch. Hand off to the station or carriage when the original camera changes. Never transmit the full sign atlas or a personal screen. Retain the ODbL attribution for OpenStreetMap via Overture as documented in `public/props-ext/bus-boards.js`.
+- Use `npm run pc:art -- fixtures/bus-canopy --detail` for an editable GLB and registration template. The same command accepts `fixtures/campus-led`, `fixtures/street-led` and `fixtures/alley-led`. Keep the axes, bounds and pivot. Save art as `out/pc/actors/ultra/fixtures/bus-canopy.glb`. Fill in credit and licence and add the entry in `tools/pc/variants.json`. For a native static mesh include the `package` path in `tools/pc/unreal-variants.json`. Run `npm run pc:sync -- --target unreal`. The generated detail and base remain available without a custom GLB.
+- `npm run test:pc-stops` checks compatibility and rejection cases without a browser. `npm run test:pc-stops -- --sanitize --art --visit` checks both roof lights, the board, glyphs and the campus arms with Playwright Chromium. Inspect old and new packs, glass in daylight and at night, boarding and sign orientation in Unreal separately.
+
 ## PC detail
 
 ### PC에서 더 멀리 내다보기
@@ -281,6 +327,8 @@ npm run pc:drive -- --slot busan --exchange "$PRIVATE_FOLDER" --client "$KOOP_CL
 `auto`는 메모리 48 GiB 이상과 CPU 스레드 16개 이상에서 `ultra`, 24 GiB 이상과 스레드 8개 이상에서 `full`, 그 아래에서 `mini`로 시작한다. 하드웨어 성능 보장이 아니다. 언리얼 해상도, 그림자와 반사 품질은 따로 조절한다. 가로등과 차량 광원 범위는 미터 단위이며 언리얼에서 `r.KOOP.StreetLightDistance`, `r.KOOP.VehicleLightDistance`로 다시 조절할 수 있다.
 
 시민 슬롯은 일과와 통행 수요를 처리하는 상한이다. 일반 교통량은 승용차와 오토바이의 후보 수에만 적용한다. 버스 운행, 긴급 출동, 배달 업무, 퀘스트, 임금과 소지금 규칙은 같다. 보행자의 최근 이동으로 차선을 가로지를 시점을 추정한다. 운전자는 같은 높이와 도로 구간에서만 추가 감속한다. 실제 이동, 제동, 신호는 공통 코드가 담당한다. 따라서 근처의 차와 사람이 완전히 같은 궤적을 따르지는 않는다. 저장 칸을 바꾸거나 새 인물 명부를 만들 필요가 없다.
+
+PC가 켜 둔 예측 기능은 게임에서 쓰는 `sampleEdgeAt`과 `ownOff`를 받는다. 굽은 길에서는 현재 차선의 폭과 방향을 따라 차의 앞뒤가 지나갈 시간을 계산한다. 경사로는 해당 위치의 교량 높이를 쓴다. 다른 길까지 미리 고르지 않는다. 보행자는 가까운 차와 경로가 겹칠 때만 잠깐 고개를 돌린다. 대화, 인사와 횡단보도 동작을 우선하며 시민이나 저장 파일의 상태를 변경하지 않는다. `npm run test:pc-detail`로 양방향 접근, 인접 차로, 고가와 지하, 인물 교체를 확인한다.
 
 | 설정 / Profile | 주요 시민 / Residents | 보행자 기본 한도 / Walkers | 일반 차량 / Traffic | 경로 탐색 시간 / Search slice | 예측 / Look ahead | 가로등, 차량 / Lights |
 |---|---:|---:|---:|---:|---:|---:|
@@ -296,6 +344,8 @@ Run `npm run pc:dev -- --slot busan --profile ultra`. Add `--direct` for movemen
 `auto` starts at `ultra` with at least 48 GiB and 16 available CPU threads, `full` with 24 GiB and eight threads and `mini` otherwise. These starting points imply no frame-rate guarantee. Adjust UE resolution, shadows and reflections separately. To override the local light radii in metres, change `r.KOOP.StreetLightDistance` and `r.KOOP.VehicleLightDistance`.
 
 Extra slots accommodate actual commuter and foot traffic demand. Only ordinary car and motorbike pools grow. Bus service, emergency vehicles, delivery jobs, quests, wages and wallets retain their shared rules. A driver can slow earlier for a pedestrian likely to cross the lane on this road and deck. The common code remains responsible for motion, braking and signals. Local trajectories can diverge without forking the roster or changing the save format.
+
+PC prediction receives the game's own `sampleEdgeAt` and `ownOff`. It estimates when both ends of the car will pass along a curved lane. On a ramp it uses the deck height at the encounter. It never chooses a future road. A walker can glance at a nearby approaching vehicle when their paths intersect. Conversations, greetings and crossing gestures take priority. The glance is local to the displayed pose. Run `npm run test:pc-detail` for crossings from either side, adjacent lanes, stacked roads and actor reuse.
 
 ```sh
 npm run test:pc-detail

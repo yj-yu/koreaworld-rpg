@@ -41,7 +41,9 @@ export function retailMesh(id,x0,z0,windows={}){
   const doc=new Document(),buffer=doc.createBuffer(),scene=doc.createScene();
   doc.getRoot().setDefaultScene(scene);
   doc.createExtension(KHRMeshQuantization).setRequired(true);
-  doc.createExtension(EXTMeshoptCompression).setRequired(true);
+  // Landmarks with a contribution manifest must also open in the asset
+  // viewer. Keep the same compact integer vertex layout in both formats.
+  if(windows.meshopt!==false)doc.createExtension(EXTMeshoptCompression).setRequired(true);
   const scale=windows.unitsPerMetre??400, palette=new Map();
   assert.ok(Number.isSafeInteger(scale) && scale>0,'positive integer units per metre');
   const batch=(label,r,m)=>({
@@ -154,9 +156,11 @@ export function retailMesh(id,x0,z0,windows={}){
       scene.addChild(doc.createNode(b.name).setScale([1/scale,1/scale,1/scale])
         .setMesh(doc.createMesh(b.name).addPrimitive(primitive)));
     }
-    await MeshoptEncoder.ready;
-    const io=new NodeIO().registerExtensions([KHRMeshQuantization,EXTMeshoptCompression])
-      .registerDependencies({'meshopt.encoder':MeshoptEncoder});
+    const io=new NodeIO().registerExtensions([KHRMeshQuantization]);
+    if(windows.meshopt!==false) {
+      await MeshoptEncoder.ready;
+      io.registerExtensions([EXTMeshoptCompression]).registerDependencies({'meshopt.encoder':MeshoptEncoder});
+    }
     return watermarkGlbBuffer(await io.writeBinary(doc),'models/heroes/'+id+'.glb');
   }
   return {face,pane,strip,roof,block,finish};

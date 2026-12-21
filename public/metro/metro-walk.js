@@ -957,7 +957,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     view.crowd.collect(commuters,camera.position);
     view.other?.crowd.collect(commuters,camera.position);
     if (!commuters.length) npc?.endMetro();
-    if (opening && !t.path.mouth.up && t.z-t.path.lip<3.15 && camera.position.y>t.path.mouth.lip.y+.38 && !t.ride) {
+    t.streetView=!!(opening && !t.path.mouth.up && t.z-t.path.lip<3.15 && camera.position.y>t.path.mouth.lip.y+.38 && !t.ride);
+    if (t.streetView) {
       // Station poses remain local even while the camera is above street level.
       if (peers) view.scene.add(peers);
       try {

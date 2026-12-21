@@ -12,13 +12,34 @@ export function survey(x,z,radius,root,layers='A2,B2') {
     '--world',x,z,'--radius',radius,'--layers',layers,'--format','game'];
   const {features}=JSON.parse(execFileSync(python,args.map(String),{
     encoding:'utf8',maxBuffer:16<<20,env:{...process.env,PYTHONUTF8:'1'}}));
-  function line(id) {
+  function feature(id) {
     const found=features.filter(f=>f.properties.id===id);
     assert.equal(found.length,1,id);
     const [{properties:p,geometry:{coordinates}}]=found;
-    assert.deepEqual(p.warnings,[]);
     assert.equal(coordinates.length,1);
     return {p,points:coordinates[0]};
+  }
+  function line(id) {
+    const record=feature(id);
+    assert.deepEqual(record.p.warnings,[],id);
+    return record;
+  }
+  // A single flagged jump may have a continuous parallel reference.
+  // Keep XY and the source flags intact. Reject other warnings and
+  // require a gentle corrected grade even outside the repaired span.
+  function level(id,reference) {
+    const {p,points}=feature(id);
+    assert.deepEqual(p.warnings,['steep_step']);
+    const flat=points.map(([x,z,h])=>{
+      const y=reference(x,z,h);
+      assert.ok(abs(y-h)<.27,id);
+      return [x,z,y];
+    });
+    for(let i=1;i<flat.length;i++) {
+      const [x,z,h]=flat[i-1],[X,Z,H]=flat[i];
+      assert.ok(abs(H-h)<.08*hypot(X-x,Z-z),id);
+    }
+    return {p,points:flat};
   }
   function lanes(ids,number) {
     let end;
@@ -42,7 +63,7 @@ export function survey(x,z,radius,root,layers='A2,B2') {
       ids.includes(f.properties.r_linkid)).map(f=>line(f.properties.id).points);
     return [marks(forward),marks(backward)];
   }
-  return {lanes,paired,line};
+  return {lanes,paired,line,level};
 }
 
 function intersect(path,x,z,u,v) {

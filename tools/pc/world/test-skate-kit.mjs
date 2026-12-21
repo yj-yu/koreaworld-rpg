@@ -15,7 +15,7 @@ import { writeActivityOrders } from './activity-fixtures.mjs';
 import { courseSettings,skateBindings } from './skate-bindings.mjs';
 import { installActivities } from './activity-source.mjs';
 import { activityFiles } from './activities.mjs';
-import { skatingWardrobe } from './skate-wardrobe.mjs';
+import { courseDresser,skatingWardrobe } from './skate-wardrobe.mjs';
 
 const wide=process.argv.includes('--all');
 const root=mkdtempSync(join(tmpdir(),'koop-course-'));
@@ -146,6 +146,21 @@ async function exercise(inline,level) {
       assert.equal(sample.focus,undefined);
       return;
     }
+    // The camera is just outside the detail range of every skater.
+    // At most one likely next outfit can occupy the idle worker.
+    const starts=groups(raw);
+    let offset=0;
+    const rows=starts.map(({n})=>{
+      const row={offset,count:n,shape:{bones:0,targets:0}};
+      offset+=16+60*n;
+      return row;
+    });
+    const warm=[];
+    const watcher=courseDresser(level,key=>{warm.push(key);},()=>0);
+    const above=sample.focus.slice();
+    above[1]+=level==='ultra'?27:16;
+    assert.equal(watcher.fit(raw,rows,{...sample,focus:above},{}),raw);
+    assert.equal(warm.length,1);
     for (const p of wide?people:people.slice(0,1)) await ready(p.id);
     await ready(0);
     const original=Buffer.from(sample.poses,'base64');

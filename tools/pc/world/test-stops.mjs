@@ -1,0 +1,225 @@
+// Short browser-free protocol check. --art and --visit are manual source
+// inspections. No save, browser profile or installed editor is reused.
+import assert from 'node:assert/strict';
+import { mkdirSync,mkdtempSync,rmSync,writeFileSync,readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import * as T from 'three';
+import { installStopLetters } from './stop-letters.mjs';
+import { installScenes } from './scene-source.mjs';
+import { sceneFiles } from './scenes.mjs';
+import { installStreet } from './street-source.mjs';
+import { streetBlock } from './street.mjs';
+import { capabilities,frameWriter,withLayers } from './layers.mjs';
+import { encodeFrame } from './protocol.mjs';
+import { worldFrame } from './frame.mjs';
+
+const folder=mkdtempSync(join(tmpdir(),'koop-street-'));
+const paths=[];
+function save(raw) {
+  const path=join(folder,paths.length+'.kwf');
+  writeFileSync(path,raw);
+  paths.push(path);
+}
+async function glyphs(stops,scene,base,street) {
+  // Two public signs and one private mesh use a shared source atlas.
+  // Only one coloured glyph is referenced by the public batch.
+  const cell=8,a=cell*64,texels=new Uint8Array(a*cell).fill(47);
+  for (let y=0;y<cell;y++) texels.fill(120+y,y*a+cell,y*a+2*cell);
+  const map=new T.DataTexture(texels,a,cell,T.RedFormat);
+  const g=new T.BufferGeometry(),p=[],uv=[],col=[],ix=[];
+  for (let i=0;i<2;i++) {
+    const l=4*i;
+    p.push(i,0,0, i+1,0,0, i+1,1,0, i,1,0);
+    uv.push(1,1,2,1,2,0,1,0);
+    for (let j=0;j<4;j++) col.push(1,.5,.25);
+    ix.push(l,l+1,l+2,l,l+2,l+3);
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv.map(v=>v/64),2));
+  g.setAttribute('color',new T.Float32BufferAttribute(col,3));
+  g.setAttribute('aSgEm',new T.BufferAttribute(new Float32Array(8).fill(.82),1));
+  g.setIndex(ix);g.computeVertexNormals();
+  const board=new T.Mesh(g,new T.MeshStandardMaterial({map,vertexColors:true}));
+  scene.add(board);
+  board.name='private';
+  board.userData.isSign=1;
+  globalThis.__game.busStops={shelters:stops};
+  assert.ok(installStopLetters(cell) && installScenes());
+  const files=sceneFiles(folder,{evaluate:async(fn,v)=>fn(v)});
+  try {
+    assert.ok(!worldFrame().boards);
+    board.name='bus-boards';
+    const first=worldFrame();
+    assert.equal(first.boards.rows.length,1);
+    assert.equal(first.secondary,undefined);
+    assert.equal(first.fixtures.length,224);
+    files.frame(first.boards);await files.pending;
+    const labels=files.frame(worldFrame().boards);
+    assert.equal(labels.readUInt32LE(4),1);
+    const id=labels.readUInt32LE(24);
+    const image=readFileSync(join(folder,'Scene_'+id+'.ksb'));
+    assert.equal(image.length,16+cell*cell*4);
+    for(let i=0;i<cell*cell;i++) assert.deepEqual([...image.subarray(16+4*i,20+4*i)],
+      [255,188,137,120+Math.floor(i/cell)]);
+    // An older session may have a subway reader without street support.
+    // Never send labels alone, or together with moving platform geometry.
+    const live={...first,street,labels};
+    const manual=withLayers(base,{STR1:street,SGN1:labels});
+    const writer=frameWriter(folder,126,()=>1000);
+    const ack=Buffer.alloc(12);
+    ack.write('KXA1');ack.writeUInt32LE(126,4);
+    ack.writeUInt32LE(capabilities.scene|capabilities.street,8);
+    writeFileSync(join(folder,'Features.kxl'),ack);
+    await writer.prepare();
+    assert.deepEqual(writer.write(live,1),manual);
+    assert.deepEqual(writer.write({...live,street:undefined},1),base);
+    const secondary=Buffer.from(labels);
+    assert.deepEqual(writer.write({...live,scene:secondary},1),withLayers(base,{SCN1:secondary}));
+    const prior=frameWriter(folder,126,()=>1000);
+    ack.writeUInt32LE(capabilities.scene,8);
+    writeFileSync(join(folder,'Features.kxl'),ack);
+    await prior.prepare();
+    assert.deepEqual(prior.write(live,1),base);
+    save(manual);
+    // Reserve all ten layer slots. Unknown additions remain skippable.
+    const extra=Object.fromEntries(Array.from({length:8},(_,i)=>['AUX'+i,Buffer.of(i)]));
+    save(withLayers(base,{...extra,SGN1:labels,STR1:street}));
+    assert.throws(()=>withLayers(base,{...extra,SGN1:labels,STR1:street,AUX9:Buffer.of(1)}));
+    const control=worldFrame();
+    assert.equal(control.boards.pending,false);
+    assert.deepEqual(files.frame(control.boards),labels);
+    board.visible=false;
+    assert.equal(worldFrame().boards,undefined);
+    board.visible=true;
+    board.material.map=new T.CanvasTexture({isConnected:true});
+    assert.equal(worldFrame().boards,undefined);
+  } finally {
+    await files.close();
+    assert.equal(globalThis.__koopStopLetters,undefined);
+    board.removeFromParent();
+  }
+}
+
+async function replacement() {
+  const {teeId:id,lampModel,fixtureGroup}=await import('./lamps.mjs');
+  const reference=await lampModel(false,id);
+  const read=(name,tier,entry)=>({tier,sourceHash:entry.sha256,credit:entry.credit});
+  const dir=join(folder,'models');
+  const native={},models={};
+  const make=async()=> (await fixtureGroup(id,read,{native,models,dir})).variants;
+  const start=await make();
+  assert.deepEqual(start.map(v=>v.tier),['detail','base']);
+  const rule={baseSha256:start[1].sourceHash,credit:'KO-OP fixture test',license:'AGPL-3.0'};
+  native[id]={ultra:{...rule,package:'/Game/KOOP/Art/Campus/Lamp'}};
+  const missing=await make();
+  assert.equal(missing[0].package,native[id].ultra.package);
+  assert.deepEqual(missing.slice(1),start);
+  native[id].ultra.baseSha256='0'.repeat(64);
+  await assert.rejects(make,/stale/);
+  native[id].ultra.baseSha256=rule.baseSha256;
+  const path=join(dir,'detail',id+'.glb');
+  mkdirSync(join(dir,'detail','fixtures'),{recursive:true});
+  writeFileSync(path,reference);
+  await assert.rejects(make,/credit/);
+  models[id]={detail:rule};
+  const selected=await make();
+  assert.deepEqual(selected.map(v=>v.tier),['ultra','detail','base']);
+  assert.equal(selected[1].credit,rule.credit);
+  assert.deepEqual(selected.at(-1),start[1]);
+  // An otherwise valid sign with a different footprint cannot inherit
+  // a twin-arm post's light or placement.
+  const {shelterId}=await import('./shelter.mjs');
+  writeFileSync(path,await lampModel(false,shelterId,new Map()));
+  await assert.rejects(make,/bounds/);
+  rmSync(path);
+  assert.deepEqual(await make(),missing);
+  console.log('[PASS] Fixture reference, native package, custom GLB, fallback and stale art');
+}
+
+async function small() {
+  const scene=new T.Scene(),st={pos:new T.Vector3(-1984,3.5,26001),yaw:0,mode:'walk'};
+  globalThis.__game={THREE:T,scene,st,worldFrames:15,clockH:()=>12,keys:new Set(),
+    env:{sun:{h:12,alt:47,az:123}},manifest:{origin:{lat:37,lon:127,kx:88000,kz:111000}},
+    camera:new T.PerspectiveCamera(64,1.6,.04,1000)};
+  function batch(name,count,angle) {
+    const m=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial(),count);
+    m.name=name;
+    for(let i=0;i<count;i++) m.setMatrixAt(i,new T.Matrix4()
+      .makeRotationY(angle+i*.213).setPosition(st.pos.x+i,st.pos.y,st.pos.z+i*2));
+    scene.add(m);
+    return m;
+  }
+  const stops=batch('bus-stops',160,Math.PI/2),campus=batch('streetlights-tee',64,-.612);
+  globalThis.__game.streetlights={lamps:[{x:st.pos.x,z:st.pos.z,tee:true,dim:.8}]};
+  batch('streetlights',4,0);
+  batch('mp-peers',3,.64);
+  scene.updateMatrixWorld();
+  assert.equal(worldFrame().fixtures,undefined);
+  assert.ok(installStreet());
+  const f=worldFrame(),rows=f.fixtures;
+  assert.equal(rows.length,224);
+  assert.deepEqual(rows[0].slice(0,4),[1,-100,1600,350]);
+  assert.equal(rows[160][0],2);
+  assert.equal(rows[160][6],.8);
+  assert.equal(worldFrame().fixtures[0],rows[0]);
+  f.street=streetBlock(rows);
+  const base=encodeFrame(f,126,1);
+  const writer=frameWriter(folder,126,()=>1000);
+  assert.deepEqual(writer.write(f,1),base);
+  const ack=Buffer.alloc(12);
+  ack.write('KXA1');ack.writeUInt32LE(126,4);ack.writeUInt32LE(capabilities.street,8);
+  writeFileSync(join(folder,'Features.kxl'),ack);
+  await writer.prepare();
+  const packet=writer.write(f,1);
+  assert.ok(writer.street);
+  assert.deepEqual(packet,withLayers(base,{STR1:f.street}));
+  save(packet);
+  await glyphs(stops,scene,base,f.street);
+  stops.visible=false;
+  assert.equal(worldFrame().fixtures.length,64);
+  stops.visible=true;
+  stops.count=1;
+  campus.removeFromParent();
+  const shift=new T.Matrix4().makeTranslation(-1999,7,25999);
+  stops.setMatrixAt(0,shift);
+  stops.instanceMatrix.needsUpdate=true;
+  assert.deepEqual(worldFrame().fixtures,[[1,100,100,700,1,0,1]]);
+  st.pos.z-=2;
+  const next=worldFrame();
+  assert.deepEqual(next.fixtures,[[1,-99900,100,700,1,0,1]]);
+  save(withLayers(encodeFrame(next,126,2),{STR1:streetBlock(next.fixtures)}));
+  stops.setMatrixAt(0,new T.Matrix4().makeScale(-1,1,1));
+  stops.instanceMatrix.needsUpdate=true;
+  assert.equal(streetBlock(worldFrame().fixtures),undefined);
+  assert.throws(()=>streetBlock([...rows,rows[0]]));
+  assert.throws(()=>streetBlock(Array(65).fill(rows[162])));
+  assert.throws(()=>streetBlock([[1,0,0,0,0,0,1]]));
+  assert.throws(()=>streetBlock([[2,0,NaN,0,0,1,1]]));
+  delete globalThis.__koopStreet;
+  delete globalThis.__game;
+}
+
+try {
+  const exe=join(folder,process.platform==='win32'?'street.exe':'street');
+  const flags=process.argv.includes('--sanitize') ?
+    ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer',
+      ...(process.platform==='linux'?['-no-pie']:[])] : ['-O2'];
+  const source=fileURLToPath(new URL('../../../apps/unreal/BuildTools/stops.cpp',import.meta.url));
+  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,source,'-o',exe],{stdio:'inherit'});
+  await small();
+  await replacement();
+  if (process.argv.includes('--art')) {
+    const { checkFixtures }=await import('./check-street.mjs');
+    await checkFixtures();
+  }
+  if (process.argv.includes('--visit')) {
+    const { visitFixtures }=await import('./check-street.mjs');
+    await visitFixtures(save,folder);
+  }
+  execFileSync(exe,paths,{stdio:'inherit'});
+} finally {
+  rmSync(folder,{recursive:true,force:true});
+}

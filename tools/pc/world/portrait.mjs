@@ -220,8 +220,11 @@ export function faceRig(bind,values={},level='full',live=false) {
     const a=(2*u-1)*PI,y=mix(-185,-61,v);
     const tendon=bell((abs(a)-(.3+.94*v))/.16)*bell((v-.36)/.32);
     const r=34+4*male+1.65*tendon+2.2*bell((v-.7)/.25);
-    const flare=12*pow(1-v,3);
-    const x=sin(a)*(r+flare),z=-98+cos(a)*(r+3+flare*.21)+6*(1-v);
+    // Close the neck inside the original shirt. Keep the contact at the
+    // upper skinned ring and tuck the lower part underneath the cloth.
+    const inset=smooth((-y-150)/23);
+    const flare=12*pow(1-v,3)-17*inset;
+    const x=sin(a)*(r+flare),z=-98+cos(a)*(r+3+flare*.21-5.4*inset)+6*(1-v)-3*inset;
     return [x,y,z,lit(tone,1-.37*bell((v-.72)/.27)-.055*tendon)];
   },false,true);
   for(const sign of [-1,1]) {
@@ -529,8 +532,9 @@ export function fitPortrait(model,values={},level='full',live=false) {
       t.m.visible=false;
     }
     else if (is(t,/hair/i)) {
-      comb(t.m);
-      weave(t.m,level);
+      const long=p.hair==='f-layer' || p.hair==='f-curl';
+      comb(t.m,level!=='mini' && long ? bind.eye:undefined);
+      weave(t.m,level,level!=='mini' && long);
     }
     else t.m.visible=false;
   }

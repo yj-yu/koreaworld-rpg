@@ -44,8 +44,11 @@ function person(c, uuid) {
     out += p.some(r => r[2] === 'lunch_local' && r[6] === 'lunch_local'); outW += p.some(r => r[2] === 'lunch_local'); hike += p.some(r => r[2] === 'hike'); nap += p.some(r => r[6] === 'nap');
     home += p.every(r => r[3] === 'home');
   }
+  // 편도 출근길 (평일 하루, 분): 첫 근무 행 바로 앞의 출퇴근 행
+  const wp = planForDay(n, false, '2027-01-06', false, Date.UTC(2027, 0, 6)), wi = wp.findIndex(r => r[2] === 'work_focus');
+  const com = wi > 0 && wp[wi - 1][2] === 'commute_transit' ? (wp[wi - 1][1] - wp[wi - 1][0]) * 60 : null;
   const D = DAYS.length;
-  return { g: group(c.age), lei: lei / D, sport: sport / D, out: out / D, outW: outW / D, hike: hike / D, nap: nap / D, home: home / D, wake, wakes, sleep: sleep / D, week: work / 4, worker: n.planW.some(r => r[2] === 'work_focus') };
+  return { com, g: group(c.age), lei: lei / D, sport: sport / D, out: out / D, outW: outW / D, hike: hike / D, nap: nap / D, home: home / D, wake, wakes, sleep: sleep / D, week: work / 4, worker: n.planW.some(r => r[2] === 'work_focus') };
 }
 const stat = a => { const n = a.length, m = a.reduce((x, y) => x + y, 0) / n; return { n, m, se: Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / Math.max(1, n - 1) / n) }; };
 const one = base.map(c => person(c, c.uuid));
@@ -71,3 +74,7 @@ function meanWake(set) {
   return days ? (set.reduce((s, x) => s + x.wake, 0) / days).toFixed(2) : '자료 없음';
 }
 console.log('기상 시각 (큰 표본, 4주 평균): ' + Object.keys(SURVEY).map(g => g + ' ' + meanWake(all.filter(o => o.g === g))).join(', ') + ' (조사: 10세 이상 평균 6시 59분)');
+{
+  const c = all.map(o => o.com).filter(x => x != null), m = c.reduce((x, y) => x + y, 0) / c.length, sh = f => (c.filter(f).length / c.length * 100).toFixed(1) + '%';
+  console.log(`편도 출근길 (큰 표본, ${c.length}명): 평균 ${m.toFixed(1)}분, 30분 미만 ${sh(x => x < 30)}, 1시간 이상 ${sh(x => x >= 60)} (서울 평균 40.7분: 2025 인구주택총조사 표본, 1시간 이상 28.8%: 2015 인구주택총조사 표본)`);
+}

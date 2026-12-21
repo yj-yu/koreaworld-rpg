@@ -171,6 +171,12 @@ console.log(`[PASS] R03 bus stops synthetic: ${got.length} shelters, 차도 침�
   assert.equal(stops.shelters.count, 1);
   assert.equal(stops.pools.count, 0);
   assert.equal(stops.pools.visible, false);
+  const commits = [];
+  scene.userData.refreshBusLabels = (x, z) => commits.push([x, z]);
+  lowSpec = false;
+  stops.update(1, { x: 1, z: 1 }, 'night');
+  stops.update(1, { x: 2, z: 2 }, 'night');
+  assert.deepEqual(commits, [[1, 1]], 'desktop refreshes once per placement, even at rest');
   let released = 0;
   for (const mesh of [stops.shelters, stops.pools]) for (const r of [mesh, mesh.geometry, mesh.material]) r.addEventListener('dispose', () => released++);
   stops.dispose();

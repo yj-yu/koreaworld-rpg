@@ -91,6 +91,37 @@ try {
   assert.equal(meshes.size, 0);
   assert.equal(scene.userData.refreshBusLabels, undefined);
 
+  // A placement worker can finish while the player stays put. The stop is
+  // still inside the same rounded metre and the same 700 ms interval.
+  const captions = [];
+  const fixed = createBusBoards({ ...deps, line(a, b, p, u, i, name, x, z, nx, nz, w, y) {
+    captions.push([x, z, nx, nz, y]); p.push(0, 0, 0);
+  } }, scene);
+  fixed.update(10, 20);
+  await respond('/data/bus-boards.json', { s: [0, 0] });
+  await respond('/busb/b_0_0.json', { '0,0': [[10, 20, '시청']] });
+  const once = [...meshes][0];
+  scene.userData.refreshBusLabels(10, 20);
+  assert.ok(meshes.has(once), 'do not redraw unchanged shelters');
+  const offset = captions.length;
+  host.instanceMatrix.array.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10.25, 13.5, 20, 1]);
+  scene.userData.refreshBusLabels(10, 20);
+  assert.ok(!meshes.has(once) && meshes.size === 1, 'follow the new placement before the next rooftop tick');
+  const [x, z, nx, nz, y] = captions[offset];
+  assert.ok(Math.abs(x - 10.33) < .0001 && Math.abs(z - 18.848) < .0001);
+  assert.ok(!nx && nz === -1 && y === 13.5 + 2.595, 'follow height and direction');
+  const flat = [...meshes][0];
+  host.instanceMatrix.array[13] += .125;
+  scene.userData.refreshBusLabels(10, 20);
+  assert.ok(!meshes.has(flat) && meshes.size === 1, 'height-only correction');
+  const raised = [...meshes][0];
+  host.instanceMatrix.array.set([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1]);
+  scene.userData.refreshBusLabels(10, 20);
+  assert.ok(!meshes.has(raised) && meshes.size === 1, 'rotation-only correction');
+  fixed.dispose();
+  assert.equal(requests.size, 0);
+  assert.equal(meshes.size, 0);
+
   // Low-spec doesn't run the rooftop batch. Start after placement, with the
   // board data just across a tile boundary, then move away in the same frame.
   host.instanceMatrix.array[12] = 3990;

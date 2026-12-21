@@ -135,6 +135,104 @@ try {
   await api.readyPromise;
   assert.equal(api.busy, 0);
   assert.equal(warnings.length, 3, 'disposing an in-flight catalogue is silent');
+
+  // One absent model and one absent placement list must not prevent
+  // working neighbours from appearing. Retry even without a tile change.
+  const community = 'data/seoul-community-props.json';
+  const slots = [13, 15, 27, 48, 69];
+  const placement = (x, z) => [origin.lat - z / origin.kz, origin.lon + x / origin.kx, 0];
+  now = 0;
+  globalThis.fetch = async url => {
+    if (url === 'data/rooftop-props-meta.json') return new Response(load(url));
+    if (url.endsWith('.glb')) {
+      const i = files.indexOf(url.split('/').at(-1).slice(0, -4));
+      const n = mark('model' + i);
+      if (!slots.includes(i)) return new Response(null, { status: 404 });
+      if (i === 15 && n === 1) return new Response(null, { status: 503 });
+      if (i === 15 && n === 2) throw new TypeError('offline');
+      return new Response(load('models/' + files[i] + '.glb'));
+    }
+    if (url.endsWith('bake-tiles.json')) return Response.json(['0_0']);
+    if (url.endsWith('bake_0_0.json')) return Response.json([[15,10,0,10,0],[27,20,0,10,0],[13,30,0,10,0]]);
+    if (url === community) {
+      if (mark(url) === 1) return new Response(null, { status: 502 });
+      return Response.json([{ t:[placement(40,10)], B:[placement(10,22)] }]);
+    }
+    return Response.json([]);
+  };
+  api = createRooftopProps({ ...options, renderer:{extensions:{has:k => k === 'WEBGL_multi_draw'}} });
+  await api.readyPromise;
+  await frame(0);
+  await frame(0);
+  assert.equal(api.busy, 0);
+  assert.equal(mesh(27).count, 1);
+  assert.equal(mesh(15), undefined);
+  assert.equal(mesh(48).count, 0);
+  assert.ok(!coll.hits({x:10,z:10}, .29));
+  const page = scene.getObjectByName('seoul-street-furniture');
+  await frame(2999);
+  assert.equal(count('model15'), 1);
+  await frame(3000);
+  await frame(3001);
+  assert.equal(count('model15'), 2);
+  assert.equal(mesh(48).count, 1);
+  assert.equal(mesh(69).count, 1);
+  low = true;
+  await frame(8999);
+  assert.equal(mesh(69).count, 1);
+  assert.equal(count('model15'), 2);
+  await frame(9000);
+  await frame(9001);
+  assert.equal(mesh(15).count, 1, 'stationary low-spec bench recovered');
+  assert.ok(coll.hits({x:10,z:10}, .29));
+  low = false;
+  await frame(9002);
+  await frame(69002);
+  assert.deepEqual(slots.map(i => mesh(i).count), [1,1,1,1,1]);
+  assert.equal(count('model15'), 3);
+  assert.equal(count('model27'), 1);
+  assert.equal(count('model0'), 1, 'permanent 404 is not retried');
+  assert.equal(count(community), 2);
+  assert.equal(warnings.length, 5, 'one warning per transient failure series');
+  assert.equal(scene.children.filter(m => m.name === 'seoul-street-furniture').length, 1);
+  assert.ok(page && !page.parent && mesh(15).streetBatch, 'replace the old batch');
+  api.dispose();
+
+  // A group of missing models retries in small batches. Even a response
+  // that ignores cancellation cannot attach to a disposed scene.
+  const fetchModel = globalThis.fetch, started = new Set(), pendingModels = [];
+  now = 0;
+  globalThis.fetch = (url, init) => {
+    const slot = slots.find(i => url.endsWith(files[i] + '.glb'));
+    if (slot == null) return fetchModel(url, init);
+    if (!started.has(slot)) {
+      started.add(slot);
+      return new Response(null, { status: 503 });
+    }
+    return new Promise(resolve => pendingModels.push({
+      signal: init.signal,
+      finish: () => resolve(new Response(load('models/' + files[slot] + '.glb'))),
+    }));
+  };
+  api = createRooftopProps(options);
+  await api.readyPromise;
+  await frame(3000);
+  await frame(9000);
+  assert.equal(pendingModels.length, 4);
+  assert.ok(api.busy && pendingModels.every(p => !p.signal.aborted));
+  pendingModels[0].finish();
+  await wait();
+  await frame(9001);
+  assert.equal(pendingModels.length, 5);
+  api.dispose();
+  for (const pending of pendingModels.slice(1)) {
+    assert.ok(pending.signal.aborted);
+    pending.finish();
+  }
+  await wait();
+  assert.ok(slots.every(i => !mesh(i)));
+  assert.equal(coll.propObstacles, null);
+  assert.equal(api.busy, 0);
 } finally {
   api?.dispose();
   globalThis.fetch = original;

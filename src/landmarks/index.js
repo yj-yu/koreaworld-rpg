@@ -1,8 +1,9 @@
+import {addBridgePlatforms, schedulePalaceTextures} from './palace-grounds.js';
 // 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷, 테이퍼/돔/처마/트러스 복합 조형, 2-Tier LOD, Zero-GC, 무누수)
 import * as THREE from '../three-ns.js';
 import { prepareLandmarkMaterial, wetFrontage, streetIrradiance } from '../surface-highlights.js';
 import { warmObj } from '../zero-hitch.js';
-import { hasFixedGround } from './ground-reference.js';
+import { approachHeight, hasFixedGround } from './ground-reference.js';
 import { glowName, prepareGlow, glowAmount, skylineGain } from './glow.js';
 import { updateParkRide } from './park-motion.js';
 import { tex } from '../shell-pool.js'; // 멀티 드로우 텍스처 공유(부팅 streamer 청크)
@@ -1046,10 +1047,11 @@ const FIT_TILT = new Set(['palace-kr-hwaseong-haenggung']);
 let groundFitP = null, groundFitErr = '';
 // 받기 실패는 기억하지 않음(다음 시도 때 다시 받음), 까닭은 groundFitErr(항목 e.fitErr로 보임)
 const groundFit = () => (groundFitP ||= Promise.resolve().then(() => import(/* @vite-ignore */ new URL('props/landmark-ground.js', document.baseURI).href)).then(m => m.make(THREE)).catch(err => { groundFitErr = String(err?.message || err); return (groundFitP = null); }));
-const getGltfLoader = () => (gltfLoaderP ||= Promise.all([import('../gltf-lazy.js'), import(/* @vite-ignore */ new URL('lib/meshopt_decoder.js', document.baseURI).href)]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(p => ({
+export const getGltfLoader = () => (gltfLoaderP ||= Promise.all([import('../gltf-lazy.js'), import(/* @vite-ignore */ new URL('lib/meshopt_decoder.js', document.baseURI).href)]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(p => ({
   name: 'shareTex',
+  beforeRoot() { schedulePalaceTextures(p); },
   loadTexture(i) {
-    const t = p.json.textures[i], u = p.json.images[t.source].uri;
+    const t = p.json.textures[i], u = p.json.images[t.source]?.uri;
     if (!/^tex\//.test(u || '')) return null;
     return (shareTex[u] ||= p.loadTextureImage(i, t.source, p.textureLoader).then(x => x || Promise.reject(delete shareTex[u])));
   },
@@ -1078,6 +1080,10 @@ function buildLandmarkFootprints(lm, gy) {
         : localPolyFootprint(x, z, c.pts, c.ry ?? ry, gy + (c.h ?? h));
       // The optional lower edge, like the top, is relative to the landmark.
       if (low != null) fp.low = gy + low;
+      if (lm.roofLift) fp.roofLift = lm.roofLift;
+      // A mono-pitch roof falls away from the first edge of the rotated
+      // polygon. Share the worker roof profile used by push and roofAt.
+      if (c.fall) fp.ridge = [...fp.pts.subarray(0, 4), ...c.fall, 0];
       return fp;
     });
     if (lm.walkableRoof) for (const fp of surfaces) fp.walkableRoof = true;
@@ -1394,6 +1400,16 @@ export function createLandmarkManager({
   const _sphere = new THREE.Sphere();
 
   const entries = [];
+  let khs, pendingPalace;
+  function loadPalace(){
+    pendingPalace ??= import('./palace-detail.js').then(({heritageStream})=>{
+      khs=heritageStream(THREE,getGltfLoader,disposeGlb,heightAt,pbrSource,(x,z)=>{
+    const base=heightAt(x,z);
+    const h=Math.max(base,platformAt(x,z,base,1.3),coll?.surfaceAt?.(x,z,base,1.3)??base);
+    return Math.min(h,base+1.3);
+  },SEOKJOJEON_SPEC);
+    }).catch(error=>{ pendingPalace=null; console.warn("Palace details",error); });
+  }
   let SR = new Float64Array(0), SX = SR, SZ = SR, sK = 0;
   const footprints = [], viewWalls = [];
 
@@ -1577,6 +1593,7 @@ export function createLandmarkManager({
     return e;
   }
   function clearNear(e) {
+    khs?.clear(e);
     if (e.groves) for (const g of e.groves) g.free();
     e.groves = null;
     if (e.glb) { disposeGlb(e.nearGroup); e.glbMats = null; }
@@ -1809,6 +1826,8 @@ export function createLandmarkManager({
       if (r > 0) { const qx = px - SX[i], qz = pz - SZ[i]; if (qx * qx + qz * qz < r * r) continue; SR[i] = 0; }
       const e = entries[i];
       const dx = e.x - px, dz = e.z - pz;
+      if(khs) khs.update(e,dx,dz);
+      else if(!pendingPalace && e.nearLoaded && Math.abs(e.x)<2200 && Math.abs(e.z)<2300) loadPalace();
       const distanceSquared = dx * dx + dz * dz;
       const nr = e.nearRadius * k, isNear = distanceSquared < nr * nr;
       if (e.collF === 1 && distanceSquared < (e.nearRadius + 1500) ** 2 && !(e.collRetry > now)) loadColl(e, now);
@@ -1823,11 +1842,8 @@ export function createLandmarkManager({
       // later be replaced by zoom 14. Re-seat its near rigid GLBs on the
       // existing staggered fit tick, including the roof and collision tops.
       if (isNear && !e.water && (!e.demSynced || e.kr && !e.fit && (fitTick + i) % 30 === 0) && heightAt) {
-        // An approach can be at the foot of stairs or on an upper bridge.
-        // groundOffset stores world dx, dz and the approach height in the model.
-        const sx = e.x + (e.groundOffset?.[0] ?? 0), sz = e.z + (e.groundOffset?.[1] ?? 0);
-        if (!hasTerrainAt || hasTerrainAt(sx, sz)) {
-          const liveY = heightAt(sx, sz) - (e.groundOffset?.[2] ?? 0);
+        const liveY = approachHeight(e, heightAt, hasTerrainAt);
+        if (liveY != null) {
           const deltaY = liveY - e.y;
           if (deltaY) for (const fp of e.footprints) { fp.top += deltaY; if (fp.low != null) fp.low += deltaY; }
           if (deltaY && e.viewWalls) for (const w of e.viewWalls) { w.top += deltaY; w.low += deltaY; }
@@ -1929,12 +1945,26 @@ export function createLandmarkManager({
   }
 
   // 보행 단(meta.plat): 광화문 월대, 화단 앉음턱, 벤치 상면. 로컬 다각형(ry 0), slope면 [y0, dy/dz, z 보정, 선택 dy/dx], d면 지형 + d (광장 판석)
+  addBridgePlatforms(entries);
   const platE = entries.filter(e => e.plat);
   function platformAt(x, z, curY = Infinity, step = 2.8, groundOnly = false) {
-    let best = -Infinity;
+    let best = khs?.platformAt(x,z,curY+step) ?? -Infinity;
     for (const e of platE) {
       const lx = x - e.x, lz = z - e.z;
       if (lx * lx + lz * lz > e.r * e.r) continue;
+      // The streamed Seokjojeon stair starts closer to the facade than the
+      // fallback model. Blend its bottom landing into the garden path.
+      if(e.id==='seokjojeon'&&e.khs?.[0]?.obj){
+        const angle=SEOKJOJEON_SPEC.ry,cs=Math.cos(angle),sn=Math.sin(angle);
+        const u=lx*cs-lz*sn,v=lx*sn+lz*cs;
+        if(Math.abs(u)<4&&v>=23.55&&v<27.3){
+          const landing=e.nearGroup.position.y;
+          const t=Math.max(0,(v-23.6)/3.7);
+          const y=landing+(heightAt(x,z)+.06-landing)*t;
+          if(y<=curY+step)best=Math.max(best,y);
+          continue;
+        }
+      }
       for (const { pts, h, slope: s, d } of e.plat) {
         if (groundOnly && !(s && e.walkSlope) && (d == null || d < 0 || d > .55)) continue;
         let inside = false;

@@ -603,11 +603,11 @@ A [2014 view](https://chosonsinbo.com/2014/05/5421sk/) shows lighting and rock s
 <a id="songdowon-field"></a>
 ### 송도원국제소년단야영소 운동장과 실내체육관 / Songdowon camp field and gym
 
-[운동장](https://www.openstreetmap.org/way/591394395)은 지도에서 약 78 × 57m이고 [트랙](https://www.openstreetmap.org/relation/8332284)의 바깥 길이는 약 141m다. 두 관람석은 각각 약 74m다. [2014년 사진과 설명](https://chosonsinbo.com/2014/04/kcna_140421/)에서 인공잔디, 물결 모양의 푸른 차양, 붉은 좌석과 실내체육관의 둥근 끝을 확인했다. [2019년 운동장 사진](https://commons.wikimedia.org/?curid=141028443)에는 옅은색 맞은편 좌석, 투광등, 농구대와 트랙 끝의 무대가 보인다. 차양의 굽이, 지붕 높이, 골문과 기둥의 치수, 레인과 좌석 수는 추정했다. 코트의 배구 그물과 무대의 등대 그림, 나무와 야간 조명은 게임에서 꾸몄다. 체육관은 외관만 만들었다.
+[운동장](https://www.openstreetmap.org/way/591394395)은 지도에서 약 78 × 57m이고 [트랙](https://www.openstreetmap.org/relation/8332284)의 바깥 길이는 약 141m다. 두 관람석은 각각 약 74m다. [2014년 사진과 설명](https://chosonsinbo.com/2014/04/kcna_140421/)에서 인공잔디, 물결 모양의 푸른 차양, 붉은 좌석과 실내체육관의 둥근 끝을 확인했다. [2019년 운동장 사진](https://commons.wikimedia.org/?curid=141028443)에는 옅은색 맞은편 좌석, 투광등, 농구대와 트랙 끝의 무대가 보인다. 차양의 굽이, 지붕 높이, 골문과 기둥의 치수, 레인과 좌석 수는 추정했다. 코트의 배구 그물과 무대의 등대 그림, 나무와 야간 조명은 게임에서 꾸몄다. 계단 끝에서 떨어지지 않도록 관람석 뒤쪽 난간을 이어 그렸다. 체육관은 외관만 만들었다.
 
 높이나 층수가 지도에 없는 주변 건물 여섯 동은 자동 추정치가 46~116m였다. 사진에는 그 높이의 건물들이 보이지 않는다. 2026년 5월 1일 Sentinel-2B 52SCJ 영상의 태양 고도는 약 62도다. 평지라면 116m 건물이 약 61m의 그림자를 드리울 위치에도 밝은 픽셀이 이어진다. 지형과 다른 지붕의 영향을 받는 10m 자료로 층수를 읽을 수는 없다. 해당 여섯 동에 한해 높이를 4.5~11.5m로 추정했다. 지도에 높이나 층수가 있으면 그 값을 먼저 사용한다.
 
-The mapped pitch is about 78 by 57 m, the outer track spans about 141 m and each stand is roughly 74 m long. The 2014 ground and aerial photographs show the red seats, wave-shaped awnings and rounded gym ends. The 2019 panorama also shows the opposite bank of pale seats, light towers, a basketball hoop and the stage. Roof heights, the wave profile, goals, supports and the number of lanes and seats are estimates. The volleyball net, planting, night lights and painted lighthouse scene are game details. The gym has no interior.
+The mapped pitch is about 78 by 57 m, the outer track spans about 141 m and each stand is roughly 74 m long. The 2014 ground and aerial photographs show the red seats, wave-shaped awnings and rounded gym ends. The 2019 panorama also shows the opposite bank of pale seats, light towers, a basketball hoop and the stage. Roof heights, the wave profile, goals, supports and the number of lanes and seats are estimates. The volleyball net, planting, night lights and painted lighthouse scene are game details. In the game, continuous rear rails protect the landings at the top of the stairs. The gym has no interior.
 
 Six untagged nearby buildings had automatic height estimates of about 46 to 116 m. The photographs do not show those towers. At the 62 degree solar elevation of the 1 May 2026 Sentinel-2B 52SCJ scene, the tallest would cast a roughly 61 m shadow on level ground. Bright pixels persist in its projected shadow. Terrain and adjacent roofs complicate this check, and the 10 m imagery cannot resolve storeys. Only those six estimates now use low-rise values from 4.5 to 11.5 m. Explicit map heights and floor counts still take precedence.
 
@@ -621,3 +621,69 @@ Six untagged nearby buildings had automatic height estimates of about 46 to 116 
 The name comes from a [2014 account](https://chosonsinbo.com/2014/05/5421sk/). A [high view](https://chosonsinbo.com/2014/04/kcna_140421/) and photos of the [square](https://commons.wikimedia.org/?curid=141028428), [map](https://commons.wikimedia.org/?curid=141028429) and [dormitory](https://commons.wikimedia.org/?curid=141028425) suggest that the large building between the field and dormitory is the hall. The [mapped entrance](https://www.openstreetmap.org/way/506559808) is about 35 m wide. The projecting glass room, seven columns, blue map, long bands of windows and lookout follow the photos.
 
 The stage wall sits back from the mapped edge to leave a walkable service road beside the stands. Heights, glazing, door counts, signs, emblems, planting, flagpole counts and the back passage are estimates or original details. The group of figures in the square is represented by an original sculpture of bronze sails. The interiors are outside the model.
+
+<a id="rungna-park"></a>
+### 릉라인민유원지 정문과 릉라곱등어관 / Rungna gate and dolphinarium
+
+[2012년 정면](https://chosonsinbo.com/2012/07/pyongyang_120726-2/)과 [반대편 사진](https://chosonsinbo.com/2012/07/kcna_120725-5/)에 무지개 띠, 흰 아치 세 개, 원판 일곱 개와 돌고래 장식이 보인다. [다리 쪽](https://commons.wikimedia.org/?curid=141032559)과 [물놀이장 쪽](https://commons.wikimedia.org/?curid=141034260)에서 찍은 2019년 사진을 [도로 축](https://www.openstreetmap.org/way/205182842)에 맞췄다. 게임에서는 세 길이 지나는 자리에 기둥 사이를 비웠다. 기둥 간격, 높이, 화단과 차로별 기호는 추정이다. 그림은 교통 신호에 관여하지 않는다.
+
+[곱등어관의 윤곽](https://www.openstreetmap.org/way/231343451)과 서쪽 부속동, 진입로를 기준으로 잡았다. [외관 사진](https://www.spnews.co.kr/news/articleView.html?idxno=54356)에 보이는 흰 지붕이 앞에서 솟았다가 옆 유리벽 아래로 휘어 내려간다. [2012년 보도](https://chosonsinbo.com/2012/06/pyongyang_120612/)에 나오는 관람석은 1,460석이다. [실내 파노라마](https://dprk360.com/360/rungna_dolphinarium/)와 [수조 전경](https://chosonsinbo.com/2026/12/02-290/)을 보고 중앙 통로, 붉은 객석, 두 조종실과 세 화면, 천장 골조를 만들었다. 높이, 지붕 단면, 뒤쪽, 로비, 좌석 열 수와 계단 치수는 추정이다. 수조 위 조형과 벽화는 창작이며 공연과 보조 수조는 구현하지 않았다.
+
+[Opening photographs](https://chosonsinbo.com/2012/07/pyongyang_120726-2/) show three white arches, two curved rainbow bands, seven name discs and dolphin ornaments. The [bridge view](https://commons.wikimedia.org/?curid=141032559) and the [view across the water park](https://commons.wikimedia.org/?curid=141034260) place the gate on the mapped road. The spacing, height, planting and signs are estimates. The pictograms have no traffic logic.
+
+The [mapped building](https://www.openstreetmap.org/way/231343451) has a small western annex. The [exterior photograph](https://www.spnews.co.kr/news/articleView.html?idxno=54356) shows the white roof curling down over blue glass. A [2012 account](https://chosonsinbo.com/2012/06/pyongyang_120612/) gives 1,460 seats. The [panorama](https://dprk360.com/360/rungna_dolphinarium/) and [pool photograph](https://chosonsinbo.com/2026/12/02-290/) informed the passage, red seats, paired control rooms, three screens and roof trusses. Heights, sections, rear elevation, foyer and the division into twenty rows are estimates. The dolphins and murals are original still artwork. There is no show or access to the service pools.
+
+<a id="rungna-water"></a>
+### 릉라물놀이장 / Rungna Water Park
+
+[2012년 개장 보도](https://chosonsinbo.com/2012/07/pyongyang_120727-2/)가 물미끄럼대 네 개, 7m와 10m 조약대를 기록했다. [다리에서 본 모습](https://commons.wikimedia.org/?curid=141034260)과 [수로 아래](https://chosonsinbo.com/2012/07/kcna_120725-5/), [수조](https://chosonsinbo.com/2023/08/03-126/), [나선 수로](https://www.youngpioneertours.com/wp-content/uploads/2018/05/Rungna-Slide.jpg)에서 흰 굴곡, 푸른 관, 둥근 풀, 분수와 여러 색 천막을 확인했다. OpenStreetMap의 경계, 건물 세 채, 운동장 세 면을 기준으로 삼았다. Sentinel-2 51SYD의 2025년 9월 21일과 2026년 5월 14일 영상을 대조해 수조와 포장의 큰 구획을 잡았다. 10m 화소로 계단이나 수로의 폭을 읽을 수 없다.
+
+수면에서 잰 두 높이 외에는 추정이다. 출발대 16m, 미끄럼대의 굴곡과 회전 수, 작은 도약판, 풀 깊이를 나타내는 색, 계단과 탈의실 등 부속 건물의 용도와 외관, 장비와 표지를 새로 설계했다. 계단으로 두 탑에 오를 수 있다. 물놀이 기구는 탈 수 없고 수영과 다이빙도 지원하지 않는다. 가까운 분수의 물줄기는 동작 줄이기 설정을 따른다. 산책로는 게임용이며 방문객 통계가 없다.
+
+The opening report describes four slides and platforms 7 m and 10 m above the water. The linked views show white humps, blue tubes, a round inner pool, spray heads and striped shades. OpenStreetMap supplies the boundary, three footprints and three sports courts. Sentinel-2 tile 51SYD on 21 September 2025 and 14 May 2026 helps separate pool areas from paving. A 10 m pixel cannot resolve a stair or chute width.
+
+The 16 m launch deck, slide profiles and turns, lower boards, depth colours, stairs, uses and elevations of the ancillary buildings, equipment and signs are estimates. Walk up both towers. The slides are scenery and there is no swimming or diving action. Water on the nearby spray heads follows the reduced motion preference. The paths are for anonymous game visitors. There are no attendance estimates.
+
+<a id="daesong-store"></a>
+### 대성백화점 / Daesong Department Store
+
+[지도](https://www.openstreetmap.org/way/300349056)의 꺾인 윤곽과 진입로를 기준으로 했다. [정면 사진](https://chosonsinbo.com/2024/05/8-80/)에 나온 두 줄의 주황 띠, 돌출한 유리벽과 오른쪽 날개를 [2019년 야경](https://commons.wikimedia.org/?curid=95128128), [차양 조명이 보이는 야경](https://www.dailynk.com/20240715-1/)과 대조했다. 간판과 유리벽의 여섯 기둥은 밤에도 보인다. 간판의 영문 표기를 따랐다.
+
+[에스컬레이터](https://chosonsinbo.com/2019/05/17suk-15/) 양쪽 기둥에는 화분과 붉은 띠가 있다. [높은 유리 천장과 매장 난간](https://chosonsinbo.com/2019/04/kcna_190408/), [안내판과 가전제품 사진](https://www.youngpioneertours.com/daesong-department-store-pyongyang/)도 참고했다. 건물 높이와 보이지 않는 외벽, 계단 수, 층별 배치와 상품은 추정이다. 외관 너머로는 입구와 1층, 2층 일부만 걸어볼 수 있다. 에스컬레이터는 고정된 계단이다. 물건을 살 수는 없다.
+
+The street front follows the mapped footprint and approach. The linked day and night views show orange bands, six illuminated ribs around the projecting glass court and a lower wing. The English spelling follows the sign. The columns with planted collars, escalators, high windows, upper rail, directory and appliances draw on the interior views. Heights, unseen elevations, step counts, floor layouts and goods are estimates. The entrance and parts of the first two floors are walkable. The escalators are stationary. The displays are scenery.
+
+<a id="yokjon-store"></a>
+### 평양역전백화점 / Pyongyang Yokjon Department Store
+
+[지도](https://www.openstreetmap.org/way/411425695)의 꺾인 윤곽을 따라 역 광장 정면에서 창광거리로 돌아간다. 2025년 9월 21일과 2026년 5월 14일의 [Sentinel-2](https://browser.dataspace.copernicus.eu/) 51SYD 가시광 합성 영상은 10m 해상도에서 건물 방향을 대조하는 데만 썼다. 지도에는 5층으로 표시돼 있다. [광장 전경](https://commons.wikimedia.org/?curid=47776726)과 [실외기 사진](https://commons.wikimedia.org/?curid=47776725)에서 보이는 대로 진렬창 위로 창을 세 줄 냈다. [녹색 차양](https://commons.wikimedia.org/?curid=47776744), [타일과 창틀](https://commons.wikimedia.org/?curid=47776733), [식료품 포장](https://commons.wikimedia.org/?curid=47776738)도 참고했다.
+
+[2021년 화장품 매대](https://chosonsinbo.com/2021/03/18-21/)와 2022년 가을 신발 전시회의 [원산구두공장](https://chosonsinbo.com/2022/10/19-95/), [신의주신발공장](https://chosonsinbo.com/2022/12/05-88/) 간판, [2023년 봄 전시](https://chosonsinbo.com/2023/03/26-120/)의 금속 테두리 진렬대를 참고했다. 이들을 한 층에 함께 놓은 것은 게임 연출이다. 건물 높이, 창 개수, 뒤쪽 윗층과 설비, 차양의 위치와 용도, 두 입구와 실내 배치는 추정이다.
+
+The mapped outline turns from Station Square towards Changgwang Street. The 10 m Sentinel-2 views of tile 51SYD on 21 September 2025 and 14 May 2026 were used to check orientation. The map lists five levels. The square elevation follows the three rows of upper windows visible above the display windows in the photographs. The side and rear elevations, setback upper volume, plant, heights, bay counts, canopy use and door positions are estimates.
+
+The walkable hall combines a cosmetics stand photographed in 2021, the Wonsan and Sinuiju shoe stands from autumn 2022 and metal-framed counters seen in spring 2023. This combined floor plan is an interpretation. The displays do not document the current stock.
+
+<a id="hwasong-homes"></a>
+### 화성거리 살림집 / Homes on Hwasong Street
+
+[대로 전경](https://chosonsinbo.com/2023/11/16-143/)과 [보행자 높이에서 본 붉은 아치](https://chosonsinbo.com/2023/04/24-131/)를 대조했다. [3층 상가](https://www.openstreetmap.org/way/1199472039)는 가운데가 꺾이고, 그 위에 37층으로 표시된 [북쪽](https://www.openstreetmap.org/way/1199472037)과 [남쪽](https://www.openstreetmap.org/way/1199472038) 탑이 어긋나게 선다. 탑마다 푸른 유리벽과 발코니를 두고 네 모서리의 붉은 아치를 꼭대기에서 모았다.
+
+[건너편 정면](https://chosonsinbo.com/2023/06/10-175/)에는 둥근 지붕, 상가의 긴 유리띠와 원무늬 광장이 보인다. 지도에 30층으로 표시된 [서쪽](https://www.openstreetmap.org/way/1199472031) 및 [동쪽](https://www.openstreetmap.org/way/1199472032) 탑의 팔각형 평면과 [상가](https://www.openstreetmap.org/relation/19426235) 및 [육각형 동](https://www.openstreetmap.org/relation/19426236)의 윤곽을 따랐다. 2025년 9월 21일과 2026년 5월 14일 Sentinel-2 영상에서 도로와 건물군의 위치를 확인했다. 개별 창과 글자는 이 영상에서 식별할 수 없다.
+
+검색 이름은 외관을 구별하기 위한 설명이다. 옥상 구조의 세부와 높이, 보이지 않는 안뜰과 연결통로, 상점 이름과 품목, 화단, 조명과 바닥 무늬는 추정했다. 사진의 글귀는 옮기지 않았다. 건물 안으로는 들어갈 수 없다.
+
+The avenue and street photographs show four red arches meeting above a blue glass roof on each of the staggered towers. The mapped floor counts are 37 on this side and 30 on the two octagonal towers across the road. The view of the latter pair shows broad round caps, a long strip of shop windows and a circular pavement design. Mapped outlines locate the shops and hexagonal pavilion. Sentinel-2 views from 21 September 2025 and 14 May 2026 confirm the blocks and road alignment. They cannot resolve individual windows or lettering.
+
+Both search names describe the silhouettes. The heights and roof details, hidden court and links, shop signs and merchandise, planting, lighting and paving pattern are interpretations. The lettering in the photographs has been omitted. Only the exteriors are modelled.
+
+<a id="hwasonggak"></a>
+### 화성각 / Hwasonggak Restaurant
+
+[다리에서 본 강변](https://chosonsinbo.com/2023/06/10-175/)과 [정면 사진](https://chosonsinbo.com/2024/09/30sk-33/)을 참고했다. 합장강과 고층 살림집 사이에서 안뜰과 팔각 돌출부가 있는 [이름 없는 건물](https://www.openstreetmap.org/relation/16216923)을 골랐다. 센티널 2호의 2025년 9월 21일과 2026년 5월 14일 영상은 강줄기와 큰 건물의 배치를 비교하는 데 썼다. 영상으로 간판이나 지붕 장식을 판단하지 않았다.
+
+[식사실과 건물 소개](https://chosonsinbo.com/2024/03/23-171/)에서 푸른 의자, 산수화와 흰 식탁을 살폈다. 팔각 돌출부의 지붕과 기둥, 보이지 않는 뒷면과 정원, 안쪽 출입구는 추정했다. 산수화와 기와, 단청은 게임에서 직접 그린다. 사진은 배포하지 않는다.
+
+Compare the [riverside view](https://chosonsinbo.com/2023/06/10-175/) and [front elevation](https://chosonsinbo.com/2024/09/30sk-33/) with the [unnamed footprint](https://www.openstreetmap.org/relation/16216923) near the Hapjang River. The courtyard, octagonal projection and adjacent high rises support a tentative identification. Sentinel-2 views from 21 September 2025 and 14 May 2026 provide context at the scale of the river and blocks.
+
+The [dining room photographs](https://chosonsinbo.com/2024/03/23-171/) informed the blue chairs, white tables and mountain screens. The roof of the octagonal bay, rear elevations, garden and connecting doors are interpretations. Original geometry and paint depict the roof tiles, panels and landscape. No photographs are included.

@@ -126,7 +126,9 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     groups: [], layout: JSON.parse(read(manifest.props)), days: JSON.parse(read(manifest.replay)) };
   let triangles = 0, count = 0;
   async function parts(id, tier, entry, category, input) {
-    const doc = await readModel(input ?? read(entry),id), source = doc.getRoot();
+    const images = {};
+    const doc = await readModel(input ?? read(entry),id,(uri,bytes)=>{ images[uri]=sha(bytes); });
+    const source = doc.getRoot();
     if (source.listScenes().length !== 1 || source.listAnimations().length) throw Error('expected a static scene');
     const parts = [], nodes = [];
     source.listScenes()[0].traverse(node => { nodes.push(node); });
@@ -168,7 +170,8 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       }
     }
     if (!parts.length) throw Error('empty mesh ' + id);
-    return { tier, sourceHash: entry.sha256, credit: entry.credit ?? 'KO-OP', license: entry.license ?? 'Review LICENSE-DATA.md', parts };
+    return { tier, sourceHash: entry.sha256, ...(Object.keys(images).length ? { images } : {}),
+      credit: entry.credit ?? 'KO-OP', license: entry.license ?? 'Review LICENSE-DATA.md', parts };
   }
   function saveMesh(part, bytes) {
     // Hash the final UV channels. Different build settings must not alias a cached mesh.
@@ -264,7 +267,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     }
     product.groups.push(...characters);
     const { lampGroups } = await import('./world/lamps.mjs');
-    product.groups.push(...await lampGroups(parts));
+    product.groups.push(...await lampGroups(parts,{native:art,models:actorRules,dir:join(root,'out/pc/actors')}));
     if (profile === 'atlas') {
       const known = new Set(product.groups.map(g => g.id));
       for (const id of Object.keys(art)) if (!known.has(id)) throw Error('Unknown native override '+id);

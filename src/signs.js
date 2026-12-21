@@ -399,6 +399,22 @@ export function* planSignsGen(shops, ctx) {
     if (!Number.isFinite(L) || L < .05) return;
     if (eT >= st - .1 && yT - y0 >= (isShop ? 1.6 : 2.4)) {
       const f = [ax, az, y0, st, yT, eT, nx, nz, dx / L, dz / L, L, own, isShop, null, null, null];
+      // Keep real businesses on the wall but out of a fitted lobby. The
+      // sign centre is also the interaction point. Reserve the interval
+      // where this wall crosses the porch, so the usual placement search
+      // tries both sides before falling back to a neighbouring wall.
+      if (own.glassLobby && own.porch) {
+        const [x, z, r] = own.porch;
+        const u = x - ax, v = z - az, s = (u * dx + v * dz) / L;
+        const d = (u * dz - v * dx) / L;
+        if (Mabs(d) < r) {
+          const w = Math.sqrt(r * r - d * d);
+          if (s + w > 0 && s - w < L) {
+            const opening = [s - w, s + w];
+            for (let i = 13; i <= 15; i++) f[i] = [opening];
+          }
+        }
+      }
       if (uv && isShop) f[18] = v;
       if (ctx.signMountCm) {
         const cm = ctx.signMountCm[Mrd(ax * 10) + ',' + Mrd(az * 10)];

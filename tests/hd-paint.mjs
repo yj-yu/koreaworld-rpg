@@ -1,10 +1,39 @@
 import assert from 'node:assert/strict';
 import { BufferAttribute, BufferGeometry, Mesh, Raycaster, Vector3 } from 'three';
 import { readFileSync } from 'node:fs';
-import { applyHdPaint } from '../public/traffic-ext/hd-paint.js';
+import { applyHdPaint, clearPadFaces } from '../public/traffic-ext/hd-paint.js';
 import { encodeChunk, encodeTerrainTile, RFLAG_ONEWAY, RFLAG_BUSLANE, RFLAG_CURBBUS } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { ChunkCollider } from '../src/streamer.js';
+import { paintedCrossings } from '../public/npc/crosswalk.js';
+import { ChunkCollider, triHitY } from '../src/streamer.js';
+
+// A small crown sits entirely inside one crossing triangle. Sampling
+// just the three corners would miss it. A deck shares the footprint.
+{
+  const pos = new Float32Array([
+    -.25,.16,-.25, 0,.16,.25, .25,.16,-.25,
+    -2,5,-2, 0,5,2, 2,5,-2,
+    -2,.13,-2, 0,.13,2, 2,.13,-2,
+    -2,.1,-2, 0,.1,2, 2,.1,-2,
+  ]);
+  const mesh = {pos,detail:new Float32Array([800,800,800,808,808,808,2,2,2,2,2,2]),
+    idx:Uint32Array.from({length:12},(_,i)=>i),bs:[0,0,0,7]};
+  const before = pos.slice();
+  clearPadFaces(mesh,3,9,9);
+  for (const [x,z] of [[0,0],[-.25,-.25],[0,.25],[.25,-.25]]) {
+    const y=triHitY(pos,18,21,24,x,z);
+    assert.ok(y > .1719 && y < .21, 'Crown clearance, excluding the deck');
+  }
+  assert.deepEqual(pos.slice(0,18),before.slice(0,18));
+  assert.deepEqual(pos.slice(27),before.slice(27),'Keep surveyed paint');
+
+  // The first index on a cut need not be an original pad vertex.
+  const cut = {pos,detail:mesh.detail,idx:new Uint32Array([9,10,11,0,1,2]),
+    norm:new Float32Array(36),col:new Float32Array(36),uv:new Float32Array(24)};
+  const source = new Map([[0,{a:6,b:7,f:8}]]);
+  applyHdPaint(cut,{stops:[[100,100,110,100]]},3,[],new Set([6,7,8]),source,null,9);
+  assert.deepEqual([...cut.idx],[0,1,2],'Retire split pieces with their parent');
+}
 
 // Run the actual worker, with a known sloping ribbon and one estimated crosswalk.
 let msg, transfers;
@@ -315,6 +344,39 @@ assert.deepEqual(bridge,prev,'no ground markings on raised, ambiguous or unsuppo
 // On the production path the extra arrays must be in the worker transfer list.
 await self.onmessage({ data:{ ...world, sm:new URL('../public/structs/road-structs.js',import.meta.url).href,
   structs:Uint8Array.from(readFileSync(new URL('../public/data/road-structures.bin',import.meta.url))).buffer } });
+// Match the browser and PC road module, including HD overrides.
+// A narrow side street meets a through road at a mapped crossing.
+// Both paint and pedestrian collision should retain that single band.
+{
+  function junction(mark, side = 4.3, hd) {
+    const roads = [
+      {c:2, w:11.6, flags:0, pts:[100,100,100,40]},
+      {c:2, w:10.4, flags:0, pts:[100,180,100,100]},
+      {c:4, w:side, flags:0, pts:[100,100,150,100]},
+    ];
+    self.onmessage({data:{type:'build',lod:'near',hd,buffer:encodeChunk(0,0,[],roads),
+      xw:mark && Float32Array.from(mark)}});
+    assert.equal(msg.type, 'built', msg.message);
+    const coll = collider(msg.road);
+    const gen = paintedCrossings(msg.road);
+    let step;
+    do step = gen.next(); while (!step.done);
+    const walk = z => Number.isFinite(coll.sidewalkAt(100,z,2));
+    return {bands:step.value.length, north:walk(92), centre:walk(98.2), south:walk(108)};
+  }
+  const mapped = [100,100,0,-1,5.8,2];
+  const single = {bands:1, north:false, centre:true, south:false};
+  assert.deepEqual(junction(), {bands:2, north:true, centre:false, south:true});
+  assert.deepEqual(junction(mapped), single);
+  assert.deepEqual(junction([100,96.4,0,1,5.8,2]), single, 'Reverse road direction');
+  assert.equal(junction(mapped,8).bands, 4, 'Three wide approaches');
+  for (const mark of [
+    [100,70,0,-1,5.8,2], [100,100,1,0,5.8,2],
+    [100,100,0,-1,3,2], [100,100,0,-1,5.8,3],
+  ]) assert.equal(junction(mark).bands, 3, 'Unrelated crossing ' + mark);
+  for (const hd of [{stops:[[85,86,105,86]]}, {crossings:[[113,100,1,0,2,1.8]]}])
+    assert.equal(junction(mapped,4.3,hd).bands, 3, 'Survey retains its fallback');
+}
 const express=build(0,{lanes:[[103,110,103,130,503,212]],bumps:[[100,105,0,1,5,1.5]]},0);
 assert.ok(express.detail.includes(4) && !express.detail.includes(5),'surface expressway lane, no hump');
 const deckZone=build();

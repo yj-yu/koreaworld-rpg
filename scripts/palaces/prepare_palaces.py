@@ -696,6 +696,13 @@ def build(pid, heroes, report):
         if any(m in name for m in MODERN) or b.get('cls') in MODERN_CLS or (b.get('h') or 0) > 12 or (SITES.get(pid, {}).get('namedOnly') and not name):
             skipped['modern'].append(name); modern_polys.append(poly); continue
         blds.append((b, poly))
+    # Overture contains both the named monument and parts of it as
+    # standalone footprints. Rendering the parts closes Geunjeongmun
+    # and puts a second roof through Junghwajeon. Keep adjacent wings.
+    if pid in ('gyeongbokgung', 'deoksugung'):
+        monuments = [p for b, p in blds if b['name'] in ('근정문', '중화전')]
+        blds = [(b, p) for b, p in blds if b['name'] or b['id'] in OVERTURE_NAMES
+                or not any(m.intersection(p).area > .70 * p.area for m in monuments)]
     out = []
     samples = []
     others = unary_union([pl for _, pl in blds])
@@ -852,6 +859,13 @@ def build(pid, heroes, report):
             'features': feats, 'wallH': site.get('wallH'),
             'region': [[round(x - cx, 2), round(z - cz, 2)] for x, z in reg.exterior.coords][:-1],
             'excl': [[round(x - cx, 2), round(z - cz, 2)] for x, z in excl.exterior.coords][:-1]}
+    # Sample the centre of each ceremonial approach at metre intervals.
+    for hall in out:
+        if hall['name'] not in ('근정전', '중화전'): continue
+        r = hall['rects'][0]
+        samples = [[cx + r['x'] - math.sin(r['a'])*v, cz + r['z'] + math.cos(r['a'])*v]
+                   for v in range(93)]
+        hall['court'] = [round(h - y0, 3) for h in dem(samples)]
     json.dump(data, open(os.path.join(OUT_DIR, pid + '.json'), 'w'), ensure_ascii=False)
     return data
 

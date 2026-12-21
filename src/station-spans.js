@@ -55,5 +55,8 @@ export function fit(spec, height, n) {
 export function mark(host, spec) {
   host.fittedRoof = true;
   host.porch = spec.porch;
+  // A setback in front of a shop can have an authored sign above it.
+  // Only glazed lobbies reserve the matching span on the wall itself.
+  if (spec.glassLobby) host.glassLobby = true;
   if (spec.pieces) host.openCrown = true;
 }

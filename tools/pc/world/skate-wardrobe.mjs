@@ -133,9 +133,16 @@ export function courseDresser(level,lookup,seconds) {
     sorted.sort((a,b)=>a.rank-b.rank);
     const selected=[],skip=new Map(),clock=seconds();
     let {vertices,indices,records,total}=budget,size=block.length;
+    // One successor may warm up in the background. Looking up every
+    // distant candidate queues several large outfits even at a standstill.
+    let standby=false;
     for (const item of sorted.slice(0,ultra?5:3)) {
-      const {person,rows,key,prior,distance}=item,kit=lookup(key,person);
-      if (!kit || distance>(ultra?25:14)+(prior?4:0) || selected.length>=(ultra?2:1)) continue;
+      const {person,rows,key,prior,distance}=item;
+      const ready=distance<=(ultra?25:14)+(prior?4:0) && selected.length<(ultra?2:1);
+      if (!ready && standby) continue;
+      if (!ready) standby=true;
+      const kit=lookup(key,person);
+      if (!ready || !kit) continue;
       if (!aligned(block,rows,kit.remove)) continue;
       let n=vertices,m=indices,count=total,bytes=size;
       for (const slot of kit.remove) {

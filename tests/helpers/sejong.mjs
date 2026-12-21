@@ -105,4 +105,59 @@ export function checkSejong(layers) {
     at(e+.52,z,1);at(e-.46,z,0);
   }
   for(const p of [[-61,-845],[-61,-850],[-60.7,-854],[-60,-858],[-58,-860],[-56,-860]])at(...p,1);
+
+  // Three lanes on the side street. The parallel 501s open to a
+  // short cap. Follow both shoulders and the 531 beside the aisle.
+  for(const [x,a,b,edge,north] of [
+    [-48.4,-689.60,-689.24,-685.83,-696.58],
+    [-45,-689.60,-689.25,-685.84,-696.59],
+    [-41,-689.62,-689.30,-685.86,-696.62],
+    [-38,-689.62,-689.31,-685.88,-696.64],
+    [-32,-689.63,-689.31,-685.91,-696.67],
+    [-26,-689.67,-689.31,-685.95,-696.69],
+    [-22,-689.68,-689.34,-685.97,-696.68],
+    [-18,-689.68,-689.38,-685.99,-696.67],
+    [-14,-689.70,-689.38,-685.98,-696.67],
+    [-8,-689.72,-689.39,-686],[-4,-689.85,-689.40,-685.88],
+    [-2,-690.07,-689.41,-685.74],[0,-690.31,-689.42,-685.51],
+    [2,-690.63,-689.43,-685.20],[4,-690.99,-689.44,-684.57],
+    [5,-691.18,-689.45,-684.16],[6,-691.37,-689.44]
+  ]) {
+    at(x,a,3,3);at(x,b,3,3);at(x,(a+b)/2,0);
+    if(edge!=null)at(x,edge,3,3);
+    if(north!=null)at(x,north,3,3);
+  }
+  at(6.25,-690.4,3,3);
+  // Inbound stop and divider. A projected two-way centre would
+  // otherwise cross the stop and the outer bars of the B3 zebra.
+  for(const p of [[-47.85,-696.1],[-47.23,-692.94],[-46.54,-689.9],[-41,-692.96]])at(...p,3,62);
+  for(const p of [[-39,-692.96],[-30,-692.99],[-24,-693],[-14.5,-693.04]])at(...p,4,62);
+  for(const p of [[-48,-690.97],[-17,-693.02],[-64.41,-700.15],[-65,-705],[-46,-697]])at(...p,0);
+  for(const p of [[-53.1,-691.2],[-54.3,-696.5],[-51.9,-685.8]])at(...p,2);
+  for(const x of [5,6,6.6,7,7.5,7.7])at(x,-697.1,1);
+  // The western pavement must not extend across the eastern entrance.
+  for(const x of [8.45,12.2,16.1])assert.ok(
+    !layers(x,-682.2).some(([k])=>k===1 || k===-1),'kerb across the alley at '+x);
+}
+
+// The adjacent web tile and PC region own the alley and rotary.
+export function checkSejongEast(layers) {
+  function at(x,z,k,b) {
+    const top=layers(x,z)[0],name='Sejong-daero east '+[x,z];
+    if(b==null)assert.equal(top?.[0],k,name);
+    else assert.deepEqual(top,[k,b],name);
+  }
+  for(const x of [7.8,8,9,10])at(x,-697.1,1);
+  for(const x of [8.45,9.5,11,12.2,13.5,15,15.7,16.1]) {
+    for(const z of [-682.15,-681.3,-680.45])at(x,z,2);
+  }
+  // Check every bar against the actual aisle, not only the apron.
+  // A point in a gap cannot detect a stripe buried by the slope.
+  for(let i=-3;i<=3;i++)for(const t of [-.8,0,.8]) {
+    const x=12.2+i*.96-.0147*t,z=-681.3+.0147*i*.96+t;
+    at(x,z,2);
+  }
+  for(const x of [22.3,25.6])for(const z of [-693,-690,-686])at(x,z,2.25);
+  for(const p of [[17,-688.67],[17,-689.04],[19,-688.99]])at(...p,3,3);
+  for(const p of [[18.45,-685.85],[15.8,-692.3]])at(...p,3,62);
 }

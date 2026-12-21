@@ -266,10 +266,10 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     gAt(x, z).some(s => (s[8] <= mc || mc===4 && ways[s[7]].entrance) &&
        (skp < -1 || !s[9] && s[7] !== skp) && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad);
   const coll = [], veto = [], aroof = [], DQ = [], atCh = a => ch.tx == a[0] && ch.tz == a[1];
-  const key=ch.tx + ',' + ch.tz, hanok = TB[19]?.[key];
+  const key=ch.tx + ',' + ch.tz, aligned = rows => rows?.length == ch.buildings.length ? rows : [];
   let bIdx = -1;
   // 준공연도 연대,구조(public/data/bldg-era.bin을 메인이 푼 Map, 건물 순서대로 1바이트). 청크 건물 수가 다르면 쓰지 않음(src/building-era.js eraRows와 같은 규칙)
-  let ERA = I.bldgEra?.get(key); if (ERA?.length != ch.buildings.length) ERA = 0;
+  const ERA = aligned(I.bldgEra?.get(key)), hanok = aligned(TB[19]?.[key]);
   const street = (x, z, p, skp = -1) => onRoad(x, z, p, 4, skp);
   const [bgAdd, bgAt] = grid25(), inB = (x, z, S, H) => bgAt(x, z).some(Q => Q !== S && !(Q.h < H) && inPoly(x, z, Q));
   const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S)));
@@ -279,7 +279,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     bIdx++;
     const { h, k, flags, pts: P } = b, isFill = !!(flags & BFLAG_FILL), n = P.length >> 1;
     if (n < 3) continue;
-    if (hanok?.length == ch.buildings.length && hanok[bIdx] == 1 && h <= 5.5) { veto.push(bIdx); continue; }
+    if (SM?.pr(key,P) || hanok[bIdx] == 1 && h <= 5.5) { veto.push(bIdx); continue; }
     let gmin = INF, gmax = -INF, gsum = 0, cx = 0, cz = 0, s = 0, bl = 0, ax = 0, az = 0, EL = [];
     const [x0, z0, x1, z1] = polyBB(P);
     // hideBuildings preserves ids by collapsing every corner to one point. Do not emit an invisible bollard.
@@ -287,11 +287,11 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     for (let i = 0; i < n; i++) {
       const x = P[i * 2], z = P[i * 2 + 1], g = ht(x, z);
       gmin = min(gmin, g); gmax = max(gmax, g); gsum += g; cx += x; cz += z;
-      const j = (i + 1) % n, [ex, ez, L] = sdir(x, z, P[j * 2], P[j * 2 + 1]);
+      const j = (i + 1) % n, [ex, ez, L] = EL[i] = sdir(x, z, P[j * 2], P[j * 2 + 1]);
       s += x * P[j * 2 + 1] - P[j * 2] * z;
       // Both vertices are sampled by the outer loop.
       for (let t = 1; t < 8; t++) gmin = min(gmin, ht(x + (P[j * 2] - x) * t / 8, z + (P[j * 2 + 1] - z) * t / 8));
-      EL[i] = L; if (L > bl) { bl = L; ax = ex; az = ez; }
+      if (L > bl) { bl = L; ax = ex; az = ez; }
     }
     const [a0, w0, a1, w1] = polyBB(P, ax, az);
     cx /= n; cz /= n;
@@ -311,7 +311,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     if (walls?.(b, wallB, isNear && detB, coll, base, top, ht, box, quad, earcut, ax, az, a0, w0, a1, w1, I.roofPalette || [])) continue;
     const r = hr(3, 3), r2 = rR(cz * 5, cx * 2), norm = !palaceGate && !isFill, jt = x => .93 + x * .14;
     const ov = norm && hitC(I.bldgColors, cx, cz), os = i => ov.slice(i, i + 3);
-    const era = ERA ? ERA[bIdx] : 0;
+    const era = ERA[bIdx] || 0;
     const glass = ov ? ov[12] == 4 : norm && procGlass(flags, k, eraNoCurtain(era) ? 0 : h, r2); // 높이 0: 절차적 유리 규칙(h ≥ 20, 40)만 끄고 데이터 유리 플래그는 그대로
     const pal = glass ? TB[0] : norm && eraPalette(TB[18], era, k) || (walls || TB[2])[k] || TB[2][0];
     const roofIdx = unpackRoofIndex(flags) & (walls ? 15 : 63), rp = roofIdx && I.roofPalette?.[roofIdx];
@@ -319,6 +319,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     const gA = (a1 - a0) / 2, gB = (w1 - w0) / 2, wm = w0 + gB, gw = roofIsGiwa && !palaceGate && h <= 8 && abs(s) > 6.4 * gA * gB && gA >= gB && gB <= 5 && gB >= 1.5;
     const tw = (hr(17, 19) - .5) * -.04, tv0 = jt(r2), ac0 = ov && os(9), dm = ov ? ov[13] : 0;
     const wc = ov ? os(3) : lin(palaceGate ? PALETTE[4] : gw ? PALETTE[15].map(v => v - r * .05) : pal[fl(r * pal.length)].map((v, i) => clamp(v * tv0 + (i - 1) * tw, 0, 1)));
+    SM?.pf(wc,cx,cz,glass,r,h,norm,ov,roofIsGiwa);
     const ovDet = ov && ov[12] < 4 ? (5 + ov[12]) * 1e3 : 0;
     let rc = ov && ov[6] >= 0 ? os(6) : lin(palaceGate ? PALETTE[5] : rp ? rp.map(v => min(1, v * jt(hr(7, 7)))) : TB[3][k == 2 && r > .35 ? 1 + fl(rnd(round(cz), 7) * 2) : r > .7 ? 3 : 0]);
     const W = glass && isNear ? glassB : wallB, b0w = PROFILE[12][k];
@@ -335,8 +336,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     let hipRise = 0;
     const q4 = !glass && !isFill && n == 4, gable = q4 && k == 6 && isNear && h > 3 && h < 12;
     if ((gable || q4 && k == 2 && !roofIsGiwa && top - base > 6 && h9 && hr(5, 5) < .3) &&
-      seq(3).every(i => { const a = i + 3 & 3, b = i + 1 & 3; return EL[i] >= 4 && abs((P[i * 2] - P[a * 2]) * (P[b * 2] - P[i * 2]) + (P[i * 2 + 1] - P[a * 2 + 1]) * (P[b * 2 + 1] - P[i * 2 + 1])) <= .17 * EL[a] * EL[i]; }))
-      hipRise = min(gable ? 2 : 2.4, min(EL[0], EL[1]) * (gable ? .15 : .3));
+      EL.every(([x,z,L],i) => { const prev=EL[i + 3 & 3]; return L>=4 && abs(x*prev[0]+z*prev[1])<=.17; }))
+      hipRise = min(gable ? 2 : 2.4, min(EL[0][2], EL[1][2]) * (gable ? .15 : .3));
     if (k == 2 && h < 15 && !hipRise && !roofIsGiwa && (r * 9 % 1 < .28 || roofIdx < 3)) rc = lin(TB[3][roofIdx % 2 + 1]);
     const piloti = dfN && k == 2 && r2 < .5 && h9;
     if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
@@ -548,7 +549,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     const Q = gw ? rect4((a0 + gA) * ax - wm * az, (a0 + gA) * az + wm * ax, gA + .6, gB + .6, ax, az) : P;
     if (gw) hipRise = gB * .6;
     if (hipRise) {
-      const [ax, az, bx, bz, qx, qz, dx2, dz2] = !gw && EL[0] < EL[1] ? [...Q.slice(2), ...Q.slice(0, 2)] : Q;
+      const [ax, az, bx, bz, qx, qz, dx2, dz2] = !gw && EL[0][2] < EL[1][2] ? [...Q.slice(2), ...Q.slice(0, 2)] : Q;
       const yb = top - gw * .18, [ux, uz, LL] = sdir(ax, az, bx, bz);
       const run = hypot(qx - bx, qz - bz) * .5, ins = gable ? 0 : min(run, LL * .5 - .1);
       const mx = (ax + bx + qx + dx2) * .25, mz = (az + bz + qz + dz2) * .25, ry = top + hipRise, hl = LL * .5 - ins;
@@ -871,16 +872,17 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
   }
 
   // 횡단보도,정지선 노면 판(det 2): 교차로 팔마다, 그리고 길 중간 실제 횡단보도(xw: 판 시작점 x, z, 방향 ux, uz, 반폭, 등급)
-  const pad = (p0x, p0z, dx, dz, hw, dy, dLen, col) => {
-    const rx = dz, rz = -dx, nxC = hw > 7 ? 4 : 2;
+  const pad = (p0x, p0z, dx, dz, hw, dy, dLen, lanes=0, stop=0) => {
+    const col=[hw / 30, lanes, stop];
+    const nxC = hw > 7 ? 4 : 2;
     for (let iz = 0; iz <= 3; iz++) for (let ix = 0; ix <= nxC; ix++) {
-      const wv = dLen * iz / 3, u = -hw + 2 * hw * ix / nxC, vx = p0x + dx * wv + rx * u, vz = p0z + dz * wv + rz * u;
+      const wv = dLen * iz / 3, u = -hw + 2 * hw * ix / nxC, vx = p0x + dx * wv + dz * u, vz = p0z + dz * wv - dx * u;
       const v = roadB.v(vx, ht(vx, vz) + dy, vz, 0, 1, 0, col, 2, u, wv);
       if (iz && ix) { const a = v - nxC - 2; roadB.q(a, a + 1, v, v - 1); }
     }
-    SM?.zx(p0x, p0z, dx, dz, hw, dy, dLen); // 곡선 연석 귀퉁이에 닿는 횡단보도는 연석까지 늘린다
+    SM?.zx(p0x, p0z, dx, dz, hw, dy, dLen, 4 * (nxC + 1)); // 곡선 연석 귀퉁이에 닿는 횡단보도는 연석까지 늘린다
   };
-  for (let i = 0; i < xw?.length; i += 6) { const [x, z, dx, dz, hw, c] = xw.subarray(i, i + 6); pad(x, z, dx, dz, hw, RY[c] + .022, 3.6, [hw / 30, 0, 0]); }
+  for (let i = 0; i < xw?.length; i += 6) { const [x, z, dx, dz, hw, c] = xw.subarray(i, i + 6); pad(x, z, dx, dz, hw, RY[c] + .022, 3.6); }
   for (const k in node) {
     const [[jx, jz], arms] = node[k], dirs = [];
     if(arms.length<2)continue;
@@ -893,7 +895,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     }
     // A bend alone is not a junction. Each estimated crossing must
     // face a transverse arm. Surveyed mid-block crossings are separate.
-    if(dirs.length<3)continue;
+    if (dirs.length < 3 || SM?.xw?.(jx, jz, dirs, ways, xw, hd, segDist)) continue;
     for (const [dx, dz, len, wi, hw, dir] of dirs) {
       const r = ways[wi]; if (r.w < 6) continue;
       let chW = 0;
@@ -903,7 +905,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       if (dLen < 3.6) continue;
       const p0x = jx + dx * at, p0z = jz + dz * at, pt = t => [p0x + dx * t, p0z + dz * t], m = pt(1.8);
       if (street(...m, .4, wi) || jAt(...m, wi, dx, dz) < .2) continue;
-      pad(p0x, p0z, dx, dz, hw, r.y + .022, dLen, [hw / 30, r.o + (r.lanes || 0), +((!r.o || dir < 0) && dLen >= 6 && jAt(...pt(7.5), wi, dx, dz) >= 4)]);
+      pad(p0x, p0z, dx, dz, hw, r.y + .022, dLen, r.o + (r.lanes || 0), +((!r.o || dir < 0) && dLen >= 6 && jAt(...pt(7.5), wi, dx, dz) >= 4));
     }
   }
 

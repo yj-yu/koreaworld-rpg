@@ -213,6 +213,21 @@
           "date": "2026-12-21",
           "ko": "열차가 오기 전 안전문 앞에서 계속 걸어도 승객이 선로로 넘어가지 않는지 확인해 주셔서 감사합니다.",
           "en": "Thank you for testing that closed platform doors keep passengers safe even while they continue walking."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "PC와 게임 원본의 시민 일과, 장소별 활동과 파일 사용 내역을 함께 확인할 수 있게 해 주셔서 감사합니다.",
+          "en": "Thank you for tracing citizen routines, venue activities and the files they use across the PC and source builds."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "릉라도 물놀이장의 다이빙대에서 수영장으로 내려갈 수 있게 하고, 서오릉 경릉에서는 덕종과 소혜왕후의 서로 다른 능침과 석물 배치를 살려 주셔서 감사합니다.",
+          "en": "Thank you for making the diving platforms at Rungna Water Park accessible and distinguishing the two burial mounds and their stone figures at Gyeongneung in Seooreung."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "서울 시민의 통근 시간 분포를 반영해 같은 직장으로 출근하는 시민도 서로 다른 시간에 집을 나서도록 해 주셔서 감사합니다.",
+          "en": "Thank you for using the distribution of commute times in Seoul to vary when citizens leave home for work."
         }
       ]
     },
@@ -351,6 +366,16 @@
           "date": "2026-12-21",
           "ko": "역사 지붕이 준비될 때까지 기다려 역 주변의 도로와 건물을 실제로 검사하게 해 주셔서 감사합니다.",
           "en": "Thank you for making the road and building audits wait for station canopies before checking the surrounding streets."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "거리 시설물과 충돌 정보를 끊긴 뒤에도 복구하고, 자전거 거치대와 가로등을 배치할 때 같은 지형을 다시 읽지 않도록 개선해 주셔서 감사합니다.",
+          "en": "Thank you for restoring street furniture and collision data after interrupted reads and reusing terrain tiles when placing bicycle racks and streetlights."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "하천 둑과 지면이 교차하는 곳에서도 산책로가 걸을 수 있는 높이에 맞게 이어지도록 고쳐 주셔서 고맙습니다.",
+          "en": "Thank you for keeping riverside paths aligned with the walking surface where the bank crosses the terrain."
         }
       ]
     },
@@ -380,6 +405,11 @@
       "kind": "human",
       "match": ["d73375c57e449d5b", "b1a4f5748e0bfae0"],
       "notes": [
+        {
+          "date": "2026-12-21",
+          "en": "Thank you for restoring seven signed zero coordinates in the landmark catalog, identifying the traffic shadow batch in the transit test and correcting the teleport map notes.",
+          "ko": "랜드마크 목록에서 음의 영 좌표 일곱 개를 복구하고 교통 시험에 차량 그림자 묶음을 반영하고 지도 이동 문서를 고쳐 주셔서 고맙습니다."
+        },
         {
           "date": "2026-12-18",
           "en": "Thank you for reshaping the first play: a three step guide, a daily destination with directions, fast travel or saving from map, search and phone, foldable shortcuts on desktop, phone app folders, and before and after shots for every screen.",

@@ -1,4 +1,4 @@
-// Editable glTF reference for a vehicle or a single crowd pose, down to the
+// Editable glTF reference for a vehicle, crowd pose or street fixture with the
 // same indexed triangles, pivot and dimensions as the fallback used by UE.
 import { Document, NodeIO } from '@gltf-transform/core';
 import { createHash } from 'node:crypto';
@@ -9,7 +9,7 @@ import { inspect } from '../catalog.mjs';
 
 const root = fileURLToPath(new URL('../../../out',import.meta.url));
 const sha = data => createHash('sha256').update(data).digest('hex');
-const idPattern = /^(?:fleet|traffic|crowd|transport)\/[a-zA-Z0-9_-]+$/;
+const idPattern = /^(?:fleet|traffic|crowd|transport|fixtures)\/[a-zA-Z0-9_-]+$/;
 
 export function decodeActor(bytes) {
   const n = bytes.readUInt32LE(4), m = bytes.readUInt32LE(8);
@@ -88,16 +88,38 @@ async function motionSource(id,mesh) {
   return drafts.get(id).glb;
 }
 
+export async function checkFixture(rule,reference,glb,id) {
+  if (rule?.baseSha256!==sha(reference) || ![rule.credit,rule.license].every(v=>typeof v==='string' && v.trim()))
+    throw Error('Missing or stale fixture credit or base checksum');
+  const source=await inspect(reference,id),detail=await inspect(glb,id);
+  if (source.bounds.some((v,i)=>Math.abs(v-detail.bounds[i])>.002))
+    throw Error('Fixture bounds or pivot differ by more than 2 mm');
+  return {sha256:sha(glb),credit:rule.credit,license:rule.license};
+}
+
+async function fixtureKit(group,base,detailed) {
+  const {id}=group;
+  const {lampModel}=await import('./lamps.mjs');
+  const reference=await lampModel(false,id);
+  if (sha(reference)!==base.sourceHash)
+    throw Error('Fixture or paint changed. Stage pc:atlas with the same Chromium installation first');
+  const glb=detailed ? await lampModel(true,id) : reference;
+  const setup={baseSha256:base.sourceHash,credit:base.credit,license:base.license};
+  await inspect(glb,id);
+  writeKit(id,setup,detailed,glb);
+}
+
 async function main() {
   const [, , id, option, ...rest] = process.argv;
-  if (rest.length || (option && option !== '--detail')) throw Error('Expected an actor ID and optionally --detail');
+  if (rest.length || (option && option !== '--detail')) throw Error('Expected a model ID and optionally --detail');
   const pack = join(root,'pc-ue/Unreal');
-  const actors = JSON.parse(readFileSync(join(pack,'World.json'))).groups.filter(g => g.category === 'actor');
+  const actors = JSON.parse(readFileSync(join(pack,'World.json'))).groups.filter(g => g.category === 'actor' || g.id.startsWith('fixtures/'));
   if (!actors.length) throw Error('Stage pc:atlas or pc:unreal:world first');
   if (!id || id === '--list') return console.log(actors.map(a => a.id).join('\n'));
   const group = actors.find(g => g.id === id);
   if (!group || !idPattern.test(id)) throw Error('Unknown model ID');
   const base = group.variants.find(v => v.tier === 'base');
+  if (id.startsWith('fixtures/')) return fixtureKit(group,base,option==='--detail');
   const [part] = base.parts;
   if (base.parts.length !== 1 || !/^SM_[A-Za-z0-9_]+$/.test(part.name)) throw Error('Bad actor model');
   const mesh = readFileSync(join(pack,'Meshes',part.name+'.kwm'));
@@ -107,7 +129,11 @@ async function main() {
   const setup = { baseSha256:part.hash, credit:base.credit, license:base.license };
   if (detailed) setup.motion = 'factory';
   await checkArt(setup,mesh,glb);
-  const folder = join(root,'pc-art',id,part.hash.slice(0,16));
+  writeKit(id,setup,detailed,glb);
+}
+
+function writeKit(id,setup,detailed,glb) {
+  const folder = join(root,'pc-art',id,setup.baseSha256.slice(0,16));
   const dir = detailed ? join(folder,'detail-'+sha(glb).slice(0,16)) : folder;
   mkdirSync(dir,{ recursive:true });
   // Never overwrite an artist's source files.

@@ -91,11 +91,15 @@ export async function atelier() {
       };
       for(const {sl,m} of fittings.pieces) if (sl==='top' || sl==='legs' || sl==='feet') {
         const chart=m.geometry.attributes.uv && model.profile[sl]?.endsWith('-suit-'+sl);
-        m.userData.koopGarment={slot:sl,atlas:chart?await (mask??=atlas()):null};
+        m.userData.koopGarment={slot:sl,id:model.profile[sl],atlas:chart?await (mask??=atlas()):null};
       }
       model.pose=(key,phase)=>{
         const clip=rig.ac[key];
         if (!clip || !(phase>=0 && phase<1)) throw Error('Unknown avatar clip');
+        for (const {sl,m} of fittings.pieces) if (sl==='top') {
+          m.userData.koopGarment.action=key;
+          m.userData.koopGarment.phase=phase;
+        }
         rig.mx.stopAllAction();
         clip.reset().setEffectiveWeight(1).setEffectiveTimeScale(1).play();
         clip.time=phase*clip.getClip().duration;

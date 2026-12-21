@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * fix-dem-seams.mjs, Repair one-cell DEM spikes (data step, runtime JS 0 B).
+ * fix-dem-seams.mjs, Repair isolated DEM spikes (data step, runtime JS 0 B).
  *
  * What it fixes: a 10 m DEM vertex that sits more than 20 m below (or above) BOTH of its neighbours on one axis.
  *   The biggest case is the north-south trench at x = 1940 (lon 127.0000°, 649 vertices at 8.0 m, a nodata fill,
@@ -16,6 +16,8 @@
  *   - Jacobi passes until no vertex is detected (a two-cell trench shows its second cell after the first is filled), at most 10.
  *     A vertex filled in an earlier pass takes the mean of all four neighbours (a saddle, high x neighbours, low z neighbours, would
  *     otherwise flip between the two axis fills forever).
+ *   - A second case spans more than one sample on both axes. Retain mountains, cover and protected
+ *     props, fitting only tiny high patches completely enclosed by a nearly level urban ring.
  * Writes: only the changed int16 heights (and cover bytes) inside every tile file holding that vertex (halo copies included),
  *   so every other byte stays identical. terrain_overview.bin: an overview vertex that coincides with a changed vertex and
  *   held the same old value is set to the new one (others untouched).
@@ -25,6 +27,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { urbanSpikes } from './lib/urban-spikes.mjs';
+import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks');
 const argv = process.argv.slice(2), CHECK = argv.includes('--check'), LIST = argv.includes('--list') ? argv[argv.indexOf('--list') + 1] : null;
@@ -53,6 +57,8 @@ for (const t of tiles) {
 if (mismatch) throw new Error(`${mismatch} halo copies disagree, tiles are not one grid; fix that first`);
 
 // ── detect + fill, Jacobi passes ──
+const locked = new Set(), props = propTerrainVertices(ROOT);
+for (let i = 0; i < props.length; i += 2) locked.add(K(props[i], props[i + 1]));
 const old = new Map(), kinds = {};
 let passes = 0;
 for (; passes < MAXP; passes++) {
@@ -71,6 +77,7 @@ for (; passes < MAXP; passes++) {
     fix.push([k, nh, mc !== c0 && mn >= (kind === 'pit' ? 3 : 2) ? mc : c0, kind + (low ? '-low' : '-high')]);
   }
   if (process.env.DEBUG) console.log('pass', passes, fix.length, JSON.stringify(fix.slice(0, 4).map(([k, nh, nc, kd]) => { const x = Math.floor(k / 65536 + 0.5); return [x, k - x * 65536, H.get(k) / 10, nh / 10, kd]; })));
+  if (!fix.length) fix.push(...urbanSpikes(H, C, K(CELL, 0), K(0, CELL), locked));
   if (!fix.length) break;
   for (const [k, nh, nc, kd] of fix) { if (!old.has(k)) old.set(k, [H.get(k), C.get(k), kd]); H.set(k, nh); C.set(k, nc); }
 }

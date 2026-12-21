@@ -5,6 +5,9 @@
 #include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionTextureSample.h"
+#include "Materials/MaterialExpressionTextureSampleParameter2D.h"
+#include "Materials/MaterialExpressionFresnel.h"
+#include "Materials/MaterialExpressionAdd.h"
 #include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionDepthFade.h"
@@ -213,6 +216,165 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Input(E, TEXT("SnowCover"), Snow);
         return E;
     };
+    if (Style==TEXT("footshade"))
+    {
+        // The station positions these planes under shoes and bench seats.
+        // Match footShadows in public/metro/metro-passengers.js.
+        M->SetShadingModel(MSM_Unlit);
+        Data->EmissiveColor.Connect(0,Base);
+        auto* Shade=Custom(TEXT("Passenger contact"),TEXT(
+            "float2 p=Ribbon*2.-1.;\n"
+            "float2 q=float2(abs(p.x)-.19,p.y);\n"
+            "float shoe=1.-smoothstep(.015,.34,length(q*float2(1.68,1.)));\n"
+            "float shade=1.-smoothstep(.08,1.,length(p));\n"
+            "return .28*shade+.32*shoe;\n"),120);
+        Shade->OutputType=CMOT_Float1;
+        Data->Opacity.Connect(0,Shade);
+        M->PostEditChange();
+        return;
+    }
+    if (Style==TEXT("notice"))
+    {
+        // Runtime data is a bounded RGBA copy of a detached sign face.
+        M->SetShadingModel(MSM_Unlit);
+        auto* Sign=Node<UMaterialExpressionTextureSampleParameter2D>(M,-410,0);
+        Sign->ParameterName=TEXT("StationSign");
+        Sign->Texture=LoadObject<UTexture2D>(nullptr,TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
+        Sign->SamplerType=SAMPLERTYPE_Color;
+        Sign->Coordinates.Connect(0,UV);
+        Sign->UpdateParameterGuid(true,true);
+        Data->OpacityMask.Connect(4,Sign);
+        Data->EmissiveColor.Connect(0,Sign);
+        M->PostEditChange();
+        return;
+    }
+    if (Style==TEXT("lightbox"))
+    {
+        M->SetShadingModel(MSM_Unlit);
+        auto* Brightness=Node<UMaterialExpressionMultiply>(M,-390,0);
+        Brightness->A.Connect(0,Base);
+        Brightness->B.Connect(0,Param(TEXT("LampPower"),1.f,0));
+        Data->EmissiveColor.Connect(0,Brightness);
+        M->PostEditChange();
+        return;
+    }
+    if (Style==TEXT("passage"))
+    {
+        M->SetShadingModel(MSM_Unlit);
+        Data->EmissiveColor.Connect(0,Custom(TEXT("Arched passage"),TEXT(
+            "// section.x is arclength and section.y is measured from the centreline.\n"
+            "float d=Ribbon.x,u=abs(Ribbon.y),h=RoadTag.x;\n"
+            "float2 p=float2(d,u+h);\n"
+            "float2 px=max(fwidth(p),.0002);\n"
+            "float2 pitch=float2(1.35,1.1);\n"
+            "float2 edge=abs(frac(p/pitch+.5)-.5)*pitch;\n"
+            "float2 m=saturate((.021+.5*px-edge)/px)*min(.042/px,1.);\n"
+            "float joint=max(m.x,m.y);\n"
+            "float toLamp=abs(frac(d/6.+.5)-.5)*6.;\n"
+            "float pool=1./(1.+.95*toLamp*toLamp+.28*(h-2.)*(h-2.));\n"
+            "float rail=step(.67,u)*step(u,.77)*step(-.99,h)*step(h,-.95);\n"
+            "float daylight=saturate(RoadTag.y);\n"
+            "float bounce=lerp(.36+1.52*pool,.97,daylight);\n"
+            "return Tint*max(.12,.86-.42*joint)*bounce+rail*.092;\n"),-770));
+        M->PostEditChange();
+        return;
+    }
+    if (Style==TEXT("railpane"))
+    {
+        auto* Grazing=Node<UMaterialExpressionFresnel>(M,-860,180);
+        Grazing->ConstExponent=3.f;
+        Grazing->ConstBaseReflectFraction=0.f;
+        auto* Weight=Node<UMaterialExpressionMultiply>(M,-520,180);
+        Weight->A.Connect(0,Grazing);
+        Weight->ConstB=.34f;
+        auto* AlphaLevel=Node<UMaterialExpressionAdd>(M,-240,180);
+        AlphaLevel->A.Connect(0,Weight);
+        AlphaLevel->ConstB=.26f;
+        Data->BaseColor.Connect(0,Base);
+        Data->Opacity.Connect(0,AlphaLevel);
+        Data->Roughness.Connect(0,Param(TEXT("GlassBlur"),.16f,610));
+        M->PostEditChange();
+        return;
+    }
+    if (Style==TEXT("platform"))
+    {
+        const FString Coating = TEXT(
+            "// Mesh-local metres from the game's finish tag and projection.\n"
+            "float2 p=RoadTag;\n"
+            "float family=round(Ribbon.x);\n"
+            "float2 size=0.;\n"
+            "float width=.003;\n"
+            "float groutTone=.41;\n"
+            "float rough=.62;\n"
+            "float metal=0.;\n"
+            "float base=1.;\n"
+            "float variance=.08;\n"
+            "float fade=1.-smoothstep(.001,.016,length(fwidth(p)));\n"
+            "// Fixed local noise. No camera, clock or floating-world offset in the grain.\n"
+            "float2 j=floor(p*float2(395.,561.));\n"
+            "float3 n=frac(float3(j.xyx)*float3(.1031,.1030,.0973));\n"
+            "n+=dot(n,n.yzx+33.33);\n"
+            "float grain=(frac((n.x+n.y)*n.z)-.5)*fade;\n"
+            "if(family==1.){ size=.62;rough=.34;variance=.22; }\n"
+            "else if(family==2.){ size=float2(.455,.228);rough=.29; }\n"
+            "else if(family==3.){\n"
+            "    metal=.62;rough=.29+.16*grain;\n"
+            "    float streak=sin(p.y*2891.)*sin(p.y*317.)*fade;\n"
+            "    base=1.15+.22*streak;\n"
+            "}\n"
+            "else if(family==4.){ size=float2(2.4,1.7);width=.002;groutTone=.78;rough=.48;variance=.24; }\n"
+            "else if(family==5.){\n"
+            "    float2 repeatUV=p*float2(20.,31.);\n"
+            "    float weave=sin(6.283185*(repeatUV.x+repeatUV.y))*sin(6.283185*(repeatUV.x-repeatUV.y));\n"
+            "    base=1.+.26*weave*(1.-smoothstep(.12,.52,length(fwidth(repeatUV))));\n"
+            "    p.x+=.26;size=float2(.52,4.);width=.018;groutTone=.61;rough=.93;variance=.36;\n"
+            "}\n"
+            "else if(family==6.){ size=float2(.30,.9);width=.006;metal=.16;groutTone=.54;base=1.32; }\n"
+            "else if(family==7.){\n"
+            "    float stud=1.-smoothstep(.009,.015,length((frac(p/.06+.5)-.5)*.06));\n"
+            "    float relief=stud*(1.-smoothstep(.01,.05,length(fwidth(p))));\n"
+            "    base=.89+.20*relief;rough=.75-.36*relief;\n"
+            "}\n"
+            "else if(family==8.){rough=.29;base=.63+.37*smoothstep(0.,.36,Ribbon.y);}\n"
+            "else if(family==10.||family==11.){\n"
+            "    size=family==11.?float2(.1,.1):float2(.216,.096);\n"
+            "    width=.0044;groutTone=.16;rough=.235;variance=.15;\n"
+            "    base=.63+.37*smoothstep(0.,.48,Ribbon.y);\n"
+            "}\n"
+            "else if(family==12.){\n"
+            "    size=float2(1.,.82);p.x=.5;rough=.43;variance=.35;\n"
+            "    base=.74+.30*smoothstep(.38,.72,Ribbon.y);\n"
+            "}\n"
+            "else if(family==13.){size=float2(.603,8.41);width=.004;base=1.16;rough=.52;groutTone=.52;}\n"
+            "else if(family>=15. && family<=17.){\n"
+            "    size=family==17.?float2(.163,.163):(family==16.?float2(.57,.79):float2(.095,.106));\n"
+            "    width=family==16.?.003:.0036;groutTone=.27;rough=.25;\n"
+            "}\n"
+            "else if(family>=18.){\n"
+            "    size=family>=19.?float2(2.4,.142):float2(1.2,.6);\n"
+            "    width=family>=19.?.011:.004;rough=.47;groutTone=.39;\n"
+            "}\n"
+            "float2 pitch=max(size,.001);\n"
+            "float2 px=max(fwidth(p),.0002);\n"
+            "float2 edge=abs(frac(p/pitch+.5)-.5)*pitch;\n"
+            "float2 mark=saturate((width+.5*px-edge)/px)*min(2.*width/px,1.);\n"
+            "float joint=size.x>0.?max(mark.x,mark.y):0.;\n"
+            "float2 cell=floor(p/pitch);\n"
+            "float3 salt=frac(float3(cell.xyx)*float3(.1031,.1030,.0973));\n"
+            "salt+=dot(salt,salt.yzx+33.33);\n"
+            "float speckle=(frac((salt.x+salt.y)*salt.z)-.5)*(1.-smoothstep(.2,1.1,length(px/pitch)));\n"
+            "float variation=(family==1.||family==2.||family==10.||family==11.||family==17.)?.14:0.;\n"
+            "float light=base*(1.+grain*variance+variation*speckle)*lerp(1.,groutTone,joint);\n");
+        Data->BaseColor.Connect(0,Custom(TEXT("Station finish"),Coating + TEXT("return Tint*light;"),-830));
+        auto* Finish=Custom(TEXT("Station roughness"),Coating + TEXT("return saturate(rough+.39*joint+.083*grain);"),-290);
+        Finish->OutputType=CMOT_Float1;
+        auto* Metal=Custom(TEXT("Station metal"),Coating + TEXT("return metal;"),220);
+        Metal->OutputType=CMOT_Float1;
+        Data->Roughness.Connect(0,Finish);
+        Data->Metallic.Connect(0,Metal);
+        M->PostEditChange();
+        return;
+    }
     const FString Soil = TEXT(
         "// Tileable snow and damp patches. Derive the pixel footprint before\n"
         "// wrapping. Fixed integer periods keep the field continuous on recenter.\n"

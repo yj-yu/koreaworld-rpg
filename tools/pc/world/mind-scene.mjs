@@ -28,10 +28,10 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar) {
       if (hour<23.75) {
         const soon=calendar.planAt(person,hour+.25);
         if (soon && soon[2]!==now[2]) {
-          if (calendar.isMealActivity(soon[2])) return 'meal';
+          if (calendar.isMealActivity?.(soon[2])) return 'meal';
           if (soon[2]==='work_focus') return school(n)?'class':'shift';
           if (soon[2]==='commute_transit') return 'leave';
-          if (soon[2]==='home_rest') return 'rest';
+          if (soon[2]==='home_rest' && now[3]!=='home') return 'rest';
         }
       }
       const {ene,hun,soc,fun}=calendar.dailyNeeds(person,hour);
@@ -39,7 +39,7 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar) {
       // describe a missed meal while the person is already eating.
       const low=Math.min(ene,hun,soc,fun);
       if (!Number.isFinite(low) || low>=.32) return;
-      if (low===hun && !calendar.isMealActivity(now[2])) return 'hungry';
+      if (low===hun && calendar.isMealActivity?.(now[2])===false) return 'hungry';
       if (low===ene && now[2]!=='cafe_break') return 'tired';
       if (low===soc && now[2]!=='social_chat') return 'talk';
       if (low===fun && now[2]!=='park_leisure') return 'break';

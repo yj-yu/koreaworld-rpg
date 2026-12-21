@@ -9,6 +9,7 @@ import { FARM_MONTH } from '../traffic-ext/farm-vehicles.js';
 import { lunarPhase, suneungNow } from '../lib/kr-holidays.js';
 import { hashString } from './core.js';
 import { commuteMode, modeCommute } from './commute-time.js';
+import { commuteKm, walkCommute } from './commute-time.js';
 import { suneungPlan } from './suneung-plan.js';
 const u01 = (s, k) => (hashString(s + ':' + k) % 10007) / 10007;
 const r5 = h => Math.round(h * 12) / 12; // 5분 단위
@@ -36,9 +37,12 @@ const DINNER = [18, 22]; // 집 저녁 행을 넣는 시간대: 18시부터, 22�
 // schedule and home before applying the resident's individual time shift.
 export function attachRoutine(c,rt) {
   // 서울도 출퇴근 수단(2025 센서스 표 27)을 고른다. 차와 걷기는 정류장에 서지 않는다.
-  c.commute = commuteMode('서울', ((hashString('cm' + c.uuid) >>> 0) % 997) / 997);
+  // 걷기는 집과 일터 사이 거리로 정한다(가까운 사람만 걷는다, commute-time.js WALK_MAX).
+  c.commute = commuteMode('서울', ((hashString('cm' + c.uuid) >>> 0) % 997) / 997, commuteKm(rt.homes?.[c.uuid] || c.anchors?.home, c.anchors?.work));
   c.planW = c.plan = modeCommute(varyDay(rt.plans?.[c.uuid], c), c.commute);
   c.planR = modeCommute(rt.plansRest?.[c.uuid], c.commute);
+  // 걷는 사람은 걷는 시간만큼 일찍 나서고 늦게 닿는다 (commute-time.js walkCommute).
+  if (c.commute === 'walk') { const km = commuteKm(rt.homes?.[c.uuid] || c.anchors?.home, c.anchors?.work); c.planW = c.plan = walkCommute(c.planW, km); c.planR = walkCommute(c.planR, km); }
   if (rt.homes?.[c.uuid]) Object.assign(c.anchors.home,rt.homes[c.uuid]);
   // 산행은 이 시민에게 배정한 실제 봉우리를 향한다 (bake-npc-routines.mjs).
   if (rt.hikes?.[c.uuid]) c.anchors.hike = rt.hikes[c.uuid];

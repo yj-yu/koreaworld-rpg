@@ -196,17 +196,64 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
 
   // 자료 받기: src/props/rooftop-props.js 가 넘긴 J(같은 주소의 fetch), 그 밖(chunks/bake-tiles.json)은 그대로 fetch
   const fetchJ = (u, options) => (J[u] ? J[u](options) : fetch(u, options));
-  const getJ = async (url, apply) => {
+  // A successful catalogue does not guarantee that all the models and
+  // placement lists arrived. Retry only missing inputs, never replay a
+  // callback that already added scene objects or collision sources.
+  const loading = new Set(), retries = new Set();
+  let retryPartsAt = Infinity, streetsChanged = false, detailsChanged = false;
+  async function loadPart(url, read, publish, delay = 0) {
+    const request = new AbortController();
+    loading.add(request);
+    const timer = setTimeout(() => request.abort(), 15000);
+    let value;
     try {
-      const response = await fetchJ(url);
-      if (response.ok && !disposed) {
-        const rows = await response.json();
-        if (!disposed && Array.isArray(rows)) rows.forEach(apply);
-      }
+      value = await read(url, { signal: request.signal });
     } catch (error) {
-      if (!disposed) console.warn('[rooftop props] optional data load failed', url, error);
+      const status = error?.status;
+      if (disposed || (status && status < 500 && status !== 408 && status !== 429)) return;
+      if (!delay) console.warn('[rooftop props] asset load failed', url, error);
+      delay = Mmin(60000, (delay || 1500) * 2);
+      const at = performance.now() + delay;
+      retries.add({ url, read, publish, delay, at });
+      retryPartsAt = Mmin(retryPartsAt, at);
+      return;
+    } finally {
+      clearTimeout(timer);
+      loading.delete(request);
     }
-  };
+    try {
+      publish(value, delay);
+      if (delay && !disposed) refreshBy = Mmin(refreshBy, performance.now() + 80);
+    } catch (error) {
+      if (!disposed) console.warn('[rooftop props] asset setup failed', url, error);
+    }
+  }
+  function retryParts(now) {
+    if (!ready || now < retryPartsAt || loading.size >= 4) return;
+    retryPartsAt = Infinity;
+    for (const job of retries) {
+      if (now < job.at || loading.size >= 4) {
+        retryPartsAt = Mmin(retryPartsAt, job.at);
+        continue;
+      }
+      retries.delete(job);
+      loadPart(job.url, job.read, job.publish, job.delay);
+    }
+  }
+  async function readList(url, options) {
+    const r = await fetchJ(url, options);
+    if (!r.ok) throw Object.assign(Error('HTTP ' + r.status), { status: r.status });
+    return r.json();
+  }
+  const getJ = (url, apply) => loadPart(url, readList, rows => {
+    if (disposed || !Array.isArray(rows)) return;
+    const start = streams.length;
+    rows.forEach(apply);
+    for (let j = start; j < streams.length; j++) {
+      const [i,x,z,yaw,o] = streams[j];
+      if (bench(i)) seats.push([i,x,null,z,yaw,o]);
+    }
+  });
   // 명동8길 매대는 이미 거리 GLB 안에 있다. v의 월드 [x,z,yaw]를 기존 노점과
   // 같은 행렬 형식으로만 공유하고 그리기 목록이나 충돌체에는 두 번 넣지 않는다.
   let stallSource;
@@ -355,7 +402,8 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
   }
   function updateTiles(p) {
     const now = performance.now();
-    if (refreshBy < Infinity && (!pending.size || now >= refreshBy)) {
+    retryParts(now);
+    if (refreshBy < Infinity && ((!pending.size && !loading.size) || now >= refreshBy)) {
       refreshBy = Infinity;
       nearDEM = NaN;
       dtSum = 9;
@@ -412,7 +460,7 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
     meshes.length = meta.files.length;
     meshes.fill(null);
     await Promise.all([
-      ...meta.files.map((f, i) => loadGlbGeometries(assetUrl(`models/${f}.glb`)).then(l => {
+      ...meta.files.map((f, i) => loadPart(assetUrl(`models/${f}.glb`), loadGlbGeometries, (l, recovered) => {
         const [g, ...unused] = Object.values(l);
         unused.forEach(geometry => geometry.dispose());
         if (!g) return;
@@ -425,13 +473,16 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
         im.onBeforeRender = checkView;
         im.onAfterRender = restoreCount;
         scene.add(meshes[i] = im);
-      }, () => {})),
+        if (recovered) {
+          if (i < 43) streetsChanged = true;
+          else detailsChanged = true;
+        }
+      })),
       requestTile(null),
       getJ('data/seoul-streams.json', k => [k.s, k.l].forEach((a, gi) => a.forEach(([la, lo, y]) => streams.push([38 + gi, toX(lo), toZ(la), y])))),
       getJ('data/seoul-markets.json', market),
       getJ('data/seoul-community-props.json', k => meta.ck?.forEach((c, gi) => k[c]?.forEach(([la, lo, y, o = 0]) => streams.push([43 + gi, toX(lo), toZ(la), y, o])))),
     ]);
-    for (const [i,x,z,yaw,o] of streams) if (bench(i)) seats.push([i,x,null,z,yaw,o]);
     ready = !disposed; lastC = -1;
   }
   const readyPromise = initialize();
@@ -615,6 +666,8 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
     yield 1;
     // Allocate only on the first visit to a supported site. Prepare the
     // geometry before publishing the next positions and collision grid.
+    if (streetsChanged) { streets?.dispose(); streets = undefined; streetsChanged = false; }
+    if (detailsChanged) { detail?.dispose(); detail = undefined; detailsChanged = false; }
     if (streets === undefined && S.some(row => row[0] < 43)) {
       streets = tex && renderer?.extensions?.has('WEBGL_multi_draw')
         ? detailPage(scene, bm(), meshes, 0, 43, 2048, 'seoul-street-furniture') : null;
@@ -657,7 +710,7 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
 
   return {
     readyPromise,
-    get busy() { return !!catalogRequest + pending.size + (ready && lastC < 0 && !isLowSpec?.()) + !!gen + !!twN.busy; }, // 타일과 배치, 표지판 작업까지 대기
+    get busy() { return !!catalogRequest + loading.size + pending.size + (ready && lastC < 0 && !isLowSpec?.()) + !!gen + !!twN.busy; }, // 타일과 배치, 표지판 작업까지 대기
     update(dt, p, tod) {
       if (disposed || !p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
       const sdt = Number.isFinite(dt) && dt > 0 ? Mmin(dt, .25) : 0;
@@ -705,6 +758,8 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
     dispose() {
       if (disposed) return;
       disposed = 1; ready = 0; gen = null;
+      for (const request of loading) request.abort();
+      loading.clear(); retries.clear();
       catalogRequest?.abort();
       catalogRequest = null;
       for (const [key, request] of pending) cancel(key, request);

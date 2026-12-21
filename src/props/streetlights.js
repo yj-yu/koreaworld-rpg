@@ -48,13 +48,18 @@ export function makePoolMat(uGlow, rgb, fragBody) {
 }
 
 // tee: 팔,등기구,LED(기둥 축에서 벗어난 부재)를 반대쪽에도 달아 양쪽으로 비추는 T 자형. 같은 부재 정의(traffic-meta.json)에서 파생한다.
-function buildPoleGeometry(tee) {
-  if (!TM.poleParts) return new THREE.BoxGeometry(1, 1, 1);
-  const C = TM.polePal, arm = q => q[5] ? q.map((v, i) => i === 5 || (i === 1 && Mabs(q[1] - 2 * q[5]) < 1e-6) ? v * TEE_ARM : v) : q; // 팔(폭 = 2 × 중심 거리)과 그 끝 부재를 안쪽으로 당긴다
-  const src = tee ? [...TM.poleParts.map(arm), ...TM.poleParts.filter(q => q[5]).map(q => arm(q).map((v, i) => i === 5 ? -v : v))] : TM.poleParts;
+export function lampParts(meta, tee) {
+  const arm = q => q[5] ? q.map((v, i) => i === 5 || (i === 1 && Mabs(q[1] - 2 * q[5]) < 1e-6) ? v * TEE_ARM : v) : q; // 팔(폭 = 2 × 중심 거리)과 그 끝 부재를 안쪽으로 당긴다
+  const src = tee ? [...meta.poleParts.map(arm), ...meta.poleParts.filter(q => q[5]).map(q => arm(q).map((v, i) => i === 5 ? -v : v))] : meta.poleParts;
   // Estimated shoe, clamp rings, six anchors and service hatch. These
   // off-axis parts stay on the foot even when the lamp arms are mirrored.
-  const parts = src.concat(TM.poleFoot || []).map(([cyl, a, b, c, d, x, y, z, ci]) =>
+  return src.concat(meta.poleFoot || []);
+}
+
+function buildPoleGeometry(tee) {
+  if (!TM.poleParts) return new THREE.BoxGeometry(1, 1, 1);
+  const C = TM.polePal;
+  const parts = lampParts(TM, tee).map(([cyl, a, b, c, d, x, y, z, ci]) =>
     colorPart(cyl ? new THREE.CylinderGeometry(a, b, c, d) : new THREE.BoxGeometry(a, b, c), x, y, z, C[ci]));
   const merged = mergeGeometries(parts, false);
   parts.forEach(g => g.dispose());

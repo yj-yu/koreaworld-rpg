@@ -8,9 +8,18 @@ import { parseArgs } from 'node:util';
 import { collection } from '../../../public/avatar/collection.js';
 import { atelier } from './atelier.mjs';
 import { fitPortrait,checkSculpt } from './portrait.mjs';
-import { neckline } from './collar.mjs';
+import { neckline,finishCollar } from './collar.mjs';
+import { fitHood } from './hood.mjs';
 import { fabric } from './fabric.mjs';
 import { channels,expression } from './expression.mjs';
+
+// Use the same attachment and base normal for the preview, expression
+// deltas and head-local packets. Reconstruct only the moving garment.
+export function headBound(mesh,head) {
+  if (!head || mesh.isSkinnedMesh) return false;
+  for(let o=mesh;o;o=o.parent) if(o===head) return true;
+  return false;
+}
 
 export function sections(root,level='shared') {
   const layers=[],anchor=root.getObjectByName('portrait');
@@ -42,16 +51,28 @@ export function sections(root,level='shared') {
       const rough=material.roughness??(/hair/i.test(name)?.47:/skin/i.test(name)?.56:.79);
       const layer=fabric({name,mesh,index,vertices,colours,rough,metal:material.metalness??0},level);
       if (anchor && mesh.userData.koopGarment?.slot==='top' && /^skin/i.test(name)) layer.collar=anchor;
+      if (headBound(mesh,anchor?.parent)) layer.rigid=true;
       layers.push(layer);
     }
   });
+  finishCollar(layers,anchor,level);
+  for (const layer of layers) fitHood(layer,anchor,level);
   return layers;
 }
 
 export function normals(layer,g) {
+  const {mesh,vertices}=layer;
+  const source=mesh.geometry.attributes.normal;
+  if (layer.rigid && source) {
+    const normal=new Matrix3().getNormalMatrix(mesh.matrixWorld);
+    const result=new Float32Array(vertices.length*3),v=new Vector3();
+    for (let i=0;i<vertices.length;i++)
+      v.fromBufferAttribute(source,vertices[i]).applyNormalMatrix(normal).toArray(result,3*i);
+    g.setAttribute('normal',new Float32BufferAttribute(result,3));
+    return;
+  }
   g.computeVertexNormals();
   if (layer.collar) neckline(g,layer.collar);
-  else if (layer.name==='skin' && layer.mesh.parent?.name==='portrait') neckline(g,layer.mesh.parent);
 }
 
 export function sample(layer) {

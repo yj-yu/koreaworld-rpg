@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { placementCells, propTerrain, roadSurface } from './lib/prop-surface.mjs';
 import { pathToFileURL } from 'node:url';
 import { bakeSlot, FILES, heightAt } from './bake-props.mjs';
 
@@ -19,7 +20,7 @@ const ROOT = path.resolve(import.meta.dirname, '..'), P = f => pathToFileURL(pat
 const CD = path.join(ROOT, 'public/chunks'), man = JSON.parse(fs.readFileSync(path.join(CD, 'manifest.json'), 'utf8'));
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const J = f => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data', f), 'utf8'));
-const { decodeTerrainOverview, decodeTerrainTile, TERRAIN_TILE_SIZE } = await import(P('src/chunk-format.js'));
+const { decodeTerrainOverview } = await import(P('src/chunk-format.js'));
 const { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } = await import(P('src/districts.js'));
 await import(P('scripts/lib/world-static.mjs'));
 
@@ -29,32 +30,9 @@ const { nearBuilder } = await import(P('scripts/lib/near-builder.mjs'));
 const buildNear = await nearBuilder(man.grid, OV);
 const demF = (tx, tz) => { const t = path.join(ROOT, 'public', man.terrain.template.replace('{tx}', tx).replace('{tz}', tz)); return fs.existsSync(t) ? ab(t) : null; };
 const { ChunkCollider, pointInPoly } = await import(P('src/streamer.js'));
-const coll = new ChunkCollider(), segs = [], ways = new Map(), done = new Set();
+const coll = new ChunkCollider(), segs = placementCells(150), ways = new Map(), done = new Set();
 // 렌더된 지면: 워커 Near road 버퍼(차도,보도 리본,연석)의 윗면 삼각형(|ny| > 0.7) 최고 y, 4m 격자. 없으면 DEM heightAt(지형 메시)
-const SG = new Map();
-const indexSurf = r => {
-  if (!r?.pos) return;
-  const { pos, idx } = r;
-  for (let t = 0; t < idx.length; t += 3) {
-    const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3], T = [a, b, c].flatMap(o => [pos[o], pos[o + 1], pos[o + 2]]);
-    const ux = T[3] - T[0], uy = T[4] - T[1], uz = T[5] - T[2], vx = T[6] - T[0], vy = T[7] - T[1], vz = T[8] - T[2], ny = uz * vx - ux * vz;
-    if (!(Math.abs(ny) > .7 * Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx))) continue;
-    for (let i = Math.floor(Math.min(T[0], T[3], T[6]) / 4); i <= Math.floor(Math.max(T[0], T[3], T[6]) / 4); i++)
-      for (let j = Math.floor(Math.min(T[2], T[5], T[8]) / 4); j <= Math.floor(Math.max(T[2], T[5], T[8]) / 4); j++) (SG.get(i + ',' + j) || SG.set(i + ',' + j, []).get(i + ',' + j)).push(T);
-  }
-};
-const surfAt = (x, z) => {
-  let y = null;
-  for (const t of SG.get(Math.floor(x / 4) + ',' + Math.floor(z / 4)) || []) {
-    const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]);
-    if (!d) continue;
-    const l1 = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d, l2 = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d, l3 = 1 - l1 - l2;
-    if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
-    const v = l1 * t[1] + l2 * t[4] + l3 * t[7];
-    if (y == null || v > y) y = v;
-  }
-  return y ?? heightAt(x, z);
-};
+const surfAt = (x, z) => surface.at(x, z) ?? heightAt(x, z);
 // 발판 여러 점의 렌더 지면 중 최고(어느 점도 묻히지 않게), 점끼리 0.15m 넘게 다르면(연석,경사에 걸침) null → 다음 후보 자리로
 const groundOf = pts => { const h = pts.map(([x, z]) => surfAt(x, z)), hi = Math.max(...h); return hi - Math.min(...h) > .15 ? null : hi; };
 const need = async (x, z, r) => {
@@ -65,22 +43,16 @@ const need = async (x, z, r) => {
     if (!fs.existsSync(f)) continue;
     const last = await buildNear(k, ab(f), demF(Math.floor(tx / 2), Math.floor(tz / 2)));
     coll.setChunk(k, last.coll || []);
-    indexSurf(last.road);
+    surface.add(last.road);
     ways.set(k, last.roadSegs || []);
-    for (const w of last.roadSegs || []) if (w.c <= 5 && w.pts) for (let i = 0; i + 1 < w.pts.length; i++) segs.push({ c: w.c, w: w.w, ax: w.pts[i][0], az: w.pts[i][1], bx: w.pts[i + 1][0], bz: w.pts[i + 1][1] });
+    for (const w of last.roadSegs || []) if (w.c <= 5 && w.pts) for (let i = 0; i + 1 < w.pts.length; i++) {
+      const [ax, az] = w.pts[i], [bx, bz] = w.pts[i + 1];
+      segs.add({ c: w.c, w: w.w, ax, az, bx, bz }, ax, az, bx, bz);
+    }
   }
 };
 
-// 런타임 streamer.coverAt과 같은 식(1km 타일 cover, 없으면 개요)
-const tiles = new Map();
-const coverAt = (x, z) => {
-  const tx = Math.floor(x / TERRAIN_TILE_SIZE), tz = Math.floor(z / TERRAIN_TILE_SIZE), k = tx + ',' + tz;
-  if (!tiles.has(k)) { const b = demF(tx, tz); tiles.set(k, b ? decodeTerrainTile(b) : null); }
-  const t = tiles.get(k);
-  if (t) { const i = Math.round((x - t.x0) / t.cell), j = Math.round((z - t.z0) / t.cell); if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.cover[j * t.n + i]; }
-  const i = Math.round((x - OV.x0) / OV.cell), j = Math.round((z - OV.z0) / OV.cell);
-  return i < 0 || j < 0 || i >= OV.nx || j >= OV.nz ? 0 : OV.cover[j * OV.nx + i];
-};
+const { hasTerrainAt, coverAt } = propTerrain(OV, demF);
 
 // ── 옛 런타임과 같은 상수,도우미(src/props/rooftop-props.js 33b26076) ──
 const SLIDE = [14, -14, 22, -22, 32, -32, 44, -44, 56, -56, 6, -6];
@@ -98,7 +70,7 @@ const rd = (x, z, s) => segD(x, z, s.ax, s.az, s.bx, s.bz) - s.w * .5;
 const blk = (x, z, r = 8) => lms.some(l => inHeroLandmarkExclusion(l, x, z, r)) || zones.some(p => pointInPoly(x, z, p));
 const clearR = (x, z, pad) => {
   if (inR(x, z) || coverAt(x, z) == 3) return 0;
-  for (const s of segs) {
+  for (const s of segs.at(x, z, 90)) {
     if (Math.abs((s.ax + s.bx) * .5 - x) > 90 || Math.abs((s.az + s.bz) * .5 - z) > 90) continue;
     if (rd(x, z, s) < pad) return 0;
   }
@@ -129,6 +101,10 @@ const realB = [];
 for (let i = 0; i < (tp?.count || 0); i++) if (tp.kinds[i] === TRANSIT_KIND.BIKE) realB.push([tp.xs[i], tp.zs[i], 2]);
 const bAnc = realB.length ? realB : [...stations.map(s => [toX(s.lon), toZ(s.lat), 0]), ...J('ddareungi-parks.json').map(([la, lo]) => [toX(lo), toZ(la), 1])];
 const SNAP_REAL = 30; // 실측 대여소는 점에서 30 m 안 보도에만 둔다
+// A rotated foot extends at most hypot(2.55, 1.02) m from the centre.
+// Only measured anchors have a hard snap limit. Legacy park and station
+// estimates still see every road surface.
+const surface = realB.length ? roadSurface(realB, SNAP_REAL + 3) : roadSurface();
 
 // 옛 런타임 avoid(9.5m): 버스 정류장(bus-stops) + 지하철 지상 출구(seoul-metro-network InstancedMesh들) 중 플레이어 400m 안
 const AVOID = !process.argv.includes('--no-avoid');
@@ -140,9 +116,8 @@ const { placeStreetlights, createStreetlightPlacementScratch } = await import(P(
 const { createPropBlocker } = await import(P('src/props/streetlights.js'));
 const { buildRoadGraph } = await import(P('src/traffic/index.js'));
 const { fuseBusStops } = await import(P('public/traffic-ext/regional.js'));
-const hasT = (x, z) => !!demF(Math.floor(x / TERRAIN_TILE_SIZE), Math.floor(z / TERRAIN_TILE_SIZE)) || (x >= OV.x0 && z >= OV.z0 && x <= OV.x0 + (OV.nx - 1) * OV.cell && z <= OV.z0 + (OV.nz - 1) * OV.cell);
 const waysAround = (x, z, r) => { const out = []; for (let tx = Math.floor((x - r) / 500); tx <= Math.floor((x + r) / 500); tx++) for (let tz = Math.floor((z - r) / 500); tz <= Math.floor((z + r) / 500); tz++) out.push(...(ways.get(tx + ',' + tz) || [])); return out; };
-const stub = { roadSegsAround: (x, z, r, mc = 9) => segs.filter(s => s.c <= mc && Math.min(Math.hypot(s.ax - x, s.az - z), Math.hypot(s.bx - x, s.bz - z)) < r + 60), collider: coll, isChunkLoaded: () => true, hasTerrainAt: hasT, roadWaysAround: waysAround };
+const stub = { roadSegsAround: (x, z, r, mc = 9) => segs.at(x, z, r + 60).filter(s => s.c <= mc && Math.min(Math.hypot(s.ax - x, s.az - z), Math.hypot(s.bx - x, s.bz - z)) < r + 60), collider: coll, isChunkLoaded: () => true, hasTerrainAt, roadWaysAround: waysAround };
 let metro = [], busAnch = [], isBlocked, lampScratch;
 if (AVOID) {
   for (const s of stations) await need(toX(s.lon), toZ(s.lat), 200);
@@ -169,13 +144,13 @@ const avoidAt = async (px, pz) => {
 };
 
 // 따릉이 대여소 (지하철역 출구 + 공원 진입로 보도 스냅)
-const bikes = [];
+const bikes = placementCells(36);
 for (const [ax, az, isPark] of bAnc) {
   const real = isPark === 2;
-  if (!far(bikes, ax, az, real ? 24 : 36)) continue;
+  if (!far(bikes.at(ax, az, 36), ax, az, real ? 24 : 36)) continue;
   await need(ax, az, 200);
   const avoid = await avoidAt(ax, az);
-  const near = segs.filter(s => s.c <= 4 && s.w >= 6).map(s => [segD(ax, az, s.ax, s.az, s.bx, s.bz), s]).filter(e => e[0] < (real ? SNAP_REAL : 95)).sort((a, b) => a[0] - b[0]);
+  const near = segs.at(ax, az, real ? SNAP_REAL : 95).filter(s => s.c <= 4 && s.w >= 6).map(s => [segD(ax, az, s.ax, s.az, s.bx, s.bz), s]).filter(e => e[0] < (real ? SNAP_REAL : 95)).sort((a, b) => a[0] - b[0]);
   let ok = 0;
   for (let ni = 0; ni < Math.min(14, near.length) && !ok; ni++) {
     const s = near[ni][1], dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz);
@@ -186,11 +161,13 @@ for (const [ax, az, isPark] of bAnc) {
       for (const ex of [1.85, 2.35, 1.45, 2.95]) {
         for (const al of SLIDE) {
           const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
-          if (!far(avoid, cx, cz, 9.5) || !far(bikes, cx, cz, real ? 24 : 36) || (real && d2(cx, cz, ax, az) > SNAP_REAL * SNAP_REAL)) continue;
-          const y0 = spanH(bikePts(cx, cz, tx, tz, nx, nz), .32, .45);
-          const gy = y0 != null && groundOf(bikePts(cx, cz, tx, tz, nx, nz));
+          if (real && d2(cx, cz, ax, az) > SNAP_REAL * SNAP_REAL) continue;
+          if (!far(avoid, cx, cz, 9.5) || !far(bikes.at(cx, cz, 36), cx, cz, real ? 24 : 36)) continue;
+          const feet = bikePts(cx, cz, tx, tz, nx, nz);
+          const y0 = spanH(feet, .32, .45);
+          const gy = y0 != null && groundOf(feet);
           if (gy != null && gy !== false) { row(13, cx, gy, cz, Math.atan2(-nx, -nz)); // 옛 y0 + SW_Y(차로 등급별 보도 높이 0.46~0.5, 실제 보도 윗면보다 약 0.25m 높고, 보도 없는 곳도 들어 올려 56개 중 51개가 0.15m 넘게 뜸)
-            bikes.push([cx, cz]); ok = 1; break; }
+            bikes.add([cx, cz], cx, cz); ok = 1; break; }
         }
         if (ok) break;
       }
@@ -200,7 +177,7 @@ for (const [ax, az, isPark] of bAnc) {
   if (!ok && isPark === 1) for (let r = 0; r <= 32 && !ok; r += 8) for (let k = 0; k < (r ? 8 : 1); k++) {
     const a = k * .7854, cx = ax + Math.cos(a) * r, cz = az + Math.sin(a) * r, y0 = spanH(bikePts(cx, cz, 1, 0, 0, -1), .32, .45);
     const gy = y0 != null && far(avoid, cx, cz, 9.5) && groundOf(bikePts(cx, cz, 1, 0, 0, -1));
-    if (gy != null && gy !== false) { row(13, cx, gy, cz, 0); bikes.push([cx, cz]); ok = 1; break; }
+    if (gy != null && gy !== false) { row(13, cx, gy, cz, 0); bikes.add([cx, cz], cx, cz); ok = 1; break; }
   }
 }
 

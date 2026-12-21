@@ -32,9 +32,12 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
       if (lp) api.update(lp[0], lp[1]);
     }, () => {}).finally(() => pending--);
   };
-  const refresh = () => {
+  const refresh = (x, z) => {
     const view = scene.userData.busLabelView;
-    if (view) { t0 = -Infinity; api.update(view.x, view.z); }
+    if (view) { x = view.x; z = view.z; }
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    t0 = -Infinity;
+    api.update(x, z);
   };
   api = {
     get busy() { return pending > 0; },
@@ -73,7 +76,12 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
         track(fetch(new URL(`busb/b_${k}.json`, document.baseURI)), o => { TT.set(k, o); Object.assign(T, o); });
       }
       for (const [k, o] of TT) if (!want.has(k) && o) { TT.delete(k); for (const c in o) delete T[c]; }
-      const k = ids.map(i => Math.round(e[i * 16 + 12]) + ':' + Math.round(e[i * 16 + 14])).join(',') + '/' + poles.join(',');
+      // A stop name sits millimetres from the fascia. Include the exact
+      // translation and yaw used by W and N, even within a single metre.
+      const k = ids.map(i => {
+        const j = i * 16;
+        return [e[j + 12], e[j + 13], e[j + 14], e[j], e[j + 2]].join(':');
+      }).join(',') + '/' + poles.join(',');
       if (k == key) return;
       key = k; clear();
       const P = [], U = [], I = [], C = [];

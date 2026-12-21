@@ -6,6 +6,10 @@
 // changes only a shader. The revision comes from KOOPWorld.Build.cs.
 namespace KoopSurfaces
 {
+// Indexed only by validated KoopScene::Kind values.
+inline constexpr const TCHAR* SceneStyles[] = {
+    TEXT("platform"), TEXT("railpane"), TEXT("lightbox"), TEXT("notice"), TEXT("passage"), TEXT("footshade")
+};
 inline constexpr const TCHAR* Styles[] = {
     TEXT("terrain"), TEXT("water"), TEXT("road"),
     TEXT("wall"), TEXT("glass"), TEXT("shop")

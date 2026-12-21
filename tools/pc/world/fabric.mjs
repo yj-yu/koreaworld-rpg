@@ -118,5 +118,8 @@ export function fabric(layer,level) {
     }
     return next;
   }
-  return {...common,index,smooth};
+  const border=slot==='top'?Array.from(edges.values()).filter(e=>e.copies===1).map(({a,b,middle})=>({
+    a,b,middle,ka:seamKey(attr,ids[a]),kb:seamKey(attr,ids[b])
+  })):undefined;
+  return {...common,index,smooth,border};
 }

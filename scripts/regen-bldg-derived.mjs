@@ -5,7 +5,7 @@
  *   When another loop rebuilds chunks or terrain, the playground table hash and the bake rows go stale.
  *
  * Dependency graph (DEPS, read from each script's inputs; "A: B" = A reads what B writes):
- *   fix-dem-seams        terrain tiles + overview → same files (one-cell spike vertices only, [A5cw]), first: every step below reads terrain
+ *   fix-dem-seams        terrain tiles + overview → same files (isolated spikes and small enclosed urban peaks), first: every step below reads terrain
  *   build-hangang-pools  terrain tiles + chunk buildings → same files (Han outdoor pools at park deck height, fake boxes over pools hidden) + hangang-pools.json : fix-dem-seams
  *   raise-han-levee      terrain tiles + overview + chunk roads,buildings + data/hangang/han-levee.json → same files (Han expressways on a levee, ramps, turfed slopes) : build-hangang-pools
  *   smooth-stream-banks  terrain tiles + overview + chunk roads,buildings → same files (stream bank profile beside cover 3, idempotent) : fix-dem-seams

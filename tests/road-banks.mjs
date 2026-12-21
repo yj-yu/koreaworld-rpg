@@ -24,9 +24,15 @@ const sites=[
   [-29,-5,9,-14122,-2232,17],[-11,5,1,-5025,2585,22],
   [-6,-7,150,-2796,-3359,15],[-3,-8,27,-1355,-3794,16],[0,20,56,412,10008,22]
 ];
+const cuts=[
+  [-18,3,-8939.6,1539.6],[-18,3,-8935.5,1546.8],[-16,0,-7543.92,356.08],
+  [-21,0,-10270.05,234.2],[11,-13,5676,-6155.4],[-16,3,-7939.98,1997.33],
+  [-17,3,-7997.05,1950],[-16,4,-7930,2005.1]
+];
 const keys=manifest.terrain.tiles.filter(key=>{
   const [a,b]=key.split(',').map(Number);
-  return sites.some(([,,,x,z,r])=>abs(a*1000+500-x)<r+510 && abs(b*1000+500-z)<r+510);
+  return sites.some(([,,,x,z,r])=>abs(a*1000+500-x)<r+510 && abs(b*1000+500-z)<r+510) ||
+    cuts.some(([,,x,z])=>abs(a*1000+500-x)<502 && abs(b*1000+500-z)<502);
 });
 const floorAt=await displayedGround(keys);
 const build=await roadWorker({observePavement(){}});
@@ -60,3 +66,28 @@ for(const [tx,tz,id,X,Z,radius] of sites){
   total+=count;
 }
 console.log('Bank approaches',sites.length,'sites,',total,'surface samples');
+
+// At a cut bank the rendered surface can fall below the simulation
+// terrain, then cross it inside one triangle. Sample both sides of
+// those cuts, including the two shared tile edges in the west.
+let checked=0;
+for(const [tx,tz,X,Z] of cuts) {
+  const {road}=await build(tx,tz,true);
+  const coll=new ChunkCollider();
+  coll.setRoad(tx+','+tz,road);
+  let count=0,low=Infinity,high=-Infinity;
+  for(let i=-10;i<=10;i++)for(let j=-10;j<=10;j++) {
+    const x=X+.1*i,z=Z+.1*j;
+    const floor=max(terrainY(x,z),floorAt(x,z));
+    const y=coll.roadAt(x,z,floor+5,floor);
+    if(!Number.isFinite(y))continue;
+    count++;
+    low=min(low,y-floor);
+    high=max(high,y-floor);
+  }
+  const info=[tx,tz,X,Z,count,low,high].join(' ');
+  assert.ok(count>=180,'Missing bank path '+info);
+  assert.ok(low>.015 && high<.25,'Bank path clearance '+info);
+  checked+=count;
+}
+console.log('Bank cuts',cuts.length,'sites,',checked,'collision samples');

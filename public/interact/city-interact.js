@@ -75,6 +75,20 @@ export function serviceMenu(c, J, buy, atm) {
   return { menu, rows };
 }
 
+// An entrance canopy and a main roof can belong to the same office.
+// Resolve the authored stop through the live collider, including DEM shifts.
+export function roofStop(coll, x, z, gy) {
+  const top = coll.roofAt(x, z, Infinity);
+  const lift = coll.lastRoof?.roofLift;
+  if (lift) {
+    const { x, z, floors } = lift;
+    const roof = coll.roofAt(x, z, Infinity);
+    if (coll.lastRoof?.roofLift !== lift || !(roof > gy + 15 && roof < gy + 400)) return;
+    return { x, z, top: roof, n: floors };
+  }
+  if (top > gy + 15 && top < gy + 400) return { top, n: Math.round((top - gy) / 3) };
+}
+
 // E 키 도시 상호작용 (편의점,카페,식당,ATM,약국, 벤치,공중전화,음수대,운동기구,한강 라면, 지하철 개찰구, 버스 대기 승차, 따릉이, 택시, 보행자 버튼)
 // Vite 번들 밖 모듈: 처음 걸을 때 한 번 받습니다. three.js를 쓰지 않고 장면의 기존 메시(InstancedMesh 행렬, 간판 signInfo)와 교통 데이터만 읽습니다.
 // 표,문구,가격은 data/city-interact.json (가격은 대표 예시값, 실제 가게 가격 아님). 다른 모듈은 register({ near(x, z) }) 로 후보를 더할 수 있습니다.
@@ -284,7 +298,7 @@ export async function createCityInteract(g) {
       const kq = Math.min(kW, c.maxKW || kW); /* 차가 받는 최대 출력(app-ext/fleet.js BATT_BY)이 충전기보다 낮으면 그만큼 느림 */ g.toast(fmt(T.evDone, { k: need.toFixed(1), m: Math.max(1, Math.round(need / kq * 60)), kw: kq, p: p.toLocaleString(), b: B })); pop('🔌'); return true;
     });
   };
-  // 높은 건물 벽 옆: 엘리베이터로 옥상 (5층 이상, 층고 3m로 셈)
+  // 옥상 정차점이 없는 일반 건물은 기존대로 층고를 3m로 추정한다.
   const liftNear = (x, z, out) => {
     const gy = st.pos.y;
     // 엘리베이터로 올라온 옥상이면 내려가기
@@ -294,12 +308,17 @@ export async function createCityInteract(g) {
     }
     if (gy > g.heightAt(x, z) + 1) return;
     for (let k = 0; k < 8; k++) {
-      const a = k * Math.PI / 4, px = x + Math.sin(a) * 1.6, pz = z + Math.cos(a) * 1.6, top = g.coll.roofAt(px, pz, Infinity);
-      if (top > gy + 15 && top < gy + 400) {
-        const n = Math.round((top - gy) / 3), ix = x + Math.sin(a) * 4, iz = z + Math.cos(a) * 4, inner = Math.abs(g.coll.roofAt(ix, iz, Infinity) - top) < 0.5;
-        out.push({ kind: 'lift', x: inner ? ix : px, z: inner ? iz : pz, top, from: [x, z], n, d: 3, r: 4, icon: '🛗', label: fmt(T.lift, { n }), low: 1 });
-        return;
+      const a = k * Math.PI / 4, dx = Math.sin(a), dz = Math.cos(a);
+      const px = x + dx * 1.6, pz = z + dz * 1.6, stop = roofStop(g.coll, px, pz, gy);
+      if (!stop) continue;
+      if (stop.x == null) {
+        const ix = x + dx * 4, iz = z + dz * 4;
+        const inner = Math.abs(g.coll.roofAt(ix, iz, Infinity) - stop.top) < 0.5;
+        stop.x = inner ? ix : px;
+        stop.z = inner ? iz : pz;
       }
+      out.push({ kind: 'lift', ...stop, from: [x, z], d: 3, r: 4, icon: '🛗', label: fmt(T.lift, { n: stop.n }), low: 1 });
+      return;
     }
   };
   // 고속도로 휴게소 건물 앞 차양 아래: 먹거리 매장(J.menu.restFood, 한국도로공사 2026-08 주요 메뉴 평균값, 전국 같은 값). 24시간으로 둠(추정)

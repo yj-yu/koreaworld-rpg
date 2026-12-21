@@ -8,6 +8,7 @@ const WHITE = [.67, .66, .62], YELLOW = [.70, .44, .03];
 const TYPES = new Set([111,112,121,122,123,124,211,212,221,222,223,224]);
 export const TRIPLE_STOP_STEP=.012;
 export const TURN_BAY_FIT=!!stripes.compactPaintEdges;
+export const KERBED_FIT=!!stripes.KERBED_STREET;
 const LIMIT = 4096; // additional vertices per chunk
 const lineKey = (x,z,u,v,k,t) => x<u || x===u && z<v ? [x,z,u,v,k,t].join(',') : [u,v,x,z,k,t].join(',');
 const cell = (i, j) => i * 131072 + j;
@@ -314,7 +315,7 @@ function clearJunction({pos,col,detail},deckStart,edges,pads,retire,level) {
   }
 }
 
-export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), sources, below) {
+export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), sources, below, padEnd=road?.detail?.length) {
   const stats = { stops: 0, crossings: 0, bumps: 0, lanes: 0, replaced: 0 };
   const raised=hd?.survey?.raised;
   if (!hd || !road?.idx?.length || !road.detail ||
@@ -367,7 +368,7 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     let width;
     // On terrain cuts the first vertex may lie halfway across the
     // street. Only the original ribbon carries the uncut width.
-    const corner=code===0 && hd.cornerFace?.(a);
+    const corner=code===0 && hd.cornerFace?.(sources?.get(i)?.a ?? a);
     if (code < 10 && !corner) {
       if(code!==0 || !sides)continue;
       const parent=sources?.get(i);
@@ -405,11 +406,11 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
 
   // Worker pads have four transverse rows. Keep nonmatching fallback pads and
   // never remove a pedestrian crossing until its measured replacement is usable.
-  for (let i = 0; i < d.length; i++) if (d[i] === 2 && uv[2*i+1] === 0 && uv[2*i] < 0) {
+  for (let i = 0; i < padEnd; i++) if (d[i] === 2 && uv[2*i+1] === 0 && uv[2*i] < 0) {
     let n = 1;
-    while (n < 6 && d[i+n] === 2 && uv[2*(i+n)+1] === 0) n++;
+    while (n < 6 && i+n < padEnd && d[i+n] === 2 && uv[2*(i+n)+1] === 0) n++;
     const end = i+4*n-1, k = i+floor(n/2), t = k+3*n;
-    if ((n !== 3 && n !== 5) || d[end] !== 2) continue;
+    if ((n !== 3 && n !== 5) || end >= padEnd || d[end] !== 2) continue;
     const dx = p[3*t]-p[3*k], dz = p[3*t+2]-p[3*k+2], len = hypot(dx,dz);
     if (len > 0) pads.push({ i,end, x:p[3*k], z:p[3*k+2], dx:dx/len, dz:dz/len, hw:-uv[2*i],
       len, y:p[3*k+1], dy:(p[3*t+1]-p[3*k+1])/len });
@@ -750,10 +751,12 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     }
     if (detail===4 && adjust) for (let j=start*2+1; j<out.uv.length; j+=2)
       out.uv[j]+=(out.uv[j]-phase)*adjust;
+    // Keep the final cycle crossings even if city crossings or the
+    // lane pack have yet to arrive. Only compact individual stamps
+    // on the fitted footway, after the dash phase has been assigned.
+    if((detail===2 || stop || mask===4) && hd.station?.verge?.[4])
+      stripes.compactPaintEdges?.(out,d.length,start,startI);
     if (detail===2 || stop) {
-      // An older road-paint worker also passes through the raw turnBay
-      // record. Only the fitted footway needs the extra compaction.
-      if(hd.station?.verge?.[4])stripes.compactPaintEdges?.(out,d.length,start,startI);
       const bar=stop ? null : {x,z,ux,uz};
       if(!stop) {
         // Float32 world positions in Jeju can be 3 cm apart. Use these
@@ -852,7 +855,7 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     if(remove.has(i))return;
     for(let j=i;j<=end;j++)remove.add(j);
     // Curved kerb wings start at V=.001, a new pad at V=0.
-    for(let j=end+1;d[j]===2 && uv[2*j+1]!==0;j++)remove.add(j);
+    for(let j=end+1;j<padEnd && d[j]===2 && uv[2*j+1]!==0;j++)remove.add(j);
     stats.replaced++;
   }
   // City records report a centre and a single or split crossing. Use
@@ -1094,15 +1097,19 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     for (let j=i; j<=end; j++) remove.add(j);
     stats.replaced++;
   }
+  // A cut triangle can start at a new vertex. Retire its parent's
+  // entire pad, including the wings, only after a successful survey fit.
+  const retired=i=>remove.has(ix[i]) ||
+    (ix[i]>=padEnd && d[ix[i]]===2 && remove.has(sources?.get(i)?.a));
   for (const key of Object.keys(out)) {
     const src = road[key], extra = out[key];
     let n = 0;
     if (key === 'idx' && remove.size) {
-      for (let i=0; i<src.length; i+=3) if (!remove.has(src[i])) n+=3;
+      for (let i=0; i<src.length; i+=3) if (!retired(i)) n+=3;
     } else n=src.length;
     const dst = new src.constructor(n+extra.length);
     if (n === src.length) dst.set(src);
-    else for (let i=0,j=0; i<src.length; i+=3) if (!remove.has(src[i])) {
+    else for (let i=0,j=0; i<src.length; i+=3) if (!retired(i)) {
       dst[j++]=src[i]; dst[j++]=src[i+1]; dst[j++]=src[i+2];
     }
     dst.set(extra,n);
@@ -1110,4 +1117,79 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
   }
   if (road.bs) road.bs[3]+=.025;
   return stats;
+}
+// Markings and roads take different paths across a terrain crease. A pad
+// can clear the ground and still fall below the asphalt between vertices.
+// Check the overlap in pad barycentric coordinates. The height difference
+// is linear on each clipped polygon, so its corners give the constraints.
+export function clearPadFaces({pos:p,idx,detail,bs},deckStart,end,cutEnd) {
+  const grid=new Map(), lift=new Map();
+  // Only retained worker pads and their terrain cuts. A surveyed layer
+  // added after cutEnd already has an exact support face.
+  for(let m=0;m<idx.length;m+=3) {
+    const i=idx[m];
+    if(i<deckStart || i>=cutEnd || detail[i]!==2)continue;
+    const j=idx[m+1],k=idx[m+2],a=3*i,b=3*j,c=3*k;
+    const x=p[a],z=p[a+2],ux=p[b]-x,uz=p[b+2]-z,vx=p[c]-x,vz=p[c+2]-z;
+    const det=ux*vz-vx*uz;
+    if(!det)continue;
+    const x0=min(x,p[b],p[c]),x1=max(x,p[b],p[c]);
+    const z0=min(z,p[b+2],p[c+2]),z1=max(z,p[b+2],p[c+2]);
+    const pad={i,j,k,x,z,x0,x1,z0,z1,ux,uz,vx,vz,det,seen:-1};
+    for(let u=floor(x0/8);u<=floor(x1/8);u++)for(let v=floor(z0/8);v<=floor(z1/8);v++) {
+      const key=cell(u,v);
+      let bucket=grid.get(key);
+      if(!bucket)grid.set(key,bucket=[]);
+      bucket.push(pad);
+    }
+  }
+  if(!grid.size)return;
+  // Two triangles meet in a polygon of at most six vertices.
+  const poly=new Float64Array(18), buf=new Float64Array(18);
+  function raise(i,h) {
+    if(h>0)lift.set(i,max(lift.get(i)||0,h));
+  }
+  for(let m=0;m<idx.length;m+=3) {
+    const i=idx[m],code=detail[i];
+    // Decks start at deckStart. Only ground ribbons receive terrain cuts.
+    if((code!==0 && code<10) || (i>=deckStart && i<end) || i>=cutEnd)continue;
+    const a=3*i,b=3*idx[m+1],c=3*idx[m+2];
+    const x0=min(p[a],p[b],p[c]),x1=max(p[a],p[b],p[c]);
+    const z0=min(p[a+2],p[b+2],p[c+2]),z1=max(p[a+2],p[b+2],p[c+2]);
+    for(let u=floor(x0/8);u<=floor(x1/8);u++)for(let v=floor(z0/8);v<=floor(z1/8);v++) {
+      const bucket=grid.get(cell(u,v));
+      if(!bucket)continue;
+      for(const t of bucket) {
+        if(t.seen===m || t.x0>x1 || t.z0>z1 || t.x1<x0 || t.z1<z0)continue;
+        t.seen=m;
+        for(let n=0;n<9;n+=3) {
+          const l=n===0?a:n===3?b:c,x=p[l]-t.x,z=p[l+2]-t.z;
+          poly[n]=(x*t.vz-z*t.vx)/t.det;
+          poly[n+1]=(z*t.ux-x*t.uz)/t.det;
+          poly[n+2]=p[l+1];
+        }
+        let n=clip(poly,buf,9,-1,0,0);
+        if(n>=9)n=clip(buf,poly,n,0,-1,0);
+        if(n>=9)n=clip(poly,buf,n,1,1,1);
+        if(n<9)continue;
+        for(let l=0;l<n;l+=3) {
+          const q=buf[l],r=buf[l+1],s=1-q-r;
+          const h=buf[l+2]+.012-(s*p[3*t.i+1]+q*p[3*t.j+1]+r*p[3*t.k+1]);
+          if(h<=0)continue;
+          // Distribute only the missing clearance. The weighted increase
+          // is h. Maxima on shared vertices preserve every earlier bound.
+          const w=h/(s*s+q*q+r*r);
+          raise(t.i,w*s);raise(t.j,w*q);raise(t.k,w*r);
+        }
+      }
+    }
+  }
+  if(!lift.size)return;
+  let radius=bs[3]**2;
+  for(const [v,h] of lift) {
+    const i=3*v;
+    p[i+1]+=h;
+    radius=max(radius,(p[i]-bs[0])**2+(p[i+1]-bs[1])**2+(p[i+2]-bs[2])**2);
+  }
+  bs[3]=Math.sqrt(radius);
 }

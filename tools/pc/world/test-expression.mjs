@@ -2,7 +2,7 @@
 // animation sampler must survive a real binary round trip.
 import assert from 'node:assert/strict';
 import { AnimationMixer,BufferGeometry,DataTexture,Float32BufferAttribute,
-  Mesh,MeshStandardMaterial,Object3D,Vector3 } from 'three';
+  Matrix3,Mesh,MeshStandardMaterial,Object3D,Vector3 } from 'three';
 import { neckline } from './collar.mjs';
 import { weave } from './locks.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -11,7 +11,79 @@ import { atelier } from './atelier.mjs';
 import { faceRig,features,fitPortrait } from './portrait.mjs';
 import { channels,expression,weights } from './expression.mjs';
 import { portraitFile,readPortrait } from './portrait-file.mjs';
-import { display } from './fitting.mjs';
+import { display,sections,sample } from './fitting.mjs';
+import { encodeOutfit } from './wear.mjs';
+import { hasMotion } from './expressive-outfit.mjs';
+
+// Decode the actual native outfit alongside the exported preview. The first
+// idle frame uses the same bone transforms as the fitting room. Rigid
+// attachments are head-local, while animated garment samples are world cm.
+async function compareOutfit(base,studio) {
+  const model=await studio.dress(base);
+  try {
+    model.pose('idle',0);
+    const {out}=encodeOutfit(model,17,3);
+    const b=out.readUInt32LE(12),bi=out.readUInt32LE(16);
+    const h=out.readUInt32LE(20),hi=out.readUInt32LE(24);
+    model.pose('idle',0);
+    const layers=sections(model.obj,'full');
+    const hem=layers.filter(l=>l.trim);
+    assert.equal(hem.length,2);
+    const lining=hem.find(l=>l.trim.sides);
+    assert.ok(lining.trim.loop.length>=16);
+    const rigid=layers.filter(l=>l.rigid).sort((x,y)=>Number(hasMotion(y))-Number(hasMotion(x)));
+    const body=layers.filter(l=>!l.rigid);
+    assert.ok(rigid.some(l=>l.name==='strands'));
+    const bytes=await display(model.obj,'full',true);
+    const {scene}=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
+    const parts=[];
+    scene.traverse(m=>{if(m.isMesh) parts.push(m);});
+    assert.equal(parts.length,layers.length);
+    let at=32+4*(b+bi+h+hi);
+    const read=v=>{
+      v.set(out.readFloatLE(at+4),out.readFloatLE(at+8),-out.readFloatLE(at));
+      at+=12;
+      return v;
+    };
+    const vector=new Vector3(),actual=new Vector3(),head=model.fittings.head.matrixWorld;
+    const transform=new Matrix3().getNormalMatrix(head);
+    let position=0,normal=0,total=0;
+    for(const l of [...rigid,...body]) {
+      if (l===body[0]) {
+        assert.equal(total,h);
+        at+=16*(48+b*24)+48;
+      }
+      const attrs=parts[layers.indexOf(l)].geometry.attributes;
+      for(let i=0;i<attrs.position.count;i++) {
+        read(vector).multiplyScalar(.01);
+        if (l.rigid) vector.applyMatrix4(head);
+        position=Math.max(position,vector.distanceTo(actual.fromBufferAttribute(attrs.position,i)));
+        read(vector);
+        if (l.rigid) vector.applyNormalMatrix(transform);
+        normal=Math.max(normal,vector.distanceTo(actual.fromBufferAttribute(attrs.normal,i)));
+        total++;
+      }
+    }
+    assert.equal(total,b+h);
+    assert.ok(position<.000001 && normal<.00001,JSON.stringify({position,normal}));
+    let seam=0;
+    for(const clip of ['idle','walk','run']) for(let i=0;i<16;i++) {
+      model.pose(clip,i/16);
+      const [left,right]=hem.map(l=>{
+        const p=sample(l);
+        assert.equal(p.length,l.colours.length);
+        assert.ok(p.every(Number.isFinite));
+        return l.trim.loop.map(id=>new Vector3().fromArray(p,id*3));
+      });
+      for(let j=0;j<left.length;j++) {
+        assert.ok(left[j].distanceTo(right[j])<.000001);
+        seam++;
+      }
+    }
+    for(const m of parts) { m.geometry.dispose();m.material.dispose(); }
+    console.log('[PASS] Native and preview vertices, max mm, normal error and collar pairs',total,position*1000,normal,seam);
+  } finally {model.dispose();}
+}
 
 // A single strand crosses a shared edge between two triangles. A tip may
 // grow only at its lower open end, not at the joint or the upper edge.
@@ -70,6 +142,7 @@ assert.deepEqual(weights(.5,-2),[1,0,-1,0,0]);
 const studio=await atelier();
 try {
   const {label,...base}=collection[1];
+  await compareOutfit(base,studio);
   const model=await studio.dress(base);
   try {
     model.pose('idle',0);

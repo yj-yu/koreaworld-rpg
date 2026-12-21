@@ -6,12 +6,14 @@ import { Document,NodeIO } from '@gltf-transform/core';
 import { BoxGeometry,CylinderGeometry } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ChunkCollider,decodeSurfaceTile,sampleTri } from '../../../src/streamer.js';
-import { colorPart,createPropBlocker,LED_Y,placeStreetlights } from '../../../src/props/streetlights.js';
+import { colorPart,createPropBlocker,LED_Y,placeStreetlights,lampParts } from '../../../src/props/streetlights.js';
+import { shelterPaint } from './shelter-paint.mjs';
+import { shelterId,shelterModel } from './shelter.mjs';
 import { placePoles } from '../../../src/street-poles.js';
 import { hash } from '../../../src/street-props.js';
 import { TERRAIN_TILE_SIZE as size } from '../../../src/chunk-format.js';
 
-export const lampId='fixtures/street-led';
+export const lampId='fixtures/street-led',teeId='fixtures/campus-led';
 const data=JSON.parse(readFileSync(new URL('../../../public/data/traffic-meta.json',import.meta.url)));
 const fixture=(row,detail)=>{
   const [cyl,a,b,c,d,x,y,z,index]=row;
@@ -54,22 +56,26 @@ function alley(detail) {
   return {metal,leds};
 }
 
-async function lampModel(detail,id) {
+export async function lampModel(detail,id,art) {
+  if (id===shelterId) return shelterModel(detail,data,art);
+  if (![lampId,alleyId,teeId].includes(id)) throw Error('Unknown street fixture');
   const doc=new Document(), buffer=doc.createBuffer(), scene=doc.createScene();
   doc.getRoot().setDefaultScene(scene);
-  const parts=[...data.poleParts,...data.poleFoot];
+  const parts=lampParts(data,id===teeId);
   const {metal,leds}=id===alleyId?alley(detail):{
     metal:parts.filter(p=>p[8]!==2).map(p=>fixture(p,detail)),
     leds:parts.filter(p=>p[8]===2).map(p=>fixture(p,detail))};
   if (!leds.length || !metal.length) throw Error('Streetlight parts unavailable');
-  if (detail && id===lampId) {
+  if (detail && id!==alleyId) {
     // Sealed lens, heat fins, cap bands and a bolted collar at the arm.
     // The LED stays at the original height and the service hatch faces the path.
     const add=(g,x,y,z,c=1)=>metal.push(colorPart(g,x,y,z,data.polePal[c]));
-    for(let i=-5;i<=5;i++) add(new BoxGeometry(.017,.022,.268),2.2+i*.056,10.064,0,3);
-    for(const sign of [-1,1]) {
-      add(new BoxGeometry(.62,.028,.021),2.2,9.93,.131*sign,0);
-      add(new BoxGeometry(.021,.028,.243),2.2+.299*sign,9.93,0,0);
+    for(const [,,,,,x,y,z] of parts.filter(p=>p[8]===2)) {
+      for(let i=-5;i<=5;i++) add(new BoxGeometry(.017,.022,.268),x+i*.056,y+.134,z,3);
+      for(const sign of [-1,1]) {
+        add(new BoxGeometry(.62,.028,.021),x,y,z+.131*sign,0);
+        add(new BoxGeometry(.021,.028,.243),x+.299*sign,y,z,0);
+      }
     }
     for(const y of [9.76,9.87,9.96]) add(new CylinderGeometry(.089,.089,.03,24),0,y,0);
     add(new CylinderGeometry(.105,.082,.082,24),0,10.023,0,0);
@@ -92,18 +98,43 @@ async function lampModel(detail,id) {
   return Buffer.from(await new NodeIO().writeBinary(doc));
 }
 
-export async function lampGroups(parts) {
+const fixtures=[lampId,alleyId,teeId,shelterId];
+export async function lampGroups(parts,overrides) {
   const groups=[];
-  for(const id of [lampId,alleyId]) groups.push(await lampGroup(parts,id));
+  for(const id of fixtures) {
+    const art=id===shelterId?await shelterPaint(data):undefined;
+    groups.push(await fixtureGroup(id,parts,overrides,art));
+  }
   return groups;
 }
-async function lampGroup(parts,id) {
-  const variants=[];
-  for (const tier of ['detail','base']) {
-    const bytes=await lampModel(tier==='detail',id);
-    variants.push(await parts(id,tier,{sha256:createHash('sha256').update(bytes).digest('hex'),
-      credit:'KO-OP, traffic-meta and tools/pc/world/lamps.mjs',license:'AGPL-3.0'},'prop',bytes));
+
+// Like a vehicle or landmark, keep the generated reference after any
+// installed hand-made tier. The live renderer can lose a package mid-trip.
+export async function fixtureGroup(id,parts,overrides,art) {
+  if (!fixtures.includes(id)) throw Error('Unknown fixture');
+  const variants=[],reference=await lampModel(false,id,art);
+  const make=(tier,bytes)=>parts(id,tier,{sha256:createHash('sha256').update(bytes).digest('hex'),
+    credit:'KO-OP, traffic-meta, src/props, tools/pc/world',license:'AGPL-3.0'},'prop',bytes);
+  let detail=false;
+  if (overrides) {
+    const {native,models,dir}=overrides;
+    const rules=native[id]??{};
+    if (Object.keys(rules).some(k=>!['ultra','detail'].includes(k))) throw Error('Unknown fixture tier '+id);
+    const {actorFile,checkFixture}=await import('./art.mjs');
+    for (const tier of ['ultra','detail']) {
+      if (rules[tier]) {
+        const {authoredVariant}=await import('../unreal.mjs');
+        variants.push(await authoredVariant(rules[tier],tier,reference,id));
+      }
+      const file=actorFile(dir,id,tier);
+      if (!file) continue;
+      const entry=await checkFixture(models[id]?.[tier],reference,file,id);
+      variants.push(await parts(id,tier,entry,'prop',file));
+      if (tier==='detail') detail=true;
+    }
   }
+  if (!detail) variants.push(await make('detail',await lampModel(true,id,art)));
+  variants.push(await make('base',reference));
   return {id,category:'prop',variants};
 }
 

@@ -22,10 +22,11 @@ const wOf = W => W >= 15 ? 4 : W >= 9 ? 3 : 1.8;
 // another 12 m along a candidate plus the one metre end tolerance.
 const gridKey=(x,z)=>x*65536+z;
 let S = new Map(), cx0 = 0, cz0 = 0, B = null, TB, ht, F = [], XS = null, D = new Set();
-let verge,sections,shoulders,innerWalk,arc;
+let verge,sections,shoulders,innerWalk,arc,fitWalk;
 // per chunk: B the road geometry builder, ways the chunk's roads (null for Mid chunks), T worker tables, h terrain height
 // hd: surveyed paint of this chunk (traffic-ext/hd-roads.js), or null
-export const reset = (b, ways, ch, T, h, hd, station) => {
+export const reset = (b, ways, ch, T, h, hd, station, register) => {
+  fitWalk=register;
   verge=station?.verge;
   arc=station?.arc;
   const [wi,x,z]=station?.innerWalk||[];
@@ -54,12 +55,16 @@ const cr = (ax, az, bx, bz) => ax * bz - az * bx;
 function corner(E, S) {
   const [d1x, d1z] = E.d, [m1x, m1z] = E.m, [kx, kz] = E.k;
   let best = null;
-  for (const [ax, az, bx, bz, hw, wi, entrance] of S) {
+  for (const [ax, az, bx, bz, half, wi, entrance] of S) {
     if (wi === E.wi) continue;
     const ux0 = bx - ax, uz0 = bz - az, L = hypot(ux0, uz0);
     if (L < .5) continue;
     const ux = ux0 / L, uz = uz0 / L, X = cr(d1x, d1z, ux, uz);
     if (abs(X) < .3) continue;
+    // Some alleys flare at the zebra. Use the opening only at this
+    // junction, never as the width of the parking aisle further in.
+    const hw=Array.isArray(entrance) && abs((kx-entrance[0])*m1x+(kz-entrance[1])*m1z)<4 ?
+      entrance[2] : half;
     // the kerb of that road on this end's side
     const side = sign(cr(ux, uz, kx - ax, kz - az)), off = cr(ux, uz, kx - ax, kz - az) * side;
     if (off < hw + .2) continue;
@@ -164,6 +169,15 @@ export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
     const E = { k: [p[0] + mx * hw, p[1] + mz * hw], d: e ? [ax, az] : [-ax, -az], m: [mx, mz], w, W: hw * 2, ry, col, wi };
     const near = [];
     for (const f of [0, .5, 1]) for (const g of nbHit.at(E.k[0] + E.d[0] * MAX_REACH * f, E.k[1] + E.d[1] * MAX_REACH * f)) near.push([g[0], g[1], g[2], g[3], g[4], -1]);
+    // The cut can lie metres beyond the nominal tile edge. An exact
+    // continuation already owns the next kerb. Do not reach through
+    // it to a distant junction and pave over its side streets.
+    if (reach > 250 && near.some(([x,z,u,v,h]) => {
+      if (abs(h-hw)>.01) return false;
+      const dx=u-x,dz=v-z,d=dx*E.d[0]+dz*E.d[1];
+      if (abs(d)<.5 || abs(d)<.999*hypot(dx,dz)) return false;
+      return hypot((d>0?x:u)-p[0],(d>0?z:v)-p[1])<.01;
+    })) continue;
     const local=S.get(gridKey(Math.floor(E.k[0]/64),Math.floor(E.k[1]/64)));
     const c = corner(E, local ? (near.length ? local.concat(near) : local) : near);
     // Whether and where to cut the strip uses the radius without surveyed paint (R0, Lt0), so the strips (and the props
@@ -482,34 +496,37 @@ function clear(g, street, hitsBldg, nbHit) {
 }
 
 // TB: worker tables (6 paving colour, 7 kerb colour, 17[16][11] kerb profile, the same as the straight strips)
-// Ground height for a corner vertex: the 10 m DEM there, plus how far the ground within 3 m bulges above its local slope.
-// The worker's straight strips sit on the DEM at their vertices; these fans and bands are wider between vertices, so on
-// hills a fold of the DEM could rise through them. A plain slope adds nothing, so the corner meets the strips flush.
-const OFF = [];
-for (const r of [1.5, 3]) for (let k = 0; k < 8; k++) OFF.push([r * cos(k * PI / 4), r * sin(k * PI / 4)]);
-const gy = (x, z) => {
-  const h = ht(x, z), gx = (ht(x + 2, z) - ht(x - 2, z)) / 4, gz = (ht(x, z + 2) - ht(x, z - 2)) / 4;
-  let rise=0;
-  for(let i=0;i<OFF.length;i++) {
-    const a=OFF[i][0],b=OFF[i][1];
-    rise=max(rise,ht(x+a,z+b)-h-gx*a-gz*b);
-  }
-  return h+rise;
-};
-
 function draw(E, { K }, g) {
+  // A long tangent before the fillet can span multiple DEM triangles.
+  // Split the accepted strip and its kerb together, leaving the footprint,
+  // the curved fan and the width checks at the junction unchanged.
+  const a = g[0], b = g[1];
+  const tangent = b && a[2] === b[2] && a[3] === b[3] ? b[5] : 0;
+  if (tangent > 3) {
+    const n = ceil(tangent / 2);
+    const y = ht(a[0], a[1]), rise = ht(b[0], b[1]) - y;
+    for (let k = 1; k < n; k++) {
+      const t = k / n;
+      const h = ht(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]));
+      if (abs(h - y - t * rise) <= .12) continue;
+      for (let j = n - 1; j > 0; j--)
+        g.splice(1, 0, a.map((v, i) => v + (b[i] - v) * j / n));
+      break;
+    }
+  }
   F.push(g.c);
   const swY = E.ry + .13, up = [0, 1, 0], kerb = TB[7], KERB = TB[17][16][11];
   // paving band (same vertex layout as the worker's sidewalk ribbon: u = metres from the kerb, v = metres along)
   // The next kerb band starts on the exact same terrain sample.
   const edge=[];
+  fitWalk?.(B.p.length / 3, g.length * 2, swY);
   let prev = -1;
   for (const [x, z, nx, nz, w, s] of g) {
     const ox = x + nx * w, oz = z + nz * w;
-    const y=gy(x,z);
+    const y=ht(x,z);
     edge.push(y);
     const a = B.v(x, y + swY, z, ...up, TB[6], 1, 0, s);
-    B.v(ox, gy(ox, oz) + swY, oz, ...up, TB[6], 1, w, s);
+    B.v(ox, ht(ox, oz) + swY, oz, ...up, TB[6], 1, w, s);
     if (prev >= 0) B.q(prev, prev + 1, a + 1, a);
     prev = a;
   }
@@ -519,7 +536,7 @@ function draw(E, { K }, g) {
     let p = -1, i=0;
     for (const [x, z, nx, nz, , s] of g) {
       const sh = kerb.map(v => v * (.72 + .16 * ny + .1 * abs(nx * nh)));
-      const V = (o, y, u) => { const px = x + nx * o, pz = z + nz * o; return B.v(px, (u ? edge[i]=gy(px,pz) : edge[i]) + E.ry + y, pz, nx * nh, ny, nz * nh, sh, -1, u, s); };
+      const V = (o, y, u) => { const px = x + nx * o, pz = z + nz * o; return B.v(px, (u ? edge[i]=ht(px,pz) : edge[i]) + E.ry + y, pz, nx * nh, ny, nz * nh, sh, -1, u, s); };
       const va = V(oa, ya, 0);
       V(ob, yb, 1);
       i++;
@@ -533,12 +550,13 @@ function draw(E, { K }, g) {
   if(g.apex)K=g.apex;
   const RINGS = 4;
   g.c.push(B.p.length/3);
+  fitWalk?.(B.p.length / 3, g.arc.length * (RINGS + 1), wy);
   let q = -1;
   for (const [x, z] of g.arc) {
     const v0 = B.p.length / 3;
     for (let r = 0; r <= RINGS; r++) {
       const px = x + (K[0] - x) * r / RINGS, pz = z + (K[1] - z) * r / RINGS;
-      B.v(px, gy(px, pz) + wy, pz, ...up, E.col, 0);
+      B.v(px, ht(px, pz) + wy, pz, ...up, E.col, 0);
     }
     if (q >= 0) for (let r = 0; r < RINGS; r++) B.q(q + r, q + r + 1, v0 + r + 1, v0 + r);
     q = v0;
@@ -563,7 +581,10 @@ export function cornerFace(i) {
 // fillet has pulled the kerb back would stop short of the kerb on bare asphalt. Real markings run to the kerb, so the pad gets
 // a piece as deep as the pad on that side reaching under the curved kerb. Its stripe phase matches the pad's (the shader phases stripes
 // from the half width, so the piece's half width grows by whole 0.96 m stripe pairs), and it has no stop bar or arrows.
-export function zebra(p0x, p0z, dx, dz, hw, dy, dLen) {
+export function zebra(p0x, p0z, dx, dz, hw, dy, dLen, count) {
+  // The worker has just finished the centre strip. Register it before
+  // testing for optional wings, including corners with no flared kerb.
+  if (count) fitWalk?.(B.p.length / 3 - count, count, dy);
   if (!F.length) return;
   // a surveyed zebra here replaces this pad (traffic-ext/hd-paint.js), and the corner already stops short of it
   const cxp = p0x + dx * 1.8, czp = p0z + dz * 1.8;
@@ -585,12 +606,13 @@ export function zebra(p0x, p0z, dx, dz, hw, dy, dLen) {
     }
     if (!ext) continue;
     const E = ceil((ext + .2) / .96) * .96, H = hw + E, col = [H / 30, 0, 0], u0 = hw - .5;
-    // a vertex about every metre, on the same raised ground as the corner's asphalt (gy) and a little above it. The first row
+    // Follow the ground like the main pad and clear the kerb-side asphalt. The first row
     // starts at v 0.001, not 0: hd-paint.js finds worker pads by rows starting at v 0, and this is not one
     const nz = ceil(dLen), nx = ceil(H - u0);
+    fitWalk?.(B.p.length / 3, (nz + 1) * (nx + 1), dy + .02);
     for (let iz = 0; iz <= nz; iz++) for (let ix = 0; ix <= nx; ix++) {
       const wv = max(1e-3, dLen * iz / nz), u = sd * (u0 + (H - u0) * ix / nx), x = p0x + dx * wv + rx * u, z = p0z + dz * wv + rz * u;
-      const v = B.v(x, gy(x, z) + dy + .02, z, 0, 1, 0, col, 2, u, wv);
+      const v = B.v(x, ht(x, z) + dy + .02, z, 0, 1, 0, col, 2, u, wv);
       if (iz && ix) B.q(v - nx - 2, v - nx - 1, v, v - 1);
     }
   }

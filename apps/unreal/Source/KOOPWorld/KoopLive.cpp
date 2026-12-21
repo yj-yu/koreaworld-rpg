@@ -8,6 +8,7 @@
 #include "KoopWeatherLayer.h"
 #include "KoopTransportLayer.h"
 #include "KoopActivityLayer.h"
+#include "KoopSceneLayer.h"
 #include "KoopDistrictView.h"
 #include "KoopLandmark.h"
 #include "Engine/AssetManager.h"
@@ -60,6 +61,8 @@ struct FStreetHead
 {
     FVector Centre;
     bool bAlley;
+    float Gain = 1.f;
+    bool bShelter = false;
 };
 struct FPartMotion
 {
@@ -414,19 +417,24 @@ struct FKoopLiveView
     uint32 SitePhase=3u;
     TArray<TWeakObjectPtr<UPointLightComponent>> Bulbs;
     TArray<TWeakObjectPtr<USpotLightComponent>> StreetPool;
+    TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> StreetProps[2];
+    TArray<uint8> StreetStamp;
+    TArray<FStreetHead> DynamicHeads;
+    void Fixtures(AKoopController* Owner,const KoopStreet::Batch& Layout);
     TMap<FString,FVehicleLenses> Optics;
     TArray<TWeakObjectPtr<USpotLightComponent>> CarPool;
     double StreetAt = 0;
     TWeakObjectPtr<UProceduralMeshComponent> Room;
     KoopTransport::FView Transport;
     KoopActivity::FView Activities;
+    KoopScene::FView Secondary;
     KoopDistrict::FView Districts;
     TFuture<FIncoming> Furniture;
     uint32 RoomSerial = 0;
     float Night = 0, Wet = 0, Snow = 0, RainRate = 0;
     float WindowRates[4]={.36f,0.f,.36f,.36f};
     KoopWeather::FShower Shower;
-    bool bInspect = false, bInside = false, bBaseOnly = false;
+    bool bInspect = false, bInside = false, bBaseOnly = false, bCutaway = false;
     TFuture<FSceneryBatch> Reading;
     FSceneryBatch BatchReady;
     int32 NextRegion = 0;
@@ -443,7 +451,10 @@ struct FKoopLiveView
     {
         if (bBaseOnly) return;
         Crowd.Attach(Folder,Session);
-        const uint32 Features=KoopLayers::Supported(Crowd.Ready,Crowd.HasFaces);
+        uint32 Features=KoopLayers::Supported(Crowd.Ready,Crowd.HasFaces);
+        if (!Secondary.Available()) Features&=~uint32(KoopLayers::SceneData);
+        if (!Catalog.Contains(TEXT("fixtures/bus-canopy")) || !Catalog.Contains(TEXT("fixtures/campus-led")))
+            Features&=~uint32(KoopLayers::StreetData);
         TArray<uint8> Ack;
         Ack.Append(reinterpret_cast<const uint8*>("KXA1"),4);
         Ack.Append(reinterpret_cast<const uint8*>(&Session),4);
@@ -462,6 +473,7 @@ struct FKoopLiveView
             Activities.Dispatch(Folder);
         }
         Districts.Pump(Owner,Wet);
+        Secondary.Pump(Owner,Folder,KoopLiveInternal::BuildVertex);
     }
 
     void ClearRoom()
@@ -479,6 +491,7 @@ struct FKoopLiveView
         Crowd.Clear();
         Transport.Clear();
         Activities.Clear();
+        Secondary.Clear();
         // ReadPaint and Districts.Read run once per pack, before the
         // first session. Release the bindings and keep both catalogues.
         for (auto& Pair:VehiclePaint)
@@ -493,6 +506,13 @@ struct FKoopLiveView
         ClearRoom();
         for (auto& Spot : StreetPool) if (Spot.IsValid()) Spot->DestroyComponent();
         StreetPool.Empty();
+        for (auto& Set : StreetProps)
+        {
+            for (auto& Part : Set) if (Part.IsValid()) Part->DestroyComponent();
+            Set.Reset();
+        }
+        StreetStamp.Reset();
+        DynamicHeads.Reset();
         for (auto& Spot : CarPool) if (Spot.IsValid()) Spot->DestroyComponent();
         CarPool.Empty();
         StreetAt = 0;
@@ -511,6 +531,7 @@ struct FKoopLiveView
         NextRegion = 0;
         ScanAt = 0;
         bInside = false;
+        bCutaway = false;
     }
     void Controls(AKoopController* Owner, double Now, bool bRelease)
     {
@@ -662,17 +683,18 @@ struct FKoopLiveView
     void AttachTrees(AKoopController* Owner,FLoadedRegion& Destination,const TArray<FTransform>& Transforms,FVector Offset);
     void AttachProps(AKoopController* Owner, FLoadedRegion& Destination, const FString& Text, FVector Offset);
     void Animate(AKoopController* Owner, const KoopLayers::Frame& Layers);
-    void Interior(AKoopController* Owner, const KoopLive::Packet& Packet)
+    void Interior(AKoopController* Owner, const KoopLive::Packet& Packet,bool Isolated)
     {
         const auto& State = Packet.Room;
-        if (State.Serial != RoomSerial)
+        if (State.Serial != RoomSerial || bCutaway!=Isolated)
         {
             ClearRoom();
             bInside = State.Serial != 0;
+            bCutaway = Isolated;
             for (auto& Entry : Loaded)
             {
-                if (Entry.Value.Mesh.IsValid()) Entry.Value.Mesh->SetVisibility(!bInside);
-                for (auto& Prop : Entry.Value.Props) if (Prop.IsValid()) Prop->SetVisibility(!bInside);
+                if (Entry.Value.Mesh.IsValid()) Entry.Value.Mesh->SetVisibility(!bInside && !bCutaway);
+                for (auto& Prop : Entry.Value.Props) if (Prop.IsValid()) Prop->SetVisibility(!bInside && !bCutaway);
             }
             if (!bInside) return;
             RoomSerial = State.Serial;
@@ -710,48 +732,51 @@ struct FKoopLiveView
     // distance dependent. The city's time and simulation keep running.
     void Streets(AKoopController* Owner, double Now)
     {
-        if (!bInside && Now < StreetAt) return;
+        if (!bInside && !bCutaway && Now < StreetAt) return;
         StreetAt = Now + .075;
         const double Range = double(StreetDistance.GetValueOnGameThread()) * 100.;
         const APawn* Viewer = Owner->GetPawn();
         int32 Active = 0;
-        if (!bInside && Night > 0 && Range > 0. && FMath::IsFinite(Range) && Viewer)
+        if (!bInside && !bCutaway && Night > 0 && Range > 0. && FMath::IsFinite(Range) && Viewer)
         {
             const FVector Eye = Viewer->GetActorLocation();
+            auto Illuminate=[&](const FStreetHead& Head,const FVector& Shift)
+            {
+                const FVector Point = Head.Centre + Shift;
+                const double D2 = FVector::DistSquared(Point,Eye);
+                if (D2 >= Range*Range) return;
+                if (Active == StreetPool.Num()) StreetPool.AddDefaulted();
+                auto* Spot = StreetPool[Active].Get();
+                if (!Spot)
+                {
+                    Spot = NewObject<USpotLightComponent>(Owner);
+                    Owner->AddInstanceComponent(Spot);
+                    Spot->SetMobility(EComponentMobility::Movable);
+                    Spot->SetCastShadows(false);
+                    Spot->SetIntensityUnits(ELightUnits::Candelas);
+                    Spot->SetInnerConeAngle(28.f);
+                    Spot->SetOuterConeAngle(64.f);
+                    Spot->SetSourceRadius(12.f);
+                    Spot->SetWorldRotation(FRotator(-90,0,0));
+                    Spot->RegisterComponent();
+                    StreetPool[Active] = Spot;
+                }
+                ++Active;
+                const float Fade = 1.f - FMath::SmoothStep(.72f,1.f,float(FMath::Sqrt(D2)/Range));
+                Spot->SetWorldLocation(Point);
+                Spot->SetLightColor(Head.bShelter ? FLinearColor(1.f,.9f,.78f) :
+                    Head.bAlley ? FLinearColor(1.f,.62f,.31f) : FLinearColor(1.f,.78f,.5f));
+                Spot->SetAttenuationRadius(Head.bShelter ? 620.f : Head.bAlley ? 1500.f : 2600.f);
+                Spot->SetIntensity((Head.bAlley ? 120.f : 360.f)*Head.Gain*Night*Fade);
+                Spot->SetVisibility(true);
+            };
+            for (const auto& Head : DynamicHeads) Illuminate(Head,FVector::ZeroVector);
             for (const auto& Region : Loaded)
             {
                 const FVector Shift = FrameOffset(Region.Key,Centre);
                 if (FMath::Abs(Shift.X-50000.-Eye.X)>50000.+Range ||
                     FMath::Abs(Shift.Y+50000.-Eye.Y)>50000.+Range) continue;
-                for (const auto& Head : Region.Value.Streets)
-                {
-                    const FVector Point = Head.Centre + Shift;
-                    const double D2 = FVector::DistSquared(Point,Eye);
-                    if (D2 >= Range*Range) continue;
-                    if (Active == StreetPool.Num()) StreetPool.AddDefaulted();
-                    auto* Spot = StreetPool[Active].Get();
-                    if (!Spot)
-                    {
-                        Spot = NewObject<USpotLightComponent>(Owner);
-                        Owner->AddInstanceComponent(Spot);
-                        Spot->SetMobility(EComponentMobility::Movable);
-                        Spot->SetCastShadows(false);
-                        Spot->SetIntensityUnits(ELightUnits::Candelas);
-                        Spot->SetInnerConeAngle(28.f);
-                        Spot->SetOuterConeAngle(64.f);
-                        Spot->SetSourceRadius(12.f);
-                        Spot->SetWorldRotation(FRotator(-90,0,0));
-                        Spot->RegisterComponent();
-                        StreetPool[Active] = Spot;
-                    }
-                    ++Active;
-                    const float Fade = 1.f - FMath::SmoothStep(.72f,1.f,float(FMath::Sqrt(D2)/Range));
-                    Spot->SetWorldLocation(Point);
-                    Spot->SetLightColor(Head.bAlley ? FLinearColor(1.f,.62f,.31f) : FLinearColor(1.f,.78f,.5f));
-                    Spot->SetAttenuationRadius(Head.bAlley ? 1500.f : 2600.f);
-                    Spot->SetIntensity((Head.bAlley ? 120.f : 360.f)*Night*Fade);
-                    Spot->SetVisibility(true);
-                }
+                for (const auto& Head : Region.Value.Streets) Illuminate(Head,Shift);
             }
         }
         for (; Active < StreetPool.Num(); ++Active)
@@ -759,6 +784,7 @@ struct FKoopLiveView
     }
     void Stream(AKoopController* Owner, double Now)
     {
+        if (bCutaway) return;
         if (bInside)
         {
             if (!Furniture.IsValid() || !Furniture.IsReady()) return;
@@ -986,6 +1012,45 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
 }
 }
 
+void FKoopLiveView::Fixtures(AKoopController* Owner,const KoopStreet::Batch& Layout)
+{
+    // Copy the stamp. The frame's bytes only live through this update.
+    const int32 Size=Layout.Count ? int32(sizeof(KoopStreet::Mount)+Layout.Count*sizeof(KoopStreet::Pose)) : 0;
+    if (StreetStamp.Num()==Size && (!Size || FMemory::Memcmp(StreetStamp.GetData(),Layout.Bytes,Size)==0)) return;
+    StreetStamp.Reset();
+    if (Size) StreetStamp.Append(Layout.Bytes,Size);
+    StreetAt=0;
+    DynamicHeads.Reset();
+    TArray<FTransform> Rows[2];
+    for (uint32 I=0;I<Layout.Count;++I)
+    {
+        const auto Row=Layout.At(I);
+        const bool Canopy=Row.Kind==KoopStreet::Shelter;
+        const int32 K=Canopy ? 0 : 1;
+        auto& Parts=StreetProps[K];
+        if (Parts.IsEmpty() && Rows[K].IsEmpty())
+        {
+            const TCHAR* Id=Canopy ? TEXT("fixtures/bus-canopy") : TEXT("fixtures/campus-led");
+            Parts=LiveBatches(Owner,*this,Catalog.FindRef(Id),FVector::ZeroVector);
+        }
+        const double Yaw=-FMath::RadiansToDegrees(FMath::Atan2(Row.S,Row.C));
+        Rows[K].Emplace(FRotator(0,Yaw,0),FVector(Row.North,Row.East,Row.Up),FVector::OneVector);
+        if (Parts.IsEmpty()) continue;
+        for (int32 Side=0;Side<(Canopy ? 2 : 1);++Side)
+        {
+            const auto Head=Row.Head(Layout.Kit,Side ? 1.f : -1.f);
+            DynamicHeads.Add(FStreetHead{FVector(Head.North,Head.East,Head.Up),false,Head.Strength,Canopy});
+        }
+    }
+    for (int32 K=0;K<2;++K)
+    for (auto& Part : StreetProps[K])
+    {
+        if (!Part.IsValid()) continue;
+        Part->ClearInstances();
+        if (!Rows[K].IsEmpty()) Part->AddInstances(Rows[K],false,false,false);
+    }
+}
+
 void FKoopLiveView::AttachTrees(AKoopController* Owner,FLoadedRegion& Destination,
                                const TArray<FTransform>& Transforms,FVector Offset)
 {
@@ -1119,7 +1184,10 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
             }
         }
     };
-    const bool bFitted = Outfit.Apply(Owner,Folder,F);
+    const bool bHidden=(Layers.Secondary.Options&KoopScene::Hidden)!=0;
+    const bool bSeated=(Layers.Secondary.Options&KoopScene::Seated)!=0;
+    if (bHidden || bSeated) Outfit.Visible(false);
+    const bool bFitted=!bHidden && !bSeated && Outfit.Apply(Owner,Folder,F);
     if (F.Mode == 2)
     {
         const auto R = KoopLive::DrivenMesh(F);
@@ -1127,7 +1195,7 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
         Add(ID,F.Player,R.Yaw,1,R.Pitch,R.Roll,0,true);
         if (F.HasWheels) Wheels.FindOrAdd(ID).Emplace(F.Steer,F.Spin);
     }
-    else if (!bFitted)
+    else if (!bFitted && !bHidden)
         Add(FString(TEXT("crowd/")) + UTF8_TO_TCHAR(F.Model),F.Player,F.Yaw,F.PlayerScale,F.Pitch,F.Roll);
     Crowd.Update(Owner,Layers,[this](const char* Name)
     {
@@ -1414,19 +1482,33 @@ void AKoopController::TickLocalGame()
                 FMath::Max(.055f*Air.Dust,F.Weather == 1 ? .055f : 0.f));
             const float Dust=Air.Dust*Layers.Atmosphere.Yellow;
             Sky->SetLightColor(FLinearColor(1.f,1.f-.11f*Dust,1.f-.29f*Dust));
-            L.Interior(this,Packet);
+            L.Secondary.Submit(Layers.Labels.Items ? Layers.Labels : Layers.Secondary);
+            L.Interior(this,Packet,Layers.Secondary.Enclosed(
+                [&L](const KoopScene::Pose& Row){return L.Secondary.Visible(Row);}));
             if (L.bBaseOnly || L.bInside || !Layers.Activities.Count) L.Activities.Clear();
             else L.Activities.Submit(L.Folder,Layers.Activities,Centre);
-            if (L.bInside)
+            if (L.bCutaway)
+            {
+                Sky->SetIntensity(Layers.Secondary.Ambient/PI);
+                Sky->SetLightColor(FLinearColor(.94f,.96f,1.f));
+                Sun->SetIntensity(Layers.Secondary.Key);
+                Sun->SetLightColor(FLinearColor(1.f,.97f,.91f));
+                Sun->SetWorldRotation(FVector(-4.,3.,-8.).Rotation());
+                Moon->SetIntensity(0);
+                Haze->SetFogDensity(0);
+            }
+            else if (L.bInside)
             {
                 Sky->SetIntensity(Packet.Room.Ambient);
                 Sun->SetIntensity(.5f*Packet.Room.Ambient);
                 Moon->SetIntensity(0);
                 Haze->SetFogDensity(0);
             }
+            L.Fixtures(this,L.bInside || L.bCutaway || L.bBaseOnly ? KoopStreet::Batch{} : Layers.Fixtures);
             L.Windows(Layers);
-            L.Weather(1.f-Daylight,L.bInside ? 0.f : Air.Wet,L.bInside ? 0.f : Air.Snow,
-                !L.bInside && F.Weather==2 ? Layers.Atmosphere.Density : 0.f);
+            const bool Outside=!L.bInside && !L.bCutaway;
+            L.Weather(1.f-Daylight,Outside ? Air.Wet : 0.f,Outside ? Air.Snow : 0.f,
+                Outside && F.Weather==2 ? Layers.Atmosphere.Density : 0.f);
             L.Shower.Set(Layers,Daylight);
             L.Animate(this,Layers);
         }
@@ -1436,7 +1518,7 @@ void AKoopController::TickLocalGame()
     GetViewportSize(ViewWidth,ViewHeight);
     if (Now-L.Seen>.5) L.Activities.Clear();
     L.PumpLayers(this);
-    L.Shower.Draw(this,Now,!L.bBaseOnly && !L.bInside && Now-L.Seen<=.5,ViewHeight);
+    L.Shower.Draw(this,Now,!L.bBaseOnly && !L.bInside && !L.bCutaway && Now-L.Seen<=.5,ViewHeight);
     const UGameViewportClient* Client = GetWorld()->GetGameViewport();
     const bool bFocused = Client && Client->Viewport && Client->Viewport->HasFocus();
     L.Controls(this,Now,(L.bInside && !L.Room.IsValid()) || !bFocused || Now-L.Seen > .5);

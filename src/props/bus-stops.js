@@ -11,12 +11,12 @@ import { SNOW_U } from '../tree-wind.js';
 
 export { stopAnchors, placeBusStops };
 
+export const CANOPY_DX = 2;
 const MAX_SHELTERS = 160; // 반경 420 m 안 간선 정류장 상한 (도심 최대 약 60곳)
 const POOL_SCALE = [SHELTER_LEN * 0.45, SHELTER_DEPTH * 0.4];
 const POOL_PTS = [-1, 0, 1].flatMap(u => [-1, 0, 1].map(v => [u, v]));
 
-function buildShelterGeometry() {
-  const TM = getTrafficMeta();
+export function buildShelterGeometry(TM = getTrafficMeta()) {
   if (!TM.shelterSpecs) return new THREE.BoxGeometry(1, 1, 1);
   const PAL = TM.shelterPal, H = 2.62, sz = -SHELTER_DEPTH / 2 + SIGN_DV;
   const parts = [
@@ -121,11 +121,12 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     shelters.computeBoundingSphere(); pools.computeBoundingSphere();
     streamer.setTreeAvoid?.(placed);
     // The canopy lights the people waiting under it: two points along the roof join the lamp list.
-    streetlights?.shelterLamps?.(lowSpec ? [] : placed.flatMap(p => [-2, 2].map(o => ({ hx: p.x + o * Math.cos(p.yaw), hz: p.z - o * Math.sin(p.yaw), y: p.y, h: SHELTER_LAMP[0], dim: SHELTER_LAMP[1] }))));
-    // Low-spec skips the rooftop batch that normally refreshes bus-boards.js.
-    // Keep the last placement for a late module load, never poll it per frame.
+    streetlights?.shelterLamps?.(lowSpec ? [] : placed.flatMap(p => [-CANOPY_DX, CANOPY_DX].map(o => ({ hx: p.x + o * Math.cos(p.yaw), hz: p.z - o * Math.sin(p.yaw), y: p.y, h: SHELTER_LAMP[0], dim: SHELTER_LAMP[1] }))));
+    // A late road or pavement can move a shelter while the player stands
+    // still. Refresh at commit. Low-spec also needs the last position for
+    // a late module load because it skips the rooftop batch.
     scene.userData.busLabelView = lowSpec ? { x, z } : null;
-    if (lowSpec) scene.userData.refreshBusLabels?.();
+    scene.userData.refreshBusLabels?.(x, z);
     bx = x; bz = z;
   }
 

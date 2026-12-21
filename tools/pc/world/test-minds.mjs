@@ -81,6 +81,8 @@ try {
   person.plan=plan;
   const cal={planAt,dailyNeeds,sleepPeriod,storyRole,isMealActivity};
   const view=sense(5,cal);
+  // Older local packs expose the day and needs without meal or role helpers.
+  assert.equal(sense(5,{dailyNeeds,sleepPeriod,planAt}).people[0].cue,'shift');
   assert.deepEqual(view.people,[{...scene.people[0],cue:'shift'}]);
   const brain=neighbours(config);
   const alone={...view,encounters:[]};
@@ -110,8 +112,18 @@ try {
     globalThis.__game.hour=11;
     const empty={...cal,dailyNeeds:()=>({ene:.8,soc:.9,fun:1,hun:.01})};
     assert.equal(sense(5,empty).people[0].cue,undefined);
+    assert.equal(sense(5,{...empty,isMealActivity:undefined}).people[0].cue,undefined);
     globalThis.__game.hour=10;
   }
+  // After eating at home, the citizen is already there.
+  const mealEnd=plan[1],afterMeal=plan[2],savedActivity=actor.activity;
+  plan[1]=[7,10.2,'breakfast_local','home',1,1,'meal_home'];
+  plan[2]=[10.2,16,'home_rest','home',1,1,'home_rest'];
+  actor.activity='breakfast_local';
+  assert.notEqual(sense(5,cal).people[0].cue,'rest');
+  plan[1][3]='work';
+  assert.equal(sense(5,cal).people[0].cue,'rest');
+  plan[1]=mealEnd;plan[2]=afterMeal;actor.activity=savedActivity;
   assert.equal((await brain.sample({...alone,people:[{...alone.people[0],waiting:true}]}))[0].cue,'wait');
   const restored=await brain.sample({...view,time:59});
   assert.equal(restored[0].cue,'fam');
@@ -152,6 +164,13 @@ try {
   actor.wv=1;
   assert.equal(worldFrame(game).faces[0][3],0);
   delete actor.wv;
+  // A street performance lifts the rendered audience without moving its collision feet.
+  const fan={...actor,wv:.5,buskLift:.2,_gy:actor.y+.2};
+  const audience=()=>worldFrame({...game,npc:{crowd:[fan]}}).actors[0][4];
+  assert.equal(audience(),fan._gy);
+  assert.equal(fan.y,actor.y);
+  fan.buskLift=0;
+  assert.equal(audience(),fan.y);
   showMinds([]);
   console.log('[PASS] Shared calendar, sleep, gesture priority and unchanged actor state');
   ch.advance(0);ch.advance(5);ch.advance(3000);

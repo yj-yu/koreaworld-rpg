@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    129.1695,
-    35.1613
+    129.1697015,
+    35.1599114
   ],
-  "notes": "Procedural exterior shell for Haeundae LCT Landmark Tower (30 Dalmaji-gil, Haeundae-gu, Busan). Public height 411.6 m and 101 floors (completed 2019, tapered silver-blue glass supertall with 98F-100F observatory crown). Plan dimensions, window divisions, cladding tones, and night lighting are estimated (approxFacade, approxDims, est: 1). Generated via scripts/gen-busan-landmarks.mjs in meters, +Y up, base at Y=0, 2 draw calls, zero embedded textures."
+  "notes": "Original geometry by scripts/gen-busan-landmarks.mjs. Placement by scripts/gen-lct.mjs using OpenStreetMap contributors (ODbL). Heights and floors from https://ko.wikipedia.org/wiki/해운대_엘시티_더샵. Estimated facade, lighting and ornament."
 }

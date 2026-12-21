@@ -5,7 +5,7 @@ import { join,resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { inspect } from './coverage.mjs';
-import { assets,assetChanges } from './asset-index.mjs';
+import { assets,assetChanges,siteChanges } from './asset-index.mjs';
 import { storageChanges,storageIndex } from './storage-index.mjs';
 
 const handles={
@@ -53,6 +53,7 @@ export function impact(before,after) {
   // Follow removals through the old graph too. A visited set is essential
   // for cycle members and for shared modules with a large fan-out.
   const data=assetChanges(before.assets,after.assets);
+  const sites=siteChanges(before.assets,after.assets,data)??null;
   for (const change of data??[]) {
     for (const name of change.requestedBy) if (old.has(name)||now.has(name)) touched.add(name);
     for (const phase of change.previous) phases.add(phase);
@@ -69,6 +70,15 @@ export function impact(before,after) {
   const northern=filesLike(/^public\/north\//) || changes.some(c=>/^public\/app-ext\/(?:north-|pyongyang\.|crossing\.|heritage\.)/.test(c.file)
     || c.file==='src/region-travel.js' || [...c.previous,...(now.get(c.file)?.phases??[])]
       .some(p=>['pyongyang','venues','districts','heritage'].includes(p)));
+  const stops=/^(?:src\/(?:props\/(?:bus-stops|streetlight[s-]|shelter)|sign-glyphs)|public\/(?:busb\/|data\/(?:traffic-meta|bus-boards)\.|props-ext\/(?:bus-boards|korea-stops)\.|app-ext\/guide-signs\.))/;
+  if (filesLike(stops) || changes.some(c=>stops.test(c.file)))
+    commands.add('test:pc-stops -- --sanitize --art --visit');
+  // A new trace replaces the baseline. Finish the comparison before that.
+  if (sites?.rows.length) {
+    commands.add('pc:sync -- --target unreal');
+    commands.add('pc:art:check -- --all');
+    if (sites.rows.some(r=>r.change!=='removed')) commands.add('pc:art:check -- --visit');
+  }
   if (changes.length || data?.length)
     commands.add(northern?'pc:source:check -- --profile ultra --trace --atlas':'pc:source:check -- --trace');
   if (changes.some(c=>c.offline) || data?.some(c=>c.offline)) commands.add('test:clients');
@@ -87,6 +97,9 @@ export function impact(before,after) {
   }
   if (filesLike(/^public\/(rail\/|metro\/|models\/(fleet|traffic)-|data\/(subway|fleet|traffic))|^data\/(ngii|roads)\//))
     commands.add('test:pc-vehicles');
+  const station=/^(?:public\/(?:metro\/|data\/subway)|src\/subway(?:\/|[.-]))/;
+  if (filesLike(station) || changes.some(c=>station.test(c.file)))
+    commands.add('test:pc-scenes -- --sanitize --ride');
   if (changes.some(c=>c.group==='mobility')) {
     for (const name of ['test:pc-motion','test:pc-vehicles','test:pc-city']) commands.add(name);
   }
@@ -119,7 +132,7 @@ export function impact(before,after) {
     commands.add('pc:coverage -- --check-storage');
     commands.add('pc:slot:check -- --motion');
   }
-  return {changes,assetChanges:data??null,storage,computedStorage,affected:touched.size,adapters:[...clients].sort(),phases:[...phases].sort(),
+  return {changes,assetChanges:data??null,sites,storage,computedStorage,affected:touched.size,adapters:[...clients].sort(),phases:[...phases].sort(),
     extraPlayback:changes.filter(row=>!row.previous.length || row.computed).map(row=>row.file),
     commands:[...commands]};
 }
@@ -142,6 +155,12 @@ export function compare(root,argv) {
     if (result.assetChanges.length) console.table(result.assetChanges.slice(0,40));
     if (result.assetChanges.length>40) console.log('전체 목록 / Full list with --json');
   }
+  if (result.sites) {
+    if (!result.sites.placementsCompared)
+      console.log('이전 기록은 파일 변경만 비교 가능 / Prior trace supports file changes only');
+    console.log('변경된 장소 수 / Changed landmarks',result.sites.rows.length);
+    if (result.sites.rows.length) console.table(result.sites.rows.slice(0,40));
+  }
   if (result.storage.length) console.table(result.storage);
   if (result.computedStorage.length) {
     console.log('계산되는 저장 이름을 다시 확인 / Recheck computed storage keys');
@@ -151,6 +170,8 @@ export function compare(root,argv) {
   console.log('PC 경로 / Adapter paths',result.adapters);
   console.log('지난 실행에서 관측한 단계 / Previously active in',result.phases);
   console.log('직접 재생할 원본 / Exercise separately',result.extraPlayback);
+  if (values.from && result.sites?.rows.length)
+    console.log('장소 방문에도 같은 --from 경로 사용 / Pass the same --from path when visiting changed sites');
   for(const name of result.commands) console.log('npm run '+name);
   console.log('요청 기록은 실제 표시와 다를 수 있습니다. / Verify the actual render and any unobserved loads.');
 }

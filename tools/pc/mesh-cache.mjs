@@ -4,6 +4,7 @@
 import { readFileSync,writeFileSync,mkdirSync,renameSync,unlinkSync } from 'node:fs';
 import { createHash,randomUUID } from 'node:crypto';
 import { dirname,join } from 'node:path';
+import { heroImages } from './hero-images.mjs';
 
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 function read(file) {
@@ -20,11 +21,12 @@ export function writeChanged(path,data) {
   return true;
 }
 
-export function meshCache(out,{force=false}={}) {
+const heroFolder=new URL('../../public/models/heroes/',import.meta.url);
+export function meshCache(out,{force=false,heroes=heroFolder}={}) {
   const folder=join(out,'Unreal'),world=join(folder,'World.json');
   const receipt=join(out,'..','pc-sync','meshes.json');
   const converter=sha(JSON.stringify([process.platform,process.arch,process.versions.node,
-    ...['mesh-cache.mjs','unreal.mjs','ue-textures.mjs','gltf.mjs','../../package-lock.json',
+    ...['mesh-cache.mjs','unreal.mjs','ue-textures.mjs','gltf.mjs','hero-images.mjs','../../package-lock.json',
       'world/landmark-light.mjs','../../src/landmarks/glow.js']
       .map(file=>sha(readFileSync(new URL(file,import.meta.url))))]));
   const models=new Map(),verified=new Map(),surfaces=new Map();
@@ -59,9 +61,20 @@ export function meshCache(out,{force=false}={}) {
     }
     return verified.get(file)===ref.hash;
   }
+  // An unchanged GLB and a matching cooked texture can still contain yesterday's
+  // atlas. Never read a path supplied by a receipt or an unregistered model.
+  function currentImage([uri,hash]) {
+    if (!heroImages.includes(uri) || !/^[a-f0-9]{64}$/.test(hash)) return false;
+    if (!verified.has(uri)) {
+      const bytes=read(new URL(uri,heroes));
+      verified.set(uri,bytes && sha(bytes));
+    }
+    return verified.get(uri)===hash;
+  }
   function get(id,tier,entry) {
     const v=models.get(id+'/'+tier);
-    if (v && v.sourceHash===entry.sha256 && v.parts.every(p=>check(p,false) &&
+    if (v && v.sourceHash===entry.sha256 && Object.entries(v.images??{}).every(currentImage) &&
+        v.parts.every(p=>check(p,false) &&
       Object.values(p.maps??{}).every(m=>check(m,true)))) {
       ++hit;
       return {...v,credit:entry.credit??'KO-OP',license:entry.license??'Review LICENSE-DATA.md'};

@@ -72,6 +72,9 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-21: Thank you for helping verify the walk to the platform, fare, train ride and arrival from City Hall to Seoul Station on PC.
 - 2026-12-21: Thank you for joining the white dividers at the Samgakji fork and keeping Gwanghwamun roads available with older cached modules.
 - 2026-12-21: Thank you for testing that closed platform doors keep passengers safe even while they continue walking.
+- 2026-12-21: Thank you for tracing citizen routines, venue activities and the files they use across the PC and source builds.
+- 2026-12-21: Thank you for making the diving platforms at Rungna Water Park accessible and distinguishing the two burial mounds and their stone figures at Gyeongneung in Seooreung.
+- 2026-12-21: Thank you for using the distribution of commute times in Seoul to vary when citizens leave home for work.
 
 - Founding work before the ledger began: 989.3 points, the whole project as it stood then, spread over 7 founding days.
 - Main areas: `tests`, `scripts/north`, `public/data`, `scripts/blender`
@@ -103,6 +106,8 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-21: Thank you for keeping pedestrians on the pavement between alleys and crossings near Seoul National University and at Gangnam corners.
 - 2026-12-21: Thank you for releasing detached resources during sustained flight and reusing matching index buffers to reduce temporary allocations.
 - 2026-12-21: Thank you for making the road and building audits wait for station canopies before checking the surrounding streets.
+- 2026-12-21: Thank you for restoring street furniture and collision data after interrupted reads and reusing terrain tiles when placing bicycle racks and streetlights.
+- 2026-12-21: Thank you for keeping riverside paths aligned with the walking surface where the bank crosses the terrain.
 
 - Main areas: `tests`, `research/nationsim`, `design-principle/changes`, `scripts`
 - Biggest pieces of work:
@@ -114,6 +119,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 ### [lastdefiance20](https://github.com/lastdefiance20)
 
+- 2026-12-21: Thank you for restoring seven signed zero coordinates in the landmark catalog, identifying the traffic shadow batch in the transit test and correcting the teleport map notes.
 - 2026-12-18: Thank you for reshaping the first play: a three step guide, a daily destination with directions, fast travel or saving from map, search and phone, foldable shortcuts on desktop, phone app folders, and before and after shots for every screen.
 
 - Main areas: `design-principle/changes`, `tests`, `public/ui`, `scripts/patches`
@@ -234,6 +240,9 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-21: 시청역에서 서울역까지 직접 걸어 승차하고 요금과 도착 기록을 확인하는 PC 검사를 함께 다듬어 주셔서 감사합니다.
 - 2026-12-21: 삼각지 갈림길에서 끊긴 흰 차선을 잇고 예전 파일이 남아 있어도 광화문 도로를 불러올 수 있게 해 주셔서 감사합니다.
 - 2026-12-21: 열차가 오기 전 안전문 앞에서 계속 걸어도 승객이 선로로 넘어가지 않는지 확인해 주셔서 감사합니다.
+- 2026-12-21: PC와 게임 원본의 시민 일과, 장소별 활동과 파일 사용 내역을 함께 확인할 수 있게 해 주셔서 감사합니다.
+- 2026-12-21: 릉라도 물놀이장의 다이빙대에서 수영장으로 내려갈 수 있게 하고, 서오릉 경릉에서는 덕종과 소혜왕후의 서로 다른 능침과 석물 배치를 살려 주셔서 감사합니다.
+- 2026-12-21: 서울 시민의 통근 시간 분포를 반영해 같은 직장으로 출근하는 시민도 서로 다른 시간에 집을 나서도록 해 주셔서 감사합니다.
 
 - 기록을 시작하기 전의 창업 작업: 989.3점. 그때까지 만든 프로젝트 전체를 창업 기간 7일에 나누어 계산했습니다.
 - 주로 한 곳: `tests`, `scripts/north`, `public/data`, `scripts/blender`
@@ -265,6 +274,8 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-21: 서울대 주변 골목길과 강남 횡단보도 모서리에서 시민이 차도를 밟지 않고 보도로 이어 걸을 수 있게 해 주셔서 감사합니다.
 - 2026-12-21: 장거리 비행 중에도 화면에서 빠진 구역의 자원을 꾸준히 정리하고 같은 크기의 인덱스 버퍼를 재사용하도록 개선해 주셔서 고맙습니다.
 - 2026-12-21: 역사 지붕이 준비될 때까지 기다려 역 주변의 도로와 건물을 실제로 검사하게 해 주셔서 감사합니다.
+- 2026-12-21: 거리 시설물과 충돌 정보를 끊긴 뒤에도 복구하고, 자전거 거치대와 가로등을 배치할 때 같은 지형을 다시 읽지 않도록 개선해 주셔서 감사합니다.
+- 2026-12-21: 하천 둑과 지면이 교차하는 곳에서도 산책로가 걸을 수 있는 높이에 맞게 이어지도록 고쳐 주셔서 고맙습니다.
 
 - 주로 한 곳: `tests`, `research/nationsim`, `design-principle/changes`, `scripts`
 - 가장 큰 작업:
@@ -276,6 +287,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 
 ### [lastdefiance20](https://github.com/lastdefiance20)
 
+- 2026-12-21: 랜드마크 목록에서 음의 영 좌표 일곱 개를 복구하고 교통 시험에 차량 그림자 묶음을 반영하고 지도 이동 문서를 고쳐 주셔서 고맙습니다.
 - 2026-12-18: 첫 플레이를 다듬어 주셔서 고맙습니다. 세 단계 가이드, 지도와 검색과 스마트폰에서 같은 방식으로 고르는 길 안내, 바로 이동, 저장, 접히는 PC 단축키, 스마트폰 앱 폴더를 만들고 모든 화면의 전후 비교까지 남겨 주셨습니다.
 
 - 주로 한 곳: `design-principle/changes`, `tests`, `public/ui`, `scripts/patches`

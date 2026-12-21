@@ -102,7 +102,15 @@ HGP7은 서울시 대각선 횡단보도 주변에서 비스듬히 만나는 B3 
 
 광장 남단부터 KT 앞까지는 B2 501 두 줄 사이를 기준으로 삼고 양쪽 A2 차로의 방향, 높이, 순서로 흰 선을 검증합니다. 경계에서 같은 선이 여러 구역을 지나면 도로 메시의 실제 이음매에서 나눕니다. 점선의 시작 위치는 추정값입니다. Esri World Imagery Wayback의 2026년 2월 26일 공개본으로 차로가 하나 늘어나는 구간과 횡단보도, 모퉁이를 대조했습니다. 공개일은 촬영일과 다를 수 있습니다.
 
+KT 앞에서 동쪽 회전교차로로 들어가는 길은 A4 보도 사이와 두 정지선의 바깥 끝을 모두 덮도록 도로 폭을 잡습니다. 12.6m는 이 단면들을 잇는 추정 폭입니다. 한쪽으로 치우친 B2 501 두 줄과 그 끝을 먼저 연결하고, 506 차선이 530 정지선에 닿는지 확인합니다. 515 사이의 531은 차도 쪽 경계만 씁니다. Esri World Imagery Wayback에서 비스듬한 횡단보도와 골목 입구를 대조했습니다. B3 폭 8.2m인 입구에서 양쪽만 넓히고 흰 줄은 원래 6.5m 통로의 경사를 따릅니다. 지도 구역이 바뀌어도 보도 모퉁이가 이 입구를 덮지 않아야 합니다.
+
 원본이 바뀌면 보도 검사에 `--write`를 추가하고 `node scripts/fit-median-routes.mjs --root=../data-hdmap/survey-3d --write`와 `node scripts/build-station-paint.mjs --write`를 차례로 실행합니다. `tests/helpers/sejong.mjs`에서 웹의 삼각형과 PC 구역 파일을 같은 지점에서 확인합니다.
+
+강남역 동쪽 테헤란로에서는 보행섬 양쪽 B2 501을 먼저 잇고, 그 직각 단면에서 양방향 A2와 각 차선을 대조합니다. 502 유턴 경계 중 역순으로 중복된 두 쌍은 각각 한 번만 그립니다. 정밀도로지도에서 남쪽 접속로의 세 선이 한꺼번에 약 0.5 m씩 튀는 구간은 반대편 1차로로 검증 높이만 보간합니다. 게임은 실제 노면에 선을 붙입니다.
+
+같은 명령이 `data/roads/teheran-lines.json`에 B3 횡단보도 27개의 중심과 차선을 기록합니다. 보행섬 끝과 교차로 안쪽 흰 이중선은 B2, B3와 Esri World Imagery Wayback 공개본 32553에서 보이는 모양을 기준으로 추정했습니다. 두 차도 사이가 실제로 열린 유턴 구간은 비워 둡니다. `node scripts/fit-station-crossings.mjs --write`로 서울시 표식도 맞춘 뒤 `tests/helpers/teheran.mjs`의 같은 지점에서 웹과 PC의 최상단 면을 비교합니다.
+
+도로 폭이나 정점이 달라지면 `node scripts/build-playgrounds.mjs`로 운동장 입력 기록을 갱신하고 `node scripts/build-road-paint.mjs --write`로 차선 길이를 다시 계산합니다. `node tests/regress-playgrounds.mjs`로 운동장 배치를 확인합니다. 중앙선 보정에 쓰이는 도로가 바뀌면 `scripts/build-road-medians.mjs`로 결과를 비교한 뒤 보정 자료를 갱신합니다.
 
 ### 전국 도로와 차량 경로
 
@@ -344,7 +352,15 @@ North of the square, the ends of the B2 501s, an A2 turn and two B3 arrows estab
 
 From the south end of the square to KT, start at the pair of B2 501 lines. Verify the white dividers against the direction, height and order of adjacent A2 lanes. Split continuous lines at the actual mesh seam between cells. Dash phase is estimated. The lane opening, crossings and corner were compared with the 26 February 2026 release of Esri World Imagery Wayback. The capture date may differ from the release date.
 
+East of KT, use the A4 kerbs and the outside ends of the two offset stops at the rotary to estimate a common 12.6 m road width. Connect the off-centre pair of B2 501s and their cap first, then check the 506 divider against the 530 stop. Use the traffic side of the 531 between the two 515s. Esri World Imagery Wayback shows the skewed crossing and the alley entrance. Flare only the two edges of the 6.5 m aisle to cover the 8.2 m B3 band. The bars follow the slope of the original aisle. A corner from the adjacent tile must keep clear of the opening.
+
 To publish reviewed changes, add `--write` to the kerb check. Then run `node scripts/fit-median-routes.mjs --root=../data-hdmap/survey-3d --write` and `node scripts/build-station-paint.mjs --write` in that order. The probes in `tests/helpers/sejong.mjs` check the web triangles and the PC region at the same positions.
+
+On Teheran-ro east of Gangnam Station, join the two B2 501s on either side of each refuge first. Check the A2 travel paths and the other stripes in the same transverse sections. Two pairs of 502s trace the U-turn boundary in opposite directions. Draw each pair once. On the southern approach, three records share a step of about half a metre. Interpolate only the validation heights from the opposing first lane. The actual road mesh supplies the paint heights.
+
+The same commands write the stripes and 27 B3 area centroids to `data/roads/teheran-lines.json`. The refuge ends and the double white outline inside the junction are estimates based on B2, B3 and Esri World Imagery Wayback release 32553. Leave the U-turn opening clear. Run `node scripts/fit-station-crossings.mjs --write` to realign the municipal marks too. The probes in `tests/helpers/teheran.mjs` check the top surface at the same locations on the web and PC.
+
+When the road width or vertices change, run `node scripts/build-playgrounds.mjs` to refresh the field placement inputs and `node scripts/build-road-paint.mjs --write` to recalculate stripe distances. Check field placement with `node tests/regress-playgrounds.mjs`. For roads with surveyed medians, compare the results of `scripts/build-road-medians.mjs` before updating the fit.
 
 ## Regional road build
 

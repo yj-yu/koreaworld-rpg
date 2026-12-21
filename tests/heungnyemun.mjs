@@ -7,6 +7,7 @@ import '../scripts/lib/world-static.mjs';
 import { heightAt } from '../scripts/bake-props.mjs';
 import { verifyGlbBuffer } from '../scripts/lib/glb-watermark.mjs';
 import { ChunkCollider } from '../src/streamer.js';
+import { createWalkCamera } from '../public/structs/walk-camera.js';
 import { createWalking } from '../src/walking.js';
 
 const root = new URL('../public/', import.meta.url), id = 'palace-gyeongbokgung';
@@ -35,7 +36,8 @@ globalThis.createImageBitmap = async () => ({ width: 512, height: 512, close(){}
 globalThis.ProgressEvent = class { constructor(t, d) { Object.assign(this, d); } };
 globalThis.self = globalThis;
 const { createLandmarkManager } = await import('../src/landmarks/index.js');
-const lm = createLandmarkManager({ scene: new Scene(), heightAt });
+const cameraColl = new ChunkCollider();
+const lm = createLandmarkManager({ scene: new Scene(), heightAt, coll: cameraColl });
 const entry = lm.get(id), angle = .03885, c = Math.cos(angle), s = Math.sin(angle);
 // Upright from the named gate record in the game's palace frame, not the
 // direction of Gwanghwamun or of the coincident lower roof polygons.
@@ -144,5 +146,27 @@ for (const run of [false,true]) {
   for (const v of [-5.65,5.65]) traverse(5.2,v,true,run);
 }
 for (const u of [-2.9,2.9]) traverse(u,9,false,false,true);
+// Follow the same approach as the live tour. Both walking directions
+// must reach the top of the central passage without clipping its plinth.
+for (const dir of [-1, 1]) {
+  let y = heightAt(entry.x+15.5, entry.z+249+dir*10);
+  for (let i=0; i<=80; ++i) {
+    const v = dir*(10-i*.25), z = entry.z+249+v;
+    const next = height(entry.x+15.5, z, y, 1.2, false);
+    assert.ok(Math.abs(next-y)<.35, 'Geunjeongmun stair transition');
+    if (Math.abs(v)<5) assert.ok(next>=entry.y+.33, 'walk above stone deck');
+    y = next;
+  }
+}
+// The approach starts less than one metre west of the boundary wall.
+const fit = createWalkCamera(cameraColl);
+const focus = new Vector3(entry.x-41, entry.y+1.5, entry.z+31);
+const eye = focus.clone().add(new Vector3(6.7,-.8,.67));
+fit(eye,focus,1/60);
+assert.ok(eye.x < entry.x-40.2 && eye.x > focus.x, 'stay west of Gyeonghoeru wall');
+focus.x -= 11;
+eye.copy(focus).add(new Vector3(7,0,0));
+fit(eye,focus,1/60);
+assert.equal(eye.x,focus.x+7,'normal distance away from the wall');
 lm.dispose();
 console.log('Heungnyemun OK, max step', maxRise.toFixed(3), 'm');

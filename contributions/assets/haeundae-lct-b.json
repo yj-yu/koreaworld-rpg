@@ -1,0 +1,19 @@
+{
+  "id": "haeundae-lct-b",
+  "kind": "landmark",
+  "name": "Haeundae LCT The Sharp Tower B (해운대 엘시티 더샵 B동)",
+  "files": [
+    "models/heroes/haeundae-lct-b.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1689195,
+    35.1607587
+  ],
+  "notes": "Original geometry by scripts/gen-lct.mjs. Placement by scripts/gen-lct.mjs using OpenStreetMap contributors (ODbL). Heights and floors from https://ko.wikipedia.org/wiki/해운대_엘시티_더샵. Estimated facade, lighting and ornament."
+}

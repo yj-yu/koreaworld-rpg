@@ -1,3 +1,5 @@
+import { sampleEdgeAt } from '../../../src/traffic/road-graph.js';
+import { ownOff } from '../../../src/traffic/lanes.js';
 import assert from 'node:assert/strict';
 import { profile,installDetail,attachDetail } from './detail.mjs';
 
@@ -53,3 +55,67 @@ for (const name of ['mini','full','ultra']) {
   }
 }
 console.log('[PASS] Original service counts, pedestrian prediction, decks, turns and red lights');
+
+// Deliberately use the game's own road and lane readers. On this eastbound
+// bend, the tangent continues north across an empty pavement.
+const corner={pts:[0,0,0,10,24,10],cumLen:[0,10,34],L:34,w:7,ow:true};
+const turning={...car,lane:0,edge:corner,lo:-1.75,motion:[0,10,0,0,1.75,0,0,0,1]};
+assert.equal(ownOff(turning,corner,0),turning.lo);
+const original=structuredClone(turning);
+for (const name of ['mini','full','ultra']) {
+  installDetail({budget:profile(name)});
+  try {
+    const {frame,approach,react,stats}=globalThis.__koopDetail;
+    const sense=(x,z,vz=0,y=0,driver=turning,extras={},sampler=sampleEdgeAt)=>{
+      const person={x,y,z:z-.1*vz,yaw:-Math.PI/2,...extras};
+      const roster={active:[person],crowd:[person]};
+      frame(roster,.1,sampler,ownOff);
+      person.z=z;
+      frame(roster,.1,sampler,ownOff);
+      const cap=approach(driver,limit);
+      frame(roster,.1,sampler,ownOff);
+      return {person,roster,cap};
+    };
+    assert.equal(sense(1.75,15).cap,limit,'sidewalk beyond the bend');
+    assert.equal(sense(7,11.75).cap,limit,'opposite lane');
+    assert.equal(sense(7,12,2.1).cap,limit,'moving away');
+    assert.ok(sense(7,12,-2.1).cap<limit,'walking into this lane');
+    assert.ok(sense(7,4,2.1).cap<limit,'walking in from the other side');
+    assert.equal(sense(7,8.25,0,5).cap,limit,'walking above');
+    const ramp={...turning,edge:{...corner,ys:[0,3,7.8]}};
+    assert.ok(sense(7,8.25,0,4.4,ramp).cap<limit,'on the rising ramp');
+    assert.equal(sense(7,8.25,0,0,ramp).cap,limit,'under the rising ramp');
+    assert.equal(sense(7,8.25,0,0,{...turning,sr:true}).cap,limit);
+    assert.equal(sense(7,8.25,0,0,{...turning,cv:[1]}).cap,limit,'active junction manoeuvre');
+    assert.equal(sense(7,8.25,0,0,turning,{},null).cap,limit,'pre-sampler game');
+    assert.equal(sense(7,8.25,0,0,{...turning,pursuit:true},{},()=>{throw Error('sampling special service')}).cap,limit);
+    const blocked=sense(7,8.25,0,0,turning,{lrT:1});
+    assert.equal(react(blocked.person,30,0,.2,0),undefined,'scripted crossing');
+    const {person,roster,cap}=sense(7,8.25,0,0,turning,{npc:{uuid:'walker'}});
+    assert.ok(cap>0 && cap<limit);
+    const before=structuredClone(person);
+    const face=()=>react(person,70,0,.25,.1);
+    const first=face();
+    assert.ok(first[0]<-.3 && first[0]>-.92);
+    assert.deepEqual(first.slice(1),[.25,.1]);
+    assert.deepEqual(first,face(),'view sampling must not integrate again');
+    assert.deepEqual(person,before);
+    assert.equal(react(person,70,.7,.25,.1),undefined,'authored turn');
+    for (const state of ['chat','say','wv','nodWeight','gesture','wsPh','ab','sit']) {
+      person[state]=1;
+      assert.equal(face(),undefined,state);
+      delete person[state];
+    }
+    for (let i=0;i<16;i++) frame(roster,.1,sampleEdgeAt,ownOff);
+    assert.equal(face(),undefined,'return to original pose');
+    approach(turning,limit);
+    person.npc.uuid='next-owner';
+    frame(roster,.1,sampleEdgeAt,ownOff);
+    assert.equal(face(),undefined,'pooled actor');
+    assert.ok(stats.paths>0 && stats.risks>0);
+    assert.deepEqual(turning,original);
+    console.log('[PASS] Curved lane, ramp, pedestrian glance and gesture priority',name);
+  } finally {
+    delete globalThis.__koopDetail;
+  }
+}

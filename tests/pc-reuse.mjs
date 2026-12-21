@@ -3,8 +3,11 @@
 import assert from 'node:assert/strict';
 import { join,dirname } from 'node:path';
 import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { mkdtempSync,rmSync,writeFileSync,mkdirSync,readFileSync,statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { SEOUL_ORIGIN } from '../src/districts.js';
+import { maps } from '../tools/pc/world/region-reach.mjs';
 import { regionCache } from '../tools/pc/world/region-cache.mjs';
 import { meshCache,writeChanged } from '../tools/pc/mesh-cache.mjs';
 import { prepareEditor } from '../tools/pc/develop.mjs';
@@ -37,6 +40,77 @@ try {
   put(join(root,a));put(join(root,b),'new');inspect(true,false);
   put(join(root,both),'shared');inspect(false,false);
   put(join(root,both));put(join(out,'a.kwr'),'bad');inspect(false,false);
+  // Keep the common JSON documents intact. Recheck the local projection
+  // through the same disk cache as the atlas visit command.
+  {
+    const region=join(root,'projection'),build=join(region,'out','pc-ue');
+    const origin=SEOUL_ORIGIN;
+    const ll=(x,z)=>({lat:origin.lat-z/origin.kz,lon:origin.lon+x/origin.kx});
+    const here={id:'local',...ll(-3800,300),kr:1,exclusionRadius:10};
+    const there={id:'remote',...ll(7200,300),kr:1,exclusionRadius:10};
+    const base=[
+      {heroLandmarks:[here,there],landmarkDemY:{local:1,remote:2}},
+      {meta:[here,there].map(({id})=>({id,glb:'models/test.glb'}))},
+      {circles:[[there.lat,there.lon,2]]},
+    ];
+    const manifest=join(region,'public/chunks/manifest.json');
+    put(manifest,JSON.stringify({origin}));
+    const save=rows=>rows.forEach((o,i)=>put(join(region,maps[i]),JSON.stringify(o)));
+    save(base);
+    const start=regionCache(build,region);
+    for (const stem of ['-4_0','7_0']) {
+      for(const ext of ['.kwr','.json']) put(join(build,stem+ext),stem);
+      start.store(stem,maps,{layout:sha(stem),geometry:sha(stem)});
+    }
+    start.finish();
+    // A cold or forced worker may have read one version before an
+    // author saves another. Never sign old geometry with the new inputs.
+    const receipt=join(build,'..','pc-sync','regions.json'),before=readFileSync(receipt);
+    for(const dir of [join(region,'cold','pc-ue'),build]){
+      const cache=regionCache(dir,region),edit=structuredClone(base);
+      edit[1].meta[0].emissiveNight=3;
+      save(edit);
+      cache.store('-4_0',maps,{layout:sha('-4_0'),geometry:sha('-4_0')});
+      assert.throws(()=>cache.finish(),/Region input changed during bake/);
+      assert.deepEqual(readFileSync(receipt),before);
+      assert.equal(regionCache(dir,region).current('-4_0',join(build,'-4_0')),false);
+      save(base);
+    }
+    let checks=0;
+    function hit(left,right,edit=()=>{}) {
+      const next=structuredClone(base);
+      edit(...next);
+      save(next);
+      const cache=regionCache(build,region);
+      for(const [stem,want] of [['-4_0',left],['7_0',right]]) {
+        assert.equal(cache.current(stem,join(build,stem)),want,stem+' case '+checks);
+      }
+      checks++;
+    }
+    hit(true,true);
+    hit(false,true,w=>w.landmarkDemY.local=7);
+    hit(true,false,(_,m)=>m.meta[1].emissiveNight=2);
+    hit(false,false,w=>Object.assign(w.heroLandmarks[0],ll(7200,300)));
+    hit(false,false,(_,m)=>Object.assign(m.meta[1],ll(-3800,300)));
+    hit(false,false,w=>w.heroLandmarks[1].exclusionRadius=10000);
+    hit(false,false,w=>w.heroLandmarks[1].exclusionOutline=[[0,0],[10,0],[10,20]]);
+    hit(false,false,w=>w.heroLandmarks[1].kr=0);
+    hit(false,false,w=>w.districts=[{id:'new'}]);
+    hit(false,false,(_,m)=>m.skyline={gain:{local:1}});
+    hit(true,false,(_,m,t)=>t.circles[0][2]=33);
+    hit(false,true,(_,m,t)=>{
+      const {lat,lon}=ll(-998,150);
+      t.circles.push([lat,lon,3]);
+    });
+    hit(true,true,(_,m,t)=>{
+      const {lat,lon}=ll(-992,150);
+      t.circles.push([lat,lon,3]);
+    });
+    hit(false,false,(_,m,t)=>t.circles.splice(0));
+    put(manifest,JSON.stringify({origin:{...origin,lat:origin.lat+.01}}));
+    hit(false,false);
+    console.log('[PASS] Two inspection areas, moves, exclusions, light, height, margin, trees and global inputs',checks);
+  }
   const world=join(out,'Unreal','World.json');
   const geo=join(out,'Unreal','Meshes','SM_test.kwm'),tex=join(out,'Unreal','Textures','T_test.kwt');
   const entry={sha256:sha('model')};
@@ -50,6 +124,22 @@ try {
   assert.equal(m.get('gate','ultra',entry),undefined);
   assert.equal(m.get('gate','base',{...entry,credit:'updated'}).credit,'updated');
   assert.equal(meshCache(out,{force:true}).get('gate','base',entry),undefined);
+  const image='tex/hanyang-wall-stone.jpg',heroes=pathToFileURL(root+'/');
+  const prior=readFileSync(world);
+  put(join(root,image),'stone');
+  const checkImage=images=>{
+    put(world,JSON.stringify({groups:[{id:'gate',category:'prop',variants:[{tier:'base',sourceHash:entry.sha256,parts,images}]}]}));
+    meshCache(out,{heroes}).finish();
+    return meshCache(out,{heroes}).get('gate','base',entry);
+  };
+  assert.equal(checkImage({'../unknown':sha('stone')}),undefined);
+  assert.deepEqual(checkImage({[image]:sha('stone')}).parts,parts);
+  put(join(root,image),'slate');
+  assert.equal(meshCache(out,{heroes}).get('gate','base',entry),undefined);
+  rmSync(join(root,image));
+  assert.equal(meshCache(out,{heroes}).get('gate','base',entry),undefined);
+  put(world,prior);
+  meshCache(out).finish();
   const time=statSync(geo).mtimeMs;
   assert.equal(writeChanged(geo,Buffer.from('mesh')),false);
   assert.equal(statSync(geo).mtimeMs,time);

@@ -32,6 +32,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { decodeTerrainOverview } from '../src/chunk-format.js';
 import { roadTiles } from './lib/road-tiles.mjs';
+import { gradeSurface } from './lib/grade-surface.mjs';
 import { setHanBridgePacked, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
 
@@ -83,27 +84,8 @@ if (arg('only')) {
   for (let i = 0; i < P.length; i += 2) for (let dx = -r; dx <= r; dx += CELL) for (let dz = -r; dz <= r; dz += CELL) { const g = gIdx(P[i] + dx, P[i + 1] + dz); if (g >= 0) only[g] = 1; }
 }
 
-// terrain mesh height (streamer buildTerrainTileMesh: whOf + quadFlip), returning the triangle's vertices and weights
-const whOf = g => C[g] == 3 && H[g] < 58 ? Math.min(H[g], 32) : H[g];
-function terrainTri(x, z) {
-  const fx = (x - gx0) / CELL, fz = (z - gz0) / CELL, i = Math.floor(fx), j = Math.floor(fz);
-  if (i < 0 || j < 0 || i >= nx - 1 || j >= nz - 1) return null;
-  const u = fx - i, v = fz - j, a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
-  if (!V[a] || !V[b] || !V[c] || !V[d]) return null;
-  const flip = quadFlipG(a);
-  let T;
-  if (flip) T = u >= v ? [[a, 1 - u], [b, u - v], [d, v]] : [[a, 1 - v], [c, v - u], [d, u]];
-  else T = u + v <= 1 ? [[a, 1 - u - v], [b, u], [c, v]] : [[d, u + v - 1], [c, 1 - u], [b, 1 - v]];
-  let y = 0; for (const [g, w] of T) y += whOf(g) * w;
-  return [y / 10, T];
-}
-// quadFlip on the world grid (same rule as chunk-decode quadFlip, which needs a flat row array)
-function quadFlipG(o) {
-  const w0 = C[o] == 3, w1 = C[o + 1] == 3, w2 = C[o + nx] == 3, w3 = C[o + nx + 1] == 3;
-  if (w0 === w1 && w1 === w2 && w2 === w3) return false;
-  const s = Math.abs(H[o] - H[o + nx + 1]) / 10 - Math.abs(H[o + 1] - H[o + nx]) / 10;
-  return s < -.01 || (s <= .01 && w0 === w3 && w1 !== w2);
-}
+const {terrainTri,refresh}=gradeSurface(H,C,V,nx,nz,gx0,gz0,CELL);
+for(const {b} of tiles.values())refresh(b);
 
 // write the grid back into the in-memory tile buffers (all halo copies)
 function syncTiles(changed) {
@@ -114,6 +96,7 @@ function syncTiles(changed) {
       if (i < 0 || j < 0 || i >= n || j >= n) continue;
       b.writeInt16LE(H[g], 16 + (j * n + i) * 2); t.dirty = true;
     }
+    if(t.dirty)refresh(b);
   }
 }
 
@@ -158,8 +141,8 @@ async function scan(tx, tz, need, deckNeed) {
     }
     for (const [u, v] of BARY) {
       const w = 1 - u - v, x = pos[a * 3] * w + pos[b * 3] * u + pos[c * 3] * v, y = pos[a * 3 + 1] * w + pos[b * 3 + 1] * u + pos[c * 3 + 1] * v, z = pos[a * 3 + 2] * w + pos[b * 3 + 2] * u + pos[c * 3 + 2] * v;
-      const tt = terrainTri(x, z);
-      if (!tt || tt[0] - y <= EPS) continue;
+      const tt = terrainTri(x, z, y, EPS);
+      if (!tt) continue;
       // viaduct decks take their height from the ground mean over +-30 m (worker datumAt), so lowering the ground under a buried
       // deck edge does not pull the deck down with it: drop that triangle's vertices by the excess (deck list below)
       if (decks.length && onDeck(x, z)) { const d = tt[0] - y + .1; for (const [g, wt] of tt[1]) if (wt > 1e-3) deckNeed.set(g, Math.max(deckNeed.get(g) || 0, d)); continue; }

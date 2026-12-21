@@ -30,6 +30,8 @@ The exception covers the player's powers, not the world they act on. The citizen
 
 ### One simulation, independent clients
 
+When a placement or exclusion rule starts reading farther across a tile edge, check the range in `tools/pc/world/region-reach.mjs`. Test the old and new locations, a nearby tile and an unrelated one. Compare the outputs with a forced build as described in [PC layers](docs/PC-LAYERS.md#reusing-inspection-scenes). Keep complete source access for geometry generation and live play.
+
 Data-only and model changes count too. A fresh `pc:source:check -- --trace` includes a local fingerprint of game inputs. Check `pc:impact` before overwriting that baseline. Exercise the changed input in the original game and its PC consumer, including base art with the optional tier missing. For delayed regional loads use `npm run pc:source:check -- --profile ultra --trace --atlas`. Keep local reports and PC data out of the shipped web client.
 
 For a change spanning several systems, record a local baseline with `npm run pc:source:check -- --trace` before editing. After editing, `npm run pc:impact` follows new and removed imports back to affected adapters and suggests playbacks. Replay the changed action, including computed loads. These reports never replace CI, native testing or visual review. Apply higher fidelity to the original game objects and retain a working base when optional data is missing.
@@ -43,6 +45,10 @@ For paired local builds use `npm run pc:sync`. Check existing inputs without wri
 For storage changes run `npm run pc:coverage -- --check-storage` and inspect `storage` in the report. Classify any new keys, verify a handoff with the original reader and compare rewards on a second open. Keep credentials, device preferences and private research data local. A computed name may need separate inspection.
 
 For train, trolley, cycle or crossing changes, check `npm run test:pc-transport -- --paint --sanitize`. Keep route logic in the game, list new art inputs in `transport-paint.mjs` and verify missing paint, day and night lighting, the reference pivot and a moving part. Use `pc:art` for optional high detail.
+
+For [street fixtures](docs/PC-WORLD.md#street-fixtures), read the browser's fitted placement and light anchors. Keep sign lettering tied to the original public mesh. Use `npm run test:pc-stops -- --sanitize --art --visit` to check the actual lamps, shelter surfaces and stop names. Revisit a tile after leaving it.
+
+For a [walkable station](docs/PC-WORLD.md#metro), follow the original ticket, boarding, travel and exit rules. Check the camera, doors, displays, passengers and platform handoff with `npm run test:pc-scenes -- --sanitize --ride`. Keep local geometry transfers out of web play and saves.
 
 For a local continuation test use the same named slot with `pc:local`, `pc:link` and `pc:drive`. Follow [offline handoff](docs/PC-WORLD.md#slots). Test only synthetic progress with `npm run pc:slot:check -- --motion`. Exercise offline conflicts in a private disposable folder. Preserve both copies when histories diverge.
 
@@ -61,6 +67,7 @@ Read [the client plan](docs/CLIENTS.md#english) for simulation, UI, graphics, sa
 - Improve a moving character at the original pivots. Treat the entire outfit as an optional unit. For skating, check the two source batches, new and missing art, and active body motion with `npm run test:pc-athletes`. Keep geometry generation off the game thread and out of web imports.
 - For northern buildings, use the original district selector, artwork and clock. Keep new art dependencies visible to `liveArt`. Check the sign and reflective ranges with `npm run test:pc-districts` and `npm run test:pc-district-paint`. Never copy a paint script into the engine.
 - For landmark GLBs, keep material decisions in `src/landmarks/glow.js` and each place's lighting in the existing landmark data. Exercise `npm run test:pc-district-paint -- --protocol` and `node tests/pc-reuse.mjs`. An art change during the cook must invalidate the result before launch.
+- Place models with the shared ground reference. Keep the previous trace until `npm run pc:impact` and the [changed site checks](docs/PC-LAYERS.md#check-changed-places) have run. Verify a shared model at each affected location, especially a stair, bridge, slope or tile edge. Keep these checks out of web play.
 - Keep [PC region inputs](docs/PC-WORLD.md#roads-and-the-seoul-boundary) aligned with the game's actual loaders. Add worker fields to the shared `chunkInit` or `chunkTask` in `src/streamer.js` and run `node tests/pc-chunk-inputs.mjs`. When a loader, web road attribute or building pack changes, check original neighbours and source tracking. Use the relevant `test:pc-streets`, `test:pc-borders` or `test:pc-districts` fixture. Compare both sides of a boundary. Reserve exhaustive sweeps for manual verification.
 
 ## 2. Honest claims
@@ -107,6 +114,8 @@ Ordinary PRs target five minutes. Use `npm run ci:plan` to check whether the sha
 6. Tidying the UI means gathering things into one small place that opens when needed, not deleting them. Before removing a feature or a piece of information, find a compact spot for it (a badge, one line in a card, a tap to expand).
 
 **PR status**
+
+Use the [review checklist](docs/PR-REVIEW.md#english) to distinguish a verified defect from a pending check. Recheck remaining PRs after each merge.
 
 - Open unfinished work as a **Draft PR**. Never merge a draft, even if `verify` passes.
 - When the work is complete, the author opens a regular PR or selects **Ready for review** on the draft. If more work is needed, the author selects **Convert to draft**. Only regular PRs that satisfy the merge requirements above and any applicable UI/UX requirements may be merged.
@@ -165,6 +174,8 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 
 ### 하나의 시뮬레이션, 독립적인 클라이언트
 
+배치나 제외 구역 계산이 타일 경계 너머를 더 멀리 읽게 되면 `tools/pc/world/region-reach.mjs`의 범위를 검토합니다. 이전 위치와 새 위치, 인접 타일과 먼 타일을 검사하고 [PC 확장 규칙](docs/PC-LAYERS.md#지역-표본을-재사용하는-조건)에 따라 전체 재계산 결과와 대조합니다. 지형 생성과 실시간 플레이에서는 계속 전체 자료를 읽습니다.
+
 데이터나 모델만 바꿔도 두 클라이언트를 확인합니다. 새 `pc:source:check -- --trace` 기록에는 게임 입력 파일의 지문도 있습니다. 기준을 덮어쓰기 전에 `pc:impact`를 확인합니다. 원본에서 달라진 동작을 실행하고 PC에서 결과와 상위 팩이 없을 때의 기본 모델을 확인합니다. 필요할 때 열리는 지역은 `npm run pc:source:check -- --profile ultra --trace --atlas`로 점검합니다. 로컬 보고서와 PC 데이터는 배포용 웹에 넣지 않습니다.
 
 저장 변경에는 `npm run pc:coverage -- --check-storage`와 보고서의 `storage` 항목을 확인합니다. 새 항목의 소유자와 형식을 정하고, 원본 코드로 다시 읽어 재접속 보상도 대조합니다. 인증 정보와 기기 설정, 연구용 개인 기록은 옮기지 않습니다. 계산해서 만드는 이름은 따로 확인할 수 있습니다.
@@ -178,6 +189,10 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 웹과 PC의 로컬 빌드를 함께 갱신할 때는 `npm run pc:sync`를 사용합니다. `npm run pc:sync -- --check`는 읽기만 합니다. 원본 규칙이나 모델을 고친 뒤 다시 실행하고 내보낸 사본을 따로 고치지 않습니다. 확인 기록은 로컬 파일만 다룹니다. 엔진 렌더링과 기기 간 저장 동기화는 별도로 검증합니다.
 
 열차, 전차, 자전거와 건널목의 표현을 바꾸면 `npm run test:pc-transport -- --paint --sanitize`를 확인합니다. 운행 규칙은 원본 게임에 두고 미술 입력은 `transport-paint.mjs`에 추가합니다. 도색이 없을 때의 표시, 밤낮 조명, 기준축과 움직이는 부품을 검증합니다. 고해상도 교체 모델은 `pc:art`를 사용합니다.
+
+[정류장과 가로등](docs/PC-WORLD.md#street-fixtures)은 웹이 실제로 배치한 위치와 조명 기준점을 읽습니다. 정류장 이름은 원본의 공개 표지 메시에서 얻습니다. `npm run test:pc-stops -- --sanitize --art --visit`으로 조명과 정류장 표면, 정류소 이름을 확인합니다. 다른 곳으로 이동한 뒤 돌아와서도 확인합니다.
+
+[걸어 다니는 역](docs/PC-WORLD.md#metro)은 원본 게임의 요금 결제, 승차, 이동, 하차 규칙을 따릅니다. `npm run test:pc-scenes -- --sanitize --ride`로 시점, 출입문, 안내판, 승객과 승강장 전환을 확인합니다. 로컬로 전달한 장면 데이터는 웹 플레이와 저장 파일에 넣지 않습니다.
 
 로컬 이어하기는 `pc:local`, `pc:link`, `pc:drive`에서 같은 저장 칸을 씁니다. [기기 간 인물 이동](docs/PC-WORLD.md#slots)을 따르고 `npm run pc:slot:check -- --motion`으로 가상 인물만 검사합니다. 임시 비공개 폴더에서 오프라인 충돌을 검사하고 이력이 갈라지면 두 기록을 모두 보존합니다.
 
@@ -196,6 +211,7 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 - 움직이는 인물의 정밀 모델은 원본 관절을 기준으로 삼고 모든 의상을 한 번에 교체한다. 스케이트는 `npm run test:pc-athletes`로 두 원본 장면, 의상 유무와 동작을 검사한다. 모델 생성은 게임 스레드와 웹에서 분리한다.
 - 북부 건물은 게임의 구역 선택, 작화와 시계를 사용한다. 새 미술 자료의 의존성을 `liveArt`에서 추적한다. 간판과 반사면 범위를 `npm run test:pc-districts`와 `npm run test:pc-district-paint`로 검사한다. 엔진 안에 작화 스크립트를 복사하지 않는다.
 - 랜드마크 GLB의 발광 재질은 `src/landmarks/glow.js`에서 판단하고, 장소별 밝기는 기존 랜드마크 자료에서 관리한다. `npm run test:pc-district-paint -- --protocol`과 `node tests/pc-reuse.mjs`로 검사한다. 굽는 도중 원본이 바뀌면 해당 결과로 게임을 열지 않는다.
+- 건물은 양쪽이 공유하는 지면 기준으로 배치한다. `npm run pc:impact`와 [바뀐 장소 검사](docs/PC-LAYERS.md#바뀐-장소-검사)를 마칠 때까지 이전 기록을 보관한다. 같은 모형을 쓰는 곳도 계단, 다리, 경사면, 타일 경계를 포함해 장소별로 확인한다. 이 검사는 웹 플레이에서 실행하지 않는다.
 - [PC 지역 입력](docs/PC-WORLD.md#도로와-서울-외곽의-건물)은 실제 게임 로더에 맞춘다. 워커 입력을 늘릴 때는 `src/streamer.js`의 공용 `chunkInit` 또는 `chunkTask`에 추가하고 `node tests/pc-chunk-inputs.mjs`를 돌린다. 웹의 지도 로더, 도로 속성, 건물 자료가 달라지면 이웃 원본과 입력 추적도 확인한다. 관련된 `test:pc-streets`, `test:pc-borders`, `test:pc-districts` 사례를 고르고 경계 양쪽을 비교한다. 전수 검사는 수동으로 진행한다.
 
 ## 2. 정직한 주장
@@ -242,6 +258,8 @@ CI를 추가하거나 확대할 때는 **[최소 검사 원칙](.github/workflow
 6. UI 정리는 없애기보다 한곳에 작게 모으고 필요할 때 펼치는 방식으로 합니다. 기능이나 정보를 빼기 전에 작은 자리(배지, 카드 한 줄, 눌러서 펼치기)를 먼저 찾습니다.
 
 **PR 상태**
+
+[검토 기준](docs/PR-REVIEW.md#한국어)에 따라 확인된 결함과 검사 대기를 구분합니다. 한 건을 병합할 때마다 나머지 PR의 기준을 다시 확인합니다.
 
 - 작업이 끝나지 않았으면 **Draft PR**로 엽니다. Draft 상태에서는 `verify`가 통과해도 머지하지 않습니다.
 - 작업이 끝나면 작성자가 일반 PR로 열거나 기존 Draft에서 **Ready for review**를 선택합니다. 추가 작업이 필요해지면 작성자가 **Convert to draft**로 되돌립니다. 일반 PR은 위의 머지 조건과 해당하는 UI/UX 승인 조건을 충족하면 머지할 수 있습니다.

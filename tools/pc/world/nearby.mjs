@@ -30,11 +30,13 @@ export async function enableCloseups() {
   }
   body.street={
     begin() { pending.clear();seen.clear(); },
-    consider(a,k,eye,out) {
+    consider(a,k,eye,out,ground=a.y) {
       // Held props and gestures belong to their original rigs.
       if (!a.avatar || a.sit || a.carry || a.ab || a.st && !(a.wt>0) ||
           a.kdT>0 || a.wv>0 || a.gaitMode<0 || a.fadeMode<0 || !a.lk) return;
-      const distance=Math.hypot(a.x-eye.x,a.y+1.5-eye.y,a.z-eye.z);
+      // The guest rig gives its live floor as _gy. A street elevation
+      // can be several floors above the platform or carriage.
+      const distance=Math.hypot(a.x-eye.x,ground+1.5-eye.y,a.z-eye.z);
       if (!(distance<17)) return;
       const who=a.npc?.uuid;
       if (who && seen.has(who)) return;

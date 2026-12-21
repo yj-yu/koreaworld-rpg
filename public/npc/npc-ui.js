@@ -1084,11 +1084,11 @@ export function create(X) {
   // 화면 밖에서 마친 일과의 대표 값 (원, 추정: 동네 식당 한 끼, 아메리카노 한 잔, 동네 장보기) 과 채우는 욕구
   //   한 끼는 화면 밖 식사(offmeal: 배부르게 한 끼, 함께 먹는 사람과 재미 조금, life.json, 단순화). 가게에서 E로 산 한 가지(+40)보다 한 끼 전체에 가깝다
   const OFF = { lunch_local: [9000, 'offmeal'], cafe_break: [3500, 'boost'], errand_shop: [12000, 'eat', .3] };
-  function offDone(act, fin, label) {
+  function offDone(act, fin, label, mealAt) {
     const o = OFF[act];
     if (!o) return fin();
     const q = QW, v = Math.min(o[0], q?.state?.won ?? 0), paid = v > 0 && q?.addWon?.(-v) !== false;
-    if (o[1] === 'offmeal') life.ate = S.simClockH;
+    if (o[1] === 'offmeal') life.ate = mealAt;
     dispatchEvent(new CustomEvent('koop:act', { detail: { fx: o[1], w: o[2], slot: 1 } }));
     fin(label, paid ? v : 0);
   }
@@ -1166,13 +1166,15 @@ export function create(X) {
       if (m) { addMem(getMem(m), mt, Date.now(), .85, la, lo, ['p']); saveMem(m); }
     };
     // 12차 비평: 일과마다 같은 +40 XP, +2,000원 대신 종류별 보상 (public/npc/life-pay.js, 모형 추정). 돈은 일한 시간에만, 식사와 카페는 낸 값
+    // 15분씩 넘기며 새 끼니 칸에 들어갔다면 그 시작에 먹는다. 이미 먹는 중에 넘기기 시작하면 현재 시각을 쓴다.
+    const mealAt = skipping && dt > 0 && life.ph != null && life.ph < b[0] && b[0] <= h ? b[0] : h;
     const fin = (label, price) => {
       if (life?.done !== today || life.k !== k || today.has(k)) return;
       today.add(k);
       localStay(life,b,st.pos.x,st.pos.z,S.curGu);
       if (markSlot(life, g, b, life.prevH)) saveSlots(g);
       if (homeFood) {
-        life.ate = h;
+        life.ate = mealAt;
         life.mealDue = 0;
         // 대화나 음료도 fxd에 남는다. 한 끼를 실제 결제한 경우에만 집밥을 대신한다.
         if (!label) homeMeal(life, true);
@@ -1209,14 +1211,19 @@ export function create(X) {
     const arrived = d <= (an.r || 45);
     if (!waiting && !life.done.has(k) && (homeFood ? arrived || skipping :
         arrived && meetsPlan(b[2]) && !pendingFx && !lx?.owns?.(b[2]))) fin();
-    else if (skipping && !waiting && !life.done.has(k)) offDone(b[2], fin, an.label || S.curGu || ak);
+    else if (skipping && !waiting && !life.done.has(k)) offDone(b[2], fin, an.label || S.curGu || ak, mealAt);
     // 끼니때(8시, 12시 반, 18시 반)를 지나는데 3시간 안에 먹은 끼니가 없으면 집이나 근처에서 먹은 것으로 (집밥 장보기 몫, 추정). 15시 반은 오후 간식 (2,000원, 추정)
     //   22차: 요약에 끼니 이름(아침, 점심, 저녁)을 남기고, 잠에서 깨면 3시간 안에 먹은 끼니가 없을 때 아침을 먹는다 (집밥, 같은 지갑 길)
     if (skipping) {
-      const ph = life.ph ?? h, woke = life.wasSlp && !life.sleeping && !life.wasNap /* 낮잠에서 깬 것은 아침 기상이 아니다: 끼니를 다시 차리지 않는다 */, fed = () => (h - (life.ate ?? -99) + 24) % 24 < 3; life.ph = h; life.wasSlp = life.sleeping; life.wasNap = life.sleeping && b[6] === 'nap';
-      const eat = (t, sn) => { if (!sn) life.ate = h; dispatchEvent(new CustomEvent('koop:act', { detail: { fx: sn ? 'eat' : 'offmeal', w: sn ? .6 : 1, slot: 1 } })); const v = Math.min(sn ? 2000 : HOME_MEAL, QW?.state?.won ?? 0); if (v > 0 && QW.addWon?.(-v) !== false && !sn) ffNote({ meal: 1, done: t < 10.5 ? '아침 식사' : t < 16 ? '점심 식사' : '저녁 식사' }); };
+      const ph = life.ph ?? h, woke = life.wasSlp && !life.sleeping && !life.wasNap /* 낮잠에서 깬 것은 아침 기상이 아니다: 끼니를 다시 차리지 않는다 */, fed = (at = h) => life.ate != null && (at - life.ate + 24) % 24 < 3; life.ph = h; life.wasSlp = life.sleeping; life.wasNap = life.sleeping && b[6] === 'nap';
+      const eat = (t, sn, at = h) => { if (!sn) life.ate = at; dispatchEvent(new CustomEvent('koop:act', { detail: { fx: sn ? 'eat' : 'offmeal', w: sn ? .6 : 1, slot: 1 } })); const v = Math.min(sn ? 2000 : HOME_MEAL, QW?.state?.won ?? 0); if (v > 0 && QW.addWon?.(-v) !== false && !sn) ffNote({ meal: 1, done: t < 10.5 ? '아침 식사' : t < 16 ? '점심 식사' : '저녁 식사' }); };
       if (woke && !fed() && (h >= 10.5 || !plannedMeal(n.plan, 8))) eat(h < 10.5 ? 8 : h);
-      if (!life.sleeping) for (const t of [8, 12.5, 15.5, 18.5]) if ((t - ph + 24) % 24 < (h - ph + 24) % 24 && !fed() && !plannedMeal(n.plan, t)) eat(t, t === 15.5);
+      if (!life.sleeping) for (const t of [8, 12.5, 15.5, 18.5]) {
+        if ((t - ph + 24) % 24 >= (h - ph + 24) % 24 || fed() || plannedMeal(n.plan, t)) continue;
+        // 15:30 간식은 그 시각에 3시간이 지났을 때만 산다. 예정된 점심이 없는 날은 12:30 집밥부터 센다.
+        const snack = t === 15.5;
+        if (!snack || !fed(t)) eat(t, snack, dt > 0 ? t : h);
+      }
     } else life.ph = null;
     // 작은 사건: 출근,업무 블록 절반이 지나도 멀면 직장 전화, 자유 시간엔 가까운 이웃의 심부름 부탁.
     if (dutyNow(n, b) && life.ptDay !== life.done && !life.done.has(k) && life.lw !== k && h - b[0] > (b[1] - b[0]) * .5 && d > 300) { life.lw = k; if (!ffOn()) onToast?.(trTpl(L.late, [an.label], [0])); }

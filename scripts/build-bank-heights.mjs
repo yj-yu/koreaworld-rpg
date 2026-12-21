@@ -1,6 +1,7 @@
 // Ground ribbons use the unmodified DEM. Lake extraction and smoothing
 // can raise a shoreline or put a stream above that DEM. Precompute the
-// minimum extra height needed near streets and paths, in centimetres.
+// signed difference near streets and paths in centimetres. The road
+// worker uses the higher surface at each point.
 // node scripts/build-bank-heights.mjs --write or --check
 import fs from 'node:fs';
 import {waterSampler} from './lib/displayed-ground.mjs';
@@ -41,11 +42,11 @@ function roadCorridor(){
 }
 const roadNearby=roadCorridor();
 
-const changes=new Map(),axes=new Map(),tiles=[];
-const value=(i,j,h)=>max(h,changes.get(cellKey(i,j))??-Infinity);
-function raise(i,j,h) {
+const changes=new Map(),seams=new Map(),tiles=[];
+const value=(i,j,h)=>changes.get(cellKey(i,j))??h;
+function recordHeight(i,j,h) {
   const key=cellKey(i,j);
-  if(!(h<=changes.get(key)))changes.set(key,h);
+  if(h>(changes.get(key)??-Infinity))changes.set(key,h);
 }
 
 // Take a single maximum on shared edges. A stream ending at a tile
@@ -67,6 +68,7 @@ for(const name of mft.terrain.tiles) {
       water[i+j*101]=max(water[i+j*101],p[m+1]);
     }
   }
+  const bank=new Float32Array(10201);
   const y=new Float32Array(10201),diag=new Uint8Array(10000);
   for(let j=0;j<=100;j++)for(let i=0;i<=100;i++) {
     const k=(j+2)*105+i+2,id=j*101+i,x=tx*100+i,z=tz*100+j;
@@ -76,8 +78,13 @@ for(const name of mft.terrain.tiles) {
       // Cheonggyecheon cuts individual faces out of the terrain.
       diag[j*100+i]=p ? +(p===id+102) : idx[q+5] ? +(idx[q+3]===id) : 2;
     }
-    const h=max(y[id],water[id]);
-    if(h>H[k]+.003 && roadNearby(x,z))raise(x,z,h);
+    const h=bank[id]=max(y[id],water[id]);
+    if(!i || !j || i===100 || j===100) {
+      const key=cellKey(x,z),e=seams.get(key);
+      if(e){e.count++;e.top=max(e.top,h);}
+      else seams.set(key,{top:h,count:1,sides:i%100 || j%100 ? 2 : 4});
+    }
+    if(h>H[k]+.003 && roadNearby(x,z))recordHeight(x,z,h);
   }
   const centre=new Float32Array(10000).fill(-Infinity);
   if(lake){
@@ -85,65 +92,69 @@ for(const name of mft.terrain.tiles) {
     for(let j=0;j<100;j++)for(let i=0;i<100;i++)
       centre[100*j+i]=sample(i,j,tx*1000+i*10+5,tz*1000+j*10+5);
   }
-  tiles.push({tx,tz,y,diag,H,cover,centre});
+  // Keep the top surface at each centre. Around a high positive offset
+  // keep lower samples too. They locate the intersection with the raw
+  // terrain rather than spreading a lift all the way to the next vertex.
+  for(let j=0;j<100;j++)for(let i=0;i<100;i++) {
+    const v=j*100+i,k=(j+2)*105+i+2,id=j*101+i,x=tx*100+i,z=tz*100+j;
+    const land=diag[v]===2 ? -Infinity : diag[v] ? y[id]+y[id+102] : y[id+1]+y[id+101];
+    const h=centre[v]=max(centre[v],land/2);
+    if(!roadNearby(x,z))continue;
+    const raw=quadFlip(H,cover,k,105),base=raw?H[k]+H[k+106]:H[k+1]+H[k+105];
+    if(max(h-base/2,bank[id]-H[k],bank[id+1]-H[k+1],bank[id+101]-H[k+105],bank[id+102]-H[k+106])<.30)continue;
+    for(let u=0;u<=1;u++)for(let w=0;w<=1;w++) {
+      const top=bank[id+u+w*101];
+      if(top>=H[k+u+w*105]-.12)continue;
+      if(i+u && j+w && i+u<100 && j+w<100)recordHeight(x+u,z+w,top);
+      else seams.get(cellKey(x+u,z+w)).needed=true;
+    }
+  }
+  tiles.push({tx,tz,H,cover,centre});
 }
 
-// Two triangular height fields can cross inside a cell only along
-// different diagonals. Their relative extrema are at the corners or the
-// centre. Keep the collision diagonal when possible. Where switching
-// would raise a whole valley, move just the two low ends of that crease.
-for(const {tx,tz,y,diag,H,cover,centre} of tiles) {
-  const creases=[];
-  for(let j=0;j<100;j++)for(let i=0;i<100;i++) {
-    const k=(j+2)*105+i+2,id=j*101+i,x=tx*100+i,z=tz*100+j;
-    if(!roadNearby(x,z))continue;
-    const raw=quadFlip(H,cover,k,105),flip=diag[100*j+i]===1;
-    const land=diag[100*j+i]===2 ? -Infinity : flip ? y[id]+y[id+102] : y[id+1]+y[id+101];
-    const surface=max(2*centre[100*j+i],land);
-    const a=value(x,z,H[k]),b=value(x+1,z,H[k+1]);
-    const c=value(x,z+1,H[k+105]),d=value(x+1,z+1,H[k+106]);
-    const sum=raw ? a+d : b+c,extra=surface-sum;
-    if(extra<=.004)continue;
-    // The stream's centre vertex can be above both diagonals. Switching
-    // to the opposite one would still bury the road, sometimes even deeper.
-    const alternate=raw?b+c:a+d;
-    if(alternate<surface || extra*2<alternate-sum) {
-      if(raw) {raise(x,z,a+extra/2);raise(x+1,z+1,d+extra/2);}
-      else {raise(x+1,z,b+extra/2);raise(x,z+1,c+extra/2);}
-    } else creases.push(raw?-k:k);
-  }
-  axes.set(cellKey(tx,tz),creases);
-}
+// Clear both tiles at a seam. Without the other side's sample the
+// original heights are the safer bound.
+for(const [key,e] of seams)
+  if(e.needed && e.count===e.sides && !changes.has(key))changes.set(key,e.top);
+
+// The terrain and water triangulations can use opposite diagonals.
+// Store a centre correction instead of raising two entire grid edges.
+// A cell centre has no effect on any of its neighbours.
 const rows=[];
-let points=0,turns=0;
-for(const {tx,tz,H} of tiles) {
-  const id=cellKey(tx,tz),creases=axes.get(id),rise=[];
+let points=0,splits=0;
+for(const {tx,tz,H,cover,centre} of tiles) {
+  const heights=[],centres=[];
+  let prev=0,last=0;
   for(let j=0;j<=100;j++)for(let i=0;i<=100;i++) {
-    const k=(j+2)*105+i+2;
-    const h=changes.get(cellKey(tx*100+i,tz*100+j));
-    if(h>H[k]+.003)rise.push(k,ceil((h-H[k])*100-1e-4));
+    const k=(j+2)*105+i+2,x=tx*100+i,z=tz*100+j;
+    const a=value(x,z,H[k]),rise=a-H[k];
+    // A positive index delta implies the common stream offset of 25 cm.
+    // A negative delta is followed by an explicit signed centimetre count.
+    if(abs(rise)>.003) {
+      const cm=ceil(rise*100-1e-4);
+      if(cm===25)heights.push(k-prev);
+      else heights.push(prev-k,cm);
+      prev=k;
+      points++;
+    }
+    if(i===100 || j===100 || !roadNearby(x,z))continue;
+    const b=value(x+1,z,H[k+1]),c=value(x,z+1,H[k+105]),d=value(x+1,z+1,H[k+106]);
+    const ad=quadFlip(H,cover,k,105);
+    const base=(ad ? H[k]+H[k+106] : H[k+1]+H[k+105])/2;
+    const high=max(rise,b-H[k+1],c-H[k+105],d-H[k+106]);
+    const surface=centre[j*100+i],sum=(ad ? a+d : b+c)/2;
+    if(surface<=base+.002 && high<=0)continue;
+    const target=surface===-Infinity ? base : surface;
+    if(sum>=target-.002 && (sum<=target+.3 || high<.3 && sum<=base+.3))continue;
+    centres.push(k-last,ceil((target-sum)*100-1e-4));
+    last=k;
+    splits++;
   }
-  if(!rise.length && !creases.length)continue;
-  points+=rise.length/2;turns+=creases.length;
-  // Most corrections are the stream surface offset of 25 cm. A
-  // negative index delta introduces an explicit centimetre value.
-  const heights=[],directions=[];
-  let prev=0;
-  for(let i=0;i<rise.length;i+=2) {
-    const d=rise[i]-prev;
-    if(rise[i+1]===25)heights.push(d);
-    else heights.push(-d,rise[i+1]);
-    prev=rise[i];
-  }
-  prev=0;
-  for(const k of creases) {
-    directions.push(k>0 ? k-prev : k+prev);
-    prev=abs(k);
-  }
-  rows.push('  "'+id+'":'+JSON.stringify([heights,directions]));
+  if(!heights.length && !centres.length)continue;
+  rows.push('  "'+cellKey(tx,tz)+'":'+JSON.stringify([heights,centres]));
 }
 const code='// Generated by scripts/build-bank-heights.mjs. Estimated clearance above the terrain.\n'+
   'export default {\n'+rows.join(',\n')+'\n};\n';
 if(write)fs.writeFileSync(file,code);
 else assert.ok(fs.readFileSync(file,'utf8').replaceAll('\r\n','\n')===code,'Rebuild bank heights');
-console.log('Road bank samples',points,'diagonals',turns,'tiles',rows.length,'bytes',code.length);
+console.log('Road bank samples',points,'centres',splits,'tiles',rows.length,'bytes',code.length);

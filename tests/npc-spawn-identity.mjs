@@ -460,16 +460,35 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
     Date.now = () => Date.parse('2027-01-08T12:00:00+09:00');
     const rest = attachRoutine(structuredClone(citizens.find(c => c.uuid === '009f15a42537445ab7fad126081390f1')), routines);
     rest.plan = offDay(rest, '2027-01-08');
-    await ui.liveAs(rest, 1, 12.25);
-    charges.length = 0;
-    st.pos.x = (rest.anchors.home.lon - lon) * core.SEOUL_ORIGIN.kx;
-    st.pos.z = (lat - rest.anchors.home.lat) * core.SEOUL_ORIGIN.kz;
-    ui.lifeStep(0, st.pos.x, st.pos.z);
-    await tick();
-    assert.equal(ui.skipBand(), 1);
-    for (let i = 0; frames.length && i < 120; i++) { await tick(); frames.shift()(); }
+    const skipLunch = async (citizen, at) => {
+      await ui.liveAs(citizen, 1, at);
+      charges.length = homeMeals.length = 0;
+      st.pos.x = (citizen.anchors.home.lon - lon) * core.SEOUL_ORIGIN.kx;
+      st.pos.z = (lat - citizen.anchors.home.lat) * core.SEOUL_ORIGIN.kz;
+      ui.lifeStep(0, st.pos.x, st.pos.z);
+      await tick();
+      assert.equal(ui.skipBand(), 1);
+      for (let i = 0; frames.length && i < 120; i++) { await tick(); frames.shift()(); }
+      assert.equal(frames.length, 0);
+    };
+    await skipLunch(rest, 12.25);
     assert.deepEqual(charges, [3000, 12000], 'a home lunch and one shopping trip');
     assert.ok(warnings.at(-1).includes('집밥 1끼'));
+    assert.equal(homeMeals.filter(e => e.fullMeal).length, 1);
+
+    // 12:20에서 15분씩 넘기면 12:30과 12:35 점심이 같은 틱에 처리된다.
+    // 15:30에 3시간이 지난 첫 경우만 간식 값이 든다. 대체 점심은 12:30에 먹는다.
+    const { plannedMeal } = await import('../public/npc/daily-life.js');
+    const friday = citizens.map(c => attachRoutine(structuredClone(c), routines));
+    for (const c of friday) c.plan = offDay(c, '2027-01-08') || c.planW;
+    for (const [minute, price, snacks] of [[30, 9000, 1], [35, 9000, 0], [null, 3000, 1]]) {
+      const who = friday.find(n => minute == null ? !plannedMeal(n.plan, 12.5)
+        : n.plan.some(r => r[6] === 'work_lunch' && Math.round(r[0] * 60) === 720 + minute));
+      assert.ok(who);
+      await skipLunch(who, 12 + 20 / 60);
+      assert.equal(charges.filter(v => v === price).length, 1, who.displayName);
+      assert.equal(charges.filter(v => v === 2000).length, snacks, who.displayName);
+    }
   } finally {
     Date.now = now;
     if (raf === undefined) delete globalThis.requestAnimationFrame;

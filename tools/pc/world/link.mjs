@@ -20,6 +20,10 @@ import { openPlaySlot } from './exchange.mjs';
 import { worldFrame } from './frame.mjs';
 import { buildRegion, bundle } from './region.mjs';
 import { installRooms, readRoom } from './rooms.mjs';
+import { installStopLetters } from './stop-letters.mjs';
+import { installStreet } from './street-source.mjs';
+import { installScenes } from './scene-source.mjs';
+import { sceneFiles } from './scenes.mjs';
 import { installActivities } from './activity-source.mjs';
 import { activityFiles } from './activities.mjs';
 import { installTransport } from './transport-source.mjs';
@@ -108,6 +112,7 @@ export function connect(page, folder, queue, budget, records,model) {
   const session = randomInt(1,0xffffffff);
   const layers=frameWriter(folder,session);
   let rides,requestedTransport=false,activity,requestedActivities=false,wardrobe;
+  let scenes,requestedScenes=false,requestedStreet=false,encodeStreet;
   const minds=mindChannel(budget,page,model);
   const outfits=budget && dresser(folder,session,budget.name);
   let residents,tried=false;
@@ -145,7 +150,45 @@ export function connect(page, folder, queue, budget, records,model) {
     try {
       if (statSync(input).size === 24) bytes = readFileSync(input);
     } catch (e) { if (!['ENOENT','EBUSY','EACCES'].includes(e.code)) throw e; }
+    if (installed && layers.street && !requestedStreet) {
+      requestedStreet=true;
+      try {
+        const { streetBlock,GLYPH_CELL }=await import('./street.mjs');
+        if (await page.evaluate(installStreet)) {
+          encodeStreet=streetBlock;
+          if (layers.scene) await page.evaluate(installStopLetters,GLYPH_CELL);
+        }
+      } catch (error) {
+        console.warn('정류장 실시간 배치 생략 / Skipping street layout',error.message);
+      }
+    }
+    if (installed && layers.scene && !requestedScenes) {
+      requestedScenes=true;
+      if (await page.evaluate(installScenes).catch(()=>false)) scenes=sceneFiles(folder,page);
+    }
     let frame = await page.evaluate(worldFrame);
+    if (frame?.fixtures) {
+      try { if (encodeStreet) frame.street=encodeStreet(frame.fixtures); }
+      catch (error) {
+        console.warn('정류장 실시간 배치 중지 / Street layout disabled',error.message);
+        encodeStreet=null;
+        await page.evaluate(()=>{delete globalThis.__koopStreet;delete globalThis.__koopStopLetters;}).catch(()=>{});
+      }
+      delete frame.fixtures;
+    }
+    if (scenes && frame) {
+      try {
+        if (frame.street && frame.boards) frame.labels=scenes.frame(frame.boards);
+        else frame.scene=scenes.frame(frame.secondary);
+      }
+      catch (error) {
+        console.warn('장면 연결 중지 / Secondary scene disabled',error.message);
+        await scenes.close();
+        scenes=null;
+      }
+      delete frame.secondary;
+      delete frame.boards;
+    }
     if (activity && frame) {
       try { frame.activities=activity(frame.player.inside?undefined:frame.activity); }
       catch (error) {
@@ -170,7 +213,7 @@ export function connect(page, folder, queue, budget, records,model) {
         activity=activityFiles(folder,wardrobe);
       }
     }
-    if (rides && frame && !frame.player.inside) {
+    if (rides && frame && !frame.player.inside && !frame.scene) {
       try {
         frame.transport=rides(frame.rides);
         if (layers.paint) frame.paint=liveryBlock(frame.rides);
@@ -251,7 +294,7 @@ export function connect(page, folder, queue, budget, records,model) {
   }
   return { tick, session, layers, outfits, minds, get residents(){return residents;}, release: async () => {
     try { await receive(null,Infinity); }
-    finally { await Promise.all([outfits?.close(),minds?.close(),residents?.close(),wardrobe?.close()]); }
+    finally { await Promise.all([outfits?.close(),minds?.close(),residents?.close(),wardrobe?.close(),scenes?.close()]); }
   }};
 }
 

@@ -3038,7 +3038,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
       return playerPos && syncHi(playerPos.x, playerPos.z);
     }
     simTime += dt; ramCd -= dt; if (npc) npc.pedGo = pedGo; if (tpFresh) tpFresh--;
-    detail?.frame(npc,dt);
+    detail?.frame(npc,dt,sampleEdgeAt,ownOff);
     const px = playerPos.x, py = playerPos.y, pz = playerPos.z;
     // a sliced teleport builds the new graph on the third frame after landing (not inside the teleport task, and not on the first
     // frame, which compiles shaders and wakes the crowd), then spawns in slices

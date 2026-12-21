@@ -3,6 +3,8 @@
 #include "KoopFrame.h"
 #include "KoopTransport.h"
 #include "KoopActivity.h"
+#include "KoopScene.h"
+#include "KoopStreet.h"
 
 // Local development only. A KXL1 envelope keeps an exact KWF4 as its first
 // payload. Each following block is optional, tagged and bounded. No paths,
@@ -15,10 +17,10 @@ using KoopLive::U32;
 // Advertise only features that can be consumed by this renderer. A new
 // feature does not require a protocol revision or an unrelated asset pack.
 enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=8u, NearbyData=16u,
-    TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u };
+    TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u, SceneData=1024u, StreetData=2048u };
 inline U32 Supported(bool HasRig,bool HasFaces=false)
 {
-    return LightSchedules | WeatherData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData |
+    return LightSchedules | WeatherData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | StreetData |
         (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData : 0u) : 0u);
 }
 inline constexpr U32 CloseupLimit=4;
@@ -93,6 +95,8 @@ struct Frame
     KoopLive::Packet Base;
     KoopTransport::Batch Transport;
     KoopActivity::Batch Activities;
+    KoopScene::Scene Secondary,Labels;
+    KoopStreet::Batch Fixtures;
     // Default matches the original constant evening estimate on KWF4.
     float Districts[4]={.0855f,.345f,.24495f,.2461f};
     float Rates[4]={.36f,0.f,.36f,.36f};
@@ -135,9 +139,9 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        if (Length>Size-16 || !N || N>8 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
+        if (Length>Size-16 || !N || N>10 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
-        U32 Seen[8]{};
+        U32 Seen[10]{};
         const Byte* PaintBytes=nullptr;
         U32 PaintLength=0;
         for (U32 K=0;K<N;++K)
@@ -177,6 +181,22 @@ struct Frame
                 std::memcpy(&Result.Atmosphere,Data+Cursor,Bytes);
                 if (!Result.Atmosphere.Valid(Result.Base.State)) return false;
                 Result.HasAir=true;
+            }
+            else if (!std::memcmp(Tag,"SGN1",4))
+            {
+                auto& Signs=Result.Labels;
+                if (!Signs.Open(Data+Cursor,Bytes) || Signs.Count>48 || Signs.Options!=KoopScene::Exterior ||
+                    Signs.Ambient!=0 || Signs.Key!=0) return false;
+                for (U32 I=0;I<Signs.Count;++I) if (Signs.At(I).Style!=KoopScene::Plate) return false;
+            }
+            else if (!std::memcmp(Tag,"STR1",4))
+            {
+                if (Result.Base.State.Inside || !Result.Fixtures.Open(Data+Cursor,Bytes)) return false;
+            }
+            else if (!std::memcmp(Tag,"SCN1",4))
+            {
+                if (Result.Base.State.Mode!=1 || Result.Base.State.Inside ||
+                    !Result.Secondary.Open(Data+Cursor,Bytes)) return false;
             }
             else if (!std::memcmp(Tag,"ACT1",4))
             {
@@ -226,6 +246,8 @@ struct Frame
             Cursor+=Bytes;
         }
         if (Cursor!=Size) return false;
+        if (Result.Secondary.Items && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count)) return false;
+        if (Result.Labels.Items && !Result.Fixtures.Count) return false;
         if (PaintBytes && !Result.Transport.Bind(PaintBytes,PaintLength)) return false;
         // Blocks may arrive in either order. Never pair a face by array
         // position without checking the original actor index as well.

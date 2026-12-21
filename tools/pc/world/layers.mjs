@@ -9,7 +9,7 @@ import { writeFade } from '../../../public/npc/gait.js';
 import { encodeFrame,publish } from './protocol.mjs';
 
 export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,
-  activities:128,districts:256,landmarks:512});
+  activities:128,districts:256,landmarks:512,scene:1024,street:2048});
 export const maxResidents=4;
 export function nearBlock(frame) {
   if (!frame.near?.length) return;
@@ -112,7 +112,7 @@ export function skyBlock(frame) {
 export function withLayers(base,blocks) {
   const list=Object.entries(blocks).filter(([,data])=>data?.length);
   if (!list.length) return base;
-  if (list.length>8 || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
+  if (list.length>10 || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
   const head=Buffer.alloc(16);
   head.write('KXL1');
   head.writeUInt32LE(base.length,4);
@@ -134,7 +134,7 @@ export function frameWriter(folder,session,now=()=>performance.now()) {
   let enabled=0,advertised=0,next=0;
   async function prepare() {
     enabled|=capabilities.windows|capabilities.atmosphere|capabilities.transport|capabilities.paint|
-      capabilities.activities|capabilities.districts|capabilities.landmarks;
+      capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street;
     try {
       const faces=[];
       const table=await rigTable(session,faces);
@@ -173,14 +173,19 @@ export function frameWriter(folder,session,now=()=>performance.now()) {
     if ((advertised&capabilities.windows) && !frame.player.inside) blocks.WIN1=windowBlock(frame,
       !!(advertised&capabilities.districts),!!(advertised&capabilities.landmarks));
     if (advertised&capabilities.atmosphere) blocks.ATM1=skyBlock(frame);
-    if ((advertised&capabilities.transport) && !frame.player.inside) blocks.MOV1=frame.transport;
+    if ((advertised&capabilities.scene) && !frame.player.inside) blocks.SCN1=frame.scene;
+    if ((advertised&capabilities.transport) && !frame.player.inside && !blocks.SCN1) blocks.MOV1=frame.transport;
     if ((advertised&capabilities.paint) && blocks.MOV1) blocks.MPT1=frame.paint;
-    if ((advertised&capabilities.activities) && !frame.player.inside) blocks.ACT1=frame.activities;
+    if ((advertised&capabilities.activities) && !frame.player.inside && !blocks.SCN1) blocks.ACT1=frame.activities;
+    if ((advertised&capabilities.street) && !frame.player.inside && !blocks.SCN1) blocks.STR1=frame.street;
+    if (blocks.STR1 && (advertised&capabilities.scene)) blocks.SGN1=frame.labels;
     return withLayers(base,blocks);
   }
   const required=capabilities.gait|capabilities.faces|capabilities.near;
   return {prepare,write,get canFit(){return (advertised&required)===required;},
     get transport(){return !!(advertised&capabilities.transport);},
+    get street(){return !!(advertised&capabilities.street);},
+    get scene(){return !!(advertised&capabilities.scene);},
     get activities(){return !!(advertised&capabilities.activities);},
     get paint(){return !!(advertised&capabilities.paint);}};
 }

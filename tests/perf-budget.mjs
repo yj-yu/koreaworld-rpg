@@ -301,6 +301,7 @@ const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
   let filePath = path.join(DIST, urlPath === '/' ? 'index.html' : urlPath);
   if (!filePath.startsWith(DIST) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    console.warn('[perf] HTTP 404', urlPath);
     res.writeHead(404); res.end('Not found'); return;
   }
   const ext = path.extname(filePath);

@@ -1,0 +1,19 @@
+{
+  "id": "songdo-first-world-west",
+  "kind": "landmark",
+  "name": "Songdo The Sharp First World West Tower (송도 더샵 퍼스트월드 서측 타워)",
+  "files": [
+    "models/heroes/songdo-first-world-west.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6464512,
+    37.3910786
+  ],
+  "notes": "Original geometry by scripts/gen-songdo-residences.mjs. Placement by scripts/gen-songdo-residences.mjs using OpenStreetMap contributors (ODbL). Heights and floors from https://ko.wikipedia.org/wiki/송도_더샵_퍼스트월드. Estimated facade, lighting and ornament."
+}

@@ -2,17 +2,13 @@
 // from the source rig. Rigid attachments use the same head transform rather
 // than copying every hair or eyelash into each pose. Coordinates are UE cm.
 import { BufferGeometry,Float32BufferAttribute,Matrix3,Vector3 } from 'three';
-import { sections,sample,normals } from './fitting.mjs';
+import { sections,sample,normals,headBound } from './fitting.mjs';
 import { fitPortrait } from './portrait.mjs';
 import { encodeExpression,hasMotion } from './expressive-outfit.mjs';
 import { palette } from './palette.mjs';
 
 const byte=v=>Math.max(0,Math.min(255,Math.round(v*255)));
 const count=layers=>layers.reduce(([nv,ni],l)=>[nv+l.colours.length/3,ni+l.index.length],[0,0]);
-const owned=(obj,ancestor)=>{
-  for(let o=obj;o;o=o.parent) if(o===ancestor) return true;
-  return false;
-};
 function colourAndIndices(out,at,layers,base) {
   let first=0;
   for (const {index,colours,rough} of layers) {
@@ -33,7 +29,7 @@ export function encodeOutfit(model,session,serial,{level='full',sculpt={}}={}) {
   const head=model.fittings.head;
   const body=[],rigid=[];
   for(const part of sections(model.obj,level))
-    (head && !part.mesh.isSkinnedMesh && owned(part.mesh,head) ? rigid:body).push(part);
+    (headBound(part.mesh,head) ? rigid:body).push(part);
   if(live && hd) rigid.sort((a,b)=>Number(hasMotion(b))-Number(hasMotion(a)));
   const [b,bi]=count(body),[h,hi]=count(rigid);
   const bytes=32+4*(b+bi+h+hi)+h*24+48*(48+b*24);
