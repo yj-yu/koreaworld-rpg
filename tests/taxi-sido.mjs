@@ -7,8 +7,8 @@ import { TAXI_SIDO, taxiSido } from '../public/traffic-ext/regional.js';
 
 const gov = JSON.parse(fs.readFileSync('public/data/gov/korea-gov.json', 'utf8')), pop = {};
 for (const u of gov.units) pop[u.short] = (pop[u.short] || 0) + (u.pop || 0);
-// 택시감차보상재원관리기관 2025-12-31 시군 총계, 울산시 2025, 서울시 2026-01, 대구 2025 총량 산정
-const LIC = { 서울: 71615, 경기: 37921, 강원: 7297, 충북: 6496, 충남: 6628, 전북: 8014, 경북: 9334, 경남: 11809, 울산: 5671, 제주: 5314, 대구: 15703 };
+// 택시감차보상재원관리기관 2025-12-31 시군 총계(세종은 충남 아래 세종시 행), 울산시 2025, 서울시 2026-01, 대구 2025 총량 산정
+const LIC = { 서울: 71615, 경기: 37921, 강원: 7297, 충북: 6496, 충남: 6628, 전북: 8014, 경북: 9334, 경남: 11809, 울산: 5671, 제주: 5314, 대구: 15703, 세종: 506 };
 const ref = LIC.서울 / pop.서울;
 for (const k in LIC) if (k !== '서울') {
   const want = Math.min(1, LIC[k] / pop[k] / ref);
@@ -16,7 +16,7 @@ for (const k in LIC) if (k !== '서울') {
 }
 // 전남은 korea-gov에서 광주와 합쳐져 있어(전남광주) 광주 인구 약 140만을 뺀 추정
 assert.ok(TAXI_SIDO.전남 > 0.4 && TAXI_SIDO.전남 < 0.55, '전남');
-for (const k of ['부산', '인천', '광주', '대전', '세종']) assert.equal(TAXI_SIDO[k], undefined, k + ' stays 1');
+for (const k of ['부산', '인천', '광주', '대전']) assert.equal(TAXI_SIDO[k], undefined, k + ' stays 1');
 console.log('[PASS] 1. shares from licences per head, Seoul = 1');
 
 const O = { lat: 37.5665, lon: 126.978, kx: 88200, kz: 111000 };

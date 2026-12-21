@@ -32,7 +32,7 @@ console.log(`metro events OK: up ${base} -> ${ev} in 5 min at an event`);
 { const { waitTarget, WAIT_MAX, evCrowd } = await import('../public/npc/regional-crowd.js');
   let a = 0, b = 0; for (let hk = 0; hk < 200; hk++) { a += waitTarget(21, hk * 7919, true); b += waitTarget(21, hk * 7919, true, 2.5); assert.ok(waitTarget(21, hk * 7919, true, 9) <= WAIT_MAX); }
   assert.ok(b > a * 1.5, `shelter lines at an event ${b} vs ${a}`); assert.equal(evCrowd(0, 0, { crowd: () => 2 }), 2);
-  assert.match(fs.readFileSync(W + 'public/npc/regional-crowd.js', 'utf8'), /waitTarget\(h, q\.hk, !!ctx\.we, evCrowd\(q\.x, q\.z\)\)/); console.log('shelter lines OK', a, b); }
+  assert.match(fs.readFileSync(W + 'public/npc/regional-crowd.js', 'utf8'), /waitTarget\(h, q\.hk, !!ctx\.we, evCrowd\(q\.x, q\.z\)[,)]/); console.log('shelter lines OK', a, b); }
 // 5) 택시: 행사 가까이 택시 몫과 승강장 손님(taxi-demand.js), 걷는 사람 무게 w는 그대로
 { const { createTaxiDemand, eventW, EVENT_TAXI, EVENT_RANK } = await import('../public/traffic-ext/taxi-demand.js');
   const TD = createTaxiDemand((la, lo) => [lo * 1e3, -la * 1e3]);

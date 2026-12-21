@@ -532,13 +532,30 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   // the far corner of the Songdowon island landing.
   const edge=.023;
   const cell=(x,z)=>floor(x/16)*65536+floor(z/16);
-  function registerTread(b,owner) {
+  // A curved drive has trapezoidal sections. Evaluate its two rendered
+  // triangles using the same diagonal, even at the inside of a bend.
+  function rampFloor({pts,top},rise){
+    const [x,z,a,b,u,v,c,d]=pts;
+    function half(x,z,a,b,c,d,h,change){
+      const ax=a-x,az=b-z,bx=c-x,bz=d-z,det=ax*bz-bx*az;
+      if(Math.abs(det)<.0001)throw Error('Degenerate ramp');
+      return (px,pz)=>{
+        const dx=px-x,dz=pz-z,s=(dx*bz-bx*dz)/det,t=(ax*dz-az*dx)/det;
+        if(s>=-.00001 && t>=-.00001 && s+t<=1.00001)return h+t*change;
+      };
+    }
+    const left=half(x,z,a,b,c,d,top-Math.max(0,rise),rise);
+    const right=half(u,v,c,d,a,b,top+Math.min(0,rise),-rise);
+    return (px,pz)=>left(px,pz)??right(px,pz);
+  }
+  function registerTread(b,owner,rise) {
     const [x,z,a,c,,,d,e] = b.pts;
     const w=Math.hypot(a-x,c-z),h=Math.hypot(d-x,e-z);
     // Derive both axes from the long edge. Quantizing the short edge of a
     // narrow 300 m deck to centimetres would displace its far end.
     const ux=w>=h?(a-x)/w:(e-z)/h, uz=w>=h?(c-z)/w:(x-d)/h;
     const t={owner,x,z,ux,uz,vx:-uz,vz:ux,w,h,top:b.top};
+    if(rise!=null)t.floor=rampFloor(b,rise);
     for(let i=floor((b.x0-edge)/16);i<=floor((b.x1+edge)/16);i++)
       for(let j=floor((b.z0-edge)/16);j<=floor((b.z1+edge)/16);j++) {
         const k=i*65536+j;
@@ -559,6 +576,11 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     if(!list)return;
     let height;
     for(const t of list) {
+      if(t.floor){
+        const h=t.floor(x,z);
+        if(h!=null && !(height>=h))height=h;
+        continue;
+      }
       const u=(x-t.x)*t.ux+(z-t.z)*t.uz, v=(x-t.x)*t.vx+(z-t.z)*t.vz;
       if(u>=-edge && v>=-edge && u<=t.w+edge && v<=t.h+edge && !(height>=t.top)) height=t.top;
     }
@@ -719,6 +741,10 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     cooperative:{file:'north-cooperative.js',plain:{},panel:{}},
     village:{file:'north-village.js',plain:{},panel:{}},
     sportvillage:{file:'north-sport-village.js',plain:{},panel:{}},
+    chongchuneast:{file:'north-chongchun-east.js',plain:{},panel:{}},
+    ophthalmic:{file:'north-ophthalmic.js',plain:{},panel:{}},
+    maternity:{file:'north-maternity.js',plain:{},panel:{}},
+    chongchuncourts:{file:'north-chongchun-courts.js',plain:{},panel:{}},
     chongchun:{file:'north-chongchun.js',plain:{},panel:{}},
     farmhomes:{file:'north-farmhomes.js',plain:{},panel:{}},
     changjon:{file:'north-changjon.js',plain:{},panel:{}},
@@ -1019,7 +1045,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
         if (signal.aborted || d.task!==task)return;
         d.city=m.createPyongyang({
           scene, name:d.name, sites:d.sites, collider, models, detail:d.detail, blocks:buf && JSON.parse(td.decode(buf)),
-          art, registerTread:b=>registerTread(b,d), station:station?.name.slice(0,-1),
+          art, registerTread:(b,rise)=>registerTread(b,d,rise), station:station?.name.slice(0,-1),
           shared:d.pack && (palette ? (panel?palette.panel:palette.plain) : shared), ink:paint?.paintHeritage, animate:paint?.animateRides, fountains:paint?.createFountains,
           postWind:paint?.postWind,
         });

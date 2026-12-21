@@ -2,7 +2,7 @@
 // parcel rounds (box vans, 1 t trucks), meal delivery bikes still run; Saturdays work as weekdays.
 // Run: node tests/freight-days.mjs
 import assert from 'node:assert/strict';
-import { createFreight, moveDay, parcelOff, restDay } from '../public/traffic-ext/freight.js';
+import { createFreight, moveDay, parcelOff, restDay, MOVE_SIDO, MOVE_NAT, moveK } from '../public/traffic-ext/freight.js';
 
 const F = createFreight({ assetUrl: p => new URL('../public/' + p, import.meta.url).href, origin: { lat: 37.5665, lon: 126.978, kx: 88200, kz: 111000 }, region: () => null });
 const day = wd => { globalThis.__game = { weekday: wd }; return restDay(); };
@@ -34,4 +34,10 @@ Date.now = realNow;
   globalThis.__game = { weekday: 3 }; assert.equal(moveDay(at('2026-12-17')), 0, 'fixed weekday ignores the lunar day');
   globalThis.__game = { weekday: 6 }; assert.equal(moveDay(at('2026-12-16')), .5);
   globalThis.__game = { weekday: 3 }; assert.equal(F.vanW('truck', 12), 1, 'no moving share on a plain fixed weekday'); assert.equal(F.moveAt(12), 0, 'no home data loaded: no moving share'); globalThis.__game = {}; }
+// 시도 이사 빈도(등록센서스 표 19 이동률): 세종, 대전 > 전국 > 울산, 경남, 모르는 곳은 1
+assert.equal(Object.keys(MOVE_SIDO).length, 17); assert.equal(moveK(''), 1); assert.equal(moveK(undefined), 1);
+assert.ok(moveK('세종') > 1.15 && moveK('울산') < .85 && moveK('서울') > moveK('부산'), 'move rate by sido');
+assert.ok(Math.abs(Object.values(MOVE_SIDO).reduce((a, b) => a + b, 0) / 17 - MOVE_NAT) < .6, 'national near the mean');
+{ const src = (await import('node:fs')).readFileSync(new URL('../public/traffic-ext/freight.js', import.meta.url), 'utf8');
+  assert.match(src, /moveDay\(\) \* moveK\(stats\.sido\)/); assert.match(src, /stats\.sido = R\?\.sido \|\| ''/); }
 console.log('[PASS] freight by day: Sundays and holidays without building site trucks and parcel rounds');

@@ -94,9 +94,10 @@ for (const entry of batch.landmarks) {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const node of model.nodes) {
     const a = model.accessors[model.meshes[node.mesh].primitives[0].attributes.POSITION];
-    minX = Math.min(minX, a.min[0]); maxX = Math.max(maxX, a.max[0]);
-    minY = Math.min(minY, a.min[1]); maxY = Math.max(maxY, a.max[1]);
-    minZ = Math.min(minZ, a.min[2]); maxZ = Math.max(maxZ, a.max[2]);
+    const scale=node.scale || [1,1,1];
+    minX = Math.min(minX, a.min[0]*scale[0]); maxX = Math.max(maxX, a.max[0]*scale[0]);
+    minY = Math.min(minY, a.min[1]*scale[1]); maxY = Math.max(maxY, a.max[1]*scale[1]);
+    minZ = Math.min(minZ, a.min[2]*scale[2]); maxZ = Math.max(maxZ, a.max[2]*scale[2]);
   }
   const spanX = maxX - minX;
   const spanZ = maxZ - minZ;

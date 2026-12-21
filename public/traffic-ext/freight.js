@@ -75,6 +75,11 @@ export function parcelPeak(t = Date.now()) {
 // 이삿날 몫(0..1): 이사는 손 없는 날(음력 9, 10, 19, 20, 29, 30일, kr-holidays sonEomneun)과 토요일, 전세 계약이 끝나는 달 끝(마지막
 //   사흘)에 몰리고 일요일은 덜하다(이사 업체 예약, 요금 할증 관행; 비율은 추정). 요일을 정해 둔 점검(__game.weekday)에서는 그 요일만 본다
 export const MOVE_DAY = { son: 1, sat: .5, sun: .3, end: .5 };
+// 시도 이사 빈도: 2025 인구주택총조사(등록센서스) 표 19 1년 전 거주지 기준 이동률(읍면동 경계를 넘은 1세 이상 인구 %, 전국 11.2).
+//   세종, 대전(13.4)은 이삿짐 차가 전국보다 2할 많고 울산(9.4), 경남(9.5)은 적다. 플레이어가 선 시도(detectRegion sido)로 고르고 모르면 1
+export const MOVE_SIDO = { 서울: 12.7, 부산: 10.5, 대구: 10.2, 인천: 12.0, 광주: 10.2, 대전: 13.4, 울산: 9.4, 세종: 13.4, 경기: 11.2, 강원: 11.3, 충북: 11.7, 충남: 11.6, 전북: 10.9, 전남: 10.1, 경북: 10.1, 경남: 9.5, 제주: 10.4 };
+export const MOVE_NAT = 11.2;
+export const moveK = sido => (MOVE_SIDO[sido] || MOVE_NAT) / MOVE_NAT;
 let mvT = -1e9, mvW, mvV = 0;
 export const moveDay = (t = Date.now()) => {
   const w = globalThis.__game?.weekday; if (Math.abs(t - mvT) < 5000 && w === mvW) return mvV; mvT = t; mvW = w;
@@ -136,7 +141,7 @@ export function createFreight({ assetUrl, origin: O, region }) {
   const mealRoad = (x, z) => nearHub(x, z, 400) || homeI > 0 && nearHome(x, z, 300);
   // box vans and 1 t trucks: share multiplier by evening near homes (1 elsewhere)
   // moving trucks (용달, 1 t): by day (9 to 16 h, ramps of an hour) near homes, in moveDay's share (estimated)
-  const moveAt = h => Number.isFinite(h) ? moveDay() * Math.max(0, Math.min(1, h - 8, 17 - h)) * Math.min(1, (stats.homeHh || 0) / HOME_FULL) : 0;
+  const moveAt = h => Number.isFinite(h) ? moveDay() * moveK(stats.sido) * Math.max(0, Math.min(1, h - 8, 17 - h)) * Math.min(1, (stats.homeHh || 0) / HOME_FULL) : 0;
   const vanW = (kind, h) => (kind === 'kcar_box' || kind === 'truck') ? 1 + 1.5 * (parcelOff() ? 0 : homeAt(h) * parcelPeak()) + (kind === 'truck' ? moveAt(h) : 0) : 1;
   // [BLDG-A] V51 container truck trips: terminals [x, z] and exit ICs [x, z] (public/data/port-freight.json), loaded once
   let TERM = [], ICS = [], pfP = null;
@@ -181,7 +186,7 @@ export function createFreight({ assetUrl, origin: O, region }) {
       if (available === siteKeys && Math.hypot(x - px, z - pz) < 500) return;
       siteKeys = available; px = x; pz = z;
       loadMeal(); loadPort(); loadHome(); stats.mealFood = foodNear(x, z, 800); stats.homeHh = homeNear(x, z, 800);
-      const R = region?.(O.lat - z / O.kz, O.lon + x / O.kx); rural = !!R && /군$/.test(R.sigungu || ''); stats.rural = rural; stats.sigungu = R?.sigungu || '';
+      const R = region?.(O.lat - z / O.kz, O.lon + x / O.kx); rural = !!R && /군$/.test(R.sigungu || ''); stats.rural = rural; stats.sigungu = R?.sigungu || ''; stats.sido = R?.sido || '';
       if (siteKeys === null) return;
       const X = Math.floor(x / T), Z = Math.floor(z / T);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) load(X + a, Z + b);

@@ -22,7 +22,10 @@ export const SET_REF = 18;
 const at = h => { let a = CURVE[0], b = CURVE[CURVE.length - 1]; for (let i = 1; i < CURVE.length; i++) if (h <= CURVE[i][0]) { a = CURVE[i - 1]; b = CURVE[i]; break; } const t = b[0] > a[0] ? (h - a[0]) / (b[0] - a[0]) : 0; return [1, 2, 3, 4].map(k => a[k] + (b[k] - a[k]) * t); };
 // 아침 집 불(4~10시)은 날이 밝으면 덜 켬: 해 뜬 지 30분 넘으면 RISE_LIT 몫만 (깨어 있는 집이라도 창 밝기만으로 충분, 추정)
 export const RISE_LIT = .4;
-export function windowRatesForHour(hour, weekend = false, set = NaN, rise = NaN) {
+// 빈집(미거주 주택) 비율 %: 2025 인구주택총조사(등록센서스) 표 46 시도별. 곡선은 서울(3.9 %) 기준이라 다른 시도 주거 창은 (100 - v) / (100 - 3.9)배 (추정)
+export const VACANT = { 서울: 3.9, 부산: 9.5, 대구: 7.7, 인천: 7.7, 광주: 8.8, 대전: 6.3, 울산: 8.0, 세종: 8.7, 경기: 6.0, 강원: 13.4, 충북: 11.7, 충남: 12.7, 전북: 12.9, 전남: 15.2, 경북: 13.2, 경남: 11.1, 제주: 14.6 };
+export const occK = sd => (VACANT[sd] != null ? (100 - VACANT[sd]) / (100 - VACANT.서울) : 1);
+export function windowRatesForHour(hour, weekend = false, set = NaN, rise = NaN, occ = 1) {
   const h = ((Number(hour) || 0) % 24 + 24) % 24;
   let [rb, rs, of, rt] = at(h);
   if (Number.isFinite(set)) { const d = Math.max(-1.5, Math.min(2, set - SET_REF)), w = h >= 14 && h <= 20 ? 1 : h > 20 && h < 22 ? (22 - h) / 2 : 0; if (w) { const e = at(h - d * w); rb = e[0]; rs = e[1]; rt = e[3]; } }
@@ -31,6 +34,7 @@ export function windowRatesForHour(hour, weekend = false, set = NaN, rise = NaN)
     of = Math.min(of, 0.05 + of * 0.22); // 주말 오피스 대부분 소등(당직,관리 층만 일부 잔류)
     if (h >= 5.5 && h <= 8.5) rb *= 0.6; // 주말 이른 아침 주거 점등 완만
   }
+  rb *= occ; rs *= occ; // 빈집 몫 (occK)
   return [+rb.toFixed(3), +rs.toFixed(3), +of.toFixed(3), +rt.toFixed(3)];
 }
 

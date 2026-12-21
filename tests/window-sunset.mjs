@@ -18,7 +18,7 @@ for (const h of [23, 2, 7]) assert.deepEqual(windowRatesForHour(h, false, jun), 
 // 주말 규칙은 그대로 덧붙음
 assert.ok(windowRatesForHour(19, true, jun)[2] < windowRatesForHour(19, false, jun)[2]);
 const src = readFileSync(new URL('../src/streamer.js', import.meta.url), 'utf8');
-assert.match(src, /windowRatesForHour\(h, restDayNow\(\), su\?\.set, su\?\.rise\)/);
+assert.match(src, /windowRatesForHour\(h, restDayNow\(\), su\?\.set, su\?\.rise[,)]/);
 assert.match(src, /new URL\('lib\/sun-times\.js', document\.baseURI\)/, '번들 밖 동적 import');
 // 아침: 해가 일찍 뜨는 여름 7시 반엔 집 불이 적고, 해가 늦은 겨울엔 그대로
 { const riseD = sunTimes(37.5665, 126.978, Date.parse('2026-12-21T12:00:00+09:00')).rise, riseJ = sunTimes(37.5665, 126.978, Date.parse('2026-06-21T12:00:00+09:00')).rise;

@@ -1,6 +1,9 @@
 {
   "경주 황룡원 중도타워": "Jungdo Tower at Hwangnyongwon, Gyeongju",
   "부산 누리마루 APEC하우스": "Nurimaru APEC House, Busan",
+  "인천 송도 G타워": "G-Tower in Songdo, Incheon",
+  "속초 엑스포타워": "Expo Tower, Sokcho",
+  "소노캄 여수": "Sono Calm Yeosu",
   "강릉 스카이베이호텔 경포": "Skybay Hotel Gyeongpo, Gangneung",
   "무위사": "Muwisa",
   "실상사": "Silsangsa",
@@ -1278,6 +1281,14 @@
   "중경기관": "Combat Sports Gymnasium",
   "력기경기관": "Weightlifting Gymnasium",
   "련습실": "Training room",
+  "경경기관": "Athletics Gymnasium",
+  "체육인숙소": "Athletes' Dormitory",
+  "탁구경기관": "Table Tennis Gymnasium",
+  "류경안과종합병원": "Ryugyong General Ophthalmic Hospital",
+  "평양산원": "Pyongyang Maternity Hospital",
+  "청춘거리 핸드볼 경기장": "Handball Gymnasium on Chongchun Street",
+  "롱구경기관": "Basketball Gymnasium",
+  "평양체육기자재공장": "Pyongyang Sports Equipment and Materials Factory",
   "원수님 따라 하늘땅 끝까지": "Follow the Marshal to the ends of heaven and earth",
   "붉은기5048": "Red Flag 5048",
   "곽산역": "Kwaksan Station",
@@ -15721,5 +15732,8 @@
 "이번 달 농사로 남은 돈(보험료, 세금 뗀 어림) {n} 가운데 저축 {s}를 빼고 {v}을 생활비 통장으로 옮겼어요.": "Of this month's farm earnings after insurance and tax (rough) {n}, {s} went to savings and {v} moved to the living account.",
   "국기봉(돌산바위)": "Gukgibong Peak (Dolsan Rock)",
   "농림어업 숙련 종사자": "Skilled agricultural, forestry and fishery worker",
-  "월세": "monthly rent"
+  "월세": "monthly rent",
+  "인스파이어 아레나": "Inspire Arena",
+  "인스파이어 리조트": "Inspire Resort",
+  "정부세종청사 옥상정원": "Government Complex Sejong Roof Garden"
 }

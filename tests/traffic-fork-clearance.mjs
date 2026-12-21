@@ -7,6 +7,8 @@ import { setFleetSpecs } from '../src/fleet/specs.js';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack as loadFleetTrafficPack } from '../src/fleet/models.js';
 import { createTrafficManager, turnOf } from '../src/traffic/index.js';
+import { sampleEdgeAt } from '../src/traffic/road-graph.js';
+import { laneOffset } from '../src/traffic/lanes.js';
 import { createAutopilot } from '../public/traffic-ext/autopilot.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
@@ -828,6 +830,62 @@ try {
       st.car.pos.z+=exit.dz0*30;
       for (let k=0;k<120;k++) traffic.update(1/30,st.pos,st.car.pos);
       assert.ok(car.active && car.edge===exit && car.motion[0]>6,'follow the departing player');
+    }
+    // 여의도 짧은 좌회전 진입로. 11 m 버스가 차로 변경을 시작하자마자
+    // 적색에서 멈추면 뒤차는 안쪽 차로가 비었다고 보고 매 주기 앞질러 갔다.
+    {
+      const entry=road(-2284,5738,-1980,5851), link=road(-1980,5851,-1953,5864);
+      const exit=road(-1953,5864,-1907,5841), light=traffic.graph.lights[link.el];
+      assert.ok(entry.v===link.u && link.v===exit.u && turnOf(link,exit)===1 && (light[6]&1));
+      st.mode='walk'; st.car=null; st.pos.set(-1972,0,5820);
+      loadSpot(st.pos.x,st.pos.z);
+      const fetchLocal=globalThis.fetch;
+      try {
+        globalThis.fetch=async url => String(url).includes('/data/hd/')
+          ? new Response(fs.readFileSync(new URL(url))) : fetchLocal(url);
+        // Finish the earlier failed tile request before loading this area.
+        await new Promise(setImmediate);
+        traffic.onTeleport(st.pos);
+        await new Promise(setImmediate);
+      } finally { globalThis.fetch=fetchLocal; }
+      assert.equal(link.hd?.ln?.n,2);
+      const put=(kind,id,e,nx,lane,s,v) => {
+        const p=[];
+        sampleEdgeAt(e,[s],p);
+        const [x,z,tx,tz]=p, a=traffic.agents.find(q=>q.kind===kind && q.slot===id);
+        const lo=laneOffset(e,lane,a.wid,s);
+        const q=place(kind,id,e,nx,lane,lo,1,[s,v,0,0,x-tz*lo,0,z+tx*lo,tx,tz]);
+        q.lv=0; q.shiftE=q.pk=null;
+        face(q);
+        return q;
+      };
+      // A sedan already alongside keeps its place. A later one must
+      // leave room and still follow through on the next green arrow.
+      for (const delay of [0,4,14]) {
+        for (const q of traffic.agents) { q.active=false; q.spT=Infinity; }
+        traffic.setSimTime(84+26-light[4]);
+        const bus=put('blueBus',3,link,exit,1,7.22,3.9);
+        let car,gap=Infinity,busOut=0,carOut=0;
+        for (let k=0;k<80*30;k++) {
+          if (k===delay*30) {
+            if (delay) {
+              assert.ok(bus.shiftE===link && bus.lane===0 && bus.motion[1]<.1);
+              car=put('sedan',4,entry,link,0,entry.L-24,6);
+              car.n2=exit; car.n2e=link;
+            } else car=put('sedan',4,link,exit,0,9.5,3.9);
+          }
+          traffic.update(1/30,st.pos);
+          if (!car) continue;
+          assert.ok(bus.active && car.active && !bus.respawn && !car.respawn);
+          gap=Math.min(gap,bodyGap(bus,car));
+          if (!busOut && bus.edge===exit) busOut=k;
+          if (!carOut && car.edge===exit) carOut=k;
+          if (busOut && carOut) break;
+        }
+        console.log('Yeouido turn queue',{delay,gap,busOut,carOut});
+        assert.ok(gap>(delay ? 1 : 0) && busOut && carOut && Math.min(busOut,carOut)<36*30);
+        assert.ok(delay ? busOut<carOut : carOut<busOut);
+      }
     }
   }
 

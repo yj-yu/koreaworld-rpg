@@ -54,10 +54,14 @@ function collect(out,{dv,counts},ox,oz,x,z,r) {
   }
 }
 
-export async function hdNear(x,z,r) {
+export async function hdNear(x,z,r,onMissing) {
   const out=Object.fromEntries(names.map(k=>[k,[]]));
   if (!Number.isFinite(x+z+r) || r<0 || r>2000) return out;
-  const ids=await (index ??= get('index.json').then(res=>res.json()).catch(()=>{ index=null; return {}; }));
+  const ids=await (index ??= get('index.json').then(res=>res.json()).then(ids=>{
+    if (!ids || typeof ids!=='object' || Array.isArray(ids)) throw Error('Invalid HD road index');
+    return ids;
+  }).catch(()=>{ index=null; return null; }));
+  if (!ids) { onMissing?.('index'); return out; }
   // Determine tile ownership using segment centres, filter on first point.
   const reach=r+40, jobs=[];
   for (let i=Math.floor((x-reach)/2000); i<=Math.floor((x+reach)/2000); i++)
@@ -67,6 +71,7 @@ export async function hdNear(x,z,r) {
     }
   for (const [t,i,j] of await Promise.all(jobs)) {
     if (t) collect(out,t,i*2000,j*2000,x,z,reach);
+    else onMissing?.(i+'_'+j);
   }
   return out;
 }

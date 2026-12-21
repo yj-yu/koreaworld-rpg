@@ -16,6 +16,7 @@ const heights = new Map([
   ['daegu-the-arc', 19.8], ['yeosu-sky-tower', 67],
   ['busan-maritime-museum', 34.9], ['cheongju-culture-factory', 33],
   ['gangneung-skybay', 91.64], ['busan-nurimaru', 24.6], ['gyeongju-jungdo-tower', 68],
+  ['incheon-g-tower', 145.8], ['sokcho-expo-tower', 73.4], ['yeosu-sonocalm', 100.2],
 ]);
 const json = path => JSON.parse(readFileSync(path));
 const { origin } = json('public/chunks/manifest.json');
@@ -39,6 +40,9 @@ function checkSite(e) {
     'gangneung-skybay': [14000, 490],
     'busan-nurimaru': [15000, 510],
     'gyeongju-jungdo-tower': [17000, 620],
+    'incheon-g-tower': [14500, 510],
+    'sokcho-expo-tower': [16000, 575],
+    'yeosu-sonocalm': [16000, 580],
   }[id] ?? [12000, 350];
   assert.ok(glb.drawCalls <= 4 && glb.tris <= triangles && glb.bytes < kib * 1024, id);
   assert.ok(glb.min[1] < 0 && Math.abs(glb.max[1] - heights.get(id)) < .05, id);
@@ -50,6 +54,9 @@ function checkSite(e) {
     'gangneung-skybay': [19, 18],
     'busan-nurimaru': [0, -35],
     'gyeongju-jungdo-tower': [0, 17],
+    'incheon-g-tower': [12, 21],
+    'sokcho-expo-tower': [-4.5, 9],
+    'yeosu-sonocalm': [-7.5, 16],
   }[id];
   if (entrance) {
     assert.ok(site.excludeYards && exclusion.poly, 'keep procedural parking and lamps off the model');
@@ -143,7 +150,9 @@ try {
       return e.footprints.some(f => (f.low ?? -Infinity) <= e.y + y && f.top >= e.y + y &&
         pointInPoly(e.x + x*c + z*s, e.z - x*s + z*c, f.pts));
     };
-    assert.ok(solid(0, 0, 1.6), e.id);
+    // The map anchor of the U-shaped hotel falls just outside the lobby.
+    const lobbyZ = e.id === 'yeosu-sonocalm' ? -4 : 0;
+    assert.ok(solid(0, lobbyZ, 1.6), e.id);
     if (e.id === 'busan-maritime-museum') {
       sampling = true;
       at(250);
@@ -185,6 +194,27 @@ try {
       }
       assert.ok(!solid(14, 0, 5) && solid(14, 0, 8) && !solid(14, 0, 48), 'tapering roofs');
     }
+    if (e.id === 'incheon-g-tower') {
+      assert.ok(solid(17.5, 16.75, 1.6) && solid(6, 16.75, 1.6), 'portico columns');
+      assert.ok(!solid(12, 12, 1.6) && solid(12, 12, 16), 'under sloping glazing');
+      walkFlight(e, coll, 0, 12, 21, 0, 4, 0);
+    }
+    if (e.id === 'sokcho-expo-tower') {
+      // The lower treads merge into the hillside on detailed terrain.
+      for (const base of [0, 2.1]) walkFlight(e, coll, 2, 5.65, 10, base, -4, 4.42);
+      assert.ok(!solid(-4.5, 9, 1.6) && solid(-4.5, 8, 1.6), 'round lobby');
+    }
+    if (e.id === 'yeosu-sonocalm') {
+      assert.ok(!solid(-10, 3, 3) && solid(-10, 3, 11.5), 'porte cochere');
+      walkFlight(e, coll, 0, -10, 12, 0, -1.27, 0, true);
+      for (let i = 0; i < 48; i++) {
+        const angle = i * Math.PI / 24;
+        const x = -7.5 + 12.3 * Math.cos(angle), z = 16 + 12.3 * Math.sin(angle);
+        const c = Math.cos(e.ry), s = Math.sin(e.ry);
+        const car = { x: e.x + x*c + z*s, z: e.z - x*s + z*c };
+        assert.ok(!coll.push(car, 1.3, e.y + 1.1), 'drop-off loop');
+      }
+    }
     if (e.id === 'daegu-the-arc') {
       assert.ok(!solid(0, -16, 1.6) && solid(0, -16, 8) && solid(0, -12, 1.6), 'recessed entrance');
     }
@@ -209,6 +239,9 @@ try {
       assert.ok(Math.abs(e.farMesh.geometry.boundingBox.max.y - e.h) < .01);
       const glow = [...e.glbMats].filter(m => m._em);
       assert.ok(glow.length > 0);
+      if (e.id === 'sokcho-expo-tower') {
+        assert.ok(glow.some(m => m.emissiveMap), 'shaft lighting follows the game clock');
+      }
       for (const id of ['night', 'noon']) {
         manager.setTod({ id });
         assert.ok(glow.every(m => m.emissiveIntensity === (id === 'night' ? e.emissiveNight : 0)));

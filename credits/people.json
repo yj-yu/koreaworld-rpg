@@ -221,6 +221,11 @@
           "date": "2026-12-21",
           "ko": "사당역 정지선과 분기에서 차례를 지키도록 하고 실측선이 도로와 나란히 이어지는 길이로 버스전용차로를 판별해 주셔서 고맙습니다.",
           "en": "Thank you for keeping cars in line at Sadang stops and forks and measuring how far surveyed bus lanes follow each street."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "서울 실측 신호의 진입 방위와 지상, 고가 정지 위치 구분",
+          "en": "Seoul signal approach bearings and separation of surface and elevated stops"
         }
       ]
     },

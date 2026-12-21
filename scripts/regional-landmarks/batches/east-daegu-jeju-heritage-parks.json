@@ -14,7 +14,7 @@
         "kr": 1,
         "est": 1
       },
-      "demY": 33.01,
+      "demY": 33.97,
       "meta": {
         "id": "daegu-dodongseowon",
         "r": 27,
@@ -71,7 +71,7 @@
             9.8
           ]
         ],
-        "yOff": -0.2
+        "yOff": 0.025
       },
       "treeClear": [
         35.70092,

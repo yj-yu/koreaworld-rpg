@@ -1,0 +1,14 @@
+{
+  "id": "yeosu-sonocalm",
+  "kind": "landmark",
+  "name": "Sono Calm Yeosu (소노캄 여수)",
+  "files": ["models/heroes/yeosu-sonocalm.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.75439034, 34.742293987],
+  "notes": "Original Blender exterior at 111 Odongdo-ro, Yeosu. Site estimated from OpenStreetMap relation 18489513, hotel way 1347793287 and arrival loop 541900365 (OpenStreetMap contributors, ODbL). Local +Z faces the landward entrance. The 2012 opening report gives a height of 100.2 m and 26 floors (https://www.hankyung.com/article/2012051048471). The contractor lists 25 upper floors, a convention centre and a sky lounge (https://daemyungcon.co.kr/daemyungcon/new/sub/business/business03_01.asp). Exterior bands follow photos rather than floor numbering. The split sail, curved podium and exposed truss were compared with https://nol.yanolja.com/stay/domestic/3000925 and blue night strips with https://www.kotourlive.com/zh-CN/travel-guide/south-jeolla-province/yosu-odongdo. Floor heights, canopy, glazing, garden, plant and lighting are estimates (est 1, approxDims, approxFacade). Includes a 4.7 m skirt for terrain. Generated via scripts/blender/gen_hero_yeosu_sonocalm.py with four vertex-colour finishes, no logos or image textures."
+}

@@ -688,6 +688,13 @@ try {
   for (const r of rows) {
     assert.equal(r.errs, 0, `${r.name}: traffic update threw while on autopilot`);
     assert.ok(r.offPct <= 1.5, `${r.name}: ${r.offPct}% of samples with a corner off the carriageway`);
+    // The ten-trip replay reaches Sadang after nine other traffic streams.
+    // A stand-off at the 3-to-2 lane transition used to pass the aggregate
+    // arrival threshold while still 962 m short of the destination.
+    if (r.name === '사당' && trips.length === all.length) {
+      assert.ok(r.arrived, `Sadang: stalled ${r.goalM} m short after ${r.sec} s`);
+      assert.equal(r.hits, 0, 'Sadang opposing traffic');
+    }
     // A faster taxi from the other approach used the same exit just before the destination.
     if (r.name === '강남역') assert.equal(r.hits, 0, 'Gangnam station merge');
     assert.ok(r.laneDevAvg <= 0.4, `${r.name}: average ${r.laneDevAvg} m off the lane centre`);

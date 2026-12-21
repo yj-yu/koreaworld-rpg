@@ -1,5 +1,6 @@
 // Build original parametric geometry. See docs/NORTH.md for source measurements and estimates.
 import { mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { packModels, detailPlanes } from './model-kit.mjs';
@@ -19,7 +20,6 @@ import * as west from './west-heritage.mjs';
 import * as hill from './mansu.mjs';
 import * as ring from './founding.mjs';
 const file = name => new URL('../../public/north/' + name + '.bin', import.meta.url);
-const { sites } = JSON.parse(inflateRawSync(readFileSync(file('atlas'))));
 import * as culture from './py-cultural.mjs';
 import * as ruins from './kae-ruins.mjs';
 import * as coast from './east-views.mjs';
@@ -163,8 +163,12 @@ import * as chongjinGallery from './chongjin-gallery.mjs';
 import * as mokchong from './mokchong.mjs';
 import * as frontier from './dmz-scenery.mjs';
 import * as chongsan from './chongsan.mjs';
-import * as village from './village-hall.mjs';
+import * as villageHall from './village-hall.mjs';
 import * as sportVillage from './sport-village.mjs';
+import * as chongchunEast from './chongchun-east.mjs';
+import * as courts from './chongchun-courts.mjs';
+import * as maternity from './maternity.mjs';
+import * as ophthalmic from './eye-hospital.mjs';
 import * as chongchun from './chongchun-hotels.mjs';
 import * as farmhomes from './hill-farm.mjs';
 import * as changjon from './changjon-blocks.mjs';
@@ -172,8 +176,12 @@ import * as sunan from './sunan-terminal.mjs';
 import * as kwangbok from './kwangbok-cycles.mjs';
 const heritage = {
   ...chongsan,
-  ...village,
+  ...villageHall,
   ...sportVillage,
+  ...chongchunEast,
+  ...courts,
+  ...maternity,
+  ...ophthalmic,
   ...chongchun,
   ...farmhomes,
   ...changjon,
@@ -225,27 +233,37 @@ const heritage = {
   ...culture, ...ruins, ...coast, ...village, ...exhibition, ...hwang,
   ...historic, ...kaesong, ...temples, ...tombs, ...east, ...west, ...hill, ...ring,
 };
-const detailDir=new URL('../../public/north/detail/',import.meta.url);
-mkdirSync(detailDir,{recursive:true});
-const active=new Set();
-function writeDetail(bytes){
-  const data=deflateRawSync(detailPlanes(bytes),{level:9});
-  if(!bytes.equals(unpackDetail(inflateRawSync(data))))throw Error('KP detail did not round trip');
-  const digest=createHash('sha256').update(data).digest('hex').slice(0,16);
-  active.add(digest+'.bin');
-  writeFileSync(file('detail/'+digest),data);
-  return digest;
+
+// The offline check loads every source recipe without writing to public/.
+// Keep the grouping here so the check follows exactly the build path.
+export function modelGroups(sites) {
+  const packs = [...new Set(sites.map(p=>p.pack).filter(Boolean))];
+  return [
+    ['models', sites.filter(s => !s.city), { ...riverfront, ...towers, ...venues, ...streetscape }],
+    ['cities', sites.filter(s => s.city && !s.pack), { ...regional, ...stations }],
+    ...packs.map(key => [key, sites.filter(s => s.pack===key), heritage]),
+  ];
 }
-const packs = [...new Set(sites.map(p=>p.pack).filter(Boolean))];
-for (const [key, group, recipes] of [
-  ['models', sites.filter(s => !s.city), { ...riverfront, ...towers, ...venues, ...streetscape }],
-  ['cities', sites.filter(s => s.city && !s.pack), { ...regional, ...stations }],
-  ...packs.map(key => [key, sites.filter(s => s.pack===key), heritage]),
-]) {
-  const data = packModels(group, recipes, writeDetail);
-  writeFileSync(file(key), data);
-  console.log(key, 'bytes', data.length);
-}
-for(const f of readdirSync(detailDir)){
-  if(/^[0-9a-f]{16}\.bin$/.test(f)&&!active.has(f))unlinkSync(new URL(f,detailDir));
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { sites } = JSON.parse(inflateRawSync(readFileSync(file('atlas'))));
+  const detailDir=new URL('../../public/north/detail/',import.meta.url);
+  mkdirSync(detailDir,{recursive:true});
+  const active=new Set();
+  function writeDetail(bytes){
+    const data=deflateRawSync(detailPlanes(bytes),{level:9});
+    if(!bytes.equals(unpackDetail(inflateRawSync(data))))throw Error('KP detail did not round trip');
+    const digest=createHash('sha256').update(data).digest('hex').slice(0,16);
+    active.add(digest+'.bin');
+    writeFileSync(file('detail/'+digest),data);
+    return digest;
+  }
+  for (const [key, group, recipes] of modelGroups(sites)) {
+    const data = packModels(group, recipes, writeDetail);
+    writeFileSync(file(key), data);
+    console.log(key, 'bytes', data.length);
+  }
+  for(const f of readdirSync(detailDir)){
+    if(/^[0-9a-f]{16}\.bin$/.test(f)&&!active.has(f))unlinkSync(new URL(f,detailDir));
+  }
 }

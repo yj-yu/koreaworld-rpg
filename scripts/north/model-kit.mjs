@@ -81,6 +81,16 @@ export class Model {
     if(this.near)(this.lofts??=[]).push(this.obstacles.length);
     this.rect(x,z,w,d,top,low);
   }
+  // A ramp uses the same diagonal as face(). The first edge is level,
+  // as is the opposite edge. Short rises keep the solid edge below the
+  // walking collision sample on the uphill approach.
+  incline(pts,start,end) {
+    if(!this.near)return;
+    if(pts.length!==4 || !Number.isFinite(start+end) || abs(end-start)>.2)
+      throw Error('Invalid ramp '+this.site.key);
+    (this.inclines??=[]).push([this.obstacles.length,end-start]);
+    this.block(pts,max(start,end));
+  }
   tread(x,z,w,d,top) {
     if(this.near)this.treads.push(this.obstacles.length);
     this.rect(x,z,w,d,top);
@@ -250,6 +260,7 @@ export function packModels(sites, recipes, writeDetail) {
       if(near)entry.colliders=m.obstacles;
       if(near && m.treads.length)entry.treads=m.treads;
       if(near && m.lofts)entry.lofts=m.lofts;
+      if(near && m.inclines)entry.inclines=m.inclines;
       if(near && m.motion)entry.motion=m.motion;
       if(near && m.jet)entry.flow=flowPatch(m.jet,bytes);
       // Tiny houses and towers stay inline. Keep collision and both sets

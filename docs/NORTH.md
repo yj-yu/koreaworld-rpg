@@ -146,6 +146,30 @@ The [forecourt photographs](NORTH_PHOTOS.md#hamhung-forecourt) informed the scen
 
 Search for `Changjon Street` in Pyongyang to look up from the junction at the Mansudae Apartments. The two 45-storey towers light up below their round crowns at night. Seven buildings step down to the west. A third view takes in the blue stairwells opposite the People's Theatre. A restaurant sign and three bays follow the street curve at block 5. The map identifies the use and building. The floor, lettering and door position are estimates. The models cover the exteriors of all 17 buildings. [Photos and estimates](NORTH_PHOTOS.md#changjon)
 
+### 청춘거리의 두 경기장과 체육기자재공장 / Two sports halls and an equipment factory
+
+평양에서 `청춘거리 핸드볼 경기장`을 찾아 양쪽 계단에 올라가 보자. 옆벽의 둥근 장식은 길 가장자리에서 잘 보인다. `롱구경기관`은 꽃밭 사이로 정문에 닿는다. `평양체육기자재공장`에서는 정문 오른쪽 손수레에서 축구공과 농구공을 찾고 두 건물 사이를 걸어 들어갈 수 있다. [거리 사진과 지도](NORTH_PHOTOS.md#chongchun-courts)에 근거한 외관이며 손수레는 게임용 소품이다.
+
+In Pyongyang, climb either stair at the Handball Gymnasium on Chongchun Street. Look along the side wall for the roundel. Walk through the flower beds to the Basketball Gymnasium. At the Pyongyang Sports Equipment and Materials Factory, look for the ball trolley beside the entrance and follow the passage between the workshops. The [exterior references](NORTH_PHOTOS.md#chongchun-courts) distinguish the site details from the invented props.
+
+### 평양산원 / Pyongyang Maternity Hospital
+
+평양에서 `평양산원`을 검색하고 두 분수 사이의 계단을 올라가 보자. 현관 앞에서 옆을 보면 양쪽으로 굽은 진입로가 보인다. 병동을 따라 양옆으로 돌아가면 연결동 아래로도 지나갈 수 있다. 실내는 닫혀 있다. [사진과 추정한 부분](NORTH_PHOTOS.md#maternity)
+
+Search for `Pyongyang Maternity Hospital` and climb the steps between the two fountains. Turn under the portico to follow either curved ramp back down. At each end of the main building, a lane leads under a connecting wing. The interior is closed. [References and estimates](NORTH_PHOTOS.md#maternity)
+
+### 류경안과종합병원 / Ryugyong General Ophthalmic Hospital
+
+평양에서 `류경안과종합병원`을 검색하면 병동과 눈 모양 유리창이 함께 보인다. 차도를 건너면 정문 앞의 검은 표석에서 작은 눈 무늬를 볼 수 있다. 차양 밑으로 지나가거나 건물 바깥을 둘러볼 수 있다. 실내는 닫혀 있다. [사진과 추정한 부분](NORTH_PHOTOS.md#ophthalmic)
+
+Search for `Ryugyong General Ophthalmic Hospital` in Pyongyang. Look for a second, smaller eye on the black stone marker across the drive. Walk under the blue canopy and around the wards. The building is an exterior. [Photographs and estimates](NORTH_PHOTOS.md#ophthalmic)
+
+### 청춘거리 동쪽의 두 경기관과 체육인숙소 / Two gyms and a residence on eastern Chongchun Street
+
+평양에서 `경경기관`을 검색하면 아치형 입구가 보인다. 건물 옆으로 돌아 길을 따라 남쪽으로 가면 계단식으로 지은 `체육인숙소`와 푸른 유리벽의 `탁구경기관`이 차례로 나온다. 세 곳의 현관과 경경기관의 옆 계단, 정원 산책로를 걸을 수 있다. 건물 안은 닫혀 있다. [사진과 추정한 부분](NORTH_PHOTOS.md#chongchun-east)
+
+In Pyongyang, search for `Athletics Gymnasium` to face its arched entrance. Walk around the corner and head south to the stepped wings of the `Athletes' Dormitory`, then the blue glass of the `Table Tennis Gymnasium`. Visitors can walk up to the doors, climb the side steps of the athletics hall and follow the garden paths. All three interiors are closed. [Photographs and estimates](NORTH_PHOTOS.md#chongchun-east)
+
 ### 청춘거리 경기관 / Chongchun Street sports halls
 
 평양에서 `수영경기관`을 검색해 청록색 유리벽을 찾는다. 길을 따라 남쪽으로 가면 `바드민톤관`의 파란 차양과 `중경기관`의 둥근 표지판을 볼 수 있다. 길 건너 `력기경기관`의 넓은 계단 앞에서는 둥근 벽 위쪽의 바벨 장식이 보인다. 네 경기관 모두 현관까지 걸어갈 수 있다. 내부는 닫혀 있다. [사진과 추정한 부분](NORTH_PHOTOS.md#chongchun-gyms)

@@ -46,7 +46,7 @@ assert.ok(acts.size >= 8, 'routines should mix at least 8 activities');
   }
   assert.ok(off >= 20 && kept >= 5, `off ${off} kept ${kept}`);
   const npcSrc = fs.readFileSync('public/npc/npc.js', 'utf8');
-  assert.match(npcSrc, /c\.planR = rt\.plansRest/); assert.match(npcSrc, /function restSync\(/); assert.match(npcSrc, /wd === 0 \|\| wd === 6/);
+  assert.match(npcSrc, /c\.planR = (?:modeCommute\()?rt\.plansRest/); assert.match(npcSrc, /function restSync\(/); assert.match(npcSrc, /wd === 0 \|\| wd === 6/);
 }
 
 // 3. 계획이 스폰 앵커와 활동을 정한다 (비 오면 계획 대신 대피).

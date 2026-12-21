@@ -6,6 +6,8 @@
 // Run:
 //   TERRARIUM_CACHE=/tmp/terrarium_east_daegu_jeju node scripts/gen-east-daegu-jeju-heritage-parks.mjs
 
+import {tablet,hallJoinery} from './lib/seowon-joinery.mjs';
+import {markHeritageGlb} from './lib/heritage-watermark.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +30,7 @@ import {
   addKoreanPine,
   addZelkovaTree,
   addGinkgoTree,
+  addBlob,
   addStoneWall,
   addStoneLantern,
   addFlagstoneWalkway,
@@ -145,7 +148,7 @@ function addDormitoryWing(b, { cx, cz, y = 0.05, faceDir = 1 }) {
   const yPlinth = addStonePodium(b, {
     cx, cz, halfX: halfX + 0.22, halfZ: halfZ + 0.22,
     y0: y, height: 0.58,
-    baseHex: '#928c80', bodyHex: '#aba599', capHex: '#c4beb2',
+    baseHex: '#928c80', bodyHex: '#aba599', capHex: '#c4beb2', stairs: [],
   });
   const yWallTop = yPlinth + 2.35;
   // Plaster wall body + wooden toetmaru veranda strip on courtyard side.
@@ -187,7 +190,7 @@ function addDormitoryWing(b, { cx, cz, y = 0.05, faceDir = 1 }) {
     cx, cz,
     ridgeHalf: halfZ + 0.72, slopeHalf: halfX + 0.92,
     eaveH: yWallTop - 0.08, ridgeH: yWallTop + 1.95, topH: yWallTop + 2.38,
-    axis: 'z', rSegs: 3, sSegs: 2, addGlow: true, addJapsang: false,
+    axis: 'z', rSegs: 3, sSegs: 2, tileHexB: '#353b44', addGlow: false, addJapsang: false,
   });
 }
 
@@ -226,6 +229,14 @@ function buildDodongSeowon(skirtDepth) {
     r0: 1.72, r1: 1.72, sides: 8, hex: '#6c7a52',
   });
   addGinkgoTree(b, { x: gkX, z: gkZ, y: yGround + 0.54, scale: 1.28, autumn: true, seed: 635, detail: 'high' });
+  // The old ginkgo has a broad spreading crown above the retaining ring.
+  for(let i=0;i<13;i++){
+    const a=i*2.4,r=2.7+.87*Math.sin(i*7.3);
+    const x=gkX+Math.cos(a)*r,z=gkZ+Math.sin(a)*r,y=5.8+1.34*Math.cos(i*3.7);
+    addStrut(b,[gkX,3.1+.1*i,gkZ],[x,y,z],.09,'#574738',0);
+    addBlob(b,{x,y,z,rx:1.6,ry:1.21,rz:1.42,shadeHex:'#93611c',midHex:'#d5a22a',
+      sunHex:'#f4d340',jit:.26,sub:1,flattenBottom:.72,seed:1307+i});
+  }
   // Companion autumn ginkgo on east front plaza.
   addGinkgoTree(b, { x: 10.6, z: -13.6, y: yGround, scale: 0.96, autumn: true, seed: 636, detail: 'medium' });
 
@@ -264,14 +275,13 @@ function buildDodongSeowon(skirtDepth) {
   const ySuBandTop = addDancheongBand(b, {
     cx: 0, cz: suCz, halfX: suHalfX + 0.05, halfZ: suHalfZ + 0.05,
     y0: ySuTop - 0.18, height: 0.72, dapoCountX: 7, dapoCountZ: 3,
-    plaque: { side: 'N', width: 1.8, height: 0.72, y0: ySuTop - 0.30, lit: true },
   });
   addPaljakRoof(b, {
     cx: 0, cz: suCz,
     eaveX: 7.0, eaveZ: 3.65, ridgeX: 4.1,
     eaveH: ySuBandTop - 0.06, ridgeH: 8.10, topH: 8.70,
     eaveLift: 0.55, ridgeLift: 0.22, xSegs: 5, zSegs: 2,
-    addGlow: true, glowHex: PALETTE.glowWarm,
+    tileHexB: '#353b44', addGlow: false, glowHex: PALETTE.glowWarm,
   });
   addHangingLantern(b, 0, ySuDeck - 0.18, suCz, 0.95);
   addHangingLantern(b, -3.5, ySuTop - 0.24, suCz, 0.85);
@@ -297,7 +307,7 @@ function buildDodongSeowon(skirtDepth) {
   const yHallTerr = addStonePodium(b, {
     cx: 0, cz: hallCz, halfX: 8.8, halfZ: 4.5,
     y0: yGround, height: 1.65,
-    baseHex: '#8d877c', bodyHex: '#a7a095', capHex: '#c4beb2',
+    baseHex: '#8d877c', bodyHex: '#a7a095', capHex: '#c4beb2', stairs: [],
   });
   // Decorative kkotdam wing walls flanking the lecture terrace step-up.
   addStoneWall(b, { x0: -12.4, z0: 6.2, x1: -8.6, z1: 6.2, y: yGround, height: 1.90, thick: 0.50, style: 'kkotdam' });
@@ -347,16 +357,31 @@ function buildDodongSeowon(skirtDepth) {
   const yHallBandTop = addDancheongBand(b, {
     cx: 0, cz: hallCz, halfX: hallHalfX + 0.08, halfZ: hallHalfZ + 0.08,
     y0: yHallTop - 0.16, height: 0.84, dapoCountX: 9, dapoCountZ: 5,
-    plaque: { side: 'N', width: 2.1, height: 0.80, y0: yHallTop - 0.30, lit: true },
   });
 
-  // Grand paljak roof crowning Jungjeongdang.
-  addPaljakRoof(b, {
-    cx: 0, cz: hallCz,
-    eaveX: 9.65, eaveZ: 5.55, ridgeX: 5.8,
-    eaveH: yHallBandTop - 0.08, ridgeH: 10.60, topH: 11.45,
-    eaveLift: 0.64, ridgeLift: 0.26, xSegs: 6, zSegs: 3,
-    addGlow: true, glowHex: PALETTE.glowWarm,
+  // Jungjeongdang has a gabled matbae roof, with two tablets over the centre bay.
+  tablet(b,5.41,-7.39,-1);
+  tablet(b,5.66,6.11,-1);
+  tablet(b,4.83,6.11,-1,.93);
+  hallJoinery(b,hColXs,6.72,-1,yHallBase+.28,yHallTop,yHallBandTop-.08,.37,9.65);
+  // White paper bands around the front columns honour Kim Goeng-pil.
+  for(const cx of hColXs) addPolyFrustum(b, {
+    cx,cz:6.72,y0:yHallTop-.92,y1:yHallTop-.71,r0:.224,r1:.222,sides:8,hex:'#e5dbc3',
+  });
+  // Jointed stone blocks across the retaining wall, leaving the stair clear.
+  for(const sign of [-1,1]) for(let row=0;row<4;row++){
+    let edge=2.04;
+    for(let i=0;edge<8.74;i++){
+      const next=Math.min(8.75,edge+.83+.54*(1+Math.sin(i*17+row*3)));
+      const y=yGround+.4*row;
+      addBox(b,sign>0?edge:-next,sign>0?next:-edge,y,y+.38,5.81,5.98,['#938875','#b3a697','#a69881'][(i+row)%3]);
+      edge=next+.016;
+    }
+  }
+  addMatbaeRoof(b, {
+    cx:0, cz:hallCz, ridgeHalf:9.65, slopeHalf:5.55,
+    eaveH:yHallBandTop-.08, ridgeH:10.96, topH:11.4,
+    eaveLift:.37, ridgeLift:.26, rSegs:8, sSegs:5, tileHexB:'#353b44', addGlow:false, addJapsang:false,
   });
 
   // Warm stone lanterns illuminating front plaza & inner seowon courtyard.
@@ -663,7 +688,7 @@ const SITES = [
     sampleRx: 16,
     sampleRz: 17,
     minSkirt: 4.8,
-    yOff: -0.20,
+    yOff: 0.025,
     exclusionRadius: 25,
     build: buildDodongSeowon,
     makeColl: h => [
@@ -674,7 +699,7 @@ const SITES = [
       [7.1, 11.3, -1.9, 5.0, 5.6],
       [-7.4, -3.4, -15.0, -11.0, 9.8],
     ],
-    notes: 'Original procedural GLB exterior of Daegu Dodongseowon Academy and Ginkgo Garden (UNESCO Seowon, Historic Site No. 488, Treasure No. 350) in Dalseong, Daegu, generated by scripts/gen-east-daegu-jeju-heritage-parks.mjs. Axial hillside composition featuring the 400-year golden autumn ginkgo tree plaza, memorial stele, two-story Suwollu gate pavilion with open central archway, signature striped tile-and-earth kkotdam perimeter walls, east and west scholar dormitory wings, stepped granite ascent stairs, elevated Jungjeongdang lecture hall with warm hanji lattice doors and paljak roof, red pine hillside backdrop, warm stone lanterns, and terrain retaining skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
+    notes: 'Original procedural GLB exterior of Daegu Dodongseowon Academy and Ginkgo Garden (UNESCO Seowon, Historic Site No. 488, Treasure No. 350) in Dalseong, Daegu, generated by scripts/gen-east-daegu-jeju-heritage-parks.mjs. Axial hillside composition featuring the 400-year golden autumn ginkgo tree plaza, memorial stele, two-story Suwollu gate pavilion with open central archway, signature striped tile-and-earth kkotdam perimeter walls, east and west scholar dormitory wings, stepped granite ascent stairs, elevated gable-roofed Jungjeongdang lecture hall with warm hanji lattice doors and paired tablets, red pine hillside backdrop, warm stone lanterns, and terrain retaining skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
   },
   {
     id: 'jeju-seongeup-folk-village',
@@ -709,7 +734,7 @@ async function main() {
   for (const site of SITES) {
     const [cx, cz] = latLonToXZ(site.lat, site.lon, REPO_ROOT);
     const samplePts = [
-      [cx, cz],
+      site.id === 'daegu-dodongseowon' ? [122990,206990] : [cx,cz],
       [cx - site.sampleRx, cz - site.sampleRz],
       [cx + site.sampleRx, cz - site.sampleRz],
       [cx - site.sampleRx, cz + site.sampleRz],
@@ -723,7 +748,8 @@ async function main() {
     const builder = site.build(calibratedSkirt);
     const relGlb = `models/heroes/${site.id}.glb`;
     const outPath = path.join(REPO_ROOT, 'public', relGlb);
-    const stats = await exportHeritageGlb(builder, { prefix: site.prefix, outPath });
+    const stats = await exportHeritageGlb(builder, { prefix: site.prefix, outPath, millimetres: site.id === 'daegu-dodongseowon' });
+    if (site.id === 'daegu-dodongseowon') stats.bytes = markHeritageGlb(site.id, outPath);
 
     const h = Number(stats.maxY.toFixed(1));
     const halfDiag = Math.hypot(stats.spanX, stats.spanZ) / 2;

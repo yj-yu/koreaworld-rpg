@@ -52,6 +52,21 @@ import { epsg5186ToWgs84 } from '../scripts/build-seoul-signals.mjs';
   assert.deepEqual(long.ms,[[51,0,1]]);
   assert.ok(above.every(e => !e.ms));
   assert.equal(parallel.ms,undefined,'strict distance limit on the next street');
+  // A signal at the middle of a surface road also lies at the join
+  // between two elevated links. It belongs to the surface road alone.
+  for (const reverse of [false, true]) {
+    const a = { ...makeEdge(reverse ? [200,100] : [0,100]), u:0, v:1, c:0 };
+    const b = { ...makeEdge(reverse ? [100,0] : [100,200]), u:1, v:2, c:0 };
+    const road = { ...makeEdge([0,100,200]), L:200, u:3, v:4, c:2 };
+    const nodes = [[a.pts[0],0,0,[0]], [100,0,0,[1]], [b.pts[2],0,0,[]]];
+    fuse([100],[ped],[a,b,road],[],nodes);
+    assert.equal(a.el,-1);
+    assert.deepEqual(road.ms,[[100,0,1]]);
+    // The same join at a surface exit must still accept the signal.
+    b.c = 2;
+    fuse([100],[ped],[a,b],[],nodes);
+    assert.equal(a.el,0);
+  }
   // An end guard must not be defeated by adding an earlier vertex.
   for (const x of [12,96]) {
     const e = makeEdge([0,17,89,100]);

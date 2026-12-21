@@ -16,7 +16,7 @@ assert.match(s, /new URL\('lib\/kr-holidays\.js', document\.baseURI\)/);
 console.log('[PASS] window-rest-days');
 // 게임 시계가 있으면 2초마다 시각 곡선으로 (업무 층은 21시 넘어 꺼짐)
 {
-  assert.match(s, /const h = globalThis\.__game\?\.clockH\?\.\(\); if \(h >= 0\) \{ const su = sunSetAt\([^;]*\); _px\.uWindowRates\.value = windowRatesForHour\(h, restDayNow\(\), su\?\.set, su\?\.rise\)/);
+  assert.match(s, /const h = globalThis\.__game\?\.clockH\?\.\(\); if \(h >= 0\) \{ const su = sunSetAt\([^;]*\); _px\.uWindowRates\.value = windowRatesForHour\(h, restDayNow\(\), su\?\.set, su\?\.rise[,)]/);
   assert.ok(windowRatesForHour(23.5)[2] < windowRatesForHour(20)[2] / 2 && windowRatesForHour(3)[0] < windowRatesForHour(21)[0] / 4, 'offices dark late, homes asleep at 3');
   console.log('[PASS] window rates follow the game clock');
 }

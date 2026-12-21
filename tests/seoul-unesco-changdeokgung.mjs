@@ -248,6 +248,20 @@ for (const spec of SPECS) {
     assert.ok(buf.length <= spec.maxBytes, `${spec.id}: ${buf.length} B must be <= ${spec.maxBytes} B`);
   }
 
+  // The palace shader positions the two tablets and bay lights in metres.
+  if (['changdeokgung','changdeokgung-donhwamun'].includes(spec.id)) {
+    const gate=spec.id==='changdeokgung-donhwamun';
+    const origin=gate ? [-15.78,-3.5,-8.91] : [-16.95,-3.5,-14.05];
+    const {json}=parseGlb(buf);
+    const nodes=json.nodes.filter(n=>n.mesh!=null);
+    assert.equal(nodes.length,5);
+    for(const n of nodes){
+      assert.ok(n.translation.every((v,i)=>Math.abs(v-origin[i])<.00001));
+      assert.ok(n.scale.every(v=>Math.abs(v-(gate ? .00196789345 : .00323811267))<1e-9));
+    }
+    assert.deepEqual(json.materials.map(m=>m.name).sort(),
+      ['Night_Emissive','Stone_Granite','Roof_Giwa','Timber_Dancheong',gate?'Bronze_Hardware':'Bronze_Gold'].sort());
+  }
   const st = inspectGlb(buf, uri => readExternalUri(spec.glb, uri));
   assert.ok(
     st.tris >= spec.minTris && st.tris <= spec.maxTris,

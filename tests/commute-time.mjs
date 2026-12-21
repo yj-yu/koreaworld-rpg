@@ -51,4 +51,10 @@ assert.ok(['walk', 'car', 'transit'].includes(jn.commute));
 { let st = 0; for (let i = 0; i < 300; i++) { const c = regionalize({ ...base, uuid: 'm' + i }, { sido: '전남', sigungu: '나주시', lat: 35.0, lon: 126.7 }, [], T, hash, []); if (com(c.planW).some(r => r[3] === 'shelter')) st++; }
   console.log('[info] 전남 300명 중 출근길 정류장', st); assert.ok(st > 15 && st < 70, '전남은 열에 한두 명만 정류장'); }
 assert.match(src, /modeCommute\(planR0, n\.commute\)/);
+// 서울 시민(npc.js 처음 불러올 때)도 시민마다 수단을 정해 평일, 쉬는 날 일과에 씀
+{ const npc = fs.readFileSync('public/npc/npc.js', 'utf8');
+  assert.match(npc, /import \{ commuteMode, modeCommute \} from '\.\/commute-time\.js';/);
+  assert.match(npc, /c\.commute = commuteMode\('서울', /);
+  assert.match(npc, /c\.planW = c\.plan = modeCommute\(varyDay\(rt\.plans\?\.\[c\.uuid\], c\), c\.commute\)/);
+  assert.match(npc, /c\.planR = modeCommute\(rt\.plansRest\?\.\[c\.uuid\], c\.commute\)/); }
 console.log('[PASS] commute-time');

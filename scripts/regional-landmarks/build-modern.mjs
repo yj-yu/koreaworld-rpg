@@ -2,6 +2,7 @@
 // node scripts/regional-landmarks/build-modern.mjs [jeju-dream-tower ...]
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { markHeritageGlb } from '../lib/heritage-watermark.mjs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { quantize, weld } from '@gltf-transform/functions';
@@ -11,6 +12,7 @@ const sites = [
   'jeju-dream-tower', 'daejeon-expo-tower', 'daegu-the-arc', 'yeosu-sky-tower',
   'busan-maritime-museum', 'cheongju-culture-factory',
   'gangneung-skybay', 'busan-nurimaru', 'gyeongju-jungdo-tower',
+  'incheon-g-tower', 'sokcho-expo-tower', 'yeosu-sonocalm',
 ];
 const selected = process.argv.slice(2);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
@@ -32,5 +34,6 @@ for (const id of selected.length ? selected : sites) {
   const { errors } = checkGlbStats(stats, 'landmark', file);
   if (errors.length) throw new Error(errors.join('\n'));
   writeFileSync(file, packed);
-  console.log(id, stats.tris, 'triangles,', stats.drawCalls, 'draws,', packed.length, 'bytes');
+  const bytes = markHeritageGlb(id, file);
+  console.log(id, stats.tris, 'triangles,', stats.drawCalls, 'draws,', bytes, 'bytes');
 }

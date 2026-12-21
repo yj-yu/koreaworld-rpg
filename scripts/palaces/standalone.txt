@@ -1,5 +1,8 @@
 church-anglican
 church-jeongdong
+church-kr-jeondong
 church-yakhyeon
 palace-hwangudan
 palace-kr-dosanseowon
+palace-kr-jangdae-dong
+palace-kr-jangdae-seo

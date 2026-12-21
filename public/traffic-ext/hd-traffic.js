@@ -674,7 +674,7 @@ export function sharedRoads(graph) {
 
 export function hdTraffic(graph, stopRem, refresh, near = hdNear) {
   graph.shared ??= sharedRoads(graph);
-  let generation, lastX, lastZ, request = 0, disposed = false;
+  let generation, lastX, lastZ, retry, request = 0, disposed = false;
   const touched = new Set();
   function clear() {
     for (const o of touched) {
@@ -687,23 +687,40 @@ export function hdTraffic(graph, stopRem, refresh, near = hdNear) {
   return {
     async update(x,z,version) {
       if (disposed || generation === version && hypot(x-lastX,z-lastZ) < 160) return;
+      clearTimeout(retry);
       const id = ++request;
       if (generation !== version || hypot(x-lastX,z-lastZ) > radius) clear();
-      const hadData = touched.size;
       lastX = x; lastZ = z; generation = version;
-      try {
-        const data = await near(x,z,radius);
-        // Binding a whole area takes 7 to 28 ms (regional teleport, 2026-12-18): in the game (graph.sliced, set by its teleport) run
-        // it in a task of its own, not inside the frame whose update asked for it. Tests that tick without yielding keep it inline.
+      let wait = 1000, previous;
+      async function load() {
+        if (id !== request) return;
+        let missing = '', data;
+        try {
+          data = await near(x,z,radius,key => { missing += key + ','; });
+        } catch { /* Use the fallback while offline. */ }
+        // Binding can take 7 to 28 ms. Keep it out of the game frame.
         if (graph.sliced) await new Promise(r => setTimeout(r));
         if (id !== request) return;
+        // A parked driver may never move the 160 m needed for a new query.
+        if (!data || missing) {
+          retry = setTimeout(load,wait);
+          retry.unref?.();
+          wait = min(60000,wait*4);
+        }
+        // A repeat failure at this position leaves the same geometry.
+        // Keep its bindings and the queues on the surveyed lanes.
+        if (previous !== undefined && (!data || missing === previous)) return;
+        const hadData = touched.size;
         clear();
-        if (data) bind(graph,x,z,data,touched,stopRem);
-      } catch {
-        if (id !== request) return;
-        clear();
+        if (data) {
+          try {
+            bind(graph,x,z,data,touched,stopRem);
+            previous = missing;
+          } catch { clear(); previous = undefined; }
+        }
+        if (hadData || touched.size) refresh();
       }
-      if (hadData || touched.size) refresh();
+      return load();
     },
     speed(ag,e,sp) {
       const s = ag.motion[0], half = ag.len*.5;
@@ -720,6 +737,6 @@ export function hdTraffic(graph, stopRem, refresh, near = hdNear) {
       sp = limit(e,s,half,sp);
       return ag.nf === e && e.L-s < 80 ? limit(ag.nx,s-e.L,half,sp) : sp;
     },
-    dispose() { disposed = true; request++; clear(); }
+    dispose() { disposed = true; request++; clearTimeout(retry); clear(); }
   };
 }

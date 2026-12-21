@@ -757,6 +757,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
     const r=p.angle*PI/180;
     const boxes=collisions({...p,r},spec.colliders);
     for(const index of spec.treads || [])registerTread?.(boxes[index]);
+    for(const [index,rise] of spec.inclines || [])registerTread?.(boxes[index],rise);
     for(const index of spec.lofts || [])boxes[index].walkableRoof=true;
     shapes.push(...boxes);
     return { ...p, spec, r };
@@ -850,7 +851,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
         mesh.name=p.name;mesh.receiveShadow=true;mesh.castShadow=level==='near';
         group.add(mesh);
       }
-      spray?.(pos,light);
+      spray?.(pos,light,objects[0]?.level,treeSeason);
       skyline?.(pos,loaded);
     },
   };

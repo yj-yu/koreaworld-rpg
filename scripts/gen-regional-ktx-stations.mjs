@@ -39,7 +39,7 @@ async function exportBuckets(buckets, names, emissive, outPath, prefix, matOpts 
       }
     }
     const attr = (array, type = 'VEC3') => doc.createAccessor().setBuffer(buffer).setType(type).setArray(array);
-    const mat = doc.createMaterial(prefix.startsWith('daejeon-') ? names[lit] : '')
+    const mat = doc.createMaterial(names[lit])
       .setRoughnessFactor(lit ? 0.34 : (matOpts.rough ?? 0.38))
       .setMetallicFactor(lit ? 0.08 : (matOpts.metal ?? 0.28))
       .setDoubleSided(true);
@@ -71,85 +71,133 @@ function addBox(buckets, x0, x1, y0, y1, z0, z1, hex, lit = 0) {
   q([x0, y1, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1]); // +Y
 }
 
-// 1. 부산역 KTX 역사 (물결형 아치 지붕 + 광장 전면 유리 커튼월 + 야간 캐노피)
+// Busan. The west arc and east bridge follow OSM way 165346389 in
+// station-halls.json, rotated into the rail frame. Section heights,
+// roof profile and the steps are estimated from File:Busan Station.jpg
+// (English Wikipedia) and Commons Korea-Busan Station, exterior to north-07.
 async function buildBusanStationKtx() {
   const buckets = [[], []];
-  const pushQuad = (a, b, c, d, hex, lit = 0) => {
-    buckets[lit].push([[a, b, c, d], null, new Color(hex).toArray()]);
-  };
-
-  const halfZ = 48.0; // 총 길이 96m
-  const halfX = 17.0; // 총 깊이 34m
-  const wallH = 19.5;
-  const roofH = z => {
-    const u = z / halfZ; // -1 .. 1
-    // 부산역의 상징인 중앙 아치와 양쪽 물결 곡선 지붕 (19.5m ~ 28.0m)
-    return 20.5 + 7.5 * Math.cos(u * Math.PI * 0.5) + 1.4 * Math.cos(u * Math.PI * 2.0) * (1 - Math.abs(u) * 0.4);
-  };
-
-  // 1) 본체 대합실 유리 커튼월 및 측면 석재 기단
-  addBox(buckets, -halfX, halfX, 0, 4.2, -halfZ, halfZ, '#bfc6ce', 0);
-  addBox(buckets, -halfX + 0.4, halfX - 0.4, 4.2, wallH, -halfZ + 0.4, halfZ - 0.4, '#346883', 0);
-
-  // 광장 쪽(-X) 및 승강장 쪽(+X) 유리 커튼월 수직 멀리온과 야간 대합실 불빛
-  const bays = 16;
-  const dz = (halfZ * 2) / bays;
-  for (let i = 0; i <= bays; i++) {
-    const z = -halfZ + i * dz;
-    const h = roofH(z);
-    // 수직 은색 철골 기둥 (양쪽 입면)
-    addBox(buckets, -halfX - 0.35, -halfX + 0.35, 0, h - 0.5, z - 0.3, z + 0.3, '#dce3ea', 0);
-    addBox(buckets, halfX - 0.35, halfX + 0.35, 0, h - 0.5, z - 0.3, z + 0.3, '#c8d0d8', 0);
-
-    if (i < bays) {
-      const z0 = z + 0.45, z1 = z + dz - 0.45;
-      const hm = roofH((z0 + z1) * 0.5);
-      // 대합실 상부 밝은 야간 실내 조명 창
-      const litMain = i >= 3 && i <= 12;
-      pushQuad([-halfX - 0.1, 5.2, z0], [-halfX - 0.1, 14.5, z0], [-halfX - 0.1, 14.5, z1], [-halfX - 0.1, 5.2, z1], litMain ? '#f2dfb8' : '#3d7490', litMain ? 1 : 0);
-      pushQuad([halfX + 0.1, 5.2, z1], [halfX + 0.1, 13.5, z1], [halfX + 0.1, 13.5, z0], [halfX + 0.1, 5.2, z0], (i % 2 === 0) ? '#ead7b0' : '#315e76', (i % 2 === 0) ? 1 : 0);
-      // 아치 아래 삼각 상부 채광 유리
-      pushQuad([-halfX - 0.05, 15.0, z0], [-halfX - 0.05, hm - 1.2, z0], [-halfX - 0.05, hm - 1.2, z1], [-halfX - 0.05, 15.0, z1], '#467f9c', 0);
+  const quad=(a,b,c,d,hex,lit=0)=>buckets[lit].push([[a,b,c,d],null,new Color(hex).toArray()]);
+  const box=(...args)=>addBox(buckets,...args);
+  // Single visible face of a recessed fitting, flush with its backing.
+  const west=(x,l,h,a,b,col,lit=0)=>quad([x,l,a],[x,h,a],[x,h,b],[x,l,b],col,lit);
+  const top=(l,r,h,a,b,col)=>quad([l,h,a],[r,h,a],[r,h,b],[l,h,b],col);
+  const front=z=>-79+.002*(z-18)**2;
+  const roof=z=>28-.00062*(z-30)**2;
+  const zinc='#adb8c1',steel='#617481',glass='#32637b',stone='#a7a49e';
+  // The main hall is on the west bank of the tracks. The concourse and
+  // east exit span the tracks with no ground-level walls in the rail bed.
+  box(-22,61,11,20,-40,42,glass);
+  box(-22,61,19.8,20.55,-40,42,zinc);
+  quad([-22,11,-40],[61,11,-40],[61,11,42],[-22,11,42],steel);
+  box(60,87,11,16.6,10,19,glass);
+  box(60,87,16.6,17,9.6,19.4,zinc);
+  quad([60,11,10],[87,11,10],[87,11,19],[60,11,19],steel);
+  for(let i=0;i<4;i++){
+    const a=-37+i*20;
+    box(-21,60,20.55,21.1,a,a+4.9,'#879ba7');
+    top(-20,59,21.12,a+.3,a+4.6,'#537185');
+    west(61.12,12.6,13,a,a+10,'#aacddd',1);
+  }
+  for(const z of [-44,116]){
+    const x=front(z),h=roof(z);
+    quad([x,-4,z],[-21,-4,z],[-21,h,z],[x,h,z],glass);
+    box(x,-21,-4,7.15,z-.15,z+.15,stone);
+    for(let j=0;j<2;j++)box(-45+j*10,-38+j*10,h,h+.86,z===116?106:-43,z===116?114:-35,steel);
+  }
+  for(let i=0;i<32;i++){
+    const a=-44+i*5,b=a+5,x=front(a),y=front(b),h=roof(a),k=roof(b);
+    function strip(offset,lo,hi,col,lit=0,follow=false){
+      const u=follow?h:0,v=follow?k:0;
+      quad([x+offset,u+lo,a],[x+offset,u+hi,a],[y+offset,v+hi,b],[y+offset,v+lo,b],col,lit);
+    }
+    function deck(left,right,height,col,follow=false){
+      const u=height+(follow?h:0),v=height+(follow?k:0);
+      quad([x+left,u,a],[right,u,a],[right,v,b],[y+left,v,b],col);
+    }
+    // Tapering roof edge, ventilating clerestory, folded blue cornice.
+    deck(-3.5,-20.8,0,'#adb6bc',true);
+    deck(-3.5,-20.8,-.62,'#394957',true);
+    strip(-3.5,-.63,0,zinc,0,true);
+    strip(-3.53,-.49,-.38,'#c8dcfb',1,true);
+    strip(.28,-4.55,-.61,'#244050',0,true);
+    strip(-.64,-4.7,-4.02,'#154877',0,true);
+    strip(-.66,-4.8,-4.7,zinc,0,true);
+    quad([x,7,a],[x,h-4.38,a],[y,k-4.38,b],[y,7,b],glass);
+    strip(0,-4,7,stone);
+    strip(-.21,6.75,7.32,steel);
+    quad([-21,-4,a],[-21,h,a],[-21,k,b],[-21,-4,b],i<17?steel:glass);
+    // Paired V braces over the glass line and projecting sunshades.
+    for(const sign of [-1,1]){
+      const z=a+2.5+sign*1.55,p=front(z)-.3;
+      quad([p,h-4.06,z-.14],[p,h-4.06,z+.14],
+        [x-1.64,h-.6,a+2.65],[x-1.64,h-.6,a+2.35],zinc);
+    }
+    if(i%2===0){
+      west(x-.24,7.1,h-4.63,a-.085,a+.085,'#95aab4');
+      top(-44,-24,h+.08,a,a+.15,'#808e96');
+    }
+    if(i>1 && i<30){
+      const end=front(a)-6.1,next=front(b)-6.1;
+      quad([x,7.1,a],[end,7.1,a],[next,7.1,b],[y,7.1,b],stone);
+      strip(-6.1,-4,6.93,'#797b7a');
+      strip(-6.13,6.92,7.21,zinc);
+      strip(-6.09,7.21,8.25,'#50717c');
+      if(i===2 || i===29){
+        const z=i===2?a:b,u=front(z);
+        quad([u,-4,z],[u,7.1,z],[u-6.1,7.1,z],[u-6.1,-4,z],stone);
+      }
+      strip(-6.15,8.25,8.35,steel);
+      if(i%3!==0)strip(-6.18,4.9,5.16,'#ffd293',1);
     }
   }
-
-  // 2) 물결형 대형 철골 아치 지붕 (길이 102m, 폭 42m 돌출 처마)
-  const rHalfX = halfX + 4.5;
-  const segs = 16;
-  const rDz = ((halfZ + 3.0) * 2) / segs;
-  for (let i = 0; i < segs; i++) {
-    const z0 = -(halfZ + 3.0) + i * rDz;
-    const z1 = z0 + rDz;
-    const y0 = roofH(Math.max(-halfZ, Math.min(halfZ, z0)));
-    const y1 = roofH(Math.max(-halfZ, Math.min(halfZ, z1)));
-    const shade = i % 2 === 0 ? '#e3e9ef' : '#d5dde5';
-    // 지붕 상면
-    pushQuad([-rHalfX, y0, z0], [-rHalfX, y1, z1], [rHalfX, y1, z1], [rHalfX, y0, z0], shade, 0);
-    // 광장 쪽(-X) 처마 테두리와 야간 은은한 라인 조명
-    pushQuad([-rHalfX, y0 - 1.1, z0], [-rHalfX, y0, z0], [-rHalfX, y1, z1], [-rHalfX, y1 - 1.1, z1], '#c2ccd6', 0);
-    pushQuad([-rHalfX - 0.08, y0 - 0.9, z0], [-rHalfX - 0.08, y0 - 0.45, z0], [-rHalfX - 0.08, y1 - 0.45, z1], [-rHalfX - 0.08, y1 - 0.9, z1], '#d9eefc', 1);
-    // 승강장 쪽(+X) 처마 테두리
-    pushQuad([rHalfX, y1 - 1.1, z1], [rHalfX, y1, z1], [rHalfX, y0, z0], [rHalfX, y0 - 1.1, z0], '#b8c3cd', 0);
+  // Two entrance banks, framed sliding doors, LED blades and black soffits.
+  for(const z of [-5,59]){
+    const x=front(z);
+    box(x-6.6,x+3,10.62,11.18,z-16,z+16,'#253640');
+    west(x-6.62,10.7,10.82,z-15.9,z+15.9,'#fff1d2',1);
+    box(x-2.6,x+2,7.13,10.6,z-14,z+14,'#214053');
+    for(let j=-3;j<=3;j++){
+      const p=z+j*4;
+      west(x-2.7,7.18,10.54,p-.06,p+.06,zinc);
+      west(x-2.75,9.99,10.21,p-1.89,p+1.89,'#f6d697',1);
+    }
   }
-
-  // 3) 부산역 광장 전면 2층 데크 캐노피 (-X 돌출)
-  addBox(buckets, -halfX - 8.5, -halfX, 6.2, 7.6, -34.0, 34.0, '#d8dfe6', 0);
-  pushQuad([-halfX - 8.6, 6.4, -33.5], [-halfX - 8.6, 7.1, -33.5], [-halfX - 8.6, 7.1, 33.5], [-halfX - 8.6, 6.4, 33.5], '#f5e2ba', 1);
-  // 캐노피 지지 기둥 5개
-  for (let k = -2; k <= 2; k++) {
-    const cz = k * 14.0;
-    addBox(buckets, -halfX - 7.8, -halfX - 6.6, 0, 6.2, cz - 0.55, cz + 0.55, '#aeb8c2', 0);
+  // Landscaped stair flights stop on either side of the west exit axis.
+  for(const z of [-20,48]){
+    const x=front(z)-5.4;
+    for(let j=0;j<24;j++){
+      const t=x-.29*j;
+      west(t-.29,6.85-.27*j,7.12-.27*j,z-5,z+5,'#8b8d89');
+      top(t-.29,t,7.12-.27*j,z-5,z+5,j%2?'#b3b1a8':'#c5c3bc');
+    }
+    west(x-6.96,-3,.64,z-5,z+5,stone);
+    for(const sign of [-1,1]){
+      const p=z+sign*5.18;
+      for(let j=0;j<=4;j++){
+        const t=x-j*1.74,h=7.97-j*1.62;
+        quad([t,h,p],[t+.09,h,p],[t+.09,h-1.16,p],[t,h-1.16,p],steel);
+      }
+      quad([x,7.97,p],[x,8.1,p],[x-7,1.62,p],[x-7,1.49,p],steel);
+      for(let j=0;j<5;j++){
+        const t=x-1.4*j,q=z+sign*7.4;
+        west(t-1.4,j===4?-.5:5.88-j*1.22,7.1-j*1.22,q-1.94,q+1.94,stone);
+        top(t-1.4,t,7.1-j*1.22,q-1.94,q+1.94,stone);
+        const edge=q+sign*1.94;
+        quad([t,0,edge],[t,7.1-j*1.22,edge],[t-1.4,7.1-j*1.22,edge],[t-1.4,0,edge],stone);
+        const bush=7.48-j*1.22;
+        west(t-1.38,bush-.38,bush,q-1.89,q+1.89,'#425b35');
+        top(t-1.38,t-.16,bush,q-1.89,q+1.89,'#637b47');
+      }
+    }
   }
-
-  await exportBuckets(
-    buckets,
-    ['BusanStationKtx_panel', 'BusanStationKtx_glow'],
-    [0.64, 0.62, 0.54],
-    'public/models/heroes/busan-station-ktx.glb',
-    'busan-station-ktx-',
-    { rough: 0.36, metal: 0.32 }
-  );
-  console.log('Generated public/models/heroes/busan-station-ktx.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
+  box(-85.5,-79,-3,22.25,27,32,'#28323a');
+  west(-85.64,3.4,21.97,27.2,31.8,'#1b232e');
+  const out='public/models/heroes/busan-station-ktx.glb';
+  await exportBuckets(buckets,['BusanStationKtx_panel','BusanStationKtx_glow'],
+    [.56,.56,.56],out,'busan-station-ktx-',{rough:.32,metal:.21});
+  const {markHeritageGlb}=await import('./lib/heritage-watermark.mjs');
+  console.log('Busan station',markHeritageGlb('busan-station-ktx',out),buckets.map(b=>b.length*2));
 }
 
 // Railway headquarters. Roof 136 m, structure 150 m and 28 storeys:
@@ -216,4 +264,4 @@ async function buildDaejeonKorailTowers() {
 }
 
 if (!process.argv.includes('--daejeon-only')) await buildBusanStationKtx();
-await buildDaejeonKorailTowers();
+if (!process.argv.includes('--busan-only')) await buildDaejeonKorailTowers();

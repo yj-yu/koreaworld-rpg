@@ -1274,6 +1274,11 @@ export const WAIT_NEAR = 140, WAIT_SH = 5, WAIT_MAX = 4, WAIT_PEAK = 4, WAIT_DOO
 // roughly 400 a day, 25 to 40 an hour at the commute peaks; with several routes calling every few minutes about 3 to 6 people wait
 // at once, more at the trunk stops. WAIT_SEOUL: [peak, cap]; estimated
 export const WAIT_SEOUL = [6, 7];
+// 시도 버스 통근 몫(2025 인구주택총조사 표본 표 27: 시내버스 + 시외버스 + 통근통학차량 + 복합수단 %, 전국 20.8): 지방 정류장에 서는 사람(WAIT_PEAK)에
+//   이 비를 곱한다(.5~1.3). 전남, 경북처럼 차로 다니는 곳은 정류장이 덜 붐빈다 (시도 평균, 추정)
+export const BUS_RIDE = { 서울: 26.3, 부산: 26.1, 대구: 19.0, 인천: 21.2, 광주: 20.6, 대전: 20.2, 울산: 18.9, 세종: 14.8, 경기: 23.3, 강원: 11.1, 충북: 14.1, 충남: 15.0, 전북: 13.7, 전남: 13.3, 경북: 12.5, 경남: 16.7, 제주: 17.2 };
+export const BUS_RIDE_NAT = 20.8;
+export const busRideK = sido => (BUS_RIDE[sido] ? Math.min(1.3, Math.max(.5, BUS_RIDE[sido] / BUS_RIDE_NAT)) : 1);
 export const waitTarget = (h, hk, we = false, ev = 1, pk = WAIT_PEAK, mx = WAIT_MAX) => Math.min(mx, Math.floor(pk * pedDensity(h, we) * ev * (0.6 + (hk % 5) * 0.2) + ((hk >>> 5) % 10) / 10));
 export function createShelterWait(riders, opt = {}) {
   const S = new Map(), pool = [], walkers = [], calls = new Map();
@@ -1315,7 +1320,7 @@ export function createShelterWait(riders, opt = {}) {
         // stand spots: along the shelter (or around the pole, 2.3 m back along the road, 0.9 m toward it), on the pavement if one is
         const base = s.k === 2 ? [[-2.3, -0.2], [-3.4, -0.2], [-1.2, -0.2], [-4.5, -0.2]] : s.k === 1 ? [[-1, -0.2], [1, -0.2], [0, 0.3], [-2.2, -0.4]] : [[-2.4, -0.3], [-0.8, -0.3], [0.8, -0.3], [2.4, -0.3]].concat(opt.seoul ? [[-3.8, -0.6], [3.8, -0.6], [-1.6, -1.1], [1.6, -1.1]] : []); // Seoul: past the ends and toward the kerb when it fills
         const slots = base.map(([u, v]) => { for (const dv of [0, 0.5, -0.5]) { const x = s.x + ux * u + nx * (v + dv), z = s.z + uz * u + nz * (v + dv); if (!ctx.ok || ctx.ok(x, z)) return [x, z]; } return [s.x + ux * u + nx * v, s.z + uz * u + nz * v]; });
-        S.set(k, { x: s.x, z: s.z, ux, uz, nx, nz, hk, slots, line: [], t: 2 + hk % 4, yaw: Math.atan2(-nx, -nz) });
+        S.set(k, { x: s.x, z: s.z, ux, uz, nx, nz, hk, slots, line: [], t: 2 + hk % 4, yaw: Math.atan2(-nx, -nz), bk: opt.seoul ? 1 : busRideK((opt.sido || sidoXZ)(s.x, s.z)) });
       }
       for (const [k, q] of S) if (!keep.has(k) && (ctx.unseen(q.x, q.z) || Math.hypot(q.x - ctx.px, q.z - ctx.pz) > 260)) { for (const a of q.line) release(a); q.line.length = 0; S.delete(k); }
       stats.shelters = keep.size;
@@ -1334,7 +1339,7 @@ export function createShelterWait(riders, opt = {}) {
           ? Math.min(WAIT_SEOUL[1], Math.floor(q.service.queue * ev + (q.hk % 100) / 100))
           : waitTarget(h, q.hk, !!ctx.we, ev, WAIT_SEOUL[0], WAIT_SEOUL[1]);
       } else {
-        want = waitTarget(h, q.hk, !!ctx.we, evCrowd(q.x, q.z));
+        want = waitTarget(h, q.hk, !!ctx.we, evCrowd(q.x, q.z), WAIT_PEAK * (q.bk ?? 1));
       }
       if ((q.t -= dt) <= 0 && q.line.length < want) {
         q.t = 5 + (q.hk + stats.joined) % 5;

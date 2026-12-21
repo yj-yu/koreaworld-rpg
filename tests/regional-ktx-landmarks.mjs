@@ -45,7 +45,7 @@ async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes, parts
 
 const busan = await checkRegional({
   id: 'busan-station-ktx', name: '부산역 KTX 역사', enName: 'Busan Station KTX',
-  gu: '부산 동구', h: 28, maxTris: 2500, maxBytes: 35000
+  gu: '부산 동구', h: 28, parts: 10, maxTris: 2500, maxBytes: 35000
 });
 const daejeon = await checkRegional({
   id: 'daejeon-korail-towers', name: '대전역 철도기관사옥', enName: 'Daejeon Station Twin Towers (Korail HQ)',
@@ -57,7 +57,7 @@ const hall = await checkRegional({
 });
 const rail = meta.find(e=>e.id===hall.id);
 const registry = JSON.parse(readFileSync('data/asset-watermark-registry.json'));
-for (const {id} of [hall,daejeon]) {
+for (const {id} of [hall,daejeon,busan]) {
   const {glb} = meta.find(e=>e.id===id);
   const record = registry.assets.find(a=>a.path===glb);
   assert.ok(record?.mode === 'layer1+layer2' && record.matchedBits, id + ' geometry credit');
@@ -119,6 +119,67 @@ for (const [x,z,yaw] of exits) {
 // The facade shader reconstructs metres from the quantized panel coordinates.
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder});
+// Busan's plaza follows the western curve of OSM way 165346389. Check
+// both KTX exit walks and the rail segments on both sides of the tile seam.
+{
+  const entry=meta.find(e=>e.id===busan.id);
+  const point=worldStatic.heroLandmarks.find(e=>e.id===busan.id);
+  const x0=(point.lon-lon)*kx,z0=(lat-point.lat)*kz;
+  const c=Math.cos(entry.ry),s=Math.sin(entry.ry);
+  const frame=(x,z)=>[(x-x0)*c-(z-z0)*s,(x-x0)*s+(z-z0)*c];
+  const free=(u,v,r)=>entry.coll.every(([l,h,a,b])=>
+    Math.hypot(Math.max(l-u,0,u-h),Math.max(a-v,0,v-b))>=r);
+  const site=JSON.parse(bytes('props-ext/station-halls.json')).s.find(r=>r[12]===165346389);
+  assert.equal(site[14],busan.id);
+  for(let i=8;i<=38;i+=2){
+    const [u,v]=frame(site[3][i],site[3][i+1]);
+    const face=-79+.002*(v-18)**2;
+    assert.ok(Math.abs(u-face+8)<4,'Busan plaza frontage '+v);
+  }
+  const gates=JSON.parse(bytes('props-ext/ktx-stations.json')).s.find(r=>r[0]==='부산역')[3];
+  assert.equal(gates.length,2);
+  for(const [x,z,theta] of gates){
+    const t=theta*Math.PI/180;
+    for(let d=-1;d<=30;d+=.5)
+      assert.ok(free(...frame(x-d*Math.sin(t),z-d*Math.cos(t)),.7),'Busan passenger exit');
+  }
+  let lines=0;
+  for(const file of ['11_16','11_17'])for(const [kind,raw] of JSON.parse(bytes('korea/rw_'+file+'.json')).t){
+    if(kind!==0)continue;
+    let x=0,z=0,last;
+    for(let i=0;i<raw.length;i+=3){
+      x+=raw[i];z+=raw[i+1];
+      const [u,v]=frame(x/10,z/10);
+      if(last){
+        const [a,b]=last;
+        if(Math.min(a,u)<88 && Math.max(a,u)>-95 && Math.min(b,v)<120 && Math.max(b,v)>-45){
+          if(Math.min(b,v)<=0 && Math.max(b,v)>0)lines++;
+          const n=Math.max(1,Math.ceil(Math.hypot(u-a,v-b)*2));
+          for(let j=0;j<=n;j++)assert.ok(free(a+(u-a)*j/n,b+(v-b)*j/n,2),'Busan train clearance');
+        }
+      }
+      last=[u,v];
+    }
+  }
+  assert.ok(lines>=10,'Busan track coverage');
+  const doc=await io.read('public/'+entry.glb);
+  const panel=doc.getRoot().listNodes().find(n=>n.getName()==='BusanStationKtx_panel');
+  assert.ok(panel.getScale().every(v=>Math.abs(v-88.3)<.0001));
+  const origin=panel.getTranslation();
+  assert.ok(origin.every((v,i)=>Math.abs(v-[-1.3,12.03504,36][i])<.001));
+  let bridge=0;
+  for(const node of doc.getRoot().listNodes()){
+    const attr=node.getMesh().listPrimitives()[0].getAttribute('POSITION');
+    for(let i=0;i<attr.getCount();i++){
+      const [u,y]=attr.getElement(i,[]).map((v,k)=>v*node.getScale()[k]+node.getTranslation()[k]);
+      if(u>-20){
+        assert.ok(y>=10.98,'Busan deck clearance');
+        bridge++;
+      }
+    }
+  }
+  assert.ok(bridge>30);
+}
 // Check the exported hall too. Updating the collider list alone would leave
 // the old solid walls in the train path. Only support feet reach the ground
 // inside this span, and every foot must match a tested collision rectangle.

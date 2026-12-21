@@ -379,3 +379,53 @@ The four halls follow OpenStreetMap footprints and photographs by Jan Engelhardt
 지도에서 평면과 주변 도로를 가져왔다. 높이와 지붕, 보이지 않는 뒷면, 작은 글씨, 야간 조명, 나무와 자전거의 배치, 보행로는 추정이다. 차량이 다니는 자리를 비워 두기 위해 력기경기관 앞계단을 안쪽으로 당기고 중경기관 표지판은 길가 잔디밭으로 옮겼다.
 
 The plans and adjacent roads are mapped. Heights, roofs, unseen elevations, fine lettering, lighting, planting, parked cycles and pedestrian paths are estimates. The front stair of the weightlifting hall sits slightly farther back and the round marker stands on the verge to leave room for vehicles.
+
+<a id="chongchun-east"></a>
+### 경경기관과 체육인숙소, 탁구경기관 / Athletics, athletes' residence and table tennis
+
+- [경경기관](https://www.openstreetmap.org/way/24150926)은 [거리 쪽 창과 붉은 지붕](https://commons.wikimedia.org/?curid=141042400)을 [아치형 입구](https://commons.wikimedia.org/?curid=31812578)에 이었다. 입구의 [무늬 벽과 청동색 장식](https://commons.wikimedia.org/?curid=31812577)을 도형으로 그렸다. 북쪽에는 [다른 건물](https://www.openstreetmap.org/way/674130722)이 붙어 있어 남쪽 마당으로 입구를 냈다. / The long street view supplies the windows and red roof. Earlier views show the arch, the patterned screen and the bronze plaque. The entrance faces the open southern court. Its position is inferred from the separate building abutting the north end.
+- [체육인숙소](https://www.openstreetmap.org/way/1050227661)의 [정면](https://commons.wikimedia.org/?curid=141042397)에서 우승컵과 글씨, 계단 모양 지붕을 확인했다. 정원에서는 [산책로](https://www.openstreetmap.org/way/1097532664) 옆 [서쪽 화단](https://www.openstreetmap.org/way/1097532613)과 [동쪽 화단](https://www.openstreetmap.org/way/1097532633)의 모서리를 단순화했다. / The cup, the name above the door and the tiered roofline follow the photograph. Two planting beds follow simplified corners of the mapped lawns by the path.
+- [탁구경기관](https://www.openstreetmap.org/way/24150927)은 [정면](https://commons.wikimedia.org/?curid=141042396)의 반사 유리창과 끝벽, 실외기, 분홍색 원형 표지판을 참고했다. 계단 옆 크림색 소형버스와 흰 승합차는 주차된 모습만 만들었다. / The photograph shows a long reflecting window, flared ends, cooling units and a pink circular sign. The cream minibus and white van by the steps are parked scenery.
+
+청춘거리 사진 세 장은 Jan Engelhardt가 2019년 8월 1일에 촬영했다([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). 아치와 장식 사진 두 장은 Mark Fahey가 2011년 8월 11일에 촬영했다([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)). 사진은 모두 위키미디어 공용 자료다. 모형과 표면 무늬는 직접 만들었다. 각 시기의 외관을 함께 참고했으며 높이, 층수, 계단 단수, 뒷면, 조명, 주차 위치와 조경은 추정이다.
+
+The three Chongchun Street photographs are by Jan Engelhardt, 1 August 2019 (CC BY-SA 4.0). The two athletics hall views are by Mark Fahey, 11 August 2011 (CC BY 2.0). All five are on Wikimedia Commons. The geometry and surface drawings are original. The views span different years. Heights, storeys, riser counts, unseen sides, lights, parking and planting are estimates.
+
+체육인숙소 앞 정원에서 Sentinel-2의 20 m 장면 분류를 확인했다. 중심과 주변 25칸 중 식생으로 분류된 칸은 2025년 9월 21일 6칸, 2026년 5월 14일 0칸이었다. 작은 화단은 지도와 사진을 따랐다. 정원 전체에는 위성 자료를 근거로 잔디를 깔지 않았다.
+
+The 5 by 5 window of 20 m Sentinel-2 classification cells centred in the garden contained six vegetation cells on 21 September 2025 and none on 14 May 2026. This gave too little evidence to cover the whole forecourt in grass. The small beds follow the map and photographs.
+
+<a id="ophthalmic"></a>
+### 류경안과종합병원 / Ryugyong General Ophthalmic Hospital
+
+- [병원 부지](https://www.openstreetmap.org/way/215201303) 안에 [4층 본관](https://www.openstreetmap.org/way/1110815636)과 [8층 병동](https://www.openstreetmap.org/way/1110815637), [뒤쪽 별관](https://www.openstreetmap.org/way/1110815635)이 있다. [현관 지붕](https://www.openstreetmap.org/way/1110815617) 아래로 [차도](https://www.openstreetmap.org/way/1110815618)가 지난다. / Four mapped outlines locate the four-storey clinic, eight-storey ward tower, rear wing and canopy. The covered service drive crosses the entrance.
+- [2018년 8월 27일 정면](https://commons.wikimedia.org/?curid=131812539)에서 눈 모양 창, 파란 차양과 검은 표석을 확인했다. 건물 위에는 눈 무늬와 병원 이름을 그렸다. [2019년 7월 15일 뒷면](https://commons.wikimedia.org/?curid=141044430)에 보이는 옆면의 세로 돌출부와 발코니도 넣었다. / The front view shows the recessed eye, blue canopy and black name stone. The upper sign uses an original eye motif and the name of the hospital. A later street photograph, captioned as a construction view, informed the vertical fins and balconies. These views show different dates.
+- 사진은 Wikimedia Commons의 David Clayton Ellsworth와 Jan Engelhardt가 각각 촬영했다. 둘 다 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)으로 공개됐다. 모형과 그림은 새로 만들었다. 높이, 지붕 위 시설, 조명, 화단과 가려진 면은 추정했다. / The photographs are by David Clayton Ellsworth and Jan Engelhardt respectively, both on Wikimedia Commons under CC BY-SA 4.0. The model and surface art are original. Heights, roof fittings, lighting, planting and hidden surfaces are estimates.
+- 2025년 9월 21일과 2026년 5월 14일의 Copernicus Sentinel-2 51SYD 장면에서 지붕 중앙 부근의 10 m 가시광 합성값을 비교해 병동 지붕에 조금 더 따뜻한 색을 썼다. [진입로 사이 녹지](https://www.openstreetmap.org/way/1221351430)는 폭이 20 m 분류 격자 한 칸보다 좁다. [병동 앞 화단](https://www.openstreetmap.org/way/1221351421)과 [가로수](https://www.openstreetmap.org/node/11327553522)는 지도와 사진을 참고했다. / Samples near the roof centres in both 10 m true-colour scenes suggested warmer tones on the wards. The grass strip between the driveways is narrower than a single 20 m classification cell. The beds and rows of trees follow mapped gardens and the front photograph. Contains modified Copernicus Sentinel data 2025 and 2026.
+
+<a id="maternity"></a>
+### 평양산원 / Pyongyang Maternity Hospital
+
+- [건물 외곽](https://www.openstreetmap.org/way/1110815649), [13층 본동](https://www.openstreetmap.org/way/38147250), [3층](https://www.openstreetmap.org/way/38147251)과 [4층](https://www.openstreetmap.org/way/609707386) 부속동을 따라 네 갈래 병동과 두 연결동을 배치했다. [차양](https://www.openstreetmap.org/way/1110815650) 아래로 이어지는 [진입로](https://www.openstreetmap.org/way/1110815688)와 [가운데 계단](https://www.openstreetmap.org/way/1221351389)은 같은 높이에서 만난다. 두 분수의 중심은 [지도](https://www.openstreetmap.org/node/11327553283)에 [각각](https://www.openstreetmap.org/node/11327553284) 표시돼 있다.
+- [2008년 현관 사진](https://commons.wikimedia.org/?curid=9014711)에서 기둥 표면의 골, 차양 가장자리의 고리무늬와 계단 옆 관목을 살폈다. [2010년 정면 사진](https://commons.wikimedia.org/?curid=24200910)과 [같은 촬영자의 자료](https://commons.wikimedia.org/?curid=53129589)로 옥상 글자와 분수의 높이 차를 비교했다. 사진의 화소는 게임에 넣지 않았다.
+- Copernicus Sentinel-2 L2A 51SYD의 2025년 9월 21일과 2026년 5월 14일 영상을 대조했다. 구름 분류는 20 m, 자연색 영상은 10 m 간격이다. 밝은 황갈색 지붕을 고르는 데 참고했다. 층고와 진입로 경사, 계단 수, 분수 지름과 물줄기 궤적, 화단과 뒷면, 불빛과 보행 동선은 추정했다. 겨울의 물줄기 정지는 게임의 계절 연출이다.
+
+The OpenStreetMap building parts provide the floor counts and the outline of the four projecting wings. The covered passages link both annexes across the service lanes. The central steps and both curved approaches rise to the same entrance. Two separate fountain nodes locate the basins.
+
+The 2008 photograph by (Stephan) on Flickr (CC BY-SA 3.0) shows the fluted piers, circular canopy trim and clipped shrubs. David Stanley's 2010 view and its Panoramio record (CC BY 2.0 and CC BY 3.0, respectively) show the roof lettering and the relative heights of the jets. The game contains original geometry and procedural textures.
+
+The warm roof palette follows two Sentinel-2 L2A 51SYD observations from 21 September 2025 and 14 May 2026. The 20 m classification and 10 m colour pixels cannot resolve the portico details. Storey heights, slopes, riser count, basin dimensions, water jets, planting, rear walls, lighting and pedestrian routes are estimates. The winter pause is a game effect.
+
+<a id="chongchun-courts"></a>
+### 청춘거리의 두 경기장과 체육기자재공장 / Two sports halls and the equipment factory on Chongchun Street
+
+- [핸드볼 경기장](https://www.openstreetmap.org/way/24150928)은 [2019년 7월](https://commons.wikimedia.org/?curid=141042385)과 [8월](https://commons.wikimedia.org/?curid=141042384) 사진을 따라 정면 가운데가 튀어나오고 양쪽 출입구는 뒤로 물러난다. [2011년 측면](https://commons.wikimedia.org/?curid=31812579)에는 흰 경사벽과 둥근 장식이 보인다. [중앙 잔디밭](https://www.openstreetmap.org/way/1097532721) 옆으로 두 갈래의 길을 열었다. 한국어 간판을 판독하지 못해 지명과 종목으로 검색 이름을 정했다.
+- [롱구경기관](https://www.openstreetmap.org/way/24150924)의 정문은 [보행로](https://www.openstreetmap.org/way/718188145)에 맞췄다. [2019년 7월 거리 사진](https://commons.wikimedia.org/?curid=141042383)에서 푸른 창 두 줄, 양끝이 들린 밝은 지붕, 삼각 지주와 노란 꽃밭을 확인했다.
+- [평양체육기자재공장](https://www.openstreetmap.org/relation/9516328)의 안뜰과 동쪽 통로를 비우고 [진입로](https://www.openstreetmap.org/way/722862274)의 끝에 정문을 두었다. [2019년 8월 사진](https://commons.wikimedia.org/?curid=141042402)에 보이는 주황 타일, 흰 차양, 돌 표지, 어린 소나무를 참고했다. 표지와 띠의 글자는 지도에 실린 공장 이름으로 읽기 쉽게 다시 썼다. 공을 실은 손수레는 작업장의 쓰임을 보여 주려고 만든 소품이다.
+- Copernicus Sentinel-2 L2A 51SYD의 2025년 9월 21일과 2026년 5월 14일 영상을 대조했다. 구름 분류는 20 m, 자연색은 10 m 간격이다. 지붕 색을 차례로 적갈색, 미색, 청록색으로 잡는 데 참고했다. 층고, 지붕 단면, 뒤쪽과 작업장 외벽, 조경의 위치와 수량, 계단 수, 조명과 이동 경로는 추정이다.
+
+OpenStreetMap supplies the outlines, court and approaches. The handball hall uses a descriptive Korean search name. Two 2019 views show the projecting centre, recessed doors and planted forecourt. The 2011 side view by Mark Fahey (CC BY 2.0) shows the fins and roundel. The basketball hall follows the mapped path. Its street view shows two blue window bands, a pale roof with turned-up ends, young trees on braces and yellow flowers.
+
+The factory keeps the yard and passage beside the long wing open. Its entrance borrows the orange tiles, white canopy, stone marker and young pines from the street view. Both signs use the mapped name in place of a transcription. The ball trolley is an invented prop. All four 2019 photos are by Jan Engelhardt (CC BY-SA 4.0). The game uses original geometry and procedural materials.
+
+Sentinel-2 L2A 51SYD scenes from 21 September 2025 and 14 May 2026 informed the terracotta, cream and teal roof colours. The 20 m scene classes and 10 m colour pixels do not resolve the facade details. Heights, roof profiles, rear walls, workshop details, planting layout, risers, lights and walking routes are estimates.

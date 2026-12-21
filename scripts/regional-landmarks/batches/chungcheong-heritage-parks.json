@@ -164,7 +164,7 @@
         "kr": 1,
         "est": 1
       },
-      "demY": 38.52,
+      "demY": 38.54,
       "meta": {
         "id": "nonsan-donamseowon",
         "r": 31,
@@ -228,7 +228,7 @@
             5
           ]
         ],
-        "yOff": -0.2
+        "yOff": 0.025
       },
       "treeClear": [
         36.2091,

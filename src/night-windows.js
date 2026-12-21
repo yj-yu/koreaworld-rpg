@@ -1,6 +1,6 @@
 // the integer offset preserves both repeat textures and the façade's physical window grid.
 // light-rate table and lit test live in night-windows-lit.js (main thread only) so the worker's shared chunk carries just the seed,uv helpers
-export { WINDOW_LIGHT_RATES, restRates, windowRatesForHour, windowLightProbability, isWindowLit } from './night-windows-lit.js';
+export { WINDOW_LIGHT_RATES, restRates, windowRatesForHour, windowLightProbability, isWindowLit, occK } from './night-windows-lit.js';
 
 export function windowBuildingSeed(cx, cz) {
   return (Math.floor(cx * 13.7 + cz * 17.3) & 31);

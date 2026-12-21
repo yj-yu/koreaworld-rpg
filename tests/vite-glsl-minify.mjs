@@ -11,6 +11,10 @@ const js = (minifyGLSLInCode(src) || src).replace(/from '(\.\/[^']+)'/g,
 const { prepareLandmarkMaterial } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 for (const [id, name, varying = 'vParkNormal'] of [
   ['palace-kr-dosanseowon', 'Palace_Atlas.004', 'vDosan'],
+  ['daegu-dodongseowon', 'dodongseowon_panel', 'vAcademy'],
+  ['daegu-dodongseowon', 'dodongseowon_glow', 'vAcademy'],
+  ['nonsan-donamseowon', 'donam_panel', 'vAcademy'],
+  ['nonsan-donamseowon', 'donam_glow', 'vAcademy'],
   ['hamyang-namgyeseowon', 'namgye_panel', 'vAcademy'],
   ['hamyang-namgyeseowon', 'namgye_glow', 'vAcademy'],
   ['gyeongju-oksanseowon', 'oksan_panel', 'vAcademy'],
@@ -25,6 +29,10 @@ for (const [id, name, varying = 'vParkNormal'] of [
   ['hwasun-dolmen-park', 'hwasun_dolmen_park_panel'],
   ['suncheon-seonamsa-seungseongyo', 'seonamsa_panel'],
   ['haenam-daeheungsa-daeungbojeon', 'daeheungsa_panel', 'vTempleLight'],
+  ...['changdeokgung','changdeokgung-donhwamun'].flatMap(id =>
+    ['Stone_Granite','Timber_Dancheong','Roof_Giwa','Night_Emissive',
+     id==='changdeokgung'?'Bronze_Gold':'Bronze_Hardware'].map(name=>[id,name,'vRoyal'])),
+  ['busan-station-ktx', 'BusanStationKtx_panel', 'vBusan'],
   ['daejeon-korail-towers', 'DaejeonKorailTowers_panel', 'vOffice'],
   ['daejeon-station-ktx', 'daejeon-station-ktx_panel', 'vConcourse'],
   ['goryeong-jisan-tumuli', 'jisan_panel', 'vRidge'],
