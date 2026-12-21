@@ -226,6 +226,21 @@ function snapStop(st, edges, edgeBuckets, e0) {
   return be && [be,bs];
 }
 
+// Keep heap maintenance out of the cold route search when entering a city.
+// The caller reads the minimum, then passes the new size. The last pair
+// at that index takes the root and sifts down, keeping the left child on ties.
+function popMin(costs, ids, count) {
+  const last = costs[count], idLast = ids[count];
+  let i = 0;
+  while (2 * i + 1 < count) {
+    let child = 2 * i + 1;
+    if (child + 1 < count && costs[child + 1] < costs[child]) child++;
+    if (last <= costs[child]) break;
+    costs[i] = costs[child]; ids[i] = ids[child]; i = child;
+  }
+  costs[i] = last; ids[i] = idLast;
+}
+
 // Directed Dijkstra, capped at 4 km. Share the search code across streamed
 // graph rebuilds, but keep distances and visit stamps local to each plan.
 function busPath(a, b, heap, rejoin = false) {
@@ -242,15 +257,7 @@ function busPath(a, b, heap, rejoin = false) {
       for (let n = u; n !== a.v; ) { const e = edges[prev[n - base]]; o.push(e); n = e.u; }
       return o.reverse();
     }
-    const last = costs[--count], idLast = ids[count];
-    let i = 0;
-    while (2 * i + 1 < count) {
-      let child = 2 * i + 1;
-      if (child + 1 < count && costs[child + 1] < costs[child]) child++;
-      if (last <= costs[child]) break;
-      costs[i] = costs[child]; ids[i] = ids[child]; i = child;
-    }
-    costs[i] = last; ids[i] = idLast;
+    popMin(costs, ids, --count);
     if (d > dist[u - base]) continue;
     const next = nodes[u]?.[3];
     if (!next) continue;
