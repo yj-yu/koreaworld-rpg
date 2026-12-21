@@ -2784,7 +2784,11 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         const qx = _lp[6], qz = _lp[7], dx = bend || n.fitted ? _lp[2] : n.dx0, dz = bend || n.fitted ? _lp[3] : n.dz0, det = tx * dz - tz * dx;
         // 두 접선의 교점이 나갈 점보다 앞에 있으면(나갈 점에 뒤로 들어가는 곡선) 교점 대신 두 점의 가운데를 쓴다:
         // 곡선 끝에서 차가 뒤를 보다가 한 프레임에 170도 돌아섰다.
-        const u = Mabs(det) > 0.05 ? ((qx - ax) * dz - (qz - az) * dx) / det : -1, ok = !join && u > 0 && u < 3 * R &&
+        // At a narrowing bend the two tangents can meet almost at the
+        // exit. A quadratic would then move twice as far as the car
+        // drives on entry. Follow both tangents as for a lane merge.
+        const taper = !ag.turn && dot >= .92 && laneCount(e) > laneCount(n);
+        const u = Mabs(det) > 0.05 ? ((qx - ax) * dz - (qz - az) * dx) / det : -1, ok = !join && !taper && u > 0 && u < 3 * R &&
           (qx - ax - tx * u) * dx + (qz - az - tz * u) * dz > 0 &&
           (!corner || (tx*(qz-az)-tz*(qx-ax))/det>0);
         ag.cv = [ax, az, ok ? ax + tx * u : (ax + qx) / 2, ok ? az + tz * u : (az + qz) / 2, qx, qz, R, 0];

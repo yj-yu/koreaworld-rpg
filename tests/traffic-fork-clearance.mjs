@@ -995,6 +995,56 @@ try {
       assert.ok(bike.motion[0]>72 && bike.lo>1 && bike.lane===0 && car.lane===2 && !car.motion[2]);
       assert.ok(gap>=.05,'Delivery entering a queue '+gap);
     }
+    // 잠실. 두 차로가 하나로 줄어드는 굽은 길에서 차량이 속력의
+    // 두 배로 전진해 옆 차를 긁었다. 곡선 양 끝에서 실제 이동 거리를 잰다.
+    {
+      const entry = road(7734,6310,7644,6342), exit = road(7644,6342,7537,6392);
+      await visitHD(7650,6336);
+      const resetCar = () => {
+        const car=place('sedan',6,entry,exit,0,2.29263,turnOf(entry,exit),
+          [86.47894,8.3144,0,0,7651.75021,0,6336.81113,entry.dx1,entry.dz1,-1.33044]);
+        car.lv=.91943; car.shiftE=car.pk=null; car._le=entry;
+        return car;
+      };
+      for (const hz of [30,60]) {
+        for (const a of traffic.agents) { a.active=false; a.spT=Infinity; }
+        st.pos.set(7675,0,6311); // 보행자는 차도 밖에 둔다
+        const car=resetCar();
+        let low=Infinity, high=0;
+        for (let k=0;k<hz*4;k++) {
+          const m=car.motion, x=m[4], z=m[6];
+          traffic.setSimTime(4758.5+k/hz);
+          traffic.update(1/hz,st.pos,null);
+          assert.ok(m[1]>1,'keep moving through the merge');
+          const ratio=Math.hypot(m[4]-x,m[6]-z)*hz/m[1];
+          low=Math.min(low,ratio);
+          high=Math.max(high,ratio);
+          if (car.edge===exit && m[0]>10) break;
+        }
+        console.log('Jamsil lane drop',{hz,low,high});
+        assert.ok(car.active && car.edge===exit && car.motion[0]>10);
+        assert.ok(low>.8 && high<1.2,'match distance to speed through a narrowing bend');
+
+        // 같은 지점에서 바깥 차로의 승용차가 앞서 가는 1초를 재현한다.
+        const inner=resetCar();
+        const body={len:4.71,wid:1.825,motion:Array(10).fill(0)};
+        st.mode='drive';
+        const c=st.car={id:'sedan_c',pos:new THREE.Vector3(7648.84837,0,6334.93219),
+          speed:8.81,steer:0,yaw:1.96141,onHit(){ assert.fail('contact with the car ahead'); }};
+        for (let i=0;i<hz;i++) {
+          const fx=-Math.sin(c.yaw), fz=-Math.cos(c.yaw);
+          body.motion[4]=c.pos.x; body.motion[6]=c.pos.z;
+          body.motion[7]=fx; body.motion[8]=fz; body.motion[9]=c.yaw+Math.PI;
+          st.pos.copy(c.pos);
+          traffic.setSimTime(4758.5+i/hz);
+          traffic.update(1/hz,st.pos,c.pos);
+          assert.ok(inner.active && bodyGap(inner,body)>=0,'adjacent car at the merge');
+          c.pos.x+=fx*c.speed/hz; c.pos.z+=fz*c.speed/hz;
+          c.yaw+=.14/hz; c.speed+=.5/hz;
+        }
+        st.mode='walk'; st.car=null;
+      }
+    }
   }
 
   // 사당에서 신호가 바뀔 때 정지선 앞 SUV 때문에 423 m 남은 길을
