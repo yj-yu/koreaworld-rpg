@@ -368,6 +368,7 @@ if (plaza) {
   const square = lm.entries.find(e=>e.id==='gwanghwamun-square');
   const paths = npc.walkNets.flatMap(n=>n.chs).filter(c=>c.trail?.plaza);
   const junctions = new Set(), tiles = new Set(), entries = new Set();
+  const paved = new Set();
   const probe = (x,z) => {
     const ground = hAt(x,z);
     assert.ok(cAt(x,z)!==3 && coll.kindAt(x,z,true)!==1 && !coll.inTrafficLane(x,z,ground),'plaza road at '+[x,z]);
@@ -402,6 +403,7 @@ if (plaza) {
       if(b.c<=4) {
         junctions.add([a,w].join());
         entries.add(z);
+        if (coll.sidewalkAt(x,z,1)>-1e8) paved.add(z);
       }
       leg(x,z,a,w,false);
     }
@@ -409,6 +411,9 @@ if (plaza) {
   // A single entrance can link to both sides of a cut kerb. Walkers
   // should also be able to enter at the other end of the block.
   assert.ok(Math.max(...entries)-Math.min(...entries)>100,'separate north and south entrances');
+  // Ends on the square alone may link by accident at a 125 m chain break.
+  // The turn bay needs a landing on the raised pavement at both approaches.
+  assert.ok(Math.max(...paved)-Math.min(...paved)>100,'both entrances land on the raised pavement');
   assert.equal(tiles.size,2,'Woldae flanks and the southern square');
   assert.ok(junctions.size>=2,'eastern pavement entrances');
   const views=[[-110,-783],[-99,-687],[-104,-981]], counts=[];

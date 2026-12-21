@@ -501,6 +501,9 @@ export function createNpcManager(
       const path = w.plaza || paths && w.c === 7 && w.w >= 2.5 && listed || auto;
       if (w.c > 6 && !path) continue;
       const pw = w.c > 4, P = w.pts, hw = w.w * .5, cands = pw ? [[hw * .4, .2]] : w.c <= 1 ? [[hw + 1.9, .46], [hw + .9, .18]] : w.c <= 3 ? [[hw + 1.45, .34], [hw + .9, .18]] : [[hw + .9, .18]];
+      // A surveyed turn bay can move the kerb outside both offsets.
+      // Try the next metre only on the approach to a paved square entrance.
+      if (w.c === 1 && entrances?.length) cands.push([hw + 2.9, .18, entrances]);
       const deck = !path && low && low.includes(hashString(P));
       for (const s of path ? [1] : [1, -1]) {
         let raw = [], rLen = 0;
@@ -553,8 +556,11 @@ export function createNpcManager(
             let vx = 0, vz = 0, sy = -1e9, lw = 0;
             // Sparse offsets in metres at the shelter and the path light.
             if (path) cands[0][0] = path[2]?.[i+','+j] || 0;
-            for (const [off, w2] of cands) {
-              const tx2 = bx + nx * off, tz2 = bz + nz * off, y2 = pw ? heightAt(tx2, tz2) : swA(tx2, tz2);
+            for (const [off, w2, approach] of cands) {
+              const tx2 = bx + nx * off, tz2 = bz + nz * off;
+              // One minimum-length chain (11 m) plus a sampling step.
+              if (approach && !approach.some(([x,z]) => d2(tx2,tz2,x,z) < 16)) continue;
+              const y2 = pw ? heightAt(tx2, tz2) : swA(tx2, tz2);
               if (pw ? rfA(tx2, tz2) <= -1e8 && coverAt(tx2, tz2) !== 3 : y2 > -1e8 && swA(tx2 + nx * .22, tz2 + nz * .22) > -1e8 && swA(tx2 - nx * .22, tz2 - nz * .22) > -1e8 && rfA(tx2, tz2) <= -1e8 && coverAt(tx2, tz2) !== 3) { vx = tx2; vz = tz2; sy = y2; lw = w2; break; }
             }
             if (deck && sy > -1e8 && lowHeadroom(vx, vz)) sy = -1e9;
