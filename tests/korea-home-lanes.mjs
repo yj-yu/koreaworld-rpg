@@ -28,6 +28,13 @@ function route({ water, roof, signal } = {}) {
   let r;
   do { r = it.next(); } while (!r.done);
   assert.ok(warmed && classified, 'the street must still check the road surface');
+  // A second rider leaving the same stop reuses the route, including
+  // negative results for a crossing, water or an obstructed lane.
+  const unexpected = () => assert.fail('a cached stretch was probed again');
+  const repeat = homeSearch(graph, 0, 6.6, 0, unexpected, unexpected, unexpected);
+  let next;
+  do { next = repeat.next(); } while (!next.done);
+  assert.deepEqual(next.value, r.value);
   return r.value;
 }
 assert.equal(route()?.e.id, 1);

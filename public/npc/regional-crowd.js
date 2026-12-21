@@ -601,7 +601,8 @@ export function* homeSearch(graph, x, z, hk, ok, lit, warm, goal) {
     if (c > cost.get(k)) continue;
     n++;
     yield;
-    const [e, dir, s] = st.get(k), ln = yield* offLineGen(G, e, dir, s, ok, warm), ex = ln[ln.length - 2], ez = ln[ln.length - 1], node = dir > 0 ? e.v : e.u, nb = G.at.get(node) || [];
+    // A state enters the heap only after its offset line has been built.
+    const [e, dir, s] = st.get(k), ln = G.off.get(k), ex = ln[ln.length - 2], ez = ln[ln.length - 1], node = dir > 0 ? e.v : e.u, nb = G.at.get(node) || [];
     for (const e2 of nb) {
       // no turning back on the same edge unless it is a dead end
       if (e2 === e && nb.length > 1) continue;
@@ -611,14 +612,16 @@ export function* homeSearch(graph, x, z, hk, ok, lit, warm, goal) {
         // if even a zero-length crossing cannot improve this directed side.
         const k2 = skey(e2, dir2, s2), destination = goals.has(e2);
         if (destination ? found.some(f => f[1] === e2) : cost.get(k2) <= c + e2.L) continue;
-        if (G.line.get('w' + k2) === false) continue;
-        const l2 = yield* offLineGen(G, e2, dir2, s2, ok, warm);
+        const wayKey = 'w' + k2;
+        if (G.line.get(wayKey) === false) continue;
+        const l2 = G.off.get(k2) ?? (yield* offLineGen(G, e2, dir2, s2, ok, warm));
         const c2 = c + Math.hypot(l2[0] - ex, l2[1] - ez);
         if (!destination && cost.get(k2) <= c2 + e2.L) continue;
-        const lk = [ex, ez, l2[0], l2[1]];
         yield;
-        if (!(yield* walkOkGen(G, 'l' + k + ':' + k2, lk, ok, lit, false, warm))) continue;
-        if (!(yield* walkOkGen(G, 'w' + k2, l2, ok, lit, e2.c >= HOME_CLASS, warm))) continue;
+        // Cached links need neither a generator nor a second copy of their endpoints.
+        const linkKey = 'l' + k + ':' + k2;
+        if (!(G.line.get(linkKey) ?? (yield* walkOkGen(G, linkKey, [ex, ez, l2[0], l2[1]], ok, lit, false, warm)))) continue;
+        if (!(G.line.get(wayKey) ?? (yield* walkOkGen(G, wayKey, l2, ok, lit, e2.c >= HOME_CLASS, warm)))) continue;
         if (destination) { found.push([k, e2, dir2, s2, 0]); continue; }
         go(e2, dir2, s2, c2 + e2.L, k);
       }
