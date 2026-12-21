@@ -1,6 +1,6 @@
 // 부산 대표 초고층 랜드마크 외장 (부산국제금융센터 BIFC, 해운대 엘시티 랜드마크타워).
 // 부산국제금융센터(BIFC): 부산 남구 문현금융로 40 (35.1476, 129.0653), 지상 63층, 높이 289m (2014년 준공, 돛단배 형상 테이퍼 유리 타워).
-// 해운대 엘시티 랜드마크타워: 부산 해운대구 달맞이길 30 (35.1613, 129.1695), 지상 101층, 높이 411.6m (2019년 준공, 해운대 해변 초고층).
+// 해운대 엘시티 랜드마크타워: 부산 해운대구 달맞이길 30 (35.1599114, 129.1697015), 지상 101층, 높이 411.6m (2019년 준공, 해운대 해변 초고층).
 // 높이와 층수는 공개 건축 기록 기준이며, 평면 치수, 창 분할, 패널 색, 야간 조명은 추정(approxFacade, approxDims, est: 1).
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -195,6 +195,20 @@ async function buildHaeundaeLct() {
     addQuad(buckets, 0, [a[0] * 1.01, 24.6, a[1] * 1.01], [a[0] * 1.01, 26.2, a[1] * 1.01], [b[0] * 1.01, 26.2, b[1] * 1.01], [b[0] * 1.01, 24.6, b[1] * 1.01], silver);
   }
   addCap(buckets, podRing, 26, '#6a7884');
+  // Break up the deep podium with recessed shop windows and a steel grid.
+  for (const i of [1,3,5,7]) {
+    const a=podRing[i], b=podRing[(i+1)%8];
+    const point=(t,y,d)=>[(a[0]+t*(b[0]-a[0]))*d,y,(a[1]+t*(b[1]-a[1]))*d];
+    for(let j=0;j<8;j++){
+      const f=j/8,r=(j+1)/8;
+      addQuad(buckets,0,point(f,0,1.017),point(f,24.6,1.017),point(f+.014,24.6,1.017),point(f+.014,0,1.017),silver);
+      for(const y of [1,9,17]){
+        addQuad(buckets,y===1&&(j===3||j===4)?1:0,
+          point(f+.015,y,1.012),point(f+.015,y+5.8,1.012),point(r-.005,y+5.8,1.012),point(r-.005,y,1.012),
+          y===1&&(j===3||j===4)?'#efd9ac':glass[(j+y)%4]);
+      }
+    }
+  }
 
   // 2) 101층 초고층 테이퍼 유리 샤프트 (26 ~ 390m, 3개 피난/기계층 루버 대역)
   const tiers = [
@@ -231,7 +245,7 @@ async function buildHaeundaeLct() {
       if (i % 2 === 1 && (f * 11 + i * 7) % 10 < 3) {
         const wy0 = y0 + 1.9, wy1 = y0 + 6.5;
         const wr0 = offsetRing(ringAt(wy0), 0.18), wr1 = offsetRing(ringAt(wy1), 0.18);
-        const seg = (f * 3 + i) % 3;
+        const seg = (f + i) % 3;
         const t0 = 0.08 + seg * 0.28, t1 = t0 + 0.26;
         const p0 = [wr0[i][0] + (wr0[j][0] - wr0[i][0]) * t0, wy0, wr0[i][1] + (wr0[j][1] - wr0[i][1]) * t0];
         const p1 = [wr1[i][0] + (wr1[j][0] - wr1[i][0]) * t0, wy1, wr1[i][1] + (wr1[j][1] - wr1[i][1]) * t0];

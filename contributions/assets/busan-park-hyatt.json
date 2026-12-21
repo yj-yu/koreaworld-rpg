@@ -1,0 +1,19 @@
+{
+  "id": "busan-park-hyatt",
+  "kind": "landmark",
+  "name": "Park Hyatt Busan (파크 하얏트 부산)",
+  "files": [
+    "models/heroes/busan-park-hyatt.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1418108,
+    35.1565496
+  ],
+  "notes": "Original procedural facade and lighting by scripts/gen-marine-city.mjs. Building outline from OpenStreetMap contributors (ODbL). Heights and levels from https://ko.wikipedia.org/wiki/파크_하얏트_부산. Estimated silhouette, materials and room lighting. No logos or photo pixels."
+}

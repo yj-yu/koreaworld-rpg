@@ -29,7 +29,17 @@ export function regionCache(out,folder=root) {
   } catch (e) {
     if (e.code!=='ENOENT' && !(e instanceof SyntaxError)) throw e;
   }
-  const rows={},seen=new Map();
+  // A first or forced bake may skip current(). Pin the shared
+  // indices before the worker starts, even on those two paths.
+  function readInput(name) {
+    const file=join(base,name);
+    const stat=lstatSync(file,{throwIfNoEntry:false});
+    if (stat && (!stat.isFile() || relative(base,realpathSync(file)).split(sep).join('/')!==name))
+      throw Error('Unexpected linked region input '+name);
+    return stat?readFileSync(file):null;
+  }
+  const shared=[...maps,'public/chunks/manifest.json'],snapshot=shared.map(readInput);
+  const rows={},seen=new Map(shared.map((name,i)=>[name,snapshot[i] && hash(snapshot[i])]));
   let project;
   function fingerprint(stem,inputs) {
     if (!Array.isArray(inputs) || !inputs.length || !inputs.every(valid)) return null;
@@ -37,20 +47,17 @@ export function regionCache(out,folder=root) {
     const key=[format,process.versions.node,process.arch,process.platform];
     for (const name of paths) {
       if (!seen.has(name)) {
-        const file=join(base,name);
-        const stat=lstatSync(file,{throwIfNoEntry:false});
-        if (stat && (!stat.isFile() || relative(base,realpathSync(file)).split(sep).join('/')!==name))
-          throw Error('Unexpected linked region input '+name);
-        seen.set(name,stat?hash(readFileSync(file)):null);
+        const bytes=readInput(name);
+        seen.set(name,bytes && hash(bytes));
       }
     }
-    // Check every path before opening the shared indices. A partial
+    // Use the validated snapshot for complete recipes only. A partial
     // recipe, alternate origin or unsupported map retains whole-file hashes.
     let local;
     if (maps.every(name=>paths.includes(name) && seen.get(name)) && seen.get('public/chunks/manifest.json')) {
       if (project===undefined) {
-        const data=[...maps,'public/chunks/manifest.json'].map(name=>JSON.parse(readFileSync(join(base,name),'utf8')));
-        project=projectMaps(...data) ?? null;
+        project=projectMaps(...snapshot.map(bytes=>JSON.parse(bytes))) ?? null;
+        snapshot.length=0;
       }
       local=project?.(stem);
     }
@@ -78,6 +85,10 @@ export function regionCache(out,folder=root) {
       if (key) rows[stem]={key,inputs,layout,geometry};
     },
     finish() {
+      for (const name of shared) {
+        const bytes=readInput(name);
+        if ((bytes && hash(bytes))!==seen.get(name)) throw Error('Region input changed during bake: '+name);
+      }
       mkdirSync(dirname(cache),{recursive:true});
       publish(cache,JSON.stringify({format,rows})+'\n');
     }

@@ -232,7 +232,7 @@ export function mk(I, b, h) {
     }
     platforms=ways && hd?.survey?.platforms?.length ? hd : null;
     if(ways)entrances(ch,ways,nearby);
-    swReset(B, ways, ch, TB, ht, hd, forks?.marks?.station);
+    swReset(B, ways, ch, TB, ht, hd, forks?.marks?.station, f.r);
     f.cross=ways && neighbours ? neighbourCrossings(neighbours,dist) : undefined;
     paint=ways && nearby ? roadMarkings(ways,nearby,neighbours,dist,forks?.marks || hd,han,forks?.fitted,ht) : null;
     f.paint=forks || paint ? (rp,P,r)=>{
@@ -349,7 +349,9 @@ export function mk(I, b, h) {
   // Replace the transfer list entries along with the painted arrays.
   // Sidewalk views are taken by the worker after this step.
   f.r = (i,n,y) => {
-    if (typeof y==='number' && y<.15 && n>1) ranges.push(i,i+n,y);
+    // Ground ribbons include raised sidewalks. Bridge decks pass a height
+    // profile and must keep their independent grade.
+    if (typeof y==='number' && n>1) ranges.push(i,i+n,y);
     else if (nodeul && typeof y!=='number') nodeul.push([i,i+n]);
   };
   f.hd = (road, hd, transfers,tiles,flip) => {

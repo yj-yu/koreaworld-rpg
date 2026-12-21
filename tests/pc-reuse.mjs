@@ -63,6 +63,19 @@ try {
       start.store(stem,maps,{layout:sha(stem),geometry:sha(stem)});
     }
     start.finish();
+    // A cold or forced worker may have read one version before an
+    // author saves another. Never sign old geometry with the new inputs.
+    const receipt=join(build,'..','pc-sync','regions.json'),before=readFileSync(receipt);
+    for(const dir of [join(region,'cold','pc-ue'),build]){
+      const cache=regionCache(dir,region),edit=structuredClone(base);
+      edit[1].meta[0].emissiveNight=3;
+      save(edit);
+      cache.store('-4_0',maps,{layout:sha('-4_0'),geometry:sha('-4_0')});
+      assert.throws(()=>cache.finish(),/Region input changed during bake/);
+      assert.deepEqual(readFileSync(receipt),before);
+      assert.equal(regionCache(dir,region).current('-4_0',join(build,'-4_0')),false);
+      save(base);
+    }
     let checks=0;
     function hit(left,right,edit=()=>{}) {
       const next=structuredClone(base);

@@ -87,8 +87,8 @@ export async function visits(out,{force=false}={}) {
     index.places.push(row);
     console.log(key,site.id,stem,row.instances);
   }
-  publish(join(folder,'Index.json'),JSON.stringify(index,null,2)+'\n');
   cache.finish();
+  publish(join(folder,'Index.json'),JSON.stringify(index,null,2)+'\n');
   console.log('지역 변환 / Regional builds',built,'of',places.length);
   return index;
 }

@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Scene, PerspectiveCamera } from 'three';
 import '../scripts/lib/world-static.mjs';
+import {validateBytes} from 'gltf-validator';
+import {PNG} from 'pngjs';
+import {NodeIO} from '@gltf-transform/core';
+import {heroLandmarkExclusion,inHeroLandmarkExclusion} from '../src/districts.js';
+import {inspectGlb} from '../public/contribute/asset-checks.mjs';
 
 const bytes = path => readFileSync('public/' + path);
 const meta = JSON.parse(bytes('data/landmarks-meta.json')).meta;
@@ -66,6 +71,43 @@ const lct = checkBusanLandmark({
   gu: '부산 해운대구', h: 411.6, maxTris: 2000, maxBytes: 100000
 });
 console.log('[PASS] Busan skyline landmarks (BIFC, Haeundae LCT)', bifc, lct);
+
+// Three towers and one shared retail footprint replace four KR records.
+const {origin}=JSON.parse(bytes('chunks/manifest.json'));
+const toX=lon=>(lon-origin.lon)*origin.kx,toZ=lat=>(origin.lat-lat)*origin.kz;
+for(const [suffix,x,z,h] of [['',193390,267011,411.6],['-a',193236,266862,339.1],
+  ['-b',193321,266917,333],['-mall',193322,266941,43.62]]){
+  const id='haeundae-lct'+suffix,entry=meta.find(e=>e.id===id);
+  const hero=worldStatic.heroLandmarks.find(e=>e.id===id);
+  assert.ok(Math.hypot(toX(hero.lon)-x,toZ(hero.lat)-z)<.01,id);
+  assert.equal(hero.h,h);
+  assert.ok(en[hero.name]);
+  const ex=heroLandmarkExclusion(hero,toX,toZ);
+  assert.ok(inHeroLandmarkExclusion(ex,x,z));
+  for(const [u,v] of [[193415,266877],[193418,266865],[193448,266920],[193372,266857]])
+    assert.ok(!inHeroLandmarkExclusion(ex,u,v),id+' cleared an unrelated location');
+  if(!suffix)continue;
+  const glb=bytes(entry.glb),stats=inspectGlb(glb);
+  const {issues}=await validateBytes(glb);
+  assert.equal(issues.numErrors+issues.numWarnings,0,id);
+  assert.ok(Math.abs(stats.max[1]-h)<.04&&stats.min[1]<-5);
+  if(suffix==='-mall'){
+    assert.equal(stats.drawCalls,2);
+    assert.ok(entry.walkableRoof&&entry.coll[0].h===18&&entry.coll.length===6);
+    assert.ok(stats.tris<7500&&glb.length<600000);
+    continue;
+  }
+  assert.equal(stats.drawCalls,3);
+  assert.ok(stats.tris<3000&&glb.length<350000);
+  const doc=await new NodeIO().readBinary(glb);
+  const root=doc.getRoot(),trim=root.listMaterials().find(m=>m.getName().endsWith('_glow'));
+  const panes=root.listMaterials().find(m=>m.getName().endsWith('_water'));
+  assert.equal(panes.getEmissiveTexture(),trim.getEmissiveTexture());
+  const {data}=PNG.sync.read(Buffer.from(trim.getEmissiveTexture().getImage()));
+  const [r,g,b]=data.subarray(4*(2*512+128),4*(2*512+128)+3);
+  assert.ok(b>220&&(suffix==='-a'?g>r:r>g),id+' crown colour');
+}
+console.log('[PASS] LCT footprints, mall roof, lighting and adjacent buildings');
 
 // Exercise the real low and normal detail transitions with a mobile portrait camera.
 const lmData = JSON.parse(bytes('data/landmarks-meta.json'));

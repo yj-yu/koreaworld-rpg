@@ -368,7 +368,7 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     let width;
     // On terrain cuts the first vertex may lie halfway across the
     // street. Only the original ribbon carries the uncut width.
-    const corner=code===0 && hd.cornerFace?.(a);
+    const corner=code===0 && hd.cornerFace?.(sources?.get(i)?.a ?? a);
     if (code < 10 && !corner) {
       if(code!==0 || !sides)continue;
       const parent=sources?.get(i);

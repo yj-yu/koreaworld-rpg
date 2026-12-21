@@ -201,7 +201,9 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip) {
       j=idx[m+1];k=idx[m+2];
     }
     dy=ranges[first+2];
-    limit=min(.081,dy-.032);
+    // A raised strip has room for small folds. Keep a full 12 cm
+    // above the terrain at the kerb and avoid splitting flat walks.
+    limit=dy>.15 ? dy-.12 : min(.081,dy-.032);
     if (!breaks(i,j) && !breaks(j,k) && !breaks(k,i) && !corner(i,j,k)) continue;
     const start=newIdx.length;
     emit([point(i),point(j),point(k)],0);
