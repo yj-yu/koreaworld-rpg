@@ -44980,6 +44980,17 @@
       "exclusionRadius": 4,
       "kr": 1,
       "est": 1
+    },
+    {
+      "id": "goyang-hongneung-neungchim",
+      "name": "고양 서오릉 홍릉 정성왕후 능침",
+      "gu": "경기 고양시",
+      "lat": 37.6327334,
+      "lon": 126.8937976,
+      "h": 5.01,
+      "exclusionRadius": 10,
+      "kr": 1,
+      "est": 1
     }
   ],
   "photoSpots": [
@@ -46727,7 +46738,8 @@
     "goyang-gyeongneung-deokjong": 48.27,
     "goyang-gyeongneung-sohye": 47.54,
     "goyang-gyeongneung": 27.74,
-    "goyang-gyeongneung-hongsalmun": 25.99
+    "goyang-gyeongneung-hongsalmun": 25.99,
+    "goyang-hongneung-neungchim": 58.49
   },
   "jumpSpots": [
     [

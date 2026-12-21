@@ -50,7 +50,8 @@ try {
   traffic.root.traverse(o => { if (o.isInstancedMesh && !/-lo$/.test(o.name)) ims[o.name] = o; });
   for (const a of trafficMeta.agentSpec) { const im = ims['traffic-' + a[0]]; assert.ok(im && !im.visible && im.rIM?.name === 'traffic-' + a[0] + '-lo' && im.rIM.visible, `draw mesh for ${a[0]}`); }
   //    scooter riders: bc0dde5f1 (+1 DC, one mesh for every 125cc rider so a parked or taken scooter keeps only its body).
-  const expectIms = [...trafficMeta.agentSpec.map(a => 'traffic-' + a[0]), 'traffic-light-lamps', 'traffic-light-poles', 'traffic-road-signs', 'scooter-riders'].sort();
+  //    sun shadow boxes: a63aadee7 (one batch for every vehicle, drawn only in the sun's shadow pass, src/traffic/shadow-hulls.js).
+  const expectIms = [...trafficMeta.agentSpec.map(a => 'traffic-' + a[0]), 'traffic-light-lamps', 'traffic-light-poles', 'traffic-road-signs', 'scooter-riders', 'traffic-shadow-hulls'].sort();
   assert.ok(!ims['traffic-light-poles'].visible && traffic.root.getObjectByName('traffic-light-poles-lo')?.visible, 'signal poles drawn through the in-view copy');
   assert.deepEqual(Object.keys(ims).sort(), expectIms, `Expected ${expectIms.length} instanced meshes`);
 

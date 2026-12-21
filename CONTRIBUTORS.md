@@ -116,6 +116,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 ### [lastdefiance20](https://github.com/lastdefiance20)
 
+- 2026-12-21: Thank you for restoring seven signed zero coordinates in the landmark catalog, identifying the traffic shadow batch in the transit test and correcting the teleport map notes.
 - 2026-12-18: Thank you for reshaping the first play: a three step guide, a daily destination with directions, fast travel or saving from map, search and phone, foldable shortcuts on desktop, phone app folders, and before and after shots for every screen.
 
 - Main areas: `design-principle/changes`, `tests`, `public/ui`, `scripts/patches`
@@ -280,6 +281,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 
 ### [lastdefiance20](https://github.com/lastdefiance20)
 
+- 2026-12-21: 랜드마크 목록에서 음의 영 좌표 일곱 개를 복구하고 교통 시험에 차량 그림자 묶음을 반영하고 지도 이동 문서를 고쳐 주셔서 고맙습니다.
 - 2026-12-18: 첫 플레이를 다듬어 주셔서 고맙습니다. 세 단계 가이드, 지도와 검색과 스마트폰에서 같은 방식으로 고르는 길 안내, 바로 이동, 저장, 접히는 PC 단축키, 스마트폰 앱 폴더를 만들고 모든 화면의 전후 비교까지 남겨 주셨습니다.
 
 - 주로 한 곳: `design-principle/changes`, `tests`, `public/ui`, `scripts/patches`

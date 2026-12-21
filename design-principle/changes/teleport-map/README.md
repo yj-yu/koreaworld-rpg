@@ -3,7 +3,7 @@
 - Before `64f9f1d719cf48326779f22030e94165cabcfc3d` (main)
 - After `c98e66ca22d2f75747b56fb4afd601821c7324a0` (feature)
 - Chromium, ko-KR, Asia/Seoul, DPR 1. PC 1280 × 720, mobile 390 × 844.
-- [전국 / Korea](nation) · [부산 / Busan](busan) · [서울 / Seoul](seoul)
+- [전국 / Korea](nation), [부산 / Busan](busan), [서울 / Seoul](seoul)
 
 같은 지도 모듈 실행 환경에서 각 버전의 지도와 화면 제어 코드를 불러와 `npm run ui:visual`로 촬영했다. 전국은 서울에 있는 플레이어가 전국 탭을 열었을 때, 부산과 서울은 각각 서면과 용산에서 내 위치를 눌렀을 때다. 기존 지도는 부산에서 전국 범위를 유지하고 새 지도는 주변 도로와 건물까지 확대한다. 서울의 기본 확대율과 배경색도 바뀌었다. 밝은 배경의 영향으로 Diff의 변화율이 높다.
 
