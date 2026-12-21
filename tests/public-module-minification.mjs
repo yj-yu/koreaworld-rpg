@@ -61,6 +61,35 @@ try {
   assert.equal(read('dist/game/main.js'), source);
   await run({ copyPublicDir: false });
   assert.ok(!fs.existsSync(path.join(root, 'dist/game/main.js')));
+  // Public modules have fixed paths. A cached entry must not pull an
+  // earlier version of its sidewalk, including via a second import path.
+  write('index.html', '<script type="module" src="/src/streamer.js"></script>');
+  const road = 'structs/road-structs.js';
+  write('src/streamer.js', "window.entry = new URL('" + road + "', document.baseURI).href;");
+  write('public/' + road, "import { corner } from './sidewalk.js'; export { corner }; export { edge } from './edge.js';");
+  write('public/structs/edge.js', 'export const edge=3;');
+  write('public/structs/sidewalk.js', "// 서울\nexport { corner } from '../traffic-ext/kerb.js';");
+  write('public/traffic-ext/other.js', "export { corner } from './kerb.js';");
+  const versions = async value => {
+    write('public/traffic-ext/kerb.js', 'export const corner=' + value + ';');
+    await run({ modulePreload: false, rolldownOptions: { output: { entryFileNames: 'entry.js' } } });
+    const url = file => read('dist/' + file).match(/\.js\?[\w-]{8}/)?.[0];
+    const entry = read('dist/' + road);
+    const sibling = entry.match(/edge\.js\?([\w-]{8})/)?.[1];
+    const keys = [url('entry.js'), entry.match(/sidewalk\.js\?[\w-]{8}/)?.[0], url('structs/sidewalk.js')];
+    assert.ok(sibling);
+    assert.ok(keys.every(Boolean));
+    assert.equal(url('traffic-ext/other.js'), keys[2]);
+    assert.ok(!read('src/streamer.js').includes('?'));
+    const loaded = await import(pathToFileURL(path.join(root, 'dist', road)).href + '?run=' + value);
+    assert.equal(loaded.corner, value);
+    assert.equal(loaded.edge, 3);
+    return { keys, sibling };
+  };
+  const first = await versions(1);
+  const second = await versions(2);
+  assert.ok(first.keys.every((v, i) => second.keys[i] !== v));
+  assert.equal(first.sibling, second.sibling, 'a separate road without changes keeps its URL');
   console.log('[PASS] Public module minification, exports, relative URLs and build options');
 } finally {
   fs.rmSync(root, { recursive: true, force: true });

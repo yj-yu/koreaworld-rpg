@@ -1,5 +1,6 @@
 import {paintKey,stripeFlags} from '../traffic-ext/paint-key.js';
 import {taperLoss} from '../traffic-ext/carriageway.js';
+import * as stripes from '../traffic-ext/street-lines.js';
 import {STATIONS,SAMSEONG,SIDE_STREETS,DIAGONALS} from './station-paint.js';
 
 // East edge of the A4 footway on Sejong-daero, shared by the curb
@@ -165,7 +166,7 @@ export function entrances(ch,ways) {
 // At a shallow urban fork the through lanes must keep their dashes.
 // Clip only the two facing kerb lines, where they enter the other carriageway.
 // The centre-dash bits are unused on ordinary one-way roads.
-export function forkEdges(hd,ch) {
+export function forkEdges(hd,ch,worker) {
   const fit=ch && MEDIANS[ch.tx]?.[ch.tz];
   const station=ch && STATIONS[ch.tx+','+ch.tz];
   const rows=hd && (fit ? medianSignature(ch,hd)===fit[0] : ch?.tx===0 && ch.tz===19) && new Map();
@@ -205,7 +206,7 @@ export function forkEdges(hd,ch) {
           const [start,end]=spans[0];
           const paths=route?.paths||connector.slice(2);
           (marks.undivided??=[]).push({start,end,support:spans.slice(1),paths,replace:route && spans,
-            dashZ:route?.dashZ});
+            dashZ:route?.dashZ,dividers:route===dividers?dividers:undefined});
         }
       }
     }
@@ -279,18 +280,25 @@ export function forkEdges(hd,ch) {
   if(laneSet)for(const [sig,key,...paths] of [laneSet,...marks.station.branches||[]])
     if(stripeSignature(ch,hd,paths)===sig)measured.set(key,paths);
   const connector=marks?.station?.connector;
-  const through=marks?.station?.through;
+  // Earlier street-lines workers replace the bus paint as well.
+  const dividers=worker?.slip && stripes.DIVIDER_MASK && marks?.station?.dividers;
+  const through=dividers || marks?.station?.through;
   // One road can support two independently surveyed approaches. A
   // missing trace or a stale signature must only revoke its own rows.
   const routes=through || connector ? [] : null;
   if(through) {
-    for(const route of [through,marks.station.continuation])if(route) {
-      if(stripeSignature(ch,hd,route.paths)===route.sig)routes.push({route,spans:[]});
-      else if(route===marks.station.continuation) {
-        // A procedural fallback centres itself on the original road
-        // edges. Never widen that ribbon for an unavailable lane fit.
-        marks.station={...marks.station,continuation:null,verge:marks.station.verge?.slice(0,3)};
-      }
+    // Older modules recognise 'continuation' without the new corner.
+    // Expose that name only after both the worker and the survey match.
+    const north=marks.station.forecourt || marks.station.continuation;
+    for(const route of [through,north])if(route) {
+      // A cached worker may predate the new shoulder, stop bar or
+      // paint budget. Keep the old kerb and dividers together then.
+      const fit=(route!==north || worker?.forecourt && stripes.FORECOURT_SPAN && north.corner) &&
+        stripeSignature(ch,hd,route.paths)===route.sig;
+      if(fit)routes.push({route,spans:[]});
+      if(route===north)marks.station=fit ?
+        {...marks.station,continuation:north,verge:[...marks.station.verge,north.corner]} :
+        {...marks.station,continuation:null,verge:marks.station.verge?.slice(0,3)};
     }
   } else if(connector && stripeSignature(ch,hd,connector.slice(2))===connector[0])
     routes.push({spans:[]});

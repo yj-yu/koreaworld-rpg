@@ -4,6 +4,8 @@
 import {simplifyStroke,paintStroke} from './guide-curves.js';
 const {abs,ceil,hypot,min,max}=Math;
 const yellow=[.70,.44,.03],blue=[.055,.28,.65];
+export const DIVIDER_MASK=4|8|16;
+export const FORECOURT_SPAN=24;
 
 function sameDivider([a,b,A,B],paths) {
   const x=(a+A)/2,z=(b+B)/2,dx=A-a,dz=B-b;
@@ -51,7 +53,7 @@ function cuts(x,z,dx,dz,length,boxes,yellow) {
   return result.sort((a,b)=>a[0]-b[0]);
 }
 
-export function streetLines(hd,{start,end,paths,replace,open,axis,support,dashZ},detail,col,out,limit,surface,avoid,bands,seen,pos) {
+export function streetLines(hd,{start,end,paths,replace,open,axis,support,dashZ,dividers:fit},detail,col,out,limit,surface,avoid,bands,seen,pos) {
   const boxes=avoid.concat((hd.bumps||[]).filter(Boolean));
   for(const {x,z,u,v,w,h} of bands)boxes.push([x,z,u,v,w,h]);
   // At the tip of a new turn pocket the yellow line has priority.
@@ -65,7 +67,7 @@ export function streetLines(hd,{start,end,paths,replace,open,axis,support,dashZ}
   // Consecutive survey sections can share a long level stretch. Check
   // every 65 cm with the same 9 mm height and 23 mm plan limits, but
   // keep up to eight 3 m rows together on those dense blocks.
-  const span=hd.undivided?.length>1 ? (hd.station?.continuation?24:12) : 6;
+  const span=hd.undivided?.length>1 ? (hd.station?.verge?.[3]?.west?FORECOURT_SPAN:12) : 6;
   let count=0;
   for(const path of paths) {
     const type=path[0],stripsAt=strips.length;
@@ -100,11 +102,28 @@ export function streetLines(hd,{start,end,paths,replace,open,axis,support,dashZ}
     }
     flush();
     if(strips.length===stripsAt || out.detail.length+count>limit)return;
+    // The next tile starts at dash phase zero. Fit a whole number of
+    // periods up to the seam, preserving the measured lateral path.
+    if(fit?.join && type===212 && s>8) {
+      const scale=8*Math.round(s/8)/s;
+      if(abs(scale-1)>.12)return;
+      for(let i=stripsAt;i<strips.length;i++)for(const p of strips[i].points)p.s*=scale;
+    }
   }
-  // Mark both lane clearance margins non-negative together. Suppress
-  // only the estimated centre and dividers. Keep the actual junction
-  // distance for lighting, wear and kerb paint.
-  for(const [a,b] of replace||[[start,end]])for(let i=3*a+2;i<3*b;i+=3)col[i]|=(128<<8)|(64<<16);
+  // A fitted bus approach owns just the three repeating white divider
+  // slots. Keep its red surfacing, blue bus lines and yellow centreline.
+  // Other fits still replace the centre and dividers together.
+  const mask=fit?DIVIDER_MASK:(128<<8)|(64<<16);
+  for(const [a,b] of replace||[[start,end]])for(let i=3*a+2;i<3*b;i+=3)col[i]|=mask;
+  // Where a measured 505 reaches the outside of the through arm,
+  // retire the estimated kerb stripe on that side only.
+  if(fit?.edge)for(let i=start;i<end;i+=5) {
+    const x=pos[3*(i+2)];
+    if(x>=fit.edge[0] && x<=fit.edge[1]) {
+      const c=col[3*i];
+      col[3*i]=c<0?c-.25*(128&~Math.floor(-4*c)):-c-32;
+    }
+  }
   // Drop only the former inside edge where the fitted strip now
   // carries surveyed 504 and 505 lines. Keep both kerbs intact.
   if(open) {

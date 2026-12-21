@@ -4,6 +4,7 @@ export async function metroTrip({quest}) {
   const g=window.__game, {subway,st}=g;
   const [cities,q]=await Promise.all([g.loadCities(),g.ensureQuests()]);
   const origin=st.pos.clone(), balance=q.stats().won;
+  const saved=!!cities.rail.saved['서울역'];
   const station=subway.stations.find(s=>s.name==='서울역');
   const stop=station && subway.rideTo(station);
   if (!stop) throw Error('Seoul Station missing from map');
@@ -12,8 +13,9 @@ export async function metroTrip({quest}) {
   // highlights a station. Start on the street outside City Hall instead.
   let fare;
   if (subway.walkable) {
-    if (stop!==station || !origin.equals(st.pos) || q.stats().won!==balance)
-      throw Error('Map selection moved or charged the passenger');
+    if (stop!==station || !origin.equals(st.pos) || st.metro || q.stats().won!==balance ||
+        saved!==!!cities.rail.saved['서울역'])
+      throw Error('Map selection moved, charged or rewarded the passenger');
     const [{recentSpend}]=await Promise.all([import('/lib/spend-log.js'),g.ensureInteract()]);
     const start=subway.stations.find(s=>s.id==='city-hall');
     if (!start) throw Error('City Hall missing from map');
@@ -23,13 +25,15 @@ export async function metroTrip({quest}) {
     const dx=Math.sin(mouth.yaw),dz=Math.cos(mouth.yaw);
     st.pos.set(mouth.mx+.12*dx,0,mouth.mz+.12*dz);
     st.pos.y=g.surfaceAt(st.pos.x,st.pos.z);
+    st.onGround=true;
     g.velVec.set(2*dx,0,2*dz);
     const hour=g.hour;
     try {
       g.hour=12;
-      fare=g.interact.metroQuote(start).sf;
-      if (!(fare>0 && fare<=balance)) throw Error('No affordable City Hall departure');
-      subway.update(.05,st.pos);
+      const quote=g.interact.metroQuote(start);
+      fare=quote.sf;
+      if (quote.closed || !(fare>0 && fare<=balance)) throw Error('No affordable City Hall departure');
+      subway.update(.05,st.pos,g.env.tod);
       const t=st.metro;
       if (t?.station!==start) throw Error('Missed City Hall entrance');
 
@@ -65,25 +69,30 @@ export async function metroTrip({quest}) {
       const run=t.runs.find(r=>r.order[r.start+1]===stop);
       if (!run) throw Error('No direct service to Seoul Station');
       const real=Date.now;
-      const cycle=Math.ceil((real()/1000-run.times[run.start])/run.headway);
-      let now=(cycle*run.headway+run.times[run.start]+2)*1000;
+      const cycle=1+Math.ceil((real()/1000-run.times[run.start])/run.headway);
+      let now=(cycle*run.headway+run.times[run.start]-3)*1000;
       // Advance only the synchronous ride, using the train's own timetable.
       // All wallet and storage operations use the original clock.
       try {
         Date.now=()=>now;
+        walk('closed platform doors',()=>t.z>=t.path.edge-.5);
+        t.step(.05,[1,0,true]);
+        if (t.ride || Math.abs(t.z-t.path.edge+.49)>.01) throw Error('Passenger crossed a closed door');
+        now+=4700;
         walk('train',()=>t.ride);
+        const platform=st.pos.clone();
         const r=t.run, next=r.start+1;
-        if (r.order[next]!==stop) throw Error('Wrong train');
+        if (r.order[next]!==stop || t.ride.cycle!==cycle || t.ride.doors!==1) throw Error('Wrong train');
         const arrival=i=>(t.ride.cycle*r.headway+r.times[i])*1000;
         now=arrival(next)-r.tracks[r.start].duration*500;
         t.step(.05,[0,0,false]);
-        if (!(t.ride.speed>0 && !t.ride.doors)) throw Error('Train did not depart');
+        if (!(t.ride.speed>0 && !t.ride.doors && st.pos.distanceTo(platform)>20)) throw Error('Train did not depart');
         now=arrival(next)+1500;
         t.step(.05,[0,0,false]);
         if (t.ride.index!==next || t.ride.speed || t.ride.doors!==1) throw Error('Missed arrival');
         st.camYaw=t.yaw;
         walk('Seoul Station',()=>st.metro!==t);
-        if (st.metro?.station!==stop) throw Error('Wrong station');
+        if (st.metro?.station!==stop || !st.metro.transfer || st.metro.ride) throw Error('Wrong station');
         now+=1500;
         st.metro.step(.05,[0,0,false]);
       } finally { Date.now=real; }
@@ -93,7 +102,10 @@ export async function metroTrip({quest}) {
       if (!dest.exited || q.stats().won!==balance-fare || recentSpend().length!==log.length ||
           JSON.parse(localStorage.getItem(quest)).won!==balance-fare)
         throw Error('Unexpected fare at Seoul Station exit');
-    } finally { g.hour=hour; }
+    } finally {
+      g.hour=hour;
+      st.metro?.cancel();
+    }
   }
 
   // Settle the real railway reward before the next purchase or phone gift.

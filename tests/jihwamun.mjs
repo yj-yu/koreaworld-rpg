@@ -61,6 +61,7 @@ for(const site of Object.values(terrainByGate)){
 
 // Measured centreline elevations from sample-dem.mjs at 2 m spacing.
 const gates=[
+  {id:'goyang-ikneung'},
   {id:'gwangju-jwaseungdang',bays:5,lip:4.05,threshold:1.42,steps:12,drop:.19,
     samples:[2.08,1.53,1.2,.88,.58,.27,0,-.22,-.42,-.62,-.83,-1.12,-1.56]},
   {id:'gwangju-iljanggak',bays:4,lip:2.74,threshold:.86,steps:15,drop:.195,
@@ -131,6 +132,7 @@ async function check({id,bays,lip,stones,R,D,threshold,height,steps,drop,samples
   }
   // Measure stone clearances at the outer arch, then trace the open passage.
   const V=(...p)=>new Vector3(...p);
+  if(id==='goyang-ikneung')return checkShrine({meta,world,cast,V,id});
   const lanes=outer?[-3,3]:palace?[-3.15,3.15]:[0];
   if(lip){
     for(const u of [-3,-1,1,3]){
@@ -284,4 +286,59 @@ async function check({id,bays,lip,stones,R,D,threshold,height,steps,drop,samples
     assert.deepEqual(failures,[],id+' approach blocked');
   }
   console.log('PASS',id,bays?bays+' bays,':palace?'side bays,':'arch,',steps+inner,'treads, day and night materials, walking and running both ways');
+}
+
+// West to east across the shrine, from the terrain samples at local z=4.4.
+function checkShrine({meta,world,cast,V,id}){
+  const samples=[1.33,1.05,.76,.48,.14,-.2,-.53,-.8,-1.05,-1.06,-1.08,-1.15,-1.17,-1.04,-.91,-.83,-.76,-.68,-.58];
+  const a=meta.ry,c=Math.cos(a),s=Math.sin(a),F=1.65;
+  const dem=world.landmarkDemY[id];
+  const ground=(u,v)=>{
+    const t=Math.max(0,Math.min(17.999,9+((u-x)*c-(v-z)*s)/2)),i=Math.floor(t);
+    return dem+samples[i]+(t-i)*(samples[i+1]-samples[i]);
+  };
+  setLandmarkDemY(world.landmarkDemY);
+  const coll=new ChunkCollider(),origin=JSON.parse(readFileSync('public/chunks/manifest.json')).origin;
+  const lm=createLandmarkManager({scene:new Scene(),coll,heightAt:ground,origin});
+  const {x,y,z}=lm.get(id),noop=()=>{};
+  const floor=(u,v,h,step)=>Math.max(ground(u,v),lm.platformAt(u,v,h,step,true));
+  const worldPoint=(u,v)=>V(x+u*c+v*s,y,z+v*c-u*s);
+  assert.equal(meta.plat.length,21);
+  for(const side of [-1,1]){
+    for(let i=0;i<(side<0?7:13);i++){
+      const u=side*(9.1+.38*(i+.5)),h=F-.19*(i+1);
+      // Probe just above the downhill ground under the top two treads.
+      if(i<2){
+        const low=(side<0?-.38:-1.16)+.03;
+        assert.ok(cast(V(u,low,6),V(u,low,5))<.31,'missing stone under '+u);
+      }
+      for(const v of [3.65,4.4,5.15]){
+        const p=worldPoint(u,v);
+        assert.ok(Math.abs(lm.platformAt(p.x,p.z,Infinity,.6,true)-y-h)<.001);
+        assert.ok(Math.abs(cast(V(u,h+.2,v),V(u,h-.1,v))-.2)<.005);
+      }
+    }
+    for(const h of [F+.82,F+1.69]){
+      assert.ok(cast(V(side*1.1,h,14),V(side*1.1,h,-4))>18);
+      assert.ok(cast(V(side*3.5,h,14),V(side*3.5,h,-4))<12);
+    }
+    for(const run of [false,true]){
+      const person=new Group(),pos=worldPoint(side<0?-12.6:15,4.4);
+      pos.y=ground(pos.x,pos.z);
+      for(const part of ['la','ra','ll','rl'])person.userData[part]=new Group();
+      const yaw=a+side*Math.PI/2;
+      const st={pos,vy:0,yaw,camYaw:yaw,walkPhase:0,onGround:true,mode:'walk'};
+      const keys=new Set(['KeyW']);if(run)keys.add('ShiftLeft');
+      const {updateWalk}=createWalking([coll,st,{},{},keys,new Vector3()],
+        [ground,floor,noop,()=>person,noop,noop,noop],{t:[],lsK:[]});
+      const past=()=>-side*((pos.x-x)*c-(pos.z-z)*s)>(side<0?14.7:12.4);
+      for(let frame=0;frame<1500&&!past();frame++){
+        updateWalk(1/60);
+        assert.ok(Math.abs((pos.x-x)*s+(pos.z-z)*c-4.4)<.2);
+        assert.ok(pos.y-y<F+.2);
+      }
+      assert.ok(past(),pos.toArray());
+    }
+  }
+  console.log('PASS',id,'7 west and 13 east treads, open central bay, night materials and both directions');
 }

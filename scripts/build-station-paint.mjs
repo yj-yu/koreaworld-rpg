@@ -491,13 +491,16 @@ const square={maxWidth:20,dashZ:-682};
   // Only 61 turns. Terminate the overlapping 58 paving at the first
   // row of 61. The back of the paving and last 7 m of blend into the
   // side road are estimates. Both halves share one A4 corner point.
-  entry.verge.push({side:66,width:3,main:61,lead:58,west:forecourt.west.profile,east:forecourt.east.profile,
+  // Older sidewalk workers interpret verge[3] as a two-arm corner.
+  // Keep the three-arm paving private to the validated continuation.
+  const turn={side:66,width:3,main:61,lead:58,west:forecourt.west.profile,east:forecourt.east.profile,
     seam:[x0-10.3*v,z0+10.3*u,z0+6.3*u].map(cm),back:[-58.2,-857.1],apex:[-63.1,-860],
-    edge:[...corner.slice(-3),[-46,-861.5]],mainPath:corner.slice(0,10),sidePath:corner.slice(9,-2).reverse()});
+    edge:[...corner.slice(-3),[-46,-861.5]],mainPath:corner.slice(0,10),sidePath:corner.slice(9,-2).reverse()};
   entry.through=continuous(ch,hd,[41,49,52],squareNorth,{...square,minZ:-675});
   // Bound both ends at the crossings. The long western road continues
   // beyond this section on both sides, including a marked U-turn north.
-  entry.continuation=continuous(ch,hd,[41,52,58,61],plaza,{...square,minZ:-853,maxZ:-675});
+  entry.forecourt=continuous(ch,hd,[41,52,58,61],plaza,{...square,minZ:-853,maxZ:-675});
+  entry.forecourt.corner=turn;
   crossing(30532,[[66,4]]);
   crossing(1986,[[67,1]]);
   crossing(30621,[[48,1]]);
@@ -708,6 +711,26 @@ for(const [tz,i,...paths] of JSON.parse(fs.readFileSync(url('data/roads/donhwamu
   const road=ch.roads[8];
   entry.curb=[8,3522913990,-385.3,0,-383.61,0.1,-381.92,0.45,-380.22,0,-362.4,0,-356.49,0.54,-354.8,1.29,-353.1,1.29,-351.69,1.16,-351.45,1.1,-350.27,0.86,-348.86,0.84,-347.44,0.62,-346.03,0.11,-344.61,0];
   assert.equal(paintKey(road.c,road.w,road.flags,road.pts),entry.curb[1]);
+  // NGII B2 3581, 3583/85/87/89/91, 3593, 0253, 3592, 3100/01/02
+  // and the north half of 1134. Five 503s turn into 506s before the bar.
+  // Only replace the kerb stroke from the split to B2198F020260.
+  const lines=[
+    [211,-396.45,3496.52,-385.16,3481.49,-372.67,3464.71,-364.18,3453.29],
+    [212,-393.87,3498.45,-383.71,3484.73],
+    [212,-391.33,3500.36,-379.15,3484.03],
+    [212,-388.83,3502.23,-378.97,3489.06],
+    [212,-386.33,3504.1,-380.25,3496.07,-374.26,3487.95],
+    [212,-383.87,3505.95,-374.01,3492.83],
+    [211,-383.71,3484.73,-372.2,3469.12,-361.68,3454.86],
+    [211,-379.15,3484.03,-373.54,3476.51,-362.15,3460.95,-358.97,3456.58],
+    [211,-378.97,3489.06,-371.26,3478.65,-362.54,3466.81,-356.34,3458.28],
+    [211,-374.26,3487.95,-362.7,3472.19,-353.71,3459.92],
+    [211,-374.01,3492.83,-361.63,3476.01,-351.08,3461.57],
+    [211,-367.99,3490.88,-355.98,3475.26,-348.78,3465.76,-347.45,3463.91],
+    [211,-381.34,3507.85,-368.11,3490.8],
+    [212,-381.11,3508.02,-367.88,3490.97]
+  ];
+  entry.dividers={sig:stripeSignature(ch,hd,lines),keys:[entry.curb[1]],edge:[-376,-355],paths:lines};
   // End the fitted sidewalk flush with the corner just north of
   // 3090. Use B223AF023577 for support beyond the crossing and
   // blend the kerb back to its existing tangent (estimated).
@@ -818,6 +841,20 @@ for(const [key,city] of registeredWalks(registry.values())) {
   // the junctions at both ends and the original 2.6 m path width.
   const walk=[39,242512054,-404.44,3541.39,-381.62,3514.56];
   entry.approach={walk,incoming,sig:stripeSignature(ch,hd,paths.concat(incoming)),other:[56,3288608920],axis,paths};
+  // Continue 3097/98/99, 3354 and 3772 through 3580-3591. Split
+  // B2198F021134 on the overlap: the south ribbon supports only
+  // 43.5% of the entire pair. Retain the left solid and right dash.
+  const lines=[
+    [211,-435.09,3546.28,-428.07,3537.33,-420.5,3527.69,-407.22,3510.72,-402.27,3504.28,-396.45,3496.52],
+    [212,-411.61,3521.26,-400.34,3506.91,-393.87,3498.45],
+    [212,-431.39,3550.31,-422.6,3539.65,-413.15,3528.01,-403.76,3516.37,-394.84,3505.03,-391.33,3500.36],
+    [212,-428.9,3552.18,-417.05,3537.78,-404.92,3522.82,-395.56,3511.12,-388.83,3502.23],
+    [212,-426.38,3554.07,-414.12,3539.02,-403.69,3526.22,-392.54,3512.32,-386.33,3504.1],
+    [212,-423.89,3555.93,-413.08,3542.67,-404.09,3531.69,-390.04,3514.16,-383.87,3505.95],
+    [211,-391.12,3520.54,-381.34,3507.85],
+    [212,-390.89,3520.71,-381.11,3508.02]
+  ];
+  entry.dividers={sig:stripeSignature(ch,hd,lines),keys:[entry.approach.other[1]],minX:-431,join:true,paths:lines};
   const west=decodeChunk(Uint8Array.from(fs.readFileSync(url('public/chunks/c_-2_7.bin'))).buffer);
   for(const [data,[i,key]] of [[west,tiles['-2,7'].curb],[west,tiles['-2,7'].returnCurb],
       [ch,walk],[ch,entry.curb],[ch,entry.approach.other]]) {
