@@ -73,6 +73,8 @@ export async function run({ page, device, url, side, capture }) {
       if (innerHeight >= 840 && route.getBoundingClientRect().bottom > bottom.top + 1) throw Error('Transfer map hidden below navigation controls');
       if (innerWidth >= 390 && innerHeight >= 840 && document.querySelector('.tp-info').getBoundingClientRect().bottom > bottom.top + 1)
         throw Error('Route notes clipped before scrolling');
+      if (innerWidth <= 540 && [...document.querySelectorAll('.tp-panel :is(button,input,select)')].some(el => el.getBoundingClientRect().height < 44))
+        throw Error('Transit control below 44px on a narrow screen');
       if (!route.textContent.includes('사당')) throw Error('Missing transfer station');
       if (document.querySelector('.tp-times input').getBoundingClientRect().width < 116) throw Error('Departure time clipped');
       if ([...bar.querySelectorAll('button')].some(btn => parseFloat(getComputedStyle(btn).fontSize) < 14)) throw Error('Navigation button text too small');

@@ -157,10 +157,12 @@ body.metro-inside.ui-modal #metro-walk {display:none!important}
   .tp-info { padding: 6px 10px; }
 }
 @media (max-width: 540px) {
+  .tp-panel :is(button,input,select) { min-height: max(44px, var(--primary-size, 40px)); }
   .tp-stops { grid-template-columns: minmax(114px, 1.2fr) minmax(0, 2fr) 44px; }
   .tp-stops select { padding-inline: 4px; }
 }
 @media (max-width: 352px) {
+  #seoul-metro-modal:has(.tp-panel:not([hidden])) { padding-inline: 0; }
   .tp-times label:first-child { flex-basis: 100%; }
 }
 @media (min-width: 700px) and (max-height: 580px) {
