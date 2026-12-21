@@ -239,8 +239,8 @@ def build_pavilion():
         return side*x, PAVILION_Y+u*y, z
 
     for side in (-1, 1):
-        roof_face("roof", lambda u, t: long_slope(u, t, side), 2*edge_x)
-        roof_face("roof", lambda u, t: end_slope(u, t, side), 2*edge_y)
+        roof_face("roof", lambda u, t: long_slope(u, t, side), 2*edge_x, beam_height=beam+0.15)
+        roof_face("roof", lambda u, t: end_slope(u, t, side), 2*edge_y, hip=True, beam_height=beam+0.15)
         rake = [long_slope(side, i/16, -1) for i in range(8, 17)]
         rake += [long_slope(side, i/16, 1) for i in range(15, 7, -1)]
         gable = rake + [end_slope(i/8, 1, side) for i in range(7, -8, -1)]
@@ -387,3 +387,4 @@ if __name__ == "__main__":
     export()
     if "--" in sys.argv and "--review" in sys.argv[sys.argv.index("--")+1:]:
         review()
+    run(["node", str(ROOT / "scripts/finish-hwahongmun.mjs")], cwd=ROOT, check=True)

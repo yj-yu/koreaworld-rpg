@@ -516,7 +516,7 @@ globalThis.createImageBitmap=async blob=>{
 };
 let arenaPanels=0,palacePanels=0,hallPanels=0,stationPanels=0,portPanels=0;
 let pendingFilm;
-let courtPanels=0;
+let courtPanels=0,stadiumPanels=0,hamPanels=0;
 const local = await loadNorth({ toXZ:xy, scene, land,
   loadScenery:()=>import('../../public/app-ext/pyongyang.js'),
   loadTransit:()=>import('../../public/app-ext/north-transit.js'),
@@ -538,6 +538,8 @@ const local = await loadNorth({ toXZ:xy, scene, land,
       const painted=paintHeritage(g,cell,lamps,art);
       if(name==='north-regional.js' && cell===15 && art && painted)arenaPanels++;
       if(name==='north-sights.js' && cell===15 && art && painted)palacePanels++;
+      if(name==='north-sosan-stadium.js' && cell===8 && painted)stadiumPanels++;
+      if(name==='north-hamhung-quarter.js' && cell===8 && painted)hamPanels++;
       if(name==='north-chongchun-courts.js' && cell===15 && painted)courtPanels++;
       if(name==='north-courts.js' && cell===15 && art && painted)hallPanels++;
       if(name==='north-relics.js' && cell===9 && art && painted)stationPanels++;
@@ -1554,6 +1556,53 @@ for(const p of heritage) {
     const [a,b]=world(p,11.67,55.62);
     assert.ok(nearby.push({x:a,z:b},.35,p.y+.51),'Missing equipment trolley');
     for(const a of [-5.83,-3.31,-.79])await crossSite(p,nearby,[[a,61.19,0],[a,53,.01]]);
+  }
+  if(p.key==='sosanStadium'){
+    assert.equal(p.finish,'sosanstadium');
+    assert.ok(details.has(p.key) && p.estimated && p.walks.length>=9);
+    assert.ok(stadiumPanels>=2,'Scoreboard surface and night mask');
+    const [far,near]=counts.get(p.key);
+    assert.ok(far<=6000 && near<=114000,'Stadium vertex budget');
+    for(const x of [-52,-26,0,26,52])
+      await crossSite(p,nearby,[[x,101.8,.12],[x,108.3,.12],[x,131.78,10.64]]);
+    await crossSite(p,nearby,[[0,102,.12],[0,53,.12],[0,-6.98,.12],[0,-49.21,15.84]]);
+    for(const u of [-85.94,86.68])
+      await crossSite(p,nearby,[[u,142,.12],[u,104,.12],[u,51,.12],[Math.sign(u)*56,51,.12]]);
+  }
+  if(p.pack==='hamhung-quarter'){
+    assert.equal(p.finish,'hamhungquarter');
+    assert.ok(details.has(p.key) && p.estimated && p.walks.length>=6);
+    assert.ok(hamPanels>=2,'Hamhung shop front and night mask');
+    const [far,near]=counts.get(p.key);
+    const limits={
+      hamhungCorner:[2400,90000],hamhungGallery:[1300,11000],hamhungShops:[920,26800]
+    }[p.key];
+    assert.ok(limits && far<=limits[0] && near<=limits[1],'Hamhung vertex budget at '+p.key);
+    const landings={
+      hamhungCorner:[[-20.8,4,28],[-38,-17,25.1],[-26,-34,25.05],[39,0,24.98],[27,-1,23.54]],
+      hamhungGallery:[[-4,1,16.79]],
+      hamhungShops:[[-23,0,16.26],[-5.51,1,6.59],[18,0,14.57]]
+    }[p.key];
+    for(const [a,b,h] of landings){
+      const [u,v]=world(p,a,b);
+      const chunk=decodeChunk((await w.buildChunk(Math.floor(u/500),Math.floor(v/500))).raw);
+      assert.ok(!chunk.buildings.some(o=>pointInPoly(u,v,o.pts)),'Overlapping block at '+p.key);
+      assert.ok(nearby.push({x:u,z:v},.35,p.y+.68));
+      const roof=nearby.roofAt(u,v,p.y+h+1);
+      assert.ok(Math.abs(roof-p.y-h)<.025,'Roof landing '+[p.key,a,b,roof,h]);
+      assert.ok(!nearby.push({x:u,z:v},.35,roof+.5),'Blocked roof at '+p.key);
+    }
+    if(p.key==='hamhungCorner'){
+      await crossSite(p,nearby,[[-21.1,4,28],[-13.6,2.33,28],[-1.76,2.33,28]]);
+      await crossSite(p,nearby,[[-20.32,20.65,0],[-18.68,11.66,.316]]);
+      await crossSite(p,nearby,[[-6.55,19.7,0],[-6.57,14.45,.122]]);
+    }else if(p.key==='hamhungGallery'){
+      for(const x of [-19.71,-1.435,16.846])await crossSite(p,nearby,[[x,15,0],[x,6.26,.196]]);
+      await crossSite(p,nearby,[[34.63,15,0],[34.63,8.06,.186]]);
+    }else{
+      await crossSite(p,nearby,[[-5.51,13.3,0],[-5.51,4.75,.495]]);
+      for(const x of [-35.635,-14.335,7.453,34.907])await crossSite(p,nearby,[[x,10,0],[x,6,.286]]);
+    }
   }
   if(p.pack==='sports-village'){
     assert.ok(details.has(p.key)&&p.estimated);

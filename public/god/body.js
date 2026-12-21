@@ -20,6 +20,7 @@ export const SCOPE = {
   // 깃들어 일한 시간의 임금(public/npc/life-pay.js)은 다음 월급날 실수령에서 먼저 받은 몫으로 뺀다 (두 번 받지 않게)
   'seoulworld-rpg.wage.v1': '*',
   'seoulworld-rpg.spend.v1': '*',
+  'seoulworld-rpg.spend-month.v1': '*',
   'seoulsim.nim.key.mem': '*',
   'seoulsim.nim.key.citizen-memory': '*',
   'seoulsim.nim.key.seen': '*',
@@ -50,6 +51,41 @@ function put(ls, key, sc, d) {
   ls.setItem(key, JSON.stringify(o));
 }
 
+const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// Both the offline adapter and the browser need to be able to unpack
+// every field. An unknown field here would vanish when d becomes null.
+export function bodyFieldsFit(data) {
+  return record(data) && Object.entries(data).every(([key, value]) => {
+    if (!Object.hasOwn(SCOPE, key)) return false;
+    const scope = SCOPE[key];
+    return scope === '*' || record(value) && Object.keys(value).every(field => scope.includes(field));
+  });
+}
+
+function checkLiveBody(ls) {
+  for (const key in SCOPE) {
+    const raw = ls.getItem(key);
+    if (raw == null) continue;
+    const value = js(raw);
+    if (value === undefined || SCOPE[key] !== '*' && !record(value)) throw Error('Invalid live body record');
+  }
+}
+
+// A missing index is a new player. Never write the read-only fallback
+// over a damaged index, another schema or a duplicate active slot.
+function writableIndex(raw, to) {
+  const s = raw == null ? { v: 1, cur: 'me', by: {} } : js(raw);
+  const actor = id => typeof id === 'string' && id.length > 0 && !(id in Object.prototype);
+  if (!actor(to) || s?.v !== 1 || !actor(s.cur) || !record(s.by)) throw Error('Invalid body index');
+  for (const [id, slot] of Object.entries(s.by)) {
+    if (!actor(id) || !record(slot) || !Number.isSafeInteger(slot.t) || slot.t < 0 ||
+        (id === s.cur ? slot.d !== null : !bodyFieldsFit(slot.d)))
+      throw Error('Incompatible body slot');
+  }
+  return s;
+}
+
 export const load = ls => { const s = js(ls.getItem(STORE)); return s && typeof s === 'object' && s.by ? s : { v: 1, cur: 'me', by: {} }; };
 export const cur = ls => load(ls).cur || 'me';
 
@@ -58,7 +94,7 @@ export const cur = ls => load(ls).cur || 'me';
  * 돌려주는 값: { prev, fresh: 처음 깃든 몸인지, away: 떠나 있던 시간(시간 단위) }
  */
 export function swap(ls, to, seed, now = Date.now(), settle = null) {
-  const s = load(ls), prev = s.cur || 'me';
+  const s = writableIndex(ls.getItem(STORE), to), prev = s.cur;
   if (prev === to) return { prev, fresh: false, away: 0, same: true };
   const before = {}, out = {};
   for (const k in SCOPE) {
@@ -72,13 +108,16 @@ export function swap(ls, to, seed, now = Date.now(), settle = null) {
   s.by[to] = { ...(slot || {}), t: now, d: null }; // 지금 깃든 몸의 진짜 값은 저장소 키들에 있다 (두 곳에 두지 않는다)
   if (fresh) s.by[to].at = now;
   s.cur = to;
-  // 오래된 시민 몸 정리 ('me' 와 지금 몸은 남긴다)
-  const old = Object.keys(s.by).filter(k => k !== 'me' && k !== to).sort((a, b) => (s.by[b].t || 0) - (s.by[a].t || 0)).slice(KEEP);
-  for (const k of old) delete s.by[k];
+  // Keep the player and both sides of this switch, even for equal timestamps.
+  const old = Object.keys(s.by).filter(k => k !== 'me' && k !== to && k !== prev)
+    .sort((a, b) => (s.by[b].t || 0) - (s.by[a].t || 0));
+  const limit = prev === 'me' ? KEEP : KEEP - 1;
+  while (old.length > limit) delete s.by[old.pop()];
   let txt = JSON.stringify(s);
-  while (txt.length > BUDGET) { /* 크기 상한: 가장 오래된 시민 몸부터 ('me'와 지금 몸은 남긴다) */
-    const o2 = Object.keys(s.by).filter(k => k !== 'me' && k !== to).sort((a, b) => (s.by[a].t || 0) - (s.by[b].t || 0))[0];
-    if (!o2) break; delete s.by[o2]; txt = JSON.stringify(s);
+  while (txt.length > BUDGET) {
+    if (!old.length) throw Error('Body slot budget exceeded');
+    delete s.by[old.pop()];
+    txt = JSON.stringify(s);
   }
   // Storage는 키 하나의 쓰기만 보장한다. 몸 목록은 마지막에 확정하고, 실패하면
   // 이미 저장에 성공한 상태를 역순으로 되짚어 할당량 안에서 원문 그대로 복원한다.
@@ -325,11 +364,19 @@ export function seedOf(n, ctx = {}, now = Date.now()) {
 export function switchTo(id, n = null, ctx = {}) {
   const ls = globalThis.localStorage;
   if (!ls) throw Error('Body storage unavailable');
-  const same = cur(ls) === id;
+  const index = ls.getItem(STORE);
+  const same = writableIndex(index, id).cur === id;
   if (!same) {
+    // Check before modules flush their in-memory state over an unreadable
+    // save. A mixed record must be able to retain player-owned fields.
+    checkLiveBody(ls);
     const event = new CustomEvent('koop:body-save', { cancelable: true });
     dispatchEvent(event);
     if (event.defaultPrevented) throw Error('Could not save the current body');
+    if (ls.getItem(STORE) !== index) throw Error('Body changed during save');
+    // The flush can itself have left a partial record. Check its result
+    // before touching either resume marker or switching owners.
+    checkLiveBody(ls);
   }
   // The resume markers must still refer to the old owner during the flush.
   // Undo them after swap has rolled back its own keys, in reverse write order.

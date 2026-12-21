@@ -123,3 +123,25 @@ export function border(m,x,z,w,d,y,turn=0){
     m.rect(0,0,w-.094,d-.247,y+.623);
   });
 }
+
+// The factory cart and the stadium share the same ball. Make panels by
+// cutting one third off each edge of an icosahedron. Each cut vertex
+// becomes a pentagon, each old triangle becomes a hexagon.
+export function football(m,x,y,z,r){
+  const phi=(1+Math.sqrt(5))*.5,v=[];
+  for(const s of pair)for(const t of pair)v.push([0,s,t*phi],[s,t*phi,0],[t*phi,0,s]);
+  const unit=([a,b,c])=>Math.hypot(a,b,c);
+  const add=(a,b,t=1)=>a.map((u,i)=>u+t*b[i]);
+  const norm=r/Math.hypot(1/3,phi);
+  const place=p=>add([x,y,z],p,norm);
+  const adjacent=v.map(a=>v.flatMap((b,i)=>Math.abs(unit(add(a,b,-1))-2)<.01?[i]:[]));
+  const point=(a,b)=>place(v[a].map((t,i)=>(t*2+v[b][i])/3));
+  for(let i=0;i<12;i++)for(const j of adjacent[i])for(const k of adjacent[i]){
+    if(j>=k||!adjacent[j].includes(k))continue;
+    const u=point(i,j),a=point(i,k);
+    m.tri(u,a,place(v[i].map(t=>t*(2+1/Math.sqrt(5))/3)),0x263441);
+    if(i>j)continue;
+    const p=[u,point(j,i),point(j,k),point(k,j),point(k,i),a];
+    for(let n=1;n<5;n++)m.tri(u,p[n],p[n+1],0xf4eee0);
+  }
+}

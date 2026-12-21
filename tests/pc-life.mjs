@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { SCOPE, STORE, swap, seedOf, cur } from '../public/god/body.js';
-import { logSpend, recentSpend } from '../public/lib/spend-log.js';
+import { logSpend, recentSpend, monthSpend, SPEND } from '../public/lib/spend-log.js';
 import { noteAdvance, paidIv } from '../public/npc/life-pay.js';
 import { ACTIVE, RESUME, QUEST, PHONE, sampleStorage, captureLife, stageLife, validateLife } from '../tools/pc/life-state.mjs';
 
@@ -35,6 +35,15 @@ noteAdvance(10320, web, 'day-1', [[8, 9]]);
 const source = sampleStorage(web);
 const packed = await captureLife(source);
 assert.equal(packed.world, world.id);
+assert.equal(packed.version,2);
+// This fixture was packed before monthly spending followed the actor.
+// Its revision must stay usable when upgrading an existing local copy.
+const old = { format:'koop-life', version:1, world:world.id, rows:{ [QUEST]:'{"won":8000}' },
+  revision:'1076227afc04330e8bc37a94daaed024ef9a75a0c315af887985f075249c1246' };
+assert.deepEqual(await validateLife(old),old);
+assert.deepEqual(await stageLife(old),old.rows);
+assert.deepEqual(await stageLife(packed, old.rows, old.revision),packed.rows);
+await assert.rejects(stageLife(old, source, packed.revision),/conflict/);
 assert.equal(packed.rows['outside-scope'], undefined);
 assert.equal(JSON.parse(packed.rows[PHONE]).shots, undefined);
 assert.equal(JSON.parse(packed.rows[QUEST]).xp, undefined);
@@ -45,6 +54,7 @@ assert.equal(cur(pc), person.uuid);
 assert.deepEqual(recentSpend(2, pc), [[now, '☕', '동네 카페', 3000]]);
 assert.deepEqual(paidIv('day-1', pc), [[8, 9]]);
 assert.deepEqual(pc.getItem(journal), source[journal]);
+assert.deepEqual(monthSpend(now, pc).by, { '☕':3000 });
 assert.equal(JSON.parse(pc.getItem(PHONE)).wall, 3);
 assert.equal(JSON.parse(pc.getItem(QUEST)).xp, 150);
 // Return from the active citizen using the original shared swap implementation.
@@ -52,6 +62,8 @@ swap(pc, 'me', null, now + 60000);
 pc.removeItem(ACTIVE);
 pc.removeItem(RESUME);
 const changed = await captureLife(sampleStorage(pc));
+assert.equal(changed.version,2, 'the inactive slot contains a monthly record');
+assert.equal(changed.rows[SPEND.monthKey],undefined);
 const result = await stageLife(changed, source, packed.revision);
 assert.deepEqual(JSON.parse(result[QUEST]), { won: 13500, xp: 250 });
 assert.deepEqual(JSON.parse(result[PHONE]), JSON.parse(player[PHONE]));
@@ -62,6 +74,7 @@ assert.equal(result[RESUME], undefined);
 const restored = memory(result);
 swap(restored, person.uuid, null, now + 120000);
 assert.deepEqual(recentSpend(2, restored), recentSpend(2, web));
+assert.deepEqual(monthSpend(now,restored),monthSpend(now,web));
 assert.equal(restored.getItem(journal), source[journal]);
 assert.equal(JSON.parse(restored.getItem(QUEST)).won, JSON.parse(source[QUEST]).won);
 assert.deepEqual(await stageLife(changed, result, packed.revision), result);
@@ -77,7 +90,7 @@ for (const patch of [
   { [PHONE]: '{"ct":"bad input' }, { unrecognized: 'opaque' }, { [journal]: '{"__proto__":{}}' },
   { [state]: '{"version":1e999}' },
 ]) await assert.rejects(captureLife({ ...source, ...patch }));
-for (const patch of [{ world:'elsewhere' }, { version:2 }, { extra:true }, { revision:'x' },
+for (const patch of [{ world:'elsewhere' }, { version:1 }, { version:3 }, { extra:true }, { revision:'x' },
   { rows:{ ...packed.rows, [QUEST]:'{"won":1}' } }]) await assert.rejects(validateLife({ ...packed, ...patch }));
 assert.deepEqual(source, sampleStorage(web));
 assert.deepEqual(SCOPE[QUEST], ['won']);
@@ -89,6 +102,7 @@ const cli = (mode, input) => {
   return processResult;
 };
 assert.deepEqual(JSON.parse(cli('pack', source).stdout), packed);
+assert.deepEqual(JSON.parse(cli('unpack',old).stdout),old.rows);
 assert.deepEqual(JSON.parse(cli('unpack', packed).stdout), packed.rows);
 assert.deepEqual(JSON.parse(cli('stage', { incoming: changed, local: source, expected: packed.revision }).stdout), result);
 assert.equal(JSON.parse(cli('check', packed).stdout).count, Object.keys(packed.rows).length);

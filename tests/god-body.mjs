@@ -1,6 +1,6 @@
 // 신과 몸 분리 (public/god/body.js): 깃들기와 돌아오기에서 몸 상태와 신 상태가 섞이지 않는지 본다.
 import assert from 'node:assert/strict';
-import { logSpend, recentSpend, SPEND } from '../public/lib/spend-log.js';
+import { logSpend, recentSpend, monthSpend, SPEND } from '../public/lib/spend-log.js';
 import { swap, switchTo, seedOf, walletOf, skillsOf, SCOPE, STORE, load, KEEP } from '../public/god/body.js';
 
 class Mem { constructor() { this.m = new Map(); } getItem(k) { return this.m.has(k) ? this.m.get(k) : null; } setItem(k, v) { this.m.set(k, String(v)); } removeItem(k) { this.m.delete(k); } }
@@ -59,7 +59,8 @@ assert.ok(s.by.me, 'me 는 지우지 않는다'); assert.ok(Object.keys(s.by).le
 assert.equal(s.cur, 'u' + (KEEP + 4));
 // 한 몸의 값은 한 곳에만: 지금 몸 칸은 비워 두고 저장 키에 둔다
 assert.equal(s.by[s.cur].d, null);
-assert.ok(STORE && Object.keys(SCOPE).length === 11) // 12차: 임금 선지급 칸 (seoulworld-rpg.wage.v1);
+assert.ok(STORE && Object.keys(SCOPE).length === 12);
+assert.equal(SCOPE[SPEND.monthKey], '*');
 assert.equal(SCOPE[SPEND.key], '*');
 // 구버전 몸 저장에는 결제 기록이 없다. 기존 기록은 지금 몸에 두고, 다른 몸에는 복사하지 않는다.
 {
@@ -69,15 +70,34 @@ assert.equal(SCOPE[SPEND.key], '*');
   logSpend('🍚', '진우리참치', 11000, 3, k);
   swap(k, 'b', null, 4);
   assert.deepEqual(recentSpend(8, k), []);
+  assert.equal(monthSpend(4, k).n, 0);
   logSpend('☕', '메가MGC커피', 3500, 5, k);
   swap(k, 'new', () => ({}), 6);
   assert.deepEqual(recentSpend(8, k), []);
+  assert.equal(monthSpend(6, k).n, 0);
   swap(k, 'a', null, 7);
   assert.deepEqual(recentSpend(8, k), [[3, '🍚', '진우리참치', 11000]]);
   swap(k, 'b', null, 8);
   assert.deepEqual(recentSpend(8, k), [[5, '☕', '메가MGC커피', 3500]]);
 }
 assert.equal(SCOPE['seoulsim.nim.key.citizen-memory'], '*');
+
+// A receipt rollup belongs to the same actor, including the previous
+// KST month. Switching away archives it without relying on the last 20 rows.
+{
+  const db = new Mem(), dec = Date.UTC(2026,11,31,14,30), jan = dec + 36e5;
+  for (let i = 0; i < 21; i++) logSpend('A','shop',100,dec+i,db);
+  swap(db, 'peer', () => ({}), dec+100);
+  assert.equal(monthSpend(dec,db).n,0);
+  logSpend('B','other',1700,dec+110,db);
+  swap(db, 'me', null, jan);
+  assert.deepEqual(monthSpend(jan,db).prev,{ m:'2026-12', won:2100, n:21 });
+  logSpend('C','store',300,jan,db);
+  swap(db, 'peer', null, jan+1);
+  assert.deepEqual(monthSpend(jan,db),{ m:'2027-01', by:{}, n:0, prev:{ m:'2026-12', won:1700, n:1 } });
+  swap(db, 'me', null, jan+2);
+  assert.equal(monthSpend(jan,db).by.C,300);
+}
 
 // 6) 지갑, 능력 추정의 범위
 assert.ok(walletOf({ uuid: 'z', age: 22, occupation: '대학생' }) <= 260000);
@@ -199,6 +219,31 @@ console.log('god-body family and wallet: ok');
   console.log('god-body family citizens: ok');
 }
 
+// Refuse to consume a slot if this client would silently drop part of it.
+{
+  const db = new Mem();
+  db.setItem(QK, '{"won":4321,"xp":11}');
+  db.setItem(PH, '{"wall":3,"ct":[]}');
+  const slot = d => ({ t: 1, d });
+  const active = slot(null), peer = slot({ [QK]: { won: 2300 } });
+  const index = by => ({ v: 1, cur: 'me', by });
+  for (const bad of ['{', { ...index({ me:active, peer }), v:2 }, index([]),
+    index({ me:peer }), index({ peer:active }), index({ peer:slot([]) }), index({ peer:{ ...peer,t:-1 } }),
+    index({ peer:slot({ futureKey:42 }) }), index({ peer:slot({ [PH]:{ futureField:true } }) })]) {
+    db.setItem(STORE, typeof bad === 'string' ? bad : JSON.stringify(bad));
+    const before = new Map(db.m);
+    assert.throws(() => swap(db, 'peer', null, 2));
+    assert.deepEqual(db.m, before);
+  }
+  db.setItem(STORE, JSON.stringify({ ...index({ me:active, peer:{ ...peer, extra:9 } }), future:1 }));
+  swap(db, 'peer', null, 2);
+  assert.deepEqual(J(db,QK), { won:2300, xp:11 });
+  assert.equal(J(db,STORE).future,1);
+  assert.equal(J(db,STORE).by.peer.extra,9);
+  swap(db, 'me', null, 3);
+  assert.deepEqual(J(db,QK), { won:4321, xp:11 });
+}
+
 // 9) 내가 한 일(시민의 기억)과 동네 소문은 몸의 것, 몸 저장에는 크기 상한
 {
   const { BUDGET } = await import('../public/god/body.js');
@@ -214,6 +259,16 @@ console.log('god-body family and wallet: ok');
   const S3 = L3.getItem(STORE);
   assert.ok(S3.length <= BUDGET, '몸 저장 크기 ' + S3.length);
   assert.ok(J(L3, STORE).by.me && J(L3, STORE).by.q5, '나와 지금 몸은 남는다');
+  // A single record can exceed the budget even after all old slots
+  // are evicted. Don't forget the outgoing owner to make the index fit.
+  for (const who of ['me','resident']) {
+    const db = new Mem();
+    if (who !== 'me') swap(db, who, () => ({}), 1);
+    db.setItem(MEM, JSON.stringify({ journal:'a'.repeat(BUDGET) }));
+    const before = new Map(db.m);
+    assert.throws(() => swap(db, 'next', () => ({}), 2), /budget/);
+    assert.deepEqual(db.m, before);
+  }
   console.log('god-body deeds and budget: ok');
 }
 
@@ -273,6 +328,16 @@ console.log('god-body family and wallet: ok');
     Object.defineProperty(globalThis, 'dispatchEvent', { configurable:true, value:events.dispatchEvent.bind(events) });
     switchTo(A.uuid, A, ctx);
     db.setItem(ctx.contKey, '{ "u": "aaaa", "h": 13.5 }');
+    // Detect damaged records before the save event can overwrite them.
+    for (const [key, value] of [[STORE,'{'], [PH,'[]'], [MEM,'{']]) {
+      const old = db.getItem(key);
+      db.setItem(key, value);
+      const snapshot = new Map(db.m);
+      assert.throws(() => switchTo('me', null, ctx));
+      assert.deepEqual(db.m, snapshot);
+      if (old === null) db.removeItem(key); else db.setItem(key, old);
+    }
+    assert.deepEqual(checkpoints, [null]);
     const before = new Map(db.m);
     events.addEventListener('koop:body-save', event => event.preventDefault(), { once:true });
     assert.throws(() => switchTo('me', null, ctx), /current body/);
@@ -291,6 +356,21 @@ console.log('god-body family and wallet: ok');
     }
     assert.equal(switchTo(A.uuid, A, ctx).same, true);
     assert.equal(checkpoints.length, 4);
+    // A flush handler can also leave an unreadable record after the
+    // initial check. Keep its contents and both resume markers untouched.
+    const amount = db.getItem(QK), partial = '{"won":';
+    events.addEventListener('koop:body-save', () => db.setItem(QK, partial), { once:true });
+    const interrupted = new Map(db.m).set(QK, partial);
+    assert.throws(() => switchTo('me', null, ctx), /Invalid live body/);
+    assert.deepEqual(db.m, interrupted);
+    assert.deepEqual(switches, [A.uuid]);
+    if (amount == null) db.removeItem(QK); else db.setItem(QK, amount);
+    const newer = JSON.stringify({ ...J(db, STORE), revision:42 });
+    events.addEventListener('koop:body-save', () => db.setItem(STORE, newer), { once:true });
+    assert.throws(() => switchTo('me', null, ctx), /changed during save/);
+    assert.equal(db.getItem(STORE),newer);
+    assert.equal(db.getItem(ctx.lifeKey),A.uuid);
+    assert.deepEqual(switches,[A.uuid]);
     switchTo('me', null, ctx);
     assert.deepEqual(switches, [A.uuid, 'me']);
     assert.equal(db.getItem(ctx.lifeKey), null);

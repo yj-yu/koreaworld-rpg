@@ -257,7 +257,7 @@ def bracket(group, x, y, z, side, axis, tiers, *, shared_cap=False, wing=False, 
             buried_top=fitted and tier == 1)
 
 
-def roof_face(group, surface, width, *, double_eave=False, hip=False, fitted=False):
+def roof_face(group, surface, width, *, double_eave=False, hip=False, fitted=False, beam_height=None):
     """Build the roof skin with integral barrel tile relief above a timber soffit."""
     # Only the Jecheon hall uses these fitted profiles. Keep the original
     # soffit sampling, eave chords and rafter heels on other landmarks.
@@ -289,7 +289,7 @@ def roof_face(group, surface, width, *, double_eave=False, hip=False, fitted=Fal
     # On the wing the central half differs from a straight chord by at most
     # 0.83 mm. Retain all stations for the main roof and shared callers.
     samples = [i/4 for i in range(-4, 5) if not fitted or double_eave or abs(i) >= 2]
-    soffit_rows = rows if double_eave else (3 if fitted else 1)
+    soffit_rows = rows if double_eave or beam_height is not None else (3 if fitted else 1)
     step = len(samples)
     soffit = [point(u, row/soffit_rows, -0.15) for row in range(soffit_rows+1) for u in samples]
     panels = [(i, i+step, i+step+1, i+1)
@@ -315,6 +315,8 @@ def roof_face(group, surface, width, *, double_eave=False, hip=False, fitted=Fal
         a = Vector(point(u, inset/depth, -drop))
         b = Vector(point(u, (inset+length)/depth))
         b.z = a.z + rise if rise is not None else (heel if double_eave else 3.93)
+        if beam_height is not None and rise is None:
+            b.z = beam_height
         cross = Vector((0, 0, 1)).cross(b-a).normalized()
         verts = [v + cross*x + Vector((0, 0, z)) for v in (a, b) for x, z in section]
         faces = ring_faces(len(section), 2)

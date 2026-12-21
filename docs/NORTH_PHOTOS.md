@@ -442,3 +442,26 @@ The original map locates the tower in Moranbong Park. OpenStreetMap parts place 
 The photographs by Nicor (2012) and Bjørn Christian Tørrissen (2014), all CC BY-SA 3.0, show the earlier stepped observation drum. The public KCTV still from 17 January 2025 reproduced in the linked NK News report shows the rounded glass envelope after renovation. The widest section is an estimate relative to the platform below it. The game uses original geometry and generated materials.
 
 The view up the shaft by Mlohnen (2006, CC BY-SA 4.0) and the German description of the older tower inform the lower levels. The present foot after renovations could not be verified. Porthole count and spacing, entry orientation, steps, paving, glazing profile and colour, railings, lighting and pedestrian routes are estimates. The roof landing and lit panes are game details and imply no public access.
+
+<a id="sosan-stadium"></a>
+### 서산축구경기장 / Sosan Stadium
+
+- [정면](https://commons.wikimedia.org/?curid=141042405)과 [측면](https://commons.wikimedia.org/?curid=141042410)은 Jan Engelhardt가 2019년 8월 1일 촬영했다(CC BY-SA 4.0). 황토색 본부석 위층의 창 13칸과 비스듬한 받침 14개, 입구의 푸른 유리, 운동장 쪽으로 뻗은 얇은 지붕과 위가 넓은 조명판을 참고했다. 사진의 위치 태그는 경기장 안에 떨어져서 카메라 위치와 치수를 구하는 데 쓰지 않았다.
+- [경기장](https://www.openstreetmap.org/way/1112393994) 안의 [본부석](https://www.openstreetmap.org/way/1112393998), [동쪽 관중석](https://www.openstreetmap.org/way/1112393997), [북문](https://www.openstreetmap.org/way/1112393995), [남문](https://www.openstreetmap.org/way/1112393996), [트랙](https://www.openstreetmap.org/relation/5160830)과 [축구장](https://www.openstreetmap.org/way/1112393993) 윤곽을 구분했다. 네 조명탑은 OSM의 [북서](https://www.openstreetmap.org/node/11030012119), [남서](https://www.openstreetmap.org/node/11030012120), [남동](https://www.openstreetmap.org/node/11030012117), [북동](https://www.openstreetmap.org/node/11261385071) 지점에 세웠다.
+- [2011년 11월 11일 보도 보관본](https://web.archive.org/web/20180227034201/https://nkaggregator.com/2011/11/11/sosan-football-stadium-facelifted/)에서 인조잔디와 대형 전광판 설치, 좌석 교체를 확인했다. 2025년 9월 21일과 2026년 5월 14일 Sentinel-2 L2A 51SYD 자연색 영상에서 본부석 지붕의 적갈색, 동쪽 관중석의 밝은 붉은색, 트랙과 잔디의 경계를 참고했다. 10 m 화소로 좌석 수나 레인을 셀 수 없다.
+- 105 m × 68 m 피치, 8개 레인, 좌석 열과 계단 수, 구조물 높이와 잔디밭 경사, 전광판 위치, 조명 각도와 조경은 게임용 추정이다. 경기 전 장면으로 전광판은 0 대 0이고 축구공과 코너 깃발은 소품이다. 실제 경기나 관중 수를 모의하지 않는다.
+
+The two 2019 views by Jan Engelhardt (CC BY-SA 4.0) show the projecting west roof, thirteen window bays, fourteen sloping piers and widening ranks of lights. Their location tags fall inside the grounds, so the map supplies the geometry. OpenStreetMap separates the two stands, two gates, four masts, track and field. The 2011 report describes the new artificial turf, seats and large electronic display. The September 2025 and May 2026 Sentinel-2 scenes informed the broad colours of the roof, open stand, track and grass.
+
+The 105 m by 68 m layout, eight lanes, seating tiers, stair counts, scoreboard location, heights, grades, planting and lighting are estimates. The game depicts an empty pitch before kick-off. The ball, corner flags and tied score are scenery. All geometry and materials are original.
+
+<a id="hamhung-quarter"></a>
+### 함흥의 살림집 세 곳 / Three Hamhung street scenes
+
+- 마리오 미클리슈(Mario Micklisch)가 2015년 9월 9일 촬영한 [함흥의 교차로](https://commons.wikimedia.org/?curid=48730740)와 [정류장 건너편](https://commons.wikimedia.org/?curid=75726647)을 참고했다. 두 사진은 [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)으로 공개돼 있다. 모퉁이의 여덟 줄 발코니, 세로로 드리운 두 기, 옥상 꽃 장식과 철제 틀, 옆길의 연두색 난간과 붉은 벽을 첫 사진에서 확인했다. ‘사진관’이라는 글씨와 둥근 기둥, 양옆의 연녹색 5층 집과 황토색 4층 집, 길가 자전거는 둘째 사진을 참고했다.
+- 두 사진의 위치 표시는 게임에서 고른 교차로에서 동쪽으로 약 1.5 km 떨어져 있다. [굽은 본채](https://www.openstreetmap.org/way/203416772)와 [옆 날개](https://www.openstreetmap.org/way/203416781), [길 건너 집](https://www.openstreetmap.org/way/169788269), [대로변 집](https://www.openstreetmap.org/way/169788263)의 윤곽과 도로 방향을 보고 배치했다. 사진 속 주소는 확정하지 못했다.
+- Copernicus Sentinel-2B L2A 52TCK의 2025년 8월 14일 영상에서 지붕과 앞마당의 밝기, 녹지의 큰 분포를 살폈다. 10 m 화소로 개별 창과 작은 점포의 색은 판독하기 어렵다. 건물 높이와 가려진 면, 간판 문구, 출입구, 보도와 길가 소품은 추정했다. 기하와 재질은 게임용으로 새로 만들었다.
+
+Mario Micklisch took both reference photos on 9 September 2015 (CC BY 2.0). The corner view shows eight balcony runs, two hanging flags, a rooftop flower frame and a mint gallery against pink walls. The second shows the word “사진관” (photo studio) above round columns, five floors in pale green, four in ochre, and cyclists along the street.
+
+The photographs are tagged about 1.5 km east of the game location. The four OpenStreetMap outlines and the street alignment guided placement. The exact address in the photographs remains uncertain. A 14 August 2025 Sentinel-2B scene informed broad roof tones and greenery. Heights, unseen elevations, the rest of the lettering, doors, paving and street furniture are estimates. All geometry and materials are original.

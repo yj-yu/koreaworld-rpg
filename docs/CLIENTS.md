@@ -165,12 +165,14 @@ Add a new relative import once at its source. `node tools/pc/runtime-index.mjs` 
 
 - 웹에서 기존 여정 코드를 그대로 쓴다. 아래 개발 도구는 별도로 입력받은 인물 저장 사본을 읽는다. 브라우저 전체 저장소, API 키, 실계정 정보는 넣지 않는다. 게임 안의 내보내기 버튼과 온라인 동기화는 후속 작업이다.
 - [신과 몸](GOD-BODY.md)의 `SCOPE`와 몸 목록, 현재 시민 키, 이어하기 기록을 함께 확인한다. 지갑과 임금, 영수증, 연락처와 관계는 몸을 따라간다. 경험치, 둘러본 장소, 휴대폰의 사진과 배경은 대상에 남는다. 웹의 정산과 몸 전환 규칙을 그대로 호출해 양방향 검사를 한다. 미완료 거래와 서버 상태는 다루지 않는다.
+- 월별 지출 합계가 현재 몸이나 보관한 몸에 있으면 버전 2로 내보낸다. 합계가 없는 사본은 버전 1과 기존 revision을 유지한다. 월별 기록이 있는 대상에 버전 1을 덮어쓸 수 없다.
 - 웹 모듈이 저장을 마친 뒤 같은 시점의 원문 문자열 사본을 준비한다. 테스트의 `sampleStorage`는 명시적으로 건넨 저장소에서 등록한 키만 읽는다. 파일에는 메시지와 위치가 들어갈 수 있다. 암호화하지 않으므로 개인 기록은 로컬에만 보관한다. 출력은 새 파일에 저장한다.
 - `check`는 형식, 버전과 무결성을 확인하고 데이터 내용은 출력하지 않는다. `location`은 이어하기 좌표의 웹 링크만 출력한다. 번동 안이면 검증판에 붙여넣을 수 있다. 자동으로 열거나 실제 저장을 변경하지 않는다.
 
 **English**
 
 - This developer adapter stages an explicit, offline copy of body records. The in-game journey code stays separate. A production export button, server state, open transactions and online synchronization are future work.
+- A monthly spending total in the active records or any stored body selects version 2. Copies without monthly totals retain version 1 and their existing revision. Staging refuses to replace a version 2 destination with a version 1 copy.
 - Read only a complete, flushed snapshot of the registered keys. `sampleStorage` takes an explicit storage object in tests. Never supply an entire browser profile, credentials or unrelated data. The plain files can contain conversations and coordinates. Keep them private and write to new paths.
 - The web [body contract](GOD-BODY.md) determines ownership. Actor, balance, wage advances, receipts, messages and relationships follow the body. Existing experience, visited places, pictures and device settings remain at the destination. The tool refuses newer schemas, mismatched actor IDs, incompatible scopes and divergent saves.
 - `check` prints only metadata. `location` prints only a continuation link. Paste a location within the central tile into the preview. The tool never opens it or writes to real browser storage.

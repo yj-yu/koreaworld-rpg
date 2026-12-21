@@ -2,6 +2,7 @@
 // 사용: node tests/perf-budget.mjs
 import assert from 'node:assert/strict';
 import { TOTAL_JS_GUARD_KB } from '../scripts/lib/js-budget.mjs';
+import { publicScriptsIn } from './helpers/public-scripts.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -272,8 +273,7 @@ console.log(
 );
 
 // Inventory only. Most public scripts are fetched on demand, not on every boot.
-const publicScripts = fs.readdirSync(DIST, { recursive: true })
-  .filter(f => f.endsWith('.js') && !f.startsWith('assets' + path.sep));
+const publicScripts = publicScriptsIn(DIST);
 const publicGzip = publicScripts.reduce((sum, f) => sum + zlib.gzipSync(fs.readFileSync(path.join(DIST, f))).length, 0);
 console.log(`[INFO] Public JS gzip ${(publicGzip / 1024).toFixed(1)} KiB across ${publicScripts.length} files outside dist/assets`);
 

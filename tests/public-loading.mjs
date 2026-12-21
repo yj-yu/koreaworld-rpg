@@ -1,7 +1,9 @@
 // Run after npm run build. Check the actual files served to the browser.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { parseSync } from 'vite';
+import { publicScriptsIn } from './helpers/public-scripts.mjs';
 import { propBounds } from '../scripts/prop-bounds.mjs';
 import { regionalLayers, regionalPreload } from '../src/regional-props.js';
 
@@ -29,13 +31,18 @@ assert.deepEqual(starts.slice(3), ['trees', 'parks', 'Suncheon'], 'direct region
 for (const name of Object.keys(propBounds)) assert.ok(regionalLayers.has(name), name);
 
 const read = file => fs.readFileSync(file, 'utf8');
-for (const f of regionalLayers) assert.ok(fs.existsSync('dist/props/' + f), f);
+const scripts = publicScriptsIn('dist');
+assert.ok(scripts.every(f => f.endsWith('.js') && !f.startsWith('assets' + path.sep)));
+for (const f of regionalLayers) {
+  assert.ok(fs.existsSync('dist/props/' + f), f);
+  assert.ok(scripts.includes(path.join('props', f)), 'missing from the inventory: ' + f);
+}
 const signature = module => module.staticExports.flatMap(s => s.entries.map(e =>
   [e.exportName.kind, e.exportName.name, e.moduleRequest?.value, e.importName.name].join('|')
 )).sort();
 let modules = 0;
-for (const file of fs.readdirSync('dist', { recursive: true })) {
-  if (!file.endsWith('.js') || file.startsWith('assets/') || !fs.existsSync('public/' + file)) continue;
+for (const file of scripts) {
+  if (!fs.existsSync('public/' + file)) continue;
   const source = read('public/' + file), output = read('dist/' + file);
   if (source === output) continue;
   const input = parseSync(file, source), built = parseSync(file, output);

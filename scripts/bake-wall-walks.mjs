@@ -90,6 +90,16 @@ export async function bake() {
         segs.push([pt(-L / 2, ends[0]), pt(L / 2, ends[1])]);
       }
     }
+    // The tower replaces the short loop along the outside of the old
+    // bastion. Follow its sloping inner landing between the two wall ends.
+    const tower = 'suwon-seobuk-gongsimdon', a = anchors.get(tower);
+    if (wid === 'hwaseong' && a) {
+      const ry = meta.find(m => m.id === tower).ry, c = Math.cos(ry), s = Math.sin(ry);
+      const path = [[6.82,3.91],[4.7,4.64],[1.28,5.08],[-.04,5.95]].map(([u,v]) => [
+        (a.lon-O.lon)*O.kx + u*c + v*s, (O.lat-a.lat)*O.kz - u*s + v*c, dem[tower]+5.24+.065*(3.4-u)
+      ]);
+      for (let j = 1; j < path.length; j++) segs.push([path[j-1],path[j]]);
+    }
     // join end to end
     const used = new Array(segs.length).fill(false), lines = [];
     const grow = (ln, atEnd) => {

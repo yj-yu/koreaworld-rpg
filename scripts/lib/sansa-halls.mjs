@@ -312,9 +312,9 @@ export function seatedAltar({box,disc,oval,bar,F,H,green}){
     for(let i=0;i<4;i++)box(0,H-.49+i*.123,-1.35,2.1+i*.34,.12,1.59+i*.23,[gold,red,green,gold][i]);
 }
 
-export function templeRoof({b,bar,tile,small,X,Z,H,E,green,oak,rafters},axisZ,half,depth,peak,branch=false,cz=0){
+export function templeRoof({b,bar,tile,small,X,Z,H,E,green,oak,rafters,hipWidth=2.91},axisZ,half,depth,peak,branch=false,cz=0){
     const map=(u,y,v)=>axisZ?[v,y,u+cz]:[u,y,v+(branch?-2.82:0)+cz];
-    const start=branch?0:-half,hip=small?0:2.91;
+    const start=branch?0:-half,hip=small?0:hipWidth;
     const lift=(u,t)=>E+.76*(Math.abs(u)/half)**5+(peak-E-.47*(Math.abs(u)/half)**5)*(1-t)**1.53;
     const eave=(u,v)=>map(u,lift(u,Math.abs(v)/depth),v);
     const drop=([x,y,z],h)=>[x,y-h,z];

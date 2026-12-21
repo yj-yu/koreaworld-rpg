@@ -39,9 +39,9 @@ jobs:
         id: common
         with:
           mode: full
-      - name: Check every feature with representative locations
+      - name: Check nightly simulations and remaining features
         if: github.event_name == 'schedule' || inputs.mode == 'nightly'
-        run: npm run ci:nightly -- --hosted
+        run: npm run ci:nightly -- --hosted verify
       - name: Check all locations and full simulations
         if: inputs.mode == 'full' || inputs.mode == 'diagnostic'
         run: npm run ci:full -- --hosted
@@ -70,6 +70,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
+        id: build
       - name: Set up Playwright
         run: |
           python3 -m venv "$RUNNER_TEMP/pw-venv"
@@ -90,3 +91,8 @@ jobs:
       - name: Long flight stress test
         if: inputs.mode == 'flight-stress' || (inputs.mode == 'full' && steps.scenes.outcome == 'success')
         run: npm run perf -- --flight-stress
+      - name: Check isolated regional and transport simulations
+        if: >-
+          !cancelled() && steps.build.outcome == 'success' &&
+          (github.event_name == 'schedule' || inputs.mode == 'nightly')
+        run: npm run ci:nightly -- --hosted browser

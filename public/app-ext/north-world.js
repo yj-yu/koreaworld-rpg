@@ -745,6 +745,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     ophthalmic:{file:'north-ophthalmic.js',plain:{},panel:{}},
     maternity:{file:'north-maternity.js',plain:{},panel:{}},
     chongchuncourts:{file:'north-chongchun-courts.js',plain:{},panel:{}},
+    sosanstadium:{file:'north-sosan-stadium.js',plain:{},panel:{}},
+    hamhungquarter:{file:'north-hamhung-quarter.js',plain:{},panel:{}},
     chongchun:{file:'north-chongchun.js',plain:{},panel:{}},
     farmhomes:{file:'north-farmhomes.js',plain:{},panel:{}},
     changjon:{file:'north-changjon.js',plain:{},panel:{}},

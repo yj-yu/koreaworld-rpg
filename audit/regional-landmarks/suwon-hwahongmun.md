@@ -66,3 +66,15 @@ Keep the Bonjeoksa first-roof drip groove queued for the next revision. Consult 
 ## 한국어 요약
 
 2022년 9월 상류 쪽 사진을 바탕으로 수원 화홍문 창짝을 네 기둥 앞에 접어 둔 형태로 수정했다. 창짝 높이 1.91 m와 묶음 너비 0.72 m는 사진을 바탕으로 한 추정치다. 블렌더에서 GLB를 다시 불러와 창짝의 앞면, 접힌 가장자리와 세 칸의 열린 부분을 확인했다. 전체 렌더와 일곱 홍예 검사도 통과했다. 교량 중심, 하상 높이와 실제 방위를 확인할 때까지 배치를 보류한다. 다음 수정 대상으로 태백 본적사지 삼층석탑의 물끊기 홈을 기록했다. 실측 도면이나 모서리까지 보이는 사진이 필요하다.
+
+## Installed crossing
+
+![Hwahongmun in daylight and at night](hwahongmun-installed.jpg)
+
+The earlier measurements above describe the standalone Blender model. The game now places the crossing at 127.0176068 E, 37.2875095 N, near the centre of building 6,61 in the regional map. This leaves the north edge by the existing wall. The GLB includes the approach stairs, bank masonry and a short illustrated stretch of Suwoncheon. The 1.10 m pier offset, bank levels, lighting, ripples and low weir are estimates. The water is static. The collision envelope supports crossing on foot along the southern edge. It does not provide a swimming route under the seven vaults.
+
+The stored Korean road address centreline in the regional pack cut through the piers. The 2026-12-13 NGII HD map extract returned no A1, A2 or A4 features within 115 m. The replacement retains the through road endpoints and fits the middle span to the west bank, estimated by visually checking [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/101771/223563). No imagery is embedded. Road access, turn geometry, width and the pedestrian approach are game estimates. Only road cells 6,61 and 7,61 change. The road builder calls `fitHwahongmun` after fitting the regional junctions.
+
+Run `blender -b -t 2 --factory-startup --disable-autoexec --python-exit-code 1 -P scripts/blender/gen_hero_suwon_hwahongmun.py` from the repository root. The finishing step packs the original structure, stone steps and estimated light ramps into a single draw call. It restores the registered credit. The final mesh contains 29,318 triangles. The roof now supplies its own rafter elevation to prevent the heel from dropping across a shutter opening.
+
+`node tests/hwahongmun.mjs` checks the installed GLB from both sides, the openings above the railings, the road widths and the walking surface at each riser. It drives the game walking controller both ways at walking and running speed over interpolated terrain samples. The comparison views use the game renderer, the adjacent fortress wall and a plain ground plane.

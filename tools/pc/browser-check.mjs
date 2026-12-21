@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 import { runtimeFiles } from './runtime-index.mjs';
 import { captureLife, stageLife, ACTIVE, RESUME, QUEST } from './life-state.mjs';
 import { swap } from '../../public/god/body.js';
-import { recentSpend } from '../../public/lib/spend-log.js';
+import { recentSpend, monthSpend } from '../../public/lib/spend-log.js';
 import { paidIv } from '../../public/npc/life-pay.js';
 import { throwStone } from './stone.mjs';
 import { snapshot, importJourney, exportJourney, simulateDay } from './bridge.mjs';
@@ -187,11 +187,14 @@ try {
   assert.equal(JSON.parse(pc.getItem(QUEST)).won, first.value);
   assert.deepEqual(paidIv('work-1', pc), [[8, 9]]);
   assert.deepEqual(recentSpend(3, pc), [[sample.utcMs, '☕', '시험 상점', 2500]]);
+  assert.deepEqual(monthSpend(sample.utcMs,pc).by,{ '☕':2500 });
   assert.equal(JSON.stringify(records).includes('browser-only'), false);
   swap(pc, 'me', null, sample.utcMs + 30000);
   pc.removeItem(ACTIVE);
   pc.removeItem(RESUME);
+  assert.equal(monthSpend(sample.utcMs,pc).n,0);
   const second = await captureLife(records);
+  assert.equal(second.version,2);
   const returned = await page.evaluate(async ({ incoming, expected }) => {
     const { sampleStorage, stageLife } = await import('/tools/pc/life-state.mjs');
     const next = await stageLife(incoming, sampleStorage(localStorage), expected);

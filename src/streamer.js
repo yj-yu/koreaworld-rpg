@@ -910,13 +910,29 @@ export class ChunkCollider {
     this.quads = quadsOf; this.byChunk = new Map(); this._n = new Map();
     this._overhang = new Map(); this._cells = new Map();
     this._p = new Map(); this._g = new Map(); this._pg = new Map(); this._wq = []; this._c = []; this._lastRoad = {}; this._rh = {};
-    this._l = []; this._bg = new WeakMap(); this._h = { nx: 0, nz: 0, b: null }; this.extra = []; this.propObstacles = null; this.lastRoof = null;
+    this._blocks = []; this._blockKey = NaN;
+    this._bg = new WeakMap(); this._h = { nx: 0, nz: 0, b: null }; this.extra = []; this.propObstacles = null; this.lastRoof = null;
   }
   _nk(k) { const c = k.indexOf(','); return cKey(+k.slice(0, c), +k.slice(c + 1)); }
   setChunk(key, list, bounds) {
+    this._blocks.length = 0; this._blockKey = NaN;
     const nk = this._nk(key);
     if (list?.length >= 48) this._bg.set(list, bounds || chunkBounds(list, false).next().value);
     if (list?.length) { this.byChunk.set(key, list); this._n.set(nk, list); } else { this.byChunk.delete(key); this._n.delete(nk); }
+  }
+  // Keep the original n3 order for tied roofs and collision response.
+  // Cache the owner lists only. The query point and their contents can
+  // change on every call, even when the pedestrian has not changed tile.
+  _buildingLists(tx, tz) {
+    const key = cKey(tx, tz), out = this._blocks;
+    if (this._blockKey === key) return out;
+    out.length = 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const list = this._n.get(cKey(tx + dx, tz + dz));
+      if (list) out.push(list);
+    }
+    this._blockKey = key;
+    return out;
   }
   setRoad(key, pk, roads, prepared) {
     this._lastRoad.ck = NaN;
@@ -1145,7 +1161,15 @@ export class ChunkCollider {
     } else if (G.n !== list.length) {
       // Only appended since the grid was built (landmark outlines, zones and street props arrive this way into the 11k extra list):
       // add the new boxes after the old ones, the same buckets in the same order as a rebuild
-      if (G.m) for (let q = G.n; q < list.length; q++) bcPut(G.m, list[q]);
+      // The tile bounds must grow even before the first bucket lookup.
+      for (let q = G.n; q < list.length; q++) {
+        const b = list[q];
+        if (G.x0 !== undefined) {
+          G.x0 = Mn(G.x0, b.x0); G.x1 = Mx(G.x1, b.x1);
+          G.z0 = Mn(G.z0, b.z0); G.z1 = Mx(G.z1, b.z1);
+        }
+        if (G.m) bcPut(G.m, b);
+      }
       G.n = list.length; G.l = list[list.length - 1];
     }
     if (G.x0 !== undefined && (p.x < G.x0 - r || p.x > G.x1 + r || p.z < G.z0 - r || p.z > G.z1 + r)) return NOB;
@@ -1155,20 +1179,21 @@ export class ChunkCollider {
     }
     return G.m.get(bcK(Mf(p.x / 32), Mf(p.z / 32))) || NOB;
   }
+  // Keep extras first and optional street fixtures second without
+  // copying all the building lists into a temporary array per probe.
+  _contactList(i, props, buildings) {
+    if (i === 0) return this.extra;
+    if (props && i === 1) return props;
+    return buildings[i - (props ? 2 : 1)];
+  }
   push(p, r, y = -Infinity) {
-    let hit = null; const tx = Mf(p.x / CHUNK_SIZE), tz = Mf(p.z / CHUNK_SIZE), lists = this._l, gOnly = y === -Infinity;
+    let hit = null; const tx = Mf(p.x / CHUNK_SIZE), tz = Mf(p.z / CHUNK_SIZE), gOnly = y === -Infinity;
     // 지하의 차체를 지상 건물 평면으로 밀지 않는다. 실제 노면의 벽과 높이가 지정된 구조물은 계속 검사한다.
     const underground = !gOnly && this.onTunnelFloor?.(p.x, p.z, y);
-    lists.push(this.extra); if (this.propObstacles) lists.push(this.propObstacles);
-    const k0 = lists.length;
-    n3((dx, dz) => {
-      const nk = cKey(tx + dx, tz + dz);
-      const l = this._n.get(nk);
-      if (l) lists.push(l);
-    });
+    const lists = this._buildingLists(tx, tz), props = this.propObstacles, k0 = props ? 2 : 1;
     for (let it = 0; it < 3; it++) {
       let moved = false;
-      for (let li = 0; li < lists.length; li++) for (const b0 of this._bc(lists[li], p, r)) {
+      for (let li = 0; li < lists.length + k0; li++) for (const b0 of this._bc(this._contactList(li, props, lists), p, r)) {
         // 지붕 소품을 제외하는 보행 검사도 같은 격자를 공유한다.
         if (gOnly && li >= k0 && b0.bx !== undefined) continue;
         if (b0.hydrant && (p === this.impactCar || this.hydrantsDown?.has(b0.hydrant))) continue;
@@ -1203,23 +1228,16 @@ export class ChunkCollider {
       }
       if (!moved) break;
     }
-    lists.length = 0; this._h.b = hit ? hit.b : null; return hit;
+    this._h.b = hit ? hit.b : null; return hit;
   }
   // 소품을 다시 놓을 때는 상자 객체도 바뀐다. 위 32m 격자의 8m 여유까지 포함한다.
   nearbyProps(p) { return this._bc(this.propObstacles || NOB,p,1); }
   // 땅 높이 막힘 검사(소품 자리 고르기): push(p, r)가 무언가를 밀었을지만 답한다. 첫 겹침에서 바로 끝내고 p를 옮기지 않는다
   // (push는 첫 바퀴에서 겹침이 없으면 끝나고, 있으면 그 자리에서 hit이 정해지므로 답이 같다. 버스 정류장,가로등 배치 시간의 대부분이었다)
   hits(p, r, props = this.propObstacles) {
-    const tx = Mf(p.x / CHUNK_SIZE), tz = Mf(p.z / CHUNK_SIZE), lists = this._l;
-    lists.push(this.extra); if (props) lists.push(props);
-    const k0 = lists.length;
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { // n3과 같은 순서, 호출마다 클로저를 만들지 않게
-      const nk = cKey(tx + dx, tz + dz);
-      const l = this._n.get(nk);
-      if (l) lists.push(l);
-    }
+    const lists = this._buildingLists(Mf(p.x / CHUNK_SIZE), Mf(p.z / CHUNK_SIZE)), k0 = props ? 2 : 1;
     let hit = false;
-    out: for (let li = 0; li < lists.length; li++) for (const b0 of this._bc(lists[li], p, r)) {
+    out: for (let li = 0; li < lists.length + k0; li++) for (const b0 of this._bc(this._contactList(li, props, lists), p, r)) {
       if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || !li && b0.low != null || b0.ledge || b0.bx !== undefined && (li >= k0 || (b0.rt ?? b0.top - 3) > -Infinity)) continue;
       for (const b of quadsOf(b0)) {
         const P = b.pts, n = P.length / 2;
@@ -1229,18 +1247,18 @@ export class ChunkCollider {
         if (Msq(best) < r) { hit = true; break out; }
       }
     }
-    lists.length = 0; return hit;
+    return hit;
   }
   roofAt(x, z, y, step = .6) {
     const tx = Mf(x / CHUNK_SIZE), tz = Mf(z / CHUNK_SIZE), q0 = { x, z }; let best = -Infinity; this.lastRoof = null;
-    n3((dx, dz) => {
-      for (const b of this._bc(this._n.get(cKey(tx + dx, tz + dz)) || NOB, q0, 0)) {
+    for (const list of this._buildingLists(tx, tz)) {
+      for (const b of this._bc(list, q0, 0)) {
         if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || b.ledge && (y === Infinity || y + step < b.lb)) continue;
         const top = b.ledge ? Mn(b.top, b.lb + Mf((y + step - b.lb) / b.ledge) * b.ledge) : slopeTop(b, x, z);
         if (top > y + step || top <= best || b.in && y < Infinity) continue;
         for (const q of quadsOf(b)) if (pointInPoly(x, z, q.pts)) { best = top; this.lastRoof = q; break; }
       }
-    });
+    }
     // Only authored flat tiers are landable. Decorative landmark hitboxes
     // can enclose spires, open courtyards or sloping roofs.
     for (const b of this._bc(this.extra, q0, 0)) {

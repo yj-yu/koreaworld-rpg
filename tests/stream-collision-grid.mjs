@@ -38,6 +38,66 @@ collider.setChunk('0,0', null);
 assert.equal(collider.roofAt(near.x, near.z, Infinity), -Infinity);
 console.log('[PASS] Shared collision grid with cross-chunk overhangs, radius and eviction');
 
+// A neighbouring building can arrive after the first contact with a
+// dense tile. Extend its bounds both before and after materialising the grid.
+for (const warm of [false,true]) {
+  const c=new ChunkCollider(), rows=Array.from({length:64},(_,i)=>box(20+i,3));
+  c.setChunk('0,0',rows);
+  if (warm) assert.equal(c.roofAt(22,11,Infinity),3);
+  const hit={x:503,z:12};
+  assert.equal(c.hits(hit,.35),false);
+  const outside=box(501,21);
+  rows.push(outside);
+  assert.equal(c.roofAt(hit.x,hit.z,Infinity),21);
+  assert.equal(c.lastRoof,outside);
+  assert.equal(c.hits(hit,.35),true);
+  assert.equal(c.hits({x:500.8,z:12},.35),true);
+  assert.equal(c.push({...hit},.35).b,outside);
+  rows.push(box(-6,9));
+  assert.equal(c.roofAt(-4,12,Infinity),9);
+  rows.length=64;
+  assert.equal(c.roofAt(-4,12,Infinity),-Infinity);
+  assert.equal(c.hits(hit,.35),false);
+  c.setChunk('0,0',null);
+  assert.equal(c.roofAt(22,11,Infinity),-Infinity);
+}
+
+// Repeated animation ticks share only the neighbouring chunk lookup.
+// Include a tie across x=0, negative tiles, a live height change and
+// replacement of one neighbour while the observer stays in place.
+{
+  const c=new ChunkCollider(), p={x:-.2,z:12};
+  const west=box(-2,10), east=box(-1,10);
+  c.setChunk('0,0',[east]);
+  c.setChunk('-1,0',[west]);
+  let reads=0;
+  const get=c._n.get.bind(c._n);
+  c._n.get=k=>{ reads++; return get(k); };
+  assert.equal(c.roofAt(p.x,p.z,Infinity),10);
+  assert.equal(c.lastRoof,west);
+  assert.equal(reads,9);
+  for (let i=0;i<10;i++) {
+    assert.equal(c.hits(p,.4),true);
+    assert.ok(c.push({...p},.4));
+    east.top=12+i;
+    assert.equal(c.roofAt(p.x,p.z,Infinity),east.top);
+    assert.equal(c.lastRoof,east);
+  }
+  assert.equal(reads,9);
+  c.setChunk('0,0',[box(7,25)]);
+  assert.equal(c.roofAt(p.x,p.z,Infinity),10);
+  assert.equal(c.lastRoof,west);
+  assert.equal(reads,18);
+  assert.equal(c.roofAt(.2,p.z,Infinity),10);
+  assert.equal(reads,27);
+  c.setChunk('-1,0',null);
+  assert.equal(c.hits(p,.4),false);
+  const fixture=box(-1,1);
+  assert.equal(c.hits(p,.4,[fixture]),true);
+  assert.equal(c.hits(p,.4),false);
+}
+console.log('[PASS] Reused owner lists, late arrivals, tied roofs and neighbour replacement');
+
 // A 24 m leg straddles a cell edge. Obstacles along either 1.5 m detour
 // must give the same answer as a full query, including the body radius.
 const props = new ChunkCollider(), L=23.99;
