@@ -1293,15 +1293,33 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     // first. Keep keyboard focus on the same journey even if stops reorder.
     const transit = cur === 'sub' || cur === 'bus';
     if (transit && !force && view.querySelector('button:active')) return;
-    const key = transit && view.contains(D.activeElement) && D.activeElement.dataset?.phKey;
+    const button = transit && view.contains(D.activeElement) ? D.activeElement : null;
+    const key = button?.dataset.phKey;
     const area = cur ? '.ph-c' : '.ph-g';
     const y = view.querySelector(area)?.scrollTop || 0;
-    render();
-    const c = view.querySelector(area); if (c) c.scrollTop = y;
-    if (key) {
-      const next = [...view.querySelectorAll('button[data-ph-key]')].find(b => b.dataset.phKey === key);
-      next?.focus({ preventScroll: true });
+    // Keep the actual directions button connected across the rebuild. A
+    // replacement loses held keys and announces focus again every second.
+    if (key) scr.moveBefore?.(button, null);
+    try {
+      render();
+      if (key) {
+        const next = [...view.querySelectorAll('button[data-ph-key]')].find(b => b.dataset.phKey === key);
+        if (next) {
+          button.dataset.k = next.dataset.k; // render rebuilt the action list
+          if (button.parentNode === scr) {
+            next.parentNode.moveBefore(button, next);
+            next.remove();
+          } else {
+            next.replaceWith(button);
+            button.focus({ preventScroll: true });
+          }
+        }
+      }
+    } finally {
+      // Never keep a route that disappeared when the player moved.
+      if (key && button.parentNode === scr) button.remove();
     }
+    const c = view.querySelector(area); if (c) c.scrollTop = y;
   }
   const go = id => {
     if (unavailable(id) || (id && !APPS[id])) return;

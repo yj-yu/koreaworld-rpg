@@ -32,6 +32,8 @@ try {
       s.z = (origin.lat - s.lat) * origin.kz;
     }
     const { x, z } = stations.find(s => s.id === 'seoul-stn');
+    const cityHall = stations.find(s => s.id === 'city-hall');
+    window.moveToCityHall = () => Object.assign(window.__game.st.pos, { x: cityHall.x, z: cityHall.z });
     window.__god = { s: { gift: true } }; // Already received the one-time phone credit.
     const state = { won: 20000 };
     const record = window.record = { state, ridden: [], plans: [], debits: [] };
@@ -82,8 +84,16 @@ try {
   // endpoints through a keyboard pause and a press that crosses a refresh.
   await reopen();
   await plan.focus();
+  const focused = await plan.evaluateHandle(button => {
+    const state = { button, blurred: false };
+    button.addEventListener('blur', () => { state.blurred = true; }, { once: true });
+    return state;
+  });
   await page.clock.runFor(1100);
   assert.ok(await plan.evaluate(el => el === document.activeElement), 'directions lost focus on refresh');
+  assert.ok(await focused.evaluate(({ button, blurred }) =>
+    button === document.activeElement && (!button.moveBefore || !blurred)), 'directions button was replaced or blurred');
+  await focused.dispose();
   await page.keyboard.press('Enter');
   await reopen();
   await plan.hover();
@@ -116,6 +126,16 @@ try {
     assert.deepEqual(result.kp.trips.map(([paid]) => paid), result.debits.map(d => -d));
     assert.equal(result.kp.won, 1550 * charges);
   }
+  // A different origin must retire the focused action, even with the same destination.
+  await reopen();
+  await plan.focus();
+  const previous = await plan.evaluateHandle(button => button);
+  await page.evaluate(() => window.moveToCityHall());
+  await page.clock.runFor(1100);
+  assert.ok(await previous.evaluate(button => !button.isConnected), 'old directions button survived an origin change');
+  await previous.dispose();
+  await plan.tap();
+  assert.deepEqual((await snapshot()).plans.at(-1), { from: 'city-hall', to: 'ov-113' });
   assert.deepEqual(errors, []);
   console.log('[PASS] phone route preview, station list, map, transfer, K-pass and insufficient funds');
 } finally { await browser.close(); }
