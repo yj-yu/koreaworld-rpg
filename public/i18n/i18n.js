@@ -15,7 +15,7 @@
   const orig = new Map(); // Text node -> Korean source
   const outs = new WeakMap(); // Text node -> what we wrote
   const attrOrig = new Map(); // Element -> { attr: Korean source }
-  let obs = null, on = false, dictP = null, adds = 0;
+  let obs = null, on = false, pending = false, dictP = null, adds = 0;
   const sq = s => String(s ?? '').replace(/\s+/g, ' ').trim();
   const NUM = /^\s*[\d,.%+\-\u2212]*\s*$/;
   const NUMU = '시분초세년월일명개회위곳층번주배원건대쌍km'; // a slot right before one of these is a number
@@ -566,17 +566,22 @@
   }
   async function enable() {
     if (on) return;
+    // Live boards can refresh during the first fetch. Keep them in Korean
+    // until the dictionary is ready so a fallback never enters the cache.
+    pending = true;
+    try { await load(); }
+    catch (e) { pending = false; document.documentElement.lang = 'ko'; throw e; }
+    if (!pending) return;
+    pending = false;
     on = true;
     document.documentElement.lang = 'en';
-    try { await load(); }
-    catch (e) { on = false; document.documentElement.lang = 'ko'; throw e; }
-    if (!on) return;
     walk(document.documentElement);
     obs ||= new MutationObserver(onMut);
     obs.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   }
   function disable() {
-    if (!on) return;
+    if (!on && !pending) return;
+    pending = false;
     on = false;
     document.documentElement.lang = 'ko';
     if (obs) { obs.takeRecords(); obs.disconnect(); }

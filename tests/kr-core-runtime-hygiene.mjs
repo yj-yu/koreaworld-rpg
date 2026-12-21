@@ -80,8 +80,18 @@ await test('i18n.js guards non-string inputs, recovers from failed fetch, preser
   assert.equal(i18n.on, false);
   assert.equal(docEl.lang, 'ko');
 
-  // Second enable succeeds
-  await i18n.enable();
+  // Cancel while loading. A late response cannot switch the UI back to
+  // English or cache an incomplete translation for the next attempt.
+  const loading = i18n.enable();
+  assert.equal(i18n.on, false);
+  assert.equal(i18n.tr('설정'), '설정');
+  i18n.disable();
+  await loading;
+  assert.equal(docEl.lang, 'ko');
+  assert.equal(i18n.on, false);
+
+  await Promise.all([i18n.enable(), i18n.enable()]);
+  assert.equal(fetchCount, 2);
   assert.equal(i18n.on, true);
   assert.equal(docEl.lang, 'en');
   assert.equal(i18n.tr('설정'), 'Settings');

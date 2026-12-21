@@ -85,7 +85,18 @@ try {
   };
   // The English timetable is translated after each refresh. The browser
   // must not also anchor the translated rows after we restore scrollTop.
+  // Hold the dictionary across a live update. A premature translation used
+  // to cache a romanization of the boarding message for the rest of the game.
+  const boarding = page.locator('#ph .ph-c').getByText('승차 가능', { exact: true }).first();
+  await boarding.waitFor();
+  let readable;
+  await page.route('**/i18n/en.json', async route => {
+    await page.clock.runFor(1100);
+    readable = await boarding.isVisible();
+    await route.fallback();
+  }, { times: 1 });
   await page.evaluate(async () => { await import('/i18n/i18n.js'); await window.__i18n.enable(); });
+  assert.equal(readable, true, 'the platform keeps its Korean message until the dictionary arrives');
   const board = page.locator('#ph .ph-c');
   const departures = board.locator('.card').first();
   const english = page.getByRole('button', { name: 'Transit directions', exact: true }).first();
