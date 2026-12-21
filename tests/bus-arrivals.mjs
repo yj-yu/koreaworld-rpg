@@ -92,7 +92,7 @@ assert.equal(platform.queue, 7);
 assert.equal(platform.exits, 2);
 assert.equal(local.platform(-2, 4, 0, 1, 540).queue, 0);
 assert.equal(local.platform(-2, 4, 0, 1, 60).queue, 0);
-const opt = { seoul: 1, bus: local };
+const opt = { seoul: 1, bus: local, sido: () => assert.fail('do not rescale measured Seoul demand') };
 const riders = createBusRiders(opt), wait = createShelterWait(riders, opt);
 riders.env = { h: 8 };
 const crowd = Array.from({length: 10}, (_, i) => ({ x:-3, z:4+i, hs0:i, npc:{uuid:'q'+i} }));
@@ -117,6 +117,19 @@ assert.equal(wait.stats.boarded, 1);
 assert.equal(chosen._waitNo, null);
 frame(84, [], 22);
 assert.deepEqual(wait.waiting, [0], 'waiting ends when service closes');
+
+// Hold the stop, time and available pedestrians fixed. Only regional queues
+// should follow the local share of bus commuters, even with Seoul data loaded.
+function regionalQueue(sido) {
+  const options = { bus: local, sido: () => sido };
+  const shelter = createShelterWait(createBusRiders(options), options);
+  const stop = [{ x: 6, z: 0, tx: 0, tz: 1 }];
+  const people = Array.from({ length: 8 }, (_, i) => ({ x: 5, z: i, hs0: i }));
+  for (let t = 0; t < 60; t++) shelter.frame(1, t, 8, stop, [], people, ctx);
+  return shelter.waiting[0];
+}
+const average = regionalQueue(null);
+assert.ok(regionalQueue('전남') < average && average < regionalQueue('부산'));
 
 // Exercise every published route at opening, at midnight and after the
 // service boundary. Missing data must never look like a midnight departure.
