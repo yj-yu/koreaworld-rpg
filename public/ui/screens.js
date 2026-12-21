@@ -296,6 +296,10 @@ export function screens(game, ic) {
   const pos = () => game.st.mode === 'drive' ? game.st.car.pos : game.st.pos;
   let zoom = 1, anchor, panned, lastLeft, lastTop;
   function centerMap(step = 0) {
+    if (game.map.regional) {
+      if (step) game.map.zoomRegion(step);
+      return;
+    }
     const canvas = $('bigc'), view = canvas.parentElement;
     const w = view.clientWidth, h = view.clientHeight;
     if (!w || !h) return;
@@ -314,8 +318,8 @@ export function screens(game, ic) {
       anchor = [(view.scrollLeft + w / 2 - canvas.offsetLeft) / canvas.clientWidth,
         (view.scrollTop + midY - canvas.offsetTop) / canvas.clientHeight];
     }
-    zoom = step ? Math.max(.25, Math.min(4, zoom * 1.4 ** step)) : 1;
-    const scale = Math.max(w / canvas.width, h / canvas.height, .9) * zoom;
+    zoom = step ? Math.max(.25, Math.min(4, zoom * 1.4 ** step)) : game.map.scope === 'seoul' ? 2 : 1;
+    const scale = Math.max(w / canvas.width, h / canvas.height, .9 * 1520 / canvas.width) * zoom;
     canvas.style.width = Math.round(scale * canvas.width) + 'px';
     const offset = (point, size, viewport, center) => {
       const range = size - viewport;
@@ -331,6 +335,7 @@ export function screens(game, ic) {
   function markPlace(x,z) {
     if (!game.map.bigOpen) return;
     const canvas = $('bigc'), view = canvas.parentElement;
+    if (game.map.regional) game.map.centerRegion(x,z);
     const [px,pz] = game.map.mapPoint(x,z);
     const marker = document.createElement('span');
     marker.className = 'place-marker';
@@ -373,7 +378,7 @@ export function screens(game, ic) {
       // Dismiss the open list with one tap without also travelling through it.
       moved = !results.hidden;
       show(false);
-      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      if (game.map.regional || e.pointerType !== 'mouse' || e.button !== 0) return;
       start = { x:e.clientX, y:e.clientY, left:view.scrollLeft, top:view.scrollTop };
       canvas.setPointerCapture(e.pointerId);
     });

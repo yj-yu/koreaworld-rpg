@@ -5,6 +5,7 @@ import { readFileSync,readdirSync,mkdirSync,writeFileSync } from 'node:fs';
 import { join,posix,resolve } from 'node:path';
 import { moduleRequests,runtimeFiles } from './runtime-index.mjs';
 import { gamePath } from './source-trace.mjs';
+import { assets,assetPath } from './asset-index.mjs';
 import { storageIndex } from './storage-index.mjs';
 import { pathToFileURL } from 'node:url';
 
@@ -115,7 +116,7 @@ export function observe(page,url) {
   const origin=new URL(url).origin,seen=new Set();
   page.on('response',r=>{
     if (!r.ok()) return;
-    const name=gamePath(origin,r.url());
+    const name=gamePath(origin,r.url())??assetPath(origin,r.url());
     if (name) seen.add(name);
   });
   return seen;
@@ -123,6 +124,7 @@ export function observe(page,url) {
 
 export function report(root=process.cwd(),loaded,activity,samples) {
   const inventory=inspect(root,loaded,activity);
+  inventory.assets=assets(root,loaded,activity);
   inventory.storage=storageIndex(root,inventory.rows.map(r=>r.file),samples);
   if (activity && !inventory.rows.some(r=>r.file==='src/main.js' && r.called))
     throw Error('No function samples from the game entry');
@@ -135,6 +137,7 @@ export function report(root=process.cwd(),loaded,activity,samples) {
   console.table(inventory.domains.map(({id,ko,en,...metrics})=>({domain:id,...metrics})));
   console.log('원본 모듈 / Original modules',inventory.total,'out/pc-coverage/'+output);
   console.log('저장 항목 / Storage keys',inventory.storage.total);
+  console.log('데이터와 에셋 / Data and assets',inventory.assets.total);
   for (const row of inventory.storage.rows) if (row.owner==='review')
     console.warn('소유자 확인 / Review ownership',row.key,row.sources);
   console.log('직접 가져오기와 도달 가능 경로는 기능 완성률이 아닙니다. / Imports and reachable paths do not measure gameplay completeness.');

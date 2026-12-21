@@ -1,4 +1,4 @@
-import { hourSeconds } from './daily-life.js';
+import { homeMealSlot, hourSeconds } from './daily-life.js';
 // 시민의 의지 (번들 밖 모듈, npc-life.js가 자동 생활에서 쓴다)
 //   무엇을 할지: 효용 기반 욕구 AI(needs-based utility AI, Mark 2009)에 하루 계획(routines.json, Generative Agents식 계획)과
 //   성격 5요인(psyche.js b5 z점수)을 얹는다. 몇 초마다 할 일 후보에 점수를 매겨 가장 높은 것을 고르고,
@@ -14,6 +14,7 @@ import { cultureDay, dayType, isOpenAt, subKind } from '../lib/shop-hours.js';
 import { isMeal, mealBoard, mealPrice } from '../lib/meal-options.js';
 import { REGIONS } from '../lib/kr-life-economy.js';
 import { daysToPay } from '../lib/kr-holidays.js';
+import { shopTiles } from './shop-tiles.js';
 const { hypot, min, max, abs } = Math;
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const jit = (id, k) => (h32(id + k) % 1000) / 1000;
@@ -117,7 +118,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
   // 간판으로 가게 찾기 (wish.js와 같은 규칙: 1층 간판만, 간판 이름으로 종류를 나눈다)
   // 간판 글씨는 가까운 청크에만 만들어지므로, 청크의 가게 목록(streamer.shopsAt: 간판과 같은 실제 가게 자료)도 미리 받아 둔다.
   //   목록에는 층 높이가 없어 위층 가게도 들어 있다: 그 건물 입구까지 가는 것으로 친다 (단순화)
-  const raw = new Map(), labels = new WeakMap(), CS = 500, CELL = 64;
+  const raw = shopTiles(g, 64), labels = new WeakMap(), CS = 500, CELL = 64;
   // 후보가 될 수 있는 청크만 처음 살필 때 64m 칸으로 나눈다. 이름과 영업시간은 가까운 칸부터 확인한다.
   function cells(rows) {
     const byCell = new Map();
@@ -167,20 +168,12 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
         // 청크 결정 후 좌표를 반올림하므로 경계를 1m 늘린다.
         const i = range(tx * CS - 1, tz * CS - 1, CS + 2);
         if (i < 0) continue;
-        const k = tx + ',' + tz;
-        if (!raw.has(k)) {
-          raw.set(k, null);
-          Promise.resolve(g.streamer?.shopsAt?.(tx, tz)).then(a => {
-            if (raw.has(k)) raw.set(k, { rows: a || [] });
-          }, () => raw.delete(k));
-        }
-        const chunk = raw.get(k);
-        if (!chunk?.rows.length) continue;
+        const chunk = raw(tx, tz);
+        if (!chunk.rows?.length) continue;
         bands[i].tiles.push({ chunk, seq });
         seq += chunk.rows.length;
       }
     }
-    while (raw.size > 64) raw.delete(raw.keys().next().value);
     function expand(i) {
       const band = bands[i];
       for (const { chunk, seq } of band.tiles) {
@@ -375,7 +368,8 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
       return lastPick = pickShop(market, F, meal);
     };
     // 1) 계획: 성실할수록 지키고, 시간이 지날수록 급하다. 의무(일, 출근)는 더 무겁다
-    const pd = PLAN_DO[act] || { stay: 1 };
+    const homeFood = homeMealSlot(b);
+    const pd = homeFood ? PLAN_DO.home_rest : PLAN_DO[act] || { stay: 1 };
     if (!c.done) {
       const u = (ob ? .78 : .5) * (1 + .15 * C) + .25 * late;
       // 점심, 커피, 장보기는 앵커 자체가 아니라 그 근처에서 문 연 가게를 골라 간다
@@ -397,6 +391,8 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
     // 2) 욕구: 모자랄수록 급해진다 (제곱). 의무 시간에는 아주 급할 때만
     for (const k of NEEDS) {
       const v = s.need?.[k]; if (v == null) continue;
+      // 집밥은 이 판단 직후 도착 처리로 먹는다. 같은 칸에 허기를 이유로 가게 주문까지 시작하지 않는다.
+      if (k === 'hun' && homeFood && (c.done || c.d <= (c.an?.r || 45))) continue;
       if (c.done && pd.need === k && v >= 15 || gs && pd.need === k) continue; // HUD 목표 가게가 같은 욕구를 채운다
       const x = (100 - v) / 100, w = k === 'hun' ? 1 : k === 'ene' ? .8 : k === 'soc' ? .6 * (1 + .3 * E - .1 * N) : k === 'fun' ? .55 * (1 + .25 * O) : .5;
       let u = w * x * x * 1.6 + (k === 'hun' && !c.done && act === 'lunch_local' ? .3 : 0);
@@ -432,7 +428,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
       if (q.do.stroll && tb < .5) continue;
       if (cur && key === goalKey(cur)) q.u += .15;
       // 식사 계획과 배고픔 해소가 같은 방문이면 한 번의 결제로 둘 다 끝난다.
-      if (!c.done && ((q.do.shop && (q.k === pd.need || pd.kinds?.includes(q.do.shop.k))) || (pd.talk && q.do.talk))) q.plan = 1;
+      if (!c.done && ((q.do.shop && (q.k === (homeFood ? 'hun' : pd.need) || pd.kinds?.includes(q.do.shop.k))) || (pd.talk && q.do.talk))) q.plan = 1;
       if (!best || q.u > best.u) best = q;
     }
     return best;

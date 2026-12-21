@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync,mkdirSync,rmSync,symlinkSync,writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { assets,assetPath,assetChanges } from '../tools/pc/asset-index.mjs';
 import { addPhase,gamePath,recordLoader } from '../tools/pc/source-trace.mjs';
 import { impact } from '../tools/pc/impact.mjs';
 import { discover,reviewed,sampleStorageNames,storageChanges } from '../tools/pc/storage-index.mjs';
@@ -46,6 +50,61 @@ const after={format:1,rows:[
   row('public/fare.js',{reachableFrom:['save']}),
   {...old.rows[3],sha256:'c'.repeat(64)}]};
 const out=impact(old,after);
+// Include a late data response with no JS edits. Keep requests, actor
+// arguments and private URLs out of the inventory, even during profiling.
+const testFolder=mkdtempSync(join(tmpdir(),'KO-OP-assets-'));
+try {
+  const fixture=file=>join(testFolder,file);
+  for(const folder of ['src','data','public/data/npc','public/north','public/models'])
+    mkdirSync(fixture(folder),{recursive:true});
+  const timetable='public/data/npc/routines.json',hero='public/models/문.glb';
+  for(const file of ['world.json','index.html','src/main.js',timetable,hero,'data/roads.bin'])
+    writeFileSync(fixture(file),'first');
+  const dataUrl=origin+'/data/npc/routines.json?name=never-save#private';
+  assert.equal(assetPath(origin,origin+'/'),'index.html');
+  assert.equal(assetPath(origin,dataUrl),timetable);
+  assert.equal(assetPath(origin,origin+'/models/'+encodeURIComponent('문.glb')),hero);
+  for (const path of ['','https://example.org/data/a.bin','file:///private/data.bin',
+    'http://user:secret@127.0.0.1:9321/data/a.bin',origin+'/models/a.glb?raw',
+    origin+'/models/%2fhome.bin',origin+'/.git/HEAD',origin+'/src/main.js',origin+'/models/%25%xx'])
+    assert.equal(assetPath(origin,path),undefined);
+  const observations=new Map();
+  recordLoader(observations,origin,{...traffic,type:'Fetch',request:{url:dataUrl}});
+  recordLoader(observations,origin,{...traffic,type:'Fetch',request:{url:dataUrl},
+    initiator:{type:'script',url:origin+'/src/never-save.js'}});
+  observations.get(timetable).phases.add('citizens');
+  const delivered=new Set([timetable,'public/no-such-file.bin']);
+  const scan=()=>assets(testFolder,delivered,observations,new Set([timetable]));
+  const baseline=scan();
+  assert.deepEqual(baseline.total,{files:5,bytes:25,observed:1,offline:1});
+  assert.ok(!/never-save|no-such-file|private/.test(JSON.stringify(baseline)));
+  assert.deepEqual(assetChanges(baseline,scan()),[]);
+  writeFileSync(fixture(timetable),'other'); // same size, different day
+  rmSync(fixture(hero));
+  writeFileSync(fixture('public/north/atlas.bin'),'next');
+  const updated=scan();
+  const changed=impact({...old,assets:baseline},{...old,assets:updated});
+  assert.equal(changed.changes.length,0);
+  assert.equal(changed.assetChanges.length,3);
+  const routines=changed.assetChanges.find(c=>c.file===timetable);
+  assert.deepEqual(routines,{file:timetable,change:'modified',bytes:0,observed:true,offline:true,
+    previous:['citizens'],requestedBy:['src/main.js']});
+  assert.ok(changed.phases.includes('citizens') && changed.phases.includes('drive'));
+  assert.ok(changed.adapters.includes('movement'));
+  assert.equal(changed.assetChanges.find(c=>c.file===hero).change,'removed');
+  for(const command of ['test:clients','test:pc-city','test:pc-minds','test:pc-districts',
+    'pc:source:check -- --profile ultra --trace --atlas','pc:sync -- --check'])
+    assert.ok(changed.commands.includes(command),command);
+  assert.equal(impact(old,{...old,assets:baseline}).assetChanges,null);
+  assert.throws(()=>assetChanges({...baseline,rows:[...baseline.rows,baseline.rows[0]]},updated));
+  assert.throws(()=>assetChanges({...baseline,rows:[{...baseline.rows[0],file:'public/../../../home'}]},updated));
+  assert.throws(()=>assetChanges({...baseline,rows:[{...baseline.rows[0],phases:['private?name']} ]},updated));
+  if (process.platform!=='win32') {
+    symlinkSync(fixture('index.html'),fixture(hero));
+    assert.throws(scan,/linked/);
+  }
+} finally {rmSync(testFolder,{force:true,recursive:true});}
+console.log('[PASS] Model removal, same-size routine changes, late requests and older source inventories');
 const usage={rows:[],computed:[{file:'public/menu.js',unresolved:1}]};
 const sample={...old,storage:usage};
 assert.deepEqual(impact(sample,sample).computedStorage,[]);
@@ -61,11 +120,18 @@ assert.deepEqual(out.extraPlayback,['public/fare.js','public/menu.js','src/road.
 assert.ok(['test:clients','test:pc-motion','pc:slot:check'].every(k=>out.commands.includes(k)));
 assert.deepEqual(impact(old,old).changes,[]);
 assert.deepEqual(impact(old,old).commands,[]);
+for (const changed of [row('public/app-ext/north-extra.js'),row('public/places/example.js',{phases:['venues']})]) {
+  const withPlace={...old,rows:[...old.rows,changed]};
+  for (const diff of [impact(old,withPlace),impact(withPlace,old)]) {
+    assert.ok(diff.commands.includes('pc:source:check -- --profile ultra --trace --atlas'));
+    assert.ok(!diff.commands.includes('pc:source:check -- --trace'));
+  }
+}
 const loaded=impact({...old,rows:[...old.rows,row('public/traffic-ext/a.js',
   {requestedBy:['src/road.js'],group:'mobility'})]},old);
 assert.deepEqual(loaded.adapters,['movement']);
 assert.ok(loaded.commands.includes('test:pc-vehicles'));
-for (const phase of ['jobs','purchase','phone','residents']) {
+for (const phase of ['jobs','metro','purchase','phone','residents']) {
   const changed=impact({...old,rows:[...old.rows,row('public/reward.js',{phases:[phase]})]},old);
   assert.ok(changed.commands.includes('pc:slot:check -- --motion'));
 }

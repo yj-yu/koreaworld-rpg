@@ -85,6 +85,11 @@ for (const f of walk('public/app-ext')) {
     // Both the optional map and its road worker share the bridge grades.
     assert.deepEqual(imps, ['./north-spans.js']);
     assert.ok(fs.existsSync(new URL('../public/app-ext/' + imps[0], import.meta.url)));
+  } else if (f === 'public/app-ext/north-places.js' || f === 'public/app-ext/north-songdowon-aquarium.js') {
+    // The aquarium and Kaeson share moving ranges, with separate paint.
+    assert.deepEqual(imps, ['./north-orbit.js']);
+    assert.equal(typeof (await import('../public/app-ext/north-orbit.js')).orbitParts, 'function');
+    assert.equal(typeof (await import('../' + f)).animateRides, 'function');
   } else if (f === 'public/app-ext/north-plaza.js') {
     // Chongjin borrows the rider pool. Keep its paths local to the square.
     assert.deepEqual(imps, ['./north-cycles.js']);

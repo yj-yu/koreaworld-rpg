@@ -103,6 +103,7 @@ function surface(root,animation,name,roughness,metalness=0) {
 
 export function faceRig(bind,values={},level='full',live=false) {
   const p=bind.profile,adultMale=p.body==='m',male=Number(adultMale),ultra=level==='ultra';
+  const compact=level==='draft' || level==='crowd';
   const sliders=checkSculpt(values);
   const s=key=>sliders[key]??0;
   const root=new Group();
@@ -205,7 +206,7 @@ export function faceRig(bind,values={},level='full',live=false) {
       +.012*sin(x*.37+y*.12)*sin(.71*y+.49*x));
   }
   // Dense cheek, nose, orbit and lip loops. Fewer samples on the skull.
-  const height=ultra?210:level==='draft'?60:132, sides=ultra?248:level==='draft'?72:160;
+  const height=ultra?210:compact?60:132, sides=ultra?248:compact?72:160;
   let lastY,d;
   skin.grid(sides,height,(u,v)=>{
     const y=mix(-118,111,v)+18.2*sin(2*PI*v)*v*(1-v);
@@ -305,7 +306,7 @@ export function faceRig(bind,values={},level='full',live=false) {
       c=rgb(c,hex('#cfdfef'),.092*spot(dx,dy,-sign*2.53,2.72,3.71,1.33));
       return rgb(c,[1,.976,.94],min(1,sparkle*1.54));
     }
-    eye.grid(ultra?156:level==='draft'?56:96,ultra?60:level==='draft'?20:36,(u,v,pose)=>{
+    eye.grid(ultra?156:compact?56:96,ultra?60:compact?20:36,(u,v,pose)=>{
       const t=(2*u-1)*.999,x=cx+rx*t,[lo,hi]=edges(t),y=mix(lo,hi,v);
       let c=iris(x,y);
       c=lit(c,1-.45*pow(v,5)-.14*pow(1-v,8));
@@ -470,7 +471,7 @@ export function faceRig(bind,values={},level='full',live=false) {
       const pigment=rgb(colour(x,y),lit(bind.hair,shade),smooth(v/.28));
       return [x,y,z,pigment];
     });
-    const count=level==='draft'?82:ultra?455:285;
+    const count=compact?82:ultra?455:285;
     for (let i=0;i<count;i++) {
       const start=132*(i+.5)/count-66,roll=sin(i*41.72),seed=cos(i*15.709);
       const begin=1.44+1.23*seed+1.17*cos(i*73.3);
@@ -487,7 +488,7 @@ export function faceRig(bind,values={},level='full',live=false) {
   // Fine temple hair grows on the fitted head and follows its contour.
   // The broad locks retain the original mesh, flow, dye and head bone.
   if (bind.temples) for (const sign of [-1,1]) {
-    const n=level==='draft'?24:ultra?148:86;
+    const n=compact?24:ultra?148:86;
     for(let i=0;i<n;i++) {
       const t=i/n,a=sin(13.7*i),b=sin(82*i+.36*sign),tip=sin(47.18*i);
       const x0=43+28*t+3*b,y0=78-34*t+6*a;

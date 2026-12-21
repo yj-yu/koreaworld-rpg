@@ -24,7 +24,7 @@ function geometry(data) {
   return {bones,targets,vertices:flags&2?m:n,indices:m*(1+(flags&1))};
 }
 
-export function activityFiles(folder) {
+export function activityFiles(folder,wardrobe) {
   const live=new Map();
   const file=k=>join(folder,'Activity_'+k+'.kam');
   let latest=0,serial=0;
@@ -36,7 +36,7 @@ export function activityFiles(folder) {
     const staged=new Map(),used=new Set();
     let last=latest,total=0,bytes=0,vertices=0,indices=0,records=0;
     for (const [id,encoded] of models) {
-      if (!Number.isInteger(id) || id<=last || id>0x7fffffff)
+      if (!Number.isInteger(id) || id<=last || id>=0x40000000)
         throw Error('Invalid activity revision');
       const data=decode(encoded,4*1048576);
       bytes+=data.length;
@@ -44,6 +44,7 @@ export function activityFiles(folder) {
       staged.set(id,{data,description:geometry(data)});
       last=id;
     }
+    const groups=wardrobe && input?.venues?.length ? [] : undefined;
     for (let offset=0;offset<(block?.length??0);) {
       if (offset+16>block.length || ++records>64) throw Error('Invalid activity list');
       const id=block.readUInt32LE(offset),count=block.readUInt32LE(offset+4);
@@ -55,6 +56,7 @@ export function activityFiles(folder) {
       used.add(id);
       const end=offset+16+60*count+48*shape.bones+4*shape.targets;
       if (end>block.length) throw Error('Truncated activity');
+      groups?.push({offset,end,count,shape});
       for (let i=offset+16;i<end;i+=4) if (!Number.isFinite(block.readFloatLE(i)))
         throw Error('Invalid activity transform');
       offset=end;
@@ -71,6 +73,7 @@ export function activityFiles(folder) {
       catch (e) { if (!['EBUSY','EPERM','EACCES'].includes(e.code)) throw e; }
     }
     serial++;
+    if (groups) return wardrobe.fit(block,groups,input,{total,vertices,indices,records});
     return block;
   };
 }

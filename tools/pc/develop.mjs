@@ -82,6 +82,8 @@ export function prepareEditor({folder=root,editor,invoke=engine,refresh=synchron
   if (bake) invoke('bake',folder,install.root);
   if (compile || bake || models!==old?.models || scene!==old?.scene) {
     const result={code,models,scene,binary:binaries(),meshes:generated()};
+    if (models!==art(folder) || scene!==revision(input))
+      throw Error('Model inputs or the exported scene changed during editor preparation. Restart development.');
     if (!result.binary || !result.meshes || !matching() || code!==source())
       throw Error('No matching UE build. Resolve the build error before playing.');
     mkdirSync(dirname(receipt),{recursive:true});

@@ -24,7 +24,8 @@ export function meshCache(out,{force=false}={}) {
   const folder=join(out,'Unreal'),world=join(folder,'World.json');
   const receipt=join(out,'..','pc-sync','meshes.json');
   const converter=sha(JSON.stringify([process.platform,process.arch,process.versions.node,
-    ...['mesh-cache.mjs','unreal.mjs','ue-textures.mjs','gltf.mjs','../../package-lock.json']
+    ...['mesh-cache.mjs','unreal.mjs','ue-textures.mjs','gltf.mjs','../../package-lock.json',
+      'world/landmark-light.mjs','../../src/landmarks/glow.js']
       .map(file=>sha(readFileSync(new URL(file,import.meta.url))))]));
   const models=new Map(),verified=new Map(),surfaces=new Map();
   let hit=0,miss=0;

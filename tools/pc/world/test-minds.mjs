@@ -3,6 +3,12 @@ import { profile,installDetail } from './detail.mjs';
 import { mindChannel } from './mind-channel.mjs';
 import { neighbours,mindBudget } from './street-brain.mjs';
 import { sense,showMinds } from './mind-scene.mjs';
+import { dailyNeeds,sleepPeriod } from '../../../public/npc/daily-life.js';
+import { planAt } from '../../../public/npc/core.js';
+import { storyRole } from '../../../public/npc/npc-story.js';
+import { isMealActivity } from '../../../public/npc/work-day.js';
+import { worldFrame } from './frame.mjs';
+import { faceBlock } from './faces.mjs';
 
 const mini=profile('mini'),config=mindBudget(mini);
 assert.equal(mindChannel(profile('shared')),undefined);
@@ -70,6 +76,84 @@ try {
   assert.doesNotMatch(JSON.stringify(scene),/Sensitive|Name|Private|Another/);
   assert.equal(showMinds([]),0);
   assert.equal(map.get('other').thought,'retained');
+  const plan=[[0,7,'home_rest','private',0,0,'sleep'],[7,10.2,'commute_transit'],[10.2,16,'work_focus']];
+  const person=actor.npc;
+  person.plan=plan;
+  const cal={planAt,dailyNeeds,sleepPeriod,storyRole,isMealActivity};
+  const view=sense(5,cal);
+  assert.deepEqual(view.people,[{...scene.people[0],cue:'shift'}]);
+  const brain=neighbours(config);
+  const alone={...view,encounters:[]};
+  assert.equal((await brain.sample(alone))[0].cue,'shift');
+  assert.equal((await brain.sample(alone))[0].cue,'shift');
+  assert.equal(brain.stats().plans,1);
+  assert.doesNotMatch(JSON.stringify(view),/private|Sensitive|work_focus|10\.2/);
+  assert.equal(Object.hasOwn(person,'_bed'),false);
+  person.age=16;
+  assert.equal(sense(5,cal).people[0].cue,'class');
+  person.age=24;
+  person.occupation='대학원생';
+  assert.equal(sense(5,cal).people[0].cue,'class');
+  // A simulated resident's assigned role takes precedence.
+  person.sim={role:0};
+  assert.equal(sense(5,cal).people[0].cue,'shift');
+  person.sim={role:1};
+  person.occupation='Private';
+  actor.activity='work_focus';
+  assert.equal(sense(5,cal).people[0].activity,'school');
+  actor.activity='commute_transit';
+  delete person.sim;
+  person.age=32;
+  for (const meal of ['breakfast_local','dinner_local','lunch_local']) {
+    plan[2][2]=meal;
+    assert.equal(sense(5,cal).people[0].cue,'meal');
+    globalThis.__game.hour=11;
+    const empty={...cal,dailyNeeds:()=>({ene:.8,soc:.9,fun:1,hun:.01})};
+    assert.equal(sense(5,empty).people[0].cue,undefined);
+    globalThis.__game.hour=10;
+  }
+  assert.equal((await brain.sample({...alone,people:[{...alone.people[0],waiting:true}]}))[0].cue,'wait');
+  const restored=await brain.sample({...view,time:59});
+  assert.equal(restored[0].cue,'fam');
+  for (const [low,cue] of [['ene','tired'],['hun','hungry'],['soc','talk'],['fun','break']]) {
+    globalThis.__game.hour=8;
+    const result=sense(5,{...cal,dailyNeeds:()=>({ene:.84,hun:.75,soc:.87,fun:.98,[low]:.09})});
+    assert.equal(result.people[0].cue,cue);
+  }
+  globalThis.__game.hour=2;
+  actor.activity='home_rest';
+  assert.equal(sense(5,cal).people.length,0);
+  globalThis.__game.hour=10;
+  actor.activity='commute_transit';
+  delete person.plan;
+
+  // The actor, camera, gait and root positions must be byte-for-byte
+  // independent of the optional face cues. Preserve an authored gesture.
+  const game={worldFrames:5,st:{mode:'walk',pos:saved,yaw:0},manifest:{origin:{lat:37,lon:127,kx:88000,kz:111000}},
+    camera:{position:saved,quaternion:{x:0,y:0,z:0,w:1},aspect:16/9,fov:60},npc:{active:[actor]}};
+  Object.assign(actor,{arch:'kr-office-m',yaw:.5,hs:1,spd:1.5,gaitMode:1,p:.26});
+  let seconds=2;
+  game.npc.visualPose=()=>[.038,0,seconds,0];
+  const initial=worldFrame(game),body=structuredClone(actor);
+  showMinds([{id:'test',cue:'tired'}]);
+  assert.deepEqual(worldFrame(game).faces,initial.faces);
+  seconds+=1;
+  const next=worldFrame(game);
+  assert.ok(next.faces[0][2]>initial.faces[0][2] && next.faces[0][3]<initial.faces[0][3]);
+  assert.equal(faceBlock(next).length,44);
+  assert.deepEqual(next.actors,initial.actors);
+  assert.deepEqual(next.gait,initial.gait);
+  assert.deepEqual(actor,body);
+  seconds+=3;
+  assert.equal(worldFrame(game).faces[0][3],0);
+  showMinds(restored);
+  worldFrame(game);seconds+=1;
+  assert.ok(worldFrame(game).faces[0][3]>0);
+  actor.wv=1;
+  assert.equal(worldFrame(game).faces[0][3],0);
+  delete actor.wv;
+  showMinds([]);
+  console.log('[PASS] Shared calendar, sleep, gesture priority and unchanged actor state');
   ch.advance(0);ch.advance(5);ch.advance(3000);
   await ch.settled();
   assert.equal(ch.stats.thoughts,1);

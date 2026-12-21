@@ -44,11 +44,31 @@
 - 실행 기록에는 주소 매개변수, 소스 본문, 함수 이름과 인수, 개인 저장값을 넣지 않는다. 계측은 별도 검사에서만 한다. 계측 시간은 성능 측정에 쓰지 않는다. 워커와 엔진 내부의 함수는 집계 대상 밖이다.
 - 이전과 현재 참조 양쪽을 거슬러 변경, 추가, 삭제된 JS와 MJS의 영향을 찾는다. 기록이 없거나 실행 중 경로를 정하는 모듈은 해당 동작을 별도로 재생한다. 데이터, 모델, HTML과 스타일 변경은 자체 검사와 `pc:sync -- --check`로 확인한다.
 
+### 코드가 그대로여도 달라지는 입력
+
+`pc:coverage`와 `pc:source:check`는 `index.html`, `world.json`, `public`, `src`, `data`를 확인한다. JS와 MJS 원본 목록에 포함된 파일은 에셋에서 제외한다. `assets.rows`는 상대 경로와 바이트 수, 내용 지문을 보관한다. `offline`은 오프라인 규칙 묶음에 들어가는 입력을 뜻한다. 변환한 모든 모델이 여기에 해당하지는 않는다.
+
+1. 편집 전 `npm run pc:source:check -- --trace`를 실행한다. 비교 결과가 필요하면 `out/pc-coverage/trace.json`을 로컬의 다른 경로에 보관한다.
+2. 편집 후 기준을 갱신하기 전에 `npm run pc:impact`를 실행한다. 이전 기록은 `-- --from 경로`로 지정한다. 터미널은 변경된 입력 40개까지 보여 준다. `--json`의 `assetChanges`는 전체 목록이며 구형 기록과 비교할 때는 `null`이다.
+3. `observed`는 로컬에서 응답을 받은 기록이다. 에셋의 `phases`와 `requestedBy`는 응답 시점과 관측 가능한 호출자를 가리킨다. 캐시, 워커, 여러 단계에 걸친 다운로드 때문에 빈칸이 생길 수 있다. 표시 품질은 두 클라이언트에서 확인한다. 예를 들어 시민 일과표는 같은 시각의 활동을 비교하고 상위 모델은 교체 전후의 기준점과 충돌을 확인한다.
+
+이 검사는 개발용 명령을 실행할 때만 파일을 읽는다. 에디터 코드, 선택형 PC 아트, 빌드 스크립트와 패키지 상태는 `pc:sync -- --check`와 해당 검사에서도 확인한다.
+
+### 소스에서 지역 간 이동 확인
+
+평소의 원본 검사는 짧게 유지한다. 지역, 교통, 시간에 따라 나중에 열리는 장소를 바꾸면 다음 수동 검사도 실행한다.
+
+* `npm run pc:source:check -- --profile ultra --trace --tour`는 임시 브라우저에서 경계 안내를 취소한 후 다시 열어 승인한다. 원래 지도의 평양역과 경기장, 함흥, 청진, 혜산, 백두산, 원산, 개성, 신의주 등을 거쳐 서울로 돌아온다. 원본의 위치와 PC의 타일 좌표, 지갑과 월별 명세, 인물과 착장을 비교한다. 경기장에서는 개장과 폐장을 시험한다.
+* `--tour` 대신 `--atlas`를 쓰면 위 경로에 북부 지역 재질 모듈별 대표 장소를 더한다. 방문지는 원본 지도와 재질 선택기에서 매번 구한다. 새 파일과 삭제한 파일 모두 `pc:impact`로 확인한다. 새 지역 활동을 추가하면 장소와 동작별 검증도 넣는다.
+* `shared`는 기본 시뮬레이션, `mini`는 원본 동작, `full`과 `ultra`는 근접 의상도 검사한다. 시험용 수신기는 동일한 세션에서 기본 프레임을 먼저 받고 추가 데이터를 요청한다. 단독 이동을 위한 순간이동 경로다. 에디터 실행, 실제 장거리 주행, 모든 건물 내부나 원격 저장 합치기는 별도로 검증한다.
+
 ### 시민과 차량
 
 `shared`는 기준 실행이다. `mini`, `full`, `ultra`는 시민 활동 한도, 일반 차량 수, 길 찾기 시간과 예측 거리를 단계별로 늘린다. 한도는 실제 인원과 다르다. 길과 일과가 허용해야 사람이 나타난다. 결과에 영향을 주는 변경을 검증할 때는 기본값과 확대된 표본을 구분해 기록한다. 버스와 긴급 차량, 배송 같은 서비스 공급량은 그대로다. 고속 이동이나 복층 도로에서 보행자의 좌표가 갑자기 달라지면 이전 속도를 버린다.
 
 `mind-channel.mjs`는 근처 시민을 가까운 순서로 12명, 32명, 72명까지 표본에 담는다. 기존 `research/seoulsim/society`의 기억, 중요도, 성찰, 요약과 추론 대기열을 별도 스레드에서 실행한다. 여유가 없으면 다음 표본을 기다린다. 게임 틱은 답을 기다리지 않는다. 지나가는 길, 일과, 실제 만남과 날씨가 관찰 대상이다. 개인 대화, 계정, 좌표와 지갑은 모델 입력에서 제외한다. 조종 중인 몸도 관찰 대상에서 뺀다.
+
+가까운 시민은 웹의 `planAt`, `storyRole`, `sleepPeriod`, `dailyNeeds`에서 현재 상태를 읽는다. 집에서 자는 사람은 건너뛴다. 같은 날 15분 뒤에 일정이 바뀌면 먼저 그 변화를 보고, 그렇지 않으면 가장 부족한 욕구가 0.32 미만일 때만 짧은 생각을 남긴다. 대기와 최근 만남이 우선한다. 작업 스레드는 일정표와 신상 정보 대신 정해진 신호만 받는다. 얼굴을 지원하는 모델은 최대 3.6초 동안 시선과 자세, 입가가 조금 움직인다. 인사와 대화, 강한 표정은 유지한다. 이 표현은 시뮬레이션과 저장에 쓰지 않는다.
 
 - 기존 시민 상황판이 결과를 읽는다. 직접 만난 시민에게 “무슨 생각 해요?”라고 물으면 보호 규칙과 기존 약속, 인사와 이야기 응답을 우선 적용한 뒤 관찰한 상황을 쓸 수 있다. 전화, 초대, 거래와 중요한 결정은 기존 규칙을 따른다.
 - 기본은 로컬 규칙이다. 직접 실행한 로컬 모델이 있다면 `--model MODEL_NAME`을 명시한다. 이 경우에만 `http://127.0.0.1:8000/v1/chat/completions`로 익명화한 짧은 모형 상황을 보낸다. 리다이렉트를 따르지 않는다. 연결 실패나 응답 형식 오류는 규칙으로 대체한다. 외부 서비스 설정이나 토큰은 필요 없다.
@@ -87,11 +107,17 @@
 8. 개발 연결이 `ACT1`을 요청하면 웹에서 이미 보이는 야외 인물만 표시한다. 낚시, 여행객, 신호수, 기념사진, 판매대와 승객은 원본 인물 모델과 표정, 관절을 쓴다. 빙상장과 롤러스케이트장은 같은 인원, 속도와 동작을 유지하면서 둥근 부위의 정점만 늘린다. 그림자와 사용자가 찍은 사진은 가져오지 않는다.
    - 새 인물은 원본 생성 함수, 활동 조건과 허용할 메시를 먼저 확인한다. 인물이 여러 부품이면 함께 싣거나 모두 생략한다. 원본이 실행하지 않는 활동을 새로 만들어 채우지 않는다. 원본 데이터가 있는 개발 연결에서만 작동한다.
    - `KAM1`은 세션에서 한 번 전송하는 모델이다. `ACT1`에는 구역 원점을 뺀 변환, 관절과 표정 값, 개별 색만 담는다. 실내, 거리 밖, 비활성화, 지연과 구역 이동을 테스트한다. C++ 변환은 백그라운드에서 수행하며 원점이나 부품 구성이 바뀌면 이전 결과를 버린다. 게임 판정과 저장에 영향을 주지 않는다.
+   - 두 스케이트장의 성인 방문객은 웹의 `pose`가 만든 자세, 체격, 의상 색과 장비 위치를 쓴다. `skateFittings`로 부위를 한 번씩 확인한다. PC의 별도 작업자가 인물별 얼굴, 머리, 재킷, 장갑과 신발을 만들고 원본 팔 끝에 장갑을 맞춘다. 눈과 입의 표정은 커스터마이징과 같은 조절값을 쓴다. 모든 부위와 원본이 맞고 현재 장면의 제한에 들어올 때만 교체한다.
+   - `mini`는 원본을 유지한다. `full`은 최대 한 명, `ultra`는 최대 두 명을 근거리에서 교체한다. 거리가 조금 바뀔 때 의상이 바뀌지 않도록 입장 거리와 해제 거리를 다르게 둔다. 동작, 속도, 충돌, 접지와 저장에는 영향을 주지 않는다. 경기장의 가상 인물은 시민 명부와 별개다.
+   - 웹은 바닥의 선과 그림자를 분리해 그리려고 선수 전체를 조금 올린다. PC의 `full`, `ultra`는 장면의 실제 바닥과 원본 표시 높이를 `skateDeck`에서 읽고 2cm 단위 지형에 맞춘다. 가까운 모델이 준비되기 전부터 모든 선수에 같은 보정을 적용한다. 기준을 읽지 못하거나 5cm를 넘으면 높이를 바꾸지 않는다.
    - 기존 `KXL1`의 8개 선택 블록을 모두 사용한다. 새 기능은 읽기 지원을 먼저 협의한다. 기존 사용자가 알지 못하는 아홉 번째 블록을 보내지 않는다.
 9. 북부 건물 외벽과 간판은 `north-world.js`의 구역 선택과 `pyongyang.js`의 그리기 함수를 공유한다. 개발용 변환기는 팩별 작화 모듈과 그 모듈이 가져오는 로컬 파일만 격리된 브라우저에 보낸다. 파일이 바뀌면 같은 작화 함수를 다시 실행한다. 전과 같은 그림은 캔버스 내용과 저장된 텍스처의 해시를 모두 확인하고 재사용한다. 원본이 다른 한글 역명판을 같은 재질로 합치지 않는다.
    - PC 도구에서 `CHROME_PATH`를 지정하거나 Playwright의 Chromium을 설치한다. 브라우저가 없으면 기본 정점 색을 유지한다. 모바일 웹에서는 추가 이미지를 받지 않는다. `npm run test:pc-district-paint -- --all --sanitize`는 지도 전체의 작화, 색상과 상하 방향, 구형 수신기를 확인한다. `npm run test:pc-districts -- --all`은 건물과 최종 함흥 타일의 식별자를 검사한다.
    - 구역 원본 키를 해시한 24비트를 두 개의 12비트 값으로 나눠 UV1에 보관한다. 충돌이 있으면 빌드를 중단한다. UV0는 원본 그대로다. 반사면은 UV1의 부호로 구분한다. 이동 도중 재질이 없으면 기본 건물을 남긴다. 실시간 `WIN1`은 수신기가 기능 비트 256을 켰을 때만 창 밝기 네 값 뒤에 석재, 금속, 녹청, 유리의 발광량을 추가한다. 하늘 고정은 조명에만 적용하고 열차나 영업 시각을 바꾸지 않는다.
-10. 원본과의 수치 비교, 이전 버전 연결, 누락과 손상 검사를 추가한다. 메시와 재질을 구울 때 필요한 원본을 캐시 의존성에 포함한다. 아래 검사는 개발용이다. 출시판은 실제 기기에서 다시 측정한다.
+10. 랜드마크의 발광 재질은 웹과 PC가 `src/landmarks/glow.js`로 판정한다. 모델은 선형 색과 원래 밝기를, 배치 지점은 낮, 노을, 밤의 배율과 개별 밝기를 갖는다. 같은 모델과 시각표를 쓰는 지점끼리 인스턴스를 묶는다. 타일이 사라지면 그 타일의 조명 참조도 없앤다.
+    - PC 개발 연결은 기존 창과 구역 조명에 더해 기능 비트 512까지 확인한 경우에만 `WIN1`에 4바이트를 더한다. 환경에 적용한 낮과 아침은 0, 노을은 1, 밤은 2다. 기존 수신기에는 16 또는 32바이트만 보낸다. 실시간 하늘이 없는 재생은 저장된 시각과 위치로 게임의 일출과 일몰을 계산한다.
+    - 새 GLB는 기존 모델 표에 연결한다. 조명이 필요하면 원본에 발광색을 지정하거나 발광 부품에 `glow`를 표시한다. 자체 재질을 쓰는 Unreal 전용 패키지는 그 재질을 유지한다. 조명 변경 때문에 도로나 출입구, 저장 위치를 바꾸지 않는다.
+11. 원본과의 수치 비교, 이전 버전 연결, 누락과 손상 검사를 추가한다. 메시와 재질을 구울 때 필요한 원본을 캐시 의존성에 포함한다. 개발판은 굽기가 끝난 후 모델과 장면을 다시 대조한다. 빌드 중 파일을 수정해 검사가 중단됐다면 저장을 마치고 같은 명령을 다시 실행한다. 출시판은 실제 기기에서 다시 측정한다.
 
 ### 다음 검증판의 합격 조건
 
@@ -129,10 +155,29 @@ Before editing, run `npm run pc:source:check -- --trace`. It starts the actual l
 - Reports omit URL parameters, source text, function names and arguments and personal saves. Profiling is opt-in and unsuitable for timing. Worker and engine functions are outside this count.
 - Walk both previous and current imports backwards from changed, added and deleted JS or MJS files. Replay any unsampled or computed paths directly. Check data, models, HTML and styles separately, including `pc:sync -- --check`.
 
+### Changes outside scripts
+
+`pc:coverage` and `pc:source:check` inspect `index.html`, `world.json`, `public`, `src` and `data`. JS and MJS modules already in the source inventory are excluded from the asset count. Each entry in `assets.rows` carries a relative path, byte size and content digest. `offline` means an input to the offline rules bundle. Cooked meshes have a separate build inventory.
+
+1. Run `npm run pc:source:check -- --trace` before editing. Keep a local copy of `out/pc-coverage/trace.json` if a later comparison needs this baseline.
+2. Run `npm run pc:impact` before replacing the reference. Use `-- --from path` for another baseline. The terminal shows up to 40 changed inputs. In `--json` the full list is under `assetChanges`. Comparing to a legacy report yields `null` for this field.
+3. `observed` records a successful local response. For assets, `phases` and `requestedBy` describe observed delivery times and callers. Cache hits, workers and overlapping phases can leave gaps. Check the result in both clients. For a schedule change, compare activity at the same clock time. For a higher model tier, verify registration and collision boundaries.
+
+The scan runs only in development commands. Also check editor code, optional desktop art, build scripts and package state with `pc:sync -- --check` and the applicable tests.
+
+### Cross-region replay
+
+Keep ordinary source checks short. Run the following manually for delayed locations, transport or scheduled activities.
+
+* `npm run pc:source:check -- --profile ultra --trace --tour` declines and then accepts the in-game crossing in a disposable browser. It visits Pyongyang Station and the skating venues, Hamhung, Chongjin, Hyesan, Mount Paektu, Wonsan, Kaesong and Sinuiju, then returns to Seoul. Check the source position against the PC tile, the wallet and statement, resident and wardrobe, and venue opening and closing.
+* Replace `--tour` with `--atlas` to include a representative destination for each additional northern paint module. The current atlas and the original material selector determine the route. Use `pc:impact` for additions and removals. Add specific action assertions for new regional activities.
+* `shared` checks the original simulation, `mini` adds source poses, and `full` and `ultra` include the close outfits. The test receiver starts with a legacy frame before requesting layers in that session. The tour uses solo game travel. Check the editor, continuous driving, building interiors and remote saves separately.
+
 ### Residents, faces and transport
 
 - `shared` runs the original settings. `mini`, `full` and `ultra` extend the active population, ordinary traffic, path planning and driver look-ahead. Service vehicle capacity stays with the original managers. A larger population can change nearby reactions. Do not assume identical frames. Record the budget used in comparisons.
 - A worker selects up to 12, 32 or 72 nearby people. It uses memory, reflection, summarisation and pooled work from `research/seoulsim/society`. Samples include activities, conditions and observed meetings. The player's current body is excluded. The original city board can display these thoughts. During a face-to-face exchange “What is on your mind?” can recall a witnessed event after other dialogue rules have run. Existing promises and long-term relationships use normal game storage. The worker’s memories expire at shutdown.
+- A local observer reads `planAt`, `storyRole`, `sleepPeriod` and `dailyNeeds` from the original game. Skip people asleep at home. Look ahead 15 minutes within the same day. When the activity stays the same consider only the lowest need below 0.32. Waiting and recent meetings take priority. Only a cue crosses to the worker. Keep the plan and biography in the game. Supported faces can react for up to 3.6 seconds without changing a greeting, conversation, strong expression, simulation or save.
 - No model is required. Only use `--model MODEL_NAME` with a local OpenAI-compatible server you started at `http://127.0.0.1:8000/v1/chat/completions`. Model input excludes names, IDs, coordinates, wallet and conversations. Redirects are disabled. Invalid or missing responses fall back to rules. The model never writes a transaction, relationship or save.
 - `public/avatar` owns the base wardrobe, its skeleton and appearance fields. The PC portrait layer fits 32 more controls to the eye line and head bone of `m-suit-head` and `f-suit-head`. Other heads keep the original appearance. `pc:appearance` changes only the active body's PC face. Foreign revisions and unsupported files stop the write. Portable presets contain only sculpt values. `pc:fit` produces a GLB for inspection from a numbered outfit.
 - `pc:fit -- --animate` exports a GLB with eye movement, blinks, cheeks, lips and brow motion. `KWE1` transmits the sparse changes for that same rig. Unsupported heads retain their original pose. Old presets leave new controls neutral.
@@ -162,11 +207,17 @@ Fit the hairline to the original fringe depth after changing hair. `test:pc-clos
 8. Development readers can opt into `ACT1` for visible, authored outdoor activities. Anglers, travellers, the signal officer, the park group, vendors and passengers use original meshes, facial motion and joints. Higher tiers refine rounded skater parts, preserving the roster, pace and motion. No captured photos or web contact shadows enter the feed.
    - Check the source factory, visibility and intended meshes before admitting a new activity. Admit a multipart group as a unit. Only the original running game decides whether an activity occurs. This is a live Development feature.
    - `KAM1` carries a reusable model per session. `ACT1` carries cell-relative transforms, bone matrices, morph weights and instance tints. Exercise interiors, distance, inactivity, late responses and origin changes. The background C++ builder discards outdated layouts and origins. It has no authority over gameplay or saves.
+   - Adult visitors on the two skating courses keep their actual pose, proportions, palette and equipment pivots. Read each part once with `skateFittings`. A PC worker generates a fitted face, hair, jacket, gloves and boots. Gloves attach to the live forearm endpoints. Expressions reuse the portrait controls. Swap the whole outfit only when it still matches and fits the current batch.
+   - `mini` keeps the source models. At close range `full` dresses up to one skater and `ultra` up to two. Different entry and exit distances prevent rapid switches. Movement, speed, collision, contacts and saves stay with the original game. These invented visitors are separate from the resident roster.
+   - The web course lifts the group above painted lines and shadow decals. On `full` and `ultra`, read the surface and draw heights from `skateDeck` and align the group to the 2 cm district grid before any close outfit loads. Keep the source height if the reference is missing or would require lowering the skaters by more than 5 cm.
    - All eight optional slots of the current `KXL1` envelope are now assigned. Negotiate support before extending it. An older reader cannot accept a ninth block.
 9. Use the district selector in `north-world.js` and painters in `pyongyang.js` for northern facades and lettering. The isolated cook serves the selected painters and their local imports. Changes to a re-exported helper invalidate the cook. It runs the source painters again and reuses a conversion only when both the canvas digest and the on-disk texture match. Keep different station signs distinct.
    - Set `CHROME_PATH` or install Chromium through Playwright for the offline tool. If unavailable, the preview keeps the vertex tint. No extra maps ship to the mobile web client. Run `npm run test:pc-district-paint -- --all --sanitize` for pixel data, orientation, source materials and older readers. Run `npm run test:pc-districts -- --all` to verify the buildings and the final Hamhung packet.
    - Pack a 24-bit site digest in two 12-bit components of UV1. Reject collisions at bake time. Keep UV0 intact and use the UV1 sign to distinguish reflective trim. Leave the base building visible when its material is missing. Only readers advertising bit 256 receive the four district light levels for masonry, metal, patina and glass after the original four facade rates in `WIN1`. A pinned sky changes light levels while businesses and trains keep their schedules.
-10. Compare against the source numerically. Test old peers, missing inputs and malformed data. Include mesh and material dependencies in bake invalidation. Repeat measurements on real hardware for a release.
+10. Share the GLB material rule in `src/landmarks/glow.js`. Store linear tint and original strength with each material. Day, sunset and night multipliers and any override belong to the placement. Instance matching models with equal schedules. Release the lighting references with their tile.
+    - The live PC view adds four bytes to `WIN1` only after the peer acknowledges facade rates, district lights and bit 512. Use 0 for the displayed morning or noon, 1 for sunset and 2 for night. Old peers continue receiving 16 or 32 bytes. Without a live environment, a dated replay can use the game's local sunrise and sunset.
+    - Register a new GLB in the existing model table. Author an emissive colour or identify a light with `glow` in its name. An Unreal package with authored materials retains those materials. Light edits leave roads, doors and save locations unchanged.
+11. Compare against the source numerically. Test old peers, missing inputs and malformed data. Include mesh and material dependencies in bake invalidation. Development rechecks models and scene inputs after the bake. If a concurrent edit interrupts verification, finish saving and run the same command again. Repeat measurements on real hardware for a release.
 
 ### Release evidence
 
@@ -195,6 +246,7 @@ npm run test:pc-layers -- --city --sanitize
 npm run test:pc-nearby -- --sanitize
 npm run test:pc-transport -- --sanitize
 npm run test:pc-activities -- --sanitize
+npm run test:pc-athletes -- --all --sanitize
 npm run test:pc-faces -- --webgl --sanitize
 npm run test:pc-windows
 npm run test:pc-weather -- --sanitize

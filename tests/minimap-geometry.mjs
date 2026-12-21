@@ -94,6 +94,8 @@ class Surface {
 }
 const mini = new Surface(),
   big = new Surface();
+big.style = {};
+big.parentElement = { classList: { toggle() {} } };
 const elements = {
   mini: { setAttribute(key, value) { this[key] = String(value); } },
   minic: mini,
@@ -200,7 +202,10 @@ for (const [mode, radius] of [
   const [px, pz] = picks.pop();
   close(px, b.x0 + big.width * 0.03 / scale);
   close(pz, b.z0 + big.height * 0.07 / scale);
-  const [, playerX, playerZ] = big.events.find(([k]) => k === 'arc');
+  // The directional player arrow is drawn around the translated origin.
+  const [, playerX, playerZ] = big.events.find(([k]) => k === 'origin');
+  close(playerX, -b.x0 * scale);
+  close(playerZ, -b.z0 * scale);
   tap(at((playerX + 7) / big.width, playerZ / big.height));
   const [nearX, nearZ] = picks.pop();
   close(nearX, 7 / scale);

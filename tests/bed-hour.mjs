@@ -1,6 +1,8 @@
 // 잠드는 시각: 평균은 2024년 생활시간조사(23시 28분), 사람마다 다르고, 같은 사람은 늘 같다.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { sleepHours } from '../scripts/lib/routine-sleep.mjs';
+import { varyDay } from '../public/npc/work-day.js';
 import { bedHour, sleepPeriod, dailyNeeds, wakeHour } from '../public/npc/daily-life.js';
 
 const C = JSON.parse(fs.readFileSync(new URL('../public/data/npc/seoul-citizens.json', import.meta.url), 'utf8'));
@@ -29,6 +31,24 @@ assert.equal(sleepPeriod(L, dawn, 2), true);
 assert.equal(sleepPeriod(E, eve, 22.5), true);
 assert.equal(sleepPeriod(E, eve, 21), false);
 assert.equal(sleepPeriod({ plan: [[0, 6, 'work_focus']] }, [7, 18, 'home_rest'], 12), true, 'night shift day sleep unchanged');
+// 실제 수면 판정으로 평일 5일과 쉬는 날 2일을 센다. 야간 근무자의 아침 기상 시각은 null이다.
+const R = JSON.parse(fs.readFileSync(new URL('../public/data/npc/routines.json', import.meta.url), 'utf8'));
+const nightWorker = {uuid:'night'};
+const nightPlan = [[0,7,'work_focus'],[7,7.75,'commute_transit'],[7.75,16,'home_rest'],[16,24,'exercise_run']];
+assert.equal(wakeHour(nightPlan), null);
+// 야간 근무와 외출 중인 저녁은 취침 시각에서 단순히 빼면 잠으로 잘못 센다.
+assert.equal(sleepHours(L, nightPlan), 7.25, 'a late bedtime never gives negative sleep on a night shift');
+assert.equal(sleepHours(E, [dawn, [7, 23, 'work_focus'], [23, 24, 'home_rest']]), dawn[1] + 1, 'a late shift delays sleep until home');
+assert.equal(sleepHours(nightWorker, nightPlan), 7.25, 'sleep after a night shift counts through 15:00');
+for (const [age, target] of [[20, 8 + 26 / 60], [30, 8 + 6 / 60]]) {
+  const sample = C.citizens.filter(c => c.age >= age && c.age < age + 10);
+  const avg = mean(sample.map(c => {
+    const weekday = varyDay(R.plans[c.uuid], c);
+    return (5 * sleepHours(c, weekday) + 2 * sleepHours(c, R.plansRest[c.uuid])) / 7;
+  }));
+  console.log('Weekly sleep', age, sample.length, avg.toFixed(3));
+  assert.ok(Math.abs(avg - target) < .2, `${age}s weekly sleep ${avg.toFixed(2)} h`);
+}
 // 낮잠 행 (53회차): 구운 일과의 이유 'nap' 행은 자는 시간이고, 그 앞뒤의 집 시간은 깨어 있다. 기상 시각은 첫 행 그대로다
 {
   const P = [[0, 6.5, 'home_rest', 'home', 1, 1, 'sleep'], [6.5, 13.25, 'home_rest', 'home', 1, 1, 'home_rest'], [13.25, 14.25, 'home_rest', 'home', 1, 1, 'nap'], [14.25, 24, 'home_rest', 'home', 1, 1, 'home_rest']], N = { uuid: 'nap-case', age: 70, plan: P };
@@ -36,9 +56,32 @@ assert.equal(sleepPeriod({ plan: [[0, 6, 'work_focus']] }, [7, 18, 'home_rest'],
   assert.equal(sleepPeriod(N, P[1], 13), false, 'awake before the nap');
   assert.equal(sleepPeriod(N, P[3], 15), false, 'awake after the nap');
   assert.equal(wakeHour(P), 6.5, 'the nap does not move the wake hour');
-  const R = JSON.parse((await import('node:fs')).readFileSync(new URL('../public/data/npc/routines.json', import.meta.url), 'utf8'));
+  const begin = dailyNeeds(N, 13.25).ene, half = dailyNeeds(N, 13.75).ene;
+  assert.ok(Math.abs(half - Math.min(1, begin + .105 / 2)) < 1e-9, 'half an hour asleep when joining a citizen');
+  assert.ok(dailyNeeds(N, 14.25).ene >= half && dailyNeeds(N, 14.5).ene < dailyNeeds(N, 14.25).ene,
+    'resting awake after the nap does not keep recovering');
+  for (const plans of [R.plans, R.plansRest]) for (const [uuid, plan] of Object.entries(plans)) {
+    for (const [a,b,,,,,why] of plan) if (why === 'nap') {
+      const n = { uuid, plan }, before = dailyNeeds(n, a), after = dailyNeeds(n, b);
+      assert.ok(after.ene >= before.ene && (after.ene === 1 || after.ene > before.ene), 'a nap spent energy');
+      assert.ok(after.hun <= before.hun, 'a nap is not a meal');
+    }
+  }
+  assert.ok(Math.abs(sleepHours(N, P) - (6.5 + 24 - bedHour(N) + 1)) < 1e-9, 'count the nap once');
   let naps = 0, people = 0; for (const p of [...Object.values(R.plans), ...Object.values(R.plansRest)]) { people++; for (const r of p) if (r[6] === 'nap') { naps++; assert.ok(r[2] === 'home_rest' && r[3] === 'home' && r[0] >= 13 && r[1] <= 16.5 && Math.abs(r[1] - r[0] - 1) < .01, `nap row ${r}`); } }
   assert.ok(naps >= 30 && naps <= people * .5, `naps ${naps} of ${people} person-days`); // 추정 몫: 조사의 낮잠 평균(하루 30분쯤)을 넘지 않는다
+}
+// 집 저녁 행(dinner_local)은 끼니이자 집에 있는 시간이다. 행이 있다고 배고픔이 더 커지지 않고, 두 번 먹은 것으로 세지도 않는다.
+{
+  const who = { uuid: 'dinner-row', age: 45 }, hr = (a, b, why = 'home_rest') => [a, b, 'home_rest', 'home', 1, 1, why];
+  const base = [hr(0, 7, 'sleep'), hr(7, 8), [8, 17, 'work_focus', 'work', 1, 1, 'work'], hr(17, 24)];
+  const withRow = [...base.slice(0, 3), hr(17, 18.5), [18.5, 19, 'dinner_local', 'home', 1, 1, 'meal_home'], hr(19, 24)];
+  const none = [...base.slice(0, 3), [17, 24, 'social_chat', 'shelter', 1, 0, 'social_chat']];
+  const at = (plan, h) => dailyNeeds({ ...who, plan }, h);
+  assert.ok(at(withRow, 19).hun > at(withRow, 18.5).hun + .5, 'the dinner row feeds');
+  assert.ok(at(withRow, 19).hun > at(none, 19).hun + .5, 'and beats a day with no dinner');
+  assert.ok(Math.abs(at(withRow, 19).fun - at(base, 19).fun) < .02 && Math.abs(at(withRow, 19).ene - at(base, 19).ene) < .02, 'a dinner row counts as time at home for the other needs');
+  assert.ok(at(withRow, 23).hun <= at(base, 23).hun + .01, 'no second dinner on top of the row');
 }
 // 욕구(기운)도 같은 취침 시각을 쓴다: 늦게 자는 사람은 23시부터 자정까지 깨어 있어 기운이 덜 찬다.
 {

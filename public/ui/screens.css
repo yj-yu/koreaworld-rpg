@@ -280,6 +280,7 @@ html body #bigmap .world .map-view {
   padding: min(48dvh,220px) max(76px,10vw); overscroll-behavior: contain;
 }
 html body #bigmap .world #bigc { display: block; margin: auto; height: auto; max-width: none; max-height: none; cursor: crosshair; touch-action: pan-x pan-y; border: none; box-shadow: none; }
+html body #bigmap .world .map-view.regional { padding: 0; overflow: hidden; }
 #bigmap .world #bigc:active { cursor: grabbing; }
 #bigmap .world .map-head { display: none; }
 html body.explore #bigmap .world #map-search-bar {

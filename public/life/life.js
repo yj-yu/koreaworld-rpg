@@ -18,6 +18,16 @@ const kstClock = () => { const h = window.__game?.clockH?.(), m = Math.floor(h *
 const PILL_CSS = ".life-meters{display:contents}#life-pill { position: fixed; left: 12px; bottom: 132px; z-index: 31; display: flex; align-items: flex-end; gap: 3px; padding: 5px 9px 6px 6px; border: 0; border-radius: 99px; background: #111827cc; box-shadow: 0 4px 14px #0004; cursor: pointer; backdrop-filter: blur(6px); } #life-pill:hover { background: #1f2937ee; } #life-pill .lp-m { font-size: 20px; line-height: 22px; margin-right: 3px; } #life-pill i { width: 5px; height: 20px; border-radius: 3px; background: linear-gradient(to top, var(--c) var(--v), #ffffff26 var(--v)); } body.photo-mode #life-pill { display: none; } body.mb-touch #life-pill { left: 8px; bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 104px); padding: 4px 7px 5px 5px; } body.mb-touch:has(#toast[style*='opacity: 1']) #life-pill { visibility: hidden; }";
 export const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), c = s => cl(round(((n >> s) & 255) * f), 0, 255); return `rgb(${c(16)},${c(8)},${c(0)})`; };
 
+// 같은 예정 식사는 직접 귀가하든 시간을 넘기든 한 끼다. 허기만 한 끼로 채우고
+// 에너지, 요리 경험, 사회성에는 기존 집밥 규칙을 쓴다.
+export function activityNeeds(acts, fx, {w, fullMeal}) {
+  const need = acts[fx][0];
+  if (!(w > 0 && w < 1)) return need;
+  const scaled = Object.fromEntries(Object.entries(need).map(([k, v]) => [k, v * w]));
+  if (fx === 'eat' && fullMeal) scaled.hun = acts.offmeal[0].hun;
+  return scaled;
+}
+
 /** 부분 저장(예: 몸 전환 시 시드, 구버전 저장)에서 누락된 중첩 필드를 기본값으로 안전하게 채운다 */
 export function hydrateLifeState(def, raw, needKeys) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -97,8 +107,10 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     // 처음 깃든 몸이거나 오래 떠나 있던 몸일 때만 보낸다 (돌아온 몸은 떠날 때 그대로)
     if (fx === 'possess') { if (d.need) for (const k of NEED) if (d.need[k] != null) sv.n[k] = cl(d.need[k]); if (d.t) log(d.t); save(); pill(); refresh(); return; }
     const a = J.acts[fx]; if (!a) return;
-    const [need, ml, sk, xp] = a;
-    addNeeds(d.w > 0 && d.w < 1 ? Object.fromEntries(Object.entries(need).map(([k, v]) => [k, v * d.w])) : need); if (ml && !(d.w < 1)) addMl(ml); gainSk(sk, xp);
+    const [, ml, sk, xp] = a;
+    addNeeds(activityNeeds(J.acts, fx, d));
+    if (ml && !(d.w < 1)) addMl(ml);
+    gainSk(sk, xp);
     if (fx === 'eat' && d.k && !sv.cnt.eatK.includes(d.k)) sv.cnt.eatK.push(d.k);
     // 이 몸이 원래 알던 사람(친구, 동료, 이웃: 연락처의 r)은 '처음 이야기'가 아니다
     if (fx === 'talk' && d.u) { if (!sv.cnt.talkU.includes(d.u)) { sv.cnt.talkU.push(d.u); if (!String(d.u).includes(':fam:') && !contacts().some(c => c.u === d.u && c.r)) { addMl('newfriend'); if (d.n) log(`🤝 ${d.n} 님과 처음 이야기했어요`); } } }

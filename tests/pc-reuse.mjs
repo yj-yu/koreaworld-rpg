@@ -126,6 +126,25 @@ try {
   put(join(root,'out/pc/ultra/models/home.glb'),'ultra');
   assert.throws(()=>prepareEditor({...setup,refresh(){throw Error('Stale replacement');}}),/Stale replacement/);
   check('models');
+  // An author may save new art, or another terminal replace a scene,
+  // after the input check but before the engine finishes baking.
+  const receipt=join(root,'out/pc-sync/editor.json');
+  for (const [file,edit] of [[join(root,'public/models/home.glb'),'evening facade'],[world,'external scene']]) {
+    const saved=readFileSync(receipt);
+    put(join(content,'Runtime/World.json'),'stale');
+    const interrupted={...setup,invoke(action,...args) {
+      const result=setup.invoke(action,...args);
+      if (action==='bake') {
+        put(join(content,'Generated/V4/Model.uasset'),'partial bake');
+        put(file,edit);
+      }
+      return result;
+    }};
+    assert.throws(()=>prepareEditor(interrupted),/changed during/);
+    assert.deepEqual(readFileSync(receipt),saved);
+    check('models','bake');
+    check();
+  }
   console.log('[PASS] Development plan keeps play live, updates changed models and recompiles only on engine changes');
 } finally {
   rmSync(root,{recursive:true,force:true});

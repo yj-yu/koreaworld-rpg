@@ -2,7 +2,8 @@
 // 퇴근해 집에 온 뒤의 저녁은 집에서, 60세 이상은 일하는 날 밤 카페에 가지 않는다 (생활시간조사 기반 단순화, 추정)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { varyDay, jobKind } from '../public/npc/work-day.js';
+import { dailyNeeds, homeMealSlot, plannedMeal, sleepPeriod } from '../public/npc/daily-life.js';
+import { varyDay, jobKind, offDay } from '../public/npc/work-day.js';
 import { createDirectory } from '../public/npc/national-citizens.js';
 const get = f => JSON.parse(fs.readFileSync('public/data/npc/' + f + '.json'));
 const roster = get('seoul-citizens'), routines = get('routines');
@@ -10,6 +11,24 @@ const d = createDirectory(get('citizen-areas'), get('ko-personas-tables'), roste
 const seoul = roster.citizens.map(c => ({ ...c, anchors: { ...c.anchors, ...(routines.hikes?.[c.uuid] ? { hike: routines.hikes[c.uuid] } : {}) }, plan: varyDay(routines.plans[c.uuid], c) })); // 산행 장소는 런타임처럼 routines.json hikes에서
 const people = [...seoul];
 for (const a of d.regions.filter(r => r.stops).slice(0, 4)) people.push(...d.list(a, false));
+// 야간 근무자의 평일 휴무에도 아침 식사 뒤 한 번만 자고, 자는 동안 기력이 회복된다.
+{
+  const nights = people.filter(n => n.planW?.[0]?.[2] === 'work_focus');
+  assert.ok(nights.length);
+  for (const citizen of nights) {
+    const n = { ...citizen, planR: citizen.planW }; // 주말 근무자 조건으로 평일 휴무를 만든다.
+    n.plan = ['04','05','06','07','08'].map(d => offDay(n, '2027-01-' + d)).find(Boolean);
+    const sleep = n.plan.find(r => r[6] === 'sleep');
+    assert.ok(sleep && sleep[0] > 6 && sleep[1] === 15);
+    assert.equal(sleepPeriod(n, n.plan[0], 2), false);
+    assert.equal(sleepPeriod(n, sleep, 12), true);
+    const meals = n.plan.filter(homeMealSlot);
+    assert.equal(meals.length, 2);
+    for (const row of meals) assert.ok(dailyNeeds(n, row[1]).hun > dailyNeeds(n, row[0]).hun, 'night shift meals restore fullness');
+    assert.equal(sleepPeriod(n, n.plan.at(-1), 23.75), false);
+    assert.ok(dailyNeeds(n, 14).ene > dailyNeeds(n, 8).ene);
+  }
+}
 const emp = people.filter(n => n.plan?.some(r => r[2] === 'work_focus')).slice(0, 400);
 assert.ok(emp.length >= 200, 'employed ' + emp.length);
 const startOf = p => { const w = p.filter(r => r[2] === 'work_focus'); return w[0][0] === 0 && w.length > 1 ? w.at(-1)[0] : w[0][0]; };
@@ -26,6 +45,8 @@ for (const n of emp) {
   const home = p.findIndex((r, i) => r[2] === 'commute_transit' && i > 0 && p.slice(0, i).some(q => q[2] === 'work_focus') && r[3] === 'home');
   if (home >= 0) for (const r of p.slice(home + 1)) if (/lunch_local|dinner_local/.test(r[2]) && r[3] === 'work') badMeal++;
   if (n.age >= 60) for (const r of p) if (r[2] === 'cafe_break' && r[0] >= 19) lateCafe++;
+  // 집 저녁 행은 퇴근길에 잘려도 30분이다 (전에는 5분짜리가 나왔다)
+  for (const r of p) if (r[2] === 'dinner_local' && r[6] === 'meal_home') assert.ok(r[1] - r[0] > .49, `home dinner of ${Math.round((r[1] - r[0]) * 60)} min: ${n.uuid}`);
 }
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 {
@@ -49,10 +70,34 @@ assert.equal(bad, 0, 'plan rows must tile 0 to 24');
   const p = varyDay(plan, { uuid: 'late-worker', age: 40, occupation: '경영 관련 사무원' }), meals = p.filter(r => /lunch_local|dinner_local/.test(r[2]));
   assert.equal(meals.filter(r => r[6] === 'work_dinner').length, 1, 'dinner at work is kept');
   assert.equal(meals.length, 2, 'lunch and one dinner, no second dinner at home');
+  assert.ok(plannedMeal(p, 18.5), 'skip an extra dinner while fast-forwarding');
+  const eveningOut = [row(17.5, 18.75, 'lunch_local', 'leisure', 'lunch_local')];
+  assert.ok(plannedMeal(eveningOut, 18.5));
+  assert.ok(!plannedMeal(eveningOut, 12.5), 'an evening outing does not replace lunch');
+  assert.equal(plannedMeal(plan.filter(r => r[6] !== 'work_dinner'), 18.5), false, 'keep the fallback without dinner');
+  const late = { plan: [...plan.slice(0, 5), row(13, 20, 'work_focus', 'work', 'work'), row(20, 20.5, 'lunch_local', 'work', 'work_dinner')] };
+  assert.ok(dailyNeeds(late, 20).hun < dailyNeeds(late, 18.5).hun, 'wait for the scheduled dinner');
+  assert.ok(dailyNeeds(late, 20.5).hun > dailyNeeds(late, 20).hun);
+  const worker = { uuid: 'rest-dinner', planW: p, planR: p };
+  const rest = ['04','05','06','07','08'].map(d => offDay(worker, '2027-01-' + d)).find(Boolean);
+  assert.ok(rest.some(r => r[2] === 'dinner_local' && homeMealSlot(r)), 'day off dinner is cooked at home');
   const q = varyDay(plan.map(r => r[6] === 'work_dinner' ? row(18.5, 19, 'work_focus', 'work', 'work') : r), { uuid: 'late-worker', age: 40, occupation: '경영 관련 사무원' });
   assert.ok(q.some(r => r[2] === 'dinner_local' && r[3] === 'home'), 'without it a home dinner is added after the commute');
   // 일찍 끝나는 사람의 집 저녁은 퇴근 직후(13시대)가 아니라 18시부터, 퇴근 뒤 나들이가 먼저 오는 사람은 집에 돌아온 뒤에
   const who = { uuid: 'late-worker', age: 40, occupation: '경영 관련 사무원' };
+  // 출근이 25분 밀려도 저녁 30분과 다음 외출을 지킨다. 구운 집 저녁을 그대로 자르면 5분만 남는다.
+  const baked = [row(0, 7, 'home_rest', 'home', 'sleep'), row(7, 7.75, 'home_rest', 'home', 'home_rest'),
+    row(7.75, 8.5, 'commute_transit', 'work', 'commute'), row(8.5, 17.5, 'work_focus', 'work', 'work'),
+    row(17.5, 18.25, 'commute_transit', 'home', 'commute'), row(18.25, 18.75, 'dinner_local', 'home', 'meal_home'),
+    row(18.75, 19.5, 'home_rest', 'home', 'home_rest'), row(19.5, 20.5, 'exercise_run', 'leisure', 'exercise_run'),
+    row(20.5, 24, 'home_rest', 'home', 'home_rest')];
+  const adjusted = varyDay(baked, who), meal = adjusted.filter(homeMealSlot);
+  assert.equal(meal.length, 1);
+  assert.equal(meal[0][1] - meal[0][0], .5);
+  assert.equal(adjusted.find(r => r[2] === 'exercise_run')[0], 19.5);
+  const evening = [row(0, 18, 'home_rest', 'home', 'home_rest'), row(18, 23, 'work_focus', 'work', 'work'), row(23, 24, 'home_rest', 'home', 'sleep')];
+  const off = ['04','05','06','07','08'].map(d => offDay({ ...who, planW: evening, planR: evening }, '2027-01-' + d)).find(Boolean);
+  assert.deepEqual(off.filter(homeMealSlot).map(r => r.slice(0, 2)), [[18, 18.5]]);
   const early = varyDay([row(0, 7, 'home_rest', 'home', 'sleep'), row(7, 8.25, 'home_rest', 'home', 'home_rest'), row(8.25, 9, 'commute_transit', 'shelter', 'commute'), row(9, 13, 'work_focus', 'work', 'work'),
     row(13, 13.75, 'commute_transit', 'shelter', 'commute'), row(13.75, 24, 'home_rest', 'home', 'home_rest')], who).filter(r => r[2] === 'dinner_local');
   assert.equal(early.length, 1); assert.ok(early[0][0] >= 18 && early[0][0] < 18.01, 'home dinner at 18:00, not right after an early commute: ' + early[0][0]);

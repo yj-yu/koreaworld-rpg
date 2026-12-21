@@ -1,5 +1,6 @@
 import {paintKey,stripeFlags} from '../traffic-ext/paint-key.js';
 import {taperLoss} from '../traffic-ext/carriageway.js';
+import * as stripes from '../traffic-ext/street-lines.js';
 import {STATIONS,SAMSEONG,SIDE_STREETS,DIAGONALS} from './station-paint.js';
 
 // East edge of the A4 footway on Sejong-daero, shared by the curb
@@ -77,12 +78,15 @@ export function setPaint(rp,P,r,paint) {
 // On bridge records the two bearing fields store distances from a known
 // abutment. Never override explicit layers or guess across missing tiles.
 export function deckPaint(r,P,paint) {
-  if(!paint || r.w<5 || r.c>4 || r.beforeClip)return;
+  // Narrow routed ramps use the deck profile but never acquire painted lanes.
+  if(!paint || r.c>4 || r.beforeClip || (r.w<5 && (r.f&176)!==48))return;
   const record=paint.get(paintKey(r.c,r.w,r.f,r.pts));
   if(!record)return;
   const [phase,a,b]=record;
-  P.arc=(phase&4095)/512;
-  motorwayTaper(P,r,phase);
+  if(r.w>=5) {
+    P.arc=(phase&4095)/512;
+    motorwayTaper(P,r,phase);
+  }
   if(!r.x && (a || b)) {
     P.approach=true;
     return [a,b].map(n=>n===0 ? undefined : n===1 ? 0 :
@@ -165,7 +169,7 @@ export function entrances(ch,ways) {
 // At a shallow urban fork the through lanes must keep their dashes.
 // Clip only the two facing kerb lines, where they enter the other carriageway.
 // The centre-dash bits are unused on ordinary one-way roads.
-export function forkEdges(hd,ch) {
+export function forkEdges(hd,ch,worker) {
   const fit=ch && MEDIANS[ch.tx]?.[ch.tz];
   const station=ch && STATIONS[ch.tx+','+ch.tz];
   const rows=hd && (fit ? medianSignature(ch,hd)===fit[0] : ch?.tx===0 && ch.tz===19) && new Map();
@@ -185,29 +189,29 @@ export function forkEdges(hd,ch) {
     }
     // The measured 501s belong to the two through arms. Both must be
     // present before replacing the slip's estimated centre and dividers.
-    if(spans && !r.beforeClip && (through ?
+    if(routes && !r.beforeClip && (busArms ?
+      (r.f===6 || r.f===2) && r.c===1 && r.w>16 : through ?
       (r.f===2 || !r.f) && r.c<=2 && r.w>8 : r.f===2 && r.w>16)) {
-      const path=r.paintPath || r.pts,keys=through?.keys||connector[1];
-      const k=keys.indexOf(paintKey(r.c,r.w,r.f,path));
-      if(k>=0 && [0,-1].every(i=>path.at(i)[0]===r.pts.at(i)[0] && path.at(i)[1]===r.pts.at(i)[1])) {
+      const path=r.paintPath || r.pts,key=paintKey(r.c,r.w,r.f,path);
+      for(const {route,spans} of routes) {
+        const keys=route?.keys||connector[1],k=keys.indexOf(key);
+        if(k<0 || [0,-1].some(i=>path.at(i)[0]!==r.pts.at(i)[0] || path.at(i)[1]!==r.pts.at(i)[1]))continue;
         // Select whole rows. A long road can continue past the last
         // surveyed cross-section. Preserve that tail on either bearing.
         let i=0,j=P.length;
-        if(through?.minX!=null) {
-          while(i<j && P[i][0]<through.minX)i++;
-          while(j>i && P[j-1][0]<through.minX)j--;
-        }
-        if(through?.minZ!=null) {
-          while(i<j && P[i][1]<through.minZ)i++;
-          while(j>i && P[j-1][1]<through.minZ)j--;
+        if(route && !route.cut) {
+          const outside=([x,z])=>x<route.minX || z<route.minZ || z>route.maxZ;
+          while(i<j && outside(P[i]))i++;
+          while(j>i && outside(P[j-1]))j--;
         }
         const columns=r.w>16?5:3;
         spans[k]=j-i>=2 && [base+i*columns,base+j*columns];
         if(keys.every((_,j)=>spans[j])) {
           const [start,end]=spans[0];
-          const paths=through?.paths||connector.slice(2);
-          (marks.undivided??=[]).push({start,end,support:spans.slice(1),paths,replace:through && spans,
-            dashZ:through?.dashZ});
+          const paths=route?.paths||connector.slice(2);
+          (marks.undivided??=[]).push({start,end,support:spans.slice(1),paths,replace:route && spans,
+            kerbs:route?.footway && spans.slice(1),
+            dashZ:route?.dashZ,cut:route?.cut,dividers:route===dividers?dividers:undefined});
         }
       }
     }
@@ -281,9 +285,49 @@ export function forkEdges(hd,ch) {
   if(laneSet)for(const [sig,key,...paths] of [laneSet,...marks.station.branches||[]])
     if(stripeSignature(ch,hd,paths)===sig)measured.set(key,paths);
   const connector=marks?.station?.connector;
-  const through=marks?.station?.through;
-  const spans=through ? stripeSignature(ch,hd,through.paths)===through.sig && [] :
-    connector && stripeSignature(ch,hd,connector.slice(2))===connector[0] && [];
+  // Earlier street-lines workers replace the bus paint as well.
+  const dividers=worker?.slip && stripes.DIVIDER_MASK && marks?.station?.dividers;
+  const through=dividers || marks?.station?.through;
+  const busArms=stripes.BUS_DASH && marks?.station?.busArms;
+  // One road can support two independently surveyed approaches. A
+  // missing trace or a stale signature must only revoke its own rows.
+  const routes=through || connector || busArms ? [] : null;
+  if(busArms) {
+    // The blue lines need both opposing bus carriageways. A stale
+    // median must not remove the independent guides in the junction.
+    if(marks.station.busSig===streetSignature(ch,hd,true))for(const route of busArms) {
+      if(stripeSignature(ch,hd,route.paths)===route.sig)routes.push({route,spans:[]});
+    }
+  } else if(through) {
+    // Older modules recognise 'continuation' without the new corner.
+    // Expose that name only after both the worker and the survey match.
+    const north=marks.station.forecourt || marks.station.continuation;
+    for(const route of [through,north])if(route) {
+      // A cached worker may predate the new shoulder, stop bar or
+      // paint budget. Keep the old kerb and dividers together then.
+      const fit=(route!==north || worker?.forecourt && stripes.FORECOURT_SPAN && north.corner) &&
+        stripeSignature(ch,hd,route.paths)===route.sig;
+      if(fit)routes.push({route,spans:[]});
+      if(route===north)marks.station=fit ?
+        {...marks.station,continuation:north,verge:[...marks.station.verge,north.corner]} :
+        {...marks.station,continuation:null,verge:marks.station.verge?.slice(0,3)};
+    }
+    const bay=marks.station.turnBay;
+    if(bay) {
+      // Requires the same western shoulder as the forecourt and a
+      // worker which can reclaim redundant crossing edge vertices.
+      if(worker?.turnBay && marks.station.continuation && bay.footway &&
+        stripeSignature(ch,hd,bay.paths)===bay.sig) {
+        routes.push({route:bay,spans:[]});
+        const {footway}=bay,walks=marks.station.walks.slice();
+        for(const [i,...row] of footway.walks)walks[i]=row;
+        marks.station={...marks.station,walks,islands:[footway.island],aprons:footway.aprons,
+          verge:[...marks.station.verge,footway]};
+      }
+      else marks.station={...marks.station,turnBay:null};
+    }
+  } else if(connector && stripeSignature(ch,hd,connector.slice(2))===connector[0])
+    routes.push({spans:[]});
   const streets=ch && SIDE_STREETS[ch.tx+','+ch.tz];
   if(streets && hd?.survey?.medians?.length && streetSignature(ch,hd)===streets[0])
     marks={...(marks||hd),streets:streets.slice(1)};

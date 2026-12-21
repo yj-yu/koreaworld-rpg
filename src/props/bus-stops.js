@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchors, placeBusStops, placeBusStopsSteps, fitFixedStops } from './bus-stop-placement.js';
 import { placeBoulevardTrees } from './sidewalk-props-placement.js';
 import { loadStreetTrees } from '../street-trees.js';
-import { createPropBlocker, createTiltPool, stepTodGlow, makePoolMesh, makePoolMat, colorPart, getTrafficMeta, patchShader } from './streetlights.js';
+import { createPropBlocker, createTiltPool, stepTodGlow, makePoolMesh, makePoolMat, colorPart, getTrafficMeta, patchShader, SHELTER_LAMP } from './streetlights.js';
 import { warmHidden } from '../zero-hitch.js';
 import { SNOW_U } from '../tree-wind.js';
 
@@ -120,6 +120,8 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     shelters.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = true;
     shelters.computeBoundingSphere(); pools.computeBoundingSphere();
     streamer.setTreeAvoid?.(placed);
+    // The canopy lights the people waiting under it: two points along the roof join the lamp list.
+    streetlights?.shelterLamps?.(lowSpec ? [] : placed.flatMap(p => [-2, 2].map(o => ({ hx: p.x + o * Math.cos(p.yaw), hz: p.z - o * Math.sin(p.yaw), y: p.y, h: SHELTER_LAMP[0], dim: SHELTER_LAMP[1] }))));
     // Low-spec skips the rooftop batch that normally refreshes bus-boards.js.
     // Keep the last placement for a late module load, never poll it per frame.
     scene.userData.busLabelView = lowSpec ? { x, z } : null;

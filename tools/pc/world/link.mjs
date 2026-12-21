@@ -107,7 +107,7 @@ export async function installBody() {
 export function connect(page, folder, queue, budget, records,model) {
   const session = randomInt(1,0xffffffff);
   const layers=frameWriter(folder,session);
-  let rides,requestedTransport=false,activity,requestedActivities=false;
+  let rides,requestedTransport=false,activity,requestedActivities=false,wardrobe;
   const minds=mindChannel(budget,page,model);
   const outfits=budget && dresser(folder,session,budget.name);
   let residents,tried=false;
@@ -157,7 +157,18 @@ export function connect(page, folder, queue, budget, records,model) {
     }
     if (installed && !requestedActivities && layers.activities) {
       requestedActivities=true;
-      if (await page.evaluate(installActivities,budget?.name).catch(()=>false)) activity=activityFiles(folder);
+      let settings=budget?.name;
+      if (settings==='full' || settings==='ultra') try {
+        const { skatingWardrobe }=await import('./skate-wardrobe.mjs');
+        const { courseSettings }=await import('./skate-bindings.mjs');
+        settings=courseSettings(budget.name);
+        wardrobe=skatingWardrobe(folder,budget.name);
+      } catch (error) {
+        console.warn('경기장 기본 의상 사용 / Original skate fittings',error.message);
+      }
+      if (await page.evaluate(installActivities,settings).catch(()=>false)) {
+        activity=activityFiles(folder,wardrobe);
+      }
     }
     if (rides && frame && !frame.player.inside) {
       try {
@@ -240,7 +251,7 @@ export function connect(page, folder, queue, budget, records,model) {
   }
   return { tick, session, layers, outfits, minds, get residents(){return residents;}, release: async () => {
     try { await receive(null,Infinity); }
-    finally { await Promise.all([outfits?.close(),minds?.close(),residents?.close()]); }
+    finally { await Promise.all([outfits?.close(),minds?.close(),residents?.close(),wardrobe?.close()]); }
   }};
 }
 

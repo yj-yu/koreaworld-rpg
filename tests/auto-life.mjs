@@ -48,6 +48,22 @@ const will = await createWill({ n, g, ci, secondsPerHour: SECONDS_PER_HOUR });
 const choose = (c, s) => will.choose({ ...context, ...c }, { ...state, ...s });
 assert.ok(!choose()?.do.shop, 'cannot walk 100 m and eat before work on accelerated clock');
 signInfo.unshift(sign(20, 'B'));
+{
+  const store = { ...ci, re: [['conv', /./]], meal: { conv: ['삼각김밥', 1500] }, open: { conv: [0, 24] } };
+  const shopper = await createWill({ n, g, ci: store, secondsPerHour: SECONDS_PER_HOUR });
+  const b = [18, 18.5, 'dinner_local', 'home', 1, 1, 'meal_home'];
+  const supper = (d, done = false) => shopper.choose({ ...context, b, h: 18, d, tx: d, done }, state);
+  const away = supper(90);
+  assert.ok(away?.do.shop, 'far from home a hungry resident can still buy a meal');
+  assert.ok(away.plan, 'paying for that meal should also complete the home dinner');
+  assert.ok(!supper(0)?.do.shop, 'no extra order before a home dinner is served');
+  assert.ok(!supper(0, true)?.do.shop, 'no extra order after a home dinner');
+  const lunch = [12, 13, 'lunch_local', 'home', 1, 1, 'meal_home'];
+  const atHome = shopper.choose({ ...context, b: lunch, d: 0 }, state);
+  assert.ok(atHome?.do.stay && !atHome.do.shop, 'a day off lunch is served at home');
+  assert.ok(shopper.choose({ ...context, b: [...lunch.slice(0, 6), 'lunch_local'], d: 0 }, state)?.do.shop,
+    'an outing meal near home still selects a restaurant');
+}
 assert.ok(!choose({}, { won: null })?.do.shop, 'cannot spend an unknown balance');
 const first = choose();
 assert.equal(first.do.shop.name, 'B');
@@ -71,8 +87,11 @@ assert.equal(sleepPeriod({ plan: [[0, 6, 'work_focus']] }, [7, 18, 'home_rest'],
 assert.equal(sleepPeriod(n, [7, 18, 'home_rest'], 12), false);
 assert.equal(choose({ sleeping: true, b: home, h: 1 }, { need: { fun: 0, ene: 0 } }).k, 'stay');
 const life = { done: new Set(['breakfast']), k: 'dinner' };
+life.fxd = new Set(['9social_chat']);
 const before = syncDay(life, 23.9);
+assert.ok(life.fxd.has('9social_chat'), 'keep a completed conversation effect within the same day');
 const after = syncDay(life, .2);
+assert.equal(life.fxd.size, 0, 'allow the same conversation slot to give its effect tomorrow');
 assert.equal(after.size, 0);
 assert.notEqual(before, after);
 assert.equal(syncDay(life, 1), after);
@@ -374,6 +393,45 @@ assert.equal(meeting(12), stranger, 'do not pick a familiar person twice in succ
   const beforeLoad = { ...fresh(), beforeLifeLoad: JSON.parse(saved).autoOrders };
   resumeOrders(beforeLoad, { manifest: g.manifest }, 12.3, stamp);
   assert.ok(beforeLoad.done.has(key), 'late-loaded life module does not trigger a duplicate arrival reward');
+
+  // A rest-day purchase at the old home anchor still belongs to the same shopping slot.
+  const atHome = [12, 13, 'errand_shop', 'home'], atStation = [12, 13, 'errand_shop', 'shelter'];
+  const shopper = { ...person, planR: [atHome], plan: [atStation] };
+  for (const fx of [null, 'eat']) {
+    const old = fresh();
+    markSlot(old, { manifest: g.manifest }, atHome, 12.1, fx, stamp);
+    const state = { autoOrders: structuredClone(old.orders) };
+    const visit = restore({ n: shopper, state });
+    assert.equal(visit.done.has('12errand_shop'), !fx);
+    assert.ok(!markSlot(visit, {}, atStation, 12.4, 'eat', stamp));
+    assert.equal(restore({ state, n: { ...shopper, planR: [atStation] } }).done.size, 0);
+    assert.equal(restore({ state, n: shopper, now: stamp + 86400000 }).done.size, 0);
+  }
+
+  // A new rest schedule can move the single shopping trip as well as its anchor.
+  for (const [start, end, next, last, hour] of [[15, 16.5, 14.25, 15.75, 15.25], [12.5, 14, 10.5, 12, 12.75]]) {
+    const before = [start, end, 'errand_shop', 'home'], after = [next, last, 'errand_shop', 'shelter'];
+    const n = { ...person, planR: [[next, last, 'errand_shop', 'home']], plan: [after] };
+    for (const fx of [null, 'eat']) {
+      const prior = fresh();
+      markSlot(prior, { manifest: g.manifest }, before, hour, fx, stamp);
+      const state = { autoOrders: structuredClone(prior.orders) };
+      const back = restore({ n, state, h: hour });
+      assert.equal(back.done.has(next + 'errand_shop'), !fx, 'preserve an earlier purchase across rebakes');
+      assert.ok(!markSlot(back, {}, after, hour, 'eat', stamp), 'no repeat after the time change');
+      if (fx) assert.equal(back.orders.pending.slot, JSON.stringify(after));
+      assert.deepEqual(state.autoOrders, prior.orders, 'loading alone does not rewrite the earlier save');
+      assert.equal(restore({ n, state, now: stamp + 86400000 }).done.size, 0);
+      const two = { ...n, plan: [after, [18, 19, 'errand_shop', 'shelter']] };
+      assert.equal(restore({ n:two, state }).done.size, 0, 'do not guess between two trips');
+    }
+  }
+
+  const supper = [20, 20.5, 'dinner_local', 'home', 1, 1, 'meal_home'];
+  const mealState = { autoOrders: { ...JSON.parse(saved).autoOrders, slots: ['[20,20.5,"lunch_local","home"]'] } };
+  const dinner = row => restore({ state: mealState, n: { ...person, plan: [row] }, h: 20.2 }).done;
+  assert.ok(dinner(supper).has('20dinner_local'), 'preserve a paid day-off dinner after the activity change');
+  assert.equal(dinner([20, 20.5, 'dinner_local', 'work', 1, 1, 'meal_home']).size, 0);
 
   // The 45 m manual arrival fallback and paid orders share one daily slot.
   const manualArrival = fresh(), cold = { manifest: g.manifest };

@@ -56,6 +56,33 @@ assert.equal(dayKey(Date.UTC(2027, 0, 1, 14, 59)), '2027-01-01'); assert.equal(d
 // 평일 휴무 (62회차): 쉬는 날에도 일하는 시민은 한 주 7일을 일했다. 평일 가운데 시민마다 정해진 이틀을 쉰다 (추정: 주 5일 근무)
 const C = JSON.parse(fs.readFileSync(new URL('../public/data/npc/seoul-citizens.json', import.meta.url), 'utf8')).citizens;
 const week = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2027, 0, 4 + i)).toISOString().slice(0, 10)); // 2027-01-04는 월요일
+// 집을 보정한 뒤 장보기만 가까운 실제 역 주변으로 옮긴다. 원본은 가족과 지방 시민도 빌려 쓴다.
+{
+  const shop = plan => plan.find(r => r[2] === 'errand_shop');
+  let moved = 0, kept = 0;
+  for (const sample of C) {
+    const c = structuredClone(sample);
+    c.planW = varyDay(R.plans[c.uuid], c);
+    c.planR = R.plansRest[c.uuid];
+    if (shop(c.planR)?.[3] !== 'home') continue;
+    const { home, shelter } = c.anchors;
+    Object.assign(home, R.homes?.[c.uuid]);
+    const d = Math.hypot((home.lat - shelter.lat) * 111e3, (home.lon - shelter.lon) * 88.4e3);
+    const near = shelter.stationId && d <= (c.age >= 65 && !c.anchors.work ? 1000 : 1500);
+    const before = structuredClone(c.planR);
+    c.plan = planForDay(c, true, week[5]);
+    const row = shop(c.plan), h = (row[0] + row[1]) / 2;
+    assert.equal(row[3], near ? 'shelter' : 'home');
+    assert.deepEqual(computeSpawnWeight(c, { todHour: h, weather: 'clear' }).target, near ? shelter : home);
+    assert.deepEqual(c.planR, before);
+    assert.deepEqual(shop(planForDay(c, true, week[6])), row);
+    if (!near) { kept++; continue; }
+    moved++;
+    delete shelter.stationId;
+    assert.deepEqual(restPlan(c, week[5]), dayPlan(c.planR, c, week[5]), 'no station on a regional stop');
+  }
+  assert.ok(moved && kept);
+}
 let seven = 0, one = 0, errands = 0, offN = 0;
 for (const c of C) {
   const planW = varyDay(R.plans[c.uuid], c), planR = R.plansRest[c.uuid], o = { uuid: c.uuid, planW, planR, anchors: c.anchors }, before = JSON.stringify(planW);
@@ -84,13 +111,12 @@ for (const c of C) {
 assert.ok(seven >= 5, `citizens working on rest days ${seven}`);
 assert.ok(errands / offN > .8, `days off with an errand ${errands} of ${offN}`);
 assert.ok(one >= 1 && one < seven, `six day workers ${one} of ${seven}`); assert.equal(offCount({ uuid: 'x', planR: [[0, 24, 'home_rest', 'home', 1, 1, 'sleep']] }), 0);
-// 금요일 삼성역에서 장을 본 뒤 주말 같은 시각에 다시 만나도 전날 입장 기록으로 숨지 않는다.
+// 삼성역에서 같은 시간에 다른 활동을 하던 구버전 일과를 그대로 재생한다.
 {
-  const sample = C.find(c => c.anchors.shelter?.label === '삼성역' &&
-    R.plans[c.uuid].some(r => r[0] === 10.5 && r[2] === 'errand_shop') &&
-    R.plansRest[c.uuid].some(r => r[0] === 10.5 && r[2] === 'cafe_break'));
-  assert.ok(sample);
-  const c = { ...sample, planW: varyDay(R.plans[sample.uuid], sample), planR: R.plansRest[sample.uuid] };
+  const c = { uuid:'samseong-return',
+    anchors:{home:{label:'집',lat:37.51,lon:127.06},shelter:{label:'삼성역',lat:37.5088,lon:127.0631}},
+    planW:[[10.5,12,'errand_shop','home',1,0,'errand_shop']],
+    planR:[[10.5,12,'cafe_break','shelter',1,0,'cafe_break']] };
   const inside = new Map();
   startDay([c], inside, false, '2027-01-08', false);
   assert.equal(planAt(c, 10.75)[2], 'errand_shop');
@@ -99,9 +125,32 @@ assert.ok(one >= 1 && one < seven, `six day workers ${one} of ${seven}`); assert
     startDay([c], inside, true, key, false);
     assert.equal(planAt(c, 10.75)[0], 10.5);
     assert.ok(!inside.has(c.uuid));
-    const { target, activity } = computeSpawnWeight(c, { todHour: 10.75, weather: 'clear' });
-    assert.deepEqual([target.label, activity], ['삼성역', 'cafe_break']);
+    const {target, activity} = computeSpawnWeight(c, {todHour:10.75,weather:'clear'});
+    assert.deepEqual([target.label,activity], ['삼성역','cafe_break']);
   }
+}
+// 금요일에 일터에 들어간 뒤 주말 같은 시각에 모임에 나가면 전날의 입장 기록으로 숨지 않는다.
+{
+  let checked = 0;
+  for (const sample of C) {
+    const c = { ...sample, planW: varyDay(R.plans[sample.uuid], sample), planR: R.plansRest[sample.uuid] };
+    const work = c.planW.find(r => r[2] === 'work_focus' && c.planR.some(t =>
+      t[0] === r[0] && t[2] === 'social_chat' && t[3] === 'leisure'));
+    if (!work || offDay(c, '2027-01-08')) continue;
+    const inside = new Map(), h = work[0] + .1;
+    startDay([c], inside, false, '2027-01-08', false);
+    assert.equal(planAt(c, h)[2], 'work_focus');
+    for (const key of ['2027-01-09', '2027-01-10']) {
+      inside.set(c.uuid, planAt(c, h)[0]);
+      startDay([c], inside, true, key, false);
+      assert.equal(planAt(c, h)[0], work[0]);
+      assert.ok(!inside.has(c.uuid));
+      const { target, activity } = computeSpawnWeight(c, { todHour: h, weather: 'clear' });
+      assert.deepEqual([target.label, activity], [c.anchors.leisure.label, 'social_chat']);
+    }
+    checked++;
+  }
+  assert.ok(checked > 0, 'a Friday shift and weekend meeting beginning at the same time');
 }
 // 금요일에 본 지방 거리 시민과 토요일에 처음 본 시민의 토요일 일과는 같다.
 {

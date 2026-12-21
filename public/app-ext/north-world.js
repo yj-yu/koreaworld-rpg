@@ -514,6 +514,12 @@ export function districtPaint(){
     riverIce:{file:'north-river-ice.js',plain:{},panel:{}},
     generalHospital:{file:'north-general-hospital.js',plain:{},panel:{}},
     hyesanStation:{file:'north-hyesan-station.js',plain:{},panel:{}},
+    ryanggangRiver:{file:'north-ryanggang-river.js',plain:{},panel:{}},
+    hyesanSquare:{file:'north-hyesan-square.js',plain:{},panel:{}},
+    songdowonShore:{file:'north-songdowon-shore.js',plain:{},panel:{}},
+    songdowonAquarium:{file:'north-songdowon-aquarium.js',plain:{},panel:{}},
+    songdowonField:{file:'north-songdowon-field.js',plain:{},panel:{}},
+    songdowonHall:{file:'north-songdowon-hall.js',plain:{},panel:{}},
     chongchun:{file:'north-chongchun.js',plain:{},panel:{}},
     farmhomes:{file:'north-farmhomes.js',plain:{},panel:{}},
     changjon:{file:'north-changjon.js',plain:{},panel:{}},
@@ -1201,6 +1207,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     tramGrade,
     tramTracks,
     get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame?fleet:vehicles; },
+    ...(!scene && {registerTread,releaseTreads}),
     ...surf, regions, places, sites, routes: meta.roads, relief, detect, view, water,
     async warm(x,z) {
       // Stage the destination page before leaving the previous position.

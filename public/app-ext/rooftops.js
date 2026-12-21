@@ -190,12 +190,12 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
     if (this.hiddenCount) { this.count = this.hiddenCount; this.hiddenCount = 0; }
   }
   const seats = [], bench = i => i === 15 || i === 69 || i === 148;
-  const obstacles = [], bk = [], ix = new Set(); // bk: 빌드 단계 배치 행, ix: 아직 안 받은 행 있는 1km 타일 키(chunks/bake-tiles.json)
-  let ready = 0, disposed = 0, nf = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9, avT = 9;
+  const obstacles = [];
+  let ready = 0, disposed = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9, avT = 9;
   const m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
 
   // 자료 받기: src/props/rooftop-props.js 가 넘긴 J(같은 주소의 fetch), 그 밖(chunks/bake-tiles.json)은 그대로 fetch
-  const fetchJ = u => (J[u] ? J[u]() : fetch(u));
+  const fetchJ = (u, options) => (J[u] ? J[u](options) : fetch(u, options));
   const getJ = async (url, apply) => {
     try {
       const response = await fetchJ(url);
@@ -289,15 +289,124 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
       if (marker.count) return marker;
     };
   }
-  const readyPromise = (async () => {
+  // A player can see 400 m. Keep the four intersecting kilometre tiles
+  // and a few recent streets, in arrival order for equal-distance props.
+  const tiles = new Map(), pending = new Map(), failures = new Map();
+  const startTile = v => Math.floor((v - 500) / 1000);
+  let index, west, north, visit = 0, retryAt = Infinity, refreshBy = Infinity;
+  const inside = (tile, tx, tz) => tile.tx >= tx && tile.tx <= tx + 1 && tile.tz >= tz && tile.tz <= tz + 1;
+  function localTiles(px, pz) {
+    const tx = startTile(px), tz = startTile(pz), out = [];
+    for (const tile of tiles.values()) if (inside(tile, tx, tz)) out.push(tile);
+    return out;
+  }
+  function cancel(key, request) {
+    pending.delete(key);
+    clearTimeout(request.timer);
+    request.controller.abort();
+  }
+  async function requestTile(key, tx, tz) {
+    const url = assetUrl(key == null ? 'chunks/bake-tiles.json' : `chunks/bake_${key}.json`);
+    const request = { tx, tz, controller: new AbortController() };
+    pending.set(key, request);
+    request.timer = setTimeout(() => request.controller.abort(), 15000);
     try {
-      const r = await fetchJ('data/rooftop-props-meta.json');
-      if (r.ok && !disposed) {
-        const d = await r.json();
-        if (d && Array.isArray(d.files)) meta = d;
+      const response = await fetchJ(url, { signal: request.controller.signal });
+      if (pending.get(key) !== request) return;
+      if (!response.ok) throw Error('HTTP ' + response.status);
+      const rows = await response.json();
+      if (pending.get(key) !== request) return;
+      if (!Array.isArray(rows)) throw Error('Invalid placement list');
+      if (key == null) {
+        if (!rows.every(k => typeof k === 'string' && /^-?\d+_-?\d+$/.test(k))) throw Error('Invalid placement key');
+        index = new Set(rows);
+        retryAt = 0;
+      } else {
+        // Publish the whole file together. A truncated or misrouted file
+        // must never leave half a collision grid behind on the next read.
+        if (!rows.every(r => Array.isArray(r) && r.length >= 5 && r.length <= 8 && r.every(Number.isFinite)
+          && Number.isInteger(r[0]) && r[0] >= 0 && r[0] < meta.files.length
+          && Math.floor(r[1] / 1000) === tx && Math.floor(r[3] / 1000) === tz))
+          throw Error('Invalid placement row');
+        tiles.set(key, { tx, tz, rows, seats: rows.filter(r => bench(r[0])), visit });
+        if (tiles.size > 16) {
+          let oldest;
+          for (const [k, tile] of tiles) if (!inside(tile, west, north) && (!oldest || tile.visit < oldest.visit))
+            oldest = { key: k, visit: tile.visit };
+          tiles.delete(oldest.key);
+        }
+        // Group files arriving together, but never let a slow neighbour
+        // keep a completed street out of the scene for the whole timeout.
+        refreshBy = Mmin(refreshBy, performance.now() + 80);
       }
+      failures.delete(key);
     } catch (error) {
-      if (!disposed) console.warn('[rooftop props] meta load failed', error);
+      if (pending.get(key) !== request) return;
+      const previous = failures.get(key);
+      if (!previous) console.warn('[rooftop props] placement load failed', url, error);
+      const delay = Mmin(60000, (previous?.delay || 1500) * 2);
+      const at = performance.now() + delay;
+      failures.set(key, { at, delay });
+      retryAt = Mmin(retryAt, at);
+    } finally {
+      clearTimeout(request.timer);
+      if (pending.get(key) === request) pending.delete(key);
+    }
+  }
+  function updateTiles(p) {
+    const now = performance.now();
+    if (refreshBy < Infinity && (!pending.size || now >= refreshBy)) {
+      refreshBy = Infinity;
+      nearDEM = NaN;
+      dtSum = 9;
+      lastC = -1;
+    }
+    if (!index) {
+      if (now >= retryAt) { retryAt = Infinity; requestTile(null); }
+      return;
+    }
+    const tx = startTile(p.x), tz = startTile(p.z);
+    if (tx === west && tz === north && now < retryAt) return;
+    west = tx; north = tz; visit++; retryAt = Infinity;
+    for (const [k, request] of pending) if (!inside(request, tx, tz)) cancel(k, request);
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+      const x = tx + a, z = tz + b, k = x + '_' + z;
+      if (!index.has(k) || pending.has(k)) continue;
+      const tile = tiles.get(k);
+      if (tile) { tile.visit = visit; continue; }
+      const failure = failures.get(k);
+      if (failure && failure.at > now) retryAt = Mmin(retryAt, failure.at);
+      else requestTile(k, x, z);
+    }
+  }
+  // A missing catalogue cannot seed any mesh or obstacle. Retry it before
+  // starting the parallel model loads, never after adding part of a scene.
+  let catalogDelay = 0, catalogRetry = Infinity, catalogRequest;
+  async function initialize() {
+    const request = catalogRequest = new AbortController();
+    const timer = setTimeout(() => request.abort(), 15000);
+    try {
+      const r = await fetchJ('data/rooftop-props-meta.json', { signal: request.signal });
+      if (disposed) return;
+      if (!r.ok) throw Error('HTTP ' + r.status);
+      const d = await r.json();
+      if (!Array.isArray(d?.files) || !d.files.length || !d.files.every(f => typeof f === 'string' && f)
+        || !Array.isArray(d.cr) || !d.cr.every(Number.isFinite)
+        || !d.obstacles || typeof d.obstacles !== 'object' || Array.isArray(d.obstacles)
+        || !Object.values(d.obstacles).every(list => Array.isArray(list) && list.every(box =>
+          Array.isArray(box) && box.length === 5 && box.every(Number.isFinite))))
+        throw Error('Invalid prop catalogue');
+      meta = d;
+    } catch (error) {
+      if (!disposed) {
+        if (!catalogDelay) console.warn('[rooftop props] meta load failed', error);
+        catalogDelay = Mmin(60000, (catalogDelay || 1500) * 2);
+        catalogRetry = performance.now() + catalogDelay;
+      }
+      return;
+    } finally {
+      clearTimeout(timer);
+      catalogRequest = null;
     }
     if (disposed) return;
     meshes.length = meta.files.length;
@@ -317,16 +426,15 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
         im.onAfterRender = restoreCount;
         scene.add(meshes[i] = im);
       }, () => {})),
-      // 빌드 단계 배치 행 [slot, x, y, z, yaw, sx?, sy?, sz?], 부팅 manifest 밖 별도 파일 chunks/bake.json(청크 데이터와 같은 자산 경로 assetUrl, rooftop-props는 로딩 화면 뒤에 생성), 실패하면 getJ가 조용히 무시
-      // 행은 1km 타일 파일 chunks/bake_{tx}_{tz}.json(rebuild에서 받음), 여기선 행 있는 타일 키 목록만(빈 타일 요청 0 → 404 없음)
-      getJ(assetUrl('chunks/bake-tiles.json'), k => ix.add(k)),
+      requestTile(null),
       getJ('data/seoul-streams.json', k => [k.s, k.l].forEach((a, gi) => a.forEach(([la, lo, y]) => streams.push([38 + gi, toX(lo), toZ(la), y])))),
       getJ('data/seoul-markets.json', market),
       getJ('data/seoul-community-props.json', k => meta.ck?.forEach((c, gi) => k[c]?.forEach(([la, lo, y, o = 0]) => streams.push([43 + gi, toX(lo), toZ(la), y, o])))),
     ]);
     for (const [i,x,z,yaw,o] of streams) if (bench(i)) seats.push([i,x,null,z,yaw,o]);
     ready = !disposed; lastC = -1;
-  })();
+  }
+  const readyPromise = initialize();
 
   // 놓기는 그림자 배열(shM, 칸 수 shN)에 먼저 쓰고, 다 되면 한 프레임에 복사해 바꾼다(행렬 계산을 여러 프레임에 나눔)
   const shM = [], shN = [];
@@ -372,7 +480,7 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
     nearCount = seats.length; nearX = px; nearZ = pz; nearDEM = streamer.committedCount;
     const npc = globalThis.__game?.npc, held = [], near = [];
     for (const list of [npc?.active, npc?.crowd]) if (list) for (const a of list) if (a.st?.trail) held.push(a.st);
-    for (const r of seats) {
+    for (const list of [seats, ...localTiles(px, pz).map(tile => tile.seats)]) for (const r of list) {
       const d = d2(r[1],r[3],px,pz);
       if (d > 40000 || !meshes[r[0]]) continue;
       const keep = held.some(s => d2(r[1],r[3],s.x,s.z) < .16);
@@ -479,12 +587,12 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
 
     // [BLDG-A48*A50] 빌드 단계 배치(chunks/bake.json 행, scripts/bake-props.mjs가 구움, 형식 .agent-shots/a48-format.md, 별도 파일):
     //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯,장애물,결과 불변). 판정 코드는 빌드 스크립트에만, 런타임은 넣기만
-    // 1km 타일 행(bk)은 update에서 받음([BLDG-A56], 아래 update 첫머리)
+    // 현재 위치 근처 타일만 순회한다. 멀리 이동한 뒤에도 검사할 행 수를 제한한다.
     // 가까운 순: 입면,도로변 소품도 bake 행이 되어 400m 안 행이 슬롯 상한(200, 현관 400)을 넘을 수 있음, 먼 행부터 빠지게
     if (over()) yield;
     // 거리는 한 번만 재서 정렬(같은 비교값, 안정 정렬이라 순서 같음)
     const bD = [];
-    for (const r of bk) {
+    for (const tile of localTiles(px, pz)) for (const r of tile.rows) {
       const sign = r[0] === 7, mount = sign && guide.fit?.(r);
       const d = mount ? d2(mount.x, mount.z, px, pz) : d2(r[1], r[3], px, pz);
       if (d < 16e4) {
@@ -549,18 +657,19 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
 
   return {
     readyPromise,
-    get busy() { return nf + (ready && lastC < 0 && !isLowSpec?.()) + !!gen + !!twN.busy; }, // 타일과 배치, 표지판 작업까지 대기
+    get busy() { return !!catalogRequest + pending.size + (ready && lastC < 0 && !isLowSpec?.()) + !!gen + !!twN.busy; }, // 타일과 배치, 표지판 작업까지 대기
     update(dt, p, tod) {
       if (disposed || !p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
       const sdt = Number.isFinite(dt) && dt > 0 ? Mmin(dt, .25) : 0;
       stallLights(sdt, p);
-      // 플레이어 ±500m 상자가 걸치는 1km 타일(항상 2×2)을 처음 한 번만 받음(ix에서 지움, 색인에 없는 빈 타일은 요청 0).
-      // 500m: put 반경 400m를 덮음(옛 런타임 소품 간격 판정 far(bikes) 440m는 빌드 단계 scripts/bake-street-props.mjs로)
-      // gpu-a b76: 요청이 rebuild(0.75초 간격 제한) 안에 있어 순간이동,로딩 뒤 요청이 늦고, 도착 뒤에도 다시 0.75초를 기다려 운동장 판,시계탑,소화전,봉투가
-      //   0.8~2.3초 비었다 튀어나옴 → 매 프레임(색인 도착,GLB 준비 전에도) 요청하고, 도착하면 간격 제한 없이 다음 update에 rebuild(dtSum = 9)
-      for (const a of [-500, 0, 500]) for (const c of [-500, 0, 500]) { const k = Math.floor((p.x + a) / 1e3) + '_' + Math.floor((p.z + c) / 1e3); ix.delete(k) && (nf++, getJ(assetUrl(`chunks/bake_${k}.json`), r => { bk.push(r); if (bench(r[0])) seats.push(r); }).then(() => --nf || (dtSum = 9, lastC = -1))); }
-      // 받는 중 타일이 0이 될 때 한 번만 rebuild, 타일 경계에서 2~3개가 거의 함께 오면 rebuild가 연달아 2~3번 돌던 것(A5cq nit 3)
-      if (!ready) return;
+      updateTiles(p);
+      if (!ready) {
+        if (performance.now() >= catalogRetry) {
+          catalogRetry = Infinity;
+          initialize().catch(error => { if (!disposed) console.warn('[rooftop props] setup failed', error); });
+        }
+        return;
+      }
       const low = isLowSpec?.();
       if (low) {
         gen = null; lastC = -1; dtSum = 9;
@@ -596,10 +705,14 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
     dispose() {
       if (disposed) return;
       disposed = 1; ready = 0; gen = null;
+      catalogRequest?.abort();
+      catalogRequest = null;
+      for (const [key, request] of pending) cancel(key, request);
+      tiles.clear(); failures.clear(); index?.clear();
       if (stallSource && scene.userData.myeongdongStalls === stallSource) delete scene.userData.myeongdongStalls;
       stallSource = null;
       if (coll.propObstacles == obstacles) coll.propObstacles = null;
-      obstacles.length = 0; obstacles._v = (obstacles._v | 0) + 1; shM.length = 0; shN.length = 0; seats.length = 0; bk.length = 0; ix.clear(); sNames.length = 0; gInfo.length = 0; bInfo.length = 0;
+      obstacles.length = 0; obstacles._v = (obstacles._v | 0) + 1; shM.length = 0; shN.length = 0; seats.length = 0; sNames.length = 0; gInfo.length = 0; bInfo.length = 0;
       detail?.dispose();
       streets?.dispose();
       meshes.forEach((m, i) => m && (scene.remove(m), m.geometry.dispose(), m.dispose(), meshes[i] = null));

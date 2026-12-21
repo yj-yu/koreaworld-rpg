@@ -6,7 +6,18 @@ import {
   calcTransitFare, calcTaxiFare, scaleMealPrice, calcDeliveryTip, calcHomeDeposit, calcKtxFare,
 } from '../public/lib/kr-life-economy.js';
 import { monthOf, settleWallet } from '../public/god/body.js';
-import { hydrateLifeState } from '../public/life/life.js';
+import { activityNeeds, hydrateLifeState } from '../public/life/life.js';
+
+// 같은 식비를 냈는데 시간을 넘긴 집밥만 간식으로 계산되지 않도록 검사한다.
+{
+  const { acts } = JSON.parse(fs.readFileSync('public/data/life.json', 'utf8'));
+  const snack = activityNeeds(acts, 'eat', { w: .8 });
+  const home = activityNeeds(acts, 'eat', { w: .8, fullMeal: true });
+  assert.deepEqual(home, { ...snack, hun: acts.offmeal[0].hun });
+  assert.equal(snack.hun, acts.eat[0].hun * .8);
+  assert.ok(snack.hun < home.hun);
+  assert.deepEqual(activityNeeds(acts, 'eat', { w: .8 }), snack);
+}
 
 // 1) 전국 지역 판별: 지명 문자열 및 위경도 좌표
 assert.equal(detectRegion('서울특별시 강남구 역삼동').id, 'gangnam');

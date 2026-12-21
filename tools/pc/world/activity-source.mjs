@@ -2,7 +2,8 @@
 // ACT1. The original factories own their schedule, weather and interaction.
 // Accept only these authored outdoor roots. Do not traverse private actors,
 // effects, live UI, cameras or unknown children of an allowed prop.
-export function installActivities(level) {
+export function installActivities(settings) {
+  const level=settings?.level??settings;
   const g=globalThis.__game,T=g?.THREE;
   if (!T || !g.scene || !['mini','full','ultra'].includes(level)) return false;
   const batches=['SphereGeometry','CylinderGeometry','BoxGeometry'];
@@ -89,7 +90,7 @@ export function installActivities(level) {
   }
   function frame(x,y,z,ox,oz) {
     let at=0,records=0,total=0,vertices=0,indices=0,bytes=0;
-    const live=new Set(),models=[];
+    const live=new Set(),models=[],venues=[];
     function read(mesh,group) {
       const m=mesh.material;
       if (!mesh.visible || !mesh.isMesh || !m?.visible || m.transparent || m.map ||
@@ -115,7 +116,7 @@ export function installActivities(level) {
       if (vertices+count*info.vertices>240000 || indices+count*info.indices>1440000) return;
       return {mesh,group,info,key,count,bones,targets,words:4+15*count+12*bones+targets};
     }
-    function emit({mesh,group,info,key,count,bones,targets}) {
+    function emit({mesh,group,info,key,count,bones,targets},shift=0) {
       if (info.data) {
         bytes+=info.data.length;
         models.push([info.id,encode(info.data)]);
@@ -129,6 +130,7 @@ export function installActivities(level) {
       for(let i=0;i<count;i++) {
         if (group) {
           mesh.getMatrixAt(i,point);point.premultiply(mesh.matrixWorld);
+          if (shift) point.elements[13]+=shift;
         } else point.copy(mesh.matrixWorld);
         matrix(at,point,ox,oz);
         if (group && mesh.instanceColor) mesh.getColorAt(i,tint);
@@ -176,7 +178,13 @@ export function installActivities(level) {
               verts>240000 || faces>1440000) break;
           parts.push(record);
         }
-        if (parts.length===batches.length) for (const part of parts) emit(part);
+        if (parts.length===batches.length) {
+          const inline=root.name==='KP inline skaters';
+          if (level!=='mini') venues.push({start:at*4,inline});
+          const dy=settings?.shift?.[Number(inline)];
+          const shift=level!=='mini' && Number.isFinite(dy) && dy>=-.05 && dy<=0?dy:0;
+          for (const part of parts) emit(part,shift);
+        }
       } else if (people.has(root.name)) {
         root.updateWorldMatrix(true,false);
         const person=read(root,false);
@@ -184,7 +192,10 @@ export function installActivities(level) {
       }
     }
     for (const k of shapes.keys()) if (!live.has(k)) shapes.delete(k);
-    return at?{models,poses:encode(new Uint8Array(packet,0,4*at))}:undefined;
+    if (!at) return;
+    const result={models,poses:encode(new Uint8Array(packet,0,4*at))};
+    if (venues.length) Object.assign(result,{venues,focus:[x-ox,y,z-oz]});
+    return result;
   }
   globalThis.__koopActivities=(...args)=>{
     try { return frame(...args); }

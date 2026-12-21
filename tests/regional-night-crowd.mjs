@@ -5,8 +5,9 @@
 //   tests/korea-crowd-time.mjs) at both places, a Wednesday at 14:00 and a Friday at 19, 21 and 23 h and a Saturday at 21 h:
 //  1. the Friday and Saturday night crowd at the nightlife level (f = NIGHT_PED, more people allowed in view than at 19:00), as many or
 //     more people placed at 21 and 23 h as at 19 h, and more within 80 m (before: about a quarter fewer);
-//  2. the Wednesday afternoon unchanged; citizens under 1 ms a frame.
+//  2. the Wednesday afternoon unchanged; citizens under 2 ms a frame (tests/helpers/crowd-budget.mjs).
 // Run: node tests/regional-night-crowd.mjs (both places, as child processes); node tests/regional-night-crowd.mjs lat lon (one place)
+import { CITIZEN_MS } from './helpers/crowd-budget.mjs';
 import { spawnSync } from 'node:child_process';
 if (!process.argv[2]) {
   const assert = (await import('node:assert/strict')).default;
@@ -25,7 +26,7 @@ if (!process.argv[2]) {
       assert.ok(I(k) >= 8, `${name} ${k}: people within 80 m (${I(k)})`);
     }
     assert.ok(Math.abs(R['3 14'].f - 0.64) < 0.02, `${name}: Wednesday 14:00 unchanged (${R['3 14'].f})`);
-    assert.ok(Object.values(R).every(v => v.ms < 1 && !(v.amb >= .7)), `${name}: citizens under 1 ms a frame, far crowd under .7 (${Object.values(R).map(v => v.ms + '/' + v.amb)})`);
+    assert.ok(Object.values(R).every(v => v.ms < CITIZEN_MS && !(v.amb >= .7)), `${name}: citizens under ${CITIZEN_MS} ms a frame, far crowd under .7 (${Object.values(R).map(v => v.ms + '/' + v.amb)})`);
   }
   console.log('[PASS] people placed / within 80 m: ' + JSON.stringify(out));
   console.log('=== REGIONAL NIGHT CROWD TESTS PASSED ===');

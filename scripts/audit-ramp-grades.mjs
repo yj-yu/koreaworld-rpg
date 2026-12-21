@@ -4,10 +4,10 @@
 //   node scripts/audit-ramp-grades.mjs --near=lat,lon,r | --all [--top=N] [--check=MAX_STEEP_PER_KM]
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
+import { fileURLToPath } from 'node:url';
+import { decodeTerrainTile, decodeTerrainOverview } from '../src/chunk-format.js';
 import { quadFlip, quadH } from '../src/chunk-decode.js';
-import { WORKER_TABLES } from '../src/worker-tables.js';
+import { roadTiles } from './lib/road-tiles.mjs';
 import { setHanBridgePacked, getWorkerBridges } from '../src/han-geo.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,25 +40,7 @@ function terrainY(x, z) {
   return quadH(whOf(C, H, o), whOf(C, H, o + 1), whOf(C, H, o + n), whOf(C, H, o + n + 1), fx - i, fz - j, quadFlip(H, C, o, n));
 }
 
-let lastMsg = null;
-globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href } };
-await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href);
-const send = m => { lastMsg = null; self.onmessage({ data: m }); return lastMsg; };
-// 런타임처럼 입체 구조물 모듈(public/structs)을 붙인다: 지하차도 진입로 안의 평면 띠는 모듈이 빼고 따로 그린다
-const sbuf = ab(path.join(ROOT, 'public/data/road-structures.bin'));
-send({ type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, structs: sbuf, sm: pathToFileURL(path.join(ROOT, 'public/structs/road-structs.js')).href });
-for (let i = 0; i < 100 && lastMsg?.type !== 'ready'; i++) await new Promise(r => setTimeout(r, 20));
-
-function build(tx, tz) {
-  const f = path.join(CH, `c_${tx}_${tz}.bin`);
-  if (!fs.existsSync(f)) return null;
-  const ttx = Math.floor(tx / 2), ttz = Math.floor(tz / 2), ndx = tx & 1 ? 1 : -1, ndz = tz & 1 ? 1 : -1;
-  const lt = (a, b) => { const p = path.join(CH, `height_${ttx + a}_${ttz + b}.bin`); return fs.existsSync(p) ? ab(p) : null; };
-  const nbBufs = [];
-  if (LOD == 'near') for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) { const p = path.join(CH, `c_${tx + a}_${tz + b}.bin`); if (fs.existsSync(p)) nbBufs.push(ab(p)); }
-  const res = send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: LOD, buffer: ab(f), demBuf: lt(0, 0), extraDemBufs: [[ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => lt(a, b)).filter(Boolean), nbBufs });
-  return res?.type == 'built' ? res : null;
-}
+const build = await roadTiles(manifest, OV, hanBridges, { lod: LOD });
 
 
 let list = [];
@@ -69,7 +51,7 @@ if (arg('near')) {
 if (!list.length) { console.log('usage: --near=lat,lon,r | --all'); process.exit(2); }
 let metres = 0, steep = 0, kinks = 0, done = 0; const worst = [], t0 = Date.now();
 for (const [tx, tz] of list) {
-  const r = build(tx, tz); if (!r?.roadSegs) continue; done++;
+  const r = await build(tx, tz); if (!r?.roadSegs) continue; done++;
   if (done % 100 == 0) process.stderr.write(`\r${done}/${list.length}`);
   for (const s of r.roadSegs) {
     if (!s.ys || s.c > 4) continue;
@@ -89,6 +71,7 @@ for (const [tx, tz] of list) {
 worst.sort((a, b) => b[0] - a[0]);
 const km = metres / 1000, sum = { chunks: done, deckKm: +km.toFixed(1), steepOver10pct: steep, perKm: +(steep / (km || 1)).toFixed(1), kinksOver6pct: kinks, sec: Math.round((Date.now() - t0) / 1000) };
 console.log(JSON.stringify(sum));
+if (arg('check') != null && !done) throw Error('Road audit checked no chunks');
 const seen = []; for (const w of worst) { if (seen.length >= +(arg('top') ?? 10)) break; if (!seen.some(s => Math.abs(s[1][0] - w[1][0]) + Math.abs(s[1][1] - w[1][1]) < .0005)) seen.push(w); }
 for (const w of seen) console.log(JSON.stringify(w));
 if (arg('check') != null && sum.perKm > +arg('check')) { console.error(`steep deck samples ${sum.perKm} per km > ${arg('check')}`); process.exit(1); }

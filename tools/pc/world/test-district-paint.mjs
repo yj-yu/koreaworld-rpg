@@ -13,7 +13,10 @@ import { atlasSheets,districtSheets,withDistricts,stageDistricts } from './distr
 import { canPaint } from './transport-paint.mjs';
 import { encodeFrame } from './protocol.mjs';
 import { frameWriter,capabilities,withLayers,skyBlock } from './layers.mjs';
-import { windowBlock } from './windows.mjs';
+import { windowBlock,landmarkPhase } from './windows.mjs';
+import { schedule,lightsFor } from './landmark-light.mjs';
+import { Color } from 'three';
+import { Document } from '@gltf-transform/core';
 
 const directory=mkdtempSync(join(tmpdir(),'koop-district-'));
 const here=n=>join(directory,n);
@@ -22,11 +25,12 @@ const save=(n,v)=>writeFileSync(here(n),v);
 const list=atlasSheets(),keys=list.flatMap(d=>d.sites);
 assert.ok(keys.includes('outdoorRink') && keys.includes('station'));
 assert.equal(new Set(keys).size,keys.length);
+assert.equal(list.find(d=>d.sites.includes('hyesanStation'))?.source.finish,'north-hyesan-station.js');
 assert.throws(()=>districtSheets([{key:'../missing'}]));
 assert.throws(()=>districtSheets([{key:'repeat'},{key:'repeat'}]));
 assert.throws(()=>districtTags({key:'a',shine:2},6));
 const select=process.argv.includes('--all')?list:list.filter(d=>
-  d.sites.some(k=>['station','sinuiju','outdoorRink','hamhungCorner','goeup','tv','chollima'].includes(k)));
+  d.sites.some(k=>['station','sinuiju','outdoorRink','hamhungCorner','goeup','hyesanStation','tv','chollima'].includes(k)));
 const hash=b=>createHash('sha256').update(b).digest('hex');
 
 async function compatibility() {
@@ -49,7 +53,34 @@ async function compatibility() {
   const ATM1=skyBlock({...frame,atmosphere:{opacity:.5,film:.25,falling:.125,north:-1,east:2}});
   save('SkyFirst.kxl',withLayers(base,{ATM1,WIN1}));
   save('SkyLast.kxl',withLayers(base,{WIN1,ATM1}));
-  for (const feature of [0,capabilities.windows,capabilities.windows|capabilities.districts]) {
+  const winter=Date.parse('2026-12-21T18:00:00+09:00'),summer=Date.parse('2026-06-21T18:00:00+09:00');
+  const season=utcMs=>landmarkPhase({lat:37.56,lon:126.97,sky:{hour:18,utcMs}});
+  assert.equal(season(winter),2);
+  assert.equal(season(summer),0);
+  assert.equal(landmarkPhase({sky:{hour:18}}),1);
+  assert.equal(landmarkPhase({sky:{hour:18,tod:'morning',pinned:'night'}}),0);
+  const bank={id:'bank',emissiveDay:.11,emissiveNight:1.18};
+  assert.deepEqual(schedule(bank,{gain:{bank:2.75}}),{ramp:[.11,.55*2.75,2.75],power:1.18});
+  assert.deepEqual(schedule({id:'same'}),{ramp:[0,.55,1]});
+  assert.throws(()=>schedule({id:'invalid',emissiveNight:-1}));
+  const doc=new Document(),steel=doc.createMaterial(),dark=doc.createMaterial(),hot=doc.createMaterial('Emissive');
+  const lit=doc.createMaterial().setEmissiveFactor([.1,.2,.3]);
+  const node=(name,material)=>doc.createNode(name).setMesh(doc.createMesh()
+    .addPrimitive(doc.createPrimitive().setMaterial(material)));
+  const lamps=lightsFor([node('beam',steel),node('glow',steel),node('wall',dark),node('torch',hot),node('g',lit)]);
+  assert.equal(lamps.size,3);
+  assert.deepEqual(lamps.get(steel),{lampTint:new Color(0xffd28a).toArray(),lampPower:1.6});
+  assert.deepEqual(lamps.get(lit),{lampTint:[.1,.2,.3],lampPower:1});
+  assert.equal(lamps.get(hot).lampPower,1);
+  const faint=doc.createMaterial().setEmissiveFactor([.001,0,0]);
+  assert.deepEqual(lightsFor([node('wall',faint)]).get(faint),{lampTint:[0,0,0],lampPower:0});
+  const extended=windowBlock({...frame,sky:{...frame.sky,tod:'sunset'}},true,true);
+  assert.equal(extended.length,36);
+  assert.deepEqual(extended.subarray(0,32),WIN1);
+  save('LandmarkFirst.kxl',withLayers(base,{WIN1:extended,ATM1}));
+  save('LandmarkLast.kxl',withLayers(base,{ATM1,WIN1:extended}));
+  const {windows,districts,landmarks}=capabilities;
+  for (const feature of [0,windows,windows|landmarks,windows|districts,windows|districts|landmarks]) {
     const channel=frameWriter(directory,75);
     await channel.prepare();
     const ack=Buffer.alloc(12);
@@ -58,10 +89,12 @@ async function compatibility() {
     for (const [id,pinned] of ['noon','night','sunset'].entries()) {
       frame.sky.pinned=pinned;
       const packet=channel.write(frame,1);
-      const legacy=feature===capabilities.windows;
-      const win=windowBlock(frame,!legacy);
+      const legacy=!(feature&districts),full=!legacy && !!(feature&landmarks);
+      const win=windowBlock(frame,!legacy,full);
+      assert.equal(win.length,full?36:legacy?16:32);
+      if (full) assert.equal(win.readUInt32LE(32),[0,2,1][id]);
       assert.deepEqual(packet,feature?withLayers(base,{WIN1:win}):base);
-      if (legacy || feature) save(legacy?'Legacy.kxl':id+'.kxl',packet);
+      if (feature) save(legacy?'Legacy.kxl':(full?'Lamp':'')+id+'.kxl',packet);
     }
   }
   const flags=process.argv.includes('--sanitize')?['-O1','-fsanitize=address,undefined',

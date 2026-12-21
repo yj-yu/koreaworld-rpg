@@ -1,11 +1,13 @@
 // Project surveyed ground markings onto the actual road triangles, once per near chunk.
 // Keep the worker's road material and collision mesh. No elevation guesses at stacked roads.
 import {junctionPaint} from './junction-paint.js';
-import {compactStripe} from './street-lines.js';
+import * as stripes from './street-lines.js';
 import {crossingKey,cycleStrips,diagonalPads,diagonalPerimeter,diagonalStrips,outerPair,outlineBox,platformPads,raisedPads,raisedStrips,streetPads} from './crossing-paint.js';
 const { abs, floor, min, max, hypot } = Math;
 const WHITE = [.67, .66, .62], YELLOW = [.70, .44, .03];
 const TYPES = new Set([111,112,121,122,123,124,211,212,221,222,223,224]);
+export const TRIPLE_STOP_STEP=.012;
+export const TURN_BAY_FIT=!!stripes.compactPaintEdges;
 const LIMIT = 4096; // additional vertices per chunk
 const lineKey = (x,z,u,v,k,t) => x<u || x===u && z<v ? [x,z,u,v,k,t].join(',') : [u,v,x,z,k,t].join(',');
 const cell = (i, j) => i * 131072 + j;
@@ -125,9 +127,11 @@ function dashPhases(rows) {
 // Overlapping carriageways double-count part of a crossing or stop bar.
 // Verify the union on three transverse sections. A kerb can clip an end,
 // but a gap in the middle or a split in height must not pass as asphalt.
-function sharedSpan(out,first,hw,firstVertex,length,planes,depth) {
+function sharedSpan(out,first,hw,firstVertex,length,planes,depth,full=false) {
   const {idx,pos,uv}=out;
-  for(const v of [.1*length,.5*length,.9*length]) {
+  const sections=[.1*length,.5*length,.9*length];
+  if(full)sections.push(.0001,length-.0001);
+  for(const v of sections) {
     const spans=[];
     for(let j=first;j<idx.length;j+=3) {
       let x,y;
@@ -147,7 +151,7 @@ function sharedSpan(out,first,hw,firstVertex,length,planes,depth) {
     let [a,b,ha,hb]=spans[0];
     for(let i=1;i<spans.length;i++) {
       const [c,d,hc,hd]=spans[i],s=min(b,d);
-      if(c>b+.02)return false;
+      if(c>b+(full?.0001:.02))return false;
       if(c>b) {
         if(abs(hb-hc)>.12)return false;
       } else if(abs(ha+(hb-ha)*(c-a)/(b-a)-hc)>.12 ||
@@ -163,6 +167,7 @@ function sharedSpan(out,first,hw,firstVertex,length,planes,depth) {
       if(p<0)lo=max(lo,h/p);
     }
     const width=hi-lo;
+    if(full && (left>lo+.0001 || b<hi-.0001))return false;
     if(width<hw || b-left<.75*width || left>lo+.21*width || b<hi-.21*width)return false;
   }
   return true;
@@ -498,20 +503,26 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
   // A fully supported stripe can be one quad only if all clipped heights are
   // coplanar to within a millimetre. Keep every cut over crowns and bends.
   const corners = new Float64Array(4);
-  function planarStripe(start,startI,x,z,ux,uz,hw,hdp) {
+  function planarStripe(start,startI,x,z,ux,uz,hw,hdp,walk,level) {
+    // Walking bands use the same 0..3.6 UV range at every physical
+    // depth. Check their plane in UV space, then restore metric XZ.
+    const half=walk?1.8:hdp,from=walk?0:phase;
     let bits=0;
     for (let i=start; i<out.detail.length; i++) {
-      const u=out.uv[2*i], v=out.uv[2*i+1]-phase-hdp;
-      if (abs(abs(u)-hw)>1e-6 || abs(abs(v)-hdp)>1e-6) continue;
+      const u=out.uv[2*i], v=out.uv[2*i+1]-from-half;
+      if (abs(abs(u)-hw)>1e-6 || abs(abs(v)-half)>1e-6) continue;
       const k=(u>0?1:0)+(v>0?2:0);
       bits|=1<<k;
       corners[k]=out.pos[3*i+1];
     }
     if (bits!==15) return;
-    const cu=(corners[1]-corners[0])/(2*hw), cv=(corners[2]-corners[0])/(2*hdp);
-    for (let i=start; i<out.detail.length; i++) {
-      const y=corners[0]+(out.uv[2*i]+hw)*cu+(out.uv[2*i+1]-phase)*cv;
-      if (abs(y-out.pos[3*i+1])>.001) return;
+    if(level!=null)corners.fill(level);
+    else {
+      const cu=(corners[1]-corners[0])/(2*hw), cv=(corners[2]-corners[0])/(2*half);
+      for (let i=start; i<out.detail.length; i++) {
+        const y=corners[0]+(out.uv[2*i]+hw)*cu+(out.uv[2*i+1]-from)*cv;
+        if (abs(y-out.pos[3*i+1])>.001) return;
+      }
     }
     out.detail.length=start+4;
     out.pos.length=out.norm.length=out.col.length=(start+4)*3;
@@ -521,11 +532,12 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
       out.pos[3*j]=x+uz*u+ux*v;
       out.pos[3*j+1]=corners[k];
       out.pos[3*j+2]=z-ux*u+uz*v;
-      out.uv[2*j]=u; out.uv[2*j+1]=phase+v+hdp;
+      out.uv[2*j]=u; out.uv[2*j+1]=from+(k&2?2*half:0);
     }
     const a=d.length+start;
     out.idx.length=startI;
     out.idx.push(a,a+2,a+3,a,a+3,a+1);
+    return true;
   }
   // Every two-way ribbon has equal lane widths on both sides of U=0.
   // Use a compatible survey for the pattern only. Projecting its world XZ
@@ -713,14 +725,24 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
         commit({x,z,ux,uz},touched);
       return;
     }
-    if (mask && !invalid && abs(ratio-1)<1e-6 && out.detail.length>start+4) {
-      planarStripe(start,startI,x,z,ux,uz,hw,hdp);
-      if(mask===4)compactStripe(out,d.length,start,startI,hw);
+    // Consecutive measured approaches share the same paint budget.
+    // Only recut complete planar rectangles. Keep clipped or shared
+    // crossing faces and their original pedestrian clearance masks.
+    const flat=hd.station?.verge?.[3]?.west && !planes && (stop || detail===2);
+    if ((mask || flat) && !invalid && abs(ratio-1)<1e-6 && out.detail.length>start+4) {
+      planarStripe(start,startI,x,z,ux,uz,hw,hdp,detail===2);
+      if(mask===4)stripes.compactStripe(out,d.length,start,startI,hw);
     }
     const fittedStop=stop && hd.station?.works?.bars.some(([a,b,c,d])=>abs(a+c-2*x)+abs(b+d-2*z)<.05);
     const measuredStop=stop && ratio>1.18 && hw<2 && busBar(hd.survey?.medians,x,z,ux,uz,hw);
+    // A turning lane can overlap both through roads. Paint one B2 530
+    // above the highest surface only if the whole bar has support on
+    // one level, including its four corners and both long edges.
+    const triple=stop && !invalid && hw>=2 && ratio>=2.01 && ratio<3.01 && hi-lo<=TRIPLE_STOP_STEP &&
+      sharedSpan(out,startI,hw,d.length,2*hdp,null,hdp,true) &&
+      planarStripe(start,startI,x,z,ux,uz,hw,hdp,false,hi+.022);
     if (invalid || ratio<(pending ? .68 : .48) || hi-lo>.65+.24*max(hw,hdp) || out.detail.length>LIMIT ||
-        (pending || ratio>1.18) && !((detail===2 && (pending || hw>=2) || stop && hw>=2 || measuredStop) &&
+        !triple && (pending || ratio>1.18) && !((detail===2 && (pending || hw>=2) || stop && hw>=2 || measuredStop) &&
           ratio<(pending || fittedStop?3.01:2.01) &&
           sharedSpan(out,startI,hw,d.length,stop?2*hdp:3.6,planes,hdp))) {
       rewind(start,startI);
@@ -729,6 +751,9 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     if (detail===4 && adjust) for (let j=start*2+1; j<out.uv.length; j+=2)
       out.uv[j]+=(out.uv[j]-phase)*adjust;
     if (detail===2 || stop) {
+      // An older road-paint worker also passes through the raw turnBay
+      // record. Only the fitted footway needs the extra compaction.
+      if(hd.station?.verge?.[4])stripes.compactPaintEdges?.(out,d.length,start,startI);
       const bar=stop ? null : {x,z,ux,uz};
       if(!stop) {
         // Float32 world positions in Jeju can be 3 cm apart. Use these

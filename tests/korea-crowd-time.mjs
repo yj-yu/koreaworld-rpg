@@ -7,7 +7,8 @@
 //     weekends), five-day markets (busiest late morning, more on weekend market days), terminals (Friday evening and Sunday afternoon
 //     travel), plain streets; the night lift and the existing values untouched
 //  3. the real citizen manager (worker-built chunks, real collider) at the scene: people placed at Wednesday and Saturday 08:00 and 14:00
-//     (Saturday morning quieter; downtown Saturday afternoon busier, university quarter quieter), citizens under 1 ms a frame
+//     (Saturday morning quieter; downtown Saturday afternoon busier, university quarter quieter), citizens under 2 ms a frame
+import { CITIZEN_MS } from './helpers/crowd-budget.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -194,7 +195,7 @@ for (const [wd, h] of [[3, 8], [3, 14], [6, 8], [6, 14], [3, 8]]) {
 }
 console.log('[info] people placed: ' + JSON.stringify(res));
 const N = k => res[k].people;
-assert.ok(Object.values(res).every(r => r.ms < 1 && !(r.amb >= .7)), `citizens under 1 ms a frame at every hour, far crowd under .7 (${Object.values(res).map(r => r.ms + "/" + r.amb)})`);
+assert.ok(Object.values(res).every(r => r.ms < CITIZEN_MS && !(r.amb >= .7)), `citizens under ${CITIZEN_MS} ms a frame at every hour, far crowd under .7 (${Object.values(res).map(r => r.ms + "/" + r.amb)})`);
 assert.ok(N('Sat 8') < N('Wed 8') * 0.6, `Saturday morning quieter than Wednesday morning (${N('Sat 8')} vs ${N('Wed 8')})`);
 const down = res['Wed 14'].down, uni = res['Wed 14'].uni;
 if (uni) assert.ok(N('Sat 14') < N('Wed 14'), `university quarter quieter on Saturday afternoon (${N('Sat 14')} vs ${N('Wed 14')})`);

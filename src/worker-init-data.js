@@ -3,6 +3,17 @@ import { SEOUL_ORIGIN } from './districts.js';
 import { decodeEraTable } from './building-era.js';
 import { CHUNK_SIZE, chunkKey } from './chunk-format.js';
 
+// A contributed sign can refer to a shop already in the register.
+// Use the same 16 m storefront search as planSignsGen. Keep surveyed
+// positions and headings, and keep branches at other addresses.
+export function shopRows(community, rows) {
+  if (!community?.length) return rows;
+  if (!rows?.length) return community;
+  const extra = community.filter(([x, z, , , name]) =>
+    !rows.some(r => r[4] === name && (r[0] - x) ** 2 + (r[1] - z) ** 2 <= 16 ** 2));
+  return extra.length ? [...extra, ...rows] : rows;
+}
+
 export function loadWorkerData(assetUrl) {
   const fetchWorkerJson = path => fetch(assetUrl(path)).then(r => r.ok ? r.json() : null).catch(() => null);
   return Promise.all([
@@ -48,7 +59,7 @@ export function loadWorkerData(assetUrl) {
     const commSigns = new Map();
     for (const s of (Array.isArray(cm?.signs) ? cm.signs : [])) {
       const wx = Math.round((s[2] - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx * 10) * .1, wz = Math.round((SEOUL_ORIGIN.lat - s[1]) * SEOUL_ORIGIN.kz * 10) * .1;
-      const ck = `${Math.floor(wx / 500)}_${Math.floor(wz / 500)}`;
+      const ck = chunkKey(Math.floor(wx / CHUNK_SIZE), Math.floor(wz / CHUNK_SIZE));
       let arr = commSigns.get(ck); if (!arr) commSigns.set(ck, arr = []);
       arr.push([wx, wz, 0, s[3] ?? 0, s[4]]);
     }

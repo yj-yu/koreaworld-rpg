@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ShaderLib } from 'three';
-import { LAMPS, lampPatch } from '../scripts/patches/tree-lamps.mjs';
-import { treeLampList, TREE_LAMP_R, TREE_LAMP_K, LED_Y } from '../src/props/streetlights.js';
+import { LAMPS, lampPatch, bodyPatch } from '../scripts/patches/tree-lamps.mjs';
+import { treeLampList, TREE_LAMP_R, TREE_LAMP_K, LED_Y, ALLEY_LAMP, SHELTER_LAMP } from '../src/props/streetlights.js';
 import { treeLamps } from '../src/streamer.js';
 
 const streamer = readFileSync('src/streamer.js', 'utf8');
 const lights = readFileSync('src/props/streetlights.js', 'utf8');
 const traffic = JSON.parse(readFileSync('public/data/traffic-meta.json', 'utf8'));
-const lamp = JSON.parse(readFileSync('public/data/streamer-shaders.json', 'utf8')).misc.lamp;
+const { lamp, lampBody } = JSON.parse(readFileSync('public/data/streamer-shaders.json', 'utf8')).misc;
 
 // 1. The baked shader text is what the patch script writes, from the LED colour of the lamp model.
 assert.deepEqual(lamp, lampPatch(traffic.led), 'run node scripts/patches/tree-lamps.mjs');
@@ -53,7 +53,7 @@ assert.ok(Math.sqrt(+reach[1]) >= 2 * TREE_LAMP_R + 30, 'radius ' + Math.sqrt(+r
 
 // 4. The list: nearest first, empty by day, fades before a slot is reused.
 assert.equal(LED_Y, +(traffic.poleParts.find(p => p[8] === 2)[6] - traffic.poleParts.find(p => p[8] === 2)[2] * .5).toFixed(2));
-assert.match(lights, /treeLampList\(placedLamps, p\.x, p\.z, g \* TREE_LAMP_K, treeLamps\.value, isLowSpec\(\) \? 8 : 16\);/);
+assert.match(lights, /treeLampList\(placedLamps, p\.x, p\.z, g \* TREE_LAMP_K, treeLamps\.value, isLowSpec\(\) \? 8 : 16, near\);/);
 assert.match(lights, /placedLamps = \[\]; version\+\+; treeLamps\.value\.fill\(0\);/);
 // A dense road (more than 16 lamps within reach, the list decides the cutoff) and a sparse one (the radius decides).
 const row = (gap, sides) => { const r = []; for (let i = -30; i <= 30; i++) for (const side of sides) r.push({ x: i * gap + (side > 0 ? gap / 2 : 0), z: side * 9, hx: i * gap + (side > 0 ? gap / 2 : 0), hz: side * 6, y: 30 }); return r; };
@@ -94,5 +94,38 @@ assert.ok(drop < .06, 'weight of a lamp when it leaves the list: ' + drop.toFixe
 // A T lamp lights from its pole, a dimmed lamp lights less.
 treeLampList([{ x: 3, z: 4, hx: 9, hz: 9, y: 0, tee: true, dim: .5 }], 0, 0, 10, out);
 assert.deepEqual([...out.subarray(0, 4)], [3, LED_Y, 4, 5].map(Math.fround));
+
+// 5. Walkers and vehicles: the same list and falloff, weighed by the surface that faces the lamp.
+assert.deepEqual(lampBody, bodyPatch(traffic.led), 'run node scripts/patches/tree-lamps.mjs');
+const [[[, bHead], [, bBody]], [[, gHead], [, gBody]]] = lampBody;
+// Vehicle paint has its own vLamp (fleet/exterior.js). A second declaration does not compile.
+assert.ok(readFileSync('src/fleet/exterior.js', 'utf8').includes('vLamp') && !/\bvLamp\b/.test(bHead + bBody + gHead + gBody));
+assert.equal(bHead, `uniform vec4 uLamp[${LAMPS}];varying float vStreetLamp;`);
+assert.equal(gHead, 'varying float vStreetLamp;');
+assert.equal(gBody, fBody.replace('*LAMP_K', '').replace('*vLamp;', '*vStreetLamp;'), 'the lamp colour and the white limit of the trees');
+assert.ok(bBody.startsWith('vStreetLamp=0.;if(uLamp[0].w>0.){') && !/texture\w*\(/.test(bBody + gBody));
+assert.equal(/if\(dot\(lo,lo\)<([\d.]+)\)/.exec(bBody)[1], reach[1]);
+const face = /vStreetLamp\+=l\.w\*max\(d\.y,0\.\)\/\(\(q\+([\d.]+)\)\*r\)\*\(([\d.]+)\+([\d.]+)\*max\(dot\(ln,d\)\/r,0\.\)\);/.exec(bBody);
+assert.ok(face && bBody.includes('float q=dot(d,d),r=sqrt(q+' + term[2] + ')'), 'review the body term');
+assert.equal(+face[1], soft);
+assert.ok(+face[2] > 0 && Math.abs(+face[2] + +face[3] - 1) < 1e-9, 'a surface turned to the lamp takes what a tree takes, one turned away keeps a part');
+assert.ok(bBody.includes('vec3 ln=inverseTransformDirection(transformedNormal,viewMatrix);'), 'world normal after posing and instancing');
+assert.equal(ShaderLib.standard.vertexShader.indexOf('#include <defaultnormal_vertex>') < ShaderLib.standard.vertexShader.indexOf('#include <project_vertex>'), true);
+for (const lib of [ShaderLib.standard, ShaderLib.toon]) for (const [src, key] of [[lib.vertexShader, 'common'], [lib.vertexShader, 'project_vertex'], [lib.fragmentShader, 'common'], [lib.fragmentShader, 'lights_fragment_end']])
+  assert.equal(src.split(`#include <${key}>`).length, 2, key);
+assert.match(streamer, /const lampBody = \(s, street\) => \{ const v = SH\?\.misc\?\.lampBody; if \(!v\) return; s\.uniforms\.uLamp = treeLamps;/, 'an older shader table leaves bodies unlit instead of broken');
+assert.match(readFileSync('public/avatar/avatar.js', 'utf8'), /globalThis\.__game\?\.streamer\?\.lampBody\?\.\(sh, true\);/, 'the player and the nearest citizens, street view only');
+assert.match(readFileSync('src/traffic/index.js', 'utf8'), /streamer\?\.lampBody\?\.\(s\);/);
+assert.match(readFileSync('public/npc/npc.js', 'utf8'), /streamer\.lampBody\?\.\(sh\); \};/);
+// Alley lights and shelter canopies hang lower and are weaker. They take slots like any lamp, nearest first.
+const alley = { hx: 2, hz: 0, y: 3, h: ALLEY_LAMP[0], dim: ALLEY_LAMP[1] }, canopy = { hx: 1, hz: 0, y: 3, h: SHELTER_LAMP[0], dim: SHELTER_LAMP[1] };
+assert.equal(treeLampList([{ x: 8, z: 0, hx: 8, hz: 0, y: 3 }], 0, 0, 10, out, 16, [[alley], [canopy]]), 3);
+assert.deepEqual([...out.subarray(0, 12)], [1, 3 + SHELTER_LAMP[0], 0, 10 * SHELTER_LAMP[1], 2, 3 + ALLEY_LAMP[0], 0, 10 * ALLEY_LAMP[1], 8, 3 + LED_Y, 0, 10].map(Math.fround));
+assert.equal(treeLampList([], 0, 0, 0, out, 16, [[alley], [canopy]]), 0);
+assert.ok(SHELTER_LAMP[0] > 2 && SHELTER_LAMP[0] < 2.62 && ALLEY_LAMP[0] < LED_Y, 'under the shelter roof, below a street lamp');
+// A torso under each light: within a factor of three of the same torso under a street lamp (estimate, see the pools).
+const street = light(0, LED_Y - 1.2, 0), under = SHELTER_LAMP[1] * light(.5, SHELTER_LAMP[0] - 1.2, 0), lane = ALLEY_LAMP[1] * light(1, ALLEY_LAMP[0] - 1.2, 0);
+assert.ok(under / street > 1 / 3 && under / street < 3 && lane / street > 1 / 3 && lane / street < 3, `canopy ${(under / street).toFixed(2)}, alley ${(lane / street).toFixed(2)}`);
+assert.match(readFileSync('src/props/bus-stops.js', 'utf8'), /streetlights\?\.shelterLamps\?\.\(lowSpec \? \[\] : placed\.flatMap\(/);
 
 console.log(`[PASS] tree lamps: ${LAMPS} lamps within ${TREE_LAMP_R} m, twig ${(twig / foot).toFixed(1)}x the foot, trunk ${lit.toFixed(2)}, largest step ${jump.toFixed(3)}, drop ${drop.toFixed(3)}`);

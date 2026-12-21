@@ -2,8 +2,10 @@
 // only first-party source paths, phase labels and distinct function counts.
 // No script text, URL parameters, player values or call arguments are saved.
 import { reviewed,sampleStorageNames } from './storage-index.mjs';
+import { assetPath } from './asset-index.mjs';
 const known=new Set(['startup','appearance','walk','drive','flight','citizens','interiors','night',
-  'busan','jeju','seoul','metro','jobs','purchase','phone','places','map','search','residents']);
+  'busan','jeju','seoul','metro','jobs','purchase','phone','places','map','search','residents',
+  'border','pyongyang','venues','districts','heritage','return']);
 
 export function gamePath(origin,address) {
   if (!address) return;
@@ -26,8 +28,8 @@ function entry(activity,path) {
 // language at run time. Retain the first in-game initiator when available.
 // This is distinct from a static import or a call in the target module.
 export function recordLoader(activity,origin,{type,request,initiator}) {
-  if (type!=='Script' || initiator?.type!=='script') return;
-  const file=gamePath(origin,request?.url);
+  if (initiator?.type!=='script') return;
+  const file=(type==='Script'?gamePath:assetPath)(origin,request?.url);
   if (!file) return;
   const paths=[initiator.url,...(initiator.stack?.callFrames??[]).map(frame=>frame.url)];
   for(const url of paths) {
@@ -61,6 +63,12 @@ export async function traceSession(page,url) {
   const profiler=await page.context().newCDPSession(page);
   const activity=new Map(),samples=[];
   profiler.on('Network.requestWillBeSent',event=>recordLoader(activity,origin,event));
+  const delivered=new Set();
+  profiler.on('Network.responseReceived',({response})=>{
+    if (response.status<200 || response.status>=300) return;
+    const path=assetPath(origin,response.url);
+    if (path) delivered.add(path);
+  });
   await profiler.send('Network.enable',{maxPostDataSize:0});
   await profiler.send('Profiler.enable');
   await profiler.send('Profiler.startPreciseCoverage',{callCount:true,detailed:false});
@@ -71,6 +79,8 @@ export async function traceSession(page,url) {
       // be present in several phases. This is evidence of activity only.
       const {result}=await profiler.send('Profiler.takePreciseCoverage');
       addPhase(activity,origin,phase,result);
+      for (const file of delivered) entry(activity,file).phases.add(phase);
+      delivered.clear();
       const sample=await page.evaluate(sampleStorageNames,{origin,keys:reviewed});
       samples.push({phase,...sample});
     },

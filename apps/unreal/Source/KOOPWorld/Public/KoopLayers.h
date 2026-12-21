@@ -15,10 +15,10 @@ using KoopLive::U32;
 // Advertise only features that can be consumed by this renderer. A new
 // feature does not require a protocol revision or an unrelated asset pack.
 enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=8u, NearbyData=16u,
-    TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u };
+    TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u };
 inline U32 Supported(bool HasRig,bool HasFaces=false)
 {
-    return LightSchedules | WeatherData | TransportData | PaintData | ActivityData | DistrictData |
+    return LightSchedules | WeatherData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData |
         (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData : 0u) : 0u);
 }
 inline constexpr U32 CloseupLimit=4;
@@ -96,6 +96,7 @@ struct Frame
     // Default matches the original constant evening estimate on KWF4.
     float Districts[4]={.0855f,.345f,.24495f,.2461f};
     float Rates[4]={.36f,0.f,.36f,.36f};
+    U32 LandmarkPhase=3u; // Day, sunset, night, or legacy without a schedule.
     Air Atmosphere{};
     bool HasAir=false;
     const Byte* Motion=nullptr;
@@ -155,7 +156,13 @@ struct Frame
             {
                 if (Bytes!=sizeof(Result.Rates))
                 {
-                    if (Bytes!=sizeof(Result.Rates)+sizeof(Result.Districts)) return false;
+                    constexpr U32 Prefix=sizeof(Result.Rates)+sizeof(Result.Districts);
+                    if (Bytes==Prefix+sizeof(Result.LandmarkPhase))
+                    {
+                        std::memcpy(&Result.LandmarkPhase,Data+Cursor+Prefix,sizeof(Result.LandmarkPhase));
+                        if (Result.LandmarkPhase>2u) return false;
+                    }
+                    else if (Bytes!=Prefix) return false;
                     std::memcpy(Result.Districts,Data+Cursor+sizeof(Result.Rates),sizeof(Result.Districts));
                     for (const float V:Result.Districts) if (!KoopLive::Level(V)) return false;
                 }

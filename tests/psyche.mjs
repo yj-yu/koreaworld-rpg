@@ -52,6 +52,18 @@ assert.ok(people.length >= 30);
 const mem = new Map(), store = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
 let DAY = 20261211;
 const M = mount(P, { day: () => DAY, store });
+{
+  const planW = [[8, 9, 'commute_transit'], [9, 20, 'work_focus'], [20, 21, 'commute_transit']];
+  const planR = [[0, 8, 'home_rest', 'home', 1, 1, 'sleep'], [13, 14, 'home_rest', 'home', 1, 1, 'nap']];
+  const worker = { uuid: 'long-shift', age: 40, occupation: '사무직', planW, planR };
+  const off = { ...worker, plan: planR }, work = { ...worker, plan: planW };
+  assert.deepEqual(M.prof(off), mount(P, { store }).prof(work), 'same profile whichever day we first meet');
+  assert.equal(fromNpc(off).workH, 55);
+  assert.equal(fromNpc(off).commH, 2);
+  assert.deepEqual(fromNpc(off), fromNpc({ ...work, planW: undefined }));
+  const sim = { ...off, sim: { role: 0 }, plan: [[8, 12, 'work_focus']] };
+  assert.equal(fromNpc(sim).workH, 20, 'use the simulated shift even with a borrowed weekday plan');
+}
 for (const n of people) { const x = fromNpc(n); assert.ok(x.age >= 19 && x.fz >= 1 && Number.isFinite(x.workH) && Number.isFinite(x.commH)); }
 const ST = createStory(J, { now: () => 12.5, game: () => ({}), psy: n => M.state(n) });
 for (const q of ['요즘 기분 어때요?', '외롭지 않으세요?', '많이 힘드세요?', '스트레스 받으세요?']) assert.equal(ST.intent(q), 'mind', q);

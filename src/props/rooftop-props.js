@@ -12,7 +12,7 @@ import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } 
 const appExtUrl = n => (globalThis.process?.versions?.node ? import.meta.url.replace(/\/src\/.*$/, '/public/app-ext/') + n : new URL('app-ext/' + n, document.baseURI).href);
 // 자료(JSON) 받기는 이 파일에 둠: 본체는 J 로 받아 씀(그 밖 chunks/bake-tiles.json 은 본체가 그대로 받음)
 const J = {
-  'data/rooftop-props-meta.json': () => fetch('data/rooftop-props-meta.json'),
+  'data/rooftop-props-meta.json': options => fetch('data/rooftop-props-meta.json', options),
   'data/seoul-streams.json': () => fetch('data/seoul-streams.json'),
   'data/seoul-markets.json': () => fetch('data/seoul-markets.json'),
   'data/seoul-community-props.json': () => fetch('data/seoul-community-props.json'),

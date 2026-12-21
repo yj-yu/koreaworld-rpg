@@ -21,7 +21,7 @@ globalThis.document = {
 };
 const { run } = await import('../public/npc/npc-spawn.js');
 const data = k => JSON.parse(readFileSync(new URL('../public/data/npc/' + k + '.json', import.meta.url)));
-const { citizens } = data('seoul-citizens'), { plans, plansRest } = data('routines');
+const { citizens } = data('seoul-citizens'), routines = data('routines'), { plans, plansRest } = routines;
 const pool = data('spawn-pool').c;
 for (const [u] of pool) {
   assert.ok(citizens.some(n => n.uuid === u));
@@ -203,9 +203,10 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
     if (ms === 1000) household.resolve(fn);
     return track(fn);
   };
-  const changed = [], possessed = Promise.withResolvers();
+  const changed = [], homeMeals = [], possessed = Promise.withResolvers();
   globalThis.dispatchEvent = e => {
     if (e.type === 'koop:body') changed.push(e.detail.id);
+    if (e.type === 'koop:act' && e.detail.fx === 'eat') homeMeals.push(e.detail);
     if (e.type === 'koop:act' && e.detail.fx === 'possess') possessed.resolve(e.detail);
   };
   document.getElementById = id => id === 'start' ? { addEventListener() {} } : null;
@@ -215,12 +216,19 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
   const applied = [], warnings = [];
   globalThis.__game = { avatar: { apply: p => applied.push(p) } };
   const { create } = await import('../public/npc/npc-ui.js');
-  const S = { open: false };
+  const core = await import('../public/npc/core.js');
+  const { attachRoutine, offDay } = await import('../public/npc/work-day.js');
+  const night = attachRoutine(structuredClone(citizens.find(c => c.uuid === '054a0825e8e14fa5bd87c36117058d51')), routines);
+  const { lat, lon } = night.anchors.home;
+  const S = { open: false, active: [], speedMult: 1 };
+  const st = { mode: 'walk', onGround: true, pos: { x: 0, y: 0, z: 0 } };
   const remembered = { soc: 43, ene: 72, fun: 56, hun: 87, hyg: 65 };
   const ui = create({
-    S, KEY: 'test', T: { soc: { tp: [] } }, ui: { ir: [], st: [], lv: {} },
-    drawerEl: {}, NID: [], getKey() {}, el: () => ({}), esc: s => s, fmtTpl: s => s,
-    toX: x => x, toZ: z => z, onToast: s => warnings.push(s),
+    ...core, S, st, KEY: 'test', T: { soc: { tp: [] } }, ui: { ir: [], st: [], lv: {}, ak: {} },
+    drawerEl: {}, NID: [], NK: [], getKey() {}, el: () => ({}), esc: String,
+    toX: x => (x - lon) * core.SEOUL_ORIGIN.kx, toZ: z => (lat - z) * core.SEOUL_ORIGIN.kz, toLL: () => [lat, lon],
+    d2: (x, z, a, b) => Math.hypot(x - a, z - b), onToast: s => warnings.push(s),
+    findAg() {}, getMem() {}, saveMem() {}, svJ() {}, effW() {},
     isKid: n => n.age < 18, effH: () => 12, cls() {},
     ldJ: key => key === 'seoulworld-rpg.needs.v1' ? { [selected.uuid]: { t: Date.now(), n: remembered } } : null,
   });
@@ -288,7 +296,7 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
   // The city has already opened on its normal fallback while clothing is
   // delayed. Exercise the actual saved body, not a substitute chosen by a test.
   const npc = { who: () => me, liveAs: ui.liveAs, get life() { return ui.life; } };
-  const game = Object.assign(__game, setup(me).game, { npc, ensureNpc: () => npc });
+  const game = Object.assign(__game, setup(me).game, { st, npc, ensureNpc: () => npc });
   const tick = () => new Promise(setImmediate);
   let release, ready = 0;
   game.avatar = { apply(p, save) {
@@ -351,6 +359,122 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
     await tick();
     assert.equal(body.current(), 'me');
     assert.deepEqual([...intervals], [family], 'the family clock alone should remain');
+  }
+
+  // Amsa-dong, 18:15 to sunrise. The 06:30 wage and 07:15 breakfast
+  // both fall in the last frame. Deferring them used to show 142,100 won
+  // spent instead of 16,400, even though the wallet eventually balanced.
+  const charges = [], wages = [], frames = [], state = { won: 300000 };
+  const wallet = {
+    state,
+    addWon(v) { state.won += v; charges.push(-v); return true; },
+    addXp(_xp, v) { if (v) { state.won += v; wages.push(v); } return true; },
+  };
+  Object.assign(game, { life: { state: {} }, ensureQuests: async () => wallet });
+  const now = Date.now, raf = globalThis.requestAnimationFrame;
+  try {
+    Date.now = () => Date.parse('2027-01-04T12:00:00+09:00');
+    globalThis.requestAnimationFrame = f => frames.push(f);
+    await ui.liveAs(night, 1, 18.25);
+    ui.lifeStep(0, 0, 0);
+    const pinned = ui.life.sg = { key: '11lunch_local', s: { name: '어제 식당', held: 1 } };
+    ui.lifeStep(0, 0, 0);
+    assert.equal(ui.life.sg, pinned, 'keep the same destination through this day');
+    await tick();
+    assert.equal(ui.skipBand(), 1);
+    for (let i = 0; frames.length && i < 120; i++) { await tick(); frames.shift()(); }
+    assert.equal(frames.length, 0, 'overnight skip must finish');
+    assert.notEqual(ui.life.sg, pinned, 'the same lunch slot tomorrow must recheck weekly closures');
+    const summary = warnings.at(-1), reported = state.won;
+    await tick();
+    assert.equal(S.simClockH, 7.5);
+    assert.deepEqual(charges, [3000, 10400, 3000]);
+    assert.equal(homeMeals.filter(e => e.fullMeal).length, 2, 'both skipped home meals fill hunger without a second effect');
+    assert.equal(wages.length, 2);
+    const earned = wages[0] + wages[1], spent = 16400;
+    assert.equal(state.won, 300000 + earned - spent);
+    assert.ok(summary.includes('번 돈 +' + earned.toLocaleString() + '원'), summary);
+    assert.ok(summary.includes('쓴 돈 ' + spent.toLocaleString() + '원'), summary);
+    assert.ok(summary.includes('집밥 2끼'), summary);
+    assert.equal(reported, state.won, 'nothing may post after the summary');
+
+    // 식당에서 직접 결제한 직후 시간을 넘겨도 12:30에 집밥을 다시 사지 않는다.
+    const diner = attachRoutine(structuredClone(citizens.find(c => c.uuid === '195b6f8abd664995ab6e3a30ecd00ceb')), routines);
+    await ui.liveAs(diner, 1, 11.6);
+    charges.length = 0;
+    st.pos.x = (diner.anchors.shelter.lon - lon) * core.SEOUL_ORIGIN.kx;
+    st.pos.z = (lat - diner.anchors.shelter.lat) * core.SEOUL_ORIGIN.kz;
+    ui.lifeStep(0, st.pos.x, st.pos.z);
+    wallet.addWon(-9000);
+    ui.life.manual('food', ['김치찌개 백반'], '식당', 9000);
+    assert.ok(ui.life.done.has('11.5lunch_local'));
+    assert.equal(ui.skipBand(), 1);
+    for (let i = 0; frames.length && i < 120; i++) { await tick(); frames.shift()(); }
+    assert.ok(S.simClockH > 13);
+    assert.equal(charges.filter(v => v === 9000).length, 1);
+    assert.ok(!charges.includes(3000), 'no fallback lunch after a paid meal');
+
+    // 김승익은 18:20에 귀가하고 18:45에 저녁을 먹는다. 점심을 거른 날에도 귀가하자마자 한 끼 더 청구하지 않는다.
+    const worker = attachRoutine(structuredClone(citizens.find(c => c.uuid === '046fc221ea2f4f38b0e00bd3d5b97d58')), routines);
+    await ui.liveAs(worker, 1, 12.5);
+    charges.length = 0;
+    const visit = async (h, place) => {
+      const a = worker.anchors[place];
+      st.pos.x = (a.lon - lon) * core.SEOUL_ORIGIN.kx;
+      st.pos.z = (lat - a.lat) * core.SEOUL_ORIGIN.kz;
+      S.simClockH = h;
+      ui.lifeStep(0, st.pos.x, st.pos.z);
+      await tick();
+    };
+    await visit(12.5, 'work');
+    await visit(13.25, 'work');
+    await visit(18.4, 'home');
+    assert.deepEqual(charges, [], 'wait for the imminent home dinner');
+    await visit(18.75, 'shelter');
+    listeners.get('koop:act')({ detail: { fx: 'talk' } });
+    await visit(18.9, 'home');
+    await visit(19.5, 'home');
+    assert.deepEqual(charges, [3000], 'one meal covers a late return');
+    assert.equal(homeMeals.at(-1).fullMeal, true, 'returning for dinner has the same hunger effect as skipping');
+
+    // 저녁을 놓치면 귀가 때 한 번만 차린다. 실제 외식 영수증이 있으면 그 끼니를 다시 사지 않는다.
+    for (const paid of [false, true]) {
+      await ui.liveAs(null);
+      delete game.life.state.autoOrders;
+      await ui.liveAs(worker, 1, 18.75);
+      charges.length = 0;
+      await visit(18.75, 'shelter');
+      ui.life.manual('cafe', ['아메리카노'], '카페', 3800);
+      assert.ok(!ui.life.done.has('18.75dinner_local'));
+      if (paid) {
+        wallet.addWon(-9000);
+        ui.life.manual('food', ['김치찌개 백반'], '식당', 9000);
+        assert.ok(ui.life.done.has('18.75dinner_local'));
+      }
+      await visit(19.5, 'home');
+      await visit(19.6, 'home');
+      assert.deepEqual(charges, paid ? [9000] : [3000]);
+    }
+
+    // 강강민의 평일 휴무. 점심을 집에서 먹고 장을 보는 12:15~16:30에 식당값을 청구하지 않는다.
+    Date.now = () => Date.parse('2027-01-08T12:00:00+09:00');
+    const rest = attachRoutine(structuredClone(citizens.find(c => c.uuid === '009f15a42537445ab7fad126081390f1')), routines);
+    rest.plan = offDay(rest, '2027-01-08');
+    await ui.liveAs(rest, 1, 12.25);
+    charges.length = 0;
+    st.pos.x = (rest.anchors.home.lon - lon) * core.SEOUL_ORIGIN.kx;
+    st.pos.z = (lat - rest.anchors.home.lat) * core.SEOUL_ORIGIN.kz;
+    ui.lifeStep(0, st.pos.x, st.pos.z);
+    await tick();
+    assert.equal(ui.skipBand(), 1);
+    for (let i = 0; frames.length && i < 120; i++) { await tick(); frames.shift()(); }
+    assert.deepEqual(charges, [3000, 12000], 'a home lunch and one shopping trip');
+    assert.ok(warnings.at(-1).includes('집밥 1끼'));
+  } finally {
+    Date.now = now;
+    if (raf === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = raf;
+    await ui.liveAs(null);
   }
 }
 console.log('[PASS] Slow clothing, interrupted introductions and the phone preserve the committed life');

@@ -11,6 +11,8 @@ const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 const { bake, SPEC } = await import('../scripts/bake-local-legends.mjs');
 const { LEGEND_DATA } = await import('../public/journey/legend-data.js');
 const { createLegends, miniPoints, LEGEND_REWARD } = await import('../public/journey/legend-core.js');
+const { WEEK_REWARD } = await import('../public/journey/challenge-core.js');
+const { SHELF_REWARD } = await import('../public/journey/shelf-core.js');
 const { CITY_DATA } = await import('../public/journey/city-data.js');
 const { PHOTO_DATA } = await import('../public/journey/photo-data.js');
 const { FOOD_DATA } = await import('../public/journey/food-data.js');
@@ -76,7 +78,12 @@ Object.defineProperty(G, 'traffic', { get: () => ({ riding: null }) });
 Object.defineProperty(G, 'weather', { get: () => ({}) });
 const toasts = [], rewards = [];
 const { createCityDiscovery } = await import('../public/journey/city-discovery.js');
+// 21:05 KST is during market hours, between fireworks shows. The
+// synchronous timer stub above cannot run a live animation loop.
+const realNow = Date.now;
+Date.now = () => Date.UTC(2026, 11, 21, 12, 5);
 const cd = createCityDiscovery({ toast: m => toasts.push(m), toXZ, G, reward: (x, w) => rewards.push([x, w]) });
+cd.weekly.state.ids = ['night', 'bus', 'trips'];
 const yeon = cd.legends.pins.find(p => p.id === 'busan-yeonsan');
 st.pos.x = yeon.x + 100; st.pos.z = yeon.z; poll(); assert.ok(!toasts.some(t => t.startsWith('📍')), 'not yet within 60 m');
 assert.ok(mapApi.__legendPins, 'minimap wrapped on entering Busan');
@@ -95,10 +102,22 @@ assert.ok(JSON.parse(mem.get('koreaCityStamps')).legend['busan-yeonsan']);
 poll(); assert.equal(toasts.filter(t => t.includes('연산 환승역')).length, 1, 'once');
 // 찾은 핀은 회색으로 그림
 ctxCalls.length = 0; mapApi.drawMini(st); assert.ok(ctxCalls.some(c => c[0] === 'fillText' && c[1] === '🚇'));
-// 부산 다 찾기
-for (const p of cd.legends.ofCity('부산')) if (!cd.legends.saved[p.id]) { st.pos.x = p.x; st.pos.z = p.z; poll(); }
+// 부산 마지막 핀을 부평깡통시장에 두면 한 번에 두 보상을 받는다.
+const busan = cd.legends.ofCity('부산'), market = busan.find(p => p.id === 'busan-bupyeong-night');
+for (const p of busan) if (p !== market && !cd.legends.saved[p.id]) { st.pos.x = p.x; st.pos.z = p.z; poll(); }
+const paid = rewards.length;
+st.pos.x = market.x; st.pos.z = market.z; poll();
 assert.ok(toasts.includes(`🏆 부산 숨은 명소 5곳 모두 찾음! +${LEGEND_REWARD.city[0]} XP, ${LEGEND_REWARD.city[1].toLocaleString()}원`));
-assert.deepEqual(rewards.at(-1), [LEGEND_REWARD.pin[0] + LEGEND_REWARD.city[0], LEGEND_REWARD.pin[1] + LEGEND_REWARD.city[1]]);
+const completion = LEGEND_REWARD.pin.map((n, i) => n + LEGEND_REWARD.city[i]);
+const byXP = (a, b) => a[0] - b[0];
+assert.deepEqual(rewards.slice(paid).sort(byXP), [completion, WEEK_REWARD.task].sort(byXP));
+assert.ok(cd.weekly.state.done.night);
+// The fifth pin also earns a souvenir on the next update.
+poll();
+assert.deepEqual(rewards.slice(paid + 2), [SHELF_REWARD]);
+poll();
+assert.equal(rewards.length, paid + 3, 'no reward repeats');
+Date.now = realNow;
 // 도시 밖이면 안 그림
 st.pos.x = 0; st.pos.z = 0; poll(); ctxCalls.length = 0; mapApi.drawMini(st); assert.ok(!ctxCalls.some(c => c[0] === 'fillText' || c[0] === 'arc'), 'outside metro cities: no pins');
 ctxCalls.length = 0; mapApi.drawMini(st); assert.equal(ctxCalls.length, 0, 'outside: idle');

@@ -1,4 +1,4 @@
-import { tileFiles, retrySources } from './tile-files.js';
+import { tileFiles, retrySources, waitForMap } from './tile-files.js';
 import { decodeSeoulCrossings } from './crossing-data.js';
 import { setSignFinish } from './sign-glyphs.js';
 import { installPbrTextures } from './pbr-textures.js';
@@ -37,7 +37,7 @@ import { loadGlbGeometries } from './glb-lite.js';
 import { createTilePresentation, attachTrees, detachTrees, isTilePresented } from './tile-presentation.js';
 import { createShellPool, planes } from './shell-pool.js';
 import { skylineView } from './skyline-view.js';
-import { loadWorkerData } from './worker-init-data.js';
+import { loadWorkerData, shopRows } from './worker-init-data.js';
 import { hypot as Mh } from './hyp.js';
 
 import { treeInstances, treePacker } from './tree-shadows.js';
@@ -1613,6 +1613,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const swayV = (s, bl) => { Object.assign(s.uniforms, SWAY_U, { uSnow: _px.uSnow }); s.vertexShader = pFrag(s.vertexShader, [['common', SWAY_HEAD + 'varying float vSnUp;' + (bl ? 'varying float vCh;' : '')], ['begin_vertex', SWAY_GLSL + '\n' + SNOW_V + (bl ? '\n' + BLOOM_V : '')]]); s.fragmentShader = pFrag(s.fragmentShader, [['common', 'uniform float uSnow;varying float vSnUp;' + (bl ? 'uniform float uBloom,uChShare,uAut;varying float vCh;' : '')], ['color_fragment', SNOW_F + (bl ? BLOOM_F : '')]]); s.uniforms.uSnowL = SG_U.uSnowL; snowLineTrees(s); }; // 바람에 휨 + 눈 덮임 + 벚꽃(활엽만)
   SWAY_U.uChShare.value = CHERRY_SHARE;
   const lampV = s => { s.uniforms.uLamp = treeLamps; s.vertexShader = pFrag(s.vertexShader, SH?.misc?.lamp?.[0]); s.fragmentShader = pFrag(s.fragmentShader, SH?.misc?.lamp?.[1]); };
+  // Walkers and vehicles take the same lamps, weighed by the surface normal.
+  // A shader table cached from before this patch leaves them as they were. An avatar is also drawn
+  // in the studio, away from any street: there (street) the light only counts in the tone-mapped view.
+  const lampBody = (s, street) => { const v = SH?.misc?.lampBody; if (!v) return; s.uniforms.uLamp = treeLamps; s.vertexShader = pFrag(s.vertexShader, v[0]); s.fragmentShader = pFrag(s.fragmentShader, street ? v[1].map(([k, c], i) => [k, i ? `#ifdef TONE_MAPPING\n${c}\n#endif` : c]) : v[1]); };
   [mats.tree0, mats.tree1].forEach((m, i) => hookM(m, UI.hk2[0] + (i ? '-sway-bl' : '-sway'), s => { s.uniforms.uNight = _px.uNight; s.uniforms.uWet = _px.uWet; s.fragmentShader = pFrag(s.fragmentShader, SH?.misc?.fol); swayV(s, i === 1); lampV(s); }));
   hookM(mats.trunk, 'bark-grain', s => { s.vertexShader = pFrag(s.vertexShader, SH.misc.barkV); s.fragmentShader = pFrag(s.fragmentShader, SH.misc.bark); lampV(s); }); if (szn.k === 'bare') mats.tree1.defines.LAMP_K = '2.5';
   // 겨울 잔가지: 알파 테스트는 밉에서 옅어진 1 px 가지를 통째로 버려, 잎 진 가로수의 잔가지가 점으로 끊겨 보였다.
@@ -2037,20 +2041,42 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     totBF += buf.byteLength; rawC.set(k, buf); lruCap(rawC, lodCfg.cap); return buf;
   }
 
+  // Share a file between shop lookups, arrivals and the sign queue. A
+  // failed read stays pending for the next visit, never an empty street.
+  const seoulShops = tileFiles(UI.lods.high.cap, async (k, signal) => {
+    const {sFile, s} = manifest.chunks[k];
+    const r = await fetch(assetUrl(NM[4] + sFile), { signal });
+    if (!r.ok) throw Error(sFile);
+    const rows = await r.json();
+    if (!Array.isArray(rows) || (s != null && rows.length !== s) ||
+        !rows.every(q => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]) &&
+          Number.isFinite(q[2]) && Number.isFinite(q[3]) && typeof q[4] === 'string' && q[4].trim())) throw Error(sFile);
+    return rows;
+  });
   async function fetchSigns(k, meta, ab = true) {
     const cs = commSignsMap.get(k);
-    if (!meta.sFile && !cs) return null;
-    if (signC.has(k)) return signC.get(k);
-    if (!meta.sFile) { signC.set(k, cs); return cs; }
+    if (!meta.sFile) return cs || null;
+    if (signC.has(k)) return shopRows(cs, signC.get(k));
     try {
+      if (!meta.kr) {
+        const rows = await withCtrl(cMid(meta.tx), cMid(meta.tz), ab, s => waitForMap(s, () => seoulShops(k)));
+        return rows && shopRows(cs, rows);
+      }
       // 지방 청크 간판: 서울 밖 '서울' 든 상호 뺌(korea-stream.js krSigns, BLDG-D 87)
-      const region = meta.kr && await withCtrl(cMid(meta.tx), cMid(meta.tz), ab, s => krMod.buildChunk(meta.tx, meta.tz, s));
-      const raw = meta.kr ? (krMod.krSigns ? krMod.krSigns(region?.signs) : region?.signs || [])
-        : await trFetch(assetUrl(NM[4] + meta.sFile), cMid(meta.tx), cMid(meta.tz), ab).then(r => (r.ok ? r.json() : null));
-      const d = raw ? (cs ? [...cs, ...raw] : raw) : (cs || null);
-      if (d && !region?.missing) { signC.set(k, d); lruCap(signC, lodCfg.cap); }
-      return d;
-    } catch { return cs || null; }
+      const region = await withCtrl(cMid(meta.tx), cMid(meta.tz), ab, s => krMod.buildChunk(meta.tx, meta.tz, s));
+      const raw = krMod.krSigns ? krMod.krSigns(region?.signs) : region?.signs || [];
+      // readRaw also fills this cache. Keep only source rows in both paths.
+      if (region && !region.missing && krMetas.get(k) === meta) { signC.set(k, raw); lruCap(signC, lodCfg.cap); }
+      return shopRows(cs, raw);
+    } catch { return null; }
+  }
+
+  async function shopsAt(tx, tz) {
+    await initDataP;
+    const pair = getMeta(tx, tz);
+    if (!pair) return null;
+    const [k, meta] = pair;
+    return await fetchSigns(k, meta, false) ?? commSignsMap.get(k) ?? null;
   }
 
   const cCur = (k, lod, tok) => { const f = inFl.get(k); return !!f && f.lod === lod && f.tok === tok; };
@@ -2091,10 +2117,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   let initialAtlas;
   const attSign = (e, sm, batch = false) => { sgRev++; if (batch) initialAtlas = sm.material.map; else zeroHitch?.initTexture?.(sm.material?.map); e.group.add(sm); e.signMesh = sm; e.ps = null; };
   const reqDefSigns = (k, e) => {
-    if (e.sf || !(e.m?.sFile || commSignsMap.has(k))) return; e.sf = true;
+    if (e.sf || !(e.m?.sFile || commSignsMap.has(k)) || (!e.m.kr && seoulShops.waiting(k))) return;
+    e.sf = true;
     fetchSigns(k, e.m, true).then(sg => {
       e.sf = false; const cur = loaded.get(k); if (!cur || cur !== e || cur.lod !== 'near' || cur.signMesh || cur.ps === null) return;
-      cur.ps = sg || []; if (lSpd <= 28 && lAlt <= 160 && (!hasP || distL(cMid(cur.tx), cMid(cur.tz)) <= 640)) enqSign(k, cur.tx, cur.tz, cur.ps);
+      if (!sg) return;
+      cur.ps = sg; if (lSpd <= 28 && lAlt <= 160 && (!hasP || distL(cMid(cur.tx), cMid(cur.tz)) <= 640)) enqSign(k, cur.tx, cur.tz, cur.ps);
     }).catch(() => { e.sf = false; });
   };
 
@@ -2242,6 +2270,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (bj.pm) { const m = bj.pm; bj.pm = null; attSign(e, m); sa = true; cancelSign(bk); if (budget <= 0) continue; break; }
         if (budget <= 0) {
           while (!bj.task.done) { const m = bj.task.step(Infinity, 32, () => sgI); if (m) { attSign(e, m); sa = true; break; } }
+          e.ps = null;
           cancelSign(bk);
         } else { const m = bj.task.step(dl, 3, () => sgI); if (m) bj.pm = m; else if (bj.task.done) { e.ps = null; cancelSign(bk); } break; }
       }
@@ -2508,7 +2537,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           if (inFl.get(k)?.lod === 'mid') inFl.delete(k);
           if (!cur.signMesh && cur.ps !== null) sH.push((async () => {
             const sg = cur.ps ?? await fetchSigns(k, m, false);
-            if (loaded.get(k) === cur && !cur.signMesh && cur.ps !== null) {
+            if (sg && loaded.get(k) === cur && !cur.signMesh && cur.ps !== null) {
               cancelSign(k); const sm = buildSignChunkMesh(sg, heightAt, sgI, sCtx(cur.group, collider.byChunk.get(k), k));
               sm ? attSign(cur, sm, true) : (cur.ps = null);
             }
@@ -2550,7 +2579,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     yardExclusions: lmEx.filter((e, i) => e.poly && SEOUL_HERO_LANDMARKS[i].excludeYards).map(e => e.poly),
     // Instanced archetypes keep their own bounds outside the tile shells.
     facadeTiles: ARCH_ON ? null : loaded, root, mats, hlod, lakeUniforms: lakeMat.uniforms, collider, terrainHeightAt: readH,
-    shopsAt: (tx, tz) => { const m = getMeta(tx, tz); return m ? fetchSigns(m[0], m[1], false) : Promise.resolve(null); }, // 청크의 실제 가게 목록 [x, z, 방향, 분류, 이름] (자동 생활 가게 고르기)
+    shopsAt, // 청크의 실제 가게 목록 [x, z, 방향, 분류, 이름] (자동 생활 가게 고르기)
     archNear: (cam, normalNear) => archM?.cameraNear(cam, normalNear) ?? normalNear,
     arch: () => ({ chunks: archC.size, ...(archM?.stats() || { on: ARCH_ON }) }),
     // Traffic and collision use CPU data. Decorative meshes need a drawn host.
@@ -2598,6 +2627,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       return t?sampleTri(t.heights,t.nx,t.nz,t.x0,t.z0,t.cell,x,z,t.cover):_kr?.macroHeightAt(x,z) ?? 0;
     },
     metroOpening, holes: _px.uHo.value, setHeightHook: f => { hOv = f; },
+    lampBody,
     setQuality: lv => { lodCfg = UI.lods[lv] || UI.lods.high; shEn = lv !== 'low'; for (const e of tLoaded.values()) e.mesh.receiveShadow = shEn; },
     setSignGlow: v => { sgI = v; root.traverse(o => { if (o.isMesh && o.userData.isSign && o.material) o.material.emissiveIntensity = v; }); },
     // 유리, 창, 상가 유리, 호수, 젖은 노면이 비추는 하늘색(uSkyTint)을 흐린 정도(0~1)에 맞춘다.

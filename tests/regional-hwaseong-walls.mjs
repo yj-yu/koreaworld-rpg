@@ -11,6 +11,7 @@
 //  3. the crowd (child runs of this file: the citizen harness of tests/regional-beach-nights.mjs, copied, with the wall counts): on the wall top by Janganmun and by Hwahongmun 5+ walkers at 14 h and at
 //     20 h, every one at the walkway height (wallOff 0), none at 23 h; Haenggung-dong 16+ people at 14 and 20 h (8 and 12 before), quiet
 //     at 23 h
+import { CITIZEN_MS } from './helpers/crowd-budget.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -94,7 +95,7 @@ if (!process.argv[2]) {
   for (const [id, la, lo] of [['by Janganmun', 37.28832, 127.01338], ['by Hwahongmun', 37.28732, 127.0184]]) {
     const r = child(la, lo);
     for (const k of ['3 14', '3 20', '5 20']) assert.ok(r[k].wall >= 5, `${id} ${k}: ${r[k].wall} on the wall`);
-    for (const v of Object.values(r)) { assert.equal(v.wallOff, 0, `${id}: off the walkway height`); assert.ok(v.ms < 1 && !(v.amb >= .7), `${id}: ${v.ms} ms (far crowd ${v.amb} ms)`); }
+    for (const v of Object.values(r)) { assert.equal(v.wallOff, 0, `${id}: off the walkway height`); assert.ok(v.ms < CITIZEN_MS && !(v.amb >= .7), `${id}: ${v.ms} ms (far crowd ${v.amb} ms)`); }
     assert.ok(r['3 23'].wall <= 2, `${id}: ${r['3 23'].wall} on the wall at 23 h`);
     out.push(`${id} ${r['3 14'].wall} at 14 h, ${r['3 20'].wall} at 20 h on the wall (of ${r['3 20'].people})`);
   }

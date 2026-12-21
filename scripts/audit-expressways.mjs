@@ -9,10 +9,10 @@
 //   node scripts/audit-expressways.mjs [--near=lat,lon,r] [--top=N] [--json=out] [--check=wave,steep,kink,step (per km, per km, per km, count)]
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
+import { fileURLToPath } from 'node:url';
+import { decodeTerrainTile, decodeTerrainOverview } from '../src/chunk-format.js';
 import { quadFlip, quadH } from '../src/chunk-decode.js';
-import { WORKER_TABLES } from '../src/worker-tables.js';
+import { roadTiles } from './lib/road-tiles.mjs';
 import { setHanBridgePacked, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -62,22 +62,7 @@ function terrainY(x, z) {
   return quadH(whOf(C, H, o), whOf(C, H, o + 1), whOf(C, H, o + n), whOf(C, H, o + n + 1), fx - i, fz - j, quadFlip(H, C, o, n));
 }
 
-let lastMsg = null;
-globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href } };
-await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href);
-const send = m => { lastMsg = null; self.onmessage({ data: m }); return lastMsg; };
-const sbuf = ab(path.join(ROOT, 'public/data/road-structures.bin'));
-send({ type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, structs: sbuf, sm: pathToFileURL(path.join(ROOT, 'public/structs/road-structs.js')).href });
-for (let i = 0; i < 100 && lastMsg?.type !== 'ready'; i++) await new Promise(r => setTimeout(r, 20));
-function build(tx, tz) {
-  const f = path.join(CH, `c_${tx}_${tz}.bin`); if (!fs.existsSync(f)) return null;
-  const ttx = Math.floor(tx / 2), ttz = Math.floor(tz / 2), ndx = tx & 1 ? 1 : -1, ndz = tz & 1 ? 1 : -1;
-  const lt = (a, b) => { const p = path.join(CH, `height_${ttx + a}_${ttz + b}.bin`); return fs.existsSync(p) ? ab(p) : null; };
-  const nbBufs = [];
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) { const p = path.join(CH, `c_${tx + a}_${tz + b}.bin`); if (fs.existsSync(p)) nbBufs.push(ab(p)); }
-  const res = send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf: lt(0, 0), extraDemBufs: [[ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => lt(a, b)).filter(Boolean), nbBufs });
-  return res?.type == 'built' ? res : null;
-}
+const build = await roadTiles(manifest, OV, hanBridges);
 
 // ── 감사 ──
 let list = chunkList();
@@ -86,7 +71,7 @@ const t0 = Date.now(), st = { km: 0, deckKm: 0, wave: 0, steep: 0, kink: 0, step
 const gauss = (Y, D, sig) => Y.map((_, i) => { let s = 0, w = 0; for (let j = 0; j < Y.length; j++) { const d = D[j] - D[i]; if (Math.abs(d) > 2.5 * sig) continue; const k = Math.exp(-d * d / (2 * sig * sig)); s += k * Y[j]; w += k; } return s / w; });
 let done = 0;
 for (const [tx, tz] of list) {
-  const r = build(tx, tz); if (!r?.roadSegs) continue;
+  const r = await build(tx, tz); if (!r?.roadSegs) continue;
   if (++done % 50 == 0) process.stderr.write(`\r${done}/${list.length}`);
   const x0 = tx * 500, z0 = tz * 500, inC = (x, z) => x >= x0 && x < x0 + 500 && z >= z0 && z < z0 + 500;
   for (const s of r.roadSegs) {
@@ -135,6 +120,7 @@ const per = v => +(v / (st.km || 1)).toFixed(2);
 const sum = { chunks: done, km: +st.km.toFixed(1), deckKm: +st.deckKm.toFixed(1), wavePerKm: per(st.wave), steepPerKm: per(st.steep), kinkPerKm: per(st.kink), steps: st.step, sec: Math.round((Date.now() - t0) / 1000) };
 process.stderr.write('\r');
 console.log(JSON.stringify(sum));
+if (arg('check') != null && !done) throw Error('Road audit checked no chunks');
 const order = { step: 0, wave: 1, kink: 2, steep: 3 };
 bad.sort((a, b) => order[a[0]] - order[b[0]] || Math.abs(b[1]) - Math.abs(a[1]));
 const shown = []; for (const w of bad) { if (shown.length >= +(arg('top') ?? 15)) break; if (!shown.some(s => s[0] == w[0] && Math.abs(s[2][0] - w[2][0]) + Math.abs(s[2][1] - w[2][1]) < .001)) shown.push(w); }

@@ -103,6 +103,53 @@ export function installDetail({budget,origin}) {
     return target;
   }
   const minds=new Map();
+  // Keep the game's actual pose. Let a recent local observation colour
+  // a neutral expression for a moment. Never accumulate changes on the
+  // actor, and never redirect a turn, a greeting or a held conversation.
+  const gestures=new WeakMap();
+  function react(actor,time,head,posture,smile) {
+    const id=actor.npc?.uuid,row=minds.get(id);
+    if (!row || !Number.isFinite(time) || actor.ab || actor.kdT>0 || actor.sit ||
+        actor.wv>0 || actor.say || actor.chat || actor.nodWeight>0 || actor.gaitMode<0 ||
+        Math.abs(smile)>=.65 || Math.abs(head)>.32) {
+      gestures.delete(actor);
+      return;
+    }
+    let ref=gestures.get(actor);
+    if (!ref || ref.id!==id || ref.cue!==row.cue || time<ref.start) {
+      ref={id,cue:row.cue,start:time};
+      gestures.set(actor,ref);
+    }
+    const age=time-ref.start;
+    if (age>=3.6) return;
+    const fade=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+    const weight=fade(age/.5)*fade((3.6-age)/1.4);
+    const q=posture;
+    let yaw=0,bend=0,expression=0;
+    switch(row.cue) {
+      case 'wait':
+        if (!actor.xg) return;
+        yaw=.24*Math.sin(2.4*age);
+        break;
+      case 'fam': case 'sch': case 'nb': case 'cow':
+        expression=.26;
+        break;
+      case 'meal': case 'rest': expression=.11;break;
+      case 'shift': case 'class': case 'leave':
+        yaw=.11*Math.sin(3.1*age);
+        break;
+      case 'hungry': expression=-.105;break;
+      case 'tired':
+        expression=-.18;
+        // The posture encoding changes sign at .5. Avoid crossing
+        // that discontinuity or interfering with a strong lean.
+        bend=q<.5?Math.min(.11,.5-q)*.95:Math.min(.105,1-q);
+        break;
+      default:return;
+    }
+    const freedom=weight*(1-Math.abs(smile)/.65);
+    return [head+yaw*weight*(1-Math.abs(head)/.32),q+bend*freedom,smile+expression*freedom];
+  }
   function recall(id,text,english) {
     const row=minds.get(id);
     if (!row || typeof text!=='string' || text.length>56) return;
@@ -111,7 +158,7 @@ export function installDetail({budget,origin}) {
     if (!/^(?:(?:지금\s*)?(?:무슨|어떤)\s*생각\s*(?:중|해|하세요|중이에|하고\s*(?:있어|계세요))?(?:요|세요)?|what(?:'s| is) on your mind|what are you thinking(?: about)?)[?!. ]*$/i.test(text.trim())) return;
     return english?row.en:'“'+row.line+'” 하는 생각이 들었어요.';
   }
-  globalThis.__koopDetail=Object.freeze({budget,stats,frame,approach,minds,recall,
+  globalThis.__koopDetail=Object.freeze({budget,stats,frame,approach,minds,recall,react,calendar:{},
     count:(kind,count)=>kinds.has(kind)?Math.round(count*budget.cars):count});
 }
 

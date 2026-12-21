@@ -5,6 +5,7 @@
 //   간판이 붙은 1, 2층 가게(E로 들어갈 수 있음)를 먼저 고르고, 간판 앞 1.5 m를 목표로 둔다. 장보기는 집을 목표로 두지 않는다.
 //   거리만 보는 단순화이며 실제 단골, 가격 비교는 넣지 않았다 (추정).
 import { isOpenAt } from '../lib/shop-hours.js';
+import { shopTiles } from './shop-tiles.js';
 
 const CS = 500, hyp = Math.hypot;
 // 일과마다 가게 종류: 앞 묶음을 먼저, 없으면 뒤 묶음 (city-interact.js 구매 영수증이 npc-ui.js meetsPlan을 채우는 종류)
@@ -51,7 +52,7 @@ export function pickKind(list, act, kinds, ax, az, R, open = () => true) {
 export const shopId = s => s.name + '@' + Math.round(s.sx ?? s.x) + ',' + Math.round(s.sz ?? s.z);
 
 export function createLifeGoals(g, ci) {
-  const re = ci.shop.map(([k, r]) => [k, r && new RegExp(r, 'i')]), raw = new Map(), kc = new Map();
+  const re = ci.shop.map(([k, r]) => [k, r && new RegExp(r, 'i')]), raw = shopTiles(g, 96), kc = new Map();
   const kind = (name, cat) => { const key = cat + name; let k = kc.get(key); if (k === undefined) { k = kindOf(re, ci.notFood, name, cat); if (kc.size > 5000) kc.clear(); kc.set(key, k); } return k; };
   const ck = (x, z) => Math.floor(x / CS) + ',' + Math.floor(z / CS);
   // 만든 청크 간판 기억 (청크 키 -> signInfo 행들). 간판 메시마다 가장 많은 간판이 든 청크로 묶는다
@@ -96,12 +97,7 @@ export function createLifeGoals(g, ci) {
       const v = state(tx, tz, px, pz);
       if (v === 2) continue;
       if (v === 1) soon = true;
-      const key = tx + ',' + tz;
-      if (!raw.has(key)) {
-        raw.set(key, null);
-        Promise.resolve(g.streamer?.shopsAt?.(tx, tz)).then(a => raw.set(key, a || []), () => raw.set(key, []));
-      }
-      const rows = raw.get(key);
+      const { rows } = raw(tx, tz);
       if (!rows) { wait = true; continue; }
       for (const r of rows) {
         const name = r[4], cat = r[3];
@@ -111,7 +107,6 @@ export function createLifeGoals(g, ci) {
         out.push({ name, k: kind(name, cat), cat, x: r[0], z: r[1] });
       }
     }
-    while (raw.size > 96) raw.delete(raw.keys().next().value);
     return { out, wait, soon };
   }
   // 14차 비평: 서는 자리는 간판 앞 보도. 간판 방향이 건물 안쪽을 가리키면(목표가 벽 안이라 순간이동이 몇 m 밀어냄) 반대쪽으로

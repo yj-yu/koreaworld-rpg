@@ -22,7 +22,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL, fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -76,19 +76,14 @@ function clipArea(subj, clip) {
 
 // ════════════════ per-chunk checker (once per thread) ════════════════
 async function createChecker() {
-  const workerPath = path.join(ROOT, 'src/chunk-worker.js');
-  const { decodeChunk, decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } = await import(pathToFileURL(path.join(ROOT, 'src/chunk-format.js')).href);
-  let lastMsg = null;
-  globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(workerPath).href } };
-  await import(pathToFileURL(workerPath).href);
-  const send = msg => { lastMsg = null; self.onmessage({ data: msg }); return lastMsg; };
+  const { nearBuilder } = await import('./lib/near-builder.mjs');
+  const { decodeChunk, decodeTerrainTile, decodeTerrainOverview } = await import('../src/chunk-format.js');
+  const { chunkTerrainOffsets } = await import('../src/streamer.js');
   const manifest = JSON.parse(fs.readFileSync(path.join(CHUNK_DIR, 'manifest.json'), 'utf8'));
   const ab = file => { const b = fs.readFileSync(file); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
   const ovFile = path.join(ROOT, 'public', manifest.terrain?.overview || 'chunks/terrain_overview.bin');
   const OV = fs.existsSync(ovFile) ? decodeTerrainOverview(ab(ovFile)) : null;
-  const tablesFile = path.join(ROOT, 'src/worker-tables.js');
-  const tables = fs.existsSync(tablesFile) ? (await import(pathToFileURL(tablesFile).href)).WORKER_TABLES : undefined;
-  send({ type: 'init', grid: manifest.grid, overview: OV, roofPalette: ROOF_PALETTE, tables });
+  const build = await nearBuilder(manifest.grid, OV);
   const tileTpl = manifest.terrain?.template || 'chunks/height_{tx}_{tz}.bin';
   const tileCache = new Map();
   // same sampling as the worker's heightAt (copied from tests/worker-geometry-check.mjs)
@@ -110,6 +105,21 @@ async function createChecker() {
     }
     return OV ? sampleGrid(OV, x, z) : 0;
   };
+  // Use the overview only beyond the packaged coverage. An absent file
+  // inside it is an incomplete audit, including at a neighbour's edge.
+  const expectedTiles = new Set(manifest.terrain?.tiles);
+  function tileAt(x, z) {
+    const tx = Math.floor(x / 1000), tz = Math.floor(z / 1000), k = tx + ',' + tz;
+    if (tileCache.has(k)) return tileCache.get(k);
+    const f = path.join(ROOT, 'public', tileTpl.replace('{tx}', tx).replace('{tz}', tz));
+    const raw = fs.existsSync(f) ? ab(f) : null;
+    if (!raw && expectedTiles.has(k)) throw Error('Missing terrain tile ' + k);
+    const t = raw ? decodeTerrainTile(raw.slice(0), 1) : null;
+    const tile = { raw, t, heightAt: makeHeightAt(t) };
+    tileCache.set(k, tile);
+    if (tileCache.size > 24) tileCache.delete(tileCache.keys().next().value);
+    return tile;
+  }
   const GS = 25;
   const gridIndex = (items, bbox) => {
     const g = new Map();
@@ -126,28 +136,23 @@ async function createChecker() {
   };
   const detSig = d => d === undefined ? '-' : Math.abs(d) >= 5000 ? String(Math.round(d)) : d === 2 ? '2' : 'var';
 
-  return function checkChunk(name) {
+  return async function checkChunk(name) {
     const t0 = performance.now();
     const out = { name, ok: false, counts: { coplanar: 0, coplanarSame: 0, coplanarArea: 0, degenerate: 0, sliver: 0, flipped: 0, inwardWall: 0, inwardNarrow: 0, floating: 0, buried: 0, floatingCross: 0, buriedCross: 0, floatingDem: 0, buriedDem: 0 }, bySig: {}, samples: { coplanar: [], degenerate: [], flipped: [], inwardWall: [], floating: [], buried: [] }, blds: [] };
     const file = path.join(CHUNK_DIR, name + '.bin');
     const buf = ab(file);
     const ch = decodeChunk(buf.slice(0));
-    const ttx = Math.floor(ch.tx / 2), ttz = Math.floor(ch.tz / 2), tKey = ttx + ',' + ttz;
-    let tc = tileCache.get(tKey);
-    if (!tc) {
-      const tFile = path.join(ROOT, 'public', tileTpl.replace('{tx}', ttx).replace('{tz}', ttz));
-      const raw = fs.existsSync(tFile) ? ab(tFile) : null;
-      tc = { raw, t: raw ? decodeTerrainTile(raw.slice(0), 1) : null }; tc.heightAt = makeHeightAt(tc.t); // fixWater = 1 like the worker and streamer
-      tileCache.set(tKey, tc); if (tileCache.size > 16) tileCache.delete(tileCache.keys().next().value);
-    }
-    // truth = terrain as rendered: the 1 km tile that holds each point (falls back to the overview past the edge); defined before the neighbour list below, fixWater = 1 like streamer
-    const tileAt = (x, z) => { const k = Math.floor(x / 1000) + ',' + Math.floor(z / 1000); let c = tileCache.get(k); if (!c) { const f = path.join(ROOT, 'public', tileTpl.replace('{tx}', Math.floor(x / 1000)).replace('{tz}', Math.floor(z / 1000))); const raw = fs.existsSync(f) ? ab(f) : null; c = { raw, t: raw ? decodeTerrainTile(raw.slice(0), 1) : null }; c.heightAt = makeHeightAt(c.t); tileCache.set(k, c); if (tileCache.size > 24) tileCache.delete(tileCache.keys().next().value); } return c; };
-    // neighbour tiles like the runtime (src/streamer.js runCJ: x,z and diagonal neighbour on the chunk's side), the worker samples them before the 100 m overview
-    const nb = [[ch.tx & 1 ? 1 : -1, 0], [0, ch.tz & 1 ? 1 : -1], [ch.tx & 1 ? 1 : -1, ch.tz & 1 ? 1 : -1]].map(([a, b]) => tileAt(1000 * (ttx + a), 1000 * (ttz + b))).filter(c => c.raw);
-    const res = send({ type: 'build', id: 1, key: name, lod: 'near', buffer: buf, demBuf: tc.raw ? tc.raw.slice(0) : null, extraDemBufs: nb.map(c => c.raw.slice(0)) });
-    if (!res || res.type !== 'built') { out.err = res?.message || 'no response'; return out; }
+    const ttx = Math.floor(ch.tx / 2), ttz = Math.floor(ch.tz / 2);
+    const tc = tileAt(1000 * ttx, 1000 * ttz);
+    // Use the renderer's offsets, including long spans across the tile boundary.
+    const reach = manifest.chunks[ch.tx + ',' + ch.tz]?.reach;
+    const nb = chunkTerrainOffsets(ch.tx, ch.tz, reach).slice(1)
+      .map(([a, b]) => tileAt(1000 * (ttx + a), 1000 * (ttz + b))).filter(c => c.raw);
+    const res = await build(name, buf, tc.raw?.slice(0) ?? null, {
+      extraDemBufs: nb.map(c => c.raw.slice(0)),
+    });
     out.ok = true;
-    const TL = [tc, ...nb].filter(c => c.t), H = (x, z) => { for (const c of TL) { const t = c.t, fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell; if (fx >= 0 && fz >= 0 && fx <= t.n - 1.0001 && fz <= t.n - 1.0001) return c.heightAt(x, z); } return tc.heightAt(x, z); }; // the worker's sampling (own tile, then the runtime's 3 neighbour tiles, then overview), wall bottom and floor level
+    const TL = [tc, ...nb].filter(c => c.t), H = (x, z) => { for (const c of TL) { const t = c.t, fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell; if (fx >= 0 && fz >= 0 && fx <= t.n - 1.0001 && fz <= t.n - 1.0001) return c.heightAt(x, z); } return tc.heightAt(x, z); }; // the worker's sampling (own tile, then the runtime's neighbour tiles, then overview), wall bottom and floor level
     const HT = (x, z) => tileAt(x, z).heightAt(x, z);
     // DEM spike (a one-cell trench or peak, e.g. the x = 1940 column): differs by > 5 m from both ±10 m neighbours on one axis → counted separately as a terrain-data cause
     const spike = (x, z) => { const h = HT(x, z); return [10, 20].some(o => { const a = HT(x - o, z), b = HT(x + o, z), c = HT(x, z - o), d = HT(x, z + o); return Math.min(a, b) - h > 5 || h - Math.max(a, b) > 5 || Math.min(c, d) - h > 5 || h - Math.max(c, d) > 5; }); }; // ±20 m too: points between samples get half the depth by interpolation
@@ -292,7 +297,13 @@ async function createChecker() {
 
 if (!isMainThread) {
   const check = await createChecker();
-  parentPort.on('message', m => { if (m === null) { parentPort.close(); return; } let r; try { r = check(m); } catch (e) { r = { name: m, ok: false, err: String(e && e.stack || e).slice(0, 300) }; } parentPort.postMessage(r); });
+  parentPort.on('message', async m => {
+    if (m === null) { parentPort.close(); return; }
+    let r;
+    try { r = await check(m); }
+    catch (e) { r = { name: m, ok: false, err: String(e?.stack || e).slice(0, 300) }; }
+    parentPort.postMessage(r);
+  });
   parentPort.postMessage('ready');
 } else await main();
 
@@ -307,8 +318,10 @@ async function main() {
     const w = new Worker(SELF, { workerData: {}, resourceLimits: { maxOldGenerationSizeMb: 3072 } });
     const next = () => { const c = queue.shift(); if (c === undefined) { w.postMessage(null); return; } w.postMessage(c); };
     w.on('message', m => { if (m !== 'ready') { results.push(m); if (results.length % 100 === 0) console.log(`[a5ct] ${results.length}/${chunks.length}, ${((Date.now() - t0) / 1e3) | 0}s`); } next(); });
-    w.on('error', bad); w.on('exit', ok);
+    w.on('error', bad);
+    w.on('exit', code => code ? bad(Error('Building audit worker exited with ' + code)) : ok());
   })));
+  if (results.length !== chunks.length) throw Error('Incomplete building audit');
   const okR = results.filter(r => r.ok), errs = results.filter(r => !r.ok);
 
   // ④ global footprint overlap (across chunks)
@@ -375,5 +388,8 @@ async function main() {
   fs.writeFileSync(path.join(OUT_DIR, 'gpu-a-shots.json'), JSON.stringify(shots, null, 1));
   console.log(`[a5ct] done ${meta.sec}s, ok ${okR.length}/${chunks.length}, buildings ${B.length}, tris ${meta.tris}`);
   console.log('[a5ct] totals', JSON.stringify(tot));
-  if (errs.length) console.log('[a5ct] errors', JSON.stringify(meta.errors.slice(0, 5)));
+  if (errs.length) {
+    console.log('[a5ct] errors', JSON.stringify(meta.errors.slice(0, 5)));
+    process.exitCode = 1;
+  }
 }

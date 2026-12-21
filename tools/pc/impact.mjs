@@ -5,6 +5,7 @@ import { join,resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { inspect } from './coverage.mjs';
+import { assets,assetChanges } from './asset-index.mjs';
 import { storageChanges,storageIndex } from './storage-index.mjs';
 
 const handles={
@@ -51,6 +52,11 @@ export function impact(before,after) {
   }
   // Follow removals through the old graph too. A visited set is essential
   // for cycle members and for shared modules with a large fan-out.
+  const data=assetChanges(before.assets,after.assets);
+  for (const change of data??[]) {
+    for (const name of change.requestedBy) if (old.has(name)||now.has(name)) touched.add(name);
+    for (const phase of change.previous) phases.add(phase);
+  }
   for (const name of touched) {
     for (const row of [old.get(name),now.get(name)]) if (row) {
       for (const client of row.reachableFrom) clients.add(client);
@@ -59,15 +65,35 @@ export function impact(before,after) {
     for(const user of dependents.get(name)??[]) touched.add(user);
   }
   const commands=new Set();
-  if (changes.length) commands.add('pc:source:check -- --trace');
-  if (changes.some(c=>c.offline)) commands.add('test:clients');
+  const filesLike=re=>data?.some(c=>re.test(c.file));
+  const northern=filesLike(/^public\/north\//) || changes.some(c=>/^public\/app-ext\/(?:north-|pyongyang\.|crossing\.|heritage\.)/.test(c.file)
+    || c.file==='src/region-travel.js' || [...c.previous,...(now.get(c.file)?.phases??[])]
+      .some(p=>['pyongyang','venues','districts','heritage'].includes(p)));
+  if (changes.length || data?.length)
+    commands.add(northern?'pc:source:check -- --profile ultra --trace --atlas':'pc:source:check -- --trace');
+  if (changes.some(c=>c.offline) || data?.some(c=>c.offline)) commands.add('test:clients');
+  if (data?.length) commands.add('pc:sync -- --check');
+  if (filesLike(/^public\/data\/(npc|citizens)\//)) {
+    commands.add('test:pc-city');
+    commands.add('test:pc-minds');
+  }
+  if (filesLike(/^public\/(models\/citizens\/|avatar-assets\/|data\/avatar-)/))
+    commands.add('test:pc-wardrobe');
+  if (filesLike(/^public\/(north\/|chunks\/|korea\/|models\/|data\/landmarks-)|^data\//))
+    commands.add('test:pc-world');
+  if (filesLike(/^public\/north\//)) {
+    commands.add('test:pc-districts');
+    commands.add('test:pc-district-paint');
+  }
+  if (filesLike(/^public\/(rail\/|metro\/|models\/(fleet|traffic)-|data\/(subway|fleet|traffic))|^data\/(ngii|roads)\//))
+    commands.add('test:pc-vehicles');
   if (changes.some(c=>c.group==='mobility')) {
     for (const name of ['test:pc-motion','test:pc-vehicles','test:pc-city']) commands.add(name);
   }
   // A late loaded wallet, store or fare calculation can affect what the
   // player takes back from another client even without an offline import.
   if ([...touched].some(f=>/^public\/(?:phone|interact|economy|gov|god|quests|avatar)\//.test(f)) ||
-      changes.some(c=>c.previous.some(p=>['jobs','purchase','phone','residents'].includes(p)))) {
+      changes.some(c=>c.previous.some(p=>['jobs','metro','purchase','phone','residents'].includes(p)))) {
     commands.add('pc:slot:check -- --motion');
   }
   for(const name of clients) if (Object.hasOwn(handles,name)) for(const command of handles[name]) commands.add(command);
@@ -93,7 +119,7 @@ export function impact(before,after) {
     commands.add('pc:coverage -- --check-storage');
     commands.add('pc:slot:check -- --motion');
   }
-  return {changes,storage,computedStorage,affected:touched.size,adapters:[...clients].sort(),phases:[...phases].sort(),
+  return {changes,assetChanges:data??null,storage,computedStorage,affected:touched.size,adapters:[...clients].sort(),phases:[...phases].sort(),
     extraPlayback:changes.filter(row=>!row.previous.length || row.computed).map(row=>row.file),
     commands:[...commands]};
 }
@@ -104,10 +130,18 @@ export function compare(root,argv) {
   if (!existsSync(previous)) throw Error('먼저 원본 검사 실행 / Run npm run pc:source:check -- --trace first');
   const then=JSON.parse(readFileSync(previous,'utf8'));
   const now=inspect(root);
+  if (then.assets) now.assets=assets(root);
   now.storage=storageIndex(root,now.rows.map(r=>r.file));
   const result=impact(then,now);
   if (values.json) return console.log(JSON.stringify(result));
   console.table(result.changes);
+  if (!result.assetChanges) {
+    console.log('이전 기록에 에셋이 없습니다. 새 기준을 만드세요. / No prior asset inventory. Record a new baseline.');
+  } else {
+    console.log('데이터와 에셋 변경 수 / Changed game inputs',result.assetChanges.length);
+    if (result.assetChanges.length) console.table(result.assetChanges.slice(0,40));
+    if (result.assetChanges.length>40) console.log('전체 목록 / Full list with --json');
+  }
   if (result.storage.length) console.table(result.storage);
   if (result.computedStorage.length) {
     console.log('계산되는 저장 이름을 다시 확인 / Recheck computed storage keys');
@@ -118,7 +152,7 @@ export function compare(root,argv) {
   console.log('지난 실행에서 관측한 단계 / Previously active in',result.phases);
   console.log('직접 재생할 원본 / Exercise separately',result.extraPlayback);
   for(const name of result.commands) console.log('npm run '+name);
-  console.log('JS와 MJS 참조 기준입니다. 데이터, 모델과 동적 경로도 확인하세요. / JS and MJS references only. Also check data, models and computed loads.');
+  console.log('요청 기록은 실제 표시와 다를 수 있습니다. / Verify the actual render and any unobserved loads.');
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url)
   compare(process.cwd(),process.argv.slice(2));

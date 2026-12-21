@@ -234,6 +234,8 @@ function surface(m) {
       outgoingLight += mix(vec3(.87,.92,1.),vec3(1.,.96,.92),lit)*sqrt(max(diffuseColor.rgb,vec3(0.)))*bounce*(1.-.78*uFinish.z);
       #endif
       #include <opaque_fragment>`);
+    // Street lamps, alley lights and shelter canopies near the player (streamer.js lampBody).
+    globalThis.__game?.streamer?.lampBody?.(sh, true);
   };
 }
 let nightK = 0;

@@ -8,7 +8,8 @@ import { faceBlock,faceRecord,faceTable } from './faces.mjs';
 import { writeFade } from '../../../public/npc/gait.js';
 import { encodeFrame,publish } from './protocol.mjs';
 
-export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,activities:128,districts:256});
+export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,
+  activities:128,districts:256,landmarks:512});
 export const maxResidents=4;
 export function nearBlock(frame) {
   if (!frame.near?.length) return;
@@ -132,7 +133,8 @@ export function frameWriter(folder,session,now=()=>performance.now()) {
   const ready=join(folder,'Features.kxl');
   let enabled=0,advertised=0,next=0;
   async function prepare() {
-    enabled|=capabilities.windows|capabilities.atmosphere|capabilities.transport|capabilities.paint|capabilities.activities|capabilities.districts;
+    enabled|=capabilities.windows|capabilities.atmosphere|capabilities.transport|capabilities.paint|
+      capabilities.activities|capabilities.districts|capabilities.landmarks;
     try {
       const faces=[];
       const table=await rigTable(session,faces);
@@ -168,7 +170,8 @@ export function frameWriter(folder,session,now=()=>performance.now()) {
     if ((advertised&capabilities.gait) && frame.gait?.length && frame.actors.length) blocks.GAI1=gaitBlock(frame);
     if ((advertised&capabilities.faces) && blocks.GAI1 && !frame.player.inside) blocks.FAC1=faceBlock(frame);
     if ((advertised&capabilities.near) && blocks.FAC1) blocks.NAR1=nearBlock(frame);
-    if ((advertised&capabilities.windows) && !frame.player.inside) blocks.WIN1=windowBlock(frame,!!(advertised&capabilities.districts));
+    if ((advertised&capabilities.windows) && !frame.player.inside) blocks.WIN1=windowBlock(frame,
+      !!(advertised&capabilities.districts),!!(advertised&capabilities.landmarks));
     if (advertised&capabilities.atmosphere) blocks.ATM1=skyBlock(frame);
     if ((advertised&capabilities.transport) && !frame.player.inside) blocks.MOV1=frame.transport;
     if ((advertised&capabilities.paint) && blocks.MOV1) blocks.MPT1=frame.paint;

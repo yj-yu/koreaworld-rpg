@@ -19,6 +19,7 @@ import { skaters } from '../../../public/app-ext/north-skaters.js';
 import { worldFrame } from './frame.mjs';
 import { encodeFrame } from './protocol.mjs';
 import { withLayers,frameWriter,capabilities } from './layers.mjs';
+import { writeActivityOrders } from './activity-fixtures.mjs';
 import { installActivities } from './activity-source.mjs';
 import { activityFiles } from './activities.mjs';
 
@@ -156,6 +157,7 @@ async function exercise(level) {
     assert.deepEqual(packet,withLayers(encodeFrame(frame,902,i+2),{ACT1:block}));
     assert.ok(!packet.includes('personal-photo'));
     if (i===0) {
+      writeActivityOrders(frame,block,save);
       // A peer may already be using all seven other slots. Exercise
       // skipping unknown blocks both before and after the activity.
       const extra=Object.fromEntries(Array.from({length:7},(_,k)=>['X00'+k,Buffer.from([k])]));

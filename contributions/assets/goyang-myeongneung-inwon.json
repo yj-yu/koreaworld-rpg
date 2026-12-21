@@ -1,0 +1,19 @@
+{
+  "id": "goyang-myeongneung-inwon",
+  "kind": "landmark",
+  "name": "Myeongneung Burial Mound of Queen Inwon, Seooreung, Goyang (고양 서오릉 명릉 인원왕후 단릉)",
+  "files": [
+    "models/heroes/goyang-myeongneung-inwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9012638,
+    37.6254715
+  ],
+  "notes": "Original geometry by scripts/gen-myeongneung-grounds.mjs. OpenStreetMap contributors (ODbL) ways 695902876 and 480317515. Wikimedia Commons photographs of Myeongneung as reference. Dimensions, orientation, sculpture and night lighting estimated."
+}

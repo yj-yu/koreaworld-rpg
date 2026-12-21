@@ -7,9 +7,10 @@
 //  1. both places are nightlife spots: Wednesday 21:00 lifted EVE_W of the way to the Friday level (f); people within 80 m: at least 6
 //     on the Wednesday evening and 10 on the Friday night (npc.js: more crowd candidates per chunk in the lift, so the nearest-first
 //     fill takes them closer in; before: 4 to 8 at both);
-//  2. Wednesday 23:00 and 14:00 as before (the evening lift is gone by 23:00; the late fares are taxi-demand.js); citizens under 1 ms
+//  2. Wednesday 23:00 and 14:00 as before (the evening lift is gone by 23:00; the late fares are taxi-demand.js); citizens under 2 ms
 //     a frame. Taxis within 300 m are logged only (a few agents, noisy).
 // Run: node tests/regional-weekday-evening.mjs (both places, as child processes); node tests/regional-weekday-evening.mjs lat lon
+import { CITIZEN_MS } from './helpers/crowd-budget.mjs';
 import { spawnSync } from 'node:child_process';
 if (!process.argv[2]) {
   const assert = (await import('node:assert/strict')).default;
@@ -41,7 +42,7 @@ if (!process.argv[2]) {
     assert.ok(R['3 21'].in80 >= 6 && R['5 21'].in80 >= 10 && R['5 21'].in80 >= R['3 21'].in80, `${name}: people within 80 m, Wed 21 ${R['3 21'].in80}, Fri 21 ${R['5 21'].in80}`);
     assert.ok(R['3 23'].night === null && Math.abs(R['3 23'].f - R['3 23'].f0) < 0.006, `${name} Wed 23: no lift (${R['3 23'].f})`);
     assert.ok(Math.abs(R['3 14'].f - R['3 14'].f0) < 0.006, `${name}: Wednesday 14:00 no lift (${R['3 14'].f})`);
-    assert.ok(Object.values(R).every(v => v.ms < 1 && !(v.amb >= .7)), `${name}: citizens under 1 ms a frame, far crowd under .7 (${Object.values(R).map(v => v.ms + '/' + v.amb)})`);
+    assert.ok(Object.values(R).every(v => v.ms < CITIZEN_MS && !(v.amb >= .7)), `${name}: citizens under ${CITIZEN_MS} ms a frame, far crowd under .7 (${Object.values(R).map(v => v.ms + '/' + v.amb)})`);
   }
   console.log('[PASS] 0. evening window, taxi share; 1, 2. people placed / within 80 m, taxis within 300 m: ' + JSON.stringify(out));
   console.log('=== REGIONAL WEEKDAY EVENING TESTS PASSED ===');

@@ -30,9 +30,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
-import { decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
-import { WORKER_TABLES } from '../src/worker-tables.js';
+import { decodeTerrainOverview } from '../src/chunk-format.js';
+import { roadTiles } from './lib/road-tiles.mjs';
 import { setHanBridgePacked, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
 
@@ -123,32 +122,23 @@ const hanData = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-rive
 setHanBridgePacked(hanData.packed);
 const hanBridges = HAN_BRIDGE_PROFILES.map(b => { const d = b.decks[0]; return { ...b, nx: -b.uz, nz: b.ux, sA: d.sA, sB: d.sB, sa: d.sa, sb: d.sb, D: d.D, yA: d.yA, yB: d.yB }; });
 const ovPath = path.join(ROOT, 'public', man.terrain?.overview || 'chunks/terrain_overview.bin'), ovBuf = fs.readFileSync(ovPath);
-let lastMsg = null;
-globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href } };
-await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href);
-const send = m => { lastMsg = null; self.onmessage({ data: m }); return lastMsg; };
-send({ type: 'init', grid: man.grid, overview: decodeTerrainOverview(ab(ovBuf)), hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, structs: ab(fs.readFileSync(path.join(ROOT, 'public/data/road-structures.bin'))), sm: pathToFileURL(path.join(ROOT, 'public/structs/road-structs.js')).href });
-for (let i = 0; i < 100 && lastMsg?.type !== 'ready'; i++) await new Promise(r => setTimeout(r, 20));
 const cbuf = new Map(), chunkBuf = (tx, tz) => {
   const k = tx + ',' + tz;
   if (!cbuf.has(k)) { const p = path.join(DIR, `c_${tx}_${tz}.bin`); cbuf.set(k, fs.existsSync(p) ? ab(fs.readFileSync(p)) : null); }
   return cbuf.get(k);
 };
-function build(tx, tz) {
-  const buf = chunkBuf(tx, tz);
-  if (!buf) return null;
-  const ttx = Math.floor(tx / 2), ttz = Math.floor(tz / 2), ndx = tx & 1 ? 1 : -1, ndz = tz & 1 ? 1 : -1;
-  const lt = (a, b) => { const t = tiles.get(ttx + a + ',' + (ttz + b)); return t ? ab(t.b) : null; };
-  const nbBufs = [];
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) { const q = chunkBuf(tx + a, tz + b); if (q) nbBufs.push(q); }
-  const res = send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: buf, demBuf: lt(0, 0), extraDemBufs: [[ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => lt(a, b)).filter(Boolean), nbBufs });
-  return res?.type == 'built' && res.road ? res : null;
-}
+const build = await roadTiles(man, decodeTerrainOverview(ab(ovBuf)), hanBridges, {
+  chunk: chunkBuf,
+  terrain(tx, tz) {
+    const t = tiles.get(tx + ',' + tz);
+    return t ? ab(t.b) : null;
+  },
+});
 
 const BARY = [[1 / 3, 1 / 3], [.5, .5], [0, .5], [.5, 0], [.8, .1], [.1, .8], [.1, .1]];
-function scan(tx, tz, need, deckNeed) {
-  const res = build(tx, tz);
-  if (!res) return 0;
+async function scan(tx, tz, need, deckNeed) {
+  const res = await build(tx, tz);
+  if (!res?.road) return 0;
   const { pos, norm, detail, idx } = res.road, decks = (res.roadSegs || []).filter(s => s.ys);
   const onDeck = (x, z) => decks.some(s => { for (let i = 1; i < s.pts.length; i++) { const [ax, az] = s.pts[i - 1], [bx, bz] = s.pts[i], dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < s.w / 2 + .6) return true; } return false; });
   let pokes = 0;
@@ -206,13 +196,14 @@ if (arg('near')) {
   const [la, lo, r = 600] = arg('near').split(',').map(Number), x = (lo - O.lon) * O.kx, z = -(la - O.lat) * O.kz;
   list = list.filter(([tx, tz]) => Math.abs((tx + .5) * 500 - x) < r + 250 && Math.abs((tz + .5) * 500 - z) < r + 250);
 }
+if (CHECK && !list.length) throw Error('Terrain check selected no chunks');
 const t0 = Date.now(), allChanged = new Set();
 let todo = list, kept = 0, cliff = 0, decked = 0;
 const deckTry = new Map(), deckBlock = new Set(), under = new Set();
 for (let pass = 1; pass <= (CHECK ? 1 : PASSES) && todo.length; pass++) {
   const need = new Map(), deckNeed = new Map();
   let pokes = 0;
-  for (const [tx, tz] of todo) pokes += scan(tx, tz, need, deckNeed);
+  for (const [tx, tz] of todo) pokes += await scan(tx, tz, need, deckNeed);
   const changed = [];
   // downward-only smoothing: a vertex of a poking triangle that sits above the mean of its 4 neighbours (a ridge or the top of a
   // step, which is what bends the ground up between road samples) drops to that mean. Lowering every vertex alike would just let

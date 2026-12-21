@@ -6,5 +6,6 @@ const minds=neighbours(workerData);
 // an inference response. Closing the worker cancels any pending request.
 parentPort.on('message',async event=>{
   const rows=await minds.sample(event);
-  parentPort.postMessage({rows,stats:minds.stats()});
+  const {scheduled,sleeping}=event;
+  parentPort.postMessage({rows,stats:{...minds.stats(),scheduled,sleeping}});
 });

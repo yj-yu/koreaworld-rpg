@@ -14,6 +14,15 @@ const notes={
   snow:['눈이 내려서 발밑을 잘 봐야겠다','I need to watch my footing in the snow.'],
   fog:['안개 때문에 멀리 보이지 않네','It’s hard to see through the fog.'],
   wait:['안전하게 건널 수 있을 때까지 기다리자','I’ll wait until it’s safe to cross.'],
+  meal:['이따 뭐 먹을지 슬슬 정해 볼까','What sounds good for my next meal?'],
+  shift:['곧 일할 시간이네. 빠뜨린 거 없나?','Work starts soon. Did I forget anything?'],
+  class:['곧 수업이네. 준비물 다 챙겼나?','Class starts soon. Do I have everything?'],
+  leave:['곧 나갈 시간인데 길이 막히려나','I’ll be leaving soon. I wonder how traffic is.'],
+  rest:['집에 가면 편한 옷부터 입어야지','I’ll change into something comfortable when I get home.'],
+  hungry:['배가 좀 고프네. 간단히 먹을 게 있을까','I’m getting hungry. Maybe I can grab a snack.'],
+  tired:['다리에 힘이 풀리네. 잠깐 앉았다 갈까','My legs feel heavy. Maybe I’ll sit for a bit.'],
+  talk:['오늘은 누구랑 이야기 좀 나눠 볼까','I could use a little company today.'],
+  break:['잠깐이라도 바람을 쐬면 좋겠다','A little change of scenery would be nice.'],
   fam:['가족을 마주쳐서 반가웠지','It was good to see family.'],
   cow:['아까 만난 동료도 바쁜 걸까','I wonder how busy my coworker is.'],
   sch:['아까 마주친 학교 친구 생각이 나네','I’m thinking about the schoolmate I saw.'],
@@ -23,6 +32,7 @@ const roles={fam:'가족',cow:'동료',sch:'학교 친구',nb:'이웃'};
 const isActor=id=>typeof id==='string' && id.length>0 && id.length<=160 && !(id in Object.prototype);
 const activities=new Set(['home','transit','school','work','out']);
 const conditions=new Set(['rain','snow','fog']);
+const routine=new Set(['meal','shift','class','leave','rest','hungry','tired','talk','break']);
 const models=[0,12,32,72];
 
 export function mindBudget(profile,model) {
@@ -67,8 +77,8 @@ export function neighbours(config,request) {
   const profiles=()=>({name:'시민',place:'동네',job:'',age:''});
   const city=new MindService({hot:config.hot,cold:config.cold,brain:pool,profileOf:profiles});
   const records=new Map(),seen=new Set();
-  let tick=0,updates=0,meetings=0,memories=0,turn=0,last=-1,dayOffset=0;
-  const stats=()=>({...city.stats(),updates,meetings,memories,tracked:records.size});
+  let tick=0,updates=0,meetings=0,memories=0,plans=0,turn=0,last=-1,dayOffset=0;
+  const stats=()=>({...city.stats(),updates,meetings,memories,plans,tracked:records.size});
   function remember(id,who,key,importance) {
     const [line]=notes[key];
     city.observe(id,tick,line,who?'meet':'obs',who?[who]:[],importance);
@@ -83,7 +93,7 @@ export function neighbours(config,request) {
     turn++;
     engine.quota=config.local;
     const active=new Map(),input=Object.create(null),due=[];
-    for (const {id,activity,waiting} of people.slice(0,config.count)) {
+    for (const {id,activity,waiting,cue} of people.slice(0,config.count)) {
       if (!isActor(id) || !activities.has(activity) || active.has(id)) continue;
       const m=city.mind(id,{activity});
       if (m.mem.items.length>=64) {
@@ -92,14 +102,19 @@ export function neighbours(config,request) {
       }
       const record=records.get(id)??{turn:0,when:-1,met:-24};
       if (record.activity!==activity) remember(id,null,activity,3);
+      const intent=routine.has(cue)?cue:undefined;
+      if (intent && record.intent!==intent) {
+        remember(id,null,intent,4);
+        plans++;
+      }
       if (conditions.has(weather) && record.weather!==weather) remember(id,null,weather,4);
       if (waiting && !record.waiting && (record.crossed===undefined || tick-record.crossed>.1)) {
         remember(id,null,'wait',2);
         record.crossed=tick;
       }
-      record.change=record.activity!==activity || record.weather!==weather || record.waiting!==waiting ||
+      record.change=record.activity!==activity || record.weather!==weather || record.waiting!==waiting || record.intent!==intent ||
         record.turn!==turn-1 || tick-record.when>=.5;
-      Object.assign(record,{activity,weather,waiting,turn});
+      Object.assign(record,{activity,weather,waiting,intent,turn});
       records.delete(id);records.set(id,record);
       active.set(id,record);input[id]={activity};
     }
@@ -133,7 +148,7 @@ export function neighbours(config,request) {
     for (const [id,r] of active) {
       const m=state[id];
       const met=tick-r.met<2 && r.role;
-      const cue=r.waiting?'wait':met || (conditions.has(weather)?weather:r.activity);
+      const cue=r.waiting?'wait':met || r.intent || (conditions.has(weather)?weather:r.activity);
       const [line,en]=notes[cue];
       const thought=cue!==r.activity || !m.thought?line:m.thought;
       // Declarative replies are sourced solely from witnessed events.

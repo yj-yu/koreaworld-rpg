@@ -32,10 +32,12 @@ const sessionOnly=new Set(['public/god/body.js','public/npc/life-pay.js',
 // These PC tools run from source in a live session or produce a standalone
 // portrait. They never enter a cooked region, the rule package or web ZIP.
 // Unclassified tools remain inputs. Do not add a baked asset producer here.
-const liveTools=new Set(['tools/pc/studio','tools/pc/source-trace.mjs','tools/pc/impact.mjs','tools/pc/coverage.mjs','tools/pc/storage-index.mjs',...[
-  'check','check-services','work-trip','purchase','test-weather','scalp','test-closure',
+const liveTools=new Set(['tools/pc/studio','tools/pc/source-trace.mjs','tools/pc/impact.mjs','tools/pc/coverage.mjs','tools/pc/storage-index.mjs','tools/pc/asset-index.mjs',...[
+  'check','check-services','check-tour','metro-trip','work-trip','purchase','test-weather','scalp','test-closure',
   'faces','face-fit','test-faces','test-face-webgl','nearby','test-nearby',
   'transport','test-transport',
+  'activities','activity-source','activity-kit','test-activities','test-district-paint',
+  'skate-bindings','skate-face','skate-kit','skate-wardrobe','skate-worker','test-skate-kit',
   'scenery','trees','test-trees','landscape-worker','landscape','test-scenery','palette',
   'appearance','atelier','collar','dress-worker','dresser','expression','fabric','fitting','locks','portrait',
   'portrait-file','portrait-slot','wardrobe','wear','layers','test-expression','test-outfit','test-wardrobe','test-layers','test-windows'
@@ -96,7 +98,7 @@ function products(folder,name) {
 // Explicit release sync still checks every source and archive in full.
 export function liveArt(folder=root) {
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
-    'public/data/landmarks-meta.json','public/data/world-static.json','src/fleet','src/suit.js',
+    'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks/glow.js','src/fleet','src/suit.js',
     'public/npc/gait.js',...districtInputs(folder),...transportInputs,'tools/pc','out/pc/detail','out/pc/ultra','out/pc/actors'];
   return createHash('sha256').update(JSON.stringify([process.versions.node,process.platform,process.arch,canPaint(),
     record(folder,inputs,new Map(),liveTools)])).digest('hex');

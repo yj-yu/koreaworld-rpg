@@ -41,6 +41,8 @@ try {
   put('tools/pc/studio/editor.mjs','preview');
   put('tools/pc/world/portrait.mjs','dynamic portrait');
   put('tools/pc/world/scalp.mjs','dynamic hairline');
+  put('tools/pc/world/check-tour.mjs','manual game route');
+  put('tools/pc/world/metro-trip.mjs','ride replay');
   put('tools/pc/world/test-closure.mjs','eye geometry checks');
   for(const t of ['faces','face-fit','test-faces','test-face-webgl'])
     put('tools/pc/world/'+t+'.mjs','live facial data');
@@ -109,6 +111,12 @@ try {
   const local=liveArt(folder);
   put('public/props-ext/trains.js','new engine');
   assert.notEqual(liveArt(folder),local);
+  const glazing=liveArt(folder);
+  put('src/landmarks/glow.js','export const warmGlow=0xffd28a;');
+  assert.notEqual(liveArt(folder),glazing);
+  const lights=liveArt(folder);
+  put('src/landmarks/glow.js','export const warmGlow=0xffde87;');
+  assert.notEqual(liveArt(folder),lights);
   // A provider can re-export a helper outside app-ext. Only code in its
   // import graph is a cook input. Check replacement, removal and escape.
   const atlas='public/north/atlas.bin',provider='public/app-ext/north-frontier.js';

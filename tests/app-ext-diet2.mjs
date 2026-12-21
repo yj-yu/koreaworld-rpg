@@ -58,10 +58,13 @@ for (const [n, [src, pub]] of Object.entries(MODS)) {
   }
 }
 // 옥상 본체의 getJ 는 J 를 먼저 씀(그 밖 chunks/bake-tiles.json 만 fetch)
-assert.ok(/const fetchJ = u => \(J\[u\] \? J\[u\]\(\) : fetch\(u\)\);/.test(rd('public/app-ext/rooftops.js')));
-assert.ok(rd('public/app-ext/rooftops.js').includes('const response = await fetchJ(url);') && rd('public/app-ext/rooftops.js').includes("await fetchJ('data/rooftop-props-meta.json')"));
+const rooftops = rd('public/app-ext/rooftops.js');
+assert.ok(rooftops.includes('const fetchJ = (u, options) => (J[u] ? J[u](options) : fetch(u, options));'));
+assert.ok(rooftops.includes('const response = await fetchJ(url);'));
+assert.ok(rooftops.includes("await fetchJ('data/rooftop-props-meta.json', { signal: request.signal })"));
 const roofJ = rd('src/props/rooftop-props.js');
-for (const u of ['seoul-streams', 'seoul-markets', 'seoul-community-props', 'rooftop-props-meta']) assert.ok(roofJ.includes(`'data/${u}.json': () => fetch('data/${u}.json')`), 'rooftops J ' + u);
+assert.ok(roofJ.includes("'data/rooftop-props-meta.json': options => fetch('data/rooftop-props-meta.json', options)"));
+for (const u of ['seoul-streams', 'seoul-markets', 'seoul-community-props']) assert.ok(roofJ.includes(`'data/${u}.json': () => fetch('data/${u}.json')`), 'rooftops J ' + u);
 
 // 4. 본체는 아무것도 가져오지 않음, import.meta 없음(Vite 가 손대지 않는 파일), 금지 문자 없음
 for (const [, pub] of Object.values(MODS)) {

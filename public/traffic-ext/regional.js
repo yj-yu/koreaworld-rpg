@@ -1436,7 +1436,8 @@ export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, a
       const profile=WR[e.ri];
       if(profile?.ys && profile.ys.length*2===e.pts.length) {
         e.ys=Float32Array.from(profile.ys);
-        if(e.pts[0]!==profile[2] || e.pts[1]!==profile[3])e.ys.reverse();
+        // Compare in the graph's Float32 precision after snapping a junction to tenths of a metre.
+        if(e.pts[0]!==Math.fround(profile[2]) || e.pts[1]!==Math.fround(profile[3]))e.ys.reverse();
         e.bridge=true;
         e.cl=e.cr=e.w/2;
       }

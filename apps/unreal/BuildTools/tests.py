@@ -27,6 +27,20 @@ def image(seed, flat=False):
 
 
 class LocalTools(unittest.TestCase):
+    def test_landmark_lighting(self):
+        prepare.check_light({})
+        prepare.check_light({}, site=True)
+        prepare.check_light({"light": {"ramp": [0, .55, 1]}}, site=True)
+        prepare.check_light({"light": {"ramp": [.11, .55, 1], "power": 1.23}}, site=True)
+        prepare.check_light({"lampTint": [.76, .72, .68], "lampPower": 1})
+        for record in ({"lampTint": [0, 1, 1]}, {"lampPower": 1},
+                       {"lampPower": 1, "lampTint": [1, 1, -1]}):
+            with self.assertRaises(ValueError):
+                prepare.check_light(record)
+        for power in (False, -1, 1e39, float("nan"), float("inf"), "1", 3e38):
+            with self.assertRaises(ValueError):
+                prepare.check_light({"light": {"ramp": [0, .55, 2], "power": power}}, site=True)
+
     def setUp(self):
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)

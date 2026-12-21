@@ -9,6 +9,9 @@
 //   LAMP_K (a material define, 1 unless set) lifts the albedo of a card drawn darker than bark: the bare twig cards read about
 //   0.1 where bark is about 0.3 (estimate), so streamer.js sets 2.5 for them. The lifted albedo stops at 0.9, so snow on the
 //   twigs is not lit past white.
+//   Walkers and vehicles take the same list (misc.lampBody, streamer.lampBody). A body has a surface, so each lamp is also
+//   weighed by the angle between the surface and the lamp, never below .3 (an estimate of the light the road and walls
+//   return): the head, shoulders and roof facing a lamp brighten, the far side stays dim.
 // Use: node scripts/patches/tree-lamps.mjs (idempotent)
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -28,10 +31,22 @@ lw=modelMatrix*lw;vec2 lo=lw.xz-uLamp[0].xz;if(dot(lo,lo)<52900.)for(int i=0;i<$
     ['lights_fragment_end', `reflectedLight.indirectDiffuse+=min(diffuseColor.rgb*LAMP_K,vec3(.9))*vec3(${led.map(v => v.toFixed(2).replace(/^0/, '').replace(/0+$/, '')).join(',')})*vLamp;`]],
 ];
 
+// Vehicle paint already has a varying called vLamp (fleet/exterior.js), so bodies carry their own.
+export const bodyPatch = led => [
+  [['common', `uniform vec4 uLamp[${LAMPS}];varying float vStreetLamp;`],
+    ['project_vertex', `vStreetLamp=0.;if(uLamp[0].w>0.){vec4 lw=vec4(transformed,1.);
+#ifdef USE_INSTANCING
+lw=instanceMatrix*lw;
+#endif
+lw=modelMatrix*lw;vec2 lo=lw.xz-uLamp[0].xz;if(dot(lo,lo)<52900.){vec3 ln=inverseTransformDirection(transformedNormal,viewMatrix);for(int i=0;i<${LAMPS};i++){vec4 l=uLamp[i];if(l.w<=0.)break;vec3 d=l.xyz-lw.xyz;float q=dot(d,d),r=sqrt(q+.01);vStreetLamp+=l.w*max(d.y,0.)/((q+9.)*r)*(.3+.7*max(dot(ln,d)/r,0.));}}}`]],
+  [['common', 'varying float vStreetLamp;'],
+    ['lights_fragment_end', `reflectedLight.indirectDiffuse+=min(diffuseColor.rgb,vec3(.9))*vec3(${led.map(v => v.toFixed(2).replace(/^0/, '').replace(/0+$/, '')).join(',')})*vStreetLamp;`]],
+];
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const P = 'public/data/streamer-shaders.json', raw = fs.readFileSync(P, 'utf8'), J = JSON.parse(raw);
   if (raw !== JSON.stringify(J)) throw new Error('streamer-shaders.json is not in JSON.stringify form');
-  const want = lampPatch(JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8')).led);
-  if (JSON.stringify(J.misc.lamp) === JSON.stringify(want)) console.log('tree-lamps: already applied');
-  else { J.misc.lamp = want; fs.writeFileSync(P, JSON.stringify(J)); console.log('tree-lamps: misc.lamp written'); }
+  const led = JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8')).led, want = lampPatch(led), body = bodyPatch(led);
+  if (JSON.stringify(J.misc.lamp) === JSON.stringify(want) && JSON.stringify(J.misc.lampBody) === JSON.stringify(body)) console.log('tree-lamps: already applied');
+  else { J.misc.lamp = want; J.misc.lampBody = body; fs.writeFileSync(P, JSON.stringify(J)); console.log('tree-lamps: misc.lamp and misc.lampBody written'); }
 }

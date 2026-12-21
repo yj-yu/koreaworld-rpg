@@ -29,6 +29,7 @@ export const farmBusy = (mon, t) => {
 export const restWorks = (n, t) => FARM_J.test(n?.occupation || '') && farmBusy(undefined,t);
 export const jobKind = o => (FARM_J.test(o || '') ? 'farm' : PROD.test(o || '') ? 'prod' : SERV.test(o || '') ? 'serv' : 'office');
 const MEAL = /^(?:lunch_local|dinner_local|breakfast_local)$/;
+export const isMealActivity = activity => MEAL.test(activity);
 const DINNER = [18, 22]; // 집 저녁 행을 넣는 시간대: 18시부터, 22시 뒤에 집에 오는 사람에게는 넣지 않는다 (추정)
 
 // Both the live roster and a resumed local resident need the same base
@@ -55,9 +56,20 @@ const tidy = out => { const res = []; for (const r of out) { if (r[1] - r[0] < .
 export const HIKE_DAY = .22;
 /** 날짜 키: 한국 날짜. 요일을 고정한 점검(__game.weekday)에서는 null이라 날짜로 가르지 않는다 */
 export const dayKey = t => t === undefined && Number.isInteger(globalThis.__game?.weekday) ? null : new Date((t ?? Date.now()) + 9 * 36e5).toISOString().slice(0, 10);
-
+const mll = (a, b) => Math.hypot((a.lat - b.lat) * 111e3, (a.lon - b.lon) * 88.4e3);
+const nearStop = (A, limit = 1500) => A?.home && A.shelter && mll(A.home, A.shelter) <= limit ? 'shelter' : 'home';
+const homeShop = r => r[2] === 'errand_shop' && r[3] === 'home';
+const stationShop = r => homeShop(r) ? [r[0], r[1], r[2], 'shelter', ...r.slice(4)] : r;
 /** 쉬는 날 일과를 그날 것으로 (실행 쪽이 쉬는 날 일과를 고르는 자리들이 함께 쓴다) */
-export const restPlan = (c, key = dayKey(), t) => restWorks(c, t) ? c.planW : dayPlan(c.planR || c.planW, c, key);
+export function restPlan(c, key = dayKey(), t) {
+  if (restWorks(c, t)) return c.planW;
+  const plan = dayPlan(c.planR || c.planW, c, key);
+  // 평일처럼 집 가까운 역 주변에서 장을 본다. 실제 역이 없는 지역의 임시 정류장으로 보내지 않는다.
+  // 깃든 몸의 장보기 거리(life-spawn.js nearLeisure)도 지킨다. 연 가게는 life-goal.js에서 고른다.
+  if (!Array.isArray(c.planR) || !c.anchors?.shelter?.stationId || !plan.some(homeShop)) return plan;
+  const limit = c.age >= 65 && !c.anchors.work ? 1000 : 1500;
+  return nearStop(c.anchors, limit) === 'shelter' ? plan.map(stationShop) : plan;
+}
 /** 그날의 일과. dayKey(한국 날짜 문자열)가 없으면(요일을 고정한 점검 등) 그대로 돌려준다. 바뀌지 않는 날은 같은 배열을 돌려준다 */
 export function dayPlan(plan, n, dayKey) {
   if (!Array.isArray(plan) || dayKey == null || !plan.some(r => r[2] === 'hike')) return plan;
@@ -84,7 +96,7 @@ export function offDay(c, dayKey) {
   for (let i = 1, k = offCount(c); i < k; i++) off.push((a + 1 + hashString(id + ':off' + i) % 4) % 5);
   if (!off.includes(wd - 1)) return null;
   const out = tidy(c.planW.map(r => r[2] === 'work_focus' || r[2] === 'commute_transit' ? [r[0], r[1], 'home_rest', 'home', 1, 1, 'home_rest']
-    : MEAL.test(r[2]) && r[3] === 'work' ? [r[0], r[1], r[2], 'home', 1, 1, 'meal_home'] : [...r]));
+    : MEAL.test(r[2]) && r[3] === 'work' ? [r[0], r[1], r[6] === 'work_dinner' ? 'dinner_local' : r[2], 'home', 1, 1, 'meal_home'] : [...r]));
   // 쉬는 평일의 장보기: 이 13명은 평일에도 쉬는 날에도 일해 구운 일과에 장보기가 한 번도 없었다 (한 명 빼고). 일하던 시간대 한가운데(11 ~ 15시로 당김)에
   //   OFF_ERRAND 시간 장을 본다. 자리는 roleDay의 장보기와 같다 (집 1.5 km 안 정류장 둘레, 없으면 집 둘레). 그 시간이 통째로 깬 채 집에 있는 칸일 때만 넣는다 (추정)
   const w = c.planW.filter(r => r[2] === 'work_focus');
@@ -97,12 +109,13 @@ export function offDay(c, dayKey) {
       if (t0 >= 10 && t1 <= 19) i = out.findIndex(r => r[0] <= t0 + 1e-6 && r[1] >= t1 - 1e-6 && r[2] === 'home_rest' && r[6] === 'home_rest');
     }
     if (i >= 0) {
-      const r = out[i], A = c.anchors, at = A?.home && A.shelter && mll(A.home, A.shelter) <= 1500 ? 'shelter' : 'home';
+      const r = out[i], at = nearStop(c.anchors);
       out.splice(i, 1, [r[0], t0, ...r.slice(2)], [t0, t1, 'errand_shop', at, 1, 0, 'errand_shop'], [t1, r[1], ...r.slice(2)]);
-      return tidy(out);
     }
   }
-  return out;
+  // 늦게까지 일하던 날도 평일 휴무로 바뀌면 집에서 저녁을 먹을 시간이 생긴다.
+  if (!out.some(r => MEAL.test(r[2]) && r[0] >= 16)) addDinner(out, -1);
+  return tidy(out);
 }
 // 식구와 거리 시민이 같은 날짜의 일과를 쓴다. 평일 휴무이면 수능일에도 출근하지 않는다.
 export function weekPlan(c, key = dayKey(), exam = key == null ? globalThis.__game?.suneung === true : suneungNow(Date.parse(key))) {
@@ -145,18 +158,25 @@ function night(n, ev) {
 // 12차 비평: 일이 없는 사람(무직, 은퇴, 구직 중)에게도 직장 앵커와 '직장에서 점심'이 있었고(택시 앱이 '직장'을 꽂음),
 //   장보기 43칸이 모두 자기 집을 가리켰다. 직장 앵커를 지우고 그 칸은 집 가까운 역 둘레(1.5 km 안, 역 앞 상가, 단순화)나 집으로,
 //   장보기는 집 가까운 역 둘레 상가로 옮긴다 (실제 가게 하나를 고른 것은 아님, 추정)
-const mll = (a, b) => Math.hypot((a.lat - b.lat) * 111e3, (a.lon - b.lon) * 88.4e3);
 export function roleDay(plan, n) {
   const A = n?.anchors;
   if (!Array.isArray(plan) || !A?.home) return plan;
-  const near = A.shelter && mll(A.home, A.shelter) <= 1500 ? 'shelter' : 'home', idle = !n.sim?.wageMan && NO_WORKPLACE.test(n.occupation || '');
+  const near = nearStop(A), idle = !n.sim?.wageMan && NO_WORKPLACE.test(n.occupation || '');
   if (idle) delete A.work;
-  if (!idle && !plan.some(r => r[2] === 'errand_shop' && r[3] === 'home')) return plan;
+  if (!idle && !plan.some(homeShop)) return plan;
   return plan.map(r => {
     if (idle && r[3] === 'work') return r[2] === 'work_focus' ? [r[0], r[1], 'home_rest', 'home', 1, 1, 'home_rest'] : [r[0], r[1], r[2], MEAL.test(r[2]) ? near : (A.leisure ? 'leisure' : 'home'), ...r.slice(4)];
-    if (r[2] === 'errand_shop' && r[3] === 'home' && near !== 'home') return [r[0], r[1], r[2], near, ...r.slice(4)];
-    return r;
+    return near === 'shelter' ? stationShop(r) : r;
   });
+}
+
+// 일과를 옮긴 뒤 깨어서 집에 있는 첫 30분에 저녁을 넣는다. 양쪽의 빈 행은 호출한 곳의 tidy가 지운다.
+function addDinner(out, after) {
+  const k = out.findIndex((r, i) => i > after && r[2] === 'home_rest' && r[3] === 'home' &&
+    r[6] !== 'sleep' && r[6] !== 'nap' && Math.max(r[0], DINNER[0]) + .5 <= Math.min(r[1], DINNER[1] + .5));
+  if (k < 0) return;
+  const r = out[k], a = Math.max(r[0], DINNER[0]);
+  out.splice(k, 1, [r[0], a, ...r.slice(2)], [a, a + .5, 'dinner_local', 'home', 1, 1, 'meal_home'], [a + .5, r[1], ...r.slice(2)]);
 }
 
 // plan: 구운 평일 일과 [시작, 끝, 활동, 앵커, 속도, 실내, 이유]. 일이 없으면 그대로 돌려준다
@@ -171,7 +191,10 @@ export function varyDay(plan, n) {
   const c0 = plan[iw - 1]?.[2] === 'commute_transit' ? iw - 1 : iw, c1 = plan[jw + 1]?.[2] === 'commute_transit' ? jw + 1 : jw;
   const age = +n?.age || 40, old = age >= 60;
   const late = r => r[2] === 'cafe_break' && old && r[0] >= 19; // 60세 이상은 일하는 날 밤 카페 대신 집
-  const ev = plan.slice(c1 + 1).filter(r => !late(r));
+  // 구운 집 저녁은 퇴근이 늦어지면 5분만 남기도 한다. 집 휴식으로 합쳤다가 실제 귀가 시각에 맞춰 다시 배치한다.
+  const ev = tidy(plan.slice(c1 + 1).filter(r => !late(r)).map(r =>
+    r[2] === 'dinner_local' && r[3] === 'home' && r[6] === 'meal_home'
+      ? [r[0], r[1], 'home_rest', 'home', 1, 1, 'home_rest'] : [...r]));
   const s = startOf(n);
   if (s < 0) return night(n, ev);
   // 늦게까지 일하는 사람(굽기의 LONG_TIME)은 출근이 늦어져도 퇴근길이 23시 45분 전에 끝나는 만큼만 민다 (하루 표는 0시에서 24시까지)
@@ -190,10 +213,9 @@ export function varyDay(plan, n) {
   const ci = out.length - 1;
   if (out[ci][2] === 'commute_transit') out[ci][3] = 'home'; // 퇴근길은 집으로
   // 저녁: 퇴근 뒤에 오는 행. 앞당겨졌으면 빈 시간은 집에서, 늦어졌으면 겹친 만큼 자른다
-  let t = me, ate = mid.some(r => r[6] === 'work_dinner'); // 일터에서 저녁을 먹은 사람(굽기의 WORK_DINNER)은 집에서 다시 먹지 않는다
-  const A = n?.anchors, nearHome = A?.home && A.shelter && mll(A.home, A.shelter) <= 1500 ? 'shelter' : A?.home ? 'home' : '';
-  for (const r0 of ev) {
-    const r = [...r0];
+  let t = me, ate = mid.some(r => r[6] === 'work_dinner');
+  const A = n?.anchors, nearHome = A?.home ? nearStop(A) : '';
+  for (const r of ev) {
     if (r[1] <= t + .08) continue;
     // 빈 시간 뒤가 집에서 쉬는 행이면 그 행을 앞으로 늘인다. 전에는 짧은 빈 행을 따로 넣어, 출근이 앞당겨진 사람은 아래의 "저녁을 거른 하루" 검사가 그 짧은 행을 보고 저녁을 넣지 않았다
     if (r[0] > t + .01) { if (r[2] === 'home_rest' && r[3] === 'home' && r[6] === 'home_rest') r[0] = t; else out.push([t, r[0], 'home_rest', 'home', 1, 1, 'home_rest']); }
@@ -209,10 +231,7 @@ export function varyDay(plan, n) {
   //   74회차: (1) 퇴근 직후가 아니라 카페, 운동 같은 나들이가 먼저 오는 사람은 여기서 빠졌다 (일하는 68명 가운데 22명의 저녁에 끼니 행이 없었음).
   //   (2) 일찍 끝나는 사람(단시간 근로)은 퇴근 직후가 13시 45분이어도 그때 "저녁"이 들어갔다 (17시 전 저녁이 7명).
   //   이제 퇴근 뒤 집에 머무는 행 가운데 DINNER[0]시와 DINNER[1]시 사이에 30분이 들어가는 첫 자리에 넣는다. 두 시각은 추정이다.
-  if (!ate) {
-    const k = out.findIndex((r, i) => i > ci && r[2] === 'home_rest' && r[3] === 'home' && r[6] !== 'sleep' && r[6] !== 'nap' && Math.max(r[0], DINNER[0]) + .5 <= Math.min(r[1], DINNER[1] + .5));
-    if (k >= 0) { const r = out[k], a = Math.max(r[0], DINNER[0]), tail = [a + .5, r[1], ...r.slice(2)]; r[1] = a; out.splice(k + 1, 0, [a, a + .5, 'dinner_local', 'home', 1, 1, 'meal_home'], tail); }
-  }
+  if (!ate) addDinner(out, ci);
   // 출근 시각을 옮기다 잘려 30분이 안 되게 남은 나들이(카페, 운동, 산책 등)는 집에 있는 것으로 한다 (오가는 시간보다 짧다, 단순화)
   for (const r of out) if (r[1] - r[0] < .45 && r[1] - r[0] >= .01 && !/^(?:home_rest|commute_transit|work_focus)$/.test(r[2]) && !MEAL.test(r[2])) Object.assign(r, { 2: 'home_rest', 3: 'home', 4: 1, 5: 1, 6: 'home_rest' });
   return tidy(out);

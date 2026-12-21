@@ -96,7 +96,9 @@ HGP7은 서울시 대각선 횡단보도 주변에서 비스듬히 만나는 B3 
 
 `node scripts/build-station-paint.mjs`로 원본과 도로 구역을 대조합니다. 원본이 바뀌면 차선, 정지선, 보행섬의 위치를 다시 확인하고 `--write`로 생성합니다. 구역의 차도나 정지선, 횡단보도가 달라지면 보정값을 쓰지 않습니다. `node tests/road-paint.mjs`와 `node tests/hd-zebra-clearance.mjs`로 그려진 면과 선 사이의 간격을 검사합니다.
 
-광화문광장 동쪽과 세종대로 건너편의 보도 세 곳, 남단 교차로의 보행섬 두 곳은 A4 보도 경계(세부 유형 3)를 따릅니다. 차도에 닿는 경계를 50 cm 간격으로 읽고 표본에서 오차가 10 cm 이내가 되도록 단순화했습니다. 종로 쪽 모퉁이에서는 두 도로가 같은 A4 꼭짓점에서 만납니다. 모퉁이의 건물 쪽 가장자리와 보행섬 경사, 높이는 게임 지형에 맞춘 추정값입니다. `node scripts/build-sejong-kerbs.mjs ../data-hdmap/survey-3d`로 원본 다섯 건을 대조합니다.
+광화문광장과 건너편의 보도 다섯 곳, 남북 교차로의 보행섬 세 곳은 A4 보도 경계(세부 유형 3)를 따릅니다. 차도에 닿는 경계를 50 cm 간격으로 읽고 표본에서 오차가 10 cm 이내가 되도록 단순화했습니다. 종로 쪽 모퉁이에서는 두 도로가 같은 A4 꼭짓점에서 만납니다. 모퉁이의 건물 쪽 가장자리와 보행섬 경사, 높이는 게임 지형에 맞춘 추정값입니다. `node scripts/build-sejong-kerbs.mjs ../data-hdmap/survey-3d`로 두 타일에 걸친 원본 여덟 건을 대조합니다. 도형의 중심을 기준으로 타일이 나뉘므로 동쪽 보도 A423BF057007은 이웃 타일 `0_-1`에서 읽습니다.
+
+광화문광장 북쪽의 유턴 입구는 B2 501의 양 끝, A2 회전 경로와 B3 화살표 두 개로 확인합니다. 이 사이의 흰 점선만 추정하며 노란 중앙선을 잇지 않습니다. 횡단보도 쪽 짧은 501은 도색 중심이 보행 구역에서 11 cm 떨어지도록 양 끝을 맞췄습니다. 같은 방향의 B2 503 두 조각은 3.77 m 떨어져 있어 이 틈을 점선의 빈 구간에 넣었습니다. B2 515는 보행섬 테두리를 돌아갑니다. 동쪽 골목의 횡단보도 두 곳은 서울시 위치와 도로 방향으로 축을 잡고 A4 보행섬과 양쪽 보도 경계에서 길이를 정합니다. 중앙 2 m 폭에 빈틈이 생기지 않도록 도색 양끝을 곡선 연석 아래로 12 cm씩 겹쳤습니다. 겹치는 길이는 추정값입니다. Esri World Imagery Wayback 공개본 32553, 64001, 12718에서 보이는 도로 형태를 비교했습니다. 공사 중인 부분은 촬영 시점과 실측 시점이 달라 최신 상태를 단정할 수 없습니다.
 
 광장 남단부터 KT 앞까지는 B2 501 두 줄 사이를 기준으로 삼고 양쪽 A2 차로의 방향, 높이, 순서로 흰 선을 검증합니다. 경계에서 같은 선이 여러 구역을 지나면 도로 메시의 실제 이음매에서 나눕니다. 점선의 시작 위치는 추정값입니다. Esri World Imagery Wayback의 2026년 2월 26일 공개본으로 차로가 하나 늘어나는 구간과 횡단보도, 모퉁이를 대조했습니다. 공개일은 촬영일과 다를 수 있습니다.
 
@@ -336,7 +338,9 @@ For an arm missing from B3, `build-station-paint.mjs` looks up a single or split
 
 Run `node scripts/build-station-paint.mjs` to check the fit. If a source changes, inspect the road sections, stops and islands, then regenerate with `--write`. A changed road, stop or crossing invalidates the tile's fit. Run `node tests/road-paint.mjs` and `node tests/hd-zebra-clearance.mjs` to check the surface and paint clearances.
 
-Three footways on either side of Sejong-daero and both refuges at the south end of Gwanghwamun Square use A4 footway boundaries (subtype 3). Sample the kerb every 50 cm and simplify within 10 cm of those samples. At the turn onto Jong-ro both halves share one A4 vertex. The back of the corner, ramp slopes and island heights are estimates. Run `node scripts/build-sejong-kerbs.mjs ../data-hdmap/survey-3d` to check all five records.
+Five footways and three refuges around Gwanghwamun Square use A4 footway boundaries (subtype 3). Sample the kerb every 50 cm and simplify within 10 cm of those samples. At the turn onto Jong-ro both halves share one A4 vertex. The back of the corner, ramp slopes and island heights are estimates. Run `node scripts/build-sejong-kerbs.mjs ../data-hdmap/survey-3d` to check all eight records in two tiles. Polygon ownership places the eastern pavement A423BF057007 in the adjacent tile `0_-1`.
+
+North of the square, the ends of the B2 501s, an A2 turn and two B3 arrows establish the U-turn opening. The white dashes across that opening are estimated. Both ends of the short transverse 501 share a centreline clearance of 11 cm from the crossing. A 3.77 m interruption between two B2 503s falls inside the blank part of a dash period. The B2 515 wraps around the refuge. On the side street, use the two city crossing locations and the road directions for the axes, then fit each band to the A4 kerbs. An estimated 12 cm overlap beneath the curved kerbs keeps the middle 2 m of the crossing continuous. We compared the layout with Esri World Imagery Wayback releases 32553, 64001 and 12718. Construction and survey dates differ, so those views cannot confirm the present layout.
 
 From the south end of the square to KT, start at the pair of B2 501 lines. Verify the white dividers against the direction, height and order of adjacent A2 lanes. Split continuous lines at the actual mesh seam between cells. Dash phase is estimated. The lane opening, crossings and corner were compared with the 26 February 2026 release of Esri World Imagery Wayback. The capture date may differ from the release date.
 

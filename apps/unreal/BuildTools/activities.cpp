@@ -1,5 +1,5 @@
 // Host-side tests for the same ACT1 reader and draw path used in UE.
-#include "../Source/KOOPWorld/Public/KoopLayers.h"
+#include "../Source/KOOPWorld/Public/KoopWeather.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -29,6 +29,20 @@ int main(int Argc,char** Argv)
         assert(F.Open(DataFrame.data(),DataFrame.size()));
         const auto& Pack=F.Activities;
         assert(Pack.Count>0 && Pack.Count<=64);
+        if (Test==2) for (U32 J=0;J<6;++J)
+        {
+            const auto Packet=File(Dir+"order"+std::to_string(J)+".kwf");
+            KoopLayers::Frame Mixed;
+            assert(Mixed.Open(Packet.data(),Packet.size()));
+            assert(Mixed.Base.State.Mode==1+J%3 && Mixed.HasAir);
+            assert(Mixed.Rates[3]==.4f && Mixed.Districts[0]==.95f);
+            assert(Mixed.Activities.Length==Pack.Length &&
+                !std::memcmp(Mixed.Activities.Source,Pack.Source,Pack.Length));
+            const auto Sky=KoopWeather::World(Mixed);
+            KoopWeather::Field Rain;
+            assert(Rain.Advance(Mixed,0,.01f) && Rain.Fall.X==.625f);
+            assert(Mixed.Atmosphere.Opacity==.75f && Sky.Wet==.5f && Sky.Snow==0);
+        }
         U32 N=0,M=0;
         std::ofstream Out(Path+".draw",std::ios::binary);
         for (U32 I=0;I<Pack.Count;++I)
@@ -84,7 +98,9 @@ int main(int Argc,char** Argv)
             if (G.Targets)
             {
                 auto Blend=Raw;
-                std::memset(Blend.data()+32+36+(G.Bones?20:0),0xff,4);
+                const std::size_t TargetAt=32+36+(G.Bones?20:0);
+                assert(Blend.size()>=TargetAt+4);
+                for (std::size_t Byte=0;Byte<4;++Byte) Blend.at(TargetAt+Byte)=0xff;
                 assert(!Broken.Open(Blend.data(),Blend.size()));
                 ++Malformed;
             }

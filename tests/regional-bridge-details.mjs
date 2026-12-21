@@ -15,6 +15,9 @@ import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { ROOF_PALETTE, CHUNK_SIZE } from '../src/chunk-format.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
+import { createQueues } from '../public/traffic-ext/regional.js';
+import { buildRoadGraph, hashSeed, sampleEdgeAt, turnOf } from '../src/traffic/road-graph.js';
+import { laneCount } from '../src/traffic/lanes.js';
 
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
 const O = manifest.origin, toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
@@ -66,6 +69,25 @@ const tot = {};
 for (const st of SITES) {
   const centre = st.built.find(c => c.tx === st.TX && c.tz === st.TZ), own = centre.roads, roads = st.built.flatMap(c => c.roads);
   const decks = own.filter(r => r.bridge && r.ys && r.c >= 1 && r.c <= 5), elev = roads.filter(r => r.bridge && r.ys);
+  // 광주 영산강. 접속점을 0.1 m로 맞춘 뒤 순방향 차도 상판 높이를 거꾸로 읽어 차량이 5.8 m 떴다.
+  if (st.id === 'yeongsan') {
+    const deck = decks.find(r => Math.hypot(r.pts[0][0] + 11286.6, r.pts[0][1] - 266692) < .5);
+    assert.ok(deck, '영산강 서쪽 진입로');
+    const graph = { nodes: [], edges: [], lights: [], edgeBuckets: new Map() };
+    const ways = roads.filter(r => r.c <= 4 && (!r.ys || r.bridge && r.f < 128) && r.pts.length > 1);
+    createQueues({ graph, buildRoadGraph, hashSeed, laneCount, turnOf }).attach(ways, O, null, new Set(), [], [], [], []);
+    const [x, z] = deck.pts[0], nearStart = (e, i) => Math.hypot(e.pts.at(i) - x, e.pts.at(i + 1) - z) < .5;
+    const pair = graph.edges.filter(e => e.ys && (nearStart(e, 0) || nearStart(e, -2)));
+    assert.equal(pair.length, 2, '영산강 양방향 경로');
+    for (const e of pair) {
+      const forward = nearStart(e, 0), sample = [];
+      for (let i = 0; i < deck.ys.length; i++) {
+        const j = forward ? i : e.ys.length - 1 - i;
+        sampleEdgeAt(e, [e.cumLen[j]], sample);
+        assert.ok(Math.abs(sample[4] - deck.ys[i]) < .01, '영산강 차량과 상판의 높이 일치');
+      }
+    }
+  }
   // 1
   assert.ok(decks.some(r => r.c <= 3 && r.w >= 14), `${st.id}: a wide raised river bridge deck in the centre chunk`);
   {

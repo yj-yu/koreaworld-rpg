@@ -4,7 +4,8 @@ import { lightHour } from '../../../public/app-ext/north-world.js';
 // the streaming game. A material cannot infer these from world position.
 import { occK,windowRatesForHour } from '../../../src/night-windows-lit.js';
 import { isRestDay } from '../../../public/lib/kr-holidays.js';
-import { sunTimes } from '../../../public/lib/sun-times.js';
+import { sunTimes,sunPhase } from '../../../public/lib/sun-times.js';
+import { fixedPhase } from '../../../src/session-time.js';
 
 export function windowCoordinates(group,source) {
   if (!source?.length || !['wall','glass','shop'].includes(group)) return;
@@ -38,15 +39,29 @@ function offlineRates({lat,lon,sky}) {
   return windowRatesForHour(hour,rest,sun?.set,sun?.rise,occK(sky.sido));
 }
 
-export function windowBlock(frame,districts=false) {
+// The applied environment is authoritative, even if its last update
+// trails the clock. An offline replay has no environment object.
+export function landmarkPhase({sky,lat,lon}) {
+  let phase=sky?.tod??sky?.pinned;
+  if (!['morning','noon','sunset','night'].includes(phase)) {
+    const hour=sky?.hour??12;
+    if (!Number.isFinite(hour)) throw Error('Invalid landmark hour');
+    phase=[lat,lon,sky?.utcMs].every(Number.isFinite) && Number.isFinite(new Date(sky.utcMs).valueOf())
+      ?sunPhase(hour,lat,lon,sky.utcMs):fixedPhase(hour);
+  }
+  return phase==='night'?2:phase==='sunset'?1:0;
+}
+
+export function windowBlock(frame,districts=false,landmarks=false) {
   const rates=frame.sky?.windowRates??offlineRates(frame);
   if (!rates) return;
   if (!Array.isArray(rates) || rates.length!==4) throw Error('Invalid occupancy vector');
-  const block=Buffer.alloc(districts?32:16);
+  const block=Buffer.alloc(districts?(landmarks?36:32):16);
   if (districts) {
     const hour=lightHour(frame.sky?.pinned??null)??frame.sky?.hour??12;
     if (!Number.isFinite(hour)) throw Error('Invalid district hour');
     districtLight(hour).forEach((v,i)=>block.writeFloatLE(v,16+4*i));
+    if (landmarks) block.writeUInt32LE(landmarkPhase(frame),32);
   }
   for(let i=0;i<4;i++) {
     if (!Number.isFinite(rates[i]) || rates[i]<0 || rates[i]>1) throw Error('Invalid occupancy estimate');

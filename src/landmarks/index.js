@@ -3,6 +3,7 @@ import * as THREE from '../three-ns.js';
 import { prepareLandmarkMaterial, wetFrontage, streetIrradiance } from '../surface-highlights.js';
 import { warmObj } from '../zero-hitch.js';
 import { hasFixedGround } from './ground-reference.js';
+import { glowName, prepareGlow, glowAmount, skylineGain } from './glow.js';
 import { updateParkRide } from './park-motion.js';
 import { tex } from '../shell-pool.js'; // 멀티 드로우 텍스처 공유(부팅 streamer 청크)
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
@@ -1559,9 +1560,10 @@ export function createLandmarkManager({
 
   function syncGlb(e) {
     if (!e.glbMats) return;
-    const k = lastTodId === 'night' ? 1 : lastTodId === 'sunset' ? 0.55 : e.emissiveDay || 0;
+    const k = glowAmount(e, lastTodId);
+    const gain = skylineGain(e.id, LM.skyline, farMat.emissive.r);
     for (const m of e.glbMats) {
-      if (m._em) m.emissiveIntensity = m._em * k * (farMat.emissive.r && LM.skyline?.gain?.[e.id] || 1);
+      if (m._em) m.emissiveIntensity = m._em * k * gain;
       const tr = cutaway || !!m._oTr;
       if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; }
       m.opacity = cutaway ? 0.34 : (m._oOp ?? 1);
@@ -1651,16 +1653,11 @@ export function createLandmarkManager({
           g.traverse(o => { if (o.isMesh) ms.push(o); });
           for (const o of ms) {
             o.matrixWorld.decompose(o.position, o.quaternion, o.scale);
-            let glow = /emissive|glow/i.test(o.name);
+            let glow = glowName(o.name);
             for (const m of [].concat(o.material)) {
               if (!m) continue;
               if (!gMats.has(m)) { m._oTr = m.transparent; m._oOp = m.opacity; gMats.add(m); }
-              const hasEm = m.emissive && m.emissive.r + m.emissive.g + m.emissive.b > 0.01;
-              if (glow || /emissive|glow/i.test(m.name || '') || hasEm) {
-                glow = true;
-                if (m.emissive && !hasEm) m.emissive.setHex(0xffd28a);
-                m._em ||= e.emissiveNight ?? (m.emissiveIntensity || 1.6);
-              } else if (m.emissiveIntensity) m.emissiveIntensity = 0;
+              glow = prepareGlow(m, e, glow);
             }
             // A baked pool of light on a surface still needs the day shadow pass.
             o.castShadow = o.receiveShadow = !glow || o.material?.userData?.receiveShadow === true;

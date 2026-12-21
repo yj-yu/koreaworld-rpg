@@ -35,8 +35,9 @@ export function paintGraph(match, near) {
       const flags=stripeFlags(c,w,bits);
       if (c>4 || pts.length<4) continue;
       if(flags&RFLAG_BRIDGE) {
-        if(w>=5)decks.push({tile,local,c,w,flags,pts,length:pathLength(pts),
-          next:[-1,-1], normal:[0,0], phase:0, count:0, visited:false});
+        if(w>=5 || !local && (flags&(RFLAG_EXPLICIT|REGIONAL_ROUTED))===REGIONAL_ROUTED)
+          decks.push({tile,local,c,w,flags,pts,length:pathLength(pts),
+            next:[-1,-1], normal:[0,0], phase:0, count:0, visited:false});
         continue;
       }
       const idx=edges.length*2, n=pts.length-2;
@@ -137,7 +138,7 @@ function connectPaint(edges,decks,nodes,out) {
     const j=e?r.pts.length-2:0;
     return key(r.pts[j],r.pts[j+1]);
   };
-  for(const a of decks) {
+  function indexDeck(a) {
     const i=edges.length;
     edges.push(a);
     for(let e=0;e<2;e++) {
@@ -147,6 +148,7 @@ function connectPaint(edges,decks,nodes,out) {
       else group.push(i*2+e);
     }
   }
+  for(const a of decks)if(a.w>=5)indexDeck(a);
   function join(u,v,kind) {
     const a=edges[u>>1],b=edges[v>>1],e=u&1,f=v&1;
     if(a===b || a.c!==b.c || a.next[e]>=0 || b.next[f]>=0 ||
@@ -255,6 +257,9 @@ function connectPaint(edges,decks,nodes,out) {
       h=b.next[1-f];
     }
   }
+  // Unmarked routed ramps carry traffic across the same deck joints.
+  // Add them only to the height pass, after line matching and tapers.
+  for(const a of decks)if(a.w<5)indexDeck(a);
   // At an elevated fork a single paint chain cannot represent all
   // the branches. Compute a shared cap from the shortest distance to any
   // actual ground leg, independently of lane count, width and direction.
@@ -291,7 +296,14 @@ function connectPaint(edges,decks,nodes,out) {
       // lands here. Preserve its existing endpoint unless a surface arm
       // has been identified. Through joints still share the same cap.
       if(!routed(a) && tips.get(k).length===1)continue;
-      const d=height.get(k)??116;
+      // At 5% grade the 5.8 m cap of lower road classes is reached at
+      // 116 m. A through road with a higher cap must meet its ramp there.
+      let d=height.get(k)??116;
+      if(d>116) {
+        const group=tips.get(k);
+        if(group.some(h=>edges[h>>1].c>=3 && spans.has(edges[h>>1])) &&
+           group.some(h=>edges[h>>1].c<3 && spans.has(edges[h>>1])))d=116;
+      }
       a.normal[e]=d===0 ? 1 : 2+Math.round(10*d);
     }
   }

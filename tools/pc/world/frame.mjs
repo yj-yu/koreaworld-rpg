@@ -76,8 +76,11 @@ export function worldFrame(g = globalThis.__game) {
       const bounded=(v,min,max)=>Math.max(min,Math.min(max,optional(v)??0));
       const [skin,hair,legs]=Array.isArray(a.lk)||ArrayBuffer.isView(a.lk)?a.lk:[];
       const dressed=[skin,hair,legs,a.c].every(c=>Number.isInteger(c)&&Math.abs(c)<=0xffffff) && a.c>=0;
-      faces.push([k-1,bounded(a.hdY,-1.2,1.2),bounded(q,0,1),bounded(smile,-1,1),
-        bounded(time??g.worldFrames/60%10000,0,10000),bounded(a.wf??1,.5,1.5),
+      const seconds=bounded(time??g.worldFrames/60%10000,0,10000);
+      const head=bounded(a.hdY,-1.2,1.2),pose=bounded(q,0,1),mouth=bounded(smile,-1,1);
+      const reaction=globalThis.__koopDetail?.react?.(a,seconds,head,pose,mouth);
+      faces.push([k-1,reaction?.[0]??head,reaction?.[1]??pose,reaction?.[2]??mouth,
+        seconds,bounded(a.wf??1,.5,1.5),
         dressed?skin:0,dressed?hair:0,dressed?a.c:0,dressed?legs:0,weather??0]);
     }
   }
@@ -158,7 +161,8 @@ export function worldFrame(g = globalThis.__game) {
       vehicle: st.mode === 'drive' ? symbol(st.car.id) : null },
     camera: { position: point(eye.x,eye.y,eye.z), quaternion: [q.x,q.y,q.z,q.w],
       verticalFov: camera.fov, aspect: camera.aspect },
-    sky: { hour: clockHour, pinned: g.env?.pinnedTod, weekday: Number.isInteger(g.weekday)?g.weekday:undefined, altitude: optional(sun?.alt ?? moon?.sunAlt), azimuth: optional(sun?.az ?? moon?.sunAz),
+    sky: { hour: clockHour, pinned: g.env?.pinnedTod, tod:g.env?.tod,
+      weekday: Number.isInteger(g.weekday)?g.weekday:undefined, altitude: optional(sun?.alt ?? moon?.sunAlt), azimuth: optional(sun?.az ?? moon?.sunAz),
       // Capture the actual facade uniform, including presets and partial
       // loads. Its update cadence can differ from the game clock.
       windowRates: g.streamer?.windowRates,

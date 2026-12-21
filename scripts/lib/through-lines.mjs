@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {simplifyStroke} from '../../public/traffic-ext/guide-curves.js';
 import {survey} from './median-sections.mjs';
 import {lanePaths} from './street-sections.mjs';
+import {gangnamStrokes} from './gangnam-strokes.mjs';
 
 const {abs,hypot}=Math;
 function compact([type,...pairs]) {
@@ -88,7 +89,7 @@ export function throughLines(root,tile) {
     return [+x.toFixed(2),+low.toFixed(2),+high.toFixed(2)];
   });
   assert.ok(profile.every(([x],i)=>!i || x>profile[i-1][0]));
-  return [east,sajik,profile,...sejong(root,tile)];
+  return [east,sajik,profile,...sejong(root,tile),...gangnamStrokes(root,compact)];
 }
 
 // Sejong-daero. The western and eastern ribbons end at different
@@ -152,5 +153,57 @@ function sejong(root,tile) {
     (first?south:north).push([row[0],...cut(-step),...row.slice(i-1)]);
   }
   assert.deepEqual([south.length,north.length],[14,16]);
-  return [south,north];
+  return [south,north,plaza(root),turnBay(root)];
+}
+
+// The fourth southbound lane tapers into the lane beside it. In the
+// other direction the two yellows spread apart near the north stop.
+// Never mirror one carriageway or centre both on a constant lane pitch.
+function plaza(root) {
+  const src=survey(-75,-764,126,root);
+  const paths=(prefix,date,groups)=>lanePaths(src,groups.map(g=>g.map(n=>prefix+n)),
+    {date,dateFor:()=>date,laneLimit:()=>2.2}).map(compact);
+  const west=paths('B223BF057','20231116',[[236,237],[133],[134],[238],[239,235],[135]]);
+  const east=paths('B2241C801','20240129',[[119,120],[113,114],[115,116],[117,118]]);
+  const bars=paths('B223BF057','20240129',[[230],[232],[234]]);
+  // Each 503 dash chain meets its own 506 solid divider. The outside
+  // west lane merges before the stop. There is no sixth solid line.
+  for(const [dash,solid] of [[west[1],west[2]],[west[3],west[4]],
+    ...bars.map((line,i)=>[east[i+1],line])]) {
+    assert.equal(dash[0],212);
+    assert.equal(solid[0],211);
+    assert.ok(hypot(dash.at(-2)-solid[1],dash.at(-1)-solid[2])<.02);
+  }
+  assert.equal(west[0][0],111);
+  assert.equal(east[0][0],111);
+  const width=(a,i,b,j)=>hypot(a.at(i)-b.at(j),a.at(i+1)-b.at(j+1));
+  assert.ok(abs(width(west[0],-2,east[0],1)-.52)<.02);
+  assert.ok(abs(width(west[0],1,east[0],-2)-3.08)<.02);
+  return [...west,...east,...bars];
+}
+
+// South of Gwanghwamun gate. The two sides of the median separate
+// into a U-turn lane. Do not extend a yellow stripe across its mouth.
+function turnBay(root) {
+  const src=survey(-78,-898,93,root);
+  const id=n=>'B223BF057'+n,date='20231116';
+  const rows=[[128],[167],[173],[170,171],
+    [180,181],[129],[182,183],[130],[184,185],[131],
+    [188,189],[169],[174],[175],[176],[195],[177,240],
+    [196,197,178],[168]];
+  const paths=lanePaths(src,rows.map(q=>q.map(id)),
+    {date,kerb:true,dateFor:()=>date,laneLimit:()=>2.2}).map(compact);
+  assert.equal(paths.length,rows.length);
+  for(const [i,j] of [[4,5],[6,7],[8,9],[10,11],[12,13]]) {
+    const a=paths[i],b=paths[j];
+    assert.ok(a[0]===212 && b[0]===211 && hypot(a.at(-2)-b[1],a.at(-1)-b[2])<.02);
+  }
+  // The transverse yellow has no A2 of its own. Its 3D endpoints are
+  // shared exactly with the two verified longitudinal boundaries.
+  const {p,points}=src.line(id(241));
+  assert.ok(p.kind==='501' && p.type==='111' && p.updatedate===date && points.length===2);
+  assert.deepEqual(points[0],src.line(id(171)).points.at(-1));
+  assert.deepEqual(points[1],src.line(id(173)).points[0]);
+  paths.push([111,...points.flatMap(([x,z])=>[x,z])]);
+  return paths;
 }

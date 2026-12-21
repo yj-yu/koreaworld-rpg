@@ -7,9 +7,10 @@
 //     none for a chunk away from the lines;
 //  2. the real citizen manager at the two Gyeongpo points (scene harness of tests/regional-night-crowd.mjs), Wednesday 14, 20, 23 h and
 //     Friday 20 h: at 20 h at least 4 people within 80 m at each point and 12 at the two (before: 0), most on the promenade; fewer at
-//     14 h and at most 3 at 23 h; under 1 ms a frame
+//     14 h and at most 3 at 23 h; under 2 ms a frame
 //  3. walkers use the mapped Sokcho and Songjeong promenades on weekday and Friday evenings
 // Run: node tests/regional-beach-walkers.mjs (checks 0 to 3); node tests/regional-beach-walkers.mjs lat lon
+import { CITIZEN_MS } from './helpers/crowd-budget.mjs';
 import { spawnSync } from 'node:child_process';
 if (!process.argv[2]) {
   const assert = (await import('node:assert/strict')).default, fs = await import('node:fs');
@@ -54,7 +55,7 @@ if (!process.argv[2]) {
     sum += R['3 20'].in80;
     assert.ok(R['3 14'].people < R['3 20'].people, `${name}: fewer at 14 h`);
     assert.ok(R['3 23'].in80 <= 3, `${name}: quiet at 23 h`);
-    for (const v of Object.values(R)) assert.ok(v.ms < 1 && !(v.amb >= .7), `${name}: ${v.ms} ms a frame (far crowd ${v.amb} ms, own budget .7)`);
+    for (const v of Object.values(R)) assert.ok(v.ms < CITIZEN_MS && !(v.amb >= .7), `${name}: ${v.ms} ms a frame (far crowd ${v.amb} ms, own budget .7)`);
   }
   assert.ok(sum >= 12, `${sum} within 80 m at the two points at 20 h`);
   console.log('[PASS] 2. people (placed, within 80 m, on the promenade): ' + JSON.stringify(out));

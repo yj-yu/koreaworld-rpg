@@ -188,6 +188,31 @@
           "date": "2026-12-21",
           "ko": "늦게까지 일하는 시민도 저녁을 한 번만 먹도록 일터와 집의 식사 시간을 맞춰 주셔서 감사합니다.",
           "en": "Thank you for coordinating dinner at work and at home so residents on late shifts eat once."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "PC에서도 웹과 같은 거리 활동, 건물 마감과 시간대별 조명을 볼 수 있도록 원본 자료를 함께 쓰게 해 주셔서 감사합니다.",
+          "en": "Thank you for bringing the street activities, building finishes and time-of-day lighting from the web game to PC using the same source data."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "퇴근한 시민이 집에서 저녁을 먹고 쉬는 날에도 식사를 챙기도록 하루 일정을 다듬어 주셔서 감사합니다.",
+          "en": "Thank you for adding dinner at home to worker routines and days off."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "시청역에서 서울역까지 직접 걸어 승차하고 요금과 도착 기록을 확인하는 PC 검사를 함께 다듬어 주셔서 감사합니다.",
+          "en": "Thank you for helping verify the walk to the platform, fare, train ride and arrival from City Hall to Seoul Station on PC."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "삼각지 갈림길에서 끊긴 흰 차선을 잇고 예전 파일이 남아 있어도 광화문 도로를 불러올 수 있게 해 주셔서 감사합니다.",
+          "en": "Thank you for joining the white dividers at the Samgakji fork and keeping Gwanghwamun roads available with older cached modules."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "열차가 오기 전 안전문 앞에서 계속 걸어도 승객이 선로로 넘어가지 않는지 확인해 주셔서 감사합니다.",
+          "en": "Thank you for testing that closed platform doors keep passengers safe even while they continue walking."
         }
       ]
     },
@@ -197,6 +222,11 @@
       "kind": "human",
       "match": ["d0da6928501d0578"],
       "notes": [
+        {
+          "date": "2026-12-21",
+          "ko": "밤길을 지나는 차와 정류장에서 기다리는 사람에게도 가까운 조명이 자연스럽게 비치도록 해 주셔서 감사합니다.",
+          "en": "Thank you for bringing the light of nearby street lamps and shelters to passing cars and people waiting for a bus."
+        },
         {
           "date": "2026-12-21",
           "ko": "밤길을 걷거나 시선을 돌릴 때 창문에 비친 불빛이 튀지 않고 자연스럽게 이어지도록 고쳐 주셔서 고맙습니다.",
@@ -316,6 +346,11 @@
           "date": "2026-12-21",
           "ko": "장거리 비행 중에도 화면에서 빠진 구역의 자원을 꾸준히 정리하고 같은 크기의 인덱스 버퍼를 재사용하도록 개선해 주셔서 고맙습니다.",
           "en": "Thank you for releasing detached resources during sustained flight and reusing matching index buffers to reduce temporary allocations."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "역사 지붕이 준비될 때까지 기다려 역 주변의 도로와 건물을 실제로 검사하게 해 주셔서 감사합니다.",
+          "en": "Thank you for making the road and building audits wait for station canopies before checking the surrounding streets."
         }
       ]
     },
@@ -369,6 +404,11 @@
           "date": "2026-12-16",
           "en": "Thank you for proposing a comparison of expressway decks with bridge extents. The review tool now distinguishes partial source coverage from confirmed bridge tags.",
           "ko": "서울 자동차전용도로의 고가 구간과 지도에 표시된 교량 범위를 대조할 아이디어를 주셔서 감사합니다. 검사 도구에서 자료가 부족한 구간과 교량 표시가 확인된 구간을 구분하게 되었습니다."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "퇴근길이 길어져도 시민이 집에서 저녁을 먹고 쉴 시간을 지켜 주셔서 감사합니다.",
+          "en": "Thank you for keeping a full dinner break after a long commute and counting supper as time spent eating at home."
         }
       ]
     },

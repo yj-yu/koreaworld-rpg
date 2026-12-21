@@ -10,10 +10,12 @@ import {paintKey} from '../public/traffic-ext/paint-key.js';
 import {stripeSignature,stationSignature,streetSignature} from '../public/structs/road-paint.js';
 import {hdNear,hdChunk} from '../public/traffic-ext/hd-roads.js';
 import {crossingKey} from '../public/traffic-ext/crossing-paint.js';
+import {busGuide} from '../public/traffic-ext/guide-curves.js';
 import {samseongGuides} from './lib/samseong-guides.mjs';
 import {registeredWalks,platformWalks,accessOffset} from './lib/platform-walks.mjs';
 import {medianWalks} from './lib/median-walks.mjs';
 import {throughStreets,sideCrossing} from './lib/through-streets.mjs';
+import {joinApproach,busProjection} from './lib/gangnam-strokes.mjs';
 import {stopBoxes,keepClear} from './lib/bus-junctions.mjs';
 import {diagonalArms} from './lib/diagonal-arms.mjs';
 
@@ -339,19 +341,20 @@ function mouth({entry,ch,crossing},id,j,left,right,point) {
 // Saemunan-ro. Use the measured dividers only together with the
 // pavement and B2 source they were checked against.
 const asymmetric=JSON.parse(fs.readFileSync(url('data/roads/saemunan-lines.json')));
-const [officeEast,palaceWest,refuge,squareSouth,squareNorth]=JSON.parse(fs.readFileSync(url('data/roads/through-lines.json')));
+const [officeEast,palaceWest,refuge,squareSouth,squareNorth,plaza,turnBay,...gangnam]=
+  JSON.parse(fs.readFileSync(url('data/roads/through-lines.json')));
 // A change in pavement width need not interrupt a measured stripe.
 // Keep all road keys together. A different B2, crossing, or missing
 // ribbon must leave the ordinary worker paint on every participating arm.
-function continuous(ch,hd,ids,paths,{minX,minZ,dashZ,maxWidth=18}={}) {
+function continuous(ch,hd,ids,paths,{minX,minZ,maxZ,dashZ,maxWidth=18,cut}={}) {
   const keys=ids.map(i=>{
     const {c,w,flags,pts}=ch.roads[i];
-    assert.ok(c>0 && c<=2 && (flags===2 || !flags) && w>8 && w<maxWidth);
+    assert.ok(c>0 && c<=2 && (flags===2 || (cut?flags===6:!flags)) && w>8 && w<maxWidth);
     return paintKey(c,w,flags,pts);
   });
   const sig=stripeSignature(ch,hd,paths);
   assert.ok(sig && new Set(keys).size===keys.length);
-  return {sig,keys,minX,minZ,dashZ,paths};
+  return {sig,keys,minX,minZ,maxZ,dashZ,cut,paths};
 }
 function undivided(ch,hd,i,lines) {
   const {c,w,flags,pts}=ch.roads[i];
@@ -455,7 +458,7 @@ function undivided(ch,hd,i,lines) {
 
 // Gwanghwamun. The two surveyed U-turn arrows and a reversing
 // lane 1 movement confirm the opening between the B2 yellow endpoints.
-const {pavement,east,islands}=JSON.parse(fs.readFileSync(url('data/ngii/sejong-kerbs.json')));
+const {pavement,east,islands,north:forecourt,gate}=JSON.parse(fs.readFileSync(url('data/ngii/sejong-kerbs.json')));
 // The reverse lanes on the right of the square use the same dash rows
 // as the approach opposite. The survey records dash style, not phase.
 const square={maxWidth:20,dashZ:-682};
@@ -482,9 +485,27 @@ const square={maxWidth:20,dashZ:-682};
   assert.ok(abs(ch.roads[41].w-19.4)<.01);
   entry.verge=[41,pavement.profile.filter(([z])=>z<=-523),
     {49:east[0].profile.filter(([z])=>z<=-517),52:east[1].profile}];
+  const {corner}=forecourt.east;
+  const [x0,z0,x1,z1]=ch.roads[61].pts;
+  const [u,v]=unit(x1-x0,z1-z0);
+  const [a,b]=ch.roads[58].pts.slice(-2);
+  assert.ok(hypot(x0-a,z0-b)<.01 && cm(ch.roads[61].w)===12.6 && ch.roads[58].w===11);
+  assert.ok(hypot(ch.roads[66].pts[0]-x0,ch.roads[66].pts[1]-z0)<.02 && ch.roads[66].w===6);
+  // Only 61 turns. Terminate the overlapping 58 paving at the first
+  // row of 61. The back of the paving and last 7 m of blend into the
+  // side road are estimates. Both halves share one A4 corner point.
+  // Older sidewalk workers interpret verge[3] as a two-arm corner.
+  // Keep the three-arm paving private to the validated continuation.
+  const turn={side:66,width:3,main:61,lead:58,west:forecourt.west.profile,east:forecourt.east.profile,
+    seam:[x0-10.3*v,z0+10.3*u,z0+6.3*u].map(cm),back:[-58.2,-857.1],apex:[-63.1,-860],
+    edge:[...corner.slice(-3),[-46,-861.5]],mainPath:corner.slice(0,10),sidePath:corner.slice(9,-2).reverse()};
   entry.through=continuous(ch,hd,[41,49,52],squareNorth,{...square,minZ:-675});
-  crossing(30532,[[66,4]]);
-  crossing(1986,[[67,1]]);
+  // Bound both ends at the crossings. The long western road continues
+  // beyond this section on both sides, including a marked U-turn north.
+  entry.forecourt=continuous(ch,hd,[41,52,58,61],plaza,{...square,minZ:-853,maxZ:-675});
+  entry.forecourt.corner=turn;
+  const lower=crossing(30532,[[66,4]]);
+  const upper=crossing(1986,[[67,1]]);
   crossing(30621,[[48,1]]);
   perimeter(surveyed(36383),surveyed(31200),surveyed(45498));
   entry.duplicates=[[-64.3,-698.1,...surveyed(36387).slice(0,2),...surveyed(2014).slice(0,2)]];
@@ -504,6 +525,67 @@ const square={maxWidth:20,dashZ:-682};
   const [[x,z],[X,Z]]=ends;
   assert.ok(hd.links.some(([a,b,c,d,k])=>k===1 && abs(a-x)<1 && b>z && b<Z && c<a-1 && d<b));
   entry.turn=[x,z,X,Z].map(cm);
+  // Keep the original white, broken U-turn opening. Its position is
+  // fixed by the B2 ends, A2 turn and the two arrows. Pitch is estimated.
+  const [a0,b0]=turnBay[2].slice(-2),[,a1,b1]=turnBay[0];
+  assert.ok(hypot(a0-x,b0-z)<.08 && hypot(a1-X,b1-Z)<.08);
+  // The transverse 501 was traced at the zebra edge. Its centreline
+  // needs room for half the paint (8 cm) and 3 cm of clearance. Draw
+  // both ends and the longitudinal strokes from the same two points.
+  const [cx,cz,ux,uz,,depth]=surveyed([-78.4,-933.2],.1);
+  const cap=turnBay.at(-1),left=turnBay[2],right=turnBay[3];
+  for(const [path,i,j] of [[left,1,3],[right,right.length-2,1]]) {
+    assert.ok(cap[j]===path[i] && cap[j+1]===path[i+1]);
+    const shift=depth+.11-(cap[j]-cx)*ux-(cap[j+1]-cz)*uz;
+    assert.ok(shift>0 && shift<.1);
+    path[i]=cap[j]=cm(cap[j]+shift*ux);
+    path[i+1]=cap[j+1]=cm(cap[j+1]+shift*uz);
+  }
+  // 176 and 195 stop 3.77 m apart. Put the discontinuity inside the
+  // unpainted 5 m of one period, keeping all the lanes in phase. The
+  // next block has its own phase on the far side of the wide crossing.
+  const dashZ=cm(turnBay[14].at(-1)+.04);
+  assert.ok(turnBay[14][0]===212 && turnBay[15][0]===212 &&
+    dashZ-5<turnBay[15][2] && turnBay[15][2]<dashZ-.04);
+  entry.turnBay=continuous(ch,hd,[41,61,63],[...turnBay,[212,a0,b0,a1,b1]],
+    {...square,dashZ,minZ:-934,maxZ:-853});
+  // Both municipal crossings lead to the same A4 refuge. Fit their
+  // extents to the two pairs of kerbs. Keep their original records for
+  // workers with no refuge. The path across the island is a low ramp.
+  const {profile:rim}=gate.island;
+  function fitWalk(walk,outer,side) {
+    const [x,z,u,v,,h]=walk;
+    const inner=rim.map(p=>[p[0],p[side]]);
+    // Intersect the walk axis with each measured edge.
+    const hit=edge=>{
+      for(let i=1;i<edge.length;i++) {
+        const [a,b]=edge[i-1],[c,d]=edge[i];
+        const t=((x-a)*u+(z-b)*v)/((c-a)*u+(d-b)*v);
+        if(t>=0 && t<=1)return (a+(c-a)*t-x)*v-(b+(d-b)*t-z)*u;
+      }
+      assert.fail('missing crossing kerb');
+    };
+    const l=hit(outer),r=hit(inner),m=(l+r)/2;
+    assert.ok(l<0 && r>0 && abs(m)<1.2 && r-l>4 && r-l<7);
+    // The axis hits both kerbs, but they curve away on either side.
+    // Overlap 12 cm underneath to keep the middle 2 m continuous.
+    return [entry.walks.indexOf(walk),cm(x+m*v),cm(z-m*u),u,v,cm((r-l)/2+.12),h,0];
+  }
+  const bend=gate.east.corner;
+  assert.ok(cm(ch.roads[63].w)===13.8 && cm(ch.roads[67].w)===13.2);
+  // The two B2 515s bound the outside of the northbound lanes. At
+  // their turns the game ribbons leave a hole in the junction. Bound
+  // the supporting asphalt by those ends and the measured island tip.
+  const [,tipX,tipZ]=turnBay[17],[,noseX,noseZ]=turnBay[18];
+  assert.ok(hypot(tipX+60.13,tipZ+880.58)<.02 && hypot(noseX+59.23,noseZ+865.71)<.02);
+  const aprons=[[tipX-1.6,tipZ-8,tipX-1.6,tipZ+.4,5],
+    [noseX-2.4,noseZ-9,noseX-2.4,noseZ+1,5.4]];
+  // Both halves of the turn share the A4 vertex, with the back of
+  // the paving and the asphalt fan centre estimated from the ribbons.
+  entry.turnBay.footway={main:63,side:67,east:gate.east.profile,edge:[...bend,[-43,-883]],
+    mainPath:bend.slice(0,7),sidePath:bend.slice(6,-3).reverse(),
+    back:[-58.4,-885],apex:[-63.3,-883],aprons:aprons.map(a=>a.map(cm)),
+    island:[-58.8,-54.5,rim],walks:[fitWalk(lower,corner,2),fitWalk(upper,bend,1)]};
 }
 {
   const {entry,ch,hd,perimeter,surveyed,crossing}=await tile(-1,-1);
@@ -612,6 +694,20 @@ const square={maxWidth:20,dashZ:-682};
     g.coordinates.every(q=>{const [x,z]=local(q);return hypot(x-4377,z-7605)<23;}))
     .map(f=>f.geometry.coordinates.flatMap(local).map(cm));
   assert.equal(entry.bus.length,2);
+  // Resolve the two carriageways together, independently on each
+  // side of the junction. The east-west U-turn openings stay intact.
+  assert.equal(gangnam.length,2);
+  const full=await hdChunk({tx:8,tz:15});
+  const project=await busProjection(full);
+  const approaches=[[0,19,113,103],[2,3,118,121,126]];
+  entry.busArms=gangnam.map((rows,i)=>{
+    const {paths,cut}=joinApproach(rows,full.survey.medians,project);
+    return continuous(ch,full,approaches[i],paths,{maxWidth:23,cut});
+  });
+  entry.busSig=streetSignature(ch,full,true);
+  assert.ok(entry.busSig);
+  const paths=full.survey.paths.map(p=>busGuide(p,entry.bus,entry.busArms));
+  assert.deepEqual(paths.filter(i=>i>=0).sort(),[0,1],'one verified B2 path per A058 bus guide');
 }
 
 // Seoul records [facility, side street, segment]. Check the turn onto
@@ -693,6 +789,26 @@ for(const [tz,i,...paths] of JSON.parse(fs.readFileSync(url('data/roads/donhwamu
   const road=ch.roads[8];
   entry.curb=[8,3522913990,-385.3,0,-383.61,0.1,-381.92,0.45,-380.22,0,-362.4,0,-356.49,0.54,-354.8,1.29,-353.1,1.29,-351.69,1.16,-351.45,1.1,-350.27,0.86,-348.86,0.84,-347.44,0.62,-346.03,0.11,-344.61,0];
   assert.equal(paintKey(road.c,road.w,road.flags,road.pts),entry.curb[1]);
+  // NGII B2 3581, 3583/85/87/89/91, 3593, 0253, 3592, 3100/01/02
+  // and the north half of 1134. Five 503s turn into 506s before the bar.
+  // Only replace the kerb stroke from the split to B2198F020260.
+  const lines=[
+    [211,-396.45,3496.52,-385.16,3481.49,-372.67,3464.71,-364.18,3453.29],
+    [212,-393.87,3498.45,-383.71,3484.73],
+    [212,-391.33,3500.36,-379.15,3484.03],
+    [212,-388.83,3502.23,-378.97,3489.06],
+    [212,-386.33,3504.1,-380.25,3496.07,-374.26,3487.95],
+    [212,-383.87,3505.95,-374.01,3492.83],
+    [211,-383.71,3484.73,-372.2,3469.12,-361.68,3454.86],
+    [211,-379.15,3484.03,-373.54,3476.51,-362.15,3460.95,-358.97,3456.58],
+    [211,-378.97,3489.06,-371.26,3478.65,-362.54,3466.81,-356.34,3458.28],
+    [211,-374.26,3487.95,-362.7,3472.19,-353.71,3459.92],
+    [211,-374.01,3492.83,-361.63,3476.01,-351.08,3461.57],
+    [211,-367.99,3490.88,-355.98,3475.26,-348.78,3465.76,-347.45,3463.91],
+    [211,-381.34,3507.85,-368.11,3490.8],
+    [212,-381.11,3508.02,-367.88,3490.97]
+  ];
+  entry.dividers={sig:stripeSignature(ch,hd,lines),keys:[entry.curb[1]],edge:[-376,-355],paths:lines};
   // End the fitted sidewalk flush with the corner just north of
   // 3090. Use B223AF023577 for support beyond the crossing and
   // blend the kerb back to its existing tangent (estimated).
@@ -803,6 +919,20 @@ for(const [key,city] of registeredWalks(registry.values())) {
   // the junctions at both ends and the original 2.6 m path width.
   const walk=[39,242512054,-404.44,3541.39,-381.62,3514.56];
   entry.approach={walk,incoming,sig:stripeSignature(ch,hd,paths.concat(incoming)),other:[56,3288608920],axis,paths};
+  // Continue 3097/98/99, 3354 and 3772 through 3580-3591. Split
+  // B2198F021134 on the overlap: the south ribbon supports only
+  // 43.5% of the entire pair. Retain the left solid and right dash.
+  const lines=[
+    [211,-435.09,3546.28,-428.07,3537.33,-420.5,3527.69,-407.22,3510.72,-402.27,3504.28,-396.45,3496.52],
+    [212,-411.61,3521.26,-400.34,3506.91,-393.87,3498.45],
+    [212,-431.39,3550.31,-422.6,3539.65,-413.15,3528.01,-403.76,3516.37,-394.84,3505.03,-391.33,3500.36],
+    [212,-428.9,3552.18,-417.05,3537.78,-404.92,3522.82,-395.56,3511.12,-388.83,3502.23],
+    [212,-426.38,3554.07,-414.12,3539.02,-403.69,3526.22,-392.54,3512.32,-386.33,3504.1],
+    [212,-423.89,3555.93,-413.08,3542.67,-404.09,3531.69,-390.04,3514.16,-383.87,3505.95],
+    [211,-391.12,3520.54,-381.34,3507.85],
+    [212,-390.89,3520.71,-381.11,3508.02]
+  ];
+  entry.dividers={sig:stripeSignature(ch,hd,lines),keys:[entry.approach.other[1]],minX:-431,join:true,paths:lines};
   const west=decodeChunk(Uint8Array.from(fs.readFileSync(url('public/chunks/c_-2_7.bin'))).buffer);
   for(const [data,[i,key]] of [[west,tiles['-2,7'].curb],[west,tiles['-2,7'].returnCurb],
       [ch,walk],[ch,entry.curb],[ch,entry.approach.other]]) {

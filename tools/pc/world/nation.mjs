@@ -1,33 +1,19 @@
-// National simulation read model for any renderer. It samples the game's
-// existing synthetic casts and employment rules, not actual people.
+// Live-only citizen reconstruction needs additional street and census inputs.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { censusKeys,readResident } from '../../../public/npc/census-return.js';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { createDirectory } from '../../../public/npc/national-citizens.js';
 import { createRegionalCitizens } from '../../../public/npc/regional-citizen.js';
 import { materialize } from '../../../public/npc/named-citizen.js';
 import { citizenAvatar } from '../../../public/npc/citizen-avatar.js';
 import * as look from '../../../public/npc/core.js';
-import { attachRoutine,planForDay,dayKey } from '../../../public/npc/work-day.js';
-import { placeStationGuide } from '../../../public/npc/outing.js';
-import { workPay, hourly } from '../../../public/npc/life-pay.js';
-import { isRestDay, isSuneung, kstDate } from '../../../public/lib/kr-holidays.js';
-import { seoulHour } from '../../../src/session-time.js';
-import { CORE_VERSION, guView } from '../../../public/economy/econ-core.js';
-import { nationalEconomy } from '../bridge.mjs';
+import { planForDay,dayKey } from '../../../public/npc/work-day.js';
+import { isRestDay,isSuneung } from '../../../public/lib/kr-holidays.js';
+import { people,directory,seoulResident,nation } from './roster.mjs';
+export { regions,residents,lifeAt,nation,residentDay } from './roster.mjs';
 
 const json = name => JSON.parse(readFileSync(new URL('../../../public/data/' + name + '.json', import.meta.url)));
-const [areas, tables, people, routines, pool] = ['citizen-areas','ko-personas-tables','seoul-citizens','routines','spawn-pool']
-  .map(name => json('npc/' + name));
-const directory = createDirectory(areas, tables, people, routines, pool);
-function seoulResident(raw) {
-  if (!raw) return;
-  const n=structuredClone(raw);
-  placeStationGuide(n);
-  return attachRoutine(n,routines);
-}
 let heights,atlas;
 function streetResident(id,rest,exam,local,utcMs) {
   if (!atlas) {
@@ -83,50 +69,6 @@ export function residentBody(id,utcMs,local,fix) {
     heights=Object.fromEntries(JSON.parse(readFileSync(source)).archetypes.map(a=>[a.id,a.heightM]));
   }
   return {person,look,heights,profile:citizenAvatar(person)};
-}
-export const regions = directory.regions.map(({ key, sido, district }) => ({ key, sido, district }));
-const world = 'seoulworld-rpg';
-
-export function residents(key, utcMs) {
-  const row = directory.regions.find(r => r.key === key);
-  if (!row || !Number.isSafeInteger(utcMs) || !Number.isFinite(+new Date(utcMs))) throw Error('invalid area or time');
-  const rest = isRestDay(utcMs), exam = !rest && isSuneung(utcMs), date = dayKey(utcMs);
-  return directory.list(row, rest).map(raw => {
-    // Seoul's directory points at the original templates. Attach the two
-    // schedules the same way as npc.js without mutating the shared roster.
-    const n = row.stops ? raw : seoulResident(raw);
-    n.plan = planForDay(n,rest,date,exam,utcMs);
-    return n;
-  });
-}
-
-export function lifeAt(n, hour, utcMs) {
-  const block = look.planAt(n, hour);
-  const point = block && n.anchors[block[3]];
-  return { id: n.uuid, job: n.occupation, activity: block?.[2] ?? null,
-    planTarget: point && Number.isFinite(point.lat) && Number.isFinite(point.lon) ? [point.lat,point.lon] : null,
-    hourlyWon: hourly(n,utcMs), firstHourEstimate: block?.[2] === 'work_focus' ? workPay(n,1,[[hour,hour+1]],undefined,0,utcMs).won : null };
-}
-
-export function nation(input) {
-  const { base: national, st, week, economy: totals } = nationalEconomy(input);
-  const { utcMs, province } = input;
-  if (province != null && !national.gus.includes(province)) throw Error('invalid province');
-  const hour = seoulHour(utcMs);
-  const areas = regions.filter(r => province == null || province === r.sido).map(r => {
-    const list = residents(r.key, utcMs);
-    const activities = {};
-    for (const n of list) {
-      const type = look.planAt(n, hour)?.[2] || 'unscheduled';
-      activities[type] = (activities[type] || 0) + 1;
-    }
-    return { ...r, count: list.length, activities, example: lifeAt(list[0],hour,utcMs) };
-  });
-  const economy = national.gus.flatMap((sido,i) => province == null || province === sido
-    ? [{ sido, ...guView(national, st, i) }] : []);
-  return { schema: 1, world, utcMs, kst: { date: kstDate(utcMs).key, hour, rest: isRestDay(utcMs) },
-    estimated: true, population: 'synthetic-cast', count: areas.reduce((n,a) => n+a.count, 0), areas,
-    economyVersion: CORE_VERSION, week, national: totals, economy };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))

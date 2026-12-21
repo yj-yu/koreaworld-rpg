@@ -5,10 +5,11 @@
 //   node scripts/audit-road-barriers.mjs --near=lat,lon,r | --chunks=tx,tz;... | --all [--json=f] [--top=N] [--check=MAX]
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
+import { fileURLToPath } from 'node:url';
+import { decodeTerrainTile, decodeTerrainOverview } from '../src/chunk-format.js';
 import { quadFlip, quadH } from '../src/chunk-decode.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
+import { roadTiles } from './lib/road-tiles.mjs';
 import { setHanBridgePacked, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,33 +41,16 @@ function terrainY(x, z) {
   return quadH(whOf(C, H, o), whOf(C, H, o + 1), whOf(C, H, o + n), whOf(C, H, o + n + 1), fx - i, fz - j, quadFlip(H, C, o, n));
 }
 
-let lastMsg = null;
-globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href } };
-await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href);
-const send = m => { lastMsg = null; self.onmessage({ data: m }); return lastMsg; };
-// 런타임처럼 입체 구조물 모듈(public/structs)을 붙인다: 지하차도 진입로 안의 평면 띠는 모듈이 빼고 따로 그린다
-const sbuf = ab(path.join(ROOT, 'public/data/road-structures.bin'));
-send({ type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, structs: sbuf, sm: pathToFileURL(path.join(ROOT, 'public/structs/road-structs.js')).href });
-for (let i = 0; i < 100 && lastMsg?.type !== 'ready'; i++) await new Promise(r => setTimeout(r, 20));
-
-function build(tx, tz) {
-  const f = path.join(CH, `c_${tx}_${tz}.bin`);
-  if (!fs.existsSync(f)) return null;
-  const ttx = Math.floor(tx / 2), ttz = Math.floor(tz / 2), ndx = tx & 1 ? 1 : -1, ndz = tz & 1 ? 1 : -1;
-  const lt = (a, b) => { const p = path.join(CH, `height_${ttx + a}_${ttz + b}.bin`); return fs.existsSync(p) ? ab(p) : null; };
-  const nbBufs = [];
-  if (LOD == 'near') for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) { const p = path.join(CH, `c_${tx + a}_${tz + b}.bin`); if (fs.existsSync(p)) nbBufs.push(ab(p)); }
-  const res = send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: LOD, buffer: ab(f), demBuf: lt(0, 0), extraDemBufs: [[ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => lt(a, b)).filter(Boolean), nbBufs });
-  return res?.type == 'built' ? res : null;
-}
+const build = await roadTiles(manifest, OV, hanBridges, { lod: LOD });
 
 
 const BLOCK = 3; // 상판이 땅 차도보다 이만큼 낮으면 난간이 차로를 막는 벽이 된다 (워커는 3.2 m 안에서 난간을 연다)
 const sd = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
 // 난간 정점 찾기: 워커 rail()은 TB[7] 색에 면 방향 음영(.72 + .16 ny + .1 |nx|)을 곱해 넣는다. 음영은 세 채널에 같은 배수라 색 비율로 가려낸다
 const RC = WORKER_TABLES[7], RG = RC[0] / RC[1], GB = RC[1] / RC[2];
-function auditChunk(tx, tz, cells) {
-  const res = build(tx, tz);
+async function auditChunk(tx, tz, cells) {
+  const res = await build(tx, tz);
+  if (!res && arg('chunks')) throw Error('Requested road chunk not found: ' + [tx, tz]);
   if (!res?.roadSegs || !res.road) return null;
   const ground = res.roadSegs.filter(s => !s.ys && !s.bridge && s.c <= 4), { pos, col } = res.road;
   let n = 0;
@@ -93,13 +77,14 @@ else if (has('all') || arg('check')) list = Object.keys(manifest.chunks).map(k =
 if (!list.length) { console.log('usage: --near=lat,lon,r | --chunks=tx,tz;... | --all'); process.exit(2); }
 const cells = new Map(), t0 = Date.now();
 let n = 0, done = 0;
-for (const [tx, tz] of list) { const r = auditChunk(tx, tz, cells); if (r) n += r.n, done++; if (done % 100 == 0 && done) process.stderr.write(`\r${done}/${list.length} chunks, ${cells.size} spots`); }
+for (const [tx, tz] of list) { const r = await auditChunk(tx, tz, cells); if (r) n += r.n, done++; if (done % 100 == 0 && done) process.stderr.write(`\r${done}/${list.length} chunks, ${cells.size} spots`); }
 const spots = [...cells.values()].sort((a, b) => b.n - a.n).map(e => ({ ll: toLL(e.x, e.z), x: Math.round(e.x), z: Math.round(e.z), h: +e.h.toFixed(2), c: e.c, gc: e.gc, n: e.n }));
 // 이어진 5 m 칸을 한 곳으로 (30 m 안)
 const places = [];
 for (const s of spots) { const p = places.find(p => Math.hypot(p.x - s.x, p.z - s.z) < 30); if (p) p.n += s.n; else places.push({ ...s }); }
 const sum = { chunks: done, railSamples: n, spots5m: spots.length, places: places.length, sec: Math.round((Date.now() - t0) / 1000) };
 console.log(JSON.stringify(sum));
+if (arg('check') != null && !done) throw Error('Road audit checked no chunks');
 for (const s of places.slice(0, +(arg('top') ?? 15))) console.log(JSON.stringify(s));
 if (arg('json')) fs.writeFileSync(arg('json'), JSON.stringify({ sum, places }));
 if (arg('check') != null && places.length > +arg('check')) { console.error(`rails blocking carriageways: ${places.length} > ${arg('check')}`); process.exit(1); }

@@ -34,7 +34,14 @@ try {
   const O = manifest.origin, c = { x: (128.518 - O.lon) * O.kx, z: -(36.5391 - O.lat) * O.kz }, pos = { x: c.x, y: 0, z: c.z };
   const V = new THREE.Vector3();
   const floating = () => { let n = 0, tot = 0; for (const e of E) { e.nearGroup.updateMatrixWorld(true); e.nearGroup.traverse(o => { if (!o.isMesh) return; const pa = o.geometry.attributes.position; for (let i = 0; i < pa.count; i += 7) { V.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); if (Math.hypot(V.x - c.x, V.z - c.z) > 150) continue; tot++; if (V.y - H(V.x, V.z) > 12) n++; } }); } return [n, tot]; };
-  const run = async n => { for (let f = 0; f < n; f++) { lm.update(pos, null, f / 60); if (f % 20 === 0) await new Promise(r => setTimeout(r, 2)); } };
+  const run = async n => {
+    for (let f = 0; f < n; f++) {
+      lm.update(pos, null, f / 60);
+      // The source yields a long fit to the next timer after 6 ms. Give
+      // pending jobs a turn on busy machines. Keep the 300 update limit.
+      if (f % 20 === 0 || E.some(e => e.fitPending)) await new Promise(r => setTimeout(r, 2));
+    }
+  };
   // 1
   await lm.ensureNear(pos);
   await run(200);

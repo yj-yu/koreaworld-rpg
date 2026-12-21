@@ -39,7 +39,15 @@ EXCLUDE.add('21884722-59d8-4f2a-a494-99c16b1e1936')
 # The maze and the smaller pavilion behind Songdowon pond sit below
 # the surrounding tree canopy. These photo estimates only apply where
 # no height or level count is mapped. The aviary has a dedicated roof.
-SONGDOWON_HEIGHT = {'w718369133': 4.0, 'w718369134': 5.5}
+# Six more matches at the camp exceed 45 m. Neither the view down
+# the track nor the aerial view shows the corresponding towers. Use
+# low-rise estimates, with additional headroom for the large L-shaped
+# building. Retain the mapped heights and storey counts first.
+SONGDOWON_HEIGHT = {
+    'w718369133': 4.0, 'w718369134': 5.5,
+    'w591394390': 11.5, 'w591394388': 6.5, 'w1080204025': 6.5,
+    'w1109229337': 5.5, 'w1109229343': 5.5, 'w1109229322': 4.5,
+}
 # The photograph shows low, dark pitched roofs east of Ryongtong. The
 # three adjoining blocks further uphill have no identifiable roof colour.
 # https://www.bulkyo21.com/news/articleView.html?idxno=51670

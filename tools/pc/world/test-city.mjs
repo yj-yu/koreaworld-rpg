@@ -116,7 +116,8 @@ try {
     assert.ok(minds.stats.thoughts>0,'No nearby active minds in this city');
     assert.ok(play.detail.minds.size>0 && play.detail.minds.size<=minds.stats.hot);
     console.log('Nearby minds',minds.stats.hot,'updates',minds.stats.updates,
-      'memories',minds.stats.memories,'meetings',minds.stats.meetings);
+      'memories',minds.stats.memories,'meetings',minds.stats.meetings,
+      'scheduled',minds.stats.scheduled,'sleeping',minds.stats.sleeping,'cues',minds.stats.plans);
   }
   if (!batchReady()) {
     const {place:area,regional,walkChains,crowdWanted,cands,rejected,hidden}=npc.countInView();

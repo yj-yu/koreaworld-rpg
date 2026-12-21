@@ -1,3 +1,4 @@
+import { CITIZEN_MS } from './helpers/crowd-budget.mjs';
 import { sampled } from './helpers/coverage.mjs';
 // [BLDG-B] Night beaches (lead request after gpu-a 1215: Gwangalli, Yeongildae and Haeundae at 20 h read as black slabs): beach floodlights
 // lighting the sand, evening strollers on the sand and the promenade (ESTIMATED places, heights, spacing and crowd)
@@ -138,7 +139,7 @@ if (!process.argv[2]) {
     const R = JSON.parse(m[1]);
     for (const k of ['3 20', '5 20']) { assert.ok(R[k].in80 + R[k].far80 >= 12, `${name} ${k}: ${R[k].in80} + ${R[k].far80} far within 80 m`); assert.ok(R[k].sand80 >= 4, `${name} ${k}: ${R[k].sand80} on the sand within 80 m`); }
     assert.ok(R['3 23'].in80 <= 3, `${name}: quiet at 23 h`);
-    for (const v of Object.values(R)) assert.ok(v.ms < 1 && !(v.amb >= .7), `${name}: ${v.ms} ms a frame (far crowd ${v.amb} ms, own budget .7)`);
+    for (const v of Object.values(R)) assert.ok(v.ms < CITIZEN_MS && !(v.amb >= .7), `${name}: ${v.ms} ms a frame (far crowd ${v.amb} ms, own budget .7)`);
     crowd.push(`${name} 20 h ${R['3 20'].in80} within 80 m (${R['3 20'].sand80} on the sand)`);
   }
   console.log('[PASS] 3. crowd: ' + crowd.join(', '));

@@ -30,6 +30,8 @@ The exception covers the player's powers, not the world they act on. The citizen
 
 ### One simulation, independent clients
 
+Data-only and model changes count too. A fresh `pc:source:check -- --trace` includes a local fingerprint of game inputs. Check `pc:impact` before overwriting that baseline. Exercise the changed input in the original game and its PC consumer, including base art with the optional tier missing. For delayed regional loads use `npm run pc:source:check -- --profile ultra --trace --atlas`. Keep local reports and PC data out of the shipped web client.
+
 For a change spanning several systems, record a local baseline with `npm run pc:source:check -- --trace` before editing. After editing, `npm run pc:impact` follows new and removed imports back to affected adapters and suggests playbacks. Replay the changed action, including computed loads. These reports never replace CI, native testing or visual review. Apply higher fidelity to the original game objects and retain a working base when optional data is missing.
 
 Start in the existing web source and read [PC layers](docs/PC-LAYERS.md#english). Use `npm run pc:dev -- --web` and `npm run pc:dev` from one checkout. Trace the feature with `npm run pc:coverage` and exercise it in `npm run pc:source:check`. When extending the game, include the real action in a replay. A module response alone does not prove native feature parity. Keep model inference, close-up rigs, editor code and desktop budgets out of production web imports. Verify base and optional tiers, actor changes and old slots. Record which hardware and engine actually ran.
@@ -51,11 +53,14 @@ Read [the client plan](docs/CLIENTS.md#english) for simulation, UI, graphics, sa
 - Ordinary web GLBs are the PC fallback. No second model is required. Preserve the logical ID, metre scale, axes, pivot, bounds and anchors. Validate optional packs with `node tools/pc/catalog.mjs` and `node tests/pc-compat.mjs`. Check rights per asset before distribution.
 - A simulation change includes its replay, migrations and parity checks. Preserve opaque future fields or fail before writing. An optional native feature with gameplay effects must have a shared command and result or stay in an explicitly isolated experiment. Keep artistic detail and PC performance settings out of saves.
 - For life and save work, follow [body ownership](docs/GOD-BODY.md) and the [offline checks](docs/CLIENTS.md#life). Test the same actor before and after a switch, reload and conflicting edit. Use synthetic data. Keep private player records out of builds and commits.
+- For resident calendars, use the [same roster](docs/PC-WORLD.md#resident-day-replay) in the local session and bundled rules. Replay schedule, sleep and needs across KST midnight in the original page and in the staged folder. Keep actor records and census cells out of the bundle. Use the web game’s role and schedule selectors for local observations. Keep the complete plan out of model input and never write a gesture back to an actor.
 - For PC scene changes, stage both clients from source. Run `npm run pc:unreal` and `npm run test:unreal` for the pack and reader. Test the actual editor separately. For the preview use `npm run pc:native` and `npm run test:pc-native`. Exercise base-only, missing optional art, mixed detail and full art. Report which engines and platforms actually ran. Never auto-publish assets or copy output into the live web client.
 - Treat the [whole game](docs/PC-WORLD.md#english) as the compatibility target. Beon is one regression scene. For a new game command, test a replay, reload, cancellation and the active character, including a non-Seoul case when geography matters. Add a fallback to the model pipeline before optional art. For the PC link run `npm run test:pc-world`, then `npm run pc:world` and `npm run pc:world:check` when gameplay changes. Only one session may apply a command. Keep private sessions and developer inputs out of Shipping.
 
 - For live scenery, opt in through the private [PC layer protocol](docs/PC-LAYERS.md#english). Read the original activity, materials, and motion together. Limit collection to the intended geometry. Verify distance, complete groups, retirement, and old clients with `npm run test:pc-activities`. Keep gameplay decisions in the shared game.
+- Improve a moving character at the original pivots. Treat the entire outfit as an optional unit. For skating, check the two source batches, new and missing art, and active body motion with `npm run test:pc-athletes`. Keep geometry generation off the game thread and out of web imports.
 - For northern buildings, use the original district selector, artwork and clock. Keep new art dependencies visible to `liveArt`. Check the sign and reflective ranges with `npm run test:pc-districts` and `npm run test:pc-district-paint`. Never copy a paint script into the engine.
+- For landmark GLBs, keep material decisions in `src/landmarks/glow.js` and each place's lighting in the existing landmark data. Exercise `npm run test:pc-district-paint -- --protocol` and `node tests/pc-reuse.mjs`. An art change during the cook must invalidate the result before launch.
 - Keep [PC region inputs](docs/PC-WORLD.md#roads-and-the-seoul-boundary) aligned with the game's actual loaders. Add worker fields to the shared `chunkInit` or `chunkTask` in `src/streamer.js` and run `node tests/pc-chunk-inputs.mjs`. When a loader, web road attribute or building pack changes, check original neighbours and source tracking. Use the relevant `test:pc-streets`, `test:pc-borders` or `test:pc-districts` fixture. Compare both sides of a boundary. Reserve exhaustive sweeps for manual verification.
 
 ## 2. Honest claims
@@ -160,6 +165,8 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 
 ### 하나의 시뮬레이션, 독립적인 클라이언트
 
+데이터나 모델만 바꿔도 두 클라이언트를 확인합니다. 새 `pc:source:check -- --trace` 기록에는 게임 입력 파일의 지문도 있습니다. 기준을 덮어쓰기 전에 `pc:impact`를 확인합니다. 원본에서 달라진 동작을 실행하고 PC에서 결과와 상위 팩이 없을 때의 기본 모델을 확인합니다. 필요할 때 열리는 지역은 `npm run pc:source:check -- --profile ultra --trace --atlas`로 점검합니다. 로컬 보고서와 PC 데이터는 배포용 웹에 넣지 않습니다.
+
 저장 변경에는 `npm run pc:coverage -- --check-storage`와 보고서의 `storage` 항목을 확인합니다. 새 항목의 소유자와 형식을 정하고, 원본 코드로 다시 읽어 재접속 보상도 대조합니다. 인증 정보와 기기 설정, 연구용 개인 기록은 옮기지 않습니다. 계산해서 만드는 이름은 따로 확인할 수 있습니다.
 
 여러 기능에 걸친 변경은 수정 전 `npm run pc:source:check -- --trace`로 로컬 기준을 남깁니다. 수정 후 `npm run pc:impact`로 새로 생기거나 사라진 참조를 따라 영향을 받는 PC 경로와 추천 재생 항목을 확인합니다. 동적으로 읽는 경로를 포함해 바뀐 행동을 재생합니다. CI, 기기 검사와 화면 검토도 별도로 진행합니다. 정밀 묘사는 원본 개체에 추가하고 선택 파일이 없어도 기본형으로 플레이할 수 있게 합니다.
@@ -181,11 +188,14 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 - 웹 GLB가 PC 기본 모델입니다. 두 벌을 만들 필요가 없습니다. 논리 ID, 미터 단위, 축, 원점, 외곽, 연결점을 유지합니다. 선택 팩은 `node tools/pc/catalog.mjs`와 `node tests/pc-compat.mjs`로 검증합니다. 배포 전에 에셋별 권리를 확인합니다.
 - 시뮬레이션 변경에는 재생 사례, 이전 절차, 양쪽 결과 대조를 포함합니다. 미래 형식은 보존하거나 쓰기 전에 중단합니다. PC에서 먼저 만든 기능이 게임 결과에 영향을 주면 공유 명령과 결과를 구현하거나 별도 실험으로 격리합니다. 에셋 단계와 PC 성능 설정은 세이브와 분리합니다.
 - 생활과 저장 작업은 [인물별 소유 범위](docs/GOD-BODY.md)와 [오프라인 변환 검사](docs/CLIENTS.md#life)를 따릅니다. 가상 자료로 인물 전환, 새로고침과 동시 변경을 확인합니다. 개인 저장 기록은 빌드와 커밋에 넣지 않습니다.
+- 시민의 일과는 실행 중인 게임과 독립 실행용 규칙에서 [같은 명부](docs/PC-WORLD.md#resident-day-replay)를 쓴다. 웹 원본과 별도 폴더에서 한국 시각 자정 전후의 일정, 수면과 욕구를 대조한다. 개인 기록이나 인구 격자를 규칙 묶음에 넣지 않는다. 시민을 관찰할 때는 웹의 역할과 일정 판정 함수를 사용한다. 일정표를 모델에 보내지 않고 표현용 몸짓을 원래 시민 상태에 기록하지 않는다.
 - PC 장면을 바꾸면 원본에서 양쪽을 다시 준비합니다. `npm run pc:unreal`, `npm run test:unreal`로 팩과 판독기를 확인하고 실제 언리얼 에디터는 따로 검증합니다. 검증판은 `npm run pc:native`, `npm run test:pc-native`로 확인합니다. 기본만 설치, 선택 파일 누락, 일부 교체, 전체 교체를 시험합니다. 실행한 엔진과 운영체제를 구분해 기록합니다. 생성물을 운영 웹판에 자동 반영하지 않습니다.
 - 호환 범위는 [게임 전체](docs/PC-WORLD.md#한국어)입니다. 번동은 고정 검증 구역입니다. 새 명령을 만들면 재생, 재시작, 취소, 현재 몸을 검사하고 지역 차이가 있으면 서울 밖도 확인합니다. 모델 변환은 기본형부터 연결합니다. PC 연결은 `npm run test:pc-world`로, 플레이 변경은 `npm run pc:world`와 `npm run pc:world:check`로 확인합니다. 명령을 적용하는 세션은 하나만 둡니다. 임시 세션과 개발 입력은 Shipping에서 제외합니다.
 
 - 거리 장면은 [PC 레이어](docs/PC-LAYERS.md)에서 요청한 기능만 켠다. 원본의 활동, 재질과 동작을 함께 읽고 필요한 모델만 가져온다. `npm run test:pc-activities`로 거리, 부품 누락, 해제와 구형 연결을 확인한다. 게임 판정은 공통 시스템에서 한다.
+- 움직이는 인물의 정밀 모델은 원본 관절을 기준으로 삼고 모든 의상을 한 번에 교체한다. 스케이트는 `npm run test:pc-athletes`로 두 원본 장면, 의상 유무와 동작을 검사한다. 모델 생성은 게임 스레드와 웹에서 분리한다.
 - 북부 건물은 게임의 구역 선택, 작화와 시계를 사용한다. 새 미술 자료의 의존성을 `liveArt`에서 추적한다. 간판과 반사면 범위를 `npm run test:pc-districts`와 `npm run test:pc-district-paint`로 검사한다. 엔진 안에 작화 스크립트를 복사하지 않는다.
+- 랜드마크 GLB의 발광 재질은 `src/landmarks/glow.js`에서 판단하고, 장소별 밝기는 기존 랜드마크 자료에서 관리한다. `npm run test:pc-district-paint -- --protocol`과 `node tests/pc-reuse.mjs`로 검사한다. 굽는 도중 원본이 바뀌면 해당 결과로 게임을 열지 않는다.
 - [PC 지역 입력](docs/PC-WORLD.md#도로와-서울-외곽의-건물)은 실제 게임 로더에 맞춘다. 워커 입력을 늘릴 때는 `src/streamer.js`의 공용 `chunkInit` 또는 `chunkTask`에 추가하고 `node tests/pc-chunk-inputs.mjs`를 돌린다. 웹의 지도 로더, 도로 속성, 건물 자료가 달라지면 이웃 원본과 입력 추적도 확인한다. 관련된 `test:pc-streets`, `test:pc-borders`, `test:pc-districts` 사례를 고르고 경계 양쪽을 비교한다. 전수 검사는 수동으로 진행한다.
 
 ## 2. 정직한 주장

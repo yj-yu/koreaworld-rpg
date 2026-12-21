@@ -13,14 +13,23 @@ const {format,origin,layers,tiles,source,licence}=JSON.parse(fs.readFileSync(joi
 assert.equal(format,'KO-OP survey 1');
 assert.deepEqual(origin,JSON.parse(fs.readFileSync('public/chunks/manifest.json')).origin);
 assert.deepEqual(layers.A4.fields.slice(0,3),['id','subtype','name']);
-const file=fs.readFileSync(join(root,'tiles','-1_-1.jsonl.gz'));
-const sha256=createHash('sha256').update(file).digest('hex');
-assert.equal(sha256,tiles['-1_-1'].sha256);
-const surfaces=new Map();
-for(const row of gunzipSync(file).toString().split('\n')) {
+// A4 is indexed by the owner of the entire polygon. The east pavement
+// at Gwanghwamun gate belongs to the adjacent survey tile.
+const surfaces=new Map(),hashes={};
+function rows(tile) {
+  const file=fs.readFileSync(join(root,'tiles',tile+'.jsonl.gz'));
+  const hash=createHash('sha256').update(file).digest('hex');
+  assert.equal(hash,tiles[tile].sha256);
+  hashes[tile]=hash;
+  return gunzipSync(file).toString().split('\n');
+}
+const wanted=new Set(['A423BF057003','A423BF057002','A424AH100002','A423BF057009',
+  'A423BF057010','A423BF057011','A423BF057007','A423BF057008']);
+for(const tile of ['-1_-1','0_-1'])for(const row of rows(tile)) {
   if(!row.startsWith('["A4",'))continue;
   const [,,bounds,flags,[id,type,name,,,,,,date],parts]=JSON.parse(row);
-  if(!['A423BF057003','A423BF057002','A424AH100002','A423BF057010','A423BF057011'].includes(id))continue;
+  if(!wanted.has(id))continue;
+  assert.equal(tile,id==='A423BF057007'?'0_-1':'-1_-1');
   assert.ok(!flags && type==='3' && name==='보도' && parts.length===1 && parts[0].length===1);
   const p=parts[0][0],ring=[];
   for(let i=0,x=0,z=0,h=0;i<p.length;i+=3) {
@@ -66,6 +75,18 @@ const pavement=verge('A423BF057003',1,-735,-436);
 // Keep the two eastern walks separate across the side road. The
 // fourth lane emerges from a recess between -494 and -520 m.
 const east=[verge('A423BF057010',0,-559,-438),verge('A423BF057011',0,-679,-578)];
+// Both kerbs flare before the paired crossings opposite the square.
+// The eastern edge turns into the side road. Stop at the last measured
+// corner vertex, before the building-facing side of the polygon.
+const north={west:verge(pavement.id,1,-925,-717),east:verge('A423BF057009',0,-861,-785)};
+const rim=surfaces.get(north.east.id).ring;
+const first=rim.findIndex(([x,z])=>x===-61.44 && z===-852.3);
+const last=rim.findIndex(([x,z])=>x===-53.13 && z===-861.59);
+assert.ok(first>0 && last>first);
+north.east.corner=rim.slice(first,last+1);
+assert.equal(north.east.corner.length,17);
+assert.ok(north.east.corner.every(([x,z],i)=>!i ||
+  x>rim[first+i-1][0] && z<rim[first+i-1][1]));
 // The turn onto Jong-ro has two independently trimmed ends in the
 // game. Keep the complete set of A4 kerb vertices between the trims.
 const turn=surfaces.get(east[0].id).ring;
@@ -81,7 +102,7 @@ east[0].corner=corner;
 // kerb beyond the A4 endpoint instead of extrapolating its curve.
 east[0].returnEdge=turn.slice(start-2,start+1).reverse();
 assert.deepEqual(east[0].returnEdge.at(-1),[-48.66,-427.78]);
-// The two narrow refuges are monotone in X. Include edge samples on
+// The narrow refuges are monotone in X. Include edge samples on
 // both sides of each crossing to lower the walking strip at the kerb.
 function refuge(key,walk) {
   const {id,date,ring}=surfaces.get(key);
@@ -92,9 +113,16 @@ function refuge(key,walk) {
 }
 const islands=[refuge('A423BF057002',[-103,-102,-93.5,-92.5]),
   refuge('A424AH100002',[-62.5,-61.8,-54,-53])];
+const gate={east:verge('A423BF057007',0,-951,-885),
+  island:refuge('A423BF057008',[-59.8,-58.8,-54.5,-53.5])};
+const wall=surfaces.get(gate.east.id).ring;
+const near=wall.findIndex(([x,z])=>x===-61.84 && z===-884.97);
+const far=wall.findIndex(([x,z])=>x===-50.31 && z===-880.68);
+assert.equal(near-far,14);
+gate.east.corner=wall.slice(far,near+1).reverse();
 const target='data/ngii/sejong-kerbs.json';
-const data=JSON.stringify({source,licence,sha256,pavement,east,islands},null,2)
+const data=JSON.stringify({source,licence,hashes,pavement,east,islands,north,gate},null,2)
   .replace(/\[\s*[-.0-9]+(?:,\s*[-.0-9]+)*\s*\]/g,s=>s.replace(/\s+/g,''))+'\n';
 if(process.argv.includes('--write'))fs.writeFileSync(target,data);
 else assert.equal(fs.readFileSync(target,'utf8'),data);
-console.log('Checked plaza boundary, both east footways and two A4 pedestrian refuges');
+console.log('Checked plaza boundary, four east footways and three A4 pedestrian refuges');

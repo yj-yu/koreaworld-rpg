@@ -9,6 +9,18 @@ const JO = { 이에요: '예요', 이야: '야', 을: '를', 이랑: '랑', 이:
 const hs = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const bat = s => { const q = String(s).charCodeAt(String(s).length - 1) - 0xAC00; return q >= 0 && q < 11172 ? q % 28 !== 0 : /[013678]$/.test(s); };
 const R = Math.PI / 180;
+// 역할 글자: 생활 시뮬 시민은 sim.role, 이름 있는 시민은 나이와 직업으로
+export function storyRole(n) {
+  if (n.sim && n.sim.role != null) return RL[n.sim.role] || 'w';
+  const oc = String(n.occupation || ''), a = +n.age || 35;
+  if (a < 13) return 'c';
+  if (a < 20 || STUDENT.test(oc)) return 't';
+  if (RETIRED.test(oc)) return 'r';
+  if (HOMEMAKER.test(oc)) return 'h';
+  // 직업이나 은퇴를 단정할 수 없으면 공통 이야기만 고른다.
+  return UNEMPLOYED.test(oc) || SEEKING.test(oc) ? 'u' : 'x';
+}
+
 // 고른 문장 묶음 사이는 빈칸 둘: 화면에서는 한 칸으로 보이고, 영어 화면(i18n.js tr)은 묶음마다 따로 옮긴다 (22차 비평)
 export const SEP = '  ';
 const km = (a, b) => { const x = (b.lon - a.lon) * R * Math.cos((a.lat + b.lat) * R / 2), y = (b.lat - a.lat) * R; return Math.hypot(x, y) * 6371; };
@@ -25,17 +37,6 @@ export function create(J, o = {}) {
   const fill = (s, v) => s.replace(/\{(\w+)(?:\|([^}]*))?\}/g, (_, k, j) => { const x = String(v[k] ?? ''); return j ? x + (bat(x) ? j : JO[j] ?? j) : x; });
   const has = (s, v) => [...s.matchAll(/\{(\w+)/g)].every(m => v[m[1]] != null && v[m[1]] !== '');
 
-  // 역할 글자: 생활 시뮬 시민은 sim.role, 이름 있는 시민은 나이와 직업으로
-  function role(n) {
-    if (n.sim && n.sim.role != null) return RL[n.sim.role] || 'w';
-    const oc = String(n.occupation || ''), a = +n.age || 35;
-    if (a < 13) return 'c';
-    if (a < 20 || STUDENT.test(oc)) return 't';
-    if (RETIRED.test(oc)) return 'r';
-    if (HOMEMAKER.test(oc)) return 'h';
-    // 직업이나 은퇴를 단정할 수 없으면 공통 이야기만 고른다.
-    return UNEMPLOYED.test(oc) || SEEKING.test(oc) ? 'u' : 'x';
-  }
   // 가구 크기와 '누구랑 산다' 말: 시뮬 시민은 'N인 가구', 이름 있는 시민은 '어머니와 동거', '배우자,자녀와 거주' 같은 글
   const fsz = n => { const t = String(n.family_type || ''), m = t.match(/(\d)인/); return /혼자|1인/.test(t) ? 1 : /부부|^배우자와/.test(t) ? 2 : m ? +m[1] : t ? 3 : 1; };
   const hhOf = (n, fz) => { const w = String(n.family_type || '').match(/^([가-힣,\s]+?)(와|과)\s*(거주|동거)/); return fz <= 2 || /\d인/.test(n.family_type) ? J.hh[Math.min(5, fz) - 1] : w ? w[1].replace(/,\s*/g, ', ') + '랑 같이' : '식구들이랑 같이'; };
@@ -53,7 +54,7 @@ export function create(J, o = {}) {
     h < 10 ? 'breakfast_local' : h >= 16 ? 'dinner_local' : key;
   // 시민 한 사람의 이야기 재료 (지금 시각 h, 대화 상황 c: activity, weather)
   function facts(n, c = {}) {
-    const s = n.sim || {}, an = n.anchors || {}, h = c.todHour ?? now(), plan = (n.plan || []).filter(r => r[2] !== 'home_rest'), rl = role(n), kid = rl === 'c' || rl === 't';
+    const s = n.sim || {}, an = n.anchors || {}, h = c.todHour ?? now(), plan = (n.plan || []).filter(r => r[2] !== 'home_rest'), rl = storyRole(n), kid = rl === 'c' || rl === 't';
     const wk = plan.filter(r => r[2] === 'work_focus'), w0 = wk[0]?.[0], w1 = wk[wk.length - 1]?.[1];
     const hm = an.home, wp = an.work, d = hm && wp && !s.nsim && s.work !== '' ? km(hm, wp) : null;
     const fz = fsz(n), ties = n.ties || [], tie = k => ties.find(t => t[1] === k)?.[0];

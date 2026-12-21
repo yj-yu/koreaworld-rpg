@@ -12,6 +12,7 @@ import { meshCache,writeChanged } from './mesh-cache.mjs';
 import { texturePack, surfaceCoordinates } from './ue-textures.mjs';
 import { writeCurrents } from './current.mjs';
 import { cookSkips } from './skip-table.mjs';
+import { lightsFor } from './world/landmark-light.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -129,6 +130,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     if (source.listScenes().length !== 1 || source.listAnimations().length) throw Error('expected a static scene');
     const parts = [], nodes = [];
     source.listScenes()[0].traverse(node => { nodes.push(node); });
+    const lamps=category==='prop'?lightsFor(nodes):null;
     for (const node of nodes) {
       for (const prim of node.getMesh()?.listPrimitives() ?? []) {
         const mat = prim.getMaterial();
@@ -159,6 +161,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
           roughness: mat?.getRoughnessFactor() ?? 0.8, metal: mat?.getMetallicFactor() ?? 0,
           specular, emission: (mat?.getEmissiveFactor() ?? [0, 0, 0]).map(v => v * strength), twoSided: mat?.getDoubleSided() ?? false,
           nanite: material !== 'water' && alpha !== 'BLEND' && indexCount >= 1536 };
+        if (lamps?.has(mat)) Object.assign(part,lamps.get(mat));
         parts.push(part);
         if (material === 'water') rivers.push({ part, bytes });
         else saveMesh(part, bytes);

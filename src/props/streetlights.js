@@ -142,10 +142,13 @@ export function poolOverlapDims(pools) {
 // it reaches the cutoff, so a slot is never reused while its lamp still lights a tree. TREE_LAMP_K is a fit: a trunk in a pool
 // reads about as bright as the lit paving at its foot (estimate, not a photometric value).
 export const TREE_LAMP_R = 100, TREE_LAMP_K = 80, LED_Y = 9.91;
+// Lower lights that share the list (more): alley security lights on utility poles and the two ends of a bus shelter
+// canopy, as [height above the ground in m, strength against a street lamp]. Estimates fitted to their light pools.
+export const ALLEY_LAMP = [5.2, .3], SHELTER_LAMP = [2.4, .2];
 const _tlD = new Float64Array(17), _tlP = [];
-export function treeLampList(lamps, x, z, k, out, limit = 16) {
+export function treeLampList(lamps, x, z, k, out, limit = 16, more) {
   let n = 0, cut = TREE_LAMP_R;
-  if (k > 0) for (const p of lamps) {
+  if (k > 0) for (let s = -1; s < (more ? more.length : 0); s++) for (const p of s < 0 ? lamps : more[s]) {
     const d = Mhypot((p.tee ? p.x : p.hx) - x, (p.tee ? p.z : p.hz) - z);
     if (d >= cut) continue;
     let i = Mmin(n, limit);
@@ -158,7 +161,7 @@ export function treeLampList(lamps, x, z, k, out, limit = 16) {
   for (let i = 0; i < n; i++) {
     const p = _tlP[i], t = Mmin(1, (cut - _tlD[i]) / soft), w = t * t * (3 - 2 * t) * k * (p.dim || 1);
     if (w <= 0) break;
-    out[i * 4] = p.tee ? p.x : p.hx; out[i * 4 + 1] = p.y + LED_Y; out[i * 4 + 2] = p.tee ? p.z : p.hz; out[i * 4 + 3] = w;
+    out[i * 4] = p.tee ? p.x : p.hx; out[i * 4 + 1] = p.y + (p.h ?? LED_Y); out[i * 4 + 2] = p.tee ? p.z : p.hz; out[i * 4 + 3] = w;
   }
   _tlP.length = 0;
   return n;
@@ -238,14 +241,17 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   const AL_MAX = 900, { poolGeo: alGeo, pools: alPools } = makePoolMesh(AL_MAX, poolMat, 'alley-light-pools');
   alPools.frustumCulled = true; scene.add(alPools); warmHidden(pools); warmHidden(alPools);
   let alItems = null;
+  const near = [[], []];
   const alleyRebuild = items => {
     alItems = items; let n = 0;
+    near[0] = []; tlV = NaN;
     for (const q of items || []) {
       if (n >= AL_MAX) break;
       if (((Math.sin(q.x * 12.9898 + q.z * 78.233) * 43758.5453) % 1 + 1) % 1 > 0.6) continue;
       const nx = Mcos(q.yaw), nz = -Msin(q.yaw), pm = tiltPool(q.x - nx * 1.6, q.z - nz * 1.6, q.yaw, 2, 0.27, 4.2, 6, POOL_EDGE, 0.35);
       if (!pm) continue;
       const e = pm.elements; e[4] *= .62; e[5] *= .62; e[6] *= .62;
+      near[0].push({ hx: e[12], hz: e[14], y: e[13], h: ALLEY_LAMP[0], dim: ALLEY_LAMP[1] });
       alPools.setMatrixAt(n++, pm);
     }
     alPools.count = n; alPools.instanceMatrix.needsUpdate = true; alPools.computeBoundingSphere();
@@ -318,7 +324,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
       lastCommit = commit; lastLit = zones?.litVersion; sinceRebuild = 0; radius = nextRadius; rebuild(p.x, p.z, typeof requestAnimationFrame === 'undefined' || bx === undefined);
     }
     stepTodGlow(uGlow, tod, dt);
-    { const g = uGlow.value * uGlow.value; if (tlV !== version || tlG !== g || tlX !== p.x || tlZ !== p.z) { tlV = version; tlG = g; tlX = p.x; tlZ = p.z; treeLampList(placedLamps, p.x, p.z, g * TREE_LAMP_K, treeLamps.value, isLowSpec() ? 8 : 16); } }
+    { const g = uGlow.value * uGlow.value; if (tlV !== version || tlG !== g || tlX !== p.x || tlZ !== p.z) { tlV = version; tlG = g; tlX = p.x; tlZ = p.z; treeLampList(placedLamps, p.x, p.z, g * TREE_LAMP_K, treeLamps.value, isLowSpec() ? 8 : 16, near); } }
     poles.visible = poles.count > 0;
     pools.visible = pools.count > 0 && uGlow.value > 0.01;
     const it = getPoles?.();
@@ -331,6 +337,8 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     get glow() { return uGlow.value; },
     get lamps() { return placedLamps; },
     get version() { return version; },
+    // Not a placement change: the version stays, only the lamp list is built again.
+    shelterLamps(list) { near[1] = list; tlV = NaN; },
     dispose() {
       if (disposed) return;
       disposed = true; job = null; scene.remove(poles, pools, alPools); alPools.dispose(); alGeo.dispose();

@@ -334,6 +334,24 @@ In Unreal Development sessions, `pc:link` and `pc:drive` prioritise streaming by
 - Each session owns temporary `Vista`, `District` and `Regions` folders. A complete higher tier replaces the earlier mesh. Never copy these caches across sessions. The game owns travel limits, collision, residents and life records. These meshes are visual only.
 - Run `npm run test:pc-scenery -- --country` for six sites and a transfer from Seoul to Jeju. This checks the data and C++ reader. Review interiors, flight, image quality and frame time separately in Unreal.
 
+<a id="resident-day-replay"></a>
+
+## 시민 하루 재생 / Resident day replay
+
+개발용 규칙 폴더에서도 서울과 지역 명부의 가상 시민을 조회할 수 있다. 한 권역에서 같은 시민을 선택해 현재 활동, 수면 여부, 에너지, 포만감, 사회적 욕구, 즐거움을 확인한다. 하루는 한국 시각 자정부터 30분 간격이다. 플레이어의 몸, 지갑, 이동과 근무 기록은 바뀌지 않는다.
+
+- `simulation` 폴더나 저장소 루트에서 Node 22로 아래 명령을 실행한다. 첫 결과의 `areas`에서 권역의 `key`와 `example.id`를 고른다. 두 번째 입력에 `id`를 생략하면 해당 권역의 첫 시민을 조회한다.
+- 이 명부는 게임이 만든 표본이다. 서울 인구 모형의 익명 표본, 사용자가 만든 인물, 인구 격자에서 복원하는 시민과 구분한다. 해당 자료나 실시간 상태를 오프라인 묶음에서 읽지 않는다.
+
+The offline developer bundle can replay the national cast from the same roster, dates and routines as the live session. With Node 22, run these commands from the repository root or the staged `simulation` directory. Pick an area key and its `example.id` from the first result. Omitting `id` selects the first character there. Each half hour from KST midnight shows activity, sleep, energy, satiety, social contact and enjoyment. These synthetic templates are separate from anonymous Seoul population samples, custom characters and census cells. The query leaves residents, wallets and progress untouched.
+
+```sh
+node tools/pc/world/roster.mjs < tools/pc/beon.json
+printf '%s\n' '{"schema":1,"world":"seoulworld-rpg","area":"seoul","utcMs":1797305400000}' | node tools/pc/world/roster.mjs --day
+```
+
+원본 및 가공 / Credits. KO-OP uses regional distributions and synthetic profiles derived from [NVIDIA Nemotron-Personas-Korea](https://huggingface.co/datasets/nvidia/Nemotron-Personas-Korea) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ## Commands
 
 Windows에서도 `npm run pc:sync`와 PC 검사를 그대로 실행한다. Python 실행 파일은 Windows에서 `python`, Linux와 macOS에서 `python3`으로 찾는다. 가상 환경이나 별도 설치본은 `PYTHON`에 실행 파일의 전체 경로를 지정한다. 공백이 있는 경로도 그대로 사용한다.

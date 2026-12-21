@@ -54,9 +54,34 @@ assert.match(src, /modeCommute\(planR0, n\.commute\)/);
 // 서울 시민(npc.js 처음 불러올 때)도 시민마다 수단을 정해 평일, 쉬는 날 일과에 씀
 { const npc = fs.readFileSync('public/npc/work-day.js', 'utf8');
   assert.match(fs.readFileSync('public/npc/npc.js', 'utf8'), /attachRoutine\(c,\s*rt\)/);
-  assert.match(fs.readFileSync('tools/pc/world/nation.mjs', 'utf8'), /attachRoutine\(n,\s*routines\)/);
+  const live=fs.readFileSync('tools/pc/world/nation.mjs','utf8');
+  assert.match(live,/import \{[^}]*seoulResident[^}]*\} from '\.\/roster\.mjs'/);
+  assert.match(live,/people\.citizens\.map\(seoulResident\)/);
+  assert.match(fs.readFileSync('tools/pc/world/roster.mjs','utf8'),/attachRoutine\(n,\s*routines\)/);
   assert.match(npc, /import \{ commuteMode, modeCommute \} from '\.\/commute-time\.js';/);
   assert.match(npc, /c\.commute = commuteMode\('서울', /);
   assert.match(npc, /c\.planW = c\.plan = modeCommute\(varyDay\(rt\.plans\?\.\[c\.uuid\], c\), c\.commute\)/);
   assert.match(npc, /c\.planR = modeCommute\(rt\.plansRest\?\.\[c\.uuid\], c\.commute\)/); }
+// Compare one of each mode through the real PC entry. The source
+// templates must survive unmodified for the next player or a reload.
+{
+  const { people, seoulResident } = await import('../tools/pc/world/roster.mjs');
+  const { attachRoutine } = await import('../public/npc/work-day.js');
+  const rt = JSON.parse(fs.readFileSync('public/data/npc/routines.json', 'utf8'));
+  const missing = new Set(['walk', 'car', 'transit']);
+  for (const template of people.citizens) {
+    const original = structuredClone(template);
+    const web = attachRoutine(structuredClone(template), rt);
+    if (!missing.has(web.commute) || !com(web.planW || []).length) continue;
+    const pc = seoulResident(template);
+    assert.equal(pc.commute, web.commute);
+    assert.deepEqual(pc.planW, web.planW);
+    assert.deepEqual(pc.planR, web.planR);
+    assert.equal(pc.plan, pc.planW);
+    assert.deepEqual(template, original);
+    missing.delete(web.commute);
+    if (!missing.size) break;
+  }
+  assert.deepEqual([...missing], []);
+}
 console.log('[PASS] commute-time');

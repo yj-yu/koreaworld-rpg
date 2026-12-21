@@ -163,6 +163,7 @@ function pose(b,a,inline,still){
   const drive=sin(a.stride)*pace,weight=-drive*.071;
   const hipX=weight-turn*.46,waist=.994-.087*pace-.038*drive*drive;
   const shoulderX=weight*1.19-turn,lean=pace*(.132+.034*cos(i)),neck=waist+.51;
+  b.part?.(i,'suit');
   link([hipX,waist-.037,0],[shoulderX,neck-.05,lean],.194,.136,fabric);
   link([hipX,waist+.018,.137],[shoulderX,neck-.061,lean+.118],.008,.008,trim);
   globe(hipX,waist-.024,0,.175,.118,.122,pants);
@@ -171,6 +172,7 @@ function pose(b,a,inline,still){
   link([shoulderX,neck-.06,lean],[shoulderX,neck+.085,lean+.028],.071,.076,skin);
   globe(shoulderX,neck-.027,lean+.002,.116,.054,.092,trim);
   const faceX=shoulderX,faceZ=lean+.034,head=neck+.132;
+  b.part?.(i,'head');
   globe(faceX,head,faceZ,.107,.137,.104,skin);
   globe(faceX,head+.051,faceZ-.035,.12,.131,.115,hair);
   globe(faceX,head-.001,faceZ+.102,.016,.024,.017,skin);
@@ -181,6 +183,7 @@ function pose(b,a,inline,still){
     globe(faceX,head-.053,faceZ-.109,.085,.136,.063,hair);
     globe(faceX,head-.162,faceZ-.17,.045,.093,.047,hair);
   }
+  b.part?.(i,'cap');
   if(inline){
     globe(faceX,head+.104,faceZ,.134,.109,.142,trim);
     globe(faceX,head+.082,faceZ,.135,.034,.146,ink);
@@ -194,6 +197,7 @@ function pose(b,a,inline,still){
   }
   b.contact(u,v,.29*h,.446*h,.029,yaw);
   for(const side of [-1,1]){
+    b.part?.(i,'face',side);
     globe(faceX+side*.041,head+.013,faceZ+.095,.013,.009,.009,black);
     globe(faceX+side*.11,head,faceZ-.014,.021,.033,.022,skin);
     const phase=side*drive,reach=max(0,phase),swing=cos(a.stride)*side*pace;
@@ -204,11 +208,13 @@ function pose(b,a,inline,still){
     const boot=.143+lift,r=side*(.056+.31*reach);
     const hip=[hipX+.098*side,waist-.034,0],ankle=[foot,boot+.035,z0];
     const joint=knee(hip,ankle);
+    b.part?.(i,'leg',side);
     link(hip,joint,.094,.093,pants);
     link(joint,ankle,.079,.083,pants);
     globe(...joint,.083,.08,.082,pants);
     if(inline)globe(joint[0],joint[1],joint[2]+.056,.084,.08,.045,ink);
     const shoe=inline||i%2?ink:snow;
+    b.part?.(i,'skate',side);
     box(foot,boot-.009,z0+.031,.126,.106,.259,shoe,r);
     globe(foot,boot+.025,z0,.077,.104,.109,shoe,r);
     globe(foot,boot+.076,z0,.086,.029,.108,inline?trim:sole,r);
@@ -229,6 +235,7 @@ function pose(b,a,inline,still){
     }
     b.contact(u+h*(foot*c+s*z0),v+h*(z0*c-foot*s),.085*h,.225*h,.033,yaw+r);
     const spread=i%3===2?.366:.152;
+    b.part?.(i,'arm',side);
     const shoulder=[shoulderX+.177*side,neck-.088,lean];
     const elbow=[shoulderX+side*(.243+spread*.43),neck-.31,lean-.052*pace+.131*phase];
     const hand=[shoulderX+side*(.28+spread*pace),neck-.518+spread*.27*pace+.055*phase,lean+.089+.259*phase];
@@ -240,11 +247,22 @@ function pose(b,a,inline,still){
   }
 }
 
+// Inspect the batch order and fittings without advancing the live course.
+const liftAboveCourse=.033;
+export function skateFittings(inline,visitor){
+  for(const rider of visitors(inline))pose(visitor,rider,inline,true);
+}
+
+export function skateDeck(inline){
+  const surface=(inline?park:ice).y;
+  return {surface,draw:surface+liftAboveCourse};
+}
+
 export function skaters({T,scene,site}){
   const inline=site.key==='skatePark',plan=inline?park:ice,group=new T.Group();
   const yaw=site.angle*PI/180,c=cos(yaw),s=sin(yaw);
   group.name=inline?'KP inline skaters':'KP ice skaters';
-  group.position.set(site.x,site.y+plan.y+.033,site.z);
+  group.position.set(site.x,site.y+plan.y+liftAboveCourse,site.z);
   group.rotation.y=-yaw;
   const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const riders=visitors(inline),b=batches(T,group,riders.length,inline?89:36);

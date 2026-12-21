@@ -67,6 +67,11 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-21: Thank you for keeping Samseong and Gwacheon routines intact while varying wake times by age and letting a day continue between the web and PC. The Unreal client now shares the game's character motion, clothing, weather and nighttime window lighting.
 - 2026-12-21: Thank you for keeping the trip home within the day after long shifts and measuring leisure and naps across a larger population.
 - 2026-12-21: Thank you for coordinating dinner at work and at home so residents on late shifts eat once.
+- 2026-12-21: Thank you for bringing the street activities, building finishes and time-of-day lighting from the web game to PC using the same source data.
+- 2026-12-21: Thank you for adding dinner at home to worker routines and days off.
+- 2026-12-21: Thank you for helping verify the walk to the platform, fare, train ride and arrival from City Hall to Seoul Station on PC.
+- 2026-12-21: Thank you for joining the white dividers at the Samgakji fork and keeping Gwanghwamun roads available with older cached modules.
+- 2026-12-21: Thank you for testing that closed platform doors keep passengers safe even while they continue walking.
 
 - Founding work before the ledger began: 989.3 points, the whole project as it stood then, spread over 7 founding days.
 - Main areas: `tests`, `scripts/north`, `public/data`, `scripts/blender`
@@ -97,6 +102,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-21: Thank you for reflecting local differences in single-person households and wages, modelling how older residents cover living costs and adding observations from seven weather stations.
 - 2026-12-21: Thank you for keeping pedestrians on the pavement between alleys and crossings near Seoul National University and at Gangnam corners.
 - 2026-12-21: Thank you for releasing detached resources during sustained flight and reusing matching index buffers to reduce temporary allocations.
+- 2026-12-21: Thank you for making the road and building audits wait for station canopies before checking the surrounding streets.
 
 - Main areas: `tests`, `research/nationsim`, `design-principle/changes`, `scripts`
 - Biggest pieces of work:
@@ -120,6 +126,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 ### [Parkprogrammer](https://github.com/Parkprogrammer)
 
+- 2026-12-21: Thank you for bringing the light of nearby street lamps and shelters to passing cars and people waiting for a bus.
 - 2026-12-21: Thank you for keeping window reflections steady as players walk and turn on city streets at night.
 - 2026-12-16: Thank you for tracking down the shader stall on first entry and keeping browser measurements complete during long flights.
 - 2026-12-20: Street trees now catch the light from nearby lamps at night, with fewer lights to process on low-end devices.
@@ -222,6 +229,11 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-21: 삼성역과 과천의 시민 일정을 지키면서 연령별 기상 시각을 다듬고, 웹과 PC에서 하루를 이어갈 수 있게 해 주셔서 고맙습니다. 언리얼에서도 게임 원본의 인물 동작과 옷, 날씨와 야간 창문 조명을 함께 쓰도록 연결했습니다.
 - 2026-12-21: 근무 시간이 긴 시민의 귀가 시간을 지키고, 큰 표본에서 여가와 낮잠을 함께 검증해 주셔서 감사합니다.
 - 2026-12-21: 늦게까지 일하는 시민도 저녁을 한 번만 먹도록 일터와 집의 식사 시간을 맞춰 주셔서 감사합니다.
+- 2026-12-21: PC에서도 웹과 같은 거리 활동, 건물 마감과 시간대별 조명을 볼 수 있도록 원본 자료를 함께 쓰게 해 주셔서 감사합니다.
+- 2026-12-21: 퇴근한 시민이 집에서 저녁을 먹고 쉬는 날에도 식사를 챙기도록 하루 일정을 다듬어 주셔서 감사합니다.
+- 2026-12-21: 시청역에서 서울역까지 직접 걸어 승차하고 요금과 도착 기록을 확인하는 PC 검사를 함께 다듬어 주셔서 감사합니다.
+- 2026-12-21: 삼각지 갈림길에서 끊긴 흰 차선을 잇고 예전 파일이 남아 있어도 광화문 도로를 불러올 수 있게 해 주셔서 감사합니다.
+- 2026-12-21: 열차가 오기 전 안전문 앞에서 계속 걸어도 승객이 선로로 넘어가지 않는지 확인해 주셔서 감사합니다.
 
 - 기록을 시작하기 전의 창업 작업: 989.3점. 그때까지 만든 프로젝트 전체를 창업 기간 7일에 나누어 계산했습니다.
 - 주로 한 곳: `tests`, `scripts/north`, `public/data`, `scripts/blender`
@@ -252,6 +264,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-21: 지역에 따라 다른 1인 가구 비율과 임금, 어르신의 생활비 출처를 반영하고 일곱 지역의 날씨 관측값을 보강해 주셔서 고맙습니다.
 - 2026-12-21: 서울대 주변 골목길과 강남 횡단보도 모서리에서 시민이 차도를 밟지 않고 보도로 이어 걸을 수 있게 해 주셔서 감사합니다.
 - 2026-12-21: 장거리 비행 중에도 화면에서 빠진 구역의 자원을 꾸준히 정리하고 같은 크기의 인덱스 버퍼를 재사용하도록 개선해 주셔서 고맙습니다.
+- 2026-12-21: 역사 지붕이 준비될 때까지 기다려 역 주변의 도로와 건물을 실제로 검사하게 해 주셔서 감사합니다.
 
 - 주로 한 곳: `tests`, `research/nationsim`, `design-principle/changes`, `scripts`
 - 가장 큰 작업:
@@ -275,6 +288,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 
 ### [Parkprogrammer](https://github.com/Parkprogrammer)
 
+- 2026-12-21: 밤길을 지나는 차와 정류장에서 기다리는 사람에게도 가까운 조명이 자연스럽게 비치도록 해 주셔서 감사합니다.
 - 2026-12-21: 밤길을 걷거나 시선을 돌릴 때 창문에 비친 불빛이 튀지 않고 자연스럽게 이어지도록 고쳐 주셔서 고맙습니다.
 - 2026-12-16: 첫 입장 때 셰이더가 화면을 멈추던 원인을 찾고 긴 비행 중에도 브라우저 측정 기록이 빠지지 않게 해 주셔서 감사합니다.
 - 2026-12-20: 밤길 가로등 아래 나무의 줄기와 잎에 빛이 닿도록 하고 저사양 기기에서도 조명 계산량을 제한했습니다.

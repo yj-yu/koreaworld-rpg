@@ -301,6 +301,26 @@ def check_vehicle(group, variant):
         ensure(len(wheels) >= 2 and all(row[1] for row in wheels.values()), "Missing rolling parts")
 
 
+def light_level(x):
+    return type(x) in (float, int) and 0 <= x <= 3.4028234663852886e38
+
+
+def check_light(record, site=False):
+    if site:
+        if "light" not in record:
+            return
+        light = record["light"]
+        ensure(isinstance(light, dict), "Missing landmark lighting")
+        values, power = light.get("ramp"), light.get("power", 1)
+    else:
+        if "lampTint" not in record and "lampPower" not in record:
+            return
+        values, power = record.get("lampTint"), record.get("lampPower")
+    ensure(isinstance(values, list) and len(values) == 3 and all(light_level(v) for v in values)
+           and light_level(power) and all(light_level(v * power) for v in values),
+           "Invalid landmark lighting")
+
+
 def check_pack(directory):
     data = json.loads((directory / "World.json").read_bytes())
     skips = (directory / "Skips.kws").read_bytes()
@@ -363,6 +383,7 @@ def check_pack(directory):
             check_vehicle(group, variant)
             check_flight(group, variant)
             for part in variant["parts"]:
+                check_light(part)
                 digest = part["hash"]
                 material = part["material"]
                 ensure(material in ("prop", "terrain", "road", "wall", "shop", "glass", "det", "water"), "Invalid surface")
@@ -395,6 +416,9 @@ def check_pack(directory):
                 paths.add(path)
                 triangles += ni // 3
     ensure({"centre", "context", data["light"], data["entrance"]}.issubset(ids), "Missing views")
+    for site in data.get("landmarks", []):
+        ensure(site["asset"] in ids, "Unresolved landmark model")
+        check_light(site, site=True)
     poses = layout["instances"] + layout["trees"]
     ensure(sorted(r["row"] for r in layout["instances"]) == list(range(len(layout["instances"]))), "Missing placement")
     for row in poses:

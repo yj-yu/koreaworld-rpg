@@ -22,12 +22,14 @@ import { traceSession } from '../source-trace.mjs';
 import { profile,attachDetail } from './detail.mjs';
 import { mindChannel } from './mind-channel.mjs';
 
-const { values: { pack, capture, source,trace,profile:quality } } = parseArgs({ options: {
+const { values: { pack, capture, source,trace,tour,atlas,profile:quality } } = parseArgs({ options: {
+  tour:{type:'boolean'}, atlas:{type:'boolean'},
   trace: { type:'boolean' },
   pack: { type: 'string' }, capture: { type: 'string' }, source: { type: 'boolean' },profile:{type:'string'}
 } });
 const budget=profile(quality??'shared');
 if (trace && !source) throw Error('Use --trace with --source');
+if ((tour || atlas) && !source) throw Error('Use --tour and --atlas with --source');
 if (source && pack) throw Error('Choose the current source or a game pack');
 const { url, close } = source ? await (await import('./source.mjs')).openSource() : await openGame(pack);
 let browser;
@@ -258,10 +260,12 @@ try {
         const layer=globalThis.__koopDetail,sim=globalThis.__seoulsim;
         const onBoard=[...layer.minds].filter(([id,m])=>sim?.minds?.get(id)===m);
         return {shown:layer.minds.size,shared:onBoard.length,
+          calendar:['dailyNeeds','sleepPeriod','planAt'].every(k=>typeof layer.calendar?.[k]==='function'),
           en:onBoard.every(([id,m])=>layer.recall(id,'What are you thinking?',true)===m.en),
           ko:onBoard.every(([id,m])=>layer.recall(id,'무슨 생각 해요?',false)?.includes(m.line))};
       });
       console.log('PC resident memory',budget.name,seen,minds.stats);
+      assert.ok(seen.calendar,'Expected the original resident calendar');
       assert.ok(seen.shown && seen.shared && seen.en && seen.ko);
     } finally {await minds.close();}
   }
@@ -410,34 +414,12 @@ try {
   }
   console.log('Nearby wardrobe and expression samples',walkers);
   if (source && budget.level) assert.ok(walkers.projected>0 && walkers.posture>0 && walkers.wardrobe>0);
-  const ride = await page.evaluate(async () => {
-    const g=window.__game;
-    const [cities,q]=await Promise.all([g.loadCities(),g.ensureQuests()]);
-    const { subway, st } = g;
-    const station = subway.stations.find(s => /서울역/.test(s.name));
-    const origin = st.pos.clone();
-    const stop = station && subway.rideTo(station);
-    // The city tick also stamps the railway station. Settle that real
-    // reward here, before checking the taxi, receipt and activation gift.
-    if(stop) {
-      const stamped=Boolean(cities.rail.saved['서울역']),before=q.stats().won;
-      cities.checkRail(st.pos.x,st.pos.z);
-      await g.ensureQuests();
-      const credit=stamped?0:cities.guideFacts().reward.rail[1];
-      if(!cities.rail.saved['서울역'] || q.stats().won-before!==credit)
-        throw Error('Rail stamp and wallet disagree at Seoul Station');
-      cities.checkRail(st.pos.x,st.pos.z);
-      await g.ensureQuests();
-      if(q.stats().won-before!==credit)throw Error('Repeated railway reward');
-    }
-    return stop && { name: stop.name, distance: origin.distanceTo(st.pos),
-      error: Math.hypot(stop.spawnX - st.pos.x, stop.spawnZ - st.pos.z) };
-  });
-  console.log('Metro', ride);
-  assert.ok(ride?.distance > 200 && ride.error < 60);
-  await probe?.end('metro');
   await checkServices(page,probe);
   if (source) await checkResidents(page,probe);
+  if (tour || atlas) {
+    const {checkTour}=await import('./check-tour.mjs');
+    await checkTour(page,probe,budget,atlas);
+  }
   await probe?.close();
   console.log({ errors, missed: [...missed].slice(0,20), external });
   assert.deepEqual(errors, []);
