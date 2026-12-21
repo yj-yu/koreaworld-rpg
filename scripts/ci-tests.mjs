@@ -156,6 +156,7 @@ const owners = [
   [/^(?:src\/avatar\/|public\/avatar)/, ['avatar-motion']],
   [/^(?:public\/traffic-ext\/autopilot|src\/traffic\/index)/, ['autopilot-drive']],
   [/^src\/traffic\//, ['traffic-smooth']],
+  [/^(?:public\/traffic-ext\/regional|src\/traffic\/index)\.js$/, ['bus-stops', 'namdaemun-links']],
   [/^(?:public\/data\/seoul-signals\.bin|data\/ngii\/seoul-crosswalks-|scripts\/(?:build-osm-signal-gaps|build-seoul-signals|lib\/seoul-signals)\.mjs)/, ['seoul-signal-sources', 'traffic-signals', 'namdaemun-links']],
   [/^(?:scripts\/bake-farm-vehicles|public\/(?:traffic-ext\/farm-vehicles|data\/farm\/))/, ['farm-vehicles']],
   [/^(?:scripts\/bake-mall-exits|public\/props-ext\/mall-exits)/, ['regional-daejeon-eunhaeng']],

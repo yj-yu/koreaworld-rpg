@@ -825,7 +825,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   }
   function frame(dt, E) {
     frameN++; EE = E; clk += dt;
-    if (!E.nets?.length) { stats.n = live; return; }
+    if (!E.nets?.length) { ob.length = 0; stats.n = live; return; }
     // a teleport (subway, warp, shot): drop the walkers left behind and fill the new place as at the start, in view too, fading in
     const jump = hypot(E.px - lastPx, E.pz - lastPz); lastPx = E.px; lastPz = E.pz;
     if (jump > 120) { for (let i = 0; i < N; i++) if (ch[i] && hypot(x[i] - E.px, z[i] - E.pz) > AMB.rOut) free(i); for (let b = 0; b < TN; b++) tFree(b); sinceCand = 1e9; freshT = 5; stats.jumps++; }
@@ -1022,7 +1022,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     board(i) { if (!ch[i]) return; stats.boarded++; free(i); }, st, x, y, z, yaw, ph, gait, fade, arch, seed, ch, d, lat, s, v, v0, mate, g3, hd,
     get live() { return live; }, get target() { return target; },
     tail: { TN, tc, tx, ty, tz, tyaw, tph, tarch, tseed, tfade, tlead, tAx, tAy, tAz, tVx, tVy, tVz, tt0, tEnd, pos: tPos, get clk() { return clk; }, get live() { return tLive; } },
-    clear() { for (let i = 0; i < N; i++) if (ch[i]) free(i); for (let b = 0; b < TN; b++) tFree(b); stats.spawned = 0; sinceCand = 1e9; },
+    clear() { ob.length = 0; for (let i = 0; i < N; i++) if (ch[i]) free(i); for (let b = 0; b < TN; b++) tFree(b); stats.spawned = 0; sinceCand = 1e9; },
     STATES: { FREE, WALK, WAIT, CROSS, STOP },
   };
 }
@@ -1111,7 +1111,7 @@ export function createAmbientCrowd(o) {
     const M = meshes[k]; tlooks[b] = look(M.id, sd, M.h); tpers[b] = crowdPerson(M.id, sd); tsty[b] = tpers[b] ? pickStyle(tpers[b], tctx) : 0;
     return k;
   };
-  const tctx = { tempC: undefined, hour: 12, rain: false, t: 0 };
+  const tctx = { tempC: undefined, hour: 12, rain: false, t: 0, umbrella: false };
   const E0 = { tlook: tLookAs, tkid: b => /child/.test(meshes[sim.tail.tarch[b]]?.id || ''),
     adopt: (i, b) => { looks[i] = tlooks[b]; pers[i] = tpers[b]; sty[i] = styN[i] = styP[i] = tsty[b]; styB[i] = 0; styT[i] = styClock + 1 + (i & 7) * .1; },
     toTail: (b, i) => { tlooks[b] = looks[i]; tpers[b] = pers[i]; tsty[b] = sty[i]; },
@@ -1148,6 +1148,8 @@ export function createAmbientCrowd(o) {
   }
   function frame(dt, E, camera) {
     if (!N || !camera) return; // 카메라 없이 도는 시험(perf-guard-regional)과 시작 전 프레임
+    if (!E.nets?.length) return hide();
+    obFrame++;
     const t0 = performance.now();
     // the tail costs little CPU to walk but its bodies are full meshes to draw: held by the frame interval (a GPU bound machine
     // draws fewer) and by the far crowd's own time (under about .8 ms with the full walkers)
@@ -1160,12 +1162,17 @@ export function createAmbientCrowd(o) {
     E.look = E0.look; E.lookAdult = E0.lookAdult; E.escort = E0.escort; E.kidAt = E0.kidAt; E.phase = E0.phase; E.pace = E0.pace; E.seen = seenAt;
     camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
     camX = camera.position.x; camZ = camera.position.z;
+    // The outer ring picks a style at spawn, inside sim.frame. Give both
+    // tiers the same clock and reset the previous walker's umbrella.
+    const gm = globalThis.__game, wx = gm?.weather;
+    tctx.hour = E.hour ?? gm?.hour ?? 12;
+    tctx.rain = E.rain ?? wx?.mode === 'rain';
+    tctx.tempC = wx?.liveData?.tempC;
+    tctx.t = styClock + dt;
+    tctx.umbrella = false;
     sim.frame(dt, E);
     syncHail();
-    // 걸음걸이 개성(walk-style.js): 보이는 사람만 1초 남짓마다 다시 고른다(휴대폰 꺼내기, 기온)
     styClock += dt;
-    const gm = globalThis.__game, wx = gm?.weather, sctx = { tempC: wx?.liveData?.tempC, hour: +gm?.hour || 12, rain: wx?.mode === 'rain', t: styClock };
-    Object.assign(tctx, sctx);
     for (const M of meshes) if (M) M.k = 0;
     const { x, y, z, yaw, ph, gait, fade, arch, ch, hd, seed, mate } = sim, rIn = AMB.rIn, band = AMB.band;
     // rain starting or stopping: people open (or fold) their umbrellas over the next minute or so, not all on the same frame
@@ -1199,7 +1206,7 @@ export function createAmbientCrowd(o) {
       const sd = seed[i], m2 = mate[i], fol = m2 >= 0 && m2 < i && mate[m2] === i, pair = m2 >= 0 && mate[m2] === i;
       const late = umbAge < 2 + ((sd >>> 17) % 64) * .9, holder = share > 0 && (umbOn ? !late : late) && (sd >>> 5) % 100 < share * 100 && !(fol && sim.shareUmb(m2));
       const fresh = styT[i] === 0;
-      if (styT[i] <= styClock && pers[i]) { styT[i] = styClock + 1 + (i & 7) * .06; sctx.umbrella = holder; styN[i] = pickStyle(pers[i], sctx); }
+      if (styT[i] <= styClock && pers[i]) { styT[i] = styClock + 1 + (i & 7) * .06; tctx.umbrella = holder; styN[i] = pickStyle(pers[i], tctx); }
       // 팔다리가 몸 옆을 지날 때만 바꿔 튀지 않게 (walk-style.js switchOk)
       if (styN[i] !== sty[i] && (fresh || switchOk(M.id, ph[i], gait[i] === 1))) { styP[i] = sty[i]; styB[i] = fresh ? 0 : 1; sty[i] = styN[i]; }
       if (styB[i] > 0) styB[i] = max(0, styB[i] - dt * 2.5); // 0.4초 섞기
@@ -1255,10 +1262,23 @@ export function createAmbientCrowd(o) {
     // hold the far crowd near .5 ms a frame: a slow machine draws fewer of them (never under 300), a fast one up to the cap
     capN = ms > .6 ? max(300, capN - 1) : ms < .45 ? min(N, capN + 1) : capN; E.capN = lowOn ? min(capN, AMB.lowN) : capN;
   }
-  function hide() { for (const M of meshes) if (M) M.m.visible = false; if (U) U.m.visible = false; }
-  function dispose() { for (const M of meshes) if (M) { scene.remove(M.m); M.m.geometry.dispose(); M.m.dispose?.(); } if (U) { scene.remove(U.m); U.m.geometry.dispose(); U.m.material.dispose(); U.m.dispose?.(); } amat.dispose(); sim.clear(); }
+  function hide() {
+    for (const M of meshes) if (M) M.m.visible = false;
+    if (U) { U.m.visible = false; U.n = 0; }
+    visible = sim.stats.tailSeen = 0;
+    obs.length = obList.length = sim.ob.length = 0;
+    for (const [i, h] of hp) {
+      if (h.ab) sim.board(i);
+      else { h.ab = 1; sim.door(i, null); }
+    }
+    hp.clear();
+  }
+  function dispose() { hide(); for (const M of meshes) if (M) { scene.remove(M.m); M.m.geometry.dispose(); M.m.dispose?.(); } if (U) { scene.remove(U.m); U.m.geometry.dispose(); U.m.material.dispose(); U.m.dispose?.(); } amat.dispose(); sim.clear(); }
   // objects for the traffic obstacle grid (people on the carriageway)
-  const obs = Array.from({ length: 64 }, () => ({ x: 0, y: 0, z: 0, ab: 0, amb: 1 })), obList = [];
+  // Traffic stores the previous position on the object. A list index can
+  // switch to a different pedestrian hundreds of metres away in one tick.
+  const obs = [], obList = [];
+  let obFrame = 0;
   // Hailers stand in the traffic's people grid as crowd citizens (isCrowd), so a passing taxi pulls over for them with the same rule as
   // for the near citizens (src/traffic hail): it sets st (the door point beside it) and, once they are there, ab (aboard).
   const hp = new Map();
@@ -1274,8 +1294,25 @@ export function createAmbientCrowd(o) {
   }
   return {
     sim, frame, hide, dispose,
+    // Some northern plazas supply their own paths without a road tile.
+    prepareNets(nets, north, x, z) {
+      north?.addPromenades?.(nets, x, z);
+      if (nets.length) return true;
+      hide();
+      return false;
+    },
     get ob() {
-      obList.length = 0; for (let k = 0; k < sim.ob.length && k < 48; k++) { const i = sim.ob[k], b = obs[k]; b.x = sim.x[i]; b.y = sim.y[i]; b.z = sim.z[i]; obList.push(b); }
+      obList.length = 0;
+      for (let k = 0; k < sim.ob.length && k < 48; k++) {
+        const i = sim.ob[k];
+        let b = obs[i];
+        if (!b || b.seed !== sim.seed[i] || b.frame < obFrame - 1) {
+          b = obs[i] = { seed: sim.seed[i], ab: 0, amb: 1 };
+        }
+        b.frame = obFrame;
+        b.x = sim.x[i]; b.y = sim.y[i]; b.z = sim.z[i];
+        obList.push(b);
+      }
       for (const [i, h] of hp) obList.push(h);
       return obList;
     },

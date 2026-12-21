@@ -827,8 +827,13 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   let realBusStops = 0;
   const readyBusStops = rxM
     .then(async m => {
+      if (disposed) return 0;
       const p = await m.loadTransitPoints(assetUrl('data/seoul-transit-points.bin'));
-      return disposed ? 0 : (realBusStops = m.fuseBusStops(graph, p, m.TRANSIT_KIND.BUS));
+      if (disposed) return 0;
+      const n = m.fuseBusStopsAsync
+        ? await m.fuseBusStopsAsync(graph, p, m.TRANSIT_KIND.BUS, () => disposed)
+        : m.fuseBusStops(graph, p, m.TRANSIT_KIND.BUS);
+      return (realBusStops = n);
     })
     .catch(() => 0);
 
@@ -2691,7 +2696,12 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         // tangent from the graph node. Use the sampled lane tangent.
         const ax = _lp[6], az = _lp[7], tx = bend || e.fitted ? _lp[2] : e.dx1, tz = bend || e.fitted ? _lp[3] : e.dz1;
         if (near && (deck || n.afterFit)) curbOf(n);
-        laneP(ag, n, R, pickLane(ag, n, 1));
+        // A short restored link limits the run-in. Where the kerb lane
+        // ends, give the bus a body length on the far side for the tail
+        // to clear, keeping the next junction's half of the road free.
+        const exit = join && !deck && dot >= .97 && ag.isBus && R < ag.len && e.fitted && ag.lane >= laneCount(n)
+          ? Mmax(R, Mmin(ag.len, n.L * .45)) : R;
+        laneP(ag, n, exit, pickLane(ag, n, 1));
         const qx = _lp[6], qz = _lp[7], dx = bend || n.fitted ? _lp[2] : n.dx0, dz = bend || n.fitted ? _lp[3] : n.dz0, det = tx * dz - tz * dx;
         // 두 접선의 교점이 나갈 점보다 앞에 있으면(나갈 점에 뒤로 들어가는 곡선) 교점 대신 두 점의 가운데를 쓴다:
         // 곡선 끝에서 차가 뒤를 보다가 한 프레임에 170도 돌아섰다.
@@ -2718,13 +2728,15 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         }
         // 곡선의 가장 굽은 곳에서 횡가속 3.5 m/s²를 넘지 않는 속도(추정, 도심 교차로 회전에서 운전자가 받아들이는 횡가속 3~4 m/s², 아무리 급해도 시속 14 km까지는 낸다)를 재어 간선에 남긴다.
         // 다음 차부터는 곡선 앞에서 미리 줄인다(위 rem < 60). 예전에는 각도만 보아 반경 10 m 남짓한 연결로를 시속 50 km로 돌았다.
+        if (exit > R) ag.cv[13] = exit; // otherwise both sides use cv[6]
         if (!deck) { const c = ag.cv, k = cvBend(c); ag.cv[12] = k > 0 ? Mmax(4, Msqrt(3.5 / k)) : 99; (e.cvc ||= new Map()).set(n.id * 8 + ag.lane, [ag.cv[12], R]); }
       }
     }
     const cv = ag.cv;
     if (cv) {
-      const t = cv[7] ? (cv[6] + m[0]) / (2 * cv[6]) : (m[0] - e.L + cv[6]) / (2 * cv[6]);
-      if (t < 0 || t >= 1 || cv[7] && m[0] > cv[6]) ag.cv = null;
+      const exit = cv[13] || cv[6], span = cv[6] + exit;
+      const t = (cv[7] ? cv[6] + m[0] : m[0] - e.L + cv[6]) / span;
+      if (t < 0 || t >= 1 || cv[7] && m[0] > exit) ag.cv = null;
       else {
         const k = 1 - t;
         let gx = k * (cv[2] - cv[0]) + t * (cv[4] - cv[2]), gz = k * (cv[3] - cv[1]) + t * (cv[5] - cv[3]);
@@ -2740,13 +2752,13 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         tx = gx / gl; tz = gz / gl;
         // A bus may enter its stop approach during this curve. Start its
         // sideways movement from the lane where the curve actually ends.
-        ag.lo = cv[7] && e.fitted ? laneOffset(e, ag.lane, ag.wid, cv[6]) : lt; ag.lv = 0;
+        ag.lo = cv[7] && e.fitted ? laneOffset(e, ag.lane, ag.wid, exit) : lt; ag.lv = 0;
         // 급회전 도중 출구 청크가 로드되면 처음 잡은 차로 끝과 실제 연석이
         // 달라질 수 있다. 출구 쪽 절반에서 위치와 접선을 함께 보간한다.
         if (cv[7]) { /* 짧은 곡선도 맞춘다: 출구 차로 폭이 변하는 곳에서 곡선 끝에 0.4 m 옆으로 튀었다(홍대입구) */
-          laneP(ag, e, cv[6], ag.lane);
-          const dx = _lp[6] - cv[4], dz = _lp[7] - cv[5], u = 2 * t - 1;
-          const f = u * u * (3 - 2 * u), df = 6 * u * (1 - u);
+          laneP(ag, e, exit, ag.lane);
+          const dx = _lp[6] - cv[4], dz = _lp[7] - cv[5], u = m[0] / exit;
+          const f = u * u * (3 - 2 * u), df = 3 * u * (1 - u) * span / exit;
           x += dx * f; z += dz * f;
           const vx = gx + df * dx, vz = gz + df * dz, len = Mhypot(vx, vz) || 1;
           tx = vx / len; tz = vz / len;

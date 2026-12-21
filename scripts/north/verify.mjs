@@ -87,7 +87,7 @@ assert.equal(all.size,0);
 console.log(active.size,'verified pages');
 if (compareTiles) console.log({ checkedBytes, previousBytes, publishedBytes });
 const avenue=['ryomyong','ryomyong70','ryomyong55','ryomyong50','ryomyong40','ryomyong35'];
-const central=new Set(['unha','study','arch','station','juche','rungrado','ryugyong','theatre','park','island','koryo','yanggakdo','science','atom',...avenue]);
+const central=new Set(['tv','unha','study','arch','station','juche','rungrado','ryugyong','theatre','park','island','koryo','yanggakdo','science','atom',...avenue]);
 const movingParts=new Map();
 const crowns=new Map();
 const grassRanges=new Map();
@@ -248,6 +248,24 @@ for (const [key,wanted] of streams) {
         assert.ok(pts.length===8 && low===null);
         return [h-Math.max(0,delta),delta,...pts];
       }));
+    }
+    if(entry.key==='tv'){
+      assert.ok(entry.nearShine && entry.farShine && extra);
+      assert.ok(entry.far[1]<=1000*3 && entry.near[1]<=28000*3);
+      for(const level of ['near','far']){
+        const [offset,count]=entry[level],mesh=level==='near'?extra:models.subarray(start);
+        const radii=new Map();
+        let top=0;
+        for(let i=offset;i<offset+count*13;i+=13){
+          const h=mesh.readInt16LE(i+2)/50;
+          const r=Math.hypot(mesh.readInt16LE(i),mesh.readInt16LE(i+4))/50;
+          radii.set(h,Math.max(radii.get(h)||0,r));
+          top=Math.max(h,top);
+        }
+        assert.equal(top,150);
+        assert.ok(radii.get(99.54)>8.9 && radii.get(105.6)<7.76);
+        for(const d of [34.5,65,67.5,85])assert.ok(radii.get(d+.9)>3.8);
+      }
     }
     if(entry.key==='pyongyangMaternity'){
       assert.ok(entry.far[1]<=3000 && entry.detail.count<=81000);
@@ -1231,6 +1249,19 @@ for(const p of Object.values(sites).filter(s=>!s.pack)){
     }
     await crossSite(p,nearby,[[24,-20,0],[24,0,0],[29,0,0]]);
     await crossSite(p,nearby,[[24,20,0],[24,0,0],[22.53,0,0]]);
+  }
+  if(p.key==='tv'){
+    await crossSite(p,nearby,[[0,17,0],[0,11,0],[0,9.9,.107],[0,7.47,.554]]);
+    const at=(r,t)=>{
+      const [u,v]=world(p,r*Math.cos(t),r*Math.sin(t));
+      return {x:u,z:v};
+    };
+    for(let j=0;j<96;j++){
+      const t=j*Math.PI/48,a=at(5.31,t);
+      assert.ok(Math.abs(nearby.roofAt(a.x,a.z,p.y+107)-p.y-106)<.01,'Missing TV tower landing');
+      assert.ok(!nearby.push(a,.35,p.y+106.5),'Blocked observation roof');
+      assert.ok(nearby.push(at(7.12,t),.35,p.y+106.5),'Gap in the observation rail');
+    }
   }
   if(central.has(p.key)) {
     await checkSurface(p);

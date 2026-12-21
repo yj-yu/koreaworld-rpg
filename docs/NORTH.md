@@ -146,6 +146,12 @@ The [forecourt photographs](NORTH_PHOTOS.md#hamhung-forecourt) informed the scen
 
 Search for `Changjon Street` in Pyongyang to look up from the junction at the Mansudae Apartments. The two 45-storey towers light up below their round crowns at night. Seven buildings step down to the west. A third view takes in the blue stairwells opposite the People's Theatre. A restaurant sign and three bays follow the street curve at block 5. The map identifies the use and building. The floor, lettering and door position are estimates. The models cover the exteriors of all 17 buildings. [Photos and estimates](NORTH_PHOTOS.md#changjon)
 
+### 평양텔레비죤탑 / Pyongyang TV Tower
+
+평양에서 `평양텔레비죤탑`을 검색하면 개선청년공원 쪽에서 모란봉의 탑이 보인다. 탑 바로 아래에서는 두 줄의 둥근 창과 탑신을 감싼 네 발판을 찾아보자. 비행 모드에서 전망대 옆을 돌면 휘어진 유리 위로 빛이 움직인다. [개수 전후 사진과 추정 범위](NORTH_PHOTOS.md#moran-tv)를 따로 기록했다.
+
+Search for `Pyongyang TV Tower` in Pyongyang to look up towards Moran Hill from Kaeson Youth Park. At the base, look for two rows of round windows and four narrow platforms up the shaft. In flight, circle the curved observation deck to see the highlights shift across its panes. See the [reference views and estimates](NORTH_PHOTOS.md#moran-tv).
+
 ### 청춘거리의 두 경기장과 체육기자재공장 / Two sports halls and an equipment factory
 
 평양에서 `청춘거리 핸드볼 경기장`을 찾아 양쪽 계단에 올라가 보자. 옆벽의 둥근 장식은 길 가장자리에서 잘 보인다. `롱구경기관`은 꽃밭 사이로 정문에 닿는다. `평양체육기자재공장`에서는 정문 오른쪽 손수레에서 축구공과 농구공을 찾고 두 건물 사이를 걸어 들어갈 수 있다. [거리 사진과 지도](NORTH_PHOTOS.md#chongchun-courts)에 근거한 외관이며 손수레는 게임용 소품이다.

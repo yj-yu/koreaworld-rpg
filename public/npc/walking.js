@@ -142,6 +142,7 @@ export function pedestrianFlow(canStep) {
     } else if (!turn) me.avQ = null;
     let side = 0;
     if (!stopped || !me.headingX && !me.headingZ) me.passX = null;
+    const minTurn = .12;
     if (turn) {
       // 보도 끝에 멈춰 있는 사람은 바로 옆 한 걸음이 열려 있어도 지나갈 폭이
       // 부족할 수 있다. 아직 거리가 있을 때 그 사람 옆의 통과 공간을 확인한다.
@@ -159,7 +160,7 @@ export function pedestrianFlow(canStep) {
       }
       // 보도 가장자리에서는 옆걸음을 줄인다. 이미 비켜선 사람 쪽으로 방향을 뒤집지 않는다.
       const look = max(.15, speed * dt), forward = max(.25, brake);
-      for (let s = turn; abs(s) > .12; s *= .5) {
+      for (let s = turn; abs(s) > minTurn; s *= .5) {
         const d = look / sqrt(forward * forward + s * s);
         const x = me.x + fx * forward * d, z = me.z + fz * forward * d;
         if (canStep(x - fz * s * d, z + fx * s * d, a)) { side = s; break; }
@@ -177,7 +178,10 @@ export function pedestrianFlow(canStep) {
     }
     // Yield a little shoulder room to a friend, only on free pavement.
     // Avoidance always takes priority and can still make this walker stop.
-    if (!turn && shoulder && canStep(me.x + (fx - fz*shoulder)*.4, me.z + (fz + fx*shoulder)*.4, a))
+    // Below the steering cutoff a neighbour can suggest the same sidestep
+    // without actually moving us. Don't let that close the player's lane.
+    const sameSide = turn*shoulder > 0 && abs(turn) <= minTurn && brake === 1 && a.afterMeet?.room*shoulder > 0;
+    if (shoulder && (!turn || sameSide) && canStep(me.x + (fx - fz*shoulder)*.4, me.z + (fz + fx*shoulder)*.4, a))
       side = shoulder;
     // 나란히 설 수도 없는 좁은 길에서 서로 마주 보고 멈췄을 때만 한 사람이 돌아선다.
     me.blocked = !side && facing && brake < .08 ? (me.blocked || 0) + dt : 0;
@@ -327,6 +331,29 @@ function canPair(a,p,now) {
   if (!a?._walk || !a.npc?.uuid || !(a.npc.age >= 19) || !sameLevel(a,p) || !canStop(a)) return false;
   return !(a.sit || a.st || a._escort || a.cmp || a._cp || a._rd || a.hl || a.wv > 0 ||
     a.grT > 0 || a.talkT > 0 || a.specT > 0 || a.bkT > now - 7 || a.activity === 'dog_walk');
+}
+
+// A friend can be walking with the player before the four shared metres
+// are complete. A random stop to text or rest would cancel the walk.
+function sharingWalk(a, partner, now) {
+  return a.afterMeet || a.strollUntil > now || partner === a;
+}
+
+export function canPauseAlone(a, partner, now) {
+  return !a.cmp && !a.sit && !a.st && !a.strl && !(a.wt > 0) && canStop(a) &&
+    !sharingWalk(a, partner, now);
+}
+
+// Optional stops at a path vertex are separate from signals and scheduled arrivals.
+// Keep the original roll for the direction and duration of a stop.
+export function pauseAtWaypoint(a, partner, now, chance, scale, random = Math.random) {
+  if (sharingWalk(a, partner, now)) return;
+  const r = random();
+  if (chance && r < chance[1] * scale) {
+    a.wt = chance[2] + random() * (chance[3] - chance[2]);
+    a.ph = a.wt >= 5.3 && r < chance[1] * .25;
+    return r;
+  }
 }
 
 // A real conversation can lead directly to a walk, even without earlier rain.

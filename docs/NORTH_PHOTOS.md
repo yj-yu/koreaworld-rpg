@@ -429,3 +429,16 @@ OpenStreetMap supplies the outlines, court and approaches. The handball hall use
 The factory keeps the yard and passage beside the long wing open. Its entrance borrows the orange tiles, white canopy, stone marker and young pines from the street view. Both signs use the mapped name in place of a transcription. The ball trolley is an invented prop. All four 2019 photos are by Jan Engelhardt (CC BY-SA 4.0). The game uses original geometry and procedural materials.
 
 Sentinel-2 L2A 51SYD scenes from 21 September 2025 and 14 May 2026 informed the terracotta, cream and teal roof colours. The 20 m scene classes and 10 m colour pixels do not resolve the facade details. Heights, roof profiles, rear walls, workshop details, planting layout, risers, lights and walking routes are estimates.
+
+<a id="moran-tv"></a>
+### 평양텔레비죤탑 / Pyongyang TV Tower
+
+- [모란봉공원](https://www.openstreetmap.org/relation/5504672) 안 [탑의 위치와 밑면](https://www.openstreetmap.org/way/177317402)은 기존 북한 지도와 같다. OSM의 [받침](https://www.openstreetmap.org/way/1072728457)과 [기둥](https://www.openstreetmap.org/way/1072728456)을 기준으로 네 발판의 아랫면을 [34.5 m](https://www.openstreetmap.org/way/1072728454), [65 m](https://www.openstreetmap.org/way/1072728453), [67.5 m](https://www.openstreetmap.org/way/1072728452), [85 m](https://www.openstreetmap.org/way/1072728451)에 두었다. [꼭대기](https://www.openstreetmap.org/way/1072728455)는 밑면에서 150 m다.
+- [2012년 전경](https://commons.wikimedia.org/?curid=21204489)과 [같은 날의 측면](https://commons.wikimedia.org/?curid=21204494), [2014년 근접 사진](https://commons.wikimedia.org/?curid=32363995)에는 각진 창틀과 돌출된 층이 보인다. 2025년 1월 17일에 방송된 [전망대 외관](https://www.nknews.org/2025/01/north-korea-unveils-pyongyang-tv-towers-new-look-after-five-year-renovation/)을 기준으로 층 사이를 곡면 유리로 감쌌다. [기존 도형](https://www.openstreetmap.org/way/1072728461)의 반지름을 그대로 쓸 수 없어 아래 발판과 비교해 가운데가 더 불룩한 형태로 추정했다.
+- [탑신을 올려다본 사진](https://commons.wikimedia.org/?curid=149008086)과 [개수 전 구조 설명](https://de.wikipedia.org/wiki/Fernsehturm_Pj%C3%B6ngjang)을 참고했다. 아래 두 줄 창의 위치와 개수, 입구 방향, 계단과 포장면, 전망대의 윤곽과 유리색, 난간, 조명, 보행 동선은 추정이다. 2019년 이후 바뀐 하부의 정확한 모습은 확인하지 못했다. 공원 쪽 보행로는 [기존 길](https://www.openstreetmap.org/way/1174304102)을 따라 이어진다. 야간 불빛과 옥상 착지는 게임 연출이며 실제 개방 여부와 무관하다.
+
+The original map locates the tower in Moranbong Park. OpenStreetMap parts place the four platforms at 34.5, 65, 67.5 and 85 m above the base and the tip at 150 m. The footway near the starting view continues the path past Kaeson Youth Park.
+
+The photographs by Nicor (2012) and Bjørn Christian Tørrissen (2014), all CC BY-SA 3.0, show the earlier stepped observation drum. The public KCTV still from 17 January 2025 reproduced in the linked NK News report shows the rounded glass envelope after renovation. The widest section is an estimate relative to the platform below it. The game uses original geometry and generated materials.
+
+The view up the shaft by Mlohnen (2006, CC BY-SA 4.0) and the German description of the older tower inform the lower levels. The present foot after renovations could not be verified. Porthole count and spacing, entry orientation, steps, paving, glazing profile and colour, railings, lighting and pedestrian routes are estimates. The roof landing and lit panes are game details and imply no public access.

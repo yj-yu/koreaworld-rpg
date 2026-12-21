@@ -47,8 +47,9 @@ const traffic = createTrafficManager({scene:new Scene(), manifest, heightAt, cov
   busLines:WORLD_STATIC.busLines,isLowSpec:()=>true});
 await Promise.all([traffic.readySignals, traffic.readyBusStops]);
 const G = traffic.graph;
-traffic.onTeleport(st.pos);
-await new Promise(setImmediate);
+// Prime the module, leaving the first tile binding pending until
+// after the synchronous run. Both arrival orders occur in the game.
+await import('../public/traffic-ext/hd-traffic.js');
 
 // Use the game's direction matcher for turn bans and the signed lane table.
 const controls = createStreetTraffic();
@@ -61,7 +62,6 @@ try {
 } finally {
   delete globalThis.window;
   delete globalThis.document;
-  globalThis.fetch = saved;
 }
 
 const edge = id => {
@@ -128,81 +128,97 @@ function tick(a) {
   assert.ok(a.active && !a.respawn && a.spawnN===born,'Vehicle replaced');
   return Math.hypot(a.motion[4]-x,a.motion[6]-z);
 }
-let samples=0, maxStep=0;
-for (const [x,z,time,back,route] of [
-  [350,398,0,35,[754,-5,-8]],
-  [399,206,47,28,[755,-6,742,-7,744]],
-  [32,565,14,100,[-8,-9,698,-11,-12,-13,602]],
-  [-136,635,0,30,[595,-15,563,-16,-17,685,684]],
-  [304,481,3,54,[-10,708,756,755]],
-]) {
-  reset(x,z,time);
-  const start=edge(route[0]);
-  const bus=place('blueBus',start.ri,start.L-back,3,Math.min(4.2,start.w*.5-1.6));
-  assert.ok(bus.len>=10 && bus.wid>=2.4);
-  let pos=0, served=false;
-  const m=bus.motion;
-  for (let i=0; i<90*30; i++) {
-    const step=tick(bus);
-    if (bus.edge.ri!==route[pos]) pos++;
-    assert.equal(bus.edge.ri,route[pos],'Bus exit from '+route[pos-1]);
-    if (bus.edge===bank && m[2]>0 && Math.abs(m[0]-bank.stopS)<2) served=true;
-    if (i>5) maxStep=Math.max(maxStep,step);
-    // Same footprint as traffic-drive. Test actual road triangles. At two
-    // alley mouths a flush overlay also occupies the road surface.
-    for (const u of [-.45,.45]) for (const v of [-.5,.5]) {
-      const x=m[4]+m[7]*bus.len*u+m[8]*bus.wid*v, z=m[6]+m[8]*bus.len*u-m[7]*bus.wid*v;
-      assert.ok(coll.inTrafficLane(x,z,coll.roadAt(x,z)), 'Bus off road '+[bus.edge.ri,x,z]);
-      samples++;
+function drive(hd) {
+  assert.equal(!!edge(-7).hd?.ln,hd);
+  if (hd) {
+    assert.equal(edge(-7).hd.ln.n,4);
+    assert.equal(edge(744).hd.ln.n,3);
+  }
+  let samples=0, maxStep=0;
+  for (const [x,z,time,back,route] of [
+    [350,398,0,35,[754,-5,-8]],
+    [399,206,47,28,[755,-6,742,-7,744]],
+    [32,565,14,100,[-8,-9,698,-11,-12,-13,602]],
+    [-136,635,0,30,[595,-15,563,-16,-17,685,684]],
+    [304,481,3,54,[-10,708,756,755]],
+  ]) {
+    reset(x,z,time);
+    const start=edge(route[0]);
+    const bus=place('blueBus',start.ri,start.L-back,3,Math.min(4.2,start.w*.5-1.6));
+    assert.ok(bus.len>=10 && bus.wid>=2.4);
+    let pos=0, served=false;
+    const m=bus.motion;
+    for (let i=0; i<90*30; i++) {
+      const step=tick(bus);
+      if (bus.edge.ri!==route[pos]) pos++;
+      assert.equal(bus.edge.ri,route[pos],'Bus exit from '+route[pos-1]);
+      if (bus.edge===bank && m[2]>0 && Math.abs(m[0]-bank.stopS)<2) served=true;
+      if (i>5) maxStep=Math.max(maxStep,step);
+      // Same footprint as traffic-drive. Test actual road triangles. At two
+      // alley mouths a flush overlay also occupies the road surface.
+      for (const u of [-.45,.45]) for (const v of [-.5,.5]) {
+        const x=m[4]+m[7]*bus.len*u+m[8]*bus.wid*v, z=m[6]+m[8]*bus.len*u-m[7]*bus.wid*v;
+        assert.ok(coll.inTrafficLane(x,z,coll.roadAt(x,z)), 'Bus off road '+[bus.edge.ri,x,z]);
+        samples++;
+      }
+      if (pos===route.length-1 && m[0]>17) break;
     }
-    if (pos===route.length-1 && m[0]>17) break;
+    assert.ok(pos===route.length-1 && m[0]>17,'Stalled bus from '+route[0]);
+    if (route.includes(bank.ri)) assert.ok(served,'Missed real bus stop');
   }
-  assert.ok(pos===route.length-1 && m[0]>17,'Stalled bus from '+route[0]);
-  if (route.includes(bank.ri)) assert.ok(served,'Missed real bus stop');
-}
-assert.ok(maxStep<.85,'Discontinuous bus motion '+maxStep);
+  assert.ok(maxStep<.85,'Discontinuous bus motion '+maxStep);
 
-// The straight-through approach must wait while pedestrians cross and
-// resume on green. Measure the bumper, before the centre exits the junction.
-assert.equal(bank.ea,1);
-const t0=43-lamp[4];
-reset(286,452,t0);
-assert.ok(traffic.pedGo(lamp[0],lamp[1],lamp[2],lamp[3],0,1));
-const car=place('sedan',bank.ri,bank.L-44,1,.7);
-let stopped=0,passed=false;
-for (let i=1; i<=27*30 && car.edge===bank; i++) {
-  tick(car);
-  const red=signalPhaseState(lamp,t0+i/30,bank.ea).veh===1;
-  const distance=bank.L-car.motion[0]-car.len*.5-bank.sr;
-  if (red) {
-    assert.ok(distance>=0 && car.edge===bank);
-    if (distance<2 && car.motion[1]<.1) stopped++;
-  } else if (distance<0) {
-    assert.ok(!traffic.pedGo(lamp[0],lamp[1],lamp[2],lamp[3]));
-    passed=true;
+  // The straight-through approach must wait while pedestrians cross and
+  // resume on green. Measure the bumper, before the centre exits the junction.
+  assert.equal(bank.ea,1);
+  const t0=43-lamp[4];
+  reset(286,452,t0);
+  assert.ok(traffic.pedGo(lamp[0],lamp[1],lamp[2],lamp[3],0,1));
+  const car=place('sedan',bank.ri,bank.L-44,1,.7);
+  let stopped=0,passed=false;
+  for (let i=1; i<=27*30 && car.edge===bank; i++) {
+    tick(car);
+    const red=signalPhaseState(lamp,t0+i/30,bank.ea).veh===1;
+    const distance=bank.L-car.motion[0]-car.len*.5-bank.sr;
+    if (red) {
+      assert.ok(distance>=0 && car.edge===bank);
+      if (distance<2 && car.motion[1]<.1) stopped++;
+    } else if (distance<0) {
+      assert.ok(!traffic.pedGo(lamp[0],lamp[1],lamp[2],lamp[3]));
+      passed=true;
+    }
   }
-}
-assert.ok(stopped>5*30 && passed && car.edge===edge(-8),'Light did not control crossing');
+  assert.ok(stopped>5*30 && passed && car.edge===edge(-8),'Light did not control crossing');
 
-function gap(a,b) {
-  const m=a.motion,n=b.motion,x=m[7],z=m[8],u=n[7],v=n[8],dx=n[4]-m[4],dz=n[6]-m[6];
-  const dot=Math.abs(x*u+z*v),cross=Math.abs(x*v-z*u);
-  return Math.max(
-    Math.abs(dx*x+dz*z)-(a.len+b.len*dot+b.wid*cross)/2,
-    Math.abs(dx*z-dz*x)-(a.wid+b.wid*dot+b.len*cross)/2,
-    Math.abs(dx*u+dz*v)-(b.len+a.len*dot+a.wid*cross)/2,
-    Math.abs(dx*v-dz*u)-(b.wid+a.wid*dot+a.len*cross)/2);
-}
-for (const opposing of [false,true]) {
-  reset(324,362,0);
-  const follow=opposing ? place('sedan',-5,23,0,-2.8) : place('sedan',754,edge(754).L-29,0,-3.9);
-  const suv=opposing ? place('suv',756,147,0,-3,60) : place('suv',-5,5.5,0,-2.8,60);
-  for (let i=0;i<240;i++) {
-    tick(follow);
-    assert.ok(suv.active && suv.motion[2]>0 && gap(follow,suv)>0,'Vehicle overlap');
+  function gap(a,b) {
+    const m=a.motion,n=b.motion,x=m[7],z=m[8],u=n[7],v=n[8],dx=n[4]-m[4],dz=n[6]-m[6];
+    const dot=Math.abs(x*u+z*v),cross=Math.abs(x*v-z*u);
+    return Math.max(
+      Math.abs(dx*x+dz*z)-(a.len+b.len*dot+b.wid*cross)/2,
+      Math.abs(dx*z-dz*x)-(a.wid+b.wid*dot+b.len*cross)/2,
+      Math.abs(dx*u+dz*v)-(b.len+a.len*dot+a.wid*cross)/2,
+      Math.abs(dx*v-dz*u)-(b.wid+a.wid*dot+a.len*cross)/2);
   }
-  if (opposing) assert.ok(follow.edge===bank && follow.motion[0]>80,'False opposing blockage');
-  else assert.ok(follow.edge===edge(754) && follow.motion[1]<.1 && gap(follow,suv)<6,'Queue not respected');
+  for (const opposing of [false,true]) {
+    reset(324,362,0);
+    const follow=opposing ? place('sedan',-5,23,0,-2.8) : place('sedan',754,edge(754).L-29,0,-3.9);
+    const suv=opposing ? place('suv',756,147,0,-3,60) : place('suv',-5,5.5,0,-2.8,60);
+    for (let i=0;i<240;i++) {
+      tick(follow);
+      assert.ok(suv.active && suv.motion[2]>0 && gap(follow,suv)>0,'Vehicle overlap');
+    }
+    if (opposing) assert.ok(follow.edge===bank && follow.motion[0]>80,'False opposing blockage');
+    else assert.ok(follow.edge===edge(754) && follow.motion[1]<.1 && gap(follow,suv)<6,'Queue not respected');
+  }
+  console.log('Namdaemun-ro',hd?'HD':'base',sections.length,'links,',samples,'bus corner checks, maximum frame step',maxStep.toFixed(2),'m');
 }
-traffic.dispose();
-console.log('Namdaemun-ro',sections.length,'links,',samples,'bus corner checks, maximum frame step',maxStep.toFixed(2),'m');
+
+try {
+  drive(false);
+  traffic.onTeleport(st.pos);
+  await new Promise(setImmediate);
+  drive(true);
+} finally {
+  traffic.dispose();
+  globalThis.fetch = saved;
+}

@@ -618,8 +618,15 @@ function buildingClock(T,group,site) {
 function finishes(T,regional,station,art,ink) {
   const stone=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:paint(T,false,regional,station,art,ink),
     emissive:0xfff7e7,emissiveMap:paint(T,true,regional,station,art,ink),emissiveIntensity:0});
-  let metal,patina;
+  let metal,patina,glazing;
   return { stone, users:0,
+    gallery() {
+      // The same continuous normals span neighbouring panes. The
+      // highlights move across the curve as the camera circles the tower.
+      glazing ||= new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,
+        metalness:.24,roughness:.23,emissive:0x6987a3,emissiveIntensity:.31});
+      return [stone,glazing];
+    },
     cast(weathered) {
       if(weathered){
         patina ||= new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,metalness:.36,roughness:.5,emissive:0x466663});
@@ -629,8 +636,9 @@ function finishes(T,regional,station,art,ink) {
       return [stone,metal];
     },
     reflect(hour){
-      if(!metal&&!patina)return;
+      if(!metal&&!patina&&!glazing)return;
       const light=.035+.31*Math.max(0,cos((hour-12)*PI/13));
+      if(glazing)glazing.emissiveIntensity=.046+.58*light;
       if(metal)metal.emissiveIntensity=light;
       if(patina)patina.emissiveIntensity=.71*light;
     },
@@ -640,6 +648,7 @@ function finishes(T,regional,station,art,ink) {
       stone.dispose();
       metal?.dispose();
       patina?.dispose();
+      glazing?.dispose();
     },
   };
 }
@@ -825,7 +834,8 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
         if(!level)continue;
         const high=level==='near' && fine;
         const shine=high?fine.shine:p.spec[level+'Shine'];
-        let finish=shine==null?material:palette.cast(p.key==='chollima'||p.key==='samjiShore');
+        let finish=shine==null?material:p.key==='tv'?palette.gallery():
+          palette.cast(p.key==='chollima'||p.key==='samjiShore');
         if(flowing)finish=waterfall(material,p.spec.flow);
         const range=high?[0,fine.count]:p.spec[level];
         const mesh=p.mesh=new T.Mesh(geo(range,shine,high?data:null),finish);

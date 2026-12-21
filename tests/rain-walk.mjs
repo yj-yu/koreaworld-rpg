@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { reunionWalk, tableCompanion, mealRoute, sharedOrder, orderStop, atMealDoor } from '../public/npc/bond-greeting.js';
 import { turnStride } from '../public/npc/gait.js';
-import { pedestrianFlow, rainWalk, recentRain, rainGreetingBit, walkGreeting, OTHER_STREET, SHARED_STREET, FRIEND_STREET, MEET_STREET, offerRoom, canJoinWalk, isWalkOffer } from '../public/npc/walking.js';
+import { pedestrianFlow, rainWalk, recentRain, rainGreetingBit, walkGreeting, OTHER_STREET, SHARED_STREET, FRIEND_STREET, MEET_STREET, offerRoom, canJoinWalk, canPauseAlone, pauseAtWaypoint, isWalkOffer } from '../public/npc/walking.js';
 
 // A shared table is scoped to the receipt's world, owner, friend and
 // branch, even when the next sign on the pavement has the same name.
@@ -321,6 +322,66 @@ for (const hz of [15,30,60,120]) for (const sign of [-1,1]) {
     action=pair.step(a,p,dx,dz,t,dt);
   }
   assert.equal(action,'stroll',hz+' Hz');
+}
+
+// A shared walk has no NPC leader. The invitation and the walk can
+// straddle a roster change, and neither is a solo phone break.
+{
+  const a={afterMeet:{offered:true}};
+  assert.equal(canPauseAlone(a,null,2),false);
+  delete a.afterMeet;
+  a.strollUntil=4;
+  assert.equal(canPauseAlone(a,null,3),false);
+  assert.equal(canPauseAlone(a,a,5),false);
+  assert.equal(canPauseAlone(a,null,5),true);
+  for (const key of ['cmp','sit','st','strl','wt','xg','_crossWalk','ab','kdT'])
+    assert.equal(canPauseAlone({...a,[key]:1},null,5),false,key);
+}
+
+// The same park waypoint can start a six-second phone break on a solo walk.
+// It must not interrupt a just-accepted walk before the shared four metres.
+{
+  const park = JSON.parse(readFileSync(new URL('../public/data/npc/templates.json', import.meta.url))).ib.park_leisure;
+  const paved = () => true;
+  for (const together of [false, true]) {
+    const {a,p,pair,walk} = street(30,paved,undefined,true);
+    if (together) {
+      a.afterMeet = {offered:true};
+      a.rainBit = MEET_STREET;
+      for (let i=-13; i<=0; i++) pair.readOffer(a,i/30,1/30);
+    }
+    assert.deepEqual(walk(1,1.65),[]);
+    assert.ok(canJoinWalk(a,p,1,paved));
+    const draws = [.01,.5];
+    pauseAtWaypoint(a,pair.actor,1,park,.6,()=>draws.shift());
+    assert.equal(canJoinWalk(a,p,1,paved),together);
+    if (together) {
+      assert.equal(draws.length,2);
+      assert.deepEqual(walk(2,1.65),['stroll']);
+    } else {
+      assert.equal(a.wt,6);
+      assert.equal(a.ph,true);
+    }
+  }
+}
+
+// A moving neighbour on the player's side suggests a turn too small to
+// steer. Keep making room in that direction, only if the pavement is clear.
+for (const hz of [15,30,60,120]) for (const sign of [-1,1]) {
+  const dt=1/hz;
+  const step=(side,open)=>{
+    const flow=pedestrianFlow(()=>open);
+    const a={x:0,z:0,_pairNow:true,afterMeet:{room:sign}};
+    const other={x:side*(1.28+.38*dt),z:.06-.93*dt};
+    flow.frame([a],dt,null,0,0,[other]);
+    other.x=side*1.28; other.z=.06;
+    flow.frame([a],dt,null,0,0,[other]);
+    return flow.steer(a,0,1,1.04,dt,sign*1.8);
+  };
+  const clear=step(sign,true);
+  assert.ok(clear.fx*sign<-.8 && clear.fz>0);
+  assert.equal(Math.abs(step(sign,false).fx),0,'blocked shoulder');
+  assert.equal(Math.abs(step(-sign,true).fx),0,'avoid a walker on the other side');
 }
 
 // A visible reminder leaves the original invitation open if interrupted.

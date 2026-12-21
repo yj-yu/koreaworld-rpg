@@ -22,6 +22,7 @@
 // such paths include a real zebra. Only the "NoZebra" subset lacks one.
 // The survey can be copied to the previous revision for comparison.
 import assert from 'node:assert/strict';
+import { mock } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -209,10 +210,12 @@ const T = createTrafficManager({ scene, manifest, heightAt: hAt, coverAt: cAt, c
 await T.readySignals;
 T.onTeleport(st.pos);
 // browser stubs for the citizen manager (as scripts/bench-npc-traffic.mjs) and its bundle library (src/lazy-entry.js extMod)
+const startButton = new EventTarget();
 const controls = new Map();
 const control = selector => controls.get(selector) || controls.set(selector, element()).get(selector);
-const element = () => ({ style: {}, classList: { toggle() {} }, appendChild() {}, querySelector: control, remove() {}, addEventListener() {}, blur() {} });
-globalThis.document = { body: element(), createElement: element, getElementById: () => element(), baseURI: pathToFileURL(PUB).href + '/', activeElement: null };
+const element = () => ({ style: {}, classList: { toggle() {} }, appendChild() {}, append() {}, setAttribute(k,v) { this[k] = v; },
+  querySelector: control, remove() {}, addEventListener() {}, blur() {} });
+globalThis.document = { body: element(), createElement: element, getElementById: id => id === 'start' ? startButton : element(), baseURI: pathToFileURL(PUB).href + '/', activeElement: null };
 const events = new EventTarget();
 for (const k of ['addEventListener', 'removeEventListener', 'dispatchEvent']) globalThis[k] = events[k].bind(events);
 globalThis.innerWidth = 1280; globalThis.innerHeight = 720;
@@ -229,6 +232,11 @@ const { createNpcManager } = await import('../public/npc/npc.js');
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.3, 3000); camera.position.set(st.pos.x, st.pos.y+1.7, st.pos.z); camera.lookAt(st.pos.x, st.pos.y+1.7, st.pos.z - 10); camera.updateMatrixWorld();
 const weather = weatherRun ? { mode: 'rain', liveData: {tempC:-6} } : { mode:'clear' };
 let plazaLow = false;
+// The first graph uses a frame budget. Give each setup slice the same
+// amount of work so the social scan reaches the recorded walk at the
+// same time on fast and slow machines. Use the real clock for the walk.
+let setupMs = 0;
+const setupClock = hongdae && mock.method(performance, 'now', () => setupMs += .04);
 const npc = createNpcManager(scene, camera, () => null, manifest, hAt, cAt, streamer, coll, st, env, weather, () => weatherRun || plazaLow, () => {});
 await npc.readyPromise;
 
@@ -860,6 +868,8 @@ if(hongdae){
   // A public break at Hongdae Entrance. This crosses the census quarter
   // and the regular half-hour, so it works with or without a worker.
   const id='042ad273b6ee446287ad8ecc7cf8c267';
+  setupClock.mock.restore();
+  startButton.dispatchEvent(new Event('click'));
   await import('../public/npc/npc-ui.js'); // loaded asynchronously by the manager
   book[id]={a:.28,bond:{at:Date.now()-9e4,status:'close',trust:6,friends:true}};
   globalThis.__game.hour=19.99;
@@ -872,7 +882,7 @@ if(hongdae){
   // A previous four-second walk offer is still visible when the player
   // accepts a different invitation. Put it first in the old cast so the
   // refresh has to distinguish the two, even on the same pavement.
-  const prior=npc.active.find(p=>p.npc.displayName==='전재근');
+  const prior=npc.active.find(p=>p!==a && p.npc.age>=19 && !p.cmp && !p._escort && !p.ab);
   assert.ok(prior);
   Object.assign(prior,{x:st.pos.x,z:st.pos.z-2,y:st.pos.y,afterMeet:{start:19.5,end:21,id:prior.npc.uuid,offered:true}});
   npc.active.unshift(npc.active.splice(npc.active.indexOf(prior),1)[0]);
@@ -1025,7 +1035,19 @@ if(hongdae){
   assert.equal(s(),1);
   assert.equal(book[id].a,priorScore,'no passive credit for passing a familiar corner');
   Date.now=clock;
-  console.log('[PASS] Hongdae appointment through a roster refresh');
+  // A day change within one simulation time slot updates the far crowd too.
+  // The downtown night curve is higher on Friday than on Wednesday.
+  const game=globalThis.__game;
+  game.hour=23;
+  const demand=day=>{
+    game.weekday=day;
+    npc.update(1/30,st.pos,'night','clear');
+    return npc.ambient.stats().want;
+  };
+  const wed=demand(3), fri=demand(5);
+  assert.ok(wed>0 && fri>wed,'Friday night brings more walkers to Hongdae');
+  assert.equal(demand(3),wed,'return to the weekday population');
+  console.log('[PASS] Hongdae appointment through a roster refresh and Friday night crowd');
   process.exit(0);
 }
 
@@ -1120,7 +1142,9 @@ if (alley || survey) {
     globalThis.__game.hour=13.99;
     step();
     const adult=npc.citizens.find(n=>n.age>=20);
-    const speaker={...npc.active[0],arch:npc.crowd[0].arch,npc:adult,x,y:coll.sidewalkAt(x,z),z,
+    // A new speaker must not inherit another pedestrian's greeting,
+    // conversation or signal wait from the preceding street simulation.
+    const speaker={arch:npc.crowd[0].arch,npc:adult,x,y:coll.sidewalkAt(x,z),z,
       vi:0,pts:[x,z],d:1,hs:1,hs0:7,spd:1.2,p:0,yaw:0,hM:1.68,hl:0,wt:0,_escort:false,cmp:null,activity:'park_leisure'};
     npc.active.length=0; npc.active.push(speaker);
     let credited=0;
