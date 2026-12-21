@@ -48,14 +48,12 @@ if (isMainThread) {
   const { tz0, tz1 } = workerData;
   const man = JSON.parse(fs.readFileSync(path.join(CD, 'manifest.json'), 'utf8'));
   const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-  const { decodeTerrainOverview, decodeTerrainTile, ROOF_PALETTE, TERRAIN_TILE_SIZE } = await import(P('src/chunk-format.js'));
-  const { WORKER_TABLES } = await import(P('src/worker-tables.js'));
+  const { decodeTerrainOverview, decodeTerrainTile, TERRAIN_TILE_SIZE } = await import(P('src/chunk-format.js'));
   await import(P('scripts/lib/world-static.mjs'));
   const { heightAt, FILES } = await import(P('scripts/bake-props.mjs')); // 슬롯 이름 = public/data/rooftop-props-meta.json files(bake-props가 읽음) , bake-props가 node-shim(CSS,상대 fetch)도 이 스레드에 올림
   const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', man.terrain.overview)));
-  let last; globalThis.self = { location: { href: P('src/chunk-worker.js') }, postMessage: m => { last = m; } };
-  await import(P('src/chunk-worker.js'));
-  self.onmessage({ data: { type: 'init', grid: man.grid, overview: OV, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES } });
+  const { nearBuilder } = await import(P('scripts/lib/near-builder.mjs'));
+  const buildNear = await nearBuilder(man.grid, OV);
   const demF = (tx, tz) => { const t = path.join(ROOT, 'public', man.terrain.template.replace('{tx}', tx).replace('{tz}', tz)); return fs.existsSync(t) ? ab(t) : null; };
   // 런타임 streamer.coverAt과 같은 식(1km 타일 cover, 없으면 개요)
   const tiles = new Map();
@@ -108,23 +106,30 @@ if (isMainThread) {
   const LIFTED = new Set([10, 11, 12, 16, 20, 21, 22, 23, 24, 25, 26, 27]);
   const groundOf = (x, z) => Math.max(...[[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]].map(([a, b]) => surfAt(x + a, z + b)));
   const built = new Map();
-  const build = k => {
+  const build = async (k, station) => {
     if (built.has(k)) return built.get(k);
     const [tx, tz] = k.split(',').map(Number), f = path.join(CD, `c_${tx}_${tz}.bin`);
     let v = null;
     if (fs.existsSync(f)) {
-      self.onmessage({ data: { type: 'build', id: 1, key: k, lod: 'near', buffer: ab(f), demBuf: demF(Math.floor(tx / 2), Math.floor(tz / 2)) } });
-      if (last.type != 'built') throw new Error(`[bake-street-props] 청크 ${k}: ${last.message}`);
-      v = { k, coll: last.coll || [], ways: last.roadSegs || [], shop: last.shop?.pos || null, shopN: last.shop?.norm || null, surf: surfIndex(last.road) };
+      const last = await buildNear(k, ab(f), demF(Math.floor(tx / 2), Math.floor(tz / 2)));
+      v = { k, coll: last.coll || [], ways: last.roadSegs || [] };
+      // Subway exits only need the walls and centre lines. The temporary
+      // city-wide set is discarded before any road heights are sampled.
+      if (!station) {
+        v.shop = last.shop?.pos;
+        v.shopN = last.shop?.norm;
+        v.surf = surfIndex(last.road);
+      }
     }
     built.set(k, v); return v;
   };
   const coll = new ChunkCollider(), SHOP = {};
   let win = [], segs = [], ways = [], commit = 0;
-  const setWindow = keys => {
-    coll.byChunk.clear(); segs = []; ways = []; win = [];
+  const setWindow = async (keys, station = false) => {
+    for (const k of coll.byChunk.keys()) coll.setChunk(k, null);
+    segs = []; ways = []; win = [];
     for (const k of keys) {
-      const v = build(k); if (!v) continue;
+      const v = await build(k, station); if (!v) continue;
       coll.setChunk(k, v.coll); win.push(v); ways.push(...v.ways);
       for (const w of v.ways) if (w.c <= 5 && w.pts) for (let i = 0; i + 1 < w.pts.length; i++) segs.push({ c: w.c, w: w.w, ax: w.pts[i][0], az: w.pts[i][1], bx: w.pts[i + 1][0], bz: w.pts[i + 1][1] });
     }
@@ -147,7 +152,7 @@ if (isMainThread) {
   const { lat: LAT, lon: LON, kx, kz } = man.origin, toX = v => (v - LON) * kx, toZ = v => (LAT - v) * kz;
   const sk = new Set();
   for (const s of stations) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) sk.add(Math.floor((toX(s.lon) + a * 200) / 500) + ',' + Math.floor((toZ(s.lat) + b * 200) / 500));
-  setWindow([...sk]);
+  await setWindow(sk, true);
   const { createSubwaySystem } = await import(P('src/subway.js'));
   const scene = new THREE.Scene();
   const sub = createSubwaySystem({ scene: new THREE.Scene(), origin: man.origin, heightAt, mapRoads: man.mapRoads, streamer, stationsRaw: st });
@@ -188,7 +193,7 @@ if (isMainThread) {
     for (const k of [...built.keys()]) if (+k.split(',')[1] < tz - 1) built.delete(k);
     const keys = [];
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) keys.push((tx + a) + ',' + (tz + b));
-    setWindow(keys);
+    await setWindow(keys);
     for (let cx = 0; cx < 2; cx++) for (let cz = 0; cz < 2; cz++) {
       const x0 = tx * 500 + cx * 250, z0 = tz * 500 + cz * 250, px = x0 + 125, pz = z0 + 125;
       const lamps = placeStreetlights({ roads: ways, cx: px, cz: pz, R: 420, maxCount: 600, heightAt, coverAt, isBlocked, requireSidewalk: true }, lampScratch);

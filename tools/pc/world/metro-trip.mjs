@@ -1,0 +1,112 @@
+// Evaluated in a fresh offline game with the main loop paused. Use the
+// earnings from the taxi replay and the ordinary entrance and exit readers.
+export async function metroTrip({quest}) {
+  const g=window.__game, {subway,st}=g;
+  const [cities,q]=await Promise.all([g.loadCities(),g.ensureQuests()]);
+  const origin=st.pos.clone(), balance=q.stats().won;
+  const station=subway.stations.find(s=>s.name==='서울역');
+  const stop=station && subway.rideTo(station);
+  if (!stop) throw Error('Seoul Station missing from map');
+
+  // Older packs move on selection. In the walkable system this only
+  // highlights a station. Start on the street outside City Hall instead.
+  let fare;
+  if (subway.walkable) {
+    if (stop!==station || !origin.equals(st.pos) || q.stats().won!==balance)
+      throw Error('Map selection moved or charged the passenger');
+    const [{recentSpend}]=await Promise.all([import('/lib/spend-log.js'),g.ensureInteract()]);
+    const start=subway.stations.find(s=>s.id==='city-hall');
+    if (!start) throw Error('City Hall missing from map');
+    subway.refreshHeights({x:start.exitX,z:start.exitZ});
+    const mouth=g.scene.userData.mxSeoul().find(p=>p.x===start.exitX && p.z===start.exitZ);
+    if (!mouth) throw Error('No street entrance at City Hall');
+    const dx=Math.sin(mouth.yaw),dz=Math.cos(mouth.yaw);
+    st.pos.set(mouth.mx+.12*dx,0,mouth.mz+.12*dz);
+    st.pos.y=g.surfaceAt(st.pos.x,st.pos.z);
+    g.velVec.set(2*dx,0,2*dz);
+    const hour=g.hour;
+    try {
+      g.hour=12;
+      fare=g.interact.metroQuote(start).sf;
+      if (!(fare>0 && fare<=balance)) throw Error('No affordable City Hall departure');
+      subway.update(.05,st.pos);
+      const t=st.metro;
+      if (t?.station!==start) throw Error('Missed City Hall entrance');
+
+      function walk(target,until,side=0) {
+        for (let i=0;i<1000 && st.metro && !until();i++) st.metro.step(.05,[side?0:1,side,true]);
+        if (!until()) throw Error('Blocked on the way to '+target);
+      }
+      async function pass(reader) {
+        walk('reader',()=>reader.pending);
+        // The loaded quest manager settles on the microtask queue. Finish
+        // this trip before the first HTTP time sample or the next city tick.
+        for (let i=0;i<32 && reader.pending;i++) await Promise.resolve();
+        if (!reader.ticket) throw Error('Metro reader did not settle');
+      }
+      const receipts=recentSpend().length;
+      await pass(t.barrier);
+      const log=recentSpend();
+      if (t.barrier.ticket.origin!==start || q.stats().won!==balance-fare ||
+          log.length!==receipts+1 || log[0]?.[3]!==fare)
+        throw Error('City Hall ticket, receipt and fare disagree');
+
+      // Cross to the southbound platform via the signed passage.
+      walk('platform',()=>t.z>=t.path.platform+1.5);
+      if (t.platform.next!==stop) {
+        const door=t.doors.find(d=>d.platform.next===stop);
+        if (!door) throw Error('No platform for Seoul Station');
+        st.camYaw=t.yaw;
+        walk('passage',()=>t.cross,door.side);
+        walk('opposite platform',()=>!t.cross);
+        walk('centre aisle',()=>Math.abs(t.x)<.23);
+        st.camYaw=t.yaw+Math.PI;
+      }
+      const run=t.runs.find(r=>r.order[r.start+1]===stop);
+      if (!run) throw Error('No direct service to Seoul Station');
+      const real=Date.now;
+      const cycle=Math.ceil((real()/1000-run.times[run.start])/run.headway);
+      let now=(cycle*run.headway+run.times[run.start]+2)*1000;
+      // Advance only the synchronous ride, using the train's own timetable.
+      // All wallet and storage operations use the original clock.
+      try {
+        Date.now=()=>now;
+        walk('train',()=>t.ride);
+        const r=t.run, next=r.start+1;
+        if (r.order[next]!==stop) throw Error('Wrong train');
+        const arrival=i=>(t.ride.cycle*r.headway+r.times[i])*1000;
+        now=arrival(next)-r.tracks[r.start].duration*500;
+        t.step(.05,[0,0,false]);
+        if (!(t.ride.speed>0 && !t.ride.doors)) throw Error('Train did not depart');
+        now=arrival(next)+1500;
+        t.step(.05,[0,0,false]);
+        if (t.ride.index!==next || t.ride.speed || t.ride.doors!==1) throw Error('Missed arrival');
+        st.camYaw=t.yaw;
+        walk('Seoul Station',()=>st.metro!==t);
+        if (st.metro?.station!==stop) throw Error('Wrong station');
+        now+=1500;
+        st.metro.step(.05,[0,0,false]);
+      } finally { Date.now=real; }
+      const dest=st.metro;
+      await pass(dest.settle);
+      walk('street',()=>!st.metro);
+      if (!dest.exited || q.stats().won!==balance-fare || recentSpend().length!==log.length ||
+          JSON.parse(localStorage.getItem(quest)).won!==balance-fare)
+        throw Error('Unexpected fare at Seoul Station exit');
+    } finally { g.hour=hour; }
+  }
+
+  // Settle the real railway reward before the next purchase or phone gift.
+  const stamped=Boolean(cities.rail.saved['서울역']),before=q.stats().won;
+  cities.checkRail(st.pos.x,st.pos.z);
+  await g.ensureQuests();
+  const credit=stamped?0:cities.guideFacts().reward.rail[1];
+  if (!cities.rail.saved['서울역'] || q.stats().won-before!==credit)
+    throw Error('Rail stamp and wallet disagree at Seoul Station');
+  cities.checkRail(st.pos.x,st.pos.z);
+  await g.ensureQuests();
+  if (q.stats().won-before!==credit || JSON.parse(localStorage.getItem(quest)).won!==before+credit)
+    throw Error('Railway reward repeated or missing from save');
+  return {name:stop.name,fare,credit,distance:origin.distanceTo(st.pos),
+    error:Math.hypot(stop.spawnX-st.pos.x,stop.spawnZ-st.pos.z)};
+}

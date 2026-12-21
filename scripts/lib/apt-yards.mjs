@@ -69,14 +69,12 @@ if (!isMainThread) {
   const P = f => pathToFileURL(path.join(ROOT, f)).href;
   const man = JSON.parse(fs.readFileSync(path.join(CD, 'manifest.json'), 'utf8'));
   const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-  const { decodeTerrainOverview, ROOF_PALETTE, terrainTileCoords } = await import(P('src/chunk-format.js'));
-  const { WORKER_TABLES } = await import(P('src/worker-tables.js'));
+  const { decodeTerrainOverview, terrainTileCoords } = await import(P('src/chunk-format.js'));
   const { heightAt, FILES } = await import(P('scripts/bake-props.mjs'));
   await import(P('scripts/lib/world-static.mjs'));
   const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', man.terrain.overview)));
-  let last; globalThis.self = { location: { href: P('src/chunk-worker.js') }, postMessage: m => { last = m; } };
-  await import(P('src/chunk-worker.js'));
-  self.onmessage({ data: { type: 'init', grid: man.grid, overview: OV, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES } });
+  const { nearBuilder } = await import(P('scripts/lib/near-builder.mjs'));
+  const buildNear = await nearBuilder(man.grid, OV);
   const { ChunkCollider } = await import(P('src/streamer.js'));
   const sp = await import(P('src/street-props.js')), pots = await import(P('src/alley-pots.js')), civic = await import(P('src/civic-props.js'));
   const { rnd } = await import(P('src/rooftop-props.js'));
@@ -86,13 +84,12 @@ if (!isMainThread) {
   const TE = new Map(), ter = (x, z) => { const [tx, tz] = terrainTileCoords(x, z), k = tx + ',' + tz; if (!TE.has(k)) TE.set(k, fs.existsSync(tfile(tx, tz))); return TE.get(k); };
   const geo = p => p && { attributes: { position: { array: p.pos }, normal: { array: p.norm }, color: { array: p.col } }, index: { array: p.idx }, boundingSphere: { center: { x: p.bs[0], y: p.bs[1], z: p.bs[2] }, radius: p.bs[3] } };
   const cache = new Map();
-  const build = (tx, tz) => {
+  const build = async (tx, tz) => {
     const k = tx + ',' + tz; if (cache.has(k)) return cache.get(k);
     const f = path.join(CD, `c_${tx}_${tz}.bin`); let r = null;
     if (fs.existsSync(f)) {
-      self.onmessage({ data: { type: 'build', id: 1, key: k, lod: 'near', buffer: ab(f), demBuf: demF(Math.floor(tx / 2), Math.floor(tz / 2)) } });
-      if (last.type !== 'built') throw new Error(`[apt-yards] chunk ${k}: ${last.message}`);
-      const q = last.result || last, trees = [];
+      const q = await buildNear(k, ab(f), demF(Math.floor(tx / 2), Math.floor(tz / 2)));
+      const trees = [];
       for (const M of [q.trees0Mats, q.trees1Mats]) if (M) for (let i = 0; i + 15 < M.length; i += 16) trees.push([M[i + 12], M[i + 14]]);
       r = { coll: q.coll || [], roadSegs: q.roadSegs || [], shop: geo(q.shop), road: geo(q.road), trees };
     }
@@ -109,16 +106,16 @@ if (!isMainThread) {
   const ov = (A, B) => { for (const ax of [A.u, [-A.u[1], A.u[0]], B.u, [-B.u[1], B.u[0]]]) { const r = o => o.a * Math.abs(o.u[0] * ax[0] + o.u[1] * ax[1]) + o.b * Math.abs(-o.u[1] * ax[0] + o.u[0] * ax[1]); if (Math.abs((A.x - B.x) * ax[0] + (A.z - B.z) * ax[1]) > r(A) + r(B)) return false; } return true; };
   const grid = (x, z, ux, uz, a, b, st) => { const out = [], na = Math.max(1, Math.ceil(2 * a / st)), nb = Math.max(1, Math.ceil(2 * b / st)); for (let i = 0; i <= na; i++) for (let j = 0; j <= nb; j++) { const s = -a + 2 * a * i / na, t = -b + 2 * b * j / nb; out.push([x + s * ux - t * uz, z + s * uz + t * ux]); } return out; };
   const CV = new Map();
-  const ctxOf = (X, Z) => {
-    const q = build(X, Z); if (!q || !q.coll.length) return null;
+  const ctxOf = async (X, Z) => {
+    const q = await build(X, Z); if (!q || !q.coll.length) return null;
     const R2 = [], B2 = [], rms = [];
-    for (let ez = -1; ez <= 1; ez++) for (let ex = -1; ex <= 1; ex++) { const w = build(X + ex, Z + ez); if (!w) continue; R2.push(...w.roadSegs); for (const b of w.coll) if (!b.bx && !b.tank && !b.ledge) B2.push(...quads(b)); if (w.road) rms.push(w.road); }
+    for (let ez = -1; ez <= 1; ez++) for (let ex = -1; ex <= 1; ex++) { const w = await build(X + ex, Z + ez); if (!w) continue; R2.push(...w.roadSegs); for (const b of w.coll) if (!b.bx && !b.tank && !b.ledge) B2.push(...quads(b)); if (w.road) rms.push(w.road); }
     const rm = rms.filter(({ boundingSphere: { center: { x, z }, radius: rr } }) => x + rr > X * CS - 12 && x - rr < X * CS + CS + 12 && z + rr > Z * CS - 12 && z - rr < Z * CS + CS + 12);
     return { tx: X, tz: Z, own: q.roadSegs, coll: q.coll, roads: R2, blds: B2, bAt: sp.run(sp.gridSteps(B2, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4])), rd: sp.run(sp.roadIndex(R2, 9, undefined, 0.3)), shop: q.shop, H: heightAt, ter, rm, pg: man.playgrounds?.[X + ',' + Z] };
   };
-  const civicOf = (X, Z) => {
+  const civicOf = async (X, Z) => {
     const k = X + ',' + Z; if (CV.has(k)) return CV.get(k);
-    const c = ctxOf(X, Z), L = [];
+    const c = await ctxOf(X, Z), L = [];
     if (c) for (const o of civic.placeCivic(c) || []) { const ux = Math.cos(o.yaw), uz = -Math.sin(o.yaw); L.push({ B: obb(o.x, o.z, ux, uz, o.s[0] / 2, o.s[2] / 2), can: o.s[0] === 3.2 && o.s[1] === 0.4 && o.s[2] === 2.4 }); }
     CV.set(k, L); if (CV.size > 300) CV.delete(CV.keys().next().value); return L;
   };
@@ -149,13 +146,13 @@ if (!isMainThread) {
   const out = { play: [], est: [], bike: [], bench: [], pav: [], stat };
   for (const [tx, tz] of workerData.list) {
     const PL = D.play.filter(([x, z]) => inChunk(x, z, tx, tz)), BI = D.bike.filter(([x, z]) => inChunk(x, z, tx, tz));
-    const r = build(tx, tz); if (!r || !r.coll.length) { for (const _ of PL) bump('play:noChunk'); continue; }
+    const r = await build(tx, tz); if (!r || !r.coll.length) { for (const _ of PL) bump('play:noChunk'); continue; }
     const trees = [], bake = [];
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const q = build(tx + dx, tz + dz); bake.push(...(BK.get((tx + dx) + ',' + (tz + dz)) || [])); if (q) trees.push(...q.trees); }
-    const ctx = ctxOf(tx, tz), { blds, bAt } = ctx;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const q = await build(tx + dx, tz + dz); bake.push(...(BK.get((tx + dx) + ',' + (tz + dz)) || [])); if (q) trees.push(...q.trees); }
+    const ctx = await ctxOf(tx, tz), { blds, bAt } = ctx;
     // civic items of the 3×3 neighbourhood (an item near the border may belong to a neighbour chunk), each chunk's civic output computed once with its own 3×3 ctx
     const items = [], canopies = [];
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const o of civicOf(tx + dx, tz + dz)) {
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const o of await civicOf(tx + dx, tz + dz)) {
       items.push(o.B);
       if (!dx && !dz && o.can) canopies.push([o.B.x, o.B.z, ...o.B.u]);
     }

@@ -41,14 +41,12 @@ if (!isMainThread) {
   const P = f => pathToFileURL(path.join(ROOT, f)).href;
   const man = JSON.parse(fs.readFileSync(path.join(CD, 'manifest.json'), 'utf8'));
   const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-  const { decodeTerrainOverview, ROOF_PALETTE, terrainTileCoords } = await import(P('src/chunk-format.js'));
-  const { WORKER_TABLES } = await import(P('src/worker-tables.js'));
+  const { decodeTerrainOverview, terrainTileCoords } = await import(P('src/chunk-format.js'));
   const { heightAt } = await import(P('scripts/bake-props.mjs'));
   await import(P('scripts/lib/world-static.mjs'));
   const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', man.terrain.overview)));
-  let last; globalThis.self = { location: { href: P('src/chunk-worker.js') }, postMessage: m => { last = m; } };
-  await import(P('src/chunk-worker.js'));
-  self.onmessage({ data: { type: 'init', grid: man.grid, overview: OV, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES } });
+  const { nearBuilder } = await import(P('scripts/lib/near-builder.mjs'));
+  const buildNear = await nearBuilder(man.grid, OV);
   const { ChunkCollider } = await import(P('src/streamer.js'));
   const sp = await import(P('src/street-props.js')), pots = await import(P('src/alley-pots.js'));
   const quads = new ChunkCollider().quads, CS = 500;
@@ -57,18 +55,21 @@ if (!isMainThread) {
   const TE = new Map(), ter = (x, z) => { const [tx, tz] = terrainTileCoords(x, z), k = tx + ',' + tz; if (!TE.has(k)) TE.set(k, fs.existsSync(tfile(tx, tz))); return TE.get(k); };
   const geo = p => p && { attributes: { position: { array: p.pos }, normal: { array: p.norm }, color: { array: p.col } }, index: { array: p.idx }, boundingSphere: { center: { x: p.bs[0], y: p.bs[1], z: p.bs[2] }, radius: p.bs[3] } };
   const cache = new Map();
-  const build = (tx, tz) => {
+  const build = async (tx, tz) => {
     const k = tx + ',' + tz; if (cache.has(k)) return cache.get(k);
     const f = path.join(CD, `c_${tx}_${tz}.bin`); let r = null;
-    if (fs.existsSync(f)) { self.onmessage({ data: { type: 'build', id: 1, key: k, lod: 'near', buffer: ab(f), demBuf: demF(Math.floor(tx / 2), Math.floor(tz / 2)) } }); if (last.type !== 'built') throw new Error(`[tub-bags] chunk ${k}: ${last.message}`); const q = last.result || last; r = { coll: q.coll || [], roadSegs: q.roadSegs || [], shop: geo(q.shop), road: geo(q.road) }; }
+    if (fs.existsSync(f)) {
+      const q = await buildNear(k, ab(f), demF(Math.floor(tx / 2), Math.floor(tz / 2)));
+      r = { coll: q.coll || [], roadSegs: q.roadSegs || [], shop: geo(q.shop), road: geo(q.road) };
+    }
     cache.set(k, r); if (cache.size > 300) cache.delete(cache.keys().next().value); return r;
   };
   const hash = (x, z, s) => { const v = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return v - Math.floor(v); };
   const out = { 3: [], 2: [] };
   for (const [tx, tz] of workerData.list) {
-    const r = build(tx, tz); if (!r || !r.coll.length) continue;
+    const r = await build(tx, tz); if (!r || !r.coll.length) continue;
     const roads = [], blds = [], rms = [];
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const q = build(tx + dx, tz + dz); if (!q) continue; roads.push(...q.roadSegs); for (const b of q.coll) if (!b.bx && !b.tank && !b.ledge) blds.push(...quads(b)); if (q.road) rms.push(q.road); }
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const q = await build(tx + dx, tz + dz); if (!q) continue; roads.push(...q.roadSegs); for (const b of q.coll) if (!b.bx && !b.tank && !b.ledge) blds.push(...quads(b)); if (q.road) rms.push(q.road); }
     const rm = rms.filter(({ boundingSphere: { center: { x, z }, radius: rr } }) => x + rr > tx * CS - 12 && x - rr < tx * CS + CS + 12 && z + rr > tz * CS - 12 && z - rr < tz * CS + CS + 12);
     const bAt = sp.run(sp.gridSteps(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]));
     const ctx = { tx, tz, own: r.roadSegs, coll: r.coll, roads, blds, bAt, rd: sp.run(sp.roadIndex(roads, 9, undefined, 0.3)), shop: r.shop, H: heightAt, ter, rm };

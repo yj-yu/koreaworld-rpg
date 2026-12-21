@@ -19,16 +19,14 @@ const ROOT = path.resolve(import.meta.dirname, '..'), P = f => pathToFileURL(pat
 const CD = path.join(ROOT, 'public/chunks'), man = JSON.parse(fs.readFileSync(path.join(CD, 'manifest.json'), 'utf8'));
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const J = f => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data', f), 'utf8'));
-const { decodeTerrainOverview, decodeTerrainTile, ROOF_PALETTE, TERRAIN_TILE_SIZE } = await import(P('src/chunk-format.js'));
-const { WORKER_TABLES } = await import(P('src/worker-tables.js'));
+const { decodeTerrainOverview, decodeTerrainTile, TERRAIN_TILE_SIZE } = await import(P('src/chunk-format.js'));
 const { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } = await import(P('src/districts.js'));
 await import(P('scripts/lib/world-static.mjs'));
 
 // 워커를 Node에서 돌려 Near 결과(충돌체,roadSegs)를 얻음, 런타임과 같은 코드
 const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', man.terrain.overview)));
-let last; globalThis.self = { location: { href: P('src/chunk-worker.js') }, postMessage: m => { last = m; } };
-await import(P('src/chunk-worker.js'));
-self.onmessage({ data: { type: 'init', grid: man.grid, overview: OV, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES } });
+const { nearBuilder } = await import(P('scripts/lib/near-builder.mjs'));
+const buildNear = await nearBuilder(man.grid, OV);
 const demF = (tx, tz) => { const t = path.join(ROOT, 'public', man.terrain.template.replace('{tx}', tx).replace('{tz}', tz)); return fs.existsSync(t) ? ab(t) : null; };
 const { ChunkCollider, pointInPoly } = await import(P('src/streamer.js'));
 const coll = new ChunkCollider(), segs = [], ways = new Map(), done = new Set();
@@ -59,14 +57,13 @@ const surfAt = (x, z) => {
 };
 // 발판 여러 점의 렌더 지면 중 최고(어느 점도 묻히지 않게), 점끼리 0.15m 넘게 다르면(연석,경사에 걸침) null → 다음 후보 자리로
 const groundOf = pts => { const h = pts.map(([x, z]) => surfAt(x, z)), hi = Math.max(...h); return hi - Math.min(...h) > .15 ? null : hi; };
-const need = (x, z, r) => {
+const need = async (x, z, r) => {
   for (let tx = Math.floor((x - r) / 500); tx <= Math.floor((x + r) / 500); tx++) for (let tz = Math.floor((z - r) / 500); tz <= Math.floor((z + r) / 500); tz++) {
     const k = tx + ',' + tz, f = path.join(CD, `c_${tx}_${tz}.bin`);
     if (done.has(k)) continue;
     done.add(k);
     if (!fs.existsSync(f)) continue;
-    self.onmessage({ data: { type: 'build', id: 1, key: k, lod: 'near', buffer: ab(f), demBuf: demF(Math.floor(tx / 2), Math.floor(tz / 2)) } });
-    if (last.type != 'built') throw new Error(`[bake-bike-parks] 청크 ${k}: ${last.message}`);
+    const last = await buildNear(k, ab(f), demF(Math.floor(tx / 2), Math.floor(tz / 2)));
     coll.setChunk(k, last.coll || []);
     indexSurf(last.road);
     ways.set(k, last.roadSegs || []);
@@ -148,7 +145,7 @@ const waysAround = (x, z, r) => { const out = []; for (let tx = Math.floor((x - 
 const stub = { roadSegsAround: (x, z, r, mc = 9) => segs.filter(s => s.c <= mc && Math.min(Math.hypot(s.ax - x, s.az - z), Math.hypot(s.bx - x, s.bz - z)) < r + 60), collider: coll, isChunkLoaded: () => true, hasTerrainAt: hasT, roadWaysAround: waysAround };
 let metro = [], busAnch = [], isBlocked, lampScratch;
 if (AVOID) {
-  for (const s of stations) need(toX(s.lon), toZ(s.lat), 200);
+  for (const s of stations) await need(toX(s.lon), toZ(s.lat), 200);
   // subway.js는 역 안내 UI(DOM)도 만들므로 빈 DOM 대역, 배치(출구 스냅)에는 쓰이지 않음
   const dom = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k in t ? t[k] : (t[k] = dom()), set: (t, k, v) => (t[k] = v, true), apply: () => dom(), construct: () => dom() });
   globalThis.document ??= dom(); globalThis.window ??= globalThis;
@@ -162,9 +159,9 @@ if (AVOID) {
   isBlocked = createPropBlocker({ manifest: man, streamer: stub, coll });
   lampScratch = createStreetlightPlacementScratch();
 }
-const avoidAt = (px, pz) => {
+const avoidAt = async (px, pz) => {
   if (!AVOID) return [];
-  need(px, pz, 480);
+  await need(px, pz, 480);
   const roads = waysAround(px, pz, 480);
   const lamps = placeStreetlights({ roads, cx: px, cz: pz, R: 420, maxCount: 600, heightAt, coverAt, isBlocked, requireSidewalk: true }, lampScratch);
   const stops = placeBusStops({ anchors: busAnch, roads, cx: px, cz: pz, R: 420, heightAt, coverAt, isBlocked, avoid: lamps });
@@ -176,8 +173,8 @@ const bikes = [];
 for (const [ax, az, isPark] of bAnc) {
   const real = isPark === 2;
   if (!far(bikes, ax, az, real ? 24 : 36)) continue;
-  need(ax, az, 200);
-  const avoid = avoidAt(ax, az);
+  await need(ax, az, 200);
+  const avoid = await avoidAt(ax, az);
   const near = segs.filter(s => s.c <= 4 && s.w >= 6).map(s => [segD(ax, az, s.ax, s.az, s.bx, s.bz), s]).filter(e => e[0] < (real ? SNAP_REAL : 95)).sort((a, b) => a[0] - b[0]);
   let ok = 0;
   for (let ni = 0; ni < Math.min(14, near.length) && !ok; ni++) {
@@ -210,20 +207,20 @@ for (const [ax, az, isPark] of bAnc) {
 // 공원 정자,벤치 가로등
 for (const k of J('seoul-parks.json')) {
   const P3 = a => a.map(([la, lo, y]) => [toX(lo), toZ(la), y]);
-  for (const [x, z, yaw] of P3(k.p)) { need(x, z, 120); const y0 = spanH(PAV_PTS.map(([u, v]) => [x + u, z + v]), 1.5, .75); if (y0 != null) row(14, x, y0, z, yaw); }
-  for (const [x, z, yaw] of P3(k.b)) { need(x, z, 120); const c = Math.cos(yaw), s = Math.sin(yaw), y0 = spanH([[x, z], [x + c * 1.5, z - s * 1.5], [x - c * 1.5, z + s * 1.5]], 1.0, .55); if (y0 != null) row(15, x, y0, z, yaw); }
+  for (const [x, z, yaw] of P3(k.p)) { await need(x, z, 120); const y0 = spanH(PAV_PTS.map(([u, v]) => [x + u, z + v]), 1.5, .75); if (y0 != null) row(14, x, y0, z, yaw); }
+  for (const [x, z, yaw] of P3(k.b)) { await need(x, z, 120); const c = Math.cos(yaw), s = Math.sin(yaw), y0 = spanH([[x, z], [x + c * 1.5, z - s * 1.5], [x - c * 1.5, z + s * 1.5]], 1.0, .55); if (y0 != null) row(15, x, y0, z, yaw); }
 }
 
 // 한강공원 수변 소품 (안전난간,그늘막 파고라,라면 매점)
-for (const k of J('hanriver-parks.json')) [k.r, k.g, k.k].forEach((grp, gi) => {
+for (const k of J('hanriver-parks.json')) for (const [gi, grp] of [k.r, k.g, k.k].entries()) {
   const [sl, hw, hd] = HR[gi];
   for (const [la, lo, yaw] of grp) {
     const x = toX(lo), z = toZ(la), c = Math.cos(yaw), s = Math.sin(yaw);
-    need(x, z, 120);
+    await need(x, z, 120);
     const y0 = spanH([[x, z], ...rPts(x, z, c, -s, s, c, hw, hd)], .8, .65);
     if (y0 != null) row(sl, x, y0, z, yaw);
   }
-});
+}
 
 // 한강공원 실제 편의점(scripts/lib/hangang-stores.mjs, Overture places): 15 m 안 추정 매점 대신
 { const { hangangStoreRows, mergeStores } = await import('./lib/hangang-stores.mjs'); rows[30] = mergeStores(rows[30] || [], hangangStoreRows(console.log)); }

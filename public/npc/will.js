@@ -14,6 +14,7 @@ import { cultureDay, dayType, isOpenAt, subKind } from '../lib/shop-hours.js';
 import { isMeal, mealBoard, mealPrice } from '../lib/meal-options.js';
 import { REGIONS } from '../lib/kr-life-economy.js';
 import { daysToPay } from '../lib/kr-holidays.js';
+import { shopTiles } from './shop-tiles.js';
 const { hypot, min, max, abs } = Math;
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const jit = (id, k) => (h32(id + k) % 1000) / 1000;
@@ -117,7 +118,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
   // 간판으로 가게 찾기 (wish.js와 같은 규칙: 1층 간판만, 간판 이름으로 종류를 나눈다)
   // 간판 글씨는 가까운 청크에만 만들어지므로, 청크의 가게 목록(streamer.shopsAt: 간판과 같은 실제 가게 자료)도 미리 받아 둔다.
   //   목록에는 층 높이가 없어 위층 가게도 들어 있다: 그 건물 입구까지 가는 것으로 친다 (단순화)
-  const raw = new Map(), labels = new WeakMap(), CS = 500, CELL = 64;
+  const raw = shopTiles(g, 64), labels = new WeakMap(), CS = 500, CELL = 64;
   // 후보가 될 수 있는 청크만 처음 살필 때 64m 칸으로 나눈다. 이름과 영업시간은 가까운 칸부터 확인한다.
   function cells(rows) {
     const byCell = new Map();
@@ -167,20 +168,12 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
         // 청크 결정 후 좌표를 반올림하므로 경계를 1m 늘린다.
         const i = range(tx * CS - 1, tz * CS - 1, CS + 2);
         if (i < 0) continue;
-        const k = tx + ',' + tz;
-        if (!raw.has(k)) {
-          raw.set(k, null);
-          Promise.resolve(g.streamer?.shopsAt?.(tx, tz)).then(a => {
-            if (raw.has(k)) raw.set(k, { rows: a || [] });
-          }, () => raw.delete(k));
-        }
-        const chunk = raw.get(k);
-        if (!chunk?.rows.length) continue;
+        const chunk = raw(tx, tz);
+        if (!chunk.rows?.length) continue;
         bands[i].tiles.push({ chunk, seq });
         seq += chunk.rows.length;
       }
     }
-    while (raw.size > 64) raw.delete(raw.keys().next().value);
     function expand(i) {
       const band = bands[i];
       for (const { chunk, seq } of band.tiles) {

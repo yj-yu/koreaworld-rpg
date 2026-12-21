@@ -65,7 +65,7 @@ const loaded=impact({...old,rows:[...old.rows,row('public/traffic-ext/a.js',
   {requestedBy:['src/road.js'],group:'mobility'})]},old);
 assert.deepEqual(loaded.adapters,['movement']);
 assert.ok(loaded.commands.includes('test:pc-vehicles'));
-for (const phase of ['jobs','purchase','phone','residents']) {
+for (const phase of ['jobs','metro','purchase','phone','residents']) {
   const changed=impact({...old,rows:[...old.rows,row('public/reward.js',{phases:[phase]})]},old);
   assert.ok(changed.commands.includes('pc:slot:check -- --motion'));
 }
