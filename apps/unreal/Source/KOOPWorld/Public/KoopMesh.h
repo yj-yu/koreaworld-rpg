@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <cstring>
 
-// Editor staging format. The game loads cooked assets only. Bounds are checked
+// Offline editor input and optional local preview tiles. Bounds are checked
 // with 64-bit offsets before reading even one vertex or allocating mesh arrays.
 namespace KoopGeometry
 {

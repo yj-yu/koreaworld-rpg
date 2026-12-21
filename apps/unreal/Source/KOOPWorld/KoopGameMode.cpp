@@ -32,7 +32,7 @@ namespace
 {
 using FKoopJson = TSharedPtr<FJsonObject>;
 const FVector LampOrigin(-50000, 36000, 220000);
-const FString AssetRoot(TEXT("/Game/KOOP/Generated/V3/"));
+const FString AssetRoot(TEXT("/Game/KOOP/Generated/V4/"));
 
 FVector VectorField(const FKoopJson& Obj, const TCHAR* Key)
 {
@@ -90,6 +90,7 @@ void AKoopController::BeginPlay()
     Super::BeginPlay();
     if (!IsLocalController()) return;
     SetActorHiddenInGame(false);
+    if (LinkLocalGame()) return;
     bContext = !FParse::Param(FCommandLine::Get(), TEXT("KoopCentre"));
     bVerify = FParse::Param(FCommandLine::Get(), TEXT("KoopVerify"));
     bMeasure = FParse::Param(FCommandLine::Get(), TEXT("KoopBenchmark"));
@@ -598,6 +599,7 @@ void AKoopController::RunChecks()
 void AKoopController::PlayerTick(float DeltaSeconds)
 {
     Super::PlayerTick(DeltaSeconds);
+    if (Live.IsValid()) { TickLocalGame(); return; }
     if (!bLoaded || !IsLocalController()) return;
     if (bFirstPose) ResetView();
     UpdateLevels();

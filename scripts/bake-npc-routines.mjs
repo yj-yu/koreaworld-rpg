@@ -13,7 +13,13 @@ import fs from 'node:fs';
 import { NOJOB } from '../public/lib/kr-occupation.js';
 
 const data = JSON.parse(fs.readFileSync('public/data/npc/seoul-citizens.json', 'utf8'));
-const OUT = 'public/data/npc/routines.json';
+// 재는 용도 (scripts/measure-routine-rules.mjs): BAKE_REPLICAS=K면 시민마다 uuid만 다른 사본 K명을 더 굽는다 (나이, 직업, 성향, 집은 같고 난수 씨앗만 다름).
+//   125명으로는 나이대 평균의 표준오차가 커서 규칙의 값을 가릴 수 없기 때문이다. 이야기 고정(PIN, STORY_WAKE)은 사본에 걸리지 않는다.
+//   이때는 반드시 BAKE_OUT으로 다른 파일에 쓴다. 게임이 읽는 파일은 두 값이 없을 때만 쓰며 결과는 전과 같다.
+const REPLICAS = +process.env.BAKE_REPLICAS || 0;
+const OUT = process.env.BAKE_OUT || 'public/data/npc/routines.json';
+if (REPLICAS && !process.env.BAKE_OUT) throw Error('BAKE_REPLICAS needs BAKE_OUT (never overwrite the game file with replicas)');
+const CITIZENS = REPLICAS ? data.citizens.flatMap(c => [c, ...Array.from({ length: REPLICAS }, (_, k) => ({ ...c, uuid: c.uuid + '#' + (k + 1), src: c.uuid }))]) : data.citizens;
 const STEP = 0.25;
 
 function hash(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h >>> 0; }
@@ -49,6 +55,10 @@ const DECAY = { e: -.018, h: -.04, s: -.018, f: -.02 };
 //   질병관리청 국민건강통계의 하루 1회 이상 외식률은 2021년 25.5%(남 31.4%, 여 19.4%, 만 1세 이상)다. 일터 점심은 그대로 두고,
 //   일터 점심이 아닌 끼니(일하지 않는 사람의 점심, 모두의 저녁)를 밖에서 먹을지는 사람과 끼니마다 MEAL_OUT 확률로 정한다 (그 통계를 빌려 쓴 추정,
 //   끼니별 외식 비율 공표값은 찾지 못했다). 집에서 먹는 끼니는 HOME_MEAL 시간대에 집에 있으면 허기가 차고, 배고프면 그 시간에 집에 있으려 한다.
+const YOUNG_WAKE = .5;
+// 다른 시험이 이 두 시민의 구운 일과 시각(쉬는 날 8시 30분 산행과 15시 장보기, 10시 30분 장보기와 카페)을 장면으로 쓴다
+//   (tests/national-citizens.mjs 과천 명부, tests/day-plan.mjs 삼성역 다시 만남). 기상을 늦추면 그 시각이 밀리므로 이 둘은 전의 기상 시각을 지킨다.
+const STORY_WAKE = new Set(['06282231204446a08e7f8ac47bdb9ebd', '0620ceb98c66436998493e1b6f4bf6c3']);
 const MEAL_OUT = .25, HOME_MEAL = [[7, 8.5], [12, 13], [18.5, 20]];
 // 65세 이상이 하루 일과에 모임(수다)을 넣는 비율. 전에는 일하지 않는 65세 이상 전원이 평일에도 쉬는 날에도 수다를 했다 (욕구 계산이
 //   결정적이라 빈 시간이 있으면 누구나 고른다). 보건복지부 2023년 노인실태조사의 친목 단체 참여율 54.2%(경로당 이용 26.5%)를
@@ -78,6 +88,10 @@ const shiftJob = o => /음식|서비스|바텐더|경비|청소|운전|판매원
 // 통계청 경제활동인구조사에서 주 36시간 미만 취업자는 2023년 23.9%, 2024년 30.8%(881만 명, 세계일보 2025-02-03, 뉴시스 2025-01-15 보도)다.
 // 두 해 사이 값으로 잡았다. 누가 단시간으로 일하는지(나이, 직업)와 그들의 시간 분포는 넣지 않은 추정이다.
 const PART_TIME = .25, PT_H = 5;
+// 긴 근무 (72회차). 큰 표본(scripts/measure-routine-rules.mjs, 일하는 2,788명)으로 재니 주 52시간을 넘는 사람이 0%였다 (가장 긴 사람 48시간).
+// 통계청 경제활동인구조사의 주 53시간 이상 취업자 비율은 9.6%다 (58회차에 보도에서 옮긴 값, 연도는 다시 확인하지 못함).
+// 그 몫의 사람은 하루 LONG_H만큼 더 일터에 있다 (퇴근은 LONG_END를 넘기지 않음). 누가 길게 일하는지(자영업, 운수, 음식)와 시간 분포는 넣지 않은 추정이다.
+const LONG_TIME = .096, LONG_H = 3, LONG_END = 21.5;
 function workHours(n, r) {
   const o = n.occupation || '';
   // 전에는 70세 이상이면 직업이 있어도 일하지 않게 했다 (6명). 그래서 55 ~ 79세 취업 비율이 31%였는데 통계청 경제활동인구조사
@@ -85,9 +99,9 @@ function workHours(n, r) {
   if (NOJOB.test(o)) return null;
   if (/바텐더/.test(o)) return [18, 23.75];
   // 단시간 근로: 사람마다 해시로 정한다(난수 순서는 그대로). 일터에 있는 시간이 PT_H로 줄어 주 20 ~ 25시간이 된다.
-  const pt = hash(n.uuid + ':parttime') / 4294967296 < PART_TIME;
-  if (shiftJob(o)) { const s = 9 + Math.floor(r() * 4) * .5, e = s + 8.5 + r() * .5; return [s, pt ? s + PT_H : e]; }
-  const s = 8.5 + Math.floor(r() * 3) * .5; return [s, s + (pt ? PT_H : 9)];
+  const u = hash(n.uuid + ':parttime') / 4294967296, pt = u < PART_TIME, long = u >= 1 - LONG_TIME ? LONG_H : 0; // 같은 해시의 양 끝: 단시간과 긴 근무는 겹치지 않는다
+  if (shiftJob(o)) { const s = 9 + Math.floor(r() * 4) * .5, e = s + 8.5 + r() * .5; return [s, pt ? s + PT_H : Math.min(LONG_END, e + long)]; }
+  const s = 8.5 + Math.floor(r() * 3) * .5; return [s, pt ? s + PT_H : Math.min(LONG_END, s + 9 + long)];
 }
 
 // rest=true: 쉬는 날(토, 일, 공휴일, 대체공휴일) 계획. 교대 근무(음식, 서비스, 판매, 운전 등)는 쉬는 날에도 같은 시각에 일하고,
@@ -124,7 +138,7 @@ const PEAKS = (() => {
 const HOMES = fs.existsSync('data/places/npc-homes.json') ? JSON.parse(fs.readFileSync('data/places/npc-homes.json', 'utf8')).homes : {};
 const hikes = {}, hikesRest = {};
 function mountainFor(n, long = 0) {
-  const h = HOMES[n.uuid] || n.anchors?.home; if (!h) return null;
+  const h = HOMES[n.src || n.uuid] || n.anchors?.home; if (!h) return null;
   let best = null, bs = 0;
   for (const m of PEAKS) {
     const km = Math.hypot((m[1] - h.lat) * 111, (m[2] - h.lon) * 88.4);
@@ -143,7 +157,9 @@ function mountainFor(n, long = 0) {
 }
 function bake(n, rest = false) {
   const r = rng(hash(n.uuid + (rest ? ':rest' : ':routine'))), t = text(n), age = n.age ?? 40, senior = age >= 65;
-  const wake = (senior ? 5.5 + r() * 1 : age < 30 ? 7 + r() * 1.5 : 6.25 + r() * 1.25) + (rest && !senior ? .5 + r() : 0);
+  // 20, 30대의 기상은 30분 늦다 (YOUNG_WAKE). 2024년 생활시간조사의 나이대별 수면(20대 8시간 26분, 30대 8시간 6분)보다 모형이 0.5시간 짧았다.
+  //   일하는 사람은 아래에서 출근에 묶이므로 평일에는 일하지 않는 사람, 쉬는 날에는 모두가 늦어진다. 나이대별 기상 시각 공표값은 없어 추정이다.
+  const wake = (senior ? 5.5 + r() * 1 : age < 30 ? 7 + r() * 1.5 : 6.25 + r() * 1.25) + (rest && !senior ? .5 + r() : 0) + (age < 40 && !STORY_WAKE.has(n.uuid) ? YOUNG_WAKE : 0);
   const bed = senior ? 21.5 + r() * 1 : age < 30 ? 23.5 + r() * .5 : 22.5 + r() * 1.25;
   let wk = workHours(n, r), com = .5 + r() * .5;
   if (rest) {
@@ -239,7 +255,7 @@ function bake(n, rest = false) {
       // 돌아오는 구간: 긴 산행이 끝난 뒤 집까지 대중교통으로 오는 시간(거리 / 시속 20 km + 15분, 추정)만큼은 다른 곳의 일정을 두지 않고 귀가로 둔다.
       //   전에는 산행이 끝나는 시각에 6 ~ 8 km 떨어진 동네 수다나 장보기가 바로 시작했다. 그 때문에 최소 길이보다 짧게 남는 활동은 나가지 않은 것으로 한다.
       if (m) {
-        const hm = HOMES[n.uuid] || n.anchors.home, back = Math.ceil((Math.hypot((m.lat - hm.lat) * 111, (m.lon - hm.lon) * 88.4) / 20 + .25) / STEP - 1e-9);
+        const hm = HOMES[n.src || n.uuid] || n.anchors.home, back = Math.ceil((Math.hypot((m.lat - hm.lat) * 111, (m.lon - hm.lon) * 88.4) / 20 + .25) / STEP - 1e-9);
         backEnd = slots[j][0] + STEP + back * STEP;
         for (let k = j + 1; k <= j + back && slots[k] && slots[k][2] === 'free' && !pinned(slots[k][0]); k++) slots[k][1] = 'home_rest';
         let e = j + back + 1; const a2 = slots[e]?.[1], A2 = ACT[a2];
@@ -296,11 +312,11 @@ function relations(cs) {
   }
   return out;
 }
-const rel = relations(data.citizens);
+const rel = REPLICAS ? {} : relations(data.citizens); // 사본끼리의 관계는 재지 않는다
 
 let stats = {};
 const plans = {}, plansRest = {}, statsR = {};
-for (const c of data.citizens) {
+for (const c of CITIZENS) {
   const plan = plans[c.uuid] = bake(c);
   for (const row of plan) stats[row[2]] = (stats[row[2]] || 0) + (row[1] - row[0]);
   for (const row of plansRest[c.uuid] = bake(c, true)) statsR[row[2]] = (statsR[row[2]] || 0) + (row[1] - row[0]);
@@ -321,7 +337,7 @@ fs.writeFileSync(OUT, JSON.stringify({
   homes: fs.existsSync('data/places/npc-homes.json') ? Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync('data/places/npc-homes.json', 'utf8')).homes).map(([u, h]) => [u, { lat: h.lat, lon: h.lon, label: h.label }])) : undefined,
 }) + '\n');
 console.log('relations:', Object.values(rel).flat().reduce((m, r) => (m[r[1]] = (m[r[1]] || 0) + 1, m), {}), 'citizens with none:', Object.values(rel).filter(r => !r.length).length);
-console.log('baked plans for', data.citizens.length, 'citizens ->', OUT, '; total hours by activity:');
+console.log('baked plans for', CITIZENS.length, 'citizens ->', OUT, '; total hours by activity:');
 for (const [k, v] of Object.entries(stats).sort((a, b) => b[1] - a[1])) console.log(' ', k, v.toFixed(1));
 console.log('rest-day plans, total hours by activity:');
 for (const [k, v] of Object.entries(statsR).sort((a, b) => b[1] - a[1])) console.log(' ', k, v.toFixed(1));

@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { clock, decodeTile, schedule, tileKey, EARLY, RETURN, SCHOOL, HOME } from '../public/npc/population-clock.js';
 import { populationStream } from '../public/npc/population-stream.js';
+import { homeCell } from '../public/npc/population-clock.js';
+import { restoreCensus } from '../public/npc/census-return.js';
+import { censusCitizen } from '../public/npc/npc-sim.js';
 
 function load(k) {
   const raw = gunzipSync(readFileSync(new URL('../public/population-v1/'+k+'.bin',import.meta.url)));
@@ -27,6 +30,9 @@ for (const k of meta.tiles) {
       continue;
     }
     assert.equal(ids[j],0);
+    const o=meta.origin;
+    const home={lat:o.lat-t.z[i]/o.kz,lon:o.lon+t.x[i]/o.kx};
+    assert.equal(homeCell(home,lon=>(lon-o.lon)*o.kx,lat=>(o.lat-lat)*o.kz),k);
     ids[j]=id;
     const family = households.get(h) || {size:t.unit[i]&7,count:0,home:t.home[i],code:familyDay[j]};
     family.count++;
@@ -77,6 +83,15 @@ const slot=schedule(codes[j],1,false,false)[0][0];
 const query={tiles:[[x,z]],key:'here',slot,day:1,weekend:false,vacation:false};
 await stream(query);
 assert(response.rows[x+','+z].some(r=>r.id===id && r.name && r.act==='commute_transit'));
+const walker=censusCitizen(response.rows[x+','+z].find(r=>r.id===id));
+const fix={u:walker.uuid,cell:tileKey(x,z),h:slot/4};
+const weekday=Date.parse('2026-01-02T00:00:00Z');
+const restored=await restoreCensus(walker.uuid,fix,weekday,false,load);
+assert.deepEqual(restored,walker);
+const afterHours=await restoreCensus(walker.uuid,{...fix,h:0},weekday,false,load);
+assert.deepEqual(afterHours,walker);
+for (const invalid of [{u:'census:0'},{cell:'../../bad'},{cell:'0_0.bin'},{cell:'1_2?x'},{h:25}])
+  assert.equal(await restoreCensus(walker.uuid,{...fix,...invalid},weekday,false,()=>assert.fail('unexpected file read')),undefined);
 await stream({...query,slot:0});
 assert.deepEqual(response.rows,{});
 await Promise.all([stream(query),stream({...query,key:'away',tiles:[[10000,10000]]})]);

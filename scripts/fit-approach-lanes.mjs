@@ -534,6 +534,10 @@ lowerFork('northForkOuter',1223,[-715.1,-778.6]);
 // The westbound fork splits 2+2. Eastbound 394 leaves on the inside
 // and, beyond Ichon station, 050 joins as the new inside lane.
 const routes = {
+  // The Nodeul ground spur joins on the right. When A2 drops the
+  // third lane, pickLane clamps it to the second, alongside the median lane.
+  10480: [[10549,2]],
+  10481: [[10549,0],[10549,1]],
   1220: [[1225,1],[1225,2],[1225,3],[1225,4]],
   1228: [[1225,0]],
   1225: [[1222,0],[1257,0],[1257,1],[1257,2],[1257,3]],
@@ -604,6 +608,65 @@ Object.assign(map.laneRoutes ??= {}, routes);
   header.writeUInt32LE(records.length,4);
   // Appending unnamed records preserves every index in the name table.
   stage(file,Buffer.concat([header,...records,blob.subarray(p)]));
+}
+
+// Hangang south. NGII A2 (V-World WFS, KOGL Type 1), A223AD681002
+// and 336, westbound 101/102, 335/334, 328/327, eastbound 103/019.
+// Keep the shared OSM junctions. Widths estimated from B2 marks.
+// The old frontage and upper road shared a routing node at (-2023,
+// 5807) even while their decks were apart. Fit the near mesh and the
+// routing graph from the same decimetre knots. Round graph nodes last.
+{
+  const spur=[[-1985.4,5820.3],[-2003.7,5810.6],[-2017.4,5804.1],[-2037.4,5796.3],
+    [-2154.5,5755.2],[-2212.4,5735.8],[-2256,5720.6],[-2284.5,5710.4],
+    [-2312.6,5699.4],[-2331.2,5691.8],[-2339.3,5691.2]];
+  const west=[[-1982.4,5830.3],[-1995.4,5822.2],[-2006.9,5816.2],[-2020.5,5809.9],
+    [-2040.2,5802.2],[-2157.7,5761.3],[-2215,5741.6],[-2268.5,5722.9],
+    [-2296.6,5711.9],[-2314.9,5703.8],[-2333,5695.3],[-2339.3,5691.2]];
+  const east=[[-2245.9,5738.7],[-2219,5748.8],[-2161.4,5768.5],[-2043.9,5809.3],
+    [-2024.1,5816.8],[-2010.5,5823.1],[-1999,5829.1],[-1987.8,5834.5]];
+  function segment(key,flags,start,end) {
+    const rows=chunk(key).roads.filter(r=>r.c===1 && r.flags===flags &&
+      dm(r.pts[0])===start[0] && dm(r.pts[1])===start[1] &&
+      dm(r.pts.at(-2))===end[0] && dm(r.pts.at(-1))===end[1]);
+    assert.equal(rows.length,1,'Nodeul-ro '+key+' '+start);
+    return rows[0];
+  }
+  function nodeul(i,width,flags,path,route) {
+    const line=map.mapRoads[i], xy=route.flat().map(round);
+    assert.equal(+map.mapOW[i],1);
+    assert.deepEqual(line.slice(0,4),[1,18,...xy.slice(0,2)]);
+    assert.deepEqual(line.slice(-2),xy.slice(-2));
+    const r=segment('-5_11',flags,path[0],path.at(-1));
+    r.w=width;
+    r.pts=path.flat();
+    map.mapRoads[i]=[1,18,...xy];
+    map.mapW[i]=width;
+    const raised=!!(flags&1);
+    deck(i,width/2,raised ? 2 : 0);
+    map.laneBounds[i].push(raised ? 2 : 1);
+    if (raised) {
+      // Both halves of each deck now belong to a single directed
+      // main graph route. A tile-local car would vanish at the seam.
+      const other=i===10481
+        ? segment('-4_11',147,[-1701.5,6003.4],path[0])
+        : segment('-4_11',139,path.at(-1),[-1721.5,6002.7]);
+      for(const piece of [r,other]) {
+        const key=[...piece.pts.slice(0,2),...piece.pts.slice(-2)].map(round).join(',');
+        map.deckSections[key]=2;
+        map.routedDecks[key]=i;
+      }
+    }
+  }
+  nodeul(10480,4.4,2,spur,[[-1933,5831],[-1943,5835],[-1947,5836],[-1953,5836],
+    [-1959,5835],[-1965,5832],...spur]);
+  // Start, horizontal reach and estimated heights at the bridge
+  // and at the first chunk cut. The path then follows the ground.
+  (map.bridgeExits ??= {})[10480]=[-1933,5831,54,18.4,15];
+  nodeul(10481,7,139,west,[[-1701,6003],[-1717,5997],[-1746,5979],[-1819,5933],...west]);
+  nodeul(10485,7,147,east,[...east,[-1823,5939],[-1751,5985],[-1721.5,6002.7],[-1710,6010]]);
+  // The last 13.5 m continue up the bank past the deck endpoint.
+  map.bridgeExits[10485]=[-1710,6010,14,23.5,23.31];
 }
 
 // Eastbound under the railway. A2 A223AD000228 to 232. Preserve both

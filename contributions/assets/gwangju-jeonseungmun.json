@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-jeonseungmun",
+  "kind": "landmark",
+  "name": "Jeonseungmun North Gate, Namhansanseong (남한산성 북문 전승문)",
+  "files": [
+    "models/heroes/gwangju-jeonseungmun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1847922,
+    37.4815807
+  ],
+  "notes": "Original mesh from scripts/gen-jihwamun.mjs. OSM contributors (ODbL), https://ko.wikipedia.org/wiki/남한산성 and Commons 남한산성_북문_(2).jpg. Estimated wall, gatehouse, approach stairs, lighting and opening dimensions."
+}

@@ -52,7 +52,9 @@ assert.ok(['walk', 'car', 'transit'].includes(jn.commute));
   console.log('[info] 전남 300명 중 출근길 정류장', st); assert.ok(st > 15 && st < 70, '전남은 열에 한두 명만 정류장'); }
 assert.match(src, /modeCommute\(planR0, n\.commute\)/);
 // 서울 시민(npc.js 처음 불러올 때)도 시민마다 수단을 정해 평일, 쉬는 날 일과에 씀
-{ const npc = fs.readFileSync('public/npc/npc.js', 'utf8');
+{ const npc = fs.readFileSync('public/npc/work-day.js', 'utf8');
+  assert.match(fs.readFileSync('public/npc/npc.js', 'utf8'), /attachRoutine\(c,\s*rt\)/);
+  assert.match(fs.readFileSync('tools/pc/world/nation.mjs', 'utf8'), /attachRoutine\(n,\s*routines\)/);
   assert.match(npc, /import \{ commuteMode, modeCommute \} from '\.\/commute-time\.js';/);
   assert.match(npc, /c\.commute = commuteMode\('서울', /);
   assert.match(npc, /c\.planW = c\.plan = modeCommute\(varyDay\(rt\.plans\?\.\[c\.uuid\], c\), c\.commute\)/);

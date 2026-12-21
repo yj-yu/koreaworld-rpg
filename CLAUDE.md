@@ -11,9 +11,25 @@
 
 ### 웹과 PC 공통 원칙
 
+- 여러 시스템을 고칠 때는 수정 전 `npm run pc:source:check -- --trace`, 수정 후 `npm run pc:impact`로 관련 경로를 찾습니다. 실제 행동과 결과는 양쪽에서 별도로 확인합니다.
+- For changes across systems, run `npm run pc:source:check -- --trace` before editing and `npm run pc:impact` afterwards. Verify the actions and outcomes in both clients.
+
+- [PC 확장 규칙](docs/PC-LAYERS.md#한국어)을 읽고 `npm run pc:coverage`로 공유 경로를 확인합니다. `pc:dev`에서 현재 소스를 사용하고 `pc:source:check`로 실제 행동을 재생합니다. 고해상도 외형, 시민 추론과 편집기는 웹에 포함하지 않습니다.
+- Read [PC layers](docs/PC-LAYERS.md#english). Trace shared code with `npm run pc:coverage`. Work from current sources with `pc:dev` and replay real actions with `pc:source:check`. Keep detailed portraits, resident inference and editors outside web delivery.
+
+- 게임은 하나이고 렌더러만 다릅니다. 기능, 상호작용과 메뉴의 의미, AI, 물리, 경제, 저장과 에셋 원본을 한 곳에서 관리합니다. 엔진별 구현은 입력 장치와 화면, 그래픽과 음향으로 한정합니다. 웹 변경은 [같은 원본으로 실행](docs/PC-WORLD.md#development)해 확인합니다. `npm run pc:dev -- --web`과 `npm run pc:dev`는 같은 게임을 엽니다. 고급 에셋을 추가할 때는 원본 ID와 게임 판정을 유지합니다. 포팅되지 않은 표시는 원래 화면에 남겨 두고 미완료 항목으로 기록합니다. 배포 웹은 PC 모듈을 호출하거나 PC용 파일을 받지 않습니다.
+- One game, interchangeable renderers. Own each feature, interaction, menu action, AI decision, physics and economy rule, save and source asset once. Device input, visual and audio presentation can be engine-specific. [Run the same source](docs/PC-WORLD.md#development) with `npm run pc:dev -- --web` and `npm run pc:dev`. Higher tiers preserve asset identity and gameplay. Keep unported actions accessible in the original window and document gaps. Never add PC modules or payloads to the deployed browser client.
+
+- 원본을 한 번 수정하고 `npm run pc:sync`로 웹 로컬 팩과 UE 입력을 함께 맞춥니다. `npm run pc:sync -- --check`로 누락되거나 바뀐 입력을 점검합니다. 사용자의 저장 기록은 대상에서 제외합니다.
+- 로컬 이어하기는 `pc:local`, `pc:link`, `pc:drive`에서 같은 저장 칸을 씁니다. [기기 간 인물 이동](docs/PC-WORLD.md#slots)을 따르고 `npm run pc:slot:check -- --motion`으로 가상 인물만 검사합니다. 임시 비공개 폴더에서 오프라인 충돌을 검사하고 이력이 갈라지면 두 기록을 모두 보존합니다.
+- Edit the source once. Use `npm run pc:sync` for the local web pack and UE inputs. Use `npm run pc:sync -- --check` to detect drift. Leave private saves out.
+- For a local continuation test use the same named slot with `pc:local`, `pc:link` and `pc:drive`. Follow [offline handoff](docs/PC-WORLD.md#slots). Test only synthetic progress with `npm run pc:slot:check -- --motion`. Exercise offline conflicts in a private disposable folder. Preserve both copies when histories diverge.
+
 - [클라이언트 설계](docs/CLIENTS.md#한국어)와 AGENTS.md의 브라우저, PC 호환 규칙을 따릅니다. 시민, 경제, 시간, 행동, 충돌, 저장은 공유하고 UI, 카메라, 렌더링은 독립적으로 개발합니다. 화질별로 시뮬레이션을 복제하지 않습니다. 공통 동작이나 변환 규칙을 바꾸면 `npm run test:clients`의 재생 사례도 맞추고 결과를 대조합니다.
 - 웹 GLB 하나로 PC 기본 단계까지 지원합니다. 추가 모델은 같은 ID와 기준점으로 별도 팩에서 교체합니다. PC 전용 코드와 파일은 웹 번들, public, 사전 로딩에서 제외합니다. 관련 변경은 `node tools/pc/catalog.mjs`, `node tests/pc-compat.mjs`로 확인합니다.
 - [언리얼](apps/unreal/README.md)을 고사양 개발 대상으로, [Godot](tools/pc/README.md)을 독립 검증판으로 둡니다. PC 장면 변경은 `npm run pc:unreal && npm run test:unreal`, `npm run pc:native && npm run test:pc-native`로 대조하고 실제 에디터, 기기 검증과 구분합니다. 호환되지 않는 새 동작과 저장 실험은 공유 월드에서 격리합니다.
+- 호환 기준은 [전국 게임](docs/PC-WORLD.md#한국어)입니다. 번동은 반복 검증 장소입니다. 판정은 한 곳에서 실행하고 지역 이동, 인물 전환, 취소와 재시작 후 결과를 비교합니다. PC 연결과 플레이 변경은 AGENTS.md의 전국 검사 절차를 따릅니다.
+- Follow the [whole-game contract](docs/PC-WORLD.md#english). Beon is one sample. Run decisions once and check travel, actor switches, cancellation and reload. Apply the nationwide checks from AGENTS.md when changing the PC link or gameplay.
 
 ## 1. 지형, 도로, 건물, 상가 변경 전
 - `.claude/skills/real-world-reconstruction/SKILL.md`를 읽고 따릅니다 (도로: `references/urban-roads.md`, 상가와 간판: `references/urban-commerce.md`).

@@ -1,5 +1,5 @@
 // Stage a shared scene without bundling an engine or an asset pack into the web game.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -7,13 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { checkShore } from './stone.mjs';
 import { fromEditor } from './layout.mjs';
 import { stageRules } from './runtime.mjs';
+import { writeChanged } from './mesh-cache.mjs';
 import { buildShareUrl } from '../../public/share/share.js';
 import { resolveAsset, tiers } from './catalog.mjs';
 import { simulateDay } from './bridge.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-export function stageScene(out) {
+export function stageScene(out, extraIds = []) {
   const scene = 'seoul_5_-8';
   const json = p => JSON.parse(readFileSync(join(root, p)));
   const input = json('tools/pc/beon.json'), metadata = json('out/pc/tiles/' + scene + '.json');
@@ -35,12 +36,12 @@ export function stageScene(out) {
   const save = (path, bytes) => {
     const file = join(out, 'data', path);
     mkdirSync(join(file, '..'), { recursive: true });
-    writeFileSync(file, bytes);
+    writeChanged(file, bytes);
     return { path, sha256: createHash('sha256').update(bytes).digest('hex') };
   };
   const assets = {};
   // Stage the base even if an optional model is already available. Each can be removed independently.
-  for (const id of new Set([light, entrance, ...layout.instances.concat(trees).map(i => i.asset)])) {
+  for (const id of new Set([light, entrance, ...layout.instances.concat(trees).map(i => i.asset), ...extraIds])) {
     const asset = catalog.assets[id];
     if (!asset?.base) throw Error('missing base model ' + id);
     assets[id] = {};

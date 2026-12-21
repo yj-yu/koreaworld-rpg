@@ -10,7 +10,7 @@ const { WIDTH } = LK;
 
 let AM, amP, SKEY, PKEY, ADIR, MPATH, PARTS, COLORS, COP, PRULES, FGEO, AVC, AVRE;
 const { max: Mx, min: Mn, abs: Ma, hypot: Mh, floor: Mf, round: Mr, random: Mrnd, sin: Ms, cos: Mc, PI } = Math;
-const V3 = (x, y, z) => new THREE.Vector3(x, y, z), M4 = () => new THREE.Matrix4(), Q4 = () => new THREE.Quaternion(), D = document;
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z), M4 = () => new THREE.Matrix4(), Q4 = () => new THREE.Quaternion(), D = globalThis.document;
 const midOf = s => s.l.clone().add(s.r).multiplyScalar(.5), GMAP = { B: THREE.BoxGeometry, C: THREE.CircleGeometry, T: THREE.TorusGeometry, S: THREE.SphereGeometry };
 const grps = g => g.groups.length ? g.groups : [{ start: 0, count: g.index ? g.index.count : g.attributes.position.count, materialIndex: 0 }];
 const onSk = (sc, fn) => sc.traverse(o => o.isSkinnedMesh && fn(o));
@@ -1046,6 +1046,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     }
   }
 
+  let worn = 0;
   async function wear(p) {
     const gen = ++lGen; status = 'loading';
     try {
@@ -1066,7 +1067,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
         if (old) dispInst(old);
       }
       if (wOpen) previewFill(ins);
-      prof = p; status = 'ready'; return true;
+      prof = p; worn = gen; status = 'ready'; return true;
     } catch (e) { if (gen === lGen) { status = act ? 'ready' : 'error'; console.warn(e); } return false; }
   }
 
@@ -1992,9 +1993,10 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       target.dispose();
     }
   }
-  ensureUI();
+  if (D) ensureUI();
   return {
     get status() { return status; }, get ready() { return status === 'ready'; }, get wardrobeOpen() { return wOpen; },
+    get wornGeneration() { return worn === lGen ? worn : 0; },
     get portraitImage() { return portraitProfile === prof ? portrait : null; },
     get profile() { return prof ? structuredClone(prof) : null; },
     get presets() { return [...presets.values()].map(p => ({ id: p.id, body: p.body, label: lbl(p) })); },
@@ -2003,7 +2005,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     setShadowCast(v) { shCast = !!v; for (const x of act?.pc || []) x.m.castShadow = shCast; },
     ensureReady, apply, makeDouble, drawIdPhoto, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, tok, onlineToken, untok, update, set motion(v) { motion.force = v; }, critiqueMotion: () => motion.critique(act), critiqueFace: () => act?.fm?.userData.face?.gap() ?? null, blinkNow() { bl.p = -1; bl.t = 0; bl.n = 1; }, get fidgets() { return motion.fidgets; }, sit: height => motion.sit(height),
     dispose() {
-      closeW(true); dispInst(act); act = null;
+      if (D) closeW(true);
+      dispInst(act); act = null;
       for (const ins of live) dispInst(ins); live.clear();
       for (const l of hairC.values()) for (const it of l) it.geo.dispose(); hairC.clear();
       for (const m of paintC.values()) m.dispose(); paintC.clear();

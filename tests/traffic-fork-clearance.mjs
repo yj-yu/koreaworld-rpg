@@ -831,13 +831,8 @@ try {
       for (let k=0;k<120;k++) traffic.update(1/30,st.pos,st.car.pos);
       assert.ok(car.active && car.edge===exit && car.motion[0]>6,'follow the departing player');
     }
-    // 여의도 짧은 좌회전 진입로. 11 m 버스가 차로 변경을 시작하자마자
-    // 적색에서 멈추면 뒤차는 안쪽 차로가 비었다고 보고 매 주기 앞질러 갔다.
-    {
-      const entry=road(-2284,5738,-1980,5851), link=road(-1980,5851,-1953,5864);
-      const exit=road(-1953,5864,-1907,5841), light=traffic.graph.lights[link.el];
-      assert.ok(entry.v===link.u && link.v===exit.u && turnOf(link,exit)===1 && (light[6]&1));
-      st.mode='walk'; st.car=null; st.pos.set(-1972,0,5820);
+    const visitHD=async (x,z) => {
+      st.mode='walk'; st.car=null; st.pos.set(x,0,z);
       loadSpot(st.pos.x,st.pos.z);
       const fetchLocal=globalThis.fetch;
       try {
@@ -848,17 +843,25 @@ try {
         traffic.onTeleport(st.pos);
         await new Promise(setImmediate);
       } finally { globalThis.fetch=fetchLocal; }
+    };
+    const put=(kind,id,e,nx,lane,s,v,turn=1) => {
+      const p=[];
+      sampleEdgeAt(e,[s],p);
+      const [x,z,tx,tz]=p, a=traffic.agents.find(q=>q.kind===kind && q.slot===id);
+      const lo=laneOffset(e,lane,a.wid,s);
+      const q=place(kind,id,e,nx,lane,lo,turn,[s,v,0,0,x-tz*lo,0,z+tx*lo,tx,tz]);
+      q.lv=0; q.shiftE=q.pk=null;
+      face(q);
+      return q;
+    };
+    // 여의도 짧은 좌회전 진입로. 11 m 버스가 차로 변경을 시작하자마자
+    // 적색에서 멈추면 뒤차는 안쪽 차로가 비었다고 보고 매 주기 앞질러 갔다.
+    {
+      const entry=road(-2284,5738,-1980,5851), link=road(-1980,5851,-1953,5864);
+      const exit=road(-1953,5864,-1907,5841), light=traffic.graph.lights[link.el];
+      assert.ok(entry.v===link.u && link.v===exit.u && turnOf(link,exit)===1 && (light[6]&1));
+      await visitHD(-1972,5820);
       assert.equal(link.hd?.ln?.n,2);
-      const put=(kind,id,e,nx,lane,s,v) => {
-        const p=[];
-        sampleEdgeAt(e,[s],p);
-        const [x,z,tx,tz]=p, a=traffic.agents.find(q=>q.kind===kind && q.slot===id);
-        const lo=laneOffset(e,lane,a.wid,s);
-        const q=place(kind,id,e,nx,lane,lo,1,[s,v,0,0,x-tz*lo,0,z+tx*lo,tx,tz]);
-        q.lv=0; q.shiftE=q.pk=null;
-        face(q);
-        return q;
-      };
       // A sedan already alongside keeps its place. A later one must
       // leave room and still follow through on the next green arrow.
       for (const delay of [0,4,14]) {
@@ -885,6 +888,43 @@ try {
         console.log('Yeouido turn queue',{delay,gap,busOut,carOut});
         assert.ok(gap>(delay ? 1 : 0) && busOut && carOut && Math.min(busOut,carOut)<36*30);
         assert.ok(delay ? busOut<carOut : carOut<busOut);
+      }
+    }
+    // 노들로 지상 진입로와 고가 바깥 차로는 정밀지도에서 같은 차로로 합쳐진다.
+    // 합류점 약 55 m 전부터 차량 두 대가 모두 30 m를 더 갈 때까지 매 프레임 잰다.
+    {
+      const spur=road(-1933,5831,-2339,5691), deck=road(-1701,6003,-2339,5691);
+      const exit=road(-2339,5691,-2702,5525);
+      await visitHD(-2350,5630);
+      assert.ok(spur.v===exit.u && deck.v===exit.u && exit.hd?.ln?.n===2);
+      // 지상 승용차가 2 m 앞선 경우와 순서를 바꿔 나란히 출발한 경우,
+      // 최고속도가 같은 트럭 두 대가 차체를 거의 맞댔던 경우를 검사한다.
+      for (const [kind,i,j,lead,hz,first] of [
+        ['sedan',0,1,2,60,0], ['sedan',1,0,0,30,1], ['truck',0,5,0,20,0],
+      ]) {
+        for (const q of traffic.agents) { q.active=false; q.spT=Infinity; }
+        const pair=[put(kind,i,spur,exit,0,spur.L-55+lead,10,0),
+                    put(kind,j,deck,exit,1,deck.L-55,10,0)];
+        const spawned=pair.map(q=>q.spawnN), passed=[];
+        let gap=Infinity, brake=0;
+        for (let k=0;k<12*hz && passed.length<2;k++) {
+          const speed=pair.map(q=>q.motion[1]);
+          traffic.update(1/hz,st.pos);
+          gap=Math.min(gap,bodyGap(...pair));
+          for (const [n,q] of pair.entries()) {
+            assert.ok(q.active && !q.respawn && q.spawnN===spawned[n], 'Nodeul respawn');
+            assert.ok(q.motion[1]>.35, 'Nodeul stopped in a free merge');
+            brake=Math.max(brake,(speed[n]-q.motion[1])*hz);
+            if (q.edge===exit) {
+              assert.equal(q.lane,1,'Nodeul outside lane');
+              if (q.motion[0]>=30 && !passed.includes(n)) passed.push(n);
+            } else assert.ok(q.edge===(n ? deck : spur),'Nodeul approach changed');
+          }
+        }
+        console.log('Nodeul merge',{kind,i,j,hz,lead,gap,brake,passed});
+        assert.deepEqual(passed,[first,1-first]);
+        assert.ok(gap>=.5, 'Nodeul body clearance '+gap);
+        assert.ok(brake<=3.01, 'Nodeul deceleration '+brake);
       }
     }
   }

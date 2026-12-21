@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { Scene } from 'three';
+import { Scene, Vector3 } from 'three';
+import { createFlightStep } from '../src/autofly.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { decodeChunk, decodeHLOD, decodeTerrainOverview } from '../src/chunk-format.js';
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
@@ -88,10 +89,19 @@ try {
   assert.ok(!coll.push({ x: 10375, z: 3401 }, .35, retail + .5));
   assert.ok(coll.push({ x: 10376, z: 3477 }, .35, retail + .5), 'office wall');
   // Fly just inside the wall at elevations on either side of the old cut-off.
-  const flight = fs.readFileSync('src/main.js', 'utf8').split('function updateFly(dt) {')[1];
+  const main = fs.readFileSync('src/main.js', 'utf8');
+  assert.ok(main.includes('const advanceFlight = createFlightStep(st, velVec, coll, heightAt, coverAt, surfaceAt, clampW)'));
+  assert.ok(main.split('function updateFly(dt) {')[1].includes('advanceFlight(dt, input, agl, autoFly)'));
+  const flight = createFlightStep.toString();
   assert.match(flight, /const nearSkyline = P.y < 700;/);
   assert.ok(flight.includes('rf = nearSkyline ? coll.roofAt('));
   assert.ok(flight.includes('if (nearSkyline) coll.push(P, .6, P.y)'));
+  const crown = mall.y + 188.7;
+  const airborne = { pos:new Vector3(10364, crown + .25, 3453), flyVel:new Vector3(), camYaw:0, camPitch:0 };
+  const step = createFlightStep(airborne, new Vector3(), coll, () => 0, () => 0, () => 0, () => {});
+  const landing = step(1/60, [0,0,false,-1], airborne.pos.y);
+  assert.equal(landing.land, crown);
+  assert.equal(airborne.pos.y, crown + 1);
   for (const y of [199, 200, 205, 212, 213]) {
     const p = { x: 10364, z: 3453, y };
     assert.equal(!!coll.push(p, .6, y), y < mall.y + 188.7, 'crown side at ' + y);

@@ -1,0 +1,67 @@
+// Reuse only outputs from this converter and this model. A changed
+// licence or a replacement art tier never changes the physics identity.
+// Water flow crosses mesh seams and must always be calculated as a set.
+import { readFileSync,writeFileSync,mkdirSync,renameSync,unlinkSync } from 'node:fs';
+import { createHash,randomUUID } from 'node:crypto';
+import { dirname,join } from 'node:path';
+
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+function read(file) {
+  try {return readFileSync(file);}
+  catch(e) { if (e.code!=='ENOENT') throw e; }
+}
+export function writeChanged(path,data) {
+  const bytes=Buffer.isBuffer(data)?data:Buffer.from(data);
+  if (read(path)?.equals(bytes)) return false;
+  const temp=path+'.'+randomUUID();
+  writeFileSync(temp,bytes,{flag:'wx'});
+  try {renameSync(temp,path);}
+  catch(error) {unlinkSync(temp);throw error;}
+  return true;
+}
+
+export function meshCache(out,{force=false}={}) {
+  const folder=join(out,'Unreal'),world=join(folder,'World.json');
+  const receipt=join(out,'..','pc-sync','meshes.json');
+  const converter=sha(JSON.stringify([process.platform,process.arch,process.versions.node,
+    ...['mesh-cache.mjs','unreal.mjs','ue-textures.mjs','gltf.mjs','../../package-lock.json']
+      .map(file=>sha(readFileSync(new URL(file,import.meta.url))))]));
+  const models=new Map(),verified=new Map();
+  let hit=0,miss=0;
+  if (!force) {
+    try {
+      const proof=JSON.parse(read(receipt)??'null');
+      const bytes=proof?.converter===converter && read(world);
+      if (bytes && proof.hash===sha(bytes)) {
+        for (const group of JSON.parse(bytes).groups)
+          for (const v of group.variants)
+            if (!v.package && v.parts?.length && ['studio','prop'].includes(group.category))
+              models.set(group.id+'/'+v.tier,v);
+      }
+    } catch(e) { if (!(e instanceof SyntaxError)) throw e; }
+  }
+  function check(ref,texture) {
+    if (!ref?.name || !/^[A-Za-z0-9_]+$/.test(ref.name) || !/^[a-f0-9]{64}$/.test(ref.hash)) return false;
+    const file=texture?join(folder,'Textures',ref.name+'.kwt'):join(folder,'Meshes',ref.name+'.kwm');
+    if (!verified.has(file)) {
+      const bytes=read(file);
+      verified.set(file,bytes && sha(bytes));
+    }
+    return verified.get(file)===ref.hash;
+  }
+  function get(id,tier,entry) {
+    const v=models.get(id+'/'+tier);
+    if (v && v.sourceHash===entry.sha256 && v.parts.every(p=>check(p,false) &&
+      Object.values(p.maps??{}).every(m=>check(m,true)))) {
+      ++hit;
+      return {...v,credit:entry.credit??'KO-OP',license:entry.license??'Review LICENSE-DATA.md'};
+    }
+    ++miss;
+  }
+  function finish() {
+    mkdirSync(dirname(receipt),{recursive:true});
+    writeChanged(receipt,JSON.stringify({converter,hash:sha(readFileSync(world))})+'\n');
+    return {hit,miss};
+  }
+  return {get,finish};
+}

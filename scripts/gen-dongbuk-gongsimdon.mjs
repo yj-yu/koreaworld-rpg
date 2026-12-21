@@ -176,8 +176,13 @@ const upsert=(a,v)=>{const i=a.findIndex(t=>t.id===id);if(i<0)a.push(v);else a[i
 const glb='models/heroes/'+id+'.glb',h=+stats.maxY.toFixed(2);
 upsert(world.heroLandmarks,{id,name,gu:'경기 수원시',lat,lon,h,exclusionRadius:10,kr:1,est:1});
 world.landmarkDemY[id]=84.55;
+// Normalize rounded coordinates on this ring only. Keep signed zeros in older models.
+const coordinate=v=>{
+  const rounded=Number(v.toFixed(3));
+  return rounded===0 ? 0 : rounded;
+};
 const pts=Array.from({length:32},(_,j)=>{
-  const [x,,z]=ring(j*N/32,0);return [+x.toFixed(3),+z.toFixed(3)];
+  const [x,,z]=ring(j*N/32,0);return [coordinate(x),coordinate(z)];
 });
 const coll=[{pts,h},[-.78,.78,B,B+1,.28]];
 upsert(catalog.meta,{id,r:13,far:false,near:620,pre:240,ev:370,approxDims:true,approxFacade:true,emissiveNight:1.18,glb,ry:angle,coll,yOff:0});

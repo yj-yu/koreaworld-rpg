@@ -1,5 +1,5 @@
 // Standalone smoke test for the actual C++ reader used by the Unreal commandlet.
-#include "../Source/KOOPWorldEditor/KwmReader.h"
+#include "../Source/KOOPWorld/Public/KoopMesh.h"
 #include "../Source/KOOPWorldEditor/KwtReader.h"
 #include "../Source/KOOPWorld/KoopDetail.h"
 #include "../Source/KOOPWorld/Public/KoopArc.h"

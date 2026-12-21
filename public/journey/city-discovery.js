@@ -98,6 +98,16 @@ const fmtD = d => (d < 1e3 ? `${Math.round(d)}m` : `${(d / 1e3).toFixed(1)}km`);
 export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000], photo: [40, 400], photoAll: [300, 3000], pass: [40, 400], passAll: [300, 3000], quiz: [60, 1000], view: [50, 500], viewAll: [300, 3000], metro: [10, 100], sun: [40, 400], sunAll: [300, 3000], metroLine: [200, 2000], metroCity: [300, 3000], tourStop: [20, 200], tour: [150, 1500] };
 const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
 
+// Shared by the browser and local PC trips. The caller owns the payment
+// timing, including any hold after a teleport.
+export function discoveryPay(ev) {
+  const R = REWARD;
+  const nA = +ev.first, nS = ev.found.length, nC = +!!ev.complete, nF = ev.foodFound.length, nFC = +!!ev.foodComplete;
+  const xp = nA * R.arrive[0] + nS * R.spot[0] + nC * R.complete[0] + nF * R.food[0] + nFC * R.foodComplete[0];
+  const won = nA * R.arrive[1] + nS * R.spot[1] + nC * R.complete[1] + nF * R.food[1] + nFC * R.foodComplete[1];
+  return { xp, won, nS, nF, nC, nFC };
+}
+
 export function createCityDiscovery({ toast, toXZ, teleport, G, reward, requestedAt = performance.now() }) {
   // window.__game.traffic is a getter that returns the traffic manager (main.js G); the lazy-module context passes traffic: () => R.traffic
   const trafficNow = () => { const t = G?.traffic; return typeof t === "function" ? t() : t; };
@@ -3398,9 +3408,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     flushHeld(x, z);
     checkRail(x, z); checkPhoto(x, z);
     const ev = core.step(x, z), c = core.current, R = REWARD;
-    const nA = +ev.first, nS = ev.found.length, nC = +!!ev.complete, nF = ev.foodFound.length, nFC = +!!ev.foodComplete;
-    const xp = nA * R.arrive[0] + nS * R.spot[0] + nC * R.complete[0] + nF * R.food[0] + nFC * R.foodComplete[0];
-    const won = nA * R.arrive[1] + nS * R.spot[1] + nC * R.complete[1] + nF * R.food[1] + nFC * R.foodComplete[1];
+    const { xp, won, nS, nF, nC, nFC } = discoveryPay(ev);
     // 표시해 둔 지점을 찾았거나 도시를 떠났으면: 같은 도시에 남은 곳이 있으면 다음으로 옮기고, 없으면 앞 목적지로 돌려놓음
     const hitMark = s => s.x === markD.x && s.z === markD.z;
     if (mealStop) {

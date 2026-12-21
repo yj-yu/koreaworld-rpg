@@ -1,10 +1,10 @@
 # KO-OP Unreal Engine 5
 
-[한국어](#한국어) | [English](#english) | [Art](#art)
+[한국어](#한국어) | [English](#english) | [한국 전역 / Korea](#korea) | [Art](#art)
 
 ## 한국어
 
-번동과 우이천을 불러오는 독립 C++ 개발 프로젝트다. UE5를 고사양 클라이언트의 첫 대상으로 두고, 같은 입력으로 하드웨어별 화질과 실행 비용을 측정한다. 설치된 엔진에서 C++ 빌드, 재질 컴파일, 화면, 패키지를 각각 확인해야 한다. Steam에 올릴 수 있는 완성 게임은 아직 준비되지 않았다.
+한국 전역을 위한 독립 C++ 개발 프로젝트다. [전국 팩](#korea)에는 17개 시도의 검증 구역과 차량, 군중, 랜드마크가 들어 있다. 번동 한 구역만 필요할 때는 기본 팩으로 검증한다. UE5를 고사양 클라이언트의 첫 대상으로 두고, 같은 입력으로 하드웨어별 화질과 실행 비용을 측정한다. 설치된 엔진에서 C++ 빌드, 재질 컴파일, 화면, 패키지를 각각 확인해야 한다. Steam에 올릴 수 있는 완성 게임은 아직 준비되지 않았다.
 
 ### 처음 열기
 
@@ -67,7 +67,7 @@ python3 BuildTools/prepare.py package
 
 ## English
 
-This standalone C++ project stages Beon and Ui Stream. UE5 is the first high-end target. Validate compilation, materials, the rendered scene and packaging in a locally licensed engine. Steam publication remains a future step.
+This C++ project targets the full game. The [national pack](#korea) includes 17 inspection areas, vehicles, crowds and landmarks. Use the compact Beon scene for regression testing. UE5 is the first high-end target. Validate compilation, materials, the rendered scene and packaging in a locally licensed engine. Steam publication remains a future step.
 
 1. Install UE 5.6 or later in the 5.x series. Follow Epic's [macOS](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine), [Linux](https://dev.epicgames.com/documentation/en-us/unreal-engine/linux-development-requirements-for-unreal-engine) or [Windows](https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-and-software-specifications-for-unreal-engine) instructions for the matching Xcode and Metal tools, Linux toolchain or C++ workload.
 2. In a repository checkout, run `npm ci`, `npm run pc:unreal` and `cd apps/unreal`. The standalone archive includes `Inputs/`. Unzip it and start in the directory containing `KOOPWorld.uproject`.
@@ -106,6 +106,89 @@ Drag the timeline or use P and the arrow keys. H changes the day sample, V toggl
 - Package creates a local Development build for the host OS in `Saved/Evaluation`. Use a Windows toolchain for Win64. The packaged test excludes the external simulation process and Steam SDK.
 - Run `python3 BuildTools/tests.py` to exercise failure handling with synthetic inputs. `python3 BuildTools/shaders.py` examines the material expressions. Set `DXC` to the [official compiler](https://github.com/microsoft/DirectXShaderCompiler/releases) to also compile DXIL and SPIR-V. The editor must still check full material permutations and Metal.
 
+## Korea
+
+[같은 원본에서 플레이와 에셋 연결하기 / Working with shared sources and layered assets](../../docs/PC-LAYERS.md)
+
+### 전국 개발 입력
+
+저장소에서 `npm run pc:atlas`로 지도와 모델, 17개 검증 장소를 준비한다. ZIP의 `Inputs/Unreal/World.json`에서 `profile`이 `atlas`인 경우 이미 준비돼 있다. 차량과 군중을 포함한 작은 실험에는 `npm run pc:unreal:world`를 쓴다. 이 단계의 랜드마크는 기본으로 서울시청, 부산 서면, 제주 관덕정이 속한 타일이다. 동서, 남북 타일 번호를 `-- --tile=0,0 --tile=-1,0`처럼 지정할 수 있다. 기본 명령 `pc:unreal`은 작은 고정 회귀 장면을 다시 만든다. 각 명령은 같은 출력 위치의 프로필을 바꾸므로 다시 구워야 한다.
+
+전국 팩의 장소마다 중심 1 km 정사각형과 주변 8구역을 함께 넣는다. 각 시간대는 같은 날짜에 원본 해와 달 계산을 쓴다. 개발용 자유 시점으로 확인한다. 실시간 방문에는 원본 게임의 이동 규칙이 적용된다. 모델이 놓인 면과 실측 건물, 상호, 영업 상태는 다를 수 있다. 초기 지형과 건물은 추정이 섞인 오프라인 자료다. 전체 국토를 미리 굽거나 모든 주소를 검수한 상태는 아니다.
+
+`KOOPWorld.uproject` 폴더에서 `UE_ROOT`를 설치된 엔진 루트로 지정한다. macOS 기본 프로필은 `mini`다. 전체 기능은 GPU와 드라이버 지원을 확인한 뒤 `--profile full`로 검사한다. `doctor`와 `verify` 성공만으로 에디터 구동을 확인할 수 없다.
+
+### National developer inputs
+
+In a checkout run `npm run pc:atlas` to stage the models and 17 examples. An archive with `profile` set to `atlas` in `Inputs/Unreal/World.json` already contains them. For a smaller vehicle and crowd experiment, use `npm run pc:unreal:world`. Its landmark set defaults to the tiles containing Seoul City Hall's test point, Seomyeon in Busan and Gwandeokjeong in Jeju. Pass east and south tile indices as `-- --tile=0,0 --tile=-1,0`. Use `pc:unreal` for the compact regression scene. Each command selects a profile in the same output directory. Bake again after switching.
+
+Each inspection scene covers a 1 km square and eight neighbouring tiles. All three periods use the same date and original solar and lunar calculations. This camera is for free inspection. Live visits obey the original movement rules. Locations, facades, business names, opening hours and offline terrain can be approximate. The archive is a sample of the national map. It does not certify every address.
+
+From the project directory containing `KOOPWorld.uproject`, set `UE_ROOT` to the installation root. macOS defaults to `mini`. Use `--profile full` after checking the GPU and driver features. The editor still needs an actual launch after `doctor` and `verify`.
+
+```sh
+python3 BuildTools/prepare.py doctor
+python3 BuildTools/prepare.py verify
+python3 BuildTools/prepare.py build
+python3 BuildTools/prepare.py bake
+python3 BuildTools/prepare.py visit --place busan --period evening
+python3 BuildTools/prepare.py visit --place jeju --period night --base
+```
+
+| 선택 / Selection | 값 / Values |
+|---|---|
+| `--period` | `day`, `evening`, `night` |
+| `--place` | `seoul`, `busan`, `daegu`, `incheon`, `gwangju`, `daejeon`, `ulsan`, `sejong`, `gyeonggi`, `gangwon`, `chungbuk`, `chungnam`, `jeonbuk`, `jeonnam`, `gyeongbuk`, `gyeongnam`, `jeju` |
+
+### Local play link / 로컬 플레이 연결
+
+준비된 프로젝트와 저장소 전체가 필요하다. 저장소 루트에서 실행한다. `--editor`에 설치된 실행 파일을 지정한다. Linux 예시를 macOS에서는 `Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor`로, Windows에서는 `Engine/Binaries/Win64/UnrealEditor.exe`로 바꾼다. `--radius`는 이웃을 미리 읽는 거리다. 소형 기기에서 0부터 시험하고 넓힐 수 있다. 한 방향으로 이동할 수 있는 거리를 제한하지 않는다.
+
+This experiment needs a baked project and a full checkout. Run from the repository root. Supply the editor executable using `--editor`. On macOS use `Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor` and on Windows use `Engine/Binaries/Win64/UnrealEditor.exe`. On a small machine start with `--radius 0`. Increase it to prefetch neighbours without changing the area you can travel through.
+
+```sh
+npm run pc:dev
+# 이미 준비된 편집기 / Already prepared editor
+npm run pc:link -- --radius 1 --editor "$UE_ROOT/Engine/Binaries/Linux/UnrealEditor"
+```
+
+- 임시 로컬 창에서 혼자 하기를 시작한다. 이 창이 게임을 진행한다. UE 개발 실행은 카메라, 보행과 차량, 시민 자세, 날씨, 건물, 가구와 광원을 받는다. 마우스와 이동 키, F, G, E, Shift, Space, Ctrl만 이 창에 전달한다. 폼, 메뉴, 구매와 저장은 원본 창을 사용한다. 포커스를 잃거나 입력 갱신이 끊기면 키를 놓는다. 기본은 임시 세션이다. 로컬 웹과 같은 인물로 이어가려면 두 명령에 [같은 저장 칸](../../docs/PC-WORLD.md#slots)을 지정한다.
+- Start solo play in the temporary local window. It owns the game session. The UE development build reads the camera, pedestrians, vehicles, poses, sky, buildings, furniture and lights. Only mouse look, movement keys, F, G, E, Shift, Space and Ctrl are sent to that game. Use the primary window for forms, menus, purchases and saves. Losing focus or the input heartbeat releases movement. Temporary sessions are the default. To continue a local citizen, specify [the same slot](../../docs/PC-WORLD.md#slots) in both launchers.
+- 실내는 입장 시 정적인 형상과 색을 읽고 등 위치와 밝기를 갱신한다. 화면 속 화면, 글자, 가족과 점원의 애니메이션, 동적 실내 재배치는 포함하지 않는다. 차 문은 닫혀 있다. 차량 부품이 구분된 모델은 바퀴와 조향을 갱신한다. 시민으로 걸을 때는 원본의 직업, 나이와 키 계산으로 모델을 정한다. 인물이 없는 자유 이동에는 기본 모델을 쓴다. 군중의 기본 동작은 원본 관절 자세 표본이다. 고급 리그와 추가 동작, 네이티브 메뉴 전체는 개발 대상이다.
+- Interiors sample static geometry and colour on entry and update lights. Screens, text, animated family and shop staff and live rearrangement of furniture are excluded. Vehicle doors stay closed. Models with separate parts support wheel spin and steering. Walking residents use the original game’s job, age and height rules. Free movement without a resident uses a default model. Crowd models use the game's sampled bone poses. Advanced rigs, extra animation and the full native menus remain work for later stages.
+- 개발용 연결은 Shipping 빌드에서 비활성화한다. KWF4에는 카메라, 인물의 모델과 키 배율, 걸음 진행도, 옷의 세대, 바퀴와 차체 자세, 제동과 실내 조명을 담는다. KWO1은 머리와 의상 자세를 전달한다. KWR1은 지형과 실내 형상, KWI2는 세션, 입력 순서, 키와 시점 변화만 담는다. 수신 경로를 파일에서 읽지 않는다. `+X` 북쪽, `+Y` 동쪽, `+Z` 위쪽, 단위 cm다.
+- The development link is disabled in Shipping. KWF4 carries camera, resident model and scale, stride, outfit generation, wheel and vehicle transforms, braking and room lighting. KWO1 carries a fitted head and outfit poses. KWR1 holds regional or indoor geometry. KWI2 contains session and sequence numbers, key mask and camera motion. Packets cannot supply a path. Coordinates are cm with +X north, +Y east and +Z up.
+
+### Vehicle and crowd art / 차량과 군중 모델
+
+```sh
+npm run pc:art -- --list
+npm run pc:art -- fleet/sedan_c
+npm run pc:art -- fleet/sedan_c --detail
+npm run test:pc-vehicles
+npm run pc:art -- crowd/sky_suit --detail
+npm run pc:art -- traffic/blueBus
+npm run pc:art -- crowd/kr-office-f_16
+```
+
+- `pc:atlas` 또는 `pc:unreal:world` 후에 실행한다. `out/pc-art/<id>/<hash>/Reference.glb`가 Blender 편집 기준이다. 원점을 바꾸지 않는다. glTF 표준 미터 단위에 동쪽, 위쪽, 남쪽 순서다. 원본은 보관하고 다른 이름으로 편집한다.
+- After staging `pc:atlas` or `pc:unreal:world`, use `out/pc-art/<id>/<hash>/Reference.glb` as the Blender reference. Preserve the pivot, in metres with east, up, south axes. Keep the reference and edit a separate copy.
+- `--detail`은 운전 및 교통 차량의 기본 팩에서 상세 모델을 생성해 `detail-<hash>` 하위 폴더에 둔다. 원본 메시에 없는 세부 형상과 재질은 추정이다. 운전 차량은 바퀴 회전과 조향, 제동 상태를 실제 게임에서 읽는다. 스쿠터와 교통 차량은 원래의 바퀴 형상을 유지한다. 굴착기의 궤도는 정지 상태다. 차량마다 원본 바퀴를 분리할 수 있어야 하며 제동 캘리퍼는 조향만 따라간다.
+- `--detail` generates an editable vehicle from the fleet or traffic pack under `detail-<hash>`. Added geometry and finishes are approximations. Player vehicles sample rolling, steering and braking from the active game. The scooter and road traffic keep their tyre geometry. The excavator's tracks are stationary. Calipers follow steering without rolling.
+- 교체용 GLB에서 `motion: "factory"`를 유지하면 원본의 축을 적용한다. 이동 부품 이름과 `Head`, `Tail`은 그대로 둔다. 각 노드의 `extras.koopWheel.pivotMeters`는 glTF 모델 좌표 기준의 참고값이다. 이름을 바꾼 경우 내보내기가 중단된다. 고정형 또는 자체 언리얼 정적 모델에는 `motion`을 쓰지 않는다.
+- For replacement GLBs keep `motion: "factory"` in the registration and preserve moving node names, `Head` and `Tail`. Node `extras.koopWheel.pivotMeters` is an editing aid in glTF model coordinates. The exporter uses the original vehicle pivots and rejects missing moving nodes. Omit `motion` for a rigid model or a native static asset.
+- `Template.json`의 등록 항목에 실제 저작자와 이용 조건을 채운다. GLB는 `out/pc/actors/ultra/<id>.glb`에, 등록은 `tools/pc/variants.json`에 넣는다. `detail`도 같은 방식이다. 언리얼 자체 정적 모델은 `tools/pc/unreal-variants.json`에 등록하고 아래의 `package` 필드를 추가한다. 팩을 재생성하고 에디터에서 굽는다. 바닥, 문, 바퀴 축과 좌석은 따로 대조한다.
+- Fill the actual credit and licence in the entry from `Template.json`. Place a GLB at `out/pc/actors/ultra/<id>.glb` and register it in `tools/pc/variants.json`. Repeat with `detail` as needed. For authored Unreal static meshes add the `package` field described below to the entry in `tools/pc/unreal-variants.json`. Rebuild and bake. Separately check ground contact, doors, axle and seat alignment.
+- 액터의 `baseSha256`은 해당 기본형 KWM의 해시다. 일반 소품은 웹 GLB의 해시다. 여섯 경계값은 각 2 mm 안에 있어야 한다. 이 검사는 원점과 외곽 확인용이며 뼈대나 문 위치까지 보증하지 않는다. 기본형은 항상 유지한다.
+- For actors `baseSha256` is the individual fallback KWM hash. For ordinary props it is the web GLB hash. Each of the six bounds must be within 2 mm. This checks registration and outer bounds. Rig and door alignment still need inspection. Always retain a base variant.
+
+### PC movement / PC 이동
+
+- [독립 조작과 게임 이어하기](../../docs/PC-WORLD.md#motion)를 따른다. `pc:drive`는 웹을 띄우지 않고 같은 보행, 주행, 비행 함수를 호출한다. 에디터와 Development 패키지 중 하나를 지정한다. 개발 연결은 KWF3를 사용한다. 이전 장면과 프레임을 섞지 말고 원본 코드와 변환 데이터를 함께 갱신한다.
+- See [direct controls and continuation](../../docs/PC-WORLD.md#motion). `pc:drive` runs shared walk, vehicle and suit functions without a web window. Supply either the editor or a Development game. Rebuild both the project and staged data together. The development link requires KWF3 frames.
+- 슈트의 기본 모델과 상세 모델은 어깨와 손목, 추진기 등 움직이는 노드 이름과 회전 중심을 공유한다. 상세형은 마디, 노즐과 장갑을 보강한다. 장갑과 분사 길이를 바꾼 뒤에는 속도별 좌우 자세와 외곽을 다시 검사한다.
+- Base and detailed suits share animated node names and pivots for shoulders, wrists and thrusters. The detailed model adds joints, nozzles and armour. Recheck bounds and both sides at each tested speed when changing armour or exhaust travel.
+
 ## Art
 
 - **우이천** 저장소의 `tools/pc/current.mjs`가 주변 타일을 포함한 수면 삼각형에서 물에 잠긴 꼭짓점을 연결한다. 양 끝 주변의 중간 높이로 하류를 고르고 같은 물길을 따라 앞뒤 90 m씩 살펴 방향을 추정한다. 길이 180 m 미만이거나 양 끝 높이 차가 0.5 m 미만이면 바람만 표현한다. UV0의 수심과 UV1의 동쪽 및 남쪽 성분은 연출용 추정값이다. 실제 유속, 수위 예보, 충돌, 통행이나 던지기 판정에 쓰지 않는다.
@@ -135,8 +218,14 @@ Place authored native static meshes in `Content/KOOP/Art` and register them in t
 
 - 원점과 외곽은 원본과 축 변환 후 2 mm 이내로 맞춘다. 언리얼에서 X는 북쪽, Y는 동쪽, Z는 위이며 단위는 cm다. 일반 변환기는 정적 삼각형, 정점색, 불투명 기본 재질, UV 두 세트와 도로 표시를 다룬다. 직접 만든 에셋에는 고유한 텍스처와 재질을 쓸 수 있다. 패키지 누락, 외곽 불일치 시 같은 단계의 변환본, 이어서 낮은 단계를 선택한다. 인터랙션과 충돌은 그래픽으로 재정의하지 않는다.
 - Match the original pivot and bounds within 2 mm after transforming to X north, Y east, Z up in cm. Automatic conversion handles static triangles, vertex colour, opaque factors, two UV sets and road tags. Authored meshes can use their own textures and materials. Missing packages and bounds mismatches fall back to converted art in the same tier, then lower tiers. Keep interaction and collision independent.
-- `Content/KOOP/Generated`와 `Content/KOOP/Runtime`은 생성물 전용이다. 직접 편집하지 않는다. 재질 생성법을 바꾸면 재질과 메시 캐시 버전을 함께 올린다.
-- Reserve `Content/KOOP/Generated` and `Content/KOOP/Runtime` for generated output. Bump material and mesh cache versions together when changing a material generator.
+- `Content/KOOP/Generated`와 `Content/KOOP/Runtime`은 생성물 전용이다. 직접 편집하지 않는다. 정적 모델의 재질 생성법을 바꾸면 재질과 메시 캐시 버전을 함께 올린다.
+- Reserve `Content/KOOP/Generated` and `Content/KOOP/Runtime` for generated output. Bump material and mesh cache versions together when changing a static model's material generator.
+
+### 실시간 지형과 외벽 / Live terrain and facades
+
+저장소에서 준비한 프로젝트의 `KoopMaterials.h`를 바꾸면 편집기를 다시 빌드하고 `KoopBake`를 실행한다. 빌드 시 줄바꿈을 통일한 소스의 해시로 여섯 가지 실시간 재질의 이름을 결정한다. 편집기와 실행 파일이 같은 목록을 사용한다. 새 재질이 없으면 기존 외벽과 V4 재질을 찾는다. 이전 팩으로는 최신 표면을 검토할 수 없다. [원경과 경계 검사](../../docs/PC-WORLD.md#scenery) 후 가까운 상점, 옥상, 먼 창문을 낮과 저녁에 확인한다.
+
+After changing `KoopMaterials.h`, rebuild the editor and run `KoopBake` on the prepared project. The build hashes the source with normalised line endings to name six live materials. The editor and runtime share one list. Missing revisions fall back to prior facades and V4 materials. Use a fresh bake for visual review. After [checking the terrain seams](../../docs/PC-WORLD.md#scenery), inspect nearby shops, rooftops and distant windows in daylight and at dusk.
 
 ## 배포 전 검토 / Before distribution
 

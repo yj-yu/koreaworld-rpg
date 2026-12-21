@@ -91,11 +91,15 @@ export function decodeTile(buf) {
 }
 
 export const tileKey = (x,z) => Math.floor(x/8)+'_'+Math.floor(z/8);
+// Geometry in the census uses integer metres. Round before dividing so
+// projection error at exactly -4000 or 4000 m cannot select a neighbour.
+export function homeCell(p,toX,toZ) {
+  return tileKey(Math.round(toX(p.lon))/500, Math.round(toZ(p.lat))/500);
+}
 export function localRows(tile, meta, sim, requested, result) {
-  const t = tile, O = meta.origin;
-  const point = (x,z,label) => ({ lat: O.lat-z/O.kz, lon: O.lon+x/O.kx, label });
+  const t = tile;
   for (let i=0; i<t.id.length; i++) {
-    const id = t.id[i], a = sim.stateAt(t.index[i]);
+    const a = sim.stateAt(t.index[i]);
     if (!visible[a] || (t.sexage[i]&127)<7) continue;
     const away = atDestination[a];
     const x = Math.floor((away?t.dx:t.x)[i]/500), z = Math.floor((away?t.dz:t.z)[i]/500);
@@ -103,11 +107,18 @@ export function localRows(tile, meta, sim, requested, result) {
     if (!requested.has(key)) continue;
     const list = result[key] ||= [];
     if (list.length >= 128) continue;
-    const dong = meta.dong[t.dong[i]], school = meta.school[t.school[i]], job = meta.job[t.job[i]];
-    list.push({ id, age:t.sexage[i]&127, female:t.sexage[i]>127, job, school,
-      name:String.fromCharCode(...t.chars.map(c => c[i]).filter(Boolean)), household:t.household[i],
-      spouse:t.spouse[i], mother:t.mother[i], father:t.father[i], home:t.home[i], work:t.work[i],
-      unit:t.unit[i]>>3, members:t.unit[i]&7, act:actions[a], plan:sim.plan(t.index[i]),
-      anchors:{ home:point(t.x[i],t.z[i],dong), work:point(t.dx[i],t.dz[i],meta.schoolName[t.school[i]] || (t.work[i]?job:dong)) } });
+    list.push(censusRow(t,meta,sim,i,a));
   }
+}
+
+// The player can be away, asleep or outside the street visibility cap.
+export function censusRow(t,meta,sim,i,a = sim.stateAt(t.index[i])) {
+  const O = meta.origin, id = t.id[i];
+  const point = (x,z,label) => ({ lat: O.lat-z/O.kz, lon: O.lon+x/O.kx, label });
+  const dong = meta.dong[t.dong[i]], school = meta.school[t.school[i]], job = meta.job[t.job[i]];
+  return { id, age:t.sexage[i]&127, female:t.sexage[i]>127, job, school,
+    name:String.fromCharCode(...t.chars.map(c => c[i]).filter(Boolean)), household:t.household[i],
+    spouse:t.spouse[i], mother:t.mother[i], father:t.father[i], home:t.home[i], work:t.work[i],
+    unit:t.unit[i]>>3, members:t.unit[i]&7, act:actions[a], plan:sim.plan(t.index[i]),
+    anchors:{ home:point(t.x[i],t.z[i],dong), work:point(t.dx[i],t.dz[i],meta.schoolName[t.school[i]] || (t.work[i]?job:dong)) } };
 }

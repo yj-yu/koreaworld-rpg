@@ -68,6 +68,25 @@ const mkO = (ks, vs) => Object.fromEntries(ks.map((k, i) => [k, vs[i]]));
 
 let G = null, OV = null, _kr = null, _ovRef = null, SH = null;
 const tDataC = new Map(), tDataN = new Map(), tKey = (tx, tz) => tx * 65536 + tz, MAX_TD = 48;
+// The browser workers and offline PC renderer take their initial data
+// and derived chunk fields here. Both consumers use the very same worker.
+export function chunkInit(manifest, root, overview, hanBridges, { bldgColors, treeClear, tables, structs, bldgEra }) {
+  return { type: 'init', grid: manifest.grid, overview, hanBridges, roofPalette: ROOF_PALETTE,
+    bldgColors, treeClear, tables, haloRoads: haloRoadSegs(manifest.mapRoads), structs, bldgEra,
+    sm: structs && new URL('structs/road-structs.js', root).href };
+}
+
+// Complete the caller's new message in place. Seoul additions belong to
+// the patched buffer. A regional transfer copies its source before posting.
+export function chunkTask(manifest, region, tx, tz, job, source=job.buffer) {
+  job.type = 'build';
+  job.roofParts = manifest.roofParts?.[job.key];
+  job.caps = region?.roofCaps?.get(source);
+  job.walls = region?.north?.walls(tx,tz);
+  job.crossing = region?.north?.crossing?.(tx,tz);
+  return job;
+}
+
 // 노량진 올림픽대로는 한 청크에 담긴 1.1 km 구간 끝이 동쪽 지형 타일까지 간다.
 // 이 청크는 남서쪽 대각선 타일에 닿지 않으므로 같은 네 장으로 덮는다.
 export function chunkTerrainOffsets(tx, tz, reach) {
@@ -126,7 +145,7 @@ export const sampleTerrainPair = p => { readH(p[0], p[1], p, 0); readH(p[2], p[3
 // The worker uses raw DEM heights. Re-seat both species on the smoothed
 // Bamseom bank and skip roots on the newly submerged edge. Compact once,
 // before splitting crowns and trunks so the instance indices stay paired.
-function settleBankTrees(built) {
+export function settleBankTrees(built, hasTile=getCachedT, elevation=readH, cover=coverAt) {
   const b = built.treeBs;
   if (!b || Mh(b[0]+3870, b[2]-3320) > b[3]+160) return;
   for (const key of ['trees0Mats', 'trees1Mats']) {
@@ -135,9 +154,9 @@ function settleBankTrees(built) {
     let out = 0;
     for (let i = 0; i < a.length; i += 16) {
       const x = a[i+12], z = a[i+14];
-      if (x >= -3960 && x <= -3780 && z >= 3190 && z <= 3450 && getCachedT(x,z)) {
-        const y = readH(x,z);
-        if (y < 5.8 || coverAt(x,z) === 3) continue;
+      if (x >= -3960 && x <= -3780 && z >= 3190 && z <= 3450 && hasTile(x,z)) {
+        const y = elevation(x,z);
+        if (y < 5.8 || cover(x,z) === 3) continue;
         a[i+13] = y;
       }
       if (out !== i) a.copyWithin(out, i, i+16);
@@ -186,16 +205,27 @@ export function segProj(x, z, ax, az, bx, bz) {
 
 export function setOvMask(tx, tz, masked) {
   const ov = _ovRef; if (!ov) return;
-  const k = tKey(tx, tz); if (masked === ov.m.has(k)) return;
-  const { nx, nz, x0, z0, cell, iA } = ov;
+  const { nx, nz, x0, z0, cell, iA, sv, idx } = ov;
+  const k = tKey(tx, tz); if (masked === sv.has(k)) return;
   const i0 = Mx(0, Mr((tx * TERRAIN_TILE_SIZE - x0) / cell)), i1 = Mn(nx - 1, Mr(((tx + 1) * TERRAIN_TILE_SIZE - x0) / cell));
   const j0 = Mx(0, Mr((tz * TERRAIN_TILE_SIZE - z0) / cell)), j1 = Mn(nz - 1, Mr(((tz + 1) * TERRAIN_TILE_SIZE - z0) / cell));
   // Regional tiles share this path. A negative end in TypedArray.fill()
   // counts back from the end and would erase most of the Seoul overview.
   if (!(i0 < i1 && j0 < j1)) return;
-  masked ? ov.m.add(k) : ov.m.delete(k);
+  // Back up the tile in one allocation. A terrain swap used to allocate
+  // a typed array per row. Keep the exact indices (including bank flips)
+  // and the same short upload ranges, reusing one evicted tile at most.
+  const n = (i1 - i0) * 6, length = (j1 - j0) * n;
+  const saved = masked ? (ov.spare?.length === length ? ov.spare : new Uint32Array(length)) : sv.get(k);
+  if (masked) { sv.set(k, saved); ov.spare = null; }
+  else { sv.delete(k); ov.spare = saved; }
   for (let j = j0; j < j1; j++) {
-    const r = (j * (nx - 1) + i0) * 6; ovSeg(ov, r, (i1 - i0) * 6, masked);
+    const r = (j * (nx - 1) + i0) * 6, offset = (j - j0) * n;
+    if (masked) {
+      for (let i = 0; i < n; i++) saved[offset + i] = idx[r + i];
+      idx.fill(0, r, r + n);
+    } else for (let i = 0; i < n; i++) idx[r + i] = saved[offset + i];
+    iA.addUpdateRange(r, n);
   }
   iA.needsUpdate = true;
 }
@@ -279,7 +309,7 @@ export function ovSeg(o, p, n, hide) {
 export function buildTerrainOverview(scene) {
   if (!OV) return null;
   const r = buildOvMesh(scene, OV);
-  _ovRef = { ...r, m: new Set() };
+  _ovRef = r;
   return { mesh: r.mesh, mat: r.mat };
 }
 
@@ -1421,7 +1451,7 @@ export function buildHLODMesh(scene, buf) {
 export function createDeckSampler(loaded, committedCount) {
   const ysW = new WeakMap();
   const lnum = new Map(); let lnumK = -1;
-  return function deckHeightAt(x, z, curY = Infinity, maxS = 2.8, dirX = 0, dirZ = 0, pad = 0) {
+  return function deckHeightAt(x, z, curY = Infinity, maxS = 2.8, dirX = 0, dirZ = 0, pad = 0, upper) {
     let best = -Infinity, bestD2 = Infinity, bestEnd = false;
     const lim = curY + maxS, x0 = Mf((x - 250) / CHUNK_SIZE), z0 = Mf((z - 250) / CHUNK_SIZE), x1 = Mf((x + 250) / CHUNK_SIZE), z1 = Mf((z + 250) / CHUNK_SIZE);
     // 고가(ys) 길만 청크별로 한 번 골라 두고, 길 전체 상자 밖이면 건너뛴다(차마다 매 프레임 부르므로)
@@ -1451,6 +1481,10 @@ export function createDeckSampler(loaded, committedCount) {
         if (ax < left && bx < left || ax > right && bx > right || az < top && bz < top || az > bottom && bz > bottom) continue;
         const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz, t = L ? Mx(0, Mn(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0, ex = x - (ax + t * dx), ez = z - (az + t * dz), d2 = ex * ex + ez * ez;
         if (d2 <= r2 && (!(dirX || dirZ) || (dirX * dx + dirZ * dz) ** 2 >= .49 * L)) {
+          // The wider search can reach a taller oncoming viaduct. Keep
+          // both decks under the probe, but never extend a one-way road
+          // against the direction of traffic into the extra search band.
+          if (pad && s.o && d2 > (r-pad)**2 && dirX*dx+dirZ*dz < 0) continue;
           const y = Y[i] + (Y[i + 1] - Y[i]) * t;
           if (y <= lim && (y > wy + 2.5 || wy <= y + 2.5 && d2 < bd)) { bd = d2; wy = y; end = t === 0 || t === 1; }
         }
@@ -1467,8 +1501,51 @@ export function createDeckSampler(loaded, committedCount) {
       } else if (pickY(best, wy, curY) !== wy) continue;
       best = wy; bestD2 = bd; bestEnd = end;
     } }
+    // A mid tile has the road mesh but no height samples. A nearby
+    // segment's end cannot supply the changing grade beyond the seam.
+    if (upper && (bestEnd || best === -Infinity)) {
+      const road = upper.roadAt?.(x, z, lim);
+      if (road <= lim && (best === -Infinity ? road > -1e8 : Ma(road - best) <= 1.4)) return road;
+    }
     return best;
   };
+}
+
+// The renderer and the direct PC session own different chunk caches.
+// Road selection, edge order and projection must be identical in both.
+export function createRoadQueries(loaded) {
+  // 청크 하나의 도로(roadWaysAround(청크 중심, 1)과 같은 목록, 복사 없이 원본 배열). 없으면 빈 배열
+  const NOR = [], roadsOfChunk = (tx, tz, allowMissing) => {
+    const e = loaded.get(chunkKey(tx, tz));
+    return e?.lod === 'near' ? e.rs || NOR : allowMissing ? null : NOR;
+  };
+  function* roadWaysAround(x, z, r) {
+    const [x0, z0] = chunkCoords(x - r, z - r), [x1, z1] = chunkCoords(x + r, z + r);
+    for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) { const e = loaded.get(chunkKey(tx, tz)); if (e?.lod === 'near' && e.rs) yield* e.rs; }
+  }
+  const eachSeg = (P, x, z, r, fn) => {
+    for (let i = 0; i + 1 < P.length; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[i + 1];
+      if (Mn(ax, bx) <= x + r && Mx(ax, bx) >= x - r && Mn(az, bz) <= z + r && Mx(az, bz) >= z - r) fn(ax, az, bx, bz, i);
+    }
+  };
+  function nearestRoad(x, z, maxD = 80) {
+    const [tx, tz] = chunkCoords(x, z); let best = null, bd = maxD;
+    n3((dx, dz) => {
+      for (const s of loaded.get(chunkKey(tx + dx, tz + dz))?.rs || [])
+        if (s.c <= 5) eachSeg(s.pts, x, z, bd, (ax, az, bx, bz) => {
+          const [, cx, cz, d2, L] = segProj(x, z, ax, az, bx, bz), d = Msq(d2);
+          if (d < bd) { bd = d; const l = Msq(L) || 1; best = { x: cx, z: cz, dx: (bx - ax) / l, dz: (bz - az) / l, w: s.w }; }
+        });
+    });
+    return best;
+  }
+  function roadSegsAround(x, z, maxR = 80, maxC = 5) {
+    const out = [];
+    for (const s of roadWaysAround(x, z, maxR)) if (s.c <= maxC) eachSeg(s.pts, x, z, maxR, (ax, az, bx, bz) => out.push({ c: s.c, w: s.w, ax, az, bx, bz }));
+    return out;
+  }
+  return { roadsOfChunk, roadWaysAround, nearestRoad, roadSegsAround };
 }
 
 export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null, msaa = false) {
@@ -1579,16 +1656,18 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const O = SEOUL_ORIGIN, toX = lo => (lo - O.lon) * O.kx, toZ = la => (O.lat - la) * O.kz;
   const lmEx = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zPolys = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
-  initDataP.then(({ bldgColors, signFaces: faces, treeClear, tables, community, commSigns, structs, bldgEra }) => {
+  initDataP.then(data => {
+    const { signFaces: faces, treeClear, community, commSigns } = data;
     signFaces = faces;
     communityData = community; if (commSigns) commSignsMap = commSigns;
     treeClearC = (treeClear || []).map(([x, z, r2]) => [x, z, Msq(r2)]); bvCmt = -1;
-    const haloRoads = haloRoadSegs(manifest.mapRoads);
-    workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables, haloRoads, structs, bldgEra, sm: structs && new URL('structs/road-structs.js', document.baseURI).href }));
+    const init = chunkInit(manifest,document.baseURI,overviewBuf ? OV : null,hanB,data);
+    workers.forEach(sl => sl.w.postMessage(init));
   });
   const workersReady = Promise.all(readyPromises);
 
   const loaded = new Map(), rawC = new Map(), inFl = new Map(), cQ = [];
+  const { roadsOfChunk, roadWaysAround, nearestRoad, roadSegsAround } = createRoadQueries(loaded);
   const tSet = new Set(manifest.terrain?.tiles || []), tKeys = new Map(), cKeys = new Map();
   for (const k of tSet) { const c = k.indexOf(','); tKeys.set(tKey(+k.slice(0, c), +k.slice(c + 1)), k); }
   for (const k in manifest.chunks) { const { tx, tz } = manifest.chunks[k]; cKeys.set(cKey(tx, tz), k); }
@@ -1812,6 +1891,23 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return true;
   }
 
+  // Track the provisional samples a worker actually received. Several
+  // chunks can share a tile, and an extra tile can hold the far end of
+  // a road. A mark never keeps the source buffer or a chunk alive.
+  const pendingGround = new WeakMap();
+  const expired = mark => mark.changed;
+  const staleChunk = c => c.staleT || c.ground?.some(expired);
+  function groundInputs(primary, others) {
+    if (!krMod) return;
+    const first = pendingGround.get(primary);
+    let marks = first && [first];
+    for (const tile of others) {
+      const entry = pendingGround.get(tile);
+      if (entry) (marks ??= []).push(entry);
+    }
+    return marks;
+  }
+
   async function fetchTRaw(tx, tz, ab = true) {
     const k = terrainTileKey(tx, tz), isS = tSet.has(k); if (!isS && !krMod?.inKoreaTile(tx, tz)) return null;
     const fast = !isS && ab && lSpd > 28;
@@ -1843,7 +1939,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         const partial = miss && !fast && !sameGround(hit, buf);
         const prev = partial && tLoaded.get(k);
         if (prev) prev.groundChanged = true;
-        totBF += buf.byteLength; tRawC.set(k, buf); lruCap(tRawC, MAX_TD); cacheTD(k, buf, upgraded || partial); return buf;
+        const mark = !isS && (pendingGround.get(hit) || pendingGround.get(tDataC.get(k)));
+        if (mark && (partial || (upgraded && !sameGround(hit, buf)))) mark.changed = true;
+        totBF += buf.byteLength; tRawC.set(k, buf); lruCap(tRawC, MAX_TD);
+        const grid = cacheTD(k, buf, upgraded || partial);
+        if (fast || miss) {
+          const next = mark && !mark.changed ? mark : { changed: false };
+          pendingGround.set(buf, next);
+          pendingGround.set(grid, next);
+        }
+        return buf;
       } catch (e) { if (e?.name === NM[7]) return null; throw e; }
       finally { if (tFetch.get(k) === pr) tFetch.delete(k); }
     })();
@@ -1902,7 +2007,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const cCur = (k, lod, tok) => { const f = inFl.get(k); return !!f && f.lod === lod && f.tok === tok; };
   const cClr = (k, tok) => { if (inFl.get(k)?.tok === tok) inFl.delete(k); };
   const tCur = (k, tok) => tInFl.get(k) === tok, tClr = (k, tok) => { if (tInFl.get(k) === tok) tInFl.delete(k); };
-  const skipC = (cur, inf, lod, cx, cz) => (cur && !cur.staleT && (cur.lod === lod || (cur.lod === 'near' && lod === 'mid' && isPin(cx, cz, lodCfg.evictR)))) || (inf && (inf.lod === lod || inf.imm || (inf.lod === 'near' && lod === 'mid')));
+  const skipC = (cur, inf, lod, cx, cz) => (cur && !staleChunk(cur) && (cur.lod === lod || (cur.lod === 'near' && lod === 'mid' && isPin(cx, cz, lodCfg.evictR)))) || (inf && (inf.lod === lod || inf.imm || (inf.lod === 'near' && lod === 'mid')));
   const disp1 = d => { d.isObject3D && !d.isInstancedMesh ? disposeObject3D(d) : d.dispose(); P[7]++; };
   const defDisp = (t, imm) => { if (!t) return; if (imm) (typeof t.dispose === 'function' && !t.isObject3D ? t.dispose() : disposeObject3D(t)); else t.isObject3D ? collectDisp(t, pDisp) : pDisp.push(t); };
   const visual = createTilePresentation(scene, shell, shellFree, defDisp, ({ group, tx, tz }, on) => {
@@ -1955,6 +2060,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   function cmtChunk(e, deadline = Infinity) {
     const { k, m, lod, b, sg, tk, i } = e, cur = cCur(k, lod, tk);
     if (!i && !cur) return false; if (i && !cur && loaded.get(k)?.lod === lod) return false;
+    if (!i && e.ground?.some(expired)) { cClr(k, tk); return false; }
     const cx = cMid(m.tx), cz = cMid(m.tz);
     if (!i && ((lod === 'mid' && loaded.get(k)?.lod === 'near' && isPin(cx, cz, lodCfg.evictR)) || (hasP && farUnp(cx, cz, lodCfg.evictR)))) { cClr(k, tk); return false; }
     const fast = !i && isFast();
@@ -1981,7 +2087,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     // and unpooled shells, both of which can sample the local panorama.
     const facades = [];
     for (const pack of [b.wall, b.det, b.glass, b.shop]) if (pack) facades.push(pack.box);
-    loaded.set(k, { waitSources: e.waitSources, facades, facadeGrid:b.facadeGrid, key: k, tx: m.tx, tz: m.tz, m, lod, group, signMesh, ps, sf: false, pd: defD ? b.det : null, rs: b.roadSegs || prev?.rs || null, wu: 0 });
+    loaded.set(k, { waitSources: e.waitSources, ground: e.ground, facades, facadeGrid:b.facadeGrid, key: k, tx: m.tx, tz: m.tz, m, lod, group, signMesh, ps, sf: false, pd: defD ? b.det : null, rs: b.roadSegs || prev?.rs || null, wu: 0 });
     visual.replace(loaded.get(k), prev, CHUNK_SIZE);
     collider.setChunk(k, lod === 'near' ? b.coll || [] : null, b.bounds); collider.setRoad(k, b.road, b.roadSegs, b.roadCells);
     if (ARCH_ON) archSet(k, b.arch);
@@ -2012,14 +2118,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       lakeMesh.renderOrder = 1; lakeMesh.receiveShadow = false; lakeMesh.castShadow = false;
       tGrp.add(lakeMesh);
     }
-    const isFastT = !tSet.has(k) && tFast.has(k);
-    if (prev?.groundChanged || (prev?.fast && !isFastT)) {
-      for (let dz = 0; dz < 2; dz++) for (let dx = 0; dx < 2; dx++) {
-        const ch = loaded.get(chunkKey(tx * 2 + dx, tz * 2 + dz));
-        if (ch) ch.staleT = true;
-      }
-    }
-    tLoaded.set(k, { key: k, tx, tz, mesh, lakeMesh, fast: isFastT, wu: 0 });
+    // A pending mesh can finish after a neighbouring chunk has already
+    // restored this tile. Keep that mesh eligible for the next refresh.
+    const groundChanged = e.ground?.changed;
+    const fast = !tSet.has(k) && (groundChanged || tFast.has(k));
+    tLoaded.set(k, { key: k, tx, tz, mesh, lakeMesh, fast, groundChanged, wu: 0 });
     visual.replace(tLoaded.get(k), prev, TERRAIN_TILE_SIZE);
     return true;
   }
@@ -2115,10 +2218,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!i && !tCur(k, tk)) return;
     const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY, tDataC.get(k));
     if (!i && (!tCur(k, tk) || (hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)))) return tClr(k, tk);
-    const p = { t: 1, k, tx, tz, b, i, tk, s: it.s ?? it.d ?? 0, y: upBytes(b) };
+    const p = { t: 1, k, tx, tz, b, i, tk, ground: pendingGround.get(dr), s: it.s ?? it.d ?? 0, y: upBytes(b) };
     i ? cmtTerr(p) : cmtQ.push(p);
   });
-  const runCJ = (it, i = false, tk = it.tk) => runJob(it.k, tk, i, cClr, async () => {
+  const runCJ = (it, i = false, tk = it.tk) => runJob(it.k, tk, i, cClr, async function build(retry = i) {
     const { k, m, lod } = it; await workersReady;
     // Regional bridge ends must agree at both LODs. Reuse the same packed
     // distances without requesting any survey geometry in the mid distance.
@@ -2177,12 +2280,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     xf.push(...nb);
     const paint = await hd;
     if (!i && !cCur(k, lod, tk)) return;
-    const b = await runW({ type: 'build', key: k, lod, roofParts: manifest.roofParts?.[k], buffer: cp, demBuf: dc, extraDemBufs: ex, arch: am?.mask, nbBufs: nb, xw, hd: paint,
-      caps: krMod?.roofCaps?.get(m.kr ? raw : cp),
-      walls: krMod?.north?.walls(m.tx, m.tz), crossing: krMod?.north?.crossing?.(m.tx,m.tz) }, xf);
+    const b = await runW(chunkTask(manifest,krMod,m.tx,m.tz,{ key:k, lod, buffer:cp, demBuf:dc,
+      extraDemBufs:ex, arch:am?.mask, nbBufs:nb, xw, hd:paint },m.kr ? raw : cp), xf);
     if (am) b.arch = am.drop(b.archVeto, b.archRoof);
     if (!i && (!cCur(k, lod, tk) || (hasP && farUnp(cMid(m.tx), cMid(m.tz), lodCfg.evictR)))) return cClr(k, tk);
-    const p = { t: 0, k, m, lod, b, sg, i, tk, waitSources, s: it.s ?? it.d ?? 0, y: upBytes(b) };
+    const ground = groundInputs(dr, tiles);
+    // Initial loads have no update loop to retry a late worker. Read the
+    // replacement once here. Further changes go through the normal queue.
+    if (retry && ground?.some(expired) && cCur(k, lod, tk)) return build(false);
+    const p = { t: 0, k, m, lod, b, sg, i, tk, waitSources, ground, s: it.s ?? it.d ?? 0, y: upBytes(b) };
     i ? cmtChunk(p) : cmtQ.push(p);
   });
 
@@ -2325,11 +2431,19 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         const cx = stx + dx, cz = stz + dz, ttx = Mf(cx / 2), ttz = Mf(cz / 2), tk2 = terrainTileKey(ttx, ttz);
         if ((tSet.has(tk2) || krMod?.inKoreaTile(ttx, ttz)) && !seenT.has(tk2)) {
           seenT.add(tk2);
-          if (!tLoaded.has(tk2) || tLoaded.get(tk2).fast) { const tk = flTok++; tInFl.set(tk2, tk); tJ.push({ k: tk2, tx: ttx, tz: ttz, tk, d: Mh(tMid(ttx) - x, tMid(ttz) - z) }); }
+          const tile = tLoaded.get(tk2);
+          if (!tile || (tile.fast && (tile.groundChanged || !krMod?.demWait?.(ttx, ttz)))) {
+            const tk = flTok++;
+            tInFl.set(tk2, tk);
+            tJ.push({ k: tk2, tx: ttx, tz: ttz, tk, d: Mh(tMid(ttx) - x, tMid(ttz) - z) });
+          }
         }
         const gm = getMeta(cx, cz); if (!gm) return;
         const [k, m] = gm; cKs.add(k); const cur = loaded.get(k);
-        if (cur?.lod === 'near') {
+        if (cur?.lod === 'near' && !staleChunk(cur)) {
+          // A return to the same place can repair the terrain below an
+          // already visible chunk during the terrain pass that follows.
+          if (cur.ground) cJ.push({ k, m, lod: 'near', check: cur, d: Mh(dx, dz) });
           if (inFl.get(k)?.lod === 'mid') inFl.delete(k);
           if (!cur.signMesh && cur.ps !== null) sH.push((async () => {
             const sg = cur.ps ?? await fetchSigns(k, m, false);
@@ -2347,48 +2461,25 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       for (let i = cmtQ.length - 1; i >= 0; i--) { const it = cmtQ[i]; if (!it.i && (it.t ? seenT : cKs).has(it.k)) { (it.t ? tClr : cClr)(it.k, it.tk); dropCommit(it); cmtQ.splice(i, 1); } }
       tJ.sort((a, b) => a.d - b.d); cJ.sort((a, b) => a.d - b.d);
       // 청크 원본은 지형과 워커 준비를 기다리지 않고 지금 받기 시작한다. runCJ가 같은 요청(initialReads, rawC)을 이어 쓴다.
-      for (const j of cJ) n3((a, b) => { const g = getMeta(j.m.tx + a, j.m.tz + b); if (g) fetchRaw(g[0], g[1], false).catch(() => {}); });
+      for (const j of cJ) if (!j.check) n3((a, b) => { const g = getMeta(j.m.tx + a, j.m.tz + b); if (g) fetchRaw(g[0], g[1], false).catch(() => {}); });
       const tot = Mx(1, tJ.length + cJ.length); let done = 0;
       // 지형은 메인 스레드에서 만든다. 워커 시작과 겹치되 도로는 지형이 확정된 뒤에 붙인다.
       await Promise.all([workersReady, krMod?.north?.prime(x, z, collider), ...tJ.map(j => runTJ(j, true).then(() => onP?.(++done / tot)))]);
-      await Promise.all(cJ.map(j => runCJ(j, true).then(() => onP?.(++done / tot))));
+      await Promise.all(cJ.map(async j => {
+        if (!j.check) await runCJ(j, true);
+        else if (loaded.get(j.k) === j.check && staleChunk(j.check)) {
+          j.tk = flTok++;
+          inFl.set(j.k, { lod: j.lod, tok: j.tk, imm: true });
+          await runCJ(j, true);
+        }
+        onP?.(++done / tot);
+      }));
       if (sH.length) await Promise.all(sH);
       flushCommits(0);
       if (initialAtlas) { zeroHitch?.initTexture?.(initialAtlas); initialAtlas = null; }
     } finally { pins.delete(pin); }
   }
 
-  // 청크 하나의 도로(roadWaysAround(청크 중심, 1)과 같은 목록, 복사 없이 원본 배열). 없으면 빈 배열
-  const NOR = [], roadsOfChunk = (tx, tz, allowMissing) => {
-    const e = loaded.get(chunkKey(tx, tz));
-    return e?.lod === 'near' ? e.rs || NOR : allowMissing ? null : NOR;
-  };
-  function* roadWaysAround(x, z, r) {
-    const [x0, z0] = chunkCoords(x - r, z - r), [x1, z1] = chunkCoords(x + r, z + r);
-    for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) { const e = loaded.get(chunkKey(tx, tz)); if (e?.lod === 'near' && e.rs) yield* e.rs; }
-  }
-  const eachSeg = (P, x, z, r, fn) => {
-    for (let i = 0; i + 1 < P.length; i++) {
-      const [ax, az] = P[i], [bx, bz] = P[i + 1];
-      if (Mn(ax, bx) <= x + r && Mx(ax, bx) >= x - r && Mn(az, bz) <= z + r && Mx(az, bz) >= z - r) fn(ax, az, bx, bz, i);
-    }
-  };
-  function nearestRoad(x, z, maxD = 80) {
-    const [tx, tz] = chunkCoords(x, z); let best = null, bd = maxD;
-    n3((dx, dz) => {
-      for (const s of loaded.get(chunkKey(tx + dx, tz + dz))?.rs || [])
-        if (s.c <= 5) eachSeg(s.pts, x, z, bd, (ax, az, bx, bz) => {
-          const [, cx, cz, d2, L] = segProj(x, z, ax, az, bx, bz), d = Msq(d2);
-          if (d < bd) { bd = d; const l = Msq(L) || 1; best = { x: cx, z: cz, dx: (bx - ax) / l, dz: (bz - az) / l, w: s.w }; }
-        });
-    });
-    return best;
-  }
-  function roadSegsAround(x, z, maxR = 80, maxC = 5) {
-    const out = [];
-    for (const s of roadWaysAround(x, z, maxR)) if (s.c <= maxC) eachSeg(s.pts, x, z, maxR, (ax, az, bx, bz) => out.push({ c: s.c, w: s.w, ax, az, bx, bz }));
-    return out;
-  }
   const deckHeightAt = createDeckSampler(loaded, () => totCmt);
   const p95 = () => { const n = Mn(P[9], 1024); return n ? +Array.from(cMsRing.subarray(0, n)).sort((a, b) => a - b)[Mn(n - 1, Mf(.95 * n))].toFixed(2) : 0; };
 
@@ -2434,6 +2525,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       return free;
     },
     setSpikeLabel: l => { spLbl = l || null; }, drainDisposals,
+    get windowRates() { return _px.uWindowRates.value.slice(); },
     setTreePlacer: fn => { bvFn = fn; bvCmt = -1; }, get treePlacer() { return bvFn; }, setTreeGrid: g => { bvReal = g || BV_EST; bvCmt = -1; }, setTreeAvoid: a => { bvAv = a || []; bvCmt = -1; }, get boulevardTrees() { return bvList; },
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, roadsOfChunk, deckHeightAt,
     holes: _px.uHo.value, setHeightHook: f => { hOv = f; },

@@ -136,6 +136,45 @@ console.log(`[PASS] life-pay: 6 h service shift ${shift.won.toLocaleString()} wo
   assert.equal(minWageAt(Date.parse('2026-12-31T23:59:00+09:00')), 10320); assert.equal(minWageAt(Date.parse('2027-01-01T00:00:00+09:00')), 10700);
   const LAW = (await import('../public/economy/econ-core.js')).LAW; assert.equal(LAW.find(l => l.date === '2027-01-01').patch.minWage, 10700);
   console.log('min wage by date OK'); }
+
+// A past or future replay must use KST at the supplied instant, even on a
+// host whose calendar is on the other side of the change.
+{
+  const before = Date.parse('2026-12-31T14:59:59.999Z'), after = before + 1;
+  const cleaner = { ...server, occupation: '청소' }, realTime = Date.now;
+  try {
+    for (const [clock, replay, oldRate, replayRate] of [
+      [before,after,10320,10700],[after,before,10700,10320]
+    ]) {
+      Date.now = () => clock;
+      assert.equal(hourly(cleaner), oldRate);
+      assert.equal(workPay(cleaner, 2).won, oldRate * (clock === after ? 3 : 2));
+      const holiday = replay === after;
+      assert.equal(hourly(cleaner, replay), replayRate);
+      const night = workPay(cleaner, 2, [[22,24]], undefined, 0, replay);
+      assert.equal(night.nh, 2);
+      assert.equal(night.hol, holiday);
+      assert.equal(night.won, replayRate * (holiday ? 4 : 3));
+      const late = workPay(cleaner, 2, [[22,24]], undefined, 8, replay);
+      assert.equal(late.ot, holiday ? 0 : 2);
+      assert.equal(late.won, replayRate * (holiday ? 5 : 4));
+      // The same instant must still respect the job's eligibility.
+      const owner = workPay({...cleaner, occupation: '도소매 가게 사장'}, 2, [[22,24]], undefined, 8, replay);
+      assert.deepEqual([owner.hol, owner.nh, owner.ot], [false, 0, 0]);
+      assert.equal(owner.won, Math.round(owner.rate * 2 / 10) * 10);
+      assert.equal(workPay(cleaner, 2, [[22,24]], false, 0, replay).won, replayRate*3);
+      const split = workPay(cleaner, 2, [[5.5,6.5],[21.5,22.5]], undefined, 0, replay);
+      assert.equal(split.nh, 1);
+      assert.equal(split.won, replayRate * (holiday ? 3.5 : 2.5));
+      assert.equal(workPay(cleaner, 2, undefined, undefined, 0, replay).won, replayRate * (holiday ? 3 : 2));
+      assert.equal(workPay(cleaner, 2, undefined, undefined, 0, replay).rate, replayRate);
+      assert.equal(workPay(lawyer, 2, undefined, undefined, 0, replay).rate, hourly(lawyer, clock));
+    }
+  } finally {
+    Date.now = realTime;
+  }
+  console.log('[PASS] Replay KST and live wage dates stay independent');
+}
 // 산업 이름이 앞에 오는 직업('정보통신 사무'): 직업 비는 뒤 낱말만 보고, 산업 낱말('음식숙박')로 한 번 더 깎지 않음
 { const { payOf } = await import('../public/god/body.js');
   const a = { age: 45, occupation: '음식숙박 사무', district: '마포구' }, b = { age: 45, occupation: '정보통신 사무', district: '마포구' };

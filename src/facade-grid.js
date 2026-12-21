@@ -1,6 +1,6 @@
 // A streamed facade batch can span a whole district. Record the footprint
 // of its actual triangles so a large open junction need not render four
-// panorama faces for windows beyond the reflection shader's 36 m radius.
+// panorama faces for windows beyond the reflection shader's 150 m radius.
 const CELL = 8;
 
 export function* facadeGrid(packs, sliced) {

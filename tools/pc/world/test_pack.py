@@ -1,0 +1,149 @@
+"""Run against a temporary micro pack only. No external network calls."""
+import hashlib
+import importlib.util
+import json
+import tempfile
+import threading
+import unittest
+from http.client import HTTPConnection
+from pathlib import Path
+from zipfile import ZipFile
+
+from archive import pack, verify
+from play import LocalGame
+
+
+class PackTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.source = self.folder / "dist"
+        self.game = self.folder / "World.zip"
+        self.manifest = self.folder / "Contents.json"
+        self.items = {"index.html": b"<title>KO-OP</title>", "assets/game.js": b"function game(){}",
+                      "chunks/manifest.json": b"{}", "music/song.ogg": bytes(range(256)),
+                      "models/bus.glb": bytes(range(50)), "assets/empty": b""}
+        for name, data in self.items.items():
+            f = self.source / name
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(data)
+        self.hashes = pack(self.source, self.game)
+        self.write()
+
+    def write(self, world="seoulworld-rpg"):
+        self.manifest.write_text(json.dumps({"world": world, "schema": 1, "files": self.hashes}))
+
+    def test_contents(self):
+        verify(self.source, self.game, self.hashes)
+        self.assertEqual(set(self.hashes), set(self.items))
+        with LocalGame(self.folder) as host:
+            host.verify()
+        self.hashes["index.html"] = "0"*64
+        self.write()
+        with self.assertRaises(ValueError):
+            verify(self.source, self.game, self.hashes)
+        with LocalGame(self.folder) as host, self.assertRaises(ValueError):
+            host.verify()
+        self.hashes["index.html"] = "invalid"
+        self.write()
+        with self.assertRaises(ValueError):
+            LocalGame(self.folder)
+        self.write(world="another")
+        with self.assertRaises(ValueError):
+            LocalGame(self.folder)
+
+    def test_reject_unindexed_file(self):
+        with ZipFile(self.game, "a") as file:
+            file.writestr("extra", "extra")
+        with self.assertRaises(ValueError):
+            LocalGame(self.folder)
+
+    def test_private(self):
+        (self.source / ".env").write_text("example")
+        with self.assertRaises(ValueError):
+            pack(self.source, self.game)
+
+    def test_read_only(self):
+        with LocalGame(self.folder) as host:
+            self.assertEqual(host.server_address[0],"127.0.0.1")
+            thread = threading.Thread(target=host.serve_forever, args=(0.02,), daemon=True)
+            thread.start()
+
+            def fetch(path, status=200, method="GET", **headers):
+                conn = HTTPConnection(*host.server_address, timeout=5)
+                try:
+                    conn.request(method, path, headers=headers)
+                    res = conn.getresponse()
+                    body = res.read()
+                    self.assertEqual(status, res.status, path)
+                    return body, res.headers
+                finally:
+                    conn.close()
+
+            try:
+                body, headers = fetch("/?lang=ko")
+                self.assertEqual(body, self.items["index.html"])
+                self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
+                self.assertEqual(headers["Cross-Origin-Resource-Policy"], "same-origin")
+                self.assertEqual(headers["X-Frame-Options"], "DENY")
+                self.assertEqual(fetch("/", 304, **{"If-None-Match": headers["ETag"]})[0], b"")
+                self.assertEqual(fetch("/assets/game.js", method="HEAD")[0], b"")
+                self.assertIn("javascript", fetch("/assets/game.js")[1]["Content-Type"])
+                self.assertEqual(fetch("/assets/empty")[0], b"")
+                for name in ["music/song.ogg","models/bus.glb"]:
+                    data = self.items[name]
+                    body, headers = fetch("/"+name,206,Range="bytes=2-5")
+                    self.assertEqual(body, data[2:6])
+                    self.assertEqual(headers["Content-Range"], f"bytes 2-5/{len(data)}")
+                    self.assertEqual(fetch("/"+name,206,Range="bytes=-4")[0], data[-4:])
+                    self.assertEqual(fetch("/"+name,206,Range="bytes=7-")[0], data[7:])
+                for span in ["bytes=-","bytes=-0","bytes=7-2","bytes=90-100","bytes=2-3,4-6","bytes=12e5-"]:
+                    self.assertEqual(fetch("/models/bus.glb",416,Range=span)[1]["Content-Range"], "bytes */50")
+                for path in ["/%2e%2e/private","/World.zip","/assets/../index.html","/models/%5cbus.glb",
+                             "/assets/game.js%00","/%c0","/Contents.json","/play.py"]:
+                    fetch(path,404)
+                fetch("/",403,Host="foreign.invalid")
+                fetch("/",501,method="POST")
+            finally:
+                host.shutdown()
+                thread.join()
+
+
+class MaterialTests(unittest.TestCase):
+    def test_shared_vehicle_paint(self):
+        # A livery has no static mesh and may reuse both its textures.
+        path = Path(__file__).resolve().parents[1] / "archive.py"
+        spec = importlib.util.spec_from_file_location("pc_export", path)
+        exporter = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(exporter)
+        with tempfile.TemporaryDirectory() as folder:
+            exporter.OUT = Path(folder)
+            pack = exporter.OUT / "pc-ue/Unreal"
+            (pack / "Textures").mkdir(parents=True)
+            maps = {}
+            for key in ("albedo", "glow"):
+                raw = key.encode()
+                digest = hashlib.sha256(raw).hexdigest()
+                name = "T_1_" + digest[:24]
+                (pack / "Textures" / (name+".kwt")).write_bytes(raw)
+                maps[key] = {"name": name, "hash": digest}
+            (pack / "Skips.kws").write_bytes(b"")
+            world = {"groups": [], "skipTable": hashlib.sha256(b"").hexdigest(),
+                     "liveries": [{"maps": maps}, {"maps": maps}]}
+            (pack / "World.json").write_text(json.dumps(world))
+            exporter.rules = lambda *args: None
+            def export():
+                with ZipFile(exporter.OUT / "out.zip", "w") as z:
+                    arc = exporter.Archive(z, "KOOP")
+                    exporter.unreal(arc)
+                    return {k:v for k,v in arc.digests.items() if k.endswith(".kwt")}
+            self.assertEqual(export(), {"Inputs/Unreal/Textures/"+t["name"]+".kwt": t["hash"]
+                                         for t in maps.values()})
+            (pack / "Textures" / (maps["glow"]["name"]+".kwt")).write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "Changed input"):
+                export()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -15,9 +15,17 @@ HEADER = Path(__file__).resolve().parents[1] / "Source/KOOPWorldEditor/KoopMater
 SHARED = {
     "Tint": "float3", "Pcm": "float3", "Ribbon": "float2", "RoadTag": "float2",
     "SecondsInScene": "float", "NightAmount": "float",
+    "Wetness": "float", "SnowCover": "float",
 }
+VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys"}
 EXTRA = {
-    "Moving ripple normal": {f"Hit{i}": "float3" for i in range(6)},
+    "Weather motion": {name: "float3" for name in ("NearPhase","FarPhase","Breeze","ViewRay","ViewRise","Fall")},
+    "Weather opacity": {"Fall":"float3","Visibility":"float"},
+    "Portrait polish": {"SourceFinish": "float"},
+    "Evening windows": {name: "float" for name in ("HomeBase","HomeSpread","OfficeRate","RetailRate")},
+    "Rain film": {"RainRate":"float"},
+    "Moving ripple normal": {f"Hit{i}": "float3" for i in range(6)} | {"RainRate":"float"},
+    "Lane and crossing paint": {name: "float4" for name in ("Stroke", "Control", "Breaks", "Survey")},
     "Lens": {"LensR": "float", "LensG": "float", "LensB": "float"},
     "Albedo": {"ColourMap": "float3"},
     "Tangent relief": {"NMap": "float3", "NormalScale": "float"},
@@ -26,7 +34,8 @@ EXTRA = {
     "Occlusion": {"OcclusionMap": "float3", "Amount": "float"},
     "Emission": {"LensRGB": "float3", "GlowMap": "float3"},
 }
-SCALAR = {"Roughness", "Metalness", "Occlusion", "Wet gravel", "Water roughness"}
+SCALAR = {"Weather opacity", "Facade finish", "Roughness", "Metalness", "Occlusion", "Wet gravel", "Water roughness", "Rain film",
+          "Portrait polish", "Portrait reflection", "Portrait jewellery"}
 
 
 def expressions(header=HEADER):
@@ -35,24 +44,28 @@ def expressions(header=HEADER):
     def decode(literal):
         return ast.literal_eval("(" + literal + ")")
     blocks = {k: decode(s) for k, s in re.findall(r'const FString (\w+) = TEXT\(' + strings + r'\);', text)}
-    calls = r'Custom\(TEXT\("([^"]+)"\),\s*(?:(\w+)\s*\+\s*)?TEXT\(' + strings + r'\),'
-    shaders = {k: (blocks[prefix] if prefix else "") + decode(s) for k, prefix, s in re.findall(calls, text)}
-    if not shaders or len(shaders) != text.count("Custom(TEXT(") or not set(EXTRA) <= shaders.keys():
+    calls = r'Custom\(TEXT\("([^"]+)"\),\s*((?:\w+\s*\+\s*)*)TEXT\(' + strings + r'\),'
+    shaders = {k: "".join(blocks[key] for key in re.findall(r'\w+',prefix)) + decode(s) for k, prefix, s in re.findall(calls, text)}
+    if not shaders or len(shaders) != text.count("Custom(TEXT(") or not (set(EXTRA) | VERTEX) <= shaders.keys():
         raise ValueError("Unrecognized or duplicate custom expression")
     for name, body in shaders.items():
-        args = SHARED | EXTRA.get(name, {})
+        args = ({"LaneCode": "float2", "MarkCode": "float2"} if name in VERTEX
+                else SHARED | EXTRA.get(name, {}))
+        if name.startswith("Weather "):
+            args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
         params = ", ".join(ty + " " + key for key, ty in args.items())
         inputs = ", ".join(ty + " " + key + f": TEXCOORD{i}" for i, (key, ty) in enumerate(args.items()))
-        ret = "float" if name in SCALAR else "float3"
+        ret = "float4" if name in VERTEX else "float" if name in SCALAR else "float3"
+        output = "SV_Position" if name == "Weather motion" or name in VERTEX else "SV_Target"
         yield name, f"""
 {ret} Expression({params})
 {{
 {body}
 }}
-float4 main({inputs}) : SV_Target
+float4 main({inputs}) : {output}
 {{
-    float3 result = Expression({', '.join(args)});
-    return float4(result, 1);
+    {ret} result = Expression({', '.join(args)});
+    return {"result" if name in VERTEX else "float4(result.xxx, 1)" if name in SCALAR else "float4(result, 1)"};
 }}
 """
 
@@ -67,10 +80,11 @@ def main():
         root = Path(directory)
         for i, (name, source) in enumerate(shaders):
             path = root / f"node{i}.hlsl"
+            profile = 'vs_6_0' if name in VERTEX or name == 'Weather motion' else 'ps_6_0'
             path.write_text(source)
             for suffix, options in [("dxil", []), ("spv", ["-spirv", "-fspv-target-env=vulkan1.2"])]:
                 output = path.with_suffix("." + suffix)
-                result = subprocess.run([compiler, "-HV", "2021", "-Ges", "-WX", "-T", "ps_6_0", "-E", "main",
+                result = subprocess.run([compiler, "-HV", "2021", "-Ges", "-WX", "-T", profile, "-E", "main",
                                          *options, "-Fo", str(output), str(path)], capture_output=True, text=True)
                 if result.returncode or not output.is_file() or not output.stat().st_size:
                     raise ValueError(name + " " + suffix + " failed: " + result.stderr)

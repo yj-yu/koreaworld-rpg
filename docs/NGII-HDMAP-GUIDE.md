@@ -371,6 +371,12 @@ To replace the runtime packs, use `--write` in place of both `--check` flags in 
 
 같은 명령으로 서울경찰청 앞 네 방향과 경복궁역 사직로도 검사합니다. 방향별로 B2 501 중앙선과 503, 506 차로 경계를 묶어 한 방향의 자료가 달라져도 나머지는 유지합니다. 도로를 양쪽으로 나눌 때는 중앙선이 벌어지는 구간과 502 유턴 허용 구간을 구분합니다. 차도 폭과 접속 곡선은 추정입니다.
 
+경복궁역 서쪽 유턴은 A2 `A221AG060300`을 따라 B2 502 `B221AG060692`의 개구부를 지납니다. 지도 경로 364는 안쪽 한 차로로 유지하고 기존 양방향 포장면을 그대로 씁니다. 유턴용 포장을 중복해서 깔면 점선이 교차로로 판정되어 사라집니다. 차로 폭 3.8 m는 추정치입니다. `node tests/hd-zebra-clearance.mjs`로 포장면과 경로를 함께 확인하세요.
+
+사직로에서는 양방향 차도의 폭이 달라지는 구간까지 실측 501 두 줄의 공통 축을 따릅니다. 정지선 `B221AG060007`의 남쪽 끝은 연석 `B221AG060688`과 `B221AG060580`이 만나는 지점입니다. 두 타일의 차도와 보도 끝판을 함께 확인합니다. 정지선 바깥 여유 약 7 cm와 접속 경사는 추정치입니다.
+
+한강대교 남단 노들로는 `node scripts/fit-approach-lanes.mjs --check`와 `node tests/han-road-approaches.mjs`로 확인합니다. A2 진행 방향에 맞춘 하부 진출로 10480과 서행 고가 10481은 평면상 가까워도 서쪽 합류점까지 서로 갈아탈 수 없습니다. 합류점 10549에서 지상 차는 오른쪽 끝으로, 고가 차는 기존 차로 순서로 들어옵니다. A2가 두 차로로 좁아지면 지상 차가 고가 바깥 차로와 합류합니다. 동행 10485를 포함해 자른 상판과 전체 차량 경로의 대응은 `routedDecks`에 있고, 높이를 이어 주는 구간은 `bridgeExits`에 있습니다. 차도 폭은 B2 경계에서 추정했습니다. 게임 상판의 높이와 경사는 연결부에 맞춘 값이며 측량 고도가 아닙니다.
+
 경복궁역 서쪽 횡단보도는 두 띠를 한 구역에서 처리합니다. 좁은 우회전 차로에서는 B3의 짧은 변이 차도를 가로지르므로 A2 진행 방향에 두 중심을 투영합니다. 사직로 서쪽 골목의 횡단 위치는 SXWK 점과 골목 폭으로 추정합니다. 폭 6m 미만의 도로를 제외하는 SXWK 변환 과정에서 점이 대로에 붙을 수 있습니다. 골목에 표시가 그려진 뒤에만 대로의 중복 표시를 지웁니다.
 
 중구청 앞은 `node scripts/fit-crossing-arms.mjs --check`로 검사합니다. 동서 중앙선 끝, 북쪽 정지선과 남쪽 네 차로의 바깥 두 중심으로 차도 접점을 추정합니다. B3의 대각선 두 방향과 바깥 네 쌍이 모두 그려지면 같은 곳에 서울시 위치점으로 추정한 횡단보도를 덧붙이지 않습니다.
@@ -410,6 +416,12 @@ Check the Saemunan-ro bend between Seoul Museum of History and the Salvation Arm
 At Salvation Army Hall, the north and south arms follow the outer A2 lanes and B2 530 stop markings surveyed in 2024. Widths and transitions beyond the survey are estimates. Keep the inner junction pads until both the northern B3 533 crossing and the southern city crossing 51281 land on the pavement. Esri Wayback imagery served only as a visual check of the layout.
 
 The same command checks all four approaches at Seoul Police Headquarters and Sajik-ro at Gyeongbokgung Station. Group B2 501 centre lines and 503 and 506 lane boundaries by approach so one stale group leaves the others intact. Distinguish a diverging pair of centre lines from a 502 U-turn opening. Pavement widths and transitions are estimates.
+
+For the return west of Gyeongbokgung Station, A2 `A221AG060300` crosses through B2 502 opening `B221AG060692`. Route 364 uses the inside lane and the existing pavement on both sides. A separate strip of asphalt would trigger the junction mask over the dashes. The 3.8 m width is an estimate. Check the surface and route together with `node tests/hd-zebra-clearance.mjs`.
+
+On Sajik-ro both widening carriageways follow the shared axis of the two measured 501 lines. The southern end of stop bar `B221AG060007` meets kerbs `B221AG060688` and `B221AG060580`. Check the asphalt and both sidewalk ends across the tile seam. The roughly 7 cm allowance beyond the bar and the taper are estimates.
+
+South of Hangang Bridge, run `node scripts/fit-approach-lanes.mjs --check` and `node tests/han-road-approaches.mjs`. The lower exit 10480 and westbound viaduct 10481 approach each other in plan but only meet at the western merge. At 10549 the ground lane joins on the right. The upper lanes keep their order. When A2 narrows to two lanes the ground lane merges into the outer through lane. Follow the A2 direction. Use `routedDecks` to match sliced spans to complete routes, including eastbound 10485, and `bridgeExits` for grade transitions. Widths are estimates from B2 boundaries. Deck heights and slopes fit the game approaches and do not represent surveyed elevations.
 
 One tile owns both bands west of Gyeongbokgung Station. On the narrow slip lane, the short B3 side spans the road. Project the two centres onto the A2 direction. Farther west the crossing on the side street is an estimate based on an SXWK point and the side street width. SXWK skips streets narrower than 6 m, so a point can snap to the avenue. Remove the misplaced marks only once the side crossing has been painted.
 

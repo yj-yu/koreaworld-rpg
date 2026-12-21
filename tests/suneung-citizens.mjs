@@ -9,7 +9,10 @@ const R = JSON.parse(fs.readFileSync(new URL('../public/data/npc/routines.json',
 let shifted = 0, kept = 0;
 for (const p of Object.values(R.plans)) {
   const q = suneungPlan(p), w = p.find(s => s[3] === 'work' && s[0] < 10.5);
-  assert.deepEqual(planForDay({ planW: p }, false, null, true), q, 'exam day schedule');
+  const c = { planW: p };
+  assert.deepEqual(planForDay(c, false, null, true), q, 'exam day schedule');
+  assert.equal(planForDay(c, false, null, true), c.planS);
+  assert.equal(planForDay(c, false, null, false), p);
   assert.deepEqual(weekPlan({ planW: p }, '2027-11-18'), q, 'the family uses the same exam day schedule');
   if (!w) { assert.equal(q, p, 'no work: same plan'); kept++; continue; }
   shifted++;

@@ -206,8 +206,7 @@ for(const [a,b] of bikes) {
 // a single 121 feature) and estimated bus lane width, in centimetres.
 // Six bits above the 9-bit width hold a conservative lower bound for
 // footway clearance, in 5 cm steps from 2.7 m.
-const medians=dedicated.medians(scan);
-const {platforms,widths}=busCorridors(scan,medians);
+const {platforms,medians,widths}=busCorridors(scan,dedicated.medians(scan));
 totals.medians=medians.length;
 totals.corridors=widths.filter(Boolean).length;
 for(const [k,run] of medians.entries()) {

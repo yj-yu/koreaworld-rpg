@@ -99,6 +99,107 @@ const kr2 = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p, seoul
 await kr2.readyP;
 for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) await kr2.buildChunk(TX + dx, TZ + dz);
 
+// Keep the same view while the address list and the individual tiles
+// recover. Use the map data above, not a live server or real road names.
+{
+  const read = globalThis.fetch, clock = performance.now, urls = new Map();
+  const tx = Math.floor(TX / 2), tz = Math.floor(TZ / 2);
+  const local = () => createKoreaStreamer({ scene: null, manifest, assetUrl: p => p });
+  let now = 0, catalogues = 0;
+  performance.now = () => now;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).includes('tiles.openfreemap.org')) {
+      assert.ok(options.signal);
+      if (++catalogues === 1) throw new TypeError('offline');
+      if (catalogues === 2) return Response.json({ tiles: ['bad address'] });
+    }
+    if (String(url).includes('tiles.example.test')) {
+      const count = (urls.get(url) || 0) + 1;
+      urls.set(url, count);
+      if (count === 1) {
+        const data = await (await read(url)).arrayBuffer();
+        return new Response(data.slice(0, -1));
+      }
+    }
+    return read(url, options);
+  };
+  const a = local();
+  const at = () => a.buildChunk(TX, TZ);
+  const [first] = await Promise.all([at(), a.buildTerrain(tx, tz)]);
+  assert.ok(first.missing && a.demWait(tx, tz));
+  assert.equal(a.roadNamesAt(X, Z), null);
+  now = 1000;
+  assert.ok(await at() === first);
+  assert.equal(await a.recovered(first.missing), false);
+  assert.equal(catalogues, 1);
+  now = 4000;
+  assert.equal(await a.recovered(first.missing), false);
+  assert.equal(catalogues, 2);
+  now = 8000;
+  assert.ok(a.demWait(tx, tz), 'a second miss waits six seconds');
+  assert.ok(await at() === first);
+  now = 11000;
+  assert.equal(a.demWait(tx, tz), false);
+  const [short] = await Promise.all([at(), a.buildTerrain(tx, tz)]);
+  assert.ok(short.missing && a.demWait(tx, tz));
+  assert.equal(catalogues, 3);
+  assert.ok(urls.size && [...urls.values()].every(n => n === 1));
+  assert.equal(a.nameRev, 0, 'no partial names from a short layer');
+  now = 15000;
+  const recover = () => a.recovered(short.missing);
+  assert.deepEqual(await Promise.all([recover(), recover()]), [true, true]);
+  assert.equal(a.demWait(tx, tz), false, 'a shared tile has returned');
+  const [complete] = await Promise.all([at(), a.buildTerrain(tx, tz)]);
+  assert.ok(!complete.missing && !a.demMissed(tx, tz));
+  assert.deepEqual(a.roadNamesAt(X, Z).names, kr2.roadNamesAt(X, Z).names);
+  assert.ok(await at() === complete);
+  assert.ok([...urls.values()].every(n => n === 2));
+  assert.equal(a.nameRev, urls.size);
+  assert.equal(catalogues, 3);
+
+  // Cancelling the first view must release it promptly while a second
+  // user of the same chunk waits for the shared tile.
+  const hold = Promise.withResolvers(), start = Promise.withResolvers();
+  const ctrl = new AbortController(), b = local();
+  globalThis.fetch = async (url, options) => {
+    if (String(url).includes('tiles.example.test')) {
+      start.resolve();
+      await hold.promise;
+      assert.equal(options.signal.aborted, false);
+    }
+    return read(url, options);
+  };
+  const leaving = b.buildChunk(TX, TZ, ctrl.signal);
+  await start.promise;
+  const staying = b.buildChunk(TX, TZ);
+  ctrl.abort();
+  await assert.rejects(leaving, { name: 'AbortError' });
+  hold.resolve();
+  assert.ok(!(await staying).missing);
+  assert.deepEqual(b.roadNamesAt(X, Z).names, kr2.roadNamesAt(X, Z).names);
+
+  // The provider can confirm there is no data after a failed request.
+  // Retrying then stops without another worker build.
+  const { retrySources } = await import('../src/tile-files.js');
+  let offline = true;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).includes('tiles.openfreemap.org') && offline) throw Error('offline');
+    if (String(url).includes('tiles.example.test')) return new Response(null, { status: 404 });
+    return read(url, options);
+  };
+  const c = local(), gap = (await c.buildChunk(TX, TZ)).missing;
+  assert.ok(gap);
+  const chunk = { key: 'here', waitSources: { next: now, readers: [() => c.recovered(gap)] } };
+  offline = false;
+  now += 4000;
+  await retrySources(chunk, new Map([[chunk.key, chunk]]), now);
+  assert.equal(chunk.waitSources, null);
+  assert.ok(!chunk.staleT && !(await c.buildChunk(TX, TZ)).missing);
+  globalThis.fetch = read;
+  performance.now = clock;
+}
+console.log('[PASS] regional vectors recover in place and survive a cancelled view');
+
 // 1
 {
   const { stripSignBlade } = await import('../src/traffic/index.js');

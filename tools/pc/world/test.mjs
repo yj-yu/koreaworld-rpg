@@ -1,0 +1,334 @@
+// Small offline contract cases. The larger real game and province sweeps
+// live in check.mjs and survey.mjs.
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { worldFrame } from './frame.mjs';
+import { control } from './control.mjs';
+import { encodeFrame, frameSize, actorSize, inputState, keys, publish } from './protocol.mjs';
+import { locate, manifest, targets, validTile } from './terrain.mjs';
+import { regionQueue } from './link.mjs';
+import { unrealClient } from './unreal-client.mjs';
+import { bundle } from './region.mjs';
+import { Document } from '@gltf-transform/core';
+import { encodeMesh } from '../unreal.mjs';
+import { createHash } from 'node:crypto';
+import { actorFile, actorReference, checkArt, decodeActor } from './art.mjs';
+import { Matrix4, Euler, Quaternion, Vector3 } from 'three';
+import { makeSuit, setThrust, disposeSuit } from '../../../src/suit.js';
+
+assert.ok(targets.length >= 159);
+assert.equal(new Set(targets.map(t => t.province)).size,17);
+for (const { lat,lon } of targets) assert.ok(validTile(...locate(lat,lon).tile));
+assert.throws(() => locate(0,0));
+assert.throws(() => locate(NaN,127));
+assert.ok(!validTile(1.25,0) && !validTile(0,1e6));
+assert.deepEqual(locate(39.0047,125.7361).tile,[-110,-160]);
+
+const person = { x: -12, y: 10, z: 12, yaw: Math.PI, spd: 1.4, hs: 1.1,
+  name:'private', uuid:'unshared', arch:'kr-office-f', gaitMode:1, p:.75 };
+const car = { active: true, kind:'bus', motion:[0,17,0,0,0,0,0,0,0,Math.PI/4] };
+const game = {
+  worldFrames:5, manifest, keys:new Set(['KeyW']), accessToken:'not-shared',
+  st: { pos:{ x:-1, y:9, z:12 }, mode:'walk', yaw: Math.PI/2, walkPhase: Math.PI },
+  camera: { position:{x:0, y:12, z:18}, quaternion:{x:0,y:0,z:0,w:1}, fov:60, aspect:16/9 },
+  npc: { active:[person], crowd:[{ ...person, ab:true }] },
+  traffic:{ agents:[car] }, env:{ sun:{h:13, alt:34, az:180} }, weather:{mode:'rain', wet: .45},
+};
+assert.equal(worldFrame(null),null);
+for (const opened of [{modalOpen:true},{ui:{isOpen:true}},{map:{bigOpen:true}}])
+  assert.ok(worldFrame({...game,...opened}).controlsBlocked);
+const frame = worldFrame(game), bytes = encodeFrame(frame,1,2);
+assert.deepEqual(frame.tile,[-1,0]);
+assert.deepEqual(frame.player.position,[999,9,12]);
+assert.equal(frame.player.model,'kr-youth-m_8');
+assert.equal(bytes.readFloatLE(212),1);
+const body={person:{uuid:'hidden-resident'},heights:{'kr-worker':1.72},
+  look:{pickCitizenArchetype:()=> 'kr-worker',hashString:()=>32,realHs:(_n,_seed,m)=>1.68/m}};
+const live=worldFrame({...game,residentBody:body,npc:{active:[{...person,npc:body.person}]}});
+assert.equal(live.player.model,'kr-worker_8');
+assert.equal(live.actors.length,1);
+assert.ok(!JSON.stringify(live).includes('hidden-resident'));
+assert.ok(Math.abs(encodeFrame(live,1,3).readFloatLE(212)*1.72-1.68)<1e-6);
+for (const scale of [0,1.46,NaN,Infinity])
+  assert.throws(()=>encodeFrame({...live,player:{...live.player,scale}},1,4),/height/);
+assert.equal(frame.actors.length,2);
+assert.equal(frame.actors[1][2],'kr-office-f_12');
+const crossing = worldFrame({...game,npc:{active:[person],crowd:[person,{...person}]}});
+assert.equal(crossing.actors.length,3);
+assert.equal(crossing.actors[1][0],frame.actors[1][0]);
+assert.notEqual(crossing.actors[1][0],crossing.actors[2][0]);
+encodeFrame(crossing,1,3);
+assert.ok(!/private|unshared|not-shared/.test(JSON.stringify(frame)));
+assert.equal(bytes.length,frameSize+actorSize*2);
+assert.equal(bytes.readFloatLE(32),-1200);
+assert.equal(bytes.readFloatLE(36),99900);
+assert.equal(bytes.readFloatLE(40),900);
+assert.equal(bytes.readFloatLE(44),-90);
+assert.equal(bytes.readFloatLE(60),1);
+assert.equal(bytes.readFloatLE(80),1);
+const launch = {...game.st, pos:{...game.st.pos}};
+const flying = v => worldFrame({...game, st:{ ...launch,mode:'fly',flyVel:v }});
+assert.equal(flying(new Vector3(0,90,0)).player.pitch,0);
+assert.equal(flying(new Vector3(0,90,0)).player.thrust,1);
+assert.equal(flying(new Vector3(50,0,0)).player.pitch,1.3);
+assert.equal(flying(new Vector3(0,0,15)).player.pitch,.5);
+const dark = worldFrame({ ...game,clockH:() => 22.25,env:{tod:'night',sun:{
+  moon:{sunAlt:-33,sunAz:314,alt:26,az:86,frac:.75}}},weather:{
+  mode:'snow', snowCover:.45, getWindVector:() => ({x:3,y:1,z:-7})} });
+const night = encodeFrame(dark,4,1);
+assert.equal(night.readFloatLE(92),-33);
+assert.equal(night.readFloatLE(100),22.25);
+assert.equal(night.readUInt32LE(120),3);
+assert.equal(night.readFloatLE(176),.75);
+assert.equal(night.readFloatLE(180),7);
+assert.equal(night.readFloatLE(184),3);
+assert.equal(night.readFloatLE(188),1);
+const pinned = encodeFrame({ ...dark,sky:{ ...dark.sky, hour:12, altitude:29 } },4,2);
+assert.equal(pinned.readFloatLE(92),-18);
+assert.equal(pinned.readFloatLE(100),12);
+assert.equal(pinned.readUInt32LE(116),0);
+assert.equal(pinned.readFloatLE(176),.75);
+const driver = worldFrame({ ...game,st:{mode:'drive',car:{
+  id:'sedan_c',pos:game.st.pos,yaw:0,pitch:Math.PI/9,roll:Math.PI/18}} });
+const hill = encodeFrame(driver,4,2);
+assert.equal(hill.readFloatLE(160),20);
+assert.equal(hill.readFloatLE(164),-10);
+const drive = structuredClone(driver);
+drive.player.rig = { steer:.4,spin:-2.3,brake:1 };
+const moving = encodeFrame(drive,4,3);
+assert.ok(Math.abs(moving.readFloatLE(192)-.4) < 1e-6);
+assert.ok(Math.abs(moving.readFloatLE(196)+2.3) < 1e-6);
+assert.equal(moving.readFloatLE(200),1);
+assert.equal(moving.readUInt32LE(204),1);
+for (const bad of [{steer:NaN},{spin:4},{brake:-.1}]) {
+  const wrong = structuredClone(drive);
+  Object.assign(wrong.player.rig,bad);
+  assert.throws(() => encodeFrame(wrong,4,3));
+}
+// The instance is lifted and tilted by a road plane. Ignoring those three
+// values made a stopped vehicle hover on one side of a sloped road.
+const tilt = new Matrix4().makeRotationFromEuler(new Euler(-.12,1.9,.21,'YXZ'));
+tilt.setPosition(0,.26,0);
+const parked = { ...car,slot:0,wp:.75,sa:.22,
+  im:{ instanceMatrix:{ array:tilt.elements },sigA:[5.125] } };
+const sample = encodeFrame(worldFrame({...game,traffic:{agents:[parked]}}),4,4);
+for (const [offset,value] of [[16,26],[20,-1.9*180/Math.PI],[64,-.12*180/Math.PI],
+  [68,-.21*180/Math.PI],[72,1.5*Math.PI],[76,.22]])
+  assert.ok(Math.abs(sample.readFloatLE(frameSize+offset)-value) < .00001);
+assert.equal(sample.readUInt32LE(frameSize+80),5);
+game.st.pos.x = 0;
+game.npc.active.unshift({ ...person });
+const moved = worldFrame(game);
+assert.deepEqual(moved.tile,[0,0]);
+assert.equal(moved.actors[2][0],frame.actors[1][0]);
+assert.equal(moved.actors[2][3],-12);
+for (const damage of [
+  f => { f.player.thrust = .4; }, f => { f.player.thrust = NaN; },
+  f => { f.camera.quaternion[1] = NaN; }, f => { f.camera.quaternion[3] = 0; },
+  f => { f.camera.aspect = 0; }, f => { f.player.position[2] = Infinity; },
+  f => { f.actors[0][8] = 0; }, f => { f.actors[0][3] = NaN; },
+  f => { f.actors.push(f.actors[1]); }, f => { f.frame = 0; }, f => { f.units = 'km'; },
+]) {
+  const invalid = structuredClone(frame);
+  damage(invalid);
+  assert.throws(() => encodeFrame(invalid,1,2));
+}
+assert.throws(() => encodeFrame(frame,0,1));
+
+const emitted = [], turns = [];
+const receive = inputState(77,(k,down) => emitted.push([k,down]),(x,y) => turns.push([x,y]));
+const msg = (serial,mask,x=0,y=0,session=77) => {
+  const b = Buffer.alloc(24);
+  b.write('KWI2');
+  [session,serial,mask,x,y].forEach((v,i) => b.writeUInt32LE(v>>>0,4*(i+1)));
+  return b;
+};
+assert.equal(await receive(msg(1,1,-5,10),100),1);
+for (const b of [msg(1,0),msg(0,0),msg(2,0,0,0,78),msg(2,1<<keys.length),Buffer.alloc(16)])
+  assert.equal(await receive(b,130),1);
+assert.equal(await receive(msg(4,1,5,20),150),1);
+assert.equal(await receive(msg(4,0),649),1);
+assert.equal(await receive(msg(4,0),650),0);
+assert.equal(await receive(msg(5,2,65536,20),660),2);
+assert.equal(await receive(null,Infinity),0);
+assert.deepEqual(emitted,[['KeyW',true],['KeyW',false],['KeyA',true],['KeyA',false]]);
+assert.deepEqual(turns,[[-5,10],[10,10]]);
+assert.equal(await receive(msg(6,1),700),1);
+assert.equal(await receive(msg(6,1),701,false),0);
+assert.equal(await receive(msg(7,1,100,0),702,false),0);
+assert.equal(await receive(msg(8,0,100,0),703),0);
+assert.deepEqual(turns,[[-5,10],[10,10]]);
+
+// A focused UE reader cannot send input after 500 ms without a new serial.
+// Keep the paused player's frame fresh without advancing time or trips.
+const idleDir = mkdtempSync(join(tmpdir(),'KOOP Idle '));
+try {
+  let steps=0, seen=0, serial=0;
+  const held=new Set();
+  const local=control({keys:held,frame:()=>frame,step:n=>{ steps+=n; return frame; }},idleDir,'sedan_c',77);
+  for (let now=0;now<=1200;now+=50) {
+    const result=await local.tick(now);
+    if (now) assert.equal(result,null);
+    const next=readFileSync(join(idleDir,'Latest.kwf')).readUInt32LE(8);
+    if (next>serial) { seen=now; serial=next; }
+    assert.ok(now-seen<500,'UE would stop sending input');
+  }
+  assert.equal(serial,5,'renew idle data at 4 Hz, never at the full tick rate');
+  assert.equal(steps,0);
+  assert.equal(local.connected,false);
+  publish(join(idleDir,'Keys.kwi'),msg(1,1));
+  await local.tick(1220);
+  assert.ok(held.has('KeyW') && steps===1 && local.connected);
+  // A packet left unread during a system sleep must not restart the clock.
+  publish(join(idleDir,'Keys.kwi'),msg(2,1));
+  await local.tick(1820);
+  await local.tick(1840);
+  assert.ok(!local.connected && !held.size && steps===1);
+  publish(join(idleDir,'Keys.kwi'),msg(3,2));
+  await local.tick(1860);
+  assert.ok(local.connected && held.has('KeyA') && steps===2);
+  await local.release();
+  assert.ok(!local.connected && !held.size);
+} finally { rmSync(idleDir,{recursive:true,force:true}); }
+
+const folder = mkdtempSync(join(tmpdir(),'KOOP World '));
+try {
+  const built = [];
+  let release;
+  const pause = new Promise(r => { release = r; });
+  const queue = regionQueue(folder,async (x,z) => {
+    built.push([x,z]);
+    if (built.length === 1) await pause;
+    publish(join(folder,x+'_'+z+'.json'),'{}');
+    publish(join(folder,x+'_'+z+'.kwr'),Buffer.alloc(16));
+  });
+  const loading = queue.update(frame);
+  assert.equal(queue.update(frame),loading);
+  queue.update({ ...frame,tile:[183,267] });
+  release();
+  await loading;
+  assert.deepEqual(built.slice(0,2),[[-1,0],[183,267]]);
+  assert.equal(built.length,10);
+  assert.equal(queue.update({ ...frame,tile:[183,267] }),null);
+  assert.equal(built.length,10);
+  await queue.update({ ...frame,tile:[-41,449] });
+  assert.equal(queue.ready.size,18);
+  assert.equal(readdirSync(folder).length,36);
+  await queue.stop();
+  await queue.update(frame);
+  assert.equal(built.length,19);
+  assert.throws(() => regionQueue(folder,null,-1));
+  // Keep the editor project argument away from a cooked Development game.
+  const editor=join(folder,'UnrealEditor'), client=join(folder,'KOOPWorld.exe');
+  writeFileSync(editor,'');
+  writeFileSync(client,'');
+  const fromEditor=unrealClient({editor});
+  assert.ok(fromEditor.args[0].endsWith('KOOPWorld.uproject'));
+  assert.deepEqual(fromEditor.args.slice(1),['-game','-KoopLink','-windowed']);
+  const gameArgs=['-KoopLink','-windowed'];
+  assert.deepEqual(unrealClient({client}),{exe:client,args:gameArgs});
+  const win=join(folder,'KOOPWorld','Binaries','Win64');
+  mkdirSync(win,{recursive:true});
+  writeFileSync(join(win,'KOOPWorld.exe'),'');
+  assert.equal(unrealClient({client}).exe,join(win,'KOOPWorld.exe'));
+  const mac=join(folder,'KOOPWorld.app'), app=join(mac,'Contents','MacOS');
+  mkdirSync(app,{recursive:true});
+  writeFileSync(join(app,'KOOPWorld'),'');
+  assert.deepEqual(unrealClient({client:mac}),{exe:join(app,'KOOPWorld'),args:gameArgs});
+  assert.throws(()=>unrealClient({editor,client}),/exactly/);
+  assert.throws(()=>unrealClient({web:true,client}),/exactly/);
+  assert.throws(()=>unrealClient({client:editor}),/Development/);
+  assert.throws(()=>unrealClient({client:join(folder,'KOOPWorld-Linux-Shipping')}),/Development/);
+  // Real Node encoder to the same header-only C++ readers used in UE.
+  const doc = new Document();
+  const attr = doc.createAccessor().setBuffer(doc.createBuffer()).setType('VEC3')
+    .setArray(new Float32Array([0,0,0,1,0,0,0,0,1]));
+  const part = encodeMesh(doc.createNode(),doc.createPrimitive().setAttribute('POSITION',attr));
+  const id = 'fleet/example';
+  const guide = await actorReference(id,part);
+  assert.deepEqual(decodeActor(part).min,[-100,0,0]);
+  assert.deepEqual(decodeActor(part).max,[0,100,0]);
+  const rule = {baseSha256:createHash('sha256').update(part).digest('hex'),license:'CC0-1.0',credit:'Fixture'};
+  assert.equal((await checkArt(rule,part,guide)).credit,rule.credit);
+  await assert.rejects(checkArt({ ...rule, baseSha256:'old' },part,guide));
+  await assert.rejects(checkArt({ ...rule, license:'' },part,guide));
+  await assert.rejects(actorReference('fleet/../secret',part));
+  const shifted = Buffer.from(part);
+  shifted.writeFloatLE(-1,16+4);
+  await assert.rejects(checkArt(rule,part,await actorReference(id,shifted)),/pivot/);
+  assert.equal(actorFile(folder,id,'detail'),null);
+  assert.throws(() => actorFile(folder,'fleet/../../outside','detail'));
+  const region = bundle(-1,0,[{ kind:'terrain',bytes:part }]);
+  const kwf = join(folder,'Latest.kwf'), kwr = join(folder,'-1_0.kwr');
+  writeFileSync(kwf,bytes);
+  writeFileSync(kwr,region);
+  assert.deepEqual(readFileSync(kwr),region);
+  const cpp = fileURLToPath(new URL('../../../apps/unreal/BuildTools/world.cpp',import.meta.url));
+  const exe = join(folder,process.platform === 'win32' ? 'world.exe' : 'world');
+  const flags = process.env.KOOP_SANITIZE === '1' ? ['-fsanitize=address,undefined','-fno-omit-frame-pointer'] : [];
+  execFileSync(process.env.CXX || 'c++',['-std=c++20','-O1','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe]);
+  const output = execFileSync(exe,[kwf,kwr],{ encoding:'utf8' });
+  assert.match(output,/tile -1,0 faces 1 traffic 1 people 1/);
+  for (const [offset,bad] of [[212,0],[212,0x7fc00000],[212,0x40000000],
+    [192,0x7fc00000],[196,0x7f800000],[200,0xbf800000],[204,1],
+    [208,0x7fc00000],[208,0x3f000000],[frameSize+64,0x7fc00000],[frameSize+76,0x7fc00000],[frameSize+80,32]]) {
+    const damaged = Buffer.from(sample);
+    damaged.writeUInt32LE(bad,offset);
+    writeFileSync(kwf,damaged);
+    assert.throws(() => execFileSync(exe,[kwf,kwr]),{status:3});
+  }
+  writeFileSync(kwf,moving);
+  const rotor = execFileSync(exe,[kwf,kwr],{encoding:'utf8'}).split('wheel ')[1].trim().split(',').map(Number);
+  const q = new Quaternion().setFromEuler(new Euler(-2.3,.4,0,'YXZ'));
+  const native = new Quaternion(...rotor);
+  const axis = v => new Vector3(-v.z,v.x,v.y);
+  const suit=makeSuit();
+  for (const speed of [0,20,60,1000]) {
+    const f = flying(new Vector3(0,0,speed));
+    assert.equal(f.player.model,'sky_suit');
+    f.frame=341;
+    const payload = encodeFrame(f,1,10);
+    writeFileSync(kwf,payload);
+    const [sy,sw,w,l,r] = execFileSync(exe,[kwf,kwr],{encoding:'utf8'}).split('flight ')[1].split(',').map(Number);
+    const k = Math.min(1,speed/60);
+    setThrust(suit,.3+.7*k,f.frame/60);
+    const [left,right]=suit.userData.flames;
+    assert.ok(Math.abs(w-left.scale.x)<1e-5);
+    assert.ok(Math.abs(l*.64-left.scale.y)<1e-5 && Math.abs(r*.64-right.scale.y)<1e-5,
+      JSON.stringify({speed,sy,sw,w,l,r,expected:[left.scale.y/.64,right.scale.y/.64]}));
+    const hinge=new Quaternion(0,sy,0,sw);
+    for(const side of [-.18,.18]) {
+      const hand=new Vector3(.03,-.71,.08);
+      const atRest=axis(hand.clone().applyEuler(new Euler(.25,0,side)));
+      const original=axis(hand.clone().applyEuler(new Euler(.25+.2*k,0,side)));
+      assert.ok(atRest.applyQuaternion(hinge).distanceTo(original)<1e-5);
+    }
+  }
+  disposeSuit(suit);
+  for (const basis of [[1,0,0],[0,1,0],[0,0,1]]) {
+    const v = new Vector3(...basis), expected = axis(v.clone().applyQuaternion(q));
+    assert.ok(axis(v).applyQuaternion(native).distanceTo(expected) < .00001);
+  }
+  const home = { ...frame, actors:[], player:{ ...frame.player, inside:true },
+    room:{ serial:3, ambient:.55,lights:[[1,2,3,.1,.8,1,2,3]] } };
+  assert.throws(() => encodeFrame({ ...home, room:null },1,3));
+  assert.throws(() => encodeFrame({ ...home, room:{ ...home.room, ambient:NaN } },1,3));
+  const payload = encodeFrame(home,1,3);
+  assert.equal(payload.length,frameSize+48);
+  writeFileSync(kwf,payload);
+  writeFileSync(kwr,bundle(-1,0,[{ kind:'prop',bytes:part }]));
+  assert.match(execFileSync(exe,[kwf,kwr],{ encoding:'utf8' }),/indoor 1 lamps 1/);
+  for (const [offset,bad] of [[0,0],[4,-1],[8,0x7fc00000],[12,1],[44,0]]) {
+    const damaged = Buffer.from(payload);
+    damaged.writeUInt32LE(bad >>> 0,frameSize+offset);
+    writeFileSync(kwf,damaged);
+    assert.throws(() => execFileSync(exe,[kwf,kwr]),{ status:3 });
+  }
+} finally {
+  rmSync(folder,{ recursive:true,force:true });
+}
+console.log('[PASS] Korea coordinates, local controls, privacy, streaming, binary frames and C++ map reader');

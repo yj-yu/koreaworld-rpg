@@ -150,6 +150,67 @@ import { olderGuides } from '../scripts/lib/guide-revisions.mjs';
   for(const opt of [{h:120},{date:'2023'},{reverse:true}])assert.equal(widths(opt),undefined);
 }
 
+// A stale approach must not erase either of the verified flanks, or
+// inherit a wider pavement from its neighbours at the join.
+{
+  const run=Array.from({length:25},(_,i)=>[100*i,0,76,145,165,640,0,'2025']);
+  function divided(a,b) {
+    return busCorridors((layer,visit)=>{
+      if(layer!=='A2')return;
+      function lane(x,X,z,date='2025') {
+        visit([Math.min(x,X),z,Math.max(x,X),z],['link',,,,,,,,'1',,'6',2,date],[[x,z,0,X-x,0,0]]);
+      }
+      lane(0,2400,1000);
+      lane(a,0,-900);
+      lane(b,a,-900,'2024');
+      lane(2400,b,-750);
+    },[run]);
+  }
+  const {medians,widths}=divided(900,1400);
+  assert.deepEqual(medians,[run.slice(0,10),run.slice(9,15),run.slice(14)]);
+  assert.deepEqual(widths,[{reach:[865,965],refs:[]},undefined,{reach:[715,965],refs:[]}]);
+  const short=divided(600,1800);
+  assert.deepEqual(short.medians,[run]);
+  assert.deepEqual(short.widths,[undefined]);
+  assert.equal(divided(700,1700).widths.filter(Boolean).length,2);
+}
+
+// A short older piece of the two general traffic lanes can complete
+// the section only through an unambiguous pair of same-level nodes.
+{
+  function measured({end=1,length=2800,node=0,y=0,offset=0,reverse=false,duplicate=false,
+    broken=false,rank='3',date='20190827',route='21',space=310}={}) {
+    const run=Array.from({length:25},(_,i)=>[100*i,0,76,145,165,640,0,'20231025']);
+    return busCorridors((layer,visit)=>{
+      if(layer!=='A2')return;
+      const lane=(x,X,z,h,p)=>visit([Math.min(x,X),z,Math.max(x,X),z],p,[[x,z,h,X-x,0,0]]);
+      lane(0,2400,1000,0,['opposite',,,,,,,,'1',,'6',3,24,'20231025']);
+      // The left side flows from high X to low X.
+      const x=end?0:length,other=end?-3000:length+3000;
+      for(const no of [1,2]) {
+        const z=no===1?-620:-620-space,j='j'+no;
+        const old=['o'+no,end?'in'+no:j,end?j:'out'+no,no===2?'o1':null,no===1?'o2':null,
+          null,null,rank,'1',route,'6',no,length/100,date];
+        lane(length,0,z,0,old);
+        const key=no===node?'detour':j;
+        const live=['n'+no,end?key:'far'+no,end?'far'+no:key,no===2?'n1':null,no===1&&!broken?'n2':null,
+          null,null,'3','1','21','6',no,30,'20231025'];
+        const a=reverse?2*x-other:other,b=x+offset;
+        lane(end?b:a,end?a:b,z,y,live);
+        if(duplicate && no===2)lane(end?b:a,end?a:b,z,y,['branch',...live.slice(1)]);
+      }
+    },[run]);
+  }
+  for(const end of [0,1]) {
+    const out=measured({end});
+    assert.deepEqual(out.widths,[{reach:[895,965],refs:[]}]);
+    assert.equal(out.medians[0].length,25);
+  }
+  for(const fail of [{node:1},{node:2},{y:40},{offset:20},{reverse:true},{duplicate:true},
+    {broken:true},{rank:'2'},{route:'22'},{date:'20240415'},{length:3300},{space:235}])
+    assert.deepEqual(measured(fail).widths,[undefined],JSON.stringify(fail));
+}
+
 // A simple A4 footway is not necessarily a median platform. Check the
 // dedicated and general lanes on either side at the surveyed height.
 {

@@ -24,7 +24,7 @@ function write(row) {
 }
 
 // 같은 직업, 동네의 생활 패턴을 쓰되 독립적인 하루를 보낸다. 출근, 휴식 시간대를 최대 6분씩 흩는다.
-function materialize(r, base, rest) {
+export function materialize(r, base, rest) {
   const name = cleanName(r.name), { age, occupation, district, districtShort, housing_type, family_type, marital_status, province, country } = base;
   const shift = (parseInt(r.id.slice(-4), 16) % 13 - 6) / 60;
   const plan = rows => rows.map(([a, b, ...fields]) => [a ? a + shift : 0, b === 24 ? b : b + shift, ...fields]);

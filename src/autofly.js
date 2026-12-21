@@ -65,3 +65,46 @@ export function createAutoFly(coll, heightAt) {
     },
   };
 }
+
+// Shared suit movement. One step per simulation tick. Scratch vectors and
+// the result live for the flight session, independent of the display.
+export function createFlightStep(st, velVec, coll, heightAt, coverAt, surfaceAt, clampW) {
+  const { sin: Ms, cos: Mc, atan2: Mat } = Math;
+  const P = st.pos, _fD = P.clone(), _fR = P.clone(), _fW = P.clone();
+  const frame = { arrived: false, land: null, skim: null, speed: 0 };
+  let flyBoost = 0;
+  return (dt, [fwd, side, boost, upd], agl, autoFly) => {
+    // Shift uses the same altitude limit and acceleration for manual and
+    // automatic flight. Autopilot supplies its own desired velocity.
+    flyBoost = boost ? Mn(capAt(agl), (flyBoost || 140) + dt * (flyBoost < FLY_MAX ? 46 : 160)) : 0;
+    frame.land = frame.skim = null;
+    frame.speed = 0;
+    frame.arrived = false;
+    if (autoFly?.on) {
+      if (autoFly.step(dt, P, _fW)) { frame.arrived = true; return frame; }
+    } else {
+      const cp = Mc(st.camPitch), sp = flyBoost || 40;
+      _fD.set(-Ms(st.camYaw) * cp, -Ms(st.camPitch), -Mc(st.camYaw) * cp); _fR.set(Mc(st.camYaw), 0, -Ms(st.camYaw));
+      _fW.set(0, upd, 0).addScaledVector(_fD, fwd).addScaledVector(_fR, side);
+      if (_fW.lengthSq() > 0) _fW.normalize().multiplyScalar(sp);
+    }
+    st.flyVel.lerp(_fW, Mn(1, dt * 3));
+    const pY = P.y; P.addScaledVector(st.flyVel, dt); velVec.copy(st.flyVel);
+    // 바닥: 땅, 다리, 한강 수면(3.55m), 옥상. 내려가는 키(C)로 천천히 닿으면 그 자리에 착지(옥상 포함).
+    // Roof and wall checks share a ceiling. Some towers rise well above 200 m.
+    const nearSkyline = P.y < 700;
+    const wet = coverAt(P.x, P.z) === 3, g0 = surfaceAt(P.x, P.z, pY, 1.2), rf = nearSkyline ? coll.roofAt(P.x, P.z, pY, .4) : -1e9;
+    const g = Mx(g0, wet ? 3.55 : g0, rf), hv0 = Mh(st.flyVel.x, st.flyVel.z);
+    if (P.y < g + 1) {
+      P.y = g + 1; if (st.flyVel.y < 0) st.flyVel.y = 0;
+      if (upd < 0 && hv0 < 14 && !autoFly?.on && !wet) { frame.land = g - heightAt(P.x, P.z); return frame; }
+    }
+    frame.skim = wet && P.y - g < 7 && hv0 > 12 ? g : null;
+    const cl = coll.roadCeilAt(P.x, P.z, pY - 1, P.y + .8); if (P.y + .8 > cl) { P.y = Mx(g + 1, cl - .8); if (st.flyVel.y > 0) st.flyVel.y = 0; }
+    if (nearSkyline) coll.push(P, .6, P.y);
+    P.y = Mn(P.y, Mx(2500, g + 500)); clampW(P);
+    frame.speed = Mh(st.flyVel.x, st.flyVel.z);
+    if (frame.speed > 1) st.yaw = Mat(st.flyVel.x, st.flyVel.z);
+    return frame;
+  };
+}

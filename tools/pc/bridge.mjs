@@ -35,13 +35,12 @@ function wageTimeline(timeline, wage) {
   return changes;
 }
 
-// Development only. Reconstruct a KST instant, independent of presentation
-// quality and frame rate, using the local population model from npc-sim.
-function session(input) {
+// Both the nationwide roster and the Seoul population sample consume the
+// same replay. Display scale and PC quality never enter the economic model.
+export function nationalEconomy(input) {
   checkHeader(input);
-  const { utcMs, tile, timeline = [] } = input;
+  const { utcMs, timeline = [] } = input;
   checkTime(utcMs);
-  checkTile(tile);
   const base = JSON.parse(read('public/data/economy/national.json'));
   const epoch = Date.parse(base.bakedAt + 'T00:00:00+09:00');
   const week = Math.floor((utcMs - epoch) / WEEK_MS);
@@ -54,6 +53,22 @@ function session(input) {
       Object.entries(patch).some(([k, v]) => !validSetting(base.policy0, k, v));
   }))
     throw Error('invalid policy timeline');
+  function replay(changes) {
+    const { st } = runTo(base, week, changes, 0, 'korea', epoch);
+    const economy = indicators(base, st);
+    if (!Object.values(economy).every(Number.isFinite)) throw Error('invalid economic indicators');
+    return { st, economy };
+  }
+  const compareWage = wage => replay(wageTimeline(timeline, wage)).economy;
+  return { base, week, ...replay(timeline), compareWage };
+}
+
+// Development only. Reconstruct a KST instant, independent of presentation
+// quality and frame rate, using the local population model from npc-sim.
+function session(input) {
+  const { base, economy, compareWage } = nationalEconomy(input);
+  const { utcMs, tile } = input;
+  checkTile(tile);
   const data = read('public/data/citizens/capacity.bin');
   const cap = decodeCapacity(data.buffer.slice(data.byteOffset, data.byteOffset + data.length));
   const { y, m, d, key } = kstDate(utcMs), rest = isRestDay(utcMs);
@@ -67,14 +82,6 @@ function session(input) {
   }
   if (!nearby.length) throw Error('outside Seoul sample');
   setTerm((day, uni) => isSchoolBreak(dayOfYearMs(day, y), uni));
-  function replay(changes) {
-    const { st } = runTo(base, week, changes, 0, 'korea', epoch);
-    const values = indicators(base, st);
-    if (!Object.values(values).every(Number.isFinite)) throw Error('invalid economic indicators');
-    return values;
-  }
-  const economy = replay(timeline);
-  const compareWage = wage => replay(wageTimeline(timeline, wage));
   const names = Object.fromEntries(Object.entries(ACT).map(([name, id]) => [id, name]));
   function sample(utcMs) {
     if (kstDate(utcMs).key !== key) throw Error('a daily sample cannot cross KST midnight');

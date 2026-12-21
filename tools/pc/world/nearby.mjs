@@ -1,0 +1,122 @@
+// High detail in an Unreal session only. Keep the browser's roster and
+// wardrobe authoritative. Never put a citizen key or a profile in KWF4.
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { dresser } from './dresser.mjs';
+
+// Serialized by Playwright. Resolve seasonal choices in the existing
+// page, where the live weather uniforms have already been updated.
+export async function enableCloseups() {
+  const body=window.__game?.residentBody;
+  if (!body) return false;
+  const style=await import(new URL('npc/walk-style.js',document.baseURI).href);
+  const {TIGHTS}=await import(new URL('avatar/look.js',document.baseURI).href);
+  const looks=new WeakMap(),pending=new Map(),seen=new Set();
+  let sequence=0;
+  function costume(a) {
+    return {sleeve:!!style.longSleeve(a.lk),mask:style.masked(a.lk)?'#eef0f1':null,
+      hat:style.beanieOf(a.lk),scarf:style.scarfOf(a.lk),
+      tights:style.PAD.value>=.022?TIGHTS:null};
+  }
+  function sample(a) {
+    const clothes=costume(a);
+    const code=JSON.stringify([a.avatar,clothes]);
+    let record=looks.get(a);
+    if (record?.code!==code) {
+      record={code,token:++sequence};
+      looks.set(a,record);
+    }
+    return {token:record.token,clothes};
+  }
+  body.street={
+    begin() { pending.clear();seen.clear(); },
+    consider(a,k,eye,out) {
+      // Held props and gestures belong to their original rigs.
+      if (!a.avatar || a.sit || a.carry || a.ab || a.st && !(a.wt>0) ||
+          a.kdT>0 || a.wv>0 || a.gaitMode<0 || a.fadeMode<0 || !a.lk) return;
+      const distance=Math.hypot(a.x-eye.x,a.y+1.5-eye.y,a.z-eye.z);
+      if (!(distance<17)) return;
+      const who=a.npc?.uuid;
+      if (who && seen.has(who)) return;
+      if (who) seen.add(who);
+      const {token}=sample(a);
+      pending.set(token,a);
+      out.push([k,token,distance]);
+    },
+    read(token) {
+      const a=pending.get(token);
+      if (!a || !a.avatar) return;
+      const latest=sample(a);
+      if (latest.token===token) return {base:a.avatar,clothes:latest.clothes};
+    }
+  };
+  return true;
+}
+
+// The camera may move faster than an outfit can be fitted. Only the
+// latest occupants own slots. There is one active bake and no work queue.
+// A release invalidates all three companion files by revision immediately.
+export function closeups(folder,session,quality,make=dresser) {
+  const limit=quality==='ultra'?3:quality==='full'?1:0;
+  if (!limit) return;
+  const slots=Array.from({length:limit},(_,i)=>({folder:join(folder,'Close'+i)}));
+  let previous='',closed=false;
+  const owns=token=>slots.find(s=>s.token===token);
+  function reset(s) {
+    if (s.token) s.worker?.set(null);
+    s.token=s.index=s.when=s.started=undefined;
+  }
+  return {
+    async advance(frame,now,read,allow=true) {
+      if (closed) throw Error('Closed closeups');
+      const candidates=frame?.player.mode==='walk' && !frame.player.inside ? frame.candidates??[] : [];
+      const choices=candidates.filter(([,key,d])=>d<(owns(key)?17:13))
+        .map(([index,token,d])=>({index,token,score:d-(owns(token)?1.8:0)}))
+        .sort((a,b)=>a.score-b.score || a.token-b.token).slice(0,limit);
+      for (const s of slots) if (!choices.some(c=>s.token===c.token)) reset(s);
+      for (const {index,token} of choices) {
+        const s=owns(token)??slots.find(x=>!x.token);
+        if (!s.token) { s.token=token;s.when=now; }
+        s.index=index;
+      }
+      if (allow && !slots.some(s=>s.worker?.busy)) {
+        for (const {token} of choices) {
+          const s=owns(token);
+          if (!s.started && now-s.when>=200) {
+            s.started=true;
+            try {
+              const look=await read(token);
+              if (closed || s.token!==token) break;
+              // The source can move between sample and read. Never block
+              // the same selection forever after a missed sample.
+              if (!look) { s.started=false;s.when=now;break; }
+              if (!s.worker) {
+                mkdirSync(s.folder,{recursive:true,mode:0o700});
+                s.worker=make(s.folder,session,'full');
+              }
+              s.worker.follow(look.base,{},look.clothes);
+            } catch {
+              console.warn('기존 시민 모델 유지 / Keeping the original citizen');
+            }
+            break;
+          }
+        }
+      }
+      const near=[];
+      for (const [slot,s] of slots.entries()) {
+        if (s.token && s.worker?.ready)
+          near.push([s.index,slot,s.worker.ready,frame.actors[s.index][0]]);
+      }
+      near.sort((a,b)=>a[0]-b[0]);
+      if (near.length) frame.near=near;
+      else if (frame) delete frame.near;
+      if (frame) delete frame.candidates;
+      const signature=JSON.stringify(near);
+      const changed=signature!==previous;
+      previous=signature;
+      return changed;
+    },
+    async idle(){await Promise.all(slots.map(s=>s.worker?.idle()));},
+    async close(){closed=true;await Promise.all(slots.map(s=>s.worker?.close()));}
+  };
+}

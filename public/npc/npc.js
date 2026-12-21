@@ -15,7 +15,7 @@ import { createCommutes, commutePosition } from './commute.js';
 import { schedulePace, streetPace, tempWalk, wxWalk } from './pace.js';
 import { idleCue, stepGait, stepPosture, writeFade, blendPoses, turnStride } from './gait.js';
 import { laugh, LAUGH_R } from './laugh-sound.js';
-import { pickStyle, styPose, walkStyleShader, bakeArmStyles, neutralPhases, switchOk, BAKE_WIDTH, ROWS, STY, strideOf, paceOf, pushesStroller, seatPhoneOn, pullsTrolley, seatCross, shopBag, smokes, smokeBeat, SLEEVE, sleeveShare, PUFF, puffOf, BEANIE, beanieShare, SCARF, scarfShare, coupleHold, PAD, padOf, MASK, maskShare, grpPace, takeoutCup, crossLook } from './walk-style.js';
+import { pickStyle, styPose, walkStyleShader, bakeArmStyles, neutralPhases, switchOk, BAKE_WIDTH, ROWS, STY, strideOf, paceOf, pushesStroller, seatPhoneOn, pullsTrolley, seatCross, shopBag, smokes, smokeBeat, SLEEVE, sleeveShare, longSleeve, PUFF, puffOf, BEANIE, beanieShare, SCARF, scarfShare, coupleHold, PAD, padOf, MASK, maskShare, masked, grpPace, takeoutCup, crossLook } from './walk-style.js';
 import { hypot as hy } from '../lib/hyp.js';
 // 시민(NPC) 관리자. Vite 번들 밖 모듈(lazy-entry의 extMod('npc')로 처음 쓸 때 받는다). 번들 함수와 three.js는 globalThis.__koopLib로 받고, CSS는 번들에 남는다.
 import { drivingBody, touch, strikePerson } from '../traffic-ext/street-contact.js';
@@ -38,15 +38,14 @@ import { dialectFor } from './dialect.js';
 import { createRegionalCitizens } from './regional-citizen.js';
 import { lookFor, stepGuest } from './citizen-avatar.js';
 import { loadNamed, makeNamed, saveNamedLook } from './named-citizen.js';
-import { varyDay, dayKey, planForDay, startDay } from './work-day.js';
-import { commuteMode, modeCommute } from './commute-time.js';
+import { attachRoutine, dayKey, planForDay, startDay } from './work-day.js';
 import { sunPhase } from '../lib/sun-times.js';
 export { lookFor };
 
 const { min, max, sin, cos, atan2, abs, round, floor, sqrt } = Math;
 // 병합 NPC 메시: 다른 아키타입 정점은 셰이더 첫머리에서 클립 밖 한 점으로 보내고 반환(면적 0 → 래스터 없음, 본 텍스처 조회 생략)
 const fold = (sh, dec) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${dec}attribute float aKd;`).replace(/void\s+main\s*\(\s*\)\s*\{/, 'void main(){\nif(abs(aKd-aAnim.z)>.5){gl_Position=vec4(0,0,2,1);return;}'); };
-const MAX_VIS = 64, CORE_VIS = 14, CROWD_MAX = 40, CS = 500, D = document;
+const CS = 500, D = document;
 const LAUGH = ['하하', '아하하', '후후']; // 듣다가 웃는 사람의 짧은 말풍선
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const show = (e, v) => { e.style.display = v ? 'block' : 'none'; }, cls = (e, c, v) => e?.classList.toggle(c, !!v);
@@ -56,6 +55,9 @@ const turn = (a, dx, dz, k) => { const ty = atan2(dx, dz); a.yaw += atan2(sin(ty
 export function createNpcManager(
   scene, camera, detectDistrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLowSpec, onToast,
 ) {
+  // The PC host can service more real schedules. The browser loads no PC code.
+  const budget = globalThis.__koopDetail?.budget, density = budget?.people ?? 1;
+  const MAX_VIS = 64*density, CORE_VIS = Math.round(14*density), CROWD_MAX = 40*density;
   const NC = getSh().ui.npc, NID = NC.id, NCOL = NC.c, NK = NC.k, NT = NC.t, KEY = NID[0];
   const getKey = () => { try { return sessionStorage[KEY] || ''; } catch { return ''; } };
   const { lat: oLat, lon: oLon, kx, kz } = manifest.origin, uN = { value: 0 }, uB = { value: null }, uT = { value: 0 }, uHP = { value: [] }; let slvT = -1e9, coldS = 0, sunLow = null, skyU = null;
@@ -159,6 +161,15 @@ export function createNpcManager(
   const findNpc = u => findAg(u)?.npc || citizens.find(c => c.uuid === u) || regCit.find(u) || (u && ux?.life?.n?.uuid === u ? ux.life.n : null);
   async function resolveCitizen(u) {
     const existing = findNpc(u);
+    if (!existing && u?.startsWith('census:')) {
+      const { restoreCensus } = await import('./census-return.js');
+      const fix = ldJ('seoulworld-rpg.cont.v1');
+      return restoreCensus(u,fix,Date.now(),restOn).catch(() => null);
+    }
+    if (!existing && u?.startsWith('kr:')) {
+      const k = streamer.korea || await streamer.enableKorea?.();
+      if (!disposed) return regCit.restore(u, citizens, k?.regions, k?.places);
+    }
     if (existing || !u?.startsWith('national:')) return existing;
     const { directory } = await import('./national-citizens.js');
     const n = (await directory()).resolve(u, restOn);
@@ -1732,7 +1743,7 @@ export function createNpcManager(
         if (!q || q[2] !== a._g || !active.includes(a) || a.ab || a.kdT > 0) continue;
         NAVM ||= import(new URL('../nav/nav.js', import.meta.url).href);
         const m = await NAVM, G = globalThis.__game; if (!G) break;
-        const r = await m.plan(G, a.x, a.z, q[0], q[1], { budget: 1.5, goalR: q[3] ? 2 : 25 }).catch(() => null);
+        const r = await m.plan(G, a.x, a.z, q[0], q[1], { budget: budget?.navMs ?? 1.5, goalR: q[3] ? 2 : 25 }).catch(() => null);
         if (!r || r.pts.length < 2 || a._np?.via || !active.includes(a) || a.ab || a.kdT > 0 || q[2] !== a._g) continue;
         const meal = q[3];
         let points = r.pts;
@@ -2250,7 +2261,7 @@ export function createNpcManager(
     if (!force && on === restOn && sn === snOn && dk === dayK) return;
     restOn = on; snOn = sn; dayK = dk;
     const body = ux?.life?.n;
-    const residents = body?.uuid.startsWith('national:') ? [...citizens, body] : citizens;
+    const residents = body && /^(national|kr):/.test(body.uuid) ? [...citizens, body] : citizens;
     startDay(residents, homeIn, on, dk, sn);
     regCit.updatePlans(applyDay);
   }
@@ -3512,7 +3523,7 @@ export function createNpcManager(
     cMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76, metalness: .02 }); cMat.userData.uT = uT; cMat.userData.grip = grip;
     let merged = null; // 병합 경로면 정점 접기 주입
     cMat.onBeforeCompile = sh => { sh.uniforms.uN = uN; sh.uniforms.uB = uB; sh.uniforms.uT = uT; ui.gl.forEach((p, i) => { const k = NT[i < 4 ? 2 : 3]; sh[k] = sh[k].replace(...p); }); blendPoses(sh, grip); GX?.blink?.(sh); if (GX?.look && uHP.value.length) { sh.uniforms.uHP = uHP; GX.look(sh); } if (uW) walkStyleShader(sh, uW, uW.NA); if (merged) fold(sh, ''); };
-    citizens = data.citizens || []; for (const c of citizens) { placeStationGuide(c); c.commute = commuteMode('서울', ((hashString('cm' + c.uuid) >>> 0) % 997) / 997); /* 서울도 출퇴근 수단(commute-time.js, 2025 센서스 표 27): 차, 걷기는 정류장에 서지 않음 */ c.planW = c.plan = modeCommute(varyDay(rt.plans?.[c.uuid], c), c.commute); /* 직업별 출근 시각, 퇴근 뒤 집에서 저녁 (work-day.js, 추정 단순화) */ c.planR = modeCommute(rt.plansRest?.[c.uuid], c.commute); rt.homes?.[c.uuid] && Object.assign(c.anchors.home, rt.homes[c.uuid]); rt.hikes?.[c.uuid] && (c.anchors.hike = rt.hikes[c.uuid]); rt.hikesRest?.[c.uuid] && (c.anchors.hikeR = rt.hikesRest[c.uuid]); /* 산행 행의 목적지: 시민마다 고른 실제 산 (scripts/bake-npc-routines.mjs) */ c.rel = rt.rel?.[c.uuid]; }
+    citizens = data.citizens || []; for (const c of citizens) { placeStationGuide(c); attachRoutine(c,rt); }
     loadNamed(citizens);
     S.outingHost = social.journal.lastGuide(findNpc);
     restSync(true);
@@ -3566,7 +3577,16 @@ export function createNpcManager(
 
   return {
     get busSeat() { return busSeats?.view(); },
+    // Read the final animated posture and mood, including social cues and
+    // weather. An instance slot can have another walker after a handoff.
+    visualPose(a) {
+      const s = slots.get(a.arch), k = a._idx, m = s?.m.instanceMatrix.array;
+      if (!m || !(k >= 0 && k < s.c.k) || m[16*k+12] !== Math.fround(a.x) || m[16*k+14] !== Math.fround(a.z) ||
+          Math.round(s.r[k*3+2]) !== s.i) return;
+      return [s.r[k*3+1], s.r[k*3+2], uT.value, +masked(a.lk) | +longSleeve(a.lk)<<1 | (PAD.value>.02?4:PAD.value>0?8:0)];
+    },
     readyPromise, social, get refreshCount() { return refreshN; }, get terminalFlow() { return regTerm; }, get shelterWait() { return regShel; },
+    get encounters() { return sim?.so?.log; },
     get open() { return open; }, get nearAv() { return nearAv; }, get citizens() { return citizens; }, get rest() { return restOn; }, hide, get active() { return active; }, get crowd() { return crowd; },
     get inNorth() { return inNorth; }, get activeGu() { return curGu; }, get quietMode() { return quietMode; }, get nearest() { return nearest; }, get ride() { return ride; },
     openDrawer, closeDrawer, interactNearest, get talkingTo() { return open && sel?.uuid; },

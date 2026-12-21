@@ -59,25 +59,32 @@ assert.ok(s.by.me, 'me 는 지우지 않는다'); assert.ok(Object.keys(s.by).le
 assert.equal(s.cur, 'u' + (KEEP + 4));
 // 한 몸의 값은 한 곳에만: 지금 몸 칸은 비워 두고 저장 키에 둔다
 assert.equal(s.by[s.cur].d, null);
-assert.ok(STORE && Object.keys(SCOPE).length === 12);
+assert.ok(STORE && Object.keys(SCOPE).length === 14);
 assert.equal(SCOPE[SPEND.monthKey], '*');
 assert.equal(SCOPE[SPEND.key], '*');
+assert.equal(SCOPE[SPEND.monthKey], '*');
 // 구버전 몸 저장에는 결제 기록이 없다. 기존 기록은 지금 몸에 두고, 다른 몸에는 복사하지 않는다.
 {
   const k = new Mem();
   swap(k, 'b', () => ({}), 1);
   swap(k, 'a', () => ({}), 2);
   logSpend('🍚', '진우리참치', 11000, 3, k);
+  assert.deepEqual(monthSpend(3, k), {m:'1970-01', by:{'🍚':11000}, n:1});
   swap(k, 'b', null, 4);
+  assert.equal(monthSpend(4, k).n, 0);
   assert.deepEqual(recentSpend(8, k), []);
   assert.equal(monthSpend(4, k).n, 0);
   logSpend('☕', '메가MGC커피', 3500, 5, k);
   swap(k, 'new', () => ({}), 6);
+  assert.equal(monthSpend(6, k).n, 0);
   assert.deepEqual(recentSpend(8, k), []);
   assert.equal(monthSpend(6, k).n, 0);
   swap(k, 'a', null, 7);
+  assert.deepEqual(monthSpend(7, k), {m:'1970-01', by:{'🍚':11000}, n:1});
   assert.deepEqual(recentSpend(8, k), [[3, '🍚', '진우리참치', 11000]]);
   swap(k, 'b', null, 8);
+  assert.deepEqual(monthSpend(8, k), {m:'1970-01', by:{'☕':3500}, n:1});
+  assert.deepEqual(monthSpend(Date.UTC(1970,1,1), k).prev, {m:'1970-01',won:3500,n:1});
   assert.deepEqual(recentSpend(8, k), [[5, '☕', '메가MGC커피', 3500]]);
 }
 assert.equal(SCOPE['seoulsim.nim.key.citizen-memory'], '*');

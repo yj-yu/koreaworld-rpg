@@ -6,6 +6,8 @@
 // 집에서 쉬는 블록과 20세 미만 시민은 뺀다. 결과는 부팅 때 index.html이 받아 고르므로 작게 유지한다.
 // 다시 만들기 (시민, 일과, 역 출구, 청크가 바뀌면): node scripts/build-spawn-pool.mjs --no-audit --out=/tmp/spawn-all.json,
 // npm run build 후 미리보기 서버(4173)를 띄우고 node scripts/audit-spawn-spots.cjs /tmp/spawn-all.json, 그다음 node scripts/build-spawn-pool.mjs.
+// 검사한 출구가 떨어져 빠진 시민은 다음으로 가까운 출구를 더 검사하면 들어온다: 그 출구들만 담은 json({ exits })을 만들어
+//   node scripts/audit-spawn-spots.cjs <json> --append (표에 없는 출구만 검사해 덧붙인다). 2026-12-21에 24곳을 더해 120명에서 125명.
 // --check 는 차이만 확인한다.
 import fs from 'node:fs';
 

@@ -19,13 +19,13 @@ export const minWageAt = (t = Date.now()) => { const d = new Date(t + 9 * 36e5).
 const OCC = [[/관리자|임원|대표이사/, 1.9], [/판매|영업|계산원|점원|모집인|설계사|텔레마케터/, .8], [/단순|경비|청소|포장|배달|운반|가사|돌봄|주차/, .6],
   [/음식|조리|서빙|바텐더|바리스타|미용|숙박|여행|서비스/, .65], [/변호사|의사|약사|회계사|교수|교사|연구원|개발|프로그래머|기술자|전문가|엔지니어|관제사|컨설턴트|보안/, 1.3],
   [/사무|비서|경리|총무|상담원|접수|행정|부사관|공무원/, 1.1], [/운전|조작원|장치조작|조립|기계|정비|설치/, .9], [/기능|기사|용접|건설/, .95]];
-export function hourly(n) {
-  const mw = minWageAt(); if (!n) return mw;
+export function hourly(n, at) {
+  const mw = minWageAt(at); if (!n) return mw;
   if (!earns(n)) return 0;
   /* '음식숙박 서비스'처럼 산업 이름이 앞에 오면 월급에 이미 산업 비가 있어서 직업 비는 뒤의 직업 대분류만 본다(산업 낱말로 두 번 깎지 않게) */
   const o = String(n.occupation || ''), w = o.split(' '), job = IND_PAY[w[0]] && w.length > 1 ? w.slice(1).join(' ') : o;
   const k = OCC.find(([re]) => re.test(job))?.[1] ?? 1;
-  return Math.max(mw, Math.round(payOf(n) * 1e4 / MONTH_H * k / 10) * 10);
+  return Math.max(mw, Math.round(payOf(n, at) * 1e4 / MONTH_H * k / 10) * 10);
 }
 // 예전 저장은 시각을 소수 셋째 자리까지 반올림했다. 경계를 가로지를 때만 최대 1.8초의 오차를 허용한다.
 const EDGE = .000500001;
@@ -96,10 +96,12 @@ const holNow = () => !Number.isInteger(globalThis.__game?.weekday) && !!holidayO
 // 연장근로 가산(56조 1항): 하루 8시간을 넘긴 시간은 50 % 더. prevH는 이 게임 하루에 이미 받은 근무 시간(dayPaidH, 점심으로 나뉜 근무를 이어 셈).
 //   공휴일에 8시간을 넘긴 몫은 휴일 가산 100 %가 이미 연장을 품어 따로 더하지 않음. 5인 미만 사업장 제외는 단순화로 뺌
 export const OT_PAY = { day: 8, add: .5 };
+// 명시적으로 지난 날을 재생할 때만 그 시점의 한국 날짜를 쓴다.
 // 가게 사장(자영업자)은 근로기준법의 근로자가 아니라 야간, 휴일, 연장 가산이 없다(가게에서 번 몫을 시간으로 나눈 어림만)
-export function workPay(n, hrs, iv, hol = holNow(), prevH = 0) {
+export function workPay(n, hrs, iv, hol, prevH = 0, at) {
+  if (hol === undefined) hol = at === undefined ? holNow() : !!holidayOf(at);
   const own = SELF.test(n?.occupation || ''); if (own) { hol = false; iv = []; prevH = -1e9; }
-  const r = hourly(n), h = Math.round(hrs * 4) / 4, nh = Math.min(h, Math.round(nightHours(iv) * 4) / 4), p0 = own ? -1e9 : Math.max(0, +prevH || 0);
+  const r = hourly(n, at), h = Math.round(hrs * 4) / 4, nh = Math.min(h, Math.round(nightHours(iv) * 4) / 4), p0 = own ? -1e9 : Math.max(0, +prevH || 0);
   const hx = hol ? HOL_PAY.add * Math.min(h, Math.max(0, HOL_PAY.upTo - p0)) + HOL_PAY.over * Math.min(h, Math.max(0, p0 + h - HOL_PAY.upTo)) : 0;
   const ot = hol ? 0 : Math.min(h, Math.max(0, p0 + h - OT_PAY.day)), won = Math.round((h + NIGHT_PAY.add * nh + hx + OT_PAY.add * ot) * r / 10) * 10;
   const t = ot > 0 ? (nh > 0 ? '💼 근무 {0}시간 끝, {1}: +{2}원, +{3} XP (시급 {4}원, 하루 8시간 넘긴 {6}시간과 밤 10시~아침 6시 {5}시간 가산, 모형 추정)' : '💼 근무 {0}시간 끝, {1}: +{2}원, +{3} XP (시급 {4}원, 하루 8시간 넘긴 {6}시간은 50 % 더, 모형 추정)')

@@ -1,0 +1,104 @@
+// Only gameplay fields of the player's phone and powers cross a local
+// handoff. Contacts and housing are body-owned and already travel in life.
+// Keep the original key names to avoid a second implementation of a rule.
+import { readFileSync } from 'node:fs';
+import { PHONE,parseGameRecord } from '../life-state.mjs';
+import { DEFAULT_POLICY as rates } from '../../../public/economy/econ-core.js';
+import { DEFAULT_POLICY as metro } from '../../../public/gov/gov-model.js';
+import { NDEFAULT as nation } from '../../../public/gov/gov-nation.js';
+
+export const GOVERNMENT='seoulworld-rpg.gov.v1',ECONOMY='seoulworld-rpg.econ.v1';
+export const POWERS='seoulworld-rpg.god.v1';
+export const CHECKUP='seoulworld-rpg.checkup.v1', WORKDAY='seoulworld-rpg.workday.v1';
+export const TRAINING='seoulworld-rpg.safety-edu.v1', PARTTIME='seoulworld-rpg.parttime.v1';
+export const VEHICLE='seoulworld-rpg.carjack.v1', NEEDS='seoulworld-rpg.needs.v1', MIND='seoulworld-rpg.mind.v1';
+// src/walking.js uses the first six slots from the boot manifest. Read
+// exactly these slots. A new config entry must not widen the handoff.
+const boot=JSON.parse(readFileSync(new URL('../../../public/data/streamer-shaders.json',import.meta.url)));
+export const roofKeys=Object.freeze(boot.ui.lsK.slice(0,6));
+if (new Set(roofKeys).size!==6 || !roofKeys.every(s=>/^seoulworld\.(?:roof[a-z.]*|tanks|nightspot|giwa)\.v\d+$/.test(s)))
+  throw Error('Check the discovery slots used by src/walking.js');
+const [ROOFS,BEST,TANKS,NIGHT,TITLES,TILES]=roofKeys;
+
+const count=n=>Number.isSafeInteger(n)&&n>=0;
+const key=id=>typeof id==='string' && id.length>0 && id.length<=256;
+const table=o=>o && typeof o==='object' && !Array.isArray(o);
+const all=(o,test)=>table(o) && Object.entries(o).every(([k,v])=>key(k)&&test(v));
+const list=(a,test)=>Array.isArray(a)&&a.length<=100000&&a.every(test);
+const day=s=>typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const year=n=>count(n)&&n>=1900&&n<=9999;
+const flag=x=>x===0||x===1;
+const fields=(o,validators)=>table(o)&&Object.entries(o).every(([k,v])=>
+  Object.hasOwn(validators,k)&&validators[k](v));
+const tap=v=>fields(v,{mode:key,base:count,atMs:count,count})&&
+  count(v.atMs)&&count(v.base)&&count(v.count)&&['bus','sub'].includes(v.mode);
+// Reuse the policy keys that the actual simulators understand. Keep the
+// stored decisions unchanged. Only the original simulator normalises them.
+const choices=(v,defaults)=>table(v)&&Object.entries(v).every(([k,x])=>
+  Object.hasOwn(defaults,k) && (table(defaults[k]) ? choices(x,defaults[k]) :
+    Number.isFinite(x) || (defaults[k]===null && x===null) || typeof x==='boolean' && typeof defaults[k]==='boolean'));
+const entry=v=>fields(v,{week:count,patch:x=>choices(x,rates)}) && count(v.week) && table(v.patch);
+const event=v=>fields(v,{d:key,t:key}) && key(v.d) && key(v.t);
+const shift=v=>fields(v,{d:count,g:key}) && count(v.d) && ['good','ok','bad'].includes(v.g);
+const employment=v=>fields(v,{n:count,won:count,rep:o=>all(o,shift)}) && count(v.n) && count(v.won);
+const level=v=>Number.isFinite(v) && v>=0 && v<=100;
+const need=v=>fields(v,{t:count,n:r=>fields(r,{soc:level,ene:level,fun:level,hun:level,hyg:level})}) &&
+  count(v.t) && table(v.n);
+const locations=a=>list(a,x=>typeof x==='string' && /^-?\d{1,9},-?\d{1,9}$/.test(x));
+const parts={
+  [VEHICLE]:{n:count,fares:count,rescues:count,fires:count,escapes:count,busted:count,
+    stunt:s=>Number.isFinite(s)&&s>=0},
+  [GOVERNMENT]:{policy:v=>choices(v,metro),npolicy:v=>choices(v,nation),log:a=>list(a,event)},
+  [ECONOMY]:{tl:a=>list(a,entry),work:employment,newsDay:count},
+  [PHONE]:{gift:flag,ach:a=>list(a,key),cnt:r=>all(r,count),paid:r=>all(r,day),
+    ckN:r=>all(r,year),bike:count,lastTap:tap},
+  [POWERS]:{gift:flag,a:r=>all(r,count)}
+};
+const whole={
+  [ROOFS]:o=>all(o,count),
+  [BEST]:count,
+  [TANKS]:a=>locations(a) && a.length<=500,
+  [NIGHT]:locations,
+  [TITLES]:o=>all(o,x=>x===1),
+  [TILES]:a=>locations(a) && a.length<=500,
+  // When a body slot ages out, the web UI can still remember this
+  // character's needs for a day. Leave expiration to that same code.
+  [NEEDS]:o=>all(o,need),
+  [MIND]:o=>all(o,day),
+  [CHECKUP]:o=>all(o,year),
+  [WORKDAY]:o=>fields(o,{day:count,ids:v=>list(v,key)})&&count(o.day)&&Array.isArray(o.ids),
+  [TRAINING]:v=>v===1,
+  [PARTTIME]:count
+};
+export const playerKeys=Object.freeze([...Object.keys(parts).filter(k=>k!==PHONE),...Object.keys(whole)]);
+
+export function checkRecords(values) {
+  if (!table(values)) throw Error('Invalid player records');
+  for (const [k,v] of Object.entries(values)) {
+    if (Object.hasOwn(parts,k)?!fields(v,parts[k]):!Object.hasOwn(whole,k)||!whole[k](v))
+      throw Error('Unexpected local gameplay record');
+  }
+}
+
+export function takeRecords(rows) {
+  const values={};
+  for(const k of [PHONE,...playerKeys]) {
+    if (rows[k]===undefined) continue;
+    const raw=parseGameRecord(rows[k]);
+    if (parts[k]) {
+      if (!table(raw)) throw Error('Invalid player record');
+      const keep=Object.fromEntries(Object.keys(parts[k]).filter(f=>Object.hasOwn(raw,f)).map(f=>[f,raw[f]]));
+      if (Object.keys(keep).length) values[k]=keep;
+    } else values[k]=raw;
+    if (k!==PHONE) delete rows[k];
+  }
+  if (!Object.keys(values).length) return;
+  checkRecords(values);
+  return values;
+}
+
+export function restoreRecords(rows,values) {
+  checkRecords(values);
+  for (const [k,v] of Object.entries(values))
+    rows[k]=JSON.stringify(k===PHONE ? {...v,...parseGameRecord(rows[k]??'{}')} : v);
+}

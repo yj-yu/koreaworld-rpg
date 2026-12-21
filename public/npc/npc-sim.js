@@ -23,10 +23,26 @@ const AGE = [[24, 62], [13, 24], [6, 12], [65, 88], [30, 72], [32, 68], [25, 58]
 const HH = [[1, 40.5], [2, 26.5], [3, 18.5], [4, 11.8], [5, 2.7]]; // 2025 센서스 서울 가구원수 비율(%)
 const FT = ['1인 가구', '부부 가구', '3인 가구', '4인 가구', '5인 이상 가구'];
 // 일과 활동 → 게임 활동 키(templates.json ib, ui.ak)
-const today = () => {
-  const { y, m, d } = kstDate();
+export const today = t => {
+  const { y, m, d } = kstDate(t);
   return (Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 864e5;
 };
+// A saved walker and a newly streamed walker must agree on identity,
+// family, work and the location attached to each activity.
+export function censusCitizen(r) {
+  const {id,name,age,female,school,anchors,plan} = r;
+  const role = school ? (age<13 ? ROLE.CHILD : ROLE.STUDENT) : r.work ? ROLE.WORKER : age>=65 ? ROLE.RETIREE : ROLE.HOMEMAKER;
+  const job = school ? JOB[ROLE.STUDENT] : r.job;
+  const home = anchors.home.label, work = school || r.work ? anchors.work.label : '';
+  return {
+    uuid:'census:'+id, npc_id:id, syntheticChildCompanion:age<13, displayName:name, age, sex:female?'여자':'남자', occupation:job,
+    districtShort:home.split(' ')[1], family_type:r.members+'인 가구',
+    persona:name+' ('+age+') '+home+' / '+(school ? work : job), plan, anchors:{...anchors,leisure:anchors.home,shelter:anchors.home}, rel:[],
+    sim:{agent:id, replica:0, pop:'census', role, home, work, estimated:true,
+      household_id:r.household, unit_no:r.unit, spouse_id:r.spouse||null, mother_id:r.mother||null,
+      father_id:r.father||null, home_building_id:r.home, workplace_id:r.work||null, school_id:school||null}
+  };
+}
 const ACTK = ['home_rest', 'work_focus', 'commute_transit', 'errand_shop', 'work_focus'];
 
 const mix = (a, b) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 15; return Math.imul(h, 0x27d4eb2f) >>> 0; };
@@ -323,19 +339,9 @@ export function create(capBuf, o = {}) {
    * 반환: { npc, grp, act } 또는 null(모형 시민이 없으면 기존 군중 그대로)
    */
   function resident(r) {
-    const {id,name,age,female,school,anchors,plan,act} = r;
-    const role = school ? (age<13 ? ROLE.CHILD : ROLE.STUDENT) : r.work ? ROLE.WORKER : age>=65 ? ROLE.RETIREE : ROLE.HOMEMAKER;
+    const {age,female,school,act} = r;
+    const npc = censusCitizen(r);
     const grp = school ? (age<13 ? 3 : 1) : r.work ? 0 : 4;
-    const job = school ? JOB[ROLE.STUDENT] : r.job;
-    const home = anchors.home.label, work = school || r.work ? anchors.work.label : '';
-    const npc = {
-      uuid:'census:'+id, npc_id:id, syntheticChildCompanion:age<13, displayName:name, age, sex:female?'여자':'남자', occupation:job,
-      districtShort:home.split(' ')[1], family_type:r.members+'인 가구',
-      persona:name+' ('+age+') '+home+' / '+(school ? work : job), plan, anchors:{...anchors,leisure:anchors.home,shelter:anchors.home}, rel:[],
-      sim:{agent:id, replica:0, pop:'census', role, home, work, estimated:true,
-        household_id:r.household, unit_no:r.unit, spouse_id:r.spouse||null, mother_id:r.mother||null,
-        father_id:r.father||null, home_building_id:r.home, workplace_id:r.work||null, school_id:school||null}
-    };
     return {npc,grp,ar:arOf(age,female,grp),act};
   }
   function who(tx, tz, s, hour, weekend, pool, reserved) {

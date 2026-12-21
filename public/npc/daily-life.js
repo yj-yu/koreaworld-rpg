@@ -1,4 +1,6 @@
 export const SECONDS_PER_HOUR = 90;
+// 자정 직전 1.8초를 24시로 올림하면 이어하기에서 아직 내지 않은 하루 몫을 건너뛴다.
+export const storedLifeHour = h => h >= 23.9995 && h < 24 ? h : +h.toFixed(3);
 
 // 접속 중에는 현실 시각을 읽고, 혼자 하던 시계와 배속은 멈춰 둔다.
 // 접속 상태가 바뀌어도 이미 걷고 있는 시민이 새 시간 단위를 쓴다.
@@ -12,6 +14,11 @@ export const hourSeconds = (local = SECONDS_PER_HOUR) => onlineHour() == null ? 
 export const WALK_M_PER_MIN = 80, BUS_KMH = 16, BUS_WAIT_MIN = 3;
 export const DRIVE_MAX_MS = 90; // 이보다 빠른 자리 바뀜(시속 324 km)은 순간이동으로 본다
 export const walkHours = m => m / WALK_M_PER_MIN / 60;
+export function lifeTravel(st, riding, aircraft) {
+  if (riding) return 'bus';
+  if (st.mode === 'walk' && !st.seat && !st.inCar) return st.bike ? 'drive' : 'walk';
+  return st.mode === 'drive' && !aircraft ? 'drive' : '';
+}
 // 걸어서 가면 일과 칸이 끝나기 전에 닿는지 (접속 중에는 현실 시각이라 1.4 m/s)
 export const walkLate = (m, hoursLeft) => onlineHour() == null ? walkHours(m) > hoursLeft : m / 1.4 > hoursLeft * 3600;
 export function lifeHour(S, dt, effH, px, pz, how) {
@@ -39,7 +46,9 @@ export function advanceLife(S, minutes) {
 //   BED_BASE는 10세 이상 나이 구성(추정: 10대 10%, 20대 13%, 30대 14%, 40대 17%, 50대 18%, 60세 이상 28%)에서 평균이 23시 28분이 되게 둔 값.
 //   67회차: 20대 .55, 30대 .3이던 값을 .3, .1로 줄였다. 구운 일과의 기상 시각과 합치면 20, 30대의 잠이 조사보다 0.7시간 짧았다
 //   (20대 7.75 대 8.43시간, 30대 7.43 대 8.10시간). 고친 뒤에도 0.5시간 짧다: 나머지는 기상 시각 쪽이다.
-const BED_BASE = 23.67, BED_AGE = [-.3, -.3, .3, .1, .05, -.15, -.75];
+//   71회차: 40대 .05, 50대 -.15이던 값을 둘 다 -.1로 두었다. 시민마다 난수 씨앗만 다른 사본 40명을 더 구워 잰 값(scripts/measure-routine-rules.mjs, 5,125명)에서
+//   40대의 잠이 조사보다 0.34시간 짧고 50대는 0.18시간 길었다. 고친 뒤 40대 0.21 부족, 50대 0.11 많음. 40대가 50대보다 일찍 자게 하지는 않았다 (젊을수록 늦게 잔다는 방향을 지킴).
+const BED_BASE = 23.69, BED_AGE = [-.3, -.3, .3, .1, -.1, -.1, -.75];
 const bedHash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 export function bedHour(n) {
   if (n._bed != null) return n._bed;

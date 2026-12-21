@@ -1,7 +1,8 @@
 #include "KoopBakeCommandlet.h"
 #include "KoopMaterials.h"
+#include "KoopSurfaces.h"
 #include "KoopSkips.h"
-#include "KwmReader.h"
+#include "KoopMesh.h"
 #include "KwtReader.h"
 #include "Engine/Texture2D.h"
 #include "AssetCompilingManager.h"
@@ -20,7 +21,7 @@
 
 namespace
 {
-const FString ContentRoot = TEXT("/Game/KOOP/Generated/V3/");
+const FString ContentRoot = TEXT("/Game/KOOP/Generated/V4/");
 const FName SlotName(TEXT("Surface"));
 
 bool SaveGenerated(UObject* Asset)
@@ -76,12 +77,12 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
 {
     const FString Kind = Part->GetStringField(TEXT("material"));
     const bool DoubleSided = Part->GetBoolField(TEXT("twoSided"));
-    const FString Name = TEXT("M_V3_") + Kind + (DoubleSided ? TEXT("_Both") : TEXT("_Front")) + Suffix;
+    const FString Name = TEXT("M_V4_") + Kind + (DoubleSided ? TEXT("_Both") : TEXT("_Front")) + Suffix;
     const FString Path = ContentRoot + Name;
     if (FPackageName::DoesPackageExist(Path))
         return LoadObject<UMaterial>(nullptr, *(Path + TEXT(".") + Name));
     TMap<FString, KoopMaterials::FLayer> Layers;
-    if (!Suffix.IsEmpty())
+    if (Part->HasField(TEXT("maps")))
     {
         const auto Maps = Part->GetObjectField(TEXT("maps"));
         for (const auto& Pair : Maps->Values)
@@ -101,7 +102,9 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     }
     UPackage* Pkg = CreatePackage(*Path);
     UMaterial* Material = NewObject<UMaterial>(Pkg, *Name, RF_Public | RF_Standalone);
-    KoopMaterials::Create(Material, Kind, DoubleSided, Layers);
+    FString Alpha;
+    Part->TryGetStringField(TEXT("alpha"),Alpha);
+    KoopMaterials::Create(Material, Kind, DoubleSided, Layers, Alpha);
     return SaveGenerated(Material) ? Material : nullptr;
 }
 
@@ -116,6 +119,22 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
         const auto Key = Part->GetStringField(TEXT("surfaceKey"));
         if (!IsDigest(Key, 24) || Kind != TEXT("prop") || !Part->HasTypedField<EJson::Object>(TEXT("maps"))) return false;
         Suffix = TEXT("_P") + Key;
+    }
+    if (Part->HasField(TEXT("alpha")))
+    {
+        const FString Alpha = Part->GetStringField(TEXT("alpha"));
+        if (Kind != TEXT("prop")) return false;
+        if (Alpha == TEXT("Blend"))
+        {
+            if (Part->GetBoolField(TEXT("nanite"))) return false;
+        }
+        else
+        {
+            int32 Cutoff = -1;
+            if (!Alpha.StartsWith(TEXT("Mask")) || !LexTryParseString(Cutoff,*Alpha.Mid(4)) ||
+                Cutoff < 0 || Cutoff > 1000000 || Alpha != FString::Printf(TEXT("Mask%d"),Cutoff)) return false;
+        }
+        Suffix += TEXT("_") + Alpha;
     }
     const FString Expected = TEXT("SM_1_") + Kind + (Part->GetBoolField(TEXT("twoSided")) ?
         TEXT("_Both_") : TEXT("_Front_")) + Hash.Left(24) + Suffix;
@@ -224,6 +243,50 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
     {
         UE_LOG(LogTemp, Error, TEXT("Expected a verified KO-OP pack. Set -KoopSource=<directory>"));
         return 1;
+    }
+    const TArray<TSharedPtr<FJsonValue>>* Paints=nullptr;
+    if (World->TryGetArrayField(TEXT("liveries"),Paints) && Paints)
+    {
+        if (Paints->Num()>64) return 2;
+        for (const auto& Row:*Paints)
+        {
+            const auto Part=Row->AsObject();
+            if (!Part || Part->GetStringField(TEXT("material"))!=TEXT("prop") ||
+                !Part->HasTypedField<EJson::Object>(TEXT("maps")) || Part->GetBoolField(TEXT("twoSided"))) return 2;
+            const FString Key=Part->GetStringField(TEXT("surfaceKey"));
+            if (!IsDigest(Key,24) || !BakeMaterial(Source,Part,TEXT("_P")+Key)) return 2;
+        }
+    }
+    // A fitted character uses vertex colour plus roughness in the alpha
+    // channel. No user data or local models enter cooked content.
+    if (World->GetArrayField(TEXT("groups")).ContainsByPredicate([](const auto& Value)
+        { return Value->AsObject()->GetStringField(TEXT("id")) == TEXT("crowd/kr-youth-m_16"); }))
+    {
+        auto Character = MakeShared<FJsonObject>();
+        Character->SetStringField(TEXT("material"),TEXT("portrait1"));
+        Character->SetBoolField(TEXT("twoSided"),true);
+        if (!BakeMaterial(Source,Character,FString())) return 2;
+        // Shader edits should never return a stale generated material or
+        // invalidate thousands of unrelated mesh and texture packages.
+        const FString Revision=KoopSurfaces::Suffix();
+        auto Rail=MakeShared<FJsonObject>();
+        Rail->SetStringField(TEXT("material"),TEXT("rail"));
+        Rail->SetBoolField(TEXT("twoSided"),false);
+        if (!BakeMaterial(Source,Rail,Revision)) return 2;
+        Character->SetStringField(TEXT("material"),TEXT("portrait2"));
+        if (!BakeMaterial(Source,Character,Revision)) return 2;
+        auto Weather=MakeShared<FJsonObject>();
+        Weather->SetStringField(TEXT("material"),TEXT("weather"));
+        Weather->SetBoolField(TEXT("twoSided"),true);
+        Weather->SetStringField(TEXT("alpha"),TEXT("Blend"));
+        if (!BakeMaterial(Source,Weather,Revision)) return 2;
+        for (const auto* Style : KoopSurfaces::Styles)
+        {
+            auto Surface=MakeShared<FJsonObject>();
+            Surface->SetStringField(TEXT("material"),Style);
+            Surface->SetBoolField(TEXT("twoSided"),false);
+            if (!BakeMaterial(Source,Surface,Revision)) return 2;
+        }
     }
     int32 Count = 0;
     for (const auto& Group : World->GetArrayField(TEXT("groups")))

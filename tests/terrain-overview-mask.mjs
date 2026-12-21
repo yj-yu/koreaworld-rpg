@@ -56,6 +56,17 @@ for (const [tx, tz] of [[west, north], [0, 0], [east - 1, south - 1]]) {
     outside([[west - 1, tz], [west - 2, tz]]);
   }
 }
+// Recycle from A to C while B is still hidden. A reused backup must never
+// belong to two live tiles, including cells with a flipped bank diagonal.
+for (const [x,z,on] of [[0,0,true],[1,0,true],[0,0,false],[0,1,true],[1,0,false],[0,1,false]]) {
+  index.clearUpdateRanges();
+  setOvMask(x,z,on);
+  assert.equal(index.updateRanges.length, side);
+  for (const {start,count} of index.updateRanges) {
+    for (let i=start; i<start+count; i++) assert.equal(index.array[i],on?0:original[i]);
+  }
+}
+assert.deepEqual(index.array,original);
 console.log('[PASS] Seoul HDEO masks stay inside their tile and restore every index after regional evictions');
 
 // Test each discarded strip against a box built from its real vertices,

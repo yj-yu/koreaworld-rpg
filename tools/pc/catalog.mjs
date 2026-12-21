@@ -5,7 +5,6 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-let io;
 const hash = data => createHash('sha256').update(data).digest('hex');
 export const tiers = ['base', 'detail', 'ultra'];
 
@@ -20,15 +19,12 @@ function* models(dir) {
 
 // The first importer supports static props only. Never replace gameplay bounds,
 // sockets, placement, collision or behavior with values from an art pack.
-export async function inspect(bytes) {
+export async function inspect(bytes, id) {
   // Editors can restore a layout and select validated models offline with
   // stock Node. Load the authoring dependencies only to inspect new geometry.
-  const { getBounds, NodeIO } = await import('@gltf-transform/core');
-  if (!io) {
-    const { ALL_EXTENSIONS } = await import('@gltf-transform/extensions');
-    io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
-  }
-  const doc = await io.readBinary(bytes);
+  const { getBounds } = await import('@gltf-transform/core');
+  const { readModel } = await import('./gltf.mjs');
+  const doc = await readModel(bytes, id);
   const r = doc.getRoot(), scenes = r.listScenes();
   if (scenes.length !== 1 || r.listSkins().length || r.listAnimations().length || r.listCameras().length)
     throw Error('expected a single static scene');
@@ -68,8 +64,8 @@ export async function catalog(base = join(root, 'public'), packs = join(root, 'o
         if (![rule?.license, rule?.credit].every(s => typeof s === 'string' && s.trim()) ||
             rule.baseSha256 !== asset.base.sha256) throw Error('unregistered or stale variant');
         const bytes = readFileSync(path);
-        const detail = await inspect(bytes);
-        const source = await inspect(readFileSync(join(base, id + '.glb')));
+        const detail = await inspect(bytes, id);
+        const source = await inspect(readFileSync(join(base, id + '.glb')),id);
         if (source.bounds.some((v, i) => Math.abs(v - detail.bounds[i]) > .002)) throw Error('bounds or pivot differ by more than 2 mm');
         asset[tier] = { file: 'out/pc/' + tier + '/' + id + '.glb', sha256: hash(bytes), ...detail,
           license: rule.license, credit: rule.credit };

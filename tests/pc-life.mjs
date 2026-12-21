@@ -5,6 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { SCOPE, STORE, swap, seedOf, cur } from '../public/god/body.js';
 import { logSpend, recentSpend, monthSpend, SPEND } from '../public/lib/spend-log.js';
 import { noteAdvance, paidIv } from '../public/npc/life-pay.js';
+import { kpassAdd, kpassRefund } from '../public/lib/kpass.js';
+import { PASS, TICKETS } from '../tools/pc/life-state.mjs';
 import { ACTIVE, RESUME, QUEST, PHONE, sampleStorage, captureLife, stageLife, validateLife } from '../tools/pc/life-state.mjs';
 
 const journal = 'seoulsim.nim.key.citizen-memory';
@@ -31,11 +33,24 @@ web.setItem(ACTIVE, person.uuid);
 web.setItem(RESUME, JSON.stringify({ u: person.uuid, t: now, h: 12.5, lat: 37.63410, lon: 127.03827 }));
 web.setItem(journal, JSON.stringify({ version: 1, people: [{ id: 'peer-2', place: 'Seoul', next: { at: now + 3600000 } }] }));
 logSpend('☕', '동네 카페', 3000, now, web);
+let rides;
+for (let i=0;i<20;i++) rides=kpassAdd(rides,1550,13,'서울',now).s;
+web.setItem(PASS,JSON.stringify(rides));
+web.setItem(TICKETS,JSON.stringify([{d:now+60000,n:5}]));
 noteAdvance(10320, web, 'day-1', [[8, 9]]);
 const source = sampleStorage(web);
 const packed = await captureLife(source);
 assert.equal(packed.world, world.id);
-assert.equal(packed.version,2);
+assert.equal(packed.version,3);
+// Packed on main before transit history and tickets were added.
+const v2 = { format:'koop-life', version:2, world:world.id,
+  rows:{ [SPEND.monthKey]:'{"m":"2026-12","by":{"A":100},"n":1}' },
+  revision:'3fbe76247713789d571d2e77f5308d8f30c98e68d8ea7ea462b1beb83a551126' };
+assert.deepEqual(await validateLife(v2),v2);
+assert.deepEqual(await stageLife(packed,v2.rows,v2.revision),packed.rows);
+await assert.rejects(stageLife(v2,source,packed.revision),/scope conflict/);
+assert.equal((await captureLife({[PASS]:source[PASS]})).version,3);
+assert.equal((await captureLife({[TICKETS]:source[TICKETS]})).version,3);
 // This fixture was packed before monthly spending followed the actor.
 // Its revision must stay usable when upgrading an existing local copy.
 const old = { format:'koop-life', version:1, world:world.id, rows:{ [QUEST]:'{"won":8000}' },
@@ -52,6 +67,26 @@ assert.deepEqual(await captureLife(Object.fromEntries(Object.entries(source).rev
 const pc = memory(await stageLife(packed, { [QUEST]: '{"xp":150}', [PHONE]: '{"wall":3}' }));
 assert.equal(cur(pc), person.uuid);
 assert.deepEqual(recentSpend(2, pc), [[now, '☕', '동네 카페', 3000]]);
+assert.deepEqual(monthSpend(now, pc), {m:'2026-12',by:{'☕':3000},n:1});
+assert.deepEqual(JSON.parse(pc.getItem(PASS)),rides);
+assert.equal(pc.getItem(TICKETS),web.getItem(TICKETS));
+await assert.rejects(captureLife({...source,[TICKETS]:'[{"d":0,"n":10000000}]'}),/ticket history/);
+await assert.rejects(captureLife({...source,[PASS]:JSON.stringify({...rides,trips:[[-1,0]]})}),/transit history/);
+await assert.rejects(captureLife({...source,[PASS]:JSON.stringify({...rides,won:rides.won+1})}),/transit total/);
+await assert.rejects(captureLife({...source,[TICKETS]:'[{"d":0,"n":70},{"d":0,"n":31}]'}),/ticket history/);
+await assert.rejects(captureLife({...source,[SPEND.monthKey]:'{"m":"2026-12","n":1,"by":{"a":-1}}'}),/monthly spending/);
+const atYearEnd=memory(source);
+logSpend('🍲','점심',7000,Date.UTC(2026,11,31,15,30),atYearEnd);
+let fullPass;
+for(let i=0;i<201;i++) fullPass=kpassAdd(fullPass,1550,13,'부산',now).s;
+const heavy=await captureLife({...source,[SPEND.monthKey]:atYearEnd.getItem(SPEND.monthKey),[PASS]:JSON.stringify(fullPass)});
+const frequent=memory(await stageLife(heavy,{}));
+const online=JSON.parse(frequent.getItem(PASS));
+assert.equal(online.trips.length,200);
+assert.equal(online.won,201*1550);
+assert.deepEqual(kpassRefund(online,'gen'),kpassRefund(fullPass,'gen'));
+assert.deepEqual(JSON.parse(frequent.getItem(SPEND.monthKey)).prev,{m:'2026-12',won:3000,n:1});
+assert.equal(fullPass.won>online.trips.reduce((s,[won])=>s+won,0),true);
 assert.deepEqual(paidIv('day-1', pc), [[8, 9]]);
 assert.deepEqual(pc.getItem(journal), source[journal]);
 assert.deepEqual(monthSpend(now, pc).by, { '☕':3000 });
@@ -62,8 +97,11 @@ swap(pc, 'me', null, now + 60000);
 pc.removeItem(ACTIVE);
 pc.removeItem(RESUME);
 const changed = await captureLife(sampleStorage(pc));
-assert.equal(changed.version,2, 'the inactive slot contains a monthly record');
-assert.equal(changed.rows[SPEND.monthKey],undefined);
+assert.equal(changed.version,3, 'the inactive slot contains monthly spending and transit records');
+assert.equal(changed.rows[SPEND.monthKey], undefined);
+assert.equal(pc.getItem(PASS),null);
+assert.equal(pc.getItem(TICKETS),null);
+assert.equal(monthSpend(now,pc).n,0);
 const result = await stageLife(changed, source, packed.revision);
 assert.deepEqual(JSON.parse(result[QUEST]), { won: 13500, xp: 250 });
 assert.deepEqual(JSON.parse(result[PHONE]), JSON.parse(player[PHONE]));
@@ -76,6 +114,11 @@ swap(restored, person.uuid, null, now + 120000);
 assert.deepEqual(recentSpend(2, restored), recentSpend(2, web));
 assert.deepEqual(monthSpend(now,restored),monthSpend(now,web));
 assert.equal(restored.getItem(journal), source[journal]);
+assert.equal(restored.getItem(TICKETS),web.getItem(TICKETS));
+const next=Date.UTC(2027,0,2);
+const first=kpassAdd(JSON.parse(restored.getItem(PASS)),0,12,'부산',next);
+assert.equal(kpassRefund(first.done,'gen').won,6200);
+assert.equal(kpassAdd(first.s,1550,12,'서울',next).done,null);
 assert.equal(JSON.parse(restored.getItem(QUEST)).won, JSON.parse(source[QUEST]).won);
 assert.deepEqual(await stageLife(changed, result, packed.revision), result);
 const fork = { ...source, [QUEST]: '{"won":1,"xp":250}' };
@@ -90,7 +133,7 @@ for (const patch of [
   { [PHONE]: '{"ct":"bad input' }, { unrecognized: 'opaque' }, { [journal]: '{"__proto__":{}}' },
   { [state]: '{"version":1e999}' },
 ]) await assert.rejects(captureLife({ ...source, ...patch }));
-for (const patch of [{ world:'elsewhere' }, { version:1 }, { version:3 }, { extra:true }, { revision:'x' },
+for (const patch of [{ world:'elsewhere' }, { version:1 }, { version:2 }, { version:4 }, { extra:true }, { revision:'x' },
   { rows:{ ...packed.rows, [QUEST]:'{"won":1}' } }]) await assert.rejects(validateLife({ ...packed, ...patch }));
 assert.deepEqual(source, sampleStorage(web));
 assert.deepEqual(SCOPE[QUEST], ['won']);

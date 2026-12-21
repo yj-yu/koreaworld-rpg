@@ -1,0 +1,131 @@
+// Exercise the native input protocol in a new isolated session per place.
+// The large optional sweep needs the game data but no desktop, browser or UE.
+import assert from 'node:assert/strict';
+import { mkdtempSync,readFileSync,rmSync,mkdirSync,copyFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join,resolve } from 'node:path';
+import { Worker,isMainThread,parentPort,workerData } from 'node:worker_threads';
+import { places } from './visits.mjs';
+import { origin } from './player.mjs';
+import { openPhysics } from './physics.mjs';
+import { driverReferences } from './models.mjs';
+import { control } from './control.mjs';
+import { publish,keys as codes } from './protocol.mjs';
+
+async function visit({place,vehicle,weather,index,capture}) {
+  const folder=mkdtempSync(join(tmpdir(),'KO-OP movement '));
+  let play;
+  try {
+    const start=origin({place});
+    const utcMs=Date.parse('2026-12-15T03:30:00Z')+index*3600000;
+    play=await openPhysics({...start,utcMs,weather});
+    const game=control(play,folder,vehicle);
+    const packet=Buffer.alloc(24);
+    packet.write('KWI2');
+    packet.writeUInt32LE(game.session,4);
+    let sequence=0,now=0;
+    const save=name=>{
+      if (capture) copyFileSync(join(folder,'Latest.kwf'),join(capture,place+'-'+name+'.kwf'));
+    };
+    async function step(count,...keys) {
+      packet.writeUInt32LE(++sequence,8);
+      packet.writeUInt32LE(keys.reduce((bits,k)=>bits|(1<<codes.indexOf(k)),0),12);
+      publish(join(folder,'Keys.kwi'),packet);
+      const view=await game.tick(now+=count*1000/60);
+      assert.ok(view);
+      const latest=readFileSync(join(folder,'Latest.kwf'));
+      assert.equal(latest.toString('ascii',0,4),'KWF4');
+      assert.equal(latest.readUInt32LE(4),game.session);
+      return view;
+    }
+    const first=await game.tick(now);
+    const before=play.st.pos.clone();
+    packet.writeUInt32LE(122,16);
+    const yaw=play.st.camYaw;
+    await step(10,'KeyW');
+    assert.notEqual(play.st.camYaw,yaw);
+    const walk=play.st.pos.distanceTo(before);
+    assert.ok(walk>0);
+    save('walk');
+    await step(1,'KeyF');
+    assert.equal(play.st.mode,'drive','missing road near '+place);
+    await step(1,'KeyF');
+    assert.equal(play.st.mode,'drive','holding F must not close the car');
+    const parked=play.st.pos.clone();
+    const after=await step(16,'KeyW');
+    const distance=play.st.pos.distanceTo(parked);
+    assert.equal(after.player.vehicle,vehicle);
+    assert.ok(after.player.rig && Math.abs(after.player.rig.spin)>0 && distance>0);
+    save('drive');
+    const turn=await step(10,'KeyA','Space');
+    assert.equal(turn.player.rig.brake,1);
+    assert.ok(Math.abs(turn.player.rig.steer)>0);
+    save('brake');
+    await game.tick(now+=600);
+    assert.equal(play.keys.size,0);
+    await step(1,'KeyF');
+    assert.equal(play.st.mode,'walk');
+    const takeoff=await step(1,'KeyG');
+    assert.equal(takeoff.player.model,'sky_suit');
+    assert.equal(takeoff.player.thrust,0);
+    await step(12,'KeyG','Space');
+    assert.equal(play.st.mode,'fly','holding G must not retract the suit');
+    const lift=await step(18,'Space','ShiftLeft');
+    assert.ok(lift.player.thrust>0 && lift.player.pitch===0);
+    save('lift');
+    const forward=await step(16,'KeyW','Space');
+    assert.ok(forward.player.thrust>0 && forward.player.pitch>0);
+    save('flight');
+    await step(1,'KeyG');
+    assert.equal(play.st.mode,'walk');
+    assert.equal(play.frame().player.thrust,0);
+    await game.release();
+    if (place==='campus') {
+      assert.equal(play.ground.ready(0,0),false);
+      play.flyTo(0,0);
+      await play.step(1);
+      assert.ok(play.autoFly.on && play.st.mode==='fly');
+    }
+    assert.ok(play.ground.chunks.size<=9 && play.ground.tiles.size<=4);
+    assert.ok(!globalThis.document && !globalThis.window);
+    return {place,vehicle,weather,tile:first.tile,walk,distance};
+  } finally {
+    play?.close();
+    rmSync(folder,{recursive:true,force:true});
+  }
+}
+
+if (!isMainThread) parentPort.postMessage(await visit(workerData));
+else {
+  assert.throws(()=>origin({place:'bad'}));
+  assert.throws(()=>origin({place:'busan',lat:'35',lon:'129'}));
+  assert.throws(()=>origin({lat:'0',lon:'0'}));
+  const cars=Object.keys(await driverReferences()).sort();
+  const all=process.argv.includes('--all');
+  const capture=process.argv.includes('--capture') ? resolve('out/pc-motion') : null;
+  if (capture) mkdirSync(capture,{recursive:true});
+  const routes=['campus',...places.map(p=>p.key)];
+  const selected=all?routes:routes.filter(k=>process.argv.slice(2).includes(k));
+  if (!selected.length) selected.push('campus');
+  const failed=[];
+  for (const place of selected) {
+    const index=routes.indexOf(place);
+    const workerData={place,vehicle:place==='campus'?'sedan_c':cars[(index-1)%cars.length],
+      index,weather:['clear','rain','ice','snow'][index%4],capture};
+    try {
+      const result=await new Promise((ok,fail)=>{
+        const w=new Worker(new URL(import.meta.url),{workerData});
+        let result;
+        w.once('message',r=>{result=r;});
+        w.once('error',fail);
+        w.once('exit',code=>code || !result ? fail(Error('Incomplete replay')) : ok(result));
+      });
+      console.log('[PASS]',JSON.stringify(result));
+    } catch(e) {
+      console.error('[FAIL]',place,workerData.vehicle,e);
+      failed.push(place);
+    }
+  }
+  assert.deepEqual(failed,[]);
+  console.log('Local movement sessions',selected.length);
+}

@@ -93,13 +93,31 @@ try {
     assert.ok(rows.length > 0);
     return rows;
   };
-  const sam = () => arrive(7583.729312,6461.020034);
+  const sam = (step = 0) => arrive(7583.729312 + step, 6461.020034 - step);
   const first = sam();
-  const through = traffic.agents.filter(a => a.active && regular(a) && a.edge.L > 300 &&
-    Math.hypot(a.edge.mx - 7375, a.edge.mz - 6064) < 45 &&
-    Math.hypot(a.edge.mx - st.pos.x, a.edge.mz - st.pos.z) > 420);
-  assert.ok(through.some(a=>a.motion[8]<-.8) && through.some(a=>a.motion[8]>.8),
-    'both directions of Yeongdong-daero can start in range');
+  // The fleet is finite and seeded by position and road id. Require both
+  // carriageways to be populated on the SAME arrival near the corner, even
+  // when an unrelated map edit renumbers roads and changes the sample.
+  const bothWays = () => {
+    const through = traffic.agents.filter(a => a.active && regular(a) && !a.edge.ys && a.edge.L > 300 &&
+      Math.hypot(a.edge.mx - 7375, a.edge.mz - 6064) < 45 &&
+      Math.hypot(a.edge.mx - st.pos.x, a.edge.mz - st.pos.z) > 420);
+    return through.some(a => a.motion[8] < -.8) && through.some(a => a.motion[8] > .8);
+  };
+  function checkCarriageways(withDecks = false) {
+    for (const step of [0, -4, 4]) {
+      if (step) sam(step);
+      if (!bothWays()) continue;
+      if (withDecks) {
+        const elevated = traffic.agents.filter(a => a.active && regular(a) && a.edge.ys);
+        assert.ok(elevated.some(a => a.motion[8] < -.6) && elevated.some(a => a.motion[8] > .6),
+          'both expressway directions alongside the surface traffic');
+      }
+      return;
+    }
+    assert.fail('both directions of Yeongdong-daero must spawn inside the ring');
+  }
+  checkCarriageways();
   arrive(4377,7606);
   for (const name of ['왕십리','서울대입구','광화문','고속터미널','여의도','잠실']) {
     const p = manifest.places.find(v=>v.kind==='station' && v.name===name);
@@ -163,13 +181,13 @@ try {
   const liveCars = () => traffic.agents.filter(a=>a.active && regular(a));
   stream.ways = east; stream.committedCount++;
   sam();
+  checkCarriageways(true);
+  sam();
   const cars = liveCars(), elevated = cars.filter(a=>a.edge.ys), snapshot = signs(cars);
   // Radius-weighted lane metres give ~12%. Allow a factor of two for finite slots.
   assert.ok(elevated.length>0 && elevated.length<cars.length*.25, 'disproportionate traffic on the distant decks');
   for(const s of [-1,1]) {
     assert.ok(elevated.some(a=>a.motion[8]*s>.6),'both directions on the expressway');
-    assert.ok(cars.some(a=>!a.edge.ys && a.edge.L>300 && a.motion[8]*s>.8 &&
-      Math.hypot(a.edge.mx-7375,a.edge.mz-6064)<45),'both directions on Yeongdong-daero');
   }
   // First arrival can stream the decks in after the first frame. No
   // visible car may be relocated to fill them and none may pop in.

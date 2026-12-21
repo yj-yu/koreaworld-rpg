@@ -15,6 +15,7 @@ for (const [uuid, plan] of hikers) {
   const before = JSON.stringify(plan); let mine = 0;
   for (const d of days) {
     const p = dayPlan(plan, { uuid }, d);
+    assert.deepEqual(planForDay({ uuid, planR: plan }, true, d, false), p);
     assert.deepEqual(p, dayPlan(plan, { uuid }, d), 'same day, same plan');
     all++;
     if (p === plan) { go++; mine++; continue; }
@@ -59,6 +60,10 @@ let seven = 0, one = 0, errands = 0, offN = 0;
 for (const c of C) {
   const planW = varyDay(R.plans[c.uuid], c), planR = R.plansRest[c.uuid], o = { uuid: c.uuid, planW, planR, anchors: c.anchors }, before = JSON.stringify(planW);
   const offs = week.map(d => offDay(o, d));
+  for (const [i,d] of week.slice(0,5).entries()) {
+    assert.deepEqual(planForDay(o, false, d, false), offs[i] || planW);
+    if (offs[i]) assert.deepEqual(planForDay(o, false, d, true), offs[i], 'day off takes priority on exam day');
+  }
   assert.equal(offs[5], null); assert.equal(offs[6], null); // 토, 일은 쉬는 날 일과가 맡는다
   if (!planR.some(r => r[2] === 'work_focus')) { assert.ok(offs.every(x => x === null), 'no weekend work: no weekday off'); continue; }
   seven++;

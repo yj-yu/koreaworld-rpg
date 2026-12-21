@@ -33,6 +33,55 @@ class LocalTools(unittest.TestCase):
         self.path = Path(td.name) / "KO-OP test"
         self.path.mkdir()
 
+    def test_flight_art(self):
+        group = dict(id="crowd/sky_suit", category="actor")
+        def mount(kind, point):
+            return dict(material="prop", flight=dict(kind=kind, pivot=point))
+        parts = [mount("jet", [24.5, v*12.2, 94]) for v in (-1, 1)]
+        parts += [mount("shoulder", [0, v*28.3, 143.5]) for v in (-1, 1)]
+        variant = dict(parts=parts + [dict(material="prop", powered=True)], tier="detail")
+        prepare.check_flight(group, variant)
+        for invalid in [dict(variant, tier="base"), dict(variant, parts=parts[:-1]),
+                        dict(variant, parts=parts+[mount("jet", [24.5, 12, 90])]),
+                        dict(variant, parts=parts+[mount("jet", [24.5, 12, float("nan")])])]:
+            with self.assertRaises(ValueError):
+                prepare.check_flight(group, invalid)
+        with self.assertRaises(ValueError):
+            prepare.check_flight(dict(group, id="fleet/car"), variant)
+
+    def test_vehicle_art(self):
+        group = dict(id="fleet/city", category="actor")
+        def wheel(x, spin=True, steer=False):
+            return dict(material="prop", wheel=dict(pivot=[x, 67, 32], spin=spin, steer=steer))
+        parts = [wheel(-108, steer=True), wheel(-108, False, True), wheel(122)]
+        front = dict(material="prop", vehicleLamp="head")
+        def verify(extra, tier="detail", model=group):
+            prepare.check_vehicle(model, dict(tier=tier, parts=parts + [extra]))
+        verify(front)
+        for bad in [wheel(float("nan")), wheel(999999), wheel(11, 1), wheel(12, False),
+                    wheel(-108), dict(front, vehicleLamp="unknown"), dict(front, **wheel(2))]:
+            with self.assertRaises(ValueError):
+                verify(bad)
+        with self.assertRaises(ValueError):
+            verify(front, tier="base")
+        with self.assertRaises(ValueError):
+            verify(front, model=dict(id="traffic/car", category="actor"))
+
+    def test_vehicle_optics(self):
+        rig = dict(head=[-210., 53., 60.], tail=[200., 55., 70.], power=1.)
+        for key in ("fleet/city", "traffic/taxi"):
+            vehicle = dict(id=key, category="actor")
+            prepare.check_lenses(vehicle)
+            prepare.check_lenses(dict(vehicle, lenses=rig))
+            prepare.check_lenses(dict(vehicle, lenses=dict(rig, head=[-50, 0, 80], power=.45)))
+            for bad in (dict(rig, head=rig["tail"]), dict(rig, tail=[1, -30, 1]),
+                        dict(rig, tail=[20, 0, 3000]), dict(rig, head=[-30, 1, float("nan")]),
+                        dict(rig, power=True), dict(rig, power=0), dict(rig, power=1.1), None, {}):
+                with self.assertRaises(ValueError):
+                    prepare.check_lenses(dict(vehicle, lenses=bad))
+        with self.assertRaises(ValueError):
+            prepare.check_lenses(dict(id="crowd/doctor", category="actor", lenses=rig))
+
     def test_timing(self):
         path = self.path / "sample.csv"
         header = "frame,frame_ms,view\n"

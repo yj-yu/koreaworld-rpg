@@ -1,13 +1,13 @@
 import { clock, decodeTile, localRows, tileKey } from './population-clock.js';
 
-async function read(key) {
+export async function readPopulation(key) {
   const r = await fetch(new URL('../population-v1/' + key + '.bin', import.meta.url));
   if (!r.ok) throw Error('Census tile ' + r.status);
   return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
 // Coalesce requests while travelling. Only the most recent neighbourhood is posted.
-export function populationStream(send, load = read) {
+export function populationStream(send, load = readPopulation) {
   let sim, meta, pending, busy = false;
   const cache = new Map();
   async function tile(key) {

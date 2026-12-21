@@ -168,6 +168,11 @@
           "date": "2026-12-20",
           "ko": "한강 양안의 도로와 여의도, 잠실, 남산의 야간 조명이 물결에 비치도록 개선했습니다.",
           "en": "Added night reflections from both banks of the Han River and the illuminated towers of Yeouido, Jamsil and Namsan."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "전국 시도별 PC 플레이에 웹과 같은 시민 일과와 교통 자료를 연결하고 언리얼에서 대조할 수 있는 도구를 만들어 주셔서 고맙습니다.",
+          "en": "Thank you for sharing citizen schedules and road data between the web and PC versions across Korea and building tools to check them in Unreal."
         }
       ]
     },
@@ -177,6 +182,11 @@
       "kind": "human",
       "match": ["d0da6928501d0578"],
       "notes": [
+        {
+          "date": "2026-12-21",
+          "ko": "밤길을 걷거나 시선을 돌릴 때 창문에 비친 불빛이 튀지 않고 자연스럽게 이어지도록 고쳐 주셔서 고맙습니다.",
+          "en": "Thank you for keeping window reflections steady as players walk and turn on city streets at night."
+        },
         {
           "date": "2026-12-16",
           "en": "Thank you for tracking down the shader stall on first entry and keeping browser measurements complete during long flights.",
@@ -216,6 +226,11 @@
           "date": "2026-12-20",
           "ko": "영어 시작 화면에서 터치와 마우스 모두에 맞게 위치 선택 방법을 안내하고 GPS 권한 문구를 다듬어 주셔서 고맙습니다.",
           "en": "Thank you for clarifying GPS permissions and making the English starting location instructions work for both touch and mouse users."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "차도 끝의 지형이 늦게 도착해도 바퀴와 노면 높이가 맞고, 그 자리에 머물러도 도로명이 돌아오게 해 주셔서 고맙습니다.",
+          "en": "Thank you for keeping wheels on the road when terrain arrives late and restoring street names while the player stays in place."
         },
         {
           "date": "2026-12-21",
@@ -266,6 +281,11 @@
           "date": "2026-12-21",
           "ko": "시도별 주간인구를 적용해 평일 낮의 보행자 수에 지역 간 통근 흐름이 반영되도록 해 주셔서 고맙습니다.",
           "en": "Thank you for using daytime population by province to reflect commuting patterns in weekday pedestrian counts."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "지역에 따라 다른 1인 가구 비율과 임금, 어르신의 생활비 출처를 반영하고 일곱 지역의 날씨 관측값을 보강해 주셔서 고맙습니다.",
+          "en": "Thank you for reflecting local differences in single-person households and wages, modelling how older residents cover living costs and adding observations from seven weather stations."
         }
       ]
     },

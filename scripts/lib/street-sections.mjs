@@ -88,7 +88,7 @@ export function sideStreet(hd) {
 // one pavement centre but the yellow marking can taper across it as a
 // turn pocket opens. Preserve the measured order, including the gaps
 // between approaches. A series shares an end and one paint pattern.
-export function lanePaths(hd,groups) {
+export function lanePaths(hd,groups,profile) {
   const read=id=>hd.line(typeof id==='number'?'B2239I032'+String(id).padStart(3,'0'):id);
   const paths=[];
   for(const ids of groups) {
@@ -97,9 +97,11 @@ export function lanePaths(hd,groups) {
     for(const id of ids) {
       const {p,points}=read(id);
       assert.equal(p.layer,'B2');
-      assert.ok(p.kind==='501' ? p.type==='111' :
+      assert.ok(p.kind==='501' ? p.type==='111' : p.kind==='502' ?
+        profile?.opening && p.type==='212' :
         (p.kind==='503' || p.kind==='506') && (p.type==='211' || p.type==='212'));
-      assert.ok(/^(20240103|20240105|20240812)$/.test(p.updatedate));
+      if(profile)assert.equal(p.updatedate,profile.date);
+      else assert.ok(/^(20240103|20240105|20240812)$/.test(p.updatedate));
       type??=Number(p.type);
       assert.equal(Number(p.type),type);
       // Take sections inside each link. A new turn lane can share a
@@ -114,13 +116,13 @@ export function lanePaths(hd,groups) {
         // The 5 m end of the northbound 501 is recorded against a
         // turn in the next survey sheet, two days later.
         const seam=p.id==='B2241I028083' && id==='A2239I032037';
-        assert.equal(link.p.updatedate,seam?'20240105':p.updatedate);
+        assert.equal(link.p.updatedate,seam?'20240105':profile?.dateFor(id)??p.updatedate);
         const route=east?rotate(link.points):link.points;
         for(const t of [.25,.5,.75]) {
           const z=start+t*span,[x,h,dir]=across(stroke,z);
           const [X,H,d]=across(route,z);
           const offset=side*dir*(x-X);
-          assert.ok(dir===d && abs(h-H)<.5 && offset>.1 && offset<2.2,
+          assert.ok(dir===d && abs(h-H)<.5 && offset>.1 && offset<(profile?.laneLimit(link.p)??2.2),
             'B2 '+p.id+' separated from A2 '+id+' at '+z);
         }
       }

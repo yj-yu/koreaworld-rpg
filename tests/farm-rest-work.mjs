@@ -25,5 +25,8 @@ const fm = pool.filter(n => n.occupation === FARM_OCC && n.planR);
 assert.ok(fm.length >= 3 && fm.every(n => n.plan === n.planW), 'regional farmers work on a May rest day');
 const src = fs.readFileSync('public/npc/npc.js', 'utf8');
 assert.match(src, /c\.plan = planForDay\(c, restOn, dayK, snOn\)/);
-for (const n of fm) assert.equal(planForDay(n, true, null), n.planW, 'a farmer works on a busy weekend');
+for (const n of fm) {
+  assert.equal(planForDay(n, true, null), n.planW, 'a farmer works on a busy weekend');
+  assert.equal(planForDay(n, true, null, false, Date.UTC(2026, 0, 10)), n.planR, 'winter replay ignores the live month');
+}
 console.log('[PASS] farm-rest-work');

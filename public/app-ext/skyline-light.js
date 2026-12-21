@@ -37,13 +37,14 @@ function measuredDay(T, map) {
   };
 }
 
-// The pane shader fades to zero at 36 m. Start a complete capture early
+// The pane shader fades to zero at 150 m. Start a complete capture early
 // and allow the previous panorama to lag by the 20 m camera cut distance.
 // A pending tile may still have its predecessor on screen.
 // Test the distance to each covered cell, not its centre. Keep a 6 m
 // lead for the first four faces. Tiles without a grid use the broad test.
-function nearPane({cells,x0,z0,nx,nz,cell}, x, z, frustum, box) {
-  const r=42/cell;
+const NEAR = 42, REACH = 156;
+function nearPane({cells,x0,z0,nx,nz,cell}, r, x, z, frustum, box) {
+  r/=cell;
   x=x/cell-x0;
   z=z/cell-z0;
   for(let j=Math.max(0,Math.floor(z-r));j<nz && j<=z+r;j++){
@@ -61,24 +62,30 @@ function nearPane({cells,x0,z0,nx,nz,cell}, x, z, frustum, box) {
   }
   return false;
 }
-// Return 0 only in open areas. A dense junction with no near pane still
-// has enough indirect light that testing for empty kernels wastes four
-// full-resolution texture reads per non-reflective pixel.
-const OPEN = 0, JUNCTION = 1, CAPTURE = 2;
+// JUNCTION is absent only in open areas. A dense junction with no near
+// pane still has enough indirect light that testing for empty kernels
+// wastes four full-resolution texture reads per non-reflective pixel.
+// DISTANT: the nearest pane in view is beyond 42 m. Its reflection is
+// small and moves slowly, so the caller refreshes at half the rate.
+const OPEN = 0, JUNCTION = 1, DISTANT = 2, CAPTURE = 4;
 function panoramaCoverage(tiles, {x,y,z}, frustum, box) {
   let result=OPEN;
   for (const tile of tiles.values()) {
     for (let t=tile; t; t=t.back) {
       for (const b of t.facades) {
         if (!b) return CAPTURE;
-        if (x>=b[0]-60 && x<=b[3]+60 && y>=b[1]-60 && y<=b[4]+60 && z>=b[2]-60 && z<=b[5]+60) {
+        if (y<b[1]-60 || y>b[4]+60) continue;
+        const away=Math.max(b[0]-x,x-b[3],b[2]-z,z-b[5]);
+        if (away>REACH+18) continue;
+        if (away<=NEAR+18) {
           if (!t.facadeGrid) return CAPTURE;
-          // Each batch may have different vertical bounds even though
-          // it shares the tile's combined horizontal occupancy grid.
-          box.min.y=b[1]-8; box.max.y=b[4]+8;
-          if (nearPane(t.facadeGrid,x,z,frustum,box)) return CAPTURE;
-          result=JUNCTION;
-        }
+          result|=JUNCTION;
+        } else if (!t.facadeGrid) continue;
+        // Each batch may have different vertical bounds even though
+        // it shares the tile's combined horizontal occupancy grid.
+        box.min.y=b[1]-8; box.max.y=b[4]+8;
+        if (away<=NEAR+18 && nearPane(t.facadeGrid,NEAR,x,z,frustum,box)) return CAPTURE;
+        if (!(result&DISTANT) && nearPane(t.facadeGrid,REACH,x,z,frustum,box)) result|=DISTANT;
       }
     }
   }
@@ -87,9 +94,14 @@ function panoramaCoverage(tiles, {x,y,z}, frustum, box) {
 
 // Four 90 degree perspective views for upright glazing. Render one face
 // per update, never expose a partial panorama or sample the active target.
-export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, loadPbr, facadeTiles}) {
+// The centre follows the character when the caller provides one, so that
+// turning the orbit camera does not move it. A finished strip is blended
+// into the displayed one over the next cycle instead of replacing it at once:
+// the pane shader assumes a 38 m ball, and a hard swap between two centres
+// makes every nearer reflection jump.
+export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, loadPbr, facadeTiles, anchor}) {
   const view = new T.PerspectiveCamera(90,1,1.15,165);
-  const origin = new T.Vector3();
+  const origin = new T.Vector3(), centre = new T.Vector3(), next = new T.Vector3();
   const frustum = new T.Frustum(), clip = new T.Matrix4(), box = new T.Box3();
   let coverage=CAPTURE;
   let size = 256;
@@ -102,7 +114,53 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
     return rt;
   }
   const yaw=[-Math.PI/2,Math.PI/2,Math.PI,0];
-  let read=target(), write=target(), face=0, due=0, preset, stopped=false, dome;
+  // Materials only ever sample `show`. `write` receives faces and `done`
+  // holds the last complete strip while it is blended in.
+  let show=target(), done=target(), write=target(), face=0, due=0, preset, stopped=false, dome;
+  let fading=false, fadeLast=0, fadeEnd=0, rest=true;
+  const blend = new T.ShaderMaterial({
+    uniforms: { strip: { value: null }, weight: { value: 1 } },
+    vertexShader: `
+      varying vec2 at;
+      void main(){
+        at=uv;
+        gl_Position=vec4(position.xy,0.,1.);
+      }`,
+    fragmentShader: `
+      varying vec2 at;
+      uniform sampler2D strip;
+      uniform float weight;
+      void main(){
+        gl_FragColor=vec4(textureLod(strip,at,0.).rgb,weight);
+      }`,
+    transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  const quad = new T.Mesh(new T.PlaneGeometry(2,2),blend);
+  quad.frustumCulled = false;
+  const flat = new T.OrthographicCamera();
+  // Display RGB is copied as stored. The alpha written here is unused.
+  function mix(weight) {
+    const previous=renderer.getRenderTarget(), clear=renderer.autoClear;
+    blend.uniforms.strip.value=done.texture;
+    blend.uniforms.weight.value=weight;
+    try {
+      renderer.autoClear=false;
+      renderer.setRenderTarget(show);
+      renderer.render(quad,flat);
+    } finally {
+      renderer.setRenderTarget(previous);
+      renderer.autoClear=clear;
+    }
+  }
+  // Equal steps of the remaining difference give a linear blend in place.
+  function settle(now) {
+    const left=fadeEnd-fadeLast, weight=left>0 ? Math.min(1,(now-fadeLast)/left) : 1;
+    if (weight<=0) return;
+    mix(weight);
+    u.uBlockEye.value.lerp(next,weight);
+    fadeLast=now;
+    if (weight>=1) fading=false;
+  }
   const load = key => loadPbr('textures/'+key+'.webp',false,1);
   load('urban_light').then(map => {
     if (!map) return;
@@ -122,30 +180,43 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
       // Discard incomplete faces and detach the old image before resize.
       size = nextSize;
       face = due = 0;
+      fading = false;
       u.uBlockMix.value = 0;
       u.uBlock.value = null;
-      read.setSize(4*size,size);
+      show.setSize(4*size,size);
+      done.setSize(4*size,size);
       write.setSize(4*size,size);
     }
-    const pos=camera.position;
+    const pos=anchor?.(centre) ? centre : camera.position;
     if (env.cutaway || preset!==env.tod || pos.distanceToSquared(origin)>400) {
       face=0; due=0; preset=env.tod;
+      fading=false;
       u.uBlockMix.value=0;
       if (env.cutaway) return;
     }
-    if (now<due) return coverage===OPEN;
-    due=now+(size===512 ? 24 : env.quality==='ultra' ? 32 : 49);
+    if (fading) settle(now);
+    if (now<due) return !(coverage&(JUNCTION|CAPTURE));
     if (facadeTiles) {
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       coverage=panoramaCoverage(facadeTiles,pos,frustum,box);
     }
-    if (coverage !== CAPTURE) {
+    const tick=size===512 ? 24 : env.quality==='ultra' ? 32 : 49;
+    due=now+tick;
+    const sparse=!(coverage&(JUNCTION|CAPTURE));
+    if (!(coverage&(DISTANT|CAPTURE))) {
       face=0;
       origin.copy(pos);
+      fading=false;
+      rest=true;
       u.uBlockMix.value=0;
-      return coverage === OPEN;
+      return sparse;
     }
+    // Coverage is still tested on every tick. With only distant panes in
+    // view a face is rendered on every second one.
+    if (coverage&CAPTURE) rest=true;
+    else if (rest=!rest) return sparse;
+    const interval=coverage&CAPTURE ? tick : 2*tick;
     if (face===0) origin.copy(pos);
     view.position.copy(origin);
     // local -Z points along +X, -X, +Z and -Z in that order.
@@ -168,11 +239,22 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
     }
     if (++face===4) {
       face=0;
-      [read,write]=[write,read];
-      u.uBlock.value=read.texture;
-      u.uBlockEye.value.copy(origin);
-      u.uBlockMix.value=1;
+      [done,write]=[write,done];
+      next.copy(origin);
+      if (u.uBlockMix.value<1) {
+        // Nothing valid is on screen after a cut. Show the whole strip.
+        fading=false;
+        mix(1);
+        u.uBlock.value=show.texture;
+        u.uBlockEye.value.copy(next);
+        u.uBlockMix.value=1;
+      } else {
+        fading=true;
+        fadeLast=now;
+        fadeEnd=now+4*interval;
+      }
     }
+    return sparse;
   }
   return {
     update,
@@ -180,7 +262,8 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
       stopped=true;
       if (dome) { env.setDaylight(null); dome.dispose(); }
       u.uBlock.value=null; u.uBlockMix.value=0;
-      read.dispose(); write.dispose();
+      show.dispose(); done.dispose(); write.dispose();
+      blend.dispose(); quad.geometry.dispose();
       u.tScanTint?.dispose(); u.tScanRelief?.dispose();
       delete u.tScanTint; delete u.tScanRelief; delete u.uScans;
       u.uCladding.value=0;

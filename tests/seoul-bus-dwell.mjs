@@ -3,6 +3,7 @@
 //  대한교통학회지 32(2)). 이제 지방과 같은 8~14초(추정) 서고, 서 있는 동안 오른쪽 앞, 가운데 문이 열린다.
 // Run: node tests/seoul-bus-dwell.mjs
 import assert from 'node:assert/strict';
+import { sampled } from './helpers/coverage.mjs';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { setTrafficMeta } from '../src/props/streetlights.js';
@@ -14,6 +15,7 @@ const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 const B = p => { const b = fs.readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 globalThis.fetch = async url => {
   const s = String(url);
+  if (s.includes('seoul-transit-points.bin')) return new Response(B('public/data/seoul-transit-points.bin'));
   if (s.includes('traffic-pack.fmb')) return { ok: true, arrayBuffer: async () => B('public/models/traffic-pack.fmb') };
   if (s.includes('seoul-signals.bin')) return { ok: true, arrayBuffer: async () => B('public/data/seoul-signals.bin') };
   return { ok: false, status: 404 };
@@ -27,6 +29,7 @@ const coll = { hasRoad: () => true, roadAt: () => 0, sidewalkAt: () => 0, kindAt
 const scene = new THREE.Scene();
 const T = createTrafficManager({ scene, manifest, heightAt: () => 0, coverAt: () => 0, coll, st, streamer: null });
 await T.readySignals;
+assert.ok(await T.readyBusStops > 0, 'load Seoul transit stops before spawning');
 const [X, Z] = toXZ(37.5700, 126.9900); // 종로
 st.pos.set(X, 0, Z); T.onTeleport(st.pos);
 const calls = new Map(); let doors = 0, frames = 0;
@@ -35,6 +38,7 @@ for (let i = 0; i < 30 * 420; i++) {
   T.update(1 / 30, st.pos, null, null); frames++;
   for (const a of T.agents) if (a.isBus && a.active && !a.edge?.kr && a.motion[2] > 0 && a.doorAt != null && !calls.has(a.slot + ':' + a.doorAt)) calls.set(a.slot + ':' + a.doorAt, a._dw);
   const im = scene.getObjectByName('regional-bus-doors'); if (im?.count > 0) doors++;
+  if (sampled && calls.size >= 3 && doors > 0) break;
 }
 const dw = [...calls.values()];
 console.log('[info]', JSON.stringify({ calls: dw.length, dwell: dw.slice(0, 12), doorFrames: doors, frames }));
@@ -46,6 +50,7 @@ assert.ok(doors > 0, 'doors open on Seoul buses at a stop');
 // 28 second cooldown. This must not consume a next-stop request.
 const ride = createTrafficManager({ scene:new THREE.Scene(), manifest, heightAt:() => 0, coverAt:() => 0, coll, st, streamer:null });
 await ride.readySignals;
+assert.ok(await ride.readyBusStops > 0, 'load Seoul transit stops before spawning');
 st.pos.set(X, 0, Z); ride.onTeleport(st.pos);
 const step = () => ride.update(1 / 30, st.pos, null, null);
 let bus;

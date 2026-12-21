@@ -22,7 +22,7 @@ for (const f of files) {
   if (!/\.buildChunk\(/.test(s)) continue;
   readers.push(f);
   if (f === path.join('src', 'korea-stream.js')) continue;
-  if (f === path.join('src', 'streamer.js')) { assert.ok(/krMod\.buildChunk\(meta\.tx, meta\.tz, s\)\); buf = o\.raw; (?:meta\.reach = o\.reach; )?signC\.set\(k, krMod\.krSigns/.test(s) && /krMod\.krSigns \? krMod\.krSigns\(s0\)/.test(s), 'streamer sign cache filters with krSigns'); continue; }
+  if (f === path.join('src', 'streamer.js')) continue; // Exercise both cache paths below.
   assert.equal(path.dirname(f), path.join('public', 'props'), `${f}: only prop layers read regional sign names besides the streamer`);
   assert.ok(!/korea-stream\.js/.test(s), `${f}: reads sign names through streamer.korea, never the raw korea-stream module`);
   assert.ok(/streamer\??\.korea/.test(s), `${f}: takes kr from streamer.korea`);
@@ -78,5 +78,31 @@ for (const dir of ['public/props', 'public/props-ext']) for (const f of fs.readd
   assert.deepEqual(bad, [], `${dir}/${f}: no 서울 names`);
 }
 assert.ok(lists >= 3, 'word lists scanned: ' + lists);
+// Check both cold sign reads and a neighbour preloaded through the raw chunk cache.
+const { THREE, S, overviewBuf, createZeroHitch } = await import('../scripts/stream-test-world.mjs');
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 1, 30000);
+const stream = S.createChunkStreamer(scene, manifest, overviewBuf, null, createZeroHitch({ scene, camera }));
+stream.setQuality('low');
+const region = await stream.enableKorea();
+const build = region.buildChunk.bind(region);
+const calls = new Map();
+region.buildChunk = async (tx, tz, signal) => {
+  const tile = await build(tx, tz, signal);
+  const key = tx + ',' + tz;
+  calls.set(key, (calls.get(key) || 0) + 1);
+  return { ...tile, signs: [[0, 0, 0, 0, '서울약국'], [0, 0, 0, 0, '동네약국']] };
+};
+const check = async (tx, tz) => {
+  const labels = await stream.shopsAt(tx, tz);
+  assert.deepEqual(labels.map(row => row[4]), ['동네약국']);
+};
+await check(92, 211);
+await check(92, 211);
+assert.equal(calls.get('92,211'), 1);
+await stream.ensureInitial(46400, 105720);
+const cached = calls.get('93,211');
+assert.ok(cached > 0);
+await check(93, 211);
+assert.equal(calls.get('93,211'), cached, 'raw load must populate the filtered sign cache');
 console.log('[PASS] regional-no-seoul-anywhere', JSON.stringify({ readers, lists, ...res }));
 process.exit(0);

@@ -67,6 +67,7 @@ export function chunkKey(tx, tz) {
 }
 
 const clampI16 = v => Math.max(-32767, Math.min(32767, Math.round(v)));
+export const chunkCoord = (value, origin) => clampI16((value - origin) * QUANT);
 const clampU16 = v => Math.max(0, Math.min(65535, Math.round(v)));
 
 /**
@@ -99,8 +100,8 @@ export function encodeChunk(tx, tz, buildings, roads) {
     dv.setUint8(o, b.flags & 255); o += 1;
     dv.setUint16(o, nPts, true); o += 2;
     for (let i = 0; i < b.pts.length; i += 2) {
-      dv.setInt16(o, clampI16((b.pts[i] - ox) * QUANT), true); o += 2;
-      dv.setInt16(o, clampI16((b.pts[i + 1] - oz) * QUANT), true); o += 2;
+      dv.setInt16(o, chunkCoord(b.pts[i], ox), true); o += 2;
+      dv.setInt16(o, chunkCoord(b.pts[i + 1], oz), true); o += 2;
     }
   }
 

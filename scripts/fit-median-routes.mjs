@@ -3,6 +3,7 @@ import {paintKey} from '../public/traffic-ext/paint-key.js';
 import {sideEntrances} from './lib/side-entrances.mjs';
 import {sideStreet,lanePaths} from './lib/street-sections.mjs';
 import {sajik} from './lib/sajik-sections.mjs';
+import {throughLines} from './lib/through-lines.mjs';
 import fs from 'node:fs';
 import {busLaneCoverage,decodeBusLanes,enoughLane} from './lib/seoul-bus-lanes.mjs';
 import {RFLAG_BUSLANE,RFLAG_CURBBUS,RFLAG_ONEWAY} from '../src/chunk-decode.js';
@@ -157,6 +158,22 @@ details[4]=[details[4][0],...fitSide.fitEast(details[4].slice(1))];
 const file=new URL('../data/roads/saemunan-lines.json',import.meta.url);
 const packed='[\n'+details.map(([k,...lines])=>'  ['+k+',\n    '+lines.map(p=>JSON.stringify(p)).join(',\n    ')+']').join(',\n')+'\n]\n';
 if(!write)assert.equal(fs.readFileSync(file,'utf8'),packed,'rebuild asymmetric lane paths');
-save(write,{before,maxMove:8,ids:changed});
+const multi=new URL('../data/roads/through-lines.json',import.meta.url);
+const ribbons='[\n'+throughLines(root).map(lines=>'  [\n    '+
+  lines.map(p=>JSON.stringify(p)).join(',\n    ')+'\n  ]').join(',\n')+'\n]\n';
+if(!write)assert.equal(fs.readFileSync(multi,'utf8'),ribbons,'rebuild continuous lane paths');
+// Only the two old return nodes can relocate farther than 8 m.
+// Pin the former OSM and first fitted ends before moving to B2 502.
+for(const i of changed)for(const k of [2,-2]) {
+  const end=r=>k===2?r.slice(2,4):r.slice(-2);
+  const p=end(before.mapRoads[i]),q=end(map.mapRoads[i]);
+  if(hypot(p[0]-q[0],p[1]-q[1])<=8)continue;
+  const inbound=k===2?[362,364]:[356],outbound=k===2?[365]:[363,364];
+  const allowed=inbound.includes(i)?[[-509,-1042],[-509,-1045],[-509,-1043]]:
+    outbound.includes(i)?[[-507,-1059],[-507,-1057]]:[];
+  assert.ok(allowed.some(([x,z])=>x===p[0] && z===p[1]),'Unexpected Sajik-ro end '+i);
+}
+save(write,{before,maxMove:20,ids:changed});
+if(write)fs.writeFileSync(multi,ribbons);
 if(write)fs.writeFileSync(file,packed);
 if(write)fs.writeFileSync(entranceFile,access);

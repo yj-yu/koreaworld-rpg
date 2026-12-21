@@ -7,9 +7,10 @@
 import { NO_WORKPLACE } from '../lib/kr-occupation.js';
 import { FARM_MONTH } from '../traffic-ext/farm-vehicles.js';
 import { lunarPhase, suneungNow } from '../lib/kr-holidays.js';
+import { hashString } from './core.js';
+import { commuteMode, modeCommute } from './commute-time.js';
 import { suneungPlan } from './suneung-plan.js';
-const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
-const u01 = (s, k) => (hash(s + ':' + k) % 10007) / 10007;
+const u01 = (s, k) => (hashString(s + ':' + k) % 10007) / 10007;
 const r5 = h => Math.round(h * 12) / 12; // 5분 단위
 export const PROD = /생산|조작원|제조|조립|기계|정비|설치|건설|용접|가공|단순 종사|운전|배송|택배|경비|청소|공장|기능원|기사$/;
 export const SERV = /판매|매장|음식|조리|주방|서빙|바리스타|바텐더|미용|이용사|계산|점원|가게|사장|숙박|서비스|요리|제빵|상인|소매/;
@@ -19,11 +20,30 @@ export const FARM_J = /농림어업/, FARM_START = [6, 7];
 // 농번기(농기계 달 비율 FARM_MONTH가 FARM_BUSY 이상: 4~6월, 9~11월)에는 농부가 쉬는 날(주말, 공휴일)에도 평일처럼 일한다. 설, 추석 당일은 쉼
 //   (추정: 농사일은 작물 일정을 따르고 주말이 따로 없다는 일반 관행, 요일별 농작업 자료는 못 찾음). __game.month(1~12)로 고정 가능
 export const FARM_BUSY = .8;
-export const farmBusy = (mon = globalThis.__game?.month ?? new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1) => (FARM_MONTH[mon - 1] ?? 0) >= FARM_BUSY && lunarPhase() !== 2;
+export const farmBusy = (mon, t) => {
+  mon ??= t === undefined ? globalThis.__game?.month : undefined;
+  mon ??= new Date((t ?? Date.now()) + 9 * 36e5).getUTCMonth() + 1;
+  return (FARM_MONTH[mon - 1] ?? 0) >= FARM_BUSY && lunarPhase(t) !== 2;
+};
 /** 쉬는 날에도 평일 일과를 쓰는 사람(농번기 농부) */
-export const restWorks = n => FARM_J.test(n?.occupation || '') && farmBusy();
+export const restWorks = (n, t) => FARM_J.test(n?.occupation || '') && farmBusy(undefined,t);
 export const jobKind = o => (FARM_J.test(o || '') ? 'farm' : PROD.test(o || '') ? 'prod' : SERV.test(o || '') ? 'serv' : 'office');
 const MEAL = /^(?:lunch_local|dinner_local|breakfast_local)$/;
+
+// Both the live roster and a resumed local resident need the same base
+// schedule and home before applying the resident's individual time shift.
+export function attachRoutine(c,rt) {
+  // 서울도 출퇴근 수단(2025 센서스 표 27)을 고른다. 차와 걷기는 정류장에 서지 않는다.
+  c.commute = commuteMode('서울', ((hashString('cm' + c.uuid) >>> 0) % 997) / 997);
+  c.planW = c.plan = modeCommute(varyDay(rt.plans?.[c.uuid], c), c.commute);
+  c.planR = modeCommute(rt.plansRest?.[c.uuid], c.commute);
+  if (rt.homes?.[c.uuid]) Object.assign(c.anchors.home,rt.homes[c.uuid]);
+  // 산행은 이 시민에게 배정한 실제 봉우리를 향한다 (bake-npc-routines.mjs).
+  if (rt.hikes?.[c.uuid]) c.anchors.hike = rt.hikes[c.uuid];
+  if (rt.hikesRest?.[c.uuid]) c.anchors.hikeR = rt.hikesRest[c.uuid];
+  c.rel = rt.rel?.[c.uuid];
+  return c;
+}
 
 // 붙은 집 쉬기 행 합치기, 길이 0 행 빼기
 const tidy = out => { const res = []; for (const r of out) { if (r[1] - r[0] < .01) continue; const p = res.at(-1); if (p && p[2] === r[2] && p[3] === r[3] && p[6] === r[6] && p[2] === 'home_rest') { p[1] = r[1]; continue; } res.push(r); } return res; };
@@ -33,9 +53,10 @@ const tidy = out => { const res = []; for (const r of out) { if (r[1] - r[0] < .
 //   HIKE_DAY: 쉬는 날 하루에 산에 가는 몫. 한 달 쉬는 날 약 9일 가운데 2일 (추정).
 export const HIKE_DAY = .22;
 /** 날짜 키: 한국 날짜. 요일을 고정한 점검(__game.weekday)에서는 null이라 날짜로 가르지 않는다 */
-export const dayKey = (t = Date.now()) => Number.isInteger(globalThis.__game?.weekday) ? null : new Date(t + 9 * 36e5).toISOString().slice(0, 10);
+export const dayKey = t => t === undefined && Number.isInteger(globalThis.__game?.weekday) ? null : new Date((t ?? Date.now()) + 9 * 36e5).toISOString().slice(0, 10);
+
 /** 쉬는 날 일과를 그날 것으로 (실행 쪽이 쉬는 날 일과를 고르는 자리들이 함께 쓴다) */
-export const restPlan = (c, key = dayKey()) => restWorks(c) ? c.planW : dayPlan(c.planR || c.planW, c, key);
+export const restPlan = (c, key = dayKey(), t) => restWorks(c, t) ? c.planW : dayPlan(c.planR || c.planW, c, key);
 /** 그날의 일과. dayKey(한국 날짜 문자열)가 없으면(요일을 고정한 점검 등) 그대로 돌려준다. 바뀌지 않는 날은 같은 배열을 돌려준다 */
 export function dayPlan(plan, n, dayKey) {
   if (!Array.isArray(plan) || dayKey == null || !plan.some(r => r[2] === 'hike')) return plan;
@@ -58,8 +79,8 @@ const weekdayOf = key => new Date(key + 'T00:00:00Z').getUTCDay();
 export function offDay(c, dayKey) {
   if (dayKey == null || !Array.isArray(c?.planW) || !c.planR?.some(r => r[2] === 'work_focus')) return null;
   const wd = weekdayOf(dayKey); if (wd < 1 || wd > 5) return null;
-  const id = String(c.uuid ?? c.name ?? ''), a = hash(id + ':off') % 5, off = [a]; // 월(0) ~ 금(4)
-  for (let i = 1, k = offCount(c); i < k; i++) off.push((a + 1 + hash(id + ':off' + i) % 4) % 5);
+  const id = String(c.uuid ?? c.name ?? ''), a = hashString(id + ':off') % 5, off = [a]; // 월(0) ~ 금(4)
+  for (let i = 1, k = offCount(c); i < k; i++) off.push((a + 1 + hashString(id + ':off' + i) % 4) % 5);
   if (!off.includes(wd - 1)) return null;
   const out = tidy(c.planW.map(r => r[2] === 'work_focus' || r[2] === 'commute_transit' ? [r[0], r[1], 'home_rest', 'home', 1, 1, 'home_rest']
     : MEAL.test(r[2]) && r[3] === 'work' ? [r[0], r[1], r[2], 'home', 1, 1, 'meal_home'] : [...r]));
@@ -86,8 +107,9 @@ export function offDay(c, dayKey) {
 export function weekPlan(c, key = dayKey(), exam = key == null ? globalThis.__game?.suneung === true : suneungNow(Date.parse(key))) {
   return offDay(c, key) || (exam && c.planW ? (c.planS ||= suneungPlan(c.planW)) : c.planW || c.plan);
 }
-export function planForDay(c, rest, key = dayKey(), exam) {
-  return rest ? restPlan(c, key) : weekPlan(c, key, exam);
+// Supply the simulated instant when replaying a different season or lunar holiday.
+export function planForDay(c, rest, key = dayKey(), exam, t) {
+  return rest ? restPlan(c, key, t) : weekPlan(c, key, exam);
 }
 
 // 연이틀 같은 시각에 다른 장소로 갈 수 있다. 전날의 실내 도착 기록은 넘기지 않는다.
@@ -151,7 +173,8 @@ export function varyDay(plan, n) {
   const ev = plan.slice(c1 + 1).filter(r => !late(r));
   const s = startOf(n);
   if (s < 0) return night(n, ev);
-  const d = s - w0, out = [];
+  // 늦게까지 일하는 사람(굽기의 LONG_TIME)은 출근이 늦어져도 퇴근길이 23시 45분 전에 끝나는 만큼만 민다 (하루 표는 0시에서 24시까지)
+  const d = Math.min(s - w0, Math.max(0, 23.75 - plan[c1][1])), out = [];
   const mid = plan.slice(c0, c1 + 1).map(r => [r[0] + d, r[1] + d, ...r.slice(2)]);
   const ms = mid[0][0], me = mid[mid.length - 1][1];
   // 아침: 출근길 앞의 행은 새 출근 시각 앞에 들어가는 것만, 마지막은 출근길 시작까지 늘이거나 줄인다

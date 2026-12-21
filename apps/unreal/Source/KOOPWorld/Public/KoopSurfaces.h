@@ -1,0 +1,28 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "KoopFrame.h"
+
+// The editor and renderer must agree on material names even when an artist
+// changes only a shader. The revision comes from KOOPWorld.Build.cs.
+namespace KoopSurfaces
+{
+inline constexpr const TCHAR* Styles[] = {
+    TEXT("terrain"), TEXT("water"), TEXT("road"),
+    TEXT("wall"), TEXT("glass"), TEXT("shop")
+};
+static_assert(UE_ARRAY_COUNT(Styles) == int32(KoopLive::Surface::Detail));
+static_assert(UE_ARRAY_COUNT(Styles)+2 == int32(KoopLive::Surface::Count));
+
+inline const TCHAR* Name(KoopLive::Surface Kind)
+{
+    if (Kind==KoopLive::Surface::Detail) return TEXT("det");
+    if (Kind==KoopLive::Surface::Model) return TEXT("prop");
+    return Styles[int32(Kind)];
+}
+
+inline FString Suffix()
+{
+    constexpr uint64 Key=KOOP_SURFACE_KEY;
+    return FString::Printf(TEXT("_G%08X%08X"),uint32(Key>>32u),uint32(Key));
+}
+}

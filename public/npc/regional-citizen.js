@@ -72,6 +72,13 @@ export function safeHobbies(npk) {
 }
 
 // reg: { sido, sigungu, lat, lon }(지역 중심), places: [{ name, kind, lat, lon }], T: templates.json(npk, pf), hash: 문자열 → 정수, trait(n): 원래 시민의 취미 이름들
+// Seoul's mountain anchor is unavailable here. Keep the activity and timing,
+// but point the walker at the same local fallback as the nationwide picker.
+export function localDay(p) {
+  const mountain = r => r[3] === 'hike' || r[3] === 'hikeR';
+  return p?.some(mountain) ? p.map(r => mountain(r) ? [r[0], r[1], r[2], 'leisure', ...r.slice(4)] : r) : p;
+}
+
 export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(), directoryJob) {
   const h = hash(`${reg.sido}|${reg.sigungu}|${n.uuid}`) >>> 0, gu = reg.sigungu.split(' ')[0], sx = n.sex === '여자' ? 'f' : 'm';
   // 이름: 지역 안에서 겹치지 않게
@@ -88,6 +95,8 @@ export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(
   const sp0 = stops.length ? stops.reduce((b, p) => (km(p, home) < km(b, home) ? p : b)) : null, sp = sp0 && km(sp0, home) <= STOP_KM ? sp0 : null;
   const shelter = sp ? { lat: sp.lat, lon: sp.lon, label: placeName(sp.name) } : { ...around(reg, h >>> 8, 0.2, 0.8), label: `${gu} 버스 정류장` };
   const out = { ...n };
+  for (const key of ['planW','planR','planS']) if (n[key]) out[key] = localDay(n[key]);
+  if (n.plan) out.plan = n.plan === n.planW ? out.planW : n.plan === n.planR ? out.planR : localDay(n.plan);
   let farmW = null;
   if (n.family_type) out.family_type = regionAlone(n.family_type, reg.sido, n.age, h / 2 ** 32); /* 1인 가구 비율(시도) */
   regionMarital(n, out, reg.sido, ((hash(`ms|${reg.sido}|${n.uuid}`) >>> 0) % 997) / 997); /* 혼인 상태(시도 미혼율) */
@@ -102,7 +111,7 @@ export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(
   else if (earns(n) && dayJob && ((h >>> 11) % 1000) / 1000 < farmShare(reg.sido, n.age)) out.occupation = FARM_OCC;
   else if (nat && earns(n)) out.occupation = foreignJob(((hf >>> 20) % 997) / 997) || n.occupation;
   if (FARM_J.test(out.occupation)) {
-    if (Array.isArray(n.planW)) { out.planW = varyDay(n.planW, { ...n, occupation: FARM_OCC }); if (n.plan === n.planW || n.plan === n.planR && restWorks(out)) out.plan = out.planW; delete out.planS; } /* 농번기 쉬는 날도 일함 */
+    if (Array.isArray(n.planW)) { out.planW = varyDay(out.planW, { ...n, occupation: FARM_OCC }); if (n.plan === n.planW || n.plan === n.planR && restWorks(out)) out.plan = out.planW; delete out.planS; } /* 농번기 쉬는 날도 일함 */
     // 일터는 시내가 아니라 지역 중심에서 FARM_KM km 떨어진 논밭(방향, 거리는 해시, 추정: 시군 중심 둘레 들녘)
     farmW = { ...around(reg, h >>> 13, FARM_KM[0], FARM_KM[1]), label: fill(FARM_WORK, gu) };
   }
@@ -236,11 +245,20 @@ export function createRegionalCitizens({ hash, trait, T, MAX = 6 }) {
     if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return null;
     const reg = { sido: krR.sido, sigungu: krR.sigungu, lat: r.lat, lon: r.lon };
     e = { key, gu: krR.sigungu, pool: regionPool(citizens, reg, regionPlaces(atlasPlaces), TT, hash, trait) };
+    // Decide the day only after the resident has a local ID, workplace
+    // and commute. Reuse the selection until the day or region changes.
     if (applyDay) e.pool.forEach(applyDay);
     pools.set(key, e);
     while (pools.size > MAX) pools.delete(pools.keys().next().value);
     return e;
   }
   const find = u => { if (!String(u).startsWith('kr:')) return null; for (const e of pools.values()) { const n = e.pool.find(c => c.uuid === u); if (n) return n; } return null; };
-  return { poolAt, find, updatePlans, get size() { return pools.size; } };
+  // Rebuild the original cast in its original order. Name collisions are
+  // resolved in order, so recreating a single member can change their name.
+  function restore(id, citizens, regions, places) {
+    if (!id?.startsWith('kr:')) return;
+    const reg = regions?.find(r => id.startsWith('kr:' + r.sido + ':' + r.sigungu + ':'));
+    return reg && poolAt(reg, citizens, regions, places)?.pool.find(n => n.uuid === id);
+  }
+  return { poolAt, find, restore, updatePlans, get size() { return pools.size; } };
 }

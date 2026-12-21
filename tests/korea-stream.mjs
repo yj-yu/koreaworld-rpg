@@ -14,7 +14,21 @@ import {
   SEOUL_ORIGIN, setSeoulDistricts, setSeoulDistrictBoundaries,
   detectSeoulDistrict, detectSeoulDistrictStrict,
 } from '../src/districts.js';
-import { createKoreaStreamer, decodeMVT, KOREA_WORLD_BOUNDS } from '../src/korea-stream.js';
+import { createKoreaStreamer, decodeMVT, KOREA_WORLD_BOUNDS, missingBuildings } from '../src/korea-stream.js';
+
+{
+  const pts = [1.1,2, 5,2, 6,5, 1,8], own = { pts:Float32Array.from(pts), h:8.2, hEst:1 };
+  const other = { pts:[6,5, 5,2, 1.11,2, 1,8], h:8.2 };
+  const taller = {...other,h:8.3}, shifted = {...other,pts:[6,5, 5,2, 1.2,2, 1,8]};
+  const different = {...other,pts:[1.1,2, 6,5, 5,2, 1,8]};
+  const newSite = {...other,pts:[0,0, 5,0, 5,5]};
+  const local=[different,own], more=[other,taller,shifted,newSite];
+  assert.deepEqual(missingBuildings(0,0,local,more),[taller,shifted,newSite]);
+  assert.deepEqual(missingBuildings(0,0,[own],[different]),[different]);
+  assert.equal(missingBuildings(0,0,[],more),more);
+  assert.equal(local[1].hEst,1);
+  assert.equal(more.length,4);
+}
 
 // Four corners of a bow tie have zero signed area, but both lobes
 // support a roof. A retraced path into an inner ring leaves an open court.

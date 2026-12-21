@@ -110,7 +110,15 @@ assert.ok(Math.abs(slowFrame - 6) < .3, 'slow frames keep the same travel time '
 assert.ok(Math.abs(red - 30) < 1, '45 s at a red light keeps the old 90 s per hour ' + red);
 { const S = { simClockH: 10 }; L.lifeHour(S, .1, () => 10, 0, 0, 'drive'); L.lifeHour(S, .1, () => 10, 5000, 0, 'drive'); assert.ok((S.simClockH - 10) * 60 < .2, 'a teleport is not driven'); }
 const ui = fs.readFileSync('public/npc/npc-ui.js', 'utf8');
-assert.match(ui, /st\.bike \? 'drive' : 'walk'/); assert.match(ui, /st\.mode === 'drive' && !g0\?\.fleet\?\.isAircraft \? 'drive'/);
+assert.match(ui, /how = lifeTravel\(st, .*?\.riding, g0\?\.fleet\?\.isAircraft\)/);
+assert.match(ui, /lifeHour\(S, dt, effH, px, pz, how\)/);
+for (const [mode, extra, passenger, aircraft, how] of [
+  ['walk', {}, false, false, 'walk'], ['walk', { bike: true }, false, false, 'drive'],
+  ['walk', { seat: true }, false, false, ''], ['walk', { inCar: true }, false, false, ''],
+  ['drive', {}, false, false, 'drive'], ['drive', {}, false, true, ''],
+  ['fly', {}, false, false, ''], ['walk', {}, true, false, 'bus'],
+  ['drive', {}, true, true, 'bus']
+]) assert.equal(L.lifeTravel({ mode, ...extra }, passenger, aircraft), how);
 assert.match(ui, /d <= \(an\.r \|\| 45\)/); assert.match(ui, /!rest && goalFor\(b, an0, h, px, pz\)/);
 assert.match(ui, /LG\.track\(life\.sg, act,/);
 

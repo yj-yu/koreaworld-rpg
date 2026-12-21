@@ -21,6 +21,7 @@ export function make(L) {
   const ASPH = lin([0.36, 0.36, 0.37]), LINE = lin([0.92, 0.92, 0.9]), RUB = lin([0.62, 0.3, 0.24]), YEL = lin([0.92, 0.76, 0.2]), RED = lin([0.78, 0.18, 0.15]);
   const BLU = lin([0.2, 0.42, 0.78]), STEEL = lin([0.6, 0.6, 0.62]), WOOD = lin([0.55, 0.38, 0.22]), RIDE = [[0.3, 0.7, 0.3], [0.95, 0.55, 0.15]].map(lin);
   const AG = makeGrounds(L);
+  const clusterRadius = 90;
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Mhypot(x - ax - t * dx, z - az - t * dz); };
   const circlesOf = o => { const O = o.manifest?.origin; return O ? DISTRICTS.map(([id, la, lo, r]) => ({ id, x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz, r })) : []; };
@@ -71,7 +72,7 @@ export function make(L) {
     let k = 0;
     for (const b of own) { if (++k % 64 === 0) yield; const f = blockOf(b, H); if (f) A.push(f); }
     const grp = A.map((_, i) => i), root = i => grp[i] === i ? i : (grp[i] = root(grp[i]));
-    for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) if (Mhypot(A[i].cx - A[j].cx, A[i].cz - A[j].cz) < 90) grp[root(i)] = root(j);
+    for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) if (Mhypot(A[i].cx - A[j].cx, A[i].cz - A[j].cz) < clusterRadius) grp[root(i)] = root(j);
     const CM = new Map();
     A.forEach((a, i) => { const r = root(i); (CM.get(r) || CM.set(r, []).get(r)).push(a); });
     // 회전 사각형(가운데, 축 u, 반폭 hu, hv)을 step 격자로 검사: 빈 땅이고 지반이 평면에 맞으면 { a, b, c, up, lo }
@@ -108,14 +109,20 @@ export function make(L) {
       for (const { b } of cx) for (let i = 0; i < b.pts.length; i += 2) { x0 = Mmin(x0, b.pts[i]); x1 = Mmax(x1, b.pts[i]); z0 = Mmin(z0, b.pts[i + 1]); z1 = Mmax(z1, b.pts[i + 1]); }
       x0 -= 20; x1 += 20; z0 -= 20; z1 += 20;
       const inBox = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
-      let pg = agL.playgrounds.filter(p => inBox(p.x, p.z)).length;
+      const existing = agL.playgrounds.filter(p => inBox(p.x, p.z));
+      let pg = existing.length;
       rec.agPlaygrounds += pg;
       const needPg = Mceil(cx.length / 6);
+      // When adding a second playground, try the unserved part of the complex first.
+      const spread = pg > 0 && pg < needPg;
       // 단지 안 진입로는 길 자료에 없어(둔산,상무 단지 안 후보 90 %가 길 40 m 밖) 길 거리는 보지 않음
       let lots = 0;
       const maxLots = Mceil(cx.length * 1.5);
       const cand = [];
-      for (let x = Mfloor(x0 / 4) * 4 + 2; x <= x1; x += 4) for (let z = Mfloor(z0 / 4) * 4 + 2; z <= z1; z += 4) if (Mfloor(x / C0) === tx && Mfloor(z / C0) === tz && free(x, z, 2.5)) cand.push([hash(x * 0.37, z * 0.53), x, z]);
+      for (let x = Mfloor(x0 / 4) * 4 + 2; x <= x1; x += 4) for (let z = Mfloor(z0 / 4) * 4 + 2; z <= z1; z += 4) if (Mfloor(x / C0) === tx && Mfloor(z / C0) === tz && free(x, z, 2.5)) {
+        const near = spread && existing.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < clusterRadius * clusterRadius);
+        cand.push([hash(x * 0.37, z * 0.53) + (near ? 1 : 0), x, z]);
+      }
       cand.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
       rec.complexes.push({ n: cx.length, cand: cand.length });
       for (const [, x, z] of cand) {

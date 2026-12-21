@@ -14,6 +14,7 @@ class UMaterialInstanceDynamic;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class SKoopPanel;
+struct FKoopLiveView;
 namespace KoopOverlay { enum class Action : unsigned char; }
 
 // Non-owning references. City owns all registered mesh components.
@@ -57,6 +58,10 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> RiverMaterials;
 
     TSharedPtr<FJsonObject> Document;
+    TSharedPtr<FKoopLiveView> Live;
+    bool LinkLocalGame();
+    void TickLocalGame();
+    void DisconnectLocalGame();
     TSharedPtr<FJsonObject> CustomDay;
     friend class SKoopPanel;
     TSharedPtr<SKoopPanel> Panel;

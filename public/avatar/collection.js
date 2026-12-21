@@ -105,6 +105,7 @@ const fields = [
   ['face', 22], ['brow', 6], ['mouth', 10], ['cheek', 5], ['fs', 5], ['ns', 3], ['bd', 5],
   ['bw', 5, 2], ['ht', 5, 2], ['hs', 5, 2], ['eyeSize', 5, 2], ['eyeGap', 5, 2], ['eyeTilt', 5, 2], ['irisSize', 5, 2],
 ];
+export { fields as appearanceFields };
 function matchesLook(p, look) {
   return p.body === look.body && p.head === look.head && p.top === look.top && p.legs === look.legs &&
     p.feet === look.feet && (p.trim || '') === look.trim &&

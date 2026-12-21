@@ -1,0 +1,65 @@
+// The native client's existing keyboard and mouse protocol drives a local
+// fixed-step process. No browser or operating-system events are emitted.
+import { randomInt } from 'node:crypto';
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { frameWriter } from './layers.mjs';
+import { inputState, publish } from './protocol.mjs';
+
+export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) {
+  let serial=0, last, fraction=0, heartbeat=-Infinity;
+  const layers=frameWriter(folder,session);
+  const output=join(folder,'Latest.kwf'), input=join(folder,'Keys.kwi');
+  const receive=inputState(session,(key,down)=>{
+    if (!down) { play.keys.delete(key); return; }
+    if (key==='KeyF') {
+      if (play.st.mode==='drive') play.park();
+      else play.drive(vehicle);
+    } else if (key==='KeyG') play.suit();
+    else play.keys.add(key);
+  },play.look,time=>{heartbeat=time;});
+  let sent=-Infinity;
+  const write=frame=>{
+    play.outfits?.apply(frame);
+    publish(output,layers.write(frame,++serial));
+    sent=last;
+    return frame;
+  };
+  async function tick(now) {
+    if (!Number.isFinite(now) || now<last) throw Error('Expected a monotonic timestamp');
+    let inputBytes;
+    try {
+      if(statSync(input).size===24) inputBytes=readFileSync(input);
+    } catch(e) { if(!['ENOENT','EBUSY','EACCES'].includes(e.code)) throw e; }
+    const elapsed=now-(last??now);
+    last=now;
+    // Loading a new cell or suspending the machine can block this process.
+    // Do not drive on stale input after a pause. Simulated time also pauses.
+    if (elapsed>=500) {
+      fraction=0;
+      await receive(inputBytes,now,false);
+      heartbeat=-Infinity;
+    } else await receive(inputBytes,now);
+    // The UE process can spend minutes loading its first map or waiting
+    // in the background. Keep a still startup frame until receiving input.
+    if (now-heartbeat>=500) {
+      fraction=0;
+      // UE suppresses input if its last frame is older than 500 ms.
+      // Renew the serial without ticking the world, trips or rewards.
+      if (now-sent<250) return null;
+      const initial=!serial, still=write(play.frame());
+      return initial ? still : null;
+    }
+    fraction+=elapsed*.06;
+    const count=Math.floor(fraction+1e-9);
+    if (!count) return serial ? null : write(play.frame());
+    fraction-=count;
+    return write(await play.step(count));
+  }
+  function release() {
+    fraction=0;
+    heartbeat=-Infinity;
+    return receive(null,Infinity,false);
+  }
+  return {session,tick,layers,get connected(){return last-heartbeat<500;},release};
+}

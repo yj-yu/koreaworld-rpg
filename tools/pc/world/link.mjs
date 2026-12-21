@@ -1,0 +1,306 @@
+import { withScenery } from './scenery.mjs';
+import { profile,attachDetail } from './detail.mjs';
+import { mindChannel } from './mind-channel.mjs';
+import { dresser } from './dresser.mjs';
+import { enableCloseups,closeups } from './nearby.mjs';
+import { facialEdits } from './appearance.mjs';
+// Optional second viewport for a local copy of the shipped game. Normal
+// browsing and the live site never run this module or the native input path.
+import { randomInt } from 'node:crypto';
+import { mkdtempSync, mkdirSync, readFileSync, statSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launchUnreal,unrealClient } from './unreal-client.mjs';
+import { parseArgs } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
+import { playGame } from './session.mjs';
+import { launchLocal } from './checkpoint.mjs';
+import { openPlaySlot } from './exchange.mjs';
+import { worldFrame } from './frame.mjs';
+import { buildRegion, bundle } from './region.mjs';
+import { installRooms, readRoom } from './rooms.mjs';
+import { installTransport } from './transport-source.mjs';
+import { transportFiles,liveryBlock } from './transport.mjs';
+import { validTile } from './terrain.mjs';
+import { frameWriter } from './layers.mjs';
+import { inputState, publish } from './protocol.mjs';
+
+// Nearest first. A jump discards any queued work for the old destination.
+// Cache completed map tiles only for the lifetime of this private session.
+export function regionQueue(folder, build = buildRegion, radius = 1) {
+  if (!Number.isSafeInteger(radius) || radius < 0 || radius > 1000) throw Error('Invalid region radius');
+  let desired = [], stopped = false, running, centre, priority;
+  const ready = new Map();
+  function update(frame) {
+    if (stopped) return;
+    const [tx,tz] = frame.tile, [x,,z] = frame.player.position;
+    const key = tx+'_'+tz, cell = Math.floor(x/125)+','+Math.floor(z/125);
+    // No sort per rendered frame. Only reprioritise a pending queue when
+    // approaching a different edge of the current tile.
+    if (centre === key && (!running || cell === priority)) return running;
+    centre = key;
+    priority = cell;
+    desired = [];
+    for (let i = -radius; i <= radius; ++i) for (let j = -radius; j <= radius; ++j) {
+      const a = tx+i, b = tz+j, id = a+'_'+b;
+      if (!validTile(a,b)) continue;
+      const d = Math.hypot(500+i*1000-x,500+j*1000-z);
+      desired.push({ a,b,id,d: i || j ? d : -1 });
+    }
+    desired.sort((a,b) => a.d-b.d);
+    for (const { id } of desired) if (ready.has(id)) ready.set(id,Date.now());
+    if (!running) running = drain().finally(() => { running = null; });
+    return running;
+  }
+  async function drain() {
+    while (!stopped) {
+      const next = desired.find(e => !ready.has(e.id));
+      if (!next) return;
+      const { a,b,id } = next;
+      await build(a,b,folder);
+      ready.set(id,Date.now());
+      // Drop only exact files created in this session. A return visit
+      // regenerates them from the same source, with no movement boundary.
+      const budget = Math.max(18, 2*desired.length);
+      if (ready.size > budget) {
+        const oldest = [...ready].filter(([k]) => !desired.some(e => e.id === k)).sort((x,y) => x[1]-y[1])[0];
+        if (oldest) {
+          for (const ext of ['.json','.kwr']) rmSync(join(folder, oldest[0]+ext), { force: true });
+          ready.delete(oldest[0]);
+        }
+      }
+    }
+  }
+  return { update, ready, async stop() { stopped = true; await running; } };
+}
+
+// Look up the current resident inside the game window. Only the render
+// archetype and height ratio leave this process, even after a switch.
+export async function installBody() {
+  const base=document.baseURI;
+  const [look,pack]=await Promise.all([
+    import(new URL('npc/core.js',base).href),
+    fetch(new URL('models/citizens/manifest.json',base)).then(r=>r.json())
+  ]);
+  const heights=Object.fromEntries(pack.archetypes.map(a=>[a.id,a.heightM]));
+  const g=window.__game;
+  // The frame carries only a local sequence. A separate read can fetch the
+  // look and its owner if both still belong to the same game frame.
+  let current,owner,generation,revision=0;
+  function version() {
+    const who=g.npc?.life?.n?.uuid??'me',avatar=g.avatar;
+    const worn=avatar && avatar.ready!==false ? avatar.wornGeneration??-1 : 0;
+    if (who!==owner || current!==avatar || generation!==worn) {
+      current=avatar;owner=who;generation=worn;revision++;
+    }
+    return revision;
+  }
+  g.residentBody={look,heights,version,read(stamp) {
+    if (stamp!==version()) return null;
+    return {owner,base:generation?current.profile:null,legacy:generation===-1};
+  }};
+}
+
+export function connect(page, folder, queue, budget, records,model) {
+  const session = randomInt(1,0xffffffff);
+  const layers=frameWriter(folder,session);
+  let rides,requestedTransport=false;
+  const minds=mindChannel(budget,page,model);
+  const outfits=budget && dresser(folder,session,budget.name);
+  let residents,tried=false;
+  const edits=facialEdits(records);
+  let inspectAt=0,inspected=-1,published=0;
+  const input = join(folder, 'Keys.kwi'), output = join(folder, 'Latest.kwf');
+  const receive = inputState(session, async (code,down) => {
+    // Dispatch only to the game's event target. Never control the OS or
+    // browser shortcuts, type into forms, or inject commands into other sites.
+    await page.evaluate(([code,down]) => {
+      const g = window.__game;
+      if (!g || down && (g.modalOpen || g.ui?.isOpen || g.map?.bigOpen ||
+          document.activeElement?.matches('input,textarea,select,[contenteditable]') ||
+          document.body.classList.contains('ui-modal'))) return;
+      window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code,
+        key: code.startsWith('Key') ? code.slice(3).toLowerCase() : code.replace('Left',''),
+        shiftKey: g.keys.has('ShiftLeft'), ctrlKey: g.keys.has('ControlLeft'), cancelable: true }));
+    }, [code,down]);
+  }, async (dx,dy) => {
+    await page.evaluate(([x,y]) => {
+      const g=window.__game,canvas=g?.renderer.domElement;
+      if (!canvas || g.modalOpen || g.ui?.isOpen || g.map?.bigOpen || document.pointerLockElement ||
+          document.activeElement?.matches('input,textarea,select,[contenteditable]') ||
+          document.body.classList.contains('ui-modal')) return;
+      // Exercise the same camera drag, sensitivity and invert-Y settings.
+      canvas.dispatchEvent(new MouseEvent('mousedown',{ buttons: 1 }));
+      window.dispatchEvent(new MouseEvent('mousemove',{ buttons: 1, clientX: x, clientY: y }));
+      window.dispatchEvent(new MouseEvent('mouseup'));
+    }, [dx,dy]);
+  });
+  let serial = 0, past = -1, fault, pending, indoor = 0, installed = false;
+  async function tick(force = false) {
+    if (fault) throw fault;
+    let bytes;
+    try {
+      if (statSync(input).size === 24) bytes = readFileSync(input);
+    } catch (e) { if (!['ENOENT','EBUSY','EACCES'].includes(e.code)) throw e; }
+    let frame = await page.evaluate(worldFrame);
+    if (rides && frame && !frame.player.inside) {
+      try {
+        frame.transport=rides(frame.rides);
+        if (layers.paint) frame.paint=liveryBlock(frame.rides);
+      }
+      catch (error) {
+        console.warn('교통 모델 연결 중지 / Transport layer disabled',error.message);
+        rides=null;
+        await page.evaluate(()=>{delete globalThis.__koopTransport;}).catch(()=>{});
+      }
+      delete frame.rides;
+    }
+    if (installed && !requestedTransport && layers.transport) {
+      requestedTransport=true;
+      if (await page.evaluate(installTransport,budget?.name).catch(()=>false)) rides=transportFiles(folder);
+    }
+    if (frame && !installed) {
+      const { driverReferences } = await import('./models.mjs');
+      await page.evaluate(refs => { window.__koopWheelRefs = refs; },await driverReferences());
+      await page.evaluate(installRooms);
+      await page.evaluate(installBody);
+      frame = await page.evaluate(worldFrame);
+      installed = true;
+    }
+    if (installed && !tried && layers.canFit) {
+      tried=true;
+      const setup=closeups(folder,session,budget?.name);
+      if (setup && await page.evaluate(enableCloseups).catch(()=>false)) residents=setup;
+    }
+    const nearby=frame && residents && await residents.advance(frame,performance.now(),
+      token=>page.evaluate(t=>window.__game.residentBody.street.read(t),token),!outfits.busy);
+    const entering = !!frame?.player.inside;
+    // A body or wardrobe change can finish while the world clock is paused.
+    const walking=outfits && frame?.player.mode==='walk';
+    const changed=walking && frame.wardrobe!==inspected;
+    const finished=walking && published!==outfits.ready;
+    const newSample = force || frame && (changed || finished || nearby || frame.frame !== past || entering !== !!indoor);
+    let ready = !!frame;
+    if (newSample && entering) {
+      const data = await page.evaluate(readRoom,[...frame.tile,indoor]);
+      if (data) {
+        if (data.mesh) {
+          const bytes = bundle(...frame.tile,[{ kind:'prop', bytes:Buffer.from(data.mesh,'base64') }]);
+          publish(join(folder,'Room_'+data.room.serial+'.kwr'),bytes);
+          // Keep one prior generation for a slower reader. The session
+          // directory is private and is discarded at disconnect.
+          if (data.room.serial > 2)
+            rmSync(join(folder,'Room_'+(data.room.serial-2)+'.kwr'),{ force:true });
+        }
+        indoor = data.room.serial;
+        frame.room = data.room;
+        frame.actors = [];
+      } else ready = false;
+    } else if (!entering) indoor = 0;
+    // Release movement even when a modal has paused the simulation. The
+    // primary client owns home and shop interactions and modal decisions.
+    await receive(bytes, performance.now(), ready && !frame.controlsBlocked && (!entering || !!indoor));
+    if (!ready || !newSample) return null;
+    minds?.advance();
+    past = frame.frame;
+    if (outfits && frame.player.mode==='walk') {
+      if (changed || force || performance.now()>=inspectAt) {
+        const fitted=await page.evaluate(stamp=>window.__game.residentBody.read(stamp),frame.wardrobe);
+        inspected=fitted?frame.wardrobe:-1;
+        // Earlier packs cannot notify us when the same person gets dressed.
+        inspectAt=fitted?.legacy?performance.now()+250:Infinity;
+        outfits.follow(fitted?.base??null,fitted?.base?edits[fitted.owner]:undefined);
+      }
+      outfits.apply(frame);
+      published=frame.player.outfit??0;
+    } else inspectAt=0;
+    publish(output, layers.write(frame,++serial));
+    const work = !frame.player.inside && queue.update(frame);
+    if (work && work !== pending) {
+      pending = work;
+      work.catch(e => { fault = e; });
+    }
+    return frame;
+  }
+  return { tick, session, layers, outfits, minds, get residents(){return residents;}, release: async () => {
+    try { await receive(null,Infinity); }
+    finally { await Promise.all([outfits?.close(),minds?.close(),residents?.close()]); }
+  }};
+}
+
+export async function run(args=process.argv.slice(2)) {
+  const { values: { pack, built, editor, client, radius, web, slot, exchange, profile:quality, model } } = parseArgs({ args,options: { pack: { type:'string' },
+    model:{type:'string'},
+    profile:{ type:'string' },web:{type:'boolean'},built:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'},
+    client:{type:'string'},
+    editor: { type:'string' }, radius: { type:'string', default:'1' } } });
+  if (web && (quality!==undefined || model!==undefined)) throw Error('The browser uses its original settings');
+  const budget=profile(web?'shared':quality);
+  const target=unrealClient({editor,client,web});
+  if (pack!==undefined && slot!==undefined) throw Error('Slots require the local build');
+  if (!/^\d{1,4}$/.test(radius) || +radius > 1000) throw Error('Use a radius in kilometres within the atlas');
+  const save=await openPlaySlot(slot,exchange);
+  if (save?.exchangeOnOpen) console.log('교환 폴더 / Exchange',save.exchangeOnOpen);
+  const { url,close } = await playGame({pack,built});
+  const folder = mkdtempSync(join(tmpdir(), 'KO-OP-'));
+  const regions = join(folder,'Regions');
+  mkdirSync(regions);
+  let browser, native, stream, done = false, fault,session;
+  const queue = withScenery(regionQueue(regions,buildRegion,Number(radius)),folder,target && budget);
+  function stop() { done = true; }
+  process.once('SIGINT',stop);
+  process.once('SIGTERM',stop);
+  try {
+    const { chromium } = await import('playwright');
+    browser = await chromium.launch({ headless: false, executablePath: process.env.CHROME_PATH || undefined,
+      args: ['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows'] });
+    session=await launchLocal(browser,url,save);
+    const {page}=session;
+    if (!web) {
+      await attachDetail(page,url,budget);
+      console.log('PC 정밀도 / Simulation',budget.name);
+    }
+    page.once('close',stop);
+    await page.goto(session.start, { waitUntil:'domcontentloaded' });
+    if (save) console.log('로컬 인물 저장 / Local life slot',slot);
+    if (!web) console.log('로컬 임시 세션 / Local temporary session', folder);
+    console.log('게임을 시작하세요. / Start the game in the local window.');
+    if (!web) stream = connect(page,folder,queue,budget,save?.rows,model);
+    if (target) {
+      if (budget.level>0) await stream.layers.prepare();
+      native = launchUnreal(target,folder,radius,budget);
+      native.once('error',e => { fault = e; stop(); });
+      native.once('exit',(code,signal) => {
+        if (!done && (signal || code!==0)) fault = Error('Unreal exited ' + (signal||code));
+        stop();
+      });
+    }
+    while (!done) {
+      const start = performance.now();
+      if (!page.url().startsWith(url)) throw Error('Leaving the local game closes the link');
+      await stream?.tick();
+      await delay(web?250:Math.max(1, 1000/60 - (performance.now()-start)));
+    }
+    if (fault) throw fault;
+  } catch (e) {
+    if (!done || fault) throw e;
+  } finally {
+    if (native?.exitCode === null) native.kill();
+    await stream?.release().catch(() => {});
+    let saveError;
+    try {
+      await session?.finish();
+      if (session && !fault && save?.finishExchange)
+        console.log('교환 폴더 / Exchange',await save.finishExchange());
+    }
+    catch (error) { saveError=error; }
+    await browser?.close().catch(() => {});
+    await close();
+    await queue.stop().catch(() => {});
+    rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+    if (saveError) throw saveError;
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await run();

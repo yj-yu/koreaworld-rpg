@@ -10,7 +10,7 @@ export function capsuleGeo(r, len, cs = 4, rs = 10) {
 
 // Cross sections run from feet to crown. Flat normals keep the narrow bevels
 // readable at phone resolution. Each moving assembly stays in one draw call.
-function shell(material, draw) {
+function shellMesh(material, draw) {
   const pos = [], color = [], c = new THREE.Color();
   const tri = (a, b, d) => {
     pos.push(...a, ...b, ...d);
@@ -62,7 +62,8 @@ function shell(material, draw) {
   return mesh;
 }
 
-export function makeSuit() {
+// The offline art baker can tessellate these same sections at higher detail.
+export function makeSuit(shell = shellMesh) {
   const g = new THREE.Group();
   const armor = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .39, metalness: .44 });
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });

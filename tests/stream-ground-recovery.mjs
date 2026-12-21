@@ -1,0 +1,110 @@
+// A road can sample a different 1 km height grid than the chunk that
+// owns it. Exercise both a return to the same place and a late worker.
+import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
+import { THREE, S, D, manifest, overviewBuf, createZeroHitch, getJ } from '../scripts/stream-test-world.mjs';
+import { decodeTerrainTile } from '../src/chunk-decode.js';
+import { encodeTerrainTile } from '../src/chunk-format.js';
+
+D.setSeoulDistrictBoundaries(await getJ('data/seoul-district-boundaries.json'));
+let now = 0, files = 0;
+performance.now = () => now;
+const read = globalThis.fetch;
+globalThis.fetch = async (url, opts) => {
+  if (/^https?:/.test(url)) return new Response(null, { status: 404 });
+  if (String(url).endsWith('sg_2_6.bin') && ++files === 1) return new Response(null, { status: 404 });
+  return read(url, opts);
+};
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 16/9, 1, 30000);
+globalThis.location.search = '?pool=0'; // inspect the terrain geometry before GPU upload
+const stream = S.createChunkStreamer(scene, manifest, overviewBuf, null, createZeroHitch({scene, camera}));
+stream.setQuality('low');
+const kr = await stream.enableKorea();
+const emit = globalThis.Worker.prototype._emit;
+const west = '361,548', edge = [], held = Promise.withResolvers();
+let school = 0, distant = 0;
+globalThis.Worker.prototype._emit = function (m) {
+  if (m.type === 'built') {
+    if (m.key === '92,211') school++;
+    if (m.key === '360,548') distant++;
+    if (m.key === west) {
+      edge.push(m);
+      if (edge.length === 1) {
+        held.resolve(() => emit.call(this, m));
+        return;
+      }
+    }
+  }
+  emit.call(this, m);
+};
+
+// A second call must update the school surface and its chunk together,
+// without waiting for a subsequent frame or another teleport.
+function schoolMesh() {
+  let mesh;
+  scene.traverse(o => {
+    const p = o.geometry?.getAttribute('position');
+    if (p?.count === 101 * 101 && p.getX(0) === 46000 && p.getZ(0) === 105000) mesh = o;
+  });
+  assert.ok(mesh);
+  return mesh;
+}
+const revisit = async () => {
+  const steps = [];
+  await stream.ensureInitial(46400, 105720, n => steps.push(n));
+  if (steps.length) {
+    assert.equal(steps.at(-1), 1);
+    assert.ok(steps.every((v, i) => i === 0 || steps[i-1] <= v));
+  }
+  return S.getCachedT(46400, 105720).cover.includes(4);
+};
+assert.equal(await revisit(), false);
+const original = schoolMesh();
+now = 1000;
+assert.equal(await revisit(), false);
+assert.equal(school, 1);
+assert.ok(schoolMesh() === original, 'retain the current mesh while waiting');
+now = 4000;
+assert.equal(await revisit(), true);
+assert.ok(schoolMesh() !== original);
+assert.equal(school, 2);
+await revisit();
+assert.equal(school, 2);
+assert.equal(files, 2);
+
+// At the Jagalchi boundary only the eastern tile is provisional. Give
+// it a deliberately high synthetic surface so stale geometry is obvious.
+const { buildTerrain, demWait, demMissed } = kr;
+const east = (x, z) => x === 181 && z === 274;
+let provisional = true, reads = 0;
+kr.buildTerrain = async (x, z, ...args) => {
+  const buf = await buildTerrain(x, z, ...args);
+  if (!east(x, z)) return buf;
+  reads++;
+  if (now >= 8000) { provisional = false; return buf; }
+  const grid = decodeTerrainTile(buf);
+  grid.heights.fill(82);
+  return encodeTerrainTile(grid);
+};
+kr.demMissed = (x, z) => east(x, z) ? provisional : demMissed(x, z);
+kr.demWait = (x, z) => east(x, z) ? provisional && now < 8000 : demWait(x, z);
+
+const westView = () => stream.ensureInitial(180925, 274430);
+const first = westView();
+const release = await held.promise;
+assert.equal(reads, 1);
+now = 9000;
+await stream.ensureInitial(181880, 274430);
+assert.equal(reads, 2);
+assert.equal(provisional, false);
+release();
+await first;
+assert.equal(edge.length, 2, 'replace the late reply before completing the arrival');
+assert.ok(!isDeepStrictEqual(edge[0].road.pos, edge[1].road.pos));
+assert.ok(!isDeepStrictEqual(edge[0].coll, edge[1].coll));
+assert.ok(stream.facadeTiles.get(west).rs === edge[1].roadSegs, 'the replacement owns the live road');
+await westView();
+assert.equal(edge.length, 2, 'already current');
+assert.equal(distant, 1, 'an unrelated chunk stays intact');
+console.log('[PASS] restored school surface, neighbouring road and delayed worker');
+process.exit(0);

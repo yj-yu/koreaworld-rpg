@@ -1,0 +1,76 @@
+#include "../Source/KOOPWorld/Public/KoopRoad.h"
+#include "../Source/KOOPWorld/Public/KoopFrame.h"
+#include <cassert>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <vector>
+
+using U=std::uint32_t;
+void RoundTrip(const KoopGeometry::Vertex& V)
+{
+    const KoopRoad::Survey S(V);
+    assert(S.LineX>=0 && S.LineX<=2047 && S.LineY>=512 && S.LineY<=1023);
+    assert(S.MarkX>=0 && S.MarkX<=2047 && S.MarkY>=0 && S.MarkY<=2047);
+    const U Code=(U(S.LineX)&511u)+((U(S.LineY)-512u)<<9u);
+    const U Dash=U(S.MarkX)+(U(S.MarkY)<<11u)+((U(S.LineX)>>9u)<<22u);
+    assert((V.Colour[1]-.125f)*4194304.f==float(Code));
+    assert(V.Colour[3]*16777216.f==float(Dash));
+    assert(std::abs(S.G-(S.R+S.B)*.5f)<1e-6f);
+}
+
+int main(int argc,char** argv)
+{
+    assert(argc==4);
+    KoopGeometry::Vertex V{};
+    V.Tags[0]=724.0625f;
+    V.Colour[0]=.153f;
+    V.Colour[2]=.165f;
+    for (U N=0;N<16777216u;N++)
+    {
+        V.Colour[1]=.125f+float(N%262144u)/4194304.f;
+        V.Colour[3]=float(N)/16777216.f;
+        RoundTrip(V);
+    }
+    V.Colour[3]=1;
+    assert(!KoopRoad::Survey(V).LineY);
+    V.Colour[3]=0;
+    V.Colour[1]=.1875f;
+    assert(!KoopRoad::Survey(V).LineY);
+    V.Tags[0]=2.25f;
+    V.Colour[3]=.5625f;
+    assert(KoopRoad::Survey(V).LineX==8);
+    std::ifstream F(argv[1],std::ios::binary);
+    std::vector<unsigned char> Bytes{std::istreambuf_iterator<char>(F),{}};
+    KoopLive::Tile Tile;
+    assert(Tile.Open(Bytes.data(),Bytes.size(),std::stoi(argv[2]),std::stoi(argv[3])));
+    U Vertices=0,Marked=0,Stripe=0;
+    Tile.Each([&](KoopLive::Surface Kind,const KoopGeometry::View& Mesh)
+    {
+        if (Kind!=KoopLive::Surface::Road) return;
+        for (U I=0;I<Mesh.Vertices;I++)
+        {
+            const auto P=Mesh.At(I);
+            if (P.Tags[0]>=10)
+            {
+                ++Vertices;
+                RoundTrip(P);
+                if (P.Colour[1]>.125f || P.Colour[3]>0) ++Marked;
+            }
+        }
+        for (U I=0;I<Mesh.Indices;I+=3)
+        {
+            const auto A=Mesh.At(Mesh.Index(I));
+            if (A.Tags[0]!=4) continue;
+            const auto B=Mesh.At(Mesh.Index(I+1)),C=Mesh.At(Mesh.Index(I+2));
+            const float X=(A.UV[0]+B.UV[0]+C.UV[0])/3.f;
+            const float Y=(A.UV[1]+B.UV[1]+C.UV[1])/3.f,Start=8*std::floor(Y/8);
+            const float End=Start+(X>1?4:3);
+            for (const auto& P:{A,B,C})
+                assert(P.Tags[0]==4 && P.UV[1]>=Start-.002f && P.UV[1]<=End+.002f);
+            ++Stripe;
+        }
+    });
+    assert(Vertices>0 && Marked>0 && Stripe>0);
+    std::cout<<"[PASS] KWR1 lanes "<<Vertices<<" marked "<<Marked<<" dashed triangles "<<Stripe<<", all 24-bit patterns"<<std::endl;
+}

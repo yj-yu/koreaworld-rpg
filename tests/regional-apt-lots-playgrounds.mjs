@@ -28,8 +28,11 @@ globalThis.fetch = async url => { const s = String(url);
   const i = s.indexOf('korea/'); if (i >= 0) { const fp = path.join('public', s.slice(i)); if (!fs.existsSync(fp)) return { ok: false, status: 404 }; const b = fs.readFileSync(fp); return { ok: true, status: 200, arrayBuffer: async () => ab(b) }; }
   return new Response(null, { status: 404 }); };
 const raws = new Map();
+const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() });
+let overview;
 try {
-  const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() }); await kr.readyP;
+  overview = (await kr.readyP).kov;
+  assert.ok(overview);
   for (const [, TX, TZ] of SITES) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const k = (TX + dx) + ',' + (TZ + dz); assert.ok(!manifest.chunks[k]); if (!raws.has(k)) raws.set(k, { tx: TX + dx, tz: TZ + dz, buf: (await kr.buildChunk(TX + dx, TZ + dz)).raw }); }
 } finally { globalThis.fetch = origFetch; }
 let last, rr; const ready = new Promise(r => { rr = r; });
@@ -39,18 +42,13 @@ globalThis.fetch = async () => ({ json: async () => ({ circles: [] }) });
 const built = new Map();
 try {
   await import('../src/chunk-worker.js');
-  self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES, roofPalette: ROOF_PALETTE } }); await ready;
+  self.onmessage({ data: { type: 'init', overview, grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES, roofPalette: ROOF_PALETTE } }); await ready;
   for (const [k, r] of raws) { last = null; self.onmessage({ data: { type: 'build', lod: 'near', buffer: r.buf.slice(0) } }); assert.equal(last?.type, 'built'); built.set(k, { ...r, coll: last.coll, roads: last.roadSegs }); }
 } finally { delete globalThis.self; globalThis.fetch = origFetch; }
 const sp = await import('../src/street-props.js');
 const L = { THREE, createStreetProps: sp.createStreetProps, pip: sp.pip, run: sp.run, mergeParts: sp.mergeParts, warm: sp.warm, isBldg: sp.isBldg, ring: sp.ring, hash: sp.hash };
 const cc = new ChunkCollider(); for (const [k, c] of built) cc.setChunk(k, c.coll);
-const kr2 = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() });
-{ const f0 = globalThis.fetch; globalThis.fetch = async url => { const s = String(url);
-  if (s.endsWith('korea-overview.bin')) { const b = fs.readFileSync('public/data/korea-overview.bin'); return { ok: true, arrayBuffer: async () => ab(b) }; }
-  if (s.endsWith('korea-atlas.json')) return { ok: true, json: async () => JSON.parse(fs.readFileSync('public/data/korea-atlas.json', 'utf8')) };
-  return new Response(null, { status: 404 }); }; try { await kr2.readyP; } finally { globalThis.fetch = f0; } }
-const H = (x, z) => kr2.macroHeightAt(x, z) + 0.15 * Math.sin(x / 3.7) * Math.cos(z / 4.9);
+const H = (x, z) => kr.macroHeightAt(x, z) + 0.15 * Math.sin(x / 3.7) * Math.cos(z / 4.9);
 // 실제 지방 지형처럼: 10 m 격자 DEM 점(0.1 m 단위로 반올림, korea-stream getH16과 같은 양자화)을 삼각형으로 잇기
 const DC = 10, dq = (i, j) => Math.round(H(i * DC, j * DC) * 10) / 10;
 const HD = (x, z) => { const i = Math.floor(x / DC), j = Math.floor(z / DC), u = x / DC - i, v = z / DC - j; return u + v <= 1 ? dq(i, j) + (dq(i + 1, j) - dq(i, j)) * u + (dq(i, j + 1) - dq(i, j)) * v : dq(i + 1, j + 1) + (dq(i, j + 1) - dq(i + 1, j + 1)) * (1 - u) + (dq(i + 1, j) - dq(i + 1, j + 1)) * (1 - v); };

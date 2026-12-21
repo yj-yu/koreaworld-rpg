@@ -1,0 +1,142 @@
+import { withScenery } from './scenery.mjs';
+import { profile } from './detail.mjs';
+import { mindChannel } from './mind-channel.mjs';
+import { loadPortrait } from './portrait-slot.mjs';
+import { dresser } from './dresser.mjs';
+import { facialEdits } from './appearance.mjs';
+import { collection } from '../../../public/avatar/collection.js';
+import { ACTIVE } from '../life-state.mjs';
+// Launch an existing UE development bake with the renderer-free game process.
+// Full sessions with shops and menus still use link.mjs.
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
+import { control } from './control.mjs';
+import { openPhysics } from './physics.mjs';
+import { driverReferences } from './models.mjs';
+import { regionQueue } from './link.mjs';
+import { places } from './visits.mjs';
+import { locate } from './terrain.mjs';
+import { launchUnreal,unrealClient } from './unreal-client.mjs';
+
+export function origin({place,lat,lon}) {
+  if (lat!==undefined || lon!==undefined) {
+    if (place || !lat || !lon) throw Error('Select a place or both coordinates');
+    const {x,z}=locate(Number(lat),Number(lon));
+    return {x,z};
+  }
+  // The fixed release smoke coordinate is independent of saved games.
+  if (!place || place==='campus') return {x:-2213.1,z:9467.5};
+  const site=places.find(p=>p.key===place)?.site;
+  if (!site) throw Error('Unknown place');
+  return {x:site.x,z:site.z,street:true};
+}
+
+export async function drive(argv=process.argv.slice(2)) {
+  const { values }=parseArgs({ args:argv,options:{
+    editor:{type:'string'}, client:{type:'string'}, radius:{type:'string',default:'1'}, list:{type:'boolean'},
+    vehicle:{type:'string',default:'sedan_c'}, weather:{type:'string',default:'clear'},
+    place:{type:'string'}, lat:{type:'string'}, lon:{type:'string'}, at:{type:'string'},
+    model:{type:'string'},profile:{type:'string'},portrait:{type:'string'},look:{type:'string'},empty:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'}
+  }});
+  const {radius,vehicle,weather,at}=values;
+  const refs=await driverReferences();
+  if (values.list) {
+    console.log('장소 / Places', ['campus',...places.map(p=>p.key)].join(' '));
+    console.log('차량 / Vehicles',Object.keys(refs).join(' '));
+    return;
+  }
+  if (values.portrait && (values.slot || values.profile==='shared'))
+    throw Error('Use --portrait for a temporary PC session or pc:appearance for a slot');
+  const sculpt=values.portrait?loadPortrait(values.portrait):undefined;
+  const target=unrealClient(values);
+  if (!target) throw Error('Select a baked --editor or a Development --client');
+  if (!/^\d{1,4}$/.test(radius) || Number(radius)>1000 || !Object.hasOwn(refs,vehicle)) throw Error('Bad radius or vehicle');
+  if (at!==undefined && !/(?:Z|[+-]\d\d:\d\d)$/.test(at)) throw Error('Use ISO time with a zone offset');
+  let trip,save;
+  if (values.exchange!==undefined && values.slot===undefined) throw Error('--exchange requires --slot');
+  if (values.slot!==undefined) {
+    if ([at,values.place,values.lat,values.lon].some(x=>x!==undefined))
+      throw Error('Use a saved position and time or an independent starting location');
+    const [{openPlaySlot},{openTrip}]=await Promise.all([import('./exchange.mjs'),import('./trip.mjs')]);
+    save=await openPlaySlot(values.slot,values.exchange);
+    trip=openTrip(save);
+    if (save.exchangeOnOpen) console.log('교환 폴더 / Exchange',save.exchangeOnOpen);
+  }
+  const spawnAt=trip?.start ?? {...origin(values),utcMs:at===undefined?Date.now():Date.parse(at)};
+  const budget=profile(values.profile);
+  if (values.look!==undefined && (save || !/^\d+$/.test(values.look) || !collection[Number(values.look)]))
+    throw Error('Use a collection number in a temporary session without --slot');
+  console.log('PC 정밀도 / Simulation',budget.name);
+  const args={...spawnAt,weather,city:!values.empty,quality:budget.name};
+  const folder=mkdtempSync(join(tmpdir(),'KO-OP-Drive-')), regions=join(folder,'Regions');
+  let session,client,queue,channel,fault,lastBuild,done=false;
+  function stop() { done=true; }
+  function fail(error) { fault=error;stop(); }
+  process.once('SIGINT',stop);
+  process.once('SIGTERM',stop);
+  try {
+    mkdirSync(regions);
+    queue=withScenery(regionQueue(regions,undefined,Number(radius)),folder,budget);
+    session=await openPhysics(args);
+    if (!values.empty) session.minds=mindChannel(budget,null,values.model);
+    channel=control(session,folder,vehicle);
+    if (budget.level>0 && !values.empty) await channel.layers.prepare();
+    const outfits=session.outfits=dresser(folder,channel.session,budget.name);
+    const month=new Date(spawnAt.utcMs+9*36e5).getUTCMonth()+1;
+    const {label,...outfit}=collection[Number(values.look??(month>=5 && month<=9?2:0))];
+    const rows=save?.rows;
+    outfits.set(args.body?.profile??outfit,sculpt??facialEdits(rows)[rows?.[ACTIVE]??'me']);
+    const frame=session.frame();
+    const centre=frame.tile.join('_');
+    lastBuild=queue.update(frame);
+    lastBuild.catch(fail);
+    console.log('도로 불러오는 중 / Loading streets',centre);
+    while (!queue.ready.has(centre) && !done) await delay(50);
+    if (fault) throw fault;
+    if (done) return;
+    await channel.tick(performance.now());
+    client=launchUnreal(target,folder,radius,budget);
+    client.once('error',fail);
+    client.once('exit',(code,signal)=>{
+      if (!done && (signal || code!==0)) fail(Error('UE exit '+(signal || code)));
+      stop();
+    });
+    console.log(trip?'로컬 기록 이어하기 / Local continuation':'임시 주행 검사 / Local movement lab',vehicle,weather);
+    console.log('G 스카이 슈트 / Sky suit, Space 상승 / Ascend, Ctrl 하강 / Descend');
+    console.log('WASD 이동 / Move, F 승하차 / Enter or exit, Space 점프 또는 제동 / Jump or brake');
+    while (!done) {
+      const start=performance.now();
+      const packet=await channel.tick(start);
+      if (packet) {
+        session.minds?.advance(start);
+        if (trip && channel.connected) {
+          const payment=await trip.update(packet);
+          if (payment) console.log('새 발견 / Discovery',payment);
+        }
+        const building=queue.update(packet);
+        if (building && building!==lastBuild) {
+          lastBuild=building;
+          building.catch(fail);
+        }
+      }
+      await delay(Math.max(1,1000/120-(performance.now()-start)));
+    }
+    if (fault) throw fault;
+    if (trip) await trip.flush();
+    if (save?.finishExchange) console.log('교환 폴더 / Exchange',await save.finishExchange());
+  } finally {
+    process.removeListener('SIGINT',stop);
+    process.removeListener('SIGTERM',stop);
+    if (client?.exitCode===null && client.signalCode===null) client.kill();
+    await channel?.release();
+    await Promise.all([session?.outfits?.close(),session?.minds?.close()]);
+    session?.close();
+    await queue?.stop().catch(()=>{});
+    rmSync(folder,{recursive:true,force:true,maxRetries:3});
+  }
+}
+if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) await drive();

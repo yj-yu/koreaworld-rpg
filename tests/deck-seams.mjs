@@ -76,6 +76,40 @@ for (const [tx,tz] of [[0,0],[-8,11],[19,-1]]) {
   assert.equal(sample(x,z,4),-Infinity);
 }
 
+// A 7 m recovery search near a landing can reach the other carriageway.
+// Keep the physical surface, directionless and ordinary two-way queries.
+for(const o of [0,1]) {
+  const rs=[
+    {pts:[[30,25],[10,25]],w:7,ys:[15,15],o:1},
+    {pts:[[10,33],[30,33]],w:7,ys:[18,18],o}
+  ];
+  const sample=createDeckSampler(new Map([[1,{tx:0,tz:0,lod:'near',rs}]]),()=>1);
+  assert.equal(sample(20,25,Infinity,2.8,-1,0,7),o?15:18);
+  assert.equal(sample(20,25,Infinity,2.8,0,0,7),18);
+  assert.equal(sample(20,33,Infinity,2.8,-1,0,7),18);
+  assert.equal(sample(20,33,18,2.8,1,0,7),18);
+  assert.equal(sample(20,25,Infinity,2.8,-1,0),15);
+}
+
+// Nodeul westbound. The next tile may only have its mid-distance
+// mesh. Follow its grade instead of extending the previous endpoint.
+{
+  load(-4,11);
+  self.onmessage({data:{type:'build',key:'-5,11',lod:'mid',buffer:read('chunks/c_-5_11.bin'),
+    demBuf:read('chunks/height_-3_5.bin')}});
+  assert.equal(msg.type,'built');
+  coll.setRoad('-5,11',msg.road);
+  const empty=createDeckSampler(new Map(),()=>0);
+  const len=Math.hypot(13,8),tx=-13/len,tz=-8/len;
+  for(let i=0;i<=52;i++) {
+    const x=-1982-13*i/52,z=5830-8*i/52,road=coll.roadAt(x,z);
+    assert.ok(road>20 && road<22);
+    for(const sample of [deck,empty])
+      assert.ok(Math.abs(sample(x,z,Infinity,2.8,tx,tz,7,coll)-road)<.06,'Nodeul grade at '+x);
+  }
+  assert.equal(empty(-1993,5823,10,2.8,tx,tz,7,coll),-Infinity);
+}
+
 // Two short Gangbyeonbuk-ro spans carried almost the entire height
 // adjustment. Drive both outer lane centres through each shared vertex.
 for (const [tx,tz] of [[-7,5],[-5,8],[-5,9]]) load(tx,tz);

@@ -1,0 +1,144 @@
+// Replay the worker independently. Check the KTF1 transforms against both
+// its matrices and the reduced terrain after conversion to the native mesh.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync,rmSync,writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { decodeSurfaceTile,sampleTri } from '../../../src/streamer.js';
+import { openLandscape } from './landscape.mjs';
+import { localWorker } from './local-worker.mjs';
+import { manifest,locate,openMap } from './terrain.mjs';
+import { forest,treeAsset } from './trees.mjs';
+import { surfaceAt } from '../surface.mjs';
+import { propIds } from './landmarks.mjs';
+
+const dir=mkdtempSync(join(tmpdir(),'koop-trees-'));
+const fixtures=[];
+assert.ok(propIds.includes(treeAsset));
+assert.equal(forest(10,10,null,null,[]),undefined);
+assert.throws(()=>forest(0,0,null,null,[{trees0Mats:[1]}]),/count/);
+const quad={pos:[0,0,0,10,0,0,0,0,10],idx:[0,1,2]};
+const single={trees0Mats:[3,0,0,0,0,3,0,0,0,0,3,0,4,0,4,1]};
+assert.equal(forest(0,0,quad,null,[single]).length,36);
+assert.equal(forest(0,0,quad,{...quad,pos:[0,1,0,10,1,0,0,1,10]},[single]),undefined);
+assert.throws(()=>forest(1,0,quad,null,[single]),/transform/);
+
+function groundAt(bytes) {
+  assert.equal(bytes.readUInt32LE(16),0);
+  const nv=bytes.readUInt32LE(28),ni=bytes.readUInt32LE(32);
+  assert.equal(bytes.readUInt32LE(36),14);
+  const pos=new Float64Array(3*nv),idx=new Uint32Array(ni);
+  for (let i=0;i<nv;i++) {
+    const j=40+56*i;
+    pos.set([bytes.readFloatLE(j+4)/100,bytes.readFloatLE(j+8)/100,-bytes.readFloatLE(j)/100],i*3);
+  }
+  for(let i=0;i<ni;i++) idx[i]=bytes.readUInt32LE(40+56*nv+4*i);
+  return surfaceAt({pos,idx});
+}
+
+const places=[[0,1],[-1,0],[-4,3],[5,-8],[-2,-4],[2,2],[-10,4],[14,1],[12,14],[23,24],[-11,-4],[-11,3]];
+if (process.argv.includes('--country')) for (const point of [[35.1578,129.0598],[33.5134,126.5214],
+  [37.75,128.88],[35.85,128.55],[34.8,126.39],[36.62,127.48],[39.0047,125.7361]])
+  places.push(locate(...point).tile);
+let total=0,before=0,after=0,floating=0;
+// The source worker has a process-wide reply target. Complete the
+// independent source pass before opening the district renderer.
+async function checkBank(map,send,lod) {
+  const tile=decodeSurfaceTile(map.ground(-4,3));
+  const row=await send({type:'build',id:1,lod,...await map.cell(-8,6,lod)},'built');
+  const before=Object.fromEntries(['trees0Mats','trees1Mats'].map(key=>[key,row[key]?.slice()]));
+  map.clearTrees(row);
+  let removed=0,lowered=0;
+  for(const [key,m] of Object.entries(before)) {
+    if (!m?.length) continue;
+    let next=0;
+    for(let i=0;i<m.length;i+=16) {
+      const x=m[i+12],z=m[i+14];
+      if (x>=-3960 && x<=-3780 && z>=3190 && z<=3450) {
+        const {heights,n,x0,z0,cell,cover}=tile;
+        const y=sampleTri(heights,n,n,x0,z0,cell,x,z,cover);
+        const kind=cover[Math.round((z-z0)/cell)*n+Math.round((x-x0)/cell)];
+        if(y<5.8 || kind===3) {removed++;continue;}
+        if (m[i+13]-y>.1) lowered++;
+        m[i+13]=y;
+      }
+      assert.deepEqual(row[key].subarray(next,next+16),m.subarray(i,i+16));
+      next+=16;
+    }
+    assert.equal(row[key].length,next);
+  }
+  assert.ok(removed && lowered,'exercise the wet edge and the corrected bank');
+  const settled=structuredClone(row);
+  map.clearTrees(row);
+  for(const key of Object.keys(before)) assert.deepEqual(row[key],settled[key]);
+  console.log('Bamseom',lod,{removed,lowered});
+}
+
+async function references() {
+  const map=await openMap();
+  const rows=new Map();
+  try {
+    const send=await localWorker(manifest);
+    for (const lod of ['near','mid']) await checkBank(map,send,lod);
+    for(const [tx,tz] of places) {
+      await map.prepare(tx,tz);
+      const transforms=[];
+      for(let i=tx*2;i<tx*2+2;i++)for(let j=tz*2;j<tz*2+2;j++) {
+        const chunk=await send({type:'build',id:1,lod:'mid',...await map.cell(i,j,'mid')},'built');
+        map.clearTrees(chunk);
+        assert.ok(!chunk.trees1Mats?.length,'review new mid-range species');
+        if(chunk.trees0Mats?.length) transforms.push(chunk.trees0Mats);
+      }
+      rows.set(tx+'_'+tz,transforms);
+    }
+    return rows;
+  } finally {map.restore();}
+}
+const original=await references();
+const source=await openLandscape();
+try {
+  for(const [tx,tz] of places) {
+    const d=await source.render(tx,tz,2);
+    assert.ok(d && !d.treeIssue,d?.treeIssue);
+    const at=groundAt(d.bytes),terrain=await source.map.mesh(tx,tz);
+    const water=terrain.lake?.idx?.length ? surfaceAt(terrain.lake) : null;
+    let n=0;
+    const file=d.trees;
+    for(const m of original.get(tx+'_'+tz)) {
+      for(let k=0;k<(m?.length??0);k+=16) {
+        const x=m[k+12],z=m[k+14];
+        const ground=at(x-1000*tx,z-1000*tz);
+        assert.ok(Number.isFinite(ground));
+        if (water && water(x,z)>ground) continue;
+        const i=16+20*n++;
+        const X=file.readFloatLE(i+4)/100,Z=-file.readFloatLE(i)/100,Y=file.readFloatLE(i+8)/100;
+        assert.ok(Math.abs(X-(x-tx*1000))<.0001 && Math.abs(Z-(z-tz*1000))<.0001);
+        assert.equal(file.readFloatLE(i+12),m[k+5]);
+        assert.ok(Math.abs(file.readFloatLE(i+16)+Math.atan2(m[k+8],m[k])*180/Math.PI)<.00002);
+        before=Math.max(before,Math.abs(m[k+13]-ground));
+        if(Math.abs(m[k+13]-ground)>.12)floating++;
+        after=Math.max(after,Math.abs(at(X,Z)-Y));
+      }
+    }
+    if(!n) {assert.equal(file,undefined);continue;}
+    assert.equal(file.readUInt32LE(12),n);
+    assert.equal(file.readInt32LE(4),tx);assert.equal(file.readInt32LE(8),tz);
+    assert.equal(file.length,16+20*n);
+    fixtures.push(join(dir,tx+'_'+tz+'.ktf'));
+    writeFileSync(fixtures.at(-1),file);
+    total+=n;
+  }
+  console.log('Survey',{tiles:places.length,total,offsetAbove12cm:floating,beforeMetres:before,afterMetres:after});
+  assert.ok(total>0 && Number.isFinite(after) && after<.001);
+  const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/trees.cpp',import.meta.url));
+  const flags=process.argv.includes('--sanitize')?['-O1','-fsanitize=address,undefined',
+    '-fno-sanitize-recover=all','-fno-omit-frame-pointer']:['-O3'];
+  const bin=join(dir,process.platform==='win32'?'trees.exe':'trees');
+  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
+  execFileSync(bin,fixtures,{stdio:'inherit'});
+} finally {
+  source.close();
+  rmSync(dir,{recursive:true,force:true});
+}

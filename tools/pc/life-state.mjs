@@ -2,18 +2,32 @@
 // takes explicit data, never the browser's global storage or the player's login.
 import { SCOPE, STORE, BUDGET, bodyFieldsFit } from '../../public/god/body.js';
 import { SPEND } from '../../public/lib/spend-log.js';
+import { LOTTO } from '../../public/lib/lotto.js';
 
 export const ACTIVE = 'seoulsim.nim.key.life';
 export const RESUME = 'seoulworld-rpg.cont.v1';
 export const QUEST = 'seoulworld.quests.v1';
 export const PHONE = 'seoulworld-rpg.phone.v1';
+export const PASS = 'seoulworld-rpg.kpass.v1', TICKETS = 'seoulworld-rpg.lotto.v1';
 const WORLD = 'seoulworld-rpg';
 const FORMAT = 'koop-life';
-// Keep the exact v1 scope and revision for old checkpoints. The monthly
-// record can also be tucked into an inactive body after a switch.
-const scopes = { 1: Object.entries(SCOPE).filter(([k]) => k !== SPEND.monthKey), 2: Object.entries(SCOPE) };
+// Freeze the old layouts, including their field order, so an update to a
+// web slot cannot silently change a previous checkpoint's revision.
+const layout = Object.entries(SCOPE);
+const monthly = layout.filter(([k]) => k !== PASS && k !== TICKETS);
+const scopes = { 1: monthly.filter(([k]) => k !== SPEND.monthKey), 2: monthly, 3: layout };
+const versionOf = data => Object.hasOwn(data, PASS) || Object.hasOwn(data, TICKETS) ? 3 :
+  Object.hasOwn(data, SPEND.monthKey) ? 2 : 1;
 const KEYS = Object.freeze([STORE, ACTIVE, RESUME, ...Object.keys(SCOPE)].sort());
-const safeID = id => typeof id === 'string' && /^[a-zA-Z0-9_.:-]{1,160}$/.test(id) && !(id in Object.prototype);
+export { KEYS as lifeKeys, parse as parseGameRecord };
+// A Korean street cast includes its atlas district verbatim, including
+// spaces in 부산진구 서면 and the comma in 제주시 조천,함덕. This is a map
+// key, never a filename. Keep unrelated slots on the original alphabet.
+export function safeID(id) {
+  if (typeof id !== 'string' || id.length > 160 || id in Object.prototype) return false;
+  if (id.startsWith('kr:')) return /^kr:[가-힣]{1,12}:[가-힣0-9A-Za-z]+(?:[ ,][가-힣0-9A-Za-z]+)*:(?:local:)?[a-f0-9]{32}$/u.test(id);
+  return /^[a-zA-Z0-9_.:-]+$/.test(id) || /^sim:r-?\d{1,6},-?\d{1,6}:\d{1,10}$/.test(id);
+}
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 function check(ok, reason) {
@@ -40,11 +54,51 @@ function owned(o, fields) {
   return Object.fromEntries(fields.filter(k => Object.hasOwn(o, k)).map(k => [k, o[k]]));
 }
 
+const count = n => Number.isSafeInteger(n) && n >= 0;
+const month = s => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+const shape = (o, keys) => object(o) && Object.keys(o).every(k => keys.includes(k));
+
+function spending(v) {
+  if (!shape(v, ['m', 'n', 'by', 'prev']) || !month(v.m) || !count(v.n) || !object(v.by)) return false;
+  if (!Object.entries(v.by).every(([icon, amount]) => icon.length <= 4 && count(amount))) return false;
+  if (!count(Object.values(v.by).reduce((a,b) => a+b, 0))) return false;
+  const p = v.prev;
+  return p === undefined || (shape(p, ['m', 'won', 'n']) && month(p.m) && count(p.won) && count(p.n));
+}
+
+function tickets(rows) {
+  if (!Array.isArray(rows) || rows.length > 10000) return false;
+  const byDraw = new Map();
+  for (const t of rows) {
+    if (!shape(t, ['d', 'n']) || !count(t.d) || !count(t.n) || !t.n) return false;
+    const n = (byDraw.get(t.d) ?? 0) + t.n;
+    if (n * LOTTO.price > LOTTO.limit) return false;
+    byDraw.set(t.d, n);
+  }
+  return true;
+}
+
 function validateOwned(data) {
   check(bodyFieldsFit(data), 'unsupported body fields');
   if (data[QUEST] && Object.hasOwn(data[QUEST], 'won')) {
     const won = data[QUEST].won;
     check(Number.isSafeInteger(won) && won >= 0, 'invalid balance');
+  }
+  if (Object.hasOwn(data, SPEND.monthKey))
+    check(spending(data[SPEND.monthKey]), 'invalid monthly spending');
+  if (Object.hasOwn(data, PASS)) {
+    const v = data[PASS];
+    check(shape(v, ['m', 'won', 'metro', 'seoul', 'trips']) && month(v.m) &&
+      count(v.won) && typeof v.metro === 'boolean' && (v.seoul === undefined || typeof v.seoul === 'boolean') &&
+      Array.isArray(v.trips) && v.trips.length <= 200 && v.trips.every(r =>
+        Array.isArray(r) && r.length === 2 && count(r[0]) && (r[1] === 0 || r[1] === 1)), 'invalid transit history');
+    // kpassAdd keeps only the first 200 fares and continues adding to won.
+    const recorded = v.trips.reduce((sum, [fare]) => sum + fare, 0);
+    check(v.trips.length === 200 ? v.won >= recorded : v.won === recorded, 'invalid transit total');
+  }
+  if (Object.hasOwn(data, TICKETS)) {
+    // The original shop loops over n when collecting a due ticket.
+    check(tickets(data[TICKETS]), 'invalid ticket history');
   }
 }
 
@@ -57,7 +111,7 @@ export function sampleStorage(storage) {
 function select(input) {
   check(object(input) && Object.keys(input).every(k => KEYS.includes(k)), 'unrecognized storage key');
   const rows = {}, state = {};
-  let size = 0, version = Object.hasOwn(input, SPEND.monthKey) ? 2 : 1;
+  let size = 0, version = versionOf(input);
   for (const k of KEYS) {
     if (!Object.hasOwn(input, k)) continue;
     const raw = input[k];
@@ -82,7 +136,7 @@ function select(input) {
     if (who === id) check(slot.d === null, 'duplicate active slot data');
     else {
       validateOwned(slot.d);
-      if (Object.hasOwn(slot.d, SPEND.monthKey)) version = 2;
+      version = Math.max(version, versionOf(slot.d));
     }
   }
   if (rows[RESUME] !== undefined) {
@@ -108,7 +162,7 @@ export async function captureLife(records) {
 }
 
 export async function validateLife(file) {
-  check(object(file) && file.format === FORMAT && (file.version === 1 || file.version === 2) && file.world === WORLD &&
+  check(object(file) && file.format === FORMAT && [1,2,3].includes(file.version) && file.world === WORLD &&
     Object.keys(file).length === 5, 'unsupported format or world');
   const copy = await captureLife(file.rows);
   check(file.version === copy.version && file.revision === copy.revision && Object.keys(file.rows).length === Object.keys(copy.rows).length &&

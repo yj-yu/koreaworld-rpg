@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { MeshStandardMaterial, ShaderChunk, ShaderLib, Texture } from 'three';
 import { prepareLandmarkMaterial, tracePass } from '../src/surface-highlights.js';
 import { applyShopRooms } from '../scripts/patches/shop-rooms.mjs';
-import { applyStreetFacades } from '../scripts/patches/street-facades.mjs';
+import { applyStreetFacades, localReflection } from '../scripts/patches/street-facades.mjs';
 
 const read = path => readFileSync(new URL('../public/' + path, import.meta.url));
 const state = JSON.parse(read('data/streamer-shaders.json'));
@@ -101,6 +101,60 @@ assert.ok(colour.indexOf('/* sillEdge */')>colour.indexOf('/* /masonry */'));
 assert.ok(colour.includes('wTrim=max(wTrim,cap*clear)'));
 assert.ok(wall[2][1].includes('sillProfile.x'));
 assert.ok(px[1][1].includes('paneTilt=bow') && px[2][1].includes('vPxW,paneN,'));
+// The live reflection may end with horizontal reach only. A cut by height
+// above the centre, or at the upper and lower edge of the strip, leaves a
+// band of reflecting storeys that follows the player up and down a tower.
+{
+  assert.ok(localReflection.includes('float reach=dot(offset.xz,offset.xz);'));
+  assert.doesNotMatch(localReflection,/length\(offset\)/);
+  assert.equal(localReflection.match(/return fallback;/g).length,3,'no capture, out of reach, or faded out');
+  const lines=localReflection.split('\n').filter(l => /steep/.test(l)).join('\n')
+    .replace(/float /g,'let ').replace(/coord\.y/g,'y').replace(/\b(max|min|abs|sign)\(/g,'Math.$1(');
+  assert.equal(lines.split('\n').length,2);
+  const row=new Function('y',lines+'\nreturn y;');
+  let last=-1;
+  for (let i=-4000;i<=4000;i++) {
+    // The tangent of the elevation, far past the 45 degrees captured.
+    const y=row(i/100);
+    assert.ok(Math.abs(y)<1 && y>last,'every ray keeps its own row inside the strip');
+    if (Math.abs(i)<=50) assert.equal(y,i/100,'unchanged up to 27 degrees');
+    last=y;
+  }
+}
+
+// How far the live reflection reaches depends on where the mirrored ray
+// leads. One fade for every pane swept on and off the windows of the street
+// being walked. A distant pane that faces the centre would show whatever
+// stands by the centre many times too large, so only that one fades early.
+{
+  const pick=name => localReflection.split('\n').find(l => l.includes('float '+name+'='));
+  const body=['span','away','weight','back','wall'].map(pick).join('\n').replace(/float /g,'let ');
+  assert.equal(body.split('\n').length,5);
+  const S=(a,b,x) => { const t=Math.min(1,Math.max(0,(x-a)/(b-a))); return t*t*(3-2*t); };
+  const run=new Function('smoothstep','mix','min','max','sqrt','pane','reach','a','b',
+    body+'\nreturn {weight,wall,root:b*b+a*(wall-reach)};');
+  // d: metres from the centre. turn: 0 leads straight away from it, 180 back through it.
+  const pane=(d,turn) => run(S,(x,y,t) => x+(y-x)*t,Math.min,Math.max,Math.sqrt,1,d*d,1,d*Math.cos(turn*Math.PI/180));
+  for (let turn=0;turn<=180;turn+=5) {
+    let last=1;
+    for (let d=1;d<=160;d++) {
+      const {weight,wall,root}=pane(d,turn);
+      assert.ok(root>0,'every pane has a point on the cylinder');
+      assert.ok(weight<=last+1e-9,'never brighter farther away');
+      if (d<=16) assert.equal(weight,1,'full within 16 m');
+      if (d<=36) assert.ok(Math.abs(wall-1444)<.01,'the 38 m cylinder up to 36 m');
+      if (d>=150) assert.equal(weight,0,'150 m is the end');
+      last=weight;
+    }
+  }
+  assert.ok(pane(30,0).weight===1 && pane(60,20).weight===1,'a glancing facade keeps its reflection along the street');
+  assert.ok(pane(100,20).weight>.5);
+  assert.ok(pane(30,180).weight>.7 && pane(45,180).weight>.3,'a facing pane fades more slowly than before');
+  assert.equal(pane(70,180).weight,0,'a distant pane that faces the centre keeps the fallback');
+  assert.equal(pane(70,95).weight,0,'so does one whose ray turns back at all');
+  assert.equal(pane(80,0).wall,9*6400,'cut at three times the distance of the pane');
+  assert.equal(pane(80,180).wall,1444,'a ray back through the centre leaves by the far wall');
+}
 
 // The four directions share one image. Check that the projected road gap
 // remains open and each strip has both buildings and sky after compression.

@@ -1,0 +1,192 @@
+# 게임 원본과 PC 확장 / Game source and PC layers
+
+[한국어](#한국어) | [English](#english) | [실행 예 / Commands](#commands)
+
+## 한국어
+
+목표는 하나의 한국 시뮬레이션을 여러 화면에서 이어 하는 것이다. 웹은 지금처럼 설치 없이 탐사한다. 고사양 PC에는 같은 게임의 상태를 읽는 언리얼 시점과 별도로 확장할 수 있는 모델, 조명, 애니메이션, 추론을 제공한다. 게임의 범위에는 일상, 가족과 이웃, 생계, 정치와 경제, 교통, 건물 안팎, 여행, 신의 권능과 비행이 모두 들어간다. 번동은 하천과 이동을 반복해서 확인하는 기준 지점이다.
+
+### 작업할 때 먼저 고를 경로
+
+| 바꿀 내용 | 고칠 원본 | 이번 변경으로 확인할 일 |
+|---|---|---|
+| 결제, 임금, 보상, 직업, 일과, 활동과 저장 | 기존 `src`, `public`, 데이터 정의 | 정해진 입력으로 재생한다. 결제 전후, 재접속, 시민 교체, 충돌한 저장을 두 경로에서 비교한다. |
+| 키보드, 마우스, 패드, 휴대전화와 메뉴 | 공유 명령과 각 화면의 입력 처리 | 같은 동작을 한 번만 실행한다. 포커스를 잃거나 실내에서 빠져나올 때 누른 키를 해제한다. |
+| 건물, 의상, 차량과 배경 | 웹의 논리 ID와 기본 모델 | 원점, 미터 단위, 경계, 관절과 접점을 먼저 맞춘다. 선택 상세 모델이 잘못되거나 빠져도 기본 모델로 돌아간다. |
+| 가까운 시민과 차량의 세밀한 반응 | 원본 관리자와 `tools/pc/world/detail.mjs` | PC만 보행자 예측과 표본을 늘린다. 길, 신호, 실제 제동, 고용과 급여 판정은 원본에서 처리한다. |
+| 피부, 머리카락, 조명, 고해상도 재질 | `tools/pc/world`와 `apps/unreal` | 웹에는 기본 외형만 필요하다. 가까운 거리의 PC 모델은 인물의 키, 손발 위치, 의상 색과 소유자를 유지한다. |
+
+**첫 실행은 같은 체크아웃에서 한다.** `pc:dev -- --web`은 로컬에 원본을 띄운다. `pc:dev`는 같은 원본의 게임 세션에 두 번째 언리얼 시점을 붙인다. 이때 기존 브라우저에서 지역과 인물을 선택하고 실내 활동과 메뉴를 사용한다. `--direct`는 브라우저 없이 걷기, 운전, 비행, 교통과 발견을 실험한다. 모든 화면이 언리얼로 옮겨진 상태는 아니다. [전국판과 저장 안내](PC-WORLD.md#development), [UE 준비](../apps/unreal/README.md#korea), [에셋 규칙](CLIENTS.md#한국어)을 따른다.
+
+### 웹을 한 번 고치면
+
+1. `npm run pc:coverage`로 `src`와 `public` 아래 JS, MJS 원본의 파일별 지문을 만든다. `out/pc-coverage/modules.json`에서 직접 가져오는 도구, 이동과 인물 등 PC 진입점에서 닿는 모듈, 동적으로 정하는 경로를 찾는다. 공통 필수 모듈이 빠지면 명령이 실패한다.
+2. `npm run pc:source:check`는 현재 작업 파일에서 실제 플레이를 실행하고 `out/pc-coverage/played.json`을 쓴다. 응답을 받은 모듈과 정적 의존 경로는 다른 지표다. 해당 기능을 끝까지 수행했는지는 영역별 재생 시험으로 판단한다. 새 동적 기능은 실제로 여는 동작을 검사에 추가한다.
+3. 소스 플레이에는 보관용 ZIP이 필요 없다. 릴리스 후보에서는 `pc:sync`를 실행해 바뀐 원본을 반영하고 `--check`로 확인한다. 다른 기기에서는 같은 커밋과 잠금 파일을 사용한다. 서비스의 저장 기록이나 로그인은 가져오지 않는다. 서버에서 실시간으로 상태를 합치는 기능은 별도 과제다.
+4. 같은 시점의 웹 기준 빌드와 비교해 시작 JS, 지연 모듈, GPU 메모리, 비행 중 타일 업로드, 낮은 사양의 입력 결과를 확인한다. 웹에 PC 팩이나 개발 경로가 보이면 릴리스를 보류하고 의존 관계를 바로잡는다. 기존 CI와 화면 승인 절차를 별도로 지킨다.
+
+### 인물과 저장 항목
+
+`npm run pc:coverage -- --check-storage`는 원본 JS, 시작 화면의 스크립트와 저장 이름을 지정하는 공통 데이터 파일을 읽는다. `out/pc-coverage/modules.json`의 `storage.rows`는 항목별 출처와 소유자를 표시한다. `review`인 이름이 있으면 검사 명령은 실패한다. 새 이름을 저장 대상으로 자동 등록하지 않는다.
+
+- 시민별 기록은 몸 전환 시 따르는 항목이다. 지갑과 휴대전화처럼 섞인 기록은 필드별로 나눈다. 플레이어 기록은 코디, 업적, 정책, 탐험 등 허용된 값만 옮긴다. 인증 정보와 연결 설정, 연구용 기록은 개인 기기에 둔다.
+- `computed`에는 이름을 확정하지 못한 호출 위치의 파일과 개수가 있다. 지역 상수와 객체, 인물별 저장 목록을 순회하는 코드는 변수의 유효 범위에 맞춰 해석한다. 동적으로 구성되거나 재할당된 이름을 쓰는 파일이 바뀌면 미확인 개수가 같아도 `pc:impact`의 `computedStorage`에 나타난다. 보조 함수 호출부도 함께 확인한다. 정적 목록만으로 호환을 판단할 수 없다.
+- `--trace` 검사에서 `present`는 그 단계가 끝날 때 임시 저장소에 이름이 있던 경우다. `maxUnknown`은 한 번에 보인 미분류 이름 수의 최댓값이다. 임시 페이지 밖으로는 미리 정한 번호와 개수만 전달한다. 실제 값은 읽지 않는다.
+- `pc:impact`는 검사 전후의 새 항목, 삭제, 분류 변경, 출처 소실을 찾는다. 기존 파일과 현재 파일을 번갈아 열고 원래 게임의 표시와 보상, 한 번 더 열었을 때의 결과를 확인한다.
+
+### 변경한 기능을 다시 찾기
+
+수정 전에 `npm run pc:source:check -- --trace`를 실행한다. 실제 게임이 시작되고 외형, 걷기, 운전, 비행, 시민, 실내, 야간, 부산, 제주, 서울과 지하철을 검사한다. 이어서 배차 취소와 완료, 편의점 결제 취소와 두 번 누르기, 휴대전화 지갑 두 번 열기, 장소 목록, 지도, 서울역 검색과 지도 복귀를 확인한다. 마지막에는 서로 다른 시민 두 명에게 연이어 깃들었다가 되돌아온다. 메뉴에서 시간이 멈춘 동안에도 원래 게임에서 착용을 완료한 세대만 사용한다. 앞서 만든 얼굴은 숨기고, 새 모델을 기다리는 동안 공유 모델을 쓴다. 인물별 지갑과 월별 명세도 대조한다. 택시 승하차 좌표를 직접 지정해 보상을 검사한다. 실제 운전 시간과 경로는 별도 검사다. 결제 관련 변경에는 `npm run pc:slot:check -- --motion`도 권한다. `out/pc-coverage/trace.json`에 변경 전 모듈 정보와 실행 단계를 남긴다. 수정 후 새 기록을 만들기 전에 `npm run pc:impact`를 실행한다. 이전 기록을 따로 보관했다면 `-- --from 경로`로 지정한다. JSON 출력은 `-- --json`이다.
+
+`requestedBy`는 그 플레이에서 브라우저가 알려 준 요청자 중 원본에 해당하는 첫 스크립트를 담는다. 실행할 때 파일 이름을 조합하는 교통과 언어 모듈도 불러온 쪽까지 따라갈 수 있다. 경로를 계산한 모듈, 단계별로 실행한 함수, 로드한 파일을 서로 구분한다. 캐시, 워커, 다른 실행 조건에 따라 기록이 비어 있을 수 있다. 이동 관련 변경에는 주행과 차량, 시민 재생도 추천한다.
+
+- `observed`는 해당 파일을 요청해 받은 경우다. `called`는 메인 페이지에서 실제 실행한 개발용 JS 함수의 고유 위치 수다. 파일 전체가 평가된 것만으로는 세지 않는다. `phases`는 함수 실행을 관측한 단계다. 단계가 겹치는 동안 다른 작업도 실행될 수 있다.
+- 실행 기록에는 주소 매개변수, 소스 본문, 함수 이름과 인수, 개인 저장값을 넣지 않는다. 계측은 별도 검사에서만 한다. 계측 시간은 성능 측정에 쓰지 않는다. 워커와 엔진 내부의 함수는 집계 대상 밖이다.
+- 이전과 현재 참조 양쪽을 거슬러 변경, 추가, 삭제된 JS와 MJS의 영향을 찾는다. 기록이 없거나 실행 중 경로를 정하는 모듈은 해당 동작을 별도로 재생한다. 데이터, 모델, HTML과 스타일 변경은 자체 검사와 `pc:sync -- --check`로 확인한다.
+
+### 시민과 차량
+
+`shared`는 기준 실행이다. `mini`, `full`, `ultra`는 시민 활동 한도, 일반 차량 수, 길 찾기 시간과 예측 거리를 단계별로 늘린다. 한도는 실제 인원과 다르다. 길과 일과가 허용해야 사람이 나타난다. 결과에 영향을 주는 변경을 검증할 때는 기본값과 확대된 표본을 구분해 기록한다. 버스와 긴급 차량, 배송 같은 서비스 공급량은 그대로다. 고속 이동이나 복층 도로에서 보행자의 좌표가 갑자기 달라지면 이전 속도를 버린다.
+
+`mind-channel.mjs`는 근처 시민을 가까운 순서로 12명, 32명, 72명까지 표본에 담는다. 기존 `research/seoulsim/society`의 기억, 중요도, 성찰, 요약과 추론 대기열을 별도 스레드에서 실행한다. 여유가 없으면 다음 표본을 기다린다. 게임 틱은 답을 기다리지 않는다. 지나가는 길, 일과, 실제 만남과 날씨가 관찰 대상이다. 개인 대화, 계정, 좌표와 지갑은 모델 입력에서 제외한다. 조종 중인 몸도 관찰 대상에서 뺀다.
+
+- 기존 시민 상황판이 결과를 읽는다. 직접 만난 시민에게 “무슨 생각 해요?”라고 물으면 보호 규칙과 기존 약속, 인사와 이야기 응답을 우선 적용한 뒤 관찰한 상황을 쓸 수 있다. 전화, 초대, 거래와 중요한 결정은 기존 규칙을 따른다.
+- 기본은 로컬 규칙이다. 직접 실행한 로컬 모델이 있다면 `--model MODEL_NAME`을 명시한다. 이 경우에만 `http://127.0.0.1:8000/v1/chat/completions`로 익명화한 짧은 모형 상황을 보낸다. 리다이렉트를 따르지 않는다. 연결 실패나 응답 형식 오류는 규칙으로 대체한다. 외부 서비스 설정이나 토큰은 필요 없다.
+- 기억 표본은 이 세션에서만 유지한다. 장기적인 게임 관계와 약속은 기존 저장을 사용한다. PC에서 늘린 시민과 교통량은 시각과 주변 반응에 차이를 만든다. 같은 시드만으로 모든 프레임이 일치한다고 가정하지 않는다.
+
+### 인물과 고해상도 모델
+
+기본 코디는 `public/avatar`와 원본 옷장 데이터를 사용한다. 상세 레이어는 눈의 위치와 머리 관절을 기준으로 눈꺼풀, 홍채, 얼굴 윤곽, 코와 입, 메이크업 등 32개 값을 적용한다. 지원하는 머리 모델은 `m-suit-head`와 `f-suit-head`다. 다른 머리나 알 수 없는 코디는 기본 표현으로 돌아간다. 웹의 14개 외형 항목과 32개 세부 값은 범위와 단위가 다르다. 기본 코디를 변경할 때 PC의 세부 값을 웹 기본값으로 역산해 덮어쓰지 않는다.
+
+- `pc:appearance`는 각 저장 칸에서 현재 조종하는 사람의 얼굴 값만 읽고 쓴다. 인물 교체, 외부 변경, 미래 형식이 감지되면 쓰기 전에 멈춘다. 다른 인물의 값은 유지한다. 설정 파일은 얼굴 값만 담는다. 닉네임, 외형 원본, 게임 저장은 넣지 않는다.
+- `pc:fit`은 같은 원본에서 GLB를 내보낸다. `--look`은 코디 번호다. 웹의 골격과 피부색, 액세서리 정보를 읽고 가까이서 보이는 표면과 모발을 생성한다. 게임 중 `KWO1`은 몸의 자세와 머리 부착물을 나눠 보낸다. 머리 형상을 48회 반복 전송하지 않는다.
+- `pc:fit -- --animate`는 시선, 눈꺼풀, 볼, 입과 눈썹이 움직이는 GLB를 내보낸다. `KWE1`은 같은 변형의 변화량을 추가로 전달한다. 지원하지 않는 얼굴에는 원본 자세를 적용한다. 과거의 얼굴 파일은 명시된 조절값만 읽고 새 조절값은 중립을 유지한다.
+- `mini`부터 지원하는 얼굴에는 선택 파일 `Palette.kwp`가 있다. `KWP1`은 같은 옷의 정점 순서대로 sRGB 세 채널과 재질 번호를 한 번 보낸다. 피부, 입술, 눈, 물기, 머리카락, 눈썹, 금속과 옷감을 구분한다. 기본 자세에 고정한 미세 무늬는 멀어지면 사라진다. 저장 파일과 프레임마다 보내는 항목은 늘지 않는다.
+- 파일 누락, 세션 또는 코디 세대 불일치, 한 삼각형에 섞인 재질 번호, 구형 재질이면 원래 `KWO1` 색을 사용한다. `npm run test:pc-outfit -- --all --sanitize`로 옷장과 잘못된 파일을 검사한다. 실제 기기에서는 편집기 재빌드와 베이크 후 표정, 옷의 움직임, 먼 거리에서의 깜박임을 확인한다.
+- `KWF4`는 카메라, 물체와 인물, 조명, 코디 세대와 걸음 진행도를 담는다. `KWI2`는 입력이고 `KWR1`은 지형과 실내 형상이다. 이 파일들은 개발용 임시 데이터다. 잘못된 크기, 범위와 세션을 거부한다. 출시 빌드에서 개발용 연결을 열지 않는다.
+
+### 화면 확장을 추가할 때
+
+머리 모양이 바뀌면 원래 머리카락의 깊이로 이마 경계를 다시 맞춘다. `test:pc-closure`는 양쪽 시선과 눈 크기, 각도를 바꾸고 5개 시점에서 변형된 눈꺼풀과 안구의 앞뒤를 0.25 mm 간격으로 비교한다. 전체와 최고 단계에서 감는 동안 보이는 면적이 줄고 완전히 감으면 가려지는지 확인한다. 실제 엔진에서 그림자와 반사도 확인한다.
+
+1. 먼저 웹에서 쓰는 입력과 판정 함수를 찾는다. 같은 JS를 가져오고, 재질이나 관절에 필요한 최소한의 값만 로컬 링크에 보낸다. 그래픽 변환 실패는 저장, 결제와 근무 시각을 바꾸지 않는다.
+2. 구형 연결로 먼저 시작한다. 현재 세션의 `KXA1` 응답이 명시한 기능만 `KXL1`에 붙인다. 첫 항목은 항상 원본 `KWF4`다. 모르는 블록은 건너뛰고 길이가 잘못되거나 중복된 블록은 거절한다. 추가 정보가 없으면 원래 프레임만 보낸다. 웹 배포와 계정 저장에는 이 파일이 없다.
+3. 시민은 원래 9종 모델의 관절과 자세를 사용한다. `GAI1`은 발의 진행도와 자세 전환만 추가한다. 가까운 인원은 `r.KOOP.CrowdRigCount`로 조절한다. 전용 모델이 있으면 우선하며 관절 자료가 손상됐더라도 창 조명과 기본 자세는 유지한다.
+   - `public/npc/npc-geo.js`가 원본 모델에 붙이는 눈과 입, 안경, 마스크를 PC에서도 생성한다. `Faces.kgf`는 세션마다 한 번 만들고 `FAC1`은 같은 순서의 `GAI1`에 자세, 표정, 시선과 의상 색만 붙인다. 실제 거주자의 이름과 저장 ID는 넣지 않는다. 세션이나 순서가 다르면 적용하지 않는다. 호환되지 않는 모델은 기존 보행을 유지한다.
+   - `face-fit.mjs`는 얼굴 삼각형과 소품이 겹친 영역 전체에서 깊이 차이를 검사한다. 소품을 바꿀 때 표정, 눈 감기, 안경과 마스크를 시험하고 원본 피부를 보존한다. `--webgl`은 같은 눈 깜빡임 시점에서 원본 셰이더와 C++ 출력을 비교하고 드라이버의 회전 오차를 별도로 기록한다. 이 검사는 언리얼 실행 성능을 보장하지 않는다.
+   - 근접 모델은 `full` 1명, `ultra` 3명이 기본이다. 원본 시민의 외모와 실제 계절 소품을 옷장에 전달하고 한 번에 한 명만 조립한다. 주인공이 바뀌거나 옷을 갈아입으면 그 작업을 우선한다. 웹, `shared`, `mini`, 구형 클라이언트는 이 작업을 하지 않는다.
+   - `NAR1`은 `GAI1`과 `FAC1`을 수신할 수 있는 클라이언트가 추가로 요청할 때만 보낸다. 시민 이름과 계정은 전송하지 않는다. 임시 인물 번호와 배열 위치, 슬롯, 옷 세대를 모두 점검하고 읽기가 끝날 때까지 기존 보행자를 표시한다. 앉기와 손에 든 소품 등 지원하지 않는 조합은 기존 모델로 남겨 둔다. 이동, 옷 변경, 준비 중 지역 전환은 `npm run test:pc-nearby -- --game --sanitize`로 검사한다.
+4. 창 위치는 원래 청크의 가로 칸과 층을 보존한다. `WIN1`은 게임이 창 재질에 보낸 네 값(주거 기본값과 편차, 업무 및 상업 점등률)을 그대로 읽는다. 렌더러 없이 재생할 때는 원래 지역 판정과 시도별 공실률, 공휴일과 현지 일출, 일몰을 점등 함수에 넣는다. 추정치이며 실제 점유 기록은 없다. 새로 변환한 창 재질이 없으면 기존 재질로 돌아간다.
+5. `ATM1`은 원본 날씨의 강수 밀도와 밝기, 바람, 남은 물기, 내리는 눈과 서리, 번개, 먼지와 황사 여부만 보낸다. 비와 눈의 위치는 GPU에서 계산한다. 카메라가 이동해도 가까운 입자와 먼 입자는 전국 좌표에 남는다. 실제 기상 관측이나 물리 계산을 추가하지 않는다. `r.KOOP.Precipitation`은 0으로 끌 수 있다. mini 6,144개, full 16,384개, ultra 49,152개가 입자 후보이며 실제 양은 원본이 정한다. 날씨만으로는 비가 오는 실외와 지붕 아래를 구별할 수 없다. 실내 전환이 없는 처마와 터널은 별도 가림 검사가 필요하다.
+6. 중거리 숲은 원본 청크에 남은 나무만 사용한다. 밤섬의 낮은 둔치와 북부 도로 보정은 거리별로 같은 규칙을 적용한다. 지형을 단순화하면 뿌리가 뜰 수 있어, 수평 위치와 회전, 크기를 유지하고 실제 표시할 삼각형에서 높이를 다시 구한다. 물에 잠긴 뿌리는 제외한다. `KTF1`은 타일 안에서 이 배치만 전달한다. `models/tree-pine` 교체 모델도 같은 위치를 쓴다. 나무 파일이 없거나 잘못되어도 지형과 건물은 계속 보인다. 중거리 수종은 원본 표현을 따르며 실제 수목 조사는 아니다.
+7. 개발 연결이 `MOV1`을 요청하면 노선, 운행 시각과 정차는 계속 원본이 정한다. 전차, 무궤도전차, 열차, 자전거, 건널목과 정류장의 허용된 모델에서만 현재 차량과 부품 위치를 읽는다. 웹의 통합 열차 모델에서는 `aPart`와 `iKind`로 실제 보이는 객차를 고른다. 정적인 가선은 지지대와 함께 200 m 단위로 묶고 문, 타이어와 집전기는 따로 움직인다.
+   - 기본 모델에는 차량과 부품의 위치, 크기, 색, 법선과 UV가 있다. `MPT1`으로 부품별 도색 ID와 원본이 계산한 실내 조명의 선형 RGB 값을 보낸다. 차량이 바뀌면 이전 요청을 버리고 같은 부품의 새 형상이 준비되는 동안 직전 형상을 같은 자세로 옮긴다. 차량 모양이 바뀔 때만 세션 전용 모델을 다시 쓴다. 실내에 들어가거나 연결이 끝나면 장면에서 제거한다.
+   - `pc:atlas`는 격리된 Chromium에서 원본 제작 함수로 노선판과 실내 조명을 그린다. 빌드 때만 캔버스의 세로축을 뒤집어 메시의 UV와 맞춘다. 원본과 동일한 색이 필요하면 Chromium을 설치하거나 `CHROME_PATH`를 설정한 뒤 다시 빌드한다. 도색 파일이나 해당 기능이 없는 경우에는 정점 색으로 표시한다. `npm run test:pc-transport -- --paint --sanitize`로 원본 화소, 비상 동작, 움직임과 전송을 확인한다.
+   - `npm run pc:art -- --list`에서 `transport/`로 시작하는 ID를 찾는다. 예를 들어 `npm run pc:art -- transport/rail-express-cab`으로 원래 차체를 얻는다. 기존 차량처럼 GLB 또는 에디터 에셋을 등록한다. 원본 지문, 축과 크기를 검증한다. 새 차체가 등록되지 않았거나 현재 웹 원본과 맞지 않으면 같은 위치에 현재 원본을 계속 쓴다. PC 측 교체는 운행, 요금, 탑승 여부나 충돌 판정을 바꾸지 않는다.
+   - 교체 차량의 발광 부품에는 원본 노선의 조명과 작가가 만든 선형 발광색을 곱한다. 상시 전원 부품은 계속 켜 둔다. 도색 정보가 없으면 기존 낮과 밤 설정을 쓴다. 지역 열차 기본형은 원래 창문 마스크와 밝기를 쓴다. 같은 교체 모델에 동시에 다른 조명이 필요하면 두 번째 노선은 자신의 실시간 원본으로 그린다.
+8. 원본과의 수치 비교, 이전 버전 연결, 누락과 손상 검사를 추가한다. 메시와 재질을 구울 때 필요한 원본을 캐시 의존성에 포함한다. 아래 검사는 개발용이다. 출시판은 실제 기기에서 다시 측정한다.
+
+### 다음 검증판의 합격 조건
+
+| 단계 | 직접 확인할 플레이 | 다음 단계로 가는 조건 |
+|---|---|---|
+| 원본과 변환 | 서로 다른 지역에서 같은 몸으로 왕복 | 저장 충돌 보존, 중복 보상 0건, 모델 미설치와 일부 교체에서도 플레이 |
+| 실제 UE 기기 | 맥 미니와 우분투에서 시내, 실내, 야간, 비행, 가까운 얼굴 | 대상별 빌드와 패키지 실행, 드로우콜과 프레임 시간, 메모리와 스트리밍 지연 기록 |
+| PC 고급 표현 | 얼굴 리그와 표정, 시선, 머리와 의상, 차량 탑승과 날씨 | 권리 확인된 원본과 상세 팩, 관절과 실루엣 검사, 게임 상태 변경 없이 교체 |
+| 독립 UI와 생활 | 식사, 주문, 대화, 일과, 정책, 시민 전환을 패드와 키보드로 수행 | 웹과 같은 명령과 결과, 실제 한영 화면 검토, 메뉴마다 취소와 재시작 확인 |
+| Steam 후보 | 새 설치, 업데이트, 오프라인, 충돌 복구 | 플랫폼 계정과 AppID, 배포 권리, 서명, 저장 마이그레이션, 성능 예산과 실제 플레이 검수 |
+
+## English
+
+The goal is one simulation of Korea. The browser remains a lightweight exploration client. An Unreal view, higher fidelity assets, local population detail and optional inference can evolve independently. Travel, work, relationships, government, the economy, interiors, traffic, divine powers and flight all belong to the same game. Beon is a repeatable river and movement fixture.
+
+### Workflow
+
+1. Start with the original rule or data. Implement an action once. Reuse an existing input and outcome across clients. Keep save identity, purchases, payments, appointments and ownership with the original authority. Test the same event twice, restart, switch bodies, and check any outstanding receipts.
+2. For development, `pc:dev -- --web` serves the actual working tree. `pc:dev` connects an Unreal viewport to that same game. Use the original menus for selection, shops and indoor activities. `--direct` exercises walking, vehicles, flight, discovery and city simulation without a browser. Native UI coverage is partial. See [local play and slots](PC-WORLD.md#development), [UE setup](../apps/unreal/README.md#korea) and [client contracts](CLIENTS.md#english).
+3. `pc:coverage` scans JS and MJS files under `src` and `public`. In `out/pc-coverage/modules.json` inspect per-file digests, direct imports, reachable paths and computed imports. A missing mandatory import fails the command. `pc:source:check` creates `played.json` from actual module responses. Neither count represents end-to-end gameplay coverage. Exercise new dynamic paths explicitly.
+4. The development loop reads live sources. For a release run `pc:sync` and then `pc:sync -- --check`. Keep the commit and lockfile aligned across machines. Review boot, delayed transfers, upload spikes, GPU memory and input against a same-commit web baseline. Keep native-only content and inference outside production web imports. CI and visual approval still apply.
+5. Keep the primary asset ID, origin, scale, collision boundaries and attachments stable. Add higher tiers independently. Test missing, partial and full packs. Client options are local. Slot exchange transfers game data between local clients. This path has no shared online authority and does not import accounts.
+
+### Retesting a change
+
+Run `npm run pc:coverage -- --check-storage` after persistence changes. The report at `out/pc-coverage/modules.json` contains `storage.rows` with owners and references in JS, inline scripts and selected shared game data. The command fails for unclassified names. New keys never become portable automatically. Citizen records follow their body. Mixed phone and wallet fields have separate owners. Player records such as outfit slots, policy decisions and discoveries carry only supported values. Credentials, private research logs and device configuration stay on the device.
+
+Review `computed` call counts separately. The scan follows lexical bindings, object literals and loops over the body schema. Check helper calls and reassigned variables explicitly. `pc:impact` includes touched files with unresolved names in `computedStorage` even when their counts stay equal. In a disposable trace, `present` records key presence at each sampling point. Only reviewed numeric indices and a count leave the page. `maxUnknown` is the maximum number of unclassified keys at a single sample. This sampling does not read their values. Compare reports with `pc:impact` to see new and removed names, owner changes and lost references. Open the handoff twice using the original game and check rewards and displays each time.
+
+Before editing, run `npm run pc:source:check -- --trace`. It starts the actual local game and checks the outfit, walking, driving, flight, residents, rooms, night, Busan, Jeju, Seoul and the metro. It then cancels and completes taxi work, cancels and double-confirms a purchase, opens the wallet twice and searches for Seoul Station from the map. The final step visits two residents, returns to the first and then restores the original player. Check each wallet and monthly statement. A paused wardrobe menu must also switch to the shared model during an outfit change and accept only the latest completed look. Pickup and dropoff use supplied coordinates to test game rewards. Actual route choice and drive time need separate checks. For changes affecting the wallet, also run `npm run pc:slot:check -- --motion`. The baseline lives in `out/pc-coverage/trace.json`. Run `npm run pc:impact` after editing and before replacing the baseline. Use `-- --from PATH` for a saved report or `-- --json` for machine-readable output.
+
+`requestedBy` records the first known game script in a loader stack when Chromium supplies it. This lets the comparison follow computed names such as traffic extensions and locale packs. A loader, a function seen during a phase and a file response are distinct observations. Workers, cached requests and unplayed branches can leave gaps. Mobility changes also suggest motion, vehicle and street playbacks.
+
+- `observed` identifies received scripts. `called` counts distinct executed function spans in the main page's transformed development scripts. Top-level script evaluation alone is excluded. `phases` lists intervals with activity. Background tasks can overlap an interval.
+- Reports omit URL parameters, source text, function names and arguments and personal saves. Profiling is opt-in and unsuitable for timing. Worker and engine functions are outside this count.
+- Walk both previous and current imports backwards from changed, added and deleted JS or MJS files. Replay any unsampled or computed paths directly. Check data, models, HTML and styles separately, including `pc:sync -- --check`.
+
+### Residents, faces and transport
+
+- `shared` runs the original settings. `mini`, `full` and `ultra` extend the active population, ordinary traffic, path planning and driver look-ahead. Service vehicle capacity stays with the original managers. A larger population can change nearby reactions. Do not assume identical frames. Record the budget used in comparisons.
+- A worker selects up to 12, 32 or 72 nearby people. It uses memory, reflection, summarisation and pooled work from `research/seoulsim/society`. Samples include activities, conditions and observed meetings. The player's current body is excluded. The original city board can display these thoughts. During a face-to-face exchange “What is on your mind?” can recall a witnessed event after other dialogue rules have run. Existing promises and long-term relationships use normal game storage. The worker’s memories expire at shutdown.
+- No model is required. Only use `--model MODEL_NAME` with a local OpenAI-compatible server you started at `http://127.0.0.1:8000/v1/chat/completions`. Model input excludes names, IDs, coordinates, wallet and conversations. Redirects are disabled. Invalid or missing responses fall back to rules. The model never writes a transaction, relationship or save.
+- `public/avatar` owns the base wardrobe, its skeleton and appearance fields. The PC portrait layer fits 32 more controls to the eye line and head bone of `m-suit-head` and `f-suit-head`. Other heads keep the original appearance. `pc:appearance` changes only the active body's PC face. Foreign revisions and unsupported files stop the write. Portable presets contain only sculpt values. `pc:fit` produces a GLB for inspection from a numbered outfit.
+- `pc:fit -- --animate` exports a GLB with eye movement, blinks, cheeks, lips and brow motion. `KWE1` transmits the sparse changes for that same rig. Unsupported heads retain their original pose. Old presets leave new controls neutral.
+- Supported heads from `mini` upwards can supply `Palette.kwp`. The optional `KWP1` file carries three sRGB channels and a surface ID per vertex in outfit order. Skin, lips, eyes, wet margins, hair, brows, metal and fabric have distinct responses. Fine patterns follow the rest pose and fade with distance. There is no extra save or per-frame payload.
+- Fall back to the original `KWO1` colour for absent data, mismatched sessions or outfit revisions, mixed surface IDs on a triangle or older materials. Run `npm run test:pc-outfit -- --all --sanitize` for wardrobe and corrupt file tests. Rebuild and bake in the editor before inspecting facial motion, moving garments and distant shimmer on the device.
+- `KWF4` carries rendering state, the outfit generation and stride. `KWO1` keeps rigid head attachments separate from 48 sampled body poses. `KWI2` carries input. `KWR1` carries terrain and rooms. Check sizes, ranges and session IDs. No development file link runs in Shipping.
+
+### Adding a rendering feature
+
+Fit the hairline to the original fringe depth after changing hair. `test:pc-closure` projects the deformed eyelids and eyes from five views at 0.25 mm intervals while varying gaze, aperture and tilt. Check that the opening shrinks through a blink and covers the eyes at full closure on both full and ultra. Also inspect shadows and reflections in the target engine.
+
+1. Find and import the original JS rule first. Send only what the material or animation needs. Appearance failures must leave saves, charges and civic time untouched.
+2. Start in legacy mode. Attach only features acknowledged by the current session's `KXA1` response. `KXL1` keeps an exact `KWF4` as its first payload. Skip unknown blocks. Reject duplicate blocks and malformed lengths. With no payload, send only the original frame. The link is private to local development and never enters web delivery or account storage.
+3. Nearby citizens use the original nine models, joints and pose library. `GAI1` adds stride phase and blends. Adjust the local budget with `r.KOOP.CrowdRigCount`. Custom art takes precedence. If the skeleton table fails, base models and windows still work.
+   - Use `public/npc/npc-geo.js` for the original procedural eyes, mouth, glasses and mask. Build `Faces.kgf` once per session. `FAC1` pairs with `GAI1` in actor order and carries only transient posture, expression, gaze and wardrobe data. Keep names and persistent IDs out. Reject stale sessions or reordered records. Unsupported models retain their original walk.
+   - `face-fit.mjs` measures depth across overlapping accessory and skin triangles. Exercise smiles, blinks, glasses and masks after an art change. Keep the base skin intact. `--webgl` compares the original shader with C++ at a matched blink phase and reports the driver's rotation error separately. Measure performance separately in Unreal.
+   - Close portraits default to one resident on `full` and three on `ultra`. Fit one citizen at a time from the original profile and seasonal accessories. Give the player's wardrobe priority. Browsers, `shared`, `mini` and older clients do no extra fitting.
+   - `NAR1` requires explicit support as well as `GAI1` and `FAC1`. Validate the session-local actor number, index, slot and outfit revision. Keep the regular walker visible while loading. Seated poses and hand props stay on the existing path. Run `npm run test:pc-nearby -- --game --sanitize` for wardrobe changes, crossed paths and travel during a fit.
+4. Preserve the original chunk's bay and floor. `WIN1` reads the four values sent to the live facade material, covering residential base and variation, office and retail lighting. A replay without a renderer uses the original region lookup and lighting function with regional vacancies, holidays, sunrise and sunset. These are estimates. No individual occupancy data is recorded. An older bake keeps its existing materials.
+5. `ATM1` carries source precipitation density and opacity, wind, wet film, falling snow, frost, flash, dust and yellow dust. The GPU moves two particle volumes in national coordinates. These are presentation samples. The game owns the forecast, ground conditions and physics. `r.KOOP.Precipitation` controls the number of candidates (mini 6,144, full 16,384, ultra 49,152, zero disables particles). The original emitter sets the active density. Indoor scenes disable particles. Outdoor overhangs and tunnels without an interior transition still need shelter occlusion.
+6. District trees come from the same chunk worker. Both street and district views apply the original northern clearance and Bamseom bank corrections. Preserve position in plan, yaw and scale, then seat each root on the triangle used for display and omit submerged roots. The optional `KTF1` tile contains only these transforms. A replacement for `models/tree-pine` inherits them. Missing or corrupt forest data leaves terrain and buildings visible. The district species represent the game’s estimate.
+7. In Development, readers opting into `MOV1` can display original service meshes. Read transforms only from known trolleybus, tram, train, cycle, level crossing and shelter roots. Select the rendered railcar via `aPart` and `iKind`. Batch the static contact wires in 200 m cells. Keep collectors, doors and wheels independent.
+   - Session-local meshes carry position, scale, vertex tint, normals and UVs. `MPT1` pairs each slot with a paint ID and linear emission from the current service. A pending panel can follow its current pose with the last available shape until the new one loads. Retire it on slot removal, rejected geometry or a service change. Publish immutable geometry only on changes. Remove it on entering a room or leaving the session.
+   - `pc:atlas` calls the original painters in an isolated Chromium context, flips the canvas Y axis once and cooks the route and night maps with the mesh UVs. Install Chromium or set `CHROME_PATH` and rebuild for painted service maps. Unpainted or unsupported services keep vertex colour. `npm run test:pc-transport -- --paint --sanitize` checks every source pixel, moving parts, fallback and malformed frames.
+   - Inspect `npm run pc:art -- --list` for `transport/` IDs and export the reference with `npm run pc:art -- transport/rail-express-cab`. Use the existing GLB or native art workflow. Verify the source checksum, pivot and bounds. Keep the live original if the local package is absent or does not match the current geometry. Service, fares, boarding and collision all remain under game control.
+   - Emissive parts in a fitted car use the original service light times the artist's linear emission colour. A powered part stays on. With no paint block, use the scene's day and night fallback. Regional rail keeps the game's own window mask and intensity. If the same fitted mesh would need two different light states at once, render the second service with its own live original.
+8. Compare against the source numerically. Test old peers, missing inputs and malformed data. Include mesh and material dependencies in bake invalidation. Repeat measurements on real hardware for a release.
+
+### Release evidence
+
+Verify local continuity, duplicate prevention and fallback assets first. Next, build, cook, run and measure the actual engine on Mac and Ubuntu for day, night, interiors, traffic and close-ups. Capture frame times, memory and streaming pressure. Validate face animation, garment fit, seating and weather against cleared art. Implement remaining menu actions once and review both languages and input modes. Steam distribution also needs cleared rights, signing, platform access, an AppID, a clean installation and update, offline testing and safe save migrations.
+
+## Commands
+
+```sh
+npm ci
+npx playwright install chromium
+npm run pc:coverage
+npm run pc:source:check
+npm run pc:source:check -- --profile ultra
+npm run pc:dev -- --web --slot busan
+npm run ue:doctor
+npm run pc:dev -- --slot busan --profile mini
+npm run pc:dev -- --direct --slot busan --profile full
+npm run test:pc-minds
+npm run test:pc-city -- --all --profile ultra
+npm run test:pc-wardrobe
+npm run test:pc-expression
+npm run test:pc-closure
+npm run test:pc-closure -- --ultra
+npm run test:pc-outfit -- --all
+npm run test:pc-layers -- --city --sanitize
+npm run test:pc-nearby -- --sanitize
+npm run test:pc-transport -- --sanitize
+npm run test:pc-faces -- --webgl --sanitize
+npm run test:pc-windows
+npm run test:pc-weather -- --sanitize
+npm run test:pc-trees -- --country --sanitize
+npm run pc:fit -- --animate --look 1 --level ultra --output gallery.glb
+npm run pc:appearance -- --slot busan --output face.json
+npm run pc:appearance -- --slot busan --input face.json
+npm run pc:sync -- --target web --target unreal
+npm run pc:sync -- --check --target web --target unreal
+```

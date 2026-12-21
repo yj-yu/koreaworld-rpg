@@ -1,0 +1,124 @@
+// Compare two inventories of the *same* game. This is a playback guide,
+// never a reason to omit mandatory tests. No git, build or network access.
+import { existsSync,readFileSync } from 'node:fs';
+import { join,resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { inspect } from './coverage.mjs';
+import { storageChanges,storageIndex } from './storage-index.mjs';
+
+const handles={
+  movement:['test:pc-motion','test:pc-flight','test:pc-vehicles'],
+  people:['test:pc-wardrobe','test:pc-expression','test:pc-closure','test:pc-outfit'],
+  citizens:['test:pc-city','test:pc-minds','test:pc-trip'],
+  save:['test:clients','pc:slot:check'],
+  rendering:['test:pc-windows','test:pc-layers'],
+  world:['test:pc-scenery','test:pc-world']
+};
+
+export function impact(before,after) {
+  function indexed(data) {
+    if (data?.format!==1 || !Array.isArray(data.rows)) throw Error('Expected a KO-OP source inventory');
+    const byPath=new Map();
+    for(const row of data.rows) {
+      if (typeof row?.file!=='string' || !/^(?:public|src)\/[\w./-]+\.m?js$/.test(row.file) ||
+          row.file.includes('..') || byPath.has(row.file) || !/^[a-f0-9]{64}$/.test(row.sha256) ||
+          ![row.imports,row.reachableFrom,row.phases??[],row.requestedBy??[]].every(a=>Array.isArray(a) && a.every(k=>typeof k==='string')))
+        throw Error('Invalid source inventory row');
+      byPath.set(row.file,row);
+    }
+    return byPath;
+  }
+  const old=indexed(before),now=indexed(after);
+  const dependents=new Map(),touched=new Set(),phases=new Set(),clients=new Set();
+  const link=(dependency,caller)=>{
+    if (!dependents.has(dependency)) dependents.set(dependency,new Set());
+    dependents.get(dependency).add(caller);
+  };
+  const files=[...new Set([...old.keys(),...now.keys()])].sort();
+  const changes=[];
+  for (const name of files) {
+    const a=old.get(name),b=now.get(name);
+    for(const row of [a,b]) if (row) {
+      for(const path of row.imports) link(path,name);
+      for(const parent of row.requestedBy??[]) if (old.has(parent)||now.has(parent)) link(name,parent);
+    }
+    if (a?.sha256===b?.sha256) continue;
+    changes.push({file:name,change:!a?'added':!b?'removed':'modified',group:(b??a).group,
+      offline:!!(a?.offline || b?.offline),observed:!!a?.observed,
+      previous:a?.phases??[],computed:!!(a?.dynamic || b?.dynamic)});
+    touched.add(name);
+  }
+  // Follow removals through the old graph too. A visited set is essential
+  // for cycle members and for shared modules with a large fan-out.
+  for (const name of touched) {
+    for (const row of [old.get(name),now.get(name)]) if (row) {
+      for (const client of row.reachableFrom) clients.add(client);
+    }
+    for(const phase of old.get(name)?.phases??[]) phases.add(phase);
+    for(const user of dependents.get(name)??[]) touched.add(user);
+  }
+  const commands=new Set();
+  if (changes.length) commands.add('pc:source:check -- --trace');
+  if (changes.some(c=>c.offline)) commands.add('test:clients');
+  if (changes.some(c=>c.group==='mobility')) {
+    for (const name of ['test:pc-motion','test:pc-vehicles','test:pc-city']) commands.add(name);
+  }
+  // A late loaded wallet, store or fare calculation can affect what the
+  // player takes back from another client even without an offline import.
+  if ([...touched].some(f=>/^public\/(?:phone|interact|economy|gov|god|quests|avatar)\//.test(f)) ||
+      changes.some(c=>c.previous.some(p=>['jobs','purchase','phone','residents'].includes(p)))) {
+    commands.add('pc:slot:check -- --motion');
+  }
+  for(const name of clients) if (Object.hasOwn(handles,name)) for(const command of handles[name]) commands.add(command);
+  const storage=storageChanges(before.storage,after.storage);
+  // A computed key can change without changing the number of storage
+  // calls. Retest edits, including deleted helpers in the old graph.
+  const computedIndex=data=>{
+    const index=new Map();
+    for (const {file,unresolved} of data?.computed??[]) {
+      if ((file!=='index.html' && !old.has(file) && !now.has(file)) || index.has(file) ||
+          !Number.isSafeInteger(unresolved) || unresolved<1) throw Error('Invalid computed storage row');
+      index.set(file,unresolved);
+    }
+    return index;
+  };
+  const a=computedIndex(before.storage),b=computedIndex(after.storage);
+  const computedStorage=[];
+  for (const file of new Set([...a.keys(),...b.keys()])) {
+    const from=a.get(file)??0,to=b.get(file)??0;
+    if (from!==to || touched.has(file)) computedStorage.push({file,from,to});
+  }
+  if (storage.length || computedStorage.length) {
+    commands.add('pc:coverage -- --check-storage');
+    commands.add('pc:slot:check -- --motion');
+  }
+  return {changes,storage,computedStorage,affected:touched.size,adapters:[...clients].sort(),phases:[...phases].sort(),
+    extraPlayback:changes.filter(row=>!row.previous.length || row.computed).map(row=>row.file),
+    commands:[...commands]};
+}
+
+export function compare(root,argv) {
+  const {values}=parseArgs({args:argv,options:{from:{type:'string'},json:{type:'boolean'}}});
+  const previous=values.from??join(root,'out/pc-coverage/trace.json');
+  if (!existsSync(previous)) throw Error('먼저 원본 검사 실행 / Run npm run pc:source:check -- --trace first');
+  const then=JSON.parse(readFileSync(previous,'utf8'));
+  const now=inspect(root);
+  now.storage=storageIndex(root,now.rows.map(r=>r.file));
+  const result=impact(then,now);
+  if (values.json) return console.log(JSON.stringify(result));
+  console.table(result.changes);
+  if (result.storage.length) console.table(result.storage);
+  if (result.computedStorage.length) {
+    console.log('계산되는 저장 이름을 다시 확인 / Recheck computed storage keys');
+    console.table(result.computedStorage);
+  }
+  console.log('변경과 참조 파일 / Changed and dependent modules',result.affected);
+  console.log('PC 경로 / Adapter paths',result.adapters);
+  console.log('지난 실행에서 관측한 단계 / Previously active in',result.phases);
+  console.log('직접 재생할 원본 / Exercise separately',result.extraPlayback);
+  for(const name of result.commands) console.log('npm run '+name);
+  console.log('JS와 MJS 참조 기준입니다. 데이터, 모델과 동적 경로도 확인하세요. / JS and MJS references only. Also check data, models and computed loads.');
+}
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url)
+  compare(process.cwd(),process.argv.slice(2));

@@ -12,7 +12,7 @@ import path from 'node:path';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ROOF_PALETTE, CHUNK_SIZE, COVER_COL } from '../src/chunk-format.js';
 import { createKoreaStreamer, folkLanes, folkYards, FOLK_GROUND } from '../src/korea-stream.js';
-import { RFLAG_BRIDGE } from '../src/chunk-decode.js';
+import { RFLAG_BRIDGE, decodeChunk } from '../src/chunk-decode.js';
 import { readGlb, colorViews } from '../scripts/darken-hanok-ridges.mjs';
 
 const rd = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -51,7 +51,6 @@ console.log('[PASS] 1. folkLanes: minor and service lanes inside the folk villag
   assert.ok(tFd(COVER_COL[4]) > 0.9 && tFd(COVER_COL[12]) < 0.2, `${tFd(COVER_COL[4])} ${tFd(COVER_COL[12])}`);
   const ks = rd('src/korea-stream.js');
   assert.ok(/folkGround\(n, cell, x0, z0, cover, heroEx\(\)\);\n(?:    await brk\(\);\n)?    folkYards\(n, cell, x0, z0, cover, heroEx\(\)\);/.test(ks), 'folkYards right after folkGround');
-  assert.ok(/folkLanes\(roads, heroEx\(\)\);\n(?:    const paths ?= ?await nodeRoads\(roads\);\n)?(?:    if \(owner !== north[^\n]*\n)?    return lruS\(chC, `\$\{tx\},\$\{tz\}`, \{ raw: encodeChunk\(tx, tz, bCands, (?:await nodeRoads\(roads\)|paths)\), signs(?:, reach: roadReach\(tx, ?tz, ?paths\))? \}, 96\);/.test(ks), 'folkLanes before the chunk is encoded');
 }
 console.log('[PASS] 2. folkYards: bare cells inside the folk village become packed earth (the shader draws 12 as paving, 4 as earth)');
 
@@ -79,6 +78,18 @@ try {
     if (!raws.has(k)) { assert.ok(!manifest.chunks[k]); raws.set(k, (await kr.buildChunk(tx, tz)).raw); }
   }
 } finally { globalThis.fetch = origFetch; }
+// Test the bytes returned to the caller, before worker-side processing can
+// mask a missing lane conversion. The regional encoder can also attach
+// recovery metadata without changing the roads in the encoded chunk.
+const encoded = [];
+for (const buf of raws.values()) {
+  for (const { c, w, pts } of decodeChunk(buf, true).roads) {
+    const pairs = [];
+    for (let i = 0; i < pts.length; i += 2) pairs.push([pts[i], pts[i + 1]]);
+    encoded.push({ c, w, pts: pairs });
+  }
+}
+checkLanes('encoded', encoded);
 let last, rr;
 const ready = new Promise(r => { rr = r; });
 globalThis.self = { location: { href: 'https://example.test/src/chunk-worker.js' }, postMessage(v) { last = v; if (v.type === 'ready') rr(); } };
@@ -91,16 +102,19 @@ try {
   await ready;
   for (const [, buf] of raws) { last = null; self.onmessage({ data: { type: 'build', lod: 'near', buffer: buf.slice(0) } }); assert.equal(last?.type, 'built'); segs.push(...(last.roadSegs || [])); }
 } finally { delete globalThis.self; globalThis.fetch = origFetch; }
-const near = (s, r) => segs.filter(g => g.pts.some(([x, z]) => Math.hypot(x - s.x, z - s.z) < r));
-let lanes = 0;
-for (const s of SP) {
-  const N = near(s, 60); lanes += N.length;
-  assert.ok(N.every(g => g.c >= 6), `${s.id}: ${N.map(g => g.c + '/' + g.w.toFixed(1)).join(' ')}`);
+function checkLanes(stage, segs) {
+  const near = (s, r) => segs.filter(g => g.pts.some(([x, z]) => Math.hypot(x - s.x, z - s.z) < r));
+  let lanes = 0;
+  for (const s of SP) {
+    const N = near(s, 60); lanes += N.length;
+    assert.ok(N.every(g => g.c >= 6), `${stage} ${s.id}: ${N.map(g => g.c + '/' + g.w.toFixed(1)).join(' ')}`);
+  }
+  assert.ok(lanes >= 10, `${stage} Hahoe lanes near the shot spots: ${lanes}`);
+  const ctrl = CTRL.map(s => near(s, 200).filter(g => g.c === 4 || g.c === 5).length);
+  assert.ok(ctrl.every(c => c >= 1) && ctrl.reduce((a, b) => a + b) >= 8, `${stage} control lanes kept: ${ctrl}`);
+  console.log(`[PASS] 3. ${stage}: ${lanes} lanes within 60 m of hh0 to hh4 are pedestrian ways; Jeonju hanok and Andong downtown keep ${ctrl.join(' and ')} minor roads`);
 }
-assert.ok(lanes >= 10, `Hahoe lanes near the shot spots: ${lanes}`);
-const ctrl = CTRL.map(s => near(s, 200).filter(g => g.c === 4 || g.c === 5).length);
-assert.ok(ctrl.every(c => c >= 1) && ctrl.reduce((a, b) => a + b) >= 8, `control lanes kept: ${ctrl}`);
-console.log(`[PASS] 3. real chunks: ${lanes} lanes within 60 m of hh0 to hh4 are pedestrian ways; Jeonju hanok and Andong downtown keep ${ctrl.join(' and ')} minor roads`);
+checkLanes('near worker', segs);
 
 // 4. folk house source and GLBs
 const gen = rd('scripts/blender/gen_palaces.py');

@@ -323,13 +323,14 @@ export function createTrains({ THREE, scene }) {
   geo.setAttribute('aPart', new THREE.Float32BufferAttribute(G.k, 1)); geo.setAttribute('aE', new THREE.Float32BufferAttribute(G.e, 1));
   geo.computeVertexNormals();
   const CAP = 36, kindA = iba(THREE, new Float32Array(CAP), 1); geo.setAttribute('iKind', kindA);
-  const uNight = { value: 0 }, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, metalness: .15 });
+  const uNight = { value: 0, gain: 1.8 }, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, metalness: .15 });
+  mat.userData.railLight = uNight;
   mat.onBeforeCompile = s => {
     s.uniforms.uNight = uNight;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPart;\nattribute float iKind;\nattribute float aE;\nvarying float vE;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvE = aE;\nif (abs(aPart - iKind) > .5) transformed = vec3(0.);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vE;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vE * uNight * 1.8;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vE * uNight * ' + uNight.gain + ';');
   };
   mat.customProgramCacheKey = () => 'trains-part';
   const mesh = new THREE.InstancedMesh(geo, mat, CAP);

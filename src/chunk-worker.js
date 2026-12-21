@@ -11,8 +11,8 @@ import { windowBuildingSeed, windowUvOffset } from './night-windows.js';
 const { min, max, hypot, sqrt, round, abs, floor: fl, ceil, sin: Msin, cos: Mcos, PI } = Math, INF = 1e9;
 const clamp = (v, a, b) => max(a, min(b, v)), seq = n => [...Array(n + 1).keys()];
 const lin = c => c.map(v => v ** 2.2), mul = (c, k) => c.map(v => v * k);
-const hitC = (A, x, z) => A.find(c => (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2]);
-const overlaps = (x0, z0, x1, z1, ax, az, bx, bz) => x1 >= ax && x0 <= bx && z1 >= az && z0 <= bz;
+const hitC = (A, x, z) => A?.find(c => (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2]);
+const overlaps = (x, z, r, ax, az, bx, bz) => x + r >= ax && x - r <= bx && z + r >= az && z - r <= bz;
 const sdir = (ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = sqrt(dx*dx + dz*dz), q = L || 1; return [dx / q, dz / q, L]; };
 const dst = (a, b) => sqrt((a[0]-b[0])**2+(a[1]-b[1])**2), mix = (a, b, t) => a + (b - a) * t;
 const lp = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t)];
@@ -20,7 +20,7 @@ const eachPt = (A, f) => A.every((x, i) => i & 1 || f(x, A[i + 1]));
 const mkC = (pts, x0, z0, x1, z1, top, o) => ({ pts, x0, z0, x1, z1, top, ...o });
 const bounds = () => [INF, INF, INF, -INF, -INF, -INF];
 const bMid = b => [0, 1, 2].map(i => (b[i] + b[i+3]) * .5);
-let I = { hanBridges: [], roofPalette: [], bldgColors: [], treeClear: [] }, activeTiles = [], TB = [], PALETTE, PROFILE, KC, AR, SM;
+let I, activeTiles = [], TB = [], PALETTE, PROFILE, KC, AR, SM;
 
 function polyBB(P, ax = 1, az = 0) {
   let x0 = INF, z0 = INF, x1 = -INF, z1 = -INF;
@@ -31,7 +31,7 @@ function polyBB(P, ax = 1, az = 0) {
   return [x0, z0, x1, z1];
 }
 function hanHit(x, z, ux, uz, m) {
-  for (const b of I.hanBridges) {
+  for (const b of I.hanBridges || []) {
     if (m == 1 && b.railOnly || x < b.x0 || x > b.x1b || z < b.z0 || z > b.z1b || m != 3 && abs(ux * b.ux + uz * b.uz) <= (m == 1 ? .3 : .72)) continue;
     const px = x - b.x1, pz = z - b.z1, s = px * b.ux + pz * b.uz, {sA,sB,D,sa,sb} = b;
     if (abs(px * b.nx + pz * b.nz - (b.off?.[round(s)] || 0)) > b.w * .5 + [s > b.sw0 + 120 && s < b.sw1 - 120 ? 8 : -.5, 10, 18, 2.2][m]) continue;
@@ -134,7 +134,7 @@ function grid25() {
 }
 
 // 이웃 청크 간선 (init haloRoads), 첫 사용 때 25 m 격자로 색인
-let HG = null; // init은 워커마다 한 번(streamer), 다시 보낼 일이 생기면 여기서 비울 것
+let HG;
 // 구간 목록 H([ax, az, bx, bz, 반폭] 5개씩)의 25 m 격자 판정, own: [px, pz, ux, uz, 반폭] 주면 이 길 자신이 이웃 청크로 이어지는 구간(나란하고 중심선 3 m 안, 더 넓지 않음)은 뺀다
 const segHits = (H, pd) => {
   const [add, at] = grid25();
@@ -148,8 +148,6 @@ const segHits = (H, pd) => {
   hit.at = at;
   return hit;
 };
-// 바이트 상쇄: haloHit은 if 안 || 사슬에서만 쓰여(참,거짓만) ?.length > 0 → ?.length 같은 동작
-const haloHit = (x, z, pad) => I.haloRoads?.length && (HG ||= segHits(I.haloRoads, 12))(x, z, pad);
 
 let _st = 0;
 function segDist(x, z, ax, az, bx, bz) {
@@ -220,7 +218,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
   const nbHit = segHits(nbS, 15);
   if (isNear) nbHit.outside = SM?.outside?.(nbBufs, decodeChunk, inPoly, polyBB, grid25);
   const fromCenter = ([x,z]) => max(abs(x-hcx0-250),abs(z-hcz0-250));
-  const maskHan = I.hanBridges.some(b => overlaps(hcx0 - 120, hcz0 - 120, hcx0 + 620, hcz0 + 620, b.x0, b.z0, b.x1b, b.z1b));
+  const maskHan = I.hanBridges?.some(b => overlaps(hcx0 + 250, hcz0 + 250, 370, b.x0, b.z0, b.x1b, b.z1b));
   const ways = [], [gAdd, gAt] = grid25();
   for (const r of ch.roads) {
     const pts = [], f = r.flags;
@@ -310,13 +308,13 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     const crown = fitted?.pieces;
     const gc = ht(cx, cz), base = gmin - 1.2, datum = min(gsum / n, gc);
     const top = max(datum + (fitted?.deck ?? h), gmax + 2.6);
-    if (walls?.(b, wallB, isNear && detB, coll, base, top, ht, box, quad, earcut, ax, az, a0, w0, a1, w1, I.roofPalette)) continue;
+    if (walls?.(b, wallB, isNear && detB, coll, base, top, ht, box, quad, earcut, ax, az, a0, w0, a1, w1, I.roofPalette || [])) continue;
     const r = hr(3, 3), r2 = rR(cz * 5, cx * 2), norm = !palaceGate && !isFill, jt = x => .93 + x * .14;
     const ov = norm && hitC(I.bldgColors, cx, cz), os = i => ov.slice(i, i + 3);
     const era = ERA ? ERA[bIdx] : 0;
     const glass = ov ? ov[12] == 4 : norm && procGlass(flags, k, eraNoCurtain(era) ? 0 : h, r2); // 높이 0: 절차적 유리 규칙(h ≥ 20, 40)만 끄고 데이터 유리 플래그는 그대로
     const pal = glass ? TB[0] : norm && eraPalette(TB[18], era, k) || (walls || TB[2])[k] || TB[2][0];
-    const roofIdx = unpackRoofIndex(flags) & (walls ? 15 : 63), rp = roofIdx && I.roofPalette[roofIdx];
+    const roofIdx = unpackRoofIndex(flags) & (walls ? 15 : 63), rp = roofIdx && I.roofPalette?.[roofIdx];
     const roofIsGiwa = palaceGate || (k == 2 && KC[0] >> roofIdx & 1);
     const gA = (a1 - a0) / 2, gB = (w1 - w0) / 2, wm = w0 + gB, gw = roofIsGiwa && !palaceGate && h <= 8 && abs(s) > 6.4 * gA * gB && gA >= gB && gB <= 5 && gB >= 1.5;
     const tw = (hr(17, 19) - .5) * -.04, tv0 = jt(r2), ac0 = ov && os(9), dm = ov ? ov[13] : 0;
@@ -600,7 +598,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     for (const r of list) r.t = [cx, cz];
     rbts.push([cx, cz, rAvg + w * .5 + 2]);
     const R = inR + 1.2;
-    if (isNear && inR >= 2.2 && !coll.some(b => overlaps(cx - R, cz - R, cx + R, cz + R, b.x0, b.z0, b.x1, b.z1))) {
+    if (isNear && inR >= 2.2 && !coll.some(b => overlaps(cx, cz, R, b.x0, b.z0, b.x1, b.z1))) {
       const r1 = max(.8, inR - .55), pt = (i, r, a = i * PI / 16) => [cx + Mcos(a) * r, cz + Msin(a) * r];
       extrude(seq(32).map(i => pt(i, inR)), R0, PROFILE[0], TB[7]);
       const ctr = roadB.v(cx, ht(cx, cz) + R0 + min(.85, .38 + r1 * .04), cz, 0, 1, 0, TB[10], -1);
@@ -642,7 +640,11 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     if (dh) for (const p of [r.pts[0], r.pts.at(-1)]) { const e = brE[sk(p)] ||= [0, 99]; e[0]++; e[1] = min(e[1], dh); }
   }
 
-  const hitsBldg = (x, z) => giAt(x, z).some(b => inPoly(x, z, b.pts));
+  // A balcony is a landing surface above the street. Test the underside
+  // (1.2 m below lb) for 2 m of walking clearance over the raised paving.
+  // Trees and the ramp classifier still use the whole plan view.
+  const hitsBldg = (x, z, pavement) => giAt(x, z).some(b => inPoly(x, z, b.pts) &&
+    (pavement == null || !b.ledge || b.lb - 1.2 < ht(x, z) + pavement + 2));
   const jAt = (x, z, wi, ux, uz, edge=false) => {
     let d = 18;
     for (const [rx, rz, rr] of rbts) d = min(d, hypot(rx - x, rz - z) - rr);
@@ -805,6 +807,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       const hw = w * .5, noSw = !c || r.f>=REGIONAL_ROUTED && r.f<RFLAG_EXPLICIT || (r.o && c <= 2 && [P[0], P.at(-1)].some(p => onRoad(...p, 3, 0)) && !P.some((p, i) => i % 3 == 0 && [1, -1].some(s => [8, 16].some(d => hitsBldg(p[0] + norms[i][0] * s * (hw + d), p[1] + norms[i][1] * s * (hw + d))))));
       // Only ordinary ground approaches contribute estimated zebras.
       if (noSw) continue;
+      const blocksWalk = (x,z) => hitsBldg(x,z,ry + .13);
       pts.forEach((p,i)=>(node[sk(p,2)] ||= [p,[]])[1].push([wi,i]));
       const swFull = PROFILE[5][c], runs = [], offsets = [], cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
       for (const s of [1, -1]) {
@@ -812,7 +815,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
         const flush = () => {
           if (q.length > 1 && qLen >= 3 || SM && q.prev && q.next) {
             // 교차로 귀퉁이: 곡선 연석과 보도를 깔고 띠 끝을 곡선 시작점까지 줄인다 (public/structs/sidewalk-corners.js)
-            q = SM?.sw(q, s, qW, hw, ry, rCol, wi, street, hitsBldg, nbHit) || q;
+            q = SM?.sw(q, s, qW, hw, ry, rCol, wi, street, blocksWalk, nbHit) || q;
             const start = roadB.p.length, e = AR[11].map(([a, b]) => [s * (hw + a), b]);
             ribbon(q, qW, ry + .13, TB[6], 1, 0, s * (hw + qW * .5), s);
             extrude(q, ry, s > 0 ? e : e.reverse(), TB[7]);
@@ -829,7 +832,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
           const free = (p,q) => !street(...p,q) && !nbHit(...p,q,own);
           if (!med && jc[i] >= 1 && free(pt(hw + .35),.15)) for (const sw of cands) {
             const m = pt(hw + sw * .5), o = pt(hw + sw);
-            if ([m, o].every(p => free(p,.35) && ji(...p, i) >= .5) && !hitsBldg(...o)) { wOk = sw; break; }
+            if ([m, o].every(p => free(p,.35) && ji(...p, i) >= .5) && !blocksWalk(...o)) { wOk = sw; break; }
           }
           if (wOk) {
             // The narrower strip can meet its neighbours once their
@@ -916,7 +919,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       const x = gx + (rnd(j, i) - .5) * 14, z = gz + (rnd(i + 7, j) - .5) * 14;
       // 수관이 차도에 걸리지 않게: 소나무 원뿔 밑면 0.28h, 느티,은행 구 0.38h (streamer-shaders tGeo)
       const f1 = cv == 1, pine = f1 && rnd(i + 1, j) < .55, th = (f1 ? 10 : 6.5) + rnd(i, j + 1) * (f1 ? 8 : 5), cr = max(2, th * (pine ? .28 : .38));
-      if (x < hcx0 || x >= hcx0 + 500 || z < hcz0 || z >= hcz0 + 500 || hitC(I.treeClear, x, z) || onRoad(x, z, cr) || haloHit(x, z, cr) || hitsBldg(x, z)) continue;
+      if (x < hcx0 || x >= hcx0 + 500 || z < hcz0 || z >= hcz0 + 500 || hitC(I.treeClear, x, z) || onRoad(x, z, cr) ||
+          I.haloRoads?.length && (HG ||= segHits(I.haloRoads, 12))(x, z, cr) || hitsBldg(x, z)) continue;
       if (ht(x, z, 1) == 3 || [-4, 4].some(d => ht(x + d, z, 1) == 3 || ht(x, z + d, 1) == 3)) continue;
       const y = ht(x, z);
       if (y > 560 && rnd(i, j + 3) < .6) continue;
@@ -951,12 +955,15 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
 }
 
 self.onmessage = async ({ data: m }) => {
-  const { type: tp, id, key } = m, pm = (o, t) => self.postMessage(o, t);
+  const { type: tp, id, key } = m;
   if (tp == 'init') {
-    for (const k in m) if (m[k] != null) I[k] = m[k];
+    // A full init belongs to one world. A later init cannot inherit roads,
+    // colour edits or tree clearings from a previous private session.
+    I = m;
+    HG = SM = null;
     if (m.tables) { TB = m.tables; PALETTE = TB[16]; PROFILE = TB[17]; KC = PROFILE[14]; AR = PROFILE[16]; }
     // m.sm: road-structs.js 모듈 URL(streamer가 넘김, 데이터 있을 때만)
-    return m.sm ? import(/* @vite-ignore */ m.sm).then(x => SM = x.mk(I, box, ht)) : pm({ type: 'ready' }); // mk가 ready를 보낸다
+    return m.sm ? import(/* @vite-ignore */ m.sm).then(x => SM = x.mk(I, box, ht)) : self.postMessage({ type: 'ready' }); // mk가 ready를 보낸다
   }
   if (tp != 'build') return;
   try {
@@ -966,8 +973,8 @@ self.onmessage = async ({ data: m }) => {
     if (m.roofParts || tx === x && tz === z) m.structures = await import(/* @vite-ignore */ new URL('./station-spans.js', import.meta.url));
     activeTiles = [m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean).map(b => decodeTerrainTile(b, 1));
     const [res, tr] = buildChunkMesh(m);
-    pm({ type: 'built', id, key, ...res }, tr);
+    self.postMessage({ type: 'built', id, key, ...res }, tr);
   } catch (err) {
-    pm({ type: 'error', id, key, message: err.message });
+    self.postMessage({ type: 'error', id, key, message: err.message });
   }
 };

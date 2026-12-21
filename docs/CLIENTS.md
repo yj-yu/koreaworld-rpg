@@ -8,7 +8,7 @@
 
 번동에서 시민 한 명이 다리를 건너 점심을 산다. 휴대폰에서는 지도를 열고 그 사람을 따라간다. PC에서는 창문 너머로 식당 주방이 보이고, 지나가는 버스의 물보라가 인도에 닿는다. 옆 모니터에는 동네의 상권과 가계 지출이 함께 보인다. 두 화면에서 누가 어느 가게에서 얼마를 썼는지, 언제 다리를 건넜는지, 주인과의 관계가 어떻게 변했는지는 같다. 이것이 두 판의 출시 기준이다.
 
-**오늘 실행할 수 있는 범위**는 [웹 게임과 기존 앱](../apps/README.md), 번동을 불러오는 [Godot 검증판](../tools/pc/README.md), 같은 장면과 규칙을 쓰는 [언리얼 5 C++ 프로젝트](../apps/unreal/README.md)와 [제작 도구](#tools)다. Godot에서는 도시 탐사, 날짜와 임금 실험, 모델 비교, 위치 교환을 확인할 수 있다. 언리얼은 현지 엔진으로 빌드하고 검증할 소스 단계다. 시민의 하루와 경제 계산은 기존 JS가 담당한다. 웹에서는 여정 도장을 옮길 수 있다. 개발 도구는 별도로 제공한 오프라인 [인물 상태](#life)도 변환한다. 전체 저장, 실시간 동기화, 상점 구매, 운전과 Steam 출시는 아래 단계에서 다룬다.
+**[전환 범위는 게임 전체다](PC-WORLD.md#한국어)**. [웹 게임과 기존 앱](../apps/README.md), [전국 로컬 검증판](../tools/pc/world/README.md)은 원래 게임을 실행한다. [Godot 검증판](../tools/pc/README.md)은 번동에서 독립 조작과 모델 교체를 검증한다. [언리얼 5 C++ 프로젝트](../apps/unreal/README.md#korea)는 17개 시도 검증 장면과 전국 지도, 실내, 교통, 인물 상태를 원본 세션에서 읽는 개발 경로를 제공한다. 실제 에디터에서 빌드하고 검증해야 한다. [제작 도구](#tools)와 [오프라인 인물 기록](#life)은 여정 도장과 별도로 쓴다. 전체 저장 동기화, 모든 조작의 독립 실행과 Steam 출시는 단계별로 검증한다.
 
 ### 기능을 추가하는 사람의 판단 기준
 
@@ -64,7 +64,7 @@ PC 품질 목표는 확장 가능하게 둔다. 초기 제안은 고급 사양 1
 
 A citizen crosses the Ui stream for lunch in Beon-dong. Follow them on a phone map. On PC, see into the kitchen, watch a bus spray the pavement and compare household spending with shop income on another monitor. Identity, time of crossing, the purchase amount, the receipt and the relationship with the shopkeeper must agree.
 
-**Current scope.** The [existing desktop shell](../apps/README.md) runs the web client. The [Godot preview](../tools/pc/README.md) loads Beon, compares models, exchanges locations and supports day and wage experiments. The [Unreal 5 project](../apps/unreal/README.md) is source to build and validate with a local engine. The [tools](#tools) stage one scene and reuse the original JS rules for citizens and the national economy. The web game exports journey stamps. A developer tool can also stage separately supplied [offline body records](#life). Full saves, real-time synchronization, purchases, driving and Steam release are milestones below.
+**[The whole game is in scope](PC-WORLD.md#english).** The [existing desktop shell](../apps/README.md) and [local Korea test](../tools/pc/world/README.md) run the original game. The [Godot preview](../tools/pc/README.md) checks independent controls and asset substitution in Beon. The [Unreal 5 project](../apps/unreal/README.md#korea) stages 17 inspection areas and an experimental link to the original game for travel, interiors, traffic and people. It needs a build and verification in a local editor. Use the [tools](#tools) and [offline character records](#life) separately from journey stamps. Complete save sync, independent controls for every feature and Steam distribution are later milestones.
 
 ### Decide where a change belongs
 
@@ -165,14 +165,14 @@ Add a new relative import once at its source. `node tools/pc/runtime-index.mjs` 
 
 - 웹에서 기존 여정 코드를 그대로 쓴다. 아래 개발 도구는 별도로 입력받은 인물 저장 사본을 읽는다. 브라우저 전체 저장소, API 키, 실계정 정보는 넣지 않는다. 게임 안의 내보내기 버튼과 온라인 동기화는 후속 작업이다.
 - [신과 몸](GOD-BODY.md)의 `SCOPE`와 몸 목록, 현재 시민 키, 이어하기 기록을 함께 확인한다. 지갑과 임금, 영수증, 연락처와 관계는 몸을 따라간다. 경험치, 둘러본 장소, 휴대폰의 사진과 배경은 대상에 남는다. 웹의 정산과 몸 전환 규칙을 그대로 호출해 양방향 검사를 한다. 미완료 거래와 서버 상태는 다루지 않는다.
-- 월별 지출 합계가 현재 몸이나 보관한 몸에 있으면 버전 2로 내보낸다. 합계가 없는 사본은 버전 1과 기존 revision을 유지한다. 월별 기록이 있는 대상에 버전 1을 덮어쓸 수 없다.
+- 현재 몸과 보관한 몸을 모두 살핀다. K-패스 승차 내역이나 추첨 대기표가 있으면 버전 3, 두 항목 없이 월별 지출 합계가 있으면 버전 2, 모두 없으면 버전 1이다. 버전 1과 2는 기존 revision을 유지한다. 이전 형식의 사본으로 더 높은 버전의 대상을 덮어쓸 수 없다.
 - 웹 모듈이 저장을 마친 뒤 같은 시점의 원문 문자열 사본을 준비한다. 테스트의 `sampleStorage`는 명시적으로 건넨 저장소에서 등록한 키만 읽는다. 파일에는 메시지와 위치가 들어갈 수 있다. 암호화하지 않으므로 개인 기록은 로컬에만 보관한다. 출력은 새 파일에 저장한다.
 - `check`는 형식, 버전과 무결성을 확인하고 데이터 내용은 출력하지 않는다. `location`은 이어하기 좌표의 웹 링크만 출력한다. 번동 안이면 검증판에 붙여넣을 수 있다. 자동으로 열거나 실제 저장을 변경하지 않는다.
 
 **English**
 
 - This developer adapter stages an explicit, offline copy of body records. The in-game journey code stays separate. A production export button, server state, open transactions and online synchronization are future work.
-- A monthly spending total in the active records or any stored body selects version 2. Copies without monthly totals retain version 1 and their existing revision. Staging refuses to replace a version 2 destination with a version 1 copy.
+- Check the current and all stored bodies. K-Pass history or pending tickets select version 3. Otherwise monthly spending selects version 2, and earlier records retain version 1. Both earlier formats preserve their revisions. Staging blocks any downgrade.
 - Read only a complete, flushed snapshot of the registered keys. `sampleStorage` takes an explicit storage object in tests. Never supply an entire browser profile, credentials or unrelated data. The plain files can contain conversations and coordinates. Keep them private and write to new paths.
 - The web [body contract](GOD-BODY.md) determines ownership. Actor, balance, wage advances, receipts, messages and relationships follow the body. Existing experience, visited places, pictures and device settings remain at the destination. The tool refuses newer schemas, mismatched actor IDs, incompatible scopes and divergent saves.
 - `check` prints only metadata. `location` prints only a continuation link. Paste a location within the central tile into the preview. The tool never opens it or writes to real browser storage.

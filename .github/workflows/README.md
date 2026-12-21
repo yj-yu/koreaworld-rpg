@@ -23,7 +23,7 @@ GitHub Actions에서 게임 화면을 여는 검사는 최저화질과 그림자
 |---|---|
 | UI, 번역, NPC | 공용 UI와 번역은 PC와 모바일에서 한국어와 영어로 검사합니다. 의상, 아바타, 걸음걸이, 발 그림자 등 등록된 외형 모듈만 바꾸면 해당 Node 검사만 추가합니다. 다른 NPC 파일은 기존 UI 검사를 유지합니다. |
 | 북부 지도와 DMZ | 독립된 기능 검사와 전용 데이터는 해당 기능만 검사합니다. 공용 로더, 지도 색인, 미등록 지도 데이터는 `north-map`을 실행합니다. 야간과 수동 전체 검사는 통합 범위를 유지합니다. |
-| 서울 청크와 생성 데이터 | 청크와 지형은 운동장, 도로·건물 청크는 디지털 트윈, 지형 타일은 한강 반사를 검사합니다. 랜드마크 목록은 도감과 한강 반사, 교통 차량 팩은 야간 등화를 검사합니다. 트윈이 읽는 연구 표 세 문서도 검사 대상입니다. |
+| 서울 청크와 생성 데이터 | 청크와 지형은 운동장, 도로와 건물 청크는 디지털 트윈, 지형 타일은 한강 반사를 검사합니다. 랜드마크 목록은 도감과 한강 반사, 교통 차량 팩은 야간 등화를 검사합니다. 트윈이 읽는 연구 표 세 문서도 검사 대상입니다. |
 | 도로 GeoJSON 변환 | SHP와 XLSX 변환은 기존 임시 샘플로, HD 타일 내보내기는 합성 타일 한 장으로 검사합니다. |
 | 차량 모델 생성기와 팩, 차량 관리, 지역 지형 | 각각 전조등과 외형, 택시 승하차, 고속 이동 중 해안 높이 검사 |
 | `package.json`의 보조 명령 | `pc:*`, `test:pc-*`는 PC 호환성을 검사합니다. `test`나 `test:*`에서 `node tests/파일명.mjs` 항목만 추가하거나 빼면 해당 검사만 선택합니다. 다른 파일은 각자 필요한 검사를 유지합니다. 의존성, 잠금 파일, 빌드 명령이나 알 수 없는 변경에는 전체 UI, 렌더링, 비행 검사를 적용합니다. |
@@ -35,7 +35,7 @@ GitHub Actions에서 게임 화면을 여는 검사는 최저화질과 그림자
 
 생성 결과가 오래됐다면 해당 명령만 실행하고 변경된 파일을 함께 커밋합니다. 운동장은 `node scripts/build-playgrounds.mjs`, 트윈은 `node scripts/build-twin-validation.mjs`, 한강 반사는 `node scripts/patches/han-water.mjs --write`, 도감은 Playwright Chromium이 설치된 환경에서 `python3 scripts/project-atlas/render.py`를 사용합니다. 차량 등화는 모델의 실제 렌즈 위치와 대조한 뒤 `node tests/regional-night-lights.mjs`로 확인합니다.
 
-야간에는 기존 두 러너를 함께 사용합니다. `verify`에서 병렬 실행을 허용한 검사와 나머지 단독 검사를 실행합니다. `browser`에서는 브라우저 검사가 끝난 뒤 지역·교통 단독 검사를 하나씩 실행합니다. 로컬에서 각각 `npm run ci:nightly -- --hosted verify`와 `npm run ci:nightly -- --hosted browser`로 재현할 수 있습니다. 공통 빌드와 전용 검사는 별도입니다.
+야간에는 기존 두 러너를 함께 사용합니다. `verify`에서 병렬 실행을 허용한 검사와 나머지 단독 검사를 실행합니다. `browser`에서는 브라우저 검사가 끝난 뒤 지역과 교통 검사를 하나씩 실행합니다. 로컬에서 각각 `npm run ci:nightly -- --hosted verify`와 `npm run ci:nightly -- --hosted browser`로 재현할 수 있습니다. 공통 빌드와 전용 검사는 별도입니다.
 
 [Full regression](full.yml)의 `scenes`는 장면,모바일,메모리만, `flight-stress`는 장거리 비행만 실행합니다. `diagnostic`은 전체 Node 검사와 장면 검사를 실행하고 장면 실패 시에도 짧은 비행을 시도합니다. 로컬 Node 검사는 `npm run ci:nightly`와 `npm run ci:full`로 비교합니다. 온라인 지형을 별도로 재현하려면 `node scripts/ci-tests.mjs terrain nightly` 또는 `node scripts/ci-tests.mjs terrain full`을 실행합니다.
 

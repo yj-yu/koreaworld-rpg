@@ -172,17 +172,37 @@ export function forkEdges(hd,ch) {
   const windows=rows && Array.isArray(fit?.[10]) && fit[10];
   let extra;
   const arms=new Map();
+  // The last metres of both 501s are projected from the west tile.
+  // Do not repeat the estimated stripes on the east side up to B3.
+  let seam;
   function add(P,r,base) {
+    if(marks?.station?.islands && ch.tx===-1 && ch.tz===-3 && !r.beforeClip && r.f===2) {
+      const key=paintKey(r.c,r.w,r.f,r.pts);
+      if(key===4048726199 || key===1221121847) {
+        const n=r.w>16?5:3;
+        for(let i=0;i<P.length;i++)if(P[i][0]<-494)(seam??=[]).push(base+i*n,n);
+      }
+    }
     // The measured 501s belong to the two through arms. Both must be
     // present before replacing the slip's estimated centre and dividers.
-    if(spans && r.f===2 && r.w>16 && !r.beforeClip) {
-      const path=r.paintPath || r.pts,keys=connector[1];
+    if(spans && !r.beforeClip && (through ?
+      (r.f===2 || !r.f) && r.c<=2 && r.w>8 : r.f===2 && r.w>16)) {
+      const path=r.paintPath || r.pts,keys=through?.keys||connector[1];
       const k=keys.indexOf(paintKey(r.c,r.w,r.f,path));
       if(k>=0 && [0,-1].every(i=>path.at(i)[0]===r.pts.at(i)[0] && path.at(i)[1]===r.pts.at(i)[1])) {
-        spans[k]=[base,base+P.length*5];
+        // Select whole rows. A long road can continue past the last
+        // surveyed cross-section. Preserve that tail on either bearing.
+        let i=0,j=P.length;
+        if(through?.minX!=null) {
+          while(i<j && P[i][0]<through.minX)i++;
+          while(j>i && P[j-1][0]<through.minX)j--;
+        }
+        const columns=r.w>16?5:3;
+        spans[k]=j-i>=2 && [base+i*columns,base+j*columns];
         if(keys.every((_,j)=>spans[j])) {
           const [start,end]=spans[0];
-          (marks.undivided??=[]).push({start,end,support:spans.slice(1),paths:connector.slice(2)});
+          const paths=through?.paths||connector.slice(2);
+          (marks.undivided??=[]).push({start,end,support:spans.slice(1),paths,replace:through && spans});
         }
       }
     }
@@ -205,6 +225,8 @@ export function forkEdges(hd,ch) {
   }
   function apply(road) {
     const {pos,col}=road;
+    if(seam)for(let i=0;i<seam.length;i+=2)for(let j=seam[i];j<seam[i]+seam[i+1];j++)
+      col[3*j+2]|=(128<<8)|(64<<16);
     if(rows) {
       if(fit)(fit[11]?corridor:paired)(rows,fit,road,extra);
       else sadang(rows,hd,road);
@@ -242,7 +264,7 @@ export function forkEdges(hd,ch) {
   // or stop has moved, the extra station fit automatically falls away.
   let marks=workZone(ch,hd);
   if(station && hd && stationSignature(ch,hd)===station.sig &&
-      (!station.corridor || station.corridor===streetSignature(ch,hd))) {
+      (!station.corridor || station.corridor===streetSignature(ch,hd,!!(station.stopPairs || station.approach)))) {
     marks={...(marks||hd),station};
     if(station.works)samseong(marks,station.works);
     // A narrow slip can have bands deeper than the road is wide.
@@ -254,7 +276,9 @@ export function forkEdges(hd,ch) {
   if(laneSet)for(const [sig,key,...paths] of [laneSet,...marks.station.branches||[]])
     if(stripeSignature(ch,hd,paths)===sig)measured.set(key,paths);
   const connector=marks?.station?.connector;
-  const spans=connector && stripeSignature(ch,hd,connector.slice(2))===connector[0] && [];
+  const through=marks?.station?.through;
+  const spans=through ? stripeSignature(ch,hd,through.paths)===through.sig && [] :
+    connector && stripeSignature(ch,hd,connector.slice(2))===connector[0] && [];
   const streets=ch && SIDE_STREETS[ch.tx+','+ch.tz];
   if(streets && hd?.survey?.medians?.length && streetSignature(ch,hd)===streets[0])
     marks={...(marks||hd),streets:streets.slice(1)};
@@ -374,9 +398,20 @@ export function stripeSignature(ch,hd,paths) {
 export function stationSignature(ch,hd) {
   return geometrySignature(ch,[hd.stops,hd.crossings],true);
 }
-export function streetSignature(ch,hd) {
-  return geometrySignature(ch,[hd.stops,hd.crossings,hd.survey?.medians,
-    hd.border?.filter(p=>p.length===4)||[]],true);
+export function streetSignature(ch,hd,junction=false) {
+  const survey=hd.survey;
+  const layers=[hd.stops,hd.crossings,survey?.medians,hd.border?.filter(p=>p.length===4)||[]];
+  // A stop-to-stop fit depends on opposing A2 lanes, bus flags and clear
+  // space between the platforms. Older tiles can have the same median
+  // vertices but different side widths or no reference points at all.
+  if(junction) {
+    if(!hd.movements || !survey?.medians || !survey.platforms)return;
+    layers.push(hd.movements);
+    for(const m of survey.medians)
+      layers.push([[m.length,m.refs?.length??-1,...(m.sides||[])]],m.refs||[]);
+    for(const p of survey.platforms)layers.push([[p.profile.length]],p.profile);
+  }
+  return geometrySignature(ch,layers,!junction);
 }
 function paired(roads,[,keys,x,z,dx,dz,half,count,sections,clip,windows],{pos,uv,col,detail,idx},extra) {
   if(windows && extra==null)return;

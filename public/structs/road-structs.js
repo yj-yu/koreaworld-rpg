@@ -1,6 +1,7 @@
+import {paintKey} from '../traffic-ext/paint-key.js';
 import {insideYeoui,yeouiGrade,yeouiPortal} from './yeoui.js';
 import {junctionMark,roadMarkings} from './road-markings.js';
-import {setPaint,deckPaint,neighbourCrossings,entrances,forkEdges,CROSSING_FITS,fitCrossings} from './road-paint.js';
+import {stripeSignature,setPaint,deckPaint,neighbourCrossings,entrances,forkEdges,CROSSING_FITS,fitCrossings} from './road-paint.js';
 import { prepareRamp, donghoArm, donghoGrade } from './ramp-curves.js';
 import { deckCap, easeGrade, sadangGrade, supportSpan } from './overpass-grades.js';
 import { deckKey, applyProfile } from './deck-profiles.js';
@@ -102,19 +103,97 @@ export function mk(I, b, h) {
   // SM 대입과 같은 작업 안에서 ready를 보내므로 첫 build 전에 준비가 끝난다
   self.postMessage({ type: 'ready' });
   const ranges=[];
-  let forks, paint, umyeonNorth, crossings, wallPaint, platforms, below, nodeul, bank;
+  let flares, forks, paint, umyeonNorth, crossings, wallPaint, platforms, below, nodeul, bank;
   const f = (ch, B, ways, hd, neighbours, dist, nearby) => {
     ranges.length=0;
     bank=null;
     f.bank=(ch.tx===-4 || ch.tx===-5) && ch.tz===11 && han[11]?.junctionEnd ?
       B=>{bank=bankRamps(B,ranges,han[11]);} : null;
     nodeul=ch.tx===-4 && ch.tz===11 ? [] : null;
+    // One pavement along the outside. A second footway between the
+    // ground lane and the viaduct would climb across the landing.
+    const spur=ways && ch.tx===-5 && ch.tz===11 ? ways.findIndex(r=>r.w===4.4 && near(r.pts[0],-1985.4,5820.3)) : -1;
+    f.sw=spur>=0 ? (...args)=>{
+      const [q,s,w,hw,,,wi]=args;
+      // The other frontage road has only 2.5 m between the kerb and
+      // the eastbound landing. Keep its kerb fixed and narrow the walk.
+      if(s<0 && ways[wi] && near(ways[wi].pts[0],-2284.2,5738.1) && near(ways[wi].pts.at(-1),-2002.2,5837.6)) {
+        return q.map(([x,z],i)=>{
+          const [u,v]=segN(q,i), f=min(1,2/w), d=hw*(f-1);
+          const p=[x+d*u,z+d*v];
+          p.n=[u*f,v*f];
+          return p;
+        });
+      }
+      if(wi!==spur)return strip(...args);
+      if(s<0)return [];
+      return q.map(([x,z],i)=>{
+        const [u,v]=segN(q,i), w=flare(x);
+        return [x+w*u,z+w*v];
+      });
+    }:strip;
     below=null;
     f.fw = ways && nearby ? (P, dy) => besideRoad(P, nearby, dist, dy) : undefined;
     if(ways && nearby && hd?.survey?.platforms?.length)hd=supportedPlatforms(hd,nearby,neighbours,dist);
     if(ways && nearby && hd?.survey?.raised?.length)hd=fitRaised(hd,nearby);
     forks=hd && ways ? forkEdges(hd,ch) : null;
     const station=forks?.marks?.station;
+    // Sajik-ro. B221AG060007 meets 515s 0688 and 0580 at
+    // (-502.47,-1033.11). Join both 4 m walks just east of the
+    // 45 cm bar. The 7 cm shoulder allowance and the three-row
+    // taper back into the original approach are estimated.
+    const edge=ch.tz===-3 && station &&
+      (ch.tx===-2 && station.through ? 189 : ch.tx===-1 && station.islands ? 25 : 0);
+    let base,path;
+    // Samgakji. Pair each shoulder with its own sidewalk and leave
+    // the travel path and bus paint frame untouched.
+    const arm=station?.approach;
+    function intact([i,key]) {
+      const r=ways[i];
+      return r && !r.beforeClip && paintKey(r.c,r.w,r.f,r.pts)===key;
+    }
+    const curb=station?.curb && intact(station.curb) &&
+      (!arm || intact(arm.other) && stripeSignature(ch,hd,arm.incoming?arm.paths.concat(arm.incoming):arm.paths)===arm.sig) && station.curb;
+    flares=null;
+    function extra(x) {
+      for(let i=4;i<curb.length;i+=2)if(x<=curb[i])
+        return x<curb[i-2]?0:curb[i-1]+(curb[i+1]-curb[i-1])*(x-curb[i-2])/(curb[i]-curb[i-2]);
+      return 0;
+    }
+    if(curb)f.sw=(...args)=>{
+      const q=strip(...args);
+      if(args[1]!==1 || args[6]!==curb[0])return q;
+      return q.map((p,i)=>{
+        const d=extra(p[0]);
+        if(!d)return p;
+        const [u,v]=segN(q,i),a=[p[0]+u*d,p[1]+v*d];
+        a.n=[u,v];
+        return a;
+      });
+    };
+    if(edge)f.sw=(...args)=>{
+      const q=strip(...args),[,s,w,hw,,,wi]=args;
+      if(!path || s!==1 || w!==4 || abs(hw-8.4)>.01 || wi!==edge)return q;
+      const k=q.findIndex(([x,z])=>hypot(x+499.7,z+1042)<.05);
+      if((k!==0 && k!==q.length-1) || q.length<2 || (k>0 && k<3) ||
+          B.p.length<base+15*path.length ||
+          q.some((t,i)=>i>=k-3 && i<=k+1 && !path.includes(t)))return q;
+      return q.map((point,i)=>{
+        if(i<k-4 || i>k+2)return point;
+        const [u,v]=k===i?[-.219,.976]:segN(q,i);
+        const p=point.slice();
+        p.n=[u,v];
+        if(i>k+1 || i<k-3)return p;
+        // The five-column asphalt strip precedes the footway. Move
+        // its outer vertex only. Keep the original road and inner lanes.
+        const j=base+15*path.indexOf(point);
+        const X=k===i?-502.1:B.p[j],Z=k===i?-1033:k>i?B.p[j+2]+(4+i-k)*.31:-1032.84;
+        B.p[j+1]+=ht(X,Z)-ht(B.p[j],B.p[j+2]);
+        B.p[j]=X;B.p[j+2]=Z;
+        p[0]=X-hw*u;p[1]=Z-hw*v;
+        return p;
+      });
+    };
     if(station?.corridor && station.walks && neighbours) {
       const strips=walkAprons(ways,neighbours,station.walks);
       if(strips.length)forks.marks.station={...station,aprons:(station.aprons||[]).concat(strips)};
@@ -136,8 +215,39 @@ export function mk(I, b, h) {
         below??=new Set();
         for(let j=start;j<end;j++)below.add(j);
       }
+      if(edge && r===ways[edge]) {base=B.p.length;path=P;}
+      if(curb && r.w>7 && r.w<16 && (r===ways[curb[0]] || arm && r===ways[arm.other[0]])) {
+        flares??={shift:[],open:[],support:[]};
+        const start=B.p.length/3;
+        flares.support.push([start,start+3*rp.length]);
+        for(let i=0;i<rp.length;i++) {
+          const [x]=rp[i],j=start+3*i;
+          const d=r===ways[curb[0]] && extra(x);
+          if(d) {
+            const [u,v]=segN(rp,i);
+            flares.shift.push([3*j,u*d,v*d]);
+          }
+          if(arm) {
+            const [a,b,A,B]=arm.strip;
+            const f=((x-a)*(A-a)+(rp[i][1]-b)*(B-b))/((A-a)**2+(B-b)**2);
+            // Both keyed roads end inside the 524 box. Keep their inside
+            // edges open back to those ends, including the gap to the 530.
+            if(f<=1 && (f>=0 || arm.keepClear))flares.open.push(j+2);
+            // Replace both divider estimates on the incoming half only.
+            // Include one extra row inside the box to stop interpolation
+            // carrying a white stroke past the 530.
+            if(arm.incoming && r===ways[curb[0]] && f>=-.05 && f<=1) {
+              flares.incoming??=[j];
+              flares.incoming[1]=j+3;
+            }
+          }
+        }
+      }
       forks?.add(P,r,B.p.length/3);
       if(r.w>=5)paint?.add(B.p.length/3,rp,r);
+      // The default below 5 m is an unmarked path. Keep the surveyed
+      // one-way road in the asphalt and collision surface queries.
+      if(r.w===4.4 && r===ways[spur])return 22*16+1+1/32;
       return setPaint(rp,P,r,hd?.paint);
     } : undefined;
     if (ways && ch.tx===0 && ch.tz===-1) B.mojeon=true;
@@ -167,7 +277,22 @@ export function mk(I, b, h) {
     barriers(B,...args);
     if(forks?.marks?.station?.islands)refuges(forks.marks.station.islands);
     if(platforms)busPlatforms(platforms);
-    for(const strip of forks?.marks?.station?.aprons||[])junctionSurface(B,strip,ranges);
+    for(const strip of forks?.marks?.station?.aprons||[]) {
+      const start=B.p.length/3;
+      junctionSurface(B,strip,ranges);
+      // Surveyed 501s can be inside the join between two carriageways.
+      // Accept the matching fill as support without masking other roads.
+      for(const arm of forks.marks.undivided||[])if(arm.replace)arm.support.push([start,B.p.length/3]);
+    }
+    const arm=forks?.marks?.station?.approach;
+    if(arm && flares?.support.length===2) {
+      const start=B.p.length/3;
+      junctionSurface(B,arm.strip,ranges);
+      const end=B.p.length/3,replace=flares.incoming && [[start,end],flares.incoming];
+      const paths=replace?arm.paths.concat(arm.incoming):arm.paths;
+      (forks.marks.undivided??=[]).push({start,end,paths,replace,keepClear:replace && arm.keepClear,
+        support:flares.support,open:flares.open});
+    }
     forks?.reserve?.(B);
     platforms=f.paint=null;
     deckStart=B.p.length/3;
@@ -189,6 +314,11 @@ export function mk(I, b, h) {
     if(forks?.marks?.station?.verge)fitFootway(road);
     if(crossings) fitCrossings(road,deckStart,crossings);
     let marks=paint && !forks?.fitted ? paint.finish(road,openings,deckStart) : forks?.marks || hd;
+    if(flares)for(const [j,u,v] of flares.shift) {
+      const p=road.pos,x=p[j],z=p[j+2];
+      p[j+1]+=ht(x+u,z+v)-ht(x,z);
+      p[j]+=u;p[j+2]+=v;
+    }
     // A surveyed median replaces the automatic lane fit, never the
     // municipal junction markings for the rest of the tile.
     if(forks?.fitted && marks?.city)marks={...marks,guides:marks.city.filter(junctionMark)};
@@ -316,6 +446,8 @@ function olympicDeck(P,Y,joint) {
   }
 }
 
+const ramp=(s,L)=>s<=0?0:s<L?s*s/(2*L):s-L/2;
+
 // Westbound Olympic Expressway passes beneath all six Hangang railway tracks.
 // NGII A2 A223AD000971, 973, 975, 977, 979 are ground links falling about
 // 0.35 m eastward here. Estimate absolute levels in the game datum, leaving
@@ -326,7 +458,6 @@ function noryangWest(P,Y) {
         near(a,-2514.4,5544.9) && near(b,-2581.7,5498.4) ||
         near(a,-1990.6,5754.9) && near(b,-2514.4,5544.9))) return;
   // Parabolic transitions bound the climb across the coarse riverbank DEM.
-  const ramp=(s,L)=>s<=0?0:s<L?s*s/(2*L):s-L/2;
   for (let i=0;i<P.length;i++) {
     const [x,z]=P[i], t=(x+1916.5)*.88602 + (z-5854.8)*.46365, d=t+680;
     if (t<=-900 || t>=-460) continue;
@@ -336,11 +467,36 @@ function noryangWest(P,Y) {
   }
 }
 
-// 노들로 양방향 중심선 간격은 약 6.5 m라 폭 11 m인 고가 상판끼리
-// 겹친다. 같은 종단을 쓰지 않으면 높은 쪽 상판 측벽이 맞은편 차로를 막는다.
-// 동쪽 진행 방향의 워커 노면 높이 표본을 기준으로 서쪽 진입부를 보간한다 (추정).
-const nodeulWest = [[-272,17.1],[-242,16.37],[-182,14.75],[-145,14.28],
-  [-121,14.28],[-106,14.59],[-91,15.23],[-77,16.12],[-56,17.5],[-40,18.38],[0,21.38]];
+// Spread the 4.4 m lane to the adjoining 10.1 m cross sections.
+// The inside shoulder meets the main road at A223AD681336.
+const flare=x=>2.85*max(0,1-abs(x+1985.4)/28,1-abs(x+2339.3)/35);
+function nodeulSpur(B,ranges,j,b,h,a,slope) {
+  const P=B.p,i=ranges[j],n=ranges[j+1],dy=ranges[j+2];
+  const Q=[],Y=[],base=[],cap=[];
+  for(let k=i;k<n;k+=2){
+    const q=3*k;
+    let x=.5*(P[q]+P[q+3]),z=.5*(P[q+2]+P[q+5]),u=(P[q]-x)/2.2,v=(P[q+2]-z)/2.2;
+    if(k===i){x=-1985.4;z=5820.3;u=b.ux;v=b.uz;}
+    if(k===n-2){x=-2339.3;z=5691.2;u=.402;v=-.916;}
+    const d=(x-b.x1)*b.uz-(z-b.z1)*b.ux+b.off[0],s=(x-b.x1)*b.ux+(z-b.z1)*b.uz;
+    const hw=2.2+flare(x);
+    for(let t=0;t<2;t++) {
+      const p=q+3*t;
+      const edge=t ? -max(hw,2.2+min(.98,max(0,(-x-2187)*.04))) : hw;
+      const X=P[p]=x+u*edge,Z=P[p+2]=z+v*edge;
+      const low=ht(X,Z)+dy;
+      // Ease the last 38 mm onto the centre vertex of the three-column
+      // continuation. The two edge heights span a dip in the DEM there.
+      const y=P[p+1]=max(low,h+(s-a)*slope+.02-.066*(d-28))-.038*max(0,min(1,(-x-2315)/23));
+      if(!t && d<81){
+        Q.push([X,Z]);Y.push(y);
+        base.push(min(-.15,low-dy-y-.18));cap.push(max(0,min(.58,(79-d)*.07)));
+      }
+    }
+    if(d<96)ranges[j]=k+2;
+  }
+  if(Q.length>1)extrude(B,Q,Y,[[0,-.12],[0,cap],[.18,cap],[.18,base]],TB[8]);
+}
 function nodeulStation([x,z]) {
   const s=(x+1982.4)*.847+(z-5830.3)*.532;
   // 서쪽 굽이에서는 접선도 따라 돌려 양방향 동일 단면을 유지한다.
@@ -380,19 +536,35 @@ function nodeulPaint({pos,uv,col,detail},rows) {
 // Leave both Nodeul viaducts and the through streets on their own grades.
 function bankRamps(B,ranges,b) {
   const P=B.p, [, [a,h], [end,top]]=b.grade, slope=(top-h)/(end-a);
-  const at=(i,x,z)=>hypot(P[i*3]-x,P[i*3+2]-z)<3;
+  const at=(i,x,z,tol=3)=>hypot(P[i*3]-x,P[i*3+2]-z)<tol;
   let entry;
   for(let j=ranges.length-3;j>=0;j-=3) {
     const i=ranges[j],n=ranges[j+1];
+    if((n-i)%2===0 && n-i>30 && at(i,-1985.4,5820.3,5) && at(n-1,-2339.3,5691.2,5) &&
+       abs(hypot(P[i*3]-P[i*3+3],P[i*3+2]-P[i*3+5])-4.4)<.1) {
+      nodeulSpur(B,ranges,j,b,h,a,slope);
+      continue;
+    }
     if((n-i)%3 || n-i<9)continue;
     const w=hypot(P[i*3]-P[i*3+6],P[i*3+2]-P[i*3+8]);
+    // At the two eastern exits share the end sections with c_-4_12.
+    // A common centre alone leaves a wedge along the outer lane at mid LOD.
+    const cut=abs(w-13)<.05 && at(n-2,-1709.9,6009.5,.5) ? [n-2,-1603.8,6044.2,-6.5] :
+      abs(w-14.6)<.05 && at(i+1,-1701.5,6003.4,.5) ? [i+1,-1583.3,6043.7,7.45] : null;
+    if(cut) {
+      const [mid,x,z,d]=cut,q=3*mid,[u,v]=dir([P[q],P[q+2]],[x,z]);
+      for(const t of [-1,1]) {
+        const p=q+3*t;
+        P[p]=P[q]-v*d*t;P[p+2]=P[q+2]+u*d*t;
+        P[p+1]=ht(P[p],P[p+2])+ranges[j+2];
+      }
+    }
     const east=abs(w-14.7)<.1 && at(i+1,-1885,5884) && at(n-2,-1907,5854);
     const west=abs(w-10)<.1 && at(i+1,-1939,5835) && at(n-2,-1985.4,5820.3);
-    const tail=abs(w-10.1)<.1 && at(i+1,-1985.4,5820.3) && at(n-2,-2339,5691);
-    if(!east&&!west&&!tail)continue;
+    if(!east&&!west)continue;
     // The two tile owners extrapolate different normals at the same
     // cut. Share the whole section at both LODs, not just the centre.
-    const seam=tail?i:n-3;
+    const seam=n-3;
     if(!east)for(let t=0;t<3;t++) {
       P[(seam+t)*3]=-1985.4+5.05*(1-t)*b.ux;
       P[(seam+t)*3+2]=5820.3+5.05*(1-t)*b.uz;
@@ -418,13 +590,14 @@ function bankRamps(B,ranges,b) {
         const f=min(1,max(0,(d-28)/21));
         const rise=h+(s+(station-s)*f-a)*slope+.02-(t===2 ? .105 : .066)*max(0,l-28);
         P[p+1]=max(P[p+1]+(east && k>i ? .03 : 0),rise);
+        // The two-column continuation needs a level section at the cut.
+        if(west && t===2 && d>53)P[p+1]+=(P[p-2]-P[p+1])*min(1,(d-53)/11);
       }
       last=k+3;
     }
     // Also apply the 3 cm clearance over the intersecting footway to
     // any extra eastern vertices generated by fitPavement.
-    if(tail)ranges[j]=last;
-    else if(fit>i) {ranges[j+1]=fit;ranges[j+2]+=.03;}
+    if(fit>i) {ranges[j+1]=fit;ranges[j+2]+=.03;}
     else ranges.splice(j,3);
     // Close the western embankment with tapered parapets. These faces
     // use the same geometry for the rendered road and the collider.
@@ -462,23 +635,18 @@ function bankRamps(B,ranges,b) {
   };
 }
 
+// A2 lane elevations relative to the parallel ground link, not absolute
+// game heights. Keep the grade at the shared eastern joint, taper each
+// deck independently and land both on the DEM before the merge (estimate).
 function nodeulApproach(P,Y) {
-  // Rejoin the western end over the full remaining run. A 24 m blend to a
-  // newly raised span makes a dip just before the two directions overlap.
-  const west = nodeulStation(P[0]) < -272 ? 0 : P.length - 1;
-  const start = nodeulStation(P[west]), y = Y[west];
-  for (let i=0;i<P.length;i++) {
-    const s=nodeulStation(P[i]);
-    if (s< -272) {
-      Y[i] = y + (nodeulWest[0][1]-y)*(s-start)/(-272-start);
-      continue;
-    }
-    for (let j=1;j<nodeulWest.length;j++) {
-      const [a,u]=nodeulWest[j-1], [b,v]=nodeulWest[j];
-      if (s>b) continue;
-      Y[i]=u+(v-u)*(s-a)/(b-a);
-      break;
-    }
+  const west=nodeulJoint(P[0]);
+  for(let i=0;i<P.length;i++){
+    const s=-nodeulStation(P[i]);
+    const profile=21.38-.075*s+(west ?
+      .0355*ramp(s-30,20)+.0535*ramp(s-125,40) :
+      .051*ramp(s-2.5,16)+.004*ramp(s-125,35)+.045*ramp(s-207,38));
+    const t=min(1,max(0,(s-(west?175:226))/40));
+    Y[i]=profile+(ht(...P[i])+TB[5][1]+.005-profile)*t*t*(3-2*t);
   }
 }
 
@@ -703,20 +871,21 @@ function localOverpass(P, Y, r, crossing) {
   if (olympicJoint(P[0])) return olympicDeck(P,Y,0);
   if (olympicJoint(P.at(-1))) return olympicDeck(P,Y,P.length-1);
   const a = P[0][0] < P.at(-1)[0] ? 0 : P.length - 1, b = P.length - 1 - a;
-  if (nodeulJoint(P[b]) && (abs(P[a][0]+2339.3)<.2 || abs(P[a][0]+2245.9)<.2)) {
+  if (r.w===7 && nodeulJoint(P[b]) && (abs(P[a][0]+2339.3)<.2 || abs(P[a][0]+2245.9)<.2)) {
     return nodeulApproach(P,Y);
   }
   // 한강대교 남단 교차로를 가로지르는 고가차도 두 방향. 지형 평균에 따른
   // 처짐으로 17.5 m 차도 위에 20 m짜리 상판이 걸렸다. 양 끝의 기존 이음 높이를
   // 유지하면서 교차부 노면을 24.9 m로 올린다 (상판 밑 1.38 m 제외 순고 5 m 이상).
   if (!nodeulSpan(P[a],P[b])) return;
-  const [x,z] = P[a], [ux,uz,len] = dir(P[a], P[b]);
+  // Use a single height across the overlap. The eastbound cut is
+  // 17 m before the other deck lands on the rising through road.
   for (let i = 0; i < Y.length; i++) {
     if (i===b) continue;
-    const s = (P[i][0] - x) * ux + (P[i][1] - z) * uz;
-    const t = max(0, min(1, (s - 140) / (len - 140)));
-    // 서쪽은 짧은 접속로. 7.5% 경사 끝에서 약 21 m에 걸쳐 수평으로 전환.
-    const rise = 21.38 + nodeulStation(P[i]) * .075, end = 24.9 + (Y[b] - 24.9) * t*t*(3 - 2*t);
+    const s = nodeulStation(P[i]);
+    const t = max(0,min(1,(s-140)/172.6));
+    const rise = 21.38 + s * .075;
+    const end = 24.9 - 1.59*t*t*(3-2*t) + .017*ramp(s-308.6,8);
     const k = max(0, .8 - abs(rise - end));
     Y[i] = min(rise, end) - k*k / 3.2;
   }

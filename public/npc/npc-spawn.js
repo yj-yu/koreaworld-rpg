@@ -156,7 +156,8 @@ export async function run(G, bs, toast, onReady) {
   if (npc.life) return;
   // 일정 파일과 시작 명단의 버전이 달라도 다른 사람의 지갑과 기억을 열지 않는다.
   const national = bs.u?.startsWith('national:');
-  const n = national ? await npc.resolveCitizen(bs.u) : npc.who(bs.u);
+  const remote = national || /^(kr|census):/.test(bs.u);
+  const n = remote ? await npc.resolveCitizen(bs.u) : npc.who(bs.u);
   if (npc.life) return;
   if (!bs.u || n?.uuid !== bs.u || !n.plan?.length) {
     toast?.('선택한 시민의 일과를 불러오지 못했어요.');

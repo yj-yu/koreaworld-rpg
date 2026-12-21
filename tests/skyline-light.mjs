@@ -21,22 +21,36 @@ const camera=new T.PerspectiveCamera(), scene=new T.Scene();
 const env={ tod:'noon', cutaway:false, setDaylight(d) { this.dome=d; } };
 const u={ uBlock:{value:null}, uBlockMix:{value:0}, uBlockEye:{value:new T.Vector3()}, uCladding:{value:0} };
 const shadowMap={autoUpdate:true,needsUpdate:true};
-const frames=[], textures=new Set(), targets=new Set();
-let bound=null;
+const frames=[], centres=[], blends=[], textures=new Set(), targets=new Set();
+let bound=null, shown=null;
+const track=t=>{
+  if(targets.has(t)) return;
+  targets.add(t);
+  t.addEventListener('dispose',()=>targets.delete(t));
+};
 const renderer={
-  shadowMap, getRenderTarget:()=>bound, setRenderTarget:t=>{bound=t;},
+  shadowMap, autoClear:true, getRenderTarget:()=>bound, setRenderTarget:t=>{bound=t;},
   render(s,view) {
-    assert.equal(s,scene);
+    track(bound);
+    if(s!==scene) {
+      // A finished strip is blended into the one the materials sample.
+      const {strip,weight}=s.material.uniforms;
+      assert.equal(renderer.autoClear,false,'keep the displayed strip while blending');
+      assert.notEqual(strip.value,bound.texture,'no texture feedback');
+      assert.ok(weight.value>0 && weight.value<=1);
+      assert.ok(bound.viewport.z===bound.width && bound.scissor.equals(bound.viewport),'blend all four faces');
+      shown ??= bound;
+      assert.equal(bound,shown,'materials keep sampling one target');
+      blends.push(weight.value);
+      return;
+    }
     assert.equal(shadowMap.autoUpdate,false);
     assert.equal(u.uBlockMix.value,0);
     assert.notEqual(bound.texture,u.uBlock.value,'no texture feedback');
+    assert.notEqual(bound,shown,'never capture into the displayed strip');
     assert.ok(bound.scissorTest && bound.scissor.equals(bound.viewport));
-    if(!targets.has(bound)) {
-      const t=bound;
-      targets.add(t);
-      t.addEventListener('dispose',()=>targets.delete(t));
-    }
     frames.push([bound.viewport.x,view.getWorldDirection(new T.Vector3()).toArray().map(x=>Math.round(x)||0)]);
+    centres.push(view.position.clone());
   },
 };
 function loadPbr() {
@@ -45,7 +59,7 @@ function loadPbr() {
   map.addEventListener('dispose',()=>textures.delete(map));
   return Promise.resolve(map);
 }
-const start=()=>createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr});
+const start=()=>{ shown=null; return createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr}); };
 const effect=start();
 await new Promise(setImmediate);
 assert.equal(u.uCladding.value,1);
@@ -55,9 +69,12 @@ env.dome.update('noon',.5,.1);
 assert.equal(env.dome.mesh.visible,true);
 for(const t of [0,10,50,100])effect.update(t);
 assert.equal(u.uBlock.value,null);
+assert.deepEqual(blends,[]);
 effect.update(150);
 assert.deepEqual(frames,[[0,[1,0,0]],[256,[-1,0,0]],[512,[0,0,1]],[768,[0,0,-1]]]);
+assert.deepEqual(blends,[1],'the first complete strip appears whole');
 const first=u.uBlock.value;
+assert.equal(first,shown.texture);
 effect.update(200);
 assert.equal(u.uBlock.value,first);
 assert.equal(u.uBlockMix.value,1);
@@ -65,7 +82,8 @@ camera.position.set(90,10,90);
 effect.update(201);
 assert.equal(u.uBlockMix.value,0);
 for(const t of [251,301,351])effect.update(t);
-assert.notEqual(u.uBlock.value,first);
+assert.equal(u.uBlockMix.value,1);
+assert.deepEqual(blends,[1,1],'a cut never blends with the old place');
 assert.ok(u.uBlockEye.value.equals(camera.position));
 // Never mix old and new faces when the projection resolution changes.
 env.quality='cinematic';
@@ -85,6 +103,7 @@ const n=frames.length;
 effect.update(690);
 assert.equal(frames.length,n);
 assert.deepEqual(shadowMap,{autoUpdate:true,needsUpdate:true});
+assert.equal(renderer.autoClear,true);
 assert.equal(bound,null);
 effect.dispose();
 assert.equal(targets.size,0);
@@ -96,11 +115,54 @@ await new Promise(setImmediate);
 assert.equal(textures.size,0,'late image loads are released');
 console.log('[PASS] Linear HDR, atlas dimensions, view axes, atomic panorama, camera cuts, cutaway and disposal');
 
+// Turning the orbit camera must not move the centre, and a strip from a
+// new centre is blended in over the following cycle instead of popping.
+{
+  env.cutaway=false; env.tod='noon'; env.quality='high';
+  camera.position.set(0,3,0);
+  const body=new T.Vector3(4,1.6,-2), from=body.clone();
+  let onFoot=true;
+  shown=null; centres.length=blends.length=0;
+  const effect=createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr,anchor:v=>onFoot && !!v.copy(body)});
+  for(const t of [0,50,100,150]) effect.update(t);
+  assert.deepEqual(blends,[1]);
+  assert.ok(u.uBlockEye.value.equals(from));
+  const strip=u.uBlock.value;
+  camera.position.set(14,3,0);
+  for(const t of [200,250,300,350]) effect.update(t);
+  assert.equal(u.uBlockMix.value,1,'a 14 m orbit is not a cut');
+  assert.equal(centres.length,8);
+  assert.ok(centres.every(c=>c.equals(from)),'capture around the character');
+  assert.deepEqual(blends,[1],'a finished strip waits for the next update');
+  body.x+=2;
+  for(const t of [400,450,500,550]) effect.update(t);
+  assert.ok(centres.slice(8).every(c=>c.equals(body)));
+  assert.ok(u.uBlockEye.value.equals(from),'no jump when a strip from a new centre completes');
+  assert.equal(blends.length,5);
+  assert.ok(blends[1]<blends[2] && blends[2]<blends[3] && blends[3]<1 && blends[4]===1);
+  effect.update(600);
+  const part=u.uBlockEye.value.x;
+  assert.ok(Math.abs(part-(from.x+2*50/196))<1e-9,'the centre moves with the blend');
+  for(const t of [650,700,750]) effect.update(t);
+  assert.ok(u.uBlockEye.value.equals(body));
+  assert.equal(blends.at(-1),1);
+  assert.equal(u.uBlock.value,strip,'materials keep one texture');
+  onFoot=false;
+  effect.update(800);
+  assert.ok(centres.at(-1).equals(camera.position),'vehicles and photo views keep the camera');
+  effect.dispose();
+  await new Promise(setImmediate);
+  assert.equal(targets.size,0);
+  assert.equal(textures.size,0);
+  console.log('[PASS] Reflection centre follows the character and new strips blend in');
+}
+
 // Empty water, a pending tile's old facade, and a newly visible shop.
 {
   env.cutaway=false;
   camera.position.set(0,0,0);
   const tile={facades:[[100,0,100,120,12,115]]};
+  shown=null;
   const effect=createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr,facadeTiles:new Map([[1,tile]])});
   const before=frames.length;
   assert.equal(effect.update(0),true);
@@ -127,10 +189,10 @@ console.log('[PASS] Linear HDR, atlas dimensions, view axes, atomic panorama, ca
 
 // A single tile can cover an open intersection and two separated blocks.
 // Preserve a long face across the camera even when all its vertices lie
-// outside the 36 m reflection radius. Check negative world cells as well.
+// outside the 42 m near radius. Check negative world cells as well.
 {
-  const box=[-96,0,-72,96,10,72];
-  const gap={pos:[-96,0,-72,96,0,-72,96,10,-72,-96,0,72,96,0,72,96,10,72],idx:[0,1,2,3,4,5],box};
+  const box=[-96,0,-200,96,10,200];
+  const gap={pos:[-96,0,-200,96,0,-200,96,10,-200,-96,0,200,96,0,200,96,10,200],idx:[0,1,2,3,4,5],box};
   const pane={pos:[-96,0,-35,96,0,-35,96,10,-35],idx:[0,1,2],box};
   const build=(pack,sliced=false)=>{
     const it=facadeGrid([null,pack],sliced);
@@ -156,6 +218,7 @@ console.log('[PASS] Linear HDR, atlas dimensions, view axes, atomic panorama, ca
   assert.equal(batches.next().done,false,'the second slice also spans packs');
   assert.deepEqual(batches.next(),{done:true,value:build(pane)});
   const tile={facades:[box],facadeGrid:build(gap)};
+  shown=null;
   const effect=createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr,facadeTiles:new Map([[1,tile]])});
   const count=frames.length;
   camera.position.set(-7,2,0);
@@ -165,17 +228,42 @@ console.log('[PASS] Linear HDR, atlas dimensions, view axes, atomic panorama, ca
   effect.update(50);
   assert.equal(frames.length,count+1,'pending pane spans the gap');
   tile.back=null;
-  camera.position.z=38;
+  // The pane shader reaches 150 m. Nothing is captured for a block beyond it.
+  camera.position.z=40;
   camera.rotation.y=Math.PI;
   effect.update(100);
-  assert.equal(frames.length,count+2,'approaching a block starts capture');
+  assert.equal(frames.length,count+1,'a block 160 m ahead is out of reach');
+  // Within reach but beyond 42 m: one face on every second tick.
+  camera.position.z=50;
+  const distant=[];
+  for(const now of [150,200,250,300,350,400]){
+    assert.equal(effect.update(now),false);
+    distant.push(frames.length-count-1);
+  }
+  assert.deepEqual(distant,[1,1,2,2,3,3],'distant panes refresh at half the rate');
+  assert.equal(u.uBlockMix.value,0);
+  effect.update(450);
+  assert.equal(frames.length,count+5);
+  assert.equal(u.uBlockMix.value,1,'a distant block still gets a complete panorama');
   camera.rotation.y=0;
-  effect.update(150);
-  assert.equal(frames.length,count+2,'skip a block entirely behind the camera');
+  effect.update(500);
+  assert.equal(frames.length,count+5,'skip a block entirely behind the camera');
+  assert.equal(u.uBlockMix.value,0);
+  // A pane within 42 m takes a face on every tick again.
+  camera.position.z=160;
   camera.rotation.y=Math.PI;
-  for(const now of [200,250,300,350])effect.update(now);
-  assert.equal(frames.length,count+6);
+  for(const now of [550,600,650,700])effect.update(now);
+  assert.equal(frames.length,count+9,'approaching a block restores the full rate');
   assert.equal(u.uBlockMix.value,1,'show a complete panorama when turning back');
+  // Distant panes seen from open ground leave the lighting filter sparse.
+  tile.back={facades:[box],facadeGrid:build(pane)};
+  camera.position.set(-300,2,0);
+  camera.rotation.y=-Math.PI/2;
+  assert.equal(effect.update(750),true,'out of reach on open ground');
+  assert.equal(frames.length,count+9);
+  camera.position.x=-200;
+  assert.equal(effect.update(800),true,'open ground with a distant pane in view');
+  assert.equal(frames.length,count+10);
   effect.dispose();
   await new Promise(setImmediate);
   assert.equal(textures.size,0);

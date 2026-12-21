@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import { HAN_RIVER } from '../scripts/lib/han-river.mjs';
 import { getWorkerBridges, pushBridgeWalls, HAN_BRIDGE_PROFILES, bridgeSurfaceAt, offsetAt } from '../src/han-geo.js';
 import { setTrafficMeta } from '../src/props/streetlights.js';
-import { buildRoadGraph } from '../src/traffic/index.js';
+import { laneCount, laneOffset } from '../src/traffic/lanes.js';
+import { bridgeExitHeight, buildRoadGraph, mappedMergeSpeed } from '../src/traffic/index.js';
 
 import { decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
@@ -14,8 +15,9 @@ import { heightAt } from '../scripts/bake-props.mjs';
 
 const json = file => JSON.parse(fs.readFileSync(new URL('../public/' + file, import.meta.url)));
 setTrafficMeta(json('data/traffic-meta.json'));
-const { mapRoads, places, zones, mapOW, mapW, terrain, grid } = json('chunks/manifest.json');
-const { edges, nodes } = buildRoadGraph(mapRoads, places, zones, mapOW, mapW);
+const manifest = json('chunks/manifest.json');
+const { mapRoads, bridgeExits, places, zones, mapOW, mapW, terrain, grid } = manifest;
+const { edges, nodes } = buildRoadGraph(mapRoads, places, zones, mapOW, mapW, manifest);
 const incoming = nodes.map(() => []);
 for (const e of edges) incoming[e.v].push(e.id);
 
@@ -303,7 +305,7 @@ console.log('PASS 광진교 북단, 하부도로',lower,'최소 높이',minHeigh
         assert.ok(hits>=(offset===0?2:1),'Nodeul-ro deck coverage '+[s,offset]);
       }
     }
-    roads.push(...res.roadSegs.filter(r=>r.c===1 && r.w===11 && r.ys));
+    roads.push(...res.roadSegs.filter(r=>r.c===1 && r.w===(tx===-5?7:11) && r.ys));
     coll.setRoad(key,res.road);
     coll.setChunk(key,res.coll);
   }
@@ -320,7 +322,7 @@ console.log('PASS 광진교 북단, 하부도로',lower,'최소 높이',minHeigh
         for (let k=0;k<n;k++) {
           const x=u+dx*k/n-dz*off/len,z=v+dz*k/n+dx*off/len;
           const l=(z-h.z1)*h.ux-(x-h.x1)*h.uz;
-          if (l< -200 || l>70) continue;
+          if (l< -200 || l>245) continue;
           const expected=ys[i-1]+(ys[i]-ys[i-1])*k/n;
           const base=prior??expected, ground=heightAt(x,z);
           const y=pickY(ground,coll.roadAt(x,z,base+2.8,base),base);
@@ -341,6 +343,129 @@ console.log('PASS 광진교 북단, 하부도로',lower,'최소 높이',minHeigh
     }
   }
   assert.ok(peak<.085 && clearance>=5, JSON.stringify({peak,clearance}));
+  // Opposite sides of the two eastern cuts used different normals.
+  // Probe both shoulders of the simpler mid-distance mesh.
+  {
+    const mid=new ChunkCollider();
+    for(const z of [11,12]) {
+      const key='-4,'+z;
+      self.onmessage({data:{type:'build',id:z,key,lod:'mid',buffer:read('chunks/c_-4_'+z+'.bin'),
+        demBuf:read('chunks/height_-2_'+(z>>1)+'.bin')}});
+      assert.equal(res.type,'built');
+      mid.setRoad(key,res.road);
+    }
+    for(const [x,z] of [[-1701.9,6004.53],[-1710.34,6010.77],[-1710.99,6012.53]])
+      assert.ok(Math.abs(mid.roadAt(x,z)-23.5)<.2,'Nodeul outer lane '+[x,z]);
+  }
+  // NGII A2 A223AD681002/336 (ground), 101/335/328 and 102/334/327
+  // (westbound), 103 and 019 (eastbound). Independent cross sections
+  // in the bridge frame. The right lane joins the ground link at 447 m.
+  const profiles=[
+    [60,-1.48,-6.66,-9.57,-14.43,-17.50],[72,-1.14,-6.17,-9.08,-13.92,-16.98],
+    [85,-1.28,-6.19,-9.13,-13.93,-17.01],[100,-1.85,-6.96,-9.9,-14.65,-17.72],
+    [121,-4.2,-9.32,-12.26,-17.2,-20.29],[180,-12.73,-17.94,-20.97,-25.84,-28.95],
+    [244,-22.09,-27.45,-30.52,-35.3,-38.44],[301,-31.21,-35.97,-39.25,-43.84,-47.07],
+    [355,-39.28,-43.98,-47.26],[380,-42.66,-46.96,-50.33],[410,-45.94,-49.25,-52.52],
+    [430,-47.9,-50.14,-53.37],[447,-50.79,-50.82,-54],
+  ];
+  let steps=0, rise=0;
+  for(let lane=1;lane<=5;lane++)for(const side of [-1,0,1]){
+    let prev=lane===1?15:21;
+    for(let i=1;i<profiles.length && lane<profiles[i].length;i++){
+      const a=profiles[i-1], b=profiles[i], count=4*(b[0]-a[0]);
+      for(let k=1;k<=count;k++) {
+        const s=a[lane]+(b[lane]-a[lane])*k/count+side*(lane===1?1.2:1);
+        const d=a[0]+k/4,l=offsetAt(h.curve,s)-d;
+        const x=h.x1+h.ux*s-h.uz*l,z=h.z1+h.uz*s+h.ux*l;
+        const road=coll.roadAt(x,z,prev+2.8,prev);
+        const y=pickY(heightAt(x,z),road,prev);
+        assert.ok(Number.isFinite(road) && !coll.push({x,z},1.7,y+.6),'Nodeul lane '+[lane,side,d,y]);
+        if(k>1 || i>1)rise=Math.max(rise,Math.abs(y-prev));
+        if(d===180 && !side) {
+          // Two different ramp heights. The eastbound carriageway is
+          // still above the westbound lanes where the latter descend.
+          const expected=lane===1?13.7:lane<=3?15.1:18;
+          assert.ok(Math.abs(y-expected)<.22,'Nodeul approach grade '+[lane,y]);
+        }
+        prev=y;
+        steps++;
+      }
+    }
+  }
+  assert.ok(steps>19000 && rise<.055,'Nodeul landing '+[steps,rise]);
+  // The ground spur and the elevated carriageway share a downstream
+  // merge. Neither link can switch levels at the apparent crossing.
+  for (const [ri,from,to,level,offsets] of [
+    [10480,1263,10549,0,[0]],
+    [10481,10805,10549,2,[-1.75,1.75]],
+    [10485,10476,10807,2,[-1.75,1.75]],
+  ]) {
+    const links=edges.filter(e=>e.ri===ri);
+    assert.equal(links.length,1,'split or reversed approach '+ri);
+    const [e]=links;
+    assert.ok(incoming[e.u].some(j=>edges[j].ri===from));
+    assert.deepEqual(nodes[e.v][3].map(j=>edges[j].ri),[to]);
+    if (to===10549) assert.deepEqual(e.laneRoutes?.map(([next,lane])=>[next.ri,lane]),
+      ri===10480 ? [[to,2]] : [[to,0],[to,1]], 'Nodeul westbound merge '+ri);
+    assert.equal(e.deckLanes,level);
+    assert.equal(laneCount(e),offsets.length);
+    offsets.forEach((d,j)=>assert.ok(Math.abs(laneOffset(e,j,1.9,e.L/2)-d)<.01));
+    if (level) assert.equal(Object.values(manifest.routedDecks).filter(n=>n===ri).length,2);
+  }
+  // Nodeul westbound. 10480 feeds the outside lane. The HD taper can
+  // remove it, so the car on the right and the viaduct's outer lane meet.
+  {
+    const make=(ri,lane,order)=>{
+      const edge=edges.find(e=>e.ri===ri);
+      return {edge,nf:edge,nx:edge.laneRoutes[lane][0],lane,order,len:4.71,motion:[edge.L-25,14]};
+    };
+    const spur=make(10480,0,7), outside=make(10481,1,4), inside=make(10481,0,5);
+    const road=spur.nx, {dx0:tx,dz0:tz}=road;
+    const cap=(a,b,d)=>mappedMergeSpeed(a,b,d*tx+3*tz,d*tz-3*tx);
+    assert.equal(laneCount(road),3);
+    assert.equal(cap(spur,outside,0),Infinity);
+    const hd=road.hd;
+    try {
+      road.hd={ln:{n:2}};
+      assert.equal(cap(spur,inside,0),Infinity);
+      assert.equal(cap(spur,outside,0),13.75);
+      assert.equal(cap(outside,spur,0),Infinity);
+      assert.equal(cap(outside,spur,2),13.75);
+      assert.equal(cap(spur,outside,-2),Infinity);
+      assert.equal(cap(spur,outside,21),Infinity);
+      assert.equal(cap(spur,{...outside,nf:null},0),Infinity);
+      assert.equal(cap(spur,{...outside,nx:inside.edge},0),Infinity);
+    } finally { road.hd=hd; }
+  }
+  // On the first bank the DEM is 5 m below the turning lane. At
+  // the other end the street climbs past the last viaduct sample.
+  {
+    const key='-4,12';
+    self.onmessage({data:{type:'build', id:12, key, lod:'near', buffer:read('chunks/c_-4_12.bin'),
+      demBuf:read('chunks/height_-2_6.bin')}});
+    assert.equal(res.type,'built');
+    coll.setRoad(key,res.road);
+    for (const [id,cap,min,max] of [[10480,20,210,240],[10485,25,50,65]]) {
+      const p=mapRoads[id], exit=bridgeExits[id];
+      const [x,z,,,last]=exit;
+      assert.equal(bridgeExitHeight(exit,x,z,{roadAt:()=>last+8}),exit[3],'ignore upper deck');
+      let count=0, prev;
+      for(let i=2;i+3<p.length;i+=2) {
+        const dx=p[i+2]-p[i], dz=p[i+3]-p[i+1], n=Math.ceil(Math.hypot(dx,dz)*4);
+        for(let k=0;k<n;k++) {
+          const x=p[i]+dx*k/n,z=p[i+1]+dz*k/n;
+          const y=bridgeExitHeight(exit,x,z,coll);
+          if(y===null)continue;
+          const expected=coll.roadAt(x,z,cap);
+          assert.ok(Math.abs(y-expected)<.02 && Math.abs(y-(prev??y))<.05,'bridge exit '+[id,x,z,y,expected]);
+          assert.ok(Math.abs(bridgeExitHeight(exit,x,z)-y)<.45,'cold exit '+[id,x,z]);
+          prev=y;
+          count++;
+        }
+      }
+      assert.ok(count>min && count<max,'exit extent '+[id,count]);
+    }
+  }
   console.log('PASS Nodeul-ro, samples',samples,'peak step',peak.toFixed(3),'clearance',clearance.toFixed(2));
 }
 

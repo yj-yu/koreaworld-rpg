@@ -60,32 +60,54 @@ ${glaze.trim()}
 `;
 
 // The live strip contains display RGB. Use the centre of the actual capture
-// and a local 38 m sphere to approximate parallax without a second depth map.
+// and an upright cylinder 38 m around it to approximate parallax without a
+// second depth map. Reach is horizontal, so a facade keeps its reflection
+// over its full height. The strip ends 45 degrees above and below the
+// horizon: a ray steeper than 27 degrees is compressed into the remaining
+// rows instead of falling back. Either cut left a band of reflecting storeys
+// that followed the centre up and down a tower.
+// The reflection used to fade between 16 and 36 m for every pane, which
+// swept on and off the windows of the street being walked. Now the fade
+// depends on where the mirrored ray leads:
+// - away from the centre, as on a facade seen at a glancing angle along a
+//   street. The strip shows the distance in that direction at about its true
+//   size, so the pane keeps its reflection out to 150 m. Beyond the cylinder
+//   the ray is cut at three times the pane's own distance.
+// - back past the centre, as on a facade that faces it. The strip there is
+//   filled by whatever stands next to the centre, which a distant pane would
+//   show many times too large. These panes fade out between 16 and 70 m.
 export const localReflection = `
 uniform vec3 uBlockEye;
 uniform float uBlockMix;
 vec3 streetReflection(sampler2D panorama,vec3 fallback,vec3 pos,vec3 normal,float pane){
   if(uBlockMix<.01 || pane<.01)return fallback;
   vec3 offset=pos-uBlockEye;
-  float r=length(offset);
-  if(r>36.)return fallback;
+  float reach=dot(offset.xz,offset.xz);
+  if(reach>22500.)return fallback;
   vec3 eye=normalize(cameraPosition-pos);
   vec3 ray=reflect(-eye,normal);
-  float b=dot(offset,ray);
-  vec3 hit=offset+ray*(sqrt(b*b+1444.-r*r)-b);
+  float a=max(.0001,dot(ray.xz,ray.xz));
+  float b=dot(offset.xz,ray.xz);
+  float span=sqrt(reach);
+  float away=smoothstep(0.,.35,b/max(.001,sqrt(a)*span));
+  float weight=pane*mix(1.-smoothstep(16.,70.,span),1.-smoothstep(60.,150.,span),away);
+  if(weight<.004)return fallback;
+  float back=min(b,0.);
+  float wall=max(1444.,(reach-back*back/a)*mix(1.1142,9.,away*smoothstep(36.,60.,span)));
+  vec3 hit=offset+ray*((sqrt(b*b+a*(wall-reach))-b)/a);
   bool x=abs(hit.x)>abs(hit.z);
   float m=x?hit.x:hit.z;
   float id=(x?0.:2.)+step(m,0.);
   vec2 coord=vec2((x?hit.z:-hit.x)*sign(m),hit.y)/max(.001,abs(m));
-  float w=1.-smoothstep(.78,.985,abs(coord.y));
-  if(w<.001)return fallback;
+  float steep=max(0.,abs(coord.y)-.5);
+  coord.y=sign(coord.y)*(min(abs(coord.y),.5)+.5*steep/(.5+steep));
   vec2 uv=.5+.5*clamp(coord,vec2(-.995),vec2(.995));
   uv.x=(uv.x+id)*.25;
   vec3 rgb=textureLod(panorama,uv,0.).rgb;
   float fresnel=1.-clamp(dot(eye,normal),0.,1.);
   vec3 tint=mix(vec3(.69,.86,.96),vec3(1.),fresnel);
   vec3 local=tint*rgb*rgb*(.46+.62*fresnel);
-  return mix(fallback,local,w*pane*(1.-smoothstep(16.,36.,r))*.83);
+  return mix(fallback,local,weight*.83);
 }`;
 
 export function applyStreetFacades({ wall, px, ui }, section) {

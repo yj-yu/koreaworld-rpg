@@ -2,6 +2,7 @@
 // 모두의 카드(기준금액 넘는 몫 전액) 중 큰 쪽, 다음 달 첫 승차 때 지갑으로 (city-interact kpRide)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { dailyHousing, monthOf } from '../public/god/body.js';
 import { KPASS, kpassAdd, kpassRefund, kpassCat, peakShift, monthKey } from '../public/lib/kpass.js';
 
 const T0 = Date.UTC(2026, 10, 10, 3), T1 = Date.UTC(2026, 11, 2, 3); // 2026-11-10, 2026-12-02 정오 KST
@@ -102,7 +103,20 @@ console.log('kpass ok');
   assert.doesNotMatch(ph, /day\.endsWith\('-01'\)/);
   assert.ok(!/sv\.rent \|\|= \{\}/.test(ph), '실제 달력 1일 주거비는 폰에서 빠짐');
   const ui = fs.readFileSync(new URL('../public/npc/npc-ui.js', import.meta.url), 'utf8');
-  assert.match(ui, /hv = Math\.min\(round\(mo\.C \* mo\.housingShare \/ 30 \/ 100\) \* 100, q\.state\?\.won \?\? 0\)/);
+  assert.match(ui, /const hv = body\.dailyHousing\(me, q\.state\?\.won\);/);
+  assert.match(ui, /if \(!\(hv > 0\) \|\| q\.addWon\(-hv\) === false\) return;/);
+  for (const district of ['부산-부산진구', '서울-마포구']) {
+    const n = { uuid: 'test:rent:' + district, age: 31, district, occupation: '간호사' };
+    for (const t of [Date.UTC(2026, 7, 5), T1]) {
+      const mo = monthOf(n, t);
+      const expected = Math.round(mo.C * mo.housingShare / 30 / 100) * 100;
+      assert.ok(expected > 0);
+      for (const balance of [0, 37, expected - 1, expected, 10_000_000])
+        assert.equal(dailyHousing(n, balance, t), Math.min(expected, balance));
+      assert.equal(dailyHousing(n, undefined, t), 0);
+      assert.equal(dailyHousing(n, -1, t), 0);
+    }
+  }
   const body = fs.readFileSync(new URL('../public/god/body.js', import.meta.url), 'utf8');
   assert.match(body, /\(d === 1 \? C \* housingShare : 0\)/, 'settleWallet과 같은 몫');
   console.log('rent live ok');

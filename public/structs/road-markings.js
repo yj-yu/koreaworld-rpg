@@ -360,14 +360,21 @@ function acrossZebras(P,profile,hw,crossings) {
 // aligned A2 lane on each side at the crossing.
 function stopApproach(hd,row,x,z,dx,dz) {
   const {path:p,k}=row.bus;
-  if(!row.partner || !p || !hd.crossings?.length)return;
+  if(!row.partner || !p || !(hd.crossings?.length || hd.station?.stopPairs))return;
   const sign=(p[k]-p[k-2])*dx+(p[k+1]-p[k-1])*dz>0?1:-1;
   const end=sign>0?k:k-2,X=p[end],Z=p[end+1];
   if(hypot(x-X,z-Z)>3.5)return;
   const a=X-p[end-2*sign],b=Z-p[end+1-2*sign],len=hypot(a,b);
   let u=a/len,v=b/len,through=0;
+  // Two measured stop bars and four through lanes across a side street
+  // can establish the join even without a zebra across the avenue.
+  // The first matching ribbon row may come before the survey endpoint.
+  if(row.bus.refs && (end===2 || end===p.length-2)) {
+    const pair=hd.station?.stopPairs?.find(([A,B])=>X===A && Z===B);
+    if(pair)return {X,Z,u,v,through:pair[2]+max(0,(X-x)*u+(Z-z)*v)};
+  }
   const hits=[];
-  for(const q of hd.crossings)if(q) {
+  for(const q of hd.crossings||[])if(q) {
     const [A,B,U,V,w,h]=q,t=(A-X)*u+(B-Z)*v,s=(B-Z)*u-(A-X)*v;
     if(t<2.5 || t>15 || w<3 || abs(s)>w-.6 || abs(U*u+V*v)<.95)continue;
     for(const [d,e,H] of hits)if(abs(t-d)>2.6 && abs(abs(t-d)-h-H)<1.25 && abs(s-e)<1.8)
@@ -615,8 +622,13 @@ export function roadMarkings(ways,nearby,neighbours,dist,hd,bridges,fitted,heigh
               t[0],t[1],t[2],t[3])<t[4]+.5;
           }))continue;
           const driftLimit=overlap>=0 && need<=axis?.clearance?min(5.33,.48*min(hw,s[4])):4;
-          const joined=corridor || axis && r.f!==10 && o?.f!==10 && hw>=4.5 && s[4]>=4.45 && overlap>=-10 && abs(axis.shift)<=max(4,driftLimit) &&
-            (need<=axis.clearance || need<=7.6 &&
+          const aligned=axis && abs(axis.shift)<=max(4,driftLimit);
+          // A simplified axis can fall a few centimetres outside the
+          // threshold. Beside a surveyed platform use the independent
+          // 501 pair to confirm the row. Dropping it bends both approaches.
+          const joined=corridor || axis && r.f!==10 && o?.f!==10 && hw>=4.5 && s[4]>=4.45 && overlap>=-10 &&
+            (aligned && need<=axis.clearance || need<=7.6 &&
+              (aligned || abs(pair.shift)<=4 && abs(axis.shift-pair.shift)<=.1) &&
               platformAt(hd.survey.platforms,x+nx*(ac+axis.shift),z+nz*(ac+axis.shift),ux,uz));
           if((hw<4 || s[4]<4) && !corridor)continue;
           // Neighbour strips carry no traffic flags. Require the two

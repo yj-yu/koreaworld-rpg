@@ -1,0 +1,90 @@
+#include "../Source/KOOPWorld/Public/KoopWeather.h"
+
+#include <algorithm>
+#include <cassert>
+#include <iterator>
+#include <fstream>
+#include <iostream>
+#include <vector>
+
+using namespace KoopWeather;
+using Bytes=std::vector<KoopLive::Byte>;
+
+static Bytes Read(const std::string& Name)
+{
+    std::ifstream In(Name,std::ios::binary);
+    assert(In);
+    return Bytes(std::istreambuf_iterator<char>(In),{});
+}
+
+static bool Near(float A,float B)
+{
+    return std::abs(A-B)<1.e-5f;
+}
+
+static void Match(Position A,Position B)
+{
+    assert(Near(A.X,B.X) && Near(A.Y,B.Y) && Near(A.Z,B.Z));
+}
+
+int main(int Argc,char** Argv)
+{
+    assert(Argc==2);
+    assert(KoopLayers::Supported(false)==102u && KoopLayers::Supported(true)==103u);
+    const std::string Home=Argv[1];
+    KoopLayers::Frame Layers;
+    auto Parse=[&](const Bytes& Data){return Layers.Open(Data.data(),Data.size());};
+    Field Motion;
+    for (const auto* Case:{"Drizzle","Rain","Storm","Snow","Blizzard","Clear","Wind","Frost"})
+    {
+        const std::string File=Home+"/"+Case;
+        const auto Base=Read(File+".kwf"),Plus=Read(File+".kxl");
+        assert(Parse(Base) && !Layers.HasAir && !Motion.Advance(Layers,.1,.001f));
+        const auto Original=World(Layers);
+        assert(Original.Wet==Layers.Base.State.Wet && Original.Snow==Layers.Base.State.Snow);
+        assert(Parse(Plus) && Layers.HasAir);
+        auto& F=Layers.Base.State;
+        auto& A=Layers.Atmosphere;
+        const auto Air=World(Layers);
+        assert(Air.Wet==std::max(F.Wet,A.Film));
+        assert(Air.Snow==std::max(F.Snow,std::max(A.Frost,A.Falling)));
+        assert(Near(Air.Cloud,std::max(F.Cloud,std::max(F.Wet,.95f*A.Falling))));
+        if (std::string(Case)=="Frost") assert(Near(Air.Snow,.89f) && Near(Air.Wet,.71f));
+        const bool Active=Motion.Advance(Layers,.016,.001f);
+        assert(Active==(F.Weather==2 || F.Weather==3));
+        if (Active)
+        {
+            // Rebase the same camera to another km tile at zero elapsed time.
+            const auto Near0=Motion.NearPhase,Far0=Motion.FarPhase;
+            F.South-=1; F.East+=1;
+            F.View.Eye.X-=100000.f; F.View.Eye.Y-=100000.f;
+            assert(Motion.Advance(Layers,0,.001f));
+            Match(Motion.NearPhase,Near0);
+            Match(Motion.FarPhase,Far0);
+            const auto Before=Motion.North;
+            const double Carry=F.Weather==3 ? .45 : .72;
+            assert(Motion.Advance(Layers,.25,.001f));
+            assert(std::abs(Motion.North-Before-A.North*Carry*.25)<1.e-8);
+            // A stalled session never winds the field forward.
+            const auto Age=Motion.Age;
+            assert(Motion.Advance(Layers,5,.001f) && Motion.Age==Age);
+            F.Inside=1;
+            assert(!Motion.Advance(Layers,.25,.001f));
+        }
+        // All ten fields are bounded on the wire. Corrupt data must not
+        // leak a previous layer, even when the first frame was valid.
+        assert(Plus.size()>=44); // length field and ten weather values
+        for (unsigned Offset=0;Offset<40;Offset+=4)
+        {
+            auto Bad=Plus;
+            const U32 Nan=0x7fc00000;
+            std::memcpy(&Bad.at(Bad.size()-40+Offset),&Nan,4);
+            assert(!Parse(Bad) && !Layers.HasAir);
+        }
+        for (std::size_t N=0;N<Plus.size();++N) assert(!Layers.Open(Plus.data(),N));
+        auto Invalid=Plus;
+        Invalid.at(Invalid.size()-44)=39;
+        assert(!Parse(Invalid));
+    }
+    std::cout<<"PASS 8 weather states, km rebasing, field drift, legacy input and malformed layers\n";
+}
