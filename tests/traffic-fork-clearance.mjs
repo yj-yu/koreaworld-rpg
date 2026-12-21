@@ -7,7 +7,7 @@ import { setFleetSpecs } from '../src/fleet/specs.js';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack as loadFleetTrafficPack } from '../src/fleet/models.js';
 import { createTrafficManager, turnOf } from '../src/traffic/index.js';
-import { sampleEdgeAt } from '../src/traffic/road-graph.js';
+import { mkEdge, sampleEdgeAt } from '../src/traffic/road-graph.js';
 import { laneOffset } from '../src/traffic/lanes.js';
 import { createAutopilot } from '../public/traffic-ext/autopilot.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
@@ -971,6 +971,29 @@ try {
         assert.ok(gap>=.5, 'Nodeul body clearance '+gap);
         assert.ok(brake<=3.01, 'Nodeul deceleration '+brake);
       }
+      // 합성 직선. 배달 정차는 차로 번호를 유지한 채 연석으로 이동한다.
+      // 바깥 차로 대기 차량을 지날 때 뒷부분까지 간격을 지켜야 한다.
+      for (const q of traffic.agents) { q.active=false; q.spT=Infinity; }
+      const line=mkEdge(spur.id,spur.u,spur.v,2,10.2,[-2184,5691,-2339,5691]);
+      Object.assign(line,{ow:1,cr:5.1,cl:5.1});
+      const bike=put('delivery',0,line,exit,0,50,8,0);
+      const car=put('sedan',0,line,exit,2,69.75,0,0);
+      const speed=car.maxSpeed, spawn=bike.spawnN;
+      bike.hl={a:null,s:75,t:0};
+      car.maxSpeed=0;
+      let gap=Infinity;
+      try {
+        for (let k=0;k<119;k++) {
+          traffic.update(1/30,st.pos);
+          gap=Math.min(gap,bodyGap(bike,car));
+        }
+      } finally { car.maxSpeed=speed; }
+      console.log('Delivery passing a queue',{gap,s:bike.motion[0],lateral:bike.lo});
+      assert.equal(bike.spawnN,spawn);
+      assert.equal(car.motion[0],69.75);
+      assert.ok(bike.active && car.active && bike.edge===line && car.edge===line);
+      assert.ok(bike.motion[0]>72 && bike.lo>1 && bike.lane===0 && car.lane===2 && !car.motion[2]);
+      assert.ok(gap>=.05,'Delivery entering a queue '+gap);
     }
   }
 

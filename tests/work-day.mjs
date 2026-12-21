@@ -40,6 +40,18 @@ const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   assert.deepEqual([inn[3], inn[5], inn[6]], ['home', 1, 'meal_home'], 'other meals after work are eaten at home');
 }
 assert.equal(bad, 0, 'plan rows must tile 0 to 24');
+{
+  // 늦게까지 일하는 사람은 일터에서 저녁을 먹고(굽기의 WORK_DINNER) 집에 와서 다시 먹지 않는다
+  const row = (a, b, k, at, why) => [a, b, k, at, 1, 1, why];
+  const plan = [row(0, 7, 'home_rest', 'home', 'sleep'), row(7, 8.25, 'home_rest', 'home', 'home_rest'), row(8.25, 9, 'commute_transit', 'shelter', 'commute'), row(9, 12, 'work_focus', 'work', 'work'),
+    row(12, 13, 'lunch_local', 'work', 'work_lunch'), row(13, 18.5, 'work_focus', 'work', 'work'), row(18.5, 19, 'lunch_local', 'work', 'work_dinner'), row(19, 20.5, 'work_focus', 'work', 'work'),
+    row(20.5, 21.25, 'commute_transit', 'shelter', 'commute'), row(21.25, 24, 'home_rest', 'home', 'home_rest')];
+  const p = varyDay(plan, { uuid: 'late-worker', age: 40, occupation: '경영 관련 사무원' }), meals = p.filter(r => /lunch_local|dinner_local/.test(r[2]));
+  assert.equal(meals.filter(r => r[6] === 'work_dinner').length, 1, 'dinner at work is kept');
+  assert.equal(meals.length, 2, 'lunch and one dinner, no second dinner at home');
+  const q = varyDay(plan.map(r => r[6] === 'work_dinner' ? row(18.5, 19, 'work_focus', 'work', 'work') : r), { uuid: 'late-worker', age: 40, occupation: '경영 관련 사무원' });
+  assert.ok(q.some(r => r[2] === 'dinner_local' && r[3] === 'home'), 'without it a home dinner is added after the commute');
+}
 assert.ok(buckets.size >= 25, 'distinct quarter-hour starts ' + buckets.size);
 assert.ok(early / emp.length >= .08, 'early or night ' + early / emp.length);
 assert.equal(badMeal, 0, 'meal at the work anchor after the commute home');

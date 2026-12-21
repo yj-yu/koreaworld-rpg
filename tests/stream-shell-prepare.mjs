@@ -141,6 +141,39 @@ assert.ok(values.get(0) instanceof Uint32Array, 'reused vs === 0 terrain slot mu
 assert.deepEqual(values.get(0), new Uint32Array([0, 1, 2]));
 pool.free(terr1);
 pool.free(terrStep.value);
+
+// Two tiles often need the same index size before the next draw.
+{
+  const add = (n = 3) => {
+    const tile = terrainPack16();
+    if (n > 3) tile.idx = new Uint16Array(n);
+    return pool.prepare('terrain', material, true, false, tile, new Object3D(), false).next().value;
+  };
+  function buffers(items) {
+    const set = new Set(items.map(r => r.q.at(-1)[2].buffer));
+    assert.equal(set.size, items.length, 'concurrent uploads cannot share scratch storage');
+    return set;
+  }
+  const a = [add(), add()], first = buffers(a);
+  a.forEach(pool.free);
+  const b = [add(), add()];
+  for (const buf of buffers(b)) assert.ok(first.has(buf), 'reuse both cancelled index buffers');
+  drain();
+  for (const h of b) assert.deepEqual(values.get(h.is * 4), new Uint32Array([h.vs, h.vs + 1, h.vs + 2]));
+  b.forEach(pool.free);
+  const c = [add(), add()];
+  for (const buf of buffers(c)) assert.ok(first.has(buf), 'reuse both uploaded index buffers');
+  c.forEach(pool.free);
+
+  // Two 1 MiB returns cannot both stay in the scratch pool.
+  const big = () => [add(131073), add(131073)];
+  const pair = big(), old = buffers(pair);
+  pair.forEach(pool.free);
+  const next = big();
+  assert.equal([...buffers(next)].filter(buf => old.has(buf)).length, 1);
+  next.forEach(pool.free);
+}
+
 console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 terrain widening and visibility');
 
 // A tile can leave and return between the tick and draw. Compare actual

@@ -2166,7 +2166,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (budget > 0 && performance.now() - t0 >= budget) break;
     }
     if (budget <= 0) drainDisposals();
-    else if (pDisp.length && !cmt && !preparing) { if (fast) disp1(pDisp.pop()); else do disp1(pDisp.pop()); while (pDisp.length && performance.now() - t0 < budget * .35); }
+    else if (pDisp.length && !cmt) {
+      // A flight can spend hundreds of frames alternating preparation slices
+      // and commits. Retire one detached resource after a short slice too.
+      if (fast) {
+        if (!preparing || performance.now() - t0 < budget * .35) disp1(pDisp.pop());
+      } else if (!preparing) {
+        do disp1(pDisp.pop()); while (pDisp.length && performance.now() - t0 < budget * .35);
+      }
+    }
     const idleOk = budget <= 0 || (!cmt && !cmtQ.length && performance.now() - t0 < budget * .4);
     if (canD && idleOk) {
       for (const r of loaded.values()) if (r.pd) {

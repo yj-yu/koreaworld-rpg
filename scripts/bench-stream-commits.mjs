@@ -5,7 +5,11 @@ import { THREE, S, manifest, overviewBuf, createZeroHitch, xz, tick, fakeRender,
 
 replayWorkerJobs();
 const nativeNow = performance.now.bind(performance);
-const budget = 1.8, frames = 600, speed = 500 / 3.6;
+// --flight-sample uses the speed and sparse draw cadence of the browser
+// gate. Run the full leg here to see sustained disposal backlogs.
+const sample = process.argv.includes('--flight-sample');
+const budget = 1.8, frames = 600, speed = (sample ? 1000 : 500) / 3.6;
+const drawEvery = sample ? 40 : 4;
 const legs = [[1, 0], [0, -1], [-1, 0]];
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 1, 30000);
 const zh = createZeroHitch({ scene, camera });
@@ -58,13 +62,23 @@ try {
     max = flushSpikes = swapSpikes = 0;
     stream.resetPerfCounters();
     vel.set(dx * speed, 0, dz * speed);
+    let peakPending = 0, longestWait = 0, waiting = 0, disposed = 0;
     for (frame = 0; frame < frames; frame++) {
       offset += 1000 / 60;
       pos.addScaledVector(vel, 1 / 60);
       pos.y = S.heightAt(pos.x, pos.z) + 210;
       aim();
       stream.update(pos, vel, false, camera);
-      if (frame % 4 === 0) fakeRender(scene, stream.root, camera);
+      if (frame % drawEvery === 0) fakeRender(scene, stream.root, camera);
+      if (sample) {
+        const z = stream.stats().zeroHitch;
+        const retired = z.disposedItems - disposed;
+        assert.ok(retired <= 1, 'at most one disposal per flight tick');
+        waiting = z.pendingDisposals && !retired ? waiting + 1 : 0;
+        longestWait = Math.max(longestWait, waiting);
+        peakPending = Math.max(peakPending, z.pendingDisposals);
+        disposed = z.disposedItems;
+      }
       await tick();
     }
     const commits = stream.committedCount - first;
@@ -72,7 +86,7 @@ try {
     const state = stream.stats().zeroHitch;
     assert.ok(state.maxCommitMs <= budget || flushSpikes > 0, 'missing over-budget flush measurements');
     stats.push({ over: over.size, flushSpikes, swapSpikes, commits, maxMs: +(max || state.maxCommitMs).toFixed(3),
-      p95Ms: state.p95CommitMs });
+      p95Ms: state.p95CommitMs, ...(sample && { peakPending, longestWait, disposed }) });
   }
 } finally {
   performance.now = nativeNow;
@@ -87,3 +101,7 @@ assert.equal(final.zeroHitch.pendingDisposals, 0);
 console.log(JSON.stringify({ kmh: speed * 3.6, budget, frames: frames * legs.length, legs: stats,
   overBudgetFrames: stats.reduce((n, leg) => n + leg.over, 0),
   finalChunks: final.totalLoaded, finalTerrain: final.terrainLoaded }, null, 2));
+if (sample) for (const leg of stats) {
+  assert.ok(leg.disposed > 0, 'flight must retire resources before settling');
+  assert.ok(leg.longestWait < 360, 'no full browser sample without disposal while work is pending');
+}

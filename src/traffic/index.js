@@ -2646,21 +2646,24 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     // 버스는 정류장 40m 앞부터 연석 쪽으로 붙어 선다.
     const sK = ag.isBus ? e.stopS : ag.hw && !ag.ic ? e.ts : 0, l0 = sK > 0 && m[0] > sK - 40 && m[0] < sK + 8 || ag.kb > simTime || ag.hl && ag.hl.s - m[0] < 40 ? kerbSide(e, m[0], ag.len) - ag.wid * 0.5 - 0.3 : ownOff(ag, e, m[0]);
     let lt = ag.swT > 0 ? Mmin(l0, Mmax(laneMin(e, ag.wid, m[0]), l0 - 2.8)) : l0;
-    // Hold clearance beside timed kerb stops and slow queues until the rear
-    // has passed. At a fork, lanes converge in local coordinates. A queue
-    // two lanes away must not delay the turn into a different exit.
+    // Hold clearance beside timed kerb stops and slow queues until the rear has passed.
     if (near && dt && !ag.cv && lt > ag.lo && m[1] > 0) {
       const ix = Mfloor(m[4] / OB), iz = Mfloor(m[6] / OB);
       for (let i = 0; i < 9; i++) for (const o of obAt(ix + i % 3 - 1, iz + ((i / 3) | 0) - 1) || []) {
         const q = !o.kind && o.ref;
         if (!q || q === ag || q.edge !== e || q.lo <= ag.lo ||
+            !(q.motion[2] > 0 || q.motion[1] < 2) ||
             Mabs(m[0] - q.motion[0]) >= (ag.len + q.len) * .5 + .3) continue;
-        const timed = q.motion[2] > 0;
-        if (!timed && q.motion[1] >= 2) continue;
-        if (Mabs(ag.lane - q.lane) > 1) {
-          // Past a stopped bus's nose, let a car two lanes away follow its own exit.
-          if (!timed || e.forkEnd && m[0] > q.motion[0] + q.len * .5 &&
-              ag.nf === e && q.nf === e && ag.nx && q.nx && ag.nx !== q.nx) continue;
+        // At a narrowing fork, the two lane normals can differ even on the
+        // same edge. Once past the queue's nose, allow a step only if both
+        // bodies stay separate on the queued vehicle's transverse axis.
+        const b = q.motion;
+        if (e.forkEnd && !q.cv && ag.lane + 1 < q.lane && m[0] - b[0] > q.len * .5 &&
+            (b[2] <= 0 || q.isBus && ag.nf === e && q.nf === e && ag.nx && q.nx && ag.nx !== q.nx)) {
+          const dot = _sampleOut[2] * b[7] + _sampleOut[3] * b[8];
+          const cross = Mabs(_sampleOut[2] * b[8] - _sampleOut[3] * b[7]);
+          const side = (b[6] - _sampleOut[1]) * b[7] - (b[4] - _sampleOut[0]) * b[8];
+          if (dot > .92 && side - (ag.lo + 2.2 * dt) * dot > (q.wid + ag.wid * dot + ag.len * cross) * .5 + .2) continue;
         }
         lt = Mmin(lt, Mmax(ag.lo, q.lo - (q.wid + ag.wid) * .5 - .2));
       }

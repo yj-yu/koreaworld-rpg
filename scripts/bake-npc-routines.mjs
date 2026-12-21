@@ -91,7 +91,9 @@ const PART_TIME = .25, PT_H = 5;
 // 긴 근무 (72회차). 큰 표본(scripts/measure-routine-rules.mjs, 일하는 2,788명)으로 재니 주 52시간을 넘는 사람이 0%였다 (가장 긴 사람 48시간).
 // 통계청 경제활동인구조사의 주 53시간 이상 취업자 비율은 9.6%다 (58회차에 보도에서 옮긴 값, 연도는 다시 확인하지 못함).
 // 그 몫의 사람은 하루 LONG_H만큼 더 일터에 있다 (퇴근은 LONG_END를 넘기지 않음). 누가 길게 일하는지(자영업, 운수, 음식)와 시간 분포는 넣지 않은 추정이다.
-const LONG_TIME = .096, LONG_H = 3, LONG_END = 21.5;
+// 73회차: 저녁 8시 넘어까지 일하는 사람은 일터에서 저녁을 먹는다 (WORK_DINNER, 18시 30분부터 30분, 추정). 전에는 점심 뒤 퇴근까지 끼니 행이 없었다
+//   (하루 표에 13시부터 21시까지 일만 있음). 저녁 30분만큼 일하는 시간이 줄어 LONG_H를 3에서 3.5로 늘렸다 (주 52시간 초과 몫을 지키려고).
+const LONG_TIME = .096, LONG_H = 3.5, LONG_END = 21.5, WORK_DINNER = [18.5, 19];
 function workHours(n, r) {
   const o = n.occupation || '';
   // 전에는 70세 이상이면 직업이 있어도 일하지 않게 했다 (6명). 그래서 55 ~ 79세 취업 비율이 31%였는데 통계청 경제활동인구조사
@@ -180,7 +182,7 @@ function bake(n, rest = false) {
       const [a, b] = wk;
       if (h >= a - com && h < a) return ['commute_transit', 'commute'];
       if (h >= b && h < b + com) return ['commute_transit', 'commute'];
-      if (h >= a && h < b) return h >= 12 && h < 13 && a < 12 && b > 13.5 ? ['lunch_local', 'work_lunch'] : ['work_focus', 'work'];
+      if (h >= a && h < b) return h >= 12 && h < 13 && a < 12 && b > 13.5 ? ['lunch_local', 'work_lunch'] : h >= WORK_DINNER[0] && h < WORK_DINNER[1] && a <= 14 && b >= 20 ? ['lunch_local', 'work_dinner'] : ['work_focus', 'work'];
     }
     return null;
   };

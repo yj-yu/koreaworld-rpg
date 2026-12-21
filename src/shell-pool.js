@@ -62,11 +62,28 @@ function rebaseIndices(dst, src, base, start, end) {
 }
 
 export function createShellPool(root, scene, present, fast) {
-  const pools = new Map(), I4 = new THREE.Matrix4(), indexBuffers = new Map();
+  const pools = new Map(), I4 = new THREE.Matrix4();
   let MT, IT, gl, upF = -1, upB = 0, revealed = 0;
   const UPB = 6 << 20;
+  // Several tiles can return the same size in one draw. Keep exact fits,
+  // dropping the oldest first to stay below 2 MiB even after a long flight.
+  const indexBuffers = [];
+  let retained = 0;
+  function indexBuffer(size) {
+    for (let i = indexBuffers.length - 1; i >= 0; i--) if (indexBuffers[i].byteLength === size) {
+      retained -= size;
+      return indexBuffers.splice(i, 1)[0];
+    }
+    return new ArrayBuffer(size);
+  }
   const recycle = a => {
-    if (a.buffer.byteLength <= 1 << 20) indexBuffers.set(a.buffer.byteLength, a.buffer);
+    const b = a.buffer;
+    if (b.byteLength > 1 << 20) return;
+    while (indexBuffers.length >= 32 || retained + b.byteLength >= 2 << 20) {
+      retained -= indexBuffers.shift().byteLength;
+    }
+    indexBuffers.push(b);
+    retained += b.byteLength;
   };
   // Upload in tile order, not material order. Otherwise every distant wall
   // could go up before the pavement under the camera. Build the draw lists
@@ -243,11 +260,8 @@ export function createShellPool(root, scene, present, fast) {
     const rebase = !!vs || !(src instanceof Uint32Array);
     try {
       if (rebase) {
-        // One buffer per size, less than 2 MiB retained including large wall packs.
         const size = 4 * (ni <= 262144 ? 2 ** Math.ceil(Math.log2(Math.max(1, ni))) : ni);
-        const buffer = indexBuffers.get(size) || new ArrayBuffer(size);
-        indexBuffers.delete(size);
-        indices = new Uint32Array(buffer, 0, ni);
+        indices = new Uint32Array(indexBuffer(size), 0, ni);
         const step = sliced ? 4096 : Math.max(1, ni);
         for (let j = 0; j < ni; j += step) {
           rebaseIndices(indices, src, vs, j, Math.min(ni, j + step));
