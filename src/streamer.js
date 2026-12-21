@@ -1,3 +1,4 @@
+import { crossingFiles, decodeSeoulCrossings, retryCrossings } from './crossing-data.js';
 import { setSignFinish } from './sign-glyphs.js';
 import { installPbrTextures } from './pbr-textures.js';
 import { WINDOW_LIGHT_RATES, restRates, windowRatesForHour, occK } from './night-windows.js';
@@ -1579,15 +1580,17 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // 길 중간 실제 횡단보도(OSM, scripts/build-seoul-crossings.mjs): 청크별 [판 시작점 x, z, ux, uz, 반폭, 등급]을 워커에 넘긴다
   // 어린이보호구역 근사 사각형(public/data/school-zones.json, scripts/build-school-zones.mjs): 플레이어 가까운 12곳만 도로 셰이더 uSZ로
   let szA = [], szX = 1e9, szZ = 0; fetch(assetUrl('data/school-zones.json')).then(r => r.json()).then(a => { szA = a; }, () => {});
-  const xwP = fetch(assetUrl('data/seoul-crossings.bin')).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
-    const X = new Map(), d = b && new DataView(b);
-    for (let i = 0, n = d ? d.getUint32(6, true) : 0; i < n; i++) {
-      const q = 10 + i * 14, x = d.getInt32(q, true) / 10, z = d.getInt32(q + 4, true) / 10, k = Math.floor(x / 500) + ',' + Math.floor(z / 500);
-      const ux = d.getInt16(q + 8, true) / 1e4, uz = d.getInt16(q + 10, true) / 1e4;
-      (X.get(k) || X.set(k, []).get(k)).push(x - ux * 1.8, z - uz * 1.8, ux, uz, d.getUint8(q + 12) / 10, d.getUint8(q + 13));
-    }
-    return X;
-  }).catch(() => new Map());
+  const noXw = [];
+  const seoulPack = crossingFiles(1, async (_, signal) => {
+    const response = await fetch(assetUrl('data/seoul-crossings.bin'), { signal });
+    if (!response.ok) throw Error('Crossings unavailable');
+    return decodeSeoulCrossings(await response.arrayBuffer());
+  });
+  void seoulPack();
+  const seoulAt = async (tx, tz) => {
+    const map = await seoulPack();
+    return map ? map.get(tx + ',' + tz) || noXw : null;
+  };
   const trFetch = (u, cx, cz, ab = true) => withCtrl(cx, cz, ab, sig => fetch(u, sig ? { signal: sig } : undefined));
   const fetchBuf = (u, cx, cz, ab) => trFetch(assetUrl(u), cx, cz, ab).then(r => { if (!r.ok) throw Error(u); return r.arrayBuffer(); });
 
@@ -1883,7 +1886,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     // and unpooled shells, both of which can sample the local panorama.
     const facades = [];
     for (const pack of [b.wall, b.det, b.glass, b.shop]) if (pack) facades.push(pack.box);
-    loaded.set(k, { facades, facadeGrid:b.facadeGrid, key: k, tx: m.tx, tz: m.tz, m, lod, group, signMesh, ps, sf: false, pd: defD ? b.det : null, rs: b.roadSegs || prev?.rs || null, wu: 0 });
+    loaded.set(k, { waitXw: e.waitXw, facades, facadeGrid:b.facadeGrid, key: k, tx: m.tx, tz: m.tz, m, lod, group, signMesh, ps, sf: false, pd: defD ? b.det : null, rs: b.roadSegs || prev?.rs || null, wu: 0 });
     visual.replace(loaded.get(k), prev, CHUNK_SIZE);
     collider.setChunk(k, lod === 'near' ? b.coll || [] : null, b.bounds); collider.setRoad(k, b.road, b.roadSegs, b.roadCells);
     if (ARCH_ON) archSet(k, b.arch);
@@ -2050,8 +2053,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     const cp = !m.kr && krMod ? await krMod.patchChunk(m.tx, m.tz, raw) : raw.slice(0), dc = dr ? dr.slice(0) : null, ex = tiles.filter(Boolean).map(x => x.slice(0)), xf = dc ? [cp, dc, ...ex] : [cp, ...ex];
     if (am) xf.push(am.mask.buffer);
-    const nb = nbP ? (await nbP).filter(Boolean).map(x => x.slice(0)) : [], xa = nbP && (await xwP).get(m.tx + ',' + m.tz);
-    const regionalXw = m.kr && lod === 'near' && krMod?.crossings ? await krMod.crossings(m.tx, m.tz) : null;
+    const nb = nbP ? (await nbP).filter(Boolean).map(x => x.slice(0)) : [];
+    const xa = nbP ? await seoulAt(m.tx, m.tz) : noXw;
+    const regionalXw = m.kr && lod === 'near' && krMod?.crossings ? await krMod.crossings(m.tx, m.tz) : noXw;
+    let waitXw = null;
+    if (!xa || !regionalXw) {
+      const readers = [];
+      if (!xa) readers.push(seoulAt);
+      if (!regionalXw) readers.push(krMod.crossings);
+      waitXw = { readers, next: performance.now() + 3000 };
+    }
     const xw = xa?.length || regionalXw?.length ? Float32Array.from([...(xa || []), ...(regionalXw || [])]) : null;
     if (!i && !cCur(k, lod, tk)) return;
     xf.push(...nb);
@@ -2061,7 +2072,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       walls: krMod?.north?.walls(m.tx, m.tz), crossing: krMod?.north?.crossing?.(m.tx,m.tz) }, xf);
     if (am) b.arch = am.drop(b.archVeto, b.archRoof);
     if (!i && (!cCur(k, lod, tk) || (hasP && farUnp(cMid(m.tx), cMid(m.tz), lodCfg.evictR)))) return cClr(k, tk);
-    const p = { t: 0, k, m, lod, b, sg, i, tk, s: it.s ?? it.d ?? 0, y: upBytes(b) };
+    const p = { t: 0, k, m, lod, b, sg, i, tk, waitXw, s: it.s ?? it.d ?? 0, y: upBytes(b) };
     i ? cmtChunk(p) : cmtQ.push(p);
   });
 
@@ -2146,6 +2157,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (fwdCam?.isCamera) { fwdCam.getWorldDirection(_cDir); fwd = _cDir; }
     if (zeroHitch && lCam) { zeroHitch.updateFrustum(lCam); zeroHitch.cullChunkDetails(loaded, lCam, 520, isFast()); }
     if (lSpd <= 28 && lAlt <= 160) for (const e of loaded.values()) {
+      if (e.waitXw && now >= e.waitXw.next && !inFl.has(e.key)) void retryCrossings(e, loaded, now);
       if (e.lod !== 'near' || e.signMesh || e.ps === null || signQ.has(e.key) || distL(cMid(e.tx), cMid(e.tz)) > 620) continue;
       e.ps ? enqSign(e.key, e.tx, e.tz, e.ps) : (e.m?.sFile || commSignsMap.has(e.key)) && !e.sf && reqDefSigns(e.key, e);
     }
