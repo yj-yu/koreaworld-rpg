@@ -25,6 +25,9 @@ const gates=[
   {id:'gwangju-hannamru',threshold:.53,steps:5,drop:.19,
     left:[.95,.79,.62,.45,.31,.14,-.04,-.25,-.47,-.69,-.89,-1.11,-1.34],
     right:[.9,.76,.63,.5,.36,.23,.11,-.06,-.26,-.47,-.71,-.94,-1.07]},
+  {id:'gwangju-oesammun',threshold:1.02,steps:10,drop:.17,
+    left:[.81,.62,.44,.25,.04,-.13,-.29,-.45,-.54,-.68,-.82,-.96,-1.06],
+    right:[1.57,1.36,1.12,.92,.71,.51,.3,.13,-.2,-.37,-.53,-.66,-.74]},
   {id:'gwangju-naehaengjeon',bays:5,threshold:1.08,steps:7,drop:.18,
     samples:[1.16,.86,.56,.31,.17,.08,0,-.08,-.14,-.22,-.3,-.37,-.4]},
   {id:'gwangju-oehaengjeon',bays:7,threshold:.96,steps:15,drop:.19,
@@ -37,7 +40,7 @@ const {createLandmarkManager}=await import('../src/landmarks/index.js');
 try{ for(const gate of gates)await check(gate); }finally{ restore(); }
 
 async function check({id,bays,stones,R,D,threshold,height,steps,drop,samples,left,right}){
-  const south=id==='gwangju-jihwamun',palace=id==='gwangju-hannamru';
+  const south=id==='gwangju-jihwamun',outer=id==='gwangju-oesammun',palace=outer||id==='gwangju-hannamru';
   const read=key=>JSON.parse(readFileSync('public/'+key+'.json'));
   const world=read('data/world-static'),hero=world.heroLandmarks.find(e=>e.id===id);
   const meta=read('data/landmarks-meta').meta.find(e=>e.id===id);
@@ -69,7 +72,7 @@ async function check({id,bays,stones,R,D,threshold,height,steps,drop,samples,lef
   }
   // Measure stone clearances at the outer arch, then trace the open passage.
   const V=(...p)=>new Vector3(...p);
-  const lanes=palace?[-3.15,3.15]:[0];
+  const lanes=outer?[-3,3]:palace?[-3.15,3.15]:[0];
   if(bays){
     for(const h of [threshold+.74,threshold+1.68]){
       const opening=u=>cast(V(u,h,6.38),V(u,h,-6));
@@ -122,16 +125,17 @@ async function check({id,bays,stones,R,D,threshold,height,steps,drop,samples,lef
   const coll=new ChunkCollider(),lm=createLandmarkManager({scene:new Scene(),coll,heightAt:ground,origin:read('chunks/manifest').origin});
   const {x,y,z}=lm.get(id),noop=()=>{};
   const floor=(u,v,h,step)=>Math.max(ground(u,v),lm.platformAt(u,v,h,step,true));
-  for(let i=0;i<=steps;i++){
-    const v=bays?(i===0?6:6.65+(i-.5)*.4):palace?(i===0?1:3.55+(i-.5)*.45):south?(i===0?3.5:2.8-(i-.5)*.42):i===0?0:D+.29+(i-.5)*.42;
+  for(let i=outer?-4:0;i<=steps;i++){
+    const v=outer?(i<0?-3.45+(i+.5)*.42:i===0?1:3.55+(i-.5)*.42):
+      bays?(i===0?6:6.65+(i-.5)*.4):palace?(i===0?1:3.55+(i-.5)*.45):south?(i===0?3.5:2.8-(i-.5)*.42):i===0?0:D+.29+(i-.5)*.42;
     for(const u of bays?[-1.6,0,1.6]:palace?lanes:[-R+.475,0,R-.475]){
       const h=lm.platformAt(x+u*c+v*s,z+v*c-u*s,Infinity,.6,true)-y;
-      assert.ok(Math.abs(h-(threshold-drop*i))<.001);
+      assert.ok(Math.abs(h-(threshold-drop*Math.abs(i)))<.001);
       assert.ok(Math.abs(cast(V(u,h+.2,v),V(u,h-1,v))-.2)<.005);
     }
   }
-  assert.equal(meta.plat.length,steps+1);
-  const back=bays?-2:palace?-4.5:south?-11.2:-D-1,front=bays?6.65+steps*.4+.57:palace?6.5:south?5.2:D+.29+steps*.42+.48;
+  assert.equal(meta.plat.length,steps+(outer?5:1));
+  const back=outer?-6:bays?-2:palace?-4.5:south?-11.2:-D-1,front=outer?8.3:bays?6.65+steps*.4+.57:palace?6.5:south?5.2:D+.29+steps*.42+.48;
   const distance=front-back-.1;
   for(const lane of lanes)for(const sign of [-1,1])for(const run of [false,true]){
     const v0=sign>0?back:front,person=new Group();

@@ -12,7 +12,7 @@ import { districtTags,districtCode } from './district-tags.mjs';
 import { atlasSheets,districtSheets,withDistricts,stageDistricts } from './district-paint.mjs';
 import { canPaint } from './transport-paint.mjs';
 import { encodeFrame } from './protocol.mjs';
-import { frameWriter,capabilities,withLayers } from './layers.mjs';
+import { frameWriter,capabilities,withLayers,skyBlock } from './layers.mjs';
 import { windowBlock } from './windows.mjs';
 
 const directory=mkdtempSync(join(tmpdir(),'koop-district-'));
@@ -45,6 +45,10 @@ async function compatibility() {
     player:{mode:'walk',position:[0,2,0],yaw:0,model:'kr-worker_0',scale:1},
     camera:{position:[0,2,1],quaternion:[0,0,0,1],aspect:16/9,verticalFov:60}};
   const base=encodeFrame(frame,75,1);
+  const WIN1=windowBlock(frame,true);
+  const ATM1=skyBlock({...frame,atmosphere:{opacity:.5,film:.25,falling:.125,north:-1,east:2}});
+  save('SkyFirst.kxl',withLayers(base,{ATM1,WIN1}));
+  save('SkyLast.kxl',withLayers(base,{WIN1,ATM1}));
   for (const feature of [0,capabilities.windows,capabilities.windows|capabilities.districts]) {
     const channel=frameWriter(directory,75);
     await channel.prepare();

@@ -159,7 +159,9 @@ struct Frame
                     std::memcpy(Result.Districts,Data+Cursor+sizeof(Result.Rates),sizeof(Result.Districts));
                     for (const float V:Result.Districts) if (!KoopLive::Level(V)) return false;
                 }
-                std::memcpy(Result.Rates,Data+Cursor,Bytes);
+                // WIN1 may include a second vector. The prefix always
+                // ends after four rates, independent of the layer order.
+                std::memcpy(Result.Rates,Data+Cursor,sizeof(Result.Rates));
                 for (const float Rate:Result.Rates) if (!KoopLive::Level(Rate)) return false;
             }
             else if (!std::memcmp(Tag,"ATM1",4))

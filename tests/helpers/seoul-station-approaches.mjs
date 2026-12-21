@@ -35,6 +35,10 @@ function checkRail(old, current, rail) {
   return samples;
 }
 
+// The 5.86 m pavement under the balcony in (-2,2) has three cross
+// sections of six vertices each, including the kerb and its markings.
+const balconyPavement = 3 * 6;
+
 // One corner of a 2.6 m pedestrian path in chunk (-2,2) touches the
 // affected triangles. The carriageways and their index buffers must match.
 function compareRoads(old, now, tx) {
@@ -45,8 +49,16 @@ function compareRoads(old, now, tx) {
   // Count the drivable surface separately from the estimated crossing
   // panels. Two bends and a split-level arm used to get a panel each.
   const panels=b.detail.reduce((n,d)=>n+(d===2),0);
-  assert.equal(b.pos.length/3-panels,tx===-2 ? 16082 : 25843);
+  assert.equal(b.pos.length/3-panels,tx===-2 ? 16082 + balconyPavement : 25843);
   assert.equal(panels,tx===-2 ? 420 : 648);
+  if (tx === -2) {
+    // Check the outer edge at both ends and in the middle. Extra geometry
+    // elsewhere must not hide a gap in this pavement.
+    for (const [x,z] of [[-931.673,1100.278], [-928.766,1100.651], [-925.859,1101.025]]) {
+      assert.ok(b.pos.some((v,i) => i % 3 === 0 && Math.abs(v-x) < .01 && Math.abs(b.pos[i+2]-z) < .01),
+        'missing pavement under balcony at ' + [x,z]);
+    }
+  }
   const removed=tx===-2 ? [[-875.3,1001.4],[-993.1,1343.8]] : [[-97.1,1158.8]];
   for(let i=0;i<b.detail.length;i++)if(b.detail[i]===2 && !b.uv[i*2] && !b.uv[i*2+1])
     for(const [x,z] of removed)assert.ok(Math.hypot(b.pos[i*3]-x,b.pos[i*3+2]-z)>.1);
@@ -142,7 +154,7 @@ export async function checkApproaches(station, lm, coll, rail) {
   } finally { globalThis.self = saved; }
   // The eleven flat Seoullo paths accounted for 364 vertices. The worker
   // count before and after their removal is verified by seoullo-walks.mjs.
-  assert.equal(vertices, 43393 - 364 - 3*12, 'review road mesh changes at Seoul Station');
+  assert.equal(vertices, 43393 - 364 - 3*12 + balconyPavement, 'review road mesh changes at Seoul Station');
   const deck = createDeckSampler(loaded, () => loaded.size);
   const surface = (x,z,y,step = 1.2) => {
     const g = heightAt(x,z), r = coll.roadAt(x,z,y+step,y);

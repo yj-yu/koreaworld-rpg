@@ -17,6 +17,9 @@ const tools = join(root, 'apps/unreal/BuildTools');
 const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 const run = (cmd, args, cwd = root) => execFileSync(cmd, args, {cwd, stdio:'inherit', timeout:90000});
 for (const script of ['tests.py', 'shaders.py']) run(python, ['-B', join(tools, script)]);
+// Include both WIN1 sizes and both orderings with ATM1. This exercises
+// the actual C++ parser without rendering or generating a national atlas.
+run(process.execPath, [join(root, 'tools/pc/world/test-district-paint.mjs'), '--protocol']);
 const dir = mkdtempSync(join(tmpdir(), 'KO-OP build '));
 try {
   const out = join(dir, 'Unreal');

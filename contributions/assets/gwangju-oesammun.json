@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-oesammun",
+  "kind": "landmark",
+  "name": "Outer Gate and Galleries, Namhansanseong Temporary Palace (남한산성 행궁 외삼문과 행각)",
+  "files": [
+    "models/heroes/gwangju-oesammun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1819602,
+    37.4788498
+  ],
+  "notes": "Original geometry and textures by scripts/gen-oesammun.mjs. OSM contributors (ODbL) ways 893880482, 893880483 and 893880484. Commons Korea_Namhansanseong_Fortress_03_(14143317345).jpg and 04_(13956678708).jpg. Estimated heights, doors, lighting and steps."
+}

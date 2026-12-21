@@ -1,0 +1,77 @@
+// Exercise the native triangles against the authored keep-clear and
+// island rules. A web shader edit must also revisit the native edge cuts.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { cutPaint,streetChannels } from '../tools/pc/world/road-surface.mjs';
+
+const web=JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json',import.meta.url)));
+const code=web.road.find(([key])=>key==='color_fragment')[1].replace(/\s/g,'');
+assert.ok(code.includes('vRdUv.x>.16&&abs(fract(vRdUv.y-vRdUv.x+.5)-.5)>.105)discard'),
+  'review the 524 outline and spacing against the web shader');
+assert.ok(code.includes('(vColor.r-vRdUv.x-vRdUv.y)*.707107);if(d<-.001)discard'),
+  'review the triangular island edge distances against the web shader');
+
+const quad=(d,x0,x1,y0,y1,b=0)=>({
+  pos:Float32Array.from([0,0,y0,1,0,y0,1,0,y1,0,0,y1]),
+  norm:Float32Array.from(Array(4).fill([0,1,0]).flat()),
+  col:Float32Array.from([.3,y0,b,.3,y0,b,.3,y1,b,.3,y1,b]),
+  detail:Float32Array.from([d,d,d,d]),idx:Uint32Array.from([0,1,2,0,2,3]),
+  uv:Float32Array.from([x0,y0,x1,y0,x1,y1,x0,y1])
+});
+function area(part) {
+  const {pos,idx}=part;
+  let sum=0;
+  for (let k=0;k<idx.length;k+=3) {
+    const [a,b,c]=Array.from(idx.slice(k,k+3),i=>i*3);
+    const cross=(pos[b]-pos[a])*(pos[c+2]-pos[a+2])-(pos[c]-pos[a])*(pos[b+2]-pos[a+2]);
+    assert.ok(cross>0);
+    sum+=cross*.5;
+  }
+  return sum;
+}
+for (const [x0,x1,duty] of [[-.1,.1,3],[1.1,1.3,4],[0,2,3.5]]) {
+  const full=quad(4,x0,x1,-10,22);
+  assert.equal(area(full),32);
+  assert.ok(Math.abs(area(cutPaint(full))-duty*4)<1e-5);
+}
+assert.ok(Math.abs(area(cutPaint(quad(2,0,1,-2,5,-1)))-2)<1e-5);
+assert.ok(Math.abs(area(cutPaint(quad(3,0,1,-1,4,-1)))-3.6)<1e-5);
+// A full edge covers 16/80 of a strip. The remaining 64/80 have
+// 21 cm of paint per metre. Check both sides of the phase origin.
+for (const start of [-3,0,2.532]) {
+  const region=quad(6,0,.8,start,start+6);
+  const pieces=cutPaint(region);
+  assert.ok(Math.abs(area(pieces)-6*(.2+.8*.21))<.00001);
+  assert.equal(streetChannels(pieces).tags[0],6.25);
+}
+const safety=quad(7,0,2,0,2);
+for (let k=0;k<4;k++) safety.col[3*k]=2;
+const fragment=cutPaint(safety);
+assert.ok(Math.abs(area(fragment)-1.001414)<.00001);
+assert.deepEqual([...streetChannels(fragment).tags.slice(0,2)],[7.25,2]);
+for (const d of [2,3]) assert.equal(streetChannels(quad(d,0,1,0,1,-1)).tags[0],d+4);
+assert.throws(()=>cutPaint(quad(6,0,.8,-1,2000)),/keep-clear/);
+const road=quad(64,-.8,.8,2,3);
+const sample=[[0,0],[64,4227072],[248320,7897346],[262143,16777215]];
+sample.forEach(([code,bits],i)=>road.col.set([code?-code*.25-.125:.125,.9,bits],i*3));
+const {color,tags}=streetChannels(road);
+for (const [i,[code,bits]] of sample.entries()) {
+  assert.equal((color[4*i+1]-.125)*2**22,code);
+  assert.equal(color[4*i+3]*2**24,bits);
+  assert.equal(tags[i*2+1],road.col[i*3+1]);
+  assert.equal(color[4*i],.125);
+}
+road.col[0]=-65536;
+assert.throws(()=>streetChannels(road));
+// Check both sides of bit 8 with and without a median or a bus lane.
+const offsets=quad(16,0,1,0,1);
+for (const code of [0,255,256,257,511,512,768,131072,131328,262143]) {
+  offsets.col[0]=-code*.25-.125;
+  const display=offsets.pos.slice();
+  streetChannels(offsets,true,display);
+  assert.equal(display[1],Math.fround((code&256)&&code<512?-.025:0));
+  assert.equal(offsets.pos[1],0);
+  assert.deepEqual(display.slice(3),offsets.pos.slice(3));
+}
+assert.throws(()=>streetChannels(offsets,true,offsets.pos));
+console.log('[PASS] Continuous phases over negative coordinates, both stripe duties, raised pads, web lane codes');

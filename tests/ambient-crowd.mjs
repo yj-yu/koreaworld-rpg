@@ -115,7 +115,10 @@ assert.ok(AMB.rIn === 0 && AMB.rOut <= 260, 'no hole around the player, reach bo
   let q = 99; const r = () => ((q = (q * 1103515245 + 12345) >>> 0) / 4294967296); const m = createAmbientSim(240, r);
   const c0 = chs.find(c => c.ax === 'x' && c.r === 2 && c.k === 1 && c.s === 1); // a pavement through the middle
   const ox = (c0.p[0] + c0.p[2]) / 2, oz = c0.p[1];
-  const E2 = { ...E, oth: new Float32Array([ox, oz]), nOth: 1, seen: () => true, kerb: () => 1, flow: () => [1, 0, .8], car: null };
+  // The two distant people share the same grid bucket. Neither may
+  // displace the person in the middle or affect the walker's path.
+  const blockers = new Float32Array([ox - 384, oz, ox, oz, ox + 384, oz]);
+  const E2 = { ...E, oth: blockers, nOth: 3, seen: () => true, kerb: () => 1, flow: () => [1, 0, .8], car: null };
   T = 0; let minD = 9, stopLat = [], dirs = [0, 0];
   for (let f = 0; f < 30 * 120; f++) {
     T += dt; m.frame(dt, E2);

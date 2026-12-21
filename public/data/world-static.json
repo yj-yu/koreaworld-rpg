@@ -44826,6 +44826,17 @@
       "exclusionRadius": 13,
       "kr": 1,
       "est": 1
+    },
+    {
+      "id": "gwangju-oesammun",
+      "name": "남한산성 행궁 외삼문과 행각",
+      "gu": "경기 광주시",
+      "lat": 37.4788498,
+      "lon": 127.1819602,
+      "h": 8.22,
+      "exclusionRadius": 19,
+      "kr": 1,
+      "est": 1
     }
   ],
   "photoSpots": [
@@ -46559,7 +46570,8 @@
     "gwangju-jwaikmun": 311.8,
     "gwangju-hannamru": 348.54,
     "gwangju-naehaengjeon": 358.65,
-    "gwangju-oehaengjeon": 357.02
+    "gwangju-oehaengjeon": 357.02,
+    "gwangju-oesammun": 352.66
   },
   "jumpSpots": [
     [

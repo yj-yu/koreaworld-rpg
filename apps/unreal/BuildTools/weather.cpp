@@ -30,8 +30,17 @@ static void Match(Position A,Position B)
 int main(int Argc,char** Argv)
 {
     assert(Argc==2);
-    assert(KoopLayers::Supported(false)==102u && KoopLayers::Supported(true)==103u);
     const std::string Home=Argv[1];
+    const auto Support=Read(Home+"/Support.bin");
+    assert(Support.size()==4*sizeof(KoopLive::U32));
+    for (int I=0;I<4;++I)
+    {
+        KoopLive::U32 Expected;
+        std::memcpy(&Expected,Support.data()+I*sizeof(Expected),sizeof(Expected));
+        constexpr auto Required=KoopLayers::LightSchedules|KoopLayers::WeatherData|KoopLayers::TransportData|KoopLayers::PaintData;
+        assert((Expected&Required)==Required);
+        assert(KoopLayers::Supported(I>=2,(I&1)!=0)==Expected);
+    }
     KoopLayers::Frame Layers;
     auto Parse=[&](const Bytes& Data){return Layers.Open(Data.data(),Data.size());};
     Field Motion;

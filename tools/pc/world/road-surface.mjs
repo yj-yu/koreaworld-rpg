@@ -38,6 +38,12 @@ export function streetChannels(part,regional=true,local) {
       aux=-b;
       if (d===2) uv[2*i+1]=g;
       red=.255;green=.068;blue=.044;
+    } else if (d===6 || d===7) {
+      // The original 6/7 mean a yellow keep-clear edge and a nested
+      // island. Native 6/7 already identify two types of raised pad.
+      // The quarter tags are exactly representable in half UVs.
+      tag=d+.25;
+      if (d===7) aux=r; // Third edge distance before colour clamping.
     } else if (d===2) {
       aux=r*30+(g>=.5?32:0)+(b>=.5?64:0);
       red=.17;green=.175;blue=.18;
@@ -63,7 +69,8 @@ export function streetChannels(part,regional=true,local) {
 // into actual triangles so the gaps do not become a continuous stripe.
 export function cutPaint(part) {
   const {pos,norm,uv,col,detail,idx}=part;
-  if (!detail.includes(4) && !col.some((v,i)=>i%3===2 && v<-.39)) return part;
+  if (!detail.includes(4) && !detail.includes(6) && !detail.includes(7) &&
+      !col.some((v,i)=>i%3===2 && v<-.39)) return part;
   const extra=[],indices=[];
   const vertex=i=>({i,x:uv[2*i],y:uv[2*i+1],r:col[3*i],g:col[3*i+1],b:col[3*i+2],
     p:pos.subarray(3*i,3*i+3),n:norm.subarray(3*i,3*i+3),d:detail[i]});
@@ -98,6 +105,19 @@ export function cutPaint(part) {
     for (let i=start;i<=end;i++)
       emit(clip(clip(poly,p=>p.y-8*i),p=>8*i+width-p.y));
   }
+  function outline(poly) {
+    // The 16 cm continuous edge and the slashes just touch. Disjoint
+    // triangles avoid overdraw, including on the diagonal of a quad.
+    emit(clip(poly,p=>.16-p.x));
+    const strip=clip(poly,p=>p.x-.16);
+    if (strip.length<3) return;
+    const along=strip.map(p=>p.y-p.x);
+    const start=Math.ceil(Math.min(...along)-.105),end=Math.floor(Math.max(...along)+.105);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end-start>1024)
+      throw Error('Unexpected keep-clear interval');
+    for (let k=start;k<=end;k++)
+      emit(clip(clip(strip,p=>p.y-p.x-k+.105),p=>k+.105-p.y+p.x));
+  }
   for (let i=0;i<idx.length;i+=3) {
     const a=idx[i],b=idx[i+1],c=idx[i+2],d=detail[a];
     if (d===4) {
@@ -108,6 +128,12 @@ export function cutPaint(part) {
         dashed(clip(f,v=>1-v.x),3);
         dashed(clip(f,v=>v.x-1),4);
       }
+    } else if (d===6) {
+      outline([vertex(a),vertex(b),vertex(c)]);
+    } else if (d===7) {
+      // Mirror the signed edge distances in the web fragment shader.
+      const f=[vertex(a),vertex(b),vertex(c)];
+      emit(clip(clip(clip(f,p=>p.x+.001),p=>p.y+.001),p=>(p.r-p.x-p.y)*.707107+.001));
     } else if ((d===2 || d===3) && col[3*a+2]<-.39) {
       const f=[vertex(a),vertex(b),vertex(c)];
       emit(d===2?clip(clip(f,p=>p.g),p=>-2*p.b-p.g):clip(clip(f,p=>p.y),p=>3.6-p.y));

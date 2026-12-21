@@ -111,6 +111,7 @@ Use the commands above from one checkout with Node 22.23.3, `npm ci` and Playwri
 - `npm run test:pc-streets -- --region --sanitize`로 포장 색, 선의 종류, 횡단보도, 중경 자료와 C++ 정점 판독기를 확인한다. 전체 확인에는 `--all --visit`을 추가한다. 정리된 메시는 지역 파일에 들어간다. 지도 파일에 저장된 표시 자료를 경기 규칙이나 충돌 판정에 쓰지 않는다.
 - PC용 근거리 지도는 웹과 같은 `hdChunk`를 쓰며 인접한 8개 구역의 원본을 같은 순서로 도로 생성기에 전달한다. 중거리에서는 전국 교량 연결 자료만 필요하다. 파일이 없으면 기존 생성기의 표시를 유지한다. 자료를 수정하면 `pc:sync`가 그 원본을 읽었던 지도를 다시 만든다.
 - 불투명 도로 재질에서 점선의 빈 곳을 삼각형으로 채우지 않는다. 횡단보도 줄의 방향과 높은 횡단보도의 양 끝을 유지한다. 차선과 지면의 물기, 눈은 서로 다른 표현이다. 정점에서 표시 정보를 복구한 뒤 픽셀에서 적용한다. 셰이더가 바뀌면 에디터의 재질을 다시 준비하고 교차로와 중앙선, 버스 전용선, 젖은 노면을 직접 확인한다.
+- 교차로 비우기 표시와 삼각형 안전지대는 웹의 원본 6, 7을 PC의 6.25, 7.25로 구별한다. PC의 기존 6, 7은 과속방지턱이다. 원본 셰이더가 거르는 곳은 깊이를 가리지 않도록 실제로 자른다. 삼각지의 차선 폭은 해당 차도를 만든 조각에서 재고, 겹친 면의 순서와 높이는 두 조각을 함께 놓고 확인한다.
 
 ### 북부 건물의 제작 원본
 
@@ -129,6 +130,7 @@ Both clients use `patchChunk` in `src/korea-stream.js` with the game's district 
 - Run `npm run test:pc-streets -- --region --sanitize` for markings, surfaces, distance selection and the native reader. Add `--all --visit` for multiple sites, neighbours and input tracking. Render geometry never drives collision or traffic rules.
 - Send the original eight neighbours in streamer order, plus `hdChunk`, to the normal near worker. Mid-distance regional bridges use `paintChunk` without near survey detail. Retain normal generated surfaces in the absence of a pack. Rebuild affected regions with `pc:sync`.
 - Cut actual dash gaps into opaque road geometry. Carry diagonal phases and raised pad lengths separately. For carriageways with a tag of 10 or higher, KWM1 opaque green stores the 18-bit style as `0.125 + style / 2^22`. Alpha stores the 24-bit paint field divided by `2^24`. Old roads have alpha 1. Restore neutral asphalt and pass four exact integers of at most 11 bits in UV2 and UV3. Decode the fields at vertices before interpolating line styles, junction clearance and suppression. Rebuild editor materials after a shader change. Inspect junctions, centre lines, bus lanes and wet asphalt on the target hardware.
+- Native 6 and 7 already identify raised crossings. Web 6 and 7 use 6.25 and 7.25 for keep-clear outlines and yellow traffic islands. Cut away discarded strips before writing depth. At Samgakji check widths in the owning road chunk and verify the final height and order with both chunks present.
 
 ### Northern district geometry
 

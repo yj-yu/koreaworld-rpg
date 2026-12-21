@@ -1,14 +1,14 @@
 import fs from 'node:fs';
 
-export function register({id,name,title,angle,x,z,dem,L,south,notes,stats,coll,plat}){
+export function register({id,name,title,angle,x,z,dem,L,south,notes,stats,coll,plat,r=22,exclusionRadius=13}){
   const read=key=>JSON.parse(fs.readFileSync('public/'+key+'.json'));
   const world=read('data/world-static'),catalog=read('data/landmarks-meta'),trees=read('data/landmark-tree-clear');
   const o=read('chunks/manifest').origin,lat=+(o.lat-z/o.kz).toFixed(7),lon=+(o.lon+x/o.kx).toFixed(7);
   const upsert=(a,v)=>{const i=a.findIndex(t=>t.id===id);if(i<0)a.push(v);else a[i]=v;};
   const glb='models/heroes/'+id+'.glb',h=+stats.maxY.toFixed(2);
-  upsert(world.heroLandmarks,{id,name,gu:'경기 광주시',lat,lon,h,exclusionRadius:13,kr:1,est:1});
+  upsert(world.heroLandmarks,{id,name,gu:'경기 광주시',lat,lon,h,exclusionRadius,kr:1,est:1});
   world.landmarkDemY[id]=dem;
-  upsert(catalog.meta,{id,r:22,far:false,near:620,pre:240,ev:370,approxDims:true,approxFacade:true,emissiveNight:1.18,glb,ry:angle,coll,plat,walkSlope:true,yOff:0});
+  upsert(catalog.meta,{id,r,far:false,near:620,pre:240,ev:370,approxDims:true,approxFacade:true,emissiveNight:1.18,glb,ry:angle,coll,plat,walkSlope:true,yOff:0});
   const comment='지방 랜드마크 '+name;
   const circle=[lat,lon,south?18:L+2,comment],j=trees.circles.findIndex(c=>c[3]===comment);
   if(j<0)trees.circles.push(circle);else trees.circles[j]=circle;

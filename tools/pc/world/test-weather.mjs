@@ -90,6 +90,14 @@ try {
   assert.ok(rates.Drizzle[0]<rates.Rain[0] && rates.Rain[0]<rates.Storm[0]);
   assert.ok(rates.Storm[1]<rates.Drizzle[1] && rates.Snow[1]<rates.Blizzard[1]);
   console.log('Source density and light',rates);
+  // Compare all rig configurations against the current sender. Adding
+  // scenery must leave the weather-only negotiation above unchanged.
+  const all=Object.values(capabilities).reduce((n,bit)=>n|bit,0);
+  const rig=capabilities.gait,faces=capabilities.faces|capabilities.near;
+  const support=Buffer.alloc(16);
+  for (let i=0;i<4;i++)
+    support.writeUInt32LE(all & ~(i<2?rig|faces:i===2?faces:0),4*i);
+  writeFileSync(join(dir,'Support.bin'),support);
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/weather.cpp',import.meta.url));
   const flags=process.argv.includes('--sanitize') ?
     ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer']:['-O3'];
