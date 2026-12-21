@@ -11,7 +11,7 @@ import { homeWords, apologyGreetings, apologyLine, streetIntroduction, promiseWe
 import { memoryStorage } from './memory-storage.js';
 import { exchangeNews, confideOnce, introduceNeighbour, localPair, canWaveBack, canWelcome, canThankForSeat } from './citizen-memory.js';
 import { onlineHour, advanceLife } from './daily-life.js';
-import { createCommutes, commutePosition } from './commute.js';
+import { createCommutes } from './commute.js';
 import { schedulePace, streetPace, tempWalk, wxWalk } from './pace.js';
 import { idleCue, stepGait, stepPosture, writeFade, blendPoses, turnStride } from './gait.js';
 import { laugh, LAUGH_R } from './laugh-sound.js';
@@ -82,8 +82,7 @@ export function createNpcManager(
     return start != null && start === planAt(n, h)?.[0];
   };
   const commutes = createCommutes();
-  const commuteNow = (n, b, h, rain) => b?.[2] === 'commute_transit'
-    ? commutePosition(commutes.slot(n, b, rain)?.trip, h * 60) : null;
+  const commuteNow = commutes.position;
   // 지방 도시 시민(npc/regional-citizen.js): 서울 시민 묶음을 그 지역 이름,동네,장소로 바꾼 묶음. refreshActive 가 지역마다 정함
   let regCur = null, inNorth = false, northClothes = null, streetLook = null;
   let tradMk = []; // 전통시장 가운데 (data/seoul-markets.json): 장 본 봉지, 끌개 몫에 쓴다
@@ -3732,7 +3731,7 @@ export function createNpcManager(
       return { lowSpec: !!isLowSpec?.(), shelters: regShel && { ...regShel.stats, waiting: regShel.waiting, pool: regShel.pool, perCall: regShel.stats.perCall.slice(-20) }, terminals: regTerm && { ...regTerm.stats, queues: regTerm.queues, pool: regTerm.pool, bays: scene.userData.tb?.length | 0 }, ktx: regKtx && { ...regKtx.stats, pool: regKtx.pool, walking: regKtx.walking, doors: scene.userData.kx?.length | 0, arrivals: (scene.userData.kxS || []).map(S => [S.name, S.arr.length]) }, metro: regMet && { ...regMet.stats, pool: regMet.pool, walking: regMet.walking, entrancesPlaced: scene.userData.mx?.length | 0 }, busRiders: regRide && { ...regRide.stats, perCall: regRide.stats.perCall.slice(-12), pool: regRide.pool, walking: regRide.walking }, inView: all.filter(vis).length, active: active.length, crowd: crowd.length, hour: +effH().toFixed(2), place: curGu, regional: lastRc, walkNets: nets.length, walkChains: nets.reduce((a, b) => a + b, 0), crowdWanted: Math.round(lastDem.reduce((a, d) => a + d, 0)), cands: lastCands, rejected: { noSpot: lastRej[0], tooNear: lastRej[1], tooFar: lastRej[2] }, minD: warmed ? 38 : 7, hidden: hidden || (!nets.some(Boolean) ? 'no walking paths here (sidewalks not built yet?)' : null) };
     }, get simH() { return onlineHour() ?? (ux?.life ? simClockH : null); },
     // 이 시민이 지금 거리에 나온다면 서는 곳: 거리 명단(refreshActive)과 같은 swFor 목표. 집에 들어가 있으면 null (public/god/heart.js 큰 지도)
-    whereNow(n) { if (!n?.plan) return null; const h = effH(); if (atHome(n, h)) return null; const t = swFor(n, h, effW(), NK[27], n.districtShort)?.target; return t && Number.isFinite(+t.lat) ? { lat: +t.lat, lon: +t.lon, label: t.label, home: planAt(n, h)?.[3] === 'home' } : null; },
+    whereNow(n) { if (!n?.plan) return null; const h = effH(); if (atHome(n, h)) return null; const sw = swFor(n, h, effW(), NK[27], n.districtShort), t = sw?.target; return t && Number.isFinite(+t.lat) ? { lat: +t.lat, lon: +t.lon, label: t.label, home: (!sw.commute || sw.commute === 'arrived') && planAt(n, h)?.[3] === 'home' } : null; },
     // 탈것(택시 등)이 걸린 시간만큼 깃든 시민의 일과 시계를 앞당긴다 (분). 깃들지 않았으면 아무것도 안 한다
     advClock(m) { if (ux?.life) advanceLife(S, m); },
     // 20차: 깃든 동안 T, 시계 누르기는 그 사람의 시계를 다음 시간대로 (npc-ui skipBand). 깃들지 않았으면 null

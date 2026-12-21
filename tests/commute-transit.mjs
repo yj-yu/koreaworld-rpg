@@ -182,6 +182,44 @@ for (const {ends, b} of rider) {
 }
 assert.ok(modes.some(v => v.includes('rail')), 'bus to metro connection');
 
+// A trip can outlast the allotted commute. Follow its actual stop sequence
+// across later activities without shifting those activities or inventing a
+// trip on a cold start. Another departure supersedes the cached one.
+{
+  const queue = [], mock = { postMessage: m => queue.push(m), terminate() {} };
+  const routes = createCommutes(() => mock);
+  const ride = [8, 8.25, 'commute_transit', 'work'];
+  const coffee = [8.25, 8.5, 'cafe_break', 'cafe'], shift = [8.5, 10, 'work_focus', 'work'];
+  const schedule = [ride, coffee, shift], before = structuredClone(schedule);
+  const commuter = { ...n, commute: 'transit', plan: schedule };
+  const points = [n.anchors.home, {lat: 37.53, lon: 127}, n.anchors.work];
+  const trip = { minute: 480, minutes: 45, legs: [{ mode: 'rail', wait: 2, minutes: 43, points, offsets: [0, 16, 43] }] };
+  assert.equal(routes.position(commuter, shift, 8.5, false), null);
+  assert.equal(queue.length, 0);
+  const job = routes.slot(commuter, ride, false);
+  assert.equal(routes.position(commuter, coffee, 8.25, false), null, 'worker pending');
+  mock.onmessage({ data: trip });
+  await job.promise;
+  for (const [block, hour] of [[ride, 8.1], [coffee, 8.25], [shift, 8.5], [shift, 8.74]]) {
+    assert.deepEqual(routes.position(commuter, block, hour, false), commutePosition(trip, hour * 60));
+  }
+  assert.equal(routes.position(commuter, shift, 8.75, false), null, 'arrived');
+  assert.equal(routes.position(commuter, shift, 8.5, true).phase, 'ride', 'do not replan during a ride');
+  assert.deepEqual(schedule, before);
+  commuter.commute = 'car';
+  assert.equal(routes.position(commuter, shift, 8.5, false), null);
+  commuter.commute = 'transit';
+  commuter.plan = [ride, [8.25, 8.5, 'commute_transit', 'home'], shift];
+  assert.equal(routes.position(commuter, shift, 8.5, false), null);
+  commuter.plan = [[...ride], coffee, shift];
+  assert.equal(routes.position(commuter, shift, 8.5, false), null, 'new daily plan');
+  commuter.plan = schedule;
+  commuter.anchors = { ...n.anchors, work: { ...n.anchors.work } };
+  assert.equal(routes.position(commuter, shift, 8.5, false), null, 'changed workplace');
+  assert.equal(queue.length, 1);
+  routes.dispose();
+}
+
 // The worker is lazy. A selected citizen can jump the speculative queue.
 // A late reply or a new forecast does not mutate another cached slot.
 const messages = [], worker = { postMessage: m => messages.push(m), terminate() { this.done = true; } };

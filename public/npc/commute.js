@@ -87,9 +87,10 @@ export function createCommutes(make = typeof Worker === 'undefined' ? null : cre
       pump();
     });
   }
+  const today = () => Math.floor((Date.now() + 9 * 36e5) / 864e5);
   function slot(n, b, rain, urgent = false) {
     if (disabled || !canRoute(n, b)) return null;
-    const cached = memo.get(n), date = Math.floor((Date.now() + 9 * 36e5) / 864e5);
+    const cached = memo.get(n), date = today();
     if (cached && cached.b === b && cached.rain === rain && cached.date === date &&
         cached.home === n.anchors?.home && cached.work === n.anchors?.work) {
       if (urgent && !cached.ready) {
@@ -112,5 +113,18 @@ export function createCommutes(make = typeof Worker === 'undefined' ? null : cre
     });
     return job;
   }
-  return { request, slot, dispose };
+  // The public timetable can put the arrival after the start of work or a
+  // meal. Keep following an existing passenger until arrival. Never launch
+  // a retrospective trip or change the citizen's activities and pay.
+  function position(n, b, h, rain) {
+    if (!b || disabled) return null;
+    if (b[2] === 'commute_transit') return commutePosition(slot(n, b, rain)?.trip, h * 60);
+    const prev = memo.get(n);
+    if (!prev?.trip || !canRoute(n, prev.b) || h < prev.b[1] ||
+        h * 60 >= prev.trip.minute + prev.trip.minutes || prev.date !== today() ||
+        prev.home !== n.anchors?.home || prev.work !== n.anchors?.work) return null;
+    const last = n.plan?.findLast(r => r[2] === 'commute_transit' && r[0] < b[0]);
+    return last === prev.b ? commutePosition(prev.trip, h * 60) : null;
+  }
+  return { request, slot, position, dispose };
 }
