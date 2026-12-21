@@ -87,7 +87,7 @@ export function regionalStations(data, geo) {
     if (!entries.length) return null;
     const [,x,z,yaw]=entries[0];
     const ids=lines.map(j=>data.lines[j][2].replace(' ','').replace('호선',''));
-    return {id:city+i,_i:1000+i,regional:true,entries,city,name,labelName:name,
+    return {id:city+i,_i:1000+i,regional:true,entries,city,name,labelName:name.replace(/역$/,''),
       lines:ids,x,z,exitX:x,exitZ:z,exitYaw:yaw*Math.PI/180,depth:15,gu:data.lines[lines[0]][1]};
   }).filter(Boolean);
 }

@@ -58,6 +58,8 @@ const { stations: points, route, regionalDepartures, resolve } = createTransitRo
     const [name, city, , coords] = METRO_DATA.stations[i];
     assert.equal(metro.id, city + i);
     assert.equal(metro.name, name);
+    // Station prompts and the map title append 역 to the short label.
+    assert.equal(metro.labelName + '역', name.endsWith('역') ? name : name + '역');
     assert.deepEqual(metro.entries.flatMap(e => e.slice(1, 3)), coords);
     for (const [si] of metro.entries) {
       assert.equal(geo.s[si][0], name);
