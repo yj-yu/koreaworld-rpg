@@ -36,6 +36,21 @@ export function followingBrake(a, speed, ahead, gap) {
   return Math.max(a, Math.min(-4.5, -speed * speed / (2 * distance)));
 }
 
+// Stop before the first blocked sample. While waiting for a lane change,
+// a whole 2.5 m sample interval can turn gentle braking into a sudden stop.
+// Four midpoint checks leave at most 16 cm between clear and blocked points.
+export function obstacleClearance(X, xs, zs, k, y, radius, step) {
+  const x = xs[k - 1], z = zs[k - 1], dx = xs[k] - x, dz = zs[k] - z;
+  if (k === 1 && X.hit(x, z, y, radius)) return 0;
+  let low = 0, high = 1;
+  for (let i = 0; i < 4; i++) {
+    const mid = (low + high) * 0.5;
+    if (X.hit(x + dx * mid, z + dz * mid, y, radius)) high = mid;
+    else low = mid;
+  }
+  return (k - 1 + low) * step;
+}
+
 // 골목에서 방향을 바꾸기 전, 한 프레임의 이동과 제동 거리를 미리 남긴다.
 // 후진은 구동력으로 멈춘다. 앞으로 갈 때만 브레이크가 작동한다.
 export function alleyStop(v, dt, brake, hazard) {
@@ -1253,7 +1268,12 @@ export function createAutopilot(X) {
     if (AP.sb < Infinity) {
       // MOBIL이 첫 변경을 보류했거나 다음 차로를 기다리는 동안에는
       // 1 m 간격으로 계속 전진하지 않고 변경 한 번마다 planLat의 최소 거리 6 m를 남긴다.
-      const wait = AP.waitLanes || (AP.ov?.st ? abs(AP.ov.l - AP.lane) : 0), gap = AP.sb - STEP - hl;
+      const wait = AP.waitLanes || (AP.ov?.st ? abs(AP.ov.l - AP.lane) : 0);
+      // Reuse the previous scan between updates. Keep the coarse sample for the reversing check.
+      if (AP.sT === 0) {
+        AP.clearAhead = wait ? obstacleClearance(X, rx, rz, AP.sb / STEP, cy, cr - 0.12, STEP) : AP.sb - STEP;
+      }
+      const gap = AP.clearAhead - hl;
       stops.push([wait ? gap - MIN_LANE_CHANGE_M * wait : max(min(gap, 1), gap - MIN_LANE_CHANGE_M), 0, 0.4]);
       if (spd < 0.3 && !AP.sp && !AP.nud && !(AP.ov && AP.ov.st) && AP.dest) {
         if ((AP.bT = (AP.bT || 0) + dt) > 6) { AP.bT = 0; reroute(e); return; }

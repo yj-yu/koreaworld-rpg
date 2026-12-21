@@ -7,7 +7,7 @@ import { sampled } from './helpers/coverage.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { createAutopilot, alleyStop, followingBrake, steeringLimit, turnClearance } from '../public/traffic-ext/autopilot.js';
+import { createAutopilot, alleyStop, followingBrake, obstacleClearance, steeringLimit, turnClearance } from '../public/traffic-ext/autopilot.js';
 import { signalPhaseState, signalFlash, SIGNAL_FLAG, SIGNAL_VEH, createTrafficManager } from '../src/traffic/index.js';
 import { bikePose, bikeObstacles } from '../public/traffic-ext/cyclists.js';
 import { drivingBody, touch } from '../public/traffic-ext/street-contact.js';
@@ -41,6 +41,29 @@ for (const dt of [1/60, 1/30, .1]) {
   assert.equal(followingBrake(-8, speed, 0, gap), -8, '정차 차량 제동 유지');
   assert.equal(followingBrake(-8, speed, -3, gap), -8, '맞은편 차량 제동 유지');
   assert.equal(followingBrake(-2, speed, ahead, gap), -2, '완만한 제동 유지');
+}
+
+// 신촌. 차로 변경을 기다릴 때 2.5 m 간격인 검사점 사이에서 기둥이
+// 시작하는 지점을 찾는다. 확인하지 않은 거리까지 전진하지 않는다.
+{
+  const step = 2.5, radius = 1.8;
+  for (const [dx,dz] of [[1,0], [0,-1], [-.6,.8]]) {
+    const xs = [], zs = [];
+    for (let k = 0; k <= 5; k++) { xs.push(8 + dx * k * step); zs.push(6 + dz * k * step); }
+    for (const edge of [0, 0.12, 10.01, 11.3, 12.5]) {
+      let calls = 0;
+      const X = { hit(x,z,y,r) {
+        assert.equal(y, 3);
+        assert.equal(r, radius);
+        calls++;
+        return (x - 8) * dx + (z - 6) * dz >= edge - 1e-9;
+      } };
+      const k = Math.max(1, Math.ceil(edge / step));
+      const gap = obstacleClearance(X, xs, zs, k, 3, radius, step);
+      assert.ok(gap >= 0 && gap <= edge && edge - gap <= step / 16);
+      assert.ok(calls <= 5, 'Only refine the first blocked interval');
+    }
+  }
 }
 
 // 골목 진입 직전 짧은 연결로에서 추종점이 급변해도 조향 요구가 접지 한계를 넘지 않는다.
