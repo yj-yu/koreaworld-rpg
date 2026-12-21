@@ -1660,7 +1660,9 @@ export function createNpcManager(
     if (!kerbSide(c)) return;
     const i = a.vi * 2, dx = P[i] - P[i - 2], dz = P[i + 1] - P[i - 1], L = hy(dx, dz); if (L < .3) return;
     const nx = -dz / L * c._ks, nz = dx / L * c._ks, m = c.c <= 3 ? 1.1 : .7;
-    if (coll.kindAt(a.x + nx * m, a.z + nz * m) === 2) return;
+    // Only a raised pavement (detail 1) keeps the walker out of the kerb strip.
+    // Probe its indexed triangles directly. A crossing pad (detail 2) does not count.
+    if (swA(a.x + nx * m, a.z + nz * m, 1) > -1e8) return;
     const st = .5 * dt; if (swOk(a.x - nx * st, a.z - nz * st, 1)) { a.x -= nx * st; a.z -= nz * st; }
   }
 
