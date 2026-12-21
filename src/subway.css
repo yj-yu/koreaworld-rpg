@@ -133,7 +133,7 @@ body.metro-inside.ui-modal #metro-walk {display:none!important}
   .tp-info { padding: 8px 12px; word-break: keep-all; overflow-wrap: anywhere; }
   .tp-steps { max-height: none; overflow: visible; }
 }
-/* Keep both travel choices reachable while reading a long route on a phone.
+/* Keep both actions reachable while reading a long route on a phone.
    Short landscape screens need the whole height for the summary. */
 @media (max-width: 850px) and (min-height: 640px), (max-width: 540px) and (min-height: 540px) {
   .tp-panel:not([hidden]) { display: flex; flex-direction: column; max-height: calc(100dvh - 24px); }
@@ -145,6 +145,20 @@ body.metro-inside.ui-modal #metro-walk {display:none!important}
   .tp-leg summary { padding-block: 7px; }
   .tp-map { margin-top: 6px; }
   .tp-map svg { max-height: clamp(186px, 22dvh, 300px); }
+}
+@media (max-width: 540px) and (min-height: 640px) {
+  .tp-head,.tp-actions { padding-block: 7px; }
+  .tp-content { padding-block: 8px; }
+  .tp-times { margin: 6px 0; }
+  .tp-summary { min-height: 44px; column-gap: 8px; }
+  .tp-summary strong { font-size: 20px; }
+  .tp-leg summary { padding-block: 6px; }
+  .tp-map { margin-top: 4px; }
+  .tp-info { padding: 6px 10px; }
+}
+@media (max-width: 540px) {
+  .tp-stops { grid-template-columns: minmax(114px, 1.2fr) minmax(0, 2fr) 44px; }
+  .tp-stops select { padding-inline: 4px; }
 }
 @media (max-width: 352px) {
   .tp-times label:first-child { flex-basis: 100%; }

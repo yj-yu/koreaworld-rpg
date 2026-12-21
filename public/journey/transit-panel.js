@@ -252,7 +252,7 @@ export async function createPanel(host, seoul, back, close) {
     if (!regional) notes.push(tr('지역 자료를 불러오지 못했습니다.'));
     if (current) {
       if (trip.legs.some(l => l.scheduled)) notes.push(tr('서울 일반열차는 2025년 9월 시각표 기준입니다.'));
-      notes.push(tr('대기와 환승을 포함한 모형 추정치입니다. 실시간 정보는 제공하지 않습니다.'));
+      notes.push(tr('대기와 환승을 포함한 추정치로 실시간 지연은 제외합니다.'));
     }
     if (trip.legs.some(l => router.lines.get(l.line)?.partial)) notes.push(tr('일부 노선은 주요 정류장만 표시합니다.'));
     const rail = trip.legs.some(leg => leg.line && router.lines.get(leg.line)?.mode !== 'bus');
@@ -264,8 +264,8 @@ export async function createPanel(host, seoul, back, close) {
           return city !== 'seoul' && city !== 'incheon' && !entries?.get(id)?.lines.includes(leg.line);
         }));
       notes.push(tr(preview
-        ? '일부 구간은 경로만 안내합니다. 게임에서 탑승할 수 없는 역이나 노선이 있습니다.'
-        : '길안내는 역 위치를 표시합니다. 탑승과 결제는 역에서 진행하세요.'));
+        ? '게임에서 탑승할 수 없는 역이나 노선이 포함됩니다.'
+        : '탑승과 결제는 역에서 진행하세요.'));
     }
     info.textContent = notes.join(' ');
     if (rail) {
