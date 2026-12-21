@@ -127,6 +127,15 @@ const zebra=[0,0,0,1,7,1.2];
     applyHdPaint(road,{undivided:{start:0,end,paths:list}});
     assert.deepEqual(road,original,'a rejected trace must leave no lane mask or partial stripe');
   }
+  // A dense tile can coalesce straight rows. Even there, rejecting
+  // an oversized arm must leave every vertex for the next street.
+  const alone=mesh({}),dense=mesh({});
+  applyHdPaint(alone,{undivided:{start:0,end,paths:[[111,2,-3,2,3]]}});
+  applyHdPaint(dense,{undivided:[
+    {start:0,end,paths:Array(800).fill(paths[0])},
+    {start:0,end,paths:[[111,2,-3,2,3]]}
+  ]});
+  assert.deepEqual(dense,alone,'preserve the next street after exhausting the paint budget');
 }
 // A stop may end against a median. Preserve the 501 across its tip,
 // but an interior stop crossing, a zebra and a white divider still cut.
@@ -1183,12 +1192,27 @@ console.log('[PASS] Sadang opposing approaches share the same zebra phase');
     assert.ok(h?.code===3 && h.ink<-.39,'534 reaches the visible pavement at '+[x,z]);
   }
   for(const z of [-645,-592,-546,-545.15,-545.05,-544,-520,-496]) {
-    const visible=x=>[north,south].map(m=>top(m,x,z)).filter(Boolean).sort((a,b)=>b.y-a.y)[0];
+    const visible=(x,accept=()=>true)=>[north,south].map(m=>sample(m,x,z,accept)).filter(Boolean).sort((a,b)=>b.y-a.y)[0];
     assert.equal(visible(-81)?.code,1,'walkable square edge at '+z);
-    const lane=visible(-76);
+    // Two of the existing pavement probes now hit the measured B2
+    // divider. One is in a dash gap and the other in the white paint.
+    const lane=visible(-76,d=>d!==4),hit=visible(-76);
+    if(z===-645 || z===-496) {
+      assert.equal(hit?.code,4);
+      assert.ok(Math.abs(hit.ink-.62)<.001 && hit.y>lane.y && hit.y-lane.y<.03);
+      assert.equal(hit.v%8<3,z===-496);
+    } else assert.equal(hit?.code,lane?.code);
     assert.ok(lane?.code>=10,'open traffic lane at '+z);
     assert.ok((lane.ink&16)!==0,'no fourth lane at the footway '+z);
+    assert.ok(lane.clearance>=0,'no inferred dividers below the B2 paths at '+z);
+    assert.ok(visible(-76.6)?.code>=10,'inside the third lane at '+z);
   }
+  const unchanged=cur.lanes.filter(([x,z,,,k])=>k!==501 || Math.hypot(x+69,z+608.9)>.02);
+  assert.equal(unchanged.length,cur.lanes.length-1);
+  const staleSquare=await near(-1,-2,{...cur,lanes:unchanged});
+  assert.equal(solid(staleSquare,-69.53,-641),undefined);
+  assert.ok(sample(staleSquare,-76,-645).clearance<0,'restore the fallback on a stale 501');
+  assert.ok(Math.abs(solid(staleSquare,-426.37,-842.715)-.03)<.001,'retain the side street');
   for(const [x,z] of [[-100,-408.5],[-95.5,-408.5],[-60,-416.3],[-56,-416.3]]) {
     const h=top(south,x,z);
     assert.equal(h?.code,1,'A4 refuge at '+[x,z]);

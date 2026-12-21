@@ -257,6 +257,27 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
             if (!IsDigest(Key,24) || !BakeMaterial(Source,Part,TEXT("_P")+Key)) return 2;
         }
     }
+    const TArray<TSharedPtr<FJsonValue>>* Districts=nullptr;
+    if (World->TryGetArrayField(TEXT("districtPaint"),Districts) && Districts)
+    {
+        if (Districts->Num()>256) return 2;
+        for (const auto& Row:*Districts)
+        {
+            const auto Part=Row->AsObject();
+            const TSharedPtr<FJsonObject>* Maps=nullptr;
+            if (!Part || Part->GetStringField(TEXT("material"))!=TEXT("prop") || !Part->GetBoolField(TEXT("twoSided")) ||
+                !Part->TryGetObjectField(TEXT("maps"),Maps) || !Maps || !Maps->IsValid() ||
+                !(*Maps)->HasTypedField<EJson::Object>(TEXT("albedo")) ||
+                !(*Maps)->HasTypedField<EJson::Object>(TEXT("glow"))) return 2;
+            const FString Key=Part->GetStringField(TEXT("surfaceKey"));
+            if (!IsDigest(Key,24)) return 2;
+            auto Recipe=MakeShared<FJsonObject>();
+            Recipe->SetStringField(TEXT("material"),TEXT("district1"));
+            Recipe->SetBoolField(TEXT("twoSided"),true);
+            Recipe->SetObjectField(TEXT("maps"),*Maps);
+            if (!BakeMaterial(Source,Recipe,TEXT("_P")+Key)) return 2;
+        }
+    }
     // A fitted character uses vertex colour plus roughness in the alpha
     // channel. No user data or local models enter cooked content.
     if (World->GetArrayField(TEXT("groups")).ContainsByPredicate([](const auto& Value)

@@ -1,6 +1,7 @@
 // Run the original vehicle painters in a disposable document. The file
 // table is closed: no game page, network, user data or remote image.
 import { existsSync,readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { installTransport } from './transport-source.mjs';
@@ -45,18 +46,13 @@ async function paint(fleets) {
   return output;
 }
 
-export async function paintSheets() {
+export async function paintDocument(fill,inspect) {
   const files=new Map();
   const origin='http://127.0.0.1/';
   const add=(name,body,contentType='text/javascript')=>files.set(origin+name,{body,contentType});
   for (const name of ['three.module.js','three.core.js'])
     add(name,readFileSync(new URL(name,import.meta.resolve('three'))));
-  for (const name of modules)
-    add(name+'.js',readFileSync(new URL('public/app-ext/'+name+'.js',root)));
-  for (const name of inputs) {
-    const url=new URL('public/north/'+name+'.bin',root);
-    if (existsSync(url)) add(name+'.bin',inflateRawSync(readFileSync(url)),'application/octet-stream');
-  }
+  fill(add);
   add('','<!DOCTYPE html><meta charset="utf-8"><title>KO-OP</title>','text/html');
   const executablePath=process.env.CHROME_PATH||undefined;
   if (!canPaint()) {
@@ -71,30 +67,54 @@ export async function paintSheets() {
       return response?route.fulfill(response):route.abort();
     });
     await page.goto(origin);
-    return await page.evaluate(paint,fleets.filter(n=>files.has(origin+n+'.bin')));
+    return await inspect(page);
   } finally { await browser.close(); }
 }
 
-export async function stageLiveries(pack,sheets=undefined) {
+export async function paintSheets() {
+  const selected=[];
+  return paintDocument(add=>{
+    for (const name of modules)
+      add(name+'.js',readFileSync(new URL('public/app-ext/'+name+'.js',root)));
+    for (const name of inputs) {
+      const url=new URL('public/north/'+name+'.bin',root);
+      if (existsSync(url)) {
+        add(name+'.bin',inflateRawSync(readFileSync(url)),'application/octet-stream');
+        if (fleets.includes(name)) selected.push(name);
+      }
+    }
+  },page=>page.evaluate(paint,selected));
+}
+
+export async function registerSheets(pack,cache) {
   const { encodeTexture,storeTexture,surfaceKey }=await import('../ue-textures.mjs');
-  const { default:sharp }=await import('sharp');
-  const service=installTransport('full','service'),rows=[],known=new Set(),textures=new Map();
+  const textures=new Map();
+  return async ({albedo,glow},twoSided)=>{
+    const maps={};
+    for (const [slot,image] of Object.entries({albedo,glow})) {
+      // Hash exactly what the painter produced, including local type
+      // rendering. Keep only a digest per image. CanvasTexture flips Y.
+      const png=Buffer.from(image,'base64');
+      const inputHash=createHash('sha256').update('canvas-srgb-clamp-flip-1').update(png).digest('hex');
+      if (!textures.has(inputHash)) {
+        const ref=cache?.paint(inputHash) ??
+          storeTexture(pack,await encodeTexture(png,0,33071,33071,true));
+        textures.set(inputHash,ref);
+      }
+      maps[slot]={...textures.get(inputHash),inputHash,uv:0};
+    }
+    return {material:'prop',twoSided,maps,surfaceKey:surfaceKey(maps),normalScale:1,occlusion:1};
+  };
+}
+
+export async function stageLiveries(pack,sheets=undefined,cache) {
+  const register=await registerSheets(pack,cache);
+  const service=installTransport('full','service'),rows=[],known=new Set();
   for (const {kind,name,albedo,glow} of sheets??await paintSheets()) {
     const id=service(kind,name);
     if (known.has(id) || known.size>=64) throw Error('Conflicting or excessive service paints');
     known.add(id);
-    const maps={};
-    for (const [slot,image] of Object.entries({albedo,glow})) {
-      if (!textures.has(image)) {
-        // Three CanvasTexture flips Y. Keep the original mesh UVs, paying
-        // for the vertical reversal once during the KWT1 conversion.
-        const png=await sharp(Buffer.from(image,'base64')).flip().png().toBuffer();
-        const bytes=await encodeTexture(png,0,33071,33071);
-        textures.set(image,storeTexture(pack,bytes));
-      }
-      maps[slot]={...textures.get(image),uv:0};
-    }
-    rows.push({id,kind,material:'prop',twoSided:false,maps,surfaceKey:surfaceKey(maps),normalScale:1,occlusion:1});
+    rows.push({id,kind,...await register({albedo,glow},false)});
   }
   return rows;
 }

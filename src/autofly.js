@@ -10,6 +10,10 @@ export const capAt = agl => {
   return h <= 300 ? FLY_MAX : Mn(FLY_TOP, FLY_MAX + (FLY_TOP - FLY_MAX) * (h - 300) / 900);
 };
 
+// Roof and wall queries share a 700 m range above the local surface.
+// A pilot approaching a building in Hyesan can already be above 700 m.
+export const withinRoofRange = (y, surface) => y < 700 + Mx(0, surface);
+
 export function createAutoFly(coll, heightAt) {
   let dest = null, probeT = 0, obst = 0, land = 0, fixed = false;
   const hAt = (x, z) => { const h = heightAt?.(x, z); return Number.isFinite(h) ? h : 0; };
@@ -91,9 +95,9 @@ export function createFlightStep(st, velVec, coll, heightAt, coverAt, surfaceAt,
     st.flyVel.lerp(_fW, Mn(1, dt * 3));
     const pY = P.y; P.addScaledVector(st.flyVel, dt); velVec.copy(st.flyVel);
     // 바닥: 땅, 다리, 한강 수면(3.55m), 옥상. 내려가는 키(C)로 천천히 닿으면 그 자리에 착지(옥상 포함).
-    // Roof and wall checks share a ceiling. Some towers rise well above 200 m.
-    const nearSkyline = P.y < 700;
-    const wet = coverAt(P.x, P.z) === 3, g0 = surfaceAt(P.x, P.z, pY, 1.2), rf = nearSkyline ? coll.roofAt(P.x, P.z, pY, .4) : -1e9;
+    const wet = coverAt(P.x, P.z) === 3, g0 = surfaceAt(P.x, P.z, pY, 1.2);
+    const nearSkyline = withinRoofRange(P.y, g0);
+    const rf = nearSkyline ? coll.roofAt(P.x, P.z, pY, .4) : -1e9;
     const g = Mx(g0, wet ? 3.55 : g0, rf), hv0 = Mh(st.flyVel.x, st.flyVel.z);
     if (P.y < g + 1) {
       P.y = g + 1; if (st.flyVel.y < 0) st.flyVel.y = 0;

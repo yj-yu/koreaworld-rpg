@@ -24,7 +24,11 @@ const gates=[
     samples:[2.18,1.83,1.46,1.07,.66,.27,0,-.21,-.43,-.65,-.81,-.92,-1.04]},
   {id:'gwangju-hannamru',threshold:.53,steps:5,drop:.19,
     left:[.95,.79,.62,.45,.31,.14,-.04,-.25,-.47,-.69,-.89,-1.11,-1.34],
-    right:[.9,.76,.63,.5,.36,.23,.11,-.06,-.26,-.47,-.71,-.94,-1.07]}
+    right:[.9,.76,.63,.5,.36,.23,.11,-.06,-.26,-.47,-.71,-.94,-1.07]},
+  {id:'gwangju-naehaengjeon',bays:5,threshold:1.08,steps:7,drop:.18,
+    samples:[1.16,.86,.56,.31,.17,.08,0,-.08,-.14,-.22,-.3,-.37,-.4]},
+  {id:'gwangju-oehaengjeon',bays:7,threshold:.96,steps:15,drop:.19,
+    samples:[.95,.83,.72,.6,.48,.24,0,-.24,-.48,-.72,-1.13,-1.57,-2.01,-2.42,-2.72]}
 ];
 const restore=localLandmarkFiles();
 const readMeta=JSON.parse(readFileSync('public/data/landmarks-meta.json'));
@@ -32,7 +36,7 @@ globalThis.fetch=async()=>Response.json({...readMeta,meta:readMeta.meta.filter(m
 const {createLandmarkManager}=await import('../src/landmarks/index.js');
 try{ for(const gate of gates)await check(gate); }finally{ restore(); }
 
-async function check({id,stones,R,D,threshold,height,steps,drop,samples,left,right}){
+async function check({id,bays,stones,R,D,threshold,height,steps,drop,samples,left,right}){
   const south=id==='gwangju-jihwamun',palace=id==='gwangju-hannamru';
   const read=key=>JSON.parse(readFileSync('public/'+key+'.json'));
   const world=read('data/world-static'),hero=world.heroLandmarks.find(e=>e.id===id);
@@ -66,7 +70,15 @@ async function check({id,stones,R,D,threshold,height,steps,drop,samples,left,rig
   // Measure stone clearances at the outer arch, then trace the open passage.
   const V=(...p)=>new Vector3(...p);
   const lanes=palace?[-3.15,3.15]:[0];
-  if(palace){
+  if(bays){
+    for(const h of [threshold+.74,threshold+1.68]){
+      const opening=u=>cast(V(u,h,6.38),V(u,h,-6));
+      for(const u of [-2.85,0,2.85])assert.ok(opening(u)>10,id+' open central bays');
+      for(const side of [-1,1]){
+        for(const u of bays===5?[6]:[5,7])assert.ok(opening(u*side)<1.5,id+' closed wings');
+      }
+    }
+  }else if(palace){
     for(const h of [1.26,2.37]){
       assert.ok(cast(V(0,h,4),V(0,h,-4))<4,'closed middle bay');
       for(const x of lanes)for(const dx of [-.8,0,.8])
@@ -111,20 +123,20 @@ async function check({id,stones,R,D,threshold,height,steps,drop,samples,left,rig
   const {x,y,z}=lm.get(id),noop=()=>{};
   const floor=(u,v,h,step)=>Math.max(ground(u,v),lm.platformAt(u,v,h,step,true));
   for(let i=0;i<=steps;i++){
-    const v=palace?(i===0?1:3.55+(i-.5)*.45):south?(i===0?3.5:2.8-(i-.5)*.42):i===0?0:D+.29+(i-.5)*.42;
-    for(const u of palace?lanes:[-R+.475,0,R-.475]){
+    const v=bays?(i===0?6:6.65+(i-.5)*.4):palace?(i===0?1:3.55+(i-.5)*.45):south?(i===0?3.5:2.8-(i-.5)*.42):i===0?0:D+.29+(i-.5)*.42;
+    for(const u of bays?[-1.6,0,1.6]:palace?lanes:[-R+.475,0,R-.475]){
       const h=lm.platformAt(x+u*c+v*s,z+v*c-u*s,Infinity,.6,true)-y;
       assert.ok(Math.abs(h-(threshold-drop*i))<.001);
       assert.ok(Math.abs(cast(V(u,h+.2,v),V(u,h-1,v))-.2)<.005);
     }
   }
   assert.equal(meta.plat.length,steps+1);
-  const back=palace?-4.5:south?-11.2:-D-1,front=palace?6.5:south?5.2:D+.29+steps*.42+.48;
+  const back=bays?-2:palace?-4.5:south?-11.2:-D-1,front=bays?6.65+steps*.4+.57:palace?6.5:south?5.2:D+.29+steps*.42+.48;
   const distance=front-back-.1;
   for(const lane of lanes)for(const sign of [-1,1])for(const run of [false,true]){
     const v0=sign>0?back:front,person=new Group();
     const pos=V(x+v0*s+lane*c,0,z+v0*c-lane*s);
-    pos.y=ground(pos.x,pos.z);
+    pos.y=bays&&sign>0?y+threshold:ground(pos.x,pos.z);
     for(const part of ['la','ra','ll','rl'])person.userData[part]=new Group();
     const yaw=a+(sign>0?Math.PI:0);
     const st={pos,vy:0,yaw,camYaw:yaw,walkPhase:0,onGround:true,mode:'walk'};
@@ -139,5 +151,5 @@ async function check({id,stones,R,D,threshold,height,steps,drop,samples,left,rig
     }
     assert.ok(progress()>=distance,pos.toArray());
   }
-  console.log('PASS',id,palace?'side bays,':'arch,',steps,'treads, day and night materials, walking and running both ways');
+  console.log('PASS',id,bays?bays+' bays,':palace?'side bays,':'arch,',steps,'treads, day and night materials, walking and running both ways');
 }

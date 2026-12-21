@@ -1,12 +1,13 @@
 // One conversion for baked GLBs, national close-ups and streamed scenery.
 // Keep shore depths, crossing flags and floor coordinates in the same UVs.
+import { districtTags } from './district-tags.mjs';
 import { cutPaint,streetChannels } from './road-surface.mjs';
 import { windowCoordinates } from './windows.mjs';
 
 export function tileGeometry(doc,buffer,scene,anchor,national) {
   const attr = (type, array) => doc.createAccessor().setType(type).setBuffer(buffer).setArray(array);
   const materials = new Map();
-  function add(name, group, part, shore = null, offset = anchor) {
+  function add(name, group, part, shore = null, offset = anchor, district = null) {
     if (!part?.idx.length) return;
     if (group==='road' && part.detail) {
       part=cutPaint(part);
@@ -24,6 +25,8 @@ export function tileGeometry(doc,buffer,scene,anchor,national) {
       prim.setAttribute('COLOR_0',attr('VEC3',col.map(v=>Math.max(0,Math.min(1,v)))));
     }
     if (group==='prop' && part.uv) prim.setAttribute('TEXCOORD_0',attr('VEC2',part.uv));
+    if (national && group==='prop' && district)
+      prim.setAttribute('TEXCOORD_1',attr('VEC2',districtTags(district,pos.length/3)));
     const windows=national && windowCoordinates(group,part.uv);
     if (windows) {
       prim.setAttribute('TEXCOORD_0',attr('VEC2',windows.uv));

@@ -51,7 +51,7 @@ function cuts(x,z,dx,dz,length,boxes,yellow) {
   return result.sort((a,b)=>a[0]-b[0]);
 }
 
-export function streetLines(hd,{start,end,paths,replace,open,axis,support},detail,col,out,limit,surface,avoid,bands,seen,pos) {
+export function streetLines(hd,{start,end,paths,replace,open,axis,support,dashZ},detail,col,out,limit,surface,avoid,bands,seen,pos) {
   const boxes=avoid.concat((hd.bumps||[]).filter(Boolean));
   for(const {x,z,u,v,w,h} of bands)boxes.push([x,z,u,v,w,h]);
   // At the tip of a new turn pocket the yellow line has priority.
@@ -68,9 +68,10 @@ export function streetLines(hd,{start,end,paths,replace,open,axis,support},detai
     let points=[],s=0;
     function flush() {
       if(points.length>=2 && points.at(-1).s-points[0].s>.3) {
-        // Fit at most two 3 m road rows at once. Keep the same
-        // height and lateral tolerances through every bend.
-        points=simplifyStroke(points,6);
+        // When multiple streets share a tile, join up to four 3 m
+        // rows to leave room for B3 bicycle crossings. Still test
+        // support every 65 cm, with 9 mm height and 23 mm plan limits.
+        points=simplifyStroke(points,hd.undivided?.length>1?12:6);
         strips.push({type,points});
         count+=points.length*2;
       }
@@ -125,8 +126,10 @@ export function streetLines(hd,{start,end,paths,replace,open,axis,support},detai
     }
   }
   for(const row of hd.lanes||[])if(row?.[4]===503 && sameDivider(row,paths))seen.add(row);
-  for(const {type,points} of strips)
+  for(const {type,points} of strips) {
+    if(dashZ!=null && type===212)for(const point of points)point.s=point.z-dashZ;
     paintStroke(out,detail.length,points,.08,type%10===2?4:3,type<200?yellow:type===311?blue:undefined);
+  }
   return true;
 }
 

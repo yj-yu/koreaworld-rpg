@@ -99,6 +99,7 @@ export function lanePaths(hd,groups,profile) {
       assert.equal(p.layer,'B2');
       assert.ok(p.kind==='501' ? p.type==='111' : p.kind==='502' ?
         profile?.opening && p.type==='212' :
+        p.kind==='505' ? p.type==='211' && p.l_linkid && p.r_linkid :
         (p.kind==='503' || p.kind==='506') && (p.type==='211' || p.type==='212'));
       if(profile)assert.equal(p.updatedate,profile.date);
       else assert.ok(/^(20240103|20240105|20240812)$/.test(p.updatedate));

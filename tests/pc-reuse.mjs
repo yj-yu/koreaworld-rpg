@@ -60,6 +60,29 @@ try {
   put(geo,'mesh');put(world,readFileSync(world,'utf8')+' ');
   assert.equal(meshCache(out).get('gate','base',entry),undefined);
   console.log('[PASS] Regional dependencies, new neighbour, seam, unchanged mesh, texture and override');
+  // Unchanged canvas data can reuse its conversion across runs. A
+  // changed drawing or torn file always takes the full conversion path.
+  for (const name of ['liveries','districtPaint']) {
+    const inputHash=sha('canvas'),hash=sha('surface');
+    const record={hash,name:'T_1_'+hash.slice(0,24)};
+    const file=join(out,'Unreal','Textures',record.name+'.kwt');
+    put(file,'surface');
+    const body={groups:[],[name]:[{maps:{albedo:{...record,uv:0,inputHash}}}]};
+    put(world,JSON.stringify(body));
+    meshCache(out).finish();
+    assert.deepEqual(meshCache(out).paint(inputHash),record);
+    assert.equal(meshCache(out,{force:true}).paint(inputHash),undefined);
+    assert.equal(meshCache(out).paint(sha('another drawing')),undefined);
+    put(file,'torn');
+    assert.equal(meshCache(out).paint(inputHash),undefined);
+    put(file,'surface');
+    put(world,JSON.stringify(body)+' ');
+    assert.equal(meshCache(out).paint(inputHash),undefined);
+    body[name][0].maps.albedo.name='../wrong-file';
+    put(world,JSON.stringify(body));
+    meshCache(out).finish();
+    assert.equal(meshCache(out).paint(inputHash),undefined);
+  }
   // Exercise the real development planner with a substitute for engine
   // subprocesses. A successful plan is not evidence of an editor build.
   const steps=[],app=join(root,'apps/unreal'),content=join(app,'Content/KOOP');

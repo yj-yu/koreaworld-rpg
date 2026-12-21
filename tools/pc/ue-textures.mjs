@@ -50,7 +50,7 @@ export function surfaceCoordinates(primitive) {
   return channels.length ? { channels, bindings } : null;
 }
 
-export async function encodeTexture(image, mode, wrapS, wrapT) {
+export async function encodeTexture(image, mode, wrapS, wrapT, flipY=false) {
   if (![0, 1, 2].includes(mode) || !wrap.includes(wrapS) || !wrap.includes(wrapT))
     throw Error('invalid texture encoding');
   const decoder = sharp(image, { limitInputPixels: limit * limit, failOn: 'warning', ignoreIcc: mode !== 0 });
@@ -58,7 +58,7 @@ export async function encodeTexture(image, mode, wrapS, wrapT) {
   if (!['png', 'jpeg', 'webp'].includes(meta.format) || meta.pages > 1 ||
       !meta.width || !meta.height || meta.width > limit || meta.height > limit)
     throw Error('expected a single PNG, JPEG or WebP image, up to 8192 per side');
-  const { data, info } = await decoder.toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await decoder.flip(flipY).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   if (info.channels !== 4 || info.width !== meta.width || info.height !== meta.height)
     throw Error('unsupported texture channels');
   const header = Buffer.alloc(24);

@@ -29,6 +29,7 @@ import { locate, crossing } from '../../public/app-ext/crossing.js';
 import { possible, regionTravel } from '../../src/region-travel.js';
 const { seaWalk, shore, front } = land;
 import { createKoreaStreamer } from '../../src/korea-stream.js';
+import { withinRoofRange } from '../../src/autofly.js';
 import { decodeChunk, decodeTerrainTile } from '../../src/chunk-decode.js';
 import { ChunkCollider, sampleTri, pointInPoly } from '../../src/streamer.js';
 const read = path => readFileSync(new URL('../../public/' + path, import.meta.url));
@@ -516,7 +517,7 @@ globalThis.createImageBitmap=async blob=>{
 };
 let arenaPanels=0,palacePanels=0,hallPanels=0,stationPanels=0,portPanels=0;
 let pendingFilm;
-let courtPanels=0,stadiumPanels=0,hamPanels=0,bowlingPanels=0,iceSigns=0,wardSigns=0;
+let courtPanels=0,stadiumPanels=0,hamPanels=0,bowlingPanels=0,iceSigns=0,wardSigns=0,hyesanSigns=0;
 const local = await loadNorth({ toXZ:xy, scene, land,
   loadScenery:()=>import('../../public/app-ext/pyongyang.js'),
   loadTransit:()=>import('../../public/app-ext/north-transit.js'),
@@ -540,6 +541,7 @@ const local = await loadNorth({ toXZ:xy, scene, land,
       if(name==='north-regional.js' && cell===15 && art && painted)arenaPanels++;
       if(name==='north-sights.js' && cell===15 && art && painted)palacePanels++;
       if(name==='north-sosan-stadium.js' && cell===8 && painted)stadiumPanels++;
+      if(name==='north-hyesan-station.js' && cell>=8 && cell<=11 && painted)hyesanSigns++;
       if(name==='north-general-hospital.js' && cell>=8 && cell<=11 && painted)wardSigns++;
       if(name==='north-river-ice.js' && cell>=9 && cell<=11 && painted)iceSigns++;
       if(name==='north-gold-lane.js' && cell===11 && painted)bowlingPanels++;
@@ -1631,6 +1633,30 @@ for(const p of heritage) {
     for(const [a,b,h] of [[23.39,43.87,.51],[3.04,4.6,1.32],[-16.36,22.7,1.32]]){
       const [u,v]=world(p,a,b);
       assert.ok(nearby.push({x:u,z:v},.35,p.y+h),'Missing shuttle, console or service desk');
+    }
+  }
+  if(p.pack==='hyesan-station'){
+    assert.equal(p.finish,'hyesanStation');
+    assert.ok(hyesanSigns>=8);
+    assert.ok(details.has(p.key)&&p.estimated&&p.walks.length>=40);
+    const [far,near]=counts.get(p.key);
+    assert.ok(far<6500&&near<102000,'Hyesan station '+far+' '+near);
+    for(const [a,b,h] of [[7.32,-.65,13.54],[36,-.45,10.01],[-15.63,.05,10.01],[-36.94,1.748,10.01],[19.2,-35.31,4.735],[63.175,.647,18.48]]){
+      const [u,v]=world(p,a,b);
+      const top=nearby.roofAt(u,v,Infinity)-p.y;
+      assert.ok(withinRoofRange(p.y+top+1,p.y),'Hyesan roof above the query range '+[a,b,top]);
+      assert.ok(Math.abs(top-h)<.135,'Hyesan roof '+[a,b,h,top]);
+    }
+    for(const [a,b] of [[29.12,11.16],[34.77,10.09],[-26.47,12.73],[19.2,-35.31],[53.63,6.619]]){
+      const [u,v]=world(p,a,b);
+      assert.ok(nearby.push({x:u,z:v},.35,p.y+.53),'Cart, bicycle or platform pillar '+[a,b]);
+    }
+    await crossSite(p,nearby,[[63.18,11.85,.07],[63.18,6.276,.302]]);
+    for(const x of [2.42,4.87,7.32,9.77,12.22]){
+      await crossSite(p,nearby,[[x,16,0],[x,12.95,0],[x,9.98,.492]]);
+      const [u,v]=world(p,x,-14.57);
+      const ground=(local.deck(u,v)??await groundAt(u,v))-p.y;
+      await crossSite(p,nearby,[[x,-14.57,ground],[x,-11.28,.656]]);
     }
   }
   if(p.pack==='general-hospital'){

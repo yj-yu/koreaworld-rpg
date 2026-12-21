@@ -44,3 +44,35 @@ export function checkSamgakji(layers) {
     assert.ok(!hit.some(([k])=>k===2),'no estimated crossing inside 524 '+[t,s]);
   }
 }
+
+export function checkStationEdges(p,roadAt) {
+  // The incoming half also replaces both procedural divider estimates.
+  for(const s of [-11,-6.7])for(const t of [25.5,26.3,29,70]) {
+    const x=p[2]+.6*t+.8*s,z=p[3]-.8*t+.6*s;
+    const hit=roadAt(x,z);
+    for(const i of [hit.face.a,hit.face.b,hit.face.c]) {
+      const mask=hit.mask(i);
+      assert.ok((mask>>8&255)>=128 && (mask>>16)>=64,'suppress inferred divider at '+[x,z]);
+    }
+  }
+  // Former inside shoulders end in the B3 524 box. Sample both
+  // interpolated shader masks at the 52 cm inset and keep both kerbs.
+  for(const [t,s] of [[20.5,-2.31],[24,-2.35],[20.5,2.4],[25.5,2.34],[22,-13.89],[22,21.85]]) {
+    const x=p[2]+.6*t+.8*s,z=p[3]-.8*t+.6*s;
+    const {face,barycoord:w,style,width,code}=roadAt(x,z);
+    const blend=fn=>w.x*fn(face.a)+w.y*fn(face.b)+w.z*fn(face.c);
+    const inner=Math.abs(s)<10,hw=Math.floor(style/16)*.1;
+    assert.ok(Math.abs(blend(i=>width(i)*5)-(inner?-1:1)*(hw-.52))<.06);
+    assert.equal(blend(i=>code(i)>>7&1)>=.5,inner,'shoulder mask at '+[x,z]);
+  }
+}
+
+// Probe the final mesh as well as the pedestrian graph. A retired walk
+// must not be left painted on the road and its neighbour must survive.
+export function checkStationCrossings(layers) {
+  for (const pair of [[-484.81,3610.31],[-473.43,3609.75]]) {
+    const stack=layers(...pair);
+    assert.ok(stack[0]?.[0]>=10 && stack.every(([code])=>code!==2),'clear junction centre at '+pair);
+  }
+  assert.equal(layers(-522.97,3580.69)[0]?.[0],2,'keep the nearby side road crossing');
+}

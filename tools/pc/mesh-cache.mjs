@@ -26,17 +26,26 @@ export function meshCache(out,{force=false}={}) {
   const converter=sha(JSON.stringify([process.platform,process.arch,process.versions.node,
     ...['mesh-cache.mjs','unreal.mjs','ue-textures.mjs','gltf.mjs','../../package-lock.json']
       .map(file=>sha(readFileSync(new URL(file,import.meta.url))))]));
-  const models=new Map(),verified=new Map();
+  const models=new Map(),verified=new Map(),surfaces=new Map();
   let hit=0,miss=0;
   if (!force) {
     try {
       const proof=JSON.parse(read(receipt)??'null');
       const bytes=proof?.converter===converter && read(world);
       if (bytes && proof.hash===sha(bytes)) {
-        for (const group of JSON.parse(bytes).groups)
+        const scene=JSON.parse(bytes);
+        for (const group of scene.groups)
           for (const v of group.variants)
             if (!v.package && v.parts?.length && ['studio','prop'].includes(group.category))
               models.set(group.id+'/'+v.tier,v);
+        for (const set of [scene.districtPaint,scene.liveries]) {
+          if (!Array.isArray(set)) continue;
+          for (const item of set) for (const ref of Object.values(item?.maps??{})) {
+            if (ref?.uv===0 && /^[a-f0-9]{64}$/.test(ref.inputHash) &&
+                /^[a-f0-9]{64}$/.test(ref.hash) && ref.name==='T_1_'+ref.hash.slice(0,24))
+              surfaces.set(ref.inputHash,ref);
+          }
+        }
       }
     } catch(e) { if (!(e instanceof SyntaxError)) throw e; }
   }
@@ -63,5 +72,11 @@ export function meshCache(out,{force=false}={}) {
     writeChanged(receipt,JSON.stringify({converter,hash:sha(readFileSync(world))})+'\n');
     return {hit,miss};
   }
-  return {get,finish};
+  // The source painter still runs. Reuse the expensive upload format
+  // only after checking both the exact canvas bytes and the stored KWT.
+  function paint(inputHash) {
+    const ref=surfaces.get(inputHash);
+    if (ref && check(ref,true)) return {hash:ref.hash,name:ref.name};
+  }
+  return {get,paint,finish};
 }

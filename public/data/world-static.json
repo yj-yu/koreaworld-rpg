@@ -44804,6 +44804,28 @@
       "exclusionRadius": 13,
       "kr": 1,
       "est": 1
+    },
+    {
+      "id": "gwangju-naehaengjeon",
+      "name": "남한산성 행궁 내행전",
+      "gu": "경기 광주시",
+      "lat": 37.4789525,
+      "lon": 127.1812583,
+      "h": 8.89,
+      "exclusionRadius": 13,
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "gwangju-oehaengjeon",
+      "name": "남한산성 행궁 외행전",
+      "gu": "경기 광주시",
+      "lat": 37.4788873,
+      "lon": 127.1815854,
+      "h": 8.66,
+      "exclusionRadius": 13,
+      "kr": 1,
+      "est": 1
     }
   ],
   "photoSpots": [
@@ -46535,7 +46557,9 @@
     "gwangju-jeonseungmun": 369.65,
     "gwangju-uigmun": 451.82,
     "gwangju-jwaikmun": 311.8,
-    "gwangju-hannamru": 348.54
+    "gwangju-hannamru": 348.54,
+    "gwangju-naehaengjeon": 358.65,
+    "gwangju-oehaengjeon": 357.02
   },
   "jumpSpots": [
     [

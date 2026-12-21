@@ -139,6 +139,9 @@ export function outside(buffers, decode, contains, bounds, grid) {
 export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
   if (!B) return q;
   if (s<0 && wi===innerWalk) return [];
+  const full=s===1 && w===4 && verge;
+  const east=full && verge[2]?.[wi],bend=full && verge[3];
+  const side=bend && wi===bend.side && bend.edge;
   let out = q;
   for (let e = 0; e < 2; e++) {
     // A short pinch between two full strips is part of the same
@@ -150,6 +153,9 @@ export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
     // A strip cut at the tile edge continues in the next tile. A road
     // whose real end is across that edge still owns half of its corner.
     const reach = max(abs(p[0] - cx0 - 250), abs(p[1] - cz0 - 250));
+    // The east walk continues in the next tile. Only that strip
+    // reaches the side road and owns its corner.
+    if(east && e && reach>250)continue;
     if (abs(reach - 250) < 2 || reach > 315) continue;
     const E = { k: [p[0] + mx * hw, p[1] + mz * hw], d: e ? [ax, az] : [-ax, -az], m: [mx, mz], w, W: hw * 2, ry, col, wi };
     const near = [];
@@ -180,9 +186,43 @@ export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
     if (check && (nbHit.outside(c.K,g) || g.some(([x,z,u,v,w]) =>
         hitsBldg(x,z) || hitsBldg(x + u*w*.5, z + v*w*.5)))) continue;
     D.add(key);
-    if(arc && wi===60 && s===1 && g.length===arc.length &&
-        hypot(g[0][0]+491.97,g[0][1]-3589.85)<.04)
+    if(arc && s===1 && g.length===arc.length && (
+        wi===60 && hypot(g[0][0]+491.97,g[0][1]-3589.85)<.04 ||
+        wi===8 && hypot(g[0][0]+342.90,g[0][1]-3456.93)<.04))
       for(let i=0;i<g.length;i++)[g[i][0],g[i][1]]=arc[i];
+    if(bend && (side && c.wi===bend.main || wi===bend.main && c.wi===bend.side)) {
+      // The curved approach and the straight road see different
+      // tangents. Replace the two paving edges with one A4 turn.
+      // Keep the separate asphalt fans under it.
+      const [x,z,nx,nz]=g[0],ox=x+w*nx,oz=z+w*nz;
+      const path=side?bend.sidePath:bend.mainPath;
+      const first=side?[x,sejongKerb(side,x)]:[sejongKerb(east,z),z];
+      if(first.every(Number.isFinite)) {
+        const arc=[first,...path];
+        let d=0;
+        for(let j=0;j<arc.length;j++) {
+          const [a,b]=arc[j],f=j/path.length;
+          const u=ox+f*(bend.back[0]-ox)-a,v=oz+f*(bend.back[1]-oz)-b;
+          const len=hypot(u,v);
+          if(j)d+=hypot(a-arc[j-1][0],b-arc[j-1][1]);
+          g[j]=[a,b,u/len,v/len,len,d];
+        }
+        g.length=arc.length;
+      }
+    } else if(east) {
+      // Widen toward the measured kerb. Keep the outside of the
+      // paving and rejoin the other half at its original tangent.
+      const x=sejongKerb(east,g[0][1]),length=g.at(-1)[5];
+      if(x<g[0][0] && length>0) {
+        const shift=x-g[0][0];
+        for(const p of g) {
+          const d=shift*(1-p[5]/length),u=p[2]*p[4]-d,v=p[3]*p[4];
+          p[0]+=d;
+          p[4]=hypot(u,v);
+          p[2]=u/p[4];p[3]=v/p[4];
+        }
+      }
+    }
     draw(E, c, g);
     out = q2;
   }
@@ -190,36 +230,39 @@ export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
   // endpoint already fills this space, including the kerb ramp.
   if(q.prev && q[0]===out[0])out.unshift(q.prev);
   if(q.next && q.at(-1)===out.at(-1))out.push(q.next);
-  if(verge && wi===verge[0] && s===1 && w===4)sections.push([B.p.length/3,out]);
+  if(full && (east || side || wi===verge[0]))sections.push([B.p.length/3,out,east,side]);
   return out;
 }
 
 // A4 footway cross sections for the plaza. Widen the existing sidewalk
 // up to the measured kerb without moving the traffic or the asphalt axis.
-// Use this only on the two reviewed full-width, left-hand mesh edges.
+// Only full-width paving sections with a corresponding A4 edge qualify.
 export function fitFootway({pos,uv}) {
   if(!sections)return;
-  const [,edge]=verge;
   const move=(j,d,z)=>{
     const p=j*3,x=pos[p],t=pos[p+2];
     pos[p]+=d;
     pos[p+2]=z;
     pos[p+1]+=ht(pos[p],z)-ht(x,t);
   };
-  for(const [start,q] of sections)for(let i=0;i<q.length;i++) {
-    const z=q[i][1],x=sejongKerb(edge,z);
-    if(x==null)continue;
+  for(const [start,q,east,side] of sections)for(let i=0;i<q.length;i++) {
     const u=start+2*i;
-    const shift=x-pos[3*u+3];
-    if(shift<.001)continue;
+    // The side road turns east. Read the kerb at X there and Z
+    // elsewhere. Preserve the normal at the seam of the east walk.
+    const x=pos[3*u+3],z=east||side?pos[3*u+5]:q[i][1];
+    const target=sejongKerb(side||east||verge[1],side?x:z);
+    if(target==null)continue;
+    const shift=target-(side?z:x);
+    if((east?-shift:shift)<.001)continue;
     // The worker emits the paving followed by each strip of its kerb
     // profile. Keep the profile, surface UVs and props on the same edge.
-    move(u,0,z);
-    move(u+1,shift,z);
-    uv[2*u]+=shift;
+    const adjust=k=>move(k,side?0:shift,side?pos[3*k+2]+shift:east?pos[3*k+2]:z);
+    if(!east && !side)move(u,0,z);
+    adjust(u+1);
+    uv[2*u]+=abs(shift);
     for(let j=1;j<TB[17][16][11].length;j++) {
-      move(u+2*j*q.length,shift,z);
-      move(u+2*j*q.length+1,shift,z);
+      adjust(u+2*j*q.length);
+      adjust(u+2*j*q.length+1);
     }
   }
   sections=verge=null;

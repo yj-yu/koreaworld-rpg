@@ -51,6 +51,7 @@ export function worldFrame(g = globalThis.__game) {
   }
   const body=g.residentBody, person=body?.person ?? g.npc?.life?.n;
   const inside=!!(g.home?.active || g.interact?.inside);
+  if (inside) globalThis.__koopActivities?.clear?.();
   body?.street?.begin();
   const street=st.mode==='walk' && !inside ? body?.street : null,candidates=[];
   for (const group of [g.npc?.active,g.npc?.crowd]) for (const a of group?.[Symbol.iterator] ? group : []) {
@@ -157,7 +158,7 @@ export function worldFrame(g = globalThis.__game) {
       vehicle: st.mode === 'drive' ? symbol(st.car.id) : null },
     camera: { position: point(eye.x,eye.y,eye.z), quaternion: [q.x,q.y,q.z,q.w],
       verticalFov: camera.fov, aspect: camera.aspect },
-    sky: { hour: clockHour, weekday: Number.isInteger(g.weekday)?g.weekday:undefined, altitude: optional(sun?.alt ?? moon?.sunAlt), azimuth: optional(sun?.az ?? moon?.sunAz),
+    sky: { hour: clockHour, pinned: g.env?.pinnedTod, weekday: Number.isInteger(g.weekday)?g.weekday:undefined, altitude: optional(sun?.alt ?? moon?.sunAlt), azimuth: optional(sun?.az ?? moon?.sunAz),
       // Capture the actual facade uniform, including presets and partial
       // loads. Its update cadence can differ from the game clock.
       windowRates: g.streamer?.windowRates,
@@ -167,6 +168,7 @@ export function worldFrame(g = globalThis.__game) {
       weather: symbol(weather?.mode), wet: optional(weather?.wet), snow: optional(weather?.snowCover),
       cloud: optional(weather?.cloudO) },
     actors,gait,faces,...(street && {candidates}),...(atmosphere && {atmosphere}),
+    ...(!inside && globalThis.__koopActivities && {activity:globalThis.__koopActivities(pos.x,pos.y,pos.z,ox,oz)}),
     ...(!inside && globalThis.__koopTransport && {rides:globalThis.__koopTransport(pos.x,pos.y,pos.z,ox,oz)}),
   };
 }

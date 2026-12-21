@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-oehaengjeon",
+  "kind": "landmark",
+  "name": "Oehaengjeon Outer Hall, Namhansanseong (남한산성 행궁 외행전)",
+  "files": [
+    "models/heroes/gwangju-oehaengjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1815854,
+    37.4788873
+  ],
+  "notes": "Original geometry and textures by scripts/gen-haengjeon.mjs. OpenStreetMap contributors (ODbL) way 872196111. Commons Korea_Namhansanseong_Fortress_06_(13956678988).jpg for reference. Estimated height, finishes, interior, lighting and DEM approach."
+}

@@ -67,7 +67,7 @@ for (let cx = tx - 1; cx <= tx + 1; cx++) for (let cz = tz - 1; cz <= tz + 1; cz
     // distances from Seoul. Keep its original vertex colour and atlas UV.
     for (const {part,...site} of await region.buildings(cx,cz,!adjacent)) {
       const name='KP_'+site.key;
-      add(name,'prop',part,null,[(tx-cx)*TERRAIN_TILE_SIZE,0,(tz-cz)*TERRAIN_TILE_SIZE]);
+      add(name,'prop',part,null,[(tx-cx)*TERRAIN_TILE_SIZE,0,(tz-cz)*TERRAIN_TILE_SIZE],site);
       (meta.districts??=[]).push({...site,name,triangles:part.idx.length/3,tile:[cx,cz]});
     }
   }

@@ -1287,6 +1287,11 @@
   "탁구경기관": "Table Tennis Gymnasium",
   "류경안과종합병원": "Ryugyong General Ophthalmic Hospital",
   "평양산원": "Pyongyang Maternity Hospital",
+  "혜산청년역": "Hyesan Chongnyon Station",
+  "혜 산 청 년 역": "Hyesan Chongnyon Station",
+  "혜산청년": "Hyesan Chongnyon",
+  "짐보관소": "Baggage Storage",
+  "표파는곳": "Tickets",
   "평양종합병원": "Pyongyang General Hospital",
   "류경원": "Ryugyong Health Complex",
   "인민야외빙상장": "People's Outdoor Ice Rink",
@@ -15941,5 +15946,7 @@
   "남한산성 북문 전승문": "Jeonseungmun North Gate, Namhansanseong",
   "남한산성 서문 우익문": "Uigmun West Gate, Namhansanseong",
   "남한산성 동문 좌익문": "Jwaikmun East Gate, Namhansanseong",
-  "남한산성 행궁 한남루": "Hannamru Gate, Namhansanseong Temporary Palace"
+  "남한산성 행궁 한남루": "Hannamru Gate, Namhansanseong Temporary Palace",
+  "남한산성 행궁 내행전": "Naehaengjeon Inner Hall, Namhansanseong",
+  "남한산성 행궁 외행전": "Oehaengjeon Outer Hall, Namhansanseong"
 }

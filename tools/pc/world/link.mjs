@@ -20,6 +20,8 @@ import { openPlaySlot } from './exchange.mjs';
 import { worldFrame } from './frame.mjs';
 import { buildRegion, bundle } from './region.mjs';
 import { installRooms, readRoom } from './rooms.mjs';
+import { installActivities } from './activity-source.mjs';
+import { activityFiles } from './activities.mjs';
 import { installTransport } from './transport-source.mjs';
 import { transportFiles,liveryBlock } from './transport.mjs';
 import { validTile } from './terrain.mjs';
@@ -105,7 +107,7 @@ export async function installBody() {
 export function connect(page, folder, queue, budget, records,model) {
   const session = randomInt(1,0xffffffff);
   const layers=frameWriter(folder,session);
-  let rides,requestedTransport=false;
+  let rides,requestedTransport=false,activity,requestedActivities=false;
   const minds=mindChannel(budget,page,model);
   const outfits=budget && dresser(folder,session,budget.name);
   let residents,tried=false;
@@ -144,6 +146,19 @@ export function connect(page, folder, queue, budget, records,model) {
       if (statSync(input).size === 24) bytes = readFileSync(input);
     } catch (e) { if (!['ENOENT','EBUSY','EACCES'].includes(e.code)) throw e; }
     let frame = await page.evaluate(worldFrame);
+    if (activity && frame) {
+      try { frame.activities=activity(frame.player.inside?undefined:frame.activity); }
+      catch (error) {
+        console.warn('거리 인물 연결 중지 / Activity layer disabled',error.message);
+        activity=null;
+        await page.evaluate(()=>{delete globalThis.__koopActivities;}).catch(()=>{});
+      }
+      delete frame.activity;
+    }
+    if (installed && !requestedActivities && layers.activities) {
+      requestedActivities=true;
+      if (await page.evaluate(installActivities,budget?.name).catch(()=>false)) activity=activityFiles(folder);
+    }
     if (rides && frame && !frame.player.inside) {
       try {
         frame.transport=rides(frame.rides);

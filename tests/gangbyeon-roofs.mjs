@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { Scene, Vector3 } from 'three';
-import { createFlightStep } from '../src/autofly.js';
+import { createFlightStep, withinRoofRange } from '../src/autofly.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { decodeChunk, decodeHLOD, decodeTerrainOverview } from '../src/chunk-format.js';
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
@@ -93,7 +93,20 @@ try {
   assert.ok(main.includes('const advanceFlight = createFlightStep(st, velVec, coll, heightAt, coverAt, surfaceAt, clampW)'));
   assert.ok(main.split('function updateFly(dt) {')[1].includes('advanceFlight(dt, input, agl, autoFly)'));
   const flight = createFlightStep.toString();
-  assert.match(flight, /const nearSkyline = P.y < 700;/);
+  assert.ok(flight.includes('const nearSkyline = withinRoofRange(P.y, g0);'));
+  // The same descent has to reach the same roof on elevated terrain.
+  // The lot next to Hyesan station has a ridge above 700 m.
+  for (const ground of [0, 687, 1350]) {
+    assert.ok(withinRoofRange(ground + 699.99, ground));
+    assert.equal(withinRoofRange(ground + 700, ground), false);
+    const state = { pos:new Vector3(0, ground + 18.73, 0), flyVel:new Vector3(), camYaw:0, camPitch:0 };
+    const block = { roofAt:()=>ground + 18.48, roadCeilAt:()=>Infinity, push:()=>false };
+    const descend = createFlightStep(state, new Vector3(), block, () => ground, () => 0, () => ground, () => {});
+    const frame = descend(1/60, [0,0,false,-1], 18.73);
+    assert.ok(Math.abs(frame.land - 18.48) < 1e-6);
+    assert.ok(Math.abs(state.pos.y - (ground + 19.48)) < 1e-6);
+  }
+  assert.ok(withinRoofRange(699.99, -2));
   assert.ok(flight.includes('rf = nearSkyline ? coll.roofAt('));
   assert.ok(flight.includes('if (nearSkyline) coll.push(P, .6, P.y)'));
   const crown = mall.y + 188.7;

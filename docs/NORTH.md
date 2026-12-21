@@ -162,6 +162,12 @@ Search for `Pyongyang TV Tower` in Pyongyang to look up towards Moran Hill from 
 
 Search for `Hamhung Corner Flats`. Walk up to the shop below the curved balconies and look across the junction for `Hamhung Mint Gallery Flats` and `Hamhung Photo Studio and Street Flats`. The storefronts and parked bicycles are scenery. See the [location and source notes](NORTH_PHOTOS.md#hamhung-quarter) for the limits of the reconstruction.
 
+### 혜산청년역 / Hyesan Chongnyon Station
+
+`혜산청년역`으로 가면 광장 건너편에 붉은 지붕과 옅은 청록색 벽이 보인다. 표파는곳에서 손수레 쪽으로 걸어간 뒤 역사를 옆으로 돌아가 보자. 선로 건너 파란 차양 아래에 혜산청년 표지판과 긴 의자가 있다. 열차는 외관만 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#hyesan-station)
+
+Search for `Hyesan Chongnyon Station`. Cross the square toward the red roof. Walk past the ticket windows and carts, then around the end of the building to the platform. Look across the tracks for the name boards and benches under the blue canopy. Trains here do not take passengers. [Sources and estimates](NORTH_PHOTOS.md#hyesan-station)
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)

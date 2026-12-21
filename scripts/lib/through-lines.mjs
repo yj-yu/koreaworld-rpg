@@ -20,7 +20,7 @@ function compact([type,...pairs]) {
   return [type,...simplifyStroke(points,18).flatMap(({x,z})=>[x,z])];
 }
 
-export function throughLines(root) {
+export function throughLines(root,tile) {
   const office=survey(1842,234,90,root);
   const read=(hd,prefix,chains,profile)=>lanePaths(hd,
     chains.map(ids=>ids.map(id=>prefix+String(id).padStart(3,'0'))),profile).map(compact);
@@ -88,5 +88,69 @@ export function throughLines(root) {
     return [+x.toFixed(2),+low.toFixed(2),+high.toFixed(2)];
   });
   assert.ok(profile.every(([x],i)=>!i || x>profile[i-1][0]));
-  return [east,sajik,profile];
+  return [east,sajik,profile,...sejong(root,tile)];
+}
+
+// Sejong-daero. The western and eastern ribbons end at different
+// stations. Split the measured path at the shared western road node,
+// retaining the same transverse row of broken lines in both cells.
+function sejong(root,tile) {
+  const src=survey(-70,-550,167,root);
+  const route={line(id) {
+    const row=src.line(id);
+    if(id!=='B223BF057221')return row;
+    // The fourth southbound lane starts on lane three. The recorded
+    // dash lies outside both centre paths for the first four metres.
+    // Only use the part bracketed by the two A2 lanes after they split.
+    const {l_linkid:l,r_linkid:r}=row.p;
+    const left=src.line(l),right=src.line(r);
+    assert.equal(left.p.fromnodeid,right.p.fromnodeid);
+    assert.ok(hypot(...left.points[0].map((v,k)=>v-right.points[0][k]))<.1);
+    const points=row.points.slice(2);
+    assert.ok(abs(points[0][1]+469.05)<.01);
+    return {...row,points};
+  }};
+  const dateFor=id=>/^A223BF05708[5-8]$/.test(id)?'20240129':'20231116';
+  const paths=groups=>lanePaths(route,groups.map(g=>g.map(n=>'B223BF057'+n)),
+    {date:'20231116',dateFor,laneLimit:()=>2.2}).map(compact);
+  const north=paths([[141],[159],[309],[310],[311],[312],[223],[224],[225],[226],[227],[228]]);
+  // The remainder of the eastern 501 was surveyed with the next tile.
+  const [tail]=lanePaths(src,[['B2241C801111']],{
+    date:'20240129',dateFor:()=> '20240129',laneLimit:()=>2.2});
+  assert.ok(hypot(tail[1]-north[1].at(-2),tail[2]-north[1].at(-1))<.02);
+  north[1].push(...compact(tail).slice(3));
+  const both=paths([[219,220,151],[155,156],[144],[145],[217,218],[146],[221],[222],
+    [157,211],[212],[158,213],[214],[215],[216]]);
+  // Reproduce the worker's shared end row from the two actual edges.
+  // At this bend, a constant Z cut misses the pavement by up to 22 cm.
+  const [ax,az,x,z]=tile(-1,-2).roads[41].pts.slice(-4);
+  const [X,Z,bx,bz]=tile(-1,-1).roads[27].pts;
+  assert.ok(hypot(X-x,Z-z)<.001 && az<z && z<bz);
+  const a=hypot(x-ax,z-az),b=hypot(bx-x,bz-z);
+  const u=(x-ax)/a+(bx-x)/b,v=(z-az)/a+(bz-z)/b;
+  const offset=(p,q)=>q-z+(p-x)*u/v;
+  const south=[];
+  for(const row of both) {
+    const at=i=>offset(row[i-1],row[i]);
+    let i=4;
+    while(i<row.length && at(i-2)*at(i)>0)i+=2;
+    // The three solid dividers terminate on the eastern strip at
+    // its own stop, before that strip continues in the next tile.
+    if(i>=row.length || row[0]===211) {
+      assert.ok(at(2)>0 && (i>=row.length || Math.min(row[2],row.at(-1))> -548));
+      south.push(row);
+      continue;
+    }
+    // Stay inside both float32 triangle edges by a fraction of a mm.
+    const cut=d=>{
+      const t=(at(i-2)-d)/(at(i-2)-at(i));
+      assert.ok(t>=0 && t<=1);
+      return [i-3,i-2].map(j=>+(row[j]+t*(row[j+2]-row[j])).toFixed(4));
+    };
+    const first=at(2)<0,step=first?-.0003:.0003;
+    (first?north:south).push(row.slice(0,i-1).concat(cut(step)));
+    (first?south:north).push([row[0],...cut(-step),...row.slice(i-1)]);
+  }
+  assert.deepEqual([south.length,north.length],[14,16]);
+  return [south,north];
 }

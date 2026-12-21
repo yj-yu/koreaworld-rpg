@@ -4,7 +4,7 @@
 // relative to the DEM sample at the centre of the mapped gatehouse.
 import {palaceEntrance,couplets,palaceLettering} from './lib/hannamru.mjs';
 import sharp from 'sharp';
-import fs from 'node:fs';
+import {register} from './lib/namhansanseong.mjs';
 import {PNG} from 'pngjs';
 import {addBlob,addKoreanPine,addZelkovaTree,addBox,addQuad,addStrut,addEntasisPillar,createHeritageBuilder} from './lib/heritage-park-kit.mjs';
 import {templeRoof,writeTemple} from './lib/sansa-halls.mjs';
@@ -454,33 +454,11 @@ async function build({key,id,name,title,angle,x,z,dem,width,height,D,stones,thre
   }
   const stats=await writeTemple({id,b,uv,F,labels,flowerUV,finishGeometry:finish});
   console.log(id,stats.triangles,stats.bytes,stats.maxY);
-  register({id,name,title,angle,x,z,dem,L,west,south,east,palace,stats,coll,plat});
-}
-
-function register({id,name,title,angle,x,z,dem,L,west,south,east,palace,stats,coll,plat}){
-  const read=key=>JSON.parse(fs.readFileSync('public/'+key+'.json'));
-  const world=read('data/world-static'),catalog=read('data/landmarks-meta'),trees=read('data/landmark-tree-clear');
-  const o=read('chunks/manifest').origin,lat=+(o.lat-z/o.kz).toFixed(7),lon=+(o.lon+x/o.kx).toFixed(7);
-  const upsert=(a,v)=>{const i=a.findIndex(t=>t.id===id);if(i<0)a.push(v);else a[i]=v;};
-  const glb='models/heroes/'+id+'.glb',h=+stats.maxY.toFixed(2);
-  upsert(world.heroLandmarks,{id,name,gu:'경기 광주시',lat,lon,h,exclusionRadius:13,kr:1,est:1});
-  world.landmarkDemY[id]=dem;
-  upsert(catalog.meta,{id,r:22,far:false,near:620,pre:240,ev:370,approxDims:true,approxFacade:true,emissiveNight:1.18,glb,ry:angle,coll,plat,walkSlope:true,yOff:0});
-  const comment='지방 랜드마크 '+name;
-  const circle=[lat,lon,south?18:L+2,comment],j=trees.circles.findIndex(c=>c[3]===comment);
-  if(j<0)trees.circles.push(circle);else trees.circles[j]=circle;
-  if(!read('i18n/en')[name]){
-    const file='public/i18n/en.json';
-    fs.writeFileSync(file,fs.readFileSync(file,'utf8').trimEnd().slice(0,-1).trimEnd()+',\n  '+JSON.stringify(name)+': '+JSON.stringify(title)+'\n}\n');
-  }
-  for(const [key,data] of [['world-static',world],['landmark-tree-clear',trees]])fs.writeFileSync('public/data/'+key+'.json',JSON.stringify(data,null,2)+'\n');
-  fs.writeFileSync('public/data/landmarks-meta.json',JSON.stringify(catalog,(_,v)=>Object.is(v,-0)?'__NEG_ZERO__':v).replaceAll('"__NEG_ZERO__"','-0'));
-  fs.writeFileSync('contributions/assets/'+id+'.json',JSON.stringify({id,kind:'landmark',name:title+' ('+name+')',files:[glb],
-    license:'CC-BY-SA-4.0',attribution:'KO-OP (yj-yu/koreaworld-rpg)',author:'yj-yu',ownWork:true,noBrands:true,aiAssisted:true,origin:[lon,lat],
-    notes:palace?'Original geometry and painting by scripts/gen-jihwamun.mjs and scripts/lib/hannamru.mjs. OSM contributors (ODbL) way 872196108. Commons 한남루_(2).jpg and 남한산성행궁.jpg. Height, proportions, illumination and approach steps estimated.':
+  const notes=palace?'Original geometry and painting by scripts/gen-jihwamun.mjs and scripts/lib/hannamru.mjs. OSM contributors (ODbL) way 872196108. Commons 한남루_(2).jpg and 남한산성행궁.jpg. Height, proportions, illumination and approach steps estimated.':
       south?'Original geometry and textures by scripts/gen-jihwamun.mjs. OSM contributors (ODbL) footprint, https://ko.wikipedia.org/wiki/남한산성 and Commons Namhansanseong_South.jpg for proportions. Arch 3.35 by 4.75 by 8.6 m. Estimated wall, roof, lights and DEM access steps.':
       east?'Original mesh by scripts/gen-jihwamun.mjs. OSM contributors (ODbL) way 872191484. https://ko.wikipedia.org/wiki/남한산성 and Commons Namhansanseong_east.jpg and Namhansanseong_eastgate.jpg. Opening 3.1 by 4 m. Estimated gatehouse, wall, steps and lighting.':
-      'Original mesh from scripts/gen-jihwamun.mjs. OSM contributors (ODbL), https://ko.wikipedia.org/wiki/남한산성 and Commons 남한산성_'+(west?'서문':'북문')+'_(2).jpg. Estimated wall, gatehouse, approach stairs, lighting and '+(west?'passage length.':'opening dimensions.')},null,2)+'\n');
+      'Original mesh from scripts/gen-jihwamun.mjs. OSM contributors (ODbL), https://ko.wikipedia.org/wiki/남한산성 and Commons 남한산성_'+(west?'서문':'북문')+'_(2).jpg. Estimated wall, gatehouse, approach stairs, lighting and '+(west?'passage length.':'opening dimensions.');
+  register({id,name,title,angle,x,z,dem,L,south,notes,stats,coll,plat});
 }
 
 function floralAtlas(){

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { python } from '../../scripts/lib/python.mjs';
 import { runtimeFiles } from './runtime-index.mjs';
+import { districtInputs } from './world/district-paint.mjs';
 import { transportInputs,canPaint } from './world/transport-paint.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
@@ -96,7 +97,7 @@ function products(folder,name) {
 export function liveArt(folder=root) {
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
     'public/data/landmarks-meta.json','public/data/world-static.json','src/fleet','src/suit.js',
-    'public/npc/gait.js',...transportInputs,'tools/pc','out/pc/detail','out/pc/ultra','out/pc/actors'];
+    'public/npc/gait.js',...districtInputs(folder),...transportInputs,'tools/pc','out/pc/detail','out/pc/ultra','out/pc/actors'];
   return createHash('sha256').update(JSON.stringify([process.versions.node,process.platform,process.arch,canPaint(),
     record(folder,inputs,new Map(),liveTools)])).digest('hex');
 }

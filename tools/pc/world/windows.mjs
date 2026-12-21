@@ -1,3 +1,5 @@
+import { districtLight } from '../../../public/app-ext/pyongyang.js';
+import { lightHour } from '../../../public/app-ext/north-world.js';
 // Keep the very same storeys, window bays and occupancy estimates used by
 // the streaming game. A material cannot infer these from world position.
 import { occK,windowRatesForHour } from '../../../src/night-windows-lit.js';
@@ -36,11 +38,16 @@ function offlineRates({lat,lon,sky}) {
   return windowRatesForHour(hour,rest,sun?.set,sun?.rise,occK(sky.sido));
 }
 
-export function windowBlock(frame) {
+export function windowBlock(frame,districts=false) {
   const rates=frame.sky?.windowRates??offlineRates(frame);
   if (!rates) return;
   if (!Array.isArray(rates) || rates.length!==4) throw Error('Invalid occupancy vector');
-  const block=Buffer.alloc(16);
+  const block=Buffer.alloc(districts?32:16);
+  if (districts) {
+    const hour=lightHour(frame.sky?.pinned??null)??frame.sky?.hour??12;
+    if (!Number.isFinite(hour)) throw Error('Invalid district hour');
+    districtLight(hour).forEach((v,i)=>block.writeFloatLE(v,16+4*i));
+  }
   for(let i=0;i<4;i++) {
     if (!Number.isFinite(rates[i]) || rates[i]<0 || rates[i]>1) throw Error('Invalid occupancy estimate');
     block.writeFloatLE(rates[i],4*i);

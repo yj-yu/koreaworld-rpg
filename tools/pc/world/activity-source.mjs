@@ -1,0 +1,195 @@
+// Serialized into the private PC session only after a renderer asks for
+// ACT1. The original factories own their schedule, weather and interaction.
+// Accept only these authored outdoor roots. Do not traverse private actors,
+// effects, live UI, cameras or unknown children of an allowed prop.
+export function installActivities(level) {
+  const g=globalThis.__game,T=g?.THREE;
+  if (!T || !g.scene || !['mini','full','ultra'].includes(level)) return false;
+  const batches=['SphereGeometry','CylinderGeometry','BoxGeometry'];
+  const groups=new Set(['KP ice skaters','KP inline skaters']);
+  const people=new Set(['KP standing angler','KP seated angler','KP Hamhung travellers',
+    'KP Okryu signal','KP park photograph','KP waiting passenger','KP seated reader',
+    'KP platform passenger','KP exhibition kiosk','KP Seomun florist']);
+  const primitives=new WeakMap(),shapes=new Map();
+  let next=1;
+  const point=new T.Matrix4(),bone=new T.Matrix4(),tint=new T.Color();
+  const packet=new ArrayBuffer(160*1024),out=new Float32Array(packet),ids=new Uint32Array(packet);
+  function encode(bytes) {
+    if (bytes.toBase64) return bytes.toBase64();
+    const fragments=[];
+    for (let i=0;i<bytes.length;i+=0x4000)
+      fragments.push(String.fromCharCode(...bytes.subarray(i,i+0x4000)));
+    return btoa(fragments.join(''));
+  }
+  // A higher tier increases tessellation, never the dimensions or the
+  // number, colour and placement of people. Reuse each source primitive.
+  function rounded(geo) {
+    if (level==='mini') return geo;
+    if (primitives.has(geo)) return primitives.get(geo);
+    const p=geo.parameters,high=level==='ultra';
+    let detail=geo;
+    if (geo.type==='SphereGeometry')
+      detail=new T.SphereGeometry(p.radius,Math.max(p.widthSegments,high?16:11),
+        Math.max(p.heightSegments,high?10:7),p.phiStart,p.phiLength,p.thetaStart,p.thetaLength);
+    if (geo.type==='CylinderGeometry')
+      detail=new T.CylinderGeometry(p.radiusTop,p.radiusBottom,p.height,
+        Math.max(p.radialSegments,high?18:12),p.heightSegments,p.openEnded,p.thetaStart,p.thetaLength);
+    primitives.set(geo,detail);
+    return detail;
+  }
+  function shape(mesh,geo,bones,targets) {
+    const {position:v,normal:n,color:colour,skinIndex,skinWeight}=geo.attributes;
+    const mat=mesh.material,idx=geo.index,relative=geo.morphTargetsRelative;
+    const total=idx?.count??v.count,first=geo.drawRange.start;
+    const count=Math.min(total-first,geo.drawRange.count);
+    const flat=mat.flatShading || !n,flags=Number(mat.side===2)+2*Number(flat);
+    const stride=9+(bones?5:0)+6*targets;
+    if (v.count<3 || v.count>65536 || count<3 || count>300000 || count%3 || first<0 ||
+        (bones && (!skinIndex || !skinWeight || skinIndex.itemSize!==4 || skinWeight.itemSize!==4)) ||
+        v.count*stride+count>1048568) return;
+    const bytes=new Uint8Array(32+4*(v.count*stride+count));
+    const u=new Uint32Array(bytes.buffer),f=new Float32Array(bytes.buffer);
+    u.set([0x314d414b,v.count,count,bones,targets,flags,stride,0]);
+    let at=8;
+    for (let i=0;i<v.count;i++) {
+      for(let c=0;c<3;c++) f[at++]=v.getComponent(i,c);
+      for(let c=0;c<3;c++) f[at++]=n?.getComponent(i,c)??0;
+      const src=mat.vertexColors && colour;
+      f[at++]=mat.color.r*(src?src.getX(i):1);
+      f[at++]=mat.color.g*(src?src.getY(i):1);
+      f[at++]=mat.color.b*(src?src.getZ(i):1);
+      if (bones) {
+        for(let c=0;c<4;c++) {
+          const k=skinIndex.getComponent(i,c);
+          if (!Number.isInteger(k) || k<0 || k>=bones) return;
+          bytes[4*at+c]=k;
+        }
+        at++;
+        for(let c=0;c<4;c++) f[at++]=skinWeight.getComponent(i,c);
+      }
+      for(let j=0;j<targets;j++) {
+        const a=geo.morphAttributes.position[j],b=geo.morphAttributes.normal?.[j];
+        for(let c=0;c<3;c++) f[at++]=a.getComponent(i,c)-(relative?0:v.getComponent(i,c));
+        for(let c=0;c<3;c++) f[at++]=b?b.getComponent(i,c)-(relative?0:n.getComponent(i,c)):0;
+      }
+    }
+    for(let i=0;i<count;i++) {
+      const j=idx?idx.getX(first+i):first+i;
+      if (!Number.isInteger(j) || j<0 || j>=v.count) return;
+      u[at++]=j;
+    }
+    return {id:next++,data:bytes,vertices:flat?count:v.count,indices:count*(1+(flags&1))};
+  }
+  // Store 3x4 in column order. Keep the world offset in double precision
+  // until after subtracting the same cell origin as the player.
+  function matrix(at,m,x,z) {
+    const e=m.elements;
+    for (let j=0;j<12;j++) out[at+j]=e[j+Math.floor(j/3)];
+    out[at+9]=e[12]-x;out[at+11]=e[14]-z;
+  }
+  function frame(x,y,z,ox,oz) {
+    let at=0,records=0,total=0,vertices=0,indices=0,bytes=0;
+    const live=new Set(),models=[];
+    function read(mesh,group) {
+      const m=mesh.material;
+      if (!mesh.visible || !mesh.isMesh || !m?.visible || m.transparent || m.map ||
+          m.side===T.BackSide || !m.color || group!==!!mesh.isInstancedMesh) return;
+      if (!mesh.geometry?.attributes?.position || m.isShaderMaterial || m.alphaMap || m.displacementMap) return;
+      const geo=group?rounded(mesh.geometry):mesh.geometry;
+      const elements=mesh.matrixWorld.elements;
+      if ((elements[12]-x)**2+(elements[13]-y)**2+(elements[14]-z)**2>250**2) return;
+      const bones=mesh.skeleton?.bones.length??0,targets=geo.morphAttributes.position?.length??0;
+      const count=group?mesh.count:1;
+      if (!Number.isInteger(count) || count<=0 || count+total>2048 || records>=64 || bones>64 || targets>16 ||
+          (group && (bones || targets || count>mesh.instanceMatrix.count)) ||
+          at+4+15*count+12*bones+targets>out.length) return;
+      const key=[geo.id,geo.drawRange.start,geo.drawRange.count,geo.index?.version,bones,targets,
+        ...Object.values(geo.attributes).map(a=>a.version),
+        ...Object.values(geo.morphAttributes).flat().map(a=>a.version),
+        m.id,m.version,m.color.r,m.color.g,m.color.b,m.side,m.vertexColors,m.flatShading].join('/');
+      let info=shapes.get(key);
+      if (!info) {
+        info=shape(mesh,geo,bones,targets);
+        if (!info || bytes+info.data.length>8*1048576) return;
+      }
+      if (vertices+count*info.vertices>240000 || indices+count*info.indices>1440000) return;
+      return {mesh,group,info,key,count,bones,targets,words:4+15*count+12*bones+targets};
+    }
+    function emit({mesh,group,info,key,count,bones,targets}) {
+      if (info.data) {
+        bytes+=info.data.length;
+        models.push([info.id,encode(info.data)]);
+        delete info.data;
+        shapes.set(key,info);
+      }
+      live.add(key);total+=count;records++;
+      vertices+=count*info.vertices;indices+=count*info.indices;
+      ids.set([info.id,count,bones,targets],at);
+      at+=4;
+      for(let i=0;i<count;i++) {
+        if (group) {
+          mesh.getMatrixAt(i,point);point.premultiply(mesh.matrixWorld);
+        } else point.copy(mesh.matrixWorld);
+        matrix(at,point,ox,oz);
+        if (group && mesh.instanceColor) mesh.getColorAt(i,tint);
+        else tint.setRGB(1,1,1);
+        tint.toArray(out,at+12);
+        at+=15;
+      }
+      if (bones) {
+        const sk=mesh.skeleton;
+        for(let i=0;i<bones;i++) {
+          bone.multiplyMatrices(mesh.bindMatrixInverse,sk.bones[i].matrixWorld)
+            .multiply(sk.boneInverses[i]).multiply(mesh.bindMatrix);
+          matrix(at,bone,0,0);at+=12;
+        }
+      }
+      if (targets) {
+        out.set(mesh.morphTargetInfluences,at);
+        at+=targets;
+      }
+    }
+    for (const root of g.scene.children) {
+      if (!root.visible) continue;
+      if (groups.has(root.name) && root.isGroup) {
+        // The venue draws bodies, limbs and equipment in three batches.
+        // Reserve all three before publishing anything. A far group or
+        // a missing batch must never leave isolated limbs or equipment.
+        // Web contact shadows and other arbitrary children stay private.
+        root.updateWorldMatrix(true,false);
+        const parts=[];
+        let count=total,verts=vertices,faces=indices,words=at,size=bytes;
+        for (let i=0;i<batches.length;i++) {
+          const part=root.children[i];
+          if (part?.geometry?.type!==batches[i] || !part.isInstancedMesh ||
+              !part.instanceColor || part.material!==root.children[0].material) break;
+          part.updateWorldMatrix(false,false);
+          const record=read(part,true);
+          if (!record) break;
+          const {info}=record;
+          count+=record.count;
+          verts+=record.count*info.vertices;
+          faces+=record.count*info.indices;
+          words+=record.words;
+          size+=info.data?.length??0;
+          if (records+i>=64 || count>2048 || words>out.length || size>8*1048576 ||
+              verts>240000 || faces>1440000) break;
+          parts.push(record);
+        }
+        if (parts.length===batches.length) for (const part of parts) emit(part);
+      } else if (people.has(root.name)) {
+        root.updateWorldMatrix(true,false);
+        const person=read(root,false);
+        if (person) emit(person);
+      }
+    }
+    for (const k of shapes.keys()) if (!live.has(k)) shapes.delete(k);
+    return at?{models,poses:encode(new Uint8Array(packet,0,4*at))}:undefined;
+  }
+  globalThis.__koopActivities=(...args)=>{
+    try { return frame(...args); }
+    catch { shapes.clear(); return undefined; }
+  };
+  globalThis.__koopActivities.clear=()=>shapes.clear();
+  return true;
+}

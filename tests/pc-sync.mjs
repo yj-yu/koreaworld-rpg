@@ -1,7 +1,8 @@
 // No engine, game download, player saves or network. The production
 // orchestration runs against small independent inputs and a mock builder.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { deflateRawSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { dirname,join } from 'node:path';
 import { synchronize,liveArt } from '../tools/pc/sync.mjs';
@@ -108,6 +109,36 @@ try {
   const local=liveArt(folder);
   put('public/props-ext/trains.js','new engine');
   assert.notEqual(liveArt(folder),local);
+  // A provider can re-export a helper outside app-ext. Only code in its
+  // import graph is a cook input. Check replacement, removal and escape.
+  const atlas='public/north/atlas.bin',provider='public/app-ext/north-frontier.js';
+  const data=deflateRawSync(JSON.stringify({sites:[{key:'sample',pack:'winter',finish:'frontier'}]}));
+  put(atlas,data);
+  put('public/app-ext/pyongyang.js','export const stone=1;');
+  put(provider,"export {paint} from '../dmz/wind.js';");
+  put('public/dmz/wind.js',"export {paint} from './ink.mjs';");
+  const ink='public/dmz/ink.mjs';
+  put(ink,'export const paint=1;');
+  const live=liveArt(folder);
+  put('public/dmz/unused.js','export const paint=2;');
+  assert.equal(liveArt(folder),live);
+  put(ink,'export const paint=2;');
+  assert.notEqual(liveArt(folder),live);
+  rmSync(path(ink));
+  assert.throws(()=>liveArt(folder),/ENOENT/);
+  put(ink,"import outside from '../../world.json';");
+  assert.throws(()=>liveArt(folder),/Unexpected district source/);
+  put(ink,"export const paint=file=>import(file);");
+  assert.throws(()=>liveArt(folder),/Unresolved district source/);
+  if (process.platform!=='win32') {
+    for (const file of [ink,atlas,'public/north/station-art.webp']) {
+      rmSync(path(file),{force:true});
+      symlinkSync(path('world.json'),path(file));
+      assert.throws(()=>liveArt(folder),/Linked district/);
+      rmSync(path(file));
+      put(file,file===atlas?data:'export const paint=1;');
+    }
+  }
   console.log('[PASS] Local web and PC refresh, changed art, changed pay, stale outputs and interrupted builds');
 } finally {
   delete process.env.VITE_TEST;

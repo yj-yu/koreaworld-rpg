@@ -14,6 +14,7 @@ import { openLandmarks } from './north.mjs';
 import { locate } from './terrain.mjs';
 import { buildRegion,surfaces } from './region.mjs';
 import { encodeFrame } from './protocol.mjs';
+import { districtCode } from './district-tags.mjs';
 
 const data=name=>inflateRawSync(readFileSync(new URL('../../../public/north/'+name+'.bin',import.meta.url)));
 const atlas=JSON.parse(data('atlas'));
@@ -94,8 +95,13 @@ try {
     const count=bytes.readUInt32LE(base+4);
     assert.equal(count,site.triangles*3);
     assert.equal(count,part.idx.length);
+    const code=districtCode(site.key),split=site.shine??count;
+    assert.ok(split>=0 && split<=count && split%3===0);
     for(let j=0;j<count;j++) {
       const k=base+16+j*56;
+      const a=bytes.readFloatLE(k+32),b=bytes.readFloatLE(k+36);
+      if (a!==-1-(code>>>12) || b!==(j<split?1:-1)*(1+(code&4095)))
+        throw Error('Unexpected district tag or reflective range at '+site.key+' '+j);
       const d=Math.hypot(bytes.readFloatLE(k)+part.pos[j*3+2]*100,
         bytes.readFloatLE(k+4)-part.pos[j*3]*100,bytes.readFloatLE(k+8)-part.pos[j*3+1]*100);
       maxCm=Math.max(maxCm,d);

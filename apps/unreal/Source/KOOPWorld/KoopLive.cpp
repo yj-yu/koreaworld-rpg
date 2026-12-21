@@ -7,6 +7,8 @@
 #include "KoopCrowdLayer.h"
 #include "KoopWeatherLayer.h"
 #include "KoopTransportLayer.h"
+#include "KoopActivityLayer.h"
+#include "KoopDistrictView.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "KoopTrees.h"
@@ -361,6 +363,8 @@ struct FKoopLiveView
     double StreetAt = 0;
     TWeakObjectPtr<UProceduralMeshComponent> Room;
     KoopTransport::FView Transport;
+    KoopActivity::FView Activities;
+    KoopDistrict::FView Districts;
     TFuture<FIncoming> Furniture;
     uint32 RoomSerial = 0;
     float Night = 0, Wet = 0, Snow = 0, RainRate = 0;
@@ -408,7 +412,9 @@ struct FKoopLiveView
         Outfit.Clear();
         Crowd.Clear();
         Transport.Clear();
+        Activities.Clear();
         VehiclePaint.Empty();
+        Districts.Reset();
         UnavailableArt.Empty();
         Shower.Clear();
         ClearRoom();
@@ -498,6 +504,7 @@ struct FKoopLiveView
     }
     void Windows(const KoopLayers::Frame& Layers)
     {
+        FMemory::Memcpy(Districts.Levels,Layers.Districts,sizeof(Districts.Levels));
         if (!FMemory::Memcmp(WindowRates,Layers.Rates,sizeof(WindowRates))) return;
         FMemory::Memcpy(WindowRates,Layers.Rates,sizeof(WindowRates));
         for (const auto Kind : {KoopLive::Surface::Wall,KoopLive::Surface::Glass,KoopLive::Surface::Shop})
@@ -731,6 +738,7 @@ struct FKoopLiveView
                 auto& Pair=Upload->Data[Section];
                 Staging->SetMaterial(Section,Surface(Owner,Pair.Key));
                 Staging->SetProcMeshSection(Section,Pair.Value);
+                if (Pair.Key==KoopLive::Surface::Model) Districts.Track(Staging.Get(),Section,Pair.Value);
                 ++Section;
             } while (Section<Upload->Data.Num() && FPlatformTime::Seconds()<Until);
             if (Section<Upload->Data.Num()) return;
@@ -1166,6 +1174,7 @@ bool AKoopController::LinkLocalGame()
             Live->Range.Detail>Live->Range.Horizon) Live->Range.Detail=0;
     }
     Live->ReadPaint(Document);
+    if (!Live->Districts.Read(Document)) Live->Districts.Reset();
     for (const auto& V : Document->GetArrayField(TEXT("groups")))
     {
         const auto G = V->AsObject();
@@ -1301,6 +1310,8 @@ void AKoopController::TickLocalGame()
             const float Dust=Air.Dust*Layers.Atmosphere.Yellow;
             Sky->SetLightColor(FLinearColor(1.f,1.f-.11f*Dust,1.f-.29f*Dust));
             L.Interior(this,Packet);
+            if (L.bBaseOnly || L.bInside || !Layers.Activities.Count) L.Activities.Clear();
+            else L.Activities.Submit(L.Folder,Layers.Activities,Centre);
             if (L.bInside)
             {
                 Sky->SetIntensity(Packet.Room.Ambient);
@@ -1318,6 +1329,13 @@ void AKoopController::TickLocalGame()
     if (!L.Last) return;
     int32 ViewWidth=0,ViewHeight=0;
     GetViewportSize(ViewWidth,ViewHeight);
+    if (Now-L.Seen>.5) L.Activities.Clear();
+    if (L.Activities.Pending.IsValid() && L.Activities.Pending.IsReady())
+    {
+        L.Activities.Pump(this,L.Surface(this,KoopLive::Surface::Model));
+        L.Activities.Dispatch(L.Folder);
+    }
+    L.Districts.Pump(this,L.Wet);
     L.Shower.Draw(this,Now,!L.bBaseOnly && !L.bInside && Now-L.Seen<=.5,ViewHeight);
     const UGameViewportClient* Client = GetWorld()->GetGameViewport();
     const bool bFocused = Client && Client->Viewport && Client->Viewport->HasFocus();

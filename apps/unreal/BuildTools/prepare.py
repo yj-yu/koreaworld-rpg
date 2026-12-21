@@ -164,6 +164,33 @@ def diagnose(root, pack, profile):
     return {**info, "notes": notes}
 
 
+def check_districts(directory, paints, textures):
+    ensure(isinstance(paints, list) and len(paints) <= 256, "Invalid district paint list")
+    surfaces, codes = set(), set()
+    for paint in paints:
+        ensure(paint["twoSided"] is True and set(paint["maps"]) == {"albedo", "glow"} and
+               all(m["uv"] == 0 for m in paint["maps"].values()) and
+               paint["surfaceKey"] not in surfaces, "Invalid district paint")
+        check_surface(directory, paint, textures)
+        surfaces.add(paint["surfaceKey"])
+        properties = paint["properties"]
+        ensure(isinstance(properties, list) and len(properties) == 4, "Missing district finishes")
+        for item in properties:
+            rgb = item["emissive"]
+            ensure(isinstance(rgb, list) and len(rgb) == 3 and
+                   all(type(v) in (int, float) and 0 <= v <= 1 for v in [*rgb, item["metal"], item["rough"]]),
+                   "Invalid district material")
+        ensure(isinstance(paint["sites"], list) and 0 < len(paint["sites"]) <= 4096,
+               "Invalid district count")
+        for site in paint["sites"]:
+            key, code, sheen = site["key"], site["code"], site["sheen"]
+            ensure(re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", key) and type(code) is int and
+                   code == int(hashlib.sha256(("district/" + key).encode()).hexdigest()[:6], 16) and
+                   code not in codes and type(sheen) is int and 1 <= sheen <= 3 and len(codes) < 4096,
+                   "Invalid district site")
+            codes.add(code)
+
+
 def check_surface(directory, part, textures):
     slots = {"albedo": 0, "glow": 0, "normal": 2, "orm": 1, "ao": 1}
     maps = part.get("maps")
@@ -293,6 +320,7 @@ def check_pack(directory):
     ids = set()
     paths = set()
     textures = {}
+    check_districts(directory, data.get("districtPaint", []), textures)
     liveries = data.get("liveries", [])
     ensure(isinstance(liveries, list) and len(liveries) <= 64, "Invalid vehicle paints")
     seen_paint = set()

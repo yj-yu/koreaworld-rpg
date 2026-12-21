@@ -339,19 +339,19 @@ function mouth({entry,ch,crossing},id,j,left,right,point) {
 // Saemunan-ro. Use the measured dividers only together with the
 // pavement and B2 source they were checked against.
 const asymmetric=JSON.parse(fs.readFileSync(url('data/roads/saemunan-lines.json')));
-const [officeEast,palaceWest,refuge]=JSON.parse(fs.readFileSync(url('data/roads/through-lines.json')));
+const [officeEast,palaceWest,refuge,squareSouth,squareNorth]=JSON.parse(fs.readFileSync(url('data/roads/through-lines.json')));
 // A change in pavement width need not interrupt a measured stripe.
 // Keep all road keys together. A different B2, crossing, or missing
 // ribbon must leave the ordinary worker paint on every participating arm.
-function continuous(ch,hd,ids,paths,minX) {
+function continuous(ch,hd,ids,paths,{minX,minZ,dashZ,maxWidth=18}={}) {
   const keys=ids.map(i=>{
     const {c,w,flags,pts}=ch.roads[i];
-    assert.ok(c>0 && c<=2 && (flags===2 || !flags) && w>8 && w<18);
+    assert.ok(c>0 && c<=2 && (flags===2 || !flags) && w>8 && w<maxWidth);
     return paintKey(c,w,flags,pts);
   });
   const sig=stripeSignature(ch,hd,paths);
   assert.ok(sig && new Set(keys).size===keys.length);
-  return {sig,keys,minX,paths};
+  return {sig,keys,minX,minZ,dashZ,paths};
 }
 function undivided(ch,hd,i,lines) {
   const {c,w,flags,pts}=ch.roads[i];
@@ -414,7 +414,7 @@ function undivided(ch,hd,i,lines) {
     [-500.9,-1051,-495,-1050.3,21]];
   // Both B3 bands west of the fork belong to the next section. Only
   // replace the paint between that pair and the Gyeongbokgung stops.
-  entry.through=continuous(ch,hd,[36,38,166,170,189,190,191,196],palaceWest,-762);
+  entry.through=continuous(ch,hd,[36,38,166,170,189,190,191,196],palaceWest,{minX:-762});
   // SXWK excludes the narrow branch and snapped its one crossing
   // onto four uninterrupted westbound lanes. Its position on the
   // branch is an estimate, just beyond the two B2 515 kerb ends.
@@ -455,7 +455,10 @@ function undivided(ch,hd,i,lines) {
 
 // Gwanghwamun. The two surveyed U-turn arrows and a reversing
 // lane 1 movement confirm the opening between the B2 yellow endpoints.
-const {pavement,islands}=JSON.parse(fs.readFileSync(url('data/ngii/sejong-kerbs.json')));
+const {pavement,east,islands}=JSON.parse(fs.readFileSync(url('data/ngii/sejong-kerbs.json')));
+// The reverse lanes on the right of the square use the same dash rows
+// as the approach opposite. The survey records dash style, not phase.
+const square={maxWidth:20,dashZ:-682};
 {
   const {entry,ch,hd,crossing,surveyed,perimeter}=await tile(-1,-2);
   entry.undivided=undivided(ch,hd,5,asymmetric[1]);
@@ -477,7 +480,9 @@ const {pavement,islands}=JSON.parse(fs.readFileSync(url('data/ngii/sejong-kerbs.
     }
   }
   assert.ok(abs(ch.roads[41].w-19.4)<.01);
-  entry.verge=[41,pavement.profile.filter(([z])=>z<=-523)];
+  entry.verge=[41,pavement.profile.filter(([z])=>z<=-523),
+    {49:east[0].profile.filter(([z])=>z<=-517),52:east[1].profile}];
+  entry.through=continuous(ch,hd,[41,49,52],squareNorth,{...square,minZ:-675});
   crossing(30532,[[66,4]]);
   crossing(1986,[[67,1]]);
   crossing(30621,[[48,1]]);
@@ -517,7 +522,17 @@ const {pavement,islands}=JSON.parse(fs.readFileSync(url('data/ngii/sejong-kerbs.
   entry.junction=[-475,-405,17.5];
   const [x,z]=ch.roads[27].pts;
   assert.ok(hypot(x+72.9,z+545.1)<.02);
-  entry.verge=[27,pavement.profile.filter(([z])=>z>=-590)];
+  entry.verge=[27,pavement.profile.filter(([z])=>z>=-590),{66:east[0].profile}];
+  const {corner,returnEdge}=east[0];
+  assert.equal(ch.roads[59].w,14.4);
+  assert.ok(hypot(ch.roads[59].pts.at(-2)+65.9,ch.roads[59].pts.at(-1)+440.1)<.02);
+  const join=corner.findIndex(([x,z])=>z> -434.5);
+  assert.ok(join>1 && join<corner.length-2);
+  // The join of the outside paving and the approach to the B2 530
+  // stop are estimates. Both sides meet at the same surveyed kerb.
+  entry.verge.push({side:59,main:66,back:[-52,-438],edge:[...returnEdge,[-38,-427.25]],
+    mainPath:corner.slice(0,join+1),sidePath:corner.slice(join).reverse()});
+  entry.through=continuous(ch,hd,[27,66,65],squareSouth,square);
   entry.islands=islands.map(({profile},i)=>{
     const [l,r]=i===0?[-102,-93.5]:[-61.8,-54];
     const [a,b]=profile.find(([x])=>x===l).slice(1);
@@ -672,6 +687,17 @@ for(const [tz,i,...paths] of JSON.parse(fs.readFileSync(url('data/roads/donhwamu
   const entry=tiles[key]??={sig:stationSignature(ch,hd)};
   entry.corridor=streetSignature(ch,hd,true);
   (entry.stopPairs??=[]).push([x,z,cm(min(start,end))]);
+  // Support the outer end of B2198F020260 (530) and both B3
+  // bands 3089/3090. A short outward taper at the split also clears
+  // the outside of A2241C800422 without changing the main lane axis.
+  const road=ch.roads[8];
+  entry.curb=[8,3522913990,-385.3,0,-383.61,0.1,-381.92,0.45,-380.22,0,-362.4,0,-356.49,0.54,-354.8,1.29,-353.1,1.29,-351.69,1.16,-351.45,1.1,-350.27,0.86,-348.86,0.84,-347.44,0.62,-346.03,0.11,-344.61,0];
+  assert.equal(paintKey(road.c,road.w,road.flags,road.pts),entry.curb[1]);
+  // End the fitted sidewalk flush with the corner just north of
+  // 3090. Use B223AF023577 for support beyond the crossing and
+  // blend the kerb back to its existing tangent (estimated).
+  entry.arc=[[-341.97764,3457.52646],[-341.384,3456.296],[-340.923,3455.373],[-340.37,3454.453],
+    [-339.684,3453.581],[-338.84,3452.825],[-337.815,3452.354],[-336.718,3452.09]];
 }
 const platforms=await platformWalks(registry.values(),hdChunk);
 assert.ok(Object.keys(platforms).length>=35,'missing A4 / B3 joins');
@@ -772,10 +798,14 @@ for(const [key,city] of registeredWalks(registry.values())) {
   for(const rows of [registry.values(),hd.crossings])for(const [x,z] of rows)
     assert.ok(!inside(keepClear,x,z),'recheck Samgakji crossings');
   const axis=[1,2,-2,-1].map(i=>round(500*(paths[0].at(i)+paths[1].at(i)))/1000);
-  entry.approach={incoming,sig:stripeSignature(ch,hd,paths.concat(incoming)),other:[56,3288608920],axis,paths};
+  // The widened carriageway covers two interior footway nodes.
+  // Fit them to the estimated centre of the 4 m walk, preserving
+  // the junctions at both ends and the original 2.6 m path width.
+  const walk=[39,242512054,-404.44,3541.39,-381.62,3514.56];
+  entry.approach={walk,incoming,sig:stripeSignature(ch,hd,paths.concat(incoming)),other:[56,3288608920],axis,paths};
   const west=decodeChunk(Uint8Array.from(fs.readFileSync(url('public/chunks/c_-2_7.bin'))).buffer);
   for(const [data,[i,key]] of [[west,tiles['-2,7'].curb],[west,tiles['-2,7'].returnCurb],
-      [ch,entry.curb],[ch,entry.approach.other]]) {
+      [ch,walk],[ch,entry.curb],[ch,entry.approach.other]]) {
     const r=data.roads[i];
     assert.equal(paintKey(r.c,r.w,r.flags,r.pts),key,'Samgakji approach changed');
   }

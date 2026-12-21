@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-naehaengjeon",
+  "kind": "landmark",
+  "name": "Naehaengjeon Inner Hall, Namhansanseong (남한산성 행궁 내행전)",
+  "files": [
+    "models/heroes/gwangju-naehaengjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1812583,
+    37.4789525
+  ],
+  "notes": "Original geometry and textures by scripts/gen-haengjeon.mjs. OpenStreetMap contributors (ODbL) way 873374982. Commons Korea_Namhansanseong_Fortress_10_(13956679728).jpg for reference. Estimated height, finishes, interior, lighting and DEM approach."
+}

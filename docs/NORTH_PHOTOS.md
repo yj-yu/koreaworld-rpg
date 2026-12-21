@@ -524,3 +524,18 @@ The two photographs of people on the ice and on the paved track informed clothin
 두 병동의 높이, 층고, 옥상 구조와 식재, 간판 글꼴과 문구 배치, 야간 조명, 동서 출입구의 문과 계단, 화분과 주차선은 추정이다. 주차 구역의 구급차는 위치와 차종, 도색을 확인하지 못해 가상의 소형 승합차로 구성했다. 병원은 외관만 구현했다.
 
 Seen from Munsu Street, the northern ward marked 1 stands farther back than ward 2. The model follows the hospital parcel, building parts and the two drive curves on OpenStreetMap. The parts show 20 floors with portions rising to 22. Construction photographs, a September 2020 satellite view published by 38 North, the March 2024 view published by Daily NK, and two dates of Sentinel-2 imagery informed the footprint, bright roof surfaces and the position of the pad. The 10 m imagery cannot resolve individual windows. Daylight and opening photographs informed the numbered ends, upper bridge, lower curved passage, roof garden and canopy shapes. Heights, details of the roof frame, planting, doorways, signs, lights, parking stripes and planters are estimates. The small medical van is fictional. Its make, markings and parking place are unconfirmed. The hospital is an exterior model. The covered drives do not provide underground access. All models and surface artwork are original.
+
+<a id="hyesan-station"></a>
+### 혜산청년역 / Hyesan Chongnyon Station
+
+[역 이름이 표시된 지점](https://www.openstreetmap.org/node/4252336537)은 선로 위에 있다. 출입구와 양쪽 날개는 그 옆의 [역사 외곽선](https://www.openstreetmap.org/way/425920660)을 따랐다. [광장 도로](https://www.openstreetmap.org/way/425923955) 쪽으로 가운데 부분이 튀어나오고, 선로 쪽으로도 같은 부분이 길다. [역사 쪽](https://www.openstreetmap.org/way/425964249)과 [맞은편](https://www.openstreetmap.org/way/425968859)의 승강장 폭과 위치가 다르다.
+
+- [아시아프레스가 2013년 10월에 촬영한 두 사진](https://www.asiapress.org/apn/2024/07/north-korea/train/)에서 역의 파란 차양, 연한 기둥색, 녹색 객차와 혜산 시내의 두 바퀴 손수레를 참고했다. 수레에 실린 짐은 노란색과 붉은색 포대가 세워진 모습이다. [역전에서 짐을 옮기는 일에 관한 보도](https://www.dailynk.com/20260806-3/)도 함께 보았다. 수레 사진 뒤의 2층 건물은 촬영 장소를 특정하지 못해 출입구 색과 창 배치의 참고로만 썼다.
+- Copernicus Sentinel-2 L2A의 2025년 9월 18일 자료(52TDL)에서는 역사 위에 붉고 밝은 띠가 길게 나타난다. 10 m 화소로는 지붕의 단면이나 마감재를 알 수 없다. 3D-GloBFP에서 이 건물과 대응한 37.7 m는 적용하지 않았다. 사진과 지붕 앞뒤의 명암을 참고해 가운데 용마루를 약 13.5 m, 날개를 10 m로 추정했다.
+- [역에 붙은 건물](https://www.openstreetmap.org/way/425964152)은 같은 자료의 높이 추정치 약 19.3 m와 [혜산의 거리 사진](https://www.dailynk.com/화재로-집-잃은-혜산시-강안동-52세대-새-아파트-얻었다/)을 참고해 5층과 회청색 지붕으로 구성했다. 해당 건물의 용도, 층수, 마감색은 확인되지 않았다.
+
+정면과 뒷면, 간판의 글씨와 위치, 차양 길이, 계단, 매표창과 짐보관소, 손수레와 자전거의 배치는 추정이다. 모든 형태와 글씨는 코드로 만들었다. 역 안으로 들어가거나 열차에 타는 기능은 없다.
+
+The station point sits on the tracks. The passenger hall follows its own outline, with an off-centre entrance that projects toward the square and the rails. The two mapped platforms have different widths. ASIAPRESS photographs from October 2013 show the blue-edged canopy, pale supports and green passenger carriage at the station, and a handcart with tall sacks in town. Daily NK describes luggage porters working outside the station. The building behind the cart informed the colour and rhythm of the entrance. Its identity is uncertain.
+
+Copernicus Sentinel-2 L2A imagery from 18 September 2025 (52TDL) shows a long reddish strip. The 10 m pixels cannot establish roof profiles. We estimated a 13.5 m central ridge and 10 m wings from the photographic context and contrast around the roof. The 37.7 m height match for the station seemed too high. The adjacent footprint has a 3D-GloBFP estimate of 19.3 m. We used five storeys and drew on a street photograph of Hyesan for the paint scheme. The use of that building is unknown. Elevations, floor counts, roofing, canopy length, signs, steps, counters, bicycles and handcarts are interpretations. The models and surface artwork are original. There is no station interior or boarding.

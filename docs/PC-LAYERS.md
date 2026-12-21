@@ -84,7 +84,14 @@
    - `pc:atlas`는 격리된 Chromium에서 원본 제작 함수로 노선판과 실내 조명을 그린다. 빌드 때만 캔버스의 세로축을 뒤집어 메시의 UV와 맞춘다. 원본과 동일한 색이 필요하면 Chromium을 설치하거나 `CHROME_PATH`를 설정한 뒤 다시 빌드한다. 도색 파일이나 해당 기능이 없는 경우에는 정점 색으로 표시한다. `npm run test:pc-transport -- --paint --sanitize`로 원본 화소, 비상 동작, 움직임과 전송을 확인한다.
    - `npm run pc:art -- --list`에서 `transport/`로 시작하는 ID를 찾는다. 예를 들어 `npm run pc:art -- transport/rail-express-cab`으로 원래 차체를 얻는다. 기존 차량처럼 GLB 또는 에디터 에셋을 등록한다. 원본 지문, 축과 크기를 검증한다. 새 차체가 등록되지 않았거나 현재 웹 원본과 맞지 않으면 같은 위치에 현재 원본을 계속 쓴다. PC 측 교체는 운행, 요금, 탑승 여부나 충돌 판정을 바꾸지 않는다.
    - 교체 차량의 발광 부품에는 원본 노선의 조명과 작가가 만든 선형 발광색을 곱한다. 상시 전원 부품은 계속 켜 둔다. 도색 정보가 없으면 기존 낮과 밤 설정을 쓴다. 지역 열차 기본형은 원래 창문 마스크와 밝기를 쓴다. 같은 교체 모델에 동시에 다른 조명이 필요하면 두 번째 노선은 자신의 실시간 원본으로 그린다.
-8. 원본과의 수치 비교, 이전 버전 연결, 누락과 손상 검사를 추가한다. 메시와 재질을 구울 때 필요한 원본을 캐시 의존성에 포함한다. 아래 검사는 개발용이다. 출시판은 실제 기기에서 다시 측정한다.
+8. 개발 연결이 `ACT1`을 요청하면 웹에서 이미 보이는 야외 인물만 표시한다. 낚시, 여행객, 신호수, 기념사진, 판매대와 승객은 원본 인물 모델과 표정, 관절을 쓴다. 빙상장과 롤러스케이트장은 같은 인원, 속도와 동작을 유지하면서 둥근 부위의 정점만 늘린다. 그림자와 사용자가 찍은 사진은 가져오지 않는다.
+   - 새 인물은 원본 생성 함수, 활동 조건과 허용할 메시를 먼저 확인한다. 인물이 여러 부품이면 함께 싣거나 모두 생략한다. 원본이 실행하지 않는 활동을 새로 만들어 채우지 않는다. 원본 데이터가 있는 개발 연결에서만 작동한다.
+   - `KAM1`은 세션에서 한 번 전송하는 모델이다. `ACT1`에는 구역 원점을 뺀 변환, 관절과 표정 값, 개별 색만 담는다. 실내, 거리 밖, 비활성화, 지연과 구역 이동을 테스트한다. C++ 변환은 백그라운드에서 수행하며 원점이나 부품 구성이 바뀌면 이전 결과를 버린다. 게임 판정과 저장에 영향을 주지 않는다.
+   - 기존 `KXL1`의 8개 선택 블록을 모두 사용한다. 새 기능은 읽기 지원을 먼저 협의한다. 기존 사용자가 알지 못하는 아홉 번째 블록을 보내지 않는다.
+9. 북부 건물 외벽과 간판은 `north-world.js`의 구역 선택과 `pyongyang.js`의 그리기 함수를 공유한다. 개발용 변환기는 팩별 작화 모듈과 그 모듈이 가져오는 로컬 파일만 격리된 브라우저에 보낸다. 파일이 바뀌면 같은 작화 함수를 다시 실행한다. 전과 같은 그림은 캔버스 내용과 저장된 텍스처의 해시를 모두 확인하고 재사용한다. 원본이 다른 한글 역명판을 같은 재질로 합치지 않는다.
+   - PC 도구에서 `CHROME_PATH`를 지정하거나 Playwright의 Chromium을 설치한다. 브라우저가 없으면 기본 정점 색을 유지한다. 모바일 웹에서는 추가 이미지를 받지 않는다. `npm run test:pc-district-paint -- --all --sanitize`는 지도 전체의 작화, 색상과 상하 방향, 구형 수신기를 확인한다. `npm run test:pc-districts -- --all`은 건물과 최종 함흥 타일의 식별자를 검사한다.
+   - 구역 원본 키를 해시한 24비트를 두 개의 12비트 값으로 나눠 UV1에 보관한다. 충돌이 있으면 빌드를 중단한다. UV0는 원본 그대로다. 반사면은 UV1의 부호로 구분한다. 이동 도중 재질이 없으면 기본 건물을 남긴다. 실시간 `WIN1`은 수신기가 기능 비트 256을 켰을 때만 창 밝기 네 값 뒤에 석재, 금속, 녹청, 유리의 발광량을 추가한다. 하늘 고정은 조명에만 적용하고 열차나 영업 시각을 바꾸지 않는다.
+10. 원본과의 수치 비교, 이전 버전 연결, 누락과 손상 검사를 추가한다. 메시와 재질을 구울 때 필요한 원본을 캐시 의존성에 포함한다. 아래 검사는 개발용이다. 출시판은 실제 기기에서 다시 측정한다.
 
 ### 다음 검증판의 합격 조건
 
@@ -152,7 +159,14 @@ Fit the hairline to the original fringe depth after changing hair. `test:pc-clos
    - `pc:atlas` calls the original painters in an isolated Chromium context, flips the canvas Y axis once and cooks the route and night maps with the mesh UVs. Install Chromium or set `CHROME_PATH` and rebuild for painted service maps. Unpainted or unsupported services keep vertex colour. `npm run test:pc-transport -- --paint --sanitize` checks every source pixel, moving parts, fallback and malformed frames.
    - Inspect `npm run pc:art -- --list` for `transport/` IDs and export the reference with `npm run pc:art -- transport/rail-express-cab`. Use the existing GLB or native art workflow. Verify the source checksum, pivot and bounds. Keep the live original if the local package is absent or does not match the current geometry. Service, fares, boarding and collision all remain under game control.
    - Emissive parts in a fitted car use the original service light times the artist's linear emission colour. A powered part stays on. With no paint block, use the scene's day and night fallback. Regional rail keeps the game's own window mask and intensity. If the same fitted mesh would need two different light states at once, render the second service with its own live original.
-8. Compare against the source numerically. Test old peers, missing inputs and malformed data. Include mesh and material dependencies in bake invalidation. Repeat measurements on real hardware for a release.
+8. Development readers can opt into `ACT1` for visible, authored outdoor activities. Anglers, travellers, the signal officer, the park group, vendors and passengers use original meshes, facial motion and joints. Higher tiers refine rounded skater parts, preserving the roster, pace and motion. No captured photos or web contact shadows enter the feed.
+   - Check the source factory, visibility and intended meshes before admitting a new activity. Admit a multipart group as a unit. Only the original running game decides whether an activity occurs. This is a live Development feature.
+   - `KAM1` carries a reusable model per session. `ACT1` carries cell-relative transforms, bone matrices, morph weights and instance tints. Exercise interiors, distance, inactivity, late responses and origin changes. The background C++ builder discards outdated layouts and origins. It has no authority over gameplay or saves.
+   - All eight optional slots of the current `KXL1` envelope are now assigned. Negotiate support before extending it. An older reader cannot accept a ninth block.
+9. Use the district selector in `north-world.js` and painters in `pyongyang.js` for northern facades and lettering. The isolated cook serves the selected painters and their local imports. Changes to a re-exported helper invalidate the cook. It runs the source painters again and reuses a conversion only when both the canvas digest and the on-disk texture match. Keep different station signs distinct.
+   - Set `CHROME_PATH` or install Chromium through Playwright for the offline tool. If unavailable, the preview keeps the vertex tint. No extra maps ship to the mobile web client. Run `npm run test:pc-district-paint -- --all --sanitize` for pixel data, orientation, source materials and older readers. Run `npm run test:pc-districts -- --all` to verify the buildings and the final Hamhung packet.
+   - Pack a 24-bit site digest in two 12-bit components of UV1. Reject collisions at bake time. Keep UV0 intact and use the UV1 sign to distinguish reflective trim. Leave the base building visible when its material is missing. Only readers advertising bit 256 receive the four district light levels for masonry, metal, patina and glass after the original four facade rates in `WIN1`. A pinned sky changes light levels while businesses and trains keep their schedules.
+10. Compare against the source numerically. Test old peers, missing inputs and malformed data. Include mesh and material dependencies in bake invalidation. Repeat measurements on real hardware for a release.
 
 ### Release evidence
 
@@ -180,6 +194,7 @@ npm run test:pc-outfit -- --all
 npm run test:pc-layers -- --city --sanitize
 npm run test:pc-nearby -- --sanitize
 npm run test:pc-transport -- --sanitize
+npm run test:pc-activities -- --sanitize
 npm run test:pc-faces -- --webgl --sanitize
 npm run test:pc-windows
 npm run test:pc-weather -- --sanitize

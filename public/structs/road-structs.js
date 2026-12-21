@@ -154,6 +154,22 @@ export function mk(I, b, h) {
     }
     const curb=station?.curb && intact(station.curb) &&
       (!arm || intact(arm.other) && stripeSignature(ch,hd,arm.incoming?arm.paths.concat(arm.incoming):arm.paths)===arm.sig) && station.curb;
+    // Retain both footway junctions when fitting the wider east walk.
+    const walk=curb && arm?.walk;
+    if(walk && intact(walk)) {
+      const road=ways[walk[0]],p=road.pts;
+      road.pts=[p[0],walk.slice(2,4),walk.slice(4,6),p.at(-1)];
+      // Taper the 18 cm step at the end of the raised pavement.
+      // The last row of the 2.6 m path still meets the street at grade.
+      const footway=f.fw;
+      if(footway)f.fw=(P,dy)=>{
+        const pieces=footway(P,dy),q=pieces?.[0];
+        if(P[0]===p[0] && q?.p && q.length>=5 &&
+            near(q.at(-5),walk[4],walk[5]))
+          B.walkRise=B.p.length+6*(q.length-4)+1;
+        return pieces;
+      };
+    }
     const far=curb && station.returnCurb && intact(station.returnCurb) && station.returnCurb;
     const shoulder=i=>curb && (curb[0]===i?curb:far?.[0]===i?far:null);
     flares=null;
@@ -278,6 +294,10 @@ export function mk(I, b, h) {
   f.barriers = (B,...args) => {
     wallPaint=B.jamsu && trimJamsu(B.p,B.jamsu);
     if (B.mojeon) trimMojeon(B.p);
+    // Verify the last row of the footway before lifting the preceding three pairs.
+    const j=B.walkRise,v=B.p;
+    if(j && near([(v[j+17]+v[j+20])/2,(v[j+19]+v[j+22])/2],-375.04,3506.58))
+      for(let i=0;i<6;i++) v[j+i*3]+=i<2 ? .11 : i<4 ? .10 : .065;
     barriers(B,...args);
     if(forks?.marks?.station?.islands)refuges(forks.marks.station.islands);
     if(platforms)busPlatforms(platforms);

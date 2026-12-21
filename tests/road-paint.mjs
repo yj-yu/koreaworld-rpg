@@ -1,8 +1,9 @@
 // Exercise the asset compiler and the near mesh together. The shader's
 // longitudinal distance is 5 * uv.y, including any asphalt end overhang.
 import assert from 'node:assert/strict';
-import { checkSamgakji, samgakjiBox } from './helpers/samgakji.mjs';
+import { checkSamgakji,samgakjiBox,checkStationEdges,checkStationCrossings } from './helpers/samgakji.mjs';
 import fs from 'node:fs';
+import { checkSejong } from './helpers/sejong.mjs';
 import { BufferAttribute, BufferGeometry, Mesh, Raycaster, Vector3 } from 'three';
 import { paintGraph } from '../scripts/lib/paint-paths.mjs';
 import { createLaneMatcher } from '../scripts/lib/paint-count.mjs';
@@ -1079,6 +1080,7 @@ for(const [tx,tz,x,z,probes] of [
   assert.ok(!fallback.zone && fallback.strip[4]<pairs[0].strip[4]);
   assert.deepEqual(ring,samgakjiBox);
   checkSamgakji(layers);
+  checkStationCrossings(layers);
   // B3 524 and the municipal 014 box agree. No pedestrian graph
   // edge should terminate in the middle of either traffic stream.
   const phantom=({x,z})=>Math.hypot(x+484.81,z-3610.31)<.2 || Math.hypot(x+473.43,z-3609.75)<.2;
@@ -1099,28 +1101,14 @@ for(const [tx,tz,x,z,probes] of [
   const explicit=liveWalks(await build(-1,tz,{xw})).filter(phantom);
   assert.equal(explicit.length,1);
   assert.ok(Math.hypot(explicit[0].x+484.81,explicit[0].z-3610.31)<.02);
-  // The incoming half also replaces both procedural divider estimates.
-  for(const s of [-11,-6.7])for(const t of [25.5,26.3,29,70]) {
-    const x=p[2]+.6*t+.8*s,z=p[3]-.8*t+.6*s;
+  checkStationEdges(p,(x,z)=>{
     const ray=new Raycaster(new Vector3(x,150,z),new Vector3(0,-1,0));
-    const hit=ray.intersectObject(meshes[1]).find(q=>roads[1].detail[q.face.a]>=10);
+    const road=roads[1],hit=ray.intersectObject(meshes[1]).find(q=>road.detail[q.face.a]>=10);
     assert.ok(hit);
-    for(const i of [hit.face.a,hit.face.b,hit.face.c]) {
-      const mask=roads[1].col[3*i+2]|0;
-      assert.ok((mask>>8&255)>=128 && (mask>>16)>=64,'suppress inferred divider at '+[x,z]);
-    }
-  }
-  // Former inside shoulders end in the B3 524 box. Sample both
-  // interpolated shader masks at the 52 cm inset and keep both kerbs.
-  for(const [t,s] of [[20.5,-2.31],[24,-2.35],[20.5,2.4],[25.5,2.34],[22,-13.89],[22,21.85]]) {
-    const x=p[2]+.6*t+.8*s,z=p[3]-.8*t+.6*s,road=roads[1];
-    const ray=new Raycaster(new Vector3(x,150,z),new Vector3(0,-1,0));
-    const {face,barycoord:w}=ray.intersectObject(meshes[1]).find(q=>road.detail[q.face.a]>=10);
-    const blend=fn=>w.x*fn(face.a)+w.y*fn(face.b)+w.z*fn(face.c);
-    const inner=Math.abs(s)<10,hw=Math.floor(road.detail[face.a]/16)*.1;
-    assert.ok(Math.abs(blend(i=>road.uv[2*i]*5)-(inner?-1:1)*(hw-.52))<.06);
-    assert.equal(blend(i=>Math.floor(Math.max(0,-4*road.col[3*i]))>>7&1)>=.5,inner,'shoulder mask at '+[x,z]);
-  }
+    const {face,barycoord}=hit;
+    return {face,barycoord,style:road.detail[face.a],width:i=>road.uv[2*i],
+      mask:i=>road.col[3*i+2]|0,code:i=>Math.floor(Math.max(0,-4*road.col[3*i]))};
+  });
   for(const m of meshes){m.geometry.dispose();m.material.dispose();}
 }
 // The island continues across the cell edge at Samgakji. Check the
@@ -1132,7 +1120,8 @@ for(const [tx,tz,x,z,probes] of [
   assert.ok(platform);
   assert.deepEqual(south.survey.platforms.find(({profile:[p]})=>
     Math.hypot(p[0]+420.78,p[1]-3522.76)<.04),{...platform,owned:false});
-  const roads=[await build(-1,7,{hd:south}),await build(-1,6,{hd:north})];
+  const east=await build(-1,7,{hd:south}),eastWays=msg.roadSegs,path=eastWays[39];
+  const roads=[east,await build(-1,6,{hd:north})];
   const mesh=roads.map(road=>{
     const g=new BufferGeometry();
     g.setAttribute('position',visiblePositions(road));
@@ -1144,6 +1133,56 @@ for(const [tx,tz,x,z,probes] of [
   const hits=(x,z)=>new Raycaster(new Vector3(x,150,z),new Vector3(0,-1,0)).intersectObjects(mesh);
   const code=h=>h.object.userData.detail[h.face.a];
   const walks=h=>code(h)===1;
+  // A footway next to the island cannot occupy the outer lanes.
+  assert.equal(path.c,7);
+  assert.equal(path.pts.length,4);
+  for(const [i,x,z] of [[0,-436.8,3582.7],[3,-370.1,3500.6]])
+    assert.ok(Math.hypot(path.pts[i][0]-x,path.pts[i][1]-z)<.01);
+  const [[x,z],[X,Z]]=path.pts.slice(1);
+  for(let j=0;j<=12;j++)for(const s of [-1.25,0,1.25]) {
+    const a=hits(x+(X-x)*j/12+.8*s,z+(Z-z)*j/12+.6*s);
+    assert.ok(a.length && !a.some(h=>code(h)>=10),'east footway in driving lane '+[j,s]);
+  }
+  // A2241C800422 outer wheel envelope, 530 B2198F020260 and
+  // the east ends of both B3 bands, B323AF023089 / B323AF023090.
+  const at=(t,s)=>hits(-495.78+.6*t+.8*s,3618.58-.8*t+.6*s);
+  for(const [t,s] of [[165.9,27.48],[166.1,27.5]])assert.ok(code(at(t,s)[0])>=10);
+  assert.equal(code(at(212.72,25.76)[0]),3,'north stop reaches kerb');
+  for(const [t,s] of [[217.5,26.1],[220.7,25.7],[221.55,25.54]])assert.equal(code(at(t,s)[0]),2,'east zebra');
+  // Beyond 3090 the pavement must meet the asphalt corner fan under
+  // the last B2 505 (B223AF023577), not leave a strip of bare terrain.
+  for(const [t,s] of [[223.6,25.9],[225.8,25.4],[227.4,25.1],[229.5,24.8]])
+    assert.ok(at(t,s).some(h=>code(h)>=10),'kerb fan gap '+[t,s]);
+  // Northbound class-1 chains after cutAtZebras. A centre-only
+  // probe misses the inside shoulder entering the fitted carriageway.
+  const ground=new ChunkCollider();
+  ground.setRoad('-1,6',roads[1],msg.roadSegs);
+  ground.setChunk('-1,6',msg.coll,msg.bounds);
+  ground.setRoad('-1,7',east,eastWays);
+  // The east path must descend to the side street without a kerb-height drop.
+  const [[u,v],[U,V]]=path.pts.slice(-2),len=Math.hypot(U-u,V-v);
+  for(const k of [-.4,0,.4]) {
+    let prev;
+    for(let j=0;j<=36;j++) {
+      const d=j*.25;
+      const y=ground.sidewalkAt(u+((U-u)*d-(V-v)*k)/len,v+((V-v)*d+(U-u)*k)/len);
+      assert.ok(Number.isFinite(y) && (!j || Math.abs(y-prev)<.085),'footway transition '+[j,k,y,prev]);
+      prev=y;
+    }
+  }
+  const kerb=[[-352.85483,3474.72709],[-341.52349,3458.21552],
+    [-340.48595,3456.70366],[-338.01095,3452.90367]];
+  for(let i=1;i<kerb.length;i++)for(const s of [-.46,0,.46]) {
+    const [x,z]=kerb[i-1],[X,Z]=kerb[i],d=Math.hypot(X-x,Z-z);
+    const point=([u,v])=>{
+      const a=u-(Z-z)*s/d,b=v+(X-x)*s/d,y=ground.sidewalkAt(a,b);
+      assert.ok(Number.isFinite(y) && !ground.inTrafficLane(a,b,y));
+      assert.ok(!ground.push({x:a,z:b},.4,y),'clear pedestrian approach');
+      return [a,b,y];
+    };
+    assert.ok(ground.crossingPaved(point(kerb[i-1]),point(kerb[i]),true),
+      'continuous east pavement '+[i,s]);
+  }
   // Under each hand-over to the measured path the bus material
   // remains, with both procedural paint margins nonnegative.
   function masks(x,z) {
@@ -1686,6 +1725,30 @@ function section({pos,uv,col},ids,x,axis) {
   // A changed merge beyond the through section invalidates the cuts too.
   assert.equal(compileCorridor(ch,{...hd,links:hd.links.filter(([,z])=>z!==-713.2)}),undefined);
   const road=await build(-1,-2),old=await build(-1,-2,{selectLanes:intact});
+  const meshes=[];
+  for(const tz of [-1,-2]) {
+    const marks=midblock.get('-1,'+tz);
+    const part=marks?await build(-1,tz,{xw:Float32Array.from(marks)}):
+      tz===-2?road:await build(-1,tz);
+    const g=new BufferGeometry();
+    g.setAttribute('position',visiblePositions(part));
+    g.setAttribute('uv',new BufferAttribute(part.uv,2));
+    g.setIndex(new BufferAttribute(part.idx,1));
+    const mesh=new Mesh(g);
+    mesh.userData=part;
+    meshes.push(mesh);
+  }
+  checkSejong((x,z)=>{
+    const ray=new Raycaster(new Vector3(x,150,z),new Vector3(0,-1,0));
+    return ray.intersectObjects(meshes).flatMap(({object:{userData:r},face:{a},uv})=>{
+      const k=r.detail[a],blue=r.col[3*a+2];
+      if(k===4 && uv.y-8*Math.floor(uv.y/8)>(uv.x<1?3:4))return [];
+      // Use the PC surface tags for a red strip or skewed zebra.
+      const tag=(k===2 || k===3) && blue<-.39?k+4:k===2 && r.col[3*a+1]<-.5?2.25:k;
+      return [[tag,Math.round(100*blue)]];
+    });
+  });
+  for(const m of meshes){m.geometry.dispose();m.material.dispose();}
   // Exercise the same indexed triangles used for walking, including
   // the overlapping portions of the two Sejong-daero carriageways.
   const paths=liveWalks(road);

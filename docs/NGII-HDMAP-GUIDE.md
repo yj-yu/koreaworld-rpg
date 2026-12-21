@@ -96,7 +96,11 @@ HGP7은 서울시 대각선 횡단보도 주변에서 비스듬히 만나는 B3 
 
 `node scripts/build-station-paint.mjs`로 원본과 도로 구역을 대조합니다. 원본이 바뀌면 차선, 정지선, 보행섬의 위치를 다시 확인하고 `--write`로 생성합니다. 구역의 차도나 정지선, 횡단보도가 달라지면 보정값을 쓰지 않습니다. `node tests/road-paint.mjs`와 `node tests/hd-zebra-clearance.mjs`로 그려진 면과 선 사이의 간격을 검사합니다.
 
-광화문광장 동쪽 연석과 남단 교차로의 보행섬 두 곳은 정밀도로지도 A4 보도(세부 유형 3)의 경계를 따릅니다. 차로와 접하는 경계를 50 cm마다 확인하고 표본 오차가 10 cm 이내가 되도록 단순화했습니다. 보행섬 경사와 높이는 게임 지형에 맞춘 추정값입니다. `node scripts/build-sejong-kerbs.mjs ../data-hdmap/survey-3d`로 원본 세 건을 대조합니다. 새 자료를 적용할 때는 이 명령에 `--write`를 추가한 다음 역 주변 보정을 다시 생성합니다.
+광화문광장 동쪽과 세종대로 건너편의 보도 세 곳, 남단 교차로의 보행섬 두 곳은 A4 보도 경계(세부 유형 3)를 따릅니다. 차도에 닿는 경계를 50 cm 간격으로 읽고 표본에서 오차가 10 cm 이내가 되도록 단순화했습니다. 종로 쪽 모퉁이에서는 두 도로가 같은 A4 꼭짓점에서 만납니다. 모퉁이의 건물 쪽 가장자리와 보행섬 경사, 높이는 게임 지형에 맞춘 추정값입니다. `node scripts/build-sejong-kerbs.mjs ../data-hdmap/survey-3d`로 원본 다섯 건을 대조합니다.
+
+광장 남단부터 KT 앞까지는 B2 501 두 줄 사이를 기준으로 삼고 양쪽 A2 차로의 방향, 높이, 순서로 흰 선을 검증합니다. 경계에서 같은 선이 여러 구역을 지나면 도로 메시의 실제 이음매에서 나눕니다. 점선의 시작 위치는 추정값입니다. Esri World Imagery Wayback의 2026년 2월 26일 공개본으로 차로가 하나 늘어나는 구간과 횡단보도, 모퉁이를 대조했습니다. 공개일은 촬영일과 다를 수 있습니다.
+
+원본이 바뀌면 보도 검사에 `--write`를 추가하고 `node scripts/fit-median-routes.mjs --root=../data-hdmap/survey-3d --write`와 `node scripts/build-station-paint.mjs --write`를 차례로 실행합니다. `tests/helpers/sejong.mjs`에서 웹의 삼각형과 PC 구역 파일을 같은 지점에서 확인합니다.
 
 ### 전국 도로와 차량 경로
 
@@ -332,7 +336,11 @@ For an arm missing from B3, `build-station-paint.mjs` looks up a single or split
 
 Run `node scripts/build-station-paint.mjs` to check the fit. If a source changes, inspect the road sections, stops and islands, then regenerate with `--write`. A changed road, stop or crossing invalidates the tile's fit. Run `node tests/road-paint.mjs` and `node tests/hd-zebra-clearance.mjs` to check the surface and paint clearances.
 
-The eastern kerb of Gwanghwamun Square and both pedestrian refuges at its south end use A4 footway boundaries (subtype 3). The edge along the road is sampled every 50 cm and simplified within 10 cm of those samples. Island heights and kerb ramps are estimates on the local game terrain. Run `node scripts/build-sejong-kerbs.mjs ../data-hdmap/survey-3d` to check the three records. To publish reviewed changes add `--write`, then rebuild the station fit.
+Three footways on either side of Sejong-daero and both refuges at the south end of Gwanghwamun Square use A4 footway boundaries (subtype 3). Sample the kerb every 50 cm and simplify within 10 cm of those samples. At the turn onto Jong-ro both halves share one A4 vertex. The back of the corner, ramp slopes and island heights are estimates. Run `node scripts/build-sejong-kerbs.mjs ../data-hdmap/survey-3d` to check all five records.
+
+From the south end of the square to KT, start at the pair of B2 501 lines. Verify the white dividers against the direction, height and order of adjacent A2 lanes. Split continuous lines at the actual mesh seam between cells. Dash phase is estimated. The lane opening, crossings and corner were compared with the 26 February 2026 release of Esri World Imagery Wayback. The capture date may differ from the release date.
+
+To publish reviewed changes, add `--write` to the kerb check. Then run `node scripts/fit-median-routes.mjs --root=../data-hdmap/survey-3d --write` and `node scripts/build-station-paint.mjs --write` in that order. The probes in `tests/helpers/sejong.mjs` check the web triangles and the PC region at the same positions.
 
 ## Regional road build
 

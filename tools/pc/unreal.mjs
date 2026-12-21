@@ -206,7 +206,9 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     console.log('Landmark placements',placed.length,'of',national.landmarks.length);
     const { stageActors } = await import('./world/models.mjs');
     const { stageLiveries } = await import('./world/transport-paint.mjs');
-    product.liveries = await stageLiveries(pack);
+    product.liveries = await stageLiveries(pack,undefined,cache);
+    const { stageDistricts } = await import('./world/district-paint.mjs');
+    product.districtPaint = await stageDistricts(pack,undefined,cache);
     const { bindVehicle } = await import('./world/garage.mjs');
     const { suitId,bindFlight } = await import('./world/suit.mjs');
     const factory = new Map();

@@ -2,6 +2,7 @@
 
 #include "KoopFrame.h"
 #include "KoopTransport.h"
+#include "KoopActivity.h"
 
 // Local development only. A KXL1 envelope keeps an exact KWF4 as its first
 // payload. Each following block is optional, tagged and bounded. No paths,
@@ -14,10 +15,10 @@ using KoopLive::U32;
 // Advertise only features that can be consumed by this renderer. A new
 // feature does not require a protocol revision or an unrelated asset pack.
 enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=8u, NearbyData=16u,
-    TransportData=32u, PaintData=64u };
+    TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u };
 inline U32 Supported(bool HasRig,bool HasFaces=false)
 {
-    return LightSchedules | WeatherData | TransportData | PaintData |
+    return LightSchedules | WeatherData | TransportData | PaintData | ActivityData | DistrictData |
         (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData : 0u) : 0u);
 }
 inline constexpr U32 CloseupLimit=4;
@@ -91,7 +92,9 @@ struct Frame
 {
     KoopLive::Packet Base;
     KoopTransport::Batch Transport;
+    KoopActivity::Batch Activities;
     // Default matches the original constant evening estimate on KWF4.
+    float Districts[4]={.0855f,.345f,.24495f,.2461f};
     float Rates[4]={.36f,0.f,.36f,.36f};
     Air Atmosphere{};
     bool HasAir=false;
@@ -150,7 +153,12 @@ struct Frame
             if (!Bytes || Bytes>524288 || Bytes>Size-Cursor) return false;
             if (!std::memcmp(Tag,"WIN1",4))
             {
-                if (Bytes!=sizeof(Result.Rates)) return false;
+                if (Bytes!=sizeof(Result.Rates))
+                {
+                    if (Bytes!=sizeof(Result.Rates)+sizeof(Result.Districts)) return false;
+                    std::memcpy(Result.Districts,Data+Cursor+sizeof(Result.Rates),sizeof(Result.Districts));
+                    for (const float V:Result.Districts) if (!KoopLive::Level(V)) return false;
+                }
                 std::memcpy(Result.Rates,Data+Cursor,Bytes);
                 for (const float Rate:Result.Rates) if (!KoopLive::Level(Rate)) return false;
             }
@@ -160,6 +168,10 @@ struct Frame
                 std::memcpy(&Result.Atmosphere,Data+Cursor,Bytes);
                 if (!Result.Atmosphere.Valid(Result.Base.State)) return false;
                 Result.HasAir=true;
+            }
+            else if (!std::memcmp(Tag,"ACT1",4))
+            {
+                if (Result.Base.State.Inside || !Result.Activities.Open(Data+Cursor,Bytes)) return false;
             }
             else if (!std::memcmp(Tag,"MOV1",4))
             {

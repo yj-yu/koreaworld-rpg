@@ -55,6 +55,8 @@
     "test:pc-wardrobe": "node tools/pc/world/test-wardrobe.mjs && node tools/pc/world/test-street.mjs",
     "test:pc-layers": "node tools/pc/world/test-layers.mjs",
     "test:pc-faces": "node tools/pc/world/test-faces.mjs",
+    "test:pc-district-paint": "node tools/pc/world/test-district-paint.mjs",
+    "test:pc-activities": "node tools/pc/world/test-activities.mjs",
     "test:pc-nearby": "node tools/pc/world/test-nearby.mjs",
     "test:pc-transport": "node tools/pc/world/test-transport.mjs",
     "test:pc-windows": "node tools/pc/world/test-windows.mjs",

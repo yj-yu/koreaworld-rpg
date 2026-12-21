@@ -477,6 +477,96 @@ export function restoreFigure(bytes){
   return bytes;
 }
 
+// A fixed offline sky controls lights and reflections. Station clocks,
+// passenger service and the daily schedule keep the simulation hour.
+export function lightHour(preset=globalThis.__game?.env?.pinnedTod){
+  switch(preset){
+    case 'night':return 22;
+    case 'sunset':return 18.25;
+    case 'morning':return 8;
+    case 'noon':return 12;
+  }
+}
+
+export const districtName = p => p.pack ? 'KP '+p.pack : p.city || '평양';
+
+// The browser shares live materials per provider. The offline cooker
+// asks the same selector for the source file and the panel variant.
+export function districtPaint(){
+  const shared={};
+  // Packs with the same drawn finishes can share diffuse and night maps.
+  // Keep packs using a paired panel separate, regardless of arrival order.
+  const palettes={
+    culture:{file:'north-culture.js',plain:{},panel:{}},
+    regional:{file:'north-regional.js',plain:{},panel:{}},
+    sights:{file:'north-sights.js',plain:{},panel:{}},
+    landscape:{file:'north-landscape.js',plain:{},panel:{}},
+    cooperative:{file:'north-cooperative.js',plain:{},panel:{}},
+    village:{file:'north-village.js',plain:{},panel:{}},
+    sportvillage:{file:'north-sport-village.js',plain:{},panel:{}},
+    chongchuneast:{file:'north-chongchun-east.js',plain:{},panel:{}},
+    ophthalmic:{file:'north-ophthalmic.js',plain:{},panel:{}},
+    maternity:{file:'north-maternity.js',plain:{},panel:{}},
+    chongchuncourts:{file:'north-chongchun-courts.js',plain:{},panel:{}},
+    sosanstadium:{file:'north-sosan-stadium.js',plain:{},panel:{}},
+    hamhungquarter:{file:'north-hamhung-quarter.js',plain:{},panel:{}},
+    goldLane:{file:'north-gold-lane.js',plain:{},panel:{}},
+    riverIce:{file:'north-river-ice.js',plain:{},panel:{}},
+    generalHospital:{file:'north-general-hospital.js',plain:{},panel:{}},
+    hyesanStation:{file:'north-hyesan-station.js',plain:{},panel:{}},
+    chongchun:{file:'north-chongchun.js',plain:{},panel:{}},
+    farmhomes:{file:'north-farmhomes.js',plain:{},panel:{}},
+    changjon:{file:'north-changjon.js',plain:{},panel:{}},
+    aviation:{file:'north-aviation.js',plain:{},panel:{}},
+    frontier:{file:'north-frontier.js',plain:{},panel:{}},
+    outings:{file:'north-outings.js',plain:{},panel:{}},
+    grounds:{file:'north-grounds.js',plain:{},panel:{}},
+    relics:{file:'north-relics.js',plain:{},panel:{}},
+    places:{file:'north-places.js',plain:{},panel:{}},
+    monuments:{file:'north-monuments.js',plain:{},panel:{}},
+    courts:{file:'north-courts.js',plain:{},panel:{}},
+    eastbank:{file:'north-fountains.js',plain:{},panel:{}},
+    pothong:{file:'north-pothong.js',plain:{},panel:{}},
+    treasures:{file:'north-treasures.js',plain:{},panel:{}},
+    antiquities:{file:'north-antiquities.js',plain:{},panel:{}},
+    tongsin:{file:'north-tongsin.js',plain:{},panel:{}},
+    legacy:{file:'north-legacy.js',plain:{},panel:{}},
+    legacyEast:{file:'north-legacyEast.js',plain:{},panel:{}},
+    keepsakes:{file:'north-keepsakes.js',plain:{},panel:{}},
+    hillShrines:{file:'north-hillShrines.js',plain:{},panel:{}},
+    river:{file:'north-river.js',plain:{},panel:{}},
+    foyers:{file:'north-foyers.js',plain:{},panel:{}},
+    courtyards:{file:'north-courtyards.js',plain:{},panel:{}},
+    gorges:{file:'north-gorges.js',plain:{},panel:{}},
+    bays:{file:'north-bays.js',plain:{},panel:{}},
+    traditions:{file:'north-traditions.js',plain:{},panel:{}},
+    streets:{file:'north-streets.js',plain:{},panel:{}},
+    moran:{file:'north-moran.js',plain:{},panel:{}},
+    archives:{file:'north-archives.js',plain:{},panel:{}},
+    towns:{file:'north-towns.js',plain:{},panel:{}},
+    stonework:{file:'north-stonework.js',plain:{},panel:{}},
+    carvings:{file:'north-carvings.js',plain:{},panel:{}},
+    civic:{file:'north-civic.js',plain:{},panel:{}},
+    avenues:{file:'north-avenues.js',plain:{},panel:{}},
+    valleys:{file:'north-valleys.js',plain:{},panel:{}},
+    traces:{file:'north-traces.js',plain:{},panel:{}},
+    crafts:{file:'north-crafts.js',plain:{},panel:{}},
+    galleries:{file:'north-galleries.js',plain:{},panel:{}},
+    headlands:{file:'north-headlands.js',plain:{},panel:{}},
+    riverside:{file:'north-riverside.js',plain:{},panel:{}},
+  };
+  return d=>{
+    const palette=palettes[d.sites[0]?.finish];
+    const station=d.sites.find(s=>['station','kwaksan','goeup','sinuiju'].includes(s.key));
+    const panel=station || d.sites.some(s=>s.key==='pyArena'||s.key==='kumsusan'||s.key==='tokwonAcademy'||s.key==='hungnamRail'||
+      s.key==='hamhungRail'||s.key==='rajinRail'||
+      s.key==='jongjuStation'||s.key==='unjonStation'||s.key==='aprilHall'||s.key==='tongsin');
+    const finish=d.pack ? palette?.file||'heritage.js'
+      : d.sites.some(p=>p.key==='walkway')?'north-wonsan.js':null;
+    return {panel,station:station?.name.slice(0,-1),finish,shared:d.pack && (palette ? (panel?palette.panel:palette.plain) : shared)};
+  };
+}
+
 export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadStops, loadHeritage, land, ...overview }) {
   // These files ship in the site build, including when the older KR chunks have an R2 origin.
   const controller = new AbortController(), { signal } = controller;
@@ -660,7 +750,6 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     return [...toXZ(lat,lon), -heading*Math.PI/180, pitch];
   }
   const districts = new Map();
-  const districtName = p => p.pack ? 'KP '+p.pack : p.city || '평양';
   for (const p of sites) {
     const name = districtName(p);
     if (!districts.has(name)) districts.set(name, { name, pack:p.pack, sites: [], detail:new Map() });
@@ -739,67 +828,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       reach=Math.max(reach,line[j]**2+line[j+1]**2);
     return {p,district:districts.get(districtName(p)),range2:(Math.sqrt(reach)+225)**2};
   });
-  const shared={};
-  // Packs with the same drawn finishes can share diffuse and night maps.
-  // Keep packs using a paired panel separate, regardless of arrival order.
-  const palettes={
-    culture:{file:'north-culture.js',plain:{},panel:{}},
-    regional:{file:'north-regional.js',plain:{},panel:{}},
-    sights:{file:'north-sights.js',plain:{},panel:{}},
-    landscape:{file:'north-landscape.js',plain:{},panel:{}},
-    cooperative:{file:'north-cooperative.js',plain:{},panel:{}},
-    village:{file:'north-village.js',plain:{},panel:{}},
-    sportvillage:{file:'north-sport-village.js',plain:{},panel:{}},
-    chongchuneast:{file:'north-chongchun-east.js',plain:{},panel:{}},
-    ophthalmic:{file:'north-ophthalmic.js',plain:{},panel:{}},
-    maternity:{file:'north-maternity.js',plain:{},panel:{}},
-    chongchuncourts:{file:'north-chongchun-courts.js',plain:{},panel:{}},
-    sosanstadium:{file:'north-sosan-stadium.js',plain:{},panel:{}},
-    hamhungquarter:{file:'north-hamhung-quarter.js',plain:{},panel:{}},
-    goldLane:{file:'north-gold-lane.js',plain:{},panel:{}},
-    riverIce:{file:'north-river-ice.js',plain:{},panel:{}},
-    generalHospital:{file:'north-general-hospital.js',plain:{},panel:{}},
-    chongchun:{file:'north-chongchun.js',plain:{},panel:{}},
-    farmhomes:{file:'north-farmhomes.js',plain:{},panel:{}},
-    changjon:{file:'north-changjon.js',plain:{},panel:{}},
-    aviation:{file:'north-aviation.js',plain:{},panel:{}},
-    frontier:{file:'north-frontier.js',plain:{},panel:{}},
-    outings:{file:'north-outings.js',plain:{},panel:{}},
-    grounds:{file:'north-grounds.js',plain:{},panel:{}},
-    relics:{file:'north-relics.js',plain:{},panel:{}},
-    places:{file:'north-places.js',plain:{},panel:{}},
-    monuments:{file:'north-monuments.js',plain:{},panel:{}},
-    courts:{file:'north-courts.js',plain:{},panel:{}},
-    eastbank:{file:'north-fountains.js',plain:{},panel:{}},
-    pothong:{file:'north-pothong.js',plain:{},panel:{}},
-    treasures:{file:'north-treasures.js',plain:{},panel:{}},
-    antiquities:{file:'north-antiquities.js',plain:{},panel:{}},
-    tongsin:{file:'north-tongsin.js',plain:{},panel:{}},
-    legacy:{file:'north-legacy.js',plain:{},panel:{}},
-    legacyEast:{file:'north-legacyEast.js',plain:{},panel:{}},
-    keepsakes:{file:'north-keepsakes.js',plain:{},panel:{}},
-    hillShrines:{file:'north-hillShrines.js',plain:{},panel:{}},
-    river:{file:'north-river.js',plain:{},panel:{}},
-    foyers:{file:'north-foyers.js',plain:{},panel:{}},
-    courtyards:{file:'north-courtyards.js',plain:{},panel:{}},
-    gorges:{file:'north-gorges.js',plain:{},panel:{}},
-    bays:{file:'north-bays.js',plain:{},panel:{}},
-    traditions:{file:'north-traditions.js',plain:{},panel:{}},
-    streets:{file:'north-streets.js',plain:{},panel:{}},
-    moran:{file:'north-moran.js',plain:{},panel:{}},
-    archives:{file:'north-archives.js',plain:{},panel:{}},
-    towns:{file:'north-towns.js',plain:{},panel:{}},
-    stonework:{file:'north-stonework.js',plain:{},panel:{}},
-    carvings:{file:'north-carvings.js',plain:{},panel:{}},
-    civic:{file:'north-civic.js',plain:{},panel:{}},
-    avenues:{file:'north-avenues.js',plain:{},panel:{}},
-    valleys:{file:'north-valleys.js',plain:{},panel:{}},
-    traces:{file:'north-traces.js',plain:{},panel:{}},
-    crafts:{file:'north-crafts.js',plain:{},panel:{}},
-    galleries:{file:'north-galleries.js',plain:{},panel:{}},
-    headlands:{file:'north-headlands.js',plain:{},panel:{}},
-    riverside:{file:'north-riverside.js',plain:{},panel:{}},
-  };
+  const paintFor=districtPaint();
   let lastX=Infinity,lastZ=Infinity;
   const capitalAt=(x,z)=>meta.provinces[surf.codeAt(x,z)]==='평양시';
   const stopCells=new Set(meta.stopCells);
@@ -1025,16 +1054,6 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     }).finally(()=>{if(rideJob===job)rideJob=null;});
     return job.task;
   }
-  // A fixed offline sky controls lights and reflections. Station clocks,
-  // passenger service and the daily schedule keep the simulation hour.
-  function lightHour(){
-    switch(globalThis.__game?.env?.pinnedTod){
-      case 'night':return 22;
-      case 'sunset':return 18.25;
-      case 'morning':return 8;
-      case 'noon':return 12;
-    }
-  }
   const fleet={frame(now,pos){
     const light=lightHour();
     vehicles?.frame(now,pos,light);
@@ -1072,21 +1091,15 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       }
       approach(d,x,z,work);
       if (d.task){work.push(d.task);continue;}
-      const palette=palettes[d.sites[0]?.finish];
-      const station=d.sites.find(s=>['station','kwaksan','goeup','sinuiju'].includes(s.key));
-      const panel=station || d.sites.some(s=>s.key==='pyArena'||s.key==='kumsusan'||s.key==='tokwonAcademy'||s.key==='hungnamRail'||
-        s.key==='hamhungRail'||s.key==='rajinRail'||
-        s.key==='jongjuStation'||s.key==='unjonStation'||s.key==='aprilHall'||s.key==='tongsin');
-      const finish=d.pack ? palette?.file||'heritage.js'
-        : d.sites.some(p=>p.key==='walkway')?'north-wonsan.js':null;
+      const {panel,station,finish,shared}=paintFor(d);
       const task=Promise.all([loadScenery(), capital && file('skyline'),
         d.pack ? file(d.pack) : modelData(capital?'models':'cities'),
         panel && stationArt(), finish && loadHeritage?.(finish)]).then(([m,buf,models,art,paint])=>{
         if (signal.aborted || d.task!==task)return;
         d.city=m.createPyongyang({
           scene, name:d.name, sites:d.sites, collider, models, detail:d.detail, blocks:buf && JSON.parse(td.decode(buf)),
-          art, registerTread:(b,rise)=>registerTread(b,d,rise), station:station?.name.slice(0,-1),
-          shared:d.pack && (palette ? (panel?palette.panel:palette.plain) : shared), ink:paint?.paintHeritage, animate:paint?.animateRides, fountains:paint?.createFountains,
+          art, registerTread:(b,rise)=>registerTread(b,d,rise), station,
+          shared, ink:paint?.paintHeritage, animate:paint?.animateRides, fountains:paint?.createFountains,
           postWind:paint?.postWind,
         });
       }).catch(e=>{

@@ -1,0 +1,128 @@
+// Manual source-to-cook comparison. Use --all for every pair of maps.
+// No account, running server, image download or installed editor required.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync,rmSync,readFileSync,writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import sharp from 'sharp';
+import { districtTags,districtCode } from './district-tags.mjs';
+import { atlasSheets,districtSheets,withDistricts,stageDistricts } from './district-paint.mjs';
+import { canPaint } from './transport-paint.mjs';
+import { encodeFrame } from './protocol.mjs';
+import { frameWriter,capabilities,withLayers } from './layers.mjs';
+import { windowBlock } from './windows.mjs';
+
+const directory=mkdtempSync(join(tmpdir(),'koop-district-'));
+const here=n=>join(directory,n);
+const tool=n=>fileURLToPath(new URL('../../../apps/unreal/BuildTools/'+n,import.meta.url));
+const save=(n,v)=>writeFileSync(here(n),v);
+const list=atlasSheets(),keys=list.flatMap(d=>d.sites);
+assert.ok(keys.includes('outdoorRink') && keys.includes('station'));
+assert.equal(new Set(keys).size,keys.length);
+assert.throws(()=>districtSheets([{key:'../missing'}]));
+assert.throws(()=>districtSheets([{key:'repeat'},{key:'repeat'}]));
+assert.throws(()=>districtTags({key:'a',shine:2},6));
+const select=process.argv.includes('--all')?list:list.filter(d=>
+  d.sites.some(k=>['station','sinuiju','outdoorRink','hamhungCorner','goeup','tv','chollima'].includes(k)));
+const hash=b=>createHash('sha256').update(b).digest('hex');
+
+async function compatibility() {
+  const signs=[];
+  for (const key of keys) {
+    const bytes=districtTags({key,shine:3},6);
+    for(let j=0;j<6;j++) {
+      assert.equal(bytes[j*2],bytes[0]);
+      assert.equal(bytes[j*2+1],(j<3?1:-1)*bytes[1]);
+    }
+    signs.push([districtCode(key),bytes[0],bytes[1]].join(' '));
+  }
+  save('Signs.txt',signs.join('\n'));
+  const frame={world:'seoulworld-rpg',schema:1,tile:[0,0],axes:['east','up','south'],units:'m',
+    frame:1,actors:[],sky:{hour:12,windowRates:[.1,.2,.3,.4]},
+    player:{mode:'walk',position:[0,2,0],yaw:0,model:'kr-worker_0',scale:1},
+    camera:{position:[0,2,1],quaternion:[0,0,0,1],aspect:16/9,verticalFov:60}};
+  const base=encodeFrame(frame,75,1);
+  for (const feature of [0,capabilities.windows,capabilities.windows|capabilities.districts]) {
+    const channel=frameWriter(directory,75);
+    await channel.prepare();
+    const ack=Buffer.alloc(12);
+    ack.write('KXA1');ack.writeUInt32LE(75,4);ack.writeUInt32LE(feature,8);
+    save('Features.kxl',ack);
+    for (const [id,pinned] of ['noon','night','sunset'].entries()) {
+      frame.sky.pinned=pinned;
+      const packet=channel.write(frame,1);
+      const legacy=feature===capabilities.windows;
+      const win=windowBlock(frame,!legacy);
+      assert.deepEqual(packet,feature?withLayers(base,{WIN1:win}):base);
+      if (legacy || feature) save(legacy?'Legacy.kxl':id+'.kxl',packet);
+    }
+  }
+  const flags=process.argv.includes('--sanitize')?['-O1','-fsanitize=address,undefined',
+    '-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O2'];
+  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror','-Wshadow',
+    ...flags,tool('districts.cpp'),'-o',here('read')],{stdio:'inherit'});
+  execFileSync(here('read'),[directory],{stdio:'inherit'});
+}
+async function inspect() {
+  assert.ok(canPaint(),'Set CHROME_PATH to a Chromium installation');
+  const cooked=await stageDistricts(directory,select);
+  const table=new Map(),seen=new Set();
+  for (const entry of cooked) for (const {code,key} of entry.sites) {
+    assert.equal(code,districtCode(key));
+    assert.ok(!table.has(key));
+    table.set(key,entry);
+  }
+  save('District.json',JSON.stringify(cooked));
+  execFileSync(process.env.PYTHON||'python3',['-B','-c',`
+import json,pathlib,sys
+sys.path.insert(0,sys.argv[1])
+from prepare import check_districts
+base=pathlib.Path(sys.argv[2])
+data=json.loads((base/'District.json').read_text())
+check_districts(base,data,{})
+site=data[0]['sites'][0]
+site['code']+=1
+try:
+    check_districts(base,data,{})
+except Exception:
+    pass
+else:
+    raise AssertionError('Wrong site accepted')
+`,tool('.'),directory],{stdio:'inherit'});
+  let pixels=0;
+  await withDistricts(select,async draw=>{
+    for (const row of select) {
+      const original=await draw(row);
+      const part=table.get(row.sites[0]);
+      for(const key of row.sites) assert.equal(table.get(key),part);
+      assert.deepEqual(part.properties,original.properties);
+      for(const channel of ['albedo','glow']) {
+        const entry=part.maps[channel];
+        const data=readFileSync(here('Textures/'+entry.name+'.kwt'));
+        assert.equal(hash(data),entry.hash);
+        assert.equal(data.toString('ascii',0,4),'KWT1');
+        const [w,h]=[4,8].map(i=>data.readUInt32LE(i));
+        const source=await sharp(Buffer.from(original[channel],'base64')).ensureAlpha().raw().toBuffer();
+        assert.equal(data.length,24+4*w*h);
+        assert.equal(source.length,4*w*h);
+        for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+          const i=(y*w+x)*4,j=24+((h-y-1)*w+x)*4;
+          if (data[j]!==source[i+2] || data[j+1]!==source[i+1] ||
+              data[j+2]!==source[i] || data[j+3]!==source[i+3])
+            throw Error('District map mismatch '+entry.name+' '+x+' '+y);
+        }
+        pixels+=w*h;seen.add(entry.hash);
+      }
+    }
+  });
+  assert.notEqual(table.get('station').surfaceKey,table.get('outdoorRink').surfaceKey);
+  console.log('[PASS] District maps, orientation and colour',{sites:table.size,
+    groups:select.length,materials:cooked.length,images:seen.size,pixels});
+}
+try {
+  await compatibility();
+  if(!process.argv.includes('--protocol')) await inspect();
+} finally { rmSync(directory,{recursive:true,force:true}); }

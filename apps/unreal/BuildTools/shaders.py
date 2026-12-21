@@ -27,6 +27,10 @@ EXTRA = {
     "Moving ripple normal": {f"Hit{i}": "float3" for i in range(6)} | {"RainRate":"float"},
     "Lane and crossing paint": {name: "float4" for name in ("Stroke", "Control", "Breaks", "Survey")},
     "Lens": {"LensR": "float", "LensG": "float", "LensB": "float"},
+    "District stone": {"Paint": "float3"},
+    "District lights": {"Windows": "float3", "Levels": "float3", "TrimR": "float", "TrimG": "float", "TrimB": "float"},
+    "District roughness": {"Stone": "float", "Trim": "float"},
+    "District metal": {"Stone": "float", "Trim": "float"},
     "Albedo": {"ColourMap": "float3"},
     "Tangent relief": {"NMap": "float3", "NormalScale": "float"},
     "Roughness": {"RM": "float3", "Factor": "float"},
@@ -34,7 +38,7 @@ EXTRA = {
     "Occlusion": {"OcclusionMap": "float3", "Amount": "float"},
     "Emission": {"LensRGB": "float3", "GlowMap": "float3"},
 }
-SCALAR = {"Weather opacity", "Facade finish", "Roughness", "Metalness", "Occlusion", "Wet gravel", "Water roughness", "Rain film",
+SCALAR = {"District roughness", "District metal", "Weather opacity", "Facade finish", "Roughness", "Metalness", "Occlusion", "Wet gravel", "Water roughness", "Rain film",
           "Portrait polish", "Portrait reflection", "Portrait jewellery"}
 
 

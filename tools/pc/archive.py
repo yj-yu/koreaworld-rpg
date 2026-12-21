@@ -152,7 +152,7 @@ def unreal(arc):
     if world.get("profile") == "atlas":
         inspection_inputs(pack,arc)
     arc.add(pack, "Unreal/Skips.kws", "Inputs/Unreal/Skips.kws", expected=world["skipTable"])
-    for service in world.get("liveries", []):
+    for service in world.get("liveries", []) + world.get("districtPaint", []):
         surface_inputs(pack, arc, service)
     for group in world["groups"]:
         for variant in group["variants"]:

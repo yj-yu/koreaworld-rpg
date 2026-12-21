@@ -197,12 +197,17 @@ export function forkEdges(hd,ch) {
           while(i<j && P[i][0]<through.minX)i++;
           while(j>i && P[j-1][0]<through.minX)j--;
         }
+        if(through?.minZ!=null) {
+          while(i<j && P[i][1]<through.minZ)i++;
+          while(j>i && P[j-1][1]<through.minZ)j--;
+        }
         const columns=r.w>16?5:3;
         spans[k]=j-i>=2 && [base+i*columns,base+j*columns];
         if(keys.every((_,j)=>spans[j])) {
           const [start,end]=spans[0];
           const paths=through?.paths||connector.slice(2);
-          (marks.undivided??=[]).push({start,end,support:spans.slice(1),paths,replace:through && spans});
+          (marks.undivided??=[]).push({start,end,support:spans.slice(1),paths,replace:through && spans,
+            dashZ:through?.dashZ});
         }
       }
     }
