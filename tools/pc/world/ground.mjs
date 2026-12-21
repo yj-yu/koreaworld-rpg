@@ -14,9 +14,12 @@ export async function openGround() {
   const map = await openMap(), collider = new ChunkCollider(), chunks = new Map(), tiles = new Map();
   let closed = false, locked = false, revision = 0;
   const deckHeightAt=createDeckSampler(chunks,()=>revision);
+  let contacts;
   function close() {
     if (closed) return;
     closed = true;
+    contacts?.();
+    contacts=undefined;
     map.restore();
     for (const [key,value] of Object.entries(previous)) {
       if (value === undefined) delete globalThis[key];
@@ -27,6 +30,7 @@ export async function openGround() {
     const overview = new URL('../../../public/'+manifest.terrain.overview, import.meta.url);
     initTerrainOverview(manifest.grid, Uint8Array.from(readFileSync(overview)).buffer);
     const send = await localWorker(manifest);
+    function checkOpen() { if (closed) throw Error('Ground closed'); }
     async function load(x,z) {
       if (closed || locked || !Number.isFinite(x) || !Number.isFinite(z)) throw Error('Invalid ground request');
       const cx=Math.floor(x/CHUNK_SIZE), cz=Math.floor(z/CHUNK_SIZE);
@@ -44,13 +48,18 @@ export async function openGround() {
           needed.add(tile);
           if (!tiles.has(tile)) {
             await map.prepare(a,b);
+            checkOpen();
             const raw=await map.ground(a,b);
+            checkOpen();
             const grid=decodeSurfaceTile(raw);
             if (grid.tx!==a || grid.tz!==b || !(grid.cell>0)) throw Error('Bad DEM '+tile);
             tiles.set(tile,grid);
           }
           if (chunks.has(key)) continue;
-          const reply=await send({ type:'build', id:1, lod:'near', ...await map.cell(i,j) },'built');
+          const cell=await map.cell(i,j);
+          checkOpen();
+          const reply=await send({ type:'build', id:1, lod:'near', ...cell },'built');
+          checkOpen();
           if (reply.key!==key || !Array.isArray(reply.coll)) throw Error('Bad chunk '+key);
           collider.setChunk(key,reply.coll,reply.bounds);
           collider.setRoad(key,reply.road,reply.roadSegs);
@@ -62,6 +71,13 @@ export async function openGround() {
           chunks.delete(key);
         }
         for (const key of tiles.keys()) if (!needed.has(key)) tiles.delete(key);
+        const north=map.korea.north;
+        if (!contacts && north?.sites?.length) {
+          const {openLandmarks}=await import('./north.mjs');
+          checkOpen();
+          contacts=openLandmarks(north.sites).contacts(collider,north);
+        }
+        contacts?.(needed);
         revision++;
         centre=origin;
       } finally {

@@ -32,8 +32,10 @@ export function adaptiveDpr(renderer) {
   return {
     set(ratio, automatic) {
       slow = fast = 0;
-      const cap = automatic && base ? renderer.getPixelRatio() : Infinity;
-      base = ratio > cap ? ratio : 0;
+      // An automatic downgrade can follow a separate device cap. Never
+      // enlarge it or restore more than our own earlier reduction.
+      const cap = automatic ? renderer.getPixelRatio() : Infinity;
+      base = ratio > cap ? Math.min(base, ratio) : 0;
       if (ratio < cap) renderer.setPixelRatio(ratio);
     },
     sample(fps) {

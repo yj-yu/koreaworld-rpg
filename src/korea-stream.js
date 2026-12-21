@@ -8,7 +8,7 @@ import {
 } from './chunk-format.js';
 import { regionPack } from './region-pack.js';
 import { crossedRoof } from './region-roofs.js';
-import { tileFiles } from './tile-files.js';
+import { tileFiles, waitForMap } from './tile-files.js';
 import { crossingIndex, crossingSlot } from './crossing-data.js';
 import { nearDMZ } from './dmz-range.js';
 import { pointInPoly as pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS } from './streamer.js';
@@ -1115,20 +1115,6 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
       return tiles.filter(tile => tile && tile !== emptyMap);
     }
     return { box, peek: vectors.peek, get nameRev() { return nameRev; } };
-  }
-
-  // Cancelling one view releases its caller, not a shared download
-  // or a chunk that may also be loading signs for the next view.
-  async function waitForMap(sig, read) {
-    if (!sig) return read();
-    sig.throwIfAborted();
-    let abort;
-    const cancelled = new Promise((_, reject) => {
-      abort = () => reject(sig.reason);
-      sig.addEventListener('abort', abort, { once: true });
-    });
-    try { return await Promise.race([read(), cancelled]); }
-    finally { sig.removeEventListener('abort', abort); }
   }
 
   async function buildTerrain(tx, tz, sig, fast = false) {

@@ -1361,17 +1361,27 @@ try {
   });
   assert.ok(clearance >= 4, 'the power notice clears the opening choices');
   const touch = await page.context().newCDPSession(page);
-  // Listen before swiping. During momentum scrolling the next tap can
-  // stop the fling instead of activating the button.
-  await card.evaluate(el => {
-    el.addEventListener('scrollend', () => { el.dataset.swipeDone = '1'; }, { once: true });
-  });
+  // Chromium may omit scrollend for a CDP touch sequence. Require real
+  // movement and a settled position before tapping the last choice.
+  const initialTop = await card.evaluate(el => el.scrollTop);
   for (let i = 0; i <= 6; i++) {
     await touch.send('Input.dispatchTouchEvent', { type:i ? 'touchMove' : 'touchStart',
       touchPoints:[{x:box.x + 40,y:box.y + box.height - 10 - i * 16}] });
   }
+  // Hold the finger still after scrolling to end the drag without a
+  // fling. Otherwise Chromium may consume the first tap to stop momentum.
+  await page.waitForFunction(({ el, initial }) => el.scrollTop > initial,
+    { el: await card.elementHandle(), initial: initialTop }, { timeout: 3000 });
+  await page.waitForTimeout(160);
   await touch.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
-  await page.locator('#god-vg[data-swipe-done]').waitFor({ timeout: 3000 });
+  await page.waitForFunction(async el => {
+    const top = el.scrollTop;
+    for (let i = 0; i < 3; i++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      if (el.scrollTop !== top) return false;
+    }
+    return true;
+  }, await card.elementHandle(), { timeout: 3000 });
   assert.ok(await card.evaluate(el => el.scrollTop > 0), 'the swipe scrolled the choices');
   assert.equal((await card.boundingBox()).y,box.y,'scrolling moved the card');
   await card.locator('button.s').tap({ timeout:3000 });

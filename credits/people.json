@@ -193,6 +193,21 @@
           "date": "2026-12-21",
           "ko": "PC에서도 웹과 같은 거리 활동, 건물 마감과 시간대별 조명을 볼 수 있도록 원본 자료를 함께 쓰게 해 주셔서 감사합니다.",
           "en": "Thank you for bringing the street activities, building finishes and time-of-day lighting from the web game to PC using the same source data."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "퇴근한 시민이 집에서 저녁을 먹고 쉬는 날에도 식사를 챙기도록 하루 일정을 다듬어 주셔서 감사합니다.",
+          "en": "Thank you for adding dinner at home to worker routines and days off."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "시청역에서 서울역까지 직접 걸어 승차하고 요금과 도착 기록을 확인하는 PC 검사를 함께 다듬어 주셔서 감사합니다.",
+          "en": "Thank you for helping verify the walk to the platform, fare, train ride and arrival from City Hall to Seoul Station on PC."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "삼각지 갈림길에서 끊긴 흰 차선을 잇고 예전 파일이 남아 있어도 광화문 도로를 불러올 수 있게 해 주셔서 감사합니다.",
+          "en": "Thank you for joining the white dividers at the Samgakji fork and keeping Gwanghwamun roads available with older cached modules."
         }
       ]
     },
@@ -374,6 +389,11 @@
           "date": "2026-12-16",
           "en": "Thank you for proposing a comparison of expressway decks with bridge extents. The review tool now distinguishes partial source coverage from confirmed bridge tags.",
           "ko": "서울 자동차전용도로의 고가 구간과 지도에 표시된 교량 범위를 대조할 아이디어를 주셔서 감사합니다. 검사 도구에서 자료가 부족한 구간과 교량 표시가 확인된 구간을 구분하게 되었습니다."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "퇴근길이 길어져도 시민이 집에서 저녁을 먹고 쉴 시간을 지켜 주셔서 감사합니다.",
+          "en": "Thank you for keeping a full dinner break after a long commute and counting supper as time spent eating at home."
         }
       ]
     },

@@ -16,7 +16,7 @@ for (const [u, bl] of pool.c) {
   const n = by.get(u), plan = rt.plans?.[u];
   if (!n || !plan) continue;
   const d = fromNpc({ ...n, plan, rel: rt.rel?.[u] || [] });
-  // 풀 블록은 7:30~20:00로 잘려 있으므로 그 블록과 겹치는 계획 블록의 활동을 쓴다
+  // 풀 블록과 겹치는 활동을 쓴다. 교대 근무자에게는 20시부터 15분도 포함될 수 있다.
   const acts = bl.map(([s, e]) => ai((plan.find(r => r[0] < e && r[1] > s && r[2] !== 'home_rest') || plan.find(r => r[0] < e && r[1] > s))[2]));
   c.push([u, acts, [d.fz, d.emp ? 1 : 0, Math.round(d.inc), +d.workH.toFixed(2), +d.commH.toFixed(2), d.ties]]);
 }

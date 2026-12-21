@@ -22,11 +22,12 @@ const save=(n,v)=>writeFileSync(here(n),v);
 const list=atlasSheets(),keys=list.flatMap(d=>d.sites);
 assert.ok(keys.includes('outdoorRink') && keys.includes('station'));
 assert.equal(new Set(keys).size,keys.length);
+assert.equal(list.find(d=>d.sites.includes('hyesanStation'))?.source.finish,'north-hyesan-station.js');
 assert.throws(()=>districtSheets([{key:'../missing'}]));
 assert.throws(()=>districtSheets([{key:'repeat'},{key:'repeat'}]));
 assert.throws(()=>districtTags({key:'a',shine:2},6));
 const select=process.argv.includes('--all')?list:list.filter(d=>
-  d.sites.some(k=>['station','sinuiju','outdoorRink','hamhungCorner','goeup','tv','chollima'].includes(k)));
+  d.sites.some(k=>['station','sinuiju','outdoorRink','hamhungCorner','goeup','hyesanStation','tv','chollima'].includes(k)));
 const hash=b=>createHash('sha256').update(b).digest('hex');
 
 async function compatibility() {

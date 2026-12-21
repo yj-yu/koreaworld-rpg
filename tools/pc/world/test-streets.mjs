@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { buildRegion } from './region.mjs';
 import { checkSejong } from '../../../tests/helpers/sejong.mjs';
+import { checkGangnam } from '../../../tests/helpers/gangnam.mjs';
 import { BufferAttribute,BufferGeometry,Mesh,Raycaster,Vector3 } from 'three';
 import { checkSamgakji,checkStationEdges,checkStationCrossings } from '../../../tests/helpers/samgakji.mjs';
 
@@ -146,6 +147,7 @@ async function checkJunction(bytes,x,z) {
       });
     }
     if(z===-1)checkSejong(layers);
+    else if(z===7)checkGangnam(layers);
     else {
       checkSamgakji(layers);
       // Identify the eastern approach at the exposed outer kerb as well as
@@ -176,7 +178,7 @@ async function checkJunction(bytes,x,z) {
   } finally {
     for (const mesh of [...meshes,...source]) {mesh.geometry.dispose();mesh.material.dispose();}
   }
-  console.log('[PASS] PC',z===-1?'Sejong-daero':'Samgakji','surface probes',probes);
+  console.log('[PASS] PC',z===-1?'Sejong-daero':z===7?'Gangnam':'Samgakji','surface probes',probes);
 }
 
 if (process.argv.includes('--region')) {
@@ -197,7 +199,7 @@ if (process.argv.includes('--region')) {
         assert.ok(packet.inputs.includes(path),path);
       if (inspect && x===-1 && z===-1)
         assert.ok(packet.inputs.includes('public/data/seoul-district-boundaries.json'));
-      if (x===-1 && (z===3 || z===-1)) {
+      if (x===-1 && (z===3 || z===-1) || x===4 && z===7) {
         if (inspect) for (const path of ['public/structs/road-structs.js','public/structs/road-paint.js',
           'public/structs/station-paint.js','public/traffic-ext/street-lines.js'])
           assert.ok(packet.inputs.includes(path),path);

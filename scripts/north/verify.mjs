@@ -517,7 +517,7 @@ globalThis.createImageBitmap=async blob=>{
 };
 let arenaPanels=0,palacePanels=0,hallPanels=0,stationPanels=0,portPanels=0;
 let pendingFilm;
-let courtPanels=0,stadiumPanels=0,hamPanels=0,bowlingPanels=0,iceSigns=0,wardSigns=0,hyesanSigns=0;
+let courtPanels=0,stadiumPanels=0,hamPanels=0,bowlingPanels=0,iceSigns=0,wardSigns=0,hyesanSigns=0,riverSigns=0,squareSigns=0;
 const local = await loadNorth({ toXZ:xy, scene, land,
   loadScenery:()=>import('../../public/app-ext/pyongyang.js'),
   loadTransit:()=>import('../../public/app-ext/north-transit.js'),
@@ -541,6 +541,8 @@ const local = await loadNorth({ toXZ:xy, scene, land,
       if(name==='north-regional.js' && cell===15 && art && painted)arenaPanels++;
       if(name==='north-sights.js' && cell===15 && art && painted)palacePanels++;
       if(name==='north-sosan-stadium.js' && cell===8 && painted)stadiumPanels++;
+      if(name==='north-hyesan-square.js' && cell>=8 && cell<=12 && painted)squareSigns++;
+      if(name==='north-ryanggang-river.js' && cell>=8 && cell<=11 && painted)riverSigns++;
       if(name==='north-hyesan-station.js' && cell>=8 && cell<=11 && painted)hyesanSigns++;
       if(name==='north-general-hospital.js' && cell>=8 && cell<=11 && painted)wardSigns++;
       if(name==='north-river-ice.js' && cell>=9 && cell<=11 && painted)iceSigns++;
@@ -1633,6 +1635,155 @@ for(const p of heritage) {
     for(const [a,b,h] of [[23.39,43.87,.51],[3.04,4.6,1.32],[-16.36,22.7,1.32]]){
       const [u,v]=world(p,a,b);
       assert.ok(nearby.push({x:u,z:v},.35,p.y+h),'Missing shuttle, console or service desk');
+    }
+  }
+  if(p.pack==='hyesan-square'){
+    assert.equal(p.finish,'hyesanSquare');
+    assert.ok(squareSigns>=10);
+    assert.ok(details.has(p.key)&&p.estimated&&p.walks.length>=30);
+    const [far,near]=counts.get(p.key);
+    assert.ok(far<3400&&near<72700,'Hyesan Square '+p.key+' '+far+' '+near);
+    function roof(x,z,h){
+      const [u,v]=world(p,x,z),top=nearby.roofAt(u,v,Infinity)-p.y;
+      assert.ok(withinRoofRange(p.y+top+1,p.y));
+      assert.ok(Math.abs(top-h)<.109,'Square roof '+[p.key,x,z,h,top]);
+    }
+    function solid(x,z,h=0){
+      const [u,v]=world(p,x,z);
+      assert.ok(nearby.push({x:u,z:v},.35,p.y+h+.53),'Square obstacle '+[p.key,x,z]);
+    }
+    if(p.key==='kwangjangStore'){
+      roof(-7.64,-.114,15.27);roof(23.8,.4,14.013);
+      // Walk both ways along the 3 m sidewalk generated beside the
+      // 10.5 m road, including room for passing on either side.
+      for(const side of [-1,0,1]){
+        await crossSite(p,nearby,[[-49,10.96+side,0],[49,9.29+side,0]]);
+      }
+      solid(-11.88,6.58);solid(-21,7.221);
+      for(const [x,z,h] of [[28.913,76.247,.34],[34.456,74.191,.34],
+        [-32.423,64.33,1.09],[-27.008,63.921,1.09],[-21.365,64.394,1.09]]){
+        solid(x,z,h);
+        for(const dx of [-.74,.74])for(const dz of [-1.36,1.36]){
+          const [u,v]=world(p,x+dx,z+dz);
+          assert.ok(Math.abs((await groundAt(u,v))-p.y-h)<.072,'Parked wheels '+[x,z]);
+        }
+      }
+      for(const x of [-13.288,-10.468,-7.648,-4.828,-2.008]){
+        await crossSite(p,nearby,[[x,10.25,0],[x,5.862,.48]]);
+      }
+    }else if(p.key==='hyesanHall'){
+      roof(-10,-5.388,16.14);roof(11.72,13.877,11.063);roof(11.644,-14.962,10.738);
+      // Preserve the open inner ring, including the route under the wing.
+      for(const x of [10.53,11.719,12.76]){
+        const [u,v]=world(p,x,.585);
+        assert.ok(nearby.roofAt(u,v,Infinity)<p.y+.213);
+        await crossSite(p,nearby,[[x,27.945,0],[x,12.023,0],[x,-7.85,0]]);
+      }
+      solid(-8.493,23.573);solid(9.296,9.115);solid(8.092,-5.64);
+      for(const x of [-17.898,-14.136,-10.374,-6.612,-2.85]){
+        await crossSite(p,nearby,[[x,28.278,0],[x,22.378,1.106]]);
+      }
+    }else if(p.key==='hyesanOctagon'){
+      roof(0,0,20.8);roof(7.2,3.75,19.321);
+      for(const [x,z] of [[-14,4],[.31,-14.3],[14,-4.3],[3,14.1]])roof(x,z,13.284);
+      solid(-1,16.22);solid(18.011,-1.24);
+      for(const x of [-3.973,-1.112,1.756]){
+        await crossSite(p,nearby,[[x,22.59,0],[x,18.312,.616]]);
+        await crossSite(p,nearby,[[x+2.625,-22.592,0],[x+2.625,-18.35,.616]]);
+      }
+    }else{
+      assert.equal(p.key,'ryanggangLibrary');
+      roof(-31.75,-7.677,15.527);roof(-.3,9.38,15.64);roof(32.118,-5.218,15.527);
+      roof(-24.467,-14.61,11.958);roof(2.76,-2.01,12.945);
+      for(const x of [-5.552,-2.075,1.421,4.898])solid(x,13.957);
+      for(const x of [-3.819,-.327,3.165]){
+        await crossSite(p,nearby,[[x,17.051,0],[x,13.35,.735]]);
+      }
+    }
+  }
+  if(p.pack==='ryanggang-river'){
+    assert.equal(p.finish,'ryanggangRiver');
+    assert.ok(riverSigns>=8);
+    assert.ok(details.has(p.key)&&p.estimated&&p.walks.length>=26&&crowns.has(p.key));
+    const [far,near]=counts.get(p.key);
+    assert.ok(far<8800&&near<77000,'Riverfront '+p.key+' '+far+' '+near);
+    function roof(x,z,h){
+      const [u,v]=world(p,x,z),top=nearby.roofAt(u,v,Infinity)-p.y;
+      assert.ok(withinRoofRange(p.y+top+1,p.y));
+      assert.ok(Math.abs(top-h)<.102,'Riverfront roof '+[p.key,x,z,h,top]);
+    }
+    function solid(x,z){
+      const [u,v]=world(p,x,z);
+      assert.ok(nearby.push({x:u,z:v},.35,p.y+.53),'Riverfront obstacle '+[p.key,x,z]);
+    }
+    if(p.key==='ryanggangTheatre'){
+      // OSM w425918112. The old 10 m mask cut through the road at the
+      // theatre and on both sides of the bend. Check every vertex of
+      // each terrain cell below the carriageway, across the tile seam.
+      const bank=[
+        [-9.051,222.498],[38.364,88.89],[68.679,3.469],[124.967,-155.138],
+        [149.275,-224.697],[211.784,-403.565],[222.939,-429.851],[251.531,-463.416],
+        [266.764,-498.767],[293.376,-594.366],[310.183,-650.452],[336.344,-766.235],
+        [337.162,-831.553],[325.454,-886.756],[285.09,-957.978],[238.505,-1068.525],
+        [177.379,-1231.559],[120.308,-1418.633],[80.347,-1533.151],[38.982,-1680.194],
+        [28.366,-1698.81],[-13.219,-1928.677],[-21.176,-2011.966],[-37.744,-2151.982],
+        [-48.016,-2202.398],[-85.053,-2289.401],[-118.466,-2334.113]
+      ];
+      let count=0,water=0,verge=0;
+      for(let j=1;j<bank.length;j++){
+        const [x,z]=bank[j-1],[u,v]=bank[j],len=Math.hypot(u-x,v-z),c=(u-x)/len,s=(v-z)/len;
+        for(const offset of [-4.25,0,4.25,49]){
+          let last;
+          for(let k=0;k<=Math.ceil(len);k++){
+            const d=Math.min(k,len);
+            const [a,b]=world(p,x+c*d-s*offset,z+s*d+c*offset);
+            const y=await groundAt(a,b);
+            const f=fields.get(Math.floor(a/1000)+'_'+Math.floor(b/1000));
+            const i=Math.floor((a-f.x0)/f.cell)+f.n*Math.floor((b-f.z0)/f.cell);
+            if(offset===49){
+              if(f.cover[i]===3)water++;
+              continue;
+            }
+            for(const q of [i,i+1,i+f.n,i+f.n+1])assert.notEqual(f.cover[q],3,'Amnok road underwater '+[j,k,offset]);
+            if(k)assert.ok(Math.abs(y-last)<.057,'Amnok road step '+[j,k,offset,y,last]);
+            if(offset===4.25&&f.cover[i]===2)verge++;
+            last=y;
+            count++;
+          }
+        }
+      }
+      assert.equal(count,8214);
+      assert.ok(verge>800,'Lost the planted part of the Amnok road');
+      assert.ok(water>2100,'Amnok water lost beside river road');
+      roof(18.4,-1.35,24.17);roof(18.4,21.529,18.513);roof(-20.3,11.9,17.133);
+      roof(-19.54,36.4,13.45);roof(-46.1,2.6,13.45);
+      solid(55.47,-.075);solid(-38.96,43.87);solid(-27.561,44.291);solid(-34.05,44.174);solid(-43.95,29.78);
+      for(let i=-2;i<=2;i++){
+        const u=-19.54+i*4.126,z=2.6+i*4.862;
+        await crossSite(p,nearby,[[u,42.127,0],[u,39.43,.32],[u,34.845,.64]]);
+        await crossSite(p,nearby,[[-52.173,z,0],[-48.172,z,.64],[-44.183,z,.64]]);
+      }
+      await crossSite(p,nearby,[[23.776,-48.775,0],[23.776,-45.165,.471]]);
+    }else if(p.key==='hyesanCourt'){
+      roof(13.11,-24.21,14.496);roof(-11.82,3.61,14.469);roof(12,31.63,14.423);
+      solid(-11.17,22.341);solid(-1.745,-8.15);solid(2.74,-3.624);
+      await crossSite(p,nearby,[[9.85,-8.23,0],[9.85,-13.92,.306]]);
+      await crossSite(p,nearby,[[26.1,8.631,0],[19.214,8.631,.306]]);
+    }else{
+      assert.equal(p.key,'hyesanBend');
+      for(const [x,z] of [[-39.18,28.41],[-12.468,27.61],[-7.701,26.4],[1.54,12.93],[15.31,-22.41]])roof(x,z,24.586);
+      solid(13.273,24.671);solid(-30.287,20.777);solid(-35.761,20.766);solid(-8,24.95);solid(-12,33.742);
+      const enter=async(a,b,c,d,n,i)=>{
+        const s=(i+.5)/n,L=Math.hypot(c-a,d-b);
+        const x=a+(c-a)*s,z=b+(d-b)*s;
+        const point=r=>[x-r*(d-b)/L,z+r*(c-a)/L];
+        const [u,v]=world(p,...point(5.987));
+        const ground=(local.deck(u,v)??await groundAt(u,v))-p.y;
+        await crossSite(p,nearby,[[...point(5.987),ground],[...point(1.459),.306]]);
+      };
+      for(const i of [6,15])await enter(3.142,24.34,32.717,-50.204,22,i);
+      for(const i of [3,10,17])await enter(19.747,-54.471,-8.187,18.199,21,i);
+      await crossSite(p,nearby,[[-22.57,16.23,.04],[-22.57,22.04,.306]]);
     }
   }
   if(p.pack==='hyesan-station'){

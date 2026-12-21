@@ -9,9 +9,11 @@ import grades from './grades.js';
 import { fitPavement } from './pavement.js';
 import { mangwon, mangwonPath, mangwonPortal } from './mangwon.js';
 import {fitRaised} from '../traffic-ext/crossing-paint.js';
-import { applyHdPaint } from '../traffic-ext/hd-paint.js';
+import * as hdPaint from '../traffic-ext/hd-paint.js';
 import { insidePoint, portalRamp } from './tunnel-ends.js';
-import { reset as swReset, outside, strip, zebra, registerShoulder, fitFootway, refuges, busPlatforms, supportedPlatforms, cornerFace } from './sidewalk-corners.js';
+import * as corners from './sidewalk-corners.js';
+const {reset:swReset,outside,strip,zebra,registerShoulder,fitFootway,refuges,busPlatforms,supportedPlatforms,cornerFace}=corners;
+const roadFits={slip:true,forecourt:!!(registerShoulder && hdPaint.TRIPLE_STOP_STEP)};
 // 워커 전용 입체 도로 구조물: 보행 육교 상판, 계단, 산악 터널 입구, 지하차도 진입로(옹벽)와 상자형 입구
 // (scripts/build-road-structures.mjs가 굽는 public/data/road-structures.bin)
 // Vite 번들 밖 모듈(public/structs): init에 데이터가 있을 때만 워커가 URL로 불러온다.
@@ -136,8 +138,14 @@ export function mk(I, b, h) {
     f.fw = ways && nearby ? (P, dy) => besideRoad(P, nearby, dist, dy) : undefined;
     if(ways && nearby && hd?.survey?.platforms?.length)hd=supportedPlatforms(hd,nearby,neighbours,dist);
     if(ways && nearby && hd?.survey?.raised?.length)hd=fitRaised(hd,nearby);
-    forks=hd && ways ? forkEdges(hd,ch) : null;
-    const station=forks?.marks?.station;
+    forks=hd && ways ? forkEdges(hd,ch,roadFits) : null;
+    let station=forks?.marks?.station;
+    // An older route reader can expose the three-arm bend directly
+    // to a two-arm sidewalk worker. Retire its paint with the bend.
+    if(station?.continuation && !station.forecourt && station.verge?.[3]?.west) {
+      forks.oldForecourt=station.continuation.paths;
+      station=forks.marks.station={...station,continuation:null,verge:station.verge.slice(0,3)};
+    }
     // Sajik-ro. B221AG060007 meets 515s 0688 and 0580 at
     // (-502.47,-1033.11). Join both 4 m walks just east of the
     // 45 cm bar. The 7 cm shoulder allowance and the three-row
@@ -263,7 +271,7 @@ export function mk(I, b, h) {
           }
         }
       }
-      if(station?.verge)registerShoulder(r,ways,B.p.length/3,rp.length);
+      if(station?.continuation)registerShoulder?.(r,ways,B.p.length/3,rp.length);
       forks?.add(P,r,B.p.length/3);
       if(r.w>=5)paint?.add(B.p.length/3,rp,r);
       // The default below 5 m is an unmarked path. Keep the surveyed
@@ -297,8 +305,22 @@ export function mk(I, b, h) {
     if (B.mojeon) trimMojeon(B.p);
     // Verify the last row of the footway before lifting the preceding three pairs.
     const j=B.walkRise,v=B.p;
-    if(j && near([(v[j+17]+v[j+20])/2,(v[j+19]+v[j+22])/2],-375.04,3506.58))
+    if(j && near([(v[j+17]+v[j+20])/2,(v[j+19]+v[j+22])/2],-375.04,3506.58)) {
       for(let i=0;i<6;i++) v[j+i*3]+=i<2 ? .11 : i<4 ? .10 : .065;
+      // Samgakji, east slip. Fit only with the signed 503 and the
+      // unchanged turn of footway 39. Widths are estimated between
+      // the existing 19.6 and 20.4 m arms, not surveyed kerbs.
+      const end=forks?.marks?.undivided?.find(m=>m.dividers?.join)?.end;
+      if(flares && end && near([v[3*end-15],v[3*end-13]],-379.51,3508.92) &&
+          abs(v[j+20]-v[j+26])+abs(v[j+22]-v[j+28])<.01 &&
+          near([v[j+38],v[j+40]],-372.75,3501.77)) {
+        // Taper just the final outer shoulder. Both walk ribbons
+        // share a row where the raised part runs into the flat part.
+        flares.shift.push([3*end-15,.36,.27]);
+        [.78,.38,.44,.61,.61,.71,.62].forEach((d,k)=>
+          flares.shift.push([j+2+6*k,-.8*d,-.6*d]));
+      }
+    }
     barriers(B,...args);
     if(forks?.marks?.station?.islands)refuges(forks.marks.station.islands);
     if(platforms)busPlatforms(platforms);
@@ -362,7 +384,9 @@ export function mk(I, b, h) {
     I.observePavement?.(road,ranges,ht,1,end,tiles);
     if(forks?.diagonals && marks?.crossings?.length)
       marks={...marks,diagonals:forks.diagonals,cornerFace};
-    if (marks) applyHdPaint(road,marks,deckStart,han,paint?.removed,surface?.source,below);
+    if(forks?.oldForecourt && marks?.undivided)
+      marks.undivided=marks.undivided.filter(arm=>arm.paths!==forks.oldForecourt);
+    if (marks) hdPaint.applyHdPaint(road,marks,deckStart,han,paint?.removed,surface?.source,below);
     if(!forks?.fitted)paint?.clear(road,deckStart,end);
     forks?.apply(road);
     // Fitted roads have their own lane material and clearance. Resolve

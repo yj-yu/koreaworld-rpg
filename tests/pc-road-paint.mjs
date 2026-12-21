@@ -43,12 +43,32 @@ for (const start of [-3,0,2.532]) {
   const pieces=cutPaint(region);
   assert.ok(Math.abs(area(pieces)-6*(.2+.8*.21))<.00001);
   assert.equal(streetChannels(pieces).tags[0],6.25);
+  // Reversing the diagonals or shifting their phase preserves area.
+  // Each sliver must lie entirely inside one web paint interval.
+  const phase=i=>pieces.uv[2*i+1]-pieces.uv[2*i];
+  for (let j=0;j<pieces.idx.length;j+=3) {
+    const ids=Array.from(pieces.idx.subarray(j,j+3));
+    if (ids.every(i=>pieces.uv[2*i]<=.16001)) continue;
+    const k=Math.round(phase(ids[0]));
+    assert.ok(ids.every(i=>pieces.uv[2*i]>=.15999 && Math.abs(phase(i)-k)<.10501));
+  }
 }
 const safety=quad(7,0,2,0,2);
 for (let k=0;k<4;k++) safety.col[3*k]=2;
 const fragment=cutPaint(safety);
 assert.ok(Math.abs(area(fragment)-1.001414)<.00001);
 assert.deepEqual([...streetChannels(fragment).tags.slice(0,2)],[7.25,2]);
+// Surveyed arcs use a varying third distance. Clip all three edges and
+// keep that value at each new vertex, even when it exceeds unit colour.
+const bent=quad(7,-.5,2.5,-.25,2.75);
+for (let i=0;i<4;i++) bent.col[3*i]=1.2+.25*bent.uv[2*i+1];
+const cut=cutPaint(bent),mapped=streetChannels(cut);
+// The web half-plane is x + .75y <= 1.2 + .001/.707107.
+// Translate the -.001 bounds to the origin. The quad maps 3 UV metres to 1 m across.
+const span=1.2+.001/.707107+(1+.75)*.001;
+assert.ok(Math.abs(area(cut)-span**2/(2*.75*3))<.00001);
+for (const i of cut.idx)
+  assert.ok(Math.abs(mapped.tags[2*i+1]-1.2-.25*cut.uv[2*i+1])<.00001);
 for (const d of [2,3]) assert.equal(streetChannels(quad(d,0,1,0,1,-1)).tags[0],d+4);
 assert.throws(()=>cutPaint(quad(6,0,.8,-1,2000)),/keep-clear/);
 const road=quad(64,-.8,.8,2,3);

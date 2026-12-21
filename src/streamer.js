@@ -1,4 +1,4 @@
-import { tileFiles, retrySources } from './tile-files.js';
+import { tileFiles, retrySources, waitForMap } from './tile-files.js';
 import { decodeSeoulCrossings } from './crossing-data.js';
 import { setSignFinish } from './sign-glyphs.js';
 import { installPbrTextures } from './pbr-textures.js';
@@ -37,7 +37,7 @@ import { loadGlbGeometries } from './glb-lite.js';
 import { createTilePresentation, attachTrees, detachTrees, isTilePresented } from './tile-presentation.js';
 import { createShellPool, planes } from './shell-pool.js';
 import { skylineView } from './skyline-view.js';
-import { loadWorkerData } from './worker-init-data.js';
+import { loadWorkerData, shopRows } from './worker-init-data.js';
 import { hypot as Mh } from './hyp.js';
 
 import { treeInstances, treePacker } from './tree-shadows.js';
@@ -2037,20 +2037,42 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     totBF += buf.byteLength; rawC.set(k, buf); lruCap(rawC, lodCfg.cap); return buf;
   }
 
+  // Share a file between shop lookups, arrivals and the sign queue. A
+  // failed read stays pending for the next visit, never an empty street.
+  const seoulShops = tileFiles(UI.lods.high.cap, async (k, signal) => {
+    const {sFile, s} = manifest.chunks[k];
+    const r = await fetch(assetUrl(NM[4] + sFile), { signal });
+    if (!r.ok) throw Error(sFile);
+    const rows = await r.json();
+    if (!Array.isArray(rows) || (s != null && rows.length !== s) ||
+        !rows.every(q => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]) &&
+          Number.isFinite(q[2]) && Number.isFinite(q[3]) && typeof q[4] === 'string' && q[4].trim())) throw Error(sFile);
+    return rows;
+  });
   async function fetchSigns(k, meta, ab = true) {
     const cs = commSignsMap.get(k);
-    if (!meta.sFile && !cs) return null;
-    if (signC.has(k)) return signC.get(k);
-    if (!meta.sFile) { signC.set(k, cs); return cs; }
+    if (!meta.sFile) return cs || null;
+    if (signC.has(k)) return shopRows(cs, signC.get(k));
     try {
+      if (!meta.kr) {
+        const rows = await withCtrl(cMid(meta.tx), cMid(meta.tz), ab, s => waitForMap(s, () => seoulShops(k)));
+        return rows && shopRows(cs, rows);
+      }
       // 지방 청크 간판: 서울 밖 '서울' 든 상호 뺌(korea-stream.js krSigns, BLDG-D 87)
-      const region = meta.kr && await withCtrl(cMid(meta.tx), cMid(meta.tz), ab, s => krMod.buildChunk(meta.tx, meta.tz, s));
-      const raw = meta.kr ? (krMod.krSigns ? krMod.krSigns(region?.signs) : region?.signs || [])
-        : await trFetch(assetUrl(NM[4] + meta.sFile), cMid(meta.tx), cMid(meta.tz), ab).then(r => (r.ok ? r.json() : null));
-      const d = raw ? (cs ? [...cs, ...raw] : raw) : (cs || null);
-      if (d && !region?.missing) { signC.set(k, d); lruCap(signC, lodCfg.cap); }
-      return d;
-    } catch { return cs || null; }
+      const region = await withCtrl(cMid(meta.tx), cMid(meta.tz), ab, s => krMod.buildChunk(meta.tx, meta.tz, s));
+      const raw = krMod.krSigns ? krMod.krSigns(region?.signs) : region?.signs || [];
+      // readRaw also fills this cache. Keep only source rows in both paths.
+      if (region && !region.missing && krMetas.get(k) === meta) { signC.set(k, raw); lruCap(signC, lodCfg.cap); }
+      return shopRows(cs, raw);
+    } catch { return null; }
+  }
+
+  async function shopsAt(tx, tz) {
+    await initDataP;
+    const pair = getMeta(tx, tz);
+    if (!pair) return null;
+    const [k, meta] = pair;
+    return await fetchSigns(k, meta, false) ?? commSignsMap.get(k) ?? null;
   }
 
   const cCur = (k, lod, tok) => { const f = inFl.get(k); return !!f && f.lod === lod && f.tok === tok; };
@@ -2091,10 +2113,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   let initialAtlas;
   const attSign = (e, sm, batch = false) => { sgRev++; if (batch) initialAtlas = sm.material.map; else zeroHitch?.initTexture?.(sm.material?.map); e.group.add(sm); e.signMesh = sm; e.ps = null; };
   const reqDefSigns = (k, e) => {
-    if (e.sf || !(e.m?.sFile || commSignsMap.has(k))) return; e.sf = true;
+    if (e.sf || !(e.m?.sFile || commSignsMap.has(k)) || (!e.m.kr && seoulShops.waiting(k))) return;
+    e.sf = true;
     fetchSigns(k, e.m, true).then(sg => {
       e.sf = false; const cur = loaded.get(k); if (!cur || cur !== e || cur.lod !== 'near' || cur.signMesh || cur.ps === null) return;
-      cur.ps = sg || []; if (lSpd <= 28 && lAlt <= 160 && (!hasP || distL(cMid(cur.tx), cMid(cur.tz)) <= 640)) enqSign(k, cur.tx, cur.tz, cur.ps);
+      if (!sg) return;
+      cur.ps = sg; if (lSpd <= 28 && lAlt <= 160 && (!hasP || distL(cMid(cur.tx), cMid(cur.tz)) <= 640)) enqSign(k, cur.tx, cur.tz, cur.ps);
     }).catch(() => { e.sf = false; });
   };
 
@@ -2242,6 +2266,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (bj.pm) { const m = bj.pm; bj.pm = null; attSign(e, m); sa = true; cancelSign(bk); if (budget <= 0) continue; break; }
         if (budget <= 0) {
           while (!bj.task.done) { const m = bj.task.step(Infinity, 32, () => sgI); if (m) { attSign(e, m); sa = true; break; } }
+          e.ps = null;
           cancelSign(bk);
         } else { const m = bj.task.step(dl, 3, () => sgI); if (m) bj.pm = m; else if (bj.task.done) { e.ps = null; cancelSign(bk); } break; }
       }
@@ -2508,7 +2533,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           if (inFl.get(k)?.lod === 'mid') inFl.delete(k);
           if (!cur.signMesh && cur.ps !== null) sH.push((async () => {
             const sg = cur.ps ?? await fetchSigns(k, m, false);
-            if (loaded.get(k) === cur && !cur.signMesh && cur.ps !== null) {
+            if (sg && loaded.get(k) === cur && !cur.signMesh && cur.ps !== null) {
               cancelSign(k); const sm = buildSignChunkMesh(sg, heightAt, sgI, sCtx(cur.group, collider.byChunk.get(k), k));
               sm ? attSign(cur, sm, true) : (cur.ps = null);
             }
@@ -2550,7 +2575,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     yardExclusions: lmEx.filter((e, i) => e.poly && SEOUL_HERO_LANDMARKS[i].excludeYards).map(e => e.poly),
     // Instanced archetypes keep their own bounds outside the tile shells.
     facadeTiles: ARCH_ON ? null : loaded, root, mats, hlod, lakeUniforms: lakeMat.uniforms, collider, terrainHeightAt: readH,
-    shopsAt: (tx, tz) => { const m = getMeta(tx, tz); return m ? fetchSigns(m[0], m[1], false) : Promise.resolve(null); }, // 청크의 실제 가게 목록 [x, z, 방향, 분류, 이름] (자동 생활 가게 고르기)
+    shopsAt, // 청크의 실제 가게 목록 [x, z, 방향, 분류, 이름] (자동 생활 가게 고르기)
     archNear: (cam, normalNear) => archM?.cameraNear(cam, normalNear) ?? normalNear,
     arch: () => ({ chunks: archC.size, ...(archM?.stats() || { on: ARCH_ON }) }),
     // Traffic and collision use CPU data. Decorative meshes need a drawn host.

@@ -44,6 +44,20 @@ export function paintStroke(out,base,kept,width,code,rgb=white,guide) {
   }
 }
 
+// B2 records the junction path as white even where A058_L 017/002
+// identifies a bus guide. Take the colour from the city only on a
+// through path from a blue 504 to the other arm's short 531 cap.
+export function busGuide(path,lanes,arms=[]) {
+  const [,a,b]=path,A=path.at(-2),B=path.at(-1);
+  const first=arms.find(arm=>arm.paths.some(p=>p[0]===311 && hypot(a-p.at(-2),b-p.at(-1))<.03));
+  if(!first || !arms.some(arm=>arm!==first && arm.paths.some(p=>p[0]===211 && p.length===5 &&
+    hypot(p[1]-A,p[2]-B)<.03 && hypot(p[1]-p[3],p[2]-p[4])<1)))return -1;
+  const dx=A-a,dz=B-b,L=hypot(dx,dz);
+  const close=(x,z)=>abs((x-a)*dz-(z-b)*dx)<2*L && hypot(x-a,z-b)<L+3 && hypot(x-A,z-B)<L+3;
+  for(let i=3;i<path.length-2;i+=2)if(!close(path[i],path[i+1]))return -1;
+  return lanes.findIndex(([x,z,X,Z])=>close(x,z) && close(X,Z));
+}
+
 export function guideCurves(hd,out,base,limit,surface,occupied,busLanes) {
   const segments=[],bay=hd.station?.turn;
   function along(x,z,ux,uz,[a,b,A,B],d) {
@@ -52,24 +66,14 @@ export function guideCurves(hd,out,base,limit,surface,occupied,busLanes) {
     const t=((x-a)*dx+(z-b)*dz)/l;
     return t>=-d && t<=l+d && abs((x-a)*dz-(z-b)*dx)<l*d;
   }
-  function emit(points,path) {
-    const bus=path[0]===1;
+  function emit(points,path,bus) {
     if(points.length<2 || points.at(-1).s-points[0].s<.35)return;
     const kept=simplifyStroke(points);
     if(out.detail.length+kept.length*2>limit)return;
     paintStroke(out,base,kept,.1,4,bus?blue:white,{segments,path});
   }
   for(const path of hd.survey.paths) {
-    const bus=path[0]===1;
-    // In Gangnam the February city bus survey identifies two straight
-    // guides classified as ordinary white in B2. Keep just the bus axis
-    // when both ends agree and the municipal outline passed validation.
-    if(!bus && busLanes && busLanes.some(([x,z,X,Z])=>{
-      const a=path[1],b=path[2],dx=path.at(-2)-a,dz=path.at(-1)-b,L=hypot(dx,dz);
-      const close=(u,v)=>abs((u-a)*dz-(v-b)*dx)<2*L && hypot(u-a,v-b)<L+3 &&
-        hypot(u-a-dx,v-b-dz)<L+3;
-      return close(x,z) && close(X,Z);
-    }))continue;
+    const bus=path[0]===1 || busLanes && busGuide(path,busLanes,hd.station.busArms)>=0;
     let points=[],s=0;
     for(let j=3;j<path.length;j+=2) {
       const a=path[j-2],b=path[j-1],dx=path[j]-a,dz=path[j+1]-b,len=hypot(dx,dz);
@@ -84,14 +88,14 @@ export function guideCurves(hd,out,base,limit,surface,occupied,busLanes) {
         const ok=y!=null && lo!=null && hi!=null && abs(lo-y)<.02 && abs(hi-y)<.02;
         const prev=points.at(-1);
         if(!ok || prev && abs(y-prev.y)>.16*len/count+.02) {
-          emit(points,path);
+          emit(points,path,bus);
           points=[];
         }
         if(ok)points.push({x,z,y,s:s+len*t});
       }
       s+=len;
     }
-    emit(points,path);
+    emit(points,path,bus);
   }
   // Older city lines can describe different movements through the same
   // junction. Prefer a group of three supported curves over a stray dash.

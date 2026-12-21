@@ -529,6 +529,16 @@ function collisions(p,rects) {
   });
 }
 
+// Contact rings, steps and landable tiers belong to the original model
+// directory. They can be used without creating a scene or loading detail.
+export function landmarkContacts(p,spec,registerTread,r=p.angle*PI/180) {
+  const boxes=collisions({...p,r},spec.colliders);
+  for(const index of spec.treads || [])registerTread?.(boxes[index]);
+  for(const [index,rise] of spec.inclines || [])registerTread?.(boxes[index],rise);
+  for(const index of spec.lofts || [])boxes[index].walkableRoof=true;
+  return boxes;
+}
+
 // Distant buildings are drawn from the same measured footprints as the streamer's near meshes.
 // A 500 m block disappears from this draw as soon as its full chunk is committed.
 function distant(T,group,material,blocks) {
@@ -775,10 +785,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
   const objects=sites.map(p=>{
     const spec=directory.get(p.key);
     const r=p.angle*PI/180;
-    const boxes=collisions({...p,r},spec.colliders);
-    for(const index of spec.treads || [])registerTread?.(boxes[index]);
-    for(const [index,rise] of spec.inclines || [])registerTread?.(boxes[index],rise);
-    for(const index of spec.lofts || [])boxes[index].walkableRoof=true;
+    const boxes=landmarkContacts(p,spec,registerTread,r);
     shapes.push(...boxes);
     return { ...p, spec, r };
   });

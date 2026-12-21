@@ -1,9 +1,17 @@
 // 굽기의 사본 모드 (BAKE_REPLICAS): 큰 표본으로 규칙을 재는 용도. 게임이 읽는 파일은 건드리지 않고, 원래 시민의 일과는 같아야 한다.
 import assert from 'node:assert/strict';
+import { attachRoutine, planForDay } from '../public/npc/work-day.js';
+import { mainWake } from '../scripts/lib/routine-sleep.mjs';
+import { sleepPeriod } from '../public/npc/daily-life.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+
+const rest = (a, b, why) => [a, b, 'home_rest', 'home', 1, 1, why];
+assert.equal(mainWake([rest(0, 7, 'sleep'), rest(14, 15, 'nap')]), 7);
+assert.equal(mainWake([[0, 5, 'work_focus'], rest(6, 14, 'sleep')]), 14);
+assert.equal(mainWake([rest(13, 14, 'nap'), rest(22, 24, 'sleep')]), null);
 
 const GAME = 'public/data/npc/routines.json', before = fs.readFileSync(GAME, 'utf8');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'routine-rules-test-')), out = path.join(dir, 'r.json');
@@ -19,12 +27,57 @@ try {
   }
   assert.ok(ids.some(u => JSON.stringify(rep.plans[u + '#1']) !== JSON.stringify(game.plans[u])), 'replicas differ from their source');
   // 사본을 게임 파일에 쓰는 실수는 막혀 있다
-  const bad = spawnSync(process.execPath, ['scripts/bake-npc-routines.mjs'], { env: { ...process.env, BAKE_REPLICAS: '2', BAKE_OUT: '' }, encoding: 'utf8' });
-  assert.notEqual(bad.status, 0); assert.match(bad.stderr, /BAKE_REPLICAS needs BAKE_OUT/);
+  // 경로 검사가 망가져도 실제 게임 자료를 대상으로 실패 시험을 하지 않는다.
+  const fake = path.join(dir, GAME), log = path.join(dir, 'report.txt');
+  fs.mkdirSync(path.dirname(fake), { recursive: true });
+  fs.writeFileSync(fake, '{}');
+  fs.writeFileSync(path.join(path.dirname(fake), 'seoul-citizens.json'), '{"citizens":[]}');
+  for (const target of ['', GAME, fake]) {
+    const fd = fs.openSync(log, 'w');
+    try {
+      const bad = spawnSync(process.execPath, [path.resolve('scripts/bake-npc-routines.mjs')], {
+        cwd: dir, env: { ...process.env, BAKE_REPLICAS: '2', BAKE_OUT: target }, stdio: ['ignore', 'ignore', fd]
+      });
+      assert.ifError(bad.error);
+      assert.notEqual(bad.status, 0);
+    } finally { fs.closeSync(fd); }
+    assert.match(fs.readFileSync(log, 'utf8'), /BAKE_REPLICAS needs BAKE_OUT/);
+    assert.equal(fs.readFileSync(fake, 'utf8'), '{}');
+  }
   assert.equal(fs.readFileSync(GAME, 'utf8'), before);
-  // 재는 스크립트가 돌고 나이대 다섯 줄을 낸다
-  const txt = execFileSync(process.execPath, ['scripts/measure-routine-rules.mjs', '3'], { encoding: 'utf8' });
+  // A partial checkout once generated a plausible roster with zero hikes.
+  for (const file of ['overture-peaks.json', 'npc-homes.json']) {
+    const result = spawnSync(process.execPath, [path.resolve('scripts/bake-npc-routines.mjs')], {
+      cwd: dir, env: { ...process.env, BAKE_REPLICAS: '0', BAKE_OUT: fake }, encoding: 'utf8'
+    });
+    assert.ifError(result.error);
+    assert.notEqual(result.status, 0);
+    assert.ok(result.stderr.includes(file), result.stderr);
+    assert.equal(fs.readFileSync(fake, 'utf8'), '{}');
+    fs.mkdirSync(path.join(dir, 'data/places'), { recursive: true });
+    fs.copyFileSync('data/places/' + file, path.join(dir, 'data/places', file));
+  }
+  const fd = fs.openSync(log, 'w');
+  try {
+    execFileSync(process.execPath, ['scripts/measure-routine-rules.mjs', '3'], { stdio: ['ignore', fd, 'inherit'] });
+  } finally { fs.closeSync(fd); }
+  const txt = fs.readFileSync(log, 'utf8');
   assert.equal(txt.split('\n').filter(l => /^(\d0대|60세 이상) \|/.test(l)).length, 5);
+  // 야간 근무자가 있는 20대의 결과를 실행 중 수면 판정과 직접 대조한다.
+  const young = JSON.parse(fs.readFileSync('public/data/npc/seoul-citizens.json')).citizens.filter(n => n.age >= 20 && n.age < 30);
+  let minutes = 0;
+  for (const c of young) {
+    const n = attachRoutine(c, game);
+    for (let i = 0; i < 7; i++) {
+      n.plan = planForDay(n, i >= 5, '2027-01-' + String(4 + i).padStart(2, '0'), false);
+      for (let m = .5; m < 1440; m++) {
+        const h = m / 60, row = n.plan.find(r => r[0] <= h && h < r[1]);
+        if (sleepPeriod(n, row, h)) minutes++;
+      }
+    }
+  }
+  const measured = Number(txt.match(/^20대 \| ([\d.]+)/m)?.[1]);
+  assert.ok(Math.abs(measured - minutes / 60 / 7 / young.length) < .02, 'include sleep after night shifts');
   assert.equal(fs.readFileSync(GAME, 'utf8'), before);
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 {

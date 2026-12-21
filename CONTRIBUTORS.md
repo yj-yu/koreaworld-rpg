@@ -68,6 +68,9 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-21: Thank you for keeping the trip home within the day after long shifts and measuring leisure and naps across a larger population.
 - 2026-12-21: Thank you for coordinating dinner at work and at home so residents on late shifts eat once.
 - 2026-12-21: Thank you for bringing the street activities, building finishes and time-of-day lighting from the web game to PC using the same source data.
+- 2026-12-21: Thank you for adding dinner at home to worker routines and days off.
+- 2026-12-21: Thank you for helping verify the walk to the platform, fare, train ride and arrival from City Hall to Seoul Station on PC.
+- 2026-12-21: Thank you for joining the white dividers at the Samgakji fork and keeping Gwanghwamun roads available with older cached modules.
 
 - Founding work before the ledger began: 989.3 points, the whole project as it stood then, spread over 7 founding days.
 - Main areas: `tests`, `scripts/north`, `public/data`, `scripts/blender`
@@ -224,6 +227,9 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-21: 근무 시간이 긴 시민의 귀가 시간을 지키고, 큰 표본에서 여가와 낮잠을 함께 검증해 주셔서 감사합니다.
 - 2026-12-21: 늦게까지 일하는 시민도 저녁을 한 번만 먹도록 일터와 집의 식사 시간을 맞춰 주셔서 감사합니다.
 - 2026-12-21: PC에서도 웹과 같은 거리 활동, 건물 마감과 시간대별 조명을 볼 수 있도록 원본 자료를 함께 쓰게 해 주셔서 감사합니다.
+- 2026-12-21: 퇴근한 시민이 집에서 저녁을 먹고 쉬는 날에도 식사를 챙기도록 하루 일정을 다듬어 주셔서 감사합니다.
+- 2026-12-21: 시청역에서 서울역까지 직접 걸어 승차하고 요금과 도착 기록을 확인하는 PC 검사를 함께 다듬어 주셔서 감사합니다.
+- 2026-12-21: 삼각지 갈림길에서 끊긴 흰 차선을 잇고 예전 파일이 남아 있어도 광화문 도로를 불러올 수 있게 해 주셔서 감사합니다.
 
 - 기록을 시작하기 전의 창업 작업: 989.3점. 그때까지 만든 프로젝트 전체를 창업 기간 7일에 나누어 계산했습니다.
 - 주로 한 곳: `tests`, `scripts/north`, `public/data`, `scripts/blender`

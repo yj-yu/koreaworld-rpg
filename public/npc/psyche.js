@@ -73,7 +73,9 @@ export function today(P, p, id, c = {}) {
 
 /** 게임 속 시민(npc 객체)에서 마음 모형 입력을 만든다 (sim 시민은 일과표와 업종 월급, 이름 있는 시민은 나이와 직업). */
 export function fromNpc(n) {
-  const s = n.sim || {}, age = +n.age || 35, sx = /여/.test(n.sex) ? 1 : 0, plan = n.plan || [];
+  const s = n.sim || {}, age = +n.age || 35, sx = /여/.test(n.sex) ? 1 : 0;
+  // 이름 있는 시민은 처음 만난 날과 무관하게 평일 일과를 쓴다. sim은 말투를 빌린 시민의 planW가 섞일 수 있다.
+  const plan = !n.sim && n.planW?.length ? n.planW : n.plan || [];
   const ft = String(n.family_type || ''), m = ft.match(/(\d)인/), fz = /혼자|1인/.test(ft) ? 1 : /부부|^배우자와/.test(ft) ? 2 : m ? +m[1] : ft ? 3 : 2;
   const dur = (k, f = () => 1) => plan.reduce((a, r) => a + (r[2] === k && f(r) ? r[1] - r[0] : 0), 0), wd = dur('work_focus');
   const ro = s.role, kid = ro === 1 || ro === 2 || age < 20, emp = !kid && (ro != null ? ro === 0 || ro === 5 || ro === 6 : earns(n));

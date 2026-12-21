@@ -18,7 +18,8 @@ import { parsePassengers,passengerGeometry,glance } from '../../../public/app-ex
 import { skaters } from '../../../public/app-ext/north-skaters.js';
 import { worldFrame } from './frame.mjs';
 import { encodeFrame } from './protocol.mjs';
-import { withLayers,frameWriter,capabilities } from './layers.mjs';
+import { withLayers,frameWriter,capabilities,skyBlock } from './layers.mjs';
+import { windowBlock } from './windows.mjs';
 import { installActivities } from './activity-source.mjs';
 import { activityFiles } from './activities.mjs';
 
@@ -156,6 +157,18 @@ async function exercise(level) {
     assert.deepEqual(packet,withLayers(encodeFrame(frame,902,i+2),{ACT1:block}));
     assert.ok(!packet.includes('personal-photo'));
     if (i===0) {
+      // Exercise the same poses with a long WIN1 and real rain in every
+      // block order. A window copy must never change the weather.
+      const rainy={...frame,sky:{...frame.sky,weather:'rain',pinned:'night',windowRates:[.1,.2,.3,.4]},
+        atmosphere:{density:.625,opacity:.75,film:.5,north:2,east:-3}};
+      const WIN1=windowBlock(rainy,true),ATM1=skyBlock(rainy),ACT1=block;
+      const orders=[{WIN1,ATM1,ACT1},{WIN1,ACT1,ATM1},{ACT1,WIN1,ATM1},
+        {ACT1,ATM1,WIN1},{ATM1,ACT1,WIN1},{ATM1,WIN1,ACT1}];
+      for (const [j,blocks] of orders.entries()) {
+        const mode=['walk','drive','fly'][j%3];
+        const mixed=encodeFrame({...rainy,player:{...rainy.player,mode}},902,i+2);
+        save('order'+j+'.kwf',withLayers(mixed,blocks));
+      }
       // A peer may already be using all seven other slots. Exercise
       // skipping unknown blocks both before and after the activity.
       const extra=Object.fromEntries(Array.from({length:7},(_,k)=>['X00'+k,Buffer.from([k])]));

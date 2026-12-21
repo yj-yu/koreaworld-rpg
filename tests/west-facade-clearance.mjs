@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { ChunkCollider, chunkTerrainOffsets, pointInPoly, sampleTri } from '../src/streamer.js';
 import { decodeChunk, decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { planChunkSigns, setSignBrands } from '../src/signs.js';
-import { loadWorkerData } from '../src/worker-init-data.js';
+import { loadWorkerData, shopRows } from '../src/worker-init-data.js';
 import '../scripts/lib/world-static.mjs';
 
 const read = path => readFileSync('public/' + path);
@@ -53,7 +53,7 @@ for (const [tx, tz, id, ids, minimum] of [
     .map(([i, j]) => buf('chunks/height_' + ((tx>>1)+i) + '_' + ((tz>>1)+j) + '.bin'));
   send({ type: 'build', key, buffer, lod: 'near', demBuf, extraDemBufs });
   assert.equal(msg.type, 'built', msg.message);
-  const shops = (data.commSigns.get(tx + '_' + tz) || []).concat(json('chunks/' + cm.sFile));
+  const shops = shopRows(data.commSigns.get(key), json('chunks/' + cm.sFile));
   const lm = meta.find(m => m.id === id);
   const x = (lm.lon - origin.lon)*origin.kx, z = (origin.lat - lm.lat)*origin.kz;
   const group = new Group().add((await loader.parseAsync(buf(lm.glb), '')).scene);

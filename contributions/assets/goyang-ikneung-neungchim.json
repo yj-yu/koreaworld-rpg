@@ -1,0 +1,19 @@
+{
+  "id": "goyang-ikneung-neungchim",
+  "kind": "landmark",
+  "name": "Ikneung Burial Mound and Stone Guardians, Seooreung, Goyang (고양 서오릉 익릉 능침과 석물)",
+  "files": [
+    "models/heroes/goyang-ikneung-neungchim.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9004484,
+    37.629858
+  ],
+  "notes": "Original geometry by scripts/gen-ikneung-grounds.mjs. OpenStreetMap contributors (ODbL) ways 461481317 and 480318770. Wikimedia Commons aerial and ground photographs of Ikneung as reference. Placement, dimensions, lighting and carving details estimated."
+}

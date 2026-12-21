@@ -6,6 +6,7 @@ import {crossingKey,cycleStrips,diagonalPads,diagonalPerimeter,diagonalStrips,ou
 const { abs, floor, min, max, hypot } = Math;
 const WHITE = [.67, .66, .62], YELLOW = [.70, .44, .03];
 const TYPES = new Set([111,112,121,122,123,124,211,212,221,222,223,224]);
+export const TRIPLE_STOP_STEP=.012;
 const LIMIT = 4096; // additional vertices per chunk
 const lineKey = (x,z,u,v,k,t) => x<u || x===u && z<v ? [x,z,u,v,k,t].join(',') : [u,v,x,z,k,t].join(',');
 const cell = (i, j) => i * 131072 + j;
@@ -726,7 +727,7 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     // Consecutive measured approaches share the same paint budget.
     // Only recut complete planar rectangles. Keep clipped or shared
     // crossing faces and their original pedestrian clearance masks.
-    const flat=hd.station?.continuation && !planes && (stop || detail===2);
+    const flat=hd.station?.verge?.[3]?.west && !planes && (stop || detail===2);
     if ((mask || flat) && !invalid && abs(ratio-1)<1e-6 && out.detail.length>start+4) {
       planarStripe(start,startI,x,z,ux,uz,hw,hdp,detail===2);
       if(mask===4)compactStripe(out,d.length,start,startI,hw);
@@ -736,7 +737,7 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     // A turning lane can overlap both through roads. Paint one B2 530
     // above the highest surface only if the whole bar has support on
     // one level, including its four corners and both long edges.
-    const triple=stop && !invalid && hw>=2 && ratio>=2.01 && ratio<3.01 && hi-lo<=.012 &&
+    const triple=stop && !invalid && hw>=2 && ratio>=2.01 && ratio<3.01 && hi-lo<=TRIPLE_STOP_STEP &&
       sharedSpan(out,startI,hw,d.length,2*hdp,null,hdp,true) &&
       planarStripe(start,startI,x,z,ux,uz,hw,hdp,false,hi+.022);
     if (invalid || ratio<(pending ? .68 : .48) || hi-lo>.65+.24*max(hw,hdp) || out.detail.length>LIMIT ||

@@ -175,14 +175,14 @@ if (isMainThread) {
   };
   // 간판 자리: 런타임 streamer fetchSigns(공동체 간판 + s_{tx}_{tz}.json) → signs.js createSignChunkTask(planChunkSigns, 1~2층 항목 → [x, z, 반폭])와 같은 입력,같은 식
   const { planChunkSigns } = await import(P('src/signs.js'));
-  const { loadWorkerData } = await import(P('src/worker-init-data.js'));
+  const { loadWorkerData, shopRows } = await import(P('src/worker-init-data.js'));
   const { pointInPoly } = await import(P('src/streamer.js'));
   const { commSigns } = await loadWorkerData(p => p);
   const spotsOf = v => {
     if (v.spots) return v.spots;
-    const [tx, tz] = v.k.split(',').map(Number), meta = man.chunks[v.k], cs = commSigns.get(`${tx}_${tz}`);
+    const meta = man.chunks[v.k];
     const raw = meta?.sFile && fs.existsSync(path.join(CD, meta.sFile)) ? JSON.parse(fs.readFileSync(path.join(CD, meta.sFile), 'utf8')) : null;
-    const shops = raw ? (cs ? [...cs, ...raw] : raw) : cs || [];
+    const shops = shopRows(commSigns.get(v.k), raw) || [];
     const items = v.coll.length ? planChunkSigns(shops, { shop: v.shop && v.shopN ? { pos: v.shop, norm: v.shopN } : undefined, blds: v.coll, pip: pointInPoly, heightAt }) : [];
     return (v.spots = items.filter(it => it[6] <= 2).flatMap(([f, t, hw]) => [f[0] + f[8] * t, f[1] + f[9] * t, hw]));
   };

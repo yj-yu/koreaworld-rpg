@@ -102,13 +102,13 @@ export function junctionPaint(hd,{pos:p,detail,uv,col},out,{grid,cell,deckStart,
   // Sample the top of overlapping ground ribbons. Unlike a clipped long
   // stripe, an individual dash can cross several arms of the junction.
   // Reject the sample if there is also a deck, or no supporting triangle.
-  function surface(x,z,allowHighway=false,ground=false,street,hidden=false) {
+  function surface(x,z,allowHighway=false,ground=false,street,hidden=false,along=false) {
     // Han bridges are separate meshes and their ramps can be within
     // centimetres of the land. The triangle grid cannot disambiguate them.
     if(ground && nearDeck(x,z,.25))return null;
     const tris=grid.get(cell(floor(x/16),floor(z/16)));
     if(!tris)return;
-    let y=-Infinity,deck=Infinity,visible=false;
+    let y=-Infinity,deck=Infinity,visible=false,phase;
     for(const t of tris) {
       if(!t.code || x<t.x0 || x>t.x1 || z<t.z0 || z>t.z1)continue;
       const i=3*t.a,j=3*t.b,k=3*t.f;
@@ -130,9 +130,10 @@ export function junctionPaint(hd,{pos:p,detail,uv,col},out,{grid,cell,deckStart,
         if((i<street.start || i>=street.end) && !street.support?.some(([a,b])=>i>=a && i<b))continue;
       }
       if(hidden && h>y)visible=24*(col[i+1]*(1-u-v)+col[j+1]*u+col[k+1]*v)-6>4.3;
+      if(along && h>y)phase=5*(uv[2*t.a+1]*(1-u-v)+uv[2*t.b+1]*u+uv[2*t.f+1]*v);
       y=max(y,h);
     }
-    if(y>-Infinity && !visible && deck-y>4.5)return y+.022;
+    if(y>-Infinity && !visible && deck-y>4.5)return along?phase:y+.022;
   }
   const nearDeck=(x,z,r)=>bridges.some(d=>x>d.x0-r && x<d.x1b+r && z>d.z0-r && z<d.z1b+r);
   function occupied(x,z,m) {
@@ -256,8 +257,9 @@ export function junctionPaint(hd,{pos:p,detail,uv,col},out,{grid,cell,deckStart,
   if(fitted?.length) {
     const seen=new Set(),covered=[];
     for(const arm of fitted) {
+      const phaseAt=arm.cut && ((x,z)=>surface(x,z,false,false,arm,false,true));
       if(!streetLines(hd,arm,detail,col,out,limit,
-        (x,z)=>surface(x,z,false,false,arm),avoid,bands,seen,p))continue;
+        (x,z)=>surface(x,z,false,false,arm),avoid,bands,seen,p,phaseAt))continue;
       if(arm.replace)for(const [start,end] of arm.replace)covered.push({start,end});
       else covered.push(arm);
     }

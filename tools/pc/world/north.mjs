@@ -4,7 +4,7 @@
 // selected for this tile, including a missing optional close-up.
 import * as THREE from 'three';
 import { inflateRawSync } from 'node:zlib';
-import { decoder } from '../../../public/app-ext/pyongyang.js';
+import { decoder, landmarkContacts } from '../../../public/app-ext/pyongyang.js';
 import { unpackDetail } from '../../../public/app-ext/north-world.js';
 import { TERRAIN_TILE_SIZE as size } from '../../../src/chunk-format.js';
 import { readFileSync,existsSync } from './build-inputs.mjs';
@@ -69,5 +69,35 @@ export function openLandmarks(sites) {
         finish:p.finish??null};
     }
   }
-  return {buildings};
+  // A headless visit uses the same tile owners as the DEM. Register
+  // contacts from the base directory only, even for a detailed close-up.
+  function contacts(collider,north) {
+    const active=new Map();
+    return (wanted=new Set())=>{
+      for (const [tile,boxes] of active) if (!wanted.has(tile)) {
+        collider.removeExtra(boxes);
+        north.releaseTreads(boxes);
+        active.delete(tile);
+      }
+      for (const tile of wanted) {
+        const rows=tiles.get(tile.replace(',','_'));
+        if (!rows || active.has(tile)) continue;
+        const boxes=[];
+        const tread=(b,rise)=>north.registerTread(b,boxes,rise);
+        try {
+          for (const {p,pack} of rows) {
+            const spec=load(pack).directory.get(p.key);
+            if (!spec) throw Error('Missing district building '+p.key);
+            boxes.push(...landmarkContacts(p,spec,tread));
+          }
+          collider.addExtra(boxes);
+          active.set(tile,boxes);
+        } catch (error) {
+          north.releaseTreads(boxes);
+          throw error;
+        }
+      }
+    };
+  }
+  return {buildings,contacts};
 }

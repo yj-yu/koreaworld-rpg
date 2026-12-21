@@ -74,7 +74,7 @@
     "pc:archive": "node tools/pc/python.mjs tools/pc/archive.py",
     "pc:play": "node tools/pc/play.mjs",
     "test:pc-native": "node tools/pc/play.mjs --verify",
-    "test:pc-districts": "node tools/pc/world/test-north.mjs",
+    "test:pc-districts": "node tests/pc-north-contacts.mjs && node tools/pc/world/test-north.mjs",
     "test:pc-streets": "node tools/pc/world/test-streets.mjs",
     "test:pc-borders": "node tests/pc-chunk-inputs.mjs && node tools/pc/world/test-borders.mjs",
     "asset:check": "node scripts/asset-mark.mjs",

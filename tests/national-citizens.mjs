@@ -3,11 +3,55 @@ import fs from 'node:fs';
 import { earns } from '../public/lib/kr-occupation.js';
 import { hashString } from '../public/npc/core.js';
 import { regionalize } from '../public/npc/regional-citizen.js';
-import { FARM_J, varyDay } from '../public/npc/work-day.js';
+import { nearLeisure, spotAt } from '../public/npc/life-spawn.js';
+import { sleepPeriod } from '../public/npc/daily-life.js';
+import { FARM_J, varyDay, dayPlan, attachRoutine, planForDay } from '../public/npc/work-day.js';
 import { createDirectory, matches } from '../public/npc/national-citizens.js';
 const get = f => JSON.parse(fs.readFileSync('public/data/npc/' + f + '.json'));
 const areas = get('citizen-areas'), tables = get('ko-personas-tables');
 const roster = get('seoul-citizens'), routines = get('routines'), pool = get('spawn-pool');
+// Every offered activity, including a replacement station for a shift worker,
+// must point to a checked exit and match the corresponding citizen card.
+{
+  const approved = new Set(fs.readFileSync('audit/spawn-spots.tsv','utf8').trim().split('\n')
+    .map(l => l.trim().split('\t')).filter(c => c[6] === '1').map(c => c[0]+','+c[1]));
+  const pick = get('who-pick'), cards = new Map(pick.c);
+  assert.equal(cards.size, pool.c.length);
+  const residents = new Set(roster.citizens.filter(n => n.age >= 20).map(n => n.uuid));
+  for (const [id, blocks] of pool.c) {
+    assert.ok(residents.delete(id), 'unknown, young or duplicate citizen');
+    assert.ok(blocks.length && cards.get(id)?.length === blocks.length);
+    const n = attachRoutine(structuredClone(roster.citizens.find(c => c.uuid === id)), routines);
+    for (const [i, [start,end,exit,dist]] of blocks.entries()) {
+      const [lat,lon] = pool.exits[exit];
+      assert.ok(approved.has(lat+','+lon) && dist <= pool.maxD);
+      assert.ok(start >= 7.5 && end <= 20.25 && end - start >= .25);
+      const activity = pick.act[cards.get(id)[i]];
+      assert.ok(activity !== 'home_rest' && routines.plans[id].some(r =>
+        r[0] < end && r[1] > start && r[2] === activity));
+      if (end > 20) assert.deepEqual([blocks.length, start, end], [1, 20, 20.25]);
+    }
+    // Cover days off during the week, weekend routines and the delayed
+    // commute on the exam day. Probe either side of every activity change.
+    for (const date of ['2027-01-04','2027-01-05','2027-01-06','2027-01-07','2027-01-08','2027-01-09','2027-01-10','2027-11-18']) {
+      const t = Date.parse(date), rest = new Date(t).getUTCDay() % 6 === 0;
+      n.plan = planForDay(n, rest, date, date === '2027-11-18', t);
+      for (const [start, end, exit, dist] of blocks) {
+        for (const row of n.plan) {
+          const a = Math.max(start, row[0]), b = Math.min(end, row[1]);
+          if (a < b) assert.ok(!sleepPeriod(n, row, a) && !sleepPeriod(n, row, b - 1e-6), id + ' asleep on ' + date);
+        }
+        if (end <= 20) continue;
+        const [lat, lon] = pool.exits[exit];
+        for (const h of [start, end - 1e-6]) {
+          const p = spotAt(n, h, nearLeisure);
+          assert.equal(p.b[2], pick.act[cards.get(id)[0]]);
+          assert.equal(Math.round(Math.hypot((p.lon - lon) * 88200, (p.lat - lat) * 111000)), dist);
+        }
+      }
+    }
+  }
+}
 const d = createDirectory(areas, tables, roster, routines, pool);
 assert.deepEqual(new Set(d.regions.map(r => r.sido)), new Set(tables.provinces));
 assert.equal(new Set(d.regions.map(r => r.key)).size, d.regions.length);
@@ -74,12 +118,15 @@ assert.equal(d.resolve('national:missing:invalid'), undefined);
   try {
     Date.now = () => Date.UTC(2027, 0, 8, 1);
     const area = d.regions.find(r => r.district === '과천시');
-    const person = d.list(area).find(n => n.planR.some(r => r[0] === 8.5 && r[2] === 'hike') &&
-      n.planR.find(r => r[2] !== 'home_rest' && r[2] !== 'hike')?.[0] === 15);
-    assert.ok(person);
+    const first = plan => plan.find(r => r[2] !== 'home_rest');
+    const person = d.list(area).find(n => first(n.planR)?.[2] === 'hike' &&
+      first(n.planR.filter(r => r[2] !== 'hike')) && !dayPlan(n.planR, n, '2027-01-09').some(r => r[2] === 'hike'));
+    assert.ok(person, 'a Saturday hike is cancelled before the first other activity');
+    const expected = first(person.planR.filter(r => r[2] !== 'hike'))[0];
+    assert.ok(expected > first(person.planR)[0]);
     Date.now = () => Date.UTC(2027, 0, 9, 1);
-    assert.equal(d.spawn(person).h, 15, 'first Saturday activity after the cancelled hike');
-    assert.equal(d.spawn(d.list(area).find(n => n.uuid === person.uuid)).h, 15);
+    assert.equal(d.spawn(person).h, expected, 'first Saturday activity after the cancelled hike');
+    assert.equal(d.spawn(d.list(area).find(n => n.uuid === person.uuid)).h, expected);
   } finally { Date.now = now; }
 }
 const busan = d.list(d.regions.find(r => r.sido === '부산'))[50];

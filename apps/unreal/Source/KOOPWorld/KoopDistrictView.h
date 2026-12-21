@@ -102,6 +102,16 @@ struct FView
     TArray<FBinding> Bindings;
     float Levels[4]={.0855f,.345f,.24495f,.2461f};
 
+    // A reconnect changes the scene, but keeps the same baked World.json.
+    void ClearSession()
+    {
+        Bindings.Reset();
+        for (auto& Style:Paints)
+        {
+            Style.Users=0;
+            Style.Retire();
+        }
+    }
     void Reset()
     {
         Bindings.Reset();

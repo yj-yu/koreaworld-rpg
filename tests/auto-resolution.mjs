@@ -42,6 +42,28 @@ r.set(1.15);
 for (let n = 0; n < 6; n++) r.sample(60);
 assert.equal(r.ratio, 1.15, 'manual choice cancels pending restoration');
 
+// A canvas already capped outside this controller must not become
+// bigger when a slow frame lowers the preset. A deliberate choice may.
+for (const cap of [.25, .72, .85]) {
+  const view = rig(cap);
+  for (const preset of [1.15, .85]) {
+    assert.equal(view.sample(13), false);
+    assert.equal(view.sample(13), true);
+    view.set(preset, true);
+    assert.equal(view.ratio, cap, 'lowering quality enlarged a capped canvas');
+  }
+  for (let i = 0; i < 6; i++) view.sample(60);
+  assert.deepEqual(view.changes, [], 'the controller did not own the original cap');
+  view.set(1.15);
+  assert.deepEqual(view.changes, [1.15]);
+}
+const limited = rig(.9);
+limited.sample(15); limited.sample(16);
+limited.set(1.15, true);
+assert.equal(limited.ratio, .85);
+for (let i = 0; i < 5; i++) limited.sample(45);
+assert.equal(limited.ratio, .9, 'restore at most the ratio before the slowdown');
+
 for (const start of [.72, .85, .9]) {
   const low = rig(start);
   for (let i = 0; i < 120; i++) low.sample(12);

@@ -5865,3 +5865,23 @@
 혜산청년역,Hyesan Chongnyon Station,혜산 거리 양쪽의 살림집,Paint and window spacing in a Hyesan street,Daily NK,https://www.dailynk.com/화재로-집-잃은-혜산시-강안동-52세대-새-아파트-얻었다/
 혜산청년역,Hyesan Chongnyon Station,"지붕 색, 2025년 9월 18일 52TDL","Roof colour, 18 September 2025, 52TDL",Copernicus Sentinel-2 L2A,https://registry.opendata.aws/sentinel-2-l2a-cogs/
 혜산청년역,Hyesan Chongnyon Station,주변 건물의 높이 추정 자료,Regional building height estimates,3D-GloBFP,https://doi.org/10.5281/zenodo.12674244
+량강도예술극장,Ryanggang Provincial Art Theatre,극장 이름과 건물 윤곽,Theatre name and outline,OpenStreetMap,https://www.openstreetmap.org/way/425915424
+혜산 극장 옆 안마당,Courtyard by the Hyesan Theatre,안마당 양쪽의 건물 윤곽,Wings around the courtyard,OpenStreetMap,https://www.openstreetmap.org/way/425915615
+혜산 압록강변 살림집,Hyesan Flats on the Amnok River,압록강 굽이에 있는 건물 윤곽,Outline at the river bend,OpenStreetMap,https://www.openstreetmap.org/way/425922129
+혜산 압록강변 살림집,Hyesan Flats on the Amnok River,강변 길의 방향,Riverside street alignment,OpenStreetMap,https://www.openstreetmap.org/way/425918112
+량강도예술극장,Ryanggang Provincial Art Theatre,강변에서 본 쌍창과 무대탑,Paired windows and stage house across the Amnok,Daily NK,https://www.dailynk.com/?p=198059
+량강도예술극장,Ryanggang Provincial Art Theatre,극장의 처마와 기둥,Theatre roofs and columns,Daily NK,https://www.dailynk.com/?p=281576
+혜산 극장 옆 안마당,Courtyard by the Hyesan Theatre,주변 건물의 벽과 창 색상,Wall and window colours in the neighbourhood,Daily NK,https://www.dailynk.com/?p=281576
+혜산 압록강변 살림집,Hyesan Flats on the Amnok River,굽은 살림집의 창과 베란다,Windows and balconies along the bend,Daily NK,https://www.dailynk.com/?p=281576
+량강도예술극장,Ryanggang Provincial Art Theatre,광장 위치와 극장 지붕,Square and theatre roof in June 2024,Daily NK,https://www.dailynk.com/20240723-2/
+량강도예술극장,Ryanggang Provincial Art Theatre,"지붕 색, 2025년 9월 18일 52TDL","Roof colour, 18 September 2025, 52TDL",Copernicus Sentinel-2 L2A,https://registry.opendata.aws/sentinel-2-l2a-cogs/
+량강도예술극장,Ryanggang Provincial Art Theatre,주변 건물의 높이 추정 자료,Regional building height estimates,3D-GloBFP,https://doi.org/10.5281/zenodo.12674244
+광장백화점,Kwangjang Department Store,백화점 이름과 윤곽,Name and store outline,OpenStreetMap,https://www.openstreetmap.org/way/425921362
+혜산시문화회관,Hyesan City Cultural Hall,마당을 둘러싼 문화회관,Hall around an open court,OpenStreetMap,https://www.openstreetmap.org/relation/6332801
+혜산 광장의 팔각지붕 건물,Octagonal Roof by Hyesan Square,건물의 여덟 변,Eight wall segments,OpenStreetMap,https://www.openstreetmap.org/way/1027076267
+량강도과학기술도서관 (위치 추정),Ryanggang Provincial Sci-Tech Library (approximate location),도서관으로 표시된 건물 윤곽,Mapped library outline,OpenStreetMap,https://www.openstreetmap.org/way/425915427
+광장백화점,Kwangjang Department Store,광장 방향과 차량 배치 참고,Store orientation and parked vehicles,Daily NK,https://www.dailynk.com/20240723-2/
+혜산 광장의 팔각지붕 건물,Octagonal Roof by Hyesan Square,지붕 모서리와 광장 위치,Roof corners and square,Daily NK,https://www.dailynk.com/20240723-2/
+량강도과학기술도서관 (위치 추정),Ryanggang Provincial Sci-Tech Library (approximate location),유리벽의 문양과 현관 위 시설명,"Window emblem, entrance and name",Choson Sinbo,https://chosonsinbo.com/2025/10/17-355/
+광장백화점,Kwangjang Department Store,"지붕 색과 녹지, 2025년 9월 18일 52TDL","Roof colours and vegetation, 18 September 2025, 52TDL",Copernicus Sentinel-2 L2A,https://registry.opendata.aws/sentinel-2-l2a-cogs/
+혜산시문화회관,Hyesan City Cultural Hall,높이 추정에 쓴 자료,Building height estimates,3D-GloBFP,https://doi.org/10.5281/zenodo.12674244

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {simplifyStroke} from '../../public/traffic-ext/guide-curves.js';
 import {survey} from './median-sections.mjs';
 import {lanePaths} from './street-sections.mjs';
+import {gangnamStrokes} from './gangnam-strokes.mjs';
 
 const {abs,hypot}=Math;
 function compact([type,...pairs]) {
@@ -88,7 +89,7 @@ export function throughLines(root,tile) {
     return [+x.toFixed(2),+low.toFixed(2),+high.toFixed(2)];
   });
   assert.ok(profile.every(([x],i)=>!i || x>profile[i-1][0]));
-  return [east,sajik,profile,...sejong(root,tile)];
+  return [east,sajik,profile,...sejong(root,tile),...gangnamStrokes(root,compact)];
 }
 
 // Sejong-daero. The western and eastern ribbons end at different

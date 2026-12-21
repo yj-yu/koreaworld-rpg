@@ -1,3 +1,17 @@
+// Cancelling one view releases its caller, not a shared download
+// or a chunk that may also be loading signs for the next view.
+export async function waitForMap(sig, read) {
+  if (!sig) return read();
+  sig.throwIfAborted();
+  let abort;
+  const cancelled = new Promise((_, reject) => {
+    abort = () => reject(sig.reason);
+    sig.addEventListener('abort', abort, { once: true });
+  });
+  try { return await Promise.race([read(), cancelled]); }
+  finally { sig.removeEventListener('abort', abort); }
+}
+
 // Empty tiles are conclusive. A failed file returns null so a near
 // chunk can keep its current roads and check back while still in view.
 export function tileFiles(limit, read) {

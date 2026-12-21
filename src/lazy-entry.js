@@ -107,7 +107,7 @@ export function createLazy(A) {
           .then(m => m.ridePanel(window.__game, toast).start())
           .catch(e => console.warn('[bus] ride panel', e.message));
       } });
-      map.addRoadLinks(tr.concat(R.traffic.graph.restored));
+      map.addRoadLinks(tr.concat(R.traffic.graph.restored), (lk0?.roads || []).concat(sd?.roads || []));
       R.streetlights = createStreetlights({ ...base, zones, getPoles: () => window.__game.streetPoles?.items });
       setStreetProps(createAllStreetProps(base, window.__game));
       R.traffic.setBreakableLayers([window.__game.alleyPots, window.__game.boards]);
