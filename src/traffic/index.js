@@ -2009,11 +2009,9 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
           // 긴 차는 중심이 연결로를 벗어나기 전부터 앞부분이 반대 차로를 덮는다.
           // 이미 회전 중이고 분기점에 더 가까운 차의 확정된 출구도 확인한다.
           const exit = ag.edge.forkExit;
-          // A queue can delay the first arrival. Before starting our turn,
-          // also yield to a car already turning closer to the shared node.
+          // Yield to a turn already committed to the inside of a fork.
           const crossing = ag.edge.forkEnd && ag.edge.sr && o.ref.cv && o.ref.edge !== ag.edge &&
-            o.ref.nf === o.ref.edge && o.ref.edge?.v === ag.edge.v && o.ref.nx?.forkStart &&
-            (o.ref.bt < ag.bt || !ag.cv && o.ref.edge.L - om[0] < ag.edge.L - m[0]) &&
+            o.ref.nf === o.ref.edge && o.ref.edge?.v === ag.edge.v && o.ref.nx?.forkStart && o.ref.bt < ag.bt &&
             ag.edge.dx1 * o.ref.nx.dx0 + ag.edge.dz1 * o.ref.nx.dz0 < -.75 ||
             dot < -0.3 && exit != null && o.ref.lo > 0 && (
             exit === o.ref.edge?.id && om[0] < ag.edge.sr ||
@@ -2656,8 +2654,14 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
       for (let i = 0; i < 9; i++) for (const o of obAt(ix + i % 3 - 1, iz + ((i / 3) | 0) - 1) || []) {
         const q = !o.kind && o.ref;
         if (!q || q === ag || q.edge !== e || q.lo <= ag.lo ||
-            !(q.motion[2] > 0 || (q.motion[1] < 2 && Mabs(ag.lane - q.lane) <= 1)) ||
             Mabs(m[0] - q.motion[0]) >= (ag.len + q.len) * .5 + .3) continue;
+        const timed = q.motion[2] > 0;
+        if (!timed && q.motion[1] >= 2) continue;
+        if (Mabs(ag.lane - q.lane) > 1) {
+          // Past a stopped bus's nose, let a car two lanes away follow its own exit.
+          if (!timed || e.forkEnd && m[0] > q.motion[0] + q.len * .5 &&
+              ag.nf === e && q.nf === e && ag.nx && q.nx && ag.nx !== q.nx) continue;
+        }
         lt = Mmin(lt, Mmax(ag.lo, q.lo - (q.wid + ag.wid) * .5 - .2));
       }
     }

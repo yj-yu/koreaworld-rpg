@@ -192,6 +192,31 @@ try {
     traffic.update(1/30, st.pos, null, npc);
     assert.ok(bus.active && bus.edge === exit && bus.lo > 0 && bus.lo + bus.wid/2 <= exit.w/2,
       'The turning bus must stay on its own carriageway past the bend');
+
+    // 왕십리 서쪽 진입로에서 왼쪽으로 가는 승용차와 두 차로 건너
+    // 오른쪽으로 가는 버스. 버스 정차 때문에 승용차의 회전이 늦어지면
+    // 뒤에 있는 차가 맞은편의 출구를 막는다.
+    const car = traffic.agents.find(a => a.kind === 'sedan_l');
+    const exitTo = (x,z) => traffic.graph.nodes[west.v][3].map(i => traffic.graph.edges[i])
+      .find(e => e.pts.at(-2) === x && e.pts.at(-1) === z);
+    const turnLeft = exitTo(5089,557), turnRight = exitTo(5088,635);
+    assert.ok(turnLeft && turnRight && car);
+    function passBus(dwell) {
+      for (const a of traffic.agents) a.active = false;
+      place(bus, west, turnRight, 3, 2, 3.814, [26.408,0,dwell,dwell+4,5050.825,0,584.104,.782,.623]);
+      place(car, west, turnLeft, 1, 1, 1.222, [32.661,4.853,0,0,5057.899,0,585.363,.839,.544]);
+      bus._dw = dwell; bus.lv = 0; car.lv = 1.05;
+      let gap=Infinity;
+      for (let k=0;k<8;k++) {
+        traffic.update(1/30,st.pos,null,npc);
+        const dx=car.motion[4]-bus.motion[4], dz=car.motion[6]-bus.motion[6];
+        gap=Math.min(gap,Math.max(clearance(car,bus,-dx,-dz), clearance(bus,car,dx,dz)));
+      }
+      assert.ok(car.active && bus.active && gap>.2 && car.motion[0]>33.5 && car.nx===turnLeft && bus.nx===turnRight);
+      if (dwell) assert.ok(bus.motion[2]>0);
+      return car.lo;
+    }
+    assert.ok(Math.abs(passBus(0)-passBus(2)) < .01, 'The bus two lanes away must not delay a separate turn');
   }
   // 노량진 두 고가 진출입로는 7.5m 상판에 있고 지상 보도와 높이가 다르다.
   for (const [x,z,bx,bz] of [[-3590,5608,-3348,5636],[-3228,5616,-2943,5455]]) {
