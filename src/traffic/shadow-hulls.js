@@ -1,0 +1,79 @@
+import { BoxGeometry, DynamicDrawUsage, InstancedMesh, MeshBasicMaterial } from 'three';
+
+// Vehicle models are far too dense for the shadow pass. Every vehicle casts
+// from two boxes in one batch instead: the body up to the belt line and
+// whatever stands above it. At the 14 cm shadow texel that is the silhouette.
+// Estimated shape, not the model outline.
+const LAYER = 29, VIEW = 1, SUN = VIEW | 1 << LAYER;
+const BELT = .62, ROOF = .74, RIDER = 1.62;
+// The pass keeps the faces turned away from the sun, so a vehicle never
+// shades itself. The floor sinks below the road to close the gap under it.
+const SINK = .3;
+
+// Centre and size of the body box, then of the upper box, in model space.
+// Mirrors sit above mid height, so the width is read below it.
+export function hullFit(geometry, rider = false) {
+  const p = geometry.attributes.position;
+  let y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const height = y1 - y0, mid = y0 + .5 * height, belt = y0 + BELT * height, roof = y0 + ROOF * height;
+  let w0 = Infinity, w1 = -Infinity, l0 = Infinity, l1 = -Infinity, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = y1;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    l0 = Math.min(l0, z); l1 = Math.max(l1, z);
+    if (y < mid) { w0 = Math.min(w0, x); w1 = Math.max(w1, x); }
+    if (y >= roof) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  }
+  x0 = Math.max(x0, w0); x1 = Math.min(x1, w1);
+  if (rider) {
+    // The seated rider is a separate batch. Keep the estimate inside the saddle.
+    const x = (w0 + w1) / 2, z = (l0 + l1) / 2;
+    x0 = x - .25; x1 = x + .25; z0 = z - .3; z1 = z + .3; top = y0 + RIDER;
+  }
+  return [(w0 + w1) / 2, (y0 - SINK + belt) / 2, (l0 + l1) / 2, w1 - w0, belt - y0 + SINK, l1 - l0,
+    (x0 + x1) / 2, (belt + top) / 2, (z0 + z1) / 2, x1 - x0, top - belt, z1 - z0];
+}
+
+export function shadowHulls(vehicles) {
+  const geometry = new BoxGeometry(1, 1, 1), material = new MeshBasicMaterial();
+  const mesh = new InstancedMesh(geometry, material, vehicles * 2);
+  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  mesh.name = 'traffic-shadow-hulls';
+  mesh.count = 0;
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  // Only the sun's camera sees this layer, so no colour pass draws the boxes.
+  mesh.layers.set(LAYER);
+  mesh.raycast = () => {};
+  const out = mesh.instanceMatrix.array;
+  let n = 0;
+  function box(m, o, f, k) {
+    const i = n++ * 16;
+    for (let c = 0; c < 3; c++) {
+      out[i + c] = m[o + c] * f[k + 3];
+      out[i + 4 + c] = m[o + 4 + c] * f[k + 4];
+      out[i + 8 + c] = m[o + 8 + c] * f[k + 5];
+      out[i + 12 + c] = m[o + 12 + c] + m[o + c] * f[k] + m[o + 4 + c] * f[k + 1] + m[o + 8 + c] * f[k + 2];
+    }
+    out[i + 3] = out[i + 7] = out[i + 11] = 0; out[i + 15] = 1;
+  }
+  return {
+    mesh,
+    // The shadow pass follows the view camera's layers unless the sun's camera
+    // names one of its own. A camera that shows a single rig keeps that rule.
+    begin(sun, camera) {
+      n = 0;
+      const on = !!sun?.castShadow && camera?.layers.mask === VIEW;
+      if (sun) sun.shadow.camera.layers.mask = on ? SUN : VIEW;
+      mesh.visible = on;
+      return on;
+    },
+    add(matrices, offset, fit) {
+      if (n + 2 > mesh.instanceMatrix.count) return;
+      box(matrices, offset, fit, 0);
+      box(matrices, offset, fit, 6);
+    },
+    end() { mesh.count = n; return n; },
+    dispose() { geometry.dispose(); material.dispose(); mesh.dispose(); },
+  };
+}

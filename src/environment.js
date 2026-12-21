@@ -346,7 +346,9 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
       const cover = sunCloud(sky.material.uniforms) * (1 - ocv);
       shade += (cover - shade) * Math.min(1, dt * 1.6);
       sun.intensity = direct * (1 - .43 * shade);
-      sun.shadow.intensity = contrast * (1 - .52 * shade);
+      // Cut by half, the shadow of a walker or a car fell below what the eye
+      // picks out on paving while the ground still read as sunlit. Estimate.
+      sun.shadow.intensity = contrast * (1 - .25 * shade);
     }
     fts[ftIdx] = dt * 1e3; ftIdx = (ftIdx + 1) % BUF; if (ftCount < BUF) ftCount++;
     if ((sunT += dt) > (sunAt && sunAt.lat == null ? 2 : 30)) { sunT = 0; sunCheck(); } sunDrift(dt); moon.frame(camera); stars?.frame(camera, renderer.getPixelRatio?.() || 1); // 시작 때 위치가 아직 없으면 2초마다

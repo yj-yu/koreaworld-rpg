@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { hdNear, hdChunk } from '../public/traffic-ext/hd-roads.js';
+import { retrySources } from '../src/tile-files.js';
 import { busSurvey } from '../scripts/lib/bus-medians.mjs';
 import { busCorridors } from '../scripts/lib/bus-platforms.mjs';
 import { surveyCrossings } from '../scripts/lib/hd-crossings.mjs';
@@ -347,6 +348,76 @@ assert.deepEqual(south.lanes,(await hdNear(-250,-250,250)).lanes,'no extra traff
 assert.ok(south.border.some(([,z,,Z,k])=>k===501 && z< -540 && Z> -540),
   'include the end of the opposite Sejong-daero centre line for rendering');
 const square=await hdChunk({tx:-1,tz:-2});
+// A cold arrival at Gwanghwamun. The east halo can succeed when the
+// local national pack and several paint sources time out twice. Keep
+// the partial mesh for that visit, then rebuild even without travelling.
+{
+  const real=globalThis.fetch, fail=new Set([
+    'hd/-1_-1.bin','paint/-1_-1.bin','seoul-lines/-1_-1.bin','hd-guides/0_0.bin'
+  ]), counts=new Map();
+  let late=true;
+  globalThis.fetch=async(url,opts)=>{
+    const file=url.pathname.split('/').slice(-2).join('/');
+    counts.set(file,(counts.get(file)||0)+1);
+    if(late && fail.has(file))throw new DOMException('slow pack','TimeoutError');
+    return real(url,opts);
+  };
+  try {
+    const {hdChunk:visit}=await import('../public/traffic-ext/hd-roads.js?late');
+    async function arrive() {
+      const chunk={key:'-1,-2',tx:-1,tz:-2},readers=[];
+      const data=await visit(chunk,read=>readers.push(read));
+      if(readers.length)chunk.waitSources={readers,next:3000};
+      return {chunk,data};
+    }
+    const [a,b]=await Promise.all([arrive(),arrive()]);
+    assert.ok(a.data.lanes.length>0 && a.data.lanes.length<square.lanes.length);
+    assert.equal(a.data.survey,undefined);
+    assert.equal(a.data.paint,undefined);
+    assert.deepEqual(b.data,a.data);
+    for(const chunk of [a.chunk,b.chunk])assert.equal(chunk.waitSources.readers.length,fail.size);
+    assert.deepEqual(structuredClone(a.data),a.data,'only data in worker messages');
+    const visible=new Map([[a.chunk.key,a.chunk]]);
+    await retrySources(a.chunk,visible,2999);
+    for(const file of fail)assert.equal(counts.get(file),2,file);
+    late=false;
+    const previous=new Map(counts);
+    await Promise.all([a.chunk,a.chunk,b.chunk].map(chunk=>retrySources(chunk,visible,3000)));
+    assert.equal(a.chunk.staleT,true);
+    assert.equal(a.chunk.waitSources,null);
+    assert.ok(!b.chunk.staleT,'a previous visit cannot overwrite this view');
+    const fixed=await arrive();
+    assert.deepEqual(fixed.data,square);
+    assert.ok(!fixed.chunk.waitSources);
+    for(const [file,n] of counts)
+      assert.equal(n,previous.get(file)+Number(fail.has(file)),'share only failed packs '+file);
+    const empty=await visit({tx:-190,tz:-170},()=>assert.fail('empty region is not a failure'));
+    assert.equal(empty,null);
+    // An unavailable catalogue, unlike an empty one, must not suppress
+    // the matching data on later visits. Stop polling during an outage.
+    const {hdChunk:open}=await import('../public/traffic-ext/hd-roads.js?catalogues');
+    let unavailable=true,reads=0;
+    globalThis.fetch=async(url,opts)=>{
+      if(unavailable && url.pathname.endsWith('/index.json')) {
+        reads++;
+        return new Response('[]');
+      }
+      return real(url,opts);
+    };
+    const waiting=[],other=[];
+    const gangnam={tx:8,tz:15};
+    assert.equal(await open(gangnam,r=>waiting.push(r)),null);
+    assert.equal(waiting.length,4);
+    assert.equal(await open(gangnam,r=>other.push(r)),null);
+    assert.deepEqual(await Promise.all(waiting.map(r=>r())),[null,null,null,null]);
+    const n=reads;
+    await Promise.all(waiting.map(r=>r()));
+    assert.equal(reads,n,'failed catalogue checks back off');
+    unavailable=false;
+    assert.deepEqual(await Promise.all(other.map(r=>r())),[true,true,true,true]);
+    assert.deepEqual(await open(gangnam),recovered);
+  } finally {globalThis.fetch=real;}
+}
 for(const [a,b] of [[-76.8,-850.8],[-66.9,-553.35]]) {
   const [, ,u,v,w,h,X,Z]=square.survey.bikes.find(([x,z])=>Math.hypot(a-x,b-z)<.03);
   assert.ok(Math.abs(u)<.01 && Math.abs(v)>.999 && w>11 && h>1.1 && h<1.3);

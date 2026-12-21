@@ -51,6 +51,16 @@ assert.equal(bad, 0, 'plan rows must tile 0 to 24');
   assert.equal(meals.length, 2, 'lunch and one dinner, no second dinner at home');
   const q = varyDay(plan.map(r => r[6] === 'work_dinner' ? row(18.5, 19, 'work_focus', 'work', 'work') : r), { uuid: 'late-worker', age: 40, occupation: '경영 관련 사무원' });
   assert.ok(q.some(r => r[2] === 'dinner_local' && r[3] === 'home'), 'without it a home dinner is added after the commute');
+  // 일찍 끝나는 사람의 집 저녁은 퇴근 직후(13시대)가 아니라 18시부터, 퇴근 뒤 나들이가 먼저 오는 사람은 집에 돌아온 뒤에
+  const who = { uuid: 'late-worker', age: 40, occupation: '경영 관련 사무원' };
+  const early = varyDay([row(0, 7, 'home_rest', 'home', 'sleep'), row(7, 8.25, 'home_rest', 'home', 'home_rest'), row(8.25, 9, 'commute_transit', 'shelter', 'commute'), row(9, 13, 'work_focus', 'work', 'work'),
+    row(13, 13.75, 'commute_transit', 'shelter', 'commute'), row(13.75, 24, 'home_rest', 'home', 'home_rest')], who).filter(r => r[2] === 'dinner_local');
+  assert.equal(early.length, 1); assert.ok(early[0][0] >= 18 && early[0][0] < 18.01, 'home dinner at 18:00, not right after an early commute: ' + early[0][0]);
+  const outing = varyDay([row(0, 7, 'home_rest', 'home', 'sleep'), row(7, 8.25, 'home_rest', 'home', 'home_rest'), row(8.25, 9, 'commute_transit', 'shelter', 'commute'), row(9, 17.5, 'work_focus', 'work', 'work'),
+    row(17.5, 18.25, 'commute_transit', 'shelter', 'commute'), row(18.25, 19.5, 'cafe_break', 'shelter', 'cafe_break'), row(19.5, 24, 'home_rest', 'home', 'home_rest')], who);
+  const od = outing.filter(r => r[2] === 'dinner_local'), cafe = outing.find(r => r[2] === 'cafe_break');
+  assert.equal(od.length, 1); assert.ok(cafe && Math.abs(od[0][0] - cafe[1]) < .01, 'dinner at home right after the outing');
+  for (const p2 of [outing]) assert.ok(p2.every((r, i) => !i || Math.abs(r[0] - p2[i - 1][1]) < 1e-6) && p2.at(-1)[1] === 24, 'rows still tile the day');
 }
 assert.ok(buckets.size >= 25, 'distinct quarter-hour starts ' + buckets.size);
 assert.ok(early / emp.length >= .08, 'early or night ' + early / emp.length);

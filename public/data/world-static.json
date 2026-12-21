@@ -44823,7 +44823,7 @@
       "lat": 37.4788873,
       "lon": 127.1815854,
       "h": 8.66,
-      "exclusionRadius": 13,
+      "exclusionRadius": 10,
       "kr": 1,
       "est": 1
     },
@@ -44835,6 +44835,28 @@
       "lon": 127.1819602,
       "h": 8.22,
       "exclusionRadius": 19,
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "gwangju-jwaseungdang",
+      "name": "남한산성 행궁 좌승당",
+      "gu": "경기 광주시",
+      "lat": 37.4792444,
+      "lon": 127.1812988,
+      "h": 8.4,
+      "exclusionRadius": 9,
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "gwangju-iljanggak",
+      "name": "남한산성 행궁 일장각",
+      "gu": "경기 광주시",
+      "lat": 37.4791449,
+      "lon": 127.1816369,
+      "h": 6.69,
+      "exclusionRadius": 6,
       "kr": 1,
       "est": 1
     }
@@ -46571,7 +46593,9 @@
     "gwangju-hannamru": 348.54,
     "gwangju-naehaengjeon": 358.65,
     "gwangju-oehaengjeon": 357.02,
-    "gwangju-oesammun": 352.66
+    "gwangju-oesammun": 352.66,
+    "gwangju-jwaseungdang": 362.46,
+    "gwangju-iljanggak": 359.26
   },
   "jumpSpots": [
     [

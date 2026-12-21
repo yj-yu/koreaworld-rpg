@@ -44,9 +44,10 @@ for (const n of cit) {
   const plan = rt.plans?.[n.uuid];
   if (!plan || n.age < 20) continue;
   const an = { ...n.anchors, home: { ...n.anchors.home, ...(rt.homes?.[n.uuid] || {}) }, hike: rt.hikes?.[n.uuid] }, bl = [];
-  for (const [a, b, act, k] of plan) {
+  for (const [a, b, act, k, , , why] of plan) {
     const s = Math.max(a, H0), e = Math.min(b, H1), p = an[k];
-    if (e - s < .25 || act === 'home_rest' || !p) continue;
+    // 집에서 먹는 끼니(이유 meal_home)는 집에 있는 시간이다. 역 출구에서 시작할 일과가 아니다
+    if (e - s < .25 || act === 'home_rest' || why === 'meal_home' || !p) continue;
     const [i, d] = near(p.lat, p.lon);
     if (i < 0 || d > MAXD) continue;
     if (!used.has(i)) used.set(i, used.size);

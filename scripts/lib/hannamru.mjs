@@ -17,6 +17,9 @@ export function palaceEntrance({b,coll,plat,angle,X,Z,F,L,threshold,steps,drop,r
     }
   }
   floor(-3.41,3.55,threshold,0);
+  // Carry the court-side stone down to both slopes. The second tread
+  // bridges the low side when only the coarser terrain has arrived.
+  for(let i=0;i<2;i++)floor(round(-3.86-i*.45),round(-3.41-i*.45),threshold-(i+1)*drop,i+1);
   for(let i=0;i<steps;i++)floor(round(3.55+i*.45),round(4+i*.45),threshold-(i+1)*drop,i+1);
   box(-edge,edge,F-.29,F,-Z-.44,Z+.44,0x6a3026,0,{bottom:true});
   coll.push([-edge,edge,-Z-.44,Z+.44,F+.99,angle,F-.29]);

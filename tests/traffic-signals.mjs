@@ -244,7 +244,12 @@ try {
   // 차종마다 자료용 IM(그리지 않음, visible false)과 그리는 IM(-lo)이 짝이라, 그려지는 것만 센다
   traffic.root.traverse(o => { if (o.isInstancedMesh && o.visible !== false) ims[o.name] = o; });
   assert.ok(ims['scooter-riders'], 'shared scooter rider batch');
-  assert.equal(Object.keys(ims).length, trafficMeta.agentSpec.length + 1 + 3, 'one IM per vehicle kind, riders, and 3 signal draw calls');
+  assert.equal(Object.keys(ims).length, trafficMeta.agentSpec.length + 1 + 3 + 1, 'one IM per vehicle kind, riders, 3 signal draw calls and the shadow batch');
+  // Every vehicle casts from one batch that only the sun's camera draws.
+  const hulls = ims['traffic-shadow-hulls'];
+  assert.ok(hulls.castShadow && (hulls.layers.mask & 1) === 0, 'the shadow batch stays out of the colour pass');
+  assert.ok(hulls.instanceMatrix.count >= 2 * trafficMeta.agentSpec.reduce((n, a) => n + a[3], 0), 'two boxes for every vehicle slot');
+  assert.ok(ims['traffic-light-poles-lo'].castShadow && Object.keys(ims).every(k => !/^traffic-.+-lo$/.test(k) || k === 'traffic-light-poles-lo' || !ims[k].castShadow), 'signal posts cast, vehicle models do not');
   assert.equal(ims['traffic-light-poles-lo'].instanceMatrix.count, 120, 'MAX_HEADS must be 120');
   assert.equal(ims['traffic-road-signs'].instanceMatrix.count, 168, 'Road signs: 120 heads + 48 intersection-name plates in the same mesh');
 
@@ -521,6 +526,79 @@ try {
     `[PASS] 3. Live fusion & QA: ${state.totalSignals} signals (${state.activeHeads} active heads at Gangnam, 3 DC incl. +1 DC road-name signs), ` +
     `64 Seoul roads verified, 0 road/building intrusions, 5 veh + 3 ped phases + night glow verified, AI red/yellow braking OK, 0 GPU leaks (${disposedGeos} geos, ${disposedMats} mats, ${disposedTexs} texs)`
   );
+
+  // 서울역 동쪽. 정지선을 넘은 뒤 신호 중심의 반경에 들어올 때까지
+  // 진입 시각이 매 프레임 초기화되면 먼저 들어온 차가 양보하게 된다.
+  {
+    const full = { ...manifest };
+    // lazy-entry가 붙이는 접근로가 빠지면 서울역 동쪽 교차로에 신호가 배정되지 않는다.
+    const tunnels = JSON.parse(fs.readFileSync('public/data/tunnel-roads.json', 'utf8'));
+    full.mapRoads = full.mapRoads.concat(tunnels);
+    full.mapOW += '0'.repeat(tunnels.length);
+    for (const name of ['road-links', 'side-roads', 'turn-links']) {
+      const links = JSON.parse(fs.readFileSync('public/data/' + name + '.json', 'utf8'));
+      full.mapRoads = full.mapRoads.concat(links.roads);
+      full.mapOW += links.ow;
+    }
+    const city = createTrafficManager({ scene, manifest: full, heightAt: () => 0, coverAt: () => 0, coll, st, busLines: worldStatic.busLines });
+    await Promise.all([city.readySignals, city.readySignalGlb]);
+    const { nodes: gN, edges: gE, lights } = city.graph;
+    const testAgent = city.agents.find(a => !a.isBus);
+    for (const a of city.agents) if (a !== testAgent) { a.off = true; a.active = false; a.spT = Infinity; }
+    testAgent.active = true;
+    const stop = e => e.sr ?? gN[e.v][3].reduce((r, id) => Math.max(r, gE[id].w * .5), e.w * .5) + 7;
+    const entry = gE.find(e => e.pts[0] === -454 && e.pts[1] === 1107 && e.pts.at(-2) === -467);
+    const exit = gN[entry.v][3].map(id => gE[id]).find(e => e.pts.at(-2) === -482 && e.pts.at(-1) === 1044);
+    const light = lights[entry.el], viewer = new THREE.Vector3(entry.mx + 120, 0, entry.mz + 120);
+    const line = entry.L - stop(entry) - testAgent.len / 2;
+    assert.ok(exit && light && line > 1);
+    Object.assign(testAgent, {edge:entry, nf:entry, nx:exit, n2e:exit, n2:null, turn:1, lane:0,
+      cv:null, bx:-1, bxE:null, bt:1e9, rtW:0, rw:0});
+    testAgent.motion.set([line-.25, 4, 0, 0, entry.mx, 0, entry.mz, entry.dx1, entry.dz1]);
+    city.setSimTime(entry.ea * 21 - light[4] + 4 * (light[6] & SIGNAL_FLAG.DIAGONAL ? 55 : 42) + 11);
+    let first, frames = 0;
+    for (let k=0;k<18;k++) {
+      city.update(1/30, viewer, null);
+      if (testAgent.bx !== entry.el) continue;
+      const m = testAgent.motion;
+      assert.ok(testAgent.edge === entry && testAgent.bxE === entry && m[0] > line);
+      assert.ok(Math.hypot(m[4]-light[0],m[6]-light[1]) > Math.max(26,light[7]+10));
+      first ??= testAgent.bt;
+      assert.equal(testAgent.bt, first, 'Keep the original priority after crossing a distant stop line');
+      frames++;
+    }
+    assert.ok(frames >= 10 && first < 1e9);
+
+    // 같은 진입로라도 정지선 앞에서 재시작하면 지난 진입 순서는 남지 않는다.
+    testAgent.motion[0] = line - 4;
+    testAgent.motion[1] = 0;
+    city.update(1/30, viewer, null);
+    assert.equal(testAgent.bx, -1);
+    assert.equal(testAgent.bt, 1e9);
+
+    // 건대입구는 차로 연결선을 포함하면 짧은 연결로보다 앞 간선이 신호를 받는다.
+    // 위의 기본 지도 회귀와 동일한 좌회전을 실제 배포 지도에서도 검사한다.
+    const incoming = gE.find(e => e.pts[0] === 7659 && e.pts[1] === 2720 && e.pts.at(-2) === 7598);
+    const link = gN[incoming.v][3].map(id => gE[id]).find(e => e.pts.at(-2) === 7584 && e.pts.at(-1) === 2689);
+    const next = gE[gN[link.v][3][0]], lamp = lights[incoming.el];
+    assert.ok(lamp && (lamp[6] & SIGNAL_FLAG.LEFT_ARROW));
+    const limit = incoming.L - stop(incoming) - testAgent.len / 2;
+    const zero = incoming.ea * 21 - lamp[4] + 4 * (lamp[6] & SIGNAL_FLAG.DIAGONAL ? 55 : 42);
+    viewer.set(incoming.mx + 120, 0, incoming.mz + 120);
+    Object.assign(testAgent, {edge:incoming, nf:incoming, nx:link, n2e:link, n2:next, turn:1, lane:0, cv:null, bx:-1, bxE:null, bt:1e9});
+    testAgent.motion.set([limit-14, 8, 0, 0, incoming.mx, 0, incoming.mz, incoming.dx1, incoming.dz1]);
+    city.setSimTime(zero + 1);
+    for (let k=0;k<120;k++) city.update(1/30, viewer, null);
+    assert.ok(testAgent.edge === incoming && testAgent.motion[0] <= limit && testAgent.motion[1] < .3,
+      'The production approach must wait at the left-turn line on straight-only green');
+    city.setSimTime(zero + 11);
+    for (let k=0;k<90;k++) city.update(1/30, viewer, null);
+    assert.ok(testAgent.edge === incoming && testAgent.motion[0] > limit, 'Arrow releases before the connector');
+    for (let k=0;k<90;k++) city.update(1/30, viewer, null);
+    assert.ok(testAgent.edge === link || testAgent.edge === next, 'The left turn must reach the connector');
+    city.dispose();
+    console.log('[PASS] 4. Full road graph: stable Seoul Station arrival, stop-line reset and Konkuk left arrow');
+  }
 } finally {
   globalThis.fetch = origFetch;
   delete globalThis.__game;

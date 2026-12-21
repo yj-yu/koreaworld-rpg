@@ -16,18 +16,21 @@ const gates=[
     rise:6.26,L:16,X:5.67,Z:3.03,bays:3,half:7.91,depth:5.06,roof:2.58,plaque:'門和至'},
   {key:'north',id:'gwangju-jeonseungmun',name:'남한산성 북문 전승문',title:'Jeonseungmun North Gate, Namhansanseong',
     angle:2.41,x:18246.8,z:9421.8,dem:369.65,width:3.06,height:3.64,D:3.85,stones:10,threshold:1.01,
-    rise:5.03,L:13,X:3.94,Z:2.16,bays:2,half:6,depth:3.8,roof:2.18,steps:18,drop:.179,plaque:''},
+    rise:5.03,L:13,X:3.94,Z:2.16,bays:2,half:6,depth:3.8,roof:2.18,steps:18,drop:.167,plaque:''},
   {key:'west',id:'gwangju-uigmun',name:'남한산성 서문 우익문',title:'Uigmun West Gate, Namhansanseong',
     angle:-1.9,x:17474.5,z:9081.5,dem:451.82,width:1.46,height:2.1,D:2.95,stones:5,threshold:.77,
     rise:4.39,L:11,X:3.12,Z:1.25,bays:1,half:4.78,depth:2.76,roof:1.8,steps:13,drop:.18,plaque:'門翼右'},
   {key:'east',id:'gwangju-jwaikmun',name:'남한산성 동문 좌익문',title:'Jwaikmun East Gate, Namhansanseong',
     angle:.46,x:19068.36,z:10233.16,dem:311.8,width:3.1,height:4,D:3.48,stones:9,threshold:1.01,
-    rise:5.34,L:12,X:3.62,Z:2.02,bays:2,half:5.36,depth:3.56,roof:2.01,steps:12,drop:.15,plaque:'門翼左'},
+    rise:5.34,L:12,X:3.62,Z:2.02,bays:2,half:5.36,depth:3.56,roof:2.01,steps:12,drop:.17,plaque:'門翼左'},
   {key:'palace',id:'gwangju-hannamru',name:'남한산성 행궁 한남루',title:'Hannamru Gate, Namhansanseong Temporary Palace',
     angle:.75,x:18027.98,z:9758.26,dem:348.54,threshold:.53,rise:3.96,L:13,X:4.54,Z:2.59,
     bays:2,half:7.42,depth:4.72,roof:2.03,steps:5,drop:.19,plaque:'樓南漢'},
 ];
-for(const gate of gates)await build(gate);
+const only=process.argv.indexOf('--only');
+const selected=only<0?gates:gates.filter(gate=>gate.key===process.argv[only+1]);
+if(!selected.length)throw new Error('Choose a gate with --only '+gates.map(gate=>gate.key).join('|'));
+for(const gate of selected)await build(gate);
 
 async function build({key,id,name,title,angle,x,z,dem,width,height,D,stones,threshold,
   rise,L,X,Z,bays,half,depth,roof,steps,drop,plaque}){
@@ -185,6 +188,12 @@ async function build({key,id,name,title,angle,x,z,dem,width,height,D,stones,thre
     }
     if(south){
       floor(2.8,4.61,threshold,0);
+      // Only the coarse ground falls away outside the south landing.
+      // The lower extension sits below the detailed hillside.
+      for(let i=1;i<=6;i++){
+        const v=4.61+(i-1)*.42;
+        floor(v,v+.42,threshold-i*.18,i);
+      }
       for(let i=1;i<=32;i++){
         const v=2.8-i*.42,y=threshold-i*.19;
         floor(v,v+.42,y,i);
@@ -198,6 +207,13 @@ async function build({key,id,name,title,angle,x,z,dem,width,height,D,stones,thre
       // and take the full drop outside the opening on stone treads.
       const lip=D+.29;
       floor(-lip,lip,threshold,0);
+      // Continue the stone floor to the lower side of a cross slope on
+      // both the 10 m surface and the fallback mesh.
+      const inner=key==='north'?5:east?7:0;
+      for(let i=1;i<=inner;i++){
+        const v=-lip-i*.42;
+        floor(v,v+.42,threshold-i*.179,i);
+      }
       for(let i=1;i<=steps;i++){
         const v=lip+(i-1)*.42,y=threshold-i*drop;
         floor(v,v+.42,y,i);
@@ -416,11 +432,11 @@ async function build({key,id,name,title,angle,x,z,dem,width,height,D,stones,thre
       const [u,y,v]=pos.getElement(i,[]),[r,g,b]=color.getElement(i,[]);
       const lamp=Math.cos((Math.abs(u)-2.84)*Math.PI/6)**4;
       const woods=!palace&&!south&&Math.abs(u)>3.6&&v>D+.2;
-      const tread=!palace&&!south&&v>D&&Math.abs(u)<R+.29&&y<=threshold;
+      const tread=!palace&&(south?v>4.61:v>D||(!west&&v< -D&&y<threshold))&&Math.abs(u)<R+.29&&y<=threshold;
       const portal=!palace&&!south&&Math.abs(u)<outer+.11&&Math.abs(v)>=D-.02&&y>threshold;
       const painted=y>F+(palace?-.25:.91)&&(!east||Math.abs(u)<6);
       const band=palace&&r>g*2?1:painted?(r>g*2?1:g>r*1.5?2:y>E?3:0):0;
-      const gain=palace?palaceLight(y,v,lamp,painted):east&&v>D+.2&&u>R&&u<7.2?.19:woods?.034:tread?.29+.079*Math.cos((v-D-.29)*Math.PI/.42):
+      const gain=palace?palaceLight(y,v,lamp,painted):east&&v>D+.2&&u>R&&u<7.2?.19:woods?.034:tread?.29+.079*Math.cos((Math.abs(v)-(south?4.61:D+.29))*Math.PI/.42):
         portal?.58:painted?.68:y>F?.22:Math.abs(u)<(south?1.68:R-.02)?(south?.31:.26+.18*Math.cos(v*4)**2):
         (.23+.43*lamp)*(.4+.6*Math.max(0,1-Math.abs(y-3.5)/7));
       wash.setElement(i,[Math.min(.99,Math.max(.009,gain*Math.max(r,g,b))),(band+.5)/4]);

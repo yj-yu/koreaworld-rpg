@@ -289,7 +289,23 @@ function bake(n, rest = false) {
     if (act === 'hike') hikes[n.uuid] ||= mountainFor(n);
     rows.push([h, h + STEP, act, rest && !wk && A.an === 'work' ? 'leisure' : act === 'hike' && longHike ? 'hikeR' : act === 'hike' && hikes[n.uuid] ? 'hike' : A.an, A.sp, A.in, why === 'free' ? act : why]); // 쉬는 날 점심은 일터 근처가 아니라 나들이 곳
   }
-  return rows.map(x => [+x[0].toFixed(2), +x[1].toFixed(2), ...x.slice(2)]);
+  return homeDinner(rows).map(x => [+x[0].toFixed(2), +x[1].toFixed(2), ...x.slice(2)]);
+}
+// 집에서 먹는 저녁을 하루 표의 행으로 (75회차). 집밥은 HOME_MEAL 시간대에 집에 있으면 허기가 차는 것으로만 다뤄 행이 없었다:
+//   일하지 않는 57명의 평일 표와 112명의 쉬는 날 표에서 저녁 끼니 행은 외식한 사람(8명, 27명)에게만 있었고,
+//   일하는 사람만 실행 단계(public/npc/work-day.js varyDay)가 집 저녁 행을 넣어 주었다.
+//   16시 뒤에 끼니 행이 없는 하루는 HOME_DINNER 시간대에 집에 머무는 첫 30분을 저녁 식사 행으로 한다 (활동 dinner_local, 장소 집, 이유 meal_home:
+//   실행 단계가 쓰는 것과 같은 꼴). 시간대는 work-day.js의 DINNER와 같은 추정이다. 아침과 점심의 집밥은 아직 행이 없다 (단순화).
+const HOME_DINNER = [18, 22];
+function homeDinner(rows) {
+  if (rows.some(r => r[2] === 'lunch_local' && r[0] >= 16)) return rows;
+  const k = rows.findIndex(r => r[2] === 'home_rest' && r[6] === 'home_rest' && Math.max(r[0], HOME_DINNER[0]) + .5 <= Math.min(r[1], HOME_DINNER[1] + .5));
+  if (k < 0) return rows;
+  const r = rows[k], a = Math.max(r[0], HOME_DINNER[0]), out = rows.slice(0, k);
+  if (a > r[0]) out.push([r[0], a, ...r.slice(2)]);
+  out.push([a, a + .5, 'dinner_local', 'home', 1, 1, 'meal_home']);
+  if (r[1] > a + .5) out.push([a + .5, r[1], ...r.slice(2)]);
+  return out.concat(rows.slice(k + 1));
 }
 
 // 시민 사이 관계: 같은 동네, 비슷한 나이, 같은 취미, 가까운 일터와 집으로 점수를 매겨 시민마다 최대 3명.

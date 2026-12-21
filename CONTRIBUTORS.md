@@ -123,6 +123,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-21: Thank you for keeping window reflections steady as players walk and turn on city streets at night.
 - 2026-12-16: Thank you for tracking down the shader stall on first entry and keeping browser measurements complete during long flights.
 - 2026-12-20: Street trees now catch the light from nearby lamps at night, with fewer lights to process on low-end devices.
+- 2026-12-21: Thank you for casting shadows from vehicles, streetlights, traffic signals and bus stops and keeping people and vehicle shadows visible on cloudy days.
 
 - Main areas: `tests`, `public/space`, `src`, `research/kit`
 - Biggest pieces of work:
@@ -277,6 +278,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-21: 밤길을 걷거나 시선을 돌릴 때 창문에 비친 불빛이 튀지 않고 자연스럽게 이어지도록 고쳐 주셔서 고맙습니다.
 - 2026-12-16: 첫 입장 때 셰이더가 화면을 멈추던 원인을 찾고 긴 비행 중에도 브라우저 측정 기록이 빠지지 않게 해 주셔서 감사합니다.
 - 2026-12-20: 밤길 가로등 아래 나무의 줄기와 잎에 빛이 닿도록 하고 저사양 기기에서도 조명 계산량을 제한했습니다.
+- 2026-12-21: 자동차, 가로등, 신호등과 정류장에 햇빛 방향을 따르는 그림자를 더하고 구름 낀 낮에도 사람과 차의 그림자가 보이도록 해 주셔서 감사합니다.
 
 - 주로 한 곳: `tests`, `public/space`, `src`, `research/kit`
 - 가장 큰 작업:

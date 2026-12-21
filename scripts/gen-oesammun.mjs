@@ -116,7 +116,9 @@ function wing(a,c,y,depth,n){
   }
   roof(a,c,depth,y+2.89,1.12);
 }
-wing(-20.56,-4.47,F,3.05,7);
+// Keep all seven bays clear of the adjoining roof at the south end.
+// The 3.5 m building in cell (35,19) reaches local u = -19.87 m.
+wing(-19.6,-4.47,F,3.05,7);
 wing(4.47,13.89,F+.22,2.62,4);
 wing(13.89,20.97,F+1.12,2.62,3);
 wing(20.97,28.51,F+2.82,2.62,3);

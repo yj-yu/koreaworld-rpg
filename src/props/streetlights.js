@@ -203,11 +203,11 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     s.fragmentShader = patchShader(s.fragmentShader, [['common', '#include <common>\nuniform float uGlow;'], ['emissivemap_fragment', TM.poleEmissive || '#include <emissivemap_fragment>']]);
   };
   const poles = new THREE.InstancedMesh(geo, mat, maxCount);
-  poles.name = 'streetlights'; poles.count = 0; poles.receiveShadow = true;
+  poles.name = 'streetlights'; poles.count = 0; poles.receiveShadow = poles.castShadow = true;
   poles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   // T 자형(lamp.tee)은 쓰는 곳이 생길 때만 만든다. 재질은 공유, Draw Call +1.
   const TEE_MAX = 64; let tees = null, teeGeo = null;
-  const teeMesh = () => { if (!tees) { tees = new THREE.InstancedMesh(teeGeo = buildPoleGeometry(true), mat, TEE_MAX); tees.name = 'streetlights-tee'; tees.count = 0; tees.receiveShadow = true; scene.add(tees); } return tees; };
+  const teeMesh = () => { if (!tees) { tees = new THREE.InstancedMesh(teeGeo = buildPoleGeometry(true), mat, TEE_MAX); tees.name = 'streetlights-tee'; tees.count = 0; tees.receiveShadow = tees.castShadow = true; scene.add(tees); } return tees; };
   const poolMat = makePoolMat(uGlow, TM.led || [1, 0.82, 0.64], TM.lightPoolFrag);
   // lampVert sends the raised quad in camera coordinates (vP.x > 2).
   // vW.x then carries a fade under the LED from 68 to 240 m. The

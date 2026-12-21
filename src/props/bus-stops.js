@@ -26,6 +26,11 @@ function buildShelterGeometry() {
       k === 6 ? new THREE.CylinderGeometry(w / 2, w / 2, d, 24).rotateX(Math.PI / 2) : new THREE.BoxGeometry(w, h, d), x, y, z, PAL[ci], k)),
   ].flat();
   const merged = mergeGeometries(parts, false);
+  // The glass panes close the list. Sunlight passes through them.
+  const kind = merged.attributes.aKind, index = merged.index;
+  let solid = 0;
+  while (solid < index.count && kind.getX(index.getX(solid)) !== 1) solid++;
+  merged.userData.solid = solid;
   parts.forEach(g => g.dispose());
   return merged;
 }
@@ -55,7 +60,11 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
   const uGlow = { value: 0 };
   const geo = buildShelterGeometry(), mat = buildShelterMaterial(uGlow);
   const shelters = new THREE.InstancedMesh(geo, mat, maxCount);
-  shelters.name = 'bus-stops'; shelters.count = 0; shelters.receiveShadow = true;
+  shelters.name = 'bus-stops'; shelters.count = 0; shelters.receiveShadow = shelters.castShadow = true;
+  if (geo.userData.solid) {
+    shelters.onBeforeShadow = () => geo.setDrawRange(0, geo.userData.solid);
+    shelters.onAfterShadow = () => geo.setDrawRange(0, Infinity);
+  }
   shelters.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const TM = getTrafficMeta();
   const poolMat = makePoolMat(uGlow, TM.canopyLed || [1, 0.9, 0.78], TM.busPoolFrag);

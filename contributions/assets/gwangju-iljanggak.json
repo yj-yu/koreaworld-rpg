@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-iljanggak",
+  "kind": "landmark",
+  "name": "Iljanggak, Namhansanseong (남한산성 행궁 일장각)",
+  "files": [
+    "models/heroes/gwangju-iljanggak.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1816369,
+    37.4791449
+  ],
+  "notes": "Original geometry and textures by scripts/gen-side-halls.mjs. OpenStreetMap contributors (ODbL) way 893880486. Architectural reference, Commons Korea_Namhansanseong_Fortress_08_(14140405272).jpg. Estimated dimensions, DEM approach, finishes and lighting."
+}

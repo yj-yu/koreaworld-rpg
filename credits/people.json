@@ -211,6 +211,11 @@
           "date": "2026-12-20",
           "ko": "밤길 가로등 아래 나무의 줄기와 잎에 빛이 닿도록 하고 저사양 기기에서도 조명 계산량을 제한했습니다.",
           "en": "Street trees now catch the light from nearby lamps at night, with fewer lights to process on low-end devices."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "자동차, 가로등, 신호등과 정류장에 햇빛 방향을 따르는 그림자를 더하고 구름 낀 낮에도 사람과 차의 그림자가 보이도록 해 주셔서 감사합니다.",
+          "en": "Thank you for casting shadows from vehicles, streetlights, traffic signals and bus stops and keeping people and vehicle shadows visible on cloudy days."
         }
       ],
       "github": "Parkprogrammer"

@@ -27,4 +27,17 @@ try {
   assert.equal(txt.split('\n').filter(l => /^(\d0대|60세 이상) \|/.test(l)).length, 5);
   assert.equal(fs.readFileSync(GAME, 'utf8'), before);
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+{
+  // 집 저녁 행 (굽기의 homeDinner): 저녁에 끼니가 없는 하루마다 한 번, 18시와 22시 사이, 집에서. 시작 화면 등장 자료에는 들어가지 않는다
+  const R = JSON.parse(before), pool = JSON.parse(fs.readFileSync('public/data/npc/spawn-pool.json', 'utf8'));
+  let n = 0, none = 0;
+  for (const set of [R.plans, R.plansRest]) for (const [u, p] of Object.entries(set)) {
+    const d = p.filter(r => r[2] === 'dinner_local'), out = p.filter(r => r[2] === 'lunch_local' && r[0] >= 16);
+    assert.ok(d.length <= 1 && !(d.length && out.length), 'one evening meal: ' + u);
+    for (const r of d) { n++; assert.deepEqual([r[3], r[5], r[6]], ['home', 1, 'meal_home']); assert.ok(r[0] >= 18 && r[0] <= 22 && Math.abs(r[1] - r[0] - .5) < 1e-9, 'half an hour between 18 and 22'); }
+    if (!d.length && !out.length) none++;
+  }
+  assert.ok(n > 150 && none < 20, `home dinner rows ${n}, days without an evening meal row ${none}`);
+  for (const [u, blocks] of pool.c) for (const [a, b] of blocks) assert.ok(!R.plans[u].some(r => r[2] === 'dinner_local' && r[0] <= a && r[1] >= b), 'no start screen block inside a home dinner');
+}
 console.log('[PASS] routine-rules: replica bake leaves the game file and the 125 plans as they are');

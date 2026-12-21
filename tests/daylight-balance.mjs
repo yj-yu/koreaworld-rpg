@@ -112,6 +112,8 @@ try {
   u.cloudCoverage.value = 1;
   for (let i = 0; i < 60; i++) env.recordFrame(1 / 30);
   assert.ok(env.sunShade > .9 && sun.intensity < noon[0] && sun.shadow.intensity < clear[2]);
+  // The cloud takes its share from the direct light. People and cars keep a readable shadow.
+  assert.ok(sun.shadow.intensity > .7 * clear[2] && sun.intensity < .65 * noon[0]);
   assert.deepEqual(light().slice(1), noon.slice(1));
   u.cloudCoverage.value = 0;
   for (let i = 0; i < 120; i++) env.recordFrame(1 / 30);

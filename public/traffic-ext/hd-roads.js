@@ -5,7 +5,6 @@ const dir = new URL('../data/hd/', import.meta.url);
 const names = ['stops','signals','bumps','crossings','links','lanes'];
 const widths = [4,3,5,5,6,6];
 const cache = new Map();
-let index;
 
 async function get(name,retry=true) {
   const signal = typeof globalThis.AbortSignal?.timeout === 'function' ? AbortSignal.timeout(retry?1800:900) : undefined;
@@ -85,14 +84,39 @@ function collect(out,{dv,counts},ox,oz,x,z,r,border,guards) {
   }
 }
 
-export async function hdNear(x,z,r,onMissing,border,guards) {
+// The first visit can still use whatever arrived. Only check failed
+// files again, using the same bounded caches as traffic and adjacent
+// chunks. A successful read lets the streamer replace its current mesh.
+// Nothing is scheduled here. The streamer owns visibility and eviction.
+function missing(defer,load) {
+  if(!defer)return;
+  let next=0,delay=3000;
+  defer(async()=>{
+    if(performance.now()<next)return null;
+    if(await load().catch(()=>null))return true;
+    delay=Math.min(60000,2*delay);
+    next=performance.now()+delay;
+    return null;
+  });
+}
+
+// An empty index is authoritative. A failed or malformed index can
+// recover later and must never be cached as an empty region.
+function catalogue(file,field) {
+  let pending;
+  return ()=>pending??=get(file).then(data=>{
+    const ids=field?data?.[field]:data;
+    if(!ids || typeof ids!=='object' || Array.isArray(ids))throw Error('Invalid road index');
+    return ids;
+  }).catch(()=>{ pending=null; return null; });
+}
+const roadIds=catalogue('index.json');
+
+export async function hdNear(x,z,r,onMissing,border,guards,defer) {
   const out=Object.fromEntries(names.map(k=>[k,[]]));
   if (!Number.isFinite(x+z+r) || r<0 || r>2000) return out;
-  const ids=await (index ??= get('index.json').then(ids=>{
-    if (!ids || typeof ids!=='object' || Array.isArray(ids)) throw Error('Invalid HD road index');
-    return ids;
-  }).catch(()=>{ index=null; return null; }));
-  if (!ids) { onMissing?.('index'); return out; }
+  const ids=await roadIds();
+  if (!ids) { onMissing?.('index'); missing(defer,roadIds); return out; }
   // Determine tile ownership using segment centres, filter on first point.
   const reach=r+40, jobs=[];
   for (let i=Math.floor((x-reach)/2000); i<=Math.floor((x+reach)/2000); i++)
@@ -102,25 +126,23 @@ export async function hdNear(x,z,r,onMissing,border,guards) {
     }
   for (const [t,i,j] of await Promise.all(jobs)) {
     if (t) collect(out,t,i*2000,j*2000,x,z,reach,border,guards);
-    else onMissing?.(i+'_'+j);
+    else {
+      const id=i+'_'+j;
+      onMissing?.(id);
+      missing(defer,()=>tile(id,ids[id]));
+    }
   }
   return out;
 }
 
 // Sparse 16 km packs shared by neighbouring near chunks. Keep only the
 // packed bytes on the main thread and transfer this chunk's entries by value.
-let paintIndex;
+const paintIds=catalogue('../paint/index.json');
 const paintCache=new Map();
-export async function paintChunk({tx,tz}) {
-  const id=(tx>>5)+'_'+(tz>>5);
-  const ids=await (paintIndex??=get('../paint/index.json').catch(()=>{
-    paintIndex=null;
-    return {};
-  }));
-  if(!ids[id])return;
+function paintPack(id,rev) {
   let job=paintCache.get(id);
   if(job)paintCache.delete(id);
-  else job=get('../paint/'+id+'.bin?v='+ids[id]).then(buf=>{
+  else job=get('../paint/'+id+'.bin?v='+rev).then(buf=>{
     const d=new DataView(buf);
     if(d.getUint32(0)!==0x52504c31 || 2054+d.getUint16(2052,true)*10!==buf.byteLength)
       throw Error('Invalid RPL1');
@@ -128,8 +150,15 @@ export async function paintChunk({tx,tz}) {
   }).catch(()=>{ if(paintCache.get(id)===job)paintCache.delete(id); });
   paintCache.set(id,job);
   if(paintCache.size>6)paintCache.delete(paintCache.keys().next().value);
-  const d=await job;
-  if(!d)return;
+  return job;
+}
+export async function paintChunk({tx,tz},defer) {
+  const id=(tx>>5)+'_'+(tz>>5);
+  const ids=await paintIds();
+  if(!ids){missing(defer,paintIds);return;}
+  if(!ids[id])return;
+  const d=await paintPack(id,ids[id]);
+  if(!d){missing(defer,()=>paintPack(id,ids[id]));return;}
   const o=4+2*((tx&31)+32*(tz&31)), start=d.getUint16(o,true), end=d.getUint16(o+2,true);
   if(end<=start || end>d.getUint16(2052,true))return;
   const rows=new Map();
@@ -143,32 +172,35 @@ export async function paintChunk({tx,tz}) {
 // Older Seoul T-GIS observations only fill absent styles. Keep these out
 // of hdNear: the signal/traffic queries never need pavement decoration.
 const streets=new Map();
-let streetIndex;
-async function cityLines({tx,tz}) {
+const streetIds=catalogue('../seoul-lines/index.json','index');
+function streetPack(id,rev) {
+  let job=streets.get(id);
+  if(job)streets.delete(id);
+  else job=get('../seoul-lines/'+id+'.bin?v='+rev).then(b=>{
+    const d=new DataView(b);
+    if(d.getUint32(0)!==0x534c4e31 || 134+9*d.getUint16(132,true)!==b.byteLength)
+      throw Error('Invalid SLN1');
+    return d;
+  }).catch(()=>{if(streets.get(id)===job)streets.delete(id);});
+  streets.set(id,job);
+  if(streets.size>6)streets.delete(streets.keys().next().value);
+  return job;
+}
+async function cityLines({tx,tz},defer) {
   const x=tx*500+250,z=tz*500+250;
   if(x < -20100 || x > 20100 || z < -16100 || z > 16100)return;
-  const base='../seoul-lines/';
-  const {index}=await (streetIndex??=get(base+'index.json').catch(e=>{
-    streetIndex=null;
-    throw e;
-  }));
+  const index=await streetIds();
+  if(!index){missing(defer,streetIds);return;}
   const jobs=[];
   // Up to 20 m from the midpoint to either end, plus the road half width.
   for(let i=Math.floor((x-300)/4000);i<=Math.floor((x+300)/4000);i++)
     for(let j=Math.floor((z-300)/4000);j<=Math.floor((z+300)/4000);j++) {
       const id=i+'_'+j;
       if(!index[id])continue;
-      let job=streets.get(id);
-      if(job)streets.delete(id);
-      else job=get(base+id+'.bin?v='+index[id]).then(b=>{
-        const d=new DataView(b);
-        if(d.getUint32(0)!==0x534c4e31 || 134+9*d.getUint16(132,true)!==b.byteLength)
-          throw Error('Invalid SLN1');
-        return d;
-      }).catch(()=>{if(streets.get(id)===job)streets.delete(id);});
-      streets.set(id,job);
-      if(streets.size>6)streets.delete(streets.keys().next().value);
-      jobs.push(job.then(d=>[d,i,j]));
+      jobs.push(streetPack(id,index[id]).then(d=>{
+        if(!d)missing(defer,()=>streetPack(id,index[id]));
+        return [d,i,j];
+      }));
     }
   const lines=[];
   for(const [d,i,j] of await Promise.all(jobs))if(d) {
@@ -193,7 +225,7 @@ async function cityLines({tx,tz}) {
 // outlines share a grid.
 // Even in a sparse 16 km pack, one 500 m cell owns a whole curve,
 // including where its ends extend into the neighbouring worker's mesh.
-let guideIndex;
+const guideIds=catalogue('../hd-guides/index.json','ids');
 const guideCache=new Map();
 async function guidePack(id,rev) {
   let job=guideCache.get(id);
@@ -228,11 +260,9 @@ async function guidePack(id,rev) {
   if(guideCache.size>6)guideCache.delete(guideCache.keys().next().value);
   return job;
 }
-async function surveyLines({tx,tz}) {
-  const {ids}=await (guideIndex??=get('../hd-guides/index.json').catch(e=>{
-    guideIndex=null;
-    throw e;
-  }));
+async function surveyLines({tx,tz},defer) {
+  const ids=await guideIds();
+  if(!ids){missing(defer,guideIds);return;}
   const jobs=new Map(),paths=[],turns=[],bikes=[],raised=[],medians=[],platforms=[],outlines=[];
   for(let i=tx-1;i<=tx+1;i++)for(let j=tz-1;j<=tz+1;j++) {
     const id=((i+16)>>5)+'_'+((j+16)>>5);
@@ -240,9 +270,9 @@ async function surveyLines({tx,tz}) {
     if(!jobs.has(id))jobs.set(id,{pack:guidePack(id,ids[id]),cells:[]});
     jobs.get(id).cells.push([i,j]);
   }
-  for(const job of jobs.values()) {
+  for(const [id,job] of jobs) {
     const pack=await job.pack;
-    if(!pack)continue;
+    if(!pack){missing(defer,()=>guidePack(id,ids[id]));continue;}
     const {d,cells,magic}=pack;
     for(const [i,j] of job.cells) {
       const span=cells.get(((i+16)&31)+32*((j+16)&31));
@@ -346,11 +376,11 @@ async function surveyLines({tx,tz}) {
 
 // Begin I/O alongside chunk decoding. Use the same bounded request as traffic
 // so cold-cache chunks also receive their matching stop lines.
-export async function hdChunk(m) {
+export async function hdChunk(m,defer) {
   const border=[],guards=[];
   const [{stops,crossings,bumps,lanes,links},paint,city,survey]=await Promise.all([
-    hdNear(500*m.tx+250,500*m.tz+250,250,null,border,guards),paintChunk(m).catch(()=>null),
-    cityLines(m).catch(()=>null),surveyLines(m).catch(()=>null)
+    hdNear(500*m.tx+250,500*m.tz+250,250,null,border,guards,defer),paintChunk(m,defer).catch(()=>null),
+    cityLines(m,defer).catch(()=>null),surveyLines(m,defer).catch(()=>null)
   ]);
   if(survey?.raised?.length && guards.length) {
     const near=guards.filter(([x,z,,,w,h])=>survey.raised.some(g=>g.some(([a,b,,,W,H])=>

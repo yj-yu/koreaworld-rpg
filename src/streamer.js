@@ -2282,9 +2282,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const { k, m, lod } = it; await workersReady;
     // Regional bridge ends must agree at both LODs. Reuse the same packed
     // distances without requesting any survey geometry in the mid distance.
+    // Keep recovery callbacks on the main thread. They can arrive while
+    // the terrain, neighbouring roads or pedestrian crossings are loading.
+    let readers;
+    const missingRoad = read => (readers ||= []).push(read);
     const hd = (lod === 'near' || m.kr) && typeof document !== 'undefined' &&
       import(/* @vite-ignore */ new URL('traffic-ext/hd-roads.js', document.baseURI).href)
-        .then(h => lod === 'near' ? h.hdChunk(m) : h.paintChunk(m).then(paint=>paint && {paint})).catch(() => null);
+        .then(h => lod === 'near' ? h.hdChunk(m,missingRoad) :
+          h.paintChunk(m,missingRoad).then(paint=>paint && {paint})).catch(() => null);
     const ttx = Mf(m.tx / 2), ttz = Mf(m.tz / 2), tKey2 = terrainTileKey(ttx, ttz);
     // 근경 청크는 이웃 8칸 원본도 넘겨 청크 경계 교차로에서 보도 띠가 옆 청크 차로 위에 깔리지 않게 한다 (이웃은 어차피 중경 반경 안이라 곧 받는 파일)
     // 전국(kr) 청크도 같은 규칙: 이웃은 buildChunk 캐시(같은 매크로타일,벡터 타일)라 추가 내려받기가 거의 없다
@@ -2312,8 +2317,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const nb = neighbours.map(x => x.slice(0));
     const xa = nbP ? await seoulAt(m.tx, m.tz) : noXw;
     const regionalXw = m.kr && lod === 'near' && krMod?.crossings ? await krMod.crossings(m.tx, m.tz) : noXw;
-    let readers;
-    if (!xa) readers = [seoulAt];
+    if (!xa) (readers ||= []).push(seoulAt);
     if (!regionalXw) (readers ||= []).push(krMod.crossings);
     if (krMod) {
       const missing = partial.get(m.kr ? raw : cp);
@@ -2331,12 +2335,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         (readers ||= []).push(krMod.recovered.bind(null, { key: gap.key, atlas: gap.atlas, roads: true }));
       }
     }
-    const waitSources = readers && { readers, next: performance.now() + 3000 };
     const xw = xa?.length || regionalXw?.length ? Float32Array.from([...(xa || []), ...(regionalXw || [])]) : null;
     if (!i && !cCur(k, lod, tk)) return;
     xf.push(...nb);
     const paint = await hd;
     if (!i && !cCur(k, lod, tk)) return;
+    const waitSources = readers && { readers, next: performance.now() + 3000 };
     const b = await runW(chunkTask(manifest,krMod,m.tx,m.tz,{ key:k, lod, buffer:cp, demBuf:dc,
       extraDemBufs:ex, arch:am?.mask, nbBufs:nb, xw, hd:paint },m.kr ? raw : cp), xf);
     if (am) b.arch = am.drop(b.archVeto, b.archRoof);
