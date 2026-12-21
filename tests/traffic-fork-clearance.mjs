@@ -557,6 +557,26 @@ try {
     assert.ok(queued.active && queued.edge===westbound && queued.motion[1]<.3);
     assert.ok(leaving.active && leaving.edge===slip && leaving.motion[0]>35 && smallest>=0 && entryStep<.9);
 
+    // 서울대입구 토요일 134.8초. 안쪽 차로로 우회전하는 승용차가 바깥
+    // 차로를 가로지른다. 먼저 진입한 직진 트럭도 승용차가 지나갈 때까지 기다린다.
+    for (const q of traffic.agents) q.active=false;
+    {
+      const straight=road(-2219,9455,-2207,9427), out=road(-2207,9427,-2176,9378);
+      const turning=place('sedan_l',3,slip,out,1,-1.19,2,[50.38,2.55,0,.9,-2205.06,0,9436.07,-.33,-.94]);
+      const truck=place('truck',4,straight,out,2,4.31,0,[10.27,10.62,0,0,-2212.04,0,9446.74,.37,-.93]);
+      truck.bx=westIn.el;
+      truck.bt=127.03;
+      let gap=Infinity;
+      for (let k=0;k<180;k++) {
+        traffic.setSimTime(133.8+k/30);
+        traffic.update(1/30,st.pos,null);
+        gap=Math.min(gap,measure(turning,truck));
+      }
+      console.log('SNU crossing turn', {gap,turning:turning.edge.id,truck:truck.edge.id,s:truck.motion[0]});
+      assert.ok(gap>=0, 'The turning car must clear the outer lane before the truck passes');
+      assert.ok(turning.active && truck.active && turning.edge===out && truck.edge===out && truck.motion[0]>0);
+    }
+
     // 서울대입구 서쪽, 평일 정오 315초 표본. 신호 대기 줄이 풀릴 때 같은 바깥
     // 차로의 두 차가 연석 폭 때문에 옆으로 2.15m 벌어졌다가 다시 만난다.
     for (const q of traffic.agents) q.active=false;

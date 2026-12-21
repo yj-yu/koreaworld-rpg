@@ -883,6 +883,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   const NEAR_P = .6, NEAR_R = 300, FAR_SEOUL = 470 ** 2, FAR_KR = 302500;
   let nearSp = 0;
   const SPAWN_R = [60, 420], BUS_R = [75, 700], BUS_RK = [75, 450], PURSUIT_R = [150, 360];
+  const STOP_LINE_SHIFT = 14; // m, estimated allowance while surveyed stop lines load
   let anyView = true;
   // A long road can have its midpoint beside the cones while its approach is out of sight.
   // Use the same distance along the road for visibility and placement.
@@ -1251,7 +1252,16 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     if (at) { m[0] = at[1]; m[1] = 0; ag.kb = simTime + 3; }
     if (e.rw) RW.spawn(ag, e, m[0]);
     // 신호 교차로 앞에 나타나면 정지선보다 앞에, 정지선 앞에서 설 수 있는 속도로 시작한다(나타나자마자 적신호를 지나치지 않게).
-    if (!at && e.el >= 0 && !inBox(e)) { m[0] = Mmin(m[0], Mmax(0, e.L - stopRem(e) - ag.len * 0.5 - 3)); m[1] = Mmin(m[1], Msqrt(6 * Mmax(0, e.L - stopRem(e) - m[0] - 3))); }
+    if (!at && e.el >= 0 && !inBox(e)) {
+      const line = e.L - stopRem(e);
+      m[0] = Mmin(m[0], Mmax(0, line - ag.len * 0.5 - 3));
+      // A narrowing fork can get a closer stop line just after spawning. Leave
+      // enough braking distance ahead of the front bumper while the light is red.
+      const pendingLine = e.forkEnd && !e.hd && e.forkExit == null &&
+        signalPhaseState(lights[e.el], simTime, e.ea, _sigOut).veh === SIGNAL_VEH.RED;
+      const margin = pendingLine ? STOP_LINE_SHIFT + ag.len * 0.5 : 3;
+      m[1] = Mmin(m[1], Msqrt(6 * Mmax(0, line - m[0] - margin)));
+    }
     // Queue joins can land on the preceding block. Reject both blocks when
     // there is no room, and let the next try use a different approach.
     const qe = jq && rush.join(ag, e, px, pz);
@@ -1999,9 +2009,11 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
           // 긴 차는 중심이 연결로를 벗어나기 전부터 앞부분이 반대 차로를 덮는다.
           // 이미 회전 중이고 분기점에 더 가까운 차의 확정된 출구도 확인한다.
           const exit = ag.edge.forkExit;
-          // Yield to a turn already committed to the inside of a fork.
+          // A queue can delay the first arrival. Before starting our turn,
+          // also yield to a car already turning closer to the shared node.
           const crossing = ag.edge.forkEnd && ag.edge.sr && o.ref.cv && o.ref.edge !== ag.edge &&
-            o.ref.nf === o.ref.edge && o.ref.edge?.v === ag.edge.v && o.ref.nx?.forkStart && o.ref.bt < ag.bt &&
+            o.ref.nf === o.ref.edge && o.ref.edge?.v === ag.edge.v && o.ref.nx?.forkStart &&
+            (o.ref.bt < ag.bt || !ag.cv && o.ref.edge.L - om[0] < ag.edge.L - m[0]) &&
             ag.edge.dx1 * o.ref.nx.dx0 + ag.edge.dz1 * o.ref.nx.dz0 < -.75 ||
             dot < -0.3 && exit != null && o.ref.lo > 0 && (
             exit === o.ref.edge?.id && om[0] < ag.edge.sr ||
@@ -2034,7 +2046,12 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
             // Exclude a waiting car only when its entire projected body clears this lane.
             if (ag.edge.ring && !om[1] && o.ref.edge?.v === ag.edge.v && !o.ref.edge.ring && lat > side) continue;
             const stopped = om[1] < 0.3 && ag.edge.el >= 0 && ag.edge.el === o.ref.edge?.el && o.ref.edge.u === ag.edge.v && lat < side;
-            if (!stopped && b > -ag.wid && (bt !== obt ? bt < obt : ta < tb - 0.3 || (Mabs(ta - tb) <= 0.3 && (ag.slot < o.ref.slot || ag.slot === o.ref.slot && ag.order < o.ref.order)))) continue;
+            // A right turn into an inner lane crosses the outer through lane.
+            // Let the other vehicle finish crossing even if we arrived first.
+            const crossingTurn = !ag.turn && o.ref.turn === 2 && o.ref.cv && oe !== me && oe?.v === me.v &&
+              ag.nf === me && o.ref.nf === oe && ag.nx && ag.nx === o.ref.nx &&
+              pickLane(o.ref, ag.nx, 1) < pickLane(ag, ag.nx, 1);
+            if (!stopped && !crossingTurn && b > -ag.wid && (bt !== obt ? bt < obt : ta < tb - 0.3 || (Mabs(ta - tb) <= 0.3 && (ag.slot < o.ref.slot || ag.slot === o.ref.slot && ag.order < o.ref.order)))) continue;
             along = Mmax(0.31, a);
           } else if (along > look + o.r) continue;
           else if (lat > lim) {
@@ -2468,7 +2485,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         // 정지선이 뒤로 옮겨지면(정밀도로지도 정지선을 늦게 읽음) 옛 선에 서 있던 차가 새 선을 넘은 채 적색을 만난다.
         // 그 차를 교차로에 들어선 것으로 보지 않고 그 자리에서 녹색을 기다린다(적색 우회전은 아래 규칙대로).
         // 달리던 차도 남은 14 m 안에 6 m/s²로 설 수 있으면 선다(교차로 상자에 들어가지 않는다).
-        if (!base && d < 0 && d > -14 && ag.bx !== x.el && v * v < 12 * (d + 14) && ag.turn !== 2 && !ag.sr && !(nightFlash && lights[x.el].fl) && // 적색 점멸은 일시정지 뒤 진행(아래 fr)
+        if (!base && d < 0 && d > -STOP_LINE_SHIFT && ag.bx !== x.el && v * v < 12 * (d + STOP_LINE_SHIFT) && ag.turn !== 2 && !ag.sr && !(nightFlash && lights[x.el].fl) && // 적색 점멸은 일시정지 뒤 진행(아래 fr)
             signalPhaseState(lights[x.el], simTime, x.ea, _sigOut).veh === SIGNAL_VEH.RED) { sp = 0; continue; }
         if (!base && d < 0 && ag.bx !== x.el) {
           if (x.jc && !ag.turn) x.zip = ag.lane;
