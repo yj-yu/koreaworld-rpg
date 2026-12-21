@@ -44727,6 +44727,28 @@
       "exclusionRadius": 10,
       "kr": 1,
       "est": 1
+    },
+    {
+      "id": "suwon-seonodae",
+      "name": "수원 화성 서노대",
+      "gu": "경기 수원시",
+      "lat": 37.2807758,
+      "lon": 127.01,
+      "h": 3.41,
+      "exclusionRadius": 5,
+      "kr": 1,
+      "est": 1
+    },
+    {
+      "id": "suwon-dongbuk-nodae",
+      "name": "수원 화성 동북노대",
+      "gu": "경기 수원시",
+      "lat": 37.2889407,
+      "lon": 127.0251354,
+      "h": 9.15,
+      "exclusionRadius": 10,
+      "kr": 1,
+      "est": 1
     }
   ],
   "photoSpots": [
@@ -46451,7 +46473,9 @@
     "suwon-dongbuk-gongsimdon": 84.55,
     "suwon-hwahongmun": 59.6,
     "suwon-seobuk-gongsimdon": 63.28,
-    "suwon-bongdon": 66.7
+    "suwon-bongdon": 66.7,
+    "suwon-seonodae": 139.86,
+    "suwon-dongbuk-nodae": 82.15
   },
   "jumpSpots": [
     [

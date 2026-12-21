@@ -162,6 +162,12 @@ Search for `Pyongyang TV Tower` in Pyongyang to look up towards Moran Hill from 
 
 Search for `Hamhung Corner Flats`. Walk up to the shop below the curved balconies and look across the junction for `Hamhung Mint Gallery Flats` and `Hamhung Photo Studio and Street Flats`. The storefronts and parked bicycles are scenery. See the [location and source notes](NORTH_PHOTOS.md#hamhung-quarter) for the limits of the reconstruction.
 
+### 평양보링관 / Pyongyang Gold Lane
+
+평양에서 `평양보링관`을 검색한다. 지붕 위 흰 볼링핀 왼쪽으로 유리 지붕 세 개가 보인다. 은빛 차양 밑 계단을 올라 중앙의 열린 문으로 들어가면 왼쪽에 신발 대여대가 있다. 중앙 통로는 천장 점수판과 레인 앞까지 이어진다. 정문 밖 초록색 버스를 지나면 아치형 창과 둥근 차양을 단 별관이다. [사진과 추정 범위](NORTH_PHOTOS.md#gold-lane)
+
+Search for `Pyongyang Gold Lane` in Pyongyang. Look for the rooftop bowling pin and three glazed lanterns. Climb the front steps and walk through the open doors. The shoe counter is on the left. Continue past the seats to see the paired monitors and the pins. Outside, walk past the green coach to the round canopy of the annexe. [Sources and estimates](NORTH_PHOTOS.md#gold-lane)
+
 ### 서산축구경기장 / Sosan Stadium
 
 평양에서 `서산축구경기장`을 검색한다. 정면의 기울어진 기둥을 따라 양끝으로 가면 트랙으로 들어가는 문이 있다. 중앙선에 놓인 축구공에서 양쪽 골대를 둘러보고 본부석 통로나 맞은편 계단으로 올라간다. 관중석과 전광판은 [사진과 지도](NORTH_PHOTOS.md#sosan-stadium)를 참고한 게임용 외관이다.

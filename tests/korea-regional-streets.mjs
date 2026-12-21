@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CHUNK_SIZE, decodeChunk } from '../src/chunk-format.js';
+import { inflateRawSync } from 'node:zlib';
+import { decodeSlotRecords, HEST_BIT } from '../scripts/patch-korea-buildings-overture.mjs';
+import { CHUNK_SIZE, decodeChunk, encodeChunk } from '../src/chunk-format.js';
 import { createKoreaStreamer, minorRoadsFill } from '../src/korea-stream.js';
 import { pointInPoly } from '../src/streamer.js';
 
@@ -137,7 +139,27 @@ const len = P => { let L = 0; for (let i = 2; i < P.length; i += 2) L += Math.hy
     const c1 = d1.buildings.filter(b => b.k === 5);
     assert.equal(c1.length, 1, 'one building becomes religious (k 5)');
     assert.ok(pointInPoly(...cen(ch.pts), c1[0].pts), 'it is the building holding the church point');
-    assert.ok(d1.buildings.every(b => !b.hEst), 'V-World buildings keep measured-height status (no OSM buildings in this tile)');
+    // The shipped Sangmu pack mixes original V-World buildings with
+    // Overture gap fills. Check the source bit by outline, even after
+    // the synthetic church point changes the kind of one building.
+    const pack = inflateRawSync(fs.readFileSync(path.join(ROOT, 'public/korea', `m_${tx >> 5}_${tz >> 5}.bin`)));
+    const sl = (tz & 31) * 32 + (tx & 31);
+    const { recs } = decodeSlotRecords(pack, pack.readUInt32LE(4 + sl * 4), pack.readUInt32LE(8 + sl * 4), tx, tz);
+    const outline = b => Array.from(b.pts, x => Math.round(x * 10)).join(',');
+    // Use the chunk format only to round the geometry. The expected
+    // height flag comes straight from each corresponding SKRB header.
+    const shapes = decodeChunk(encodeChunk(tx, tz, recs.map(({ pts }) => ({ pts, h: 1, k: 1, flags: 0 })), [])).buildings;
+    const expected = new Map(shapes.map((b, i) => [outline(b), recs[i].hdr & HEST_BIT ? 1 : 0]));
+    assert.equal(expected.size, recs.length, 'unique source outlines in this fixture');
+    for (const chunk of [d0, d1]) {
+      assert.ok(chunk.buildings.some(b => expected.get(outline(b)) === 1), 'estimated gap fill present');
+      assert.ok(chunk.buildings.some(b => expected.get(outline(b)) === 0), 'unflagged original present');
+      for (const b of chunk.buildings) {
+        const key = outline(b);
+        assert.ok(expected.has(key), 'no OSM-only building in this fixture');
+        assert.equal(b.hEst, expected.get(key), 'preserve source height flag for ' + key);
+      }
+    }
     // 2b) headless worker build: the lane reaches roadSegs (streetlights, poles, NPC paths read these) and the church collider carries k 5 (civic-props spire)
     {
       const { decodeTerrainOverview, ROOF_PALETTE } = await import('../src/chunk-format.js');

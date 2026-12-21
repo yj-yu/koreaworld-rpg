@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { paintedCrossings, crossingIndex, zebraLinks, crossingClear, onCrossing, pavedSpan } from '../public/npc/crosswalk.js';
+import { paintedCrossings, crossingIndex, zebraLinks, crossingClear, crossingPace, onCrossing, fitsKerb, cutAtZebras } from '../public/npc/crosswalk.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { signalPhaseState, signalFlash, SIGNAL_FLAG } from '../src/traffic/index.js';
 import { pedestrianFlow, pedestrianLink, pedestrianRoute, retracePark } from '../public/npc/walking.js';
@@ -312,7 +312,7 @@ assert.equal(bars.length,2);
 // actual triangle intervals and the zebra UV boundary in either order.
 {
   const coll=new ChunkCollider();
-  const leg=(x,z,X,Z)=>pavedSpan(coll.walkCells(x,z,X,Z),[x,z],[X,Z]);
+  const leg=(x,z,X,Z)=>coll.crossingPaved([x,z,0],[X,Z,0]);
   function install(gap) {
     const p={idx:[],pos:[],uv:[],norm:[],detail:[]};
     for(const [lo,hi,kind] of [[-16,-12,1],[-12,12,2],[12+gap,16,1]]) {
@@ -351,12 +351,12 @@ const diagonal = {
 assert.equal(pedestrianLink(diagonal,()=>-Infinity,()=>0,0,0,14,0,14,true,x=>x<12),0);
 assert.equal(pedestrianLink(diagonal,x=>x===2?5:-Infinity,()=>0,0,0,14,0,14,true,()=>true),0);
 assert.equal(pedestrianLink(diagonal,()=>-Infinity,x=>x===2?3:0,0,0,14,0,14,true,()=>true),0);
-function routeAcross({roof=()=>-Infinity,cover=()=>0,raise=()=>0,hole=()=>false}={}) {
+function routeAcross({roof=()=>-Infinity,cover=()=>0,raise=()=>0,hole=()=>false,coll}={}) {
   const all = [-12.8,12.8].map(x=>({p:[x,4,x,22],y0:.18,y1:.18,c:2}));
   const edges = new Map(all.map(c=>[c,{n0:[],n1:[]}]));
   const candidates = new Map(all.map((c,i)=>[key(c.p[0],4),[i]]));
   const sw = (x,z,k=1) => hole(x,z) ? -Infinity : Math.abs(x)>=12 ? .18+raise(x) : k===2 ? .02 : -Infinity;
-  exhaust(zebraLinks(nets,all,candidates,key,edges,sw,roof,()=>0,cover,marks));
+  exhaust(zebraLinks(nets,all,candidates,key,edges,sw,roof,()=>0,cover,marks,coll));
   return [...edges.values()].flatMap(e=>e.n0);
 }
 const linked = routeAcross();
@@ -377,6 +377,95 @@ assert.equal(routeAcross({roof:(x,z)=>z>1&&z<3?4:-Infinity}).length,0);
 assert.equal(routeAcross({hole:x=>Math.abs(x)<.2}).length,0);
 assert.equal(routeAcross({hole:x=>x>12.02 && x<12.08}).length,0);
 
+// Clipping can leave a sound route just to one side. The replacement
+// must still pass the ordinary roof, height and kerb checks.
+const clipped={crossingPaved:(a,b)=>a[1]>.35 && b[1]>.35};
+const around=routeAcross({coll:clipped});
+assert.equal(around.length,2);
+for (const q of around) assert.ok(q[3][1]>.35 && q[3][3]>.35);
+assert.equal(routeAcross({coll:clipped,roof:(x,z)=>Math.abs(x)<1 && z>.3 ? 4 : -Infinity}).length,0);
+assert.equal(routeAcross({coll:{crossingPaved:()=>false}}).length,0);
+// Two skew kerbs may leave no parallel line. A small change in the
+// lateral offset from one end to the other still works both ways.
+const skew = routeAcross({coll:{crossingPaved:(a,b)=>
+  a[1]>-.7 && a[1]<-.55 && b[1]>-.48 && b[1]<-.25}});
+assert.equal(skew.length,2);
+const line=skew[0][3];
+assert.ok(line[1]<line[3]);
+assert.deepEqual(skew[1][3],[...line.slice(2),...line.slice(0,2)]);
+
+// Both pieces of a cut pavement already have a crossing link to the
+// other side. They share a landing, even if only one end won the search.
+for (const reverse of [false,true]) {
+  const points = reverse ? [12.8,18,12.8,-4] : [12.8,-4,12.8,18];
+  const left={p:[-12.8,0,-12.8,18],c:2,y0:.18,y1:.18,l:18,x:-12.8,z:9,u:[0,18]};
+  const right={p:points,c:2,y0:.18,y1:.18,l:22,x:12.8,z:7,u:[0,22]};
+  const all=[left,right];
+  cutAtZebras(all,bars);
+  assert.equal(all.length,3);
+  const edges=new Map(all.map(c=>[c,{n0:[],n1:[]}]));
+  const choices=edges.get(left).n0, candidates=new Map();
+  for (const [i,c] of all.entries()) {
+    const end=i===0 ? 0 : Number(i===1 ? reverse : !reverse);
+    const k=key(c.p[end ? c.p.length-2 : 0],0);
+    if (!candidates.has(k)) candidates.set(k,[]);
+    candidates.get(k).push(i);
+    if (i) {
+      choices.push([c,end,true]);
+      edges.get(c)[end?'n1':'n0'].push([left,0,true]);
+    }
+  }
+  const sw=(x,z,k=1)=>Math.abs(x)>=12 ? .18 : k===2 ? .02 : -Infinity;
+  exhaust(zebraLinks(nets,all,candidates,key,edges,sw,()=>-Infinity,()=>0,()=>0,marks));
+  const atCut=choices.filter(([c,e])=>c.p[e ? c.p.length-1 : 1]===0);
+  assert.equal(atCut.length,2);
+  assert.equal(new Set(atCut.map(l=>l[0])).size,2);
+  for (const [c,e,,line,,,pad] of atCut) {
+    assert.ok(line && pad,'both arms use the paint');
+    const back=edges.get(c)[e?'n1':'n0'];
+    assert.equal(back.length,1);
+    assert.equal(back[0][0],left);
+    assert.deepEqual(back[0][3],[...line.slice(2),...line.slice(0,2)]);
+    assert.equal(back[0][6],pad);
+  }
+}
+
+// A direct link at the same corner can start metres beyond the closest
+// chain. Both ends need uninterrupted pavement to the alternate route.
+function cornerLink({missing=false, elevated=false, safe=false, oneWay=false}={}) {
+  const all=[[-12.8,0],[12.8,0],[-12.9,3],[12.9,4]].map(([x,z])=>
+    ({p:[x,z,x,z+32],c:2,y0:.18,y1:.18}));
+  const [,,left,right]=all;
+  if (elevated) right.y0+=4;
+  const edges=new Map(all.map(c=>[c,{n0:[],n1:[]}]));
+  const grid=new Map();
+  for (let i=0;i<all.length;i++) {
+    const k=key(...all[i].p);
+    if (!grid.has(k)) grid.set(k,[]);
+    grid.get(k).push(i);
+  }
+  const direct=[right,0,true], back=[left,0,true];
+  edges.get(left).n0.push(direct);
+  if (!oneWay) edges.get(right).n0.push(back);
+  const sw=(x,z,k=1)=>Math.abs(x)>=12 ? .18 : k===2 ? .02 : -Infinity;
+  const coll={crossingPaved(a,b,pavementOnly) {
+    if (pavementOnly) return !missing || a[0]<0;
+    return safe || Math.abs(a[1]-b[1])<.01;
+  }};
+  exhaust(zebraLinks(nets,all,grid,key,edges,sw,()=>-Infinity,()=>0,()=>0,marks,coll));
+  assert.equal(edges.get(left).n0[0],direct);
+  const returns=edges.get(right).n0.filter(q=>q[0]===left && q[1]===0);
+  assert.deepEqual(returns,oneWay?[]:[back]);
+  return [direct,back];
+}
+{
+  const [direct,back]=cornerLink();
+  assert.deepEqual(direct[3],[ax,az,bx,bz]);
+  assert.deepEqual(back[3],[bx,bz,ax,az]);
+  for (const opts of [{missing:true},{elevated:true},{safe:true},{oneWay:true}])
+    assert.equal(cornerLink(opts)[0][3],undefined);
+}
+
 // A moving car, the far end of a stopped queue and a clear flyover.
 const walker = {x:-12,y:2,z:0,spd:1.2,_np:{}};
 const car = {active:true,len:4.6,wid:1.9,motion:[0,4,0,0,-9,2,-9,0,1]};
@@ -389,6 +478,28 @@ car.motion[4]=10;
 assert.equal(safe(),false);
 car.motion[5]=6;
 assert.equal(safe(),true);
+
+// At a slanted kerb, use the surveyed shift in local coordinates. An
+// ordinary crossing still has its full width and no special signal gate.
+{
+  const pad={x:8,z:-13,ux:.6,uz:.8,site:{start:-11,end:10,shift:.45,gateSlope:.1}};
+  const allowed=(s,u)=>fitsKerb(pad,pad.x+s*.6+u*.8,pad.z+s*.8-u*.6);
+  for(const sign of [-1,1]) {
+    assert.ok(allowed(9.1,.45+sign*.099));
+    assert.ok(!allowed(9.1,.45+sign*.101));
+    assert.ok(allowed(2,.45+sign*.75));
+    assert.ok(!allowed(2,.45+sign*.85));
+  }
+  assert.ok(fitsKerb({},0,0) && fitsKerb(null,0,0));
+  assert.equal(crossingPace(.8,20),20/17);
+  assert.equal(crossingPace(1.7,20),1.7);
+  const via=[null,0,true,null,false,false,pad];
+  for (const sign of [-1,1]) {
+    const person={spd:1.3,_np:{}};
+    assert.ok(crossingClear(person,{},null,8,-13,12*sign,16*sign));
+    assert.equal(crossingClear(person,{},null,8,-13,12*sign,16*sign,via),false);
+  }
+}
 
 // A 45-degree approach and its normal both project onto the same
 // light axis. This is an ordinary green, not an all-axis scramble.

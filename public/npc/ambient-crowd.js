@@ -21,6 +21,7 @@
 //   Player car: a car coming along the pavement makes people jump aside and stop.
 // The sim part (createAmbientSim) has no THREE and no DOM so it can be tested in node (tests/ambient-crowd.mjs).
 
+import { crossingPace } from './crosswalk.js';
 import { hypot } from '../lib/hyp.js'; // Math.hypot와 같은 값, 호출마다 배열을 만들지 않음
 const { abs, min, max, exp, floor, ceil, atan2, cos, sin, round, sqrt } = Math;
 const FREE = 0, WALK = 1, WAIT = 2, CROSS = 3, STOP = 4;
@@ -426,13 +427,21 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   function startCross(i, l, E) {
     const B = l[0], c = ch[i];
     const p = B.p, bx = l[1] === -1 ? p[2 * l[4]] : l[1] ? p.at(-2) : p[0], bz = l[1] === -1 ? p[2 * l[4] + 1] : l[1] ? p.at(-1) : p[1];
-    const pts = [x[i], z[i]];
-    if (l[3]?.length >= 4) for (let k = 0; k < l[3].length; k += 2) pts.push(l[3][k], l[3][k + 1]);
-    pts.push(bx + (rand() - .5) * .8, bz + (rand() - .5) * .8);
-    // keep to the right on the zebra (the same keep-right habit as on the pavement, up to 1.2 m off the line), so the two flows pass
-    // each other instead of walking through; Seoul crossings are 4 m wide or more
-    { const ex = pts.at(-2) - pts[0], ez = pts.at(-1) - pts[1], L = hypot(ex, ez) || 1, o = rr[i] * 1.2, ox = -ez / L * o, oz = ex / L * o;
-      for (let k = 2; k < pts.length; k += 2) { pts[k] += ox; pts[k + 1] += oz; } }
+    const pts = [x[i], z[i]], site = l[6]?.site;
+    if (site?.gateSlope && l[3]?.length === 4) {
+      // Keep right on the open paint. File through the same narrow
+      // landing in both directions, without randomising the kerb points.
+      const [ax,az,ex,ez] = l[3], dx = ex-ax, dz = ez-az;
+      const side = min(site.gateSlope / 3, .55 / (hypot(dx,dz) || 1));
+      pts.push(ax,az, ax+dx/3-dz*side,az+dz/3+dx*side,
+        ex-dx/3-dz*side,ez-dz/3+dx*side, ex,ez, bx,bz);
+    } else {
+      if (l[3]?.length >= 4) pts.push(...l[3]);
+      pts.push(bx + (rand() - .5) * .8, bz + (rand() - .5) * .8);
+      // Keep right on ordinary crossings as on the pavement.
+      const ex = pts.at(-2) - pts[0], ez = pts.at(-1) - pts[1], L = hypot(ex, ez) || 1, o = rr[i] * 1.2, ox = -ez / L * o, oz = ex / L * o;
+      for (let k = 2; k < pts.length; k += 2) { pts[k] += ox; pts[k + 1] += oz; }
+    }
     path[i] = { pts, k: 0, l, c };
     st[i] = CROSS; stats.crossings++;
     if (E.red?.(pts[0], pts[1], pts.at(-2) - pts[0], pts.at(-1) - pts[1])) stats.redStarts++;
@@ -473,7 +482,26 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         const pts = l[3]?.length >= 4 ? l[3] : null, bx = l[1] === -1 ? P2.p[2 * l[4]] : l[1] ? P2.p.at(-2) : P2.p[0], bz = l[1] === -1 ? P2.p[2 * l[4] + 1] : l[1] ? P2.p.at(-1) : P2.p[1];
         const ex = pts ? pts.at(-2) : bx, ez = pts ? pts.at(-1) : bz, sx = pts ? pts[0] : x[i], sz = pts ? pts[1] : z[i];
         const dx = ex - sx, dz = ez - sz;
-        if (E.walk(sx + dx * .5, sz + dz * .5, dx, dz, x[i], z[i], y[i])) { nx[i] = null; gait[i] = 1; v[i] = v0[i] * 1.1; startCross(i, l, E); }
+        const site = l[6]?.site;
+        let speed = v0[i] * 1.1;
+        if (site?.gateSlope) {
+          const length = hypot(dx,dz), approach = hypot(x[i]-sx,z[i]-sz);
+          // Leave room to file through the opening and match the pace
+          // ahead. Meet opposing walkers on the wide part of the paint.
+          speed = crossingPace(speed,length + approach);
+          let deadline = Infinity;
+          for (let j = 0; j < N; j++) if (path[j]?.l[6]?.site === site) {
+            const ahead = ((x[j]-sx)*dx + (z[j]-sz)*dz) / length;
+            if (path[j].l[0] === P2) {
+              if (ahead < 1.2) { speed = 0; break; }
+              speed = min(speed, v[j]);
+            } else deadline = min(deadline,(ahead - length/4) / v[j]);
+          }
+          if (!speed || (approach + length/4) / speed > deadline) speed = 0;
+        }
+        if (speed && E.walk(sx + dx * .5, sz + dz * .5, dx, dz, x[i], z[i], y[i], l, speed)) {
+          nx[i] = null; gait[i] = 1; v[i] = speed; startCross(i, l, E);
+        }
         else if ((cap[i] -= .4) < -110) { st[i] = WALK; d[i] = -d[i]; nx[i] = null; } // a light that never turns: give up (about 2 min)
       }
       return;

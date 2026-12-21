@@ -34,6 +34,50 @@ const E = {
 };
 const N = 360, sim = createAmbientSim(N, rand);
 const dt = 1 / 30;
+
+// A surveyed gate with a row of posts at the east end. Even walkers
+// who normally keep far right have to file through the opening.
+{
+  const west=chain([-99,0,-11,0]), east=chain([11,0,99,0]);
+  const gate={x:0,z:0,ux:1,uz:0,w:9.4,depth:1.9,site:{start:-10,end:10,shift:0,gateSlope:.1}};
+  west.n1.push([east,0,true,[-10,0,10,0],false,false,gate]);
+  east.n0.push([west,1,true,[10,0,-10,0],false,false,gate]);
+  let seed=835, requests=0, bound=0, frame=0;
+  const rng=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const crowd=createAmbientSim(48,rng);
+  const env={...E,nets:[{chs:[west,east]}],red:()=>false,
+    walk:(x,z,dx,dz,ax,az,y,link,speed)=>{
+      requests++;
+      if (link?.[6]===gate) bound++;
+      assert.ok(speed>=20/17);
+      return frame>600;
+    }};
+  let nearest=Infinity, inside=0, outside=0, same=Infinity, opposing=Infinity;
+  for (;frame<3600;frame++) {
+    crowd.frame(dt,env);
+    for(let i=0;i<crowd.N;i++) if (crowd.st[i]===crowd.STATES.CROSS) {
+      const x=crowd.x[i], z=crowd.z[i];
+      for (let j=0;j<i;j++) if (crowd.st[j]===crowd.STATES.CROSS && Math.abs(x)<9.6 && Math.abs(crowd.x[j])<9.6) {
+        const gap=Math.hypot(crowd.x[j]-x,crowd.z[j]-z);
+        if (crowd.ch[i]===crowd.ch[j]) same=Math.min(same,gap);
+        else opposing=Math.min(opposing,gap);
+      }
+      if (frame<=600) assert.fail('wait for permission');
+      if (x>8.2 && x<10) {
+        if (crowd.ch[i]===west) inside++; else outside++;
+        nearest=Math.min(nearest,Math.hypot(x-9.1,z-.67),Math.hypot(x-9.1,z+.75));
+      }
+    }
+  }
+  console.log('[ambient] Surveyed gate', {inside,outside,nearest,requests,bound,same,opposing});
+  assert.ok(inside>30 && outside>30);
+  assert.ok(nearest>.55);
+  assert.ok(Number.isFinite(same) && same>.65);
+  assert.ok(Number.isFinite(opposing) && opposing>.65);
+  assert.ok(requests>0);
+  assert.equal(requests,bound);
+}
+
 let keep = 0, keepN = 0, close = 0, pairsN = 0, worst = 0;
 const t0 = performance.now(); let frames = 0;
 for (let f = 0; f < 30 * 240; f++) {

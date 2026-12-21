@@ -1287,6 +1287,7 @@
   "탁구경기관": "Table Tennis Gymnasium",
   "류경안과종합병원": "Ryugyong General Ophthalmic Hospital",
   "평양산원": "Pyongyang Maternity Hospital",
+  "평양보링관": "Pyongyang Gold Lane",
   "청춘거리 핸드볼 경기장": "Handball Gymnasium on Chongchun Street",
   "롱구경기관": "Basketball Gymnasium",
   "평양체육기자재공장": "Pyongyang Sports Equipment and Materials Factory",
@@ -15746,5 +15747,7 @@
   "수원 화성 동북공심돈": "Dongbuk Gongsimdon Watchtower, Suwon Hwaseong",
   "수원 화성 화홍문": "Hwahongmun Watergate, Suwon Hwaseong",
   "수원 화성 서북공심돈": "Seobuk Gongsimdon Watchtower, Suwon Hwaseong",
-  "수원 화성 봉돈": "Bongdon Beacon Tower, Suwon Hwaseong"
+  "수원 화성 봉돈": "Bongdon Beacon Tower, Suwon Hwaseong",
+  "수원 화성 서노대": "Seonodae West Crossbow Platform, Suwon Hwaseong",
+  "수원 화성 동북노대": "Dongbuk Nodae Northeast Crossbow Platform, Suwon Hwaseong"
 }

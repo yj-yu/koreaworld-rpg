@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
 import fs from 'node:fs';
 import { createKoreaStreamer } from '../src/korea-stream.js';
-import { crossingFiles, decodeSeoulCrossings, retryCrossings } from '../src/crossing-data.js';
+import { tileFiles, retrySources } from '../src/tile-files.js';
+import { decodeSeoulCrossings } from '../src/crossing-data.js';
 import { decodeCrossingSlot, encodeCrossingMacros, fitRegionalCrossings } from '../scripts/lib/korea-crossings.mjs';
 
 const roads = [[0, 0, 100, 0, 4, 3], [70, 0, 100, 0, 4, 3], [70, 0, 70, 40, 4, 2], [70, 0, 70, -40, 4, 2]];
@@ -122,7 +123,7 @@ console.log('[korea-crossings] fit, exclusions, dedupe, regional macro pack and 
   }
   assert.throws(()=>decodeSeoulCrossings(raw.slice(0,-1)),/Invalid SXWK/);
   let hits = 0;
-  const request = crossingFiles(2,async key=>{ hits++; return [key]; });
+  const request = tileFiles(2,async key=>{ hits++; return [key]; });
   for (const k of [1,2,1,3,1,2]) assert.deepEqual(await request(k),[k]);
   assert.equal(hits,4,'evict the least recently visited pack');
 }
@@ -136,7 +137,7 @@ console.log('[korea-crossings] fit, exclusions, dedupe, regional macro pack and 
     globalThis.performance = { now: () => now };
     globalThis.setTimeout = (fn, ms) => { expire = fn; delay = ms; return 1; };
     globalThis.clearTimeout = () => { cleared++; };
-    const get = crossingFiles(1, (_, signal) => {
+    const get = tileFiles(1, (_, signal) => {
       if (++calls > 1) return points;
       return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
     });
@@ -165,30 +166,30 @@ console.log('[korea-crossings] fit, exclusions, dedupe, regional macro pack and 
 {
   const loaded = new Map();
   const show = (...readers) => {
-    const cur = {key:'-1,0', tx:-1, tz:0, waitXw:{readers,next:3000}};
+    const cur = {key:'-1,0', tx:-1, tz:0, waitSources:{readers,next:3000}};
     loaded.set(cur.key,cur);
     return cur;
   };
   let count=0;
   const active = show(async()=>[], async()=>++count === 1 ? null : points);
-  await retryCrossings(active,loaded,2999);
+  await retrySources(active,loaded,2999);
   assert.equal(count,0);
-  await Promise.all([retryCrossings(active,loaded,3000),retryCrossings(active,loaded,3000)]);
+  await Promise.all([retrySources(active,loaded,3000),retrySources(active,loaded,3000)]);
   assert.equal(count,1);
   assert.ok(!active.staleT);
-  assert.equal(active.waitXw.readers.length,1);
-  await retryCrossings(active,loaded,6000);
+  assert.equal(active.waitSources.readers.length,1);
+  await retrySources(active,loaded,6000);
   assert.ok(active.staleT);
-  assert.equal(active.waitXw,null);
+  assert.equal(active.waitSources,null);
   const empty = show(async()=>[]);
-  await retryCrossings(empty,loaded,3000);
+  await retrySources(empty,loaded,3000);
   assert.ok(!empty.staleT);
-  assert.equal(empty.waitXw,null);
-  const old = show(async()=>points), pending = retryCrossings(old,loaded,3000);
+  assert.equal(empty.waitSources,null);
+  const old = show(async()=>points), pending = retrySources(old,loaded,3000);
   const current = show(async()=>[]);
   await pending;
   assert.ok(!current.staleT && !old.staleT);
-  const lost = show(async()=>points), late = retryCrossings(lost,loaded,3000);
+  const lost = show(async()=>points), late = retrySources(lost,loaded,3000);
   loaded.delete(lost.key);
   await late;
   assert.ok(!lost.staleT);
@@ -197,9 +198,9 @@ console.log('[korea-crossings] fit, exclusions, dedupe, regional macro pack and 
     if (!retries++) throw Error('unavailable');
     return x === -1 && z === 0 ? points : [];
   });
-  await retryCrossings(failed,loaded,3000);
-  assert.equal(failed.waitXw.next,6000);
-  await retryCrossings(failed,loaded,6000);
+  await retrySources(failed,loaded,3000);
+  assert.equal(failed.waitSources.next,6000);
+  await retrySources(failed,loaded,6000);
   assert.ok(failed.staleT);
 }
 console.log('[korea-crossings] catalogue order, failed and truncated packs, nearby reload and eviction ok');

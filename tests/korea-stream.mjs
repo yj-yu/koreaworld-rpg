@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { inflateRawSync } from 'node:zlib';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { regionPack } from '../src/region-pack.js';
 import { Scene } from 'three';
 import {
   CHUNK_SIZE, TERRAIN_TILE_SIZE,
@@ -63,6 +64,111 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
   // Legacy detectSeoulDistrict still returns nearest seed
   assert.ok(detectSeoulDistrict(37.3948, 127.1112)?.name);
   console.log('[PASS] 2. detectSeoulDistrictStrict separates Seoul 25-gu from Gyeonggi & regional cities');
+}
+
+// Simulate an interrupted visit without waiting for the network. A
+// fallback is useful to render now, but is not a definitive empty cell.
+{
+  const oldFetch = globalThis.fetch, clock = globalThis.performance;
+  const file = f => fs.readFileSync(path.join(ROOT, 'public', f));
+  const atlas = JSON.parse(file('data/korea-atlas.json'));
+  const m = file('korea/m_0_12.bin'), r = file('korea/r_0_12.bin');
+  const roads = inflateRawSync(r), buildings = inflateRawSync(m);
+  const buffer = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  for (const [data, isBuilding] of [[roads, false], [buildings, true]]) {
+    const bad = Buffer.from(data), flipped = Buffer.from(data);
+    bad.writeUInt16LE(65535, 4104);
+    flipped.writeUInt32LE(0, 8);
+    for (const b of [bad, flipped, data.subarray(0, 4103), data.subarray(0, -1)])
+      assert.throws(() => regionPack(buffer(b), isBuilding));
+    assert.throws(() => regionPack(buffer(data), !isBuilding));
+  }
+  let now = 0, catalogues = 0, streets = 0, sites = 0, borders = 0;
+  try {
+    globalThis.performance = { now: () => now };
+    globalThis.fetch = async url => {
+      if (url.endsWith('korea-atlas.json')) {
+        if (++catalogues === 1) return Response.json({ ...atlas, mTiles: [0] });
+        return Response.json(atlas);
+      }
+      if (url.endsWith('m_-1_0.bin')) {
+        if (++borders === 1) throw Error('offline');
+        return new Response(file('korea/m_-1_0.bin'));
+      }
+      if (url.endsWith('m_0_12.bin')) {
+        if (++sites === 1) return new Response(null, { status: 404 });
+        return new Response(m);
+      }
+      if (url.endsWith('r_0_12.bin')) {
+        if (++streets === 1) return new Response(deflateRawSync(roads.subarray(0, -1)));
+        if (streets === 2) throw Error('offline');
+        return new Response(r);
+      }
+      if (url.endsWith('xw_0_12.bin')) return new Response(file('korea/xw_0_12.bin'));
+      return new Response(null, { status: 404 });
+    };
+    const create = () => createKoreaStreamer({ manifest, scene: null, assetUrl: p => p });
+    const kr = create(), read = () => kr.buildChunk(7, 384);
+    const blank = await read();
+    assert.ok(blank.missing.atlas);
+    assert.equal(await read(), blank, 'share the same provisional chunk until a source can recover');
+    assert.equal(kr.regions.length, 0);
+    assert.equal(kr.places.length, 0);
+    assert.equal(await kr.crossings(7, 384), null);
+    assert.equal(await kr.recovered(blank.missing), false);
+    now += 3000;
+    assert.deepEqual(await Promise.all([kr.recovered(blank.missing), kr.recovered(blank.missing)]), [true, true]);
+    assert.equal(kr.regions.length, atlas.regions.length);
+    assert.equal(kr.places.length, atlas.places.length);
+    const [failed, neighbour] = await Promise.all([read(), kr.buildChunk(8, 384)]);
+    assert.ok(failed.missing.buildings && failed.missing.roads && neighbour.missing);
+    assert.equal(await kr.recovered(failed.missing), false);
+    assert.deepEqual([catalogues, sites, streets], [2, 1, 1]);
+    now += 3000;
+    assert.equal(await kr.recovered(failed.missing), true);
+    const partial = await read();
+    assert.ok(!partial.missing.buildings && partial.missing.roads);
+    assert.equal(await read(), partial);
+    const early = decodeChunk(partial.raw).buildings;
+    assert.ok(early.some(b => b.hEst) && early.some(b => !b.hEst), 'the source contains both height flags');
+    now += 5999;
+    assert.equal(await read(), partial, 'the second backoff also covers repeated chunk reads');
+    assert.equal(await kr.recovered(partial.missing), false);
+    now++;
+    assert.equal(await kr.recovered(partial.missing), true);
+    const final = await read();
+    assert.ok(!final.missing && decodeChunk(final.raw).roads.length > 0);
+    assert.equal(await read(), final);
+    assert.ok((await kr.crossings(7, 384)).length > 0);
+    assert.deepEqual([catalogues, sites, streets], [2, 2, 3]);
+    const fresh = await create().buildChunk(7, 384);
+    assert.deepEqual(final.raw, fresh.raw);
+    assert.ok(decodeChunk(final.raw).buildings.some(b => b.hEst), 'road recovery preserves height estimates');
+    assert.deepEqual(final.signs, fresh.signs);
+    assert.deepEqual(final.reach, fresh.reach);
+
+    // The source of a mixed border cell is the original Seoul payload.
+    // A missing regional file should affect only the worker's copy.
+    const original = buffer(file('chunks/' + manifest.chunks['-28,6'].file));
+    const gaps = new WeakMap();
+    const first = await kr.patchChunk(-28, 6, original, gaps);
+    assert.deepEqual(first, original);
+    assert.ok(gaps.has(first) && !gaps.has(original));
+    now += 3000;
+    assert.equal(await kr.recovered(gaps.get(first)), true);
+    const restored = await kr.patchChunk(-28, 6, original, gaps);
+    assert.ok(!gaps.has(restored));
+    assert.deepEqual(original, first);
+    const before = decodeChunk(first), after = decodeChunk(restored);
+    assert.deepEqual(after.roads, before.roads);
+    assert.ok(after.buildings.length > before.buildings.length);
+    assert.deepEqual(after.buildings.slice(0, before.buildings.length), before.buildings);
+    assert.equal(borders, 2);
+    console.log('[PASS] Regional catalogue, building and road packs recover to the same bytes as a fresh visit');
+  } finally {
+    globalThis.fetch = oldFetch;
+    globalThis.performance = clock;
+  }
 }
 
 // 3) KoreaStreamer terrain synthesis, Seoul border stitching & offline/live chunk synthesis

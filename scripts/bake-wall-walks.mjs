@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
+import { walk as nodaeWalk } from './lib/dongbuk-nodae.mjs';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -109,6 +110,15 @@ export async function bake() {
         (O.lat-beacon.lat)*O.kz - u*Math.sin(yaw) + v*Math.cos(yaw), dem[beacon.id]+4.86
       ]);
       for (let j = 1; j < path.length; j++) segs.push([path[j-1], path[j]]);
+    }
+    const nodae = anchors.get('suwon-dongbuk-nodae');
+    if (wid === 'hwaseong' && nodae) {
+      const yaw = meta.find(m => m.id === nodae.id).ry;
+      const path = nodaeWalk.map(([u,v,y]) => [
+        (nodae.lon-O.lon)*O.kx + u*Math.cos(yaw) + v*Math.sin(yaw),
+        (O.lat-nodae.lat)*O.kz - u*Math.sin(yaw) + v*Math.cos(yaw), dem[nodae.id]+y
+      ]);
+      for (let j = 1; j < path.length; j++) segs.push([path[j-1],path[j]]);
     }
     // join end to end
     const used = new Array(segs.length).fill(false), lines = [];

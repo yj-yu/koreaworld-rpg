@@ -367,7 +367,7 @@ if (plaza) {
   // the two carriageways or the sides of the raised Woldae platform.
   const square = lm.entries.find(e=>e.id==='gwanghwamun-square');
   const paths = npc.walkNets.flatMap(n=>n.chs).filter(c=>c.trail?.plaza);
-  const junctions = new Set(), tiles = new Set();
+  const junctions = new Set(), tiles = new Set(), entries = new Set();
   const probe = (x,z) => {
     const ground = hAt(x,z);
     assert.ok(cAt(x,z)!==3 && coll.kindAt(x,z,true)!==1 && !coll.inTrafficLane(x,z,ground),'plaza road at '+[x,z]);
@@ -394,14 +394,21 @@ if (plaza) {
     const p=c.p;
     tiles.add(c.tz);
     assert.ok(c.c===7 && c.n0.length+c.n1.length>0,'connected pedestrian walk');
+    assert.ok(!c.hp0 && !c.hp1,'no alley exit across a square');
     for(let k=0;k+3<p.length;k+=2)leg(p[k],p[k+1],p[k+2],p[k+3],true);
     for(const e of [0,1]) for(const [b,end,cross] of e?c.n1:c.n0) {
       const [x,z]=e?p.slice(-2):p,[a,w]=end?b.p.slice(-2):b.p;
       assert.ok(!cross && Math.hypot(a-x,w-z)<4.8,'no new crossing');
-      if(b.c<=4)junctions.add([a,w].join());
+      if(b.c<=4) {
+        junctions.add([a,w].join());
+        entries.add(z);
+      }
       leg(x,z,a,w,false);
     }
   }
+  // A single entrance can link to both sides of a cut kerb. Walkers
+  // should also be able to enter at the other end of the block.
+  assert.ok(Math.max(...entries)-Math.min(...entries)>100,'separate north and south entrances');
   assert.equal(tiles.size,2,'Woldae flanks and the southern square');
   assert.ok(junctions.size>=2,'eastern pavement entrances');
   const views=[[-110,-783],[-99,-687],[-104,-981]], counts=[];

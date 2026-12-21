@@ -516,7 +516,7 @@ globalThis.createImageBitmap=async blob=>{
 };
 let arenaPanels=0,palacePanels=0,hallPanels=0,stationPanels=0,portPanels=0;
 let pendingFilm;
-let courtPanels=0,stadiumPanels=0,hamPanels=0;
+let courtPanels=0,stadiumPanels=0,hamPanels=0,bowlingPanels=0;
 const local = await loadNorth({ toXZ:xy, scene, land,
   loadScenery:()=>import('../../public/app-ext/pyongyang.js'),
   loadTransit:()=>import('../../public/app-ext/north-transit.js'),
@@ -539,6 +539,7 @@ const local = await loadNorth({ toXZ:xy, scene, land,
       if(name==='north-regional.js' && cell===15 && art && painted)arenaPanels++;
       if(name==='north-sights.js' && cell===15 && art && painted)palacePanels++;
       if(name==='north-sosan-stadium.js' && cell===8 && painted)stadiumPanels++;
+      if(name==='north-gold-lane.js' && cell===11 && painted)bowlingPanels++;
       if(name==='north-hamhung-quarter.js' && cell===8 && painted)hamPanels++;
       if(name==='north-chongchun-courts.js' && cell===15 && painted)courtPanels++;
       if(name==='north-courts.js' && cell===15 && art && painted)hallPanels++;
@@ -1605,6 +1606,28 @@ for(const p of heritage) {
     }else{
       await crossSite(p,nearby,[[-5.51,13.3,0],[-5.51,4.75,.495]]);
       for(const x of [-35.635,-14.335,7.453,34.907])await crossSite(p,nearby,[[x,10,0],[x,6,.286]]);
+    }
+  }
+  if(p.key==='goldLane'){
+    assert.equal(p.finish,'goldLane');
+    assert.ok(bowlingPanels>=2,'Lane masking unit and illuminated numbers');
+    assert.ok(details.has(p.key) && p.estimated && p.walks.length>=20);
+    const [far,near]=counts.get(p.key);
+    assert.ok(far<=2400 && near<=144000,'Pyongyang Gold Lane vertex budget');
+    // The hall floor and the solid annexe have separate landing surfaces.
+    for(const [a,b,h] of [[0,22.73,10.75],[8.9,19.15,6.05],[57.7,27.64,6.22],[43.7,-15,6.11],[0,-30,6]]){
+      const [u,v]=world(p,a,b);
+      assert.ok(Math.abs(nearby.roofAt(u,v,Infinity)-p.y-h)<.12,'Roof at '+[a,b,h]);
+    }
+    for(const a of [-2.15,0,2.15])
+      await crossSite(p,nearby,[[a,48,0],[a,36,.78],[a,28,.78],[a,15,.78],[a,8.16,.78]]);
+    await crossSite(p,nearby,[[0,8.16,.78],[0,0,.78],[0,-18.67,.78]]);
+    await crossSite(p,nearby,[[-27,8.16,.78],[28.9,8.16,.78]]);
+    await crossSite(p,nearby,[[0,22.66,.78],[-15.13,22.66,.78]]);
+    await crossSite(p,nearby,[[51.9,47,.03],[51.9,38,.755],[51.9,35.99,.755]]);
+    for(const [a,b,h] of [[23.39,43.87,.51],[3.04,4.6,1.32],[-16.36,22.7,1.32]]){
+      const [u,v]=world(p,a,b);
+      assert.ok(nearby.push({x:u,z:v},.35,p.y+h),'Missing shuttle, console or service desk');
     }
   }
   if(p.pack==='sports-village'){

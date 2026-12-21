@@ -480,3 +480,16 @@ The northern atlas holds a coarse index of 83 cells. Near the route, the game re
 하얀 파라솔과 파란 천은 [2015년 정류장 사진](https://commons.wikimedia.org/?curid=75726647)의 왼쪽 아래를 참고했다. 길가에서 무엇을 팔았는지는 확인하기 어렵다. 게임에서는 꽃 세 통과 포장지, 실타래와 작은 접시를 놓았다. 앞치마를 두른 상인과 천 가방을 든 손님, 두 사람이 꽃을 살펴보는 동작, 가판의 자리와 운영 시간은 창작이다.
 
 The white parasol and blue cloth draw on the lower left of the [2015 photograph](https://commons.wikimedia.org/?curid=75726647). The goods are unclear. The game imagines a flower stall with wrapping paper and twine. The two adults, gestures, opening hours and exact position on the Seomun pavement are fictional.
+
+<a id="gold-lane"></a>
+### 평양보링관 / Pyongyang Gold Lane
+
+[본관](https://www.openstreetmap.org/way/1278841756)과 [둥근 현관이 있는 별관](https://www.openstreetmap.org/way/31962836)의 외곽선, [앞쪽 채광창](https://www.openstreetmap.org/way/1278841746) 등 지붕에 관한 OpenStreetMap 높이 태그를 썼다. 본관 앞쪽 지붕은 약 6m, 뒤쪽 박공지붕은 10m, 세 채광창의 환기탑은 13.5m로 잡았다. 측량값은 아니다. 2025년 9월 21일과 2026년 5월 14일의 Copernicus Sentinel-2 L2A 51SYD 두 장 모두에서 본관 중앙은 붉고 별관은 밝았다. 10m 화소로 간판이나 개별 창을 구별할 수는 없다.
+
+스테판 크라소프스키가 2010년 찍은 [차양과 버스](https://commons.wikimedia.org/?curid=57298716), [실내](https://commons.wikimedia.org/?curid=34207804), Laika ac가 2012년 찍은 [전경](https://commons.wikimedia.org/?curid=31722989), [천장과 점수판](https://commons.wikimedia.org/?curid=31722986), [관중석](https://commons.wikimedia.org/?curid=31722988)을 대조했다. 녹색 글씨 사이의 고리, 커다란 흰 핀의 붉은 띠 두 줄, 주황색으로 휜 벽과 나란히 매단 두 화면을 새로 그렸다. 사진을 게임에 넣지 않았다.
+
+[여행사 소개](https://www.uritours.com/sights/golden-lane-bowling/)와 [2010년 사진 설명](https://commons.wikimedia.org/?curid=31639095)은 각각 40개가 넘는 레인과 45개를 언급한다. 도면이나 현행 운영 자료가 없어, 약 67m 폭에 두 레인씩 21쌍을 배치한 추정이다. 파울선에서 첫 핀까지는 일반 텐핀 규격인 18.29m를 썼다. 실내 통로, 신발 대여대와 가구의 위치, 점수판 표시, 주차 위치, 후면과 야간 조명은 추정이다.
+
+The two OSM footprints and roof parts supply the broad dimensions. The low front roof, the 10 m gable and the three 13.5 m vent caps follow mapped height estimates. The central roof is reddish and the annexe much lighter in Copernicus Sentinel-2 L2A tile 51SYD on 21 September 2025 and 14 May 2026. The 10 m data do not resolve the windows. Street and interior details come from the linked photographs by Stefan Krasowski (2010, CC BY 2.0) and Laika ac (2012, CC BY-SA 2.0). The models and signage are original.
+
+The sources give different lane counts. We fitted 21 pairs across the available width and used the usual 18.29 m from foul line to head pin. The interior plan, seat and counter layout, screen images, parked shuttle, rear elevation and night lighting are reconstructions. This is a walkable setting. The pins, displays and bus are stationary.
