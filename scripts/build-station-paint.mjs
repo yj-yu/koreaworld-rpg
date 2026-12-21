@@ -155,6 +155,22 @@ async function tile(tx,tz) {
   return {entry,crossing,hd,surveyed,perimeter,ch};
 }
 
+// A sub-6 m branch is below the worker's width threshold. Reconstruct
+// the walk at the first clear cross-section on that branch. Keep the
+// worker's main-road estimates until the replacement has actual support.
+function mouth({entry,ch,crossing},id,j,left,right,point) {
+  const {w,c,flags,pts:p}=ch.roads[id],a=ch.roads[left],b=ch.roads[right];
+  const [x,z]=a.pts.slice(0,2);
+  assert.ok(c===4 && !flags && w<6 && a.c===b.c && a.w>=9 && b.w>=9);
+  assert.ok(hypot(b.pts.at(-2)-x,b.pts.at(-1)-z)<.01);
+  assert.ok(hypot(p[0]-x,p[1]-z)<.01 || hypot(p.at(-2)-x,p.at(-1)-z)<.01);
+  const [u,v]=unit(a.pts[2]-b.pts.at(-4),a.pts[3]-b.pts.at(-3));
+  const k=2*j,loc=[.25*p[k]+.75*p[k+2],.25*p[k+1]+.75*p[k+3]];
+  const [X,Z,U,V]=crossing(loc,[[id,j]],null,0,true);
+  assert.ok(abs(U*u+V*v)<.5 && hypot(X-x,Z-z)>max(a.w,b.w)/2+2);
+  (entry.sidePads??=[]).push([X,Z,cm(x),cm(z),axis(u),axis(v),...point||[]]);
+}
+
 // Samseong Station. The 2020 B3 crossings and A4 islands match the
 // municipal facilities. The 2023 shifted construction layout overlaps
 // them. Fit one perimeter to the two separated game carriageways.
@@ -324,18 +340,98 @@ async function tile(tx,tz) {
 const asymmetric=JSON.parse(fs.readFileSync(url('data/roads/saemunan-lines.json')));
 function undivided(ch,hd,i,lines) {
   const {c,w,flags,pts}=ch.roads[i];
-  assert.ok((c===4 || c===2) && !flags && w>7 && w<16);
+  assert.ok((c>=2 && c<=4) && !flags && w>7 && w<16);
   assert.equal(lines[0],paintKey(c,w,flags,pts));
   const sig=stripeSignature(ch,hd,lines.slice(1));
   assert.ok(sig);
   return [sig,...lines];
 }
+// Gyeongbokgung Station. The B3 pair spans both one-way ribbons
+// and the turning pocket. Cover only the surveyed opening and the
+// gap between the lanes. Keep the crossing on its home tile.
+{
+  const {entry,ch,hd,surveyed}=await tile(-1,-3);
+  const [outer,inner]=[[-494.5,-1047.2],[-490.3,-1047.2]].map(p=>surveyed(p,.2));
+  assert.ok(outer[4]===14 && inner[4]===14.1 && outer[2]*inner[2]<-.98);
+  const [a,b]=[23,24].map(i=>hd.crossings[i]);
+  const {pts:p,w}=ch.roads[16];
+  assert.ok(abs(w-5.2)<.01 && p.length===14);
+  // On the slip lane the shorter B3 dimension goes across the road.
+  // Both centres must follow the same A2 segment. Use their projected
+  // separation for depth and the fitted lane width for the span.
+  const x=p[8],z=p[9],[u,v]=unit(p[10]-x,p[11]-z);
+  const along=([X,Z])=>(X-x)*u+(Z-z)*v;
+  const left=along(a),right=along(b);
+  for(const [X,Z,U,V,r,h] of [a,b]) {
+    assert.ok(abs((X-x)*v-(Z-z)*u)<.55 && abs(U*u+V*v)<.14);
+    assert.ok(r>=2 && r<=2.3 && h>=1.2 && h<=1.5);
+  }
+  assert.ok(left>0 && right<hypot(p[10]-x,p[11]-z) && abs(right-left-a[4]-b[4])<.2);
+  const centre=(left+right)/2;
+  entry.rotated=[23,24];
+  entry.walks=[[cm(x+centre*u),cm(z+centre*v),axis(u),axis(v),cm(w/2-.08),cm((right-left)/2-.2),1]];
+  // Only the west and south arms here carry B3 crossings. On the
+  // north the four offset 530 bars form one staggered stop line.
+  function limit(i,X,Z) {
+    const [x,z,a,b]=hd.stops[i],[u,v]=unit(z-b,a-x);
+    assert.ok(hypot(x-X,z-Z)<.1);
+    return [cm((x+a)/2),cm((z+b)/2),axis(u),axis(v),cm(hypot(a-x,b-z)/2)];
+  }
+  const north=limit(23,-477.8,-1068.2);
+  for(const i of [22,24,25])assert.ok(hypot(hd.stops[i][0]-north[0],hd.stops[i][1]-north[1])<6);
+  entry.openings=[[outer.slice(0,2),inner.slice(0,2),limit(29,-454.1,-1042.4),
+    [...north.slice(0,4),8],limit(1,-466.4,-1009.4)]];
+  entry.aprons=[[-499.5,-1047.5,-448,-1041.2,27.8],[-480,-1064,-473,-1049,16.8],
+    [-456,-1040,-426,-1037.4,6.6],[-512,-1050.7,-497,-1048.7,12]];
+}
+{
+  const {entry,ch,hd,crossing}=await tile(-2,-3);
+  assert.ok(abs(ch.roads[166].w-13.2)<.01 && abs(ch.roads[170].w-14.6)<.01);
+  entry.aprons=[[-725,-1060.7,-664,-1060.15,11],[-665,-1060.15,-644,-1060.1,5]];
+  // SXWK excludes the narrow branch and snapped its one crossing
+  // onto four uninterrupted westbound lanes. Its position on the
+  // branch is an estimate, just beyond the two B2 515 kerb ends.
+  const {pts:p,w}=ch.roads[164],x=p.at(-2),z=p.at(-1);
+  const near=([a,b])=>hypot(a-x,b-z)<25;
+  assert.ok(w<6 && hypot(x+673.8,z+1068.9)<.1);
+  assert.ok(![...registry.values()].some(near) && !hd.stops.some(near) && !hd.crossings.some(near));
+  const sx=fs.readFileSync(url('public/data/seoul-crossings.bin'));
+  const points=[];
+  assert.equal(sx.toString('ascii',0,4),'SXWK');
+  assert.equal(sx.length,10+sx.readUInt32LE(6)*14);
+  for(let i=10;i<sx.length;i+=14) {
+    const q=[sx.readInt32LE(i)/10,sx.readInt32LE(i+4)/10];
+    if(near(q))points.push([...q,sx[i+12]/10]);
+  }
+  assert.deepEqual(points,[[-670.2,-1068.8,6.2]]);
+  mouth({entry,ch,crossing},164,1,38,170,points[0]);
+}
+
+// East of Jung-gu Office. The aerial view shows a short crossing at
+// the north alley. Both B2 501s continue across the worker estimate on
+// the main road. Its real 530 stop bar is farther east, by the next
+// junction. There is no surveyed width or point for the alley itself.
+{
+  const site=await tile(3,0),{ch,hd}=site;
+  const [x,z]=ch.roads[133].pts;
+  assert.ok(hypot(x-1845,z-234.1)<.1 && abs(ch.roads[133].w-3.4)<.01);
+  const near=([a,b])=>hypot(a-x,b-z)<17;
+  assert.ok(![...registry.values()].some(near) && !hd.crossings.some(near));
+  const limits=hd.stops.filter(near);
+  assert.ok(limits.length===1 && hypot(limits[0][0]-1849.2,limits[0][1]-234.3)<.1);
+  const traces=hd.lanes.filter(([a,b,A,B,k,t])=>k===501 && t===111 &&
+    min(a,A)<x-20 && max(a,A)>x+3 && max(abs(b-z),abs(B-z))<3);
+  assert.equal(traces.length,2);
+  mouth(site,133,1,135,134);
+}
+
 // Gwanghwamun. The two surveyed U-turn arrows and a reversing
 // lane 1 movement confirm the opening between the B2 yellow endpoints.
 const {pavement,islands}=JSON.parse(fs.readFileSync(url('data/ngii/sejong-kerbs.json')));
 {
   const {entry,ch,hd,crossing,surveyed,perimeter}=await tile(-1,-2);
   entry.undivided=undivided(ch,hd,5,asymmetric[1]);
+  entry.branches=[1,4,22].map((r,i)=>undivided(ch,hd,r,asymmetric[i+2]));
   // One full cross-section per entrance. The two raised bands have a
   // different source width, so the ordinary width-match test skips them.
   const entrances=JSON.parse(fs.readFileSync(url('data/roads/saemunan-entrances.json')));

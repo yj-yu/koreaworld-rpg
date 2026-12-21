@@ -26,6 +26,63 @@ const MEAL = /^(?:lunch_local|dinner_local|breakfast_local)$/;
 
 // 붙은 집 쉬기 행 합치기, 길이 0 행 빼기
 const tidy = out => { const res = []; for (const r of out) { if (r[1] - r[0] < .01) continue; const p = res.at(-1); if (p && p[2] === r[2] && p[3] === r[3] && p[6] === r[6] && p[2] === 'home_rest') { p[1] = r[1]; continue; } res.push(r); } return res; };
+// 날마다 달라지는 일과의 첫걸음: 쉬는 날 산행은 그날의 일부만 간다.
+//   구운 일과는 사람마다 평일, 쉬는 날 두 장뿐이라 쉬는 날 산행이 있는 사람은 쉬는 날마다 산에 갔다 (한 달에 8 ~ 9번).
+//   산림청 2021년 등산 등 숲길 체험 국민의식 실태조사(보도 수치)에서 가장 흔한 빈도는 한 달에 한두 번(19.5%)이다.
+//   HIKE_DAY: 쉬는 날 하루에 산에 가는 몫. 한 달 쉬는 날 약 9일 가운데 2일 (추정).
+export const HIKE_DAY = .22;
+/** 날짜 키: 한국 날짜. 요일을 고정한 점검(__game.weekday)에서는 null이라 날짜로 가르지 않는다 */
+export const dayKey = (t = Date.now()) => Number.isInteger(globalThis.__game?.weekday) ? null : new Date(t + 9 * 36e5).toISOString().slice(0, 10);
+/** 쉬는 날 일과를 그날 것으로 (실행 쪽이 쉬는 날 일과를 고르는 자리들이 함께 쓴다) */
+export const restPlan = (c, key = dayKey()) => dayPlan(c.planR || c.planW, c, key);
+/** 그날의 일과. dayKey(한국 날짜 문자열)가 없으면(요일을 고정한 점검 등) 그대로 돌려준다. 바뀌지 않는 날은 같은 배열을 돌려준다 */
+export function dayPlan(plan, n, dayKey) {
+  if (!Array.isArray(plan) || dayKey == null || !plan.some(r => r[2] === 'hike')) return plan;
+  if (u01(String(n?.uuid ?? n?.name ?? ''), 'hikeday:' + dayKey) < HIKE_DAY) return plan;
+  return tidy(plan.map(r => r[2] === 'hike' ? [r[0], r[1], 'home_rest', 'home', 1, 1, 'home_rest'] : [...r])); // 산에 가지 않는 날은 그 시간에 집에 있다
+}
+// 쉬는 날(주말, 공휴일)에도 일하는 사람의 평일 휴무. 구운 일과는 평일과 쉬는 날 두 장인데 둘 다 근무가 있는 사람(이름 있는 시민 125명 가운데 13명:
+//   운전, 경비, 청소, 판매, 음식점)은 한 주 7일을 일했다 (하루 8시간이면 주 56시간).
+//   OFF_DAYS: 그런 사람은 평일 가운데 시민마다 정해진 이틀을 쉰다 (추정: 주 5일 근무로 본 단순화, 교대 주기나 요일별 휴무 자료는 찾지 못함).
+//   쉬는 평일의 일과는 평일 일과에서 근무, 출퇴근, 일터 끼니를 집에 있는 것으로 바꾼 것이다 (그날 낮의 나들이는 넣지 않음, 단순화).
+export const OFF_DAYS = 2;
+export const OFF_ERRAND = 1; // 쉬는 평일 장보기 길이(시간, 추정)
+// OFF_ONE: 그 가운데 한 주에 하루만 쉬는 사람의 몫. 중소기업중앙회 2024년 소상공인 일과 생활의 균형 실태조사(1,000명, 보도 수치)에서
+//   월 휴무일이 7일 이하인 소상공인이 37.1%였다. 소상공인 사업주의 값을 주말 근무자 모두(직원 포함)에게 빌려 쓴 추정이다.
+export const OFF_ONE = .371;
+/** 이 시민이 한 주에 쉬는 평일 수 (주말에 일하지 않으면 0) */
+export const offCount = c => !c?.planR?.some(r => r[2] === 'work_focus') ? 0 : u01(String(c.uuid ?? c.name ?? ''), 'off1') < OFF_ONE ? 1 : OFF_DAYS;
+const weekdayOf = key => new Date(key + 'T00:00:00Z').getUTCDay();
+/** 그 날짜가 이 시민의 평일 휴무이면 쉬는 일과, 아니면 null. dayKey가 없으면(요일을 고정한 점검) null */
+export function offDay(c, dayKey) {
+  if (dayKey == null || !Array.isArray(c?.planW) || !c.planR?.some(r => r[2] === 'work_focus')) return null;
+  const wd = weekdayOf(dayKey); if (wd < 1 || wd > 5) return null;
+  const id = String(c.uuid ?? c.name ?? ''), a = hash(id + ':off') % 5, off = [a]; // 월(0) ~ 금(4)
+  for (let i = 1, k = offCount(c); i < k; i++) off.push((a + 1 + hash(id + ':off' + i) % 4) % 5);
+  if (!off.includes(wd - 1)) return null;
+  const out = tidy(c.planW.map(r => r[2] === 'work_focus' || r[2] === 'commute_transit' ? [r[0], r[1], 'home_rest', 'home', 1, 1, 'home_rest']
+    : MEAL.test(r[2]) && r[3] === 'work' ? [r[0], r[1], r[2], 'home', 1, 1, 'meal_home'] : [...r]));
+  // 쉬는 평일의 장보기: 이 13명은 평일에도 쉬는 날에도 일해 구운 일과에 장보기가 한 번도 없었다 (한 명 빼고). 일하던 시간대 한가운데(11 ~ 15시로 당김)에
+  //   OFF_ERRAND 시간 장을 본다. 자리는 roleDay의 장보기와 같다 (집 1.5 km 안 정류장 둘레, 없으면 집 둘레). 그 시간이 통째로 깬 채 집에 있는 칸일 때만 넣는다 (추정)
+  const w = c.planW.filter(r => r[2] === 'work_focus');
+  if (w.length && !out.some(r => r[2] === 'errand_shop')) {
+    const mid = Math.round(Math.min(15, Math.max(11, (w[0][0] + w.at(-1)[1]) / 2 - OFF_ERRAND / 2)) * 4) / 4;
+    let t0 = 0, t1 = 0, i = -1;
+    // 그 시간에 끼니나 다른 일이 있으면 15분씩 앞뒤로 옮겨 가까운 빈 시간을 찾는다 (10 ~ 19시 안)
+    for (let k = 0; k <= 32 && i < 0; k++) {
+      t0 = mid + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .25; t1 = t0 + OFF_ERRAND;
+      if (t0 >= 10 && t1 <= 19) i = out.findIndex(r => r[0] <= t0 + 1e-6 && r[1] >= t1 - 1e-6 && r[2] === 'home_rest' && r[6] === 'home_rest');
+    }
+    if (i >= 0) {
+      const r = out[i], A = c.anchors, at = A?.home && A.shelter && mll(A.home, A.shelter) <= 1500 ? 'shelter' : 'home';
+      out.splice(i, 1, [r[0], t0, ...r.slice(2)], [t0, t1, 'errand_shop', at, 1, 0, 'errand_shop'], [t1, r[1], ...r.slice(2)]);
+      return tidy(out);
+    }
+  }
+  return out;
+}
+/** 평일 일과를 그날 것으로: 평일 휴무이면 쉬는 일과, 아니면 평일 일과 (식구 쪽 god/family.js, home/famout.js가 쓴다) */
+export const weekPlan = (c, key = dayKey()) => offDay(c, key) || c.planW || c.plan;
 // 출근 시각(시) 고르기. 밤 근무는 -1 (아래에서 따로 만든다)
 export function startOf(n) {
   const id = String(n?.uuid || n?.displayName || ''), k = jobKind(n?.occupation), a = u01(id, 'a'), b = u01(id, 'b');
@@ -97,12 +154,15 @@ export function varyDay(plan, n) {
   if (out[ci][2] === 'commute_transit') out[ci][3] = 'home'; // 퇴근길은 집으로
   // 저녁: 퇴근 뒤에 오는 행. 앞당겨졌으면 빈 시간은 집에서, 늦어졌으면 겹친 만큼 자른다
   let t = me, ate = false;
+  const A = n?.anchors, nearHome = A?.home && A.shelter && mll(A.home, A.shelter) <= 1500 ? 'shelter' : A?.home ? 'home' : '';
   for (const r0 of ev) {
     const r = [...r0];
     if (r[1] <= t + .08) continue;
     if (r[0] > t + .01) { out.push([t, r[0], 'home_rest', 'home', 1, 1, 'home_rest']); }
     r[0] = Math.max(r[0], t);
-    if (MEAL.test(r[2]) && r[3] === 'work') { r[3] = 'home'; r[5] = 1; r[6] = 'meal_home'; } // 집에 온 뒤 저녁은 집에서
+    // 집에 온 뒤 끼니는 집에서. 굽기가 외식으로 고른 끼니(이유 lunch_local, scripts/bake-npc-routines.mjs의 MEAL_OUT)만 밖에서 먹되
+    //   일터가 아니라 집 근처에서 먹는다 (roleDay와 같은 자리: 집 1.5 km 안의 정류장 둘레, 없으면 집. 깃든 시민은 그 둘레의 연 식당으로 간다. 추정 단순화)
+    if (MEAL.test(r[2]) && r[3] === 'work') { if (r[6] === 'lunch_local' && nearHome) r[3] = nearHome; else { r[3] = 'home'; r[5] = 1; r[6] = 'meal_home'; } }
     if (MEAL.test(r[2])) ate = true;
     out.push(r); t = r[1];
   }

@@ -3477,17 +3477,31 @@
     {
       "path": "models/heroes/buyeo-neungsanri-tombs.glb",
       "watermarkId": "models/heroes/buyeo-neungsanri-tombs.glb",
-      "sha256": "88861c738e71f2a7f4852ae0ff537cf4684404d7e39c9f614eade547dd9ea07b",
-      "bytes": 85672,
+      "sha256": "c99665b9e4477912b2e986a8a90cc04016e00136d91d04d4548aa135b3ad62d1",
+      "bytes": 93432,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
-      "geomStep": 0.0001,
-      "geomMask": 0,
-      "geomBits": 1673,
-      "matchedBits": 1673,
-      "matchRate": 1,
-      "zScore": 40.9023,
-      "tris": 2249
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 371,
+      "matchedBits": 360,
+      "matchRate": 0.97035,
+      "zScore": 18.1192,
+      "tris": 4486,
+      "quantTransforms": [
+        {
+          "s": [
+            0.003,
+            0.003,
+            0.003
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
     },
     {
       "path": "models/heroes/campus-city-baewha.glb",

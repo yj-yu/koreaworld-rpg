@@ -7,6 +7,7 @@ import {
   RFLAG_BRIDGE, RFLAG_ONEWAY, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex,
 } from './chunk-format.js';
 import { regionPack } from './region-pack.js';
+import { crossedRoof } from './region-roofs.js';
 import { tileFiles } from './tile-files.js';
 import { crossingIndex, crossingSlot } from './crossing-data.js';
 import { nearDMZ } from './dmz-range.js';
@@ -639,9 +640,16 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     return { ...r, coverTile:horizonCover(r), qW, qH, sq, source: ov, mT: new Set(), qC: new Uint8Array(qW * qH) };
   }
 
+  // Detail can arrive before the overview. Replay only the masks still
+  // visible when the distant terrain first appears.
+  const earlyMasks = new Set();
   function setTileMasked(tx, tz, masked) {
-    const h = horizon; if (!h) return;
-    const k = tx * 65536 + tz; if (masked === h.mT.has(k)) return;
+    const h = horizon, k = tx * 65536 + tz;
+    if (!h) {
+      if (scene) masked ? earlyMasks.add(k) : earlyMasks.delete(k);
+      return;
+    }
+    if (masked === h.mT.has(k)) return;
     masked ? h.mT.add(k) : h.mT.delete(k);
     const qi = Mf((tx * TERRAIN_TILE_SIZE + 500 - h.x0) / h.cell), qj = Mf((tz * TERRAIN_TILE_SIZE + 500 - h.z0) / h.cell);
     if (qi < 0 || qi >= h.qW || qj < 0 || qj >= h.qH) return;
@@ -717,14 +725,28 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     atlas = at;
     return at;
   });
-  const readyP = Promise.all([
-    fetch(assetUrl(KOREA_OVERVIEW_URL)).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null),
-    loadAtlas(),
-  ]).then(([ovBuf]) => {
-    if (ovBuf) {
-      southern = kov = decodeTerrainOverview(ovBuf);
-      horizon = buildHorizon(kov);
+  const overview = tileFiles(1, async (_, signal) => {
+    const r = await fetch(assetUrl(KOREA_OVERVIEW_URL), { signal });
+    if (!r.ok) throw Error('Missing terrain overview');
+    const buf = await r.arrayBuffer(), grid = decodeTerrainOverview(buf);
+    const { x0, z0, nx, nz, cell } = grid;
+    if (!Number.isFinite(x0 + z0) || nx < 2 || nz < 2 || cell !== 2 * TERRAIN_TILE_SIZE ||
+        buf.byteLength !== 20 + 3 * nx * nz) throw Error('Invalid terrain overview');
+    return grid;
+  });
+  function installOverview(grid) {
+    if (!grid || southern) return;
+    const base = north ? north.merge(grid) : grid;
+    const mesh = buildHorizon(base);
+    southern = grid; kov = base; horizon = mesh;
+    for (const key of earlyMasks) {
+      const tx = Mr(key / 65536);
+      setTileMasked(tx, key - tx * 65536, true);
     }
+    earlyMasks.clear();
+  }
+  const readyP = Promise.all([overview(), loadAtlas()]).then(([grid]) => {
+    installOverview(grid);
     return { kov, atlas };
   });
 
@@ -737,7 +759,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
         toXZ, scene, land, lakeMat, loadHeritage:northPart,
         horizon: () => horizon, hook: terrainDetailInstaller, build: buildOvMesh, segment: ovSeg
       }, {
-        southern, buildHorizon, onWorldChange, chC, chI, lakeC, setTileMasked,
+        get southern() { return southern; }, buildHorizon, onWorldChange, chC, chI, lakeC, setTileMasked,
         replace(provider,base,mesh) { north=provider; kov=base; horizon=mesh; }
       })).finally(() => { northPending = null; });
   }
@@ -878,7 +900,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
         }
         cx /= nv; cz /= nv;
       }
-      blds[k] = { h, k: kd, hEst: hd >> 12 & 1, flags, pts, cx, cz, x0, z0, x1, z1, a: (x1 - x0) * (z1 - z0) };
+      blds[k] = { h, k: kd, hEst: hd >> 12 & 1, flags, outline: !kp && nv >= 4, pts, cx, cz, x0, z0, x1, z1, a: (x1 - x0) * (z1 - z0) };
     }
     const ns = o < o1 ? u8[o++] : 0, signs = [];
     for (let k = 0; k < ns && o + 6 <= o1; k++) {
@@ -902,10 +924,21 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
   // streamer treats it as a fast tile and builds it again after DEM_RETRY_MS (doubling per miss, up to DEM_RETRY_MAX), clean builds clear it.
   // 404 tiles (cached null: no data there) are not misses.
   const demMiss = new Map(), demCanRead = () => !!urls[1] && typeof createImageBitmap !== 'undefined' && !!getCtx();
-  // Baked DEM patches around named hills (src/dem-patches.js): fetched once, when a tile misses its DEM a second time in a row
-  let dpP = null;
-  const demPatches = () => dpP ||= fetch(assetUrl(DEM_PATCHES_URL)).then(r => (r.ok ? r.arrayBuffer() : null)).then(decodeDemPatches).catch(() => []);
-  const demWait = (tx, tz) => { const m = demMiss.get(`${tx},${tz}`); return !!m && Date.now() < m.t + Mn(DEM_RETRY_MAX, DEM_RETRY_MS * 2 ** (m.n - 1)); };
+  // Share the local hill samples after a second DEM miss. A bad download
+  // can recover on a later retry even when the online DEM is still down.
+  const demPatches = tileFiles(1, async (_, signal) => {
+    const r = await fetch(assetUrl(DEM_PATCHES_URL), { signal });
+    if (!r.ok) throw Error('Missing hill samples');
+    const samples = decodeDemPatches(await r.arrayBuffer());
+    if (!samples.length) throw Error('Incomplete hill samples');
+    return samples;
+  });
+  const demWait = (tx, tz) => {
+    const m = demMiss.get(`${tx},${tz}`);
+    if (!m || (m.overview && southern) || (m.catalogue && atlas)) return false;
+    if (!m.n) return (!m.overview || overview.waiting()) && (!m.catalogue || loadAtlas.waiting());
+    return Date.now() < m.t + Mn(DEM_RETRY_MAX, DEM_RETRY_MS * 2 ** (m.n - 1));
+  };
   const getH16 = (z, mx, my, sig) => cached(demC, demI, `${z}/${mx}/${my}`, async () => {
     try {
       const ctx = getCtx(); if (!ctx || typeof createImageBitmap > 'u' || !urls[1]) return null;
@@ -1007,13 +1040,25 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
 
   async function buildTerrain(tx, tz, sig, fast = false) {
     await readyP;
+    // The catalogue supplies the elevation URL, land cover and hill pads.
+    // A first build without those inputs cannot be a final terrain tile.
+    if (!southern || !atlas) {
+      const [grid] = await Promise.all([
+        !southern && overview(),
+        !atlas && !north?.terrainAt(tx, tz) && loadAtlas(),
+      ]);
+      installOverview(grid);
+    }
+    const key = `${tx},${tz}`, noGrid = !southern;
     const n = 105, cell = 10, halo = 2, x0 = tx * TERRAIN_TILE_SIZE - 20, z0 = tz * TERRAIN_TILE_SIZE - 20, x1 = x0 + 1040, z1 = z0 + 1040, zm = fast ? 12 : 14;
     if (north?.terrainAt(tx, tz)) {
       const owner = north, { heights, cover, lake } = await owner.terrain(tx, tz);
       if (owner !== north) throw new DOMException('Region changed', 'AbortError');
-      lruS(lakeC, `${tx},${tz}`, lake, 128);
+      if (noGrid) demMiss.set(key, { overview: true, n: 0 }); else demMiss.delete(key);
+      lruS(lakeC, key, lake, 128);
       return encodeTerrainTile({ tx, tz, cell, n, halo, heights, cover });
     }
+    const noAtlas = !atlas;
     const land = !fast && hasLandChunk(tx * 2, tz * 2);
     // WorldCover sea fallback (no map tiles: offline, blocked, or a fast tile, which never reads them) and its no-DEM shore easing run on
     // fast tiles too: without them a fast tile drew a lagoon or harbour as paved land 1.7 m up while the full tile drew sea at 0, a grey
@@ -1067,9 +1112,12 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     };
     const hasL = new Uint8Array(n * n), lcW = new Uint8Array(n * n);
     // a tile that already missed its DEM (blocked network, not one failed request: that usually recovers on the DEM_RETRY_MS rebuild)
-    const missedBefore = demMiss.has(`${tx},${tz}`);
-    { const mk = `${tx},${tz}`, miss = demCanRead() && dEnt.some(([k, v]) => !v && !demC.has(`${zm}/${k.replace('_', '/')}`));
-      if (miss) demMiss.set(mk, { t: Date.now(), n: (demMiss.get(mk)?.n || 0) + 1 }); else demMiss.delete(mk); }
+    const missedBefore = demMiss.get(key)?.n || 0;
+    const miss = demCanRead() && dEnt.some(([k, v]) => !v && !demC.has(`${zm}/${k.replace('_', '/')}`));
+    if (miss || noGrid || noAtlas) demMiss.set(key, {
+      t: Date.now(), n: miss ? missedBefore + 1 : 0, overview: noGrid, catalogue: noAtlas,
+    });
+    else demMiss.delete(key);
     const dMap = new Map(dEnt.filter(([, v]) => v)), heights = new Float32Array(n * n), cover = new Uint8Array(n * n);
     // No DEM sample on a tile that missed before: a baked hill patch where there is one (feathered into the overview at its edge), else the overview
     const pats = missedBefore && dEnt.some(([, v]) => !v) ? await demPatches() : null;
@@ -1517,6 +1565,23 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
         gap.roads && !roadFiles.waiting(gap.key))) chC.delete(key);
     return cached(chC, chI, key, () => assembleRegion(tx, tz, sig));
   };
+  // Only the final ordering matches the worker. This includes culling,
+  // the building cap and any Seoul buildings before a border addition.
+  // Keep replacement triangles tied to the same buffer across retries.
+  const roofCaps = new WeakMap(), roofRings = [];
+  function encodeRegion(tx, tz, buildings, roads) {
+    const raw = encodeChunk(tx, tz, buildings, roads);
+    let caps;
+    for (let i=0; i<buildings.length; i++) {
+      const b = buildings[i];
+      if (!b.outline) continue;
+      const roof = crossedRoof(b.pts, pip, roofRings);
+      if (roof) (caps ??= {})[i] = roof;
+    }
+    if (caps) roofCaps.set(raw, caps);
+    return raw;
+  }
+
   async function assembleRegion(tx, tz, sig) {
     await readyP;
     const cx0 = tx * CHUNK_SIZE, cz0 = tz * CHUNK_SIZE, cx1 = cx0 + CHUNK_SIZE, cz1 = cz0 + CHUNK_SIZE;
@@ -1589,7 +1654,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
       await brk();
       if (hitsRoad(b, 2, 1)) continue;
       markB(b.cx, b.cz);
-      bCands.push({ h: b.h, k: b.k, hEst: b.hEst, flags: b.flags, pts: b.pts, cx: b.cx, cz: b.cz, x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, score: b.h * 4 + Mn(700, b.a) + 25 });
+      bCands.push({ h: b.h, k: b.k, hEst: b.hEst, flags: b.flags, outline: b.outline, pts: b.pts, cx: b.cx, cz: b.cz, x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, score: b.h * 4 + Mn(700, b.a) + 25 });
     }
     const zP = []; for (const m of mvts) for (const z of m.z) if (ovl(z, cx0, cz0, cx1, cz1) && z.zk >= 3) zP.push(z);
     const inH = hanokXZ.some(([hx, hz, r2]) => (cx0 + 250 - hx) ** 2 + (cz0 + 250 - hz) ** 2 <= r2);
@@ -1671,7 +1736,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     if (owner !== north && north?.owns(tx, tz)) throw new DOMException('Region changed', 'AbortError');
     // Never retain a temporary MVT or overview substitute as the final
     // source for a listed cell. A successfully decoded empty slot is final.
-    const result = { raw: encodeChunk(tx, tz, bCands, paths), signs, reach: roadReach(tx,tz,paths) };
+    const result = { raw: encodeRegion(tx, tz, bCands, paths), signs, reach: roadReach(tx,tz,paths) };
     const noBuildings = sk === undefined && mSet.has(key), noRoads = !rSlot && rSet.has(key);
     if (needsAtlas || noBuildings || noRoads)
       result.missing = { key, atlas: needsAtlas, buildings: noBuildings, roads: noRoads };
@@ -1695,7 +1760,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     const blds = slot?.blds.filter(b => !detectSeoulDistrictStrict(...toLL(b.cx, b.cz)));
     if (!blds?.length) return raw.slice(0);
     const ch = decodeChunk(raw);
-    return encodeChunk(tx, tz, [...ch.buildings, ...blds], ch.roads);
+    return encodeRegion(tx, tz, [...ch.buildings, ...blds], ch.roads);
   };
 
   // [BLDG-B] roadNamesAt(x, z): the OSM road names of the loaded z14 vector tile under (x, z), in the form src/traffic/road-names.js
@@ -1734,7 +1799,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     readyP, enableNorth, disableNorth, scenery, get north() { return north; }, get kov() { return kov; }, get atlas() { return atlas; }, get places() { return placeXZ; }, get regions() { return regXZ; },
     macroHeightAt, macroCoverAt, inKoreaTile, hasLandChunk, setTileMasked,
     setGroundFill: hex => { gHex = hex; horizon?.mat?.emissive.setHex(hex); north?.relief?.light(hex); },
-    buildTerrain, buildChunk, recovered, crossings: getCrossings, krSigns, krPublic, patchChunk, detectRegion,
+    buildTerrain, buildChunk, roofCaps, recovered, crossings: getCrossings, krSigns, krPublic, patchChunk, detectRegion,
     getLakeData: (tx, tz) => lruG(lakeC, `${tx},${tz}`) || null,
     roadNamesAt, get nameRev() { return nameRev; },
     hasLakeEntry: (tx, tz) => lakeC.has(`${tx},${tz}`),

@@ -4,6 +4,7 @@
 // 지역 자료의 장소 이름: korea-atlas places, 시외버스 터미널(traffic-ext/terminals.js), 오일장(journey/market-data.js) = regional-crowd 와 같은 자료),
 // 서울 이야기가 든 글(페르소나 등)은 빼고 취미는 서울 이름 없는 것만(없으면 흔한 동네 취미). 나이, 성별, 학력, 집 형태, 가족, 하루 일정 시각은 그대로(직업은 지역 농업 몫만큼 농부로, farmShare)
 import { TERMINALS } from '../traffic-ext/terminals.js';
+import { OLD_SIDO, KID_SIDO } from './region-ages.js';
 import { AGRI_SIDO, AGRI_ALL, OLD_JOBS, OLD_JOB_AGE } from './ko-personas.js';
 import { earns } from '../lib/kr-occupation.js';
 import { varyDay, restWorks } from './work-day.js';
@@ -15,6 +16,35 @@ const NAMES = {
   m: { 민준: 1, 서준: 1, 도윤: 1, 현우: 1, 지훈: 1, 성민: 1, 영호: 1, 정수: 1, 동현: 1, 상철: 1, 재민: 1, 건우: 1, 태호: 1, 준영: 1, 병철: 1, 승현: 1, 진우: 1, 광수: 1 },
 };
 export const GIVEN = { f: Object.keys(NAMES.f), m: Object.keys(NAMES.m) };
+// 외국인 주민: 지방 시민 묶음은 서울 시민(모두 한국인)을 바꿔 써서 외국인이 한 명도 없었다. 2025 인구주택총조사(등록센서스) 표 16 시도별 외국인 수를
+//   표 5 시도 인구로 나눈 비율(%, 전국 4.1)만큼, 20~59세 시민 가운데 FOREIGN_K배(외국인은 일할 나이가 많음: 30대가 가장 큼, 배율은 추정) 몫을 외국인으로 둔다.
+//   국적은 표 15 2025 상위 아홉(한국계 중국 535, 베트남 318, 중국 221, 태국 159, 우즈베키스탄 91, 네팔 84, 캄보디아 68, 인도네시아 63, 필리핀 60 천명)의
+//   비로 고르고 나머지 국적(미얀마 57 등)도 이 아홉에 나눔(단순화, 추정).
+//   한국계 중국인은 한국식 이름 그대로. 이름은 흔한 이름을 한글로 적은 것(실제 인물 아님)
+export const FOREIGN_SIDO = { 서울: 4.0, 부산: 2.1, 대구: 2.0, 인천: 4.2, 광주: 2.6, 대전: 2.2, 울산: 3.3, 세종: 2.0, 경기: 4.9, 강원: 2.6, 충북: 5.0, 충남: 6.5, 전북: 3.5, 전남: 4.4, 경북: 4.3, 경남: 4.2, 제주: 4.5 };
+export const FOREIGN_AGE = [20, 59], FOREIGN_K = 1.45;
+export const FOREIGN_NAT = [['중국(한국계)', 535], ['베트남', 318], ['중국', 221], ['태국', 159], ['우즈베키스탄', 91], ['네팔', 84], ['캄보디아', 68], ['인도네시아', 63], ['필리핀', 60]];
+const FN_SUR = { 베트남: { 응우옌: 1, 호앙: 1, 부이: 1 }, 중국: { 왕: 1, 장: 1, 류: 1, 천: 1 }, 태국: { 분미: 1, 시리: 1, 통디: 1, 차이윳: 1 }, 우즈베키스탄: { 카리모프: 1, 유수포프: 1, 라히모프: 1 }, 네팔: { 구룽: 1, 타파: 1, 라이: 1 }, 캄보디아: { 속: 1, 찬: 1, 킴: 1 }, 인도네시아: { 산토소: 1, 위자야: 1, 사푸트라: 1 }, 필리핀: { 산토스: 1, 레예스: 1, 크루스: 1 } }; /* 이름 조각은 객체 키(i18n 사전 추출에서 빠짐) */
+// 외국인 이름은 성과 이름을 짝지은 전체를 en.json에 로마자로 넣어 둠(응우옌 마이 Nguyen Mai: 한글 소리대로 읽으면 Eunguyen이 되고, 조각만 넣으면 쉼표로 나뉨)
+const FN_GIVEN = { 베트남: { f: { 마이: 1, 흐엉: 1, 투이: 1, 프엉: 1, 타오: 1 }, m: { 뚜언: 1, 즈엉: 1, 하이: 1, 꽝민: 1, 반남: 1 } }, 중국: { f: { 메이: 1, 팅팅: 1, 징: 1 }, m: { 웨이: 1, 하오: 1, 밍: 1 } }, 태국: { f: { 니라: 1, 쑤다: 1, 아라야: 1 }, m: { 솜차이: 1, 아논: 1, 쏨삭: 1 } }, 우즈베키스탄: { f: { 딜노자: 1, 말리카: 1, 니고라: 1 }, m: { 아지즈: 1, 자수르: 1, 루스탐: 1 } }, 네팔: { f: { 시타: 1, 수니타: 1, 아니타: 1 }, m: { 람: 1, 수닐: 1, 비샬: 1 } }, 캄보디아: { f: { 스레이몸: 1, 소피아: 1, 차냐: 1 }, m: { 다라: 1, 비사: 1, 소피악: 1 } }, 인도네시아: { f: { 시티: 1, 데위: 1, 푸트리: 1 }, m: { 아궁: 1, 부디: 1, 리즈키: 1 } }, 필리핀: { f: { 마리아: 1, 조이: 1, 크리스틴: 1 }, m: { 마크: 1, 존: 1, 호세: 1 } } };
+export const FN = Object.fromEntries(Object.keys(FN_SUR).map(k => [k, { sur: Object.keys(FN_SUR[k]), f: Object.keys(FN_GIVEN[k].f), m: Object.keys(FN_GIVEN[k].m) }]));
+export function foreignOf(sido, age, u, v) {
+  const r = FOREIGN_SIDO[sido]; if (!r || !(age >= FOREIGN_AGE[0] && age <= FOREIGN_AGE[1]) || u >= r * FOREIGN_K / 100) return null;
+  const tot = FOREIGN_NAT.reduce((a, q) => a + q[1], 0); let w = v * tot;
+  for (const [k, c] of FOREIGN_NAT) { if (w < c) return k; w -= c; }
+  return FOREIGN_NAT[0][0];
+}
+// 일하는 외국인 주민의 일: 상주 외국인 취업자 산업(한국고용정보원 고용동향브리프 2026-2, 2025년 5월): 광업, 제조업 44.9, 도소매, 숙박, 음식점업 20.4,
+//   사업, 개인, 공공서비스업 13.4 %. 나머지(농림어업, 건설 등 21.3)는 원래 일 그대로(농사는 위 farmShare가 고름). 직업 이름은 그 산업의 흔한 일(추정)
+export const FOREIGN_JOBS = [['공장 생산 단순 종사원', 44.9], ['음식 서비스 종사원', 20.4], ['건물 청소원', 13.4]];
+export function foreignJob(u) { let w = u * 100; for (const [k, p] of FOREIGN_JOBS) { if (w < p) return k; w -= p; } return null; }
+// 베트남, 캄보디아는 성 이름(띄어 씀), 중국은 성이름 붙여, 그 밖은 이름 성. 우즈베키스탄 여자 성은 -오프 대신 -오바(카리모프 > 카리모바)
+export const FN_ORDER = { 베트남: 'sg', 캄보디아: 'sg', 중국: 'cn' };
+export function foreignName(nat, sx, h) {
+  const F = FN[nat], g = F[sx][(h >>> 5) % F[sx].length]; let s = F.sur[h % F.sur.length];
+  if (nat === '우즈베키스탄' && sx === 'f') s = s.replace(/프$/, '바');
+  const o = FN_ORDER[nat]; return o === 'cn' ? s + g : o === 'sg' ? s + ' ' + g : g + ' ' + s;
+}
 // 서울 이야기(이름이 든 글): 지방 시민에게서 빼는 칸. 취미 칸(templates.json pf)은 따로 다시 씀
 export const SEOUL_TEXT = ['persona', 'professional_persona', 'family_persona', 'cultural_background', 'skills_and_expertise', 'career_goals_and_ambitions', 'sports_persona', 'arts_persona', 'culinary_persona', 'travel_persona', 'hobbies_and_interests'];
 export const SEOUL_RE = /서울|한강|고궁|종로|강남|잠실|올림픽|북한산|남산|홍대|성수|을지로|강동|송파/;
@@ -46,7 +76,8 @@ export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(
   const h = hash(`${reg.sido}|${reg.sigungu}|${n.uuid}`) >>> 0, gu = reg.sigungu.split(' ')[0], sx = n.sex === '여자' ? 'f' : 'm';
   // 이름: 지역 안에서 겹치지 않게
   let name = '';
-  for (let k = 0; k < 40 && (!name || usedNames.has(name)); k++) name = SUR[(h + k * 7) % SUR.length] + GIVEN[sx][((h >>> 5) + k * 3) % GIVEN[sx].length];
+  const hf = hash(`fr|${reg.sido}|${n.uuid}`) >>> 0, nat = foreignOf(reg.sido, +n.age, (hf % 997) / 997, ((hf >>> 10) % 991) / 991); /* 외국인 주민(시도 몫, 추정) */
+  for (let k = 0; k < 40 && (!name || usedNames.has(name)); k++) name = nat && FN[nat] ? foreignName(nat, sx, h + k * 7) : SUR[(h + k * 7) % SUR.length] + GIVEN[sx][((h >>> 5) + k * 3) % GIVEN[sx].length];
   usedNames.add(name);
   const near = places.filter(p => km(p, reg) <= 12), stops = near.filter(p => STOP_KINDS.has(p.kind)), sights = near.filter(p => SIGHT_KINDS.has(p.kind));
   const home = { ...around(reg, h, 0.4, 1.8), label: fill(HOME[h % HOME.length], gu) };
@@ -58,6 +89,8 @@ export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(
   const shelter = sp ? { lat: sp.lat, lon: sp.lon, label: placeName(sp.name) } : { ...around(reg, h >>> 8, 0.2, 0.8), label: `${gu} 버스 정류장` };
   const out = { ...n };
   let farmW = null;
+  if (n.family_type) out.family_type = regionAlone(n.family_type, reg.sido, n.age, ((h >>> 23) % 997) / 997); /* 1인 가구 비율(시도) */
+  regionMarital(n, out, reg.sido, ((hash(`ms|${reg.sido}|${n.uuid}`) >>> 0) % 997) / 997); /* 혼인 상태(시도 미혼율) */
   if (n.housing_type) out.housing_type = regionHouse(n.housing_type, reg.sido, ((h >>> 3) % 997) / 997, ((h >>> 17) % 991) / 991);
   // 농부가 된 시민은 평일 일과도 농부 출근 시각(work-day farm 6~7시)으로 다시 옮긴다(이미 옮긴 일과를 새 시작 시각으로 밀기). 쉬는 날 일과는 그대로.
   //   밤, 저녁 근무 일과(첫 행부터 일하거나 14시 넘어 시작)인 시민은 농부로 바꾸지 않는다
@@ -67,7 +100,7 @@ export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(
     if (Array.isArray(n.planW)) { out.planW = varyDay(n.planW, { ...n, occupation: FARM_OCC }); if (n.plan === n.planW || n.plan === n.planR && restWorks(out)) out.plan = out.planW; delete out.planS; } /* 농번기 쉬는 날도 일함 */
     // 일터는 시내가 아니라 지역 중심에서 FARM_KM km 떨어진 논밭(방향, 거리는 해시, 추정: 시군 중심 둘레 들녘)
     farmW = { ...around(reg, h >>> 13, FARM_KM[0], FARM_KM[1]), label: fill(FARM_WORK, gu) };
-  }
+  } else if (nat && earns(n)) { const j = foreignJob(((hf >>> 20) % 997) / 997); if (j) out.occupation = j; } /* 일하는 외국인 주민은 외국인 취업자 산업 몫으로 */
   // 출퇴근길은 시도 평균 통근 시간 비로 줄인다(commute-time.js, 2025 센서스 표 28). 지금 일과(plan)가 가리키던 것을 그대로 가리키게
   //   출퇴근 수단(시도 몫, 해시): 걷는 사람은 곧장, 차로 다니는 사람은 정류장에 서지 않음(commute-time.js modeCommute)
   { const ck = commuteK(reg.sido), md = out.commute = reg.sido === '서울' ? 'transit' : commuteMode(reg.sido, ((h >>> 19) % 997) / 997); /* 서울 시민은 원래 일과 그대로 */
@@ -80,7 +113,7 @@ export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(
   Object.assign(out, {
     uuid: `kr:${reg.sido}:${reg.sigungu}:${n.uuid}`, base: n.uuid, displayName: name, district: `${reg.sido} ${gu}`, districtShort: gu, province: reg.sido, region: `${reg.sido} ${reg.sigungu}`,
     anchors: { home, work: farmW || work, leisure, shelter }, rel: [], ties: [], met: {}, sim: false,
-    persona: `${name} 씨는 ${reg.sido} ${gu}에 사는 동네 주민입니다.`,
+    persona: nat ? `${name} 씨는 ${nat}에서 와 ${reg.sido} ${gu}에 사는 주민입니다.` : `${name} 씨는 ${reg.sido} ${gu}에 사는 동네 주민입니다.`, ...(nat ? { nationality: nat } : {}),
   });
   return out;
 }
@@ -106,6 +139,55 @@ export const HOUSE_SIDO = {
   제주: [43.1, 25.8, 10.0, 11.0, 2.7, 7.4],
 };
 /** 서울 시민의 집 형태 ht를 시도 sido 구성으로 옮긴 형태. u, v: 0~1 해시 둘 */
+// 혼자 사는 지방 시민: 서울 시민 묶음 가족 형태(혼자 거주가 많음)를 그대로 쓰면 1인 가구가 적은 경기, 울산에도 서울만큼 혼자 살았다.
+//   2025 인구주택총조사(등록센서스) 표 51 시도별 1인 가구 비율(%)로 65세 아래 1인 가구 몫(youngAloneK)의 서울 비만큼 혼자를 남기고, 나머지는 35세 아래면 부모와,
+//   그 위는 배우자와 사는 것으로 바꾼다(가구 비율을 사람 몫 비로 쓴 어림, 바꿀 형태도 추정). 서울보다 높은 시도는 없음(대전 40.3도 그대로)
+export const ALONE_SIDO = { 서울: 40.5, 부산: 37.8, 대구: 36.1, 인천: 33.1, 광주: 37.7, 대전: 40.3, 울산: 32.3, 세종: 33.3, 경기: 32.2, 강원: 40.1, 충북: 39.7, 충남: 38.7, 전북: 38.9, 전남: 38.3, 경북: 39.6, 경남: 36.2, 제주: 34.3 };
+// 혼자 사는 어르신(65세 이상)은 따로: 등록센서스 표 56 시도별 고령자 1인가구 비율(전체 가구 중 %)을 65세 이상 인구 비(region-ages.js OLD_SIDO,
+//   주민등록 2026-11)로 사람 몫으로 바꾸면 65세 이상 가운데 혼자 사는 몫 T(서울 .20, 전남 .27, 세종 .18).
+//   서울 시민 묶음 65세 이상 41명 가운데 혼자 4명(OLD_ALONE0), 배우자와 16명(OLD_SP0)이라 T에 모자란 만큼 배우자와 사는 어르신을 혼자로 돌린다
+export const OLD_ALONE_SIDO = { 서울: 9.1, 부산: 13.5, 대구: 12.0, 인천: 9.5, 광주: 10.3, 대전: 9.5, 울산: 9.4, 세종: 5.6, 경기: 8.6, 강원: 14.7, 충북: 12.2, 충남: 12.3, 전북: 14.8, 전남: 16.7, 경북: 15.0, 경남: 13.4, 제주: 9.6 };
+//   가구 비율을 사람 몫으로 바꿀 때는 시도 일반가구 수(표 56, 천)와 18세 이상 인구(표 13, 천), 그 가운데 65세 이상 몫(oldF, 혼인 상태와 같은 어림)을 쓴다
+//   (예전엔 전국 가구당 인원 2.2로 나눴음: 서울 .19 -> .20, 전남 .26 -> .27)
+export const HH_SIDO = { 서울: 4194, 부산: 1472, 대구: 1052, 인천: 1296, 광주: 631, 대전: 666, 울산: 466, 세종: 161, 경기: 5666, 강원: 707, 충북: 736, 충남: 974, 전북: 792, 전남: 802, 경북: 1176, 경남: 1425, 제주: 281 };
+export const ADULT_SIDO = { 서울: 7980, 부산: 2794, 대구: 2018, 인천: 2563, 광주: 1197, 대전: 1246, 울산: 913, 세종: 303, 경기: 11381, 강원: 1302, 충북: 1369, 충남: 1817, 전북: 1478, 전남: 1483, 경북: 2160, 경남: 2692, 제주: 540 };
+export const OLD_ALONE0 = 4 / 41, OLD_SP0 = 16 / 41;
+export const oldF = sido => (OLD_SIDO[sido] && KID_SIDO[sido] && ADULT_SIDO[sido] && HH_SIDO[sido] ? OLD_SIDO[sido] / (100 - KID_SIDO[sido] * 1.2) : null); /* 18세 이상 가운데 65세 이상 몫(추정) */
+export const oldAloneT = sido => { const f = oldF(sido); return OLD_ALONE_SIDO[sido] && f ? OLD_ALONE_SIDO[sido] / 100 * HH_SIDO[sido] / (f * ADULT_SIDO[sido]) : null; };
+// 65세 아래만의 1인 가구 몫: 표 51 1인 가구 비율에서 표 56 고령자 1인가구를 뺀 가구 수를 18~64세 인구로 나눈 값의 서울 비.
+//   전체 비율 그대로 쓰면 1인 가구 대부분이 어르신인 전남, 경북에도 젊은 1인 가구가 서울만큼 남았다(전남 .95 -> .77)
+export const youngAlone = sido => { const f = oldF(sido); return ALONE_SIDO[sido] && OLD_ALONE_SIDO[sido] != null && f != null ? (ALONE_SIDO[sido] - OLD_ALONE_SIDO[sido]) / 100 * HH_SIDO[sido] / ((1 - f) * ADULT_SIDO[sido]) : null; };
+export const youngAloneK = sido => { const y = youngAlone(sido); return y == null ? null : Math.min(1, y / youngAlone('서울')); };
+export function regionAlone(ft, sido, age, u) {
+  if (+age >= 65) { const T = oldAloneT(sido); if (T == null || sido === '서울') return ft;
+    if (/^혼자/.test(ft)) return u < T / OLD_ALONE0 ? ft : '배우자와 거주';
+    return ft === '배우자와 거주' && u < (T - OLD_ALONE0) / OLD_SP0 ? '혼자 거주' : ft; }
+  const k = youngAloneK(sido); if (k == null || sido === '서울' || !/^혼자/.test(ft) || u < k) return ft;
+  return +age < 35 ? '부모와 동거' : '배우자와 거주';
+}
+// 혼인 상태: 서울 시민 묶음 그대로면 30~64세 미혼이 서울만큼(혼자 사는 사람, 부모와 사는 사람) 많았다. 2025 인구주택총조사(등록센서스)
+//   표 13 시도별 18세 이상 미혼율(%)에서 65세 이상 몫(region-ages.js OLD_SIDO / 18세 이상 몫, 18세 이상 = 100 - 0~14세 x 1.2, 추정)과
+//   그 나이 미혼율 MARRY_OLD 2.6(표 12 70대 2.7, 80세 이상 2.4)을 빼 18~64세 미혼율을 구하고(UNWED_YOUNG), 서울 값과의 비만큼 30~64세 미혼을 남긴다.
+//   나머지는 배우자가 있는 것으로(45세 아래 배우자, 자녀와 / 그 위 배우자와, 추정). 18~29세는 어디나 96 %가 미혼이라 그대로(표 12).
+//   혼인 상태도 바뀐 가족 형태와 맞춘다: 혼자 살다 배우자와 살게 된 시민은 배우자있음, 배우자와 살다 혼자가 된 어르신은 사별(추정)
+export const UNWED_SIDO = { 서울: 37.1, 부산: 29.3, 대구: 28.3, 인천: 29.9, 광주: 31.1, 대전: 32.3, 울산: 26.1, 세종: 27.0, 경기: 29.6, 강원: 25.2, 충북: 27.4, 충남: 26.7, 전북: 25.9, 전남: 22.2, 경북: 24.0, 경남: 24.2, 제주: 26.8 };
+export const MARRY_OLD = 2.6, MARRY_AGE = [30, 64];
+export function unwedYoung(sido) {
+  const r = UNWED_SIDO[sido], f = oldF(sido); if (r == null || f == null) return null;
+  return (r - MARRY_OLD * f) / (1 - f);
+}
+export function regionMarital(n, out, sido, u) {
+  const ms = n.marital_status; if (!ms) return out;
+  if (out.family_type !== n.family_type) {
+    if (/^배우자/.test(out.family_type) && ms !== '배우자있음') out.marital_status = '배우자있음';
+    else if (/^혼자/.test(out.family_type) && /^배우자/.test(n.family_type)) out.marital_status = '사별';
+    return out;
+  }
+  const a = +n.age, y = unwedYoung(sido), y0 = unwedYoung('서울');
+  if (ms !== '미혼' || sido === '서울' || y == null || !(a >= MARRY_AGE[0] && a <= MARRY_AGE[1]) || u < y / y0) return out;
+  out.marital_status = '배우자있음'; out.family_type = a < 45 ? '배우자,자녀와 거주' : '배우자와 거주';
+  return out;
+}
 export function regionHouse(ht, sido, u, v) {
   const S = HOUSE_SIDO.서울, R = HOUSE_SIDO[sido], k = HOUSE_KINDS.indexOf(ht);
   if (!R || sido === '서울' || k < 0 || u < Math.min(1, R[k] / S[k])) return ht;

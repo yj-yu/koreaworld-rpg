@@ -46,8 +46,7 @@ function cuts(x,z,dx,dz,length,boxes) {
   return result.sort((a,b)=>a[0]-b[0]);
 }
 
-export function streetLines(hd,detail,col,out,limit,surface,avoid,bands) {
-  const {start,end,paths}=hd.undivided;
+export function streetLines(hd,{start,end,paths},detail,col,out,limit,surface,avoid,bands,seen) {
   const boxes=avoid.concat((hd.bumps||[]).filter(Boolean));
   for(const {x,z,u,v,w,h} of bands)boxes.push([x,z,u,v,w,h]);
   // At the tip of a new turn pocket the yellow line has priority.
@@ -64,7 +63,9 @@ export function streetLines(hd,detail,col,out,limit,surface,avoid,bands) {
     let points=[],s=0;
     function flush() {
       if(points.length>=2 && points.at(-1).s-points[0].s>.3) {
-        points=simplifyStroke(points);
+        // Fit at most two 3 m road rows at once. Keep the same
+        // height and lateral tolerances through every bend.
+        points=simplifyStroke(points,6);
         strips.push({type,points});
         count+=points.length*2;
       }
@@ -97,9 +98,68 @@ export function streetLines(hd,detail,col,out,limit,surface,avoid,bands) {
   // only the estimated centre and dividers. Keep the actual junction
   // distance for lighting, wear and kerb paint.
   for(let i=3*start+2;i<3*end;i+=3)col[i]|=(128<<8)|(64<<16);
-  const seen=new Set();
   for(const row of hd.lanes||[])if(row?.[4]===503 && sameDivider(row,paths))seen.add(row);
   for(const {type,points} of strips)
     paintStroke(out,detail.length,points,.08,type%10===2?4:3,type<200?yellow:undefined);
-  return seen;
+  return true;
+}
+
+// A fully clipped stripe can contain a long chain of triangles between
+// the two paint edges. Merge successive faces only across their original
+// transverse edges. Both the old and new triangles must fit one plane to
+// a millimetre, so even their interiors differ by at most 2 mm.
+export function compactStripe(out,base,start,first,w) {
+  const {detail,idx,uv,pos}=out,n=detail.length-start;
+  if(n<6 || idx.length-first!==3*(n-2))return;
+  for(let i=start;i<detail.length;i++)
+    if(Math.abs(Math.abs(uv[2*i])-w)>1e-6)return;
+  const faces=[],v=i=>uv[2*i+1];
+  for(let i=first;i<idx.length;i+=3) {
+    let a=idx[i]-base,b=idx[i+1]-base,c=idx[i+2]-base;
+    // a and b lie along one edge and c on the opposite edge.
+    if(uv[2*a]*uv[2*b]<0) {
+      if(uv[2*a]*uv[2*c]>0)[c,b]=[b,c];
+      else [a,c]=[c,a];
+    }
+    if(uv[2*a]*uv[2*c]>0 || v(a)===v(b))return;
+    if(v(b)<v(a))[a,b]=[b,a];
+    faces.push(uv[2*a]<0?[a,c,b,c]:[c,a,c,b]);
+  }
+  faces.sort((a,b)=>(v(a[0])+v(a[1]))-(v(b[0])+v(b[1])));
+  const tris=[];
+  let [l,r]=faces[0],L=l,R=r,lo=-Infinity,hi=Infinity;
+  function flush() {
+    if(l!==L)tris.push(l,L,R);
+    if(r!==R)tris.push(l,R,r);
+    l=L;r=R;lo=-Infinity;hi=Infinity;
+  }
+  for(const [a,b,c,d] of faces) {
+    if(a!==L || b!==R)return;
+    // Intersect the allowed longitudinal gradients, anchored at the
+    // two original edge heights. They determine the cross slope.
+    const left=a!==c,j=left?c:d;
+    let k=left?l:r,s=v(j)-v(k),h=pos[3*j+1]-pos[3*k+1];
+    if(!(s>0 && Number.isFinite(h)))return;
+    if((h-.001)/s>hi || (h+.001)/s<lo) {
+      flush();
+      k=left?l:r;s=v(j)-v(k);h=pos[3*j+1]-pos[3*k+1];
+    }
+    lo=Math.max(lo,(h-.001)/s);
+    hi=Math.min(hi,(h+.001)/s);
+    L=c;R=d;
+  }
+  flush();
+  if(tris.length>=idx.length-first)return;
+  // Keep each retained vertex exactly, including its dash phase.
+  const keep=new Uint32Array(n);
+  for(const i of tris)keep[i-start]=1;
+  let k=start;
+  for(let i=start;i<detail.length;i++)if(keep[i-start]) {
+    keep[i-start]=base+k;
+    for(let j=0;j<3;j++)pos[3*k+j]=pos[3*i+j];
+    uv[2*k]=uv[2*i];uv[2*k+1]=uv[2*i+1];k++;
+  }
+  detail.length=k;pos.length=out.norm.length=out.col.length=3*k;
+  uv.length=2*k;idx.length=first;
+  for(const i of tris)idx.push(keep[i-start]);
 }

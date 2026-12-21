@@ -85,6 +85,8 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-21: Thank you for using Seoul commute shares to keep citizens who walk or drive to work out of bus queues.
 - 2026-12-21: Thank you for using regional bus commuting shares to estimate how many people wait at local bus stops.
 - 2026-12-21: Thank you for matching Seoul stops to the boarding side and checking how far buses stop from junctions.
+- 2026-12-21: Thank you for routing walkers along both crossing directions at the height of the painted kerbs and keeping both entrances to Gwanghwamun Square connected.
+- 2026-12-21: Thank you for using daytime population by province to reflect commuting patterns in weekday pedestrian counts.
 
 - Main areas: `tests`, `research/nationsim`, `design-principle/changes`, `scripts`
 - Biggest pieces of work:
@@ -226,6 +228,8 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-21: 서울의 통근 수단 분포를 반영해 걷거나 운전하는 시민이 버스 정류장에서 기다리던 문제를 고쳐 주셔서 고맙습니다.
 - 2026-12-21: 시도별 버스 통근 비율에 맞춰 지방 정류장에서 기다리는 시민 수를 조정해 주셔서 고맙습니다.
 - 2026-12-21: 서울 버스정류장을 승차문 쪽에 맞추고 정차 지점과 교차로의 거리까지 확인해 주셔서 고맙습니다.
+- 2026-12-21: 횡단보도 두 방향과 실제 연석의 높이를 따라 시민이 걷게 하고, 광화문광장 진입로를 양쪽 모두 지켜 주셔서 고맙습니다.
+- 2026-12-21: 시도별 주간인구를 적용해 평일 낮의 보행자 수에 지역 간 통근 흐름이 반영되도록 해 주셔서 고맙습니다.
 
 - 주로 한 곳: `tests`, `research/nationsim`, `design-principle/changes`, `scripts`
 - 가장 큰 작업:

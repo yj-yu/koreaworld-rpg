@@ -63,14 +63,20 @@ for (const C of CASES) {
     const o = byUuid.get(n.base);
     assert.ok(o && n.uuid === `kr:${krR.sido}:${krR.sigungu}:${o.uuid}` && regCit.find(n.uuid) === n);
     // 이름: 성 + 성별에 맞는 이름
-    assert.ok(SUR.includes(n.displayName[0]) && GIVEN[o.sex === '여자' ? 'f' : 'm'].includes(n.displayName.slice(1)), n.displayName);
+    // 외국인 주민(RC.foreignOf): 국적별 이름(한국계 중국인은 한국식), persona에 국적
+    const F = n.nationality && RC.FN[n.nationality], sxk = o.sex === '여자' ? 'f' : 'm';
+    if (F) assert.ok(F[sxk].some(g => n.displayName.includes(g)) && F.sur.some(x => n.displayName.includes(x) || n.displayName.includes(x.replace(/프$/, '바'))) && n.persona.includes(n.nationality), n.displayName);
+    else assert.ok(SUR.includes(n.displayName[0]) && GIVEN[sxk].includes(n.displayName.slice(1)), n.displayName);
     // 사는 곳: 그 지역 구, 서울 구 아님
     assert.equal(n.districtShort, gu); assert.ok(!SEOUL_GU.has(n.districtShort));
     assert.equal(n.district, `${krR.sido} ${gu}`); assert.equal(n.province, krR.sido);
     // 그대로인 것: 나이, 성별, 학력, 집 형태, 가족, 하루 일정. 직업은 그대로이거나, 일하던 사람이 지역 농업 몫만큼 농부(RC.FARM_OCC, 평일 일과는 농부 출근 시각)
-    for (const k of ['age', 'sex', 'education_level', 'family_type', ...(n.occupation === RC.FARM_OCC ? [] : ['plan'])]) assert.deepEqual(n[k], o[k], k);
+    for (const k of ['age', 'sex', 'education_level', ...(n.occupation === RC.FARM_OCC ? [] : ['plan'])]) assert.deepEqual(n[k], o[k], k);
+    // 가족: 그대로이거나, 혼자 살던 사람이 시도 1인 가구 비율(RC.ALONE_SIDO)만큼 부모 또는 배우자와 사는 것으로
+    assert.ok(n.family_type === o.family_type || /^혼자/.test(o.family_type) && ['부모와 동거', '배우자와 거주'].includes(n.family_type) || +o.age >= 65 && o.family_type === '배우자와 거주' && n.family_type === '혼자 거주' ||
+      o.marital_status === '미혼' && n.marital_status === '배우자있음' && ['배우자,자녀와 거주', '배우자와 거주'].includes(n.family_type), 'family ' + n.family_type); /* 시도 미혼율(regionMarital) */
     assert.ok(RC.HOUSE_KINDS.includes(n.housing_type), 'housing ' + n.housing_type); // 집 형태는 시도 구성으로(regionHouse)
-    assert.ok(n.occupation === o.occupation || n.occupation === RC.FARM_OCC && o.occupation !== '무직', 'occupation ' + n.occupation);
+    assert.ok(n.occupation === o.occupation || (n.occupation === RC.FARM_OCC || n.nationality && RC.FOREIGN_JOBS.some(j => j[0] === n.occupation)) && o.occupation !== '무직', 'occupation ' + n.occupation);
     // 앵커 네 곳: 지역 중심 12 km 안, 이름에 서울 것 없음, 서울 시민 앵커 이름도 아님
     for (const k of ['home', 'work', 'leisure', 'shelter']) {
       const a = n.anchors[k];
@@ -149,7 +155,7 @@ await win.__i18n.enable();
 const tr = s => win.__i18n.tr(s);
 for (const [, , e] of pools) for (const n of e.pool.slice(0, 30)) {
   for (const s of [n.anchors.home.label, n.anchors.work.label, n.anchors.shelter.label, n.persona]) assert.ok(!/[가-힣]/.test(tr(s)), s + ' > ' + tr(s));
-  assert.ok(/^[A-Z][a-z]+ [A-Z][a-z]+$/.test(tr(n.displayName)), n.displayName + ' > ' + tr(n.displayName));
+  assert.ok((n.nationality && RC.FN[n.nationality] ? /^[A-Z][a-z]+ [A-Z][a-z]+/ : /^[A-Z][a-z]+ [A-Z][a-z]+$/).test(tr(n.displayName)), n.displayName + ' > ' + tr(n.displayName)); /* 외국인 이름은 en.json 전체 이름(베트남 이름은 세 낱말일 수 있음) */
 }
 assert.ok(/^Haeundae.* apartment complex$/.test(tr('해운대구 아파트 단지')), tr('해운대구 아파트 단지'));
 // 지방 어디서나 단골,들르는 곳이 될 수 있는 장소 이름(지도 장소 + 터미널): 영어로 읽힘(한글 없음, 'Hosu Park' 같은 반쪽 로마자 없음)

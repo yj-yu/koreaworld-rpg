@@ -148,6 +148,27 @@ export function diagonalPerimeter([a,b],bands,lanes) {
   return arms.map(e=>e.q);
 }
 
+// City points can sit several metres closer to an X than the two B3
+// bands on the same arm. Use the surveyed pair once both faces have
+// reached the same level. A lone or offset band leaves the city fit.
+export function outerPair(bands,before) {
+  const {x,z,u,v,w,lo,hi}=bands[before];
+  const matches=[];
+  for(let i=0;i<before;i++) {
+    const b=bands[i];
+    if(b.ref || b.lo>hi+.45 || b.hi<lo-.45 || b.w<.55*w || b.w>1.6*w ||
+        abs(b.u*u+b.v*v)<.97)continue;
+    const dx=b.x-x,dz=b.z-z,t=dx*u+dz*v,s=dx*v-dz*u;
+    if(t<0 || t>11 || abs(s)>min(.5*w,2.5))continue;
+    for(const [T,S,h] of matches) {
+      const gap=abs(T-t)-h-b.h;
+      if(gap>=-.15 && gap<=.85 && abs(S-s)<1.5)return true;
+    }
+    matches.push([t,s,b.h]);
+  }
+  return false;
+}
+
 // A fallback can cross the middle of an X, or sit several metres
 // inside an oblique approach. Retire it only when an ordinary band
 // across that same arm has actually been drawn on the same level.

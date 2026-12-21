@@ -1158,7 +1158,7 @@ export function create(X) {
     // 끼니때(8시, 12시 반, 18시 반)를 지나는데 3시간 안에 먹은 끼니가 없으면 집이나 근처에서 먹은 것으로 (집밥 장보기 몫, 추정). 15시 반은 오후 간식 (2,000원, 추정)
     //   22차: 요약에 끼니 이름(아침, 점심, 저녁)을 남기고, 잠에서 깨면 3시간 안에 먹은 끼니가 없을 때 아침을 먹는다 (집밥, 같은 지갑 길)
     if (skipping) {
-      const ph = life.ph ?? h, woke = life.wasSlp && !life.sleeping, fed = () => (h - (life.ate ?? -99) + 24) % 24 < 3; life.ph = h; life.wasSlp = life.sleeping;
+      const ph = life.ph ?? h, woke = life.wasSlp && !life.sleeping && !life.wasNap /* 낮잠에서 깬 것은 아침 기상이 아니다: 끼니를 다시 차리지 않는다 */, fed = () => (h - (life.ate ?? -99) + 24) % 24 < 3; life.ph = h; life.wasSlp = life.sleeping; life.wasNap = life.sleeping && b[6] === 'nap';
       const eat = (t, sn) => { if (!sn) life.ate = h; dispatchEvent(new CustomEvent('koop:act', { detail: { fx: sn ? 'eat' : 'offmeal', w: sn ? .6 : 1, slot: 1 } })); const v = Math.min(sn ? 2000 : HOME_MEAL, QW?.state?.won ?? 0); if (v > 0 && QW.addWon?.(-v) !== false && !sn) ffNote({ meal: 1, done: t < 10.5 ? '아침 식사' : t < 16 ? '점심 식사' : '저녁 식사' }); };
       if (woke && !fed()) eat(h < 10.5 ? 8 : h);
       if (!life.sleeping) for (const t of [8, 12.5, 15.5, 18.5]) if ((t - ph + 24) % 24 < (h - ph + 24) % 24 && !fed()) eat(t, t === 15.5);

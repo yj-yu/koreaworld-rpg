@@ -28,6 +28,17 @@ for (const n of emp) {
   if (n.age >= 60) for (const r of p) if (r[2] === 'cafe_break' && r[0] >= 19) lateCafe++;
 }
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+{
+  // 퇴근 뒤 외식: 굽기가 외식으로 고른 끼니(이유 lunch_local)는 집 근처 자리에서 밖에서 먹고, 나머지는 집밥 (모두 집밥으로 바뀌어 평일 저녁 외식이 0%였다)
+  const A = { home: { lat: 37.5, lon: 127 }, work: { lat: 37.55, lon: 127.05 }, shelter: { lat: 37.501, lon: 127.001 } };
+  const base = [[0, 7, 'home_rest', 'home', 1, 1, 'sleep'], [7, 8, 'commute_transit', 'shelter', 1.3, 0, 'commute'], [8, 17, 'work_focus', 'work', 1.2, 1, 'work'], [17, 18, 'commute_transit', 'shelter', 1.3, 0, 'commute']];
+  const day = (why, anchors = A) => varyDay([...base, [18, 20, 'home_rest', 'home', 1, 1, 'home_rest'], [20, 21, 'lunch_local', 'work', 1.05, 0, why], [21, 24, 'home_rest', 'home', 1, 1, 'home_rest']], { uuid: 'eve-meal', age: 40, occupation: '사무 보조원', anchors });
+  const m = p => p.find(r => r[2] === 'lunch_local' && p.indexOf(r) > p.findIndex(q => q[2] === 'work_focus'));
+  const out = m(day('lunch_local')), far = m(day('lunch_local', { ...A, shelter: { lat: 37.53, lon: 127 } })), inn = m(day('work_lunch'));
+  assert.deepEqual([out[3], out[5], out[6]], ['shelter', 0, 'lunch_local'], 'chosen eat-out stays out, near home');
+  assert.deepEqual([far[3], far[6]], ['home', 'lunch_local'], 'no stop within 1.5 km: home area');
+  assert.deepEqual([inn[3], inn[5], inn[6]], ['home', 1, 'meal_home'], 'other meals after work are eaten at home');
+}
 assert.equal(bad, 0, 'plan rows must tile 0 to 24');
 assert.ok(buckets.size >= 25, 'distinct quarter-hour starts ' + buckets.size);
 assert.ok(early / emp.length >= .08, 'early or night ' + early / emp.length);

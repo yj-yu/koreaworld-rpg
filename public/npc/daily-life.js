@@ -52,7 +52,7 @@ export function sleepPeriod(n, row, h) {
   if (row[2] !== 'home_rest') return false;
   const night = n.plan?.[0]?.[2] === 'work_focus', bed = night ? 0 : bedHour(n);
   if (!night && h < 7 && h < bed - 24) return false; // 자정을 넘겨 자는 사람
-  if (row[6] === 'sleep') return true;
+  if (row[6] === 'sleep' || row[6] === 'nap') return true; // nap: 구운 일과의 낮잠 행 (scripts/bake-npc-routines.mjs NAP, 추정)
   // 구운 일과에 아침 잠 행이 있으면 그 행이 끝난 뒤의 집 시간은 깨어 있는 시간이다 (전에는 7시 전이면 모두 잠으로 쳤다).
   return night ? h >= 7 && h < 15 : h >= bed || (h < 7 && wakeHour(n.plan) == null);
 }

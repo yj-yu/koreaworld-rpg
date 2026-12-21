@@ -493,3 +493,18 @@ The white parasol and blue cloth draw on the lower left of the [2015 photograph]
 The two OSM footprints and roof parts supply the broad dimensions. The low front roof, the 10 m gable and the three 13.5 m vent caps follow mapped height estimates. The central roof is reddish and the annexe much lighter in Copernicus Sentinel-2 L2A tile 51SYD on 21 September 2025 and 14 May 2026. The 10 m data do not resolve the windows. Street and interior details come from the linked photographs by Stefan Krasowski (2010, CC BY 2.0) and Laika ac (2012, CC BY-SA 2.0). The models and signage are original.
 
 The sources give different lane counts. We fitted 21 pairs across the available width and used the usual 18.29 m from foul line to head pin. The interior plan, seat and counter layout, screen images, parked shuttle, rear elevation and night lighting are reconstructions. This is a walkable setting. The pins, displays and bus are stationary.
+
+<a id="river-ice"></a>
+### 류경원, 인민야외빙상장, 평양스케이트파크 / Taedong riverside skating venues
+
+[2012년 11월 9일 준공 보도](https://www.yna.co.kr/view/AKR20121109203600014)는 류경원과 인민야외빙상장, 롤러스케이트장을 별도 시설로 소개했다. OpenStreetMap의 [외곽선](https://www.openstreetmap.org/way/1177913421) 안에서 [남쪽 건물](https://www.openstreetmap.org/way/285072202)과 [북쪽 빙상장](https://www.openstreetmap.org/way/285072200) 사이를 [지붕이 덮인 통로](https://www.openstreetmap.org/way/285072201)로 이었다. 남쪽 건물의 지도 이름에도 아이스링크가 들어가지만 사진 속 두 건물의 위치와 위 보도에 따라 남쪽에 류경원 현관을 두었다. Copernicus Sentinel-2 L2A 51SYD의 2025년 9월 21일과 2026년 5월 14일 자연색 자료에서 두 지붕은 대체로 밝고 이음부는 어둡다. 10 m 화소는 개별 창이나 경사대를 구별하기 어렵다.
+
+- Laika ac의 [2012년 가로등](https://commons.wikimedia.org/?curid=31722970)과 [2014년 거리 전경](https://commons.wikimedia.org/?curid=31720962), Jan Engelhardt의 2019년 [옥류교 방향](https://commons.wikimedia.org/?curid=141034215)과 [현관](https://commons.wikimedia.org/?curid=141044413)을 대조했다. 은빛 지붕은 여섯 지점의 높이를 보간했다. 유리벽을 두른 흰 띠와 두 갈래로 벌어지는 기둥, 계단 위의 화분, 두 개씩 달린 둥근 등과 그 위에 기울인 태양전지판을 만들었다.
+- Uri Tours의 [천장 철골과 채광창](https://commons.wikimedia.org/?curid=31633087), [빙판 옆 보호대](https://commons.wikimedia.org/?curid=36440196), [2014년 6월 20일 통일뉴스에 실린 빙판과 북쪽 출입구](https://www.tongilnews.com/news/articleView.html?idxno=107798)를 참고했다. 빙판은 건물 폭과 사진 속 선을 보고 60 m x 30 m로 잡았다.
+- 북쪽 [평양스케이트파크](https://www.openstreetmap.org/way/300112070)와 [서남쪽 건물](https://www.openstreetmap.org/way/1220624293)은 각각 따로 그렸다. Uri Tours의 [야간 조명](https://commons.wikimedia.org/?curid=31632794), [초록색 벽의 물결무늬](https://commons.wikimedia.org/?curid=36440193), [경사대와 난간](https://commons.wikimedia.org/?curid=36440195)을 참고했다.
+
+높이와 색, 간판, 계단과 관람석 배치, 야경, 대여소 용도와 안쪽 소품은 추정이다. 류경원은 외관만 구현했다. 두 운동 시설은 걸어서 둘러볼 수 있다. 플레이어가 신발을 빌리거나 스케이트를 타는 기능은 없다.
+
+The 2012 opening report distinguishes three facilities. The labels on OSM are ambiguous at the south end. The model follows the mapped parts, placing the health complex at the Okryu Bridge end, the ice rink across the covered passage and the roller park farther north. Colour samples from Sentinel-2 L2A tile 51SYD on 21 September 2025 and 14 May 2026 show a light roof with a darker join. The imagery is too coarse for individual windows.
+
+Laika ac (2012 and 2014, CC BY-SA 2.0), Jan Engelhardt (2019, CC BY-SA 4.0), Uri Tours (2013 and 2014, CC BY-SA 2.0) and the linked Tongil News article provided visual references. All geometry and textures are original. Heights, the six roof control points, 60 m by 30 m ice sheet, stairs and gallery, lettering, lighting and the use of the small western building for skate hire are estimates. The health complex has an exterior only. Both sports grounds are open to walkers. There is no player skating or rental interaction.

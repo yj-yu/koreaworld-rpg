@@ -3,7 +3,7 @@
 // Run: node tests/walk-share-sido.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createRegionalCrowd, WALK_SHARE, walkK } from '../public/npc/regional-crowd.js';
+import { createRegionalCrowd, WALK_SHARE, walkK, dayPopK } from '../public/npc/regional-crowd.js';
 
 const atlas = JSON.parse(fs.readFileSync('public/data/korea-atlas.json', 'utf8'));
 assert.ok([...new Set(atlas.regions.map(r => r[0]))].every(n => WALK_SHARE[n] > 0), 'every atlas province has a walking share');
@@ -15,6 +15,6 @@ const mk = sd => createRegionalCrowd({ markets: [], sido: () => (calls++, sd) },
 const plain = createRegionalCrowd({ markets: [] }, toXZ).at(x, z, 14, 13, 3);
 const R = {}; for (const sd of ['부산', '제주', '세종', '경기']) { const C = mk(sd); R[sd] = C.at(x, z, 14, 13, 3).f; C.at(x + 10, z, 14, 13, 3); }
 assert.equal(calls, 4, 'one province lookup per 1 km cell');
-for (const sd in R) assert.ok(Math.abs(R[sd] / plain.f - walkK(sd)) < 1e-9, sd);
+for (const sd in R) assert.ok(Math.abs(R[sd] / plain.f - walkK(sd) * dayPopK(sd, 14, false)) < 1e-9, sd); /* 평일 낮은 주간인구지수도(tests/day-pop.mjs) */
 assert.equal(plain.walk, 1, 'no province: 1');
 console.log(`[PASS] walking share by province at 14:00 Wednesday: Busan ${(R['부산'] / plain.f).toFixed(2)}, Jeju ${(R['제주'] / plain.f).toFixed(2)}, Sejong ${(R['세종'] / plain.f).toFixed(2)}, Gyeonggi ${(R['경기'] / plain.f).toFixed(2)}`);

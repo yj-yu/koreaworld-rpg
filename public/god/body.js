@@ -9,8 +9,8 @@
 import { earns, UNEMPLOYED } from '../lib/kr-occupation.js';
 import { PAY_DOM, isPayDay, daysSincePay, isBenefitDay, daysSinceBenefit } from '../lib/kr-holidays.js';
 import { detectRegion, seasonalUtility, housingShareOf } from '../lib/kr-life-economy.js';
-import { tenureOf } from '../lib/tenure.js';
-import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, EITC, npOn, NP_AVG_MAN, propTax, resTax, childAllow, wageK } from '../lib/kr-paycheck.js';
+import { tenureOf, publicRent } from '../lib/tenure.js';
+import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, EITC, npOn, NP_AVG_MAN, propTax, resTax, childAllow, wageK, oldIncK, dispK } from '../lib/kr-paycheck.js';
 export const STORE = 'seoulworld-rpg.body.v1';
 // 몸에 붙는 저장 키: '*' 는 값 전체, 배열은 그 객체의 필드만 (나머지 필드는 신 것)
 export const SCOPE = {
@@ -203,14 +203,25 @@ export function payOf(n, t = Date.now()) {
   if (earns(n)) {
     return Math.round(payBand(age, femOf(n)) * wageK(detectRegion(placeOf(n)).id) * indPayK(n));
   }
-  if (age < 19) return KID_ALLOW.find(k => age < k[0])[1];
-  if (age < 25) return STUDENT_ALLOW;
-  if (age >= 65) return 120;
+  const fam = () => dispK(detectRegion(placeOf(n)).id); /* 가족이 주는 돈은 시도 가계소득 비(kr-paycheck dispK) */
+  if (age < 19) return Math.round(KID_ALLOW.find(k => age < k[0])[1] * fam() * 10) / 10;
+  if (age < 25) return Math.round(STUDENT_ALLOW * fam());
+  if (age >= 65) return Math.round(120 * oldIncK(detectRegion(placeOf(n)).id)); /* 연금 말고 사적이전, 재산소득 몫만 시도 비(kr-paycheck oldIncK) */
   if (npOn(age, t)) return NP_AVG_MAN;
-  if (!onLivelihood(n, t)) return 60;
+  if (!onLivelihood(n, t)) return Math.round(60 * fam());
   const place = placeOf(n);
   const rid = detectRegion(place).id, rent = tenureOf(n, rid) === '월세' ? housingBenAt(rentTier(rid, place), t) : 0; /* 점유 형태는 lib/tenure.js(시도, 거처 종류) */
   return Math.round((livelihoodAt(t) + rent) / 1e3) / 10;
+}
+// 일하지 않는 65세 이상의 생활비 원천(2025 인구주택총조사 표본, 표 21 60세 이상 행에서 본인 일 24.3 % 뺀 나머지 비중):
+//   공적연금 10.0, 국가, 지방정부 보조 11.5, 자녀, 부모 도움 6.9, 금융자산, 실물자산 4.8 + 기타(개인연금) 1.6, 배우자 일 8.0, 복합수단 32.9.
+//   복합수단은 대개 연금이 끼므로 연금 몫에 넣음(추정). 금액은 payOf 그대로(원천별 금액 자료 없음), 폰 입금 문자 보낸 이만 바뀐다.
+export const OLD_SRC = [['pen', 42.9], ['gov', 11.5], ['kid', 6.9], ['asset', 6.4], ['sp', 8.0]];
+const OLD_SUM = OLD_SRC.reduce((a, b) => a + b[1], 0);
+export function oldSrc(n) {
+  let u = h32('osrc' + (n?.uuid || n?.name || '')) / 2 ** 32 * OLD_SUM;
+  for (const [k, w] of OLD_SRC) { if ((u -= w) < 0) return k; }
+  return 'pen';
 }
 // ===== 지갑: 월급날과 고정 지출 (단순화, 추정) =====
 // 2024 가계동향: 가구 월평균 소비지출 289만원, 평균소비성향 약 69% (2024 4분기 69.0%). 실수령은 lib/kr-paycheck.js netPay
@@ -256,7 +267,7 @@ export function monthOf(n, now = null) {
   const rawC = (hhSpend(fam.length + 1) * reg.costIdx + util.extraWon) * share;
   const C = Math.min(net * (job ? APC : 0.95), rawC);
   const tn = tenureOf(n, reg.id); /* 자가, 전세, 월세, 무상 (시도와 거처 종류로 고정, 추정) */
-  const housingShare = !job && ((+n.age || 35) < 19 || ((+n.age || 35) < 25 && withParents(n))) ? 0 : housingShareOf(reg, tn); /* 용돈 받는 아이, 부모와 사는 학생은 주거비를 내지 않음 */
+  const housingShare = !job && ((+n.age || 35) < 19 || ((+n.age || 35) < 25 && withParents(n))) ? 0 : housingShareOf(reg, tn, publicRent(n, reg.id, tn)); /* 공공임대는 시세보다 싸게(lib/tenure.js PUBLIC_SIDO) */ /* 용돈 받는 아이, 부모와 사는 학생은 주거비를 내지 않음 */
   // 2월이면 이번 달 월급날 연말정산(환급 +, 추가 납부 -, 해마다 다른 운). 일하는 사람만
   const wj = wageJob(n); /* 자영업자 빼고 */
   const ye = wj && month === YEAR_END.m ? yearEnd(gross, (n.uuid || n.name || '') + ':' + kd(now).y) : 0;
@@ -266,7 +277,7 @@ export function monthOf(n, now = null) {
   const ei = eitcOf(gross, sp, job, month);
   // 설날, 추석 앞 월급날이면 회사에 따라 명절 상여(kr-paycheck holBonus, 추정)
   const hb = wj && month ? holBonus(gross, n.uuid || n.name || '', kd(now).y, month, CIVIL.test(n.occupation || '')) : { won: 0, kind: '' }; /* 공무원은 명절휴가비 */
-  return { net, C, save: net - C, sp, region: reg.label, costIdx: reg.costIdx, housingShare, util, gross: pc ? gross : 0, ins: pc?.ins || 0, tax: pc?.tax || 0, ye, hi, hb: hb.won, hbKind: hb.kind, ei, np: !job && npOn(n.age, t), pt: month && share >= .5 ? propTax(tn, reg.rentIdx, n.uuid || n.name || '', month) : 0, rt: month ? resTax(reg.id, month, share >= .5) : 0, rentIdx: reg.rentIdx, regId: reg.id, head: share >= .5, ca: now != null ? caOf(n, fam, reg.id, now) : 0, tenure: tn }; /* 재산세는 가구 살림을 맡은 사람(head)만 */
+  return { net, C, save: net - C, sp, region: reg.label, costIdx: reg.costIdx, housingShare, util, gross: pc ? gross : 0, ins: pc?.ins || 0, tax: pc?.tax || 0, ye, hi, hb: hb.won, hbKind: hb.kind, ei, np: !job && npOn(n.age, t), pt: month && share >= .5 ? propTax(tn, reg.rentIdx, n.uuid || n.name || '', month) : 0, rt: month ? resTax(reg.id, month, share >= .5) : 0, rentIdx: reg.rentIdx, regId: reg.id, head: share >= .5, ca: now != null ? caOf(n, fam, reg.id, now) : 0, tenure: tn, pub: publicRent(n, reg.id, tn) }; /* 재산세는 가구 살림을 맡은 사람(head)만 */
 }
 // 아이(familyOf 'ch') 나이 어림: 부모 나이 - 33(2024 출생아 어머니 평균 33.6세 어림) 앞뒤 3살, 아이는 한 명으로 단순화(추정)
 export function childAgeOf(n, fam = familyOf(n)) {

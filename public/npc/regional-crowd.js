@@ -283,6 +283,15 @@ const spotW = (s, x, z) => { const d = Math.hypot(s.x - x, s.z - z); return d <=
 // 세종 1.34. 시도 평균이라 도시와 시골 차이는 없다(단순화). 시도는 게임의 국토 스트리머(__game.manifest.origin, streamer.korea.detectRegion), 모르면 1
 export const WALK_SHARE = { 서울: 33.99, 부산: 32.44, 대구: 34.60, 인천: 29.90, 광주: 31.33, 대전: 32.69, 울산: 31.71, 세종: 42.22, 경기: 26.81, 강원: 31.38, 충북: 32.08, 충남: 31.89, 전북: 33.88, 전남: 34.70, 경북: 31.96, 경남: 34.49, 제주: 18.16 };
 export const WALK_NAT = 31.41;
+// 주간인구지수(주간인구 / 상주인구 x 100, 2025 인구주택총조사 표본 표 29): 경기, 인천, 세종처럼 밖으로 일하러 나가는 곳은 평일 낮 거리가 덜 차고
+//   충남, 경북, 울산처럼 들어오는 곳은 더 찬다. 평일 DAY_POP_H 시(가장자리 1시간은 반쯤)에만 거리 사람에 곱한다 (시도 평균, 모형 추정)
+export const DAY_POP = { 서울: 111.3, 부산: 99.5, 대구: 96.7, 인천: 93.4, 광주: 97.2, 대전: 99.3, 울산: 102.3, 세종: 92.5, 경기: 93.2, 강원: 100.7, 충북: 102.3, 충남: 103.3, 전북: 100.1, 전남: 102.2, 경북: 103.4, 경남: 99.5, 제주: 100.0 };
+export const DAY_POP_H = [9, 18];
+export const dayPopK = (sido, h, we) => {
+  const v = DAY_POP[sido]; if (!v || we || !Number.isFinite(h)) return 1;
+  const hh = ((h % 24) + 24) % 24, [a, b] = DAY_POP_H, w = hh >= a && hh < b ? 1 : hh >= a - 1 && hh < a ? hh - (a - 1) : hh >= b && hh < b + 1 ? b + 1 - hh : 0;
+  return 1 + (v / 100 - 1) * w;
+};
 export const walkK = sido => (WALK_SHARE[sido] ? Math.min(1.4, Math.max(0.55, WALK_SHARE[sido] / WALK_NAT)) : 1);
 const sidoXZ = (x, z) => { const g = globalThis.__game, O = g?.manifest?.origin; return O ? g.streamer?.korea?.detectRegion?.(O.lat - z / O.kz, O.lon + x / O.kx)?.sido ?? null : null; };
 
@@ -311,7 +320,8 @@ export function createRegionalCrowd(data, toXZ) {
   const hours = data?.hours || [8, 16];
   // 시도 걷기 몫: 1 km 칸마다 한 번 (sido(x, z)는 시험용, 없으면 게임의 국토 스트리머)
   const wkC = new Map(), sidoAt = data?.sido || sidoXZ;
-  const wkAt = (x, z) => { const k = Math.floor(x / 1000) + ',' + Math.floor(z / 1000); let v = wkC.get(k); if (v === undefined) { if (wkC.size > 4096) wkC.clear(); const sd = sidoAt(x, z); v = sd ? walkK(sd) : 1; if (sd) wkC.set(k, v); } return v; };
+  const wkAt = (x, z) => { const k = Math.floor(x / 1000) + ',' + Math.floor(z / 1000); let v = wkC.get(k); if (v === undefined) { if (wkC.size > 4096) { wkC.clear(); sdC.clear(); } const sd = sidoAt(x, z); v = sd ? walkK(sd) : 1; if (sd) { wkC.set(k, v); sdC.set(k, sd); } } return v; };
+  const sdC = new Map(), sdAt = (x, z) => { wkAt(x, z); return sdC.get(Math.floor(x / 1000) + ',' + Math.floor(z / 1000)) ?? null; }; /* 같은 칸의 시도 이름 */
   // f: multiplier on the regional walking crowd; cap(base): people allowed in view; market: the open market in reach, if any
   // wd: weekday (0 Sunday .. 6 Saturday) for the weekend curve, the night lift and the terminal peaks; npc.js passes the real one
   // (nightlife.js weekday()), callers without it get a weekday with no night lift
@@ -332,7 +342,7 @@ export function createRegionalCrowd(data, toXZ) {
     // [BLDG-B] a pedestrian shopping street with its shops open (PED_WALKS), or a Friday or Saturday night out on it (nightlife.js:
     //   the night crowd must not drop below the 19 h street crowd when the shops shut at 22 h; tests/regional-night-crowd.mjs)
     const ps = (hh >= PED_OPEN && hh < PED_CLOSE) || ((wd === 5 || wd === 6) && n.w > 0) ? pw.find(q => Math.hypot(q.x - x, q.z - z) < q.r) || null : null;
-    const f = wkAt(x, z) * p * (m ? byHour(MKT_HOUR, h) * (we ? MKT_WE : 1) : 1) * (t ? TERM_MUL * tp : 1) * (v ? byHour(VISIT_HOUR, h) * (we ? VISIT_WE : 1) : 1) * (tq ? TEMPLE_HOL : 1) * cq;
+    const f = wkAt(x, z) * dayPopK(sdAt(x, z), h, we) * p * (m ? byHour(MKT_HOUR, h) * (we ? MKT_WE : 1) : 1) * (t ? TERM_MUL * tp : 1) * (v ? byHour(VISIT_HOUR, h) * (we ? VISIT_WE : 1) : 1) * (tq ? TEMPLE_HOL : 1) * cq;
     // more people in view where the place lifts the street above its peak (busy downtown weekends, student streets, the Friday and
     // Saturday nights out), up to PLACE_CAP more
     const extra = base => Math.round(base * PLACE_CAP * Math.min(1, Math.max(0, p - 1)));

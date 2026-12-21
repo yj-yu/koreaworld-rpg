@@ -21,14 +21,18 @@ export function decodeDemPatches(buf) {
   const dv = new DataView(buf), out = [];
   if (dv.getUint32(0, true) !== DEMP_MAGIC || dv.getUint16(4, true) !== 1) return [];
   let o = 8;
-  for (let c = dv.getUint16(6, true); c > 0 && o + 13 <= buf.byteLength; c--) {
+  // Reject a torn response as a unit. Caching the first few hills would
+  // prevent a later build from ever requesting the missing ones.
+  for (let c = dv.getUint16(6, true); c > 0; c--) {
+    if (o + 13 > buf.byteLength) return [];
     const x0 = dv.getFloat32(o, true), z0 = dv.getFloat32(o + 4, true), n = dv.getUint16(o + 8, true), cell = dv.getUint16(o + 10, true), nl = dv.getUint8(o + 12);
+    if (!Number.isFinite(x0 + z0) || n < 2 || !cell || o + 13 + nl > buf.byteLength) return [];
     const name = new TextDecoder().decode(new Uint8Array(buf, o + 13, nl)); o += 13 + nl; o += o & 1;
-    if (o + n * n * 2 > buf.byteLength) break;
+    if (o + n * n * 2 > buf.byteLength) return [];
     const h = new Int16Array(n * n); for (let k = 0; k < n * n; k++) h[k] = dv.getInt16(o + k * 2, true); o += n * n * 2;
     out.push({ name, x0, z0, n, cell, h, x1: x0 + (n - 1) * cell, z1: z0 + (n - 1) * cell });
   }
-  return out;
+  return o === buf.byteLength ? out : [];
 }
 // [height m, weight 0..1] at world x, z (weight falls to 0 over PATCH_FEATHER m at the patch edge), or null outside every patch
 export function patchHeight(ps, x, z) {

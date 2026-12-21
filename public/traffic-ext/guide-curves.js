@@ -5,12 +5,12 @@ const {abs,ceil,hypot,max,min}=Math;
 
 // Retain bends and changes of grade within a small fraction of a stripe.
 // Adjacent sections share vertices. Heights follow the road surface.
-export function simplifyStroke(points) {
+export function simplifyStroke(points,span=5) {
   const kept=[points[0]];
   for(let i=1;i<points.length;) {
     const a=kept.at(-1);
     let j=i;
-    extend:while(j+1<points.length && points[j+1].s-a.s<=5) {
+    extend:while(j+1<points.length && points[j+1].s-a.s<=span) {
       const b=points[j+1];
       for(let k=i;k<=j;k++) {
         const p=points[k],f=(p.s-a.s)/(b.s-a.s);

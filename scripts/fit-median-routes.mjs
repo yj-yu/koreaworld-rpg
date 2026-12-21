@@ -2,6 +2,7 @@
 import {paintKey} from '../public/traffic-ext/paint-key.js';
 import {sideEntrances} from './lib/side-entrances.mjs';
 import {sideStreet,lanePaths} from './lib/street-sections.mjs';
+import {sajik} from './lib/sajik-sections.mjs';
 import fs from 'node:fs';
 import {busLaneCoverage,decodeBusLanes,enoughLane} from './lib/seoul-bus-lanes.mjs';
 import {RFLAG_BUSLANE,RFLAG_CURBBUS,RFLAG_ONEWAY} from '../src/chunk-decode.js';
@@ -66,7 +67,7 @@ function road(tx,c,x,X) {
   return found[0];
 }
 
-const source=survey(-475,-607,267,root,'A2,B2,B3');
+const source=survey(-475,-607,420,root,'A2,B2,B3');
 const fitSide=sideStreet(source);
 const {north:N,south:S}=fitSide;
 const a=road(-2,1,-633.2,-518),b=tile(-1,-1).roads[2],c=tile(-1,-1).roads[25];
@@ -94,10 +95,10 @@ const south=fit(S,1),north=fit(N,-1);
 const lower=tile(-1,-1).roads,upper=tile(-1,-2).roads;
 // Accept the original OSM geometry or this exact rebuild. A concurrent
 // edit to a lane, a width or an intermediate point needs a fresh fit.
-function set(r,w,p,source) {
+function set(r,w,p,source,kind=4) {
   const key=paintKey(r.c,r.w,r.flags,r.pts);
-  assert.ok(key===source || key===paintKey(4,w,0,p),'Unexpected side road '+key);
-  assert.equal(r.c,4);
+  assert.ok(key===source || key===paintKey(kind,w,0,p),'Unexpected side road '+key);
+  assert.equal(r.c,kind);
   assert.equal(r.flags,0);
   r.w=w;
   r.pts=p;
@@ -106,19 +107,27 @@ set(lower[1],11.5,[...south,...north],1215553994);
 set(lower[0],10.7,[...north,...fitSide.approach],3377079316);
 set(lower[4],10.6,[-468.2,-325.4,-470.6,-340.5,-473,-359.5,S,-378,...south],1045922098);
 set(upper[6],11.4,[fitSide.x,-559.2,fitSide.X,-566.5],3640040464);
-set(upper[5],10.5,fitSide.street,2999355139);
+// The outer A2 centres and B2 515 edges bound five lanes in the
+// west arm, three in the north, four on both other approaches.
+set(upper[5],10.5,fitSide.street,1730952770);
+set(upper[1],15.3,fitSide.west,24206081,3);
+set(upper[4],10.5,fitSide.top,4043686487);
+set(upper[22],11.9,fitSide.east,2471269238,3);
+// Put the data seam beyond the north stop and both B3 bands. The
+// auxiliary one-way link still lands on the same longitudinal station.
+sajik({root,tile,map,changed,graph,join:fitSide.top.slice(-2)});
 function move(r,pt,end=0,limit=5,old) {
   const i=end?r.pts.length-2:0;
   if(old)assert.ok([old,pt].some(([x,z])=>dm(r.pts[i])===x && dm(r.pts[i+1])===z));
   assert.ok(hypot(r.pts[i]-pt[0],r.pts[i+1]-pt[1])<limit);
   r.pts.set(pt,i);
 }
+assert.equal(upper[21].flags,2);
+move(upper[21],fitSide.top.slice(-6,-4),1,4,[-470,-1001.8]);
 const entrances=sideEntrances(source,upper);
 const entranceFile=new URL('../data/roads/saemunan-entrances.json',import.meta.url);
 const access='[\n  '+entrances.map(a=>JSON.stringify(a)).join(',\n  ')+'\n]\n';
 if(!write)assert.equal(fs.readFileSync(entranceFile,'utf8'),access,'rebuild access crossings');
-for(const [i,end] of [[1,1],[4,0],[22,0]])
-  move(upper[i],fitSide.street.slice(-2),end,5,[-468.4,-836.7]);
 for(const [x,ty]of [[-533.3,5],[-609.9,7],[-417.5,5],[-365.1,7]]) {
   const first=x<-500;
   const roads=tile(first?-2:-1,-1).roads.filter(r=>r.c===ty && dm(r.pts.at(first?0:-2))===x);
@@ -133,13 +142,18 @@ assert.deepEqual(map.mapRoads[73].slice(-2),map.mapRoads[71].slice(2,4));
 // the lines visibly separate. A2 012 is the auxiliary turning lane.
 const turn=source.line('A2239I032012');
 assert.equal(+turn.p.laneno,91);
+const top=ids=>ids.map(list=>list.map(id=>'B2241I028'+String(id).padStart(3,'0')));
 const details=[
   [lower[0],[[154,145,'B2248H006553'],[144],[152,177],[153],[155],[156],[127],[130],[129],
     [146],[128,182]]],
   [upper[5],[[114,179],[111,112],[98],[94],[95],[96,188],[97],[92],[91],
-    [72],[76,217,192],[74],[75],[77],[78],[115,178],[99],[93,189]]]
+    [72],[76,217,192],[74],[75],[77],[78],[115,178],[99],[93,189]]],
+  [upper[1],[[1,195],[2],[6],[3],[7],[4],[9],[10]]],
+  [upper[4],top([[7,83],[28],[10],[11],[1],[80],[2],[3]])],
+  [upper[22],[[17,198],[20,200],[21],[22],[23],[24],[29],[36],[30],[31],[32],[33]]]
 ].map(([r,ids])=>[paintKey(r.c,r.w,r.flags,r.pts),...lanePaths(source,ids)]);
-assert.deepEqual(details.map(a=>a.length-1),[9,15],'merged or missing B2 stripe');
+assert.deepEqual(details.map(a=>a.length-1),[9,15,8,8,12],'merged or missing B2 stripe');
+details[4]=[details[4][0],...fitSide.fitEast(details[4].slice(1))];
 const file=new URL('../data/roads/saemunan-lines.json',import.meta.url);
 const packed='[\n'+details.map(([k,...lines])=>'  ['+k+',\n    '+lines.map(p=>JSON.stringify(p)).join(',\n    ')+']').join(',\n')+'\n]\n';
 if(!write)assert.equal(fs.readFileSync(file,'utf8'),packed,'rebuild asymmetric lane paths');

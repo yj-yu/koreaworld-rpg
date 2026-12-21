@@ -7,6 +7,8 @@
 //   - 집에 있는 시간(famHomeAt)과 출근, 등교 길(famout.js)과 집 안(home.js)이 모두 이 일과 한 가지를 읽는다.
 import { earns } from '../lib/kr-occupation.js';
 import { familyOf, famPerson, spouseOf } from './body.js';
+import { restPlan, weekPlan, dayKey } from '../npc/work-day.js';
+export { restPlan, weekPlan, dayKey }; // 식구의 쉬는 날 일과도 그날 것으로 (home/famout.js가 함께 쓴다)
 
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const KID = { 남자: ['민준', '서준', '도윤', '예준', '시우', '하준', '주원', '지호', '지후', '준우', '건우', '현우', '유준', '우진', '선우'],
@@ -60,12 +62,12 @@ export function famCitizens(n, pool = [], o = {}) {
       .map(c => [Math.abs((+c.age || 40) - P.age), c]).sort((a, b) => a[0] - b[0]).slice(0, 6);
     const t = cand.length ? cand[h32(uuid) % cand.length][1] : null;
     /* 일하지 않는 사람의 'work' 일과(장보기, 점심)는 동네(가까운 역 둘레)에서. 빌린 시민의 회사로 가지 않는다 */
-    const an = t ? { home, work: works ? { ...t.anchors.work } : { ...(n.anchors.shelter || home) }, leisure: { ...(n.anchors.leisure || t.anchors.leisure) }, shelter: { ...(n.anchors.shelter || t.anchors.shelter) }, ...(t.anchors.hike ? { hike: { ...t.anchors.hike } } : {}) } : { ...n.anchors, home };
+    const an = t ? { home, work: works ? { ...t.anchors.work } : { ...(n.anchors.shelter || home) }, leisure: { ...(n.anchors.leisure || t.anchors.leisure) }, shelter: { ...(n.anchors.shelter || t.anchors.shelter) }, ...(t.anchors.hike ? { hike: { ...t.anchors.hike } } : {}), ...(t.anchors.hikeR ? { hikeR: { ...t.anchors.hikeR } } : {}) } : { ...n.anchors, home };
     out.push({ ...base, occupation: works ? (t?.occupation || '회사원') : P.age >= 60 ? '은퇴' : '주부', education_level: t?.education_level, anchors: an,
       plan: t?.plan || n.plan, planW: t?.planW || t?.plan || n.plan, planR: t?.planR || t?.plan || n.plan, tpl: t?.uuid });
   });
   for (const c of out) for (const d of out) if (c !== d) c.rel.push([d.uuid, 'f', 0.85]); /* 가족끼리도 아는 사이: 같은 바깥 일과면 같이 걷는다 (npc.js 동행, templates cw 'f') */
-  for (const c of out) c.plan = o.rest ? c.planR || c.planW : c.planW || c.plan; /* 쉬는 날은 휴일 일과 (npc.js restSync와 같은 규칙) */
+  for (const c of out) c.plan = o.rest ? restPlan(c) : weekPlan(c); /* 쉬는 날은 휴일 일과 (npc.js restSync와 같은 규칙) */
   return out;
 }
 /** 지금 시각에 집에 있는지 (일과 한 가지에서) */

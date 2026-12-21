@@ -516,7 +516,7 @@ globalThis.createImageBitmap=async blob=>{
 };
 let arenaPanels=0,palacePanels=0,hallPanels=0,stationPanels=0,portPanels=0;
 let pendingFilm;
-let courtPanels=0,stadiumPanels=0,hamPanels=0,bowlingPanels=0;
+let courtPanels=0,stadiumPanels=0,hamPanels=0,bowlingPanels=0,iceSigns=0;
 const local = await loadNorth({ toXZ:xy, scene, land,
   loadScenery:()=>import('../../public/app-ext/pyongyang.js'),
   loadTransit:()=>import('../../public/app-ext/north-transit.js'),
@@ -539,6 +539,7 @@ const local = await loadNorth({ toXZ:xy, scene, land,
       if(name==='north-regional.js' && cell===15 && art && painted)arenaPanels++;
       if(name==='north-sights.js' && cell===15 && art && painted)palacePanels++;
       if(name==='north-sosan-stadium.js' && cell===8 && painted)stadiumPanels++;
+      if(name==='north-river-ice.js' && cell>=9 && cell<=11 && painted)iceSigns++;
       if(name==='north-gold-lane.js' && cell===11 && painted)bowlingPanels++;
       if(name==='north-hamhung-quarter.js' && cell===8 && painted)hamPanels++;
       if(name==='north-chongchun-courts.js' && cell===15 && painted)courtPanels++;
@@ -1628,6 +1629,40 @@ for(const p of heritage) {
     for(const [a,b,h] of [[23.39,43.87,.51],[3.04,4.6,1.32],[-16.36,22.7,1.32]]){
       const [u,v]=world(p,a,b);
       assert.ok(nearby.push({x:u,z:v},.35,p.y+h),'Missing shuttle, console or service desk');
+    }
+  }
+  if(p.pack==='river-ice'){
+    assert.equal(p.finish,'riverIce');
+    assert.ok(iceSigns>=6,'The three entry signs and their night masks');
+    assert.ok(details.has(p.key)&&p.estimated&&p.walks.length>=20);
+    const [far,near]=counts.get(p.key);
+    assert.ok(far<4500&&near<124000,'Riverside skating complex '+p.key+' '+far+' '+near);
+    const roofChecks={
+      ryugyongHealth:[[-28.58,1,23.6],[31.42,-15,15.96],[59.63,8,19.29]],
+      outdoorRink:[[-54.19,8,19.29],[-52,7,19.34],[-3,-5,15.38],[43,0,21.47]],
+      skatePark:[[-63,-36,7.42],[-72,-33.3,6.34]]
+    };
+    for(const [a,b,h] of roofChecks[p.key]){
+      const [u,v]=world(p,a,b);
+      assert.ok(Math.abs(nearby.roofAt(u,v,Infinity)-p.y-h)<.16,'Roof at '+[p.key,a,b,h]);
+    }
+    if(p.key==='ryugyongHealth'){
+      for(const a of [-2,0,2])
+        await crossSite(p,nearby,[[-67,a,0],[-50.03,a,.51],[-45,a,.51]]);
+      await crossSite(p,nearby,[[54.42,34,0],[54.42,24,.51],[54.42,-24,.51],[54.42,-33,0]]);
+    }else if(p.key==='outdoorRink'){
+      // The covered gap crosses the boundary of two separate search sites.
+      await crossSite(p,nearby,[[-62,0,.51],[-58,0,.51],[-53,0,.51],[-39,0,.51]]);
+      for(const v of [-1.12,0,1.12])
+        await crossSite(p,nearby,[[52,v,0],[42,v,.51],[32,v,.51],[25.91,v,.51],[2,v,.59],[-34,v,.59],[-38,v,.51],[-51,v,.51]]);
+      await crossSite(p,nearby,[[-5,-18,.51],[-5,0,.59],[-5,18,.51]]);
+      for(const s of [-1,1]){
+        await crossSite(p,nearby,[[-23,18.22*s,.51],[-38.52,18.22*s,4.326],[-39.46,18.22*s,4.326],[-39.46,0,4.326]]);
+      }
+    }else{
+      await crossSite(p,nearby,[[-59.7,36,0],[-59.7,0,.14],[-59.7,-29.67,.14]]);
+      for(const a of [-1.89,5.62,11.05])
+        await crossSite(p,nearby,[[40.02,a,.14],[57.74,a,2.7]]);
     }
   }
   if(p.pack==='sports-village'){

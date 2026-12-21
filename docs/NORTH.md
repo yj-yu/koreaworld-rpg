@@ -162,6 +162,12 @@ Search for `Pyongyang TV Tower` in Pyongyang to look up towards Moran Hill from 
 
 Search for `Hamhung Corner Flats`. Walk up to the shop below the curved balconies and look across the junction for `Hamhung Mint Gallery Flats` and `Hamhung Photo Studio and Street Flats`. The storefronts and parked bicycles are scenery. See the [location and source notes](NORTH_PHOTOS.md#hamhung-quarter) for the limits of the reconstruction.
 
+### 류경원과 인민야외빙상장, 평양스케이트파크 / Ryugyong Health Complex and the skating venues
+
+평양에서 `류경원`을 검색하면 옥류교를 향한 둥근 현관 앞에 도착한다. 가로등을 따라 북쪽으로 가서 물결 지붕 밑 통로를 지나면 오른쪽이 `인민야외빙상장` 입구다. 빙판 옆 계단으로 관람석까지 올라갈 수 있다. 빙상장 북문 밖에는 `평양스케이트파크`가 있다. 초록색 벽의 물결무늬를 따라 계단이나 경사대로 올라가 보자. [사진과 추정 범위](NORTH_PHOTOS.md#river-ice)
+
+Search for `Ryugyong Health Complex` and follow the globe lamps north. Turn into the covered passage. The `People's Outdoor Ice Rink` is on the right. Climb the stairs beside the ice to the viewing gallery. Beyond the north entrance, look for `Pyongyang Skate Park`. Follow the yellow wave and walk up the steps or the curved bank. [Sources and estimates](NORTH_PHOTOS.md#river-ice)
+
 ### 평양보링관 / Pyongyang Gold Lane
 
 평양에서 `평양보링관`을 검색한다. 지붕 위 흰 볼링핀 왼쪽으로 유리 지붕 세 개가 보인다. 은빛 차양 밑 계단을 올라 중앙의 열린 문으로 들어가면 왼쪽에 신발 대여대가 있다. 중앙 통로는 천장 점수판과 레인 앞까지 이어진다. 정문 밖 초록색 버스를 지나면 아치형 창과 둥근 차양을 단 별관이다. [사진과 추정 범위](NORTH_PHOTOS.md#gold-lane)

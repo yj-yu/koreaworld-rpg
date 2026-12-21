@@ -246,6 +246,16 @@
           "date": "2026-12-21",
           "ko": "서울 버스정류장을 승차문 쪽에 맞추고 정차 지점과 교차로의 거리까지 확인해 주셔서 고맙습니다.",
           "en": "Thank you for matching Seoul stops to the boarding side and checking how far buses stop from junctions."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "횡단보도 두 방향과 실제 연석의 높이를 따라 시민이 걷게 하고, 광화문광장 진입로를 양쪽 모두 지켜 주셔서 고맙습니다.",
+          "en": "Thank you for routing walkers along both crossing directions at the height of the painted kerbs and keeping both entrances to Gwanghwamun Square connected."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "시도별 주간인구를 적용해 평일 낮의 보행자 수에 지역 간 통근 흐름이 반영되도록 해 주셔서 고맙습니다.",
+          "en": "Thank you for using daytime population by province to reflect commuting patterns in weekday pedestrian counts."
         }
       ]
     },

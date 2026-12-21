@@ -3001,5 +3001,23 @@
     "lat": 39.02568306, "lon": 125.76844366, "h": 13.5, "y": 14.47, "angle": 103.02, "city": "평양시", "pack": "gold-lane",
     "finish": "goldLane", "near": 177, "view": [39.0258809,125.76789201,125.229,-0.155], "horizon": 1700,
     "clear": [[20,0,115,73],[21,45,118,25,14.47,14],[0,59,31,10]], "exclude": ["w31962836"]
+  },
+  {
+    "key": "ryugyongHealth", "id": "w285072202", "name": "류경원", "en": "Ryugyong Health Complex",
+    "lat": 39.02561268, "lon": 125.766425, "h": 23.6, "y": 14.0, "angle": -76.8, "city": "평양시", "pack": "river-ice",
+    "finish": "riverIce", "near": 212, "view": [39.02498263,125.76651518,337.38,-0.181], "horizon": 1900,
+    "clear": [[-4,0,143,73,14.0,20]], "exclude": ["w1177913421"]
+  },
+  {
+    "key": "outdoorRink", "id": "w285072200", "name": "인민야외빙상장", "en": "People's Outdoor Ice Rink",
+    "lat": 39.0266163, "lon": 125.7667236, "h": 21.5, "y": 14.0, "angle": -76.8, "city": "평양시", "pack": "river-ice",
+    "finish": "riverIce", "near": 212, "view": [39.02609871,125.76691516,302.343,-0.096], "horizon": 1900,
+    "clear": [[0,0,126,72,14.0,17]]
+  },
+  {
+    "key": "skatePark", "id": "w300112070", "name": "평양스케이트파크", "en": "Pyongyang Skate Park",
+    "lat": 39.02814994, "lon": 125.76717375, "h": 12.8, "y": 14.0, "angle": -76.8, "city": "평양시", "pack": "river-ice",
+    "finish": "riverIce", "near": 212, "view": [39.02743861,125.76740631,314.62,-0.195], "horizon": 1900,
+    "clear": [[0,0,177,71,14.0,19],[-60,-36,47,13,14.0,14]], "exclude": ["w1220624293"]
   }
 ]

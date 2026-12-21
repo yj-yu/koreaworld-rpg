@@ -40,3 +40,16 @@ export function tenureOf(n, regId) {
   for (let i = 0; i < p.length; i++) { c += p[i]; if (u < c) return TENURE_KINDS[i]; }
   return TENURE_KINDS[0];
 }
+
+// 공공임대: 전세, 월세 가구 가운데 공공(LH, 지방 공사 등)이 빌려준 몫(%). 2025 인구주택총조사 표본 표 45 시도별 임대주체.
+//   광주 19.8, 전북 19.4, 강원 18.8 높고 울산 9.7, 부산 9.8, 서울 10.3 낮음. 전국 13.3
+export const PUBLIC_NAT = 13.3;
+export const PUBLIC_SIDO = { seoul: 10.3, busan: 9.8, daegu: 13.5, incheon: 12.1, gwangju: 19.8, daejeon: 12.7, ulsan: 9.7, sejong: 17.0, gyeonggi: 15.5,
+  gangwon: 18.8, chungbuk: 17.0, chungnam: 14.6, jeonbuk: 19.4, jeonnam: 14.0, gyeongbuk: 11.0, gyeongnam: 13.2, jeju: 12.6 };
+/** 전세, 월세 시민이 공공임대에 사는지 (시민마다 고정, 시도 몫, 추정) */
+export function publicRent(n, regId, tn = tenureOf(n, regId)) {
+  if (tn !== '전세' && tn !== '월세') return false;
+  const p = PUBLIC_SIDO[regId === 'gangnam' ? 'seoul' : regId] ?? PUBLIC_NAT;
+  let h = fnv((n?.uuid || n?.name || '') + '#pub'); h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); h = (h ^ (h >>> 16)) >>> 0; /* 점유 형태 해시와 섞이지 않게 */
+  return (h % 10007) / 10007 < p / 100;
+}

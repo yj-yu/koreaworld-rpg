@@ -369,6 +369,12 @@ To replace the runtime packs, use `--write` in place of both `--check` flags in 
 
 구세군회관 앞의 남북 길은 2024년 A2 양쪽 바깥 차로와 B2 530 정지선을 따라 접속합니다. 도로 폭과 조사 범위 밖의 연결 곡선은 추정값입니다. 북쪽 B3 533과 남쪽 서울시 등록점 51281의 횡단보도가 모두 노면에 놓인 경우에만 교차로 안의 추정 표시를 제거합니다. Esri Wayback 항공사진은 도로와 횡단보도 배치의 시각 검토에만 사용했습니다.
 
+같은 명령으로 서울경찰청 앞 네 방향과 경복궁역 사직로도 검사합니다. 방향별로 B2 501 중앙선과 503, 506 차로 경계를 묶어 한 방향의 자료가 달라져도 나머지는 유지합니다. 도로를 양쪽으로 나눌 때는 중앙선이 벌어지는 구간과 502 유턴 허용 구간을 구분합니다. 차도 폭과 접속 곡선은 추정입니다.
+
+경복궁역 서쪽 횡단보도는 두 띠를 한 구역에서 처리합니다. 좁은 우회전 차로에서는 B3의 짧은 변이 차도를 가로지르므로 A2 진행 방향에 두 중심을 투영합니다. 사직로 서쪽 골목의 횡단 위치는 SXWK 점과 골목 폭으로 추정합니다. 폭 6m 미만의 도로를 제외하는 SXWK 변환 과정에서 점이 대로에 붙을 수 있습니다. 골목에 표시가 그려진 뒤에만 대로의 중복 표시를 지웁니다.
+
+중구청 앞은 `node scripts/fit-crossing-arms.mjs --check`로 검사합니다. 동서 중앙선 끝, 북쪽 정지선과 남쪽 네 차로의 바깥 두 중심으로 차도 접점을 추정합니다. B3의 대각선 두 방향과 바깥 네 쌍이 모두 그려지면 같은 곳에 서울시 위치점으로 추정한 횡단보도를 덧붙이지 않습니다.
+
 회전 차로가 열리는 비대칭 구간에서는 도로 폭의 중간과 B2 501을 따로 계산합니다. 양쪽에서 같은 선을 기록했으면 하나만 남기고, 합류점에서 갈라지는 두 줄은 보존합니다. B2 503과 506의 방향과 높이를 인접한 A2와 대조합니다. 정지선, 횡단보도, 과속방지턱에서 선을 자르되 점선의 간격은 이어집니다. 선 폭 16cm와 점선의 칠한 길이 3m, 빈 길이 5m는 추정값입니다. 도로와 조사 자료를 확인한 후 `scripts/fit-median-routes.mjs`의 `--write`로 `data/roads/saemunan-lines.json`을 만들고 `node scripts/build-station-paint.mjs --write`로 반영합니다. 구간 전체를 같은 도로 면에 놓을 수 없으면 기본 차선을 유지합니다.
 
 같은 명령이 `data/roads/saemunan-entrances.json`에 여섯 진입부의 횡단보도 위치도 기록합니다. B3 5321과 533의 중심, 방향과 폭을 차도에 맞춥니다. 동쪽 한 쌍은 폭이 서로 달라 양쪽 544 경사로의 위치도 확인합니다. 누락된 짧은 입구는 A2 015와 081이 같은 노드에서 끝나고 082가 반대쪽에서 출발하는 범위까지 복원했습니다. 차도 폭과 굽은 구간의 연결, 끝부분 여유 30cm는 추정값입니다. 해당 도로의 경로와 폭이 맞으면 정밀도로 파일이 늦게 도착해도 입구를 보도로 막지 않습니다.
@@ -402,6 +408,12 @@ At the Jongmyo entrance, compare the Seoul register with B3. Both diagonals and 
 Check the Saemunan-ro bend between Seoul Museum of History and the Salvation Army with `node scripts/fit-median-routes.mjs --check`. The script reads `data-hdmap` revision `657649b55caa501460f009686f20dc0753d8617b` through the local survey reader. Use `--root=../data-hdmap/survey-3d` for an unpacked copy. Take normals to the paired B2 501s. Validate the direction, nodes and relative heights of each A2 bus lane and its three adjacent through lanes. The outermost lane allows a wider section at the boarding island. In the unmarked junction only the road shape follows the connecting A2 links. Keep road, graph, alley and pedestrian endpoints together.
 
 At Salvation Army Hall, the north and south arms follow the outer A2 lanes and B2 530 stop markings surveyed in 2024. Widths and transitions beyond the survey are estimates. Keep the inner junction pads until both the northern B3 533 crossing and the southern city crossing 51281 land on the pavement. Esri Wayback imagery served only as a visual check of the layout.
+
+The same command checks all four approaches at Seoul Police Headquarters and Sajik-ro at Gyeongbokgung Station. Group B2 501 centre lines and 503 and 506 lane boundaries by approach so one stale group leaves the others intact. Distinguish a diverging pair of centre lines from a 502 U-turn opening. Pavement widths and transitions are estimates.
+
+One tile owns both bands west of Gyeongbokgung Station. On the narrow slip lane, the short B3 side spans the road. Project the two centres onto the A2 direction. Farther west the crossing on the side street is an estimate based on an SXWK point and the side street width. SXWK skips streets narrower than 6 m, so a point can snap to the avenue. Remove the misplaced marks only once the side crossing has been painted.
+
+Check Jung-gu Office with `node scripts/fit-crossing-arms.mjs --check`. Estimate the road junction from the east and west yellow endpoints, the northern stop line and the outer two of four departing lanes. Keep both B3 diagonals and four outer pairs. Skip a city estimate when a pair already occupies that approach.
 
 On the asymmetric approach, keep the pavement midpoint independent of the B2 501 while the turn pocket opens. Collapse duplicate observations of the same stripe. Retain both traces that diverge at the tip. Check B2 503 and 506 against the adjacent A2 directions and elevations. Clip around stops, crossings and humps while keeping dash phase. The 16 cm stroke and 3 m painted, 5 m unpainted pattern are estimates. After inspecting the road and survey, use `--write` on `scripts/fit-median-routes.mjs` to generate `data/roads/saemunan-lines.json`, then run `node scripts/build-station-paint.mjs --write`. If the complete set cannot fit on the matched road surface, retain the default paint.
 

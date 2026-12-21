@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { applyHdPaint } from '../public/traffic-ext/hd-paint.js';
+import { compactStripe } from '../public/traffic-ext/street-lines.js';
 import { crossingKey, diagonalPads, diagonalPerimeter, raisedStrips, overlap } from '../public/traffic-ext/crossing-paint.js';
 import { cornerPlanes } from '../scripts/lib/crossing-outlines.mjs';
 import { diagonalArms } from '../scripts/lib/diagonal-arms.mjs';
@@ -60,6 +61,46 @@ function mesh(...strips) {
     detail:Float32Array.from(detail),idx:Uint32Array.from(idx),norm:new Float32Array(pos.length)};
 }
 const zebra=[0,0,0,1,7,1.2];
+// A long divider may spend most of the near-tile budget on internal
+// triangulation. Keep the crest, the transverse slope and the UV phase
+// even if the input triangles arrive in the opposite longitudinal order.
+{
+  const base=173,start=3,w=.08;
+  const m={pos:Array(9).fill(0),norm:Array(9).fill(1),col:Array(9).fill(0),
+    detail:[3,3,3],uv:Array(6).fill(0),idx:[base,base+1,base+2]};
+  for(let z=-6;z<=6;z++) {
+    for(const x of [-w,w]) {
+      m.pos.push(x,2-.032*Math.abs(z)+.025*x,z);
+      m.norm.push(0,1,0);
+      m.col.push(.6,.6,.62);
+      m.detail.push(4);
+      m.uv.push(x,z+11.5);
+    }
+    const i=base+m.detail.length-4;
+    if(z>-6)m.idx.splice(3,0,i,i+2,i+3,i,i+3,i+1);
+  }
+  for(const change of [q=>q.idx.splice(9,3),q=>q.uv[14]=0,q=>q.idx[4]=q.idx[10]]) {
+    const invalid=structuredClone(m);
+    change(invalid);
+    const prior=structuredClone(invalid);
+    compactStripe(invalid,base,start,3,w);
+    assert.deepEqual(invalid,prior,'partial stripe, clipped edge or disconnected face');
+  }
+  compactStripe(m,base,start,3,w);
+  assert.deepEqual(m.idx.slice(0,3),[base,base+1,base+2]);
+  assert.deepEqual(m.detail,[3,3,3,4,4,4,4,4,4]);
+  assert.equal(m.idx.length,15);
+  for(let j=3;j<m.idx.length;j+=3) {
+    const [a,b,c]=m.idx.slice(j,j+3).map(i=>(i-base)*3),p=m.pos;
+    assert.ok((p[b+2]-p[a+2])*(p[c]-p[a])>(p[b]-p[a])*(p[c+2]-p[a+2]),'upward face');
+  }
+  m.idx=m.idx.map(i=>i-base);
+  for(const x of [-.075,0,.075])for(let z=-6;z<=6;z+=.125) {
+    const hit=sample(m,x,z,d=>d===4);
+    assert.ok(hit && Math.abs(hit.v-z-11.5)<1e-6 && Math.abs(hit.u-x)<1e-6);
+    assert.ok(Math.abs(hit.y-(2-.032*Math.abs(z)+.025*x))<.002);
+  }
+}
 // Project the complete undivided street or keep its original painted
 // surface. Sampling either a deck or a second ribbon is not a valid fit.
 {
@@ -535,11 +576,11 @@ await self.onmessage({data:{type:'init',grid:manifest.grid,tables:WORKER_TABLES,
   overview:decodeTerrainOverview(ab(manifest.terrain.overview)),hanBridges:getWorkerBridges(),
   roofPalette:ROOF_PALETTE,structs:ab('data/road-structures.bin'),sm:url('structs/road-structs.js').href}});
 assert.equal(msg.type,'ready');
-async function near(tx,tz,override,buffer) {
+async function near(tx,tz,override,buffer,xw) {
   const chunk=(i,j)=>ab('chunks/'+manifest.chunks[i+','+j].file);
   const nbBufs=[],hd=override??await hdChunk({tx,tz});
   for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++) if (i||j) nbBufs.push(chunk(tx+i,tz+j));
-  self.onmessage({data:{type:'build',lod:'near',buffer:buffer??chunk(tx,tz),nbBufs,hd,
+  self.onmessage({data:{type:'build',lod:'near',buffer:buffer??chunk(tx,tz),nbBufs,hd,xw,
     demBuf:ab('chunks/height_'+(tx>>1)+'_'+(tz>>1)+'.bin')}});
   assert.equal(msg.type,'built',msg.message);
   return msg.road;
@@ -555,6 +596,56 @@ async function near(tx,tz,override,buffer) {
   }
   const garak=await near(25,15);
   assert.equal(routes(garak,12588.1,7590.9,22).length,10);
+  // Two B3 diagonals and four B3 pairs. A second, slightly shifted
+  // pair from the city register must not survive on the eastern arm.
+  const block=await near(3,0),office=routes(block,1794,238,25);
+  assert.equal(office.length,10);
+  assert.equal(office.filter(q=>q.x>1810).length,2);
+  assert.equal(office.filter(q=>q.w>10).length,2);
+  const alley=m=>routes(m,1845,234,15);
+  const eastWalk=alley(block);
+  assert.equal(eastWalk.length,1);
+  const [shortWalk]=eastWalk;
+  assert.ok(Math.hypot(shortWalk.x-1843.75,shortWalk.z-225.08)<.1);
+  assert.ok(Math.abs(shortWalk.ux)>.98 && Math.abs(shortWalk.w-1.7)<.01);
+  assert.equal(routes(block,1871,232,8).length,2,'next B3 pair preserved');
+  const rawEast=await hdChunk({tx:3,tz:0});
+  const older=alley(await near(3,0,{...rawEast,stops:rawEast.stops.slice(1)}));
+  assert.ok(older.some(p=>Math.hypot(p.x-1837.2,p.z-234.7)<.1 && Math.abs(p.uz)>.99),
+    'unverified approach keeps its estimated crossing');
+  const point=Float32Array.from([1839,234.6,-.997,.08,5.4,2]);
+  assert.equal(alley(await near(3,0,null,null,point)).length,2,'an unpaired city point survives');
+  // Gyeongbokgung Station. There is one crossing at each of these
+  // locations even where the road changes tile inside a long stripe.
+  const palace=await near(-1,-3),south=await near(-1,-2);
+  const sxwk=Float32Array.from([-668.4,-1068.774,-1,-.014,6.2,1]);
+  const sajik=await near(-2,-3,null,null,sxwk);
+  const seams=[palace,south,sajik].flatMap(m=>routes(m,-470,-1046,95));
+  for(const [x,z,w] of [[-494.5,-1047.2,14],[-490.3,-1047.2,14.1],
+    [-386.2,-1032.4,13.9],[-390.5,-1031.8,14.5],
+    [-468.3,-1014.7,4.6],[-467.8,-1017.4,4.5]]) {
+    const hits=seams.filter(p=>Math.hypot(p.x-x,p.z-z)<.15);
+    assert.equal(hits.length,1,'single owner '+[x,z]);
+    assert.ok(Math.abs(hits[0].w-w)<.025);
+  }
+  assert.equal(seams.filter(p=>Math.hypot(p.x+471,p.z+1045)<17).length,0,'open junction');
+  const slip=routes(palace,-496,-1075,4);
+  assert.equal(slip.length,2);
+  for(const p of slip) {
+    assert.ok(Math.abs(p.ux*.686-p.uz*.727)<.015 && Math.abs(p.w-2.52)<.01);
+    assert.ok(Math.abs(p.depth-1.96)<.01);
+  }
+  const mouth=m=>routes(m,-674,-1069,15);
+  const short=mouth(sajik);
+  assert.equal(short.length,1);
+  assert.ok(Math.abs(short[0].w-2.6)<.01 && Math.abs(short[0].ux)>.98);
+  // Unrelated SXWK points remain and removing the station fit
+  // restores the original worker marks.
+  const moved=sxwk.slice();
+  moved[0]+=3;
+  assert.equal(mouth(await near(-2,-3,null,null,moved)).length,2);
+  const raw=await hdChunk({tx:-2,tz:-3});
+  assert.equal(mouth(await near(-2,-3,{...raw,stops:raw.stops.slice(1)},null,sxwk)).length,3);
   // A 76 percent taper at Dong Seoul Hotel and two different sheet
   // dates at Sinmyeong Elementary School. Both used to paint two
   // grids on the same patch of asphalt. Keep the full walking axes.
@@ -628,17 +719,19 @@ async function near(tx,tz,override,buffer) {
 }
 // Yellow and white stripes must both survive on the two asymmetric
 // approaches. Check the real B2 coordinates in the rendered triangles.
-for(const tz of [-3,-2,-1]) {
-  const road=await near(2,tz);
-  for(const [type,...xy] of STATIONS['2,'+tz].undivided.slice(2)) {
+function assertPainted(road,rows,name) {
+  for(const [type,...xy] of rows.slice(2)) {
     let hits=0;
     for(let i=2;i<xy.length;i+=2) {
       const x=(xy[i]+xy[i-2])*.5,z=(xy[i+1]+xy[i-1])*.5;
       const m=sample(road,x,z,d=>d===(type%10===2?4:3));
       if(m && Math.abs(m.ink-(type<200 ? .03 : .62))<.01)hits++;
     }
-    assert.ok(hits>0,'Missing B2 type '+type+' on Donhwamun-ro tile '+tz);
+    assert.ok(hits>0,'Missing B2 type '+type+' on '+name);
   }
+}
+for(const tz of [-3,-2,-1]) {
+  assertPainted(await near(2,tz),STATIONS['2,'+tz].undivided,'Donhwamun-ro tile '+tz);
 }
 // Amsa and Anam used to have a lone diagonal and Jongno Christian
 // Hall had neither. Test the actual packed bindings on sloping roads.
@@ -873,6 +966,24 @@ console.log('[PASS] Sadang opposing approaches share the same zebra phase');
   // The turning lane starts on a single yellow that forks into
   // a pair. Its white divider must leave room at the tip of the fork.
   const solid=(m,x,z)=>sample(m,x,z,d=>d===3)?.ink;
+  // Four approaches have separate lane groups. Invalidating one
+  // survey must restore that road only, leaving the others painted.
+  const entry=STATIONS['-1,-2'],arms=[entry.undivided,...entry.branches];
+  assert.equal(arms.length,4);
+  for(const row of arms)assertPainted(north,row,'Seoul police headquarters');
+  const cur=await hdChunk({tx:-1,tz:-2});
+  const staleEast=await near(-1,-2,{...cur,lanes:cur.lanes.filter(([x,z])=>Math.hypot(x+368,z+842)>=25)});
+  assert.ok(Math.abs(solid(north,-426.37,-842.715)-.03)<.001);
+  assert.equal(solid(staleEast,-426.37,-842.715),undefined);
+  assert.ok(sample(staleEast,-426.37,-842.715).clearance<0);
+  for(const [x,z] of [[-466.54,-602.945],[-496.145,-850.095],[-465.515,-904.475]])
+    assert.ok(Math.abs(solid(staleEast,x,z)-.03)<.001,'retain adjacent arm '+[x,z]);
+  // The footway tapers past two building corners. Both changes of
+  // width must have a continuous walking surface.
+  for(let x=-380;x<=-328;x+=.5) {
+    const z=x<-379?-839.6:x<-340?-839.6-(x+379)/39:-840.6-(x+340)*1.7/29;
+    assert.ok(sample(north,x,z-6.6,d=>d===1),'pavement at '+x);
+  }
   for(const [m,x,z] of [[south,-473.55,-480.5],[south,-472.89,-445],
       [south,-472.58,-445],[south,-470.35,-525],[north,-466.54,-594],
       [north,-465.79,-788],[north,-465.41,-788]]) {

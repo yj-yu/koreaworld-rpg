@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 674" width="1200" height="674" role="img" aria-labelledby="title desc">
+<title id="title">Regional roof coverage / 지방 건물 지붕 면적 비교</title>
+<desc id="desc">Same top-down view of the near worker mesh for building 3 of tile -22,518. The heavy line follows the original collision contour. Transparent red triangles overlap or bridge open ground on the left. The new triangles stay inside the footprint on the right.</desc>
+<rect width="1200" height="674" fill="#f5f8f9"/>
+<g font-family="Segoe UI, Malgun Gothic, Arial, sans-serif">
+<text x="42" y="47" fill="#142F45" font-size="27" font-weight="700" >지붕과 건물 윤곽</text><text x="267" y="47" fill="#426076" font-size="23" font-weight="500" >Roof and footprint</text><text x="1156" y="46" fill="#426076" font-size="17" font-weight="600" text-anchor="end">SKRB   /   −22, 518   /   Building 3</text>
+<g transform="translate(17 5)">
+<rect x="10" y="65" width="562" height="498" rx="10" fill="#ffffff" stroke="#d5dfe5"/>
+<text x="32" y="108" fill="#142F45" font-size="21" font-weight="650" >수정 전   Before</text><text x="549" y="109" fill="#AE3926" font-size="25" font-weight="700" text-anchor="end">39,360.8 m²</text>
+<polygon points="165.24 528.54 145.33 480.81 330.35 398.09 141.70 471.79 119.81 420.09 138.07 402.49 151.82 396.44 298.56 323.18 232.67 167.86 306.04 197.11 408.45 151.46 415.93 249.91 456.19 343.96 344.10 247.49 337.39 249.59" fill="#e0e9ec" fill-rule="evenodd"/>
+<g fill="#E76241" stroke="#AE3926" fill-opacity=".44" stroke-opacity=".75" stroke-width="1">
+<polygon points="337.39 249.59 145.33 480.81 165.24 528.54"/>
+<polygon points="330.35 398.09 119.81 420.09 141.70 471.79"/>
+<polygon points="119.81 420.09 151.82 396.44 138.07 402.49"/>
+<polygon points="298.56 323.18 306.04 197.11 232.67 167.86"/>
+<polygon points="306.04 197.11 415.93 249.91 408.45 151.46"/>
+<polygon points="415.93 249.91 344.10 247.49 456.19 343.96"/>
+<polygon points="330.35 398.09 151.82 396.44 119.81 420.09"/>
+<polygon points="306.04 197.11 344.10 247.49 415.93 249.91"/>
+<polygon points="330.35 398.09 298.56 323.18 151.82 396.44"/>
+<polygon points="306.04 197.11 337.39 249.59 344.10 247.49"/>
+<polygon points="330.35 398.09 306.04 197.11 298.56 323.18"/>
+<polygon points="306.04 197.11 145.33 480.81 337.39 249.59"/>
+</g>
+<polygon points="165.24 528.54 145.33 480.81 330.35 398.09 141.70 471.79 119.81 420.09 138.07 402.49 151.82 396.44 298.56 323.18 232.67 167.86 306.04 197.11 408.45 151.46 415.93 249.91 456.19 343.96 344.10 247.49 337.39 249.59" fill="none" stroke="#142F45" stroke-width="2.3" stroke-linejoin="round"/>
+<path d="M37 519 v6 h110 v-6" stroke="#142F45" stroke-width="2" fill="none"/><text x="92" y="514" fill="#426076" font-size="14" font-weight="600" text-anchor="middle">100 m</text>
+<text x="549" y="538" fill="#426076" font-size="15" font-weight="600" text-anchor="end">12 triangles</text></g>
+<g transform="translate(599 5)">
+<rect x="10" y="65" width="562" height="498" rx="10" fill="#ffffff" stroke="#d5dfe5"/>
+<text x="32" y="108" fill="#142F45" font-size="21" font-weight="650" >수정 후   After</text><text x="549" y="109" fill="#006D6B" font-size="25" font-weight="700" text-anchor="end">23,832.6 m²</text>
+<polygon points="165.24 528.54 145.33 480.81 330.35 398.09 141.70 471.79 119.81 420.09 138.07 402.49 151.82 396.44 298.56 323.18 232.67 167.86 306.04 197.11 408.45 151.46 415.93 249.91 456.19 343.96 344.10 247.49 337.39 249.59" fill="#e0e9ec" fill-rule="evenodd"/>
+<g fill="#1B9A90" stroke="#006D6B" fill-opacity=".44" stroke-opacity=".75" stroke-width="1">
+<polygon points="218.87 441.64 213.51 450.34 330.35 398.09"/>
+<polygon points="165.24 528.54 213.51 450.34 145.33 480.81"/>
+<polygon points="151.82 396.44 218.87 441.64 289.04 327.94"/>
+<polygon points="218.87 441.64 119.81 420.09 141.70 471.79"/>
+<polygon points="119.81 420.09 151.82 396.44 138.07 402.49"/>
+<polygon points="151.82 396.44 119.81 420.09 218.87 441.64"/>
+<polygon points="295.88 316.86 289.04 327.94 298.56 323.18"/>
+<polygon points="337.39 249.59 232.67 167.86 295.88 316.86"/>
+<polygon points="306.04 197.11 415.93 249.91 408.45 151.46"/>
+<polygon points="415.93 249.91 344.10 247.49 456.19 343.96"/>
+<polygon points="344.10 247.49 232.67 167.86 337.39 249.59"/>
+<polygon points="232.67 167.86 415.93 249.91 306.04 197.11"/>
+<polygon points="415.93 249.91 232.67 167.86 344.10 247.49"/>
+</g>
+<polygon points="165.24 528.54 145.33 480.81 330.35 398.09 141.70 471.79 119.81 420.09 138.07 402.49 151.82 396.44 298.56 323.18 232.67 167.86 306.04 197.11 408.45 151.46 415.93 249.91 456.19 343.96 344.10 247.49 337.39 249.59" fill="none" stroke="#142F45" stroke-width="2.3" stroke-linejoin="round"/>
+<path d="M37 519 v6 h110 v-6" stroke="#142F45" stroke-width="2" fill="none"/><text x="92" y="514" fill="#426076" font-size="14" font-weight="600" text-anchor="middle">100 m</text>
+<text x="549" y="538" fill="#426076" font-size="15" font-weight="600" text-anchor="end">13 triangles</text></g>
+<path d="M42 602 H78" stroke="#142F45" stroke-width="3"/><text x="90" y="608" fill="#142F45" font-size="17" font-weight="600" >충돌 판정 윤곽   Collision contour</text><text x="1156" y="608" fill="#426076" font-size="17" font-weight="600" text-anchor="end">판정 면적   Even-odd area    23,832.4 m²</text>
+<text x="42" y="645" fill="#426076" font-size="15" font-weight="500" >같은 축척으로 본 지붕 삼각형의 면적 합입니다. 겹칠수록 색이 진해집니다.</text><text x="1156" y="645" fill="#426076" font-size="15" font-weight="500" text-anchor="end">Sum of roof triangle areas at the same scale. Darker fills indicate overlap.</text>
+</g>
+</svg>

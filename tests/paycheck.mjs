@@ -21,7 +21,7 @@ assert.equal(takeHome(2e7, d26).ins - takeHome(1.9e7, d26).ins, Math.round(1e6 *
 assert.equal(takeHome(0).net, 0); assert.equal(takeHome(-5).net, 0);
 // 6. 몸의 지갑이 씀 (평균 0.85 대신)
 const body = fs.readFileSync(new URL('../public/god/body.js', import.meta.url), 'utf8');
-assert.ok(body.includes(`import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, EITC, npOn, NP_AVG_MAN, propTax, resTax, childAllow, wageK } from '../lib/kr-paycheck.js';`), 'import');
+assert.ok(body.includes(`import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, EITC, npOn, NP_AVG_MAN, propTax, resTax, childAllow, wageK, oldIncK, dispK } from '../lib/kr-paycheck.js';`), 'import');
 assert.ok(body.includes("pc = job ? takeHome(gross, t, n.age, SELF.test(n.occupation || '')) : null /* 자영업자는 지역가입자 보험료 */, net = pc ? pc.net : gross;"), 'monthOf');
 assert.doesNotMatch(body.replace(/TAKE = 0\.85/, ''), /\* TAKE\b/);
 const { monthOf } = await import('../public/god/body.js');

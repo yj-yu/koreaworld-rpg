@@ -170,6 +170,7 @@ import * as courts from './chongchun-courts.mjs';
 import * as stadium from './sosan-stadium.mjs';
 import * as quarter from './hamhung-quarter.mjs';
 import * as bowling from './gold-lane.mjs';
+import * as ice from './river-ice.mjs';
 import * as maternity from './maternity.mjs';
 import * as ophthalmic from './eye-hospital.mjs';
 import * as chongchun from './chongchun-hotels.mjs';
@@ -186,6 +187,7 @@ const heritage = {
   ...stadium,
   ...quarter,
   ...bowling,
+  ...ice,
   ...maternity,
   ...ophthalmic,
   ...chongchun,

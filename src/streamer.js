@@ -1802,6 +1802,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return d;
   }
 
+  // A failed elevation request may still yield a new hill patch or
+  // fresh samples from a neighbour. Compare only on a retry so a
+  // prolonged outage never keeps rebuilding the same roads and houses.
+  function sameGround(a, b) {
+    if (!a || a.byteLength !== b.byteLength) return false;
+    const first = new Uint8Array(a), next = new Uint8Array(b);
+    for (let i = 0; i < first.length; i++) if (first[i] !== next[i]) return false;
+    return true;
+  }
+
   async function fetchTRaw(tx, tz, ab = true) {
     const k = terrainTileKey(tx, tz), isS = tSet.has(k); if (!isS && !krMod?.inKoreaTile(tx, tz)) return null;
     const fast = !isS && ab && lSpd > 28;
@@ -1809,9 +1819,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     // [BLDG-C] a DEM-miss tile keeps its cached build until its retry time (chunk loads ask for their 4 terrain tiles too)
     if (hit && (isS || fast || (!tFast.has(k) && krMod?.hasLakeEntry?.(tx, tz)) || krMod?.demWait?.(tx, tz))) { if (!tDataC.has(k)) cacheTD(k, hit); return hit; }
     if (tFetch.has(k)) {
-      const ex = await tFetch.get(k); if (ex && (isS || fast || !tFast.has(k))) return ex;
-      if (ab && fast) return ex;
-      const rc = tRawC.get(k); if (rc && (isS || fast || !tFast.has(k))) { if (!tDataC.has(k)) cacheTD(k, rc); return rc; }
+      const ex = await tFetch.get(k);
+      if (fast) return ex;
+      // Several chunks share a terrain request. A miss starts its wait
+      // for every caller, including those already awaiting the same job.
+      if (isS || !tFast.has(k) || krMod?.demWait?.(tx, tz)) {
+        if (ex) return ex;
+        const rc = tRawC.get(k);
+        if (rc) { if (!tDataC.has(k)) cacheTD(k, rc); return rc; }
+      }
       if (tFetch.has(k)) return tFetch.get(k);
     }
     const cx = tMid(tx), cz = tMid(tz);
@@ -1822,7 +1838,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         // [BLDG-C] a regional tile built while its DEM failed (korea-stream demMissed) stays 'fast', so the upgrade below builds it again
         const miss = !isS && !!krMod?.demMissed?.(tx, tz), upgraded = tFast.has(k) && !fast && !miss;
         if (fast || miss) tFast.add(k); else tFast.delete(k);
-        totBF += buf.byteLength; tRawC.set(k, buf); lruCap(tRawC, MAX_TD); cacheTD(k, buf, upgraded); return buf;
+        // Some samples can improve before all sources are back. A nearby
+        // chunk may resolve this request before the terrain job runs.
+        const partial = miss && !fast && !sameGround(hit, buf);
+        const prev = partial && tLoaded.get(k);
+        if (prev) prev.groundChanged = true;
+        totBF += buf.byteLength; tRawC.set(k, buf); lruCap(tRawC, MAX_TD); cacheTD(k, buf, upgraded || partial); return buf;
       } catch (e) { if (e?.name === NM[7]) return null; throw e; }
       finally { if (tFetch.get(k) === pr) tFetch.delete(k); }
     })();
@@ -1992,7 +2013,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       tGrp.add(lakeMesh);
     }
     const isFastT = !tSet.has(k) && tFast.has(k);
-    if (prev?.fast && !isFastT) {
+    if (prev?.groundChanged || (prev?.fast && !isFastT)) {
       for (let dz = 0; dz < 2; dz++) for (let dx = 0; dx < 2; dx++) {
         const ch = loaded.get(chunkKey(tx * 2 + dx, tz * 2 + dz));
         if (ch) ch.staleT = true;
@@ -2157,6 +2178,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const paint = await hd;
     if (!i && !cCur(k, lod, tk)) return;
     const b = await runW({ type: 'build', key: k, lod, roofParts: manifest.roofParts?.[k], buffer: cp, demBuf: dc, extraDemBufs: ex, arch: am?.mask, nbBufs: nb, xw, hd: paint,
+      caps: krMod?.roofCaps?.get(m.kr ? raw : cp),
       walls: krMod?.north?.walls(m.tx, m.tz), crossing: krMod?.north?.crossing?.(m.tx,m.tz) }, xf);
     if (am) b.arch = am.drop(b.archVeto, b.archRoof);
     if (!i && (!cCur(k, lod, tk) || (hasP && farUnp(cMid(m.tx), cMid(m.tz), lodCfg.evictR)))) return cClr(k, tk);
@@ -2263,7 +2285,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (let dz = -tSp; dz <= tSp; dz++) for (let dx = -tSp; dx <= tSp; dx++) {
       const tx = pttx + dx, tz = pttz + dz, k = tKeys.get(tKey(tx, tz)) ?? (krMod?.inKoreaTile(tx, tz) ? terrainTileKey(tx, tz) : undefined);
       if (k === undefined) continue; const s = scOf(tMid(tx), tMid(tz), tR); if (!s) continue;
-      const cur = tLoaded.get(k); if (cur) { cur.wu = wu; if (!cur.fast || lSpd > 28 || krMod?.demWait?.(tx, tz)) continue; }
+      const cur = tLoaded.get(k); if (cur) {
+        cur.wu = wu;
+        if (!cur.fast || lSpd > 28 || (!cur.groundChanged && krMod?.demWait?.(tx, tz))) continue;
+      }
       if (!tInFl.has(k)) tQ.push({ k, tx, tz, ...s });
     }
     tQ.sort((a, b) => a.s - b.s);

@@ -709,33 +709,49 @@ const ridgeLamps = {
   'changnyeong-gyodong-tumuli': [-3.8,5.2, 3.8,5.2, -5.2,13.4, 5.2,13.4],
 };
 
-function lightRidge(m, lamps) {
-  m.userData.receiveShadow = true;
-  m.emissive.setRGB(.62,.44,.22);
-  m.roughness = .94;
-  m.onBeforeCompile = shader => {
-    shader.uniforms.uRidgeLamps = { value: lamps };
-    const varying = 'varying vec3 vRidge;\n';
-    const begin = '#include <begin_vertex>';
-    shader.vertexShader = varying + shader.vertexShader.replace(begin, begin + `
-      vRidge = position * (length(modelMatrix[0].xyz) < .01 ? .001 : 1.);
-    `);
-    const light = '#include <emissivemap_fragment>';
-    shader.fragmentShader = varying + 'uniform vec2 uRidgeLamps[4];\n' +
-      shader.fragmentShader.replace(light, light + `
-        vec3 slope = inverseTransformDirection(normal, viewMatrix);
+// Buyeo has a single line of guides 12 m apart along the south path.
+// Only the nearest guide reaches each point. Keep the mounds in moonlight.
+const neungsanriWash = `
+  float guideX = clamp(12. * floor((vRidge.x + 52.) / 12.) - 46., -46., 38.);
+  vec2 delta = vec2(guideX, 18.6 - guideX * .071) - vRidge.xz;
+  float wash = (1. - smoothstep(.35, 5.7, length(delta))) *
+    smoothstep(-.65, .4, -delta.y) * max(0., slope.y);
+`;
+const ridgeWash = `
         float wash = 0.;
         for (int i=0; i<4; i++) {
           vec3 lamp = vec3(uRidgeLamps[i].x, 1.36, uRidgeLamps[i].y) - vRidge;
           float d = max(.01, length(lamp));
           wash += (.30 + .70 * max(0.,dot(slope,lamp/d))) * (1. - smoothstep(1.,10.,d));
         }
+`;
+
+function lightRidge(m, lamps) {
+  const buyeo = !lamps;
+  m.userData.receiveShadow = true;
+  m.emissive.setRGB(.62,.44,.22);
+  m.roughness = .94;
+  m.customProgramCacheKey = () => buyeo ? 'buyeoPath' : 'ridgeLamps';
+  m.onBeforeCompile = shader => {
+    if (lamps) shader.uniforms.uRidgeLamps = { value: lamps };
+    const varying = 'varying vec3 vRidge;\n';
+    const begin = '#include <begin_vertex>';
+    shader.vertexShader = varying + shader.vertexShader.replace(begin, begin + `
+      vRidge = position * (length(modelMatrix[0].xyz) < .01 ? ${buyeo ? '.003' : '.001'} : 1.);
+    `);
+    const light = '#include <emissivemap_fragment>';
+    shader.fragmentShader = varying + (buyeo ? '' : 'uniform vec2 uRidgeLamps[4];\n') +
+      shader.fragmentShader.replace(light, light + `
+        vec3 slope = inverseTransformDirection(normal, viewMatrix);
+        ${buyeo ? neungsanriWash : ridgeWash}
         vec3 grain = fract(floor(vRidge * vec3(47.,18.,47.)) * vec3(.1031,.103,.0973));
         grain += dot(grain, grain.yzx + 33.33);
         float straw = fract((grain.x+grain.y)*grain.z) - .5;
         float turf = smoothstep(.002,.028,diffuseColor.g - diffuseColor.b) * max(0.,slope.y);
         diffuseColor.rgb *= 1. + .44 * turf * straw * (1. - smoothstep(.018,.09,length(fwidth(vRidge))));
-        totalEmissiveRadiance *= diffuseColor.rgb * min(1.,wash);
+        totalEmissiveRadiance *= diffuseColor.rgb * ${buyeo
+          ? '(vec3(.06,.12,.43) * (.4 + .6 * max(0.,dot(slope,vec3(-.6,.6,.53)))) + vec3(wash))'
+          : 'min(1.,wash)'};
       `);
   };
 }
@@ -752,6 +768,7 @@ export function prepareLandmarkMaterial(m, glass = /glass|glazing|curtainwall/i.
   if (m.userData?.roadSurface === true) Object.assign(m, roadDepth);
   if (id === 'palace-kr-dosanseowon' && m.name === 'Palace_Atlas.004') return lightDosan(m);
   if (seowonPorches[id] && (seowonTablets[m.name] || m.name.endsWith('_glow'))) return seowonFinish(m,seowonPorches[id]);
+  if (id === 'buyeo-neungsanri-tombs' && m.name.endsWith('_panel')) return lightRidge(m);
   if (ridgeLamps[id] && m.name.endsWith('_panel')) return lightRidge(m, ridgeLamps[id]);
   if (id === 'andong-byeongsanseowon-mandaeru' && m.name === 'mandaeru_panel') {
     m.userData.receiveShadow = true;

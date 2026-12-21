@@ -9,7 +9,8 @@ const km = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lon - b.lon) * 88.4);
 
 let rows = 0; const hikers = new Set();
 for (const P of [R.plans, R.plansRest]) for (const [u, p] of Object.entries(P)) for (const r of p) {
-  assert.equal(r[2] === 'hike', r[3] === 'hike', `${u}: a hike row and only a hike row uses the hike place`);
+  assert.equal(r[2] === 'hike', r[3] === 'hike' || r[3] === 'hikeR', `${u}: a hike row and only a hike row uses a hike place`);
+  assert.ok(r[3] !== 'hikeR' || P === R.plansRest, `${u}: the long hike place is for rest days only`);
   if (r[2] === 'hike') { rows++; hikers.add(u); }
 }
 assert.ok(rows >= 15 && hikers.size >= 10, `hike rows ${rows}, hikers ${hikers.size}`);
@@ -30,7 +31,25 @@ for (const c of C.filter(c => hikers.has(c.uuid))) {
   assert.ok(km(c.anchors.leisure, m) > .2, `${m.label} is not the neighbourhood leisure spot`);
 }
 // 지역 시민은 서울의 산을 가리키지 않는다 (public/npc/national-citizens.js 가 그 지역의 여가 자리로 돌린다)
-assert.match(fs.readFileSync(new URL('../public/npc/national-citizens.js', import.meta.url), 'utf8'), /r\[3\] === 'hike' \? \[r\[0\], r\[1\], r\[2\], 'leisure'/);
+assert.match(fs.readFileSync(new URL('../public/npc/national-citizens.js', import.meta.url), 'utf8'), /HK = \/\^hikeR\?\$\/, local = .*HK\.test\(r\[3\]\) \? \[r\[0\], r\[1\], r\[2\], 'leisure'/);
 // 런타임이 산을 anchors.hike 로 넣는다
 assert.match(fs.readFileSync(new URL('../public/npc/npc.js', import.meta.url), 'utf8'), /rt\.hikes\?\.\[c\.uuid\] && \(c\.anchors\.hike = rt\.hikes\[c\.uuid\]\)/);
+// 쉬는 날의 긴 산행 (48, 49회차): 3시간을 넘는 산행은 대중교통으로 가는 산(hikesRest, 장소 표시 hikeR)을 가리키고, 길이가 한 가지가 아니다
+const lens = [], longU = new Set();
+for (const [u, p] of Object.entries(R.plansRest)) for (const r of p) if (r[2] === 'hike') {
+  lens.push(r[1] - r[0]);
+  assert.equal(r[3] === 'hikeR', r[1] - r[0] > 3.01, `${u}: a rest day hike over 3 h uses the long hike mountain`);
+  if (r[3] === 'hikeR') {
+    longU.add(u); const m = R.hikesRest[u], pk = m && peaks.find(q => q[0] === m.label && Math.abs(q[1] - m.lat) < 1e-6 && Math.abs(q[2] - m.lon) < 1e-6);
+    assert.ok(pk, `${u}: the long hike mountain is a named peak in the source data`);
+    assert.ok(km(R.homes?.[u] || C.find(c => c.uuid === u).anchors.home, m) <= 15, `${m.label} is within 15 km of home`);
+    assert.ok(r[1] <= 15.01, `${u}: back down by 15:00`);
+    // 돌아오는 구간 (51회차): 긴 산행 바로 뒤에는 집까지 오는 시간(거리 / 시속 20 km + 15분)만큼 다른 곳의 일정이 없다
+    const back = Math.ceil((km(R.homes?.[u] || C.find(c => c.uuid === u).anchors.home, m) / 20 + .25) / .25 - 1e-9) * .25, nx = p[p.indexOf(r) + 1];
+    assert.ok(!nx || nx[3] === 'home' && nx[6] !== 'nap' && nx[1] - nx[0] >= back - .01 || nx[6] !== nx[2] && nx[6] !== 'nap', `${u}: ${back} h to get home after the long hike (next ${nx?.[2]} ${nx?.[0]} to ${nx?.[1]})`);
+  }
+}
+assert.deepEqual(Object.keys(R.hikesRest || {}).sort(), [...longU].sort(), 'a long hike mountain for every long hiker and for nobody else');
+assert.ok(lens.some(l => l <= 3) && lens.some(l => l > 3 && l <= 4.25) && lens.some(l => l >= 5), `rest day hikes come in short, half day and long lengths (${lens.join(', ')})`);
+assert.match(fs.readFileSync(new URL('../public/npc/npc.js', import.meta.url), 'utf8'), /rt\.hikesRest\?\.\[c\.uuid\] && \(c\.anchors\.hikeR = rt\.hikesRest\[c\.uuid\]\)/);
 console.log(`[PASS] hike places: ${hikers.size} hikers, ${rows} hike rows, ${new Set(Object.values(R.hikes).map(m => m.label)).size} mountains, mean ${(far.reduce((a, b) => a + b, 0) / far.length).toFixed(1)} km from home (max ${Math.max(...far).toFixed(1)})`);

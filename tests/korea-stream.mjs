@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { regionPack } from '../src/region-pack.js';
+import { crossedRoof } from '../src/region-roofs.js';
+import { pointInPoly } from '../src/streamer.js';
 import { Scene } from 'three';
 import {
   CHUNK_SIZE, TERRAIN_TILE_SIZE,
@@ -13,6 +15,34 @@ import {
   detectSeoulDistrict, detectSeoulDistrictStrict,
 } from '../src/districts.js';
 import { createKoreaStreamer, decodeMVT, KOREA_WORLD_BOUNDS } from '../src/korea-stream.js';
+
+// Four corners of a bow tie have zero signed area, but both lobes
+// support a roof. A retraced path into an inner ring leaves an open court.
+{
+  const box=[0,0,12,0,12,12,0,12], scratch=[];
+  assert.equal(crossedRoof(box,pointInPoly),undefined);
+  for (const [p,area] of [
+    [[0,0,8,8,0,8,8,0],32],
+    [[...box,0,0,3,3,9,3,9,9,3,9,3,3],108],
+    [[0,0,8,0,8,4,2,4,2,0,4,0,4,4,0,4],24]
+  ]) {
+    const reverse=[];
+    for (let i=p.length-2; i>=0; i-=2) reverse.push(p[i],p[i+1]);
+    for (const ring of [p,reverse]) {
+      const [q,t]=crossedRoof(ring,pointInPoly,scratch);
+      assert.equal(crossedRoof(box,pointInPoly,scratch),undefined);
+      let sum=0;
+      for (let i=0; i<t.length; i+=3) {
+        const a=t[i]*2,b=t[i+1]*2,c=t[i+2]*2;
+        const twice=(q[b]-q[a])*(q[c+1]-q[a+1])-(q[b+1]-q[a+1])*(q[c]-q[a]);
+        assert.ok(twice>0);
+        assert.ok(pointInPoly((q[a]+q[b]+q[c])/3,(q[a+1]+q[b+1]+q[c+1])/3,ring));
+        sum+=twice/2;
+      }
+      assert.equal(sum,area);
+    }
+  }
+}
 
 const ROOT = process.cwd();
 const worldStatic = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8'));
@@ -382,6 +412,34 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
       const maxDeckY = Math.max(...built.roadSegs[0].ys);
       assert.ok(maxDeckY < 58 && maxDeckY > 42, `Gwanggyo bridge deck must stay near local 42m ground (<58m), got ${maxDeckY.toFixed(1)}m`);
       console.log(`[PASS] 4. Regional bridge datum at Gwanggyo Lake Park verified (ground=42.0m, maxDeckY=${maxDeckY.toFixed(1)}m)`);
+
+      // The SKRB building at index 3 in this cell used to draw
+      // 39,361 square metres over a 23,832 square metre footprint.
+      // Use the assembled tile so a wrong cap index changes the result.
+      const region = await kr.buildChunk(-22,518);
+      const caps = kr.roofCaps.get(region.raw);
+      assert.ok(caps?.[3]);
+      const ring = decodeChunk(region.raw).buildings[3].pts;
+      const level = encodeTerrainTile({tx:-11, tz:259, cell:10, n, halo:2, heights, cover});
+      msgs.length = 0;
+      await self.onmessage({data:{type:'build', id:2, key:'-22,518', lod:'near',
+        buffer:region.raw.slice(0), demBuf:level, caps:structuredClone(caps)}});
+      const mesh = msgs.at(-1);
+      assert.equal(mesh.type,'built',mesh.message);
+      const roof = mesh.coll.find(b=>b.pts.length===ring.length && ring.every((v,i)=>v===b.pts[i]));
+      assert.ok(roof,'the collider must keep the original outline');
+      const {pos,norm,idx} = mesh.wall;
+      let area=0;
+      for (let i=0; i<idx.length; i+=3) {
+        const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;
+        if (norm[a+1]<.99 || pos[a+1]!==Math.fround(roof.top)) continue;
+        const x=(pos[a]+pos[b]+pos[c])/3,z=(pos[a+2]+pos[b+2]+pos[c+2])/3;
+        assert.ok(pointInPoly(x,z,ring),'cap triangle outside the collider');
+        area+=Math.abs((pos[b]-pos[a])*(pos[c+2]-pos[a+2])-(pos[b+2]-pos[a+2])*(pos[c]-pos[a]))/2;
+      }
+      // Independent horizontal scan of the decoded outline. Allow for
+      // Float32 rounding of intersection vertices 259 km from the origin.
+      assert.ok(Math.abs(area-23832.35)<1, 'crossed roof area '+area);
     }
 
     console.log(`[PASS] 3. Nationwide V-World+Overture+SEMAS+Juso chunks, Songdo reclaimed land, and Seoul border gap-fill (${patchedSample.ck}: ${patchedSample.before} -> ${patchedSample.after} buildings)`);

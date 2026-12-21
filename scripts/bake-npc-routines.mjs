@@ -74,14 +74,20 @@ const P = {
 };
 const shiftJob = o => /음식|서비스|바텐더|경비|청소|운전|판매원|조리|간병|배달/.test(o);
 
+// 단시간 근로자의 몫과 하루 일터에 있는 시간. 전에는 일하는 68명 가운데 64명이 하루 8시간(주 40시간)이고 주 36시간 미만은 1명(1.5%)이었다.
+// 통계청 경제활동인구조사에서 주 36시간 미만 취업자는 2023년 23.9%, 2024년 30.8%(881만 명, 세계일보 2025-02-03, 뉴시스 2025-01-15 보도)다.
+// 두 해 사이 값으로 잡았다. 누가 단시간으로 일하는지(나이, 직업)와 그들의 시간 분포는 넣지 않은 추정이다.
+const PART_TIME = .25, PT_H = 5;
 function workHours(n, r) {
   const o = n.occupation || '';
   // 전에는 70세 이상이면 직업이 있어도 일하지 않게 했다 (6명). 그래서 55 ~ 79세 취업 비율이 31%였는데 통계청 경제활동인구조사
   //   고령층 부가조사(2024년 5월)의 55 ~ 79세 고용률은 59.0%다. 직업이 적힌 사람은 나이와 상관없이 일한다.
   if (NOJOB.test(o)) return null;
   if (/바텐더/.test(o)) return [18, 23.75];
-  if (shiftJob(o)) { const s = 9 + Math.floor(r() * 4) * .5; return [s, s + 8.5 + r() * .5]; }
-  const s = 8.5 + Math.floor(r() * 3) * .5; return [s, s + 9];
+  // 단시간 근로: 사람마다 해시로 정한다(난수 순서는 그대로). 일터에 있는 시간이 PT_H로 줄어 주 20 ~ 25시간이 된다.
+  const pt = hash(n.uuid + ':parttime') / 4294967296 < PART_TIME;
+  if (shiftJob(o)) { const s = 9 + Math.floor(r() * 4) * .5, e = s + 8.5 + r() * .5; return [s, pt ? s + PT_H : e]; }
+  const s = 8.5 + Math.floor(r() * 3) * .5; return [s, s + (pt ? PT_H : 9)];
 }
 
 // rest=true: 쉬는 날(토, 일, 공휴일, 대체공휴일) 계획. 교대 근무(음식, 서비스, 판매, 운전 등)는 쉬는 날에도 같은 시각에 일하고,
@@ -99,6 +105,13 @@ const HIKE_H = 2.5;
 // 평일 일과는 날마다 같은 표라 평일 산행은 '거의 매일 산행'이 된다. 2021년 등산 등 숲길 체험 국민의식 실태조사(산림청, 한국등산트레킹지원센터, 성인 1,800명)에서
 // 거의 매일 등산하는 사람은 2.2%인데 전에는 125명 가운데 11명(8.8%)이 평일마다 산에 갔다. 산행하는 사람 가운데 이 몫만 평일에도 간다 (2.2 / 8.8, 추정)
 const WEEKDAY_HIKE = .25;
+// 쉬는 날 산행의 길이. 2022년 등산 등 숲길 체험 국민의식 실태조사(산림청, 보도 수치)의 한 번 산행 시간은 2시간 이내 38%, 3 ~ 4시간 41%, 5 ~ 6시간 15%, 7시간 이상 6%인데
+// 전에는 모든 산행이 3시간 이하였다. 사람마다 [몫의 위 끝, 목표 길이 h]로 나눈다: 처음 38%는 그대로(짧은 산행), 다음 41%는 3시간 30분, 나머지 21%는 5시간 30분 (7시간 이상은 5시간 30분에 합친 단순화).
+// 긴 산행은 집 근처 산이 아니라 대중교통으로 가는 산을 따로 고른다 (hikesRest, 장소 표시 'hikeR').
+// 낮잠. 2024년 생활시간조사(보도 수치)에서 수면은 하루 8시간 1분, 밤잠만은 7시간 31분이라 낮잠 등은 하루 평균 30분쯤인데 일과에는 낮잠이 없었다.
+// 누가 얼마나 자는지는 자료가 없어 추정이다: [65세 미만, 65세 이상]이 낮잠을 자는 날의 몫, 길이 1시간. 실행 쪽은 이유가 'nap'인 행을 자는 시간으로 본다 (daily-life.js sleepPeriod).
+const NAP = [.35, .7], NAP_H = 1;
+const HIKE_LEN = [[.38, 0], [.79, 3.5], [1, 5.5]], HIKE_KM_LONG = 15, HIKE_END = 15;
 const PEAKS = (() => {
   const f = 'data/places/overture-peaks.json'; if (!fs.existsSync(f)) return [];
   const keep = [];
@@ -109,14 +122,21 @@ const PEAKS = (() => {
   return keep;
 })();
 const HOMES = fs.existsSync('data/places/npc-homes.json') ? JSON.parse(fs.readFileSync('data/places/npc-homes.json', 'utf8')).homes : {};
-const hikes = {};
-function mountainFor(n) {
+const hikes = {}, hikesRest = {};
+function mountainFor(n, long = 0) {
   const h = HOMES[n.uuid] || n.anchors?.home; if (!h) return null;
   let best = null, bs = 0;
   for (const m of PEAKS) {
-    const km = Math.hypot((m[1] - h.lat) * 111, (m[2] - h.lon) * 88.4); if (km > HIKE_KM) continue;
-    if (2 * km * 1.3 / 5 + Math.max(0, m[3] - 40) / 600 * 1.5 > HIKE_H) continue;
-    const sc = m[3] / (km + 1) ** 2 * (.75 + (hash(n.uuid + ':mt:' + m[0]) % 1000) / 2000);
+    const km = Math.hypot((m[1] - h.lat) * 111, (m[2] - h.lon) * 88.4);
+    if (long) {
+      // 긴 산행: 들머리까지 대중교통(시속 20 km, 오가는 데 15분씩), 산길은 평균 기울기 12%로 잡은 길이를 시속 5 km, 오르막 600 m에 1시간, 내리막은 그 절반 (모두 추정)
+      const up = Math.max(0, m[3] - 40), t = 2 * (km / 20 + .25) + 2 * up / 120 / 5 + up / 600 * 1.5;
+      if (km > HIKE_KM_LONG || t > long || t < long - 2) continue; // 그 시간에 맞는 산: 너무 낮은 산도 뺀다
+    } else {
+      if (km > HIKE_KM) continue;
+      if (2 * km * 1.3 / 5 + Math.max(0, m[3] - 40) / 600 * 1.5 > HIKE_H) continue;
+    }
+    const sc = m[3] / ((long ? km / 4 : km) + 1) ** 2 * (.75 + (hash(n.uuid + ':mt:' + m[0]) % 1000) / 2000);
     if (sc > bs) { bs = sc; best = m; }
   }
   return best && { lat: best[1], lon: best[2], label: best[0] };
@@ -206,16 +226,50 @@ function bake(n, rest = false) {
     }
     i = j;
   }
+  // 쉬는 날의 긴 산행: 고른 산행 칸 뒤의 자유 칸을 목표 길이까지 산행으로 바꾼다 (점심은 산에서). 고정 칸(PIN), 일하는 칸, 15시 이후는 넘지 않는다. 난수 순서는 그대로다.
+  let longHike = 0, backEnd = 0; // backEnd: 긴 산행에서 집에 돌아와 있는 시각
+  if (rest) {
+    const i = slots.findIndex(x => x[1] === 'hike' && x[2] === 'free'), q = hash(n.uuid + ':hikelen') / 4294967296, len = HIKE_LEN.find(([p]) => q < p)[1];
+    if (i >= 0 && len) {
+      let j = i; while (slots[j + 1] && slots[j + 1][1] === 'hike') j++;
+      while ((j + 1 - i) * STEP < len - .01 && slots[j + 1] && slots[j + 1][2] === 'free' && !pinned(slots[j + 1][0]) && slots[j + 1][0] < HIKE_END) slots[++j][1] = 'hike';
+      longHike = (j + 1 - i) * STEP;
+      const m = longHike > ACT.hike.max + .01 && mountainFor(n, longHike);
+      if (m) hikesRest[n.uuid] = m; else longHike = 0;
+      // 돌아오는 구간: 긴 산행이 끝난 뒤 집까지 대중교통으로 오는 시간(거리 / 시속 20 km + 15분, 추정)만큼은 다른 곳의 일정을 두지 않고 귀가로 둔다.
+      //   전에는 산행이 끝나는 시각에 6 ~ 8 km 떨어진 동네 수다나 장보기가 바로 시작했다. 그 때문에 최소 길이보다 짧게 남는 활동은 나가지 않은 것으로 한다.
+      if (m) {
+        const hm = HOMES[n.uuid] || n.anchors.home, back = Math.ceil((Math.hypot((m.lat - hm.lat) * 111, (m.lon - hm.lon) * 88.4) / 20 + .25) / STEP - 1e-9);
+        backEnd = slots[j][0] + STEP + back * STEP;
+        for (let k = j + 1; k <= j + back && slots[k] && slots[k][2] === 'free' && !pinned(slots[k][0]); k++) slots[k][1] = 'home_rest';
+        let e = j + back + 1; const a2 = slots[e]?.[1], A2 = ACT[a2];
+        if (A2 && a2 !== 'home_rest' && slots[e][2] === 'free' && slots[e - 1][1] === 'home_rest') {
+          let z = e; while (slots[z] && slots[z][1] === a2 && slots[z][2] === 'free') z++;
+          if ((z - e) * STEP < A2.min - .01 && !pinned(slots[e][0])) for (let k = e; k < z; k++) slots[k][1] = 'home_rest';
+        }
+      }
+    }
+  }
+  // 낮잠: 점심 뒤 집에 1시간 15분 넘게 있는 날, 사람마다 정한 몫(NAP)만 1시간 잔다. 다른 칸과 난수 순서는 그대로다.
+  {
+    const q = hash(n.uuid + ':nap' + (rest ? 'r' : '')) / 4294967296, free = k => slots[k] && slots[k][1] === 'home_rest' && slots[k][2] === 'free' && !pinned(slots[k][0]);
+    if (q < NAP[senior ? 1 : 0]) for (let i = 0; i < slots.length; i++) {
+      if (slots[i][0] < Math.max(13, backEnd) || slots[i][0] >= 15 || !free(i) || free(i - 1) && slots[i - 1][0] >= Math.max(13, backEnd)) continue; // 산에서 돌아오는 중에는 자지 않는다
+      let j = i; while (free(j)) j++;
+      if (j - i >= 5) { for (let k = i + 1; k < i + 1 + NAP_H / STEP; k++) slots[k][2] = 'nap'; }
+      break;
+    }
+  }
   // 같은 행동의 연속 칸을 블록으로 합친다.
   const rows = [];
   for (const [h, act, why] of slots) {
     const last = rows.at(-1);
     // 아침에 잠에서 깬 뒤 집에 있는 시간은 잠 칸과 합치지 않는다. 합치면 칸의 이유가 'sleep'으로 남아 실행 쪽(daily-life.js sleepPeriod)이
     // 집을 나설 때까지 자는 것으로 보았다 (평일 밤잠 8.6시간, 생활시간조사 2024는 7시간 45분). 저녁에 잠드는 쪽은 전처럼 합쳐 실행 쪽 bedHour가 정한다.
-    if (last && last[2] === act && !(last[6] === 'sleep' && why !== 'sleep')) { last[1] = h + STEP; continue; }
+    if (last && last[2] === act && !(last[6] === 'sleep' && why !== 'sleep') && (last[6] === 'nap') === (why === 'nap')) { last[1] = h + STEP; continue; }
     const A = ACT[act] || (act === 'work_focus' ? { an: 'work', sp: 1.2, in: 1 } : { an: 'shelter', sp: 1.3, in: 0 });
     if (act === 'hike') hikes[n.uuid] ||= mountainFor(n);
-    rows.push([h, h + STEP, act, rest && !wk && A.an === 'work' ? 'leisure' : act === 'hike' && hikes[n.uuid] ? 'hike' : A.an, A.sp, A.in, why === 'free' ? act : why]); // 쉬는 날 점심은 일터 근처가 아니라 나들이 곳
+    rows.push([h, h + STEP, act, rest && !wk && A.an === 'work' ? 'leisure' : act === 'hike' && longHike ? 'hikeR' : act === 'hike' && hikes[n.uuid] ? 'hike' : A.an, A.sp, A.in, why === 'free' ? act : why]); // 쉬는 날 점심은 일터 근처가 아니라 나들이 곳
   }
   return rows.map(x => [+x[0].toFixed(2), +x[1].toFixed(2), ...x.slice(2)]);
 }
@@ -261,6 +315,8 @@ fs.writeFileSync(OUT, JSON.stringify({
   rel,
   // 산행 행(장소 표시 'hike')의 목적지: 시민마다 고른 실제 산. 런타임이 anchors.hike로 넣는다
   hikes,
+  // 쉬는 날 긴 산행(장소 표시 'hikeR')의 목적지: 대중교통으로 가는 더 높은 산. 런타임이 anchors.hikeR로 넣는다
+  hikesRest,
   // 실제 주거 건물에 배정한 집 (scripts/bake-npc-homes.mjs, 추정 배정): 런타임에 anchors.home을 바꾼다
   homes: fs.existsSync('data/places/npc-homes.json') ? Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync('data/places/npc-homes.json', 'utf8')).homes).map(([u, h]) => [u, { lat: h.lat, lon: h.lon, label: h.label }])) : undefined,
 }) + '\n');

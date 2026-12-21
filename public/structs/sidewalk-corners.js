@@ -133,9 +133,12 @@ export function outside(buffers, decode, contains, bounds, grid) {
 // width, hw half the carriageway width, ry the road lift, col the asphalt colour, wi the road's index. Draws the corner
 // halves at both ends and returns q cut back to where each drawn fillet starts.
 export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
-  if (!B || q.length < 2) return q;
+  if (!B) return q;
   let out = q;
   for (let e = 0; e < 2; e++) {
+    // A short pinch between two full strips is part of the same
+    // footway. It has no free end from which to turn a corner.
+    if (q.prev && q.next && q.length < 3) continue;
     const n = out.length, a = out[e ? n - 2 : 0], b = out[e ? n - 1 : 1], dx = b[0] - a[0], dz = b[1] - a[1], L = hypot(dx, dz);
     if (!L) continue;
     const ax = dx / L, az = dz / L, mx = -az * s, mz = ax * s, p = e ? b : a;
@@ -175,6 +178,10 @@ export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
     draw(E, c, g);
     out = q2;
   }
+  // Share rows only on the narrow side. A corner that moved the
+  // endpoint already fills this space, including the kerb ramp.
+  if(q.prev && q[0]===out[0])out.unshift(q.prev);
+  if(q.next && q.at(-1)===out.at(-1))out.push(q.next);
   if(verge && wi===verge[0] && s===1 && w===4)sections.push([B.p.length/3,out]);
   return out;
 }

@@ -14,6 +14,7 @@
 // 흔들기 1 = 원래 Walk 클립, 0 = Idle 처럼 늘어뜨림. 보폭 배는 다리 동작 폭이고, 같은 속도면 발걸음이 그만큼 잦아진다(발 미끄러짐 없음).
 // 휴대폰을 보며 걸으면 느려지고 보폭이 준다(Schabrun 외 2014, Lamberg와 Muratori 2012: 방향만, 크기는 추정).
 // 자세: call 귀에 대고 통화(뼈 텍스처 20행), screen 가슴 앞에서 화면, pocket 바지 앞주머니, behind 뒷짐 (셋은 불러올 때 IK로 만든다)
+import { ageK } from './region-ages.js';
 export const STYLES = [
   ['plain', 1, 1, 0, [0, 0], 0, 1, 1, '', 0],
   ['reserved', .62, .62, 0, [0, 0], .006, .96, 1, '', .04],
@@ -80,7 +81,14 @@ const LEISURE = new Set(['park_leisure', 'dog_walk', 'night_fountain', 'social_c
 // c: { tempC, hour, rain, t (게임 초), umbrella, wait (건널목 신호 기다림) }
 // 유모차 미는 사람 (추정): 28~42세 중 일과 출퇴근, 운동, 반려견 산책이 아닌 사람의 4%, 낮 9~19시, 비 안 올 때.
 // 서울 0~2세 아이는 약 11만 명(주민등록, 2025)이고 28~42세는 약 220만 명이라 열에 한 명꼴로 어린 아이 부모. 그중 지금 밖에서 유모차를 미는 몫은 게임 추정
-export const pushesStroller = (seed, age, hour, rain, activity) => !rain && hour >= 9 && hour < 19 && age >= 28 && age <= 42 && ((Math.imul(seed ^ 0x2c1b3c6d, 0x297a2d39) >>> 0) % 100) < 4 && !/commute|work|exercise|hike|dog_walk|run/.test(activity || '');
+//   서울 밖은 시도의 0~14세 인구 비율을 서울 값으로 나눈 비(region-ages.js ageK, 행안부 주민등록 2026-11)를 곱한다: 세종 약 2배, 경북 1.06배
+//   (0~2세 대신 0~14세 비를 쓴 어림, 추정)
+export const STROLLER = 40;
+// 낮에 집에서 부모가 보는 아이 몫(2025 인구주택총조사 표본 표 16 시도별 아동보육, 12세 이하 주간 돌봄 중 '부모' 비중, 복수응답 %):
+//   어린이집, 유치원에 더 많이 맡기는 시도(제주 41.7, 강원 42.9)는 낮 유모차가 서울(52.6)보다 적다. 12세 이하 전체 비를 0~2세에 쓴 어림(추정)
+export const HOME_CARE = { 서울: 52.6, 부산: 49.8, 대구: 50.3, 인천: 54.2, 광주: 46.9, 대전: 48.1, 울산: 50.1, 세종: 49.4, 경기: 53.6, 강원: 42.9, 충북: 47.2, 충남: 47.8, 전북: 43.4, 전남: 44.4, 경북: 47.3, 경남: 45.8, 제주: 41.7 };
+export const careK = sido => (HOME_CARE[sido] ? HOME_CARE[sido] / HOME_CARE.서울 : 1);
+export const pushesStroller = (seed, age, hour, rain, activity, sido) => !rain && hour >= 9 && hour < 19 && age >= 28 && age <= 42 && ((Math.imul(seed ^ 0x2c1b3c6d, 0x297a2d39) >>> 0) % 1000) < STROLLER * ageK(sido)[0] * careK(sido) && !/commute|work|exercise|hike|dog_walk|run/.test(activity || '');
 // 장바구니 끌개 (추정): 60세 이상이 장보러 나왔을 때 여자 30%, 남자 8%, 시장 골목이면 1.5배. 낮 8~19시, 비 안 올 때
 export const pullsTrolley = (seed, age, female, hour, rain, activity, market) => !rain && hour >= 8 && hour < 19 && age >= 60 && (market || activity === 'errand_shop') && ((seed >>> 17) % 100) < (female ? 30 : 8) * (market ? 1.5 : 1);
 // 앉아서 휴대폰 보는 시간 몫 (추정): 젊을수록 길다. 사람마다 150초 주기에서 그만큼 화면을 보고 나머지는 쉬며 둘러본다
@@ -98,14 +106,22 @@ export const takeoutCup = (seed, activity, hour, rain, age, cold) => {
   const h = Math.imul(seed ^ 0x6a09e667, 0x85ebca6b) >>> 0;
   return h % 100 >= p ? 0 : ((h >>> 8) % 100 < (cold ? 40 : 75) ? 4 : 5);
 };
-// 흡연 (현재 흡연율: 성인 남자 약 30%, 여자 약 6%, 국민건강영양조사 2023 근사). 19세 이상, 사람마다 고정
+// 흡연 (현재 흡연율: 아래 SMOKE_AGE 나이, 성별 x SMOKE_SIDO 시도 비). 19세 이상, 사람마다 고정
 // 연인 손잡기 (추정): 19~39살 남녀 둘이 일, 출퇴근이 아닌 길을 같이 걸으면 그중 45%를 연인으로 보고(쌍마다 해시), 연인은 80초 주기의 65% 동안 손을 잡는다
 export const coupleHold = (sa, sb, ageA, ageB, maleA, maleB, activity, t) => {
   if (maleA === maleB || !(ageA >= 19 && ageA <= 39 && ageB >= 19 && ageB <= 39) || Math.abs(ageA - ageB) > 8 || /commut|work|exercise|run|hike/.test(activity || '')) return false;
   const h = Math.imul((sa ^ sb) >>> 0, 0x85ebca6b) >>> 0;
   return h % 1000 < 450 && (((t + (h >>> 12) % 80) % 80) + 80) % 80 < 52;
 };
-export const smokes = (seed, age, male) => age >= 19 && ((Math.imul(seed ^ 0x5bd1e995, 0x9e3779b1) >>> 0) % 1000) < (male ? 300 : 60);
+// 나이, 성별 흡연율(%): 국민건강영양조사 2025(잠정) 일반담배 현재흡연율 [나이 상한, 남, 여]. 19~29 남 25.2, 50대 남 34.4가 가장 높고 70세 이상 16.6
+export const SMOKE_AGE = [[30, 25.2, 6.9], [40, 28.2, 7.7], [50, 31.4, 5.0], [60, 34.4, 4.3], [70, 25.6, 2.9], [999, 16.6, 1.4]];
+// 시도 흡연율(%): 2025 지역사회건강조사 시도별 현재흡연율(19세 이상, 연령 표준화; Trends in the Prevalence Gap of Current Smoking
+//   by City and Province, 2016~2025). 전국 값은 시도 2024 추계인구 가중 평균(16.7)으로 나눈 비를 곱한다. 시도를 모르면 1
+export const SMOKE_SIDO = { 서울: 14.9, 부산: 14.8, 대구: 16.6, 인천: 17.3, 광주: 16.9, 대전: 18.0, 울산: 18.6, 세종: 12.4, 경기: 16.2, 강원: 19.5, 충북: 19.6, 충남: 19.8, 전북: 16.4, 전남: 18.2, 경북: 19.4, 경남: 17.0, 제주: 17.2 };
+export const SMOKE_NAT = 16.7;
+export const smokeK = sido => (SMOKE_SIDO[sido] ? SMOKE_SIDO[sido] / SMOKE_NAT : 1);
+export const smokeRate = (age, male, sido) => { if (!(age >= 19)) return 0; const r = SMOKE_AGE.find(a => age < a[0]); return (male ? r[1] : r[2]) / 100 * smokeK(sido); };
+export const smokes = (seed, age, male, sido) => age >= 19 && ((Math.imul(seed ^ 0x5bd1e995, 0x9e3779b1) >>> 0) % 1000) < smokeRate(age, male, sido) * 1000;
 // 담배 한 모금 주기 11초 (추정): 0~1.8초 손을 입에(빨기), 1.8~2.4초 내림, 2~4초 내뿜음. 반환 [손이 입에 간 정도 0~1, 내뿜음 진행 0~1 또는 -1]
 export const smokeBeat = t => { const u = ((t % 11) + 11) % 11, k = u < .5 ? u / .5 : u < 1.8 ? 1 : u < 2.4 ? 1 - (u - 1.8) / .6 : 0, s = k * k * (3 - 2 * k); return [s, u >= 2 && u < 4 ? (u - 2) / 2 : -1]; };
 // 앉아서 다리 꼬기 (추정): 앉은 시간 중 다리를 꼰 몫. 관찰 연구는 자주 꼰다는 방향만 준다(성인 절반 이상이 습관적으로 꼰다).

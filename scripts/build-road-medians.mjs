@@ -223,7 +223,7 @@ export function compileSplit(ch,hd,a,b,c) {
 // reviewed cuts for exactly this source and confirm the slot digest again
 // on the worker. A new location needs its own projection review.
 export function compileCorridor(ch,hd) {
-  if(ch.tx!==-1||ch.tz!==-2||!hd?.links||medianSignature(ch,hd)!==998915544)return;
+  if(ch.tx!==-1||ch.tz!==-2||!hd?.links||medianSignature(ch,hd)!==3927405464)return;
   const keys=[24620080,2295332707,2451313982,4119216388];
   const paths=keys.map(k=>ch.roads.find(r=>key(r)===k));
   if(!paths.every(Boolean))return;

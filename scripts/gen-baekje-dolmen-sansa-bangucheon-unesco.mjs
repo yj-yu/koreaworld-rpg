@@ -9,6 +9,7 @@
 //
 // Zero runtime JS impact: offline build-time procedural generator using heritage-park-kit.mjs
 // Four compact sites, Bangudae rock art and the two main halls at Magoksa.
+import {neungsanri,buildNeungsanriTombs} from './lib/neungsanri.mjs';
 import { markHeritageGlb } from './lib/heritage-watermark.mjs';
 import {magoksaSite,buildMagoksaDaegwangbojeon as buildMagoksa} from './lib/magoksa.mjs';
 
@@ -1130,133 +1131,6 @@ async function buildBusosanseongNakhwaam() {
 }
 
 /**
- * 2) buyeo-neungsanri-tombs:
- *    Buyeo Royal Tombs in Neungsan-ri Park
- *    6 aligned Sabi Baekje royal tumuli (2 rows of 3) with cut-granite curb rings,
- *    axial chamdo avenue, Hongsalmun red ceremonial gate, Jaesil ritual pavilion, pines.
- */
-async function buildNeungsanriTombs() {
-  const b = createHeritageBuilder({
-    matteOpts: { rough: 0.74, metal: 0.04 },
-    emissive: [0.96, 0.80, 0.46],
-    seed: 7302,
-  });
-
-  // 1) Broad Grassy Royal Cemetery Terrace Plinth (42.2 x 37.2 m, minY = -6.40 m)
-  addTerrainPlinthSkirt(b, {
-    x0: -20.5, x1: 20.5, z0: -18.0, z1: 18.0,
-    topY: 0.0, skirtDepth: 6.40,
-    topHex: PAL.turfMid, sideHex: PAL.graniteDark, copingHex: PAL.graniteMid,
-    batter: 0.60, courses: 3, topSurface: true,
-  });
-
-  // 2) Raised Upper Royal Tomb Terrace (rear row, z: -17.6..-5.8, y: 0.0..0.84)
-  addBox(b, -19.8, 19.8, 0.0, 0.84, -17.6, -5.8, PAL.turfBright, BUCKET.MATTE);
-  // Dressed granite retaining face along south edge of upper terrace (40 mm proud at ends, split around stairs)
-  addBox(b, -19.84, -2.4, 0.0, 0.92, -6.15, -5.65, PAL.graniteMid, BUCKET.MATTE);
-  addBox(b, 2.4, 19.84, 0.0, 0.92, -6.15, -5.65, PAL.graniteMid, BUCKET.MATTE);
-  addFlushStairs(b, {
-    x0: -2.0, x1: 2.0, z0: -5.8, z1: -4.2, yBot: 0.0, yTop: 0.84, steps: 4,
-    dir: '+z', stepHex: PAL.graniteBright, altHex: PAL.graniteLight, cheekHex: PAL.graniteDark,
-  });
-
-  // 3) 6 Aligned Sabi Baekje Royal Tumuli (2 neat rows of 3 with granite retaining rings)
-  const rearTombs = [
-    { x: -12.4, z: -11.8, rx: 4.5, rz: 4.3, h: 4.35, seed: 201 },
-    { x: 0.0, z: -12.0, rx: 4.9, rz: 4.6, h: 4.85, seed: 202 },
-    { x: 12.4, z: -11.8, rx: 4.5, rz: 4.3, h: 4.40, seed: 203 },
-  ];
-  for (const t of rearTombs) {
-    addTumulusMound(b, {
-      x: t.x, z: t.z, y: 0.84, rx: t.rx, rz: t.rz, h: t.h,
-      segs: 12, rings: 3, baseCurb: true, curbH: 0.42, curbHex: PAL.graniteLight,
-      grassHex: PAL.turfMid, sunHex: PAL.turfBright, shadeHex: PAL.turfShade, sink: 0.16, seed: t.seed,
-    });
-  }
-  const frontTombs = [
-    { x: -12.2, z: -0.4, rx: 4.3, rz: 4.1, h: 3.95, seed: 204 },
-    { x: 0.0, z: -0.4, rx: 4.5, rz: 4.2, h: 4.30, seed: 205 },
-    { x: 12.2, z: -0.4, rx: 4.3, rz: 4.1, h: 4.05, seed: 206 },
-  ];
-  for (const t of frontTombs) {
-    addTumulusMound(b, {
-      x: t.x, z: t.z, y: 0.0, rx: t.rx, rz: t.rz, h: t.h,
-      segs: 12, rings: 3, baseCurb: true, curbH: 0.42, curbHex: PAL.graniteLight,
-      grassHex: PAL.turfMid, sunHex: PAL.turfBright, shadeHex: PAL.turfShade, sink: 0.16, seed: t.seed,
-    });
-  }
-
-  // 4) Formal Axial Ceremonial Avenue (chamdo) & Disjoint Cross-Aisle (solid 3D slabs flush at y = 0.0)
-  addBox(b, -2.2, 2.2, 0.0, 0.04, 4.4, 17.4, PAL.graniteBright, BUCKET.MATTE);
-  addBox(b, -17.6, -2.22, 0.0, 0.04, 5.2, 7.6, PAL.gravelLight, BUCKET.MATTE);
-  addBox(b, 2.22, 17.6, 0.0, 0.04, 5.2, 7.6, PAL.gravelLight, BUCKET.MATTE);
-
-  // 5) Red Ceremonial Hongsalmun Gate straddling the South Avenue (z = +14.6)
-  addCleanHongsalmun(b, { cx: 0.0, cz: 14.6, y: 0.0, width: 4.6, height: 4.8, spikes: 7 });
-
-  // 6) Jaesil Ritual Pavilion on SE lawn (x: +8.2..+16.6, z: +8.8..+14.2)
-  const jCx = 12.4, jCz = 11.5;
-  addBox(b, 8.2, 16.6, 0.0, 0.62, 8.8, 14.2, PAL.graniteMid, BUCKET.MATTE);
-  addBox(b, 8.35, 16.45, 0.62, 0.76, 8.95, 10.25, PAL.maruLight, BUCKET.MATTE);
-  addFlushStairs(b, {
-    x0: 11.1, x1: 13.7, z0: 7.6, z1: 8.8, yBot: 0.0, yTop: 0.62, steps: 3,
-    dir: '-z', stepHex: PAL.graniteBright, altHex: PAL.graniteLight, cheekHex: PAL.graniteDark,
-  });
-
-  const jRoof = addClosedPaljakRoof(b, {
-    cx: jCx, cz: jCz,
-    eaveX: 5.4, eaveZ: 3.8, ridgeX: 3.1,
-    eaveH: 3.55, ridgeH: 6.10, topH: 6.45,
-    eaveLift: 0.28, ridgeLift: 0.14, roofThick: 0.34,
-    xSegs: 2, zSegs: 2, gableSplit: 0.46,
-  });
-
-  const jWallTop = minRoofTopOverRect(jRoof, 8.8, 16.0, 10.2, 13.7) - 0.12;
-  addBox(b, 8.8, 16.0, 0.62, jWallTop, 10.2, 13.7, PAL.plasterWarm, BUCKET.MATTE);
-
-  // 4 Front Veranda Columns on -Z face clamped into jRoof.meshBotY / meshTopY
-  const jColXs = [8.9, 11.2, 13.6, 15.9];
-  let jMinColTop = Infinity;
-  for (const px of jColXs) {
-    let maxSoff = -Infinity, minTop = Infinity;
-    for (const [ox, oz] of [[-0.13, -0.13], [0.13, -0.13], [-0.13, 0.13], [0.13, 0.13]]) {
-      maxSoff = Math.max(maxSoff, jRoof.meshBotY(px + ox, 9.20 + oz));
-      minTop = Math.min(minTop, jRoof.meshTopY(px + ox, 9.20 + oz));
-    }
-    const cTop = (maxSoff + minTop) * 0.5;
-    jMinColTop = Math.min(jMinColTop, cTop);
-    addBox(b, px - 0.20, px + 0.20, 0.62, 0.84, 9.00, 9.40, PAL.graniteDark, BUCKET.MATTE);
-    addPillar(b, px - 0.13, px + 0.13, 0.82, cTop, 9.07, 9.33, PAL.crimson, BUCKET.MATTE);
-  }
-  const jBeamTop = Math.min(jMinColTop - 0.04, jRoof.meshTopY(jCx, 9.10) - 0.10);
-  // Inset tie beam 35 mm inside column faces (9.105..9.295 vs 9.07..9.33)
-  addBox(b, 8.9, 15.9, jBeamTop - 0.30, jBeamTop, 9.105, 9.295, PAL.hanokDark, BUCKET.MATTE, { bottom: true });
-
-  // Warm Glowing Hanji Doors facing the tomb avenue (-Z)
-  addSolidHanjiDoors(b, {
-    u0: 9.4, u1: 15.4, y0: 0.90, y1: 2.95, wallCoord: 10.20,
-    face: '-z', bays: 3, glowHex: PAL.glowWarm,
-  });
-
-  // 7) Baekje Stone Lanterns, Heritage Stele, Benches & Perimeter Pines (up to 8.8 m!)
-  addCleanStoneLantern(b, { x: -3.8, z: 9.8, y: 0.0, scale: 0.92 });
-  addCleanStoneLantern(b, { x: 3.8, z: 9.8, y: 0.0, scale: 0.92 });
-  addCleanStele(b, { x: -11.6, z: 11.8, y: 0.0, scale: 1.0, facing: '+z' });
-  addCleanBench(b, { x: -6.4, z: 8.8, y: 0.0, axis: 'x', style: 'granite' });
-  addCleanBench(b, { x: -6.4, z: 13.6, y: 0.0, axis: 'x', style: 'timber' });
-
-  addCleanPine(b, { x: -17.6, z: -15.4, y: 0.84, scale: 1.38, leanX: 0.35, leanZ: 0.25, seed: 211 });
-  addCleanPine(b, { x: 17.6, z: -15.2, y: 0.84, scale: 1.42, leanX: -0.35, leanZ: 0.25, seed: 212 });
-  addCleanPine(b, { x: -17.2, z: 13.8, y: 0.0, scale: 1.24, leanX: 0.30, leanZ: -0.20, seed: 213 });
-  addCleanBroadleafTree(b, { x: 17.6, z: 4.8, y: 0.0, scale: 1.05, seed: 214, tint: 'zelkova' });
-
-  const outPath = path.join(REPO_ROOT, 'public/models/heroes/buyeo-neungsanri-tombs.glb');
-  const stat = await exportHeritageGlb(b, { prefix: 'buyeo_neungsanri_tombs', outPath });
-  stat.bytes = await packLeanGlb(outPath);
-  return stat;
-}
-
-/**
  * 3) buyeo-naseong-east-gate:
  *    Buyeo Naseong Fortress East Gate Wall Park
  *    Deep -9.20 m rampart slope skirt, sweeping rammed-earth & stone Baekje fortress rampart,
@@ -1679,31 +1553,9 @@ async function main() {
       build: buildBusosanseongNakhwaam,
     },
     {
-      id: 'buyeo-neungsanri-tombs',
-      name: '부여 능산리 고분군 공원',
-      enName: 'Buyeo Royal Tombs in Neungsan-ri Park',
+      ...neungsanri,
       gu: '충남 부여군',
       enGu: 'Buyeo, Chungnam',
-      lat: 36.27611,
-      lon: 126.94250,
-      hx: 20.5,
-      hz: 18.0,
-      exR: 30,
-      metaR: 29,
-      tcR: 31,
-      yOff: -0.25,
-      maxSkirtY: -6.2,
-      coll: [
-        [-16.8, -7.6, -15.4, -6.6, 5.4],
-        [-4.8, 4.8, -15.6, -6.4, 5.7],
-        [7.6, 16.8, -15.4, -6.6, 5.4],
-        [-16.4, -7.6, -4.4, 4.0, 4.4],
-        [-4.4, 4.4, -4.4, 4.0, 4.6],
-        [7.6, 16.4, -4.4, 4.0, 4.4],
-        [7.8, 17.0, 8.2, 14.6, 6.5],
-        [-13.4, -10.2, 10.6, 13.0, 3.2],
-      ],
-      notes: 'Original procedural GLB exterior of Buyeo Royal Tombs in Neungsan-ri Park (UNESCO World Heritage Baekje Historic Areas, Historic Site No. 14) in Buyeo, Chungnam, generated by scripts/gen-baekje-dolmen-sansa-bangucheon-unesco.mjs. Six aligned Sabi Baekje royal tumuli arranged in two tiered rows of three with cut-granite retaining curb rings, granite terraced hillside stairway, axial granite ceremonial avenue, red spiked Hongsalmun spirit gate, Jaesil ritual pavilion with closed paljak giwa roof and warm glowing hanji doors, stone lanterns, heritage stele, benches, perimeter Korean red pines, and terrain plinth skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
       build: buildNeungsanriTombs,
     },
     {
@@ -1816,10 +1668,12 @@ async function main() {
     },
   ];
 
+  const single = process.argv.includes('--neungsanri-only');
+  const sites = single ? siteSpecs.filter(s => s.id === neungsanri.id) : siteSpecs;
   // Check Seoul 25-gu bbox & bakedChunks exclusion before generating
   const manifestDoc = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'public/chunks/manifest.json'), 'utf8'));
   const bakedChunks = manifestDoc.chunks || {};
-  for (const s of siteSpecs) {
+  for (const s of sites) {
     const inSeoul25 = s.lat > 37.413 && s.lat < 37.715 && s.lon > 126.764 && s.lon < 127.184;
     if (inSeoul25) throw new Error(`${s.id}: coordinates inside Seoul 25-gu bbox`);
     const [sx, sz] = latLonToXZ(s.lat, s.lon, REPO_ROOT);
@@ -1831,7 +1685,7 @@ async function main() {
 
   // Sample live Terrarium z14 DEM (center + 4 corners per site) in compact batches
   const demPts = [];
-  for (const s of siteSpecs) {
+  for (const s of sites) {
     const [cx, cz] = latLonToXZ(s.lat, s.lon, REPO_ROOT);
     demPts.push(
       [cx, cz],
@@ -1844,8 +1698,8 @@ async function main() {
   const demVals = sampleDemBatched(demPts, DEM_CACHE);
 
   const batchLandmarks = [];
-  for (let i = 0; i < siteSpecs.length; i++) {
-    const s = siteSpecs[i];
+  for (let i = 0; i < sites.length; i++) {
+    const s = sites[i];
     const stats = await s.build();
     const subDem = demVals.slice(i * 5, i * 5 + 5);
     const temple = s.build === buildMagoksaDaegwangbojeon;
@@ -1940,6 +1794,13 @@ async function main() {
     landmarks: batchLandmarks,
   };
   const batchPath = path.join(REPO_ROOT, 'scripts/regional-landmarks/batches/baekje-dolmen-sansa-bangucheon-unesco.json');
+  if (single) {
+    const current = JSON.parse(fs.readFileSync(batchPath));
+    const index = current.landmarks.findIndex(row => row.hero.id === neungsanri.id);
+    if (index < 0) throw new Error('Missing Buyeo entry');
+    current.landmarks[index] = batchLandmarks[0];
+    batchDoc.landmarks = current.landmarks;
+  }
   fs.mkdirSync(path.dirname(batchPath), { recursive: true });
   fs.writeFileSync(batchPath, JSON.stringify(batchDoc, null, 2) + '\n', 'utf8');
   console.log(`[OK] Wrote batch manifest: ${path.relative(REPO_ROOT, batchPath)}`);

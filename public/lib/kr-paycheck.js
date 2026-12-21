@@ -94,6 +94,15 @@ export const NP_AVG_MAN = 70;
 //   키는 lib/kr-life-economy.js REGIONS id(강남권은 서울 값). 광주, 전남은 2026-07 통합 전 4월 값을 따로 씀
 export const WAGE_SIDO = { national: 4294, seoul: 4852, gangnam: 4852, busan: 3741, daegu: 3583, incheon: 3899, gwangju: 3567, daejeon: 3850, ulsan: 4545, sejong: 4224, gyeonggi: 4309, gangwon: 3561, chungbuk: 4043, chungnam: 4422, jeonbuk: 3521, jeonnam: 3898, gyeongbuk: 4000, gyeongnam: 4050, jeju: 3408 };
 export const wageK = id => (WAGE_SIDO[id] || WAGE_SIDO.national) / WAGE_SIDO.national;
+// 65세 이상 일 안 하는 시민의 시도 차이: 2023 노인실태조사 노인 가구소득 가운데 공적이전 25.9, 사적이전 8, 재산 6.7 %. 연금과 기초연금(공적이전)은
+//   전국이 같은 제도라 그대로 두고, 사적이전과 재산소득 몫(14.7 / 40.6)만 시도 1인당 가계총처분가능소득 비(2024 지역소득 잠정, 통계표 9, 만원)로
+//   움직인다(서울 1.06배, 제주 .96배; 몫을 나눈 방식은 추정)
+export const DISP_SIDO = { national: 2782, seoul: 3222, gangnam: 3222, busan: 2616, daegu: 2578, incheon: 2687, gwangju: 2778, daejeon: 2875, ulsan: 3112, sejong: 2838, gyeonggi: 2791, gangwon: 2524, chungbuk: 2655, chungnam: 2561, jeonbuk: 2613, jeonnam: 2680, gyeongbuk: 2486, gyeongnam: 2506, jeju: 2461 };
+export const OLD_PRIV = 14.7 / 40.6;
+// 가족이 주는 용돈, 생활비(19세 아래 KID_ALLOW, 대학생 STUDENT_ALLOW, 가족과 사는 무직 60만, god/body.js payOf)는 전국 조사 값에 같은 시도 비를
+//   그대로 곱한다(부모 살림 비, 추정)
+export const dispK = id => (DISP_SIDO[id] || DISP_SIDO.national) / DISP_SIDO.national;
+export const oldIncK = id => 1 - OLD_PRIV + OLD_PRIV * (DISP_SIDO[id] || DISP_SIDO.national) / DISP_SIDO.national;
 export const npStartAge = by => NP_START.find(([y]) => by <= y)[1];
 /** 이 나이(올해 기준)면 국민연금을 받는가 */
 export const npOn = (age, t = Date.now()) => Number.isFinite(+age) && +age >= npStartAge(+kstDate(t).slice(0, 4) - +age);

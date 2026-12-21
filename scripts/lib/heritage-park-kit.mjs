@@ -314,7 +314,7 @@ export function createHeritageBuilder({
 /**
  * Export builder geometry to an uncompressed glTF 2.0 binary (.glb).
  */
-export async function exportHeritageGlb(b, { prefix, outPath, millimetres = false }) {
+export async function exportHeritageGlb(b, { prefix, outPath, millimetres = false, quantum = millimetres ? .001 : 0 }) {
   if (!prefix || typeof prefix !== 'string') throw new Error('exportHeritageGlb: prefix is required');
   if (!outPath || typeof outPath !== 'string') throw new Error('exportHeritageGlb: outPath is required');
 
@@ -408,7 +408,8 @@ export async function exportHeritageGlb(b, { prefix, outPath, millimetres = fals
 
   fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
   const io = new NodeIO();
-  if (millimetres) {
+  if (!Number.isFinite(quantum) || quantum < 0) throw new Error("Invalid position precision");
+  if (quantum) {
     // Compact local parks only. Keep the pivot, materials and hard edges.
     const { KHRMeshQuantization } = await import('@gltf-transform/extensions');
     const { weldPrimitive } = await import('@gltf-transform/functions');
@@ -419,13 +420,13 @@ export async function exportHeritageGlb(b, { prefix, outPath, millimetres = fals
         const pos = prim.getAttribute('POSITION');
         const norm = prim.getAttribute('NORMAL');
         const tint = prim.getAttribute('COLOR_0');
-        if (pos.getArray().some(v => Math.abs(v) > 32.767)) throw new Error('Park too wide for millimetres');
-        pos.setArray(Int16Array.from(pos.getArray(), v => Math.round(v * 1000)));
+        if (pos.getArray().some(v => Math.abs(v) > 32767 * quantum)) throw new Error('Park too wide for position precision');
+        pos.setArray(Int16Array.from(pos.getArray(), v => Math.round(v * (1 / quantum))));
         norm.setArray(Int8Array.from(norm.getArray(), v => Math.round(v * 127))).setNormalized(true);
         tint.setArray(Uint8Array.from(tint.getArray(), v => Math.round(v * 255))).setNormalized(true);
         weldPrimitive(prim, { overwrite: true });
       }
-      node.setScale([.001, .001, .001]);
+      node.setScale([quantum, quantum, quantum]);
     }
   }
   await io.write(outPath, doc);

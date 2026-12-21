@@ -85,7 +85,72 @@ const kr = await mk();
 const st = rd('src/streamer.js');
 assert.ok(/const miss = !isS && !!krMod\?\.demMissed\?\.\(tx, tz\), upgraded = tFast\.has\(k\) && !fast && !miss;\s*if \(fast \|\| miss\) tFast\.add\(k\); else tFast\.delete\(k\);/.test(st), 'miss tiles stay fast');
 assert.ok(/if \(hit && \([^\n]*\|\| krMod\?\.demWait\?\.\(tx, tz\)\)\) \{ if \(!tDataC\.has\(k\)\) cacheTD\(k, hit\); return hit; \}/.test(st), 'cached build while waiting');
-assert.ok(/if \(!cur\.fast \|\| lSpd > 28 \|\| krMod\?\.demWait\?\.\(tx, tz\)\) continue;/.test(st), 'upgrade waits');
+assert.ok(/if \(!cur\.fast \|\| lSpd > 28 \|\| \(!cur\.groundChanged && krMod\?\.demWait\?\.\(tx, tz\)\)\) continue;/.test(st), 'only already received ground changes can refresh during the wait');
+// Keep the network down while the local hill samples recover. Check the
+// vertices in the scene as well as the ground used by a stationary player.
+{
+  const { THREE, S, D, manifest, overviewBuf, createZeroHitch, getJ } = await import('../scripts/stream-test-world.mjs');
+  D.setSeoulDistrictBoundaries(await getJ('data/seoul-district-boundaries.json'));
+  const file = globalThis.fetch;
+  let elapsed = 0, patches = 0, overviews = 0, lists = 0;
+  performance.now = () => elapsed;
+  globalThis.fetch = async (url, options) => {
+    if (/^https?:/.test(url)) throw new TypeError('offline');
+    if (String(url).endsWith('korea-atlas.json')) {
+      lists++;
+      if (lists === 1) throw new TypeError('no catalogue yet');
+    }
+    if (String(url).endsWith('korea-overview.bin')) {
+      overviews++;
+      if (overviews === 1) return new Response(new ArrayBuffer(10));
+    }
+    if (String(url).endsWith('dem-patches.bin')) {
+      patches++;
+      if (elapsed < 30000) return new Response(fs.readFileSync('public/data/dem-patches.bin').subarray(0,-1));
+    }
+    return file(url, options);
+  };
+  // Leave vertices on the CPU for inspection instead of sending them to GL.
+  globalThis.location.search = '?pool=0';
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60,16/9,1,30000);
+  const stream = S.createChunkStreamer(scene, manifest, overviewBuf, null, createZeroHitch({scene,camera}));
+  stream.setQuality('low');
+  const x = Math.round(px / 10) * 10, z = Math.round(pz / 10) * 10;
+  const vx = x / 10 - Math.floor(x / 1000) * 100, vz = z / 10 - Math.floor(z / 1000) * 100;
+  const sample = async ms => {
+    T += ms;
+    elapsed += ms;
+    await stream.ensureInitial(x,z);
+    const ground = S.heightAt(x,z), mesh = [], vertex = vz * 101 + vx;
+    scene.traverse(o => {
+      const p = o.geometry?.getAttribute?.('position');
+      if (p?.count === 101 * 101 && p.getX(vertex) === x && p.getZ(vertex) === z) mesh.push(p.getY(vertex));
+    });
+    assert.deepEqual(mesh, [ground], 'the ground and visible terrain must change together');
+    return ground;
+  };
+  assert.equal(await sample(0), 0);
+  assert.ok(!stream.korea.kov && !stream.korea.atlas);
+  assert.equal(await sample(0), 0);
+  assert.equal(overviews, 1, 'no immediate second request');
+  assert.equal(lists, 1);
+  assert.equal(patches, 0);
+  const fallback = await sample(11000);
+  assert.ok(fallback > 10 && fallback < 30, 'the overview can recover first');
+  assert.equal(overviews, 2);
+  assert.equal(lists, 2);
+  assert.ok(stream.korea.kov && stream.korea.atlas);
+  assert.equal(patches, 0, 'adjacent chunks share the first failed DEM request');
+  assert.equal(await sample(11000), fallback, 'a partial patch file is retried later');
+  assert.equal(patches, 1);
+  const peak = await sample(21000);
+  assert.ok(peak > 190 && peak < 205, 'the local hill supplants the overview');
+  assert.equal(patches, 2);
+  assert.equal(await sample(43000), peak);
+  assert.equal(patches, 2, 'keep successful local data during further online retries');
+  assert.equal(overviews, 2);
+  console.log('[PASS] Yudalsan visible terrain and walking height', fallback, peak);
+}
 for (const s of [rd('src/korea-stream.js'), st, rd('tests/korea-dem-retry.mjs')]) assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
 console.log(`[PASS] korea DEM retry: a tile built while a terrarium request failed (Mokpo Yudalsan, shots-1214-y: overview 16 m on a 199 m hill) is recorded, waits ${DEM_RETRY_MS / 1000} s (doubling, up to ${DEM_RETRY_MAX / 1000} s) and builds the hill once the DEM loads; 404 and no-canvas are not misses; the streamer keeps such a tile fast, serves its cached build while waiting and upgrades it after`);
 process.exit(0);

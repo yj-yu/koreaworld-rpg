@@ -39,7 +39,7 @@ assert.ok(acts.size >= 8, 'routines should mix at least 8 activities');
   for (const c of C) {
     const p = R.plansRest[c.uuid], w = R.plans[c.uuid], work = q => q.filter(r => r[2] === 'work_focus').map(r => r[0] + '-' + r[1]).join();
     assert.equal(p[0][0], 0); assert.equal(p.at(-1)[1], 24);
-    for (let i = 0; i < p.length; i++) { assert.ok(p[i][1] > p[i][0]); if (i) assert.equal(p[i][0], p[i - 1][1]); assert.ok(p[i][3] === 'hike' ? R.hikes?.[c.uuid]?.lat : c.anchors[p[i][3]], `${c.uuid} rest anchor ${p[i][3]}`); }
+    for (let i = 0; i < p.length; i++) { assert.ok(p[i][1] > p[i][0]); if (i) assert.equal(p[i][0], p[i - 1][1]); assert.ok(p[i][3] === 'hike' ? R.hikes?.[c.uuid]?.lat : p[i][3] === 'hikeR' ? R.hikesRest?.[c.uuid]?.lat : c.anchors[p[i][3]], `${c.uuid} rest anchor ${p[i][3]}`); }
     if (!work(w)) continue;
     if (shift(c.occupation)) { assert.equal(work(p), work(w), `${c.uuid} shift worker keeps hours`); kept++; }
     else { assert.ok(!p.some(r => r[2] === 'work_focus' || r[2] === 'commute_transit'), `${c.uuid} office worker off on rest day`); off++; }
@@ -392,5 +392,11 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   const ui = fs.readFileSync('public/npc/npc-ui.js', 'utf8');
   assert.match(ui, /T\.ci/); assert.match(ui, /function vary\(/); assert.match(ui, /tierUsed === 'tier0'/, 'LLM replies are never replaced');
   assert.match(fs.readFileSync('public/phone/phone.js', 'utf8'), /n\.lm\(!lmOn\)/, 'phone chat can opt in to the browser AI');
+}
+{
+  // 단시간 근로: 주 36시간 미만 취업자 23.9%(2023), 30.8%(2024). 굽기의 PART_TIME(추정)이 사라지면 모두 전일제가 된다
+  const wh = p => (p || []).filter(r => r[2] === 'work_focus').reduce((a, r) => a + r[1] - r[0], 0);
+  const wk = C.map(c => wh(R.plans[c.uuid]) * 5 + wh(R.plansRest[c.uuid]) * 2).filter(h => h > 0), sh = wk.filter(h => h < 36).length / wk.length;
+  assert.ok(sh > .15 && sh < .4, `share of workers under 36 h a week ${sh.toFixed(2)}`);
 }
 console.log('[PASS] npc routines, activity dialogue pools, browser AI tier3 wiring, CIT-4 tracked plan legs');
