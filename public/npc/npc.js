@@ -2216,15 +2216,16 @@ export function createNpcManager(
   };
   const indoor = [];
   // 실내와 거리에서 근접 한도와 캐시를 공유한다. 외출하는 가족만 거리 시민과 함께 고른다.
-  function drawNear(dt, all, pos, low, speaker) {
-    const list = guestOnly || guests[0]?.guestScene ? indoor : all, n = list.length;
-    for (const q of guests) {
+  function drawNear(dt, all, pos, low, speaker, passengers) {
+    const visitors = passengers ?? guests;
+    const list = guestOnly || visitors[0]?.guestScene ? indoor : all, n = list.length;
+    for (const q of visitors) {
       const a = stepGuest(q, slots, dt);
       if (a) list.push(a);
     }
-    low ||= !!guests[0]?.guestLow;
+    low ||= !!visitors[0]?.guestLow;
     if (!pos) nearAv?.hideAll();
-    else if (nearAv) nearAv.step(dt, list, pos.x, pos.z, open && sel?.uuid, low, speaker);
+    else if (nearAv) nearAv.step(dt, list, pos.x, pos.z, open && sel?.uuid, low, speaker, !!passengers);
     else if (!nearP && !globalThis.__koopNoNearAv) nearP = import('./npc-avatars.js').then(m => { if (!disposed) nearAv = m.createNearAvatars({ scene, low, THREE, slots, camera }); }).catch(() => {});
 
     // 아직 조립 중이거나 먼 손님만 인스턴스로 보낸다. 근접 인물의 빈 삼각형을 그리지 않는다.
@@ -2250,6 +2251,45 @@ export function createNpcManager(
       m.instanceMatrix.needsUpdate = a.needsUpdate = fade.needsUpdate = true; if (la) la.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
+  }
+  // Subway frames replace the street update. Borrow the existing GLBs,
+  // clothing, pose buffers and near-avatar cache only while visible. This
+  // group must be detached before the disposable station is traversed.
+  let metroGroup;
+  function metroGuests(dt, records, pos) {
+    if (!ready || disposed || !citizens.length) return;
+    if (!metroGroup) {
+      metroGroup = new THREE.Group();
+      metroGroup.name = 'metro-citizens';
+      for (const {m} of batches) metroGroup.add(m);
+    }
+    for (const q of records) {
+      q.guestScene = metroGroup;
+      if (q.lk) q.lk.guestScene = metroGroup;
+      q.npc ??= citizens[hashString(q.id) % citizens.length];
+    }
+    for (const s of slots.values()) {
+      s.n = s.c.k = 0;
+      s.b.center.copy(pos);
+    }
+    uT.value = performance.now() / 1e3 % 1e4;
+    dressForWeather();
+    const low = !!isLowSpec?.();
+    camera?.updateMatrixWorld();
+    drawNear(dt, indoor, pos, low, null, records);
+    finishDraw(low);
+    return metroGroup;
+  }
+  function endMetro() {
+    if (!metroGroup) return;
+    nearAv?.hideAll();
+    for (const {m} of batches) {
+      m.visible = false;
+      m.count = 0;
+      scene.add(m);
+    }
+    metroGroup.removeFromParent();
+    metroGroup = null;
   }
   // 쉬는 날(토, 일, 공휴일, 대체공휴일)에는 굽힌 휴일 계획(routines.json plansRest)을 쓴다. 날이 바뀌면 다시 고른다 (__game.weekday로 고정 가능)
   let restOn = null, snOn = false, restT = 0, dayK = null;
@@ -3362,6 +3402,7 @@ export function createNpcManager(
     shade?.dispose();
     commutes.dispose();
     busSeats?.reset();
+    endMetro();
     disposed = true; ready = false; removeEventListener('koop:act',rememberSupport); sim?.dispose(); historyStore.dispose(); removeEventListener('koop:body',changeBody); nearAv?.dispose(); pl?.dispose(); setNav(0); closeDrawer(); removeEventListener('keydown', onKey, true);
     for (const s of batches) { scene.remove(s.m); s.m.dispose(); s.g.dispose(); s.m.customDepthMaterial?.dispose(); }
     batches.length = 0; slots.clear(); guMap.clear(); guC.length = subPts.length = hubPts.length = 0; scene.remove(ringMesh);
@@ -3579,6 +3620,7 @@ export function createNpcManager(
   });
 
   return {
+    metroGuests, endMetro,
     get busSeat() { return busSeats?.view(); },
     // Read the final animated posture and mood, including social cues and
     // weather. An instance slot can have another walker after a handoff.

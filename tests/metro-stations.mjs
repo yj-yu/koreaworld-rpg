@@ -1,0 +1,839 @@
+import { entryLine, entrySlope } from '../public/metro/metro-concourse.js';
+import { capitalNetwork } from '../public/metro/capital-network.js';
+import { platformFinishes } from '../public/metro/platform-finishes.js';
+import { architectureFor } from '../public/metro/metro-architecture.js';
+import * as entrances from '../public/metro/metro-entrance.js';
+import { readerTypes, pitch } from '../public/metro/metro-readers.js';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { pointInPoly as pip, quadsOf, fmt, segProj, getSh, colGeo, n3 } from '../src/streamer.js';
+import '../scripts/lib/world-static.mjs';
+import '../scripts/lib/han-river.mjs';
+import { DECK, platformTrain, trainRoom } from '../public/metro/metro-rail.js';
+import { createMetroWalk } from '../public/metro/metro-walk.js';
+import { setImmediate as tick } from 'node:timers/promises';
+import make from '../public/app-ext/subway.js';
+
+const json = file => JSON.parse(fs.readFileSync('public/' + file));
+const { origin, mapRoads, mapW } = json('chunks/manifest.json');
+const stationsRaw = json('data/subway-stations.json');
+const M = json('data/subway-meta.json');
+
+// Run the game controller against every real entrance. Elide GPU uploads,
+// text rendering and chunk IO while keeping the station and fare logic.
+const mkCv = () => [{},new Proxy({measureText:()=>({width:80})},{get:(o,k)=>o[k] ?? (()=>{})})];
+const controls=[];
+const mkEl = () => ({style:{},blur(){},querySelector:mkEl,appendChild(){},append(){},remove(){},
+  getContext:()=>mkCv()[1],classList:{contains:()=>false,add(){},remove(){}}});
+globalThis.document={body:mkEl(),createElement:name=>{
+  const el=mkEl();
+  if (name==='canvas') {
+    const ctx=mkCv()[1];
+    el.words=[];
+    ctx.clearRect=()=>{el.words.length=0;};
+    ctx.fillText=(value,x,y,...stretch)=>{
+      assert.equal(stretch.length,0);
+      el.words.push(String(value));
+    };
+    el.getContext=()=>ctx;
+  }
+  if (name==='button') controls.push(el);
+  return el;
+}};
+let realBoxes=true;
+const metro=make({capitalNetwork,entrances,THREE,mergeGeometries,SEOUL_ORIGIN:origin,pip,quadsOf,fmt,segProj,getSh,colGeo,mkCv,mkEl,n3,
+  createMetroWalk:deps=>createMetroWalk({...deps,boxes:specs=>{
+    if (realBoxes) return deps.boxes(specs);
+    const stub=new THREE.BufferGeometry();
+    stub.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(specs.length*2),2));
+    return stub;
+  }}),
+  J:{'data/subway-meta.json':async()=>({ok:true,json:async()=>M})}});
+await metro.loadSubwayMeta();
+const scene=new THREE.Scene(), person=new THREE.Group(), velVec=new THREE.Vector3();
+scene.add(person);
+for (const limb of ['la','ra','ll','rl']) person.userData[limb]=new THREE.Group();
+const st={mode:'walk',onGround:true,pos:new THREE.Vector3(),camDist:7,walkPhase:0};
+let now=20000,entries=0,settled=[],closed=false;
+const guestGroup=new THREE.Group();
+let guests, guestFrame;
+const citizens={
+  metroGuests(dt,records) {
+    assert.ok(dt>0);
+    guests=records.slice();
+    return guestGroup;
+  },
+  endMetro() { guests=null; }
+};
+const walk={st,citizens:()=>citizens,keys:new Set(),velVec,camera:new THREE.PerspectiveCamera(),renderer:{getRenderTarget:()=>null,setRenderTarget(){},render(s){guestFrame=guestGroup.parent===s;}},
+  riding:()=>false,getPerson:()=>person,surfaceAt:()=>0,interact:()=>({
+    metroQuote:()=>({sf:1550,closed}),metroEnter:async()=>({id:++entries}),metroExit:async(ticket,dest,active)=>{
+      assert.equal(ticket.id,entries);
+      settled.push(dest.name);
+      return active();
+    }
+  })};
+const metroOpening=new Float32Array(8);
+const system=metro.createSubwaySystem({streamer:{metroOpening},scene,stationsRaw,origin,mapRoads,mapW,walk,heightAt:()=>0,
+  onTeleport:()=>assert.fail("Subway must never teleport"),onToast(){}});
+const {stations}=system;
+const exits=scene.userData.mxSeoul();
+const entrance=(name,ref)=>{
+  const s=stations.find(s=>s.name===name);
+  return entrances.exitProfile(s,s.exits.find(e=>e[3]===ref));
+};
+assert.equal(entrance('서울역','3').type,0);
+assert.equal(entrance('서울역','1').type,7,'ambiguous duplicate');
+assert.equal(entrance('종각','3-1').type,0);
+assert.equal(entrance('서울대입구','5').type,1);
+assert.equal(entrance('서울대입구','7').type,3);
+assert.ok(entrance('서울대입구','7').width<1);
+assert.equal(readerTypes({name:'강변'},'2')[2],'tripod');
+assert.equal(readerTypes({name:'서울대입구'},'2')[2],'flap');
+assert.equal(readerTypes({name:'건대입구'},'7')[2],'open');
+assert.equal(readerTypes({name:'건대입구'},'2')[2],'tripod');
+// The source catalogue is review material only. The browser loads the
+// compact finish map and never needs the photo URLs.
+const catalog=fs.readFileSync('docs/metro-platforms/sources.tsv','utf8').trim().split(/\r?\n/).slice(1);
+const photoKeys=new Set();
+for(const row of catalog) {
+  const [key,name,profile,,url,extra,layout,naver]=row.split('\t');
+  assert.equal(photoKeys.has(key),false,key);
+  photoKeys.add(key);
+  assert.ok(name && url.startsWith('https://'),key);
+  for(const link of [extra,layout,naver]) if(link) assert.equal(new URL(link).protocol,'https:',key);
+  if(profile.startsWith('N')) assert.ok(layout,key);
+  assert.equal(platformFinishes[key],profile,key);
+  assert.match(profile,/^[A-U-][a-lnr-y-][0-9-][dphs-][A-MOP-T]?$/,key);
+}
+const combinations=stationsRaw.stations.flatMap(s=>s.lines.map(id=>{
+  const {key,observed,wall,column,roof,light}=architectureFor(s,{id},false);
+  assert.equal(observed,platformFinishes[s.id+'/'+id]);
+  assert.ok(![wall,column,roof,light].includes('-'),key);
+  return key;
+}));
+assert.deepEqual(new Set(combinations),photoKeys);
+assert.deepEqual(new Set(Object.keys(platformFinishes)),photoKeys);
+assert.notEqual(architectureFor({id:'seoul-stn'},{id:'1'}).roof,
+  architectureFor({id:'seoul-stn'},{id:'4'}).roof);
+assert.equal(architectureFor({id:'regional'},{id:'other'}).observed,'----');
+
+function checkWayfinding(t) {
+  const group=t.view.platformRoom, signs=[];
+  group.traverse(o=>{if(o.visible && o.name.startsWith('metro-sign-')) signs.push(o);});
+  const count=kind=>signs.filter(m=>m.name==='metro-sign-'+kind).length;
+  assert.equal(count('station'),1,t.station.name);
+  assert.equal(count('boarding'),5);
+  const half=t.station.name==='강변' && t.line.id==='2';
+  assert.equal(count('neighbours'),half?0:1);
+  const screen=group.getObjectByName(half?'metro-half-height':'metro-full-height');
+  assert.ok(screen,t.station.name);
+  const leaves=screen.children.filter(o=>o.name==='metro-screen-leaf');
+  assert.equal(leaves.length,2);
+  for(const leaf of leaves) {
+    assert.ok(leaf.children.some(o=>o.material.transparent));
+    assert.equal(leaf.getObjectByName('metro-sign-caution').count,5);
+  }
+  assert.equal(count('exit'),1);
+  assert.equal(count('passage'),t.doors.length+(t.opposite?2:0));
+  const plate=group.getObjectByName('metro-sign-station');
+  const stop=t.run.order[t.shown];
+  const shell=group.getObjectByName('metro-architecture');
+  assert.equal(shell.userData.profile.key,stop.id+'/'+t.line.id);
+  assert.equal(t.view.architecture.pierWidth===0,shell.userData.profile.column==='x');
+  for(const part of shell.children) {
+    if(!part.geometry.attributes.position) continue; // UV-only box stub
+    part.geometry.computeBoundingBox();
+    assert.ok(Number.isFinite(part.geometry.boundingBox.min.y),stop.name);
+  }
+  assert.ok(plate.material.map.image.words.includes(stop.codes[t.line.id]),stop.name);
+  // Both possible mounting bays must clear the nearest column centre.
+  assert.ok(Math.abs((plate.position.x+plate.parent.position.x)%4.8)<.001);
+  assert.ok(plate.geometry.parameters.width/2<2.4-.24);
+}
+assert.deepEqual(stations.find(s=>s.name==='서울역').codes,
+  {1:'133',4:'426',공항:'A01',경의중앙:'P313','GTX-A':'X106'});
+assert.equal(stations.find(s=>s.name==='강변').codes['2'],'214');
+assert.equal(stations.find(s=>s.name==='도림천').codes['2'],'234-1');
+assert.equal(stations.find(s=>s.name==='신내').codes['6'],'648');
+for (const s of stations) for (const line of s.lines) assert.ok(s.codes[line],s.name+' '+line);
+const owners=stations.concat(stations.flatMap(s=>s.exits.slice(1).filter(e=>e[4]!==0).map(()=>s)));
+assert.equal(exits.length,owners.length);
+// A distant staircase must stay visible without opening the pavement
+// under the player or stealing the walk trigger from a nearer exit.
+{
+  const s=stations.find(s=>s.name==='건대입구');
+  const exit=s._xe.find(a=>a.e[3]==='3');
+  const {x,z,yw}=exit;
+  const camera=walk.camera;
+  function look(distance,zoom) {
+    const dx=Math.sin(yw),dz=Math.cos(yw);
+    st.pos.set(x-(distance+2.6)*dx,0,z-(distance+2.6)*dz);
+    camera.position.set(st.pos.x-zoom*dx,zoom*.5+1.4,st.pos.z-zoom*dz);
+    camera.lookAt(x,0,z);
+    system.refreshHeights(st.pos);
+    system.update(.05,st.pos);
+    return scene.children.find(o=>o.visible && o.material?.uniforms?.crop &&
+      Math.hypot(o.position.x-x,o.position.z-z)<.1);
+  }
+  const distant=look(22,7);
+  assert.ok(distant,'exit 3 visible beyond the walking radius');
+  assert.equal(metroOpening[4],0);
+  assert.ok(!st.metro);
+  const near=look(.4,22);
+  assert.ok(near && !distant.visible);
+  assert.ok(near.material.uniforms.crop.value.elements[0]>2,'zoomed aperture uses a cropped view');
+  assert.ok(metroOpening[4]>0);
+  assert.ok(!st.metro);
+  st.bike=true;
+  assert.ok(look(.4,7),'street preview while riding');
+  assert.equal(metroOpening[4],0);
+  assert.ok(!st.metro);
+  st.bike=false;
+  assert.ok(!look(75,7),'distant preview released');
+}
+function enter(i) {
+  const {mx,mz,yaw}=exits[i];
+  st.pos.set(mx+.12*Math.sin(yaw),0,mz+.12*Math.cos(yaw));
+  velVec.set(2*Math.sin(yaw),0,2*Math.cos(yaw));
+  system.refreshHeights(st.pos);
+  system.update(.05,st.pos);
+  if(!st.metro?.room.up) assert.ok(metroOpening[4]>0 && metroOpening[5]>0,'pavement aperture '+i);
+  assert.equal(st.metro?.station.name,owners[i].name,'entrance '+i+' '+owners[i].name);
+  st.metro.draw();
+  assert.ok(metroOpening.every(Number.isFinite),'street projection at entrance '+i);
+  if(!st.metro.room.up) assert.ok(Math.abs(metroOpening[6]-st.metro.path.mouth.lip.y)<.001);
+}
+function forward(n) {
+  for(let i=0;i<n && st.metro;i++) st.metro.step(.05,[1,0,true]);
+}
+function approachGate() {
+  const t=st.metro;
+  const limit=Math.ceil((t.path.gate-t.path.lip+t.room.half+2)*4);
+  for(let i=0;i<limit && !t.barrier.pending;i++) forward(1);
+  assert.ok(t.barrier.pending,t.station.name+' reaches a reader from '+t.exit.number+' at '+t.x+'/'+t.z);
+}
+function sideways(t,door,back=false) {
+  const from=st.pos.clone();
+  st.camYaw=t.yaw;
+  if (t.doors.filter(d=>d.side===door.side).length>1) {
+    // Pick the nearer or farther of two doors on the same end wall.
+    const delta=t.z-(t.path.edge-door.inset);
+    for (let n=0;n<Math.round(Math.abs(delta)*4);n++) t.step(.05,[Math.sign(delta),0,true]);
+  }
+  for(let n=0;n<130 && !t.cross;n++) t.step(.05,[0,door.side,true]);
+  assert.equal(t.cross?.p.platform,door.platform,t.station.name+' '+door.id+' '+t.z+' '+t.x);
+  const {link,mesh}=t.cross;
+  if(t.station.name==='공덕' && t.line.id==='공항' && door.id==='경의중앙') {
+    assert.ok(mesh.children.length>=2,'repeat signs on long transfers');
+    for(const box of mesh.children) {
+      const labels=box.children.filter(m=>m.name==='metro-sign-change');
+      assert.deepEqual(labels.map(m=>m.material.map.image.words[1]),['경의중앙선','공항철도']);
+    }
+  }
+  assert.ok(link.length>10 && link.points.some(p=>p.step));
+  if (back) {
+    forward(1);
+    const stride=person.userData.ll.rotation.x;
+    forward(19);
+    assert.notEqual(person.userData.ll.rotation.x,stride);
+    for (let i=0;i<30 && t.cross;i++) t.step(.05,[-1,0,true]);
+    assert.ok(!t.cross);
+    assert.ok(Math.abs(st.pos.y-from.y)<.01);
+    return;
+  }
+  const expected=t.cross.to.run.platforms[t.cross.to.dock];
+  const before=t.run.platforms[t.dock];
+  const steps=Math.ceil(link.length*4)+1;
+  for(let i=0;i<steps && t.cross;i++) {
+    const last=st.pos.clone();
+    forward(1);
+    assert.ok(last.distanceTo(st.pos)<.6,'discontinuity '+t.station.name);
+    if(t.cross && Math.min(t.cross.d,link.length-t.cross.d)>10) {
+      assert.equal(t.cross.view.platformRoom.visible,false,'platform intruding into transfer');
+      assert.equal(mesh.parent,t.cross.view.scene);
+    }
+  }
+  assert.ok(!t.cross && !t.ride);
+  assert.equal(t.line.id,door.id);
+  assert.ok(walk.camera.getWorldDirection(new THREE.Vector3()).y>-.65,
+    t.station.name+' face the platform on leaving the stairs');
+  assert.ok(Math.abs(st.pos.y-expected.y)<.01);
+  if (expected.y!==before.y) assert.ok(Math.abs(st.pos.y-before.y)>=DECK-.01);
+  for(let i=0;i<70 && Math.abs(t.x)>.22;i++) forward(1);
+  assert.ok(Math.abs(t.x)<.23,'centre '+t.station.name);
+  st.camYaw=t.yaw+Math.PI;
+}
+async function board() {
+  const t=st.metro;
+  const first=t.runs[0],start=first.start;
+  const arrival=(500*first.headway+first.times[start])*1000;
+  now=arrival-3000;
+  if (!t.transfer && !t.barrier.ticket) approachGate();
+  await tick();
+  forward(Math.ceil(t.path.edge*4)+10);
+  assert.ok(Math.abs(t.z-t.path.edge+.49)<.001,t.station.name+' '+t.z+'/'+t.path.edge);
+  now=arrival+400;
+  forward(5);
+  assert.ok(!t.ride);
+  now+=600;
+  forward(5);
+  assert.ok(t.ride,t.station.name);
+  assert.equal(t.run.id,first.id);
+  assert.equal(t.ride.cycle,500);
+  const island=t.run.platforms[t.dock].island;
+  const near=t.view.train.getObjectByName('metro-train-leaf');
+  const far=t.view.train.getObjectByName('metro-train-far-leaf');
+  assert.ok(Math.abs((island?far:near).position.x)>.9,'doors open onto the platform');
+  assert.equal(Math.abs((island?near:far).position.x),0,'opposite doors stay shut');
+  assert.equal(t.view.train.name,'metro-carriage');
+  assert.ok(t.view.scene.getObjectByName('metro-track'));
+  assert.ok(t.view.scene.getObjectByName('metro-concourse'));
+  now+=900;
+  t.step(.05,[0,1,false]);
+  assert.ok(Math.abs(t.x)>.05);
+  return t;
+}
+function travel(t,n=1) {
+  const r=t.run;
+  const arrival=i=>(t.ride.cycle*r.headway+r.times[i])*1000;
+  for (let i=r.start;i<r.start+n;i++) {
+    const last=st.pos.clone();
+    now=arrival(i)+10000+r.tracks[i].duration*500;
+    t.step(.05,[0,0,false]);
+    assert.ok(t.ride.speed>0 && t.ride.speed<=300/3.6);
+    assert.ok(t.view.train.position.distanceTo(st.pos)<1);
+    assert.ok(last.distanceTo(st.pos)>20);
+    assert.equal(t.ride.doors,0);
+    now=arrival(i+1)+1300;
+    t.step(.05,[0,0,false]);
+    assert.equal(st.metro,t);
+    assert.equal(t.ride.speed,0);
+    assert.equal(t.ride.doors,1);
+    assert.equal(t.ride.index,i+1);
+  }
+}
+function walkOff(t) {
+  const stop=t.run.order[t.ride.index];
+  st.camYaw=t.yaw;
+  for(let n=0;n<10 && st.metro===t;n++) forward(1);
+  assert.equal(st.metro.station,stop);
+  now+=1400;
+  st.metro.step(.05,[0,0,false]);
+  assert.ok(st.metro.transfer && !st.metro.alighting);
+}
+async function exitStation() {
+  const t=st.metro, before=settled.length;
+  const steps=Math.ceil(t.path.edge*4)+10;
+  forward(steps);
+  assert.ok(t.settle.pending);
+  await tick();
+  forward(steps+Math.ceil((t.room.half-t.path.lip)*4));
+  assert.ok(!st.metro);
+  assert.equal(settled.length,before+1);
+  assert.equal(settled.at(-1),t.station.name);
+}
+async function visit() {
+  const t=await board();
+  travel(t);
+  walkOff(t);
+  await exitStation();
+}
+const clock=Date.now;
+try {
+  Date.now=()=>now;
+  const sample=['pr','nightly'].includes(process.env.KOOP_TEST_SCOPE);
+  let tested=0,rides=0,secondary=0;
+  const gates=new Map();
+  for (let i=0;i<exits.length;i++) {
+    if (sample && i!==stations.length && i!==exits.length-1 &&
+        !['종각','서울대입구','건대입구','당산','노원','대림','동작','신도림','강변','용산'].includes(owners[i].name) &&
+        (i>=stations.length || !['시청','경의선신촌','신림','이수','구산','인천시청','판교','동탄','김포공항'].includes(owners[i].name))) continue;
+    tested++;
+    now=20000;
+    enter(i);
+    if (realBoxes) {
+      realBoxes=false;
+      const {scene,train}=st.metro.view;
+      const track=scene.getObjectByName('metro-track');
+      const path=scene.getObjectByName('metro-concourse');
+      for (const mesh of [track,path]) {
+        const {section,position}=mesh.geometry.attributes;
+        assert.equal(section.count,position.count);
+        assert.ok(section.array.every(Number.isFinite),'continuous tunnel coordinates');
+      }
+      const finishes=new Set();
+      train.traverse(m=>{
+        if (m.material?.isMeshStandardMaterial) {
+          const uv=m.geometry.attributes.uv;
+          for (let j=0;j<uv.count;j++) finishes.add(uv.getX(j));
+        }
+      });
+      for (const id of [3,4,5,8,9]) assert.ok(finishes.has(id),'train finish '+id);
+      // Look at the top and bottom of each readout from the actual seat
+      // and driver positions. A ceiling lip or console must not mask text.
+      train.updateMatrixWorld();
+      const visible=(panel,eye,y)=>{
+        train.localToWorld(eye);
+        const target=panel.localToWorld(new THREE.Vector3(0,y,0));
+        const ray=new THREE.Raycaster(eye,target.sub(eye).normalize(),.04);
+        assert.equal(ray.intersectObject(train)[0]?.object.name,panel.name);
+      };
+      const cabin=train.getObjectByName('metro-coach-profiles').parent;
+      const led=cabin.children.find(o=>o.name==='metro-sign-led' && !o.position.x && o.position.z<1.7);
+      for(const y of [-.09,.09]) {
+        visible(led,new THREE.Vector3(-.62,1.61,.42),y);
+        for(const name of ['speed','cabRoute'])
+          visible(train.getObjectByName('metro-sign-'+name),new THREE.Vector3(16.45,1.58,.338),y);
+      }
+      const leaves=cabin.children.filter(m=>m.name==='metro-train-leaf');
+      assert.equal(leaves.length,2);
+      for(const leaf of leaves) {
+        assert.ok(leaf.children.some(m=>m.material.transparent));
+        assert.ok(leaf.getObjectByName('metro-door-seals'));
+      }
+    }
+    const t=st.metro, gate=t.path.frame(t.path.gate);
+    if(['종각','서울대입구'].includes(t.station.name)) {
+      // The old first-exit alignment added 75 m and 106 m after the
+      // lower landing. Allow room for one turn and the final flight.
+      assert.ok(t.path.link.length<35,t.station.name+' short platform approach');
+      assert.ok(t.path.edge-t.path.gate<85,t.station.name+' paid walking distance');
+      assert.ok(t.view.root.getObjectByName('metro-sign-route'));
+      assert.ok(t.view.root.getObjectByName('metro-sign-office'));
+    }
+    const slope=entrySlope(t.exit);
+    assert.equal(t.room.up,slope>=0,t.station.name);
+    if(slope) assert.ok((gate.y-t.path.mouth.lip.y)*slope>0,t.station.name+' signed approach');
+    else assert.ok(!t.path.route.points.some(p=>p.step),t.station.name+' level threshold');
+    if(t.station.id==='ov-028' && t.exit.number==='7') {
+      assert.ok(t.path.levelGate && !t.path.link.points.some(p=>p.step));
+      assert.ok(Math.abs(gate.y-t.path.frame(t.path.platform).y)<.01);
+      assert.equal(t.platform.next.name,'영등포');
+    }
+    const bank=t.station.id+'/'+t.line.id+(t.path.levelGate?'/level':'');
+    if(gates.has(bank)) assert.deepEqual(gate,gates.get(bank),t.station.name+' shared gate');
+    else gates.set(bank,gate);
+    if (i<stations.length) {
+      checkWayfinding(t);
+      await visit();
+      rides++;
+    } else {
+      const before=entries;
+      approachGate();
+      await tick();
+      assert.ok(t.barrier.ticket);
+      forward(Math.ceil((t.path.platform-t.z)*4)+7);
+      assert.ok(t.z>=t.path.platform,t.station.name+' exit '+t.exit.number+' reaches platform');
+      assert.equal(entries,before+1);
+      secondary++;
+      t.cancel();
+    }
+    assert.equal(metroOpening[4],0,'closed pavement aperture');
+  }
+  // Walk from a secondary street entrance into the public hall, then
+  // out of a different stair without tapping in or rebuilding the bank.
+  const jonggak=stations.find(s=>s.name==='종각');
+  enter(jonggak._i);
+  const main=st.metro,gatePosition=main.path.frame(main.path.gate);
+  assert.ok(main.view.other && !main.opposite);
+  assert.ok(main.doors.some(d=>d.platform.next?.name==='시청' && d.rise>0),
+    'Jonggak keeps the stairs over the tracks to the opposite platform');
+  assert.ok(main.view.other.platformRoom.getObjectByName('metro-station-rails'));
+  main.cancel();
+  const alt=owners.findIndex((s,i)=>s===jonggak && i>=stations.length);
+  enter(alt);
+  const publicHall=st.metro, bank=publicHall.view.readers;
+  assert.deepEqual(publicHall.path.frame(publicHall.path.gate),gatePosition);
+  assert.ok(publicHall.path.route && publicHall.path.mouth.x);
+  assert.ok(!publicHall.view.root.visible,'distant hall walls must not cut through the approach');
+  const beforeFares=entries;
+  for(let j=0;j<5000 && publicHall.z<publicHall.path.hall+1;j++) {
+    const last=st.pos.clone();
+    forward(1);
+    assert.ok(st.pos.distanceTo(last)<.6,'stair to common hall');
+  }
+  assert.ok(publicHall.z>=publicHall.path.hall && publicHall.z<publicHall.path.gate);
+  assert.ok(publicHall.view.root.visible,'the stair opens into the common hall');
+  const target=publicHall.room.mouths[2];
+  for(let j=0;j<300 && Math.abs(publicHall.x-target.x)>.14;j++)
+    publicHall.step(.05,[0,Math.sign(publicHall.x-target.x),true]);
+  assert.ok(Math.abs(publicHall.x-target.x)<.15);
+  st.camYaw=publicHall.yaw;
+  forward(10);
+  assert.equal(publicHall.path.mouth,target);
+  assert.equal(publicHall.view.readers,bank);
+  forward(Math.ceil(publicHall.path.route.length*4)+10);
+  assert.ok(!st.metro && st.pos.distanceTo(target.lip)<1.3);
+  assert.equal(entries,beforeFares);
+  console.log('[PASS] two street stairs, one public concourse, no charge');
+  assert.equal(entries,rides+secondary);
+  assert.equal(settled.length,rides);
+  enter(stations.findIndex(s=>s.name==='종각'));
+  const trip=await board();
+  travel(trip,3);
+  checkWayfinding(trip);
+  walkOff(trip);
+  assert.equal(st.metro.station.name,'동대문');
+  assert.equal(settled.length,rides);
+  sideways(st.metro,st.metro.doors.find(p=>p.id==='4'));
+  const second=await board();
+  travel(second);
+  walkOff(second);
+  await exitStation();
+  assert.equal(entries,rides+secondary+1);
+  assert.equal(settled.length,rides+1);
+  enter(stations.findIndex(s=>s.name==='을지로입구'));
+  const ring=await board();
+  assert.ok(ring.run.lap);
+  // Ride from the underground line to the low barrier and back. The same
+  // station scene must remove the old signs, panes and moving leaf groups.
+  const low=ring.run.order.findIndex((s,i)=>i>ring.dock && s.name==='강변');
+  assert.ok(low>ring.dock);
+  const high=ring.run.platforms.findIndex((p,i)=>i>low && !p.elevated);
+  assert.ok(high>low);
+  for(const index of [low,high]) {
+    now=(500*ring.run.headway+ring.run.times[index]+2)*1000;
+    ring.step(.05,[0,0,false]);
+    const screen=ring.view.platformRoom;
+    assert.equal(!!screen.getObjectByName('metro-half-height'),index===low);
+    assert.equal(!!screen.getObjectByName('metro-full-height'),index===high);
+    const label=screen.getObjectByName('metro-sign-neighbours');
+    assert.equal(!!label,index===high);
+    if(label) assert.ok(label.material.map.image.words.includes(ring.run.order[index].labelName));
+    assert.equal(Math.abs(screen.getObjectByName('metro-screen-leaf').position.x),1.04);
+    now+=8450;
+    ring.step(.05,[0,0,false]);
+    assert.ok(screen.getObjectByName('metro-screen-leaf').position.x===0);
+  }
+  const mid=ring.run.tracks[ring.dock].duration/2;
+  const begin=(500*ring.run.headway+ring.run.times[ring.dock]+10+mid)*1000;
+  for(const lap of [0,1,2,30]) {
+    now=begin+lap*ring.run.lap*1000;
+    ring.step(.05,[0,0,false]);
+    assert.ok(ring.ride.speed>0);
+    assert.equal(ring.run.order[ring.ride.index],ring.station);
+    const train=platformTrain(ring.run,now-(mid+7)*1000);
+    assert.equal(ring.ride.room,trainRoom(ring.run,train.cycle,ring.dock));
+  }
+  ring.cancel();
+  enter(stations.findIndex(s=>s.name==='연신내'));
+  const end=await board();
+  const tm=end.run;
+  now=(end.ride.cycle*tm.headway+tm.times.at(-1)+7.3)*1000;
+  end.step(.05,[0,0,false]);
+  assert.equal(st.metro.station,tm.order.at(-1));
+  assert.ok(st.metro.alighting);
+  st.metro.cancel();
+  for (const [junction,next] of [['신도림','도림천'],['성수','용답']]) {
+    now=20000;
+    enter(stations.findIndex(s=>s.name===junction));
+    const t=st.metro;
+    approachGate();
+    await tick();
+    while(t.z<t.path.edge-3.55) forward(1);
+    if(t.line.id!=='2') sideways(t,t.doors.find(p=>p.id==='2'));
+    const before=st.pos.y;
+    sideways(t,t.doors.find(p=>p.id==='2' && p.platform.next?.name===next));
+    assert.ok(st.pos.y<=before-DECK+.01);
+    const branch=await board();
+    travel(branch);
+    walkOff(branch);
+    assert.equal(st.metro.station.name,next);
+    await exitStation();
+  }
+  // Re-enter from just outside the reader, without going to street level.
+  enter(stations.findIndex(s=>s.name==='종각'));
+  const initial=await board(), initialEntries=entries;
+  controls[1].onclick();
+  assert.equal(initial.ride.seated,true);
+  assert.equal(Math.abs(initial.x),2.4,'seat is between the doors');
+  controls[1].onclick();
+  assert.equal(initial.ride.seated,false);
+  // Cross the aisle from the seat, then walk along it to the centre door.
+  st.camYaw=initial.yaw;
+  forward(5);
+  assert.ok(initial.z>=initial.path.edge+1.17,'opposite seats block passage');
+  for(let j=0;j<12;j++) initial.step(.05,[0,-Math.sign(initial.x),true]);
+  assert.ok(Math.abs(initial.x)<.1);
+  // The shared citizen meshes are only loaned to the station during draw.
+  // Track one rider through the door, past the track midpoint and back out.
+  const passengers=()=>{
+    initial.draw();
+    assert.ok(guestFrame);
+    assert.equal(guestGroup.parent,null);
+    return guests;
+  };
+  const {run,dock,ride}=initial;
+  const neighbours=initial.view.platformRoom.getObjectByName('metro-sign-neighbours');
+  const words=neighbours.material.map.image.words;
+  for(const i of [dock-1,dock,dock+1]) assert.ok(words.includes(run.order[i].labelName));
+  assert.ok(words.includes('131'));
+  const start=(ride.cycle*run.headway+run.times[dock])*1000;
+  const id='metro/'+run.id+'/'+run.order[dock].id+'/in/0';
+  const rider=()=>passengers().find(q=>q.id===id);
+  const seat=passengers().find(q=>q.mode==='sit');
+  const local=q=>initial.view.train.worldToLocal(new THREE.Vector3(q.x,q.y,q.z));
+  const rest=local(seat);
+  const waiting=rider();
+  assert.equal(waiting.mode,'stand');
+  now=start+5500;
+  initial.step(.05,[0,0,false]);
+  assert.equal(rider().mode,'walk');
+  now=start+10000+run.tracks[dock].duration*750;
+  initial.step(.05,[0,0,false]);
+  assert.equal(initial.shown,dock+1);
+  assert.ok(initial.view.train.getObjectByName('metro-sign-route').material.map.image.words.includes(initial.run.order[dock+1].labelName));
+  initial.ride.cab=true;
+  initial.step(.05,[0,0,false]);
+  const speed=initial.view.train.getObjectByName('metro-sign-speed');
+  assert.ok(speed.material.map.image.words.includes(String(Math.round(initial.ride.speed*3.6))));
+  initial.ride.cab=false;
+  const onboard=rider();
+  assert.ok(onboard===waiting && guests.includes(seat));
+  assert.equal(onboard.mode,'stand');
+  assert.ok(Math.abs(local(onboard).z+.8)<1e-6);
+  assert.ok(local(guests.find(q=>q.id===seat.id)).distanceTo(rest)<1e-6);
+  // Continue forward to the same arrival used by travel().
+  now=(ride.cycle*run.headway+run.times[dock+1])*1000+1300;
+  initial.step(.05,[0,0,false]);
+  assert.equal(rider().mode,'walk');
+  walkOff(initial);
+  const paid=st.metro;
+  assert.ok(Math.abs(paid.transfer.metres-initial.run.tracks[initial.dock].length)<1e-6);
+  const position=st.pos.clone(), first=paid.exit.number;
+  controls[1].onclick();
+  assert.notEqual(paid.exit.number,first);
+  assert.ok(paid.view.platformRoom.getObjectByName('metro-sign-exit').material.map.image.words.includes(String(paid.exit.number)));
+  assert.ok(st.pos.distanceTo(position)<1e-5,'exit change must preserve the platform position');
+  forward(Math.ceil(paid.path.edge*4)); await tick();
+  forward(12);
+  assert.ok(!paid.transfer && !paid.barrier.ticket && paid.z<paid.path.gate);
+  st.camYaw=paid.yaw+Math.PI;
+  forward(22); await tick();
+  assert.equal(entries,initialEntries+1);
+  forward(9);
+  assert.ok(paid.canLift);
+  controls[1].onclick();
+  assert.ok(paid.lift);
+  for(let j=0;j<900 && paid.lift;j++) paid.step(.05,[0,0,false]);
+  assert.equal(paid.z,paid.path.stairEnd);
+  paid.cancel();
+  assert.equal(guests,null);
+  // The island centre connects the two running directions without a new ticket.
+  for(const [name,lane] of [['서울대입구',4.8],['독립문',-4.8],['창신',5.93]]) {
+    enter(stations.findIndex(s=>s.name===name));
+    approachGate(); await tick();
+    const island=st.metro;
+    while(island.z<island.path.edge-3.55) forward(1);
+    const opposite=island.opposite;
+    assert.ok(opposite);
+    assert.ok(!island.doors.some(d=>d.platform===opposite),name+' duplicate stairs');
+    if(name==='서울대입구') {
+      assert.equal(opposite.next.name,'봉천');
+      assert.equal(island.doors.length,0);
+      assert.ok(!island.view.scene.getObjectByName('metro-transfer'));
+    }
+    const height=st.pos.y,paidBefore=entries;
+    island.x=9.6; st.camYaw=island.yaw;
+    forward(25);
+    assert.equal(island.z,island.path.platform+1.09,'bench blocks walking into its seat pan');
+    island.x=lane;
+    for (let j=0;j<45 && island.platform!==opposite;j++) {
+      const last=st.pos.clone();
+      forward(1);
+      if(j) assert.ok(st.pos.distanceTo(last)<.4);
+      assert.ok(Math.abs(st.pos.y-height)<1e-6 && !island.cross,name+' level crossing');
+    }
+    assert.equal(island.platform,opposite);
+    const eye=walk.camera.position;
+    assert.ok(Math.hypot(eye.x-st.pos.x,eye.z-st.pos.z)>3,name+' camera stays across aisle');
+    assert.equal(entries,paidBefore);
+    assert.ok(!island.doors.some(d=>d.platform===island.opposite),name+' duplicate return stairs');
+    closed='closed'; now+=1000;
+    island.step(.05,[0,0,false]);
+    assert.equal(island.view.train.visible,false);
+    assert.deepEqual(system.departures(island.station,island.line.id),[]);
+    closed=false; island.cancel();
+  }
+  // A successful read moves only that lane. No lateral shortcut through
+  // a cabinet, no extra fare and no propulsion on a stationary passage.
+  enter(stations.findIndex(s=>s.name==='서울대입구'));
+  const gate=st.metro, n=entries;
+  st.camYaw=gate.path.frame(gate.path.gate).yaw+Math.PI;
+  gate.yaw=gate.path.frame(gate.path.gate).yaw;
+  gate.z=gate.path.gate-1.53; gate.x=-pitch;
+  forward(10); await tick();
+  assert.equal(entries,n+1);
+  assert.equal(gate.gateLane,-1);
+  for(let j=0;j<6;j++) gate.step(.05,[0,1,true]);
+  assert.ok(Math.abs(gate.x+pitch)<.24);
+  const leaves=gate.view.root.children.filter(o=>o.name.startsWith('metro-reader-'));
+  assert.equal(leaves.length,5);
+  leaves.forEach((o,i)=>assert.equal(o.children[0].scale.x<.05,i===1));
+  forward(10);
+  assert.equal(entries,n+1);
+  assert.ok(gate.canLift);
+  controls[1].onclick();
+  for(const down of [true,false]) {
+    let vertical=0;
+    for(let j=0;j<900 && gate.lift;j++) {
+      const prev=st.pos.clone();
+      gate.step(.05,[0,0,false]);
+      if(Math.abs(prev.y-st.pos.y)>.001) {
+        assert.ok(Math.hypot(prev.x-st.pos.x,prev.z-st.pos.z)<.001,'lift must move vertically');
+        vertical++;
+      }
+    }
+    assert.ok(vertical>15 && !gate.lift);
+    assert.equal(gate.z,down?gate.path.stairEnd:gate.path.landing-1.35);
+    if(down) controls[1].onclick();
+  }
+  assert.equal(entries,n+1);
+  gate.z=gate.path.platform-5;
+  st.camYaw=gate.path.frame(gate.z).yaw+Math.PI;
+  gate.yaw=gate.path.frame(gate.z).yaw;
+  forward(1);
+  const resting=gate.z;
+  for(let j=0;j<20;j++) gate.step(.05,[0,0,false]);
+  assert.equal(gate.z,resting);
+  gate.cancel();
+  console.log('[PASS] exit profiles, individual gate lanes, vertical lift round trip and stationary passage');
+  console.log('[PASS] exit choice, fresh admission, paid lift, seat, island continuity and night service');
+  // Line 2 has a second-floor public hall. Line 7 is beneath the
+  // intersection. Neither route requires boarding the other line first.
+  const konkuk=stations.find(s=>s.id==='konkuk');
+  function konkukEntry(number) {
+    const pin=konkuk._xe.find(a=>a.e[3]===number);
+    enter(exits.findIndex(e=>Math.hypot(e.x-pin.x,e.z-pin.z)<.1));
+    return st.metro;
+  }
+  for(const number of ['6','3']) {
+    const before=entries,t=konkukEntry(number),q=t.path;
+    const direction=number==='6'?1:-1;
+    assert.equal(t.line.id,direction>0?'2':'7');
+    const y=q.frame(q.hall).y;
+    assert.ok((y-q.mouth.lip.y)*direction>3);
+    assert.ok((q.frame(q.platform).y-y)*direction>3);
+    assert.ok(q.route.length<55 && q.link.length<35);
+    assert.ok(q.route.points.every((p,i,a)=>!i || (p.y-a[i-1].y)*direction>=-.001));
+    if(direction>0) {
+      const sides=t.room.mouths.map(m=>[m.exit.number,m.side]);
+      assert.deepEqual(sides,[['1',-1],['2',1],['5',1],['6',-1]]);
+      assert.equal(metroOpening[4],0);
+    }
+    approachGate();
+    await tick();
+    forward(Math.round((q.branches[0].z-t.z)*4));
+    const ticket=t.barrier.ticket;
+    // At high refresh rates a walking stride is shorter than 3 cm.
+    for(let i=0;i<420 && !t.cross;i++) t.step(1/120,[0,-q.branches[0].side,false]);
+    assert.ok(t.cross && t.cross.link.length<250);
+    assert.ok((t.cross.link.points.at(-1).y-y)*direction<0);
+    forward(Math.ceil(t.cross.link.length*4)+2);
+    assert.equal(t.line.id,direction>0?'7':'2');
+    assert.equal(t.barrier.ticket,ticket);
+    assert.equal(entries,before+1);
+    t.cancel();
+  }
+  // A forward step at the end wall must not send the walker back
+  // into exit 6 when the camera faces the gate up to rounding error.
+  {
+    const t=konkukEntry('6');
+    for(let i=0;i<1400 && t.z<t.path.hall;i++) t.step(1/60,[1,0,true]);
+    assert.ok(t.z>=t.path.hall);
+    st.camYaw=t.yaw+Math.PI;
+    const x=t.x;
+    for(let i=0;i<8;i++) t.step(1/60,[1,0,true]);
+    assert.ok(t.z>=t.path.hall && t.x>x+.5);
+    t.cancel();
+  }
+  // Cross the whole public room by foot and use a different end wall.
+  {
+    const before=entries, t=konkukEntry('6');
+    forward(Math.ceil(t.path.route.length*4)+6);
+    const target=t.room.mouths.find(m=>m.exit.number==='5');
+    st.camYaw=t.yaw+Math.PI;
+    for(let i=0;i<600 && t.path.mouth!==target;i++) t.step(.05,[0,-1,true]);
+    assert.equal(t.path.mouth,target);
+    st.camYaw=t.yaw;
+    forward(Math.ceil(t.path.route.length*4)+10);
+    assert.ok(!st.metro && st.pos.distanceTo(target.lip)<1.4);
+    assert.equal(entries,before);
+  }
+  console.log('[PASS] Konkuk upper and lower halls, both paid branches and free walk from 6 to 5');
+  // Check the entire menu of physical paths, including both ranks of
+  // openings at four and five-line interchanges. Each walk starts outside.
+  let choices=0;
+  for(const station of stations) {
+    if(station.lines.length<2 || sample && !['김포공항','공덕','신도림','금정','왕십리'].includes(station.name)) continue;
+    const seen=new Set();
+    for(let i=0;i<owners.length;i++) {
+      if(owners[i]!==station) continue;
+      const pin=i<stations.length ? station.exits[0] : station._xe.find(a=>Math.hypot(a.x-exits[i].x,a.z-exits[i].z)<.1)?.e;
+      const from=entryLine(station,pin?.[3],pin);
+      const bank=station.id==='ov-028' && pin?.[3]==='7'?'level':from;
+      if(seen.has(bank)) continue;
+      seen.add(bank);
+      for(const id of station.lines) {
+        if(id===from) continue;
+        const label=station.name+' '+from+' to '+id;
+        now=20000;
+        enter(i);
+        const t=st.metro, path=t.path;
+        assert.equal(t.line.id,from,label);
+        assert.equal(path.branches.length,station.lines.length-1,label);
+        const b=path.branches.find(d=>d.id===id);
+        assert.ok(b && b.z+1.15<path.landing,label);
+        approachGate();
+        await tick();
+        const before=entries,ticket=t.barrier.ticket;
+        forward(Math.round((b.z-t.z)*4));
+        for(let j=0;j<36 && !t.cross;j++) t.step(.05,[0,-b.side,true]);
+        assert.ok(t.cross?.p===b,label);
+        const link=t.cross.link;
+        const first=link.points.find(p=>p.step);
+        assert.equal(Math.sign(first.y-b.a.y),Math.sign(b.rise),label);
+        const limit=Math.ceil(link.length*4)+1;
+        for(let j=0;j<limit && t.cross;j++) {
+          const prev=st.pos.clone();
+          forward(1);
+          assert.ok(prev.distanceTo(st.pos)<.65,label);
+        }
+        assert.equal(t.line.id,id,label);
+        assert.equal(t.barrier.ticket,ticket,label);
+        assert.equal(entries,before,label);
+        choices++;
+        t.cancel();
+      }
+    }
+  }
+  console.log('[PASS] gate to connecting platform without an intermediate stop',choices);
+  let sites=0;
+  for (const s of stations) {
+    if (s.lines.length<2 || sample && !['공덕','시청','서울역','왕십리','수서','김포공항','대곡','부평','기흥'].includes(s.name)) continue;
+    now=20000;
+    enter(s._i);
+    const t=st.metro;
+    approachGate();
+    await tick();
+    const before=entries;
+    assert.ok(t.barrier.ticket);
+    while(t.z<t.path.edge-3.55) forward(1);
+    assert.equal(t.doors.length>0,true,s.name);
+    const door=t.doors[0],original=t.line.id;
+    if (!sites) sideways(t,door,true);
+    for (const entry of t.doors) {
+      sideways(t,entry);
+      sideways(t,t.doors.find(p=>p.id===original));
+    }
+    assert.equal(entries,before);
+    assert.ok(t.barrier.ticket && !t.transfer);
+    sites++;
+    t.cancel();
+  }
+  console.log('[PASS] walk between platforms and return with one ticket',sites);
+  console.log('[PASS]',tested,'stairs,',rides,'station trips, walk-off, exit fare, transfer, terminal and 30 laps');
+} finally { Date.now=clock; system.dispose(); }

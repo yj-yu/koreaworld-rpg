@@ -1,5 +1,7 @@
 // No scene or DOM access. Times are minutes on a Korean service day (03:00 to 26:59).
 // Pattern indices are built once per day. Arrival times include intermediate dwell.
+import { capitalPlan } from './capital-transit.js';
+
 const distance = (a, b) => Math.hypot((a.lat - b.lat) * 111.2, (a.lon - b.lon) * 111.2 * Math.cos((a.lat + b.lat) * Math.PI / 360));
 const pair = (a, b) => a < b ? a + '/' + b : b + '/' + a;
 const via = (l, a, b, c) => l + '/' + b + '/' + pair(a, c);
@@ -55,11 +57,34 @@ function waitAt(edge, at, day) {
   return Math.min(last - at, ((rush && peak) || regular) / 2);
 }
 
+// Incheon also has a stand-alone regional dataset. Resolve by line and position
+// so similarly named stops and stations on different lines stay separate.
+export function capitalMatch(stations, stop) {
+  let match = null;
+  for (const s of stations) {
+    if (!(distance(stop, s) <= .25) || !stop.lines.every(l => s.lines.includes(l))) continue;
+    if (match) return null;
+    match = s;
+  }
+  return match;
+}
+
 export function createTransitRouter(seoul, regional = null, timetable = null) {
+  if (seoul?.services && !seoul.seconds && seoul.lines?.['GTX-A']) seoul = capitalPlan(seoul);
   const stations = new Map(), lines = new Map(), adj = new Map(), branches = new Set(), turns = new Set();
+  const aliases = new Map();
+  const resolve = id => aliases.get(id) || id;
   const arcs = new Map(), covered = new Set(), days = new Map();
   for (const data of [seoul, regional]) if (data) {
     for (const s of data.stations) {
+      if (data === regional && s.region === 'incheon' && seoul?.lines?.['인천1']) {
+        const st = capitalMatch(seoul.stations, s);
+        if (st) {
+          aliases.set(s.id, st.id);
+          stations.set(st.id, { ...st, region: s.region });
+          continue;
+        }
+      }
       stations.set(s.id, s); adj.set(s.id, []);
     }
     for (const [l, line] of Object.entries(data.lines)) if (!lines.has(l)) lines.set(l, line);
@@ -71,13 +96,24 @@ export function createTransitRouter(seoul, regional = null, timetable = null) {
       for (const [a, b, c] of data.turnback?.[l] || []) turns.add(via(l, a, b, c));
       let elapsed = 0;
       function connect(a, b, i) {
+        a = resolve(a); b = resolve(b);
         const from = stations.get(a), to = stations.get(b);
         if (!from || !to) return;
         const km = distance(from, to), sec = data.seconds?.[l]?.[i];
+        const existing = arcs.get(arc(l, a, b));
+        if (existing) {
+          // Keep the platform graph and its service masks, but retain the
+          // operating window and timings from the regional source as well.
+          if (data === regional) {
+            if (info.hours) existing.hours = info.hours;
+            if (sec > 0 && !existing.timed) existing.time = sec / 60;
+          }
+          return;
+        }
         const time = sec > 0 ? sec / 60 + (data === seoul ? .5 : 0) :
           Math.max(1, km * 60 / (bus ? 25 : l === 'GTX-A' ? 115 : 32));
         const offset = bus && info.stops?.[i] === a ? elapsed : 0;
-        const entry = { from: a, to: b, line: l, km, time, bus, hours: info.hours, offset, seoul: data === seoul };
+        const entry = { from: a, to: b, line: l, km, time, timed: sec > 0, bus, hours: info.hours, offset, seoul: data === seoul, services: 0 };
         if (bus && info.stops?.[i] === a) elapsed += time;
         adj.get(a).push(entry);
         arcs.set(arc(l, a, b), entry);
@@ -87,10 +123,25 @@ export function createTransitRouter(seoul, regional = null, timetable = null) {
         if (!data.oneWay?.[l]?.some(([x, y]) => x === a && y === b)) connect(b, a, i);
       });
     }
-    for (const [a, b] of data.walks || []) {
+    for (const [x, y] of data.walks || []) {
+      const a = resolve(x), b = resolve(y);
       if (!stations.has(a) || !stations.has(b)) continue;
       const km = distance(stations.get(a), stations.get(b)) * 1.25;
       for (const [from, to] of [[a, b], [b, a]]) adj.get(from).push({ from, to, line: null, km, time: 1 + km * 60 / 4.5 });
+    }
+  }
+  // A shared trunk is not proof of a through train. Intersect one bit per
+  // service on this line as the rider passes successive branches.
+  const counts = new Map();
+  for (const { line, stops } of seoul?.services || []) {
+    const n = counts.get(line) || 0;
+    if (n >= 31) throw new Error('Too many service patterns on ' + line);
+    counts.set(line, n + 1);
+    for (let i = 1; i < stops.length; i++) {
+      const a = stops[i - 1], b = stops[i];
+      const forward = arcs.get(arc(line, a, b)), reverse = arcs.get(arc(line, b, a));
+      if (forward) forward.services |= 1 << n;
+      if (reverse) reverse.services |= 1 << n;
     }
   }
   for (const run of timetable?.runs || []) {
@@ -99,31 +150,34 @@ export function createTransitRouter(seoul, regional = null, timetable = null) {
     const index = days.get(day);
     const pathEdges = path.slice(1).map((id, i) => arcs.get(arc(line, path[i], id)));
     if (pathEdges.some(e => !e)) continue; // stale local file during an update
+    const services = pathEdges.reduce((mask, edge) => mask & edge.services, -1);
     pathEdges.forEach((edge, i) => {
       covered.add(edge);
       if (!index.has(edge.from)) index.set(edge.from, []);
-      index.get(edge.from).push({ run, i, pathEdges });
+      index.get(edge.from).push({ run, i, pathEdges, services });
     });
   }
   const boundaryIds = new Set();
   for (const e of covered) {
     if (adj.get(e.to).some(other => other.line === e.line && !covered.has(other))) boundaryIds.add(e.to);
   }
-  const changesAt = (p, edge) => {
+  const changesAt = (p, edge, services = edge.services) => {
     if (!p.prev || !edge.line || (!p.line && !p.prev.prev)) return false;
     if (p.line !== edge.line || p.last === edge.to) return true;
+    if (p.services && services && !(p.services & services)) return true;
     const l = edge.line;
     return branches.has(arc(l, p.id, p.last)) || branches.has(arc(l, p.id, edge.to))
       || turns.has(via(l, p.last, p.id, edge.to));
   };
   function route(from, to, { minute = 720, day = 1, mode = 'fast', ignoreHours = false } = {}) {
+    from = resolve(from); to = resolve(to);
     if (!stations.has(from) || !stations.has(to) || !Number.isFinite(minute) || minute < 0 || minute >= 1620 || ![1, 2, 3].includes(day)) return null;
     const start = minute < 180 ? minute + 1440 : minute;
     const q = heap(mode), labels = new Map(), boarded = new Map(), patterns = ignoreHours ? null : days.get(day);
     // Keep earlier arrivals with more changes when a later, simpler connection
     // might miss the last train. Estimated branch traversal depends on the incoming edge.
     function offer(p) {
-      const key = p.scheduled && !p.loop && !boundaryIds.has(p.id) ? p.id : arc(p.line, p.last, p.id);
+      const key = p.scheduled && !p.loop && !boundaryIds.has(p.id) ? p.id : arc(p.line, p.last, p.id) + '/' + (p.services || 0);
       const old = labels.get(key) || [];
       if (old.some(x => x.at <= p.at && x.changes <= p.changes)) return;
       const keep = old.filter(x => {
@@ -137,12 +191,12 @@ export function createTransitRouter(seoul, regional = null, timetable = null) {
     for (let p; (p = q.pop());) {
       if (p.stale) continue;
       if (p.id === to) return itinerary(p, start);
-      for (const { run, i, pathEdges } of patterns?.get(p.id) || []) {
+      for (const { run, i, pathEdges, services } of patterns?.get(p.id) || []) {
         // Staying on one train is a single expansion, even on a branch.
         // Line 2 changes train numbers at the cut in its circular timetable.
         // Continuing around the loop isn't a transfer to the shuttle branch.
         const through = p.loop && p.line === run.line && i === 0 && run.path[1] !== p.last && !changesAt(p, pathEdges[i]);
-        const transfer = !through && (!!p.scheduled || changesAt(p, pathEdges[i]));
+        const transfer = !through && (!!p.scheduled || changesAt(p, pathEdges[i], services));
         const ready = p.at + (transfer && p.line ? 4 : 0);
         if (ready < run.trips[0][i] - 30 && ready < 330) continue;
         const trip = nextTrain(run.trips, i, ready);
@@ -150,15 +204,16 @@ export function createTransitRouter(seoul, regional = null, timetable = null) {
         // Trips in a pattern never overtake. A train already explored from an
         // earlier stop at no greater transfer cost covers this suffix as well.
         const changes = p.changes + Number(transfer);
+        const active = !transfer && p.services ? p.services & services : services;
         const seen = boarded.get(run) || [];
-        if (seen.some(b => b.i <= i && b.changes <= changes && b.trip[i] <= trip[i])) continue;
-        seen.push({ i, trip, changes });
+        if (seen.some(b => b.active === active && b.i <= i && b.changes <= changes && b.trip[i] <= trip[i])) continue;
+        seen.push({ i, trip, changes, active });
         boarded.set(run, seen);
         for (let k = i + 1; k < run.path.length; k++) {
           const id = run.path[k], loop = id === run.path[0] && run.line === '2';
           offer({ prev: p, id, loop, last: run.path[k - 1], line: run.line,
             changes, at: trip[k], departure: trip[i],
-            scheduled: true, pathEdges, trip, i, k, transfer });
+            scheduled: true, pathEdges, trip, i, k, transfer, services: active });
         }
       }
       for (const edge of adj.get(p.id)) {
@@ -169,6 +224,7 @@ export function createTransitRouter(seoul, regional = null, timetable = null) {
         const wait = edge.line && (!p.line || transfer) ? waitAt(edge, ignoreHours ? 720 : ready, day) : 0;
         if (!Number.isFinite(wait)) continue;
         offer({ prev: p, id: edge.to, last: p.id, line: edge.line, edge, transfer,
+          services: !transfer && p.services ? p.services & edge.services : edge.services,
           changes: p.changes + Number(transfer), at: ready + wait + edge.time, departure: ready + wait });
       }
     }
@@ -208,10 +264,10 @@ export function createTransitRouter(seoul, regional = null, timetable = null) {
   // directed edges and elapsed minutes as the planner, including after midnight.
   function regionalDepartures(id, minute, day) {
     const at = minute < 180 ? minute + 1440 : minute;
-    return (adj.get(id) || []).filter(e => e.hours && !e.seoul).map(e => {
+    return (adj.get(resolve(id)) || []).filter(e => e.hours).map(e => {
       const wait = waitAt(e, at, day);
       return { line: e.line, to: e.to, wait: Number.isFinite(wait) ? Math.round(wait) : null };
     }).sort((a, b) => (a.wait ?? Infinity) - (b.wait ?? Infinity));
   }
-  return { stations, lines, route, near, regionalDepartures };
+  return { stations, lines, route, near, regionalDepartures, resolve };
 }

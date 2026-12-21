@@ -350,7 +350,7 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
   // [BLDG-A] V75 drawn track and pier spots for the shot spawn clearance (src/lazy-entry.js): every drawn segment's points (5 m apart near,
   //   10 m far) in 20 m cells, and the piers [x, z] (Seoul and regional, bridged station gaps too); rebuilt with the mesh
   // [BLDG-A] V80 sG: ground track segments [ax, az, bx, bz] (states 0 and 2) by 20 m cell; gridVer counts rebuilds
-  let tG = new Map(), pierL = [], sG = new Map(), gridVer = 0, slabL = [];
+  let trainGrid = new Map(), tG = new Map(), pierL = [], sG = new Map(), gridVer = 0, slabL = [];
   const tCell = (G, x, z, v) => { const k = Math.floor(x / 20) + ',' + Math.floor(z / 20); (G.get(k) || G.set(k, []).get(k)).push(v); };
   // [BLDG-A] V77 track points are [x, z, rail y, bridge 0 or 1]; br: only bridge points
   const gridNear = (G, x, z, r, br = 0) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of G.get((Math.floor(x / 20) + i) + ',' + (Math.floor(z / 20) + j)) || []) if ((!br || s[3]) && (s[0] - x) ** 2 + (s[1] - z) ** 2 < r * r) return s; return null; };
@@ -372,6 +372,23 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
     dirty = 0;
     let northTracks;
     const newProbes = [], newTrk = [], newPlat = [], newCross = [], newTrams = []; kG.clear();
+    // Han bridges are drawn by the river renderer and clipped from
+    // railway tiles. Index both sources without duplicating any decks.
+    const running=new Map();
+    function indexRail(a,b,bridge) {
+      const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(!len) return;
+      const segment=[a[0],a[1],a[2],dx,dz,b[2]-a[2],len,bridge];
+      const steps=Math.ceil(len/10);
+      let prev;
+      for(let i=0;i<steps;i++) {
+        const key=Math.floor((a[0]+dx*i/steps)/20)+','+Math.floor((a[1]+dz*i/steps)/20);
+        if(key!==prev) (running.get(key) || running.set(key,[]).get(key)).push(segment);
+        prev=key;
+      }
+    }
+    for(const lines of Object.values(scene.userData?.hanRail || {}))
+      for(const line of lines) for(let j=1;j<line.length;j++) indexRail(line[j-1],line[j],true);
     const nTG = new Map(), nPier = [], nSG = new Map(), nSlab = [];
     const P = [], N = [], C = [], A = [], I = [], W = [];
     // [BLDG-A] V72 sleeper instances [x, y, z, yaw] (regional, near the player)
@@ -458,7 +475,14 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
         if (!(i & 31) && performance.now() - sliceT > 3) yield;
         const a = S[i], b = S[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = dz / L, nz = -dx / L;
         if (a[3] != 3 && b[3] != 3 && a[3] != 1 && b[3] != 1) { const sg = [a[0], a[1], b[0], b[1]]; for (let gx = Math.floor(Math.min(a[0], b[0]) / 20); gx <= Math.floor(Math.max(a[0], b[0]) / 20); gx++) for (let gz = Math.floor(Math.min(a[1], b[1]) / 20); gz <= Math.floor(Math.max(a[1], b[1]) / 20); gz++) tCell(nSG, gx * 20 + 1, gz * 20 + 1, sg); }
-        if (a[3] != 3 && b[3] != 3) { const n = Math.max(1, Math.ceil(L / 2.5)); for (let k = 0; k < n; k++) { const f = k / n; tCell(nTG, a[0] + dx * f, a[1] + dz * f, [a[0] + dx * f, a[1] + dz * f, a[2] + (b[2] - a[2]) * f, a[3] == 1 || b[3] == 1 ? 1 : 0]); } }
+        if (a[3] != 3 && b[3] != 3) {
+          const n = Math.max(1, Math.ceil(L / 2.5));
+          indexRail(a,b,a[3]===1 || b[3]===1);
+          for (let k = 0; k < n; k++) {
+            const f = k / n, point = [a[0] + dx * f, a[1] + dz * f, a[2] + (b[2] - a[2]) * f, a[3] == 1 || b[3] == 1 ? 1 : 0];
+            tCell(nTG, point[0], point[1], point);
+          }
+        }
         if (a[3] == 3 || b[3] == 3) continue; // 차량기지,역 구내처럼 여러 선로가 한 차도를 함께 건너는 곳: 실제론 지하,고가차도라 차도 위엔 그리지 않음
         const O = (s, o, dy) => [s[0] + nx * o, s[2] + dy, s[1] + nz * o];
         const detail=p.kpTram && a[8]!==undefined ? a[8]||b[8] : near;
@@ -506,9 +530,21 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
         if (br) {
           // 상판: 위 가장자리, 옆 거더, 밑면, 방호벽(안,밖,위)
           quad(O(a, -2.6, 0), O(a, -2.3, 0), O(b, -2.3, 0), O(b, -2.6, 0), C_CON); quad(O(a, 2.3, 0), O(a, 2.6, 0), O(b, 2.6, 0), O(b, 2.3, 0), C_CON);
-          quad(O(a, -2.6, -1.8), O(a, -2.6, 1), O(b, -2.6, 1), O(b, -2.6, -1.8), C_CON2);
-          quad(O(a, 2.6, 1), O(a, 2.6, -1.8), O(b, 2.6, -1.8), O(b, 2.6, 1), C_CON2);
-          quad(O(a, 2.6, -1.8), O(a, -2.6, -1.8), O(b, -2.6, -1.8), O(b, 2.6, -1.8), C_CON2);
+          // Recess the girder web under the overhanging slab. The
+          // parapet, drip edge and bearings catch light independently.
+          for (const side of [-1,1]) {
+            const strip = (x,y,u,v,color) => quad(O(a,x*side,y),O(a,u*side,v),O(b,u*side,v),O(b,x*side,y),color);
+            strip(2.6,1,2.6,.04,[.46,.47,.45]);
+            strip(2.65,.04,2.65,-.27,C_CON);
+            strip(2.65,-.27,1.87,-.45,[.16,.17,.17]);
+            strip(1.87,-.45,1.52,-1.8,[.32,.34,.34]);
+            if (near) {
+              strip(2.5,1.39,2.5,1.46,C_COL);
+              strip(2.5,1.76,2.5,1.84,C_COL);
+              quad(O(a,2.50*side,1),O(a,2.50*side,1.84),O(a,2.58*side,1.84),O(a,2.58*side,1),C_COL);
+            }
+          }
+          quad(O(a,1.52,-1.8),O(a,-1.52,-1.8),O(b,-1.52,-1.8),O(b,1.52,-1.8),[.2,.21,.22]);
           quad(O(a, -2.4, 1), O(a, -2.4, 0), O(b, -2.4, 0), O(b, -2.4, 1), C_CON); quad(O(a, 2.4, 0), O(a, 2.4, 1), O(b, 2.4, 1), O(b, 2.4, 0), C_CON);
           quad(O(a, -2.6, 1), O(a, -2.4, 1), O(b, -2.4, 1), O(b, -2.6, 1), C_CON); quad(O(a, 2.4, 1), O(a, 2.6, 1), O(b, 2.6, 1), O(b, 2.4, 1), C_CON);
           // 교각
@@ -522,11 +558,13 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
               quad(Q(o0, d0, y0), Q(o0, d1, y0), Q(o1, d1, y0), Q(o1, d0, y0), c);
             };
             col(-.8, .8, -.7, .7, g0 - .5, a[2] - 3, C_CON2);
-            col(-2.4, 2.4, -.9, .9, a[2] - 3, a[2] - 1.8, C_CON);
+            col(-1.32,1.32,-.8,.8,a[2]-3,a[2]-2.64,[.35,.36,.35]);
+            col(-2.12,2.12,-.95,.95,a[2]-2.64,a[2]-2.04,C_CON2);
+            for (const o of [-1,1]) col(o-.36,o+.36,-.5,.5,a[2]-2.04,a[2]-1.8,C_COL);
           }
         }
         // 전차선(땅,상판 위 5.45 m, 레일 윗면 위 약 5 m), 조가선(6.6 m). 전주 팔 높이와 같음, 처짐은 생략
-        if (!p.kpTram) W.push(a[0], a[2] + 5.45, a[1], b[0], b[2] + 5.45, b[1], a[0], a[2] + 6.6, a[1], b[0], b[2] + 6.6, b[1]);
+        if (!p.kpTram && !scene.userData?.conductorRail?.(a[0],a[1])) W.push(a[0], a[2] + 5.45, a[1], b[0], b[2] + 5.45, b[1], a[0], a[2] + 6.6, a[1], b[0], b[2] + 6.6, b[1]);
       }
       // [BLDG-A] V72 regional level crossing posts: where the track enters or leaves a road run (state 2), 2 m back along the track
       //   from the run end and 3.2 m to each side: a white post with black bands, a crossbuck, twin lamps, a raised red and white boom
@@ -673,7 +711,7 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
     yield; const fN = new Float32Array(N), fC = new Uint8Array(C);
     yield; const fA = new Float32Array(A), fI = P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I);
     yield;
-    clear(); probes = newProbes; tG = nTG; pierL = nPier; sG = nSG; slabL = nSlab; gridVer++;
+    clear(); probes = newProbes; trainGrid = running; tG = nTG; pierL = nPier; sG = nSG; slabL = nSlab; gridVer++;
     northRail()?.tramTracks?.(newTrams, px, pz);
     if ((newTrk.length || northTracks) && !trP) trP = import('./trains.js').then(m => { if (D) TR = m.createTrains({ THREE, scene }); }, () => {});
     const source = northTracks && northRail();
@@ -696,9 +734,9 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
     }
     const ms = [];
     const gx0 = Math.floor((px - R) / 1000), gx1 = Math.floor((px + R) / 1000), gz0 = Math.floor((pz - R) / 1000), gz1 = Math.floor((pz + R) / 1000);
-    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) for (const m of SD.m[gx + ',' + gz] || []) if ((m[0] - px) ** 2 + (m[1] - pz) ** 2 < R * R && keepMast(m)) ms.push(m);
+    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) for (const m of SD.m[gx + ',' + gz] || []) if ((m[0] - px) ** 2 + (m[1] - pz) ** 2 < R * R && keepMast(m) && !scene.userData?.conductorRail?.(m[0],m[1])) ms.push(m);
     // 서울 밖 전주 [x, z, yaw, est, 고가]
-    for (const k of ktiles(px, pz)) for (const m of KT.get(k)?.m || []) if ((m[0] - px) ** 2 + (m[1] - pz) ** 2 < R * R && keepMast(m)) { const c = m.slice(); c.kr = 1; c.br = m[4]; ms.push(c); }
+    for (const k of ktiles(px, pz)) for (const m of KT.get(k)?.m || []) if ((m[0] - px) ** 2 + (m[1] - pz) ** 2 < R * R && keepMast(m) && !scene.userData?.conductorRail?.(m[0],m[1])) { const c = m.slice(); c.kr = 1; c.br = m[4]; ms.push(c); }
     if (ms.length) {
       masts = new THREE.InstancedMesh(mgeo, mmat, ms.length); masts.name = 'railway-masts'; masts.frustumCulled = false;
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
@@ -721,6 +759,28 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
     // [BLDG-A] V72 the sleeper mesh (null when no regional track is near)
     get sleepers() { return sleepers; },
     // [BLDG-A] V75 a drawn track point [x, z, y] within r m of (x, z) (points 2.5 m apart along drawn segments), or null
+    // Project a street-view train onto the actual drawn rail. Ignore
+    // transverse lines and prefer the right deck at a grade separation.
+    trainPose(p) {
+      const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+      let best = 18 * 18, pose;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const cell = trainGrid.get((Math.floor(p.x / 20) + i) + ',' + (Math.floor(p.z / 20) + j));
+        if (!cell) continue;
+        for (const [x,z,y,dx,dz,dy,l,bridge] of cell) {
+          const along = dx*c - dz*s;
+          if (Math.abs(along) < l*.88) continue;
+          const t = Math.max(0, Math.min(1, ((p.x-x)*dx+(p.z-z)*dz)/(l*l)));
+          const u = x+t*dx, v = z+t*dz;
+          const score = (u-p.x)**2+(v-p.z)**2+((p.kind===2)!==bridge?36:0);
+          if (score >= best) continue;
+          best = score;
+          const sign = Math.sign(along);
+          pose = {x:u, z:v, y:y+dy*t+1.44, yaw:Math.atan2(-dz*sign,dx*sign), pitch:Math.atan2(dy*sign,l)};
+        }
+      }
+      return pose;
+    },
     trackNear(x, z, r) { return gridNear(tG, x, z, r); },
     // [BLDG-A] V77 a drawn bridge (viaduct) track point within r m (at most 20) of (x, z), or null
     deckNear(x, z, r) { return gridNear(tG, x, z, r, 1); },

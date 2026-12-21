@@ -136,7 +136,7 @@ export function createTowerNames(deps, scene, heightAt) {
   // [BLDG-B] regional KTX station arrivals (ktx-stations.js) watch the regional trains that railways.js runs
   scene.userData.trainsApi = () => rw?.trains;
   // [BLDG-A] V75 drawn track and pier spots for the shot spawn clearance (src/lazy-entry.js)
-  scene.userData.railNear = { track: (x, z, r) => rw?.trackNear?.(x, z, r) || null, piers: (x, z, r) => rw?.piersNear?.(x, z, r) || [], deck: (x, z, r) => rw?.deckNear?.(x, z, r) || null, slab: (x, z) => rw?.slabAt?.(x, z) || null, segs: (x0, z0, x1, z1) => rw?.segs?.(x0, z0, x1, z1) || [], decks: (x0, z0, x1, z1) => rw?.decks?.(x0, z0, x1, z1) || [], get version() { return rw?.version || 0; } };
+  scene.userData.railNear = { trainPose: p => rw?.trainPose(p), track: (x, z, r) => rw?.trackNear?.(x, z, r) || null, piers: (x, z, r) => rw?.piersNear?.(x, z, r) || [], deck: (x, z, r) => rw?.deckNear?.(x, z, r) || null, slab: (x, z) => rw?.slabAt?.(x, z) || null, segs: (x0, z0, x1, z1) => rw?.segs?.(x0, z0, x1, z1) || [], decks: (x0, z0, x1, z1) => rw?.decks?.(x0, z0, x1, z1) || [], get version() { return rw?.version || 0; } };
   // [BLDG-A] V75 regional KTX station halls (station-halls.js, station-halls.json; it follows the player by itself)
   let sh = null;
   import('./station-halls.js').then(m => { if (!dead) sh = m.createStationHalls(deps, scene, heightAt); }, () => {});

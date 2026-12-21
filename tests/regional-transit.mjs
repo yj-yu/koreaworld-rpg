@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createTransitRouter } from '../public/journey/transit-router.js';
 import { loadRegional } from '../public/journey/transit-panel.js';
+import { SEOUL_ORIGIN } from '../src/districts.js';
+import { regionalServices } from '../public/metro/metro-service.js';
+import { METRO_DATA } from '../public/journey/metro-data.js';
+import { regionalEntrances } from '../public/journey/regional-entrances.js';
+import { regionalStations, entrancePoint } from '../public/metro/metro-path.js';
 import { parkedIn } from '../public/props-ext/alley-life.js';
 
 const read = f => JSON.parse(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'));
@@ -32,7 +37,84 @@ const bus = read('data/transit/regional-bus.json');
     else globalThis.document = document;
   }
 }
-const { stations: points, route, regionalDepartures } = createTransitRouter(seoul, data);
+const { stations: points, route, regionalDepartures, resolve } = createTransitRouter(seoul, data);
+// The route panel and in-game station must agree on the first entrance.
+{
+  const geo = read('public/props-ext/regional-metro.json');
+  const physical = regionalStations(METRO_DATA, geo);
+  const rail = data.stations.filter(s => s.lines.every(line => data.lines[line].mode !== 'bus'));
+  const mapped = regionalEntrances([...points.values()], SEOUL_ORIGIN);
+  assert.equal(rail.length, 374);
+  assert.equal(physical.length, 193);
+  assert.equal(physical.length, METRO_DATA.stations.length);
+  assert.equal(mapped.size, physical.length);
+  // Neither the bus stops nor any stations loaded from the capital region
+  // can steal a match. Input order must not choose among ambiguous stops.
+  assert.deepEqual(mapped, regionalEntrances(rail.slice().reverse(), SEOUL_ORIGIN));
+  const counts = {};
+  let entrances = 0, estimates = 0, maxOffset = 0;
+  const { lat, lon, kx, kz } = SEOUL_ORIGIN;
+  for (const [i, metro] of physical.entries()) {
+    const [name, city, , coords] = METRO_DATA.stations[i];
+    assert.equal(metro.id, city + i);
+    assert.equal(metro.name, name);
+    assert.deepEqual(metro.entries.flatMap(e => e.slice(1, 3)), coords);
+    for (const [si] of metro.entries) {
+      assert.equal(geo.s[si][0], name);
+      assert.equal(geo.s[si][4], city);
+    }
+    const [, x, z, yaw, , est] = metro.entries[0];
+    assert.deepEqual([metro.x, metro.z, metro.exitX, metro.exitZ], [x, z, x, z]);
+    assert.equal(entrancePoint({ x, z, yaw: yaw * Math.PI / 180, scale: 1 }, metro).z, 2.6);
+    // Independently locate the closest rail station serving all of the
+    // walkable lines, including cities with multiple same-name stations.
+    const distance = s =>
+      Math.hypot((s.lon - lon) * kx - x, (lat - s.lat) * kz - z);
+    const nearest = rail.filter(s => s.region === city && metro.lines.every(l => s.lines.includes(l)))
+      .sort((a, b) => distance(a) - distance(b))[0];
+    assert.deepEqual(mapped.get(nearest.id), { id: metro.id, x, z, lines: metro.lines }, city + '/' + name);
+    counts[city] = (counts[city] || 0) + 1;
+    entrances += metro.entries.length;
+    estimates += est;
+    maxOffset = Math.max(maxOffset, distance(nearest));
+  }
+  assert.deepEqual(counts, { busan: 96, daegu: 55, gwangju: 20, daejeon: 22 });
+  assert.equal(entrances, 931);
+  assert.equal(estimates, 5);
+  assert.ok(maxOffset < 350);
+  const merged = rail.filter(s => resolve(s.id) !== s.id);
+  assert.equal(merged.length, 88);
+  assert.ok(merged.every(s => s.region === 'incheon' && !mapped.has(s.id)));
+  assert.equal(rail.length - merged.length - mapped.size, 93);
+  // All seven walkable services follow the planner order in either direction.
+  // Daegu has eight extra planner stops without a walkable entrance.
+  const services = regionalServices(METRO_DATA, physical);
+  assert.equal(services.length, 7);
+  const plannerIds = new Map([...mapped].map(([id, station]) => [station.id, id]));
+  for (const { line, stops } of services) {
+    const pairs = data.links[line];
+    const route = [pairs[0][0], ...pairs.map(edge => edge[1])];
+    const served = route.filter(id => mapped.has(id));
+    const actual = stops.map(id => plannerIds.get(id));
+    if (served[0] !== actual[0]) served.reverse();
+    assert.deepEqual(served, actual, line);
+    assert.equal(route.length - served.length, line.startsWith('대구') ? 4 : 0);
+  }
+  for (const id of ['kr-i26k6-8016', 'kr-i26k6-8001', 'kr-i26k6-8005']) {
+    assert.equal(mapped.has(id), false, '동해선 ' + points.get(id).name);
+  }
+  const dongnae = points.get('kr-s2601-125');
+  assert.equal(mapped.get(dongnae.id).id, 'busan0');
+  const asList = [dongnae];
+  assert.equal(regionalEntrances(asList, null).size, 0);
+  assert.equal(regionalEntrances(asList, { ...SEOUL_ORIGIN, kz: NaN }).size, 0);
+  for (const rows of [
+    [], [null], [dongnae, { ...dongnae, id: 'second' }],
+    [{ ...dongnae, lines: ['동해'] }], [{ ...dongnae, lines: null }],
+    [{ ...dongnae, lat: null }], [{ ...dongnae, lon: dongnae.lon + .02 }],
+    [{ ...dongnae, region: 'daegu' }], [{ ...dongnae, name: '동래역' }],
+  ]) assert.equal(regionalEntrances(rows, SEOUL_ORIGIN).size, 0);
+}
 const byLine = {};
 for (const [id, links] of Object.entries(data.links)) {
   // Each source pattern here is in sequence, including lines with nonsequential station IDs.
@@ -46,9 +128,9 @@ for (const [id, links] of Object.entries(data.links)) {
   }
 }
 
-const names = line => byLine[line].map(id => points.get(id).name);
+const names = line => byLine[line].map(id => points.get(resolve(id)).name);
 const byName = (line, name) => {
-  const station = byLine[line].find(id => points.get(id).name === name);
+  const station = byLine[line].find(id => points.get(resolve(id)).name === name);
   assert.ok(station, line + ' missing ' + name);
   return station;
 };
@@ -121,6 +203,20 @@ assert.ok(Math.abs(ride.arrival - (1150 + 142)) < .001);
 assert.equal(ride.legs[0].scheduled, false);
 assert.equal(ride.legs[0].offsets.length, ride.ids.length);
 assert.deepEqual(regionalDepartures('seoul-stn', 720, 1), []);
+// The shared station keeps Incheon 2's 01:03 close even after resolving the ID.
+{
+  const [a, b] = data.links['인천2'][0];
+  const [first, last, regular] = data.lines['인천2'].hours[0];
+  assert.equal(last, 1503);
+  const calls = at => regionalDepartures(a, at, 1).find(x => x.to === resolve(b) && x.line === '인천2');
+  assert.deepEqual(regionalDepartures(a, 720, 1), regionalDepartures(resolve(a), 720, 1));
+  assert.equal(calls(720).wait, Math.round(regular / 2));
+  assert.equal(calls(first - 5).wait, 5);
+  assert.equal(calls(last - 1440).wait, 0);
+  assert.equal(calls(last - 1439).wait, null);
+  assert.equal(route(a, b, { day: 1, minute: last - 1440 }).legs[0].departure, last);
+  assert.equal(route(a, b, { day: 1, minute: last - 1439 }), null);
+}
 // Visiting Ulsan station used to fetch nonexistent adjacent parking files.
 const originalFetch = globalThis.fetch, lib = globalThis.__koopLib, requests = [];
 try {

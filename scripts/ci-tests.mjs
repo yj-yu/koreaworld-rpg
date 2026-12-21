@@ -179,7 +179,7 @@ const owners = [
   [/^(?:public\/(?:phone\/|ui\/phone)|src\/phone)/, ['phone']],
   [/^(?:src\/search\/|public\/(?:app-ext|journey)\/search)/, ['search', 'search-teleport']],
   [/^src\/(?:map-|minimap)/, ['minimap-geometry']],
-  [/^src\/(?:subway|metro)/, ['metro-view']],
+  [/^(?:src\/(?:subway|metro)|public\/(?:app-ext\/subway|metro\/))/, ['metro-view', 'metro-walk', 'metro-stations', 'metro-interchange', 'transit-transfer', 'online-avatar']],
   [/^(?:src\/avatar\/|public\/avatar)/, ['avatar-motion']],
   [/^(?:public\/traffic-ext\/autopilot|src\/traffic\/index)/, ['autopilot-drive']],
   [/^src\/traffic\//, ['traffic-smooth']],

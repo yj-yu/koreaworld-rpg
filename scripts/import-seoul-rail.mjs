@@ -2,11 +2,14 @@
 // node scripts/import-seoul-rail.mjs timetable.csv ridership.csv 2025-12 [out.json]
 import fs from 'node:fs';
 import { encTimes, stnKey, quantiles } from '../public/journey/seoul-transit-core.js';
+import { localPlan } from '../public/journey/capital-transit.js';
 
 const [schedule, flow, ym, out = 'public/data/seoul-subway-real.json'] = process.argv.slice(2);
 if (!schedule || !flow || !/^\d{4}-(0[1-9]|1[012])$/.test(ym))
   throw Error('Expected timetable.csv ridership.csv YYYY-MM [out.json]');
-const network = JSON.parse(fs.readFileSync('public/data/subway-stations.json', 'utf8'));
+// Keep the original timetable coverage but use the walkable station IDs,
+// including Cheolsan and Gwangmyeongsageori between Seoul stops on Line 7.
+const network = localPlan(JSON.parse(fs.readFileSync('public/data/subway-stations.json', 'utf8')));
 const ids = new Map(), st = {}, edges = new Set();
 for (const s of network.stations) {
   for (const l of s.lines) ids.set(l + '|' + stnKey(s.name), s.id);

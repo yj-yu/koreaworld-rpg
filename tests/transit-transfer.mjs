@@ -2,10 +2,18 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { createCityInteract } from '../public/interact/city-interact.js';
 import { loadBusReal } from '../public/journey/seoul-transit-core.js';
-import { element, tapGate } from './fixtures/transit-gate.mjs';
+import { createCityInteract } from '../public/interact/city-interact.js';
 
+const element = () => ({
+  ownerDocument: globalThis.document, children: [], classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+  style: {}, dataset: {}, clientWidth: 360, clientHeight: 480, getContext: () => null,
+  appendChild(el) { this.children.push(el); el.parentNode = this; }, append() {}, prepend() {},
+  remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(e => e !== this); this.parentNode = null; },
+  set innerHTML(v) { for (const el of [...this.children]) el.remove(); },
+  get firstChild() { return this.children[0]; }, addEventListener() {}, setAttribute(k, v) { (this.attrs ||= {})[k] = v; },
+  querySelectorAll(q) { const k = q.slice(1, -1), out = [], walk = e => { for (const c of e.children) { if (c.attrs && k in c.attrs) out.push(c); walk(c); } }; walk(this); return out; },
+});
 const D = globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, defaultView: globalThis, createElement: element, body: element(), head: element(), getElementById: () => null, addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, { window: globalThis, location: { search: '' }, addEventListener() {}, dispatchEvent() {}, fetch: async url => new Response(fs.readFileSync(url)), requestAnimationFrame() {}, cancelAnimationFrame() {} });
 globalThis.__game = { hour: 12, weekday: 3 };
@@ -26,7 +34,16 @@ const all = (cls, el = D.body) => {
 };
 const text = () => all('ci-sub').map(e => e.textContent).join(' | ');
 const tick = n => { for (let i = 0; i < n; i++) ci.update(0.2); };
-const gate = async () => { await ci.run({ kind: 'subway', s: { name: '시청' }, x: 0, z: 0 }); const t = text(); await tapGate(all, () => won); return t; };
+const station = {name:'시청', x:0, z:0};
+const gate = async () => {
+  const w = won;
+  await ci.run({ kind:'subway', s:station, x:0, z:0 });
+  const t = text();
+  await all('ci-row')[0].onclick();
+  assert.equal(won,w,'노선도를 열 때는 결제하지 않는다');
+  await ci.metroEnter(station, () => true);
+  return t;
+};
 const bus = async () => { await ci.run({ kind: 'bus', s: { name: '시청앞' }, x: 0, z: 0 }); const t = text(); all('ci-row')[0].onclick(); tick(1); await new Promise(r => setTimeout(r, 0)); tick(3); riding = null; tick(2); return t; };
 const paid = async f => { const w0 = won; const t = await f(); return [w0 - won, t]; };
 
@@ -52,12 +69,25 @@ const eta = text();
 assert.match(eta, /101번/); assert.match(eta, /303번/); assert.match(eta, /404번/); assert.doesNotMatch(eta, /202번/, '지나간 버스');
 assert.equal((eta.match(/101번/g) || []).length, 1, '노선마다 한 줄'); assert.match(eta, /101번[^|]*\(100m\)/, '가장 가까운 101번(100 m)');
 tr.agents = [];
-// 7. 지하철 거리 추가운임(J.fare.dist): 내린 역으로 옮겨지면(한 번에 1 km 넘게) 탄 곳과의 직선거리 x 1.25가 운임 거리
-const ride = async (dx, steps = 1) => { now += 120 * 6e4; st.pos.set(0, 0, 0); tick(1); const w0 = won; await gate(); tick(1); for (let i = 1; i <= steps; i++) { st.pos.set(dx * i / steps, 0, 0); tick(1); } await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0)); return w0 - won - J.fare.subway; };
+// 7. 지하철 거리 추가운임(J.fare.dist): 나갈 때 탄 곳과의 직선거리 x 1.25가 운임 거리
+const ride = async (dx, steps = 1) => {
+  now += 120 * 6e4;
+  st.pos.set(0, 0, 0);
+  const w0 = won;
+  const ticket = await ci.metroEnter(station, () => true);
+  const dest = {x:dx,z:0};
+  if (steps === 1) {
+    assert.ok(await ci.metroExit(ticket,dest,() => true));
+    assert.ok(await ci.metroExit(ticket,dest,() => true),'같은 거리 추가운임 중복 결제 방지');
+  }
+  for (let i = 1; i <= steps; i++) { st.pos.set(dx * i / steps, 0, 0); tick(1); }
+  await new Promise(r => setTimeout(r, 0));
+  return w0 - won - J.fare.subway;
+};
 assert.equal(await ride(6000), 0, '7.5 km: 기본 거리 안');
 assert.equal(await ride(24000), 400, '30 km: 5 km마다 100원 x 4');
 assert.equal(await ride(48000), 1000, '60 km: 50 km까지 800원 + 8 km마다 200원');
-assert.equal(await ride(3000, 40), 0, '걸어서 옮겨 간 것은 타고 간 것이 아님');
+assert.equal(await ride(24000, 40), 0, '걸어서 옮겨 간 것은 타고 간 것이 아님');
 st.pos.set(0, 0, 0);
 // 8. 서울 버스 종류별 요금(J.fare.busKind): 온 버스가 광역(9xxx)이면 3,000원, 마을버스(종로01)면 1,200원, 간선은 1,500원. 환승이면 차액
 const busNo = async no => { tr.nearestBus = () => ({ agent: {}, showNo: no, lineNo: no }); now += 180 * 6e4; return (await paid(bus))[0]; };
@@ -106,4 +136,12 @@ for (const minute of [480, 817]) {
   ci.close();
 }
 Date.now = realNow;
+now+=120*6e4;
+globalThis.__game.hour=12;
+const tripTicket=await ci.metroEnter(station,()=>true);
+tripTicket.metres=12000;
+const beforeExit=won;
+await ci.metroExit(tripTicket,station,()=>true);
+assert.equal(beforeExit-won,100,'a loop back to the origin uses travelled track length');
+assert.equal((await paid(gate))[0],J.fare.subway,'re-entry is a new subway ticket');
 console.log('transit-transfer OK');

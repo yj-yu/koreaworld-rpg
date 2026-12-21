@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { auditTransit } from '../scripts/audit-transit.mjs';
+import { capitalPlan, localPlan } from '../public/journey/capital-transit.js';
 import { encTimes } from '../public/journey/seoul-transit-core.js';
+import { capitalMatch } from '../public/journey/transit-router.js';
 
 // A one-way rail segment, a through-service from another city, and a bus that
 // visits the same stop on the way back. Identical station names are legal.
@@ -110,6 +113,70 @@ assert.equal(incomplete.stats.regionalMissingSeconds, 1);
 assert.equal(incomplete.stats.busUnknownHours, 1);
 assert.deepEqual(incomplete.warnings.map(i => i.code), ['link.over30km', 'bus.hoursUnavailable']);
 
+// Mutate the deployed rail projections in memory, keeping the small bus and
+// tile fixtures. The same local timetable must still pass independently.
+const read = name => JSON.parse(readFileSync(new URL('../public/data/' + name + '.json', import.meta.url)));
+const city = read('subway-stations'), timetable = read('seoul-subway-real');
+const plans = { city, seoul: localPlan(city), capital: capitalPlan(city), regional: read('regional-transit') };
+function brokenPlans(edit) {
+  const copy = structuredClone(plans);
+  edit(copy);
+  const result = auditTransit({ ...data, ...copy, rail: timetable }, tiles);
+  assert.equal(result.ok, false);
+  assert.ok(!result.errors.some(e => e.code.startsWith('rail.')), JSON.stringify(result.errors));
+  return (code, prefix = '', detail) => assert.ok(result.errors.some(e =>
+    e.code === code && e.path.startsWith(prefix) && (!detail || e.detail === detail)),
+    code + ' ' + prefix + ' was not diagnosed: ' + JSON.stringify(result.errors));
+}
+const patterns = brokenPlans(({ city, capital }) => {
+  city.stations[0].exits = [];
+  capital.stations.find(s => s.id === 'seoul-stn').codes['GTX-A'] = 'X105';
+  capital.services.at(-1).stops[0] = 'missing';
+  capital.links['GTX-A'].push(['seoul-stn', 'ov-191']);
+  capital.seconds['GTX-A'].push(0);
+});
+patterns('metro.exits', 'subway-stations');
+patterns('metro.code');
+patterns('metro.pattern');
+patterns('metro.unservedLink', 'capital-network.links.GTX-A');
+patterns('capital.gtxSplit');
+patterns('capital.gtxPatterns');
+patterns('capital.walkable');
+const missingLinks = brokenPlans(({ capital, seoul }) => {
+  for (const l of ['7', '인천1']) {
+    const i = l === '7' ? capital.links[l].findIndex(e => e[0] === seoul.links[l][0][0]) : 0;
+    assert.ok(i >= 0);
+    capital.links[l].splice(i, 1);
+    capital.seconds[l].splice(i, 1);
+  }
+  capital.oneWay = {};
+  seoul.seconds[7][1]++;
+  // Allow exactly two components on GTX-A. A gap in the north is still an error.
+  capital.links['GTX-A'].splice(1, 1);
+  capital.seconds['GTX-A'].splice(1, 1);
+  capital.coverageEnds = { 'GTX-A': ['ov-191'] };
+});
+missingLinks('capital.missingLink', 'subway-stations.links.7');
+missingLinks('capital.missingLink', 'regional-transit.links.인천1');
+missingLinks('capital.seconds');
+missingLinks('capital.direction');
+missingLinks('metro.missingLink');
+missingLinks('line.disconnected', 'GTX-A');
+missingLinks('boundary.invalid', 'GTX-A');
+missingLinks('capital.coverage');
+missingLinks('capital.incheonCoverage');
+const mismatch = brokenPlans(({ capital, regional }) => {
+  const [first, second, third] = regional.stations.filter(s => s.region === 'incheon');
+  // Two possible matches, outside the radius, and one missing transfer line.
+  const other = capital.stations.find(s => s.id === capital.links['인천1'][4][0]);
+  Object.assign(other, { lat: first.lat, lon: first.lon });
+  second.lat += .004;
+  third.lines.push('공항');
+  for (const s of [first, second, third]) assert.equal(capitalMatch(capital.stations, s), null);
+});
+for (const s of plans.regional.stations.filter(s => s.region === 'incheon').slice(0, 3))
+  mismatch('capital.incheonStation', 'regional-transit', s.id);
+
 // Test the exit code and JSON contract as a consumer of the CLI.
 const cmd = [fileURLToPath(new URL('../scripts/audit-transit.mjs', import.meta.url)), '--json'];
 const missing = spawnSync(process.execPath, [...cmd, '--public=tests/no-such-release'], { encoding: 'utf8' });
@@ -118,6 +185,9 @@ assert.equal(JSON.parse(missing.stdout).errors[0].code, 'audit.input');
 const release = JSON.parse(execFileSync(process.execPath, cmd, { encoding: 'utf8' }));
 assert.equal(release.ok, true);
 assert.equal(release.errorCount, 0);
+for (const [key, n] of Object.entries({ seoulStations: 310, seoulLinks: 393, seoulMissingSeconds: 135,
+  capitalStations: 661, capitalLinks: 782, capitalMissingSeconds: 524, capitalLines: 25, capitalServices: 35,
+  incheonStations: 88, incheonLinks: 93 })) assert.equal(release.stats[key], n, key);
 for (const field of ['seoulLinks', 'regionalLinks', 'trainRuns', 'railProfiles', 'walkTransfers', 'busProfiles', 'busStops', 'busRoutes', 'tiles', 'shelterRows']) {
   assert.ok(release.stats[field] > 0, field);
 }

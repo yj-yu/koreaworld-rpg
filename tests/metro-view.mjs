@@ -1,3 +1,4 @@
+import * as entrances from '../public/metro/metro-entrance.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -19,7 +20,7 @@ const mkEl = (tag, props) => {
 };
 const mkCv = () => [{},new Proxy({},{get: (o,k) => o[k] ?? (() => {})})];
 globalThis.document = {body:mkEl()};
-const metro = make({THREE,mergeGeometries,SEOUL_ORIGIN:origin,pip,quadsOf,fmt,segProj,getSh,colGeo,mkCv,mkEl,n3,
+const metro = make({entrances,THREE,mergeGeometries,SEOUL_ORIGIN:origin,pip,quadsOf,fmt,segProj,getSh,colGeo,mkCv,mkEl,n3,
   J:{'data/subway-meta.json':async()=>({ok:true,json:async()=>M})}});
 await metro.loadSubwayMeta();
 
@@ -31,7 +32,7 @@ const { root, stations } = metroView;
 const [canopy, glass, post, badge] = root.children;
 const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4(), sphere = new THREE.Sphere();
 const center = { x: -93, y: y + 1.6, z: -546 };
-const attrs = mesh => [mesh.instanceMatrix, mesh.instanceColor, mesh.geometry.attributes.aIdx, mesh.geometry.attributes.aNo].filter(Boolean);
+const attrs = mesh => [mesh.instanceMatrix, mesh.instanceColor, mesh.geometry.attributes.aIdx, mesh.geometry.attributes.aNo, mesh.geometry.attributes.aRoof].filter(Boolean);
 const rows = mesh => Array.from({ length: mesh.count }, (_, i) => attrs(mesh).flatMap(a => [...a.array.subarray(i*a.itemSize, (i+1)*a.itemSize)]));
 const meshes = [canopy, glass, post, badge];
 const versions = () => meshes.flatMap(m => attrs(m).map(a => a.version));

@@ -119,6 +119,45 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
     return { stop() { try { a.stop(); b.stop(); } catch {} }, disconnect() { m.disconnect(); }, setRate: r => { ramp(a.frequency, 520 * r, .1); ramp(b.frequency, 523 * r, .1); } };
   }
 
+  let voice, warned=false;
+  function announce(message) {
+    const synth=globalThis.speechSynthesis;
+    if (!on || !synth || synth.speaking || doc?.hidden || !globalThis.SpeechSynthesisUtterance) return;
+    const utterance=new SpeechSynthesisUtterance(message);
+    utterance.lang='ko-KR';
+    utterance.volume=.52;
+    utterance.rate=1.08;
+    voice=utterance;
+    utterance.onend=utterance.onerror=()=>{ if (voice===utterance) voice=null; };
+    synth.speak(utterance);
+  }
+  function railSound(t) {
+    const moving=t && !t.closedNow && (t.ride || t.z>t.path.platform-12) && t.trainSpeed>0;
+    if (moving) {
+      const v=Math.round(t.trainSpeed)/83;
+      const motor=loop('metro_motor',synthEngine(48));
+      setRate(motor,.72+v*2.7);
+      ramp(motor.g.gain,.03+.068*v,.12);
+      ramp(loop('metro_wheels',synthRain).g.gain,.035+.21*v,.13);
+      const braking=t.ride ? t.ride.stop!==t.ride.index : t.trainAge<0;
+      if (braking) {
+        const brake=loop('metro_brake',synthAvas);
+        ramp(brake.g.gain,.035*(1-v),.08);
+        setRate(brake,1.65+.7*v);
+      } else quiet('metro_brake');
+    } else for (const name of ['metro_motor','metro_wheels','metro_brake']) quiet(name);
+    const closing=t && !t.closedNow && t.z>t.path.platform && t.trainAge>7.45 && t.trainAge<9;
+    if (closing && !warned) for (const delay of [0,.28,.56]) {
+      const osc=ctx.createOscillator(), env=ctx.createGain(), at=ctx.currentTime+delay;
+      osc.frequency.value=868;
+      env.gain.setValueAtTime(0,at);
+      env.gain.linearRampToValueAtTime(.075,at+.015);
+      env.gain.linearRampToValueAtTime(0,at+.17);
+      osc.connect(env); env.connect(master); osc.start(at); osc.stop(at+.19);
+    }
+    warned=!!closing;
+  }
+
   // ---- 한 화면 ----
   function tick() {
     frame = on ? raf?.(tick) || 0 : 0;
@@ -127,7 +166,9 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
     const now = performance.now(), dt = Math.min(.1, lastT ? (now - lastT) / 1e3 : 0); lastT = now;
     const hidden = !!doc?.hidden;
     ramp(master.gain, hidden || ctx.state !== 'running' ? 0 : MASTER, .3);
+    if ((hidden || !g.st.metro) && voice) { globalThis.speechSynthesis?.cancel(); voice=null; }
     if (hidden) return;
+    if (g.st.metro || loops.metro_motor || warned) railSound(g.st.metro);
     const st = g.st, mode = st.mode, fleet = g.fleet, car = st.car, riding = !!g.traffic?.riding;
     const driving = mode === 'drive' && !fleet?.isAircraft && car;
 
@@ -330,11 +371,12 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       for (const n of CUES) sample(n);
       if (!frame && raf) frame = raf(tick);
     } else {
+      if (voice) { globalThis.speechSynthesis?.cancel(); voice=null; }
       if (master && ctx) ramp(master.gain, 0, .1);
       // 다 줄인 뒤 고리를 멈춘다
       setTimeout(() => { if (on) return; for (const L of Object.values(loops)) { try { L.src?.stop(); } catch {} L.src?.disconnect(); L.g.disconnect(); } for (const k in loops) delete loops[k]; }, 600);
     }
   }
-  const api = { set, hit, impact, cue, tick, get on() { return on; }, get loops() { return loops; } };
+  const api = { set, hit, impact, cue, tick, announce, get on() { return on; }, get loops() { return loops; } };
   return api;
 }

@@ -1,0 +1,410 @@
+station/line	name	profile	scope	source	additional_view	station_layout	naver_view
+seoul-stn/1	서울역	Nc3s	원형 기둥	https://commons.wikimedia.org/wiki/File:20260718_1호선_서울역_섬식_승강장.jpg	https://commons.wikimedia.org/wiki/File:서울역.jpg	https://www.data.go.kr/data/15044258/fileData.do
+seoul-stn/4	서울역	Nk1sE	적갈색 타일	https://commons.wikimedia.org/wiki/File:Seoul-metro-426-Seoul-station-platform-20181122-173020.jpg	https://commons.wikimedia.org/wiki/File:Seoulin04.jpg	https://www.data.go.kr/data/15044258/fileData.do
+seoul-stn/공항	서울역	Pa9s	흰 색 원형 기둥	https://commons.wikimedia.org/wiki/File:20260529_공항철도_서울역_종착역_승강장.jpg	https://commons.wikimedia.org/wiki/File:AREX-Seoul_Stn-Platform.jpg	https://ko.wikipedia.org/wiki/%EC%84%9C%EC%9A%B8%EC%97%AD
+seoul-stn/경의중앙	서울역	Oi8s		https://commons.wikimedia.org/wiki/File:Korail-P313-Seoul-station-platform-20191021-112212.jpg
+seoul-stn/GTX-A	서울역	Qx7s	한쪽 목재 루버	https://commons.wikimedia.org/wiki/File:20260718_GTX-A_서울역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20250802_GTX-A_승강장_삼성역_무정차_수서역_연장_전.jpg	https://ko.wikipedia.org/wiki/%EC%84%9C%EC%9A%B8%EC%97%AD	https://blog.naver.com/mochajava0/223965389491
+city-hall/1	시청	Qb0p	흰 색횡 패널	https://commons.wikimedia.org/wiki/File:132_City_Hall_Station_Platform_20240702_105608.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-132-City-hall-station-platform-20181126-074026.jpg	https://www.data.go.kr/data/15044258/fileData.do
+city-hall/2	시청	Nk0s	적갈색 기둥과 청색 띠	https://commons.wikimedia.org/wiki/File:20250515_2호선_시청역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-201-City-hall-station-platform-20181122-074936.jpg	https://www.data.go.kr/data/15044258/fileData.do
+gwanghwamun/5	광화문	Na6s	원형 기둥	https://commons.wikimedia.org/wiki/File:Seoul_subway_5_Gwanghwamun_Station_Platform1.jpg	https://commons.wikimedia.org/wiki/File:Seoul_subway_5_Gwanghwamun_station_platform.jpg	https://www.data.go.kr/data/15044258/fileData.do
+jongno3/1	종로3가	Bx3s		https://commons.wikimedia.org/wiki/File:20240719_1호선_종로3가역_승강장.jpg
+jongno3/3	종로3가	Qy0p		https://commons.wikimedia.org/wiki/File:20240719_종로3가역_3호선_승강장.jpg
+jongno3/5	종로3가	Nb4s	청색과 주황색 띠	https://commons.wikimedia.org/wiki/File:20260717_5호선_종로3가역_승강장_2.jpg	https://commons.wikimedia.org/wiki/File:20260717_5호선_종로3가역_승강장.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ddp/2	동대문역사문화공원	Sd0p	석재	https://commons.wikimedia.org/wiki/File:20250802_2호선_동대문역사문화공원역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-205-Dongdaemun-history-and-culture-park-station-platform-20181122-085348.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ddp/4	동대문역사문화공원	Na1p	백색 원형 기둥	https://commons.wikimedia.org/wiki/File:20250827_4호선_동대문역사문화공원역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-422-Dongdaemun-history-and-culture-park-station-platform-20181126-151026.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ddp/5	동대문역사문화공원	Nh6h	적포도색 기둥	https://commons.wikimedia.org/wiki/File:20250708_5호선_동대문역사문화공원역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-536-Dongdaemun-history-and-culture-park-station-platform-20180915-115440.jpg	https://www.data.go.kr/data/15044258/fileData.do
+myeongdong/4	명동	Na9s	흰 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-424-Myeongdong-station-platform-20181124-081658.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-424-Myeongdong-station-platform-20181124-081626.jpg	https://www.data.go.kr/data/15044258/fileData.do
+yongsan/1	용산	Sd9s	중앙 계단 석재와 금속 천장	https://commons.wikimedia.org/wiki/File:20250815_1호선_용산역_승강장.jpg	https://commons.wikimedia.org/wiki/File:용산역_평면환승.jpg	https://ko.wikipedia.org/wiki/%EC%9A%A9%EC%82%B0%EC%97%AD	https://blog.naver.com/new_sprout/222925193379
+yongsan/경의중앙	용산	Sd9s	계단 석재 벽과 금속 천장	https://commons.wikimedia.org/wiki/File:용산역_평면환승.jpg	https://commons.wikimedia.org/wiki/File:Q20416_Yongsan_A07.jpg	https://ko.wikipedia.org/wiki/%EC%9A%A9%EC%82%B0%EC%97%AD	https://blog.naver.com/kslee0691/224294751209
+itaewon/6	이태원	Ab5s		https://commons.wikimedia.org/wiki/File:Seoul-metro-630-Itaewon-station-platform-20181126-155148.jpg
+noryangjin/1	노량진	Oi8s		https://commons.wikimedia.org/wiki/File:20250815_1호선_노량진역_승강장.jpg
+noryangjin/9	노량진	Pa9s	회색 벽면	https://commons.wikimedia.org/wiki/File:20260905_9호선_노량진역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul_Subway_Line_9_Noryangjin_Station_Platform.jpg	https://ko.wikipedia.org/wiki/%EB%85%B8%EB%9F%89%EC%A7%84%EC%97%AD	https://blog.naver.com/stculture09/221206531565
+yeouido/5	여의도	Aa1p	적색 아치와 흰 원형 기둥	https://commons.wikimedia.org/wiki/File:20260726_5호선_여의도역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20250727_5호선_여의도역_승강장.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/sindorimstation/221108739058
+yeouido/9	여의도	Da6d	원형 기둥	https://commons.wikimedia.org/wiki/File:20260712_9호선_여의도역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-915-Yeouido-station-platform-20180914-151052.jpg	https://ko.wikipedia.org/wiki/%EC%97%AC%EC%9D%98%EB%8F%84%EC%97%AD
+dangsan/2	당산	Oi4s		https://commons.wikimedia.org/wiki/File:20260730_2호선_당산역_승강장.jpg
+dangsan/9	당산	Ne6s	급행 승강장	https://commons.wikimedia.org/wiki/File:20260730_9호선_당산역_승강장.jpg	https://commons.wikimedia.org/wiki/File:9호선_당산역_승강장.jpg	https://ko.wikipedia.org/wiki/%EB%8B%B9%EC%82%B0%EC%97%AD
+ydp-office/2	영등포구청	Qc0s	백색 패널	https://commons.wikimedia.org/wiki/File:20260627_2호선_영등포구청역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20250510_2호선_영등포구청역_승강장.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ydp-office/5	영등포구청	Gb1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-523-Yeongdeungpo-gu-office-station-platform-20180915-151326.jpg
+hongik/2	홍대입구	Na0p	원형 패널	https://commons.wikimedia.org/wiki/File:239_Hongik_University_Line_2_platforms_20240630_101906.jpg	https://commons.wikimedia.org/wiki/File:20250801_2호선_홍대입구역_승강장.jpg	https://www.data.go.kr/data/15044258/fileData.do
+hongik/공항	홍대입구	Dd9p	회색 금속 역명판	https://commons.wikimedia.org/wiki/File:20260829_인천국제공항철도_홍대입구역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20260829_인천국제공항철도_홍대입구역_역명판.jpg	https://ko.wikipedia.org/wiki/%ED%99%8D%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD
+hongik/경의중앙	홍대입구	Dd9s	어두운 패널과 벽 기둥	https://commons.wikimedia.org/wiki/File:20260429_경의중앙선_홍대입구역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20260429_경의중앙선_홍대입구역_역명판.jpg	https://ko.wikipedia.org/wiki/%ED%99%8D%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD	https://blog.naver.com/ferrovia/221796155565
+hapjeong/2	합정	Qx1p	흰 패널과 벽면	https://commons.wikimedia.org/wiki/File:20250802_2호선_합정역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-238-Hapjeong-station-platform-20181121-084030.jpg	https://www.data.go.kr/data/15044258/fileData.do
+hapjeong/6	합정	Qv5p	곡면벽	https://commons.wikimedia.org/wiki/File:20250802_6호선_합정역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-622-Hapjeong-station-platform-20191022-081134.jpg	https://www.data.go.kr/data/15044258/fileData.do
+dmc/6	디지털미디어시티	Pa0p	회색 벽	https://commons.wikimedia.org/wiki/File:Seoul-metro-618-Digital-media-city-station-platform-20191022-092532.jpg	https://commons.wikimedia.org/wiki/File:SMRT_Seoul_Subway_Line_6_Digital_Media_City_Station_Platform.jpg	https://www.data.go.kr/data/15044258/fileData.do
+dmc/공항	디지털미디어시티	Ua9p	흰 원형 기둥과 공항철도 양면 승강장	https://commons.wikimedia.org/wiki/File:AREX-DMC_Stn-Platform.jpg	https://commons.wikimedia.org/wiki/File:디지털미디어시티역_공항철도_승강장.jpg	https://ko.wikipedia.org/wiki/%EB%94%94%EC%A7%80%ED%84%B8%EB%AF%B8%EB%94%94%EC%96%B4%EC%8B%9C%ED%8B%B0%EC%97%AD	https://blog.naver.com/coffee-money/223262232395
+dmc/경의중앙	디지털미디어시티	Oi4s		https://commons.wikimedia.org/wiki/File:Korail-K316-Digital-media-city-station-platform-20191023-084934.jpg
+sinchon/2	신촌	Bc0s		https://commons.wikimedia.org/wiki/File:20260718_2호선_신촌역_승강장.jpg
+dongnimmun/3	독립문	Nb3pL	원 기둥 타일	https://commons.wikimedia.org/wiki/File:Seoul-metro-326-Dongnimmun-station-platform-20181123-170640.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-326-Dongnimmun-station-sign-20181123-170618.jpg	https://www.data.go.kr/data/15044258/fileData.do
+yeonsinnae/3	연신내	Nb1p	선로 건너편 사선 무늬	https://commons.wikimedia.org/wiki/File:20260630_3호선_연신내역_승강장.jpg	https://commons.wikimedia.org/wiki/File:연신내역_승강장.JPG	https://www.data.go.kr/data/15044258/fileData.do
+yeonsinnae/6	연신내	Mx1p		https://commons.wikimedia.org/wiki/File:20260626_6호선_연신내역_승강장.jpg
+yeonsinnae/GTX-A	연신내	Px7s	벽측 목재 루버	https://commons.wikimedia.org/wiki/File:20241230_GTX-A_연신내역_승강장.jpg		https://ko.wikipedia.org/wiki/%EC%97%B0%EC%8B%A0%EB%82%B4%EC%97%AD	https://blog.naver.com/stculture09/223825369576
+bulgwang/3	불광	Ad1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-322-Bulgwang-station-platform-20191022-122032.jpg
+bulgwang/6	불광	Bj1p		https://commons.wikimedia.org/wiki/File:Seoul-metro-612-Bulgwang-station-platform-20191022-120406.jpg
+sungshin/4	성신여대입구	Ea0p	갈색 벽돌	https://commons.wikimedia.org/wiki/File:Seoul-metro-418-Sungshin-womens-university-station-platform-20181126-095252.jpg	https://commons.wikimedia.org/wiki/File:Q497982_Sungshin_Women's_University_A02.JPG	https://www.data.go.kr/data/15044258/fileData.do
+sungshin/우이신설	성신여대입구	Px0s	좁은 승강장과 선형등	https://www.alphawiki.org/w/성신여대입구역	https://commons.wikimedia.org/wiki/File:Sungshin_Women's_University.jpg	https://ko.wikipedia.org/wiki/%EC%84%B1%EC%8B%A0%EC%97%AC%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD	https://blog.naver.com/hslver/221142683632
+gireum/4	길음	Nd1p	사각 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-417-Gireum-station-platform-20181126-100416.jpg	https://commons.wikimedia.org/wiki/File:Girumyok02.jpg	https://www.data.go.kr/data/15044258/fileData.do
+suyu/4	수유	Bd1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-414-Suyu-station-platform-20181126-105240.jpg
+changdong/1	창동	Oa3p		https://commons.wikimedia.org/wiki/File:20260710_1호선_창동역_승강장.jpg
+changdong/4	창동	Oi4s		https://commons.wikimedia.org/wiki/File:20260929_4호선_창동역_승강장.jpg
+nowon/4	노원	Bl4s		https://commons.wikimedia.org/wiki/File:Seoul-metro-411-Nowon-station-platform-20181126-111944.jpg
+nowon/7	노원	Ne6sR	청록색 천장과 석재 사각 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-713-Nowon-station-platform-20181122-135330.jpg		https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/izoa0486/221186343715
+taereung/6	태릉입구	Sa1s	화강석 패널	https://commons.wikimedia.org/wiki/File:20260504_6호선_태릉입구역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20260504_6호선_태릉입구역_역명판.jpg	https://www.data.go.kr/data/15044258/fileData.do
+taereung/7	태릉입구	Ba1s	황갈색 타일	https://commons.wikimedia.org/wiki/File:20260504_7호선_태릉입구역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20260504_7호선_태릉입구역_역명판.jpg	https://www.data.go.kr/data/15044258/fileData.do
+junghwa/7	중화	Ax1p		https://commons.wikimedia.org/wiki/File:Seoul-metro-719-Junghwa-station-platform-20181122-154506.jpg
+cheongnyangni/1	청량리	Ne3s	사각 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-124-Cheongnyangni-station-platform-20191023-110350.jpg	https://commons.wikimedia.org/wiki/File:Seoul_Subway_1_Cheongnyangni_Station.jpg	https://www.data.go.kr/data/15044258/fileData.do
+cheongnyangni/경의중앙	청량리	Ud9pP	양면 스크린도어와 갈색 기둥 하부	https://commons.wikimedia.org/wiki/File:Q20417_Cheongnyangni_B02.JPG		https://ko.wikipedia.org/wiki/%EC%B2%AD%EB%9F%89%EB%A6%AC%EC%97%AD	https://blog.naver.com/bigstar102/222277751254
+cheongnyangni/수인분당	청량리	Ud9pP	양면 스크린도어와 갈색 기둥 하부	https://commons.wikimedia.org/wiki/File:20201017_수인분당선_청량리역_승강장.jpg		https://ko.wikipedia.org/wiki/%EC%B2%AD%EB%9F%89%EB%A6%AC%EC%97%AD	https://blog.naver.com/photoking71/222228378736
+cheongnyangni/경춘	청량리	Ud9pP	수인분당선 공유부와 갈색 기둥 하부	https://commons.wikimedia.org/wiki/File:20201017_수인분당선_청량리역_승강장.jpg		https://ko.wikipedia.org/wiki/%EC%B2%AD%EB%9F%89%EB%A6%AC%EC%97%AD	https://blog.naver.com/bbiyeon/222208347770
+hoegi/1	회기	Oc5s		https://commons.wikimedia.org/wiki/File:20260801_1호선_회기역_승강장.jpg
+hoegi/경의중앙	회기	Oc5sG		https://commons.wikimedia.org/wiki/File:20260801_경의중앙선_회기역_승강장.jpg
+hoegi/경춘	회기	Oc5sG	경의중앙선 공용 구역	https://commons.wikimedia.org/wiki/File:20260801_경의중앙선_회기역_승강장.jpg
+wangsimni/2	왕십리	Aa1p	흰 타일과 원형 기둥	https://commons.wikimedia.org/wiki/File:20250727_2호선_왕십리역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Wangsimni_Station_Platform(Line2).JPG	https://www.data.go.kr/data/15044258/fileData.do
+wangsimni/5	왕십리	Ef1s		https://commons.wikimedia.org/wiki/File:20260719_5호선_왕십리역_승강장.jpg
+wangsimni/경의중앙	왕십리	Nc2s	양측 스크린도어	https://commons.wikimedia.org/wiki/File:20260719_경의중앙선_왕십리역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Korail-K116-Wangsimni-station-platform-20180914-083716.jpg	https://ko.wikipedia.org/wiki/%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD
+wangsimni/수인분당	왕십리	Nd2s	회색 사각 기둥	https://commons.wikimedia.org/wiki/File:202403_Bundang_Line_Platform_of_Wangsimni_Station.jpg	https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K210-Wangsimni-station-platform-20181123-074344.jpg	https://ko.wikipedia.org/wiki/%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD
+seongsu/2	성수	Oi4s		https://commons.wikimedia.org/wiki/File:20260501_성수역_승강장.jpg
+konkuk/2	건대입구	Oc3s		https://commons.wikimedia.org/wiki/File:20250708_2호선_건대입구역_승강장.jpg
+konkuk/7	건대입구	Je9p		https://commons.wikimedia.org/wiki/File:20250721_7호선_건대입구역_승강장.jpg
+childrens-park/7	어린이대공원	Bx1pH		https://commons.wikimedia.org/wiki/File:Seoul-metro-726-Childrens-grand-park-station-platform-20181123-101942.jpg
+cheonho/5	천호	As1s	타일 사각 기둥와 보라 띠	https://commons.wikimedia.org/wiki/File:20260730_5호선_천호역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-547-Cheonho-station-platform-20180914-131950.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/overroad89/220015659290
+cheonho/8	천호	Qw7s	넓은 사각 기둥	https://commons.wikimedia.org/wiki/File:20240810_8호선_천호역_승강장.jpg	https://commons.wikimedia.org/wiki/File:811_Cheonho_Platform_for_Moran.JPG	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/bulletbill/223541283536
+olympic-park/5	올림픽공원	Gx1pF		https://commons.wikimedia.org/wiki/File:P550_Olympic_Park_Platform_line_5.jpg
+olympic-park/9	올림픽공원	Nd9p	단부	https://commons.wikimedia.org/wiki/File:936_Olympic_Park_Platform_line9.jpg	https://commons.wikimedia.org/wiki/File:20250705_올림픽공원역_중앙보훈병원역_방면_승강장.jpg	https://ko.wikipedia.org/wiki/%EC%98%AC%EB%A6%BC%ED%94%BD%EA%B3%B5%EC%9B%90%EC%97%AD
+jamsil/2	잠실	Gt1s	연녹색 타일과 청록색 아치	https://commons.wikimedia.org/wiki/File:20260801_2호선_잠실역_승강장_(외선순환).jpg		https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/simbumgi0723/220961659158
+jamsil/8	잠실	Qg1s		https://commons.wikimedia.org/wiki/File:20250708_8호선_잠실역_승강장.jpg
+sports-complex/2	종합운동장	Qd1p	흰 대형 패널	https://commons.wikimedia.org/wiki/File:20250705_2호선_종합운동장역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20250705_2호선_종합운동장역_역명판.jpg	https://www.data.go.kr/data/15044258/fileData.do
+sports-complex/9	종합운동장	Qa0p		https://commons.wikimedia.org/wiki/File:20250705_9호선_종합운동장역_승강장.jpg
+samseong/2	삼성	Nn3hS	창고형 천장. 사진별로 리모델링 시기가 다름	https://commons.wikimedia.org/wiki/File:20260609_삼성역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20260817_삼성역_승강장.jpg	https://www.data.go.kr/data/15044258/fileData.do
+seolleung/2	선릉	Qd6s	사각흰 패널	https://commons.wikimedia.org/wiki/File:20250513_2호선_선릉역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-220-Seolleung-station-platform-20181121-151412.jpg	https://www.data.go.kr/data/15044258/fileData.do
+seolleung/수인분당	선릉	Qe3h	배관과 노란 띠	https://commons.wikimedia.org/wiki/File:20260730_수인분당선_선릉역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Korail-bundang-line-Seolleung-station-platform.jpg	https://ko.wikipedia.org/wiki/%EC%84%A0%EB%A6%89%EC%97%AD	https://blog.naver.com/royal17/120119835690
+gangnam/2	강남	Qd0s	역명판 주변 청색 타일	https://commons.wikimedia.org/wiki/File:20260808_2호선_강남역_내선순환_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-222-Gangnam-station-platform-20181121-142854.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/gtree5115/223349593622
+gangnam/신분당	강남	Pa0p		https://commons.wikimedia.org/wiki/File:20240907_신분당선_강남역_승강장.jpg
+gyodae/2	교대	Bx1s	공사 이전 타일 구간	https://commons.wikimedia.org/wiki/File:20250723_2호선_교대역_승강장.jpg		https://www.data.go.kr/data/15044258/fileData.do	https://cafe.naver.com/metropolitansubway/20556
+gyodae/3	교대	Nj1p	역명판	https://commons.wikimedia.org/wiki/File:20241012_3호선_교대역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul_National_University_of_Education_Station_20241102_005.jpg	https://www.data.go.kr/data/15044258/fileData.do
+express-bus/3	고속터미널	Bx1s		https://commons.wikimedia.org/wiki/File:20250730_3호선_고속터미널역_승강장.jpg
+express-bus/7	고속터미널	Pe6s		https://commons.wikimedia.org/wiki/File:20250721_7호선_고속터미널역_승강장_2.jpg
+express-bus/9	고속터미널	Ud0p	계단 벽의 금속 패널과 쌍섬식 구조	https://commons.wikimedia.org/wiki/File:20260807_9호선_고속터미널역_승강장.jpg	https://commons.wikimedia.org/wiki/File:923_Express_Bus_Terminal3.jpg	https://ko.wikipedia.org/wiki/%EA%B3%A0%EC%86%8D%ED%84%B0%EB%AF%B8%EB%84%90%EC%97%AD	https://news.naver.com/main/read.naver?oid=005&aid=0001068781
+yangjae/3	양재	Ax1s	흰 타일 주황 띠	https://commons.wikimedia.org/wiki/File:20260814_3호선_양재역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-342-Yangjae-station-platform-20181125-104822.jpg	https://www.data.go.kr/data/15044258/fileData.do
+yangjae/신분당	양재	Qa0p	살구색 포인트	https://commons.wikimedia.org/wiki/File:20260814_신분당선_양재역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20260814_신분당선_양재역_역명판.jpg	https://ko.wikipedia.org/wiki/%EC%96%91%EC%9E%AC%EC%97%AD
+sadang/2	사당	Aa9p		https://commons.wikimedia.org/wiki/File:20260516_2호선_사당역_승강장.jpg
+sadang/4	사당	Na1p	흰 원형 기둥	https://commons.wikimedia.org/wiki/File:20260319_4호선_사당역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-433-Sadang-station-platform-20181121-132458.jpg	https://www.data.go.kr/data/15044258/fileData.do
+snu-stn/2	서울대입구	Nd1p	역명판	https://commons.wikimedia.org/wiki/File:20250513_서울대입구역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20250513_서울대입구역_역명판.jpg	https://www.data.go.kr/data/15044258/fileData.do
+sillim/2	신림	Pe1s		https://commons.wikimedia.org/wiki/File:20231213_2호선_신림역_승강장.jpg
+sillim/신림	신림	Na0p	원형 기둥과 맞은편 승강장	https://commons.wikimedia.org/wiki/File:20250817_신림선_신림역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20250706_신림선_신림역_승강장.jpg	https://ko.wikipedia.org/wiki/%EC%8B%A0%EB%A6%BC%EC%97%AD
+gasan/1	가산디지털단지	Og8s	녹색 철골	https://commons.wikimedia.org/wiki/File:가산디지털단지역_2014-05-25_19-34.jpg	https://commons.wikimedia.org/wiki/File:Q54328_Gasan_Digital_Complex_A02.JPG	https://ko.wikipedia.org/wiki/%EA%B0%80%EC%82%B0%EB%94%94%EC%A7%80%ED%84%B8%EB%8B%A8%EC%A7%80%EC%97%AD
+gasan/7	가산디지털단지	Px5s		https://commons.wikimedia.org/wiki/File:20260212_7호선_가산디지털단지역_승강장.jpg
+guro-digital/2	구로디지털단지	Ei4s		https://commons.wikimedia.org/wiki/File:20250730_구로디지털단지역_승강장.jpg
+mokdong/5	목동	Ab1s	백색 타일	https://commons.wikimedia.org/wiki/File:Mok-dong_Stn._Platform.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-520-Mok-dong-station-platform-20180915-154322.jpg	https://www.data.go.kr/data/15044258/fileData.do
+magongnaru/9	마곡나루	Sa0p	계단 쪽 석재 벽	https://commons.wikimedia.org/wiki/File:20260730_9호선_마곡나루역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20250508_마곡나루역_9호선_승강장.jpg	https://ko.wikipedia.org/wiki/%EB%A7%88%EA%B3%A1%EB%82%98%EB%A3%A8%EC%97%AD	https://blog.naver.com/arex_blog/221468470169
+magongnaru/공항	마곡나루	Qx9p		https://commons.wikimedia.org/wiki/File:20260730_인천공항철도_마곡나루역_승강장.jpg
+gimpo-airport/5	김포공항	Qa1p	유백색 벽과 원형 기둥	https://commons.wikimedia.org/wiki/File:20260617_5호선_김포공항역_승강장.jpg		https://www.data.go.kr/data/15044258/fileData.do	https://cafe.naver.com/metropolitansubway/20672
+gimpo-airport/9	김포공항	Uc9p	공항철도 맞은편 환승	https://commons.wikimedia.org/wiki/File:20260815_9호선_김포공항역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20260731_김포공항역_9호선_인천국제공항철도_승강장.jpg	https://ko.wikipedia.org/wiki/%EA%B9%80%ED%8F%AC%EA%B3%B5%ED%95%AD%EC%97%AD	https://blog.naver.com/yang83529/222924661197
+gimpo-airport/공항	김포공항	Uc9p	9호선 맞은편 환승	https://commons.wikimedia.org/wiki/File:20260731_김포공항역_9호선_인천국제공항철도_승강장.jpg	https://commons.wikimedia.org/wiki/File:20260618_인천국제공항철도_김포공항역_승강장.jpg	https://ko.wikipedia.org/wiki/%EA%B9%80%ED%8F%AC%EA%B3%B5%ED%95%AD%EC%97%AD	https://blog.naver.com/yang83529/222924661197
+ov-001/신분당	청계산입구	Qa0s	흰 원형 기둥와 녹색 패널	https://commons.wikimedia.org/wiki/File:Cheonggyesan_Station_3.JPG		https://ko.wikipedia.org/wiki/%EC%B2%AD%EA%B3%84%EC%82%B0%EC%9E%85%EA%B5%AC%EC%97%AD	https://blog.naver.com/ferrovia/70180877234
+ov-002/9	공항시장	Qd0p		https://commons.wikimedia.org/wiki/File:20260721_공항시장역_승강장.jpg
+ov-003/1	독산	Ob8s	외부 차양	https://commons.wikimedia.org/wiki/File:20261023_독산역_승강장_2.jpg	https://commons.wikimedia.org/wiki/File:Doksan_Station2.jpg	https://ko.wikipedia.org/wiki/%EB%8F%85%EC%82%B0%EC%97%AD
+ov-004/7	남구로	Ax1s		https://commons.wikimedia.org/wiki/File:20260622_남구로역_승강장.jpg
+ov-005/1	구로	Oi8s		https://commons.wikimedia.org/wiki/File:141_Guro_Platform_8_and_9.JPG
+ov-006/1	구일	Oi3s		https://commons.wikimedia.org/wiki/File:Korail_guil_station_platform_2nd_floor.jpg
+ov-007/1	개봉	Oi5p		https://commons.wikimedia.org/wiki/File:20240914_개봉역_승강장.jpg
+ov-008/1	오류동	Og8s	청록 원형 기둥와 철골	https://commons.wikimedia.org/wiki/File:144oryudong.jpg		https://ko.wikipedia.org/wiki/%EC%98%A4%EB%A5%98%EB%8F%99%EC%97%AD	https://blog.naver.com/stculture09/220020641832
+ov-009/7	천왕	Jx1pJ		https://commons.wikimedia.org/wiki/File:천왕역_승강장.png
+ov-010/7	온수	Ab1s	흰 타일벽과 통로	https://commons.wikimedia.org/wiki/File:20260622_7호선_온수역_승강장_장암방면.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-750-Onsu-station-platform-3-4-20191023-171906.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/zksqkfk2005/60130083840
+ov-010/1	온수	Od8p		https://commons.wikimedia.org/wiki/File:20240608_1호선_온수역_승강장_2.jpg
+ov-011/2	까치산	Bx0s	황백색 타일	https://commons.wikimedia.org/wiki/File:20250405_2호선_까치산역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-234-4-Kkachisan-station-platform-20181121-105108.jpg	https://ko.wikipedia.org/wiki/%EA%B9%8C%EC%B9%98%EC%82%B0%EC%97%AD
+ov-011/5	까치산	Af5s		https://commons.wikimedia.org/wiki/File:20250405_5호선_까치산역_승강장.jpg
+ov-012/5	송정	Hx1p		https://commons.wikimedia.org/wiki/File:Seoul-metro-513-Songjeong-station-platform-20180915-170418.jpg
+ov-013/5	마곡	Bx1pH		https://commons.wikimedia.org/wiki/File:Seoul-metro-514-Magok-station-platform-20180915-165412.jpg
+ov-014/5	발산	Qx0p		https://commons.wikimedia.org/wiki/File:Seoul-metro-515-Balsan-station-platform-20180915-164124.jpg
+ov-015/5	우장산	Bx1p		https://commons.wikimedia.org/wiki/File:Seoul-metro-516-Ujangsan-station-platform-20180915-162646.jpg
+ov-016/5	화곡	Nb9p	백색 타일 원형 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-517-Hwagok-station-platform-20180915-161340.jpg	https://commons.wikimedia.org/wiki/File:Hwagok_Station.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-017/9	가양	Ue9p	양측 승강장문과 사각 기둥	https://commons.wikimedia.org/wiki/File:20250702_가양역_승강장.jpg	https://commons.wikimedia.org/wiki/File:907_가양_승강장_03.JPG	https://ko.wikipedia.org/wiki/%EA%B0%80%EC%96%91%EC%97%AD	https://commons.wikimedia.org/wiki/File:20250702_%EA%B0%80%EC%96%91%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg
+ov-018/9	증미	Px9s	회색 벽	https://commons.wikimedia.org/wiki/File:Jeungmi_Station_4.JPG	https://commons.wikimedia.org/wiki/File:Q59989_Jeungmi_A02.JPG	https://ko.wikipedia.org/wiki/%EC%A6%9D%EB%AF%B8%EC%97%AD
+ov-019/9	등촌	Qx6s		https://commons.wikimedia.org/wiki/File:20250702_등촌역_승강장.jpg
+ov-020/9	염창	Pe0p		https://commons.wikimedia.org/wiki/File:Yeomchang_Station_Platform.jpg
+ov-021/9	신목동	Be9p		https://commons.wikimedia.org/wiki/File:20260728_신목동역_승강장.jpg
+ov-022/5	양평	Ax7sC		https://commons.wikimedia.org/wiki/File:20260721_양평역(서울)_승강장.jpg
+ov-023/5	오목교	Bx1s		https://commons.wikimedia.org/wiki/File:20260721_오목교역_승강장.jpg
+ov-024/5	신정	Hx1p		https://commons.wikimedia.org/wiki/File:Seoul-metro-519-Sinjeong-station-platform-20180915-155622.jpg
+ov-025/2	신정네거리	Gx1pG		https://commons.wikimedia.org/wiki/File:Seoul-metro-234-3-Sinjeongnegeori-station-platform-20181121-102204.jpg
+ov-026/2	양천구청	Qa6p		https://commons.wikimedia.org/wiki/File:Yangcheon-gu_Office_Stn._Platform.jpg
+ov-027/2	도림천	Gb9p		https://commons.wikimedia.org/wiki/File:Dorimcheon_Stn._Platform.jpg
+ov-028/1	신도림	Oi4p		https://commons.wikimedia.org/wiki/File:20260815_1호선_신도림역_승강장.jpg
+ov-028/2	신도림	Nb9p	원형 기둥	https://commons.wikimedia.org/wiki/File:20250713_2호선_신도림역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-234-Sindorim-station-platform-20181121-093502.jpg	https://ko.wikipedia.org/wiki/%EC%8B%A0%EB%8F%84%EB%A6%BC%EC%97%AD
+ov-029/2	문래	Qd0p		https://commons.wikimedia.org/wiki/File:20260627_문래역_승강장.jpg
+ov-030/1	영등포	Og4s		https://commons.wikimedia.org/wiki/File:20260703_영등포역_승강장.jpg
+ov-031/신림	대방	Qx0p	백색 측벽	https://commons.wikimedia.org/wiki/File:20260628_신림선_대방역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20220528_신림선_대방역_승강장.jpg	https://ko.wikipedia.org/wiki/%EB%8C%80%EB%B0%A9%EC%97%AD
+ov-031/1	대방	Oi4s		https://commons.wikimedia.org/wiki/File:20250517_1호선_대방역_승강장.jpg
+ov-032/9	샛강	Px9s	벽 앞 개방	https://commons.wikimedia.org/wiki/File:20250824_9호선_샛강역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20230326_샛강역_승강장.jpg	https://ko.wikipedia.org/wiki/%EC%83%9B%EA%B0%95%EC%97%AD
+ov-032/신림	샛강	Qd0p		https://commons.wikimedia.org/wiki/File:20260719_신림선_샛강역_승강장.jpg
+ov-033/5	신길	Ab1p	백색 타일	https://commons.wikimedia.org/wiki/File:20260721_5호선_신길역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-525-Singil-station-platform-20180915-143934.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-033/1	신길	Og8s		https://commons.wikimedia.org/wiki/File:138_Singil_Platform_4.JPG
+ov-034/9	국회의사당	Pa0p		https://commons.wikimedia.org/wiki/File:20260809_국회의사당역_승강장.jpg
+ov-035/5	여의나루	Ad1p		https://commons.wikimedia.org/wiki/File:20250727_여의나루역_승강장.jpg
+ov-036/5	영등포시장	Qx6s		https://commons.wikimedia.org/wiki/File:20260726_영등포시장역_승강장.jpg
+ov-037/9	선유도	Pa0p		https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-912-Seonyudo-station-platform-20180914-155830.jpg
+ov-038/6	마포구청	Ax1p		https://commons.wikimedia.org/wiki/File:Seoul-metro-620-Mapo-gu-office-station-platform-20191022-084150.jpg
+ov-039/6	망원	Hx7p		https://commons.wikimedia.org/wiki/File:Seoul-metro-621-Mangwon-station-platform-20191022-083606.jpg
+ov-040/6	광흥창	Nk5p	주황 패널	https://commons.wikimedia.org/wiki/File:Seoul-metro-624-Gwangheungchang-station-platform-20191022-073750.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-624-Gwangheungchang-station-sign-20191022-073806.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-041/6	상수	Gb1p		https://commons.wikimedia.org/wiki/File:Seoul-metro-623-Sangsu-station-platform-20191022-080508.jpg
+ov-042/공항	공덕	Ca0d	청색벽	https://commons.wikimedia.org/wiki/File:AREX-A02-Gongdeok-station-platform-20191021-062840.jpg	https://commons.wikimedia.org/wiki/File:Q54272_Gongdeok_A03.JPG	https://ko.wikipedia.org/wiki/%EA%B3%B5%EB%8D%95%EC%97%AD
+ov-042/경의중앙	공덕	Sa9s	회색 석재와 등받이 없는 긴 의자	https://commons.wikimedia.org/wiki/File:Korail-K312-Gongdeok-station-platform-20191022-190230.jpg	https://commons.wikimedia.org/wiki/File:K312_Gongdeok_Platform_1.JPG	https://ko.wikipedia.org/wiki/%EA%B3%B5%EB%8D%95%EC%97%AD	https://blog.naver.com/ferrovia/223523922192
+ov-042/5	공덕	Nb1p	흰 타일	https://commons.wikimedia.org/wiki/File:20250801_5호선_공덕역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-529-Gongdeok-station-platform-20180913-181644.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-042/6	공덕	Be1s	황색 타일 하단	https://commons.wikimedia.org/wiki/File:20260807_6호선_공덕역_승강장.jpg		https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/dlfqordufgks/221677799582
+ov-043/5	마포	Bx1sF		https://commons.wikimedia.org/wiki/File:20260717_마포역_승강장_(방화_방면).jpg
+ov-044/6	대흥	Nb1p	타일 원형 기둥와 주황 띠	https://commons.wikimedia.org/wiki/File:Daeheung_Station_Platform.JPG		https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/overroad89/90175369553
+ov-045/경의중앙	서강대	Sx9p	석재 벽면	https://commons.wikimedia.org/wiki/File:Korail-K313-Sogang-university-station-platform-20191023-083824.jpg	https://commons.wikimedia.org/wiki/File:Sogang_University_Station_20140317_105350.jpg	https://ko.wikipedia.org/wiki/%EC%84%9C%EA%B0%95%EB%8C%80%EC%97%AD
+ov-046/2	이대	Qx5p		https://commons.wikimedia.org/wiki/File:Seoul-metro-241-Ewha-womans-university-station-platform-20181121-080224.jpg
+ov-047/5	애오개	Qx5s	미색 곡면	https://commons.wikimedia.org/wiki/File:SeoulSubway_Line5_Aeogae_platform.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-530-Aeogae-station-platform-20180915-134138.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-048/2	아현	Bd3p		https://commons.wikimedia.org/wiki/File:20260718_아현역_승강장.jpg
+ov-049/5	충정로	Nb0p	기둥 역명판	https://commons.wikimedia.org/wiki/File:20250801_5호선_충정로역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20250801_5호선_충정로역_역명판.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-049/2	충정로	Nb9p	타일 기둥	https://commons.wikimedia.org/wiki/File:20250801_2호선_충정로역_승강장_2.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-243-Chungjeongno-station-platform-20181121-074812.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-050/4	숙대입구	Ad0p		https://commons.wikimedia.org/wiki/File:Seoul-metro-427-Sookmyung-womens-university-station-platform-20181126-170444.jpg
+ov-051/6	효창공원앞	Ng1p	진녹색 타일과 조명 간격	https://commons.wikimedia.org/wiki/File:Seoul-metro-627-Hyochang-park-station-platform-20191021-080946.jpg		https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/digmon2001/50184381607
+ov-051/경의중앙	효창공원앞	Px9s	경의중앙선 측벽	https://commons.wikimedia.org/wiki/File:Korail-K311-Hyochang-park-station-platform-20191023-073744.jpg	https://commons.wikimedia.org/wiki/File:Q487828_Hyochang_Park_B02.jpg	https://ko.wikipedia.org/wiki/%ED%9A%A8%EC%B0%BD%EA%B3%B5%EC%9B%90%EC%95%9E%EC%97%AD
+ov-052/1	남영	Oc8s		https://commons.wikimedia.org/wiki/File:Korail-134-Namyeong-station-platform-20191022-145110.jpg
+ov-053/6	삼각지	Nn1s	파란 타일 원형 기둥	https://commons.wikimedia.org/wiki/File:20260220_6호선_삼각지역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-628-Samgakji-station-platform-20181126-154612.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-053/4	삼각지	Ee1s		https://commons.wikimedia.org/wiki/File:20260922_4호선_삼각지역_승강장.jpg
+ov-054/4	신용산	Bd3p		https://commons.wikimedia.org/wiki/File:Seoul-metro-429-Sinyongsan-station-platform-20191022-154052.jpg
+ov-055/4	이촌	Px7s		https://commons.wikimedia.org/wiki/File:20260723_4호선_이촌역_승강장.jpg
+ov-055/경의중앙	이촌	Oc8s		https://commons.wikimedia.org/wiki/File:Korail-K111-Ichon-station-platform-20191022-150948.jpg
+ov-056/9	노들	Qx9s		https://commons.wikimedia.org/wiki/File:Nodeul_Station_View.jpg
+ov-057/9	흑석	Px1p		https://commons.wikimedia.org/wiki/File:Q52307_Heukseok_A02.jpg
+ov-058/7	남성	Bx1sF		https://commons.wikimedia.org/wiki/File:20230322_남성역_승강장.jpg
+ov-059/2	봉천	Na1s	흰 원형 기둥	https://commons.wikimedia.org/wiki/File:20260801_봉천역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-229-Bongcheon-station-platform-20181121-123320.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-060/7	숭실대입구	Ax1s		https://commons.wikimedia.org/wiki/File:20260729_숭실대입구역_승강장.jpg
+ov-061/7	상도	Jx1s	연분홍 타일	https://commons.wikimedia.org/wiki/File:20260811_상도역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-739-Sangdo-station-platform-20191023-142210.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-062/7	장승배기	Qx1s		https://commons.wikimedia.org/wiki/File:20210604_장승배기역_승강장.jpg
+ov-063/7	신대방삼거리	Bd6s	베이지 세로 타일	https://commons.wikimedia.org/wiki/File:20210604_신대방삼거리역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20210604_신대방삼거리역_역명판.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-064/신림	보라매병원	Qx0p	벽면연속	https://commons.wikimedia.org/wiki/File:20220531_보라매병원역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20250817_보라매병원역.jpg	https://ko.wikipedia.org/wiki/%EB%B3%B4%EB%9D%BC%EB%A7%A4%EB%B3%91%EC%9B%90%EC%97%AD
+ov-065/신림	보라매공원	Qx0p	흰 패널	https://commons.wikimedia.org/wiki/File:20230404_보라매공원역_상행_승강장.jpg	https://commons.wikimedia.org/wiki/File:20220528_보라매공원역_승강장.jpg	https://ko.wikipedia.org/wiki/%EB%B3%B4%EB%9D%BC%EB%A7%A4%EA%B3%B5%EC%9B%90%EC%97%AD
+ov-066/신림	보라매	Qx0p		https://commons.wikimedia.org/wiki/File:20220528_신림선_보라매역_승강장.jpg
+ov-066/7	보라매	Nb1p	타일 기둥	https://commons.wikimedia.org/wiki/File:20250721_7호선_보라매역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-742-Boramae-station-platform-20191023-150948.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-067/신림	서울지방병무청	Qx0s	계단 벽과 매입형 선형 조명	https://commons.wikimedia.org/wiki/File:20220531_서울지방병무청역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20220531_서울지방병무청역_역명판.jpg	https://ko.wikipedia.org/wiki/%EC%84%9C%EC%9A%B8%EC%A7%80%EB%B0%A9%EB%B3%91%EB%AC%B4%EC%B2%AD%EC%97%AD	https://blog.naver.com/valiant_story/223834614043
+ov-068/7	신풍	Ax1s		https://commons.wikimedia.org/wiki/File:20240831_신풍역_승강장.jpg
+ov-069/2	대림	Oi4s		https://commons.wikimedia.org/wiki/File:Seoul-metro-233-Daerim-station-platform-20181121-112312.jpg
+ov-069/7	대림	Aa1p	모자이크 벽	https://commons.wikimedia.org/wiki/File:20260212_7호선_대림역_승강장.jpg	https://commons.wikimedia.org/wiki/File:744daerim.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-070/2	신대방	Oa4p		https://commons.wikimedia.org/wiki/File:20260730_신대방역_승강장.jpg
+ov-071/신림	당곡	Qx0p	흰 색 스크린도어 상단과 사각등	https://commons.wikimedia.org/wiki/File:20220531_당곡역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20220531_당곡역_역명판.jpg	https://ko.wikipedia.org/wiki/%EB%8B%B9%EA%B3%A1%EC%97%AD	https://blog.naver.com/izoa0486/223324505877
+ov-072/신림	서원	Qx0s	소화전 옆 흰 패널	https://commons.wikimedia.org/wiki/File:20220529_서원역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20220529_서원역_역명판.jpg	https://ko.wikipedia.org/wiki/%EC%84%9C%EC%9B%90%EC%97%AD	https://blog.naver.com/rfvgyujmko/222937435355
+ov-073/신림	서울대벤처타운	Qx0p	계단 앞 흰 패널과 사각 조명	https://commons.wikimedia.org/wiki/File:20220528_서울대벤처타운역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20220528_서울대벤처타운역_역명판.jpg	https://ko.wikipedia.org/wiki/%EC%84%9C%EC%9A%B8%EB%8C%80%EB%B2%A4%EC%B2%98%ED%83%80%EC%9A%B4%EC%97%AD	https://blog.naver.com/royal17/222759664806
+ov-074/1	금천구청	Og4s		https://commons.wikimedia.org/wiki/File:20230711_금천구청역_승강장.jpg
+ov-075/신림	관악산	Qx0p	흰 패널과 기둥 없는 끝 구간	https://commons.wikimedia.org/wiki/File:Gwanaksan_station_platform.jpg	https://commons.wikimedia.org/wiki/File:20230326_관악산역_스크린도어.jpg	https://ko.wikipedia.org/wiki/%EA%B4%80%EC%95%85%EC%82%B0%EC%97%AD	https://blog.naver.com/rfvgyujmko/222928248065
+ov-076/2	낙성대	Qx0p	녹색 띠와 흰 패널	https://commons.wikimedia.org/wiki/File:20250723_낙성대역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-227-Nakseongdae-station-platform-20181121-125848.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-077/9	개화	Oi5p		https://commons.wikimedia.org/wiki/File:20260618_개화역_승강장.jpg
+ov-078/5	개화산	Bj1s		https://commons.wikimedia.org/wiki/File:20260721_개화산역_승강장.jpg
+ov-079/5	방화	Uc1s	금속 원형 기둥와 양면선로	https://commons.wikimedia.org/wiki/File:20260721_방화역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-510-Banghwa-station-platform-20180914-173620.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://cafe.naver.com/hkct/36846
+ov-080/9	신방화	Qd0s		https://commons.wikimedia.org/wiki/File:20260721_신방화역_승강장.jpg
+ov-081/9	양천향교	Qx0p		https://commons.wikimedia.org/wiki/File:906_Yangcheon_Hyanggyo_Platform.JPG
+ov-082/경의중앙	수색	Oi8s	금속 트러스와 노출 차양	https://commons.wikimedia.org/wiki/File:20170721_Gyeongui_Line_Susaek_Stn.jpg			https://blog.naver.com/yunchan1621/221382063360
+ov-083/6	월드컵경기장	Qu1p	흰 색 패널과 주황색 띠	https://commons.wikimedia.org/wiki/File:Seoul-metro-619-Worldcup-stadium-station-platform-20191021-082732.jpg	https://commons.wikimedia.org/wiki/File:월드컵경기장역_승강장(2013).jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/tmdgyr/96772399
+ov-084/6	증산	Bx1s		https://commons.wikimedia.org/wiki/File:증산역_승강장.jpg
+ov-085/6	새절	Bx1s		https://commons.wikimedia.org/wiki/File:새절역_주박선_쪽_승강장.jpg
+ov-086/6	역촌	Mx5p		https://commons.wikimedia.org/wiki/File:역촌역_승강장2.jpg
+ov-087/3	구파발	Uk7s	적갈 원형 기둥와 양쪽선로	https://commons.wikimedia.org/wiki/File:Gupabal_Station_platform_in_2018.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-320-Gupabal-station-platform-20191022-123416.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/yeogistation/20187441734
+ov-088/6	구산	Mx1p		https://commons.wikimedia.org/wiki/File:Seoul-metro-615-Gusan-station-platform-20191022-113030.jpg
+ov-089/6	응암	Pb1s	중앙 간벽	https://commons.wikimedia.org/wiki/File:Seoul-metro-610-Eungam-station-platform-20191022-100826.jpg	https://commons.wikimedia.org/wiki/File:응암역_승강장.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-090/경의중앙	가좌	Px9p		https://commons.wikimedia.org/wiki/File:Korail-K315-Gajwa-station-platform-3-20191021-104216.jpg
+ov-091/6	독바위	Qx5s	곡면 패널	https://commons.wikimedia.org/wiki/File:독바위역_승강장.JPG	https://commons.wikimedia.org/wiki/File:Q490281_Dokbawi_A02.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-092/3	녹번	Nb7p	선로측 타일	https://commons.wikimedia.org/wiki/File:Seoul-metro-323-Nokbeon-station-platform-20191022-130254.jpg	https://commons.wikimedia.org/wiki/File:Nokbeon_Station_2.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-093/3	홍제	Nb7sH	주황 띠	https://commons.wikimedia.org/wiki/File:Hongje_Station_Platform.JPG	https://commons.wikimedia.org/wiki/File:Seoul-metro-324-Hongje-station-platform-20191022-135200.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-094/3	무악재	Ax7s		https://commons.wikimedia.org/wiki/File:Seoul-metro-325-Muakjae-station-platform-20191022-142500.jpg
+ov-095/5	서대문	Nb1s	원형 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-532-Seodaemun-station-platform-20180915-131904.jpg	https://commons.wikimedia.org/wiki/File:532seodaemun.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-096/3	경복궁	Pe6s		https://commons.wikimedia.org/wiki/File:Seoul-metro-327-Gyeongbokgung-station-platform-20181126-084528.jpg
+ov-097/2	방배	Qx1s		https://commons.wikimedia.org/wiki/File:20260516_방배역_승강장.jpg
+ov-098/4	남태령	Mx7s		https://commons.wikimedia.org/wiki/File:20260725_남태령역_승강장(오이도_방면).jpg
+ov-099/2	서초	Pd1s		https://commons.wikimedia.org/wiki/File:20250826_서초역_승강장.jpg
+ov-100/3	남부터미널	Ab7p		https://commons.wikimedia.org/wiki/File:Seoul-metro-341-Nambu-bus-terminal-station-platform-20181125-102832.jpg
+ov-101/9	사평	Qx0p		https://commons.wikimedia.org/wiki/File:20260513_사평역_승강장.jpg
+ov-102/신분당	논현	Qd0p	직 사각벽 기둥과 손잡이	https://commons.wikimedia.org/wiki/File:20220606_신분당선_논현역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20220606_신분당선_논현역.jpg	https://ko.wikipedia.org/wiki/%EB%85%BC%ED%98%84%EC%97%AD	https://blog.naver.com/ianhan/223486198277
+ov-102/7	논현	Qa9s	흰 패널과 원형 기둥	https://commons.wikimedia.org/wiki/File:20250721_7호선_논현역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-732-Nonhyeon-station-platform-20181123-123518.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-103/3	신사	Mx1p		https://commons.wikimedia.org/wiki/File:20250730_3호선_신사역_승강장.jpg
+ov-103/신분당	신사	Qd0p	흰 벽 기둥과 손잡이	https://commons.wikimedia.org/wiki/File:20220606_신분당선_신사역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20220606_신분당선_신사역_역명판.jpg	https://ko.wikipedia.org/wiki/%EC%8B%A0%EC%82%AC%EC%97%AD	https://blog.naver.com/gtree5115/223268782767
+ov-104/3	잠원	Bx5s		https://commons.wikimedia.org/wiki/File:Seoul-metro-338-Jamwon-station-platform-20181125-101012.jpg
+ov-105/7	반포	Ax9sC		https://commons.wikimedia.org/wiki/File:Seoul-metro-733-Banpo-station-platform-20181123-125040.jpg
+ov-106/경의중앙	서빙고	Oi8s		https://commons.wikimedia.org/wiki/File:Korail-K112-Seobinggo-station-platform-20191023-093548.jpg
+ov-107/9	신반포	Px6s		https://commons.wikimedia.org/wiki/File:20240611_신반포역_승강장.jpg
+ov-108/7	내방	Ax0s		https://commons.wikimedia.org/wiki/File:Seoul-metro-735-Naebang-station-platform-20191022-163224.jpg
+ov-109/9	구반포	Px0s		https://commons.wikimedia.org/wiki/File:20240611_구반포역_승강장.jpg
+ov-110/7	이수	Qx1s		https://commons.wikimedia.org/wiki/File:20260811_7호선_이수역_승강장.jpg
+ov-110/4	이수	Aa1s	흰 세로 타일과 컬러 의자	https://commons.wikimedia.org/wiki/File:20260811_4호선_총신대입구역_승강장_2.jpg		https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/sindorimstation/221135701298
+ov-111/9	동작	Ua0p	흰 패널 원형 기둥와 쌍섬식	https://commons.wikimedia.org/wiki/File:20250721_9호선_동작역_급행_일반_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul_Subway_Line_9_Dongjak_Station_Platform.jpg	https://ko.wikipedia.org/wiki/%EB%8F%99%EC%9E%91%EC%97%AD	https://blog.naver.com/sim3issofun/221959602462
+ov-111/4	동작	Od3s	바깥쪽 창	https://commons.wikimedia.org/wiki/File:20250721_4호선_동작역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-431-Dongjak-station-platform-20191022-155014.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-112/6	녹사평	Nr1p	분홍 타일	https://commons.wikimedia.org/wiki/File:Seoul-metro-629-Noksapyeong-station-platform-20181126-161632.jpg	https://commons.wikimedia.org/wiki/File:Noksapyeong_Station_20140228_161257.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-113/4	회현	Na6p	천장 중앙 단차	https://commons.wikimedia.org/wiki/File:Seoul-metro-425-Hoehyeon-station-platform-20181124-080256.jpg	https://commons.wikimedia.org/wiki/File:425_Hoehyeon_station_20240702_110852.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-114/2	을지로입구	Ad0s	녹색 이중 띠	https://commons.wikimedia.org/wiki/File:20260801_을지로입구역_승강장.jpg	https://commons.wikimedia.org/wiki/File:20260801_을지로입구역_역명판.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-115/1	종각	Px3s		https://commons.wikimedia.org/wiki/File:20240413_종각역_승강장.jpg
+ov-116/3	안국	Nw7s	대형 지지벽	https://commons.wikimedia.org/wiki/File:Seoul-metro-328-Anguk-station-platform-20181126-080708.jpg	https://commons.wikimedia.org/wiki/File:Anguk_Station_20230402_003.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-117/2	을지로4가	Bx1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-204-Euljiro-4ga-station-platform-20181122-082334.jpg
+ov-117/5	을지로4가	Nb1p	녹색 띠	https://commons.wikimedia.org/wiki/File:20250730_5호선_을지로4가역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-535-Euljiro-4ga-station-platform-20180915-121414.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-118/2	을지로3가	Ab0s	흰 타일과 계단 앞 타일 기둥	https://commons.wikimedia.org/wiki/File:20260627_2호선_을지로3가역_승강장.jpg		https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/yeogistation/20203047618
+ov-118/3	을지로3가	Na1s	미색 천장과 흰 원형 기둥	https://commons.wikimedia.org/wiki/File:20260627_3호선_을지로3가역_승강장.jpg		https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/seoul_stn/224092197370
+ov-119/4	충무로	Ax9p		https://commons.wikimedia.org/wiki/File:Seoul-metro-423-Chungmuro-station-platform-20181124-083612.jpg
+ov-119/3	충무로	Dx5s		https://commons.wikimedia.org/wiki/File:Seoul-metro-331-Chungmuro-station-platform-20181124-085120.jpg
+ov-120/3	동대입구	Nk7sT	나무색 천장	https://commons.wikimedia.org/wiki/File:Seoul-metro-332-Dongguk-university-station-platform-20181124-085626.jpg	https://commons.wikimedia.org/wiki/File:Dongguk_University_Station_in_July_2014.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-121/1	동대문	Px0s		https://commons.wikimedia.org/wiki/File:20210606_1호선_동대문역_승강장.jpg
+ov-121/4	동대문	Na3s	역내 측면	https://commons.wikimedia.org/wiki/File:Seoul-metro-421-Dongdaemun-station-platform-20181126-091214.jpg	https://commons.wikimedia.org/wiki/File:Dongdaemun_Platform(Line_4).JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-122/1	종로5가	Ax3s	역명판 쪽 타일과 노출 배관	https://commons.wikimedia.org/wiki/File:20211016_종로5가역_승강장.jpg	https://commons.wikimedia.org/wiki/File:129jongno5ga.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/stculture09/70189902216
+ov-123/4	혜화	Be3s		https://commons.wikimedia.org/wiki/File:Seoul_Subway_Line_4_Hyehwa_Station_Platform.JPG
+ov-124/4	한성대입구	Nb2s	원형 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-419-Hansung-university-station-platform-20181126-091736.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-419-Hansung-university-station-sign-20181126-091710.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-125/6	창신	Nv1s	연두 타일	https://commons.wikimedia.org/wiki/File:Seoul-metro-637-Changsin-station-platform-20181125-154400.jpg	https://commons.wikimedia.org/wiki/File:Q490612_Changsin_A01.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-126/우이신설	보문	Qx0s	계단 측면	https://commons.wikimedia.org/wiki/File:Ui_Bomun_Platform.jpg		https://ko.wikipedia.org/wiki/%EB%B3%B4%EB%AC%B8%EC%97%AD	https://blog.naver.com/royal17/221105964440
+ov-126/6	보문	Nn1s	하늘색 타일	https://commons.wikimedia.org/wiki/File:Seoul-metro-638-Bomun-station-platform-20181125-163844.jpg	https://commons.wikimedia.org/wiki/File:Q490891_Bomun_A01.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-127/우이신설	신설동	Px0s	계단 앞 벽	https://commons.wikimedia.org/wiki/File:Ui_LRT_Sinseol-dong_Station_3.JPG	https://commons.wikimedia.org/wiki/File:Sinseol-dong_Station_Ui_LRT_Screendoor_1.jpg	https://ko.wikipedia.org/wiki/%EC%8B%A0%EC%84%A4%EB%8F%99%EC%97%AD	https://blog.naver.com/around-jj-world/224492037050
+ov-127/2	신설동	Gx1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-211-4-Sinseol-dong-station-platform-20181122-111634.jpg
+ov-127/1	신설동	Ax3s		https://commons.wikimedia.org/wiki/File:Seoul-metro-126-Sinseol-dong-station-platform-20181122-113312.jpg
+ov-128/6	동묘앞	Nj1s	황색 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-636-Dongmyo-station-platform-20181125-165100.jpg	https://commons.wikimedia.org/wiki/File:636_Dongmyo_Platform.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-128/1	동묘앞	Qa9s	백색 벽과 흰 원형 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-127-Dongmyo-station-platform-20181125-170430.jpg	https://commons.wikimedia.org/wiki/File:Q487794_Dongmyo_A02.JPG	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/kimsngher/150048663779
+ov-129/2	신당	Bx1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-206-Sindang-station-platform-20181122-085852.jpg
+ov-129/6	신당	Na1s	백색 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-635-Sindang-station-platform-20181125-085706.jpg	https://commons.wikimedia.org/wiki/File:Q498114_Sindang_A03.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-130/6	청구	Qx1s	보라색과 주황색 이중 띠	https://commons.wikimedia.org/wiki/File:Seoul-metro-634-Cheonggu-station-platform-20180913-185800.jpg	https://commons.wikimedia.org/wiki/File:634_청구.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/royal17/220140457454
+ov-130/5	청구	Nb1s	기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-537-Cheonggu-station-platform-20180914-074246.jpg	https://commons.wikimedia.org/wiki/File:5호선_승강장_기둥형_역명판(2018.3.14).jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-131/5	신금호	Px0p		https://commons.wikimedia.org/wiki/File:Seoul-metro-538-Singeumho-station-platform-20180914-074744.jpg
+ov-132/3	옥수	Oj5s		https://commons.wikimedia.org/wiki/File:Seoul-metro-335-Oksu-station-platform-20181122-170852.jpg
+ov-132/경의중앙	옥수	Og8s		https://commons.wikimedia.org/wiki/File:Korail-K114-Oksu-station-platform-20181122-165646.jpg
+ov-133/3	금호	Nb7s	색 띠 기둥	https://commons.wikimedia.org/wiki/File:20250730_금호역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-334-Geumho-station-platform-20181125-091716.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-134/3	약수	Nk1s	황갈색 타일 원형 기둥	https://commons.wikimedia.org/wiki/File:20260807_3호선_약수역_승강장.jpg	https://commons.wikimedia.org/wiki/File:333yaksu.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-134/6	약수	Qd1s		https://commons.wikimedia.org/wiki/File:20260807_6호선_약수역_승강장.jpg
+ov-135/6	버티고개	Qx5s		https://commons.wikimedia.org/wiki/File:20260807_버티고개역_승강장.jpg
+ov-136/6	한강진	Qx5s		https://commons.wikimedia.org/wiki/File:Seoul-metro-631-Hangangjin-station-platform-20181126-162100.jpg
+ov-137/경의중앙	한남	Og4s		https://commons.wikimedia.org/wiki/File:Korail_JungAng_line_K113_Hannam_station_platform.jpg
+ov-138/3	압구정	Bx0s		https://commons.wikimedia.org/wiki/File:20260807_압구정역_승강장.jpg
+ov-139/수인분당	압구정로데오	Px0s		https://commons.wikimedia.org/wiki/File:20260813_압구정로데오역_승강장.jpg
+ov-140/수인분당	서울숲	Px9s	회색 벽과 선형 조명	https://commons.wikimedia.org/wiki/File:20260505_서울숲역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K211-Seoul-forest-station-platform-20181123-075238.jpg	https://ko.wikipedia.org/wiki/%EC%84%9C%EC%9A%B8%EC%88%B2%EC%97%AD	https://blog.naver.com/ferrovia/223673234457
+ov-141/2	뚝섬	Oi4s		https://commons.wikimedia.org/wiki/File:20260501_뚝섬역_승강장.jpg
+ov-142/2	한양대	Ba0s	원형 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-209-Hanyang-university-station-platform-20180916-095226.jpg	https://commons.wikimedia.org/wiki/File:Q488249_Hanyang_University_A02.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-143/경의중앙	응봉	Oi4s		https://commons.wikimedia.org/wiki/File:Korail-K115-Eungbong-station-platform-20191023-100452.jpg
+ov-144/2	상왕십리	Qw6p		https://commons.wikimedia.org/wiki/File:20260716_상왕십리역_승강장.jpg
+ov-145/5	행당	Ab7s	흰 타일	https://commons.wikimedia.org/wiki/File:20260719_행당역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-539-Haengdang-station-platform-20180914-080840.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-146/6	안암	Ax1p		https://commons.wikimedia.org/wiki/File:Seoul-metro-639-Anam-station-platform-20181125-150834.jpg
+ov-147/6	고려대	Qa1s	흰 원형 기둥	https://commons.wikimedia.org/wiki/File:고려대역_승강장2.JPG	https://commons.wikimedia.org/wiki/File:Koreauniv640.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-148/1	제기동	Bx3s		https://commons.wikimedia.org/wiki/File:Seoul-metro-125-Jegidong-station-platform-20181122-121456.jpg
+ov-149/2	용두	Qa0s	넓은 흰 패널과 녹색 띠	https://commons.wikimedia.org/wiki/File:Seoul-metro-211-3-Yongdu-station-platform-20181122-105806.jpg	https://commons.wikimedia.org/wiki/File:Yongdu_Station_20241102_004.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/royal17/120210282489
+ov-150/2	신답	Oa8s		https://commons.wikimedia.org/wiki/File:20260304_신답역_승강장.jpg
+ov-151/5	마장	Bc1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-541-Majang-station-platform-20180915-073230.jpg
+ov-152/2	용답	Oi8s		https://commons.wikimedia.org/wiki/File:Seoul-metro-211-1-Yongdap-station-platform-20181122-101700.jpg
+ov-153/5	답십리	Ax2s		https://commons.wikimedia.org/wiki/File:Seoul-metro-542-Dapsimni-station-platform-20180915-075546.jpg
+ov-154/5	장한평	Nb7s	기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-543-Janghanpyeong-station-platform-20180915-075956.jpg	https://commons.wikimedia.org/wiki/File:Q498140_Janghanpyeong_A01.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-155/7	자양	Og4s		https://commons.wikimedia.org/wiki/File:Seoul-metro-728-Ttukseom-resort-station-platform-20181123-103934.jpg
+ov-156/3	학여울	Ax1s		https://commons.wikimedia.org/wiki/File:20260226_학여울역_승강장.jpg
+ov-157/수인분당	개포동	Qd0p		https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K219-Gaepo-dong-station-platform-20181124-114118.jpg
+ov-158/3	대치	Na5s	아치 천장	https://commons.wikimedia.org/wiki/File:Seoul-metro-345-Daechi-station-platform-20181123-153652.jpg	https://commons.wikimedia.org/wiki/File:Q100860_Daechi_A02.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-159/수인분당	구룡	Px0p		https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K218-Guryong-station-platform-20181124-121206.jpg
+ov-160/3	도곡	Ax1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-344-Dogok-station-platform-20181123-145202.jpg
+ov-160/수인분당	도곡	Nj0s	빨간 띠	https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K217-Dogok-station-platform-20181123-144156.jpg	https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K217-Dogok-station-platform-20181123-144006.jpg	https://ko.wikipedia.org/wiki/%EB%8F%84%EA%B3%A1%EC%97%AD
+ov-161/수인분당	한티	Dl0s		https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K216-Hanti-station-platform-20181121-153334.jpg
+ov-162/9	봉은사	Px6d		https://commons.wikimedia.org/wiki/File:20260830_봉은사역_승강장.jpg
+ov-163/7	청담	Ub1sJ	양측 승강장문과 타일 기둥	https://commons.wikimedia.org/wiki/File:20240607_청담역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-729-Cheongdam-station-platform-20181123-105504.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/sindorimstation/221540665787
+ov-164/9	삼성중앙	Qx0s		https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-928-Samseong-jungang-station-platform-20181124-105824.jpg
+ov-165/9	선정릉	Qa0s	흰 패널 원형 기둥	https://commons.wikimedia.org/wiki/File:20250721_9호선_선정릉역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-927-Seonjeongneung-station-platform-20181124-105432.jpg	https://ko.wikipedia.org/wiki/%EC%84%A0%EC%A0%95%EB%A6%89%EC%97%AD
+ov-165/수인분당	선정릉	Sx1p	석재 역명판	https://commons.wikimedia.org/wiki/File:20260505_수인분당선_선정릉역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K214-Seonjeongneung-station-platform-20181124-103718.jpg	https://ko.wikipedia.org/wiki/%EC%84%A0%EC%A0%95%EB%A6%89%EC%97%AD	https://blog.naver.com/seoul_stn/223139963604
+ov-166/수인분당	강남구청	Px1p		https://commons.wikimedia.org/wiki/File:20260817_수인분당선_강남구청역_승강장_(인천방면).jpg
+ov-166/7	강남구청	Pa5s		https://commons.wikimedia.org/wiki/File:20250721_7호선_강남구청역_승강장.jpg
+ov-167/7	학동	Bb1s	크림색 천장과 대형 타일 원형 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-731-Hak-dong-station-platform-20181123-122244.jpg	https://commons.wikimedia.org/wiki/File:Q68914_Hak-dong_A02.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/yeogistation/20152478460
+ov-168/9	신논현	Qd0p	노란 안내판과 흰 사각 기둥	https://commons.wikimedia.org/wiki/File:20260814_9호선_신논현역_승강장_3.jpg	https://commons.wikimedia.org/wiki/File:Seoul_Subway_Line_9_Sinnonhyeon_Station_Platform.JPG	https://ko.wikipedia.org/wiki/%EC%8B%A0%EB%85%BC%ED%98%84%EC%97%AD	https://blog.naver.com/gtree5115/224032300939
+ov-168/신분당	신논현	Qd0p	흰 사각 기둥과 넓은 천장등	https://commons.wikimedia.org/wiki/File:20220606_신분당선_신논현역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Q53000_shinnonhyun_A02.jpg	https://ko.wikipedia.org/wiki/%EC%8B%A0%EB%85%BC%ED%98%84%EC%97%AD	https://blog.naver.com/tourming/224075637020
+ov-169/9	언주	Qx0p		https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_141133947.JPG
+ov-170/2	역삼	Gx1s		https://commons.wikimedia.org/wiki/File:20250705_역삼역_승강장.jpg
+ov-171/3	매봉	Ax7s		https://commons.wikimedia.org/wiki/File:Seoul-metro-343-Maebong-station-platform-20181124-172106.jpg
+ov-172/신분당	양재시민의숲	Qx0s	강남 방면 벤치 구간	https://rurubu.jp/andmore/article/15232
+ov-173/3	일원	Ab9s		https://commons.wikimedia.org/wiki/File:Seoul-metro-348-Irwon-station-platform-20181123-150918.jpg
+ov-174/수인분당	복정	Uu0s	적색 원형 기둥	https://commons.wikimedia.org/wiki/File:20250713_수인분당선_복정역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K222-Bokjeong-station-platform-20181124-123948.jpg	https://ko.wikipedia.org/wiki/%EB%B3%B5%EC%A0%95%EC%97%AD
+ov-174/8	복정	Uu1s	황색 띠를 두른 원형 기둥	https://commons.wikimedia.org/wiki/File:20250713_8호선_복정역_승강장.jpg	https://commons.wikimedia.org/wiki/File:820_Bokjeong_Platform.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-175/8	장지	Cd6d		https://commons.wikimedia.org/wiki/File:Seoul-metro-819-Jangji-station-platform-20181124-155732.jpg
+ov-176/8	문정	Gx1s		https://commons.wikimedia.org/wiki/File:20250713_문정역_승강장.jpg
+ov-177/8	가락시장	Pj0s		https://commons.wikimedia.org/wiki/File:Seoul-metro-817-Garak-market-station-platform-20181124-162212.jpg
+ov-177/3	가락시장	Qx0p	흰 벽	https://commons.wikimedia.org/wiki/File:Seoul-metro-350-Garak-market-station-platform-20181124-163118.jpg	https://commons.wikimedia.org/wiki/File:Seoul_Metro_Line_3_Garak_Market_Platform.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-178/3	경찰병원	Qx0d		https://commons.wikimedia.org/wiki/File:Seoul_Metro-Line_3-Nat'l_Police_Hospital_Stn-Platform.JPG
+ov-179/3	오금	Qx5s	둥근 벽	https://commons.wikimedia.org/wiki/File:Seoul-metro-352-Ogeum-station-platform-20181124-165932.jpg	https://commons.wikimedia.org/wiki/File:Seoul_Metro-Line_3-Ogeum_Stn-Platform.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-179/5	오금	Ab1s	직 사각 타일	https://commons.wikimedia.org/wiki/File:Seoul-metro-P552-Ogeum-station-platform-20180915-101544.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-P552-Ogeum-station-sign-20180915-101344.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-180/5	개롱	Ax1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-P553-Gaerong-station-platform-20180915-103628.jpg
+ov-181/5	마천	Qx9s		https://commons.wikimedia.org/wiki/File:P555_Macheon_Platform_Terminal.JPG
+ov-182/5	거여	Ax9s	백색 타일	https://commons.wikimedia.org/wiki/File:20230401_거여역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-P554-Geoyeo-station-platform-20180915-104232.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-183/9	둔촌오륜	Nw9s	회색 패널	https://commons.wikimedia.org/wiki/File:937_Dunchon_Oryun_Platform.jpg	https://commons.wikimedia.org/wiki/File:Dunchon_Oryun_Station_3.JPG	https://ko.wikipedia.org/wiki/%EB%91%94%EC%B4%8C%EC%98%A4%EB%A5%9C%EC%97%AD
+ov-184/5	방이	Bx1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-P551-Bangi-station-platform-20180915-100048.jpg
+ov-185/8	몽촌토성	Gx0s		https://commons.wikimedia.org/wiki/File:813_Mongchontoseong_Platform_for_Amsa.JPG
+ov-186/9	한성백제	Pd9s		https://commons.wikimedia.org/wiki/File:935_Hansung_Baekje_platform.jpg
+ov-187/9	송파나루	Pd9s		https://commons.wikimedia.org/wiki/File:934_Songpanaru_platform.jpg
+ov-188/9	석촌고분	Na9p	회색 원형 기둥	https://commons.wikimedia.org/wiki/File:Seokchon_Gobun_Station_2.JPG	https://commons.wikimedia.org/wiki/File:932_Seokchon_Gobun_board.jpg	https://ko.wikipedia.org/wiki/%EC%84%9D%EC%B4%8C%EA%B3%A0%EB%B6%84%EC%97%AD
+ov-189/9	석촌	Na9p	환승 구간	https://commons.wikimedia.org/wiki/File:20240902_석촌역_9호선_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seokchon_Station_Line_9_Platform_2.jpg	https://ko.wikipedia.org/wiki/%EC%84%9D%EC%B4%8C%EC%97%AD
+ov-189/8	석촌	Qu1s	흰 사각 패널	https://commons.wikimedia.org/wiki/File:Seoul-metro-815-Seokchon-station-platform-20181125-115304.jpg	https://commons.wikimedia.org/wiki/File:20240831_8호선_석촌역_역명판.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-190/8	송파	Ax1s	세로 타일	https://commons.wikimedia.org/wiki/File:20240902_송파역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-816-Songpa-station-platform-20181125-113554.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-191/GTX-A	수서	Ua0d	회색 천장과 띠를 두른 기둥	https://commons.wikimedia.org/wiki/File:20240330_gtx_수서역_승강장.jpg		https://ko.wikipedia.org/wiki/%EC%88%98%EC%84%9C%EC%97%AD	https://blog.naver.com/geoneui999/223347349769
+ov-191/3	수서	Qb1s	계단흰 패널과 타일 기둥	https://commons.wikimedia.org/wiki/File:20260117_3호선_수서역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-349-Suseo-station-platform-20181123-160058.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/luvmarosy/223766973675
+ov-191/수인분당	수서	Ax0s	흰 타일과 아래쪽 푸른 띠	https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K221-Suseo-station-platform-20181123-161126.jpg	https://commons.wikimedia.org/wiki/File:Q46157_Suseo_B05.JPG	https://ko.wikipedia.org/wiki/%EC%88%98%EC%84%9C%EC%97%AD	https://blog.naver.com/softman_777/223176107248
+ov-192/수인분당	대모산입구	Qx0s		https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K220-Daemosan-station-platform-20181124-121638.jpg
+ov-193/3	대청	Bx1s	모래색 타일	https://commons.wikimedia.org/wiki/File:20260307_대청역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-347-Daecheong-station-platform-20181123-154530.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-194/9	삼전	Px9s		https://commons.wikimedia.org/wiki/File:931_Samjeon_Platform.jpg
+ov-195/2	잠실새내	Qx0s		https://commons.wikimedia.org/wiki/File:20250721_잠실새내역_승강장.jpg
+ov-196/2	구의	Oi4s		https://commons.wikimedia.org/wiki/File:Seoul-Metro-2-Guui-station-platform.jpg
+ov-197/2	잠실나루	Oi4s		https://commons.wikimedia.org/wiki/File:Seoul-metro-215-Jamsillaru-station-platform-20181121-162414.jpg
+ov-198/2	강변	Og8s		https://commons.wikimedia.org/wiki/File:Seoul-metro-214-Gangbyeon-station-platform-20181121-165014.jpg
+ov-199/5	광나루	Bx7s	장방형 황토 타일과 루버	https://commons.wikimedia.org/wiki/File:20260730_광나루역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-546-Gwangnaru-station-platform-20180914-112002.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/overroad89/220058234444
+ov-200/5	아차산	Gx7s		https://commons.wikimedia.org/wiki/File:Seoul-metro-545-Achasan-station-platform-20180914-110404.jpg
+ov-201/7	군자	Px9s	벽측 간판	https://commons.wikimedia.org/wiki/File:20260729_7호선_군자역_승강장.jpg	https://commons.wikimedia.org/wiki/File:725_Gunja_Platform_for_Onsu.JPG	https://www.data.go.kr/data/15044258/fileData.do
+ov-201/5	군자	Nb6s	원형 타일	https://commons.wikimedia.org/wiki/File:20250708_5호선_군자역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-544-Gunja-station-platform-20180914-105828.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-202/7	중곡	Ax1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-724-Junggok-station-platform-20181123-100846.jpg
+ov-203/7	면목	Ax3s		https://commons.wikimedia.org/wiki/File:Seoul-metro-721-Myeonmok-station-platform-20181123-091204.jpg
+ov-204/7	사가정	Gx1sF		https://commons.wikimedia.org/wiki/File:Seoul-metro-722-Sagajeong-station-platform-20181123-093542.jpg
+ov-205/7	용마산	Cx9s		https://commons.wikimedia.org/wiki/File:Seoul-metro-723-Yongmasan-station-platform-20181123-094014.jpg
+ov-206/8	암사역사공원	Ex7s		https://commons.wikimedia.org/wiki/File:20240810_암사역사공원역_승강장.jpg
+ov-207/5	고덕	Ax1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-552-Godeok-station-platform-20180914-123614.jpg
+ov-208/5	길동	Ax9s		https://commons.wikimedia.org/wiki/File:Seoul-metro-549-Gil-dong-station-platform-20180914-114506.jpg
+ov-209/5	굽은다리	Gx1sF		https://commons.wikimedia.org/wiki/File:Seoul-metro-550-Gubeundari-station-platform-20180914-115822.jpg
+ov-210/5	명일	Bx1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-551-Myeongil-station-platform-20180914-122322.jpg
+ov-211/8	암사	Bu1s	붉은 원형 기둥와 타일	https://commons.wikimedia.org/wiki/File:20240810_암사역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-810-Amsa-station-platform-20180914-133624.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-212/5	강동	Ab1s	흰 타일 원형 기둥	https://commons.wikimedia.org/wiki/File:20230401_강동역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-548-Gangdong-station-platform-20180915-082548.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-213/8	강동구청	Bx1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-812-Gangdong-gu-office-station-platform-20181125-124856.jpg
+ov-214/5	둔촌동	Ax9s		https://commons.wikimedia.org/wiki/File:Seoul-metro-P549-Dunchon-dong-station-platform-20180915-092648.jpg
+ov-215/9	중앙보훈병원	Pa9p		https://commons.wikimedia.org/wiki/File:20230311_중앙보훈병원역_급행_상행_승강장.jpg
+ov-216/5	상일동	Ub1s	양측 승강장문과 모자이크 바닥	https://commons.wikimedia.org/wiki/File:20210408_상일동역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-553-Sangil-dong-station-platform-20180914-125838.jpg	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/sindorimstation/222255069725
+ov-217/5	강일	Qx0d		https://commons.wikimedia.org/wiki/File:20210408_강일역_승강장.jpg
+ov-218/우이신설	북한산보국문	Px0p	계단 밑 은회색 패널과 목재 의자	https://commons.wikimedia.org/wiki/File:Bukhansan_Bogungmun_Station_Platform_1.jpg	https://commons.wikimedia.org/wiki/File:Bukhansan_Bogungmun.jpg	https://ko.wikipedia.org/wiki/%EB%B6%81%ED%95%9C%EC%82%B0%EB%B3%B4%EA%B5%AD%EB%AC%B8%EC%97%AD	https://blog.naver.com/park850043/222856226474
+ov-219/우이신설	4.19민주묘지	Qx0s		https://commons.wikimedia.org/wiki/File:April_19th_National_Cemetery_Station_Platform_1.jpg
+ov-220/우이신설	솔밭공원	Qx0s		https://commons.wikimedia.org/wiki/File:Solbat_Park_Station_Platform_1.jpg
+ov-221/우이신설	북한산우이	Pa0s	명판 패널	https://commons.wikimedia.org/wiki/File:Bukhansan_Ui_Station_Platform_1.jpg	https://commons.wikimedia.org/wiki/File:Bukhansan_Ui.jpg	https://ko.wikipedia.org/wiki/%EB%B6%81%ED%95%9C%EC%82%B0%EC%9A%B0%EC%9D%B4%EC%97%AD
+ov-222/우이신설	정릉	Sx0s	계단 옆 회색 석재와 황색 안내 띠	https://commons.wikimedia.org/wiki/File:Jeongneung_Station_Platform_1.jpg	https://commons.wikimedia.org/wiki/File:Jeongneung.jpg	https://ko.wikipedia.org/wiki/%EC%A0%95%EB%A6%89%EC%97%AD	https://blog.naver.com/davidw001/223301947699
+ov-223/우이신설	솔샘	Px0s	계단과 은회색 패널	https://commons.wikimedia.org/wiki/File:Solsaem_Station_1.jpg		https://ko.wikipedia.org/wiki/%EC%86%94%EC%83%98%EC%97%AD	https://blog.naver.com/stculture09/221145693036
+ov-224/우이신설	삼양	Px0s	꺾인 계단과 벤치	https://commons.wikimedia.org/wiki/File:Samyang.jpg		https://ko.wikipedia.org/wiki/%EC%82%BC%EC%96%91%EC%97%AD	https://blog.naver.com/park850043/222856207854
+ov-225/우이신설	가오리	Qx0p	흰 패널과 두 줄 조명	https://commons.wikimedia.org/wiki/File:Gaori.jpg		https://ko.wikipedia.org/wiki/%EA%B0%80%EC%98%A4%EB%A6%AC%EC%97%AD	https://blog.naver.com/izoa0486/222478305627
+ov-226/우이신설	화계	Qx0s		https://commons.wikimedia.org/wiki/File:Hwagye_Platform.jpg
+ov-227/우이신설	삼양사거리	Qx0p	흰 벽 계단	https://commons.wikimedia.org/wiki/File:Samyangsageori.jpg		https://ko.wikipedia.org/wiki/%EC%82%BC%EC%96%91%EC%82%AC%EA%B1%B0%EB%A6%AC%EC%97%AD	https://blog.naver.com/stculture09/221385804667
+ov-228/4	미아	Ad2s	청색 띠와 백색 타일	https://commons.wikimedia.org/wiki/File:20220428_미아역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-415-Mia-station-platform-20181126-103620.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-229/4	쌍문	Qx7s		https://commons.wikimedia.org/wiki/File:20220319_쌍문역_승강장.jpg
+ov-230/4	미아사거리	Bk1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-416-Miasageori-station-platform-20181126-101936.jpg
+ov-231/6	월곡	Aj1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-641-Wolgok-station-platform-20181125-144806.jpg
+ov-232/6	상월곡	Qv0s	연두 타일 원형 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-642-Sangwolgok-station-platform-20181125-141500.jpg	https://commons.wikimedia.org/wiki/File:Sangwolgok.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-233/1	방학	Og4s		https://commons.wikimedia.org/wiki/File:Korail-115-Banghak-station-platform-20181126-132324.jpg
+ov-234/1	도봉	Pi4s		https://commons.wikimedia.org/wiki/File:도봉역_방학방면_승강장.jpg
+ov-235/7	도봉산	Oi4s		https://commons.wikimedia.org/wiki/File:Seoul-metro-710-Dobongsan-station-platform-20181122-125514.jpg
+ov-235/1	도봉산	Oa8s		https://commons.wikimedia.org/wiki/File:Korail-113-Dobongsan-station-platform-20181122-124704.jpg
+ov-236/7	수락산	Ub1sH	황토색 천장과 양측 승강장문	https://commons.wikimedia.org/wiki/File:Seoul-metro-711-Suraksan-station-platform-20181122-131912.jpg	https://commons.wikimedia.org/wiki/File:Suraksan_Station_Platform.JPG	https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/izoa0486/221430007807
+ov-237/1	녹천	Og8s		https://commons.wikimedia.org/wiki/File:Korail-117-Nokcheon-station-platform-20181126-142406.jpg
+ov-238/6	돌곶이	An1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-643-Dolgoji-station-platform-20181125-143710.jpg
+ov-239/7	마들	Ab1sF		https://commons.wikimedia.org/wiki/File:Seoul-metro-712-Madeul-station-platform-20181122-133350.jpg
+ov-240/1	월계	Oa8s		https://commons.wikimedia.org/wiki/File:Korail-118-Wolgye-station-platform-20181126-134020.jpg
+ov-241/1	광운대	Oi8s		https://commons.wikimedia.org/wiki/File:Korail-119-Kwangwoon-university-station-platform-20181126-140332.jpg
+ov-241/경춘	광운대	Oi8s	같은 역 전체 전경, 해당 선로 추정	https://commons.wikimedia.org/wiki/File:Korail-119-Kwangwoon-university-station-platform-20181122-123400.jpg
+ov-242/1	외대앞	Og8s		https://commons.wikimedia.org/wiki/File:Korail-122-Hankuk-university-of-foreign-studies-station-platform-20180914-085450.jpg
+ov-243/1	석계	Og5s		https://commons.wikimedia.org/wiki/File:1석계역_승강장.JPG
+ov-243/6	석계	Ax1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-644-Seokgye-station-platform-20180914-100310.jpg
+ov-244/1	신이문	Og4s		https://commons.wikimedia.org/wiki/File:Korail-121-Sinimun-station-platform-20180914-094326.jpg
+ov-245/7	하계	Nb1s	원형 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-715-Hagye-station-platform-20181122-142904.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-715-Hagye-station-sign-20181122-142828.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-246/7	중계	Nb1sE	원형 기둥	https://commons.wikimedia.org/wiki/File:Seoul-metro-714-Junggye-station-platform-20181122-141446.jpg	https://commons.wikimedia.org/wiki/File:Seoul-metro-714-Junggye-station-sign-20181122-141246.jpg	https://www.data.go.kr/data/15044258/fileData.do
+ov-247/4	상계	Oi5s		https://commons.wikimedia.org/wiki/File:20250515_상계역_승강장.jpg
+ov-248/7	공릉	Bx5sH		https://commons.wikimedia.org/wiki/File:Seoul-metro-716-Gongneung-station-platform-20181122-144542.jpg
+ov-249/경의중앙	중랑	Oi8s		https://commons.wikimedia.org/wiki/File:Korail-K119-Jungnang-station-platform-1-20191023-121426.jpg
+ov-249/경춘	중랑	Oi8s		https://commons.wikimedia.org/wiki/File:Korail-K119-Jungnang-station-platform-1-20191023-121426.jpg
+ov-250/7	먹골	Gx1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-718-Meokgol-station-platform-20181122-150028.jpg
+ov-251/4	불암산	Oa8s		https://commons.wikimedia.org/wiki/File:20250515_불암산역_승강장.jpg
+ov-252/6	화랑대	Sx1s		https://commons.wikimedia.org/wiki/File:Seoul-metro-646-Hwarangdae-station-platform-20181125-134024.jpg
+ov-253/7	상봉	Ax0s		https://commons.wikimedia.org/wiki/File:20260729_7호선_상봉역_승강장.jpg
+ov-253/경의중앙	상봉	Oi4s		https://commons.wikimedia.org/wiki/File:20260729_경의중앙선_상봉역_승강장.jpg
+ov-253/경춘	상봉	Oi8s	철재 차양	https://commons.wikimedia.org/wiki/File:20260729_경춘선_상봉역_승강장.jpg	https://commons.wikimedia.org/wiki/File:Q49995_Sangbong_A02.JPG	https://ko.wikipedia.org/wiki/%EC%83%81%EB%B4%89%EC%97%AD
+ov-254/6	봉화산	Ug1s	연두 원형 기둥와 양면 승강장	https://commons.wikimedia.org/wiki/File:Seoul-metro-647-Bonghwasan-station-platform-20181125-140246.jpg		https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/urban_ist/140194258876
+ov-255/경춘	망우	Oa4s	경춘선 6번 승강장 기둥과 철골	https://commons.wikimedia.org/wiki/File:Mangu_subway_station_2.JPG		https://ko.wikipedia.org/wiki/%EB%A7%9D%EC%9A%B0%EC%97%AD	https://blog.naver.com/overroad89/90188186465
+ov-255/경의중앙	망우	Oe8s	안전문 설치 전	https://commons.wikimedia.org/wiki/File:Q49994_Mangu_A03.JPG
+ov-256/경춘	신내	Oi8s		https://commons.wikimedia.org/wiki/File:Sinnae_Station_20131228_104612.JPG
+ov-256/6	신내	Sd3s	노출 구조와 계단 석벽	https://commons.wikimedia.org/wiki/File:SinnaeStationLine6Platform.jpg		https://www.data.go.kr/data/15044258/fileData.do	https://blog.naver.com/valiant_story/222209831152
+ov-257/경의중앙	양원	Oa8s	철재 차양과 원형 기둥	https://commons.wikimedia.org/wiki/File:Jungang_Line_Yangwon_Station_1.JPG			https://blog.naver.com/sindorimstation/222256258184
+sinchon-rail/경의중앙	경의선신촌	Nd6h	철제 울타리와 양면 승강장	https://commons.wikimedia.org/wiki/File:Korail-P314-Sinchon-station-platform-20191022-182627.jpg		https://ko.wikipedia.org/wiki/신촌역_(경의선)	https://blog.naver.com/gracegroup/221127539581

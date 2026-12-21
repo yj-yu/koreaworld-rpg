@@ -3,8 +3,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { createCityInteract } from '../public/interact/city-interact.js';
-import { element, tapGate } from './fixtures/transit-gate.mjs';
 
+const element = () => ({
+  ownerDocument: globalThis.document, children: [], classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+  style: {}, dataset: {}, clientWidth: 360, clientHeight: 480, getContext: () => null,
+  appendChild(el) { this.children.push(el); el.parentNode = this; }, append() {}, prepend() {},
+  remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(e => e !== this); this.parentNode = null; },
+  set innerHTML(v) { for (const el of [...this.children]) el.remove(); },
+  get firstChild() { return this.children[0]; }, addEventListener() {}, setAttribute(k, v) { (this.attrs ||= {})[k] = v; },
+  querySelectorAll(q) { const k = q.slice(1, -1), out = [], walk = e => { for (const c of e.children) { if (c.attrs && k in c.attrs) out.push(c); walk(c); } }; walk(this); return out; },
+});
 const D = globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, defaultView: globalThis, createElement: element, body: element(), head: element(), getElementById: () => null, addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, { window: globalThis, location: { search: '' }, addEventListener() {}, dispatchEvent() {}, fetch: async url => new Response(fs.readFileSync(url)), requestAnimationFrame() {}, cancelAnimationFrame() {} });
 globalThis.__game = { hour: 12, weekday: 3 };
@@ -24,7 +32,16 @@ const all = (cls, el = D.body) => {
 };
 const text = () => all('ci-sub').map(e => e.textContent).join(' | ');
 const tick = n => { for (let i = 0; i < n; i++) ci.update(0.2); };
-const gate = async () => { await ci.run({ kind: 'subway', s: { name: '시청' }, x: 0, z: 0 }); const t = text(); await tapGate(all, () => won); return t; };
+const station = {name:'시청', x:0, z:0};
+const gate = async () => {
+  const w = won;
+  await ci.run({ kind:'subway', s:station, x:0, z:0 });
+  const t = text();
+  await all('ci-row')[0].onclick();
+  assert.equal(won,w,'노선도를 열 때는 결제하지 않는다');
+  await ci.metroEnter(station, () => true);
+  return t;
+};
 const bus = async () => { await ci.run({ kind: 'bus', s: { name: '시청앞' }, x: 0, z: 0 }); const t = text(); all('ci-row')[0].onclick(); tick(1); await new Promise(r => setTimeout(r, 0)); tick(3); riding = null; tick(2); return t; };
 const paid = async f => { const w0 = won; const t = await f(); return [w0 - won, t]; };
 
@@ -77,9 +94,16 @@ now += 120 * 6e4; [n] = await paid(gate); assert.equal(n, 0, '부산 어린이 �
 sido = '울산'; now += 120 * 6e4; [n] = await paid(bus); assert.equal(n, 0, '울산 어린이 버스');
 sido = '대구'; now += 120 * 6e4; [n] = await paid(bus); assert.equal(n, J.fare.age.bus.child, '대구 어린이 요금');
 age(13); sido = '부산'; now += 120 * 6e4; [n] = await paid(bus); assert.ok(n > 0, '부산 청소년 유료'); npcNow = null;
-// 10. 부산 도시철도 2구간(J.fare.distRegion): 탄 곳에서 운임 거리 10 km 넘게 옮겨지면 내릴 때 200원 더. 대구는 단일 요금
+// 10. 부산 도시철도 2구간(J.fare.distRegion): 탄 곳에서 운임 거리 10 km 넘으면 탈 때 200원 더. 대구는 단일 요금
 {
-  const ride = async (sd, dx) => { sido = sd; now += 120 * 6e4; st.pos.set(0, 0, 0); tick(1); const w0 = won; await gate(); tick(1); st.pos.set(dx, 0, 0); tick(1); await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0)); st.pos.set(0, 0, 0); return w0 - won; };
+  const ride = async (sd, dx) => {
+    sido = sd;
+    now += 120 * 6e4;
+    const w0 = won;
+    const ticket = await ci.metroEnter(station, () => true);
+    assert.ok(await ci.metroExit(ticket,{x:dx,z:0},() => true));
+    return w0 - won;
+  };
   tr.regional = true; npcNow = null;
   assert.equal(await ride('부산', 6000), 1600, '부산 7.5 km 1구간');
   assert.equal(await ride('부산', 12000), 1800, '부산 15 km 2구간');

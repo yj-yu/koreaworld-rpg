@@ -1,3 +1,4 @@
+import { streetTraffic } from '../public/metro/metro-street.js';
 // Load the actual Seoul rail tiles without a rooftop-props update, as on phones.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -115,6 +116,48 @@ for (const file of fs.readdirSync('public/rail').filter(n => /^s_.*[.]json$/.tes
 }
 assert.ok(count >= 33);
 console.log('[PASS] Low-end station houses and nearby rails', count);
+// A train must follow a drawn bridge in either direction, including
+// when the coarse terrain sample is much lower than the rail deck.
+scene.userData.hanRail=JSON.parse(fs.readFileSync('public/data/han-river.json')).rail;
+pos.x=-2225; pos.z=5125;
+await follow();
+const [a,b]=scene.userData.hanRail[10][2];
+const crossing=a.map((x,i)=>(x+b[i])/2);
+for(const yaw of [.84,.84+Math.PI]) {
+  const pose=rw.trainPose({x:crossing[0],z:crossing[1],kind:2,yaw});
+  assert.ok(pose && Math.cos(pose.yaw-yaw)>.98);
+  assert.ok(Math.hypot(pose.x-crossing[0],pose.z-crossing[1])<.1);
+  assert.ok(Math.abs(pose.y-crossing[2]-1.44)<.1);
+}
+assert.equal(rw.trainPose({x:0,z:0,kind:1,yaw:0}),undefined);
+// Use a fixed service phase on the real deck. Hidden, closed and
+// out-of-range trains must not survive a change of scene.
+const from={id:'yongsan',x:-1182,z:4061},to={id:'noryangjin',x:-3141,z:5803};
+const leg={from,to,line:'1'};
+const track={exposed:true,duration:12,sample:()=>({distance:100}),
+  at:()=>({x:crossing[0],z:crossing[1],yaw:.84,kind:2})};
+const table={platforms:s=>s===from?[{trains:[leg]}]:[],
+  plan:()=>({start:0,times:[0],headway:24,tracks:[track]})};
+let time=15, closed=false;
+scene.userData.railNear=rw;
+const traffic=streetTraffic(THREE,scene,()=>new THREE.BufferGeometry(),[from,to],table,
+  ()=>({id:'1'}),{now:()=>time*1000,sync(){}},()=>closed);
+const cars=()=>scene.children.filter(c=>c.name==='metro-street-car' && c.visible);
+traffic.update(pos);
+assert.equal(cars().length,2);
+assert.ok(Math.abs(cars()[0].position.distanceTo(cars()[1].position)-16.28)<.01);
+traffic.hide();
+assert.equal(cars().length,0);
+time++; closed=true;
+traffic.update(pos);
+assert.equal(cars().length,0);
+time++; closed=false;
+traffic.update(pos);
+assert.equal(cars().length,2);
+traffic.update({x:0,z:0});
+assert.equal(cars().length,0);
+traffic.dispose();
+assert.ok(!scene.getObjectByName('metro-street-car'));
 rw.dispose();
 assert.equal(scene.children.length + timers.size + frames.size, 0);
 

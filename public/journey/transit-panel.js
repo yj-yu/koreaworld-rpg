@@ -1,8 +1,8 @@
-// Loaded only when the player asks for directions. Keep the existing quick travel map.
+// The phone and map share directions. Boarding and fares stay at the station.
 import { createTransitRouter } from './transit-router.js';
 import { loadSubwayReal, seoulDayTag, seoulMin, hhmm } from './seoul-transit-core.js';
 
-const cities = { seoul: '서울', incheon: '인천', busan: '부산', daegu: '대구', daejeon: '대전', gwangju: '광주', ulsan: '울산', jeju: '제주' };
+const cities = { seoul: '수도권', incheon: '인천', busan: '부산', daegu: '대구', daejeon: '대전', gwangju: '광주', ulsan: '울산', jeju: '제주' };
 // Pick connected stops when changing cities, independent of the UI sort language.
 const examples = {
   seoul: ['seoul-stn', 'gangnam'], incheon: ['kr-s2801-3107', 'kr-s2801-3124'],
@@ -92,9 +92,10 @@ export function loadRegional() {
     .then(data => { if (!data) regionPromise = null; return data; });
 }
 export async function createPanel(host, seoul, back, close) {
-  const [regional, real] = await Promise.all([
+  const [regional, real, entrances] = await Promise.all([
     loadRegional(),
     loadSubwayReal(new URL('data/seoul-subway-real.json', document.baseURI)),
+    import('./regional-entrances.js').catch(() => null),
   ]);
   const router = createTransitRouter(seoul, regional, real);
   const all = [...router.stations.values()];
@@ -133,11 +134,12 @@ export async function createPanel(host, seoul, back, close) {
   const info = node('div', 'tp-info', '', map);
   const route = node('div', 'tp-steps', '', body);
   const actions = node('div', 'tp-actions', '', root);
-  let mode = 'fast', origin, live, trip, busy = false;
+  let mode = 'fast', origin, live, trip, busy = false, entries;
+  const physical = new Map();
 
   const options = new Map();
   for (const [city] of cityOptions) {
-    const list = all.filter(s => region(s) === city);
+    const list = all.filter(s => region(s) === city || (city === 'seoul' && region(s) === 'incheon'));
     const freq = new Map();
     for (const s of list) freq.set(s.name, (freq.get(s.name) || 0) + 1);
     const items = list.map(s => {
@@ -154,6 +156,7 @@ export async function createPanel(host, seoul, back, close) {
   function fill(el, city, id) {
     const rows = options.get(city);
     el.replaceChildren(...rows.map(([value, label]) => new Option(label, value)));
+    id = router.resolve(id);
     if (id && rows.some(r => r[0] === id)) el.value = id;
   }
   function reverse() {
@@ -169,9 +172,26 @@ export async function createPanel(host, seoul, back, close) {
     day.value = String(now.day);
   }
   function gameXZ(id) {
-    const s = router.stations.get(id), station = live.find(x => x.id === id);
-    if (station) return [station.spawnX, station.spawnZ];
+    const s = router.stations.get(id), entry = entries?.get(id);
+    const station = live.find(x => x.id === (entry?.id || id));
+    if (Number.isFinite(station?.exitX) && Number.isFinite(station.exitZ)) return [station.exitX, station.exitZ];
+    if (entry) return [entry.x, entry.z];
     return [(s.lon - origin.lon) * origin.kx, (origin.lat - s.lat) * origin.kz];
+  }
+  async function guide(id) {
+    const game = globalThis.__game;
+    if (busy) return;
+    busy = true;
+    const [x, z] = gameXZ(id), station = router.stations.get(id);
+    try {
+      const phone = await game.phone();
+      phone.setNav({ x, z, name: name(station.name) });
+      close();
+    } catch {
+      game?.toast?.(tr('길안내를 시작할 수 없습니다.'));
+    } finally {
+      busy = false;
+    }
   }
   async function travel(id, duration) {
     const game = globalThis.__game;
@@ -235,7 +255,24 @@ export async function createPanel(host, seoul, back, close) {
       notes.push(tr('대기와 환승을 포함한 모형 추정치입니다. 실시간 정보는 제공하지 않습니다.'));
     }
     if (trip.legs.some(l => router.lines.get(l.line)?.partial)) notes.push(tr('일부 노선은 주요 정류장만 표시합니다.'));
+    const rail = trip.legs.some(leg => leg.line && router.lines.get(leg.line)?.mode !== 'bus');
+    if (rail) {
+      // An interchange can have a physical entrance for only one of its lines.
+      const preview = trip.legs.some(leg => leg.line && router.lines.get(leg.line)?.mode !== 'bus' &&
+        leg.ids.some(id => {
+          const city = region(router.stations.get(id));
+          return city !== 'seoul' && city !== 'incheon' && !entries?.get(id)?.lines.includes(leg.line);
+        }));
+      notes.push(tr(preview
+        ? '일부 구간은 경로만 안내합니다. 게임에서 탑승할 수 없는 역이나 노선이 있습니다.'
+        : '길안내는 역 위치를 표시합니다. 탑승과 결제는 역에서 진행하세요.'));
+    }
     info.textContent = notes.join(' ');
+    if (rail) {
+      button(actions, '출발역 길안내', () => guide(from.value), 'tp-primary');
+      button(actions, '도착역 길안내', () => guide(to.value));
+      return;
+    }
     const pos = globalThis.__game?.st?.pos, [x, z] = gameXZ(from.value);
     if (pos && Math.hypot(pos.x - x, pos.z - z) < 100 && current) {
       button(actions, '이 경로로 이동', () => travel(to.value, trip.minutes), 'tp-primary');
@@ -258,17 +295,22 @@ export async function createPanel(host, seoul, back, close) {
   };
   for (const el of [from, to, day, clock]) el.onchange = refresh;
   return {
-    show(target, projection, stations) {
+    show(target, projection, stations, current) {
       origin = projection; live = stations;
+      if (!entries) {
+        entries = entrances?.regionalEntrances(all, origin) || new Map();
+        for (const [id, stop] of entries) physical.set(stop.id, id);
+      }
+      const get = id => router.stations.get(router.resolve(physical.get(id) || id));
       const p = globalThis.__game?.st?.pos;
       const nearest = p && router.near(origin.lat - p.z / origin.kz, origin.lon + p.x / origin.kx, 1, 20000)[0]?.station;
-      const start = router.stations.get(target?.from) || nearest || router.stations.get('seoul-stn') || all[0];
+      const start = get(target?.from) || get(current?.id) || nearest || router.stations.get('seoul-stn') || all[0];
       fromCity.value = region(start);
       fill(from, fromCity.value, start.id);
       const bus = start.lines.find(l => router.lines.get(l)?.mode === 'bus' && router.lines.get(l)?.towards !== start.id);
       const [a, b] = examples[fromCity.value];
-      const end = router.stations.get(target?.to || target) || router.stations.get(router.lines.get(bus)?.towards)
-        || router.stations.get(start.id === b ? a : b);
+      const end = get(target?.to || target) || router.stations.get(router.lines.get(bus)?.towards)
+        || get(start.id === router.resolve(b) ? a : b);
       toCity.value = end ? region(end) : fromCity.value;
       fill(to, toCity.value, end?.id);
       if (from.value === to.value) to.selectedIndex = (to.selectedIndex + 1) % to.length;

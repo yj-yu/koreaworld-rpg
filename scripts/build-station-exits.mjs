@@ -212,7 +212,7 @@ const names = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/transit/station-n
 // 4. 역 출구 목록
 let withEx = 0, nEst = 0, nOsm = 0, stDirty = false;
 for (const s of stations) {
-  const signEn = names[s.name]?.[1];
+  const signEn = s.id === 'sinchon-rail' ? 'Sinchon (Gyeongui)' : names[s.name]?.[1];
   if (!signEn) throw Error('Review station sign: ' + s.name);
   if (s.signEn !== signEn) { s.signEn = signEn; stDirty = true; }
   const osm = osmExits(s); if (osm) nOsm += osm.length;

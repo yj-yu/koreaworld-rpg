@@ -17,6 +17,7 @@ import { createStreetlights } from './props/streetlights.js';
 import { createBusStops } from './props/bus-stops.js';
 import * as THREE from './three-ns.js';
 import './community.css';
+import { tracePass } from './surface-highlights.js';
 import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, assetUrl, n3, lruG, heightAt as sHeightAt, sampleTri, bounds, nightUniform, axes } from './streamer.js';
 import { disposeObject3D, warmObj, dropCpu } from './zero-hitch.js';
 import earcut from './earcut.js';
@@ -124,7 +125,13 @@ export function createLazy(A) {
     weather: async () => { const { createWeatherSystem } = await appExt('weather'); return (R.weather = createWeatherSystem({ scene, origin: O, streamer, onToast: toast, autoFetch: true })); },
     subway: async () => {
       const [, stationsRaw] = await Promise.all([loadSubwayMeta(), getSubway()]);
-      R.subway = createSubwaySystem({ scene, isDriving: () => st.mode === 'drive', origin: O, heightAt, sampleTerrainPair, mapRoads: manifest.mapRoads, mapW: manifest.mapW, streamer, onTeleport: (x, z) => { const km = Mh(x - st.pos.x, z - st.pos.z) / 1e3; teleport(x, z); if (km > .3) R.npc?.advClock?.(Math.round(5 + km * 1.2 / 32 * 60)); }, onToast: toast, stationsRaw }); // 지하철로 간 만큼 깃든 시민 시계: 기다리고 걷는 5분 + 선로 거리(직선 x 1.2) / 표정속도 32 km/h (추정)
+      R.subway = createSubwaySystem({ scene,
+        walk: { tracePass, quality: () => isLow() ? 'low' : env.quality, st, keys, velVec, camera, renderer, getPerson, surfaceAt,
+          citizens: () => R.npc, interact: () => R.interact, riding: () => traffic.riding || R.cj?.busy || R.npc?.open },
+        isDriving: () => st.mode === 'drive', origin: O, heightAt, sampleTerrainPair, mapRoads: manifest.mapRoads, mapW: manifest.mapW, streamer, onJourney: (from, to) => {
+          const km = Mh(to.x - from.x, to.z - from.z) / 1e3;
+          if (km > .3) R.npc?.advClock?.(Math.round(5 + km * 1.2 / 32 * 60));
+        }, onToast: toast, stationsRaw }); // 지하철로 간 만큼 깃든 시민 시계: 기다리고 걷는 5분 + 선로 거리(직선 x 1.2) / 표정속도 32 km/h (추정)
       map.drawExits = R.subway.drawExits;
       mergeSubwayStations(R.subway.stations); return R.subway;
     },

@@ -8,11 +8,23 @@ import { createCommutes, commuteEnds, commutePosition } from '../public/npc/comm
 import { spotAt } from '../public/npc/life-spawn.js';
 import { readBus, readSubway } from '../public/journey/seoul-transit-core.js';
 import { createTransitRouter } from '../public/journey/transit-router.js';
+import { capitalPlan } from '../public/journey/capital-transit.js';
 
 const data = name => JSON.parse(readFileSync(new URL('../public/data/' + name + '.json', import.meta.url), 'utf8'));
 const stations = data('subway-stations'), table = readSubway(data('seoul-subway-real'));
 const rail = createTransitRouter(stations, null, table), buses = readBus(data('seoul-bus-real'));
 const plan = createCommutePlanner(rail, buses, table);
+const capital = capitalPlan(stations);
+assert.equal(rail.stations.size, capital.stations.length);
+assert.ok(rail.stations.size >= 661);
+const edges = new Set();
+for (const [id, links] of Object.entries(capital.links)) {
+  const line = capital.lines[id].name;
+  for (const [a, b] of links) {
+    edges.add(`${line}/${a}/${b}`);
+    if (!capital.oneWay?.[id]?.some(([x, y]) => x === a && y === b)) edges.add(`${line}/${b}/${a}`);
+  }
+}
 const people = data('npc/seoul-citizens').citizens, { plans } = data('npc/routines');
 const trips = [];
 for (const n of people) {
@@ -34,6 +46,17 @@ for (const { ends, b } of trips) {
   const journey = plan({ ...ends, minute: b[0] * 60, day: 1, rain: false });
   assert.ok(journey?.legs.length && journey.minutes >= 0 && Number.isFinite(journey.minutes));
   choices.add([...new Set(journey.legs.map(l => l.mode))].join('/'));
+  const rides = journey.legs.filter(l => l.mode === 'rail');
+  for (const [j, ride] of rides.entries()) {
+    if (j) {
+      assert.equal(rides[j - 1].points.at(-1).id, ride.points[0].id);
+      assert.ok(ride.wait >= 4);
+    }
+    for (let k = 1; k < ride.points.length; k++) {
+      const hop = `${ride.line}/${ride.points[k - 1].id}/${ride.points[k].id}`;
+      assert.ok(edges.has(hop), hop);
+    }
+  }
   const total = journey.legs.reduce((sum, leg) => {
     assert.ok(leg.minutes >= 0 && leg.wait >= 0);
     assert.ok(leg.points.every(p => Number.isFinite(p.lat) && Number.isFinite(p.lon)));
@@ -98,6 +121,42 @@ for (const [from, to, minute] of [[a,z,480], [z,a,1080]]) {
 }
 const after = trainOnly({from:stop(a),to:stop(z),minute:135,day:1});
 assert.deepEqual(after.legs.map(l => l.mode), ['walk'], 'no phantom ride after last train');
+
+// These terminals only exist as distinct stops on the expanded network.
+// Two Yangpyeong stations share a name. The Gwangmyeong shuttle shares a
+// line colour with the train to Seoksu but still needs a change at Geumcheon.
+const station = (name, line) => capital.stations.find(s => s.name === name && s.lines.includes(line));
+for (const [start, end, interchange] of [
+  [station('양평', '5'), station('양평', '경의중앙')],
+  [station('광명', '1'), station('석수', '1'), station('금천구청', '1')],
+]) {
+  assert.notEqual(start.id, end.id);
+  for (const [from, to, minute] of [[start,end,480], [end,start,1080]]) {
+    const trip = trainOnly({ from: stop(from), to: stop(to), minute, day: 1 });
+    const rides = trip.legs.filter(l => l.mode === 'rail');
+    assert.equal(trip.transfers, 1);
+    assert.equal(rides.length, 2);
+    assert.equal(rides[0].points[0].id, from.id);
+    assert.equal(rides[1].points.at(-1).id, to.id);
+    assert.equal(rides[0].points.at(-1).id, rides[1].points[0].id);
+    assert.ok(rides[1].wait >= 4);
+    if (interchange) assert.equal(rides[1].points[0].id, interchange.id);
+    else assert.notEqual(rides[0].line, rides[1].line);
+  }
+}
+
+// Sinchon rotary is within walking distance of both Sinchon and Sogang Univ.
+// Replanning at the northbound 163 stop must keep both rail options.
+const boarding = buses.stops.find(s => s.name === '광흥창역.서강동주민센터' && buses.arrivals(s, 480)
+  .some(r => r.route.no === '163' && buses.stops[r.route.seq[r.index + 2]]?.name === '신촌로터리'));
+const connection = plan({
+  from: { stop: boarding.i, lat: 37.5665 - boarding.z / 110950, lon: 126.978 + boarding.x / 88237.38064104556 },
+  to: stop(byName('디지털미디어시티')), minute: 480, day: 1,
+});
+const [feeder, metro] = connection.legs.filter(l => l.mode !== 'walk');
+assert.equal(feeder.line, '163');
+assert.equal(feeder.points.at(-1).label, '신촌로터리');
+assert.equal(metro.points[0].id, station('서강대', '경의중앙').id);
 
 // A bus boarding must follow seq, have a departure and use a concrete stop.
 // Check both directions and the connecting ride, not a route-number string.

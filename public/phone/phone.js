@@ -127,8 +127,10 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     return out.sort((a, b) => a[0] - b[0]).slice(0, n);
   };
   const subway = () => need('sub', async () => {
-    const [s, j] = await Promise.all([G.ensureSubway(), fetch(U('data/subway-stations.json')).then(r => r.json())]);
-    return { list: s.stations.map(t => ({ s: t, name: t.name, x: t.exitX ?? t.x, z: t.exitZ ?? t.z })), lines: j.lines || {}, routes: j.routes || {}, links: j.links || {}, raw: (j.stations || []).map(t => { const [x, z] = toXZ(t.lat, t.lon); return { ...t, x, z }; }), rideTo: t => s.rideTo(t), plan: target => { close(); s.openPlanner(target); } };
+    const s = await G.ensureSubway();
+    const list = s.stations.map(t => ({ s: t, name: t.name, x: t.exitX ?? t.x, z: t.exitZ ?? t.z }));
+    return { list, lines: s.lines, routes: s.routes, links: s.links, raw: s.stations, departures: s.departures,
+      plan: target => { close(); s.openPlanner(target); } };
   });
   const bikeDocks = () => need('tp', async () => {
     // Share STPT v1/v2 validation, coordinates and the in-flight request with street traffic.
@@ -200,7 +202,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (!q.addWon(-w)) { toast(f('poor', { w: what, f: won(w), b: won(q.state.won) })); return false; }
     SL?.logSpend('📱', what, w); return true;
   };
-  // 폰 지하철 앱으로 낸 요금도 K-패스 이달 기록에 (city-interact kpRide와 같은 저장, 같은 규칙). 달이 바뀐 첫 승차면 지난달 환급
+  // 개찰구에서 쓴 K-패스의 지난달 환급을 확인한다.
   const kpRec = w => {
     if (!KP) return; const s0 = ldJ('seoulworld-rpg.kpass.v1', null); if (!(w > 0) && !(s0?.trips?.length && s0.m !== KP.monthKey())) return; /* 0이면 달이 바뀌었을 때 정산만 */
     const { s, done } = KP.kpassAdd(s0, w, gameHour() ?? 12, (curReg()?.label || '서울').split(' ')[0]); svJ('seoulworld-rpg.kpass.v1', s);
@@ -444,7 +446,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const card = (h, b, cls = '') => `<div class="card ${cls}"><h4>${h}</h4>${b}</div>`, m = s => `<span class=m>${s}</span>`, note = s => `<div class=note>${s}</div>`;
   const arr = (a, b) => `<div class=arr><span>${a}</span><span>${b}</span></div>`, h4 = s => `<h4 style="margin:12px 2px 6px">${s}</h4>`;
   const stationTitle = n => /역$/.test(n.name) ? n.name : n.name + T.stnSfx;
-  const wait = card('', m(T.loading)), stnNav = n => ({ ...n, name: stationTitle(n) });
+  const wait = card('', m(T.loading)), stnNav = n => ({ name: stationTitle(n), x: n.exitX ?? n.x, z: n.exitZ ?? n.z });
   const lnB = (id, L) => `<span class=ln style="background:${L[id]?.color || '#64748b'}">${esc(String(id).replace('신분당', '신'))}</span>`;
   // 영어 화면: 장소 이름은 사전이나 로마자로 (번역기는 이름처럼 보이지 않는 이름을 한국어로 둠, 4차 비평: 택시 목적지 19곳 중 7곳 한국어)
   // 10차 비평: 외래어 이름은 로마자 대신 사전 조각이나 종류('Building')로, 띄어쓰기만 다른 이름은 한 줄, 영어로 같아진 줄은 번호를 붙여 구분
@@ -587,17 +589,6 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const me = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n, af = AF && AGE && me ? AF.ageFareOf(AGE, 'subway', me.age, (curReg()?.label || '서울').split(' ')[0]) : null, r0 = subFare(km);
     return af ? { ...r0, fare: af.n === 0 ? 0 : af.n + Math.round((r0.distFare || 0) * (af.cat === 'child' ? .5 : .8) / 10) * 10, transfer: false, early: false, nextTap: null } : r0;
   };
-  const subPayMsg = (a, b, res) => {
-    const tag = res.transfer ? T.transferTag : res.early ? T.earlyTag : '';
-    return f('subPay', { a, b, f: won(res.fare) }) + (tag ? ' (' + tag + ')' : '');
-  };
-  const rideSub = (S, t) => {
-    const [[d0, n0] = []] = near(S.list, 1), s2 = (t.id != null && S.list.find(x => x.s.id === t.id)) || S.list.find(x => x.name === t.name); if (!s2 || !n0) return;
-    if (d0 >= 80) { toast(f('subFar', { n: n0.name })); return setNav(stnNav(n0)); }
-    if (s2 === n0) return toast(T.subHere);
-    const km = H(s2.x - n0.x, s2.z - n0.z) * 1.2 / 1e3, res = subFareAge(km);
-    if (res.fare === 0 || pay(res.fare, T.subway)) { kpRec(res.fare); if (res.nextTap) { sv.lastTap = res.nextTap; save(); } close(); S.rideTo(s2.s); msg(T.card, subPayMsg(n0.name, s2.name, res)); }
-  };
   // 영어 화면: 역 이름 하나만 있는 글자(낙성대, 이수)는 이름으로 알아보지 못해 한국어로 남으므로 '역'을 붙여 로마자로 바꾼 뒤 떼어 낸다
   const stnL = n => { const i = window.__i18n; if (!i?.on || !/[가-힣]$/.test(n)) return n; const r = i.tr(/역$/.test(n) ? n : n + '역'); return /[가-힣]/.test(r) ? n : r.replace(/\s*(Stn\.?|Station)$/i, ''); };
   const drawMap = () => {
@@ -728,23 +719,23 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const S = subway(), [[d, n] = []] = S ? near(S.list, 1) : []; if (!n) return wait;
       if (subTarget) {
         const s = subTarget;
-        const res = subFareAge(H(s.x - n.x, s.z - n.z) * 1.2 / 1e3);
-        const ride = () => { subTarget = null; rideSub(S, s.s); if (open) refresh(); };
+        const km = H(s.x - n.x, s.z - n.z) * 1.2 / 1e3, res = subFareAge(km);
         return card(app('sub')[2], arr(n.s.lines.map(l => lnB(l, S.lines)).join(''), esc(stationTitle(n)))
           + arr(s.s.lines.map(l => lnB(l, S.lines)).join(''), esc(stationTitle(s))))
           + card('', arr(T.subway, won(res.fare)) + arr(T.bal, data.q ? won(data.q.state.won) : '-')
-          + btn(T.smRide, ride) + btn(T.navTo, () => setNav(stnNav(s)), 'k'))
+          + btn(T.navTo, () => setNav(stnNav(s)), 'k'))
           + planBtn(() => S.plan({ from: n.s.id, to: s.s.id }), n.s.id, s.s.id)
           + btn(app('smap')[2], () => go('smap'), 'k');
       }
-      if (d > 2000 || P.x < -13000) {
+      // Prefer a boardable capital platform over a nearby regional estimate.
+      if (d > 2000 || (P.x < -13000 && !(S.departures && d < 80))) {
         const board = regionalBoard(false, Math.min(d, 20000));
         if (board) return board + (localRail ? search(T.stnPh) : '');
         if (d > 30000) return card(T.subway, m(T.noRailNearby) + planBtn(S.plan));
       }
-      const RS = rSub(); if (RS === undefined) return wait;
-      const h = gameHour(), now = h == null ? TC.seoulMin() + new Date().getUTCSeconds() / 60 : (h * 60) % 1440;
-      const day = TC.seoulDayTag(new Date(), now);
+      const RS = rSub(); if (RS === undefined && !S.departures) return wait;
+      const h = gameHour(), now = h == null ? (TC?.seoulMin() ?? 0) + new Date().getUTCSeconds() / 60 : (h * 60) % 1440;
+      const day = TC?.seoulDayTag(new Date(), now);
       // 실제 시간표: 오늘 요일 종류(토요일과 휴일이 같은 노선은 토요일 줄 하나) 방향마다 다음 열차
       const ttRows = l => {
         const tt = RS?.get(l, n.name)?.tt; if (!tt?.length) return '';
@@ -753,6 +744,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
           return arr(lnB(l, S.lines) + ' ' + esc((t.dest || (t.dir === 1 ? T.up : T.down)) + T.way), nx ? mmss(nx.wait * 60) + ' ' + m(f('trainAt', { t: TC.hhmm(nx.at) })) : `<em>${T.lastGone}</em>`); }).join('');
       };
       const rows = n.s.lines.map(l => {
+        if (S.departures) return S.departures(n.s,l).map(({next,end,seconds})=>
+          arr(lnB(l,S.lines)+' '+esc(stnL(next.name)+(end && end!==next?' → '+stnL(end.name):'')),
+            seconds ? mmss(seconds) : (window.__i18n?.tr?.('승차 가능') ?? '승차 가능'))).join('');
         const real = ttRows(l); if (real) return real;
         const r = S.routes[l] || [], i = r.indexOf(n.name), ring = r[0] === r.at(-1);
         const ds = i < 0 ? [T.up, T.down] : (ring ? [r[i + 1] || r[1], r[i - 1] || r.at(-2)] : [i > 0 && r[0], i < r.length - 1 && r.at(-1)]).filter(Boolean).map((x, k) => x + T.way + (ring ? (k ? T.outer : T.inner) : ''));
@@ -760,9 +754,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       }).join('');
       const cw = RS ? crowdTxt(RS.hourAt(n.s.lines, n.name, F(now / 60) % 24), RS.q, 'stnCrowd') : '';
       const subBase = curReg()?.transit?.sub ?? FA.sub;
-      return card(`🚇 ${esc(stationTitle(n))} ${m(dist(d))}`, rows + (cw ? m(cw) : '') + (d < 80 ? note(f('inStn', { f: won(subBase) })) : btn(T.navTo, () => setNav(stnNav(n)))))
-        + planBtn(S.plan, n.s.id)
-        + btn(app('smap')[2], () => go('smap'), 'k') + search(T.stnPh) + note(RS ? f('subNoteReal', { ym: ymTxt(RS.ym) }) : T.subNote);
+      return card(`🚇 ${esc(stationTitle(n))} ${m(dist(d))}`, (rows || (S.departures ? m(T.busOff) : '')) + (cw ? m(cw) : '') + (d < 80 ? note(f('inStn', { f: won(subBase) })) : btn(T.navTo, () => setNav(stnNav(n)))))
+        + planBtn(() => S.plan({ from: n.s.id }), n.s.id)
+        + btn(app('smap')[2], () => go('smap'), 'k') + search(T.stnPh) + note(S.departures ? T.subLive : RS ? f('subNoteReal', { ym: ymTxt(RS.ym) }) : T.subNote);
     }, () => {
       const S = data.sub; if (!S) return '';
       const qq = norm(q);
@@ -1007,7 +1001,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       mv ||= { x: P.x, z: P.z, s: 12 }; setTimeout(drawMap);
       const t = mSel && S.raw.find(x => x.id === mSel);
       return `<div class=smw><svg id=ph-sm></svg><div class=smz><button data-k=${A(() => zoom(.6))}>+</button><button data-k=${A(() => zoom(1 / .6))}>−</button><button data-k=${A(() => { mv.x = P.x; mv.z = P.z; drawMap(); })}>◎</button></div></div>`
-        + (t ? card(`${t.lines.map(l => lnB(l, S.lines)).join('')} ${esc(stationTitle(t))} ${m(esc(t.gu || '') + ', ' + dist(dd(t)))}`, '<div class=two>' + btn(T.navTo, () => { setNav(stnNav(t)); refresh(); }, 'k') + btn(T.smRide, () => rideSub(S, t)) + '</div>') : note(T.smNote))
+        + (t ? card(`${t.lines.map(l => lnB(l, S.lines)).join('')} ${esc(stationTitle(t))} ${m(esc(t.gu || '') + ', ' + dist(dd(t)))}`, '<div class=two>' + btn(T.navTo, () => { setNav(stnNav(t)); refresh(); }, 'k') + planBtn(() => S.plan({ to: t.id }), null, t.id) + '</div>') : note(T.smNote))
         + '<div class=chips>' + Object.entries(S.lines).map(([l, L]) => `<span class=ln style="background:${L.color}">${esc(L.name || l)}</span>`).join('') + '</div>';
     }],
     set: [() => {

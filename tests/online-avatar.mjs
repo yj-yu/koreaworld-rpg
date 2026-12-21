@@ -145,3 +145,35 @@ try {
   receive(null);
 } finally { globalThis.performance = clock; }
 console.log('[PASS] bounded avatar retries, invalid code, late replacement and cleanup');
+
+// Walking packets use station-local coordinates and the existing look channel.
+const visibleIn = room => {
+  st.metro=room ? {net:{x:0,y:-14,z:40,room}} : null;
+  online.update(.1);
+  return online.peers()[0].shown;
+};
+for (const room of ['s1','r1x4xq']) {
+  st.metro={net:{x:0,y:-14,z:40,room}};
+  const {look}=online._encode();
+  assert.equal(look[1],'mw'+room);
+  receive(look);
+  assert.equal(visibleIn(room),true);
+  assert.equal(visibleIn('s3'),false);
+  assert.equal(visibleIn(null),false);
+}
+for(const inside of [true,false]) {
+  const own=inside?'r1x4xq':'s1', room=inside?'s1':'r1x4xq';
+  const pose={x:3,y:0,z:0,yaw:Math.PI/2};
+  st.metro={net:{room:own,x:0,y:0,z:0},adjacent:{room,pose,inside}};
+  receive(['c100x100y0','mw'+room]);
+  online.update(.1);
+  assert.ok(online.peers()[0].shown);
+  st.metro.adjacent=null;
+  online.update(.1);
+  assert.ok(!online.peers()[0].shown);
+}
+receive(['c100x100y0','mw']);
+assert.equal(visibleIn(null),true);
+assert.equal(visibleIn('s1'),false);
+receive(null);
+console.log('[PASS] subway peers share only their station or carriage');

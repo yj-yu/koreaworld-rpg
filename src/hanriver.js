@@ -184,6 +184,7 @@ function cacheLattice(renderer, water, fragmentShader) {
 }
 
 export function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
+  scene.userData.hanRail=railSpans;
   const group = new THREE.Group(); group.name = 'han-river-system';
   const beams = _hanWater?.beam;
   const brA = [], brB = [], brC = [], isRail = i => (1 << i) & 0x100442;

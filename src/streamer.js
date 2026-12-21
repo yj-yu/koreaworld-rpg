@@ -145,15 +145,27 @@ export const sampleTerrainPair = p => { readH(p[0], p[1], p, 0); readH(p[2], p[3
 // The worker uses raw DEM heights. Re-seat both species on the smoothed
 // Bamseom bank and skip roots on the newly submerged edge. Compact once,
 // before splitting crowns and trunks so the instance indices stay paired.
-export function settleBankTrees(built, hasTile=getCachedT, elevation=readH, cover=coverAt) {
+function blocksEntrance(x,z,mouths) {
+  if(!mouths) return false;
+  for(const m of mouths) {
+    const dx=x-m.x,dz=z-m.z;
+    if(Math.abs(dx)>6 || Math.abs(dz)>6) continue;
+    const c=Math.cos(m.yaw),s=Math.sin(m.yaw),along=dx*s+dz*c;
+    // Reserve the front approach, including space to turn on the sidewalk.
+    if(Math.abs(dx*c-dz*s)<2.38 && along> -5.2 && along<3.65) return true;
+  }
+  return false;
+}
+export function settleBankTrees(built, hasTile=getCachedT, elevation=readH, cover=coverAt, mouths) {
   const b = built.treeBs;
-  if (!b || Mh(b[0]+3870, b[2]-3320) > b[3]+160) return;
+  if (!b || (!mouths?.length && Mh(b[0]+3870, b[2]-3320) > b[3]+160)) return;
   for (const key of ['trees0Mats', 'trees1Mats']) {
     const a = built[key];
     if (!a) continue;
     let out = 0;
     for (let i = 0; i < a.length; i += 16) {
       const x = a[i+12], z = a[i+14];
+      if (blocksEntrance(x,z,mouths)) continue;
       if (x >= -3960 && x <= -3780 && z >= 3190 && z <= 3450 && hasTile(x,z)) {
         const y = elevation(x,z);
         if (y < 5.8 || cover(x,z) === 3) continue;
@@ -1573,6 +1585,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const wallLight = { ...facade, tR01BrickA: {
     get value() { return cityLight.uCladding.value ? cityLight.uBlock.value : r01W.tR01BrickA.value; }
   } };
+  // Pavement is a separate mesh from terrain. Share the near stair
+  // aperture with it, without cutting through a road on another level.
+  const metroOpening=new Float32Array(8);
   const uS = [{ uRS: { value: new THREE.Vector2(.5, 1) }, uRD: { value: .72 } }, r01W, null, r01R];
   for (const [mk, ck, ui, vp, vh, fk, t4] of UI.hk) hookM(mats[mk], ck, s => {
     Object.assign(s.uniforms, uS[ui], _px, mk === 'wall' ? wallLight : mk === 'road' ? null : glazing);
@@ -1582,6 +1597,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (mk === 'wall') s.vertexShader = pFrag(s.vertexShader, [['common', '#ifndef USE_BATCHING_COLOR\n#undef USE_BATCHING\n#endif']]);
     if (vh === 'rd') s.vertexShader = pFrag(s.vertexShader, [['common', SH.misc.gl[4]], ['worldpos_vertex', SH.misc.gl[5]]]);
     s.fragmentShader = pFrag(s.fragmentShader, SH?.[fk]); if (t4) t45Uv(s);
+    if (mk === 'road') {
+      s.uniforms.uMetroOpening={value:metroOpening};
+      s.fragmentShader=pFrag(s.fragmentShader,[['common','uniform vec4 uMetroOpening[2];'],
+        ['color_fragment', `if(uMetroOpening[1].x>0.) {
+          vec4 a=uMetroOpening[0], b=uMetroOpening[1];
+          vec2 d=vR01W.xz-a.xy;
+          if(abs(vR01W.y-b.z)<.8 && abs(dot(d,a.zw))<b.x && abs(dot(d,vec2(-a.w,a.z)))<b.y) discard;
+        }`]]);
+    }
     softenHighlights(s, fk);
     streetLight(s);
   });
@@ -1783,8 +1807,32 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     });
     bvJob = { px, pz, g: bvFn.steps ? bvFn.steps(args) : (function* () { return bvFn(args); })() };
   };
+  // Cache the sparse entrance grid until the metro layer shifts origin.
+  let metroPins, entranceGrid;
+  function entrancesNear(x,z,r) {
+    const all=scene.userData.mxSeoul?.();
+    if(!all?.length) return;
+    if(all!==metroPins) {
+      metroPins=all;
+      entranceGrid=new Map();
+      for(const p of metroPins) {
+        const key=Math.floor(p.x/256)*65536+Math.floor(p.z/256);
+        if(!entranceGrid.has(key)) entranceGrid.set(key,[]);
+        entranceGrid.get(key).push(p);
+      }
+    }
+    const near=[];
+    for(let i=Math.floor((x-r-6)/256);i<=Math.floor((x+r+6)/256);i++)
+      for(let j=Math.floor((z-r-6)/256);j<=Math.floor((z+r+6)/256);j++) {
+        const cell=entranceGrid.get(i*65536+j);
+        if(cell) near.push(...cell);
+      }
+    return near.length?near:undefined;
+  }
   const applyBv = (list, px, pz) => {
-    bvList = krMod?.north?.filterProps?.(list) || list; const R = 360;
+    const R = 360, mouths=entrancesNear(px,pz,R);
+    if(mouths) list=list.filter(t=>!blocksEntrance(t.x,t.z,mouths));
+    bvList = krMod?.north?.filterProps?.(list) || list;
     if (bvList.length || grates) (grates ||= boulevardGrates(root, collider, heightAt))(bvList, px, pz);
     const gArr = [], zArr = [], pArr = [];
     for (const t of bvList) {
@@ -1845,7 +1893,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       }
       if (built.trees0Mats || built.trees1Mats) {
         krMod?.north?.clearTrees?.(built);
-        settleBankTrees(built);
+        const b=built.treeBs;
+        settleBankTrees(built,getCachedT,readH,coverAt,b && entrancesNear(b[0],b[2],b[3]));
         const tk = (built.tx * 31 + built.tz * 17) & 1 ? 'gink' : 'zelk';
         for (let [sl, m, arr, rs] of [['pineC', mats.tree0, built.trees0Mats, sh], ['pineT', mats.trunk, built.trees0Mats, false], [tk + 'C', mats.tree1, built.trees1Mats, sh], [tk + 'T', mats.trunk, built.trees1Mats, false]]) {
           if (!near && sl[0] == 'p') { if (sl == 'pineC') sl = 'farC', m = mats.far; else continue; } // Mid 청크 나무는 원뿔 하나
@@ -2536,7 +2585,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     get windowRates() { return _px.uWindowRates.value.slice(); },
     setTreePlacer: fn => { bvFn = fn; bvCmt = -1; }, get treePlacer() { return bvFn; }, setTreeGrid: g => { bvReal = g || BV_EST; bvCmt = -1; }, setTreeAvoid: a => { bvAv = a || []; bvCmt = -1; }, get boulevardTrees() { return bvList; },
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, roadsOfChunk, deckHeightAt,
-    holes: _px.uHo.value, setHeightHook: f => { hOv = f; },
+    // A service clock must not depend on which detailed tiles are in
+    // one player's cache. Rail profiles use the common overview DEM.
+    railGround: (x,z,grid) => {
+      // Whole runs are compiled before the first regional tile is visible.
+      // Never cache a sea-level station while the national DEM is loading.
+      const t=inOv(x,z)?OV:grid;
+      return t?sampleTri(t.heights,t.nx,t.nz,t.x0,t.z0,t.cell,x,z,t.cover):_kr?.macroHeightAt(x,z) ?? 0;
+    },
+    metroOpening, holes: _px.uHo.value, setHeightHook: f => { hOv = f; },
     setQuality: lv => { lodCfg = UI.lods[lv] || UI.lods.high; shEn = lv !== 'low'; for (const e of tLoaded.values()) e.mesh.receiveShadow = shEn; },
     setSignGlow: v => { sgI = v; root.traverse(o => { if (o.isMesh && o.userData.isSign && o.material) o.material.emissiveIntensity = v; }); },
     // 유리, 창, 상가 유리, 호수, 젖은 노면이 비추는 하늘색(uSkyTint)을 흐린 정도(0~1)에 맞춘다.

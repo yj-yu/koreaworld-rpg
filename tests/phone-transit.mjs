@@ -1,4 +1,5 @@
-// Mobile phone, real station list and map. Simulate the wallet and record the game's travel calls.
+// Mobile phone with the capital network and the platform departure clock.
+// Only the fare gate can issue a ticket, even when viewing directions.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,19 +22,28 @@ try {
   });
   await page.goto('http://localhost/');
   await page.clock.install();
-  const at = h => page.clock.setFixedTime(new Date(Date.UTC(2026, 10, 23, h - 9)));
-  await at(12);
-  const marker = await page.evaluate(async () => {
+  await page.clock.setFixedTime(new Date(Date.UTC(2026, 10, 23, 3))); // noon KST
+  const { marker, exit, count } = await page.evaluate(async () => {
     const { createPhone } = await import('/phone/phone.js');
-    const { stations } = await (await fetch('/data/subway-stations.json')).json();
+    const { capitalNetwork } = await import('/metro/capital-network.js');
+    const { createMetroWalk } = await import('/metro/metro-walk.js');
+    const city = capitalNetwork(await (await fetch('/data/subway-stations.json')).json());
+    const { stations, services } = city;
     const { origin } = await (await fetch('/chunks/manifest.json')).json();
     for (const s of stations) {
       s.x = (s.lon - origin.lon) * origin.kx;
       s.z = (origin.lat - s.lat) * origin.kz;
+      s.y = 0;
+      const [lat, lon] = s.exits?.[0] || [s.lat, s.lon];
+      s.exitX = (lon - origin.lon) * origin.kx;
+      s.exitZ = (origin.lat - lat) * origin.kz;
     }
-    const { x, z } = stations.find(s => s.id === 'seoul-stn');
-    const cityHall = stations.find(s => s.id === 'city-hall');
-    window.moveToCityHall = () => Object.assign(window.__game.st.pos, { x: cityHall.x, z: cityHall.z });
+    const pos = { x: 0, y: 0, z: 0 };
+    window.moveToStation = id => {
+      const s = stations.find(s => s.id === id);
+      Object.assign(pos, { x: s.exitX, z: s.exitZ });
+    };
+    window.moveToStation('seoul-stn');
     window.__god = { s: { gift: true } }; // Already received the one-time phone credit.
     const state = { won: 20000 };
     const record = window.record = { state, ridden: [], plans: [], debits: [] };
@@ -43,41 +53,59 @@ try {
       state.won += amount;
       return true;
     } };
-    const network = { stations, rideTo: s => record.ridden.push(s.id), openPlanner: arg => record.plans.push(arg) };
-    const G = window.__game = { st: { pos: { x, y: 0, z }, mode: 'walk' }, manifest: { origin },
+    // No scene is rendered. The real timetable still requires each original station object.
+    const { departures } = createMetroWalk({ stations, services, ground: () => 0, T: { Vector3: class {} },
+      interact: () => ({ metroQuote: () => ({ closed: window.serviceClosed }) }) });
+    const network = { ...city, departures, rideTo: s => record.ridden.push(s.id), openPlanner: arg => record.plans.push(arg) };
+    const G = window.__game = { st: { pos, mode: 'walk' }, manifest: { origin }, map: {}, traffic: {},
       clockH: () => new Date().getUTCHours() + 9, ensureSubway: async () => network,
       ensureQuests: async () => q, quests: q, renderer: { domElement: document.createElement('canvas') } };
     window.phone = await createPhone({ G, toast: msg => { record.toast = msg; } });
     await Promise.all([import('/lib/kpass.js'), import('/lib/kr-life-economy.js')]);
     window.phone.go('sub');
     const end = stations.find(s => s.id === 'ov-113');
-    return `#ph-sm circle[cx="${Math.round(end.x)}"][cy="${Math.round(end.z)}"]`;
+    return { marker: `#ph-sm circle[cx="${Math.round(end.x)}"][cy="${Math.round(end.z)}"]`,
+      exit: [end.exitX, end.exitZ], count: stations.length };
   });
+  assert.ok(count >= 661, 'the live capital network includes the stations beyond Seoul');
   const choose = async () => {
     await page.locator('#ph-q').fill('회현');
     await page.locator('#ph-l .row').filter({ hasText: '회현' }).tap();
   };
   const snapshot = () => page.evaluate(() => ({ ...window.record, kp: JSON.parse(localStorage.getItem('seoulworld-rpg.kpass.v1')) }));
-  const ride = page.getByRole('button', { name: t.smRide, exact: true });
+  const navigate = page.getByRole('button', { name: t.navTo, exact: true });
   const plan = page.getByRole('button', { name: '대중교통 길찾기', exact: true });
-  const reopen = async () => {
+  const openApp = async id => {
     await page.waitForFunction(() => !document.querySelector('#ph.stowing, #ph.pending'));
-    await page.evaluate(() => window.phone.go('sub'));
-    if (!await ride.isVisible()) await choose();
+    await page.evaluate(id => window.phone.go(id), id);
+  };
+  const reopen = async () => {
+    await openApp('sub');
+    if (!await navigate.isVisible()) await choose();
   };
   // The English timetable is translated after each refresh. The browser
   // must not also anchor the translated rows after we restore scrollTop.
   await page.evaluate(async () => { await import('/i18n/i18n.js'); await window.__i18n.enable(); });
   const board = page.locator('#ph .ph-c');
+  const departures = board.locator('.card').first();
   const english = page.getByRole('button', { name: 'Transit directions', exact: true }).first();
   await english.waitFor();
-  await board.evaluate(c => { c.scrollTop = 300; });
-  const y = await board.evaluate(c => c.scrollTop);
+  await board.getByText('Board now', { exact: true }).first().waitFor();
+  // Resolve and read the visible element in one browser task. A handle to
+  // the previous second's detached scroll area always reports zero.
+  const scroll = top => page.evaluate(value => {
+    const area = document.querySelector('#ph .ph-c');
+    if (value !== undefined) area.scrollTop = value;
+    return area.scrollTop;
+  }, top);
+  const y = await scroll(300);
   assert.ok(y > 0);
   await page.clock.runFor(2200);
-  assert.equal(await board.evaluate(c => c.scrollTop), y, 'English departures scrolled on refresh');
+  assert.equal(await scroll(), y, 'English departures scrolled on refresh');
   await page.evaluate(() => window.__i18n.disable());
-  await board.evaluate(c => { c.scrollTop = 0; });
+  await scroll(0);
+  await board.getByText(t.subLive, { exact: true }).waitFor();
+  assert.ok((await departures.textContent()).includes(t.inStn.split('{f}')[0]), 'payment happens at the gate');
   await choose();
   await plan.tap();
   // The phone rebuilds its departure board every second. Keep the same
@@ -106,36 +134,119 @@ try {
   assert.deepEqual(preview.debits, []);
   assert.deepEqual(preview.ridden, []);
 
-  // Station list, immediate free transfer, a new paid ride on the map, then insufficient funds.
-  for (const [mode, hour, rides, charges] of [['sub', 12, 1, 1], ['smap', 12, 2, 1], ['smap', 13, 3, 2], ['empty', 14, 3, 2]]) {
-    await at(hour);
-    await page.waitForFunction(() => !document.querySelector('#ph.stowing, #ph.pending'));
-    await page.evaluate(mode => {
-      if (mode === 'empty') window.record.state.won = 0;
-      window.phone.go(mode === 'smap' ? 'smap' : 'sub');
-    }, mode);
-    if (mode === 'smap') {
-      // The map is redrawn when the phone's lazy data arrives.
-      await page.locator(marker).tap();
-    } else if (!await ride.isVisible()) await choose();
-    await ride.tap();
-    const result = await snapshot();
-    assert.deepEqual(result.ridden, Array(rides).fill('ov-113'));
-    assert.deepEqual(result.debits, Array(charges).fill(-1550));
-    assert.equal(result.state.won, mode === 'empty' ? 0 : 20000 - 1550 * charges);
-    assert.deepEqual(result.kp.trips.map(([paid]) => paid), result.debits.map(d => -d));
-    assert.equal(result.kp.won, 1550 * charges);
-  }
+  // Walking directions go to the entrance. Route planning starts with the selected destination.
+  await openApp('smap');
+  await page.locator(marker).tap();
+  await navigate.tap();
+  assert.deepEqual(await page.evaluate(() => {
+    const { x, z } = window.__game.map.phoneGoal;
+    return [x, z];
+  }), exit);
+  await plan.tap();
+  const mapPreview = await snapshot();
+  assert.deepEqual(mapPreview.plans.at(-1), { to: 'ov-113' });
+  assert.equal(mapPreview.state.won, 20000);
+
+  // A player with an empty wallet can still plan from Yeoncheon, outside the old network.
+  await page.evaluate(() => { window.moveToStation('osm-368636150'); window.record.state.won = 0; });
+  await openApp('sub');
+  await departures.getByText(/전곡/).first().waitFor();
+  assert.match(await departures.textContent(), /연천역/);
+  await page.evaluate(() => { window.serviceClosed = true; });
+  await page.clock.runFor(1100);
+  await departures.getByText(t.busOff, { exact: true }).waitFor();
+  assert.doesNotMatch(await departures.textContent(), /전곡/);
+  await plan.tap();
+  assert.deepEqual((await snapshot()).plans.at(-1), { from: 'osm-368636150' });
+  await page.evaluate(() => { window.serviceClosed = false; window.moveToStation('seoul-stn'); });
   // A different origin must retire the focused action, even with the same destination.
   await reopen();
   await plan.focus();
   const previous = await plan.evaluateHandle(button => button);
-  await page.evaluate(() => window.moveToCityHall());
+  await page.evaluate(() => window.moveToStation('city-hall'));
   await page.clock.runFor(1100);
   assert.ok(await previous.evaluate(button => !button.isConnected), 'old directions button survived an origin change');
   await previous.dispose();
   await plan.tap();
   assert.deepEqual((await snapshot()).plans.at(-1), { from: 'city-hall', to: 'ov-113' });
+
+  // An active platform clock must not overwrite road arrivals or a regional board.
+  await openApp('bus');
+  const bus = board.locator('.card').filter({ hasText: t.busModel }).first();
+  await bus.locator('.bus-time').first().waitFor();
+  await bus.getByRole('button', { name: /노선/ }).tap();
+  await page.clock.runFor(1100);
+  await bus.getByRole('button', { name: t.busHide }).waitFor();
+  await page.evaluate(async () => {
+    const { loadRegional } = await import('/journey/transit-panel.js');
+    const { lat, lon } = (await loadRegional()).stations.find(s => s.id === 'kr-s2601-119');
+    const { origin } = window.__game.manifest;
+    Object.assign(window.__game.st.pos, { x: (lon - origin.lon) * origin.kx, z: (origin.lat - lat) * origin.kz });
+  });
+  await openApp('sub');
+  await departures.getByText('서면', { exact: true }).waitFor();
+  await page.locator('#ph-q').fill('해운대');
+  await page.locator('#ph-l').getByText('해운대역', { exact: true }).tap();
+  const result = await snapshot();
+  assert.deepEqual(result.plans.at(-1), { from: 'kr-s2601-119', to: 'kr-s2602-203' });
+  assert.equal(result.kp, null);
+  assert.deepEqual(result.debits, []);
+  assert.deepEqual(result.ridden, []);
+  assert.equal(result.state.won, 0);
+  // Use the real directions module for both the raw and expanded capital
+  // network. A route may set navigation only, never move or charge the rider.
+  const panel = await page.evaluate(async () => {
+    const { createPanel } = await import('/journey/transit-panel.js');
+    const game = window.__game, city = await game.ensureSubway();
+    const raw = await (await fetch('/data/subway-stations.json')).json();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const nav = [], moves = [];
+    let closed = 0;
+    game.phone = async () => ({ setNav: place => nav.push(place) });
+    game.safeTeleport = (...args) => { moves.push(args); };
+    game.npc = { advClock: time => moves.push(time) };
+    const pos = { ...game.st.pos };
+    const collect = async (data, paths) => {
+      const view = await createPanel(host, data, () => {}, () => { closed++; view.hide(); });
+      const records = [];
+      for (const [target, current, action] of paths) {
+        view.show(target, game.manifest.origin, city.stations, current);
+        const fields = host.querySelectorAll('.tp-stops select');
+        const buttons = [...host.querySelectorAll('.tp-actions button')];
+        records.push({ from: fields[1].value, to: fields[3].value, count: fields[1].length,
+          info: host.querySelector('.tp-info').textContent, buttons: buttons.map(b => b.textContent) });
+        await buttons[action].onclick();
+      }
+      view.remove();
+      return records;
+    };
+    const [regional, preview, incheon] = await collect(raw, [
+      [{ to: 'kr-s2602-203' }, { id: 'busan68' }, 0],
+      [{ from: 'kr-i26k6-8001', to: 'kr-i26k6-8005' }, null, 1],
+      [{ from: 'kr-s2801-3107', to: 'kr-s2801-3124' }, null, 1],
+    ]);
+    await window.__i18n.enable();
+    const [capital] = await collect(city, [[{ from: 'seoul-stn', to: 'ov-113' }, null, 1]]);
+    return { regional, preview, incheon, capital, closed, nav, moves, pos, after: game.st.pos };
+  });
+  assert.equal(panel.regional.from, 'kr-s2601-119');
+  assert.equal(panel.regional.to, 'kr-s2602-203');
+  assert.deepEqual(panel.regional.buttons, ['출발역 길안내', '도착역 길안내']);
+  assert.match(panel.regional.info, /탑승과 결제/);
+  assert.deepEqual(panel.nav[0], { name: '서면', x: 183648.4, z: 267346.6 });
+  assert.match(panel.preview.info, /탑승할 수 없는/);
+  assert.equal(panel.incheon.count, 88);
+  assert.equal(panel.incheon.to, 'osm-5809225533');
+  assert.equal(panel.nav[2].name, '인천시청');
+  assert.equal(panel.capital.count, count);
+  assert.deepEqual(panel.capital.buttons, ['Guide to origin', 'Guide to destination']);
+  assert.deepEqual([panel.nav[3].x, panel.nav[3].z], exit);
+  assert.equal(panel.closed, 4);
+  assert.deepEqual(panel.pos, panel.after);
+  assert.deepEqual(panel.moves, []);
+  assert.deepEqual((await snapshot()).debits, []);
+  assert.deepEqual((await snapshot()).ridden, []);
   assert.deepEqual(errors, []);
-  console.log('[PASS] phone route preview, station list, map, transfer, K-pass and insufficient funds');
+  console.log('[PASS] capital platforms, bus arrivals, regional directions, map, focus and no phone fare');
 } finally { await browser.close(); }

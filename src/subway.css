@@ -9,6 +9,29 @@ body:not(.mb-touch):has(#seoul-metro-prompt[style*="block"]) #journey-radio { bo
   body:not(.mb-touch):has(#speed[style*="block"]):has(#toast[style*="opacity: 1"]) #seoul-metro-prompt { visibility: hidden; }
 }
 
+#metro-walk:not([hidden]) {
+  position:fixed; left:50%; bottom:max(32px,env(safe-area-inset-bottom)); transform:translateX(-50%);
+  z-index:34; display:flex; align-items:center; gap:8px; width:max-content; max-width:calc(100vw - 24px);box-sizing:border-box;
+  padding:6px 8px 6px 16px; border:1px solid #b2def64d; border-radius:14px;
+  font:600 14px/1.4 system-ui,sans-serif; color:#f5fbff; background:#0b1d30ed; box-shadow:0 4px 16px #0003;
+}
+#metro-walk span { white-space:pre-wrap; overflow-wrap:anywhere; }
+#metro-walk button { flex:none; min-height:42px; padding:0 12px; border:0; color:white; background:#324963; border-radius:9px; font:inherit; }
+#metro-walk button:last-child { background:#1b715d }
+#metro-walk button:disabled { opacity:.56 }
+.metro-inside :is(#hud,#keys,#ui-coach,#explore-use,#seoul-metro-prompt,#npc-prompt,#cj-prompt,.ci-prompt,#mini,#mb-btn-car,#mb-btn-fly,#mb-btn-subway,#mb-btn-jump) {display:none!important}
+body.mb-touch #metro-walk:not([hidden]) { bottom:auto;top:max(76px,calc(env(safe-area-inset-top) + 52px));font-size:12px; }
+body.mb-port #metro-walk:not([hidden]) { top:max(112px,calc(env(safe-area-inset-top) + 98px)); }
+body.metro-inside.ui-modal #metro-walk {display:none!important}
+@media (max-width:600px) {
+  #metro-walk:not([hidden]) {flex-wrap:wrap;justify-content:center;padding:6px 10px;gap:5px}
+  #metro-walk span {text-align:center;flex-basis:100%}
+}
+
+.sm-card [hidden] { display:none!important; }
+.sm-body:has(.sm-svg-wrap[hidden]) { grid-template-columns:1fr; }
+.sm-body:has(.sm-svg-wrap[hidden]) .sm-list { width:100%; flex:1; }
+
 #seoul-metro-modal { z-index: 45; }
 #seoul-metro-modal .sm-acts { flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
 #seoul-metro-modal .sm-row { flex-wrap: wrap; }

@@ -1,11 +1,22 @@
 // Exercise the same service patterns as the in-game planner, including late services.
+import { capitalPlan } from '../public/journey/capital-transit.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createTransitRouter } from '../public/journey/transit-router.js';
+import { capitalMatch, createTransitRouter } from '../public/journey/transit-router.js';
 import { readSubway } from '../public/journey/seoul-transit-core.js';
 const data = file => JSON.parse(readFileSync(new URL('../public/data/' + file + '.json', import.meta.url)));
-const s = data('subway-stations'), raw = data('seoul-subway-real'), t = readSubway(raw);
-const r = createTransitRouter(s, null, t), base = createTransitRouter(s);
+const city = data('subway-stations'), s = capitalPlan(city), raw = data('seoul-subway-real'), t = readSubway(raw);
+const r = createTransitRouter(city, null, t), base = createTransitRouter(s);
+assert.equal(r.stations.size, 661);
+{
+  const stop = { lat: 37.4, lon: 126.6, lines: ['인천1', '인천2'] };
+  const otherLine = { ...stop, lines: ['인천1'] };
+  const far = { ...stop, lat: 37.403 };
+  const close = { ...stop, lat: 37.4001 };
+  assert.equal(capitalMatch([otherLine, far, close], stop), close);
+  assert.equal(capitalMatch([close, otherLine, { ...stop }], stop), null);
+  assert.equal(capitalMatch([otherLine, far], stop), null);
+}
 const id = name => s.stations.find(x => x.name === name).id;
 const names = p => p.ids.map(x => r.stations.get(x).name);
 const plan = (from, to, extras = {}, router = r) => router.route(id(from), id(to), { minute: 480, ...extras });
@@ -57,6 +68,21 @@ for (const router of [r, base]) {
   assert.equal(fork.transfers, 1);
   assert.equal(fork.legs[0].ids.at(-1), id('강동'));
 }
+// Junction-local rules cannot tell a passenger arriving from Yeoncheon that
+// the southbound train started on a shared stretch of Line 1 at Kwangwoon.
+for (const router of [r, base]) {
+  for (const [a,b,changes] of [
+    ['연천','신창',1], ['연천','인천',0], ['광명','석수',1], ['운정중앙','동탄',2],
+    ['철산','광명사거리',0], ['검단호수공원','김포공항',1],
+  ]) {
+    for (const [start,end] of [[a,b],[b,a]]) {
+      const p = plan(start,end,{ mode:'fewest' },router);
+      assert.equal(p?.transfers, changes, start + ' → ' + end);
+      assert.equal(p.ids[0], id(start));
+      assert.equal(p.ids.at(-1), id(end));
+    }
+  }
+}
 const fixture = {
   stations: ['a','b','c','d','e'].map((id,i) => ({ id, name:id, lat:37, lon:127+i*.01, lines:['x'] })),
   lines:{ x:{ name:'x' }, y:{ name:'y' } }, links:{ x:[['a','b'],['b','c']], y:[['b','d']] },
@@ -74,6 +100,8 @@ assert.equal(local.route('a','b',{ minute:611 }), null, 'no fallback after the l
 // can still lose service when a direction, day or branch is indexed incorrectly.
 const regional = data('regional-transit');
 const network = createTransitRouter(s, regional, t);
+assert.equal(network.stations.size, 661 + regional.stations.length - 88, 'one record per Incheon stop');
+assert.equal(network.resolve('kr-s2801-3107'), id('검단호수공원'));
 let checks = 0;
 for (const source of [s, regional]) for (const [line, pairs] of Object.entries(source.links)) {
   for (const [a, b] of pairs) {

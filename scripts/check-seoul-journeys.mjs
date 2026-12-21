@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createTransitRouter } from '../public/journey/transit-router.js';
 import { readSubway } from '../public/journey/seoul-transit-core.js';
+import { capitalPlan } from '../public/journey/capital-transit.js';
 
 const read = name => JSON.parse(readFileSync(new URL('../public/data/' + name + '.json', import.meta.url), 'utf8'));
-const seoul = read('subway-stations'), raw = read('seoul-subway-real');
-const regional = read('regional-transit');
-const router = createTransitRouter(seoul, regional, readSubway(raw));
+const seoul = capitalPlan(read('subway-stations')), raw = read('seoul-subway-real');
+const router = createTransitRouter(seoul, null, readSubway(raw));
 const origins = ['서울역', '강남', '을지로3가', '잠실', '사당', '동대문역사문화공원', '강동', '고속터미널', '응암', '성수', '김포공항'];
 const starts = [330, 480, 720, 1081, 1379, 1430, 1445]; // 05:30 through 00:05 the next morning
 const ticks = 12; // five seconds per tick
@@ -52,15 +52,9 @@ function scan(trips, previous, walk) {
 // itinerary against directed links and the individual trains in the source.
 const key = (line, a, b) => [line, a, b].join('/');
 const links = new Set(), scheduled = new Set();
-for (const data of [seoul, regional]) {
-  for (const [line, pairs] of Object.entries(data.links)) for (const [a, b] of pairs) {
-    links.add(key(line, a, b));
-    if (!data.oneWay?.[line]?.some(([x, y]) => x === a && y === b)) links.add(key(line, b, a));
-  }
-  for (const [a, b] of data.walks || []) {
-    links.add(key(null, a, b));
-    links.add(key(null, b, a));
-  }
+for (const [line, pairs] of Object.entries(seoul.links)) for (const [a, b] of pairs) {
+  links.add(key(line, a, b));
+  if (!seoul.oneWay?.[line]?.some(([x, y]) => x === a && y === b)) links.add(key(line, b, a));
 }
 for (const [line, , stops] of raw.runs) {
   for (let i = 1; i < stops.length; i++) scheduled.add(key(line, stops[i - 1], stops[i]));
@@ -156,4 +150,5 @@ for (const day of [1, 2, 3]) {
   }
   console.log('Checked service day', day, 'cumulative journeys', journeys);
 }
+assert.ok(journeys >= 49393, 'Fewer journeys than the original Seoul timetable check');
 console.log('[PASS] Seoul timetable bounds', { trains, journeys, late, byTransfers: counts, segments, timed });

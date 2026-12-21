@@ -565,7 +565,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
     return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
   }
   return {
-    render(draw, cinematic = city?.env.quality === 'cinematic') {
+    render(draw, cinematic = city?.env.quality === 'cinematic', indoor = false) {
       const { width, height } = renderer.domElement;
       if (cinematic) {
         hdrSamples ??= supportedSamples();
@@ -574,9 +574,9 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
       const resized = scene.width !== width || scene.height !== height || cinematic !== !!glow;
       setCinematic(cinematic);
       scene.setSize(width, height);
-      sparse.value = lighting?.update() === true;
-      if (cinematic && city?.coverAt && !meadow) meadow=createMeadow(T,camera,city);
-      meadow?.update(cinematic && !city.env.cutaway);
+      sparse.value = !indoor && lighting?.update() === true;
+      if (!indoor && cinematic && city?.coverAt && !meadow) meadow=createMeadow(T,camera,city);
+      meadow?.update(!indoor && cinematic && !city.env.cutaway);
       const reset = renderer.info.autoReset;
       try {
         if (resized) {
@@ -618,7 +618,8 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
         tracePass.value = hdr ? 2 : bounce ? 1 : 0;
         let output = null;
         if (temporal) {
-          output = temporal.draw(draw,width,height,city?.env.tod);
+          // Crossing the stairwell changes scenes even with a stationary camera.
+          output = temporal.draw(draw,width,height,indoor ? 'metro' : city?.env.tod);
           phase = (phase + .618033989) % 1;
         } else draw();
         ao.uniforms.samplePhase.value = temporal ? phase : 0;
@@ -626,7 +627,8 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
         clip.set(camera.near, camera.far);
         const m = camera.projectionMatrix.elements;
         projection.set(m[0], m[5]);
-        if (hdr) projectSun();
+        if (indoor) sunScreen.z = 0;
+        else if (hdr) projectSun();
         renderer.info.autoReset = false;
         glow?.draw(renderer, quad, ortho, scene);
         renderer.setRenderTarget(half);

@@ -50,7 +50,7 @@ export function createMetroEntrances({ THREE }, scene, heightAt) {
   // [BLDG-B] + the underground mall exits of mall-exits.json (scripts/bake-mall-exits.mjs, ESTIMATED; station -1, no number plate),
   //   the same canopy and stair mouth, so the citizens come up and go down there too; without the file, the station exits only
   Promise.all([fetch(base + 'regional-metro.json').then(r => r.json()), fetch(new URL('data/subway-meta.json', document.baseURI)).then(r => r.json()), fetch(base + 'mall-exits.json').then(r => (r.ok ? r.json() : null), () => null)])
-    .then(([d, m, ml]) => { if (dead) return; D = ml?.e?.length ? { ...d, e: [...d.e, ...ml.e] } : d; G = m.geo; if (lp) api.update(lp[0], lp[1]); }, e => console.warn('[metro-entrances] off', e.message));
+    .then(([d, m, ml]) => { if (dead) return; D = ml?.e?.length ? { ...d, e: [...d.e, ...ml.e] } : d; G = m.geo; scene.userData.metroData = d; if (lp) api.update(lp[0], lp[1]); }, e => console.warn('[metro-entrances] off', e.message));
   // boxes [w, h, d, x, y, z, hex, rx, ry, rz] merged into one vertex-coloured geometry (subway.js mBoxes without the addons import)
   const boxes = specs => {
     const P = [], N = [], C = [], c = new THREE.Color();
@@ -107,7 +107,7 @@ export function createMetroEntrances({ THREE }, scene, heightAt) {
     },
     get count() { return can?.count | 0; },
     get signs() { return sg || null; },
-    dispose() { dead = 1; if (sg) { scene.remove(sg); sg.geometry.dispose(); sg.material.map.dispose(); sg.material.dispose(); } for (const m of [can, gl]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } scene.userData.mx = []; scene.userData.mxV = (scene.userData.mxV | 0) + 1; },
+    dispose() { dead = 1; if (sg) { scene.remove(sg); sg.geometry.dispose(); sg.material.map.dispose(); sg.material.dispose(); } for (const m of [can, gl]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } delete scene.userData.metroData; scene.userData.mx = []; scene.userData.mxV = (scene.userData.mxV | 0) + 1; },
   };
   // sign-extras calls update only when the props are rebuilt (chunk commits or 140 m of movement); a player standing still after the
   // last rebuild got no canopies (headless probe at Seomyeon). Also look at the player once a second (cheap: returns unless the 300 m cell changed)

@@ -221,12 +221,15 @@ export function createOnline(g) {
       const e = peers.get(o.id) || makePeer(o);
       let cx = 0, cz = 0, yb = 0, mode = 'w', car = '';
       let vt = ''; for (const t of o.look || []) { let m; if ((m = LOOK_C.exec(t))) { cx = +m[1] - 100; cz = +m[2] - 100; yb = +m[3]; } else if ((m = LOOK_M.exec(t))) { mode = m[1]; car = m[2]; } else if (LOOK_V.test(t)) vt = t; }
+      // Walking pose suffixes identify a shared station or carriage.
+      const room = mode === 'w' ? car : '';
+      if (room !== e.room) { e.room = room; e.has = false; e.vx = e.vy = e.vz = 0; }
       if (vt !== e.avTok) { e.avTok = vt; e.avDelay = e.avRetryAt = 0; }
       requestAv(e, now);
       const nm = String(o.name || '서울여행자').slice(0, 14);
       if (nm !== e.name) e.name = nm;
       if (mode === 'p' && e.mode !== 'p' && e.has && st.mode === 'drive' && Math.hypot(e.x - st.pos.x, e.z - st.pos.z) < 20) toast?.(`🧑‍🤝‍🧑 ${nm}님이 같이 탔어요`);
-      if (mode !== e.mode || (car && car !== e.carId)) setMode(e, mode, car);
+      if (mode !== e.mode || (mode !== 'w' && car && car !== e.carId)) setMode(e, mode, mode === 'w' ? '' : car);
       setLabel(e);
       const ck = cx + ',' + cz + ',' + yb, cellMoved = e.has && ck !== e.cellKey; e.cellKey = ck;
       if (cellMoved) continue;   // 칸 번호(look)가 먼저 오고 새 자리(pose)는 다음 틱에 온다: 이번 것은 옛 자리라 건너뜀
@@ -250,13 +253,13 @@ export function createOnline(g) {
   // ───────── 보내기: 10Hz, 바뀔 때만. 큰 좌표는 칸 번호(look) + 칸 안 좌표(pose) ─────────
   let cx = 0, cz = 0, yb = 0, lookSent = '', lookAt = -1e9, poseT = 0, lastPose = '', prevX = NaN, prevZ = NaN, mySpeed = 0;
   function myLook() {
-    const p = st.pos;
+    const p = st.metro?.net || st.pos;
     if (Math.abs(p.x - cx * CELL) > KEEP) cx = Math.round(p.x / CELL);
     if (Math.abs(p.z - cz * CELL) > KEEP) cz = Math.round(p.z / CELL);
     const ry = p.y - yb * YB; if (ry > 950 || ry < -150) yb = clamp(Math.floor((p.y + 100) / YB), 0, 40);
     const m = ride ? 'p' : st.mode === 'drive' ? (isAircraft?.() ? 'a' : 'd') : st.mode === 'fly' ? 'f' : 'w';
     const av = globalThis.__game?.avatar, vt = av?.status === 'ready' && (av.onlineToken?.() || av.tok?.()) || '';   // 세 번째 토큰: 내 꾸민 외형
-    return ['c' + (cx + 100) + 'x' + (cz + 100) + 'y' + yb, 'm' + m + (m === 'd' || m === 'a' ? String(st.car?.id || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) : ''), ...(vt ? [vt] : [])];
+    return ['c' + (cx + 100) + 'x' + (cz + 100) + 'y' + yb, 'm' + m + (m === 'd' || m === 'a' ? String(st.car?.id || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) : st.metro?.net.room || ''), ...(vt ? [vt] : [])];
   }
   function publish(dt, force) {
     if (state !== 'online') return;
@@ -265,10 +268,10 @@ export function createOnline(g) {
       if (now - lookAt < 520) return;   // 서버는 look을 0.5초에 한 번만 받는다: 칸이 바뀐 자리는 look이 간 뒤에 보낸다
       if (send({ t: 'look', look })) { lookSent = lk; lookAt = now; }
     }
-    const p = st.pos;
+    const p = st.metro?.net || st.pos;
     if (dt > 0 && Number.isFinite(prevX)) mySpeed += (Math.hypot(p.x - prevX, p.z - prevZ) / dt - mySpeed) * .5;
     prevX = p.x; prevZ = p.z;
-    const msg = { t: 'pose', x: r2(p.x - cx * CELL), y: r2(clamp(p.y - yb * YB, -199, 999)), z: r2(p.z - cz * CELL), yaw: r2(Math.atan2(Math.sin(st.yaw), Math.cos(st.yaw))), speed: Math.round(clamp(mySpeed, 0, 99) * 10) / 10 };
+    const msg = { t: 'pose', x: r2(p.x - cx * CELL), y: r2(clamp(p.y - yb * YB, -199, 999)), z: r2(p.z - cz * CELL), yaw: r2(Math.atan2(Math.sin(p.yaw ?? st.yaw), Math.cos(p.yaw ?? st.yaw))), speed: Math.round(clamp(mySpeed, 0, 99) * 10) / 10 };
     const s = JSON.stringify(msg);
     if (force || s !== lastPose) { if (send(msg)) lastPose = s; }
   }
@@ -386,24 +389,43 @@ export function createOnline(g) {
   const camP = new THREE.Vector3();
   function update(dt) {
     if (state === 'online' && (poseT += dt) >= .1) { publish(poseT); poseT = 0; }
-    if (myBub) { myBub.position.set(st.pos.x, st.pos.y + (st.mode === 'drive' ? 2.9 : 2.5), st.pos.z); if ((myBubT -= dt) <= 0) { dropSprite(myBub); myBub = null; } }
+    const here=st.metro?.net || st.pos;
+    if (myBub) { myBub.position.set(here.x, here.y + (st.mode === 'drive' ? 2.9 : 2.5), here.z); if ((myBubT -= dt) <= 0) { dropSprite(myBub); myBub = null; } }
     if (race) raceTick();
     if (!peers.size) return;
     const now = performance.now(), k = 1 - Math.exp(-dt * 12), ky = 1 - Math.exp(-dt * 8), kr = 1 - Math.exp(-dt * 10);
     camera?.getWorldPosition?.(camP);
+    let passengers=0;
     for (const e of peers.values()) {
-      if (!e.has) { e.root.visible = false; continue; }
+      const adjacent=st.metro?.adjacent;
+      const across=adjacent && e.room===adjacent.room;
+      if (!e.has || (!across && (e.room || '') !== (st.metro?.net.room || ''))) { e.root.visible = false; continue; }
       const age = (now - e.pAt) / 1000, lead = age < .22 ? age : Math.max(0, .22 - (age - .22) * .9);   // 소식이 끊기면 내다본 만큼 되돌아온다(멈춤)
       const gx = e.tx + e.vx * lead, gz = e.tz + e.vz * lead, gy = e.ty + e.vy * lead;
       if (Math.abs(gx - e.x) + Math.abs(gz - e.z) > 80) { e.x = gx; e.z = gz; e.y = gy; }
       const ox = e.x, oz = e.z;
       e.x += (gx - e.x) * k; e.z += (gz - e.z) * k; e.y += (gy - e.y) * ky;
       let dy = e.tyaw - e.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); e.yaw += dy * kr;
-      e.dist = Math.hypot(e.x - st.pos.x, e.z - st.pos.z);
-      const far = Math.hypot(e.x - camP.x, e.z - camP.z) > 700;
+      let x=e.x,y=e.y,z=e.z,rotation=0;
+      if (across) {
+        // The shared parent is the train for riders, the station for walkers.
+        const p=adjacent.pose;
+        rotation=adjacent.inside ? -p.yaw : p.yaw;
+        const c=Math.cos(rotation),s=Math.sin(rotation);
+        if (adjacent.inside) { x-=p.x; y-=p.y; z-=p.z; }
+        [x,z]=[c*x+s*z,c*z-s*x];
+        if (!adjacent.inside) { x+=p.x; y+=p.y; z+=p.z; }
+      }
+      e.root.rotation.y=rotation;
+      e.dist = Math.hypot(x - here.x, z - here.z);
+      const far = across ? e.dist>46 || Math.abs(y-here.y)>4 : !st.metro && Math.hypot(e.x - camP.x, e.z - camP.z) > 700;
       e.root.visible = !far;
       if (far) continue;
-      e.root.position.set(e.x, e.y, e.z);
+      // A pair walking straight through the same door would otherwise put
+      // the other passenger inside the local first-person camera.
+      const sharedDoor=!across && st.metro?.ride && Math.abs(e.x-here.x)<.75 && Math.abs(e.z-here.z)<.65;
+      const offset=sharedDoor ? (here.x<=-9 ? 1 : -1)*(1.75+.85*passengers++) : 0;
+      e.root.position.set(x+offset, y, z);
       const sp = dt > 0 ? Math.hypot(e.x - ox, e.z - oz) / dt : 0;
       if (e.mode === 'w') {
         e.person.rotation.set(0, e.yaw, 0);
@@ -455,6 +477,7 @@ export function createOnline(g) {
   // ───────── 같이 타기: 친구 차 옆자리. 걷기 모드의 st.seat 고리로 내 자리를 그 차에 붙인다(움직이면 내림) ─────────
   let ride = null;
   async function rideWith(e) {
+    if (st.metro) return;
     if (!e || e.mode !== 'd') return;
     if (st.mode !== 'walk') setGameMode?.('walk');
     if (Math.hypot(e.x - st.pos.x, e.z - st.pos.z) > 40) await teleport?.(e.x + 2, e.z + 2);

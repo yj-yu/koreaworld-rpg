@@ -80,10 +80,10 @@ export function createNearAvatars({ scene, low, THREE, slots, camera }) {
     }
   }
 
-  function step(dt, all, px, pz, selected, lowNow = low, speaker) {
+  function step(dt, all, px, pz, selected, lowNow = low, speaker, streetLimit = false) {
     if (off) return;
     t += dt;
-    const indoor = !!all[0]?.guestScene, full = lowNow ? 1 : 6, range = lowNow ? 10 : 20;
+    const indoor = !streetLimit && !!all[0]?.guestScene, full = lowNow ? 1 : 6, range = lowNow ? 10 : 20;
     const limit = indoor ? scores.length : camera ? (lowNow ? 5 : 16) : full;
     if (camera) view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     faceCap = full + 2;

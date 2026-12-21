@@ -1,3 +1,4 @@
+import * as entrances from '../public/metro/metro-entrance.js';
 // 전국 한국 도시철도 운행 시간/배차/지역 노선색, STPT v1/v2 가드, 전국 버스정류장 중복/해제/NaN 가드 검증
 // Run: node tests/kr-transit-stops-realism.mjs
 import assert from 'node:assert/strict';
@@ -35,7 +36,7 @@ import { createKoreaStops } from '../public/props-ext/korea-stops.js';
   const matchKorean = (s, q) => !q || s.includes(q);
 
   const api = makeMod({
-    THREE, mergeGeometries, SEOUL_ORIGIN, pip, quadsOf, fmt, segProj, getSh: () => sh, colGeo,
+    entrances, THREE, mergeGeometries, SEOUL_ORIGIN, pip, quadsOf, fmt, segProj, getSh: () => sh, colGeo,
     mkCv: (w, h) => { const cv = { width: w, height: h }; return [cv, mockCtx()]; },
     mkEl: () => mockEl(), n3, matchKorean,
     J: { 'data/subway-meta.json': async () => ({ ok: true, json: async () => subMeta }) },

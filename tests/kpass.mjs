@@ -50,7 +50,7 @@ assert.equal(KPASS.cap.metro.gen, 62000);
 // city-interact가 지하철 개찰, 버스 승차 뒤 kpRide를 부르고 문구가 있음
 const ci = fs.readFileSync(new URL('../public/interact/city-interact.js', import.meta.url), 'utf8');
 assert.match(ci, /import \{ kpassAdd, kpassRefund, kpassCat \} from '\.\.\/lib\/kpass\.js'/);
-assert.match(ci, /then\(ok => \{ if \(ok\) \{ kpRide\(sf\);/);
+assert.match(ci, /if \(!await pay\(sf,[^\n]+return null;\s+kpRide\(sf\);/);
 assert.match(ci, /if \(ok && tr\.toggleBusRide\(\)\) \{ kpRide\(f\);/);
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url), 'utf8'));
 const tx = JSON.stringify(J); assert.ok(tx.includes('K-패스 환급'));
@@ -65,13 +65,11 @@ console.log('kpass ok');
   for (const k of ['kpT', 'kpN', 'kpW', 'kpR', 'kpNo', 'kpNote']) assert.ok(PJ[k], k);
   console.log('kpass phone ok');
 }
-// 폰 지하철 앱 결제도 K-패스 기록(kpRec), 두 경로 모두
+// 휴대폰은 운행 정보만 조회한다. 결제와 K-패스는 실제 개찰구에서 처리한다.
 {
   const ph = fs.readFileSync(new URL('../public/phone/phone.js', import.meta.url), 'utf8');
-  // 폰 개편(70a9986e) 뒤 탑승 결제 경로는 하나다. 경로가 몇이든 지하철 결제마다 바로 kpRec가 따라야 한다.
-  const pays = (ph.match(/pay\(res\.fare, T\.subway\)/g) || []).length;
-  assert.ok(pays >= 1 && (ph.match(/pay\(res\.fare, T\.subway\)\) \{ kpRec\(res\.fare\);/g) || []).length === pays, `every subway payment records the K-pass (${pays})`);
-  assert.ok((ph.match(/rideSub\(S, s\.s\)/g) || []).length >= 1, '목록에서 고른 역도 rideSub 로 탄다');
+  assert.doesNotMatch(ph, /pay\(res\.fare, T\.subway\)|kpRec\(res\.fare\)|rideSub\(|\.rideTo\(/);
+  assert.ok(ph.includes('S.departures(n.s,l)'));
   assert.match(ph, /const s0 = ldJ\('seoulworld-rpg\.kpass\.v1', null\)[^\n]+\n\s+const \{ s, done \} = KP\.kpassAdd\(s0, w,/);
   console.log('kpass phone subway ok');
 }

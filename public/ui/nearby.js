@@ -17,6 +17,7 @@ const symbols = { subway: 'train', taxi: 'taxi', shop: 'shop', home: 'life', bus
 
 export function nearbyActions(game, doc = document) {
   const p = game.st.pos, out = [];
+  if (game.st.metro) return out;
   const city = doc.querySelector('.ci-prompt'), npc = doc.getElementById('npc-prompt');
   const car = doc.getElementById('cj-prompt'), metro = doc.getElementById('seoul-metro-prompt');
   const c = game.interact?.current, person = game.npc?.nearest;
@@ -41,7 +42,7 @@ export function nearbyActions(game, doc = document) {
       run: () => { if (!game.cj?.nearest()) game.toggleCar(); } });
   }
   const station = game.subway?.nearestStation;
-  if (active(metro) && station && game.subway.nearestDist < 45) {
+  if (!game.subway?.walkable && active(metro) && station && game.subway.nearestDist < 45) {
     const platform = metro.querySelector('button');
     out.push({ id: 'metro', target: station, d: game.subway.nearestDist, icon: 'train',
       text: c?.kind === 'subway' ? local('노선도') : platform?.textContent || station.labelName,

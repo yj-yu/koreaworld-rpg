@@ -66,6 +66,17 @@ const fetchFn = async () => ({ ok: false });
 const sfx = createSfx({ G: () => game, AC: function () { return ctx; }, doc: { hidden: false, baseURI: 'http://x/', addEventListener() {} }, base: 'http://x/', fetchFn, raf: f => (frames.push(f), frames.length) });
 sfx.set(true);
 const step = () => { t += 1 / 60; frames.shift()?.(); };
+// Rail loops use the same mixer and the closing chime fires once per dwell.
+st.metro={path:{platform:60},z:70,trainAge:-3,trainSpeed:45};
+step();
+assert.ok(sfx.loops.metro_motor.g.gain.value>0 && sfx.loops.metro_brake.g.gain.value>0);
+st.metro.trainAge=8;
+st.metro.trainSpeed=0;
+const chime=started;
+step(); step();
+assert.equal(started-chime,3);
+for(const k of ['metro_motor','metro_wheels','metro_brake']) assert.equal(sfx.loops[k].g.gain.value,0);
+delete st.metro;
 // 걷기: 다리 박자마다 소리
 let s0 = started; for (let i = 0; i < 10; i++) { st.walkPhase += Math.PI / 2; step(); }
 assert.ok(started - s0 >= 4 && started - s0 <= 6, 'five footsteps over ten half-steps ' + (started - s0));

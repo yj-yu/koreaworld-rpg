@@ -1,0 +1,389 @@
+import { landingFinish } from './metro-architecture.js';
+import { makePlate } from './metro-signs.js';
+import { lineBore } from './metro-finish.js';
+import { shift } from './metro-rail.js';
+
+// See docs/metro-platforms/transfers.tsv. The palette describes the
+// photographed passage or landing, not every wall in the station.
+const stone=0xddd9cf,white=0xe1e4e3,tile=0xdedccf,steel=0xb7c0c3;
+const galleries={
+  // wall, ceiling, detail, optional left and right bands
+  서울역:[stone,white,'panel'], 시청:[0xd4d8df,white,'ashlar'],
+  종로3가:[tile,steel,'tile',0x469267,0x469267], 동대문역사문화공원:[tile,stone,'tile',0x775595,0x775595],
+  왕십리:[tile,white,'tile',0x8f6298,0x319978], 공덕:[0x828a92,white,'fin'],
+  옥수:[0x84c4ad,0x447f69,'arch'], 노원:[0x8bb2c2,0x45545e,'arch'],
+  마곡나루:[0xb38764,stone,'fin'], 디지털미디어시티:[0xa19c90,0x817c73,'panel',0xb34e36,0xb34e36],
+  김포공항:[white,white,'panel',0x304980], 신림:[white,steel,'panel',0x258963,0x258963],
+  신설동:[0xc7c2b7,steel,'ashlar'], 성신여대입구:[steel,steel,'panel'],
+  연신내:[stone,white,'ashlar'], 잠실:[stone,stone,'panel',0x339455,0xd13572],
+  삼각지:[white,stone,'tile',0xb07b3b,0x519eca], 여의도:[tile,white,'tile',0x895699],
+  보문:[white,steel,'panel',0xbb6531], 영등포구청:[tile,0xb6b198,'tile',0x388f65,0x388f65],
+  충무로:[0xc2bfb5,white,'tile'], 복정:[white,0xc4a789,'panel',0xd45245],
+  신길:[0xc7b8a1,stone,'tile'], 선릉:[white,steel,'panel'], 석촌:[white,white,'panel'],
+  신사:[white,stone,'panel',0xa63b49], 강남:[stone,0xb7aa94,'ashlar'],
+  이수:[white,steel,'tile',0x4da2bd,0x7c933d], 동작:[white,white,'panel'],
+  당산:[white,steel,'panel'], 고속터미널:[white,0x929fa6,'arch'],
+  샛강:[white,white,'panel'], 대방:[0xc7c3bd,white,'ashlar'],
+  보라매:[white,steel,'tile'], 사당:[tile,white,'tile',0x34916d,0x34916d],
+  논현:[white,white,'tile'], 노량진:[stone,white,'panel'], 종합운동장:[white,white,'panel',0x386493],
+  수서:[0xc7bba7,white,'ashlar'], 온수:[stone,white,'arch'], 신도림:[tile,steel,'tile'],
+  창동:[white,steel,'panel'], 천호:[0xd4c49e,0x777a6f,'tile'],
+  건대입구:[tile,stone,'tile'], 군자:[0xd4c7b6,0x98836f,'tile'], 상봉:[stone,steel,'panel'], 수원:[stone,stone,'panel'],
+  한대앞:[white,0x5a6268,'fin'], 초지:[white,white,'panel'], 부천종합운동장:[white,steel,'panel'],
+  석남:[white,white,'panel'], 별내:[white,white,'panel',0xa94668], 구리:[white,white,'panel'],
+  모란:[0xc4b9aa,white,'tile',0xaf7a54,0xaf7a54], 정자:[tile,white,'tile'],
+  인천공항1터미널:[steel,0x7c858e,'arch',0xd5843b], 능곡:[stone,stone,'arch'],
+  원인재:[steel,steel,'panel',0x558ecb,0xca8d36], 인천시청:[white,white,'panel'],
+  대곡:[0x99b8c8,steel,'panel',0x4c90af], 판교:[stone,0x95a293,'panel'],
+  소사:[0xb8b3a5,steel,'ashlar'], 인천:[white,steel,'panel'], 금정:[stone,0xb4a588,'panel'],
+  신길온천:[0xb4ab9d,0x699c83,'panel'], 일산:[steel,white,'panel'],
+  구성:[white,stone,'panel'], 미금:[white,white,'panel',0x995336],
+  // Adjacent platform palette only. See the reference area column for these sites.
+  회룡:[0xb9c8cc,steel,'panel'], 부평:[0xbac8c5,0x4e958c,'arch'], 주안:[stone,0x807369,'arch'],
+  중앙:[0xb9b0a4,0x596c68,'ashlar'], 고잔:[steel,0x6d777a,'panel'],
+  안산:[stone,0x6b706f,'panel',0x46847b], 정왕:[steel,0x9a7675,'panel',0xa54c59],
+  오이도:[white,steel,'panel'], 부평구청:[0xa29c92,steel,'ashlar',0xb39350],
+  계양:[white,steel,'arch'], 검암:[steel,stone,'arch'], 곡산:[stone,0xa28b70,'panel'],
+  백마:[steel,0x777e84,'panel'], 풍산:[stone,steel,'arch'], 이매:[stone,stone,'panel'],
+  기흥:[white,white,'panel',0xc5ad49], 성남:[white,stone,'panel']
+};
+
+// Sweep a cross-section along the very same centreline the player uses.
+// One indexed mesh per visible section, no draw call per sleeper or light.
+function sweep(T,curve,walk,stripe,style) {
+  const [wall,roof,detail,left,right]=style || [0xc5d1d8,0x566776];
+  const plinth=stripe && new T.Color(wall).multiplyScalar(.72).getHex();
+  const twin=!walk && !curve.single;
+  let far=false;
+  const joined=p=>twin && p.gap<=6.1;
+  const vertices=[],sections=[],daylight=[],colors=[],indices=[],color=new T.Color();
+  function quad(a,b,c,d,hex) {
+    const i=vertices.length/3;
+    color.setHex(hex);
+    for (const p of [a,b,c,d]) {
+      vertices.push(p.x,p.y,p.z);
+      sections.push(p.d,p.u,p.h);
+      daylight.push(p.day?1:0);
+      colors.push(color.r,color.g,color.b);
+    }
+    indices.push(i,i+1,i+2,i+2,i+3,i);
+  }
+  function point(p,u,y) {
+    // Use the surveyed normal rather than the car heading on curves.
+    // The inner edges of the two beds then meet exactly at the median.
+    if(stripe && p.half && Math.abs(u)>.95) u+=Math.sign(u)*(p.half-1.15);
+    const v=walk?shift(p,u,0):shift(p,0,u);
+    if(twin && p.gap) {
+      const f=far?1-u/p.gap:u/p.gap;
+      v.x=p.x+(p.farX-p.x)*f;
+      v.z=p.z+(p.farZ-p.z)*f;
+    }
+    v.y+=y;
+    v.day=p.kind; v.d=p.d; v.u=u; v.h=y;
+    return v;
+  }
+  function section(a,b) {
+    function strip(x,y,u,v,hex) {
+      quad(point(a,x,y),point(a,u,v),point(b,u,v),point(b,x,y),hex);
+    }
+    if (walk) {
+      const w=stripe ? 1.15 : 1.74;
+      const step=b.step;
+      if (step) {
+        const c={...b,y:a.y};
+        quad(point(a,-w,0),point(a,w,0),point(c,w,0),point(c,-w,0),0x9aa7ae);
+        quad(point(c,-w,0),point(c,w,0),point(b,w,0),point(b,-w,0),0x526473);
+        const nose=shift(c,0,-.045);
+        nose.d=c.d-.045;
+        quad(point(c,-w,.009),point(c,w,.009),point(nose,w,.009),point(nose,-w,.009),0xf2c253);
+      } else {
+        strip(-w-.01,0,w+.01,0,0x929fa8);
+        strip(-.18,.017,.18,.017,0xe4ac28);
+      }
+      strip(-w-.01,3.26,w+.01,3.26,roof);
+      for (const s of [-1,1]) {
+        const x=s*w;
+        strip(x,-.21,x,3.29,wall);
+        if(stripe) {
+          const band=s<0?left:right;
+          if(band) strip(x-s*.012,1.85,x-s*.012,2.01,band);
+          strip(x-s*.04,.16,x-s*.04,.21,0x939da2);
+          strip(x-s*.018,.21,x-s*.018,.73,plinth);
+          // Recessed light troughs, end returns and rolled steel grab rail.
+          const arch=detail==='arch';
+          strip(x,arch?2.49:3.06,s*.91,3.23,roof);
+          strip(s*.91,3.23,s*.91,3.155,0x72797b);
+          strip(s*.91,3.155,s*.83,3.155,0xd5d7cf);
+          strip(s*.82,3.21,s*.65,3.21,0xfaffff);
+          strip(s*.65,3.21,s*.62,3.26,0x6c7174);
+          strip(x-s*.16,.88,x-s*.186,.92,0x56636d);
+          strip(x-s*.186,.92,x-s*.175,.945,0xb1bcc1);
+          strip(x-s*.175,.945,x-s*.139,.956,0xe6ecef);
+          strip(x-s*.139,.956,x-s*.119,.892,0x68747b);
+          if(!step) strip(s*.38,.009,s*.46,.009,s===1?stripe:0x707a80);
+        } else {
+          strip(x-s*.015,1.44,x-s*.015,1.65,curve.accent || 0x35647b);
+          if(step) {
+            strip(x-s*.14,.89,x-s*.14,.95,0x566676);
+            strip(x-s*.14,.95,x-s*.04,.95,0xe4e9f1);
+          }
+          strip(x*.66,3.24,x*.55,3.24,0xf8ffff);
+        }
+        strip(x-s*.03,.02,x-s*.03,.16,0x4e5c65);
+      }
+      return;
+    }
+    const open=a.kind || b.kind;
+    const inner=p=>twin?Math.min(3.05,p.gap/2):3;
+    quad(point(a,-3,-1.25),point(a,inner(a),-1.25),point(b,inner(b),-1.25),
+      point(b,-3,-1.25),open?0x776d62:0x252b32);
+    if(joined(a) || joined(b)) {
+      const h=open?-3.03:3.8;
+      quad(point(a,0,h),point(a,inner(a),h),point(b,inner(b),h),point(b,0,h),
+        open?0x505b64:0x212b38);
+    }
+    if(open && !curve.thirdRail) {
+      strip(-.022,3.57,.022,3.59,0x333c42);
+      strip(-.018,4.13,.018,4.15,0x373c42);
+    }
+    for (const s of [-1,1]) {
+      strip(s*.67,-.97,s*.77,-.97,0xb8c3cc);
+      strip(s*.69,-1.14,s*.69,-.97,0x5c6067);
+      strip(s*.75,-1.14,s*.75,-.97,0x535658);
+      if (s===1 && (joined(a) || joined(b))) continue;
+      if (open) {
+        if (curve.thirdRail) {
+          strip(s*1.32,-.95,s*1.54,-.95,0xd0c89c);
+          strip(s*1.32,-1.19,s*1.32,-.95,0x57595b);
+        }
+        if(open===2) {
+          // Wide slab, cantilever, tapered web and bottom flange.
+          strip(s*3.09,-1.24,s*3.09,-1.66,0xabb0ae);
+          strip(s*3.09,-1.66,s*1.96,-1.83,0x73787d);
+          strip(s*1.96,-1.83,s*1.57,-3.03,0x848d8d);
+          strip(s*1.57,-3.03,0,-3.03,0x505b64);
+          strip(s*2.94,-1.25,s*2.94,-.26,0x949da0);
+          strip(s*2.84,-.26,s*3.08,-.26,0xd2d7d5);
+        } else {
+          strip(s*2.52,-1.24,s*4.45,-4.6,0x786f5e);
+        }
+        for(const h of [-.18,.19,.56]) strip(s*2.9,h,s*2.9,h+.056,0xb7c1c3);
+        continue;
+      }
+      strip(s*2.95,-1.25,s*2.95,2.18,0x35414e);
+      strip(s*2.95,2.18,s*2.22,3.26,0x2c3745);
+      strip(s*2.22,3.26,0,3.8,0x212b38);
+      for (const h of [.2,.32,1.35,1.49]) strip(s*2.79,h,s*2.79,h+.055,0x121c24);
+      strip(s*2.77,.76,s*2.77,.85,0x8d703a);
+    }
+  }
+  // A box aligned to a section of track, optionally flaring at the top.
+  function support(p,width,depth,bottom,top,cap=width) {
+    const a=shift(p,-depth/2,0),b=shift(p,depth/2,0);
+    a.d=b.d=p.d; a.kind=b.kind=p.kind;
+    const ring=(w,h)=>[point(a,-w,h),point(b,-w,h),point(b,w,h),point(a,w,h)];
+    const lo=ring(width,bottom),hi=ring(cap,top);
+    for(let i=0;i<4;i++) {
+      const j=(i+1)%4;
+      quad(lo[i],lo[j],hi[j],hi[i],i%2?0x828780:0xb1b1aa);
+    }
+    quad(...hi,0xc6c7bf);
+    quad(...lo,0x6d6f6a);
+  }
+  const start=walk?0:15.4, end=walk?curve.length:curve.length-15.4;
+  const sample=d=>({...curve.at(d),d});
+  function tube(a,b) {
+    section(a,b);
+    if(twin) {
+      far=true;
+      section(a,b);
+      far=false;
+    }
+  }
+  let p=sample(start);
+  for (const next of curve.points) {
+    if (next.d<=start || next.d>=end) continue;
+    if(!walk && !!p.kind!==!!next.kind) {
+      // Cast concrete liner at the daylight end of the cut.
+      const lip=p.kind?p:next;
+      const centre=twin?shift(lip,0,lip.gap/2):lip;
+      centre.d=lip.d; centre.kind=lip.kind;
+      const width=3.34+(twin?lip.gap/2:0);
+      support(centre,width+.41,1.36,3.81,4.65);
+      for(const s of [-1,1]) support({...shift(centre,0,s*width),kind:1,d:lip.d},.38,1.36,-1.5,3.81);
+    }
+    tube(p,next);
+    p=next;
+  }
+  tube(p,curve.points.at(-1).step?curve.points.at(-1):sample(end));
+  function fittings() {
+    for (let d=start+.4;!stripe && d<end;d+=walk?2.2:1.35) {
+      const u=walk?1.72:1.18, h=walk ? .008:-1.11;
+      const len=walk ? .012:.13;
+      const a=sample(d-len), b=sample(d+len);
+      quad(point(a,-u,h),point(a,u,h),point(b,u,h),point(b,-u,h),walk?0x748291:0x555656);
+    }
+    for (let d=start+1;d<end;d+=walk?2.2:5.4) {
+      if (!walk && curve.outdoor(d)) {
+        const high=curve.structureAt(d)===2;
+        const truss=curve.truss && high;
+        const mast=Math.round((d-start-1)/5.4)%5===0;
+        if (mast && high && (!far || !joined(sample(d)))) {
+          const axis=sample(d);
+          const p=joined(axis)?{...shift(axis,0,axis.gap/2),kind:2,d}:far?{...axis,x:axis.farX,z:axis.farZ,gap:0}:axis;
+          const base=curve.ground(p.x,p.z)-p.y-2;
+          support(p,.92,1.78,base,-4.6);
+          support(p,.92,2.06,-4.61,-3.65,joined(axis)?4.5:2.46);
+          support(p,joined(axis)?4.5:2.46,2.08,-3.65,-3.25);
+          support(p,1.16,1.45,-3.25,-3.03);
+        }
+        for(const s of [-1,1]) {
+          const a=sample(d-.074),b=sample(d+.074);
+          if(s===1 && joined(a)) continue;
+          const metal=truss?0x40766c:0x727e85;
+          const pos=(p,h)=>point(p,s*2.88,h);
+          const wire=mast && !curve.thirdRail;
+          const top=wire?4.58:.66;
+          quad(pos(a,-1.25),pos(b,-1.25),pos(b,top),pos(a,top),metal);
+          if(wire) {
+            quad(pos(a,4.38),pos(a,4.53),point(a,joined(a)?a.gap/2:0,4.53),point(a,joined(a)?a.gap/2:0,4.38),metal);
+            quad(pos(a,3.28),pos(a,3.42),point(a,s*1.1,4.48),point(a,s*1.1,4.35),metal);
+            quad(point(a,-.034,3.58),point(a,.034,3.58),point(a,.034,4.48),point(a,-.034,4.48),0x505458);
+          }
+          if(truss) {
+            const c=sample(Math.min(end,d+5.4));
+            const odd=Math.round((d-start-1)/5.4)%2;
+            const l=odd?c:a,r=odd?a:c;
+            quad(pos(l,-.24),pos(l,.18),pos(r,5.66),pos(r,5.24),metal);
+            quad(pos(a,5.34),pos(a,5.72),pos(c,5.72),pos(c,5.34),metal);
+            quad(pos(a,5.34),pos(a,5.65),point(a,joined(a)?a.gap/2:0,5.65),point(a,joined(a)?a.gap/2:0,5.34),metal);
+          }
+        }
+        continue;
+      }
+      for (const s of [-1,1]) {
+        if(s===1 && joined(sample(d))) continue;
+        if(stripe) {
+          const a=sample(d-.036),b=sample(d+.036);
+          quad(point(a,s*1.13,.78),point(b,s*1.13,.78),point(b,s*.99,.90),point(a,s*.99,.90),0x687479);
+          continue;
+        }
+        const width=walk?1.725:2.74;
+        const a=sample(d-.045), b=sample(d+.045);
+        quad(point(a,s*width,0),point(b,s*width,0),point(b,s*width,2.9),point(a,s*width,2.9),walk?0xacb7be:0x59697b);
+        if (!walk) {
+          const a=sample(d-.56), b=sample(d+.56);
+          quad(point(a,s*2.65,1.9),point(b,s*2.65,1.9),point(b,s*2.65,2.09),point(a,s*2.65,2.09),0xe0f4ff);
+        }
+      }
+    }
+  }
+  fittings();
+  if(twin) { far=true; fittings(); }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geometry.setAttribute('section',new T.Float32BufferAttribute(sections,3));
+  geometry.setAttribute('daylight',new T.Float32BufferAttribute(daylight,1));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+export function createTunnels(T,scene,finishes) {
+  const material=walk=>lineBore(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),finishes,walk);
+  const bore=material(false), hall=material(true);
+  const meshes=new Map();
+  function update(passage,before,after) {
+    for (const [curve,m] of meshes) if (curve!==passage && curve!==before && curve!==after) {
+      m.geometry.dispose();
+      scene.remove(m);
+      meshes.delete(curve);
+    }
+    for (const curve of [passage,before,after]) {
+      if (!curve || meshes.has(curve)) continue;
+      const m=new T.Mesh(sweep(T,curve,curve===passage),curve===passage?hall:bore);
+      m.name=curve===passage?'metro-concourse':'metro-track';
+      scene.add(m);
+      meshes.set(curve,m);
+    }
+  }
+  function visible(access,rail) {
+    for (const m of meshes.values()) m.visible=m.name==='metro-track'?rail:access;
+  }
+  return {update,visible,dispose(){update();hall.dispose();bore.dispose();}};
+}
+
+export function transferMesh(T,curve,color,finishes,station) {
+  const style=color && (galleries[station?.name] || (station && landingFinish(station)) ||
+    [stone,white,'panel']);
+  const mesh=new T.Mesh(sweep(T,curve,true,color && Number.parseInt(color.slice(1),16),style),
+    lineBore(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),finishes,true,style?.[2]));
+  mesh.name='metro-transfer';
+  return mesh;
+}
+
+// Use the longest view down each straight. A sign on the first flat
+// tread would be behind the player by the time they clear the corner.
+function signLocations(link) {
+  const places=[];
+  let start;
+  function finish(end) {
+    if(!start || end.d-start.d<3) return;
+    const length=end.d-start.d;
+    const count=Math.ceil(length/26);
+    for(let i=0;i<count;i++) {
+      const d=start.d+(i+.65)*length/count;
+      if(!places.length || d-places.at(-1).d>14) places.push({...link.at(d),d});
+    }
+  }
+  for(const [i,p] of link.points.entries()) {
+    if(p.step || (start && Math.cos(start.yaw-p.yaw)<.96)) {
+      finish(link.points[i-1]);
+      start=null;
+    }
+    if(!p.step) start ||= p;
+  }
+  finish(link.points.at(-1));
+  return places;
+}
+
+// Back-to-back light boxes share two textures along the whole walk.
+export function wayfinding(T,mesh,link,from,to) {
+  const places=signLocations(link);
+  if(!places.length) return;
+  const frame=new T.BoxGeometry(2.05,.45,.094);
+  const steel=new T.MeshBasicMaterial({color:0x3a4046});
+  const rod=new T.BoxGeometry(.035,.5,.035);
+  const faces=[to,from].map(line=>{
+    const plate=makePlate(T,mesh,'change',2.02,.42,0,0,0);
+    plate.paint(line.name,/^\d$/.test(line.id)?'Line '+line.id:'',line);
+    return plate.panel;
+  });
+  for(const p of places) {
+    const box=new T.Mesh(frame,steel);
+    box.position.set(p.x,p.y+2.55,p.z);
+    box.rotation.y=p.yaw;
+    mesh.add(box);
+    for(const [i,sign] of faces.entries()) {
+      const panel=p===places[0]?sign:new T.Mesh(sign.geometry,sign.material);
+      panel.name=sign.name;
+      box.add(panel);
+      panel.position.z=i ? .061 : -.061;
+      panel.rotation.y=i?0:Math.PI;
+      const hanger=new T.Mesh(rod,steel);
+      hanger.position.set(i ? .74 : -.74,.47,0);
+      box.add(hanger);
+    }
+  }
+}
+
+export function removeTransfer(mesh) {
+  mesh.removeFromParent();
+  const disposed=new Set();
+  mesh.traverse(m=>{
+    for(const item of [m.geometry,m.material.map,m.material]) if(item && !disposed.has(item)) {
+      disposed.add(item);
+      item.dispose();
+    }
+  });
+}

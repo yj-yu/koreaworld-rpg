@@ -1,3 +1,4 @@
+import * as entrances from '../public/metro/metro-entrance.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -17,7 +18,7 @@ const M = json('data/subway-meta.json');
 const mkEl = () => ({style:{}, querySelector:mkEl, appendChild(){}, remove(){}});
 const mkCv = () => [{},new Proxy({},{get: (o,k) => o[k] ?? (() => {})})];
 globalThis.document = {body:mkEl()};
-const metro = make({THREE,mergeGeometries,SEOUL_ORIGIN:origin,pip,quadsOf,fmt,segProj,getSh,colGeo,mkCv,mkEl,n3,
+const metro = make({entrances,THREE,mergeGeometries,SEOUL_ORIGIN:origin,pip,quadsOf,fmt,segProj,getSh,colGeo,mkCv,mkEl,n3,
   J:{'data/subway-meta.json':async()=>({ok:true,json:async()=>M})}});
 await metro.loadSubwayMeta();
 const scene = new THREE.Scene(), streamer = {};

@@ -1,4 +1,5 @@
-// 서울 역 사이 연결과 운행시간을 다시 만든다. 원본 Overture 다운로드 없이도 실행 가능.
+// 수도권 운행계통에서 서울 시간표의 적용 범위와 표준 운행시간만 굽는다.
+// 기존 역 순서, 역 번호, 출구와 저장된 게임은 건드리지 않는다.
 // node scripts/build-seoul-subway-network.mjs [--check] [--times=OA-12034.csv]
 // 노선도: https://data.seoul.go.kr/dataList/OA-22535/L/1/datasetView.do (2025-09-29)
 // 역별 소속, 위치와 번호: https://www.data.go.kr/data/15013205/standard.do (국가철도공단 2026-06)
@@ -11,17 +12,12 @@
 // 2호선 지선 https://mediahub.seoul.go.kr/archives/2019486
 // GTX-A 연신내~서울역 https://www.korea.kr/news/policyNewsView.do?newsId=148938920
 import { readFileSync, writeFileSync } from 'node:fs';
+import { capitalNetwork } from '../public/metro/capital-network.js';
 import { pathToFileURL } from 'node:url';
 
 const FILE = new URL('../public/data/subway-stations.json', import.meta.url);
 const SOURCE = new URL('../data/transit/seoul-subway-legs.csv', import.meta.url);
-// 7호선이 서울을 잠시 벗어나는 두 역과 2호선 신촌과 별개인 경의선 신촌.
-// 국가철도공단 S1107, I4108. 출입구는 기존 scripts/build-station-exits.mjs로 굽는다.
-const EXTRA = [
-  ['cheolsan', '철산', '광명시', 37.47616, 126.868217, 'Q69018'],
-  ['gwangmyeong-sageori', '광명사거리', '광명시', 37.47927, 126.854854, 'Q69027'],
-  ['sinchon-gyeongui', '신촌(경의중앙)', '서대문구', 37.559768, 126.942308, 'Q59840'],
-];
+const OUTPUT = new URL('../public/journey/rail-times.js', import.meta.url);
 
 function readLegs(csv) {
   const [head, ...rows] = csv.trim().split(/\r?\n/);
@@ -60,64 +56,64 @@ export function importStandardTimes(csv, source) {
   return 'line,from,to,seconds,service\n' + legs.map(a => a.join(',')).join('\n') + '\n';
 }
 
-export function buildSeoulNetwork(doc, csv = readFileSync(SOURCE, 'utf8')) {
-  const stations = doc.stations;
-  for (const [id, name, gu, lat, lon, wikidata] of EXTRA) {
-    const station = stations.find(s => s.id === id);
-    if (!station) stations.push({ id, name, gu, lat, lon, lines: [], depth: 15, depthEst: true, src: 'kric', wikidata });
-    else if (station.src === 'kric') Object.assign(station, { name, gu, lat, lon, wikidata });
+// Station names are only unique in combination with the actual line. In particular
+// the two Yangpyeong stations are far apart. Never merge them by name or proximity.
+export function buildSeoulNetwork(city, csv = readFileSync(SOURCE, 'utf8')) {
+  const { stations, links, services } = capitalNetwork(city);
+  const ids = new Map(), index = new Map(), times = {}, oneWay = {}, branch = {};
+  for (const s of stations) for (const l of s.lines) {
+    const key = l + '|' + s.name;
+    if (ids.has(key)) throw new Error('Ambiguous Seoul station ' + key);
+    ids.set(key, s.id);
   }
-  const byName = new Map(stations.map(s => [s.name, s]));
-  const member = new Map(stations.map(s => [s.id, new Set()]));
-  if (byName.size !== stations.length || member.size !== stations.length) throw new Error('Duplicate Seoul station id or name');
-  function id(name) {
-    const s = byName.get(name);
-    if (!s) throw new Error('Unknown Seoul station ' + name);
-    return s.id;
+  function id(l, name) {
+    const key = l + '|' + (name === '신촌(경의중앙)' ? '경의선신촌' : name);
+    if (!ids.has(key)) throw new Error('Unknown Seoul station ' + key);
+    return ids.get(key);
   }
-  const routes = {}, links = {}, seconds = {}, oneWay = {}, branch = {}, seen = new Set();
-  for (const [line, a, b, time, flag] of readLegs(csv)) {
+  for (const [line, edges] of Object.entries(links)) edges.forEach(([a, b], i) => {
     const key = pair(line, a, b);
-    if (!Object.hasOwn(doc.lines, line) || seen.has(key)) throw new Error('Bad or repeated Seoul link ' + key);
-    seen.add(key);
-    const edge = [id(a), id(b)];
-    for (const st of edge) member.get(st).add(line);
-    (links[line] ||= []).push(edge);
-    (seconds[line] ||= []).push(+time); // 0 = 미제공, 소요시간 0초가 아님
+    if (index.has(key)) throw new Error('Repeated physical link ' + key);
+    index.set(key, i);
+  });
+  for (const [line, a, b, time, flag] of readLegs(csv)) {
+    const edge = [id(line, a), id(line, b)], key = pair(line, ...edge), i = index.get(key);
+    if (i === undefined) throw new Error('Unserved Seoul link ' + key);
+    const row = times[line] ||= Array(links[line].length).fill(-1);
+    if (row[i] !== -1) throw new Error('Bad or repeated Seoul link ' + key);
+    row[i] = +time;
     if (flag === 'oneWay') (oneWay[line] ||= []).push(edge);
     if (flag === 'branch') (branch[line] ||= []).push(edge);
-    // 한 줄만 읽는 구버전 노선도에는 본선만 준다. 갈림길 양 끝을 잇지 않는다.
-    const main = routes[line] ||= [a];
-    if (main.at(-1) === a) main.push(b);
   }
-  // 종착이 서로 다른 지선 끼리는 분기역에서 갈아탄다 (양방향). 2호선 별도 셔틀은 branch.
-  const turnback = {
-    '1': [['구일', '구로', '가산디지털단지'].map(id)],
-    '5': [['길동', '강동', '둔촌동'].map(id)],
-    '경의중앙': [['홍대입구', '가좌', '신촌(경의중앙)'].map(id)],
-  };
-  // 수서의 GTX-A는 서울 밖으로만 간다. 서울역~수서는 아직 잇지 않는다.
-  const coverageEnds = { 'GTX-A': [id('수서')] };
-  member.get(id('수서')).add('GTX-A');
-  for (const st of stations) {
-    const lines = member.get(st.id);
-    if (!lines.size) throw new Error('Add a verified Seoul subway leg for ' + st.name);
-    // 기존 역의 대표 색상과 노선 순서를 가능한 한 보존.
-    st.lines = [...new Set([...st.lines.filter(line => lines.has(line)), ...lines])];
-  }
-  doc.stationsSource = doc.stationsSource.split(/ \/ |\. 노선은 /)[0] +
-    ' / 국가철도공단 역사정보(3역), Wikidata(CC0). 깊이는 추정(depthEst). 서울교통공사 노선도 및 역간 표준 초(OA-22535, OA-12034, 0은 미제공). 서울 구간 일반열차 모형';
-  return Object.assign(doc, { routes, links, seconds, oneWay, branch, turnback, coverageEnds });
+
+  // The CSV and the walkable train must agree on the Eungam loop and on
+  // where to change to each Line 2 shuttle. Catch reversed or missing flags.
+  const loop = services.find(s => s.line === '6').stops;
+  const directed = loop.slice(1, loop.lastIndexOf(loop[0]) + 1).map((b, i) => [loop[i], b]);
+  const shuttles = services.filter(s => s.line === '2' && s.stops[0] !== s.stops.at(-1)).map(s => s.stops.slice(0, 2));
+  if (JSON.stringify(oneWay) !== JSON.stringify({ 6: directed }) ||
+      JSON.stringify(branch) !== JSON.stringify({ 2: shuttles })) throw new Error('Service markers disagree with capital stops');
+  return { times, oneWay, branch };
+}
+
+function sourceModule({ times, oneWay, branch }) {
+  const lines = Object.entries(times).map(([line, values]) => '  ' + JSON.stringify(line) + ': ' + JSON.stringify(values));
+  return '// Generated by scripts/build-seoul-subway-network.mjs from seoul-subway-legs.csv.\n' +
+    '// Indexed by capitalNetwork.links. OA-12034 seconds, 0 unknown, -1 outside local coverage.\n' +
+    'export const localTimes = {\n' + lines.join(',\n') + '\n};\n' +
+    'export const oneWay = ' + JSON.stringify(oneWay) + ';\n' +
+    'export const branch = ' + JSON.stringify(branch) + ';\n';
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const check = process.argv.includes('--check'), path = process.argv.find(s => s.startsWith('--times='))?.slice(8);
-  const raw = readFileSync(FILE, 'utf8'), source = readFileSync(SOURCE, 'utf8').replace(/\r\n/g, '\n');
+  const city = JSON.parse(readFileSync(FILE, 'utf8')), source = readFileSync(SOURCE, 'utf8').replace(/\r\n/g, '\n');
   const csv = path ? importStandardTimes(source, new TextDecoder('euc-kr').decode(readFileSync(path))) : source;
-  const doc = buildSeoulNetwork(JSON.parse(raw), csv), next = JSON.stringify(doc);
-  if (check && (source !== csv || raw.trim() !== next)) throw new Error('Run node scripts/build-seoul-subway-network.mjs');
+  const data = buildSeoulNetwork(city, csv), next = sourceModule(data);
+  if (check && (source !== csv || readFileSync(OUTPUT, 'utf8').replace(/\r\n/g, '\n') !== next))
+    throw new Error('Run node scripts/build-seoul-subway-network.mjs');
   if (!check && source !== csv) writeFileSync(SOURCE, csv);
-  if (!check && raw !== next) writeFileSync(FILE, next);
-  const times = Object.values(doc.seconds).flat();
-  console.log('[seoul-subway] %d stations, %d links, %d standard run times', doc.stations.length, times.length, times.filter(Boolean).length);
+  if (!check) writeFileSync(OUTPUT, next);
+  const times = Object.values(data.times).flat().filter(v => v >= 0);
+  console.log('[seoul-subway] %d local links, %d standard run times', times.length, times.filter(Boolean).length);
 }

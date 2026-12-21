@@ -87,18 +87,23 @@ export function createCommutePlanner(rail, bus, timetable) {
           const center = centers.get(station.id);
           for (const [, s] of bus.near(center.x, center.z, 420)) {
             const bp = busPoint(s), a = nearest(station.id, bp);
-            if (dist(a, bp) <= 220 && dist(a, from) > 500) feed.set(s.i, a);
+            if (dist(a, bp) > 220 || dist(a, from) <= 500) continue;
+            // A stop can serve entrances to two different stations.
+            if (!feed.has(s.i)) feed.set(s.i, []);
+            feed.get(s.i).push(a);
           }
         }
       }
       const feeders = new Map();
       buses(from, minute, (s, elapsed, make) => {
-        const a = feed.get(s.i);
         if (dist(to, s) <= 550 && elapsed < best.cost) consider([...make(), walkLeg(busPoint(s), to)]);
-        if (!a || elapsed > 35) return;
-        const cost = elapsed + walk(s, a) + dist(a, to) / 500;
-        if (cost < (feeders.get(a.id)?.cost ?? Infinity))
-          feeders.set(a.id, { cost, a, legs: [...make(), walkLeg(busPoint(s), a)] });
+        const entries = feed.get(s.i);
+        if (!entries || elapsed > 35) return;
+        for (const a of entries) {
+          const cost = elapsed + walk(s, a) + dist(a, to) / 500;
+          if (cost < (feeders.get(a.id)?.cost ?? Infinity))
+            feeders.set(a.id, { cost, a, legs: [...make(), walkLeg(busPoint(s), a)] });
+        }
       });
       approaches.push(...[...feeders.values()].sort(byCost).slice(0, 2));
       for (const { a, legs } of approaches) for (const b of arrivals) {

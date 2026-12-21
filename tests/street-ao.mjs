@@ -246,7 +246,7 @@ console.log('[PASS] HDR metering history, display fallback and resource disposal
     }});
   };
   const world=createStreetAO(THREE,renderer,camera,trace,city);
-  const frame=(cinematic,expected,valid=0)=>{
+  const frame=(cinematic,expected,valid=0,indoor=false)=>{
     const before=draws;
     assert.ok(world.render(()=>{
       assert.equal(trace.value,expected);
@@ -256,7 +256,7 @@ console.log('[PASS] HDR metering history, display fallback and resource disposal
         assert.notEqual(lake.uLakeFrame.value,bound.texture);
       }
       draw();
-    },cinematic));
+    },cinematic,indoor));
     assert.ok(!lake.uLakeValid.value && !lake.uLakeFrame.value);
     assert.equal(draws,before+1);
     assert.equal(trace.value,0);
@@ -281,6 +281,11 @@ console.log('[PASS] HDR metering history, display fallback and resource disposal
   frame(true,2,1);
   camera.position.z+=100;
   frame(true,2,0);
+  // Never reproject the street or its sun onto the underground layer.
+  frame(true,2,0,true);
+  assert.equal(frames.at(-2)[1].uniforms.sunScreen.value.z,0);
+  frame(true,2,1,true);
+  frame(true,2,0,false);
   assert.equal(compiles,1);
   assert.equal(discovered,1);
   world.dispose();

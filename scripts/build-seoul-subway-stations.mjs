@@ -1,15 +1,14 @@
 // 서울 지하철,광역철도 역 전수 (Overture Maps base/infrastructure, ODbL) → public/data/subway-stations.json stations 보강
 // 입력: raw/overture/transit.json (python3 scripts/fetch-overture-transit.py)
-// 기존 큐레이션 역(깊이,id 수동 확인)은 그대로 두고, 같은 이름이 없는 역만 더한다.
-// 노선 후보는 OSM ref의 공식 역번호 체계(2xx = 2호선, K2xx = 수인분당선 등)와 Wikidata P81 연결 노선
+// 기존 큐레이션 역(깊이,노선,id 수동 확인)은 그대로 두고, 같은 이름이 없는 역만 더한다.
+// 노선은 OSM ref의 공식 역번호 체계(2xx = 2호선, K2xx = 수인분당선 등)와 Wikidata P81 연결 노선
 // (data/transit/wikidata-seoul-stations.csv, 같은 이름 600 m 안)으로 정한다. 둘 다 없으면 역을 넣지 않는다(추측하지 않음).
-// 마지막에 실제 운행 구간으로 소속 노선을 정하고 서울 경계 및 동명역을 보완한다. 이후 node scripts/build-station-exits.mjs.
 // 깊이는 실측이 아니므로 기본 15 m에 depthEst: true 플래그를 붙인다.
 // 사용: node scripts/build-seoul-subway-stations.mjs
 import fs from 'node:fs';
+import { applySeoulRoutes } from './lib/seoul-metro-routes.mjs';
 import path from 'node:path';
 import { detectSeoulDistrictStrict, setSeoulDistrictBoundaries } from '../src/districts.js';
-import { buildSeoulNetwork } from './build-seoul-subway-network.mjs';
 import './lib/world-static.mjs';
 
 const ROOT = process.cwd(), OUT = path.join(ROOT, 'public/data/subway-stations.json');
@@ -73,8 +72,9 @@ for (const g of groups) {
 }
 for (const s of added) for (const l of s.lines) if (!doc.lines[l] && NEW_LINES[l]) doc.lines[l] = { id: l, name: NEW_LINES[l][0], color: NEW_LINES[l][1] };
 doc.stations = [...curated, ...added];
-doc.stationsSource = `큐레이션 ${curated.length}역 + Overture Maps ${src.release} base/infrastructure (OSM ODbL) ${added.length}역`;
-buildSeoulNetwork(doc);
+// Restore transfer stops, branch services and the second Sinchon after the OSM import.
+applySeoulRoutes(doc);
+doc.stationsSource = `큐레이션 ${curated.length}역 + Overture Maps ${src.release} base/infrastructure (OSM ODbL) ${added.length}역 + Wikidata(CC0) 경의선신촌 1역. 서울 시내 노선과 지선은 seoul-metro-routes.mjs에 정리. 추정 깊이는 depthEst로 표시`;
 fs.writeFileSync(OUT, JSON.stringify(doc));
 const noLine = groups.filter(g => !have.has(g.name) && !g.lines.size).map(g => g.name);
 console.log(`[subway-stations] links ${Object.entries(doc.links).map(([l, a]) => l + ':' + a.length).join(' ')}`);

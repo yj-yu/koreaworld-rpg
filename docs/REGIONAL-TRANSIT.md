@@ -4,7 +4,9 @@
 
 ## 한국어
 
-경로 안내에서 서울과 함께 읽는 [지역 자료](../public/data/regional-transit.json)에는 역 374곳과 버스 정류소 294곳이 있다. 부산 1~4호선, 부산김해경전철, 동해선, 대구 1~3호선, 대경선, 대전 1호선, 광주 1호선, 인천 1~2호선이 들어 있다. 서울 1, 7호선은 온수, 공항철도는 김포공항에서 인천 방면으로 이어진다. 재사용하는 경계역 두 곳은 서울 자료에만 있다.
+경로 안내에서 수도권 노선망과 함께 읽는 [지역 자료](../public/data/regional-transit.json)에는 역 374곳과 버스 정류소 294곳이 있다. 부산 1~4호선, 부산김해경전철, 동해선, 대구 1~3호선, 대경선, 대전 1호선, 광주 1호선, 인천 1~2호선이 들어 있다. 서울 1, 7호선은 온수, 공항철도는 김포공항에서 인천 방면으로 이어진다. 재사용하는 경계역 두 곳은 수도권 자료에만 있다.
+
+이 중 인천 88개 역과 93개 구간은 수도권 자료와 겹쳐 같은 역으로 연결한다. 게임에서 역 입구를 찾을 수 있는 곳은 인천 88곳과 부산 96곳, 대구 55곳, 광주 20곳, 대전 22곳이다. 나머지 93곳은 경로 안내만 지원한다. 지역 역은 게임의 첫 번째 출입구를 기준으로 안내하며 이 중 다섯 곳은 추정 위치다. 부산 동래처럼 역이 있어도 일부 노선만 탈 수 있다. 대구 1·2호선에서는 노선별로 네 역씩 게임의 열차 정차 목록에 없다. 길찾기 화면에서 해당 구간을 확인할 수 있다.
 
 울산 5001~5005번, 제주 101, 102, 111, 181, 182번에서 선정한 20개 방향별 운행 경로를 다룬다. 제주 102번은 하귀하나로마트 경유와 하귀초등학교 경유를 구분한다. 단축 운행, 임시 운행, 심야 추가편, 모든 지선이 포함되지는 않는다. 태화강역과 울산 5001번 정류소처럼 같은 시설 안에서도 서로 다른 승강장은 구분하고, 걸어서 갈아타는 후보는 별도 연결로 둔다. 보행 거리와 시간은 추정이며 실제 횡단 경로와 무장애 동선을 검증한 결과는 아니다.
 
@@ -17,7 +19,9 @@
 
 ## English
 
-The [regional file](../public/data/regional-transit.json) adds 374 rail stations and 294 bus stops. It covers Busan lines 1 to 4, Busan-Gimhae light rail, Donghae, Daegu lines 1 to 3, Daegyeong, Daejeon 1, Gwangju 1 and Incheon 1 and 2. Three extensions use Seoul's existing stations at Onsu (1 and 7) and Gimpo Airport (AREX).
+The [regional file](../public/data/regional-transit.json) contains 374 rail stations and 294 bus stops. It covers Busan lines 1 to 4, Busan-Gimhae light rail, Donghae, Daegu lines 1 to 3, Daegyeong, Daejeon 1, Gwangju 1 and Incheon 1 and 2. Three extensions use Seoul's existing stations at Onsu (1 and 7) and Gimpo Airport (AREX).
+
+The planner reuses 88 stations and 93 links already in the capital network for Incheon. In-game stations cover those 88 plus 96 in Busan, 55 in Daegu, 20 in Gwangju and 22 in Daejeon. The remaining 93 stations support directions only. Regional guidance uses each station’s first entrance in the game, including five estimated locations. An entrance does not imply service on every line at that station. For example, Dongnae in Busan has only part of its service in the game. Daegu lines 1 and 2 each have four stops missing from the in-game train pattern. The planner flags affected journeys.
 
 The 20 directional bus patterns cover selected services on Ulsan 5001 to 5005 and Jeju 101, 102, 111, 181 and 182. Jeju 102 has two branches in each direction at Hagwi. Short turns, temporary and additional night services and other branches may be absent. Distinct platforms keep their stop IDs. Selected walking connections, including Taehwagang rail to the two Ulsan 5001 platforms, use estimated distances and times. Pedestrian crossings and step-free access have not been surveyed.
 
