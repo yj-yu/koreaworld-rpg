@@ -40,4 +40,9 @@ try {
   assert.ok(n > 150 && none < 20, `home dinner rows ${n}, days without an evening meal row ${none}`);
   for (const [u, blocks] of pool.c) for (const [a, b] of blocks) assert.ok(!R.plans[u].some(r => r[2] === 'dinner_local' && r[0] <= a && r[1] >= b), 'no start screen block inside a home dinner');
 }
+// 77회차: 깃든 시민이 집 저녁 칸을 마치면 집밥 한 끼를 먹는다 (칸 완료 함수 안에서 homeMeal을 부르고 먹은 시각을 남긴다)
+{
+  const ui = fs.readFileSync(new URL('../public/npc/npc-ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /b\[2\] === 'dinner_local' && b\[6\] === 'meal_home'\) \{ life\.ate = [^;]+; homeMeal\(life\); \}/, 'finishing a home dinner row serves a home meal');
+}
 console.log('[PASS] routine-rules: replica bake leaves the game file and the 125 plans as they are');

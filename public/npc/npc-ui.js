@@ -1127,6 +1127,8 @@ export function create(X) {
       } else pay(rw.xp, rw.won, n, fmtTpl(L.mem, [an.label, ak]), an.lat, an.lon);
       // 19차 비평: 시간으로 마친 칸(공원, 수다, 집에서 쉬기)은 욕구를 채우지 않아 재미, 친구가 7시간 0이었다. 그 칸에서 효과가 없었으면 칸의 몫을 준다
       const sfx = SLOT_FX[b[2]]; if (sfx && (!life.fxd?.has(k) || b[2] === 'cafe_break')) dispatchEvent(new CustomEvent('koop:act', { detail: { fx: sfx, slot: 1 } }));
+      // 77회차: 집 저녁 칸(일과의 dinner_local, 이유 meal_home)을 마치면 실제로 한 끼를 먹는다. 전에는 '저녁 식사 완료'만 뜨고 배고픔은 그대로였다 (시간을 넘길 때만 18시 반 끼니가 따로 차려졌다)
+      if (b[2] === 'dinner_local' && b[6] === 'meal_home') { life.ate = S.simClockH; homeMeal(life); }
       if (ffNote({ done: ak, spent: price || 0, xp: rw.xp }) || life.qk === k && !label) return;
       onToast?.(trTpl(rw.t, rw.a, rw.a.length === 1 ? [0] : [1]));
     };
