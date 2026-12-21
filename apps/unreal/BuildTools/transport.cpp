@@ -74,12 +74,14 @@ int main(int Argc,char** Argv)
         auto Bad=Data;
         U32 Invalid=0x7fc00000u;
         if (!K || K==1 || K==15) Invalid=0;
-        std::memcpy(Bad.data()+Offset+4*K,&Invalid,4);
+        assert(Offset<=Bad.size() && Bad.size()-Offset>=sizeof(Item));
+        std::memcpy(Bad.data()+Offset+sizeof(Invalid)*K,&Invalid,sizeof(Invalid));
         assert(!State.Open(Bad.data(),Bad.size()) && !State.Transport.Count);
         ++Rejected;
     }
     auto Cloned=Data;
-    std::memcpy(Cloned.data()+Offset+64,Cloned.data()+Offset,64);
+    assert(Offset<=Cloned.size() && Cloned.size()-Offset>=2*sizeof(Item));
+    std::memcpy(Cloned.data()+Offset+sizeof(Item),Cloned.data()+Offset,sizeof(Item));
     assert(!State.Open(Cloned.data(),Cloned.size()));
     assert(!State.Open(Data.data(),Data.size()-1));
     assert(!State.Transport.Open(nullptr,64));
