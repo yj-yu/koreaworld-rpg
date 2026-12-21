@@ -717,6 +717,16 @@ const neungsanriWash = `
   float wash = (1. - smoothstep(.35, 5.7, length(delta))) *
     smoothstep(-.65, .4, -delta.y) * max(0., slope.y);
 `;
+// Four low amber path lights, no floodlighting along the wall.
+const naseongWash = `
+  float guideX = clamp(9. * floor((vRidge.x + 21.5) / 9.) - 17., -17., 10.);
+  vec2 delta = vec2(guideX,2.) - vRidge.xz;
+  float wash = (1. - smoothstep(.3, 5., length(delta))) *
+    (.12 + .88 * max(0.,dot(slope,normalize(vec3(delta.x,1.3,delta.y)))));
+  float face = 1. - smoothstep(.3,.75,abs(slope.y));
+  float lichen = sin(vRidge.z*3.7 + sin(vRidge.y*7.)) * cos(vRidge.y*5.3 + sin(vRidge.z*6.));
+  diffuseColor.rgb *= 1. + .17 * face * lichen;
+`;
 const ridgeWash = `
         float wash = 0.;
         for (int i=0; i<4; i++) {
@@ -726,28 +736,29 @@ const ridgeWash = `
         }
 `;
 
-function lightRidge(m, lamps) {
+function lightRidge(m, lamps, wall = false) {
   const buyeo = !lamps;
   m.userData.receiveShadow = true;
   m.emissive.setRGB(.62,.44,.22);
   m.roughness = .94;
-  m.customProgramCacheKey = () => buyeo ? 'buyeoPath' : 'ridgeLamps';
+  m.customProgramCacheKey = () => wall ? 'naseong' : buyeo ? 'buyeoPath' : 'ridgeLamps';
   m.onBeforeCompile = shader => {
     if (lamps) shader.uniforms.uRidgeLamps = { value: lamps };
     const varying = 'varying vec3 vRidge;\n';
     const begin = '#include <begin_vertex>';
     shader.vertexShader = varying + shader.vertexShader.replace(begin, begin + `
-      vRidge = position * (length(modelMatrix[0].xyz) < .01 ? ${buyeo ? '.003' : '.001'} : 1.);
+      vRidge = position * (length(modelMatrix[0].xyz) < .01 ? ${wall ? '.002' : buyeo ? '.003' : '.001'} : 1.);
     `);
     const light = '#include <emissivemap_fragment>';
     shader.fragmentShader = varying + (buyeo ? '' : 'uniform vec2 uRidgeLamps[4];\n') +
       shader.fragmentShader.replace(light, light + `
         vec3 slope = inverseTransformDirection(normal, viewMatrix);
-        ${buyeo ? neungsanriWash : ridgeWash}
+        ${wall ? naseongWash : buyeo ? neungsanriWash : ridgeWash}
         vec3 grain = fract(floor(vRidge * vec3(47.,18.,47.)) * vec3(.1031,.103,.0973));
         grain += dot(grain, grain.yzx + 33.33);
         float straw = fract((grain.x+grain.y)*grain.z) - .5;
         float turf = smoothstep(.002,.028,diffuseColor.g - diffuseColor.b) * max(0.,slope.y);
+        ${wall ? "turf = max(turf, face);" : ""}
         diffuseColor.rgb *= 1. + .44 * turf * straw * (1. - smoothstep(.018,.09,length(fwidth(vRidge))));
         totalEmissiveRadiance *= diffuseColor.rgb * ${buyeo
           ? '(vec3(.06,.12,.43) * (.4 + .6 * max(0.,dot(slope,vec3(-.6,.6,.53)))) + vec3(wash))'
@@ -768,6 +779,7 @@ export function prepareLandmarkMaterial(m, glass = /glass|glazing|curtainwall/i.
   if (m.userData?.roadSurface === true) Object.assign(m, roadDepth);
   if (id === 'palace-kr-dosanseowon' && m.name === 'Palace_Atlas.004') return lightDosan(m);
   if (seowonPorches[id] && (seowonTablets[m.name] || m.name.endsWith('_glow'))) return seowonFinish(m,seowonPorches[id]);
+  if (id === 'buyeo-naseong-east-gate' && m.name.endsWith('_panel')) return lightRidge(m, null, true);
   if (id === 'buyeo-neungsanri-tombs' && m.name.endsWith('_panel')) return lightRidge(m);
   if (ridgeLamps[id] && m.name.endsWith('_panel')) return lightRidge(m, ridgeLamps[id]);
   if (id === 'andong-byeongsanseowon-mandaeru' && m.name === 'mandaeru_panel') {

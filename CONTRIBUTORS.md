@@ -79,11 +79,13 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-20: Thank you for making map travel accessible from the minimap and giving players control over mouse capture.
 - 2026-12-20: Thank you for adding Jeju Stone Park and removing duplicate places when search results include external map data.
 - 2026-12-20: Thank you for clarifying GPS permissions and making the English starting location instructions work for both touch and mouse users.
+- 2026-12-21: Thank you for fitting roofs to complex building footprints and bringing roads and walking surfaces back to the right elevation when terrain arrives late.
 - 2026-12-21: Thank you for keeping cars in line at Sadang stops and forks and measuring how far surveyed bus lanes follow each street.
 - 2026-12-21: Seoul signal approach bearings and separation of surface and elevated stops
 - 2026-12-21: Thank you for using regional moving rates and Sejong taxi licence counts to vary the mix of moving vans and taxis on local roads.
 - 2026-12-21: Thank you for using Seoul commute shares to keep citizens who walk or drive to work out of bus queues.
 - 2026-12-21: Thank you for using regional bus commuting shares to estimate how many people wait at local bus stops.
+- 2026-12-21: Thank you for restoring the shoreline at Jagalchi in Busan and school grounds when map files arrive late.
 - 2026-12-21: Thank you for matching Seoul stops to the boarding side and checking how far buses stop from junctions.
 - 2026-12-21: Thank you for routing walkers along both crossing directions at the height of the painted kerbs and keeping both entrances to Gwanghwamun Square connected.
 - 2026-12-21: Thank you for using daytime population by province to reflect commuting patterns in weekday pedestrian counts.
@@ -222,11 +224,13 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-20: 미니맵과 큰 지도에서 원하는 곳으로 바로 이동하고 마우스 잠금을 직접 선택할 수 있게 해 주셔서 고맙습니다.
 - 2026-12-20: 제주돌문화공원을 지도에 추가하고 외부 지도에서 찾은 같은 장소가 검색 결과에 한 번만 나오도록 개선해 주셔서 고맙습니다.
 - 2026-12-20: 영어 시작 화면에서 터치와 마우스 모두에 맞게 위치 선택 방법을 안내하고 GPS 권한 문구를 다듬어 주셔서 고맙습니다.
+- 2026-12-21: 복잡한 건물에서도 실제 외곽선을 따라 지붕을 잇고, 늦게 도착한 지형에 맞춰 걷는 높이와 도로까지 복구해 주셔서 고맙습니다.
 - 2026-12-21: 사당역 정지선과 분기에서 차례를 지키도록 하고 실측선이 도로와 나란히 이어지는 길이로 버스전용차로를 판별해 주셔서 고맙습니다.
 - 2026-12-21: 서울 실측 신호의 진입 방위와 지상, 고가 정지 위치 구분
 - 2026-12-21: 시도별 이사 비율과 세종시 택시 면허 대수를 반영해 지역마다 이삿짐 차량과 택시가 다르게 보이도록 해 주셔서 고맙습니다.
 - 2026-12-21: 서울의 통근 수단 분포를 반영해 걷거나 운전하는 시민이 버스 정류장에서 기다리던 문제를 고쳐 주셔서 고맙습니다.
 - 2026-12-21: 시도별 버스 통근 비율에 맞춰 지방 정류장에서 기다리는 시민 수를 조정해 주셔서 고맙습니다.
+- 2026-12-21: 지도가 늦게 도착해도 부산 자갈치 앞 해안선과 학교 운동장이 제자리로 돌아오도록 고쳐 주셔서 고맙습니다.
 - 2026-12-21: 서울 버스정류장을 승차문 쪽에 맞추고 정차 지점과 교차로의 거리까지 확인해 주셔서 고맙습니다.
 - 2026-12-21: 횡단보도 두 방향과 실제 연석의 높이를 따라 시민이 걷게 하고, 광화문광장 진입로를 양쪽 모두 지켜 주셔서 고맙습니다.
 - 2026-12-21: 시도별 주간인구를 적용해 평일 낮의 보행자 수에 지역 간 통근 흐름이 반영되도록 해 주셔서 고맙습니다.

@@ -3017,7 +3017,13 @@
   {
     "key": "skatePark", "id": "w300112070", "name": "평양스케이트파크", "en": "Pyongyang Skate Park",
     "lat": 39.02814994, "lon": 125.76717375, "h": 12.8, "y": 14.0, "angle": -76.8, "city": "평양시", "pack": "river-ice",
-    "finish": "riverIce", "near": 212, "view": [39.02743861,125.76740631,314.62,-0.195], "horizon": 1900,
+    "finish": "riverIce", "near": 212, "view": [39.02840082,125.76712016,37.435,-0.088], "horizon": 1900,
     "clear": [[0,0,177,71,14.0,19],[-60,-36,47,13,14.0,14]], "exclude": ["w1220624293"]
+  },
+  {
+    "key": "generalHospital", "id": "w788102545", "name": "평양종합병원", "en": "Pyongyang General Hospital",
+    "lat": 39.02887799, "lon": 125.77136232, "h": 79.72, "y": 13.5, "angle": 13.35, "city": "평양시", "pack": "general-hospital",
+    "finish": "generalHospital", "near": 337, "view": [39.0282357,125.77448179,282.499,-0.386], "horizon": 3260,
+    "clear": [[54,7,380,106,13.5,16],[229,5,84,100,13.5,16]], "exclude": ["w828201005"]
   }
 ]

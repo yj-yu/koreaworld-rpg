@@ -503,8 +503,24 @@ The sources give different lane counts. We fitted 21 pairs across the available 
 - Uri Tours의 [천장 철골과 채광창](https://commons.wikimedia.org/?curid=31633087), [빙판 옆 보호대](https://commons.wikimedia.org/?curid=36440196), [2014년 6월 20일 통일뉴스에 실린 빙판과 북쪽 출입구](https://www.tongilnews.com/news/articleView.html?idxno=107798)를 참고했다. 빙판은 건물 폭과 사진 속 선을 보고 60 m x 30 m로 잡았다.
 - 북쪽 [평양스케이트파크](https://www.openstreetmap.org/way/300112070)와 [서남쪽 건물](https://www.openstreetmap.org/way/1220624293)은 각각 따로 그렸다. Uri Tours의 [야간 조명](https://commons.wikimedia.org/?curid=31632794), [초록색 벽의 물결무늬](https://commons.wikimedia.org/?curid=36440193), [경사대와 난간](https://commons.wikimedia.org/?curid=36440195)을 참고했다.
 
+[빙판](https://commons.wikimedia.org/?curid=36440196)과 [스케이트파크](https://commons.wikimedia.org/?curid=36440193) 사진에서 두세 명씩 모였다가 간격이 벌어지는 모습과 복장 색을 참고했다. 빙상장은 2014년 보도의 오전 10시부터 오후 6시까지를 게임에 적용했다. 실외 인라인은 눈비가 없는 날 오전 8시부터 오후 8시까지로 가정했다. 폭풍이 오면 두 곳 모두 쉰다. 두 곳의 인원과 주행 경로는 연출이다. 시민은 가상 인물이며 인구 통계에 포함하지 않는다. 기기에서 동작 줄이기를 켜면 제자리에 선다.
+
 높이와 색, 간판, 계단과 관람석 배치, 야경, 대여소 용도와 안쪽 소품은 추정이다. 류경원은 외관만 구현했다. 두 운동 시설은 걸어서 둘러볼 수 있다. 플레이어가 신발을 빌리거나 스케이트를 타는 기능은 없다.
 
 The 2012 opening report distinguishes three facilities. The labels on OSM are ambiguous at the south end. The model follows the mapped parts, placing the health complex at the Okryu Bridge end, the ice rink across the covered passage and the roller park farther north. Colour samples from Sentinel-2 L2A tile 51SYD on 21 September 2025 and 14 May 2026 show a light roof with a darker join. The imagery is too coarse for individual windows.
 
 Laika ac (2012 and 2014, CC BY-SA 2.0), Jan Engelhardt (2019, CC BY-SA 4.0), Uri Tours (2013 and 2014, CC BY-SA 2.0) and the linked Tongil News article provided visual references. All geometry and textures are original. Heights, the six roof control points, 60 m by 30 m ice sheet, stairs and gallery, lettering, lighting and the use of the small western building for skate hire are estimates. The health complex has an exterior only. Both sports grounds are open to walkers. There is no player skating or rental interaction.
+
+The two photographs of people on the ice and on the paved track informed clothing colours and spacing. Nine adult skaters use the covered rink from 10 am to 6 pm, following the hours reported in 2014. The thirteen inline skaters appear in dry weather from 8 am to 8 pm. Neither group appears during a storm. The outdoor hours, counts and paths are estimates. The visitors are fictional and excluded from population statistics. Reduced motion holds them still.
+
+<a id="general-hospital"></a>
+### 평양종합병원 / Pyongyang General Hospital
+
+[대동강구역의 병원 부지](https://www.openstreetmap.org/way/788102545) 중심에서 [본관 외곽선](https://www.openstreetmap.org/way/828201005)과 각 부분의 지도를 대조했다. 동쪽 문수거리에서 바라보면 초록색 1이 붙은 [북쪽 병동](https://www.openstreetmap.org/way/828201008)이 뒤로 물러나 있고, 2가 붙은 [남쪽 병동](https://www.openstreetmap.org/way/828201009)은 가까이 있다. 높게 걸린 유리 연결통로와 아래쪽 곡면 통로의 높이는 서로 다르다. 꼭대기 두 층은 [북쪽](https://www.openstreetmap.org/way/828201007)과 [남쪽](https://www.openstreetmap.org/way/828201012)의 22층 표기와 사진을 참고해 흰색 차양 아래가 열린 구조로 만들었다.
+
+- [2020년 9월 17일 위성사진과 조감도](https://www.38north.org/2020/09/pyongyang092420/)와 [2024년 3월 17일 위성사진](https://www.dailynk.com/20241105-4/)에서 낮은 건물의 옥상과 서쪽 착륙장 위치를 비교했다. Copernicus Sentinel-2 L2A의 2025년 9월 21일(51SYD, 52SBJ)과 2026년 5월 14일(51SYD) 자연색 자료에서도 밝은 지붕과 그 사이의 어두운 부분이 구분된다. 10 m 화소로 창틀이나 간판을 구별할 수는 없다.
+- [낮 전경](https://www.dailynk.com/20250930-1/)과 [준공 당시 동쪽 야경](https://www.nknews.org/2025/10/kim-jong-un-demands-major-health-sector-reform-at-pyongyang-hospital-opening/), [지붕 정원과 강이 함께 보이는 사진](https://cn.yna.co.kr/view/ACK20251105000300881)을 비교했다. [진입로 양쪽 곡선](https://www.openstreetmap.org/way/976023709)을 따라 둥근 덮개를 두었다. 덮개 아래로 지하 주차장을 들어가는 기능은 없다.
+
+두 병동의 높이, 층고, 옥상 구조와 식재, 간판 글꼴과 문구 배치, 야간 조명, 동서 출입구의 문과 계단, 화분과 주차선은 추정이다. 주차 구역의 구급차는 위치와 차종, 도색을 확인하지 못해 가상의 소형 승합차로 구성했다. 병원은 외관만 구현했다.
+
+Seen from Munsu Street, the northern ward marked 1 stands farther back than ward 2. The model follows the hospital parcel, building parts and the two drive curves on OpenStreetMap. The parts show 20 floors with portions rising to 22. Construction photographs, a September 2020 satellite view published by 38 North, the March 2024 view published by Daily NK, and two dates of Sentinel-2 imagery informed the footprint, bright roof surfaces and the position of the pad. The 10 m imagery cannot resolve individual windows. Daylight and opening photographs informed the numbered ends, upper bridge, lower curved passage, roof garden and canopy shapes. Heights, details of the roof frame, planting, doorways, signs, lights, parking stripes and planters are estimates. The small medical van is fictional. Its make, markings and parking place are unconfirmed. The hospital is an exterior model. The covered drives do not provide underground access. All models and surface artwork are original.

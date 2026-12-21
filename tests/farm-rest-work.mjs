@@ -2,7 +2,7 @@
 //   한겨울은 쉬는 날 일과. 전국 시민 목록(national-citizens), 지방 시민 묶음(regional-citizen), npc.js restSync가 같은 규칙 (추정)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { farmBusy, restWorks, FARM_J } from '../public/npc/work-day.js';
+import { farmBusy, restWorks, FARM_J, planForDay } from '../public/npc/work-day.js';
 import { createDirectory } from '../public/npc/national-citizens.js';
 import { regionPool, FARM_OCC } from '../public/npc/regional-citizen.js';
 globalThis.__game = { month: 5 };
@@ -24,5 +24,6 @@ const pool = ['가', '나', '다'].flatMap(g => regionPool(SC, { sido: '경북',
 const fm = pool.filter(n => n.occupation === FARM_OCC && n.planR);
 assert.ok(fm.length >= 3 && fm.every(n => n.plan === n.planW), 'regional farmers work on a May rest day');
 const src = fs.readFileSync('public/npc/npc.js', 'utf8');
-assert.match(src, /c\.plan = on && !restWorks\(c\) \? c\.planR \|\| c\.planW :/);
+assert.match(src, /c\.plan = planForDay\(c, restOn, dayK, snOn\)/);
+for (const n of fm) assert.equal(planForDay(n, true, null), n.planW, 'a farmer works on a busy weekend');
 console.log('[PASS] farm-rest-work');

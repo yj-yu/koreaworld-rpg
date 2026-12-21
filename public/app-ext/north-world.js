@@ -758,6 +758,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     hamhungquarter:{file:'north-hamhung-quarter.js',plain:{},panel:{}},
     goldLane:{file:'north-gold-lane.js',plain:{},panel:{}},
     riverIce:{file:'north-river-ice.js',plain:{},panel:{}},
+    generalHospital:{file:'north-general-hospital.js',plain:{},panel:{}},
     chongchun:{file:'north-chongchun.js',plain:{},panel:{}},
     farmhomes:{file:'north-farmhomes.js',plain:{},panel:{}},
     changjon:{file:'north-changjon.js',plain:{},panel:{}},
@@ -923,6 +924,13 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   }
   const plaza=streetFigure('pohangPlaza',p=>[p.x,p.z],
     'north-plaza.js',null,'plazaCyclists',6.5,19,true);
+  // Ice under cover, open pavement in the next block. Load each set of
+  // visitors only while its own course is near and open.
+  const skating=districts.get('KP river-ice');
+  const gliders=streetFigure('outdoorRink',p=>[p.x,p.z],
+    'north-skaters.js',null,'skaters',10,18,false,null,75,93);
+  const rollers=streetFigure('skatePark',p=>[p.x,p.z],
+    'north-skaters.js',null,'skaters',8,20,true,null,106,125);
   const fair=streetFigure('electronicsHall',p=>{
     const a=p.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     return [p.x+15*c-43.5*s,p.z+15*s+43.5*c];
@@ -1033,6 +1041,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     bus?.frame(now,pos,light);
     cycles?.frame(now,pos,light);
     plaza?.frame?.(now,pos,light);
+    gliders?.frame?.(now,pos);
+    rollers?.frame?.(now,pos);
   }};
   // A trip can put several independently loaded districts in sight. Wait for
   // all of them at spawn, reuse neighbouring paints and release old geometry,
@@ -1141,6 +1151,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       vehicles?.dispose();
       regional?.dispose();
       plaza?.clear();
+      gliders?.clear();
+      rollers?.clear();
       fair?.clear();
       clearFilm();
       florist?.clear();
@@ -1175,7 +1187,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     },
     tramGrade,
     tramTracks,
-    get vehicles() { return bus||cycles||plaza?.frame?fleet:vehicles; },
+    get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame?fleet:vehicles; },
     ...surf, regions, places, sites, routes: meta.roads, relief, detect, view, water,
     async warm(x,z) {
       // Stage the destination page before leaving the previous position.
@@ -1221,6 +1233,12 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       const light=lightHour();
       shelters?.watch(pos,light);
       plaza?.watch(pos,light,collider);
+      if(skating?.city&&skating.detail.get(meta.detailPlanes?.outdoorRink)?.data)
+        gliders?.watch(pos,light,collider);
+      else gliders?.clear();
+      if(skating?.city&&skating.detail.get(meta.detailPlanes?.skatePark)?.data)
+        rollers?.watch(pos,light,collider);
+      else rollers?.clear();
       fair?.watch(pos,light,collider);
       florist?.watch(pos,light,collider);
       coach?.watch(pos,light,collider);

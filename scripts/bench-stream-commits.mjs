@@ -34,37 +34,44 @@ await settle();
 stream.resetPerfCounters();
 
 const stats = [];
-let offset = 0, over = 0, max = 0;
+const label = 'stream-bench';
+const over = new Set();
+let offset = 0, frame = 0, max = 0, flushSpikes = 0, swapSpikes = 0;
 const baseMeasure = performance.measure.bind(performance);
 performance.now = () => nativeNow() + offset;
 performance.measure = (name, options, ...extra) => {
-  if (name === 'stream-bench') {
-    over++;
+  if (name === label || name.startsWith(label + ':')) {
+    // A flush and its deferred scene swap can spike in the same frame.
+    over.add(frame);
+    if (name.startsWith(label + ':swap')) swapSpikes++;
+    else flushSpikes++;
     max = Math.max(max, options.end - options.start);
     return;
   }
   return baseMeasure(name, options, ...extra);
 };
-stream.setSpikeLabel('stream-bench');
+stream.setSpikeLabel(label);
 try {
   for (const [dx, dz] of legs) {
     const first = stream.committedCount;
-    over = max = 0;
+    over.clear();
+    max = flushSpikes = swapSpikes = 0;
     stream.resetPerfCounters();
     vel.set(dx * speed, 0, dz * speed);
-    for (let f = 0; f < frames; f++) {
+    for (frame = 0; frame < frames; frame++) {
       offset += 1000 / 60;
       pos.addScaledVector(vel, 1 / 60);
       pos.y = S.heightAt(pos.x, pos.z) + 210;
       aim();
       stream.update(pos, vel, false, camera);
-      if (f % 4 === 0) fakeRender(scene, stream.root, camera);
+      if (frame % 4 === 0) fakeRender(scene, stream.root, camera);
       await tick();
     }
     const commits = stream.committedCount - first;
     assert.ok(commits >= 10, 'flight must exercise the commit queue');
     const state = stream.stats().zeroHitch;
-    stats.push({ over, commits, maxMs: +(max || state.maxCommitMs).toFixed(3),
+    assert.ok(state.maxCommitMs <= budget || flushSpikes > 0, 'missing over-budget flush measurements');
+    stats.push({ over: over.size, flushSpikes, swapSpikes, commits, maxMs: +(max || state.maxCommitMs).toFixed(3),
       p95Ms: state.p95CommitMs });
   }
 } finally {

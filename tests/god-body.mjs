@@ -199,6 +199,12 @@ console.log('god-body family and wallet: ok');
   const R = JSON.parse(fs.readFileSync(new URL('../public/data/npc/routines.json', import.meta.url)));
   for (const c of C) { c.plan = c.planW = R.plans?.[c.uuid]; c.planR = R.plansRest?.[c.uuid]; }
   const n = { uuid: 'tst', displayName: '김승익', age: 41, sex: '남자', family_type: '배우자,자녀와 거주', anchors: { home: { lat: 37.59, lon: 126.96, label: '집' }, shelter: { lat: 37.58, lon: 126.96, label: '역' }, leisure: { lat: 37.58, lon: 126.97, label: '공원' } } };
+  // '배우자 별거'는 동거 가족이 아니다. 자녀는 집과 생활비 계산에 남긴다.
+  const apart = { ...n, marital_status: '배우자있음', family_type: '자녀와 거주 (배우자 별거)' };
+  assert.deepEqual(F.famCitizens(apart, C).map(c => c.fam.k), ['ch']);
+  const { monthOf } = await import('../public/god/body.js');
+  assert.equal(monthOf(apart).sp, null);
+  assert.deepEqual(familyOf({ ...n, marital_status: '사별' }).map(f => f.k), ['ch'], '이전 가족 표기보다 혼인 상태 우선');
   const L = F.famCitizens(n, C), L2 = F.famCitizens(n, [...C, ...L]);
   assert.equal(L.length, 2);
   assert.deepEqual(L.map(c => c.displayName), L2.map(c => c.displayName), '가족 시민이 섞인 목록으로 다시 만들어도 같은 사람');

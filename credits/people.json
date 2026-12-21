@@ -219,6 +219,11 @@
         },
         {
           "date": "2026-12-21",
+          "ko": "복잡한 건물에서도 실제 외곽선을 따라 지붕을 잇고, 늦게 도착한 지형에 맞춰 걷는 높이와 도로까지 복구해 주셔서 고맙습니다.",
+          "en": "Thank you for fitting roofs to complex building footprints and bringing roads and walking surfaces back to the right elevation when terrain arrives late."
+        },
+        {
+          "date": "2026-12-21",
           "ko": "사당역 정지선과 분기에서 차례를 지키도록 하고 실측선이 도로와 나란히 이어지는 길이로 버스전용차로를 판별해 주셔서 고맙습니다.",
           "en": "Thank you for keeping cars in line at Sadang stops and forks and measuring how far surveyed bus lanes follow each street."
         },
@@ -241,6 +246,11 @@
           "date": "2026-12-21",
           "ko": "시도별 버스 통근 비율에 맞춰 지방 정류장에서 기다리는 시민 수를 조정해 주셔서 고맙습니다.",
           "en": "Thank you for using regional bus commuting shares to estimate how many people wait at local bus stops."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "지도가 늦게 도착해도 부산 자갈치 앞 해안선과 학교 운동장이 제자리로 돌아오도록 고쳐 주셔서 고맙습니다.",
+          "en": "Thank you for restoring the shoreline at Jagalchi in Busan and school grounds when map files arrive late."
         },
         {
           "date": "2026-12-21",

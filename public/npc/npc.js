@@ -31,7 +31,6 @@ import {
 import { createCitizenDensity, crowdMix, isWeekend, tempCrowd } from './citizen-density.js';
 import { weekday } from '../traffic-ext/nightlife.js';
 import { breakNow, lunarPhase, suneungNow } from '../lib/kr-holidays.js';
-import { suneungPlan } from './suneung-plan.js';
 import { paintedCrossings, crossingIndex, zebraLinks, crossingClear, onCrossing, fitsKerb, cutAtZebras } from './crosswalk.js';
 import { sidewalkQueue } from './sidewalk-queue.js';
 import { createHomeProbes, trimAlleys, retracePark, pedestrianFlow, pedestrianLink, pedestrianRoute, sidewalkCourtesy, rainWalk, recentRain, walkGreeting, canJoinWalk, canPauseAlone, pauseAtWaypoint, offerRoom, MEET_STREET, FRIEND_STREET, OTHER_STREET, SHARED_STREET, isWalkOffer } from './walking.js';
@@ -39,7 +38,7 @@ import { dialectFor } from './dialect.js';
 import { createRegionalCitizens } from './regional-citizen.js';
 import { lookFor, stepGuest } from './citizen-avatar.js';
 import { loadNamed, makeNamed, saveNamedLook } from './named-citizen.js';
-import { varyDay, restWorks, dayPlan, dayKey, offDay } from './work-day.js';
+import { varyDay, dayKey, planForDay, startDay } from './work-day.js';
 import { commuteMode, modeCommute } from './commute-time.js';
 import { sunPhase } from '../lib/sun-times.js';
 export { lookFor };
@@ -72,7 +71,11 @@ export function createNpcManager(
   let cMat, boneTex = null, styleTex = null, citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
   let streetHour = -1;
   let lastBody, lastPX = 1e9, lastPZ = 1e9, lastKey = '', warmed = false, simT = 0, unread = 0, ride = null, trk = null, trkT = 0, hmT = 0;
-  const homeIn = new Map(), atHome = (n, h) => homeIn.get(n.uuid) === planAt(n, h)?.[0];
+  const homeIn = new Map();
+  const atHome = (n, h) => {
+    const start = homeIn.get(n.uuid);
+    return start != null && start === planAt(n, h)?.[0];
+  };
   const commutes = createCommutes();
   const commuteNow = (n, b, h, rain) => b?.[2] === 'commute_transit'
     ? commutePosition(commutes.slot(n, b, rain)?.trip, h * 60) : null;
@@ -159,7 +162,7 @@ export function createNpcManager(
     if (existing || !u?.startsWith('national:')) return existing;
     const { directory } = await import('./national-citizens.js');
     const n = (await directory()).resolve(u, restOn);
-    if (n && !restOn && snOn) n.plan = suneungPlan(n.planW);
+    applyDay(n);
     return n;
   }
   const bump = n => { unread = open ? 0 : min(99, unread + n); const b = D.getElementById(NID[1]); if (b && ui) b.textContent = fmtTpl(ui.rd.hud[+!!unread], [unread]); };
@@ -2236,6 +2239,9 @@ export function createNpcManager(
   }
   // 쉬는 날(토, 일, 공휴일, 대체공휴일)에는 굽힌 휴일 계획(routines.json plansRest)을 쓴다. 날이 바뀌면 다시 고른다 (__game.weekday로 고정 가능)
   let restOn = null, snOn = false, restT = 0, dayK = null;
+  function applyDay(c) {
+    if (c?.planW) c.plan = planForDay(c, restOn, dayK, snOn);
+  }
   function restSync(force) {
     // 수능일(평일): 직장인 아침이 한 시간 늦다 (suneung-plan.js, 추정)
     const wd = weekday(), on = wd === 0 || wd === 6, sn = !on && suneungNow();
@@ -2245,7 +2251,8 @@ export function createNpcManager(
     restOn = on; snOn = sn; dayK = dk;
     const body = ux?.life?.n;
     const residents = body?.uuid.startsWith('national:') ? [...citizens, body] : citizens;
-    for (const c of residents) if (c.planW) { c.plan = on && !restWorks(c) ? c.planR || c.planW : sn ? (c.planS ||= suneungPlan(c.planW)) : c.planW; if (on && c.plan === c.planR) c.plan = dayPlan(c.plan, c, dk); if (!on) c.plan = offDay(c, dk) || c.plan; /* 주말에도 일하는 사람의 평일 휴무 (work-day.js, 추정) */ }
+    startDay(residents, homeIn, on, dk, sn);
+    regCit.updatePlans(applyDay);
   }
   function directions(px,pz,d,target = ride) {
     const heading = round(((atan2(target.x - px, pz - target.z) * 57.3 + 360) % 360) / 45) & 7;
@@ -3574,6 +3581,7 @@ export function createNpcManager(
       if (disposed || !ux) throw Error('Citizen manager unavailable');
       const result = makeNamed(citizens, intent, point, profile, restOn), n = result.citizen;
       if (result.fresh) {
+        applyDay(n);
         guMap.get(n.districtShort)?.push(n);
         lastKey = '';
       }

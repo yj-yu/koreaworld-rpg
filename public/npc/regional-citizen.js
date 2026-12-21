@@ -7,7 +7,7 @@ import { TERMINALS } from '../traffic-ext/terminals.js';
 import { OLD_SIDO, KID_SIDO } from './region-ages.js';
 import { AGRI_SIDO, AGRI_ALL, OLD_JOBS, OLD_JOB_AGE } from './ko-personas.js';
 import { earns } from '../lib/kr-occupation.js';
-import { varyDay, restWorks } from './work-day.js';
+import { varyDay, restWorks, FARM_J, startOf } from './work-day.js';
 import { shortCommute, commuteK, commuteMode, modeCommute } from './commute-time.js';
 export const SUR = ['김', '이', '박', '최', '정', '강', '조', '윤', '장', '임', '한', '오', '서', '신', '권', '황', '안', '송', '류', '홍', '전', '고', '문', '양', '배'];
 // 이름은 사람 이름이라 영어 화면에서 i18n.js 가 로마자로 읽음(서울 시민 이름처럼 사전에 넣지 않음): 그래서 사전 뽑기(i18n-extract)가 건너뛰는 객체 키로 둠
@@ -72,7 +72,7 @@ export function safeHobbies(npk) {
 }
 
 // reg: { sido, sigungu, lat, lon }(지역 중심), places: [{ name, kind, lat, lon }], T: templates.json(npk, pf), hash: 문자열 → 정수, trait(n): 원래 시민의 취미 이름들
-export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set()) {
+export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(), directoryJob) {
   const h = hash(`${reg.sido}|${reg.sigungu}|${n.uuid}`) >>> 0, gu = reg.sigungu.split(' ')[0], sx = n.sex === '여자' ? 'f' : 'm';
   // 이름: 지역 안에서 겹치지 않게
   let name = '';
@@ -89,18 +89,23 @@ export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(
   const shelter = sp ? { lat: sp.lat, lon: sp.lon, label: placeName(sp.name) } : { ...around(reg, h >>> 8, 0.2, 0.8), label: `${gu} 버스 정류장` };
   const out = { ...n };
   let farmW = null;
-  if (n.family_type) out.family_type = regionAlone(n.family_type, reg.sido, n.age, ((h >>> 23) % 997) / 997); /* 1인 가구 비율(시도) */
+  if (n.family_type) out.family_type = regionAlone(n.family_type, reg.sido, n.age, h / 2 ** 32); /* 1인 가구 비율(시도) */
   regionMarital(n, out, reg.sido, ((hash(`ms|${reg.sido}|${n.uuid}`) >>> 0) % 997) / 997); /* 혼인 상태(시도 미혼율) */
   if (n.housing_type) out.housing_type = regionHouse(n.housing_type, reg.sido, ((h >>> 3) % 997) / 997, ((h >>> 17) % 991) / 991);
   // 농부가 된 시민은 평일 일과도 농부 출근 시각(work-day farm 6~7시)으로 다시 옮긴다(이미 옮긴 일과를 새 시작 시각으로 밀기). 쉬는 날 일과는 그대로.
   //   밤, 저녁 근무 일과(첫 행부터 일하거나 14시 넘어 시작)인 시민은 농부로 바꾸지 않는다
-  const wk = Array.isArray(n.planW) ? n.planW.findIndex(r => r[2] === 'work_focus') : -1, dayJob = !Array.isArray(n.planW) || wk > 0 && n.planW[wk][0] < 14;
-  if (earns(n) && dayJob && ((h >>> 11) % 1000) / 1000 < farmShare(reg.sido, n.age)) {
-    out.occupation = FARM_OCC;
+  const wk = Array.isArray(n.planW) ? n.planW.findIndex(r => r[2] === 'work_focus') : -1;
+  // 명부는 아직 일과가 없어서 원래 직업의 야간 근무 여부를 먼저 본다.
+  const dayJob = Array.isArray(n.planW) ? wk > 0 && n.planW[wk][0] < 14 : startOf(n) >= 0;
+  // 전국 명부는 이미 시도별 직업을 뽑았다. 일하는 외국인 주민은 거리와 같은 직업을 쓴다.
+  if (directoryJob && !(nat && earns(n))) out.occupation = directoryJob;
+  else if (earns(n) && dayJob && ((h >>> 11) % 1000) / 1000 < farmShare(reg.sido, n.age)) out.occupation = FARM_OCC;
+  else if (nat && earns(n)) out.occupation = foreignJob(((hf >>> 20) % 997) / 997) || n.occupation;
+  if (FARM_J.test(out.occupation)) {
     if (Array.isArray(n.planW)) { out.planW = varyDay(n.planW, { ...n, occupation: FARM_OCC }); if (n.plan === n.planW || n.plan === n.planR && restWorks(out)) out.plan = out.planW; delete out.planS; } /* 농번기 쉬는 날도 일함 */
     // 일터는 시내가 아니라 지역 중심에서 FARM_KM km 떨어진 논밭(방향, 거리는 해시, 추정: 시군 중심 둘레 들녘)
     farmW = { ...around(reg, h >>> 13, FARM_KM[0], FARM_KM[1]), label: fill(FARM_WORK, gu) };
-  } else if (nat && earns(n)) { const j = foreignJob(((hf >>> 20) % 997) / 997); if (j) out.occupation = j; } /* 일하는 외국인 주민은 외국인 취업자 산업 몫으로 */
+  }
   // 출퇴근길은 시도 평균 통근 시간 비로 줄인다(commute-time.js, 2025 센서스 표 28). 지금 일과(plan)가 가리키던 것을 그대로 가리키게
   //   출퇴근 수단(시도 몫, 해시): 걷는 사람은 곧장, 차로 다니는 사람은 정류장에 서지 않음(commute-time.js modeCommute)
   { const ck = commuteK(reg.sido), md = out.commute = reg.sido === '서울' ? 'transit' : commuteMode(reg.sido, ((h >>> 19) % 997) / 997); /* 서울 시민은 원래 일과 그대로 */
@@ -179,7 +184,9 @@ export function unwedYoung(sido) {
 export function regionMarital(n, out, sido, u) {
   const ms = n.marital_status; if (!ms) return out;
   if (out.family_type !== n.family_type) {
-    if (/^배우자/.test(out.family_type) && ms !== '배우자있음') out.marital_status = '배우자있음';
+    // 1인 가구 비율을 맞추려고 사별, 이혼한 사람에게 새 배우자를 만들지 않는다.
+    if (/^배우자/.test(out.family_type) && /^(사별|이혼)$/.test(ms)) out.family_type = n.family_type;
+    else if (/^배우자/.test(out.family_type) && ms !== '배우자있음') out.marital_status = '배우자있음';
     else if (/^혼자/.test(out.family_type) && /^배우자/.test(n.family_type)) out.marital_status = '사별';
     return out;
   }
@@ -212,6 +219,12 @@ export const regionText = (n, s) => (n?.region && n.province && typeof s === 'st
 // 지역별 시민 묶음 모음(최근 MAX 곳). krR: korea.detectRegion 결과 { sido, sigungu }, regions: streamer.korea.regions({ sido, sigungu, lat, lon })
 export function createRegionalCitizens({ hash, trait, T, MAX = 6 }) {
   const pools = new Map();
+  // 날짜가 바뀌면 기존 시민의 일과만 고친다. 새 지역도 그 지역의 식별자와 집을 정한 뒤 같은 규칙을 쓴다.
+  let applyDay;
+  function updatePlans(update) {
+    applyDay = update;
+    for (const { pool } of pools.values()) pool.forEach(applyDay);
+  }
   // T: templates.json 또는 그것을 돌려주는 함수(npc.js 는 템플릿을 나중에 받음)
   function poolAt(krR, citizens, regions, atlasPlaces) {
     const TT = typeof T === 'function' ? T() : T;
@@ -223,10 +236,11 @@ export function createRegionalCitizens({ hash, trait, T, MAX = 6 }) {
     if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return null;
     const reg = { sido: krR.sido, sigungu: krR.sigungu, lat: r.lat, lon: r.lon };
     e = { key, gu: krR.sigungu, pool: regionPool(citizens, reg, regionPlaces(atlasPlaces), TT, hash, trait) };
+    if (applyDay) e.pool.forEach(applyDay);
     pools.set(key, e);
     while (pools.size > MAX) pools.delete(pools.keys().next().value);
     return e;
   }
   const find = u => { if (!String(u).startsWith('kr:')) return null; for (const e of pools.values()) { const n = e.pool.find(c => c.uuid === u); if (n) return n; } return null; };
-  return { poolAt, find, get size() { return pools.size; } };
+  return { poolAt, find, updatePlans, get size() { return pools.size; } };
 }

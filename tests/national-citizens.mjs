@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { earns } from '../public/lib/kr-occupation.js';
+import { hashString } from '../public/npc/core.js';
+import { regionalize } from '../public/npc/regional-citizen.js';
+import { FARM_J, varyDay } from '../public/npc/work-day.js';
 import { createDirectory, matches } from '../public/npc/national-citizens.js';
 const get = f => JSON.parse(fs.readFileSync('public/data/npc/' + f + '.json'));
 const areas = get('citizen-areas'), tables = get('ko-personas-tables');
@@ -10,7 +13,7 @@ assert.deepEqual(new Set(d.regions.map(r => r.sido)), new Set(tables.provinces))
 assert.equal(new Set(d.regions.map(r => r.key)).size, d.regions.length);
 const ids = new Set(), districts = new Set(), stops = new Set();
 const templates = JSON.stringify(routines);
-let homemakers = 0, retired = 0;
+let homemakers = 0, retired = 0, foreignWorkers = 0;
 // Tile keys predate the roadside offset, which can move a stop across an edge.
 for (const file of fs.readdirSync('public/korea').filter(f => /^bs_.*\.json$/.test(f))) {
   for (const [x,z] of JSON.parse(fs.readFileSync('public/korea/' + file))) stops.add(x + ',' + z);
@@ -31,6 +34,15 @@ for (const area of d.regions) {
     assert.equal(!!n.anchors.work, employed, n.occupation);
     assert.equal(n.planW.some(r => r[2] === 'work_focus'), employed);
     assert.ok(n.planR.every(row => n.anchors[row[3]]), 'rest day locations exist');
+    assert.equal(!!n.anchors.work?.label.endsWith('들녘 논밭'), FARM_J.test(n.occupation), 'farm label follows the assigned job');
+    assert.ok(n.persona.includes(n.occupation));
+    if (n.nationality && employed) {
+      const base = roster.citizens.find(c => c.uuid === n.base);
+      const planW = varyDay(routines.plans[base.uuid], { ...base, anchors: { ...base.anchors } });
+      const street = regionalize({ ...base, planW }, { sido: area.sido, sigungu: area.district, ...n.anchors.home }, [], {}, hashString, []);
+      assert.equal(n.occupation, street.occupation, 'the directory keeps the occupation of a working foreign resident');
+      foreignWorkers++;
+    }
     if (n.occupation === '가사') homemakers++;
     if (n.occupation === '은퇴') retired++;
     assert.equal(n.province,area.sido);
@@ -51,10 +63,25 @@ for (const area of d.regions) {
     assert.ok(stops.has(x + ',' + z), 'arrival in real stop data');
   }
 }
+assert.ok(foreignWorkers > 0);
 assert.ok(ids.size >= 15000);
 assert.ok(homemakers > 0 && retired > 0);
 assert.equal(JSON.stringify(routines), templates, 'a local day must not change the shared templates');
 assert.equal(d.resolve('national:missing:invalid'), undefined);
+// 금요일에 열어 둔 명부에서 토요일에 고르면 취소된 산행 시간에 시작하지 않는다.
+{
+  const now = Date.now;
+  try {
+    Date.now = () => Date.UTC(2027, 0, 8, 1);
+    const area = d.regions.find(r => r.district === '과천시');
+    const person = d.list(area).find(n => n.planR.some(r => r[0] === 8.5 && r[2] === 'hike') &&
+      n.planR.find(r => r[2] !== 'home_rest' && r[2] !== 'hike')?.[0] === 15);
+    assert.ok(person);
+    Date.now = () => Date.UTC(2027, 0, 9, 1);
+    assert.equal(d.spawn(person).h, 15, 'first Saturday activity after the cancelled hike');
+    assert.equal(d.spawn(d.list(area).find(n => n.uuid === person.uuid)).h, 15);
+  } finally { Date.now = now; }
+}
 const busan = d.list(d.regions.find(r => r.sido === '부산'))[50];
 for (const q of [busan.displayName, String(busan.age), Math.floor(busan.age / 10) + '0대', busan.occupation, '부산', busan.hobbies_and_interests.split(',')[0]]) assert.ok(matches(busan,q));
 assert.ok(!matches(busan,'zzzzz'));

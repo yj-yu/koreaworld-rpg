@@ -6,7 +6,8 @@
 //   퇴근해 집에 온 뒤의 저녁은 집에서, 60세 이상은 일하는 날 밤 카페에 들르지 않는다.
 import { NO_WORKPLACE } from '../lib/kr-occupation.js';
 import { FARM_MONTH } from '../traffic-ext/farm-vehicles.js';
-import { lunarPhase } from '../lib/kr-holidays.js';
+import { lunarPhase, suneungNow } from '../lib/kr-holidays.js';
+import { suneungPlan } from './suneung-plan.js';
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const u01 = (s, k) => (hash(s + ':' + k) % 10007) / 10007;
 const r5 = h => Math.round(h * 12) / 12; // 5분 단위
@@ -34,7 +35,7 @@ export const HIKE_DAY = .22;
 /** 날짜 키: 한국 날짜. 요일을 고정한 점검(__game.weekday)에서는 null이라 날짜로 가르지 않는다 */
 export const dayKey = (t = Date.now()) => Number.isInteger(globalThis.__game?.weekday) ? null : new Date(t + 9 * 36e5).toISOString().slice(0, 10);
 /** 쉬는 날 일과를 그날 것으로 (실행 쪽이 쉬는 날 일과를 고르는 자리들이 함께 쓴다) */
-export const restPlan = (c, key = dayKey()) => dayPlan(c.planR || c.planW, c, key);
+export const restPlan = (c, key = dayKey()) => restWorks(c) ? c.planW : dayPlan(c.planR || c.planW, c, key);
 /** 그날의 일과. dayKey(한국 날짜 문자열)가 없으면(요일을 고정한 점검 등) 그대로 돌려준다. 바뀌지 않는 날은 같은 배열을 돌려준다 */
 export function dayPlan(plan, n, dayKey) {
   if (!Array.isArray(plan) || dayKey == null || !plan.some(r => r[2] === 'hike')) return plan;
@@ -81,8 +82,20 @@ export function offDay(c, dayKey) {
   }
   return out;
 }
-/** 평일 일과를 그날 것으로: 평일 휴무이면 쉬는 일과, 아니면 평일 일과 (식구 쪽 god/family.js, home/famout.js가 쓴다) */
-export const weekPlan = (c, key = dayKey()) => offDay(c, key) || c.planW || c.plan;
+// 식구와 거리 시민이 같은 날짜의 일과를 쓴다. 평일 휴무이면 수능일에도 출근하지 않는다.
+export function weekPlan(c, key = dayKey(), exam = key == null ? globalThis.__game?.suneung === true : suneungNow(Date.parse(key))) {
+  return offDay(c, key) || (exam && c.planW ? (c.planS ||= suneungPlan(c.planW)) : c.planW || c.plan);
+}
+export function planForDay(c, rest, key = dayKey(), exam) {
+  return rest ? restPlan(c, key) : weekPlan(c, key, exam);
+}
+
+// 연이틀 같은 시각에 다른 장소로 갈 수 있다. 전날의 실내 도착 기록은 넘기지 않는다.
+export function startDay(residents, arrivals, rest, key, exam) {
+  arrivals.clear();
+  for (const c of residents) if (c.planW) c.plan = planForDay(c, rest, key, exam);
+}
+
 // 출근 시각(시) 고르기. 밤 근무는 -1 (아래에서 따로 만든다)
 export function startOf(n) {
   const id = String(n?.uuid || n?.displayName || ''), k = jobKind(n?.occupation), a = u01(id, 'a'), b = u01(id, 'b');

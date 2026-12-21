@@ -1,6 +1,6 @@
 // 지방 시민 1인 가구 (public/npc/regional-citizen.js ALONE_SIDO, regionAlone): 2025 등록센서스 표 51 시도별 1인 가구 비율의 서울 대비만큼 혼자 사는 사람을 남긴다
 import assert from 'node:assert/strict';
-import { ALONE_SIDO, regionAlone, OLD_ALONE_SIDO, oldAloneT, OLD_ALONE0, OLD_SP0, youngAloneK, UNWED_SIDO, unwedYoung, regionMarital } from '../public/npc/regional-citizen.js';
+import { regionalize, ALONE_SIDO, regionAlone, OLD_ALONE_SIDO, oldAloneT, OLD_ALONE0, OLD_SP0, youngAloneK, UNWED_SIDO, unwedYoung, regionMarital } from '../public/npc/regional-citizen.js';
 const N = 4000, share = (sido, age = 40) => { let k = 0; for (let i = 0; i < N; i++) if (/^혼자/.test(regionAlone('혼자 거주', sido, age, (i + .5) / N))) k++; return k / N; };
 assert.equal(share('서울'), 1, '서울은 그대로');
 assert.equal(share('없는 곳'), 1, '모르는 시도는 그대로');
@@ -27,4 +27,20 @@ assert.ok(Math.abs(wed('전남', 40) - unwedYoung('전남') / unwedYoung('서울
   const o2 = regionMarital(n, { ...n }, '경남', .999); assert.equal(o2.marital_status, '배우자있음'); assert.equal(o2.family_type, '배우자,자녀와 거주');
   const o3 = regionMarital({ ...n, age: 50 }, { ...n, age: 50, family_type: '배우자와 거주' }, '울산', .5); assert.equal(o3.marital_status, '배우자있음', '가족 형태와 맞춤');
   const m = { age: 72, marital_status: '배우자있음', family_type: '배우자와 거주' }; assert.equal(regionMarital(m, { ...m, family_type: '혼자 거주' }, '전남', .5).marital_status, '사별'); }
+// 지역 시민을 만드는 경로에서도 0~1 전체를 사용한다. 상위 9비트를 997로 나누면 .513 이상을 뽑지 못한다.
+const local = (sido, age, family_type, marital_status, u) => regionalize(
+  { uuid: 'sample', age, occupation: '무직', family_type, marital_status },
+  { sido, sigungu: '가상군', lat: 35, lon: 127 }, [], {}, () => u * 2 ** 32, []);
+for (const [sido, age, ft, ms, prob] of [
+  ['경기', 28, '혼자 거주', '미혼', youngAloneK('경기')],
+  ['전남', 73, '배우자와 거주', '배우자있음', (oldAloneT('전남') - OLD_ALONE0) / OLD_SP0]
+]) {
+  assert.equal(local(sido, age, ft, ms, prob - .001).family_type, '혼자 거주');
+  assert.notEqual(local(sido, age, ft, ms, prob + .001).family_type, '혼자 거주');
+}
+for (const ms of ['사별', '이혼']) {
+  const n = local('경기', 62, '혼자 거주', ms, .99);
+  assert.equal(n.marital_status, ms);
+  assert.equal(n.family_type, '혼자 거주');
+}
 console.log('[PASS] region-alone');

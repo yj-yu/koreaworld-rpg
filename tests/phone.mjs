@@ -1,6 +1,8 @@
 // 인게임 스마트폰 계약: phone.json 문구 키, 앱 목록, 요금표가 public/phone/phone.js와 맞는지 확인
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
+import { familyOf } from '../public/god/body.js';
 
 const J = JSON.parse(fs.readFileSync('public/data/phone.json', 'utf8'));
 const src = fs.readFileSync('public/phone/phone.js', 'utf8');
@@ -25,6 +27,24 @@ for (const turn of [...J.talk, ...J.dialTalk]) {
   assert.ok(turn.every(t => t.trim() && !t.includes('{p}')), 'ordinary calls need no meeting place');
 }
 for (const [k] of J.t.jobs) assert.ok(['taxi', 'delivery', 'bus'].includes(k), `job kind ${k}`);
+// 이전 저장에 배우자가 있어도 현재 집에 함께 사는 가족만 문자를 보낸다.
+{
+  const sent = [], sv = { fam: [{ k: 'sp', l: '아내' }] };
+  const n = { age: 46, sex: '남자', family_type: '혼자 거주', marital_status: '사별' };
+  const ctx = { sv, J, BD: { familyOf }, G: { npc: { life: { n }, simH: 12 } }, call: null, window: {},
+    F: Math.floor, fmt: s => s, f: (k, v) => v.n, msg: from => sent.push(from), toast() {}, refresh() {} };
+  const send = vm.runInNewContext(src.slice(src.indexOf('const famText ='), src.indexOf('sv.nextF =')) + 'famText', ctx);
+  send();
+  assert.deepEqual(sent, []);
+  n.marital_status = '배우자있음';
+  n.family_type = '자녀와 거주 (배우자 별거)';
+  send();
+  assert.deepEqual(sent, ['첫째']);
+  n.family_type = '배우자와 거주';
+  send();
+  assert.deepEqual(sent, ['첫째', '아내']);
+}
+
 // 메인 진입 코드에는 폰 지연 로드 한 줄만 있어야 한다 (부팅 JS 예산)
 const main = fs.readFileSync('src/main.js', 'utf8');
 assert.ok(main.includes("new URL('phone/phone.js', D.baseURI)"), 'phone must stay an out-of-bundle lazy import');

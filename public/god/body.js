@@ -217,11 +217,17 @@ export function payOf(n, t = Date.now()) {
 //   공적연금 10.0, 국가, 지방정부 보조 11.5, 자녀, 부모 도움 6.9, 금융자산, 실물자산 4.8 + 기타(개인연금) 1.6, 배우자 일 8.0, 복합수단 32.9.
 //   복합수단은 대개 연금이 끼므로 연금 몫에 넣음(추정). 금액은 payOf 그대로(원천별 금액 자료 없음), 폰 입금 문자 보낸 이만 바뀐다.
 export const OLD_SRC = [['pen', 42.9], ['gov', 11.5], ['kid', 6.9], ['asset', 6.4], ['sp', 8.0]];
-const OLD_SUM = OLD_SRC.reduce((a, b) => a + b[1], 0);
-export function oldSrc(n) {
-  let u = h32('osrc' + (n?.uuid || n?.name || '')) / 2 ** 32 * OLD_SUM;
-  for (const [k, w] of OLD_SRC) { if ((u -= w) < 0) return k; }
+const noSpouse = n => /^(미혼|사별|이혼)$/.test(n?.marital_status);
+const OLD_OTHER = OLD_SRC.filter(([k]) => k !== 'sp');
+function drawSource(seed, sources) {
+  let u = h32(seed) / 2 ** 32 * sources.reduce((a, b) => a + b[1], 0);
+  for (const [k, w] of sources) { if ((u -= w) < 0) return k; }
   return 'pen';
+}
+export function oldSrc(n) {
+  const id = n?.uuid || n?.name || '', src = drawSource('osrc' + id, OLD_SRC);
+  // 동거 여부와 송금은 별개다. 배우자가 없는데 배우자가 뽑힌 경우만 나머지 비중으로 다시 고른다.
+  return src === 'sp' && noSpouse(n) ? drawSource('osrc-alt' + id, OLD_OTHER) : src;
 }
 // ===== 지갑: 월급날과 고정 지출 (단순화, 추정) =====
 // 2024 가계동향: 가구 월평균 소비지출 289만원, 평균소비성향 약 69% (2024 4분기 69.0%). 실수령은 lib/kr-paycheck.js netPay
@@ -339,7 +345,10 @@ const FAM = [[/배우자/, 'sp'], [/자녀/, 'ch'], [/손자녀/, 'gc'], [/어�
 export function familyOf(n) {
   const ft = String(n.family_type || '').replace('(한부모)', '').replace('편부모', '어머니'), age = +n.age || 35, f = /여/.test(n.sex), out = [];
   if (/혼자/.test(ft)) return out;
-  for (const [re, k] of FAM) if (re.test(ft) && !(k === 'ch' && /손자녀/.test(ft) && !/[^손]자녀/.test(ft))) out.push(k);
+  for (const [re, k] of FAM) {
+    if (k === 'sp' && (noSpouse(n) || /배우자 별거/.test(ft))) continue;
+    if (re.test(ft) && !(k === 'ch' && /손자녀/.test(ft) && !/[^손]자녀/.test(ft))) out.push(k);
+  }
   if (/부모와 동거/.test(ft) && !out.includes('mo')) out.push('mo', 'fa');
   if (/기타2세대/.test(ft)) out.push(age >= 45 ? 'ch' : 'mo');
   if (/기타3세대/.test(ft)) out.push(...(age >= 60 ? ['ch', 'gc'] : age >= 35 ? ['mo', 'ch'] : ['mo', 'gm']));

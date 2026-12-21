@@ -1528,8 +1528,11 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   sv.nextC = X(sv.nextC || 0, Date.now() + 6e5); save();
   // 함께 사는 가족의 문자 (body.js familyOf: 가구 유형에서 추정한 호칭). 그 시각(게임 시계)에 어울리는 말만, 12 ~ 25분에 한 번
   const famText = () => {
-    const fm = sv.fam; if (sv.dnd || call || !fm?.length) return;
+    if (sv.dnd || call) return;
     const npc = typeof G.npc === 'function' ? G.npc() : G.npc, me = npc?.life?.n, h = npc?.simH ?? (+G.hour >= 0 ? +G.hour : (Date.now() / 36e5 + 9) % 24);
+    // 저장 당시와 가구 구성이 다를 수 있으므로 지금 함께 사는 가족에게서만 받는다.
+    const fm = me && BD?.familyOf?.(me);
+    if (!fm?.length) return;
     const ok = fm.flatMap(m => (J.famT?.[m.k] || []).filter(([a, b]) => h >= a && h < b).map(x => [m, x[2]])); if (!ok.length) return;
     const [m, t0] = ok[F(Math.random() * ok.length)], old = +me?.age >= 60, fem = /여/.test(me?.sex || '');
     const tr = x => window.__i18n?.tr?.(x) ?? x; // 영어 모드: 틀을 먼저 옮기고 채운다

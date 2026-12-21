@@ -3402,17 +3402,31 @@
     {
       "path": "models/heroes/buyeo-busosanseong-nakhwaam.glb",
       "watermarkId": "models/heroes/buyeo-busosanseong-nakhwaam.glb",
-      "sha256": "2cd06ae91ded3b671fd64cdd582843d28be7087e60581e8cb3ace5ac35322539",
-      "bytes": 96924,
+      "sha256": "b812a78fc2a02618c1170fe20ee3ad2889f81aab73e9793d557381e06cc858fa",
+      "bytes": 580532,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
-      "geomStep": 0.0001,
-      "geomMask": 0,
-      "geomBits": 1759,
-      "matchedBits": 1759,
-      "matchRate": 1,
-      "zScore": 41.9404,
-      "tris": 2266
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1052,
+      "matchedBits": 1040,
+      "matchRate": 0.988593,
+      "zScore": 31.6946,
+      "tris": 13009,
+      "quantTransforms": [
+        {
+          "s": [
+            0.000466853118,
+            0.000466853118,
+            0.000466853118
+          ],
+          "t": [
+            -14.6466236,
+            -9.64999962,
+            -15.508132
+          ]
+        }
+      ]
     },
     {
       "path": "models/heroes/buyeo-gungnamji-poryongjeong.glb",
@@ -3462,17 +3476,31 @@
     {
       "path": "models/heroes/buyeo-naseong-east-gate.glb",
       "watermarkId": "models/heroes/buyeo-naseong-east-gate.glb",
-      "sha256": "2269931752cf51bda2f22dd2648b60f924f3de88caae02c96c8bd340ba4241da",
-      "bytes": 84228,
+      "sha256": "e4fa6de099fc2d6a8e3dbc7794a06116a3a75a12de18971e286a03504ceb8355",
+      "bytes": 97516,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
-      "geomStep": 0.0001,
-      "geomMask": 0,
-      "geomBits": 1454,
-      "matchedBits": 1454,
-      "matchRate": 1,
-      "zScore": 38.1314,
-      "tris": 1940
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 421,
+      "matchedBits": 420,
+      "matchRate": 0.997625,
+      "zScore": 20.4208,
+      "tris": 3188,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002,
+            0.002,
+            0.002
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
     },
     {
       "path": "models/heroes/buyeo-neungsanri-tombs.glb",

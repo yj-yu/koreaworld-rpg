@@ -46,7 +46,8 @@ assert.equal(sleepPeriod({ plan: [[0, 6, 'work_focus']] }, [7, 18, 'home_rest'],
   const sorted = [...people].sort((a, b) => bedHour(a) - bedHour(b)), early = { ...sorted[0], plan }, late = { ...sorted.at(-1), plan };
   assert.ok(bedHour(late) > 24 && bedHour(early) < 23, 'sample has an early and a late sleeper');
   assert.ok(dailyNeeds(early, 24).ene > dailyNeeds(late, 24).ene + .05, 'late sleeper has less energy at midnight');
-  assert.ok(dailyNeeds(early, 6.9).ene > dailyNeeds(late, 6.9).ene, 'and has slept less by morning');
+  // 5시에 잰다: 가장 늦게 자는 사람(0시 37분)도 6.9시에는 기운이 가득 차서 차이가 사라진다 (67회차에 20, 30대 취침을 앞당긴 뒤)
+  assert.ok(dailyNeeds(early, 5).ene > dailyNeeds(late, 5).ene + .03, 'and has slept less by dawn');
 }
 {
   // 구운 일과의 잠 행이 끝난 뒤에는 7시 전이라도 깨어 있다. 잠 행이 없는 일과는 예전처럼 7시까지 잔다.

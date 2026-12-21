@@ -23,6 +23,7 @@ function readJsonClean(rel) {
 
 // Verify generator, batch JSON, and test source files have zero forbidden punctuation and zero private paths.
 for (const srcRel of [
+  'scripts/lib/baekhwajeong.mjs',
   'scripts/gen-baekje-dolmen-sansa-bangucheon-unesco.mjs',
   'tests/baekje-dolmen-sansa-bangucheon-unesco.mjs',
   'scripts/regional-landmarks/batches/baekje-dolmen-sansa-bangucheon-unesco.json',
@@ -124,10 +125,17 @@ for (let i = 0; i < batch.landmarks.length; i++) {
     assert.ok(dExt >= 250, `${id} vs ${existing.id}: external clearance ${dExt.toFixed(1)} m < 250 m`);
   }
 
-  // Pairwise clearance within batch >= 500 m
+  // The two neighbouring Neungsan-ri sites have mapped centres 325 m apart.
   for (let j = i + 1; j < batch.landmarks.length; j++) {
     const other = batch.landmarks[j];
     const dSib = distM(hero.lat, hero.lon, other.hero.lat, other.hero.lon);
+    const ids=[id,other.hero.id];
+    if(ids.includes('buyeo-neungsanri-tombs') && ids.includes('buyeo-naseong-east-gate')){
+      const [wall,tombs]=id==='buyeo-naseong-east-gate'?[entry,other]:[other,entry];
+      assert.ok(wall.hero.lon<tombs.hero.lon && wall.hero.lat<tombs.hero.lat);
+      assert.ok(Math.abs(dSib-325)<3 && dSib-wall.meta.r-tombs.meta.r>170);
+      continue;
+    }
     assert.ok(dSib >= 500, `${id} vs ${other.hero.id}: distance ${dSib.toFixed(1)} m < 500 m`);
   }
 
@@ -174,18 +182,61 @@ for (let i = 0; i < batch.landmarks.length; i++) {
 
   const park=id==='hwasun-dolmen-park';
   const engraved=id==='ulsan-bangudae-petroglyphs';
+  const pavilion=id==='buyeo-busosanseong-nakhwaam';
   const temple=id==='gongju-magoksa-daegwangbojeon';
-  assert.equal(stats.drawCalls, temple || engraved ? 3 : 2, id);
-  assert.equal(stats.textures.length, temple ? 4 : engraved ? 3 : 0, id);
-  assert.ok(glbBuf.length < (temple ? 1536 : engraved ? 1024 : 100) * 1024, id+' exceeds byte budget');
-  assert.ok(stats.tris >= 1100 && stats.tris <= (temple ? 30000 : engraved ? 10000 : 4500), id+' exceeds triangle budget');
+  assert.equal(stats.drawCalls, temple || engraved || pavilion ? 3 : 2, id);
+  assert.equal(stats.textures.length, temple || pavilion ? 4 : engraved ? 3 : 0, id);
+  assert.ok(glbBuf.length < (temple ? 1536 : engraved ? 1024 : pavilion ? 640 : 100) * 1024, id+' exceeds byte budget');
+  assert.ok(stats.tris >= 1100 && stats.tris <= (temple ? 30000 : engraved ? 10000 : pavilion ? 16000 : 4500), id+' exceeds triangle budget');
   assert.ok(spanX >= 22 && spanZ >= 22, `${id}: footprint ${spanX.toFixed(1)}x${spanZ.toFixed(1)}m < 22m`);
   assert.ok(minY <= -6.0 && minY <= spec.maxSkirtY && minY >= -10.5, `${id}: minY=${minY.toFixed(2)} not in [-10.5, ${spec.maxSkirtY}]`);
   assert.ok(Math.abs(maxY - hero.h) <= 0.5, `${id}: maxY=${maxY.toFixed(2)} vs hero.h=${hero.h}`);
 
   const gltfJson = JSON.parse(glbBuf.toString('utf8', 20, 20 + glbBuf.readUInt32LE(12)));
   const mats = gltfJson.materials || [];
-  assert.equal(mats.filter(m => m.emissiveFactor?.some(v => v > 0)).length, temple ? 2 : engraved ? 3 : 1, id+' emissive materials');
+  assert.equal(mats.filter(m => m.emissiveFactor?.some(v => v > 0)).length, temple || pavilion ? 2 : engraved ? 3 : 1, id+' emissive materials');
+  if(pavilion){
+    assert.ok(Math.hypot(sx+5830,sz-141387)<.1);
+    assert.equal(meta.plat.length,8);
+    assert.equal(meta.coll.filter(c=>c.length===6).length,4);
+    if(!preIntegration){
+      assert.deepEqual(landmarksMeta.find(m=>m.id===id),meta);
+      assert.deepEqual(worldStatic.heroLandmarks.find(h=>h.id===id),hero);
+    }
+    const {NodeIO}=await import('@gltf-transform/core');
+    const {ALL_EXTENSIONS}=await import('@gltf-transform/extensions');
+    const {Matrix4,Ray}=await import('three');
+    const doc=await new NodeIO().registerExtensions(ALL_EXTENSIONS).readBinary(glbBuf);
+    const triangles=[];
+    for(const node of doc.getRoot().listNodes()){
+      const matrix=new Matrix4().fromArray(node.getWorldMatrix());
+      for(const p of node.getMesh()?.listPrimitives()||[]){
+        const idx=p.getIndices(),pos=p.getAttribute('POSITION');
+        const vertex=i=>new Vector3().fromArray(pos.getElement(idx.getScalar(i),[])).applyMatrix4(matrix);
+        for(let k=0;k<idx.getCount();k+=3)triangles.push([vertex(k),vertex(k+1),vertex(k+2)]);
+      }
+    }
+    function cast(origin,dir){
+      const ray=new Ray(new Vector3(...origin),new Vector3(...dir)),point=new Vector3();
+      let dist=Infinity;
+      for(const [a,b,c] of triangles)if(ray.intersectTriangle(a,b,c,false,point))dist=Math.min(dist,ray.origin.distanceTo(point));
+      return dist;
+    }
+    for(const {pts,h} of meta.plat){
+      const [x,z]=pts.reduce(([a,b],[u,v])=>[a+u/pts.length,b+v/pts.length],[0,0]);
+      const c=Math.cos(meta.ry),s=Math.sin(meta.ry);
+      const y=5.8-cast([x*c-z*s,5.8,z*c+x*s],[0,-1,0]);
+      assert.ok(Math.abs(y-h)<.02,'walkable step at '+[x,z,h,y]);
+    }
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      const t=cast([0,5.68,0],[Math.cos(a),0,Math.sin(a)]);
+      assert.ok(t>1.89&&t<2.01,'missing post '+i);
+    }
+    assert.ok(cast([0,5.65,0],[0,0,1])>3.6,'stair entrance');
+    const top=(x,z)=>11-cast([x,11,z],[0,-1,0]);
+    assert.ok(top(0,0)>9.78 && top(3.48,0)>top(0,3.04)+.25,'hexagonal hip and curved eaves');
+  }
   if(temple){
     const tower=readFileSync('public/models/heroes/gongju-magoksa-pagoda.glb');
     const report=await validateBytes(tower);
@@ -243,7 +294,8 @@ for (let i = 0; i < batch.landmarks.length; i++) {
   assert.ok(meta.yOff >= -0.8 && meta.yOff <= 0.2, `${id}: meta.yOff=${meta.yOff} outside [-0.8, 0.2]`);
   assert.ok(Array.isArray(meta.coll) && meta.coll.length >= 2 && JSON.stringify(meta.coll).length < 1500, `${id}: invalid meta.coll`);
   for (const box of meta.coll) {
-    assert.ok(Array.isArray(box) && box.length === 5, `${id}: coll box must be [x0, x1, z0, z1, h]`);
+    const rotatedRail=pavilion && box.length===6 && Number.isFinite(box[5]);
+    assert.ok(Array.isArray(box) && (box.length===5||rotatedRail), id+' invalid collision bounds');
     assert.ok(box[0] < box[1] && box[2] < box[3] && box[4] > 0, `${id}: degenerate coll box`);
     assert.ok(box[0] >= minX - 1.5 && box[1] <= maxX + 1.5 && box[2] >= minZ - 1.5 && box[3] <= maxZ + 1.5, `${id}: coll box exceeds GLB bounds`);
   }

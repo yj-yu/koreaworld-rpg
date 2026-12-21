@@ -12,8 +12,8 @@ export function schedule(code, day, weekend, vacation) {
   // 일하는 사람이 집을 나서는 시각(start - 2 trip): 통계청 통근 근로자 이동 특성 2024(통신 3사 기지국 이동, 약 1,220만 명; 2024-12-20 보도)
   //   아침 7시 이전 출근 31.5 %. 사람마다(code) EARLY 몫은 6:00~6:45, 나머지는 7:00~8:45에 나선다(15분 칸 고르게, 추정).
   //   예전엔 도착이 8~10시 고르게라 7시 전에 나서는 사람이 7 %뿐이었다. 직장에 머무는 시간 STAY는 8.5~10시간(평균 9.25, 같은 자료 평균 9.3시간; 고르게, 추정):
-//   일터를 나서는 시각이 5시 전 28 %, 5~6시 31, 6~7시 28, 7시 넘어 14 %(같은 자료 6~7시 28.3 %가 가장 많고 5~6시 26.1 %)
-  const early = role === 1 && ((code * 37) & 63) < EARLY * 64;
+  //   64개 코드 7일 기준으로 일터를 나서는 시각은 5시 전 27 %, 5~6시 31, 6~7시 28, 7시 넘어 14 %(같은 자료 6~7시 28.3 %가 가장 많고 5~6시 26.1 %)
+  const early = role === 1 && ((code * 37) & 63) < Math.round(EARLY * 64);
   const shift = v % 5, start = role === 2 ? 32 + shift % 3 : (early ? 24 + v % 4 : 28 + v % 8) + 2 * trip;
   const end = start + (role === 2 ? 24 + (v % 4) * 3 : STAY[(v >> 4) % STAY.length]);
   const lunch = 47 + shift;
@@ -21,7 +21,11 @@ export function schedule(code, day, weekend, vacation) {
     const rows = [[start - 2*trip, HOME], [start - trip, LEAVE], [start, ARRIVE]];
     if (role === 1) rows.push([lunch, WORK], [lunch + 2, LUNCH]);
     rows.push([end, role === 1 ? WORK : SCHOOL], [end + trip, RETURN], [end + 2*trip, BACK]);
-    if (v % 3 === 0) rows.push([83, HOME], [86, OUT]);
+    if (v % 3 === 0 && end + 2*trip < 86) {
+      // A return at 20:45 goes straight into the evening errand.
+      if (end + 2*trip < 83) rows.push([83, HOME]);
+      rows.push([86, OUT]);
+    }
     return [...rows, [96, HOME]];
   }
   const t = 34 + v % 26, evening = 68 + (v >> 2);

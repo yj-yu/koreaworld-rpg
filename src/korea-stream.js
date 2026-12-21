@@ -598,7 +598,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
   const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
   let kov = null, atlas = null, horizon = null, mvtTpl = null, tplP = null, gHex = 0, sCtx = null;
   let hanokXZ = [], roadR = [], poiR = [], luR = [], urls = ['', ''], roofP = [[1, 2, 6, 8, 9, 15], [1, 3, 4, 5, 10, 14]];
-  const demC = new Map(), demI = new Map(), mvtC = new Map(), mvtI = new Map(), chC = new Map(), chI = new Map(), mSet = new Set(), rSet = new Set(), xwSet = new Set(), xwSlotC = new Map(), xwSlotI = new Map(), lakeC = new Map(), lakeYC = new Map(), regXZ = [], placeXZ = [], lcSet = new Set(), lcC = new Map(), lcI = new Map(), sgSet = new Set(), sgC = new Map(), sgI = new Map();
+  const demC = new Map(), demI = new Map(), mvtC = new Map(), mvtI = new Map(), chC = new Map(), chI = new Map(), mSet = new Set(), rSet = new Set(), xwSet = new Set(), xwSlotC = new Map(), xwSlotI = new Map(), lakeC = new Map(), lakeYC = new Map(), regXZ = [], placeXZ = [], lcSet = new Set(), sgSet = new Set();
 
   const getCtx = () => sCtx ||= typeof OffscreenCanvas < 'u'
     ? new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true })
@@ -809,28 +809,25 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     ]);
     return !!(m || r);
   }
-  // ESA WorldCover 2021 (CC BY 4.0) land cover baked to 16 km tiles at 40 m (scripts/build-korea-landcover.py), 255 = no data
-  const getLc = (gx, gz) => {
-    const mk = `${gx}_${gz}`;
-    return !lcSet.has(mk) ? Promise.resolve(null) : cached(lcC, lcI, mk, async () => {
-      try {
-        const r = await fetchR(assetUrl(`korea/lc_${mk}.bin`), null, 240); if (!r.ok) return r.status === 404 ? lruS(lcC, mk, null, 12) : null;
-        const u8 = new Uint8Array(await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
-        return u8.length >= 8 && new DataView(u8.buffer).getUint32(0, true) === 0x434c4b53 ? lruS(lcC, mk, { gx, gz, n: u8[4] | u8[5] << 8, cell: u8[6] | u8[7] << 8, u8 }, 12) : null;
-      } catch { return null; }
-    });
-  };
-  // School and pitch ground classes read from Sentinel-2 (scripts/build-korea-school-grounds.py): 16 km tiles, 10 m points, 0 = none
-  const getSg = (gx, gz) => {
-    const mk = `${gx}_${gz}`;
-    return !sgSet.has(mk) ? Promise.resolve(null) : cached(sgC, sgI, mk, async () => {
-      try {
-        const r = await fetchR(assetUrl(`korea/sg_${mk}.bin`), null, 240); if (!r.ok) return r.status === 404 ? lruS(sgC, mk, null, 6) : null;
-        const u8 = new Uint8Array(await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
-        return u8.length >= 8 && new DataView(u8.buffer).getUint32(0, true) === 0x47534b53 ? lruS(sgC, mk, { gx, gz, n: u8[4] | u8[5] << 8, u8 }, 6) : null;
-      } catch { return null; }
-    });
-  };
+  // The atlas lists every expected 16 km tile. An unlisted cell is
+  // empty, but a 404 on a listed file can be a temporarily stale mirror.
+  // ESA WorldCover 2021 (CC BY 4.0) has 40 m cells and an optional sea
+  // bitmap (build-korea-landcover.py, build-korea-sea.mjs). Sentinel-2
+  // school and pitch classes use 10 m cells (build-korea-school-grounds.py).
+  const groundFiles = school => tileFiles(school ? 6 : 12, async (mk, signal) => {
+    const file = school ? `korea/sg_${mk}.bin` : `korea/lc_${mk}.bin`;
+    const r = await fetchR(assetUrl(file), signal, 240);
+    if (!r.ok) throw Error('Missing ground map');
+    const stream = new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    const u8 = new Uint8Array(await new Response(stream).arrayBuffer()), dv = new DataView(u8.buffer);
+    const n = school ? 1600 : 400, cell = school ? 10 : 40, size = 8 + n * n;
+    if ((u8.length !== size && (school || u8.length !== size + n * n / 8)) ||
+        dv.getUint32(0, true) !== (school ? 0x47534b53 : 0x434c4b53) ||
+        dv.getUint16(4, true) !== n || dv.getUint16(6, true) !== cell) throw Error('Invalid ground map');
+    const [gx, gz] = mk.split('_').map(Number);
+    return { gx, gz, n, cell, u8 };
+  });
+  const coverFiles = groundFiles(false), schoolFiles = groundFiles(true);
   // National mid-block crossings are loaded with their 16 km road macro only when a regional chunk needs them.
   const crossingPack = tileFiles(18, async (key, signal) => {
     const r = await fetchR(assetUrl(`korea/xw_${key}.bin`), signal, 240);
@@ -852,11 +849,15 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
   // [BLDG-B] tile roads along OSM ways closed to motor vehicles become pedestrian ways (PED_WAYS above)
   let pedF = null;
   const pedR = r => (pedF ||= pedWay(O))(r);
-  const readRoadSlot = async (tx, tz) => {
+  const readRoadSlot = async (tx, tz, missing) => {
     await readyP;
     const key = `${tx >> 5}_${tz >> 5}`;
-    const m = north?.owns(tx, tz) ? await north.macro('r', tx, tz) : rSet.has(key) && await roadFiles(key);
-    if (!m) return null;
+    const kp = north?.owns(tx, tz);
+    const m = kp ? await north.macro('r', tx, tz) : rSet.has(key) && await roadFiles(key);
+    if (!m) {
+      if (!kp && rSet.has(key)) missing?.(roadFiles, key);
+      return null;
+    }
     await kBrk(); // a macro tile resolves every slot read waiting on it in one task
     const { u8, dv } = m, sl = ((tz & 31) << 5) | (tx & 31), o0 = dv.getUint32(4 + sl * 4, true), o1 = dv.getUint32(8 + sl * 4, true);
     // A loaded empty cell is still authoritative. The coarse atlas is
@@ -871,11 +872,14 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     }
     return out.flatMap(pedR);
   };
-  const readSlot = async (tx, tz) => {
+  const readSlot = async (tx, tz, missing) => {
     await readyP;
     const kp = north?.owns(tx, tz), key = `${tx >> 5}_${tz >> 5}`;
     const m = kp ? await north.macro('m', tx, tz) : mSet.has(key) && await buildingFiles(key);
-    if (!m) return undefined;
+    if (!m) {
+      if (!kp && mSet.has(key)) missing?.(buildingFiles, key);
+      return undefined;
+    }
     await kBrk();
     const { u8, dv } = m, sl = ((tz & 31) << 5) | (tx & 31), o0 = dv.getUint32(4 + sl * 4, true), o1 = dv.getUint32(8 + sl * 4, true);
     if (o1 <= o0 + 2) return null;
@@ -922,7 +926,8 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
   // after the retry) is not cached, but the tile built on the overview was, and it stayed flat for the whole visit. Each tile built while
   // a DEM tile it needed failed is recorded here (where DEM can be read at all: a 2D canvas, createImageBitmap and the tile URL); the
   // streamer treats it as a fast tile and builds it again after DEM_RETRY_MS (doubling per miss, up to DEM_RETRY_MAX), clean builds clear it.
-  // 404 tiles (cached null: no data there) are not misses.
+  // A DEM 404 means no elevation there. Locally listed ground files
+  // have their own retry clocks. If both fail, respect the DEM delay.
   const demMiss = new Map(), demCanRead = () => !!urls[1] && typeof createImageBitmap !== 'undefined' && !!getCtx();
   // Share the local hill samples after a second DEM miss. A bad download
   // can recover on a later retry even when the online DEM is still down.
@@ -936,7 +941,8 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
   const demWait = (tx, tz) => {
     const m = demMiss.get(`${tx},${tz}`);
     if (!m || (m.overview && southern) || (m.catalogue && atlas)) return false;
-    if (!m.n) return (!m.overview || overview.waiting()) && (!m.catalogue || loadAtlas.waiting());
+    if (!m.n) return (!m.overview || overview.waiting()) && (!m.catalogue || loadAtlas.waiting()) &&
+      !m.layers?.some(([files, name]) => !files.waiting(name));
     return Date.now() < m.t + Mn(DEM_RETRY_MAX, DEM_RETRY_MS * 2 ** (m.n - 1));
   };
   const getH16 = (z, mx, my, sig) => cached(demC, demI, `${z}/${mx}/${my}`, async () => {
@@ -1064,15 +1070,30 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     // fast tiles too: without them a fast tile drew a lagoon or harbour as paved land 1.7 m up while the full tile drew sea at 0, a grey
     // slab over teal water until the upgrade landed (Sokcho Cheongcho channel, gpu-a shots-1214-p 2)
     const seaFb = land || fast && hasLandChunk(tx * 2, tz * 2);
+    // Include the neighbouring files used by the shoreline and river
+    // passes. A gap in either pass can change the final height or cover.
+    let layers;
+    function missing(files, name) {
+      // Up to sixteen building or road slots can share one map file.
+      if (!layers?.some(([f, k]) => f === files && k === name)) (layers ??= []).push([files, name]);
+    }
+    async function layer(set, files, gx, gz) {
+      const name = `${gx}_${gz}`;
+      if (!set.has(name)) return null;
+      const data = await files(name);
+      if (!data) missing(files, name);
+      return data;
+    }
+    const getLc = (gx, gz) => layer(lcSet, coverFiles, gx, gz);
     const LM = 16e3, lcs = [];
     for (let gz = Mf((z0 - 80) / LM); gz <= Mf((z1 + 80) / LM); gz++) for (let gx = Mf((x0 - 80) / LM); gx <= Mf((x1 + 80) / LM); gx++) lcs.push(getLc(gx, gz));
-    const sgs = []; if (land) for (let gz = Mf(z0 / LM); gz <= Mf(z1 / LM); gz++) for (let gx = Mf(x0 / LM); gx <= Mf(x1 / LM); gx++) sgs.push(getSg(gx, gz));
+    const sgs = []; if (land) for (let gz = Mf(z0 / LM); gz <= Mf(z1 / LM); gz++) for (let gx = Mf(x0 / LM); gx <= Mf(x1 / LM); gx++) sgs.push(layer(sgSet, schoolFiles, gx, gz));
     const [dEnt, mvts, sks, rSlots, lcT, sgT] = await Promise.all([
       // DEM box widened by the bump filter's margin (BUMP_M), so the filter sees the same samples on every tile
       Promise.all(tileLoop(x0 - BUMP_M, z0 - BUMP_M, x1 + BUMP_M, z1 + BUMP_M, zm, (mx, my) => getH16(zm, mx, my, sig).then(v => [`${mx}_${my}`, v]))),
       land ? mvtBox(x0, z0, x1, z1, sig) : [],
-      land ? Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => readSlot(tx * 2 + a, tz * 2 + b))) : [],
-      land ? Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => readRoadSlot(tx * 2 + a, tz * 2 + b))) : [],
+      land ? Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => readSlot(tx * 2 + a, tz * 2 + b, missing))) : [],
+      land ? Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => readRoadSlot(tx * 2 + a, tz * 2 + b, missing))) : [],
       Promise.all(lcs),
       Promise.all(sgs),
     ]);
@@ -1114,10 +1135,6 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     // a tile that already missed its DEM (blocked network, not one failed request: that usually recovers on the DEM_RETRY_MS rebuild)
     const missedBefore = demMiss.get(key)?.n || 0;
     const miss = demCanRead() && dEnt.some(([k, v]) => !v && !demC.has(`${zm}/${k.replace('_', '/')}`));
-    if (miss || noGrid || noAtlas) demMiss.set(key, {
-      t: Date.now(), n: miss ? missedBefore + 1 : 0, overview: noGrid, catalogue: noAtlas,
-    });
-    else demMiss.delete(key);
     const dMap = new Map(dEnt.filter(([, v]) => v)), heights = new Float32Array(n * n), cover = new Uint8Array(n * n);
     // No DEM sample on a tile that missed before: a baked hill patch where there is one (feathered into the overview at its edge), else the overview
     const pats = missedBefore && dEnt.some(([, v]) => !v) ? await demPatches() : null;
@@ -1443,7 +1460,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
       ring=[];
       for (let b=-1;b<=2;b++) for (let a=-1;a<=2;a++)
         if (a<0 || a>1 || b<0 || b>1) ring.push([tx*2+a,tz*2+b]);
-      rSlots.push(...await Promise.all(ring.map(([a,b])=>readRoadSlot(a,b))));
+      rSlots.push(...await Promise.all(ring.map(([a,b])=>readRoadSlot(a,b,missing))));
     }
     if (lcRiv.includes(1) || land && heights.some((h,i)=>h<4.5 && !inlandW[i] && !seaDem[i])) await includeEdges();
     for (const rs of rSlots) if (rs) for (const r of rs) {
@@ -1476,7 +1493,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     await brk();
     // Building footprints on the far side also protect the river bank.
     if (lcRiv.includes(1)) {
-      const bb=await Promise.all(ring.map(([a,b])=>readSlot(a,b)));
+      const bb=await Promise.all(ring.map(([a,b])=>readSlot(a,b,missing)));
       const dry = q => { cover[q] = 0; inlandW[q] = 0; lcRiv[q] = 0; heights[q] += 1.1; };
       for (const sk of bb) if (sk) for (const b of sk.blds) {
         if (b.x1 + 6 < x0 || b.x0 - 6 > x1 || b.z1 + 6 < z0 || b.z0 - 6 > z1) continue;
@@ -1552,6 +1569,10 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     }
     await brk();
     terracePads(tx, tz, heights, cover, noDem, atlas?.cfg?.pads || []);
+    if (miss || noGrid || noAtlas || layers) demMiss.set(key, {
+      t: Date.now(), n: miss ? missedBefore + 1 : 0, overview: noGrid, catalogue: noAtlas, layers,
+    });
+    else demMiss.delete(key);
     return encodeTerrainTile({ tx, tz, cell, n, halo, heights, cover });
   }
 
