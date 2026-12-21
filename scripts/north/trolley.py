@@ -1,4 +1,4 @@
-"""Prepare the mapped Hwanggumbol to Kaeson trolleybus lane, before trolley-profile.mjs.
+"""Prepare the Pyongyang and Hamhung trolleybus lanes before trolley-profile.mjs.
 
 The two directions share road centre lines, but no lane positions or wire
 heights are surveyed. The terminal drives are mapped separately.
@@ -15,19 +15,20 @@ from sources import LON, LAT, KX, KZ, project
 from streets import road_spec
 
 FILE = 'north-korea.osm.pbf'
-PAIR = (11304313, 11375858)
+PYONGYANG = (11304313, 11375858)
+HAMHUNG = (11359870, 12247230)
 
 
-def members():
+def members(pair, ref, count):
     paths, nodes, edges = {}, {}, {}
     ways = {}
-    for r in osmium.FileProcessor(FILE, osmium.osm.RELATION).with_filter(osmium.filter.IdFilter(PAIR)):
-        assert r.tags['route'] == 'trolleybus' and r.tags['ref'] == '8'
+    for r in osmium.FileProcessor(FILE, osmium.osm.RELATION).with_filter(osmium.filter.IdFilter(pair)):
+        assert r.tags['route'] == 'trolleybus' and r.tags['ref'] == ref
         paths[r.id] = [m.ref for m in r.members if m.type == 'w' and not m.role]
         for m in r.members:
             if m.role == 'platform':
                 (nodes if m.type == 'n' else ways)[m.ref] = None
-    assert set(paths) == set(PAIR) and len(nodes) == 16
+    assert set(paths) == set(pair) and len(nodes) == count
     for w in osmium.FileProcessor(FILE, osmium.osm.WAY).with_filter(osmium.filter.IdFilter(list(ways))):
         assert w.tags['public_transport'] == 'platform'
         ways[w.id] = ([n.ref for n in w.nodes], w.tags.get('name'))
@@ -45,7 +46,7 @@ def members():
     return paths, [p for p, name in nodes.values()]
 
 
-def centre_lines(db, ways):
+def centre_lines(db, ways, loops):
     vertices, widths, end = [], [], None
     corner = None
     for fid in ways:
@@ -64,8 +65,10 @@ def centre_lines(db, ways):
             corner = len(vertices)
         end = path[-1]
         vertices.extend(path[:-1])
-        widths.extend([0 if one else width*.05-2.1]*(len(path)-1))
-    assert corner and math.dist(end, vertices[0]) < .01
+        # Swing wide at Toksong, keeping the inside tyres on the narrow arc.
+        setback = -.58 if fid == 831463537 else 0 if one or fid in loops else width*.05-2.1
+        widths.extend([setback]*(len(path)-1))
+    assert math.dist(end, vertices[0]) < .01
     return np.asarray(vertices), np.asarray(widths), corner
 
 
@@ -87,6 +90,8 @@ def right_lane(path, widths, corner):
         lane.append(p+n*(offset(cum[i])/np.dot(n, normals[i])))
         for t in np.arange(8, lengths[i]-4, 8.):
             lane.append(p+v*t+normals[i]*offset(cum[i]+t))
+    if corner is None:
+        return np.array(lane)
     # The turn at the east end of the Kaeson loop is 84 degrees. Take it
     # wide and bring the rear wheels in, on the mapped one-way surface.
     lane = np.array(lane)
@@ -109,7 +114,11 @@ def tangent_arcs(lane, corner):
     dirs = ds/length[:, None]
     k = np.arctan2(dirs[:, 1], dirs[:, 0])
     angles = (k-np.roll(k, 1)+np.pi) % (np.pi*2)-np.pi
-    target = np.where(np.linalg.norm(path-corner, axis=1) < 3, 6.25, 9.)
+    if corner is None:
+        # Two tight bends at the Toksong terminus have narrower kerbs.
+        target = np.where(np.linalg.norm(path-path[0], axis=1) < 40, 6.55, 9.)
+    else:
+        target = np.where(np.linalg.norm(path-corner, axis=1) < 3, 6.25, 9.)
     run = target*np.tan(abs(angles)*.5)
     limit = np.minimum(1, length*.99/np.maximum(.1, run+np.roll(run, -1)))
     run *= np.minimum(limit, np.roll(limit, 1))
@@ -128,21 +137,33 @@ def tangent_arcs(lane, corner):
     return np.asarray(geo.LineString(out+[out[0]]).simplify(.035).coords)
 
 
-def main():
-    paths, platforms = members()
-    ids = [fid for rid in PAIR for fid in paths[rid]]
-    with sqlite3.connect('north.sqlite') as db:
-        path, widths, corner = centre_lines(db, ids)
+def route(db, pair, ref, count, city, line, filename):
+    paths, platforms = members(pair, ref, count)
+    ids = [fid for rid in pair for fid in paths[rid]]
+    loops = set()
+    if pair == HAMHUNG:
+        # Terminal arcs serve a single direction of this route even where
+        # a road has two lanes. Merge back into the right-hand lane.
+        loops = set(paths[pair[0]]) ^ set(paths[pair[1]])
+        assert loops == {901402094, 831463537, 901402098, 901402096}
+    path, widths, corner = centre_lines(db, ids, loops)
+    assert (corner is not None) == (pair == PYONGYANG)
     lane = right_lane(path, widths, corner)
-    points = np.rint(tangent_arcs(lane, path[corner])*10).astype(int)
-    line = geo.LineString(points*.1)
-    assert line.is_closed and np.min(np.linalg.norm(np.diff(points, axis=0), axis=1)) > 0
-    assert max(line.distance(p) for p in platforms) < 15
-    stops = sorted(round(line.project(p)*10) for p in platforms)
-    assert min(np.diff(stops+[stops[0]+line.length*10])) > 500
-    data = dict(line=8, city='평양시', relations=PAIR, path=points.flatten().tolist(), stops=stops)
-    Path('trolley-lanes.json').write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False))
-    print(len(ids), 'wired road sections,', len(stops), 'stops,', round(line.length, 2), 'm')
+    points = np.rint(tangent_arcs(lane, None if corner is None else path[corner])*10).astype(int)
+    track = geo.LineString(points*.1)
+    assert track.is_closed and np.min(np.linalg.norm(np.diff(points, axis=0), axis=1)) > 0
+    assert max(track.distance(p) for p in platforms) < 15
+    stops = sorted(round(track.project(p)*10) for p in platforms)
+    assert min(np.diff(stops+[stops[0]+track.length*10])) > 500
+    data = dict(line=line, city=city, relations=pair, path=points.flatten().tolist(), stops=stops)
+    Path(filename).write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False))
+    print(city, len(ids), 'wired road sections,', len(stops), 'stops,', round(track.length, 2), 'm')
+
+
+def main():
+    with sqlite3.connect('north.sqlite') as db:
+        route(db, PYONGYANG, '8', 16, '평양시', 8, 'trolley-lanes.json')
+        route(db, HAMHUNG, '함흥시무궤도전차', 14, '함흥시', '덕성-회양', 'hamhung-lanes.json')
 
 
 if __name__ == '__main__':

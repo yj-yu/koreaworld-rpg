@@ -129,6 +129,10 @@ Dropped admin columns (not road facts): police station codes, work and approval 
 
 ### NGII HD road map (정밀도로지도)
 
+`sejong-kerbs.json` contains three A4 footway profiles for Gwanghwamun Square, with the source tile digest. The plaza edge is stored as [Z, X] and the islands as [X, north Z, south Z] in game metres. See the [road guide](../../docs/NGII-HDMAP-GUIDE.md) for extraction and terrain fitting.
+
+`gangnam-safety.json` records the B2 feature numbers for four yellow safety areas and the source tile digest. Each area stores the intersection of its two straight arms and the measured bend as [X, Z] in game metres.
+
 Keep [data-hdmap](https://github.com/yj-yu/koreaworld-rpg/tree/data-hdmap) separate from main. There are two ways to inspect a location.
 
 - `survey-3d/` holds 3,562,557 objects from eight layers collected on 2026-12-13. Use the command below for heights, lane topology, edges and types. These 17 urban extracts and 10 motorway corridors have gaps. Check the local coverage before modelling.
@@ -171,6 +175,10 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 
 ## 한국어
 
+`sejong-kerbs.json`에 광화문광장 A4 보도 경계 3건과 원본 타일의 해시를 담았습니다. 게임 좌표(m)로 광장 경계는 [Z, X], 보행섬은 [X, 북쪽 Z, 남쪽 Z] 순서입니다. 추출 방법과 지형 보정은 [정밀도로 안내](../../docs/NGII-HDMAP-GUIDE.md)를 참고하세요.
+
+`gangnam-safety.json`에 강남역의 황색 안전지대 네 곳을 구성하는 B2 번호와 원본 타일의 해시를 담았습니다. 두 직선의 교점과 실측 곡선은 게임 좌표(m) [X, Z]로 저장했습니다.
+
 ### 서울 신호 자료 검사
 
 `node tests/seoul-signal-sources.mjs`로 좌표가 있는 횡단보도 21,775곳과 신호 표를 오프라인에서 대조합니다.
@@ -198,6 +206,8 @@ OpenStreetMap 기여자 자료(ODbL)로 보완합니다. 서울시 좌표에서 
 [전체 재생성 명령](#checking-the-seoul-signals)에 원본 엑셀 파일을 지정합니다. `--check`를 빼면 두 자료가 모두
 준비된 뒤 한 번에 교체합니다. `--xlsx`를 빼면 기존 서울시 부분을 유지합니다. `--input`은 서울시 표,
 `--source`는 Overture 가공본, `--out`은 별도 출력 파일입니다.
+
+### 도로 표시 검사
 
 `node tests/seoul-turn-arrows.mjs`로 게임의 도로 표시와 서울시 TOPIS A055_P 가공본을 대조합니다.
 가공본은 좌표를 반올림하고 표시 여부를 제외했습니다. 시설을 다시 선별할 때는 원본 SHP와 DBF가 필요합니다.

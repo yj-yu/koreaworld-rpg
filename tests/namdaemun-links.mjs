@@ -78,6 +78,7 @@ assert.ok(G.edges.every(e => e.ri<=-5 || e.id<first),'Append after tunnels and e
 for (const [i,[key,j]] of sections.entries()) {
   const r = tiles.get(key)[j], e = edge(-5-i);
   assert.equal(e.id,first+i);
+  assert.equal(e.krSeed,(-5-i)>>>0,'Independent of appended map roads and tunnels');
   assert.ok((r.flags&RFLAG_ONEWAY) && e.ow && e.b && !e.bridge && e.fitted);
   assert.deepEqual(e.pts,r.pts,'Follow all bends in '+key+' road '+j);
   assert.ok(G.restored.includes(m.oneWayLinks[i]),'Missing minimap link');

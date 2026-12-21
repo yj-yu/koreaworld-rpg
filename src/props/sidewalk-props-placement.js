@@ -318,7 +318,7 @@ const polyEdgeD = (x, z, P) => {
 // 서울 간선,집산 가로수(c1~c3 양측 보도) 배치, streamer 전역 GLB 수목 풀(gink/zelk) 공급용 순수 함수(Draw Call +0).
 // 생성기 판: 일정 개수마다 멈춰(yield, 선분 128개, 건물 16개, 후보 4개) 호출하는 쪽이 여러 프레임에 나눠 돌릴 수 있다. 결과는 한 번에 돌린 것과 같다
 export function* placeBoulevardTreesSteps({
-  roads, blds, cx, cz, R, heightAt, coverAt,
+  roads, blds, cx, cz, R, heightAt, coverAt, inTrafficLane,
   treeClear = [], landmarks = [], inLandmark = null, zones = [], pointInPoly = null,
   avoid = [], max = 700, realTrees = null,
 }) {
@@ -416,8 +416,12 @@ export function* placeBoulevardTreesSteps({
           // 서울시 가로수 위치정보 2026 격자: 실제 가로수가 없는 칸은 비우고, 있으면 수종군(은행 0, 활엽 1, 침엽 2)을 따른다
           const rc = realTrees ? realTrees.at(x, z) : -1;
           if (!rc) continue;
+          // A fitted bus lane can extend beyond the mapped road width.
+          // Test only surviving candidates, before reserving their spacing.
+          const y = heightAt(x, z) + lift;
+          if (inTrafficLane?.(x, z, y, r.o && side < 0)) continue;
           const rnd = hash(x, z);
-          const it = { x, y: heightAt(x, z) + lift, z, yaw: Math.atan2(-uz, ux), c: r.c, k: rc < 0 ? kind : rc - 1, h: (rc === 3 ? 7.5 : 8.8) + rnd * 2.2, rot: rnd * 6.283 };
+          const it = { x, y, z, yaw: Math.atan2(-uz, ux), c: r.c, k: rc < 0 ? kind : rc - 1, h: (rc === 3 ? 7.5 : 8.8) + rnd * 2.2, rot: rnd * 6.283 };
           out.push(it);
           const tk = key(gi, gj), ta = tGrid.get(tk);
           if (ta) ta.push(it); else tGrid.set(tk, [it]);

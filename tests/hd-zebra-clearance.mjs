@@ -4,6 +4,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { applyHdPaint } from '../public/traffic-ext/hd-paint.js';
+import { crossingKey, diagonalPads, diagonalPerimeter, raisedStrips, overlap } from '../public/traffic-ext/crossing-paint.js';
+import { cornerPlanes } from '../scripts/lib/crossing-outlines.mjs';
+import { diagonalArms } from '../scripts/lib/diagonal-arms.mjs';
+import { paintedCrossings } from '../public/npc/crosswalk.js';
+import { DIAGONALS, STATIONS } from '../public/structs/station-paint.js';
 import { forkEdges } from '../public/structs/road-paint.js';
 import { hdChunk } from '../public/traffic-ext/hd-roads.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
@@ -25,7 +30,8 @@ function sample({idx,pos,detail,uv,col},x,z,accept=d=>d>=10,layers) {
     if (!layers && top && top.y>=y) continue;
     const u=read(i=>uv[2*i]),v=read(i=>uv[2*i+1]),hw=read(i=>col[3*i])*30;
     const clearance=Math.min(read(i=>(col[3*i+2]>>8&255)-128),read(i=>(col[3*i+2]>>16)-64));
-    const hit={y,code,u,v,hw,clearance,ink:read(i=>col[3*i+2]),fork:read(i=>(col[3*i+2]>>6)&3),j:24*read(i=>col[3*i+1])-6};
+    const green=read(i=>col[3*i+1]),stripe=u+(green<-.5?green+4:0);
+    const hit={y,code,u,v,hw,stripe,clearance,ink:read(i=>col[3*i+2]),fork:read(i=>(col[3*i+2]>>6)&3),j:24*green-6};
     layers?.push(hit);
     if (!top || y>top.y) top=hit;
   }
@@ -36,13 +42,13 @@ function sample({idx,pos,detail,uv,col},x,z,accept=d=>d>=10,layers) {
 // longitudinal step. Put the whole crossing between two rows.
 function mesh(...strips) {
   const pos=[],col=[],uv=[],detail=[],idx=[];
-  for (const {arm=false,bend=false,deck=false,start=-10.5,end=10.5,step=3} of strips) {
+  for (const {arm=false,bend=false,deck=false,start=-10.5,end=10.5,step=3,offset=0,height=0} of strips) {
     const count=Math.ceil((end-start)/step);
     for (let i=0;i<=count;i++) {
       const v=start+(end-start)*i/count,n=detail.length;
       for (const u of [7,0,-7]) {
-        const x=u+(bend ? .02*v*v : 0);
-        pos.push(arm?v:x,deck?6:0,arm?x:v);
+        const x=u+offset+(bend ? .02*v*v : 0);
+        pos.push(arm?v:x,deck?6:height,arm?x:v);
         uv.push(u/5,v/5);
         col.push(.15,1,.1);
         detail.push(1120+(deck?8:0));
@@ -54,6 +60,123 @@ function mesh(...strips) {
     detail:Float32Array.from(detail),idx:Uint32Array.from(idx),norm:new Float32Array(pos.length)};
 }
 const zebra=[0,0,0,1,7,1.2];
+// Project the complete undivided street or keep its original painted
+// surface. Sampling either a deck or a second ribbon is not a valid fit.
+{
+  const m=mesh({}),end=m.detail.length;
+  const paths=[[111,2,-9,2,9],[212,-1,-9,-1,9]];
+  const undivided={start:0,end,paths};
+  applyHdPaint(m,{undivided,crossings:[zebra]});
+  for(const x of [-1,2]) {
+    assert.equal(sample(m,x,1.22,d=>d===3 || d===4),undefined);
+    for(const z of [-1.36,1.36]) {
+      const stripe=sample(m,x,z,d=>d===3 || d===4);
+      assert.equal(stripe.code,x===2?3:4);
+      assert.ok(Math.abs(stripe.v-(z+9))<.001,'preserve dash phase across the crossing');
+    }
+  }
+  for(const [road,list] of [
+    [mesh({},{offset:13}),[paths[0],[212,9,-9,9,9]]],
+    [mesh({},{deck:true}),paths],
+    [mesh({}),Array(500).fill(paths[0])]
+  ]) {
+    const original=structuredClone(road);
+    applyHdPaint(road,{undivided:{start:0,end,paths:list}});
+    assert.deepEqual(road,original,'a rejected trace must leave no lane mask or partial stripe');
+  }
+}
+// 534 is painted beside its matching pedestrian polygon. It must not
+// create a second pedestrian axis, cover a stop or bridge a missing lane.
+{
+  const walk=[0,0,0,1,6,1.4],bike=[0,2.5,0,1,6,1,0,0];
+  const strip=(road,x=0)=>sample(road,x,2.5,d=>d===3)?.ink<0;
+  const survey={bikes:[bike]};
+  const m=mesh({});
+  applyHdPaint(m,{crossings:[walk],survey});
+  assert.ok(strip(m,-5) && strip(m,5));
+  assert.equal(sample(m,0,2.5,d=>d===2),undefined);
+  assert.ok(Math.abs(sample(m,0,2.5,d=>d===3).y-.028)<.001);
+  for(const [road,hd] of [
+    [mesh({}),{crossings:[[1,...walk.slice(1)]]}],
+    [mesh({}),{crossings:[walk],stops:[[-6,2.7,6,2.7]]}],
+    [mesh({}),{crossings:[walk,[0,3,0,1,6,1.4]]}],
+    [mesh({end:1.4},{start:1.5,height:2}),{crossings:[walk]}],
+    [mesh({end:2.3},{start:2.7}),{crossings:[walk]}],
+  ]) {
+    applyHdPaint(road,{...hd,survey});
+    assert.ok(!road.detail.some((k,i)=>k===3 && road.col[i*3+2]<0));
+  }
+}
+// A ground guide uses arc length, including the distance hidden under a
+// crossing. A deck alone must never receive a ground-level measurement.
+{
+  const survey={paths:[[0,1,-9,1,-3.2,1,9],[1,-1,-9,-1,1,-3,8]]};
+  const road=mesh({},{deck:true}),deck=road.detail.indexOf(1128);
+  applyHdPaint(road,{survey,crossings:[zebra]},deck);
+  for(const z of [-6.5,-3.1,2.5,8.8]) {
+    const hit=sample(road,1,z,d=>d===4);
+    assert.ok(hit && hit.u>1 && Math.abs(hit.v-4*(z+9))<.001 && Math.abs(hit.y-.022)<.001);
+  }
+  assert.ok(!sample(road,1,.5,d=>d===4),'no guide through zebra gaps');
+  assert.ok(sample(road,-2,4.5,d=>d===4).ink>.63,'blue curve turns on the far side');
+  const upper=mesh({deck:true}),before=structuredClone(upper);
+  applyHdPaint(upper,{survey},0);
+  assert.deepEqual(upper,before);
+  const ramp=mesh({height:4},{deck:true});
+  applyHdPaint(ramp,{survey},deck);
+  assert.ok(!ramp.detail.includes(4),'skip ambiguous ramp heights');
+  const bank=mesh({});
+  applyHdPaint(bank,{survey},deck,[{x0:-4,x1b:4,z0:-10,z1b:10}]);
+  assert.ok(!bank.detail.includes(4),'no projection onto an external Han bridge');
+  const cut=mesh({end:-1},{start:1});
+  applyHdPaint(cut,{survey});
+  assert.ok(!sample(cut,1,0,d=>d===4),'no paint floating between surfaces');
+}
+// A city double crossing is one facility. The second band may miss
+// the asphalt, or a hole may be disguised by an overlapping ribbon.
+{
+  const station={walks:[[0,0,0,1,7,1.5,1]]};
+  for(const road of [mesh({end:.2}),mesh({offset:-6},{offset:-6},{offset:8.5})]) {
+    const original=structuredClone(road);
+    assert.equal(applyHdPaint(road,{station}).crossings,0);
+    assert.deepEqual(road,original,'no orphan band or partial clearance');
+  }
+  const road=mesh({});
+  assert.equal(applyHdPaint(road,{station}).crossings,2);
+  for(const z of [-1.7,1.7]) {
+    assert.ok(sample(road,0,z,d=>d===2));
+    assert.ok(sample(road,0,z).clearance>=0);
+  }
+  assert.ok(!sample(road,0,0,d=>d===2));
+}
+// One owner paints the zebra. The same crossing must still stop the
+// neighbour's lane paint without creating another pedestrian route.
+{
+  const station={edges:[[0,0,0,1,7,1.5,1]]};
+  const road=mesh({end:.45});
+  assert.equal(applyHdPaint(road,{station}).crossings,0);
+  assert.ok(!road.detail.includes(2));
+  for(const x of [-5,0,5]) {
+    assert.ok(sample(road,x,-1.7).clearance>=0);
+    assert.ok(sample(road,x,-5).clearance<0);
+  }
+  const deck=mesh({deck:true}),before=structuredClone(deck);
+  applyHdPaint(deck,{station},0);
+  assert.deepEqual(deck,before);
+}
+// Through lanes terminate inside each crossing, but only if all the
+// reference bands were actually placed. Deck colour stays untouched.
+{
+  const crossings=[[0,9,0,1,7,1.4],[0,-9,0,-1,7,1.4],[9,0,1,0,7,1.4],[-9,0,-1,0,7,1.4]];
+  const station={perimeters:[crossings.map(r=>r.slice(0,2))]};
+  for(const n of [3,4]) {
+    const arm={start:-18,end:18},road=mesh(arm,{...arm,arm:true},{deck:true,start:-2,end:2});
+    const deck=road.detail.indexOf(1128);
+    assert.equal(applyHdPaint(road,{station,crossings:crossings.slice(0,n)},deck).crossings,n);
+    assert.equal(sample(road,0,6,d=>d===1120).j<4.3,n===4);
+    assert.ok(sample(road,0,14).j>6 && sample(road,0,0).j>6);
+  }
+}
 for (const bend of [false,true]) {
   const road=mesh({bend},{arm:true});
   const attrs=structuredClone(road), n=road.detail.length;
@@ -198,19 +321,188 @@ const ab=name=>new Uint8Array(fs.readFileSync(url(name))).buffer;
 const shaders=json('data/streamer-shaders.json'), frag=shaders.road[1][1];
 assert.ok(shaders.misc.gl[4].includes('vec4 vRdDash') && shaders.road[0][1].includes('vec4 vRdDash'));
 assert.ok(shaders.misc.gl[5].includes('mod(floor(color.b/256.),256.)-128.,floor(color.b/65536.)-64.'));
-assert.ok(frag.includes('min(vRdDash.z,vRdDash.w)') && frag.includes('if(isOne<.5||isBus>.5)yF*=laneKeep'));
+assert.ok(frag.includes('min(vRdDash.z,vRdDash.w)') && frag.includes('min(vRdDash.z,vRdDash.w));yF*=laneKeep;dashF*=laneKeep;'));
 assert.ok(frag.includes('dashF*=laneKeep') && frag.includes('blueLine*=laneKeep') && !frag.includes('edgeF*=laneKeep'));
 
 // Both approach directions share a centred 96 cm lattice. A full white
 // band is 46.08 cm wide. Keep 52 cm clear at each edge. Round the number
 // of pitches in the available span, biasing ties by 5 mm per side so
 // centimetre-quantised widths stay on the same parity in Float32.
-assert.ok(frag.includes('abs(ac)<hw-.52){float zf=abs(fract(abs(ac)/.96+.5*floor((hw-.275)/.48))-.5);'));
+assert.ok(frag.includes('abs(ac)<hw-.52){float stripe=ac+(vColor.g<-.5?vColor.g+4.:0.),zf=abs(fract(abs(stripe)/.96+.5*floor((hw-.275)/.48))-.5);'));
 assert.ok(frag.includes('1.-S(.24-aa,.24+aa,zf)') && frag.includes('if(pnt<.48)discard;'));
+assert.ok(frag.includes('if(vColor.g<-.5&&abs(vColor.b-4.)>1.)discard;'));
+assert.ok(frag.includes('rdDet>1.5&&rdDet<3.5&&vColor.b<-.39'));
+// One decimetre cell at Banghak contains both pedestrian axes. Keep the
+// mesh and the walking routes whole through the unstriped diamond.
+{
+  assert.ok(frag.includes('if(vColor.g>32.){float q=abs(vColor.g-64.)-vColor.b;'));
+  assert.ok(frag.includes('pnt=q<.08?step(-.08,q):pnt*step(.3,q)'));
+  const a=Math.SQRT1_2,crossings=[[0,0,a,a,7,1.5],[0,0,-a,a,7,1.8]];
+  const diagonals=[crossings.map(crossingKey)];
+  for(const rows of [crossings,crossings.slice().reverse()]) {
+    const road=mesh({},{arm:true});
+    assert.equal(applyHdPaint(road,{diagonals,crossings:rows}).crossings,2);
+    const walk=paintedCrossings(road);
+    let step=walk.next();
+    while(!step.done)step=walk.next();
+    const [p,q]=step.value;
+    assert.equal(step.value.length,2);
+    assert.ok(Math.abs(p.ux*q.ux+p.uz*q.uz)<.001);
+    for(const [,,u,v] of rows)for(const t of [-1,0,1,3]) {
+      const layers=[];
+      sample(road,t*v,-t*u,d=>d===2,layers);
+      const hit=layers.find(r=>Math.abs(r.u-t)<.0001 && Math.abs(r.v-1.8)<.0001);
+      assert.ok(hit);
+      const other=Math.abs((hit.j+6)/24-64)-hit.ink;
+      assert.ok(t===3 ? other>.3 : other<-.08);
+      assert.ok(sample(road,t*v,-t*u).clearance>=0);
+    }
+  }
+  // A failed second band cannot leave an outline, a cut or an extra
+  // walking route on the first. Retain ordinary aligned crossings.
+  for(const [road,rows,extra] of [
+    [mesh({}),crossings.slice(0,1),{}],
+    [mesh({}),crossings,{diagonals:[[diagonals[0][0],0]]}],
+    [mesh({}),crossings,{stops:[[-4,0,4,0]]}],
+    [mesh({}),crossings,{bumps:[[0,0,0,1,4,1]]}],
+    [mesh({},{deck:true}),crossings,{}],
+    [mesh({},{arm:true,height:.45}),crossings,{}],
+    [mesh({}),[crossings[0],[0,0,-a,a,19,1.8]],{}],
+    [mesh({}),[[0,0,0,1,7,1.8],[0,0,-a,a,19,1.8]],{}]
+  ]) {
+    const original=structuredClone(road);
+    applyHdPaint(original,{crossings:rows,...extra});
+    applyHdPaint(road,{diagonals:[rows.map(crossingKey)],crossings:rows,...extra});
+    assert.deepEqual(road,original);
+  }
+  assert.equal(Object.values(DIAGONALS).flat().length,134);
+}
+// The oblique corners disappear without tilting the stripe grid. Use
+// the packed plane precision and test both sides of a triangle seam.
+{
+  const row=[0,0,0,1,7,1],id=crossingKey(row);
+  const ring=[-700,-100,0,1200,0,0,200,200,0,-1200,0,0,-200,-200,0];
+  const planes=cornerPlanes(ring,row).map(([a,d])=>[Math.cos(a/1e4),Math.sin(a/1e4),d/1e3]);
+  assert.equal(planes.length,2);
+  const taper=[-700,-100,0,1040,0,0,360,200,0,-1040,0,0,-360,-200,0];
+  const sides=cornerPlanes(taper,row,416000).map(([a,d])=>[Math.cos(a/1e4),Math.sin(a/1e4),d/1e3]);
+  // A notch with the same hull must not be mistaken for a taper.
+  const notch=[...taper.slice(0,3),520,25,0,520,-25,0,...taper.slice(6)];
+  assert.equal(cornerPlanes(notch,row,390000),undefined);
+  for(const [key,cuts,fit] of [[id,planes,true],[id,sides,true],[id+1,planes,false],[id,[[1,0,.12]],false]]) {
+    const road=mesh({});
+    assert.equal(applyHdPaint(road,{crossings:[row],survey:{outlines:[[key,cuts]]}}).crossings,1);
+    for(const sign of [-1,1]) {
+      assert.equal(!!sample(road,sign*6.3,-sign*.8,d=>d===2),!fit);
+      const inside=cuts===sides?3.5:4.8;
+      const hit=sample(road,sign*inside,-sign*.8,d=>d===2);
+      assert.ok(Math.abs(hit.u-sign*inside)<.001 && Math.abs(hit.y-.022)<.001);
+    }
+  }
+}
+{
+  const land={x:0,z:0,u:1,v:0,w:8,h:2,lo:0,hi:.1,ref:true};
+  const pairs=[[land,{...land,u:0,v:1}]];
+  const pad={i:0,x:0,z:4,dx:0,dz:1,hw:4,len:7,y:.05,dy:0};
+  const bar={...land,ref:false,w:4,x:0,z:12,u:0,v:1};
+  const arms=[bar,{...bar,z:-12},{...bar,z:0,x:12,u:1,v:0},{...bar,z:0,x:-12,u:1,v:0}];
+  const boundary=(q,lanes)=>diagonalPerimeter(pairs[0],q,lanes);
+  assert.deepEqual(boundary([...arms,{...bar,z:16}]),arms);
+  assert.equal(boundary(arms.slice(1)),undefined);
+  assert.equal(boundary([...arms.slice(1),{...bar,lo:4,hi:4.2}]),undefined);
+  assert.equal(boundary(arms,[[0,-20,0,-7,501,111]]),undefined);
+  assert.equal(boundary(arms,[[0,-20,0,-7,503,212]]),undefined);
+  assert.equal(boundary(arms,[[0,-20,0,20,501,111]]),undefined);
+  assert.deepEqual(boundary(arms,[[14,-20,14,20,501,111]]),arms);
+  const count=(p,bands)=>{
+    let n=0;
+    diagonalPads(pairs,bands,[p],new Set(),()=>n++);
+    return n;
+  };
+  assert.equal(count(pad,[]),0);
+  assert.equal(count(pad,[bar]),1);
+  assert.equal(count(pad,[{...bar,z:-5}]),0);
+  assert.equal(count(pad,[{...bar,lo:2,hi:2.1}]),0);
+  assert.equal(count({...pad,len:3.6},[bar]),0);
+  const centre={...pad,len:3.6,z:-1.8};
+  assert.equal(count(centre,[bar]),0);
+  assert.equal(count(centre,[{...bar,z:-10},{...bar,z:10}]),1);
+  const city=[[0,12,'이단']],street={c:4,flags:2,w:6,pts:[0,0,0,30]};
+  const fit=(roads,hd={})=>diagonalArms(0,0,city,roads,{crossings:[],...hd});
+  assert.equal(fit([street])[0][6],1);
+  assert.deepEqual(fit([street,{...street,pts:[-8,30,-8,0]}]),[]);
+  assert.deepEqual(fit([{...street,flags:1}]),[]);
+  assert.deepEqual(fit([street],{stops:[[-6,14,6,14]]}),[]);
+  assert.deepEqual(fit([street],{crossings:[[0,12,0,1,3,1.5]]}),[]);
+}
 const phase=(u,w)=>{
   const f=Math.abs(u)/.96+.5*Math.floor((w-.275)/.48);
   return Math.abs(f-Math.floor(f)-.5);
 };
+// A three-band crossing on one surface. The far band sorts before the
+// middle one, and the first two face the same way. Match the stripe
+// grid of the widest band through the middle, in any arrival order.
+{
+  const a=[0,-3.2,0,1,6.5,1.4],b=[.3,0,.02,Math.sqrt(1-.02**2),5.9,1.4];
+  const c=[-.3,3.2,.01,-Math.sqrt(1-.01**2),6,1.4];
+  for(const crossings of [[a,b,c],[b,c,a],[c,b,a]]) {
+    const road=mesh({});
+    assert.equal(applyHdPaint(road,{crossings}).crossings,3);
+    for(const [x,z] of crossings) {
+      const centre=sample(road,x,z,d=>d===2);
+      assert.ok(Math.abs(centre.u)<1e-5 && Math.abs(centre.v-1.8)<1e-5);
+      for(let t=-4.5;t<=4.5;t+=.1) {
+        const h=sample(road,t,z,d=>d===2);
+        assert.ok(Math.abs(phase(h.stripe,h.hw)-phase(t,6.5))<1e-5);
+      }
+    }
+  }
+  // Separate heights, staggered approaches, missing middle and a
+  // different heading are all reasons to leave a second grid alone.
+  for(const [road,other] of [
+    [mesh({end:-1.6},{start:-1.6,height:1}),b],
+    [mesh({}),[1.2,0,0,1,6.5,1.4]],
+    [mesh({}),c],
+    [mesh({}),[.2,0,.1,Math.sqrt(.99),6,1.4]]
+  ]) {
+    assert.equal(applyHdPaint(road,{crossings:[a,other]}).crossings,2);
+    for(const [x,z] of [a,other]) {
+      const h=sample(road,x,z,d=>d===2);
+      assert.equal(h.u,h.stripe);
+    }
+  }
+}
+// The survey covers 21 m of pavement, including a double-counted
+// 7 m overlap. One end is clipped by the kerb. Reversing the input
+// order must not change either the origin or the pitch of the stripes.
+{
+  const bands=[[0,-1.6,0,1,11,1.4],[.35,1.6,.012,-Math.sqrt(1-.012**2),10.7,1.4]];
+  for(const crossings of [bands,bands.slice().reverse()]) {
+    const road=mesh({offset:-3.5},{offset:3.5});
+    road.detail.fill(1121);
+    const {crossings:n,stops}=applyHdPaint(road,{crossings,stops:[[-6,5,6,5]]});
+    assert.equal(n,2);
+    assert.equal(stops,1);
+    for(let x=-9;x<=9;x+=.125)for(const z of [-1.6,1.6]) {
+      const hit=sample(road,x,z,d=>d===2);
+      assert.ok(hit && Math.abs(phase(hit.stripe,hit.hw)-phase(x,11))<.0001);
+      assert.ok(sample(road,x,z).clearance>=0,'clear either asphalt layer');
+    }
+    for(const [x,z] of bands) {
+      const hit=sample(road,x,z,d=>d===2);
+      assert.ok(Math.abs(hit.u)<1e-5 && Math.abs(hit.v-1.8)<1e-5,'pedestrian centre unchanged');
+    }
+  }
+  for(const strips of [
+    [{offset:-3.5},{offset:3.5,height:.4}],
+    [{offset:-5},{offset:-5},{offset:9.2}]
+  ]) {
+    const road=mesh(...strips),copy=structuredClone(road);
+    assert.equal(applyHdPaint(road,{crossings:[bands[0]]}).crossings,0,
+      'do not fill a change of level or a hole between overlapping strips');
+    assert.deepEqual(road,copy);
+  }
+}
 for(let cm=100;cm<=2550;cm++) {
   const w=cm/100, hw=Math.fround(Math.fround(w/30)*30), n=Math.round((2*w-1.04)/.96+1e-6);
   const last=.48*(n-1), limit=hw-.52;
@@ -243,14 +535,174 @@ await self.onmessage({data:{type:'init',grid:manifest.grid,tables:WORKER_TABLES,
   overview:decodeTerrainOverview(ab(manifest.terrain.overview)),hanBridges:getWorkerBridges(),
   roofPalette:ROOF_PALETTE,structs:ab('data/road-structures.bin'),sm:url('structs/road-structs.js').href}});
 assert.equal(msg.type,'ready');
-async function near(tx,tz,buffer) {
+async function near(tx,tz,override,buffer) {
   const chunk=(i,j)=>ab('chunks/'+manifest.chunks[i+','+j].file);
-  const nbBufs=[],hd=await hdChunk({tx,tz});
+  const nbBufs=[],hd=override??await hdChunk({tx,tz});
   for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++) if (i||j) nbBufs.push(chunk(tx+i,tz+j));
   self.onmessage({data:{type:'build',lod:'near',buffer:buffer??chunk(tx,tz),nbBufs,hd,
     demBuf:ab('chunks/height_'+(tx>>1)+'_'+(tz>>1)+'.bin')}});
   assert.equal(msg.type,'built',msg.message);
   return msg.road;
+}
+// Garak Daelim and Hangang Park entrance. Four ordinary pairs and a
+// central X. At the latter site two bands belong to the western tile.
+{
+  function routes(m,x,z,r) {
+    const it=paintedCrossings(m);
+    let step=it.next();
+    while(!step.done)step=it.next();
+    return step.value.filter(q=>Math.hypot(q.x-x,q.z-z)<r);
+  }
+  const garak=await near(25,15);
+  assert.equal(routes(garak,12588.1,7590.9,22).length,10);
+  // A 76 percent taper at Dong Seoul Hotel and two different sheet
+  // dates at Sinmyeong Elementary School. Both used to paint two
+  // grids on the same patch of asphalt. Keep the full walking axes.
+  for(const [tiles,tz,x,z,w,X,Z,counts] of [
+    [[19,20],7,10024.437,3558.696,13.7,10035.5,3548.62,[1,7]],
+    [[29],5,14926.005,2861.778,14.6,14911.5,2867.72,[10]]
+  ]) {
+    const hits=[];
+    for(const [i,tx] of tiles.entries()) {
+      const road=await near(tx,tz);
+      sample(road,x,z,d=>d===2,hits);
+      assert.equal(routes(road,X,Z,23).length,counts[i]);
+    }
+    assert.ok(hits.length && hits.every(q=>Math.abs(q.hw-w)<.02),'keep only the diagonal here');
+  }
+  for(const side of [-1,1])for(const r of [11,29]) {
+    const hit=sample(garak,12588.1+.55*r*side,7590.9+.835*r*side);
+    assert.ok(r===11?hit.j<4.3:hit.j>4.75,'keep both external centre lines');
+  }
+  const east=await near(-14,2),west=await near(-15,2);
+  const live=m=>routes(m,-6973.14,1152.33,19);
+  assert.equal(live(east).length,8);
+  assert.equal(live(west).length,2);
+  for(const [x,z,w] of [[-6961.728,1155.794,9.1],[-6976.58,1158.26,9.1],[-6985.499,1151.921,5]]) {
+    const hits=[];
+    for(const m of [east,west])sample(m,x,z,d=>d===2,hits);
+    assert.ok(hits.length && hits.every(q=>Math.abs(q.hw-w)<.02),'no rectangular corner overlap');
+  }
+  const hd=await hdChunk({tx:-14,tz:2});
+  const [, ,a,b]=STATIONS['-14,2'].skew[0];
+  for(const key of [a,b]) {
+    const missing={...hd,survey:{...hd.survey,outlines:hd.survey.outlines.filter(([k])=>k!==key)}};
+    const road=await near(-14,2,missing);
+    assert.equal(live(road).filter(q=>Math.abs(q.x+6967.6)<.1 || Math.abs(q.x+6964.6)<.1).length,0);
+    assert.ok(sample(road,-6966.7,1160.1,d=>d===2),'preserve the old approach');
+  }
+}
+// Only a small conflict with a live diagonal can trim the inside of a
+// single raised crossing. Do not translate its street-side edge or
+// squeeze a pair, a short crossing or a crossing against a stop bar.
+{
+  const border={x:0,z:0,u:0,v:1,w:7,h:2,ref:true};
+  const arm=[0,3.8,0,1,3.3,2];
+  function raised(group,band=border,stops=[]) {
+    const rows=[];
+    raisedStrips({survey:{raised:[group]},stops},[band],null,g=>rows.push(...g));
+    return rows;
+  }
+  const [[x,z,u,v,w,h]]=raised([arm]);
+  assert.ok(Math.abs(z+h-5.8)<1e-8 && h>=1.5 && !overlap({x,z,u,v,w,h:h+.09},border));
+  assert.deepEqual(raised([[0,4.25,0,1,3.3,1.9]]),[[0,4.25,0,1,3.3,1.9]]);
+  assert.deepEqual(raised([arm],{...border,ref:false}),[]);
+  assert.deepEqual(raised([arm,[0,8.2,0,1,3.3,2]]),[]);
+  assert.deepEqual(raised([[0,3.2,0,1,3.3,2]]),[]);
+  assert.deepEqual(raised([[0,3.4,0,1,3.3,1.55]]),[]);
+  assert.deepEqual(raised([arm],border,[[-3,5,3,5]]),[]);
+}
+// Both B3 diagonals at the Jongmyo entrance are surrounded by two
+// measured raised crossings and two ordinary city-registered arms.
+{
+  const m=await near(2,-2),it=paintedCrossings(m);
+  let step=it.next();
+  while(!step.done)step=it.next();
+  const live=step.value.filter(p=>Math.hypot(p.x-1195.44,p.z+674.91)<14);
+  assert.equal(live.length,6);
+  for(const [x,z] of [[1196,-676],[1196,-674.5],[1193.1,-685.1],[1198.3,-666],
+      [1185.2,-675.3],[1206.9,-675.2]]) {
+    assert.equal(live.filter(p=>Math.hypot(p.x-x,p.z-z)<.18).length,1);
+    assert.ok(sample(m,x,z,d=>d===2));
+  }
+}
+// Yellow and white stripes must both survive on the two asymmetric
+// approaches. Check the real B2 coordinates in the rendered triangles.
+for(const tz of [-3,-2,-1]) {
+  const road=await near(2,tz);
+  for(const [type,...xy] of STATIONS['2,'+tz].undivided.slice(2)) {
+    let hits=0;
+    for(let i=2;i<xy.length;i+=2) {
+      const x=(xy[i]+xy[i-2])*.5,z=(xy[i+1]+xy[i-1])*.5;
+      const m=sample(road,x,z,d=>d===(type%10===2?4:3));
+      if(m && Math.abs(m.ink-(type<200 ? .03 : .62))<.01)hits++;
+    }
+    assert.ok(hits>0,'Missing B2 type '+type+' on Donhwamun-ro tile '+tz);
+  }
+}
+// Amsa and Anam used to have a lone diagonal and Jongno Christian
+// Hall had neither. Test the actual packed bindings on sloping roads.
+for(const [tx,tz,x,z] of [[26,3,13196,1816],[9,-5,4532,-2198],[4,-2,2122,-755]]) {
+  const hd=await hdChunk({tx,tz}),m=await near(tx,tz,hd);
+  const pair=hd.crossings.filter(([a,b])=>Math.hypot(a-x,b-z)<4);
+  assert.equal(pair.length,2);
+  const walk=paintedCrossings(m);
+  let step=walk.next();
+  while(!step.done)step=walk.next();
+  for(const [a,b,u,v,w] of pair) {
+    const match=step.value.filter(p=>Math.hypot(p.x-a,p.z-b)<.01 && Math.abs(p.ux*v-p.uz*u)>.999);
+    assert.equal(match.length,1);
+    for(const t of [-.6,0,.6]) {
+      const hit=sample(m,a+t*w*v,b-t*w*u,d=>d===2);
+      assert.ok(hit && hit.j>32*24-6);
+    }
+  }
+}
+// Sujin Pharmacy. The two arms of the main road are absent from B3.
+// The city lists a split crossing on the northwest and a single one
+// opposite it. Keep the old estimate until both diagonals are live.
+{
+  const [site]=STATIONS['13,-11'].arms,hd=await hdChunk({tx:13,tz:-11});
+  const paths=async h=>{
+    const m=await near(13,-11,h),walk=paintedCrossings(m);
+    let step=walk.next();
+    while(!step.done)step=walk.next();
+    return (x,z)=>step.value.filter(p=>Math.hypot(p.x-x,p.z-z)<.08);
+  };
+  const first=await paths(hd);
+  const noPair=await paths({...hd,crossings:hd.crossings.filter(p=>crossingKey(p)!==site[0])});
+  assert.equal(first(6646.86,-5304.78).length,0);
+  assert.equal(noPair(6646.86,-5304.78).length,1);
+  assert.deepEqual(site.slice(1).map(a=>a[6]),[1,0]);
+  for(const [x,z,u,v,w,h,split] of site.slice(1))for(const t of split?[-h-.2,h+.2]:[0]) {
+    const bands=first(x+t*u,z+t*v);
+    assert.equal(bands.length,1);
+    assert.ok(Math.abs(bands[0].w-w)<.01 && Math.abs(bands[0].ux*v-bands[0].uz*u)>.999);
+    assert.equal(noPair(x+t*u,z+t*v).length,0);
+  }
+}
+// Dapsimni Station. The 501s stop about 56 m apart. Follow the chord
+// between the measured ends. Keep the asphalt but no yellow stripes
+// across either crossing or inside the junction.
+{
+  const hd=await hdChunk({tx:13,tz:0}),m=await near(13,0,hd);
+  const end=x=>hd.survey.medians.find(p=>Math.abs(p[2]-x)<.02).slice(2,4);
+  const [x,z]=end(6750.82),[X,Z]=end(6789.38);
+  const at=(road,t)=>sample(road,x+(X-x)*t,z+(Z-z)*t);
+  for(let i=0;i<=112;i++) {
+    const hit=at(m,i/112);
+    assert.ok(hit,'Dapsimni pavement '+i);
+    if(i>=11 && i<=101)assert.ok(hit.j<4.3,'do not paint across the junction');
+  }
+  const walk=(road,x,z)=>sample(road,x,z,d=>d===2);
+  for(const [x,z] of [[6753.93,145.24],[6790.95,130.6],[6794.13,133.52]])
+    assert.ok(walk(m,x,z),'registered crossing');
+  assert.ok(!walk(m,6768.86,128.89) && !walk(m,6783.54,126.4),'no internal worker pads');
+  const partial=await near(13,0,{...hd,crossings:hd.crossings.filter(([a,b])=>Math.hypot(a-6762.7,b-112.5)>1)});
+  assert.ok(walk(partial,6768.86,128.89),'retain the fallback when the perimeter is incomplete');
+  assert.ok(!at(partial,.25));
+  const missing=await near(13,0,{...hd,movements:[]});
+  assert.ok(!at(missing,.25) && !at(missing,.75),'long extensions need both A2 directions');
 }
 function gap(m,x,z,type,covered=false) {
   const base=sample(m,x,z),bar=sample(m,x,z,d=>d===2);
@@ -259,7 +711,7 @@ function gap(m,x,z,type,covered=false) {
   assert.ok(Math.abs(bar.u)<bar.hw-.52 && (covered ? zf<.16 : zf>.32),
     type+' sample '+(covered ? 'within' : 'between')+' the white bands');
   const other=sample(m,x,z,d=>d>=3&&d<=5);
-  assert.ok(!other || other.y<base.y || (other.code===4 && other.v%8>3),'no second painted surface');
+  assert.ok(!other || other.y<base.y || (other.code===4 && other.v%8>(other.u>1?4:3)),'no second painted surface');
   const ac=base.u*5;
   if (type==='yellow') {
     assert.equal(base.code,1760+3/32);
@@ -297,7 +749,15 @@ for(const [x,z] of [[1226.9,-436.7],[1231.1,-438.1],[1262.2,-440.7],[1265.9,-441
 for(const [x,z] of [[1239.34,-432.32],[1238.42,-445.06],[1235.89,-432]]) {
   assert.equal(sample(jongno,x,z,d=>d===2),undefined,'retire duplicate approaches including stop bars');
 }
-assert.ok(sample(jongno,1247.7,-457.1,d=>d===2),'retain the unrelated northern arm');
+// The north arm is B3.534832 and municipal record 2049. The former
+// estimate sat 10 m inside the junction on the same approach.
+assert.ok(sample(jongno,1244.96,-467.42,d=>d===2),'retain the surveyed northern arm');
+assert.equal(sample(jongno,1247.7,-457.1,d=>d===2),undefined,'no second crossing on the north arm');
+{
+  const hd=await hdChunk({tx:2,tz:-1});
+  const original=await near(2,-1,{...hd,survey:{...hd.survey,raised:[]}});
+  assert.ok(sample(original,1247.7,-457.1,d=>d===2),'retain the northern estimate without the new survey');
+}
 // West of Seoul National University Station, 37.48237, 126.95082.
 const snu=await near(-5,18);
 gap(snu,-2396.7159,9336.2489,'yellow',true);
@@ -385,7 +845,7 @@ for (const [x,z,u,v,w] of [[313.1,9965.9,312.4,9991.2,19],[331.9,9993.4,333.5,99
   assert.equal(links.length,1);
   Object.assign(links[0],{pts:[x,z,u,v],w});
 }
-const sadang=await near(0,19,encodeChunk(0,19,original.buildings,original.roads));
+const sadang=await near(0,19,undefined,encodeChunk(0,19,original.buildings,original.roads));
 sadang.idx=sadang.idx.filter(i=>sadang.detail[i]===2);
 assert.equal(sadang.idx.length%3,0);
 for(const [x,z,w,r] of [[312.74,9978.875,9.5,.02766],[332.68,9981.02,9.7,.06289]]) {
@@ -394,13 +854,136 @@ for(const [x,z,w,r] of [[312.74,9978.875,9.5,.02766],[332.68,9981.02,9.7,.06289]
     const layers=[], t=i*.1;
     const a=sample(sadang,x+t*Math.cos(r),z+t*Math.sin(r),d=>d===2,layers);
     assert.ok(a && Math.abs(a.hw-w)<.01 && a.v>.05 && a.v<3.55);
-    const d=phase(a.u,a.hw);
+    const d=phase(a.stripe,a.hw);
     ink+=d<.24;
     for(const b of layers) if (Math.abs(a.y-b.y)<.002) {
-      assert.ok(Math.abs(d-phase(b.u,b.hw))<.001,'opposite approaches disagree');
-      assert.equal(d<.24,phase(b.u,b.hw)<.24,'white stripe fills a gap');
+      assert.ok(Math.abs(d-phase(b.stripe,b.hw))<.001,'opposite approaches disagree');
+      assert.equal(d<.24,phase(b.stripe,b.hw)<.24,'white stripe fills a gap');
     }
   }
   assert.ok(ink>=35 && ink<=46,'retain the gaps between full stripes');
 }
 console.log('[PASS] Sadang opposing approaches share the same zebra phase');
+
+// A4 footway, Gwanghwamun Square. Check the actual visible triangles,
+// including the two approaches sharing the kerb near -545.1.
+{
+  const north=await near(-1,-2),south=await near(-1,-1);
+  const top=(m,x,z)=>sample(m,x,z,()=>true);
+  // The turning lane starts on a single yellow that forks into
+  // a pair. Its white divider must leave room at the tip of the fork.
+  const solid=(m,x,z)=>sample(m,x,z,d=>d===3)?.ink;
+  for(const [m,x,z] of [[south,-473.55,-480.5],[south,-472.89,-445],
+      [south,-472.58,-445],[south,-470.35,-525],[north,-466.54,-594],
+      [north,-465.79,-788],[north,-465.41,-788]]) {
+    assert.ok(Math.abs(solid(m,x,z)-.03)<.001,'yellow trace at '+[x,z]);
+    assert.ok(sample(m,x,z).clearance>=0,'no centre paint underneath');
+  }
+  assert.equal(solid(south,-472.735,-445),undefined,'keep the gap between yellow strokes');
+  assert.equal(sample(south,-474.39,-467.14,d=>d===4),undefined);
+  assert.equal(sample(south,-474.55,-465,d=>d===4)?.code,4);
+  for(const x of [-479.29,-476.28])assert.ok(solid(south,x,-431)>.6,'solid before stop');
+  assert.equal(solid(north,-466,-661),undefined,'speed hump');
+  assert.equal(solid(north,-465,-824.5),undefined,'zebra');
+  const data=await hdChunk({tx:-1,tz:-1});
+  const lanes=data.lanes.filter(([x,z])=>Math.hypot(x+474.4,z+467.2)>.1);
+  assert.ok(lanes.length<data.lanes.length);
+  const stale=await near(-1,-1,{...data,lanes});
+  assert.equal(solid(stale,-472.89,-445),undefined,'changed survey');
+  assert.ok(sample(stale,-476,-445).clearance<0,'restore procedural paint');
+  // Eight B3 bands at six side entrances. A walking axis under the
+  // sidewalk is insufficient. Sample the uppermost face, including
+  // the outer two quarters of the transverse section.
+  for(const [x,z,u,v,w,h] of [
+    [-474.91,-560.95,1,.017,2.6,.98],[-460.98,-567.7,1,0,4.2,1.39],
+    [-457.8,-567.7,1,0,4.2,1.39],[-461.41,-616.4,1,0,2.6,1.52],
+    [-475.91,-638.09,-.975,.221,4.25,1.09],[-460.48,-691.8,1,0,4.4,1.25],
+    [-479.51,-731.2,1,0,5.2,1.43],[-476.25,-731.2,1,0,5.2,1.43]
+  ])for(const f of [-.85,0,.85])for(const g of [-.7,0,.7]) {
+    const band=top(north,x+v*w*f+u*h*g,z-u*w*f+v*h*g);
+    assert.equal(band?.code,2,'unobstructed side crossing '+[x,z,f,g]);
+    assert.ok(Math.abs(band.hw-w)<.01);
+  }
+  // Preserve the opposite kerb, including with a cold HD cache.
+  const plain=await near(-1,-2,{});
+  for(const m of [north,plain]) {
+    for(const [x,z] of [[-473.5,-692],[-460.4,-731.4],[-462,-638.2],[-474.7,-616.4]])
+      assert.equal(top(m,x,z)?.code,1,'opposite pavement '+[x,z]);
+    assert.notEqual(top(m,-461.4,-616.4)?.code,1,'entrance');
+    for(const [x,z] of [[-463,-561],[-474,-644],[-461.91,-573]])
+      assert.ok(top(m,x,z),'gap inside kerb '+[x,z]);
+  }
+  // The Saemunan-ro approach in the southern tile continues 59 m
+  // past its boundary. Only its pavement carries the raised pair.
+  for(const [x,z] of [[-469.36,-550.22],[-469.09,-553.41]]) {
+    const band=top(south,x,z);
+    assert.equal(band?.code,2);
+    assert.ok(Math.abs(band.v-1.8)<.02 && band.hw>5);
+    assert.equal(sample(north,x,z,d=>d===2),undefined,'no duplicate from northern tile');
+  }
+  assert.ok(top(south,-469.2,-551.8).code>=10,'gap between zebras');
+  // The other half of this kerb belongs to the tile west of the
+  // junction. Keep asphalt on the inside of the curve and paving outside.
+  const west=await near(-2,-1);
+  assert.equal(top(west,-485,-418.4)?.code,0,'asphalt under north-west corner');
+  assert.equal(top(west,-485,-419.8)?.code,1,'curved pavement past the seam');
+  // A building from (7,-2) projects west into (6,-2). The corner
+  // owned by (6,-1) must respect that diagonal neighbour as well.
+  const diagonal=await near(6,-1);
+  assert.equal(sample(diagonal,3492.178,-517.474,d=>d===1),undefined);
+  // Two white bands beside the red strip at the square and a pair
+  // facing the same way east of the southern junction.
+  for(const [road,tz,centres] of [
+    [north,-2,[[-69.1,-677.4],[-68.6,-674.1]]],
+    [south,-1,[[-59.9,-405.5],[-56.7,-406.1]]]
+  ]) {
+    const {crossings}=await hdChunk({tx:-1,tz});
+    const [a,b,u,v,w]=crossings.find(([x,z])=>Math.hypot(x-centres[0][0],z-centres[0][1])<.05);
+    const paint={...road,idx:road.idx.filter(i=>road.detail[i]===2)};
+    const [X,Z]=centres[1],sep=(X-a)*u+(Z-b)*v;
+    let run=0,bars=0;
+    for(let i=-600;i<=600;i++) {
+      const t=i*.02,x=a+v*t,z=b-u*t;
+      const hits=[0,sep].map(s=>sample(paint,x+s*u,z+s*v,d=>d===2));
+      const visible=h=>!!h && Math.abs(h.u)<w-.52 && Math.abs(h.ink-4)<1 &&
+        phase(h.stripe,h.hw)<.24;
+      if(Math.abs(t)<=5) {
+        const [l,r]=hits.map(h=>phase(h.stripe,h.hw));
+        assert.ok(Math.abs(l-r)<.001,'one stripe grid at '+[x,z]);
+      }
+      if(hits.some(h=>h && Math.abs(phase(h.stripe,h.hw)-.24)<.001))continue;
+      assert.equal(visible(hits[0]),visible(hits[1]),'paired ends at '+[x,z]);
+      if(visible(hits[0]))run++;
+      else if(run) {
+        assert.ok(run>=21 && run<=24,'no clipped outer stripe at '+[x,z]);
+        run=0;
+        bars++;
+      }
+    }
+    assert.ok(bars>=15 && !run,'retain full bars across the road');
+  }
+  assert.ok(top(north,-69,-671.6).ink<-.8 && top(north,-69,-671.6).code===2);
+  for(const [x,z] of [[-67,-553.35],[-77,-850.8],[-61.85,-405.9],[-60.8,-421.9]]) {
+    const h=top(z<-500?north:south,x,z);
+    assert.ok(h?.code===3 && h.ink<-.39,'534 reaches the visible pavement at '+[x,z]);
+  }
+  for(const z of [-645,-592,-546,-545.15,-545.05,-544,-520,-496]) {
+    const visible=x=>[north,south].map(m=>top(m,x,z)).filter(Boolean).sort((a,b)=>b.y-a.y)[0];
+    assert.equal(visible(-81)?.code,1,'walkable square edge at '+z);
+    const lane=visible(-76);
+    assert.ok(lane?.code>=10,'open traffic lane at '+z);
+    assert.ok((lane.ink&16)!==0,'no fourth lane at the footway '+z);
+  }
+  for(const [x,z] of [[-100,-408.5],[-95.5,-408.5],[-60,-416.3],[-56,-416.3]]) {
+    const h=top(south,x,z);
+    assert.equal(h?.code,1,'A4 refuge at '+[x,z]);
+    for(const side of [-1,1])for(let i=0;i<=6;i++) {
+      const q=z+side*(3.3+i*.25),bar=top(south,x,q);
+      assert.equal(bar?.code,2,'a crossing reaches either side of '+[x,q]);
+      const layers=[],road=sample(south,x,q,d=>d>=10,layers);
+      assert.ok(bar.y-road.y>.008,'visible above overlapping lanes '+[x,q]);
+      assert.ok(layers.some(h=>Math.abs(bar.y-h.y-.022)<.001),'on pavement '+[x,q]);
+    }
+  }
+}
+console.log('[PASS] Sejong-daero sidewalk, lane count and both pedestrian refuges');

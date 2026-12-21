@@ -261,7 +261,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
     const deckY = U.D, dBot = deckY - U.t, hw = U.w * 0.5, lenU = U.sB - U.sA, cS = bi === 23 ? 0xb0a99d : C;
     const lc = s => brCol(bi, s, lenU).getHex();
     // Include every bend in the deck, barrier and light sweeps in station order.
-    const dk = d => [...new Set([d.sA,d.sa,d.sb,d.sB,...(d.exits?.flat()||[]),...(d.grade||[]).map(p=>p[0]),...(bi===11 ? turnGaps.flat() : []),...(b.curve || []).map(p=>p[0])])]
+    const dk = d => [...new Set([d.sA,d.sa,d.sb,d.sB,d.junctionEnd ?? d.sA,...(d.exits?.flat()||[]),...(d.grade||[]).map(p=>p[0]),...(bi===11 ? turnGaps.flat() : []),...(b.curve || []).map(p=>p[0])])]
       .filter(s=>s>=d.sA && s<=d.sB).sort((a,b)=>a-b).map(s=>[s,deckYAt(d,s)]);
     const st = (P, K, w, t, l, c, dy = 0) => {
       for (let i = 0; i + 1 < K.length; i++) P(pt(K[i][0], l, K[i][1] + dy - t * 0.5), pt(K[i + 1][0], l, K[i + 1][1] + dy - t * 0.5), w * 2, t, typeof c === 'function' ? c((K[i][0] + K[i + 1][0]) * 0.5) : c);
@@ -451,15 +451,17 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       const K = dk(d), dhw = d.w * 0.5, road = !rail && !(bi === 18 && di);
       // 사다리꼴 박스거더 스윕 (상면=차선 아스팔트 UV, 경사 복부 + 하면)
       const prof = [[dhw, 0], [-dhw, 0], [-dhw * 0.7, -d.t], [dhw * 0.7, -d.t]], cols = [road ? 0xffffff : DK, cS, CD, cS];
-      // 도로 상판은 양 끝을 8 m 같은 높이로 연장한다: 지상 도로 마스크 끝과 상판 시작 사이 틈을 덮고, 겹치는 곳은 폴리곤 오프셋으로 지상 도로가 위에 그려진다
-      const KR = road ? [[d.sA - 8, d.yA - 0.06], ...K, [d.sB + 8, d.yB - 0.06]] : K;
+      // 양 끝 8 m를 연장해 지상 도로와 상판 사이의 틈을 덮는다. 한강대교 남단은 주행면과 같은 경사를 쓴다.
+      const KR = road ? [d.apron ?? [d.sA - 8, d.yA - 0.06], ...K, [d.sB + 8, d.yB - 0.06]] : K;
       const R = KR.map(([s, y]) => prof.map(([l, dy]) => pt(s, l, y + dy)));
       for (let i = 0; i + 1 < R.length; i++) {
         const v0 = KR[i][0] / 20, v1 = KR[i + 1][0] / 20;
         const u0 = (8 + 128 * (bi===11 ? 1 : bi===8 ? 2 : bi===9 ? 3 : 0)) / 512, u1 = u0 + 120/512;
+        // Leave junction paint to the approaches until the median starts.
+        const uv = road && (d.junctionEnd != null && KR[i][0] < d.junctionEnd ? Array(8).fill(.32) : [u0,v0,u0,v1,u1,v1,u1,v0]);
         for (let j = 0; j < 4; j++) {
           const k = (j + 1) & 3;
-          Dq(R[i][j], R[i + 1][j], R[i + 1][k], R[i][k], cols[j], [nx * (prof[j][0] + prof[k][0]), prof[j][1] + prof[k][1] + d.t, nz * (prof[j][0] + prof[k][0])], road && !j ? [u0,v0,u0,v1,u1,v1,u1,v0] : 0);
+          Dq(R[i][j], R[i + 1][j], R[i + 1][k], R[i][k], cols[j], [nx * (prof[j][0] + prof[k][0]), prof[j][1] + prof[k][1] + d.t, nz * (prof[j][0] + prof[k][0])], road && !j ? uv : 0);
         }
       }
       for (const [ri, dr] of [[0, -1], [R.length - 1, 1]]) Dq(R[ri][0], R[ri][1], R[ri][2], R[ri][3], cS, [b.ux * dr, 0, b.uz * dr]);
@@ -475,6 +477,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
       };
       for (const sg of S) for (const path of sides(sg,K)) { st(Ap, path, 0.25, 0.55, sg * (dhw - 0.25), cS, 0.55); st(Ap, path, 0.1, 0.15, sg * (dhw - 0.25), W, 1.15); }
       if (road && d.med) for (let k=1;k<K.length;k++) {
+        if (K[k-1][0] < (d.junctionEnd ?? d.sA)) continue;
         if (!inTurnGap(b,(K[k-1][0]+K[k][0])/2)) st(Ap, [K[k-1],K[k]], .28,.8,0,C,.8);
         else {
           // Reuse the asphalt texel so the median opening matches the road.

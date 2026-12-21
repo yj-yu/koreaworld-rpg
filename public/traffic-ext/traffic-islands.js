@@ -1,4 +1,4 @@
-// Estimated safety areas. Only use a closed, independently verified box,
+// Measured and estimated safety areas. Only use a closed, verified box,
 // a turning road and a corresponding A2 movement. A box on an ordinary
 // four-way intersection does not imply the presence of a painted island.
 const {abs,hypot,min,max,ceil}=Math;
@@ -39,6 +39,7 @@ export function corners(hd,ring,sides,inward,{out,base,limit,surface,occupied,ne
   for(let i=0;i<4;i++) {
     const a=sides[i],b=sides[i+3&3];
     if(min(a.h,b.h)<9 || abs(a.u*b.u+a.v*b.v)>.21)continue;
+    if(hd.station?.safety && surveyCorner(hd,ring[i],{out,base,limit,surface,occupied,nearDeck}))continue;
     const ux=-a.u,uz=-a.v,vx=b.u,vz=b.v,det=ux*vz-uz*vx;
     const x=ring[i][0]+3.5*(ux+vx),z=ring[i][1]+3.5*(uz+vz);
     if(nearDeck(x,z,12))continue;
@@ -114,4 +115,69 @@ export function corners(hd,ring,sides,inward,{out,base,limit,surface,occupied,ne
     }
     out.idx.push(...idx);
   }
+}
+
+// A reviewed B2 531 corner. Retain the old estimate when the box no
+// longer matches, a surface is missing or a deck obscures the roadway.
+function surveyCorner(hd,node,{out,base,limit,surface,occupied,nearDeck}) {
+  const dist=([x,z],[a,b])=>hypot(x-a,z-b);
+  const area=hd.station.safety.find(r=>dist(node,r[0])<6);
+  if(!area)return;
+  const [c,...arc]=area;
+  const corner=(p)=>[(p[0]-c[0])/dist(c,p),(p[1]-c[1])/dist(c,p)];
+  const [ax,az]=corner(arc[0]),[bx,bz]=corner(arc.at(-1)),dir=Math.sign(ax*bz-az*bx);
+  const cumulative=[0];
+  for(let i=1;i<arc.length;i++)cumulative.push(cumulative.at(-1)+dist(arc[i],arc[i-1]));
+  const len=cumulative.at(-1),n=ceil(len/2);
+  if(out.detail.length+(n+1)*(n+2)/2>limit || nearDeck(c[0],c[1],len))return;
+  function rim(t) {
+    const d=len*t;
+    let i=1;while(i<arc.length-1 && d>cumulative[i])i++;
+    const f=(d-cumulative[i-1])/(cumulative[i]-cumulative[i-1]);
+    return [arc[i-1][0]+(arc[i][0]-arc[i-1][0])*f,arc[i-1][1]+(arc[i][1]-arc[i-1][1])*f];
+  }
+  // Squared distance to the closest point on a segment.
+  const near=(x,z,[a,b,X,Z])=>{
+    const dx=X-a,dz=Z-b,u=x-a,v=z-b,t=max(0,min(1,(u*dx+v*dz)/(dx*dx+dz*dz||1)));
+    return (u-t*dx)**2+(v-t*dz)**2;
+  };
+  const paths=[],edges=arc.slice(1).map((p,i)=>[...arc[i],...p]);
+  for(const p of hd.slips)for(let j=1;j<p.length;j++)paths.push([...p[j-1],...p[j]]);
+  for(const p of hd.movements)if(near(c[0],c[1],p)<len*len)paths.push(p);
+  const pts=[],idx=[],first=base+out.detail.length,step=.39;
+  const tri=(a,b,d)=>dir>0?idx.push(a,d,b):idx.push(a,b,d);
+  // Subdivide from the inset corner towards equal arc-length samples.
+  // The first two edge distances are linear. Interpolate the distance to
+  // the bend separately and stop 1.72 m short of any vehicle centre.
+  const x0=c[0]+(ax+bx)*step,z0=c[1]+(az+bz)*step;
+  for(let i=0;i<=n;i++)for(let j=0;j<=i;j++) {
+    const [X,Z]=rim(i?j/i:0),x=x0+(X-x0)*i/n,z=z0+(Z-z0)*i/n;
+    let d=Infinity;
+    for(let k=1;k<arc.length;k++)d=min(d,near(x,z,edges[k-1]));
+    let travel=Infinity;
+    for(const p of paths)travel=min(travel,near(x,z,p));
+    const u=dir*(ax*(z-c[1])-az*(x-c[0]))-step;
+    const v=dir*(bz*(x-c[0])-bx*(z-c[1]))-step;
+    const w=min(Math.sqrt(d)-.15,Math.sqrt(travel)-1.72);
+    const y=surface(x,z);
+    if(y==null || occupied(x,z,.15) && min(u,v,w)>=0)return;
+    if(j && abs(y-pts.at(-1)[1])>.36)return;
+    if(i && abs(y-pts.at(-i-(j===i?1:0))[1])>.48)return;
+    const k=first+pts.length;
+    if(j<i) {
+      tri(k-i,k,k+1);
+      if(j+1<i)tri(k-i,k+1,k-i+1);
+    }
+    pts.push([x,y,z,u,v,w]);
+  }
+  for(const [x,y,z,u,v,w] of pts) {
+    out.pos.push(x,y,z);
+    // Reuse the third distance in the existing nested yellow pattern.
+    out.col.push(max(.01,u+v+1.41421356*w),.44,.04);
+    out.norm.push(0,1,0);
+    out.uv.push(u,v);
+    out.detail.push(7);
+  }
+  out.idx.push(...idx);
+  return true;
 }

@@ -4,7 +4,7 @@
 // evidence of a merge. Distances here are in metres on the horizontal plane.
 const {abs,min,max,hypot}=Math;
 
-export function roadJoins(ways,nearby,neighbours,dist) {
+export function roadJoins(ways,nearby,neighbours,dist,turns) {
   const main=new Map(),ramps=new Map();
   const put=(map,r,join)=>{
     if(!map.has(r))map.set(r,[]);
@@ -23,6 +23,10 @@ export function roadJoins(ways,nearby,neighbours,dist) {
     }
     for(const s of nearby(x,z))visit(s,ways[s[7]]);
     for(const s of neighbours(x,z))visit(s);
+    // A U-turn pocket can share the merge node. Only an unambiguous
+    // pair of through arms may claim the main carriageway.
+    if(arms.length>2)for(let i=arms.length-1;i>=0;i--)
+      if(turns.has(arms[i].road))arms.splice(i,1);
     if(arms.length!==2)return;
     const [a,b]=arms,A=a.road,B=b.road;
     if(A && B && (A.c!==B.c || A.o!==B.o || A.o && a.side===b.side))return;
@@ -133,7 +137,7 @@ export function roadJoins(ways,nearby,neighbours,dist) {
   // Only a confirmed phase-only continuation can taper. Keep the centre
   // fixed and ease the wider set of dividers down to the smaller span.
   // The original cross-section remains available to collision and routing.
-  function taper({P,r,n,start},uv) {
+  function taper({P,r,n,start},uv,locked) {
     const flags=P.transition;
     if(!flags || r.beforeClip || r.u || r.v)return;
     for(const e of [0,1]) {
@@ -155,6 +159,9 @@ export function roadJoins(ways,nearby,neighbours,dist) {
       for(let i=e?P.length-1:0;i>=0 && i<P.length;i+=e?-1:1) {
         const t=max(0,((P[i][0]-x)*dx+(P[i][1]-z)*dz)/L)/len;
         if(!(t<1))break;
+        // An independently fitted bus corridor already has a width
+        // transition and a moving origin. Scaling it would move the 501.
+        if(locked(start+n*i))continue;
         const factor=1+ratio*(1-t)*(1-t)*(1+2*t);
         for(let j=0;j<n;j++)uv[2*(start+n*i+j)]*=factor;
       }

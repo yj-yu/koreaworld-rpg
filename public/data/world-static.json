@@ -44716,6 +44716,17 @@
       "exclusionRadius": 10,
       "kr": 1,
       "est": 1
+    },
+    {
+      "id": "suwon-bongdon",
+      "name": "수원 화성 봉돈",
+      "gu": "경기 수원시",
+      "lat": 37.2814076,
+      "lon": 127.0211529,
+      "h": 8.5,
+      "exclusionRadius": 10,
+      "kr": 1,
+      "est": 1
     }
   ],
   "photoSpots": [
@@ -46439,7 +46450,8 @@
     "suwon-banghwasuryujeong": 63.89,
     "suwon-dongbuk-gongsimdon": 84.55,
     "suwon-hwahongmun": 59.6,
-    "suwon-seobuk-gongsimdon": 63.28
+    "suwon-seobuk-gongsimdon": 63.28,
+    "suwon-bongdon": 66.7
   },
   "jumpSpots": [
     [

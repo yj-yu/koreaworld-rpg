@@ -1,0 +1,611 @@
+// Seoul Open Data Plaza, crosswalk facilities, A055_P and A058_L.
+// NGII B2/A2 and OSM road chunks determine the fit in the game.
+// Run with --write to publish, or without arguments to check the bake.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {wgs84ToLocal} from './lib/ngii-hdmap.js';
+import {decodeChunk} from '../src/chunk-decode.js';
+import {paintKey} from '../public/traffic-ext/paint-key.js';
+import {stripeSignature,stationSignature,streetSignature} from '../public/structs/road-paint.js';
+import {hdNear,hdChunk} from '../public/traffic-ext/hd-roads.js';
+import {crossingKey} from '../public/traffic-ext/crossing-paint.js';
+import {samseongGuides} from './lib/samseong-guides.mjs';
+import {registeredWalks,platformWalks,accessOffset} from './lib/platform-walks.mjs';
+import {medianWalks} from './lib/median-walks.mjs';
+import {throughStreets,sideCrossing} from './lib/through-streets.mjs';
+import {diagonalArms} from './lib/diagonal-arms.mjs';
+
+const {abs,hypot,min,max,round}=Math;
+const local=([lon,lat])=>{
+  const [x,,z]=wgs84ToLocal(lat,lon);
+  return [x,z];
+};
+const url=name=>new URL('../'+name,import.meta.url);
+function source(name) {
+  const f=url('data/ngii/'+name+'.geojson.gz');
+  return JSON.parse(gunzipSync(fs.readFileSync(f))).features;
+}
+const junctions=new Map(),facilities=new Map();
+const registry=new Map(source('seoul-crosswalks-20260824').map(({properties:p,geometry:g})=>{
+  const id=+p.횡단보도관리번호.split('-')[1],site=p.교차로관리번호;
+  const row=[...local(g.coordinates),p.횡단보도종류];
+  if(site) {
+    junctions.set(id,site);
+    if(!facilities.has(site))facilities.set(site,[]);
+    facilities.get(site).push(row);
+  }
+  return [id,row];
+}));
+const bus=source('seoul-a058-bus-lanes-20260213');
+const turns=source('seoul-a055-turn-arrows').filter(({properties:p})=>
+  p.EVE_CDE==='001' && p.STAT_CDE==='001' && [10,11,15].includes(+p.A055_KND_C))
+  .map(f=>local(f.geometry.coordinates));
+const tunnels=source('tunnels-n3a-a0110020').filter(f=>f.properties.SCLS==='A0110020')
+  .map(f=>f.geometry.coordinates[0].map(local));
+function inside(ring,x,z) {
+  let hit=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++) {
+    const [a,b]=ring[i],[u,v]=ring[j];
+    if((b>z)!==(v>z) && x<a+(u-a)*(z-b)/(v-b))hit=!hit;
+  }
+  return hit;
+}
+globalThis.fetch=async file=>new Response(fs.readFileSync(file));
+const tiles={},guides=[];
+const unit=(dx,dz)=>[dx/hypot(dx,dz),dz/hypot(dx,dz)];
+const cm=x=>round(x*100)/100;
+const axis=x=>round(x*1e6)/1e6;
+async function tile(tx,tz) {
+  const bytes=fs.readFileSync(url('public/chunks/c_'+tx+'_'+tz+'.bin'));
+  const ch=decodeChunk(Uint8Array.from(bytes).buffer);
+  const hd=await hdNear(tx*500+250,tz*500+250,250);
+  const entry=tiles[tx+','+tz]={sig:stationSignature(ch,hd)};
+  assert.ok(hd.links.length && hd.stops.length && entry.sig);
+  // A point gives location and number of bands, not a width or azimuth.
+  // Use the named road sections for width. Across two separate islands
+  // the line joining the two observations fixes their common bearing.
+  function section(i,j,access=false) {
+    const {pts:p,w,c,flags}=ch.roads[i],k=j*2;
+    assert.ok(c>0 && c<=(access?5:4) && !(flags&1) && k>=0 && k+3<p.length);
+    return [p[k],p[k+1],...unit(p[k+2]-p[k],p[k+3]-p[k+1]),w/2];
+  }
+  function crossing(id,rows,partner,advance=0,access=false) {
+    const [x,z,kind]=Array.isArray(id)?[...id,'일단']:registry.get(id);
+    assert.ok(/^(일단|이단)/.test(kind) && !tunnels.some(t=>inside(t,x,z)),id);
+    const paths=rows.map(([i,j])=>section(i,j,access));
+    let [,,u,v]=paths[0];
+    if(partner) {
+      const [X,Z]=registry.get(partner);
+      [u,v]=unit(z-Z,X-x);
+    } else if(paths.length===2) {
+      const [,,U,V]=paths[1];
+      assert.ok(u*U+v*V<-.90);
+      [u,v]=unit(u-U,v-V);
+    }
+    // Follow a surveyed stop bar when it spans most of this approach.
+    // The sign must face the same way as the selected road section.
+    let nearest=14;
+    if(!partner)for(const [a,b,A,B] of hd.stops) {
+      const d=hypot((a+A)/2-x,(b+B)/2-z),[U,V]=unit(B-b,a-A);
+      const dot=U*u+V*v;
+      if(d<nearest && abs(dot)>.94 && hypot(B-b,A-a)>paths[0][4]) {
+        nearest=d;
+        [u,v]=dot>0?[U,V]:[-U,-V];
+      }
+    }
+    let lo=Infinity,hi=-Infinity;
+    for(const [a,b,U,V,w] of paths) {
+      const dot=u*U+v*V;
+      assert.ok(abs(dot)>.89,'bearing '+id);
+      const t=((a-x)*V-(b-z)*U)/dot,r=w/abs(dot);
+      assert.ok(abs(t)<w+(paths.length>1?12:5),'offset '+id);
+      lo=min(lo,t-r);
+      hi=max(hi,t+r);
+    }
+    const mid=(lo+hi)/2,w=(hi-lo)/2;
+    // Limit the estimate to available space in front of the actual
+    // stop line. Never relocate the bar to make a crossing fit.
+    const double=kind.startsWith('이단');
+    const half=double?3.2:1.8;
+    let X=x+mid*v,Z=z-mid*u;
+    if(access) {
+      const {c,w:width,flags}=ch.roads[rows[0][0]];
+      assert.ok(!double && !flags && c>=4 && width<=8 && abs(mid)<4);
+      assert.ok(!hd.crossings.some(([a,b])=>hypot(a-x,b-z)<6),'mapped B3 '+id);
+      advance=accessOffset(ch,X,Z,u,v,w,half,c===5);
+      assert.ok(Number.isFinite(advance),'no clear side street '+id);
+    }
+    let start=advance-half,end=advance+half;
+    for(const [a,b,A,B] of hd.stops) {
+      const [U,V]=unit(A-a,B-b);
+      if(abs(U*u+V*v)>.4)continue;
+      const proj=(x,z)=>[(x-X)*v-(z-Z)*u,(x-X)*u+(z-Z)*v];
+      const [q,s]=proj(a,b),[t,l]=proj(A,B);
+      if(min(q,t)>w || max(q,t)<-w)continue;
+      if(s>0 && l>0 && min(s,l)<end+.6) {
+        const move=min(2.4,end+.6-min(s,l));
+        end=min(s,l)-.6;
+        start-=move;
+      }
+      if(s<0 && l<0 && max(s,l)>start-.6) {
+        const move=min(2.4,.6-start+max(s,l));
+        start=max(s,l)+.6;
+        end+=move;
+      }
+    }
+    const offset=(end+start)/2,h=double?(end-start-.4)/4:(end-start)/2;
+    assert.ok(h>1 && w<28 && (access?w>1.65 && abs(offset-advance)<.01:w>2 && abs(offset)<3.4),'bar clearance '+id);
+    const walk=[cm(X+u*offset),cm(Z+v*offset),axis(u),axis(v),cm(w),cm(h),+double];
+    (entry.walks??=[]).push(walk);
+    if(access)(entry.sides??=[]).push([walk[0],walk[1],cm(ch.roads[rows[0][0]].w)]);
+    return walk;
+  }
+  // A junction may only suppress through lanes between accepted bands.
+  // Match existing B3 rectangles as well as the supplemental city walks.
+  function surveyed(id,tolerance=5) {
+    const [x,z]=Array.isArray(id)?id:registry.get(id),d=([a,b])=>hypot(a-x,b-z);
+    const row=hd.crossings.slice().sort((a,b)=>d(a)-d(b))[0];
+    assert.ok(row && d(row)<tolerance,'missing B3 '+id);
+    return row.map(cm);
+  }
+  function perimeter(...edges) {
+    (entry.perimeters??=[]).push(edges.map(e=>e.slice(0,2).map(cm)));
+  }
+  return {entry,crossing,hd,surveyed,perimeter,ch};
+}
+
+// Samseong Station. The 2020 B3 crossings and A4 islands match the
+// municipal facilities. The 2023 shifted construction layout overlaps
+// them. Fit one perimeter to the two separated game carriageways.
+{
+  const west=await tile(14,12),east=await tile(15,12);
+  const u=.920815,v=-.39;
+  const site=(a,b)=>[7515+u*a-v*b,6394+v*a+u*b];
+  const offset=(x,z)=>[(x-7515)*u+(z-6394)*v,(z-6394)*u-(x-7515)*v];
+  const hd=await hdChunk({tx:15,tz:12});
+  guides.push(...samseongGuides(hd.survey.paths,offset,site));
+  for(const {entry,hd} of [west,east]) {
+    const strip=([x,z])=>hypot(x-7515,z-6394)<53;
+    const ids=(rows,fn)=>rows.flatMap((a,i)=>fn(a)?[i]:[]);
+    const crossings=ids(hd.crossings,strip);
+    const stops=ids(hd.stops,([x,z,X,Z])=>strip([(x+X)/2,(z+Z)/2]));
+    // The eastern exit has two copies of the same bar 1.3 m apart.
+    // Keep the one nearest the oncoming traffic before the crossing.
+    const duplicate=hd.stops.findIndex(([x,z])=>hypot(x-7572.7,z-6368.6)<.08);
+    if(duplicate>=0 && hd.stops.some(([x,z])=>hypot(x-7572.3,z-6367.3)<.08))stops.push(duplicate);
+    entry.works={crossings,stops,bars:[]};
+  }
+  // Use the register to identify a crossing and B3 to verify that two
+  // bands belong here. Reproject the kerbs onto each road cross section.
+  function pair(tile,id,vertical,s,rows,stop) {
+    const [x,z,kind]=registry.get(id);
+    assert.ok(kind.startsWith('이단') && !tunnels.some(t=>inside(t,x,z)),id);
+    const [a,b]=offset(x,z);
+    assert.ok(abs((vertical?b:a)-s)<17);
+    assert.equal(tile.hd.crossings.filter(([p,q])=>hypot(x-p,z-q)<5).length,2,id);
+    const [dx,dz]=vertical?[-v,u]:[u,v];
+    const [X,Z]=vertical?site(0,s):site(s,0);
+    const spans=rows.map(([index,j])=>{
+      const {pts:p,w,flags}=tile.ch.roads[index],i=2*j;
+      const [U,V]=unit(p[i+2]-p[i],p[i+3]-p[i+1]),dot=U*dx+V*dz;
+      const along=((X-p[i])*dx+(Z-p[i+1])*dz)/dot;
+      assert.ok(!(flags&1) && abs(dot)>.66 && along>=-3 &&
+        along<=hypot(p[i+2]-p[i],p[i+3]-p[i+1])+3,index);
+      const mid=((p[i]-X)*V-(p[i+1]-Z)*U)/dot,r=w/2/abs(dot);
+      return [mid-r,mid+r];
+    });
+    const lo=min(...spans.map(s=>s[0])),hi=max(...spans.map(s=>s[1])),m=(lo+hi)/2;
+    const point=(q,d)=>[X+q*dz+dx*d,Z-q*dx+dz*d].map(cm);
+    const band=[...point(m,0),dx,dz,cm((hi-lo)/2),1.5,1];
+    (tile.entry.walks??=[]).push(band);
+    if(stop) {
+      let [l,h]=spans[stop[0]];
+      // The east and west approach surfaces overlap. Stop at their
+      // shared centre line, short of the first lane in the other direction.
+      if(!vertical) {
+        const centre=(spans[0][0]+spans[1][1])/2;
+        if(stop[0]===0)l=centre;
+        else h=centre;
+      }
+      tile.entry.works.bars.push([...point(l+.4,stop[1]),...point(h-.4,stop[1])]);
+    }
+  }
+  pair(west,38088,true,-26.9,[[45,1]],[0,-8]);
+  pair(east,38087,true,-35.8,[[11,0]]);
+  pair(west,32581,false,-39,[[3,0],[1,1],[2,1]],[1,-7]);
+  pair(east,38709,false,35,[[30,1],[10,0]],[0,7]);
+  pair(east,38707,true,43,[[5,1],[4,2]]);
+  pair(east,38706,true,43,[[1,1],[73,1]],[0,8]);
+  // Both chunks own part of this junction. Keep the same four limits,
+  // with the nearer north pair defining the island tip.
+  const edges=[...west.entry.walks,east.entry.walks[1],east.entry.walks[3]];
+  for(const {entry} of [west,east])entry.works.bounds=edges.map(p=>p.slice(0,5));
+  east.entry.aprons=[[...site(0,-7),...site(0,33),23].map(cm)];
+  east.entry.junction=[...site(0,10).map(cm),38];
+  east.entry.duplicates=[[7583,6386.8,7586.4,6365.6,7583.8,6368]];
+}
+// Jamsil Station. Two pairs next to the central islands, two crossings
+// spanning both directions, and the four curved bypasses.
+{
+  const {entry,crossing,hd,perimeter}=await tile(21,11);
+  crossing(28567,[[74,0]],28568);
+  crossing(28568,[[86,2]],28567);
+  crossing(31391,[[68,0]],44711);
+  crossing(44711,[[53,1]],31391);
+  crossing(31389,[[76,0],[77,1]]);
+  crossing(31393,[[85,1],[52,0]]);
+  crossing(28570,[[73,3]]);
+  crossing(31390,[[70,3]]);
+  crossing(31392,[[55,3]]);
+  crossing(28569,[[47,5]]);
+  entry.junction=[10776,5907,66];
+  // The two divided axes leave a hole under the turning movements.
+  // Continue the inner edges only inside the crossing perimeter. The
+  // north and south pedestrian islands remain open between the walks.
+  const [nw,ne,sw,se,w,e]=entry.walks;
+  perimeter(nw,ne,sw,se,w,e);
+  function gap(a,b) {
+    return [(a[0]+b[0])/2,(a[1]+b[1])/2,hypot(a[0]-b[0],a[1]-b[1])-a[4]-b[4]];
+  }
+  const north=gap(nw,ne),south=gap(sw,se);
+  function apron([x,z],[X,Z],width,pad) {
+    const [dx,dz]=unit(X-x,Z-z);
+    assert.ok(width>6 && width<15 && hd.links.some(([a,b,c,d])=>
+      hypot(a-(x+X)/2,b-(z+Z)/2)<12 || hypot(c-(x+X)/2,d-(z+Z)/2)<12));
+    return [x-dx*pad,z-dz*pad,X+dx*pad,Z+dz*pad,width].map(cm);
+  }
+  entry.aprons=[apron(north,south,max(north[2],south[2])+2,-3.6),
+    apron(w,e,max(w[4]*2-14.3-14.5,e[4]*2-13.7-13.9)+2,5)];
+}
+// Suseo Station. The other three arms already have national polygons.
+{
+  const {crossing,perimeter,surveyed}=await tile(21,17);
+  perimeter(crossing(53385,[[37,0]]),crossing(34777,[[38,1]]),surveyed(19085),surveyed(34778));
+  crossing(19470,[[50,3]]);
+}
+// Yongsan Station, the two carriageways of Hangang-daero.
+{
+  const {crossing}=await tile(-3,8);
+  crossing(33644,[[50,1],[51,3]]);
+}
+// Dapsimni Station. Two municipal points describe the crossing, but
+// only one carriageway has B3. Recover the spacing and shared centre
+// from its two surveyed bands. Require a clear, aligned stop on the
+// other carriageway before following those bands across the median.
+{
+  const {crossing,surveyed,perimeter,hd}=await tile(13,0);
+  const east=crossing(14403,[[160,2]],14401);
+  const [x,z,u,v,w]=east,[X,Z]=registry.get(14401);
+  assert.ok(!hd.crossings.some(([a,b])=>hypot(a-x,b-z)<6));
+  const pair=hd.crossings.filter(([a,b,U,V])=>hypot(a-X,b-Z)<5 && abs(U*u+V*v)>.99);
+  assert.equal(pair.length,2);
+  const [[a,b],[A,B]]=pair;
+  const t=((a+A)/2-x)*u+((b+B)/2-z)*v;
+  const depth=(abs((a-A)*u+(b-B)*v)-.4)*.5;
+  assert.ok(abs(t)<2 && abs(depth-2)<.18);
+  east[0]=cm(x+t*u);
+  east[1]=cm(z+t*v);
+  east[5]=cm(depth);
+  const along=(x,z)=>(x-east[0])*u+(z-east[1])*v;
+  const side=(x,z)=>(z-east[1])*u-(x-east[0])*v;
+  assert.ok(hd.stops.some(([a,b,A,B])=>
+    abs(along(a,b)-along(A,B))<.65 && abs(side(a,b)+side(A,B))<2.5 &&
+    abs(side(a,b)-side(A,B))>1.8*w && min(along(a,b),along(A,B))> -14 &&
+    max(along(a,b),along(A,B))< -2*depth-1));
+  const inner=[east[0]+(depth+.2)*u,east[1]+(depth+.2)*v];
+  perimeter(surveyed(14398),surveyed(14399),surveyed(14400),inner,
+    surveyed(14401),crossing(31273,[[1,0]]));
+}
+// Wangsimni Station. The diagonal facility has no surveyed direction.
+// Do not guess which corners it connects from the point alone.
+{
+  const {crossing}=await tile(10,1);
+  crossing(29271,[[180,0],[182,1]]);
+  // Move both bands together to the first continuous section past
+  // the tapered tip of the island. A split in the mesh fails the fit.
+  crossing(29274,[[175,1],[173,0]],null,3);
+  crossing(29275,[[169,1],[210,6]]);
+  crossing(11484,[[55,1],[56,0]]);
+  crossing(25262,[[57,2]]);
+}
+// Seoul Station. The bus platforms themselves have no driveable mesh.
+{
+  const {crossing}=await tile(-1,2);
+  crossing(26844,[[100,4]]);
+}
+// Cheongnyangni Station, west of the station square.
+{
+  const {crossing}=await tile(11,-4);
+  crossing(14805,[[156,1]]);
+}
+// Saemunan-ro. Use the measured dividers only together with the
+// pavement and B2 source they were checked against.
+const asymmetric=JSON.parse(fs.readFileSync(url('data/roads/saemunan-lines.json')));
+function undivided(ch,hd,i,lines) {
+  const {c,w,flags,pts}=ch.roads[i];
+  assert.ok((c===4 || c===2) && !flags && w>7 && w<16);
+  assert.equal(lines[0],paintKey(c,w,flags,pts));
+  const sig=stripeSignature(ch,hd,lines.slice(1));
+  assert.ok(sig);
+  return [sig,...lines];
+}
+// Gwanghwamun. The two surveyed U-turn arrows and a reversing
+// lane 1 movement confirm the opening between the B2 yellow endpoints.
+const {pavement,islands}=JSON.parse(fs.readFileSync(url('data/ngii/sejong-kerbs.json')));
+{
+  const {entry,ch,hd,crossing,surveyed,perimeter}=await tile(-1,-2);
+  entry.undivided=undivided(ch,hd,5,asymmetric[1]);
+  // One full cross-section per entrance. The two raised bands have a
+  // different source width, so the ordinary width-match test skips them.
+  const entrances=JSON.parse(fs.readFileSync(url('data/roads/saemunan-entrances.json')));
+  for(const [i,key,x,z,j,h,pair] of entrances) {
+    const {c,w,flags,pts}=ch.roads[i];
+    assert.equal(key,paintKey(c,w,flags,pts));
+    const k=j*2,[u,v]=unit(pts[k+2]-pts[k],pts[k+3]-pts[k+1]);
+    assert.ok(abs((x-pts[k])*v-(z-pts[k+1])*u)<.02);
+    (entry.walks??=[]).push([x,z,axis(u),axis(v),cm(w/2),h,pair]);
+    // For a split crossing, include both centres to match terrain cuts.
+    if(c===5) {
+      (entry.entrances??=[]).push(key);
+      for(const offset of pair?[-h-.2,h+.2]:[0])
+        (entry.sides??=[]).push([cm(x+u*offset),cm(z+v*offset),cm(w),1]);
+    }
+  }
+  assert.ok(abs(ch.roads[41].w-19.4)<.01);
+  entry.verge=[41,pavement.profile.filter(([z])=>z<=-523)];
+  crossing(30532,[[66,4]]);
+  crossing(1986,[[67,1]]);
+  crossing(30621,[[48,1]]);
+  perimeter(surveyed(36383),surveyed(31200),surveyed(45498));
+  entry.duplicates=[[-64.3,-698.1,...surveyed(36387).slice(0,2),...surveyed(2014).slice(0,2)]];
+  // KT, at the east kerb of the square. B3 labels all three bands
+  // 5321. The city lists two zebra bands. The southern strip is red
+  // in the aerial view. Change its appearance only, never its use.
+  assert.ok(registry.get(36387)[2].startsWith('이단'));
+  const strip=surveyed([-68.8,-671.6],.1);
+  const pair=[surveyed([-68.6,-674.1],.1),surveyed(36387)];
+  assert.ok(strip[5]===1.2 && pair.every(b=>b[5]===1.4 && b[4]===10.7));
+  entry.redBand=[strip,...pair].map(b=>b.slice(0,2));
+  const p=turns.filter(([x,z])=>abs(x+77)<2 && z>-924 && z<-887);
+  assert.equal(p.length,2);
+  const ends=hd.lanes.filter(([,,,,k])=>k===501).flatMap(([a,b,c,d])=>[[a,b],[c,d]])
+    .filter(([a,b])=>abs(a+79)<.55 && b>-928 && b<-901).sort((a,b)=>a[1]-b[1]);
+  assert.equal(ends.length,2);
+  const [[x,z],[X,Z]]=ends;
+  assert.ok(hd.links.some(([a,b,c,d,k])=>k===1 && abs(a-x)<1 && b>z && b<Z && c<a-1 && d<b));
+  entry.turn=[x,z,X,Z].map(cm);
+}
+{
+  const {entry,ch,hd,perimeter,surveyed,crossing}=await tile(-1,-1);
+  // Salvation Army Hall. B3 records the actual crossing north of the
+  // junction. The city point lies beside the southern ramp of that band.
+  entry.undivided=undivided(ch,hd,0,asymmetric[0]);
+  const [x0,z0]=registry.get(51280);
+  const group=(await hdChunk({tx:-1,tz:-1})).survey.raised.filter(g=>g.length===1 &&
+    hypot(g[0][0]-x0,g[0][1]-z0)<5);
+  assert.equal(group.length,1);
+  const [[a,b,,,w,h]]=group[0];
+  const north=crossing([a,b],[[0,0]]);
+  assert.ok(abs(north[4]-w)<1);
+  north[5]=h;
+  crossing(51281,[[4,3]]);
+  entry.junction=[-475,-405,17.5];
+  const [x,z]=ch.roads[27].pts;
+  assert.ok(hypot(x+72.9,z+545.1)<.02);
+  entry.verge=[27,pavement.profile.filter(([z])=>z>=-590)];
+  entry.islands=islands.map(({profile},i)=>{
+    const [l,r]=i===0?[-102,-93.5]:[-61.8,-54];
+    const [a,b]=profile.find(([x])=>x===l).slice(1);
+    const bands=hd.crossings.filter(([x,z,u])=>x>l && x<r && abs(u)>.99 && z>a-14 && z<b+14);
+    for(const sign of [-1,1])assert.equal(bands.filter(([,z])=>sign*(z-(a+b)/2)>0).length,2);
+    return [l,r,profile];
+  });
+  // On both arms an inner bus lane reaches the stop bar alongside the
+  // refuge. The split road meshes leave a gap across the B3 bands here.
+  // Bound the infill by the surveyed stop bar and island nose, and by
+  // the inner asphalt edges. Do not extend it through a bus platform.
+  function busLane(i,north,south) {
+    const [l,r,profile]=entry.islands[i];
+    const [a,b]=[profile[0][0],profile.at(-1)[0]];
+    const edge=(id,side,x)=>{
+      const {pts:p,w,flags}=ch.roads[id];
+      assert.ok(flags===2 || flags===6);
+      for(let k=2;k<p.length;k+=2) {
+        const t=(x-p[k-2])/(p[k]-p[k-2]);
+        if(t>=0 && t<=1)return p[k-1]+t*(p[k+1]-p[k-1])+side*w/2;
+      }
+      assert.fail('missing approach to refuge');
+    };
+    const section=x=>{
+      const n=edge(north,1,x),s=edge(south,-1,x);
+      assert.ok(s>n && s-n<5);
+      return [(n+s)/2,s-n];
+    };
+    const [z,w]=section(a),[Z,W]=section(b);
+    const x=(l+r)/2,[m,d]=section(x);
+    assert.ok(abs(m-z-(Z-z)*(x-a)/(b-a))<.25);
+    assert.ok(hd.stops.some(([u,v,U,V])=>abs(u-(i?b:a))<1 && abs(u-U)<.5 &&
+      abs((v+V)/2-m)<2 && abs(v-V)>3));
+    for(const dir of [-1,1])assert.ok(hd.links.some(([u,v,U,V,k])=>k===1 &&
+      (U-u)*dir>0 && (u-x)*(U-x)<=0 && abs(v+(V-v)*(x-u)/(U-u)-m)<5));
+    return [a,z,b,Z,max(w,W,d)+1].map(cm);
+  }
+  entry.aprons=[busLane(0,34,36),busLane(1,61,62)];
+  perimeter(surveyed(23200),surveyed(46713),surveyed(46716),surveyed([-77.7,-394.7]));
+}
+// Gangnam Station. Only the dashed median bus lines joining the two
+// approaches within the verified junction. No red fill across the box.
+{
+  const {entry,surveyed,hd,ch}=await tile(8,15);
+  const {areas}=JSON.parse(fs.readFileSync(url('data/ngii/gangnam-safety.json')));
+  assert.equal(areas.length,4);
+  entry.safety=areas.map(({corner,curve})=>{
+    const [x,z]=corner;
+    assert.ok(hd.stops.some(([a,b,A,B])=>min(hypot(a-x,b-z),hypot(A-x,B-z))<9));
+    return [corner,...curve];
+  });
+  // On the two eastern corners the slip road and the through lanes do
+  // not quite cover the space below the marking. Continue the paving
+  // from the inner corner to just over half the length of each arm.
+  // The extent is an estimate on the game mesh, not an extra lane.
+  entry.aprons=entry.safety.filter(([[x]])=>x>4377).map(([c,a,...p])=>{
+    const b=p.at(-1),l=hypot(b[0]-c[0],b[1]-c[1]);
+    const x=c[0]+.28*(b[0]-c[0]),z=c[1]+.28*(b[1]-c[1]);
+    return [x,z,x+.56*(a[0]-c[0]),z+.56*(a[1]-c[1]),.56*l].map(cm);
+  });
+  assert.equal(entry.aprons.length,2);
+  // The registered zebra crosses the narrow side street. The worker
+  // had inferred a second, much wider one on the through carriageway.
+  const [x,z,u,v]=surveyed(37070,6);
+  const {c,w,flags,pts:[a,b,A,B]}=ch.roads[100], [dx,dz]=unit(A-a,B-b);
+  assert.ok(c===5 && flags===2 && abs((x-a)*dz-(z-b)*dx)<2 && abs(u*dx+v*dz)>.99);
+  entry.sides=[[x,z,cm(w)]];
+  entry.duplicates=[[4320.9,7633.5,x,z]];
+  const ends=hd.lanes.filter(([,,,,k])=>k===501).flatMap(([a,b,c,d])=>[[a,b],[c,d]]);
+  const [start,end]=[[4403,7599],[4431.5,7588.3]].map(([x,z])=>ends.find(([a,b])=>hypot(x-a,z-b)<.55));
+  assert.ok(start && end);
+  assert.ok(turns.some(([a,b])=>hypot(a-start[0],b-start[1])<3));
+  assert.ok(hd.links.some(([a,b,c,d,k])=>k===1 && hypot(a-4408,b-7598)<2 && d>b+1));
+  entry.turn=[...start,...end].map(cm);
+  entry.bus=bus.filter(({properties:p,geometry:g})=>p.EVE_CDE==='001' && p.STAT_CDE==='001' &&
+    p.A058_KND_C==='017' && p.A058_KND2_==='002' && g.coordinates.length===2 &&
+    g.coordinates.every(q=>{const [x,z]=local(q);return hypot(x-4377,z-7605)<23;}))
+    .map(f=>f.geometry.coordinates.flatMap(local).map(cm));
+  assert.equal(entry.bus.length,2);
+}
+
+// Seoul records [facility, side street, segment]. Check the turn onto
+// each street against the current road tile and retain its signature.
+for(const [tx,tz,arms] of [
+  [-11,15,[[25400,42,1],[5971,15,1]]], // Daebangcheon and KMA
+  [-5,2,[[40841,100,1]]], // Ahyeon
+  [-8,2,[[45226,194,0]]], // Sinchon
+  [-7,2,[[45229,26,0],[22132,161,1]]],
+  [15,24,[[44494,59,0],[44495,8,1]]],
+  [21,-8,[[16706,46,0]]], // Mangu
+  [22,-8,[[16316,94,0],[16312,64,0],[33652,227,0]]]
+]) {
+  const {crossing}=await tile(tx,tz);
+  for(const [id,r,j] of arms)crossing(id,[[r,j]],null,0,true);
+}
+for(const [tz,i,...paths] of JSON.parse(fs.readFileSync(url('data/roads/donhwamun-lines.json')))) {
+  assert.ok(!tiles['2,'+tz]);
+  const {ch,hd,entry}=await tile(2,tz);
+  entry.undivided=undivided(ch,hd,i,paths);
+}
+// Saetgang. One measured lane turns into lane 4. Its 22 m map ribbon
+// overlaps the two through arms carrying the actual 501 pair.
+{
+  const {ch,hd,entry}=await tile(-9,10);
+  const source=JSON.parse(fs.readFileSync(url('data/roads/saetgang-lines.json')));
+  const keys=source.arms.map(([i,key])=>{
+    const {c,w,flags,pts}=ch.roads[i];
+    assert.ok((c===1 || c===2) && flags===2 && w>16);
+    assert.equal(key,paintKey(c,w,flags,pts));
+    return key;
+  });
+  const paths=Object.values(source.lines);
+  assert.ok(paths.every(([type,...p])=>[111,211,212].includes(type) && p.length>=4 && !(p.length%2)));
+  // Reject a changed B2 median or either end moving off the survey.
+  for(const id of ['B223BG018733','B223BG018767']) {
+    const [type,x,z,...p]=source.lines[id];
+    assert.equal(type,111);
+    assert.ok(hd.lanes.some(([a,b,A,B,k,t])=>k===501 && t===111 &&
+      hypot(x-a,z-b)<.08 && hypot(p.at(-2)-A,p.at(-1)-B)<.08));
+  }
+  entry.connector=[stripeSignature(ch,hd,paths),keys,...paths];
+}
+const platforms=await platformWalks(registry.values(),hdChunk);
+assert.ok(Object.keys(platforms).length>=35,'missing A4 / B3 joins');
+const streets={};
+for(const [key,city] of registeredWalks(registry.values())) {
+  const [tx,tz]=key.split(',').map(Number);
+  const file=url('public/chunks/c_'+tx+'_'+tz+'.bin');
+  if(!fs.existsSync(file))continue;
+  const hd=await hdChunk({tx,tz});
+  if(!hd?.survey?.medians?.length)continue;
+  const ch=decodeChunk(Uint8Array.from(fs.readFileSync(file)).buffer);
+  const pairs=medianWalks(city,hd,tx,tz).filter(([x,z])=>!tunnels.some(t=>inside(t,x,z)));
+  if(pairs.length) {
+    const entry=tiles[key]??={sig:stationSignature(ch,hd)};
+    entry.corridor=streetSignature(ch,hd);
+    for(const p of pairs) {
+      const own=Math.floor(p[0]/500)===tx && Math.floor(p[1]/500)===tz;
+      (entry[own?'walks':'edges']??=[]).push(p);
+    }
+  }
+  const arms=throughStreets(ch.roads,hd,city);
+  for(const row of arms) {
+    const band=sideCrossing(row,ch,hd,city);
+    if(!band)continue;
+    const [x,z]=band;
+    if(Math.floor(x/500)!==tx || Math.floor(z/500)!==tz || tunnels.some(t=>inside(t,x,z)))continue;
+    if(!tiles[key]?.walks?.some(([a,b])=>hypot(a-x,b-z)<6))row.push(band);
+  }
+  if(arms.length)streets[key]=[streetSignature(ch,hd),...arms];
+}
+assert.ok(Object.keys(streets).length>=90,'missing bus median coverage');
+// The side-street zebra near the National Pension Service is visible
+// in aerial views but absent from both registers. Estimate its centre
+// at the first street node outside the carriageway, using OSM geometry.
+{
+  const {ch,crossing}=await tile(-3,1);
+  const {pts:p}=ch.roads[103];
+  assert.ok(hypot(p[0]-p[2],p[1]-p[3])<12 && hypot(p[2]+1322,p[3]-629)<2);
+  assert.ok(![...registry.values()].some(([x,z])=>hypot(x-p[2],z-p[3])<8));
+  crossing([p[2],p[3]],[[103,0]],null,0,true);
+}
+// The full B3 ring and the runtime rectangle can round to different
+// decimetres. Check all four dimensions and both axes before binding.
+const diagonals={};
+for(const [id,...pair] of JSON.parse(fs.readFileSync(url('data/roads/diagonal-crossings.json')))) {
+  const [x,z,type]=registry.get(id);
+  assert.ok(type.startsWith('대각선'));
+  const hd=await hdNear(x,z,120);
+  const near=hd.crossings.filter(([a,b])=>hypot(x-a,z-b)<5);
+  if(near.length!==2)continue;
+  const rows=pair.map(([X,Z,U,V,W,H])=>near.find(([a,b,u,v,w,h])=>
+    hypot(a-X/100,b-Z/100)<.2 && abs(u*U+v*V)>9998 &&
+    abs(w-W/100)<.15 && abs(h-H/100)<.15));
+  if(!rows.every(Boolean) || rows[0]===rows[1])continue;
+  const tx=Math.floor(x/500),tz=Math.floor(z/500),tile=tx+','+tz;
+  const keys=rows.map(crossingKey);
+  (diagonals[tile]??=[]).push(keys);
+  const city=facilities.get(junctions.get(id));
+  if(!city)continue;
+  const bytes=fs.readFileSync(url('public/chunks/c_'+tx+'_'+tz+'.bin'));
+  const ch=decodeChunk(Uint8Array.from(bytes).buffer),full=await hdChunk({tx,tz});
+  const arms=diagonalArms(x,z,city,ch.roads,full).filter(([a,b])=>
+    !tunnels.some(t=>inside(t,a,b)) && !tiles[tile]?.walks?.some(([c,d])=>hypot(a-c,b-d)<6));
+  if(!arms.length)continue;
+  const entry=tiles[tile]??={sig:stationSignature(ch,full)};
+  (entry.arms??=[]).push([keys[0],...arms]);
+}
+// Hangang Park entrance. The southeast pair crosses traffic obliquely.
+// Bind both surveyed arms to their city record and the central X.
+{
+  const {entry,hd}=await tile(-14,2);
+  const [x,z,type]=registry.get(1094);
+  assert.ok(type.startsWith('이단') && junctions.get(1094)===junctions.get(30658));
+  const side=hd.crossings.filter(([a,b])=>hypot(a-x,b-z)<4.3);
+  assert.equal(side.length,2);
+  const [[a,b,u,v],[c,d,m,n]]=side;
+  assert.ok(abs(u*m+v*n)>.999 && abs((a-c)*u+(b-d)*v)>2.4);
+  const pair=diagonals['-14,2'].find(row=>row.every(key=>
+    hd.crossings.some(p=>crossingKey(p)===key && hypot(p[0]+6973,p[1]-1152)<3)));
+  entry.skew=[[...pair,...side.map(crossingKey)]];
+}
+const file=url('public/structs/station-paint.js');
+const packed='// Seoul Open Data Plaza, NGII, OSM contributors. Generated by scripts/build-station-paint.mjs.\n'+
+  'export const STATIONS='+JSON.stringify(tiles,null,2).replace(/\[\s*[-.0-9]+(?:,\s*[-.0-9]+)*\s*\]/g,s=>s.replace(/\s+/g,''))+';\n'+
+  'export const SAMSEONG=[\n  '+guides.map(p=>JSON.stringify(p)).join(',\n  ')+'\n];\n'+
+  'export const PLATFORM_WALKS={\n  '+Object.entries(platforms).map(([k,a])=>
+    JSON.stringify(k)+':'+JSON.stringify(a)).join(',\n  ')+'\n};\n'+
+  'export const DIAGONALS={\n  '+Object.entries(diagonals).map(([k,a])=>
+    JSON.stringify(k)+':'+JSON.stringify(a)).join(',\n  ')+'\n};\n'+
+  'export const SIDE_STREETS={\n  '+Object.entries(streets).map(([k,a])=>
+    JSON.stringify(k)+':'+JSON.stringify(a)).join(',\n  ')+'\n};\n';
+if(process.argv.includes('--write'))fs.writeFileSync(file,packed);
+else assert.equal(fs.readFileSync(file,'utf8'),packed,'station markings need a rebuild');
+console.log('Checked station paint against '+Object.keys(tiles).length+' road tiles');

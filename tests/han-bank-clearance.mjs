@@ -62,6 +62,20 @@ for (const [tx,tz] of [[-5,11],[-4,11],[-4,9],[-3,9],[-3,10]]) {
     hd:await hdChunk({tx,tz}), demBuf:ab('chunks/height_'+Math.floor(tx/2)+'_'+Math.floor(tz/2)+'.bin')}});
   assert.equal(res.type, 'built');
   const {pos,detail}=res.road;
+  if(tx===-4 && tz===11) {
+    // TURN mutes all lane dividers. Check the visible outer half of the
+    // eastern approach, leaving its overlap with through traffic open.
+    const {col,uv}=res.road;
+    let rows=0;
+    for(let i=0;i<detail.length;i++)if(detail[i]===1185 && uv[2*i]>=0) {
+      const x=pos[3*i]-x1,z=pos[3*i+2]-z1,s=x*ux+z*uz,l=z*ux-x*uz-nodeulOffset(s);
+      if(l<28 || l>48 || s< -12 || s>7)continue;
+      const turn=col[3*i]<0 && (Math.floor(-4*col[3*i])&256);
+      assert.ok(!turn && col[3*i+1]>.82,'muted eastern approach '+[s,l]);
+      if(uv[i*2]>1.46)rows++;
+    }
+    assert.ok(rows>=7,'missing eastern turn rows');
+  }
   for (let i=0;i<detail.length;i++) if (detail[i]>=3 && detail[i]<=5) {
     measured++;
     const x=pos[3*i], z=pos[3*i+2], deck=bridgeSurfaceAt(x,z,0);
@@ -219,6 +233,69 @@ for (const side of [-1,1]) {
   }
   assert.ok(step<=.2 && worst<=.1 && blocks===0,JSON.stringify({side,n,worst,step,blocks}));
   console.log('Hangang main deck',side,n,'samples, peak step',step.toFixed(2),'m');
+}
+
+// Hangang south. Station and signed offset from the bent deck axis, metres.
+// NGII A2 via V-World WFS (KOGL Type 1), both outer lanes, the inner
+// northbound approach and the turning lane across the mouth of the bridge.
+for (const [lane,path] of [
+  ['A223AC719055/064', [[6,-17.08],[-4,-17.49],[-12,-18.14],[-20,-18.89]]],
+  ['A223AC719057', [[-20,16.2],[-12,17.43],[0,18.85],[6,19.25]]],
+  ['A223AC719059', [[-20,5.3],[-4,7.84],[0,8.5],[6,9.31]]],
+  ['A223AC719060', [[-20,-18.39],[-8,-5.5],[-3,-.1],[0,3.24],[6,7.92]]]
+]) {
+  let last, underpass=false;
+  for (let i=1;i<path.length;i++) {
+    const [a,u]=path[i-1], [b,v]=path[i], n=Math.ceil(Math.hypot(b-a,v-u)*4);
+    for (let j=1;j<=n;j++) {
+      const s=a+(b-a)*j/n, p=at(s,nodeulOffset(s)+u+(v-u)*j/n);
+      const ground=heightAt(p.x,p.z), base=last ?? bridgeSurfaceAt(p.x,p.z,0) ?? ground;
+      const y=pickY(ground,coll.roadAt(p.x,p.z,base+2.8,base),base);
+      const msg=lane+' at '+s+' m, '+base+' to '+y;
+      if (last!=null) assert.ok(Math.abs(y-last)<.06,msg);
+      assert.ok(!coll.push({...p},1.7,y+.6),msg);
+      if (Math.abs(s+11)<.25) {
+        const ceil=coll.roadCeilAt(p.x,p.z,y+.15,y+10);
+        const over=coll.roadAt(p.x,p.z,28,25);
+        assert.ok(Number.isFinite(ceil) && ceil-y>4.5 && over>ceil && over<26,msg);
+        underpass=true;
+      }
+      last=y;
+    }
+  }
+  assert.ok(underpass,lane);
+}
+{
+  const p=at(6,nodeulOffset(6));
+  assert.ok(coll.push({...p},1.7,bridgeSurfaceAt(p.x,p.z,0)+.6),'median beyond junction');
+}
+
+// NGII A2 A223AD681002 and A2242C970013 (V-World WFS, KOGL Type 1).
+// Follow both wheel tracks across the abutment and the western tile seam.
+for(const [lane,path] of [
+  ['west',[[18,-16.7],[13.6,-17.35],[9.4,-18.1],[5,-19.95],[2.3,-22.4],[-.17,-27.54],
+    [-1.63,-31.77],[-2.13,-35.7],[-1.8,-49.2],[-1.37,-63.6],[-1.1,-76.2],[-1.3,-84.7]]],
+  ['east',[[-4.23,41.23],[-2.42,37.2],[.06,32.33],[3.36,26.41],[6.68,22.49],[10.47,20.69],[17.5,19.71]]]
+])for(const side of [-1,0,1]) {
+  let last;
+  for(let i=1;i<path.length;i++) {
+    const [a,u]=path[i-1], ds=path[i][0]-a, dl=path[i][1]-u;
+    const len=Math.hypot(ds,dl), n=Math.ceil(len*5);
+    for(let j=0;j<=n;j++) {
+      const s=a+ds*j/n-side*dl/len, l=u+dl*j/n+side*ds/len;
+      const p=at(s,nodeulOffset(s)+l), ground=heightAt(p.x,p.z);
+      const base=last ?? bridgeSurfaceAt(p.x,p.z,0) ?? ground;
+      const road=coll.roadAt(p.x,p.z,base+2.8,base), y=pickY(ground,road,base);
+      const msg=lane+' turn '+[side,s,l,base,y];
+      assert.ok(Number.isFinite(road) && (last==null || Math.abs(y-last)<.06),msg);
+      assert.ok(!coll.push({...p},1.7,y+.6),msg);
+      last=y;
+    }
+  }
+}
+for(const [s,l] of [[14,25],[14,-25],[2,-40]]) {
+  const p=at(s,nodeulOffset(s)+l), y=coll.roadAt(p.x,p.z,20,17);
+  assert.ok(coll.push({...p},1.7,y+.6),'unguarded turn edge '+[s,l]);
 }
 
 // The owner of the road can lie beyond the usual 40 m collision reach.

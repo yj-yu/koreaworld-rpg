@@ -107,4 +107,15 @@ for (const change of [e => e.pts.reverse(), e => e.w++, e => e.c++, e => e.pts[2
   back.b = true;
   assert.equal(remapRoad(graph,0,car),back);
 }
+{
+  const {graph,from} = fixture();
+  const car = {edge:{...from,dead:1,ys:[2,2]},motion:[70,0,0,0,100,0,155.25,1,0]};
+  for (const ys of [undefined,[2],[2,8]]) {
+    from.ys = ys;
+    assert.equal(remapRoad(graph,0,car),undefined,'no wider snap onto a different deck');
+  }
+  from.ys = [2,2];
+  assert.equal(remapRoad(graph,0,car),from);
+  assert.equal(car.motion[0],70);
+}
 console.log('[PASS] boarded bus recovers its stop after road turnover without teleport or U-turn');

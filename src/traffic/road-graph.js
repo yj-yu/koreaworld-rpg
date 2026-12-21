@@ -237,6 +237,10 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
       const sides = opt?.laneBounds?.[ri];
       if (ow && sides) { [e.cl,e.cr] = sides; e.fitted = 1; if (sides[2]) e.fitLanes = sides[2]; }
       e.bridge = h === 1; e.ri = ri; if (ow) ow[1] ? e.sep = ow[1] : e.ow = 1;
+      // Each restored one-way link owns a unique negative road number.
+      // Adding streets elsewhere shifts these edges in the graph. Keep
+      // route and stop choices stable, with a nonnegative seed for dwell.
+      if (ri <= -5) e.krSeed = ri >>> 0;
       // Fitted one-way decks have no common median with the street below.
       if (opt?.deckLanes?.[ri] != null) {
         e.deckLanes = opt.deckLanes[ri];

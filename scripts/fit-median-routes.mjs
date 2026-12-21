@@ -1,0 +1,148 @@
+// Offline geometry. Regenerate road paint after moving the shared knots.
+import {paintKey} from '../public/traffic-ext/paint-key.js';
+import {sideEntrances} from './lib/side-entrances.mjs';
+import {sideStreet,lanePaths} from './lib/street-sections.mjs';
+import fs from 'node:fs';
+import {busLaneCoverage,decodeBusLanes,enoughLane} from './lib/seoul-bus-lanes.mjs';
+import {RFLAG_BUSLANE,RFLAG_CURBBUS,RFLAG_ONEWAY} from '../src/chunk-decode.js';
+import assert from 'node:assert/strict';
+import { survey,sections } from './lib/median-sections.mjs';
+import { editSeoulRoads } from './lib/edit-seoul-roads.mjs';
+
+const write=process.argv.includes('--write');
+assert.ok(write!==process.argv.includes('--check'),'Use --write or --check');
+const root=process.argv.find(a=>a.startsWith('--root='))?.slice(7);
+const {round,abs,hypot,max}=Math,dm=v=>round(v*10)/10;
+const {tile,map,save}=editSeoulRoads();
+const before=structuredClone(map);
+const measure=busLaneCoverage(decodeBusLanes(fs.readFileSync('data/roads/seoul-bus-lanes-oa22396.bin')));
+const changed=[];
+function graph(index,paths) {
+  const line=map.mapRoads[index];
+  assert.equal(map.mapOW[index],'1');
+  assert.deepEqual(line.slice(0,2),[1,18]);
+  const pts=[];
+  for(const r of paths) {
+    assert.equal(r.flags&~(RFLAG_BUSLANE|RFLAG_CURBBUS),RFLAG_ONEWAY);
+    const {total,median,curb}=measure(r.pts,dm(r.w)/2+2);
+    r.flags=RFLAG_ONEWAY | (enoughLane(median,total,.45,20) ? RFLAG_BUSLANE :
+      enoughLane(curb,total,.45,20) ? RFLAG_CURBBUS : 0);
+    if(pts.length)assert.deepEqual(pts.splice(-2),r.pts.slice(0,2));
+    pts.push(...r.pts);
+  }
+  map.mapRoads[index]=[1,18,...pts.map(round)];
+  map.mapW[index]=dm(paths[0].w);
+  changed.push(index);
+}
+
+// Saemunan-ro. Both bus links are numbered 1, followed by lanes 1 to 3.
+const {lanes,paired}=survey(-517,-389,183,root);
+const ids=a=>a.map(n=>'A2248H00'+n);
+const east=[[5031,5703,5032],[5692,5704,5719],[5693,5705,5720],[5694,5706,5721]];
+const west=[[5033,5749,5034],[5746,5750,5696],[5747,5751,5697],[5748,5752,5698]];
+const routes=a=>a.map((link,i)=>lanes(ids(link),i||1));
+const sample=sections([routes(east),routes(west)],paired(ids(east[0]),ids(west[0])));
+// Keep the longitudinal position of shared vertices. Solve for where the
+// normal from the measured axis meets that station on each carriageway.
+// Leave room for the platform between the bus and general lanes. It is
+// the outermost through lane that determines the edge of the pavement.
+function fit(x,dir) {
+  let t=x;
+  for(let i=0;i<8;i++) {
+    const s=sample(t),lanes=dir>0?s.right:s.left;
+    // 6.23 m is the half span of the observed four-lane group.
+    // The normal lane margin is 1.65 m at the right edge. Only the
+    // section with the raised stop needs extra space on the inside.
+    const d=dir*max(6.23,lanes.at(-1)+1.65-(dir>0?6.7:6.75));
+    const diff=x-(t-s.v*d);
+    if(abs(diff)<.005)return [x,dm(s.z+s.u*d)];
+    t+=diff;
+  }
+  throw Error('No section at '+x);
+}
+function road(tx,c,x,X) {
+  const found=tile(tx,-1).roads.filter(r=>r.c===c && !(r.flags&1) && dm(r.pts[0])===x && dm(r.pts.at(-2))===X);
+  assert.equal(found.length,1,[tx,c,x,X].join());
+  return found[0];
+}
+
+const source=survey(-475,-607,267,root,'A2,B2,B3');
+const fitSide=sideStreet(source);
+const {north:N,south:S}=fitSide;
+const a=road(-2,1,-633.2,-518),b=tile(-1,-1).roads[2],c=tile(-1,-1).roads[25];
+const d=tile(-2,-1).roads[57],e=tile(-1,-1).roads[22];
+for(const [r,x,X] of [[b,[-518],[-481,S]],[c,[-481,S],[-312.8]],
+    [d,[-481,N],[-784.7]],[e,[-265.2],[-481,N]]]) {
+  assert.equal(r.c,1);
+  assert.ok(x.includes(dm(r.pts[0])) && X.includes(dm(r.pts.at(-2))));
+}
+const right=xs=>xs.flatMap(x=>fit(x,1));
+const left=xs=>xs.flatMap(x=>fit(x,-1));
+a.pts=[-633.2,-313.9,...right([-605,-590,-580,-570,-562,-554,-546,-538,-531,-524,-518])];
+b.pts=right([-518,-510,-497,S]);
+c.pts=[...right([S,-462,-417.5,-382,-361]),-312.8,-396.9];
+const cut=Array.from(d.pts).findIndex((t,i)=>!(i%2) && dm(t)===-647.5);
+assert.ok(cut>=0);
+d.pts=[...left([N,-505,-513,-521,-527,-533.3,-540,-548,-556,-564,-572,-580,-589,-599,-609.9]),
+  ...Array.from(d.pts.slice(cut),dm)];
+e.pts=[-265.2,-413.3,-289.9,-410.8,...left([-365.1,-417.5,-462,N])];
+graph(70,[a,b]);
+graph(74,[c]);
+graph(71,[d]);
+graph(73,[e]);
+const south=fit(S,1),north=fit(N,-1);
+const lower=tile(-1,-1).roads,upper=tile(-1,-2).roads;
+// Accept the original OSM geometry or this exact rebuild. A concurrent
+// edit to a lane, a width or an intermediate point needs a fresh fit.
+function set(r,w,p,source) {
+  const key=paintKey(r.c,r.w,r.flags,r.pts);
+  assert.ok(key===source || key===paintKey(4,w,0,p),'Unexpected side road '+key);
+  assert.equal(r.c,4);
+  assert.equal(r.flags,0);
+  r.w=w;
+  r.pts=p;
+}
+set(lower[1],11.5,[...south,...north],1215553994);
+set(lower[0],10.7,[...north,...fitSide.approach],3377079316);
+set(lower[4],10.6,[-468.2,-325.4,-470.6,-340.5,-473,-359.5,S,-378,...south],1045922098);
+set(upper[6],11.4,[fitSide.x,-559.2,fitSide.X,-566.5],3640040464);
+set(upper[5],10.5,fitSide.street,2999355139);
+function move(r,pt,end=0,limit=5,old) {
+  const i=end?r.pts.length-2:0;
+  if(old)assert.ok([old,pt].some(([x,z])=>dm(r.pts[i])===x && dm(r.pts[i+1])===z));
+  assert.ok(hypot(r.pts[i]-pt[0],r.pts[i+1]-pt[1])<limit);
+  r.pts.set(pt,i);
+}
+const entrances=sideEntrances(source,upper);
+const entranceFile=new URL('../data/roads/saemunan-entrances.json',import.meta.url);
+const access='[\n  '+entrances.map(a=>JSON.stringify(a)).join(',\n  ')+'\n]\n';
+if(!write)assert.equal(fs.readFileSync(entranceFile,'utf8'),access,'rebuild access crossings');
+for(const [i,end] of [[1,1],[4,0],[22,0]])
+  move(upper[i],fitSide.street.slice(-2),end,5,[-468.4,-836.7]);
+for(const [x,ty]of [[-533.3,5],[-609.9,7],[-417.5,5],[-365.1,7]]) {
+  const first=x<-500;
+  const roads=tile(first?-2:-1,-1).roads.filter(r=>r.c===ty && dm(r.pts.at(first?0:-2))===x);
+  assert.equal(roads.length,1,x+' m side road');
+  move(roads[0],fit(x,-1),!first);
+}
+// All four routes meet at the two ends of the same connector.
+assert.deepEqual(map.mapRoads[70].slice(-2),map.mapRoads[74].slice(2,4));
+assert.deepEqual(map.mapRoads[73].slice(-2),map.mapRoads[71].slice(2,4));
+// A pair of 501s sometimes describes the same physical line twice.
+// Use one when both agree to within a stripe and keep the two where
+// the lines visibly separate. A2 012 is the auxiliary turning lane.
+const turn=source.line('A2239I032012');
+assert.equal(+turn.p.laneno,91);
+const details=[
+  [lower[0],[[154,145,'B2248H006553'],[144],[152,177],[153],[155],[156],[127],[130],[129],
+    [146],[128,182]]],
+  [upper[5],[[114,179],[111,112],[98],[94],[95],[96,188],[97],[92],[91],
+    [72],[76,217,192],[74],[75],[77],[78],[115,178],[99],[93,189]]]
+].map(([r,ids])=>[paintKey(r.c,r.w,r.flags,r.pts),...lanePaths(source,ids)]);
+assert.deepEqual(details.map(a=>a.length-1),[9,15],'merged or missing B2 stripe');
+const file=new URL('../data/roads/saemunan-lines.json',import.meta.url);
+const packed='[\n'+details.map(([k,...lines])=>'  ['+k+',\n    '+lines.map(p=>JSON.stringify(p)).join(',\n    ')+']').join(',\n')+'\n]\n';
+if(!write)assert.equal(fs.readFileSync(file,'utf8'),packed,'rebuild asymmetric lane paths');
+save(write,{before,maxMove:8,ids:changed});
+if(write)fs.writeFileSync(file,packed);
+if(write)fs.writeFileSync(entranceFile,access);

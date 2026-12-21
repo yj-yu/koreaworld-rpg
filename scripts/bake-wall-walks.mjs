@@ -100,6 +100,16 @@ export async function bake() {
       ]);
       for (let j = 1; j < path.length; j++) segs.push([path[j-1],path[j]]);
     }
+    // Cross the inner platform below the beacon chimneys.
+    const beacon = anchors.get('suwon-bongdon');
+    if (wid === 'hwaseong' && beacon) {
+      const yaw = meta.find(m => m.id === beacon.id).ry;
+      const path = [[-9.55,-.45],[-6,1.1],[7,1.1],[10.78,-.42]].map(([u,v]) => [
+        (beacon.lon-O.lon)*O.kx + u*Math.cos(yaw) + v*Math.sin(yaw),
+        (O.lat-beacon.lat)*O.kz - u*Math.sin(yaw) + v*Math.cos(yaw), dem[beacon.id]+4.86
+      ]);
+      for (let j = 1; j < path.length; j++) segs.push([path[j-1], path[j]]);
+    }
     // join end to end
     const used = new Array(segs.length).fill(false), lines = [];
     const grow = (ln, atEnd) => {

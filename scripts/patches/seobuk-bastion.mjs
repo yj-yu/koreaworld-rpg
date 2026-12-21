@@ -8,15 +8,19 @@ import {Vector3,Matrix4} from 'three';
 import {markHeritageGlb} from '../lib/heritage-watermark.mjs';
 
 export async function fitBastion(world,catalog,o){
-  const id='kr-hwaseong-wall-1',meta=catalog.meta.find(m=>m.id===id);
+  return fitWall(world,catalog,o,'kr-hwaseong-wall-1','suwon-seobuk-gongsimdon',6,
+    ({x,z})=>x>=-5&&x<=7.9&&z>=-5&&z<=7.38);
+}
+
+export async function fitWall(world,catalog,o,id,anchor,count,inside){
+  const meta=catalog.meta.find(m=>m.id===id);
   const wall=world.heroLandmarks.find(m=>m.id===id);
-  const tower=world.heroLandmarks.find(m=>m.id==='suwon-seobuk-gongsimdon');
+  const tower=world.heroLandmarks.find(m=>m.id===anchor);
   const dx=(wall.lon-tower.lon)*o.kx,dz=(tower.lat-wall.lat)*o.kz;
-  const local=(x,z)=>new Vector3(x+dx,0,z+dz).applyAxisAngle(new Vector3(0,1,0),-.41);
-  const inside=({x,z})=>x>=-5&&x<=7.9&&z>=-5&&z<=7.38;
+  const local=(x,z)=>new Vector3(x+dx,0,z+dz).applyAxisAngle(new Vector3(0,1,0),-catalog.meta.find(m=>m.id===anchor).ry);
   const keep=meta.coll.filter(q=>!q.pts.every(([x,z])=>inside(local(x,z))));
   const alreadyCut=keep.length===meta.coll.length;
-  if(!alreadyCut&&meta.coll.length-keep.length!==6)throw Error('Check the northwest wall alignment');
+  if(!alreadyCut&&meta.coll.length-keep.length!==count)throw Error('Check wall alignment '+id);
   await Promise.all([MeshoptDecoder.ready,MeshoptEncoder.ready]);
   const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
     'meshopt.decoder':MeshoptDecoder,'meshopt.encoder':MeshoptEncoder});

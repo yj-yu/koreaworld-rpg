@@ -1,3 +1,10 @@
+// RPL1 stores distance, width-based counts and end bearings. A
+// change in bus designation on a surface street moves none of these.
+// Keep the deck and explicit continuation bits in the geometry key.
+export function stripeFlags(c,w,f) {
+  return c>0 && c<=3 && w>=6 && f<16 && !(f&1) ? f&~12 : f;
+}
+
 // The baked data is optional. Match the entire quantized path, not its index:
 // online additions, clipped approaches and edited geometry must miss safely.
 export function paintKey(c,w,flags,pts) {

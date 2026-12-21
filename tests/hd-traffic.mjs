@@ -404,17 +404,18 @@ for (const mode of ['both','partial','narrow','reverse','pocket','swap','neighbo
         const file = url.pathname.split('/').at(-1);
         const n = (calls.get(file) || 0) + 1;
         calls.set(file,n);
-        if (file==='index.json' && n===1) return new Response(null,{status:503});
+        // Fail both the initial fetch and the shared immediate retry.
+        if (file==='index.json' && n<=2) return new Response(null,{status:503});
         if (file==='-1_3.bin' && n<=4) return new Response(new Uint8Array(16));
         return new Response(readFileSync(url));
       };
       await hd.update(...pos);
       assert.ok(!road.hd);
       await advance(999);
-      assert.equal(calls.get('index.json'),1);
+      assert.equal(calls.get('index.json'),2);
       await advance(1);
       assert.ok(!road.hd?.ln && road.hd?.zones.length, 'keep controls from the other tiles');
-      assert.equal(calls.get('index.json'),2);
+      assert.equal(calls.get('index.json'),3);
       const partial = road.hd;
       for (const [n,wait] of [[1,4000],[2,16000],[3,60000],[4,60000]]) {
         await advance(wait-1);
@@ -434,6 +435,23 @@ for (const mode of ['both','partial','narrow','reverse','pocket','swap','neighbo
     // On the first road the raw innermost tracks come within a metre.
     // On the next the three-lane side is pushed left by its outer kerb.
     const {laneOffset} = await import('../src/traffic/lanes.js');
+    // Donhwamun-ro. Two missing map links used to strand both ends
+    // of the Jongmyo approach. The class default was four lanes wide.
+    await hd.update(1189,-817,0);
+    const route=[[1079,-1170],[1114,-1016],[1153,-849],[1196,-675],[1212,-611],[1243,-478],[1249,-446]];
+    let previous;
+    for(let j=1;j<route.length;j++) {
+      const a=route[j-1],b=route[j],f=edge(...a,...b),r=edge(...b,...a);
+      assert.ok(f.u===r.v && f.v===r.u && (!previous || previous.v===f.u));
+      assert.equal(f.w,j===6?10.2:6.6);
+      assert.equal(r.w,f.w);
+      for(const width of [1.9,2.5])for(let s=0;s<=f.L;s+=.5) {
+        const u=laneOffset(f,0,width,s),v=laneOffset(r,0,width,f.L-s);
+        assert.ok(u+v>=width+.08,'vehicles meeting at '+[f.ri,s]);
+        assert.ok(Math.max(u,v)+width/2<=f.w/2,'stay within the approach');
+      }
+      previous=f;
+    }
     for (const [x,z,X,Z,cr,cl,n,m] of [
       [-2089,7871,-1683,7932,6.75,7.25,2,2],
       [-1628,7942,-1513,7958,7.25,6.75,3,2],

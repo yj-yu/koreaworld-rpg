@@ -22,13 +22,81 @@
 
 ### 차선이 이어지는 방식
 
-일반 차로의 점선은 한 차도에서 같은 누적 거리로 그립니다. 지도가 여러 조각으로 나뉘어도 진행 방향, 차로 수와 폭이 맞는 구간은 점선 간격을 이어갑니다. 한 방향으로 도는 짧은 분기에는 본선 전체 차로 수를 복제하지 않습니다. 노면 표시 위치와 골목 입구, 분기, 중앙부의 연결은 추정입니다. 선만 그릴 때에는 경로를 바꾸지 않습니다. 아래 전국 도로 생성 단계에서 차도와 차량 경로를 함께 보정합니다.
+일반 차로의 점선은 한 차도에서 같은 누적 거리로 그립니다. 지도가 여러 조각으로 나뉘어도 진행 방향, 차로 수와 폭이 맞는 구간은 점선 간격을 이어갑니다. 지상 도로에서 중앙 또는 가로변 버스차로 지정만 달라지면 점선의 거리와 접합 방향을 유지합니다. 파란색은 각 구간의 버스차로 지정을 따릅니다. 고가도로와 따로 기록한 연결 정보는 구분합니다. 한 방향으로 도는 짧은 분기에는 본선 전체 차로 수를 복제하지 않습니다. 노면 표시 위치와 골목 입구, 분기, 중앙부의 연결은 추정입니다. 선만 그릴 때에는 경로를 바꾸지 않습니다. 아래 전국 도로 생성 단계에서 차도와 차량 경로를 함께 보정합니다.
 
 서울은 [서울시 차선 관련 정보 OA-15537](https://data.seoul.go.kr/dataList/OA-15537/S/1/datasetView.do)의 지상 중앙선, 차선과 진로변경제한선으로 빈 곳의 선 종류를 보완합니다. 20 m 미만으로 끊긴 중앙버스전용차로는 양쪽에 같은 방향의 전용차로가 이어지고 서울시 선형이 일치할 때만 표시합니다. 2021년 게시된 공간 자료여서 현재 상태와 다를 수 있습니다. 방향이 불확실한 혼합선과 주차 규제선은 쓰지 않습니다. 4 km 단위로 저장하고 500 m 격자 색인으로 근처 선만 읽습니다. 입력 해시와 집계는 [SLN1 색인](../public/data/seoul-lines/index.json)에 있습니다.
 
 `A058_L_차선.zip`을 `raw/a058/`에 풀고 `node scripts/build-seoul-lines.mjs raw/a058 --write`로 생성합니다. 같은 명령에서 `--write`를 빼면 기존 파일을 검증합니다.
 
 서울의 교차로는 A058의 유도선(012), 정차금지지대(014), 중앙버스전용차로(017)도 읽습니다. 네 변이 맞는 정차금지지대에만 황색 테두리와 안쪽 짧은 선을 그립니다. 정밀지도 정지선과 함께 위치가 확인되면 그 안을 가로지르는 추정 횡단보도를 제외합니다. 유도선의 점선 간격과 모서리의 안전지대 모양은 추정입니다. 항공사진은 모양을 눈으로 대조할 때만 사용합니다.
+
+강남역사거리의 안전지대 네 곳은 B2 안전지대(531) 중 황색 실선(111)을 사용합니다. 두 직선이 정지선 앞에서 끊긴 경우 각각 2.3 m 이내의 교점을 구합니다. 곡선은 실측 경계를 따릅니다. 50 cm 이하 간격으로 같은 높이의 A2 차로와 대조합니다. 내부 빗금의 간격과 동쪽 두 곳의 빈 차도 보완 범위는 추정입니다. `node scripts/build-junction-areas.mjs ../data-hdmap/survey-3d`로 대조하고 변경할 때는 `--write`를 추가한 후 역 주변 보정을 다시 생성합니다.
+
+#### 3D 지도에서 읽는 교차로 유도선
+
+국토지리정보원 정밀도로지도 [data-hdmap의 survey-3d](https://github.com/yj-yu/koreaworld-rpg/tree/657649b55/survey-3d)에서 B2 유도선(525)과 유턴 구역선(502)을 읽습니다. A2 지상 차로와 다섯 지점의 상대 높이를 대조합니다. 높이의 기준면이 다를 수 있어 실제 표고를 그대로 적용하지 않습니다. [도로 표시 색인](../public/data/hd-guides/index.json)은 원본 색인 해시와 출처, 집계를 담습니다. 별도 체크아웃에서 `node scripts/build-hd-guides.mjs ../data-hdmap/survey-3d`로 대조하고 `--write`로 생성합니다.
+
+교차로 유도선의 위치와 색은 조사 자료에서 가져옵니다. 선 폭 20 cm와 칠한 부분 1 m, 빈 부분 1 m는 추정값입니다. 고가 상판, 노면이 없는 부분, 횡단보도와 정지선은 피합니다. 기존 서울시 유도선은 새 자료를 적용할 수 없는 곳에 남습니다. 강남역에서 서울시 중앙버스전용차로 두 줄과 같은 위치로 확인한 유도선은 파란색으로 표시합니다.
+
+도엽에 따라 같은 흰 유도선도 갱신일과 점선 시작점이 다릅니다. 한강대교 남단에서 B223AC719002와 B223AD700920의 시작점은 약 88 cm 떨어져 있습니다. 둘 다 그리면 빈칸이 거의 사라집니다. 생성기는 A2 검사에 통과한 흰 유도선(525/212)끼리 비교해 더 최근 선을 남깁니다. 같은 진행 방향, 양 끝점 차 1.5 m 이내, 길이비 90% 이상, 공통 구간의 정점 투영 거리 15 cm 이내와 높이 차 45 cm 이내가 모두 필요합니다. 이 수치는 중복 판정 기준입니다. 같은 날짜, 다른 층, 옆 차로와 일부만 겹치는 선은 이 단계에서 지우지 않습니다.
+
+HGP2 파일은 같은 날 조사한 횡단보도(5321)와 나란한 B3 자전거횡단보도(534)를 추가로 담습니다. 두 면의 위치, 방향, 높이와 폭이 맞고 게임에서도 인접한 횡단보도와 차도가 확인될 때만 그립니다. 붉은 색과 흰 점선의 간격은 추정값입니다. 534는 보행 경로를 만들지 않습니다. 광화문 KT 앞은 서울시 이단 횡단보도와 나란한 붉은 구간을 표현하되 원본의 5321 분류를 유지합니다.
+
+HGP3 파일은 양방향 중앙버스전용차로의 공통 기준선을 담습니다. 같은 갱신일의 A2 지상 버스전용차로(차로 기능 코드 4)와 B2 중앙선(501)을 95 cm 이하 간격으로 대조합니다. 1줄(111)과 2줄(121) 표시는 방향별 기록이 있으면 한 쌍으로 묶습니다. 높이 차가 35 cm를 넘거나 A4 보도 또는 자전거도로가 기준선에서 2.7 m 이내에 있으면 제외합니다.
+
+게임에서는 양쪽 차도 방향과 기존 중앙선 자료가 맞는 곳에서만 안쪽 끝을 이어 줍니다. 차도 폭과 점선의 진행 방향은 같은 기준선에서 계산합니다. 버스차로 폭은 A2 중심과 B2 경계의 거리로 추정합니다. 정지선과 교차로 사이의 짧은 포장 연결도 추정입니다. 차도의 바깥쪽 가장자리와 차량 경로는 유지합니다.
+
+HGP4는 중앙버스정류장의 양쪽 연석을 최대 1.5 m 간격으로 담습니다. A4 보도 양옆에 같은 날 조사한 지상 버스차로와 일반차로가 같은 방향으로 지나고, 중앙선도 버스차로 안쪽에 있어야 합니다. 이 조건을 단면의 60% 이상에서 확인합니다. 승강장 식별과 연석 높이, 횡단보도 앞 경사는 추정입니다.
+
+HGP5는 중앙선에서 양쪽으로 차도를 넓힐 수 있는 거리를 따로 기록합니다. 같은 날 조사한 지상 일반차로의 중심과 승강장 외 보도, 자전거도로에서 35 cm를 남기고 최대 10.5 m로 제한합니다. 필요한 승강장 좌표가 빠지면 보도를 넘겨 확장하지 않습니다. 연속된 구간에서 선 간격이 서서히 바뀌는 짧은 부분은 살리고, 조사가 끊긴 구간은 별개로 다룹니다. 이 거리와 차로 폭은 렌더링을 위한 추정치입니다.
+
+양쪽 501의 간격이 1.95 m 이내이고 각 방향 A2 버스차로와 맞아야 합니다. A2와 B2의 분할 위치가 어긋나면 같은 노드의 차로가 방향, 높이, 조사일까지 맞을 때에만 A2를 최대 60 cm 연장해 확인합니다. B2가 없는 구간은 이 방식으로 잇지 않습니다. 큰길의 버스차로 분류만 바뀌어도 횡단보도는 유지합니다. 형상, 통행 방향, 정지선이나 횡단보도 원본이 바뀌면 다시 계산합니다.
+
+HGP6는 B3 고원식 횡단보도(533)를 한 줄 또는 두 줄 단위로 저장합니다. 같은 날 조사한 평행한 두 면은 높이, 폭, 간격을 확인한 뒤 한 묶음으로 전송합니다. 양쪽 경사면(544)은 위치 확인에만 씁니다. 인접한 일반 횡단보도(5321), 정류장 주변의 실측 표시, 정지선과 겹치지 않도록 검사합니다.
+
+게임에서는 진행 방향이 일치하는 지상 차도 한 곳에 맞춰 양 끝을 연석까지 조절합니다. 두 줄의 폭과 사이 간격은 조사값을 쓰고, 도로 중간에서 끊기거나 다른 층에 걸리는 쌍은 모두 보류합니다. 삼각형의 표시 좌표와 보행 경로는 화면에 쓰는 같은 단정밀도 정점을 기준으로 계산합니다. 높이와 경사로는 추정해 올리지 않고 기존 지형을 따릅니다.
+
+HGP7은 서울시 대각선 횡단보도 주변에서 비스듬히 만나는 B3 5321의 윤곽을 보완합니다. 두 대각선의 조사일은 같아야 합니다. 주변 횡단보도는 높이가 가깝고 HDR1에 한 건씩 대응될 때만 반영합니다. 조사일이 다르면 같은 해에 조사했고 대각선과 도색 범위가 겹치는 경우에만 각자의 모서리를 복원합니다. 직사각형을 70% 이상 82% 미만 채우는 원본은 볼록 껍질의 98% 이상을 채울 때 기존 횡단보도 모서리에만 씁니다.
+
+8번 레코드는 구역 중심 기준 2 cm 단위 위치, 도색 키와 모서리별 법선 각도(1만분의 1 라디안), 원점에서의 거리(mm)를 담습니다. 원본의 볼록 껍질과 기존 직사각형이 겹치는 영역 안에서 차도 삼각형을 자릅니다. 줄무늬의 방향은 유지합니다. 오목한 부분과 연석에 닿는 끝은 근사값입니다.
+
+한강공원입구 남동쪽 두 줄은 두 대각선과 네 윤곽이 모두 확인될 때만 비스듬한 차도에 맞춥니다. 가락대림사거리 중심은 마주 보는 정지선의 안쪽 끝을 이은 두 선의 교점으로 추정합니다. 정밀도로 파일을 만든 뒤 `node scripts/fit-crossing-arms.mjs --check`로 확인합니다. 중심을 갱신할 때는 `--write`를 사용하고 역 주변 도색, 차선 및 연결로도 다시 생성합니다.
+
+#### 중앙선과 역 주변 횡단보도
+
+하나의 횡단보도가 여러 B3 면으로 나뉘면 가장 긴 횡단 구간에서 시작해 이웃한 면을 찾습니다. 방향 차이, 높이, 폭, 중심 간격을 확인한 뒤 흰색 칸의 방향과 96 cm 간격을 공유합니다. 보행 경로와 각 면의 끝점은 그대로 둡니다. 높이가 다르거나 중간이 멀리 떨어진 구간은 각각 그립니다.
+
+지상 유턴 구역선(502)은 차도 방향과 맞을 때만 해당 구간의 황색 중앙선을 흰색 점선으로 바꿉니다. 분리되지 않은 차도에서는 좌우 차로 폭을 유지합니다. 서로 겹치는 두 차도에서는 중앙버스전용차로와 가로변 버스전용차로 구간도 같은 기준을 씁니다. 좁은 차도는 복선이 확인되어야 하며, 그 양 끝은 같은 두 차도가 겹치는 범위에서 최대 14 m까지 보완합니다.
+
+강남역 동서쪽처럼 정지선과 유턴 구역 사이에 짧은 황색 복선이 있으면 먼저 실측한 유턴선에 차로를 맞춥니다. 두 중앙선(501)이 서로 다른 유도선(525)과 이어지고 정지선(530)과 직교하는지 확인합니다. 양방향 차도에서 보정된 기준선이 모두 유턴선에 닿을 때 교차로 도색 처리로 가려진 두 줄을 함께 그립니다. 선 폭 15 cm와 정지선 앞의 여백은 추정치입니다.
+
+마주 보는 일방통행 차도가 겹치면 양쪽에서 같은 중앙선을 먼저 구하고 차선을 배치합니다. B2 중앙선이 양쪽에 있으면 그 사이를 기준으로 삼습니다. 자료가 끊기는 지점의 연결 기울기와 차로 폭은 추정입니다. 교차로와 유턴 허용 구간, 중앙섬을 가로질러 황색선을 잇지 않습니다.
+
+[서울시 횡단보도 시설 자료](../data/ngii/README.md)의 점은 위치와 종류만 알려 줍니다. 정밀도로 B3가 빠진 일부 지점에서는 차도 폭과 정지선을 이용해 방향, 폭, 두 줄 사이의 간격을 추정합니다. 이단 횡단보도는 두 줄 모두 같은 높이의 차도 위에 놓일 때만 적용합니다. 보행 경로는 실제 그려진 횡단보도에서 계산합니다. 대각선의 양 끝을 확인할 수 없는 곳은 자동으로 연결하지 않습니다.
+
+답십리역은 양쪽 정지선과 교차로 사이가 깁니다. 이단 횡단보도 밑에서 차도를 잇고, 양쪽 중앙선 끝과 두 방향의 정밀도로 A2 직진 경로가 함께 맞을 때 교차로 안쪽까지 노면을 연장합니다. 이때 중앙선과 차선은 칠하지 않습니다. 한쪽 차도에 빠진 이단 횡단보도는 반대편 실측 띠의 간격, 두 등록점과 정지선으로 추정했습니다. 네 방향에서 실제로 그려진 횡단보도가 둘러싼 안쪽은 같은 높이의 긴 추정 표시만 걷어냅니다.
+
+강동역, 강서보건소 앞 두 곳, 광장사거리, 시민교회 앞은 횡단보도 면이 빠져 있습니다. 서울시 이단 횡단보도 두 점의 방향과 양쪽 정지선, 중앙버스차로의 두 중앙선 끝을 함께 대조했습니다. 공중사진으로 두 띠의 배치를 확인하고 폭과 깊이는 도로 자료에서 추정합니다. 구역 경계에서 차도가 나뉘면 끝점과 폭, 방향이 맞는 지상 차도만 이어서 높이를 검사합니다. 횡단보도 한 쌍과 보행 경로는 한 구역에만 두고 이웃 구역에서도 흰 줄 아래의 차선을 비웁니다.
+
+중앙 승강장 끝 37곳은 양쪽에 서울시 이단 횡단보도가 있고 각각 B3 띠 두 개가 맞습니다. 네 띠의 자료가 그대로 있고 해당 쪽 두 띠가 노면에 그려졌을 때만 같은 방향의 추정 표시를 걷어냅니다. 옆 구역에 두 띠가 모두 있는 경우에는 반대쪽 쌍도 확인합니다. 다른 등록점 근처의 표시는 그 골목의 횡단보도가 그려질 때까지 남깁니다.
+
+큰길 바깥쪽으로만 난 골목 앞뒤로 정밀도로의 중앙버스차로가 12 m 이상 이어지면 갓길 선만 엽니다. 다른 도로가 가로지르면 교차로 처리를 유지합니다. 골목 양옆의 긴 자동 생성 횡단보도는 양쪽 차선이 맞고 등록점, 정지선, 실측 횡단보도와 짧은 횡단보도가 모두 없을 때 쌍으로 걷어냅니다.
+
+골목 입구에 일단 횡단보도 한 곳만 등록된 경우에는 정지선이 중앙선 어느 쪽에 있는지 확인합니다. 큰길을 건넌다는 근거가 없으면 골목의 B3를 먼저 찾습니다. B3가 빠진 곳은 골목 폭과 3.6 m 구간의 양 끝으로 방향과 길이를 추정하고, 휘어진 도로에서 가운데 지점의 오차가 20 cm를 넘거나 큰길을 침범하면 그 자리를 피합니다. 이렇게 맞춘 18곳과 B3가 있는 4곳에서는 같은 높이의 노면에 골목 횡단보도가 실제로 그려져야 큰길의 중복 표시를 지웁니다. 폭 6 m 미만 골목은 기존 SXWK가 큰길에 붙인 표시도 확인합니다. 도로 또는 측량 자료가 바뀌면 다시 계산해야 합니다.
+
+골목 12곳은 등록점을 도로에 맞추고 큰길을 침범하지 않는 가장 가까운 곳을 찾습니다. 국민연금 북부지사 근처 한 곳은 항공사진에서 횡단보도를 확인했지만 두 자료에는 없습니다. 이곳의 중심은 OSM 도로의 첫 번째 분기 후 정점으로 추정했습니다. 골목 폭은 지형에 맞춰 자르기 전의 도로에서 읽고 실제 노면에 표시가 이어지는지 검사합니다.
+
+삼성역 공사 구간에는 조사 시기가 다른 선이 겹칩니다. 서울시 횡단보도 위치와 보행섬에 맞는 2020년 조사 묶음을 사용하고, 2023년 우회로 표시는 함께 그리지 않습니다. 유도선 20개의 끝점, 회전 반경, 정지선과 횡단보도 폭은 게임 속 공사 구역과 차도 폭에 맞춘 추정값입니다. 현재 공사 진행 상태와 다를 수 있습니다.
+
+서울시 대각선 횡단보도와 같은 날짜에 실측한 B3 5321 두 띠를 대조합니다. 등록점에서 5 m 이내에 두 띠만 있고, 두 면의 평균 높이 차가 80 cm 이하이고, 방향이 충분히 다르면 후보로 둡니다. `build-hd-guides.mjs`는 134쌍을 `data/roads/diagonal-crossings.json`에 저장합니다. 각 줄은 관리번호의 뒷자리와 두 띠의 [X, Z, U, V, 반폭, 반깊이]입니다. 좌표와 길이는 cm, 단위 방향은 10,000배입니다.
+
+안암역과 기독회관처럼 가운데가 빈 교차부에서 보행 경로는 두 방향으로 이어집니다. 가운데 테두리의 두께와 흰 띠의 간격은 추정입니다. 작업 스레드는 두 방향이 모두 실제 노면에 이어지는지 띠마다 세 단면을 검사합니다. 교량, 높이 단차, 정지선이나 방지턱과의 충돌, 자료 누락 등으로 한쪽이라도 통과하지 못하면 원래 도색을 유지합니다.
+
+교차로 바깥쪽에 서울시 등록점만 있는 경우 `build-station-paint.mjs`는 같은 교차로 관리번호의 일단 또는 이단 횡단보도를 찾습니다. 띠의 방향과 길이는 한 지상 도로의 방향과 폭에서 추정합니다. 대각선, 정지선, 방지턱, 기존 횡단보도를 피해 등록점에서 3.5 m 안에 들어갈 때만 후보로 둡니다. 두 대각선과 대체할 띠가 모두 노면에 이어져야 겹친 표시를 지웁니다. 한가운데의 짧은 보행 표시는 교차로 양쪽의 대체 띠가 모두 있어야 지웁니다.
+
+`node scripts/build-station-paint.mjs`로 원본과 도로 구역을 대조합니다. 원본이 바뀌면 차선, 정지선, 보행섬의 위치를 다시 확인하고 `--write`로 생성합니다. 구역의 차도나 정지선, 횡단보도가 달라지면 보정값을 쓰지 않습니다. `node tests/road-paint.mjs`와 `node tests/hd-zebra-clearance.mjs`로 그려진 면과 선 사이의 간격을 검사합니다.
+
+광화문광장 동쪽 연석과 남단 교차로의 보행섬 두 곳은 정밀도로지도 A4 보도(세부 유형 3)의 경계를 따릅니다. 차로와 접하는 경계를 50 cm마다 확인하고 표본 오차가 10 cm 이내가 되도록 단순화했습니다. 보행섬 경사와 높이는 게임 지형에 맞춘 추정값입니다. `node scripts/build-sejong-kerbs.mjs ../data-hdmap/survey-3d`로 원본 세 건을 대조합니다. 새 자료를 적용할 때는 이 명령에 `--write`를 추가한 다음 역 주변 보정을 다시 생성합니다.
 
 ### 전국 도로와 차량 경로
 
@@ -190,13 +258,81 @@ To reproduce the processed data from the archived snapshot, extract all nine KO-
 
 ## Lane markings
 
-The road mesh supplies a common distance for dashed lines. Compatible sections keep the same spacing across changes in survey direction and small changes in road width. Short turning branches yield to through lanes. Ordinary white lines use B2 styles on the road's lane boundaries. Double dividers, expressway stripes and stop lines use surface projection. Lane positions, side street openings, forks and median joins are estimates. The paint pass preserves traffic and pedestrian paths.
+The road mesh supplies a common distance for dashed lines. Compatible sections keep the same spacing across changes in survey direction and small changes in road width. A change of median or kerbside bus designation alone preserves this distance and the shared bearing on surface streets. Each section retains its own blue paint. Decks and explicit continuation bits stay distinct. Short turning branches yield to through lanes. Ordinary white lines use B2 styles on the road's lane boundaries. Double dividers, expressway stripes and stop lines use surface projection. Lane positions, side street openings, forks and median joins are estimates. The paint pass preserves traffic and pedestrian paths.
 
 In Seoul, [T-GIS OA-15537](https://data.seoul.go.kr/dataList/OA-15537/S/1/datasetView.do) supplies missing styles from ground-level centre lines, lane dividers and lane change restrictions. Central bus lane gaps under 20 m are painted only when both adjacent bus lanes and a city marking agree. The spatial file was published in 2021 and may be outdated. Mixed markings with uncertain direction and parking restrictions are excluded. The renderer reads nearby entries using a 500 m grid in each 4 km pack. The [SLN1 index](../public/data/seoul-lines/index.json) records source hashes and counts.
 
 Extract `A058_L_차선.zip` to `raw/a058/` and run `node scripts/build-seoul-lines.mjs raw/a058 --write`. Omit `--write` to verify the files.
 
 Seoul also uses A058 guide lines (012), keep-clear areas (014) and central bus lanes (017). Four matching sides establish a yellow box with inward ticks. The renderer suppresses an estimated zebra inside the box only with additional HD stop line evidence. Guide spacing and the corner island shapes are estimates. Aerial images serve as visual references only.
+
+The four corner markings at Gangnam Station use single yellow B2 safety lines (531, type 111). Where the two arms stop short of a corner, their intersection must lie within 2.3 m of both ends. Keep the measured bend. Check clearance against same-level A2 lanes every 50 cm or less. Hatch spacing and the extent of two pavement fills on the east are estimates. Run `node scripts/build-junction-areas.mjs ../data-hdmap/survey-3d` to check the fit. To apply reviewed changes, add `--write` and rebuild the station fit.
+
+### Junction guides from the 3D survey
+
+The NGII [survey-3d data on data-hdmap](https://github.com/yj-yu/koreaworld-rpg/tree/657649b55/survey-3d) supplies B2 guides (525) and U-turn lines (502). Compare relative heights with ground A2 lanes at five samples. The vertical datum may differ from the game's. The [paint index](../public/data/hd-guides/index.json) records the input index hash, source and totals. With a separate checkout, run `node scripts/build-hd-guides.mjs ../data-hdmap/survey-3d` to verify, adding `--write` to rebuild.
+
+Guide paths and colours come from the survey. Stroke width (20 cm) and timing (1 m paint, 1 m gap) are estimates. The paths avoid decks, gaps in the pavement, crossings and stop bars. Existing city guides cover missing areas. Two matching Gangnam Station bus guides take their blue colour from the Seoul median bus lane survey.
+
+A resurvey can shift the start of a dashed guide. South of Hangang Bridge, B223AC719002 and B223AD700920 start about 88 cm apart. Painting both fills most of the gaps. After A2 validation, the offline builder keeps the later white guide (525/212) only when directions agree, both ends match within 1.5 m, lengths agree within 10%, and vertex projections over the shared reach differ by at most 15 cm horizontally and 45 cm vertically. These are matching tolerances. This step preserves same-date paths, other levels, adjacent lanes and partial overlaps.
+
+HGP2 packs add B3 bicycle crossings (534) beside pedestrian bands (5321) from the same survey date. Check position, heading, height and width. Draw only on a continuous street surface next to a visible pedestrian crossing. The red colour and border dash spacing are estimates. A 534 polygon creates no pedestrian route. Near KT at Gwanghwamun the red strip next to the registered double crossing retains its source classification (5321).
+
+HGP3 packs add a shared axis for opposing dedicated bus lanes. Sample ground A2 bus lanes (LinkType 4) and B2 centre markings (501) at intervals of at most 95 cm. Require matching update dates. Both single (111) and double (121) lines can have a record for each direction. Pair them once. Exclude height differences over 35 cm and axes within 2.7 m of an A4 footway or cycleway.
+
+Extend only the inside edge where the road directions and existing centre survey agree. Both strips use that axis for stripe placement and dash alignment. Bus lane widths are estimated from A2 centres and B2 boundaries. Short pavement joins from stop bars to crossing streets are estimates. Keep outer kerbs and vehicle paths in place.
+
+HGP4 stores the two edges of median bus platforms at intervals up to 1.5 m along the platform axis. Require ground-level bus and general lanes from the same survey date, travelling in the same direction on either side of an A4 footway. Check for a centre line inside the bus lane. Require agreement on at least 60% of sections. Platform identification, kerb lifts and ramps at crossings are estimates.
+
+HGP5 records separate limits for pavement extensions on each side of the centre. Leave 35 cm before the outer ground traffic lane centre from the same survey date and before any other footway or cycleway. Cap each side at 10.5 m. Require the referenced platform coordinates before extending beneath a platform. Keep short changes of stripe spacing within a continuous run and separate runs across breaks in the survey. These distances and lane widths are display estimates.
+
+Pair two 501 boundaries up to 1.95 m apart only with an A2 bus lane on each side. If the A2 and B2 splits differ, allow up to 60 cm of A2 overhang at a shared node with a matching heading, height and survey date. Keep gaps in B2. A change in bus designation alone on a wide road preserves fitted crossings. Rebuild the fits when the road geometry, direction, stop bars or crossing survey change.
+
+HGP6 stores one or two B3 raised pedestrian bands (533) together. Pair parallel shapes from the same survey only after checking height, width and spacing. Adjacent ramp shapes (544) provide supporting evidence. Check for conflicts with ordinary 5321 crossings, surveyed station markings and stop bars.
+
+At runtime, fit both ends to the kerbs of one compatible ground approach. Keep the measured band depths and gap. Reject the entire pair if one strip breaks or meets another level. Use the same Float32 positions for paint coordinates and pedestrian paths. The surface follows the terrain, with no added height or ramp geometry.
+
+HGP7 refines oblique B3 5321 outlines around registered diagonal crossings in Seoul. The two diagonals must share a survey date. Match nearby bands at the same level to unique HDR1 rows. If the sheet dates differ, recover individual corners only where the boxes overlap and the surveys fall in the same year. A ring filling at least 70% but less than 82% of its box can trim an existing arm only if it fills at least 98% of its convex hull.
+
+Record 8 holds the position in 2 cm units from the cell centre, the marking key and up to twelve pairs of normal angle (1/10000 radian) and distance (mm). Clip the road triangles to the intersection of the original box and the convex hull of the ring, preserving stripe direction. Concavities and kerb coverage are approximate.
+
+The southeast pair at the Hangang Park entrance uses an oblique fit only with two live diagonals and four matching outlines. At Garak Daelim, intersect the two lines between opposing stop bars' inner ends to estimate a common road node. After building the survey packs run `node scripts/fit-crossing-arms.mjs --check`. To update the node use `--write` and regenerate station paint, road paint and traffic links.
+
+### Centre lines and station crossings
+
+When one crossing spans several B3 polygons, start at the widest span and follow adjacent bands. Check heading, elevation, width and centre spacing before sharing the stripe direction and 96 cm pitch. Keep the pedestrian coordinates and clipped ends of each polygon. Separate levels and distant bands keep independent stripe grids.
+
+Ground U-turn markings (502) replace the yellow centre with white dashes only along aligned sections. Undivided roads keep both lane widths. Opposing roads with a median or kerbside bus lane share the same centre reference. Narrow pairs require a confirmed double line. At its ends the fit can extend up to 14 m along the same overlapping pair.
+
+For short double yellow lines between a stop and a U-turn, as on the east and west sides of Gangnam Station, fit the lanes to the surveyed opening first. The two 501s must meet distinct 525 guides beside a perpendicular 530 stop line. Restore both masked strokes together only when both approaches still line up with the U-turn after smoothing. The 15 cm width and the clearance before the stop are estimates.
+
+Where opposing one-way carriageways overlap, the renderer aligns their centre before placing dividers. A pair of B2 centre lines supplies a common reference. The taper between observations and the lane width are estimates. Junctions, confirmed U-turn openings and islands interrupt the yellow line.
+
+The [Seoul crossing register](../data/ngii/README.md) supplies a point and a crossing type. At selected sites missing from B3, the fit estimates bearing, width and band spacing from road sections and stop lines. Both bands of a double crossing must fit continuous pavement at the same level. Walking paths come from the visible triangles. A point alone cannot establish the endpoints of a diagonal crossing.
+
+At Dapsimni Station, a wide gap separates the bus stops from the transverse street. Continue the pavement beneath paired B3 bands. Match the two 501 endpoints and through A2 lanes in both directions before extending far into a junction. Leave the centre and lane lines off this extension. Use two municipal points, a stop bar and the spacing on the measured carriageway to fit the missing pair. Within a checked perimeter, retire long estimates only when placed bands enclose them on all four sides at the same level.
+
+Five crossings near Gangdong Station, Gangseo Health Center, Gwangjang Junction and Simin Church lack B3 polygons. Match two registered split crossing points, opposing stops and a gap between measured bus medians. Aerial imagery checks the layout. Road data supplies the estimated width and depth. At a tile cut, verify the shared ground endpoint, direction, width and height. One tile draws both bands and supplies the walking route. Clear the underlying lines on the continuation in the adjacent tile as well.
+
+At 37 platform ends, each of two registered split crossings agrees with two B3 bands. Require all four source bands and a painted pair on the relevant side before retiring a parallel estimate. If both bands fall in the adjacent tile, check the opposite pair locally. Keep estimates near other registered points until their side street crossing has been drawn.
+
+Where a side street runs outward and a surveyed median bus lane continues for at least 12 m on each side, open only the kerb line. An intersecting through street can still clear the junction. Retire paired long estimates where both sides fit and no register point, stop bar, measured crossing or short crossing protects them.
+
+For a single registered crossing at a street mouth, check which carriageway each stop bar serves. If there is no evidence of a walk across the avenue, look for an existing B3 on the branch. Where B3 is missing, estimate the band from the street width and the chord over its 3.6 m depth. Reject positions that enter the through lanes or deviate from the bend by more than 20 cm at the midpoint. At 18 estimated and four measured sites, remove conflicting marks only once this crossing reaches the same deck. On branches narrower than 6 m, also check for SXWK points snapped to the avenue. Rebuild after changes to roads or survey geometry.
+
+Fit 12 registered side crossings to the nearest clear position outside the through lanes. A further crossing by the northern National Pension Service office is visible in aerial imagery but absent from both registers. Its estimated centre uses the first OSM road node beyond the junction. Read widths from the uncut road and verify continuous coverage on the actual terrain triangles.
+
+Surveys overlap during construction at Samseong. The fit uses the 2020 approach layout consistent with the registered crossings and islands and excludes the 2023 diversion there. The endpoints and radii of 20 guide paths, the stops and the crossing widths are estimates fitted to the game carriageways and work site. The current construction stage may differ.
+
+Match a registered diagonal facility to exactly two B3 5321 bands within 5 m. Require distinct directions, the same survey date and centre heights within 80 cm. `build-hd-guides.mjs` records 134 candidates in `data/roads/diagonal-crossings.json`. Each row contains the numeric suffix of the registration and two [X, Z, U, V, half-width, half-depth] tuples. Positions and distances are in centimetres. Unit directions are scaled by 10,000.
+
+Keep two walking axes through the clear centre seen at Anam Station and Jongno Christian Hall. The outline width and stripe spacing are estimates. Check three sections across each band on the live road mesh. Preserve the original paint if either band fails, including at a change of level, a bridge, a conflicting stop or hump, or an incomplete load.
+
+For an arm missing from B3, `build-station-paint.mjs` looks up a single or split crossing under the same city junction ID. Estimate its direction and length from one ground street. Keep the centre within 3.5 m of the record, clear of both diagonals, stops, humps and existing crossings. Replace overlapping estimates only after both diagonals and the replacement band have landed on the pavement. A short pad at the very centre requires replacements on both sides.
+
+Run `node scripts/build-station-paint.mjs` to check the fit. If a source changes, inspect the road sections, stops and islands, then regenerate with `--write`. A changed road, stop or crossing invalidates the tile's fit. Run `node tests/road-paint.mjs` and `node tests/hd-zebra-clearance.mjs` to check the surface and paint clearances.
+
+The eastern kerb of Gwanghwamun Square and both pedestrian refuges at its south end use A4 footway boundaries (subtype 3). The edge along the road is sampled every 50 cm and simplified within 10 cm of those samples. Island heights and kerb ramps are estimates on the local game terrain. Run `node scripts/build-sejong-kerbs.mjs ../data-hdmap/survey-3d` to check the three records. To publish reviewed changes add `--write`, then rebuild the station fit.
 
 ## Regional road build
 
@@ -225,6 +361,20 @@ To replace the runtime packs, use `--write` in place of both `--check` flags in 
 
 ### 서울 접속부와 지하차도
 
+돈화문로는 `node scripts/fit-jongmyo-street.mjs --check`로 검사합니다. 양방향 A2 연결과 높이를 확인하고 직진 차로와 회전 차로의 바깥 중심을 따라 포장 축을 정합니다. 도로 폭과 종묘입구 동서 도로의 접속부는 추정입니다. B2 501 중앙선과 503, 506 차로 경계는 `data/roads/donhwamun-lines.json`에 보관합니다. 기존 경로 번호를 유지하고 빠졌던 두 연결만 뒤에 붙입니다.
+
+종묘입구에서는 서울시 대장과 B3를 대조합니다. 대각선 두 방향과 남북의 고원식 횡단보도는 실측 자료에서 가져옵니다. 동서 횡단보도는 대장의 위치와 현지 차도 폭으로 추정합니다. 보도에 맞춘 고원식 횡단보도가 대각선에 조금 겹칠 때만 안쪽을 최대 50cm 줄입니다. 바깥 끝과 정지선은 움직이지 않습니다. 두 띠로 나뉜 횡단보도에는 적용하지 않습니다.
+
+새문안로 서울역사박물관에서 구세군회관 앞까지는 `node scripts/fit-median-routes.mjs --check`로 확인합니다. 원본은 아래 고정 버전의 `data-hdmap`이며 로컬 사본은 `--root=../data-hdmap/survey-3d`로 지정합니다. 양방향 B2 501 사이에서 직각으로 단면을 잡고 양쪽 A2 버스차로와 일반차로 세 개의 방향, 연결 노드, 상대 높이를 확인합니다. 승강장에서 더 넓은 쪽은 맨 바깥 차로로 경계를 정합니다. 501이 끝나는 교차로 안에서는 A2로 도로 형태만 연결합니다. 차도와 주행 지도, 골목, 보행로의 접점을 함께 수정합니다.
+
+구세군회관 앞의 남북 길은 2024년 A2 양쪽 바깥 차로와 B2 530 정지선을 따라 접속합니다. 도로 폭과 조사 범위 밖의 연결 곡선은 추정값입니다. 북쪽 B3 533과 남쪽 서울시 등록점 51281의 횡단보도가 모두 노면에 놓인 경우에만 교차로 안의 추정 표시를 제거합니다. Esri Wayback 항공사진은 도로와 횡단보도 배치의 시각 검토에만 사용했습니다.
+
+회전 차로가 열리는 비대칭 구간에서는 도로 폭의 중간과 B2 501을 따로 계산합니다. 양쪽에서 같은 선을 기록했으면 하나만 남기고, 합류점에서 갈라지는 두 줄은 보존합니다. B2 503과 506의 방향과 높이를 인접한 A2와 대조합니다. 정지선, 횡단보도, 과속방지턱에서 선을 자르되 점선의 간격은 이어집니다. 선 폭 16cm와 점선의 칠한 길이 3m, 빈 길이 5m는 추정값입니다. 도로와 조사 자료를 확인한 후 `scripts/fit-median-routes.mjs`의 `--write`로 `data/roads/saemunan-lines.json`을 만들고 `node scripts/build-station-paint.mjs --write`로 반영합니다. 구간 전체를 같은 도로 면에 놓을 수 없으면 기본 차선을 유지합니다.
+
+같은 명령이 `data/roads/saemunan-entrances.json`에 여섯 진입부의 횡단보도 위치도 기록합니다. B3 5321과 533의 중심, 방향과 폭을 차도에 맞춥니다. 동쪽 한 쌍은 폭이 서로 달라 양쪽 544 경사로의 위치도 확인합니다. 누락된 짧은 입구는 A2 015와 081이 같은 노드에서 끝나고 082가 반대쪽에서 출발하는 범위까지 복원했습니다. 차도 폭과 굽은 구간의 연결, 끝부분 여유 30cm는 추정값입니다. 해당 도로의 경로와 폭이 맞으면 정밀도로 파일이 늦게 도착해도 입구를 보도로 막지 않습니다.
+
+형상을 다시 만들 때는 같은 명령의 `--write`로 적용하고 `node scripts/build-station-paint.mjs --write`, `node scripts/build-road-paint.mjs --write`를 차례로 실행합니다. `node tests/road-paint.mjs`로 굽은 구간의 노면, 중앙선 두 줄과 버스전용차로 양쪽 선을 1m 간격으로 검사합니다.
+
 사당역 고가도로와 한강대교 양안은 [저장한 차로 단면](../data/roads/approach-sections.json)을 씁니다. A2의 진행 방향과 연결 노드를 따라 20m마다 차로 위치를 읽고, 사당역 아래의 회전 동선은 4m 간격으로 읽습니다. 한강대교 본선 아래로 강변북로와 올림픽대로가 지나갑니다. 원효대교 쪽 진입로는 강변북로를 위로 건넌 뒤 다섯 차로 중 1차로가 됩니다. 이촌동에서는 분기 차로와 직진 차로를 따로 잇습니다. 상대 높이는 참고값입니다. 상판 두께, 절대 표고, 갓길 폭과 접속 경사는 게임 지형에 맞춘 추정입니다.
 
 [이촌로64길 끝의 통로](https://www.openstreetmap.org/way/412420687)는 OSM의 지하 구간입니다. 강변북로 아홉 차로와 평면으로 만나던 조각을 빼고 공원 쪽까지 걸어서 지나갈 수 있게 했습니다. 남단에서 이어지는 차도와 차량 통행 허용 여부는 확인되지 않았습니다. 입구 경사, 바닥 높이와 통로 폭은 추정값입니다.
@@ -244,6 +394,20 @@ To replace the runtime packs, use `--write` in place of both `--check` flags in 
 전국 도로 보정 단계가 서울 경계에서 원본 도로의 진행 방향과 지나는 층을 비교해 두 자료를 잇습니다. `node scripts/join-seoul-edge-roads.mjs --check`는 구운 결과만으로 경계 양쪽의 노면이 닿는지 검사합니다. 도로 중심선이 일치하는지와 모든 회전이 가능한지는 별도의 검사가 필요합니다. 오류가 있으면 원본 연결을 확인하고 위의 전국 도로와 차선 생성 단계를 다시 실행합니다.
 
 ### Seoul boundaries and underpasses
+
+Check Donhwamun-ro with `node scripts/fit-jongmyo-street.mjs --check`. Check the A2 connections and elevations in both directions, then use the outside through and turning lanes to locate the pavement axis. Widths and the two side street transitions at the Jongmyo entrance are estimates. Store the independent B2 centre line (501) and lane boundaries (503 and 506) in `data/roads/donhwamun-lines.json`. Append the two missing road links without renumbering existing routes.
+
+At the Jongmyo entrance, compare the Seoul register with B3. Both diagonals and the two raised crossings on the north and south arms use survey data. Estimate the east and west bands from the register and local road widths. If fitting a single raised zebra brings its inner edge just inside a diagonal, trim at most 50 cm from that edge. Keep its outer edge and the stop line fixed. Never trim a split pair.
+
+Check the Saemunan-ro bend between Seoul Museum of History and the Salvation Army with `node scripts/fit-median-routes.mjs --check`. The script reads `data-hdmap` revision `657649b55caa501460f009686f20dc0753d8617b` through the local survey reader. Use `--root=../data-hdmap/survey-3d` for an unpacked copy. Take normals to the paired B2 501s. Validate the direction, nodes and relative heights of each A2 bus lane and its three adjacent through lanes. The outermost lane allows a wider section at the boarding island. In the unmarked junction only the road shape follows the connecting A2 links. Keep road, graph, alley and pedestrian endpoints together.
+
+At Salvation Army Hall, the north and south arms follow the outer A2 lanes and B2 530 stop markings surveyed in 2024. Widths and transitions beyond the survey are estimates. Keep the inner junction pads until both the northern B3 533 crossing and the southern city crossing 51281 land on the pavement. Esri Wayback imagery served only as a visual check of the layout.
+
+On the asymmetric approach, keep the pavement midpoint independent of the B2 501 while the turn pocket opens. Collapse duplicate observations of the same stripe. Retain both traces that diverge at the tip. Check B2 503 and 506 against the adjacent A2 directions and elevations. Clip around stops, crossings and humps while keeping dash phase. The 16 cm stroke and 3 m painted, 5 m unpainted pattern are estimates. After inspecting the road and survey, use `--write` on `scripts/fit-median-routes.mjs` to generate `data/roads/saemunan-lines.json`, then run `node scripts/build-station-paint.mjs --write`. If the complete set cannot fit on the matched road surface, retain the default paint.
+
+The same commands store six entrances in `data/roads/saemunan-entrances.json`. Fit B3 5321 and 533 centres, axes and widths to the pavement. The eastern pair has unequal widths, so check both outer 544 ramps as well. For the missing short approach, A2 015 and 081 end at the same node with 082 starting on the opposite side. Road widths, interpolated bends and a 30 cm margin past the endpoints are estimates. If the road path and width match, keep the entrance open even when a survey pack loads late.
+
+To regenerate, run the same command with `--write`, then `node scripts/build-station-paint.mjs --write` and `node scripts/build-road-paint.mjs --write`. Run `node tests/road-paint.mjs` to probe the surface, both yellow stripes and both bus boundaries at 1 m intervals.
 
 At Sadang and on both banks of Hangang Bridge, the road fit uses [A2 cross sections](../data/roads/approach-sections.json) every 20 m and 4 m samples along the turning paths under Sadang. Both expressways run below Hangang Bridge. At Wonhyo the ramp crosses above Gangbyeonbuk-ro, then becomes the inside lane of five. The Ichon exit and through lanes have separate connections. The survey provides relative elevation evidence. Deck thickness, absolute heights, shoulders and tie-in slopes are game estimates.
 

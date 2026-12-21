@@ -201,7 +201,7 @@ for (const [path, source] of sources) {
 }
 assert.deepEqual(Object.fromEntries([...observed].map(([key, paths]) => [key, [...paths].sort()])), consumers);
 const publicJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length));
-assert.deepEqual(publicJson.sort(), [...new Set([...Object.keys(consumers).filter(name => name !== 'world.json'), ...Object.keys(buildConsumers), 'arch-map/index.json', 'npc/manifest.json', 'hd/index.json', 'hd/sources.json', 'paint/index.json', 'seoul-lines/index.json'])].sort()); // 한 파일이 두 표에 다 있을 수 있음(gov/korea-gov.json)
+assert.deepEqual(publicJson.sort(), [...new Set([...Object.keys(consumers).filter(name => name !== 'world.json'), ...Object.keys(buildConsumers), 'arch-map/index.json', 'npc/manifest.json', 'hd/index.json', 'hd/sources.json', 'hd-guides/index.json', 'paint/index.json', 'seoul-lines/index.json'])].sort()); // 한 파일이 두 표에 다 있을 수 있음(gov/korea-gov.json)
 
 // HD tiles are resolved relative to the external traffic module, not a
 // literal fetch path. Account for all deployed tiles and verify their revisions.
@@ -231,6 +231,122 @@ for(const [id,rev] of Object.entries(cityIndex)) {
 }
 assert.ok(cityCount>0);
 assert.equal(cityCount,citySource.segments);
+const {ids:guidePacks,totals,survey}=json('hd-guides/index.json');
+assert.match(survey,/^[a-f0-9]{64}$/);
+const features={guides:0,bus:0,turns:0,bikes:0,medians:0,corridors:0,platforms:0,raised:0,outlines:0};
+const outlines=new Set();
+const inboard=new Set(),requiredPlatforms=new Set(),stations=new Map(),shortRuns=[];
+assert.deepEqual(files('public/data/hd-guides',/\.bin$/).sort(),
+  Object.keys(guidePacks).map(id=>'public/data/hd-guides/'+id+'.bin').sort());
+for(const [id,rev] of Object.entries(guidePacks)) {
+  assert.match(id,/^-?\d+_-?\d+$/);
+  const b=read('public/data/hd-guides/'+id+'.bin');
+  const [I,J]=id.split('_').map(Number);
+  let hasBikes=false,hasMedians=false,hasPlatforms=false,hasRaised=false,hasOutlines=false;
+  assert.equal(createHash('sha256').update(b).digest('hex').slice(0,10),rev);
+  const n=b.readUInt16LE(4);
+  assert.ok(n>0 && n<=1024);
+  let prev=-1,p=6+6*n;
+  for(let i=0;i<n;i++) {
+    const cell=b.readUInt16LE(6+6*i),end=i+1<n?b.readUInt32LE(14+6*i):b.length;
+    assert.ok(cell>prev && cell<1024 && end>p);
+    assert.equal(b.readUInt32LE(8+6*i),p);
+    prev=cell;
+    const key=q=>[25000*(I*32+(cell&31)-16)+b.readInt16LE(q),
+      25000*(J*32+(cell>>5)-16)+b.readInt16LE(q+2)].join('/');
+    while(p<end) {
+      const style=b[p++],count=b[p++];
+      assert.ok(style<=8 && count>=2 && p+4*count<=end);
+      if(style===8) {
+        hasOutlines=true;
+        const id=b.readUInt32LE(p+4);
+        assert.ok(count>=3 && count<=14 && !outlines.has(id));
+        outlines.add(id);
+        for(const j of [p,p+2])assert.ok(Math.abs(b.readInt16LE(j))<=12500);
+        for(let q=p+8;q<p+4*count;q+=4) {
+          assert.ok(Math.abs(b.readInt16LE(q))<=31416 && b.readInt16LE(q+2)>=100);
+        }
+        features.outlines++;
+      }
+      if(style===7) {
+        hasRaised=true;
+        assert.ok(count===3 || count===6,'one complete raised crossing');
+        let first;
+        for(let q=p;q<p+4*count;q+=12) {
+          const [x,z,u,v,w,h]=Array.from({length:6},(_,i)=>b.readInt16LE(q+2*i));
+          assert.ok(Math.abs(Math.hypot(u,v)-10000)<1,'unit approach axis');
+          assert.ok(w>=200 && w<=3200 && h>=75 && h<=460 && w>=1.12*h);
+          if(first) {
+            const [a,b,U,V,H]=first;
+            assert.ok(u===-U && v===-V,'shared raised crossing orientation');
+            const gap=Math.abs((x-a)*u+(z-b)*v)/5000-h-H;
+            assert.ok(gap>=2 && gap<=95,'distinct parallel bands');
+            assert.ok(Math.abs((x-a)*v-(z-b)*u)/5000<=224,'kerb offset');
+          } else {
+            assert.ok(Math.abs(x)<=12500 && Math.abs(z)<=12500,'first band in owner tile');
+            first=[x,z,u,v,h];
+          }
+          features.raised++;
+        }
+      }
+      if(style===3) {
+        hasBikes=true;
+        assert.equal(count,4);
+        const [x,z,X,Z,u,v,w,h]=Array.from({length:8},(_,i)=>b.readInt16LE(p+2*i));
+        assert.ok(Math.hypot(x-X,z-Z)<450,'adjoining bands within 9 m');
+        assert.ok(Math.abs(Math.hypot(u,v)-10000)<1,'unit axis');
+        assert.ok(w>=200 && w<=3200 && h>=44 && h<=190 && w+1>=2*h);
+      }
+      if(style===4 || style===6) {
+        hasMedians=true;
+        const gap=b[p],refs=b[p+1],packed=b.readUInt16LE(p+2),width=packed&511;
+        const header=style===6?2+refs:1;
+        assert.ok(packed<=32767,'six bits of footway clearance');
+        assert.ok(refs<=(style===6?2:0) && count-header>=2 && count-header<=96);
+        assert.ok((!gap || gap>=13 && gap<=195) && width>=220 && width<=472);
+        if(style===6) {
+          features.corridors++;
+          const bounds=[b.readUInt16LE(p+4),b.readUInt16LE(p+6)];
+          assert.ok(bounds.every(d=>d>=270 && d<=1050) && Math.max(...bounds)>=590);
+          for(let j=0;j<refs;j++)requiredPlatforms.add(key(p+8+4*j));
+        }
+        const first=p+4*header,last=p+4*count-4;
+        let length=0;
+        for(let q=first+4;q<=last;q+=4)length+=.02*Math.hypot(
+          b.readInt16LE(q)-b.readInt16LE(q-4),b.readInt16LE(q+2)-b.readInt16LE(q-2));
+        assert.ok(length>.5 && length<=100,'bounded bus median length '+length);
+        const ends=[key(first),key(last)];
+        for(const k of ends)stations.set(k,1+(stations.get(k)||0));
+        if(length<4)shortRuns.push(ends);
+      }
+      if(style===5) {
+        hasPlatforms=true;
+        inboard.add(key(p));
+        assert.ok(count>=18 && count<=222 && count%2===0);
+        let prev;
+        for(let q=p;q<p+4*count;q+=8) {
+          const [x,z,X,Z]=[0,2,4,6].map(k=>b.readInt16LE(q+k)*.02);
+          const w=Math.hypot(X-x,Z-z);
+          assert.ok(w>=.01 && w<=7);
+          if(prev) {
+            const [a,c,A,C]=prev;
+            assert.ok(Math.hypot(x-a,z-c)<5 && Math.hypot(X-A,Z-C)<5);
+            assert.ok((x-a)*(C-c)>(z-c)*(A-a) && (X-A)*(Z-z)>(Z-C)*(X-x),
+              'platform edges in the same order');
+          }
+          prev=[x,z,X,Z];
+        }
+      }
+      if(style<7)features[['guides','bus','turns','bikes','medians','platforms','medians'][style]]++;
+      p+=4*count;
+    }
+    assert.equal(p,end);
+  }
+  assert.equal(b.toString('ascii',0,4),hasOutlines?'HGP7':hasRaised?'HGP6':hasMedians?'HGP5':hasPlatforms?'HGP4':hasBikes?'HGP2':'HGP1');
+}
+for(const k of requiredPlatforms)assert.ok(inboard.has(k),'missing platform '+k);
+for(const ends of shortRuns)assert.ok(ends.some(k=>stations.get(k)>1),'detached taper '+ends);
+assert.deepEqual(features,totals);
 const paintIndex = json('paint/index.json');
 assert.deepEqual(files('public/data/paint', /\.bin$/).sort(), Object.keys(paintIndex).map(id=>'public/data/paint/'+id+'.bin').sort());
 for (const [id,rev] of Object.entries(paintIndex)) {

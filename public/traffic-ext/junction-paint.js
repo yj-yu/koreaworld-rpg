@@ -2,6 +2,9 @@
 // The coordinates are surveyed. Width, dash length and spacing are estimates.
 // Work on the same triangle grid as the national road markings.
 import {corners,noses} from './traffic-islands.js';
+import {streetLines} from './street-lines.js';
+import {guideCurves} from './guide-curves.js';
+import {paintCaps} from './turn-caps.js';
 const {abs, floor, hypot, max, min}=Math;
 
 function edge([x,z,X,Z]) {
@@ -46,10 +49,11 @@ function boxes(rows,verified,emit) {
   }
 }
 
-export function junctionPaint(hd,{pos:p,detail,uv},out,{grid,cell,deckStart,bridges,pads,remove,stats,limit,unplaced,clearPads}) {
+export function junctionPaint(hd,{pos:p,detail,uv,col},out,{grid,cell,deckStart,bridges,pads,remove,stats,limit,unplaced,clearPads,bands}) {
+  const guides=hd.guides||[];
   const stops=(hd.stops || []).filter(Boolean).map(edge);
   const boundaries=[],verified=new Set();
-  for(const row of hd.guides)if(row[4]===14) {
+  for(const row of guides)if(row[4]===14) {
     const a=edge(row);
     if(a.h<4)continue;
     // The older municipal outline alone cannot retire a crossing. Require
@@ -77,29 +81,43 @@ export function junctionPaint(hd,{pos:p,detail,uv},out,{grid,cell,deckStart,brid
   const avoid=[];
   for(const pad of pads)if(!remove.has(pad.i))avoid.push([pad.x+1.8*pad.dx,pad.z+1.8*pad.dz,pad.dx,pad.dz,pad.hw,1.8]);
   for(const row of hd.crossings||[])if(row)avoid.push(row);
+  if(hd.station?.walks)for(const a of bands)avoid.push([a.x,a.z,a.u,a.v,a.w,a.h]);
   for(const a of stops)avoid.push([a.x,a.z,-a.v,a.u,a.h,.25]);
 
   // Sample the top of overlapping ground ribbons. Unlike a clipped long
   // stripe, an individual dash can cross several arms of the junction.
   // Reject the sample if there is also a deck, or no supporting triangle.
-  function surface(x,z,allowHighway=false) {
+  function surface(x,z,allowHighway=false,ground=false,street,hidden=false) {
+    // Han bridges are separate meshes and their ramps can be within
+    // centimetres of the land. The triangle grid cannot disambiguate them.
+    if(ground && nearDeck(x,z,.25))return null;
     const tris=grid.get(cell(floor(x/16),floor(z/16)));
     if(!tris)return;
-    let y=-Infinity;
+    let y=-Infinity,deck=Infinity,visible=false;
     for(const t of tris) {
-      if(x<t.x0 || x>t.x1 || z<t.z0 || z>t.z1)continue;
+      if(!t.code || x<t.x0 || x>t.x1 || z<t.z0 || z>t.z1)continue;
       const i=3*t.a,j=3*t.b,k=3*t.f;
       const dx=x-p[i],dz=z-p[i+2],bx=p[j]-p[i],bz=p[j+2]-p[i+2];
       const fx=p[k]-p[i],fz=p[k+2]-p[i+2],det=bx*fz-bz*fx;
       if(abs(det)<1e-6)continue;
       const u=(dx*fz-dz*fx)/det,v=(bx*dz-bz*dx)/det;
       if(u<0 || v<0 || u+v>1)continue;
-      // A different level is a hard veto. An empty triangle between
-      // three same-level roads can be tested separately by corners().
-      if((t.source?.a??t.a)>=deckStart || !allowHighway && t.code&8)return null;
-      y=max(y,p[i+1]*(1-u-v)+p[j+1]*u+p[k+1]*v);
+      // Only height-checked B2 ground paths can pass below a deck, and
+      // only where the actual mesh independently confirms headroom.
+      const h=p[i+1]*(1-u-v)+p[j+1]*u+p[k+1]*v;
+      if((t.source?.a??t.a)>=deckStart || !allowHighway && t.code&8) {
+        if(!ground)return null;
+        deck=min(deck,h);
+        continue;
+      }
+      if(street) {
+        const i=t.source?.a??t.a;
+        if((i<street.start || i>=street.end) && !street.support?.some(([a,b])=>i>=a && i<b))continue;
+      }
+      if(hidden && h>y)visible=24*(col[i+1]*(1-u-v)+col[j+1]*u+col[k+1]*v)-6>4.3;
+      y=max(y,h);
     }
-    if(y>-Infinity)return y+.022;
+    if(y>-Infinity && !visible && deck-y>4.5)return y+.022;
   }
   const nearDeck=(x,z,r)=>bridges.some(d=>x>d.x0-r && x<d.x1b+r && z>d.z0-r && z<d.z1b+r);
   function occupied(x,z,m) {
@@ -119,7 +137,8 @@ export function junctionPaint(hd,{pos:p,detail,uv},out,{grid,cell,deckStart,brid
     for(let k=0;k<=n;k++) {
       const s=h*(2*k/n-1),X=x+u*s,Z=z+v*s;
       const y=surface(X,Z),lo=surface(X-.225*v,Z+.225*u),hi=surface(X+.225*v,Z-.225*u);
-      if(!(abs(y-lo)<.08 && abs(y-hi)<.08 && (!k || abs(y-points[k-1][2])<.2)))break;
+      if(y==null || lo==null || hi==null ||
+          !(abs(y-lo)<.08 && abs(y-hi)<.08 && (!k || abs(y-points[k-1][2])<.2)))break;
       points.push([X,Z,y,lo,hi]);
     }
     if(points.length!==n+1)continue;
@@ -137,7 +156,7 @@ export function junctionPaint(hd,{pos:p,detail,uv},out,{grid,cell,deckStart,brid
   }
   // Only complete outlines supported by the road at every station. Use
   // the material for the short inward strokes, not a quad per stroke.
-  boxes(hd.guides,verified,(ring,inner,sides,inward)=>{
+  boxes(guides,verified,(ring,inner,sides,inward)=>{
     const verts=[],ids=[];
     for(let i=0;i<4;i++) {
       const j=i+1&3,n=Math.ceil(sides[i].h*2/1.5),len=Math.round(2*sides[i].h);
@@ -168,27 +187,44 @@ export function junctionPaint(hd,{pos:p,detail,uv},out,{grid,cell,deckStart,brid
     out.idx.push(...ids);
     corners(hd,ring,sides,inward,{out,base:detail.length,limit,surface,nearDeck,occupied});
   });
-  for(const row of hd.guides) {
+  if(hd.caps)paintCaps(hd.caps,{out,base:detail.length,limit,surface,occupied});
+  const claimed=hd.survey?.paths?.length && guideCurves(hd,out,detail.length,limit,surface,occupied,
+    boundaries.length && hd.station?.bus);
+  // A missing national pack must not lose a complete city guide network.
+  // A closed municipal loop may support its own interior dots, never
+  // a new yellow boundary, island, stop or removal of a pedestrian pad.
+  const loops=[];
+  if(!stops.length)boxes(guides,new Set(guides),(ring,inner,sides,inward)=>{
+    loops.push((x,z)=>sides.every(a=>inward*((z-a.z)*a.u-(x-a.x)*a.v)>=-.1));
+  });
+  for(const row of guides) {
     const [x,z,X,Z,code]=row;
-    if(code<32 || code>=52)continue;
+    // 52 is the separately checked A058_L 017/002 median bus guide.
+    const bus=code===52;
+    if(code<32 || code>52 || bus && !boundaries.length)continue;
     const length=hypot(X-x,Z-z),ux=(X-x)/length,uz=(Z-z)/length;
     if(!(length>.2 && length<41))continue;
     const span=edge(row);
-    if(!boundaries.some(a=>near(a,span,36,20)) && !stops.some(a=>near(a,span,26,18)))continue;
-    for(let t=-(code-32)/10;t<length;t+=2) {
+    const anchored=boundaries.some(a=>near(a,span,36,20)) || stops.some(a=>near(a,span,26,18));
+    if(!anchored && !loops.length)continue;
+    for(let t=bus?0:-(code-32)/10;t<length;t+=2) {
       const a=max(t,0),b=min(t+1,length);
       if(b-a<.12)continue;
       if(out.detail.length+4>limit)return;
       const mx=x+(a+b)*.5*ux,mz=z+(a+b)*.5*uz;
+      if(claimed && claimed(mx,mz,ux,uz,bus))continue;
+      if(!anchored && !loops.some(inside=>inside(mx,mz)))continue;
       if(nearDeck(mx,mz,1))continue;
       if(occupied(mx,mz,.75))continue;
       const x0=x+a*ux,z0=z+a*uz,x1=x+b*ux,z1=z+b*uz;
       const y0=surface(x0,z0),y1=surface(x1,z1),y=surface(mx,mz);
-      if(!(abs(y1-y0)<.16*(b-a)+.02 && abs(y-(y0+y1)/2)<.016))continue;
-      const i=detail.length+out.detail.length,dx=.075*uz,dz=-.075*ux;
+      if(y==null || y0==null || y1==null || !(abs(y1-y0)<.16*(b-a)+.02 && abs(y-(y0+y1)/2)<.016))continue;
+      // Estimate a 20 cm white stroke on the measured guide axis.
+      const i=detail.length+out.detail.length,dx=.10*uz,dz=-.10*ux;
       out.pos.push(x0-dx,y0,z0-dz,x0+dx,y0,z0+dz,x1-dx,y1,z1-dz,x1+dx,y1,z1+dz);
       for(let j=0;j<4;j++) {
-        out.col.push(.58,.57,.54);
+        if(bus)out.col.push(.055,.28,.65);
+        else out.col.push(.67,.66,.62);
         out.norm.push(0,1,0);
         out.detail.push(3);
         out.uv.push(j%2,j>>1);
@@ -196,4 +232,6 @@ export function junctionPaint(hd,{pos:p,detail,uv},out,{grid,cell,deckStart,brid
       out.idx.push(i,i+2,i+1,i+1,i+2,i+3);
     }
   }
+  if(hd.undivided)
+    return streetLines(hd,detail,col,out,limit,(x,z)=>surface(x,z,false,false,hd.undivided),avoid,bands);
 }

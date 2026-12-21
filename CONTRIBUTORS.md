@@ -81,6 +81,10 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-20: Thank you for clarifying GPS permissions and making the English starting location instructions work for both touch and mouse users.
 - 2026-12-21: Thank you for keeping cars in line at Sadang stops and forks and measuring how far surveyed bus lanes follow each street.
 - 2026-12-21: Seoul signal approach bearings and separation of surface and elevated stops
+- 2026-12-21: Thank you for using regional moving rates and Sejong taxi licence counts to vary the mix of moving vans and taxis on local roads.
+- 2026-12-21: Thank you for using Seoul commute shares to keep citizens who walk or drive to work out of bus queues.
+- 2026-12-21: Thank you for using regional bus commuting shares to estimate how many people wait at local bus stops.
+- 2026-12-21: Thank you for matching Seoul stops to the boarding side and checking how far buses stop from junctions.
 
 - Main areas: `tests`, `research/nationsim`, `design-principle/changes`, `scripts`
 - Biggest pieces of work:
@@ -218,6 +222,10 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-20: 영어 시작 화면에서 터치와 마우스 모두에 맞게 위치 선택 방법을 안내하고 GPS 권한 문구를 다듬어 주셔서 고맙습니다.
 - 2026-12-21: 사당역 정지선과 분기에서 차례를 지키도록 하고 실측선이 도로와 나란히 이어지는 길이로 버스전용차로를 판별해 주셔서 고맙습니다.
 - 2026-12-21: 서울 실측 신호의 진입 방위와 지상, 고가 정지 위치 구분
+- 2026-12-21: 시도별 이사 비율과 세종시 택시 면허 대수를 반영해 지역마다 이삿짐 차량과 택시가 다르게 보이도록 해 주셔서 고맙습니다.
+- 2026-12-21: 서울의 통근 수단 분포를 반영해 걷거나 운전하는 시민이 버스 정류장에서 기다리던 문제를 고쳐 주셔서 고맙습니다.
+- 2026-12-21: 시도별 버스 통근 비율에 맞춰 지방 정류장에서 기다리는 시민 수를 조정해 주셔서 고맙습니다.
+- 2026-12-21: 서울 버스정류장을 승차문 쪽에 맞추고 정차 지점과 교차로의 거리까지 확인해 주셔서 고맙습니다.
 
 - 주로 한 곳: `tests`, `research/nationsim`, `design-principle/changes`, `scripts`
 - 가장 큰 작업:

@@ -281,7 +281,11 @@ export function remapRoad(graph, start, a) {
   // A wide outer lane can fall outside the search radius or project onto
   // a parallel road. Reuse the exact directed path and its arc length first.
   const same = a.edge?.dead && sameRoad(a.edge, graph, start);
-  if (same && (!a.isBus || same.b)) return same;
+  if (same && (!a.isBus || same.b)) {
+    // Stacked roads can share a plan view. Check the height profile too.
+    const ys = a.edge.ys, next = same.ys;
+    if (ys === next || ys && next && ys.length === next.length && ys.every((y,i) => y === next[i])) return same;
+  }
   const { edges, edgeBuckets } = graph;
   const m = a.motion, x = m[4], z = m[6];
   let best, dist = 25, at;

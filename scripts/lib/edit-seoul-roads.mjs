@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {decodeChunk,encodeChunk} from '../../src/chunk-format.js';
-import {busLaneRoads,roadSig} from './map-road-data.mjs';
+import {alignTables,busLaneRoads,roadSig} from './map-road-data.mjs';
 
 const root=new URL('../../public/',import.meta.url);
 const read=f=>fs.readFileSync(new URL(f,root));
@@ -79,10 +79,20 @@ export function editSeoulRoads() {
     return i;
   }
 
-  function save(write) {
-    // Appends have explicit metadata above. Geometry changes to existing
-    // centre lines require their own provenance and a separate alignment.
-    if(roadSig(map.mapRoads.slice(0,n))!==sig)throw Error('Existing map geometry changed');
+  function save(write, alignment) {
+    // Use a full pre-edit snapshot when moving an existing route. Do not
+    // mix geometry changes with insertions or rely on the sampled hash to
+    // detect moves at an interior vertex. Keep the old append guard below.
+    if(alignment) {
+      const {before,maxMove,ids}=alignment;
+      assert.equal(map.mapRoads.length,n);
+      assert.ok(Number.isFinite(maxMove) && maxMove>=0);
+      const {changed,tables}=alignTables(before,map,lanes,speed,
+        read('../data/roads/seoul-bus-lanes-oa22396.bin'),maxMove);
+      for(const k of changed)assert.ok(ids.includes(k),'Unreviewed road '+k);
+      for(const [i,out] of [lanes,speed,bus].entries())Object.assign(out,tables[i]);
+    }
+    else if(roadSig(map.mapRoads.slice(0,n))!==sig)throw Error('Existing map geometry changed');
     if(n!==map.mapRoads.length) {
       Object.assign(bus,busLaneRoads(map.mapRoads,read('../data/roads/seoul-bus-lanes-oa22396.bin'),map.mapOW,map.mapW));
       speed.n=map.mapRoads.length;

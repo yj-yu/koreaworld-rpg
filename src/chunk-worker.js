@@ -35,7 +35,8 @@ function hanHit(x, z, ux, uz, m) {
     if (m == 1 && b.railOnly || x < b.x0 || x > b.x1b || z < b.z0 || z > b.z1b || m != 3 && abs(ux * b.ux + uz * b.uz) <= (m == 1 ? .3 : .72)) continue;
     const px = x - b.x1, pz = z - b.z1, s = px * b.ux + pz * b.uz, {sA,sB,D,sa,sb} = b;
     if (abs(px * b.nx + pz * b.nz - (b.off?.[round(s)] || 0)) > b.w * .5 + [s > b.sw0 + 120 && s < b.sw1 - 120 ? 8 : -.5, 10, 18, 2.2][m]) continue;
-    if (!(m & 1)) { if (s >= sA + 4 && s <= sB - 4) return 1; continue; }
+    // Keep the oblique ground ribbons until the deck covers their full width.
+    if (!(m & 1)) { if (s >= (m ? sA + 4 : b.junctionEnd ?? sA + 4) && s <= sB - 4) return 1; continue; }
     const mg = m == 3 ? 4 : 16;
     if (s < sA - mg || s > sB + mg) continue;
     const sc = clamp(s, sA, sB);
@@ -217,6 +218,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
     } else for (let j = 2; j < Q.length; j += 2) nbS.push(Q[j - 2], Q[j - 1], Q[j], Q[j + 1], w * .5);
   }
   const nbHit = segHits(nbS, 15);
+  if (isNear) nbHit.outside = SM?.outside?.(nbBufs, decodeChunk, inPoly, polyBB, grid25);
   const fromCenter = ([x,z]) => max(abs(x-hcx0-250),abs(z-hcz0-250));
   const maskHan = I.hanBridges.some(b => overlaps(hcx0 - 120, hcz0 - 120, hcx0 + 620, hcz0 + 620, b.x0, b.z0, b.x1b, b.z1b));
   const ways = [], [gAdd, gAt] = grid25();
@@ -250,7 +252,9 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
       }
       fls();
     }
-    for (const p of parts) ways.push({ c: r.c, w: r.w, f, b: !!(f & RFLAG_BRIDGE), o: f >> 1 & 1, u: f & RFLAG_BUSLANE, v: f < 128 && f & 8, pts: p });
+    // Han deck clipping resamples even untouched roads every 8 m.
+    // Retain the source for the paint key, including both outside cuts.
+    for (const p of parts) ways.push({ paintPath: p !== pts && pts, c: r.c, w: r.w, f, b: !!(f & RFLAG_BRIDGE), o: f >> 1 & 1, u: f & RFLAG_BUSLANE, v: f < 128 && f & 8, pts: p });
   }
   if (isNear) ways.forEach((r, wi) => {
     if (r.c > 7) return;
@@ -261,7 +265,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
     }
   });
   const onRoad = (x, z, pad = 0, mc = 7, skp = -2) =>
-    gAt(x, z).some(s => s[8] <= mc && (skp < -1 || !s[9] && s[7] !== skp) && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad);
+    gAt(x, z).some(s => (s[8] <= mc || mc===4 && ways[s[7]].entrance) &&
+       (skp < -1 || !s[9] && s[7] !== skp) && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad);
   const coll = [], veto = [], aroof = [], DQ = [], atCh = a => ch.tx == a[0] && ch.tz == a[1];
   const key=ch.tx + ',' + ch.tz, hanok = TB[19]?.[key];
   let bIdx = -1;
@@ -631,13 +636,17 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
   }
 
   const hitsBldg = (x, z) => giAt(x, z).some(b => inPoly(x, z, b.pts));
-  const jAt = (x, z, wi, ux, uz) => {
+  const jAt = (x, z, wi, ux, uz, edge=false) => {
     let d = 18;
     for (const [rx, rz, rr] of rbts) d = min(d, hypot(rx - x, rz - z) - rr);
     const me=ways[wi];
     for (const g of gAt(x,z)) {
       const i=g[7],c=g[8];
-      if (g[9] || c>4 || i===wi) continue;
+      if (g[9] || i===wi) continue;
+      // An access zebra interrupts only the facing kerb line. Beyond
+      // either end the through lanes and opposite kerb must continue.
+      if (c>4 && !(edge && ways[i].entrance && (x-g[0])*g[5]+(z-g[1])*g[6]>=0 &&
+          (x-g[2])*g[5]+(z-g[3])*g[6]<=0)) continue;
       const dt=abs(ux*g[5]+uz*g[6]), o=ways[i],w=g[4];
       const over=o.y>me.y || o.y===me.y && i>wi;
       if (dt>=.85 && !over) continue;
@@ -776,7 +785,9 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
     }
 
     if (isNear && c <= 4 && !r.b && !r.t) {
-      const norms = P.map((_, i) => segN(P, i)), ji = (x, z, i) => jAt(x, z, wi, norms[i][1], -norms[i][0]), jc = P.map(([px, pz], i) => ji(px, pz, i));
+      const norms = P.map((_, i) => segN(P, i));
+      const ji = (x, z, i) => jAt(x, z, wi, norms[i][1], -norms[i][0], x!==P[i][0] || z!==P[i][1]);
+      const jc = P.map(([px, pz], i) => ji(px, pz, i));
       const rp = P.slice(), ext = min(w * .28, 2.2);
       for (const [a, b] of [[0, 1], [P.length - 1, P.length - 2]]) {
         const d = street(...P[a], .5, wi) ? ext : fromCenter(P[a]) > 249.2 ? .35 : 0;
@@ -831,6 +842,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
   }
   // 교량의 실 렌더 높이가 정해진 뒤 방호벽을 만든다. 다른 층은 그대로 두고
   // 진입로가 차체 높이 안에서 만나는 부분만 연다. 도로 충돌도 같은 메시를 쓴다.
+  SM?.bank?.(roadB);
   if (isNear) SM?.barriers(roadB, ways, nbHit, ramps, profileFor, grid25, eAt);
   for (const [P, ys, w, lowBr, wi, rCol, rCode] of elevList) {
     ribbon(P, w, ys, rCol, rCode);

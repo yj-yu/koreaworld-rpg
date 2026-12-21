@@ -4,13 +4,49 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { trolleyRoute, suspension } from '../../public/app-ext/north-trolley.js';
 
-export async function verifyTrolley(local,scene,collider,data,requests){
-  assert.deepEqual(data.relations,[11304313,11375858]);
-  assert.equal(data.stops.length,16);
+// Surface roads with class 0 receive motorway barriers. At a trolley
+// platform the three doors must have an open route to the kerb, even
+// when a detailed road segment belongs to the neighbouring chunk.
+async function openKerbs(data,r,roads){
+  const cache=new Map();
+  for(const stop of data.stops){
+    const p=r.pose(stop*.1),cx=Math.floor(p.x/500),cz=Math.floor(p.z/500);
+    const local=[];
+    for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++){
+      const key=i+','+j;
+      if(!cache.has(key))cache.set(key,await roads(i,j));
+      local.push(...cache.get(key));
+    }
+    for(const u of [-4.32,-.03,4.26]){
+      const x=p.x+u*Math.cos(p.yaw),z=p.z-u*Math.sin(p.yaw);
+      let lane=false;
+      for(const {c,pts,w,flags} of local)if(c<6){
+        for(let i=2;i<pts.length;i+=2){
+          const a=pts[i-2],b=pts[i-1],dx=pts[i]-a,dz=pts[i+1]-b;
+          const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
+          if(!(Math.hypot(x-a-dx*t,z-b-dz*t)<=w/2+.05))continue;
+          assert.ok(c>0 || (flags&1),'Motorway barrier at stop '+stop);
+          lane=true;
+        }
+      }
+      assert.ok(lane,'Missing road at stop '+stop+' door '+u);
+    }
+  }
+}
+
+export async function verifyTrolley(local,scene,collider,data,requests,roads){
+  const hamhung=data.city==='함흥시',file=hamhung?'hamhung-trolley':'trolley';
+  assert.equal(data.city,hamhung?'함흥시':'평양시');
+  assert.equal(data.line,hamhung?'덕성-회양':8);
+  assert.deepEqual(data.relations,hamhung?[11359870,12247230]:[11304313,11375858]);
+  assert.equal(data.stops.length,hamhung?14:16);
+  assert.equal(new Set(data.stops).size,data.stops.length);
   const r=trolleyRoute(data),spans=suspension(data,r);
-  assert.ok(r.length>5900 && r.length<6000);
+  assert.ok(hamhung ? r.length>16450 && r.length<16460 : r.length>5900 && r.length<6000);
+  assert.ok(data.stops.every((s,i)=>s>=0 && s<r.length*10 && (!i || s>data.stops[i-1])));
+  if(hamhung)await openKerbs(data,r,roads);
   assert.equal(spans.length*8,data.spans.length);
-  assert.ok(spans.length>=90);
+  assert.ok(spans.length>=(hamhung?240:90));
   for(const [a,b,h,hooks] of spans){
     assert.ok(hooks.length===2 || hooks.length===4);
     for(const p of hooks){
@@ -76,7 +112,12 @@ export async function verifyTrolley(local,scene,collider,data,requests){
   local.vehicles.frame(0,stop);
   const group=fleet();
   assert.ok(group?.visible);
-  for(const k of ['trolley','trolley-cars'])assert.ok(requests.slice(before).includes('north/'+k+'.bin'));
+  const urls=requests.slice(before);
+  for(const key of ['', '-cars']){
+    assert.ok(urls.includes('north/'+file+key+'.bin'));
+    assert.ok(!urls.includes('north/'+(hamhung?'trolley':'hamhung-trolley')+key+'.bin'));
+  }
+  assert.equal(group.children.filter(m=>m.name.startsWith(data.city)).length,hamhung?8:5);
   const wires=group.getObjectByName('KP trolley contact wires');
   const doors=group.getObjectByName('KP trolley doors');
   const wheels=group.getObjectByName('KP trolley wheels');
@@ -93,11 +134,47 @@ export async function verifyTrolley(local,scene,collider,data,requests){
   await at(u,v);
   assert.equal(group.getObjectByName('KP trolley contact wires'),wires);
   let releases=0;
-  for(const o of [bus.material,bus.material.map,wires.geometry,wheels.geometry,doors.geometry])
+  for(const o of [bus.material,bus.material.map,bus.material.emissiveMap,wires.geometry,wheels.geometry,doors.geometry])
     o.addEventListener('dispose',()=>releases++);
   await at(0,0);
   assert.equal(fleet(),undefined);
-  assert.equal(releases,5);
+  assert.equal(releases,6);
   console.log('Route',data.line,'stops',data.stops.length,'spans',spans.length,
     'max rod error mm',Math.ceil(rodError*1000),'min support offset m',clearance.toFixed(2));
+}
+
+// A slow download must not replace the new city's fleet. Even if a
+// response arrives after abort(), only the latest request may draw.
+export async function verifyTrolleySwitch(local,scene,collider,from,to){
+  const at=data=>trolleyRoute(data).xy(data.stops[1]/10);
+  const fleets=()=>scene.children.filter(g=>g.name==='KP trolleybus');
+  const fetch=globalThis.fetch;
+  let release,signal;
+  globalThis.fetch=(path,opts)=>{
+    if(path==='north/trolley-cars.bin' && !release){
+      signal=opts.signal;
+      return new Promise(resolve=>{release=()=>resolve(fetch(path,opts));});
+    }
+    return fetch(path,opts);
+  };
+  try{
+    const pending=local.prime(...at(from),collider);
+    const [x,z]=at(to);
+    await local.prime(x,z,collider);
+    assert.ok(signal?.aborted);
+    const [current]=fleets();
+    assert.ok(current?.visible);
+    release();
+    await pending;
+    assert.equal(fleets().length,1);
+    assert.equal(fleets()[0],current);
+    local.vehicles.frame(0,{x,z});
+    assert.ok(current.children.some(m=>m.visible && m.name.startsWith(to.city)));
+    await local.prime(...at(from),collider);
+    assert.equal(fleets().length,1);
+    assert.equal(current.parent,null);
+    assert.ok(fleets()[0].children.some(m=>m.name.startsWith(from.city)));
+    await local.prime(0,0,collider);
+    assert.equal(fleets().length,0);
+  }finally{globalThis.fetch=fetch;}
 }

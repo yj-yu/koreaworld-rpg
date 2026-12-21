@@ -169,3 +169,65 @@ export function exhibition({T,scene,site,collider,bytes,x,z}){
   }
   return {update,dispose};
 }
+
+// A temporary flower table at the Seomun stop in Hamhung. Fit the
+// folding legs to the actual footway. Leave the kerb and cycle track open.
+export function flowers({T,scene,collider,bytes,x,z}){
+  const a=149.204*PI/180,c=cos(a),s=sin(a);
+  const at=(u,v)=>[x+u*c-v*s,z+u*s+v*c];
+  function box(left,back,right,front,base,top){
+    const pts=[...at(left,back),...at(right,back),...at(right,front),...at(left,front)];
+    const xs=pts.filter((_,i)=>!(i%2)),zs=pts.filter((_,i)=>i%2);
+    return {pts,x0:min(...xs),x1:max(...xs),z0:min(...zs),z1:max(...zs),low:base,top};
+  }
+  const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let mesh,bounds;
+  function gesture(seconds){
+    const phase=seconds%11;
+    const w=mesh.morphTargetInfluences;
+    w[0]=reduced?.matches ? .43 : ease((phase-1)*.65)*(1-ease((phase-6.4)*.58));
+    w[1]=reduced?.matches ? .31 : ease((phase-2.3)*.68)*(1-ease((phase-5.2)*.68));
+  }
+  function hide(){
+    if(!mesh?.visible)return;
+    collider.removeExtra(bounds);
+    mesh.visible=false;
+  }
+  function update(pos,light,seconds=performance.now()/1000){
+    const game=globalThis.__game,h=light??game?.clockH?.()??12,wx=game?.weather?.mode;
+    const dx=pos.x-x,dz=pos.z-z,d2=dx*dx+dz*dz;
+    const range=(game?.mobile?.lowSpecActive?31:57)+(mesh?.visible?6:0);
+    if(h<8 || h>=18 || wx==='snow' || wx==='rain' || wx==='storm' || d2>range*range)return hide();
+    if(!mesh?.visible){
+      const u=c*dx+s*dz,v=c*dz-s*dx;
+      if(u>-1.52 && u<2 && v>-1.51 && v<1.15)return;
+      // The nearby road chunk might still be loading on a fast arrival.
+      const y=collider?.sidewalkAt?.(x,z);
+      if(!Number.isFinite(y))return;
+      if(!mesh){
+        mesh=decodeKiosk(T,bytes);
+        mesh.name='KP Seomun florist';
+        mesh.rotation.y=-a;
+        mesh.onBeforeRender=()=>gesture(performance.now()/1000);
+        scene.add(mesh);
+      }
+      mesh.position.set(x,y,z);
+      bounds=[box(-.96,-.064,.79,.65,y-.044,y+1.24),
+        box(-.633,-.568,.348,-.057,y-.044,y+1.72),
+        box(.916,-.118,1.376,.552,y-.047,y+1.706)];
+      collider.addExtra(bounds);
+      mesh.visible=true;
+    }
+    mesh.geometry.setDrawRange(0,d2>41*41?mesh.userData.shell:Infinity);
+    gesture(seconds);
+  }
+  function dispose(){
+    if(!mesh)return;
+    hide();
+    scene.remove(mesh);
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    mesh=null;
+  }
+  return {update,dispose};
+}

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
 import fs from 'node:fs';
+import { createKoreaStreamer } from '../src/korea-stream.js';
+import { crossingFiles, decodeSeoulCrossings, retryCrossings } from '../src/crossing-data.js';
 import { decodeCrossingSlot, encodeCrossingMacros, fitRegionalCrossings } from '../scripts/lib/korea-crossings.mjs';
 
 const roads = [[0, 0, 100, 0, 4, 3], [70, 0, 100, 0, 4, 3], [70, 0, 70, 40, 4, 2], [70, 0, 70, -40, 4, 2]];
@@ -51,3 +53,153 @@ for (let i = 0; i < atlas.xwTiles.length; i += 2) {
 }
 assert.ok(dataRows > 10000, `regional coverage unexpectedly small: ${dataRows}`);
 console.log('[korea-crossings] fit, exclusions, dedupe, regional macro pack and decode ok');
+
+// Request two slots while the catalogue is still in flight. The first
+// response for this listed pack is interrupted. The next one is truncated
+// after the first slot. None of these is evidence of an empty crossing.
+{
+  const prevFetch = globalThis.fetch, clock = globalThis.performance;
+  let release, reads = 0, now = 0;
+  const loading = new Promise(resolve => { release = resolve; });
+  const pair = encodeCrossingMacros([fitted.rows[0], {...fitted.rows[0], px: 510}]).get('xw_0_0.bin');
+  const raw = zlib.inflateRawSync(pair);
+  const bad = Buffer.from(raw);
+  bad.writeUInt16LE(99, bad.readUInt32LE(8));
+  const reversed = Buffer.from(raw);
+  reversed.writeUInt32LE(128, 8);
+  for (const broken of [raw.subarray(0,4104),raw.subarray(0,-1),bad,reversed])
+    assert.throws(() => decodeCrossingSlot(broken,0,0), /Invalid XWRK/);
+  try {
+    globalThis.performance = { now: () => now };
+    globalThis.fetch = async url => {
+      if (url.endsWith('korea-atlas.json')) { await loading; return Response.json({xwTiles:[0,0]}); }
+      if (!url.endsWith('xw_0_0.bin')) return new Response(null, {status:404});
+      reads++;
+      if (reads === 1) throw Error('interrupted');
+      if (reads === 2) return new Response(zlib.deflateRawSync(raw.subarray(0,-1)));
+      if (reads === 3) return new Response(zlib.deflateRawSync(bad));
+      return new Response(pair);
+    };
+    const kr = createKoreaStreamer({ scene:null, manifest:{ origin:{} }, assetUrl:p=>p });
+    const request = () => Promise.all([kr.crossings(0,0), kr.crossings(1,0), kr.crossings(0,0)]);
+    const early = request();
+    release();
+    assert.deepEqual(await early, [null,null,null]);
+    assert.equal(reads,1);
+    assert.deepEqual(await kr.crossings(33,0),[]);
+    assert.deepEqual(await kr.crossings(2,0),null);
+    assert.equal(reads,1);
+    for (const delay of [3000,6000]) {
+      now += delay;
+      assert.deepEqual(await request(),[null,null,null]);
+    }
+    now += 11999;
+    await request();
+    assert.equal(reads,3);
+    now++;
+    const [a,b,c] = await request();
+    assert.deepEqual(a,points);
+    assert.deepEqual(b,decodeCrossingSlot(raw,1,0));
+    assert.equal(a,c);
+    assert.deepEqual(await kr.crossings(2,0),[]);
+    now += 120000;
+    assert.equal(await kr.crossings(0,0),a);
+    assert.equal(reads,4);
+  } finally {
+    globalThis.fetch = prevFetch;
+    globalThis.performance = clock;
+  }
+}
+
+{
+  const bin = fs.readFileSync(new URL('../public/data/seoul-crossings.bin',import.meta.url));
+  const raw = Uint8Array.from(bin).buffer, tiles = decodeSeoulCrossings(raw);
+  assert.equal([...tiles.values()].reduce((n,v)=>n+v.length,0),bin.readUInt32LE(6)*6);
+  for (const i of [0,4,6]) {
+    const b = raw.slice(0);
+    new Uint8Array(b)[i] ^= 1;
+    assert.throws(()=>decodeSeoulCrossings(b),/Invalid SXWK/);
+  }
+  assert.throws(()=>decodeSeoulCrossings(raw.slice(0,-1)),/Invalid SXWK/);
+  let hits = 0;
+  const request = crossingFiles(2,async key=>{ hits++; return [key]; });
+  for (const k of [1,2,1,3,1,2]) assert.deepEqual(await request(k),[k]);
+  assert.equal(hits,4,'evict the least recently visited pack');
+}
+
+// A stalled download should release all the neighbours waiting for it.
+// Drive the same timeout and retry clock without making CI sleep.
+{
+  const clock = globalThis.performance, set = globalThis.setTimeout, clear = globalThis.clearTimeout;
+  let calls = 0, expire, delay, cleared = 0, now = 0;
+  try {
+    globalThis.performance = { now: () => now };
+    globalThis.setTimeout = (fn, ms) => { expire = fn; delay = ms; return 1; };
+    globalThis.clearTimeout = () => { cleared++; };
+    const get = crossingFiles(1, (_, signal) => {
+      if (++calls > 1) return points;
+      return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    });
+    const p = get();
+    assert.equal(get(), p);
+    await Promise.resolve();
+    assert.equal(delay, 8000);
+    now += delay;
+    expire();
+    assert.equal(await p, null);
+    now += 2999;
+    assert.equal(await get(), null);
+    now++;
+    assert.equal(await get(), points);
+    assert.equal(calls, 2);
+    assert.equal(cleared, 2);
+  } finally {
+    globalThis.setTimeout = set;
+    globalThis.clearTimeout = clear;
+    globalThis.performance = clock;
+  }
+}
+
+// A chunk may be evicted or replaced while its file recovers. Only the
+// original, still visible chunk with newly restored paint needs a rebuild.
+{
+  const loaded = new Map();
+  const show = (...readers) => {
+    const cur = {key:'-1,0', tx:-1, tz:0, waitXw:{readers,next:3000}};
+    loaded.set(cur.key,cur);
+    return cur;
+  };
+  let count=0;
+  const active = show(async()=>[], async()=>++count === 1 ? null : points);
+  await retryCrossings(active,loaded,2999);
+  assert.equal(count,0);
+  await Promise.all([retryCrossings(active,loaded,3000),retryCrossings(active,loaded,3000)]);
+  assert.equal(count,1);
+  assert.ok(!active.staleT);
+  assert.equal(active.waitXw.readers.length,1);
+  await retryCrossings(active,loaded,6000);
+  assert.ok(active.staleT);
+  assert.equal(active.waitXw,null);
+  const empty = show(async()=>[]);
+  await retryCrossings(empty,loaded,3000);
+  assert.ok(!empty.staleT);
+  assert.equal(empty.waitXw,null);
+  const old = show(async()=>points), pending = retryCrossings(old,loaded,3000);
+  const current = show(async()=>[]);
+  await pending;
+  assert.ok(!current.staleT && !old.staleT);
+  const lost = show(async()=>points), late = retryCrossings(lost,loaded,3000);
+  loaded.delete(lost.key);
+  await late;
+  assert.ok(!lost.staleT);
+  let retries = 0;
+  const failed = show((x,z) => {
+    if (!retries++) throw Error('unavailable');
+    return x === -1 && z === 0 ? points : [];
+  });
+  await retryCrossings(failed,loaded,3000);
+  assert.equal(failed.waitXw.next,6000);
+  await retryCrossings(failed,loaded,6000);
+  assert.ok(failed.staleT);
+}
+console.log('[korea-crossings] catalogue order, failed and truncated packs, nearby reload and eviction ok');

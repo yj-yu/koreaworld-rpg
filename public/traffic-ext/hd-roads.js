@@ -7,17 +7,25 @@ const widths = [4,3,5,5,6,6];
 const cache = new Map();
 let index;
 
-async function get(name) {
-  const signal = typeof globalThis.AbortSignal?.timeout === 'function' ? AbortSignal.timeout(1800) : undefined;
-  const res = await fetch(new URL(name,dir), {signal});
-  if (!res.ok) throw Error('HD road data unavailable');
-  return res;
+async function get(name,retry=true) {
+  const signal = typeof globalThis.AbortSignal?.timeout === 'function' ? AbortSignal.timeout(retry?1800:900) : undefined;
+  try {
+    const res = await fetch(new URL(name,dir), {signal});
+    if(retry && res.status>=500)return get(name,false);
+    if (!res.ok) throw Error('HD road data unavailable');
+    return await (name.endsWith('.json')?res.json():res.arrayBuffer());
+  } catch(e) {
+    // A near mesh is built only once per visit. Recover one transient
+    // transport failure while the shared pack promise is still pending.
+    if(retry && (e.name==='TimeoutError' || e.name==='TypeError' || signal?.aborted))return get(name,false);
+    throw e;
+  }
 }
 
 function tile(id,rev) {
   let job=cache.get(id);
   if (job) cache.delete(id);
-  else job=get(id+'.bin?v='+rev).then(r=>r.arrayBuffer()).then(buf=>{
+  else job=get(id+'.bin?v='+rev).then(buf=>{
     const dv=new DataView(buf);
     if (dv.getUint32(0)!==0x48445231) throw Error('Invalid HDR1 tile');
     let size=28;
@@ -34,13 +42,36 @@ function tile(id,rev) {
   return job;
 }
 
-function collect(out,{dv,counts},ox,oz,x,z,r) {
+function collect(out,{dv,counts},ox,oz,x,z,r,border,guards) {
   let o=28;
   for (let k=0;k<names.length;k++) {
     const rows=out[names[k]], step=2*widths[k];
     for (let i=0;i<counts[k];i++,o+=step) {
       const a=ox+dv.getInt16(o,true)/10, b=oz+dv.getInt16(o+2,true)/10;
-      if (Math.abs(a-x)>r || Math.abs(b-z)>r) continue;
+      if (Math.abs(a-x)>r || Math.abs(b-z)>r) {
+        // The opposite member of a B2 pair can start outside the halo
+        // and end inside it. Supply it only as a paint alignment anchor,
+        // without duplicating overlays or changing hdNear's traffic rows.
+        if(border && k===0 && Math.abs(a-x)<=r+25 && Math.abs(b-z)<=r+25)
+          border.push([a,b,ox+dv.getInt16(o+4,true)/10,oz+dv.getInt16(o+6,true)/10]);
+        // A raised crossing can project past the normal 40 m halo. A
+        // conventional crossing, bump or bar just beyond it still blocks
+        // the new projection. These boxes never become traffic or paint.
+        if(guards && (k===0 || k===2 || k===3) && Math.abs(a-x)<=r+75 && Math.abs(b-z)<=r+75) {
+          if(k===0) {
+            const X=ox+dv.getInt16(o+4,true)/10,Z=oz+dv.getInt16(o+6,true)/10,L=Math.hypot(a-X,b-Z);
+            if(L>1)guards.push([(a+X)/2,(b+Z)/2,(b-Z)/L,(X-a)/L,L/2,.225]);
+          } else {
+            const angle=dv.getInt16(o+4,true)/10000;
+            guards.push([a,b,Math.cos(angle),Math.sin(angle),dv.getInt16(o+6,true)/10,dv.getInt16(o+8,true)/10]);
+          }
+        }
+        if(border && k===5 && dv.getInt16(o+8,true)===501) {
+          const u=ox+dv.getInt16(o+4,true)/10,v=oz+dv.getInt16(o+6,true)/10;
+          if(Math.abs(u-x)<=r && Math.abs(v-z)<=r)border.push([a,b,u,v,501,dv.getInt16(o+10,true)]);
+        }
+        continue;
+      }
       const c=dv.getInt16(o+4,true);
       if (k===1) rows.push([a,b,c]);
       else if (k===2 || k===3) rows.push([a,b,Math.cos(c/10000),Math.sin(c/10000),
@@ -54,10 +85,10 @@ function collect(out,{dv,counts},ox,oz,x,z,r) {
   }
 }
 
-export async function hdNear(x,z,r,onMissing) {
+export async function hdNear(x,z,r,onMissing,border,guards) {
   const out=Object.fromEntries(names.map(k=>[k,[]]));
   if (!Number.isFinite(x+z+r) || r<0 || r>2000) return out;
-  const ids=await (index ??= get('index.json').then(res=>res.json()).then(ids=>{
+  const ids=await (index ??= get('index.json').then(ids=>{
     if (!ids || typeof ids!=='object' || Array.isArray(ids)) throw Error('Invalid HD road index');
     return ids;
   }).catch(()=>{ index=null; return null; }));
@@ -70,7 +101,7 @@ export async function hdNear(x,z,r,onMissing) {
       if (ids[id]) jobs.push(tile(id,ids[id]).then(t=>[t,i,j]));
     }
   for (const [t,i,j] of await Promise.all(jobs)) {
-    if (t) collect(out,t,i*2000,j*2000,x,z,reach);
+    if (t) collect(out,t,i*2000,j*2000,x,z,reach,border,guards);
     else onMissing?.(i+'_'+j);
   }
   return out;
@@ -82,14 +113,14 @@ let paintIndex;
 const paintCache=new Map();
 export async function paintChunk({tx,tz}) {
   const id=(tx>>5)+'_'+(tz>>5);
-  const ids=await (paintIndex??=get('../paint/index.json').then(r=>r.json()).catch(()=>{
+  const ids=await (paintIndex??=get('../paint/index.json').catch(()=>{
     paintIndex=null;
     return {};
   }));
   if(!ids[id])return;
   let job=paintCache.get(id);
   if(job)paintCache.delete(id);
-  else job=get('../paint/'+id+'.bin?v='+ids[id]).then(r=>r.arrayBuffer()).then(buf=>{
+  else job=get('../paint/'+id+'.bin?v='+ids[id]).then(buf=>{
     const d=new DataView(buf);
     if(d.getUint32(0)!==0x52504c31 || 2054+d.getUint16(2052,true)*10!==buf.byteLength)
       throw Error('Invalid RPL1');
@@ -117,7 +148,7 @@ async function cityLines({tx,tz}) {
   const x=tx*500+250,z=tz*500+250;
   if(x < -20100 || x > 20100 || z < -16100 || z > 16100)return;
   const base='../seoul-lines/';
-  const {index}=await (streetIndex??=get(base+'index.json').then(r=>r.json()).catch(e=>{
+  const {index}=await (streetIndex??=get(base+'index.json').catch(e=>{
     streetIndex=null;
     throw e;
   }));
@@ -129,7 +160,7 @@ async function cityLines({tx,tz}) {
       if(!index[id])continue;
       let job=streets.get(id);
       if(job)streets.delete(id);
-      else job=get(base+id+'.bin?v='+index[id]).then(r=>r.arrayBuffer()).then(b=>{
+      else job=get(base+id+'.bin?v='+index[id]).then(b=>{
         const d=new DataView(b);
         if(d.getUint32(0)!==0x534c4e31 || 134+9*d.getUint16(132,true)!==b.byteLength)
           throw Error('Invalid SLN1');
@@ -157,12 +188,175 @@ async function cityLines({tx,tz}) {
   return lines.length?lines:undefined;
 }
 
+// HGP1 paths, HGP2 crossings, HGP3 central bus lanes, HGP4 platforms,
+// HGP5 directional clearances, HGP6 raised crossings and HGP7 oblique
+// outlines share a grid.
+// Even in a sparse 16 km pack, one 500 m cell owns a whole curve,
+// including where its ends extend into the neighbouring worker's mesh.
+let guideIndex;
+const guideCache=new Map();
+async function guidePack(id,rev) {
+  let job=guideCache.get(id);
+  if(job)guideCache.delete(id);
+  else job=get('../hd-guides/'+id+'.bin?v='+rev).then(bytes=>{
+    const d=new DataView(bytes),count=d.getUint16(4,true),magic=d.getUint32(0);
+    if(magic<0x48475031 || magic>0x48475037 || !count || count>1024)throw Error('Invalid guide pack');
+    const cells=new Map();
+    let prev=-1;
+    for(let i=0,o=6;i<count;i++,o+=6) {
+      const slot=d.getUint16(o,true),start=d.getUint32(o+2,true);
+      const end=i+1<count?d.getUint32(o+8,true):d.byteLength;
+      if(slot<=prev || slot>=1024 || !i && start!==6+6*count || end<start+10 || end>d.byteLength)
+        throw Error('Invalid guide cell');
+      for(let p=start;p<end;) {
+        const style=d.getUint8(p),n=d.getUint8(p+1);
+        p+=2+n*4;
+        if(n<2 || p>end || style>8 || style===3 && (magic<0x48475032 || n!==4) ||
+            style===4 && (magic<0x48475033 || n<3 || n>97) ||
+            style===6 && (magic<0x48475035 || n<4 || n>100) ||
+            style===7 && (magic<0x48475036 || n!==3 && n!==6) ||
+            style===8 && (magic<0x48475037 || n<3 || n>14) ||
+            style===5 && (magic<0x48475034 || n%2 || n<18 || n>222))
+          throw Error('Invalid guide');
+      }
+      cells.set(slot,[start,end]);
+      prev=slot;
+    }
+    return {d,cells,magic};
+  }).catch(()=>{if(guideCache.get(id)===job)guideCache.delete(id);});
+  guideCache.set(id,job);
+  if(guideCache.size>6)guideCache.delete(guideCache.keys().next().value);
+  return job;
+}
+async function surveyLines({tx,tz}) {
+  const {ids}=await (guideIndex??=get('../hd-guides/index.json').catch(e=>{
+    guideIndex=null;
+    throw e;
+  }));
+  const jobs=new Map(),paths=[],turns=[],bikes=[],raised=[],medians=[],platforms=[],outlines=[];
+  for(let i=tx-1;i<=tx+1;i++)for(let j=tz-1;j<=tz+1;j++) {
+    const id=((i+16)>>5)+'_'+((j+16)>>5);
+    if(!ids[id])continue;
+    if(!jobs.has(id))jobs.set(id,{pack:guidePack(id,ids[id]),cells:[]});
+    jobs.get(id).cells.push([i,j]);
+  }
+  for(const job of jobs.values()) {
+    const pack=await job.pack;
+    if(!pack)continue;
+    const {d,cells,magic}=pack;
+    for(const [i,j] of job.cells) {
+      const span=cells.get(((i+16)&31)+32*((j+16)&31));
+      if(!span)continue;
+      const x=i*500+250,z=j*500+250;
+      for(let p=span[0];p<span[1];) {
+        const style=d.getUint8(p++),n=d.getUint8(p++);
+        if(style===8) {
+          const a=x+d.getInt16(p,true)*.02,b=z+d.getInt16(p+2,true)*.02;
+          if(Math.abs(a-tx*500-250)>290 || Math.abs(b-tz*500-250)>290){p+=4*n;continue;}
+          const key=d.getUint32(p+4,true),planes=[];
+          p+=8;
+          for(let k=2;k<n;k++,p+=4) {
+            const angle=d.getInt16(p,true)/10000,limit=d.getInt16(p+2,true)/1000;
+            if(Math.abs(angle)<=3.1416 && limit>=.1)planes.push([Math.cos(angle),Math.sin(angle),limit]);
+          }
+          if(planes.length===n-2)outlines.push([key,planes]);
+          continue;
+        }
+        if(style===5) {
+          const profile=[];
+          let valid=true,near=false;
+          for(let k=0;k<n;k+=2,p+=8) {
+            const a=x+d.getInt16(p,true)*.02,b=z+d.getInt16(p+2,true)*.02;
+            const A=x+d.getInt16(p+4,true)*.02,B=z+d.getInt16(p+6,true)*.02;
+            const prev=profile.at(-1),w=Math.hypot(A-a,B-b);
+            if(w<.01 || w>7 || prev && (Math.hypot(prev[0]-a,prev[1]-b)>5 ||
+              Math.hypot(prev[2]-A,prev[3]-B)>5))valid=false;
+            if(Math.abs(a-tx*500-250)<340 && Math.abs(b-tz*500-250)<340)near=true;
+            profile.push([a,b,A,B]);
+          }
+          if(near && valid)platforms.push({profile,owned:i===tx && j===tz});
+          continue;
+        }
+        if(style===7) {
+          const group=[];
+          let near=false,valid=true;
+          for(let k=0;k<n;k+=3,p+=12) {
+            const a=x+d.getInt16(p,true)*.02,b=z+d.getInt16(p+2,true)*.02;
+            const u=d.getInt16(p+4,true)*.0001,v=d.getInt16(p+6,true)*.0001;
+            const w=d.getInt16(p+8,true)*.01,h=d.getInt16(p+10,true)*.01;
+            // Use the same 65 m overlap as the neighbouring stop lines.
+            if(Math.abs(a-tx*500-250)<=315 && Math.abs(b-tz*500-250)<=315)near=true;
+            if(Math.abs(u*u+v*v-1)>.001 || w<2 || w>32 || h<.75 || h>4.6 || w<1.12*h)valid=false;
+            if(k) {
+              const [X,Z,U,V,,H]=group[0],gap=Math.abs((a-X)*u+(b-Z)*v)-h-H;
+              if(u!==-U || v!==-V || gap<.02 || gap>.95 || Math.abs((a-X)*v-(b-Z)*u)>2.24)valid=false;
+            }
+            group.push([a,b,u,v,w,h]);
+          }
+          if(near && valid)raised.push(group);
+          continue;
+        }
+        if(style===3) {
+          const a=x+d.getInt16(p,true)*.02,b=z+d.getInt16(p+2,true)*.02;
+          const X=x+d.getInt16(p+4,true)*.02,Z=z+d.getInt16(p+6,true)*.02;
+          const u=d.getInt16(p+8,true)*.0001,v=d.getInt16(p+10,true)*.0001;
+          const w=d.getInt16(p+12,true)*.01,h=d.getInt16(p+14,true)*.01;
+          p+=16;
+          if(Math.abs(X-tx*500-250)<=291 && Math.abs(Z-tz*500-250)<=291 &&
+            Math.abs(u*u+v*v-1)<.001 && w>=2 && w<=32 && h>=.44 && h<=1.9)
+            bikes.push([a,b,u,v,w,h,X,Z]);
+          continue;
+        }
+        const row=[style],median=style===4 || style===6;
+        let points=n;
+        if(median) {
+          const first=d.getUint16(p,true),gap=first&255,refs=first>>8;
+          const packed=d.getUint16(p+2,true),width=packed&511;
+          if(gap!==0 && (gap<13 || gap>(magic>=0x48475035?195:105)) || packed>32767 || width<220 || width>472 ||
+              refs>(style===4?0:2) || style===6 && (n<4+refs || n>98+refs)){p+=4*n;continue;}
+          row[0]=gap*.01;
+          row.push(width*.01);
+          row.clearance=2.7+.05*(packed>>9);
+          p+=4;
+          points--;
+          if(style===6) {
+            const left=d.getUint16(p,true),right=d.getUint16(p+2,true);
+            if(left<270 || right<270 || left>1050 || right>1050){p+=4*points;continue;}
+            row.sides=[left*.01,right*.01];
+            row.refs=[];
+            p+=4;
+            points-=1+refs;
+            for(let k=0;k<refs;k++,p+=4)
+              row.refs.push([x+d.getInt16(p,true)*.02,z+d.getInt16(p+2,true)*.02]);
+          }
+        }
+        let near=false;
+        for(let k=0;k<points;k++,p+=4) {
+          const a=x+d.getInt16(p,true)*.02,b=z+d.getInt16(p+2,true)*.02;
+          row.push(a,b);
+          if(Math.abs(a-tx*500-250)<340 && Math.abs(b-tz*500-250)<340)near=true;
+        }
+        if(near)(median?medians:style===2?turns:paths).push(row);
+      }
+    }
+  }
+  if(paths.length || turns.length || raised.length || bikes.length || medians.length || platforms.length || outlines.length)
+    return {paths,turns,bikes,medians,platforms,raised,outlines};
+}
+
 // Begin I/O alongside chunk decoding. Use the same bounded request as traffic
 // so cold-cache chunks also receive their matching stop lines.
 export async function hdChunk(m) {
-  const [{stops,crossings,bumps,lanes,links},paint,city]=await Promise.all([
-    hdNear(500*m.tx+250,500*m.tz+250,250),paintChunk(m).catch(()=>null),cityLines(m).catch(()=>null)
+  const border=[],guards=[];
+  const [{stops,crossings,bumps,lanes,links},paint,city,survey]=await Promise.all([
+    hdNear(500*m.tx+250,500*m.tz+250,250,null,border,guards),paintChunk(m).catch(()=>null),
+    cityLines(m).catch(()=>null),surveyLines(m).catch(()=>null)
   ]);
-  return city || paint || stops.length || crossings.length || bumps.length || lanes.length ?
-    {stops,crossings,bumps,lanes,paint,city,movements:city?.some(r=>r[4]===14)?links:undefined} : null;
+  if(survey?.raised?.length && guards.length) {
+    const near=guards.filter(([x,z,,,w,h])=>survey.raised.some(g=>g.some(([a,b,,,W,H])=>
+      Math.abs(a-x)<=w+h+W+H+6 && Math.abs(b-z)<=w+h+W+H+6)));
+    if(near.length)survey.guards=near;
+  }
+  return survey || city || paint || stops.length || crossings.length || bumps.length || lanes.length ?
+    {stops,crossings,bumps,lanes,paint,city,border,survey,movements:city?.some(r=>r[4]===14)?links:undefined} : null;
 }

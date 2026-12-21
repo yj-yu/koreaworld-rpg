@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { paintedCrossings, crossingIndex, zebraLinks, crossingClear, onCrossing } from '../public/npc/crosswalk.js';
+import { paintedCrossings, crossingIndex, zebraLinks, crossingClear, onCrossing, pavedSpan } from '../public/npc/crosswalk.js';
+import { ChunkCollider } from '../src/streamer.js';
 import { signalPhaseState, signalFlash, SIGNAL_FLAG } from '../src/traffic/index.js';
 import { pedestrianFlow, pedestrianLink, pedestrianRoute, retracePark } from '../public/npc/walking.js';
 import { cellOf } from '../public/nav/nav.js';
@@ -306,6 +307,35 @@ for (const x of [42,-6,6]) {
 }
 const bars = exhaust(paintedCrossings(mesh)), nets = [{bars}];
 assert.equal(bars.length,2);
+// A wide step passes straight over a missing strip by the kerb.
+// Walkable detail alone includes stop bars and arrows. Check the
+// actual triangle intervals and the zebra UV boundary in either order.
+{
+  const coll=new ChunkCollider();
+  const leg=(x,z,X,Z)=>pavedSpan(coll.walkCells(x,z,X,Z),[x,z],[X,Z]);
+  function install(gap) {
+    const p={idx:[],pos:[],uv:[],norm:[],detail:[]};
+    for(const [lo,hi,kind] of [[-16,-12,1],[-12,12,2],[12+gap,16,1]]) {
+      const n=p.detail.length;
+      for(const t of [-1.8,10.4])for(const x of [lo,hi]) {
+        p.pos.push(x,0,t);
+        p.uv.push(x,t+1.8);
+        p.norm.push(0,1,0);
+        p.detail.push(kind);
+      }
+      p.idx.push(n,n+1,n+2,n+1,n+3,n+2);
+    }
+    coll.setRoad('0,0',p);
+  }
+  install(0);
+  assert.ok(leg(-15,-.8,15,1.6) && leg(15,1.6,-15,-.8));
+  assert.ok(!leg(-15,4,15,4) && !leg(-15,0,15,2.5));
+  assert.ok(leg(-15,4,-13,4));
+  install(.06);
+  assert.ok(!leg(-15,0,15,0) && !leg(15,0,-15,0));
+  coll.setRoad('0,0',null);
+  assert.ok(!leg(-15,0,15,0));
+}
 const key = (x,z) => Math.floor(x/19)*65536 + Math.floor(z/19);
 const marks = crossingIndex(nets,key);
 assert.ok(marks.paint(6,0) && !marks.paint(6,4) && !marks.paint(42,0));

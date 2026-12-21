@@ -33,7 +33,7 @@ export function busLaneRoads(roads, b, mapOW, mapW) {
 // An alignment can refine intermediate control points and effective widths.
 // Never reassign a string position to another street, to a reversed edge,
 // or to an inserted road on the strength of an unchanged array length.
-export function alignTables(before, after, lanes, speed, busBytes) {
+export function alignTables(before, after, lanes, speed, busBytes, maxMove = globalThis.__resignMaxMove || 0) {
   const count = after.mapRoads.length, prior = roadSig(before.mapRoads);
   assert.equal(before.mapRoads.length, count, 'road count changed, rebuild the tables');
   assert.equal(before.worldId, after.worldId, 'another map');
@@ -50,7 +50,7 @@ export function alignTables(before, after, lanes, speed, busBytes) {
     if (a.length === b.length && a.every((p,k) => p === b[k])) continue;
     assert.ok(b.length >= 6 && !(b.length%2) && b.every(Number.isFinite), 'invalid road ' + i);
     // --max-move=m (resign-road-data): ends may move up to m metres (scripts/realign-roads-to-hd.mjs shifts whole roads).
-    const mv = globalThis.__resignMaxMove || 0, near = (p, q) => Math.hypot(p[0]-q[0], p[1]-q[1]) <= mv;
+    const mv = maxMove, near = (p, q) => Math.hypot(p[0]-q[0], p[1]-q[1]) <= mv;
     if (mv) {
       assert.deepEqual(b.slice(0,2), a.slice(0,2), 'class or width changed for ' + i);
       assert.ok(near(b.slice(2,4), a.slice(2,4)) && near(b.slice(-2), a.slice(-2)), 'end moved more than ' + mv + ' m for ' + i);

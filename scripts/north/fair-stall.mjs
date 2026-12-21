@@ -13,6 +13,17 @@ const skin=0xe7ae8c,cream=0xf6cb76,bread=0xc4803e,chestnut=0x925126;
 const sides=[-1,1];
 const shift=([x,y,z],a,b,c)=>[x+a,y+b,z+c];
 
+// Two fixed arm lengths, bent outwards, for a wrist target at a stall.
+export function kioskElbow(a,b,side) {
+  const v=b.map((x,i)=>x-a[i]),d=hypot(...v),k=(.302**2-.256**2+d*d)/(2*d);
+  if(d>.558 || d<.046)throw Error('Counter out of reach '+d);
+  const axis=v.map(x=>x/d);
+  const out=[side*.49,-1,-.67],t=axis.reduce((v,u,i)=>v+u*out[i],0);
+  const q=out.map((u,i)=>u-t*axis[i]);
+  const bend=sqrt(.302**2-k*k)/hypot(...q);
+  return a.map((x,i)=>x+k*axis[i]+q[i]*bend);
+}
+
 export function fairModel(reach=0,shelve=0,light=false){
   const swatches=[];
   const {place,vertex,shape,bead,stem,panel,shoes,face,data}=
@@ -230,17 +241,6 @@ export function fairModel(reach=0,shelve=0,light=false){
   trolley();
   const fixed=pos.length/3;
 
-  // Solve the upper arm and forearm around a preferred elbow direction.
-  // The two wrist paths stop at the takeaway tray and the back shelf.
-  function elbow(a,b,side) {
-    const v=b.map((x,i)=>x-a[i]),d=hypot(...v),k=(.302**2-.256**2+d*d)/(2*d);
-    if(d>.558 || d<.046)throw Error('Counter out of reach '+d);
-    const axis=v.map(x=>x/d);
-    const out=[side*.49,-1,-.67],t=axis.reduce((v,u,i)=>v+u*out[i],0);
-    const q=out.map((u,i)=>u-t*axis[i]);
-    const bend=sqrt(.302**2-k*k)/hypot(...q);
-    return a.map((x,i)=>x+k*axis[i]+q[i]*bend);
-  }
   function assistant(service,action){
     // The clerk in a black waistcoat looks out over the counter. The
     // other reaches sideways to straighten the cartons on the middle shelf.
@@ -296,7 +296,7 @@ export function fairModel(reach=0,shelve=0,light=false){
       if(service)wrist=s===1?[.204-.038*action,1.199+.006*action,.353+.188*action]:
         [-.271,1.112,.425];
       else wrist=s===1?[.136,1.17+.174*action,.316+.172*action]:[-.217,.875,.224];
-      const mid=elbow(shoulder,wrist,s);
+      const mid=kioskElbow(shoulder,wrist,s);
       const roll=mid.map((x,i)=>x*.84+shoulder[i]*.16);
       const cuff=mid.map((x,i)=>x*.97+shoulder[i]*.03);
       stem(shoulder,roll,.089,.068,blouse,10);
@@ -331,10 +331,10 @@ export function fairModel(reach=0,shelve=0,light=false){
 }
 
 // A single indexed stream, followed by offsets only for the two figures.
-// The fixed cabinets, building and goods have no animation data on disk.
-export function bakeStall(){
-  const {pos,tri,swatches,fixed,split,nod,turn,shell}=fairModel();
-  const end=fairModel(1,1,true);
+// The fixed fixtures and goods have no animation data on disk.
+export function bakeStall(model=fairModel){
+  const {pos,tri,swatches,fixed,split,nod,turn,shell}=model();
+  const end=model(1,1,true);
   const colors=[...new Set(swatches)];
   const n=swatches.length;
   if(n*3!==pos.length || n>65535 || colors.length>255 || end.pos.length!==pos.length ||

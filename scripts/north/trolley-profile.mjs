@@ -1,4 +1,4 @@
-// Offline profile of the north-only frontage along mapped route 8.
+// Offline profile of the optional Pyongyang and Hamhung trolleybus routes.
 // Keep the baked wheel heights and wire spans with the optional vehicle.
 import assert from 'node:assert/strict';
 import { readFileSync,writeFileSync } from 'node:fs';
@@ -17,7 +17,9 @@ globalThis.fetch=async path=>{
 const w=createKoreaStreamer({manifest,assetUrl:s=>s,scene:null});
 await w.readyP;
 await w.enableNorth();
-const data=JSON.parse(readFileSync('trolley-lanes.json'));
+const hamhung=process.argv.includes('--hamhung');
+const output=hamhung?'hamhung-trolley.bin':'trolley.bin';
+const data=JSON.parse(readFileSync(hamhung?'hamhung-lanes.json':'trolley-lanes.json'));
 const line=service(data), {length,xy}=line;
 const {hypot,min,max,round,ceil}=Math;
 const samples=Array.from({length:ceil(length/7)},(_,i)=>xy(i*7));
@@ -30,6 +32,25 @@ function normal(d){
 
 // Test the front and rear tracks over a complete lap. The road mesh
 // already includes its bridge and junction profiles, unlike raw terrain.
+// Short polygon seams at the Hamhung bridge approaches. Use the
+// contact heights on both sides along the wheel track, within one
+// tyre diameter. At the Seomun join, the road and kerb coincide
+// below the interpolated running surface for at most 20 cm.
+function joint(a,b,u,v){
+  const foot=side=>{
+    for(let i=1;i<=13;i++){
+      const s=.05*i, x=a+v*s*side,z=b-u*s*side,y=collider.roadAt(x,z);
+      if(Number.isFinite(y) && !(collider.sidewalkAt(x,z)>=y))return [s,y];
+    }
+    throw Error('Hamhung road discontinuity '+[a,b]);
+  };
+  const [left,y]=foot(-1),[right,h]=foot(1);
+  const width=left+right,step=Math.abs(y-h),lip=collider.sidewalkAt(a,b);
+  const limit=Number.isFinite(lip) ? .201 : .651;
+  assert.ok(width<=limit && step<.12,'Road seam '+[a,b,width,step]);
+  return (y*right+h*left)/width;
+}
+
 const profile=[];
 let seams=0;
 for(let n=0;n<length*10-1;n+=2){
@@ -38,7 +59,10 @@ for(let n=0;n<length*10-1;n+=2){
   for(const side of [-.94,.94]) {
     const a=x+u*side,b=z+v*side;
     let top=collider.roadAt(a,b);
-    if(!Number.isFinite(top)){
+    if(hamhung&&(!Number.isFinite(top)||collider.sidewalkAt(a,b)>=top)){
+      top=joint(a,b,u,v);
+      seams++;
+    }else if(!Number.isFinite(top)){
       // Two triangle joins are narrower than one step of this sampler.
       // Interpolate across a seam only with actual road on BOTH sides.
       const left=collider.roadAt(a+v*.21,b-u*.21),right=collider.roadAt(a-v*.21,b+u*.21);
@@ -53,7 +77,7 @@ for(let n=0;n<length*10-1;n+=2){
   profile.push(row);
 }
 profile.push([round(length*10),...profile[0].slice(1)]);
-assert.ok(seams<=4);
+assert.ok(seams<=(hamhung?16:4));
 
 // Piecewise linear interpolation is sufficient between changes in slope.
 // Bound the error for BOTH rails of the tyre track, including corners.
@@ -129,19 +153,21 @@ function addSpan(d,a,b,h){
 
 // Four pairs on the Mansu Bridge kerbs. These stand on the rendered
 // deck, several metres above the Pothong. Never plant poles in the river.
-const bridge=JSON.parse(readFileSync(new URL('./heritage.json',import.meta.url))).find(s=>s.key==='mansuBridge');
-const {lon,lat,kx,kz}=manifest.origin;
-const mx=(bridge.lon-lon)*kx,mz=(lat-bridge.lat)*kz;
-const angle=bridge.angle*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
-for(const u of [-48,-16,16,48]){
-  const x=mx+c*u,z=mz+s*u;
-  const foot=v=>{
-    const a=x-s*v,b=z+c*v,y=collider.roadAt(a,b);
-    assert.ok(y>ground(a,b)+.6,'Bridge kerb height at '+[u,v]);
-    return [round(a*100),round(b*100),round(y*100)];
-  };
-  const d=line.nearest(x-s*7,z+c*7).arc;
-  assert.ok(addSpan(d,foot(-10.56),foot(10.56),collider.roadAt(x,z)));
+if(!hamhung){
+  const bridge=JSON.parse(readFileSync(new URL('./heritage.json',import.meta.url))).find(s=>s.key==='mansuBridge');
+  const {lon,lat,kx,kz}=manifest.origin;
+  const mx=(bridge.lon-lon)*kx,mz=(lat-bridge.lat)*kz;
+  const angle=bridge.angle*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+  for(const u of [-48,-16,16,48]){
+    const x=mx+c*u,z=mz+s*u;
+    const foot=v=>{
+      const a=x-s*v,b=z+c*v,y=collider.roadAt(a,b);
+      assert.ok(y>ground(a,b)+.6,'Bridge kerb height at '+[u,v]);
+      return [round(a*100),round(b*100),round(y*100)];
+    };
+    const d=line.nearest(x-s*7,z+c*7).arc;
+    assert.ok(addSpan(d,foot(-10.56),foot(10.56),collider.roadAt(x,z)));
+  }
 }
 const clear=(x,z)=>{
   if(trees.some(([u,v])=>(x-u)**2+(z-v)**2<2.7**2))return false;
@@ -169,7 +195,7 @@ for(let d=0;d<length;d+=4){
 }
 data.spans=spans.flat();
 const bytes=deflateRawSync(Buffer.from(JSON.stringify(data)),{level:9});
-if(process.argv.includes('--preview'))writeFileSync('trolley.bin',bytes);
-else writeFileSync(url('north/trolley.bin'),bytes);
+if(process.argv.includes('--preview'))writeFileSync(output,bytes);
+else writeFileSync(url('north/'+output),bytes);
 console.log('Route',data.line,'length',length,'seams',seams,'heights',data.grade.length/3,
   'contacts',wire.length,'cross spans',spans.length,'bytes',bytes.length);

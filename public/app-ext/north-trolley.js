@@ -219,7 +219,16 @@ export function trolleybus({T,scene,data,cars,decode}){
   const body=geo(directory.get('body').near),far=geo(directory.get('body').far);
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,
     map:paint(T,data.line,false),emissive:0xfff3dc,emissiveMap:paint(T,data.line,true),emissiveIntensity:.25});
-  const group=new T.Group(),count=5,buses=[];
+  const hamhung=data.city==='함흥시';
+  if(hamhung){
+    // A small painted body number, as on the photographed 128.
+    const c=material.map.image.getContext('2d');
+    c.fillStyle='#e1d7b9';c.fillRect(0,384,128,128);
+    c.fillStyle='#22446a';c.font='bold 90px sans-serif';
+    c.textAlign='center';c.textBaseline='middle';
+    c.fillText('128',64,449,110);
+  }
+  const group=new T.Group(),count=hamhung?8:5,buses=[];
   group.name='KP trolleybus';
   const wheels=new T.InstancedMesh(geo(directory.get('wheel').near),material,count*4);
   const doors=new T.InstancedMesh(geo(directory.get('door').near),material,count*6);

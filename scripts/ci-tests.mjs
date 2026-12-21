@@ -107,6 +107,12 @@ const shared = new Map(Object.entries({
   'scripts/lib/deck-forks.mjs': ['road-continuity','han-bank-clearance'],
   'scripts/fit-approach-lanes.mjs': ['sadang-overpass','hd-zebra-clearance','han-bank-clearance','noryang-rail-crossing','han-levee'],
   'scripts/grade-river-lanes.mjs': ['road-paint'],
+  'scripts/fit-jongmyo-street.mjs': ['road-paint','hd-traffic','hd-zebra-clearance','traffic-smooth','namdaemun-links'],
+  'scripts/fit-crossing-arms.mjs': ['road-paint','hd-zebra-clearance','traffic-smooth'],
+  'scripts/lib/guide-revisions.mjs': ['data-contracts','hd-roads','road-paint'],
+  'scripts/lib/crossing-outlines.mjs': ['data-contracts','hd-roads','hd-zebra-clearance'],
+  'data/roads/donhwamun-lines.json': ['road-paint','hd-traffic','hd-zebra-clearance'],
+  'data/roads/saetgang-lines.json': ['road-paint','hd-traffic','hd-zebra-clearance'],
   'scripts/lib/han-river.mjs': ['han-bridges', 'han-bank-clearance'],
   'scripts/lib/world-static.mjs': ['data-contracts', 'landmark-anchors'],
 }));

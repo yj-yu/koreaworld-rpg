@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import * as T from '../src/three-ns.js';
-import { decodeKiosk, exhibition, serve } from '../public/app-ext/north-fair.js';
+import { decodeKiosk, exhibition, serve, flowers } from '../public/app-ext/north-fair.js';
 import { bakeStall, fairModel } from '../scripts/north/fair-stall.mjs';
+import { flowerStand } from '../scripts/north/seomun-flowers.mjs';
 
 const file=readFileSync(new URL('../public/north/fair-stall.bin',import.meta.url));
 const data=inflateRawSync(file);
@@ -102,3 +103,87 @@ try{
   if(saved===undefined)delete globalThis.__game;else globalThis.__game=saved;
 }
 console.log('[PASS] Pyongyang exhibition stall, full geometry round trip, independent poses, dry hours, collision and release');
+
+// Rebuild the Hamhung flower table, exercise both poses and ensure it
+// cannot obstruct a player on entry or leave collision behind at night.
+{
+  const file=readFileSync(new URL('../public/north/seomun-flowers.bin',import.meta.url));
+  const blob=inflateRawSync(file),raw=flowerStand(),end=flowerStand(1,1,true);
+  assert.deepEqual(blob,inflateRawSync(bakeStall(flowerStand)));
+  assert.ok(file.length<21500 && raw.pos.length<24000 && raw.tri.length<32000);
+  const bytes=blob.buffer.slice(blob.byteOffset,blob.byteOffset+blob.byteLength);
+  const scene=new T.Scene(),placed=new Set();
+  const spot={x:20,z:-15},outside={x:20,z:-21},far={x:20,z:-64};
+  let foot=-Infinity;
+  const collider={
+    sidewalkAt(x,z){assert.equal(x,20);assert.equal(z,-15);return foot;},
+    addExtra(list){for(const p of list){assert(!placed.has(p));placed.add(p);}},
+    removeExtra(list){for(const p of list)assert(placed.delete(p));}
+  };
+  const before=globalThis.__game,media=globalThis.matchMedia;
+  const reduced={matches:false};
+  globalThis.matchMedia=()=>reduced;
+  globalThis.__game={clockH:()=>14,mobile:{},weather:{}};
+  try{
+    const stand=flowers({T,scene,collider,bytes,...spot});
+    stand.update(outside,12);
+    assert.equal(scene.children.length,0);
+    foot=13.74;
+    stand.update(spot,12);
+    assert.equal(placed.size,0);
+    stand.update(outside,12,0);
+    const mesh=scene.getObjectByName('KP Seomun florist'),g=mesh.geometry;
+    assert.ok(mesh.visible && mesh.position.y===foot && placed.size===3);
+    assert.equal(g.attributes.position.count,raw.pos.length/3);
+    assert.equal(g.index.count,raw.tri.length);
+    assert.ok(raw.tri.every((id,i)=>id*3<raw.pos.length && g.index.getX(i)===id));
+    const [a,b]=g.morphAttributes.position;
+    for(let i=0;i<raw.pos.length;i++){
+      const u=a.array[i],v=b.array[i];
+      assert.ok(Math.round(raw.pos[i]*1000)===g.attributes.position.array[i]);
+      assert.ok(u+v===Math.round((end.pos[i]-raw.pos[i]+raw.nod[i]+raw.turn[i])*1000));
+      if(u)assert(i>=3*raw.fixed && i<3*raw.split);
+      if(v)assert(i>=3*raw.split);
+    }
+    const idle=[...mesh.morphTargetInfluences];
+    stand.update(outside,12,3);
+    assert.notEqual(mesh.morphTargetInfluences[0],idle[0]);
+    stand.update(outside,12,5);
+    assert.notEqual(mesh.morphTargetInfluences[1],idle[1]);
+    reduced.matches=true;
+    stand.update(outside,12,1);
+    const posed=[...mesh.morphTargetInfluences];
+    stand.update(outside,12,6);
+    assert.deepEqual(mesh.morphTargetInfluences,posed);
+    stand.update(far,12);
+    assert.equal(g.drawRange.count,raw.shell);
+    globalThis.__game.mobile.lowSpecActive=true;
+    stand.update(far,12);
+    assert.equal(placed.size,0);
+    assert(!mesh.visible);
+    for(const mode of ['rain','snow','storm']){
+      globalThis.__game.weather.mode=mode;
+      stand.update(outside,14);
+      assert(!mesh.visible && !placed.size);
+    }
+    globalThis.__game.weather.mode='clear';
+    for(const hour of [7.9,18,22]){
+      stand.update(outside,hour);
+      assert(!mesh.visible && !placed.size);
+    }
+    stand.update(outside,13);
+    assert.ok(mesh.visible && placed.size===3);
+    assert.equal(g.drawRange.count,Infinity);
+    let disposed=0;
+    for(const obj of [g,mesh.material])obj.addEventListener('dispose',()=>disposed++);
+    stand.dispose();
+    assert(!scene.children.length && !placed.size);
+    assert.equal(disposed,2);
+    stand.dispose();
+    assert.equal(disposed,2);
+  }finally{
+    if(media===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=media;
+    if(before===undefined)delete globalThis.__game;else globalThis.__game=before;
+  }
+  console.log('[PASS] Seomun flower stall, poses, clear kerb, opening hours, arrival and disposal');
+}

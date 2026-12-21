@@ -17574,8 +17574,8 @@
     {
       "path": "models/heroes/kr-hwaseong-wall-29.glb",
       "watermarkId": "models/heroes/kr-hwaseong-wall-29.glb",
-      "sha256": "86b475e9d4ccb69e0d2b3848b774fdff6465a2f2ed527ceaa156b5b083ff8792",
-      "bytes": 60080,
+      "sha256": "b89a4437fc07780e155604ce1e6708a5f53e118f674b0b572a35152760634471",
+      "bytes": 77864,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
@@ -17584,7 +17584,7 @@
       "matchedBits": 357,
       "matchRate": 1,
       "zScore": 18.8944,
-      "tris": 3312,
+      "tris": 3164,
       "quantTransforms": [
         {
           "s": [

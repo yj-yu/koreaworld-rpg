@@ -59,6 +59,16 @@ def split(p, step):
 MORANBONG = {'w4915486', 'w178788150', 'w4915487', 'w832025163', 'w833420055', 'w178788152'}
 
 
+# These surface sections of Hamhung's trolley route are tagged trunk.
+# The 2015 station photo shows an open kerb, including at the stop.
+# Keep the trunk overview, widths and bridges. Class 0 in the detailed
+# road mesh would put motorway barriers across the three vehicle doors.
+HAMHUNG_TROLLEY = {
+    'w170477820', 'w170477812', 'w170477814', 'w1374738614', 'w901402095',
+    'w903975674', 'w86296589', 'w170645623', 'w901402098',
+}
+
+
 def road_spec(t, fid=None):
     kind = t['highway']
     link = kind.endswith('_link')
@@ -189,6 +199,8 @@ def main():
         totals['widthTagged'] += tagged
         if c <= 2 and not t['highway'].endswith('_link'):
             highways[c].append(line)
+        if fid in HAMHUNG_TROLLEY and not br and t['highway'] == 'trunk' and t.get('trolley_wire') == 'yes':
+            c = 1
         # Keep the two shared endpoints and every intermediate intersection node.
         pts = np.rint(geom.get_coordinates(line.segmentize(95)) * 10).astype(int).tolist()
         if fid in ('w426116870', 'w178788150'):

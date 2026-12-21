@@ -1,4 +1,4 @@
-import { paintKey } from '../../public/traffic-ext/paint-key.js';
+import { paintKey, stripeFlags } from '../../public/traffic-ext/paint-key.js';
 import { RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_CONT0, RFLAG_EXPLICIT, RFLAG_LAYER_MASK, REGIONAL_ROUTED, REGIONAL_VIADUCT } from '../../src/chunk-decode.js';
 
 // Use decoded Float32 positions, including the rounding in distant regions.
@@ -31,7 +31,8 @@ export function paintGraph(match, near) {
   };
   function add({tx,tz,roads},local=true) {
     const tile=tx+','+tz;
-    for(const {c,w,flags,pts} of roads) {
+    for(const {c,w,flags:bits,pts} of roads) {
+      const flags=stripeFlags(c,w,bits);
       if (c>4 || pts.length<4) continue;
       if(flags&RFLAG_BRIDGE) {
         if(w>=5)decks.push({tile,local,c,w,flags,pts,length:pathLength(pts),

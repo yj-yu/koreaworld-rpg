@@ -17,18 +17,22 @@ const { cities,places,sites }=atlas;
 const stops=JSON.parse(world('stops'));
 atlas.stopCells=[...new Set(stops.map(([x,z])=>Math.floor(x/50000)*65536+Math.floor(z/50000)))].sort((a,b)=>a-b);
 // The index is a coarse string of 125 m cells. Exact platform, grade,
-// vehicle and wire data stay out of a landing elsewhere in the capital.
-const {path}=JSON.parse(world('trolley'));
-const cells=new Map();
-for(let i=2;i<path.length;i+=2){
-  const dx=path[i]-path[i-2],dz=path[i+1]-path[i-1];
-  const n=Math.ceil(Math.hypot(dx,dz)/740);
-  for(let k=0;k<n;k++){
-    const x=Math.floor((path[i-2]+dx*k/n)/1250),z=Math.floor((path[i-1]+dz*k/n)/1250);
-    cells.set(x*65536+z,[x,z]);
+// vehicle and wire data stay out of landings outside either route.
+function routeCells(file){
+  const {path}=JSON.parse(world(file));
+  const cells=new Map();
+  for(let i=2;i<path.length;i+=2){
+    const dx=path[i]-path[i-2],dz=path[i+1]-path[i-1];
+    const n=Math.ceil(Math.hypot(dx,dz)/740);
+    for(let k=0;k<n;k++){
+      const x=Math.floor((path[i-2]+dx*k/n)/1250),z=Math.floor((path[i-1]+dz*k/n)/1250);
+      cells.set(x*65536+z,[x,z]);
+    }
   }
+  return [...cells.values()];
 }
-atlas.trolleyCells=[...cells.values()];
+atlas.trolleyCells=routeCells('trolley');
+atlas.hamhungTrolleyCells=routeCells('hamhung-trolley');
 // Only prepare the small cycling layer near a mapped public cycleway.
 // Points are decimetres, written at most 45 m apart.
 const lanes=new Set();

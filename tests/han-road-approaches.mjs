@@ -9,7 +9,7 @@ import { buildRoadGraph } from '../src/traffic/index.js';
 
 import { decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { ChunkCollider, chunkTerrainOffsets, initTerrainOverview, pickY } from '../src/streamer.js';
+import { triHitY, ChunkCollider, chunkTerrainOffsets, initTerrainOverview, pickY } from '../src/streamer.js';
 import { heightAt } from '../scripts/bake-props.mjs';
 
 const json = file => JSON.parse(fs.readFileSync(new URL('../public/' + file, import.meta.url)));
@@ -275,6 +275,34 @@ console.log('PASS 광진교 북단, 하부도로',lower,'최소 높이',minHeigh
     self.onmessage({data:{type:'build', id:tx, key, lod:'near', buffer:read('chunks/c_'+tx+'_11.bin'),
       demBuf:read('chunks/height_'+Math.floor(tx/2)+'_5.bin')}});
     assert.equal(res.type,'built');
+    if (tx===-4) {
+      // Both decks must project the same lane boundaries through the overlap.
+      // Midpoints of the B2 lines at three sections across the south junction.
+      const {pos,idx,uv,col,detail}=res.road, transverse=pos.slice();
+      for(let i=0;i<detail.length;i++)transverse[3*i+1]=uv[2*i]*5;
+      for(const [s,mid] of [[-35,-.04],[0,.22],[35,.47]])for(const offset of [-7.18,-3.6,0,3.6,7.18]) {
+        const x=-1929+.847*s-.532*(mid+offset), z=5868+.532*s+.847*(mid+offset);
+        let hits=0;
+        for(let i=0;i<idx.length;i+=3) {
+          const j=idx[i],k=idx[i+1],l=idx[i+2];
+          if(detail[j]<10 || !(triHitY(pos,3*j,3*k,3*l,x,z)>22))continue;
+          const u=triHitY(transverse,3*j,3*k,3*l,x,z);
+          assert.ok(Math.abs(u-offset)<.05,'Nodeul-ro transverse paint '+[s,offset,u]);
+          for(const p of [j,k,l]) {
+            assert.equal(detail[p],74*16+8+2/32,'two lanes per side');
+            const style=Math.floor(-4*col[3*p]);
+            assert.equal(style&5,5,'solid white dividers');
+            assert.ok((Math.round(col[3*p+2])&32)!==0,'B2 double centre');
+            const gap=((style>>9)-1)*.05,width=Math.floor(detail[p]/16)*.1;
+            assert.ok(Math.abs(gap-.93)<.05,'surveyed yellow pair');
+            assert.ok(Math.abs((width-.5+gap)*.5-3.9)<.05,'white divider');
+            assert.ok(Math.abs(width-.52-6.9)<.05,'edge line');
+          }
+          hits++;
+        }
+        assert.ok(hits>=(offset===0?2:1),'Nodeul-ro deck coverage '+[s,offset]);
+      }
+    }
     roads.push(...res.roadSegs.filter(r=>r.c===1 && r.w===11 && r.ys));
     coll.setRoad(key,res.road);
     coll.setChunk(key,res.coll);

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { Ray, Vector3 } from 'three';
 import { decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { setHanBridgePacked, nodeulOffset, getWorkerBridges } from '../src/han-geo.js';
+import { setHanBridgePacked, nodeulOffset, getWorkerBridges, bridgeCeilAt } from '../src/han-geo.js';
 import { ChunkCollider, createDeckSampler, initTerrainOverview, pickY, pointInPoly } from '../src/streamer.js';
 import { heightAt } from '../scripts/bake-props.mjs';
 const read = name => fs.readFileSync(new URL('../public/' + name, import.meta.url));
@@ -210,6 +210,18 @@ for (const l of [-18,-14,-10,-6,6,10,14,18]) {
     y = next + (next>h+.35 ? .02 : .09);
     count++;
   }
+}
+// The Hangang approach overlaps a ground ribbon on the west shoulder.
+// Retain both surfaces and the actual overhead slab at the same point.
+{
+  const {x,z}=at(-7,-32), ground=heightAt(x,z);
+  const low=coll.roadAt(x,z,ground+.4,ground), floor=coll.roadAt(x,z,ground+2.8,ground);
+  const ceiling=coll.roadCeilAt(x,z,low,low+9), upper=coll.roadAt(x,z,28,25);
+  assert.ok(Number.isFinite(low) && floor>=low && floor<ground+1,'missing approach surface');
+  assert.ok(Number.isFinite(upper) && ceiling>=floor+5 && ceiling<upper,'missing Nodeul-ro slab');
+  const bottom=coll.roadCeilAt(x,z,floor-3,floor);
+  assert.ok(bottom>floor-3 && bottom<floor-2,'approach underside lost');
+  assert.equal(bridgeCeilAt(x,z,floor-1,floor+3),bottom,'embedded pole support');
 }
 // Nodeul-ro passes above the main junction on the south bank.
 let under = 0;
