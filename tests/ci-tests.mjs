@@ -131,6 +131,9 @@ assert.ok(names(['src/instance-prefix.js']).includes('traffic-signals.mjs'));
 for (const file of ['public/chunks/manifest.json', 'public/chunks/c_-19_8.bin', 'scripts/fit-tower-driveways.mjs']) {
   assert.ok(names([file]).includes('tower-driveways.mjs'), file);
 }
+for (const file of ['scripts/fit-tower-driveways.mjs', 'scripts/build-side-roads.mjs', 'public/data/side-roads.json']) {
+  assert.ok(names([file]).includes('traffic-smooth.mjs'), file);
+}
 assert.ok(names(['public/data/parking/p_-1_-1.bin']).includes('parking-crossings.mjs'));
 const derived = ['han-reflections', 'project-atlas', 'promote-local-assets', 'regional-night-lights', 'regress-playgrounds', 'twin'];
 for (const [file, expected] of [
