@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { readTrees } from '../public/props-ext/tree-grow.js';
 
-const KEEP = { gink: 'ginkgo.a', zelk: 'elm.a' };
+const KEEP = { gink: 'ginkgo.a', zelk: 'elm.a', plan: 'plane.a', chry: 'cherry.a' };
 
 let raw = fs.readFileSync(process.argv[2]);
 if (raw[0] === 0x1f && raw[1] === 0x8b) raw = gunzipSync(raw);

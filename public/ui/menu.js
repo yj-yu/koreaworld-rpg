@@ -130,8 +130,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     travel.querySelector('[data-k=KeyZ]').hidden = indoor || st.mode !== 'walk';
     const viewButton=travel.querySelector('[data-k=KeyC]');
     viewButton.hidden = indoor || st.mode === 'fly';
-    viewButton.querySelector('kbd').textContent=st.airView?'V':'C';
-    travel.querySelector('[data-k=KeyV] kbd').textContent=st.airView?'Shift+V':'V';
+    travel.querySelector('[data-k=KeyV] kbd').textContent=st.airRide?'Shift+V':'V';
     for (const b of root.querySelectorAll('.ui-tabs button')) { const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
     for (const b of root.querySelectorAll('.ui-body')) b.hidden = b.dataset.p !== t;
     const p = here();
@@ -367,8 +366,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (d.sky != null) { env.pinTod(d.sky); return showSky(); }
     if (d.k) {
       close();
-      if(st.airView && d.k==='KeyC')return st.airView.next();
-      return press(d.k, !!d.sh || !!st.airView && d.k==='KeyV');
+      return press(d.k, !!d.sh || !!st.airRide && d.k==='KeyV');
     }
     if (d.c) { close(); return $(d.c)?.click(); }
     if (d.a) return ACT[d.a]();
@@ -519,7 +517,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     st: [['U', '지하철 노선도', 'KeyU'], ['F', '상호작용', 'KeyF'], ['G', '슈트 변신 후 비행', 'KeyG']],
     talk: [['F', '말 걸기', 'KeyF'], ['/', '장소 검색', 'Slash'], showMap],
     drive: [['Z', '자동 주행', 'KeyZ'], ['Shift', '부스트'], ['F', '내리기', 'KeyF']],
-    air: [showMap, ['Shift', '가속'], ['F', '내리기', 'KeyF']],
+    air: [showMap, ['Space', '상승'], ['Shift', '하강'], ['F', '내리기', 'KeyF']],
     ride: [showMap, ['B', '내리기', 'KeyB']],
     fly: [['Z', '자동 비행', 'KeyZ'], ['Shift', '최고 1000km/h'], ['G', '착지', 'KeyG']],
   };

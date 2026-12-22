@@ -49,7 +49,9 @@ export const snowLineTrees = s => { s.vertexShader = s.vertexShader.replace('var
 // 2초마다: 나무 휨, 물결
 export function windSync(W) { treeWind(W, SWAY_U.uWind.value); SWAY_U.uWave.value = waveK(W); iceSync(W); }
 export const iceSync = W => { const v = W?.lakeIce; SWAY_U.uIce.value = Number.isFinite(v) ? v : 0; return SWAY_U.uIce.value; };
-// 벚꽃 (season.js cherryBloom): 활엽 수관 가운데 자리 해시가 uChShare 아래인 나무만 연분홍으로. 가지 끝 꽃이라 윗면, 옆면 모두 (단순화)
-export const BLOOM_V = '#ifdef USE_INSTANCING\nvCh=fract(sin(dot(instanceMatrix[3].xz,vec2(12.9898,78.233)))*43758.5453);\n#else\nvCh=1.;\n#endif\n';
+// 벚꽃 (season.js cherryBloom): 활엽 수관 가운데 vCh가 uChShare 아래인 나무만 연분홍으로. vCh는 x 자리의 1/8 m 아래 자투리라 숲에서는 고르게 퍼지고,
+// 수종을 아는 가로수는 markCherry가 자리를 최대 6.25 cm 옮겨 벚나무인지 적어 둔다. 가지 끝 꽃이라 윗면, 옆면 모두 (단순화)
+export const markCherry = (x, cherry) => (Math.round(x * 8 + .03 - (cherry ? .08 : .6)) + (cherry ? .08 : .6) - .03) / 8;
+export const BLOOM_V = '#ifdef USE_INSTANCING\nvCh=fract(instanceMatrix[3].x*8.+.03);\n#else\nvCh=1.;\n#endif\n';
 // 가을에는 같은 벚나무가 붉은 주황으로 물든다(은행, 느티 금빛과 섞여 한 가지 색이 아니게, uAut = treeSeason 단풍 짙기)
 export const BLOOM_F = 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.84,.89)*1.1,uBloom*.88*step(vCh,uChShare));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.26,.12),uAut*.8*step(vCh,uChShare));';

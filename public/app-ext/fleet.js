@@ -403,7 +403,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     // 세워 둔 차가 멀리(1.2 km 밖) 있으면 그리지 않는다. 시청에서 9 km 밖 주차 차가 모바일 draw call 7개를 쓰고 있었다
     if (st.mode !== 'drive') { st.car.kickX = st.car.kickZ = st.car.spin = 0; root.position.copy(st.car.pos); root.visible = (st.car.pos.x - st.pos.x) ** 2 + (st.car.pos.z - st.pos.z) ** 2 < 1.44e6; return; }
     root.visible = true;
-    if (isAir(currentId) && activeModel) updateAircraft(root, currentId, st.car, keys, dt, (x, z) => sAt(x, z, st.car.pos.y, 1.8), clampWorld, velVec, coll);
+    if (isAir(currentId) && activeModel) updateAircraft(root, currentId, st.car, keys, dt, (x, z) => sAt(x, z, st.car.pos.y, 1.8), clampWorld, velVec, coll, FleetSpecs[currentId]);
     else updateGroundVehicle(dt, keys, velVec);
     if(st.airPilot) {
       const c=st.car, h=c.pos.y-sAt(c.pos.x,c.pos.z,c.pos.y);

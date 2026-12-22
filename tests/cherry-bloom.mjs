@@ -17,7 +17,7 @@ for (const lat of [33.5, 35.2, 37.5665, 38.2]) for (let d = 0; d < 60; d++) { co
 // 4. 셰이더: 자리 해시가 몫 아래인 활엽 나무만, 소나무(tree0)는 없음
 assert.ok(CHERRY_SHARE > .1 && CHERRY_SHARE < .3 && BLOOM_DOY === 98);
 assert.ok('uBloom' in SWAY_U && 'uChShare' in SWAY_U);
-assert.match(BLOOM_V, /instanceMatrix\[3\]\.xz/); assert.match(BLOOM_F, /uBloom\*\.88\*step\(vCh,uChShare\)/);
+assert.match(BLOOM_V, /instanceMatrix\[3\]\.x\*8/); assert.match(BLOOM_F, /uBloom\*\.88\*step\(vCh,uChShare\)/);
 const st = fs.readFileSync(new URL('../src/streamer.js', import.meta.url), 'utf8');
 assert.match(st, /hookM\(m, UI\.hk2\[0\] \+ \(i \? '-sway-bl' : '-sway'\), s => \{[^}]*swayV\(s, i === 1\)/);
 assert.match(st, /SWAY_U\.uBloom\.value = cherryBloom\(Date\.now\(\), la, gy, SEOUL_ORIGIN\.lon \+ \(pos\?\.x \|\| 0\) \/ SEOUL_ORIGIN\.kx\); SWAY_U\.uAut\.value = ts\.k === 'autumn' \? ts\.a : 0;/);

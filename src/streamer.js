@@ -45,7 +45,7 @@ import { broadleafSpecies } from './tree-species.js';
 import { midTreeGeometry } from './tree-distance.js';
 import { treeInstances, treePacker } from './tree-shadows.js';
 import { treeSeason, seasonTint, cherryBloom, CHERRY_SHARE } from './season.js';
-import { windSync, iceSync, SWAY_GLSL, SWAY_U, SWAY_HEAD, waveLake, SNOW_V, SNOW_F, SNOW_U, BLOOM_V, BLOOM_F, snowLineTrees } from './tree-wind.js';
+import { windSync, iceSync, SWAY_GLSL, SWAY_U, SWAY_HEAD, waveLake, SNOW_V, SNOW_F, SNOW_U, BLOOM_V, BLOOM_F, markCherry, snowLineTrees } from './tree-wind.js';
 const { min: Mn, floor: Mf, round: Mr, max: Mx, ceil: Mc, PI: MPI, sin: Ms, cos: Mco, abs: Ma, sqrt: Msq, atan2: Mat } = Math;
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
 export const assetUrl = p => (!p || /^https?:\/\//i.test(p) ? p : ASSET_BASE ? ASSET_BASE + '/' + String(p).replace(/^\/+/, '') : String(p).replace(/^\/+/, ''));
@@ -1724,7 +1724,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   });
 
   const tGeos = Object.fromEntries(UI.tGeo.map(([k, sp, a, b, c, d, e, ty, r, gv, bv]) => [k, colGeo((sp ? new THREE.SphereGeometry(a, b, c) : new THREE.CylinderGeometry(a, b, c, d, e)).translate(0, ty, 0), r, gv, bv, 0, 1)]));
-  tGeos.ginkC = tGeos.zelkC; tGeos.ginkT = tGeos.zelkT;
+  for (const k of ['gink', 'plan', 'chry']) { tGeos[k + 'C'] = tGeos.zelkC; tGeos[k + 'T'] = tGeos.zelkT; }
   tGeos.farC = midTreeGeometry();
   mats.far = hookM(new THREE.MeshLambertMaterial({ vertexColors: true, map: pTex, alphaTest: .17 }), 'far-tree-sway', swayV);
   tGeos.farZ = midTreeGeometry('zelkova');
@@ -1759,7 +1759,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         }
         g.Canopy.computeBoundingSphere();
       }
-      sw(k + 'C', g.Canopy); sw(k + 'T', g.Trunk);
+      for (const s of k === 'zelk' ? [k, 'plan', 'chry'] : [k]) { sw(s + 'C', g.Canopy); sw(s + 'T', g.Trunk); }
     });
     tGlbDone = true; for (const { im, sl } of tSwap) if (im && tGeos[sl]) im.geometry = tGeos[sl]; tSwap.length = 0;
     const live = new Set(Object.values(tGeos)); for (const g of old) if (!live.has(g)) g.dispose();
@@ -1950,20 +1950,20 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (rail) list=list.filter(t=>!rail.tree(t.x,t.z,t.y,t.h));
     bvList = krMod?.north?.filterProps?.(list) || list;
     if (bvList.length || grates) (grates ||= boulevardGrates(root, collider, heightAt))(bvList, px, pz);
-    const gArr = [], zArr = [], pArr = [];
+    const A = [[], [], [], [], []];
     for (const t of bvList) {
-      const a = [gArr, zArr, pArr][t.k], w = t.h * [.92, .84, 1][t.k], c = Mco(t.rot) * w, sn = Ms(t.rot) * w;
-      a.push(c, 0, -sn, 0, 0, t.h, 0, 0, sn, 0, c, 0, t.x, t.y, t.z, 1);
+      const a = A[t.k], w = t.h * [.92, .84, 1, 1, .85][t.k], c = Mco(t.rot) * w, sn = Ms(t.rot) * w;
+      a.push(c, 0, -sn, 0, 0, t.h, 0, 0, sn, 0, c, 0, t.k === 1 && (t.e || !bvReal.species) ? t.x : markCherry(t.x, t.k === 4), t.y, t.z, 1);
     }
     const b = [px, heightAt(px, pz), pz, R + 30];
     if (!bvH) {
-      bvH = [['ginkC', mats.tree1, 0], ['ginkT', mats.trunk, 0], ['zelkC', mats.tree1, 1], ['zelkT', mats.trunk, 1], ['pineC', mats.tree0, 2], ['pineT', mats.trunk, 2]].map(([sl, m, k]) => {
-        const p = getTPool(sl, m), h = { p, a: new Float32Array(0), b, on: true, k };
-        attachTrees(h); return h;
-      });
+      bvH = [['ginkC', mats.tree1, 0], ['ginkT', mats.trunk, 0], ['zelkC', mats.tree1, 1], ['zelkT', mats.trunk, 1], ['pineC', mats.tree0, 2], ['pineT', mats.trunk, 2], ['planC', mats.tree1, 3], ['planT', mats.trunk, 3], ['chryC', mats.tree1, 4], ['chryT', mats.trunk, 4]].map(([sl, m, k]) => ({ sl, m, b, on: true, k }));
     }
-    const A = [gArr, zArr, pArr].map(a => new Float32Array(a));
-    for (const h of bvH) { h.a = A[h.k]; h.b = b; h.p.d = 1; }
+    for (const h of bvH) {
+      h.a = new Float32Array(A[h.k]); h.b = b;
+      if (!h.p && h.a.length) { h.p = getTPool(h.sl, h.m); attachTrees(h); }
+      if (h.p) h.p.d = 1;
+    }
   };
   const treeFill = treePacker(tPools);
 

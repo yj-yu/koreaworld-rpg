@@ -245,6 +245,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     lab(btnAuto, dr ? '🎯 자동 운전' : '🎯 자동 비행');
     lab(btnCar, dr ? '🚶 내리기' : '🚗 차'); btnCar.classList.toggle('accent-car', dr);
     btnVehCycle.hidden = !dr; btnSubway.hidden = !cut;
+    btnBoost.hidden = dr && air; // 항공기에는 부스트가 없다
     lab(btnBoost, dr ? '🔥 부스트' : fl ? '🔥 가속' : '⚡ 달리기');
     lab(btnJump, dr ? (air ? '⬆️ 상승' : wheel ? '🅿️ 핸드브레이크' : '🛑 브레이크') : fl ? '⬆️ 상승' : '⬆️ 점프');
     btnDescend.hidden = dr ? !air : !fl;

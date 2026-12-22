@@ -137,6 +137,7 @@ function growWood(body, head, L) {
 }
 
 function growSprays(body, head, L) {
+  const grown = 1 + (L.grown - 1) * Math.min(1, head.high / 13); // a wider card shows more on a small tree
   const position = [], normal = [], uv = [], shade = [], index = [], leaf = [], bare = [], order = [];
   for (let s = 0; s < head.sprays; s++) {
     if (s % L.nth) continue;
@@ -144,7 +145,7 @@ function growSprays(body, head, L) {
     const x = body.getInt16(at, true) / UNIT, y = body.getInt16(at + 2, true) / UNIT, z = body.getInt16(at + 4, true) / UNIT;
     const ax = dir(6), ay = dir(7), az = dir(8), fx = dir(9), fy = dir(10), fz = dir(11); // along the stem, out of the card
     const wx = ay * fz - az * fy, wy = az * fx - ax * fz, wz = ax * fy - ay * fx;           // across the card
-    const size = byte(15) / 150 * L.grown, sky = byte(20) / 255, turn = Math.floor(chance(s, 11) * 255);
+    const size = byte(15) / 150 * grown, sky = byte(20) / 255, turn = Math.floor(chance(s, 11) * 255);
     const flip = chance(s, 9) < .5, columns = L.folded ? 2 : 1, base = position.length / 3;
     const fold = L.folded ? (chance(s, 13) - .5) * .7 : 0, bend = L.folded ? (chance(s, 17) - .5) * .3 : 0;
     for (let row = 0; row < 2; row++) for (let i = 0; i <= columns; i++) {

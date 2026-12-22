@@ -84,6 +84,9 @@ for (const f of walk('public/app-ext')) {
     // The baked aircraft shapes are read by a public sibling.
     assert.deepEqual(imps, ['./craft-pack.js', './flight-panel.js']);
     assert.equal(typeof (await import('../public/app-ext/craft-pack.js')).loadCraft, 'function');
+  } else if (f === 'public/app-ext/vehicle-fx.js') {
+    // Effects and sounds read the positions of moving things from one public sibling.
+    assert.deepEqual(imps, ['./scene-movers.js']);
   } else if (f === 'public/app-ext/north-fronts.js') {
     // The worker can decorate a mapped northern shop with the regional
     // building renderer and its lookup table. Both are public siblings.

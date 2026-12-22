@@ -1,19 +1,24 @@
-// Detailed street trees near the viewer: ginkgo and zelkova with real branches, photographed twigs and leaves, and their own bark.
+// Detailed street trees near the viewer: ginkgo, zelkova, plane and cherry with real branches, photographed twigs and leaves, and their own bark.
 //   One skeleton per species is grown at three levels (tree-grow.js). The pooled crowns and trunks of the streamer take the coarse
 //   level; within 60 m the streamer's shader folds them away (treeNear) and this module draws the same trees with real branches,
 //   closer than 24 m with every twig. The outline is the same at each level, so nothing changes shape on approach.
 //   The pooled trees keep the shadows, the knock-down poses (treeFalls) and the collisions: rows are read from their buffers.
 //   Leaves follow src/season.js: summer green, autumn colour, bare twigs from December. A few zelkova leaves stay on in winter.
-//   Cost: 2 draw calls per species in view. Phones on the low tier use the middle level only, within 36 m.
+//   Cost: at most 2 draw calls per species in view. Phones on the low tier use the middle level only, within 36 m.
 //   Species, heights and the exact branching are estimates; the city's street tree grid only gives the genus.
 import { growTree, readTrees, LEVELS } from './tree-grow.js';
 
-const SPECIES = ['gink', 'zelk'], CLOSE = 24, FAR = 60, FAR_LOW = 36, CAP = [32, 128];
+const SPECIES = ['gink', 'zelk', 'plan', 'chry'], BARK = { gink: 'gink', zelk: 'zelk', plan: 'plan', chry: 'zelk' }, CLOSE = 24, FAR = 60, FAR_LOW = 36, CAP = [32, 128];
 const STEP = 3; // metres the viewer moves before the trees are sorted again
 const base = new URL('../', import.meta.url).href;
 
 // leaf colour over the photographed autumn leaves: [r, g, b] of a mid tone, linear, and how much of it (0 keeps the photo)
 export function leafTone(season, species) {
+  if (species === 'plan') {
+    const green = season.k === 'spring' ? [.13, .23, .05] : [.075, .14, .03], a = season.k === 'autumn' ? season.a : 0;
+    // plane turns a dull yellow brown, far from the clear yellow of the maple leaves in the photographs
+    if (season.k !== 'bare') return [green.map((v, i) => v + ([.27, .16, .045][i] - v) * a), 1 - .3 * a];
+  }
   if (season.k === 'summer') return [species === 'gink' ? [.085, .16, .022] : [.066, .145, .02], 1];
   if (season.k === 'spring') return [species === 'gink' ? [.16, .27, .04] : [.14, .24, .05], 1];
   if (season.k === 'autumn') return [species === 'gink' ? [.085, .16, .022] : [.066, .145, .02], 1 - season.a];
@@ -21,8 +26,8 @@ export function leafTone(season, species) {
 }
 // Which atlas cell a spray shows. order is 0 to 255, fixed per spray.
 export function sprayCell(season, species, leaf, bare, order) {
-  const has = season.k === 'bare' ? species === 'zelk' && order > 249 : season.k !== 'autumn' || order > season.a * 70;
-  return has ? { 13: 3, 14: 4, 19: 5, 20: 6, 21: 7 }[leaf] ?? 6 : { 0: 0, 1: 1, 4: 2 }[bare] ?? 1;
+  const has = season.k === 'bare' ? species === 'zelk' && order > 249 || species === 'plan' && order > 238 : season.k !== 'autumn' || order > season.a * 70;
+  return has ? { 13: 3, 14: 4, 19: 5, 20: 6, 21: 7, 5: 8, 6: 9, 7: 10 }[leaf] ?? 6 : { 0: 0, 1: 1, 4: 2 }[bare] ?? 1;
 }
 
 const toLinear = Float32Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4);
@@ -38,7 +43,7 @@ export function paintLeaves(data, width, season) {
     if (!leaf) continue;
     const c = (n % width / cell | 0) + 4 * ((n / width | 0) / cell | 0);
     if (c < 3) continue;
-    const [tone, mix] = leafTone(season, c < 5 ? 'gink' : 'zelk'), k = leaf * mix;
+    const [tone, mix] = leafTone(season, c < 5 ? 'gink' : c < 8 ? 'zelk' : 'plan'), k = leaf * mix;
     if (!k) continue;
     // autumn yellow is far brighter than a green blade: keep only the drawing of light and shade
     const light = .55 + .9 * Math.min(1, (r * .4 + g * .55 + b * .05) / .5);
@@ -65,7 +70,7 @@ export function createStreetTrees({ THREE }, scene) {
       const c = sprayCell(season, species, part.leaf[i], part.bare[i], part.order[i]);
       // inside the cell by 2 texels
       uv[i * 2] = (c % 4 + .004 + part.uv[i * 2] * .992) / 4;
-      uv[i * 2 + 1] = (1 - (c >> 2) + .004 + part.uv[i * 2 + 1] * .992) / 2;
+      uv[i * 2 + 1] = (2 - (c >> 2) + .004 + part.uv[i * 2 + 1] * .992) / 3;
     }
     return uv;
   }
@@ -83,7 +88,7 @@ export function createStreetTrees({ THREE }, scene) {
     g.setAttribute('normal', attribute(part.normal, 4, true));
     g.setAttribute('uv', attribute(uv, 2));
     g.setAttribute('color', attribute(color, 3));
-    g.setAttribute('aNear', attribute(new Uint8Array(uv.length / 2).fill(1), 1));
+    g.setAttribute('aNear', attribute(new Uint8Array(uv.length / 2), 1));
     g.setIndex(attribute(part.index, 1));
     g.computeBoundingSphere();
     return g;
@@ -155,49 +160,65 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
   function findPools() {
     const root = scene.children.find(o => o.name === 'chunk-streamer');
     for (const im of root?.children || []) if (im.treeSlot) pools[im.treeSlot] = im;
-    return pools.ginkC || pools.zelkC;
+    return SPECIES.map(s => pools[s + 'T'] && pools[s + 'C']).find(Boolean);
   }
 
   const breathe = () => new Promise(r => setTimeout(r, 16));
   async function load(crown, trunk) {
     const season = trunk.userData.season();
-    const [bytes, twigs, ...barks] = await Promise.all([
+    const [bytes, twigs] = await Promise.all([
       fetch(base + 'models/street-trees.bin').then(r => { if (!r.ok) throw Error('street-trees'); return r.arrayBuffer(); }),
-      image('street_twigs'), ...SPECIES.flatMap(s => [image('bark_' + s), image('bark_' + s + '_n')]),
+      image('street_twigs'),
     ]);
     if (dead) return;
     const atlas = texture(canvas(twigs, d => paintLeaves(d.data, d.width, season)), false, true);
     await breathe();
-    const trees = readTrees(new Uint8Array(bytes)), tint = unTint(crown.color), low = lowSpec(), made = {};
-    for (const [i, species] of SPECIES.entries()) {
-      const head = trees.heads.find(h => h.name === species), grown = {};
-      for (const level in LEVELS) {
-        if (level === 'close' && low) continue;
-        grown[level] = growTree(trees, head, LEVELS[level]);
-        await breathe();
-        if (dead) return;
-      }
-      const m = bark(crown, texture(canvas(barks[i * 2]), true, true), texture(canvas(barks[i * 2 + 1]), true, false));
-      m.map = atlas;
-      const { block } = grown;
+    const trees = readTrees(new Uint8Array(bytes)), tint = unTint(crown.color), low = lowSpec(), barks = {}, made = {};
+    // The pools share one material, so every species gets its coarse level before the new atlas goes in.
+    for (const species of SPECIES) {
+      const head = trees.heads.find(h => h.name === species), block = growTree(trees, head, LEVELS.block);
       made[species] = {
         C: coarse(block.sprays, head.high, sprayUv(block.sprays, season, species), grey(block.sprays.shade, tint)),
         T: coarse(block.wood, head.high, block.wood.uv.map(v => v / 2.4), grey(block.wood.shade, [.5, .46, .4])),
-        meshes: ['close', 'street'].map((level, l) => {
-          if (!grown[level]) return null;
-          const im = new InstancedMesh(detailed(grown[level], head.high, season, species, tint), m, CAP[l]);
-          im.instanceMatrix.setUsage(DynamicDrawUsage);
-          im.count = 0; im.visible = false; im.frustumCulled = false; im.receiveShadow = true;
-          im.name = 'street-tree-' + species + '-' + level;
-          group.add(im);
-          return im;
-        }),
       };
       await breathe();
+      if (dead) return;
     }
+    // Twigs and bark of a species come when its first tree stands in the loaded streets.
+    grow = async species => {
+      const head = trees.heads.find(h => h.name === species), grown = [];
+      for (const level of ['close', 'street']) {
+        grown.push(level === 'close' && low ? null : growTree(trees, head, LEVELS[level]));
+        await breathe();
+      }
+      const [skin, relief] = await (barks[BARK[species]] ||= Promise.all([image('bark_' + BARK[species]), image('bark_' + BARK[species] + '_n')])
+        .then(([a, b]) => [texture(canvas(a), true, true), texture(canvas(b), true, false)]));
+      if (dead) return;
+      const m = bark(crown, skin, relief), { C, T } = kit[species];
+      m.map = atlas;
+      kit[species].meshes = grown.map((parts, l) => {
+        if (!parts) return null;
+        const im = new InstancedMesh(detailed(parts, head.high, season, species, tint), m, CAP[l]);
+        im.instanceMatrix.setUsage(DynamicDrawUsage);
+        im.count = 0; im.visible = false; im.frustumCulled = false; im.receiveShadow = true;
+        im.name = 'street-tree-' + species + '-' + ['close', 'street'][l];
+        group.add(im);
+        return im;
+      });
+      for (const g of [C, T]) { g.attributes.aNear.array.fill(1); g.attributes.aNear.needsUpdate = true; }
+    };
     crown.map = atlas;
     kit = made;
     scene.add(group);
+  }
+  // one species at a time; one that fails to load keeps the pooled look
+  let grow = null, growing = false;
+  const asked = new Set();
+  function growNext() {
+    const species = !growing && SPECIES.find(s => pools[s + 'C'] && pools[s + 'T'] && !asked.has(s));
+    if (!species) return;
+    asked.add(species); growing = true;
+    grow(species).catch(e => console.warn('street trees', species, e)).then(() => { growing = false; cx = NaN; });
   }
   const lowSpec = () => !!G()?.mobile?.lowSpecActive || new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
 
@@ -205,6 +226,7 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
     const { x, z } = camera.position, rows = [], reach = lowSpec() ? FAR_LOW : FAR;
     let radius = reach;
     for (const species of SPECIES) {
+      if (!kit[species].meshes) continue;
       const im = pools[species + 'C'], a = im?.instanceMatrix.array, list = [];
       for (let i = 0; im && i < im.count * 16; i += 16) {
         const d = Math.hypot(a[i + 12] - x, a[i + 14] - z);
@@ -237,7 +259,7 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
     before?.call(this, renderer, target, camera, ...rest);
     if (!kit || camera !== G()?.camera) return;
     let changed = !(Math.hypot(camera.position.x - cx, camera.position.z - cz) < STEP);
-    findPools();
+    findPools(); growNext();
     for (const species of SPECIES) for (const half of ['C', 'T']) {
       const slot = species + half, im = pools[slot];
       if (!im) continue;
@@ -249,15 +271,15 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
   scene.onBeforeRender = prepare;
 
   const start = setInterval(() => {
-    if (!findPools() || !(pools.ginkT || pools.zelkT)) return;
+    if (!findPools()) return;
     clearInterval(start);
-    const crown = (pools.ginkC || pools.zelkC).material, trunk = (pools.ginkT || pools.zelkT).material;
+    const crown = findPools().material, trunk = SPECIES.map(s => pools[s + 'T']).find(Boolean).material;
     near = trunk.userData.near;
     if (near) load(crown, trunk).catch(e => console.warn('street trees', e));
   }, 1000);
 
   return {
-    get stats() { return kit && Object.fromEntries(SPECIES.map(s => [s, kit[s].meshes.map(m => m?.count || 0)])); },
+    get stats() { return kit && Object.fromEntries(SPECIES.filter(s => kit[s].meshes).map(s => [s, kit[s].meshes.map(m => m?.count || 0)])); },
     dispose() {
       dead = 1; clearInterval(start);
       if (near) near.value[2] = 0;

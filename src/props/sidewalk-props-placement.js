@@ -413,7 +413,7 @@ export function* placeBoulevardTreesSteps({
           for (let di = -1; di <= 1 && !dup; di++) for (let dj = -1; dj <= 1 && !dup; dj++)
             if (tGrid.get(key(gi + di, gj + dj))?.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < 100)) dup = true;
           if (dup) continue;
-          // 서울시 가로수 위치정보 2026 격자: 실제 가로수가 없는 칸은 비우고, 있으면 수종군(은행 0, 활엽 1, 침엽 2)을 따른다
+          // 서울시 가로수 위치정보 2026 격자: 실제 가로수가 없는 칸은 비우고, 있으면 수종군(은행 0, 활엽 1, 침엽 2, 양버즘 3, 벚 4)을 따른다. e = 수종까지 추정
           const rc = realTrees ? realTrees.at(x, z) : -1;
           if (!rc) continue;
           // A fitted bus lane can extend beyond the mapped road width.
@@ -421,7 +421,7 @@ export function* placeBoulevardTreesSteps({
           const y = heightAt(x, z) + lift;
           if (inTrafficLane?.(x, z, y, r.o && side < 0)) continue;
           const rnd = hash(x, z);
-          const it = { x, y, z, yaw: Math.atan2(-uz, ux), c: r.c, k: rc < 0 ? kind : rc - 1, h: (rc === 3 ? 7.5 : 8.8) + rnd * 2.2, rot: rnd * 6.283 };
+          const it = { x, y, z, yaw: Math.atan2(-uz, ux), c: r.c, k: rc < 0 ? kind : rc - 1, h: (rc === 3 ? 7.5 : rc === 4 ? 10.5 : rc === 5 ? 5.8 : 8.8) + rnd * 2.2, rot: rnd * 6.283, ...(rc < 0 && { e: 1 }) };
           out.push(it);
           const tk = key(gi, gj), ta = tGrid.get(tk);
           if (ta) ta.push(it); else tGrid.set(tk, [it]);
