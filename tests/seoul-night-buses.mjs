@@ -14,7 +14,8 @@ const tr = fs.readFileSync(new URL('../src/traffic/index.js', import.meta.url), 
 assert.match(tr, /sH = globalThis\.__game\?\.hour \?\? globalThis\.__game\?\.clockH\?\.\(\)/);
 assert.match(tr, /const sBus = !krN && RX\?\.seoulBusShare \? RX\.seoulBusShare\(sH\) : 1;/);
 assert.match(tr, /serviceRoll: isBus \? \(i \* \.6180339887 \+ \.29\) % 1/);
-assert.match(tr, /ag\.off = north \?[\s\S]*?: ag\.c0 \|\|\s*ag\.rsv && !ag\.pursuit \|\|\s*sBus < 1 && ag\.isBus && !krN && ag !== ridingAgent && ag\.serviceRoll >= sBus/);
+// Allow grouping around the ternary, but keep the Seoul and rider guards in this assignment.
+assert.match(tr, /^\s*ag\.off = \(?north \?[^;]*?: ag\.c0 \|\|\s*ag\.rsv && !ag\.pursuit \|\|\s*sBus < 1 && ag\.isBus && !krN && ag !== ridingAgent && ag\.serviceRoll >= sBus \|\|/m);
 console.log(`[PASS] Seoul night buses: ${n} of 100 at 03:00, all by day`);
 // 연말 막차 연장(12/15~31 월~토, 공휴일 빼고): 0~1시 버스 0.26은 남음, 1시부터는 심야버스만
 { const { busYearEnd, YE_SHARE } = await import('../public/traffic-ext/regional.js');
