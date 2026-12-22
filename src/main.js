@@ -7,11 +7,12 @@ import {
   createChunkStreamer, tracePass, cityLight, loadPbr, bounds, KOREA_WORLD_BOUNDS, fmt, ldJ, axes, pickY,
 } from './streamer.js';
 import { SEOUL_DONGS, SEOUL_HERO_LANDMARKS, detectSeoulDistrictStrict } from './districts.js';
+import { work as frameWork } from './frame-work.js';
 import { afterStartPaint, firstFrames, hideStandIn, startWhenReady } from './startup.js';
 import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { regionTravel } from './region-travel.js';
-import { makeSuit, setThrust, capsuleGeo } from './suit.js';
+import { makeSuit, setThrust, lendJetLight, capsuleGeo } from './suit.js';
 import { buildHanRiverSystem, HAN_BRIDGES } from './hanriver.js';
 import { bridgeSurfaceAt } from './han-geo.js';
 import { planes, inSphere } from './shell-pool.js';
@@ -59,7 +60,11 @@ let flashB = 0, flashI = -1; // 번개(weather.flash) 전 하늘빛 세기
 const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a5444, 1.3), sun = new THREE.DirectionalLight(0xfff3de, 3.2);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 // 폰은 mobile.js가 곧 그림자를 끈다. 처음부터 꺼 두어 그림자 켠 셰이더 수십 개를 만들었다 버리는 시작 멈춤을 없앤다.
-if (/[?&](touch|lowspec)=1/.test(location.search) || !/[?&]touch=0/.test(location.search) && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) renderer.shadowMap.enabled = sun.castShadow = false;
+if (/[?&](touch|lowspec)=1/.test(location.search) || !/[?&]touch=0/.test(location.search) && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) {
+  renderer.shadowMap.enabled = sun.castShadow = false;
+  // Pictures take most of a phone's graphics memory: pack them on the card once they are uploaded (?texpack=0 keeps them whole).
+  if (renderer.isWebGLRenderer && qP.get('texpack') !== '0') { const up = globalThis.__koopTexUp = []; import(/* @vite-ignore */ new URL('lib/tex-pack.js', D.baseURI).href).then(m => { renderer.texPack = m.start(renderer, up); }, () => { globalThis.__koopTexUp = undefined; }); }
+}
 // The wide building shadow has to exist before the first shader is compiled.
 const farMod = sun.castShadow && qP.get('far') !== '0' && import(/* @vite-ignore */ new URL('app-ext/far-shadow.js', D.baseURI).href).catch(() => 0);
 let farShadow;
@@ -217,9 +222,8 @@ const ensKeys = UI.ensK.split(','), ensFns = ensKeys.map(k => {
   return k === 'fleet' || k === 'traffic' ? modelTask(load) : once(load);
 });
 const [ensureFleet, ensureAvatar, ensureTraffic, ensureWeather, ensureSubway, ensureQuests, ensureMobile, ensureRooftops, ensureRacing, ensureZones, ensureSearch, ensureCommunity] = ensFns;
-const ensureLandmarks = once(() => Promise.all([landmarkModule(), streamer.ensurePbrTextures()]).then(([{ createLandmarkManager }]) => {
-  R.landmarks = createLandmarkManager({ scene, renderer, shadowMap: renderer.shadowMap, origin: O, heightAt: streamer.terrainHeightAt, hasTerrainAt: streamer.hasTerrainAt, coll, zeroHitch, pbrSource: streamer, onToast: toast, nearScale: () => isLow() ? .6 : 1, mergeParts: () => true });
-  env?.syncLandmarks?.(); return R.landmarks.ensureNear(P);
+const ensureLandmarks = once(() => Promise.all([landmarkModule(), streamer.ensurePbrTextures()]).then(([{ landmarkSteps }]) => frameWork.run(landmarkSteps({ scene, renderer, shadowMap: renderer.shadowMap, origin: O, heightAt: streamer.terrainHeightAt, hasTerrainAt: streamer.hasTerrainAt, coll, zeroHitch, pbrSource: streamer, onToast: toast, nearScale: () => isLow() ? .6 : 1, mergeParts: () => true }))).then(m => {
+  R.landmarks = m; env?.syncLandmarks?.(); return R.landmarks.ensureNear(P);
 }).then(() => (R.landmarks.update(P, camera, clock.elapsedTime), R.landmarks)));
 // All callers wait for the same ready manager, including during prefetch.
 // Disposing it while a request is in flight must not remove a newer one.
@@ -813,6 +817,7 @@ stBtn.onclick = () => {
   afterStartPaint(() => enterCity(pk, bs, named, loading));
 };
 function enterCity(pk, bs, named, loading) {
+  frameWork.cover(24); // 로딩 화면이 가리는 동안은 준비 일을 더 크게 나눈다
   // 선택하지 않은 시민의 몸이나 엉뚱한 역을 먼저 그리지 않는다.
   const prepare = async ready => {
     if (pk && Number.isFinite(pk.lat) && Number.isFinite(pk.lon)) {
@@ -845,6 +850,7 @@ function enterCity(pk, bs, named, loading) {
     await zeroHitch.whenWhole();
     const fade = loading.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240, easing: 'ease-in' });
     const enter = () => {
+      frameWork.cover(0);
       loading.style.display = 'none';
       if (fallback && !avatar.ready) setTimeout(fallback, 800);
     };
@@ -982,6 +988,7 @@ function drawScene() {
 // Window reflections are captured around the character on foot or in the suit, so turning the orbit camera does not move their centre. Vehicles and fixed photo views keep the camera.
 const lightAnchor = v => { if (photo || st.mode === 'drive') return false; v.copy(st.pos).y += 1.6; return true; };
 function drawWorld() {
+  lendJetLight(person, hallLight);
   if (!isCL && !isLow() && aoMode !== '0' && (env.quality === 'ultra' || env.quality === 'high' || env.quality === 'cinematic')) {
     loadingAO ||= import(/* @vite-ignore */ new URL('app-ext/street-ao.js', D.baseURI).href)
       .then(m => { createAO = m.createStreetAO; }).catch(e => console.warn('Street AO', e));
@@ -1014,6 +1021,7 @@ function loop(now) {
   exploration?.frame(dt); worldFrames++; warmFrames.submitted(); env.recordFrame(fdt);
   const work = performance.now() - t0; pacer?.judge(work); G.workMs = (G.workMs || work) * .9 + work * .1; // main-thread ms per frame (public/lib/frame-guard.js)
   frames++; if ((fpsT += fdt) > 1) { window.__fps = frames / fpsT; frames = fpsT = 0; }
+  frameWork.pump(work);
 }
 
 const tick = (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) stepWorld(dt, dt, 0); zeroHitch.updateLabels(labels, camera, !!photo || !!st.hallEye, 8); };

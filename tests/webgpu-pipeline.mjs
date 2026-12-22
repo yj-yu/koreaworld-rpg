@@ -83,7 +83,7 @@ try {
       for (let y = 166; y < 180; y++) for (let x = 207; x < 217; x++) { const [r, g] = at(walked, x, y); ghost += Math.max(0, r - g) / 140; }
       assert.ok(ghost < 12, `${mode} ${tier}: the mirror image leaves a trail, ${ghost}`);
       await page.evaluate(() => { api.mover.position.x = -2; api.place(3); api.draw(12); });
-      if (tier === 'high') {
+      if (quality === 'high') {
         await page.evaluate(() => { api.sky(.2, .4, 1); api.draw(12); api.count(); });
         const cool = await shot(tier + '-sky-cool');
         await page.evaluate(() => { api.sky(1, .5, .2); api.draw(12); });
@@ -97,7 +97,7 @@ try {
         assert.equal(await page.evaluate(() => api.picture.failed), false);
       }
       // Values that change while everything stands still have to arrive all the same. One tier is enough.
-      if (tier === 'high') for (const [what, change] of [['a colour asked from the material', 'api.paint[0].userData.tint.setRGB(.7, .1, .1)'], ['a shared value', 'api.level.value = .5'], ['a plain colour', 'api.grey.color.set(0x5a7a5a)'],
+      if (quality === 'high') for (const [what, change] of [['a colour asked from the material', 'api.paint[0].userData.tint.setRGB(.7, .1, .1)'], ['a shared value', 'api.level.value = .5'], ['a plain colour', 'api.grey.color.set(0x5a7a5a)'],
         ['the sun', 'api.sun.intensity = 2; api.sun.color.set(0xffc080)'], ['a swapped shape', 'api.boards[1].geometry = new api.T.BoxGeometry(.5, 1.4, .2)'], ['a moved board', 'api.boards[2].position.y = 3.2']]) {
         const before = await shot(tier + '-before');
         await page.evaluate(`${change}; api.draw(10)`);
@@ -107,7 +107,7 @@ try {
         assert.ok(diff(before, skipped) > .02, `${mode} ${tier}: ${what} did not change the picture`);
         assert.ok(diff(skipped, written) < .6, `${mode} ${tier}: ${what} is late or missing, ${diff(skipped, written)}`);
       }
-      if (tier === 'high') await page.evaluate("api.paint[0].userData.tint.setRGB(.1, .1, .5); api.level.value = .2; api.grey.color.set(0x8a8a8a); api.sun.intensity = 3.2; api.sun.color.set(0xfff3de); api.boards[2].position.y = 2.6; api.draw(16)");
+      if (quality === 'high') await page.evaluate("api.paint[0].userData.tint.setRGB(.1, .1, .5); api.level.value = .2; api.grey.color.set(0x8a8a8a); api.sun.intensity = 3.2; api.sun.color.set(0xfff3de); api.boards[2].position.y = 2.6; api.draw(16)");
       // Three skips objects that did not change. None of them may keep the motion of an older camera or its own last step.
       const move = await page.evaluate(async () => {
         const out = {};

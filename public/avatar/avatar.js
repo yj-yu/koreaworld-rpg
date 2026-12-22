@@ -17,6 +17,38 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z), M4 = () => new THREE.Matrix4
 const midOf = s => s.l.clone().add(s.r).multiplyScalar(.5);
 const grps = g => g.groups.length ? g.groups : [{ start: 0, count: g.index ? g.index.count : g.attributes.position.count, materialIndex: 0 }];
 const onSk = (sc, fn) => sc.traverse(o => o.isSkinnedMesh && fn(o));
+
+// A world-space float32 bone texture loses centimetres near Rason. Keep
+// world matrices for the CPU (eyes, grip, raycasts) and move the palette
+// origin to the first joint before the renderer rounds each translation.
+let poseOffset;
+function uploadPose() {
+  const origin = this.bones[0].matrixWorld.elements, out = poseOffset ||= M4();
+  for (let i = 0; i < this.bones.length; i++) {
+    const a = out.multiplyMatrices(this.bones[i].matrixWorld, this.boneInverses[i]).elements;
+    a[12] -= origin[12]; a[13] -= origin[13]; a[14] -= origin[14];
+    out.toArray(this.boneMatrices, 16 * i);
+  }
+  if (this.boneTexture) this.boneTexture.needsUpdate = true;
+}
+// Cancel that shift in the inverse bind matrix for both colour and shadow.
+// Meshes sharing a palette can have different parents. Use each mesh's
+// linear inverse, and leave its translation small even when it is turned.
+function drawPose() {
+  const b = this.bindMatrixInverse.elements, o = this.skeleton.bones[0].matrixWorld.elements, m = this.matrixWorld.elements;
+  const x = o[12] - m[12], y = o[13] - m[13], z = o[14] - m[14];
+  b[12] = b[0] * x + b[4] * y + b[8] * z;
+  b[13] = b[1] * x + b[5] * y + b[9] * z;
+  b[14] = b[2] * x + b[6] * y + b[10] * z;
+}
+function endPose() { this.bindMatrixInverse.copy(this.matrixWorld).invert(); }
+function localSkin(m) {
+  if (!m.isSkinnedMesh || m.bindMode !== 'attached' || !m.skeleton.bones.length) return;
+  m.skeleton.update = uploadPose;
+  m.onBeforeRender = m.onBeforeShadow = drawPose;
+  m.onAfterRender = m.onAfterShadow = endPose;
+}
+
 const dispFm = ins => { if (ins.fm) { ins.fm.removeFromParent(); ins.fm.geometry.dispose(); ins.fm = null; } };
 
 // Stable profile ids. A cut borrows its source mesh without registering
@@ -849,7 +881,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       const dress = /suit|worker/.test(p.feet), k = p.colors?.shoes, pale = k && new THREE.Color(k).getHSL({}).l > .5;
       const m = ins.fine(THREE, ins.pc, p, { watch: (h >>> 3) % 10 < 4 ? [['#2a211c', '#c9ccd0'], ['#17181b', '#3a3d42'], ['#6b4a33', '#d8b765']][(h >>> 9) % 3] : null,
         sole: dress ? '#2b2b2e' : '#ddd9d0', lace: dress ? '#26262a' : pale ? '#b9b7b2' : '#e4e1da' }, fineMat);
-      if (m) { m.castShadow = shCast; ins.pc.find(x => x.sl === 'feet').m.parent.add(m); ins.am.push(m); }
+      if (m) { localSkin(m); m.castShadow = shCast; ins.pc.find(x => x.sl === 'feet').m.parent.add(m); ins.am.push(m); }
     }
   }
 
@@ -898,6 +930,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       (byN.get(src.parent?.name) || model).add(m);
       const bones = src.skeleton.bones.map(b => byN.get(b.name)); if (bones.some(b => !b)) throw Error(p[sl]);
       m.bind(new THREE.Skeleton(bones, src.skeleton.boneInverses), src.bindMatrix); m.castShadow = shCast; m.receiveShadow = m.frustumCulled = false;
+      localSkin(m);
       pc.push({ m, src: [].concat(src.material), sl, mn: mainMat(src) });
       if (sl === AVC[32]) sp ||= findEyes(p.head, src);
       }
@@ -1809,7 +1842,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   // 재생 속도 = 실제 속도 / 제 속도라야 발이 미끄러지지 않는다. 너무 빠르거나 느리면 보폭을 바꾸는 게 맞으므로 범위를 둔다
   // 실사풍 인물(public/people)을 쓸지는 people/switch.js 한 줄이 정한다. 플레이어의 움직임 판단은 그대로 두고 몸만 바꾼다
   let player = null, playerP = null, wornP = null, fitP = null, fit = null;
-  const wearReal = p => { playerP ||= import('../people/player.js').then(m => m.createPlayer(skins.casual)); return playerP.then(x => { if (!newPeople()) return x.dispose(); player = x; return x.wear(p); }).catch(e => giveUp('player', e)); };
+  const wearReal = p => { playerP ||= import('../people/player.js').then(m => m.createPlayer(skins.casual, localSkin)); return playerP.then(x => { if (!newPeople()) return x.dispose(); player = x; return x.wear(p); }).catch(e => giveUp('player', e)); };
   const keepPeople = onGiveUp(() => { player?.dispose(); player = playerP = null; if (act) act.w.visible = true; });
   // 실사풍 몸 하나. 못 만들면 null이고, 나중에 문제가 생기면 같은 손잡이 안에서 지금 몸으로 바뀐다
   async function realDouble(p, opts) {

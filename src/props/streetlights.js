@@ -300,7 +300,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   let bx, bz, lastCommit, lastLit, sinceRebuild = Infinity, disposed = false, radius = 0, placedLamps = [], version = 0, tlV, tlG, tlX, tlZ;
 
   // 다시 놓기는 여러 프레임(프레임당 3 ms)에 나눠 계산하고 다 되면 한 프레임에 바꿔 단다(차 속도로 달리면 0.5 초마다 40 ms쯤 멈췄다).
-  // requestAnimationFrame이 없거나(node 시험) 처음이면 바로 끝낸다
+  // requestAnimationFrame이 없으면(node 시험) 바로 끝낸다
   function rebuild(x, z, sync) {
     scrI ^= 1;
     job = { x, z, g: placeStreetlightsSteps({ roads: [...streamer.roadWaysAround(x, z, radius + 60), ...(zones?.litRoads?.() ?? [])], cx: x, cz: z, R: radius, maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true, pavedAt, asphaltAt }, scratches[scrI]) };
@@ -354,7 +354,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     sinceRebuild += dt;
     if (job) stepJob(3);
     else if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Mhypot(p.x - bx, p.z - bz) < 110) || (commit !== lastCommit && sinceRebuild >= 0.5) || zones?.litVersion !== lastLit)) {
-      lastCommit = commit; lastLit = zones?.litVersion; sinceRebuild = 0; radius = nextRadius; rebuild(p.x, p.z, typeof requestAnimationFrame === 'undefined' || bx === undefined);
+      lastCommit = commit; lastLit = zones?.litVersion; sinceRebuild = 0; radius = nextRadius; rebuild(p.x, p.z, typeof requestAnimationFrame === 'undefined');
     }
     stepTodGlow(uGlow, tod, dt);
     { const g = uGlow.value * uGlow.value; if (tlV !== version || tlG !== g || tlX !== p.x || tlZ !== p.z) { tlV = version; tlG = g; tlX = p.x; tlZ = p.z; treeLampList(placedLamps, p.x, p.z, mapped ? 0 : g * TREE_LAMP_K, treeLamps.value, isLowSpec() ? 8 : 16, near); } }

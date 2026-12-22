@@ -97,7 +97,10 @@ export function roofStop(coll, x, z, gy) {
     const at = rise == null ? undefined : top + rise;
     const roof = coll.roofAt(x, z, at ?? Infinity);
     if (at != null && Math.abs(roof - at) > .05) return;
-    if (coll.lastRoof?.roofLift !== lift || !(roof > gy + 15 && roof < gy + 400)) return;
+    // An entrance can serve a lower terrace. Require a positive rise
+    // to its authored stop, never a walk-up from beneath the deck.
+    const distance = rise > 0 && lift.level != null ? 8 : 15;
+    if (coll.lastRoof?.roofLift !== lift || !(roof > gy + distance && roof < gy + 400)) return;
     return { x, z, top: roof, n: floors };
   }
   if (top > gy + 15 && top < gy + 400) return { top, n: Math.round((top - gy) / 3) };
@@ -1226,7 +1229,9 @@ export async function createCityInteract(g) {
   // walking.js가 매 프레임 st.seat(dt)를 부르고, true면 기본 걷기를 건너뜁니다(앉음, 실내 걷기)
   const control = dt => {
     if (inside) { const R = inside.room, o = R.group.position; R.update?.(performance.now() / 1000, st.pos.x - o.x, st.pos.z - o.z); inside.tick(dt); }
-    if (seatAt && (MOVE.some(k => g.keys.has(k)) || st.mode !== 'walk')) stand();
+    // Outdoor travel replaces tpFrom only after the player accepts the trip.
+    // Release the old seat before it can move the player back to the bench.
+    if (seatAt && (MOVE.some(k => g.keys.has(k)) || st.mode !== 'walk' || !inside && seatAt.arrival !== st.tpFrom)) stand();
     if (inside) {
       // 앉을 때와 일어날 때 시선도 상체를 따라간다.
       const target = seatAt?.seatHeight != null ? seatAt.seatHeight + .54 : 1.6;
@@ -1249,11 +1254,13 @@ export async function createCityInteract(g) {
   function work(fx) { const w = SEAT_WORK[fx]; if (w && inside && seatAt) busy = { do: w[0], end: performance.now() + w[1] * 1e3, seat: seatAt }; }
   function stand() { inside?.people?.stand?.(); seatAt = null; }
   function sit(c, msg, lean) {
+    // A prompt from the previous street can survive until the next scan.
+    if (!inside && c.r != null && hypot(c.x - st.pos.x, c.z - st.pos.z) > c.r + .1) { scanT = 0; return; }
     if (inside?.people?.sit && !lean) {
       const o = inside.room.group.position;
       if (!inside.people.sit(c.x - o.x, c.z - o.z)) { scanT = 0; if (T.seatBusy) g.toast(globalThis.__i18n?.tr?.(T.seatBusy) ?? T.seatBusy); return; }
     }
-    seatAt = { x: c.x, z: c.z, y: c.y, seatHeight: c.seatHeight, yaw: c.yaw + (J.seatYaw ?? 0), lean };
+    seatAt = { x: c.x, z: c.z, y: c.y, seatHeight: c.seatHeight, yaw: c.yaw + (J.seatYaw ?? 0), lean, arrival: st.tpFrom };
     st.seat = control;
     g.toast(msg);
   }

@@ -70,14 +70,24 @@ export function buildFine(T, pc, p, { watch, sole, lace }, mat) {
       P.push(v.x, v.y, v.z); N.push(m.x, m.y, m.z); C.push(col.r, col.g, col.b); J.push(...k.j); W.push(...k.w);
     }
   };
+  // 가장 가까운 정점(같으면 먼저 나온 것). 이웃한 면이 같은 점을 거듭 물으므로 답을 적어 둔다
   const nearest = tris => {
-    const all = [...new Set(tris.flat())];
-    return q => { let best = all[0], bd = Infinity; for (const v of all) { const d = (v.p[0] - q[0]) ** 2 + (v.p[1] - q[1]) ** 2 + (v.p[2] - q[2]) ** 2; if (d < bd) { bd = d; best = v; } } return best; };
+    const all = [...new Set(tris.flat())], n = all.length, X = new Float64Array(n * 3), asked = new Map();
+    all.forEach((v, i) => X.set(v.p, i * 3));
+    return ([x, y, z]) => {
+      const k = x + ',' + y + ',' + z; let best = asked.get(k);
+      if (best === undefined) {
+        best = 0; let bd = Infinity;
+        for (let i = 0; i < n; i++) { const a = X[i * 3] - x, b = X[i * 3 + 1] - y, c = X[i * 3 + 2] - z, d = a * a + b * b + c * c; if (d < bd) { bd = d; best = i; } }
+        asked.set(k, best);
+      }
+      return all[best];
+    };
   };
   const laced = LACED.test(p.feet);
   if (SOLED.test(p.feet)) for (const side of ['L', 'R']) {
     const tris = readPart(T, feet, n => /^(Foot|PT|LowerLeg)/.test(n) && n.endsWith(side)); if (!tris.length) continue;
-    const pts = tris.flat().map(v => v.p), y0 = Math.min(...pts.map(v => v[1])), low = pts.filter(v => v[1] - y0 < (Math.max(...pts.map(q => q[2])) - Math.min(...pts.map(q => q[2]))) * .3);
+    const pts = tris.flat().map(v => v.p), y0 = Math.min(...pts.map(v => v[1])), long = Math.max(...pts.map(q => q[2])) - Math.min(...pts.map(q => q[2])), low = pts.filter(v => v[1] - y0 < long * .3);
     const z0 = Math.min(...low.map(v => v[2])), z1 = Math.max(...low.map(v => v[2])), L = z1 - z0, cx = (Math.min(...low.map(v => v[0])) + Math.max(...low.map(v => v[0]))) / 2, cz = (z0 + z1) / 2;
     const bind = nearest(tris), M = 32, X = [1, 0, 0], Z = [0, 0, 1], Y = [0, 1, 0];
     // 밑창 테: 발 모양 그대로 한 바퀴

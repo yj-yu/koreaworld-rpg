@@ -39,7 +39,17 @@ export async function verifyCounters(w,atlas,manifest) {
         };
         const plain=await build(homes),shop=await build(shops),mid=await build(shops,'mid');
         assert.equal(shop.shop,null);
-        assert.deepEqual(shop.coll,plain.coll);
+        // A structured clone must preserve the association to this exact
+        // ring even when multiple buildings share an edge or a cell.
+        const coll=structuredClone(shop.coll);
+        if(b.k===1 || b.k===2){
+          assert.equal(coll.frontages?.size,1);
+          const [edge,halfWidth]=coll.frontages.get(coll.find(item=>item.k===b.k).pts);
+          assert.equal(edge,Math.abs(row[4])-1);
+          assert(halfWidth>2 && halfWidth<=5.4);
+        } else assert.equal(coll.frontages,undefined);
+        const {frontages,...records}=shop.coll;
+        assert.deepEqual(records,{...plain.coll});
         assert.deepEqual(shop.wall,plain.wall);
         assert(!mid.det);
         const added=((shop.det?.idx.length||0)-(plain.det?.idx.length||0))/3;

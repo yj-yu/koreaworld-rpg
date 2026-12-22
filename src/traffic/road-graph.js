@@ -4,6 +4,7 @@ import { hypot as Mhypot } from '../hyp.js';
 import { key as cellKey } from '../props/streetlight-placement.js';
 import { getTrafficMeta } from '../props/streetlights.js';
 import { pointInPoly, segProj } from '../streamer.js';
+import { runAll } from '../frame-work.js';
 import { CYCLE_STD, CYCLE_DIAG, SIGNAL_FLAG, placeIntersectionHeads } from './signals.js';
 
 // The browser gets the full set of arcs in the existing traffic request.
@@ -132,7 +133,9 @@ export function mkEdge(id, u, v, c, w, pts, ys, ring = 0) {
   };
 }
 
-export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
+export const buildRoadGraph = (...a) => runAll(roadGraphSteps(...a));
+// The same work a piece at a time: every yield is a place where a frame may be drawn (src/frame-work.js).
+export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
   const roads = [], rOW = [], rI = [], cellTouch = new Map(), nodes = [], nodeGrid = new Map(), edges = [];
   const pushMap = (m, k, ...v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(...v); };
   const kF = (x, z, s) => cellKey(Mfloor(x / s), Mfloor(z / s)), k4 = (x, z) => cellKey(Mround(x / 4), Mround(z / 4));
@@ -147,8 +150,11 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
       else arcs.set(i, road);
     }
   }
-  (mapRoads || []).forEach((r, i) => { if (r[0] <= 4 && r.length >= 6) {
-    if (arcs.has(i)) { roads.push(arcs.get(i)); rOW.push('1'); rI.push(i); return; }
+  for (let i = 0; i < (mapRoads?.length || 0); i++) {
+    const r = mapRoads[i];
+    if (!(i + 1 & 1023)) yield;
+    if (!(r[0] <= 4 && r.length >= 6)) continue;
+    if (arcs.has(i)) { roads.push(arcs.get(i)); rOW.push('1'); rI.push(i); continue; }
     // 일방 선의 지도 폭이 등급 기본값(18,22m)이라 실제 청크 차도보다 넓은 곳은 청크 폭(manifest.mapW)을 쓴다(고가 램프 등).
     roads.push(mapW?.[i] ? [r[0], mapW[i], ...r.slice(2)] : r); rOW.push(mapOW?.[i]); rI.push(i);
     const seen = new Set();
@@ -157,7 +163,7 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
       const k = k4(r[i], r[i + 1]);
       if (!seen.has(k)) { seen.add(k); cellTouch.set(k, (cellTouch.get(k) || 0) + 1); }
     }
-  } });
+  }
   for (const road of extra) { roads.push(road); rOW.push('1'); rI.push(-1); }
   for (const road of links) if (!road.exit) { roads.push(road); rOW.push('1'); rI.push(-2); }
   const nodeAt = (x, z, cls, ring = 0, routed = false) => {
@@ -177,10 +183,14 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
   // 분리 차로(중앙분리대 양쪽에 따로 그린 일방 도로): 같은 등급의 나란한 선이 4m~폭 안에 있으면 그 선은 일방이다.
   // 우측 통행이라 짝 선이 왼쪽에 오는 방향만 달리고, 차로는 두 선 사이 중앙선(sep/2)부터 바깥 가장자리까지 나눈다.
   const segG = new Map();
-  roads.forEach((r, ri) => { if (r[0] <= 3 && r[1] >= 7) for (let i = 2; i + 3 < r.length; i += 2) pushMap(segG, kF((r[i] + r[i + 2]) / 2, (r[i + 1] + r[i + 3]) / 2, 40), ri, i); });
+  for (let ri = 0; ri < roads.length; ri++) {
+    const r = roads[ri];
+    if (!(ri & 1023)) yield;
+    if (r[0] <= 3 && r[1] >= 7) for (let i = 2; i + 3 < r.length; i += 2) pushMap(segG, kF((r[i] + r[i + 2]) / 2, (r[i + 1] + r[i + 3]) / 2, 40), ri, i);
+  }
   // 청크 도로의 OSM 일방 표시(manifest.mapOW: '1' 선 방향, '2' 반대, '0' 양방향)가 있으면 그것을 따르고, 짝 선 거리는
   // 차로 나눔에만 쓴다(폭의 1.8배까지). 짝이 없는 일방로(ow 1)는 선 중심 폭 w 안에서만 왼쪽 차로를 두어 붙어 그린 반대 차도로 넘어가지 않는다. 표시가 없는 선만 위 추정을 쓴다.
-  const oneWay = roads.map((r, ri) => {
+  const oneWayOf = (r, ri) => {
     // 이촌 지하차도 서행 두 차로는 나란한 지상 진출로와 층이 다르다.
     if (r[1]===8.25 && r[2]===-781 && r[3]===5268) return [1,0];
     const f = rOW[ri], k = f === '1' ? 1 : f === '2' ? -1 : 0;
@@ -203,7 +213,9 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
       if (bd < Infinity) { hit++; sep += bd; if (side < 0) left++; }
     }
     return k ? [k, hit >= n * 0.6 ? sep / hit : 0] : hit >= n * 0.6 ? [left * 2 >= hit ? 1 : -1, sep / hit] : null;
-  });
+  };
+  const oneWay = [];
+  for (let ri = 0; ri < roads.length; ri++) { if (!(ri & 511)) yield; oneWay.push(oneWayOf(roads[ri], ri)); }
   const pushPair = (u, v, cls, w, arr, ow, ri, ring) => {
     if (u === v || arr.length < 4) return;
     // 30m 안에서 되돌아가는(130도 넘게 꺾이는) 꼭짓점이 있는 구간은 지도 선 오류(교차로 고리 등)라 차가 서로 겹쳐 달리므로 뺀다.
@@ -265,9 +277,10 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
     pushPair(nodeAt(P[2], P[3], c, ring), nodeAt(P.at(-2), P.at(-1), c, ring),
       c, P[1], P.slice(2), ow ? [1, 0] : null, i, ring);
   };
-  roads.forEach((P, ri) => {
-    const i = rI[ri];
-    if (ringOf.has(P) || i === -2) return addLink(P, i);
+  for (let ri = 0; ri < roads.length; ri++) {
+    if (!(ri & 255)) yield;
+    const P = roads[ri], i = rI[ri];
+    if (ringOf.has(P) || i === -2) { addLink(P, i); continue; }
     let run = [P[2], P[3]], u = nodeAt(P[2], P[3], P[0],0,P.routed);
     for (let i = 4; i + 1 < P.length; i += 2) {
       const x = P[i], z = P[i + 1];
@@ -282,7 +295,7 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
         u = v; run = [x, z];
       }
     }
-  });
+  }
   // 광진교 북단. 강변북로와 입체 교차하는 c_23_4의 본선 두 조각과
   // c_22_4의 지상 연결로를 원래 방향대로 붙인다. 기존 간선 번호는 유지한다.
   if (mapRoads?.[14106]?.[2] === 11729 && mapRoads[14106][3] === 2329 &&
@@ -373,8 +386,14 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
       e.taperEnd = Mmin(e.taperEnd ?? 1, slope);
     }
   }
+  const campusBox = new Map((zones || []).filter(z => z.poly).map(({ poly: P }) => {
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < P.length; i += 2) { b[0] = Mmin(b[0], P[i]); b[1] = Mmin(b[1], P[i + 1]); b[2] = Mmax(b[2], P[i]); b[3] = Mmax(b[3], P[i + 1]); }
+    return [P, b];
+  }));
   const inCampus = (x, z) => (zones || []).some(({ poly: P }) => {
-    if (!P || P.length < 6 || !pointInPoly(x, z, P)) return false;
+    const b = P && campusBox.get(P);
+    if (!b || P.length < 6 || x < b[0] || x > b[2] || z < b[1] || z > b[3] || !pointInPoly(x, z, P)) return false;
     for (let i = 0; i < P.length; i += 2) if (segProj(x, z, P[i], P[i + 1], P[(i + 2) % P.length], P[(i + 3) % P.length])[3] <= 900) return false;
     return true;
   });
@@ -396,6 +415,7 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
     return U.length >= 3 && U.some((u, i) => U.some((v, j) => j > i && Mabs(u[0] * v[0] + u[1] * v[1]) < 0.72));
   };
   for (const n of nodes) {
+    if (!(n[5] & 127)) yield;
     if (n.ring || n[2] > 2 || inCampus(n[0], n[1])) continue;
     if (inL && n[3].length && inL[n[5]].some(e => !n[3].some(id => edges[id].v === e.u)) && n[3].some(id => inL[n[5]].some(e => e.u === edges[id].v))) { if (armsCross(n)) { candNodes.push(n); pushMap(candGrid, kF(n[0], n[1], 40), n); } continue; }
     if (n[3].length < 3) continue;
@@ -404,10 +424,13 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
     if (md < 0.72) { candNodes.push(n); pushMap(candGrid, kF(n[0], n[1], 40), n); }
   }
   const lights = [], used = new Uint8Array(nodes.length), poleB = new Map();
-  for (let ri = 0; ri < roads.length; ri++) for (let P = roads[ri], i = 2; i + 3 < P.length; i += 2) {
+  for (let ri = 0; ri < roads.length; ri++) {
+    if (!(ri & 1023)) yield;
+    for (let P = roads[ri], i = 2; i + 3 < P.length; i += 2) {
     for (let gx = Mfloor((Mmin(P[i], P[i + 2]) - 24) / 100), gx1 = Mfloor((Mmax(P[i], P[i + 2]) + 24) / 100); gx <= gx1; gx++)
       for (let gz = Mfloor((Mmin(P[i + 1], P[i + 3]) - 24) / 100), gz1 = Mfloor((Mmax(P[i + 1], P[i + 3]) + 24) / 100); gz <= gz1; gz++)
         pushMap(poleB, cellKey(gx, gz), ri, i);
+    }
   }
   const clearRoad = (px, pz) => {
     const a = poleB.get(kF(px, pz, 100));
@@ -415,7 +438,9 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
     for (let q = 0; q < a.length; q += 2) { const P = roads[a[q]], i = a[q + 1]; if (segProj(px, pz, P[i], P[i + 1], P[i + 2], P[i + 3])[3] < (P[1] * 0.5 + 1.25) ** 2) return false; }
     return true;
   };
+  let nLook = 0;
   for (const nd of candNodes) {
+    if (!(++nLook & 127)) yield;
     if (used[nd[5]]) continue;
     let sx = nd[0], sz = nd[1], cnt = 1, maxW = 8; used[nd[5]] = 1;
     const cl = [nd];
@@ -437,6 +462,7 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
   }
   const BUCKET = 250, edgeBuckets = new Map(), busStops = [];
   for (const e of edges) {
+    if (!(e.id & 2047)) yield;
     // Resolve only directed neighbours of this exact junction. A changed
     // map or a split road cannot create a link across an unrelated level.
     const lanes = opt?.laneRoutes?.[e.ri];
@@ -461,12 +487,15 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
       busStops.push({ name: best.sn, edgeId: best.id, x: st.x, z: st.z });
     }
   }
+  yield;
   // 빌드 전용 격자는 반환되는 clearRoad 클로저가 같은 스코프를 붙잡아 남으므로 비운다(약 4MB)
   [cellTouch, nodeGrid, segG, candGrid].map(m => m.clear());
   // 곧게 이어지는 두 간선은 맞닿는 점에서 같은 방향(두 방향의 평균)을 쓴다: 바깥 차로가 꺾인 이음매에서 앞뒤로 건너뛰지 않게 (중앙선에서 6 m 떨어진 차로가 6도 꺾임에서 0.7 m)
   const inE = new Map();
-  for (const e of edges) if (e) { let a = inE.get(e.v); if (!a) inE.set(e.v, a = []); a.push(e); }
-  for (const o of edges) if (o) {
+  for (const e of edges) { if (!(e?.id & 4095)) yield; if (e) { let a = inE.get(e.v); if (!a) inE.set(e.v, a = []); a.push(e); } }
+  for (const o of edges) {
+    if (!(o?.id & 4095)) yield;
+    if (!o) continue;
     let b = null, bd = .96;
     for (const i of inE.get(o.u) || []) { const d = i.dx1 * o.dx0 + i.dz1 * o.dz0; if (d > bd && i.u !== o.v) { bd = d; b = i; } }
     if (b && !b.j1) { const x = b.dx1 + o.dx0, z = b.dz1 + o.dz0, l = Mhypot(x, z); o.j0 = b.j1 = [x / l, z / l]; }

@@ -8,7 +8,7 @@ export const useOf = name => (PLAIN.test(name) ? 'mask' : /-n$/.test(name) ? 'sl
 
 // later: resolves when the first rush of loading is over. Until then single bodies wear the small pictures.
 export function createPictures({ THREE, renderer, base, shelf, later = Promise.resolve(), phone = false, worker = () => new Worker(new URL('./pictures-worker.js', import.meta.url), { type: 'module' }) }) {
-  const kind = kindOf(renderer.getContext()), asked = new Map(), kept = new Map(), root = new URL(base, globalThis.document?.baseURI).href; const helpers = []; let count = 0, turn = 0, bytes = 0;
+  const kind = renderer.writeLayer ? renderer.packing : kindOf(renderer.getContext()), asked = new Map(), kept = new Map(), root = new URL(base, globalThis.document?.baseURI).href; const helpers = []; let count = 0, turn = 0, bytes = 0;
   const ask = m => new Promise((ok, no) => {
     if (helpers.length < HANDS && helpers.length <= asked.size) { const w = worker(); w.onmessage = ({ data }) => { const a = asked.get(data.id); asked.delete(data.id); if (data.error) a?.no(new Error(data.error)); else a?.ok(data.out); }; w.onerror = e => { const x = new Error('PackError worker ' + (e.message || '')); for (const a of asked.values()) a.no(x); asked.clear(); }; helpers.push(w); }
     const id = ++count; asked.set(id, { ok, no }); helpers[id % helpers.length].postMessage({ ...m, id }, m.pack ? [m.pack] : []);

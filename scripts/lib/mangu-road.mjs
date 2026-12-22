@@ -86,9 +86,9 @@ export async function manguRoad(site){
   const kit=officeKit({...site,letters,strokeRadius:.45},saemunanGlass(duo?'S':'H'));
   const coll=[],far=[],walls=[];
   const k={...kit,site,...roofTerraces(kit,coll,far,walls)};
-  k.diagonal=(bounds,low,h,color,angle)=>{
+  k.diagonal=(bounds,low,h,color,angle,wall=-14)=>{
     far.push([...bounds,low,h,color,angle]);
-    walls.push(-14);
+    walls.push(wall);
   };
   const porch=entrances(k,coll);
   const top=duo?20.08:+(50.46-site.ground(site.x,site.z)).toFixed(3);

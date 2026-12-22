@@ -1,3 +1,4 @@
+import { runAll } from '../frame-work.js';
 import { meshoptModule, modelModule, modelTask } from '../model-module.js';
 import {addBridgePlatforms, schedulePalaceTextures} from './palace-grounds.js';
 // 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷, 테이퍼/돔/처마/트러스 복합 조형, 2-Tier LOD, Zero-GC, 무누수)
@@ -1251,7 +1252,9 @@ function buildLandmarkFootprints(lm, gy) {
   return [makeRectFootprint(x, z, hw, hd, gy + h)];
 }
 
-export function createLandmarkManager({
+export const createLandmarkManager = opt => runAll(landmarkSteps(opt));
+// The same manager a piece at a time (src/frame-work.js).
+export function* landmarkSteps({
   scene, renderer,
   origin = SEOUL_ORIGIN,
   heightAt,
@@ -1389,7 +1392,9 @@ export function createLandmarkManager({
   let SR = new Float64Array(0), SX = SR, SZ = SR, sK = 0;
   const footprints = [], viewWalls = [];
 
+  let nMade = 0;
   for (const meta of SEOUL_TOP15_META) {
+    if (!(++nMade & 7)) yield;
     const loadRegion = heroRegionFor(meta.id);
     if (!loadRegion && !meta.glb) continue;
     const x = toX(meta.lon);
@@ -1404,6 +1409,7 @@ export function createLandmarkManager({
     nearGroup.visible = false;
     // Keep unloaded groups out of the scene. Three updates even invisible object matrices.
 
+    if (meta.far) yield;
     const farMesh = meta.far ? buildFarSilhouette(meta.id, farMat) : null;
     if (farMesh) {
       farMesh.name = `lm-far-${meta.id}`;
@@ -1470,6 +1476,7 @@ export function createLandmarkManager({
 
   // 원거리 실루엣(전부 farMat,비인덱스,같은 속성)을 멀티 드로우 메시 1개로: DC 17~21 → 1(보이는 실루엣 0이면 0).
   // 렌더러 isBatchedMesh 경로, 실루엣 i의 행렬 = 이동(farMesh.position), 그리기 목록 = update()가 정한 farMesh.visible(기존 거리,절두체 규칙 그대로).
+  yield;
   const fars = entries.filter(e => e.farMesh);
   const sources=[];
   let farBatch = null, trimMesh;
@@ -1537,8 +1544,9 @@ export function createLandmarkManager({
   }
 
   // 부팅/지연 로드 시 반투명 Cutaway 셰이더 변형 사전 예열 (런타임 토글 히치 0)
-  if (zeroHitch?.prewarmShaders) {
-    zeroHitch.prewarmShaders(allMats, [glassTex.map, glassTex.emissiveMap], allMats);
+  yield;
+  if (zeroHitch?.prewarmSteps) {
+    yield* zeroHitch.prewarmSteps(allMats, [glassTex.map, glassTex.emissiveMap], allMats);
   }
 
   // [SENTINEL-08] 히어로 빌더 지연 로드: 청크 도착 → 기존과 동일한 조립,머티리얼,그림자 규칙으로 nearGroup을 채운다.

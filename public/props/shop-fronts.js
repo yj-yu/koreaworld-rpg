@@ -174,6 +174,8 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     const up = api.update;
     api.update = (dt, p) => { up(dt, p); if (night >= 0 && (isNight() !== night || hbNow() !== hb)) draw(last); }; // 낮,밤이나 시계 15분이 바뀌면 같은 배치로 다시 그림
     api.meshes = all = [api.mesh, ...extra];
+    // Doors and shutters take the same light at night (SPILL): one material, drawn in one call by prop-levels.js.
+    extra[0].material.dispose(); extra[0].material = api.mesh.material;
     // 메시 이름(gpu-a 촬영,__game 장면 검색용): shop-fronts, shop-fronts-1 … shop-fronts-3(종류 순서)
     all.forEach((m, i) => { m.name = i ? 'shop-fronts-' + i : 'shop-fronts'; });
     const far = buildGeometries(0);

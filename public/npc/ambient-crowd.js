@@ -24,6 +24,7 @@
 import { crossingPace } from './crosswalk.js';
 import { kerbDelay, crossLook } from './walk-style.js';
 import { uploadInstances, uploadTransforms } from './instance-uploads.js';
+import { drawKinds, lightBodies, pullInstances, READ_AMB } from './kind-draw.js';
 import { hypot } from '../lib/hyp.js'; // Math.hypot와 같은 값, 호출마다 배열을 만들지 않음
 const { abs, min, max, exp, floor, ceil, atan2, cos, sin, round, sqrt } = Math;
 // Most steps change heading by only a few degrees. Wrap only turns across ±π.
@@ -1141,17 +1142,25 @@ export function createAmbientCrowd(o) {
   // With the realistic people (npc.js: people) everybody is drawn by people/walkers.js. The figures below are then built only
   // when its files do not load.
   let W = null, waiting = !!(N && o.people), closed = false, failed = false;
-  const amat = mat.clone();
+  const uRows = o.kinds ? { value: null } : null, amat = mat.clone();
   amat.onBeforeCompile = sh => {
     mat.onBeforeCompile(sh);
     o.fabric?.(sh);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAmb;\nvarying float vAmb;').replace(/void\s+main\s*\(\s*\)\s*\{/, 'void main(){vAmb=aAmb;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n#ifndef KIND_PULL\nattribute float aAmb;\n#endif\nvarying float vAmb;').replace(/void\s+main\s*\(\s*\)\s*\{/, `void main(){\n${o.kinds ? READ_AMB : ''}vAmb=aAmb;`);
+    if (uRows) sh.uniforms.tKindRow = uRows; // the near citizens have rows of their own
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAmb;').replace(/void\s+main\s*\(\s*\)\s*\{/, 'void main(){if(vAmb<.999&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>vAmb)discard;');
   };
   amat.customProgramCacheKey = () => o.fabric ? 'koop-amb-kp' : 'koop-amb';
   amat.userData = mat.userData;
   const cap = N + TN;
-  const figures = () => archs.forEach((a, k) => {
+  let all = null; // one draw for every body type (kind-draw.js). o.kinds is missing where the shader has no rows (WebGPU)
+  const figures = () => {
+    archs.forEach(figure);
+    const own = meshes.filter(Boolean).map(M => M.m); if (!uRows || !own.length) return;
+    const depth = new o.kinds.MeshDepthMaterial(); depth.onBeforeCompile = sh => pullInstances(sh, uRows); depth.customProgramCacheKey = () => 'koop-amb-depth';
+    scene.add(all = drawKinds({ THREE, DataTexture: o.kinds.DataTexture, meshes: own, uRows, depth, light: lightBodies(THREE, G) }));
+  };
+  const figure = (a, k) => {
     const r = ranges[k]; if (!r) return;
     const g = new THREE.BufferGeometry();
     for (const n in G.attributes) g.setAttribute(n, G.attributes[n]);
@@ -1171,7 +1180,7 @@ export function createAmbientCrowd(o) {
     // dirty range until the renderer has actually consumed their reset.
     fa.onUpload(() => { batch.gripEnd = batch.grip; });
     meshes[k] = batch;
-  });
+  };
   const kinds = archs.map((a, k) => ranges[k] ? { id: a.id, h: a.heightM || a.h || 1.68 } : null);
   if (N && !waiting) figures();
   const usable = kinds.map((m, k) => m ? k : -1).filter(k => k >= 0);
@@ -1447,7 +1456,7 @@ export function createAmbientCrowd(o) {
     }
     hp.clear();
   }
-  function dispose() { closed = true; hide(); W?.dispose(); for (const M of meshes) if (M) { scene.remove(M.m); M.m.geometry.dispose(); M.m.dispose?.(); } if (U) { scene.remove(U.m); U.m.geometry.dispose(); U.m.material.dispose(); U.m.dispose?.(); } amat.dispose(); sim.clear(); }
+  function dispose() { closed = true; hide(); W?.dispose(); if (all) { scene.remove(all); all._matricesTexture.dispose(); all.customDepthMaterial.dispose(); all = null; } for (const M of meshes) if (M) { scene.remove(M.m); M.m.geometry.dispose(); M.m.dispose?.(); } if (U) { scene.remove(U.m); U.m.geometry.dispose(); U.m.material.dispose(); U.m.dispose?.(); } amat.dispose(); sim.clear(); }
   // objects for the traffic obstacle grid (people on the carriageway)
   // Traffic stores the previous position on the object. A list index can
   // switch to a different pedestrian hundreds of metres away in one tick.

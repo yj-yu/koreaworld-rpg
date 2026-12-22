@@ -162,9 +162,15 @@ export function installHighrise(site,asset,coll,far,walls,grade) {
     ...(level==null?{}:{level}),
   });
   const roofLift=site.landings ? site.landings.map(stop) : stop(site.landing);
+  // The distance model can outlive the street tile. Lower the start
+  // of its first parallel storey, keeping the roof, wall courses and
+  // plan intact. Angled arcades span open streets on their own piers.
+  // The largest drop along the surveyed outlines is 5.24 m.
+  const bottom=Math.min(...far.filter(p=>!p[7]).map(p=>p[4]));
   const shapes=far.map(([l,r,a,b,y,Y,color,angle=0])=>{
     const u=(l+r)/2,v=(a+b)/2;
-    return ['b',fixed(c*u+s*v),y,fixed(c*v-s*u),fixed(r-l),fixed(Y-y),fixed(b-a),ry+angle,color];
+    const low=!angle && y===bottom && y>0 ? -7 : y;
+    return ['b',fixed(c*u+s*v),low,fixed(c*v-s*u),fixed(r-l),fixed(Y-low),fixed(b-a),ry+angle,color];
   });
   installRetail({x,z,dem,fitHeight,origin:manifest.origin,addresses:site.addresses},{
     id,name,gu:site.gu??'강남구',h,r,ry,near:1250,pre:330,ev:750,

@@ -16,6 +16,7 @@ import { mirrors } from './ports/mirror.js';
 import { pointScale } from './ports/sky-points.js';
 import { skipStill } from './still.js';
 import { SunCascades } from './light/sun-cascades.js';
+import { createWeather } from './effects/weather.js';
 import { cityLamps } from './light/city-lights.js';
 
 const pixelRatioOf = tier => Math.min(globalThis.devicePixelRatio || 1, tier.pixelRatio);
@@ -99,6 +100,8 @@ export function createPicture(renderer) {
   const handheld = isHandheld(), webgpu = renderer.backend.isWebGPUBackend === true;
   const pacer = handheld ? createPacer(1000 / 60, 1000 / 30) : createPacer(1000 / 60);
   let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false, renew = 0;
+  // Storage buffers in the vertex stage need WebGPU. The WebGL 2 backend keeps the rain and snow of the game.
+  const weather = webgpu ? createWeather(renderer) : null;
   const chains = new Map();
   mirrors.on = Object.values(TIERS).some(t => t.reflections);
   const drop = () => { for (const c of chains.values()) c.dispose(); chains.clear(); };
@@ -136,6 +139,7 @@ export function createPicture(renderer) {
   return {
     get tier() { return name; }, still, lamps: cityLamps, get scale() { return scale; }, get target() { return pacer.target; }, get cascades() { return cascades; }, get failed() { return failed; },
     get pixelRatio() { return pixelRatioOf(tier); },
+    weather,
     // Every object writes its values again in the next pictures.
     refresh() { renew = 4; },
     // For tests: the chain that draws a scene.
@@ -165,6 +169,8 @@ export function createPicture(renderer) {
         if (auto) scene.updateMatrixWorld();
         scene.matrixWorldAutoUpdate = false;
         camera.updateMatrixWorld();
+        // Only the street has weather. A hall or a room is a scene of its own.
+        if (!sun || sun.parent === scene) weather?.step(scene, camera, name);
         if (sun?.parent === scene) { cascades.follow(camera, tier); cascades.draw(renderer, scene); }
         if (sun?.parent === scene) cityLamps.follow(renderer, camera, tier);
         chainFor(scene, camera).render(scale, sun?.parent === scene ? sun : null);

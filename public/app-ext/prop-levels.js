@@ -42,12 +42,12 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     let s = Math.ceil(Math.sqrt(n * per));
     if (per > 1) s = Math.max(4, Math.ceil(s / 4) * 4);
     const t = new THREE.DataTexture(new Type(s * s * (Type === Float32Array ? 4 : 1)).fill(+(Type === Float32Array)), s, s, format, type);
-    t.needsUpdate = true;
+    t.needsUpdate = t.whole = true; t.onUpdate = () => { t.whole = false; };
     return t;
   };
   // 1023/1015 RGBA float, 1029/1014 one unsigned integer
   const transforms = square(cap, 4, Float32Array, 1023, 1015), indirect = square(cap, 1, Uint32Array, 1029, 1014);
-  const colors = own && sources[0].mesh.instanceColor ? square(cap, 1, Float32Array, 1023, 1015) : null;
+  const colors = own && sources.some(e => e.mesh.instanceColor) ? square(cap, 1, Float32Array, 1023, 1015) : null;
   const bounds = new Float32Array(cap * 4), steps = new Float32Array(cap * 3);
   const local = new THREE.Matrix4(), sphere = new THREE.Sphere(), frustum = new THREE.Frustum(), P = new Float64Array(24);
   let page, wide = 2, alive = true;
@@ -104,7 +104,8 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     Promise.resolve().then(e.load).then(g => g && arrive(e, g)).catch(() => { e.asked = performance.now() + WAIT; });
   }
 
-  const active = [];
+  const active = [], fixed = sources.reduce((n, e) => n + e.mesh.instanceMatrix.count, 0) <= cap;
+  const whole = table => { table.whole = true; table.clearUpdateRanges?.(); table.needsUpdate = true; };
   let total = 0;
   function update(e) {
     const m = e.mesh, M = transforms.image.data, S = m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere);
@@ -119,19 +120,25 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     }
     e.version = m.instanceMatrix.version; e.tint = m.instanceColor?.version; e.count = m.count;
   }
+  // Upload only the lines of the table that hold these instances, unless that is most of it.
+  function send(table, per, from, count) {
+    const w = table.image.width, y0 = Math.floor(from * per / w), y1 = Math.ceil((from + count) * per / w);
+    if (!count) return;
+    table.needsUpdate = true;
+    if (table.whole || (y1 - y0) * 3 > table.image.height * 2) { table.whole = true; table.clearUpdateRanges?.(); return; }
+    for (let y = y0; y < y1; y++) table.addUpdateRange(y * w * 4, w * 4);
+  }
   // `camera` decides what is in view, `eye` how far away it is (in a shadow pass they differ).
   function list(camera, eye) {
-    let dirty = false, tint = false;
     if (own) follow();
     // Tunnel entrances can still hide an instance after placement. An unchanged source is not copied or uploaded again.
     for (const e of active) {
       const c = e.tint !== e.mesh.instanceColor?.version;
       if (e.version === e.mesh.instanceMatrix.version && !c) continue;
       update(e);
-      dirty = true; tint ||= c;
+      send(transforms, 4, e.offset, e.count);
+      if (c && colors) send(colors, 1, e.offset, e.count);
     }
-    if (dirty) transforms.needsUpdate = true;
-    if (tint && colors) colors.needsUpdate = true;
     const planes = frustum.setFromProjectionMatrix(local.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(batch.matrixWorld), camera.coordinateSystem, camera.reversedDepth).planes;
     for (let k = 0; k < 6; k++) { const { normal: q, constant } = planes[k]; P[k * 4] = q.x; P[k * 4 + 1] = q.y; P[k * 4 + 2] = q.z; P[k * 4 + 3] = constant; }
     // Eye in the page's own space. Zooming in brings everything closer; a flat map view shows the standard version.
@@ -178,13 +185,20 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
   });
   // Pages of attachLevels follow their mesh by themselves.
   function follow() {
-    const m = sources[0].mesh;
-    if (sources[0].count !== m.count) sync();
+    for (const e of sources) if (e.count !== e.mesh.count) { sync(); return; }
   }
   function sync() {
     active.length = total = 0;
+    let place = 0;
     for (const e of sources) {
       const n = e.mesh.count;
+      // Pages with one place per possible instance leave everybody else where they are.
+      if (own && fixed) {
+        e.offset = place; place += e.mesh.instanceMatrix.count; e.drawn = true;
+        if (n) { active.push(e); total += n; }
+        if (e.count !== n) { e.count = n; e.version = -1; }
+        continue;
+      }
       // Never split or cut a slot. One that does not fit stays on its usual mesh.
       e.offset = total; e.count = n; e.version = -1;
       e.drawn = own || n > 0 && total + n <= cap;
@@ -193,7 +207,7 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
       update(e);
       total += n;
     }
-    if (total) { transforms.needsUpdate = true; if (colors) colors.needsUpdate = true; }
+    if (total && !(own && fixed)) { whole(transforms); if (colors) whole(colors); }
     return total;
   }
   parent.add(batch);
@@ -218,30 +232,63 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
 export function attachLevels({ THREE, scene, mesh, hi, far, split }) {
   const get = async v => typeof v === 'function' ? v() : v;
   const mask = mesh.layers.mask;
-  let page = null, gone = false, other = null;
+  let source = null, group = null, gone = false;
   if (split || mesh.morphTexture) return splitLevels({ THREE, scene, mesh, hi, far, get });
   Promise.all([THREE || three, get(far).catch(() => null)]).then(([THREE, g]) => {
     if (gone) return;
-    page = createLevelPage({ THREE, scene, parent: mesh.parent || scene, material: mesh.material, own: true, name: (mesh.name || 'prop') + '-levels',
-      cap: mesh.instanceMatrix.count, sources: [{ mesh, far: g, load: hi && (() => get(hi)) }] });
-    page.mesh.castShadow = mesh.castShadow; page.mesh.receiveShadow = mesh.receiveShadow; page.mesh.renderOrder = mesh.renderOrder;
-    if (mesh.customDepthMaterial) page.mesh.customDepthMaterial = mesh.customDepthMaterial;
-    page.sync();
-    // Without the extension Three.js draws a page one instance at a time.
-    const { onBeforeRender, onBeforeShadow } = page.mesh;
-    const can = renderer => {
-      if (renderer?.extensions?.has('WEBGL_multi_draw') !== false) return Object.assign(page.mesh, { onBeforeRender, onBeforeShadow });
-      page.mesh._multiDrawCount = 0; page.mesh.visible = false;
-      other ||= splitLevels({ THREE, scene, mesh, hi, far: g, get }); // the scene is being walked: the page stays in it, unseen
-    };
-    page.mesh.onBeforeRender = (r, ...a) => can(r) && onBeforeRender(r, ...a);
-    page.mesh.onBeforeShadow = (r, ...a) => can(r) && onBeforeShadow(r, ...a);
-    mesh.layers.mask = 0; // the page draws it; children of the mesh are still drawn
+    source = { mesh, far: g, load: hi && (() => get(hi)), get, hi: null, mask };
+    group = join(THREE, scene, source);
   });
   return {
-    get page() { return page; },
-    dispose() { gone = true; other?.dispose(); page?.dispose(); mesh.layers.mask = mask; },
+    get page() { return group?.page; },
+    dispose() { gone = true; if (group) leave(group, source); mesh.layers.mask = mask; },
   };
+}
+
+// Props drawn with the very same material object, under the same parent and with the same shadow settings, share one page and so
+// one draw. A mesh that joins later waits a moment on its usual mesh, so that a series of them is laid out once.
+const groups = new WeakMap(), JOIN = 250;
+const signature = m => [m.castShadow, m.receiveShadow, m.renderOrder, m.customDepthMaterial?.uuid, ...Object.entries(m.geometry.attributes).map(([k, a]) => k + a.itemSize)].join();
+function join(THREE, scene, source) {
+  const m = source.mesh, key = signature(m), parent = m.parent || scene;
+  let list = groups.get(m.material); if (!list) groups.set(m.material, list = []);
+  let group = list.find(g => g.key === key && g.parent === parent && g.scene === scene);
+  if (group) {
+    group.sources.push(source);
+    group.timer ||= setTimeout(() => { group.timer = 0; if (group.sources.length) open(group); }, JOIN);
+    return group;
+  }
+  list.push(group = { THREE, scene, parent, key, list, sources: [source], page: null, timer: 0 });
+  open(group);
+  return group;
+}
+function leave(group, source) {
+  const at = group.sources.indexOf(source); if (at < 0) return;
+  group.sources.splice(at, 1); source.other?.dispose();
+  if (group.sources.length) return open(group);
+  clearTimeout(group.timer); group.page?.dispose(); group.page = null;
+  group.list.splice(group.list.indexOf(group), 1);
+}
+function open(group) {
+  const { THREE, scene, parent } = group, sources = [...group.sources], first = sources[0].mesh;
+  group.page?.dispose();
+  // A new table: place everybody again, and repeat a request the old page can no longer take.
+  for (const e of sources) { e.count = undefined; if (!e.hi) e.asked = 0; }
+  const page = group.page = createLevelPage({ THREE, scene, parent, material: first.material, own: true, name: (first.name || 'prop') + '-levels',
+    cap: sources.reduce((n, e) => n + e.mesh.instanceMatrix.count, 0), sources });
+  page.mesh.castShadow = first.castShadow; page.mesh.receiveShadow = first.receiveShadow; page.mesh.renderOrder = first.renderOrder;
+  if (first.customDepthMaterial) page.mesh.customDepthMaterial = first.customDepthMaterial;
+  page.sync();
+  // Without the extension Three.js draws a page one instance at a time.
+  const { onBeforeRender, onBeforeShadow } = page.mesh;
+  const can = renderer => {
+    if (renderer?.extensions?.has('WEBGL_multi_draw') !== false) return Object.assign(page.mesh, { onBeforeRender, onBeforeShadow });
+    page.mesh._multiDrawCount = 0; page.mesh.visible = false;
+    for (const e of sources) e.other ||= splitLevels({ THREE, scene, mesh: e.mesh, hi: e.load, far: e.far, get: e.get }); // the scene is being walked: the page stays in it, unseen
+  };
+  page.mesh.onBeforeRender = (r, ...a) => can(r) && onBeforeRender(r, ...a);
+  page.mesh.onBeforeShadow = (r, ...a) => can(r) && onBeforeShadow(r, ...a);
+  for (const e of sources) if (!e.other) e.mesh.layers.mask = 0; // the page draws it; children of the mesh are still drawn
 }
 
 function splitLevels({ THREE: given, scene, mesh, hi, far, get }) {

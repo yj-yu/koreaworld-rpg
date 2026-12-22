@@ -2,6 +2,7 @@
 //   (청크를 따로 두면 청크마다 래퍼,import 비용이 붙음: 셋 따로 gzip 6.05KB → 하나 5.2KB)
 // 새 소품은 아래 목록에 [__game 이름, 생성 함수] 한 줄 추가. main.js는 createAllStreetProps 하나만 부르고 반환 배열을 순서대로 update
 //   순서 = update 순서 = 공용 프레임 예산 우선순위(전봇대 → 간판 → 실외기 → 옥상 → 첨탑 → 화분 → 입간판 → 동 번호, 이전 main.js와 같음)
+import { runAll } from './frame-work.js';
 import { createStreetPoles } from './street-poles.js'; //
 import { createProjectingSigns } from './projecting-signs.js'; //
 import { createWallUnits } from './wall-units.js'; //
@@ -94,10 +95,13 @@ const ALL = [['streetPoles', o => both(createStreetPoles(o), both(ext(o, 'rural-
 //   .life × 6 = 지방 빈 포장 광장,노천 주차장,공원 길 밤 가로등과 빛 웅덩이(public/props/open-lamps.js, 추정; 마당은 그대로 .life × 5 항목)
 // alleyPots.life = 지방 산비탈,숲 바닥 덤불,바위,풀 포기(public/props/hill-cover.js, 추정; 화분 층 items,mesh 그대로: traffic 부서지는 층은 mesh,items만 씀)
 // o = { scene, manifest, heightAt, streamer, coll, isLowSpec } (모듈마다 필요한 것만 씀), game = window.__game(이름별 속성으로 붙임)
-export function createAllStreetProps(o, game) {
+export const createAllStreetProps = (o, game) => runAll(streetPropsSteps(o, game));
+// 한 층씩 만든다(src/frame-work.js). 값은 같다.
+export function* streetPropsSteps(o, game) {
   const deferred = new Map(), preload = regionalPreload(o.manifest?.chunks, CS, deferred);
   const options = { ...o, deferred, preload };
-  const layers = ALL.map(([k, f]) => game[k] = f(options));
+  const layers = [];
+  for (const [k, f] of ALL) { layers.push(game[k] = f(options)); yield; }
   layers.preload = preload;
   preload(game.st?.pos);
   return layers;

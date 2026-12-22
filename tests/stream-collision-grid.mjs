@@ -129,3 +129,27 @@ assert.equal(props.nearbyProps({x:10,z:10}),props.propObstacles);
 props.propObstacles=null;
 assert.deepEqual(props.nearbyProps({x:10,z:10}),[]);
 console.log('[PASS] Full and narrowed street fixture checks on both sides of a cell boundary');
+
+// Boxes taken out of the long extra list leave the grid without a rebuild, and every cell stays what a new grid would hold.
+{
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, c = new ChunkCollider();
+  const mk = () => { const x = rnd() * 900, z = rnd() * 900, w = 1 + rnd() * 30; return { pts: [x, z, x + w, z, x + w, z + w], x0: x, x1: x + w, z0: z, z1: z + w, top: 5 }; };
+  c.addExtra(Array.from({ length: 1500 }, mk));
+  const p = { x: 0, z: 0 }, at = (o, x, z) => { p.x = x; p.z = z; return o._bc(o.extra, p, 1); };
+  const same = what => {
+    const fresh = new ChunkCollider(); fresh.extra = c.extra.slice();
+    for (let x = -16; x < 960; x += 32) for (let z = -16; z < 960; z += 32) assert.deepEqual(at(c, x, z).map(b => c.extra.indexOf(b)), at(fresh, x, z).map(b => c.extra.indexOf(b)), what);
+  };
+  at(c, 100, 100); const map = c._bg.get(c.extra).m;
+  for (let round = 0; round < 40; round++) {
+    const e = c.extra, some = Array.from({ length: 1 + (rnd() * 40 | 0) }, () => e[rnd() * e.length | 0]);
+    if (round % 3 === 0) c.removeExtra(some);
+    else if (round % 3 === 1) for (const b of some) { const i = e.indexOf(b); if (i >= 0) e.splice(i, 1); }
+    if (round % 2) c.addExtra(Array.from({ length: 1 + (rnd() * 50 | 0) }, mk));
+    if (round % 5 === 0) c.extra.splice(0, 1);
+    same('round ' + round);
+  }
+  assert.equal(c._bg.get(c.extra).m, map, 'the grid was kept');
+  const moved = c.extra[300]; moved.x0 += 200; moved.x1 += 200; c.extra.splice(10, 1); same('a box that moved');
+  c.removeExtra(c.extra.slice(0, 900)); same('most of the list gone');
+}

@@ -13,7 +13,7 @@ import { current } from '../god/body.js';
 const game = () => globalThis.__game, npc = () => { const n = game()?.npc; return typeof n === 'function' ? n() : n; }, wait = ms => new Promise(r => setTimeout(r, ms));
 const AIR = 1.6;          // metres above the ground at which nobody shades it any more
 
-export async function createPlayer(host) {
+export async function createPlayer(host, localSkin) {
   const stage = await getStage(), stroke = createStroke(); let body = null, turn = 0, worn = '', want = null, cue = '', landed = 0, hit = 0, shade = null, layers = 0, jobs = new Set(), state0 = null, indoors0 = false, citizen = '', first = ''; const held = new Set();
   // gestures that last as long as their reason
   const keep = (name, on, options) => { if (on) { held.add(name); return body.acts.start(name, options); } if (held.delete(name)) body.acts.stop(name); };
@@ -33,6 +33,7 @@ export async function createPlayer(host) {
     const k = JSON.stringify([profile, indoors, current()]); if (k === worn) return; worn = k; const mine = ++turn; let next = null;
     try { const { look, id } = await lookOf(profile, indoors); if (mine !== turn) return; next = await createSolo(stage, look, id); } catch (e) { if (mine === turn) worn = ''; throw e; }
     if (mine !== turn) return next.dispose(); const seen = body; next.obj.name = 'seoul-quaternius-avatar'; next.obj.userData.settle = () => next.person.settle(0); next.obj.userData.sits = true; next.obj.userData.look = next.look;
+    if (localSkin) next.obj.traverse(localSkin);
     body = next; held.clear(); jobs = new Set(); cue = ''; layers = 0; shade = next.person.group.getObjectByName('ground'); host.add(next.obj); next.step(0); seen?.dispose();
   }
 

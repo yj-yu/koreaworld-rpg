@@ -19,7 +19,7 @@ import { laugh, LAUGH_R } from './laugh-sound.js';
 import { pickStyle, styPose, walkStyleShader, bakeArmStyles, neutralPhases, switchOk, BAKE_WIDTH, ROWS, STY, strideOf, paceOf, pushesStroller, seatPhoneOn, pullsTrolley, seatCross, shopBag, smokes, smokeBeat, SLEEVE, sleeveShare, longSleeve, PUFF, puffOf, BEANIE, beanieShare, SCARF, scarfShare, coupleHold, PAD, padOf, MASK, maskShare, masked, grpPace, takeoutCup, crossLook } from './walk-style.js';
 import { hypot as hy } from '../lib/hyp.js';
 // 시민(NPC) 관리자. Vite 번들 밖 모듈(lazy-entry의 extMod('npc')로 처음 쓸 때 받는다). 번들 함수와 three.js는 globalThis.__koopLib로 받고, CSS는 번들에 남는다.
-import { drawKinds, pullInstances } from './kind-draw.js';
+import { drawKinds, lightBodies, pullInstances } from './kind-draw.js';
 import { drivingBody, touch, strikePerson } from '../traffic-ext/street-contact.js';
 const { THREE, SEOUL_DONGS, assetUrl, segProj, mkEl, ldJ, svJ, n3, getSh, loadGlbGeometries, wanted, lifeText, FleetSpecs, T3 } = globalThis.__koopLib;
 const { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } = T3;
@@ -144,7 +144,7 @@ export function createNpcManager(
   let ambG = null, ambArs = null, amb = null, ambP = null, ambKey = '', ambPkM = 0, ambLen = new Map(), ambRho = new Map(), ambNets = null;
   // travellers walking to and from transit (subway exits, rail terminals) as point sources spread over the chains near them
   let ambMx = null, ambHubMx = false; const ambHub = new Map();
-  let cMat, boneTex = null, styleTex = null, kindDraw = null, citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
+  let cMat, boneTex = null, styleTex = null, kindDraw = null, ambKinds = null, citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
   let rosterHour = -1;
   let lastBody, lastPX = 1e9, lastPZ = 1e9, lastKey = '', warmed = false, simT = 0, unread = 0, ride = null, trk = null, trkT = 0, hmT = 0;
   const homeIn = new Map();
@@ -2104,7 +2104,7 @@ export function createNpcManager(
         northClothes = clothes;
         const ids = ambArs.map(a => a.id), kids = ids.map((id, k) => AMB_KID.test(id) ? k : -1).filter(k => k >= 0), youth = ids.map((id, k) => /youth/.test(id) ? k : -1).filter(k => k >= 0), work = ids.map((id, k) => /worker/.test(id) ? k : -1).filter(k => k >= 0), office = ids.map((id, k) => /office/.test(id) ? k : -1).filter(k => k >= 0), old = ids.map((id, k) => AMB_OLD.test(id) ? k : -1).filter(k => k >= 0);
         const G = clothes ? clothes.tailor(THREE, ambG, ids) : ambG;
-        amb = m.createAmbientCrowd({ THREE, scene, G, fabric: clothes?.fabric, mat: cMat, people: newPeople(), max: 600, tail: 800, archs: ambArs.map(a => ({ id: a.id, h: a.heightM || 1.68 })), animName: NID[10], umb: pl?.umbKit?.(),
+        amb = m.createAmbientCrowd({ THREE, scene, G, kinds: ambKinds, fabric: clothes?.fabric, mat: cMat, people: newPeople(), max: 600, tail: 800, archs: ambArs.map(a => ({ id: a.id, h: a.heightM || 1.68 })), animName: NID[10], umb: pl?.umbKit?.(),
           look: (id, sd, hM) => {
             if (streetLook) return streetLook.look(id, sd);
             const hs = .93 + (sd % 15) * .01;
@@ -3766,7 +3766,7 @@ export function createNpcManager(
       if (grip) slot.pivot = uHP.value[slot.i];
     }
     batches.push(...new Map([...slots.values()].map(s => [s.m, s])).values());
-    if (merged && uRows) scene.add(kindDraw = drawKinds({ THREE, DataTexture, mesh: merged, uRows }));
+    if (merged && uRows) { ambKinds = { DataTexture, MeshDepthMaterial }; scene.add(kindDraw = drawKinds({ THREE, DataTexture, mesh: merged, uRows, light: lightBodies(THREE, ambG) })); }
     scene.add(ringMesh); ready = true; bump(0);
     if (st?.pos) { const t = todOf(), w = effW(); refreshActive(st.pos.x, st.pos.z, t, w); update(.016, st.pos, t, w); }
   });

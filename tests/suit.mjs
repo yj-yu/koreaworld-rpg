@@ -1,8 +1,8 @@
 // node tests/suit.mjs : 실제 슈트 메시와 아바타의 키, 체형 기준을 대조한다.
 import assert from 'node:assert/strict';
-import { Box3, Group, Scene, Vector3 } from 'three';
+import { Box3, Group, PointLight, Scene, Vector3 } from 'three';
 import { WIDTH, baseHeight, heightScale } from '../public/avatar/look.js';
-import { makeSuit, setThrust } from '../src/suit.js';
+import { makeSuit, setThrust, lendJetLight } from '../src/suit.js';
 import { createSuitUp } from '../src/suit-up.js';
 
 globalThis.window = {};
@@ -91,6 +91,23 @@ for (const skip of [false, true]) {
   checkScale(y, y * WIDTH[3]);
 }
 console.log('OK: 50 suit proportions, height limits, takeoff and skip');
+
+// Flying adds no light to the scene (a new light count rebuilds every shader): the jets borrow the one that is always there.
+{
+  const lamp = new PointLight(0xffebca, 0, 19, 2);
+  let lights = 0; suit.traverse(o => { if (o.isLight) lights++; });
+  assert.equal(lights, 0);
+  const parent = new Group(); parent.position.set(100, 0, 0); parent.add(suit); suit.visible = true;
+  lamp.intensity = 2; setThrust(suit, 0); lendJetLight(suit, lamp);
+  assert.equal(lamp.intensity, 2, 'a hall keeps its light');
+  setThrust(suit, 1); lendJetLight(suit, lamp);
+  assert.equal(lamp.intensity, 2.8); assert.equal(lamp.distance, 6);
+  const at = suit.userData.light.getWorldPosition(new Vector3());
+  assert.ok(lamp.position.distanceTo(at) < 1e-6 && Math.abs(at.x - 100) < 4);
+  lendJetLight(person, lamp);
+  assert.equal(lamp.intensity, 0, 'out after the suit is taken off');
+  suit.removeFromParent();
+}
 
 // 낮은 프레임 속도에서도 같은 시각에는 같은 쪽에서 진입하고 같은 곳을 본다.
 function sequence(hz, heightM) {

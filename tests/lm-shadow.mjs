@@ -52,6 +52,7 @@ for (const b of batches) {
   const p = b.geometry.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++, n++) assert.ok(corners.has(key(v.fromBufferAttribute(p, i).applyMatrix4(b.matrixWorld))));
   assert.equal(b.material.side, b.material.shadowSide);
+  for (let i = 0, S = b.geometry.boundingSphere; i < p.count; i++) assert.ok(v.fromBufferAttribute(p, i).distanceTo(S.center) <= S.radius + 1e-3, 'the sphere holds every point');
 }
 assert.equal(n, wall.geometry.attributes.position.count + fins.geometry.attributes.position.count);
 

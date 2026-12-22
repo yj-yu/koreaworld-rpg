@@ -25,10 +25,11 @@ import { CHUNK_SIZE } from '../chunk-format.js';
 import { wanted, honk, lifeText } from './street-life.js';
 import { FleetSpecs } from '../fleet/specs.js';
 import { hypot as Mhypot } from '../hyp.js';
+import { runAll } from '../frame-work.js';
 export { wanted } from './street-life.js';
 
 import {
-  buildRoadGraph, corridorOffset, eachNear, forkLane, hashSeed, markCirculating, mkEdge,
+  buildRoadGraph, roadGraphSteps, corridorOffset, eachNear, forkLane, hashSeed, markCirculating, mkEdge,
   ringSpeed, sampleEdgeAt, turnOf, viaductEdges,
 } from './road-graph.js';
 import {
@@ -138,13 +139,16 @@ export function mappedMergeSpeed(ag, other, dx, dz) {
   // The forward collision and emergency stop checks still run below.
   return Mmax(m[1] - 3 / 12, Msqrt(6 * Mmax(0, space)));
 }
-export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sampleTerrainPair, coverAt, streamer, coll, st, onToast, onRideChange, busLines, isLowSpec }) {
+export const createTrafficManager = opt => runAll(trafficSteps(opt));
+// The same manager a piece at a time. Every yield is a place where a frame may be drawn: nothing calls the manager before it is returned.
+export function* trafficSteps({ scene, manifest, heightAt, surfaceAt, sampleTerrainPair, coverAt, streamer, coll, st, onToast, onRideChange, busLines, isLowSpec }) {
   if (busLines) SEOUL_BUS_LINES = busLines;
   if (onToast) wanted.setToast(onToast);
   const lowSpec = !!isLowSpec?.();
   // roof lines beside each drawn vehicle, for the mirror image on glass and paint (traffic-ext/car-cabin.js)
   const street = !lowSpec && coll?.roofAt ? sw().street(coll, () => streamer?.committedCount) : null;
-  const TM = getTrafficMeta(), graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones, manifest?.mapOW, manifest?.mapW, manifest);
+  const TM = getTrafficMeta(), graph = yield* roadGraphSteps(manifest?.mapRoads, manifest?.places, manifest?.zones, manifest?.mapOW, manifest?.mapW, manifest);
+  yield;
   if (TM.help) globalThis.__game?.ui?.addHelp?.(...TM.help);
   const { nodes, edges, lights, busStops, edgeBuckets } = graph, ROAD_SURF_Y = TM.roadY || [];
   const motionFields = Object.fromEntries((TM.motion || []).map((name, i) => [name, { enumerable: true, get() { return this.motion[i]; }, set(v) { this.motion[i] = v; } }]));
@@ -219,6 +223,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   // [BLDG-A] the drawn instances (rIM, poleR) are culled against the camera that renders: update runs before the camera follows the player, and a
   // camera placed by a tool (gpu-a 1212-c: 10 to 22 m behind an ambulance 300 m from the player) rendered the list culled for the player's view,
   // so the ambulance was never drawn. The scene hook runs inside renderer.render after the camera matrix update and before buffers upload.
+  let syX = NaN, syZ = NaN, viewTime = -1;
   const sceneBR = scene.onBeforeRender;
   const pick = oncePerView(view => syncHi(syX, syZ, view));
   // The WebGPU build calls this one alone before it draws the sun's boxes.
@@ -318,6 +323,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   const TR_X = { taxi: 2.5, sedan: 2.5, hatch: 2.5, sedan_l: 2.5, suv: 2.5, suv_mid: 2.5, kcar_box: 2.5, ev: 2.5, truck: 2, delivery: 1.5, moto: 1.5, meal: 1.5 };
   const detail = globalThis.__koopDetail;
   for (const [k, model, fin, baseCount, isBus, busCat, pal0, vmax] of TM.agentSpec || []) {
+    yield;
     // Seoul and the cities carry far more cars at midday than the base fleet (Gangnam-daero about 160k a day, MOLIT/KOTI 2017; the base
     // fleet showed about a tenth of that): extra slots of the private kinds (TR_X, not on low spec) run only while the traffic's own time
     // a frame has room (trK, traffic-ext/regional.js extraShare), so a slow machine keeps the base fleet
@@ -340,6 +346,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     im.count = pk < 0 && !rsv ? cap : tot; // 세워 둔 차는 cnt 뒤 칸이다. 저사양에서 cap까지만 세면 그늘과 충돌만 남고 차가 안 보였다. 쉬는 칸은 크기 0이라 그리지 않는다
     if (pk >= 0) { im.vehicleModel = model; pkIM[pk] = im; im.pk0 = cnt; for (let i = cap; i < tot; i++) setM(im, i, 0, -9999, 0, 0, 0, _zeroScale); }
     if (rsv) for (let i = cap; i < tot; i++) setM(im, i, 0, -9999, 0, 0, 0, _zeroScale);
+    yield;
     // 그리는 것은 im.rIM(같은 정점 버퍼 공유): 매 프레임 살아 있고 시야(여유 각) 안이며 고정밀로 옮겨지지 않은 차만 앞에서부터 채운다.
     // im은 차 칸별 자료(행렬, 색, aSig)로만 쓰고 그리지 않는다(빈 칸, 뒤쪽 차의 삼각형을 그리지 않음, DC 같음).
     const rg = new THREE.BufferGeometry(), lo = (g, tag) => {
@@ -354,6 +361,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // 먼 차: 같은 모델에서 1픽셀이 안 되는 굴곡과 안 보이는 속만 뺀 형상(교통 팩 "~far"). 색, 신호, 바퀴 축은 가까운 차와 같은 자료를 쓴다.
     // 일반 형상("~std"): 25 ~ 60 m, 화질이 낮음이면 가까이에서도 쓴다.
     for (const q of ['far', 'std']) {
+      yield;
       const fg = parkedGeometry(model, (fin ?? 'default') + '~' + q, true)?.clone();
       if (fg) fg.busRows = rg.busRows, fg.cabOf = rg, // 거리 단계가 바뀌어도 같은 차에는 같은 사람이 탄다(sign-wheel.js uCab)
         im.rIM[q] = lo(fg, '-' + q);
@@ -393,7 +401,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         kI: i, // index within its kind (agentSpec row)
         xo: false, // [BLDG-B] expressway-only car (regional.js hwK band above the place share): starts on and keeps to the expressway
         // per-frame numbers written later, declared as numbers so every agent keeps one shape and the writes stay unboxed (NaN reads like the unset value there)
-        lv: 0, _pz: NaN, _pL: NaN, _pK: NaN, _hx: NaN, _hz: NaN, _h0: NaN, _h1: NaN, _hK: NaN, _whoV: NaN, rlT: NaN, rlW: NaN, startWait: NaN, wx: NaN, wz: NaN, bkT: NaN, sdC: NaN, sdL: NaN, sdT: NaN,
+        lv: 0, _hs: 0, _gx: NaN, _gz: NaN, _gw: NaN, _sx: 0, _sy: 0, _sz: 0, _sw: 0, _rx: 0, _ry: 0, _rz: 0, _rw: 0, _pz: NaN, _pL: NaN, _pK: NaN, _hx: NaN, _hz: NaN, _h0: NaN, _h1: NaN, _hK: NaN, _whoV: NaN, rlT: NaN, rlW: NaN, startWait: NaN, wx: NaN, wz: NaN, bkT: NaN, sdC: NaN, sdL: NaN, sdT: NaN,
         wp: 0, rw: 0, hc: 0, // only read as (x || 0), !x or x > n, so 0 reads like the unset value
       };
       // maxSpeed, len and wid are whole numbers for the buses (made first) and fractions for later kinds. Declared as NaN and set here, the fields are doubles
@@ -607,12 +615,16 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   // aSig에는 칸 번호 x 32를 더해 넘긴다(앞 5비트 = 깜빡이,브레이크,경광등). 셰이더 vP.w = floor(aSig / 32)로 차마다 무늬가 칸을 따라간다.
   // 시야 검사: 카메라 절두체를 구(반경 12 m + 거리의 25 %, 약 14도 여유)로 본다. 카메라가 빨리 돌아도 가장자리 차가 늦게 나타나지 않게.
   const _fr = new THREE.Frustum(), _fm = new THREE.Matrix4(), _sp = new THREE.Sphere();
-  let syX = NaN, syZ = NaN, viewTime = -1;
   // 시점과 플레이어의 위치는 다르다. 재배치 후보만 마지막 카메라로 검사한다.
   // 멀리 날아가도 풀을 소진하지 않도록 900m 밖은 회수한다.
   const inShot = a => {
     const m = a.motion;
     return simTime - viewTime < .5 && _fr.intersectsSphere(_sp.set(_pos.set(m[4], m[5] + 1, m[6]), a.len * .5 + 2));
+  };
+  // Out of the last picture with 12 m to spare: a car steps every turn again before it shows at the edge. No picture (tests): all seen.
+  const hidden = a => {
+    const m = a.motion;
+    return simTime - viewTime < .5 && !_fr.intersectsSphere(_sp.set(_pos.set(m[4], m[5] + 1, m[6]), a.len * .5 + 12));
   };
   const canRetire = (a, x, z) => unseen(a.motion[4], a.motion[6], x, z) && !inShot(a);
   // 차 한 대(칸 i)의 행렬, 색, 신호를 그리는 배치 m의 e번째에 적는다.
@@ -711,7 +723,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   //   turns into one; buses keep their routes), no parked cars on them. The graph itself is built as before (same edges and ids)
   let plK = 1, plT = 0, hwKv = 0; /* 지방 자리 몫(regional.js placeK), 고속도로 몫(hwK) */
   // trK: share of the extra slots (TR_X) in service, from this module's own update time (trMs, EMA; traffic-ext/regional.js extraShare)
-  let trK = 0, trF = null, trMs = 0, xSp = false;
+  let trK = 0, trF = null, trMs = 0, xSp = false, stepN = 0, dtA = 1 / 30, nearN = 1, hideN = 1;
   let devK = 1, devF = null; /* 기기 성능 몫(regional.js devTraffic, 단순화) */
   let rush, RX = null, CF = null, FX = null, fxP = null, EM = null, emP = null, EMs = null, emsP = null, wetK = 1, brK = 1, hdK = 1, hbK = 1, jamL = 0, jamK = 0, jamP = false, jamA = false, jamR = false, _jamSp = 0, _jamF = 0, airL = 0;
   let beams, beamsP;
@@ -1255,7 +1267,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   function spawnAgent(ag, px, pz, salt, ring, tries = 4, at = null, rankDeparture = false) {
     if (ag.skid || ag.condition != null) impacts?.forget(ag);
     if (ag.isBus) { ag.doorAt = null; ag.waitUntil = 0; ag.servedStop = false; }
-    dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null; ag.pT = null; ag.rb = ag.fr = ag.pull = 0; perfN.spawns++; if ((xSp = ag.xtra > 0)) nearSp = 0;
+    dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null; ag.pT = null; ag.rb = ag.fr = ag.pull = 0; perfN.spawns++; ag._hs = 0; ag._gx = NaN; if ((xSp = ag.xtra > 0)) nearSp = 0;
     _jamF = ag.jrF; ag.jrF = 0;
     // [BLDG-A] V53 evening parcel rounds near Busan and Daegu homes: most box vans and 1 t trucks start on a residential street (zone 'home')
     const hs = vanEve > 0 && !ag.fz && (ag.kind === 'kcar_box' || ag.kind === 'truck') && hashSeed(salt, 11) < 0.9 * vanEve;
@@ -1867,13 +1879,16 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (q.i >= agents.length && spQ === q) spQ = null;
     for (const im of meshList) im.instanceMatrix.needsUpdate = true;
   }
-  function initSpawn(px, pz) {
+  const initSpawn = (px, pz) => runAll(initSteps(px, pz));
+  function* initSteps(px, pz) {
     refreshViaducts(px, pz, 1);
+    yield;
     anyView = true;
     // A full teleport respawns every slot. Only this visit's accepted
     // positions should reserve space, not the outgoing traffic snapshot.
     if (!krN) for (const a of agents) a.active = false;
-    spawnAll(px, pz, null);
+    if (spSlice || slicedGame) spawnAll(px, pz, null);
+    else for (let i = 0; i < agents.length; i++) { if (!(i & 7)) yield; spawnAgent(agents[i], px, pz, i + 1); }
     anyView = false; tpFresh = 2;
     for (const im of meshList) im.instanceMatrix.needsUpdate = true;
     lastLightPx = px; lastLightPz = pz;
@@ -3365,6 +3380,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     //   도로 위 차의 1 % 아래, 추정. 순찰차는 단속 놀이 때문에 절반 남김). 쫓는 경찰차와 출동 중인 차는 그대로
     // 지방 자리 몫: 길이 적은 시골일수록 차가 적다 (regional.js placeK, 2초마다). 시간표 고속버스와 구역 차(fz)는 빼고, 시골 오토바이는 차와 같이(차 가운데 몫은 그대로)
     if (north || !krN) plK = 1, hwKv = 0; else if (RX?.placeK && (plT -= dt) <= 0) { plT = 2; plK = RX.placeK(edges, px, pz, manifest.origin); hwKv = RX.hwK ? RX.hwK(edges, px, pz) : 0; }
+    // Full steps run at 25 to 30 a second (the traffic tests' own step is 1/30 s) and at 15 to 20 for a car over 150 m away, or
+    //   over 60 m away and outside the picture, each car in its own turn; in between it glides (glide). A slow frame steps every car.
+    stepN++; if (dt > 0) dtA += (Mmin(.1, dt) - dtA) * .1;
+    nearN = Mmax(1, Mfloor(.0405 / dtA)); hideN = Mmax(1, Mfloor(.0665 / dtA));
     const sBus = !krN && RX?.seoulBusShare ? RX.seoulBusShare(sH) : 1;
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i], m = ag.motion, d2 = (m[4] - px) ** 2 + (m[6] - pz) ** 2;
@@ -3448,30 +3467,42 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       }
       else if (ag.fr && PU) PU.drive(ag, m, dt);
       else {
-        const e = edge;
-        advanceAgentSpeed(ag, e, dt);
-        if (m[0] >= e.L) {
-          const next = ag.nf === e && ag.nx ? ag.nx : chooseNextEdge(ag, e);
-          ag.nf = null;
-          if (!next) { if (canRetire(ag, px, pz)) spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); else m[0] = e.L, m[1] = 0, ag.respawn = 1; continue; }
-          // [BLDG-A] a rural motorbike about to leave the village roads (no c4 road goes on) is placed again on one when out of view
-          if (ag.fz === 'rural' && next.c < 4 && canRetire(ag, px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
-          // [BLDG-A] a meal-time delivery bike leaving the restaurant streets (next road not within 400 m of a food hub) starts again near one when out of view
-          // [BLDG-A] V53 by evening a road near a home cell is a delivery road too (traffic-ext/freight.js mealRoad)
-          if (ag.fz === 'meal' && !(FX?.mealRoad ? FX.mealRoad(next.mx, next.mz) : FX?.nearHub(next.mx, next.mz, 400)) && canRetire(ag, px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
-          // [BLDG-A] V42 a downtown tow truck or enforcement car about to leave the downtown streets (a c0/c1 road, or 400 m from a restaurant hub) starts again downtown when out of view
-          if (ag.fz === 'down' && (next.c < 2 || !FX?.nearHub(next.mx, next.mz, 400)) && canRetire(ag, px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
-          // [BLDG-A] V51 a container truck about to leave the regional c 0..2 roads of the port corridors starts again in them when out of view
-          if (ag.fz === 'port' && !FX?.edgeOk('port', next) && canRetire(ag, px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
-          // [BLDG-B] an expressway-only car (xo) about to leave the expressway starts again on it when out of view
-          if (ag.xo && (next.c || !next.kr) && canRetire(ag, px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
-          if (ag.turn && !ag.pursuit && !ag.sr && next.v !== e.u && laneCount(e) > 1) tlS[0]++, tlS[1] += !laneFits(e, ag.turn, ag.lane, laneCount(e));
-          if (ag.hl?.a) ag.hl.s -= e.L;
-          if (ag.isBus) ag.servedStop = false;
-          ag.rampExit = e.ys && next;
-          m[0] = Mmax(0, m[0] - e.L); ag.edge = next; const pl = ag.lane; ag.lane = pickLane(ag, next, 1, e); if (next.rw) RW.spawn(ag, next, m[0], pl); ag.pt = ag.turn; ag.rtW = ag.turn = 0; ag.rtH = null; if (ag.cv) ag.cv[7] = 1;
+        const e = edge, n = ag.pursuit || ag.sr || ag === ridingAgent ? 1 : d2 > 22500 || d2 > 3600 && hidden(ag) ? hideN : nearN;
+        ag._hs += dt;
+        const go = n < 2 || (stepN + i) % n === 0;
+        const drawn = go && m[4] === ag._gx && m[6] === ag._gz && m[9] === ag._gw, qx = m[4], qy = m[5], qz = m[6], qw = m[9];
+        if (drawn) { m[4] = ag._sx; m[5] = ag._sy; m[6] = ag._sz; m[9] = ag._sw; }
+        if (!go) glide(ag, dt);
+        else {
+          const sdt = ag._hs; ag._hs = 0; ag._sx = m[4]; ag._sy = m[5]; ag._sz = m[6]; ag._sw = m[9];
+          advanceAgentSpeed(ag, e, sdt);
+          if (m[0] >= e.L) {
+            const next = ag.nf === e && ag.nx ? ag.nx : chooseNextEdge(ag, e);
+            ag.nf = null;
+            if (!next) { if (canRetire(ag, px, pz)) spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); else m[0] = e.L, m[1] = 0, ag.respawn = 1; continue; }
+            // [BLDG-A] a rural motorbike about to leave the village roads (no c4 road goes on) is placed again on one when out of view
+            if (ag.fz === 'rural' && next.c < 4 && canRetire(ag, px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
+            // [BLDG-A] a meal-time delivery bike leaving the restaurant streets (next road not within 400 m of a food hub) starts again near one when out of view
+            // [BLDG-A] V53 by evening a road near a home cell is a delivery road too (traffic-ext/freight.js mealRoad)
+            if (ag.fz === 'meal' && !(FX?.mealRoad ? FX.mealRoad(next.mx, next.mz) : FX?.nearHub(next.mx, next.mz, 400)) && canRetire(ag, px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
+            // [BLDG-A] V42 a downtown tow truck or enforcement car about to leave the downtown streets (a c0/c1 road, or 400 m from a restaurant hub) starts again downtown when out of view
+            if (ag.fz === 'down' && (next.c < 2 || !FX?.nearHub(next.mx, next.mz, 400)) && canRetire(ag, px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
+            // [BLDG-A] V51 a container truck about to leave the regional c 0..2 roads of the port corridors starts again in them when out of view
+            if (ag.fz === 'port' && !FX?.edgeOk('port', next) && canRetire(ag, px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
+            // [BLDG-B] an expressway-only car (xo) about to leave the expressway starts again on it when out of view
+            if (ag.xo && (next.c || !next.kr) && canRetire(ag, px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
+            if (ag.turn && !ag.pursuit && !ag.sr && next.v !== e.u && laneCount(e) > 1) tlS[0]++, tlS[1] += !laneFits(e, ag.turn, ag.lane, laneCount(e));
+            if (ag.hl?.a) ag.hl.s -= e.L;
+            if (ag.isBus) ag.servedStop = false;
+            ag.rampExit = e.ys && next;
+            m[0] = Mmax(0, m[0] - e.L); ag.edge = next; const pl = ag.lane; ag.lane = pickLane(ag, next, 1, e); if (next.rw) RW.spawn(ag, next, m[0], pl); ag.pt = ag.turn; ag.rtW = ag.turn = 0; ag.rtH = null; if (ag.cv) ag.cv[7] = 1;
+          }
+          ag._fd = d2 > 62500; updateAgentPose(ag, d2 < 810000, sdt);
+          const rx = ag._rx, ry = ag._ry, rz = ag._rz, rw = ag._rw;
+          if (nearN > 1 || hideN > 1) glideFrom(ag, sdt);
+          ag._sx = m[4]; ag._sy = m[5]; ag._sz = m[6]; ag._sw = m[9]; ag._gx = NaN;
+          if (drawn && n > 1) easeIn(ag, qx + rx * dt - m[4], qy + ry * dt - m[5], qz + rz * dt - m[6], qw + rw * dt - m[9], sdt, dt, n);
         }
-        ag._fd = d2 > 62500; updateAgentPose(ag, d2 < 810000, dt);
       }
       if (ag.isBus) displays.update(ag.bi, shNo(ag), shName(ag));
       if (ag.pursuit && ag.active && !ag.off && Mabs(m[5] - py) < 2.4) {
@@ -3547,6 +3578,34 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       for (const q of parked) { const m = q.motion; if ((m[4] - x) ** 2 + (m[6] - z) ** 2 < r * r) { apPO.x = m[4]; apPO.z = m[6]; apPO.y = m[5]; apPO.ref = q; f(apPO); } }
     },
   };
+  // Between two full steps a car keeps the motion of its last one (position and height), so it still moves every frame.
+  // The step starts again from where the last step left it, so the driving rules never see the glide.
+  function glideFrom(ag, sdt) {
+    const m = ag.motion, v = m[1], dx = m[4] - ag._sx, dy = m[5] - ag._sy, dz = m[6] - ag._sz, d = v * sdt;
+    if (v > 0 && Mabs(Mhypot(dx, dz) - d) < .04 + d * .1) { ag._rx = dx / sdt; ag._rz = dz / sdt; }
+    else { ag._rx = m[7] * v; ag._rz = m[8] * v; } // a correction (kerb clamp, new edge) is not a speed
+    ag._ry = v > 0 && Mabs(dy) < .25 * d ? dy / sdt : 0; ag._rw = 0; // the heading is never guessed ahead (a corner of the road line is one short turn): easeIn spreads it
+  }
+  // The new step is a little off the pose the glide has shown (o). Showing it at once would make the car hop, so the difference goes
+  // away over the n frames until the next step, and never faster backwards than the car moves on: a stopping car does not roll back.
+  function easeIn(ag, ox, oy, oz, ow, sdt, dt, n) {
+    const m = ag.motion, al = ox * m[7] + oz * m[8];
+    ow -= Mround(ow / 6.2832) * 6.2832;
+    if (Mabs(ox) + Mabs(oz) + Mabs(oy) + Mabs(ow) < .002 || Mhypot(ox, oz) > .6 || Mabs(oy) > .3 || Mabs(ow) > 1.2) return;
+    const keep = al > 0 ? al - Mmin(al, m[1] * sdt * .7) : 0, x = (ox - keep * m[7]) / n, z = (oz - keep * m[8]) / n, y = oy / n, w = ow / n;
+    m[4] = ag._gx = m[4] + ox - x; m[5] += oy - y; m[6] = ag._gz = m[6] + oz - z; m[9] = ag._gw = m[9] + ow - w;
+    ag._rx -= x / dt; ag._ry -= y / dt; ag._rz -= z / dt; ag._rw -= w / dt;
+    writeInstanceMatrix(ag);
+  }
+  function glide(ag, dt) {
+    const m = ag.motion;
+    if (!(m[4] === ag._gx && m[6] === ag._gz) && !(m[4] === ag._sx && m[6] === ag._sz)) { // placed somewhere else since the last step (new spawn): that is the state now
+      ag._sx = m[4]; ag._sy = m[5]; ag._sz = m[6]; ag._sw = m[9]; ag._rx = m[7] * m[1]; ag._rz = m[8] * m[1]; ag._ry = ag._rw = 0;
+    }
+    if (!(m[1] > 0)) return;
+    m[4] = ag._gx = m[4] + ag._rx * dt; m[5] += ag._ry * dt; m[6] = ag._gz = m[6] + ag._rz * dt; m[9] = ag._gw = m[9] + ag._rw * dt;
+    writeInstanceMatrix(ag);
+  }
   function placeImpact(ag, pitch, roll) {
     const m = ag.motion;
     m[12] = m[13] = NaN;
@@ -3610,7 +3669,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     return true;
   }
 
-  if (st?.pos) initSpawn(st.pos.x, st.pos.z);
+  yield;
+  if (st?.pos) yield* initSteps(st.pos.x, st.pos.z);
 
   // [BLDG-A] V41 shot helper (gpu-a): the nearest active ambulance or fire engine (or police car) to the player runs with its light bar on
   // (or off). Idle emergency vehicles drive with the bar dark (spawn lights 30 %, regional runs every 3 to 5 min from a base 120 to 850 m

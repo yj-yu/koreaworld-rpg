@@ -339,6 +339,8 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       onDispose: () => { levels.forEach(l => l.dispose()); for (const [c, l] of on) l.includes(c) && l.splice(l.indexOf(c), 1); on.clear(); meshes.forEach(m => { o.scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.dispose(); }); },
     });
     api.meshes = all = [api.mesh, ...meshes]; // 종류 순서(검사,__game 확인용)
+    // One material for all but the two-sided antennas: prop-levels.js then draws them in one call.
+    meshes.forEach((m, i) => { if (i !== 2) { m.material.dispose(); m.material = api.mesh.material; } });
     // 메시 이름(gpu-a 촬영,__game 장면 검색용): roof-life, roof-life-1 … roof-life-3(종류 순서)
     all.forEach((m, i) => { m.name = i ? 'roof-life-' + i : 'roof-life'; });
     // 거리별 단계(public/app-ext/prop-levels.js): 가까우면 디테일, 멀면 원거리 모양. 메시의 배치,색,개수는 그대로

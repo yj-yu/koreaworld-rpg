@@ -72,7 +72,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
   let bx, bz, lastCommit, lastLampVersion, compactKey = '', placedKey = '', cityKey = '', placed = [], sinceRebuild = Infinity, disposed = false, radius = 0;
 
   // 다시 놓기는 정류장 닻 하나씩 여러 프레임(프레임당 3 ms)에 나눠 계산하고, 다 되면 한 프레임에 바꿔 단다.
-  // 차 속도로 달리면 0.5 초마다 다시 놓아 한 번에 50 ~ 90 ms씩 멈췄다. requestAnimationFrame이 없거나(node 시험) 처음이면 바로 끝낸다
+  // 차 속도로 달리면 0.5 초마다 다시 놓아 한 번에 50 ~ 90 ms씩 멈췄다. requestAnimationFrame이 없으면(node 시험) 바로 끝낸다
   let job = null;
   function rebuild(x, z, lowSpec, sync) {
     const roads = Array.from(streamer.roadWaysAround(x, z, radius + 60));
@@ -138,7 +138,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     if (job) stepJob(3);
     else if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 110) || lampVersion !== lastLampVersion || (commit !== lastCommit && sinceRebuild >= 0.5))) {
       lastCommit = commit; lastLampVersion = lampVersion; sinceRebuild = 0; radius = nextRadius;
-      rebuild(p.x, p.z, lowSpec, typeof requestAnimationFrame === 'undefined' || bx === undefined);
+      rebuild(p.x, p.z, lowSpec, typeof requestAnimationFrame === 'undefined');
     }
     stepTodGlow(uGlow, tod, dt);
     shelters.visible = shelters.count > 0;

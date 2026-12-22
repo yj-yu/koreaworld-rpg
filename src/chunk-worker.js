@@ -472,7 +472,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
         }
       }
       if (detailFacade) {
-        const cc = (dm & 1 ? ac0 : glass ? TB[11] : wc).map(v => min(1, v * (glass || ov ? 1 : 1.12)) * shade);
+        const cc = mul(dm & 1 ? ac0 : glass ? TB[11] : wc, shade);
         eq(wallB, facadeTop, top, cc);
         if (dm) {
           const ac = mul(ac0, shade), ew = (a, b, o, y0, y1) => edgeQuad(wallB, a, b, o, y0, y1, ac);

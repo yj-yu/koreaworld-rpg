@@ -360,7 +360,7 @@ diffuseColor.rgb*=mix(.72,1.,smoothstep(0.,.12,vScP.y));}`)
 }
 
 export function createStreetClutter({ THREE }, scene) {
-  const G = () => globalThis.__game, shops = new Map(), spots = new Map(), o3 = new THREE.Object3D(), col = new THREE.Color();
+  const G = () => globalThis.__game, shops = new Map(), sets = new Map(), spots = new Map(), o3 = new THREE.Object3D(), col = new THREE.Color();
   let key = '', dead = 0, page = null, kinds = null, material = null, atlas = null, shown = 0, moto = null, dress = null, bikes = 0;
   const rows = Array.from({ length: PARTS + 1 }, () => ({ at: [], color: [] }));
   const ensure = () => {
@@ -436,6 +436,15 @@ export function createStreetClutter({ THREE }, scene) {
     o3.position.set(x, y, z); o3.rotation.order = 'YXZ'; o3.rotation.set(0, yaw + (hash(Math.round(x * 10), Math.round(z * 10)) < .5 ? Math.PI / 2 : -Math.PI / 2), 0);
     o3.updateMatrix(); moto.setMatrixAt(bikes, o3.matrix); moto.setColorAt(bikes++, col.setRGB(...MOTO.paint[tint & 3]));
   };
+  // The same shops are laid out again on every step of the street: remember their things for this quarter of an hour.
+  let setsAt = null;
+  const thingsOf = (cat, name, seed, h) => {
+    const q = Math.round(h * 4), k = cat + '|' + name;
+    if (setsAt !== q || sets.size > 4000) { sets.clear(); setsAt = q; }
+    let e = sets.get(seed);
+    if (e?.k !== k) sets.set(seed, e = { k, items: clutterOf(cat, name, seed, h) });
+    return e.items;
+  };
   function rebuild(px, pz, h) {
     const g = G(), coll = g?.streamer?.collider;
     if (!coll?.sidewalkAt) return false;
@@ -447,7 +456,7 @@ export function createStreetClutter({ THREE }, scene) {
       for (const s of chunkShops(tx, tz) || []) {
         const [x, z, , cat, name] = s;
         if ((x - px) ** 2 + (z - pz) ** 2 > RR * RR || cat > 5) continue;
-        const seed = Math.round(x * 10) * 7919 + Math.round(z * 10), items = clutterOf(cat, name, seed, h);
+        const seed = Math.round(x * 10) * 7919 + Math.round(z * 10), items = thingsOf(cat, name, seed, h);
         if (!items.length) continue;
         if (!spots.has(seed)) {
           // slice the pavement searches (about 4 ms per tick) and warm collider cells on demand

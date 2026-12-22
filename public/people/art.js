@@ -18,7 +18,8 @@ export function createArt({ THREE, renderer, base, sizes, pictures }) {
   };
   const steps = (file, s) => pictures.levels(file, { w: s.w, h: s.h, small: s.small });
   function upload(s, layer, list, name) {
-    const t = s.texture.value, target = gl.TEXTURE_2D_ARRAY, { state } = renderer; if (name) s.filled.set(layer, name); renderer.initTexture(t);
+    const t = s.texture.value; if (name) s.filled.set(layer, name); if (renderer.writeLayer) { renderer.writeLayer(t, layer, list); return; } // the WebGPU renderer, src/webgpu/people
+    const target = gl.TEXTURE_2D_ARRAY, { state } = renderer; renderer.initTexture(t);
     state.activeTexture(gl.TEXTURE0); state.bindTexture(target, renderer.properties.get(t).__webglTexture); state.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); state.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); state.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     list.forEach((l, k) => { if (s.packed) gl.compressedTexSubImage3D(target, k, 0, 0, layer, l.width, l.height, 1, s.gl, l.data); else gl.texSubImage3D(target, k, 0, 0, layer, l.width, l.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, l.data); }); state.unbindTexture();
   }

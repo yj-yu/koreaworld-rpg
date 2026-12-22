@@ -881,6 +881,33 @@ function collectDisp(root, out) {
 // bcK: 32 m 칸 열쇠를 작은 정수(Smi) 범위로(15비트씩, 1,048 km마다 겹치지만 건물 상자 검사로 걸러져 결과 같음). 큰 수 열쇠는 조회마다 힙 숫자를 만들었다
 const bcK = (i, j) => ((i & 0x7fff) << 15) | (j & 0x7fff), NOB = [];
 const bcPut = (m, b) => { for (let i = Mf((b.x0 - 8) / 32), i1 = Mf((b.x1 + 8) / 32); i <= i1; i++) for (let j = Mf((b.z0 - 8) / 32), j1 = Mf((b.z1 + 8) / 32); j <= j1; j++) { const k = bcK(i, j), a = m.get(k); a ? a.push(b) : m.set(k, [b]); } };
+// The extra list (17,000 boxes in Gangnam) loses a few boxes in the middle about twice a second while the player drives. Take just those out of
+// the grid instead of filling it again (150 MB of garbage in 15 s). s: the list as the grid knows it, c: the cells each box went into.
+// Says false when a grid from scratch is simpler or a box has moved since: the buckets always equal those of a rebuild.
+const bcAt = (b, c, o) => { c[o] = Mf((b.x0 - 8) / 32); c[o + 1] = Mf((b.x1 + 8) / 32); c[o + 2] = Mf((b.z0 - 8) / 32); c[o + 3] = Mf((b.z1 + 8) / 32); }, _c4 = [0, 0, 0, 0];
+const bcKeep = (G, list, from = 0) => {
+  if (!G.c || G.c.length < list.length * 4) { const c = new Int32Array(list.length * 5 + 256); if (G.c) c.set(G.c); G.c = c; }
+  for (let i = from; i < list.length; i++) { G.s[i] = list[i]; bcAt(list[i], G.c, i * 4); }
+  G.s.length = list.length;
+};
+const bcSync = (G, list) => {
+  const { s, c, m } = G, n = s.length, gone = [];
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    if (s[i] !== list[j]) { if (gone.push(i) > 600) return false; continue; }
+    bcAt(s[i], _c4, 0); const o = i * 4;
+    if (_c4[0] !== c[o] || _c4[1] !== c[o + 1] || _c4[2] !== c[o + 2] || _c4[3] !== c[o + 3]) return false;
+    j++;
+  }
+  for (const i of gone) for (let x = c[i * 4]; x <= c[i * 4 + 1]; x++) for (let z = c[i * 4 + 2]; z <= c[i * 4 + 3]; z++) {
+    const a = m.get(bcK(x, z)), k = a ? a.indexOf(s[i]) : -1;
+    if (k >= 0) a.splice(k, 1);
+  }
+  for (let q = j; q < list.length; q++) bcPut(m, list[q]);
+  bcKeep(G, list, gone[0] ?? n);
+  G.n = list.length; G.f = list[0]; G.l = list[list.length - 1];
+  return true;
+};
 const cKey = (tx, tz) => tx * 65536 + tz, RCELL = 20, rcKey = (x, z) => x * 131072 + z;
 // 경계를 넘는 램프의 바깥 차로까지 두 칸을 온전히 조회한다. 예열과 주행에 같은 범위를 쓴다.
 const ROAD_REACH = 2 * RCELL;
@@ -1278,7 +1305,9 @@ export class ChunkCollider {
   addExtra(list) { this.extra.push(...list); }
   removeExtra(list) {
     const gone = new Set(list);
-    this.extra = this.extra.filter(b => !gone.has(b));
+    const old = this.extra, grid = this._bg.get(old);
+    this.extra = old.filter(b => !gone.has(b));
+    if (grid) this._bg.set(this.extra, grid);
     if (gone.has(this.lastRoof)) this.lastRoof = null;
   }
   // 건물 목록(청크별, extra)이 크면 32m 칸 격자(상자 + 8m)로 나눠 p가 든 칸의 건물만 본다(목록 순서 유지, 길이나 처음,끝 항목이 바뀌면 다시 만든다, 반경 3m 넘으면 전체)
@@ -1286,7 +1315,7 @@ export class ChunkCollider {
     if (list.length < 48 || r > margin) return list;
     let G = this._bg.get(list);
     if (!G || G.f !== list[0] || G.v !== list._v || list.length < G.n || G.l !== list[G.n - 1]) {
-      G = { n: list.length, f: list[0], l: list[list.length - 1], v: list._v, m: null };
+      if (!G?.s || G.v !== list._v || !bcSync(G, list)) G = { n: list.length, f: list[0], l: list[list.length - 1], v: list._v, m: null };
       this._bg.set(list, G);
     } else if (G.n !== list.length) {
       // Only appended since the grid was built (landmark outlines, zones and street props arrive this way into the 11k extra list):
@@ -1300,12 +1329,14 @@ export class ChunkCollider {
         }
         if (G.m) bcPut(G.m, b);
       }
+      if (G.s) bcKeep(G, list, G.n);
       G.n = list.length; G.l = list[list.length - 1];
     }
     if (G.x0 !== undefined && (p.x < G.x0 - r || p.x > G.x1 + r || p.z < G.z0 - r || p.z > G.z1 + r)) return NOB;
     if (!G.m) {
       G.m = new Map();
       for (const b of list) bcPut(G.m, b);
+      if (list === this.extra) { G.s = []; bcKeep(G, list); }
     }
     return G.m.get(bcK(Mf(p.x / 32), Mf(p.z / 32))) || NOB;
   }

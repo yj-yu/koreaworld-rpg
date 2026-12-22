@@ -54,6 +54,32 @@ const draw = page => { page.onBeforeRender(null, scene, camera); return [...page
   levels.dispose(); assert.ok(!page.parent && mesh.layers.test(camera.layers));
   scene.remove(mesh);
 }
+// Props with one material in common share a page, so they are one draw. Each keeps its own versions, count and visibility.
+{
+  const A = make(), B = make(), C = make(); let asked = 0;
+  B.material = A.material; B.instanceColor = null; C.material = A.material; C.castShadow = true;
+  const [a, b, c] = [A, B, C].map((mesh, i) => attachLevels({ THREE, scene, mesh, far: box(1), hi: async () => { asked++; return box(5 + i); } }));
+  await wait();
+  assert.equal(draw(a.page.mesh).length, 3); assert.ok(B.layers.test(camera.layers), 'the second waits on its usual mesh');
+  assert.notEqual(c.page, a.page, 'another shadow setting, another page');
+  await new Promise(r => setTimeout(r, 300));
+  assert.ok(a.page === b.page && !B.layers.test(camera.layers));
+  const page = a.page.mesh; draw(page); await wait();
+  assert.ok(asked >= 2, 'both get their detailed version');
+  assert.deepEqual(draw(page), [5, 2, 1, 6, 2, 1]);
+  const colour = page._colorsTexture.image.data, moved = page._matricesTexture.image.data;
+  assert.deepEqual([colour[4], colour[8 * 4 + 4], colour[8 * 4 + 5]].map(v => +v.toFixed(3)), [.125, 1, 1], 'white where a mesh has no colours');
+  page._matricesTexture.onUpdate(); page._matricesTexture.clearUpdateRanges();
+  B.count = 2; B.setMatrixAt(1, new THREE.Matrix4().setPosition(1, 0, -at[1])); B.instanceMatrix.needsUpdate = true;
+  const sent = page._matricesTexture.updateRanges, wide = page._matricesTexture.image.width * 4;
+  assert.deepEqual(draw(page), [5, 2, 1, 6, 2]);
+  assert.equal(moved[9 * 16 + 12], 1);
+  assert.ok(sent.length && sent.every(r => r.start % wide === 0 && r.count === wide && r.start + r.count > 8 * 16 && r.start < 10 * 16), 'only the lines of the mesh that changed');
+  B.visible = false; assert.deepEqual(draw(page), [5, 2, 1]); B.visible = true;
+  a.dispose(); assert.ok(A.layers.test(camera.layers) && !page.parent);
+  assert.deepEqual(draw(b.page.mesh), [6, 2], 'the other one stays');
+  b.dispose(); c.dispose(); scene.remove(A, B, C);
+}
 // Model files: the detailed version goes into the space the list keeps for it, without a new page.
 {
   const mesh = make(), hi = box(4);

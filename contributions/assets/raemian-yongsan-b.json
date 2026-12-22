@@ -1,0 +1,19 @@
+{
+  "id": "raemian-yongsan-b",
+  "kind": "landmark",
+  "name": "Glass residences and east bridge end B (동쪽 연결 통로와 주거동 B)",
+  "files": [
+    "models/heroes/raemian-yongsan-b.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.96729025325,
+    37.52942924741
+  ],
+  "notes": "Original procedural model on existing parcel -2_8 #203, Seoul. Three bowed curtain walls around a tall central core. The retail podium, two shafts and bridge are based on https://raemian.co.kr/sales/yongsan3 and https://www.raemian.co.kr/upload/estate/estate_31595515.jpg. Compared 150 m, 40 floors and the elevated link at level 19 against https://www.openstreetmap.org/way/575698711 and https://www.openstreetmap.org/way/1163001092 (OpenStreetMap contributors). The bridge height, cross section and floor 20 landing are estimates. Compared Esri World Imagery Wayback 13851 and 12718. Facades, colours, equipment and entrances are approximate. Walkable surfaces and lifts are for gameplay. Generated with scripts/gen-raemian-yongsan.mjs. No external imagery, logos or geometry embedded."
+}

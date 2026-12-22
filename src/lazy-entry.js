@@ -3,7 +3,7 @@ import * as FleetModels from './fleet/models.js';
 import { steerRoad } from './fleet/handling.js';
 import { fleetBrake, fleetNight } from './fleet/exterior.js';
 import { createRooftopProps, loadRooftopProps } from './props/rooftop-props.js';
-import { createAllStreetProps } from './street-props-bundle.js';
+import { streetPropsSteps } from './street-props-bundle.js';
 import { createSubwaySystem, loadSubwayMeta } from './subway.js';
 import './npc/npc.css';
 import { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } from 'three';
@@ -12,7 +12,8 @@ import './mobile-touch.css';
 import './avatar/avatar.css';
 import { GLTFLoader } from './gltf-lazy.js';
 import { createSearchManager, parseExternalMapInput, loadSearchBody } from './search/index.js';
-import { createTrafficManager, loadTrafficPack } from './traffic/index.js';
+import { work } from './frame-work.js';
+import { trafficSteps, loadTrafficPack } from './traffic/index.js';
 import { createStreetlights } from './props/streetlights.js';
 import { createBusStops } from './props/bus-stops.js';
 import * as THREE from './three-ns.js';
@@ -107,16 +108,20 @@ export function createLazy(A) {
       // 마지막에 정밀도로지도 좌회전 연결선(scripts/build-turn-links.mjs)
       const lk = lk0 && sd ? [sd, tl].reduce((a, b) => b ? { roads: a.roads.concat(b.roads), ow: a.ow + b.ow } : a, lk0) : lk0;
       const trafficManifest = tr.length || lk ? { ...manifest, mapRoads: manifest.mapRoads.concat(tr, lk?.roads || []), mapOW: lk && manifest.mapOW ? manifest.mapOW + '0'.repeat(tr.length) + lk.ow : manifest.mapOW } : manifest;
-      R.traffic = createTrafficManager({ ...base, surfaceAt, manifest: trafficManifest, sampleTerrainPair, st, onToast: toast, busLines: worldStatic.busLines, onRideChange: r => {
+      const { x: x0, z: z0 } = st.pos, manager = await work.run(trafficSteps({ ...base, surfaceAt, manifest: trafficManifest, sampleTerrainPair, st, onToast: toast, busLines: worldStatic.busLines, onRideChange: r => {
         getPerson().visible = !r && st.mode !== 'drive';
         if (r && !R.city) import(/* @vite-ignore */ new URL('journey/bus-ride-ui.js', document.baseURI).href)
           .then(m => m.ridePanel(window.__game, toast).start())
           .catch(e => console.warn('[bus] ride panel', e.message));
-      } });
+      } }));
+      // The rest one at a time too. R.traffic is set last: main.js starts to update everything here from that frame on.
+      await work.turn(); const lamps = createStreetlights({ ...base, zones, getPoles: () => window.__game.streetPoles?.items });
+      const props = await work.run(streetPropsSteps(base, window.__game));
+      await work.turn(); R.traffic = manager; R.streetlights = lamps; setStreetProps(props);
+      if (Mh(st.pos.x - x0, st.pos.z - z0) > 300) manager.onTeleport(st.pos, 1); // moved on while it was being made
       map.addRoadLinks(tr.concat(R.traffic.graph.restored), (lk0?.roads || []).concat(sd?.roads || []));
-      R.streetlights = createStreetlights({ ...base, zones, getPoles: () => window.__game.streetPoles?.items });
-      setStreetProps(createAllStreetProps(base, window.__game));
       R.traffic.setBreakableLayers([window.__game.alleyPots, window.__game.boards]);
+      await work.turn();
       R.busStops = createBusStops({ ...base, graph: R.traffic.graph, streetlights: R.streetlights });
       // 보행 카메라 보정은 주변 정류장과 건물이 준비된 뒤에만 적용한다.
       import(/* @vite-ignore */ new URL('structs/walk-camera.js', document.baseURI).href).then(m => { R.walkCam = m.createWalkCamera(coll, getPerson); }).catch(() => {});
@@ -129,6 +134,7 @@ export function createLazy(A) {
     weather: async () => { const { createWeatherSystem } = await appExt('weather'); return (R.weather = createWeatherSystem({ scene, origin: O, streamer, onToast: toast, autoFetch: true })); },
     subway: async () => {
       const [, stationsRaw] = await Promise.all([loadSubwayMeta(), getSubway()]);
+      await work.turn();
       R.subway = createSubwaySystem({ scene,
         walk: { tracePass, quality: () => isLow() ? 'low' : env.quality, st, keys, velVec, camera, renderer, getPerson, surfaceAt,
           citizens: () => R.npc, interact: () => R.interact, riding: () => traffic.riding || R.cj?.busy || R.npc?.open },
@@ -160,8 +166,8 @@ export function createLazy(A) {
     rooftops: async () => {
       // 번들 밖 본체: 산악 데크(app-ext/decks.js), 옥상 소품과 안내표지판(app-ext/rooftops.js, guide-signs.js; 자료 받기는 src/props 쪽)
       const [{ createMountainDecks }] = await Promise.all([appExt('decks'), loadRooftopProps()]);
-      R.rooftops = createRooftopProps(base); R.mountainDecks = createMountainDecks(base);
-      await Promise.all([R.rooftops.readyPromise, R.mountainDecks.readyPromise]);
+      await work.turn(); R.rooftops = createRooftopProps(base); await work.turn(); R.mountainDecks = createMountainDecks(base);
+      await Promise.all([R.rooftops.readyPromise, R.mountainDecks.readyPromise]); await work.turn();
       R.rooftops.update(1, st.pos, env.tod); R.mountainDecks.update(1, st.pos, env.tod); return R.rooftops;
     },
     racing: async () => { const { loadRacingMeta, createRacingManager } = await extMod('racing'); await loadRacingMeta(); return (R.racing = createRacingManager({ scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport, assetUrl, onToast: toast })); },

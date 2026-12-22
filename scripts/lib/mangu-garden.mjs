@@ -61,8 +61,11 @@ export function terrace(k,top){
   const wings=arcade([[-88.35,-4],[-29.11,-4],[-31.35,-.85],[-18.52,10.78],[-22.13,14.86],
     [-14.58,22],[-98.36,22],[-92.41,17.99],[-98.98,13.65],[-84.36,.31]],5,-94,-23,-4,22);
   arcade([[29.68,5],[37.21,5],[36.57,21],[22.23,21],[27.78,17.04],[21.29,12.73]],2,23,38,5,21);
+  // Keep the open passage in the distance model, including the
+  // positions and ground heights of the nine arcade supports.
   const pier=(u,v)=>{
-    const a=grade(at([u,v]))-.4,ring=rect(u-.8,u+.8,v-.8,v+.8);
+    const [x,z]=at([u,v]),a=grade([x,z])-.4,ring=rect(u-.8,u+.8,v-.8,v+.8);
+    k.diagonal([x-.8,x+.8,z-.8,z+.8],a,low,steel,angle,0);
     for(const w of k.tier(ring,a,low,steel)){
       w.surface(0,w.length,a,low,0,white);
       w.surface(.44,w.length-.44,a+.19,low,.033,steel);
@@ -75,6 +78,8 @@ export function terrace(k,top){
   const left=-64,right=-50,back=14,front=21,centre=(left+right)/2;
   const shell=rect(left,right,back,front);
   const y=grade(at([centre,front+1.86]));
+  const [cx,cz]=at([centre,(back+front)/2]);
+  k.diagonal([cx-7,cx+7,cz-3.5,cz+3.5],y-.65,low,steel,angle,0);
   const [,,face]=k.tier(shell,y-.65,low,steel);
   for(const w of k.sides(shell)){
     w.surface(0,w.length,y-.65,low,0,steel);

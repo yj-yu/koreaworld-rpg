@@ -39,6 +39,7 @@ export function trouble(what, error) {
 export function lacking(renderer) {
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return 'workers that draw';
   try { new DecompressionStream('deflate-raw'); } catch { return 'deflate-raw'; }
+  if (renderer?.lacking) return renderer.lacking(); // the WebGPU renderer
   const gl = renderer?.getContext?.(); if (!gl?.getParameter) return '';
   for (const [name, least] of [['MAX_TEXTURE_SIZE', 4096], ['MAX_ARRAY_TEXTURE_LAYERS', 256], ['MAX_VERTEX_TEXTURE_IMAGE_UNITS', 8], ['MAX_TEXTURE_IMAGE_UNITS', 16]]) if (gl.getParameter(gl[name]) < least) return `${name} ${gl.getParameter(gl[name])}`;
   return '';

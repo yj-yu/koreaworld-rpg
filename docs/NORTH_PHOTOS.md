@@ -233,6 +233,33 @@ The 2017 photograph outside the restaurant shows a white jacket, dark trousers, 
 | 팔을 뻗은 자세 / Extended arm | [Commons 57298493](https://commons.wikimedia.org/?curid=57298493) |
 | 도로 가장자리 보도에서의 자세 / Posture on the pavement beside a road | [Commons 21298460](https://commons.wikimedia.org/?curid=21298460) |
 
+<a id="park-seats"></a>
+
+### 공원의 돌벤치와 쓰레기통 / Granite benches and street bins
+
+[만수대 분수공원](https://commons.wikimedia.org/?curid=26361898) 사진에서 밝은 돌판 한 장을 두 돌기둥에 걸친 등받이 없는 의자를 볼 수 있다. [다른 공원 사진](https://commons.wikimedia.org/?curid=31723352)도 낮은 좌판의 비율을 잡는 데 참고했다. [영광역 계단 옆](https://commons.wikimedia.org/?curid=99356999)의 녹색 통에는 위와 옆이 열린 테두리, 세로 판재와 노란 그림 표지가 보인다. 게임에서는 이 형태를 직접 그렸다.
+
+The [Mansudae Fountain Park photograph](https://commons.wikimedia.org/?curid=26361898) shows a light, backless slab on two stone piers. A [second park view](https://commons.wikimedia.org/?curid=31723352) helps estimate the proportions. The green basket [beside the steps of Yonggwang Station](https://commons.wikimedia.org/?curid=99356999) has a top opening, a side slot, vertical strips and a yellow pictogram. The meshes, paint and pictogram are original.
+
+위치는 OpenStreetMap의 공공장소에 표시된 `amenity=bench`와 `amenity=waste_basket` 점에서 가져왔다. [평양역 앞 공원](https://www.openstreetmap.org/way/42403178)의 [벤치](https://www.openstreetmap.org/node/11246061389)와 [역 부근의 쓰레기통](https://www.openstreetmap.org/node/2887308676)이 그 예다. 자료에 없는 크기, 재료와 방향은 추정했다. 사진과 같은 형태가 각 지점에 설치되어 있는지는 확인되지 않았다.
+
+OpenStreetMap `amenity=bench` and `amenity=waste_basket` nodes locate the objects in public space. Examples include a [bench](https://www.openstreetmap.org/node/11246061389) in the [park outside Pyongyang Station](https://www.openstreetmap.org/way/42403178) and a [bin near the station](https://www.openstreetmap.org/node/2887308676). Dimensions, materials and orientation are estimates. The photographs do not establish the design at every location.
+
+### 평양의 길가 매점 / Pyongyang street kiosks
+
+[청량음료 매점](https://commons.wikimedia.org/?curid=31721107)의 흰 골판 벽, 짙은 녹색 처마, 콘크리트 기단과 미닫이창을 살폈다. [여러 판매창이 이어진 사진](https://commons.wikimedia.org/?curid=31720983)에서는 창 위의 작은 간판과 창가의 안내 종이, 꽃병을 참고했다. 39.02721, 125.72786 근처에서는 나란히 선 두 매점의 창과 옆문, 뒷벽을 돌아볼 수 있다.
+
+The [drinks kiosk](https://commons.wikimedia.org/?curid=31721107) shows white ribbed siding, a dark green fascia, a concrete plinth and sliding windows. The [row of service windows](https://commons.wikimedia.org/?curid=31720983) shows small signs, paper notices and a vase. Walk around the pair near 39.02721, 125.72786 to see the windows, service doors and rear walls.
+
+| 지도에 표시된 매점 / Mapped kiosks | 게임에서의 추정 용도 / Illustrative use |
+| --- | --- |
+| [4816593612](https://www.openstreetmap.org/node/4816593612), [9032354263](https://www.openstreetmap.org/node/9032354263), [9044420270](https://www.openstreetmap.org/node/9044420270), [9767883440](https://www.openstreetmap.org/node/9767883440) | 청량음료 / Drinks |
+| [4816593630](https://www.openstreetmap.org/node/4816593630), [9044420273](https://www.openstreetmap.org/node/9044420273), [9044465357](https://www.openstreetmap.org/node/9044465357) | 잡화 / Dry goods |
+
+OpenStreetMap의 `shop=kiosk` 점이 위치의 근거다. 가까운 산책로나 도로를 향해 판매창을 돌리고, 보행로와 겹치거나 지면 높이 차가 큰 후보는 제외했다. 사진 속 매점과 개별 지점의 일치 여부는 확인하지 못했다. 외벽 치수, 간판 문구, 진열 상품과 가려진 면은 추정했다. 판매와 인구 통계에는 연결하지 않는다.
+
+Locations come from OpenStreetMap `shop=kiosk` nodes. The windows face a nearby path or road. Sites on paths or with large changes in ground height were left out. The photos do not establish which node depicts the photographed kiosk. Dimensions, sign wording, stock and unseen elevations are estimates. These exteriors have no sales or population records.
+
 <a id="exhibition-stall"></a>
 
 ### 평양 전람회장의 간식 매대 / Pyongyang trade fair stalls

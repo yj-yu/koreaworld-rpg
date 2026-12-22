@@ -127,7 +127,7 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
   // A still view keeps its strip: the same origin, sun and time of day give the
   // same faces. Refresh slowly then, for lit windows and the moving sun.
   const stillAt=new T.Vector3(1e9,0,0);
-  let stillSun='', still=0;
+  let stillSun='', still=0, missing=0, retries=0;
   const blend = new T.ShaderMaterial({
     uniforms: { strip: { value: null }, weight: { value: 1 } },
     vertexShader: `
@@ -250,7 +250,9 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
       if (!globalThis.__koopReflectAll) for (const o of scene.children) if (o.visible && SMALL.test(o.name)) { o.visible=false; hidden.push(o); }
       // Per-camera detail choices (prop-levels.js) keep the main view's.
       globalThis.__koopCapture=true;
-      renderer.render(scene,view);
+      // Leave out what still waits for its shader (src/zero-hitch.js) instead of stopping the game for it.
+      const draw=() => renderer.render(scene,view), z=globalThis.__game?.zeroHitch;
+      missing=z?.partial ? z.partial(draw) : (draw(),0);
     } finally {
       globalThis.__koopCapture=false;
       for (const o of hidden.splice(0)) o.visible=true;
@@ -259,6 +261,9 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
       renderer.setRenderTarget(previous);
       shadow.autoUpdate=auto; shadow.needsUpdate=pending;
     }
+    // Nothing is on screen yet: take the face again rather than show a strip with holes.
+    if (missing && u.uBlockMix.value<1 && retries++<60) return sparse;
+    retries=0;
     if (++face===4) {
       face=0;
       // Two complete strips from the same place in the same light: slow down.

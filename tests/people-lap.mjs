@@ -23,6 +23,8 @@ for (const [name, rig] of Object.entries(rigs)) {
       before.forEach((q, k) => assert.ok(q.angleTo(after[k]) < .01, `${name}, ${clip}: the hand itself must not turn`));
       const rest = lay(); if (up.L < .089 * size && up.R < .089 * size) assert.ok(Math.max(rest.L, rest.R) < .012, `${name}, ${clip}, ${kind}: still ${Math.max(rest.L, rest.R)} m deep`);
     }
+    // a step lifts a thigh too, but the hand swings past it freely
+    for (const c of bank.clips.values()) if (c.stride) for (let i = 0; i < 24; i++) { samplePose(c, i / 24, pose); applyPose(bank, pose, bones, rig.leg, rig.bodyY); const up = lay(); assert.equal(up.L + up.R, 0, `${name}, ${c.name}: a hand was lifted in the middle of a step`); }
   }
   assert.ok(sum.wide > sum.close + .1, `${name}: wide trousers must lift the hands (${sum.wide} against ${sum.close})`);
 }

@@ -55,7 +55,8 @@ def private(t, name):
             or t.get('power') in ('substation', 'plant') or t.get('boundary') == 'military' or OMIT.search(name))
 
 
-def platforms():
+def public_nodes(select):
+    """Keep selected KP nodes outside the same private areas in both street layers."""
     path = Path('north-korea.osm.pbf')
     with path.open('rb') as f:
         if hashlib.file_digest(f, 'sha256').hexdigest() != FILES[path.name][1]:
@@ -78,16 +79,23 @@ def platforms():
                 if len(line) > 1:
                     closed = len(line) > 3 and line[0] == line[-1]
                     avoid.append(geom.Polygon(line) if closed else geom.LineString(line))
-        elif (obj.is_node() and tags.get('public_transport') == 'platform' and tags.get('shelter') == 'yes'
-              and tags.get('highway') == 'bus_stop' and tags.get('tram') != 'yes'
-              and tags.get('access') not in ('private', 'no') and (not name or name in ORDINARY)
-              and (tags.get('bus') == 'yes' or tags.get('trolleybus') == 'yes')
-              and geom.contains_xy(border, obj.location.lon, obj.location.lat)):
-            # Bit 2 denotes an illustrative exterior, bits 0 and 1 are mapped attributes.
-            flags = 4 | int(tags.get('trolleybus') == 'yes') | (2 if tags.get('bench') == 'yes' else 0)
-            candidates.append((obj.id, xy(obj.location), flags))
+        elif obj.is_node() and tags.get('access') not in ('private', 'no'):
+            data = select(tags, name)
+            if data is not None and geom.contains_xy(border, obj.location.lon, obj.location.lat):
+                candidates.append((obj.id, xy(obj.location), data))
     tree = geom.STRtree(avoid)
     return [r for r in candidates if not len(tree.query(geom.Point(r[1]), predicate='dwithin', distance=140))]
+
+
+def platforms():
+    def select(tags, name):
+        if (tags.get('public_transport') == 'platform' and tags.get('shelter') == 'yes'
+                and tags.get('highway') == 'bus_stop' and tags.get('tram') != 'yes'
+                and (not name or name in ORDINARY)
+                and (tags.get('bus') == 'yes' or tags.get('trolleybus') == 'yes')):
+            # Bit 2 denotes an illustrative exterior, bits 0 and 1 are mapped attributes.
+            return 4 | int(tags.get('trolleybus') == 'yes') | (2 if tags.get('bench') == 'yes' else 0)
+    return public_nodes(select)
 
 
 def axes(angle):

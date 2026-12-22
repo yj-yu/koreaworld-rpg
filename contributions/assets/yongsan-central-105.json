@@ -1,0 +1,19 @@
+{
+  "id": "yongsan-central-105",
+  "kind": "landmark",
+  "name": "Park residences 105 (공원 앞 주거동 105)",
+  "files": [
+    "models/heroes/yongsan-central-105.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.96722225486,
+    37.52653605228
+  ],
+  "notes": "Original procedural model on existing parcel -2_8 #202, Seoul. Flared crown, angled wings and a north mechanical grille. Compared https://yscentralpark.com/web/?codeSeq=21 and https://yscentralpark.com/attachFile/Organization/20210521_HD7VGW60SE.jpg with Wayback 51127. Map reference https://www.openstreetmap.org/way/854197981 (OpenStreetMap contributors). Use 31 floors in place of 32 on the map. Compare the floor schedule in https://ko.wikipedia.org/wiki/용산_센트럴파크_해링턴_스퀘어. Compared Esri World Imagery Wayback releases 13851 and 12718. Facades, colours, equipment and entrances are approximate. Walkable surfaces and lifts are for gameplay. Generated with scripts/gen-yongsan-central.mjs. No external imagery, logos or geometry embedded."
+}

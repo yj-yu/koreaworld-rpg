@@ -130,7 +130,8 @@ export function makeSuit(shell = shellMesh) {
     const f = s < 0 ? jet : jet.clone();
     f.position.set(s*.122,.94,-.245); g.add(f); flames.push(f);
   }
-  const light = new THREE.PointLight(0x5ff3ff,0,6);
+  // Where the jet light sits. lendJetLight shines the scene's one point light there.
+  const light = Object.assign(new THREE.Object3D(), { intensity: 0 });
   light.position.set(0,.72,-.26); g.add(light);
 
   function limb(s, arm) {
@@ -187,6 +188,18 @@ export function setThrust(g, k, t = 0) {
     f.scale.set(0.71 + k0 * 0.29, L, 0.71 + k0 * 0.29);
   }
   if (u.light) u.light.intensity = k0 * 2.8;
+}
+
+// One more point light in the scene makes Three build every lit shader again: about 100 at once, a long freeze at each first take-off.
+// The scene always holds one for the palace halls (hall.js), and nobody is inside a hall while flying. Call right before drawing.
+export function lendJetLight(g, lamp) {
+  const l = g?.userData?.light, on = !!l && l.intensity > 0 && g.visible && !!g.parent;
+  if (on) {
+    l.updateWorldMatrix(true, false);
+    lamp.position.setFromMatrixPosition(l.matrixWorld);
+    lamp.color.set(0x5ff3ff); lamp.distance = 6; lamp.intensity = l.intensity;
+  } else if (lamp.userData.jet) lamp.intensity = 0;
+  lamp.userData.jet = on;
 }
 
 export function disposeSuit(g) {

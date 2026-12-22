@@ -29,8 +29,22 @@ export function measureLap(J, names, parts) {
 const TOUCH = ['Middle1', 'Index2', 'Middle2', 'Pinky2', 'Index3', 'Middle3', 'Pinky3', 'Index4', 'Middle4', 'Pinky4']; // joints of the hand that may lie on the leg
 // bones: { position, quaternion } by name. list: [{ name, parent }]. Returns a function that corrects both arms and tells how far each hand was lifted.
 export function createLap(bones, list, lap) {
-  const scale = lap.L.long / .41, up = Object.fromEntries(list.map(b => [b.name, b.parent])), P = {}, Q = {}, seen = new Set(), arr = q => [q.x, q.y, q.z, q.w];
-  const fk = n => { if (seen.has(n)) return; seen.add(n); const b = bones[n], p = up[n], q = arr(b.quaternion), v = [b.position.x, b.position.y, b.position.z]; if (!p || !bones[p]) { P[n] = v; Q[n] = q; return; } fk(p); P[n] = plus(P[p], turn(Q[p], v)); Q[n] = mulQ(Q[p], q); };
+  const scale = lap.L.long / .41, up = Object.fromEntries(list.map(b => [b.name, b.parent])), P = {}, Q = {}, seen = new Set(), chain = {};
+  for (const { name: n } of list) { P[n] = [0, 0, 0]; Q[n] = [0, 0, 0, 1]; }
+  // Where a joint is and how it is turned. Runs for everybody near on every frame, so it writes into the same numbers each time.
+  const fk = n => {
+    if (seen.has(n)) return; seen.add(n); const b = bones[n], a = up[n], q = b.quaternion, x = q.x, y = q.y, z = q.z, w = q.w, { x: vx, y: vy, z: vz } = b.position, p = P[n], o = Q[n]; if (!a || !bones[a]) { p[0] = vx; p[1] = vy; p[2] = vz; o[0] = x; o[1] = y; o[2] = z; o[3] = w; return; }
+    fk(a); const A = P[a], B = Q[a], X = B[0], Y = B[1], Z = B[2], W = B[3], tx = 2 * (Y * vz - Z * vy), ty = 2 * (Z * vx - X * vz), tz = 2 * (X * vy - Y * vx);
+    p[0] = A[0] + vx + W * tx + Y * tz - Z * ty; p[1] = A[1] + vy + W * ty + Z * tx - X * tz; p[2] = A[2] + vz + W * tz + X * ty - Y * tx;
+    o[0] = W * x + X * w + Y * z - Z * y; o[1] = W * y - X * z + Y * w + Z * x; o[2] = W * z + X * y - Y * x + Z * w; o[3] = W * w - X * x - Y * y - Z * z;
+  };
+  // how far the front of a thigh points up: 0 standing, 1 on a chair. Most people stand, and nothing else is worked out for them.
+  for (const s of 'LR') { const names = []; for (let n = `UpperLeg.${s}`; n && bones[n]; n = up[n]) names.unshift(bones[n]); chain[s] = { names, front: turn(conj(lap[s].q), lap[s].front) }; }
+  const rises = s => {
+    const { names, front } = chain[s]; let x = front[0], y = front[1], z = front[2];
+    for (let i = names.length - 1; i >= 0; i--) { const q = names[i].quaternion, a = q.x, b = q.y, c = q.z, w = q.w, tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); x += w * tx + b * tz - c * ty; y += w * ty + c * tx - a * tz; z += w * tz + a * ty - b * tx; }
+    return y;
+  };
   const again = names => { for (const n of names) seen.delete(n); names.forEach(fk); }, hands = {}, lifted = { L: 0, R: 0 };
   for (const s of 'LR') hands[s] = { arm: [`UpperArm.${s}`, `LowerArm.${s}`, `Wrist.${s}`], touch: TOUCH.map(n => `${n}.${s}`).filter(n => bones[n]) };
   const set = (n, world) => { const q = mulQ(conj(Q[up[n]]), world); bones[n].quaternion.set(q[0], q[1], q[2], q[3]); };
@@ -41,8 +55,9 @@ export function createLap(bones, list, lap) {
     return top ? (top - YIELD - h) * min(1, w * 1.5, (WIDE - 1 - w) * 1.5, (LONG - 1 - l) * 1.5, l * 1.5) : 0;
   }
   return () => {
-    seen.clear(); lifted.L = lifted.R = 0; const legs = ['L', 'R'].map(s => { const n = `UpperLeg.${s}`; fk(n); const leg = lap[s], q = mulQ(Q[n], conj(leg.q)); return { leg, hip: P[n], front: turn(q, leg.front), d: turn(q, leg.d), side: turn(q, leg.side) }; });
-    if (legs[0].front[1] < .4 && legs[1].front[1] < .4) return lifted; // not seated
+    lifted.L = lifted.R = 0; const l = rises('L'), r = rises('R'), high = max(l, r);
+    if (high < .4 || high < .75 && min(l, r) < .3) return lifted; // not seated: standing, or a step in which the other leg is behind
+    seen.clear(); const legs = ['L', 'R'].map(s => { const n = `UpperLeg.${s}`; fk(n); const leg = lap[s], q = mulQ(Q[n], conj(leg.q)); return { leg, hip: P[n], front: turn(q, leg.front), d: turn(q, leg.d), side: turn(q, leg.side) }; });
     for (const s of 'LR') {
       const { arm, touch } = hands[s]; [...arm, ...touch].forEach(fk); let most = 0, on = null; const flesh = .009 * scale;
       const n = unit(cross(sub(P[touch[2]], P[arm[2]]), sub(P[touch[1]], P[touch[3]]))), k = s === 'L' ? 1 : -1, palm = n.map(x => x * k); // out of the palm

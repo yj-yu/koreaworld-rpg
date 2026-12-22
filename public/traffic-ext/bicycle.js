@@ -294,8 +294,18 @@ export function farParts(style = 'city', body) {
 
 // The three versions of a bicycle, light to heavy: seen from afar, plain, detailed.
 export const LEVELS = ['far', 'plain', 'detail'];
+// Several fleets ask for the same bicycle: shape it once.
+const shaped = new Map();
+const shape = (style, level, body) => {
+  const k = style + level, old = !body && shaped.get(k);
+  if (old) return old;
+  const m = level === 'far' ? farParts(style, body) : bikeParts(style, level === 'detail', body);
+  const made = { position: new Float32Array(m.position), normal: new Float32Array(m.normal), color: new Float32Array(m.color), tag: new Float32Array(m.tag), index: new Uint16Array(m.index) };
+  if (!body) shaped.set(k, made);
+  return made;
+};
 export function bikeGeometry(THREE, style = 'city', level = 'plain', body) {
-  const m = level === 'far' ? farParts(style, body) : bikeParts(style, level === 'detail', body), g = new THREE.BufferGeometry(), F = FIT[style];
+  const m = shape(style, level, body), g = new THREE.BufferGeometry(), F = FIT[style];
   for (const k of ['position', 'normal', 'color']) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(m[k]), 3));
   g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(m.tag), 1));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(m.index), 1));

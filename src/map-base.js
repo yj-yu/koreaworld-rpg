@@ -13,37 +13,51 @@ function cells(x0, z0, x1, z1, step, fn) {
 
 // Header: class (-1 lot, -2 landmark), width, payload length. Bounds
 // let the painter reject off-map geometry before building a path.
+// Sizes first: a growing list left 16 MB of garbage a second while driving.
 function pack(list, kind) {
-  const data = [];
+  const skip = b => (kind === -2 ? !b._landmark || b.low != null : kind === -1 && b.k == null) || !b.pts?.length;
+  let n = 0;
+  for (const b of list) if (!skip(b)) n += 7 + b.pts.length * (kind ? 1 : 2);
+  const data = new Float32Array(n);
+  let o = 0;
   for (const b of list) {
-    if (kind === -2 ? !b._landmark || b.low != null : kind === -1 && b.k == null) continue;
+    if (skip(b)) continue;
     const p = b.pts;
-    if (!p?.length) continue;
     if (kind) {
-      data.push(kind, 0, p.length + 4, b.x0, b.z0, b.x1, b.z1);
-      for (const v of p) data.push(v);
-    } else {
-      data.push(b.c, b.w, p.length * 2 + 4);
-      const i = data.length;
-      let x = Infinity,
-        z = Infinity,
-        u = -Infinity,
-        v = -Infinity;
-      data.push(0, 0, 0, 0);
-      for (const [a, h] of p) {
-        data.push(a, h);
-        x = min(x, a);
-        u = max(u, a);
-        z = min(z, h);
-        v = max(v, h);
-      }
-      data[i] = x;
-      data[i + 1] = z;
-      data[i + 2] = u;
-      data[i + 3] = v;
+      data[o] = kind;
+      data[o + 2] = p.length + 4;
+      data[o + 3] = b.x0;
+      data[o + 4] = b.z0;
+      data[o + 5] = b.x1;
+      data[o + 6] = b.z1;
+      data.set(p, o + 7);
+      o += 7 + p.length;
+      continue;
     }
+    let x = Infinity,
+      z = Infinity,
+      u = -Infinity,
+      v = -Infinity;
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i][0],
+        h = p[i][1];
+      data[o + 7 + i * 2] = a;
+      data[o + 8 + i * 2] = h;
+      x = min(x, a);
+      u = max(u, a);
+      z = min(z, h);
+      v = max(v, h);
+    }
+    data[o] = b.c;
+    data[o + 1] = b.w;
+    data[o + 2] = p.length * 2 + 4;
+    data[o + 3] = x;
+    data[o + 4] = z;
+    data[o + 5] = u;
+    data[o + 6] = v;
+    o += 7 + p.length * 2;
   }
-  return new Float32Array(data);
+  return data;
 }
 
 export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {

@@ -1,0 +1,51 @@
+<!doctype html><meta charset=utf-8>
+<script type=importmap>{"imports":{"three":"/src/webgpu/three.js","three/addons/":"/node_modules/three/examples/jsm/","three/src/":"/node_modules/three/src/","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>
+<canvas id=c width=480 height=270></canvas>
+<script type=module>
+// The crowd of public/people with its real files on the game's WebGPU renderer. Checked by tests/webgpu-people.mjs.
+import * as T from 'three';
+import { NodeMaterial, QuadMesh, RenderTarget } from 'three/webgpu';
+import { texture, uv, vec4 } from 'three/tsl';
+import { rendererReady } from '/src/webgpu/renderer.js';
+import { squeeze } from '/public/people/squeeze.js';
+const W = 480, H = 270, canvas = document.getElementById('c'), errors = [], old = console.error;
+console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
+const R = new T.WebGLRenderer({ canvas }); R.setPixelRatio(1); R.setSize(W, H, false); R.toneMapping = T.ACESFilmicToneMapping;
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(40, W / H, .1, 500), sun = new T.DirectionalLight(0xfff0dd, 3);
+scene.background = new T.Color(.45, .55, .65); sun.position.set(14, 26, 17); sun.castShadow = true;
+const floor = new T.Mesh(new T.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0x888888, roughness: .9 })); floor.receiveShadow = true;
+scene.add(new T.HemisphereLight(0xbfd4ff, 0x7a6a55, 1.4), sun, sun.target, floor);
+await rendererReady(); R.setSun(sun); R.setOutputRenderTarget(new RenderTarget(W, H));
+globalThis.__game = { THREE: T, renderer: R, camera, scene, env: { quality: 'high' } };
+const pause = ms => new Promise(ok => setTimeout(ok, ms));
+async function shot(frames = 8) {
+  for (let i = 0; i < frames; i++) { window.L?.update(0, H); R.render(scene, camera); await pause(5); }
+  let s = ''; for (const v of (await R.readOutput()).data) s += String.fromCharCode(v); return btoa(s);
+}
+// Two layers of a stack written one after the other, in every form the device keeps, read back through a shader.
+async function layers() {
+  const out = {}, S = 16, one = (c, w = S) => { const d = new Uint8Array(w * w * 4); for (let i = 0; i < d.length; i++) d[i] = c[i & 3]; return d; };
+  for (const kind of [null, R.packing].filter((k, i) => !i || k)) {
+    const { FORMAT } = await import('/public/people/squeeze.js'), t = new T.Texture({ data: null, width: S, height: S, depth: 3 }), levels = c => [0, 1, 2, 3, 4].map(k => { const w = S >> k; return { width: w, height: w, data: kind ? squeeze(kind, 'colour', one(c, w), w, w) : one(c, w) }; });
+    Object.assign(t, { isDataArrayTexture: true, isCompressedTexture: !!kind, isCompressedArrayTexture: !!kind, flipY: false, generateMipmaps: false, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, layerUpdates: new Set(), clearLayerUpdates() {} });
+    t.source.dataReady = false; if (kind) t.format = FORMAT[kind].colour; t.mipmaps = levels([0, 0, 0, 0]).map(l => ({ ...l, data: null })); t.needsUpdate = true;
+    R.writeLayer(t, 2, levels([20, 200, 60, 255])); R.writeLayer(t, 0, levels([220, 40, 90, 255])); R.writeLayer(t, 2, levels([20, 60, 200, 255]));
+    const m = new NodeMaterial(), q = new QuadMesh(m), rt = new RenderTarget(2, 2); out[kind || 'plain'] = [];
+    for (const [layer, level] of [[0, 0], [2, 0], [2, 3]]) { m.fragmentNode = vec4(texture(t, uv()).depth(layer).level(level)); m.needsUpdate = true; R.setRenderTarget(rt); q.render(R); R.setRenderTarget(null); out[kind || 'plain'].push([...(await R.readRenderTargetPixelsAsync(rt, 0, 0, 1, 1)).slice(0, 3)]); }
+  }
+  return out;
+}
+async function people(n) {
+  const [{ createLevels }, { createPeople }, motion, { createPictures }, { createStore, createShelf }, { lookFrom }, { citizenAvatar }, core] = await Promise.all(['people/levels', 'people/people', 'avatar/motion-clips', 'people/pictures', 'people/pack', 'people/wardrobe', 'npc/citizen-avatar', 'npc/core'].map(f => import(`/public/${f}.js`)));
+  core.setNpcTemplates(await (await fetch('/public/data/npc/templates.json')).json());
+  const base = '/public/people-packs/', bank = await motion.loadMotion('/public/avatar-assets/motion.bin'), shelf = createShelf(base), pictures = createPictures({ THREE: T, renderer: R, base, shelf });
+  const L = window.L = await createLevels({ THREE: T, renderer: R, camera, base, motion: '/public/avatar-assets/motion.bin', bank, pictures, quality: 'phone', people: createPeople({ THREE: T, base, pictures, pack: createStore(base, undefined, { shelf, open: pictures.open }) }) });
+  scene.add(L.group); const jobs = ['kr-office-f', 'kr-youth-m', 'kr-senior-f'];
+  for (let i = 0; i < n; i++) { const age = [28, 20, 72][i], id = 'test-' + i, p = L.add(lookFrom(structuredClone(citizenAvatar({ uuid: id, age }, jobs[i])), { id, age, season: 'm' }), i); p.position.set(i * 1.1 - 1.1, 0, -4); p.clip = 'stand'; }
+  for (let ok = 0, t = performance.now(); ok < 3 && performance.now() - t < 50000; await pause(10)) { L.update(0, H); ok = L.pending ? 0 : ok + 1; }
+  return { pending: L.pending, ...L.stats() };
+}
+camera.position.set(0, 2.4, 1.5); camera.lookAt(0, .7, -4.5);
+window.api = { shot, layers, people, errors, webgpu: R.backend.isWebGPUBackend === true, hide: on => { L.group.visible = !on; }, lacking: () => R.lacking() };
+window.ready = true;
+</script>

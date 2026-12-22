@@ -1,10 +1,10 @@
 // Detailed street trees near the viewer: ginkgo, zelkova, plane, cherry and pine with real branches, photographed twigs and leaves, and their own bark.
-//   One skeleton per species is grown at three levels (tree-grow.js). The pooled crowns and trunks of the streamer take the coarse
+//   One skeleton per species is grown at four levels (tree-grow.js). The pooled crowns and trunks of the streamer take the coarse
 //   level; within 60 m the streamer's shader folds them away (treeNear) and this module draws the same trees with real branches,
 //   closer than 24 m with every twig. The outline is the same at each level, so nothing changes shape on approach.
 //   Near trees cast the shadow of their own branches, down to thin twigs. The pooled trees cast the rest, and keep the knock-down poses (treeFalls) and the collisions: rows are read from their buffers.
 //   Leaves follow src/season.js: summer green, autumn colour, bare twigs from December. A few zelkova leaves stay on in winter, pines stay green.
-//   Cost: at most 2 draw calls per species in view. Phones on the low tier use the middle level only, within 36 m.
+//   Cost: at most 2 draw calls per species in view. Phones on the low tier use one level (street) only, within 36 m.
 //   Species, heights and the exact branching are estimates; the city's street tree grid only gives the genus.
 import { treeWork } from './street-tree-work.js';
 
@@ -214,7 +214,7 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
     grow = async species => {
       if (!kit[species]) await dress(CROWNS.find(list => list.includes(species)));
       const head = heads.find(h => h.name === species);
-      const grown = await Promise.all(['close', 'street'].map(level => level === 'close' && low ? null : work.run('grow', species, level)));
+      const grown = await Promise.all((low ? [null, 'street'] : ['close', 'avenue']).map(level => level && work.run('grow', species, level)));
       const [skin, relief] = await (barks[BARK[species]] ||= Promise.all([texture('bark_' + BARK[species], true), texture('bark_' + BARK[species] + '_n')]));
       if (dead) return;
       const { C, T, crown, tint } = kit[species], m = bark(crown, skin, relief, species === 'pine');

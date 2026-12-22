@@ -29,6 +29,39 @@ if (data.farShapes['yeongdeungpo-times-square']) {
 if (data.farShapes['yongsan-station'].length === 15) {
   assert.deepEqual(walls['yongsan-station'].slice(1, 4), [0, 0, 0], 'No office lights on the curved roof');
 }
+// The fitted towers can remain visible after their 6.5 m street tiles
+// have gone. Check the entire height range of the standalone silhouette.
+const fitted = data.meta.filter(m => m.walkableRoof && m.far && m.near === 1250 && m.pre === 330 && m.ev === 750);
+for (const id of ['gs-tower', 'tower-palace-f', 'sangbong-amco-b', 'sowol-station']) {
+  assert.ok(fitted.some(m => m.id === id), id);
+}
+for (const { id, h } of fitted) {
+  const blocks = data.farShapes[id].map(([op, , y, , , height]) => {
+    assert.equal(op, 'b', id);
+    return [y, y + height];
+  }).sort((a, b) => a[0] - b[0]);
+  let top = 0;
+  for (const [y, roof] of blocks) {
+    assert.ok(y <= top + .01, id + ' gap in skyline from ' + top + ' to ' + y);
+    top = Math.max(top, roof);
+  }
+  assert.ok(top >= h - 1.5, id + ' missing roof');
+}
+
+// The two angled shops cross a passage. Extending either shop to grade
+// would cover the gap between the columns when the near model unloads.
+const passage = data.farShapes['sangbong-amco-b'];
+function solidAt(u, v) {
+  const theta = Math.atan2(37, 114), c = Math.cos(theta), s = Math.sin(theta);
+  return passage.some(([, x, y, z, w, h, d, angle]) => {
+    const a = u * c + v * s - x, b = v * c - u * s - z;
+    return y < 3 && y + h > 3 && Math.abs(a * Math.cos(angle) - b * Math.sin(angle)) < w / 2 &&
+      Math.abs(a * Math.sin(angle) + b * Math.cos(angle)) < d / 2;
+  });
+}
+assert.ok(solidAt(-82, 18.41) && solidAt(31.9, 11) && solidAt(-57, 17));
+for (const u of [-85, -65, -26, 33]) assert.ok(!solidAt(u, 8), 'blocked arcade ' + u);
+
 const { document, fetch } = globalThis;
 async function sample(doc, version) {
   globalThis.document = { createElement: () => ({ getContext: () => ({
@@ -178,3 +211,29 @@ try {
   Object.assign(globalThis, { document, fetch });
 }
 assert.equal(disposed, 2);
+
+// The terrain is a triangulated grid. Looking at only the corners misses
+// a dip partway along a wide wall. Test ground-level blocks and piers at
+// half-metre intervals. Suspended shop floors are checked separately.
+const {heightAt} = await import('../scripts/bake-props.mjs');
+const {origin} = JSON.parse(readFileSync(new URL('../public/chunks/manifest.json', import.meta.url)));
+let samples = 0;
+for (const {id,lat,lon} of fitted) {
+  const x = (lon - origin.lon) * origin.kx, z = (origin.lat - lat) * origin.kz;
+  const ground = heightAt(x, z);
+  for (const [, dx, y, dz, w, , d, angle] of data.farShapes[id]) {
+    if (y > 0) continue;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    function probe(u, v) {
+      const h = heightAt(x + dx + c * u + s * v, z + dz + c * v - s * u);
+      if (ground + y > h + .01) assert.fail(id + ' floats ' + (ground + y - h).toFixed(2) + ' m above ground');
+      samples++;
+    }
+    const nx = Math.ceil(w * 2), nz = Math.ceil(d * 2);
+    for (const side of [-.5, .5]) {
+      for (let i = 0; i <= nx; i++) probe(w * (i / nx - .5), d * side);
+      for (let i = 1; i < nz; i++) probe(w * side, d * (i / nz - .5));
+    }
+  }
+}
+console.log('[PASS] Skyline ground clearance', fitted.length, 'landmarks,', samples, 'edge samples');

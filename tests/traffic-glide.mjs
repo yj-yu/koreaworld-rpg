@@ -1,0 +1,70 @@
+// Cars take their full step in turn (25 to 30 a second near the player, about 15 far away or outside the picture) and glide in between
+// (src/traffic/index.js glideFrom, easeIn, glide). At 60 frames a second the drawn cars must still move as smoothly as with a full step
+// every frame, must not roll back, and must drive on at the same speed. Reference, full step every frame, 90 s, Gangnam Station:
+// 20 hops over 10 cm and 3 turns over 3 degrees in 100,000 car frames, no turn over 9 degrees.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { createTrafficManager } from '../src/traffic/index.js';
+import { setTrafficMeta } from '../src/props/streetlights.js';
+import { loadTrafficPack } from '../src/fleet/models.js';
+import '../scripts/lib/world-static.mjs';
+import '../scripts/lib/han-river.mjs';
+
+const rd = f => fs.readFileSync(f), js = f => JSON.parse(rd(f));
+const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+const meta = js('public/data/traffic-meta.json'), ws = js('public/data/world-static.json'), base = js('public/chunks/manifest.json');
+const extra = ['tunnel-roads', 'road-links', 'side-roads', 'turn-links'].map(n => js(`public/data/${n}.json`));
+const roads = [extra[0], ...extra.slice(1).map(x => x.roads)].flat(), ow = '0'.repeat(extra[0].length) + extra.slice(1).map(x => x.ow).join('');
+const manifest = { ...base, mapRoads: base.mapRoads.concat(roads), mapOW: base.mapOW + ow };
+const files = { 'traffic-pack.fmb': 'public/models/traffic-pack.fmb', 'seoul-signal.glb': 'public/models/seoul-signal.glb', 'seoul-signals.bin': 'public/data/seoul-signals.bin' };
+globalThis.fetch = async url => {
+  const s = String(url);
+  if (s.startsWith('file:') && s.includes('/data/hd/')) { const f = new URL(s.split('?')[0]); if (!fs.existsSync(f)) return { ok: false, status: 404 }; const b = rd(f); return { ok: true, json: async () => JSON.parse(b), arrayBuffer: async () => ab(b) }; }
+  for (const k in files) if (s.includes(k)) { const b = rd(files[k]); return { ok: true, arrayBuffer: async () => ab(b) }; }
+  if (s.includes('traffic-meta.json')) return { ok: true, json: async () => meta };
+  return { ok: false, status: 404 };
+};
+globalThis.postMessage = () => {};
+setTrafficMeta(meta);
+await loadTrafficPack('models/traffic-pack.fmb');
+globalThis.__game = { env: { tod: 'noon' } };
+globalThis.__koopTrafficX = 1; // every extra slot in service, as on a desktop with room
+
+const scene = new THREE.Scene();
+const coll = { hasRoad: () => true, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
+const st = { pos: new THREE.Vector3(4377, 0, 7606), mode: 'walk', yaw: 0, vy: 0, onGround: true };
+const traffic = createTrafficManager({ scene, manifest, heightAt: () => 0, coverAt: () => 0, coll, st, busLines: ws.busLines });
+await traffic.readySignals;
+const HZ = 60, dt = 1 / HZ, { x, z } = st.pos, cam = new THREE.PerspectiveCamera(60, 1.6, .1, 3000);
+const picture = away => { // the game tells the traffic what the camera saw; from 4 km up, looking away, no car is in the picture
+  cam.position.set(x, away ? 4000 : 3, z); cam.lookAt(x, away ? 9000 : 3, z - 10); cam.updateMatrixWorld();
+  scene.onBeforeRender({ getRenderTarget: () => null, info: { render: {} }, shadowMap: {} }, scene, cam);
+};
+for (const away of [false, true]) {
+  const last = new Map(); let n = 0, hops = 0, turns = 0, spins = 0, back = 0, speed = 0, glides = 0;
+  for (let i = 0; i < 50 * HZ; i++) {
+    traffic.update(dt, st.pos, null, []); picture(away);
+    if (i < 10 * HZ) continue;
+    for (const a of traffic.agents) {
+      const m = a.motion, l = last.get(a);
+      if (l && l.on && a.active) {
+        const dx = m[4] - l.x, dz = m[6] - l.z, d = Math.hypot(dx, dz), w = Math.abs(Math.atan2(Math.sin(m[9] - l.w), Math.cos(m[9] - l.w)));
+        if (d < 5) { // farther: placed again
+          n++; speed += d / dt; glides += a._hs > 0;
+          if (Math.abs(d - m[1] * dt) > .1) hops++;
+          if (w > .052) turns++;
+          if (w > .16) spins++;
+          if (dx * l.fx + dz * l.fz < -.01) back++;
+        }
+      }
+      last.set(a, { x: m[4], z: m[6], w: m[9], fx: m[7], fz: m[8], on: a.active });
+    }
+  }
+  const per = v => v / n * 1e5, line = `${away ? 'outside the picture' : 'in the picture'}: ${(glides / n * 100).toFixed(0)}% of ${n} car frames glide, mean ${(speed / n).toFixed(2)} m/s, per 100,000: ${per(hops).toFixed(1)} hops, ${per(turns).toFixed(1)} turns over 3 deg, ${per(spins).toFixed(1)} over 9 deg, ${per(back).toFixed(1)} back`;
+  console.log('[traffic-glide]', line);
+  assert.ok(glides / n > (away ? .6 : .4), `cars no longer take turns: ${line}`);
+  assert.ok(per(hops) < 60 && per(turns) < 40 && per(spins) < 4 && per(back) < 40, line);
+  assert.ok(speed / n > 3 && speed / n < 8, line);
+}
+process.exit(0);

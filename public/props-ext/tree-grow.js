@@ -16,6 +16,8 @@ const SPRAY = 22;            // bytes: 3 x i16 position, axis, side, normal (i8 
 export const LEVELS = {
   close: { cut: .0042, least: .005, slack: .02, sides: r => r > .1 ? 14 : r > .045 ? 8 : r > .024 ? 5 : r > .014 ? 4 : 3, nth: 1, grown: 1, folded: true, roots: [-.2, 0, .06, .15, .3, .55] },
   street: { cut: .0066, least: .0085, slack: .035, sides: r => r > .1 ? 9 : r > .045 ? 5 : 3, nth: 1, grown: 1, folded: false, roots: [-.2, 0, .06, .15, .3, .55] },
+  // the same tree from 24 m on, where a pixel covers 2.6 cm or more: every spray, half the triangles of wood
+  avenue: { cut: .012, least: .013, slack: .05, sides: r => r > .1 ? 9 : r > .045 ? 5 : 3, nth: 1, grown: 1, folded: false, roots: [-.2, 0, .06, .15, .3, .55] },
   block: { cut: .021, least: .024, slack: .12, sides: r => r > .1 ? 5 : 3, nth: 3, grown: 1.5, folded: false, roots: [-.2, .02, .3] },
 };
 

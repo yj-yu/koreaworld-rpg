@@ -66,6 +66,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
     if (k == 2 ? h >= 6.5 : h < 6 || top - (gmin - 1.2) <= 6) continue; // 워커 detailFacade, k=2는 h < 6.5만(civic h ≥ 워커 h라 워커 shopOK(h ≥ 6.5) 상가 띠 동,필로티(h 9~20) 동은 빠짐, 워커 임계 바뀌면 같이)
     const floor = k < 2 ? 2.9 : glass ? 3.8 : 3.6, fh = top - 0.9 - gc, fA = fh > floor * 0.6 ? fh / Mmax(1, Mround(fh / floor)) : floor;
     let D; // 학교,업무 현관 캐노피를 놓았음(전 break 대신, 뒤 변도 담은 돎)
+    const shop = list.frontages?.get(P);
     for (let i = 0; i < n; i++) {
       const [xi, zi, dx, dz, L, xj, zj] = edge(P, i, n);
       if (L < (k == 2 ? 8 : 12)) continue; // k=2 변 8m+(줄임 뒤 4m 조각 2개 이상, 외딴 1조각 방지, C41 결함 3)
@@ -77,9 +78,13 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
       //   조각마다 기존 free(rect4) 9점 검사(길 c ≤ 7,이웃 3×3 건물 안), 담 선 ±0.3m 띠라 몸체(0.19m)에서 길,건물까지 여유
       //   몸체 = 조각 중심 지반 − 0.6에서 높이 2.1(지상 ~1.5m, 4m 조각 안 경사 ±0.3m까지 매립,뜸 없음), 색 W5(밝은 블록/적벽돌, 해시), 충돌체 없음(보행 통과), 대문 틈 없음, 표시 반경 200m(항목 r)
       const f = onRoad(qx + nx * 3, qz + nz * 3, 2), T = []; // T: 이 변에 놓은 캐노피 [변 위 t, 반폭 + 0.5m](아파트 1.6+0.5, 학교 2.5+0.5)
+      // Keep a mapped storefront's own entrance clear of guessed walls,
+      // porch columns and parking paint, using the canopy clearance below.
+      const bay = shop?.[0] === i && shop[1] + .4;
+      if (bay) T.push([L / 2, bay]);
       if (k < 2) { // 판상형 아파트 동 1층 현관 캐노피(절차적 추정, 실제 현관 위치 데이터 없음): 북향(외벽 법선 −z 쪽) 20m+ 장변, 워커 옥탑 코어와 같은 24m 간격 칸 중앙마다 판 3.2×0.4×2.4m(벽~2.4m) + 앞 기둥 2개, 판 윗면 = 워커 1층 선(gc + floorA, k=1 층고 2.9, 워커 식, A5y important 1: 판이 워커 2층 발코니 띠(1층 선부터)에 묻히던 것) −0.05m, 판 밑 = min(칸 지반+2.6, 그 선−0.45), 칸 지반 위 2.2m 미만이면 그 칸 생략(경사 오르막 쪽, 동 단위로는 평지 칸까지 잃어 칸 단위), 기둥은 원래대로 판 밑 3.4m(판이 내려가도 밑면 ≤ 칸 지반−0.8)
         // [B78 → BLDG-B97] 단지 놀이터 세트(같은 규칙,자리)는 빌드 단계 bake로 옮김: scripts/lib/apt-yards.mjs → apt-playground 모델 행(OSM 놀이터 우선)
-        if (L >= 20 && nz < -0.5) for (let m = L / Mround(L / 24), t = m / 2; t < L; t += m) { const px = xi + ux * t + nx * 1.2, pz = zi + uz * t + nz * 1.2, y = Mmin(heightAt(px, pz) + 2.6, gc + fA - 0.45); if (y > heightAt(px, pz) + 2.2 && free(rect4(px, pz, 1.6, 1.15, ux, uz))) { add(px, y, pz, 3.2, 0.4, 2.4, AC, ux, uz); T.push([t, 2.1]); for (const e of [-1.4, 1.4]) add(px + ux * e + nx, y - 3.4, pz + uz * e + nz, 0.3, 3.4, 0.3, AC); }
+        if (L >= 20 && nz < -0.5) for (let m = L / Mround(L / 24), t = m / 2; t < L; t += m) { const px = xi + ux * t + nx * 1.2, pz = zi + uz * t + nz * 1.2, y = Mmin(heightAt(px, pz) + 2.6, gc + fA - 0.45); if ((!bay || Mabs(t - L / 2) >= bay + 1.6) && y > heightAt(px, pz) + 2.2 && free(rect4(px, pz, 1.6, 1.15, ux, uz))) { add(px, y, pz, 3.2, 0.4, 2.4, AC, ux, uz); T.push([t, 2.1]); for (const e of [-1.4, 1.4]) add(px + ux * e + nx, y - 3.4, pz + uz * e + nz, 0.3, 3.4, 0.3, AC); }
           // 단지 안 주차 구획선(B31 1위 중 구획선만, 절차적 추정, 실제 주차장 배치 데이터 없음): 현관 칸(캐노피 자리, 약 24m 간격)마다 ±10m에 2.5m 간격 흰 선 9줄(8대),
           // 벽 앞 3.5~8.5m(캐노피 끝 약 2.4m보다 바깥). 선 = civic 단위 상자 0.12 × 0.03 × 5m([BLDG-A5al] 10cm는 연석처럼 보여 3cm)(같은 메시,색 AC, DC 0)를 선마다 따로: 얇은 rect4 9점 + 옆 ±2.5m,길이 1/4 지점 rect4 9점(선 위 1/4 점 = 9점 사이 건물 모서리 7건, 옆 2.5m = V자 동 오목부에서 맞은편 변 캐노피(변 앞 ≤ 2.4m)와 겹치던 1건)이 차도(c ≤ 7) 밖,건물 밖이고
           // 선 범위 = 칸 중심 ±min(10, 칸 간격 m/2 − 1.25), 이웃 칸 끝 선끼리 최소 한 칸(2.5m) 떨어짐. 예전 ±10은 칸 간격 m ≤ 22.5에서 이웃 칸 선과 0~2.4m로 붙거나 같은 자리에 두 번(A5ao nit). 리드 안 m/2 − 0.1은 0.2~2.4m 쌍 418건이 남아 1.25로

@@ -147,20 +147,38 @@ export function over(P, a, b, c) {
 
 // Shared normals across creases gentler than `crease` radians, then an indexed vertex list.
 export function weld(pos, col, tag, crease = .87) {
-  const n = pos.length / 3, face = new Float64Array(pos.length), lim = cos(crease), at = new Map(), key = new Array(n);
+  // Numbers instead of text as keys and no small arrays: a bicycle has about ten thousand corners, and text keys cost a visible pause.
+  const n = pos.length / 3, face = new Float64Array(pos.length), size = new Float64Array(n), lim = cos(crease), spot = new Map(), at = [], key = new Uint32Array(n);
+  const near = v => round(v * 2e4) + 65536, BIG = 131072; // 0.05 mm steps, 3.2 m either way
   for (let i = 0; i < n; i += 3) {
-    const p = k => [pos[(i + k) * 3], pos[(i + k) * 3 + 1], pos[(i + k) * 3 + 2]], c = cross(add(p(1), p(0), -1), add(p(2), p(0), -1));
-    for (let k = 0; k < 3; k++) { face.set(c, (i + k) * 3); const v = p(k), s = key[i + k] = v.map(x => round(x * 2e4)).join(); let l = at.get(s); if (!l) at.set(s, l = []); l.push(i + k); }
+    const o = i * 3, ax = pos[o + 3] - pos[o], ay = pos[o + 4] - pos[o + 1], az = pos[o + 5] - pos[o + 2], bx = pos[o + 6] - pos[o], by = pos[o + 7] - pos[o + 1], bz = pos[o + 8] - pos[o + 2];
+    const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = hypot(x, y, z);
+    for (let k = i; k < i + 3; k++) {
+      const a = near(pos[k * 3]), b = near(pos[k * 3 + 1]), c = near(pos[k * 3 + 2]), s = a >= 0 && a < BIG && b >= 0 && b < BIG && c >= 0 && c < BIG ? (a * BIG + b) * BIG + c : a + ',' + b + ',' + c;
+      face[k * 3] = x; face[k * 3 + 1] = y; face[k * 3 + 2] = z; size[k] = l;
+      let g = spot.get(s); if (g === undefined) { spot.set(s, g = at.length); at.push([]); }
+      key[k] = g; at[g].push(k);
+    }
   }
-  const P = [], N = [], C = [], T = [], index = [], seen = new Map();
+  const P = [], N = [], C = [], T = [], index = [], looks = new Map(), seen = at.map(() => []);
+  let look = 0, last = -1;
   for (let i = 0; i < n; i++) {
-    const a = [face[i * 3], face[i * 3 + 1], face[i * 3 + 2]], l = hypot(...a);
-    let s = a;
-    if (l > 1e-14) for (const j of at.get(key[i])) if (j !== i) { const b = [face[j * 3], face[j * 3 + 1], face[j * 3 + 2]]; if (dot(a, b) > lim * l * hypot(...b)) s = add(s, b); }
-    s = unit(s);
-    const id = key[i] + '|' + s.map(v => round(v * 60)) + '|' + col[i * 3] + ',' + col[i * 3 + 1] + ',' + col[i * 3 + 2] + '|' + tag[i];
-    let v = seen.get(id);
-    if (v === undefined) { seen.set(id, v = P.length / 3); P.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); N.push(...s); C.push(col[i * 3], col[i * 3 + 1], col[i * 3 + 2]); T.push(tag[i]); }
+    const o = i * 3, ax = face[o], ay = face[o + 1], az = face[o + 2], l = size[i], here = at[key[i]];
+    let x = ax, y = ay, z = az;
+    if (l > 1e-14) for (const j of here) if (j !== i) {
+      const bx = face[j * 3], by = face[j * 3 + 1], bz = face[j * 3 + 2];
+      if (ax * bx + ay * by + az * bz > lim * l * size[j]) { x += bx; y += by; z += bz; }
+    }
+    const m = hypot(x, y, z) || 1; x /= m; y /= m; z /= m;
+    if (last < 0 || col[o] !== col[last * 3] || col[o + 1] !== col[last * 3 + 1] || col[o + 2] !== col[last * 3 + 2] || tag[i] !== tag[last]) {
+      const k = col[o] + ',' + col[o + 1] + ',' + col[o + 2] + '|' + tag[i];
+      look = looks.get(k); if (look === undefined) looks.set(k, look = looks.size);
+    }
+    last = i;
+    const id = ((look * 128 + round(x * 60) + 60) * 128 + round(y * 60) + 60) * 128 + round(z * 60) + 60, old = seen[key[i]];
+    let v = -1;
+    for (let q = 0; q < old.length; q += 2) if (old[q] === id) { v = old[q + 1]; break; }
+    if (v < 0) { old.push(id, v = P.length / 3); P.push(pos[o], pos[o + 1], pos[o + 2]); N.push(x, y, z); C.push(col[o], col[o + 1], col[o + 2]); T.push(tag[i]); }
     index.push(v);
   }
   return { position: P, normal: N, color: C, tag: T, index };

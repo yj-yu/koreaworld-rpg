@@ -76,6 +76,24 @@ Find `Taedong River cruise ship` to visit the Mujigae. A 2018 report and the two
 
 Street signs and display windows appear where a mapped use matches a single building facing the road. Landmarks such as Kwangjang Department Store have their own displays. The separate Tokchon Noodle House model incorporates its curved glazing and photographed lettering. The five golden characters on a dark red sign at the Foreign Languages Bookshop follow the linked photograph. Other shops use signs drawn from examples by trade. Door positions and colours are estimates. Business status is unknown. Only nearby buildings load the extra geometry. The facades have no shopping or economic simulation.
 
+#### 길가 진열창 / Street windows
+
+평양 외국문책방(39.02183, 125.75455) 앞에서는 유리창을 따라 걸어 보자. 책등 사이에 산을 그린 표지와 눕혀 쌓은 책이 보인다. 식료품점(39.00540, 125.72330) 한쪽에는 포장봉지가, 반대쪽에는 색이 다른 병이 두 줄로 놓여 있다. 리발관(39.08991, 125.74516)에는 흰 받침의 의자와 거울이 있다. 좌표는 게임에서 추정한 정면의 중심이다.
+
+Walk past the Foreign Languages Bookshop in Pyongyang (39.02183, 125.75455) to see mountain covers and stacks of books between the spines. At the grocer (39.00540, 125.72330), packets fill one window and two rows of bottles fill the other. Look for chairs on white pedestals facing mirrors at the barber (39.08991, 125.74516). Coordinates mark the centre of each estimated frontage in the game.
+
+| 사진 기록 / Photographs | 사진에서 참고한 부분 / Visible cues |
+| --- | --- |
+| [평양 식당, 2012 / Restaurant](https://commons.wikimedia.org/?curid=25170172) | 기둥에 세로로 달린 등, 유리 너머 화분 / Vertical lamps on piers and potted plants behind glass |
+| [리발관, 2014 / Barber](https://commons.wikimedia.org/?curid=31720996) | 밝은 받침, 어두운 등받이와 거울 / Pale bases, dark chair backs and mirrors |
+| [잡화상점, 2014 / Shop](https://commons.wikimedia.org/?curid=31720979), [상점, 2014 / Shop](https://commons.wikimedia.org/?curid=31721111) | 글자별 간판, 유리 쌍문과 옷 진열 / Separate sign panels, glazed double doors and displayed clothing |
+| [청량음료, 2014 / Drinks](https://commons.wikimedia.org/?curid=31721107) | 초록색 테두리, 높은 창턱, 세로 골과 흰 미닫이창 / Green trim, raised counter, ribbed panels and white sliding frames |
+| [진열창, 2012 / Display](https://commons.wikimedia.org/?curid=31723170), [식료품 진열, 2015 / Groceries](https://commons.wikimedia.org/?curid=47776733) | 줄지은 병과 포장 식품, 창에 걸린 작은 그림 / Bottles, packets in rows and small cards hung inside the window |
+
+지도에 연결된 185곳, 17개 업종에 적용했다. 사진은 업종별 형태를 참고한 것이다. 진열품의 모양과 수량, 색, 가구 배치는 창작했다. 창에 걸린 그림과 책 표지도 직접 그렸다. 가게의 현재 모습이나 판매 상품을 확인했다는 뜻은 아니다.
+
+The mapped set covers 185 fronts in 17 trades. Photos informed the design of each trade. The goods, quantities, colours, furniture layout, book covers and hanging pictures are original estimates. Current stock and present-day appearance are unknown.
+
 [거리 사진 자료 / Street references](NORTH_PHOTOS.md)
 
 ### 미래과학자거리 은하탑 / Mirae Unha Tower
@@ -111,6 +129,12 @@ The anonymous walkers around Pyongyang Station and in the capital wear dark suit
 북한의 첫 군중을 그릴 때만 `npc/north-wardrobe.js`를 요청한다. 기존 시민 아홉 종류의 뼈대에 맞춰 옷깃과 주머니를 붙인다. 남한에 돌아오면 전용 메시를 해제한다. 실황이나 기후 자료로 체감온도를 알 수 없으면 게임의 기존 월별 옷차림 기준을 따른다.
 
 Only the first northern crowd requests `npc/north-wardrobe.js`. Collars and pockets follow the bones on the nine shared citizen models. Each body keeps one draw range. Returning south releases the fitted meshes. Missing weather falls back to the same monthly clothing rules used elsewhere.
+
+### 평양역 앞 공원 / The park outside Pyongyang Station
+
+역 앞 공원의 산책로 옆에서 밝은 돌벤치로 다가가면 앉을 수 있다. 움직이면 다시 일어난다. 북한 전역에서 지도에 표시된 공공 벤치 160개와 쓰레기통 29개를 골랐다. 평양역 앞 공원에는 벤치 52개가 있다. [분수공원의 돌의자와 영광역의 녹색 쓰레기통](NORTH_PHOTOS.md#park-seats)을 참고한 모형이다. 주변 보도와 이웃한 벤치를 기준으로 방향을 추정했다.
+
+Approach a pale stone bench by a path outside the station to sit. Move to stand up. Of the 160 public benches and 29 bins selected from northern map data, 52 benches are in this park. The designs draw on [a stone bench at Fountain Park and a green bin at Yonggwang Station](NORTH_PHOTOS.md#park-seats). Nearby paths and rows of seats suggest their orientation.
 
 ### 평양역 앞 택시 / Taxis outside Pyongyang Station
 
@@ -628,6 +652,7 @@ node "$tools/trolley-profile.mjs"
 node "$tools/trolley-model.mjs" --hamhung
 node "$tools/trolley-profile.mjs" --hamhung
 node "$tools/navigation.mjs"
+python "$tools/park-seats.py" | node "$tools/park-seats.mjs"
 node "$tools/verify.mjs" --compare-tiles
 ```
 

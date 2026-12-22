@@ -15,6 +15,13 @@ scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
 const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
 // Look towards the detailed facades of the original models.
 const views={
+ 'raemian-yongsan-a':[0.67,0.48,1.09],
+ 'raemian-yongsan-b':[-0.64,0.49,-1.08],
+ 'yongsan-central-101':[0.56,0.47,0.98],
+ 'yongsan-central-102':[-0.54,0.47,-0.99],
+ 'yongsan-central-103':[0.59,0.47,0.96],
+ 'yongsan-central-104':[0.59,0.47,0.96],
+ 'yongsan-central-105':[0.56,0.47,0.98],
  'sunhwa-aia':[-0.96,0.46,-0.6],
  'sunhwa-pacific':[-0.63,0.46,0.94],
  'sunhwa-office':[0.55,0.46,-0.99],
@@ -140,6 +147,13 @@ const views={
 // These GLBs wrap shopping floors drawn by the street chunk. Translate their
 // outlines to the generator's local origin, which need not be the mall centre.
 const podiums={
+ 'raemian-yongsan-a':{chunk:'-2_8',x:-994,z:4179,parts:[[204,-982.7,4149.4,6.5,6.384,-3.184]]},
+ 'raemian-yongsan-b':{chunk:'-2_8',x:-945,z:4113,parts:[[203,-931.2,4080.7,6.5,6.456,-1.795]]},
+ 'yongsan-central-101':{chunk:'-2_9',x:-944,z:4525,parts:[[191,-955.8,4543.6,6.5,6.5,-1.2]]},
+ 'yongsan-central-102':{chunk:'-2_9',x:-885,z:4565,parts:[[192,-896.5,4584.1,6.5,6.373,-2.02]]},
+ 'yongsan-central-103':{chunk:'-2_9',x:-841,z:4513,parts:[[193,-867.5,4504.6,6.5,5.239,-3.436]]},
+ 'yongsan-central-104':{chunk:'-2_8',x:-901,z:4473,parts:[[205,-925.6,4460,6.5,6.405,-1.34]]},
+ 'yongsan-central-105':{chunk:'-2_8',x:-951,z:4434,parts:[[202,-962.1,4452.6,6.5,6.514,-1.808]]},
  'sunhwa-aia':{chunk:'-2_1',x:-569,z:633,parts:[[43,-585.9,657.6,6.5,6.201,-2.392]]},
  'sunhwa-pacific':{chunk:'-1_1',x:-440,z:570,parts:[[296,-451.2,598.2,6.5,4.816,-4.078]]},
  'sunhwa-office':{chunk:'-2_1',x:-509,z:605,parts:[[36,-514.9,622.5,6.5,6.016,-2.889]]},

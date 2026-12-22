@@ -84,7 +84,7 @@ export function createLmShadow({ THREE, scene, renderer }) {
         const g = o.geometry, p = g.attributes.position, n = p.count;
         m4.multiplyMatrices(inv, o.matrixWorld);
         mats.push([o, o.matrixWorld.clone()]);
-        for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m4); pos[3 * (vo + i)] = v.x; pos[3 * (vo + i) + 1] = v.y; pos[3 * (vo + i) + 2] = v.z; }
+        for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m4); pos[3 * (vo + i)] = v.x; pos[3 * (vo + i) + 1] = v.y; pos[3 * (vo + i) + 2] = v.z; if (!(i + 1 & 4095) && performance.now() - t > SLICE_MS) { yield; t = performance.now(); } }
         if (g.index) { const a = g.index.array; for (let i = 0; i < g.index.count; i++) idx[io + i] = a[i] + vo; io += g.index.count; }
         else { for (let i = 0; i < n; i++) idx[io + i] = vo + i; io += n; }
         vo += n;
@@ -94,7 +94,11 @@ export function createLmShadow({ THREE, scene, renderer }) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       geo.setIndex(new THREE.BufferAttribute(idx, 1));
-      geo.computeBoundingSphere();
+      // Around the parts' own spheres: walking all the points again took 25 ms in one go, and range() tests each part anyway.
+      const box = new THREE.Box3(), all = geo.boundingSphere = new THREE.Sphere();
+      for (const { ball: b } of spans) { box.expandByPoint(v.copy(b.center).addScalar(b.radius)); box.expandByPoint(v.copy(b.center).addScalar(-b.radius)); }
+      box.getCenter(all.center);
+      for (const { ball: b } of spans) all.radius = Math.max(all.radius, all.center.distanceTo(b.center) + b.radius);
       for (const a of [geo.attributes.position, geo.index]) a.onUpload(function () { this.array = new this.array.constructor(0); });
       const mat = new THREE.MeshBasicMaterial({ side, colorWrite: false, depthWrite: false });
       mat.shadowSide = side;

@@ -291,7 +291,22 @@ if(fF>.001)diffuseColor.rgb=mix(diffuseColor.rgb,mix(wlC,mix(gBs,skT*.42,.3)*(1.
 else{\
 diffuseColor.rgb*=(.95+.1*pxH(wB+3.1))*(.96+.08*pxH(floor(vec2(wU,vR01W.y)*6.)));
 /* roof edge */
-if(vR01D>9000.&&vColor.r-vColor.b<-.055*(vColor.r+vColor.g+vColor.b))diffuseColor.rgb*=vColor.r+vColor.g+vColor.b<1.25?vec3(.42):claddingOf(vColor.rgb).rgb/max(vColor.rgb,vec3(.02));
+if(vR01D>9000.){
+vec3 eB=vColor.rgb,eC=eB;
+float eS=eB.r+eB.g+eB.b,eH=(eB.r-eB.b)/max(eS,1e-4);
+wA=eH<-.055?0:eH<.018?5:eH<.048?3:eH<.088?1:eH<.125?2:4;
+if(eS<1.25)diffuseColor.rgb*=wA==0?.42:1.;
+else if(wA!=4){
+if(wA==0)eC=claddingOf(eB).rgb;
+else if(wA==5)eC=mix(vec3(.33,.35,.38),eB*.75,.25)*1.06;
+else if(wA==2)eC=mix(eB*.78,vec3(.4,.39,.37),.35)*1.04;
+else eC*=wA==3?vec3(.96,.95,.92):vec3(.94,.92,.88);
+diffuseColor.rgb=eC*(.94+.08*pxH(vec2(floor(wU*1.4),wB.x)));
+float eA=wA==0?claddingOf(eB).a:0.;
+wRg=wA==0?mix(.74,.42,eA):wA==5?.4:wA==2?.46:wA==3?.84:.74;
+wMt=wA==0?.24*step(.9,eA):wA==5?.36:wA==2?.22:wA==3?.02:.04;
+}
+}
 /* /roof edge */
 vec3 pC=vColor.rgb;\
 if(vR01D<5000.){\

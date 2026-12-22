@@ -980,6 +980,7 @@ try {
                     put(kind,j,deck,exit,1,deck.L-55,10,0)];
         const spawned=pair.map(q=>q.spawnN), passed=[];
         let gap=Infinity, brake=0;
+        const since=[0,0]; // frames since the car's last full step: cars take turns, and the speed changes on a full step only
         for (let k=0;k<12*hz && passed.length<2;k++) {
           const speed=pair.map(q=>q.motion[1]);
           traffic.update(1/hz,st.pos);
@@ -987,7 +988,8 @@ try {
           for (const [n,q] of pair.entries()) {
             assert.ok(q.active && !q.respawn && q.spawnN===spawned[n], 'Nodeul respawn');
             assert.ok(q.motion[1]>.35, 'Nodeul stopped in a free merge');
-            brake=Math.max(brake,(speed[n]-q.motion[1])*hz);
+            since[n]++;
+            if (!(q._hs>0)) { brake=Math.max(brake,(speed[n]-q.motion[1])*hz/since[n]); since[n]=0; }
             if (q.edge===exit) {
               assert.equal(q.lane,1,'Nodeul outside lane');
               if (q.motion[0]>=30 && !passed.includes(n)) passed.push(n);

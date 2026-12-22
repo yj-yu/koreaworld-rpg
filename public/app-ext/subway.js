@@ -4,11 +4,15 @@
 // can belong to a station outside the visible circle. Never move a badge
 // to avoid another marker, keep the nearer one readable.
 export function drawExitNumbers(g, pt, radius, boxes, compact, stations, exits) {
-  const size = compact ? 23 : 17, points = [];
+  const size = compact ? 23 : 17, points = [], far = radius - size - 8;
+  // pt is one turn, scale and shift for the whole drawing: read it once instead of asking it for every exit in the country.
+  const [u0,v0] = pt(0,0), [u1,v1] = pt(1,0), [u2,v2] = pt(0,1), ax = u1-u0, ay = v1-v0, bx = u2-u0, by = v2-v0;
   function add(x, z, e) {
     if (!e?.[3]) return;
+    const dx = u0+ax*x+bx*z-radius, dy = v0+ay*x+by*z-radius;
+    if (dx*dx+dy*dy > (far+1)*(far+1)) return;
     const [u,v] = pt(x,z), d = Math.hypot(u-radius,v-radius);
-    if (d < radius-size-8) points.push({u,v,d,number:e[3]});
+    if (d < far) points.push({u,v,d,number:e[3]});
   }
   for (const s of stations) add(s.exitX,s.exitZ,s.exits?.[0]);
   for (const x of exits) add(x.x,x.z,x.e);

@@ -17,7 +17,8 @@ const times = (o, at, A, a, B, b) => { for (let r = 0; r < 12; r += 4) { const x
 export const farNames = (bank, names) => [...bank.bones, ...names.filter(n => n.startsWith('Skirt.'))];
 
 export function createBody(THREE, bank, { bones: list, leg, bodyY, skirt = -1, seats = {}, knees = 9, lies, lap = null, seed, age }, rig = null, scale = 1) {
-  const n = list.length, bones = {}, order = list.map(b => { const o = new THREE.Group(); o.name = b.name; o.position.fromArray(b.offset); o.quaternion.fromArray(b.rest); return bones[b.name] = o; });
+  // Nothing here reads angles, and working them out after every turn of a joint cost as much as the pose itself.
+  const n = list.length, bones = {}, order = list.map(b => { const o = new THREE.Group(); o.name = b.name; o.quaternion._onChange(() => {}); o.position.fromArray(b.offset); o.quaternion.fromArray(b.rest); return bones[b.name] = o; });
   const parent = Int16Array.from(list, b => (b.parent ? list.findIndex(x => x.name === b.parent) : -1)), inverse = new Float32Array(n * 12), W = new Float32Array(n * 12), L = new Float32Array(12);
   list.forEach((b, i) => inverse.set(invert(b.bindP, b.bindQ), i * 12));
   const names = list.map(b => b.name), shared = farNames(bank, names).map(x => names.indexOf(x)), far = new Float32Array(FAR_BONES * 12); if (rig) farNames(bank, rig.bones.map(b => b.name)).forEach((x, i) => { const b = rig.bones.find(y => y.name === x); far.set(invert(b.bindP, b.bindQ).map(v => v * scale), i * 12); });

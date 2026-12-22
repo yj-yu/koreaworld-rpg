@@ -35,6 +35,25 @@ const td = new TextDecoder();
 
 const walls=new URL('north-homes.js',import.meta.url).href;
 const shops=new URL('north-fronts.js',import.meta.url).href;
+// OSM shop=kiosk points facing the nearest walk or street. East and south
+// are game metres, angle is clockwise from the x axis. Finishes are estimates.
+export const kioskSites=[
+  {x:-105102.59,z:-161608.13,y:16.84,angle:60.22},
+  {x:-106581.37,z:-161629.29,y:11.81,angle:192.20,dry:true},
+  {x:-106730.53,z:-159905.81,y:12.39,angle:283.21},
+  {x:-110309.30,z:-162065.33,y:7.69,angle:137.86},
+  {x:-110301.57,z:-162071.87,y:7.58,angle:137.86,dry:true},
+  {x:-110956.43,z:-160503.62,y:12.36,angle:4.11,dry:true},
+  {x:-108183.57,z:-165474.21,y:17.63,angle:341.70},
+];
+// Generated from the final packed seats by scripts/north/park-seats.mjs.
+export const seatCells=new Set([
+  -15532357,-14549304,-14483786,-14352704,-14352703,-14287168,-14221644,
+  -14221635,-14221633,-14156101,-14090563,-14090562,-13959498,-13959497,
+  -13893962,-13893961,-13893959,-13500751,-13369679,-5111898,-4915290,
+  -4718687,15531092,38403056,38468592,
+]);
+
 // Exclude inferred KR layouts (including automatically filled forecourts).
 // A Seoul trip can keep using the same prop generators and their caches.
 const localProps = new Set(['apt-blocks','apt-grounds','apt-lots','apt-night','block-yards',
@@ -691,7 +710,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   // Seomun approach on the same interpolated surface for both axles.
   const seomunBank={x:47861.4,z:-260048,angle:-28.58,pads:[[0,0,48,32,10.37,15,0,.044]]};
   const eastBend={x:48800,z:-260620,angle:-48,pads:[[0,0,10,16,11.56,15]]};
-  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend]);
+  const kiosks=kioskSites.map(p=>({...p,clear:[[0,.19,4.28,3.28]]}));
+  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,...kiosks]);
   // Index only explicitly authored platforms and treads. The same four
   // points drive both floor contact and collision, even after rotation.
   const treads = new Map();
@@ -948,6 +968,53 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     }).finally(()=>{filmJob=null;});
   }
 
+  // No work in the frame loop. Reuse the normal 90 m scenery refresh,
+  // including after a teleport that overtakes the first module request.
+  let booths,kioskJob,kioskArt,displayed=[];
+  function shopLane(x,z,collider) {
+    if(!loadHeritage || signal.aborted)return;
+    const next=kiosks.filter(p=>(p.x-x)**2+(p.z-z)**2<(displayed.includes(p)?348:270)**2);
+    if(next.length===displayed.length && next.every((p,i)=>p===displayed[i]))return;
+    booths?.dispose();
+    booths=null;
+    displayed=[];
+    if(!next.length)return;
+    if(!kioskArt){
+      return kioskJob ||= loadHeritage('north-kiosks.js').then(m=>{
+        kioskArt=m;
+        shopLane(lastX,lastZ,collider);
+      }).catch(error=>{
+        if(!signal.aborted)console.warn('KP kiosks',error);
+      }).finally(()=>{kioskJob=null;});
+    }
+    booths=kioskArt.createScenery({T:globalThis.__game.THREE,scene,collider,sites:next});
+    displayed=next;
+  }
+
+  let seating,seatJob;
+  function releaseSeats(){
+    seatJob?.abort();
+    seatJob=null;
+    seating?.dispose();
+    seating=null;
+  }
+  function parkSeats(x,z,collider){
+    if(!loadHeritage || signal.aborted)return;
+    if(!inRange(seatCells,x,z))return releaseSeats();
+    if(seating)return seating.rebuild(x,z);
+    if(seatJob)return seatJob.task;
+    const job=seatJob=new AbortController();
+    job.task=Promise.all([loadHeritage('north-seats.js'),file('park-seats',job.signal)])
+      .then(([m,buf])=>{
+        if(job.signal.aborted || job!==seatJob)return;
+        seating=m.createScenery({T:globalThis.__game.THREE,scene,collider,rows:JSON.parse(td.decode(buf))});
+        seating.rebuild(lastX,lastZ);
+      }).catch(error=>{
+        if(!job.signal.aborted)console.warn('KP benches',error);
+      }).finally(()=>{if(job===seatJob)seatJob=null;});
+    return job.task;
+  }
+
   function roadside(x,z,collider) {
     if(shelters)return shelters.rebuild(x,z);
     if(!loadStops || !stopCells.size)return;
@@ -1139,6 +1206,10 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     if (!scene || signal.aborted) return;
     lastX=x;lastZ=z;
     const work=[],details=landing?[]:null;
+    const lane=shopLane(x,z,collider);
+    if(lane)work.push(lane);
+    const rest=parkSeats(x,z,collider);
+    if(rest)work.push(rest);
     const waiting=roadside(x,z,collider);
     if(waiting)work.push(waiting);
     cycleways(x,z,collider);
@@ -1258,6 +1329,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       bus?.dispose();bus=null;
       stopJob?.controller.abort();
       shelters?.dispose();
+      booths?.dispose();booths=null;displayed=[];
+      releaseSeats();
       for (const d of districts.values()) {
         d.city?.dispose();
         releaseDetail(d);
@@ -1323,6 +1396,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       else shelters?.rebuild(pos.x,pos.z);
       const light=lightHour();
       shelters?.watch(pos,light);
+      if(seating && !seating.bound)seating.bind(globalThis.__game?.interact);
       plaza?.watch(pos,light,collider);
       if(skating?.city&&skating.detail.get(meta.detailPlanes?.outdoorRink)?.data)
         gliders?.watch(pos,light,collider);
