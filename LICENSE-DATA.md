@@ -23,6 +23,14 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   AWS Terrain Tiles (SRTM / ETOPO1 / GMTED2010 public domain sources)
 - PBR Textures and Modular Citizen / Avatar Meshes (`public/textures/`, `public/avatar-assets/`):
   Poly Haven and Quaternius (CC0-1.0 Public Domain)
+- Recorded human motion (`public/avatar-assets/motion.bin`), retargeted and shortened by KO-OP:
+  The 100STYLE Dataset - Ian Mason (Ian Mason, Sebastian Starke, Taku Komura; CC-BY-4.0,
+  https://www.ianxmason.com/100style/) and the CMU Graphics Lab Motion Capture Database. "The data used in
+  this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+  CMU allows copying, modifying and redistributing, also inside products that are sold, but not selling the
+  motion data itself, even converted. This file is therefore not covered by AGPL or CC-BY-SA-4.0.
+  사람 움직임 녹화 자료(100STYLE, CMU)를 KO-OP이 뼈대에 맞춰 옮기고 줄인 파일입니다. CMU 자료는 변환한
+  것이라도 움직임 데이터 자체를 팔 수 없습니다.
 - Korean Public Administrative, Commercial and Building Records (when imported):
   MOLIT V-World, Architecture HUB, SBIZ, Seoul Open Data Plaza (KOGL Type 1 / 공공누리 제1유형)
 - Land cover (`public/korea/lc_*.bin`, Seoul terrain cover): ESA WorldCover 2021 v200

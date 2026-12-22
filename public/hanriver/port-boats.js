@@ -3,12 +3,13 @@
 //   'PBOT' u32, u16 판, u8 플래그(1 추정), u8, u32 개수, 배마다 i32 x*10, i32 z*10, u8 방향(1/256 바퀴), u8 종류(0 어선, 1 여객선)
 // 런타임 지형이 받아져 있고(streamer.hasTerrainAt) 선체 9점이 모두 바다 칸(coverAt 3)일 때만 그린다: 해안선 자료가 굽기 때와 달라도
 //   땅 위에 배가 서지 않는다. 플레이어 둘레 어선 900 m 안 가까운 160척, 여객선 2.2 km 안 가까운 12척.
-// 배 모양은 ../traffic-ext/boat-models.js. 가까운 배(어선 180 m 안 24척, 여객선 500 m 안 4척)는 상세형, 나머지는 난간과 비품을 뺀 같은 배.
-// Draw call: 어선 2, 여객선 2 (상세형, 원거리형 인스턴스, 보일 때만). 지오메트리는 처음 보일 때 만든다
+// 배 모양은 ../traffic-ext/boat-models.js. 가까운 배(어선 180 m 안 24척, 여객선 500 m 안 4척)는 일반형, 나머지는 난간과 비품을 뺀 같은 배.
+//   화질이 중간 이상이면 더 가까운 배(어선 120 m 안 8척, 여객선 220 m 안 2척)를 디테일형(../traffic-ext/boat-details.js, 필요할 때 받음)으로 그린다.
+// Draw call: 어선 3, 여객선 3 (디테일형, 일반형, 원거리형 인스턴스, 보일 때만). 지오메트리는 처음 보일 때 만든다
 // THREE here is src/three-ns.js (picked exports, no InstancedBufferAttribute): a BufferAttribute flagged as instanced is the same thing to the renderer
 const iba = (T, a, n) => { if (T.InstancedBufferAttribute) return new T.InstancedBufferAttribute(a, n); const b = new T.BufferAttribute(a, n); b.isInstancedBufferAttribute = true; b.meshPerAttribute = 1; return b; };
 import { fishingBoat, coastalFerry } from '../traffic-ext/boat-models.js';
-import { boatGeo, boatMaterial, litAt } from '../traffic-ext/boat-geometry.js';
+import { boatGeo, boatMaterial, fineOn, litAt } from '../traffic-ext/boat-geometry.js';
 const { hypot, sin, cos, PI, floor } = Math;
 
 export function createPortBoats({ THREE, scene, assetUrl }) {
@@ -25,17 +26,18 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
   }).catch(e => console.warn('[port-boats]', e));
 
   const CAP = [160, 12], RAD = [900, 2200], SIZE = [[5.75, 1.8], [23, 5.5]];
-  const NEAR = [24, 4], NEAR_R = [180, 500], BUILD = [fishingBoat, coastalFerry], NAME = ['port-fishing-boats', 'port-ferries'];
+  const NEAR = [24, 4], NEAR_R = [180, 500], FINE = [8, 2], FINE_R = [120, 220], BUILD = [fishingBoat, coastalFerry], NAME = ['port-fishing-boats', 'port-ferries'];
   // 매어 둔 어선은 불을 끄고, 여객선은 밤에 창 불을 반쯤 켠다(추정)
   const mats = [boatMaterial(THREE), boatMaterial(THREE)], GLOW = [0, 0.5];
+  let details = null, asked = false; // the detailed models, fetched when the first boat needs them
   const mk = (k, lod, cap) => {
     const m = new THREE.InstancedMesh(new THREE.BufferGeometry(), mats[k], cap);
-    m.name = NAME[k] + (lod ? '-far' : ''); m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.name = NAME[k] + ['', '-far', '-fine'][lod]; m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = iba(THREE, new Float32Array(cap * 3).fill(1), 3);
-    m.userData.build = () => { m.userData.build = null; m.geometry.dispose(); m.geometry = boatGeo(THREE, BUILD[k](lod)); };
+    m.userData.build = () => { m.userData.build = null; m.geometry.dispose(); m.geometry = boatGeo(THREE, lod === 2 ? details[['fishingBoat', 'coastalFerry'][k]]() : BUILD[k](lod)); };
     scene.add(m); return m;
   };
-  const meshes = [0, 1].map(k => mk(k, 0, NEAR[k])), far = [0, 1].map(k => mk(k, 1, CAP[k]));
+  const meshes = [0, 1].map(k => mk(k, 0, NEAR[k])), far = [0, 1].map(k => mk(k, 1, CAP[k])), fine = [0, 1].map(k => mk(k, 2, FINE[k]));
   // 어선 선체 색 변화(흰색, 옅은 하늘색, 옅은 민트, 옅은 노랑)
   const TINT = [[1, 1, 1], [0.84, 0.92, 1], [0.86, 1, 0.92], [1, 0.97, 0.84]];
   // 선체 9점(가운데, 앞뒤 끝, 네 모서리, 양옆 가운데)이 받아진 지형의 바다 칸인가: 1 바다, -1 아님, 0 지형 안 받음
@@ -50,7 +52,7 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
     return 1;
   };
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), QR = new THREE.Quaternion(), E = new THREE.Euler();
-  const sel = [[], []], nNear = [0, 0];
+  const sel = [[], []], nNear = [0, 0], nFine = [0, 0];
   let t0 = 0, lx = NaN, lz = NaN, tSel = 0;
   api.update = (dt, P, tod) => {
     if (!D || !P) return;
@@ -66,26 +68,28 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
           if (seaCheck(i) === 1) cand[k].push([d, i]);
         }
       }
-      for (let k = 0; k < 2; k++) { cand[k].sort((p, q) => p[0] - q[0]); sel[k] = cand[k].slice(0, CAP[k]).map(c => c[1]); nNear[k] = cand[k].slice(0, NEAR[k]).filter(c => c[0] < NEAR_R[k]).length; }
+      for (let k = 0; k < 2; k++) { cand[k].sort((p, q) => p[0] - q[0]); sel[k] = cand[k].slice(0, CAP[k]).map(c => c[1]); nNear[k] = cand[k].slice(0, NEAR[k]).filter(c => c[0] < NEAR_R[k]).length; nFine[k] = cand[k].slice(0, FINE[k]).filter(c => c[0] < FINE_R[k]).length; }
       api.shown = [sel[0].length, sel[1].length];
     }
+    const hi = nFine[0] + nFine[1] > 0 && fineOn(scene);
+    if (hi && !asked) { asked = true; import('../traffic-ext/boat-details.js').then(m => { details = m; }).catch(e => console.warn('[port-boats]', e)); }
     for (let k = 0; k < 2; k++) {
-      const S = sel[k], near = nNear[k]; mats[k].userData.lit.value = litAt(tod) * GLOW[k];
+      const S = sel[k], near = nNear[k], top = hi && details ? nFine[k] : 0; mats[k].userData.lit.value = litAt(tod) * GLOW[k];
       for (let j = 0; j < S.length; j++) {
-        const i = S[j], m = j < near ? meshes[k] : far[k], q = j < near ? j : j - near;
+        const i = S[j], [m, q] = j < top ? [fine[k], j] : j < near ? [meshes[k], j - top] : [far[k], j - near];
         // 잔물결에 살짝 흔들림(어선만 눈에 띄게)
         const ph = t0 * (k ? 0.5 : 1.1) + i * 1.7, roll = sin(ph) * (k ? 0.006 : 0.03), pitch = sin(ph * 0.7 + 1) * (k ? 0.004 : 0.015);
         Q.setFromAxisAngle(Y, D.yaw[i]).multiply(QR.setFromEuler(E.set(pitch, 0, roll)));
         V.set(D.x[i], sin(ph * 0.8) * (k ? 0.03 : 0.07), D.z[i]); M.compose(V, Q, Sc); m.setMatrixAt(q, M);
         if (!k) { const T = TINT[i & 3]; m.instanceColor.setXYZ(q, T[0], T[1], T[2]); }
       }
-      for (const [m, n] of [[meshes[k], near], [far[k], S.length - near]]) {
+      for (const [m, n] of [[fine[k], top], [meshes[k], near - top], [far[k], S.length - near]]) {
         if (n) m.userData.build?.();
         m.count = n; m.instanceMatrix.needsUpdate = true; if (!k) m.instanceColor.needsUpdate = true;
       }
     }
   };
-  api.meshes = [...meshes, ...far];
+  api.meshes = [...meshes, ...far, ...fine];
   api.dispose = () => { disposed = true; for (const m of api.meshes) { scene.remove(m); m.geometry.dispose(); } mats.forEach(m => m.dispose()); };
   if (globalThis.__game) globalThis.__game.portBoats = api;
   return api;

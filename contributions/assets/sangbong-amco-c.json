@@ -1,0 +1,19 @@
+{
+  "id": "sangbong-amco-c",
+  "kind": "landmark",
+  "name": "East tower above an oblique podium (망우역 앞 동쪽 고층 주거동)",
+  "files": [
+    "models/heroes/sangbong-amco-c.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.09162531307,
+    37.59833415953
+  ],
+  "notes": "Original procedural model on existing parcel 20_-8 #345, Sangbong-dong, Jungnang-gu, Seoul. A taller, offset slab. Use the 184.7 m height from The Skyscraper Center and the locally reported 48 floors from OSM and https://ko.wikipedia.org/wiki/상봉_프레미어스_엠코 (The Skyscraper Center counts 47). The old block was 168 m. Compared the building outlines at https://www.openstreetmap.org/way/1024679469 (OpenStreetMap contributors) with Esri World Imagery Wayback releases 13851 and 12718. Height and floor references at https://www.skyscrapercenter.com/building/sangbong-premiers-amco-tower-1/12405. Entrances, glazing, roof details, signs and storey spacing are approximate. Lifts and walkable roofs are for gameplay. Generated with scripts/gen-mangu-road.mjs. No external imagery, logos or geometry embedded."
+}

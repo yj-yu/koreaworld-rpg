@@ -216,7 +216,8 @@ function catenary(T,lines,supports,x,z,pool){
 export function trolleybus({T,scene,data,cars,decode}){
   const r=trolleyRoute(data),supports=suspension(data,r);
   const {directory,geo}=decode(T,cars);
-  const body=geo(directory.get('body').near),far=geo(directory.get('body').far);
+  const levels=directory.get('body').fine?['near','fine']:['near'];
+  const body=Object.fromEntries([...levels,'far'].map(k=>[k,geo(directory.get('body')[k])]));
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,
     map:paint(T,data.line,false),emissive:0xfff3dc,emissiveMap:paint(T,data.line,true),emissiveIntensity:.25});
   const hamhung=data.city==='함흥시';
@@ -230,16 +231,21 @@ export function trolleybus({T,scene,data,cars,decode}){
   }
   const group=new T.Group(),count=hamhung?8:5,buses=[];
   group.name='KP trolleybus';
-  const wheels=new T.InstancedMesh(geo(directory.get('wheel').near),material,count*4);
-  const doors=new T.InstancedMesh(geo(directory.get('door').near),material,count*6);
+  // Wheels and doors follow the level of the body they belong to.
+  const fittings=Object.fromEntries(levels.map(k=>{
+    const part=(key,n)=>new T.InstancedMesh(geo(directory.get(key)[k]),material,count*n);
+    return [k,{wheels:part('wheel',4),doors:part('door',6)}];
+  })),moving=levels.flatMap(k=>[fittings[k].doors,fittings[k].wheels]);
   const poles=strokes(T,count*6);
-  wheels.name='KP trolley wheels';
-  doors.name='KP trolley doors';
+  for(const k of levels){
+    fittings[k].wheels.name='KP trolley wheels';
+    fittings[k].doors.name='KP trolley doors';
+  }
   poles.mesh.name='KP trolley poles';
-  wheels.castShadow=doors.castShadow=true;
-  group.add(wheels,doors,poles.mesh);
+  for(const mesh of moving)mesh.castShadow=true;
+  group.add(...moving,poles.mesh);
   for(let i=0;i<count;i++){
-    const mesh=new T.Mesh(body,material);
+    const mesh=new T.Mesh(body.near,material);
     mesh.name=data.city+' 무궤도전차 '+data.line;
     mesh.visible=false;
     mesh.receiveShadow=true;
@@ -273,14 +279,16 @@ export function trolleybus({T,scene,data,cars,decode}){
     if(!group.visible)return;
     const hour=globalThis.__game?.clockH?.()??12,late=hour<5||hour>23;
     material.emissiveIntensity=Math.abs((skyHour??hour)-12)>6?.86:.24;
-    wheels.count=doors.count=poles.mesh.count=0;
+    for(const mesh of moving)mesh.count=0;
+    poles.mesh.count=0;
     for(let i=0;i<count;i++){
       const m=buses[i],time=phase+elapsed+r.duration*i/count;
       const d=r.distance(time),[a,b]=r.xy(d),s=(pos.x-a)**2+(pos.z-b)**2;
       m.visible=s<425**2&&(!late||i===0||i===3);
       if(!m.visible)continue;
       const p=r.pose(d),near=s<136**2;
-      m.geometry=near?body:far;m.castShadow=near;
+      const level=!near?'far':s<45**2&&body.fine?'fine':'near',{wheels,doors}=fittings[level]??{};
+      m.geometry=body[level];m.castShadow=near;
       m.position.set(p.x,p.y,p.z);
       m.rotation.set(p.roll,p.yaw,p.pitch,'YZX');
       m.updateMatrix();
@@ -308,7 +316,7 @@ export function trolleybus({T,scene,data,cars,decode}){
         }
       }
     }
-    for(const mesh of [doors,wheels]){
+    for(const mesh of moving){
       mesh.visible=mesh.count>0;
       if(!mesh.visible)continue;
       mesh.instanceMatrix.needsUpdate=true;
@@ -319,12 +327,12 @@ export function trolleybus({T,scene,data,cars,decode}){
   function dispose(){
     if(wire)drop(wire.mesh);
     drop(poles.mesh);
-    for(const mesh of [doors,wheels]){
+    for(const mesh of moving){
       mesh.geometry.dispose();
       mesh.dispose();
     }
     scene.remove(group);
-    body.dispose();far.dispose();
+    for(const k in body)body[k].dispose();
     material.map.dispose();material.emissiveMap.dispose();material.dispose();
   }
   return {frame,rebuild,dispose};

@@ -76,20 +76,20 @@ A subject is common if several often share one street view. It is small if it is
 - Remove **hidden undersides and interiors, small triangles on flat surfaces, then roundness on small parts**, in that order. Features such as doors, windows and paint go last.
 - For models that appear in groups, such as people and cars, also measure the total and the draw calls in a busy scene.
 
-These are the triangle counts of models on `main`. They have two versions today, and **none has a detailed version yet**. The airliner's far version is over budget and needs further reduction. People and animals, cars, two-wheelers, trucks and buses, and trains are being fitted to the budget and will be added once they reach `main`.
+These are the triangle counts of models on `main`. The aircraft and boats have all three versions. People and animals, cars, two-wheelers, trucks and buses, and trains are being fitted to the budget and will be added once they reach `main`.
 
-| Model | Standard | Far | Switch |
-| --- | ---: | ---: | ---: |
-| Light plane | 7,170 | 3,497 | 60 m |
-| Helicopter | 10,359 | 5,102 | 60 m |
-| A321neo class airliner | 17,116 | 7,925 | 160 m |
-| Rocket | 14,960 | 4,182 | 140 m |
-| Parachute | 3,858 | none yet | |
-| Fishing boat | 6,892 | 1,636 | 180 m |
-| River bus | 7,652 | 1,000 | 400 m |
-| Sightseeing boat | 12,608 | 1,228 | 400 m |
-| Car ferry | 11,498 | 1,074 | 500 m |
-| Passenger ship | 15,872 | 1,418 | 500 m |
+| Model | Detailed | Standard | Far | Switch to standard | Switch to far |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Light plane | 18,186 | 7,667 | 1,979 | 25 m | 90 m |
+| Helicopter | 26,602 | 10,359 | 3,141 | 25 m | 90 m |
+| A321neo class airliner | 39,293 | 18,112 | 4,960 | 80 m | 200 m |
+| Rocket | 27,110 | 14,960 | 4,066 | 45 m | 140 m |
+| Parachute | 6,464 | 3,858 | 781 | 25 m | 60 m |
+| Fishing boat | 15,152 | 7,528 | 1,636 | 120 m | 180 m |
+| River bus | 15,118 | 7,696 | 1,000 | 200 m | 400 m |
+| Sightseeing boat | 28,182 | 13,556 | 1,228 | 200 m | 400 m |
+| Car ferry | 25,866 | 11,662 | 1,074 | 220 m | 500 m |
+| Passenger ship | 37,144 | 15,980 | 1,418 | 220 m | 500 m |
 
 The [triangle reducer](../../scripts/lib/craft/mesh-reduce.mjs) takes its tolerance in meters and preserves paint edges. It can be used for other vehicles. Keep the tolerance below the height of lamps, plates and gaps raised off the surface, or the surface behind them shows through.
 

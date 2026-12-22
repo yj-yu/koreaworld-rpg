@@ -264,6 +264,7 @@ Loops were normalized to -20 dBFS RMS with peaks under -1 dBFS and crossfaded ov
 ## Characters
 
 - Player avatar and citizens (`public/avatar-assets/`, `public/models/citizens/`): Quaternius Ultimate Modular Characters, CC0-1.0 (`public/avatar-assets/LICENSE-Quaternius.txt`), assembled and recolored in Blender.
+- Recorded human motion (`public/avatar-assets/motion.bin`): [100STYLE](https://www.ianxmason.com/100style/) (CC BY 4.0) and the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) (free to use and redistribute, not to be sold on its own), BVH conversion by Bruce Hahne. Changes: retargeted to the KO-OP skeleton, cut to loops, styles blended, feet locked. How it is made: [scripts/motion](../scripts/motion/README.md).
 - Citizen traits: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0), synthetic personas, no real people.
 
 ## Third-party CC0 models

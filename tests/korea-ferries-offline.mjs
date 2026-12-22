@@ -57,8 +57,8 @@ globalThis.__game = { hour: 8, streamer: { hasTerrainAt: () => true }, heightAt:
 const scene = new THREE.Scene(), fe = F.createFerries({ THREE, scene, assetUrl: p => p });
 for (let k = 0; k < 40 && !fe.routes.length; k++) await new Promise(r => setTimeout(r, 30));
 assert.equal(fe.routes.length, 3);
-const [FM, CM, SM] = fe.meshes, R0 = D.routes[0], T0 = F.routeTable(R0.path), P0 = new THREE.Vector3(R0.a.c[0] + 30, 0, R0.a.c[1] + 30);
-const Pc = 2 * (F.DWELL + T0.T), M = new THREE.Matrix4(), pos = new THREE.Vector3();
+const [FM, SM] = fe.meshes, R0 = D.routes[0], T0 = F.routeTable(R0.path), P0 = new THREE.Vector3(R0.a.c[0] + 30, 0, R0.a.c[1] + 30);
+const Pc = 2 * (F.DWELL + T0.T);
 fe.update(((Pc - fe.routes[0].off) % Pc + Pc) % Pc, P0);
 let hiddenChecks = 0, shownAboard = 0;
 for (let t = 0; t < Pc; t += 3) {
@@ -67,7 +67,7 @@ for (let t = 0; t < Pc; t += 3) {
   if (land) {
     assert.equal(FM.count, 0, 'ferry hidden on a land cell');
     assert.equal(fe.stats.aboard[0], 0, 'no cars counted aboard a hidden ferry');
-    for (let j = 0; j < CM.count; j++) { CM.getMatrixAt(j, M); pos.setFromMatrixPosition(M); assert.ok(Math.abs(pos.y - GY) < 1e-6, `car at ${pos.y.toFixed(2)} m with the ferry hidden`); }
+    for (const [, y] of fe.cars.placed) assert.ok(Math.abs(y - GY) < 1e-6, `car at ${y.toFixed(2)} m with the ferry hidden`);
     hiddenChecks++;
   } else shownAboard = Math.max(shownAboard, fe.stats.aboard[0]);
 }

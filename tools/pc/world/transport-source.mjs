@@ -185,7 +185,7 @@ export function installTransport(level,staging) {
         if (mesh.isInstancedMesh && mesh.instanceColor) mesh.getColorAt(i,tint);
         else tint.setRGB(1,1,1);
         const part=iKind?.getX(i)??0;
-        if (!Number.isInteger(part)) continue;
+        if (!Number.isInteger(part) || part<0) continue; // folded, a near car draws it
         const key=signature+part;
         // B(x,y,z)=(-z,x,y) reverses handedness. The quaternion vector
         // transforms as -B, unlike position and the unsigned scale.

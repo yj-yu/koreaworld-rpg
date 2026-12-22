@@ -119,7 +119,7 @@ export function trainPaint(T,night) {
 // One local consist at a time. Distances are metres along the rendered
 // rail, including the short joins at cell boundaries. Timing is estimated.
 const {hypot,min,max,abs,atan2,sqrt}=Math;
-const dwellTime=32, decel=.66, visible=565;
+const dwellTime=32, decel=.66, visible=565, fineRange=45;
 function project(r,x,z){
   let d2=Infinity,s=0;
   for(let i=0;i+1<r.pts.length;i++){
@@ -217,22 +217,24 @@ export function railFleet({T,scene,decode,service,cars}) {
   scene.add(yard);
   let archive,paint,choice,dead=false;
   const api={runs:[],trains,rebuild,tick,hide,reset,dispose};
-  function batch(key,near){
-    const name=key+(near?' near':' far');
-    if(batches.has(name))return batches.get(name);
+  function batch(key,level){
     archive??=decode(T,cars);
-    const g=archive.geo(archive.directory.get(key)[near?'near':'far']);
+    const p=archive.directory.get(key);
+    if(!p[level])level='near';
+    const name=key+' '+level;
+    if(batches.has(name))return batches.get(name);
+    const g=archive.geo(p[level]);
     paint??=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,
       map:trainPaint(T,false),emissive:0xfff3dc,emissiveMap:trainPaint(T,true)});
     const mesh=new T.InstancedMesh(g,paint,12);
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.count=0;mesh.name=name;mesh.frustumCulled=false;
-    mesh.castShadow=near;mesh.receiveShadow=true;
+    mesh.castShadow=level!=='far';mesh.receiveShadow=true;
     yard.add(mesh);batches.set(name,mesh);
     return mesh;
   }
-  function place(key,near,b,f,span){
-    const mesh=batch(key,near);
+  function place(key,level,b,f,span){
+    const mesh=batch(key,level);
     const dx=f[0]-b[0],dy=f[1]-b[1],dz=f[2]-b[2],d=hypot(dx,dz);
     frame.position.set((f[0]+b[0])/2,(f[1]+b[1])/2,(f[2]+b[2])/2);
     frame.rotation.set(0,-atan2(dz,dx),atan2(dy,d),'YXZ');
@@ -272,10 +274,10 @@ export function railFleet({T,scene,decode,service,cars}) {
       const b=at(u-c.pivot),f=at(u+c.pivot);
       const d=hypot((b[0]+f[0])*.5-x,(b[2]+f[2])*.5-z);
       if(d>visible)continue;
-      const near=d<limit;
-      place(c.key,near,b,f,2*c.pivot);
-      if(c.full)place('load',near,b,f,2*c.pivot);
-      for(const v of [u-c.pivot,u+c.pivot])place(c.truck,near,at(v-c.axle),at(v+c.axle),2*c.axle);
+      const level=d>=limit?'far':d<fineRange?'fine':'near';
+      place(c.key,level,b,f,2*c.pivot);
+      if(c.full)place('load',level,b,f,2*c.pivot);
+      for(const v of [u-c.pivot,u+c.pivot])place(c.truck,level,at(v-c.axle),at(v+c.axle),2*c.axle);
     }
     const tod=g?.env?.tod;
     if(paint)paint.emissiveIntensity=tod==='night'?.98:tod==='sunset'?.55:.17;

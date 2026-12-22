@@ -4,9 +4,9 @@
 //   부잔교 크기, 연결 다리, 배 모양은 한강 선착장과 쌍동선의 일반형 추정이며 선착장별 실측이 아니다. 위치와 방향만 실제 데이터.
 // 배: 한강버스는 선착장을 서쪽에서 동쪽 순서로 오가며(정박 40초), 유람선은 유람선 선착장에서 동쪽으로 갔다가 돌아온다.
 // 한강공원 야외수영장: public/data/hangang-pools.json (scripts/build-hangang-pools.mjs, OSM 수영장 면, 데크 높이는 둘레 지형), 물면과 테두리. 물 색,테두리 폭은 추정.
-// Draw call: 선착장 1, 한강버스 1, 유람선 1 (인스턴스), 수영장 물 1, 수영장 테두리 1, 지역 항구 어선 2, 여객선 2(port-boats.js, 상세형과 원거리형, 보일 때만), 농기계 1(traffic-ext/farm-vehicles.js, 농촌에서만), 항만 야드 장비 1과 컨테이너 더미 1(traffic-ext/harbour-yards.js, 야드 2 km 안에서만), 주유소 앞마당 1(traffic-ext/fuel-stations.js, 지방 주유소 근처에서만), OSM 주유소 더,전기차 충전 칸 1(같은 파일 createOsmFuelStations, 근처에서만), 차도선 1과 차 1(traffic-ext/ferries.js, 항로 3.5 km 안에서만)
+// Draw call: 선착장 1, 한강버스 1, 유람선 1 (인스턴스), 수영장 물 1, 수영장 테두리 1, 지역 항구 어선 3, 여객선 3(port-boats.js, 디테일형, 일반형, 원거리형, 보일 때만), 농기계 1(traffic-ext/farm-vehicles.js, 농촌에서만), 항만 야드 장비 1과 컨테이너 더미 1(traffic-ext/harbour-yards.js, 야드 2 km 안에서만), 주유소 앞마당 1(traffic-ext/fuel-stations.js, 지방 주유소 근처에서만), OSM 주유소 더,전기차 충전 칸 1(같은 파일 createOsmFuelStations, 근처에서만), 차도선 1과 차 1(traffic-ext/ferries.js, 항로 3.5 km 안에서만)
 import { riverBus, riverCruiser } from '../traffic-ext/boat-models.js';
-import { boatGeo, boatMaterial, litAt } from '../traffic-ext/boat-geometry.js';
+import { boatGeo, boatMaterial, fineOn, litAt } from '../traffic-ext/boat-geometry.js';
 const { hypot, sin, atan2, min, max } = Math;
 
 export function createHanWater({ THREE, scene, assetUrl }) {
@@ -203,9 +203,11 @@ export function createHanWater({ THREE, scene, assetUrl }) {
     const cyc = legs.map(l => l.L / SPEED + DWELL), T = cyc.reduce((s, v) => s + v, 0);
     const NB = legs.length ? 4 : 0, NC = cruiseLeg ? 1 : 0, N = NB + NC;
     if (!N) return;
-    // 종류마다 인스턴스 하나. 가장 가까운 배가 BOAT_NEAR m 안이면 상세형, 아니면 난간과 비품을 뺀 같은 배로 바꿔 그린다
-    const BOAT_NEAR = 400, boatMat = boatMaterial(THREE), kinds = [[riverBus, NB, 'hangang-boats'], [riverCruiser, NC, 'hangang-cruiser']].map(([make, n, name]) => {
-      const lods = [null, null], lod = l => (lods[l] ||= boatGeo(THREE, make(l), true)), m = new THREE.InstancedMesh(n ? lod(1) : new THREE.BufferGeometry(), boatMat, max(1, n));
+    // 종류마다 인스턴스 하나. 가장 가까운 배가 BOAT_NEAR m 안이면 일반형, 아니면 난간과 비품을 뺀 같은 배로 바꿔 그린다.
+    // 화질이 중간 이상이고 BOAT_FINE m 안이면 디테일형(../traffic-ext/boat-details.js, 처음 필요할 때 받는다. 받는 동안은 일반형)
+    let details = null, asked = false;
+    const BOAT_NEAR = 400, BOAT_FINE = 200, boatMat = boatMaterial(THREE), kinds = [[riverBus, NB, 'hangang-boats'], [riverCruiser, NC, 'hangang-cruiser']].map(([make, n, name]) => {
+      const lods = [null, null, null], lod = l => (lods[l] ||= boatGeo(THREE, l === 2 ? details[name === 'hangang-boats' ? 'riverBus' : 'riverCruiser']() : make(l), true)), m = new THREE.InstancedMesh(n ? lod(1) : new THREE.BufferGeometry(), boatMat, max(1, n));
       m.name = name; m.count = n; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (n) scene.add(m);
       return { m, n, lod, lods, d: 1e9 };
     });
@@ -237,7 +239,9 @@ export function createHanWater({ THREE, scene, assetUrl }) {
         else [x, z, yaw] = sample(L1, L1.L);
         place(kinds[1], 0, NB, x, z, yaw, t0, P);
       }
-      for (const k of kinds) if (k.n) { k.m.geometry = k.lod(k.d < BOAT_NEAR ? 0 : 1); k.m.instanceMatrix.needsUpdate = true; }
+      const hi = kinds.some(k => k.n && k.d < BOAT_FINE) && fineOn(scene);
+      if (hi && !asked) { asked = true; import('../traffic-ext/boat-details.js').then(m => { details = m; }).catch(e => console.warn('[han-water]', e)); }
+      for (const k of kinds) if (k.n) { k.m.geometry = k.lod(hi && details && k.d < BOAT_FINE ? 2 : k.d < BOAT_NEAR ? 0 : 1); k.m.instanceMatrix.needsUpdate = true; }
       boatMat.userData.lit.value = litAt(tod);
     };
     api.boats = { count: N, mesh: kinds[0].m, meshes: kinds.filter(k => k.n).map(k => k.m), at: i => { kinds[i < NB ? 0 : 1].m.getMatrixAt(i < NB ? i : i - NB, M); V.setFromMatrixPosition(M); return [V.x, V.y, V.z]; } };

@@ -67,6 +67,21 @@ export function unpackCars(buffer) {
   return buffer;
 }
 
+// Add the detailed pack to a normal one as a third level, `fine`, next to
+// near and far. Without it the renderers stay on the normal cars.
+export function withDetail(decode, fine) {
+  if(!fine)return decode;
+  return (T,cars)=>{
+    const base=decode(T,cars),close=decode(T,fine),own=new Set(),directory=new Map();
+    for(const [key,p] of base.directory){
+      const q=close.directory.get(key);
+      own.add(q.near);
+      directory.set(key,{...p,fine:q.near,fineMotion:q.motion});
+    }
+    return {directory,geo:entry=>(own.has(entry)?close:base).geo(entry)};
+  };
+}
+
 function cache(read, cap) {
   const memo = new Map();
   return key => {
@@ -628,6 +643,11 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     const r = await get(name,cancel);
     return inflate(r.body || new Blob([await r.arrayBuffer()]).stream());
   };
+  // Medium graphics and above also load the detailed models of the same cars.
+  const detail = (name,cancel) => {
+    const g=globalThis.__game,q=g?.env?.quality;
+    return q&&q!=='low'&&!g.mobile?.lowSpecActive?file(name+'-detail',cancel):null;
+  };
   const [meta, surf] = await Promise.all([file('atlas').then(b => JSON.parse(td.decode(b))), file('surface').then(surface)]);
   const kinds = ['t', 'r', 'rw', 'm'], cells = new Map();
   for (const row of meta.pages) {
@@ -1093,9 +1113,9 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     const job=rideJob={controller:new AbortController()};
     const fetchRide=name=>file(name,job.controller.signal);
     job.task=Promise.all([loadScenery(),loadHeritage('north-trolley.js'),
-      fetchRide(next.file),fetchRide(next.file+'-cars')]).then(([models,rides,data,cars])=>{
+      fetchRide(next.file),fetchRide(next.file+'-cars'),detail(next.file+'-cars',job.controller.signal)]).then(([models,rides,data,cars,fine])=>{
       if(signal.aborted || rideJob!==job)return;
-      bus=rides.trolleybus({T:globalThis.__game.THREE,scene,decode:models.decoder,
+      bus=rides.trolleybus({T:globalThis.__game.THREE,scene,decode:withDetail(models.decoder,fine),
         data:JSON.parse(td.decode(data)),cars});
       bus.rebuild(lastX,lastZ);
     }).catch(error=>{
@@ -1176,10 +1196,10 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   let regional, preparingRail;
   function railTraffic(sections) {
     if(!scene || !loadHeritage || !sections?.length || signal.aborted)return;
-    preparingRail ||= Promise.all([loadScenery(),loadHeritage('north-trains.js'),file('rail-lines'),file('rail-cars')])
-      .then(([models,routes,data,cars])=>{
+    preparingRail ||= Promise.all([loadScenery(),loadHeritage('north-trains.js'),file('rail-lines'),file('rail-cars'),detail('rail-cars')])
+      .then(([models,routes,data,cars,fine])=>{
         if(signal.aborted)return;
-        regional=routes.railFleet({T:globalThis.__game.THREE,scene,decode:models.decoder,
+        regional=routes.railFleet({T:globalThis.__game.THREE,scene,decode:withDetail(models.decoder,fine&&unpackCars(fine)),
           service:JSON.parse(td.decode(data)),cars:unpackCars(cars)});
         return regional;
       }).catch(error=>{
@@ -1198,10 +1218,10 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     if(vehicles) return vehicles.rebuild(tracks,x,z);
     if(!tracks.length){pending=null;return;}
     pending=[tracks,x,z];
-    return preparing ||= Promise.all([loadScenery(),loadTransit(),file('transit'),file('tram-cars')])
-      .then(([models,rides,data,cars])=>{
+    return preparing ||= Promise.all([loadScenery(),loadTransit(),file('transit'),file('tram-cars'),detail('tram-cars')])
+      .then(([models,rides,data,cars,fine])=>{
         if(signal.aborted)return;
-        vehicles=rides.streetcars({ T:globalThis.__game.THREE,scene,decode:models.decoder,
+        vehicles=rides.streetcars({ T:globalThis.__game.THREE,scene,decode:withDetail(models.decoder,fine&&unpackCars(fine)),
           lines:JSON.parse(td.decode(data)),cars:unpackCars(cars) });
         if(pending)vehicles.rebuild(...pending);
         pending=null;

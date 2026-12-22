@@ -7,7 +7,7 @@
 // 3) timetable: the ferry lies at a, crosses with s rising and speed <= VMAX, lies at b, crosses back; every car of a sailing joins the
 //    queue before it boards and boards in the window; the other quay's load has driven off before boarding starts; cars per trip by hour
 // 4) runtime: loaded by han-water.js; near Mokpo at 08:00 one ferry and its cars over a full cycle (queue at the berth, the load on deck
-//    during the crossing on deck height, cars driving off at the island), hidden when its cell is land, nothing off service, 2 meshes
+//    during the crossing on deck height, cars driving off at the island), hidden when its cell is land, nothing off service, the cars drawn from the street car batches
 import { sampled } from './helpers/coverage.mjs';
 import { renderedTerrain } from './helpers/rendered-terrain.mjs';
 import assert from 'node:assert/strict';
@@ -104,11 +104,19 @@ globalThis.fetch = async url => {
 const R0 = D.routes[0], T0 = F.routeTable(R0.path);
 let landAt = null;
 globalThis.__game = { hour: 8, streamer: { hasTerrainAt: () => true }, heightAt: () => 2, coverAt: (x, z) => (landAt && Math.hypot(x - landAt[0], z - landAt[1]) < 3 ? 0 : 3) };
-const scene = new THREE.Scene(), { createHanWater } = await import('../public/hanriver/han-water.js');
+const scene = new THREE.Scene(), { kindOf } = await import('../public/traffic-ext/ferry-cars.js'), { createHanWater } = await import('../public/hanriver/han-water.js');
+// stand-in for the traffic manager's street batches (src/traffic/index.js: traffic-<kind>-lo, with .std and .far shapes)
+const street = Object.assign(new THREE.Group(), { name: 'seoul-ai-traffic' }), KINDS = [...new Set((await import('../public/traffic-ext/ferry-cars.js')).KINDS)];
+const agentKinds = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/traffic-meta.json'))).agentSpec.map(a => a[0]);
+for (const k of KINDS) {
+  assert.ok(agentKinds.includes(k), `${k} is a street car kind`);
+  const m = tag => Object.assign(new THREE.InstancedMesh(new THREE.BoxGeometry(2, 1.5, 4.6), new THREE.MeshStandardMaterial(), 1), { name: `traffic-${k}${tag}` });
+  street.add(Object.assign(m('-lo'), { std: m('-std'), far: k === 'truck' ? undefined : m('-far') }));
+}
 const hw = createHanWater({ THREE, scene, assetUrl: p => p });
 for (let k = 0; k < 40 && !globalThis.__game.ferries?.routes?.length; k++) await new Promise(r => setTimeout(r, 30));
 const fe = globalThis.__game.ferries; assert.equal(fe?.routes?.length, 3, 'ferries loaded through han-water.js');
-const [FM, CM] = fe.meshes, P0 = new THREE.Vector3(R0.a.c[0] + 30, 0, R0.a.c[1] + 30);
+const [FM] = fe.meshes, CARS = fe.cars, P0 = new THREE.Vector3(R0.a.c[0] + 30, 0, R0.a.c[1] + 30);
 const Pc = 2 * (F.DWELL + T0.T), off = fe.routes[0].off, M = new THREE.Matrix4(), pos = new THREE.Vector3();
 // run the module clock to the start of a cycle (ferry just docked at a)
 hw.update(((Pc - off) % Pc + Pc) % Pc, P0, 'noon');
@@ -119,10 +127,17 @@ for (let t = 0; t < Pc; t += 2) {
   const fs0 = F.ferryState(T0, (t + 2), 0);
   if (fs0.at === null && fs0.u < F.DWELL + T0.T) maxAboardCross = Math.max(maxAboardCross, st.aboard[0]);
   if (fs0.at === 'b') { sawB = true; if (fs0.u - F.DWELL - T0.T > 20 && fs0.u - F.DWELL - T0.T < 80) drivingOff = Math.max(drivingOff, st.cars - st.queued[0] - st.aboard[0]); }
-  for (let j = 0; j < CM.count; j++) { CM.getMatrixAt(j, M); pos.setFromMatrixPosition(M); const y = pos.y; if (!(Math.abs(y - 2) < 1e-6 || Math.abs(y - F.DECK_Y) < 0.1)) { deckOK = false; } if (!Number.isFinite(y)) groundOK = false; }
+  if (t === 20) { assert.equal(CARS.drawn, 0, 'no stand-in car before the street models are in'); scene.add(street); }
+  else if (t > 20) assert.equal(CARS.drawn, st.cars, 'every car is drawn');
+  for (const m of CARS.meshes) for (let j = 0; j < m.count; j++) { m.getMatrixAt(j, M); pos.setFromMatrixPosition(M); const y = pos.y; if (!(Math.abs(y - 2) < 1e-6 || Math.abs(y - F.DECK_Y) < 0.1)) { deckOK = false; } if (!Number.isFinite(y)) groundOK = false; }
   assert.equal(FM.count, 1, 'one ferry near Mokpo (the other routes are far)');
 }
 assert.ok(deckOK && groundOK, 'cars stand on the ground (heightAt) or on the deck');
+for (const m of CARS.meshes) {
+  const [, k, l] = m.name.match(/^regional-ferry-(.+?)(-std|-far)?$/), lo = street.children.find(o => o.name === `traffic-${k}-lo`), src = l ? lo[l.slice(1)] : lo;
+  assert.ok(m.geometry.attributes.position === src.geometry.attributes.position && m.material === src.material, `${m.name} is the street model`);
+}
+assert.ok(CARS.meshes.length >= 4, 'several car kinds');
 assert.ok(maxQ >= 4, `cars queuing (${maxQ})`);
 assert.equal(maxAboardCross, F.carsPerTrip(8), `the load rides across (${maxAboardCross})`);
 assert.ok(sawB && drivingOff >= 1, `cars drive off at the island (${drivingOff})`);
@@ -132,11 +147,21 @@ assert.equal(FM.count, 0, 'ferry on a land cell is hidden'); landAt = null;
 // off service: lies at a, no cars
 globalThis.__game.hour = 23; hw.update(1, P0, 'night');
 FM.getMatrixAt(0, M); pos.setFromMatrixPosition(M);
-assert.ok(FM.count === 1 && Math.hypot(pos.x - R0.a.c[0], pos.z - R0.a.c[1]) < 0.5 && CM.count === 0, 'off service: at a, no cars');
+assert.ok(FM.count === 1 && Math.hypot(pos.x - R0.a.c[0], pos.z - R0.a.c[1]) < 0.5 && CARS.drawn === 0, 'off service: at a, no cars');
 // far away: nothing
-hw.update(1, new THREE.Vector3(0, 0, 0), 'noon'); assert.equal(FM.count + CM.count, 0, 'nothing far from the routes');
-assert.equal(scene.children.filter(o => o.name === 'regional-car-ferries' || o.name === 'regional-ferry-cars').length, 2, '2 instanced meshes');
-hw.dispose(); assert.ok(!scene.children.includes(FM) && !scene.children.includes(CM), 'disposed');
-console.log(`[PASS] 4. runtime (Mokpo, 08:00, one cycle): up to ${maxQ} cars queuing at the two quays, ${maxAboardCross} cars across, ${drivingOff} driving off at once at the island; hidden on land, off service at a, 2 meshes`);
+hw.update(1, new THREE.Vector3(0, 0, 0), 'noon'); assert.equal(FM.count + CARS.drawn, 0, 'nothing far from the routes');
+{ // a car by the camera is the detailed model with shadows on and the standard one without, a distant one the far model (or the one there is)
+  const near = [{ s: true, l: '' }, { s: false, l: '-std' }];
+  for (const { s, l } of near) {
+    const sun = new THREE.DirectionalLight(); sun.castShadow = s; scene.add(sun);
+    const seed = [...Array(40).keys()], sedan = seed.find(k => kindOf(k) === 'sedan'), truck = seed.find(k => kindOf(k) === 'truck');
+    CARS.begin(); CARS.put(5, 0, 0, 0, sedan); CARS.put(500, 0, 0, 0, sedan, 3); CARS.put(500, 0, 9, 0, truck); CARS.end({ x: 0, z: 0 });
+    assert.deepEqual(CARS.meshes.filter(m => m.count).map(m => m.name).sort(), ['regional-ferry-sedan' + l, 'regional-ferry-sedan-far', 'regional-ferry-truck-std'].sort());
+    scene.remove(sun);
+  }
+}
+const drawn = [...CARS.meshes]; let freed = 0; for (const o of street.children) o.geometry.addEventListener('dispose', () => freed++);
+hw.dispose(); assert.ok(!scene.children.includes(FM) && !drawn.some(m => scene.children.includes(m)) && !freed, 'disposed, the street models stay');
+console.log(`[PASS] 4. runtime (Mokpo, 08:00, one cycle): up to ${maxQ} cars queuing at the two quays, ${maxAboardCross} cars across, ${drivingOff} driving off at once at the island; hidden on land, off service at a, cars are the street models (${drawn.length} batches)`);
 console.log('=== KOREA FERRIES TESTS PASSED ===');
 process.exit(0);

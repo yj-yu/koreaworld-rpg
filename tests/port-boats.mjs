@@ -65,7 +65,14 @@ assert.ok(shown >= 5, `boats shown near a harbour (${shown})`);
 const pos = new THREE.Vector3(), M = new THREE.Matrix4(); let onLand = 0;
 for (const m of [m0, f0]) for (let j = 0; j < m.count; j++) { m.getMatrixAt(j, M); pos.setFromMatrixPosition(M); if (Math.hypot(pos.x - lx, pos.z - lz) < 1) onLand++; }
 assert.equal(onLand, 0, 'boat on a land cell is hidden');
-assert.equal(scene.children.filter(o => /^port-(fishing-boats|ferries)(-far)?$/.test(o.name)).length, 4, '4 instanced meshes');
+assert.equal(scene.children.filter(o => /^port-(fishing-boats|ferries)(-far|-fine)?$/.test(o.name)).length, 6, '6 instanced meshes');
+// 화질: 그림자를 켜는 중간 이상에서만 디테일형을 받아 쓰고, 낮음으로 내리면 일반형으로 돌아간다. 배 수는 그대로다
+assert.equal(pb.meshes[4].count, 0, 'low quality: no detailed boats');
+const sun = new THREE.DirectionalLight(); sun.castShadow = true; scene.add(sun);
+for (let k = 0; k < 20 && !pb.meshes[4].count; k++) await tick();
+const d0 = pb.meshes[4]; assert.ok(d0.count >= 1 && d0.count <= 8 && d0.geometry.index.count > m0.geometry.index.count, 'medium quality: the nearest boats are the detailed model');
+assert.equal(d0.count + m0.count + f0.count, pb.shown[0], 'every boat still drawn once');
+sun.castShadow = false; await tick(); assert.ok(!d0.count && m0.count + f0.count === pb.shown[0], 'back to the normal model at low quality');
 hw.dispose(); assert.ok([m0, m1, f0, f1].every(m => !scene.children.includes(m)), 'disposed');
-console.log(`[PASS] port boats: ${n - nf} fishing + ${nf} ferries, 0 on land or reclaimed shore; cities (fishing+ferries within 10 km) ${JSON.stringify(city)}; runtime: 0 before terrain, ${shown} near a harbour, land-cell boat hidden, 4 instanced meshes`);
+console.log(`[PASS] port boats: ${n - nf} fishing + ${nf} ferries, 0 on land or reclaimed shore; cities (fishing+ferries within 10 km) ${JSON.stringify(city)}; runtime: 0 before terrain, ${shown} near a harbour, land-cell boat hidden, 6 instanced meshes, detailed boats only at medium quality and above`);
 process.exit(0);

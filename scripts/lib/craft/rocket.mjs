@@ -1,6 +1,7 @@
 // 독자 디자인의 2단 발사체 형상 (나로우주센터 발사대, 발사, 태양계 비행이 같이 씀). 실제 기체를 그대로 본뜨지 않고,
 // 1단은 지름 2.9 m 액체 추진제 통, 2단은 지름 2.0 m 로 둔 단순화다. 1단 0 ~ 26.8 m, 2단 25.7(노즐) ~ 37.8 m, 가운데 x z 0, 위 +y.
 import { mesh, skin, span, round, outline, lathe, tube, rbox, blob } from './smooth-mesh.mjs';
+import { stage1Detail, stage2Detail } from './details.mjs';
 
 const { sin, cos, PI, sqrt } = Math;
 const W = 0xeef0f2, DK = 0x2b2f36, RD = 0xc8323c, BL = 0x1f4fa8, SEAM = 0xb4bac1, METAL = 0x9aa3ab, HOT = 0x6b625a, SOOT = 0x15120f;
@@ -14,7 +15,7 @@ function bell(M, y0, y1, r0, r1, hoops) {
   lathe(M, [...ts.map(t => [f(t), y(t)]), [r1 - .03, y0], ...[...ts].reverse().map(t => [f(t) - .035, y(t)]), [0, y1]], [...ts.slice(1).map(() => HOT), METAL, METAL, ...ts.slice(1).map(() => SOOT), SOOT], { seg: 40, crease: .5 });
   for (const t of span(.12, .94, hoops)) lathe(M, [[f(t) - .005, y(t) - .03], [f(t) + .03, y(t)], [f(t) - .005, y(t) + .03]], METAL, { seg: 40 });
 }
-export function stage1() {
+export function stage1(fine = false) {
   const M = mesh(), R = 1.45, K = R * 2 * PI;
   bell(M, 0, 1.55, .42, 1.02, 5);
   // 엔진 위쪽: 연소실, 터보펌프, 배관
@@ -37,10 +38,11 @@ export function stage1() {
   lathe(M, [[1.46, 26.8], [1.38, 26.8], [1.38, 25.1], [0, 25.1]], [METAL, SOOT, 0x59626c], { seg: 64 });
   for (let i = 0; i < 24; i++) { const a = i / 24 * 2 * PI; rbox(M, METAL, [cos(a) * 1.44, 26.72, sin(a) * 1.44], [.09, .12, .09], .02); }
   for (let i = 0; i < 4; i++) { const a = PI / 4 + i * PI / 2; tube(M, [[cos(a) * 1.52, 25.25, sin(a) * 1.52], [cos(a) * 1.52, 26.2, sin(a) * 1.52]], .09, W, { seg: 12 }); lathe(M, [[.03, 0], [.08, .16]], HOT, { at: [cos(a) * 1.52, 26.2, sin(a) * 1.52], dir: [cos(a) * .3, 1, sin(a) * .3], seg: 12 }); }
+  if (fine) stage1Detail(M, R);
   return M;
 }
 function bellSmall(M, x, z, y) { lathe(M, [[.07, .55], [.09, .4], [.15, .18], [.19, 0], [.17, 0], [.06, .4], [0, .42]], [HOT, HOT, HOT, METAL, SOOT, SOOT], { at: [x, y, z], seg: 18 }); tube(M, [[x, y + .5, z], [x * .95, y + 1, z * .95]], .05, 0x7d858d, { seg: 8 }); }
-export function stage2() {
+export function stage2(fine = false) {
   const M = mesh(), K = 2 * PI;
   bell(M, 25.7, 26.75, .2, .72, 4); lathe(M, [[.2, 26.75], [.3, 26.85], [.3, 27.1]], METAL, { seg: 24 });
   // 어댑터(아래가 넓음), 고체 모터 통, 장비칸
@@ -53,5 +55,6 @@ export function stage2() {
   const top = y => { const t = Math.min(1, Math.max(0, (y - 33.6) / 4.16)); return Math.max(.0005, sqrt(Math.max(0, 1 - t ** 1.75)) * (1 - .08 * t * t)); }, ys = [33, 33.3, 33.6, ...span(0, 1, 22).slice(1).map(t => 33.6 + 4.16 * (1 - (1 - t) ** 1.7))];
   barrel(M, top, ys, W, [...[.115, .615].map(v => ({ poly: [[33.02, v - .0035], [33.02, v + .0035], [37.5, v + .0035], [37.5, v - .0035]], hex: METAL })), ...outline(plate(33.75, .37, .5, .45, 1), .02, METAL, K), belt(33.0, 33.04, METAL), belt(37.45, 37.76, DK)]);
   for (const y of span(33.3, 36, 5)) for (const v of [.115, .615]) { const a = v * 2 * PI, r = top(y); rbox(M, METAL, [cos(a) * r, y, sin(a) * r], [.09, .1, .09], .02); }
+  if (fine) stage2Detail(M);
   return M;
 }

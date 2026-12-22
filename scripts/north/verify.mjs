@@ -2290,10 +2290,11 @@ for(const p of heritage) {
     const {cableways,traceCable,cablePosition}=await import('../../public/app-ext/north-masik-cable.js');
     const way=cableways.find(r=>r.key===p.key),path=traceCable(way);
     const line=obj.parent.getObjectByName(p.key+' ropeway');
-    const cars=line.getObjectByName(p.key+' carriers');
+    const cars=line.children.filter(m=>m.name.startsWith(p.key+' carriers'));
+    const total=key=>cars.reduce((n,m)=>n+key(m),0),stamps=()=>total(m=>m.instanceMatrix.version);
     const fixed=line.getObjectByName(p.key+' cables');
-    assert.ok(line.visible&&cars.visible&&cars.isInstancedMesh&&fixed.isInstancedMesh);
-    assert.equal(cars.count,way.gondola?52:34);
+    assert.ok(line.visible&&cars.some(m=>m.visible)&&cars.every(m=>m.isInstancedMesh)&&fixed.isInstancedMesh);
+    assert.equal(total(m=>m.count),way.gondola?52:34);
     assert.ok(fixed.count<=820&&fixed.count>340);
     const at=cablePosition(path,0),end=cablePosition(path,path.period-.0001);
     assert.ok(Math.hypot(at.x-end.x,at.y-end.y,at.z-end.z)<.01);
@@ -2321,12 +2322,12 @@ for(const p of heritage) {
     }
     motion.matches=true;
     local.update({x,z},new Map(),collider);
-    const stamp=cars.instanceMatrix.version;
+    const stamp=stamps();
     local.update({x,z},new Map(),collider);
-    assert.equal(cars.instanceMatrix.version,stamp);
+    assert.equal(stamps(),stamp);
     motion.matches=false;
     local.update({x,z},new Map(),collider);
-    assert.ok(cars.instanceMatrix.version>stamp);
+    assert.ok(stamps()>stamp);
   }
 
   if(p.key==='masikryongHotel'){

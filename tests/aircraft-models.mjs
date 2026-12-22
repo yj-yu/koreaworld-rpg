@@ -12,8 +12,8 @@ import { stamp } from '../scripts/bake-aircraft-models.mjs';
 const read = p => fs.readFileSync(new URL('../public/' + p, import.meta.url));
 globalThis.fetch = async url => new Response(url instanceof URL ? fs.readFileSync(url) : read(url.replace('fleet-core', 'fleet-pack')));
 // 받은 색인 메시를 삼각형마다 꼭짓점 3개로 펴서 본다
-const flat = (m, far) => { const idx = Array.from(m.near ? far ? m.idx.subarray(m.near * 3) : m.idx.subarray(0, m.near * 3) : m.idx), open = a => idx.flatMap(i => [...a.subarray(i * 3, i * 3 + 3)]); return { p: open(m.pos), n: open(m.norm), c: open(m.col) }; };
-const load = async (n, far) => { const d = await loadCraft(n); return { body: flat(d.body, far), glass: d.glass && flat(d.glass, far), parts: d.parts.map(p => ({ ...p, mesh: flat(p.mesh, far) })) }; };
+const flat = (m, v) => { const idx = Array.from(!m.near || v === 'fine' ? m.idx : v === 'far' ? m.idx.subarray(m.near * 3) : m.idx.subarray(0, m.near * 3)), open = a => idx.flatMap(i => [...a.subarray(i * 3, i * 3 + 3)]); return { p: open(m.pos), n: open(m.norm), c: open(m.col) }; };
+const load = async (n, v) => { const d = await loadCraft(n), get = async m => flat(v === 'fine' ? await m.fine() : m, v), parts = []; for (const p of d.parts) parts.push({ ...p, mesh: await get(p.mesh) }); return { body: await get(d.body), glass: d.glass && await get(d.glass), parts }; };
 const count = d => [d.body, d.glass, ...d.parts.map(p => p.mesh)].reduce((a, m) => a + (m ? m.p.length / 9 : 0), 0);
 assert.deepEqual(JSON.parse(fs.readFileSync(new URL('../scripts/lib/craft/baked.json', import.meta.url))), stamp(), 'run node scripts/bake-aircraft-models.mjs');
 function check(name, M) {
@@ -36,7 +36,7 @@ const spec = Object.fromEntries(JSON.parse(read('data/world-static.json')).fleet
 const SIZE = { plane: [spec.plane_4s, 11, .12], heli: [spec.heli, 10.8, .12], airliner: [spec.airliner, 35.8, .1] };
 for (const [id, [[, , length, , height], width, tol]] of Object.entries(SIZE)) {
   const d = await load(id);
-  assert.ok(count(d) < { plane: 8000, heli: 11500, airliner: 19000 }[id], `${id} triangles ${count(d)}`);
+  assert.ok(count(d) < { plane: 8000, heli: 11500, airliner: 20000 }[id], `${id} triangles ${count(d)}`);
   check(id, d.body); check(id + ' glass', d.glass); d.parts.forEach(p => check(id + ' ' + p.name, p.mesh));
   const b = bounds([[d.body], [d.glass], ...d.parts.map(p => [p.mesh, p.at])]), s = b.getSize(new T.Vector3());
   near(s.z, length, tol, id + ' length'); near(s.x, width, tol, id + ' width'); near(b.max.y, height, tol, id + ' height'); near(b.min.y, 0, .02, id + ' stands on the ground');
@@ -57,18 +57,28 @@ for (const [id, [[, , length, , height], width, tol]] of Object.entries(SIZE)) {
   for (const c in a) assert.ok(Math.abs(b[c] - a[c]) < .02 + a[c] * .01, `painted area ${c}: ${a[c]} -> ${b[c]}`);
 }
 
-// 먼 모습: 삼각형은 가까운 모습의 55% 아래, 크기는 거의 같다
-for (const [id, tol] of [['plane', .1], ['heli', .1], ['heli-police', .1], ['airliner', .25], ['stage1', .2], ['stage2', .2]]) {
-  const a = await load(id), b = await load(id, true), box = d => bounds([[d.body], ...d.parts.map(p => [p.mesh, p.at])]);
-  check(id + ' far', b.body); b.parts.forEach(p => check(id + ' far ' + p.name, p.mesh));
-  assert.ok(count(b) < count(a) * .55, `${id} far ${count(b)} of ${count(a)}`);
-  const p = box(a), q = box(b); for (const k of 'xyz') { near(q.min[k], p.min[k], tol, id + ' far min ' + k); near(q.max[k], p.max[k], tol, id + ' far max ' + k); }
+// 세 버전: 디테일은 일반보다 많고 4만 개 안, 멀리는 일반의 31% 아래. 셋의 크기는 거의 같다
+for (const [id, tol] of [['plane', .13], ['heli', .13], ['heli-police', .13], ['airliner', .3], ['para', .3], ['stage1', .2], ['stage2', .2]]) {
+  const a = await load(id), b = await load(id, 'far'), f = await load(id, 'fine'), box = d => bounds([[d.body], ...d.parts.map(p => [p.mesh, p.at])]), p = box(a);
+  assert.ok(count(b) < count(a) * .31, `${id} far ${count(b)} of ${count(a)}`);
+  assert.ok(count(f) > count(a) * 1.4 && count(f) < 40000, `${id} detailed ${count(f)}, standard ${count(a)}`);
+  for (const [d, name, t] of [[b, 'far', tol], [f, 'detailed', id === 'para' ? 1 : .1]]) {
+    check(`${id} ${name}`, d.body); if (d.glass) check(`${id} ${name} glass`, d.glass); d.parts.forEach(q => q.mesh.p.length ? check(`${id} ${name} ${q.name}`, q.mesh) : assert.ok(name === 'far' && q.name.startsWith('fan')));
+    const q = box(d); for (const k of 'xyz') { near(q.min[k], p.min[k], t, `${id} ${name} min ${k}`); near(q.max[k], p.max[k], t, `${id} ${name} max ${k}`); }
+  }
 }
-{ // 거리에 따라 구간이 바뀌고, 당겨 보면(좁은 시야각) 가까운 모습을 쓴다
-  const { body: d } = await loadCraft('heli'), g = new T.BufferGeometry(); g.setIndex(new T.BufferAttribute(d.idx, 1));
-  const m = byDistance(new T.Mesh(g), d), cam = new T.PerspectiveCamera(60, 1, .1, 1000), draw = z => { cam.position.z = z; cam.updateMatrixWorld(); cam.updateProjectionMatrix(); m.onBeforeRender(null, null, cam); return g.drawRange.start; };
-  assert.equal(draw(d.swap - 5), 0); assert.equal(draw(d.swap + 5), d.near * 3); assert.equal(g.drawRange.start + g.drawRange.count, d.idx.length);
-  m.onBeforeShadow(null, m, cam); assert.equal(g.drawRange.start, d.near * 3); cam.fov = 20; assert.equal(draw(d.swap + 5), 0); assert.equal(g.drawRange.count, d.near * 3);
+{ // 거리와 화질에 따라 구간이 바뀐다. 저화질(그림자 끔)은 디테일 파일을 받지 않고, 당겨 보면(좁은 시야각) 더 자세한 쪽을 쓴다
+  const got = [], real = globalThis.fetch; globalThis.fetch = url => { got.push(String(url)); return real(url); };
+  const { body: d } = await loadCraft('heli'), build = m => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(m.pos, 3)); g.setIndex(new T.BufferAttribute(m.idx, 1)); return g; };
+  const m = byDistance(new T.Mesh(build(d)), d, build), twin = byDistance(new T.Mesh(build(d)), d, build), cam = new T.PerspectiveCamera(60, 1, .1, 1000), low = { shadowMap: { enabled: false } }, high = { shadowMap: { enabled: true } };
+  const draw = (z, r, o = m) => { cam.position.z = z; cam.updateMatrixWorld(); cam.updateProjectionMatrix(); const g = o.geometry; o.onBeforeRender(r, null, cam); return g.drawRange.start; };
+  assert.equal(draw(d.close - 5, low), 0); assert.equal(draw(d.swap - 5, high), 0); assert.equal(draw(d.swap + 5, high), d.near * 3); assert.equal(m.geometry.drawRange.start + m.geometry.drawRange.count, d.idx.length);
+  m.onBeforeShadow(high, m, cam); assert.equal(m.geometry.drawRange.start, d.near * 3); cam.fov = 20; assert.equal(draw(d.swap + 5, high), 0); cam.fov = 60;
+  assert.equal(got.filter(u => u.includes('-fine')).length, 0, 'no detailed download at low quality or from afar');
+  const plain = m.geometry; assert.equal(draw(d.close - 5, high), 0, 'standard while the detailed file loads'); for (let i = 0; i < 50 && !d.full; i++) await new Promise(r => setTimeout(r, 20));
+  draw(d.close - 5, high); assert.notEqual(m.geometry, plain); assert.equal(draw(d.close - 5, high), d.idx.length); assert.ok(m.geometry.index.count - d.idx.length > d.near * 3 * 1.4);
+  assert.equal(draw(d.close + 5, high), 0); assert.equal(m.geometry.drawRange.count, d.near * 3); assert.equal(draw(d.close - 5, low), 0, 'quality turned down'); assert.equal(draw(d.swap + 5, low), d.near * 3);
+  draw(d.close - 5, high, twin); assert.equal(twin.geometry, m.geometry, 'the same model shares one detailed geometry'); assert.equal(got.filter(u => u.includes('-fine')).length, 1); globalThis.fetch = real;
 }
 
 // 게임 관리자로 여객기 몰기

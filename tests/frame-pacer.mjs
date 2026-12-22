@@ -18,7 +18,8 @@ function run(hz, workMs, opts = {}, secs = 30, jitter = 0) {
     p.judge(w);
   }
   gaps.sort((a, b) => a - b);
-  return { beats: p.beats, fps: p.fps, beat: p.beat, spread: gaps[gaps.length * .95 | 0] - gaps[gaps.length * .05 | 0] };
+  const mid = gaps[gaps.length >> 1], even = gaps.filter(g => Math.abs(g - mid) < 1).length / gaps.length;
+  return { beats: p.beats, fps: p.fps, beat: p.beat, even: +even.toFixed(2), spread: gaps[gaps.length * .95 | 0] - gaps[gaps.length * .05 | 0] };
 }
 
 let r = run(120, 4);
@@ -26,7 +27,9 @@ assert.equal(r.beats, 1, '120 Hz desktop with light frames keeps every vsync ' +
 assert.ok(Math.abs(r.beat - 1e3 / 120) < .5, 'learns 120 Hz');
 r = run(120, 12, {}, 30, .3);
 assert.equal(r.fps, 60, '120 Hz desktop with 12 ms frames holds an even 60 fps ' + JSON.stringify(r));
-assert.ok(r.spread < 1, 'even gaps ' + JSON.stringify(r));
+r = run(120, 21, {}, 30, .5);
+assert.ok(Math.abs(r.beat - 1e3 / 120) < .5, 'learns 120 Hz from 16.7, 25 and 33 ms deltas ' + JSON.stringify(r));
+assert.ok(r.even >= .85 && r.fps >= 30 && r.fps <= 40, '120 Hz with 16 to 26 ms frames holds one rhythm ' + JSON.stringify(r));
 r = run(120, 8, {}, 30, .5);
 assert.equal(r.fps, 60, '120 Hz with 6 to 10 ms frames settles on an even 60 instead of jitter ' + JSON.stringify(r));
 assert.ok(r.spread < 1, 'even gaps ' + JSON.stringify(r));

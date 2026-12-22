@@ -1,0 +1,19 @@
+{
+  "id": "sangbong-duotris",
+  "kind": "landmark",
+  "name": "Two residential towers on a single arcade (망우로 맞은편 쌍둥이 주거동)",
+  "files": [
+    "models/heroes/sangbong-duotris.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.09233929619,
+    37.5974148265
+  ],
+  "notes": "Original procedural model on existing parcel 20_-7 #114, Sangbong-dong, Jungnang-gu, Seoul. Two 155 m, 41-storey towers with separate lifts and open steel crowns on the former 134 m block. The Skyscraper Center lists these buildings as Sangbong Sante Ciel. Compared the building outlines at https://www.openstreetmap.org/way/1024679476 and https://www.openstreetmap.org/way/1106353097 and https://www.openstreetmap.org/way/1106353098 (OpenStreetMap contributors) with Esri World Imagery Wayback releases 13851 and 12718. Height and floor references at https://www.skyscrapercenter.com/building/sangbong-sante-ciel-1/3683 and https://www.skyscrapercenter.com/building/sangbong-sante-ciel-2/3684. Entrances, glazing, roof details, signs and storey spacing are approximate. Lifts and walkable roofs are for gameplay. Generated with scripts/gen-mangu-road.mjs. No external imagery, logos or geometry embedded."
+}

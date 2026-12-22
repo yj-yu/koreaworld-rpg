@@ -107,8 +107,11 @@ const stages = {};
 function stageMesh(k, mat, dy = 0) {
   const b = new T.BufferGeometry(), m = new T.Mesh(b, mat);
   (stages[k] ||= loadCraft('stage' + k)).then(({ body: d }) => {
-    for (const [n, a] of [['position', d.pos], ['normal', d.norm], ['color', d.col]]) b.setAttribute(n, new T.BufferAttribute(a.slice(), 3));
-    b.setIndex(new T.BufferAttribute(d.idx, 1)); b.translate(0, dy, 0); b.computeBoundingSphere(); byDistance(m, d);
+    const fill = (d, b = new T.BufferGeometry()) => {
+      for (const [n, a] of [['position', d.pos], ['normal', d.norm], ['color', d.col]]) b.setAttribute(n, new T.BufferAttribute(a.slice(), 3));
+      b.setIndex(new T.BufferAttribute(d.idx, 1)); b.translate(0, dy, 0); b.computeBoundingSphere(); return b;
+    };
+    fill(d, b); byDistance(m, { ...d }, fill); // 높이(dy)가 달라 디테일한 지오메트리도 따로 둔다
   }).catch(e => { delete stages[k]; console.warn('rocket', e); });
   return m;
 }

@@ -162,7 +162,7 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/north-masik-cable.js') {
     // The lift and ski runs share a clock. Only this local module may
     // supply the skiers and the markers along the pistes.
-    assert.deepEqual(imps, ['./north-masik-course.js']);
+    assert.deepEqual(imps, ['./north-masik-course.js', '../props-ext/rail-kit.js']);
     const trails = await import('../public/app-ext/north-masik-course.js');
     assert.equal(typeof trails.createTrails, 'function');
     const cable = await import('../public/app-ext/north-masik-cable.js');

@@ -141,7 +141,7 @@ const table={platforms:s=>s===from?[{trains:[leg]}]:[],
 let time=15, closed=false;
 scene.userData.railNear=rw;
 const traffic=streetTraffic(THREE,scene,()=>new THREE.BufferGeometry(),[from,to],table,
-  ()=>({id:'1'}),{now:()=>time*1000,sync(){}},()=>closed);
+  ()=>({id:'1',color:'#0052a4'}),{now:()=>time*1000,sync(){}},()=>closed);
 const cars=()=>scene.children.filter(c=>c.name==='metro-street-car' && c.visible);
 traffic.update(pos);
 assert.equal(cars().length,2);

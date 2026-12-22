@@ -1,7 +1,9 @@
 // 하늘을 나는 기체 형상 (경비행기, 헬리콥터, A321neo급 여객기, 낙하산). 앞 +z, 위 +y, 왼쪽 +x, 단위 m, 땅 y 0.
 // 크기는 공개 제원의 같은 급에 맞추고(각 함수 머리), 도색과 세부 배치는 독자 디자인(추정)이다. 실제 항공사, 제조사 도안은 쓰지 않는다.
+// fine 이면 디테일한 버전: 크기와 도색은 같고 details.mjs 의 부품과 겉면 이음선이 더 붙는다.
 // 돌거나 접히는 부분은 따로 돌려준다: { body, glass, parts: [{ name, at, mesh }] }
 import { mesh, append, tri, quad, skin, span, round, outline, hull, hullSkin, rings, band, letters, textWidth, wing, patch, flapGap, lathe, tube, blob, rbox, curve } from './smooth-mesh.mjs';
+import { planeDetail, heliDetail, linerDetail, chuteDetail } from './details.mjs';
 
 const { sin, cos, PI, min, max, abs, hypot } = Math;
 const WHITE = 0xf2f4f6, DARK = 0x1b1f25, RUBBER = 0x16181b, STEEL = 0x9aa3ab, CHROME = 0xc9ced3, SEAM = 0x9ea6ae, GLASS = 0x24384a, SEAT = 0x4a4f58, PANEL = 0x23272d;
@@ -40,7 +42,7 @@ function blade(M, up, out, rows, base, regions = [], lead = .3) {
 
 // ---------- 경비행기 ----------
 /** 4인승 고익 단발기 (실제 같은 급: 길이 8.28 m, 날개폭 11.0 m, 높이 2.72 m, 프로펠러 지름 1.9 m, 바퀴 간격 2.5 m) */
-export function lightPlane() {
+export function lightPlane(fine = false) {
   const B = mesh(), G = mesh(), BLUE = 0x1c3f94, SKY = 0x4f9bd9;
   const H = hull([
     [3.8, .02, 1.12, 1.24, 1.18, 2, 2], [3.76, .3, .92, 1.42, 1.16, 2.4, 2.4], [3.66, .41, .82, 1.5, 1.16, 2.6, 2.5], [3.4, .485, .72, 1.56, 1.16, 2.8, 2.6], [2.9, .53, .63, 1.61, 1.14, 3, 2.8], [2.36, .555, .58, 1.65, 1.14, 3, 3],
@@ -52,9 +54,11 @@ export function lightPlane() {
   hullSkin(B, H, [...span(0, 1, 7).map(t => 3.8 - .4 * t * t), ...span(3.4, 2.36, 6).slice(1), ...span(2.36, -1.2, 22).slice(1), ...span(-1.2, -4.1, 14).slice(1)], 28, WHITE, s => [
     ...[shield, win, rear, back].map(poly => ({ poly, to: G, hex: GLASS })), ...[shield, win, rear, back].flatMap(p => outline(p, .03, 0x3a4048, K)),
     ...outline(round(door, .06, K), .012, SEAM, K), { poly: V([[.62, 1.2], [.5, 1.2], [.5, 1.24], [.62, 1.24]]), hex: STEEL },
-    ...letters(H, s, 'KO-OP', s > 0 ? -1.32 : -1.32 - textWidth('KO-OP', .26), 1.3, .26, BLUE, { slant: .12 }),
+    ...letters(H, s, 'KO-OP', s > 0 ? -1.32 : -1.32 - textWidth('KO-OP', .22), 1.265, .22, BLUE, { slant: .12 }),
     // 엔진 덮개 이음매와 옆 환기구
     ...outline(V([[3.36, .8], [3.36, 1.5], [2.44, 1.55], [2.44, .72]]), .01, SEAM, K), ...[0, 1, 2, 3].map(i => ({ poly: V([[2.98 - i * .09, .84], [2.94 - i * .09, .84], [2.98 - i * .09, 1.0], [3.02 - i * .09, 1.0]]), hex: 0x4a525b })),
+    // 동체 판 이음매
+    ...(fine ? [-1.2, -1.95, -2.7, -3.4] : []).map(z => ({ poly: [[z, .03], [z, 1], [z - .006, 1], [z - .006, .03]], hex: SEAM })),
     ...band(H, [[3.62, 1.1, 1.18], [2.6, 1.08, 1.2], [1.2, 1.06, 1.22], [-.4, 1.08, 1.2], [-1.6, 1.13, 1.21], [-3.0, 1.22, 1.27], [-4.05, 1.27, 1.3]], BLUE),
     ...band(H, [[3.5, 1.04, 1.075], [2.6, 1.01, 1.055], [1.2, .98, 1.035], [-.4, 1.01, 1.055], [-1.6, 1.08, 1.11], [-3.0, 1.185, 1.205]], SKY),
     ...band(H, [[3.72, .6, .8], [3.3, .6, .78], [1.5, .5, .72], [0, .5, .72], [-1.3, .6, .86], [-3, .9, 1.1], [-4.05, 1.1, 1.2]], 0xd4d9de),
@@ -69,6 +73,8 @@ export function lightPlane() {
     ...flapGap(.26, .99, .74, SEAM, .007, .004), ...flapGap(1.03, 1.94, .76, SEAM, .009, .004), ...[1, -1].map(s => patch(2, 4, 0, 1, s, BLUE)), ...[1, -1].map(s => patch(1.9, 1.96, 0, 1, s, SKY)),
     ...[1, -1].map(s => patch(1.36, 1.5, 0, .035, s, LAMP)), ...[1, -1].map(s => patch(1.34, 1.52, 0, .05, s, 0x59626c)),
     { poly: [[.55, .9], [.6, .9], [.6, .915], [.55, .915]], hex: STEEL },
+    // 플랩과 보조날개의 주름, 날개 판 이음매
+    ...(fine ? [1, -1].flatMap(s => [...span(.32, .94, 9).map(u => patch(u, u + .004, .77, 1, s, SEAM)), ...span(1.08, 1.86, 10).map(u => patch(u, u + .004, .79, 1, s, SEAM)), ...[.5, .8, 1.2, 1.6].map(u => patch(u, u + .003, .06, .72, s, 0xc6ccd2)), patch(.05, 1.85, .28, .284, s, 0xc6ccd2)]) : []),
   ], { mirror }));
   pair(s => {
     // 버팀대와 뿌리 덮개, 위치등, 주유구
@@ -85,9 +91,9 @@ export function lightPlane() {
   tube(B, [[0, .72, 2.86], [0, .3, 2.95]], .035, CHROME); wheel(B, [0, .17, 2.95], .17, .12); fairing(B, [0, .25, 2.91], .1, .17, .55, WHITE, BLUE);
   // 꼬리날개
   wing(B, [{ at: [0, 1.4, -1.85], c: 2.1, t: .035, up: [1, 0, 0] }, { at: [0, 1.62, -2.78], c: 1.28, t: .075, up: [1, 0, 0] }, { at: [0, 2.5, -3.42], c: .72, t: .09, up: [1, 0, 0] }, { at: [0, 2.66, -3.55], c: .58, t: .075, up: [1, 0, 0] }, { at: [0, 2.7, -3.68], c: .42, t: .04, up: [1, 0, 0] }], WHITE, [
-    ...flapGap(1, 3.6, .6, SEAM, .014, .004), ...[1, -1].map(s => patch(1.62, 1.72, 0, 1, s, SKY)), ...[1, -1].map(s => patch(1.72, 4, 0, 1, s, RED))], { nu: 5 });
+    ...flapGap(1, 3.6, .6, SEAM, .014, .004), ...(fine ? [1, -1].flatMap(s => span(1.12, 1.92, 6).map(u => patch(u, u + .008, .63, 1, s, SEAM))) : []), ...[1, -1].map(s => patch(1.62, 1.72, 0, 1, s, SKY)), ...[1, -1].map(s => patch(1.72, 4, 0, 1, s, RED))], { nu: 5 });
   pair(mirror => wing(B, [{ at: [0, 1.32, -2.95], c: 1.12, t: .08 }, { at: [1.55, 1.34, -3.16], c: .82, t: .08 }, { at: [1.7, 1.34, -3.26], c: .62, t: .05 }], WHITE, [
-    ...flapGap(.09, 1.6, .58, SEAM, .012, .006), ...[1, -1].map(s => patch(1, 2, 0, 1, s, BLUE))], { mirror }));
+    ...flapGap(.09, 1.6, .58, SEAM, .012, .006), ...(fine ? [1, -1].flatMap(s => span(.16, .92, 7).map(u => patch(u, u + .005, .61, 1, s, SEAM))) : []), ...[1, -1].map(s => patch(1, 2, 0, 1, s, BLUE))], { mirror }));
   lamp(B, [0, 1.3, -4.13], WHITE, .035); lathe(B, [[.05, 0], [.05, .03], [.035, .075], [0, .085]], [DARK, RED, RED], { at: [0, 2.7, -3.86], seg: 14 });
   // 안테나, 온도계, 피토관
   tube(B, [[0, 2.13, .35], [0, 2.42, .1]], .012, DARK, { seg: 6 }); wing(B, [{ at: [.22, 2.14, -.05], c: .16, t: .12, up: [1, 0, 0] }, { at: [.22, 2.42, -.17], c: .08, t: .12, up: [1, 0, 0] }], WHITE, [], { nu: 1, nv: 12 });
@@ -98,6 +104,7 @@ export function lightPlane() {
   // 프로펠러: 비틀린 깃 2장과 스피너
   const P = mesh(); pair(s => blade(P, [0, 0, 1], [s, 0, 0], [[.08, .1, .5, 1.1], [.2, .13, .28, .95], [.45, .165, .16, .62], [.7, .15, .11, .42], [.88, .115, .08, .33], [.95, .06, .06, .3]], DARK, [...[1, -1].flatMap(k => [patch(3.75, 5, 0, 1, k, WHITE), patch(3.3, 3.75, 0, 1, k, RED)])]));
   lathe(P, [[.175, -.09], [.175, -.02], [.165, .08], [.13, .19], [.075, .275], [.025, .31], [0, .314]], [CHROME, WHITE, WHITE, WHITE, RED, RED], { dir: [0, 0, 1], seg: 28, crease: .4 });
+  if (fine) planeDetail(B, P, H);
   return { body: B, glass: G, parts: [{ name: 'prop', at: [0, 1.17, 3.88], mesh: P }] };
 }
 /** 바퀴 덮개: 물방울 모양 */
@@ -110,7 +117,7 @@ function fairing(M, [x, y, z], w, h, l, hex, trim) {
 // ---------- 헬리콥터 ----------
 export const HELI = { main: { body: 0x17324f, belly: 0x122740, cowl: 0xeef1f4, stripe: 0xf0a01c, line: 0xf4f6f8, text: 'KO-OP' }, police: { body: 0xf2f4f7, belly: 0xdfe4ea, cowl: 0x1d4fa8, stripe: 0x1d4fa8, line: 0xf2c230, text: '경찰' } };
 /** 8인승 쌍발 경량 다목적 헬기 (실제 같은 급: 회전 중 전장 13.5 m, 주 로터 10.8 m, 높이 3.45 m, 꼬리 로터 약 2 m) */
-export function helicopter(livery = 'main') {
+export function helicopter(livery = 'main', fine = false) {
   const L = HELI[livery] || HELI.main, B = mesh(), G = mesh(), TINT = 0x33556b;
   const H = hull([
     [2.72, .02, .94, 1.0, .97, 2, 2], [2.66, .22, .8, 1.16, .97, 2.1, 2.1], [2.5, .42, .67, 1.34, .97, 2.2, 2.2], [2.2, .6, .57, 1.56, .98, 2.3, 2.3], [1.8, .72, .52, 1.8, 1.0, 2.4, 2.5], [1.35, .795, .5, 1.98, 1.04, 2.5, 2.7], [.8, .83, .49, 2.07, 1.08, 2.7, 2.9],
@@ -128,6 +135,8 @@ export function helicopter(livery = 'main') {
     ...letters(H, s, L.text, s > 0 ? tz : tz - tw, 1.62, th, livery === 'police' ? 0x1d4fa8 : L.line, { w: livery === 'police' ? .1 : .14 }),
     ...(livery === 'police' ? letters(H, s, 'POLICE', s > 0 ? -1.52 : -1.52 - textWidth('POLICE', .24), 1.3, .24, 0x1d4fa8, { slant: .12 }) : []),
     ...outline(V([[-1.75, .85], [-1.75, 1.18], [-2.2, 1.2], [-2.2, 1.0]]), .01, 0x0c1420, K),
+    // 꼬리 관 이음매와 옆 공기구
+    ...(fine ? [...[-3.52, -4.42, -5.32, -6.22].map(z => ({ poly: [[z, .02], [z, 1], [z - .007, 1], [z - .007, .02]], hex: 0x0c1420 })), ...[0, 1, 2, 3, 4].map(i => ({ poly: V([[-2.52 - i * .06, 1.6], [-2.49 - i * .06, 1.6], [-2.55 - i * .06, 1.78], [-2.58 - i * .06, 1.78]]), hex: 0x0d1014 }))] : []),
     ...band(H, [[2.5, .97, 1.0], [2.0, .94, 1.02], [1.2, .85, 1.0], [0, .8, .98], [-1.2, .82, 1.02], [-2.2, 1.06, 1.24], [-3.2, 1.42, 1.54], [-5, 1.62, 1.68], [-7, 1.7, 1.73]], L.stripe),
     ...band(H, [[2.2, .905, .925], [1.2, .8, .83], [0, .74, .78], [-1.2, .76, .8], [-2.2, .99, 1.035], [-3.2, 1.36, 1.4], [-5, 1.575, 1.6]], L.line),
     ...band(H, [[2.3, .4, .7], [1.2, .4, .62], [-1, .4, .62], [-2.2, .6, .86], [-3, 1.0, 1.24]], L.belly),
@@ -181,6 +190,7 @@ export function helicopter(livery = 'main') {
   // 꼬리 로터: 깃 4장
   const Q = mesh(); lathe(Q, [[.05, -.04], [.09, -.02], [.09, .05], [.05, .09], [0, .1]], STEEL, { dir: [1, 0, 0], seg: 18 });
   for (let i = 0; i < 4; i++) { const one = mesh(); tube(one, [[0, .05, 0], [0, .2, 0]], .028, 0x3a4048, { seg: 10 }); blade(one, [1, 0, 0], [0, 1, 0], [[.17, .08, .3, .2], [.28, .15, .14, .18], [.8, .15, .12, .1], [.95, .14, .1, .08], [.98, .08, .06, .08]], 0x23282e, [1, -1].flatMap(k => [patch(2.4, 4, 0, 1, k, RED), patch(1.9, 2.4, 0, 1, k, WHITE)])); append(Q, one, { axis: 'x', turn: i * PI / 2 }); }
+  if (fine) heliDetail(B, R, Q, H, C, L);
   return { body: B, glass: G, parts: [{ name: 'main', at: [0, 3.24, 0], mesh: R }, { name: 'tail', at: [.2, 2.45, -7.2], mesh: Q }] };
 }
 
@@ -192,7 +202,7 @@ export const LINER = { length: 44.51, span: 35.8, height: 11.76, gear: [Z(5.07),
  * A321neo급 통로 하나 여객기. 공개 제원에 맞춤: 길이 44.51 m, 날개폭 35.80 m(끝날개 포함), 높이 11.76 m, 동체 폭 3.95 m 높이 4.14 m,
  * 앞뒤 바퀴 간격 16.90 m, 주 바퀴 폭 7.59 m, 수평 꼬리날개 12.45 m, 엔진 중심 좌우 5.75 m. 단면 사이 곡선, 문 위치, 도색은 추정
  */
-export function airliner() {
+export function airliner(fine = false) {
   const B = mesh(), G = mesh(), NAVY = 0x14315c, TEAL = 0x1f9fb0, GOLD = 0xe8b04a, BELLY = 0xc3cad1, SKINL = 0xcdd3d9;
   const H = hull([
     [0, .03, 3.28, 3.38, 3.33, 2, 2], [.12, .4, 2.94, 3.72, 3.32, 2, 2], [.5, .82, 2.6, 4.08, 3.32, 2, 2], [1, 1.12, 2.35, 4.36, 3.34, 2, 2], [1.6, 1.38, 2.16, 4.68, 3.4, 2, 2], [2.2, 1.56, 2.03, 5.08, 3.48, 2, 2], [2.9, 1.72, 1.93, 5.46, 3.6, 2, 2], [3.8, 1.86, 1.84, 5.75, 3.72, 2, 2],
@@ -210,7 +220,8 @@ export function airliner() {
     ...exits.flatMap(([d, w, h]) => outline(round(box(d - w / 2, d + w / 2, 3.86, 3.86 + h), .1, K), .03, 0x6d7781, K)),
     ...(s < 0 ? [[9.8, 1.82], [30.2, 1.7]] : []).flatMap(([d, w]) => outline(round(box(d - w / 2, d + w / 2, 2.12, 3.2), .1, K), .025, 0x8a939c, K)),
     ...letters(H, s, 'KO-OP', s > 0 ? Z(7.3) : Z(7.3) - textWidth('KO-OP', .86), 4.72, .86, NAVY, { w: .15, slant: .14 }),
-    // 이음매(동체 조립 고리)
+    // 이음매(동체 조립 고리)와 배 쪽 점검창
+    ...(fine ? [9.2, 16.6, 19.8, 23.4, 30.4].map(d => ({ poly: dv([[d, 0], [d + .012, 0], [d + .012, 1], [d, 1]]), hex: 0xd3d8dd })) : []), ...(fine ? [[4.1, 2.3], [7.4, 2.15], [11.9, 2.15], [28.8, 2.3]] : []).flatMap(([d, y]) => outline(round(box(d - .28, d + .28, y - .16, y + .16), .06, K, 2), .016, 0x8a939c, K)),
     ...[6.3, 13.2, 26.6, 35.0].map(d => ({ poly: dv([[d, 0], [d + .018, 0], [d + .018, 1], [d, 1]]), hex: 0xc6ccd2 })),
     // 뒤로 갈수록 올라가는 물결 도색: 금색 선, 청록 띠, 남색 꼬리
     ...band(H, [[24, 1.7, 1.72], [27, 1.7, 2.35], [30, 1.8, 3.2], [32.5, 2.0, 4.15], [34.5, 2.3, 5.15], [36, 2.6, 5.95]].map(([d, a, b]) => [Z(d), a, b]), NAVY),
@@ -235,6 +246,8 @@ export function airliner() {
       ...[[1.6, 1.96], [2.03, 2.18], [2.19, 2.34], [2.35, 2.5], [2.51, 2.66]].flatMap(([a, b]) => outline(patch(a, b, .6, .73, 1).poly, .01, 0x9aa3ab, 9)),
       ...[1, -1].map(k => patch(6.1, 6.24, 0, 1, k, GOLD)), ...[1, -1].map(k => patch(6.24, 8, 0, 1, k, NAVY)), ...[1, -1].map(k => patch(5.6, 6.1, 0, 1, k, TEAL)),
       ...[2.5, 2.8].map(u => patch(u, u + .1, .35, .5, -1, 0xc6ccd2)),
+      // 아랫면 연료통 점검창 줄, 윗면 판 이음매
+      ...(fine ? [...span(1.2, 2.86, 17).flatMap(u => { const w = u < 2 ? .035 : .018; return outline(patch(u, u + w, .36, .46, -1).poly, .008, 0x9aa3ab, 9); }), ...[1.45, 1.8, 2.27, 2.43, 2.75].map(u => patch(u, u + .002, .12, .6, 1, 0xb3bac1)), patch(1.02, 2.95, .3, .302, 1, 0xb3bac1)] : []),
     ], { mirror, nu: 6, nv: 32 });
     const s = mirror;
     lamp(B, [s * 17.2, 3.96, Z(24.15)], s > 0 ? RED : GREEN, .07);
@@ -252,8 +265,9 @@ export function airliner() {
   blob(B, [0, 5.9, Z(28.4)], [.55, .24, 1.5], WHITE, 20); pair(s => { for (const [d, y] of [[2.75, 3.15], [2.95, 2.9]]) tube(B, [[s * (H.at(1)(Z(d), H.v(Z(d), y))[0] - .02), y, Z(d)], [s * (H.at(1)(Z(d), H.v(Z(d), y))[0] + .1), y, Z(d - .03)], [s * (H.at(1)(Z(d), H.v(Z(d), y))[0] + .1), y, Z(d - .22)]], .016, CHROME, { seg: 8 }); });
   // 조종실 안: 계기판과 좌석 (유리가 비치므로)
   rbox(B, 0x20252b, [0, 3.62, Z(3.6)], [2.6, .06, 3.0], .01); rbox(B, 0x2c3037, [0, 4.4, Z(4.6)], [2.5, 1.7, .06], .02); dash(B, 4.18, Z(2.35), 1.9, .4, [[-.55, .34, .22, 0x2f6fa8], [0, .3, .22, 0x1d5a4a], [.55, .34, .22, 0x2f6fa8]]); pair(s => seat(B, s * .55, 3.95, Z(3.55), .5, 0x39424d));
-  const gear = landingGear();
-  return { body: B, glass: G, parts: [{ name: 'gear', at: [0, 0, 0], mesh: gear }, ...[1, -1].map(s => ({ name: s > 0 ? 'fanL' : 'fanR', at: [s * ENG.x, ENG.y, Z(ENG.d + .75)], mesh: fan(s) }))] };
+  const gear = landingGear(), fans = [fan(1), fan(-1)];
+  if (fine) linerDetail(B, gear, fans, H, Z, ENG, ...LINER.gear);
+  return { body: B, glass: G, parts: [{ name: 'gear', at: [0, 0, 0], mesh: gear }, ...[1, -1].map((s, i) => ({ name: s > 0 ? 'fanL' : 'fanR', at: [s * ENG.x, ENG.y, Z(ENG.d + .75)], mesh: fans[i] }))] };
 }
 const ENG = { x: 5.75, y: 1.74, d: 14.05 };
 function engine(M, s, NAVY, TEAL, GOLD) {
@@ -294,7 +308,7 @@ export const CHUTE = { span: 6.6, chord: 2.5, y: 4.55, cells: 9 };
  * 사각 활공 낙하산(램에어). 스포츠 낙하산 급(펼친 넓이 약 16 m², 9칸)에 맞춘 날개폭 6.6 m, 시위 2.5 m. 줄 길이는 화면에 들어오게 조금 짧게 둔 단순화(실제 약 3 m).
  * 원점은 사람 발밑, 어깨 고리 y 약 1.42
  */
-export function parachute(cols) {
+export function parachute(cols, fine = false, far = false) {
   const M = mesh(), { span: W, chord: C, y: TOP, cells } = CHUTE, RAD = 4.1, AMAX = W / RAD / 2, RIB = 0xe8ecf0, LINE = 0xf4f1e6, INSIDE = 0x3a2a22;
   const yT = f => 5 * .15 * (.2969 * Math.sqrt(f) - .126 * f - .3516 * f * f + .2843 * f ** 3 - .1036 * f ** 4);
   // 칸 k 의 폭 위치 q(0~1), 시위 f, 윗면 여부. 갈비 사이가 부풀고 앞은 비스듬히 잘려 열려 있다
@@ -303,16 +317,21 @@ export function parachute(cols) {
   for (let k = 0; k < cells; k++) {
     const a0 = -AMAX + 2 * AMAX * k / cells, da = 2 * AMAX / cells, hex = cols[Math.min(k, cells - 1 - k) % cols.length], A = v => a0 + da * v, puff = v => sin(PI * v) ** .7;
     const top = (u, v) => at(A(v), lead.up + (1 - lead.up) * u, true, puff(v)), low = (u, v) => at(A(v), lead.lo + (1 - lead.lo) * u, false, puff(v) * (1 - u));
-    const seams = [.5].map(v => ({ poly: [[0, v - .012], [1, v - .012], [1, v + .012], [0, v + .012]], hex: 0xffffff }));
+    const seams = (far ? [] : [.5]).map(v => ({ poly: [[0, v - .012], [1, v - .012], [1, v + .012], [0, v + .012]], hex: 0xffffff }));
     skin(M, top, span(0, 1, 16).map(t => t * t * .5 + t * .5), span(0, 1, 10), hex, [...seams, { poly: [[.975, 0], [1, 0], [1, 1], [.975, 1]], hex: RIB }]);
     skin(M, low, span(0, 1, 10), span(0, 1, 8), hex);
     // 열린 앞: 안쪽 어두운 면을 조금 들여 넣고 테두리 천
     for (let i = 0; i < 8; i++) { const v0 = i / 8, v1 = (i + 1) / 8, g0 = low(.04, v0), g1 = low(.04, v1), q0 = tuck(top(.12, v0), g0), q1 = tuck(top(.12, v1), g1); quad(M, INSIDE, q0, q1, g1, g0); }
-    tube(M, span(0, 1, 8).map(v => top(0, v)), .012, RIB, { seg: 6, cap: false }); tube(M, span(0, 1, 8).map(v => low(0, v)), .012, RIB, { seg: 6, cap: false });
+    if (!far) for (const f of [top, low]) tube(M, span(0, 1, 8).map(v => f(0, v)), .012, RIB, { seg: 6, cap: false });
   }
   // 갈비(칸막이)와 양 끝 안정 천
-  for (let k = 0; k <= cells; k++) { const a = -AMAX + 2 * AMAX * k / cells, F = span(0, 1, 14).map(t => t * t); for (let i = 0; i < 14; i++) quad(M, RIB, at(a, max(lead.up, F[i]), true, 0), at(a, max(lead.up, F[i + 1]), true, 0), at(a, max(lead.lo, F[i + 1]), false, 0), at(a, max(lead.lo, F[i]), false, 0)); }
+  for (let k = 0; k <= cells; k += far ? cells : 1) { const a = -AMAX + 2 * AMAX * k / cells, F = span(0, 1, 14).map(t => t * t); for (let i = 0; i < 14; i++) quad(M, RIB, at(a, max(lead.up, F[i]), true, 0), at(a, max(lead.up, F[i + 1]), true, 0), at(a, max(lead.lo, F[i + 1]), false, 0), at(a, max(lead.lo, F[i]), false, 0)); }
   pair(s => { const e = f => at(s * AMAX, f, false, 0), d = f => { const p = e(f); return [p[0] + s * .05, p[1] - .42 * sin(PI * min(1, .25 + f * .7)), p[2]]; }, F = span(.1, 1, 8); for (let i = 0; i < 8; i++) quad(M, cols[0], e(F[i]), e(F[i + 1]), d(F[i + 1]), d(F[i])); });
+  if (fine) chuteDetail(M, { at, AMAX, cells });
+  if (far) { // 멀리서는 줄 다발을 앞뒤 한 가닥씩만, 어깨끈은 하나로
+    pair(s => { for (const f of [.24, .74]) for (const k of [0, 2, 4]) tube(M, [at(s * AMAX * (1 - 2 * k / cells), f, false, 0), [s * .2, 1.98, 0]], .008, LINE, { seg: 3, cap: false }); tube(M, [[s * .2, 1.98, 0], [s * .17, 1.44, 0], [s * .13, .98, .1]], .03, 0x23272d, { seg: 4 }); });
+    rbox(M, 0xe9edf2, [0, 2.06, 0], [.44, .05, .26], .02); return M;
+  }
   // 줄: 갈비 하나 걸러 앞뒤 네 줄(A~D)이 모여 어깨끈 넷으로, 조종줄은 손으로. 가운데에 접힌 슬라이더
   pair(s => {
     const riser = f => [s * .2, 1.98, .1 - f * .2];
@@ -330,4 +349,4 @@ export function parachute(cols) {
 }
 
 /** 이름으로 만들기 (scripts/bake-aircraft-models.mjs) */
-export const craft = (id, livery) => id === 'plane' ? lightPlane() : id === 'heli' ? helicopter(livery) : id === 'airliner' ? airliner() : { body: parachute(livery), glass: null, parts: [] };
+export const craft = (id, livery, fine, far) => id === 'plane' ? lightPlane(fine) : id === 'heli' ? helicopter(livery, fine) : id === 'airliner' ? airliner(fine) : { body: parachute(livery, fine, far), glass: null, parts: [] };

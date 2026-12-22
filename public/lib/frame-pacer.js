@@ -18,13 +18,21 @@ export function framePacer({ phone = false, maxMs = 36 } = {}) {
   const want = () => Math.max(beats * beat, cap ? 1e3 / cap : 0);
   const pct = (a, k, q) => { srt.set(a.subarray(0, k)); const s = srt.subarray(0, k).sort(); return s[Math.min(k - 1, k * q | 0)]; };
   const forget = () => { n = 0; rest = 8; };
-  // Learn the vsync interval from raw rAF deltas (25th percentile, so missed
-  // vsyncs do not count).
+  // Learn the vsync interval from raw rAF deltas. When every frame is heavy a
+  // 120 Hz screen never shows an 8.3 ms delta, only 16.7, 25 and 33 ms, so take
+  // the lowest common refresh rate whose whole multiples explain the deltas.
+  const RATES = [50, 60, 72, 75, 90, 100, 120, 144, 165, 240];
   function learn(d) {
     if (d <= 2 || d > 60) return;
     asks[ai++] = d; if (ai < asks.length) return; ai = 0;
-    asrt.set(asks); asrt.sort();
-    const b = asrt[12];
+    let b = 0;
+    for (const hz of RATES) {
+      const iv = 1e3 / hz;
+      let fit = 0;
+      for (let i = 0; i < asks.length; i++) { const k = Math.round(asks[i] / iv); if (k >= 1 && Math.abs(asks[i] - k * iv) < .9) fit++; }
+      if (fit >= asks.length * .85) { b = iv; break; }
+    }
+    if (!b) { asrt.set(asks); asrt.sort(); b = asrt[12]; }
     if (Math.abs(b - beat) < beat * .06) return;
     beat = b; beats = base(); good = 0; forget();
   }

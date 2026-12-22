@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync,readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { createTrains } from '../../../public/props-ext/trains.js';
+import { MODELS,carGeometry,carMaterial } from '../../../public/props-ext/train-models.js';
 import { decoder } from '../../../public/app-ext/pyongyang.js';
 import { installTransport } from './transport-source.mjs';
 
@@ -37,6 +38,14 @@ export function stageTransport(save) {
       add('rail-'+(families[part]??('car-'+part)),geometry,part,material,'public/props-ext/trains.js');
     }
   } finally { trains.dispose(); }
+  // The same cars close up. The live page swaps these in near the player.
+  const near=carMaterial(T,{value:0,gain:1.8});
+  for (const name of Object.keys(MODELS)) {
+    const geometry=carGeometry(T,name,'fine');
+    try { add('rail-near-'+name,geometry,0,near,'public/props-ext/train-models.js'); }
+    finally { geometry.dispose(); }
+  }
+  near.dispose();
   for (const file of ['trolley','hamhung-trolley']) {
     const path='public/north/'+file+'-cars.bin';
     const url=new URL('../../../'+path,import.meta.url);

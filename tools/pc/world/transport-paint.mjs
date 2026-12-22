@@ -10,7 +10,8 @@ const modules=['north-transit','north-trains','north-trolley','pyongyang'];
 const fleets=['trolley','hamhung-trolley'];
 const inputs=['transit',...fleets.flatMap(n=>[n,n+'-cars'])];
 const root=new URL('../../../',import.meta.url);
-export const transportInputs=['public/props-ext/trains.js',
+export const transportInputs=[
+  ...['trains','train-models','rail-kit'].map(n=>'public/props-ext/'+n+'.js'),
   ...modules.map(n=>'public/app-ext/'+n+'.js'),...inputs.map(n=>'public/north/'+n+'.bin')];
 export const canPaint=()=>existsSync(process.env.CHROME_PATH||chromium.executablePath());
 

@@ -32,7 +32,7 @@ function loadAircraft(id, livery) {
 /** 기체 묶음을 바로 돌려준다. 형상이 아직이면 준비되는 대로 그 안에 채운다 */
 function createAircraft(id, livery) {
   if (!kindOf(id)) return null;
-  const root = Object.assign(new THREE.Group(), { name: id }), key = id + ':' + (livery || ''), fill = () => root.add(...built.get(key).map(([o, d]) => byDistance(o.clone(), d)));
+  const root = Object.assign(new THREE.Group(), { name: id }), key = id + ':' + (livery || ''), fill = () => root.add(...built.get(key).map(([o, d]) => byDistance(o.clone(), d, makeGeo)));
   root.userData.fleetId = id;
   const ready = loadAircraft(id, livery);
   if (built.has(key)) fill(); else ready.then(fill).catch(e => console.warn('aircraft', id, e));
@@ -41,9 +41,10 @@ function createAircraft(id, livery) {
 
 let cPara;
 function createParachute() {
-  const nm = getSh().ui.fltC[14], m = Object.assign(new THREE.Mesh(cPara || new THREE.BufferGeometry(), cloth), { name: nm, visible: false, castShadow: true });
+  const nm = getSh().ui.fltC[14], m = Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), cloth), { name: nm, visible: false, castShadow: true });
   m.userData.sharedGeo = true;
-  if (!cPara) loadCraft('para').then(d => { m.geometry = cPara ||= makeGeo(d.body); }).catch(e => console.warn('parachute', e));
+  const fill = d => { m.geometry = makeGeo(d.body); byDistance(m, d.body, makeGeo); };
+  (cPara ||= loadCraft('para')).then(fill).catch(e => { cPara = null; console.warn('parachute', e); });
   return m;
 }
 

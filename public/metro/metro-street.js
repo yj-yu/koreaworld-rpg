@@ -5,12 +5,12 @@ import { DWELL } from './metro-rail.js';
 const {hypot,floor}=Math;
 
 function shell(boxes,line) {
-  const color=line.id==='1'?0xb72c3b:parseInt(line.color.slice(1),16);
+  const color=parseInt(line.color.slice(1),16);
   const parts=[[16,2.87,2.87,0,1.19,0,0xd4d8d9],[15.6,.22,2.68,0,2.7,0,0x9ca5a9],
     [15,.47,2.26,0,-.49,0,0x374047]];
   for(const s of [-1,1]) {
     parts.push([15.96,.11,.055,0,2.46,s*1.46,color],[16,.11,.055,0,-.12,s*1.46,0x555e66],
-      [15.72,.09,.055,0,.61,s*1.46,line.id==='1'?0x209f98:0xadb5bd]);
+      [15.72,.09,.055,0,.61,s*1.46,0xadb5bd]);
     for(const x of [-5.42,5.42]) {
       for(const q of [-1,1]) parts.push([.58,.57,.18,x+q*.87,-.68,s*1.15,0x242931]);
       for(let k=-4;k<=4;k++) parts.push([.09,.2,.035,x+.23*k,2.92,s*1.15,0x4c5761]);

@@ -34,7 +34,8 @@ export function stitch(M, tol = 6e-4) {
   return { p: out.flatMap(t => t.flatMap(v => v.p)), n: out.flatMap(t => t.flatMap(v => v.n)), c: out.flatMap(t => t.flatMap(v => v.c)) };
 }
 
-export function reduce(M, { eps = .003, line = eps * .5, bend = .1, passes = 14 } = {}) {
+/** soft 는 [선형 색, 배율]: 그 색(타이어)은 오차를 배율만큼 작게 잡아 가까이서도 둥글게 남긴다 */
+export function reduce(M, { eps = .003, line = eps * .5, bend = .1, passes = 14, soft = null } = {}) {
   const nt = M.p.length / 9, P = [], A = [], posId = new Map(), attId = new Map(), T = new Int32Array(nt * 3), W = new Int32Array(nt * 3), live = new Uint8Array(nt).fill(1);
   const id = (map, key, make) => { let i = map.get(key); if (i === undefined) { map.set(key, i = map.size); make(); } return i; };
   for (let i = 0, k = 0; i < nt * 3; i++, k += 3) {
@@ -96,7 +97,7 @@ export function reduce(M, { eps = .003, line = eps * .5, bend = .1, passes = 14 
     }
     const home = [];
     for (const q of points) {
-      let best = Infinity, at = -1; const lim = q[4] ? L2 : E2;
+      let best = Infinity, at = -1; const w = q[3] * 6, lim = (q[4] ? L2 : E2) * (soft && A[w + 3] === soft[0][0] && A[w + 4] === soft[0][1] && A[w + 5] === soft[0][2] ? soft[1] * soft[1] : 1);
       for (let i = 0; i < next.length; i++) {
         const [, a, b, c, wa, wb, wc] = next[i]; if (!colour(q[3], wa)) continue;
         const e = away(q, a, b, c); if (e > lim || e >= best) continue;

@@ -1,13 +1,14 @@
 // Shared shape kit for the boats (public/hanriver/han-water.js, public/hanriver/port-boats.js, public/traffic-ext/ferries.js).
 // Local axes: +z bow, y up with 0 at the water line, x across, metres.
 // A model is one indexed geometry: position, normal, vertex colour and `surf` (roughness, window glow), drawn with one boatMaterial, so
-// glossy hulls, matt decks, glass and lit cabin windows cost a single draw call. G.lod 1 builds the same boat without rails, ropes and
-// fittings for the far instances: same outline, colours and size.
+// glossy hulls, matt decks, glass and lit cabin windows cost a single draw call. Levels: 0 normal, 1 far (G.lod: the same boat without rails,
+// ropes and fittings, same outline, colours and size), 2 detailed (G.fine: moulded window frames, rounder small parts, ropes on the
+// bollards, plus the equipment of ./boat-details.js).
 const { hypot, sin, cos, PI, min, max, abs, round } = Math;
 
 // surf values: [roughness, glow at night]
 export const PAINT = [0.36, 0], DECK = [0.88, 0], STEEL = [0.42, 0], RUBBER = [0.95, 0], GLASS = [0.07, 0], CABIN = [0.07, 0.75], LAMP = [0.2, 1.6];
-export const kit = (lod = 0) => ({ p: [], n: [], c: [], s: [], i: [], lod });
+export const kit = (level = 0) => ({ p: [], n: [], c: [], s: [], i: [], lod: level === 1 ? 1 : 0, fine: level === 2 });
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -77,7 +78,7 @@ export function sweep(G, P, w, h, col, m = PAINT) {
 }
 // body of revolution round `axis` ('y' up, 'x', 'z') from profile [[radius, along], ...]; sharp = every step its own edge
 export function lathe(G, c, prof, col, m = PAINT, { axis = 'y', n = 10, sharp = true, ends = true } = {}) {
-  if (G.lod) n = 6;
+  if (G.lod) n = 6; else if (G.fine) n = round(n * 1.4);
   const at = (r, h, i) => { const a = i / n * 2 * PI, u = r * cos(a), w = r * sin(a); return axis === 'y' ? [c[0] + u, c[1] + h, c[2] + w] : axis === 'x' ? [c[0] + h, c[1] + u, c[2] + w] : [c[0] + u, c[1] + w, c[2] + h]; };
   const R = prof.map(([r, h]) => Array.from({ length: n }, (_, i) => at(r, h, i)));
   const lo = prof[0][1], hi = prof[prof.length - 1][1], k = axis === 'y' ? 1 : axis === 'x' ? 0 : 2, mid = q => { const o = [...c]; o[k] = c[k] + (sharp ? max(min(lo, hi), min(max(lo, hi), q[k] - c[k])) : (lo + hi) / 2); return o; };
@@ -90,10 +91,10 @@ export function lathe(G, c, prof, col, m = PAINT, { axis = 'y', n = 10, sharp = 
 // ring (life buoy, tyre fender): axis 'x' or 'z'; `alt` paints the four quarter bands of a life buoy
 export function ring(G, c, R, r, axis, col, m = RUBBER, alt = null) {
   if (G.lod) return;
-  const n = 12, k = 5, P = [];
+  const q3 = G.fine ? 4 : 3, n = q3 * 4, k = G.fine ? 7 : 5, P = [];
   for (let j = 0; j <= n; j++) { const a = j / n * 2 * PI; P.push(Array.from({ length: k }, (_, i) => { const b = i / k * 2 * PI, q = R + r * cos(b), u = q * cos(a), v = q * sin(a), w = r * sin(b); return axis === 'x' ? [c[0] + w, c[1] + v, c[2] + u] : [c[0] + u, c[1] + v, c[2] + w]; })); }
   const A = [col, m], B = [alt || col, m];
-  grid(G, P, j => (j % 3 === 0 ? B : A), q => { const e = axis === 'x' ? [0, q[1] - c[1], q[2] - c[2]] : [q[0] - c[0], q[1] - c[1], 0], l = hypot(...e) || 1; return [c[0] + e[0] / l * R, c[1] + e[1] / l * R, c[2] + e[2] / l * R]; }, { loop: true });
+  grid(G, P, j => (j % q3 === 0 ? B : A), q => { const e = axis === 'x' ? [0, q[1] - c[1], q[2] - c[2]] : [q[0] - c[0], q[1] - c[1], 0], l = hypot(...e) || 1; return [c[0] + e[0] / l * R, c[1] + e[1] / l * R, c[2] + e[2] / l * R]; }, { loop: true });
 }
 
 // ── hull ──
@@ -148,7 +149,7 @@ export function slab(G, P, y, th, col, m = PAINT, under = col) {
   cap(G, inset(r), y + th, col, m); cap(G, P, y, under, m, -1);
 }
 // point on a wall at outline position q (index, may be fractional) and height y, pushed out by d
-const onWall = (W, q, y, d) => {
+export const onWall = (W, q, y, d) => {
   const n = W.A.length, i = ((Math.floor(q) % n) + n) % n, k = (i + 1) % n, f = q - Math.floor(q), v = (y - W.y0) / (W.y1 - W.y0);
   const e = P => [P[i][0] + (P[k][0] - P[i][0]) * f, P[i][1] + (P[k][1] - P[i][1]) * f], a = e(W.A), b = e(W.B), x = a[0] + (b[0] - a[0]) * v, z = a[1] + (b[1] - a[1]) * v;
   const h = (n + i - 1) % n, nrm = (u, w) => { const dx = W.A[w][0] - W.A[u][0], dz = W.A[w][1] - W.A[u][1], L = hypot(dx, dz) || 1; return [dz / L, -dx / L]; };
@@ -176,10 +177,10 @@ export function pane(G, W, q0, q1, y0, y1, { frame = [0.08, 0.09, 0.1], glass = 
 export function sheet(G, C, w, h, nn, { frame = [0.08, 0.09, 0.1], glass = [0.05, 0.075, 0.1], m = CABIN, r = 0.1, bead = 0.05 } = {}) {
   const at = (u, v, d) => { const p = mix(mix(C[0], C[1], u / w), mix(C[3], C[2], u / w), v / h); return [p[0] + nn[0] * d, p[1] + nn[1] * d, p[2] + nn[2] * d]; };
   if (G.lod) { poly(G, [at(0, 0, 0.05), at(w, 0, 0.05), at(w, h, 0.05), at(0, h, 0.05)], glass, m, nn); return; }
-  const loop = (e, d) => { const o = [], R = max(0.01, min(r, w / 2.05, h / 2.05) + e); for (const [cx, cy, a0] of [[w - R + e, h - R + e, 0], [R - e, h - R + e, 1], [R - e, R - e, 2], [w - R + e, R - e, 3]]) for (let i = 0; i <= 2; i++) { const a = (a0 + i / 2) * PI / 2; o.push(at(cx + R * cos(a), cy + R * sin(a), d)); } return o; };
+  const nc = G.fine ? 3 : 2, loop = (e, d) => { const o = [], R = max(0.01, min(r, w / 2.05, h / 2.05) + e); for (const [cx, cy, a0] of [[w - R + e, h - R + e, 0], [R - e, h - R + e, 1], [R - e, R - e, 2], [w - R + e, R - e, 3]]) for (let i = 0; i <= nc; i++) { const a = (a0 + i / nc) * PI / 2; o.push(at(cx + R * cos(a), cy + R * sin(a), d)); } return o; };
   poly(G, loop(0, 0.035), glass, m, nn);
   const face = q => [q[0] - nn[0], q[1] - nn[1], q[2] - nn[2]];
-  if (bead > 0) { grid(G, [loop(0, 0.035), loop(bead, 0)], [frame, PAINT], face, { loop: true }); }
+  if (bead > 0) grid(G, G.fine ? [loop(0, 0.03), loop(0.012, 0.05), loop(bead * 0.8, 0.05), loop(bead, 0)] : [loop(0, 0.035), loop(bead, 0)], [frame, PAINT], face, { loop: true });
 }
 // upright strip on a wall
 export function mullion(G, W, q, y0, y1, w, col, m = PAINT, d = 0.05) {
@@ -203,6 +204,9 @@ export function door(G, W, side, s, y, { w = 0.8, h = 1.9, col = [0.85, 0.87, 0.
   const p = onWall(W, (q0 + q1) / 2, y + h * 0.72, 0), n = unit(sub(onWall(W, (q0 + q1) / 2, y, 1), onWall(W, (q0 + q1) / 2, y, 0))), ax = abs(n[0]) > 0.5 ? 'x' : 'z', k = ax === 'x' ? n[0] : n[2];
   if (port) lathe(G, p, [[0.17, 0], [0.17, 0.05 * k], [0.13, 0.055 * k]], [0.05, 0.075, 0.1], CABIN, { axis: ax });
   const g = onWall(W, q0 + (q1 - q0) * 0.14, y + h * 0.5, 0.06); tube(G, [[g[0], g[1] - 0.1, g[2]], [g[0], g[1] + 0.1, g[2]]], 0.018, [0.6, 0.62, 0.64]);
+  if (!G.fine) return;
+  for (const v of [0.2, 0.5, 0.8]) { const e = onWall(W, q1, y + h * v, 0.05); tube(G, [[e[0], e[1] - 0.07, e[2]], [e[0], e[1] + 0.07, e[2]]], 0.028, [0.5, 0.53, 0.56]); } // hinges
+  const l = onWall(W, (q0 + q1) / 2, y, 0.09); block(G, l[0], y + 0.02, l[2], ax === 'x' ? 0.18 : w * 1.1, 0.07, ax === 'x' ? w * 1.1 : 0.18, [0.5, 0.53, 0.56], STEEL); // sill
 }
 
 // ── fittings ──
@@ -212,7 +216,7 @@ export function rail(G, P, h = 1.05, col = [0.86, 0.88, 0.89], { step = 1.5, bar
   const up = (p, d) => [p[0], p[1] + d, p[2]];
   for (let k = 1; k <= bars; k++) tube(G, P.map(p => up(p, h * k / bars)), k === bars ? r * 1.3 : r * 0.75, col, STEEL, k === bars ? 4 : 3);
   let acc = 0, next = 0;
-  for (let k = 0; k + 1 < P.length; k++) { const l = hypot(...sub(P[k + 1], P[k])); while (next <= acc + l + 1e-6) { const p = mix(P[k], P[k + 1], (next - acc) / l); tube(G, [p, up(p, h)], r, col, STEEL, 3); next += step; } acc += l; }
+  for (let k = 0; k + 1 < P.length; k++) { const l = hypot(...sub(P[k + 1], P[k])); while (next <= acc + l + 1e-6) { const p = mix(P[k], P[k + 1], (next - acc) / l); tube(G, [p, up(p, h)], r, col, STEEL, 3); if (G.fine) block(G, p[0], p[1], p[2], r * 5, 0.025, r * 5, col, STEEL); next += step; } acc += l; }
   const e = P[P.length - 1]; if (acc - (next - step) > 0.3) tube(G, [e, up(e, h)], r, col, STEEL, 3);
 }
 // part of a plan outline as a deck path (points i0..i1, wrapping), moved in by d
@@ -221,6 +225,10 @@ export function bollard(G, x, y, z, s = 1, col = [0.1, 0.11, 0.12]) {
   if (G.lod) return;
   block(G, x, y, z, 0.26 * s, 0.05 * s, 0.7 * s, col, STEEL);
   for (const k of [-1, 1]) lathe(G, [x, y, z + k * 0.2 * s], [[0.075 * s, 0], [0.075 * s, 0.26 * s], [0.11 * s, 0.28 * s], [0.11 * s, 0.33 * s]], col, STEEL, { n: 8 });
+  if (G.fine) { // mooring line in figure eights
+    const L = []; for (let k = 0; k <= 40; k++) { const a = k / 40 * 6 * PI, u = sin(a), v = sin(a * 2); L.push([x + v * 0.1 * s, y + (0.09 + 0.14 * k / 40) * s, z + u * 0.3 * s]); }
+    tube(G, L, 0.022 * s, [0.72, 0.66, 0.5], DECK, 4);
+  }
 }
 export function buoy(G, x, y, z, axis, R = 0.34) { ring(G, [x, y, z], R, 0.075, axis, [0.92, 0.27, 0.06], PAINT, [0.95, 0.95, 0.93]); }
 export function tyre(G, x, y, z, axis, R = 0.27) { ring(G, [x, y, z], R, 0.11, axis, [0.035, 0.035, 0.04], RUBBER); if (!G.lod) tube(G, [[x, y + R, z], [x, y + R + 0.45, z]], 0.015, [0.55, 0.5, 0.38], DECK, 4); }
@@ -268,4 +276,6 @@ export function boatMaterial(THREE) {
   mat.customProgramCacheKey = () => 'boat-surf';
   return mat;
 }
+// graphics quality: the sun casts shadows at every setting but low. The detailed boats are used only then
+export const fineOn = scene => !!scene.children.find(o => o.isDirectionalLight)?.castShadow;
 export const litAt = tod => (tod === 'night' ? 1 : tod === 'sunset' ? 0.6 : 0);

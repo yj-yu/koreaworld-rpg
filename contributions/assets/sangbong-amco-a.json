@@ -1,0 +1,19 @@
+{
+  "id": "sangbong-amco-a",
+  "kind": "landmark",
+  "name": "Stepped west tower by Mangu station (망우역 앞 서쪽 계단형 주거동)",
+  "files": [
+    "models/heroes/sangbong-amco-a.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.08964202664,
+    37.59795561064
+  ],
+  "notes": "Original procedural model on existing parcel 19_-7 #632, Sangbong-dong, Jungnang-gu, Seoul. A 43-storey curved tower at the west end of the complex. Keep the 159 m height. The former distant model has a centre 0.498 m away from the current parcel centre. Compared the building outlines at https://www.openstreetmap.org/way/1024679467 (OpenStreetMap contributors) with Esri World Imagery Wayback releases 13851 and 12718. Height and floor references at https://www.skyscrapercenter.com/building/sangbong-premiers-amco-tower-2/12406 and https://www.skyscrapercenter.com/building/sangbong-premiers-amco-tower-3/12407. Entrances, glazing, roof details, signs and storey spacing are approximate. Lifts and walkable roofs are for gameplay. Generated with scripts/gen-mangu-road.mjs. No external imagery, logos or geometry embedded."
+}

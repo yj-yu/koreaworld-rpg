@@ -1,7 +1,7 @@
 // 기체와 발사체 형상 파일(public/craft/*.bin, scripts/bake-aircraft-models.mjs 가 구움)을 받아 GPU 배열로 푼다.
 // 파일은 gzip 한 덩이: [머리말 길이 u32][머리말 JSON][바이트를 자리별로 나눠 놓은 값들]. 좌표는 상자 안 16 비트, 법선은 팔면체 두 칸, 색은 색표 번호, 색인은 앞 값과의 차이다.
 /** 푼 파일 내용(Uint8Array)을 { body, glass, parts } 로. 메시마다 { pos, norm, col, idx }.
- * 먼 모습이 있으면 near(가까운 모습의 삼각형 수, 그 뒤가 먼 모습)와 swap(바꾸는 거리 m)이 붙는다 */
+ * 멀리 버전이 있으면 near(일반 버전의 삼각형 수, 그 뒤가 멀리 버전), swap(멀리로 바꾸는 거리 m), close(디테일로 바꾸는 거리 m)가 붙는다 */
 export function decode(raw) {
   const n = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n)));
   let o = 4 + n;
@@ -17,30 +17,55 @@ export function decode(raw) {
       if (z < 0) { const s = x; x = (1 - Math.abs(y)) * (x < 0 ? -1 : 1); y = (1 - Math.abs(s)) * (y < 0 ? -1 : 1); }
       const l = Math.hypot(x, y, z); norm[i * 3] = x / l; norm[i * 3 + 1] = y / l; norm[i * 3 + 2] = z / l; col.set(pal[c[i]], i * 3);
     }
-    const q = ints(t * 3, 3), mesh = { pos, norm, col, idx: v < 65536 ? Uint16Array.from(q) : Uint32Array.from(q), ...(m.near && { near: m.near, swap: m.swap }) };
+    const q = ints(t * 3, 3), mesh = { pos, norm, col, idx: v < 65536 ? Uint16Array.from(q) : Uint32Array.from(q), ...(m.near && { near: m.near, swap: m.swap, close: m.close }) };
     if (m.at) out.parts.push({ name: m.name, at: m.at, mesh }); else out[m.name] = mesh;
   }
   return out;
 }
-/** 이름(plane, heli, heli-police, airliner, para, stage1, stage2)으로 받기 */
-export async function loadCraft(name) {
+async function unpack(name) {
   const r = await fetch(new URL(`../craft/${name}.bin`, import.meta.url));
   if (!r.ok) throw Error(name + ' ' + r.status);
   return decode(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
 }
 /**
- * 그릴 때마다 카메라 거리로 가까운 모습과 먼 모습의 삼각형 구간을 고른다. 꼭짓점은 같이 쓰므로 그리기 호출과 장면 구조는 그대로다.
- * swap 은 시야각 60도 기준이라 망원으로 당겨 보면 그만큼 멀리까지 가까운 모습을 쓴다. 그림자도 보는 카메라의 거리를 따른다
+ * 이름(plane, heli, heli-police, airliner, para, stage1, stage2)으로 받기. 일반과 멀리 버전이 들어 있다.
+ * 디테일한 버전(이름-fine.bin)은 메시마다 붙은 fine() 을 처음 부를 때 한 번만 받는다. 저화질 기기는 부르지 않으므로 받지 않는다
  */
-export function byDistance(mesh, { near, swap, idx }) {
+export async function loadCraft(name) {
+  const d = await unpack(name); let more;
+  const fine = pick => () => (more ||= unpack(name + '-fine')).then(pick);
+  if (d.body) d.body.fine = fine(f => f.body); if (d.glass) d.glass.fine = fine(f => f.glass);
+  for (const p of d.parts) p.mesh.fine = fine(f => f.parts.find(q => q.name === p.name).mesh);
+  return d;
+}
+/** 일반과 멀리 버전 뒤에 디테일한 버전의 꼭짓점과 색인을 잇는다 */
+function join(d, f) {
+  const n = d.pos.length / 3, both = k => { const a = new Float32Array(d[k].length + f[k].length); a.set(d[k]); a.set(f[k], d[k].length); return a; };
+  const idx = new (n + f.pos.length / 3 < 65536 ? Uint16Array : Uint32Array)(d.idx.length + f.idx.length); idx.set(d.idx); for (let i = 0; i < f.idx.length; i++) idx[d.idx.length + i] = f.idx[i] + n;
+  return { pos: both('pos'), norm: both('norm'), col: both('col'), idx };
+}
+/**
+ * 그릴 때마다 화질과 카메라 거리로 디테일, 일반, 멀리 버전의 삼각형 구간을 고른다. 한 지오메트리의 구간만 바꾸므로 그리기 호출과 장면 구조는 그대로다.
+ * 디테일은 중화질 이상(그림자를 켜는 화질)에서 close(m) 안, 멀리는 모든 화질에서 swap(m) 밖이다. 거리는 시야각 60도 기준이라 망원으로 당겨 보면 그만큼 멀리까지 자세한 쪽을 쓴다.
+ * 그림자도 보는 카메라의 거리를 따른다. build 는 { pos, norm, col, idx } 를 지오메트리로 만드는 함수
+ */
+export function byDistance(mesh, d, build) {
+  const { near, swap, close, idx } = d;
   if (!near) return mesh;
-  const pick = (object, camera) => {
-    const e = object.matrixWorld.elements, c = camera.matrixWorld.elements, d = Math.hypot(e[12] - c[12], e[13] - c[13], e[14] - c[14]), zoom = camera.projectionMatrix.elements[5] / 1.732;
-    const far = camera.isPerspectiveCamera && d > swap * zoom * Math.hypot(e[0], e[1], e[2]);
-    object.geometry.setDrawRange(far ? near * 3 : 0, far ? idx.length - near * 3 : near * 3);
+  const pick = (renderer, object, camera) => {
+    const g = object.geometry, e = object.matrixWorld.elements, c = camera.matrixWorld.elements, zoom = camera.projectionMatrix.elements[5] / 1.732;
+    const far = camera.isPerspectiveCamera ? Math.hypot(e[12] - c[12], e[13] - c[13], e[14] - c[14]) / (zoom * Math.hypot(e[0], e[1], e[2])) : 0, detail = !!build && far < close && renderer?.shadowMap.enabled;
+    if (detail && g !== d.full) {
+      // 받은 지오메트리는 같은 모형끼리 같이 쓰고, 다음 프레임부터 그린다
+      if (d.full) object.geometry = d.full;
+      else d.wait ||= d.fine().then(f => { d.full = build(join(d, f)); }).catch(err => console.warn('craft detail', err));
+    }
+    if (detail && g === d.full) g.setDrawRange(idx.length, Infinity);
+    else if (far > swap) g.setDrawRange(near * 3, idx.length - near * 3);
+    else g.setDrawRange(0, near * 3);
   };
-  mesh.onBeforeRender = (renderer, scene, camera) => pick(mesh, camera);
-  mesh.onBeforeShadow = (renderer, object, camera) => pick(mesh, camera);
+  mesh.onBeforeRender = (renderer, scene, camera) => pick(renderer, mesh, camera);
+  mesh.onBeforeShadow = (renderer, object, camera) => pick(renderer, mesh, camera);
   mesh.geometry.setDrawRange(0, near * 3);
   return mesh;
 }

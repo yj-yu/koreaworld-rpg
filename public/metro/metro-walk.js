@@ -1143,6 +1143,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       for(const q of t.room.visitors)
         if((q.x-camera.position.x)**2+(q.z-camera.position.z)**2<38**2) commuters.push(q);
     }
+    view.view(camera.position);
+    view.other?.view(camera.position);
     view.crowd.collect(commuters,camera.position);
     view.other?.crowd.collect(commuters,camera.position);
     if (!commuters.length) npc?.endMetro();

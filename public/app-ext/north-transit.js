@@ -363,10 +363,12 @@ export function streetcars({ T,scene,lines,cars,decode }) {
     }
     return own.copy;
   }
-  function draw(route,key,near,pose,amount){
+  function draw(route,key,level,pose,amount){
     const [x,y,z,dx,dy,dz,d,n]=pose;
-    const g=key+(near?'near':'far');
-    if(!geometries.has(g))geometries.set(g,geo(directory.get(key)[near?'near':'far']));
+    const p=directory.get(key);
+    if(!p[level])level='near';
+    const g=key+level;
+    if(!geometries.has(g))geometries.set(g,geo(p[level]));
     const geometry=geometries.get(g);
     if(!materials.has(route.line))materials.set(route.line,new T.MeshLambertMaterial({
       vertexColors:true,side:T.DoubleSide,map:paint(T,route.line,false),emissive:0xfff3dc,
@@ -378,9 +380,9 @@ export function streetcars({ T,scene,lines,cars,decode }) {
       m=new T.Mesh(geometry,material);
       group.add(m);pool.push(m);
     }
-    used++;m.visible=true;m.castShadow=near;m.receiveShadow=true;
+    used++;m.visible=true;m.castShadow=level!=='far';m.receiveShadow=true;
     m.name=route.city+' 전차 '+(route.line||'');
-    m.geometry=atStop(m,geometry,directory.get(key).motion,amount);m.material=material;
+    m.geometry=atStop(m,geometry,level==='fine'?p.fineMotion:p.motion,amount);m.material=material;
     m.position.set(x,y,z);
     m.rotation.set(0,-Math.atan2(dz,dx),Math.atan2(dy,d),'YXZ');
     m.scale.x=hypot(d,dy)/n;
@@ -434,7 +436,8 @@ export function streetcars({ T,scene,lines,cars,decode }) {
       // right. Use this as a visual estimate elsewhere in Pyongyang.
       const near=dist<185**2, moving=near&&r.city==='평양시'&&!reduced?.matches;
       const amount=moving?r.opening(t):0;
-      keys.forEach((name,j)=>draw(r,name,near,list[j],amount));
+      const level=!near?'far':dist<45**2?'fine':'near';
+      keys.forEach((name,j)=>draw(r,name,level,list[j],amount));
     }
     for(let i=used;i<pool.length;i++)pool[i].visible=false;
   }

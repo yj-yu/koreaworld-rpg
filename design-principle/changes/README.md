@@ -18,4 +18,6 @@ The additional home and PC cafe loading screens compare `main` 7d22e698d with fe
 
 Start screen Continue, the collapsed place card after possessing, and the Busan quiz with the survey compare `main` d68a498db with feature revision 68ba11e98.
 
+**[기차와 궤도 차량 20장면 / Trains and guided vehicles, 20 views](trains/README.md)**
+
 [디자인 원칙](../ui-ux/README.md)　[Design principles](../ui-ux/README.en.md)
