@@ -5,7 +5,7 @@ const paper='#eef0e9', ink='#20262a', yellow='#ffc932';
 const grey='#394349';
 export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
   const canvas=document.createElement('canvas');
-  const density=['speed','cabRoute','caution','boarding'].includes(kind)?768:320;
+  const density=kind==='banner'?102:['speed','cabRoute','caution','boarding'].includes(kind)?768:320;
   canvas.width=Math.min(1536,Math.round(w*density));
   canvas.height=Math.round(canvas.width*h/w);
   const c=canvas.getContext('2d'), W=canvas.width,H=canvas.height;
@@ -75,7 +75,42 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
     previous={main,sub,line,code};
     const col=line?.color || grey;
     c.clearRect(0,0,W,H);
-    if(kind==='neighbours') {
+    if(kind==='banner') {
+      // A skyline cut from layered mountain silhouettes, below the title.
+      box(0,0,1,1,col);
+      text(main,.5,.183,.85,.122,paper,800);
+      text(sub,.5,.29,.88,.051,paper);
+      disc(.7,.564,.105,'#edac61');
+      for(let j=0;j<3;j++) {
+        c.fillStyle=['#92bfc1','#4e909a','#183c56'][j];
+        c.beginPath();c.moveTo(0,H);
+        for(let i=0;i<=15;i++) c.lineTo(W*i/15,H*(.66+j*.105+.042*Math.cos(.7*i+j*3)+.012*Math.sin(i*17)));
+        c.lineTo(W,H);c.closePath();c.fill();
+      }
+      box(.314,.435,.014,.24,paper);box(.29,.51,.062,.038,paper);
+      box(.307,.54,.028,.135,paper);
+    } else if(kind==='departures') {
+      frame('#0c1b26');
+      box(.01,.022,.98,.136,'#14517d');
+      for(const [i,heading] of ['열차','행선지','타는 곳','도착'].entries())
+        text(heading,[.213,.514,.725,.891][i],.091,.17,.084,paper);
+      main.forEach((row,i)=>{
+        const cy=.231+i*.132;
+        if(i%2) box(.01,cy-.06,.98,.119,'#192e40');
+        text(row.name,.213,cy,.36,.088,paper);
+        text(row.dest,.514,cy,.21,.093,'#ffdd76');
+        text(String(row.number),.725,cy,.12,.091,paper);
+        text(row.wait?row.wait+'s':'승차',.891,cy,.14,.084,row.wait?paper:'#68edbe');
+      });
+    } else if(kind==='rail-name') {
+      text(main,.5,.345,.96,.61,paper,800);
+      text(sub,.5,.81,.94,.25,paper,600);
+    } else if(kind==='rail-entry') {
+      frame(col);
+      text(main,.325,.507,.55,.624,paper,800);
+      box(.615,.184,.005,.632,paper);
+      text(sub,.797,.501,.33,.35,paper);
+    } else if(kind==='neighbours') {
       // Looking from the platform, positive track X runs to the left.
       box(0,0,1,1,'#e2e7e6');
       function neighbour(stop,x) {
@@ -156,7 +191,7 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
       text(String(main),.29,.548,.393,.428,'#eefffa');
       text('km/h',.673,.556,.287,.192,'#9fb5bf');
       for(let i=0;i<30;i++)
-        box(.048+i*.03,.814,.023,.062,i*10<main?'#61dda3':'#3b5362');
+        box(.048+i*.03,.814,.023,.062,i*(line?.maxKmh ?? 300)<main*30?'#61dda3':'#3b5362');
     } else if(kind==='cabRoute') {
       frame('#12262e');
       box(.044,.157,.034,.676,col);

@@ -496,6 +496,7 @@ async function teleport(x, z, prepared = false, options) {
   if (Mh(x - P.x, z - P.z) > 1800) { warmFrames.rearm(6); streamer.preempt(x, z); }
   const snapY = () => { const y = surfaceAt(P.x, P.z); coll.push(P, .4, y + .5); P.y = surfaceAt(P.x, P.z) + (st.mode === 'fly' ? 40 : 0); };
   P.set(x, 0, z); snapY(); st.vy = 0; velVec.set(0, 0, 0); syncP();
+  R.npc?.onTeleport?.(P);
   streamer.update(P, null, true, camera); zones.update(P); traffic.onTeleport(P, 1); quests?.onTeleport?.(P); subway.refreshHeights?.(P);
   snapY(); syncP(); updateHud(1);
   await ensureZones();
@@ -894,6 +895,7 @@ function stepWorld(dt, fdt, live) {
     border.travel(target.x,target.z).then(ok => {
       if (ok) {
         P.copy(target);
+        R.npc?.onTeleport?.(P);
         if (st.mode !== 'fly') P.y = surfaceAt(P.x,P.z,P.y);
         if (st.mode === 'drive') C.pos.copy(P);
       } else {

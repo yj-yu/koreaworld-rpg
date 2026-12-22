@@ -1,3 +1,4 @@
+import { lobbyApproach } from './rail-hubs.js';
 import { bends, passage, measure, shift, platformFlight } from './metro-rail.js';
 import { structure } from './metro-surface.js';
 
@@ -82,6 +83,7 @@ export const levelGate=exit=>exit.s.id==='ov-028' && +exit.number===7;
 export function entrySlope(exit) {
   const {s,number}=exit;
   // Korail's south gate at Sindorim connects at platform level.
+  if(s.intercity) return Math.sign(s.hub.rise);
   if(levelGate(exit)) return 0;
   return approach(s,entryLine(s,number,exit.pin));
 }
@@ -147,6 +149,7 @@ export function entranceRoute(path,room,mouth) {
   const end=shift(room.origin,x,z);
   end.y=room.origin.y-5.1;
   end.yaw-=side*PI/2;
+  if(mouth.exit.s.intercity) return lobbyApproach(lip,end);
   const points=[{...lip}], rise=end.y-lip.y;
   // The first flight continues the geometry visible from the sidewalk.
   const first=mouth.slope>0?2.25:mouth.slope<0?-2.55:0;

@@ -5,13 +5,16 @@
 export const benches=[-12,-2.4,2.4,12];
 const seats=[[2.92,1],[-2.4,-1],[-1.88,1],[12.52,1],[-11.48,-1],[1.88,-1],
   [1.36,1],[-2.92,-1],[-12.52,1],[11.48,-1]];
-const doors=[4.8,-4.8,9.6,-9.6,0];
+const coachSeats=[[3.32,1],[-2.4,-1],[-1.48,1],[12, -1],[-11.08,1],[1.48,-1],
+  [1.48,1],[-3.32,-1],[-12.92,1],[11.08,-1]];
+const doors=[4.8,-4.8,9.6,-9.6,0], coachDoors=[9.6,-9.6,0];
 const progress=t=>Math.max(0,Math.min(1,t));
 
 export function createCrowd(train,platform,edge,y) {
   const guests=new Map();
-  let hour,age,closed,route,stop,previous;
+  let intercity,hour,age,closed,route,stop,previous;
   function update(h,t,off,run,index) {
+    intercity=run.order[index].intercity;
     hour=h; age=t; closed=off;
     const next=run.id+'/'+run.order[index].id;
     if (stop!==next) {
@@ -49,11 +52,12 @@ export function createCrowd(train,platform,edge,y) {
       out.push(q);
     }
     for(let i=0;i<count*2;i++) {
-      const [x,s]=seats[i];
-      add(route+'/seat/'+i,train,x,s*1.063,s===1?Math.PI:0,'sit');
+      const [x,s]=(intercity?coachSeats:seats)[i];
+      add(route+'/seat/'+i,train,x,s*1.063,intercity?Math.PI/2:s===1?Math.PI:0,'sit');
     }
-    for(let i=0;i<count;i++) {
-      const x=doors[i];
+    const boarding=intercity?coachDoors:doors;
+    for(let i=0;i<Math.min(count,boarding.length);i++) {
+      const x=boarding[i];
       const leave=progress((age-.94-i*.085)/2.55);
       const board=progress((age-4-i*.13)/3.25);
       // Waiting passengers stay on the platform. Passengers who have
@@ -81,11 +85,39 @@ export function concourseGuests(room,station,hall) {
       x:origin.x+c*x+s*(hall+z),z:origin.z-s*x+c*(hall+z),
       y:origin.y-5.1,yaw:origin.yaw+turn,platform:true});
   }
+  const plan=station.hub?.plan;
+  if(plan) {
+    const z=plan.depth;
+    // Queue at the staffed end, outside the seats and transfer aisle.
+    visitor(plan.tickets*(half-3.3),z-1.62,.03);
+    visitor(-half+1.62,z*.32,.25);
+    if(half>14) visitor(-plan.tickets*(half-3.5),z-1.85,-.12);
+    if(half>16) for(const k of [-1,1]) {
+      visitor(k*4.3,z*.34,.16);
+      visitor(k*11.4,z-1.85,-.17);
+    }
+    if(half>22) for(const k of [-1,1]) {
+      visitor(k*13.6,z*.64,2.7);
+      visitor(k*14.3,z*.65,-2.81);
+      visitor(k*(half-4),z*.73,-.27);
+    }
+    return visitors;
+  }
   visitor(-half+1.41,7.48,.06);
   if(half>10) visitor(6.05,7.39,.22);
   if(half>13) visitor(-6.7,7.46,.3);
   if(half>16) visitor(half-1.2,7.49,-.05);
   if(half>20) visitor(-15.25,7.41,.14);
+  if(station.hub?.style==='seoul') {
+    for(const side of [-1,1]) {
+      visitor(side*4.8,10.8,.15);
+      visitor(side*8.6,18.2,-.36);
+      visitor(side*13.3,21.6,2.9);
+      visitor(side*13.9,22,-2.4);
+      visitor(side*11.5,28.3,.07);
+      visitor(side*16.1,11,-.7);
+    }
+  }
   return visitors;
 }
 

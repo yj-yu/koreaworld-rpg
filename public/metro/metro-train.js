@@ -5,7 +5,7 @@ import { makePlate } from './metro-signs.js';
 const steel=0x8394a0, ivory=0xe4eaec, rubber=0x202730, frost=0xcad5db, white=0xf8fbff;
 const sides=[-1,1];
 
-// Each car shares the original platform door pitch. The car origin is at
+// A coach uses alternate doors on the same grid. The car origin is at
 // track centre, while the material coordinates start at the near sill.
 export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
   const cabin=new T.Group(), doors=[], panels=[], maps=[];
@@ -14,7 +14,9 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
   const body=[], windows=[], lights=[], curved=profiles(T);
   const {trim,tube,seat}=curved;
   const lineColour=parseInt(line.color.slice(1),16);
-  const band=line.id==='1'?0xb72c3b:lineColour, keyline=line.id==='1'?0x209f98:0xb2bcc2;
+  const express=line.brand && line.brand!=='mugunghwa';
+  const upholstery=line.brand==='srt'?0x6d4571:express?0x285386:0x84424e;
+  const band=line.brand==='srt'?0x622353:line.id==='1'?0xb72c3b:lineColour, keyline=line.id==='1'?0x209f98:0xb2bcc2;
   const metal=finishes.coat(new T.MeshStandardMaterial({
     vertexColors:true,side:T.DoubleSide,roughness:.46
   }),0);
@@ -61,13 +63,28 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     // Window surround, lined stainless exterior, shell and seat plinth.
     body.push([2.94,.99,.112,x,.495,z(1.43),ivory],
       [2.94,.435,.115,x,2.162,z(1.43),ivory],
-      [2.94,.18,.021,x,.59,z(1.494),band],[2.94,.035,.023,x,.721,z(1.494),keyline],
+      [2.94,.18,.021,x,.59,z(1.494),band],[2.94,.035,.023,x,.721,z(1.494),keyline]);
+    if(!line.brand) body.push(
       [2.61,.303,.476,x,.217,z(1.104),0x536372],[2.61,.092,.626,x,.388,z(1.068),frost],
       [2.61,.04,.034,x,.36,z(.78),steel]);
     for(const k of sides) body.push([.204,1,.115,x+1.368*k,1.466,z(1.43),ivory]);
     trim(x,1.468,z(1.43),2.599,1.034,.144,.146,.059,rubber);
     trim(x,1.468,z(1.43),2.65,1.088,.165,.15,.029,steel,false,3);
     windows.push([2.51,.955,.028,x,1.468,z(1.43),white]);
+    if(line.brand) {
+      // Three transverse rows per window bay with a clear centre aisle.
+      body.push([2.81,.083,.64,x,1.855,z(1.068),steel],
+        [2.74,.042,.056,x,1.8,z(.77),white]);
+      for(const dx of [-.92,0,.92]) {
+        const u=x+dx;
+        body.push([.3,.4,.33,u,.2,z(1.04),steel],[.51,.13,.57,u,.418,z(1.041),upholstery],
+          [.12,.867,.56,u-.277,.867,z(1.041),upholstery,0,0,.119],
+          [.134,.226,.421,u-.305,1.15,z(1.041),white,0,0,.119],
+          [.103,.38,.457,u-.371,.798,z(1.041),frost,0,0,.119],
+          [.421,.065,.063,u,.673,z(.755),steel]);
+      }
+      return;
+    }
     for(let i=-2;i<=2;i++) seat(x+i*.52,s,i===2 && s===1 && x>0);
     for(const end of sides) {
       const u=x+end*1.328;
@@ -94,6 +111,18 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
   }
   for(const side of sides) {
     for(const x of benches) bench(x,side);
+    if(line.brand) {
+      const z=1.7+side*1.43;
+      for(const x of [-14.4,-4.8,4.8,14.4]) {
+        // Vestibule glazing shares the sill, window band and upper
+        // trim with the seating bays. The luggage rack stops at the bay.
+        body.push([1.86,.99,.112,x,.495,z,ivory],[1.86,.435,.115,x,2.162,z,ivory],
+          [1.86,.18,.021,x,.59,z+side*.064,band],[1.86,.035,.023,x,.721,z+side*.064,keyline]);
+        for(const k of sides) body.push([.2,1,.115,x+.83*k,1.466,z,ivory]);
+        trim(x,1.468,z,1.54,1.034,.144,.146,.059,rubber);
+        windows.push([1.443,.955,.028,x,1.468,z,white]);
+      }
+    }
     for(const k of sides) {
       for(const [u,w] of [[6.34,1.22],[8.06,1.22],[15.99,1.32]]) {
         const x=u*k,z=1.7+side*1.43;
@@ -111,6 +140,7 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     cabin.add(group);
     doors.push(group);
     for(let i=-3;i<=3;i++) {
+      if(line.brand && i%2) continue;
       const x=i*4.8, dx=x+leaf*.465;
       const z=s===1?3.127:.141;
       moving.push([.922,.815,.072,dx,.416,z,ivory],[.922,.343,.072,dx,1.886,z,ivory],
@@ -192,6 +222,27 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     tube([[at(17.729),.758,1.506],[at(17.731),.983,2.247]],.018,rubber,0,0);
     tube([[at(17.746),.972,1.718],[at(17.746),1.021,2.768]],.016,rubber,0,0);
   }
+  const paint=express && new T.MeshStandardMaterial({color:band,roughness:.33});
+  if(line.brand) {
+    const label=express?line.brand.toUpperCase():'무궁화호';
+    for(const side of sides) for(const x of [-6.32,6.32]) {
+      makePlate(T,cabin,'rail-entry',1.15,.31,x,1.4,1.7+side*1.503,side>0?0:Math.PI)
+        .paint(label,line.id,line);
+    }
+    if(express) for(const side of sides) {
+      // Rounded fairing below the cab windscreen. The profile narrows
+      // towards the coupler, leaving the driver's view unobstructed.
+      const shape=new T.SphereGeometry(1,32,12,0,Math.PI*2,0,Math.PI/2);
+      shape.scale(1.43,2.94,1.43);
+      shape.rotateZ(-side*Math.PI/2);
+      shape.scale(1,.373,1);
+      shape.translate(side*17.49,.296,1.7);
+      const nose=new T.Mesh(shape,paint);
+      nose.name='express-nose';
+      cabin.add(nose);
+      for(const k of sides) lights.push([.1,.108,.36,side*19.33,.59,1.7+k*.694,side===1?0xfff8df:0xc31122]);
+    }
+  }
   const destination=makePlate(T,cabin,'headcode',1.759,.249,17.681,2.235,2.061,Math.PI/2);
   // The dashboard is visible from the front camera as well as through the glass.
   body.push([.62,.184,2.614,17.327,.887,1.711,0x364353],
@@ -209,7 +260,7 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     lights.push([.054,.015,.038,17.139,1.074,z,i<2?0xc16d20:0x45777e]);
   }
   function dashboard(speed,station,open) {
-    instruments[0](Math.round(speed*3.6),open);
+    instruments[0](Math.round(speed*3.6),open,line);
     instruments[1](station,open,line);
   }
   dashboard(0,'',false);
@@ -232,5 +283,5 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     const names=run.order.slice(from,from+6).map(st=>st.labelName);
     for(const write of maps) write(names,index-from,line);
   }
-  return {doors,update,dashboard,dispose(){metal.dispose();}};
+  return {doors,update,dashboard,dispose(){metal.dispose();if(paint) paint.dispose();}};
 }

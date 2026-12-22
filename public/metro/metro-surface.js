@@ -1,7 +1,7 @@
 import { railCuts, openPlatforms, openTracks } from './metro-surface-data.js';
 
 const {min,max,abs,hypot}=Math;
-export const structure=(station,line)=>openPlatforms[station.id+'/'+line] || 0;
+export const structure=(station,line)=>station.intercity ? (station.underground?0:1) : openPlatforms[station.id+'/'+line] || 0;
 // Car floor heights above the game's sea datum, estimated against the
 // city bridge meshes. Keep the rivers level even when the DEM dips.
 const riverDeck={

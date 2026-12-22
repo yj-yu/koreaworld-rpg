@@ -104,6 +104,17 @@ export function createNpcManager(
     if (ride) setNav(0);
     if (open) closeDrawer();
   }
+  // World updates pause during travel. Invalidate contacts at the committed
+  // position, even if the citizen models have not finished loading yet.
+  function onTeleport(pos) {
+    if (disposed) return;
+    const wasNorth = inNorth;
+    setNorth(northAt(pos.x, pos.z));
+    if (!wasNorth && inNorth && ready) {
+      hideStreet(0, pos, !!isLowSpec?.());
+      cls(tickerEl, 'show', 0);
+    }
+  }
   const regCit = createRegionalCitizens({ hash: hashString, trait: npkTrait, T: () => T });
   let dens = null, sim = null, T, ui, rainShock = false, speedMult = 1, simClockH = null, socClk = 0, socAcc = 0, evAcc = 0, modeLbl = '', bubCd = 0, bubU = '', quietMode = true;
 
@@ -2361,9 +2372,21 @@ export function createNpcManager(
     sunLow = sv && L > 1e-6 && el > .05 && el < .31 && /^(clear|wind)$/.test(weather?.mode ?? 'clear') && !(weather?.liveData?.cloudPct > 60) ? [sv.x / L, sv.z / L] : null;
     coldS = fc < -8 ? .22 : fc < 0 ? .13 : fc < 5 ? .05 : fc >= 5 ? 0 : mo === 12 || mo <= 2 ? .08 : 0;
   }
+  function hideStreet(dt, playerPos, low) {
+    for (const s of slots.values()) { s.n = s.c.k = 0; }
+    if (audience.active) audience.reset();
+    if (song) endSong();
+    shade?.hide();
+    if (!inNorth && guests.length) drawNear(dt, indoor, guestOnly ? playerPos : null, low);
+    else nearAv?.hideAll();
+    finishDraw(low);
+    contact = null; offering = false; courtesy.reset(); umbrella.reset(); stroll.reset();
+    ringMesh.visible = false; pl?.props(); show(promptEl, 0); show(bub, 0); syncPill(false);
+  }
   function update(dt, playerPos, tod = NK[24], wMode = NK[25]) {
-    if (disposed || !ready || !slots.size) return;
+    if (disposed) return;
     setNorth(northAt(playerPos.x, playerPos.z));
+    if (!ready || !slots.size) return;
     if ((restT -= dt) < 0) { restT = 20; restSync(); }
     const low = !!isLowSpec?.(), car = st?.car, kmh = abs(car?.speed || 0) * 3.6;
     if (ride && !ride.m && !guestOnly) {
@@ -2372,13 +2395,7 @@ export function createNpcManager(
       else if (!boarded && roadDriver()) ride.boarded = ag.ab = true;
     }
     if (inNorth || guestOnly || (!ride || ride.m) && (st?.mode === 'fly' && (playerPos.y || 0) - heightAt(playerPos.x, playerPos.z) > 40 || abs(car?.speed || 0) > 24)) { // guestOnly: 가게 안처럼 바깥이 안 보일 때는 손님만
-      for (const s of slots.values()) { s.n = s.c.k = 0; }
-      if (audience.active) audience.reset();
-      if (song) endSong();
-      shade?.hide();
-      if (!inNorth && guests.length) drawNear(dt, indoor, guestOnly ? playerPos : null, low);
-      else nearAv?.hideAll();
-      finishDraw(low);
+      hideStreet(dt, playerPos, low);
       if (inNorth && !guestOnly && abs(car?.speed || 0) <= 24 &&
           (st?.mode !== 'fly' || playerPos.y - heightAt(playerPos.x, playerPos.z) <= 40)) {
         const { x, z } = playerPos;
@@ -2388,8 +2405,6 @@ export function createNpcManager(
         if (coll.sidewalkAt) sidewalks.tick(floor(x / CS), floor(z / CS), low);
         ambFrame(dt, x, z, effH(), effW(wMode), low);
       } else { amb?.hide(); ambGh.length = 0; }
-      contact = null; offering = false; courtesy.reset(); umbrella.reset(); stroll.reset();
-      ringMesh.visible = false; pl?.props(); show(promptEl, 0); show(bub, 0); syncPill(false);
       if (ride?.guide) delete ride.guide;
       if (ride && !guestOnly) directions(playerPos.x, playerPos.z, d2(ride.x, ride.z, playerPos.x, playerPos.z));
       else if (guestOnly && !ride && ux?.life) ux.lifeStep(dt, playerPos.x, playerPos.z); // 15차 비평: 가게 안에서도 HUD가 계산대를 가리킨다 (전에는 바깥 안내가 그대로 멈춰 있었다)
@@ -3643,8 +3658,9 @@ export function createNpcManager(
     if (st?.pos) { const t = todOf(), w = effW(); refreshActive(st.pos.x, st.pos.z, t, w); update(.016, st.pos, t, w); }
   });
 
+  if (st?.pos) onTeleport(st.pos);
   return {
-    metroGuests, endMetro,
+    onTeleport, metroGuests, endMetro,
     get busSeat() { return busSeats?.view(); },
     // Read the final animated posture and mood, including social cues and
     // weather. An instance slot can have another walker after a handoff.

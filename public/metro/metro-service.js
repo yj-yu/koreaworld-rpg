@@ -2,8 +2,8 @@ import { createRailway, platformTrain, DWELL } from './metro-rail.js';
 
 // A platform is defined by the track through the station. Two trains on
 // a shared trunk use the same platform even if their termini differ.
-export function createTimetable(stations,services,ground) {
-  const railway=createRailway(stations,services,ground);
+export function createTimetable(stations,services,ground,survey) {
+  const railway=createRailway(stations,services,ground,survey);
   const byId=new Map(stations.map(s=>[s.id,s]));
   const groups=new Map(stations.map(s=>[s,new Map()]));
   for (const {line,stops} of services) {

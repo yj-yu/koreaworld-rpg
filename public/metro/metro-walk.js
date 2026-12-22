@@ -1,3 +1,7 @@
+import { connectHubs, hubPassage, publicDoor, railRoom, railDoors } from './rail-hubs.js';
+import { railNetwork, railAlignment, railLines } from './intercity.js';
+import { railEntrances } from './rail-entry.js';
+import { corridors } from './intercity-tracks.js';
 import { concourse, joinConcourse, entryLine, hallLine, entrySlope, levelGate } from './metro-concourse.js';
 import { railGround } from './metro-surface.js';
 import { railTerrain } from './metro-surface-data.js';
@@ -25,14 +29,20 @@ const tone = () => globalThis.__koopSfx?.cue?.('subway_arrive',.55);
 
 // Every street stair feeds the same unpaid room and paid concourse.
 export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, renderer, getPerson, surfaceAt,
-  citizens, interact, riding, stations, otherExits, services, lineInfo, ground, holes, pavement, tracePass, quality, onJourney, toast, modal, showMap }) {
+  citizens, interact, riding, stations, otherExits, services, lineInfo:metroLine, origin, streamer, ground, holes, pavement, tracePass, quality, onJourney, toast, modal, showMap }) {
   const clock=serviceClock();
-  const exitsOf=s=>s.regional ? s.entries.map(([,x,z,a],i)=>({s,x,z,yaw:a*PI/180,scale:1,number:i+1,secondary:i>0}))
+  const rail=railNetwork(origin);
+  const intercity=createTimetable(rail.stations,rail.services,ground,(a,b,line)=>railAlignment(a,b,line,corridors));
+  connectHubs(rail.stations,stations);
+  const portals=railEntrances(T,scene,boxes,rail.stations,streamer,surfaceAt,stations);
+  const lineInfo=id=>railLines[id] || metroLine(id);
+  const exitsOf=s=>s.intercity ? railDoors(primary(s))
+    : s.regional ? s.entries.map(([,x,z,a],i)=>({s,x,z,yaw:a*PI/180,scale:1,number:i+1,secondary:i>0}))
     : [primary(s),...(otherExits?.(s) || []).map((a,i)=>({...a,number:a.number || i+2,secondary:true}))];
   const passenger=new T.Vector3(), commuters=[];
   const seoul=createTimetable(stations,services,railGround((x,z)=>ground(x,z,railTerrain)));
   let street, finishes, opening, trip, panel, status, choose, exitButton, regional, local, loading;
-  const timetable=s=>s.regional ? local : seoul;
+  const timetable=s=>s.intercity ? intercity : s.regional ? local : seoul;
   function ui() {
     if (panel) return;
     panel = document.createElement('div');
@@ -63,8 +73,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
           t.x=benches.reduce((a,b)=>abs(a-t.x)<abs(b-t.x)?a:b);
           t.z=t.path.edge+2.763;
           r.seated=true;
-          st.yaw=t.yaw+PI;
-          st.camYaw=t.yaw;
+          st.camYaw=t.yaw-(t.line.brand?PI/2:0);
+          st.yaw=st.camYaw+PI;
           st.camPitch=.04;
         }
         return;
@@ -135,17 +145,19 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     let datum=room?.origin.y;
     if(datum==null) {
       const lips=exits.map(e=>e.y ?? surfaceAt(e.x,e.z));
-      if(slope<0) datum=Math.min(...lips)-(station.id==='konkuk'?5.1:0);
+      if(station.intercity) datum=lips[0]+5.1+station.hub.rise;
+      else if(slope<0) datum=Math.min(...lips)-(station.id==='konkuk'?5.1:0);
       else if(slope===0) datum=5.1+(station.id==='ov-028'?dock.y:Math.min(...lips));
       else if(dock.elevated) datum=Math.max(...lips)+9.6;
       else datum=Math.max(dock.y+5.2,Math.max(...lips)+4.5)+5.1;
     }
     const direct=levelGate(exits[0]);
-    const span=direct ? 9 : room ? room.depth+1.3 : 1.3+Math.max(13,Math.min(23,exits.length*1.55));
+    const depth=station.intercity ? station.hub.depth : Math.max(13,Math.min(23,exits.length*1.55));
+    const span=direct ? 9 : 1.3+(room?.depth ?? depth);
     // Fold the stairs back on a flat landing. The hall then sits at the
     // tracks, rather than the length of two flights away from the exits.
     const climb=(dock.y-(datum-5.1))/2;
-    const extraLanding=station.lines.length>3?3.4:0;
+    const extraLanding=station.lines.length>5?6.8:station.lines.length>3?3.4:0;
     return stationPath(12,0,{datum,span,bottom:5.1-climb,approach:slope,extraLanding,levelGate:direct});
   }
   function stationRoom(station,exits,id) {
@@ -153,7 +165,19 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const preferred=hallLine(station,id);
     const line=table.platforms(station,preferred).length ? preferred : table.lines(station)[0];
     const run=table.runs(table.platforms(station,line)[0])[0],deck=run.platforms[run.start];
-    return concourse(exits,surfaceAt,accessPath(station,deck,exits),deck);
+    const path=accessPath(station,deck,exits);
+    const room=station.intercity ? railRoom(exits,path,surfaceAt) : concourse(exits,surfaceAt,path,deck);
+    attachConnection(station,room,path);
+    return room;
+  }
+  function attachConnection(station,room,path) {
+    if(station.connection && !path.levelGate) {
+      const port=publicDoor(room,path,station.connection);
+      if(port) {
+        port.line=lineInfo(station.connection.lines[0]);
+        room.connection=port;
+      }
+    }
   }
   function entrancesFor(station,line) {
     const exits=exitsOf(station);
@@ -234,10 +258,43 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     t.yaw=a.yaw;
     crossStep(t,0,0,input,false);
   }
+  // This tunnel joins two unpaid concourses. The outgoing ticket must
+  // have settled at the old gates. The new ticket starts at the new gates.
+  function changeHall(t,p,side) {
+    if(t.barrier.ticket || t.barrier.pending || t.transfer || t.settle?.pending) return;
+    const target=p.target;
+    if(target.intercity) portals.prepare(target);
+    const exit=exitsOf(target)[0];
+    const to=prepareTrip(exit,{x:0,z:0});
+    const out=to?.room.connection;
+    if(!out || out.target!==t.station) {to?.view.dispose();return;}
+    const link=hubPassage(p.a,out.a);
+    const mesh=transferMesh(T,link,to.line.color,finishes,t.station.intercity?t.station:target);
+    wayfinding(T,mesh,link,t.line,to.line);
+    t.cross={public:true,p,out,to,link,mesh,d:0,side:Math.sign(side),lateral:0};
+    st.camYaw=p.a.yaw+PI;
+    t.yaw=st.yaw=p.a.yaw;
+    crossStep(t,0,0,side,false);
+  }
   function releasePassage(t,complete) {
-    const {p,out,to,mesh}=t.cross;
+    const {p,out,to,mesh,public:betweenHalls}=t.cross;
     removeTransfer(mesh);
     t.cross=null;
+    if(betweenHalls) {
+      const old=complete?t:to;
+      old.barrier.cancel();
+      old.view.dispose();
+      if(complete) trip=st.metro=to;
+      const active=trip,port=complete?out:p;
+      active.x=port.x-port.side*.52;
+      active.z=port.z+(port.side?0:.53);
+      active.yaw=active.room.origin.yaw;
+      active.guide=null;
+      active.hallPan=active.pan=0;
+      st.camYaw=port.a.yaw;
+      st.yaw=port.a.yaw+PI;
+      return step(0,[0,0,false]);
+    }
     if (complete) {
       t.view.dispose();
       Object.assign(t,to);
@@ -298,7 +355,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const pos=shift(frame,c.lateral,0);
     st.pos.set(pos.x,pos.y,pos.z);
     posePerson(st.pos);
-    Object.assign(t.net,{room:roomFor(t.station),x:pos.x,y:pos.y,z:pos.z,yaw:st.yaw});
+    const networkRoom=c.public && !t.station.intercity ? to.station : t.station;
+    Object.assign(t.net,{room:roomFor(networkRoom),x:pos.x,y:pos.y,z:pos.z,yaw:st.yaw});
     const a=st.camYaw-t.yaw;
     let d=Math.min(2.6,st.camDist);
     if (abs(sin(a))>.01) d=Math.min(d,(frame.half-.13-Math.sign(sin(a))*c.lateral)/abs(sin(a)));
@@ -312,10 +370,10 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     c.view=active.view;
     const train=nextTrain(active,clock.now());
     const distance=Math.min(c.d,link.length-c.d);
-    const landing=active===t && c.p.a;
-    c.view.layers(active.path,landing?c.p.z:active.path.edge,false,distance);
+    const landing=c.public ? (active===t?c.p:c.out) : active===t && c.p.a ? c.p : null;
+    c.view.layers(active.path,landing?landing.z:active.path.edge,false,distance);
     if(c.view.other) c.view.other.platformRoom.visible=c.view.other.train.visible=!landing && distance<=10;
-    c.view.update(train.doors,train.pose,active.line.name,train.canBoard,t.station);
+    c.view.update(train.doors,train.pose,active.line.name,train.canBoard,active.station);
     c.view.crowd.update(interact()?.metroHour?.() ?? 12,train.age,train.closed,active.run,active.dock);
     if (c.mesh.parent!==c.view.scene) c.view.scene.add(c.mesh);
     panel.hidden=modal();
@@ -330,9 +388,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     t.view.root.rotation.y=t.room.origin.yaw;
     t.room.visitors ||= concourseGuests(t.room,t.station,t.path.hall);
   }
-  function enter(exit,point,ticket,incoming) {
-    street?.hide();
-    clock.sync();
+  function prepareTrip(exit,point,ticket,incoming) {
     const station=exit.s,table=timetable(station);
     const preferred=entryLine(station,exit.number,exit.pin);
     const line=incoming?.line || (table.platforms(station,preferred).length ? preferred :
@@ -358,6 +414,14 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       t.z=t.path.edge+incoming.z;
       t.yaw=t.run.platforms[t.dock].yaw;
     }
+    return t;
+  }
+  function enter(exit,point,ticket,incoming) {
+    street?.hide();
+    clock.sync();
+    const t=prepareTrip(exit,point,ticket,incoming);
+    if(!t) return;
+    const {yaw,station}=t;
     ui();
     trip=st.metro=t;
     document.body.classList.add('metro-inside');
@@ -409,16 +473,27 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       street ||= streetTraffic(T,scene,boxes,stations,seoul,lineInfo,clock,s=>interact()?.metroQuote?.(s)?.closed);
       street.update(pos);
     }
-    if (trip || st.mode==='fly') return;
-    const walking=!disabled && st.mode==='walk' && !st.seat && !st.bike && !riding();
+    const walking=!trip && !disabled && st.mode==='walk' && !st.seat && !st.bike && !riding();
     const exits=scene.userData.mx;
-    if (walking && exits?.length && !regional) {
+    if ((walking || trip?.station.intercity) && scene.userData.metroData && !regional) {
       loading ||= import('../journey/metro-data.js').then(({METRO_DATA:d})=>{
         regional=regionalStations(d,scene.userData.metroData);
-        if (regional.length) local=createTimetable(regional,regionalServices(d,regional),ground);
+        if (regional.length) {
+          local=createTimetable(regional,regionalServices(d,regional),ground);
+          connectHubs(rail.stations,regional);
+          if(trip?.station.intercity && trip.station.connection && !trip.room.connection && !trip.cross && !trip.ride) {
+            attachConnection(trip.station,trip.room,trip.path);
+            if(trip.room.connection) {
+              rebuild(trip);
+              trip.view.entrance(trip.path.route);
+              dockAt(trip,trip.dock);
+            }
+          }
+        }
         if (!regional.length) { regional=null; loading=null; }
       }).catch(()=>{ loading=null; });
     }
+    if (trip || st.mode==='fly') return;
     // Keep the walking trigger local. Other visible mouths only need
     // a small street view, including when passing on a bike or in a car.
     nearby.length=0;
@@ -431,6 +506,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       if (walking && d<min) { min=d; closest=e; }
       nearby.push({exit:e,d});
     }
+    const railStop=portals.update(pos);
+    if(railStop) for(const e of exitsOf(railStop)) consider(e);
     for (const s of main) if (abs(pos.x-s.exitX)<pad && abs(pos.z-s.exitZ)<pad) consider(primary(s));
     for (const a of extra) if (abs(pos.x-a.x)<pad && abs(pos.z-a.z)<pad)
       consider({s:a.s,number:a.e[3],pin:a.e,x:a.x,y:a.y,z:a.z,yaw:a.yw,width:exitProfile(a.s,a.e).width,scale:a.e[4]||1});
@@ -445,8 +522,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     if (closest) fitEntranceCamera(closest,pos,p);
     nearby.sort((a,b)=>a.d-b.d);
     for (const {exit} of nearby) {
-      exit.y=Math.max(exit.y,surfaceAt(exit.x,exit.z));
-      if (entrySlope(exit)<0) {
+      if(!exit.s.intercity) exit.y=Math.max(exit.y,surfaceAt(exit.x,exit.z));
+      if (!exit.s.intercity && entrySlope(exit)<0) {
         exit.accent=lineInfo(entryLine(exit.s,exit.number,exit.pin))?.color;
         opening.render(exit,null,null,exit!==closest);
       }
@@ -491,8 +568,9 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const incoming={run:t.run,index:i,line:t.line.id,x:t.x,z:t.z-t.path.edge};
     const r=t.run, laps=r.lapTrains ? (t.ride.activeCycle-t.ride.cycle)/r.lapTrains : 0;
     ticket.metres=(ticket.metres || 0)+r.metres[i]-r.metres[t.dock]+(laps ? laps*r.metres[(r.order.length-1)/2] : 0);
-    if (t.station!==dest) onJourney?.(t.station,dest);
+    if (t.station!==dest) onJourney?.(t.station,dest,t.line.brand,r.times[i]-r.times[t.dock]-DWELL);
     cancel();
+    if(dest.intercity) portals.update(dest);
     enter(primary(dest),null,ticket,incoming);
   }
   function place(t,x,z,height,out) {
@@ -540,7 +618,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     if (r.look!==st.lastMouse) r.manual=true;
     if (!r.manual && !r.seated && !fwd && !side && now-r.start>520) {
       const atStop=index>t.run.start && age<=DWELL;
-      const goal=atStop ? 0 : 1.29;
+      const goal=atStop ? 0 : t.line.brand ? -1.54 : 1.29;
       const delta=goal+t.yaw-st.camYaw;
       st.camYaw+=Math.atan2(sin(delta),cos(delta))*Math.min(1,dt*4.2);
     }
@@ -562,10 +640,13 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         const angle=st.camYaw+PI-Math.atan2(side,fwd),speed=run?4:1.95;
         const dx=sin(angle-t.yaw)*speed*dt,dz=cos(angle-t.yaw)*speed*dt;
         let x=clamp(t.x+dx,-12.7,12.7);
-        const open=doors===1 && age<DWELL-1 && abs(x-door(x))<.68;
+        const open=doors===1 && age<DWELL-1 && abs(x-door(x,t.line.brand))<.68;
         let z=clamp(t.z+dz,edge+(open ? .18 : .53),edge+2.25);
         // Walk around the end dividers instead of clipping through seats.
-        if (benches.some(b=>abs(x-b)<1.47)) {
+        if(t.line.brand && benches.some(b=>abs(x-b)<1.48)) {
+          if(abs(t.z-edge-1.7)>.43) x=t.x;
+          else z=clamp(z,edge+1.27,edge+2.13);
+        } else if (benches.some(b=>abs(x-b)<1.47)) {
           if (t.z<edge+1.17) x=t.x;
           else z=Math.max(z,edge+1.17);
         }
@@ -586,6 +667,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const {path,x,z,ride}=t;
     const b=path.floor(z);
     const onPlatform=z>=path.platform;
+    if(!ride && (t.station.intercity || z>path.hall-10) && z<path.landing)
+      t.view.departures?.(timetable(t.station),now);
     const paid=t.transfer || t.barrier.ticket;
     const service=ride ? t.run : train.advertised;
     const following=service.order[(ride ? t.shown : service.start)+1];
@@ -605,7 +688,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       const next=following;
       const direction=next ? title(next)+(service.lap ? ' '+tr('순환') : next===service.order.at(-1) ? '' : ' → '+title(service.order.at(-1))) : tr('하차 전용');
       const state=!next ? tr('반대편 승강장으로 이동하세요') : !train.canBoard ? tr('다음 열차')+' '+train.wait+'s'
-        : abs(x-door(x))>.78 ? tr('노란 선 앞의 열차 문으로 이동하세요') : tr('열린 문으로 걸어 타세요');
+        : abs(x-door(x,t.line.brand))>.78 ? tr('노란 선 앞의 열차 문으로 이동하세요') : tr('열린 문으로 걸어 타세요');
       message=direction+'   '+state;
       if (t.doors.length) {
         const facing=cos(st.camYaw-t.yaw)>0 ? 1 : -1;
@@ -630,7 +713,18 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     if (!ride && !onPlatform && z>path.stairEnd && !train.closed)
       message+='   '+Math.ceil(t.transfer?z-path.stairEnd:path.platform-z)+' m';
     if (t.lift) message=tr('승강기');
-    const text=(ride ? t.line.name : title(t.station))+'   /   '+message;
+    const connection=t.room.connection;
+    if(connection && !ride && z>=path.hall && z<path.gate-1.3) {
+      const dx=connection.x-x,dz=connection.z-z;
+      const angle=Math.atan2(dx,dz)-st.camYaw+t.yaw-PI;
+      const arrow=cos(angle)>.75?'↑':cos(angle)<-.75?'↓':sin(angle)>0?'←':'→';
+      const names=[...new Set(connection.target.lines.map(id=>{
+        const l=lineInfo(id);
+        return l.brand ? l.name.split(' ')[0] : l.name;
+      }))];
+      message+='   '+arrow+' '+tr('환승')+' '+names.join('/')+' '+Math.round(Math.hypot(dx,dz))+' m';
+    }
+    const text=(ride ? t.line.name : title(t.station)+(onPlatform && t.line.brand ? '  '+t.line.name : ''))+'   /   '+message;
     if (status.textContent!==text) status.textContent=text;
     exitButton.hidden=!!ride || !!t.alighting || !onPlatform || t.exits.length<2;
     t.canLift=!path.levelGate && !ride && !t.alighting && !t.lift && paid &&
@@ -670,7 +764,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const atExit=!ride && t.z-path.lip<3.15 && dz>0;
     if (atExit) d=Math.min(d,Math.max(.4,(4.38*t.exit.scale-t.z+path.lip)/dz));
     const vz=t.z+dz*d;
-    t.view.layers(path,z,!!ride);
+    t.view.layers(path,z,!!ride,0,t.x);
     if (t.view.other) {
       const other=t.view.other, across=trainAtPlatform(other.runs,now);
       const r=across.run;
@@ -701,7 +795,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     t.view.interior((ride && ride.speed>0?'다음 역  ':'이번 역  ')+focus.labelName,info,
       interact()?.metroHour?.() ?? 12,crowdAge,train.closed,t.run,t.shown);
     t.outdoor=ride ? ride.outdoor : (at.openAir && z>path.platform-4) ||
-      (t.room.up && z>path.hall-8 && z<path.landing+2);
+      (t.room.up && (t.station.intercity || z>path.hall-8) && z<path.landing+2);
     t.trainAge=train.age;
     t.trainSpeed=ride ? ride.speed : Math.min(83,Math.max(-train.age,train.age-DWELL,0)*15);
     t.closedNow=!!train.closed;
@@ -771,7 +865,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     if (t.alighting) {
       const {time,x,z}=t.alighting;
       const u=clamp((now-time)/1300,0,1);
-      t.x=x+(clamp(door(x),-9.6,9.6)-x)*Math.min(1,u*3);
+      t.x=x+(clamp(door(x,t.line.brand),-9.6,9.6)-x)*Math.min(1,u*3);
       t.z=z+(path.edge-1.68-z)*Math.max(0,(u-.3)/.7);
       if (u===1) t.alighting=null;
     } else if (!modal() && !document.body.classList.contains('ui-modal') && (fwd||side)) {
@@ -822,29 +916,36 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         t.guide=null;
       } else if(t.z>=path.hall && t.z<path.gate-1.3) {
         if(abs(dx)>.05) t.guide=null;
+        const seats=path.gate-3.84-((t.station.hub?.plan?.rows ?? 1)-1)*1.31;
         const guide=dz<0 && t.guide;
         const steer=abs(dx)<.1*abs(dz);
         if(steer && (guide || dz>0 && t.z<path.gate-2.6)) {
           const tx=guide?guide.x:clamp(laneAt(t.x),-1,1)*lanePitch;
-          const tz=guide?guide.z:path.gate-2.6;
+          // Approach a side door or transfer from the cross aisle, clear
+          // of every row of benches. Continue to the reader after the turn.
+          const around=t.station.hub?.plan && (guide ? abs(tx)>4.82 && t.z>seats : abs(t.x)>4.56);
+          const tz=around?seats-.32:guide?guide.z:path.gate-2.6;
           const distance=Math.hypot(tx-t.x,tz-t.z);
           if(distance>.001) {
             const u=Math.min(1,abs(dz)/distance);
             x=t.x+(tx-t.x)*u;
             z=t.z+(tz-t.z)*u;
           }
-          if(guide && distance<=abs(dz)+.01) {
+          if(guide && !around && distance<=abs(dz)+.01) {
             x=tx+guide.side*.06;
             z=tz-(guide.side?0:.06);
           }
         }
         // sin(2*pi) leaves a tiny lateral component even while walking
         // straight. Do not turn it into a U-turn at a side entrance.
-        const side=abs(x)>=t.room.half-.37 && (Math.sign(x)*dx>1e-6 || guide?.side===Math.sign(x)) ? Math.sign(x) : 0;
-        if(side || z<path.hall) {
-          const m=t.room.mouths.find(m=>m.side===side && abs(side?z-m.z:x-m.x)<=1.32);
+        const wallSide=abs(x)>=t.room.half-.37 && (Math.sign(x)*dx>1e-6 || guide?.side===Math.sign(x)) ? Math.sign(x) : 0;
+        if(wallSide || z<path.hall) {
+          const port=t.room.connection;
+          if(port && wallSide===port.side && abs(wallSide?z-port.z:x-port.x)<1.32)
+            return changeHall(t,port,side);
+          const m=t.room.mouths.find(m=>m.side===wallSide && abs(wallSide?z-m.z:x-m.x)<=1.32);
           if(m) {
-            x=side?side*(z-m.z):x-m.x;
+            x=wallSide?wallSide*(z-m.z):x-m.x;
             z=path.hall-.02;
             t.exit=m.exit;
             t.guide=null;
@@ -852,7 +953,11 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
               path.use(m);
               t.view.entrance(path.route);
             }
-          } else if(!side) z=t.z;
+          } else if(!wallSide) z=t.z;
+        }
+        if(t.station.intercity && abs(x)>4.82 && abs(x)<9.6 && z>seats) {
+          if(t.z<=seats) z=t.z;
+          else x=t.x;
         }
         if(abs(x)>4.35 && z>path.gate-2.19) {
           if(t.z<=path.gate-2.19) z=t.z;
@@ -871,8 +976,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
           else x=t.x;
         }
       }
-      if (z>path.platform && dz>0 && abs(dx)<.1*dz && abs(x-door(x))<1.64)
-        x+=clamp(door(x)-x,-dz*.48,dz*.48);
+      if (z>path.platform && dz>0 && abs(dx)<.1*dz && abs(x-door(x,t.line.brand))<1.64)
+        x+=clamp(door(x,t.line.brand)-x,-dz*.48,dz*.48);
       // Guide a straight approach into a lane instead of snagging on a reader.
       if (abs(z-path.gate)<2.65 && abs(dx)<.1*abs(dz)) {
         const lane=laneAt(t.x)*lanePitch;
@@ -908,7 +1013,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       }
       if (t.blocked) z=Math.min(z,path.edge-.49);
       if (z>=path.edge-.5) {
-        const crossing=platformStep(train,path.edge,x,t.z,z-t.z);
+        const crossing=platformStep(train,path.edge,x,t.z,z-t.z,t.line.brand);
         z=crossing.z;
         if (crossing.board && !t.blocked) {
           t.blocked=true;
@@ -957,7 +1062,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     view.crowd.collect(commuters,camera.position);
     view.other?.crowd.collect(commuters,camera.position);
     if (!commuters.length) npc?.endMetro();
-    t.streetView=!!(opening && !t.path.mouth.up && t.z-t.path.lip<3.15 && camera.position.y>t.path.mouth.lip.y+.38 && !t.ride);
+    t.streetView=!!(opening && !t.station.intercity && !t.cross && !t.path.mouth.up &&
+      t.z-t.path.lip<3.15 && camera.position.y>t.path.mouth.lip.y+.38 && !t.ride);
     if (t.streetView) {
       // Station poses remain local even while the camera is above street level.
       if (peers) view.scene.add(peers);
@@ -1005,6 +1111,6 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         seconds:train.canBoard?0:train.wait};
     });
   }
-  return { approach,cancel,departures,get active(){return trip;},get catalog(){return trip?.station.regional ? regional.filter(s=>s.city===trip.station.city) : stations;},
-    dispose(){street?.dispose();cancel();opening?.dispose();finishes?.dispose();panel?.remove();} };
+  return { approach,cancel,departures,rail,get railEntrance(){return trip?null:portals.active;},get active(){return trip;},get catalog(){return trip?.station.intercity ? rail.stations : trip?.station.regional ? regional.filter(s=>s.city===trip.station.city) : stations;},
+    dispose(){portals.dispose();street?.dispose();cancel();opening?.dispose();finishes?.dispose();panel?.remove();} };
 }

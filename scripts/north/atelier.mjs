@@ -169,12 +169,12 @@ function hip(m,w,d,y,h,c,over,gable=false,rise=.66){
 
 // Outward from a top landing. Only the exposed vertical face and walking
 // surface are drawn, so adjoining steps do not share a hidden end plane.
-function flight(m,x,z,w,n,d,h,col){
+function flight(m,x,z,w,n,d,h,col,steps=m.near){
   const l=x-w/2,r=x+w/2;
   for(let i=0;i<n;i++){
     const a=z+i*d,b=a+d,t=(n-i)*h;
     m.tread(x,(a+b)/2,w,d,t);
-    if(!m.near)continue;
+    if(!steps)continue;
     const c=tint(col,.967+.029*sin(i*.74));
     m.face([l,t,b],[r,t,b],[r,t,a],[l,t,a],tint(c,1.1),joinery,fleck);
     panel(m,x,b,w,t-h,t,c,joinery,fleck);
@@ -185,7 +185,7 @@ function flight(m,x,z,w,n,d,h,col){
       panel(m,u,b+.026,.028,t-h+.013,t-.009,tint(c,.7));
     }
   }
-  if(!m.near)m.face([l,0,z+n*d],[r,0,z+n*d],[r,n*h,z],[l,n*h,z],col);
+  if(!steps)m.face([l,0,z+n*d],[r,0,z+n*d],[r,n*h,z],[l,n*h,z],col);
 }
 
 
@@ -292,6 +292,7 @@ function casework(m,x,z,w,n,k){
   m.box(x,z,w+.103,.984,.939,1.073,0xb09a71,0,1,1,0xc9bc9e);
   panel(m,x,z+.459,w-.132,.451,.896,0xba9784,gallery,patch(4,231,252,251));
   m.rect(x,z,w+.092,.98,1.28);
+  if(!m.near)return;
   count(n,j=>{
     const u=x+(j-(n-1)/2)*(w-.3)/n;
     m.box(u,z+.504,w/n-.085,.032,.472,.878,0x78513c);
@@ -304,7 +305,7 @@ function displayHall(m){
   m.face(...rect(-.5,.439,15.758,11.774,.301),0xc3b9a6);
   m.tread(-.5,.439,15.7,11.774,.301);
   ground(m,-.5,6.962,4.122,1.28,.302,0xc1baa8);
-  flight(m,-.5,7.602,4.122,2,.387,.146,pearl);
+  flight(m,-.5,7.602,4.122,2,.387,.146,pearl,true);
   const door=1.74;
   m.box(-.5,-5.58,15.68,.337,-.07,3.802,0xe4ddcf);
   m.rect(-.5,-5.58,15.68,.337,3.82);
@@ -312,7 +313,8 @@ function displayHall(m){
     const x=-.5+s*(door+3.057);
     slab(m,x,6.271,6.178,.412,-.079,3.72,granite);
     m.rect(x,6.271,6.112,.41,3.64);
-    darkWindow(m,x,6.524,4.92,1.068,1.962);
+    if(m.near)darkWindow(m,x,6.524,4.92,1.068,1.962);
+    else panel(m,x,6.524,4.92,1.068,3.03,glass,gallery,reflection);
     const u=-.5+s*door;
     m.box(u,6.264,.134,.624,.247,3.089,bronze);
     // The dark side leaves are folded back into the reveal.
@@ -326,7 +328,7 @@ function displayHall(m){
       const a=s===1?.053:.026;
       panel(m,0,a,11.61,.318,3.596,0xe7ded0);
       panel(m,0,a+.032,11.55,.344,.52,0x77513b);
-      for(const [u,i,w]of [[-3.62,0,2.81],[.23,1,2.44],[3.77,2,2.83]])picture(m,u,.159,1.53,w,1.816,(i+s+3)%5);
+      if(m.near)for(const [u,i,w]of [[-3.62,0,2.81],[.23,1,2.44],[3.77,2,2.83]])picture(m,u,.159,1.53,w,1.816,(i+s+3)%5);
       casework(m,-1.13,.746,5.888,7,s===-1?2:-1);
     });
     m.frame(x,6.034,PI,()=>{
@@ -339,7 +341,7 @@ function displayHall(m){
   m.box(-.5,6.731,5.83,.391,2.871,3.772,0xb8b3aa);
   panel(m,-.5,7.015,5.672,2.879,3.761,white,gallery,patch(3,3,252,40));
   m.face(...rect(-.5,.292,15.59,11.559,3.62),0xc3bbaa);
-  for(const x of [-5.74,-.63,4.75]){
+  if(m.near)for(const x of [-5.74,-.63,4.75]){
     for(const z of [-3.29,1.775]){
       m.box(x,z,1.617,.457,3.475,3.649,0xe5dfd1);
       m.face(...rect(x,z,1.45,.324,3.45),white,joinery,bulb);
@@ -347,7 +349,11 @@ function displayHall(m){
   }
   for(const z of [-4.48,-2.22,.06,2.38,4.635])m.box(-.5,z,15.59,.096,3.422,3.685,0xb4a689);
   casework(m,-.5,-4.687,12.621,14,3);
-  for(let i=0;i<5;i++)picture(m,-.5+(i-2)*2.766,-5.323,1.76,[2.34,2.08,2.57,2.12,2.27][i],1.48,[2,1,0,4,3][i]);
+  for(let i=0;i<5;i++){
+    const x=-.5+(i-2)*2.766,w=[2.34,2.08,2.57,2.12,2.27][i];
+    if(m.near)picture(m,x,-5.323,1.76,w,1.48,[2,1,0,4,3][i]);
+    else panel(m,x,-5.21,w,1.76,3.24,white,gallery,patch(4,49,132,155));
+  }
   // Low display islands leave a straight route from the threshold.
   for(const s of sides){
     const x=-.5+s*3.446;
@@ -356,6 +362,7 @@ function displayHall(m){
       m.box(0,0,w,1.075,.29,1.06,0x8a583c);
       m.box(0,0,w+.136,1.181,1.046,1.154,0xc6a373,0,1,1,0xcebd95);
       m.rect(0,0,w+.131,1.178,1.38);
+      if(!m.near)return;
       for(const a of sides){
         album(m,a*.504,.422,1.182,.893,.318);
         m.box(a*1.058,-.034,.051,1.046,1.137,1.344,0x755232);
@@ -368,7 +375,8 @@ function displayHall(m){
 function paving(m,l,r,a,b,h,c,joint=1.13){
   const x=(l+r)*.5,z=(a+b)*.5,w=r-l,d=b-a;
   const [p,q,s,t]=rect(x,z,w,d,h);
-  m.wall(p,q,t,s,c,TEX.paving,w/joint,d/joint);
+  if(!joint)m.face(p,q,s,t,c);
+  else m.wall(p,q,t,s,c,TEX.paving,w/joint,d/joint);
   m.tread(x,z,w,d,h);
 }
 
@@ -376,30 +384,26 @@ export function kaestamp(m){
   endHall(m,-12.304,7.873,-.192,17.698,-1);
   endHall(m,11.816,8.929,-.031,17.286,1);
   m.frame(-.49,.33,0,()=>hip(m,17.18,14.07,4.078,1.892,tint(jade,.91),1.089,false,.241));
-  if(!m.near){
-    slab(m,-.53,.399,15.77,12.17,-.36,3.717,granite);
-    panel(m,-.53,6.534,3.57,.06,2.97,glass);
-    panel(m,-.53,6.579,5.87,2.969,3.765,white,gallery,patch(3,3,252,40));
-    for(const s of sides)panel(m,-.53+s*4.777,6.509,4.8,1.06,3.07,glass);
-  }else{
-    paving(m,-8.361,7.34,6.466,8.425,.065,0xd5cdb5);
-    paving(m,-14.28,18.64,8.425,14.056,.065,0xcfc7b3);
-    paving(m,-17.48,-14.28,8.425,12.516,.065,0xd4cbb1);
-    // The forecourt narrows at the corner of the parking area. A break in
-    // the clipped border keeps the landing accessible from the parking bay.
-    paving(m,-13.18,18.64,14.056,15.089,.065,0xd7ceb9);
-    paving(m,-11.41,-3.16,15.089,16.372,.065,0xd8cfba);
-    paving(m,-8.424,-3.16,16.372,17.942,.065,0xd5cdb5);
-    for(const s of sides){
-      const x=-.594+10.958*s,z=13.416;
-      slab(m,x,z,6.377,.794,.031,.141,0xbeb19e);
-      m.tread(x,z,6.377,.794,.141);
-      m.turf(()=>m.face(...rect(x,z,6.241,.674,.171),0x788050));
-      count(5,i=>topiary(m,x+1.256*(i-2),z,.283+.041*sin(i*4.29),.417+.055*sin(i*3.2+s),i*s,.169));
-    }
-    for(const [x,z,r]of [[-17.59,10.54,.72],[-16.78,11.33,.623],[17.798,9.365,.71],[18.81,8.391,.72]])topiary(m,x,z,r,r*1.31,x+z,.094);
-    displayHall(m);
+  // The gallery lookout starts inside the hall, with the camera outside.
+  // Keep its open doors, stairs and display cases even without the detail file.
+  paving(m,-8.361,7.34,6.466,8.425,.065,0xd5cdb5,m.near?1.13:0);
+  paving(m,-14.28,18.64,8.425,14.056,.065,0xcfc7b3,m.near?1.13:0);
+  paving(m,-17.48,-14.28,8.425,12.516,.065,0xd4cbb1,m.near?1.13:0);
+  // The forecourt narrows at the corner of the parking area. A break in
+  // the clipped border keeps the landing accessible from the parking bay.
+  paving(m,-13.18,18.64,14.056,15.089,.065,0xd7ceb9,m.near?1.13:0);
+  paving(m,-11.41,-3.16,15.089,16.372,.065,0xd8cfba,m.near?1.13:0);
+  paving(m,-8.424,-3.16,16.372,17.942,.065,0xd5cdb5,m.near?1.13:0);
+  for(const s of sides){
+    const x=-.594+10.958*s,z=13.416;
+    slab(m,x,z,6.377,.794,.031,.141,0xbeb19e);
+    m.tread(x,z,6.377,.794,.141);
+    if(!m.near)continue;
+    m.turf(()=>m.face(...rect(x,z,6.241,.674,.171),0x788050));
+    count(5,i=>topiary(m,x+1.256*(i-2),z,.283+.041*sin(i*4.29),.417+.055*sin(i*3.2+s),i*s,.169));
   }
+  if(m.near)for(const [x,z,r]of [[-17.59,10.54,.72],[-16.78,11.33,.623],[17.798,9.365,.71],[18.81,8.391,.72]])topiary(m,x,z,r,r*1.31,x+z,.094);
+  displayHall(m);
   maple(m,-18.27,6.15,7.402,1.92);
   maple(m,19.53,-5.41,7.09,4.617);
 }

@@ -64,7 +64,7 @@ assert.ok(rooftops.includes('const fetchJ = (u, options) => (J[u] ? J[u](options
 assert.ok(rooftops.includes('const getJ = (url, apply) => loadPart(url, readList,'));
 assert.ok(rooftops.includes('value = await read(url, { signal: request.signal });'));
 assert.match(rooftops, /async function readList\(url, options\) \{\s*const \w+ = await fetchJ\(url, options\);/);
-assert.ok(rooftops.includes('await fetchJ(url, { signal: request.controller.signal })'));
+assert.ok(rooftops.includes('const response = await fetchJ(url, { signal: request.controller.signal });'));
 assert.ok(rooftops.includes("await fetchJ('data/rooftop-props-meta.json', { signal: request.signal })"));
 const roofJ = rd('src/props/rooftop-props.js');
 assert.ok(roofJ.includes("'data/rooftop-props-meta.json': options => fetch('data/rooftop-props-meta.json', options)"));

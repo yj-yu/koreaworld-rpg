@@ -772,7 +772,7 @@ function turfWeather(geometry,start,end,altitude,season,lat,lon,reeds) {
   };
 }
 
-export function createPyongyang({ scene, sites, collider, blocks, models, detail, name = '평양', art, station, registerTread, shared, ink, animate, fountains, postWind }) {
+export function createPyongyang({ scene, sites, collider, blocks, models, detail, name = '평양', art, station, registerTread, shared, ink, animate, fountains, postWind, scenery }) {
   const T=globalThis.__game.THREE, group=new T.Group();
   group.name=name;
   const { directory, geo }=decoder(T,models);
@@ -795,6 +795,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
   const clocks=objects.filter(p=>['station','study','kaesonMetro','chongjinStation'].includes(p.key))
     .map(p=>buildingClock(T,group,p));
   const spray=fountains?.(T,group,sites[0]);
+  const effects=scenery?.(T,group,sites);
   const skyline=blocks ? distant(T,group,material,blocks) : null;
   group.visible=false;
   scene.add(group);
@@ -879,6 +880,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
         group.add(mesh);
       }
       spray?.(pos,light,objects[0]?.level,treeSeason);
+      effects?.(pos,undefined,treeSeason,light);
       skyline?.(pos,loaded);
     },
   };

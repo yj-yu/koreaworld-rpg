@@ -87,6 +87,8 @@ import * as fortSites from './forts-relics.mjs';
 import * as showSites from './show-places.mjs';
 import * as hwangSites from './hwang-relics.mjs';
 import * as templeSites from './temple-relics.mjs';
+import * as ski from './masik-lifts.mjs';
+import * as rajinSquare from './rajin-square.mjs';
 import * as coastSites from './coast-places.mjs';
 import * as haedongSites from './haedong-relics.mjs';
 import * as kwansoSites from './kwanso-relics.mjs';
@@ -185,6 +187,7 @@ import * as daesongStore from './daesong-store.mjs';
 import * as yokjonStore from './yokjon-store.mjs';
 import * as hwasongHomes from './hwasong-homes.mjs';
 import * as hwasonggak from './hwasonggak.mjs';
+import * as sinuijuSquare from './sinuiju-square.mjs';
 import * as maternity from './maternity.mjs';
 import * as ophthalmic from './eye-hospital.mjs';
 import * as chongchun from './chongchun-hotels.mjs';
@@ -216,6 +219,7 @@ const heritage = {
   ...yokjonStore,
   ...hwasongHomes,
   ...hwasonggak,
+  ...sinuijuSquare,
   ...maternity,
   ...ophthalmic,
   ...chongchun,
@@ -253,6 +257,8 @@ const heritage = {
   ...royalGrounds, ...northernForts, ...valleySights, ...capitalHeritage, ...westernArt, ...kaesongWalls,
   ...museumSites, ...shipSites, ...riverHalls, ...easternStone,
   ...crossingSites,
+  ...ski,
+  ...rajinSquare,
   ...riverSites, ...fortSites, ...showSites, ...hwangSites, ...templeSites, ...coastSites,
   ...haedongSites, ...kwansoSites, ...songakSites, ...sanSites, ...kogoSites, ...citySites,
   ...leisure, ...southwest, ...inland, ...easttown,

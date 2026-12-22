@@ -8,7 +8,7 @@ import { METRO_DATA } from '../public/journey/metro-data.js';
 import { applySeoulRoutes } from '../scripts/lib/seoul-metro-routes.mjs';
 import { createRailNetwork, platformStep, entrancePoint, fareBarrier, nearestStop, regionalStations, roomFor, stationPath } from '../public/metro/metro-path.js';
 
-import { createRailway, platformTrain, rideAt, trainRoom, LIMIT, DWELL } from '../public/metro/metro-rail.js';
+import { createRailway, platformTrain, rideAt, trainRoom, LIMIT, DWELL, ACCEL } from '../public/metro/metro-rail.js';
 const json = f => JSON.parse(readFileSync(new URL('../public/'+f,import.meta.url)));
 const catalog=json('data/subway-stations.json');
 const rebuilt=structuredClone(catalog);
@@ -151,6 +151,9 @@ for (const {line,stops} of services) {
 assert.ok(platformStep(stopped,10,4.8,10,.15).board);
 assert.ok(!platformStep(stopped,10,4.8,10.14,0).board);
 assert.ok(!platformStep(stopped,10,2.4,10,.15).board);
+for (const x of [-14.4,-9.6,-4.8,0,4.8,9.6,14.4]) {
+  assert.equal(platformStep(stopped,10,x,10,.15,true).board,[0,9.6,-9.6].includes(x));
+}
 let attempts=0,paid=0,ok=false;
 const charge=async active=>{
   attempts++;
@@ -261,3 +264,47 @@ try {
   Date.now=savedClock.now;
 }
 console.log('[PASS] shared time with skewed client clocks');
+
+// Check both orders of every mainline train at every stop. The train the
+// player sees on the platform must be the one that arrives after boarding.
+{
+  const {railNetwork,railAlignment,railLines}=await import('../public/metro/intercity.js');
+  const {corridors}=await import('../public/metro/intercity-tracks.js');
+  const {stations,services}=railNetwork(json('chunks/manifest.json').origin);
+  const table=createTimetable(stations,services,()=>7,(a,b,line)=>railAlignment(a,b,line,corridors));
+  const rooms=new Set();
+  assert.equal(services.length,9);
+  assert.equal(railLines.M1.indices.length,29);
+  let legs=0;
+  for(const {line,stops} of services) for(const ids of [stops,stops.slice().reverse()]) {
+    const first=stations.find(s=>s.id===ids[0]);
+    const run=table.runs(table.platforms(first,line)[0])[0];
+    assert.deepEqual(run.order.map(s=>s.id),ids);
+    const room=trainRoom(run,500,0);
+    assert.ok(!rooms.has(room) && room.startsWith('ric'));
+    rooms.add(room);
+    const maxKmh=line==='M1'?600:1225;
+    assert.equal(railLines[line].maxKmh,maxKmh);
+    let fastest=0;
+    for(const [i,track] of run.tracks.entries()) {
+      const dep=(500*run.headway+run.times[i])*1000;
+      const arr=(500*run.headway+run.times[i+1])*1000;
+      const ride=rideAt(run,500,(dep+DWELL*1000+arr)/2);
+      const limit=maxKmh/3.6;
+      // The absolute clock round trip can miss a triangular profile's peak by a few picoseconds.
+      const peak=Math.min(limit,Math.sqrt(ACCEL*track.length));
+      assert.ok(ride.speed<=limit && Math.abs(ride.speed-peak)<1e-8);
+      fastest=Math.max(fastest,ride.speed);
+      assert.equal(ride.doors,0);
+      const landing=rideAt(run,500,arr+1200);
+      assert.equal(landing.speed,0);
+      assert.equal(landing.pose,run.platforms[i+1]);
+      assert.equal(landing.doors,1);
+      assert.ok(track.points.every((p,j,ps)=>Number.isFinite(p.y) &&
+        (!j || p.d>ps[j-1].d && Math.cos(p.yaw-ps[j-1].yaw)>.9)),line+' '+ids[i]);
+      legs++;
+    }
+    assert.equal(Math.round(fastest*3.6),maxKmh,line);
+  }
+  console.log('[PASS]',rooms.size,'intercity runs and',legs,'station pairs in travel order');
+}

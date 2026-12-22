@@ -975,16 +975,7 @@ function rotRectFootprint(x, z, lx0, lx1, lz0, lz1, ry, top) {
 
 // 임의 ry 회전 사각형 → 정확한 폴리곤 pts + 세계 AABB (A02 독립문 39.6° 사선 배치용)
 function rotPolyFootprint(x, z, lx0, lx1, lz0, lz1, ry, top) {
-  const cs = Math.cos(ry), sn = Math.sin(ry);
-  const pts = new Float32Array(8);
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]].forEach(([lx, lz], j) => {
-    const wx = pts[j * 2] = x + lx * cs + lz * sn;
-    const wz = pts[j * 2 + 1] = z - lx * sn + lz * cs;
-    if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
-    if (wz < z0) z0 = wz; if (wz > z1) z1 = wz;
-  });
-  return { pts, x0, x1, z0, z1, top, _landmark: true };
+  return localPolyFootprint(x, z, [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]], ry, top);
 }
 
 // 임의 ry 회전 로컬 다각형 [[lx,lz],...] → 세계 폴리곤 pts + AABB (A04 세계평화의문 오목 날개 끝 본체)
@@ -1072,22 +1063,29 @@ function disposeGlb(obj) {
 function buildLandmarkFootprints(lm, gy) {
   const { id, x, z, h } = lm;
   if (lm.coll) {
-    const ry = lm.ry || 0;
-    const surfaces = lm.coll.map(c => {
+    const ry = lm.ry || 0, lifts = lm.roofLift;
+    return lm.coll.map(c => {
       const rect = Array.isArray(c), low = rect ? c[6] : c.low;
       const fp = rect
         ? rotPolyFootprint(x, z, c[0], c[1], c[2], c[3], c[5] ?? ry, gy + (c[4] ?? h))
         : localPolyFootprint(x, z, c.pts, c.ry ?? ry, gy + (c.h ?? h));
       // The optional lower edge, like the top, is relative to the landmark.
       if (low != null) fp.low = gy + low;
-      if (lm.roofLift) fp.roofLift = lm.roofLift;
+      // Wings of one complex can have separate entrances and roofs.
+      // An overpass or its canopy must not call a lift from the street.
+      if (lm.walkableRoof) fp.walkableRoof = true;
+      if (lifts) {
+        const lift = c.lift !== false && (Array.isArray(lifts) ? lifts[c.lift ?? 0] : lifts);
+        fp.roofLift = lift;
+        // Measure from this surface. The ground can stream in later
+        // and move both this roof and the covered floor together.
+        if (lift?.level != null) fp.liftRise = gy + lift.level - fp.top;
+      }
       // A mono-pitch roof falls away from the first edge of the rotated
       // polygon. Share the worker roof profile used by push and roofAt.
       if (c.fall) fp.ridge = [...fp.pts.subarray(0, 4), ...c.fall, 0];
       return fp;
     });
-    if (lm.walkableRoof) for (const fp of surfaces) fp.walkableRoof = true;
-    return surfaces;
   }
   if (HANYANG_GATE_SPECS[id]) return buildHanyangGateFootprints(x, z, gy, HANYANG_GATE_SPECS[id]);
   if (id === 'dokripmun') {

@@ -153,12 +153,15 @@ export function createRailNetwork(stations, services) {
   return {route,nearby,lines:s=>[...new Set(graph.get(s).map(e=>e.line))]};
 }
 
-export const doorCenter=x=>Math.round(x/4.8)*4.8;
+// Intercity coaches have a window in every other metro doorway.
+export const doorCenter=(x,coach=false)=>coach
+  ? Math.max(-1,Math.min(1,Math.round(x/9.6)))*9.6
+  : Math.round(x/4.8)*4.8;
 
 // A passenger must move through a stopped, fully-open doorway. Merely
 // standing on the yellow line, opening a menu or pressing F is insufficient.
-export function platformStep(train,edge,x,z,dz) {
-  const through=train.canBoard && train.offset===0 && train.doors===1 && Math.abs(x-doorCenter(x))<=.68;
+export function platformStep(train,edge,x,z,dz,coach=false) {
+  const through=train.canBoard && train.offset===0 && train.doors===1 && Math.abs(x-doorCenter(x,coach))<=.68;
   const next=Math.min(z+dz,edge+(through ? .14 : -.49));
   return {z:next,board:through && dz>0 && next>=edge+.14};
 }

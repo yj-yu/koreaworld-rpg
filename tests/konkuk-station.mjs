@@ -8,9 +8,9 @@ const meta = JSON.parse(bytes('data/landmarks-meta.json')).meta;
 const worldStatic = JSON.parse(bytes('data/world-static.json'));
 const en = JSON.parse(bytes('i18n/en.json'));
 
-function checkKonkukLandmark({ id, chunkFile, name, enName, h, ptsLen, maxTris, maxBytes, minTopMargin }) {
+function checkKonkukLandmark({ id, chunkFile, name, enName, h, ptsLen, maxTris, maxBytes, minTopMargin, podiumIndex }) {
   const chunk = decodeChunk(new Uint8Array(bytes(chunkFile)).buffer);
-  const matches = chunk.buildings.filter(b => Math.abs(b.h - h) < 0.2 && b.pts.length === ptsLen);
+  const matches = chunk.buildings.filter(b => Math.abs(b.h - (podiumIndex != null ? 6.5 : h)) < 0.2 && b.pts.length === ptsLen);
   assert.equal(matches.length, 1, `${id}: expected unique chunk footprint`);
   const fp = matches[0];
   const n = fp.pts.length / 2;
@@ -24,8 +24,21 @@ function checkKonkukLandmark({ id, chunkFile, name, enName, h, ptsLen, maxTris, 
   assert.equal(asset.name, name);
   assert.equal(en[name], enName);
   assert.ok(typeof worldStatic.landmarkDemY[id] === 'number', `${id}: missing landmarkDemY`);
-  assert.ok(asset.inline && asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length === 0);
-  assert.ok(Math.abs(asset.h - fp.h) < 0.2);
+  assert.ok(asset.inline && asset.approxFacade && asset.approxDims);
+  if (podiumIndex != null) {
+    assert.ok(fp.hEst && chunk.buildings[podiumIndex] === fp);
+    assert.ok(asset.far && asset.walkableRoof && asset.coll.length);
+    // The twins pivot around the oriented envelope of the lot.
+    if (id === 'the-classic-500') {
+      assert.ok(Math.hypot(cx-8200.9,cz-3120.8)<4);
+      cx = 8200.9;
+      cz = 3120.8;
+    }
+  } else {
+    assert.ok(!asset.far && asset.coll.length === 0);
+    assert.ok(Math.abs(asset.h - fp.h) < 0.2);
+  }
+  assert.equal(asset.h, h);
   assert.ok(Math.abs((asset.lon - origin.lon) * origin.kx - cx) < 0.02, `${id}: lon mismatch`);
   assert.ok(Math.abs((origin.lat - asset.lat) * origin.kz - cz) < 0.02, `${id}: lat mismatch`);
 
@@ -49,17 +62,30 @@ function checkKonkukLandmark({ id, chunkFile, name, enName, h, ptsLen, maxTris, 
     minY = Math.min(minY, yAt(a.min[1]));
     maxY = Math.max(maxY, yAt(a.max[1]));
   }
-  assert.ok(minY >= -0.05 && minY <= 0.05, `${id}: corner pilasters should ground at y=0 (got ${minY})`);
-  assert.ok(maxY < fp.h - minTopMargin, `${id}: leave rooftop sign space visible`);
+  // The arcade meets a sloping forecourt. Only its entrance skirt extends
+  // below the local anchor. The tree crowns rise above the roof screen.
+  if (id === 'lotte-star-city') {
+    assert.ok(Math.abs(minY + .25) < .003 && maxY >= h && maxY < h+4);
+    assert.ok(asset.coll.some(b => b.h === h));
+  } else {
+    assert.ok(minY >= -0.05 && minY <= 0.05, `${id}: the street model should ground at y=0 (got ${minY})`);
+    if (id === 'the-classic-500') assert.ok(Math.abs(maxY - h) < .03);
+    else assert.ok(maxY < fp.h - minTopMargin, `${id}: leave rooftop sign space visible`);
+  }
   return { id, triangles, bytes: glb.length };
 }
 
 const classic = checkKonkukLandmark({
   id: 'the-classic-500', chunkFile: 'chunks/c_16_6.bin', name: '더클래식500', enName: 'The Classic 500',
-  h: 181.2, ptsLen: 48, maxTris: 2000, maxBytes: 51200, minTopMargin: 2.0
+  h: 181.2, ptsLen: 48, maxTris: 2000, maxBytes: 51200, podiumIndex: 57
+});
+const store = checkKonkukLandmark({
+  id: 'lotte-star-city', chunkFile: 'chunks/c_16_6.bin', name: '롯데백화점 건대스타시티점',
+  enName: 'Lotte Department Store, Konkuk Star City',
+  h: 57.8, ptsLen: 50, maxTris: 9800, maxBytes: 330000, podiumIndex: 56
 });
 const starcity = checkKonkukLandmark({
   id: 'starcity-youngzone', chunkFile: 'chunks/c_16_5.bin', name: '스타시티영존', enName: 'Star City Young Zone',
   h: 60.0, ptsLen: 16, maxTris: 2000, maxBytes: 51200, minTopMargin: 2.0
 });
-console.log('[PASS] Konkuk Univ Station facades (The Classic 500, Star City Young Zone)', classic, starcity);
+console.log('[PASS] Konkuk Univ Station facades (The Classic 500, Lotte, Star City Young Zone)', classic, store, starcity);

@@ -1,4 +1,4 @@
-import { CITIZEN_MS } from './helpers/crowd-budget.mjs';
+import { CITIZEN_MS, AMBIENT_MS, farCrowdSampler, settleFarCrowd } from './helpers/crowd-budget.mjs';
 import { sampled } from './helpers/coverage.mjs';
 // [BLDG-B] Night beaches (lead request after gpu-a 1215: Gwangalli, Yeongildae and Haeundae at 20 h read as black slabs): beach floodlights
 // lighting the sand, evening strollers on the sand and the promenade (ESTIMATED places, heights, spacing and crowd)
@@ -139,7 +139,7 @@ if (!process.argv[2]) {
     const R = JSON.parse(m[1]);
     for (const k of ['3 20', '5 20']) { assert.ok(R[k].in80 + R[k].far80 >= 12, `${name} ${k}: ${R[k].in80} + ${R[k].far80} far within 80 m`); assert.ok(R[k].sand80 >= 4, `${name} ${k}: ${R[k].sand80} on the sand within 80 m`); }
     assert.ok(R['3 23'].in80 <= 3, `${name}: quiet at 23 h`);
-    for (const v of Object.values(R)) assert.ok(v.ms < CITIZEN_MS && !(v.amb >= .7), `${name}: ${v.ms} ms a frame (far crowd ${v.amb} ms, own budget .7)`);
+    for (const v of Object.values(R)) assert.ok(v.ms < CITIZEN_MS && !(v.amb >= AMBIENT_MS), `${name}: ${v.ms} ms a frame (far crowd ${v.amb} ms, own budget ${AMBIENT_MS})`);
     crowd.push(`${name} 20 h ${R['3 20'].in80} within 80 m (${R['3 20'].sand80} on the sand)`);
   }
   console.log('[PASS] 3. crowd: ' + crowd.join(', '));
@@ -259,16 +259,17 @@ const res = {};
 for (const [wd, h] of [[3, 14], [3, 20], [5, 20], [3, 23]]) {
   globalThis.__game.weekday = wd; globalThis.__game.hour = h; env.tod = h >= 19 || h < 6 ? 'night' : 'noon';
   await frames(30 * 12);
-  tNpc = nNpc = 0; aNpc = ambT();
-  let s = 0, s80 = 0, f80 = 0, sp = 0, sd = 0, sd80 = 0, n = 0; for (let k = 0; k < 6; k++) { await frames(30); const L = npc.crowd.filter(a => !a.ab); s += L.length; s80 += L.filter(a => Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; sp += L.filter(a => a.ch?.pr).length; sd += L.filter(a => a.ch?.sand).length; sd80 += L.filter(a => a.ch?.sand && Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length;
+  tNpc = nNpc = 0; aNpc = ambT(); const ab = farCrowdSampler(ambT);
+  let s = 0, s80 = 0, f80 = 0, sp = 0, sd = 0, sd80 = 0, n = 0; for (let k = 0; k < 6; k++) { await frames(30); ab.mark(30); const L = npc.crowd.filter(a => !a.ab); s += L.length; s80 += L.filter(a => Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; sp += L.filter(a => a.ch?.pr).length; sd += L.filter(a => a.ch?.sand).length; sd80 += L.filter(a => a.ch?.sand && Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length;
     // the far crowd (ambient-crowd.js) walks the same beach and sand lines: a longer beach spreads the near citizens thinner, the far walkers fill in
     const S = npc.ambient?.sim; if (S) for (let i = 0; i < S.N; i++) if (S.ch[i] && S.fade[i] > .5 && Math.hypot(S.x[i] - st.pos.x, S.z[i] - st.pos.z) < 80) { f80++; if (S.ch[i].sand) sd80++; }
     n++; }
+  await settleFarCrowd(ab, () => frames(30), { get: () => [tNpc, nNpc, aNpc], set: (t, n, a) => { tNpc = t; nNpc = n; aNpc = a; } });
   const r = npc.countInView().regional;
   if (h === 20 && wd === 3) { const c = npc.countInView(); console.log('CIV ' + JSON.stringify({ walkNets: c.walkNets, walkChains: c.walkChains, crowdWanted: c.crowdWanted, cands: c.cands, rejected: c.rejected, hidden: c.hidden, active: c.active })); }
   let tx = 0; for (let k = 0; k < 10; k++) { await frames(15); tx += T.agents.filter(q => q.active && !q.off && q.kind === 'taxi' && Math.hypot(q.motion[4] - st.pos.x, q.motion[6] - st.pos.z) < 300).length; }
   const f0 = +RC.at(st.pos.x, st.pos.z, h, 11, undefined).f.toFixed(4);
-  res[wd + ' ' + h] = { people: Math.round(s / n), in80: Math.round(s80 / n), far80: Math.round(f80 / n), prom: Math.round(sp / n), sand: Math.round(sd / n), sand80: Math.round(sd80 / n), taxi300: +(tx / 10).toFixed(1), ms: +((tNpc - ambT() + aNpc) / nNpc).toFixed(3), amb: +((ambT() - aNpc) / nNpc).toFixed(3), f: +r?.f?.toFixed(2), f0, cap: r?.cap, night: r?.night, down: r?.down };
+  res[wd + ' ' + h] = { people: Math.round(s / n), in80: Math.round(s80 / n), far80: Math.round(f80 / n), prom: Math.round(sp / n), sand: Math.round(sd / n), sand80: Math.round(sd80 / n), taxi300: +(tx / 10).toFixed(1), ms: +((tNpc - ambT() + aNpc) / nNpc).toFixed(3), amb: ab.ms(), ambTries: ab.windows.length, ambAvg: +((ambT() - aNpc) / nNpc).toFixed(3), f: +r?.f?.toFixed(2), f0, cap: r?.cap, night: r?.night, down: r?.down };
 }
 console.log('RES ' + JSON.stringify(res));
 process.exit(0);

@@ -1,0 +1,19 @@
+{
+  "id": "beomeo-w-105",
+  "kind": "landmark",
+  "name": "Suseong Beomeo W 105 (수성범어W 105동)",
+  "files": [
+    "models/heroes/beomeo-w-105.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.628355,
+    35.8583882
+  ],
+  "notes": "Original geometry by scripts/gen-beomeo-w.mjs. Outlines from OpenStreetMap contributors (ODbL). Crown details, windows and lighting estimated. References in audit/regional-landmarks/beomeo-w.md."
+}

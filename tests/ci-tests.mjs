@@ -12,13 +12,13 @@ function readTest(name) {
 }
 const plan = (files, tests, read = readTest, manifests) => buildPlan(files, tests, read, manifests);
 
-for (const path of ['src/environment.js', 'src/camera.js', 'src/renderer.js', 'scripts/vite-glsl-minify.mjs', 'src/shaders/fog.frag', 'public/app-ext/street-ao.js', 'public/app-ext/skyline-light.js']) {
+for (const path of ['src/environment.js', 'src/tree-distance.js', 'src/camera.js', 'src/renderer.js', 'scripts/vite-glsl-minify.mjs', 'src/shaders/fog.frag', 'public/app-ext/street-ao.js', 'public/app-ext/skyline-light.js']) {
   assert.deepEqual(browserChecks([path]), { render: true, flight: false }, path);
 }
 for (const path of ['src/streamer.js', 'src/facade-grid.js', 'src/zero-hitch.js', 'src/gpu-upload.js', 'src/chunk-worker.js', 'public/chunks/c_1_2.bin']) {
   assert.deepEqual(browserChecks([path]), { render: false, flight: true }, path);
 }
-for (const paths of [['src/main.js'], ['tests/perf-budget.mjs'], ['src/streamer.js', 'src/environment.js']]) {
+for (const paths of [['src/main.js'], ['src/tree-shadows.js'], ['tests/perf-budget.mjs'], ['src/streamer.js', 'src/environment.js']]) {
   assert.deepEqual(browserChecks(paths), { render: true, flight: true });
 }
 for (const path of ['README.md', 'public/npc/npc.js', 'public/phone/phone.js', 'public/i18n/en.json', 'public/korea/bs_1_2.json', 'src/ui/menu.css']) {
@@ -85,6 +85,12 @@ assert.equal(plan(['tests/perf-budget.mjs']).testsOnly, false);
 
 const names = files => [...plan(files).selected.keys()];
 assert.ok(names(['src/chunk-worker.js']).includes('seoul-station.mjs'));
+assert.ok(names(['src/streamer.js']).includes('tree-distance.mjs'));
+for (const path of ['src/chunk-worker.js', 'src/worker-tables.js', 'public/structs/road-structs.js']) {
+  assert.ok(names([path]).includes('worker-tree-clearance.mjs'), path);
+}
+for (const path of ['src/chunk-worker.js', 'public/structs/road-structs.js', 'public/structs/aewoljeong.js', 'public/structs/wolyeongji.js',
+  'public/chunks/c_11_-13.bin', 'public/chunks/height_5_-7.bin']) assert.ok(names([path]).includes('aewoljeong.mjs'), path);
 assert.ok(names(['public/npc/ambient-crowd.js']).includes('korea-crowd-time.mjs'));
 assert.ok(names(['src/traffic/index.js']).includes('traffic-snu.mjs'));
 assert.ok(names(['src/traffic/index.js']).includes('traffic-fork-clearance.mjs'));

@@ -98,8 +98,8 @@ export function passage(a,b,radius=4.6,inner=false) {
   return measure(points);
 }
 
-export function speedProfile(length) {
-  const top=min(LIMIT,Math.sqrt(ACCEL*length)), ramp=top/ACCEL;
+export function speedProfile(length,limit=LIMIT) {
+  const top=min(limit,Math.sqrt(ACCEL*length)), ramp=top/ACCEL;
   const duration=length/top+ramp;
   function sample(time) {
     const t=max(0,min(duration,time)),left=duration-t;
@@ -118,7 +118,7 @@ export function trackBetween(a,b,ground,survey) {
   const throat=min(survey?.line==='1' && (a.id==='seoul-stn' || b.id==='seoul-stn')?72:30,distance*.12), handle=min(245,distance*.29);
   const start=shift(a,throat,0),end=shift(b,-throat,0);
   const c=shift(start,handle,0),e=shift(end,-handle,0);
-  const points=[{...a},start], n=Math.ceil(distance/5);
+  const points=[{...a},start], n=Math.ceil(distance/(survey?.spacing || 5));
   for(let i=1;i<n;i++) {
     const t=i/n,u=1-t;
     const value=k=>u*u*u*start[k]+3*t*u*u*c[k]+3*t*t*u*e[k]+t*t*t*end[k];
@@ -129,7 +129,7 @@ export function trackBetween(a,b,ground,survey) {
   points.push(end,{...b});
   // Round off chord joins from the simplified survey before measuring
   // chainage. This also keeps the cab from snapping between headings.
-  if (survey) for(let pass=0;pass<8;pass++) {
+  if (survey) for(let pass=0;pass<(survey.spacing?32:8);pass++) {
     let px=start.x,pz=start.z;
     for(let i=2;i<points.length-2;i++) {
       const p=points[i],q=points[i+1];
@@ -184,7 +184,7 @@ export function trackBetween(a,b,ground,survey) {
       return p.kind && p.y>ground(p.x,p.z)+.7?p.kind:0;
     };
     const thirdRail=conductorRail(survey.line);
-    return {...track,...speedProfile(track.length),exposed:true,structureAt,thirdRail,ground,truss:survey.truss,
+    return {...track,...speedProfile(track.length,survey.limit),exposed:true,structureAt,thirdRail,ground,truss:survey.truss,
       outdoor:d=>structureAt(d)>0};
   }
   const height=end.y-start.y;
@@ -207,7 +207,7 @@ export function trackBetween(a,b,ground,survey) {
 }
 
 function tangent(a,b) {return atan2(a.z-b.z,b.x-a.x);}
-export function createRailway(stations,services,ground) {
+export function createRailway(stations,services,ground,survey=alignment) {
   const byId=new Map(stations.map(s=>[s.id,s]));
   const cache=new Map(), foundations=new Map();
   const ring=new Set(services?.find(s=>s.line==='2' && s.stops[0]===s.stops.at(-1))?.stops);
@@ -318,7 +318,7 @@ export function createRailway(stations,services,ground) {
     const times=[0],tracks=[],metres=[0];
     for(let i=1;i<order.length;i++) {
       const a=platforms[i-1].axis,b=platforms[i].axis;
-      const track=trackBetween(a,b,ground,alignment(a,b,line,local));
+      const track=trackBetween(a,b,ground,survey(a,b,line,local));
       track.single=i>fork && i<=join;
       tracks.push(track);
       metres.push(metres.at(-1)+track.length);
@@ -350,7 +350,7 @@ export function createRailway(stations,services,ground) {
       if (start>=0) break;
     }
     if (start<0) throw Error('Invalid stop sequence: '+leg.from.name+' → '+leg.to.name);
-    const id=service<0 ? 'z'+leg.from._i.toString(36)+'x'+leg.to._i.toString(36) : (order[0].regional ? "k" : "")+(service*2+reverse).toString(36);
+    const id=service<0 ? 'z'+leg.from._i.toString(36)+'x'+leg.to._i.toString(36) : (order[0].intercity ? "ic" : order[0].regional ? "k" : "")+(service*2+reverse).toString(36);
     let run=cache.get(id);
     if (!run || run.order[0].x!==run.originX || run.order[0].z!==run.originZ) {
       run=compile(order,leg.line,id,slots.get(leg.service));

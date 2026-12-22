@@ -8,6 +8,7 @@
 // Yanggakdo references include AKS E0070386 and Commons 21212216,
 // 47774934, 47776390, 21204510, 57298673, 21453647, 124839848, 25799963.
 // No photographic assets. Marquetry, planting and lighting are interpretations.
+import { hotelAtrium } from './island-atrium.mjs';
 import { ShapeUtils, Vector2 } from 'three';
 import { PI, TAU, TEX, sin, cos, abs, min, max, round, hypot, mix, tint } from './model-kit.mjs';
 
@@ -868,13 +869,21 @@ function brassLetters(m,x,z) {
 function whitePorch(m) {
   const y=.123,w=17.53,b=.016,r=13.909,t=5.218,low=3.703;
   if(!m.near){
-    front(m,0,-1.812,14.442,y,low,glass);
+    level(m,0,6.161,w+.354,16.555,y,0xcfcec7);
+    for(const s of signs){
+      front(m,s*4.42,-1.812,5.14,y,low,glass);
+      m.box(s*7.925,1.112,1.679,2.461,0,low,silver);
+    }
+    hotelAtrium(m,characters);
     for(const s of signs)m.box(s*7.538,12.758,2.398,2.369,0,low,silver);
     m.box(0,(r+b)/2,w,r-b,low,t,silver);
     return;
   }
   landing(m,0,6.161,w+.354,16.555,y,0xcfcec7,1.21);
-  entry(m,13.99,-1.87,y,3.713,false);
+  for(const s of signs){
+    m.frame(s*4.42,0,0,()=>entry(m,5.14,-1.87,y,3.713,false));
+  }
+  hotelAtrium(m,characters);
   for(const s of signs){
     m.frame(s*7.01,-1.007,s*PI/2,()=>front(m,0,0,2.011,y,low,aluminium));
     for(const v of [1.112,12.688]){
@@ -947,7 +956,9 @@ function riverEave(m) {
   level(m,(l+r)/2,-2.141,r-l,4.402,t,0xcfd6d7);
   for(const x of [l,r])m.face([x,4.909,-4.34],[x,4.909,0],[x,t,0],[x,t,-4.34],blue);
   m.wall(A,B,D,C,silverWhite,TEX.panel,56,1);
-  m.face([l,4.536,-4.332],[r,4.536,-4.332],B,A,0xc7c2c2);
+  for(const [a,b]of [[l,-30],[23.44,r]]){
+    m.face([a,4.536,-4.332],[b,4.536,-4.332],[b,t,-4.332],[a,t,-4.332],0xc7c2c2);
+  }
   m.wall([l,4.892,-4.332],[-41.809,4.892,-20.432],A,D,aluminium,TEX.panel,9,2);
   m.wall([r,4.892,-4.332],[27.426,4.892,-20.013],B,C,silver,TEX.panel,12,2);
   m.face([D[0],4.31,D[2]],[C[0],4.31,C[2]],C,D,ash);
@@ -1230,7 +1241,7 @@ function islandPlinth(m) {
   // Omit both mapped roof projections from the solid footprint. They
   // are built independently with clear headroom below the beams.
   const door=(u,v)=>[7.28+(u-v)*Math.SQRT1_2,51.31+(u+v)*Math.SQRT1_2];
-  const court=[[-33.71,10.28],door(-7.02,0),door(-7.02,-1.916),door(7.02,-1.916),door(7.02,0),[40.39,84.46]];
+  const court=[[-33.71,10.28],[40.39,84.46]];
   const east=[[40.44,75.15],[50.28,66.02],[47.2,62.9],[47.12,58.46],[52.49,63.89],[59.19,56.98],[62.27,57.72],
     [88.61,32.1],[88.72,22.65],[96.4,22.89],[97.44,22.5],[97.84,21.34],[97.94,13.33],[97.56,12.65],
     [95.72,10.61],[94.97,10.28],[95.35,-21.03],[77.72,-2.45],[69.79,-11]];
@@ -1239,8 +1250,10 @@ function islandPlinth(m) {
   const west=[[-92.55,-12.25],[-95.72,-12.64],[-98.84,-12.11],[-99.73,-13.05],[-106.48,-6.88],[-105.61,-5.94],[-106.37,-2.91],
     [-106.24,.25],[-105.68,1.88],[-109.53,5.32],[-94.86,21.32],[-83.08,21.57],[-80.26,19.06],[-74.93,24.88],
     [-67.39,18.15],[-72.72,12.33],[-69.18,9.16]];
-  const outline=[...court,...east,...north,...west];
-  solid(m,outline,4.976,0xb9b9b6);
+  // Cut the lobby from the podium cap and its collision triangles.
+  // The long white eave supplies the roof above the entrance hall.
+  const cut=[court[0],door(-30,0),door(-30,-19.688),door(23.44,-19.688),door(23.44,0),court.at(-1)];
+  solid(m,[...cut,...east,...north,...west],4.976,0xb9b9b6);
   const panels=(from,list,doors,opaque)=>{
     for(let j=0;j<list.length;j++){
       const a=j?list[j-1]:from;

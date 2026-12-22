@@ -1,3 +1,6 @@
+import { buildTerminal } from './rail-building.js';
+import { buildSeoul } from './seoul-terminal.js';
+import { furnishTerminal, platformNumber } from './rail-terminal.js';
 import { createArchitecture } from './metro-architecture.js';
 import { buildScreen } from './metro-screen.js';
 import { createReaders } from './metro-readers.js';
@@ -167,11 +170,15 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   // Keep the hall open right up to the fare line. All fixtures are
   // recessed behind the walking zone or in the piers between stairs.
   const maps=[];
-  const {mouths,half}=path.room;
+  const atrium=!!station.intercity;
+  const slide=atrium && (station.hub.plan ? buildTerminal(T,boxes,root,station,true,hall)
+    : buildSeoul(T,boxes,root,station,true,hall).slide);
+  const {mouths,half,connection}=path.room;
   const back=gate-1.3, span=back-hall, mid=hall+span/2, bay=back-.19;
   const stone=0xbebaab, trim=0x46515b;
-  shell.push([half*2,.25,span,0,H-.125,mid,floor],[half*2,.18,span,0,H+3.73,mid,0x68747c]);
-  for(let z=hall+.16;z<back;z+=.32)
+  shell.push([half*2,.25,span,0,H-.125,mid,floor]);
+  if(!atrium) shell.push([half*2,.18,span,0,H+3.73,mid,0x68747c]);
+  if(!atrium) for(let z=hall+.16;z<back;z+=.32)
     shell.push([half*2,.085,.073,0,H+3.59,z,0x53606a]);
   for(const side of [-1,1]) {
     const far=half-4.55;
@@ -186,7 +193,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       [far,.014,.51,side*(half+4.55)/2,H+.008,back-.44,0x58646a],
       [far,.012,.071,side*(half+4.55)/2,H+.008,back-.83,steel]);
     // Flush service boards and a stainless ledge in each wing.
-    for(let x=6.25;x<half-(side>0 && half>11?6.45:3.65);x+=26.4) {
+    if(!station.intercity) for(let x=6.25;x<half-(side>0 && half>11?6.45:3.65);x+=26.4) {
       const u=side*x;
       shell.push([3.28,1.81,.13,u,H+1.89,bay,trim],[3.16,1.67,.14,u,H+1.89,bay,0xe3e6e2],
         [3.4,.087,.52,u,H+.945,bay,steel],[3.2,.84,.21,u,H+.49,bay,0x9faaa9]);
@@ -195,21 +202,21 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       const stops=face(root,'route',3,.63,u,H+1.56,bay-.077,Math.PI);
       maps.push(stops);
     }
-    for(const dz of [-2.1,2.1]) {
+    if(!atrium) for(const dz of [-2.1,2.1]) {
       const z=mid+dz+side*.21;
       shell.push([half*2,.09,.21,0,H+3.47,z,trim]);
       lights.push([half*2-.16,.032,.145,0,H+3.405,z,white]);
     }
   }
   // Ceiling ribs and lights point from each bay towards the fare bank.
-  for(let x=0;x<half-.1;x+=4.4) for(const u of x?[-x,x]:[0]) {
+  if(!atrium) for(let x=0;x<half-.1;x+=4.4) for(const u of x?[-x,x]:[0]) {
     shell.push([.23,.12,span,u,H+3.52,mid,ink]);
     for(let j=0;j<3;j++) lights.push([.138,.03,2.48,u,H+3.44,mid+(j-1)*2.81,white]);
   }
   // Three walls of the same public rectangle. Coordinates on the two
   // short ends run along Z, not along the fare bank.
   const exits=[];
-  for(const side of [-1,0,1]) {
+  for(const side of atrium?[-1,1]:[-1,0,1]) {
     const extent=side?span/2:half;
     const wall=new T.Group();
     wall.position.set(side*half,H,side?mid:hall);
@@ -217,7 +224,8 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     root.add(wall);
     const parts=[],litParts=[],panes=[];
     const offset=m=>side?side*(m.z-mid):m.x;
-    const bays=mouths.filter(m=>m.side===side).sort((a,b)=>offset(a)-offset(b));
+    const openings=connection ? [...mouths,connection] : mouths;
+    const bays=openings.filter(m=>m.side===side).sort((a,b)=>offset(a)-offset(b));
     let boundary=-extent;
     function partition(to) {
       const w=to-boundary,x=(to+boundary)/2;
@@ -246,6 +254,16 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
           [.39,.16,.53,u,1.55,0,stripe],[.392,.046,.538,u,2.24,0,steel],
           [.14,3.36,vestibule,x+s*1.8,1.65,-vestibule/2,tile]);
       }
+      if(m===connection) {
+        const main=m.target.intercity ? '기차 타는 곳' : '지하철 환승';
+        face(wall,'platform',2.36,.51,x,2.75,.109)
+          .paint(main,m.target.intercity?'Trains':'Metro',m.line);
+        const reach=side?half:span/2;
+        parts.push(
+          [.39,.021,reach,x,.022,reach/2,0xe5ab36]);
+        for(const k of [-1,1]) litParts.push([.064,2.41,.048,x+1.67*k,1.28,.11,0x5fd2a4]);
+        continue;
+      }
       face(wall,'exit',2.36,.51,x,2.75,.109).paint(m.exit.number,null,null,m.slope>0?2:0);
       face(wall,'platform',2.36,.51,x,2.75,-.07,Math.PI)
         .paint('타는 곳','Platforms',line,side?0:Math.sign(x));
@@ -265,7 +283,8 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   }
   tactile(0,H,mid,half*2-.3,false);
   tactile(0,H,(mid+back)/2,back-mid,true);
-  for(let u=9;u<half-4;u+=12) for(const side of [-1,1]) {
+  if(atrium) for(const m of mouths) tactile(m.x,H,(mid+hall)/2,mid-hall,true);
+  if(!atrium) for(let u=9;u<half-4;u+=12) for(const side of [-1,1]) {
     const x=side*u;
     for(const z of [hall+1.15,back-1.23]) {
       shell.push([.61,3.6,.65,x,H+1.8,z,stone],[.65,.19,.69,x,H+.095,z,trim],
@@ -274,6 +293,8 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     for(const dir of [-1,1]) {
       const sign=face(root,'platform',3,.54,x+dir*.085,H+2.8,mid,dir*Math.PI/2);
       if(dir===side) sign.paint('타는 곳','Platforms',line);
+      else if(connection?.side===side) sign.paint(connection.target.intercity?'기차 타는 곳':'지하철 환승',
+        connection.target.intercity?'Trains':'Metro',connection.line);
       else {
         const refs=mouths.filter(m=>m.side===side).map(m=>m.exit.number);
         sign.paint(refs.length?'나가는 곳 '+refs.join(', '):station.name+'역',
@@ -300,7 +321,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     for(const dx of [-.56,.56]) lights.push([.044,.039,3.89,u+dx,H+3.33,gate+.79,white]);
   }
   // Glazed station office alongside the bank in a wider concourse.
-  if(half>11) {
+  if(half>11 && !station.intercity) {
     const x=half-3.48;
     shell.push([2.66,2.79,.21,x,H+1.39,bay,navy],[2.51,1.28,.23,x,H+1.62,bay,0x456575],
       [2.75,.09,.64,x,H+.97,bay,steel],[2.49,.69,.24,x,H+.5,bay,0x9faaa9]);
@@ -339,6 +360,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   mesh(kiosks,lights.splice(kioskLamp),lamps);
   kiosks.rotation.y=Math.PI;
   kiosks.position.z=2*(back-.34);
+  const departures=station.intercity ? furnishTerminal({root,face,station,path,shell,lights,H,mid,back,half}) : null;
   const readers=createReaders({T,root,mesh,shell,lights,station,line,H,gate});
   const elevator=path.levelGate ? {update(){}} : buildElevator({T,root,mesh,face,shell,lights,lamps,path});
   if(path.levelGate) shell.push([2.84,3.78,.18,3.13,H+1.85,landing,tile]);
@@ -367,11 +389,18 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   tactile(0,y,(platform+warning-.18)/2,warning-.18-platform,true);
   for(let i=-2;i<=2;i++) {
     const x=i*4.8;
+    // A coach has doors every 9.6 m. Keep the warning strip continuous
+    // between them without painting a boarding arrow under a window.
+    if(line.brand && Math.abs(i)===1) {
+      tactile(x+2.4,y,warning,2.7,false);
+      tactile(x,y,warning,2.1,false);
+      continue;
+    }
     shell.push([2.097,.023,.36,x,y+.013,warning,0xf9bc33],
       [2.115,.016,.374,x,y+.01,edge-.513,0xb6b3a9]);
     const spot=face(building,'boarding',1.99,.283,x,y+.022,edge-.513);
     spot.panel.rotation.set(-Math.PI/2,Math.PI,0,'YXZ');
-    spot.paint(['1-2','2-1','2-2','2-3','3-1'][i+2]);
+    spot.paint(line.brand?String(2-i/2):['1-2','2-1','2-2','2-3','3-1'][i+2]);
     if(i<2) tactile(x+2.4,y,warning,2.7,false);
     for(const s of [-1,1]) {
       const u=x+s*1.264;
@@ -382,6 +411,15 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     }
   }
   for(const side of [-1,1]) tactile(side*11.95,y,warning,2.6,false);
+  const platformSign=line.brand && suspended(building,'platform',3.33,.57,0,y+2.78,platform+1.86,y+3.6,false);
+  if(line.brand) {
+    for(let i=-3;i<=3;i++) {
+      const x=i*4.8;
+      shell.push([.17,.22,edge-platform,x,y+3.46,(edge+platform)/2,steel],
+        [.084,.13,2.3,x,y+3.06,edge-1.1,steel,-.29]);
+    }
+    shell.push([29.5,.16,.26,0,y+3.27,edge-.33,stripe]);
+  }
   const bed=1.7+HALF_TRACKS;
   shell.push([27,.05,.19,0,y,edge-.13,0xf7df84],[30.81,.17,bed,0,y-1.335,edge+bed/2,ink],
     [30.81,.23,bed,0,y+3.87,edge+bed/2,ink]);
@@ -456,7 +494,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   const crowd=createCrowd(train,platformRoom,edge,y);
   function interior(destination,detail,hour,age,closed,run,index) {
     coach.update(destination,detail,run,index);
-    screen.route(run,index);
+    screen?.route(run,index);
     crowd.update(hour,age,closed,run,index);
   }
   // End walls are generated for the actual interchange. Leave a clear
@@ -529,7 +567,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       part.material.dispose();
     }
     approach=outer=null;
-    if(!route) return;
+    if(!route || atrium) return;
     const split=splitAtLanding(route);
     approach=corridorPart(route,split,route.points.length-2);
     outer=corridorPart(route,0,split);
@@ -550,11 +588,11 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     return part;
   }
   return {
-    scene,root,train,tunnels,entrance,sideDoors,architecture,interior,platformRoom,readers,elevator,crowd,shadows,dashboard:coach.dashboard,
+    scene,root,train,tunnels,entrance,sideDoors,departures,architecture,interior,platformRoom,readers,elevator,crowd,shadows,dashboard:coach.dashboard,
     pair(p) {
       if(!p.island) wall.visible=daylight.visible=false;
     },
-    hasEntrance() {return !!outer;},
+    hasEntrance() {return atrium || !!outer;},
     destination(number) {exitNumber=number;exitSign.paint(number);lastStop=null;},
     rear(text) {
       for(const marker of islandSigns) {
@@ -566,7 +604,14 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       for(const stairs of branchStairs) stairs.userData.active=portal===stairs.userData.portal;
       for (const m of previews.children) m.visible=m.userData.portal!==portal;
     },
-    layers(path,z,riding,transferDistance=0) {
+    layers(path,z,riding,transferDistance=0,x=0) {
+      if(slide && !riding) {
+        const {mouth,lip,hall,route}=path;
+        const p=z<hall ? route.at(z-lip) : null;
+        const {yaw,x:u,z:v}=mouth.lip;
+        // Project the stair route onto each station's entrance normal.
+        slide(x+mouth.x,p ? (p.x-u)*Math.sin(yaw)+(p.z-v)*Math.cos(yaw) : Infinity);
+      }
       // The platform view includes partial stairs behind every doorway.
       // They end inside the active gallery on tightly folded routes.
       for(const stairs of branchStairs) stairs.visible=!stairs.userData.active && !riding &&
@@ -598,12 +643,16 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       }
       lastDeck=p;
       // Gangbyeon has waist-high gates. Keep the full screen elsewhere.
+      if(line.brand) {
+        const number=platformNumber(run.order[index],line,run);
+        platformSign.paint(number+'번 타는 곳',run.order[index+1]?run.order.at(-1).name+' 방면':'하차 전용',line);
+      }
       const low=p.openAir && p.name==='강변';
-      if(!screen || screen.low!==low) {
+      if(!line.brand && (!screen || screen.low!==low)) {
         screen?.dispose();
         screen=buildScreen(T,platformRoom,mesh,glass,line,y,edge,low);
       }
-      screen.route(run,index);
+      screen?.route(run,index);
       furniture.position.x=p.island?4.8:0;
       hydrant.visible=!p.island;
       architecture.dock(run.order[index],p);
@@ -619,9 +668,9 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       platformRoom.rotation.y=v.yaw;
     },
     update(open, pose, message, canBoard, stop) {
-      screen.move(open,canBoard);
+      screen?.move(open,canBoard);
       const current=stop.labelName;
-      board.paint(current+'역',message);
+      board.paint(line.brand?line.name:current+'역',message);
       if (lastStop!==stop) {
         const number=stop===station ? exitNumber : stop.exits?.[0]?.[3] || 1;
         exitBox.paint(number);
@@ -654,7 +703,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       shadows.dispose();
       coach.dispose();
       tunnels.dispose();
-      scene.traverse(o=>{ if(o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); if(o.material.map)o.material.dispose(); } });
+      scene.traverse(o=>{ if(o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); if(o.material.map || atrium)o.material.dispose(); } });
       standard.dispose(); lit.dispose(); lamps.dispose(); glass.dispose();
     }
   };

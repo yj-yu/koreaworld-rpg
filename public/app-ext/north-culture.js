@@ -592,6 +592,10 @@ function paintAmrok(g,lamps) {
     fill(-1.55,-len,3.1,len+3,'#202635');g.restore();
   }
   dot(202,138,3,'#473a35');
+  for(const [y,s] of [[192,'표파는곳'],[212,'매점'],[232,'타는 곳 ↑']]){
+    fill(152,y,100,19,lamps?'#152627':'#28565a');
+    text(s,202,y+9.5,15,lamps?'#b39667':'#ffebc6',89);
+  }
   if(lamps)return;
   // Horizontal strips for lotus end patterns, rafter tips and cut timbers.
   fill(2,86,146,32,'#275c60');fill(2,93,146,17,'#993326');

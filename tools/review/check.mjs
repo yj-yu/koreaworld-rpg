@@ -12,7 +12,7 @@ const query = `query Review($number: Int!) {
     pullRequest(number: $number) {
       number state isDraft baseRefName headRefOid mergeable mergeStateStatus reviewDecision
       potentialMergeCommit { oid parents(first: 3) { nodes { oid } } }
-      reviews(last: 100) { pageInfo { hasPreviousPage } nodes { author { login } state } }
+      reviews(last: 100) { pageInfo { hasPreviousPage } nodes { author { login } state commit { oid } } }
       reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved } }
     }
   }
@@ -27,13 +27,20 @@ function reviewState(pr) {
   const { reviews, reviewThreads, reviewDecision } = pr;
   requireCheck(reviews.pageInfo.hasPreviousPage === false && reviewThreads.pageInfo.hasNextPage === false,
     'More review pages require inspection');
-  const changes = new Set();
-  for (const { state, author } of reviews.nodes) {
+  const changes = new Map();
+  for (const { state, author, commit } of reviews.nodes) {
     if (state === 'CHANGES_REQUESTED') {
       requireCheck(author?.login, 'Change request has no visible author');
-      changes.add(author.login);
+      changes.set(author.login, commit?.oid);
     }
     if (state === 'APPROVED') changes.delete(author?.login);
+  }
+  // Report a new revision without treating a push as an approval.
+  for (const reviewed of changes.values()) {
+    if (oid(reviewed) && oid(pr.headRefOid) && reviewed !== pr.headRefOid) {
+      throw new Error('수정 요청 후 커밋 변경 / Recheck requested changes ' +
+        reviewed.slice(0, 10) + ' -> ' + pr.headRefOid.slice(0, 10));
+    }
   }
   requireCheck(!changes.size && reviewDecision !== 'CHANGES_REQUESTED', 'Changes requested');
   requireCheck(reviewThreads.nodes.every(t => t.isResolved), 'Unresolved discussion');
@@ -53,29 +60,56 @@ function snapshot(data, number) {
   return { base, head, merge: merge.oid };
 }
 
-// Use the first checkout in each selected job. A later echo of a SHA
-// or the live base shown on an earlier workflow run is not proof.
+function linesOf(log) {
+  return log.split(/\r?\n/).map(line => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, '').trim());
+}
+
+// A later echo of a SHA is not proof of the first checkout.
 export function checkout(log) {
-  const lines = log.split(/\r?\n/).map(line => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, '').trim());
+  const lines = linesOf(log);
   const i = lines.findIndex(line => /^\[command\](?:.*\/)?git log -1 --format=%H$/.test(line));
   return i >= 0 && oid(lines[i + 1]) ? lines[i + 1] : null;
 }
 
 const success = job => job?.status === 'completed' && job.conclusion === 'success';
 const gateStep = s => s.name === 'Require every selected check' && success(s);
+
+// verify runs separately and records the matrix from the build output.
+// The jobs endpoint alone cannot tell us which checks should have run.
+function matrix(log) {
+  const rows = linesOf(log).filter(l => l.startsWith('JOBS:'));
+  requireCheck(rows.length === 1, 'Missing or ambiguous verify job list');
+  let list;
+  try { list = JSON.parse(rows[0].slice(5)); } catch { throw new Error('Malformed verify job list'); }
+  requireCheck(Array.isArray(list) && list.every(k => ['flight', 'render', 'ui', 'remaining'].includes(k)) &&
+    new Set(list).size === list.length, 'Unexpected verify job list');
+  return list.map(k => 'checks (' + k + ')');
+}
+
 function validateJobs({ total_count, jobs }, merge, readLog) {
   requireCheck(jobs.length === total_count && new Set(jobs.map(j => j.name)).size === jobs.length,
     'Missing or duplicate job');
+  requireCheck(jobs.every(j => Number.isSafeInteger(j.id) && j.id > 0) && new Set(jobs.map(j => j.id)).size === jobs.length,
+    'Invalid or duplicate job ID');
   const verify = jobs.find(j => j.name === 'verify');
   requireCheck(success(verify) && verify.steps.some(gateStep), 'Missing verify gate');
   requireCheck(success(jobs.find(j => j.name === 'build')), 'Missing build');
-  const skipped = jobs.filter(j => j.name === 'checks' && j.conclusion === 'skipped');
-  const checks = jobs.filter(j => /^checks \(.*\)$/.test(j.name));
-  requireCheck((checks.length > 0) !== (skipped.length === 1) && jobs.length === 2 + skipped.length + checks.length,
-    'Unexpected check selection');
+  const expected = matrix(readLog(verify.id));
+  const skipped = jobs.find(j => j.name === 'checks');
+  if (expected.length) {
+    requireCheck(jobs.length === 2 + expected.length && expected.every(name => jobs.some(j => j.name === name)),
+      'Selected jobs differ from the verify list');
+  } else {
+    requireCheck(jobs.length === 3 && skipped?.status === 'completed' && skipped.conclusion === 'skipped',
+      'Expected skipped checks for an empty verify list');
+  }
   for (const job of jobs) {
-    if (job === verify || job === skipped[0]) continue;
-    requireCheck(success(job) && Number.isSafeInteger(job.id), 'A selected job did not pass');
+    if (job === verify || job === skipped) continue;
+    requireCheck(success(job), 'A selected job did not pass');
+    const steps = job.steps.filter(success);
+    const clone = steps.findIndex(s => /^Run actions\/checkout@\S+$/.test(s.name));
+    const run = steps.findIndex(s => s.name === 'Run ./.github/actions/verify');
+    requireCheck(clone >= 0 && run > clone, 'Missing checkout or verification step in job ' + job.id);
     requireCheck(checkout(readLog(job.id)) === merge, 'Different or missing checkout in job ' + job.id);
   }
 }

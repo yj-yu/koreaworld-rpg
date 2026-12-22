@@ -1,0 +1,19 @@
+{
+  "id": "centum-park-203",
+  "kind": "landmark",
+  "name": "The Sharp Centum Park II 203 (더샵 센텀파크 2차 203동)",
+  "files": [
+    "models/heroes/centum-park-203.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1228506,
+    35.1793346
+  ],
+  "notes": "Original geometry by scripts/gen-centum-park-two.mjs. Outline and height from OpenStreetMap contributors (ODbL). Upper screens, entrances, facade and lighting estimated. References in audit/regional-landmarks/centum-park-two.md."
+}

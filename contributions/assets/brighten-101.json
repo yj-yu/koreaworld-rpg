@@ -1,0 +1,19 @@
+{
+  "id": "brighten-101",
+  "kind": "landmark",
+  "name": "Brighten Yeouido 101 (브라이튼 여의도 101동)",
+  "files": [
+    "models/heroes/brighten-101.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.93034219364,
+    37.52403041911
+  ],
+  "notes": "Original procedural geometry for the 101 wing at 39 Gukjegeumyung-ro, Seoul. The game keeps its 171.5 m height from city lot -9_9 #50. The 49 storeys, stepped plan and wing orientation were checked against https://www.openstreetmap.org/way/1267509204 (OpenStreetMap contributors), the site overview https://yyd.brighten-life.co.kr/busi/cont01.asp and Esri World Imagery Wayback releases 64001 and 12718 at zoom 19. The white fibre cement cladding, staggered frames and court follow the project photographs and construction account in https://yyd.brighten-life.co.kr/img/busi/book.pdf (PDF pages 33, 34, 41 and 49). The east apartment tower has short runs of projecting box terraces and a roof landing pad. Their positions are estimated. The project map height includes an approximate raised deck. The OpenStreetMap entry lists 166 m. Heights, elevations, opening sizes, room lights, entrances and rooftop equipment are estimates. Lift access is for gameplay. Generated from scripts/gen-brighten-yeouido.mjs without photographic textures or corporate marks."
+}

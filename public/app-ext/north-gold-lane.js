@@ -93,9 +93,12 @@ export function paintHeritage(g,cell,lamps){
     }
   }else if(cell===7||cell===15){
     box(0,0,256,256,lamps?'#000':'#171b1c');
-    const n=cell===7?2:1,w=256/n;
-    for(let j=0;j<n;j++){
+    // The console repeats the paired overhead displays in a lighter bezel.
+    if(cell===15&&!lamps)box(0,0,256,256,'#aba79b');
+    const w=128;
+    for(let j=0;j<2;j++){
       const x=j*w+11;
+      if(cell===15)box(x-5,22,w-13,206,'#232827');
       box(x,28,w-23,194,j===0?'#74c595':'#bfcdec');
       box(x,44,w-23,18,j===0?'#305d54':'#304964');
       for(let i=0;i<11;i++)box(x+(w-25)*i/11,65,1.6,131,'#114237');

@@ -1,0 +1,60 @@
+// A lower density scatter must not introduce trees which disappear on
+// approach. Replay the same terrain and buildings at both worker distances.
+import assert from 'node:assert/strict';
+import { decodeChunk } from '../src/chunk-format.js';
+import { localWorker } from '../tools/pc/world/local-worker.mjs';
+import { manifest, openMap } from '../tools/pc/world/terrain.mjs';
+
+function trees(chunk) {
+  const rows = [];
+  for (const m of [chunk.trees0Mats, chunk.trees1Mats]) {
+    if (!m) continue;
+    assert.equal(m.length % 16, 0);
+    for (let i = 0; i < m.length; i += 16) rows.push(m.subarray(i, i + 16));
+  }
+  return rows;
+}
+
+const map = await openMap();
+try {
+  const build = await localWorker(manifest);
+  let id = 0, checked = 0;
+  for (const [x, z] of [
+    [-3, -6], [3, 5], [5, 4], // wooded roads and paths
+    [11, -13], [-1, -10],     // lakeshore and building footprints
+    [-2, -2], [5, -12], [-11, 25], // rows of projecting balconies
+  ]) {
+    async function load(lod, instanced = false) {
+      const data = await map.cell(x, z, lod);
+      if (instanced) {
+        const count = decodeChunk(data.buffer).buildings.length;
+        data.arch = new Uint8Array(Math.ceil(count / 8)).fill(255);
+      }
+      const chunk = await build({ type: 'build', id: ++id, ...data, lod }, 'built');
+      map.clearTrees(chunk);
+      return chunk;
+    }
+    const near = await load('near'), mid = await load('mid');
+    assert.ok(near.coll?.length && near.roadSegs?.length, `Empty reference at ${x},${z}`);
+    // The worker's spatial indices are private. The cheaper tile must
+    // still skip collision and detailed road transfers to the renderer.
+    assert.equal(mid.coll, null);
+    assert.equal(mid.roadSegs, null);
+    assert.equal(mid.trees1Mats, null);
+    const close = new Set(trees(near).map(m => m.join(',')));
+    const far = trees(mid);
+    assert.ok(far.length > 20 && far.length < close.size, `Tree density at ${x},${z}`);
+    // Offer every building to the optional archetype renderer. Its
+    // early return must preserve the footprint and balcony exclusions.
+    const batch = await load('mid', true);
+    assert.ok(batch.archRoof?.length, 'Exercise instanced replacements');
+    assert.deepEqual(batch.trees0Mats, mid.trees0Mats, `Instanced trees at ${x},${z}`);
+    for (const m of far) {
+      assert.ok(close.has(m.join(',')), `Mid-only tree in ${x},${z} at ${m[12]},${m[14]}`);
+      checked++;
+    }
+  }
+  console.log('Tree transforms retained on approach', checked);
+} finally {
+  map.restore();
+}

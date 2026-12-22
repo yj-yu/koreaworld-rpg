@@ -1,6 +1,7 @@
 // Four civic and visitor buildings. Mapped footprints and dated public
 // photographs constrain the frontage. Hidden elevations, roof sections,
 // courtyard grades and landscape details are estimates.
+import { lobby, gabledPorch } from './masikryong-hall.mjs';
 import { aviary } from './aviary.mjs';
 import { waterCrossings } from './songdowon-bridges.mjs';
 import { shoreGarden } from './songdowon-park.mjs';
@@ -42,9 +43,9 @@ function platform(m,x,z,w,d,b,h,c=stone) {
   m.tread(x,z,w,d,h);
   paving(m,x,z,w,d,h+.027,tint(c,1.09));
 }
-function stair(m,x,z,w,n,run,b,h,c=stone) {
+function stair(m,x,z,w,n,run,b,h,c=stone,steps=m.near) {
   const l=x-w/2,r=x+w/2,e=z+n*run;
-  if(!m.near){
+  if(!steps){
     m.face([l,b,e],[r,b,e],[r,h,z],[l,h,z],c);
     for(const k of [l,r])m.tri([k,h,z],[k,b,e],[k,b,z],tint(c,.78));
     return;
@@ -275,9 +276,13 @@ function wingReturn(m,plan,mid,b,h,exposed){
     if(!exposed.includes(i))continue;
     const dx=v[0]-a[0],dz=v[1]-a[1],len=hypot(dx,dz);
     at(m,(a[0]+v[0])/2,(a[1]+v[1])/2,Math.atan2(dz,dx)/DEG,()=>{
+      if(!m.near){
+        m.face([-len/2,h-.32,.16],[len/2,h-.32,.16],[len/2,h,.16],[-len/2,h,.16],copper);
+        pane(m,0,.08,len-1.33,h-3.14,2.06,bronze);
+        return;
+      }
       m.box(0,.35,len+.13,.91,h-.32,h+.09,copper);
       glazing(m,0,.064,len-1.33,h-3.14,2.06,round(len/4.36),bronze);
-      if(!m.near)return;
       for(let t=h-6.33;t>b+2;t-=3.34)
         glazing(m,0,.05,len-1.84,t,2.13,round(len/4.61),amber);
     });
@@ -285,7 +290,7 @@ function wingReturn(m,plan,mid,b,h,exposed){
 }
 function guestWing(m) {
   at(m,26.65,2.18,90,()=>{
-    m.box(0,0,69.61,25.4,-12.2,3.97,0x865343,TEX.stone,2.16,.69);
+    m.box(0,0,69.61,25.4,-12.2,3.97,0x865343,m.near?TEX.stone:0,2.16,.69);
     m.rect(0,0,69.81,25.7,32);
     m.box(0,0,72.72,27.9,3.85,4.37,copper);
     // One end steps back at each level, over a broad ground floor.
@@ -293,6 +298,7 @@ function guestWing(m) {
       const h=4.34+3.34*j,w=65.4-j*1.41,x=-2.1-j*.705;
       m.box(x,0,w,21.14,h, h+3.32,j%2?0x955b47:0x9c614e);
       m.box(x,0,w+3.06,24.32,h-.1,h+.27,copper);
+      if(m.near)m.box(x,0,w+3.15,24.41,h+.17,h+.36,0xe1bd91);
       for(const s of both){
         at(m,x,s*10.63,s>0?0:180,()=>{
           const n=round(w/5.2);
@@ -357,30 +363,40 @@ function guestWing(m) {
 }
 function lodge(m) {
   at(m,-31.53,25.48,0,()=>{
-    m.box(0,0,61.36,38.54,-5.6,4.18,wood);
-    m.rect(0,0,61.62,39.18,12.61);
-    m.box(0,0,62.5,39.83,4.09,4.53,copper);
-    m.box(0,0,57.88,34.63,4.49,11.54,0x9a5637);
-    m.box(0,0,60.21,37.17,7.77,8.12,copper);
+    lobby(m);
     at(m,0,0,90,()=>pitched(m,0,0,37.82,60.77,11.41,2.21));
     for(const a of [0,180])at(m,0,0,a,()=>{
       for(const s of both)glazing(m,18.46*s,19.32,21.77,1.14,2.68,5,bronze);
-      glazing(m,0,19.33,12.29,.92,2.94,6,door);
+      if(a)glazing(m,0,19.33,12.29,.92,2.94,6,door);
+      else {
+        for(const s of both)glazing(m,4.15*s,19.33,3.97,.92,2.94,2,door);
+        m.box(0,19.41,4.36,.29,3.64,4.17,wood);
+      }
       for(let j=0;j<2;j++){
         const y=4.46+j*3.51;
         for(const s of both){
           const x=s*16.41;
           glazing(m,x,17.37,23.55,y+.53,2.31,5,j?amber:bronze);
+          if(!m.near){
+            m.face([x-11.97,y+.28,18.53],[x+11.97,y+.28,18.53],
+              [x+11.97,y+.97,18.53],[x-11.97,y+.97,18.53],0x88573b);
+            continue;
+          }
           m.box(x,18.46,23.94,.14,y+.28,y+.97,0x88573b);
-          if(!m.near)continue;
           m.box(x,18.49,24.06,.22,y+.91,y+1.08,0xe4b488);
           for(let i=-2;i<=2;i++)m.box(x+i*4.72,18.34,.19,.18,y+.02,y+3.46,0xf2dfc2);
         }
       }
+      if(m.near){
+        for(const y of [4.39,8.03,11.48])m.box(0,18.46,60.21,.29,y,y+.21,0xd9b990);
+      }
       m.box(0,18.38,8.7,3.68,4.18,12.1,0xb97758);
       glazing(m,0,20.25,6.67,4.64,6.46,3,bronze);
       pitched(m,0,16.76,10.8,9.86,11.98,3.21);
-      if(!m.near)return;
+      if(!m.near){
+        for(const s of both)m.box(6.75*s,19.69,.44,.93,.13,4.11,stone);
+        return;
+      }
       for(const s of both){
         m.box(4.04*s,20.27,.31,.48,4.47,12.21,ivory);
         m.box(6.75*s,19.69,.44,.93,.13,4.11,stone);
@@ -421,23 +437,23 @@ export function masikryongHotel(m) {
   lodge(m);
   guestWing(m);
   platform(m,-31.53,46.84,29.8,5.15,-.47,.85);
-  stair(m,-31.53,49.415,16.31,5,.47,0,.85);
+  stair(m,-31.53,49.415,16.31,5,.47,0,.85,stone,true);
   paving(m,-22.89,55.49,128.4,13.52,.03,0xc9beb0);
   for(const p of [[-86.14,48.6,0,9.7,1.31],[-72,49,0,6.5,.52],[-68.4,48.3,0,7.19,2.2],
     [33,49.4,0,6.77,.82],[38.4,46.71,0,8.28,.07],[31,45.6,0,7.22,3.33]])
     spruce(m,...p);
-  if(!m.near)return;
+  if(!m.near){
+    at(m,-55.38,49.54,-9,()=>{
+      m.box(0,0,4.89,.43,.11,2.58,wood);
+      pane(m,0,.24,3.96,.77,.98,masik);
+    });
+    for(const [x,w] of [[-44.15,6.27],[-18.96,6.12]])m.box(x,50.86,w,1.68,-.05,.87,0x486342);
+    return at(m,-31.53,0,0,()=>gabledPorch(m));
+  }
   logSign(m,-55.38,49.54);
   bed(m,-44.15,50.86,6.27);
   bed(m,-18.96,50.86,6.12);
-  // Timber portico with stone base shoes and a continuous covered passage.
-  for(const s of both){
-    const x=-31.53+s*5.43;
-    m.box(x,47.67,.77,.81,.77,1.64,stone,TEX.stone);
-    m.disc(x,47.67,.252,1.59,3.96,wood,8);
-    m.rect(x,47.67,.79,.85,4.01);
-  }
-  m.box(-31.53,46.37,12.88,4.86,3.94,4.36,copper);
+  at(m,-31.53,0,0,()=>gabledPorch(m));
 }
 
 // The white hotel in Rajin has a fan-shaped upper block, shallow faceted

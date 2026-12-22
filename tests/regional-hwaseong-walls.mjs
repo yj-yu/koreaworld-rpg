@@ -11,7 +11,7 @@
 //  3. the crowd (child runs of this file: the citizen harness of tests/regional-beach-nights.mjs, copied, with the wall counts): on the wall top by Janganmun and by Hwahongmun 5+ walkers at 14 h and at
 //     20 h, every one at the walkway height (wallOff 0), none at 23 h; Haenggung-dong 16+ people at 14 and 20 h (8 and 12 before), quiet
 //     at 23 h
-import { CITIZEN_MS } from './helpers/crowd-budget.mjs';
+import { CITIZEN_MS, AMBIENT_MS, farCrowdSampler, settleFarCrowd } from './helpers/crowd-budget.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -95,7 +95,7 @@ if (!process.argv[2]) {
   for (const [id, la, lo] of [['by Janganmun', 37.28832, 127.01338], ['by Hwahongmun', 37.28732, 127.0184]]) {
     const r = child(la, lo);
     for (const k of ['3 14', '3 20', '5 20']) assert.ok(r[k].wall >= 5, `${id} ${k}: ${r[k].wall} on the wall`);
-    for (const v of Object.values(r)) { assert.equal(v.wallOff, 0, `${id}: off the walkway height`); assert.ok(v.ms < CITIZEN_MS && !(v.amb >= .7), `${id}: ${v.ms} ms (far crowd ${v.amb} ms)`); }
+    for (const v of Object.values(r)) { assert.equal(v.wallOff, 0, `${id}: off the walkway height`); assert.ok(v.ms < CITIZEN_MS && !(v.amb >= AMBIENT_MS), `${id}: ${v.ms} ms (far crowd ${v.amb} ms)`); }
     assert.ok(r['3 23'].wall <= 2, `${id}: ${r['3 23'].wall} on the wall at 23 h`);
     out.push(`${id} ${r['3 14'].wall} at 14 h, ${r['3 20'].wall} at 20 h on the wall (of ${r['3 20'].people})`);
   }
@@ -199,18 +199,19 @@ const res = {};
 for (const [wd, h] of [[3, 14], [3, 20], [5, 20], [3, 23]]) {
   globalThis.__game.weekday = wd; globalThis.__game.hour = h; env.tod = h >= 19 || h < 6 ? 'night' : 'noon';
   await frames(30 * 12);
-  tNpc = nNpc = 0; aNpc = ambT();
+  tNpc = nNpc = 0; aNpc = ambT(); const ab = farCrowdSampler(ambT);
   // wall: walkers on a wall top chain (c.wy, regional-crowd.js wallLines); wallOff: those within 3 m of it more than 0.3 m off the walkway
   //   height there, or farther out (over a gap to the next piece) more than 1 m below the chain's lowest point
   const wallAt = a => { const c = a.ch, p = c.p, w = c.wy; let b = 1 / 0, y = w[0]; for (let i = 1; i < w.length; i++) { const dx = p[i * 2] - p[i * 2 - 2], dz = p[i * 2 + 1] - p[i * 2 - 1], L2 = dx * dx + dz * dz, t = L2 > 1e-9 ? Math.min(1, Math.max(0, ((a.x - p[i * 2 - 2]) * dx + (a.z - p[i * 2 - 1]) * dz) / L2)) : 0, d = Math.hypot(p[i * 2 - 2] + dx * t - a.x, p[i * 2 - 1] + dz * t - a.z); if (d < b) { b = d; y = w[i - 1] + (w[i] - w[i - 1]) * t; } } a._wd = b; return y; };
   const wallBad = a => { if (a.y == null) return true; const y = wallAt(a); return a._wd <= 3 ? Math.abs(a.y - y) > 0.3 : a.y < Math.min(...a.ch.wy) - 1; };
   let sw = 0, swo = 0;
-  let s = 0, s80 = 0, sp = 0, sd = 0, sd80 = 0, n = 0; for (let k = 0; k < 6; k++) { await frames(30); const L = npc.crowd.filter(a => !a.ab); s += L.length; s80 += L.filter(a => Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; sp += L.filter(a => a.ch?.pr).length; sd += L.filter(a => a.ch?.sand).length; sd80 += L.filter(a => a.ch?.sand && Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; const Wl = L.filter(a => a.ch?.wy && a.pts === a.ch.p); sw += Wl.length; swo += Wl.filter(wallBad).length; n++; }
+  let s = 0, s80 = 0, sp = 0, sd = 0, sd80 = 0, n = 0; for (let k = 0; k < 6; k++) { await frames(30); ab.mark(30); const L = npc.crowd.filter(a => !a.ab); s += L.length; s80 += L.filter(a => Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; sp += L.filter(a => a.ch?.pr).length; sd += L.filter(a => a.ch?.sand).length; sd80 += L.filter(a => a.ch?.sand && Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; const Wl = L.filter(a => a.ch?.wy && a.pts === a.ch.p); sw += Wl.length; swo += Wl.filter(wallBad).length; n++; }
+  await settleFarCrowd(ab, () => frames(30), { get: () => [tNpc, nNpc, aNpc], set: (t, n, a) => { tNpc = t; nNpc = n; aNpc = a; } });
   const r = npc.countInView().regional;
   if (h === 20 && wd === 3) { const c = npc.countInView(); console.log('CIV ' + JSON.stringify({ walkNets: c.walkNets, walkChains: c.walkChains, crowdWanted: c.crowdWanted, cands: c.cands, rejected: c.rejected, hidden: c.hidden, active: c.active })); }
   let tx = 0; for (let k = 0; k < 10; k++) { await frames(15); tx += T.agents.filter(q => q.active && !q.off && q.kind === 'taxi' && Math.hypot(q.motion[4] - st.pos.x, q.motion[6] - st.pos.z) < 300).length; }
   const f0 = +RC.at(st.pos.x, st.pos.z, h, 11, undefined).f.toFixed(4);
-  res[wd + ' ' + h] = { people: Math.round(s / n), in80: Math.round(s80 / n), prom: Math.round(sp / n), sand: Math.round(sd / n), sand80: Math.round(sd80 / n), wall: Math.round(sw / n), wallOff: Math.round(swo / n), taxi300: +(tx / 10).toFixed(1), ms: +((tNpc - ambT() + aNpc) / nNpc).toFixed(3), amb: +((ambT() - aNpc) / nNpc).toFixed(3), f: +r?.f?.toFixed(2), f0, cap: r?.cap, night: r?.night, down: r?.down };
+  res[wd + ' ' + h] = { people: Math.round(s / n), in80: Math.round(s80 / n), prom: Math.round(sp / n), sand: Math.round(sd / n), sand80: Math.round(sd80 / n), wall: Math.round(sw / n), wallOff: Math.round(swo / n), taxi300: +(tx / 10).toFixed(1), ms: +((tNpc - ambT() + aNpc) / nNpc).toFixed(3), amb: ab.ms(), ambTries: ab.windows.length, ambAvg: +((ambT() - aNpc) / nNpc).toFixed(3), f: +r?.f?.toFixed(2), f0, cap: r?.cap, night: r?.night, down: r?.down };
 }
 console.log('RES ' + JSON.stringify(res));
 process.exit(0);

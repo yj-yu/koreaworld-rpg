@@ -490,9 +490,13 @@ The white parasol and blue cloth draw on the lower left of the [2015 photograph]
 
 [여행사 소개](https://www.uritours.com/sights/golden-lane-bowling/)와 [2010년 사진 설명](https://commons.wikimedia.org/?curid=31639095)은 각각 40개가 넘는 레인과 45개를 언급한다. 도면이나 현행 운영 자료가 없어, 약 67m 폭에 두 레인씩 21쌍을 배치한 추정이다. 파울선에서 첫 핀까지는 일반 텐핀 규격인 18.29m를 썼다. 실내 통로, 신발 대여대와 가구의 위치, 점수판 표시, 주차 위치, 후면과 야간 조명은 추정이다.
 
+2010년 실내 사진과 2012년 점수판 사진에는 좌석 앞 입력대에도 화면 두 개가 나란히 보인다. 2012년 사진에 보이는 공 회수기의 둥근 덮개와 옆면의 붉은 띠, 받침 위에 놓인 공을 모델에 반영했다. 회수기 수와 크기, 공의 색과 배치는 추정이다.
+
 The two OSM footprints and roof parts supply the broad dimensions. The low front roof, the 10 m gable and the three 13.5 m vent caps follow mapped height estimates. The central roof is reddish and the annexe much lighter in Copernicus Sentinel-2 L2A tile 51SYD on 21 September 2025 and 14 May 2026. The 10 m data do not resolve the windows. Street and interior details come from the linked photographs by Stefan Krasowski (2010, CC BY 2.0) and Laika ac (2012, CC BY-SA 2.0). The models and signage are original.
 
 The sources give different lane counts. We fitted 21 pairs across the available width and used the usual 18.29 m from foul line to head pin. The interior plan, seat and counter layout, screen images, parked shuttle, rear elevation and night lighting are reconstructions. This is a walkable setting. The pins, displays and bus are stationary.
+
+The 2010 and 2012 interior photographs show two screens on the console in front of the seats. The curved ball return hood, red stripe and balls on the rack follow the 2012 view. The number and size of the returns, the ball colours and their arrangement are estimates.
 
 <a id="river-ice"></a>
 ### 류경원, 인민야외빙상장, 평양스케이트파크 / Taedong riverside skating venues
@@ -687,3 +691,59 @@ Both search names describe the silhouettes. The heights and roof details, hidden
 Compare the [riverside view](https://chosonsinbo.com/2023/06/10-175/) and [front elevation](https://chosonsinbo.com/2024/09/30sk-33/) with the [unnamed footprint](https://www.openstreetmap.org/relation/16216923) near the Hapjang River. The courtyard, octagonal projection and adjacent high rises support a tentative identification. Sentinel-2 views from 21 September 2025 and 14 May 2026 provide context at the scale of the river and blocks.
 
 The [dining room photographs](https://chosonsinbo.com/2024/03/23-171/) informed the blue chairs, white tables and mountain screens. The roof of the octagonal bay, rear elevations, garden and connecting doors are interpretations. Original geometry and paint depict the roof tiles, panels and landscape. No photographs are included.
+
+<a id="masikryong"></a>
+### 마식령호텔과 대화봉 / Masikryong and Taehwa Peak
+
+[호텔 입구](https://commons.wikimedia.org/?curid=36440328)와 [로비 사진](https://chosonsinbo.com/2025/02/24-284/)을 함께 보면 낮은 목조 박공 뒤의 높은 홀이 보인다. [장비 대여소](https://www.uritours.com/blog/how-to-ski-in-north-korea-at-masik-pass/)와 [스키 장비](https://commons.wikimedia.org/?curid=31632720)는 보관대와 장비의 크기, 색을 잡는 데 썼다. [하부 승강장](https://commons.wikimedia.org/?curid=31632692)과 [정상](https://commons.wikimedia.org/?curid=31632682)을 대조해 서로 다른 지붕을 그렸다. [산장 외관](https://commons.wikimedia.org/?curid=75726604), [창가](https://commons.wikimedia.org/?curid=31632696), [매대](https://commons.wikimedia.org/?curid=31632684)를 참고해 육각 처마와 나무 창틀, 식기를 만들었다.
+
+The [hotel entrance](https://commons.wikimedia.org/?curid=36440328) and [lobby photographs](https://chosonsinbo.com/2025/02/24-284/) show a high hall behind a low timber gable. The [rental room](https://www.uritours.com/blog/how-to-ski-in-north-korea-at-masik-pass/) and [ski equipment](https://commons.wikimedia.org/?curid=31632720) guided the scale and colours of the racks. Compare the roofs of the [valley station](https://commons.wikimedia.org/?curid=31632692) and [summit](https://commons.wikimedia.org/?curid=31632682). The hexagonal eaves, window frames and tableware draw on the [lodge exterior](https://commons.wikimedia.org/?curid=75726604), [window seating](https://commons.wikimedia.org/?curid=31632696) and [counter](https://commons.wikimedia.org/?curid=31632684).
+
+[곤돌라](https://www.openstreetmap.org/way/781582731), [2인승 의자](https://www.openstreetmap.org/way/781582730), [지붕 통로](https://www.openstreetmap.org/way/1266591308)는 OpenStreetMap의 선형을 따랐다. Sentinel-2 L2A 52SCJ의 2026년 5월 1일 영상에서 활강로와 건물군의 위치를 비교했다. 보도에 나온 정상 높이는 해발 1,363 m이며 게임 지형 높이와 다르다. 지도용 이름과 고도를 적은 현장 간판이 확인되지 않아 목재와 금속 마감으로 표현했다. [회전바퀴](https://commons.wikimedia.org/?curid=31632687)와 [제설기](https://commons.wikimedia.org/?curid=31632688)는 사진을 보며 단순화했다. 승강장과 휴게소의 검색 이름, 매표창 위치, 실내 동선, 지주 높이, 처짐과 운행 속도, 차량 수와 간격은 게임용으로 정했다. 사진은 안내 자료로만 사용했다.
+
+The [gondola](https://www.openstreetmap.org/way/781582731), [double chair](https://www.openstreetmap.org/way/781582730) and [covered passage](https://www.openstreetmap.org/way/1266591308) follow OpenStreetMap alignments. The May 1, 2026 Sentinel-2 L2A image of tile 52SCJ helped place the runs and building clusters. The reported summit elevation of 1,363 m differs from the game terrain. Timber and metal finishes are estimates. The map labels and height have no verified placement on the building. The [return wheel](https://commons.wikimedia.org/?curid=31632687) and [snow cannon](https://commons.wikimedia.org/?curid=31632688) are simplified. Map labels for the station and lodge, the ticket windows, interior routes, support heights, sag, speed, vehicle counts and spacing are game estimates. Photographs served as visual references only.
+
+[골짜기 사진](https://commons.wikimedia.org/?curid=31632690)과 [활강로](https://www.openstreetmap.org/way/241550919)를 대조해 OSM에 기록된 길 26개를 따라 나무를 비웠다. [경계 그물](https://commons.wikimedia.org/?curid=31632724), [투광등](https://commons.wikimedia.org/?curid=31632686)과 [스키 복장](https://commons.wikimedia.org/?curid=31632722)은 사진을 보며 단순화했다. 폭과 표지판 위치, 야간 조명, 활강 동선과 시간은 게임 지형에 맞춘 추정이다. 11개 구간의 스키어는 경관용이다.
+
+The [valley view](https://commons.wikimedia.org/?curid=31632690) and [mapped piste](https://www.openstreetmap.org/way/241550919) informed the tree clearings along 26 OpenStreetMap ways. The [nets](https://commons.wikimedia.org/?curid=31632724), [floodlights](https://commons.wikimedia.org/?curid=31632686) and [ski outfits](https://commons.wikimedia.org/?curid=31632722) follow photographs. Widths, marker placement, night lighting, hours and skier paths are estimates for the game terrain. Skiers on the eleven sections are scenery.
+
+<a id="sinuiju-square"></a>
+### 신의주청년역과 역전 / Sinuiju Station and the square
+
+[승강장 쪽 역사](https://commons.wikimedia.org/?curid=99575949)과 [승강장 사진 및 방문기](https://www.youngpioneertours.com/sinuiju-railway-station/)를 참고했다. 기존 시계탑 아래에 통로를 내고 사진 속 기둥과 지붕 아래 휜 철골을 본떴다. 방문기에 나오는 매점과 음료 손수레를 넣었다. 매표창, 좌석, 조명과 실내 통로의 위치는 추정이다.
+
+The [trackside elevation](https://commons.wikimedia.org/?curid=99575949) and [platform photographs and travel account](https://www.youngpioneertours.com/sinuiju-railway-station/) guided the columns and curved steelwork. A passage runs under the existing clock tower. A shop and drinks cart follow the account. Locations of the ticket windows, seats, lighting and indoor passages are estimates.
+
+[사적관](https://www.openstreetmap.org/relation/2900164)의 두 안뜰과 [광장](https://www.openstreetmap.org/way/613757126)은 OpenStreetMap을 참고했다. [2014년 8월 보도](https://www.dailynk.com/?p=220850)에는 [사적관을 바라본 옛 사진](https://commons.wikimedia.org/?curid=25793405)과 달리 광장에 두 동상이 보인다. 게임에는 얼굴을 단순화한 정지 조형물을 놓았다. 단상의 위치와 높이, 기둥 수, 전시물과 동선은 추정이다.
+
+The [museum footprint](https://www.openstreetmap.org/relation/2900164) gives two inner courts. The [square](https://www.openstreetmap.org/way/613757126) follows OpenStreetMap. The [earlier view](https://commons.wikimedia.org/?curid=25793405) shows the colonnade in the distance. An [August 2014 report](https://www.dailynk.com/?p=220850) shows two figures in the square. The game uses two static sculptures with simplified faces. The pedestal position and height, column count, exhibits and walking routes are estimates.
+
+[정거장려관](https://www.openstreetmap.org/way/591160377)과 [도서관](https://www.openstreetmap.org/way/591162393)의 평면은 지도에서, 지붕색과 주변 배치는 Sentinel-2 L2A 51TXE의 2025년 9월 21일과 2026년 9월 4일 영상에서 확인했다. 10 m 화소로 판별하기 어려운 창과 간판, 층수, 가구는 게임용으로 정했다. [2023년 보도](https://chosonsinbo.com/2023/06/13-147/) 속 평안북도과학기술도서관과 같은 장소인지는 확인할 수 없다. 원본 사진과 위성영상은 게임에 넣지 않았다.
+
+The [hotel](https://www.openstreetmap.org/way/591160377) and [library](https://www.openstreetmap.org/way/591162393) follow mapped footprints. Sentinel-2 L2A tile 51TXE from 21 September 2025 and 4 September 2026 informed roof colours and nearby building groups. The 10 m pixels cannot resolve windows, signs, storeys or furnishings. These are game estimates. The location of the science and technology library in a [2023 report](https://chosonsinbo.com/2023/06/13-147/) remains unconfirmed. The game contains no source photographs or satellite images.
+
+<a id="island-atrium"></a>
+### 양각도국제호텔 로비 / Yanggakdo International Hotel lobby
+
+[로비의 두 방향 사진](https://www.youngpioneertours.com/yanggakdo-hotel/)에서 경사진 격자 천장 아래로 등과 야자수가 늘어서고, 광택이 나는 바닥에 둥근 무늬가 보인다. 계단 난간 위쪽은 접수대 앞을 가로지르는 회랑으로 이었다. [컴퓨터 자리](https://commons.wikimedia.org/?curid=31637794)와 [국제전화기](https://commons.wikimedia.org/?curid=31637801)는 예전 사진에 나온 탁자와 기기를 참고했다.
+
+다른 시기의 모습을 한 장면에 담았다. 집기의 위치와 수, 회랑 폭, 계단 높이와 사진 밖의 공간은 추정했다. 컴퓨터, 전화, 승강기는 전시용이다. 간판과 바닥 무늬는 새로 그렸다.
+
+[Two views of the lobby](https://www.youngpioneertours.com/yanggakdo-hotel/) show rows of lights under a sloping grid ceiling, palms and a circular pattern on the polished floor. A staircase leads to the gallery across reception. Earlier views of a [computer desk](https://commons.wikimedia.org/?curid=31637794) and an [international telephone](https://commons.wikimedia.org/?curid=31637801) informed the two booths.
+
+The scene combines different dates. Furniture counts and positions, gallery width, stair height and areas outside the photographs are estimates. The computer, phone and lifts are props. The lettering and floor pattern are original geometry.
+
+<a id="rajin-square"></a>
+### 라진 남산호텔과 광장, 황금의삼각주은행 / Namsan Hotel, Rajin Square and Golden Triangle Bank
+
+[남산호텔 야경과 실내](https://www.youngpioneertours.com/the-namsan-hotel-in-rason/)에서 처마 불빛, 현관 양옆의 침엽수, 서점과 커피점의 방향, 나무 칸막이, 침대 사이의 시계와 전화기를 참고했다. [호텔 윤곽](https://www.openstreetmap.org/way/388512684)과 [현관 지붕](https://www.openstreetmap.org/way/389021608)을 따로 맞췄다. 객실 위치, 계단과 보이지 않는 면의 창 배열은 추정했다. 옥상 화면에는 직접 그린 바다 풍경을 넣었다.
+
+The [night and interior views](https://www.youngpioneertours.com/the-namsan-hotel-in-rason/) show the roof lights, conifers, timber screens, clock and telephone. The account places the bookshop to the left and the coffee shop to the right. The [hotel](https://www.openstreetmap.org/way/388512684) and [entrance canopy](https://www.openstreetmap.org/way/389021608) have separate outlines. The location of the room, stairs and unseen windows is estimated. The rooftop screen shows an original seascape.
+
+[광장과 은행 정면](https://www.38north.org/2014/12/rfrank121614/), [은행 창구와 광장 음식점](https://www.youngpioneertours.com/5-best-things-to-do-in-rason/)을 대조했다. 광장의 흰 원, 유리 매대와 덧지붕, [길 건너 아파트](https://www.openstreetmap.org/way/1159667014)의 외벽 색과 [은행](https://www.openstreetmap.org/way/388719122)의 청색 유리, 네 기둥과 한영 간판을 참고했다. 서로 다른 시기의 모습이다. [남쪽 녹지](https://www.openstreetmap.org/way/1159667000)와 주변 도로를 기준으로 광장을 배치했다. 건물 높이, 매대 크기와 위치, 메뉴와 창구 간격은 추정했다. 은행의 앞 계단은 옆길과 겹치지 않도록 건물 윤곽 안에 뒀다.
+
+Compare the [square and bank entrance](https://www.38north.org/2014/12/rfrank121614/) with the [bank hall and street food stop](https://www.youngpioneertours.com/5-best-things-to-do-in-rason/). The references span different years. They informed the pavement circles, the glass frontage with its awning, the colours on the [apartment block](https://www.openstreetmap.org/way/1159667014) and the [bank's](https://www.openstreetmap.org/way/388719122) blue glass, four columns and bilingual sign. The [planted strip](https://www.openstreetmap.org/way/1159667000) and surrounding roads locate the square. Heights, the size and position of the grill, menu and teller spacing are estimates. The bank steps fit within the mapped footprint to leave the service road open.
+
+2026년 9월 12일 [Copernicus Sentinel-2 L2A](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_52TFM_20260912_0_L2A)의 10m 자연색 영상은 큰 지붕과 광장의 상대 위치를 확인하는 데만 썼다. 사진이나 위성 영상은 게임에 넣지 않았다.
+
+The 10 m true-colour image from [Copernicus Sentinel-2 L2A, 12 September 2026](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_52TFM_20260912_0_L2A) supports only the broad positions of the square and large roofs. No photos or satellite pixels ship with these models.

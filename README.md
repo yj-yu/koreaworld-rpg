@@ -55,15 +55,15 @@ npm run dev            # http://localhost:5199
 Press the `Contribute (O)` button at the top of the game screen to report something right where you are standing. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [nationwide roadmap](docs/OPEN-SOURCE-ROADMAP.md) for details. Everyone's share of the work and our thanks are in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 <!-- credits:top:start -->
-Open source leaderboard, 2026-12-21. Points come only from merged work; see [how credit works](docs/OPEN-SOURCE-CREDITS.md) and [everyone](CONTRIBUTORS.md).
+Open source leaderboard, 2026-12-22. Points come only from merged work; see [how credit works](docs/OPEN-SOURCE-CREDITS.md) and [everyone](CONTRIBUTORS.md).
 
 | # | Who | Share | Points | This week | Recognition |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 80.2% | 2563.0 | 1088.7 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 9.1% | 291.3 | 171.0 | Core contributor |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 8.2% | 263.1 | 223.2 | Core contributor |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 1.7% | 54.2 | 46.2 | Thanks list |
-| 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.8% | 24.2 | 24.2 | Thanks list |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 76.9% | 2804.9 | 1194.3 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 10.8% | 392.3 | 226.9 | Core contributor |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 9.6% | 350.3 | 298.9 | Core contributor |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.0% | 74.2 | 55.9 | Thanks list |
+| 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.7% | 24.2 | 24.2 | Thanks list |
 <!-- credits:top:end -->
 
 | Way | Good for | What you do |
@@ -179,15 +179,15 @@ npm run dev            # http://localhost:5199
 게임 화면 위쪽의 `오픈소스 (O)` 버튼을 누르면 지금 서 있는 자리에서 바로 제보할 수 있습니다. 자세한 안내는 [CONTRIBUTING.md](CONTRIBUTING.md)와 [전국 확장 로드맵](docs/OPEN-SOURCE-ROADMAP.md)에 있습니다. 모두의 기여 비율과 감사 인사는 [CONTRIBUTORS.md](CONTRIBUTORS.md)에 있습니다.
 
 <!-- credits:top:start -->
-오픈소스 리더보드, 2026-12-21 기준. 점수는 머지된 작업에서만 나옵니다. [점수 방식](docs/OPEN-SOURCE-CREDITS.md#한국어), [전체 명단](CONTRIBUTORS.md#기여자).
+오픈소스 리더보드, 2026-12-22 기준. 점수는 머지된 작업에서만 나옵니다. [점수 방식](docs/OPEN-SOURCE-CREDITS.md#한국어), [전체 명단](CONTRIBUTORS.md#기여자).
 
 | # | 누구 | 비율 | 점수 | 이번 주 | 인정 |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 80.2% | 2563.0 | 1088.7 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 9.1% | 291.3 | 171.0 | 핵심 기여자 |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 8.2% | 263.1 | 223.2 | 핵심 기여자 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 1.7% | 54.2 | 46.2 | 감사 명단 |
-| 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.8% | 24.2 | 24.2 | 감사 명단 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 76.9% | 2804.9 | 1194.3 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 10.8% | 392.3 | 226.9 | 핵심 기여자 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 9.6% | 350.3 | 298.9 | 핵심 기여자 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.0% | 74.2 | 55.9 | 감사 명단 |
+| 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.7% | 24.2 | 24.2 | 감사 명단 |
 <!-- credits:top:end -->
 
 | 방법 | 이런 분께 | 하는 일 |

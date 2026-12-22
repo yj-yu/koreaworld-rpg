@@ -80,9 +80,13 @@ export function serviceMenu(c, J, buy, atm) {
 export function roofStop(coll, x, z, gy) {
   const top = coll.roofAt(x, z, Infinity);
   const lift = coll.lastRoof?.roofLift;
+  if (lift === false) return;
   if (lift) {
     const { x, z, floors } = lift;
-    const roof = coll.roofAt(x, z, Infinity);
+    const rise = coll.lastRoof.liftRise;
+    const at = rise == null ? undefined : top + rise;
+    const roof = coll.roofAt(x, z, at ?? Infinity);
+    if (at != null && Math.abs(roof - at) > .05) return;
     if (coll.lastRoof?.roofLift !== lift || !(roof > gy + 15 && roof < gy + 400)) return;
     return { x, z, top: roof, n: floors };
   }
@@ -162,6 +166,9 @@ export async function createCityInteract(g) {
     if (r.won > 0 && q.addWon) { q.addWon(r.won); g.toast(fmt(globalThis.__i18n?.tr?.(T.kpass) ?? T.kpass, { k: r.n, n: r.won.toLocaleString() })); }
   };
   function metroQuote(station) {
+    // One game fare covers the whole paid rail area. No K-Pass credit
+    // or urban transfer discount on an intercity ticket.
+    if (station.intercity) return {s:station.name,sf:2600};
     const s = station.labelName ?? station.name, h = hourNow(), [h0, h1x] = regionSido(st.pos) && J.subwayHKr ? J.subwayHKr.h : dayType() === 'wd' ? J.subwayH : J.subwayHWe || J.subwayH, nye = !Number.isInteger(globalThis.__game?.weekday) && J.subwayNye && new Date(Date.now() + 3 * 36e5).toISOString().slice(5, 10) === '12-31', h1 = Math.max(h1x, nye ? J.subwayNye.h1 : 0, !regionSido(st.pos) && lunarLate() ? J.subwayLunar?.h1 || 0 : 0), hm = v => String(v % 24 | 0).padStart(2, '0') + ':' + String(Math.round(v % 1 * 60)).padStart(2, '0');
     // 서울 도시철도는 대략 05:30 첫차, 평일 01:00 막차(2022-06 연장 운행), 토, 일, 공휴일은 자정 막차 (노선,역마다 다름). 그 사이에는 개찰구가 닫혀 탈 수 없다
     if (h >= h1 - 24 && h < h0) return { closed: fmt(T.subwayOff, { a: hm(h0), b: hm(h1) }) };
@@ -175,7 +182,11 @@ export async function createCityInteract(g) {
   async function metroEnter(station, active) {
     const { closed, s, sf, xs, D, add } = metroQuote(station);
     if (closed) { g.toast(closed); return null; }
-    if (!await pay(sf, fmt(T.gate, { n:sf.toLocaleString(), s }), active)) return null;
+    const receipt = fmt(T.gate, { n:sf.toLocaleString(), s });
+    if (station.intercity) {
+      return await pay(sf, receipt, active) ? { origin:station, paidExtra:0 } : null;
+    }
+    if (!await pay(sf, receipt, active)) return null;
     kpRide(sf);
     xfer = { t:Date.now(), paid:xs.base, k:xs.k, metro:true };
     return { origin:station, D, add, paidExtra:0 };

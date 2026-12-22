@@ -238,6 +238,26 @@ let plazaLow = false;
 let setupMs = 0;
 const setupClock = hongdae && mock.method(performance, 'now', () => setupMs += .04);
 const npc = createNpcManager(scene, camera, () => null, manifest, hAt, cAt, streamer, coll, st, env, weather, () => weatherRun || plazaLow, () => {});
+// Do not advance the frame between a confirmed crossing and these checks.
+const destination = { x: 24000, z: -86000 };
+function checkArrival() {
+  streamer.korea = { north: { has: (x,z) => x === destination.x && z === destination.z } };
+  npc.onTeleport(st.pos);
+  assert.equal(npc.inNorth, false);
+  const residents = npc.citizens;
+  npc.onTeleport(destination);
+  assert.equal(npc.inNorth, true);
+  assert.equal(npc.active.length + npc.crowd.length, 0);
+  assert.equal(npc.nearest, null);
+  assert.ok(npc.meshes.every(m => !m.visible && !m.count));
+  assert.equal(npc.openDrawer(), false);
+  assert.equal(npc.interactNearest(), false);
+  delete streamer.korea;
+  npc.onTeleport(st.pos);
+  assert.equal(npc.inNorth, false);
+  assert.equal(npc.citizens, residents);
+}
+if (!process.argv[2]) checkArrival();
 await npc.readyPromise;
 
 globalThis.__game.traffic = T;
@@ -1711,5 +1731,15 @@ for (const [request,delay,angle] of [['askJoke',0,.06],['askQuiet',40,0],['askCh
   assert.match(again.gl,delay>200?/걸을까요/:request==='askCheer'?/저도 기운/:request==='askQuiet'?/편했어요/:/혼자 웃었어요/);
 }
 console.log('[PASS] Friends match a real W-key walk, wait for a reply and remember the outcome');
-if (!process.argv[2]) await checkParkWalks();
+if (!process.argv[2]) {
+  // Rebuild the street roster after the one-friend walk above.
+  st.pos.set(X,hAt(X,Z),Z);
+  npc.update(1/30,st.pos,env.tod,'clear');
+  assert.ok(npc.active.length && npc.crowd.length && npc.meshes.some(m => m.visible && m.count));
+  checkArrival();
+  npc.update(1/30,st.pos,env.tod,'clear');
+  assert.ok(npc.active.length && npc.crowd.length);
+  console.log('[PASS] Citizen region at arrival before and after loading');
+  await checkParkWalks();
+}
 process.exit(0);

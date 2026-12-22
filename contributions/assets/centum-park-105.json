@@ -1,0 +1,19 @@
+{
+  "id": "centum-park-105",
+  "kind": "landmark",
+  "name": "The Sharp Centum Park I 105 (더샵 센텀파크 1차 105동)",
+  "files": [
+    "models/heroes/centum-park-105.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.12191,
+    35.1791814
+  ],
+  "notes": "Original geometry by scripts/gen-centum-park-one.mjs. Outline and height from OpenStreetMap contributors (ODbL). Upper screens, entrances, facade and lighting estimated. References in audit/regional-landmarks/centum-park-one.md."
+}

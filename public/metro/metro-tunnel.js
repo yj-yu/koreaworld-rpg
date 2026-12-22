@@ -6,6 +6,11 @@ import { shift } from './metro-rail.js';
 // See docs/metro-platforms/transfers.tsv. The palette describes the
 // photographed passage or landing, not every wall in the station.
 const stone=0xddd9cf,white=0xe1e4e3,tile=0xdedccf,steel=0xb7c0c3;
+const terminals={
+  부산:[0xc6cacf,white,'panel',0x21a590,0x8159a1],
+  수서:[stone,white,'panel',0x704361,0x704361],
+  서울:[stone,white,'panel']
+};
 const galleries={
   // wall, ceiling, detail, optional left and right bands
   서울역:[stone,white,'panel'], 시청:[0xd4d8df,white,'ashlar'],
@@ -314,7 +319,7 @@ export function createTunnels(T,scene,finishes) {
 }
 
 export function transferMesh(T,curve,color,finishes,station) {
-  const style=color && (galleries[station?.name] || (station && landingFinish(station)) ||
+  const style=color && ((station?.intercity && terminals[station.name]) || galleries[station?.name] || (station && landingFinish(station)) ||
     [stone,white,'panel']);
   const mesh=new T.Mesh(sweep(T,curve,true,color && Number.parseInt(color.slice(1),16),style),
     lineBore(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),finishes,true,style?.[2]));

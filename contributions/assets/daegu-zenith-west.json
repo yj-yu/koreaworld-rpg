@@ -1,0 +1,19 @@
+{
+  "id": "daegu-zenith-west",
+  "kind": "landmark",
+  "name": "Suseong Doosan We've the Zenith North West (수성 두산위브더제니스 북측 서관)",
+  "files": [
+    "models/heroes/daegu-zenith-west.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.628321,
+    35.8610922
+  ],
+  "notes": "Original geometry by scripts/gen-daegu-zenith.mjs. Plans and levels from OpenStreetMap contributors (ODbL). Heights, facade details and lights estimated. See audit/regional-landmarks/daegu-zenith.md."
+}

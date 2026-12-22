@@ -1,4 +1,5 @@
 // Inspect the packed mesh itself. The game-level test covers LOD, terrain and pedestrian collisions.
+import { openSeoulFacade } from '../public/metro/seoul-terminal.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
@@ -166,5 +167,19 @@ for (const [x, y, height, width] of labels) {
   const extent = box.getSize(new Vector3());
   assert.ok(count > 70 && Math.abs(extent.z - width) < .03 && Math.abs(extent.y - height) < .03,
     'east-facing sign at ' + [x,y]);
+}
+// The public rail layer opens the five original bays in the loaded
+// landmark. Check the glass and its backing, including after a revisit.
+scene.children[0].name='lm-near-seoul-station';
+const facade=openSeoulFacade(scene);
+for(let visit=0;visit<2;visit++) {
+  facade.update();
+  for(const z of [100,110,120,130,140]) {
+    const through=ray(1,1.45,z+.69,-1,0);
+    assert.ok(!through || through.point.x<-14,'closed entrance behind door '+z);
+  }
+  assert.ok(east(9.3,.31).point.x>38.5,'historic station remains intact');
+  facade.restore();
+  assert.ok(east(1.45,120.69).point.x>-5,'restore the unloaded entrance');
 }
 console.log('[PASS] Seoul Station roof, clearance and signage', summary(stats));

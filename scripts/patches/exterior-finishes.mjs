@@ -43,6 +43,18 @@ if (!wall[0][1].includes('uniform highp sampler2DArray tR01Colour')) {
       .replace(/textureGrad\(tR01Gran[AN],wlU,/, 'surfaceRead(tR01'+layer+',vec3(wlU,1.),');
   }
 }
+// Surface detail 5000 marks solid painted wood (pavilion columns,
+// rails and beams). Keep lighting, rain and snow but skip the facade
+// classification that treats saturated red paint as a brick wall.
+if (!wall[1][1].includes('float wFinish=')) {
+  wall[1][1]=wall[1][1]
+    .replace('float wQb=', 'float wFinish=step(.5,abs(vR01D-5000.));float wQb=')
+    .replace('wFc=(1.-step(.45', 'wFc=wFinish*(1.-step(.45')
+    .replace('float wD=step(-.5', 'float wD=wFinish*step(-.5');
+}
+if (!wall[1][1].includes('wFc=wFinish*') || !wall[1][1].includes('wD=wFinish*'))
+  throw Error('Expected wall finish masks');
+
 section(wall[0], 'finishes', `
 ${scans}
 // Array layers have no gradient. Pass the original two-dimensional
@@ -256,6 +268,27 @@ const startRepair = roadColor[1].indexOf('else if(pick>.82)');
 if (endGrid < 0 || startRepair > endGrid) throw Error('Unexpected road wear grid');
 roadColor[1] = roadColor[1].slice(0, startRepair < 0 ? endGrid : startRepair).trimEnd()
   + '\n' + repairs + roadColor[1].slice(endGrid);
+
+// The worker retains sidewalk collisions on authored timber and stone.
+// Ordinary ribbon UV.x is distance from the kerb in metre units. The
+// pavilion uses local metres offset by -16 (timber) or -32 (stone).
+const deck = `if(isWalk>.5&&vRdUv.x< -8.){
+  bool wood=vRdUv.x> -24.;
+  float grain=trN(vRdUv*vec2(1.4,31.));
+  float tone=wood ? .89+.22*grain : .94+.12*trN(vR01L.xz*11.);
+  diffuseColor.rgb=vColor.rgb*mix(1.,tone,1.-S(.014,.055,rdFw));
+  stPaved=0.;
+  rdRough=wood ? .71 : .85;
+  rdSn=(.75+.25*mac);
+}else `;
+const walk = 'if(isWalk>.5){\n  float cw=vRdUv.x,cl=vRdUv.y;';
+const anchor = 'float walkHeight=0.,walkSeal=0.;';
+const from = roadColor[1].indexOf(anchor), to = roadColor[1].indexOf(walk,from);
+if (from<0 || to<0) throw Error('Expected sidewalk material');
+const oldDeck=roadColor[1].slice(from+anchor.length,to).trim();
+if (oldDeck && !oldDeck.startsWith('if(isWalk>.5&&vRdUv.x< -8.)'))
+  throw Error('Unexpected section before the sidewalk material');
+roadColor[1]=roadColor[1].slice(0,from+anchor.length)+'\n'+deck+roadColor[1].slice(to);
 
 // Perturb around the actual road normal so hills and banking keep their slope.
 // Pixel footprint and material masks soften the aggregate on worn or wet roads.

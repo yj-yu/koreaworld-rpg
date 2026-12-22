@@ -198,9 +198,50 @@ function portico(m){
 }
 
 function ball(m,x,y,z,c){
-  for(const [lo,hi,a,b] of [[-.105,-.05,.028,.095],[-.05,.05,.095,.095],[.05,.11,.095,.022]]){
-    m.ring(x,z,a,a,y+lo,b,b,y+hi,lo>0?tint(c,1.17):c,7,null);
+  // Six latitude bands keep the 22 cm balls round on the 2 cm vertex grid.
+  const rim=(i,s)=>[x+.054*cos(i*PI/4),y+s*.094,z+.054*sin(i*PI/4)];
+  for(const s of pair){
+    const pole=[x,y+s*.108,z],shade=tint(c,s>0?1.32:.68);
+    for(let i=0;i<8;i++)m.tri(pole,rim(i+s,s),rim(i,s),shade);
   }
+  for(const [lo,hi,a,b] of [[-.094,-.054,.054,.094],[-.054,0,.094,.108],
+    [0,.054,.108,.094],[.054,.094,.094,.054]]){
+    m.ring(x,z,a,a,y+lo,b,b,y+hi,tint(c,1+lo*2.5),8,null);
+  }
+}
+// The hood faces the seats. The rack is lower and narrower, but its rails
+// and the balls resting between them still reach the walker's shin probe.
+function ballReturn(m,x,n){
+  const base=deck+.435,top=deck+.817,rail=deck+.54;
+  if(!m.near){
+    // Keep both the height and the length visible before the detail arrives.
+    panel(m,x,3.2,.48,deck,top,limestone);
+    sheet(m,x,3.49,.395,1.9,rail,steel);
+    return;
+  }
+  m.box(x,3.51,.394,1.86,deck,base,0x535856);
+  m.rect(x,2.87,.48,.67,top,deck);
+  m.rect(x,3.82,.394,1.24,deck+.66,deck);
+  // Pale shell around the dark outlet, with a narrow red band on each side.
+  const rim=[[-.24,base],[-.24,top-.15],[-.18,top-.047],[-.09,top],
+    [.09,top],[.18,top-.047],[.24,top-.15],[.24,base]];
+  for(let i=1;i<rim.length;i++){
+    const [u,y]=rim[i-1],[v,t]=rim[i];
+    const a=[x+u,y,3.205],b=[x+v,t,3.205],c=[x+v,t,2.535],d=[x+u,y,2.535];
+    m.face(a,b,c,d,i===1||i===7?0xb0aca3:0xe8e4d7);
+    m.tri([x,base,3.205],b,a,limestone);
+    m.tri([x,base,2.535],d,c,limestone);
+  }
+  panel(m,x,3.222,.26,base,top-.122,0x222326);
+  for(const s of pair){
+    const p=x+s*.256;
+    m.face([p,base+.08,3.17],[p,base+.08,2.57],
+      [p,base+.137,2.57],[p,base+.137,3.17],0xab3328);
+    m.box(x+s*.135,3.812,.064,1.26,base-.017,rail,chrome);
+  }
+  m.box(x,4.415,.323,.062,base,rail+.036,steel);
+  for(let j=0;j<3;j++)ball(m,x,deck+.55,3.39+j*.25,
+    [0x222a34,0x694375,0x2f5b48,0x8c4e4a][(n+j)%4]);
 }
 function bench(m,x,z,n){
   const c=n%2?0x1c3350:0x334793;
@@ -219,16 +260,13 @@ function score(m,x,n){
   const a=middle?.893:x-.04;
   partition(m,a,4.57,.762,.79,deck,deck+.93,0xbcb7ac);
   m.box(a,4.43,.754,.54,deck+.92,deck+1.43,limestone);
-  panel(m,a,4.725,.6,deck+.98,deck+1.36,white,15);
+  panel(m,a,4.725,.66,deck+.98,deck+1.36,white,15);
   m.box(a,4.9,.65,.254,deck+.922,deck+.963,shadow);
   m.box(a,4.9,.54,.208,deck+.963,deck+.984,0x969390);
-  const u=x+bay/2;
-  if(n<20){
-    partition(m,u,3.51,.394,1.86,deck,deck+.435,0x535856);
-    m.box(u,2.87,.477,.67,deck+.397,deck+.817,0xb8c5cc);
-    for(const s of pair)m.box(u+s*.135,3.84,.064,1.3,deck+.419,deck+.502,0x919b9e);
-    for(let j=0;j<3;j++)ball(m,u,deck+.543,3.39+j*.25,
-      [0x222a34,0x694375,0x2f5b48,0x8c4e4a][(n+j)%4]);
+  for(const s of pair){
+    const u=a+s*.144;
+    for(let j=0;j<3;j++)sheet(m,u,4.837+j*.062,j===2?.116:.212,.031,deck+1.006,steel);
+    sheet(m,u+s*.088,4.96,.041,.031,deck+1.006,0x9d342a);
   }
   if(middle){
     for(const s of pair){
@@ -431,6 +469,7 @@ export function goldLane(m){
   shuttle(m);
   m.box(0,4.71,67.27,54.95,-.76,deck-.108,0xc6bca7);
   m.tread(0,4.71,67.27,54.95,deck);
+  for(let i=0;i<20;i++)ballReturn(m,(i-9.5)*bay,i);
   if(!m.near){
     panel(m,0,-22.6,65,deck,6.22,0xd56a2b);
     for(let i=-10;i<=10;i++)sheet(m,i*bay,-9,bay-.19,22,deck+.08,0xd5a06a);

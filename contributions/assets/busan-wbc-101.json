@@ -1,0 +1,19 @@
+{
+  "id": "busan-wbc-101",
+  "kind": "landmark",
+  "name": "Busan WBC The Palace 101 (부산 WBC 더 팰리스 101동)",
+  "files": [
+    "models/heroes/busan-wbc-101.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1309764,
+    35.1657339
+  ],
+  "notes": "Original geometry by scripts/gen-centum-wbc.mjs. Outline and height from OpenStreetMap contributors (ODbL). Upper screens, entrances, facade and lighting estimated. References in audit/regional-landmarks/centum-wbc.md."
+}

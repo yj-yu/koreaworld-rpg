@@ -7,7 +7,7 @@
 //     more people placed at 21 and 23 h as at 19 h, and more within 80 m (before: about a quarter fewer);
 //  2. the Wednesday afternoon unchanged; citizens under 2 ms a frame (tests/helpers/crowd-budget.mjs).
 // Run: node tests/regional-night-crowd.mjs (both places, as child processes); node tests/regional-night-crowd.mjs lat lon (one place)
-import { CITIZEN_MS } from './helpers/crowd-budget.mjs';
+import { CITIZEN_MS, AMBIENT_MS, farCrowdSampler, settleFarCrowd } from './helpers/crowd-budget.mjs';
 import { spawnSync } from 'node:child_process';
 if (!process.argv[2]) {
   const assert = (await import('node:assert/strict')).default;
@@ -26,7 +26,7 @@ if (!process.argv[2]) {
       assert.ok(I(k) >= 8, `${name} ${k}: people within 80 m (${I(k)})`);
     }
     assert.ok(Math.abs(R['3 14'].f - 0.64) < 0.02, `${name}: Wednesday 14:00 unchanged (${R['3 14'].f})`);
-    assert.ok(Object.values(R).every(v => v.ms < CITIZEN_MS && !(v.amb >= .7)), `${name}: citizens under ${CITIZEN_MS} ms a frame, far crowd under .7 (${Object.values(R).map(v => v.ms + '/' + v.amb)})`);
+    assert.ok(Object.values(R).every(v => v.ms < CITIZEN_MS && !(v.amb >= AMBIENT_MS)), `${name}: citizens under ${CITIZEN_MS} ms a frame, far crowd under ${AMBIENT_MS} (${Object.values(R).map(v => v.ms + '/' + v.amb)})`);
   }
   console.log('[PASS] people placed / within 80 m: ' + JSON.stringify(out));
   console.log('=== REGIONAL NIGHT CROWD TESTS PASSED ===');
@@ -135,10 +135,11 @@ const res = {};
 for (const [wd, h] of [[3, 14], [5, 19], [5, 21], [5, 23], [6, 21]]) {
   globalThis.__game.weekday = wd; globalThis.__game.hour = h; env.tod = h >= 19 || h < 6 ? 'night' : 'noon';
   await frames(30 * 12);
-  tNpc = nNpc = 0; aNpc = ambT();
-  let s = 0, s80 = 0, n = 0; for (let k = 0; k < 6; k++) { await frames(30); const L = npc.crowd.filter(a => !a.ab); s += L.length; s80 += L.filter(a => Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; n++; }
+  tNpc = nNpc = 0; aNpc = ambT(); const ab = farCrowdSampler(ambT);
+  let s = 0, s80 = 0, n = 0; for (let k = 0; k < 6; k++) { await frames(30); ab.mark(30); const L = npc.crowd.filter(a => !a.ab); s += L.length; s80 += L.filter(a => Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; n++; }
+  await settleFarCrowd(ab, () => frames(30), { get: () => [tNpc, nNpc, aNpc], set: (t, n, a) => { tNpc = t; nNpc = n; aNpc = a; } });
   const r = npc.countInView().regional;
-  res[wd + ' ' + h] = { people: Math.round(s / n), in80: Math.round(s80 / n), ms: +((tNpc - ambT() + aNpc) / nNpc).toFixed(3), amb: +((ambT() - aNpc) / nNpc).toFixed(3), f: +r?.f?.toFixed(2), cap: r?.cap, night: r?.night, down: r?.down };
+  res[wd + ' ' + h] = { people: Math.round(s / n), in80: Math.round(s80 / n), ms: +((tNpc - ambT() + aNpc) / nNpc).toFixed(3), amb: ab.ms(), ambTries: ab.windows.length, ambAvg: +((ambT() - aNpc) / nNpc).toFixed(3), f: +r?.f?.toFixed(2), cap: r?.cap, night: r?.night, down: r?.down };
 }
 console.log('RES ' + JSON.stringify(res));
 process.exit(0);

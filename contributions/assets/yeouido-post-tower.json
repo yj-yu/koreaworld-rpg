@@ -1,0 +1,19 @@
+{
+  "id": "yeouido-post-tower",
+  "kind": "landmark",
+  "name": "Yeouido Post Office (여의도우체국)",
+  "files": [
+    "models/heroes/yeouido-post-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.92626455674,
+    37.52242609283
+  ],
+  "notes": "Original procedural model of the post office and office tower at 60 Yeouinaru-ro in Yeouido. The 33 storeys and footprint follow the existing city lot -10_9 #41, checked against https://www.openstreetmap.org/way/681807943 (OpenStreetMap contributors). The 150.8 m roof and 156.8 m high parapet follow the reconstruction section at https://ko.wikipedia.org/wiki/서울영등포우체국 . The silver fins, split elevations, typical office plan and rolled glass frontage were checked against https://www.officefind.co.kr/여의도동35-1여의도포스트타워 . The roof enclosure and landing deck were compared with Esri World Imagery Wayback releases 64001 and 12718 at zoom 19. The curve, glazing rhythm, entrance position, roof machinery, helipad dimensions and illumination are estimated. The in-game lift gives access to the landing deck. The forecourt uses local interpolation between nearby dry ground samples. Original geometry, letterforms and textures from scripts/gen-yeouido-towers.mjs. No photographs or logo files embedded."
+}

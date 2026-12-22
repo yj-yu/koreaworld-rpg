@@ -8,7 +8,7 @@ import { localLandmarkFiles } from './helpers/landmark-meshes.mjs';
 import { Scene } from '../src/three-ns.js';
 import { cgcFloorAt } from '../src/cheonggyecheon.js';
 import { terrainTileCoords } from '../src/chunk-format.js';
-import { decodeSurfaceTile, sampleTri } from '../src/streamer.js';
+import { ChunkCollider, decodeSurfaceTile, sampleTri } from '../src/streamer.js';
 
 const catalog = JSON.parse(readFileSync('public/data/landmarks-meta.json'));
 const { origin, terrain } = JSON.parse(readFileSync('public/chunks/manifest.json'));
@@ -35,6 +35,7 @@ const models = [
   'hanyang-wall-35',
   'hanyang-wall-36',
   'palace-temple-yeoraesa',
+  ...catalog.meta.filter(m => Array.isArray(m.roofLift)).map(m => m.id),
 ];
 const filtered = catalog.meta.filter((m) => models.includes(m.id));
 assert.equal(filtered.length, models.length);
@@ -50,7 +51,8 @@ let manager,
   ready = false;
 try {
   const { createLandmarkManager } = await import('../src/landmarks/index.js');
-  manager = createLandmarkManager({ scene: new Scene(), heightAt: ground, hasTerrainAt: () => ready, origin });
+  const coll = new ChunkCollider();
+  manager = createLandmarkManager({ scene: new Scene(), coll, heightAt: ground, hasTerrainAt: () => ready, origin });
   const snapshot = (e) => [
     e.nearGroup.position.x,
     e.nearGroup.position.z,
@@ -58,11 +60,24 @@ try {
     e.farMesh?.position.y,
     ...e.footprints.map((f) => f.top),
   ];
+  // A shared place can have several identical floor counts. Every
+  // landing must belong to its own lift, also under a higher roof.
+  function checkLifts(e) {
+    if (!Array.isArray(e.roofLift)) return;
+    for (const lift of e.roofLift) {
+      const { x, z, level } = lift;
+      const y = level == null ? Infinity : e.y + level;
+      const top = coll.roofAt(x, z, y);
+      assert.equal(coll.lastRoof?.roofLift, lift, e.id + ' lift destination ' + x + ', ' + z);
+      if (level != null) assert.ok(Math.abs(top - y) < .005, e.id + ' covered floor');
+    }
+  }
   const before = new Map();
   for (const e of manager.entries) {
     await manager.ensureNear(e);
     manager.update(e);
     assert.ok(e.nearLoaded, e.id);
+    checkLifts(e);
     before.set(e.id, snapshot(e));
   }
   assert.equal(before.size, models.length);
@@ -83,6 +98,7 @@ try {
       }
     for (let i = 0; i < 4; i++) manager.update({ x: e.x + (i % 2 ? 0.2 : -0.2), z: e.z + Math.cos(i) });
     assert.deepEqual(snapshot(e), b, e.id);
+    checkLifts(e);
   }
   console.log('[PASS] Landmark registration across streaming boundaries', before.size);
 } finally {

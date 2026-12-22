@@ -128,12 +128,19 @@ export function createLazy(A) {
       R.subway = createSubwaySystem({ scene,
         walk: { tracePass, quality: () => isLow() ? 'low' : env.quality, st, keys, velVec, camera, renderer, getPerson, surfaceAt,
           citizens: () => R.npc, interact: () => R.interact, riding: () => traffic.riding || R.cj?.busy || R.npc?.open },
-        isDriving: () => st.mode === 'drive', origin: O, heightAt, sampleTerrainPair, mapRoads: manifest.mapRoads, mapW: manifest.mapW, streamer, onJourney: (from, to) => {
+        isDriving: () => st.mode === 'drive', origin: O, heightAt, sampleTerrainPair, mapRoads: manifest.mapRoads, mapW: manifest.mapW, streamer, onJourney: (from, to, brand, rideSeconds) => {
           const km = Mh(to.x - from.x, to.z - from.z) / 1e3;
-          if (km > .3) R.npc?.advClock?.(Math.round(5 + km * 1.2 / 32 * 60));
-        }, onToast: toast, stationsRaw }); // 지하철로 간 만큼 깃든 시민 시계: 기다리고 걷는 5분 + 선로 거리(직선 x 1.2) / 표정속도 32 km/h (추정)
+          // Intercity running times include intermediate stops. Urban rail uses its distance estimate.
+          const minutes = brand ? rideSeconds / 60 : km * 1.2 / 32 * 60;
+          if (km > .3) R.npc?.advClock?.(Math.round(5 + minutes));
+        }, onToast: toast, stationsRaw });
       map.drawExits = R.subway.drawExits;
-      mergeSubwayStations(R.subway.stations); return R.subway;
+      mergeSubwayStations(R.subway.stations);
+      for(const s of R.subway.rail.stations) {
+        map.addStation({name:s.name+' '+s.lines.map(id=>R.subway.lineLabel(id).split(' ')[0])
+          .filter((brand,i,all)=>all.indexOf(brand)===i).join('/'),kind:'station',x:s.exitX,z:s.exitZ});
+      }
+      return R.subway;
     },
     quests: async () => {
       const { loadQuestMeta, setPhotoSpots, createQuestManager } = await extMod('quests');

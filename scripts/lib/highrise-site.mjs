@@ -1,0 +1,132 @@
+// Move upper floors into a landmark without changing the worker's street
+// IDs, shops, road segments, walkable frontage or distant footprint.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { decodeChunk, encodeChunk, decodeHLOD, encodeHLOD, decodeTerrainTile } from '../../src/chunk-format.js';
+import { sampleTri } from '../../src/streamer.js';
+import { fixed, installRetail } from './retail-install.mjs';
+
+const read=path=>readFileSync('public/'+path);
+const hash=raw=>createHash('sha256').update(raw).digest('hex');
+const podium=6.5;
+
+function street(site,manifest,updates) {
+  const {tile,index,previous,flags,key}=site;
+  const info=manifest.chunks[tile.replace('_',',')], path='chunks/'+info.file;
+  const raw=read(path), {tx,tz,buildings,roads}=decodeChunk(raw);
+  const b=buildings[index];
+  const encode=()=>Buffer.from(encodeChunk(tx,tz,buildings,roads));
+  assert.ok(raw.equals(encode()) && raw.length===info.bytes);
+  assert.ok(b.flags===flags && (b.h===previous && !b.hEst || b.h===podium && b.hEst));
+  assert.equal(hash(JSON.stringify({...b,h:previous,hEst:0})),key,'refit the high-rise footprint');
+  const mean=axis=>b.pts.reduce((s,v,i)=>s+(i%2===axis?v:0),0)*2/b.pts.length;
+  const cx=mean(0),cz=mean(1);
+  b.h=podium;
+  b.hEst=1;
+  const next=encode();
+  assert.deepEqual(decodeChunk(next).roads,roads);
+  updates.set(path,next);
+  info.maxH=Math.round(Math.max(...buildings.map(t=>t.h)));
+  // The lobby may be in an adjoining wing of the same complex.
+  // Only the glazed frontage replaces automatic displays and awnings.
+  const {lobby,porch}=site;
+  const fitted=manifest.roofParts[tile.replace('_',',')]??={};
+  const host=buildings[lobby];
+  assert.equal(host.h,podium);
+  for(const k of new Set([index,lobby])){
+    const part={height:podium,fitted:true};
+    if(k===lobby)Object.assign(part,{porch,glassLobby:true});
+    // Older fitted entries did not distinguish glazing from paving.
+    if(fitted[k])assert.deepEqual(k===lobby?{glassLobby:true,...fitted[k]}:fitted[k],part);
+    fitted[k]=part;
+  }
+  const pins=manifest.namedBuildings.filter(([x,z,,name])=>
+    (name===site.name || name===site.previousName) && Math.hypot(site.x-x,site.z-z)<15);
+  // Some labelled wings have a surveyed footprint but no named map pin.
+  // Only add the explicit wing, and refuse to take over a nearby entrance.
+  if(!pins.length && site.addPin){
+    assert.ok(!manifest.namedBuildings.some(([x,z,,name])=>
+      name===site.name||Math.hypot(x-site.x,z-site.z)<15));
+    const row=[site.x,site.z,Math.round(site.h),site.name];
+    manifest.namedBuildings.push(row);
+    pins.push(row);
+  }
+  assert.equal(pins.length,1);
+  const [pin]=pins;
+  if(pin.length>4)assert.deepEqual(pin.slice(4),porch.slice(0,2));
+  pin.splice(2,4,Math.round(site.h),site.name,porch[0],porch[1]);
+  updates.set('chunks/manifest.json',Buffer.from(JSON.stringify(manifest)));
+
+  // These lots have no ARCH instances. Update only the source fingerprints.
+  const table='data/arch-map/index.json', data=read(table).toString();
+  const inst='data/arch-inst/'+tile+'.bin', bytes=read(inst);
+  const from=hash(raw),to=hash(next);
+  assert.equal(JSON.parse(data).chunks[info.file].chunkSha256,from);
+  assert.equal(data.split(from).length,2);
+  assert.equal(bytes.toString('ascii',0,4),'ARCH');
+  assert.equal(bytes.toString('hex',16,48),from);
+  assert.equal(bytes.readUInt16LE(14),buildings.length);
+  assert.equal(bytes.length,48+bytes.readUInt16LE(12)*28);
+  for(let i=48;i<bytes.length;i+=28)
+    assert.notEqual(bytes.readUInt16LE(i+26),index,'review new facade instance');
+  bytes.write(to,16,'hex');
+  updates.set(table,Buffer.from(data.replace(from,to)));
+  updates.set(inst,bytes);
+
+  const far=manifest.hlod.file, sky=read(far);
+  const blocks=decodeHLOD(Uint8Array.from(sky).buffer);
+  const packed=()=>Buffer.from(encodeHLOD(blocks));
+  assert.ok(packed().equals(sky));
+  const proxies=blocks.filter(t=>Math.hypot(t.cx-cx,t.cz-cz)<.01);
+  assert.equal(proxies.length,1);
+  const [proxy]=proxies;
+  // Both codecs use decimetres but decode into different numeric types.
+  assert.ok(proxy.kind===(site.kind??3) && [previous,podium].some(h=>h.toFixed(1)===proxy.h.toFixed(1)));
+  proxy.h=podium;
+  updates.set(far,packed());
+
+  // build-tower-names excludes the retained podium by height. Retire only
+  // its old elevation label. The street sign records are independent.
+  const labels='data/tower-names.json', text=read(labels).toString();
+  const source=JSON.parse(text);
+  const line=rows=>JSON.stringify(rows)+'\n';
+  assert.equal(line(source),text);
+  // Oriented label boxes are not necessarily centred on the map pin.
+  const [labelX,labelZ]=site.labelOrigin??[site.x,site.z];
+  const names=source.filter(([x,z,,,,,,name])=>!(
+    Math.hypot(labelX-x,labelZ-z)<.2 && name===(site.oldLabel??site.name)));
+  assert.ok(source.length-names.length<=1);
+  updates.set(labels,Buffer.from(line(names)));
+}
+
+export function installHighrise(site,asset,coll,far,walls,grade) {
+  const {id,name,english,x,z,h,r,ry}=site;
+  const source=read('chunks/manifest.json').toString(), manifest=JSON.parse(source);
+  assert.equal(JSON.stringify(manifest),source,'preserve manifest formatting');
+  const terrain=`chunks/height_${Math.floor(x/1000)}_${Math.floor(z/1000)}.bin`;
+  const bytes=grade?grade(read(terrain)):read(terrain);
+  const t=decodeTerrainTile(bytes);
+  const dem=sampleTri(t.heights,t.n,t.n,t.x0,t.z0,t.cell,x,z,t.cover);
+  const fitHeight=updates=>{
+    if(grade)updates.set(terrain,bytes);
+    street(site,manifest,updates);
+  };
+  // The near group rotates around its anchor. Far shapes are assembled in
+  // world axes so each centre needs the same rotation as the cladding.
+  const c=Math.cos(ry),s=Math.sin(ry);
+  const stop=([u,v,floors=site.floors,level])=>({
+    floors,x:fixed(x+c*u+s*v),z:fixed(z+c*v-s*u),
+    ...(level==null?{}:{level}),
+  });
+  const roofLift=site.landings ? site.landings.map(stop) : stop(site.landing);
+  const shapes=far.map(([l,r,a,b,y,Y,color,angle=0])=>{
+    const u=(l+r)/2,v=(a+b)/2;
+    return ['b',fixed(c*u+s*v),y,fixed(c*v-s*u),fixed(r-l),fixed(Y-y),fixed(b-a),ry+angle,color];
+  });
+  installRetail({x,z,dem,fitHeight,origin:manifest.origin},{
+    id,name,gu:site.gu??'강남구',h,r,ry,near:1250,pre:330,ev:750,
+    emissiveNight:1.05,walkableRoof:true,coll,roofLift,
+    ...(site.yOff==null?{}:{yOff:site.yOff}),
+  },asset,shapes,english,walls);
+}

@@ -1,15 +1,16 @@
 // Moored vessels and the boarding ramp along the Taedong.
 import { PI, sin, cos, TEX } from './model-kit.mjs';
+import { mujigae } from './mujigae.mjs';
 import { rim, cruise, ferry } from '../../public/app-ext/north-land.js';
 export { ryomyong, ryomyong70, ryomyong55, ryomyong50, ryomyong40, ryomyong35 } from './ryomyong-avenue.mjs';
 const sides = [-1, 1];
-const white = 0xeae9de, concrete = 0xcccac0, dark = 0x2e484e;
+const white = 0xeae9de, dark = 0x2e484e;
 
 // Two mapped moored vessels. Hull lengths and bearings follow w979388166 and w304526013.
 // The superstructures are estimates. They do not simulate scheduled services.
-function vessel(m, p, decks) {
+function hull(m, p, large) {
   const {length,beam}=p;
-  const w=length/2, d=beam/2, large=decks>1, deck=p.deck-m.site.y;
+  const w=length/2, d=beam/2, deck=p.deck-m.site.y;
   const outline=rim.concat(rim.slice(1,-1).reverse().map(([x,z])=>[x,-z]));
   const band=(y0,y1,scale0,scale1,c,cap)=>{
     for(let i=0;i<outline.length;i++) {
@@ -20,41 +21,39 @@ function vessel(m, p, decks) {
     }
   };
   band(-1.5,.38,.88,.96,0x823d34);
-  band(.38,deck,.96,1,0x1b414e,0xb1a798);
+  band(.38,deck,.96,1,large?0x244967:0x1b414e,0xb1a798);
   band(deck-.25,deck,1.002,1.002,white);
-  const floor=large?3.35:2.42;
-  for(let j=0;j<decks;j++) {
-    const y=deck+floor*j,l=length*(.712-.115*j),b=beam*(large?.76:.65);
-    const x=large?-5+4*j:-1;
-    m.box(x,0,l,b,y,y+floor,0xdce4e3,TEX.glass,2.1,floor);
-    m.box(x,0,l+3,b+1,y+floor-.5,y+floor,white);
-    m.box(x,0,l+2.8,b+1.15,y+floor-.69,y+floor-.51,j===1?0xc2673e:0x35828c);
-    if (m.near) for(const s of sides) {
-      for(let k=-l*.48;k<l*.5;k+=4.4)m.box(x+k,b*.505*s,.27,.45,y,y+floor,white);
-      if(!j && s>0)for(const at of large?[-33,29]:[-5.92])boardingDoors(m,at,b*.5,y);
-      else for(const u of [.5,1.06])m.box(x,(b*.5+.52)*s,l+2,.09,y+u,y+u+.085,white);
-    }
-    m.rect(x,0,l,b,y+floor);
-  }
-  const roof=deck+decks*floor;
-  if(large){
-    m.box(18,0,13,14,roof,roof+2.92,0x96b3be,TEX.glass,2.5,3);
-    m.box(18,0,14,15,roof+2.9,roof+3.43,white);
-    for(const s of sides)m.box(-18,4.9*s,6,2.3,roof,roof+2.74,0x4e7a82);
-    m.disc(16,0,.17,roof+3,17,white,8);
-    if(m.near){
-      rail(m,-49,44,-d+.28,deck);
-      rail(m,-49,-35.17,d-.28,deck);
-      rail(m,-30.75,26.92,d-.28,deck);
-      rail(m,31.32,44,d-.28,deck);
-      for(const x of [-36.4,-29.2,25.5,32.64])lifebuoy(m,x,d-.21,deck+.69);
-      for(let i=0;i<4;i++)m.box(-27+i*4.1,-4.9,3.5,4,roof,roof+.48,concrete);
-    }
-  }else launchPier(m,d,deck,roof);
-  m.block(outline.map(([x,z])=>[x*w,z*d]),deck);
+  return { deck, d, outline:outline.map(([x,z])=>[x*w,z*d]) };
 }
-export const ship = m=> vessel(m,cruise,3);
-export const launch = m=> vessel(m,ferry,1);
+
+export function ship(m) {
+  const {deck,d,outline}=hull(m,cruise,true);
+  mujigae(m,deck,outline);
+  if(m.near){
+    rail(m,-49,44,-d+.28,deck);
+    rail(m,-49,-35.17,d-.28,deck);
+    rail(m,-30.75,26.92,d-.28,deck);
+    rail(m,31.32,44,d-.28,deck);
+    for(const x of [-36.4,-29.2,25.5,32.64])lifebuoy(m,x,d-.21,deck+.69);
+  }
+  m.block(outline,deck);
+}
+
+export function launch(m) {
+  const {deck,d,outline}=hull(m,ferry,false);
+  const h=2.42,l=ferry.length*.712,b=ferry.beam*.65,x=-1,roof=deck+h;
+  m.box(x,0,l,b,deck,roof,0xdce4e3,TEX.glass,2.1,h);
+  m.box(x,0,l+3,b+1,roof-.5,roof,white);
+  m.box(x,0,l+2.8,b+1.15,roof-.69,roof-.51,0x35828c);
+  if(m.near)for(const s of sides){
+    for(let k=-l*.48;k<l*.5;k+=4.4)m.box(x+k,b*.505*s,.27,.45,deck,roof,white);
+    if(s>0)boardingDoors(m,-5.92,b*.5,deck);
+    else for(const u of [.5,1.06])m.box(x,(b*.5+.52)*s,l+2,.09,deck+u,deck+u+.085,white);
+  }
+  m.rect(x,0,l,b,roof);
+  launchPier(m,d,deck,roof);
+  m.block(outline,deck);
+}
 
 function rail(m,a,b,z,y) {
   const n=Math.ceil((b-a)/2.64);
