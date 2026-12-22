@@ -175,7 +175,9 @@ export const shore = [
   [275,-346],[285,-328],[285,-254],[272,-248],[272,-28],[276,-22],
   [276,57],[272,63],[272,274],[263,280],[263,455],[262,528],[268,535],
 ];
-export const level = 7.2;
+// Terrain tiles round the bank grade to 7.20 m. Keep the paving above
+// those triangles and below the adjoining road, without regrading it.
+export const level = 7.24;
 export function front(z) {
   for (let k=1; k<shore.length; k++) {
     const [x,b]=shore[k];
@@ -280,7 +282,7 @@ export function embankment(site,tower) {
       return;
     }
     if (d<31 || (u>165 && v>=-33 && v<=69)) cover[k]=0;
-    const base=level-.018;
+    const base=7.182;
     if (d<=30) heights[k]=base;
     else if (Math.abs(v-18)<56) heights[k]=base+(12-base)*Math.min(1,(d-30)/72);
     else if (d<64) heights[k]=base+(heights[k]-base)*(d-30)/34;

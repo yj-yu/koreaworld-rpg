@@ -15,6 +15,10 @@ scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
 const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
 // Look towards the detailed facades of the original models.
 const views={
+ 'mokdong-trapalace-a':[.38,.45,.86],
+ 'mokdong-trapalace-b':[.51,.44,.82],
+ 'mokdong-trapalace-c':[.38,.45,.86],
+ 'mokdong-trapalace-d':[.51,.44,.82],
  'dcube-residences':[-.815,.4,.54],
  'raemian-caelitus-101':[.59,.21,1],
  'raemian-caelitus-102':[1,.33,.73],
@@ -93,6 +97,10 @@ const views={
 // These GLBs wrap shopping floors drawn by the street chunk. Translate their
 // outlines to the generator's local origin, which need not be the mall centre.
 const podiums={
+ 'mokdong-trapalace-a':{chunk:'-19_8',x:-9492,z:4451,parts:[[53,-9493.2,4437.8,6.5,6.175,-2.244]]},
+ 'mokdong-trapalace-b':{chunk:'-20_9',x:-9503.09,z:4500.07,parts:[[109,-9504.2,4486.9,6.5,6.5,-1.526]]},
+ 'mokdong-trapalace-c':{chunk:'-19_8',x:-9407,z:4468,parts:[[55,-9408,4454.8,6.5,6.506,-1.57]]},
+ 'mokdong-trapalace-d':{chunk:'-19_9',x:-9418.01,z:4517.1,parts:[[346,-9419.2,4503.9,6.5,6.5,-1.241]]},
  'dcube-residences':{chunk:'-16_12',x:-7915,z:6474,parts:[[41,-7941.8,6452.6,6.5,6.5,-1.939]]},
  'raemian-caelitus-101':{chunk:'0_11',x:149.75,z:5524.225,parts:[[12,157.8,5504.8,6.5,6.5,-1.326]]},
  'raemian-caelitus-102':{chunk:'0_10',x:205.4,z:5462,parts:[[102,189.3,5454.3,6.5,6.476,-1.315]]},

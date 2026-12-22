@@ -38,11 +38,12 @@ async function paint() {
       try {
         const result=await source.render(x,z,level);
         if(result) {
-          // The mesh is the commit point. Any accompanying landmark
-          // placements must be complete when the renderer discovers it.
-          if(result.instances.length) publish(file+'.json',JSON.stringify({
-            layout:{axes:['north','east','up'],units:'cm',instances:result.instances}
+          // The mesh is the commit point. Landmark placements and tree
+          // counts must be complete when the renderer discovers it.
+          if(result.instances.length || result.treeCounts) publish(file+'.json',JSON.stringify({
+            layout:{axes:['north','east','up'],units:'cm',instances:result.instances,treeCounts:result.treeCounts}
           }));
+          else rmSync(file+'.json',{force:true});
           if (level===2) {
             if (result.treeIssue && !reported) {
               parentPort.postMessage({warning:id+' '+result.treeIssue});

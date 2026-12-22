@@ -338,6 +338,23 @@ for (const [key,wanted] of streams) {
       }
       if(key==='sinuiju'||key==='sinuiju-square'||entry.key==='yanggakdo')
         checkStationSurfaces(entry,level,source,offset,count);
+      if(entry.key==='square'){
+        // A change to the walking surface must also reach both shipped meshes.
+        const y=atlas.sites.find(p=>p.key==='square').y;
+        const hit=new THREE.Vector3(),down=new THREE.Vector3(0,-1,0);
+        const vertex=i=>new THREE.Vector3(source.readInt16LE(i)/50,source.readInt16LE(i+2)/50,source.readInt16LE(i+4)/50);
+        for(const v of [185,217,247]){
+          const ray=new THREE.Ray(new THREE.Vector3(front(v)-8,0,v),down);
+          let paving;
+          for(let i=offset;i<offset+count*13;i+=39){
+            if(ray.intersectTriangle(vertex(i),vertex(i+13),vertex(i+26),false,hit)){
+              paving=y+hit.y;
+              break;
+            }
+          }
+          assert.ok(Math.abs(paving-land.level)<.011,level+' promenade height at '+v+' is '+paving);
+        }
+      }
       if(entry.key==='hwasonggak'){
         // A missing detail stream must not turn solid tables or open door
         // leaves into invisible walls. Match a top face to each footprint.
@@ -608,7 +625,7 @@ assert.equal(w.north.deck(...world(sites.walkway,0,50)),undefined);
 assert.equal(w.north.deck(...world(sites.wonsan,42,5)),sites.wonsan.y);
 assert.equal(w.north.deck(...world(sites.wonsan,0,7)),undefined);
 for (let z=shore[0][1]+1;z<shore.at(-1)[1];z+=3) {
-  assert.equal(w.north.deck(...world(sites.square,front(z)-3,z)),7.2);
+  assert.equal(w.north.deck(...world(sites.square,front(z)-3,z)),land.level);
   assert.equal(w.north.deck(...world(sites.square,front(z)+2,z)),undefined);
 }
 // City and mountain shortcuts land at the same authored approaches as
@@ -992,7 +1009,7 @@ for(const [u,v] of [[-59,-77],[-65,118]])for(const direction of [1,-1]){
 for(const [v,end,h] of [[185,290.24,5],[247,290.24,5],[510,276.83,3.5]]) {
   for(const off of [-1.12,0,1.12]){
     const start=front(v)-2;
-    let prev=7.2;
+    let prev=land.level;
     for(let i=0;i<=800;i++){
       const u=start+(end-start)*(1-Math.abs(i-400)/400);
       const [x,z]=world(sites.square,u,v+off);
@@ -1002,7 +1019,7 @@ for(const [v,end,h] of [[185,290.24,5],[247,290.24,5],[510,276.83,3.5]]) {
       if(i===400)assert.equal(y,h);
       prev=y;
     }
-    assert.equal(prev,7.2);
+    assert.equal(prev,land.level);
   }
 }
 for(const key of ['ship','launch']) {
@@ -1054,6 +1071,14 @@ async function groundAt(x,z) {
   if(!fields.has(id))fields.set(id,decodeTerrainTile(await w.buildTerrain(tx,tz)));
   const f=fields.get(id);
   return sampleTri(f.heights,f.n,f.n,f.x0,f.z0,f.cell,x,z,f.cover);
+}
+// Terrain tile compression rounds heights to decimetres. Check the decoded
+// triangles against the paving beside both boarding stairs.
+for(let v=178;v<=259;v+=.5)for(let d=5;d<=12;d++){
+  const [x,z]=world(sites.square,front(v)-d,v);
+  const floor=local.deck(x,z);
+  assert.equal(floor,land.level);
+  assert.ok(floor-(await groundAt(x,z))>.028,'Quay paving meets terrain at '+[v,d]);
 }
 function checkKerb(p,traffic,x,z,yaw,pitch) {
   // Keep the whole camera arm on the same pedestrian area as the player.

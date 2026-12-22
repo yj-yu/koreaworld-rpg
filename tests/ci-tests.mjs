@@ -18,7 +18,7 @@ for (const path of ['src/environment.js', 'src/tree-distance.js', 'src/camera.js
 for (const path of ['src/streamer.js', 'src/facade-grid.js', 'src/zero-hitch.js', 'src/gpu-upload.js', 'src/chunk-worker.js', 'public/chunks/c_1_2.bin']) {
   assert.deepEqual(browserChecks([path]), { render: false, flight: true }, path);
 }
-for (const paths of [['src/main.js'], ['src/tree-shadows.js'], ['tests/perf-budget.mjs'], ['src/streamer.js', 'src/environment.js']]) {
+for (const paths of [['src/main.js'], ['src/tree-shadows.js'], ['src/tree-species.js'], ['tests/perf-budget.mjs'], ['src/streamer.js', 'src/environment.js']]) {
   assert.deepEqual(browserChecks(paths), { render: true, flight: true });
 }
 for (const path of ['README.md', 'public/npc/npc.js', 'public/phone/phone.js', 'public/i18n/en.json', 'public/korea/bs_1_2.json', 'src/ui/menu.css']) {
@@ -86,6 +86,9 @@ assert.equal(plan(['tests/perf-budget.mjs']).testsOnly, false);
 const names = files => [...plan(files).selected.keys()];
 assert.ok(names(['src/chunk-worker.js']).includes('seoul-station.mjs'));
 assert.ok(names(['src/streamer.js']).includes('tree-distance.mjs'));
+for (const file of ['tree-distance', 'worker-tree-clearance', 'pc-compat', 'pc-world']) {
+  assert.ok(names(['src/tree-species.js']).includes(file + '.mjs'), file);
+}
 for (const path of ['src/chunk-worker.js', 'src/worker-tables.js', 'public/structs/road-structs.js']) {
   assert.ok(names([path]).includes('worker-tree-clearance.mjs'), path);
 }

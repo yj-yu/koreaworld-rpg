@@ -1,0 +1,19 @@
+{
+  "id": "suseong-view-102",
+  "kind": "landmark",
+  "name": "Suseong SK Leaders View 102 (수성 SK리더스뷰 102동)",
+  "files": [
+    "models/heroes/suseong-view-102.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6227338,
+    35.8378925
+  ],
+  "notes": "Original geometry by scripts/gen-suseong-view.mjs. Footprints from OpenStreetMap contributors (ODbL). Facade, crown and night lighting estimated. See audit/regional-landmarks/suseong-view.md."
+}

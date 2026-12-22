@@ -202,14 +202,15 @@ export async function openLandscape() {
         const cell=await map.cell(x,z,'mid');
         const chunk=await dispatch({type:'build',id:1,lod:'mid',...cell},'built');
         map.clearTrees(chunk);
-        if (chunk.trees0Mats?.length) stands.push({trees0Mats:chunk.trees0Mats});
+        const {trees0Mats,trees1Mats}=chunk;
+        if (trees0Mats?.length || trees1Mats?.length) stands.push({x,z,trees0Mats,trees1Mats});
         for(const group of ['road','wall','glass','shop','det'])
           add(group+'_'+x+'_'+z,group,chunk[group]);
       }
       let trees,treeIssue;
       try { trees=forest(tx,tz,detail,tile.lake,stands); }
       catch (e) { treeIssue=e.message; }
-      return {bytes:finish(),instances:placements(tx,tz,tile),trees,treeIssue,
+      return {bytes:finish(),instances:placements(tx,tz,tile),trees:trees?.bytes,treeCounts:trees?.counts,treeIssue,
         terrain:detail.idx.length/3,full:tile.idx.length/3,error:detail.error};
     }
     return {render,ground,city,map,close:map.restore};

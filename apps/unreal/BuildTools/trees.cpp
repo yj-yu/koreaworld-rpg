@@ -4,11 +4,25 @@
 #include <iostream>
 #include <iterator>
 #include <vector>
+#include <limits>
 
 int main(int argc,char** argv)
 {
     using namespace KoopTrees;
     assert(argc>=2);
+    const auto Check=[](const double* Input,std::size_t N,U32 Pine,U32 Zelkova,U32 Ginkgo)
+    {
+        const auto G=Groups::Read(9,Input,N);
+        assert(G.Counts[0]==Pine && G.Counts[1]==Zelkova && G.Counts[2]==Ginkgo);
+    };
+    const double Mixed[]={2,4,3},Sparse[]={0,9,0},Fraction[]={1.5,1.5,6};
+    const double Short[]={2,1,4},Long[]={2,5,3},Negative[]={3,-1,7};
+    const double Invalid[]={3,std::numeric_limits<double>::quiet_NaN(),6};
+    Check(Mixed,3,2,4,3);
+    Check(Sparse,3,0,9,0);
+    Check(nullptr,0,9,0,0);
+    Check(Mixed,2,9,0,0);
+    for (const auto* Bad : {Fraction,Short,Long,Negative,Invalid}) Check(Bad,3,9,0,0);
     std::size_t Total=0;
     for (int File=1;File<argc;File++)
     {

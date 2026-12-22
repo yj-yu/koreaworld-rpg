@@ -7,10 +7,11 @@ import { manifest, openMap } from '../tools/pc/world/terrain.mjs';
 
 function trees(chunk) {
   const rows = [];
-  for (const m of [chunk.trees0Mats, chunk.trees1Mats]) {
+  for (const key of ['trees0Mats', 'trees1Mats']) {
+    const m = chunk[key];
     if (!m) continue;
     assert.equal(m.length % 16, 0);
-    for (let i = 0; i < m.length; i += 16) rows.push(m.subarray(i, i + 16));
+    for (let i = 0; i < m.length; i += 16) rows.push([...m.subarray(i, i + 16), key]);
   }
   return rows;
 }
@@ -40,7 +41,9 @@ try {
     // still skip collision and detailed road transfers to the renderer.
     assert.equal(mid.coll, null);
     assert.equal(mid.roadSegs, null);
-    assert.equal(mid.trees1Mats, null);
+    // Include the worker slot in the match. A deciduous tree turning
+    // into a pine on approach would pass a position-only comparison.
+    assert.ok(mid.trees1Mats?.length, 'Missing broadleaf canopy');
     const close = new Set(trees(near).map(m => m.join(',')));
     const far = trees(mid);
     assert.ok(far.length > 20 && far.length < close.size, `Tree density at ${x},${z}`);
@@ -49,6 +52,7 @@ try {
     const batch = await load('mid', true);
     assert.ok(batch.archRoof?.length, 'Exercise instanced replacements');
     assert.deepEqual(batch.trees0Mats, mid.trees0Mats, `Instanced trees at ${x},${z}`);
+    assert.deepEqual(batch.trees1Mats, mid.trees1Mats, 'Instanced broadleaf canopy');
     for (const m of far) {
       assert.ok(close.has(m.join(',')), `Mid-only tree in ${x},${z} at ${m[12]},${m[14]}`);
       checked++;

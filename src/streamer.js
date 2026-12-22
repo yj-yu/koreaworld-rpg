@@ -40,6 +40,7 @@ import { skylineView } from './skyline-view.js';
 import { loadWorkerData, shopRows } from './worker-init-data.js';
 import { hypot as Mh } from './hyp.js';
 
+import { broadleafSpecies } from './tree-species.js';
 import { midTreeGeometry } from './tree-distance.js';
 import { treeInstances, treePacker } from './tree-shadows.js';
 import { treeSeason, seasonTint, cherryBloom, CHERRY_SHARE } from './season.js';
@@ -1667,6 +1668,20 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   tGeos.ginkC = tGeos.zelkC; tGeos.ginkT = tGeos.zelkT;
   tGeos.farC = midTreeGeometry();
   mats.far = hookM(new THREE.MeshLambertMaterial({ vertexColors: true, map: pTex, alphaTest: .17 }), 'far-tree-sway', swayV);
+  tGeos.farZ = midTreeGeometry('zelkova');
+  tGeos.farG = midTreeGeometry('ginkgo');
+  mats.farLeaf = hookM(new THREE.MeshLambertMaterial({ vertexColors: true, map: lTex, alphaTest: .12, side: THREE.DoubleSide }), 'far-tree-leaf', s => {
+    swayV(s, true);
+    // Retain variation across petals instead of painting a solid fan.
+    s.fragmentShader = s.fragmentShader.replace(BLOOM_F,
+      'vec3 leaves=diffuseColor.rgb;' + BLOOM_F +
+      'diffuseColor.rgb=mix(leaves,diffuseColor.rgb,clamp(.12+leaves.g*4.,0.,1.));');
+    // UV zero marks the trunk. Keep it opaque and independent of
+    // the leaf atlas, season tint, blossom and autumn colour.
+    s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>',
+      'if(vMapUv.y==0.)diffuseColor=vec4(vColor.rgb,1.);\n#include <alphatest_fragment>');
+  });
+  mats.farLeaf.color = mats.tree1.color;
   const tSwap = []; let tGlbDone = false;
   const tGlbP = Promise.all(SS.tr.map(n => loadGlbGeometries(assetUrl(`${NM[5]}${n}.glb?v=2`)).catch(() => null))).then(glbs => {
     // Taper, fluted roots and species-specific UVs are baked together.
@@ -1795,11 +1810,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const getTPool = (sl, m) => {
     let p = tPools.get(sl);
     if (!p) {
-      const im = treeInstances(tGeos[sl], m, sl === 'farC' ? 24576 : 8192);
+      const im = treeInstances(tGeos[sl], m, 8192);
       im.treeSlot = sl; im.userData.sharedGeo = true;
       if (!tGlbDone) tSwap.push({ im, sl });
       root.add(im); tPools.set(sl, p = { im, hs: new Set() });
-      if (sl !== 'farC') {
+      if (!sl.startsWith('far')) {
         im.onBeforeShadow = () => { p.full = im.count; im.count = p.near; };
         im.onAfterShadow = () => { im.count = p.full; };
       }
@@ -1928,9 +1943,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         krMod?.north?.clearTrees?.(built);
         const b=built.treeBs;
         settleBankTrees(built,getCachedT,readH,coverAt,b && entrancesNear(b[0],b[2],b[3]));
-        const tk = (built.tx * 31 + built.tz * 17) & 1 ? 'gink' : 'zelk';
+        const tk = broadleafSpecies(built.tx, built.tz).slice(0, 4);
         for (let [sl, m, arr, rs] of [['pineC', mats.tree0, built.trees0Mats, sh], ['pineT', mats.trunk, built.trees0Mats, false], [tk + 'C', mats.tree1, built.trees1Mats, sh], [tk + 'T', mats.trunk, built.trees1Mats, false]]) {
-          if (!near && sl[0] == 'p') { if (sl == 'pineC') sl = 'farC', m = mats.far; else continue; }
+          if (!near) {
+            if (sl.endsWith('T')) continue;
+            if (sl === 'pineC') { sl = 'farC'; m = mats.far; }
+            else { sl = tk === 'gink' ? 'farG' : 'farZ'; m = mats.farLeaf; }
+          }
           if (!arr?.length) continue;
           if (shell) {
             const p = getTPool(sl, m), h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9], on: false };

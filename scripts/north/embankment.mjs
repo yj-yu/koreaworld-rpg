@@ -32,7 +32,7 @@ function fir(m,x,z,y,h,i) {
 function stair(m,y) {
   const dz=17, width=103;
   for (let i=0;i<24;i++) {
-    const x=244-i*2.88,h=y+.20*(i+1);
+    const x=244-i*2.88,h=y*(1-(i+1)/24);
     m.box(x,dz,2.89,width,h-.42,h,0xbfb9ad);
   }
   for (const s of [-1,1]) {

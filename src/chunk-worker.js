@@ -917,7 +917,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     }
   }
 
-  // Mid 청크도 40% 밀도로 나무를 낸다(모두 trees0, streamer가 가벼운 원뿔로 그림): 가까운 반경 밖에서 숲이 직선으로 끊기지 않게
+  // Mid 청크도 40% 밀도로 원래 수종을 유지한다: 가까운 반경 밖에서 숲이 직선으로 끊기지 않게
   const trees0 = [], trees1 = [], tb = bounds();
   if (activeTiles.length) {
     const { cell = 10, x0: gX0 = hcx0, z0: gZ0 = hcz0 } = I.grid || {}, fi = (v, o) => fl((v - o) / cell);
@@ -935,7 +935,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       const y = ht(x, z);
       if (y > 560 && rnd(i, j + 3) < .6) continue;
       const rot = rnd(i + 2, j) * 6.28, c = Mcos(rot) * th, sn = Msin(rot) * th, pad = th * .65 + 2;
-      (pine || !isNear ? trees0 : trees1).push(c, 0, -sn, 0, 0, th, 0, 0, sn, 0, c, 0, x, y, z, 1);
+      (pine ? trees0 : trees1).push(c, 0, -sn, 0, 0, th, 0, 0, sn, 0, c, 0, x, y, z, 1);
       [x - pad, y - th * .15, z - pad, x + pad, y + th + 2, z + pad].forEach((v, j) => tb[j] = (j < 3 ? min : max)(tb[j], v));
     }
   }

@@ -1,43 +1,107 @@
 import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4 } from 'three';
 import { planes, inSphere } from './shell-pool.js';
 
+const instanceBuffer = size => new InstancedBufferAttribute(new Float32Array(size), 16).setUsage(DynamicDrawUsage);
+
 // The visible prefix is always written by the packer before drawing.
 // Initialising 24,576 identity matrices on the first distant tile is wasted work.
 export function treeInstances(geometry, material, capacity) {
   const im = new InstancedMesh(geometry, material, 0);
-  im.instanceMatrix = new InstancedBufferAttribute(new Float32Array(capacity * 16), 16).setUsage(DynamicDrawUsage);
+  im.instanceMatrix = instanceBuffer(capacity * 16);
   im.frustumCulled = false;
   im.receiveShadow = true;
   return im;
 }
 
-// The mid worker sends a single stand per 500 m chunk. A sphere can
-// reach far beyond a narrow band of trees on a slope. Test four tighter
-// boxes together so a camera turn still repacks at most once per tile.
-function standBounds(a) {
+// Mid trees have no collision or shadow partner to keep in slot order.
+// Partition the immutable matrices of each 500 m tile once, into 125 m squares.
+function stands(a, pine) {
   const cells = [];
   for (let i = 0; i < a.length; i += 16) {
     const x = a[i + 12], y = a[i + 13], z = a[i + 14], h = a[i + 5];
-    const k = (Math.floor(x / 250) & 1) + 2 * (Math.floor(z / 250) & 1);
-    const b = cells[k] ||= [x, y, z, x, y, z];
-    // Crown radius <= .28h, tip travel <= .0784h at maximum wind.
-    const r = .4 * h;
+    const k = (Math.floor(x / 125) & 3) + 4 * (Math.floor(z / 125) & 3);
+    const cell = cells[k] ||= { bounds: [x, y, z, x, y, z], rows: [] };
+    const b = cell.bounds;
+    // Crown radius plus a tip displacement of at most .0784h in wind.
+    const r = (pine ? .4 : .48) * h;
     b[0] = Math.min(b[0], x - r); b[3] = Math.max(b[3], x + r);
     b[1] = Math.min(b[1], y - .15 * h); b[4] = Math.max(b[4], y + h + 2);
     b[2] = Math.min(b[2], z - r); b[5] = Math.max(b[5], z + r);
+    cell.rows.push({ i, slot: -1 });
   }
   return cells.filter(Boolean);
 }
 
-function inStand(frustum, boxes) {
-  next: for (const b of boxes) {
-    for (const p of frustum) {
-      const { x, y, z } = p.normal;
-      if (x * b[x > 0 ? 3 : 0] + y * b[y > 0 ? 4 : 1] + z * b[z > 0 ? 5 : 2] + p.constant < 0) continue next;
-    }
-    return true;
+function visible(frustum, b) {
+  for (const p of frustum) {
+    const { x, y, z } = p.normal;
+    if (x * b[x > 0 ? 3 : 0] + y * b[y > 0 ? 4 : 1] + z * b[z > 0 ? 5 : 2] + p.constant < 0) return false;
   }
-  return false;
+  return true;
+}
+
+// Keep a dense prefix. Evicting a tree costs at most one move from the end.
+// Do not clear upload ranges between the simulation and the actual draw.
+function packStands(p, frustum) {
+  const active = p.active ||= new Set(), order = p.order ||= [];
+  const frame = p.frame = (p.frame || 0) + 1;
+  let count = 0, arrived = false;
+  for (const h of p.hs) {
+    if (h.vis) p.scan = true;
+    h.on = false;
+    if (h.vis?.visible === false) continue;
+    for (const c of h.cells ||= stands(h.a, p.im.treeSlot === 'farC')) {
+      if (!visible(frustum, c.bounds)) continue;
+      h.on = true;
+      c.frame = frame;
+      if (!c.source) { c.source = h.a; active.add(c); arrived = true; }
+      count += c.rows.length;
+    }
+  }
+  p.d = 0;
+  p.im.count = count;
+  p.im.visible = count > 0;
+  if (!arrived && order.length === count) return;
+  let m = p.im.instanceMatrix;
+  if (count > m.count) {
+    // A dense hillside can have more than one third of the original
+    // capacity in a single species. Retire its old GPU buffer first.
+    p.im.dispose();
+    const next = instanceBuffer(Math.max(count, 24576) * 16);
+    next.array.set(m.array);
+    p.im.instanceMatrix = m = next;
+  }
+  let changed = false;
+  for (const c of active) if (c.frame !== frame) {
+    active.delete(c);
+    c.source = null;
+    for (const row of c.rows) {
+      const last = order.pop(), i = row.slot;
+      row.slot = -1;
+      if (i === order.length) continue;
+      order[i] = last; last.slot = i;
+      m.array.copyWithin(i * 16, order.length * 16, order.length * 16 + 16);
+      if (i < count) { m.addUpdateRange(i * 16, 16); changed = true; }
+    }
+  }
+  const start = order.length;
+  if (arrived) for (const c of active) if (c.rows[0].slot === -1) {
+    for (const row of c.rows) {
+      row.slot = order.length;
+      order.push(row);
+      for (let i = 0; i < 16; i++) m.array[row.slot * 16 + i] = c.source[row.i + i];
+    }
+  }
+  if (count > start) { m.addUpdateRange(start * 16, (count - start) * 16); changed = true; }
+  if (!count) m.clearUpdateRanges();
+  else if (changed) {
+    // Limit pending ranges even if many simulation ticks precede a draw.
+    if (m.updateRanges.length > 128) {
+      m.clearUpdateRanges();
+      m.addUpdateRange(0, count * 16);
+    }
+    m.needsUpdate = true;
+  }
 }
 
 // Both the simulation and the renderer publish trees. A staged upload
@@ -49,16 +113,21 @@ export function treePacker(pools) {
     if (!same) { projection.copy(cam.projectionMatrix); inverse.copy(cam.matrixWorldInverse); }
     let frustum;
     for (const p of pools.values()) {
-      const { x, z } = cam.position, far = p.im.treeSlot === 'farC', shadows = shadowsOn && !far;
+      if (p.im.treeSlot?.startsWith('far')) {
+        if (!same || p.d || p.scan || !p.active) {
+          p.scan = false;
+          packStands(p, frustum ||= planes(cam, world));
+        }
+        continue;
+      }
+      const { x, z } = cam.position, shadows = shadowsOn;
       let ch = p.d || p.shadows !== shadows || (shadows && (Math.abs(x - p.x) > 16 || Math.abs(z - p.z) > 16)), o = 0;
       if (same && !ch && !p.scan) continue;
       p.scan = false;
       frustum ||= planes(cam, world);
       for (const h of p.hs) {
         if (h.vis) p.scan = true; // proxy visibility can change independently
-        const b = h.b, v = h.vis?.visible !== false && (far
-          ? inStand(frustum, h.boxes ||= standBounds(h.a))
-          : inSphere(frustum, b[0], b[1], b[2], b[3]));
+        const b = h.b, v = h.vis?.visible !== false && inSphere(frustum, b[0], b[1], b[2], b[3]);
         if (v !== h.on) h.on = v, ch = 1;
       }
       if (!ch) continue;

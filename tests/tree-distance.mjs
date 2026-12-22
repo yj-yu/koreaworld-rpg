@@ -4,7 +4,13 @@ import { THREE, S, manifest, overviewBuf, createZeroHitch } from '../scripts/str
 import { attachTrees, detachTrees } from '../src/tile-presentation.js';
 import { SWAY_K, SWAY_MAX_MS } from '../src/tree-wind.js';
 import { treeInstances, treePacker } from '../src/tree-shadows.js';
+import { broadleafSpecies } from '../src/tree-species.js';
 import { midTreeGeometry } from '../src/tree-distance.js';
+
+// Keep the original street selection on both sides of the origin.
+for (const x of [-104, -1, 0, 13]) for (const z of [-95, -2, 0, 71]) {
+  assert.equal(broadleafSpecies(x, z), (x * 31 + z * 17) & 1 ? 'ginkgo' : 'zelkova');
+}
 
 // Keep the old two open five-sided cones' budget. The stem and both
 // layers of needles share one draw and one transform in the forest pool.
@@ -70,53 +76,126 @@ for (const height of [6.5, 18]) {
 }
 pool.dispose();
 
-// One 500 m patch, four occupied corners and a clear line of sight
-// between them. The tile sphere overlaps every view in this test.
-const far = treeInstances(geometry, material, 4);
-far.treeSlot = 'farC';
-const forest = { im: far, hs: new Set() }, pack = treePacker([forest]);
-const patch = { p: forest, a: new Float32Array(4 * 16), b: [-250, 8, -250, 350], on: false };
+// Keep a sight line between four stands in the same 500 m tile. Aim a
+// narrow camera through every vertex, even at the strongest wind.
 const view = new OrthographicCamera(-.01, .01, .01, -.01, .1, 900);
-function aim(x, y, z = 60) {
-  view.position.set(x, y, z);
-  view.updateMatrixWorld();
-  pack(view, true);
-}
 const trees = [[-436, -416], [-88, -440], [-401, -52], [-62, -80]];
-for (const [i, [x, z]] of trees.entries()) {
-  world.makeRotationY(i * .9).scale(new Vector3(18, 18, 18)).setPosition(x, 0, z);
-  world.toArray(patch.a, 16 * i);
-}
-attachTrees(patch);
-aim(-250, 8);
-assert.equal(far.count, 0, 'Empty strip through a sparse hillside');
-aim(-436, 8);
-assert.equal(far.count, trees.length);
-assert.equal(far.castShadow, false);
-assert.deepEqual(far.instanceMatrix.array, patch.a);
-const version = far.instanceMatrix.version;
-for (let i = 0; i < trees.length; i++) {
-  world.fromArray(patch.a, i * 16);
-  for (let j = 0; j < position.count; j++) {
-    p.fromBufferAttribute(position, j);
-    // Aim the narrow view through every vertex at both wind extremes.
-    const offset = 18 * SWAY_K * SWAY_MAX_MS ** 2 * Math.max(0, p.y - .3) ** 2;
-    p.applyMatrix4(world);
-    for (const dx of [-offset, offset]) {
-      aim(p.x + dx, p.y);
-      assert.equal(far.count, trees.length, 'Clipped a root or swaying branch');
+for (const [slot, species] of [['farC'], ['farZ', 'zelkova'], ['farG', 'ginkgo']]) {
+  const mesh = midTreeGeometry(species), pos = mesh.attributes.position;
+  const far = treeInstances(mesh, material, 4);
+  far.treeSlot = slot;
+  assert.ok(mesh.index.count <= 30);
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    assert.ok(Math.hypot(p.x, p.z) <= (species ? .38 : .28) && p.y >= -.15 && p.y <= 1);
+    if (species) {
+      const { uv } = mesh.attributes;
+      if (i < 4) assert.equal(uv.getY(i), 0, 'Opaque bark');
+      else {
+        assert.ok(uv.getY(i) > 0);
+        assert.equal(uv.getX(i) > .5, species === 'ginkgo', 'Wrong half of leaf atlas');
+      }
     }
   }
+  const forest = { im: far, hs: new Set() }, pack = treePacker([forest]);
+  const patch = { p: forest, a: new Float32Array(4 * 16), b: [-250, 8, -250, 350], on: false };
+  function aim(x, y, z = 60) {
+    view.position.set(x, y, z);
+    view.updateMatrixWorld();
+    pack(view, true);
+  }
+  for (const [i, [x, z]] of trees.entries()) {
+    world.makeRotationY(i * .9).scale(new Vector3(18, 18, 18)).setPosition(x, 0, z);
+    world.toArray(patch.a, 16 * i);
+  }
+  attachTrees(patch);
+  aim(-250, 8);
+  assert.equal(far.visible, false);
+  assert.equal(far.count, 0, 'Empty strip through a sparse hillside');
+  for (let i = 0; i < trees.length; i++) {
+    aim(trees[i][0], 8);
+    assert.equal(far.count, 1);
+    assert.equal(far.visible, true);
+    assert.equal(far.castShadow, false);
+    const matrix = patch.a.subarray(16 * i, 16 * i + 16);
+    assert.deepEqual(far.instanceMatrix.array.subarray(0, 16), matrix);
+    const version = far.instanceMatrix.version;
+    world.fromArray(matrix);
+    for (let j = 0; j < pos.count; j++) {
+      p.fromBufferAttribute(pos, j);
+      const offset = 18 * SWAY_K * SWAY_MAX_MS ** 2 * Math.max(0, p.y - .3) ** 2;
+      p.applyMatrix4(world);
+      for (const dx of [-offset, offset]) {
+        aim(p.x + dx, p.y);
+        assert.equal(far.count, 1, 'Clipped a root or swaying branch');
+      }
+    }
+    assert.equal(far.instanceMatrix.version, version, 'Turning within one stand must not repack it');
+  }
+  aim(-436, 8, -460);
+  assert.equal(far.count, 0);
+  aim(-436, 8);
+  detachTrees(patch);
+  pack(view, true);
+  assert.equal(far.count, 0);
+  assert.deepEqual(far.instanceMatrix.updateRanges, []);
+  far.dispose();
+  mesh.dispose();
 }
-assert.equal(far.instanceMatrix.version, version, 'Turning within one stand must not repack it');
-aim(-436, 8, -460);
-assert.equal(far.count, 0);
-aim(-436, 8);
-detachTrees(patch);
-pack(view, true);
-assert.equal(far.count, 0);
-assert.deepEqual(far.instanceMatrix.updateRanges, []);
-far.dispose();
+
+// Replay changes without drawing after every camera update. Apply only
+// the declared upload ranges to a second buffer, just as WebGL does.
+{
+  const im = treeInstances(geometry, material, 3);
+  im.treeSlot = 'farG';
+  const group = { im, hs: new Set() }, fill = treePacker([group]);
+  const buffer = new Float32Array(160 * 16), patches = [];
+  const cam = new OrthographicCamera(-450, 450, 40, -40, .1, 1200);
+  const visible = new Set();
+  for (let j = 0; j < 17; j++) {
+    const arr = new Float32Array(16 * (j % 5 + 1));
+    for (let i = 0; i < arr.length; i += 16) {
+      world.makeScale(10, 10, 10).setPosition(j * 100, 2, -10 - i);
+      world.toArray(arr, i);
+    }
+    const h = { p: group, a: arr, vis: { visible: true } };
+    attachTrees(h);
+    patches.push(h);
+  }
+  let disposed = 0;
+  im.addEventListener('dispose', () => disposed++);
+  for (let t = 0; t < 224; t++) {
+    const h = patches[t * 13 % patches.length];
+    if (t % 3 === 0) h.vis.visible = !h.vis.visible;
+    if (t % 4 === 0) {
+      if (group.hs.has(h)) detachTrees(h);
+      else attachTrees(h);
+    }
+    const x = (t * 7 % 27 - 6) * 100;
+    cam.position.set(x, 2, 0);
+    cam.updateMatrixWorld();
+    fill(cam, false);
+    assert.ok(im.instanceMatrix.updateRanges.length <= 128);
+    if (t % 3 === 0 || (t >= 140 && t < 211)) continue;
+    visible.clear();
+    for (const row of group.hs) if (row.vis.visible && Math.abs(row.a[12] - x) < 450) {
+      for (let i = 0; i < row.a.length; i += 16) visible.add(row.a.subarray(i, i + 16).join(','));
+    }
+    const m = im.instanceMatrix;
+    for (const { start, count } of m.updateRanges) {
+      assert.ok(count && start + count <= m.array.length);
+      buffer.set(m.array.subarray(start, start + count), start);
+    }
+    m.clearUpdateRanges();
+    assert.equal(im.visible, visible.size > 0);
+    assert.equal(im.count, visible.size);
+    for (let i = 0; i < im.count * 16; i += 16) {
+      assert.ok(visible.delete(buffer.subarray(i, i + 16).join(',')), 'Stale or duplicate GPU slot');
+    }
+  }
+  assert.equal(disposed, 1, 'Release the small buffer on growth');
+  im.dispose();
+}
 material.dispose();
 geometry.dispose();
 
@@ -124,17 +203,23 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
 const stream = S.createChunkStreamer(scene, manifest, overviewBuf, null, createZeroHitch({ scene, camera }));
 // onBeforeCompile receives a renderer as its second argument. Only the
 // broadleaf branch has a boolean opt-in for spring and autumn colours.
-for (const key of ['tree0', 'tree1', 'far']) {
+for (const key of ['tree0', 'tree1', 'far', 'farLeaf']) {
   const m = stream.mats[key];
   const base = m.isMeshLambertMaterial ? ShaderLib.lambert : ShaderLib.standard;
   const shader = { ...base, uniforms: {} };
   m.onBeforeCompile(shader, { isWebGLRenderer: true });
   assert.match(shader.vertexShader, /uWind/);
   assert.match(shader.fragmentShader, /uSnowL/);
-  assert.equal(shader.fragmentShader.includes('uBloom'), key === 'tree1');
-  assert.equal(shader.fragmentShader.includes('uAut'), key === 'tree1');
-  assert.equal(shader.vertexShader.includes('vCh'), key === 'tree1');
+  assert.equal(shader.fragmentShader.includes('uBloom'), key === 'tree1' || key === 'farLeaf');
+  assert.equal(shader.fragmentShader.includes('uAut'), key === 'tree1' || key === 'farLeaf');
+  if (key === 'farLeaf') {
+    const bark = shader.fragmentShader.indexOf('vMapUv.y==0.');
+    assert.ok(bark > 0 && bark < shader.fragmentShader.indexOf('#include <alphatest_fragment>'));
+  }
+  assert.equal(shader.vertexShader.includes('vCh'), key === 'tree1' || key === 'farLeaf');
 }
+assert.equal(stream.mats.farLeaf.map, stream.mats.tree1.map);
+assert.equal(stream.mats.farLeaf.color, stream.mats.tree1.color);
 assert.equal(stream.mats.far.map, stream.mats.tree0.map);
 assert.ok(stream.mats.far.map && stream.mats.far.alphaTest > 0);
 console.log('Mid-distance trees', { bytes, samples });

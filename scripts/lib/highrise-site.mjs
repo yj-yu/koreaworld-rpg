@@ -79,12 +79,16 @@ function street(site,manifest,updates) {
   const packed=()=>Buffer.from(encodeHLOD(blocks));
   assert.ok(packed().equals(sky));
   const proxies=blocks.filter(t=>Math.hypot(t.cx-cx,t.cz-cz)<.01);
-  assert.equal(proxies.length,1);
-  const [proxy]=proxies;
-  // Both codecs use decimetres but decode into different numeric types.
-  assert.ok(proxy.kind===(site.kind??3) && [previous,podium].some(h=>h.toFixed(1)===proxy.h.toFixed(1)));
-  proxy.h=podium;
-  updates.set(far,packed());
+  // A low original parcel may have no skyline proxy. Its new tower
+  // has a registered far shape, so never assign a neighbouring proxy.
+  assert.equal(proxies.length,site.noHlod?0:1);
+  if(proxies.length){
+    const [proxy]=proxies;
+    // Both codecs use decimetres but decode into different numeric types.
+    assert.ok(proxy.kind===(site.kind??3) && [previous,podium].some(h=>h.toFixed(1)===proxy.h.toFixed(1)));
+    proxy.h=podium;
+    updates.set(far,packed());
+  }
 
   // build-tower-names excludes the retained podium by height. Retire only
   // its old elevation label. The street sign records are independent.

@@ -19,7 +19,7 @@ export function roof(b,shape,h){
 
 export const shadow=0x212e40,stone=0xd9d8d1,glass=0x324862,silver=0x94a5ac;
 // Keep window UVs in the same order as the glass quads.
-export function residentialShell({x,plan,rows,peak,deck,entries,bayWidth=2,dimLobby=false,trimRGB=[115,104,87]},detail){
+export function residentialShell({x,plan,rows,peak,deck,entries,bayWidth=2,rowPixels=9,dimLobby=false,trimRGB=[115,104,87]},detail){
   const b=createHeritageBuilder({emissive:[1,1,1],waterOpts:{rough:.29,metal:.24}});
   const beam=(a,c,r=.16,color=silver)=>addStrut(b,a,c,r,color);
   const box=(...args)=>addBox(b,...args);
@@ -28,7 +28,7 @@ export function residentialShell({x,plan,rows,peak,deck,entries,bayWidth=2,dimLo
   // The upper atlas margin holds beacons, lobby glazing and indirect light.
   for(let i=0;i<512*70;i++)night.data.set(i%512<256?[255,18,5,255]:[243,173,88,255],i*4);
   const swatch=rows>49?48:61;
-  if(rows*9+swatch+4>512)throw Error('Window atlas too tall');
+  if(rows*rowPixels+swatch+4>512)throw Error('Window atlas too tall');
   const [start,end]=rows>49?[44,52]:[54,69];
   for(let v=start;v<end;v++)for(let u=0;u<512;u++){
     const i=(v*512+u)*4;
@@ -44,11 +44,11 @@ export function residentialShell({x,plan,rows,peak,deck,entries,bayWidth=2,dimLo
     const light=warm?[244,203,144]:[178,218,241];
     for(let col=k;col<k+4;col++){
       const lit=active&&random()<(.58),tint=random()*19+j*.45;
-      for(let u=0;u<4;u++)for(let v=0;v<9;v++){
-        const i=((511-j*9-v)*512+col*4+u)*4;
+      for(let u=0;u<4;u++)for(let v=0;v<rowPixels;v++){
+        const i=((511-j*rowPixels-v)*512+col*4+u)*4;
         const frame=!u||v<2;
         day.data.set(frame?[207,209,207,255]:[99+tint,124+tint,144+tint,255],i);
-        night.data.set(lit&&!frame?[...light.map(a=>a*(v>6?.97:.48)),255]:[3,7,11,255],i);
+        night.data.set(lit&&!frame?[...light.map(a=>a*(v>rowPixels-3?.97:.48)),255]:[3,7,11,255],i);
       }
     }
   }
@@ -91,7 +91,7 @@ export function residentialShell({x,plan,rows,peak,deck,entries,bayWidth=2,dimLo
         if(j%2===0)beam(p(s,7.83,.19),p(s,5.7,3.55),.06);
       }
     }
-    const l=column/128,r=(column+bays)/128,t=1-(rows*9-.5)/512;
+    const l=column/128,r=(column+bays)/128,t=1-(rows*rowPixels-.5)/512;
     band(0,1,deck,peak,0,0xffffff,BUCKET.WATER);
     uv.push(l,1-.5/512,l,t,r,t,r,1-.5/512);
     column+=bays;

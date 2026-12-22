@@ -20,6 +20,30 @@ struct Tree
     }
 };
 static_assert(sizeof(Tree)==20,"Unexpected tree packing");
+
+// Counts in the optional district layout describe contiguous KTF1 records.
+// An older tile or unusable metadata must still draw all of its trees.
+struct Groups
+{
+    static constexpr U32 Kinds=3;
+    U32 Counts[Kinds]{};
+
+    static Groups Read(U32 Total,const double* Values=nullptr,std::size_t Size=0)
+    {
+        const Groups Legacy{{Total,0,0}};
+        if (!Values || Size!=Kinds) return Legacy;
+        Groups Result;
+        U32 Left=Total;
+        for (U32 I=0;I<Kinds;++I)
+        {
+            const double N=Values[I];
+            if (!(N>=0 && N<=Left) || N!=static_cast<U32>(N)) return Legacy;
+            Result.Counts[I]=static_cast<U32>(N);
+            Left-=Result.Counts[I];
+        }
+        return Left ? Legacy : Result;
+    }
+};
 struct View
 {
     static constexpr U32 Max=4u*51u*51u;

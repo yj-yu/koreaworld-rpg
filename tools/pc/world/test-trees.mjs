@@ -10,18 +10,25 @@ import { decodeSurfaceTile,sampleTri } from '../../../src/streamer.js';
 import { openLandscape } from './landscape.mjs';
 import { localWorker } from './local-worker.mjs';
 import { manifest,locate,openMap } from './terrain.mjs';
-import { forest,treeAsset } from './trees.mjs';
+import { forest,treeAssets } from './trees.mjs';
 import { surfaceAt } from '../surface.mjs';
 import { propIds } from './landmarks.mjs';
 
 const dir=mkdtempSync(join(tmpdir(),'koop-trees-'));
 const fixtures=[];
-assert.ok(propIds.includes(treeAsset));
+assert.deepEqual(treeAssets,['models/tree-pine','models/tree-zelkova','models/tree-ginkgo']);
+for(const id of treeAssets) assert.ok(propIds.includes(id),id);
 assert.equal(forest(10,10,null,null,[]),undefined);
 assert.throws(()=>forest(0,0,null,null,[{trees0Mats:[1]}]),/count/);
 const quad={pos:[0,0,0,10,0,0,0,0,10],idx:[0,1,2]};
 const single={trees0Mats:[3,0,0,0,0,3,0,0,0,0,3,0,4,0,4,1]};
-assert.equal(forest(0,0,quad,null,[single]).length,36);
+const pine=forest(0,0,quad,null,[single]);
+assert.equal(pine.bytes.length,36);
+assert.deepEqual(pine.counts,[1,0,0]);
+const leaf={x:0,z:0,trees1Mats:single.trees0Mats};
+assert.deepEqual(forest(0,0,quad,null,[leaf]).counts,[0,1,0]);
+assert.throws(()=>forest(0,0,quad,null,[{...leaf,x:2}]),/chunk/);
+assert.throws(()=>forest(0,0,quad,null,[{...leaf,trees1Mats:[1]}]),/count/);
 assert.equal(forest(0,0,quad,{...quad,pos:[0,1,0,10,1,0,0,1,10]},[single]),undefined);
 assert.throws(()=>forest(1,0,quad,null,[single]),/transform/);
 
@@ -84,19 +91,21 @@ async function references() {
     for (const lod of ['near','mid']) await checkBank(map,send,lod);
     for(const [tx,tz] of places) {
       await map.prepare(tx,tz);
-      const transforms=[];
+      const transforms=[[],[],[]];
       for(let i=tx*2;i<tx*2+2;i++)for(let j=tz*2;j<tz*2+2;j++) {
         const chunk=await send({type:'build',id:1,lod:'mid',...await map.cell(i,j,'mid')},'built');
         map.clearTrees(chunk);
-        assert.ok(!chunk.trees1Mats?.length,'review new mid-range species');
-        if(chunk.trees0Mats?.length) transforms.push(chunk.trees0Mats);
+        if(chunk.trees0Mats?.length) transforms[0].push(chunk.trees0Mats);
+        // Original near renderer and street export use this parity rule.
+        const slot=(i*31+j*17)&1 ? 2 : 1;
+        if(chunk.trees1Mats?.length) transforms[slot].push(chunk.trees1Mats);
       }
       rows.set(tx+'_'+tz,transforms);
     }
     return rows;
   } finally {map.restore();}
 }
-const original=await references();
+const original=await references(),byKind=[0,0,0];
 const source=await openLandscape();
 try {
   for(const [tx,tz] of places) {
@@ -106,12 +115,14 @@ try {
     const water=terrain.lake?.idx?.length ? surfaceAt(terrain.lake) : null;
     let n=0;
     const file=d.trees;
-    for(const m of original.get(tx+'_'+tz)) {
+    const counts=[0,0,0];
+    for(const [slot,group] of original.get(tx+'_'+tz).entries()) for(const m of group) {
       for(let k=0;k<(m?.length??0);k+=16) {
         const x=m[k+12],z=m[k+14];
         const ground=at(x-1000*tx,z-1000*tz);
         assert.ok(Number.isFinite(ground));
         if (water && water(x,z)>ground) continue;
+        counts[slot]++;
         const i=16+20*n++;
         const X=file.readFloatLE(i+4)/100,Z=-file.readFloatLE(i)/100,Y=file.readFloatLE(i+8)/100;
         assert.ok(Math.abs(X-(x-tx*1000))<.0001 && Math.abs(Z-(z-tz*1000))<.0001);
@@ -122,7 +133,9 @@ try {
         after=Math.max(after,Math.abs(at(X,Z)-Y));
       }
     }
-    if(!n) {assert.equal(file,undefined);continue;}
+    if(!n) {assert.equal(file,undefined);assert.equal(d.treeCounts,undefined);continue;}
+    assert.deepEqual(d.treeCounts,counts);
+    counts.forEach((c,i)=>byKind[i]+=c);
     assert.equal(file.readUInt32LE(12),n);
     assert.equal(file.readInt32LE(4),tx);assert.equal(file.readInt32LE(8),tz);
     assert.equal(file.length,16+20*n);
@@ -130,7 +143,8 @@ try {
     writeFileSync(fixtures.at(-1),file);
     total+=n;
   }
-  console.log('Survey',{tiles:places.length,total,offsetAbove12cm:floating,beforeMetres:before,afterMetres:after});
+  if(process.argv.includes('--country')) assert.ok(byKind.every(n=>n>0));
+  console.log('Survey',{tiles:places.length,total,byKind,offsetAbove12cm:floating,beforeMetres:before,afterMetres:after});
   assert.ok(total>0 && Number.isFinite(after) && after<.001);
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/trees.cpp',import.meta.url));
   const flags=process.argv.includes('--sanitize')?['-O1','-fsanitize=address,undefined',

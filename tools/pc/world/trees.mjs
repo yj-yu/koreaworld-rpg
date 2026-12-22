@@ -1,24 +1,35 @@
-// Mid-range trees come directly from the web chunk worker. It already
-// selects candidates, avoids roads, water and buildings and sends the
-// surviving transforms through one common canopy slot.
+// KTF1 keeps a fixed record size for existing readers. The district layout
+// describes three contiguous runs of trees after the water test.
+import { broadleafSpecies } from '../../../src/tree-species.js';
 import { surfaceAt } from '../surface.mjs';
 
-export const treeAsset='models/tree-pine';
+export const treeAssets=['models/tree-pine','models/tree-zelkova','models/tree-ginkgo'];
 export function forest(tx,tz,terrain,lake,chunks) {
-  const count=chunks.reduce((n,b)=>n+(b.trees0Mats?.length??0)/16,0);
+  const groups=[[],[],[]];
+  let count=0;
+  for (const {x,z,trees0Mats,trees1Mats} of chunks) {
+    if (trees0Mats?.length) groups[0].push(trees0Mats);
+    if (trees1Mats?.length) {
+      if (!Number.isInteger(x) || !Number.isInteger(z) || Math.floor(x/2)!==tx || Math.floor(z/2)!==tz)
+        throw Error('Invalid tree chunk');
+      groups[broadleafSpecies(x,z)==='ginkgo' ? 2 : 1].push(trees1Mats);
+    }
+  }
+  for (const group of groups) for (const m of group) {
+    if (m.length%16) throw Error('Invalid tree instance count');
+    count+=m.length/16;
+  }
   if (!count) return;
   // Four 500 m chunks. Each includes at most a 51 x 51 grid of candidates.
-  if (!Number.isInteger(count) || count>4*51*51) throw Error('Invalid tree instance count');
+  if (count>4*51*51) throw Error('Invalid tree instance count');
   const ground=surfaceAt(terrain);
   const water=lake?.idx?.length ? surfaceAt(lake) : null;
   const data=Buffer.allocUnsafe(16+count*20);
   data.write('KTF1');data.writeInt32LE(tx,4);data.writeInt32LE(tz,8);
   let n=0;
-  for (const chunk of chunks) {
-    const m=chunk.trees0Mats;
-    if (!m?.length) continue;
-    if (m.length%16) throw Error('Incomplete tree transform');
-    for (let k=0;k<m.length;k+=16) {
+  const counts=groups.map(group=>{
+    const first=n;
+    for (const m of group) for (let k=0;k<m.length;k+=16) {
       const x=m[k+12],z=m[k+14],scale=m[k+5];
       const east=x-tx*1000,south=z-tz*1000,yaw=-Math.atan2(m[k+8],m[k])*180/Math.PI;
       if (!(east>=0 && east<=1000 && south>=0 && south<=1000 && scale>0 && scale<=100 &&
@@ -34,8 +45,9 @@ export function forest(tx,tz,terrain,lake,chunks) {
       data.writeFloatLE(scale,i+12);
       data.writeFloatLE(yaw,i+16);
     }
-  }
+    return n-first;
+  });
   if (!n) return;
   data.writeUInt32LE(n,12);
-  return data.subarray(0,16+n*20);
+  return {bytes:data.subarray(0,16+n*20),counts};
 }

@@ -129,9 +129,29 @@ struct FPendingRegion
     FIntPoint Key;
     TArray<FTileData> Data;
     FString Decorations;
-    TArray<FTransform> Trees;
+    TArray<FTransform> Trees[KoopTrees::Groups::Kinds];
 };
 using FIncoming = TSharedPtr<FPendingRegion, ESPMode::ThreadSafe>;
+
+KoopTrees::Groups ForestGroups(const FString& Text,uint32 Total)
+{
+    FJsonLink Doc;
+    const FJsonLink* Layout=nullptr;
+    const TArray<TSharedPtr<FJsonValue>>* Counts=nullptr;
+    double Values[KoopTrees::Groups::Kinds];
+    if (Text.IsEmpty() || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Doc) || !Doc ||
+        !Doc->TryGetObjectField(TEXT("layout"),Layout) || !Layout || !Layout->IsValid() ||
+        !(*Layout)->TryGetArrayField(TEXT("treeCounts"),Counts) || !Counts ||
+        Counts->Num()!=static_cast<int32>(UE_ARRAY_COUNT(Values)))
+        return KoopTrees::Groups::Read(Total);
+    for (int32 I=0;I<Counts->Num();++I)
+    {
+        const auto& V=(*Counts)[I];
+        if (!V.IsValid() || V->Type!=EJson::Number || !V->TryGetNumber(Values[I]))
+            return KoopTrees::Groups::Read(Total);
+    }
+    return KoopTrees::Groups::Read(Total,Values,UE_ARRAY_COUNT(Values));
+}
 
 // Only POD geometry here. Create and register UObjects on the game thread.
 FIncoming ReadRegion(const FString& Base, FIntPoint Key,int32 Layer=0)
@@ -153,12 +173,18 @@ FIncoming ReadRegion(const FString& Base, FIntPoint Key,int32 Layer=0)
         if (Size>=16 && Size<=KoopTrees::View::Budget && FFileHelper::LoadFileToArray(Bytes,*File) &&
             Forest.Open(Bytes.GetData(),Bytes.Num(),Key.X,Key.Y))
         {
-            Result->Trees.Reserve(Forest.Count);
-            for (uint32 I=0;I<Forest.Count;++I)
+            const auto Groups=ForestGroups(Result->Decorations,Forest.Count);
+            uint32 Start=0;
+            for (uint32 Kind=0;Kind<KoopTrees::Groups::Kinds;++Kind)
             {
-                const auto Tree=Forest.At(I);
-                Result->Trees.Emplace(FRotator(0,Tree.Yaw,0),FVector(Tree.Root.X,Tree.Root.Y,Tree.Root.Z),
-                    FVector(Tree.Scale));
+                auto& Rows=Result->Trees[Kind];
+                Rows.Reserve(Groups.Counts[Kind]);
+                for (uint32 I=0;I<Groups.Counts[Kind];++I)
+                {
+                    const auto Tree=Forest.At(Start++);
+                    Rows.Emplace(FRotator(0,Tree.Yaw,0),FVector(Tree.Root.X,Tree.Root.Y,Tree.Root.Z),
+                        FVector(Tree.Scale));
+                }
             }
         }
     }
@@ -235,7 +261,7 @@ FSceneryBatch FindRegions(const FString& Root,FIntPoint Centre,KoopScenery::Rang
         auto Payload=ReadRegion(Path,Job.Key,Range.Horizon ? Job.Level : 0);
         if (!Payload.IsValid()) continue;
         Payload->Level=Job.Level;
-        Decoded+=Payload->Trees.GetAllocatedSize();
+        for (const auto& Rows : Payload->Trees) Decoded+=Rows.GetAllocatedSize();
         for (const auto& Pair : Payload->Data)
             Decoded+=Pair.Value.ProcVertexBuffer.GetAllocatedSize()+Pair.Value.ProcIndexBuffer.GetAllocatedSize();
         Result.Add(MoveTemp(Payload));
@@ -680,7 +706,7 @@ struct FKoopLiveView
         Staging.Reset();
         Upload.Reset();
     }
-    void AttachTrees(AKoopController* Owner,FLoadedRegion& Destination,const TArray<FTransform>& Transforms,FVector Offset);
+    void AttachTrees(AKoopController* Owner,FLoadedRegion& Destination,const FPendingRegion& Region,FVector Offset);
     void AttachProps(AKoopController* Owner, FLoadedRegion& Destination, const FString& Text, FVector Offset);
     void Animate(AKoopController* Owner, const KoopLayers::Frame& Layers);
     void Interior(AKoopController* Owner, const KoopLive::Packet& Packet,bool Isolated)
@@ -869,7 +895,7 @@ struct FKoopLiveView
             Staging->RegisterComponent();
             Staging.Reset();
             if (bRemovedEdge || (Entry.Ground.IsValid() && Entry.Ground->Fine)) JoinNeighbours(Key);
-            if (!Upload->Trees.IsEmpty()) AttachTrees(Owner,Entry,Upload->Trees,Offset);
+            if (Upload->Level==KoopScenery::District) AttachTrees(Owner,Entry,*Upload,Offset);
             if (!Upload->Decorations.IsEmpty()) AttachProps(Owner,Entry,Upload->Decorations,Offset);
             Upload.Reset();
             if (FPlatformTime::Seconds()>=Until) return;
@@ -1052,17 +1078,23 @@ void FKoopLiveView::Fixtures(AKoopController* Owner,const KoopStreet::Batch& Lay
 }
 
 void FKoopLiveView::AttachTrees(AKoopController* Owner,FLoadedRegion& Destination,
-                               const TArray<FTransform>& Transforms,FVector Offset)
+                               const FPendingRegion& Region,FVector Offset)
 {
-    // The original mid worker combines the species into a single canopy.
-    // Share the street model and its replacements without any new bake.
-    auto Batches=LiveBatches(Owner,*this,Catalog.FindRef(TEXT("models/tree-pine")),Offset);
-    for (auto& B : Batches) if (B.IsValid())
+    static const TCHAR* const Ids[]={TEXT("models/tree-pine"),TEXT("models/tree-zelkova"),TEXT("models/tree-ginkgo")};
+    static_assert(UE_ARRAY_COUNT(Ids)==KoopTrees::Groups::Kinds);
+    for (uint32 Kind=0;Kind<KoopTrees::Groups::Kinds;++Kind)
     {
-        B->SetCastShadow(false);
-        B->AddInstances(Transforms,false,false,false);
+        const auto& Transforms=Region.Trees[Kind];
+        if (Transforms.IsEmpty()) continue;
+        auto Batches=LiveBatches(Owner,*this,Catalog.FindRef(Ids[Kind]),Offset);
+        if (Kind && Batches.IsEmpty()) Batches=LiveBatches(Owner,*this,Catalog.FindRef(Ids[0]),Offset);
+        for (auto& B : Batches) if (B.IsValid())
+        {
+            B->SetCastShadow(false);
+            B->AddInstances(Transforms,false,false,false);
+        }
+        Destination.Props.Append(Batches);
     }
-    Destination.Props.Append(Batches);
 }
 
 void FKoopLiveView::AttachProps(AKoopController* Owner, FLoadedRegion& Destination, const FString& Text, FVector Offset)

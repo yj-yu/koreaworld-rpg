@@ -38,6 +38,7 @@ assert.ok(polar.length && polar.every(p=>p.x>5));
 async function crossing() {
   const worker=new Worker(new URL('./landscape-worker.mjs',import.meta.url),
     {workerData:{folder,range:{vista:1,district:0}},execArgv:[]});
+  let mixed=false;
   async function visit(place) {
     const response=once(worker,'message',{signal:AbortSignal.timeout(180000)});
     worker.postMessage(place);
@@ -49,19 +50,36 @@ async function crossing() {
       const files=readdirSync(join(folder,type));
       assert.ok(!files.some(f=>f.endsWith('.partial')));
       assert.equal(files.filter(f=>f.endsWith('.kwr')).length,expected);
+      for (const file of files) if (/\.(json|ktf)$/.test(file))
+        assert.ok(files.includes(file.replace(/\.[^.]+$/,'.kwr')),'Orphan sidecar '+file);
       for (const file of files.filter(f=>f.endsWith('.kwr'))) {
         const [x,z]=file.split('.')[0].split('_').map(Number);
         assert.ok(Math.abs(x-place[0])<=1 && Math.abs(z-place[1])<=1);
         const mesh=readFileSync(join(folder,type,file));
         assert.equal(mesh.toString('ascii',0,4),'KWR1');
         assert.equal(mesh.readInt32LE(4),x);assert.equal(mesh.readInt32LE(8),z);
-        if(type==='District') assert.ok(mesh.readUInt32LE(12)>1);
+        if(type==='District') {
+          assert.ok(mesh.readUInt32LE(12)>1);
+          const stem=x+'_'+z;
+          const counts=files.includes(stem+'.json') ?
+            JSON.parse(readFileSync(join(folder,type,stem+'.json'))).layout.treeCounts : undefined;
+          if (!files.includes(stem+'.ktf')) {assert.equal(counts,undefined);continue;}
+          const grove=readFileSync(join(folder,type,stem+'.ktf'));
+          assert.equal(grove.toString('ascii',0,4),'KTF1');
+          assert.equal(grove.readInt32LE(4),x);assert.equal(grove.readInt32LE(8),z);
+          assert.equal(counts.length,3);
+          assert.ok(counts.every(n=>Number.isInteger(n) && n>=0));
+          assert.equal(counts.reduce((a,b)=>a+b),grove.readUInt32LE(12));
+          assert.equal(grove.length,16+20*grove.readUInt32LE(12));
+          if(counts.every(n=>n>0)) mixed=true;
+        }
       }
     }
   }
   try {
     await visit(at);
     await visit([-41,449,3,1,3]);
+    assert.ok(mixed,'Published a district with all three tree species');
     console.log('[PASS] Seoul to Jeju. Only the requested scenery remains.');
   } finally {await worker.terminate();}
 }
