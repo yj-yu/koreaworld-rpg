@@ -1,0 +1,19 @@
+{
+  "id": "boramae-terrace",
+  "kind": "landmark",
+  "name": "Stepped apartment over a shopping court (보라매 계단식 지붕 주거동)",
+  "files": [
+    "models/heroes/boramae-terrace.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.92498392035,
+    37.49062798558
+  ],
+  "notes": "Original procedural model on existing parcel -10_16 #70, Sindaebang-dong, Dongjak-gu, Seoul. A square landing behind a terraced roof above a wider retail base. Retain the 138 m search height as an estimate. The open map gives 137 m and the previous block was 103.4 m. Compared 36 floors and the footprint at https://www.openstreetmap.org/way/166189193 (OpenStreetMap contributors) with the two aerial views of the roof in Esri World Imagery Wayback, releases 13851 and 12718. The heights, glazing, upper storey setbacks, mechanical equipment, signs and entrances are approximate. The lift and the accessible roof are for gameplay. Generated with scripts/gen-boramae-east.mjs. No external imagery, logos or geometry embedded."
+}

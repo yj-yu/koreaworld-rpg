@@ -1,3 +1,4 @@
+import { sites } from './metro-sites.js';
 import { extraLines, extra, changes, patterns } from './capital-stops.js';
 
 // Both maps and the timetable use the same station objects and edges.
@@ -11,6 +12,7 @@ export function capitalNetwork(city) {
     stations.push({name:title.slice(0,-1),id:'osm-'+osm,gu,lat,lon,exits,lines:Object.keys(codes),
       codes,depth:23,depthEst:true,src:'osm',exitEst});
   }
+  for(const [i,s] of stations.entries()) if(sites[s.id]) stations[i]={...s,site:sites[s.id]};
   const lines={...city.lines};
   for(const [id,[name,color]] of Object.entries(extraLines)) lines[id]={id,name,color};
   const links={},routes={},seen=new Set();

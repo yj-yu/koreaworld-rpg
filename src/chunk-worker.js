@@ -126,8 +126,9 @@ function grid25() {
   const m = new Map(), f = x => fl(x / 25), S = KC[1];
   return [
     (ax, az, bx, bz, o, p = 0) => {
-      for (let i = f(min(ax, bx) - p); i <= f(max(ax, bx) + p); i++)
-        for (let j = f(min(az, bz) - p), k, a; j <= f(max(az, bz) + p); j++) (a = m.get(k = i * S + j)) ? a.push(o) : m.set(k, [o]);
+      const endX=f(max(ax,bx)+p), startZ=f(min(az,bz)-p), endZ=f(max(az,bz)+p);
+      for (let i = f(min(ax,bx)-p); i <= endX; i++)
+        for (let j = startZ, k, a; j <= endZ; j++) (a = m.get(k = i * S + j)) ? a.push(o) : m.set(k, [o]);
     },
     (x, z) => m.get(f(x) * S + f(z)) || [],
   ];
@@ -138,8 +139,8 @@ let HG;
 // 구간 목록 H([ax, az, bx, bz, 반폭] 5개씩)의 25 m 격자 판정, own: [px, pz, ux, uz, 반폭] 주면 이 길 자신이 이웃 청크로 이어지는 구간(나란하고 중심선 3 m 안, 더 넓지 않음)은 뺀다
 const segHits = (H, pd) => {
   const [add, at] = grid25();
-  for (let i = 0; i < H.length; i += 5) {
-    const x = H[i], z = H[i+1], X = H[i+2], Z = H[i+3], w = H[i+4];
+  for (let i = 0; i < H.length;) {
+    const x = H[i++], z = H[i++], X = H[i++], Z = H[i++], w = H[i++];
     add(x, z, X, Z, [x,z,X,Z,w,...sdir(x,z,X,Z)], w + pd);
   }
   const hit = (x, z, pad, own) => at(x, z).some(([a,b,c,d,w,u,v]) =>
@@ -156,6 +157,7 @@ function segDist(x, z, ax, az, bx, bz) {
   return sqrt((x-ax-t*dx)**2+(z-az-t*dz)**2);
 }
 
+const edgeDist = (x,z,g) => segDist(x,z,g[0],g[1],g[2],g[3]);
 const sl = (P, i) => dst(P[i], P[i - 1]);
 function segN(P, i) {
   if (P[i].n) return P[i].n;
@@ -267,7 +269,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
   }
   const onRoad = (x, z, pad = 0, mc = 7, skp = -2) =>
     gAt(x, z).some(s => (s[8] <= mc || mc===4 && ways[s[7]].entrance) &&
-       (skp < -1 || !s[9] && s[7] !== skp) && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad);
+       (skp < -1 || !s[9] && s[7] !== skp) && edgeDist(x,z,s) < s[4] + pad);
   const {buildings} = ch, coll = [], veto = [], aroof = [], DQ = [], atCh = a => ch.tx == a[0] && ch.tz == a[1];
   const key=ch.tx + ',' + ch.tz, aligned = rows => rows?.length == buildings.length ? rows : [];
   let bIdx = -1;
@@ -276,6 +278,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
   const street = (x, z, p, skp = -1) => onRoad(x, z, p, 4, skp);
   const [bgAdd, bgAt] = grid25(), inB = (x, z, S, H) => bgAt(x, z).some(Q => Q !== S && !(Q.h < H) && inPoly(x, z, Q));
   const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S)));
+  SM?.fit?.(buildings,veto);
   if (isNear) for (const { pts: Q, h } of buildings) { Q.h = h; bgAdd(...polyBB(Q), Q); }
   const ST = PROFILE[6], PG0 = PROFILE[7], TR0 = PROFILE[8];
   for (const b of buildings) {
@@ -668,7 +671,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       const dt=abs(ux*g[5]+uz*g[6]), o=ways[i],w=g[4];
       const over=o.y>me.y || o.y===me.y && i>wi;
       if (dt>=.85 && !over) continue;
-      const sd=segDist(x,z,g[0],g[1],g[2],g[3]);
+      const sd=edgeDist(x,z,g);
       // 고속,도시고속 일방 램프가 얕게(약 60도 안) 합류,분기하는 곳은 교차로가 아니므로 위에 그려지는 쪽 차선은 그대로 둔다
       if (dt < .85) { if (!(dt > .5 && c < 2 && me.c < 2 && o.o && me.o && !over)) d = min(d, sd - (w + 1.5)); }
       // 나란히 겹친 차도는 위에 그려지는 쪽(ry 큰 쪽)만 차선을 남긴다: 둘 다 지우면 올림픽대로 합류부처럼 넓은 민짜 아스팔트가 된다
@@ -835,7 +838,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
         for (let i = 0; i < P.length; i++) {
           const [px, pz] = P[i], [nx, nz] = norms[i], pt = d => [px + nx * s * d, pz + nz * s * d];
           let wOk = 0;
-          const med = r.o && s < 0 && c <= 3 && gAt(...pt(hw + 7)).some(g => g[7] !== wi && !g[9] && g[8] <= 3 && abs(nz * g[5] - nx * g[6]) > .85 && segDist(...pt(hw + 7), g[0], g[1], g[2], g[3]) < g[4] + 8);
+          const med = r.o && s < 0 && c <= 3 && gAt(...pt(hw + 7)).some(g => g[7] !== wi && !g[9] && g[8] <= 3 && abs(nz * g[5] - nx * g[6]) > .85 && edgeDist(...pt(hw + 7),g) < g[4] + 8);
           // 이웃 청크의 차도(nbBufs) 위에는 보도를 깔지 않는다: 청크 경계 교차로에서 보도 띠가 차로를 가로지르던 문제
           const own = [px, pz, nz, -nx, hw];
           const free = (p,q) => !street(...p,q) && !nbHit(...p,q,own);

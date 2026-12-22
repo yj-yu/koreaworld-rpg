@@ -1,3 +1,4 @@
+import {surveyYaw} from './stops.js';
 import {createFrontages} from './frontages.js';
 export function createPalaceGuide({THREE:T,scene,st,P,heightAt,surfaceAt,keys,blocked},routes,tours,RingGeometry,entries,mainTours,sideTours,loadFence){
   const updateFrontages=createFrontages(T,scene,heightAt,routes,entries,loadFence);
@@ -72,7 +73,7 @@ export function createPalaceGuide({THREE:T,scene,st,P,heightAt,surfaceAt,keys,bl
   el('.quit').onclick=close;
   el('.fold').onclick=()=>{collapsed=!collapsed;render();};
   // Positive yaw turns toward the west. These are viewing angles, never position changes.
-  const viewYaw={gyeongbokgung:-.04,changdeokgung:.11,changgyeonggung:1.6388,
+  const viewYaw={...surveyYaw,gyeongbokgung:-.04,changdeokgung:.11,changgyeonggung:1.6388,
     deoksugung:.214,gyeonghuigung:.56264,seokjojeon:.017,taeryeongjeon:.56264,
     buyongji:1.2,chundangji:0,gyeonghoeru:1.54,geumcheon:1.54};
   function lookAtStop(){
@@ -110,7 +111,7 @@ export function createPalaceGuide({THREE:T,scene,st,P,heightAt,surfaceAt,keys,bl
     panel.hidden=false;card.hidden=false;
     while(point<stop[0] && distance(path[point])<(auto ? .48 : 3.25)){point++;bestDistance=Infinity;stall=0;}
     const d=distance(path[point]);
-    if(!reading && point===stop[0] && d<(auto ? .48 : 5)){
+    if(!reading && point===stop[0] && d<(auto ? .48 : active.startsWith('survey-')&&step>0 ? 1.2 : 5)){
       if(auto && step===stops.length-1)lookAtStop();
       pause();reading=true;collapsed=false;
     }
@@ -118,6 +119,7 @@ export function createPalaceGuide({THREE:T,scene,st,P,heightAt,surfaceAt,keys,bl
       advance();return;
     }
     const last=step===stops.length-1 && reading;
+    el('.notes a').href=active.startsWith('survey-')?'https://www.data.go.kr/data/'+active.slice(7)+'/fileData.do':'https://digital.khs.go.kr/heritage/catalog.do?index=1&order=1';
     put('.notes a',say('3D 자료 출처 / 국가유산청 ↗','3D source / Korea Heritage Service ↗'));
     put('header strong',say(ko,en)+'  /  '+(step+1)+' / '+stops.length);
     put('.line strong',stop[1+lang]);
@@ -180,6 +182,7 @@ export function createPalaceGuide({THREE:T,scene,st,P,heightAt,surfaceAt,keys,bl
       let best=85;near='';
       for(const id of ids)for(const pos of routes[id]){
         const d=distance(pos);
+        if(id.startsWith('survey-')&&d>10)continue;
         if(d<best && (!(id in sideTours)||d<26)){near=id;best=d;}
       }
       if(near!==muted)muted='';
@@ -193,7 +196,7 @@ export function createPalaceGuide({THREE:T,scene,st,P,heightAt,surfaceAt,keys,bl
     if(panel.hidden)return;
     card.hidden=true;invite.hidden=false;
     panel.dataset.site=near;
-    put('.invite',tours[near][lang]+say('  /  궁궐 투어 시작  ›','  /  Start tour  ›'));
+    put('.invite',tours[near][lang]+(near.startsWith('survey-')?say('  /  현장 투어  ›','  /  Site tour  ›'):say('  /  궁궐 투어 시작  ›','  /  Start tour  ›')));
   }
   return {update,forward};
 }

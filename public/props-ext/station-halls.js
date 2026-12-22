@@ -156,34 +156,74 @@ export function groundMoved(probes, heightAt) {
   return false;
 }
 export function createStationHalls({ THREE, heroLandmarks }, scene, heightAt) {
-  let D = null, mesh = null, key = '', dead = 0, colls = [], retryAt = 0, probes = [], probeAt = 0;
+  let data, loading = false, mesh = null, key = '', dead = false, retryAt = 0, probes = [], probeAt = 0;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, metalness: .05, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-  const coll = () => window.__game?.streamer?.collider;
-  const clear = () => {
-    mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
-    const ex = coll()?.extra; if (ex) for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
-    colls = [];
-  };
+
+  // A view can outlive its streamer. Remember who registered the hall,
+  // even if the game is gone by the time this view is disposed.
+  let owner, boxes = [];
+  function bind(next, list) {
+    if (owner === next && boxes === list) return;
+    if (owner && boxes.length) {
+      if (owner.removeExtra) owner.removeExtra(boxes);
+      else for (const box of boxes) {
+        const i = owner.extra.indexOf(box);
+        if (i >= 0) owner.extra.splice(i, 1);
+      }
+    }
+    owner = next;
+    boxes = list;
+    if (owner && boxes.length) owner.addExtra(boxes);
+  }
+  function build(px, pz) {
+    const b = buildHalls(THREE, data, px, pz, heightAt);
+    let next = null;
+    if (b.I.length) {
+      const g = new THREE.BufferGeometry();
+      try {
+        g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(b.C, 3));
+        g.setIndex(b.I); g.computeVertexNormals(); g.computeBoundingSphere();
+        next = new THREE.Mesh(g, mat); next.name = 'station-halls'; next.receiveShadow = true;
+      } catch (e) { g.dispose(); throw e; }
+    }
+    return { next, probes: b.probes, boxes: b.colls };
+  }
   const api = {
     get mesh() { return mesh; },
     update(px, pz) {
-      if (!D || dead) return;
-      // a failed build keeps the old key, so it is tried again (at most every RETRY_MS)
-      const k = Math.round(px / 250) + ',' + Math.round(pz / 250), now = performance.now();
-      if (k === key && now >= probeAt) { probeAt = now + PROBE_MS; if (groundMoved(probes, heightAt)) key = ''; }
-      if (k === key || now < retryAt) return;
-      clear();
-      let b; try { b = buildHalls(THREE, D.s, px, pz, heightAt); } catch (e) { retryAt = performance.now() + RETRY_MS; console.warn('[station-halls] build failed, retrying', e?.message || e); return; }
-      key = k; probeAt = now + PROBE_MS;
-      if (b.I.length) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.C, 3));
-        g.setIndex(b.I); g.computeVertexNormals(); g.computeBoundingSphere();
-        mesh = new THREE.Mesh(g, mat); mesh.name = 'station-halls'; mesh.receiveShadow = true; scene.add(mesh);
+      if (dead) return;
+      const now = performance.now(), coll = window.__game?.streamer?.collider;
+      if (!data) {
+        if (!loading && now >= retryAt) load();
+        return;
       }
-      colls = b.colls; probes = b.probes; if (colls.length) coll()?.addExtra(colls);
+      bind(coll, boxes);
+      const k = Math.round(px / 250) + ',' + Math.round(pz / 250);
+      if (now < retryAt || (k === key && now < probeAt)) return;
+      // Keep the last good cell, mesh and colliders together. A failed
+      // trip into a neighbouring cell can be followed by an immediate return.
+      let ready;
+      try {
+        if (k === key && !groundMoved(probes, heightAt)) { probeAt = now + PROBE_MS; return; }
+        ready = build(px, pz);
+      } catch (e) {
+        retryAt = performance.now() + RETRY_MS;
+        console.warn('[station-halls] build failed, retrying', e?.message || e);
+        return;
+      }
+      mesh?.removeFromParent(); mesh?.geometry.dispose();
+      mesh = ready.next;
+      if (mesh) scene.add(mesh);
+      bind(coll, ready.boxes);
+      key = k; probes = ready.probes; probeAt = now + PROBE_MS;
     },
-    dispose() { dead = 1; clearInterval(timer); clear(); mat.dispose(); },
+    dispose() {
+      if (dead) return;
+      dead = true; clearInterval(timer);
+      mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
+      bind(null, []); mat.dispose();
+    },
   };
   const timer = setInterval(() => { const p = window.__game?.st?.pos; if (p) api.update(p.x, p.z); }, 500);
   // [BLDG-A] V77 a hall whose row names a regional hero landmark (r[14]) is left out while the game has that landmark
@@ -195,6 +235,19 @@ export function createStationHalls({ THREE, heroLandmarks }, scene, heightAt) {
   const ids = rows => new Set(rows.map(l => l.id));
   const lmIds = heroLandmarks ? ids(heroLandmarks)
     : fetch(new URL('../data/world-static.json', import.meta.url)).then(r => r.json()).then(j => ids(j?.heroLandmarks || []), () => new Set());
-  Promise.all([fetch(new URL('station-halls.json', import.meta.url)).then(r => r.json()), lmIds]).then(([j, L]) => { if (!dead) { D = { ...j, s: j.s.filter(r => keepHall(r, L)) }; key = ''; } }, () => {});
+  let backoff = RETRY_MS;
+  async function load() {
+    loading = true;
+    try {
+      const r = await fetch(new URL('station-halls.json', import.meta.url));
+      if (r.ok === false) throw Error('HTTP ' + r.status);
+      const [j, landmarks] = await Promise.all([r.json(), lmIds]);
+      if (!dead) data = j.s.filter(row => keepHall(row, landmarks));
+    } catch {
+      retryAt = performance.now() + backoff;
+      backoff = Math.min(60000, backoff * 2);
+    } finally { loading = false; }
+  }
+  load();
   return api;
 }

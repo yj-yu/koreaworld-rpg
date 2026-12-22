@@ -9,6 +9,14 @@ const out = process.argv[3] || 'build/palace-walks';
 mkdirSync(out,{recursive:true});
 const automatic=process.env.PALACE_GUIDE==='auto';
 const guided=automatic||process.env.PALACE_GUIDE==='1';
+// Explicit walking check from Honghwamun along both ends of the south
+// gallery and back to Myeongjeongjeon, without teleporting within the court.
+const galleryWalk='changgyeong-south';
+if(!guided&&process.argv.slice(4).includes(galleryWalk)){
+  const court=routes.changgyeonggung, approach=routes['survey-15114526'];
+  routes[galleryWalk]=[...court.slice(0,4),[1537,-1364],...approach,
+    [1557,-1335],approach[1],[1521,-1333],approach[0],[1537,-1364],...court.slice(4)];
+}
 const errors=[], report={};
 const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
 try {
@@ -52,13 +60,13 @@ try {
     if(process.argv.length>4&&!process.argv.slice(4).includes(id))continue;
     report[id]=[];
     const capture=async label=>{
-      const frame=await p.evaluate(()=>{
+      const frame=await p.evaluate(automatic=>{
         const g=__game;
         g.renderer.setPixelRatio(.86);
         if(!automatic)g.st.camPitch=.02;
         g.tick(2);
         return g.worldFrames;
-      });
+      },automatic);
       await p.waitForFunction(f=>__game.worldFrames>f,frame);
       await p.screenshot({path:join(out,id+'-'+label+'.jpg'),quality:91});
       await p.evaluate(a=>__game.renderer.setPixelRatio(a ? .23 : .45),automatic);
@@ -73,6 +81,7 @@ try {
     },points);
     console.log(id,'spawn offset',offset);
     if(offset>2)errors.push(id+' spawn offset '+offset);
+    if(id.startsWith('survey-'))await p.waitForFunction(id=>__game.scene.getObjectByName(id)?.visible,id);
     const tour=guided && (tours[id] || sideTours[id]);
     if(automatic){
       const result=await p.evaluate(([id,points,stops])=>{
@@ -149,6 +158,12 @@ try {
         await capture('blocked');
         break;
       }
+      if(id===galleryWalk&&i===4){
+        await p.waitForFunction(()=>__game.scene.getObjectByName('survey-15114526')?.visible);
+        await p.evaluate(()=>{__game.st.camYaw=Math.PI;});
+        await capture('from-court');
+      }
+      if(id===galleryWalk&&[5,7,9].includes(i))await capture('gallery-'+i);
       if(tour){
         const stop=tour[2].findIndex(s=>s[0]===i);
         const ui=await p.evaluate(()=>({...document.querySelector('#palace-guide').dataset}));

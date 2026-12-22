@@ -2,7 +2,7 @@
 // 1) 형식('PBOT', 추정 플래그), 수량, 부산,인천,목포,여수,통영,포항 10 km 안 어선과 여객선
 // 2) 모든 배의 선체 9점이 건물 밖이고 런타임이 메우는 땅(건물 외곽 + 25 m, 다리 아닌 길 30 m) 밖, WorldCover 물 칸 안
 // 3) 런타임: han-water.js가 port-boats.js를 같이 갱신하고, 지형 타일이 없으면 0척, 바다면 보이고, 땅 칸(cover 0)에 걸린 배는 숨김,
-//    draw call은 인스턴스 2개
+//    draw call은 인스턴스 4개까지(상세형과 원거리형)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,13 +57,15 @@ const pb = globalThis.__game.portBoats; assert.ok(pb?.count === n, 'port boats l
 await tick(); const none = pb.shown[0] + pb.shown[1];
 assert.equal(none, 0, 'no boats before the terrain tile is loaded');
 terrain = true; await tick();
-const [m0, m1] = pb.meshes, shown = m0.count;
+const [m0, m1, f0, f1] = pb.meshes, shown = m0.count + f0.count;
+assert.ok(m0.count >= 1 && m0.geometry.index?.count > (f0.geometry.index?.count ?? 0), 'the nearest boats use the full model');
+assert.equal(shown, pb.shown[0], 'every selected boat is drawn once');
 assert.ok(shown >= 5, `boats shown near a harbour (${shown})`);
 // 땅 칸에 걸린 배(가운데가 cover 0)는 빠진다
 const pos = new THREE.Vector3(), M = new THREE.Matrix4(); let onLand = 0;
-for (let j = 0; j < m0.count; j++) { m0.getMatrixAt(j, M); pos.setFromMatrixPosition(M); if (Math.hypot(pos.x - lx, pos.z - lz) < 1) onLand++; }
+for (const m of [m0, f0]) for (let j = 0; j < m.count; j++) { m.getMatrixAt(j, M); pos.setFromMatrixPosition(M); if (Math.hypot(pos.x - lx, pos.z - lz) < 1) onLand++; }
 assert.equal(onLand, 0, 'boat on a land cell is hidden');
-assert.equal(scene.children.filter(o => o.name === 'port-fishing-boats' || o.name === 'port-ferries').length, 2, '2 instanced meshes');
-hw.dispose(); assert.ok(!scene.children.includes(m0) && !scene.children.includes(m1), 'disposed');
-console.log(`[PASS] port boats: ${n - nf} fishing + ${nf} ferries, 0 on land or reclaimed shore; cities (fishing+ferries within 10 km) ${JSON.stringify(city)}; runtime: 0 before terrain, ${shown} near a harbour, land-cell boat hidden, 2 instanced meshes`);
+assert.equal(scene.children.filter(o => /^port-(fishing-boats|ferries)(-far)?$/.test(o.name)).length, 4, '4 instanced meshes');
+hw.dispose(); assert.ok([m0, m1, f0, f1].every(m => !scene.children.includes(m)), 'disposed');
+console.log(`[PASS] port boats: ${n - nf} fishing + ${nf} ferries, 0 on land or reclaimed shore; cities (fishing+ferries within 10 km) ${JSON.stringify(city)}; runtime: 0 before terrain, ${shown} near a harbour, land-cell boat hidden, 4 instanced meshes`);
 process.exit(0);

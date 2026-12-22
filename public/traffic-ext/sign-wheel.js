@@ -2,6 +2,7 @@
 // src/traffic/road-signs.js 의 stripSignBlade, pickRoadSignIdx, drawRoadSignCell 과 index.js wheelMat 앞부분을 그대로 옮겼다.
 // 번들 함수(segProj)는 make(D)로 넘겨받는다. node 시험은 src/traffic/index.js 가 이 파일을 바로 불러 같은 make 를 부른다.
 const { min: Mmin, max: Mmax, abs: Mabs, round: Mround, sin: Msin, cos: Mcos, sqrt: Msqrt } = Math;
+import { cabinBox, streetSides } from './car-cabin.js';
 export default function make({ segProj }) {
 // [BLDG-B] seoul-signal.glb Structure carries a fixed road-name blade '서울대로 / SEOUL-DAERO' (scripts/blender/gen_seoul_signal.py,
 // 1.92 x 0.54 m at x 1.62, y 5.26) inside the box of the dynamic plate (traffic-road-signs 1.96 x 0.57 x 0.096 m), so it only showed
@@ -72,7 +73,7 @@ function drawRoadSignCell(ctx, i, ko, en, nums) {
   ctx.fillText(en, cx, oy + 96, w);
 }
 
-  return { stripSignBlade, pickRoadSignIdx, drawRoadSignCell, wheelAxes };
+  return { stripSignBlade, pickRoadSignIdx, drawRoadSignCell, wheelAxes, cabin: cabinBox, street: streetSides };
 }
 
 // 차 메시의 바퀴 축 찾기(접지면 타이어 색, 축 위치 최대 5개, 반지름, 휠 정점 표시). 예전 src/traffic/index.js wheelMat 앞부분 그대로

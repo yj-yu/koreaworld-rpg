@@ -195,7 +195,14 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   const exXZ = e => [(e[1] - O.lon) * O.kx, -(e[0] - O.lat) * O.kz, e[2] * PI / 180];
   // 캐노피 입구(모델 -z, 역명판 쪽)가 역 중심 반대쪽을 보게 (scripts/build-station-exits.mjs 와 같은 규칙)
   const fcC = (st, x, z, y) => [x, z, Ms(y) * (x - st.x) + Mc(y) * (z - st.z) > 0 ? y + PI : y];
+  // Keep the original geographic pins for line assignment and signs.
+  function sitePin(s,e) {
+    const [x,z,yaw]=exXZ(e);
+    const [dx,dz,turn]=s.site.pins[s.exits.indexOf(e)];
+    return [x+dx,z+dz,yaw+turn];
+  }
   function snapSt(st, useC) {
+    if(st.site?.pins?.[0]) return setEx(st,...sitePin(st,st.exits[0]));
     sxV++;
     const mapped = st._exit, x = st._rx, z = st._rz;
     const segs = st._ns.slice();
@@ -346,7 +353,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     }
     for (const s of stations) { snapSt(s, 0); s.y = hAt(s.exitX, s.exitZ); s.totemY = hAt(s.totemX, s.totemZ, s.y); upInst(s); }
     for (const x of XE) {
-      [x.x, x.z, x.yw] = exXZ(x.e);
+      [x.x, x.z, x.yw] = x.s.site?.pins?.[x.s.exits.indexOf(x.e)] ? sitePin(x.s,x.e) : exXZ(x.e);
       // Exit 6 on the southwest sidewalk points out of the station in
       // the source. The rising flight must face the concourse instead.
       if (x.s.id==='konkuk' && x.e[3]==='6') x.yw-=PI;

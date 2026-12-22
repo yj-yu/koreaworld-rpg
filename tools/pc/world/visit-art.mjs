@@ -19,7 +19,11 @@ async function inspectSite({id,x,z,lat,lon}) {
     lm.update(st.pos,null);
     if (entry.demSynced && group.visible) break;
     if (performance.now()>until) throw Error('Ground or near LOD did not settle '+id);
-    await new Promise(resolve=>setTimeout(resolve,20));
+    // The normal render loop is paused for visits. A facade waits for the
+    // building in its host tile to reach the GPU, as it does in photo mode.
+    if (entry.hostChunk && !streamer.isChunkLoaded(...entry.hostChunk,true))
+      await g.settleScene(1000);
+    else await new Promise(resolve=>setTimeout(resolve,20));
   }
   const bounds=new THREE.Box3().setFromObject(group);
   if (bounds.isEmpty()) throw Error('Empty model '+id);

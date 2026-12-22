@@ -158,6 +158,8 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   if (busLines) SEOUL_BUS_LINES = busLines;
   if (onToast) wanted.setToast(onToast);
   const lowSpec = !!isLowSpec?.();
+  // roof lines beside each drawn vehicle, for the mirror image on glass and paint (traffic-ext/car-cabin.js)
+  const street = !lowSpec && coll?.roofAt ? sw().street(coll, () => streamer?.committedCount) : null;
   const TM = getTrafficMeta(), graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones, manifest?.mapOW, manifest?.mapW, manifest);
   if (TM.help) globalThis.__game?.ui?.addHelp?.(...TM.help);
   const { nodes, edges, lights, busStops, edgeBuckets } = graph, ROAD_SURF_Y = TM.roadY || [];
@@ -265,7 +267,9 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     const m = base.clone(), uA = { value: A }, uW = { value: uB }, uZ = { value: zM < 2.3 ? zM - 0.3 : 0 }, f = base.onBeforeCompile;
     // MeshStandardMaterial.copy resets defines. Preserve the GLB paint mask on detailed vehicle trim.
     if (base.defines.TGLB) m.defines.TGLB = base.defines.TGLB;
-    m.onBeforeCompile = s => { f(s); s.uniforms.uA = uA; s.uniforms.uW = uW; s.uniforms.uZ = uZ; s.uniforms.uLens = { value: TM.roadLens?.[name] || [0,0,0,0,0,0,0,0] }; if (g.busRows) s.uniforms.uBusRows.value = g.busRows; };
+    m.onBeforeCompile = s => { f(s); s.uniforms.uA = uA; s.uniforms.uW = uW; s.uniforms.uZ = uZ; s.uniforms.uLens = { value: TM.roadLens?.[name] || [0,0,0,0,0,0,0,0] }; if (g.busRows) s.uniforms.uBusRows.value = g.busRows; s.uniforms.uCab = { value: sw().cabin(g, name) || [0,0,0,0,0,0] }; };
+    // glazing shows the cabin, glazing and paint mirror the building fronts (traffic-ext/car-cabin.js, veh shader CAR_CABIN)
+    if (!lowSpec) m.defines.CAR_CABIN = 1;
     m.uZ = uZ.value;
     m.wR = uB[1] || 0.33; m.wA = A; m.wB = wb;
     return finishCar(m, g, name);
@@ -595,6 +599,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   function publishCars(mesh, count) {
     mesh.count = count;
     beams?.paint?.(mesh, count, uploadPrefix);
+    street?.(mesh, count, uploadPrefix);
     uploadPrefix(mesh.instanceMatrix, count);
     uploadPrefix(mesh.geometry.attributes.aSig, count);
     if (mesh.instanceColor) uploadPrefix(mesh.instanceColor, count);
@@ -2884,12 +2889,13 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     rise = Mmax(-0.6, Mmin(0.6, rise));
     if (m[11] !== rise) { m[11] = rise; m[10] = -Matan2(rise, 1.8); }
     // 차체 기울기(가까운 차만): 제동하면 앞이 숙고 출발하면 뒤가 앉으며, 굽은 길에서는 바깥쪽으로 기운다.
+    // Two-wheelers lean into the bend by atan(lateral acceleration / g), at most 34 degrees.
     if (dt) {
       let w = m[9] - ag.py; w -= Mround(w / 6.2832) * 6.2832;
       const nr = near && !ag._fd, ax = nr && ag.pv === ag.pv ? (m[1] - ag.pv) / dt : 0, k = Mmin(1, dt * 6);
       w = nr && w === w ? m[1] * w / dt : 0; ag.pv = m[1]; ag.py = m[9];
       ag.sa += (Mmax(-0.5, Mmin(0.5, w * (ag.im.wB || 2.7) / Mmax(4, m[1] * m[1]))) - ag.sa) * k;
-      ag.bp += (Mmax(-0.03, Mmin(0.03, -ax * 0.005)) - ag.bp) * k; ag.br += (Mmax(-0.035, Mmin(0.035, w * 0.008)) - ag.br) * k;
+      ag.bp += (Mmax(-0.03, Mmin(0.03, -ax * 0.005)) - ag.bp) * k; ag.br += ((ag.im.riderSlots ? -Mmax(-0.6, Mmin(0.6, Matan2(w, 9.81))) : Mmax(-0.035, Mmin(0.035, w * 0.008))) - ag.br) * k;
       if (Mabs(ag.bp) < 1e-4) ag.bp = 0; if (Mabs(ag.br) < 1e-4) ag.br = 0;
     }
     writeInstanceMatrix(ag);

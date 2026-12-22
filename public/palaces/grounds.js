@@ -1,3 +1,4 @@
+export {offload,fetchModel,warm,swap,enqueue} from './delivery.js';
 // Photo-guided settings in metres, front = +Z. The planting and furniture
 // coordinates are estimates, not survey points. Recycle with each detailed GLB.
 const obstacles=new Map();
@@ -247,6 +248,7 @@ export function surround(T,obj,name,source,surface,garden){
       }
     }
   }
+  if(name==='geunjeongjeon')court(37,81);
   if(name==='seokjojeon')fountain();
   if(name==='junghwajeon'||name==='myeongjeongjeon'){
     const j=name==='junghwajeon';
@@ -467,4 +469,62 @@ export function surround(T,obj,name,source,surface,garden){
   }
   obstacles.set(obj,{x:ox,z:oz,r:104,items,paving,c,s});
   return ()=>{obstacles.delete(obj);for(const free of cleanup)free();};
+}
+
+// Infill where a shared low-detail corridor was cut at triangle centroids.
+// Only the short returns beyond the outermost columns are covered.
+export function connect(T,obj,name,ground){
+  const wing=name==='heungnyemun'||name==='injeongmun';
+  if(!wing&&name!=='deoksu-bridge')return;
+  const parts=[],o=new T.Object3D();
+  function block(x,y,z,w,h,d,color,angle=0){
+    o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(angle,0,0);
+    o.updateMatrix();parts.push([o.matrix.clone(),color]);
+  }
+  if(wing){
+    const isH=name==='heungnyemun',root=new T.Group();
+    if(!isH)root.rotation.y=-Math.PI/2;
+    const edge=isH?8.1:8.25,end=isH?13:12.7,w=end-edge;
+    for(const side of [-1,1]){
+      const x=side*(edge+end)/2;
+      block(x,-.24,0,w,1.06,2.2,0xb7ab98);
+      block(x,1.97,0,w,3.4,.29,0xba7964);
+      for(let j=0;j<4;j++)block(side*(edge+j*w/3),1.98,0,.23,3.53,.4,0x772e24);
+      for(const y of [.41,1.22,3.46])block(x,y,0,w,.14,.43,0x803728);
+      block(x,3.72,0,w,.33,1.12,0x325c4b);
+      for(const s of [-1,1])block(x,4.01,s*.95,w,.16,2.16,0x404047,s*.39);
+      block(x,4.48,0,w,.17,.34,0xbab2a0);
+    }
+    if(isH)root.position.z=-3.85;
+    obj.add(root);obj=root;
+  }else{
+    // Follow the sampled ground at each paving joint, including the walk surface.
+    // The lawn rises on the western bank. Ease the deck onto the paving.
+    const deck=obj.children[0];
+    deck.position.y+=.19;
+    deck.rotation.z=-.043;
+    obj.updateWorldMatrix(true,false);
+    const point=new T.Vector3();
+    const level=(x,z)=>{
+      point.set(x,0,z).applyMatrix4(obj.matrixWorld);
+      const sampled=ground(point.x,point.z)-obj.matrixWorld.elements[13];
+      // Feather into the deck at both ends even on coarser terrain tiles.
+      const t=Math.min(1,Math.max(0,(Math.abs(x)-3.5)/4));
+      const bank=sampled+.13,edge=.22-.043*x;
+      return Math.max(bank,edge*(1-t)+bank*t);
+    };
+    // Use the same interpolation for the visual deck and the walking surface.
+    obj.userData.walkHeight=(x,z)=>Math.abs(x)<=3.5 ? .22-.043*x:level(x,z);
+    const palette=[0xb2a38c,0xbcae97,0xc1b59f,0xb8ac98,0xafa28f];
+    for(const s of [-1,1])for(let i=0;i<7;i++)for(let j=-2;j<=2;j++){
+      const x=s*(3.5+(i+.5)*1.28),z=j*1.21;
+      const a=level(x-.64,z),b=level(x+.64,z);
+      block(x,(a+b)/2-.13,z,1.274,.26,1.204,palette[(i*3+j+2)%5]);
+      const m=parts.at(-1)[0];m.elements[1]=b-a;
+      m.elements[9]=level(x,z+.605)-level(x,z-.605);
+    }
+  }
+  const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.91}),parts.length);
+  parts.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(c));});
+  mesh.name='palace-join-'+name;mesh.receiveShadow=true;mesh.castShadow=wing;obj.add(mesh);
 }

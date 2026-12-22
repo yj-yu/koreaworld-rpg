@@ -61,7 +61,7 @@
 1. 원본을 수정하기 전에 만든 기록을 유지한 채 `npm run pc:sync -- --target unreal`을 실행한다.
 2. `npm run pc:art:check -- --all`은 전체 배치와 기본 모델의 변환 기록, 메시 및 텍스처 파일을 검사한다.
 3. `npm run pc:art:check -- --visit`으로 변경된 장소를 실제 게임에서 방문한다. 다른 기준을 쓴다면 같은 명령에 `--from 경로`를 추가한다. 삭제한 장소는 배치 파일에서 사라졌는지 확인한다.
-4. 특정 장소를 다시 볼 때는 `npm run pc:art:check -- --id busan-nurimaru --id goyang-ikneung --visit`처럼 ID를 나열한다. 방문은 임시 브라우저에서만 진행한다.
+4. 특정 장소를 다시 볼 때는 `npm run pc:art:check -- --id busan-nurimaru --id goyang-ikneung --id gangnam-crossing --visit`처럼 ID를 나열한다. 강남역은 건물 본체가 화면에 준비된 뒤 외벽을 그리는 경우도 확인할 수 있다. 방문은 임시 브라우저에서만 진행한다.
 
 입구 높이는 `src/landmarks/ground-reference.js`에서 계산한다. 모델 중심에서 세계 좌표 X와 Z로 이동한 지점의 지면을 읽고, 모델 안 입구의 높이를 뺀 다음 원래 높이 보정을 적용한다. 지면이 준비되지 않으면 원본 고도를 유지한다. 경사에 맞춘 성벽과 떠 있는 물체의 기존 규칙도 유지한다. 낮, 노을, 밤에 카메라로 전송된 메시와 발광 강도를 확인한다. 이 검사는 가림, 그림자, 고해상도 교체 모델의 품질이나 언리얼 프레임 시간을 판정하지 않는다.
 
@@ -194,7 +194,7 @@ Use the list in `pc:impact` when changing a model, position, ground reference, d
 1. Keep the pre-edit trace and run `npm run pc:sync -- --target unreal`.
 2. Run `npm run pc:art:check -- --all` to check every placement, the base model receipts and the referenced mesh and texture bytes.
 3. Run `npm run pc:art:check -- --visit` to enter changed locations in the game. Append `--from path` when using another baseline. Removed sites must be absent from the placement file.
-4. To repeat specific visits, use `npm run pc:art:check -- --id busan-nurimaru --id goyang-ikneung --visit`. The browser session is temporary.
+4. To repeat specific visits, use `npm run pc:art:check -- --id busan-nurimaru --id goyang-ikneung --id gangnam-crossing --visit`. Gangnam Station also exercises facades that wait for the underlying buildings to reach the GPU. The browser session is temporary.
 
 The shared function in `src/landmarks/ground-reference.js` samples the entrance at its world X and Z offset and subtracts its height in the model before applying the site's vertical adjustment. Unavailable ground retains the source datum. Keep existing rules for slope-fitted walls and floating objects. Visits check camera submissions and emission at noon, sunset and night. Review occlusion, shadows, higher art tiers and Unreal frame time separately.
 

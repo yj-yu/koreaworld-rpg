@@ -1,6 +1,9 @@
+import { metroSpace } from './metro-clearance.js';
+
 // Only index tracks whose world scenery is being streamed. No scanning
 // the national network at boot or testing every tree against a whole run.
 export function railReserve(surfaceAt) {
+  const metro=metroSpace();
   const cells=new Map(),indexed=new Set();
   const cell=v=>Math.floor(v/64);
   function add(track,key) {
@@ -24,6 +27,20 @@ export function railReserve(surfaceAt) {
     }
     return true;
   }
+  function addMetro(track,key) {
+    if(indexed.has(key))return false;
+    const spans=[];
+    for(let i=1;i<track.points.length;i++) {
+      const a=track.points[i-1],b=track.points[i];
+      if(a.kind!==2 && b.kind!==2)continue;
+      for(const [x,z] of [['x','z'],['farX','farZ']])
+        spans.push([a[x],a[z],a.y-3.1,b[x],b[z],b.y-3.1,3.2]);
+    }
+    if(!spans.length)return false;
+    indexed.add(key);
+    metro.replace(key,spans);
+    return true;
+  }
   function blocked(x,z,y,height=11,radius=1) {
     const list=cells.get(cell(x)*65536+cell(z));
     if(!list) return false;
@@ -38,7 +55,7 @@ export function railReserve(surfaceAt) {
     }
     return false;
   }
-  function tree(x,z,y,h) { return blocked(x,z,y,h+2,h*.48); }
+  function tree(x,z,y,h) { return metro.hits(x,z,y,h+2,h*.48) || blocked(x,z,y,h+2,h*.48); }
   // The same positions feed trunks, foliage, shadow and collision. Never
   // move the source matrices in place: another pool can share the buffer.
   function trim(a) {
@@ -62,5 +79,5 @@ export function railReserve(surfaceAt) {
       pool.d=1;
     }
   }
-  return {add,blocked,tree,trim,refresh,get version(){return indexed.size;}};
+  return {metro,addMetro,add,blocked,tree,trim,refresh,get version(){return indexed.size;}};
 }

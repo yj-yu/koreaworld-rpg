@@ -48,3 +48,27 @@ The street model follows the walking route from each surface entrance to the unp
 - 건대입구 6번은 기존 위치에서 2호선 대합실 쪽으로 계단을 돌렸습니다. 대방은 번호 없는 출구와 6번을 신림선 쪽으로, 1~5번을 1호선 쪽으로 배정했습니다.
 - [수원역 환승센터 안내도](https://www.suwonudc.co.kr/cmm/fms/pdfDown.do?atchFileId=FILE_000000000018556&fileSn=1#page=2)의 2층 대합실 연결과 지하 출구를 구분했습니다. 게임에서는 1~3번을 선상역사 쪽에, 나머지를 수인분당선 지하 쪽에 연결합니다.
 - [인천공항 교통센터](https://www.airport.kr/ap_ko/985/subview.do)에서 자기부상열차는 2층, 공항철도는 지하에 있습니다. 게임의 3개 출구 중 1번을 자기부상열차 쪽에 배정했습니다.
+
+### 지상역 주변 간섭 검사 / Surface station clearance
+
+수도권 지상·고가역 267곳의 출구 669개와 대합실 268개를 게임과 같은 함수로 배치합니다. 신도림의 직결 출구는 별도로 계산합니다. 도로에 닿는 계단은 시작 위치와 방향을 조정하고, 차도를 건너는 통로는 먼저 올라간 뒤 꺾습니다. 수목은 나무 높이와 수관 폭까지 고려합니다. 일반 건물은 겹치는 부분만 잘라내며, 남은 면적이 3㎡ 미만이거나 폭이 84cm 미만인 조각은 생성하지 않습니다. 원본 지도 파일은 유지합니다.
+
+The survey uses the game's terrain tiles, vehicle roads, bridge heights and worker building footprints. It checks the geometry used for placement, including ramps and tree crowns. It does not trace every rendered pixel. It checks both running tracks and the separate street geometry within 760 m of a surface station. Street bridge samples are at most 2 m apart. A crossing needs 4.5 m below the structure. The ride profile keeps both directions together and limits grade to 8%. Where an existing tunnel approach cannot clear traffic, the portal can move to the far side of a crossing. The resulting heights and paths are game estimates. Separate landmark models, station shells, decorative props and camera occlusion still need visual inspection.
+
+Run from the repository root with Node, NumPy, Shapely 2 and Python Playwright with Chromium. Serve the matching production build locally. The example uses port 4173. A fresh temporary directory keeps the browser terrain samples and road bridge profiles together across all passes. The regional DEM needs network access for the capture step. The Node worker falls back to coarser heights when that data is absent. To verify existing tables, omit both lines marked 'regenerate'.
+
+```sh
+work=$(mktemp -d)
+export METRO_TILE_CACHE="$work/terrain"
+python3 scripts/scan-metro-terrain.py http://127.0.0.1:4173
+node scripts/audit-metro-clearance.mjs --scan-decks
+node scripts/audit-metro-clearance.mjs --grades --bake  # regenerate
+node scripts/audit-metro-clearance.mjs "$work/survey.json" --detail
+python3 scripts/bake-metro-clearance.py "$work/survey.json" --write  # regenerate
+node scripts/audit-metro-clearance.mjs "$work/check.json" --trees
+python3 scripts/bake-metro-clearance.py "$work/check.json"
+node tests/metro-interchange.mjs
+node tests/metro-stations.mjs
+```
+
+The tree replay builds near chunks at the entrances, halls, viaducts and along open rail approaches. It reports how many candidate trees the shared filter excludes. The runtime also applies that filter to boulevard trees and indexed train routes. The optional `--baseline` survey uses the original exit pins before street snapping.

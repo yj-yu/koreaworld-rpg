@@ -14,6 +14,8 @@
 //   point (and SLIP_OUT m on under the ferry's ramp) to the queue head and the exit lane, on the ground, laid once that end's terrain is in.
 // Draw calls: ferries 1, cars 1 (instanced, only within SHOW_R of a route), slipways 1 (all ends in one mesh).
 import { iba, box } from './vehicle-geometry.js';
+import { carFerry } from './boat-models.js';
+import { boatGeo, boatMaterial, litAt } from './boat-geometry.js';
 const { hypot, sin, cos, atan2, min, max, sqrt, PI } = Math;
 
 // hull half length and half width the bake checks on water (the model hull is 40 x 11 m; the thin ramps reach 23.4 m and may overhang the quay)
@@ -93,20 +95,7 @@ export function boardPlan(P, n) {
 }
 
 // ── model ──
-// small double-ended car ferry, about 40 x 11 m (47 m over the ramps): dark blue hull, grey open car deck with white bulwarks, flat ramps at both ends,
-// a white bridge tower on the +x side (window bands, wheelhouse, mast). Deck lanes x -3.1 and -0.6. Water line y 0.
-function carFerry() {
-  const G = { p: [], c: [] }, H = [0.13, 0.22, 0.42], W = [0.93, 0.94, 0.94], D = [0.45, 0.46, 0.47], K = [0.1, 0.12, 0.15], Rm = [0.3, 0.31, 0.32];
-  box(G, 0, -1.2, 0, 11, 2.6, 36, H); for (const s of [-1, 1]) box(G, 0, -0.7, s * 18.8, 9.6, 2.1, 1.6, H);
-  box(G, 0, 1.4, 0, 10.6, 0.06, 37, D);
-  for (const s of [-1, 1]) box(G, s * 5.35, 1.4, 0, 0.3, 1.0, 36, W);
-  // ramps 5 m long out to 23.4 m (at a berth the ferry centre is 30 m off the quay cell centre, so the lip reaches the quay edge)
-  for (const s of [-1, 1]) { box(G, -1.85, 1.38, s * 20.9, 6, 0.14, 5, Rm); box(G, -1.85, 1.52, s * 23.25, 6, 0.06, 0.3, [0.85, 0.7, 0.12]); }
-  box(G, 3.9, 1.46, 0, 2.9, 4.6, 10, W); box(G, 3.9, 4.1, 0, 2.95, 0.7, 10.05, K);
-  box(G, 3.9, 6.06, 0, 3.4, 1.7, 5, W); box(G, 3.9, 6.75, 0, 3.45, 0.7, 5.05, K); box(G, 3.9, 7.76, 0, 3.7, 0.12, 5.4, [0.82, 0.2, 0.18]);
-  box(G, 3.9, 7.88, 0, 0.16, 3, 0.16, [0.8, 0.8, 0.78]);
-  return G;
-}
+// the ferry itself: carFerry in ./boat-models.js (deck lanes x -3.1 and -0.6, deck height DECK_Y, ramps out to 23.4 m, bridge tower on the +x side)
 // passenger car about 4.5 x 1.8 x 1.45 m (body tinted per instance, dark glass, wheels), front +z. 2026-12-19: side silhouette
 // (bumpers, bonnet, raked windscreen, roof, rear screen, boot) pushed out across the width instead of two boxes; glass on its edges and
 // on both sides, 8-sided wheels in arches. About 150 triangles.
@@ -165,7 +154,10 @@ export function createFerries({ THREE, scene, assetUrl }) {
     const m = new THREE.InstancedMesh(g, M, cap); m.name = name; m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(m); return m;
   };
-  const FM = mk(carFerry(), 4, 'regional-car-ferries'), CM = mk(car(), 120, 'regional-ferry-cars', mats[1]);
+  // the ferries: full model when one is within FERRY_NEAR m, else the same boat without rails and fittings; built when first drawn
+  const FERRY_NEAR = 500, fMat = boatMaterial(THREE), fGeo = [null, null], FM = new THREE.InstancedMesh(new THREE.BufferGeometry(), fMat, 4);
+  FM.name = 'regional-car-ferries'; FM.count = 0; FM.frustumCulled = false; FM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(FM);
+  const CM = mk(car(), 120, 'regional-ferry-cars', mats[1]);
   // slipways: 6 ends x SLIP_SEG quads, degenerate (all at 0) until laid
   const SV = 6 * SLIP_SEG * 6, sg = new THREE.BufferGeometry(), sPos = new Float32Array(SV * 3), sCol = new Float32Array(SV * 3);
   for (let k = 0; k < SV; k++) sCol.set([0.56, 0.56, 0.54], k * 3);
@@ -211,11 +203,11 @@ export function createFerries({ THREE, scene, assetUrl }) {
     for (let q = j * SLIP_SEG * 18; q < o; q += 9) { const ax = sPos[q + 3] - sPos[q], az = sPos[q + 5] - sPos[q + 2], bx = sPos[q + 6] - sPos[q], bz = sPos[q + 8] - sPos[q + 2]; if (az * bx - ax * bz < 0) for (let c = 0; c < 3; c++) { const t = sPos[q + 3 + c]; sPos[q + 3 + c] = sPos[q + 6 + c]; sPos[q + 6 + c] = t; } }
     sg.attributes.position.needsUpdate = true; sg.computeBoundingSphere(); return true;
   };
-  api.update = (dt, P) => {
+  api.update = (dt, P, tod) => {
     if (!R.length || !P) return;
     clock += dt; nc = 0;
     const h = hour(), on = inService(h) && !gale() && !fogHold();
-    let nf = 0; const queued = [], aboard = [];
+    let nf = 0, dNear = 1e9; const queued = [], aboard = [];
     for (const r of R) {
       // near enough to see: any route point within SHOW_R
       let near = false; for (let k = 0; k < r.path.length && !near; k += 8) near = hypot(r.path[k] - P.x, r.path[k + 1] - P.z) < SHOW_R;
@@ -226,7 +218,7 @@ export function createFerries({ THREE, scene, assetUrl }) {
       // the bake keeps the route on water in both the online and the offline render; if the browser still draws land under the hull
       // (a render the bake did not see), the ferry is hidden and so is everything on its deck (cars at deck height with no hull would float)
       const g = G(), seaOK = !g?.streamer?.hasTerrainAt?.(fx, fz) || !g.coverAt || g.coverAt(fx, fz) === 3, shown = seaOK && nf < 4;
-      if (shown) { Q.setFromAxisAngle(Yax, yaw); V.set(fx, bob, fz); M.compose(V, Q, S1); FM.setMatrixAt(nf++, M); }
+      if (shown) { Q.setFromAxisAngle(Yax, yaw); V.set(fx, bob, fz); M.compose(V, Q, S1); FM.setMatrixAt(nf++, M); dNear = min(dNear, hypot(fx - P.x, fz - P.z)); }
       // a car on the deck: drawn and counted only with its ferry
       const deckCar = (x, z, hd, seed) => { if (!shown) return 0; putCar(x, DECK_Y + bob, z, hd, seed); return 1; };
       const sy = sin(yaw), cy = cos(yaw), toW = (lx, lz) => [fx + cy * lx + sy * lz, fz - sy * lx + cy * lz];
@@ -269,12 +261,13 @@ export function createFerries({ THREE, scene, assetUrl }) {
       }
       queued.push(nq); aboard.push(na);
     }
+    if (nf) { const l = dNear < FERRY_NEAR ? 0 : 1; FM.geometry = fGeo[l] ||= boatGeo(THREE, carFerry(l)); fMat.userData.lit.value = litAt(tod) * (on ? 0.9 : 0.4); }
     FM.count = nf; FM.instanceMatrix.needsUpdate = true;
     CM.count = nc; CM.instanceMatrix.needsUpdate = true; CM.instanceColor.needsUpdate = true;
     api.stats = { routes: R.length, ferries: nf, cars: nc, queued, aboard, hour: h, on };
   };
   api.meshes = [FM, CM, SM];
-  api.dispose = () => { disposed = true; for (const m of [FM, CM, SM]) { scene.remove(m); m.geometry.dispose(); } mats.forEach(m => m.dispose()); };
+  api.dispose = () => { disposed = true; for (const m of [FM, CM, SM]) { scene.remove(m); m.geometry.dispose(); } fGeo.forEach(g => g?.dispose()); [...mats, fMat].forEach(m => m.dispose()); };
   if (globalThis.__game) globalThis.__game.ferries = api;
   return api;
 }

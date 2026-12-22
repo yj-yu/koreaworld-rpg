@@ -1272,7 +1272,7 @@ function buildLandmarkFootprints(lm, gy) {
 }
 
 export function createLandmarkManager({
-  scene,
+  scene, renderer,
   origin = SEOUL_ORIGIN,
   heightAt,
   hasTerrainAt = null,
@@ -1410,7 +1410,7 @@ export function createLandmarkManager({
     const base=heightAt(x,z);
     const h=Math.max(base,platformAt(x,z,base,1.3),coll?.surfaceAt?.(x,z,base,1.3)??base);
     return Math.min(h,base+1.3);
-  },SEOKJOJEON_SPEC);
+  },SEOKJOJEON_SPEC,root,renderer);
     }).catch(error=>{ pendingPalace=null; console.warn("Palace details",error); });
   }
   let SR = new Float64Array(0), SX = SR, SZ = SR, sK = 0;
@@ -1821,6 +1821,8 @@ export function createLandmarkManager({
     }
 
     const px = pos.x, pz = pos.z, now = performance.now(), k = nk();
+    if(khs)khs.survey(px,pz,entries);
+    else if(!pendingPalace&&Math.abs(px-400)<1800&&Math.abs(pz+900)<1600)loadPalace();
     // Idle far entries sleep until the player leaves a circle that keeps them idle (same result, no per-entry object reads)
     if (SR.length !== entries.length || k !== sK) { SR = new Float64Array(entries.length); SX = new Float64Array(SR.length); SZ = new Float64Array(SR.length); sK = k; }
     for (let i = 0; i < entries.length; i++) {
@@ -1920,6 +1922,7 @@ export function createLandmarkManager({
   function dispose() {
     if (disposed) return;
     disposed = true;
+    khs?.dispose();
     scene.remove(root);
     for (const e of entries) {
       clearNear(e);

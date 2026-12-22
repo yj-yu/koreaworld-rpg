@@ -1,3 +1,4 @@
+import { metroBuildings } from './metro-buildings.js';
 import {aewoljeong} from './aewoljeong.js';
 import {wolyeongji} from './wolyeongji.js';
 import {paintKey} from '../traffic-ext/paint-key.js';
@@ -454,6 +455,7 @@ export function mk(I, b, h) {
       if (old[i] !== b) transfers[transfers.indexOf(old[i])] = b;
     }
   };
+  f.fit=metroBuildings;
   f.outside = outside; f.sw = strip; f.zx = zebra; f.deck = deckPaint;
   const profiles=I.deckProfiles??grades;
   f.h = (P,Y,r,crossing) => {

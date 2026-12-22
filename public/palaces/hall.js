@@ -1,5 +1,5 @@
-let claimKey,T;
-export function bind(three,claim){T=three;claimKey=claim}
+let claimKey,T,sharedLight;
+export function bind(three,claim,light){T=three;claimKey=claim;sharedLight=light}
 
 // Split only the entrance triangles. Preserve the scanned UVs across the cut.
 function split(poly,axis,limit){
@@ -17,41 +17,57 @@ function split(poly,axis,limit){
 function append(dst,poly){
   for(let i=2;i<poly.length;i++)dst.push(...poly[0],...poly[i-1],...poly[i]);
 }
-function doors(model,c){
-  const {z,h,w,high}=c,hinges=[-w,w].map(x=>{
+function* doors(model,c){
+  const {z,h,w,high,slab=.29}=c,hinges=[-w,w].map(x=>{
     const o=new T.Group();o.position.set(x,h,z);model.add(o);return o;
   });
   const meshes=[];
   model.updateWorldMatrix(true,true);
   const inv=model.matrixWorld.clone().invert();
-  model.traverse(o=>{if(o.isMesh&&/Wood|Hanji|Door|Wall|Nakyang/i.test(o.material.name))meshes.push(o)});
+  const partsToMove=c.extendedDoor
+    ? /Wood|Hanji|Door|Wall|Nakyang|Glass|WindowFrame|Blackmetal/i
+    : /Wood|Hanji|Door|Wall|Nakyang/i;
+  model.traverse(o=>{if(o.isMesh&&(c.survey||partsToMove.test(o.material.name)))meshes.push(o)});
   for(const o of meshes){
     const mat=inv.clone().multiply(o.matrixWorld),g=o.geometry,idx=g.index;
     const {position:p,normal:n,uv:t,color:shade}=g.attributes;
+    // GLTFLoader already has the source bounds. Reject whole parts before
+    // transforming millions of vertices. Leave the original index untouched.
+    const box=g.boundingBox?.clone().applyMatrix4(mat);
+    if(box&&(box.min.x>=w||box.max.x<=-w||box.min.y>=high||box.max.y<=h||
+      box.min.z>=z+slab||box.max.z<=z-slab))continue;
     const normal=new T.Matrix3().getNormalMatrix(mat);
-    const pos=new T.Vector3(),dir=new T.Vector3(),parts=[[],[],[]],keep=[];
-    const vertex=(v,i)=>[...v.toArray(),...dir.fromBufferAttribute(n,i).applyNormalMatrix(normal).toArray(),t.getX(i),t.getY(i),shade?.getX(i)??1,shade?.getY(i)??1,shade?.getZ(i)??1];
+    const pos=new T.Vector3(),dir=new T.Vector3(),parts=[[],[],[]];
+    // Keep static indices in their native width even on multi-million triangle lattices.
     if(!idx)continue;
+    let keep,used=0,first=0;
+    const vertex=(v,i)=>[...v.toArray(),...dir.fromBufferAttribute(n,i).applyNormalMatrix(normal).toArray(),t.getX(i),t.getY(i),shade?.getX(i)??1,shade?.getY(i)??1,shade?.getZ(i)??1];
     const a=new T.Vector3(),b=a.clone(),d=a.clone();
     for(let k=0;k<idx.count;k+=3){
+      if(k%24576===0)yield;
       const A=idx.getX(k),B=idx.getX(k+1),C=idx.getX(k+2);
       a.fromBufferAttribute(p,A).applyMatrix4(mat);
       b.fromBufferAttribute(p,B).applyMatrix4(mat);
       d.fromBufferAttribute(p,C).applyMatrix4(mat);
       if(Math.min(a.x,b.x,d.x)>=w||Math.max(a.x,b.x,d.x)<=-w||
          Math.min(a.y,b.y,d.y)>=high||Math.max(a.y,b.y,d.y)<=h||
-         Math.min(a.z,b.z,d.z)>=z+.29||Math.max(a.z,b.z,d.z)<=z-.29){
-        keep.push(A,B,C);continue;
+         Math.min(a.z,b.z,d.z)>=z+slab||Math.max(a.z,b.z,d.z)<=z-slab){
+        continue;
       }
+      keep??=new idx.array.constructor(idx.count);
+      keep.set(idx.array.subarray(first,k),used);
+      used+=k-first;first=k+3;
       let poly=[vertex(a,A),vertex(b,B),vertex(d,C)];
-      for(const [axis,value,side] of [[2,z-.29,1],[2,z+.29,0],[0,-w,1],[0,w,0],[1,h,1],[1,high,0]]){
+      for(const [axis,value,side] of [[2,z-slab,1],[2,z+slab,0],[0,-w,1],[0,w,0],[1,h,1],[1,high,0]]){
         const q=split(poly,axis,value);append(parts[2],q[1-side]);poly=q[side];
         if(!poly.length)break;
       }
       const [left,right]=split(poly,0,0);append(parts[0],left);append(parts[1],right);
     }
     if(!parts[0].length&&!parts[1].length)continue;
-    g.setIndex(keep);
+    keep.set(idx.array.subarray(first),used);
+    used+=idx.count-first;
+    g.setIndex(new T.BufferAttribute(keep.subarray(0,used),1));
     parts.forEach((data,i)=>{
       if(!data.length)return;
       const buf=new T.InterleavedBuffer(new Float32Array(data),11),geom=new T.BufferGeometry();
@@ -66,6 +82,15 @@ function doors(model,c){
 }
 
 const halls={
+  // Walking clearances and smooth tread profiles estimated from KHS mesh sections.
+  geunjeongmun:{extendedDoor:true,gate:true,z:-.45,w:2.16,h:1.36,high:5.89,
+    stairs:[[8,0],[7.1,.56],[5.4,1.25],[.2,1.32],[-.45,1.44],[-1,1.32],[-5.85,1.24],[-8,0]]},
+  geunjeongjeon:{extendedDoor:true,title:'경복궁 근정전',h:3.56,z:10.44,w:1.48,high:7.19,b:14.9,start:37.2,
+    stairs:[[37.2,0],[36.36,.14],[34.24,1.68],[30.34,1.68],[28.2,3.08],[13.1,3.08],[12.45,3.56]],
+    story:'왕의 즉위식과 국가 의례가 열린 경복궁의 정전입니다. 어좌 뒤의 일월오봉도와 천장 한가운데의 용 장식을 살펴보세요.'},
+  injeongjeon:{extendedDoor:true,title:'창덕궁 인정전',h:4.2,z:9.16,w:1.24,high:7.59,b:12.1,start:30.5,
+    stairs:[[30.5,0],[28.8,.93],[25,1.08],[23.75,2.12],[13.75,2.12],[12.1,3.51],[10.2,3.51],[9.15,4.2]],
+    story:'창덕궁에서 왕이 즉위하고 외국 사신을 맞던 정전입니다. 어좌 뒤 일월오봉도와 천장의 전등을 함께 살펴보세요.'},
   myeongjeongjeon:{title:'창경궁 명정전',h:2.4,z:5,w:1.08,high:5.82,b:9.5,start:21,
     stairs:[[21,0],[19,1.06],[17.5,1.06],[16,2.05],[8.55,2.05],[8,2.4]],
     story:'1616년에 다시 지은 창경궁의 정전입니다. 어좌 뒤로 해와 달, 다섯 봉우리를 그린 일월오봉도가 보입니다.'},
@@ -124,8 +149,23 @@ function vestibule(model){
     if((x+z)%2===0)box(wood,x,3.002,z,.99,.006,.99);
 }
 const rooms=new Map();
-export function installHall(id,model){
-  const c=halls[id];if(!c)return;
+// Synchronous for fixtures, cooperative when a streaming slot owns the work.
+export function installHall(id,model,s,signal){
+  const work=buildHall(id,model,s);
+  if(!signal){while(!work.next().done){}return}
+  return sliceHall(work,signal);
+}
+async function sliceHall(work,signal){
+  while(!signal.aborted){
+    const start=performance.now();
+    do{if(work.next().done)return}while(performance.now()-start<5);
+    if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
+    else await new Promise(done=>setTimeout(done,0));
+  }
+}
+function* buildHall(id,model,s){
+  const c=s?{survey:s,title:s.title,story:s.story,h:s.h,z:s.door,w:.86/s.scale,
+    high:s.h+2.22/s.scale,slab:.57/s.scale}:halls[id];if(!c)return;
   model.traverse(o=>{
     if(!o.isMesh)return;
     const m=o.material;
@@ -137,13 +177,23 @@ export function installHall(id,model){
       m.emissiveMap=m.map;m.emissive.setScalar(/Hanji|Doorpaper/i.test(m.name)?.17:.072);
     }
   });
-  const leaves=c.z?doors(model,c):[];
+  const leaves=c.z&&!s?.open?(yield* doors(model,c)):[];
+  if(s?.outer)leaves.push(...(yield* doors(model,{...c,z:s.outer})));
   if(id==='seokjojeon')vestibule(model);
-  const light=new T.PointLight(0xffebca,0,id==='seokjojeon'?12:19,2);
-  light.position.set(0,(c.h||5.4)+2.65,c.z?c.z-1:11);model.add(light);
+  const light=new T.PointLight(c.extendedDoor?0xffefd5:0xffebca,0,id==='seokjojeon'?12:19,2);
+  light.position.set(0,(c.h||5.4)+2.65,c.z?c.z-1:11);
+  if(!s&&!sharedLight)model.add(light);
+  // Reflected daylight follows the opening. Static contact shading is baked into COLOR_0.
+  if(c.extendedDoor&&!c.gate){
+    light.position.set(0,c.h+3.4,c.z-3);
+  }
   rooms.set(model,{id,c,model,leaves,light,open:0});
 }
-export function releaseHall(obj){rooms.delete(obj.children[0])}
+export function releaseHall(obj){
+  const model=obj.children[0];
+  if(active?.model===model)reset();
+  rooms.delete(model);
+}
 
 const abs=Math.abs,clamp=x=>Math.max(0,Math.min(1,x));
 function height(c,z){
@@ -163,7 +213,13 @@ function hall(r,x,z){
   if(z<c.z+.3&&(abs(X-c.b)<.33||abs(z+c.z)<.36&&X<=c.b+.3))return false;
   if(open>.2&&z>c.z&&z<c.z+c.w+.27&&abs(X-c.w)<.3)return false;
   if(inside){
-    if(id==='myeongjeongjeon'){
+    if(id==='geunjeongjeon'){
+      if(X<4.8&&z< -1.84)return false;
+      if([3.12,9.24].some(v=>Math.hypot(X-v,abs(z)-5.16)<.8)||Math.hypot(X-9.24,z)<.8)return false;
+    }else if(id==='injeongjeon'){
+      if(X<3.8&&z< -1.65)return false;
+      if([2.51,7.29].some(v=>[0,4.54].some(t=>Math.hypot(X-v,abs(z)-t)<.68)))return false;
+    }else if(id==='myeongjeongjeon'){
       if(X<2.62&&z<-.08)return false;
       if([2.12,6.36].some(v=>Math.hypot(X-v,z-2)<.61||Math.hypot(X-v,z+2)<.61))return false;
     }else if(id==='junghwajeon'){
@@ -171,6 +227,7 @@ function hall(r,x,z){
       if([2.38,6.53].some(v=>Math.hypot(X-v,abs(z)-4)<.63)||Math.hypot(X-6.53,z)<.62)return false;
     }
   }
+  if(id==='geunjeongjeon'&&z>27.9&&X>2.78&&X<3.98)return false;
   if(z>c.z+2.6&&X>(id==='seokjojeon'?4:4.7)&&z>(c.start-6))return null;
   if(id==='seokjojeon'&&Math.abs(z-13.55)<.72&&[1.57,4.63].some(v=>abs(X-v)<.69))return false;
   return {y:height(c,z),inside,eye:z<c.z+4.3,near:X<2.8&&abs(z-c.z)<4.2};
@@ -223,18 +280,56 @@ function panel(r,q,p){
   if(ui.dataset.view!==view||ui.dataset.id!==r.id||ui.hidden)read=q.inside;
   ui.hidden=false;ui.dataset.id=r.id;ui.dataset.view=view;
   const {c}=r;
-  action=q.near&&!q.inside&&(!r.target||abs(p.z-c.z)>1.48)?r:null;
-  const note=q.inside?read?c.story:'':c.z?
+  action=!c.survey?.open&&q.near&&!q.inside&&(!r.target||abs(p.z-c.z)>1.48)?r:null;
+  const note=c.survey?.open&&!q.inside?'마루를 향해 천천히 걸어가세요.':q.inside?read?c.story:'':c.z?
     (r.target?'열린 문 중앙으로 들어가세요.':q.near?'중앙 문을 열고 앞으로 걸어가세요.':'정면 계단을 따라 가운데 문으로 가세요.'):
     q.steps?'계단을 따라 마루까지 계속 걸어가세요.':'남쪽 양 끝에 있는 나무 계단으로 2층에 오를 수 있습니다.';
   const label=action?action.target?'문 닫기  O':'문 열기  O':read?'접기  O':'해설  O';
-  const title=c.title+(q.inside?(c.z?'  /  실내':'  /  2층 마루'):'');
+  const title=c.title+(q.inside?(c.survey?.open?'  /  마루':c.z?'  /  실내':'  /  2층 마루'):'');
   const button=ui.querySelector('button');button.hidden=!action&&!q.inside;
   for(const [el,text] of [[ui.querySelector('b'),title],[button,label],[ui.querySelector('p'),note]])
     if(el.textContent!==text)el.textContent=text;
 }
+// Occupancy is a horizontal section of each measured mesh at chest height.
+// Coordinates here are in the unscaled source frame, including the stone base.
+function surveyFloor(r,x,z){
+  const {c,open}=r,s=c.survey,X=abs(x),Z=abs(z),w=s.size[0]/2,d=s.size[2]/2;
+  const edge=Math.max(X-w,Z-d),lane=X<c.w+.1;
+  const approach=s.h&&lane&&z>s.door&&z<d+5/s.scale;
+  if(edge>0&&!approach)return null;
+  if(s.compound&&s.id!=='15115303'){
+    if(s.id==='15115299'&&Math.min(X,Z)<2.5)return null;
+    if(s.id==='15115300'&&Math.min(X,Z)>2.5)return null;
+    if(Math.max(X,Z)<13)return null;
+  }
+  const passage=s.h&&lane&&(abs(z-s.door)<c.slab+.21||s.outer&&abs(z-s.outer)<c.slab+.21);
+  if(passage&&!s.open&&open<.86)return false;
+  if(!passage&&edge<=0){
+    const col=Math.floor((x+w)*6),row=Math.floor((z+d)*6);
+    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+      if(col+i>=0&&col+i<s.cols&&s.mask[(row+j)*s.cols+col+i])return false;
+    }
+  }
+  const inside=!!s.h&&X<s.width&&z<s.door&&z>s.back;
+  const near=!!s.h&&X<2.25/s.scale&&abs(z-s.door)<4/s.scale;
+  let y=s.base;
+  if(s.h&&(inside||approach||passage)){
+    const t=clamp((d+1.6-z)/Math.max(.6,d+1.6-s.door-.35));
+    y+=(s.h-s.base)*t;
+  }
+  if(s.id==='15115303'&&abs(X-6)<5&&Z<5)y+=.98;
+  return {inside,near,eye:inside||near||!!s.gate,y,blend:clamp(edge*s.scale/4.9)};
+}
 function reset(){
-  if(active){active.light.intensity=0;active=null;}
+  if(active){
+    active.light.intensity=0;
+    if(sharedLight)sharedLight.intensity=0;
+    if(active.c.survey&&active.lit){
+      active.model.traverse(o=>{if(o.isMesh)o.material.emissive.setScalar(.085)});
+      active.lit=false;
+    }
+    active=null;
+  }
   action=null;if(ui)ui.hidden=true;
 }
 export function hallStep(P,oldX,oldZ,dt,st,heightAt){
@@ -243,16 +338,18 @@ export function hallStep(P,oldX,oldZ,dt,st,heightAt){
     const {model,c}=r;
     model.updateWorldMatrix(true,false);
     const m=model.matrixWorld,e=m.elements;
-    if(abs(e[12]-oldX)>38||abs(e[14]-oldZ)>38)continue;
+    const reach=c.survey?Math.max(...c.survey.size)*c.survey.scale*.6+6:38;
+    if(abs(e[12]-oldX)>reach||abs(e[14]-oldZ)>reach)continue;
     const inv=m.clone().invert(),a=new T.Vector3(oldX,P.y,oldZ).applyMatrix4(inv);
-    if(a.y< -4||a.y>7.4)continue;
+    if(a.y< -7||a.y>(c.survey?c.survey.base+8:7.4))continue;
     const b=P.clone().applyMatrix4(inv);
-    if(c.z){
+    if(c.z&&!c.survey?.open){
       if(a.z<c.z+1.48&&a.z>c.z-.6&&abs(a.x)<c.w+.4&&r.open>.85)r.target=true;
       if(a.z>c.z+5.5)r.target=false;
+      if(c.gate)r.target=abs(a.z-c.z)<7&&abs(a.x)<4.2;
       r.open=clamp(r.open+(r.target?1:-1)*dt*1.6);
       const angle=r.open*r.open*(3-2*r.open)*Math.PI/2;
-      r.leaves[0].rotation.y=-angle;r.leaves[1].rotation.y=angle;
+      for(let i=0;i<r.leaves.length;i++)r.leaves[i].rotation.y=i%2?angle:-angle;
     }
     // The legacy staircase starts farther out than the imported one. Follow
     // the actual entrance frame on the transition from garden to first tread.
@@ -266,6 +363,16 @@ export function hallStep(P,oldX,oldZ,dt,st,heightAt){
       }
     }
     const sample=(x,z)=>{
+      if(c.gate){
+        const X=abs(x),Z=abs(z);
+        if(Z>9||X>9.7)return null;
+        if(abs(z-c.z)<.45&&(r.open<.86||X>c.w-.34))return false;
+        if([2.62,7.3].some(v=>[3.3,-.45,-3.8].some(t=>Math.hypot(X-v,z-t)<.7)))return false;
+        if(X>1.78&&z>-.45&&z<2.05&&X<2.62)return false;
+        const blend=clamp((Z-6)/3);
+        return {y:height(c,Math.max(-8,z))*(1-blend)+blend*(heightAt(P.x,P.z)-e[13]),eye:Z<6.8};
+      }
+      if(c.survey)return surveyFloor(r,x,z);
       if(c.z)return hall(r,x,z);
       const q=pavilion(x,a.y,z);
       // Keep walkers on their current level at the sides of the stairwell.
@@ -282,6 +389,18 @@ export function hallStep(P,oldX,oldZ,dt,st,heightAt){
       const v=b.clone().applyMatrix4(m);P.x=v.x;P.z=v.z;
       if(!q){st.hallEye=true;return P.y;}
     }
+    if(c.survey){
+      if(active!==r){reset();active=r}
+      st.hallEye=q.eye;st.vy=0;st.onGround=true;
+      if(r.lit!==q.eye){
+        r.lit=q.eye;
+        model.traverse(o=>{if(o.isMesh)o.material.emissive.setScalar(q.eye?.24:.085)});
+      }
+      if(q.inside||q.near)panel(r,q,b);
+      else if(ui)ui.hidden=true;
+      const floor=e[13]+q.y*c.survey.scale;
+      return floor+(heightAt(P.x,P.z)-floor)*q.blend;
+    }
     if(!c.z&&abs(b.x)>18.05){
       const blend=clamp((abs(b.x)-18.05)/1.6);
       q.y+=(heightAt(P.x,P.z)-e[13]-q.y)*blend;
@@ -289,8 +408,19 @@ export function hallStep(P,oldX,oldZ,dt,st,heightAt){
     if(active!==r){reset();active=r}
     st.hallEye=q.eye;
     st.vy=0;st.onGround=true;
-    r.light.intensity=q.eye?(q.inside?c.z?38:10:16):0;
-    if(q.inside||!c.z||abs(b.x)<4.4&&b.z>c.z)panel(r,q,b);
+    r.light.intensity=c.extendedDoor
+      ? (c.gate?6:10+30*r.open)*clamp((c.z+6-b.z)/4)
+      : q.eye?(q.inside?c.z?38:10:16):0;
+    // Only the active room can emit light. Match the original child light
+    // in world space, including scaled and rotated landmark parents.
+    if(sharedLight){
+      sharedLight.position.copy(r.light.position).applyMatrix4(model.matrixWorld);
+      sharedLight.color.copy(r.light.color);
+      sharedLight.distance=r.light.distance;
+      sharedLight.intensity=r.light.intensity;
+    }
+    if(c.gate){action=null;if(ui)ui.hidden=true;}
+    else if(q.inside||!c.z||abs(b.x)<4.4&&b.z>c.z)panel(r,q,b);
     else if(ui)ui.hidden=true;
     return e[13]+q.y;
   }

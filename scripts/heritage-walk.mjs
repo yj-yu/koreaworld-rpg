@@ -58,6 +58,8 @@ try {
     const capture=async label=>{
       await p.evaluate(()=>__game.settleScene(1800));
       const nearby={
+        'gyeongbokgung-complete':['geunjeongmun','geunjeongjeon'],
+        'changdeokgung-complete':['injeongjeon'],
         'gyeongbokgung-step2':['heungnyemun'],'deoksugung-entry':['daehanmun','fence','deoksu-bridge'],
         'deoksugung-court':['junghwajeon','junghwamun'],'changdeokgung-step3':['changdeok-bridge'],
         'changdeokgung-step5':['injeongmun'],'changgyeonggung-step1':['okcheongyo'],'changgyeonggung-court':['myeongjeongjeon']
@@ -111,7 +113,7 @@ try {
         await p.waitForFunction(()=>__game.scene.getObjectByName('grounds-seokjojeon')!==undefined,null,{timeout:120000});
         await p.evaluate(()=>__game.zeroHitch.whenWhole(5000));
       }
-      const result=await p.evaluate(([id,points,stops])=>{
+      const result=await p.evaluate(async ([id,points,stops])=>{
         const g=__game,st=g.st,P=st.pos,ui=document.querySelector('#palace-guide');
         g.tick(12,.08);
         if(!ui||ui.hidden||ui.dataset.site!==id)return {error:'no invitation '+ui?.dataset.site};
@@ -122,6 +124,16 @@ try {
           const [x,z]=points[stops[j][0]];
           let steps=0,travel=0,maxStep=0;
           if(j){
+            // Allow streamed meshes to finish before simulating a long leg in one event.
+            const required=({gyeongbokgung:[[],['gwanghwamun','heungnyemun'],['geunjeongmun','geunjeongjeon'],['geunjeongjeon']],
+              changdeokgung:[[],['donhwamun','changdeok-bridge'],['injeongmun'],['injeongjeon']]})[id]?.[j]||[];
+            const start=performance.now();
+            for(const asset of required){
+              while(!g.scene.getObjectByName('khs-'+asset)){
+                if(performance.now()-start>100000)return {visits,error:'mesh timeout '+asset};
+                await new Promise(resolve=>requestAnimationFrame(resolve));
+              }
+            }
             press('.auto');
             while(ui.dataset.walking==='true'&&steps<2500){
               const {x:u,y:h,z:v}=P;

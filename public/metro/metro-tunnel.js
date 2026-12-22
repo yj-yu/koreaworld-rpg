@@ -1,3 +1,4 @@
+import { pierSite } from './metro-clearance.js';
 import { landingFinish } from './metro-architecture.js';
 import { makePlate } from './metro-signs.js';
 import { lineBore } from './metro-finish.js';
@@ -135,6 +136,7 @@ function sweep(T,curve,walk,stripe,style,range) {
     v.day=p.kind; v.d=p.d; v.u=u; v.h=y;
     return v;
   }
+  const bottom=curve.shallow?-1.7:-3.03;
   function section(a,b) {
     function strip(x,y,u,v,hex) {
       quad(point(a,x,y),point(a,u,v),point(b,u,v),point(b,x,y),hex);
@@ -191,7 +193,7 @@ function sweep(T,curve,walk,stripe,style,range) {
     quad(point(a,-3,-1.25),point(a,inner(a),-1.25),point(b,inner(b),-1.25),
       point(b,-3,-1.25),open?0x776d62:0x252b32);
     if(joined(a) || joined(b)) {
-      const h=open?-3.03:3.8;
+      const h=open?bottom:3.8;
       quad(point(a,0,h),point(a,inner(a),h),point(b,inner(b),h),point(b,0,h),
         open?0x505b64:0x212b38);
     }
@@ -212,9 +214,12 @@ function sweep(T,curve,walk,stripe,style,range) {
         if(open===2) {
           // Wide slab, cantilever, tapered web and bottom flange.
           strip(s*3.09,-1.24,s*3.09,-1.66,0xabb0ae);
-          strip(s*3.09,-1.66,s*1.96,-1.83,0x73787d);
-          strip(s*1.96,-1.83,s*1.57,-3.03,0x848d8d);
-          strip(s*1.57,-3.03,0,-3.03,0x505b64);
+          if(curve.shallow) strip(s*3.09,-1.66,0,bottom,0x73787d);
+          else {
+            strip(s*3.09,-1.66,s*1.96,-1.83,0x73787d);
+            strip(s*1.96,-1.83,s*1.57,bottom,0x848d8d);
+            strip(s*1.57,bottom,0,bottom,0x505b64);
+          }
           strip(s*2.94,-1.25,s*2.94,-.26,0x949da0);
           strip(s*2.84,-.26,s*3.08,-.26,0xd2d7d5);
         } else {
@@ -297,11 +302,13 @@ function sweep(T,curve,walk,stripe,style,range) {
         if (mast && high && (!far || !joined(sample(d)))) {
           const axis=sample(d);
           const p=joined(axis)?{...shift(axis,0,axis.gap/2),kind:2,d}:far?{...axis,x:axis.farX,z:axis.farZ,gap:0}:axis;
-          const base=curve.ground(p.x,p.z)-p.y-2;
-          support(p,.92,1.78,base,-4.6);
-          support(p,.92,2.06,-4.61,-3.65,joined(axis)?4.5:2.46);
-          support(p,joined(axis)?4.5:2.46,2.08,-3.65,-3.25);
-          support(p,1.16,1.45,-3.25,-3.03);
+          if(pierSite(curve.streamer,p.x,p.z,p.y,2.1)) {
+            const base=curve.ground(p.x,p.z)-p.y-2;
+            support(p,.92,1.78,base,-4.6);
+            support(p,.92,2.06,-4.61,-3.65,joined(axis)?4.5:2.46);
+            support(p,joined(axis)?4.5:2.46,2.08,-3.65,-3.25);
+            support(p,1.16,1.45,-3.25,bottom);
+          }
         }
         for(const s of [-1,1]) {
           const a=sample(d-.074),b=sample(d+.074);

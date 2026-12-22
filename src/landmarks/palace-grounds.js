@@ -5,6 +5,8 @@ export async function prepareGrounds(){
 }
 export const avoidPalaceProps=p=>grounds?.avoidPalaceProps(p);
 export const pavingHeight=(x,z,h)=>grounds?.pavingHeight(x,z,h)??-Infinity;
+export const swap=(...args)=>grounds.swap(...args);
+export const connect=(...args)=>grounds.connect(...args);
 export const surround=(...args)=>grounds.surround(...args);
 
 export function addBridgePlatforms(entries){
@@ -33,6 +35,7 @@ export function addBridgePlatforms(entries){
 // A single hall references dozens of WebPs. A rejected normal map is
 // otherwise cached by GLTFParser as a missing texture for the whole visit.
 export function schedulePalaceTextures(parser) {
+  if (/(^|\/)models\/khs\/(survey\/)?$/.test(parser.options.path)) grounds?.offload(parser);
   if (!/(^|\/)models\/khs\/$/.test(parser.options.path)) return;
   const loader = parser.textureLoader;
   const load = loader.load.bind(loader);

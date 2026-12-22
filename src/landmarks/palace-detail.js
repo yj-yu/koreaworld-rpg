@@ -1,8 +1,9 @@
-import {prepareGrounds,surround,pavingHeight} from './palace-grounds.js';
+import {swap,prepareGrounds,connect,surround,pavingHeight} from './palace-grounds.js';
 import {prepareHall,installHall,releaseHall} from '../hall.js';
 // Placement estimates in each existing landmark frame (metres, Y up).
 // [asset, x, z, elevation, yaw, footprint half extents, model pivot, scale]
 const sites={
+  changdeokgung:[['injeongjeon',0,0,.06,0,23,31]],
   gwanghwamun:[['gwanghwamun',0,0,-.48,0,27,10]],
   'changdeokgung-donhwamun':[['donhwamun',0,0,.06,Math.PI/2,19,11,[-4.86,-7.08,-3.33]]],
   daehanmun:[['daehanmun',0,0,.06,1.3766,14,11,[0,.25,0]]],
@@ -12,6 +13,8 @@ const sites={
     ['okcheongyo',0,39,-1.78,0,5.1,6.55,[0,.28,0],[1.22,1,1.35]],
     ['myeongjeongjeon',-.4,-65.3,.24,0,17,21]],
   'palace-gyeongbokgung':[
+    ['geunjeongmun',15.68,249.14,-1.54,-.05,11,8],
+    ['geunjeongjeon',19.59,158.51,-1.82,-.04008,28.6,37],
     ['gyeonghoeru',-70.74,24.74,-.95,-.034,22,20],
     ['heungnyemun',12,335.05,-1.25,Math.PI-.0417,11,8,[0,1.2,.3]]],
   'palace-changdeokgung':[
@@ -25,6 +28,9 @@ const sites={
 // Relative, linear-light corrections for the game daylight rig. Night
 // reference images guide silhouettes only. Preserve the time-of-day lights.
 const finishes={
+  geunjeongjeon:[1.38,1.32,1.19,1.02],
+  geunjeongmun:[1.34,1.26,1.16,1.02],
+  injeongjeon:[1.36,1.28,1.18,1.03],
   // granite warmth/brightness, painted wood, brackets, ceramic tile
   gwanghwamun:[1.22,1.18,1.08,.91],
   heungnyemun:[1.14,1.44,1.12,.88],
@@ -65,66 +71,18 @@ function finish(name,m){
   if(m.aoMap)m.aoMapIntensity=.46;
 }
 
-// Infill where a shared low-detail corridor was cut at triangle centroids.
-// Only the short returns beyond the outermost columns are covered.
-function connect(T,obj,name,ground){
-  const wing=name==='heungnyemun'||name==='injeongmun';
-  if(!wing&&name!=='deoksu-bridge')return;
-  const parts=[],o=new T.Object3D();
-  function block(x,y,z,w,h,d,color,angle=0){
-    o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(angle,0,0);
-    o.updateMatrix();parts.push([o.matrix.clone(),color]);
-  }
-  if(wing){
-    const isH=name==='heungnyemun',root=new T.Group();
-    if(!isH)root.rotation.y=-Math.PI/2;
-    const edge=isH?8.1:8.25,end=isH?13:12.7,w=end-edge;
-    for(const side of [-1,1]){
-      const x=side*(edge+end)/2;
-      block(x,-.24,0,w,1.06,2.2,0xb7ab98);
-      block(x,1.97,0,w,3.4,.29,0xba7964);
-      for(let j=0;j<4;j++)block(side*(edge+j*w/3),1.98,0,.23,3.53,.4,0x772e24);
-      for(const y of [.41,1.22,3.46])block(x,y,0,w,.14,.43,0x803728);
-      block(x,3.72,0,w,.33,1.12,0x325c4b);
-      for(const s of [-1,1])block(x,4.01,s*.95,w,.16,2.16,0x404047,s*.39);
-      block(x,4.48,0,w,.17,.34,0xbab2a0);
+export function loadHeritage(loader,name,signal){
+  return prepareGrounds().then(lib=>lib.fetchModel(loader,'models/khs/'+name+'.glb',signal)).then(({scene})=>{
+    // Map the FBX floor centre and front axis to the walking frame.
+    if(name==='injeongjeon'||name==='geunjeongjeon'){
+      const raw=scene;
+      scene=new raw.constructor();
+      if(name==='injeongjeon'){
+        raw.rotation.y=Math.PI/2;
+        raw.position.set(12.2,9.07,6.9);
+      }else raw.position.set(-.08,0,6.7);
+      scene.add(raw);
     }
-    if(isH)root.position.z=-3.85;
-    obj.add(root);obj=root;
-  }else{
-    // Follow the sampled ground at each paving joint, including the walk surface.
-    // The lawn rises on the western bank. Ease the deck onto the paving.
-    const deck=obj.children[0];
-    deck.position.y+=.19;
-    deck.rotation.z=-.043;
-    obj.updateWorldMatrix(true,false);
-    const point=new T.Vector3();
-    const level=(x,z)=>{
-      point.set(x,0,z).applyMatrix4(obj.matrixWorld);
-      const sampled=ground(point.x,point.z)-obj.matrixWorld.elements[13];
-      // Feather into the deck at both ends even on coarser terrain tiles.
-      const t=Math.min(1,Math.max(0,(Math.abs(x)-3.5)/4));
-      const bank=sampled+.13,edge=.22-.043*x;
-      return Math.max(bank,edge*(1-t)+bank*t);
-    };
-    // Use the same interpolation for the visual deck and the walking surface.
-    obj.userData.walkHeight=(x,z)=>Math.abs(x)<=3.5 ? .22-.043*x:level(x,z);
-    const palette=[0xb2a38c,0xbcae97,0xc1b59f,0xb8ac98,0xafa28f];
-    for(const s of [-1,1])for(let i=0;i<7;i++)for(let j=-2;j<=2;j++){
-      const x=s*(3.5+(i+.5)*1.28),z=j*1.21;
-      const a=level(x-.64,z),b=level(x+.64,z);
-      block(x,(a+b)/2-.13,z,1.274,.26,1.204,palette[(i*3+j+2)%5]);
-      const m=parts.at(-1)[0];m.elements[1]=b-a;
-      m.elements[9]=level(x,z+.605)-level(x,z-.605);
-    }
-  }
-  const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.91}),parts.length);
-  parts.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(c));});
-  mesh.name='palace-join-'+name;mesh.receiveShadow=true;mesh.castShadow=wing;obj.add(mesh);
-}
-
-export function loadHeritage(loader,name){
-  return loader().then(l=>l.loadAsync('models/khs/'+name+'.glb')).then(({scene})=>{
     scene.name='khs-'+name;
     const done=new Set();
     scene.traverse(o=>{
@@ -146,40 +104,21 @@ export function loadHeritage(loader,name){
     return scene;
   });
 }
-// Preserve surrounding halls, courtyards, lights and gardens in shared meshes.
-// Rebuild the index only on a detail transition, never on ordinary frames.
-function swap(T,e){
-  const group=e.nearGroup,active=e.khs.filter(s=>s.obj);
-  for(const o of group.children){
-    if(!o.isMesh)continue;
-    const g=o.geometry,p=g.attributes.position;
-    if(!o.khsIndex)o.khsIndex={base:g.index};
-    const {base}=o.khsIndex;
-    if(!active.length){g.setIndex(base);g.setDrawRange(0,Infinity);continue;}
-    if(['gwanghwamun','daehanmun','changdeokgung-donhwamun'].includes(e.id)){
-      g.setDrawRange(0,0);continue;
+export function heritageStream(T,loader,free,ground,source,surface,garden,root,renderer){
+  let extra,closed=false,hosts;
+  const hostPattern=/^(palace-(gyeongbokgung|changdeokgung|changgyeonggung|deoksugung|jongmyo|sajikdan)|changdeokgung|changgyeonggung|jongmyo)$/;
+  import(/* @vite-ignore */ new URL('palaces/stream.js',document.baseURI).href).then(lib=>{
+    if(!closed)extra=lib.surveyStream(T,root,loader,free,ground,()=>Promise.all([prepareHall(),prepareGrounds()]),installHall,releaseHall,renderer);
+  }).catch(err=>console.warn('Survey stream',err));
+  function survey(x,z,entries){
+    if(!extra)return;
+    extra.update(x,z);
+    hosts??=entries.filter(e=>hostPattern.test(e.id));
+    for(const e of hosts){
+      if(!e.nearLoaded)continue;
+      if(extra.masks(e))swap(T,e);
     }
-    o.updateMatrix();
-    const out=[],v=new T.Vector3(),count=base?base.count:p.count;
-    for(let k=0;k<count;k+=3){
-      const a=base?base.getX(k):k,b=base?base.getX(k+1):k+1,c=base?base.getX(k+2):k+2;
-      v.set((p.getX(a)+p.getX(b)+p.getX(c))/3,(p.getY(a)+p.getY(b)+p.getY(c))/3,(p.getZ(a)+p.getZ(b)+p.getZ(c))/3).applyMatrix4(o.matrix);
-      if(!active.some(({spec:[name,x,z,,yaw,w,d]})=>{
-        const dx=v.x-x,dz=v.z-z,cs=Math.cos(yaw),sn=Math.sin(yaw);
-        const u=Math.abs(dx*cs-dz*sn),along=dx*sn+dz*cs;
-        // Remove the old plain markers and path strips, preserving the side galleries.
-        if(name==='myeongjeongjeon'&&along>=17&&along<61&&u<6.1)return true;
-        if(name==='junghwajeon'&&along>=21&&along<55&&u<6.2)return true;
-        return u<w && Math.abs(along)<d && name!=='deoksu-bridge';
-      }))out.push(a,b,c);
-    }
-    // Reuse the GPU index buffer during repeated near/far switches.
-    const pool=o.khsIndex.pool??=new T.BufferAttribute(new Uint32Array(count),1);
-    pool.array.set(out);pool.needsUpdate=true;
-    g.setIndex(pool);g.setDrawRange(0,out.length);
   }
-}
-export function heritageStream(T,loader,free,ground,source,surface,garden){
   let bridge=null;
   const local=new T.Vector3();
   function platformAt(x,z,ceiling){
@@ -201,7 +140,7 @@ export function heritageStream(T,loader,free,ground,source,surface,garden){
   }
   function clear(e){
     if(!e.khs)return;
-    for(const s of e.khs)if(s.obj){release(s.obj);}
+    for(const s of e.khs){s.job?.abort();if(s.obj)release(s.obj)}
     e.khs=null;
   }
   function update(e,dx,dz){
@@ -211,13 +150,20 @@ export function heritageStream(T,loader,free,ground,source,surface,garden){
     for(const s of slots){
       const [name,x,z,y,yaw,,,pivot=[0,0,0],scale=[1,1,1]]=s.spec;
       const r=Math.hypot(dx+x*cs+z*sn,dz-x*sn+z*cs);
-      if(r>185&&s.obj){
+      // Load the new meshes before reaching the previous gate on each tour.
+      const radius=name==='geunjeongjeon'?202:name==='geunjeongmun'?211:name==='injeongjeon'?151:138;
+      s.distance=r;
+      if(r>radius+47)s.job?.abort();
+      if(r>radius+47&&s.obj){
         release(s.obj);s.obj=null;swap(T,e);
       }
-      if(r>138||s.obj||s.busy||performance.now()<s.retry)continue;
+      if(r>radius||s.obj||s.busy||performance.now()<s.retry)continue;
       s.busy=true;
-      Promise.all([prepareGrounds(),prepareHall()]).then(()=>loadHeritage(loader,name)).then(model=>{
-        if(e.khs!==slots){free(model);return;}
+      const {signal}=s.job=new AbortController();
+      prepareGrounds().then(lib=>lib.enqueue(s,signal,async()=>{
+        const [model]=await Promise.all([loadHeritage(loader,name,signal),prepareHall()]);
+        if(!signal.aborted)await lib.warm(renderer,model,signal);
+        if(closed||signal.aborted||e.khs!==slots){free(model);return;}
         const obj=new T.Group();obj.position.set(x,y,z);obj.rotation.y=yaw;obj.scale.set(...scale);
         // Match the existing sloping walkway in its survey frame.
         if(name==='changdeok-bridge'){
@@ -225,13 +171,15 @@ export function heritageStream(T,loader,free,ground,source,surface,garden){
         }
         if(name==='okcheongyo')obj.rotateX(.15);
         model.position.set(...pivot).multiplyScalar(-1);
-        installHall(name,model);obj.add(model);group.add(obj);s.obj=obj;
+        await installHall(name,model,null,signal);
+        if(signal.aborted){free(model);return}
+        obj.add(model);group.add(obj);s.obj=obj;
         connect(T,obj,name,ground);
         if(name==='deoksu-bridge')bridge=obj;
         swap(T,e);
         obj.userData.releaseGrounds=surround(T,obj,name,source,surface,garden);
-      }).catch(err=>{s.retry=performance.now()+30000;console.warn('KHS',name,err);}).finally(()=>{s.busy=false;});
+      })).catch(err=>{if(signal.aborted)return;s.retry=performance.now()+30000;console.warn('KHS',name,err);}).finally(()=>{s.job=null;s.busy=false;});
     }
   }
-  return {update,clear,platformAt};
+  return {update,clear,platformAt,survey,dispose(){closed=true;extra?.dispose()}};
 }

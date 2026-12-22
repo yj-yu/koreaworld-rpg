@@ -9,7 +9,7 @@
 //   Drawing: one instanced mesh (vertex colours; the instance colour tints only the canopy), +1 draw call within R.
 //   Tables are solid (collider extra). Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 import { hash, isBldg, pip } from './alley-life.js';
-import { frontFace, trackShopFurniture } from './shop-ac.js';
+import { atPorch, frontFace, trackShopFurniture } from './shop-ac.js';
 const R = 180, MAX = 240;
 export const isConv = name => /^(CU(?![A-Za-z])|GS25|GS 25|세븐일레븐|7-?ELEVEN|이마트24|emart24|미니스톱|씨스페이스|스토리웨이)|편의점/i.test(String(name || '').trim());
 const lin = c => c.map(v => v ** 2.2);
@@ -70,6 +70,8 @@ export function createConvTables({ THREE }, scene) {
         if (n >= 3) break;
         const t = t0 + dt;
         if (t < 1 || t > L - 1) continue;
+        const cx = ax + ux * t + nx * 1.9, cz = az + uz * t + nz * 1.9;
+        if (atPorch(b, cx, cz, 1.1)) continue; // include the open parasol
         // set centre 1.9 m out; the band 0.7 to 3.05 m out, 1.8 m wide, must be free ground
         let ok = true;
         for (let e = .7; e <= 3.05 && ok; e += .45) for (const a of [-.9, 0, .9]) { const px = ax + ux * (t + a) + nx * e, pz = az + uz * (t + a) + nz * e; if (!free(px, pz)) { ok = false; break; } }
@@ -77,7 +79,7 @@ export function createConvTables({ THREE }, scene) {
         for (const a of [-.9, .9]) { const px = ax + ux * (t + a) + nx * 3.8, pz = az + uz * (t + a) + nz * 3.8; if (!free(px, pz)) ok = false; }
         for (let e = 3.4; e <= 8 && ok; e += .8) { const px = ax + ux * t + nx * e, pz = az + uz * t + nz * e; if (coll.kindAt(px, pz) === 1 && coll.sidewalkAt(px, pz, 2) > -1e8) ok = false; }
         if (!ok) continue;
-        const cx = ax + ux * t + nx * 1.9, cz = az + uz * t + nz * 1.9, y = yAt(cx, cz);
+        const y = yAt(cx, cz);
         if (Math.abs(yAt(cx + nx, cz + nz) - y) > .25 || out.some(q => (q[0] - cx) ** 2 + (q[2] - cz) ** 2 < 5)) continue;
         const r = .42, pts = new Float32Array([cx - r, cz - r, cx + r, cz - r, cx + r, cz + r, cx - r, cz + r]);
         out.push([cx, y, cz, Math.atan2(nx, nz) + (hash(seed, 83 + n) - .5) * .3, c, { pts, x0: cx - r, z0: cz - r, x1: cx + r, z1: cz + r, top: y + .74, convTable: 1 }]);

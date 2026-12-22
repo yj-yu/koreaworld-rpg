@@ -1,3 +1,4 @@
+import { deckFloors } from './metro-grades.js';
 import { alignment, conductorRail, fitSurface, structure } from './metro-surface.js';
 import { platformFinishes } from './platform-finishes.js';
 
@@ -196,7 +197,7 @@ export function trackBetween(a,b,ground,survey) {
     }
     const daylightAt=d=>openings.some(o=>o.start<=d+240 && o.end>=d-180);
     const thirdRail=conductorRail(survey.line);
-    return {...track,...speedProfile(track.length,survey.limit),exposed:true,structureAt,daylightAt,thirdRail,ground,truss:survey.truss,
+    return {...track,...speedProfile(track.length,survey.limit),exposed:true,structureAt,daylightAt,thirdRail,ground,shallow:survey.shallow,truss:survey.truss,
       outdoor:d=>structureAt(d)>0};
   }
   const height=end.y-start.y;
@@ -296,7 +297,7 @@ export function createRailway(stations,services,ground,survey=alignment) {
       const peers=base.outside.filter(l=>structure(s,l)===kind);
       const stacked=kind===2 && base.outside.some(l=>structure(s,l)===1);
       const height=kind===2 ? (stacked?DECK:9) : 0;
-      const y=kind ? base.surface+height+(!branch && (s.name==='성수' || s.name==='문산')?DECK:0)
+      const y=kind ? max(base.surface+height,(deckFloors[s.id]??-Infinity)+(stacked?DECK:0))+(!branch && (s.name==='성수' || s.name==='문산')?DECK:0)
         : base.y-DECK*(level-base.outside.length);
       // Parallel lines use platforms side by side at the same height.
       // Orient both services about one axis even on the reverse journey.

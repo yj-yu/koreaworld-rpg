@@ -54,6 +54,16 @@ function street(site,manifest,updates) {
   }
   assert.equal(pins.length,1);
   const [pin]=pins;
+  if(site.previousAddress){
+    // Some address coordinates round to a point just across the facade.
+    // Move only the known original pin. Preserve the position of the door.
+    const [x,z]=site.previousAddress;
+    if(pin[0]===x && pin[1]===z && pin.length===4){
+      pin[0]=site.x;
+      pin[1]=site.z;
+    }
+    assert.deepEqual(pin.slice(0,2),[site.x,site.z]);
+  }
   if(pin.length>4)assert.deepEqual(pin.slice(4),porch.slice(0,2));
   pin.splice(2,4,Math.round(site.h),site.name,porch[0],porch[1]);
   updates.set('chunks/manifest.json',Buffer.from(JSON.stringify(manifest)));

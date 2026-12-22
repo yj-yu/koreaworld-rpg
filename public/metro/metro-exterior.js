@@ -1,6 +1,7 @@
 // Street side of the walkable station. The hall, doorway planes, treads
 // and landings use the same world coordinates as the pedestrian camera.
 import { entranceRoute, entrySlope, entryLine, levelGate } from './metro-concourse.js';
+import { pierClear } from './metro-clearance.js';
 import { shift } from './metro-rail.js';
 
 const {abs,ceil,hypot,max,min,PI}=Math;
@@ -182,10 +183,27 @@ function nameBoards(T,{station,room,path,accent}) {
   return group;
 }
 
+export function stationZones(room,path,routes) {
+  // Share the actual floor and canopy elevations with tree placement.
+  const zones=[];
+  const middle=path.hall+room.depth/2;
+  const l=shift(room.origin,-room.half,middle),r=shift(room.origin,room.half,middle);
+  zones.push([l.x,l.z,l.y-5.6,r.x,r.z,r.y-5.6,room.depth/2+.5,4.6]);
+  for(const route of routes){
+    let a=shift(route.points[0],0,-1.8);
+    for(const b of route.points) {
+      zones.push([a.x,a.z,a.y-.4,b.x,b.z,b.y-.4,1.96,3.55]);
+      a=b;
+    }
+  }
+  return zones;
+}
+
 export function stationExterior(T,plan,materials,surfaceAt) {
   const {room,path,accent,station,roads}=plan;
   const solid=batch(T,room.origin), glass=batch(T,room.origin);
   const routes=room.mouths.map(m=>entranceRoute(path,room,m));
+  const zones=stationZones(room,path,routes);
   const exclusions=room.mouths.map(({lip})=>shift(lip,0,-1));
   const streets=roads.concat(station._ns || []);
   function footing(p,w,d) {
@@ -196,11 +214,9 @@ export function stationExterior(T,plan,materials,surfaceAt) {
     // switchbacks overlap in plan at different heights.
     for(const route of routes) for(const q of route.points)
       if(q.y<p.y-.6 && abs(p.x-q.x)<3 && hypot(p.x-q.x,p.z-q.z)<2.2+w/2) return false;
-    for(const road of streets) {
-      const dx=road.bx-road.ax,dz=road.bz-road.az,x=p.x-road.ax,z=p.z-road.az;
-      const t=min(1,max(0,(x*dx+z*dz)/(dx*dx+dz*dz||1)));
-      if(hypot(x-dx*t,z-dz*t)<(road.w+max(w,d))/2+.5) return false;
-    }
+    const radius=hypot(w+.38,d+.22)/2;
+    if(!pierClear(p.x,p.z,radius,streets))return false;
+    zones.push([p.x,p.z,p.y-h-.9,p.x,p.z,p.y-h-.9,radius,h+1]);
     solid.box(p,w,h+.42,d,-.52-h/2,0x999991);
     solid.box(p,w+.38,.33,d+.22,-.57,zinc);
     return true;
@@ -211,16 +227,18 @@ export function stationExterior(T,plan,materials,surfaceAt) {
   root.name='metro-exterior-'+station.id;
   root.add(solid.mesh(materials.solid,'metro-concourse-exterior'),glass.mesh(materials.glass,'metro-gallery-glass'));
   root.add(nameBoards(T,plan));
+  plan.zones=zones;
   return root;
 }
 
-export function streetStations(T,scene,layout,surfaceAt) {
+export function streetStations(T,scene,layout,surfaceAt,streamer,reserve) {
   const materials={
     solid:new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.64,metalness:.19}),
     glass:new T.MeshStandardMaterial({vertexColors:true,flatShading:true,transparent:true,opacity:.48,roughness:.23,metalness:.3,depthWrite:false})
   };
   const active=new Map();
   function drop(key,entry) {
+    reserve?.metro.replace(key);
     entry.root.removeFromParent();
     for(const mesh of entry.root.children) {
       if(mesh.isMesh) mesh.geometry.dispose();
@@ -235,6 +253,7 @@ export function streetStations(T,scene,layout,surfaceAt) {
   }
   function update(pos,main,extra) {
     const wanted=new Map();
+    let changed=false;
     function consider(s,x,z,pin) {
       if((pos.x-x)**2+(pos.z-z)**2>760**2) return;
       const number=pin?.[3]||1,exit={s,pin,number};
@@ -252,8 +271,11 @@ export function streetStations(T,scene,layout,surfaceAt) {
       const root=stationExterior(T,plan,materials,surfaceAt);
       if(old) drop(key,old);
       scene.add(root);
+      reserve?.metro.replace(key,plan.zones);
+      changed=true;
       active.set(key,{root,stamp:plan.stamp});
     }
+    if(changed && reserve)streamer.reserveRail(reserve);
   }
   return {update,dispose(){
     for(const [key,entry] of active) drop(key,entry);

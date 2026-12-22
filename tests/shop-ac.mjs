@@ -90,6 +90,31 @@ try {
     await check(0);
     loaded = true;
     await check(expected);
+    // The next near chunk can have a fitted lobby (Boramae Academy).
+    // First protect just one furniture position, then its whole doorway.
+    // Neighbouring shops must keep their equipment and collisions.
+    const units = () => collider.extra.filter(c => c[label]);
+    const centre = q => [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2];
+    const [x, z] = centre(units()[0]);
+    const shop = buildings.find(b => b.x0 < x && x < b.x1);
+    const onShop = q => q.x0 > shop.x0 && q.x1 < shop.x1;
+    const otherShops = units().filter(q => !onShop(q));
+    const reserve = async porch => {
+      collider.setChunk('0,0', buildings.map(b => b === shop ? { ...b, porch } : b));
+      await step(); await step();
+      assert.deepEqual(units().filter(q => !onShop(q)), otherShops);
+    };
+    const radius = label === 'shopAc' ? .52 : 1.1;
+    await reserve([x, z + radius, .2]);
+    for (const q of units().filter(onShop)) {
+      const [u, v] = centre(q);
+      assert.ok(Math.hypot(u - x, v - z - radius) >= radius + .2, label + ' overlaps the entrance');
+    }
+    assert.ok(units().some(onShop), 'use the free part of the same shop front');
+    await reserve([shop.x0 + 5, 261.9, 6.81]);
+    await check(otherShops.length);
+    collider.setChunk('0,0', buildings);
+    await check(expected);
     if (label === 'convTable') {
       const mesh = scene.getObjectByName('conv-tables');
       const shader = { uniforms: {}, vertexShader: '' }, version = mesh.instanceMatrix.version;

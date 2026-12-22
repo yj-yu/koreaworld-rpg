@@ -1,3 +1,4 @@
+import { stationPath } from './metro-path.js';
 import { lobbyApproach } from './rail-hubs.js';
 import { bends, passage, measure, shift, platformFlight } from './metro-rail.js';
 import { structure } from './metro-surface.js';
@@ -90,7 +91,32 @@ export function entrySlope(exit) {
   // Korail's south gate at Sindorim connects at platform level.
   if(s.intercity) return Math.sign(s.hub.rise);
   if(levelGate(exit)) return 0;
-  return approach(s,entryLine(s,number,exit.pin));
+  const mode=approach(s,entryLine(s,number,exit.pin));
+  return !mode && s.site?.rise ? 1 : mode;
+}
+
+export function stationAccess(station,dock,exits,room,surfaceAt) {
+  // The datum sits 5.1 m above the common floor. Choose that floor
+  // once for all entrances, including stations spanning the tracks.
+  const slope=entrySlope(exits[0]);
+  let datum=room?.origin.y;
+  if(datum==null) {
+    const lips=exits.map(e=>e.y ?? surfaceAt(e.x,e.z));
+    if(station.intercity) datum=lips[0]+5.1+station.hub.rise;
+    else if(slope<0) datum=Math.min(...lips)-(station.id==='konkuk'?5.1:0);
+    else if(slope===0) datum=5.1+(station.id==='ov-028'?dock.y:Math.min(...lips));
+    else if(dock.elevated) datum=Math.max(...lips)+9.6;
+    else datum=Math.max(dock.y+5.2,Math.max(...lips)+4.5)+5.1;
+  }
+  if(!room && slope>0 && station.site?.rise) datum=Math.max(datum,Math.max(...exits.map(e=>e.y ?? surfaceAt(e.x,e.z)))+5.1+station.site.rise);
+  const direct=levelGate(exits[0]);
+  const depth=station.intercity ? station.hub.depth : Math.max(13,Math.min(23,exits.length*1.55));
+  const span=direct ? 9 : 1.3+(room?.depth ?? depth);
+  // Fold the stairs back on a flat landing. The hall then sits at the
+  // tracks, rather than the length of two flights away from the exits.
+  const climb=(dock.y-(datum-5.1))/2;
+  const extraLanding=station.lines.length>5?6.8:station.lines.length>3?3.4:0;
+  return stationPath(12,0,{datum,span,bottom:5.1-climb,approach:slope,extraLanding,levelGate:direct});
 }
 
 // A rectangular public floor with numbered openings on its ends and
@@ -107,7 +133,9 @@ export function concourse(exits,surfaceAt,path,dock) {
   // A return flight only fits when there is a full storey between
   // the hall and the platform. Shallow approaches continue straight.
   const straight=abs(top.y-dock.y)<2;
-  const origin=straight ? shift(top,0,-path.platform-4)
+  // Offset the level entrance at Sindorim along the platform so its
+  // roof clears the road bridge without adding steps at gate 7.
+  const origin=straight ? shift(top,path.levelGate?-5:0,-path.platform-(path.levelGate?0:4))
     : shift({...top,yaw:dock.yaw+PI},4.9,-path.platform);
   origin.y=path.datum;
   const depth=path.gate-path.hall-1.3;
@@ -180,7 +208,10 @@ export function entranceRoute(path,room,mouth) {
   const radius=2.1;
   const a=points.at(-1);
   const join=bends(a,b,radius,true);
-  if(run && join.straight>run+1.65) {
+  // Where a road starts beside the entrance, finish climbing on the
+  // pavement before the first turn across traffic.
+  const exit=mouth.exit, straight=exit.s.site?.straight?.includes(exit.s.exits.indexOf(exit.pin));
+  if(!straight && run && join.straight>run+1.65) {
     const arc=(c,r,yaw,len)=>{
       const n=Math.ceil(len/.45);
       for(let i=1;i<=n;i++) points.push(shift({...c,y:points.at(-1).y,yaw:yaw+len*i/n/r},-r,0));

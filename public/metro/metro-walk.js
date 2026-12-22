@@ -3,7 +3,7 @@ import { railNetwork, railAlignment, railLines, intercityGround } from './interc
 import { railReserve } from './rail-reserve.js';
 import { railEntrances } from './rail-entry.js';
 import { corridors } from './intercity-tracks.js';
-import { concourse, joinConcourse, entryLine, hallLine, entrySlope, levelGate, vestibule } from './metro-concourse.js';
+import { stationAccess, concourse, joinConcourse, entryLine, hallLine, entrySlope, levelGate, vestibule } from './metro-concourse.js';
 import { railGround } from './metro-surface.js';
 import { railTerrain } from './metro-surface-data.js';
 import { streetStations } from './metro-exterior.js';
@@ -41,6 +41,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
   const exitsOf=s=>s.intercity ? railDoors(primary(s))
     : s.regional ? s.entries.map(([,x,z,a],i)=>({s,x,z,yaw:a*PI/180,scale:1,number:i+1,secondary:i>0}))
     : [primary(s),...(otherExits?.(s) || []).map((a,i)=>({...a,number:a.number || i+2,secondary:true}))];
+  const reserve=streamer?.reserveRail && (streamer.rail || railReserve(surfaceAt));
+  if(reserve && !streamer.rail)streamer.reserveRail(reserve);
   const passenger=new T.Vector3(), commuters=[];
   const seoul=createTimetable(stations,services,railGround((x,z)=>ground(x,z,railTerrain)));
   let exterior, street, finishes, gallery, opening, trip, panel, status, choose, exitButton, regional, local, loading;
@@ -140,28 +142,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     if (t.platform.arrival) train.canBoard=false;
     return train;
   }
-  function accessPath(station,dock,exits,room) {
-    // The datum sits 5.1 m above the common floor. Choose that floor
-    // once for all entrances, including stations spanning the tracks.
-    const slope=entrySlope(exits[0]);
-    let datum=room?.origin.y;
-    if(datum==null) {
-      const lips=exits.map(e=>e.y ?? surfaceAt(e.x,e.z));
-      if(station.intercity) datum=lips[0]+5.1+station.hub.rise;
-      else if(slope<0) datum=Math.min(...lips)-(station.id==='konkuk'?5.1:0);
-      else if(slope===0) datum=5.1+(station.id==='ov-028'?dock.y:Math.min(...lips));
-      else if(dock.elevated) datum=Math.max(...lips)+9.6;
-      else datum=Math.max(dock.y+5.2,Math.max(...lips)+4.5)+5.1;
-    }
-    const direct=levelGate(exits[0]);
-    const depth=station.intercity ? station.hub.depth : Math.max(13,Math.min(23,exits.length*1.55));
-    const span=direct ? 9 : 1.3+(room?.depth ?? depth);
-    // Fold the stairs back on a flat landing. The hall then sits at the
-    // tracks, rather than the length of two flights away from the exits.
-    const climb=(dock.y-(datum-5.1))/2;
-    const extraLanding=station.lines.length>5?6.8:station.lines.length>3?3.4:0;
-    return stationPath(12,0,{datum,span,bottom:5.1-climb,approach:slope,extraLanding,levelGate:direct});
-  }
+  const accessPath=(station,dock,exits,room)=>stationAccess(station,dock,exits,room,surfaceAt);
   function stationPlan(station,exits,id) {
     const table=timetable(station);
     const preferred=hallLine(station,id);
@@ -186,12 +167,13 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     }
     if(previous?.length===stamp.length && stamp.every((v,i)=>abs(v-previous[i])<.035)) return;
     const accent=parseInt(lineInfo(line)?.color?.slice(1),16)||0x247064;
-    const roads=streamer?.roadSegsAround?.(s.x,s.z,250,5) || [];
+    const reach=Math.max(160,...exits.map(e=>Math.hypot(e.x-s.x,e.z-s.z)+65));
+    const roads=streamer?.roadSegsAround?.(s.x,s.z,reach,5) || [];
     return {...stationPlan(s,exits,line),stamp,accent,roads};
   }
   function refreshExterior(pos,main,extra) {
     if(!services?.length || !pos) return;
-    exterior ||= streetStations(T,scene,exteriorPlan,surfaceAt);
+    exterior ||= streetStations(T,scene,exteriorPlan,surfaceAt,streamer,reserve);
     exterior.update(pos,main,extra);
   }
   function attachConnection(station,room,path) {
@@ -211,14 +193,19 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
   }
   function dockAt(t,i) {
     const deck=t.run.platforms[i];
-    if(t.run.order[i].intercity && streamer?.reserveRail) {
-      const space=streamer.rail??railReserve(surfaceAt);
+    if(reserve && !t.run.order[i].regional) {
+      const space=reserve;
       let changed=false;
       for(const j of [i-1,i]) {
         const track=t.run.tracks[j];
-        if(!track) continue;
+        if(!track || !track.exposed) continue;
         const pair=[t.run.order[j].id,t.run.order[j+1].id].sort().join('/');
-        if(space.add(track,t.line.id+'/'+pair)) changed=true;
+        if(t.run.order[i].intercity) {
+          if(space.add(track,t.line.id+'/'+pair))changed=true;
+        } else {
+          track.streamer=streamer;
+          if(space.addMetro(track,'ride/'+t.line.id+'/'+pair))changed=true;
+        }
       }
       if(changed) streamer.reserveRail(space);
     }

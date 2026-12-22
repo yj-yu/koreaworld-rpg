@@ -274,6 +274,24 @@ console.log('[PASS] shared time with skewed client clocks');
   const {railReserve}=await import('../public/metro/rail-reserve.js');
   const reserve=railReserve();
   const span=(y,kind)=>({points:[-70,70].map(x=>({x,z:-2.2,farX:x,farZ:2.2,y,kind}))});
+  const {pierSite}=await import('../public/metro/metro-clearance.js');
+  const clearance=railReserve();
+  const streamer={rail:clearance,roadSegsAround:()=>[{ax:9,az:-50,bx:9,bz:50,w:8}]};
+  assert.ok(!pierSite(streamer,4,0,12,1.2),'the edge of a footing is over a lane');
+  assert.ok(pierSite(streamer,2,0,12,1.2));
+  clearance.metro.replace('hall',[[-40,0,4,40,0,9,3,4]]);
+  assert.ok(!pierSite(streamer,2,0,24,1.2),'the support runs through the hall below');
+  assert.ok(clearance.tree(-32,0,0,5) && !clearance.tree(32,0,0,5));
+  clearance.metro.replace('hall',[[0,60,4,12,60,4,2,4]]);
+  assert.ok(!clearance.tree(-32,0,0,5) && clearance.tree(0,60,0,5));
+  clearance.metro.replace('hall');
+  assert.ok(!clearance.tree(0,60,0,5));
+  const island={points:span(15,2).points.map(p=>({...p,z:-11,farZ:11}))};
+  assert.ok(clearance.addMetro(island,'pair') && !clearance.addMetro(island,'pair'));
+  for(const z of [-11,11]){
+    assert.ok(clearance.tree(-33,z,0,11) && !clearance.tree(-33,z,0,7));
+  }
+  assert.ok(!clearance.tree(-33,0,0,11),'the space between widely separated decks stays open');
   assert.ok(reserve.add(span(-8,0),'tunnel'));
   assert.ok(!reserve.tree(0,0,0,12),'keep trees on top of tunnels');
   assert.ok(reserve.add(span(16,2),'bridge'));

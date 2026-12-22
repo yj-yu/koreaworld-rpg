@@ -12,6 +12,11 @@ import { hash, isBldg, pip } from './alley-life.js';
 import { boxPool } from './box-pool.js';
 const R = 200, MAX = 700;
 export const share = cat => (cat === 0 ? .45 : cat <= 5 ? .3 : 0);
+// The shop pin can lie behind a fitted tower entrance. Reserve its
+// approach even before the tall model and canopy finish loading.
+export function atPorch({ porch }, x, z, radius) {
+  return porch && Math.hypot(x - porch[0], z - porch[1]) < porch[2] + radius;
+}
 // the wall face of building P nearest to (x, z) that fronts a street: free ground at 0.6 and 1.8 m out and a road surface within 10 m
 //   (so not a back yard gap between buildings): [ax, az, ux, uz, nx, nz, t, L] or null
 export function frontFace(P, x, z, isPave, isRoad) {
@@ -149,6 +154,8 @@ export function createShopAc({ THREE }, scene) {
       for (const t of [t0 + side * off, t0 - side * off]) {
         if (t < .6 || t > L - .6) continue;
         const cx = ax + ux * t + nx * .2, cz = az + uz * t + nz * .2;
+        // Half diagonal of the .96 x .40 m collider, centred on the stand.
+        if (atPorch(b, cx + nx * .17, cz + nz * .17, .52)) continue;
         // the whole footprint on plain pavement (no crossing paint), with room to walk past
         const ok = [[-.5, .05], [.5, .05], [-.5, .4], [.5, .4], [0, 1.8]].every(([a, b2]) => { const px = cx + ux * a + nx * b2, pz = cz + uz * a + nz * b2; return isPave(px, pz) && !(coll.kindAt(px, pz) === 1); });
         if (!ok || out.some(q => (q[0] - cx) ** 2 + (q[2] - cz) ** 2 < 6.25)) continue;

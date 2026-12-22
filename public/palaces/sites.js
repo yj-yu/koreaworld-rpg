@@ -1,4 +1,5 @@
 // Real-world metres. One XY conversion shared by the guide and walking tests.
+import {surveyTours} from './stops.js';
 export function palaceSites(origin){
 const xy = ([lat,lon])=>[(lon-origin.lon)*origin.kx,(origin.lat-lat)*origin.kz];
 const local = (lat,lon,angle) => ([u,v]) => {
@@ -99,5 +100,6 @@ const sideTours = {
     [4,'금천교 동쪽','East approach','뒤돌아 다리와 현재 출입구의 위치를 비교해 보세요.','Look back and compare the bridge axis with the present entrance.']]],
 };
 
+surveyTours(routes,sideTours);
 return {gardens,routes,tours,sideTours};
 }
