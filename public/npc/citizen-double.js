@@ -12,7 +12,7 @@ export function policeWear(profile, look) {
   Object.assign(profile, m ? { top: 'm-worker-top', legs: 'm-suit-legs', feet: 'm-suit-feet' } : { top: 'f-worker-top', legs: 'f-suit-legs', feet: 'f-suit-feet' });
   Object.assign(profile.colors, { top: POLICE_TOP, bottom: POLICE_BOTTOM, shoes: '#17181b' });
   // 아바타 재질은 밝게 그려지므로 천은 이름표 색보다 어두운 값으로 물들인다
-  const cloth = '#17233c', slacks = '#141a28', winter = look.seasonOf(new Date().getMonth() + 1) !== 's';
+  const cloth = '#17233c', slacks = '#141a28', winter = look.seasonOf(new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1) !== 's';
   return { gear: { hat: ['duty', '#1a2338'], chest: ['badge', 'name', 'radio', 'police', ['belt', '#141518']], sleeve: winter && cloth,
     dye: { top: { [shirt]: cloth, Worker_Vest: '#b4d61e', Worker_Yellow: '#dfe5e8' }, legs: { Suit: slacks, Black: slacks }, feet: { Skin: '#17181b' } } } };
 }
