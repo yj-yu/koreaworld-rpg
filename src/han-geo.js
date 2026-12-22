@@ -79,6 +79,7 @@ export function setHanBridgePacked(packed, rail) {
     const d = {manual:true,drop:jamsilEntryDrop,sA,sB,w:7.2,t:1.4,grade:jamsilSide.map(([s,,y])=>[s,y])};
     surfaces.push(maskBounds({...BR[20],curve:jamsilSide,decks:[d]}));
   }
+  indexDecks();
   HAN_MASK_BBOX = BR.reduce((a, b) => [Math.min(a[0], b.x0), Math.min(a[1], b.z0), Math.max(a[2], b.x1b), Math.max(a[3], b.z1b)], [Infinity, Infinity, -Infinity, -Infinity]);
 }
 
@@ -159,12 +160,38 @@ export function bboxTouchesHanBridges(x0, z0, x1, z1) {
   return false;
 }
 
-function forDecks(x, z, pad, fn) {
+// Group road ramps, rail alignments and the Jamsil side deck together.
+// Keep source order for overlapping spans. The 8 m margin covers the
+// midpoint probe used by the flight collider as well as individual pushes.
+const deckCells = new Map(), noDecks = [];
+const cell = x => Math.floor(x / 256);
+const deckKey = (i, j) => i * 65536 + j;
+function indexDecks() {
+  deckCells.clear();
   for (const b of surfaces) {
+    for (let i = cell(b.x0-8); i <= cell(b.x1b+8); i++) {
+      for (let j = cell(b.z0-8); j <= cell(b.z1b+8); j++) {
+        const k = deckKey(i,j);
+        if (!deckCells.has(k)) deckCells.set(k,[]);
+        deckCells.get(k).push(b);
+      }
+    }
+  }
+}
+
+export function nearDeckWalls(x, z, pad) {
+  return forDecks(x, z, pad);
+}
+
+function forDecks(x, z, pad, fn) {
+  const list = pad > 8 ? surfaces : deckCells.get(deckKey(cell(x),cell(z))) || noDecks;
+  for (const b of list) {
     if (!(x >= b.x0 - pad && x <= b.x1b + pad && z >= b.z0 - pad && z <= b.z1b + pad)) continue;
+    if (!fn) return true;
     const px = x - b.x1, pz = z - b.z1, s = px * b.ux + pz * b.uz, sl = px * b.nx + pz * b.nz - offsetAt(b.curve,s);
     for (const d of b.decks) fn(b, d, s, sl, Math.abs(sl));
   }
+  return false;
 }
 
 // 교량 상판 위(반폭 + latTol 이내, 램프 포함 구간)이면 maxY 이하 가장 높은 상판 상면 y, 아니면 null. 2층이면 상층 우선.

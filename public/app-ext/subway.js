@@ -523,7 +523,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     mkEl('span', { textContent: local('노선도') }, map);
   }
   const planButton = $('#sm-plan'), card = $('.sm-card');
-  let panel, request = 0, wasInside = false;
+  let panel, request = 0;
   async function openPlanner(target) {
     if (!J.planner || !planButton) return;
     if (!mOpen && !toggleModal(true)) return;
@@ -697,16 +697,19 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     }
     highlight(flt.includes(chosen) ? chosen : flt[0], true);
   }
+  let lastMapInside = false;
   const toggleModal = (f = null) => {
     if ((underground?.active?.ride || underground?.active?.cross) && f!==false) return false;
     mOpen = typeof f === 'boolean' ? f : !mOpen;
     mEl.style.display = mOpen ? 'flex' : 'none';
     if (mOpen) {
       D.exitPointerLock?.();
-      platformBtn.hidden=!!underground?.active;
+      const inside = !!underground?.active;
+      platformBtn.hidden=inside;
       if (planButton) planButton.hidden = !!underground?.active?.station.intercity;
-      if (underground?.active || wasInside) { selL='ALL'; sInp.value=sQ=''; }
-      wasInside = !!underground?.active;
+      // Preserve a surface search across reopenings. Station filters belong to their own network.
+      if (inside || lastMapInside) { selL='ALL'; sInp.value=sQ=''; }
+      lastMapInside=inside;
       if (walk || D.body.classList.contains('explore')) {
         const title = $('.sm-title');
         const station = underground?.active?.station || (nearD < 45 ? nearSt : null);

@@ -181,6 +181,13 @@ assert.ok(!names(['src/startup.js']).includes('autopilot-drive.mjs'));
 assert.equal(plan(['src/streamer.js']).geometry, true);
 assert.equal(plan(['public/ui/screens.js']).geometry, false);
 assert.ok(names(['src/streamer.js']).includes('stream-collision-grid.mjs'));
+for (const path of ['src/autofly.js', 'src/streamer.js', 'src/han-geo.js', 'public/data/han-river.json']) {
+  assert.ok(names([path]).includes('flight-contacts.mjs'), path);
+}
+for (const path of ['src/han-geo.js', 'public/data/han-river.json']) {
+  assert.ok(names([path]).includes('han-rail-continuity.mjs'), path);
+  assert.ok(names([path]).includes('han-bridges.mjs'), path);
+}
 assert.ok(names(['src/streamer.js']).includes('seoul-stream-water.mjs'));
 assert.ok(names(['apps/unreal/KOOPWorld.uproject']).includes('pc-compat.mjs'));
 assert.ok(names(['apps/unreal/Source/KOOPWorld/KoopOverlay.h']).includes('pc-unreal.mjs'));

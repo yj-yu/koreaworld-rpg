@@ -30,7 +30,7 @@ import {
 import { buildSignChunkMesh, createSignChunkTask, setSignBrands } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
 import { disposeObject3D, dropCpu } from './zero-hitch.js';
-import { getWorkerBridges, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls } from './han-geo.js';
+import { getWorkerBridges, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls, nearDeckWalls } from './han-geo.js';
 import { HAN_RIVER_SPINE, HAN_PAL, tSeoulNight } from './hanriver.js';
 import { inCgcBand, cgcFloorAt, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
 import { loadGlbGeometries } from './glb-lite.js';
@@ -1273,8 +1273,8 @@ export class ChunkCollider {
     if (gone.has(this.lastRoof)) this.lastRoof = null;
   }
   // 건물 목록(청크별, extra)이 크면 32m 칸 격자(상자 + 8m)로 나눠 p가 든 칸의 건물만 본다(목록 순서 유지, 길이나 처음,끝 항목이 바뀌면 다시 만든다, 반경 3m 넘으면 전체)
-  _bc(list, p, r) {
-    if (list.length < 48 || r > 3) return list;
+  _bc(list, p, r, margin = 3) {
+    if (list.length < 48 || r > margin) return list;
     let G = this._bg.get(list);
     if (!G || G.f !== list[0] || G.v !== list._v || list.length < G.n || G.l !== list[G.n - 1]) {
       G = { n: list.length, f: list[0], l: list[list.length - 1], v: list._v, m: null };
@@ -1307,7 +1307,58 @@ export class ChunkCollider {
     if (props && i === 1) return props;
     return buildings[i - (props ? 2 : 1)];
   }
-  push(p, r, y = -Infinity) {
+  // A single 32 m bucket can cover the entire approach. Its outlines
+  // already have eight metres of padding. Long moves and tile changes
+  // take the full path so adjoining buildings are never skipped.
+  _flightWalls(a, b) {
+    const r = .6 + .5 * Mx(Ma(b.x - a.x), Ma(b.z - a.z));
+    const tx = Mf(a.x / CHUNK_SIZE), tz = Mf(a.z / CHUNK_SIZE);
+    if (r > 8 || Mf(b.x / CHUNK_SIZE) !== tx || Mf(b.z / CHUNK_SIZE) !== tz) return true;
+    const p = this._mid ||= {};
+    p.x = (a.x + b.x) * .5;
+    p.z = (a.z + b.z) * .5;
+    if (nearDeckWalls(p.x, p.z, r)) return true;
+    const lists = this._buildingLists(tx, tz), props = this.propObstacles;
+    for (let i = 0; i < lists.length + (props ? 2 : 1); i++) {
+      for (const w of this._bc(this._contactList(i, props, lists), p, r, 8))
+        if (!(w.top < Mn(a.y, b.y)) && !w.ledge && w.x0 <= p.x + r && w.x1 >= p.x - r &&
+            w.z0 <= p.z + r && w.z1 >= p.z - r) return true;
+    }
+    return false;
+  }
+  // The suit travels up to 14 m at 20 Hz near the ground.
+  // Check the intervening wall contacts at less than a body radius.
+  // Leave integration untouched in open space. A wall removes only
+  // velocity into its face, so the pilot can slide along the facade.
+  slideFlight(q, target, v, dt) {
+    // Cover even a 100 ms tick at FLY_TOP after a dive.
+    const n = Mn(192, Math.ceil(Mh(v.x, v.z) * dt / .55));
+    if (!n) return false;
+    const step = dt / n, low = Mn(q.y, target.y);
+    let walls = this._flightWalls(q, target), clipped = false;
+    for (let i = 1; i <= n; i++) {
+      q.x += v.x * step;
+      q.z += v.z * step;
+      if (!walls) {
+        road: for (const { w } of this._rc(q.x, q.z)) {
+          for (let k = 5; k < w.length; k += 8) if (low <= w[k] + .25) { walls = true; break road; }
+        }
+        if (!walls) continue;
+      }
+      const hit = this.push(q, .6, q.y + v.y * step * i, q.y);
+      if (!hit) continue;
+      clipped = true;
+      // Packed bridge axes are rounded. Project with their actual length.
+      const { nx, nz } = hit;
+      const into = Mn(0, v.x * nx + v.z * nz) / (nx * nx + nz * nz || 1);
+      v.x -= into * nx;
+      v.z -= into * nz;
+      if (v.x * v.x + v.z * v.z < 1e-10) break;
+    }
+    if (clipped) { target.x = q.x; target.z = q.z; }
+    return clipped;
+  }
+  push(p, r, y = -Infinity, fromY = y) {
     let hit = null; const tx = Mf(p.x / CHUNK_SIZE), tz = Mf(p.z / CHUNK_SIZE), gOnly = y === -Infinity;
     // 지하의 차체를 지상 건물 평면으로 밀지 않는다. 실제 노면의 벽과 높이가 지정된 구조물은 계속 검사한다.
     const underground = !gOnly && this.onTunnelFloor?.(p.x, p.z, y);
@@ -1321,6 +1372,9 @@ export class ChunkCollider {
         if (underground && b0.bx == null && b0.rt == null) continue;
         // Only the first list (extra) uses low for raised landmark details.
         if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || y > b0.top || !li && y < (b0.low ?? -Infinity) || b0.ledge || b0.bx !== undefined && y < (b0.rt ?? b0.top - 3) || y > slopeTop(b0, p.x, p.z)) continue;
+        // A descending pilot can land on a roof from above. Raised signs,
+        // bridge rails and walls without a roof still use the height at contact.
+        if (fromY > y && (li >= k0 && !b0.in || b0.walkableRoof) && fromY >= slopeTop(b0, p.x, p.z)) continue;
         for (const b of quadsOf(b0)) {
           const P = b.pts, n = P.length / 2; let inside = pointInPoly(p.x, p.z, P), best = Infinity, qx = 0, qz = 0;
           for (let i = 0, j = n - 1; i < n; j = i++) { segProj(p.x, p.z, P[i * 2], P[i * 2 + 1], P[j * 2], P[j * 2 + 1]); if (_sp[3] < best) { best = _sp[3]; qx = _sp[1]; qz = _sp[2]; } }

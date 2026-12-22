@@ -1,0 +1,19 @@
+{
+  "id": "mokdong-41-tower",
+  "kind": "landmark",
+  "name": "Mokdong 41 Tower (목동 41타워)",
+  "files": [
+    "models/heroes/mokdong-41-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.87570775227,
+    37.52824853538
+  ],
+  "notes": "Original procedural model in Yangcheon-gu, Seoul. The retained commercial podium follows parcel -19_8 #14. Height 167.95 m and 41 floors from the Seoul height directory and CTBUH building record 2918. Checked against https://www.openstreetmap.org/way/64921448 (OpenStreetMap contributors). Horizontal bands and end bays are based on the tower at the left of https://en.wikipedia.org/wiki/File:Mok-dong_Hyperion1.jpg . The long roof and pad location were compared with Esri World Imagery Wayback at zoom 19, including the July 2022 release. The tower setback, retail glazing, plant enclosures and rooftop equipment are estimated. Door locations and lighting are estimates. Lift travel is a game feature and does not indicate public access. Generated with scripts/gen-mokdong-centres.mjs. No photographs, logos or third-party geometry embedded."
+}

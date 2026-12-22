@@ -15,7 +15,7 @@ import { doorCenter as door, platformStep, regionalStations, roomFor, entrancePo
 import { DECK, connectStairs, rideAt, trainRoom, shift, DWELL } from './metro-rail.js';
 import { createTimetable, trainAtPlatform, regionalServices, otherFace, passingTrain } from './metro-service.js';
 import { WALL, stationDoors, nearestPortal, mouth, otherDoor, transferPath, betweenDecks, paidBranches } from './metro-transfer.js';
-import { removeTransfer, transferMesh, wayfinding } from './metro-tunnel.js';
+import { doorReach, doorway, removeTransfer, transferMesh, wayfinding } from './metro-tunnel.js';
 import { createFinishes } from './metro-finish.js';
 import { createHall, createOpening } from './metro-hall.js';
 
@@ -41,7 +41,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     : [primary(s),...(otherExits?.(s) || []).map((a,i)=>({...a,number:a.number || i+2,secondary:true}))];
   const passenger=new T.Vector3(), commuters=[];
   const seoul=createTimetable(stations,services,railGround((x,z)=>ground(x,z,railTerrain)));
-  let street, finishes, opening, trip, panel, status, choose, exitButton, regional, local, loading;
+  let street, finishes, gallery, opening, trip, panel, status, choose, exitButton, regional, local, loading;
   const timetable=s=>s.intercity ? intercity : s.regional ? local : seoul;
   function ui() {
     if (panel) return;
@@ -196,6 +196,11 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const station=t.run.order[i],table=timetable(station);
     const face=otherFace(table,t.run,i,t.line.id);
     t.opposite=deck.island && face?.platform.next ? face.platform : null;
+    const exits=i===t.dock?t.exits:entrancesFor(station,t.line.id);
+    const room=i===t.dock?t.room:stationRoom(station,exits,t.line.id);
+    const access=p=>connectStairs(accessPath(station,p,exits,room),room.origin,room.origin.yaw,p).link;
+    const link=i===t.dock?t.path.link:access(deck);
+    let oppositeExit;
     if(face) {
       const other=host.other=createHall(T,boxes,t.path,station,t.line,finishes,t.exit.number);
       other.runs=face.runs;
@@ -206,16 +211,13 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       other.sideDoors(across,[]);
       other.pair(across);
       host.pair(deck);
+      // An island shares the centre stair. Across a pair of tracks the
+      // other platform needs its own visible flight behind the exit sign.
+      if(!deck.island) oppositeExit=doorway(access(across),true);
       host.scene.add(other.platformRoom,other.train);
     }
     host.rear(t.opposite ? title(t.opposite.next) : '');
-    let link=t.path.link;
-    if (i!==t.dock) {
-      const s=t.run.order[i],exits=entrancesFor(s,t.line.id);
-      const room=stationRoom(s,exits,t.line.id),{origin}=room;
-      link=connectStairs(accessPath(s,deck,exits,room),origin,origin.yaw,deck).link;
-    }
-    t.view.tunnels.update(link,t.run.tracks[i-1],t.run.tracks[i]);
+    host.tunnels.update(link,t.run.tracks[i-1],t.run.tracks[i],oppositeExit);
     t.shown=i;
     sideDoors(t,i);
   }
@@ -250,9 +252,15 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     if (!link) { to.view.dispose(); return; }
     const mesh=transferMesh(T,link,p.line.color,finishes,t.station);
     if (p.id!==t.line.id) wayfinding(T,mesh,link,t.line,p.line);
+    startCross(t,p,out,to,link,mesh,input,false);
+  }
+  function startCross(t,p,out,to,link,mesh,input,betweenHalls) {
     t.view.passage(p);
     to.view.passage(out);
-    t.cross={p,out,to,link,mesh,d:0,side:Math.sign(input),lateral:0};
+    gallery.add(mesh);
+    t.cross={scene:gallery,public:betweenHalls,p,out,to,link,mesh,d:0,side:Math.sign(input),lateral:0,
+      start:doorReach(link),end:link.length-doorReach(link,true)};
+    const a=link.points[0];
     st.camYaw=a.yaw+PI;
     st.yaw=a.yaw;
     t.yaw=a.yaw;
@@ -271,10 +279,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const link=hubPassage(p.a,out.a);
     const mesh=transferMesh(T,link,to.line.color,finishes,t.station.intercity?t.station:target);
     wayfinding(T,mesh,link,t.line,to.line);
-    t.cross={public:true,p,out,to,link,mesh,d:0,side:Math.sign(side),lateral:0};
-    st.camYaw=p.a.yaw+PI;
-    t.yaw=st.yaw=p.a.yaw;
-    crossStep(t,0,0,side,false);
+    startCross(t,p,out,to,link,mesh,side,true);
   }
   function releasePassage(t,complete) {
     const {p,out,to,mesh,public:betweenHalls}=t.cross;
@@ -286,6 +291,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       old.view.dispose();
       if(complete) trip=st.metro=to;
       const active=trip,port=complete?out:p;
+      active.view.passage(null);
       active.x=port.x-port.side*.52;
       active.z=port.z+(port.side?0:.53);
       active.yaw=active.room.origin.yaw;
@@ -366,16 +372,25 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     camera.position.set(eye.x,eye.y+1.69,eye.z);
     camera.lookAt(pos.x,pos.y+1.55,pos.z);
     t.hideSelf=d<.9;
-    const active=c.d<link.length/2 ? t : to;
-    c.view=active.view;
-    const train=nextTrain(active,clock.now());
-    const distance=Math.min(c.d,link.length-c.d);
-    const landing=c.public ? (active===t?c.p:c.out) : active===t && c.p.a ? c.p : null;
-    c.view.layers(active.path,landing?landing.z:active.path.edge,false,distance);
-    if(c.view.other) c.view.other.platformRoom.visible=c.view.other.train.visible=!landing && distance<=10;
-    c.view.update(train.doors,train.pose,active.line.name,train.canBoard,active.station);
-    c.view.crowd.update(interact()?.metroHour?.() ?? 12,train.age,train.closed,active.run,active.dock);
-    if (c.mesh.parent!==c.view.scene) c.view.scene.add(c.mesh);
+    // When both ends are in sight, follow the gaze. Keep the room
+    // around the camera while it is still outside the corridor.
+    c.outside=behind<=0 || behind>=link.length;
+    const from=c.d<=c.start, toEnd=c.d>=c.end;
+    const forward=from && toEnd ? behind>=link.length || (behind>0 && cos(a)<0) : toEnd;
+    const active=forward?to:t;
+    const visible=from || toEnd;
+    // On a folded route the far leg can otherwise appear through
+    // the doorway. Leave space for the whole diagonal of its opening.
+    c.far=visible && forward===(cos(a)<0) ? (forward?link.length-behind:behind)+5 : Infinity;
+    const view=c.view=active.view;
+    const landing=c.public ? (forward?c.out:c.p) : !forward && c.p.a ? c.p : null;
+    const train=visible && nextTrain(active,clock.now());
+    view.layers(active.path,landing?landing.z:active.path.edge,false,visible);
+    if(view.other) view.other.platformRoom.visible=view.other.train.visible=view.platformRoom.visible;
+    if(visible) {
+      view.update(train.doors,train.pose,active.line.name,train.canBoard,active.station);
+      view.crowd.update(interact()?.metroHour?.() ?? 12,train.age,train.closed,active.run,active.dock);
+    }
     panel.hidden=modal();
     choose.hidden=exitButton.hidden=true;
     status.textContent=title(t.station)+'   /   '+tr('환승')+'   '+to.line.name+'   '+(to.platform.next ? title(to.platform.next) : tr('하차 전용'))+'   '+Math.ceil(link.length-c.d)+' m';
@@ -384,15 +399,35 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     t.view?.dispose();
     finishes ||= createFinishes(T,tracePass,quality);
     t.view=createHall(T,boxes,t.path,t.station,t.line,finishes,t.exit.number);
+    if(!gallery) {
+      gallery=new T.Scene();
+      for(const o of t.view.scene.children) if(o.isLight) gallery.add(o.clone());
+    }
     t.view.root.position.copy(t.base);
     t.view.root.rotation.y=t.room.origin.yaw;
+    const port=t.room.connection;
+    if(port) {
+      // Resolve just the far doorway, without building a second station
+      // or starting a trip before the passenger crosses the threshold.
+      const {target}=port;
+      if(target.intercity) portals.prepare(target);
+      const line=entranceLine(exitsOf(target)[0]);
+      if(line) {
+        const other=stationRoom(target,entrancesFor(target,line),line).connection;
+        if(other) t.view.connection(hubPassage(port.a,other.a),lineInfo(line));
+      }
+    }
     t.room.visitors ||= concourseGuests(t.room,t.station,t.path.hall);
+  }
+  function entranceLine(exit) {
+    const station=exit.s,table=timetable(station);
+    const preferred=entryLine(station,exit.number,exit.pin);
+    return table.platforms(station,preferred).length ? preferred :
+      station.lines.find(id=>table.platforms(station,id).length);
   }
   function prepareTrip(exit,point,ticket,incoming) {
     const station=exit.s,table=timetable(station);
-    const preferred=entryLine(station,exit.number,exit.pin);
-    const line=incoming?.line || (table.platforms(station,preferred).length ? preferred :
-      station.lines.find(id=>table.platforms(station,id).length));
+    const line=incoming?.line || entranceLine(exit);
     if (!line) return;
     const platform=incoming ? table.locate(incoming.run,incoming.index,line) ||
       {line,arrival:{...incoming.run,start:incoming.index}} : table.platforms(station,line)[0];
@@ -764,7 +799,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const atExit=!ride && t.z-path.lip<3.15 && dz>0;
     if (atExit) d=Math.min(d,Math.max(.4,(4.38*t.exit.scale-t.z+path.lip)/dz));
     const vz=t.z+dz*d;
-    t.view.layers(path,z,!!ride,0,t.x);
+    t.view.layers(path,z,!!ride,true,t.x);
     if (t.view.other) {
       const other=t.view.other, across=trainAtPlatform(other.runs,now);
       const r=across.run;
@@ -1079,12 +1114,19 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     opening?.hide();
     const group=commuters.length && npc?.metroGuests(t.frameDt,commuters,st.pos);
     if(group) view.scene.add(group);
-    view.scene.add(p);
-    if (peers) (t.ride?t.view.train:view.scene).add(peers);
+    const parts=!t.cross && view.foreground;
+    const front=t.cross || parts ? gallery : view.scene;
+    if(parts) gallery.add(...parts);
+    front.add(p);
+    if (peers) (t.ride?t.view.train:front).add(peers);
     if (t.hideSelf) p.visible=false;
     const inHall=t.z>t.path.hall && t.z<t.path.landing;
     const standing=!t.cross && !t.ride && (inHall || t.z>t.path.platform) && p.visible;
     view.shadows.update(group?commuters:null,standing?st.pos:null,st.yaw);
+    // On a switchback the hall may physically overlap the corridor.
+    // Draw the room through the open ends, never across the walking
+    // surface. The player and peers share depth with the near walls.
+    const far=camera.far;
     const outside=(t.outdoor || t.ride?.daylight) && !t.cross, clear=renderer.autoClear, background=view.scene.background;
     try {
       if (outside) {
@@ -1093,9 +1135,31 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         renderer.clearDepth();
         view.scene.background=null;
       }
-      renderer.render(view.scene,camera);
+      if(front===view.scene || view.root.visible || view.platformRoom.visible) {
+        renderer.render(view.scene,camera);
+        if(front===gallery) {
+          renderer.autoClear=false;
+          // Until the camera passes through the door, its frame must
+          // still occlude the far end of a returning passage.
+          if(!t.cross?.outside) renderer.clearDepth();
+        }
+      }
+      if(front===gallery) {
+        gallery.background=renderer.autoClear?background:null;
+        if(t.cross?.far<far) {
+          camera.far=t.cross.far;
+          camera.updateProjectionMatrix();
+        }
+        renderer.render(gallery,camera);
+      }
     } finally {
-      if (outside) { renderer.autoClear=clear; view.scene.background=background; }
+      if(camera.far!==far) {
+        camera.far=far;
+        camera.updateProjectionMatrix();
+      }
+      if(parts) view.scene.add(...parts);
+      renderer.autoClear=clear;
+      view.scene.background=background;
       if(group) group.removeFromParent();
       p.visible=visible;
       parent.add(p);

@@ -15,6 +15,8 @@ scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
 const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
 // Look towards the detailed facades of the original models.
 const views={
+ 'mokdong-broadcast-center':[.48,.47,.82],
+ 'mokdong-41-tower':[.75,.42,.54],
  'mokdong-trapalace-a':[.38,.45,.86],
  'mokdong-trapalace-b':[.51,.44,.82],
  'mokdong-trapalace-c':[.38,.45,.86],
@@ -97,6 +99,8 @@ const views={
 // These GLBs wrap shopping floors drawn by the street chunk. Translate their
 // outlines to the generator's local origin, which need not be the mall centre.
 const podiums={
+ 'mokdong-broadcast-center':{chunk:'-19_8',x:-9218,z:4164,parts:[[27,-9225.8,4150.4,6.5,6.459,-1.64],[26,-9215.1,4096.5,12,13.428,-0.828]]},
+ 'mokdong-41-tower':{chunk:'-19_8',x:-9026,z:4244,parts:[[14,-8984.6,4218.7,6.5,6.5,-0.864]]},
  'mokdong-trapalace-a':{chunk:'-19_8',x:-9492,z:4451,parts:[[53,-9493.2,4437.8,6.5,6.175,-2.244]]},
  'mokdong-trapalace-b':{chunk:'-20_9',x:-9503.09,z:4500.07,parts:[[109,-9504.2,4486.9,6.5,6.5,-1.526]]},
  'mokdong-trapalace-c':{chunk:'-19_8',x:-9407,z:4468,parts:[[55,-9408,4454.8,6.5,6.506,-1.57]]},

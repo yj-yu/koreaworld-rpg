@@ -1,0 +1,19 @@
+{
+  "id": "mokdong-broadcast-center",
+  "kind": "landmark",
+  "name": "Mokdong Broadcasting Center (목동 방송센터)",
+  "files": [
+    "models/heroes/mokdong-broadcast-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.87353180372,
+    37.52896958089
+  ],
+  "notes": "Original procedural model in Yangcheon-gu, Seoul. Retains street parcels -19_8 #27 and #26. Taeyoung lists the completed Mok-dong Broadcasting Center at 22 floors over 4 basement levels at https://www.taeyoung.com/Business/ajaxResultCon.asp?idx=47. A generic high-rise directory lists 38 floors. The model follows the builder's count. Roof 117 m and mast tip 145 m are separate estimates based on https://ko.wikipedia.org/wiki/SBS_방송_센터 . Checked the curved west end and north studio wing against https://www.openstreetmap.org/way/254760684 and https://www.openstreetmap.org/way/254760685 (OpenStreetMap contributors), the pad and antenna positions against Esri World Imagery Wayback, and outer screens and bands against public photographs at https://commons.wikimedia.org/wiki/File:목동_SBS_방송센터.png and CTBUH record 2935. Studio heights, roof fittings, antenna structure and materials are estimates. Door locations and lighting are estimates. Lift travel is a game feature and does not indicate public access. Generated with scripts/gen-mokdong-centres.mjs. No photographs, logos or third-party geometry embedded."
+}

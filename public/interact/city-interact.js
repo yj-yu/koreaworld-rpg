@@ -78,9 +78,18 @@ export function serviceMenu(c, J, buy, atm) {
 // An entrance canopy and a main roof can belong to the same office.
 // Resolve the authored stop through the live collider, including DEM shifts.
 export function roofStop(coll, x, z, gy) {
-  const top = coll.roofAt(x, z, Infinity);
-  const lift = coll.lastRoof?.roofLift;
-  if (lift === false) return;
+  let top = coll.roofAt(x, z, Infinity);
+  let lift = coll.lastRoof?.roofLift;
+  if (lift === false) {
+    // An overhanging roof can hide a lower entrance in the same column.
+    // Only an explicit lift within the street zone can serve that door.
+    // Never infer a ride from the height of the overhead structure.
+    const low = coll.lastRoof.low;
+    if (!(low > gy)) return;
+    top = coll.roofAt(x, z, Math.min(gy + 15, low), 0);
+    lift = coll.lastRoof?.roofLift;
+    if (!lift) return;
+  }
   if (lift) {
     const { x, z, floors } = lift;
     const rise = coll.lastRoof.liftRise;

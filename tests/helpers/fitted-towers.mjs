@@ -146,7 +146,7 @@ export async function checkFittedTowers(sites,terrain,inspectRoof) {
       }
       function roof(x,z,y){
         const p=point(x,z,y);
-        close(ray(point(x,z,h+9),new Vector3(0,-1,0)).y,p.y,.12);
+        close(ray(point(x,z,Math.max(h,y)+9),new Vector3(0,-1,0)).y,p.y,.12);
         close(coll.roofAt(p.x,p.z,Infinity),p.y);
         assert.ok(!coll.push(p,.26,p.y+.11));
         assert.ok(coll.push(p,.26,p.y-.11));

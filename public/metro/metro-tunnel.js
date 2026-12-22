@@ -53,6 +53,54 @@ const galleries={
   기흥:[white,white,'panel',0xc5ad49], 성남:[white,stone,'panel']
 };
 
+// A door remains in sight while a straight ray can still pass through
+// all the intervening cross sections. Intersect their angular ranges
+// once per route, allowing for both the doorway width and camera offset.
+export function doorReach(link,reverse=false) {
+  const {points,length}=link;
+  const start=reverse?points.at(-1):points[0];
+  const yaw=start.yaw+(reverse?Math.PI:0);
+  const sin=Math.sin(yaw),cos=Math.cos(yaw);
+  let left=-Math.PI/2,right=Math.PI/2,low=-Infinity,high=Infinity;
+  for(let i=1;i<points.length;i++) {
+    const p=points[reverse?points.length-i-1:i];
+    const dx=p.x-start.x,dz=p.z-start.z,dy=p.y-start.y;
+    const along=dx*sin+dz*cos,across=dx*cos-dz*sin;
+    const width=(start.half || 1.74)+(p.half || 1.74);
+    const r=Math.hypot(dx,dz);
+    if(r>width) {
+      const angle=Math.atan2(across,along),spread=Math.asin(width/r);
+      left=Math.max(left,angle-spread);
+      right=Math.min(right,angle+spread);
+      // For a stair flight, bound the possible slope through its floor
+      // and soffit, including the horizontal play at both ends.
+      low=Math.max(low,(dy-3.3)/(dy>3.3?r+width:r-width));
+      high=Math.min(high,(dy+3.3)/(dy< -3.3?r+width:r-width));
+    }
+    if(along<0 || left>right || low>high) {
+      const d=reverse?length-p.d:p.d;
+      return Math.min(length,d+3.5);
+    }
+  }
+  return length;
+}
+
+// Cut only past the last visible bend. Keep the original samples and
+// distances so the preview matches the passage used while walking.
+export function doorway(link,reverse=false) {
+  const reach=doorReach(link,reverse);
+  if(reverse) {
+    const first=link.points.findLastIndex(p=>p.d<=link.length-reach);
+    if(first<=0) return link;
+    const start=link.points[first].d;
+    return {points:link.points.slice(first).map(p=>({...p,d:p.d-start})),
+      length:link.length-start,at:d=>link.at(start+d)};
+  }
+  const last=link.points.findIndex(p=>p.d>=reach);
+  if(last<0 || last===link.points.length-1) return link;
+  return {points:link.points.slice(0,last+1),length:link.points[last].d,at:link.at};
+}
+
 // Sweep a cross-section along the very same centreline the player uses.
 // One indexed mesh per visible section, no draw call per sleeper or light.
 function sweep(T,curve,walk,stripe,style) {
@@ -298,22 +346,30 @@ export function createTunnels(T,scene,finishes) {
   const material=walk=>lineBore(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),finishes,walk);
   const bore=material(false), hall=material(true);
   const meshes=new Map();
-  function update(passage,before,after) {
-    for (const [curve,m] of meshes) if (curve!==passage && curve!==before && curve!==after) {
+  function update(passage,before,after,opposite) {
+    for (const [curve,m] of meshes) if (curve!==passage && curve!==before && curve!==after && curve!==opposite) {
       m.geometry.dispose();
       scene.remove(m);
       meshes.delete(curve);
     }
-    for (const curve of [passage,before,after]) {
+    for (const curve of [passage,before,after,opposite]) {
       if (!curve || meshes.has(curve)) continue;
-      const m=new T.Mesh(sweep(T,curve,curve===passage),curve===passage?hall:bore);
-      m.name=curve===passage?'metro-concourse':'metro-track';
+      const walk=curve===passage || curve===opposite;
+      const m=new T.Mesh(sweep(T,curve,walk),walk?hall:bore);
+      m.name=curve===passage?'metro-concourse':curve===opposite?'metro-opposite-exit':'metro-track';
       scene.add(m);
       meshes.set(curve,m);
     }
   }
   function visible(access,rail) {
-    for (const m of meshes.values()) m.visible=m.name==='metro-track'?rail:access;
+    let corridor;
+    for(const m of meshes.values()) {
+      if(m.name==='metro-concourse') {
+        m.visible=access;
+        corridor=m;
+      } else m.visible=rail;
+    }
+    return corridor;
   }
   return {update,visible,dispose(){update();hall.dispose();bore.dispose();}};
 }
@@ -353,8 +409,8 @@ function signLocations(link) {
 }
 
 // Back-to-back light boxes share two textures along the whole walk.
-export function wayfinding(T,mesh,link,from,to) {
-  const places=signLocations(link);
+export function wayfinding(T,mesh,link,from,to,limit=link.length) {
+  const places=signLocations(link).filter(p=>p.d<=limit);
   if(!places.length) return;
   const frame=new T.BoxGeometry(2.05,.45,.094);
   const steel=new T.MeshBasicMaterial({color:0x3a4046});
