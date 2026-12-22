@@ -1007,7 +1007,7 @@ function loop(now) {
   stepWorld(dt, fdt, 1); updateHud(dt); map.drawMini(st, camera); drawWorld();
   G.phonePreview?.(renderer.domElement);
   exploration?.frame(dt); worldFrames++; warmFrames.submitted(); env.recordFrame(fdt);
-  pacer?.judge(performance.now() - t0);
+  const work = performance.now() - t0; pacer?.judge(work); G.workMs = (G.workMs || work) * .9 + work * .1; // main-thread ms per frame (public/lib/frame-guard.js)
   frames++; if ((fpsT += fdt) > 1) { window.__fps = frames / fpsT; frames = fpsT = 0; }
 }
 

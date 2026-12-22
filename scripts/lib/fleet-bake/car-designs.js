@@ -2,6 +2,7 @@
 // 제원(fleetSpecs)과 축거, 앞 오버행, 타이어 반지름은 실제 같은 급 차의 값이고, 나머지 치수는 추정이다.
 import { round } from './skin.js';
 import { C, wheel } from './cars.js';
+import { letters } from './letters.js';
 import { addNozzles, addLiftFans } from './roadster.js';
 
 const flip = (s, pts) => pts.map(([x, y]) => [s * x, y]);
@@ -361,55 +362,113 @@ D.hatch = spec0 => {
   return d;
 };
 
+// 짧은 경사 보닛, 높은 앞유리, 미닫이 옆문의 국내형 승합차(일반형, 치수 추정). 바퀴, 문, 좌석 자리는 예전 그대로다
 D.van = spec => {
-  const H = 1.96, d = wagon(spec, [2.815, .86, .369], .235, { H, belt: 1.10, nose: .96, cowl: 1.52, head: .74, split: .12, hinge: 1.18 }), { L } = d;
+  const H = 1.96, d = wagon(spec, [2.815, .86, .369], .235, { H, belt: 1.10, nose: .90, cowl: 1.74, head: .80, split: .12, hinge: 1.18 }), { L, W } = d;
   Object.assign(d.cab, {
-    base: [-L + .04, 1.52], roof: [-L + .15, .72], roofY: [[-L, H - .06], [-1.7, H - .015], [-.3, H - .005], [.4, H - .02], [1.4, H - .14]],
-    wB: [[-L, .82], [0, .855], [1.4, .82]], wR: [[-L, .72], [0, .745], [.9, .71]], r: [.055, .05, .12, .07], bulge: [.05, .015], bow: [.14, .06], sun: null, doorC: [-.36, .90],
-    win: { dlo: [[-.95, .06], [.90, .06], [.82, .86], [-.95, .86]], r: .04, posts: [[-.345, .025]] }, back: [.92, .90, .08, .88], rail: .86,
+    base: [-L + .04, 1.74], roof: [-L + .13, .80], roofY: [[-L, H - .06], [-1.7, H - .015], [-.3, H - .005], [.4, H - .02], [1.0, H - .07], [1.6, H - .22]],
+    wB: [[-L, .83], [0, .865], [1.2, .855], [1.74, .80]], wR: [[-L, .745], [0, .765], [.9, .735]], r: [.075, .06, .15, .07], bulge: [.055, .015], bow: [.17, .06], sun: null, doorC: [-.40, .745],
+    win: { dlo: [[-.955, .05], [.905, .05], [.80, .87], [-.955, .87]], r: [.05, .02, .05, .05], posts: [[-.385, .028], [.735, .020]] }, wind: [.955, .955, .05, .96], back: [.90, .88, .06, .86], rail: .86,
   });
   return Object.assign(d, {
-    paint: 0xf2f4f7, seatTone: [C.seat, C.seat2], lean: .03, tuck: .055, hollow: .022, hollowY: .50, crease: [[-L, 1.0], [0, .99], [1.4, .97], [L, .89]], clad: .03, sillBand: .07, flare: .02, doors: [-.86, .12, 1.16], railCol: null, wipe: wipe(.72), handleY: .935,
-    rx: [[-L, .06], [-1.8, .025], [1.0, .025], [L - .1, .08]], bowF: .11, cF: [.16, .13], cR: [.09, .06], bowR: .05,
-    wheel: { rim: .68, type: 'single', count: 10, w: [.045, .06], col: 0x9aa2a8, cut: 0xc4cacf }, mirrors: { w: .19, h: .19 },
+    paint: 0xf2f4f7, seatTone: [C.seat, C.seat2], dash: 1.10, lean: .025, tuck: .05, hollow: .020, hollowY: .46, clad: .022, sillBand: .06, flare: .022, flareW: .15, archGap: .045, doors: [-.86, .12, 1.16], railCol: null, wipe: wipe(.74), handleY: .935, fin: false, flush: true, // 문틈 선이 짙은 유리 위에서 점선으로 끊겨 보여 창에서는 뺀다
+
+    top: [[-L, 1.115], [0, 1.09], [1.2, 1.09], [1.74, 1.08], [2.0, 1.035], [2.2, .97], [L, .87]], crease: [[-L, 1.0], [0, .985], [1.4, .965], [1.9, .92], [L, .80]],
+    ridge: [[-L, .75], [1.7, .80], [L, .62]], fall: .035, crown: [[-L, .02], [0, .02], [1.6, .015], [L, .03]],
+    rx: [[-L, .06], [-1.8, .025], [1.0, .03], [1.8, .08], [L - .1, .14]], ry: [[-L, .02], [1.4, .02], [2.0, .05], [L, .06]], bowF: .17, cF: [.20, .16], cR: [.09, .06], bowR: .05, lean1: .62,
+    nose: [[.24, .05], [.36, .008], [.50, 0], [.66, .02], [.80, .07], [.95, .16]],
+    wheel: { rim: .66, type: 'twin', count: 5, gap: .17, w: [.045, .07], col: 0x9aa2a8, cut: 0xc4cacf }, mirrors: { w: .20, h: .25, gap: .045, z: 1.12, y: 1.215 },
     face(c) {
-      const g = round(sym([[.58, .79], [.64, .74], [.60, .52]]), .025);
-      c.onEnd(1, round(sym([[.95, .24], [.95, .34], [.66, .33]]), .015), 'dark', -.004);
+      // 무광 검정 아래 범퍼, 모서리를 감싸는 큰 등, 그 사이 얇은 그릴
+      const g = round(sym([[.50, .775], [.565, .73], [.53, .655]]), .02);
+      c.onEnd(1, round(sym([[.95, .24], [.95, .385], [.70, .385], [.60, .335]]), .015), 'dark', -.006);
+      c.onEnd(1, round(sym([[.52, .485], [.58, .345]]), .02), 'housing', .03);
       c.onEnd(1, g, 'housing', .025);
-      c.onEnd(1, round([[.66, .845], [.895, .87], [.905, .60], [.78, .56], [.66, .62]], .03), 'housing', .018);
-      c.onEnd(1, round(sym([[.62, .44], [.66, .36]]), .02), 'housing', .02);
-      c.grille(1, g, 'h', { step: .056, w: .02, h: .018, col: C.satin });
-      c.both(s => { c.strip(1, C.ice, flip(s, [[.69, .83], [.865, .85], [.88, .63]]), .014, .014, .014); for (const x of [.725, .80]) c.strip(1, C.ice, flip(s, [[x, .765], [x + .045, .77]]), .07, .014, .018); c.strip(1, C.amber, flip(s, [[.72, .645], [.83, .66]]), .022, .012, .01); });
-      c.plate(1, .47);
+      c.onEnd(1, round([[.60, .765], [.80, .835], [.93, .83], [.955, .70], [.88, .625], [.62, .645]], [.03, .05, .03, .04, .05, .03]), 'housing', .014);
+      c.onEnd(1, round([[.66, .465], [.83, .475], [.84, .41], [.66, .41]], .02), 'housing', .02);
+      c.grille(1, g, 'h', { step: .034, w: .010, h: .012, col: C.dark });
+      c.grille(1, sym([[.52, .485], [.58, .345]]), 'h', { step: .05, w: .010, h: .010, col: C.dark, out: .004 });
+      c.strip(1, C.satin, across([[0, .765], [.49, .765], [.545, .73]]), .013, .004, .010);
+      c.both(s => {
+        c.strip(1, C.ice, flip(s, [[.64, .665], [.86, .648], [.92, .70]]), .013, .010, .012); // 주간등
+        for (const [x, w] of [[.695, .066], [.79, .058]]) c.strip(1, C.ice, flip(s, [[x - w / 2, .725], [x + w / 2, .727]]), .056, .010, .018);
+        c.strip(1, C.satin, flip(s, [[.655, .762], [.79, .80]]), .010, .006, .010); c.strip(1, C.amber, flip(s, [[.835, .80], [.90, .795]]), .022, .010, .010);
+        c.strip(1, C.ice, flip(s, [[.72, .44], [.78, .442]]), .034, .012, .012);
+      });
+      c.strip(1, C.gap, across([[0, .605], [.62, .605], [.86, .592]]), .006, .0015, .003); // 범퍼와 보닛 사이 틈
+      c.plate(1, .56);
     },
-    lid: [.70, .46, .72, 1.06],
+    seams: [['top', [[.70, 1.60], [.73, 1.95], [.66, 2.20]]], ['side', [[1.62, .985], [1.60, .80]]], ['side', [[-2.17, 1.0], [-2.17, .60]]]],
+    lid: [.74, .47, .775, 1.10],
     tailEnd(c) {
-      c.onEnd(-1, round(sym([[.95, .24], [.95, .42]]), .015), 'dark', .003);
-      c.onEnd(-1, round([[.76, 1.03], [.90, 1.03], [.905, .60], [.76, .60]], .03), 'housing', .012);
-      c.both(s => { c.strip(-1, C.tail, flip(s, [[.785, 1.0], [.87, 1.0], [.88, .78], [.79, .78]]), .016, .010, .012); c.strip(-1, C.tail, flip(s, [[.83, .96], [.835, .82]]), .05, .006, .010); c.strip(-1, C.amber, flip(s, [[.80, .72], [.87, .72]]), .05, .006, .01); c.strip(-1, 0xd9dee2, flip(s, [[.80, .645], [.87, .645]]), .04, .006, .01); });
-      c.strip(-1, C.satin, across([[0, .84], [.40, .84]]), .035, .006, .014);
+      // 문 양옆 기둥을 따라 선 뒤 등, 검은 발판을 겸한 범퍼
+      c.onEnd(-1, round(sym([[.95, .24], [.95, .40], [.62, .42]]), .015), 'dark', -.004);
+      c.onEnd(-1, round([[.795, 1.09], [.90, 1.09], [.905, .66], [.80, .66]], .025), 'housing', .008);
+      c.both(s => {
+        for (const y of [1.055, 1.005, .955]) c.strip(-1, C.tail, flip(s, [[.82, y], [.882, y]]), .040, .008, .012);
+        c.strip(-1, C.tailDim, flip(s, [[.82, .895], [.882, .895]]), .060, .006, .010); c.strip(-1, C.amber, flip(s, [[.82, .815], [.882, .815]]), .070, .007, .010); c.strip(-1, 0xd9dee2, flip(s, [[.82, .725], [.882, .725]]), .070, .007, .010);
+        c.strip(-1, C.tailDim, flip(s, [[.70, .355], [.84, .36]]), .024, .004, .008);
+      });
+      c.onEnd(-1, round(sym([[.30, .80], [.30, .625]]), .02), 'cup', .014);
+      c.strip(-1, C.black, across([[0, .815], [.24, .815]]), .030, .010, .018);
       c.plate(-1, .70);
-      c.seam('side', [[-.88, 1.0], [-2.15, 1.0]], { col: C.black, w: .022 });
+      // 미닫이문이 달리는 레일
+      c.seam('side', [[-.90, 1.035], [-2.12, 1.035]], { col: C.black, w: .026 });
+      const p = c.part('body'); p.rbox(C.tailDim, [0, H - .085, -L + .125], [.34, .018, .02], .004);
     },
   });
 };
 
+const onBody = (c, s, z, y) => (u, v) => { const h = c.onSide(z - s * u, y + v); return h && { p: [s * h.p[0], h.p[1], h.p[2]], n: [s * h.n[0], h.n[1], h.n[2]] }; }; // 옆면: 밖에서 볼 때 왼쪽에서 오른쪽으로
+const onNose = (c, end, x, y) => (u, v) => c.at(end)(x + end * u, y + v);
+
 D.amb = spec => {
-  const d = D.van(spec), { W, H, L } = d;
-  d.mats = { stripe: 0xd42a06 };
-  d.cab.win = { ...d.cab.win, dlo: [[-.40, .06], [.90, .06], [.82, .86], [-.40, .86]], posts: [] }; // 뒤쪽 옆면은 십자를 붙이는 흰 판
-  d.panels = c => c.livery([[-9, .86], [9, .86], [9, 1.0], [-9, 1.0]], 'stripe');
+  const d = D.van(spec), { W, H, L } = d, face = d.tailEnd, RED = 0xd42a06;
+  d.mats = { stripe: RED, frost: 0xa9b6bb };
+  // 구급실 창은 우윳빛이다. 붉은 띠는 앞 펜더에서 뒤까지, 아래에 가는 줄 하나
+  d.panels = c => {
+    for (const t of c.cabin.t) if (t[4] === 'pane' && [0, 1, 2].every(k => c.cabin.v[t[k]].p[2] < .12)) t[4] = 'frost';
+    c.livery([[-9, .80], [9, .80], [9, .965], [-9, .965]], 'stripe'); c.livery([[-9, .745], [9, .745], [9, .768], [-9, .768]], 'stripe');
+  };
+  d.lid = null;
+  d.tailEnd = c => {
+    face(c);
+    // 양쪽으로 여는 뒷문: 가운데 틈, 손잡이, 경첩
+    c.strip(-1, C.gap, [[0, .42], [0, 1.09]], .010, .001, .003); c.strip(-1, C.gap, [[-.775, 1.10], [-.74, .43], [.74, .43], [.775, 1.10]], .008, .001, .003);
+    c.part('body').rbox(C.black, [0, H - .32, -L + .085], [.045, .50, .03], .008);
+    c.both(s => { c.strip(-1, C.black, [[s * .07, .87], [s * .07, 1.0]], .026, .008, .016); for (const y of [.52, 1.0]) c.strip(-1, C.satin, [[s * .735, y], [s * .735, y + .07]], .03, .006, .014); });
+  };
   d.extra = c => {
     // 경광등은 교통 셰이더의 판별 색(빨강 0xcb1919, 파랑 0x2759c4). 왼쪽 빨강, 오른쪽 파랑이 번갈아 켜진다. tests/ambulance-bar-size.mjs
     const b = c.part('beacon'), p = c.part('body');
-    p.rbox(C.black, [0, H + .015, .12], [1.62, .05, .34], .02);
+    p.rbox(C.black, [0, H + .010, .12], [1.62, .04, .35], .015); for (const s of [-1, 1]) p.rbox(C.black, [s * .55, H - .005, .12], [.10, .05, .20], .01);
     for (const [s, col] of [[-1, 0xcb1919], [1, 0x2759c4]]) {
-      b.rbox(col, [s * .43, H + .12, .12], [.85, .18, .32], .045, { warp: ([a, q, z], h) => [a, q, z * (1 - .25 * Math.max(0, s * a / h[0]) ** 3)] });
-      b.rbox(col, [s * (W - .26), H - .12, -L + .03], [.32, .16, .07], .02);
-      p.rbox(C.black, [s * (W - .26), H - .12, -L + .075], [.33, .17, .05], .015);
+      b.rbox(col, [s * .465, H + .110, .12], [.82, .16, .37], .045, { warp: ([a, q, z], h) => [a, q * (1 - .22 * Math.max(0, s * a / h[0]) ** 3), z * (1 - .30 * Math.max(0, s * a / h[0]) ** 3)] });
+      b.rbox(col, [s * (W - .27), H - .045, -L + .15], [.30, .16, .12], .025);
+      p.rbox(C.black, [s * (W - .27), H - .055, -L + .19], [.33, .18, .10], .02);
     }
-    p.rbox(C.satin, [0, H + .115, .13], [.05, .15, .30], .015);
-    c.cross(1, -1.55, 1.36, .42); 
+    p.rbox(0xe8ebec, [0, H + .10, .12], [.11, .145, .35], .025);
+    c.both(s => { letters(c.part('door-' + (s > 0 ? 2 : 3)), RED, '119구급대', .145, onBody(c, s, -.36, .635), { w: .019, off: .007 }); });
+    letters(p, RED, '119', .20, (u, v) => c.onTop(u, 1.96 - v), { w: .036, off: .012 }); letters(p, RED, '119', .13, onNose(c, -1, .50, .60), { w: .022, off: .008 });
+  };
+  return d;
+};
+
+// 어린이 통학버스: 노란 승합차에 얹는 앞뒤 표시등 판, 글자, 접힌 정지 표지판(도로교통법의 구성, 크기는 추정). 차체는 van과 같고 이 부품(school-kit)만 따로 굽는다
+D.school = spec => {
+  const d = D.van(spec), { H, L } = d;
+  d.extra = c => {
+    const p = c.part('school-kit'), INK = 0x16181a, AMBER = 0xcd9400, RED = 0xb01c1c; // 호박색은 셰이더의 비상 점멸 색(부류 9)
+    for (const [e, z] of [[1, .66], [-1, -L + .32]]) {
+      const y = H + .085, f = z + e * .062; p.rbox(0xf0f0f0, [0, y, z], [1.36, .17, .12], .025); for (const s of [-1, 1]) p.rbox(C.black, [s * .5, H + .0, z], [.06, .05, .09], .01, { seg: 1 });
+      for (const s of [-1, 1]) for (const [x, col] of [[.61, RED], [.50, AMBER]]) p.lathe(C.black, [s * x, y, f - e * .004], [0, 0, e], [[0, .056], [.016, .054], [.012, .044, col], [.024, .022, col], [.026, 0, col]], 10);
+      letters(p, INK, '어린이보호차량', .115, (u, v) => ({ p: [e * u, y + v, f], n: [0, 0, e] }), { w: .013, off: .002 });
+    }
+    c.both(s => letters(p, INK, '어린이보호차량', .15, onBody(c, s, -.30, .76), { w: .020, off: .007 }));
+    // 왼쪽 옆의 접힌 정지 표지판
+    const o = c.onSide(.52, .80), oct = r => Array.from({ length: 8 }, (_, i) => { const a = (i + .5) * Math.PI / 4; return [r * Math.cos(a), r * Math.sin(a)]; }), at = (r, x) => oct(r).map(([z, y]) => [o.p[0] + x, .80 + y, .52 + z]);
+    p.loft(0xe9ebec, [at(.150, .004), at(.150, .022)], { hard: true }); { const r = at(.134, .024), n = [1, 0, 0]; for (let k = 1; k < 7; k++) p.tri(RED, [r[0], r[k], r[k + 1]], [n, n, n]); }
+    letters(p, 0xe9ebec, '정지', .115, (u, v) => ({ p: [o.p[0] + .024, .80 + v, .52 - u], n: [1, 0, 0] }), { off: .002 }); p.rbox(C.black, [o.p[0] + .01, .80, .355], [.03, .10, .05], .006, { seg: 1 });
   };
   return d;
 };

@@ -8,8 +8,7 @@
  *   행렬 = RotationY(yaw),Scale(sx, sy, sz), 위치 (x, y, z). y = 절대 높이(heightAt, 런타임 streamer.heightAt과 같은 식).
  *
  * 사용(소품 스크립트에서):
- *   import { PLACED, PARTNER, ALOFT } from './lib/small-fittings.mjs';
-import { bakeSlot, heightAt } from './bake-props.mjs';
+ *   import { bakeSlot, heightAt } from './bake-props.mjs';
  *   bakeSlot('school-yard', rows);   // rows = [[x, y, z, yaw, sx?, sy?, sz?], ...], 그 슬롯 행만 교체, 다른 슬롯 행은 그대로
  *   옵션: { dir: 청크 폴더(기본 public/chunks), check: true(쓰지 않고 비교, 다르면 exit 1) }, 명령줄 --dir,--check도 읽음
  * 결정적: 반올림 고정(좌표,높이 0.1, yaw 0.01, 축척 0.01), 청크 키(⌊x/500⌋, ⌊z/500⌋),행 정렬, 시각 없음 → 같은 입력이면 같은 바이트.
@@ -21,6 +20,7 @@ import path from 'node:path';
 import { decodeTerrainTile, decodeTerrainOverview, terrainTileCoords, decodeChunk, RFLAG_BRIDGE } from '../src/chunk-format.js';
 import './lib/node-shim.mjs'; // bake 스크립트가 동적 import하는 src/ 모듈의 CSS,상대 fetch 대역(모든 bake 스크립트가 이 파일을 import)
 
+import { PLACED, PARTNER, ALOFT } from './lib/small-fittings.mjs';
 import { fitStationFixtures } from './lib/station-fixtures.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');

@@ -21,6 +21,7 @@ export function busDisplay(count, canvas = globalThis.document?.createElement('c
     names[i] = name;
     const y = i * 28;
     ctx.clearRect(0, y, 192, 28);
+    if (no) ctx.fillRect?.(0, y, 1, 1); // the shader draws the number plate on the flank only where this pixel is set
     ctx.font = 'bold 24px sans-serif';
     ctx.fillText(no, 36, y + 15, 68);
     ctx.font = 'bold 17px sans-serif';

@@ -35151,47 +35151,47 @@
     {
       "path": "models/parked-scooter-far.glb",
       "watermarkId": "models/parked-scooter-far.glb",
-      "sha256": "00b4a71d9fe0c3d9fe6d0f5bd45a03987ec5f7a51d5aa13f51223c33a70a2074",
-      "bytes": 87908,
+      "sha256": "5264cc859e64add4e2dc3845dbd4ead7b530c390e1ca45ffe66e97097a71394e",
+      "bytes": 88112,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 0.00001,
       "geomMask": 0,
-      "geomBits": 710,
-      "matchedBits": 710,
+      "geomBits": 776,
+      "matchedBits": 776,
       "matchRate": 1,
-      "zScore": 26.6458,
-      "tris": 848
+      "zScore": 27.8568,
+      "tris": 850
     },
     {
       "path": "models/parked-scooter-hi.glb",
       "watermarkId": "models/parked-scooter-hi.glb",
-      "sha256": "162d4017922e9021689fd77fb911290fad6dd3e37ad68cb4b6e6248d8ff73092",
-      "bytes": 240496,
+      "sha256": "629bb901ae6b6c0007ed975050c0b515a3912fa79d8e1d9ae2a4273de1221179",
+      "bytes": 210768,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 0.00001,
       "geomMask": 7,
-      "geomBits": 484,
-      "matchedBits": 484,
+      "geomBits": 439,
+      "matchedBits": 439,
       "matchRate": 1,
-      "zScore": 22,
-      "tris": 5281
+      "zScore": 20.9523,
+      "tris": 4636
     },
     {
       "path": "models/parked-scooter.glb",
       "watermarkId": "models/parked-scooter.glb",
-      "sha256": "df65f8c9a6a489915a34740aeed8b64f967a5b04ce0ac17f068a7aab6e4f17b2",
-      "bytes": 66312,
+      "sha256": "4d6ed95300184e6cee1fe8c7f38d4182207f73944dbdaf8853938234372bb343",
+      "bytes": 54176,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 0.00001,
       "geomMask": 0,
-      "geomBits": 1139,
-      "matchedBits": 1139,
+      "geomBits": 966,
+      "matchedBits": 966,
       "matchRate": 1,
-      "zScore": 33.7491,
-      "tris": 1420
+      "zScore": 31.0805,
+      "tris": 1125
     },
     {
       "path": "models/parking-lot-far.glb",
@@ -37431,23 +37431,23 @@
     {
       "path": "models/seoul-bus-fine.glb",
       "watermarkId": "models/seoul-bus-fine.glb",
-      "sha256": "9d1e9cfe2ef80112a4d3ff343293e64c61151c76bc1462e53cbf4a8718cc5c5b",
-      "bytes": 189004,
+      "sha256": "d3dbdfc911989fd9d7f2e69a56cee95495698a8526bb630d631853e8a31e4cb8",
+      "bytes": 208024,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1071,
-      "matchedBits": 1058,
-      "matchRate": 0.987862,
-      "zScore": 31.9317,
-      "tris": 12116,
+      "geomBits": 1142,
+      "matchedBits": 1120,
+      "matchRate": 0.980736,
+      "zScore": 32.4915,
+      "tris": 13795,
       "quantTransforms": [
         {
           "s": [
-            0.00018214061856269836,
-            0.00018214061856269836,
-            0.00018214061856269836
+            0.00018226562440395354,
+            0.00018226562440395354,
+            0.00018226562440395354
           ],
           "t": [
             0,
@@ -37475,23 +37475,23 @@
     {
       "path": "models/seoul-bus.glb",
       "watermarkId": "models/seoul-bus.glb",
-      "sha256": "bf54a8c0410880028ac8c288146a984abdbce1c48ae2188a741d3ed3d0d34a43",
-      "bytes": 130232,
+      "sha256": "887088775457140e8d0e0bf713c8543409510e2806610af622838059054b08c1",
+      "bytes": 141288,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 787,
-      "matchedBits": 786,
-      "matchRate": 0.998729,
-      "zScore": 27.9822,
-      "tris": 8473,
+      "geomBits": 798,
+      "matchedBits": 796,
+      "matchRate": 0.997494,
+      "zScore": 28.1073,
+      "tris": 9553,
       "quantTransforms": [
         {
           "s": [
-            0.00018195313215255737,
-            0.00018195313215255737,
-            0.00018195313215255737
+            0.00018226562440395354,
+            0.00018226562440395354,
+            0.00018226562440395354
           ],
           "t": [
             0,

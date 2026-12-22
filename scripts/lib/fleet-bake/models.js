@@ -755,7 +755,7 @@ function template(id,finish){
   root=new T.Group();root.name=id;root.userData.fleetId=id;
   let slots;
   const car=isCar(id,finish); // 승용차와 긴급차(cars.js)는 법선과 음영을 스스로 갖는다
-  if(car)slots=buildCar(id,root,spec,finish,{shape,tri,quad,beam,box,part,seatList,specs});
+  if(car)slots=buildCar(id,root,spec,finish,{shape,tri,quad,beam,box,part,seatList,specs,plain:level==='~plain'});
   else if(id==="shuttle"&&/^city/.test(finish))slots=Buses.shuttle(root,spec,finish,{part:solidPart,seatList,...FleetShuttle,city:true,fine:finish==="city-fine"});
   else if(id==="shuttle"&&finish==="coach")slots=Buses.coach(root,{part:solidPart});
   else if(id==="shuttle")slots=Buses.shuttle(root,spec,finish,{part:solidPart,seatList,...FleetShuttle});

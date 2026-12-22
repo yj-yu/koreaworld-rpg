@@ -29,11 +29,12 @@ function drawn(draw, id) {
   return { std, far: far.add(body) };
 }
 
+// base: 줄이기 전의 밑그림 팩(fleet-pack과 이름과 부품이 같다)
 // redrawn: 줄여서 만들지 않고 같은 도면을 거칠게 다시 그린 차 { id: { std, far } } (스쿠터, scooter.js level)
-export async function bakeLightCars({ fleetModels, createPacker, packNode, large, draw, redrawn = {} }) {
-  // 바퀴 정점의 순서는 저장한 파일에서 정해지므로 구운 fleet-pack을 게임과 같은 방법으로 읽는다.
+export async function bakeLightCars({ base, fleetModels, createPacker, packNode, large, draw, redrawn = {} }) {
+  // 바퀴 정점의 순서는 저장한 파일에서 정해지므로 구운 팩을 게임과 같은 방법으로 읽는다.
   const fetched = globalThis.fetch;
-  globalThis.fetch = async u => { const f = 'public/' + u; return fs.existsSync(f) ? new Response(fs.readFileSync(f)) : new Response('', { status: 404 }); };
+  globalThis.fetch = async u => { const f = 'public/' + u; if (u === 'models/fleet-pack.fmb') return new Response(base); return fs.existsSync(f) ? new Response(fs.readFileSync(f)) : new Response('', { status: 404 }); };
   try { await FM.loadFleetPack('models/fleet-pack.fmb'); await FM.loadFleetFull(); }
   catch (e) { globalThis.fetch = fetched; throw e; }
   fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { recursive: true });

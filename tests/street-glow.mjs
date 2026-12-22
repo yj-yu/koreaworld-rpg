@@ -32,6 +32,8 @@ const lamp = { x: 0, z: 0, hx: 3, hz: 0, y: 5 };
 const list = glowSources([lamp, { ...lamp, tee: true }], [[{ hx: 9, hz: 9, y: 5, h: 5.2, dim: .3 }], []], [[1, 2, 8, '', 0, 0, 1, 1], [1, 2, 11, '', 0, 0, 1, 2]]);
 assert.deepEqual(list.map(s => [s.x, s.w]), [[3, 0], [0, 0], [9, 0], [1, 1]], 'only ground floor signs light the pavement');
 
+assert.deepEqual(glowSources([], [], [[0, 0, 3, '', 0, 0, 1, 1], [0, 0, 3, '', 0, 0, 1, 1, .5]]).map(s => +s.k.toFixed(2)), [.42, .21], 'a row can scale its light');
+
 const scene = new THREE.Scene(), sun = new THREE.DirectionalLight();
 sun.castShadow = true;
 let drawn = 0;

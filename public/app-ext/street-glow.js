@@ -76,12 +76,13 @@ const levelNow = tod => {
 
 // Height of the light, reach in metres, strength, white (0 lamp, 1 shop).
 // Strengths are relative to a street lamp and estimated, as are the lamp
-// positions themselves. Shop fronts come from the ground floor signs.
+// positions themselves. Shop fronts come from the ground floor signs. A ninth
+// entry in a row scales its light.
 export function glowSources(lamps, low, fronts = [], open = 1, out = []) {
   out.length = 0;
   for (const p of lamps) out.push({ x: p.tee ? p.x : p.hx, z: p.tee ? p.z : p.hz, y: p.y, h: 9.9, r: 50, k: p.tee ? 1.25 : 1, w: 0 });
   for (const list of low) for (const p of list) out.push({ x: p.hx, z: p.hz, y: p.y, h: p.h, r: p.h * 3.2, k: p.dim * 1.3, w: 0 });
-  for (const [x, z, y, , , nx, nz, floor] of fronts) if (floor === 1) out.push({ x: x + nx * 1.4, z: z + nz * 1.4, y: y - 2.9, h: 2.4, r: 8, k: .42 * open, w: 1 });
+  for (const [x, z, y, , , nx, nz, floor, share = 1] of fronts) if (floor === 1) out.push({ x: x + nx * 1.4, z: z + nz * 1.4, y: y - 2.9, h: 2.4, r: 8, k: .42 * open * share, w: 1 });
   return out;
 }
 
@@ -178,9 +179,11 @@ void main() {
   renderer.domElement.addEventListener?.('webglcontextrestored', () => { cx = 1e9; });
 
   function shopFronts(x, z) {
-    const near = [];
-    for (const tile of globalThis.__game?.streamer?.root?.children || []) for (const o of tile.children) for (const s of o.userData.signInfo || [])
-      if (Math.abs(s[0] - x) < 170 && Math.abs(s[1] - z) < 170) near.push(s);
+    const near = [], game = globalThis.__game;
+    const add = rows => { for (const s of rows || []) if (Math.abs(s[0] - x) < 170 && Math.abs(s[1] - z) < 170) near.push(s); };
+    for (const tile of game?.streamer?.root?.children || []) for (const o of tile.children) add(o.userData.signInfo);
+    // Lit signs and screens of street modules, in the same row form (Map of lists).
+    for (const rows of game?.streetlights?.areaFronts?.values() || []) add(rows);
     return near;
   }
 

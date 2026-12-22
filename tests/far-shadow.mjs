@@ -17,6 +17,8 @@ for (const pack of [s => s, squeeze]) {
   for (const re of [/RE_Direct\s*\(/g, /getShadow\s*\(/g, /unroll_loop_start/g, /unroll_loop_end/g]) {
     assert.equal(count(chunk.lights_fragment_begin, re), count(lights_fragment_begin, re), String(re));
   }
+  // Materials read the sun from directLight after the loop (the car lacquer), so the black light may not fill it in.
+  assert.match(chunk.lights_fragment_begin, /UNROLLED_LOOP_INDEX > 0\nif \(any\(greaterThan\(directionalLight\.color[^\n]*\n#else\n\{\n#endif\s*getDirectionalLightInfo/, 'the test comes before the light is read');
   const balance = s => count(s, /\{/g) - count(s, /\}/g);
   // The two #if branches each open the brace that the loop body closes once.
   assert.equal(balance(chunk.lights_fragment_begin), 1);

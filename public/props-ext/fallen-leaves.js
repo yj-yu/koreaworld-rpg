@@ -3,11 +3,11 @@
 //   by Christmas only thin brown remnants are left in the gutters and pits until spring.
 //   How much (litterAt): a few stray leaves all year, rising from 25 Oct to a peak 16 Nov to 2 Dec, cleared to about a fifth by 22 Dec,
 //   dry remnants fading to almost none by March. The dates follow the leaf fall in src/season.js (bare from 1 Dec); amounts are estimates.
-//   Where: around the boulevard trees the game places (streamer.boulevardTrees, k 0 ginkgo, 1 other broadleaf, 2 conifer with no litter),
-//   in the tree pit and pavement around it and in clumps in the gutter at the nearest kerb (collider.roadAt). The other broadleaf
-//   trees are split plane 45 %, zelkova 35 %, cherry 20 % (estimate; Seoul publishes species per tree but the game keeps a 50 m grid).
-//   ?leaves=1 shows the late November peak. Drawing: one instanced flat quad with a 4-leaf canvas atlas (+1 draw call within R m). Out of the main bundle, loaded by sign-extras.js.
-const R = 110, MAX = 26000, PEAK = 240;
+//   Where: around the boulevard trees the game places (streamer.boulevardTrees, k 0 ginkgo, 1 zelkova, 2 conifer with no litter, 3 plane, 4 cherry),
+//   in the tree pit, in clumps in the gutter at the nearest kerb (collider.roadAt) and, a few, blown along the pavement.
+//   ?leaves=1 shows the late November peak. Drawing: one instanced quad folded along the midrib, photographed leaves in
+//   textures/fallen_leaves.webp (scripts/textures/build-fallen-leaves.mjs), +1 draw call within R m. Out of the main bundle, loaded by sign-extras.js.
+const R = 110, MAX = 26000, PEAK = 400;
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const doyOf = t => { const k = new Date(t + 9 * 36e5); return (k - Date.UTC(k.getUTCFullYear(), 0, 1)) / 864e5 + 1; };
 // share of the peak litter on a day of the year (Seoul)
@@ -23,54 +23,34 @@ export function litterAt(t = Date.now()) {
 // how browned the litter is (0 fresh colour, 1 all dry brown)
 export const brownAt = (t = Date.now()) => { const d = doyOf(t); return d >= 298 && d < 356 ? Math.min(1, Math.max(0, (d - 318) / 30)) : 1; };
 // species of a tree's litter: 0 ginkgo, 1 plane, 2 zelkova, 3 cherry, -1 none
-export const speciesOf = (k, h) => k === 0 ? 0 : k === 2 ? -1 : h < .45 ? 1 : h < .8 ? 2 : 3;
+export const speciesOf = k => [0, 2, -1, 1, 3][k] ?? 2;
 // fresh and dry albedo per species (dark: the midday scene exposure is high), leaf width in m
 export const LEAF = [
   { fresh: [.62, .5, .08], dry: [.36, .27, .1], w: [.05, .08] },
   { fresh: [.42, .3, .15], dry: [.27, .18, .1], w: [.13, .22] },
-  { fresh: [.46, .24, .08], dry: [.28, .17, .08], w: [.04, .07] },
+  { fresh: [.46, .24, .08], dry: [.24, .165, .1], w: [.04, .07] },
   { fresh: [.5, .17, .07], dry: [.3, .15, .08], w: [.07, .11] },
 ];
-
-export function drawLeafAtlas(cv) {
-  cv.width = 512; cv.height = 128; const g = cv.getContext('2d'); if (!g) return false;
-  g.clearRect(0, 0, 512, 128);
-  const vein = (x0, y0, x1, y1, w = 2) => { g.strokeStyle = 'rgba(70,60,45,.55)'; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
-  // 0 ginkgo: a fan with a notch and a stalk
-  g.save(); g.fillStyle = '#efe6cf'; g.beginPath(); g.moveTo(64, 104); g.lineTo(18, 34); g.quadraticCurveTo(40, 14, 60, 30); g.lineTo(64, 40); g.lineTo(68, 30); g.quadraticCurveTo(88, 14, 110, 34); g.closePath(); g.fill();
-  for (let a = -.55; a <= .56; a += .11) vein(64, 104, 64 + Math.sin(a) * 66, 104 - Math.cos(a) * 66, 1);
-  vein(64, 104, 64, 124, 3); g.restore();
-  // 1 plane: five pointed lobes
-  g.save(); g.translate(128, 0); g.fillStyle = '#e8dcc4'; g.beginPath();
-  const P = [[64, 112], [36, 92], [8, 70], [30, 64], [14, 30], [44, 42], [64, 6], [84, 42], [114, 30], [98, 64], [120, 70], [92, 92]];
-  g.moveTo(...P[0]); for (const p of P.slice(1)) g.lineTo(...p); g.closePath(); g.fill();
-  for (const p of [P[2], P[4], P[6], P[8], P[10]]) vein(64, 100, p[0], p[1], 2);
-  vein(64, 100, 64, 126, 3); g.restore();
-  // 2 zelkova / 3 cherry share an oval with a toothed edge; 3 is curled and crumpled
-  for (const k of [2, 3]) {
-    g.save(); g.translate(k * 128, 0); g.fillStyle = k === 2 ? '#ece2cc' : '#e4d6bc'; g.beginPath();
-    for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, rr = (i & 1 ? 1 : .93) * (k === 3 ? 1 - .25 * Math.max(0, Math.sin(a * 2)) : 1); g.lineTo(64 + Math.sin(a) * 30 * rr, 64 - Math.cos(a) * 56 * rr); }
-    g.closePath(); g.fill(); vein(64, 120, 64, 10, 2);
-    for (let y = 30; y < 110; y += 13) { vein(64, y + 6, 40, y - 4, 1); vein(64, y + 6, 88, y - 4, 1); }
-    if (k === 3) { g.fillStyle = 'rgba(60,45,30,.35)'; g.fillRect(40, 50, 48, 10); g.fillRect(46, 80, 30, 8); }
-    g.restore();
-  }
-  return true;
-}
 
 export function createFallenLeaves({ THREE }, scene) {
   const G = () => globalThis.__game, o3 = new THREE.Object3D();
   let mesh = null, tex = null, key = '', dead = 0, day = '';
   const per = new Map();
+  const img = new Image(); img.src = new URL('../textures/fallen_leaves.webp', import.meta.url).href;
   const ensure = () => {
     if (mesh) return true;
-    const cv = document.createElement('canvas'); if (!drawLeafAtlas(cv)) return false;
-    tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
+    if (!img.complete || !img.naturalWidth) return false;
+    tex = new THREE.CanvasTexture(img); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const geo = new THREE.PlaneGeometry(1, 1, 2, 1); geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: .5, side: THREE.DoubleSide, roughness: .85, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    // the leaf kind rides in the instance's y scale (the quad is flat, so y scale moves nothing): kind + 1
-    mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#if defined(USE_MAP) && defined(USE_INSTANCING)\nvMapUv.x=(vMapUv.x+floor(length(instanceMatrix[1].xyz)+.5)-1.)/4.;\n#endif'); };
-    mat.customProgramCacheKey = () => 'fallen-leaves-v1';
+    // The cell on the sheet rides in the instance's y scale (cell + 1). The two halves of the leaf rise from the midrib by .1 to .4 of its width.
+    mat.onBeforeCompile = s => {
+      const put = (at, code) => { s.vertexShader = s.vertexShader.replace(`#include <${at}>`, `#include <${at}>\n#ifdef USE_INSTANCING\n${code}\n#endif`); };
+      put('uv_vertex', '#ifdef USE_MAP\nvMapUv.x=(vMapUv.x+floor(length(instanceMatrix[1].xyz)+.5)-1.)/8.;\n#endif');
+      put('beginnormal_vertex', 'float lfW=length(instanceMatrix[0].xyz),lfK=length(instanceMatrix[1].xyz),lfUp=.1+.3*fract(instanceMatrix[3].x*37.);\nobjectNormal=vec3(-sign(position.x)*lfUp*2.*lfW,lfK,0.);');
+      put('begin_vertex', 'transformed.y+=abs(position.x)*2.*lfUp*lfW/lfK;');
+    };
+    mat.customProgramCacheKey = () => 'fallen-leaves-v2';
     mesh = new THREE.InstancedMesh(geo, mat, MAX); mesh.name = 'fallen-leaves'; mesh.count = 0; mesh.frustumCulled = false; mesh.receiveShadow = true;
     mesh.setColorAt(0, new THREE.Color(0, 0, 0));
     return true;
@@ -78,7 +58,7 @@ export function createFallenLeaves({ THREE }, scene) {
   // leaves of one tree: Float32Array matrices and colours, or null while its collider cells are not ready
   function treeLeaves(t, coll, lit, brn) {
     const seed = Math.round(t.x * 10) * 7919 + Math.round(t.z * 10), r = (k => () => hash(seed, k++))(0);
-    const sp = speciesOf(t.k, r()), n = sp < 0 ? 0 : Math.round(PEAK * lit * (.6 + .8 * r()));
+    const sp = speciesOf(t.k), n = sp < 0 ? 0 : Math.round(PEAK * lit * (.6 + .8 * r()));
     if (!n) return { m: new Float32Array(0), c: new Float32Array(0), n: 0 };
     if (coll.warmAt && coll.warmAt(t.x, t.z, 4) === false) return null;
     // nearest kerb across the road direction (yaw follows the road)
@@ -100,15 +80,17 @@ export function createFallenLeaves({ THREE }, scene) {
         if (coll.kindAt(x, z) !== 1 || coll.sidewalkAt(x, z, 2) > -1e8) continue;
         y = coll.roadAt(x, z);
       } else {
-        // tree pit and the pavement around it, thicker near the trunk
-        const a = r() * Math.PI * 2, d = .3 + r() * r() * 2.2;
+        // tree pit and the pavement around it, thicker near the trunk, one in five blown further
+        const a = r() * Math.PI * 2, d = r() < .2 ? 2.5 + r() * 4 : .3 + r() * r() * 2.2;
         x = t.x + Math.cos(a) * d; z = t.z + Math.sin(a) * d;
         if (coll.kindAt(x, z) === 1) continue;
         y = coll.sidewalkAt(x, z);
+        // on the iron grate, not under it (src/props/boulevard-grates.js: 1.28 m square, 23 mm proud)
+        if (Math.max(Math.abs((x - t.x) * ux + (z - t.z) * uz), Math.abs((x - t.x) * nx + (z - t.z) * nz)) < .64) y += .014;
       }
       if (!(y > -1e8) || Math.abs(y - t.y) > .5) continue;
-      const w = L.w[0] + r() * (L.w[1] - L.w[0]), kind = sp === 3 && r() < .5 ? 3 : sp === 3 ? 2 : sp;
-      o3.position.set(x, y + .012, z); o3.rotation.set((r() - .5) * .5, r() * 6.283, (r() - .5) * .5, 'YXZ'); o3.scale.set(w, kind + 1, w); o3.updateMatrix();
+      const w = L.w[0] + r() * (L.w[1] - L.w[0]), cell = sp * 2 + (r() < .5 ? 0 : 1);
+      o3.position.set(x, y + .012, z); o3.rotation.set((r() - .5) * .5, r() * 6.283, (r() - .5) * .5, 'YXZ'); o3.scale.set(w, cell + 1, w); o3.updateMatrix();
       o3.matrix.toArray(m, k * 16);
       const b = Math.min(1, brn + (r() - .5) * .5), v = .8 + r() * .35;
       for (let j = 0; j < 3; j++) c[k * 3 + j] = (L.fresh[j] + (L.dry[j] - L.fresh[j]) * Math.max(0, b)) * v;

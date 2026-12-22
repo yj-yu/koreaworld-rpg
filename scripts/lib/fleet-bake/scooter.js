@@ -5,37 +5,44 @@
 // Wheels, cowls and lamp lenses skip that merge (`keep`), so that they stay round and lie on each other exactly.
 // Saddle, deck and grips are contact points of the avatar pose (public/carjack/carjack.js fitRider), keep them where they are.
 import { underbone } from './underbone.js';
+import { rider } from './rider.js';
 import { kit, over, add, mix, curve, resample, flipX, TAU } from '../../../public/traffic-ext/bike-kit.js';
 
 const tyre = 0x17191c, groove = 0x101416, black = 0x1b1f25, satin = 0x2b313a, slate = 0x454f5a, cast = 0x6f7a83, steel = 0x9aa6ad;
-const silver = 0xc4cccc, bronze = 0xb89263, smoke = 0x2f485a, ice = 0xc5f3ff, ruby = 0xf2273d, amber = [1.24, .42, .045], leather = 0x20242a, thread = 0x8c7a5e;
+const silver = 0xa9b0b2, bronze = 0x787d80, rack = 0x25292d, shell = 0xdcdedd, tape = 0xd9dcda, plateWhite = 0xeef1f0, smoke = 0x2f485a, ice = 0xc5f3ff, ruby = 0xf2273d, amber = [1.24, .42, .045], leather = 0x20242a, thread = 0x8c7a5e;
+// What each colour is made of, for the street and player shaders (thin.js writes it into the low bits of the colour):
+// 0 paint, 1 moulded box, 2 textured plastic, 3 rubber and vinyl, 4 metal, 5 lamp, 6 gloss cover, 7 number plate and reflective tape.
+const MADE = { [tyre]: 3, [groove]: 3, [leather]: 3, [thread]: 3, 0x2d3239: 3, 0x3a4048: 3, 0x5b4c39: 3, [slate]: 4, [cast]: 4, 0x7d878f: 4, [steel]: 4, [silver]: 4, 0xc8cccc: 4, [bronze]: 4, [rack]: 4,
+  [ice]: 5, [ruby]: 5, 0x7c1220: 5, 0x3f7f9a: 5, [smoke]: 6, 0x86a6b6: 6, 0x0c1015: 6, 0x0d1722: 6, 0x0c1219: 6, 0x9db6c2: 6, 0xdcd8c8: 6, 0x5c6b78: 5, 0x0d141b: 6, 0x6f98ac: 5,
+  [shell]: 1, 0x2a5136: 1, 0x1e3f28: 1, [plateWhite]: 7, [tape]: 7 };
 const sides = [-1, 1], { sin, cos, PI, abs, max } = Math;
 const R = .252, FRONT = .655, REAR = -.66;
 
 export function scooter(g, finish, { shape, part, tri }) {
   const [kind, tier] = (finish || '').split('~'), level = { std: 1, far: 0 }[tier] ?? 2, fine = level === 2, far = level === 0;
-  const s = shape(), hero = !kind, cub = kind === 'cub', skin = [];
-  let kept = false;
+  const s = shape(), hero = !kind, cub = kind === 'cub', skin = [], made = [];
+  const paint = hero ? 0xd3dcde : 0xf2f4f7; // street bikes take the colour of their place in the batch
+  let kept = false, wheels = 0;
   const emit = (c, a, b, d) => {
     if (!kept) return skin.push([c, a, b, d]);
+    made.push(kind === 'rider' ? -1 : Array.isArray(c) ? 5 : c === paint ? 0 : MADE[c] ?? 2);
     if (!Array.isArray(c)) return tri(s, c, a, b, d);
     tri(s, 0, a, b, d);
     s.c.splice(-9, 9, ...c, ...c, ...c);
   };
   const keep = f => { const was = kept; kept = true; const v = f(); kept = was; return v; };
-  const finishUp = () => { g.userData.thin = { from: s.c.length / 9, level }; kept = true; for (const t of skin) emit(...t); part(g, 'body', s); };
+  const finishUp = () => { g.userData.thin = { from: s.c.length / 9, level }; kept = true; for (const t of skin) emit(...t); if (kind !== 'rider') Object.assign(g.userData.thin, { made, colors: Float32Array.from(s.c), wheels }); part(g, 'body', s); };
   const K = kit(emit, [.1, .18, .24][level], [{ bar: 4, body: 6, crisp: 1 }, { bar: 6, body: 8, crisp: .013 }, {}][level]);
   const { tube, lathe, patch, pod, box, grid, quad, seg } = K;
-  if (kind === 'rider') { seated(K, level, keep); finishUp(); return []; }
+  if (kind === 'rider') { rider(g, far); return []; }
 
-  const paint = hero ? 0xd3dcde : cub ? 0x9c2414 : 0xf2f4f7;
   const at = (i, p) => [i * p[0], p[1], p[2]];
   const both = f => sides.forEach(f);
   // Joins separate pieces of one assembly. The street renderer turns whatever hangs together around an axle (sign-wheel.js wheelAxes).
   const link = (c, ...points) => { for (let i = 1; i < points.length; i++) K.emit(c, points[0], points[i], points[i]); };
 
   if (cub) {
-    const o = { cub, paint, at, both, link, level, keep };
+    const o = { cub, paint, at, both, link, level, keep, rolled: () => { wheels = s.c.length / 9; } };
     underbone(K, o); load(K, o); finishUp();
     return [];
   }
@@ -83,6 +90,7 @@ export function scooter(g, finish, { shape, part, tri }) {
   keep(() => wheel(REAR));
   const indices = s.c.length / 3;
   keep(() => wheel(FRONT));
+  wheels = s.c.length / 9;
   if (hero) { axle.rimIndices = indices; axle.radius = R; }
 
   // ---- fork, brake, front mudguard ----
@@ -153,28 +161,25 @@ export function scooter(g, finish, { shape, part, tri }) {
   }
   const sideX = over(nose.map(r => r.map(p => [p[2], p[1], p[0]])), 0, 1, 2);
   if (!far) { // Dark centre mask from the nose down to the intake.
-  decal(satin, [[-.052, .634], [0, .624], [.052, .634]], [[-.018, .748], [0, .752], [.018, .748]], .002, { nu: 8, nv: 10 });
-  if (fine) for (const y of [.652, .666, .680]) decal(groove, [[-.036, y - .003], [0, y - .009], [.036, y - .003]], [[-.034, y + .003], [0, y - .003], [.034, y + .003]], .004, { nu: 1, nv: 10, sink: .002 }); }
+  decal(satin, [[-.070, .640], [0, .624], [.070, .640]], [[-.088, .722], [0, .706], [.088, .722]], .002, { nu: 6, nv: 12 });
+  if (fine) for (const y of [.656, .672, .688]) decal(groove, [[-.056, y - .003], [0, y - .011], [.056, y - .003]], [[-.054, y + .004], [0, y - .004], [.054, y + .004]], .004, { nu: 1, nv: 10, sink: .002 }); }
+  // Lamp unit: one smoked cover across the nose, a light guide under its brow, two projectors a side and the indicator at the outer end.
+  decal(0x0c1015, [[-.206, .806], [-.158, .757], [-.084, .729], [0, .720], [.084, .729], [.158, .757], [.206, .806]], [[-.208, .848], [-.158, .832], [-.084, .809], [0, .797], [.084, .809], [.158, .832], [.208, .848]], .0075, { nu: 9, nv: 36 });
   both(side => {
     const o = { side };
-    // Lamp unit: gloss housing swept up to the outer corner, light guide along its brow, two recessed low beams, a day light below
-    // and the indicator at the tip.
-    decal(0x0c1015, [[.012, .752], [.040, .708], [.100, .722], [.158, .776], [.199, .862]], [[.010, .764], [.060, .808], [.112, .844], [.160, .873], [.203, .892]], .003, { ...o, nu: 12, nv: 26 });
-    decal(ice, [[.018, .760], [.062, .800], [.112, .834], [.150, .858], [.176, .871]], [[.018, .769], [.060, .811], [.110, .845], [.149, .869], [.176, .882]], .008, { ...o, nu: 1, nv: 22 });
-    if (!far) decal(ice, [[.036, .722], [.062, .717], [.098, .727], [.128, .750]], [[.034, .729], [.062, .725], [.095, .735], [.122, .756]], .007, { ...o, nu: 1, nv: 12 });
-    if (fine) decal(0x36424d, [[.030, .752], [.054, .735], [.098, .745], [.148, .790]], [[.030, .762], [.064, .790], [.106, .818], [.150, .844]], .0045, { ...o, nu: 8, nv: 18, edge: slate });
-    for (const [x, y, r] of [[.062, .760, .0165], [.106, .782, .0165]]) {
-      const p = face(side * x, y, fine ? -.001 : .001), axis = [side * .12, -.05, 1];
-      if (!far) keep(() => lathe(0x5c6b78, fine ? [[0, r * 1.12], [.0085, r * 1.05, 0x0d141b], [.005, r * .78, 0x6f98ac], [.008, r * .45, ice], [.0095, 0]] : [[0, r * 1.12], [.0095, r * 1.0, 0x6f98ac], [.0095, r * .5, ice], [.0105, 0]], p, { axis, least: fine ? 10 : 6 }));
+    decal(ice, [[.034, .7915], [.084, .7985], [.152, .8195], [.196, .835]], [[.030, .7985], [.084, .8060], [.153, .8285], [.197, .8435]], .0125, { ...o, nu: 1, nv: 18 });
+    if (fine) decal(slate, [[.012, .728], [.072, .735], [.118, .748]], [[.012, .7315], [.072, .7385], [.117, .752]], .0105, { ...o, nu: 1, nv: 12 });
+    for (const [x, y, r] of [[.072, .7655, .0245], [.127, .7865, .0165]]) {
+      const p = face(side * x, y, fine ? .0035 : .0055), axis = [side * .10, -.03, 1];
+      if (!far) keep(() => lathe(silver, fine ? [[0, r * 1.18], [.0085, r * 1.08, 0x0d141b], [.005, r * .86, 0x6f98ac], [.009, r * .5, ice], [.0105, 0]] : [[0, r * 1.12], [.0095, r * 1.0, 0x6f98ac], [.0095, r * .5, ice], [.0105, 0]], p, { axis, least: fine ? 12 : 7 }));
+      else if (x < .1) keep(() => lathe(ice, [[.012, .026], [.016, 0]], p, { axis, least: 5 }));
     }
-    decal(amber, [[.164, .798], [.180, .826], [.193, .858]], [[.158, .822], [.176, .850], [.193, .872]], .007, { ...o, nu: 2, nv: 8 });
+    decal(amber, [[.150, .764], [.176, .785], [.198, .810]], [[.148, .778], [.174, .799], [.197, .823]], .0115, { ...o, nu: 1, nv: 7 });
     // Swept side vent with a bright lower edge.
     const flat = { surface: (z, y, d = 0) => [side * (sideX(z, y) + d), y, z], nu: 3, nv: 14 };
     decal(groove, [[.425, .700], [.500, .690], [.575, .672], [.625, .650]], [[.425, .742], [.500, .726], [.575, .700], [.628, .664]], .002, { ...flat, sink: .008 });
-    if (fine) for (const t of [.25, .6]) decal(satin, [[.430, .700 + t * .040], [.500, .690 + t * .036], [.590, .667 + t * .026]], [[.430, .708 + t * .040], [.500, .697 + t * .036], [.590, .672 + t * .026]], .006, { ...flat, nu: 1 });
-    if (fine) decal(silver, [[.425, .694], [.500, .684], [.575, .666], [.628, .644]], [[.425, .700], [.500, .690], [.575, .672], [.628, .649]], .005, { ...flat, nu: 1, edge: silver });
   });
-  if (!far) decal(silver, [[-.016, .776], [0, .768], [.016, .776]], [[-.010, .794], [0, .797], [.010, .794]], .005, { nu: 2, nv: 10, edge: silver }); // blank badge
+
 
   // Leg shield: outer wings in the body colour, dark inner wall, lower skirt.
   patch(paint, [
@@ -314,8 +319,6 @@ export function scooter(g, finish, { shape, part, tri }) {
     const P = p => at(i, p), skin = (z, y, d = 0) => [i * (flankX(z, y) + d), y, z], o = { surface: skin };
     // Crease insert, bright line, tail vent.
     decal(satin, [[-.64, .664], [-.50, .610], [-.32, .545], [-.13, .490]], [[-.66, .690], [-.50, .656], [-.32, .598], [-.09, .535]], .003, { ...o, nu: 4, nv: 24 });
-    if (fine) decal(silver, [[-.67, .694], [-.50, .660], [-.32, .602], [-.08, .538]], [[-.67, .699], [-.50, .666], [-.32, .609], [-.07, .544]], .005, { ...o, nu: 1, nv: 24, edge: silver, sink: .006 });
-    if (fine) for (let j = 0; j < 4; j++) decal(groove, [[-.46 + j * .05, .628 - j * .013], [-.435 + j * .05, .621 - j * .013]], [[-.45 + j * .05, .648 - j * .013], [-.425 + j * .05, .641 - j * .013]], .004, { ...o, nu: 1, nv: 3, sink: .002 });
     // Black under-cover between the fairing and the engine.
     if (!far) patch(satin, [
       [[.100, .478, .030], [.158, .466, -.110], [.180, .490, -.280], [.184, .556, -.480], [.166, .630, -.690]],
@@ -349,12 +352,9 @@ export function scooter(g, finish, { shape, part, tri }) {
   {
     const T = { surface: tail, nu: 4, nv: 26, sink: .05 };
     decal(black, [[-.150, .690], [-.075, .650], [0, .640], [.075, .650], [.150, .690]], [[-.150, .744], [-.075, .762], [0, .768], [.075, .762], [.150, .744]], 0, T);
-    both(side => {
-      decal(ruby, [[.010, .722], [.060, .722], [.110, .722], [.141, .728]], [[.010, .734], [.060, .737], [.110, .736], [.141, .737]], .006, { ...T, side, nu: 1, nv: 14, sink: .004, edge: 0x7c1220 });
-      decal(ruby, [[.010, .706], [.050, .690], [.090, .686], [.126, .700]], [[.010, .714], [.050, .698], [.090, .694], [.124, .708]], .006, { ...T, side, nu: 1, nv: 12, sink: .004, edge: 0x7c1220 });
-      decal(amber, [[.066, .701], [.092, .698], [.120, .709]], [[.066, .714], [.092, .714], [.120, .717]], .005, { ...T, side, nu: 1, nv: 8, sink: .004 });
-    });
-    decal(0x8f1626, [[-.046, .666], [0, .661], [.046, .666]], [[-.050, .686], [0, .681], [.050, .686]], .005, { ...T, nu: 2, nv: 12, sink: .004, edge: 0x4a0d15 });
+    // One red lens across the tail, an indicator at each end of it.
+    decal(ruby, [[-.116, .697], [-.06, .686], [0, .683], [.06, .686], [.116, .697]], [[-.124, .738], [-.06, .746], [0, .748], [.06, .746], [.124, .738]], .006, { ...T, nu: 3, nv: 20, sink: .004, edge: 0x7c1220 });
+    both(side => decal(amber, [[.1215, .699], [.144, .707]], [[.1285, .738], [.1475, .736]], .006, { ...T, side, nu: 1, nv: 3, sink: .004 }));
   }
   // Rear mudguard with the plate and its lamp.
   patch(satin, [
@@ -362,13 +362,13 @@ export function scooter(g, finish, { shape, part, tri }) {
     [[0, .500, -.938], [.048, .500, -.932], [.080, .505, -.900]], [[0, .400, -.930], [.044, .402, -.925], [.070, .410, -.900]],
   ], 14, 10, { rim: .008, inside: [0, .52, -.7] });
   if (far) { // both faces of a thin plate
-    const c = [[-.105, .444], [.105, .444], [.105, .572], [-.105, .572]], at = z => c.map(([x, y]) => [x, y, z]);
-    quad(0xeef1f0, ...at(-.950).reverse()); quad(satin, ...at(-.946));
-  } else box(0xeef1f0, [0, .508, -.950], [.205, .128, .003], .001);
-  if (!far) box(0x2f5f9c, [0, .508, -.9495], [.211, .134, .0025], .001);
-  if (!far) box(satin, [0, .508, -.946], [.217, .140, .004], .002);
-  if (!far) box(black, [0, .592, -.948], [.070, .018, .026], .006);
-  if (!far) lathe([.62, .03, .016], [[0, .020], [-.004, .019], [-.006, 0]], [0, .418, -.935], { axis: [0, 0, 1], n: 18 });
+    const c = [[-.105, .431], [.105, .431], [.105, .559], [-.105, .559]], at = z => c.map(([x, y]) => [x, y, z]);
+    quad(plateWhite, ...at(-.950).reverse()); quad(satin, ...at(-.946));
+  } else box(plateWhite, [0, .495, -.950], [.210, .128, .003], .001);
+  if (!far) box(satin, [0, .495, -.946], [.217, .135, .004], .002);
+  if (hero && fine) plateText(quad, .495, -.9518);
+  if (!far) box(black, [0, .578, -.948], [.070, .018, .026], .006);
+  if (!far) lathe([.62, .03, .016], [[0, .020], [-.004, .019], [-.006, 0]], [0, .408, -.935], { axis: [0, 0, 1], n: 18 });
 
   // ---- engine, belt cover, exhaust, suspension ----
   // Hugger over the back tyre.
@@ -426,17 +426,26 @@ export function scooter(g, finish, { shape, part, tri }) {
   return [[0, .76, -.12], [0, .837, -.508]];
 }
 
+// Strokes on the player's plate: district, a syllable and four digits. Not a real registration.
+function plateText(quad, y, z) {
+  const ink = 0x22467e, bar = (x0, y0, x1, y1, w = .0036) => { const l = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / l * w, ny = (x1 - x0) / l * w, P = (a, b) => [-a, y + b, z]; quad(ink, P(x0 + nx, y0 + ny), P(x0 - nx, y0 - ny), P(x1 - nx, y1 - ny), P(x1 + nx, y1 + ny)); };
+  for (const [a, b, c, d] of [[-.101, -.060, .101, -.060], [-.101, .060, .101, .060], [-.101, -.060, -.101, .060], [.101, -.060, .101, .060]]) bar(a, b, c, d, .0012);
+  bar(-.088, .000, -.066, .000); bar(-.066, .000, -.070, -.040); bar(-.054, .006, -.054, -.044); bar(-.054, -.018, -.045, -.018);
+  [0x5b, 0x4f, 0x66, 0x07].forEach((m, k) => { const x = -.030 + k * .034, w = .021; [[0, 0, w, 0], [w, 0, w, -.022], [w, -.022, w, -.044], [0, -.044, w, -.044], [0, -.022, 0, -.044], [0, 0, 0, -.022], [0, -.022, w, -.022]].forEach(([a, b, c, d], j) => m >> j & 1 && bar(x + a, .002 + b, x + c, .002 + d)); });
+  for (const x of [-.050, .012]) { bar(x, .044, x + .013, .044, .0018); bar(x + .013, .044, x + .010, .030, .0018); bar(x + .019, .047, x + .019, .028, .0018); bar(x + .004, .022, x + .019, .022, .0018); }
+}
+
 // Working kit. Delivery and post: rear rack with a closed insulated box, phone holder. Country bike: open rack with a lidded crate held by
 // a rubber cord, and a wire basket in front of the screen.
 function load({ tube, lathe, box, grid, cap, quad, seg }, { cub, paint, at, both, level, keep }) {
   const fine = level === 2, far = level === 0;
   const Z = -.735;
-  if (far) box(satin, [0, .850, Z], [.31, .012, .39]);
-  else for (const x of [-.13, 0, .13]) tube(satin, [[x, .846, Z - .215], [x, .852, Z], [x, .846, Z + .175]], .008, { n: 8, k: 2 });
-  if (!far) for (const z of [-.20, -.07, .06, .165]) tube(satin, [[-.155, .848, Z + z], [.155, .848, Z + z]], .007, { n: 8 });
+  if (far) box(rack, [0, .850, Z], [.31, .012, .39]);
+  else for (const x of [-.13, 0, .13]) tube(rack, [[x, .846, Z - .215], [x, .852, Z], [x, .846, Z + .175]], .008, { n: 8, k: 2 });
+  if (!far) for (const z of [-.20, -.07, .06, .165]) tube(rack, [[-.155, .848, Z + z], [.155, .848, Z + z]], .007, { n: 8 });
   both(i => {
-    if (cub) { tube(satin, [at(i, [.13, .846, Z - .13]), at(i, [.118, .655, -.560])], .008, { n: 12 }); tube(satin, [at(i, [.13, .846, Z + .17]), at(i, [.118, .670, -.480])], .008, { n: 12 }); return; }
-    if (!far) { tube(satin, [at(i, [.13, .846, Z - .12]), at(i, [.165, .80, Z - .02])], .009, { n: 8 }); tube(satin, [at(i, [.13, .846, Z + .16]), at(i, [.182, .77, Z + .19])], .009, { n: 8 }); }
+    if (cub) { tube(rack, [at(i, [.13, .846, Z - .13]), at(i, [.118, .655, -.560])], .008, { n: 12 }); tube(rack, [at(i, [.13, .846, Z + .17]), at(i, [.118, .670, -.480])], .008, { n: 12 }); return; }
+    if (!far) { tube(rack, [at(i, [.13, .846, Z - .12]), at(i, [.165, .80, Z - .02])], .009, { n: 8 }); tube(rack, [at(i, [.13, .846, Z + .16]), at(i, [.182, .77, Z + .19])], .009, { n: 8 }); }
   });
   // Rounded prism: rows of [y, half width, half depth, corner radius, color].
   const prism = rows => {
@@ -447,12 +456,16 @@ function load({ tube, lathe, box, grid, cap, quad, seg }, { cub, paint, at, both
     cap(rows[0][4], P[0], false); cap(rows.at(-2)[4], P.at(-1), true);
   };
   if (!cub) {
-    prism([[.858, .205, .195, .045, satin], [.866, .212, .202, .05, satin], [.892, .214, .204, .05, paint], [1.190, .219, .209, .05, black], [1.193, .216, .206, .048, black], [1.200, .216, .206, .048, paint], [1.203, .225, .215, .054, paint], [1.236, .225, .215, .054, paint], [1.258, .212, .202, .06, paint], [1.266, .170, .160, .06, paint], [1.268, .1, .1, .06]]);
-    if (!far) for (const x of [-.085, .085]) { box(satin, [x, 1.200, Z - .216], [.034, .058, .012], .004); box(steel, [x, 1.186, Z - .223], [.022, .022, .006], .002); if (fine) box(satin, [x, 1.203, Z + .213], [.044, .034, .012], .004); }
-    if (!far) box(0xe5c861, [0, 1.055, Z - .2075], [.250, .016, .003], .001);
-    if (!far) box(0xb53a2a, [0, 1.036, Z - .2075], [.250, .016, .003], .001);
-    both(i => { if (!far) box(0xe5c861, [i * .2175, 1.055, Z], [.003, .016, .270], .001); if (!far) tube(black, [[i * .222, 1.075, Z - .055], [i * .240, 1.090, Z - .045], [i * .240, 1.090, Z + .045], [i * .222, 1.075, Z + .055]], .006, { n: 8 }); });
-    if (!far) for (const x of [-.12, 0, .12]) box(paint, [x, 1.266, Z], [.040, .010, .270], .004);
+    // Insulated box, about 440 x 420 x 400 mm: moulded shell with two pressed waists, overhanging lid, rubber seal, reflective tape.
+    prism([[.858, .200, .190, .04, rack], [.872, .209, .199, .04, shell], ...fine ? [[.930, .2105, .2005, .036, shell], [.936, .2065, .1965, .036, shell], [.950, .2065, .1965, .036, shell], [.956, .2115, .2015, .036, shell]] : [], [1.196, .217, .207, .036, black], [1.203, .214, .204, .036, shell], [1.206, .224, .214, .040, shell], [1.240, .224, .214, .040, shell], [1.259, .213, .203, .05, shell], [1.266, .170, .160, .05, shell], [1.268, .1, .1, .05]]);
+    if (!far) for (const x of [-.095, .095]) { box(black, [x, 1.200, Z - .2165], [.040, .066, .013], .004); box(steel, [x, 1.184, Z - .2245], [.026, .020, .005], .002); if (fine) box(black, [x, 1.203, Z + .2145], [.050, .034, .010], .004); }
+    box(tape, [0, 1.045, Z - .2065], [.330, .030, far ? .008 : .003], .001);
+    if (fine) for (const x of [-.075, .075]) box(ruby, [x, 1.045, Z - .2072], [.060, .030, .003], .001);
+    both(i => { box(tape, [i * .2150, 1.045, Z], [far ? .008 : .003, .030, .300], .001); if (!far) tube(black, [[i * .213, 1.110, Z - .070], [i * .238, 1.122, Z - .055], [i * .238, 1.122, Z + .055], [i * .213, 1.110, Z + .070]], .007, { n: 8 }); });
+    if (!far) for (const x of [-.13, 0, .13]) box(shell, [x, 1.264, Z], [.050, .012, .270], .004);
+    // Wind guards in front of the levers.
+    both(i => { const net = [[[.214, 1.046, .424], [.280, 1.056, .428], [.346, 1.042, .398]], [[.208, 1.014, .436], [.280, 1.018, .442], [.358, 1.010, .406]], [[.216, .986, .424], [.280, .980, .428], [.344, .984, .398]]];
+      grid(black, net.map(r => resample(r, [2, 3, 5][level]).map(p => at(i, p)))); });
     // Phone on its clamp, screen towards the rider.
     const T = ([x, y, z]) => [x, y * .82 - z * .57, z * .82 + y * .57];
     if (fine) tube(satin, [[-.105, 1.02, .405], [-.105, 1.052, .392]], .007, { n: 8 });
@@ -460,7 +473,7 @@ function load({ tube, lathe, box, grid, cap, quad, seg }, { cub, paint, at, both
     if (fine) box(0x0c1219, add([-.105, 1.075, .385], T([0, 0, -.006])), [.071, .140, .004], .002, T);
     if (!far) box(0x3f7f9a, add([-.105, 1.075, .385], T([0, .012, -.0085])), [.062, .096, .001], .0004, T);
   } else {
-    const green = 0x2f6b3b, dark = 0x204d2c;
+    const green = 0x2a5136, dark = 0x1e3f28;
     prism([[.858, .180, .178, .03, green], [1.085, .206, .200, .035, green], [1.088, .214, .208, .038, dark], [1.106, .214, .208, .038, dark], [1.110, .205, .199, .036, dark], [1.114, .222, .216, .04, dark], [1.138, .222, .216, .04, dark], [1.146, .205, .199, .05, dark], [1.147, .1, .1, .05]]);
     // Ribs of the moulded crate.
     const w = y => .180 + (y - .858) / .227 * .026;
@@ -472,56 +485,5 @@ function load({ tube, lathe, box, grid, cap, quad, seg }, { cub, paint, at, both
     for (let j = 0, m = [3, 8, 10][level]; j <= m; j++) { const x = -1 + 2 * j / m; wire(B(x, -1, 1), B(x, -1, 0)); wire(B(x, 1, 1), B(x, 1, 0)); wire(B(x, -1, 0), B(x, 1, 0)); }
     if (!far) for (let j = 1; j < 7; j++) both(i => wire(B(i, -1 + j / 3.5, 1), B(i, -1 + j / 3.5, 0)));
     if (!far) both(i => { tube(satin, [at(i, [.075, .702, .52]), at(i, [.078, .700, .745])], .006, { n: 6 }); tube(satin, [at(i, [.078, .700, .72]), at(i, [.074, .40, .665])], .005, { n: 6 }); });
-  }
-}
-
-// Rider of the street scooters, a mesh of its own so that parked scooters stay empty. Padded riding suit, gloves, boots and a full-face
-// helmet, no maker's marks. Hands, soles and seat meet the contact points of the scooter.
-function seated({ grid, cap, tube, lathe, box }, level, keep) {
-  const fine = level === 2, far = level === 0, pw = (x, p) => Math.sign(x) * abs(x) ** p;
-  const suit = 0x344759, dark = 0x273541, trousers = 0x263142, glove = 0x191d24, boot = 0x212734, reflective = 0xbfcfc8, shell = 0xdfe5e3, visor = 0x1e3546;
-  // Rounded body from [height, half width, centre z, half depth] rows.
-  const body = (color, rows, { n = [8, 12, 16][level], k = far ? 1 : 2, p = .8, from = 0, to = 1, out = 0 } = {}) => {
-    const all = resample(rows, (rows.length - 1) * k), m = all.length - 1, P = all.slice(Math.round(from * m), Math.round(to * m) + 1)
-      .map(([y, w, z, d]) => Array.from({ length: n }, (_, j) => { const a = TAU * j / n; return [(w + out) * pw(cos(a), p), y, z - (d + out) * pw(sin(a), p)]; }));
-    grid(color, P, { closed: true, flip: true });
-    cap(color, P[0], true); cap(color, P.at(-1), false);
-    return P;
-  };
-  const torso = [[.752, .128, -.170, .112], [.800, .158, -.166, .134], [.880, .160, -.142, .128], [.985, .176, -.112, .130], [1.090, .197, -.086, .137], [1.165, .188, -.066, .126], [1.222, .128, -.046, .094], [1.262, .074, -.034, .072]];
-  body(suit, torso);
-  body(reflective, torso, { k: 6, from: .555, to: .60, out: .0045 });
-  if (!far) body(dark, torso, { k: 6, from: .165, to: .215, out: .006 }); // jacket hem
-  body(dark, [[1.228, .094, -.040, .082], [1.262, .083, -.034, .076], [1.284, .080, -.030, .074]], { k: 3 }); // collar
-  if (fine) tube(steel, [[0, .895, -.006], [0, .990, .022], [0, 1.090, .053], [0, 1.170, .062]], .0035, { n: 6, k: 3 }); // zip
-  // Helmet: chin bar, shell, recessed visor with its seal.
-  const head = [[1.232, .098, -.012, .112], [1.262, .121, -.016, .142], [1.330, .140, -.024, .163], [1.400, .140, -.034, .164], [1.452, .112, -.042, .134], [1.482, .066, -.047, .080], [1.492, .018, -.048, .022]];
-  keep(() => body(shell, head, { n: [8, 14, 22][level], k: [1, 1, 2][level], p: .93 }));
-  {
-    const [nx, ny] = [[6, 1], [12, 2], [16, 4]][level], rows = resample(head, 60), at = (y, a, o) => { const r = rows.reduce((b, q) => abs(q[0] - y) < abs(b[0] - y) ? q : b); return [(r[1] + o) * pw(sin(a), .93), y, r[2] + (r[3] + o) * pw(cos(a), .93)]; };
-    const sheet = (o, h, w) => Array.from({ length: ny + 1 }, (_, i) => Array.from({ length: nx + 1 }, (_, j) => { const u = -1 + 2 * j / nx; return at(1.350 + (2 * i / ny - 1) * h * (1 - .30 * u ** 4), u * w, o); }));
-    keep(() => { if (!far) grid(boot, sheet([0, .005, .0025][level], .056, 1.36)); grid(visor, sheet([.012, .008, .0055][level], .047, 1.29)); });
-    if (!far) for (const i of sides) {
-      lathe(boot, [[0, .020], [.006, .019], [.009, .012], [.009, 0]], [i * .139, 1.352, -.030], { axis: [i, 0, .1], n: 16 });
-    }
-    box(boot, [0, 1.268, .128], [.074, .014, .012], .004);
-  }
-  for (const i of sides) {
-    const P = (...p) => [i * p[0], p[1], p[2]];
-    tube(suit, [P(.148, 1.150, -.078), P(.206, 1.080, -.040), P(.246, .962, .078), P(.264, .990, .190), P(.272, 1.012, .300)], [.076, .066, .053, .046, .037], { n: 18, k: 5 });
-    tube(dark, [P(.223, 1.010, .022), P(.248, .955, .085), P(.257, .974, .150)], [.052, .061, .050], { n: 16, k: 5 }); // elbow guard
-    tube(reflective, [P(.262, .989, .188), P(.264, .993, .208)], .0485, { n: 18 });
-    // Glove closed around the grip.
-    tube(glove, [P(.270, 1.010, .278), P(.273, 1.020, .318), P(.275, 1.030, .352)], [.041, .040, .035], { n: 14, k: 3 });
-    if (fine) for (let k = 0; k < 4; k++) { const x = .243 + k * .0205; tube(glove, [P(x, 1.040, .338), P(x, 1.056, .368), P(x, 1.006, .390)], [.0125, .0125, .010], { n: 6, k: 1 }); }
-    // Legs: over the saddle, knee guards, soft folds above the boot.
-    tube(trousers, [P(.078, .826, -.190), P(.118, .800, -.050), P(.166, .752, .110), P(.186, .690, .196), P(.189, .575, .150), P(.190, .448, .090)], [.098, .099, .086, .076, .063, .055], { n: 20, k: 5 });
-    tube(dark, [P(.172, .748, .140), P(.186, .702, .200), P(.189, .630, .182)], [.072, .083, .066], { n: 18, k: 5 });
-    // Boot: shaft, foot and a sole that lies flat on the deck.
-    tube(boot, [P(.190, .520, .124), P(.190, .455, .088), P(.190, .418, .080)], [.060, .058, .054], { n: 16, k: 3 });
-    const foot = [[.018, .036, .412, .470], [.040, .046, .386, .486], [.090, .047, .384, .480], [.150, .045, .384, .452], [.210, .046, .384, .436], [.262, .036, .386, .424], [.286, .016, .392, .410]];
-    const F = resample(foot, 8).map(([z, w, b, t]) => Array.from({ length: 10 }, (_, j) => { const a = TAU * j / 10; return [i * .190 + w * pw(cos(a), .7), (b + t) / 2 + (t - b) / 2 * pw(sin(a), .7), z]; }));
-    grid(boot, F, { closed: true, flip: true }); cap(boot, F[0], true); cap(boot, F.at(-1), false);
-    box(glove, [i * .190, .3785, .150], [.092, .019, .262], .006);
   }
 }

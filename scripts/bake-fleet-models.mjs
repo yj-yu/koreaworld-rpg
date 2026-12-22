@@ -28,7 +28,7 @@ globalThis.document = {
   }),
 };
 
-const FM = await import('./lib/fleet-bake/models.js');
+const FM = await import('./lib/fleet-bake/models.js'), { isCar } = await import('./lib/fleet-bake/cars.js');
 
 const LARGE = /^(truck_1t|shuttle|firetruck)$/; // 일반 형상 10,000개까지인 차
 const triangles = root => { let n = 0; root.traverse(o => { if (o.isMesh) n += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; }); return n; };
@@ -89,7 +89,14 @@ const fleetBin = fleetPacker.serialize(fleetModels);
 const fleetOut = 'public/models/fleet-pack.fmb';
 fs.writeFileSync(fleetOut, fleetBin);
 // 직접 모는 차의 일반, 멀리 형상(차마다 한 파일, 필요할 때만 받음)
-await bakeLightCars({ fleetModels, createPacker, packNode, large: LARGE, draw: FM.createLevel, redrawn: { scooter_125: { std: FM.create('scooter_125', '~std'), far: FM.create('scooter_125', '~far') } } });
+// 승용차는 문틈 모서리와 바퀴를 간단히 그린 밑그림에서 줄인다. 남는 삼각형이 차체 곡면에 쓰인다
+const basePacker = createPacker(), baseModels = {};
+for (const id of Object.keys(fleetModels)) {
+  const root = isCar(id) ? FM.createLevel(id, '~plain') : FM.create(id);
+  if (fleetModels[id].u?.light) root.userData.light = 1;
+  baseModels[id] = packNode(root, basePacker);
+}
+await bakeLightCars({ base: basePacker.serialize(baseModels), fleetModels, createPacker, packNode, large: LARGE, draw: FM.createLevel, redrawn: { scooter_125: { std: FM.create('scooter_125', '~std'), far: FM.create('scooter_125', '~far') } } });
 
 // 2) Bake traffic-pack.fmb (17 AI traffic parked geometries)
 const trafficPacker = createPacker();
@@ -148,15 +155,21 @@ for (const [id, finish, look = finish] of trafficSpecs) {
   const most = LARGE.test(id) ? 10000 : 5000;
   // 트럭, 버스, 작업차는 모델 도구(kit.js)가 등과 창을 살려 직접 만든 두 버전을 쓴다. 일반 버전이 10,000개를 조금 넘는 차도 그대로 둔다
   if (LARGE.test(id)) for (const level of ['~std', '~far']) { const g = FM.parkedGeometry(id, look, level); if (level === '~std' && (look === 'city' || n(g) > n(near) * .9)) continue; trafficModels[key + level] = trafficPacker.addGeo(g); console.log(`  ${key}: ${n(near)} -> ${n(g)} triangles ${level}`); }
-  if (!(key + '~std' in trafficModels) && n(near) > most) {
-    const std = stdGeometry(near, most);
+  const base = isCar(id, look) ? FM.parkedGeometry(id, look, '~plain') : near;
+  if (finish !== 'rider' && !(key + '~std' in trafficModels) && n(near) > most) {
+    const std = stdGeometry(base, most);
     trafficModels[key + '~std'] = trafficPacker.addGeo(std);
     console.log(`  ${key}: ${n(near)} -> ${n(std)} triangles as standard`);
   }
   if (key + '~far' in trafficModels || n(near) < 4000) continue; // 이미 가벼운 차는 한 형상만 쓴다
-  const far = farGeometry(near, most * .3);
+  const far = farGeometry(base, most * .3);
   trafficModels[key + '~far'] = trafficPacker.addGeo(far);
   console.log(`  ${key}: ${n(near)} -> ${n(far)} triangles when far`);
+}
+// 'schoolvan': 승합차 형상을 그대로 쓰고 표시등, 글자, 정지 표지판만 덧붙인다([차체, 부품] 두 형상을 런타임이 잇는다)
+{
+  const kit = FM.create('suv_mid', 'school').getObjectByName('school-kit').geometry, near = trafficPacker.addGeo(kit), far = trafficPacker.addGeo(farGeometry(kit, 260));
+  for (const l of ['', '~std', '~far']) trafficModels['suv_mid:school' + l] = [trafficModels['suv_mid:van' + l], l === '~far' ? far : near];
 }
 const trafficBin = trafficPacker.serialize(trafficModels);
 const trafficOut = 'public/models/traffic-pack.fmb';
@@ -193,6 +206,9 @@ fs.writeFileSync(trafficOut, trafficBin);
     if (!leaf || !n) continue;
     doors[id + ':' + (finish ?? 'default')] = { tris: t, name: leaf.name, door: [t0, n], at: leaf.position.toArray().map(r4), rot: [leaf.rotation.x, leaf.rotation.y, leaf.rotation.z].map(r4), mode: leaf.userData.mode || 'swing' };
   }
+  // 통학버스는 승합차 삼각형 뒤에 부품만 이어지므로 문 범위는 같고 전체 삼각형 수만 다르다
+  const kit = FM.create('suv_mid', 'school').getObjectByName('school-kit').geometry;
+  doors['suv_mid:school'] = { ...doors['suv_mid:van'], tris: doors['suv_mid:van'].tris + (kit.index?.count ?? kit.attributes.position.count) / 3 };
   fs.writeFileSync('public/data/traffic-parts.json', JSON.stringify({ prints, doors }) + '\n');
 }
 

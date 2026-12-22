@@ -2,14 +2,14 @@
 // 17 inch wire-spoked wheels, round lamp in a cowl on the handlebar, pressed spine frame, broad leg shields, lying single cylinder,
 // two chrome dampers, flat bench seat. Metres, +Z forward, +X left, ground at y = 0. Original design without a maker's marks,
 // proportions follow the class (wheelbase 1.22 m, seat .77 m), all of it estimated.
-// Saddle, foot bar and grips are the contact points of the shared rider (scooter.js seated).
+// Saddle, foot bar and grips are the contact points of the shared rider (rider.js).
 import { add, mix, TAU } from '../../../public/traffic-ext/bike-kit.js';
 
 const tyre = 0x17191c, black = 0x1b1f25, satin = 0x2b313a, slate = 0x454f5a, cast = 0x7d878f, steel = 0x9aa6ad, chrome = 0xc8cccc;
 const ivory = 0xdcd8c8, ice = 0xc5f3ff, ruby = 0xf2273d, amber = [1.24, .42, .045], leather = 0x20242a;
 const { sin, cos, PI, abs } = Math, R = .285, FRONT = .655, REAR = -.565;
 
-export function underbone(K, { paint, at, both, link, level, keep }) {
+export function underbone(K, { paint, at, both, link, level, keep, rolled }) {
   const { tube, lathe, patch, pod, box, grid, cap, quad } = K, fine = level === 2, far = level === 0;
 
   function wheel(z, w) {
@@ -25,6 +25,7 @@ export function underbone(K, { paint, at, both, link, level, keep }) {
   }
   keep(() => wheel(REAR, .042));
   keep(() => wheel(FRONT, .036));
+  rolled();
 
   // ---- fork, front mudguard ----
   const axle = [.072, R, FRONT], crown = [.066, .800, .405], leg = t => mix(axle, crown, t);
@@ -160,9 +161,8 @@ export function underbone(K, { paint, at, both, link, level, keep }) {
   box(ruby, [0, .612, -.832], [.092, .050, .034], .008);
   box(amber, [0, .577, -.826], [.070, .014, .028], .001);
   box(satin, [0, .505, -.850], [.030, .150, .012], .002);
-  box(0x2f5f9c, [0, .470, -.876], [.211, .134, .003], .001);
-  box(0xeef1f0, [0, .470, -.8775], [.203, .126, .003], .001);
-  box(satin, [0, .470, -.873], [.217, .140, .004], .001);
+  box(0xeef1f0, [0, .495, -.8775], [.210, .128, .003], .001);
+  box(satin, [0, .495, -.873], [.217, .135, .004], .001);
 
   // Exhaust low on the right: bend, long chromed can, slotted guard.
   tube(cast, [[-.020, .225, .270], [-.050, .165, .225], [-.100, .150, .080], [-.118, .172, -.120], [-.124, .196, -.240]], .0150, { n: 20, k: 4 });

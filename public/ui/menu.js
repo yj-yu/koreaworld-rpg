@@ -1,5 +1,6 @@
 // 공용 게임 메뉴(Esc), 설정, 도움말, 내 장소, 첫 방문 가이드. 마크업은 index.html(#ui-menu, #ui-coach), 스타일은 ui.css.
 // 다른 기능 연결: __game.ui.addHelp(제목, [[설명, 키]]), __game.ui.addBusy(() => 내 창 열림 여부)
+import { frameGuard } from '../lib/frame-guard.js';
 const LS = 'seoulworld.ui.v1', LP = 'seoulworld.lastpos.v1', D = document, $ = id => D.getElementById(id);
 const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} };
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -34,14 +35,36 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   const defaultQuality = touch ? 'low' : desktop ? 'ultra' : 'high';
   if (!levels.includes(s.q)) s.q = '';
   if (s.q || desktop) env.setQuality(s.q || defaultQuality);
-  // 자동에서만 해상도를 먼저 낮춘다. 10초 이상 여유가 있으면 원래 해상도로 복귀.
+  // 끊김 보호 (lib/frame-guard.js): 몇 초 동안 느리면 CPU와 GPU 중 어느 쪽이 막혔는지 보고 한 단계씩 낮추고,
+  // 한동안 여유가 있으면 거꾸로 되돌린다. 화질을 직접 고른 경우에는 반사 갱신만 늦춘다.
   let slowSaid = 0;
+  const qDown = { ultra: 'high', high: 'med', med: 'low' }, aim = touch ? 28 : 33; // PC: a steady 37 to 45 fps keeps the chosen look; only clearly uneven play steps down
+  const guard = frameGuard({ aim, grace: 12, actions: {
+    dpr(f) {
+      const r = G()?.renderer; if (s.q || !r) return null;
+      const was = r.getPixelRatio(), now = Math.max(.75, was * f); if (now >= was - .01) return null;
+      r.setPixelRatio(now);
+      return () => { if (Math.abs(r.getPixelRatio() - now) < .01) r.setPixelRatio(was); };
+    },
+    reflect() {
+      if (!['ultra', 'high', 'cinematic'].includes(env.quality)) return null;
+      globalThis.__koopReflectSlow = 3;
+      return () => { globalThis.__koopReflectSlow = 1; };
+    },
+    quality() {
+      const was = env.quality, to = qDown[was]; if (s.q || !to) return null;
+      // CPU bound: a lower preset still helps (shadows, detail ranges), its smaller resolution does not.
+      const r = G()?.renderer, px = r?.getPixelRatio();
+      env.setQuality(to, true); if (guard.cpuBound && px && r.getPixelRatio() < px) r.setPixelRatio(px);
+      if (!slowSaid++) toast('⚙️ 화면이 끊겨 화질을 한 단계 낮췄습니다 (메뉴, 설정)'); // 알림은 한 번만
+      return () => { if (env.quality === to && !s.q) env.setQuality(was); }; // not automatic: its resolution comes back too
+    },
+  } });
   setInterval(() => {
-    if (!env.sampleFps?.(s.q || D.hidden || st.fpsCap ? 0 : window.__fps)) return;
-    const cur = env.quality;
-    if (cur === 'low') return;
-    env.setQuality(cur === 'ultra' ? 'high' : cur === 'high' ? 'med' : 'low', true); if (!slowSaid++) toast('⚙️ 화면이 끊겨 화질을 한 단계 낮췄습니다 (메뉴, 설정)'); // 알림은 한 번만
-  }, 2e3);
+    const g = G(); if (g) g.frameGuard = guard;
+    if (g?.renderer?.ownsPace) return; // the WebGPU renderer steps its own tiers (src/webgpu/light/tiers.js)
+    guard.sample(D.hidden ? 0 : window.__fps, g?.workMs || 0, st.fpsCap || 0);
+  }, 1e3);
   apply();
 
   // 접속을 시작하면 바로 자동으로 돌아간다. 잠금은 이번 세션에만 적용한다.

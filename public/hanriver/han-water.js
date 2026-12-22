@@ -14,12 +14,12 @@ export function createHanWater({ THREE, scene, assetUrl }) {
   const api = { piers: [], boats: [], update(dt, P, tod) { hanUpdate(dt, P, tod); for (const x of extra) x.update(dt, P, tod); }, dispose() { hanDispose(); disposed = true; for (const x of extra) x.dispose(); } };
   let disposed = false, hanUpdate = () => {}, hanDispose = () => {};
   const extra = [];
-  // 지역 항구 어선,여객선(public/hanriver/port-boats.js): 같은 갱신 고리를 쓴다(번들 밖, src/main.js가 R.hw.update를 부른다)
+  // 거리에서 먼 한강 물, 다리, 선착장, 배 숨기기(public/hanriver/han-far.js, Draw call 절약)와 지역 항구 어선,여객선(public/hanriver/port-boats.js): 같은 갱신 고리를 쓴다(번들 밖, src/main.js가 R.hw.update를 부른다)
   // 농촌 농기계(public/traffic-ext/farm-vehicles.js), 지방 주유소 앞마당(public/traffic-ext/fuel-stations.js, 간판 묶음 + OSM 묶음)도 같은 고리
   // 부산 신항, 광양항 컨테이너 야드 장비와 더미(public/traffic-ext/harbour-yards.js, V33)도 같은 고리
   // 목포, 여수, 통영 차도선(public/traffic-ext/ferries.js: 시간표대로 섬 선착장을 오가는 작은 카페리와 부두 차 줄)도 같은 고리
   // 한강 호안 블록, 계단, 물억새와 버드나무(public/hanriver/banks.js)도 같은 고리
-  for (const [u, f] of [['./port-boats.js', 'createPortBoats'], ['../traffic-ext/farm-vehicles.js', 'createFarmVehicles'], ['../traffic-ext/fuel-stations.js', 'createFuelStations'], ['../traffic-ext/fuel-stations.js', 'createOsmFuelStations'], ['../traffic-ext/harbour-yards.js', 'createHarbourYards'], ['../traffic-ext/ferries.js', 'createFerries'], ['./banks.js', 'createHanBanks']])
+  for (const [u, f] of [['./han-far.js', 'createHanFar'], ['./port-boats.js', 'createPortBoats'], ['../traffic-ext/farm-vehicles.js', 'createFarmVehicles'], ['../traffic-ext/fuel-stations.js', 'createFuelStations'], ['../traffic-ext/fuel-stations.js', 'createOsmFuelStations'], ['../traffic-ext/harbour-yards.js', 'createHarbourYards'], ['../traffic-ext/ferries.js', 'createFerries'], ['./banks.js', 'createHanBanks']])
     import(u).then(m => { if (!disposed) extra.push(m[f]({ THREE, scene, assetUrl })); }).catch(e => console.warn('[han-water]', u, e));
   if (globalThis.__game) globalThis.__game.hanWater = api;
   fetch(assetUrl('data/hangang-water.json')).then(r => r.json()).then(d => { if (!disposed) build(d); }).catch(e => console.warn('[han-water]', e));

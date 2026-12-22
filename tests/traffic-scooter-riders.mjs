@@ -42,7 +42,10 @@ for (const low of [false, true]) {
   const [riders] = batch;
   const moving = traffic.agents.filter(a => a.model === 'scooter_125' && !a.c0);
   assert.equal(riders.instanceMatrix.count, moving.length, 'no capacity spent on unused slots');
-  assert.equal(riders.instanceColor, null, 'box colour must not dye the rider');
+  // Three packed colours per slot (rider.*.glsl): the clothes belong to the slot and never take the colour of the box.
+  const wear = JSON.parse(read('data/traffic-meta.json')).rider.wear;
+  for (const [kind, list] of Object.entries(wear)) for (const c of list) assert.ok(c.length === 3 && c.every(v => Number.isInteger(v) && v >= 0 && v < 2 ** 24), kind + ' clothes fit a float');
+  assert.ok(new Set(wear.meal.map(c => c[0])).size > 7, 'riders in a row differ');
   const disposed = [];
   for (const o of [riders, riders.geometry, riders.material]) o.addEventListener('dispose', () => disposed.push(o));
   traffic.update(1 / 30, options.st.pos);
@@ -63,6 +66,8 @@ for (const low of [false, true]) {
       assert.equal(drawn.length, 1, 'corresponding scooter drawn in one version');
       assert.deepEqual(coords(drawn[0][0], drawn[0][1]), matrix);
       assert.ok(expected.some((_, i) => coords(riders, i).every((v, j) => v === matrix[j])), 'rider follows pitch, yaw and roll');
+      const own = wear[im.name.slice(8)], at = expected.findIndex((_, i) => coords(riders, i).every((v, j) => v === matrix[j]));
+      assert.deepEqual([...riders.instanceColor.array.subarray(at * 3, at * 3 + 3)], own[slot % own.length], 'clothes stay with the slot');
     }
   };
   if (!low) put(delivery, delivery.pk0, -60); // only a parked bike in front

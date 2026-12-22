@@ -212,16 +212,24 @@ export class Skin {
   // 조각 둘레의 모서리(다른 부품과 맞닿은 선)
   rim(pick) {
     // 옆벽은 꼭짓점을 따로 가지므로 같은 자리의 꼭짓점을 하나로 본다.
-    const edges = new Map(), at = new Map(), one = i => { const k = this.v[i].p.map(q => Math.round(q * 1e5)).join(); if (!at.has(k)) at.set(k, i); return at.get(k); };
-    for (const t of this.t) if (pick(t)) for (let k = 0; k < 3; k++) {
+    const edges = new Map(), other = new Map(), at = new Map(), one = i => { const k = this.v[i].p.map(q => Math.round(q * 1e5)).join(); if (!at.has(k)) at.set(k, i); return at.get(k); };
+    for (const t of this.t) if (t[5] !== 'in' && t[5] !== 'lip') for (let k = 0, own = pick(t); k < 3; k++) {
       const a = one(t[k]), b = one(t[(k + 1) % 3]); if (a === b) continue;
       const key = a < b ? a * 1e6 + b : b * 1e6 + a;
-      edges.has(key) ? edges.set(key, null) : edges.set(key, [a, b]);
+      if (!own) other.set(key, t[4]); else edges.has(key) ? edges.set(key, null) : edges.set(key, [a, b, t[4]]);
     }
+    for (const [key, e] of edges) if (e) e.push(other.get(key)); // [a, b, 이쪽 재질, 맞은쪽 재질]
     return [...edges.values()].filter(Boolean);
   }
   // 이어진 둘레에서 곧은 구간의 중간 꼭짓점을 뺀다. 남은 선은 원래 선에서 error(m)를 넘지 않는다.
-  sparse(rim, error) {
+  // 재질이 바뀌는 자리는 남긴다.
+  sparse(all, error) {
+    const kinds = new Map(); for (const e of all) { const k = e[2] + '|' + e[3]; (kinds.get(k) || kinds.set(k, []).get(k)).push(e); }
+    return [...kinds.values()].flatMap(rim => this.chain(rim, error).map(e => [...e, rim[0][2], rim[0][3]]));
+  }
+  // 줄여도 움직이면 안 되는 선: 고른 조각의 둘레를 저장한다
+  pin(pick) { for (const e of this.sparse(this.rim(pick), .0022)) for (const i of [e[0], e[1]]) (this.pins ||= []).push(this.v[i].p); }
+  chain(rim, error) {
     const next = new Map(rim), left = new Set(next.keys()), out = [], P = i => this.v[i].p;
     const off = (p, a, b) => { const d = sub(b, a), l = d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1, q = sub(p, a), t = clamp((q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / l); return Math.hypot(...[0, 1, 2].map(k => q[k] - d[k] * t)); };
     const heads = [...next.keys()].filter(a => !rim.some(e => e[1] === a)); // 열린 선은 끝에서 시작한다
@@ -237,14 +245,15 @@ export class Skin {
     return out;
   }
   // 문처럼 떼어 여는 판에 둘레 두께와 안쪽 판(가운데로 모은 부채꼴)을 붙인다. gap: 문틈 선의 폭
-  thicken(part, depth, lining, wall, gap = 0) {
-    const rim = this.sparse(this.rim(t => t[3] === part && t[5] !== 'in'), .0015), add = [], put = (p, n) => this.v.push({ p, n, q: [0, 0, 0] }) - 1;
+  thicken(part, depth, lining, wall, gap = 0, plain = false) {
+    const rim = this.sparse(this.rim(t => t[3] === part), .002), add = [], put = (p, n) => this.v.push({ p, n, q: [0, 0, 0] }) - 1;
     if (!rim.length) return;
+    for (const e of rim) for (const i of [e[0], e[1]]) (this.pins ||= []).push(this.v[i].p);
     const mid = [0, 0, 0]; for (const [a] of rim) for (let k = 0; k < 3; k++) mid[k] += this.v[a].p[k] / rim.length;
     const m = put([mid[0] - depth, mid[1], mid[2]], [-1, 0, 0]);
     const low = v => [v.p[0] - depth, v.p[1], v.p[2]], tangent = rim.map(([a, b]) => unit(sub(this.v[b].p, this.v[a].p)));
     const N = flow(rim, v => v, tangent.map(t => unit(cross(t, [-1, 0, 0])))), T = flow(rim, v => v, tangent, -.2);
-    rim.forEach(([a, b], i) => {
+    rim.forEach(([a, b, mat, across], i) => {
       const A = this.v[a], B = this.v[b], nA = N(i, a), nB = N(i, b);
       const w = [put(A.p, nA), put(B.p, nB), put(low(B), nB), put(low(A), nA)];
       add.push([w[0], w[1], w[2], part, wall, 'in'], [w[0], w[2], w[3], part, wall, 'in']);
@@ -252,8 +261,11 @@ export class Skin {
       add.push([w[0], w[1], w[2], 'body', wall, 'in'], [w[0], w[2], w[3], 'body', wall, 'in']);
       if (lining) add.push([put(low(A), [-1, 0, 0]), put(low(B), [-1, 0, 0]), m, part, lining, 'in']);
       if (gap) {
-        const P = (v, id, k) => { const o = unit(cross(v.n, T(i, id))); return put([0, 1, 2].map(j => v.p[j] + o[j] * k * gap + v.n[j] * .0045), v.n); };
-        add.push([P(A, a, -1), P(B, b, -1), P(B, b, 1), part, 'gap', 'in'], [P(A, a, -1), P(B, b, 1), P(A, a, 1), part, 'gap', 'in']);
+        const at = [A, B].map((v, k) => seamAt(v.p, v.n, T(i, k ? b : a), gap));
+        for (const [mat4, q] of seamStrips(at[0], at[1], plain ? null : across, plain ? null : mat)) {
+          const w = q.map(([p, n]) => put(p, n)), tag = mat4 === 'gap' ? 'in' : 'lip';
+          add.push([w[0], w[1], w[2], part, mat4, tag], [w[0], w[2], w[3], part, mat4, tag]);
+        }
       }
     });
     this.t.push(...add);
@@ -280,6 +292,18 @@ export class Skin {
       return { p, n: [best.n[0] * flip, best.n[1], best.n[2]] };
     };
   }
+}
+// 철판 틈의 단면 (m): 검은 홈의 반너비 gap, 그 양쪽에 홈 쪽으로 말려 들어가는 둥근 철판 모서리 LIP. 모서리의 법선이 기울어 한쪽은 밝고 한쪽은 어두워진다.
+const LIP = .0065, BARE = new Set(['gap', 'gloss', 'gloss2', 'pane', 'screen', 'clad', 'dark', 'black', 'housing', 'gasket', 'chrome', 'satin', 'grey', undefined]);
+export function seamAt(p, n, t, gap) {
+  const o = unit(cross(n, t)), at = (k, up) => [0, 1, 2].map(j => p[j] + o[j] * k + n[j] * up), roll = k => unit([0, 1, 2].map(j => n[j] * .85 - o[j] * k));
+  return { core: [-1, 1].map(k => [at(k * gap, .0016), n]), lip: [-1, 1].map(k => [[at(k * (gap + LIP), .0009), n], [at(k * gap, .0022), roll(k)]]) };
+}
+// 두 단면 사이의 띠들 [재질, 네 꼭짓점]. a, b: 홈 양쪽의 재질(칠한 철판에만 모서리를 그린다)
+export function seamStrips(A, B, a, b) {
+  const out = [['gap', [A.core[0], B.core[0], B.core[1], A.core[1]]]];
+  [a, b].forEach((mat, k) => { if (!BARE.has(mat ?? undefined)) out.push([mat, [A.lip[k][0], B.lip[k][0], B.lip[k][1], A.lip[k][1]]]); });
+  return out;
 }
 function subdivide(t, e, n, out) {
   const [a, b, c, ...rest] = t;
@@ -401,8 +425,28 @@ export class Part {
   }
   // 눈에 띄지 않는 삼각형을 합친다. error: 표면이 움직여도 되는 거리(m). 재질(색)이 갈리는 선과 꺾인 모서리는 남는다.
   // from ~ to 삼각형만 다룬다(문 삼각형의 순서와 번호판, 바퀴 약속을 지키려고 부르는 쪽이 고른다).
-  lighten(error, from = 0, to = this.m.length) {
-    const r = simplify({ p: this.p.slice(from * 9, to * 9), n: this.n.slice(from * 9, to * 9), c: this.c.slice(from * 9, to * 9), m: this.m.slice(from, to), s: this.s.slice(from * 3, to * 3) }, error);
+  // 줄인 삼각형들을 축 방향으로 비춰 가장 바깥 자리의 위치, 법선, 색을 찾는다(Skin.caster와 같은 축).
+  static caster(parts, axis, sign) {
+    const [i, j] = [[2, 1], [0, 2], [0, 1]][axis], list = [];
+    for (const q of parts) for (let t = 0; t < q.m.length; t++) {
+      const o = t * 9, [A, B, C] = [0, 3, 6].map(k => q.p.slice(o + k, o + k + 3)), d = (B[i] - A[i]) * (C[j] - A[j]) - (C[i] - A[i]) * (B[j] - A[j]);
+      if (Math.abs(d) > 1e-9) list.push([A, B, C, d, q.n.slice(o, o + 9), q.m[t]]);
+    }
+    return (u, w) => {
+      let best = null;
+      for (const [A, B, C, d, N, col] of list) {
+        const s = ((u - A[i]) * (C[j] - A[j]) - (C[i] - A[i]) * (w - A[j])) / d, r = ((B[i] - A[i]) * (w - A[j]) - (u - A[i]) * (B[j] - A[j])) / d;
+        if (s < -1e-4 || r < -1e-4 || s + r > 1.0001) continue;
+        const h = A[axis] + s * (B[axis] - A[axis]) + r * (C[axis] - A[axis]);
+        if (!best || h * sign > best.h * sign) best = { h, col, n: unit([0, 1, 2].map(k => N[k] * (1 - s - r) + N[3 + k] * s + N[6 + k] * r)) };
+      }
+      if (!best) return null;
+      const p = [0, 0, 0]; p[i] = u; p[j] = w; p[axis] = best.h;
+      return { p, n: best.n, col: best.col };
+    };
+  }
+  lighten(error, from = 0, to = this.m.length, opt) {
+    const r = simplify({ p: this.p.slice(from * 9, to * 9), n: this.n.slice(from * 9, to * 9), c: this.c.slice(from * 9, to * 9), m: this.m.slice(from, to), s: this.s.slice(from * 3, to * 3) }, error, opt);
     for (const [k, w] of [['p', 9], ['n', 9], ['c', 9], ['m', 1], ['s', 3]]) this[k] = this[k].slice(0, from * w).concat(r[k], this[k].slice(to * w));
   }
   geometry(pivot = [0, 0, 0]) {

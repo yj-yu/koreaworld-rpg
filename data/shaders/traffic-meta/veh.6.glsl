@@ -28,12 +28,12 @@ if(ctKind>.5&&ctKind<1.5){
 float hi=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)),lo=min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));
 float solid=max(smoothstep(.62,.8,lo),smoothstep(.55,.8,(hi-lo)/max(hi,.02))*smoothstep(.2,.5,hi));
 float flake=.55*(1.-solid);
-diffuseColor.rgb*=mix(1.,.86,smoothstep(.6,.9,lo));
+diffuseColor.rgb*=mix(1.,.68,smoothstep(.6,.9,lo));
 metalnessFactor=flake;
 roughnessFactor=mix(.5,.4,1.-solid);
-float cell=length(fwidth(ctP))*250.;
+float cell=length(fwidth(ctP))*500.;
 if(cell<1.2){
-float h=ctH(floor(ctP*250.));
+float h=ctH(floor(ctP*500.));
 ctSpark=flake*(1.-smoothstep(.5,1.2,cell))*h;
 diffuseColor.rgb*=1.+.34*flake*(1.-smoothstep(.5,1.2,cell))*(h-.5);
 }
@@ -50,6 +50,10 @@ if(vCoat<-.5&&ctP.z<0.)totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.95,.86)*
 }
 if(ctKind<.5)diffuseColor.rgb=max(diffuseColor.rgb,vec3(.034,.035,.037));
 if(ctKind<1.5)diffuseColor.rgb*=mix(.5,1.,smoothstep(.08,.62,ctP.y));
+#ifdef CAR_FINISH
+bool ctGap=ctKind<.5&&vMod.z<-.015;
+if(ctGap)diffuseColor.rgb=vec3(.0015);
+#endif
 float ctFilm=0.;
 if(ctNear>0.){
 float side=1.-abs(dot(normal,ctUp));
@@ -75,6 +79,9 @@ material.metalness=metalnessFactor;
 material.roughness=min(max(roughnessFactor,.045)+geometryRoughness,1.);
 material.specularColorBlended=mix(material.specularColor,diffuseColor.rgb,metalnessFactor);
 if(ctKind>1.5&&ctKind<2.5&&ctFar<110.){material.specularColorBlended=vec3(0.);material.specularF90=0.;}
+#ifdef CAR_FINISH
+if(ctGap){material.specularColorBlended=vec3(0.);material.specularF90=0.;}
+#endif
 #endif
 #include <lights_fragment_begin>
 #ifdef CAR_CABIN
@@ -87,15 +94,19 @@ vec3 R=reflect(-V,ctNm),up=viewMatrix[1].xyz,world=vec3(0.);
 #ifdef USE_ENVMAP
 world=getIBLRadiance(V,ctNm,r);
 #endif
-if(vStreet.x+vStreet.y>.03){
-vec3 Ro=cabO(R),So=cabO(directLight.direction);vec4 st=cabStreet(Ro,.03+r);float st0=smoothstep(.04,-.04,Ro.y);
+{
+vec3 Ro=cabO(R),So=cabO(directLight.direction);vec4 st=cabStreet(Ro,.012+.7*r);
+vec3 sunC=directionalLights[0].color;float st0=smoothstep(.02,-.02,Ro.y);
 vec3 fill=vec3(0.);
 #ifdef USE_ENVMAP
 fill=getIBLRadiance(up,up,1.);
 #endif
 float sx=max(abs(So.x),.03),cut=(So.x>0.?vStreet.x:vStreet.y)-2.*So.y/sx;
 float sunlit=smoothstep(cut-.1,cut+.1,Ro.y/max(abs(Ro.x),.03));
-world=mix(world,st.rgb*(.9*fill+directLight.color*RECIPROCAL_PI*max(-sign(Ro.x)*So.x,0.)*sunlit),st.a);
+world=mix(world,st.rgb*(.9*fill+sunC*RECIPROCAL_PI*max(-sign(Ro.x)*So.x,0.)*sunlit),st.a);
+float out1=max(ctP.y,.05)*abs(Ro.x)/max(-Ro.y,.01),wide=1.4*max(-sign(Ro.x)*So.x,0.)/max(So.y,.1);
+float open=smoothstep(-.2,.3,2.2*So.y/sx-(So.x>0.?vStreet.x:vStreet.y))*smoothstep(wide-.12,wide+.12+.6*r,out1);
+world=mix(world,mix(.13,.55,smoothstep(3.2,4.2+4.*r,out1))*(fill*smoothstep(-.3,1.3,out1)+sunC*RECIPROCAL_PI*max(So.y,0.)*open),st0);
 if(n>.05){
 float a=max(abs(Ro.x),.03),e=Ro.y/a,z=vStreet.z+14.*Ro.z/a,q=Ro.x>0.?3.:7.,w=.02+r;
 float bay=ctH(vec3(floor(z/6.),q,2.)),shop=smoothstep(-.09-w,-.05+w,e)*(1.-smoothstep(.2-w,.2+w,e))*step(.3,bay);
@@ -104,21 +115,20 @@ vec2 g=vec2(z/3.2,e*14./3.3),f=abs(fract(g)-.5);
 float lit=step(.74,ctH(vec3(floor(g),q)))*smoothstep(.47,.3,f.x)*smoothstep(.45,.3,f.y)*step(.24,e);
 vec3 warm=mix(vec3(1.,.72,.44),vec3(.8,.93,1.),fract(bay*7.));
 world+=n*st.a*(warm*shop*2.6+vec3(1.,.86,.66)*lit*.5);
-world+=n*st0*vec3(1.,.9,.79)*(.45+.5*step(.3,bay)*exp(6.*min(e,0.)));
+world+=n*st0*smoothstep(.2,3.,out1)*vec3(1.,.9,.79)*(.45+.5*step(.3,bay)*exp(6.*min(e,0.)));
 }
 }
-float down=smoothstep(.0,-.35,dot(R,up));
-world*=mix(1.9,1.,F);
-world*=1.-.55*down*(1.-smoothstep(.3,1.1,ctP.y));
+world*=mix(mix(3.1,1.3,n),1.,F);
 float sun=0.;
 #if NUM_DIR_LIGHTS>0
 vec3 L=directLight.direction,H=normalize(L+V);
 float nl=max(dot(ctNm,L),0.),nh=max(dot(ctNm,H),0.),a=max(r*r,.005),k=nh*nh*(a*a-1.)+1.;
 sun=min(a*a/(PI*k*k)*.25,30.)*nl*(.04+.96*pow(1.-max(dot(V,H),0.),5.))/max(.25,nl*nv);
-sun+=ctSpark>.0?step(.93,ctSpark/.55)*pow(nh,14.)*nl*.9:0.;
+sun+=ctSpark>.0?step(.93,ctSpark/.55)*pow(nh,14.)*nl*.3:0.;
 world+=directLight.color*sun/max(F,.04);
 #endif
 float keep=1.-F*share;
+if(ctKind<1.5)material.diffuseContribution*=mix(1.,mix(.42,.86,smoothstep(.15,1.05,ctP.y)),smoothstep(.15,.95,1.-dot(ctNm,up)));
 material.diffuseContribution*=keep;material.specularColorBlended*=keep;material.specularF90*=1.-share;
 reflectedLight.directDiffuse*=keep;reflectedLight.directSpecular*=keep;
 totalEmissiveRadiance=totalEmissiveRadiance*keep+world*F*share;

@@ -39,17 +39,19 @@ float sunShade(bool pair) {
 const CALL = /directLight\s*\.\s*color\s*\*=\s*\(\s*directLight\s*\.\s*visible\s*&&\s*receiveShadow\s*\)\s*\?\s*getShadow\s*\(\s*directionalShadowMap[^;]*;/;
 const LOOP = /(getDirectionalLightInfo\s*\([^;]*;)([\s\S]*?)(RE_Direct\s*\([^;]*;)/;
 
+// The black light must not touch directLight: materials read the sun and its shade from there after the loop (car lacquer).
 export function patchChunks(chunk) {
   const light = chunk.lights_fragment_begin, pars = chunk.shadowmap_pars_fragment;
   if (pars.includes('SUN_PAIR')) return true;
   if (!CALL.test(light) || !LOOP.test(light)) return false;
   chunk.shadowmap_pars_fragment = pars + PAIR;
-  chunk.lights_fragment_begin = light.replace(LOOP, (_, info, shadow, direct) => `${info}
+  chunk.lights_fragment_begin = light.replace(LOOP, (_, info, shadow, direct) => `
 #if UNROLLED_LOOP_INDEX > 0
-if (any(greaterThan(directLight.color, vec3(0.)))) {
+if (any(greaterThan(directionalLight.color, vec3(0.)))) {
 #else
 {
 #endif
+${info}
 ${shadow.replace(CALL, call => `
 #if UNROLLED_LOOP_INDEX == 0 && defined(SUN_PAIR)
 directLight.color *= directLight.visible && receiveShadow ? sunShade(all(equal(directionalLights[1].color, vec3(0.)))) : 1.;

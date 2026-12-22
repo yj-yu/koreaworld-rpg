@@ -190,6 +190,8 @@ export function createLazy(A) {
       st.pos.set(x, heightAt(x, z), z); st.vy = 0; st.flyVel.set(0, 0, 0); velVec.set(0, 0, 0); getPerson().position.copy(st.pos);
       await streamer.ensureInitial(x, z);
       if (snap) { const r = streamer.nearestRoad(x, z, snap); if (r) { x = r.x; z = r.z; } }
+      // traffic and the crowd keep new arrivals out of the player's view (st.camYaw): face the shot's heading before the teleport fills the street
+      st.camYaw = -heading * PI / 180;
       await teleport(x, z);
       const ph = { x, z, h: heading * PI / 180, eye, p: pitch * PI / 180 }, syncS = () => { updateCamera(1 / 60); landmarks.update(st.pos, camera, clock.elapsedTime); zeroHitch.updateLabels(labels, camera, true); };
       setPhoto(ph);

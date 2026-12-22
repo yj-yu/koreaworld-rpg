@@ -2,7 +2,7 @@
 // 차체는 skin.js의 둥근 상자를 휘어 만든 연속 곡면이고, 문과 창, 등, 그릴은 그 곡면을 잘라 만든다.
 // 색은 셰이더의 판별 값이다(src/fleet/exterior.js, traffic-meta.json veh): 유리, 전조등, 미등, 경광등 색을 바꾸면 밤에 켜지지 않는다.
 import * as THREE from 'three';
-import { Skin, Part, clamp, mix, smooth, curve, line, round, band, fillet, steps } from './skin.js';
+import { Skin, Part, clamp, mix, smooth, curve, line, round, band, fillet, steps, seamAt, seamStrips } from './skin.js';
 import { designs } from './car-designs.js';
 import { markings } from './police-model.js';
 
@@ -15,7 +15,7 @@ export const C = {
 const screen = o => new THREE.MeshPhysicalMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o });
 const SCREEN = { police: screen({ color: 0x51768b, roughness: .21, metalness: .09, opacity: .73 }), open: screen({ color: 0x96bcc7, metalness: .1, roughness: .12, opacity: .30 }) };
 // 삼각형을 합칠 때 겉면이 움직여도 되는 거리(m): 외판, 밖에 붙은 작은 부품, 유리 너머 실내
-const SKIN = .004, FINE = .0025, INSIDE = .012;
+const SKIN = .004, FINE = .003, INSIDE = .016, SEAM = .0009; // SEAM: 문틈과 그 양쪽의 둥근 모서리
 const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
 const mirror = p => [-p[0], p[1], p[2]];
 
@@ -100,8 +100,8 @@ const side = v => [v.p[2], v.p[1]], face = v => [v.p[0], v.p[1]], cabSide = v =>
 const isSide = (t, s) => t[5] === 'side' || (t[5] !== 'in' && Math.abs(s.v[t[0]].n[0]) > .35);
 
 export class Car {
-  constructor(id, spec, d, coat) {
-    Object.assign(this, { id, spec, d, coat, parts: new Map(), late: [] });
+  constructor(id, spec, d, coat, tools) {
+    Object.assign(this, { id, spec, d, coat, plain: tools?.plain, parts: new Map(), late: [] });
     const { skin, top } = bodySkin(d);
     this.body = skin; this.top = top;
     this.sideUV = d.cab?.peak ? side : cabSide; // 쐐기꼴 온실의 창은 [앞뒤 m, 높이 m]로 적는다
@@ -214,7 +214,8 @@ export class Car {
   // 문 둘레 두께, 문틈, 안쪽 판을 붙인 다음에 유리와 손잡이 자리를 밀어 넣는다(둘레 모서리가 겹치지 않게 이 순서를 지킨다).
   seal() {
     const { d, body, cabin } = this;
-    for (const k of d.two ? [0] : [0, 1]) { body.thicken(k, .05, 'card', 'black', .004); cabin?.thicken(k, .03, null, 'black', .003); }
+    body.pin(() => true); if (d.clad) body.pin(t => t[4] === 'clad'); // 바퀴집과 차체 밑단의 둥근 선이 각지지 않게
+    for (const k of d.two ? [0] : [0, 1]) { body.thicken(k, .05, 'card', 'black', .0034, this.plain); cabin?.thicken(k, .03, null, 'black', d.flush ? 0 : .003, this.plain); }
     if (d.cups !== false) this.handleCups();
     cabin?.sink(t => t[4] === 'pane', .005, 'gasket');
     cabin?.sink(t => t[4] === 'screen', .004, 'gasket');
@@ -372,7 +373,7 @@ export class Car {
   // 순찰차: 어깨의 파란 띠와 금색 선이 뒤에서 앞 펜더로 이어지고 보닛 양옆으로 올라간다.
   patrolLivery() {
     const { d, body } = this, line = z => this.top(clamp(z, -1.6, 1.4)) - (.235 + .034 * (z / d.L)), zs = steps(14).map(k => mix(-d.L - .1, d.L + .1, k));
-    const on = t => t[5] !== 'in' && t[5] !== 'top' && t[4] === 'paint';
+    const on = t => t[5] !== 'in' && t[5] !== 'lip' && t[5] !== 'top' && t[4] === 'paint';
     body.cut(side, [...zs.map(z => [z, line(z)]), [9, 3], [-9, 3]], (t, s) => on(t) && t[5] === 'side', t => { t[4] = 'blue'; });
     body.cut(side, [...zs.map(z => [z, line(z) - .034]), ...zs.slice().reverse().map(z => [z, line(z) + .001])], (t, s) => on(t) && t[5] === 'side', t => { t[4] = 'gold'; });
     const g = d.cab.base[1] - .12, inner = z => d.W * (.80 - .22 * clamp((z - g) / (d.L - g))), hz = steps(6).map(k => mix(g, d.L + .1, k));
@@ -411,13 +412,37 @@ export class Car {
     for (const i of [2, 3]) onDoor(i, -.60, .62, .640, .168, en);
     print(root.getObjectByName('body'), 6, 6, (u, v) => { const c = this.onTop(mix(-.21, .21, u), mix(2.0, 1.56, v)); return [c.p[0], c.p[1] + .004, c.p[2]]; }, badge);
   }
+  // 앞뒤 범퍼가 펜더와 만나는 선: 바퀴집 위쪽에서 등까지
+  bumpers() {
+    const { d } = this; if (d.flat || !d.cab) return;
+    const r = d.R + d.archGap + (d.clad ?? 0) + .012, a = .85, y = d.R + r * Math.sin(a), dz = r * Math.cos(a);
+    for (const [end, az] of [[1, d.axF], [-1, d.axR]]) this.seam('side', [[az + end * dz, y], [end * (d.L - .30), y + .03], [end * (d.L - .16), y + .035]]);
+  }
   // 보닛, 트렁크, 주유구처럼 열리는 판의 틈. on: 'top' [x, z] 또는 'side' [z, y]
-  seam(on, pts, { both = true, w = .007, col = C.gap, n = .07 } = {}) {
-    const path = [], ups = [];
-    for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / n)); for (let k = i > 1 ? 1 : 0; k <= m; k++) { const u = mix(a[0], b[0], k / m), v = mix(a[1], b[1], k / m), h = on === 'top' ? this.onTop(u, v) : this.onSide(u, v); if (h) { path.push(h.p.map((q, j) => q + h.n[j] * .0035)); ups.push(h.n); } } }
-    if (path.length < 2) return;
-    const part = this.part('body');
-    for (const s of both ? [1, -1] : [1]) part.tube(col, path.map(p => [s * p[0], p[1], p[2]]), w, .003, { up: ups.map(p => [s * p[0], p[1], p[2]]), seg: 4, cap: false });
+  // 'rear' [x, y]도 받는다. 겉면을 다 줄인 뒤에 그 면 위에 그린다(drawSeams). 그래야 선이 면 속에 묻혀 끊기지 않는다.
+  seam(on, pts, o = {}) { this.late.push([on, pts, o]); }
+  drawSeams() {
+    const { d } = this, parts = [...this.parts].filter(([k]) => /^(body|door-\d)$/.test(k)).map(([, p]) => p), cast = {};
+    const axis = { side: [0, 1], top: [1, 1], rear: [2, -1], front: [2, 1] };
+    for (const on of new Set(this.late.map(q => q[0]))) cast[on] = Part.caster(parts, ...axis[on]);
+    const strips = [], add = part => { for (const [mat, q, s] of strips) { const n = q.map(v => v[1]), P = q.map(v => v[0]), col = mat === 'paint' ? this.coat : mat, sh = mat === 'paint' ? P.map(v => .84 + .16 * smooth(d.sill, d.sill + .34, v[1])) : 1; for (const k of [[0, 1, 2], [0, 2, 3]]) { const T = k.map(i => P[i]), N = k.map(i => n[i]); part.tri(col, s < 0 ? T.map(mirror).reverse() : T, s < 0 ? N.map(mirror).reverse() : N, Array.isArray(sh) ? (s < 0 ? k.map(i => sh[i]).reverse() : k.map(i => sh[i])) : 1); } } };
+    for (const [on, pts, { both = true, w = .007, col = C.gap, n = .09 }] of this.late) {
+      let run = [];
+      const flush = () => {
+        for (let i = 1; i < run.length; i++) {
+          const t = q => unit(run[Math.min(run.length - 1, q + 1)].p.map((v, k) => v - run[Math.max(0, q - 1)].p[k]));
+          const [A, B] = [i - 1, i].map(q => seamAt(run[q].p, run[q].n, t(q), w / 2)), lip = this.plain || col !== C.gap ? null : 'paint';
+          for (const [mat, q] of seamStrips(A, B, lip, lip)) for (const s of both ? [1, -1] : [1]) strips.push([mat === 'gap' ? col : mat, q, s]);
+        }
+        run = [];
+      };
+      for (let i = 1; i < pts.length; i++) {
+        const [a, b] = [pts[i - 1], pts[i]], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / n));
+        for (let k = i > 1 ? 1 : 0; k <= m; k++) { const h = cast[on](mix(a[0], b[0], k / m), mix(a[1], b[1], k / m)); if (h && h.col === this.coat) run.push(h); else flush(); } // 등이나 그릴을 만나면 끊는다
+      }
+      flush();
+    }
+    add(this.part('body'));
   }
   rails(col = C.satin) {
     const { d } = this, g = d.cab, n = 14, x = g.rail ?? .8, z0 = g.roof[0] + .1, z1 = g.roof[1] - .02;
@@ -435,15 +460,16 @@ export class Car {
     const { d, coat } = this, M = { paint: coat, gap: C.gap, clad: C.dark, gloss: C.gloss, gloss2: C.gloss, pane: C.glass, screen: C.glass, gasket: C.black, housing: C.housing, black: C.black, dark: C.dark, grey: C.grey, satin: C.satin, chrome: C.chrome, ice: C.ice, tail: C.tail, tailDim: C.tailDim, amber: C.amber, cup: coat, card: C.card, white: 0xf2f4f7, ...d.mats };
     this.M = M;
     // 문 둘레의 안쪽 벽과 안쪽 판은 문을 열 때만 보이므로 겉면보다 크게 합친다.
-    const hidden = t => t[5] === 'in' && t[4] !== 'gap';
-    for (const [pick, error] of [[hidden, INSIDE], [t => !hidden(t), SKIN]]) {
+    const line = t => t[5] === 'lip' || t[5] === 'in' && t[4] === 'gap', hidden = t => t[5] === 'in' && t[4] !== 'gap', key = p => p.map(q => Math.round(q * 2000) / 2000).join();
+    const pins = new Set([this.body, this.cabin].flatMap(k => (k?.pins ?? []).flatMap(p => [key(p), key(mirror(p))])));
+    for (const [pick, error] of [[hidden, INSIDE], [t => !hidden(t) && !line(t), SKIN], [line, SEAM]]) {
     const start = new Map();
     for (const skin of [this.body, this.cabin]) if (skin) for (const t of skin.t) if (pick(t)) {
       const V = [skin.v[t[0]], skin.v[t[1]], skin.v[t[2]]], mat = t[4]; let col = M[mat] ?? mat;
       for (const s of [1, -1]) {
         if (d.roofCol && skin === this.cabin && t[5] === 'top' && mat === 'paint') { col = d.roofCol; }
         const name = mat === 'screen' ? 'windscreen' : skin === this.cabin && t[3] === 'body' && d.cabinPart?.(t, skin) ? 'soft-top' : t[3] === 'body' ? 'body' : 'door-' + (t[3] * 2 + (s > 0 ? 0 : 1));
-        const P = V.map(v => s > 0 ? v.p : mirror(v.p)), N = d.flat && t[5] !== 'in' ? null : [0, 1, 2].map(i => skin.normal(t, i)).map(n => s > 0 ? n : mirror(n));
+        const P = V.map(v => s > 0 ? v.p : mirror(v.p)), N = d.flat && t[5] !== 'in' && t[5] !== 'lip' ? null : [0, 1, 2].map(i => skin.normal(t, i)).map(n => s > 0 ? n : mirror(n));
         if (s < 0) { P.reverse(); N?.reverse(); }
         // 도장 아래쪽의 옅은 그늘과 유리의 하늘빛 기울기
         const shade = P.map((q, i) => mat === 'paint' || mat === 'cup' ? (.84 + .16 * smooth(d.sill, d.sill + .34, q[1])) * (mat === 'cup' ? .9 : 1)
@@ -452,7 +478,8 @@ export class Car {
         part.tri(col, P, N || undefined, shade);
       }
     }
-    for (const [part, from] of start) part.lighten(error, from);
+    for (const [part, from] of start) part.lighten(error, from, undefined, { pins });
+    if (error === SKIN) { const p = this.part('body'), from = p.m.length; this.drawSeams(); p.lighten(SEAM, from); }
     }
   }
   finish(root) {
@@ -485,8 +512,9 @@ function seat(p, x, y, z, w, tone = [C.seat, C.seat2]) {
 }
 
 // 바퀴 하나: 트레드 홈과 둥근 어깨가 있는 타이어, 림 통, 입체 살, 브레이크 원판
+const level = { plain: false }; // 일반 형상을 줄이기 전의 밑그림은 바퀴 분할과 문틈을 간단하게 그린다
 export function wheel(p, s, x, z, R, w, st) {
-  const o = [s * x, R, z], X = v => s * (x + v), rr = st.rim * R, h = w / 2, col = st.col ?? C.alloy, n = st.n ?? 24;
+  const o = [s * x, R, z], X = v => s * (x + v), rr = st.rim * R, h = w / 2, col = st.col ?? C.alloy, n = st.n ?? (level.plain ? 24 : 28);
   const ring = (dx, r, a) => [X(dx), R + r * Math.sin(a), z + r * Math.cos(a)];
   // 첫 사각형은 fleet-wheels.js가 축을 읽는 표식(안쪽 .96R, 바깥 23 mm 안 R). 트레드 아래에 가려 보이지 않는다.
   { const a = 2 * Math.PI / n, i = -h, m = h - .023, g = [ring(i, R * .96, 0), ring(i, R * .96, a), ring(m, R, a), ring(m, R, 0)], N = q => unit([0, q[1] - R, q[2] - z]); p.tri(C.tyre, [g[0], g[1], g[2]], [N(g[0]), N(g[1]), N(g[2])], 1, true); p.tri(C.tyre, [g[0], g[2], g[3]], [N(g[0]), N(g[2]), N(g[3])], 1, true); }
@@ -520,9 +548,9 @@ export function wheel(p, s, x, z, R, w, st) {
 }
 
 export function build(id, root, spec, finish, tools) {
-  const { seatList } = tools;
-  const key = finish === 'hatch' ? 'hatch' : finish === 'van' ? 'van' : finish === 'amb' ? 'amb' : id, d = designs(key, spec);
-  const car = new Car(key, spec, d, typeof finish === 'number' ? finish : d.paint);
+  const { seatList } = tools; level.plain = !!tools.plain;
+  const key = finish === 'hatch' ? 'hatch' : finish === 'van' ? 'van' : finish === 'amb' ? 'amb' : finish === 'school' ? 'school' : id, d = designs(key, spec);
+  const car = new Car(key, spec, d, typeof finish === 'number' ? finish : d.paint, tools);
   car.slots = d.slots?.(tools) ?? seatList(id, spec, spec.height, spec.width / 2, spec.length / 2);
   car.hide(); car.arches(); car.doors(); if (car.cabin) car.windows();
   d.face?.(car); d.tailEnd?.(car); d.panels?.(car);
@@ -533,7 +561,8 @@ export function build(id, root, spec, finish, tools) {
   if (d.wipe && car.cabin) car.wipers(d.wipe);
   if (d.railCol) car.rails(d.railCol);
   if (d.fin !== false && car.cabin) car.fin(d.fin);
-  if (d.lid) { const [x0, y0, x1, y1] = d.lid; car.strip(-1, C.gap, [[-x1, y1], [-x0, y0], [x0, y0], [x1, y1]], .007, .0005, .002); }
+  if (d.lid) { const [x0, y0, x1, y1] = d.lid; car.seam('rear', [[-x1, y1], [-x0, y0], [x0, y0], [x1, y1]], { both: false }); }
+  car.bumpers();
   { const p = car.part('body'), from = p.m.length; car.underbody(); car.interior(); p.lighten(INSIDE, from); }
   car.wheels();
   d.extra?.(car, root);

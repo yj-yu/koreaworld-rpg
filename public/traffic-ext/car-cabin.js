@@ -4,12 +4,13 @@
 const { min, max, abs, round, floor, hypot } = Math;
 
 // Cabin box of one vehicle model in its own axes (x left, y up, z forward, metres), as the shader uniform uCab:
-// [half width, belt line, top of the glass, kind, rear end, front end]. kind 1 = car, 2 = city bus, null = no cabin drawn.
+// [half width, belt line, top of the glass, kind, rear end, front end]. kind 1 = car, 2 = city bus, 3 = coach, null = no cabin drawn.
 // Cars: the box of the glass vertices that src/fleet/exterior.js marked (aCoat 2); the belt line is read from the side windows only,
 // as a windscreen or tailgate glass reaches lower than the doors do.
 // City bus: the window band of the bus shader (veh[3] k 3: y 1.66 to 2.42, |z| under 4.55); seat tops at 1.5 m are an estimate.
 export function cabinBox(g, name = '') {
   if (/Bus/.test(name)) return [1.25, 1.5, 2.46, 2, -5.2, 5.2];
+  if (name.endsWith('coach')) return [1.2, 1.55, 2.95, 3, -5.8, 5.6]; // rows of seats over the luggage hold, side windows y 1.55 to 2.95
   const P = g?.attributes?.position, K = g?.attributes?.aCoat;
   if (!P || !K) return null;
   let hw = 0, top = -9, z0 = 99, z1 = -99, n = 0;
@@ -22,10 +23,10 @@ export function cabinBox(g, name = '') {
 }
 
 // Roof line beside a vehicle, as the tangent of its elevation seen from the car: for the left and the right side, the first building
-// met on a line straight out from the car (9, 15, 23, 33 m away) at five points along it (16 m back to 16 m ahead, the middle weighted
+// met on a line straight out from the car (9 to 70 m away, so a car on a wide junction still has a skyline) at five points along it (16 m back to 16 m ahead, the middle weighted
 // most, so the value changes smoothly as buildings pass). Heights come from the collision footprints (roofAt), the same boxes the
 // player walks on, so an open square or a bridge reads 0 and mirrors only the sky.
-const AWAY = [9, 15, 23, 33], ALONG = [-16, -8, 0, 8, 16], WEIGHT = [1, 2, 3, 2, 1], CELL = 4, MAX_TAN = 4;
+const AWAY = [9, 15, 23, 33, 48, 70], ALONG = [-16, -8, 0, 8, 16], WEIGHT = [1, 2, 3, 2, 1], CELL = 4, MAX_TAN = 4;
 export function streetSides(coll, version = () => 0) {
   const roofs = new Map(), sides = new Map();
   let seen = NaN, budget = 0, frame = -1;
@@ -44,7 +45,7 @@ export function streetSides(coll, version = () => 0) {
     let sum = 0;
     for (let a = 0; a < 5; a++) {
       const ox = x + fx * ALONG[a], oz = z + fz * ALONG[a];
-      for (let d = 0; d < 4; d++) {
+      for (let d = 0; d < AWAY.length; d++) {
         const h = roof(ox + lx * AWAY[d], oz + lz * AWAY[d]);
         if (h !== h) return NaN;
         if (h - y > 2.5) { sum += WEIGHT[a] * min(MAX_TAN, (h - y - 1) / AWAY[d]); break; }

@@ -44,6 +44,7 @@ function parsePack(ab) {
   const jl = dv.getUint32(4, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 8, jl))), body = 8 + jl, geos = new Array(meta.geos.length);
   const uF = (src, k, lut) => { const a = new Float32Array(src.length); for (let i = 0; i < a.length; i++) a[i] = lut ? lut[src[i]] : src[i] * k; return a; };
   function getGeo(idx) {
+    if (idx.length) return join(...idx.map(getGeo)); // 차체와 덧붙인 부품(노란 통학버스)
     if (geos[idx]) return geos[idx];
     const [vc, ic, fl, off] = meta.geos[idx]; let o = body + off;
     const pos = uF(new Int16Array(ab, o, vc * 3), 5e-4); o += vc * 6;
@@ -56,6 +57,12 @@ function parsePack(ab) {
   return { models: meta.models, getGeo };
 }
 
+const join = (a, b) => {
+  const g = a.clone(), n = a.attributes.position.count, put = (x, y) => { const o = new x.constructor(x.length + y.length); o.set(x); o.set(y, x.length); return o; };
+  for (const k in g.attributes) g.setAttribute(k, new T.BufferAttribute(put(a.attributes[k].array, b.attributes[k].array), 3));
+  g.setIndex(new T.BufferAttribute(put(a.index.array, b.index.array.map(i => i + n)), 1)); g.computeBoundingSphere();
+  return g;
+};
 let fleetPack = null, trafficPack = null;
 const cache = new Map(), parkedC = new Map();
 const fmb = bufferedDecoder(modelModule('lib/fmb2.js'));

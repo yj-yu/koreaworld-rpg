@@ -273,7 +273,9 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
     before.call(this, r, world, camera, ...a);
     if (gone || !tiers[STD]) return;
     for (const m of tiers) if (m) m.visible = !!mesh.parent && mesh.visible && m.count > 0;
-    if (!mesh.parent || !camera.isPerspectiveCamera) return;
+    // Reflection captures (skyline-light.js) see the main view's levels. Binning
+    // for their camera, then again for the main one, redid every module twice a frame.
+    if (!mesh.parent || !camera.isPerspectiveCamera || globalThis.__koopCapture) return;
     const rich = detailed(scene), zoom = Math.min(1, 1.7320508 / camera.projectionMatrix.elements[5]) ** 2;
     const key = [mesh.count, mesh.instanceMatrix.version, mesh.instanceColor?.version, mesh.morphTexture?.version, rich, zoom.toFixed(1)].join();
     eye.setFromMatrixPosition(camera.matrixWorld);

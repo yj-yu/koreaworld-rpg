@@ -103,6 +103,49 @@ try {
   }
   assert.ok(std.geometry.index.count <= 15000 && far.geometry.index.count < std.geometry.index.count, 'three shapes, each lighter than the last');
   assert.ok(Math.abs(lo.material.wR - std.material.wR) < .01, 'standard wheel radius');
+  // The people in a car are drawn from its cabin box (uCab), so every distance gives the shader the same box, for every kind.
+  const kinds = [...new Set(traffic.agents.map(a => a.im).filter(m => m?.rIM?.std && m.rIM.far))];
+  assert.ok(kinds.length > 5, 'several kinds');
+  const cab = m => {
+    const s = { uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms), vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    m.material.onBeforeCompile(s);
+    return [...s.uniforms.uCab.value];
+  };
+  for (const k of kinds) {
+    const box = cab(k.rIM);
+    for (const q of ['std', 'far']) assert.deepEqual(cab(k.rIM[q]), box, k.name + ' same cabin at ' + q);
+  }
+  // Drive for 40 s: brake lamps follow the deceleration without flashes, and the wheels turn by the distance the body moved.
+  const cars = new Map(), dt = 1 / 60, lit = a => (Math.floor(a.im.sigA[a.slot]) & 4) > 0;
+  let slowing = 0, dark = 0, steady = 0, wrong = 0, flash = 0, turned = 0, off = 0;
+  for (let i = 0; i < 2400; i++) {
+    traffic.update(dt, st.pos);
+    for (const a of traffic.agents) {
+      const m = a.motion, o = cars.get(a);
+      if (!a.active || !a.edge || a.isBus || a.sr || a.pursuit) { cars.delete(a); continue; }
+      const on = lit(a), moved = o && Math.hypot(m[4] - o.x, m[6] - o.z), n = { x: m[4], z: m[6], v: m[1], wp: a.wp || 0, on, since: 0, dw: m[2], yaw: m[9], spawn: a.spawnN, age: o && o.spawn === a.spawnN ? o.age + 1 : 0 };
+      if (o && moved < o.v * dt * 1.8 + .01) {
+        const dec = (o.v - m[1]) / dt;
+        n.since = on === o.on ? o.since + 1 : 0;
+        if (m[1] > .5 && dec > 1.6 && dec < 12) slowing++, dark += !on;
+        if (m[1] > 3 && dec < .2 && o.dec < .2 && on && o.since > 20 && !m[2]) steady++, wrong += o.dec30 > 20;
+        n.dec = dec; n.dec30 = dec < .2 ? (o.dec30 || 0) + 1 : 0;
+        if (on !== o.on && !o.on && o.since > 0 && o.since < 14 && m[1] < 1) flash++;
+        // a car placed somewhere new has no earlier position, so its first step rolls by speed instead
+        if (m[1] > 1 && n.age > 1) {
+          const roll = ((n.wp - o.wp + 1.5) % 1 - .5) * 6.283 * (a.im.hi?.[1].wR || a.im.wR);
+          off = Math.max(off, Math.abs(roll - moved)); if (Math.abs(n.yaw - o.yaw) > .002) turned++;
+        }
+      }
+      cars.set(a, n);
+    }
+  }
+  assert.ok(slowing > 200 && turned > 200, `enough braking (${slowing}) and turning (${turned}) frames`);
+  assert.ok(dark / slowing < .02, `brake lamps dark in ${dark} of ${slowing} braking frames`);
+  assert.equal(wrong, 0, 'brake lamps go out within a third of a second');
+  assert.equal(flash, 0, 'no dropout while a car creeps to a stop');
+  assert.ok(off < .002, 'wheel roll equals the distance moved, off by ' + off);
+  console.log('[PASS] same cabin in all tiers for', kinds.length, 'kinds; brake lamps lit in', slowing - dark, 'of', slowing, 'braking frames; roll error', off.toExponential(1), 'm over', turned, 'turning frames');
   console.log('[PASS] camera turn, one street car design at every distance, signal and color continuity, triangles per sedan', lo.geometry.index.count / 3, 'standard', std.geometry.index.count / 3, 'far', far.geometry.index.count / 3);
 } finally {
   traffic.dispose();

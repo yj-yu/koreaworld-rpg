@@ -160,7 +160,7 @@ function wheelMat(base, g, name, TM, lowSpec) {
     const U = s.uniforms, none = () => [0, 0, 0, 0, 0, 0, 0, 0];
     U.uA = { value: A }; U.uW = { value: uB }; U.uZ = { value: uZ }; U.uLens = { value: TM.roadLens?.[name] || none() };
     if (g.busRows) U.uBusRows.value = g.busRows;
-    U.uCab = { value: cabinBox(g, name) || none().slice(2) };
+    U.uCab = { value: cabinBox(g.cabOf || g, name) || none().slice(2) };
   };
   // glazing shows the cabin, glazing and paint mirror the building fronts (traffic-ext/car-cabin.js, veh shader CAR_CABIN)
   if (!lowSpec) m.defines.CAR_CABIN = 1;

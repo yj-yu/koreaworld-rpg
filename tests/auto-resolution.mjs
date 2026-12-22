@@ -85,29 +85,49 @@ Object.assign(globalThis, {
     observe(target, options) { if (target === network && options.childList) onNetworkChange = this.callback; }
   },
   addEventListener(type, fn, capture) { if (type === 'keydown' && capture === true) menuKey = fn; },
-  setInterval(fn, ms) { if (ms === 2000) poll ??= fn; if (ms === 400) suggest ??= fn; },
+  setInterval(fn, ms) { if (ms === 1000) poll ??= fn; if (ms === 400) suggest ??= fn; },
 });
 const { createUi } = await import('../public/ui/menu.js');
 const gpu = rig(1.5), st = {}, presets = [];
 const env = {
   sampleFps: gpu.sample, quality: 'high',
   get perf() { throw Error('unexpected percentile sort'); },
-  setQuality(q, automatic) { assert.equal(automatic, true); presets.push(q); gpu.set(1.15, automatic); },
+  setQuality(q, automatic) { presets.push(q + (automatic ? '' : '!')); env.quality = q; gpu.set(1.15, automatic); },
 };
 const ui = createUi({ env, st, map: {}, toast() {} });
-for (const [obj, key, value] of [[document, 'hidden', true], [ui.settings, 'q', 'high'], [st, 'fpsCap', 30]]) {
-  poll(); obj[key] = value; poll(); poll(); obj[key] = 0;
+// The frame guard (public/lib/frame-guard.js) reads the frame rate and the main thread's work each second.
+let ratio = 1.5;
+const sizes = [];
+window.__game = { workMs: 6, renderer: { getPixelRatio: () => ratio, setPixelRatio(v) { sizes.push(ratio = v); } } };
+for (let n = 0; n < 12; n++) poll(); // loading grace
+assert.equal(globalThis.__koopReflectSlow, undefined);
+for (const [obj, key, value] of [[document, 'hidden', true], [ui.settings, 'q', 'high']]) {
+  poll(); obj[key] = value; for (let n = 0; n < 6; n++) poll(); obj[key] = 0;
 }
-assert.deepEqual(gpu.changes, []);
-poll(); poll();
-assert.deepEqual(gpu.changes, [1.5 * .85]);
-assert.deepEqual(presets, []);
-poll(); poll();
-assert.deepEqual(presets, ['med']);
-console.log('ok: automatic mode only, no extra statistics sampling');
+assert.deepEqual(sizes, [], 'hidden tab and a chosen preset keep the resolution');
+assert.deepEqual(presets, [], 'and the preset');
+assert.equal(globalThis.__koopReflectSlow, 3, 'a chosen preset still lets window reflections update less often');
+assert.equal(window.__game.frameGuard.steps.length, 1);
+for (let n = 0; n < 40; n++) poll();
+assert.deepEqual(sizes.map(v => +v.toFixed(3)), [1.32, 1.162], 'GPU bound: resolution first, two small steps');
+assert.deepEqual(presets, ['med', 'low'], 'then the preset, one step at a time');
+assert.deepEqual(window.__game.frameGuard.steps.map(s => s[0]), ['reflect', 'dpr', 'dpr', 'quality', 'quality']);
+// Clear headroom for a while undoes the steps in reverse order, calmly.
+window.__fps = 60; window.__game.workMs = 4;
+for (let n = 0; n < 19; n++) poll();
+assert.deepEqual(presets, ['med', 'low'], 'no step back up within the first 20 seconds');
+poll();
+assert.deepEqual(presets, ['med', 'low', 'med!']);
+for (let n = 0; n < 200; n++) poll();
+assert.deepEqual(presets, ['med', 'low', 'med!', 'high!']);
+assert.equal(+ratio.toFixed(3), 1.5);
+assert.equal(globalThis.__koopReflectSlow, 1);
+assert.equal(window.__game.frameGuard.steps.length, 0);
+console.log('ok: frame guard steps down by bottleneck and back up calmly');
 
 // Joining a room must clear the solo override without changing the DPR or quality preset.
 let state = 'connecting';
+const presetsBefore = presets.slice(), changesBefore = gpu.changes.slice();
 window.__game = { online: { status: () => ({ state }) } };
 env.pinnedTod = 'night';
 env.pinTod = id => { env.pinnedTod = id; };
@@ -118,8 +138,8 @@ state = 'offline';
 onNetworkChange();
 assert.equal(sky.hidden, false);
 assert.equal(env.pinnedTod, '');
-assert.deepEqual(presets, ['med']);
-assert.deepEqual(gpu.changes, [1.5 * .85, 1.15]);
+assert.deepEqual(presets, presetsBefore);
+assert.deepEqual(gpu.changes, changesBefore);
 console.log('ok: network transitions release the sky override and preserve display quality');
 
 // The collapsed keyboard bar must still offer one action after onboarding.

@@ -148,8 +148,9 @@ if(lotStone>.001){
     float grey=dot(tB,vec3(.3,.59,.11));
     tB=mix(tB,vec3(grey)*vec3(1.01,1.,.975),.55*lotStone);
     // Crystals of flamed granite, a few centimetres down to millimetres.
-    float fleck=uTrace<.5?0.:(trN(r03(vTrL.xz,41.,1024.))-.5)*(1.-S(.006,.02,uFw))+(trN(r03(vTrL.xz,137.,1024.))-.5)*(1.-S(.002,.007,uFw));
-    stone=vec3(slab.x*(1.+.3*fleck)*(1.-.5*slab.y)*(1.+.46*dirt.r+.3*dirt.b)*(1.-.36*border));
+    float fleck=uTrace<.5?0.:(trN(r03(vTrL.xz,71.,1024.))-.5)*(1.-S(.006,.02,uFw))+(trN(r03(vTrL.xz,190.,1024.))-.5)*(1.-S(.002,.007,uFw));
+    fleck+=uTrace<.5?0.:.9*step(.74,trH(floor(r03(vTrL.xz,150.,1024.))))*(1.-S(.002,.008,uFw));
+    stone=vec3(slab.x*(1.+.42*fleck)*(1.-.5*slab.y)*(1.+.46*dirt.r+.3*dirt.b)*(1.-.36*border));
   }
   tB*=mix(vec3(1.),stone,lotStone);
   lotGroove=max(lotGroove,lotStone*mortar);

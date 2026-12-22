@@ -31,7 +31,7 @@ import { schoolTime, yardsFromMesh, yardDist, VAN_DWELL, CAR_DWELL } from '../pu
   assert.equal(Y.length, 1, 'only the dirt plate is a yard'); assert.ok(Math.abs(Y[0].Lx - 60) < 1e-4 && Math.abs(Y[0].D - 34) < 1e-4 && Math.abs(Y[0].ux - Math.cos(0.5)) < 1e-6 && Math.abs(Y[0].uz + Math.sin(0.5)) < 1e-6);
   assert.equal(yardDist(Y[0], 10, 20), 0); assert.ok(Math.abs(yardDist(Y[0], 10 + Math.cos(0.5) * 40, 20 - Math.sin(0.5) * 40) - 10) < 1e-6);
   const TM = JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8')), row = TM.agentSpec.find(r => r[0] === 'schoolvan');
-  assert.ok(row && row[1] === 'suv_mid' && row[2] === 'van' && row[3] > 0 && !row[4] && row.length === 8 && row[6].every(c => (c >> 16) > 0xe0 && ((c >> 8) & 255) > 0xb0 && (c & 255) < 0x20) && TM.freightSpec.schoolvan.z === 'school', 'yellow school van row, zone school');
+  assert.ok(row && row[1] === 'suv_mid' && row[2] === 'school' && row[3] > 0 && !row[4] && row.length === 8 && row[6].every(c => (c >> 16) > 0xe0 && ((c >> 8) & 255) > 0xb0 && (c & 255) < 0x20) && TM.freightSpec.schoolvan.z === 'school', 'yellow school van row, zone school');
   console.log('[PASS] 1. weekday windows 07:30 to 08:50 and 15:30 to 16:50, yards from the mesh, yellow van row');
 }
 

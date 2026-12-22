@@ -87,7 +87,7 @@ try {
   const paint = new THREE.Color();
   for (const im of [blue, green]) {
     const colors = Array.from({length:6}, (_, i) => im.getColorAt(i, paint).getHex());
-    assert.deepEqual(new Set(colors), new Set([0xd42930, 0x165cc7]));
+    assert.deepEqual(new Set(colors), new Set(im === blue ? [0x165cc7, 0xd42930] : [0x37932b]));
     const length = g => { g.computeBoundingBox(); return g.boundingBox.max.z - g.boundingBox.min.z; };
     assert.ok(Math.abs(length(im.rIM.geometry) - length(high.geometry)) < .1);
   }

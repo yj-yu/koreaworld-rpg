@@ -18,9 +18,12 @@ const chunks = new Map(), chunk = (tx, tz) => {
 };
 const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) c = !c; return c; };
 const inBldg = (x, z) => { const d = chunk(Math.floor(x / 500), Math.floor(z / 500)); return !!d?.buildings?.some(b => inPoly(x, z, b.pts)); };
+// Gates that stood across a public walking street: Hongdae's Red Road (어울마당로), which has no apartment entrance there.
+const PUBLIC = [[-5002.4, 1732.1]];
 const keep = [];
 for (const r of rows) {
   const [, x, , z, yaw] = r, bx = -Math.sin(yaw), bz = -Math.cos(yaw), ax = -bz, az = bx;
+  if (PUBLIC.some(([a, b]) => Math.hypot(a - x, b - z) < 2)) continue;
   if (![[0, 2.5], [0, 5], [0, 8], [-2.5, 5], [2.5, 5]].some(([u, v]) => inBldg(x + ax * u + bx * v, z + az * u + bz * v))) keep.push(r.slice(1));
 }
 console.log(`[gates] ${NAME}: ${rows.length} rows, ${rows.length - keep.length} against a wall, ${keep.length} kept`);

@@ -35,7 +35,7 @@ for (const id of Object.keys(pack.models)) {
     // The taxi lens strip sits in its dark housing: trim vertices follow within a few centimetres along the entire swept strip.
     // Measured to the trim faces: flat housing is baked with few vertices.
     const trim = [], vertex = i => new T.Vector3().fromBufferAttribute(position, i), ix = body.geometry.index.array, near = new T.Vector3();
-    for (let i = 0; i < ix.length; i += 3) if (!aCoat.getX(ix[i]) && position.getZ(ix[i]) > 1.4) trim.push(new T.Triangle(vertex(ix[i]), vertex(ix[i + 1]), vertex(ix[i + 2])));
+    for (let i = 0; i < ix.length; i += 3) if ([0, 9].includes(aCoat.getX(ix[i])) && position.getZ(ix[i]) > 1.4) trim.push(new T.Triangle(vertex(ix[i]), vertex(ix[i + 1]), vertex(ix[i + 2])));
     for (let i = 0; i < position.count; i++) if (aCoat.getX(i) === 3) {
       const v = vertex(i);
       assert.ok(trim.some(t => t.closestPointToPoint(v, near).distanceTo(v) < .035), 'taxi headlight separated from fascia at ' + v.toArray());

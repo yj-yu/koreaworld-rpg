@@ -55,13 +55,12 @@ try {
   assert.ok(!ims['traffic-light-poles'].visible && traffic.root.getObjectByName('traffic-light-poles-lo')?.visible, 'signal poles drawn through the in-view copy');
   assert.deepEqual(Object.keys(ims).sort(), expectIms, `Expected ${expectIms.length} instanced meshes`);
 
-  // 2) Shared city-bus red/blue livery verification (alternating 0x165cc7 / 0xd42930 per commit 81991bfd5)
+  // 2) City bus colours follow the route kind the line number is picked by (public/carjack/street-traffic.js catOf): trunk blue, express red, branch green
   const col = new THREE.Color();
   const hexAt = (im, i) => { im.getColorAt(i, col); return col.getHex(); };
-  assert.equal(hexAt(ims['traffic-blueBus'], 0), 0x165cc7, 'Blue bus livery (even slot)');
-  assert.equal(hexAt(ims['traffic-blueBus'], 1), 0xd42930, 'Red bus livery (odd slot)');
-  assert.equal(hexAt(ims['traffic-greenBus'], 0), 0xd42930, 'Red bus livery on greenBus (even slot)');
-  assert.equal(hexAt(ims['traffic-greenBus'], 1), 0x165cc7, 'Blue bus livery on greenBus (odd slot)');
+  for (let i = 0; i < 4; i++) assert.equal(hexAt(ims['traffic-blueBus'], i), 0x165cc7, 'trunk bus is blue');
+  for (let i = 4; i < 6; i++) assert.equal(hexAt(ims['traffic-blueBus'], i), 0xd42930, 'express bus is red');
+  for (let i = 0; i < 6; i++) assert.equal(hexAt(ims['traffic-greenBus'], i), 0x37932b, 'branch bus is green');
 
   // 3) The street bus is drawn as baked: the pack already holds its LED boards and lamps
   const busVerts = ims['traffic-blueBus'].geometry.attributes.position.count;

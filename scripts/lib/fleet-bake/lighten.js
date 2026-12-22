@@ -5,7 +5,7 @@ await S.ready;
 // mesh: {p, n, c} 삼각형마다 꼭짓점 셋(각 xyz), m: 삼각형마다 재질 값. 같은 꼴로 돌려준다.
 // normal, color: 법선과 색이 1만큼 어긋날 때를 몇 m 어긋난 것으로 볼지
 // s가 있으면 색 대신 음영(꼭짓점마다 하나)으로 잰다. 도장 색이 달라도 같은 차는 같은 삼각형으로 줄어야 한다.
-export function simplify({ p, n, c, m, s }, error, { normal = .012, color = .05, keep = true, prune = false } = {}) {
+export function simplify({ p, n, c, m, s }, error, { normal = .012, color = .05, keep = true, prune = false, pins } = {}) {
   const ids = new Map(), P = [], A = [], M = [], from = [], I = new Uint32Array(p.length / 3), first = new Map(), lock = [];
   for (let i = 0; i < I.length; i++) {
     const v = [0, 1, 2].map(k => Math.round(p[i * 3 + k] * 2000) / 2000), a = [0, 1, 2].map(k => Math.round(n[i * 3 + k] * 127) / 127), q = [0, 1, 2].map(k => (s ? s[i] : Math.max(0, c[i * 3 + k]) ** (1 / 2.2))); // 눈이 느끼는 밝기 차이로 잰다
@@ -16,7 +16,7 @@ export function simplify({ p, n, c, m, s }, error, { normal = .012, color = .05,
     if (keep) { const f = first.get(at); if (!f) first.set(at, { mat, all: [id] }); else { f.all.push(id); if (f.mat !== mat) f.mixed = true; } }
     I[i] = id;
   }
-  for (const f of first.values()) if (f.mixed) for (const id of f.all) lock[id] = 2;
+  for (const [at, f] of first) if (f.mixed || pins?.has(at)) for (const id of f.all) lock[id] = pins?.has(at) ? 1 : 2; // pins: 두 부품이 맞닿는 선의 꼭짓점은 양쪽에서 똑같이 남는다
   const [R] = S.simplifyWithAttributes(I, new Float32Array(P), 3, new Float32Array(A), 6, [normal, normal, normal, color, color, color], new Uint8Array(lock), 0, error, ['ErrorAbsolute', 'Permissive', ...(prune ? ['Prune'] : [])]);
   const out = { p: [], n: [], c: [], m: [], s: [] };
   for (let i = 0; i < R.length; i++) {

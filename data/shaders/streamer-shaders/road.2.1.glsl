@@ -4,7 +4,7 @@ stPbr=(texelRoughness.rgb-.502)*(stNear*stRoad);
 stPbr.xy=mix(stPbr.xy,roadScan.xy*1.65,.74*grainMix);
 #endif
 if(stRoad>.0){
-  float polish=stNear*(.04+.085*rdWt+.075*mac)+.095*stRepair;
+  float polish=stNear*(.04+.085*rdWt+.075*mac);
   rdRough=clamp(rdRough+.32*stPbr.b+roadScan.z-stRoad*(polish+.22*stOil),.56,1.);
 }
 float rdFilm=mix(.60,.26,rdPud);

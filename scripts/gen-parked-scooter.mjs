@@ -18,15 +18,15 @@ setFleetSpecs(J('public/data/world-static.json').fleetSpecs); setFleetDetails(J(
 globalThis.document ??= { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({}) }) }) };           // 번호판 글자 캔버스는 쓰지 않는다
 const FM = await import('./lib/fleet-bake/models.js');
 
-/** 차체 도색(0xf2f4f7, 틈새 쪽은 어둡게 구워져 있어 밝기가 아니라 빛깔로 가린다). 뒤 배달통은 흰색으로 남긴다 */
-const painted = ([r, g, b], y, z) => b > .5 && Math.abs(r / b - .937) < .006 && Math.abs(g / b - .955) < .006 && !(y > .85 && z < -.25);
+/** 차체 도색: 재질 번호 0(파랑 바이트의 아래 세 비트, scripts/lib/fleet-bake/thin.js sign) */
+const painted = b => (Math.round(b ** (1 / 2.2) * 255) & 7) === 0;
 /** 펼친 삼각형 → 같은 정점을 합친 { P, N, C, X, I } */
 function pack(look) {
   const { position: p, normal: n, color: c } = FM.parkedGeometry('scooter_125', look).attributes, map = new Map(), g = { P: [], N: [], C: [], X: [], I: [] };
   const at = (a, i) => [a.getX(i), a.getY(i), a.getZ(i)], cross = i => { const [a, b, d] = [0, 1, 2].map(k => at(p, i - i % 3 + k)), u = b.map((v, k) => v - a[k]), w = d.map((v, k) => v - a[k]); return [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; };
   for (let i = 0; i < p.count; i++) {
     const f = cross(i), fl = Math.hypot(...f); if (fl < 1e-9) continue;                                                     // 넓이 없는 면은 버린다
-    let col = [c.getX(i), c.getY(i), c.getZ(i)]; const paint = painted(col, p.getY(i), p.getZ(i)); col = paint ? [1, 1, 1] : col.map(v => Math.min(.95, v));
+    let col = [c.getX(i), c.getY(i), c.getZ(i)]; const paint = painted(col[2]); col = paint ? [1, 1, 1] : col.map(v => Math.min(.95, v));
     const m = at(n, i), l = Math.hypot(...m), nn = l > .5 ? m.map(v => v / l) : f.map(v => v / fl), q = [p.getX(i), Math.max(0, p.getY(i)), p.getZ(i)];
     const k = [...q.map(v => Math.round(v * 2e4)), ...nn.map(v => Math.round(v * 200)), ...col.map(v => Math.round(v * 2e3))].join();
     if (!map.has(k)) { map.set(k, g.P.length / 3); g.P.push(...q); g.N.push(...nn); g.C.push(...col); g.X.push(0); }
