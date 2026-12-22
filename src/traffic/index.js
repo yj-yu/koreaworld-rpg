@@ -1004,13 +1004,13 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         const e = edges[id];
         if (!fn(e)) return;
         let k = e.kr && !e.c && !wantBus && !hw && !zn && RX?.HW_SPAWN ? Mmax(2, Mround(e.L / 1000 * RX.HW_SPAWN)) : 1 + (e.c <= 2 && !wantBus);
-        // extra Seoul slots start where the traffic is: by carriageway area (width x length up to 200 m), so a 10 lane avenue outweighs
-        //   an alley about 17 to 1 (one sample per edge let the many side streets take most of them, off the big roads the player sees)
-        //   and eight times more often ahead of the camera on a link that drives towards it, so they come into view: the base fleet is
-        //   spread round the player and at a junction most of it queued behind the view (Gangnam Station north view, 2026-12-22: about
-        //   140 of 155 cars within 400 m were behind the camera)
+        // Seoul cars (base and extra) start where the traffic is and where it will be seen: by carriageway area (width x length up to
+        //   200 m), so a 10 lane avenue outweighs an alley about 17 to 1, and eight times more often ahead of the camera on a link that
+        //   drives towards it. Spread evenly round the player, most of the fleet queued behind the view at junctions (Gangnam Station
+        //   north view, 2026-12-22: about 140 of 155 cars within 400 m behind the camera). Same fleet and cost; base cars in that view
+        //   within 400 m went from 3 to 10 to 11 to 19 (headless). The pop-in rule (none within 220 m in view) is unchanged.
         //   (extra cars use the whole ring, not NEAR_R: the links ahead that feed the view start 220 m out, past most of NEAR_R's cone)
-        if (xSp && local) {
+        if (local) {
           const a = nodes[e.u], b = nodes[e.v], ahead = (e.mx - px) * fx + (e.mz - pz) * fz > 0;
           k = Mmax(1, Mround(e.w * Mmin(e.L, 200) / 400)) * (ahead && a && b && (b[0] - px) ** 2 + (b[1] - pz) ** 2 < (a[0] - px) ** 2 + (a[1] - pz) ** 2 ? 8 : 1);
         }
