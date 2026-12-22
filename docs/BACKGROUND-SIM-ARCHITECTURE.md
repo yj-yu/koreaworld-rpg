@@ -60,6 +60,10 @@ KO-OP의 백그라운드 시뮬레이션 v2는 브라우저 게임 클라이언�
 3. **매 주기 한국 공공 통계 칼만 이득 보정 (`kr-calibration-anchors.json`, `korean-calibrator.mjs`, `kr_calibrator.py`)**
    - 한국은행(물가 목표 2.0%, 기준금리 3.25%, 금리 파급 탄력성), 통계청(소비자물가, 기업생멸 폐업률, 합계출산율, 고령화율, 삶의 질 6.4/10), KOSIS(17개 시도 인구, 외로움 21.1%), 질병관리청(스트레스 인지율 25.9%), 서울 생활인구(`OA-15439`), 한국 접촉 조사(Son et al. 2025, 일평균 4.81명) 실측 기준표(`measured: true`)를 사용합니다.
    - 시뮬레이션 추정치(`estimated: true`)를 정적 숫자로 덮어쓰지 않고, 제한된 칼만 이득 `K`(기본 `0.25`)으로 오차 수정 보정을 수행합니다. 진행 중인 충격이나 플레이어 정책 실험이 있을 때는 이득을 자동 감쇠(`x 0.25`, `x 0.40`)해 반사실적 정책 효과를 보존하며, 모든 보정 이력은 `GET /api/calibration` 원장(Calibration Ledger)에 투명하게 남깁니다.
+4. **공공 통계 기준표 검증, 갱신 및 무중단 핫 리로드 (`scripts/refresh-kr-stats-anchors.mjs`, `POST /anchors/reload`, `POST /api/calibration/reload`)**
+   - `npm run anchors:check` (`--check`)는 오프라인에서 `kr-calibration-anchors.json`의 스키마, 유한 범위, 성인 연령 비중 합계, 출처 메타데이터(`agency`, `period`, `reference`, `measured`), 참조 데이터 파일, 금지 문장부호를 검증합니다.
+   - `npm run anchors:refresh` (`--fetch`)는 환경 변수 `$SEOUL_OPEN_API_KEY` (`openapi.seoul.go.kr`, 서울 생활인구 `SPOP_LOCAL_RESD_JACHI` 및 버스 승하차 `CardBusTimeNew`)와 `$DATA_GO_KR_API_KEY` (`apis.data.go.kr`, 소상공인 상가 정보 `storeListInDong`)로 실측 스냅샷을 조회하며, HTTPS 고정 호스트, `redirect: 'error'`, 이상치 급변 차단, 임시 파일 검증 후 원자적 교체(`fs.renameSync`)를 적용합니다. 요청 URL, API 키, 원시 오류 본문은 어떤 로그에도 출력하지 않습니다.
+   - 실행 중인 서비스는 `POST /anchors/reload` (`macro-service.mjs`, 토큰 보호, 요청 본문의 임의 경로 무시)와 `POST /api/calibration/reload` (`backbone.py`, `KoreanStatsCalibrator`와 `RealityAuditor`를 락 아래에서 원자적 교체 후 `macro-service`로 전달, `macro-service` 오프라인 시 HTTP 200 `degraded: true`로 안전 저하)를 통해 재시작 없이 최신 실측 기준표를 반영합니다.
 
 ### 실행과 검증
 
@@ -71,6 +75,10 @@ KO-OP의 백그라운드 시뮬레이션 v2는 브라우저 게임 클라이언�
 npm run sim:macro -- --port 8788 --state-dir .cache/nationsim-state
 npm run sim:mind -- --port 8787 --state-file .cache/nationsim-state/minds-cold.jsonl
 python3 research/nationsim/backbone.py --profile rtx5080-dev --macro http://127.0.0.1:8788 --minds http://127.0.0.1:8787 --state-dir .cache/nationsim-state
+
+# 한국 공공 통계 기준표 오프라인 검증 및 선택적 온라인 갱신 + 핫 리로드
+npm run anchors:check
+npm run anchors:refresh -- --dry-run
 
 # 백그라운드 시뮬레이션 전체 단위 + Simile 접지 + 한국 통계 보정 + 3서비스 E2E 테스트
 npm run test:bg-sim
@@ -98,10 +106,12 @@ KO-OP Background Simulation v2 runs citizen mobility, Simile interview-grounded 
 3. **Meso City + Macro Nation Layer (`research/seoulsim/macro-service.mjs`, `korean-calibrator.mjs`, `kr-calibration-anchors.json`, default port `8788`)**
    - Reuses existing pure models (`public/economy/econ-core.js`, `public/gov/gov-model.js`, `public/gov/gov-nation.js`, `research/seoulsim/society/diffusion.mjs`) to step Seoul's 25 districts and Korea's 17 provinces / 228 municipalities continuously.
    - Performs periodic bounded Kalman-gain assimilation (`POST /calibrate`, `GET /calibration`) against measured Korean economic benchmarks (Bank of Korea, Statistics Korea) with automatic gain dampening during active shocks or policy experiments.
+   - Supports zero-downtime validated anchor reloading via `POST /anchors/reload` (token-protected, ignores arbitrary paths in request bodies, preserves prior in-memory anchors on validation failure).
 4. **Reality-Gap Auditor and Periodic Calibration Coupler (`research/nationsim/sim_audit.py`, `kr_calibrator.py`, `macro_bridge.py`)**
    - `MacroCoupler` synchronizes all three services off the simulation thread (`http_pool`), so GPU ticks never stall on network I/O.
    - `RealityAuditor` compares live simulated distributions and panel diversity (`sdRatioVsRef`, `testRetestConsistency`, KOSIS loneliness/life-sat, Seoul 25-gu living population, KOSIS 17-sido shares) against static public references (`GET /api/audit`).
    - `KoreanStatsCalibrator` orchestrates periodic calibration cycles (`GET /api/calibration`, `POST /api/calibration/run`) and maintains a transparent Calibration Ledger separating `measured` Korean statistics from `estimated` model states.
+   - `scripts/refresh-kr-stats-anchors.mjs` validates (`--check`) and optionally fetches (`--fetch`) measured public snapshots over HTTPS from `openapi.seoul.go.kr` (`$SEOUL_OPEN_API_KEY`) and `apis.data.go.kr` (`$DATA_GO_KR_API_KEY`) with `redirect: 'error'`, schema/range/outlier guardrails, atomic file writes, provenance logging, and strict zero-secret/URL logging. `POST /api/calibration/reload` on `backbone.py` reloads `KoreanStatsCalibrator` and `RealityAuditor` atomically under lock and forwards the reload to `macro-service` (degrading cleanly with HTTP 200 and `degraded: true` when `macro-service` is offline).
 
 ### Atomic Checkpointing and Recovery
 
@@ -117,7 +127,11 @@ All three services persist state atomically via temp file plus atomic rename (`o
 # One-command 3-service workstation launch (auto CPU fallback if no GPU)
 ./scripts/run-rtx5080-server.sh
 
-# Run full unit + Simile grounding + Korean calibration + live 3-service E2E test suite
+# Validate Korean public-statistics anchors offline, or test online refresh in dry-run mode
+npm run anchors:check
+npm run anchors:refresh -- --dry-run
+
+# Run full unit + Simile grounding + Korean calibration + anchor refresh + live 3-service E2E test suite
 npm run test:bg-sim
 ```
 

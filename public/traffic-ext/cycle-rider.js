@@ -1,7 +1,7 @@
 // People on bicycles. The bicycle (bicycle.js) carries nobody in its model: a rider is one of the game's own citizens
 // (npc/citizen-double.js), or the player's avatar, bent onto the saddle, grips and turning pedals with the same joint solution as the
 // scooter rider (carjack/carjack.js fitRider). Pose angles are estimates.
-import { bikeGeometry, bikeMaterial, pedalAt, detailed, zoomed, FIT, FOLD } from './bicycle.js';
+import { bikeGeometry, bikeMaterial, bikeReady, pedalAt, detailed, zoomed, FIT, FOLD } from './bicycle.js';
 import { loadCitizen, releaseCitizen } from '../npc/citizen-double.js';
 
 const { PI, min, max, abs, sqrt } = Math, TURN = 2 * PI;
@@ -93,6 +93,9 @@ export function fitCyclist(THREE, w, F) {
   return pose;
 }
 
+// False while the bicycles of a fleet are still being shaped.
+export const cyclesReady = () => bikeReady('city', 'far', 'plain');
+
 // The instanced bicycles of one pool of riders ({ i, on, v, ... }) with a citizen on each.
 export function createCycleFleet(THREE, scene, name, riders) {
   // `mesh` holds every bicycle with a plain outline model: the distance, all shadows, and the places other modules read. Bicycles near
@@ -168,7 +171,7 @@ export function createCycleFleet(THREE, scene, name, riders) {
     mesh, place, clear, release,
     commit() {
       rich = detailed(scene); reach = zoomed();
-      if (!layers[1] && [...close.values()].includes(1)) layers[1] = mesh.detail = layer('detail', '-detail');
+      if (!layers[1] && [...close.values()].includes(1)) if (!bikeReady('city', 'detail')) for (const i of close.keys()) close.set(i, 0); else layers[1] = mesh.detail = layer('detail', '-detail');
       for (const m of layers) m.count = 0;
       for (let i = 0; i < N; i++) {
         const j = i * 2, folded = close.has(i);

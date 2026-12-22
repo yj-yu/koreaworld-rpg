@@ -5,6 +5,7 @@
 // node scripts/build-playgrounds.mjs. It includes road points and widths.
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
+import { RFLAG_ONEWAY } from '../src/chunk-format.js';
 import { editSeoulRoads } from './lib/edit-seoul-roads.mjs';
 
 const write = process.argv.includes('--write');
@@ -14,11 +15,11 @@ const { tile, save } = editSeoulRoads();
 // A tile can be regenerated or edited independently. Only replace the known
 // source path, never another way that happens to occupy its old slot.
 function fit(tx, tz, i, c, before, after, width = c === 7 ? 2.6 : 5.2,
-    originalWidth = c === 7 ? 2.6 : 5.2) {
+    originalWidth = c === 7 ? 2.6 : 5.2, flags = 0) {
   const road = tile(tx, tz).roads[i];
   const here = [tx, tz, i].join('/');
   assert.equal(road.c, c, here);
-  assert.equal(road.flags, 0, here);
+  assert.equal(road.flags, flags, here);
   const points = Array.from(road.pts, n => Math.round(n * 10) / 10);
   if (isDeepStrictEqual(points, after)) {
     assert.equal(road.w, width, here);
@@ -91,4 +92,56 @@ fit(-1, 1, 1, 7, [...trail, -406.2,704.1, ...plaza], [
   -426.8,662.3, -418.7,674.9, -412,686, -407,694.7, -403.5,702,
   -400.6,709.6, ...plaza,
 ]);
+
+// Gongdeok Station, OSM 1110205043, 1110205046, 902860138,
+// 902860140, 1110205038 and 1110205042. These are one-way parking
+// aisles. Keep the public junctions and the footway crossings fixed.
+// Both approaches to the western drop-off share the same new fork.
+fit(-5, 4, 8, 5, [
+  -2461.7,2376, -2458,2374.9, -2454.3,2376.5, -2446.7,2380,
+  -2445.3,2382.7, -2447.4,2386.4, -2454.1,2388,
+], [
+  -2461.7,2376, -2458,2374.9, -2454.3,2376.5, -2446.7,2380,
+  -2445.3,2382.7, -2447,2384.1, -2449.8,2385.1, -2454.3,2386.3,
+], 3.5, 5.2, RFLAG_ONEWAY);
+fit(-5, 4, 10, 5, [
+  -2445.3,2382.7, -2444.3,2385.3, -2441.4,2386.9, -2438,2386.2,
+  -2434.4,2380, -2434.9,2376.7, -2438.5,2374.6, -2442.1,2375.9,
+], [
+  -2445.3,2382.7, -2443.3,2383, -2441.2,2383, -2439,2383.5,
+  -2437.1,2383.1, -2434.4,2380, -2434.9,2376.7, -2438.5,2374.6,
+  -2442.1,2375.9,
+], 3.5, 5.2, RFLAG_ONEWAY);
+fit(-5, 4, 14, 5, [
+  -2396.2,2333.1, -2400.2,2339.7, -2401.6,2342.9, -2401,2345.9,
+  -2399,2348, -2394.5,2350.6,
+], [
+  -2396.2,2333.1, -2400.2,2339.7, -2401.6,2342.9, -2401,2345.9,
+  -2398.7,2347.6, -2394.9,2347.8,
+], 3.6, 5.2, RFLAG_ONEWAY);
+fit(-5, 4, 205, 5, [
+  -2417.7,2474.2, -2428.9,2459.3, -2433.2,2456, -2434.3,2451.8,
+  -2432.8,2447.1, -2429.5,2443.2, -2423.8,2441.5, -2421.3,2439.7,
+  -2420.1,2437, -2420.5,2434.4, -2422,2432.5, -2425.1,2431.5,
+  -2433.4,2434.4, -2436.5,2437, -2440.5,2435.9, -2466.7,2421.9,
+  -2469.1,2418.2, -2471,2413.8, -2471.7,2409.1, -2472,2396.2,
+], [
+  -2417.7,2474.2, -2428.9,2459.3, -2433.2,2456, -2434.3,2451.8,
+  -2432.8,2447.1, -2429.5,2443.2, -2423.8,2441.5, -2421.3,2439.7,
+  -2420.1,2437, -2420.5,2434.4, -2422,2432.5, -2425.1,2431.5,
+  -2426.3,2433.3, -2428.3,2434.7, -2431.3,2435.7, -2436.5,2437,
+  -2440.6,2438.2, -2443.8,2438.5, -2447.1,2437.5, -2463.3,2428.7,
+  -2466.7,2425.8, -2468.6,2422.5, -2469.8,2418.3, -2471,2413.8,
+  -2471.7,2409.1, -2472,2396.2,
+], 3.5, 5.2, RFLAG_ONEWAY);
+fit(-5, 4, 207, 5, [
+  -2432.8,2447.1, -2433,2442.7, -2433.7,2439.3, -2436.5,2437,
+], [
+  -2432.8,2447.1, -2433,2442.7, -2434.2,2439.3, -2436.5,2437,
+], 3.5, 5.2, RFLAG_ONEWAY);
+fit(-5, 4, 209, 5, [
+  -2466.7,2421.9, -2463.4,2416.2,
+], [
+  -2466.7,2425.8, -2467.4,2423, -2468,2419.3,
+], 3.2, 5.2, RFLAG_ONEWAY);
 save(write);

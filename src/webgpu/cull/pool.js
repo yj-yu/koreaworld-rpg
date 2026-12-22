@@ -55,7 +55,8 @@ const give = (free, at, n) => {
   if (i && free[i - 1][0] + free[i - 1][1] === at) { free[i - 1][1] += free[i][1]; free.splice(i, 1); }
 };
 
-export function createClusterPool(root, scene, present, fast, renderer = globalThis.__koopRenderer) {
+// Same call as createShellPool. The skyline of src/horizon.js is not needed: the depth of the last picture hides more.
+export function createClusterPool(root, scene, present, fast, horizon, renderer = globalThis.__koopRenderer) {
   if (!renderer?.backend?.isWebGPUBackend || !renderer.backend.device) return null;
   const { backend } = renderer, { device } = backend, gpu = new CullGPU(renderer);
   const options = {

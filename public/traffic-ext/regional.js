@@ -1899,6 +1899,11 @@ function bindMidStop(e, lid, L, lim) {
   if (s > 12 && s < e.L - 4 && !e.ms?.some(q => q[1] === lid)) (e.ms ||= []).push([s, lid, axis]);
 }
 
+// Looks up the deck of every edge a piece at a time, so that fuseSignals finds the answers ready.
+export function* deckSteps(edges) {
+  for (let i = 0; i < edges.length; i++) { trafficDeck(edges[i]); if (i % 2048 === 2047) yield; }
+}
+
 export function fuseSignals(parsed, { lights, edges, nodes, corridorOffset, SIGNAL_FLAG }) {
     if (!parsed?.count) return 0;
     const CELL = 50, grid = new Map();

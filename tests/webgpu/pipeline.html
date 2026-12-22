@@ -1,5 +1,5 @@
 <!doctype html><meta charset=utf-8>
-<script type=importmap>{"imports":{"three":"/three/three.webgpu.js","three/addons/":"/node_modules/three/examples/jsm/","three/src/":"/node_modules/three/src/","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>
+<script type=importmap>{"imports":{"three":"/three/three.module.js","three/addons/":"/node_modules/three/examples/jsm/","three/src/":"/node_modules/three/src/","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>
 <script type=module>
 import { installVaryings } from '/src/webgpu/varyings.js';
   import { forgetBuilders } from '/src/webgpu/memory.js';
@@ -8,11 +8,13 @@ import { Discard, Fn, If, color, modelViewProjection, output, positionLocal, vec
 import { createPicture } from '/src/webgpu/pipeline.js';
 import { uniformOf, uniformValue } from '/src/webgpu/ports/facade-glsl.js';
 import { useCityLights } from '/src/webgpu/light/city-lights.js';
+import { displayColour } from '/src/webgpu/light/display.js';
 import { TIERS } from '/src/webgpu/light/tiers.js';
 import { createPrecip } from '/public/app-ext/precip.js';
 if (!document.querySelector('base')) document.head.append(Object.assign(document.createElement('base'), { href: '/public/' }));
 import { paceBuilds } from '/src/webgpu/build-pace.js';
 import { keepEnvironment } from '/src/webgpu/environment.js';
+import life from '/tests/webgpu/scenes/life.js';
 import { cellPicture, paintCells } from '/src/webgpu/cells.js';
 const W = +new URLSearchParams(location.search).get('w') || 480, H = W * 9 / 16;
 const box = (x, y, z, w, h, d, m) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; return b; };
@@ -94,10 +96,34 @@ window.start = async mode => {
       const d = await r.readRenderTargetPixelsAsync(target, 0, 0, 64, 64), px = (x, y) => [...d.slice(((mode === 'webgpu' ? y : 63 - y) * 64 + x) * 4).slice(0, 3)];
       return Array.from({ length: 8 }, (_, i) => [px((i & 1) * 32 + 16, (i >> 1) * 16 + 3)[0], px((i & 1) * 32 + 16, (i >> 1) * 16 + 12)[2]]);
     },
+    // The fullest shaders of the game: a car and a bus that also say where they were in the last frame.
+    async vehicles() {
+      const got = [];
+      for (const k of ['car', 'bus']) { const { scene: from } = await life[k](T); const v = from.children.find(o => o.isInstancedMesh); v.name = 'traffic-' + k; v.position.set(got.length * 4 - 2, 0, -14); v.updateMatrixWorld(true); got.push(v); }
+      scene.add(...got); api.draw(3); scene.remove(...got);
+      return Math.max(...got.map(v => __koopPlaces.get(v.name) || 0)); // both have one shader
+    },
     errors, scene, camera, mover, veil, paint, level, boards, grey, crowd, place, sun, r, T, TIERS,
     use(quality) { globalThis.__game = { env: { quality } }; picture = createPicture(r); picture.setSun(sun); api.picture = picture; return picture.tier; },
     draw(n = 1, each) { for (let i = 0; i < n; i++) { each?.(i); if (!picture.takes(scene, camera)) throw Error('not taken'); picture.render(scene, camera); } },
     async read() { const d = await r.readRenderTargetPixelsAsync(out, 0, 0, W, H); const rows = []; for (let y = 0; y < H; y++) rows.push(d.slice((mode === 'webgpu' ? y : H - 1 - y) * W * 4, ((mode === 'webgpu' ? y : H - 1 - y) + 1) * W * 4)); return rows; },
+    // A room with a lamp of its own in front of the city, drawn over it as the game does at home and in a train.
+    inside(n = 1) {
+      if (!api.room) {
+        const lamp = new T.SpotLight(0xffffff, 60, 20, .8); lamp.castShadow = true; lamp.shadow.mapSize.set(64, 64); lamp.position.set(-1, 4, -1); lamp.target.position.set(-1, 0, -4);
+        api.stool = box(-1, .2, -4, .8, .8, .8, new T.MeshStandardMaterial({ color: 0x2040d0, roughness: .8 }));
+        api.room = new T.Scene(); 
+        // A sign that asks for its colour on the screen, whatever the camera curve does.
+        const sign = box(0, 3.2, -4, 1.6, .9, .1, new T.MeshBasicNodeMaterial({ color: 0x3c6ea0, toneMapped: false })); sign.material.outputNode = displayColour(null, sign.material);
+        api.room.add(lamp, lamp.target, api.stool, sign);
+        // At home the lamps and the sun belong to one scene, so one shadow is drawn in the middle of the other.
+        api.porch = lamp.clone(); api.porch.position.x = 4; scene.add(api.porch);
+      }
+      for (let i = 0; i < n; i++) picture.render(scene, camera, () => {
+        const was = r.autoClear;
+        r.render(scene, camera); r.autoClear = false; r.clearDepth(); r.render(api.room, camera); r.autoClear = was;
+      }, [api.room]);
+    },
     // Share of the picture that contact shadows darken by a fifth or more, in percent.
     async touch() {
       const { target } = picture.chain(scene).occlusion, d = await r.readRenderTargetPixelsAsync(target, 0, 0, target.width, target.height);

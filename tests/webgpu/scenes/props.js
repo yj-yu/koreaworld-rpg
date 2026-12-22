@@ -1,6 +1,7 @@
 // Weathered street furniture (public/app-ext/prop-wear.js) as one mesh, as copies and as a batch, plain and glossy.
 import { camera, converted, daylight, n, picture, steadySlopes } from './facade-kit.js';
 import { wearProp } from '/public/app-ext/prop-wear.js';
+import { patch, tint } from '/public/props/prop-dress.js';
 
 const wave = (x, f) => .5 + .5 * Math.sin(6.2832 * x * f);
 async function worn(T, gl) {
@@ -24,4 +25,18 @@ async function worn(T, gl) {
   });
   return { scene, views: [['front', camera(T, [0, 1, 9], [0, 0, 0], 50)], ['side', camera(T, [6, 3, 7], [0, 0, 0], 50)]] };
 }
-export default { worn };
+// Furniture painted by the colour of its copy (public/props/prop-dress.js). In a batch the paint is looked up by the draw list.
+async function painted(T, gl) {
+  if (!gl) await import('/src/webgpu/draw-lists.js');
+  const scene = new T.Scene(); daylight(T, scene);
+  const box = () => { const g = new T.BoxGeometry(1, 1.6, 1).toNonIndexed(); g.setAttribute('color', new T.Float32BufferAttribute(Float32Array.from({ length: g.attributes.position.count * 3 }, (_, i) => i % 36 < 18 ? 1 : .4), 3)); return g; };
+  const make = () => { const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: .8 }); patch(m, 'painted', '', [['color_vertex', tint('step(.99, color.r)')], ['begin_vertex', '#include <begin_vertex>\ntransformed.y *= 1. + iCol.b;']]); return converted(T, m); };
+  const place = new T.Matrix4(), paint = [0xc03020, 0x2050c0, 0x209040].map(c => new T.Color(c));
+  const copies = new T.InstancedMesh(box(), make(), 2), batch = new T.BatchedMesh(3, 200, 0, make()), shape = batch.addGeometry(box());
+  for (let i = 0; i < 2; i++) { copies.setMatrixAt(i, place.makeTranslation(-3 + i * 1.5, 0, 0)); copies.setColorAt(i, paint[i]); }
+  for (let i = 0; i < 3; i++) { const k = batch.addInstance(shape); batch.setMatrixAt(k, place.makeTranslation(.4 + i * 1.5, 0, 0)); batch.setColorAt(k, paint[i]); }
+  batch.setVisibleAt(1, false);
+  copies.frustumCulled = batch.frustumCulled = false; scene.add(copies, batch);
+  return { scene, views: [['front', camera(T, [1, 2, 7], [0, 0, 0], 50)]] };
+}
+export default { worn, painted };

@@ -1,4 +1,5 @@
 // Facade and roof details shared by the offices, in site-local metres.
+import {signStrips} from './sign-strokes.mjs';
 import { retailMesh } from './myeong-retail.mjs';
 import { officeGlass } from './teheran-glass.mjs';
 
@@ -58,6 +59,13 @@ export function officeKit(site,facade) {
     wall.extrusion(start-.45*k,s*2-start+.45*k,y-k,y+height+k,d-.08,d,0x233647,steel);
     wall.surface(s*2-start+.45*k,start-.45*k,y-k,y+height+k,d-.08,edge);
     for(let i=0;i<text.length;i++)for(const path of (site.letters?.[text[i]]??outlines[text[i]]).split('/')) {
+      if(site.joinLetters){
+        for(const quad of signStrips(path,site.strokeRadius??.54)){
+          const x=s*2-start-11*i*k;
+          face(quad.map(([u,v])=>wall.p(x-u*k,y+height+v*k,d+.036)),uv('light'));
+        }
+        continue;
+      }
       let last;
       for(const xy of path.split(' ')) {
         const a=start+(11*i+parseInt(xy[0],16))*k,b=y+height-parseInt(xy[1],16)*k;
@@ -73,7 +81,7 @@ export function officeKit(site,facade) {
       }
     }
   }
-  function entry(A,B,ground,top,label) {
+  function entry(A,B,ground,top,label,sill=ground) {
     const side=strip(A,B);
     const {length:w,extrusion:rib,surface:panel,cap}=side;
     const R=w/2;
@@ -87,26 +95,26 @@ export function officeKit(site,facade) {
       const y=ground+(top-ground)*j/rows;
       rib(0,w,y-.05,y+.05,.086,.196,steel,aluminium);
     }
-    // The street shell owns the actual threshold. Keep the sill at the
-    // fitted paving and the suspended canopy clear of the pedestrian lane.
+    // On a slope the sill meets the paving at the doors. The canopy
+    // still clears the pedestrian lane out by the search pin.
     const y=ground+3.95;
     const bay=w/bays;
     // Three pairs of human-scale doors with fixed sidelights and a
     // glazed transom. Wide structural bays do not make wider door leaves.
-    const leaf=Math.min(1.18,bay-.12), head=ground+2.64;
+    const leaf=Math.min(1.18,bay-.12), head=sill+2.64;
     for(let i=-1;i<=1;i++) {
       const mid=R+2*bay*i;
       for(const j of [-1,1]) {
         const a=mid+(j<0?-leaf:0), b=a+leaf, k=2*i+(j<0?2:3);
-        panel(a,b,ground-.24,head,.292,uv('lobby',k/12,(k+1)/12,.97,.51));
+        panel(a,b,sill-.24,head,.292,uv('lobby',k/12,(k+1)/12,.97,.51));
         const h=mid+j*.195, jamb=mid+j*leaf;
-        rib(jamb-.047,jamb+.047,ground-.24,y-.16,.079,.39,aluminium);
-        rib(h-.026,h+.026,ground+.78,ground+1.87,.348,.397,0xe1c697);
-        for(const y of [ground+.86,ground+1.78])rib(h-.024,h+.024,y,y+.055,.29,.35,steel);
-        rib(a,b,ground+1.29,ground+1.36,.297,.315,0xb4c8ca);
-        rib(a,b,ground-.26,ground+.121,.278,.32,steel);
+        rib(jamb-.047,jamb+.047,sill-.24,y-.16,.079,.39,aluminium);
+        rib(h-.026,h+.026,sill+.78,sill+1.87,.348,.397,0xe1c697);
+        for(const y of [sill+.86,sill+1.78])rib(h-.024,h+.024,y,y+.055,.29,.35,steel);
+        rib(a,b,sill+1.29,sill+1.36,.297,.315,0xb4c8ca);
+        rib(a,b,sill-.26,sill+.121,.278,.32,steel);
       }
-      rib(mid-.032,mid+.032,ground-.24,head,.08,.343,steel);
+      rib(mid-.032,mid+.032,sill-.24,head,.08,.343,steel);
       rib(mid-leaf,mid+leaf,head,head+.13,.08,.42,edge,aluminium);
       panel(mid-leaf+.06,mid+leaf-.06,head+.028,head+.056,.431,uv('light'));
     }

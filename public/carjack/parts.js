@@ -2,6 +2,7 @@
 // 순찰차 무늬(경찰 마크, POLICE 글씨): 교통 팩은 정점색 메시만 담아 운전용 순찰차의 무늬 판이 빠진다. 판 꼭짓점은 모델 좌표, 부품별.
 // 운전석 앞문: 교통 차종마다 문 삼각형 범위와 경첩 자세
 // 무늬 그림: public/data/fleet-meta.json markings, 운전용 모델(src/fleet/models.js markings())과 같은 순서로 그린다.
+import { restCanvas } from '../lib/canvas-rest.js';
 export function createParts(THREE) {
   let mat = null, parts = null, all = null, streets = [], doors = null;
   const geo = (pos, uv) => {
@@ -20,7 +21,7 @@ export function createParts(THREE) {
     poly(...M.crown);
     c.textAlign = 'center';
     for (const [col, font, txt, x, y, inSave] of M.texts) { if (!inSave && c.getTransform().e > 1) c.restore(); c.fillStyle = col; c.font = font; c.fillText(txt, x, y); }
-    const map = Object.assign(new THREE.CanvasTexture(cv), { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 });
+    const map = Object.assign(restCanvas(new THREE.CanvasTexture(cv)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 });
     return new THREE.MeshStandardMaterial({ map, roughness: .59, alphaTest: .16, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   }
   const json = r => (r.ok ? r.json() : Promise.reject(Error(r.url)));

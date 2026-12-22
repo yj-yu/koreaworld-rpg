@@ -18,8 +18,9 @@ const look = (T, from, to) => { const c = new T.PerspectiveCamera(40, W / H, .1,
 
 // Shared by the car and the bus: the uniforms and the patches of src/traffic/index.js.
 async function vehiclePaint(T, cabin) {
-  const { veh: V, vehGlass } = await json('/public/data/traffic-meta.json');
-  const u = { uNight: n(0), uVSnow: n(0), uWet: n(0), uBusRows: n([0, 0]), uA: n([1.4, -1.4, 99, 99, 99]), uW: n(new T.Vector3(.33, .34, .8)), uZ: n(1.9), uLens: n([.6, .7, 2, 1, .6, .8, -2, 1].reduce((a, v, i) => (i % 4 ? a.at(-1).push(v) : a.push([v]), a), []).map(v => new T.Vector4(...v))), uCab: n(cabin) };
+  const { veh: V, vehGlass } = await json('/public/data/traffic-meta.json'), { misc: { lampBody } } = await json('/public/data/streamer-shaders.json');
+  const u = { uNight: n(0), uVSnow: n(0), uWet: n(0), uBusRows: n([0, 0]), uA: n([1.4, -1.4, 99, 99, 99]), uW: n(new T.Vector3(.33, .34, .8)), uZ: n(1.9), uLens: n([.6, .7, 2, 1, .6, .8, -2, 1].reduce((a, v, i) => (i % 4 ? a.at(-1).push(v) : a.push([v]), a), []).map(v => new T.Vector4(...v))), uCab: n(cabin), uLamp: n(new Float32Array(64)) };
+  u.uLamp.value.set([2.5, 5, -2, 1]);
   const text = new T.DataTexture(new Uint8Array(64 * 28 * 4).map((_, i) => i * 37 % 256), 64, 28); text.needsUpdate = true; u.uBusText = n(text);
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: .43, metalness: .2 });
   m.defines.CAR_CABIN = 1;
@@ -28,6 +29,9 @@ async function vehiclePaint(T, cabin) {
     s.vertexShader = after(after(after(after(s.vertexShader, 'common', V[0]), 'color_vertex', V[1]), 'beginnormal_vertex', V[5]), 'begin_vertex', V[4]);
     s.fragmentShader = after(after(s.fragmentShader, 'common', V[2]), 'emissivemap_fragment', V[3]).replace('#include <lights_fragment_begin>', () => V[6]);
     s.fragmentShader = after(s.fragmentShader, 'lights_fragment_maps', vehGlass);
+    // A street lamp beside the car, as lampBody of the streamer adds it.
+    for (const [k, v] of lampBody[0]) s.vertexShader = after(s.vertexShader, k, v);
+    for (const [k, v] of lampBody[1]) s.fragmentShader = after(s.fragmentShader, k, v);
   };
   return { m, u };
 }
@@ -144,8 +148,7 @@ async function props(T) {
     return converted(T, coverMaterial(m, weather));
   };
   const scene = new T.Scene(); light(T, scene);
-  // Only the painted parts reflect the sky: a Lambert material takes light from scene.environment in WebGL but not in WebGPU.
-  const envMap = scene.environment; scene.environment = null;
+  const envMap = scene.environment;
   const painted = worn(new T.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .4, envMap, envMapIntensity: .6 }));
   [[.02, .16, .08], [.42, .44, .46], [.5, .46, .4], [.7, .1, .05]].forEach((c, i) => {
     const g = new T.CylinderGeometry(.3, .35, 1.6, 12).translate(0, .8, 0), count = g.attributes.position.count;

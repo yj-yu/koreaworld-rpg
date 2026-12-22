@@ -7,6 +7,7 @@
 //   paint or on another solid thing. Real sign positions are not in the data: the spots are estimates.
 //   Drawing: one instanced mesh (+1 draw call within 300 m, 180 m on the low tier); the number cell rides in instance colour r.
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { restCanvas } from '../lib/canvas-rest.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
 const R = 300, RLOW = 180, MAX = 160, AT = 22, MIN_L = 60;
 const forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
@@ -38,7 +39,7 @@ function faceTexture(THREE) {
     x.fillStyle = '#fff'; x.beginPath(); x.arc(cx, cy, S / 2 * .78, 0, 7); x.fill();
     x.fillStyle = '#111'; x.font = 'bold ' + (v >= 100 ? 54 : 68) + 'px "Noto Sans KR","Helvetica Neue",Arial,sans-serif'; x.fillText(String(v), cx, cy + 3, S * .66);
   });
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const t = restCanvas(new THREE.CanvasTexture(cv)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 

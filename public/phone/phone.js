@@ -291,9 +291,11 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   let bikeM = null, fallenBike = null, bikeKit = null, ridePose = null, rolled = 0; const turn = { value: [0, 0] };
   const mkBike = () => {
     const g = new THREE.Group(), lib = G.THREE; G.scene.add(g);
-    Promise.all([import(/* @vite-ignore */ U('traffic-ext/bicycle.js')), import(/* @vite-ignore */ U('traffic-ext/cycle-rider.js'))]).then(([b, r]) => {
+    Promise.all([import(/* @vite-ignore */ U('traffic-ext/bicycle.js')), import(/* @vite-ignore */ U('traffic-ext/cycle-rider.js'))]).then(async ([b, r]) => {
+      const level = b.detailed(G.scene) ? 'detail' : 'plain';
+      await b.bikesShaped('share', level);
       bikeKit = { F: b.FIT.share, fit: r.fitCyclist };
-      const o = new lib.Mesh(b.bikeGeometry(lib, 'share', b.detailed(G.scene) ? 'detail' : 'plain'), b.bikeMaterial(lib, 'share', turn)); o.castShadow = true; g.add(o);
+      const o = new lib.Mesh(b.bikeGeometry(lib, 'share', level), b.bikeMaterial(lib, 'share', turn)); o.castShadow = true; g.add(o);
     }).catch(() => {});
     return g;
   };

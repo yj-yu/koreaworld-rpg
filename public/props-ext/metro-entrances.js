@@ -4,6 +4,7 @@
 // sign-extras.js with the other props. Entrances within 900 m of the player, one canopy mesh and one glass mesh (2 draw calls, regional only).
 // The stair mouth of each placed canopy (model -z, as Seoul) goes to scene.userData.mx with mxV raised, for the citizens going in and out
 // (public/npc/regional-crowd.js createMetroFlow).
+import { restCanvas } from '../lib/canvas-rest.js';
 import { wearProp } from '../app-ext/prop-wear.js';
 
 const R = 900, MOUTH = 2.6;
@@ -80,7 +81,7 @@ export function createMetroEntrances({ THREE }, scene, heightAt) {
     if (sg === null) {
       const cv = globalThis.document?.createElement?.('canvas'); sg = false;
       if (cv && drawSignAtlas(cv)) {
-        const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        const t = restCanvas(new THREE.CanvasTexture(cv)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
         sg = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.5 }));
         sg.name = 'regional-metro-exit-signs'; sg.frustumCulled = true; scene.add(sg);
       }

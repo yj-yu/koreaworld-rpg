@@ -1259,8 +1259,9 @@
         const k = force ? 1 : 0; if (busy[k]) return; busy[k] = 1; setTimeout(() => { busy[k] = 0; }, 6e4);
         try {
           const t = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '');
-          const m = t.match(/<script[^>]*type="module"[^>]*src="([^"]*assets\/[^"]+)"/), ni = t.match(/data-build="([^"]+)"/)?.[1], nx = m && m[1] + ' ' + ni;
-          if (!nx || nx === cur + ' ' + id) return;
+          // 새 렌더러가 기본이 되면 페이지 하나에 시작 스크립트가 둘이다 (scripts/webgpu-page.mjs)
+          const m = [...t.matchAll(/<script[^>]*type=\\?"module\\?"[^>]*src=\\?"([^"]*assets\/[^"\\]+)/g)].map(x => x[1]), ni = t.match(/data-build="([^"]+)"/)?.[1], nx = m[0] && m[0] + ' ' + ni;
+          if (!nx || ni === id && m.includes(cur)) return;
           // 로딩이 막 시작됐을 때만 바로 옮겨 간다. 한참 기다린 화면이나 놀던 화면은 되돌리지 않는다.
           const playing = () => document.getElementById('loading')?.style.display === 'none';
           if (!force || playing()) { offer(); return; }

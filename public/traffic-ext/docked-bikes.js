@@ -1,10 +1,13 @@
 // Public bike stations: rack, posts and kiosk come from models/ddareungi-station.glb, the bikes are the bicycle
 // the player rents (bicycle.js share): detailed right beside the player, plain up to a street's width, an outline further away.
 // Loaded by app-ext/rooftops.js.
-import { bikeGeometry, detailed, zoomed } from './bicycle.js';
+import { bikeGeometry, bikeReady, bikesShaped, detailed, zoomed } from './bicycle.js';
 
 // Docks in use, [x, yaw]. The bikes stand at an angle, so a full 1.7 m bicycle keeps to the depth of the station.
 const DOCKED = [[-1.35, .33], [-.45, .30], [1.35, .345]], WHEEL = .55, FRONT = -.17, CLOSE = 12, NEAR = 32, FAR = 260;
+
+// Wait for this before dockBikes, so that the bicycles are not shaped in the middle of a frame.
+export const bikesForDocks = () => bikesShaped('share', 'plain', 'far');
 
 // Bikes for the stations of an instanced mesh. `material` is the opaque vertex-colour material of the street props.
 export function dockBikes(THREE, scene, stations, material) {
@@ -32,7 +35,8 @@ export function dockBikes(THREE, scene, stations, material) {
           stations.getMatrixAt(i, S);
           const e = S.elements, d = Math.hypot(e[12] - px, e[14] - pz);
           if (d > FAR || !e[5]) continue;
-          const close = rich && d < CLOSE * k;
+          const close = rich && d < CLOSE * k && (detail || bikeReady('share', 'detail'));
+          if (!close && rich && d < CLOSE * k) lx = 1e9; // still being shaped: look again next frame
           if (close && !detail) all.push(detail = layer('detail', 6, 'detail'));
           const m = close && detail.count < 6 ? detail : d < NEAR * k && near.count + DOCKED.length <= near.instanceMatrix.count ? near : far;
           for (const slot of slots) m.setMatrixAt(m.count++, M.multiplyMatrices(S, slot));

@@ -3,7 +3,7 @@
 // belong to a neighbouring chunk. Roof equipment and bridges are not walls.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decodeChunk, RFLAG_BRIDGE } from '../src/chunk-format.js';
+import { decodeChunk, RFLAG_BRIDGE, RFLAG_ONEWAY } from '../src/chunk-format.js';
 import { CONFLICT_CELL_M, conflictCellKey, indexConflictBounds } from '../scripts/lib/conflict-geometry.mjs';
 import { intersects } from '../scripts/lib/rail-obstacles.mjs';
 import { ChunkCollider } from '../src/streamer.js';
@@ -131,13 +131,31 @@ segments(street, (a,b) => {
   }
 });
 
+// Gongdeok Station. The one-way parking aisles share two forks with
+// through traffic and four crossings with the station walk.
+const {roads:mapo} = read('-5,4');
+const parking = [8,10,14,205,207,209];
+for (const i of parking) {
+  const {flags,w,c} = mapo[i];
+  assert.equal(flags,RFLAG_ONEWAY);
+  assert.ok(c === 5 && w >= 3.2 && w <= 3.6);
+}
+for (const [i,end,j] of [
+  [8,0,11],[8,2,15],[9,-1,8],[10,0,8],[10,0,9],[13,0,10],[12,-1,10],
+  [10,-1,6],[10,-1,9],[14,0,11],[14,1,15],[205,0,202],[205,0,203],
+  [205,0,206],[205,3,15],[204,-1,205],[207,0,205],[207,-1,205],
+  [209,0,205],[205,-2,15],[205,-1,11],
+]) joint(mapo[i],end,mapo[j]);
+
 // Check the actual near mesh as well. At the bends the shoulder can
 // disappear even if consecutive nodes are connected in the source.
 const world = new ChunkCollider();
 const build = await roadWorker({ observePavement() {} });
 let probes = 0;
-for (const [tx,tz,index] of [[-1,1,111],[8,15,111],[-19,8,5],[-19,9,42],[20,12,54]]) {
-  const { roads, road, roadSegs } = await build(tx,tz,true);
+const stationMesh = await build(-5,4,true);
+for (const [tx,tz,index] of [[-1,1,111],[8,15,111],[-19,8,5],[-19,9,42],[20,12,54],
+  ...parking.map(i => [-5,4,i])]) {
+  const { roads, road, roadSegs } = tx === -5 && tz === 4 ? stationMesh : await build(tx,tz,true);
   world.setRoad(tx+','+tz,road,roadSegs);
   const source = roads[index], edge = source.w/2 - .1;
   assert.ok(source.pts.length >= 4 && source.c <= 5 && source.w >= 3 && !(source.flags & RFLAG_BRIDGE));

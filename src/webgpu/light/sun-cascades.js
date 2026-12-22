@@ -1,7 +1,7 @@
 // Sun shadows in several boxes around the player, each about four times wider than the last. All boxes share one
 // depth texture, two in a row, because CSMShadowNode binds one texture per box and the wall and ground
 // materials already use most of the 16 a shader may read. Far boxes are redrawn less often.
-import { AlwaysDepth, DepthTexture, LessEqualCompare, LinearFilter, Matrix4, NodeMaterial, OrthographicCamera, QuadMesh, RenderTarget, ShadowNode, Vector3, Vector4, WebGLCoordinateSystem } from 'three/webgpu';
+import { AlwaysDepth, DepthTexture, LessEqualCompare, LinearFilter, Matrix4, NodeMaterial, OrthographicCamera, QuadMesh, RenderTarget, RendererUtils, ShadowNode, Vector3, Vector4, WebGLCoordinateSystem } from 'three/webgpu';
 import { Fn, If, Loop, float, int, max, mix, normalWorld, renderGroup, shadowPositionWorld, uniform, uniformArray, vec2, vec4 } from 'three/tsl';
 import { MAX_CASCADES } from './tiers.js';
 
@@ -82,7 +82,11 @@ export class SunCascades extends ShadowNode {
       this.shadowMap.depthTexture = depth;
       this._currentShadowType = renderer.shadowMap.type; // or ShadowNode throws the map away when it starts
     }
+    // Three keeps the renderer settings of a shadow in one place for all shadows. Another light that draws its own in
+    // the middle of this one, a lamp at home, would leave the sun shadow set as the target of everything after it.
+    this.kept = RendererUtils.saveRendererAndSceneState(renderer, scene, this.kept);
     this.updateShadow({ renderer, scene, camera: this.view });
+    RendererUtils.restoreRendererAndSceneState(renderer, scene, this.kept);
   }
   // The map exists and is filled before the first material that reads it is built.
   // A material built first would stay bound to an empty stand-in.

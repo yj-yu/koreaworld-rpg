@@ -10,6 +10,7 @@
 //   the spacing (about 100 m per side at full share) and the cabinet sizes are estimates. No operator logo or asset number.
 //   Drawing: one instanced mesh (+1 draw call within 300 m). Each box is solid (a rotated collider box in the streamer extra list).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player by itself.
+import { restCanvas } from '../lib/canvas-rest.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
 import { drawCabinetAtlas, patchCabinet } from './cabinet-wear.js';
 const R = 300, MAX = 320, SLOT = 20, BASE = 100;
@@ -164,7 +165,7 @@ export function createGroundBoxes({ THREE }, scene) {
     if (!mesh) {
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .15 }), cv = document.createElement('canvas');
       // the door leaves stand 1.1 cm proud of the body, the stickers go on them
-      if (drawCabinetAtlas(cv)) { wear = new THREE.CanvasTexture(cv); wear.colorSpace = THREE.SRGBColorSpace; wear.anisotropy = 4; patchCabinet(mat, wear, BOX.l, BOX.d + .022); }
+      if (drawCabinetAtlas(cv)) { wear = restCanvas(new THREE.CanvasTexture(cv)); wear.colorSpace = THREE.SRGBColorSpace; wear.anisotropy = 4; patchCabinet(mat, wear, BOX.l, BOX.d + .022); }
       mesh = new THREE.InstancedMesh(roadModel(THREE, 'cabinet'), mat, MAX);
       mesh.name = 'ground-boxes'; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
       mesh.setColorAt(0, col); levels = roadLevels(THREE, scene, mesh, 'cabinet');

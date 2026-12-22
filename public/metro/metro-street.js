@@ -63,13 +63,14 @@ export function streetTraffic(T,scene,boxes,stations,table,lineInfo,clock,closed
   scene.userData.conductorRail=(x,z)=>unwired.has(bin(x,z));
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.23});
   const shapes=new Map(),pool=[],active=new Map();
-  let cell,queue=[],checked=-Infinity,off=false;
+  let planning=null,cell,queue=[],checked=-Infinity,off=false;
   function update(pos) {
     const near=scene.userData.railNear;
     if(!near?.trainPose) return;
     const here=key(pos.x,pos.z);
     if(here!==cell) {
       cell=here;
+      planning=null; // the world origin may have moved
       const nearby=new Set();
       for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) {
         for(const e of grid.get(key(pos.x+i*500,pos.z+j*500)) || []) nearby.add(e);
@@ -83,10 +84,17 @@ export function streetTraffic(T,scene,boxes,stations,table,lineInfo,clock,closed
       if(queue.length) clock.sync();
     }
     if(queue.length) {
-      const leg=queue.pop();
-      const run=table.plan(leg);
-      const i=run.start;
-      active.set(leg,{track:run.tracks[i],phase:run.times[i],headway:run.headway});
+      // A service takes up to 45 ms to lay out. Give it 2 ms a frame.
+      const leg=queue.at(-1), t0=performance.now();
+      if(planning?.leg!==leg) planning={leg,steps:table.planSteps(leg)};
+      let r;
+      do r=planning.steps.next(); while(!r.done && performance.now()-t0<2);
+      if(r.done) {
+        const run=r.value,i=run.start;
+        active.set(leg,{track:run.tracks[i],phase:run.times[i],headway:run.headway});
+        queue.pop();
+        planning=null;
+      }
     }
     let used=0;
     const now=clock.now()/1000;

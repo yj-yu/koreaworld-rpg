@@ -890,6 +890,7 @@ class BackboneServer:
         calibrate_every: float = 60.0,
         panel_every: float = 45.0,
         auto_calibrate: bool = True,
+        anchors_path: str = "",
         state_dir: str = "",
         checkpoint_every: float = 60.0,
         seed: int = 2026,
@@ -917,8 +918,9 @@ class BackboneServer:
         self.calibrate_every = max(2.0, float(calibrate_every))
         self.panel_every = max(2.0, float(panel_every))
         self.auto_calibrate = bool(auto_calibrate)
-        self.auditor = RealityAuditor()
-        self.calibrator = KoreanStatsCalibrator()
+        self.anchors_path = str(anchors_path or "").strip()
+        self.auditor = RealityAuditor(anchors_path=self.anchors_path or None)
+        self.calibrator = KoreanStatsCalibrator(anchors_path=self.anchors_path or None)
         self.macro_client = MacroHttpClient(self.macro_url, token=self.token) if self.macro_url else None
         self.mind_social_client = MindSocialClient(self.minds_url, token=self.token) if self.minds_url else None
         self.coupler = MacroCoupler(
@@ -1397,6 +1399,193 @@ class BackboneServer:
             res["ledger"] = self.calibrator.snapshot()
             res["estimated"] = True
         return res
+
+    async def _reload_calibration_anchors(self, payload: dict) -> tuple[int, dict]:
+        """Reload measured Korean public-statistics anchors atomically across calibrator, auditor, and macro-service."""
+        loop = asyncio.get_running_loop()
+        fwd_body = {
+            "force": bool(payload.get("force", False)) if isinstance(payload, dict) else False,
+            "allowLargeJump": bool(payload.get("allowLargeJump", False)) if isinstance(payload, dict) else False,
+        }
+
+        def _stage_local():
+            cal_path, _ = self.calibrator._resolve_primary_anchors_path()
+            aud_path, _ = self.auditor._resolve_primary_anchors_path()
+            if not cal_path.is_file():
+                err = "anchors file not found"
+                cal_fail = {
+                    "ok": False,
+                    "reloaded": False,
+                    "error": err,
+                    "updated_at": self.calibrator.anchors_updated_at,
+                    "reload_count": int(self.calibrator._reload_count),
+                }
+                aud_fail = {
+                    "ok": False,
+                    "reloaded": False,
+                    "skipped": True,
+                    "error": err,
+                    "updated_at": self.auditor.anchors_updated_at,
+                    "reload_count": int(self.auditor._reload_count),
+                }
+                return None, None, cal_fail, aud_fail
+            try:
+                raw_text = cal_path.read_text(encoding="utf-8")
+            except Exception:
+                err = "failed to read anchors file"
+                cal_fail = {
+                    "ok": False,
+                    "reloaded": False,
+                    "error": err,
+                    "updated_at": self.calibrator.anchors_updated_at,
+                    "reload_count": int(self.calibrator._reload_count),
+                }
+                aud_fail = {
+                    "ok": False,
+                    "reloaded": False,
+                    "skipped": True,
+                    "error": err,
+                    "updated_at": self.auditor.anchors_updated_at,
+                    "reload_count": int(self.auditor._reload_count),
+                }
+                return None, None, cal_fail, aud_fail
+
+            cal_state, cal_err = self.calibrator.stage_reload_anchors(raw_text=raw_text)
+            if cal_state is None:
+                aud_skip = {
+                    "ok": False,
+                    "reloaded": False,
+                    "skipped": True,
+                    "error": (cal_err or {}).get("error") or "invalid_anchors",
+                }
+                return None, None, cal_err, aud_skip
+
+            aud_raw = raw_text if aud_path == cal_path else None
+            aud_state, aud_err = self.auditor.stage_reload_references(raw_text=aud_raw)
+            if aud_state is None:
+                cal_abort = {
+                    "ok": False,
+                    "reloaded": False,
+                    "aborted": True,
+                    "error": (aud_err or {}).get("error") or "invalid_anchors",
+                }
+                return None, None, cal_abort, aud_err
+
+            return cal_state, aud_state, None, None
+
+        cal_state, aud_state, cal_err, aud_err = await loop.run_in_executor(self.pool, _stage_local)
+        if cal_state is None or aud_state is None:
+            return 400, {
+                "ok": False,
+                "reloaded": False,
+                "degraded": False,
+                "calibrator": cal_err,
+                "auditor": aud_err,
+                "macro": {
+                    "configured": bool(self.macro_client),
+                    "forwarded": False,
+                    "ok": False,
+                },
+                "error": (
+                    (cal_err or {}).get("error")
+                    or (aud_err or {}).get("error")
+                    or "anchor_reload_failed"
+                ),
+            }
+
+        degraded = False
+        if self.macro_client is None:
+            macro_info: dict[str, Any] = {
+                "configured": False,
+                "forwarded": False,
+                "ok": False,
+                "skipped": True,
+                "reason": "macro_not_configured",
+            }
+        else:
+            status, macro_res, macro_err = await loop.run_in_executor(
+                self.http_pool,
+                lambda: self.macro_client.post_anchors_reload_detailed(fwd_body),
+            )
+            online_rejected = (status == 400) or (
+                status == 200 and isinstance(macro_res, dict) and not macro_res.get("ok")
+            )
+            if online_rejected:
+                err_detail = (
+                    (str(macro_res.get("error")).strip() if isinstance(macro_res, dict) and macro_res.get("error") else "")
+                    or macro_err
+                    or "macro_rejected_anchors"
+                )
+                macro_info = {
+                    "configured": True,
+                    "forwarded": True,
+                    "ok": False,
+                    "status": status,
+                    "error": err_detail,
+                }
+                if isinstance(macro_res, dict):
+                    macro_info["result"] = macro_res
+                return 400, {
+                    "ok": False,
+                    "reloaded": False,
+                    "degraded": False,
+                    "calibrator": {
+                        "ok": False,
+                        "reloaded": False,
+                        "aborted": True,
+                        "error": err_detail,
+                    },
+                    "auditor": {
+                        "ok": False,
+                        "reloaded": False,
+                        "aborted": True,
+                        "error": err_detail,
+                    },
+                    "macro": macro_info,
+                    "error": err_detail,
+                }
+            if status == 200 and isinstance(macro_res, dict) and macro_res.get("ok"):
+                macro_info = {
+                    "configured": True,
+                    "forwarded": True,
+                    "ok": True,
+                    "status": 200,
+                    "result": macro_res,
+                }
+            else:
+                degraded = True
+                err_detail = macro_err or self.macro_client.last_error or "macro_unavailable"
+                macro_info = {
+                    "configured": True,
+                    "forwarded": True,
+                    "ok": False,
+                    "error": err_detail,
+                }
+                if status is not None:
+                    macro_info["status"] = status
+
+        def _commit_local_and_audit():
+            cal_res = self.calibrator.commit_staged_anchors(cal_state)
+            aud_res = self.auditor.commit_staged_references(aud_state)
+            audit_after = self._run_audit_sync()
+            return cal_res, aud_res, audit_after
+
+        cal_res, aud_res, audit_after = await loop.run_in_executor(self.pool, _commit_local_and_audit)
+        return 200, {
+            "ok": True,
+            "reloaded": True,
+            "degraded": degraded,
+            "calibrator": cal_res,
+            "auditor": aud_res,
+            "macro": macro_info,
+            "anchors_measured": cal_res.get("anchors_measured"),
+            "audit_summary": {
+                "status": audit_after.get("status"),
+                "score": audit_after.get("score"),
+                "gapCount": len(audit_after.get("gaps") or []),
+                "estimated": True,
+            },
+        }
 
     async def _get_panel_payload(self) -> tuple[int, dict]:
         if not self.minds_url or self.mind_social_client is None:
@@ -2271,7 +2460,15 @@ class BackboneServer:
                 await self._send_http_json(writer, code, res)
                 return
 
-            if method == "POST" and path in ("/api/chat", "/api/oracle", "/api/policy", "/api/shock", "/api/calibration/run", "/api/panel"):
+            if method == "POST" and path in (
+                "/api/chat",
+                "/api/oracle",
+                "/api/policy",
+                "/api/shock",
+                "/api/calibration/run",
+                "/api/calibration/reload",
+                "/api/panel",
+            ):
                 max_body = 131072 if path == "/api/oracle" else 65536
                 te = headers.get("transfer-encoding", "").lower()
                 te_codings = [c.strip() for c in te.split(",") if c.strip()]
@@ -2328,6 +2525,8 @@ class BackboneServer:
                 elif path == "/api/calibration/run":
                     res = await self._calibrate(payload)
                     code = 200 if res.get("ok") else 503
+                elif path == "/api/calibration/reload":
+                    code, res = await self._reload_calibration_anchors(payload)
                 elif path == "/api/panel":
                     res = await self._panel(payload)
                     code = 200 if res.get("ok") else (400 if res.get("error") == "bad_request" else 503)
@@ -2471,6 +2670,7 @@ def build_args(argv=None):
     ap.add_argument("--panel-every", type=float, default=45.0, help="real seconds between Simile KOSIS-weighted citizen panel surveys")
     ap.add_argument("--no-auto-calibrate", dest="auto_calibrate", action="store_false", default=True,
                     help="disable automatic periodic Korean-statistics calibration cycles")
+    ap.add_argument("--anchors", default="", help="optional path to kr-calibration-anchors.json")
     ap.add_argument("--regional-schedule", action="store_true",
                     help="attach DaySchedule.for_regions(R) so regional shock overrides propagate into Engine")
     ap.add_argument("--state-dir", default="", help="directory for atomic backbone-state.json checkpoints")
@@ -2517,6 +2717,7 @@ def resolve_config(a) -> dict:
     cfg["calibrate_every"] = a.calibrate_every
     cfg["panel_every"] = a.panel_every
     cfg["auto_calibrate"] = bool(a.auto_calibrate)
+    cfg["anchors"] = a.anchors
     cfg["regional_schedule"] = bool(a.regional_schedule)
     cfg["state_dir"] = a.state_dir
     cfg["checkpoint_every"] = a.checkpoint_every
@@ -2692,6 +2893,7 @@ def main(argv=None):
         calibrate_every=cfg["calibrate_every"],
         panel_every=cfg["panel_every"],
         auto_calibrate=cfg["auto_calibrate"],
+        anchors_path=cfg["anchors"],
         state_dir=cfg["state_dir"],
         checkpoint_every=cfg["checkpoint_every"],
         seed=cfg["seed"],

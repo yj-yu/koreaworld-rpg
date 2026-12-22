@@ -9,13 +9,14 @@
 //   contact     steps towards the sun for the shade right at a sole or tyre, 0 is off. Drawn with ao
 //   reflections wet roads and glass: ray steps, and the size of their picture relative to the world resolution
 //   bloom       resolution of the glow around lamps, 0 is off
+//   detail      near detail of the street shaders (uTrace): 2 rooms behind glass, seams, rain streaks and worn edges, 1 grain, 0 off
 //   sharpen     strength of the last sharpening step
 //   lamps       most street lamps and signs, and most car lights, that light one place at night, 0 is off
 export const TIERS = {
-  top: { pixelRatio: 1.5, scale: 1, minScale: .67, cascades: [18, 80, 330, 1100], shadowMap: 2048, shadowEvery: [1, 1, 3, 8], ao: 16, aoScale: .5, contact: 12, reflections: { steps: 26, scale: .5 }, bloom: .5, sharpen: .35, lamps: 16 },
-  high: { pixelRatio: 1.5, scale: .85, minScale: .6, cascades: [22, 110, 520], shadowMap: 2048, shadowEvery: [1, 2, 6], ao: 12, aoScale: .5, contact: 10, reflections: { steps: 20, scale: .4 }, bloom: .5, sharpen: .45, lamps: 12 },
-  medium: { pixelRatio: 1.25, scale: .75, minScale: .55, cascades: [30, 240], shadowMap: 1536, shadowEvery: [1, 3], ao: 9, aoScale: .5, contact: 8, reflections: { steps: 18, scale: .4 }, bloom: .35, sharpen: .5, lamps: 10 },
-  phone: { pixelRatio: 1.5, scale: .6, minScale: .45, cascades: [28, 180], shadowMap: 1024, shadowEvery: [1, 4], ao: 6, aoScale: .5, contact: 6, reflections: { steps: 16, scale: .35 }, bloom: .25, sharpen: .55, lamps: 8 },
+  top: { pixelRatio: 1.5, scale: 1, minScale: .67, cascades: [18, 80, 330, 1100], shadowMap: 2048, shadowEvery: [1, 1, 3, 8], ao: 16, aoScale: .5, contact: 12, reflections: { steps: 26, scale: .5 }, bloom: .5, detail: 2, sharpen: .35, lamps: 16 },
+  high: { pixelRatio: 1.5, scale: .85, minScale: .6, cascades: [22, 110, 520], shadowMap: 2048, shadowEvery: [1, 2, 6], ao: 12, aoScale: .5, contact: 10, reflections: { steps: 20, scale: .4 }, bloom: .5, detail: 2, sharpen: .45, lamps: 12 },
+  medium: { pixelRatio: 1.25, scale: .75, minScale: .55, cascades: [30, 240], shadowMap: 1536, shadowEvery: [1, 3], ao: 9, aoScale: .5, contact: 8, reflections: { steps: 18, scale: .4 }, bloom: .35, detail: 1, sharpen: .5, lamps: 10 },
+  phone: { pixelRatio: 1.5, scale: .6, minScale: .45, cascades: [28, 180], shadowMap: 1024, shadowEvery: [1, 4], ao: 6, aoScale: .5, contact: 6, reflections: { steps: 16, scale: .35 }, bloom: .25, detail: 0, sharpen: .55, lamps: 8 },
 };
 export const MAX_CASCADES = 4;
 

@@ -131,6 +131,13 @@ const elevated = new Set([
 
 // The surface survey does not say which level a stop line belongs to.
 // Use the same grade check for the traffic graph and nearby HD marking fit.
+// The answer of the table for one line of points. Hashing the 60,000 directed edges of Seoul takes about 40 ms and is asked twice.
+const table = new WeakMap();
+function listed(e) {
+  let at = table.get(e.pts);
+  if (at === undefined) table.set(e.pts, at = elevated.has(deckKey(e)));
+  return at;
+}
 export function trafficDeck(e) {
-  return !!e.deckLanes || e.c === 0 || !!e.bridge || !!e.ys || !e.kr && elevated.has(deckKey(e));
+  return !!e.deckLanes || e.c === 0 || !!e.bridge || !!e.ys || !e.kr && listed(e);
 }

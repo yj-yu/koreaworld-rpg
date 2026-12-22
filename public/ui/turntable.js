@@ -1,6 +1,6 @@
 
 // Render on demand, sharing the main WebGL context. Never advance the simulation.
-import { readTarget } from './read-target.js';
+import { readTarget, whenRead } from './read-target.js';
 
 // Lights and framing for one vehicle. scripts/render-vehicle-stills.mjs shoots the
 // garage cards and job pictures with it too, so a still matches the model it stands in for.
@@ -61,10 +61,11 @@ function turntable(canvas,id,dispose) {
       renderer.setClearColor(0,0);
       renderer.clear();
       renderer.render(scene,cam);
-      readTarget(renderer,target,w,h,pixels);
-      for(let i=0;i<h;i++) image.data.set(pixels.subarray(i*w*4,(i+1)*w*4),(h-i-1)*w*4);
-      ctx.putImageData(image,0,0);
-      canvas.hidden=false;
+      whenRead([readTarget(renderer,target,w,h,pixels)],()=>{
+        for(let i=0;i<h;i++) image.data.set(pixels.subarray(i*w*4,(i+1)*w*4),(h-i-1)*w*4);
+        ctx.putImageData(image,0,0);
+        canvas.hidden=false;
+      });
     } finally {
       renderer.setRenderTarget(original);
       renderer.setClearColor(color,alpha);

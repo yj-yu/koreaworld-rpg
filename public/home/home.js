@@ -1657,9 +1657,14 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     // 두 번 그리기
     const ac = R.autoClear;
     if (person) c.scene.add(person);
-    origRender.call(R, scene, camera);
-    const nm = c.fam?.length ? c.npcMeshes || [] : []; for (const m of nm) c.scene.add(m); // 가족(거리 시민과 같은 메시)을 실내 그리기에 잠깐 옮긴다
-    R.autoClear = false; R.clearDepth(); origRender.call(R, c.scene, camera); R.autoClear = ac;
+    const nm = c.fam?.length ? c.npcMeshes || [] : [];
+    const draw = () => {
+      origRender.call(R, scene, camera);
+      for (const m of nm) c.scene.add(m); // 가족(거리 시민과 같은 메시)을 실내 그리기에 잠깐 옮긴다
+      R.autoClear = false; R.clearDepth(); origRender.call(R, c.scene, camera); R.autoClear = ac;
+    };
+    // WebGPU 렌더러는 겹쳐 그리는 장면들을 한 그림으로 받는다 (src/webgpu/pipeline.js)
+    if (R.layers) R.layers([c.scene, scene], camera, draw); else draw();
     for (const m of nm) G.scene.add(m);
     if (person) { G.scene.add(person); person.visible = true; }
   }

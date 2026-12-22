@@ -210,7 +210,7 @@ export function mount(game, ensureLife) {
     const avatar = game.avatar;
     if (avatar?.ready && !avatar.wardrobeOpen && (canvas.hidden || !avatar.portraitImage || avatar.portraitImage !== lastFace)) {
       canvas.hidden = true;
-      avatar.drawIdPhoto(canvas, game.renderer);
+      avatar.drawIdPhoto(canvas, game.renderer, true);
       lastFace = avatar.portraitImage;
     }
   }

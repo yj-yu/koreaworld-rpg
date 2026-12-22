@@ -50,6 +50,8 @@ export const THREE_EDITS = [
 			if ( renderTarget !== null && renderer.getMRT() !== null && fragmentNode.isOutputStructNode !== true ) {
 				resultNode = renderer.getMRT().merge( { outputNodes: { output: this.setupOutput( builder, vec4( this.fragmentNode ) ) }, blendModes: {}, clearColors: {} } );
 			}`],
+  // An object that was already drawn when a lamp with a shadow joins the scene has no notes for that lamp yet.
+  ['const lightData = renderObjectData.lights[ i ];', 'const lightData = renderObjectData.lights[ i ] ||= {};'],
 ];
 
 export function webgpuPlugin() {

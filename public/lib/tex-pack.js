@@ -325,7 +325,7 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
         clean();
         if (!job.stale) {
           if (ok) { held.set(tex, t.source?.version); stats.packed++; stats.saved += w * h * 4 * (levels > 1 ? 4 / 3 : 1) - e.bytes; } else stats.kept++;
-          stats.list.push([t.name || t.image?.src?.split('/').pop() || '', w, h, +(-10 * Math.log10(e.error + 1e-9)).toFixed(1), ok]);
+          stats.list.push([t.name || '', w, h, +(-10 * Math.log10(e.error + 1e-9)).toFixed(1), ok]);
         }
         job = null;
         return;

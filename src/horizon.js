@@ -88,7 +88,7 @@ export function createHorizon(lists, ground) {
 
   function update(camera) {
     const m = camera.matrixWorld.elements, still = ex === m[12] && ey === m[13] && ez === m[14];
-    ex = m[12]; ey = m[13]; ez = m[14];
+    E[0] = ex = m[12]; E[1] = ey = m[13]; E[2] = ez = m[14];
     const was = walls, now = self.enabled && ey > ground(ex, ez) - 1 ? lists() : [];
     if (now.length !== shown.length || now.some((l, i) => l !== shown[i])) {
       // A tile that left the screen stops hiding things at once.
@@ -104,17 +104,28 @@ export function createHorizon(lists, ground) {
     for (let i = N, e = N * K; i < e; i++) if (sky[i - N] > sky[i]) sky[i] = sky[i - N];
   }
 
-  function box(x0, y0, z0, x1, y1, z1) {
+  // Asked for thousands of tile runs a frame, so it takes the box as six numbers in an array (F from o: min, max with one between) and works
+  // on plain locals: every number passed to or returned by a function here became garbage, 6 MB a second in Gangnam.
+  const B = new Float64Array(7), E = new Float64Array(3);
+  function run(F, o) {
     if (!on) return false;
-    const nx = Math.max(x0 - ex, ex - x1, 0), nz = Math.max(z0 - ez, ez - z1, 0), d = len(nx, nz);
+    const a = F[o] - E[0], b = F[o + 4] - E[0], c = F[o + 2] - E[2], e = F[o + 6] - E[2];
+    const nx = a > 0 ? a : b < 0 ? -b : 0, nz = c > 0 ? c : e < 0 ? -e : 0, d = Math.sqrt(nx * nx + nz * nz);
     if (d < RINGS[0] + .3) return false;
     let k = K - 1; while (RINGS[k] > d - .3) k--;
-    const slope = Math.max(0, y1 - ey) / d + .001, a = x0 - ex, b = x1 - ex, c = z0 - ez, e = z1 - ez;
-    const mid = turn((a + b) / 2, (c + e) / 2), p = near(turn(a, c) - mid), q = near(turn(b, c) - mid), r = near(turn(a, e) - mid), s = near(turn(b, e) - mid);
-    const from = Math.floor(mid + Math.min(p, q, r, s)), to = Math.floor(mid + Math.max(p, q, r, s));
-    for (let i = from, o = k * N; i <= to; i++) if (sky[o + (i & N - 1)] < slope) return false;
+    const up = F[o + 5] - E[1], slope = (up > 0 ? up : 0) / d + .001;
+    let mid = 0, lo = Infinity, hi = -Infinity;
+    for (let i = -1; i < 4; i++) { // the middle, then the corners, as turn() and near() count them
+      const x = i < 0 ? (a + b) / 2 : i & 1 ? b : a, z = i < 0 ? (c + e) / 2 : i & 2 ? e : c, q = x / (Math.abs(x) + Math.abs(z));
+      let t = (z >= 0 ? 1 - q : 3 + q) * (N / 4);
+      if (i < 0) { mid = t; continue; }
+      t -= mid; if (t > HALF) t -= N; else if (t < -HALF) t += N;
+      if (t < lo) lo = t; if (t > hi) hi = t;
+    }
+    for (let i = Math.floor(mid + lo), to = Math.floor(mid + hi), s = k * N; i <= to; i++) if (sky[s + (i & N - 1)] < slope) return false;
     return true;
   }
+  const box = (x0, y0, z0, x1, y1, z1) => { B[0] = x0; B[1] = y0; B[2] = z0; B[4] = x1; B[5] = y1; B[6] = z1; return run(B, 0); };
   // Asked by three for every mesh inside the view (scripts/vite-three-lean.mjs). Labels that ignore depth stay.
   const c = new Vector3();
   function hides(o, camera) {
@@ -130,6 +141,6 @@ export function createHorizon(lists, ground) {
   }
 
   // __koopHorizon.enabled = false draws everything again, to compare pictures.
-  const self = globalThis.__koopHorizon = { enabled: true, update, box, hides, get walls() { return walls.length; } };
+  const self = globalThis.__koopHorizon = { enabled: true, update, box, run, hides, get walls() { return walls.length; } };
   return self;
 }

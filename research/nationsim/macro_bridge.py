@@ -20,6 +20,55 @@ from .kr_calibrator import KoreanStatsCalibrator
 from .sim_audit import RealityAuditor
 
 
+def _json_request_detailed(
+    url: str,
+    method: str,
+    *,
+    payload: dict | list | None = None,
+    token: str = "",
+    timeout: float = 3.0,
+) -> tuple[bool, int | None, Any, str]:
+    """Perform a JSON HTTP GET or POST returning (ok, status_code, parsed_json, err). Never raises."""
+    headers = {"Accept": "application/json"}
+    data: bytes | None = None
+    if payload is not None:
+        try:
+            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            return False, None, None, f"encode error: {type(exc).__name__}: {exc}"
+        headers["Content-Type"] = "application/json"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=float(timeout)) as resp:
+            status = int(getattr(resp, "status", 200) or 200)
+            raw = resp.read().decode("utf-8", errors="replace")
+            if not raw.strip():
+                return True, status, {}, ""
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                return False, status, None, f"json decode error: {exc}"
+            return True, status, parsed, ""
+    except urllib.error.HTTPError as exc:
+        status = int(exc.code)
+        err_body: Any = None
+        if status == 400:
+            try:
+                raw_err = exc.read(4096).decode("utf-8", errors="replace")
+                if raw_err.strip():
+                    parsed_err = json.loads(raw_err)
+                    if isinstance(parsed_err, dict):
+                        err_body = parsed_err
+            except Exception:
+                err_body = None
+        return False, status, err_body, f"HTTP {exc.code}: {exc.reason}"
+    except Exception as exc:
+        return False, None, None, f"{type(exc).__name__}: {exc}"
+
+
 def _json_request(
     url: str,
     method: str,
@@ -29,32 +78,14 @@ def _json_request(
     timeout: float = 3.0,
 ) -> tuple[bool, Any, str]:
     """Perform a JSON HTTP GET or POST using urllib.request. Never raises."""
-    headers = {"Accept": "application/json"}
-    data: bytes | None = None
-    if payload is not None:
-        try:
-            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        except (TypeError, ValueError) as exc:
-            return False, None, f"encode error: {type(exc).__name__}: {exc}"
-        headers["Content-Type"] = "application/json"
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=float(timeout)) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-            if not raw.strip():
-                return True, {}, ""
-            try:
-                parsed = json.loads(raw)
-            except json.JSONDecodeError as exc:
-                return False, None, f"json decode error: {exc}"
-            return True, parsed, ""
-    except urllib.error.HTTPError as exc:
-        return False, None, f"HTTP {exc.code}: {exc.reason}"
-    except Exception as exc:
-        return False, None, f"{type(exc).__name__}: {exc}"
+    ok, _status, data, err = _json_request_detailed(
+        url,
+        method,
+        payload=payload,
+        token=token,
+        timeout=timeout,
+    )
+    return ok, (data if ok else None), err
 
 
 class _BaseJsonClient:
@@ -70,21 +101,22 @@ class _BaseJsonClient:
         self.last_error = ""
         self._lock = threading.Lock()
 
-    def _call(
+    def _call_detailed(
         self,
         method: str,
         path: str,
         payload: dict | list | None = None,
         *,
         optional_404: bool = False,
-    ) -> Any:
+        preserve_conn_on_400: bool = False,
+    ) -> tuple[int | None, Any, str]:
         if not self.url:
             with self._lock:
                 self.connected = False
                 self.last_error = "client url not configured"
-            return None
+            return None, None, "client url not configured"
         target = self.url + (path if path.startswith("/") else "/" + path)
-        ok, data, err = _json_request(
+        ok, status, data, err = _json_request_detailed(
             target,
             method,
             payload=payload,
@@ -97,14 +129,42 @@ class _BaseJsonClient:
                 self.connected = True
                 self.last_ok_mono = now
                 self.last_error = ""
-            elif optional_404 and err.startswith("HTTP 404:"):
+            elif optional_404 and status == 404:
                 # Optional endpoint not implemented on an older service; preserve connection status
-                return None
+                return 404, None, err
+            elif preserve_conn_on_400 and status == 400:
+                # HTTP 400 proves peer is online and rejected the request payload; keep connected=True
+                self.connected = True
+                self.last_ok_mono = now
+                err_msg = (
+                    str(data.get("error")).strip()
+                    if isinstance(data, dict) and data.get("error")
+                    else err
+                )
+                self.last_error = err_msg
+                return 400, data, err_msg
             else:
                 self.connected = False
                 self.errors += 1
                 self.last_error = err
-        return data if ok else None
+        return status, (data if ok else None), err
+
+    def _call(
+        self,
+        method: str,
+        path: str,
+        payload: dict | list | None = None,
+        *,
+        optional_404: bool = False,
+    ) -> Any:
+        _status, data, _err = self._call_detailed(
+            method,
+            path,
+            payload=payload,
+            optional_404=optional_404,
+            preserve_conn_on_400=False,
+        )
+        return data
 
     def status(self) -> dict:
         with self._lock:
@@ -155,6 +215,27 @@ class MacroHttpClient(_BaseJsonClient):
 
     def post_calibrate(self, payload: dict) -> dict | None:
         return self._call("POST", "/calibrate", payload=payload, optional_404=True)
+
+    def post_anchors_reload_detailed(self, payload: dict | None = None) -> tuple[int | None, dict | None, str]:
+        body = dict(payload) if isinstance(payload, dict) else {}
+        status, data, err = self._call_detailed(
+            "POST",
+            "/anchors/reload",
+            payload=body,
+            optional_404=True,
+            preserve_conn_on_400=True,
+        )
+        return status, (data if isinstance(data, dict) else None), err
+
+    def post_anchors_reload(self, payload: dict | None = None) -> dict | None:
+        status, data, err = self.post_anchors_reload_detailed(payload)
+        if status == 200 and isinstance(data, dict):
+            return data
+        if status == 400:
+            out = dict(data) if isinstance(data, dict) else {"ok": False, "error": err or "HTTP 400"}
+            out["_http_status"] = 400
+            return out
+        return None
 
 
 class MindSocialClient(_BaseJsonClient):

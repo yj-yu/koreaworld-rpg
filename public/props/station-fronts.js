@@ -11,6 +11,7 @@
 // 메시 2개(DC +2, 빈 동안 숨김): 0 단위 상자(Lambert + instanceColor), 1 글 판(아틀라스 4칸 + morph, public/props/market-gates.js와 같은 방법). 충돌체 없음
 // 밤: 글 판 발광 = market-gates.js와 같음(streetlight-pools uGlow × 0.85)
 // 번들 밖 모듈(public/props, totalJS 밖): public/props/ktx-forecourts.js create가 같이 만듦
+import { restCanvas } from '../lib/canvas-rest.js';
 export const STATIONS = [
   { id: 'gumi', name: 0, lat: 36.12778, lon: 128.33098 },
   { id: 'gangneung', name: 1, lat: 37.76406, lon: 128.89916 },
@@ -128,8 +129,7 @@ export function make(L) {
     c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.font = 'bold 46px "Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
     LABELS.forEach((wd, k) => c.fillText(wd, k * CW + CW / 2, AH / 2 + 2, CW - 20));
-    const t = new THREE.CanvasTexture(cv);
-    t.onUpdate = () => { t.onUpdate = null; if (t.image) t.image.width = t.image.height = 1; };
+    const t = restCanvas(new THREE.CanvasTexture(cv));
     return t;
   }
   const MAX = [200, 16], NIGHT = 0.85, NIGHTC = [1, 0.88, 0.7];

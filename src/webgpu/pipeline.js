@@ -2,7 +2,8 @@
 //   sun shadow boxes, world (colour, motion, surface), reflections, temporal upscale, glow, camera curve, sharpen, grade,
 //   then ambient occlusion and contact shade from this frame's depth for the next one.
 // Light stays linear until the last step. light/tiers.js holds every number that differs between devices.
-import { BlendMode, MaterialBlending, RenderPipeline, UnsignedByteType, HalfFloatType, RGFormat, RGBAFormat, NearestFilter, Color, RenderObjectRefreshType } from 'three/webgpu';
+import { BlendMode, MaterialBlending, RenderPipeline, UnsignedByteType, HalfFloatType, Matrix4, RGFormat, RGBAFormat, NearestFilter, Color, Vector2, RenderObjectRefreshType } from 'three/webgpu';
+import { tracePass } from '../surface-highlights.js';
 import { mrt, output, pass, texture, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { TIERS, createPacer, isHandheld, pickTier, pinnedTier } from './light/tiers.js';
@@ -11,6 +12,8 @@ import { createOcclusion, occlusionContext } from './light/ambient-occlusion.js'
 import { createContact } from './light/contact.js';
 import { createReflections, surfaceOutput } from './light/reflections.js';
 import { Temporal } from './light/temporal.js';
+import { createExposure } from './light/exposure.js';
+import { createSunHaze } from './light/sun-haze.js';
 import { createFinish } from './light/grade.js';
 import { mirrors } from './ports/mirror.js';
 import { pointScale } from './ports/sky-points.js';
@@ -19,6 +22,7 @@ import { SunCascades } from './light/sun-cascades.js';
 import { createWeather } from './effects/weather.js';
 import { cityLamps } from './light/city-lights.js';
 
+const canvasSize = new Vector2();
 const pixelRatioOf = tier => Math.min(globalThis.devicePixelRatio || 1, tier.pixelRatio);
 
 // What the shaders of a chain depend on. Between tiers that agree in this the chain stays and only its numbers change.
@@ -40,6 +44,19 @@ function createChain(renderer, scene, camera, tier) {
     Object.assign(world.getTexture('surface'), { format: RGBAFormat, type: UnsignedByteType, minFilter: NearestFilter, magFilter: NearestFilter });
   }
   world.setMRT(targets);
+  // A room in front of the city, a train in front of the tracks: the game draws several scenes over each other.
+  // All of them go into the world picture, and everything after it runs once.
+  let layers = null;
+  const drawWorld = world.updateBefore;
+  world.updateBefore = function (frame) {
+    if (!layers) return drawWorld.call(this, frame);
+    const was = [renderer.getRenderTarget(), renderer.getMRT(), renderer.contextNode, renderer.autoClear], { width, height } = renderer.getDrawingBufferSize(canvasSize);
+    world._cameraNear.value = camera.near; world._cameraFar.value = camera.far;
+    world.setSize(width, height);
+    renderer.setRenderTarget(world.renderTarget); renderer.setMRT(targets); renderer.autoClear = true;
+    if (world.contextNode) renderer.contextNode = world._getContextNode(renderer);
+    try { layers(); } finally { renderer.setRenderTarget(was[0]); renderer.setMRT(was[1]); renderer.contextNode = was[2]; renderer.autoClear = was[3]; }
+  };
 
   const contact = tier.ao && tier.contact ? createContact(world, camera, tier.contact) : null;
   const occlusion = tier.ao ? createOcclusion(renderer, world, camera, motion, contact) : null;
@@ -51,21 +68,28 @@ function createChain(renderer, scene, camera, tier) {
   const threshold = uniform(1.6), strength = uniform(.1);
   const glow = tier.bloom ? bloom(image, strength, .55, threshold) : null;
   if (glow) { glow.setResolutionScale(tier.bloom); glow.smoothWidth.value = 1.2; }
-  const finish = createFinish(renderer, image, glow?.getTextureNode());
+  const exposure = createExposure(renderer, texture(upscale.history.texture));
+  const haze = createSunHaze(renderer, world, camera);
+  const finish = createFinish(renderer, image, glow?.getTextureNode(), exposure.gain, haze.light);
   finish.sharpen.value = tier.sharpen;
   // The upscale node has to be built, not only its texture, because it owns the camera jitter.
   const pipeline = new RenderPipeline(renderer, finish.node);
   pipeline.outputColorTransform = false;
+  // The river mirrors this picture in the next one. src/hanriver.js asks for it here, as it does with street-ao.js.
+  const mirror = { ready: false, camera, target: world.renderTarget, texture: upscale.history.texture, depth: upscale.lastDepth.depthTexture, linear: true, vp: new Matrix4() };
+  scene.userData.mirror = mirror;
 
   return {
-    world, occlusion, contact, reflections, upscale, glow, motion,
+    world, occlusion, contact, reflections, upscale, glow, motion, exposure, haze,
     retune(next) {
       if (shapeOf(next) !== shapeOf(tier)) return false;
       tier = next;
       glow?.setResolutionScale(tier.bloom); finish.sharpen.value = tier.sharpen;
       return true;
     },
-    render(scale, sun) {
+    render(scale, sun, draw = null) {
+      layers = draw;
+      exposure.use(!!sun && !draw);
       const { width, height } = renderer.domElement;
       world.setResolutionScale(scale);
       pointScale.value = scale;
@@ -75,7 +99,10 @@ function createChain(renderer, scene, camera, tier) {
       renderer._nodes.nodeFrame.update();
       motion.begin(camera);
       reflections?.next();
-      pipeline.render();
+      haze.aim(draw ? null : scene); // a room or a train in front has no open air
+      try { pipeline.render(); } finally { layers = null; }
+      mirror.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); mirror.ready = true;
+      exposure.measure();
       contact?.aim(sun);
       occlusion?.render(tier, scale);
     },
@@ -88,7 +115,8 @@ function createChain(renderer, scene, camera, tier) {
       try { return fn(); } finally { renderer.setRenderTarget(was[0]); renderer.setMRT(was[1]); renderer.contextNode = was[2]; }
     },
     dispose() {
-      occlusion?.dispose(); reflections?.dispose(); glow?.dispose(); upscale.dispose(); pipeline.dispose(); world.dispose();
+      if (scene.userData.mirror === mirror) delete scene.userData.mirror;
+      occlusion?.dispose(); exposure.dispose(); haze.dispose(); reflections?.dispose(); glow?.dispose(); upscale.dispose(); pipeline.dispose(); world.dispose();
     },
   };
 }
@@ -108,7 +136,7 @@ export function createPicture(renderer) {
   function use(next) {
     if (next === name) return;
     renew = 3;
-    name = next; tier = TIERS[name]; scale = tier.scale;
+    name = next; tier = TIERS[name]; scale = tier.scale; tracePass.value = tier.detail;
     for (const [scene, c] of chains) if (!c.retune(tier)) { c.dispose(); chains.delete(scene); }
     renderer.applyPixelRatio(pixelRatioOf(tier));
   }
@@ -150,11 +178,12 @@ export function createPicture(renderer) {
       light.shadow.shadowNode = cascades = new SunCascades(light);
     },
     takes: (scene, camera) => !failed && !busy && scene.isScene === true && camera.isPerspectiveCamera === true && renderer.autoClear && !renderer.getRenderTarget(),
-    render(scene, camera) {
+    // draw, if given, draws the scenes of others over this one. See GameRenderer.layers.
+    render(scene, camera, draw = null, others = []) {
       if (frames++ % 30 === 0) choose();
       // Behind the loading screen everything is built at once.
       const { builds } = renderer;
-      if (builds) { builds.next(); builds.on = uncovered ||= frames % 30 === 0 && isUncovered(); }
+      if (builds) { builds.next([scene, ...others]); builds.on = uncovered ||= frames % 30 === 0 && isUncovered(); }
       const now = performance.now();
       const before = scale;
       if (!pinnedTier) scale = pacer.step(now - last, scale, tier, globalThis.__game?.workMs);
@@ -171,9 +200,11 @@ export function createPicture(renderer) {
         camera.updateMatrixWorld();
         // Only the street has weather. A hall or a room is a scene of its own.
         if (!sun || sun.parent === scene) weather?.step(scene, camera, name);
-        if (sun?.parent === scene) { cascades.follow(camera, tier); cascades.draw(renderer, scene); }
+        const lit = [scene, ...others].find(s => s === sun?.parent);
+        if (lit) { if (lit !== scene) lit.updateMatrixWorld(); cascades.follow(camera, tier); cascades.draw(renderer, lit); }
         if (sun?.parent === scene) cityLamps.follow(renderer, camera, tier);
-        chainFor(scene, camera).render(scale, sun?.parent === scene ? sun : null);
+        if (draw) scene.matrixWorldAutoUpdate = auto;
+        chainFor(scene, camera).render(scale, sun?.parent === scene ? sun : null, draw);
       }
       catch (e) {
         // Never leave the player with a frozen picture. Draw plainly from now on.

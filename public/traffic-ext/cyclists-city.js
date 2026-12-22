@@ -12,7 +12,7 @@
 // nobody rides), by daytime (dayRide: none before 06:00, full 07:00 to 19:00, none after 21:00, times the regional pedestrian curve) and
 // by place: up to PARK_SHARE of the pool within reach of a park path, and the city's street level (BIKE_CITIES) on its streets. All
 // shares are ESTIMATED (no cycling counts in the repo). Riders appear and leave only out of view (ctx.unseen) or beyond 700 m.
-import { createCycleFleet } from './cycle-rider.js';
+import { createCycleFleet, cyclesReady } from './cycle-rider.js';
 import { bikeObstacles, bikePose, rideWx, rideTemp, ridePm, RIDE_WX } from './cyclists.js';
 export { rideWx, rideTemp, ridePm, RIDE_WX };
 import { pedDensity } from '../npc/regional-crowd.js';
@@ -136,6 +136,7 @@ export function createCityCyclists(parks, ctx) {
     const share = Math.min(1, (nearPark ? PARK_SHARE : 0) + C.w * 0.75), want = Math.round(N * day * share);
     stats.city = C.name; stats.want = want;
     if (!want && !riders.some(r => r.on)) { if (mesh?.visible) { mesh.visible = false; fleet.release(); } stats.riding = stats.park = stats.street = 0; return; }
+    if (!mesh && !cyclesReady()) return;
     ensureMesh(); mesh.visible = true;
     // street riders take the city's part of the pool, the rest goes to the parks
     const streetN = C.w > 0 ? Math.round(want * (C.w * 0.75) / share) : 0;

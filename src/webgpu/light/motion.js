@@ -60,10 +60,12 @@ export function createMotion() {
     steps.array = d.steps;
   });
 
+  // One value for both readers below. Cars have no room for a second one, see varyings.js.
+  const stepOf = varying(steps.element(instanceIndex).xyz).setInterpolation('flat');
   const clips = builder => {
     const seen = vec4(positionView, 1);
     let was = own.mul(seen);
-    if (isMover(builder.object)) was = was.add(turn.mul(vec4(varying(steps.element(instanceIndex).xyz).setInterpolation('flat'), 0)));
+    if (isMover(builder.object)) was = was.add(turn.mul(vec4(stepOf, 0)));
     return [nowP.mul(seen), toLast.mul(was)];
   };
   return {

@@ -73,7 +73,8 @@ function builtin(name, a) {
 
 function sample(name, [s, uv, x, y]) {
   if (name === 'textureSize') return { t: 'ivec2', n: TSL.ivec2(textureSize(s.n, N(uv))) };
-  if (name === 'texelFetch') return { t: 'vec4', n: s.n.load(N(uv)).level(N(x)) };
+  // A depth texture gives one number.
+  if (name === 'texelFetch') { const n = s.n.load(N(uv)).level(N(x)); return { t: 'vec4', n: s.n.value?.isDepthTexture ? TSL.vec4(n, 0, 0, 1) : n }; }
   const layered = s.t === 'sampler2DArray', at = layered ? N(uv).toConst() : N(uv);
   let n = s.n.sample(layered ? at.xy : at);
   n.updateMatrix = false; // the GLSL has already applied the repeat of the texture
@@ -138,7 +139,8 @@ export const uniformOf = (t, material, read, size) => makeUniform(t, frame => re
 function makeUniform(t, read, size, shared) {
   const on = (n, f) => shared ? n.onRenderUpdate(f) : asksMaterial(n.onObjectUpdate(f), m => isSampler(t) ? f({ material: m }) : read({ material: m })), group = n => shared ? n.setGroup(renderGroup) : n;
   if (isSampler(t)) {
-    const none = t === 'sampler2DArray' ? emptyArray : empty2D, get = frame => { const v = read(frame); return v?.isTexture ? v : none; };
+    // A stand-in of its own: Three takes two nodes that hold the same texture for one uniform, also later.
+    const none = (t === 'sampler2DArray' ? emptyArray : empty2D).clone(), get = frame => { const v = read(frame); return v?.isTexture ? v : none; };
     return { t, n: on(texture(get()), get) };
   }
   if (size) {

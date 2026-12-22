@@ -222,6 +222,7 @@ assert.ok(names(['public/npc/npc.js']).includes('npc-sim.mjs'));
 assert.ok(names(['public/chunks/c_-1_1.bin']).includes('traffic-smooth.mjs'), 'road tables follow the roads in the chunks');
 // A test that checks the text of a shared file runs with it. Main broke when tree-lamps.mjs was left out for npc.js.
 assert.ok(names(['public/npc/npc.js']).includes('tree-lamps.mjs'));
+assert.ok(names(['src/streamer.js']).includes('app-ext-diet2.mjs'), 'also when the test reads it through a short helper (PR 817)');
 assert.ok(!names(['public/npc/npc.js']).includes('regional-hwaseong-walls.mjs'), 'a minute of simulation stays with the nightly run');
 assert.ok(names(['public/racing/racing.css']).includes('kr-racing-walking-realism.mjs'));
 assert.deepEqual(names(['tests/phone.mjs', 'AGENTS.md']), ['phone.mjs']);

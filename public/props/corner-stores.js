@@ -14,7 +14,7 @@
 //   실내 빛 낮 instanceColor 0.55(유리 너머로 어둡게), 간판 1
 // 메시 2개(DC +2, 빈 동안 숨김): 0 단위 상자(틀,기둥,간판 함,바닥,냉동고, instanceColor), 1 면. 충돌체 없음. 셰이더 고침 없음
 // 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
-const relCv = t => (t && (t.onUpdate = () => { t.onUpdate = null; if (t.image) t.image.width = t.image.height = 1; }), t);
+import { restCanvas } from '../lib/canvas-rest.js';
 import { isDowntownEdgeX } from './town-fronts.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, hash, isBldg, mergeParts, warm, run } = L;
@@ -125,7 +125,7 @@ export function make(L) {
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
     let cv = null;
     try { cv = globalThis.document?.createElement('canvas'); if (cv) { cv.width = 64 * NC; cv.height = 64; const gx = cv.getContext('2d'); if (gx) drawPalette(gx); else cv = null; } } catch { cv = null; }
-    const tex = relCv(cv ? new THREE.CanvasTexture(cv) : null);
+    const tex = restCanvas(cv ? new THREE.CanvasTexture(cv) : null);
     if (tex) tex.colorSpace = 'srgb';
     const fmat = new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0 });
     const mo = { morphTargetInfluences: Array(NC).fill(0) };

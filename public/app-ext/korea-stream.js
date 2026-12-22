@@ -770,7 +770,8 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     }
     earlyMasks.clear();
   }
-  const readyP = Promise.all([overview(), loadAtlas()]).then(([grid]) => {
+  const readyP = Promise.all([overview(), loadAtlas()]).then(async ([grid]) => {
+    await globalThis.__koopWork?.turn();
     installOverview(grid);
     return { kov, atlas };
   });

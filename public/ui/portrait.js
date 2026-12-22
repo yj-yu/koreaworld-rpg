@@ -1,6 +1,6 @@
 // Render one still per selection with the game renderer so the face atlas is shared.
 import { citizenAvatar } from '../npc/citizen-avatar.js';
-import { readTarget } from './read-target.js';
+import { readTarget, whenRead } from './read-target.js';
 
 export async function portrait(game, canvas, citizen, thumbnail) {
   const T = game.THREE, renderer = game.renderer;
@@ -10,12 +10,13 @@ export async function portrait(game, canvas, citizen, thumbnail) {
   if (!actor) { if (stillNeeded()) throw Error('no avatar double'); return; }
   const width = canvas.width = thumbnail ? 134 : 536, height = canvas.height = thumbnail ? 200 : 800;
   if (actor.person) { // the realistic people (?people=1 for now)
-    try { const { photograph } = await import('./people-photo.js'); if (stillNeeded()) photograph(T, renderer, actor, canvas, { view: 'half' }); } finally { actor.dispose(); }
+    try { const { photograph } = await import('./people-photo.js'); if (stillNeeded()) await photograph(T, renderer, actor, canvas, { view: 'half' }); } finally { actor.dispose(); }
     return;
   }
   const target = new T.WebGLRenderTarget(width, height, { colorSpace: T.SRGBColorSpace });
   const original = renderer.getRenderTarget(), clear = renderer.getClearColor(new T.Color());
   const alpha = renderer.getClearAlpha(), auto = renderer.autoClear;
+  let drawn;
   try {
     const scene = new T.Scene(), obj = actor.obj;
     scene.add(obj, new T.HemisphereLight(0xfff3ed, 0xb5c9ed, 1.69));
@@ -39,13 +40,14 @@ export async function portrait(game, canvas, citizen, thumbnail) {
     renderer.clear();
     renderer.render(scene, cam);
     const pixels = new Uint8Array(width * height * 4);
-    readTarget(renderer,target,width,height,pixels);
-    const ctx = canvas.getContext('2d'), image = ctx.createImageData(width,height);
-    for (let i = 0; i < height; i++) {
-      const offset = (height - i - 1) * width * 4;
-      image.data.set(pixels.subarray(offset,offset + width * 4), i * width * 4);
-    }
-    ctx.putImageData(image,0,0);
+    drawn = whenRead([readTarget(renderer,target,width,height,pixels)], () => {
+      const ctx = canvas.getContext('2d'), image = ctx.createImageData(width,height);
+      for (let i = 0; i < height; i++) {
+        const offset = (height - i - 1) * width * 4;
+        image.data.set(pixels.subarray(offset,offset + width * 4), i * width * 4);
+      }
+      ctx.putImageData(image,0,0);
+    });
   } finally {
     renderer.setRenderTarget(original);
     renderer.setClearColor(clear, alpha);
@@ -53,4 +55,5 @@ export async function portrait(game, canvas, citizen, thumbnail) {
     target.dispose();
     actor.dispose();
   }
+  await drawn;
 }

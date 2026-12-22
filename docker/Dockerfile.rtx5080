@@ -59,6 +59,7 @@ COPY public/gov/gov-nation.js public/gov/gov-nation.js
 COPY public/npc/npc-sim.js public/npc/npc-sim.js
 COPY public/npc/psyche.js public/npc/psyche.js
 COPY scripts/run-rtx5080-server.sh scripts/run-rtx5080-server.sh
+COPY scripts/refresh-kr-stats-anchors.mjs scripts/refresh-kr-stats-anchors.mjs
 
 RUN chmod +x scripts/run-rtx5080-server.sh && mkdir -p /app/.cache/nationsim-state
 

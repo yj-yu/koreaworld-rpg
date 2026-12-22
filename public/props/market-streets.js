@@ -16,11 +16,11 @@
 //   등: 지붕 칸 2개마다 하나, 칸 가운데 처마 − 0.45 m에 매단 등(0.34 × 0.26 × 0.34, 항목 t: 2, 상자 메시엔 안 그림)
 //   밤 층(small-parks.js 그대로): 등 머리 Lambert 발광 = ARC_GLOW × 길 가로등 uGlow, 바닥 웅덩이 = streetlight-pools 재질. 첫 등이 생기고 밤일 때 장면에 넣음(낮,등 없는 청크는 메시 그대로 2개)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
+import { restCanvas } from '../lib/canvas-rest.js';
 import { MARKET_STREETS } from './market-streets-data.js';
 import { make as makeGates } from './market-gates.js';
 import { make as makeArcades } from './market-arcades.js';
 // 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
-const relCv = t => (t && (t.onUpdate = () => { t.onUpdate = null; if (t.image) t.image.width = t.image.height = 1; }), t);
 export const LABEL = '전통시장';
 // 아케이드 밑 좌판,등을 런타임에서 켜는 시장(market-arcades.js MARKETS id)
 export const ARCADE_STALLS = ['suwon-paldalmun'];
@@ -188,7 +188,7 @@ export function make(L) {
     c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.font = 'bold 46px "Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
     c.fillText(LABEL, 128, 34, 236);
-    return relCv(new THREE.CanvasTexture(cv));
+    return restCanvas(new THREE.CanvasTexture(cv));
   }
   const MAX = [9000, 40], NIGHT = 0.85, NIGHTC = [1, 0.88, 0.7];
   const create = o => {

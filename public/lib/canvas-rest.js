@@ -1,0 +1,54 @@
+// A drawn picture leaves main memory once the graphics card has its copy: a 2048x2048 canvas takes 16 MB, its packed file far less.
+// If three asks for the picture again (lost graphics context, a changed texture setting), the canvas is filled again
+// from the file and sent on a following frame. The pixels are the same, so nothing on screen changes.
+// Only for canvases that are drawn once. Code that draws again must redraw everything and call redraw(texture) first.
+const controls = new WeakMap();
+let packing = false; // one picture at a time
+
+export function restCanvas(texture, { after = 5000, renderer = () => globalThis.__game?.renderer } = {}) {
+  const canvas = texture?.image, source = texture?.source;
+  if (!canvas?.toBlob || !source || controls.has(texture)) return texture;
+  const size = { width: canvas.width, height: canvas.height, complete: false }; // three waits for a picture that is not complete
+  let file = null, resting = false, waking = false, turn = 0, last = performance.now(), timer = 0, gone = false;
+  const arm = (ms = after) => { if (!timer && !gone) timer = setTimeout(rest, ms); };
+  const sleep = () => { resting = true; canvas.width = canvas.height = 1; };
+  const open = () => { canvas.width = size.width; canvas.height = size.height; resting = false; last = performance.now(); };
+  async function wake() {
+    if (waking) return;
+    waking = true;
+    const mine = turn;
+    try {
+      const picture = await createImageBitmap(file);
+      if (mine === turn && resting) { open(); canvas.getContext('2d').drawImage(picture, 0, 0); arm(); }
+      picture.close();
+    } catch { /* asked again on the next frame */ }
+    waking = false;
+  }
+  function rest() {
+    timer = 0;
+    const r = renderer(), wait = last + after - performance.now();
+    if (resting || gone) return;
+    if (wait > 0) return arm(wait + 20);
+    if (!r?.initTexture || packing || r.getContext?.()?.isContextLost?.()) return arm(packing ? 200 : after);
+    try { r.initTexture(texture); } catch { return arm(); } // nothing to do when the card has it already
+    if (file) return sleep();
+    const mine = turn;
+    packing = true;
+    canvas.toBlob(b => {
+      packing = false;
+      if (mine !== turn || gone) return arm();
+      if (b) { file = b; sleep(); }
+    });
+  }
+  Object.defineProperty(source, 'data', { configurable: true, get() {
+    if (resting) { wake(); return size; }
+    last = performance.now();
+    return canvas;
+  }, set() {} });
+  controls.set(texture, () => { turn++; file = null; if (resting) open(); last = performance.now(); arm(); });
+  texture.addEventListener('dispose', () => { gone = true; clearTimeout(timer); });
+  arm();
+  return texture;
+}
+
+export const redraw = texture => controls.get(texture)?.();

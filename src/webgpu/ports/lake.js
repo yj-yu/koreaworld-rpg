@@ -122,7 +122,7 @@ export function portLake( material ) {
 
 	}, { p: 'vec2', return: 'vec3' } );
 
-	const main = Fn( () => {
+	const main = Fn( builder => {
 		const ic = select( uIce.greaterThan( 0. ), sub( 1., smoothstep( uIce.mul( 1.3 ).sub( .25 ), uIce.mul( 1.3 ).sub( .2 ), lwN( vW.xz.mul( .006 ) ).x ) ), 0. ).toVar();
 
 		const t = uTime, dm = length( cameraPosition.sub( vW ) ), de = exp( dm.negate().mul( .0015 ) ), a = float( .52 ).toVar();
@@ -236,7 +236,13 @@ export function portLake( material ) {
 		fg.assign( uFogNear.lessThan( 0. ).select( float( 1 ).sub( exp( dm.div( uFogNear.min( - 1e-3 ) ) ) ), fg ) );
 		col.assign( mix( col, pow( uFogCol, vec3( .4545 ) ), fg ) );
 		col.assign( max( col, vec3( 0. ) ) );
-		col.assign( col.mul( col ).mul( add( .92, mul( .59, min( col, vec3( 1. ) ) ) ) ) );
+// See FILM in water-han.js: the way back through the film curve at the end of the picture.
+		if ( builder.renderer.main ) {
+
+			const c = min( col, vec3( 1. ) ).toVar();
+			col.assign( c.mul( c.mul( c.mul( .1964 ).sub( .2797 ) ).add( .4045 ) ).div( c.mul( .9394 ).oneMinus() ).mul( .6 ).div( reference( 'toneMappingExposure', 'float', builder.renderer ) ) );
+
+		} else col.assign( col.mul( col ).mul( add( .92, mul( .59, min( col, vec3( 1. ) ) ) ) ) );
 		return ( vec4( col, mix( .94, .98, fr ).mul( sub( 1., fg.mul( .15 ) ) ) ) );
 
 	} );

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,26 @@ import numpy as np
 from .plans import ACT_NAMES
 
 DEFAULT_REPO_ROOT = Path(__file__).resolve().parents[2]
+AUDIT_ANCHOR_SCHEMA = "koop-kr-calibration-anchors/1"
+_BANNED_PUNCTUATION = ("\u2013", "\u2014", "\u00b7")
+_CANONICAL_DIRECT_PATHS = frozenset(
+    {
+        ("economy", "unemploymentRatePct"),
+        ("psycheAndSocial", "lonelinessRate"),
+        ("psycheAndSocial", "stressPerceptionRate"),
+    }
+)
+AUDIT_ANCHOR_BOUNDS: dict[str, tuple[float, float]] = {
+    "cpi_yoy_pct": (-5.0, 25.0),
+    "bok_cpi_target_pct": (0.0, 10.0),
+    "base_rate_pct": (0.0, 20.0),
+    "unemployment_pct": (0.5, 25.0),
+    "tfr": (0.2, 4.0),
+    "age65_share_pct": (5.0, 60.0),
+    "lonely_rate": (0.01, 0.9),
+    "stress_rate": (0.01, 0.9),
+    "life_sat_10": (1.0, 10.0),
+}
 
 AUDIT_DISCLAIMER = (
     "Model calibration audit comparing simulated estimates against static public reference statistics."
@@ -38,6 +59,17 @@ REF_LONELINESS_RATE = 0.211             # KOSIS 2023 age 19+ loneliness rate (21
 REF_STRESS_RATE = 0.259                 # KDCA 2024 stress perception rate (25.9%)
 REF_LIFE_SAT_10 = 6.4                   # Statistics Korea Quality of Life (0-10 scale)
 REF_PANEL_SD_RATIO = 1.0                # Human survey dispersion ratio benchmark (Bisbee et al. 2024)
+
+
+def _reject_nonfinite_constant(token: str) -> None:
+    raise ValueError(f"non-finite JSON constant: {token}")
+
+
+def _to_strict_json_float(val: Any) -> float | None:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return None
+    f = float(val)
+    return f if math.isfinite(f) else None
 
 
 def _is_finite_num(val: Any) -> bool:
@@ -90,6 +122,36 @@ def _norm_score_100(val: float) -> float:
     return val * 100.0 if 0.0 <= val <= 1.5 else val
 
 
+def _check_anchor_field(
+    anc: dict,
+    paths: tuple[tuple[str, ...], ...],
+    bound_key: str,
+    *,
+    norm=None,
+    strict_primary: bool = False,
+) -> tuple[bool, float | None, str | None]:
+    lo, hi = AUDIT_ANCHOR_BOUNDS[bound_key]
+    for path in paths:
+        cur: Any = anc
+        found = True
+        for key in path:
+            if isinstance(cur, dict) and key in cur:
+                cur = cur[key]
+            else:
+                found = False
+                break
+        if found:
+            v = _to_strict_json_float(cur) if strict_primary else _to_float(cur)
+            if v is None:
+                return False, None, f"invalid numeric value at {'.'.join(path)}"
+            if norm is not None and not strict_primary and path not in _CANONICAL_DIRECT_PATHS:
+                v = norm(v)
+            if not (math.isfinite(v) and lo <= v <= hi):
+                return False, None, f"value at {'.'.join(path)} ({v}) out of bounds [{lo}, {hi}]"
+            return True, v, None
+    return True, None, None
+
+
 def _to_numpy(engine: Any, arr: Any) -> np.ndarray:
     B = getattr(engine, "B", None)
     if B is not None and hasattr(B, "to_numpy"):
@@ -111,9 +173,23 @@ def _pearson(a: np.ndarray, b: np.ndarray) -> float | None:
 class RealityAuditor:
     """Evaluates live simulation snapshots against measured public reference data."""
 
-    def __init__(self, repo_root: Path | str | None = None):
+    def __init__(
+        self,
+        repo_root: Path | str | None = None,
+        *,
+        anchors_path: Path | str | None = None,
+    ):
         self.repo_root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
+        self.anchors_path: Path | None = (
+            Path(anchors_path).resolve()
+            if anchors_path is not None and str(anchors_path).strip()
+            else None
+        )
+        self._lock = threading.Lock()
         self.sources: list[str] = []
+        self.anchors_updated_at: str | None = None
+        self._reload_count: int = 0
+        self._last_reload_utc_ms: int | None = None
 
         # Loaded measured reference baselines
         self.seoul_gu_code_by_key: dict[str, str] = {}
@@ -133,7 +209,7 @@ class RealityAuditor:
 
         self._load_references()
 
-    def _read_json(self, rel_path: str) -> dict | None:
+    def _read_json_into(self, rel_path: str, sources_out: list[str]) -> dict | None:
         path = self.repo_root / rel_path
         if not path.is_file():
             return None
@@ -142,22 +218,54 @@ class RealityAuditor:
         except Exception:
             return None
         if isinstance(data, dict):
-            self.sources.append(rel_path)
+            sources_out.append(rel_path)
             return data
         return None
 
-    def _load_references(self) -> None:
+    def _resolve_primary_anchors_path(self) -> tuple[Path, str]:
+        if self.anchors_path is not None:
+            try:
+                rel = self.anchors_path.relative_to(self.repo_root.resolve()).as_posix()
+                return self.anchors_path, rel
+            except ValueError:
+                return self.anchors_path, f"custom:{self.anchors_path.name}"
+        rel = "research/seoulsim/data/kr-calibration-anchors.json"
+        return self.repo_root / rel, rel
+
+    def _build_reference_state(
+        self,
+        *,
+        strict_primary: bool = False,
+        raw_text: str | None = None,
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        sources: list[str] = []
+        seoul_gu_code_by_key: dict[str, str] = {}
+        seoul_living_pop: dict[str, dict[str, list[float]]] = {}
+        kosis_sido_shares: dict[str, float] = {}
+        kosis_total_pop: int | None = None
+
+        ref_bok_cpi_target_pct = BOK_INFLATION_TARGET_PCT
+        ref_cpi_yoy_pct = DEFAULT_CPI_YOY_REF_PCT
+        ref_unemployment_pct = DEFAULT_UNEMPLOYMENT_PCT
+        ref_base_rate_pct = 3.25
+        ref_age65_share_pct = DEFAULT_AGE65_SHARE_PCT
+        ref_tfr = DEFAULT_TFR
+        ref_loneliness_rate = REF_LONELINESS_RATE
+        ref_stress_rate = REF_STRESS_RATE
+        ref_life_sat_10 = REF_LIFE_SAT_10
+        anchors_updated_at: str | None = None
+
         # 1. Seoul 25-gu code <-> name map from world-static.json
-        ws = self._read_json("public/data/world-static.json")
+        ws = self._read_json_into("public/data/world-static.json", sources)
         if ws and isinstance(ws.get("districts"), list):
             for d in ws["districts"]:
                 code = str(d.get("code") or "").strip()
                 name = str(d.get("name") or "").strip()
                 if code and name:
-                    self.seoul_gu_code_by_key[f"서울/{name}"] = code
+                    seoul_gu_code_by_key[f"서울/{name}"] = code
 
         # 2. Seoul 25-gu hourly living population (OA-15439, 2025)
-        lp = self._read_json("research/seoulsim/data/living-pop-gu-2025.json")
+        lp = self._read_json_into("research/seoulsim/data/living-pop-gu-2025.json", sources)
         if lp and isinstance(lp.get("tot"), dict):
             for code, rec in lp["tot"].items():
                 if not isinstance(rec, dict):
@@ -165,104 +273,362 @@ class RealityAuditor:
                 wd = rec.get("wd")
                 we = rec.get("we")
                 if isinstance(wd, list) and len(wd) == 24 and isinstance(we, list) and len(we) == 24:
-                    self.seoul_living_pop[str(code)] = {
+                    seoul_living_pop[str(code)] = {
                         "wd": [float(v) for v in wd],
                         "we": [float(v) for v in we],
                     }
 
         # 3. KOSIS 17-sido resident registration totals
-        kc = self._read_json("research/nationsim/data/kosis_calib.json")
+        kc = self._read_json_into("research/nationsim/data/kosis_calib.json", sources)
         if kc and isinstance(kc.get("sido"), list) and isinstance(kc.get("sido_pop"), list):
             sidos = kc["sido"]
             pops = kc["sido_pop"]
             if len(sidos) == len(pops) and len(sidos) > 0:
                 total = sum(int(p) for p in pops if _is_finite_num(p))
                 if total > 0:
-                    self.kosis_total_pop = total
-                    self.kosis_sido_shares = {
+                    kosis_total_pop = total
+                    kosis_sido_shares = {
                         str(s): float(p) / float(total) for s, p in zip(sidos, pops)
                     }
 
         # 4. Macro economy measured references
-        eco = self._read_json("research/seoulsim/data/economy-kr.json")
+        eco = self._read_json_into("research/seoulsim/data/economy-kr.json", sources)
         if eco:
             pol = eco.get("policy") or {}
             cpi = _to_float((pol.get("cpiYoY") or {}).get("value"))
             if cpi is not None:
-                self.ref_cpi_yoy_pct = cpi
+                ref_cpi_yoy_pct = cpi
             br = _to_float((pol.get("baseRate") or {}).get("value"))
             if br is not None:
-                self.ref_base_rate_pct = br
+                ref_base_rate_pct = br
             assump = eco.get("assumptions") or {}
             ur = _to_float(assump.get("unemploymentRate"))
             if ur is not None and ur > 0:
-                self.ref_unemployment_pct = _norm_rate_pct(ur)
+                ref_unemployment_pct = _norm_rate_pct(ur)
 
         # 5. National demography measured targets
-        kt = self._read_json("research/seoulsim/data/korea-targets.json")
+        kt = self._read_json_into("research/seoulsim/data/korea-targets.json", sources)
         if kt:
             tfr = _to_float((kt.get("births2024") or {}).get("nationalTfr"))
             if tfr is not None and tfr > 0:
-                self.ref_tfr = tfr
+                ref_tfr = tfr
             age65 = _to_float((kt.get("ageStructure") or {}).get("national65"))
             if age65 is not None and age65 > 0:
-                self.ref_age65_share_pct = age65
+                ref_age65_share_pct = age65
 
-        # 6. Optional unified Korean calibration anchors (graceful fallback if absent)
-        anc = self._read_json("research/seoulsim/data/kr-calibration-anchors.json")
-        if anc:
-            lonely = _first_num(
-                anc,
+        # 6. Unified Korean calibration anchors (overrides economy, demography, and psyche/social)
+        primary_path, primary_label = self._resolve_primary_anchors_path()
+        anc: dict | None = None
+        primary_raw: str | None = raw_text
+        if primary_raw is None:
+            if not primary_path.is_file():
+                if strict_primary:
+                    return None, "anchors file not found"
+            else:
+                try:
+                    primary_raw = primary_path.read_text(encoding="utf-8")
+                except Exception:
+                    if strict_primary:
+                        return None, "failed to read anchors file"
+                    primary_raw = None
+
+        if primary_raw is not None:
+            if strict_primary and any(ch in primary_raw for ch in _BANNED_PUNCTUATION):
+                return None, "anchors file contains banned punctuation (U+2013, U+2014, U+00B7)"
+            try:
+                parsed = json.loads(primary_raw, parse_constant=_reject_nonfinite_constant)
+            except Exception:
+                if strict_primary:
+                    return None, "anchors file contains invalid JSON"
+                parsed = None
+            if not isinstance(parsed, dict):
+                if strict_primary:
+                    return None, "anchors root must be a JSON object"
+            else:
+                if strict_primary:
+                    decoded_text = json.dumps(parsed, ensure_ascii=False)
+                    if any(ch in decoded_text for ch in _BANNED_PUNCTUATION):
+                        return None, "anchors file contains banned punctuation (U+2013, U+2014, U+00B7)"
+                anc = parsed
+
+        if anc is not None:
+            if strict_primary:
+                if anc.get("schema") != AUDIT_ANCHOR_SCHEMA:
+                    return None, f"anchors schema must equal {AUDIT_ANCHOR_SCHEMA}"
+                recognized = ("economy", "demography", "psycheAndSocial", "psyche", "macro", "social", "kosis")
+                if not any(isinstance(anc.get(sec), dict) for sec in recognized):
+                    return None, "anchors file missing recognized calibration sections"
+
+            if isinstance(anc.get("updatedAt"), str) and anc["updatedAt"].strip():
+                anchors_updated_at = anc["updatedAt"].strip()
+
+            checks = [
                 (
-                    ("psycheAndSocial", "lonelinessRate"),
-                    ("psyche", "lonelyRate", "value"),
-                    ("psyche", "lonelyRate"),
-                    ("psyche", "lonelinessRate", "value"),
-                    ("psyche", "lonelinessRate"),
-                    ("social", "lonelyRate", "value"),
-                    ("social", "lonelyRate"),
-                    ("kosis", "lonelyRate", "value"),
-                    ("kosis", "lonelyRate"),
-                    ("lonelyRate", "value"),
-                    ("lonelyRate",),
+                    "cpi_yoy_pct",
+                    (
+                        ("economy", "cpiYoYPct"),
+                        ("macro", "cpiYoY", "value"),
+                        ("macro", "cpiYoY"),
+                        ("economy", "cpiYoY", "value"),
+                        ("economy", "cpiYoY"),
+                        ("cpiYoY", "value"),
+                        ("cpiYoY",),
+                    ),
+                    None,
                 ),
-            )
-            if lonely is not None and lonely > 0:
-                self.ref_loneliness_rate = _norm_rate_fraction(lonely)
-            stress = _first_num(
-                anc,
                 (
-                    ("psycheAndSocial", "stressPerceptionRate"),
-                    ("psyche", "stressRate", "value"),
-                    ("psyche", "stressRate"),
-                    ("social", "stressRate", "value"),
-                    ("social", "stressRate"),
-                    ("kdca", "stressRate", "value"),
-                    ("kdca", "stressRate"),
-                    ("stressRate", "value"),
-                    ("stressRate",),
+                    "bok_cpi_target_pct",
+                    (
+                        ("economy", "bokInflationTargetPct"),
+                        ("macro", "bokTargetPct", "value"),
+                        ("macro", "bokTargetPct"),
+                        ("macro", "inflationTargetPct"),
+                        ("bokTargetPct",),
+                    ),
+                    None,
                 ),
-            )
-            if stress is not None and stress > 0:
-                self.ref_stress_rate = _norm_rate_fraction(stress)
-            life_sat = _first_num(
-                anc,
                 (
-                    ("psycheAndSocial", "meanLifeSatisfaction10"),
-                    ("psyche", "lifeSat10", "value"),
-                    ("psyche", "lifeSat10"),
-                    ("psyche", "meanLifeSat", "value"),
-                    ("psyche", "meanLifeSat"),
-                    ("social", "lifeSat10", "value"),
-                    ("social", "lifeSat10"),
-                    ("qualityOfLife", "lifeSat10", "value"),
-                    ("qualityOfLife", "lifeSat10"),
-                    ("lifeSat10", "value"),
-                    ("lifeSat10",),
+                    "base_rate_pct",
+                    (
+                        ("economy", "baseRatePct"),
+                        ("macro", "baseRate", "value"),
+                        ("macro", "baseRate"),
+                        ("economy", "baseRate", "value"),
+                        ("economy", "baseRate"),
+                        ("baseRate",),
+                    ),
+                    None,
                 ),
-            )
-            if life_sat is not None and 0.0 < life_sat <= 10.0:
-                self.ref_life_sat_10 = life_sat
+                (
+                    "unemployment_pct",
+                    (
+                        ("economy", "unemploymentRatePct"),
+                        ("macro", "unemploymentPct", "value"),
+                        ("macro", "unemploymentPct"),
+                        ("macro", "unemploymentRate", "value"),
+                        ("macro", "unemploymentRate"),
+                        ("economy", "unemploymentRate", "value"),
+                        ("economy", "unemploymentRate"),
+                        ("unemploymentPct",),
+                        ("unemploymentRate",),
+                    ),
+                    _norm_rate_pct,
+                ),
+                (
+                    "tfr",
+                    (
+                        ("demography", "nationalTfr"),
+                        ("demography", "tfr", "value"),
+                        ("demography", "tfr"),
+                        ("tfr", "value"),
+                        ("tfr",),
+                    ),
+                    None,
+                ),
+                (
+                    "age65_share_pct",
+                    (
+                        ("demography", "nationalAge65SharePct"),
+                        ("demography", "age65SharePct", "value"),
+                        ("demography", "age65SharePct"),
+                        ("age65SharePct", "value"),
+                        ("age65SharePct",),
+                    ),
+                    None,
+                ),
+                (
+                    "lonely_rate",
+                    (
+                        ("psycheAndSocial", "lonelinessRate"),
+                        ("psyche", "lonelyRate", "value"),
+                        ("psyche", "lonelyRate"),
+                        ("psyche", "lonelinessRate", "value"),
+                        ("psyche", "lonelinessRate"),
+                        ("social", "lonelyRate", "value"),
+                        ("social", "lonelyRate"),
+                        ("kosis", "lonelyRate", "value"),
+                        ("kosis", "lonelyRate"),
+                        ("lonelyRate", "value"),
+                        ("lonelyRate",),
+                    ),
+                    _norm_rate_fraction,
+                ),
+                (
+                    "stress_rate",
+                    (
+                        ("psycheAndSocial", "stressPerceptionRate"),
+                        ("psyche", "stressRate", "value"),
+                        ("psyche", "stressRate"),
+                        ("social", "stressRate", "value"),
+                        ("social", "stressRate"),
+                        ("kdca", "stressRate", "value"),
+                        ("kdca", "stressRate"),
+                        ("stressRate", "value"),
+                        ("stressRate",),
+                    ),
+                    _norm_rate_fraction,
+                ),
+                (
+                    "life_sat_10",
+                    (
+                        ("psycheAndSocial", "meanLifeSatisfaction10"),
+                        ("psyche", "lifeSat10", "value"),
+                        ("psyche", "lifeSat10"),
+                        ("psyche", "meanLifeSat", "value"),
+                        ("psyche", "meanLifeSat"),
+                        ("social", "lifeSat10", "value"),
+                        ("social", "lifeSat10"),
+                        ("qualityOfLife", "lifeSat10", "value"),
+                        ("qualityOfLife", "lifeSat10"),
+                        ("lifeSat10", "value"),
+                        ("lifeSat10",),
+                    ),
+                    None,
+                ),
+            ]
+
+            parsed_vals: dict[str, float] = {}
+            for bound_key, paths, norm_fn in checks:
+                ok_f, val_f, err_f = _check_anchor_field(
+                    anc,
+                    paths,
+                    bound_key,
+                    norm=norm_fn,
+                    strict_primary=strict_primary,
+                )
+                if not ok_f:
+                    if strict_primary:
+                        return None, err_f
+                    continue
+                if val_f is not None:
+                    parsed_vals[bound_key] = val_f
+
+            if strict_primary and not parsed_vals:
+                return None, "anchors file contains no valid numeric metrics"
+
+            ref_cpi_yoy_pct = parsed_vals.get("cpi_yoy_pct", ref_cpi_yoy_pct)
+            ref_bok_cpi_target_pct = parsed_vals.get("bok_cpi_target_pct", ref_bok_cpi_target_pct)
+            ref_base_rate_pct = parsed_vals.get("base_rate_pct", ref_base_rate_pct)
+            ref_unemployment_pct = parsed_vals.get("unemployment_pct", ref_unemployment_pct)
+            ref_tfr = parsed_vals.get("tfr", ref_tfr)
+            ref_age65_share_pct = parsed_vals.get("age65_share_pct", ref_age65_share_pct)
+            ref_loneliness_rate = parsed_vals.get("lonely_rate", ref_loneliness_rate)
+            ref_stress_rate = parsed_vals.get("stress_rate", ref_stress_rate)
+            ref_life_sat_10 = parsed_vals.get("life_sat_10", ref_life_sat_10)
+            sources.append(primary_label)
+
+        return (
+            {
+                "sources": sources,
+                "seoul_gu_code_by_key": seoul_gu_code_by_key,
+                "seoul_living_pop": seoul_living_pop,
+                "kosis_sido_shares": kosis_sido_shares,
+                "kosis_total_pop": kosis_total_pop,
+                "ref_bok_cpi_target_pct": ref_bok_cpi_target_pct,
+                "ref_cpi_yoy_pct": ref_cpi_yoy_pct,
+                "ref_unemployment_pct": ref_unemployment_pct,
+                "ref_base_rate_pct": ref_base_rate_pct,
+                "ref_age65_share_pct": ref_age65_share_pct,
+                "ref_tfr": ref_tfr,
+                "ref_loneliness_rate": ref_loneliness_rate,
+                "ref_stress_rate": ref_stress_rate,
+                "ref_life_sat_10": ref_life_sat_10,
+                "anchors_updated_at": anchors_updated_at,
+            },
+            None,
+        )
+
+    def _apply_reference_state_unlocked(self, state: dict[str, Any]) -> list[str]:
+        tracked = (
+            "ref_bok_cpi_target_pct",
+            "ref_cpi_yoy_pct",
+            "ref_unemployment_pct",
+            "ref_base_rate_pct",
+            "ref_age65_share_pct",
+            "ref_tfr",
+            "ref_loneliness_rate",
+            "ref_stress_rate",
+            "ref_life_sat_10",
+            "anchors_updated_at",
+        )
+        changed = [k for k in tracked if getattr(self, k, None) != state[k]]
+        self.sources = list(state["sources"])
+        self.seoul_gu_code_by_key = dict(state["seoul_gu_code_by_key"])
+        self.seoul_living_pop = dict(state["seoul_living_pop"])
+        self.kosis_sido_shares = dict(state["kosis_sido_shares"])
+        self.kosis_total_pop = state["kosis_total_pop"]
+        self.ref_bok_cpi_target_pct = state["ref_bok_cpi_target_pct"]
+        self.ref_cpi_yoy_pct = state["ref_cpi_yoy_pct"]
+        self.ref_unemployment_pct = state["ref_unemployment_pct"]
+        self.ref_base_rate_pct = state["ref_base_rate_pct"]
+        self.ref_age65_share_pct = state["ref_age65_share_pct"]
+        self.ref_tfr = state["ref_tfr"]
+        self.ref_loneliness_rate = state["ref_loneliness_rate"]
+        self.ref_stress_rate = state["ref_stress_rate"]
+        self.ref_life_sat_10 = state["ref_life_sat_10"]
+        self.anchors_updated_at = state["anchors_updated_at"]
+        return changed
+
+    def _load_references(self) -> None:
+        state, _ = self._build_reference_state(strict_primary=False)
+        if state is not None:
+            with self._lock:
+                self._apply_reference_state_unlocked(state)
+
+    def stage_reload_references(
+        self,
+        *,
+        raw_text: str | None = None,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Parse and validate candidate reference state without mutating live auditor state."""
+        state, err = self._build_reference_state(strict_primary=True, raw_text=raw_text)
+        if state is None:
+            with self._lock:
+                cur_updated = self.anchors_updated_at
+                cur_count = int(self._reload_count)
+            return None, {
+                "ok": False,
+                "reloaded": False,
+                "error": err or "invalid_anchors",
+                "updated_at": cur_updated,
+                "reload_count": cur_count,
+            }
+        return state, None
+
+    def commit_staged_references(self, state: dict[str, Any]) -> dict[str, Any]:
+        """Atomically apply a previously staged reference state under lock."""
+        utc_ms = int(time.time() * 1000)
+        with self._lock:
+            changed = self._apply_reference_state_unlocked(state)
+            self._reload_count += 1
+            self._last_reload_utc_ms = utc_ms
+            return {
+                "ok": True,
+                "reloaded": True,
+                "updated_at": self.anchors_updated_at,
+                "reload_count": int(self._reload_count),
+                "reloaded_utc_ms": utc_ms,
+                "changed_fields": changed,
+                "sources": list(self.sources),
+                "references": {
+                    "bok_cpi_target_pct": round(self.ref_bok_cpi_target_pct, 3),
+                    "cpi_yoy_pct": round(self.ref_cpi_yoy_pct, 3),
+                    "base_rate_pct": round(self.ref_base_rate_pct, 3),
+                    "unemployment_pct": round(self.ref_unemployment_pct, 3),
+                    "tfr": round(self.ref_tfr, 3),
+                    "age65_share_pct": round(self.ref_age65_share_pct, 3),
+                    "loneliness_rate": round(self.ref_loneliness_rate, 4),
+                    "stress_rate": round(self.ref_stress_rate, 4),
+                    "life_sat_10": round(self.ref_life_sat_10, 3),
+                },
+            }
+
+    def reload_references(self, *, raw_text: str | None = None) -> dict[str, Any]:
+        """Parse and validate reference files first, then atomically swap under lock."""
+        state, err_res = self.stage_reload_references(raw_text=raw_text)
+        if state is None:
+            return err_res or {"ok": False, "reloaded": False, "error": "invalid_anchors"}
+        return self.commit_staged_references(state)
 
     def _add_check(
         self,
@@ -810,7 +1176,7 @@ class RealityAuditor:
                 estimated=round(cpi, 3),
                 delta=round(delta, 3),
                 unit="pct",
-                note="Simulated CPI YoY compared against Bank of Korea 2.0% inflation target.",
+                note=f"Simulated CPI YoY compared against Bank of Korea {self.ref_bok_cpi_target_pct:.1f}% inflation target.",
                 action="Inspect base rate, wage-price pass-through, and demand shock scaling in macro-service.",
             )
 
@@ -1014,7 +1380,7 @@ class RealityAuditor:
                 estimated=round(tfr_est, 3),
                 delta=round(delta, 3),
                 unit="births_per_woman",
-                note="Simulated total fertility rate compared against Statistics Korea 2024 reference (0.75).",
+                note=f"Simulated total fertility rate compared against Statistics Korea 2024 reference ({self.ref_tfr:.2f}).",
                 action="Inspect housing/childcare fertility multipliers in demography model.",
             )
 
@@ -1042,7 +1408,7 @@ class RealityAuditor:
                 estimated=round(age65_pct, 2),
                 delta=round(delta, 2),
                 unit="pct",
-                note="Simulated age 65+ share compared against KOSIS/MOIS reference (20.03%).",
+                note=f"Simulated age 65+ share compared against KOSIS/MOIS reference ({self.ref_age65_share_pct:.2f}%).",
                 action="Check cohort aging step and mortality table scaling.",
             )
 
@@ -1114,7 +1480,7 @@ class RealityAuditor:
                 estimated=round(lonely, 4),
                 delta=round(delta, 4),
                 unit="share",
-                note="Simulated loneliness rate compared against KOSIS 2023 age 19+ baseline (21.1%).",
+                note=f"Simulated loneliness rate compared against KOSIS 2023 age 19+ baseline ({self.ref_loneliness_rate * 100.0:.1f}%).",
                 action="Inspect social-tick contact rate and social isolation decay in mind-service.",
             )
 
@@ -1142,7 +1508,7 @@ class RealityAuditor:
                 estimated=round(stress, 4),
                 delta=round(delta, 4),
                 unit="share",
-                note="Simulated stress rate compared against KDCA 2024 stress perception baseline (25.9%).",
+                note=f"Simulated stress rate compared against KDCA 2024 stress perception baseline ({self.ref_stress_rate * 100.0:.1f}%).",
                 action="Inspect commute/macro shock stress weights in mind-service.",
             )
 
@@ -1267,7 +1633,7 @@ class RealityAuditor:
                 unit="score_0_10",
                 note=(
                     "Post-stratified panel mean life satisfaction compared against "
-                    "Statistics Korea Quality of Life benchmark (6.4 on 0-10 scale)."
+                    f"Statistics Korea Quality of Life benchmark ({self.ref_life_sat_10:.1f} on 0-10 scale)."
                 ),
                 action="Apply bounded lifeSatDelta calibration in mind-service via KoreanStatsCalibrator.",
             )
@@ -1308,7 +1674,7 @@ class RealityAuditor:
                 estimated=round(lonely, 4),
                 delta=round(delta, 4),
                 unit="share",
-                note="Post-stratified panel loneliness rate compared against KOSIS 2023 benchmark (21.1%).",
+                note=f"Post-stratified panel loneliness rate compared against KOSIS 2023 benchmark ({self.ref_loneliness_rate * 100.0:.1f}%).",
                 action="Apply bounded lonelyDelta calibration and check social-tick contact rate in mind-service.",
             )
 
@@ -1341,23 +1707,26 @@ class RealityAuditor:
         checks: list[dict] = []
         gaps: list[dict] = []
 
-        # Domain 1 (+ transit bound for Domain 2)
-        self._eval_activity_circadian(checks, gaps, activities, agents, hour, weekend)
+        with self._lock:
+            # Domain 1 (+ transit bound for Domain 2)
+            self._eval_activity_circadian(checks, gaps, activities, agents, hour, weekend)
 
-        # Domain 2
-        self._eval_spatial_traffic(checks, gaps, snap, agents, hour, weekend, engine, regions_obj)
+            # Domain 2
+            self._eval_spatial_traffic(checks, gaps, snap, agents, hour, weekend, engine, regions_obj)
 
-        # Domain 3
-        if isinstance(macro_state, dict) and macro_state:
-            self._eval_macro(checks, gaps, macro_state)
+            # Domain 3
+            if isinstance(macro_state, dict) and macro_state:
+                self._eval_macro(checks, gaps, macro_state)
 
-        # Domain 4
-        if isinstance(sentiment, dict) and sentiment:
-            self._eval_sentiment(checks, gaps, sentiment)
+            # Domain 4
+            if isinstance(sentiment, dict) and sentiment:
+                self._eval_sentiment(checks, gaps, sentiment)
 
-        # Domain 5: Panel survey diversity & variance-compression audit
-        if isinstance(panel_survey, dict) and panel_survey:
-            self._eval_panel_survey(checks, gaps, panel_survey)
+            # Domain 5: Panel survey diversity & variance-compression audit
+            if isinstance(panel_survey, dict) and panel_survey:
+                self._eval_panel_survey(checks, gaps, panel_survey)
+
+            sources_copy = list(self.sources)
 
         # Rank gaps: alerts first, then larger absolute delta
         gaps.sort(
@@ -1389,7 +1758,7 @@ class RealityAuditor:
             "weekday": int(weekday),
             "checks": checks,
             "gaps": gaps,
-            "sources": list(self.sources),
+            "sources": sources_copy,
             "estimated": True,
             "disclaimer": AUDIT_DISCLAIMER,
         }

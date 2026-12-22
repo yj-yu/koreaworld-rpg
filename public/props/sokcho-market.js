@@ -11,6 +11,7 @@
 // 메시 3개(DC +3, 빈 동안 숨김): 0 지붕(반투명, market-arcades와 같은 재질 값), 1 상자(Lambert + instanceColor: 철골,좌판,문), 2 이름 판. 충돌체 없음. 지방 청크(manifest에 없는 청크)만
 // 밤: 이름 판 발광 = market-streets.js와 같음(streetlight-pools uGlow × 0.85)
 // 번들 밖 모듈(public/props, totalJS 밖): public/props/market-arcades.js create가 같이 만듦(그 placeSteps,buildVault를 넘겨 받음, 서로 import 없음)
+import { restCanvas } from '../lib/canvas-rest.js';
 import { make as makeGates } from './market-gates.js';
 export const SOKCHO = { id: 'sokcho-jungang', lat: 38.2045, lon: 128.5896, r: 130 };
 // [BLDG-D 87] 포항 죽도시장(gpu-a shots-1214-v jd0 ~ jd4: 아케이드 지붕만, 좌판,수산물 가게,문 없음): 같은 층을 이 원으로 한 번 더(market-arcades.js create가 만듦)
@@ -179,8 +180,7 @@ export function make(L, A, site = SOKCHO, opt = {}) {
     c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.font = 'bold 46px "Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
     c.fillText(LBL, 128, 34, 236);
-    const t = new THREE.CanvasTexture(cv);
-    t.onUpdate = () => { t.onUpdate = null; if (t.image) t.image.width = t.image.height = 1; };
+    const t = restCanvas(new THREE.CanvasTexture(cv));
     return t;
   }
   const MAX = [400, 6000, 20], NIGHT = 0.85, NIGHTC = [1, 0.88, 0.7];

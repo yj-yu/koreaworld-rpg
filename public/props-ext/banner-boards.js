@@ -9,6 +9,7 @@
 //   Also (2026-12-19) public notice banners tied between two street trees 5 to 16 m apart beside the road, about 2.9 m up, facing traffic:
 //   about 10 % of tree pairs, at least 120 m apart (estimate), notices only (no ads).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { restCanvas } from '../lib/canvas-rest.js';
 import { boxPool } from './box-pool.js';
 
 const R = 320, RLOW = 160, MAXB = 120, ROWS = 4, SPAN = 6.5, BW = 5.6, BH = .78, Y0 = 2.25, P_END = .12, MIN_D = 180;
@@ -100,7 +101,7 @@ function atlasTexture(THREE) {
     x.fillStyle = '#888'; for (const [a, b] of [[10, 10], [CW - 10, 10], [10, CH - 10], [CW - 10, CH - 10]]) { x.beginPath(); x.arc(ox + a, oy + b, 3, 0, 7); x.fill(); }
     x.fillStyle = ink; x.font = 'bold 40px ' + F; x.fillText(t, ox + CW / 2, oy + CH / 2 + 2, CW - 40);
   });
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const tex = restCanvas(new THREE.CanvasTexture(cv)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   return tex;
 }
 

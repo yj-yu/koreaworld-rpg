@@ -137,12 +137,15 @@ const leg={from,to,line:'1'};
 const track={exposed:true,duration:12,sample:()=>({distance:100}),
   at:()=>({x:crossing[0],z:crossing[1],yaw:.84,kind:2})};
 const table={platforms:s=>s===from?[{trains:[leg]}]:[],
-  plan:()=>({start:0,times:[0],headway:24,tracks:[track]})};
+  // A long service comes in pieces. Each takes over 2 ms here, so one per frame.
+  *planSteps(){ for(let i=0;i<3;i++) { const t=performance.now(); while(performance.now()-t<2.2); yield; }
+    return {start:0,times:[0],headway:24,tracks:[track]}; }};
 let time=15, closed=false;
 scene.userData.railNear=rw;
 const traffic=streetTraffic(THREE,scene,()=>new THREE.BufferGeometry(),[from,to],table,
   ()=>({id:'1',color:'#0052a4'}),{now:()=>time*1000,sync(){}},()=>closed);
 const cars=()=>scene.children.filter(c=>c.name==='metro-street-car' && c.visible);
+for(let i=0;i<3;i++) { traffic.update(pos); assert.equal(cars().length,0,'still laying out the tracks'); }
 traffic.update(pos);
 assert.equal(cars().length,2);
 assert.ok(Math.abs(cars()[0].position.distanceTo(cars()[1].position)-16.28)<.01);

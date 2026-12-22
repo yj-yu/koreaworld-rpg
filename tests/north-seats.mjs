@@ -37,6 +37,7 @@ try {
   assert.ok(runtime.bound);
   assert.equal(providers.length,1);
   const meshes=new Set();
+  let shadows;
   for(const row of rows){
     const [u,v,h,angle,kind]=row;
     assert.ok(row.every(Number.isInteger) && angle>=0 && angle<36000);
@@ -45,9 +46,31 @@ try {
     pos.set(sx,y,sz);
     runtime.rebuild(sx,sz);
     runtime.rebuild(sx,sz);
-    assert.ok(scene.children.length>0 && scene.children.length<=2);
+    const shade=scene.getObjectByName('KP park contact shadows');
+    assert.ok(shade?.isInstancedMesh && shade.material.transparent && !shade.material.depthWrite);
+    if(shadows)assert.equal(shadows,shade);
+    shadows=shade;
+    const visible=rows.filter(r=>Math.hypot(r[0]/100-sx,r[1]/100-sz)<=220);
+    assert.equal(shade.count,visible.reduce((n,r)=>n+(r[4]?1:3),0));
+    // A single local origin avoids centimetre jumps in the far northeast.
+    const m=new T.Matrix4();
+    let j=0;
+    for(const r of visible){
+      assert.equal(r.length,7);
+      for(const offset of r[4]?[0]:[0,-.575,.575]){
+        shade.getMatrixAt(j++,m);
+        const [x0,y0,z0]=new T.Vector3().setFromMatrixPosition(m).add(shade.position).toArray();
+        assert.ok(Math.abs(y0-(r[2]/100+.017+offset*r[5]*.001))<.0001);
+        assert.ok(Math.abs(Math.hypot(x0-r[0]/100,z0-r[1]/100)-Math.abs(offset))<.0001);
+        const {elements:e}=m;
+        assert.ok(Math.abs(e[1]/Math.hypot(e[0],e[2])-r[5]*.001)<.000001);
+        assert.ok(Math.abs(e[9]/Math.hypot(e[8],e[10])-r[6]*.001)<.000001);
+      }
+    }
+    const fixtures=scene.children.filter(m=>m!==shade);
+    assert.ok(fixtures.length>0 && fixtures.length<=2);
     let seen=0;
-    for(const mesh of scene.children){
+    for(const mesh of fixtures){
       meshes.add(mesh);
       assert.ok(mesh.isInstancedMesh && mesh.count>0);
       seen+=mesh.count;
@@ -106,11 +129,23 @@ try {
     cost[Number(mesh.name.includes('baskets'))]=geo.index.count/3;
   }
   assert.equal(parts.size,6);
+  const shadow=shadows.geometry;
+  for(const p of [shadows,shadow,shadows.material])parts.add(p);
+  assert.equal(parts.size,9);
+  const alpha=shadow.attributes.color;
+  assert.equal(alpha.itemSize,4);
+  assert.ok(alpha.getW(0)>alpha.getW(1) && alpha.getW(1)>alpha.getW(2));
+  assert.equal(alpha.getW(2),0);
+  for(const a of [shadow.index,...Object.values(shadow.attributes),shadows.instanceMatrix]){
+    assert.ok(a.array.every(Number.isFinite));
+    bytes+=a.array.byteLength;
+  }
+  const shadeTris=shadow.index.count/3;
   bytes+=Math.ceil(256*256*4*4/3);
   // Every other visible object is within two display radii of any one of them.
   for(const [x,z] of rows){
     let sum=0;
-    for(const [u,v,,,k] of rows)if(Math.hypot(x-u,z-v)<=44000)sum+=cost[k];
+    for(const [u,v,,,k] of rows)if(Math.hypot(x-u,z-v)<=44000)sum+=cost[k]+shadeTris*(k?1:3);
     peak=Math.max(peak,sum);
   }
   assert.ok(peak<20000 && bytes<2000000);
@@ -128,9 +163,14 @@ try {
   runtime.dispose();
   assert.equal(freed,parts.size);
   assert.equal(nearby(pos.x,pos.z).length,0);
-  const again=createScenery({T,scene,collider,rows});
+  // An open tab may still have a page without the two local slopes.
+  const again=createScenery({T,scene,collider,rows:rows.map(r=>r.slice(0,5))});
   again.bind(interact);
   again.rebuild(pos.x,pos.z);
+  const first=new T.Matrix4();
+  scene.getObjectByName('KP park contact shadows').getMatrixAt(0,first);
+  assert.equal(first.elements[1],0);
+  assert.equal(first.elements[9],0);
   assert.equal(providers.length,1);
   assert.equal(nearby(pos.x,pos.z).length,1);
   again.dispose();

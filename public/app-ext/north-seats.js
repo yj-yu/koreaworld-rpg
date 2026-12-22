@@ -177,9 +177,54 @@ function place([u,v,h,angle,kind]) {
   return {x,y,z,yaw,kind,hit};
 }
 
+// One unlit draw for the active row. The broad patch under a seat and
+// two darker contacts under the feet use the same soft-edged ellipse.
+function contacts(T,rows){
+  const n=10,pos=[0,0,0],ink=[11,8,6,122],faces=[];
+  for(let j=0;j<n;j++){
+    const a=-2*Math.PI*j/n,x=Math.cos(a),z=Math.sin(a);
+    pos.push(.46*x,0,.46*z,x,0,z);
+    ink.push(13,10,7,69,18,14,9,0);
+    const l=1+2*j,r=1+2*((j+1)%n);
+    faces.push(0,l,r,l,l+1,r,r,l+1,r+1);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new T.BufferAttribute(new Uint8Array(ink),4,true));
+  geo.setIndex(faces);
+  const mat=new T.MeshBasicMaterial({transparent:true,depthWrite:false,vertexColors:true});
+  const capacity=rows.reduce((sum,r)=>sum+(r[4]?1:3),0);
+  const mesh=new T.InstancedMesh(geo,mat,capacity);
+  mesh.name='KP park contact shadows';
+  mesh.count=0;
+  return mesh;
+}
+
+function ground(shadow,matrix,p){
+  // Local slopes in mm per metre, sampled with the same road and path
+  // heights as the seats. An older location page still works on level ground.
+  const {x,y,z,yaw,row}=p,c=Math.cos(yaw),s=Math.sin(yaw);
+  const a=(row[5]||0)*.001,b=(row[6]||0)*.001;
+  if(!shadow.count)shadow.position.set(x,0,z);
+  const u=x-shadow.position.x,v=z-shadow.position.z;
+  function ellipse(offset,w,d){
+    matrix.set(c*w,0,s*d,u+c*offset,
+      a*w,1,b*d,y+.017+a*offset,
+      -s*w,0,c*d,v-s*offset,
+      0,0,0,1);
+    shadow.setMatrixAt(shadow.count++,matrix);
+  }
+  if(p.kind)ellipse(0,.54,.54);
+  else{
+    ellipse(0,1.19,.58);
+    ellipse(-.575,.368,.398);
+    ellipse(.575,.368,.398);
+  }
+}
+
 export function createScenery({T,scene,collider,rows}) {
   const groups=[],matrix=new T.Matrix4(),tint=new T.Color();
-  let material,link,closed=false,active=[],hits=[];
+  let material,shadow,link,closed=false,active=[],hits=[];
   function near(x,z,out){
     let best,d=1.75;
     const level=globalThis.__game?.st?.pos?.y;
@@ -219,6 +264,7 @@ export function createScenery({T,scene,collider,rows}) {
     const next=rows.filter(r=>(r[0]-x*100)**2+(r[1]-z*100)**2<=22000**2);
     if(active.length===next.length && active.every((p,i)=>p.row===next[i]))return;
     if(hits.length)collider?.removeExtra(hits);
+    if(shadow)shadow.count=0;
     for(const m of groups)if(m)m.count=0;
     active=next.map(row=>{
       const p=place(row),mesh=group(p.kind),i=mesh.count++;
@@ -230,14 +276,15 @@ export function createScenery({T,scene,collider,rows}) {
       const fade=.84+Math.abs((row[0]*19+row[1]*31)%17)*.01;
       mesh.setColorAt(i,tint.setRGB(fade,fade,p.kind?fade:fade*.98));
       p.row=row;
+      ground(shadow ||= contacts(T,rows),matrix,p);
       return p;
     });
     hits=active.map(p=>p.hit);
     if(hits.length)collider?.addExtra(hits);
-    for(const mesh of groups)if(mesh){
+    for(const mesh of [...groups,shadow])if(mesh){
       if(mesh.count){
         mesh.instanceMatrix.needsUpdate=true;
-        mesh.instanceColor.needsUpdate=true;
+        if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
         mesh.computeBoundingSphere();
         if(!mesh.parent)scene.add(mesh);
       }else mesh.removeFromParent();
@@ -250,7 +297,8 @@ export function createScenery({T,scene,collider,rows}) {
     link=null;
     if(hits.length)collider?.removeExtra(hits);
     active=[];hits=[];
-    for(const mesh of groups)if(mesh){
+    shadow?.material.dispose();
+    for(const mesh of [...groups,shadow])if(mesh){
       mesh.removeFromParent();
       mesh.dispose();
       mesh.geometry.dispose();

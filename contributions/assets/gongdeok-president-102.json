@@ -1,0 +1,19 @@
+{
+  "id": "gongdeok-president-102",
+  "kind": "landmark",
+  "name": "Bronze residences and hotel 102 (금빛 주거동과 호텔 102)",
+  "files": [
+    "models/heroes/gongdeok-president-102.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.95086864157,
+    37.54509396124
+  ],
+  "notes": "Original procedural model on existing parcel -5_4 #214, Seoul. Round crown above four stepped wings. Compared the curtain wall and shared hotel against https://commons.wikimedia.org/wiki/File:Lotte_City_Hotel_Mapo_-_panoramio.jpg and https://commons.wikimedia.org/wiki/File:공덕로터리_-_panoramio.jpg. https://www.openstreetmap.org/way/317906197 (OpenStreetMap contributors) shows 40 floors. The similar roof offsets in both aerial views support aligning both tops to the existing 152.5 m tower. Heights relative to each entrance and the shape of the shared hotel are estimates. Compared Esri World Imagery Wayback 13851 and 12718. Facades, colours, equipment and entrances are approximate. The two terrain samples at the doors are inferred from adjacent paving. The HD road survey does not cover this court. Walkable surfaces and lifts are for gameplay. Generated with scripts/gen-gongdeok-president.mjs. No external imagery, logos or geometry embedded."
+}

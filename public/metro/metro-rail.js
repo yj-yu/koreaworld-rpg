@@ -272,7 +272,8 @@ export function createRailway(stations,services,ground,survey=alignment) {
     foundations.set(s,value);
     return value;
   }
-  function compile(order,line,id,shared,only) {
+  // A whole service is up to 100 curved tracks. The street view takes one track at a time (planSteps), a journey all at once (plan).
+  function* compile(order,line,id,shared,only) {
     const loop=line==='2' && order[0]===order.at(-1);
     const local=line==='경의중앙' && order.some(s=>s.id==='sinchon-rail');
     function deckAt(s,i) {
@@ -340,6 +341,7 @@ export function createRailway(stations,services,ground,survey=alignment) {
       tracks.push(track);
       metres.push(metres.at(-1)+track.length);
       times.push(times.at(-1)+DWELL+track.duration);
+      yield;
     }
     const lap=loop && times[(order.length-1)/2];
     const headway=loop && lap ? lap/Math.round(lap/24) : 24*(shared?.size || 1);
@@ -350,7 +352,13 @@ export function createRailway(stations,services,ground,survey=alignment) {
     const lapTrains=loop ? Math.round(lap/headway) : 0;
     return {order,id,local,platforms,tracks,metres,times,headway,lapTrains,lap};
   }
-  function plan(leg,deckOnly=false) {
+  function plan(leg,deckOnly) {
+    const steps=planSteps(leg,deckOnly);
+    let r;
+    do r=steps.next(); while(!r.done);
+    return r.value;
+  }
+  function* planSteps(leg,deckOnly=false) {
     const service=services?.findIndex(s=>s.stops===leg.service) ?? -1;
     const pattern=services?.[service];
     const stops=leg.stops || [leg.from,leg.to];
@@ -369,16 +377,23 @@ export function createRailway(stations,services,ground,survey=alignment) {
     if (start<0) throw Error('Invalid stop sequence: '+leg.from.name+' → '+leg.to.name);
     const id=service<0 ? 'z'+leg.from._i.toString(36)+'x'+leg.to._i.toString(36) : (order[0].intercity ? "ic" : order[0].regional ? "k" : "")+(service*2+reverse).toString(36);
     let run=cache.get(id);
-    if (!run || run.order[0].x!==run.originX || run.order[0].z!==run.originZ) {
-      if(deckOnly) return compile(order,leg.line,id,slots.get(leg.service),start);
-      run=compile(order,leg.line,id,slots.get(leg.service));
-      run.originX=order[0].x; run.originZ=order[0].z;
-      if (cache.size>=12) cache.delete(cache.keys().next().value);
-      cache.set(id,run);
+    const old=run=>!run || run.order[0].x!==run.originX || run.order[0].z!==run.originZ;
+    if (old(run)) {
+      if(deckOnly) return yield* compile(order,leg.line,id,slots.get(leg.service),start);
+      const {x,z}=order[0];
+      run=yield* compile(order,leg.line,id,slots.get(leg.service));
+      run.originX=x; run.originZ=z;
+      // A passenger may have planned the same service meanwhile. Keep that one, trains are running on it.
+      const other=cache.get(id);
+      if(!old(other)) run=other;
+      else {
+        if (cache.size>=12) cache.delete(cache.keys().next().value);
+        cache.set(id,run);
+      }
     }
     return deckOnly ? run.platforms[start] : {...run,start,end:start+stops.length-1};
   }
-  return {plan};
+  return {plan,planSteps};
 }
 
 // All clients share one service clock. Later stops include the full

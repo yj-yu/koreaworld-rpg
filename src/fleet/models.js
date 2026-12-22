@@ -1,4 +1,5 @@
 // Compact FMB1 binary runtime loader
+import { restCanvas } from '../../public/lib/canvas-rest.js';
 import * as T from '../three-ns.js';
 import { bufferedDecoder, bufferedMeshopt, modelModule, modelTask } from '../model-module.js';
 import { finishCar } from './exterior.js';
@@ -25,7 +26,7 @@ function markings() {
     c.textAlign = 'center';
     for (const [col, font, txt, x, y, inSave] of M.texts) { if (!inSave && c.getTransform().e > 1) c.restore(); c.fillStyle = col; c.font = font; c.fillText(txt, x, y); }
   }
-  const map = Object.assign(new T.CanvasTexture(cv), { colorSpace: T.SRGBColorSpace, anisotropy: 4 });
+  const map = Object.assign(restCanvas(new T.CanvasTexture(cv)), { colorSpace: T.SRGBColorSpace, anisotropy: 4 });
   return (printMat = new T.MeshStandardMaterial({ map, roughness: .59, alphaTest: .16, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
 }
 

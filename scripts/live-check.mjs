@@ -23,7 +23,7 @@ async function main(id) {
   if (!id) throw new Error('No build id');
   if (!await published(id)) throw new Error('The site still shows another build after 5 minutes. Nothing was rolled back.');
   for (let i = 0; i < 2; i++) {
-    if (spawnSync(process.execPath, ['scripts/boot-smoke.mjs'], { stdio: 'inherit', env: { ...process.env, SMOKE_URL: site } }).status === 0) return console.log('[PASS] The published page starts: ' + id);
+    if (spawnSync(process.execPath, ['scripts/boot-smoke.mjs'], { stdio: 'inherit', env: { ...process.env, SMOKE_URL: site + '?gl=1' } }).status === 0) return console.log('[PASS] The published page starts: ' + id);
     await wait(10e3);
   }
   // A build that was put back is not replaced by an even older one.

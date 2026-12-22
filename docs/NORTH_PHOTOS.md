@@ -233,6 +233,22 @@ The 2017 photograph outside the restaurant shows a white jacket, dark trousers, 
 | 팔을 뻗은 자세 / Extended arm | [Commons 57298493](https://commons.wikimedia.org/?curid=57298493) |
 | 도로 가장자리 보도에서의 자세 / Posture on the pavement beside a road | [Commons 21298460](https://commons.wikimedia.org/?curid=21298460) |
 
+<a id="station-gardens"></a>
+
+### 평양역 광장의 나무와 교통섬 / Trees and the traffic island at Pyongyang Station
+
+[역 전경](https://commons.wikimedia.org/?curid=141044416)과 [정면에서 본 화단](https://commons.wikimedia.org/?curid=31723097)에는 낮은 돌 경계, 띠 모양의 꽃밭, 짧게 다듬은 울타리와 여러 층으로 둥글게 깎은 관목이 보인다. 첫 사진에서 갈라진 등기구와 기둥 아래쪽의 파란 칠을 참고했다. [역 앞 가로수](https://commons.wikimedia.org/?curid=12143770)와 [전차 옆 나무](https://commons.wikimedia.org/?curid=131748130)를 보고 키가 큰 나무와 옆으로 가지를 펼친 나무의 비율을 추정했다.
+
+The [station view](https://commons.wikimedia.org/?curid=141044416) and [front view of the island](https://commons.wikimedia.org/?curid=31723097) show a low kerb, flowers, a clipped hedge and staggered pads of round topiary. The first view also shows a forked light with a blue foot. [Trees on the approach](https://commons.wikimedia.org/?curid=12143770) and [a view from the tram line](https://commons.wikimedia.org/?curid=131748130) guided the proportions of tall and spreading crowns.
+
+[벤치 옆](https://www.openstreetmap.org/way/42403178), [북쪽](https://www.openstreetmap.org/way/42403173), [남동쪽](https://www.openstreetmap.org/way/42403181) 공원 안의 나무 위치와 [잔디 교통섬](https://www.openstreetmap.org/way/411125629)의 경계는 OpenStreetMap에서 가져왔다. 나무 66그루 중 55그루를 배치했다. 게임의 보도와 겹치거나 기존 나무에 너무 가까운 곳은 비웠다. 교통섬 둘레의 가로등 네 곳 중 차도와 겹치지 않는 두 곳만 썼다. 수종, 흰 칠의 높이, 돌 테두리, 꽃 색과 계절별 모양은 추정이다. 사진의 화소는 쓰지 않았다.
+
+OpenStreetMap supplies the tree points [by the benches](https://www.openstreetmap.org/way/42403178), [to the north](https://www.openstreetmap.org/way/42403173) and [to the southeast](https://www.openstreetmap.org/way/42403181), and the [grass island](https://www.openstreetmap.org/way/411125629). Of 66 mapped trees, 55 fit the pavement and existing planting. Two of four mapped lamps around the island stand clear of the game road. Species, whitewash height, stone edging, flower colours and seasonal appearance are estimates. No photograph pixels are included.
+
+[같은 역 전경](https://commons.wikimedia.org/?curid=141044416) 왼쪽을 보면 노란 판에 검은 화살표가 있고 그 오른쪽에 역삼각형 표지가 서 있다. 게임에서는 차도 쪽을 향해 낮은 판 두 장을 세워 잔디 경계를 따랐다. 사진에서 보이지 않는 뒷면의 금속 가로대와 고정구, 정확한 위치와 치수, 밤에 반사되는 밝기는 추정이다.
+
+At the left of the [station photograph](https://commons.wikimedia.org/?curid=141044416) a row of black arrows on yellow ends beside an inverted triangle. Two low panels follow the curve of the grass and face approaching traffic. The braces and fastenings behind them, precise position, dimensions and reflectivity at night are estimates.
+
 <a id="park-seats"></a>
 
 ### 공원의 돌벤치와 쓰레기통 / Granite benches and street bins

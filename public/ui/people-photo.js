@@ -1,6 +1,6 @@
 // Still pictures of the realistic people: citizen portraits, the ID photo and the wardrobe's thumbnails. One light and one
 // lens for all of them, so a person looks the same on every screen.
-import { readTarget } from './read-target.js';
+import { readTarget, whenRead } from './read-target.js';
 
 const LIGHTS = [[-1.5, 1.7, 2.6, 0xfff1e2, 1.6], [2.6, .8, 1.6, 0xe6efff, .5], [2.2, 2.4, -2.8, 0xfff0dc, .5], [-2.6, 1.6, -2.4, 0xdce8ff, .4]];          // key, fill, two from behind for the hair
 // view: how many metres of an ordinary grown-up the picture is high, and where the eyes sit in it (0 bottom, 1 top)
@@ -37,12 +37,14 @@ export function photograph(T, renderer, actor, canvas, { view = 'half', backgrou
     // background the picture is taken before black and before white instead: where both agree there is somebody.
     renderer.autoClear = true; renderer.setRenderTarget(target);
     const take = colour => { scene.background = new T.Color(colour); renderer.clear(); renderer.render(scene, cam); return readTarget(renderer, target, W, H, new Uint8Array(W * H * 4)); };
-    const dark = take(background ?? 0x000000), light = background == null ? take(0xffffff) : null, out = image.data, all = k * k;
-    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
-      let r = 0, g = 0, b = 0, gap = 0; for (let v = 0; v < k; v++) for (let u = 0; u < k; u++) { const o = ((H - 1 - j * k - v) * W + i * k + u) * 4; r += LINEAR[dark[o]]; g += LINEAR[dark[o + 1]]; b += LINEAR[dark[o + 2]]; if (light) gap += LINEAR[light[o + 1]] - LINEAR[dark[o + 1]]; }
-      const o = (j * width + i) * 4, a = Math.min(1, Math.max(0, 1 - gap / all)); if (a > .004) { out[o] = shown(r / all / a); out[o + 1] = shown(g / all / a); out[o + 2] = shown(b / all / a); out[o + 3] = a * 255; }
-    }
-    ctx.putImageData(image, 0, 0); return image;
+    return whenRead([take(background ?? 0x000000), background == null ? take(0xffffff) : null], (dark, light) => {
+      const out = image.data, all = k * k;
+      for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
+        let r = 0, g = 0, b = 0, gap = 0; for (let v = 0; v < k; v++) for (let u = 0; u < k; u++) { const o = ((H - 1 - j * k - v) * W + i * k + u) * 4; r += LINEAR[dark[o]]; g += LINEAR[dark[o + 1]]; b += LINEAR[dark[o + 2]]; if (light) gap += LINEAR[light[o + 1]] - LINEAR[dark[o + 1]]; }
+        const o = (j * width + i) * 4, a = Math.min(1, Math.max(0, 1 - gap / all)); if (a > .004) { out[o] = shown(r / all / a); out[o + 1] = shown(g / all / a); out[o + 2] = shown(b / all / a); out[o + 3] = a * 255; }
+      }
+      ctx.putImageData(image, 0, 0); return image;
+    });
   } finally {
     renderer.setRenderTarget(old); renderer.autoClear = auto; target.dispose();
     obj.position.copy(was.at); obj.rotation.y = was.yaw; obj.visible = was.seen; if (was.parent) { was.parent.add(obj); obj.updateWorldMatrix(true, true); } else obj.removeFromParent();

@@ -82,14 +82,22 @@ diffuseColor.rgb=mix(vec3(.045,.055,.06),vec3(.15,.145,.135),1.-smoothstep(.07,.
 roughnessFactor=.1;metalnessFactor=0.;
 totalEmissiveRadiance*=step(vStair.y,.34)*mix(.62,1.,smoothstep(.07,.085,flight));
 }
-`, STAIR_WEAR = { where: '1.-stair' };
+// The entrance door below, with the glare painted on it: dark glass with a pale tiled floor behind it, lit together with the stairs.
+float door=step(vStair.x,.5)*step(vColor.r,.1)*step(.07,vColor.g)*step(vColor.g,.19)*step(.09,vColor.b)*step(vColor.b,.25)*step(.195,vLP.z)*step(vLP.z,.225)*step(.2,vLY)*step(vLY,2.3);
+if(door>.5){
+float tiles=1.-smoothstep(.55,.62,vLY+.12*vLP.x);
+diffuseColor.rgb=mix(vec3(.035,.041,.043),vec3(.12,.115,.105),tiles);
+roughnessFactor=.1;metalnessFactor=0.;
+totalEmissiveRadiance+=vec3(.95,.8,.52)*mix(.5,.32,tiles)*smoothstep(-.4,2.2,vLY)*step(vStair.y,.34)*uN;
+}
+`, STAIR_WEAR = { where: '1.-stair-door' };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .85 });
   const weather = mat.onBeforeCompile = sh => {
     sh.uniforms.uN = uN;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vLY;varying vec3 vLP;varying vec2 vStair;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vLY=position.y;vLP=position;vStair=vec2(abs(normal.y),0.);
+vLY=position.y;vLP=position;vStair=vec2(1.-normal.z,0.);
 #ifdef USE_BATCHING
 vStair.y=fract(sin(dot(floor(batchingMatrix[3].xz*4.),vec2(12.9898,78.233)))*43758.5453);
 #elif defined(USE_INSTANCING)
@@ -441,7 +449,8 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
         im.onAfterRender = restoreCount;
         scene.add(meshes[i] = im);
         // 대여소에 세워 둔 따릉이는 플레이어가 빌려 타는 자전거와 같은 모델이다. 대여소 모델에는 거치대만 있다.
-        if (f === 'ddareungi-station') import(dockedBikesUrl()).then(m => {
+        if (f === 'ddareungi-station') import(dockedBikesUrl()).then(async m => {
+          await m.bikesForDocks();
           if (disposed) return;
           docks = m.dockBikes(THREE, scene, im, mat);
           streetsChanged = true; lastC = -1;

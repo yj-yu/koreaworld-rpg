@@ -10,6 +10,7 @@
 //   data, so all positions are estimates.
 //   Drawing: fences one instanced mesh, signs one, markings one (+3 draw calls only near a school). Fence panels and sign posts are
 //   solid (rotated boxes in the collider extra list). Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { restCanvas } from '../lib/canvas-rest.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
 const R = 450, PAD = 18, MAXF = 900, MAXS = 60, MAXD = 60;
 export const inZone = (z, x, y, shrink = 0) => { const dx = x - z[0], dy = y - z[1]; return Math.abs(dx * z[2] + dy * z[3]) < z[4] - shrink && Math.abs(-dx * z[3] + dy * z[2]) < z[5] - shrink; };
@@ -188,7 +189,7 @@ export function createSchoolZone({ THREE }, scene) {
       sm.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.) diffuseColor *= texture2D(map, vMapUv);\n#endif'); };
       sign = new THREE.InstancedMesh(roadModel(THREE, 'school'), sm, MAXS); sign.name = 'school-signs'; sign.frustumCulled = false;
       levels = [roadLevels(THREE, scene, fence, 'fence'), roadLevels(THREE, scene, sign, 'school')];
-      const mt = new THREE.CanvasTexture(markCanvas()); mt.colorSpace = THREE.SRGBColorSpace; mt.anisotropy = 8;
+      const mt = restCanvas(new THREE.CanvasTexture(markCanvas())); mt.colorSpace = THREE.SRGBColorSpace; mt.anisotropy = 8;
       const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
       mark = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ map: mt, transparent: true, opacity: .88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), MAXD);
       mark.name = 'school-markings'; mark.frustumCulled = false; mark.renderOrder = 1;

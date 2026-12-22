@@ -37,7 +37,11 @@ function fit({heightAt,surfaceAt,trees,coverAt,collider},world,[u,v,angle,kind])
     const a=x-sign*s*1.02,b=z+sign*c*1.02;
     if(Math.abs(surfaceAt(a,b)-y)>.28 || collider.push({x:a,z:b},.32,y+.8))return;
   }
-  return [u,v,Math.round(y*100),angle,kind];
+  // Local slope under the two footings and across the seat. Keep the
+  // slab level but fit its ground shadow to the sloped walking surface.
+  const rise=(a,b)=>surfaceAt(x+c*a-s*b,z+s*a+c*b);
+  const gradient=(a,b)=>Math.round(500*(rise(a,b)-rise(-a,-b))/(a+b));
+  return [u,v,Math.round(y*100),angle,kind,gradient(half*.77,0),gradient(0,.33)];
 }
 
 const saved=globalThis.fetch;

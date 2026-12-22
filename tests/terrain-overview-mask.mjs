@@ -1,9 +1,9 @@
 // Exercise the real Seoul overview index, including the rows shared with regional tiles.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Scene, Box3, Frustum, Matrix4, PerspectiveCamera, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Scene, Box3, Frustum, Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { decodeTerrainOverview, TERRAIN_TILE_SIZE as tile } from '../src/chunk-format.js';
-import { buildTerrainOverview, buildOvMesh, initTerrainOverview, setOvMask, setStreamerShaders } from '../src/streamer.js';
+import { buildTerrainOverview, buildOvMesh, gridNormals, initTerrainOverview, setOvMask, setStreamerShaders } from '../src/streamer.js';
 
 const read = name => readFileSync(new URL('../public/' + name, import.meta.url));
 const { grid, terrain } = JSON.parse(read('chunks/manifest.json'));
@@ -125,3 +125,13 @@ function views(surface, width, label) {
 views(mesh,nx,'Seoul');
 const base=decodeTerrainOverview(new Uint8Array(read('data/korea-overview.bin')).buffer);
 views(buildOvMesh(new Scene(),base,{kr:1}).mesh,base.nx,'Korea');
+// The normals are those of three, bit for bit, masked (empty) triangles included.
+{
+  const { mesh } = buildOvMesh(new Scene(), base, { kr: 1, mask: idx => idx.fill(0, 600, 1200) });
+  const pos = new Float32Array(mesh.geometry.attributes.position.array), idx = new Uint32Array(mesh.geometry.index.array);
+  const g = new BufferGeometry().setAttribute('position', new BufferAttribute(pos, 3)).setIndex(new BufferAttribute(idx, 1));
+  let t = performance.now(); g.computeVertexNormals(); const old = performance.now() - t;
+  t = performance.now(); const now = gridNormals(pos, idx), ms = performance.now() - t;
+  assert.deepEqual(now, g.attributes.normal.array);
+  console.log(`[PASS] overview normals equal to three over ${idx.length / 3} triangles (${old.toFixed(0)} ms before, ${ms.toFixed(0)} ms now)`);
+}

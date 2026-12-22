@@ -136,6 +136,10 @@ Only the first northern crowd requests `npc/north-wardrobe.js`. Collars and pock
 
 Approach a pale stone bench by a path outside the station to sit. Move to stand up. Of the 160 public benches and 29 bins selected from northern map data, 52 benches are in this park. The designs draw on [a stone bench at Fountain Park and a green bin at Yonggwang Station](NORTH_PHOTOS.md#park-seats). Nearby paths and rows of seats suggest their orientation.
 
+[역 앞 사진](NORTH_PHOTOS.md#station-gardens)을 참고해 공원 양쪽의 나무 13그루와 주변 공원 두 곳의 42그루를 만들었다. 낙엽수의 잎은 고도와 위도에 따라 색이 바뀌고 겨울에는 가지가 드러난다. 시계탑 건너편에는 키 낮은 꽃밭과 둥글게 다듬은 관목을 두고 밤에는 가로등을 켠다. 지도에 표시된 잔디밭에서 48방향으로 차도까지 거리를 재고, 동남쪽에서 게임 도로와 겹치는 부분은 줄였다.
+
+[Station photographs](NORTH_PHOTOS.md#station-gardens) informed the 13 trees flanking the benches and 42 in the adjoining parks. Deciduous crowns change with local latitude and elevation and lose their leaves in winter. Across from the clock tower a low flower bed surrounds clipped shrubs. The lamps light up at night. Sampling the mapped grass boundary and the game road along 48 rays inset the kerb where the road overlaps the southeast side.
+
 ### 평양역 앞 택시 / Taxis outside Pyongyang Station
 
 역 광장 양쪽에 초록색 택시 두 대와 흰색 택시 한 대가 서 있다. [사진을 참고한 차체](NORTH_PHOTOS.md#평양역--pyongyang-station)는 역에 가까워질 때 받는 건물 파일에 들어 있다. 세 대는 외관 연출용이며 탑승이나 호출 기능은 없다. 중앙 계단으로 이어지는 길은 비워 뒀다.
@@ -653,6 +657,7 @@ node "$tools/trolley-model.mjs" --hamhung
 node "$tools/trolley-profile.mjs" --hamhung
 node "$tools/navigation.mjs"
 python "$tools/park-seats.py" | node "$tools/park-seats.mjs"
+python "$tools/station-gardens.py" | node "$tools/station-gardens.mjs"
 node "$tools/verify.mjs" --compare-tiles
 ```
 

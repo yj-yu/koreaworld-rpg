@@ -10,6 +10,7 @@
 //   Drawing: posts, beam, roof and arch in the shared street box pool (box-pool.js) + name plates from a canvas atlas of the names in
 //   range (+1 draw call of its own within R). Posts are solid (collider extra). Name plates glow warm at night with the street lamps.
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { restCanvas, redraw } from '../lib/canvas-rest.js';
 import { isBldg, pip } from './alley-life.js';
 import { boxPool } from './box-pool.js';
 const R = 420, MAXB = 900, MAXT = 64, CELLS = 24, CW = 512, CH = 96;
@@ -111,7 +112,7 @@ export function createMarketGatesSeoul({ THREE }, scene) {
   function makeMeshes() {
     boxes = boxPool(THREE, scene);
     cv = document.createElement('canvas'); cv.width = CW * 2; cv.height = CH * (CELLS / 2);
-    tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    tex = restCanvas(new THREE.CanvasTexture(cv)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     // the atlas cell rides in the plate's z scale (a flat plate has no depth): z scale = 1 + cell index
     const pg = new THREE.PlaneGeometry(1, 1);
     const tm = new THREE.MeshLambertMaterial({ map: tex, alphaTest: .5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, emissive: new THREE.Color(1, .88, .7), emissiveIntensity: 0 });
@@ -125,7 +126,7 @@ export function createMarketGatesSeoul({ THREE }, scene) {
   // name atlas: 2 columns x 12 rows of 512 x 96 cells, redrawn only when the set of names in range changes
   function atlas(names) {
     if (names.length === cells.length && names.every((n, k) => n === cells[k])) return;
-    cells = names;
+    cells = names; redraw(tex);
     const x = cv.getContext('2d');
     x.clearRect(0, 0, cv.width, cv.height); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.font = 'bold 72px "Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { makeGeo, getSh, lruG } from '../src/streamer.js';
 import { archAvatar } from '../public/avatar/look.js';
-import { bikeGeometry, pedalAt, FIT } from '../public/traffic-ext/bicycle.js';
+import { bikeGeometry, bikeShape, pedalAt, FIT } from '../public/traffic-ext/bicycle.js';
 import { fitCyclist, createCycleFleet } from '../public/traffic-ext/cycle-rider.js';
 import { dockBikes } from '../public/traffic-ext/docked-bikes.js';
 
@@ -99,4 +99,28 @@ for (const [arch, ht] of [['kr-youth-m', 0], ['kr-office-m', 2], ['kr-office-f',
 }
 for (const style of ['city', 'share']) assert.ok(bikeGeometry(THREE, style).boundingBox.max.y < 1.2, 'nobody is part of the bicycle model');
 for (const style of ['city', 'share']) for (const [level, max] of [['far', 1000], ['plain', 5500], ['detail', 10000]]) assert.ok(bikeGeometry(THREE, style, level).index.count <= max * 3, style + ' ' + level);
+// Shaping is left to a worker: not ready until it answers, the same numbers, one worker for all, and shaped on the spot if it fails.
+{
+  const sent = [], jobs = [];
+  let made = 0, ended = 0;
+  globalThis.Worker = class { constructor() { made++; jobs.push(this); } postMessage(m) { sent.push(m); } terminate() { ended++; } };
+  const url = new URL('../public/traffic-ext/bicycle.js', import.meta.url).href;
+  const A = await import(url + '?worker'), B = await import(url + '?broken');
+  assert.equal(A.bikeReady('city', 'far', 'plain'), false);
+  assert.equal(A.bikeReady('city', 'far', 'plain'), false);
+  assert.deepEqual([made, sent.length], [1, 2], 'asked once');
+  const done = A.bikesShaped('city', 'far', 'plain');
+  for (const [style, level] of sent) jobs[0].onmessage({ data: [style, level, bikeShape(style, level)] });
+  await done;
+  assert.equal(A.bikeReady('city', 'far', 'plain'), true);
+  assert.equal(ended, 1, 'the worker ends with its work');
+  assert.deepEqual(A.bikeGeometry(THREE, 'city', 'far').attributes.position.array, bikeGeometry(THREE, 'city', 'far').attributes.position.array);
+  assert.equal(B.bikeReady('share', 'detail'), false);
+  const wait = B.bikesShaped('share', 'detail');
+  jobs[1].onerror();
+  await wait;
+  assert.equal(B.bikeReady('share', 'detail'), true);
+  assert.ok(B.bikeGeometry(THREE, 'share', 'detail').index.count > 0);
+  delete globalThis.Worker;
+}
 console.log(`[PASS] cycle riders: hips on the saddle, hands on the grips, feet on the pedals (ankle within ${(worst * 1000).toFixed(0)} mm, knuckles within ${(grip * 1000).toFixed(0)} mm), pool and station`);

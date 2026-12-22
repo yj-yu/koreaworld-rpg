@@ -229,7 +229,7 @@ export function createShellPool(root, scene, present, fast, horizon) {
       const hide = horizon && !shadow && cam.userData?.main;
       const F = r.runs;
       if (!F || k > MAXD - F.length / 8) { S[k] = r.is * 4; C[k++] = r.ni; }
-      else for (let o = 0, U = r.firsts, at = -1e9, end = -1e9; o < F.length; o += 8) if (inBox(P, F, o) && !(hide && horizon.box(F[o], F[o + 1], F[o + 2], F[o + 4], F[o + 5], F[o + 6]))) {
+      else for (let o = 0, U = r.firsts, at = -1e9, end = -1e9; o < F.length; o += 8) if (inBox(P, F, o) && !(hide && horizon.run(F, o))) {
         // Neighbouring runs go out as one draw.
         if (U[o + 3] - end > GAP) { at = U[o + 3]; S[k++] = (r.is + at) * 4; }
         end = U[o + 3] + U[o + 7]; C[k - 1] = end - at;

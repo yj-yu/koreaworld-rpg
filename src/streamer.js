@@ -1,3 +1,4 @@
+import { restCanvas } from '../public/lib/canvas-rest.js';
 import { tileFiles, retrySources, waitForMap } from './tile-files.js';
 import { decodeSeoulCrossings } from './crossing-data.js';
 import { setSignFinish } from './sign-glyphs.js';
@@ -268,6 +269,23 @@ const whOf = (CV, H, q) => CV[q] == 3 && H[q] < 5.8 ? Mn(H[q], 3.2) : H[q];
 
 const mkTerrMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96, metalness: .02, envMapIntensity: .22 });
 const mkBs = a => new THREE.Sphere(new THREE.Vector3(a[0], a[1], a[2]), a[3]);
+// The same numbers as computeVertexNormals of three, on the plain arrays: about a third of the time for the wide overview grids.
+export function gridNormals(pos, idx) {
+  const out = new Float32Array(pos.length);
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+    const bx = pos[b], by = pos[b + 1], bz = pos[b + 2], ux = pos[c] - bx, uy = pos[c + 1] - by, uz = pos[c + 2] - bz, vx = pos[a] - bx, vy = pos[a + 1] - by, vz = pos[a + 2] - bz;
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    out[a] += x; out[a + 1] += y; out[a + 2] += z;
+    out[b] += x; out[b + 1] += y; out[b + 2] += z;
+    out[c] += x; out[c + 1] += y; out[c + 2] += z;
+  }
+  for (let i = 0; i < out.length; i += 3) {
+    const x = out[i], y = out[i + 1], z = out[i + 2], k = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+    out[i] = x * k; out[i + 1] = y * k; out[i + 2] = z * k;
+  }
+  return out;
+}
 export function buildOvMesh(scene, ov, o = {}) {
   const mat = mkTerrMat();
   if (o.em) mat.emissive.setHex(o.em);
@@ -286,7 +304,7 @@ export function buildOvMesh(scene, ov, o = {}) {
   const idx = new Uint32Array((nx - 1) * (nz - 1) * 6); fillGridIdx(idx, nx - 1, nz - 1, o.kr ? null : (i, j) => quadFlip(H, CV, j * nx + i, nx));
   if (o.mask) o.mask(idx);
   const iA = new THREE.BufferAttribute(idx, 1), geo = makeGeo({ pos, col });
-  geo.setIndex(iA); geo.computeVertexNormals(); dropCpu(geo); // 원거리 판 정점 CPU 사본(서울 약 8 MB)은 업로드 뒤 버린다, 가림은 인덱스로만
+  geo.setIndex(iA); geo.setAttribute('normal', new THREE.BufferAttribute(gridNormals(pos, idx), 3)); dropCpu(geo); // 원거리 판 정점 CPU 사본(서울 약 8 MB)은 업로드 뒤 버린다, 가림은 인덱스로만
   const mesh = Object.assign(new THREE.Mesh(geo, mat), { name: o.name || SH.ui.stS.nm[0], renderOrder: 2, ...(o.kr && { frustumCulled: false }) });
   // One row-major draw for the overview. Bound the *whole* field across
   // X and height, then reject only complete rows outside a camera plane.
@@ -657,7 +675,7 @@ function recipeTex(k) {
     if (op[0] === 'r') for (let a = 1; a < op.length; a++) { const [f, ...r] = op[a]; g.fillStyle = f; for (let i = 0; i < r.length; i += 4) g.fillRect(r[i], r[i + 1], r[i + 2], r[i + 3]); }
     else { const gr = g.createLinearGradient(op[1], op[2], op[3], op[4]); for (const [s, v] of op[5]) gr.addColorStop(s, v); g.fillStyle = gr; for (const r of op[6]) g.fillRect(...r); }
   }
-  return Object.assign(new THREE.CanvasTexture(c), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
+  return Object.assign(restCanvas(new THREE.CanvasTexture(c)), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
 }
 
 function folTex(pine, sz = treeSeason()) {
@@ -742,22 +760,27 @@ function folTex(pine, sz = treeSeason()) {
   const img = g.getImageData(0, 0, W, S), d = img.data;
   for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 16) { d[i] = bg[0]; d[i + 1] = bg[1]; d[i + 2] = bg[2]; }
   g.putImageData(img, 0, 0);
-  return Object.assign(new THREE.CanvasTexture(c), { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 });
+  return Object.assign(restCanvas(new THREE.CanvasTexture(c)), { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 });
 }
 
-export const loadPbr = (rel, srgb, ry) => new Promise(res => {
+// apart: unpack and turn the picture over away from the main thread (an ImageBitmap). A plain Image is unpacked when it is first sent to the
+// GPU: 0.4 s in one frame for a 3072 px sheet on a slow machine.
+export const loadPbr = (rel, srgb, ry, apart) => new Promise(res => {
   if (typeof Image > 'u') return res(null);
-  const img = new Image(); img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    const t = new THREE.Texture(img);
+  const done = img => {
+    const t = new THREE.Texture(img); t.flipY = !apart;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(1, ry); t.anisotropy = 8;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.needsUpdate = true;
     res(t);
   };
+  const img = new Image(); img.crossOrigin = 'anonymous';
+  img.onload = () => done(img);
   img.onerror = () => res(null);
-  img.src = assetUrl(rel);
+  const plain = () => { apart = 0; img.src = assetUrl(rel); };
+  if (!apart || !globalThis.createImageBitmap) return plain();
+  fetch(assetUrl(rel)).then(r => r.blob()).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(done).catch(plain);
 });
 
 // Shared by Seoul and regional terrain, walls and street chunks. Every layer can fall back independently.

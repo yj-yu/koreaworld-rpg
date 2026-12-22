@@ -55,6 +55,18 @@ const square = (x, z, h) => [x - h, z - h, x + h, z - h, x + h, z + h, x - h, z 
   assert.ok(r.placed.length === 1 && Ma(r.placed[0].x) >= 5.15, 'slides off a crossing lane');
   r = fitFixedStops([st], { cx: 0, cz: 0, R: 100, roads: [{ c: 3, w: 6, pts: [[0, -20], [0, 20]] }] });
   assert.ok(r.placed.length === 0 && r.compact.length === 1, 'wide crossing road: compact');
+  // Only the final 6 m slide clears the building. The far edge of the sign
+  // then crosses the grid boundary at x = 0, where the next lane begins.
+  for (const dir of [-1, 1]) {
+    const stop = { ...st, x: -10.75 * dir, tx: dir };
+    const opts = { cx: 0, cz: 0, R: 50, isBlocked: x => dir * x < -9 };
+    const clear = fitFixedStops([stop], opts);
+    assert.equal(clear.placed[0]?.x, -4.75 * dir, 'can slide the full 6 m');
+    const lane = { c: 3, w: 3.5, pts: [[2 * dir, -5], [2 * dir, 5]] };
+    const hit = fitFixedStops([stop], { ...opts, roads: [lane] });
+    assert.equal(hit.placed.length, 0, 'check the sign in the adjacent road cell');
+    assert.equal(hit.compact[0]?.k, 1, 'a shorter shelter still fits');
+  }
   assert.deepEqual(FIX_SLIDE.map(Math.abs).sort((a, b) => a - b).at(-1), 6);
 }
 // 2

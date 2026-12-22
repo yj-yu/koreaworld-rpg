@@ -1504,6 +1504,12 @@ for(const p of Object.values(sites).filter(s=>!s.pack)){
   checkKerb(p,lanes,x,z,yaw,pitch);
   checkSeasons(p,x,z,scene.getObjectByName(p.name));
   if(p.key==='station') {
+    // At this scale the old four grass pixels stuck through the stone
+    // kerb. The separate lawn beside the benches must keep its cover.
+    const field=decodeTerrainTile(await w.buildTerrain(-110,-160));
+    const cover=(x,z)=>field.cover[(z-field.z0)/field.cell*field.n+(x-field.x0)/field.cell];
+    for(const dx of [-109480,-109470])for(const dz of [-159640,-159630])assert.equal(cover(dx,dz),0);
+    assert.equal(cover(-109450,-159570),2);
     const apron=await streetSampler(w,manifest,parkedCabs.map(([u,v])=>world(p,u,v)));
     for(const [u,v,angle] of parkedCabs) {
       const [cx,cz]=world(p,u,v),a=angle*Math.PI/180;

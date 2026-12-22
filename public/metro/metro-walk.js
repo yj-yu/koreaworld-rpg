@@ -1180,7 +1180,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     // surface. The player and peers share depth with the near walls.
     const far=camera.far;
     const outside=(t.outdoor || t.ride?.daylight) && !t.cross, clear=renderer.autoClear, background=view.scene.background;
-    try {
+    const paint=()=>{
       if (outside) {
         // Detailed terrain loads independently of the timetable. Keep
         // the exterior eye above it without moving the train, passengers
@@ -1219,6 +1219,11 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         }
         renderer.render(gallery,camera);
       }
+    };
+    try {
+      // The WebGPU renderer takes scenes drawn over each other as one picture (src/webgpu/pipeline.js).
+      if(renderer.layers) renderer.layers(outside?[view.scene,gallery,scene]:[view.scene,gallery],camera,paint);
+      else paint();
     } finally {
       if(camera.far!==far) {
         camera.far=far;

@@ -6,6 +6,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { launch } from './helpers/webgpu-browser.mjs';
 import { webgpuPlugin } from '../scripts/vite-webgpu.mjs';
+import { runInNewContext } from 'node:vm';
+import { onePage } from '../scripts/webgpu-page.mjs';
 import { FAILED, BACK, failedLately, keepsClosing, mayRetry, noteOpen, placeOf, remember, unfit } from '../src/webgpu/guard.js';
 import { comeBack, take } from '../public/lib/come-back.js';
 import { pages, report, shaky, sharper, summary, verdict } from '../public/app-ext/speed-card.js';
@@ -14,7 +16,7 @@ const box = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null
 const limits = { maxTextureDimension2D: 8192, maxSampledTexturesPerShaderStage: 16 }, gpu = adapter => ({ requestAdapter: async () => adapter });
 assert.equal(await unfit(null), 'none');
 // The speed card compares the two pages with each other.
-assert.equal(pages('/koreaworld-rpg/webgpu.html'), './'); assert.equal(pages('/koreaworld-rpg/'), './webgpu.html');
+assert.equal(pages('/koreaworld-rpg/webgpu.html'), './?gl=1'); assert.equal(pages('/koreaworld-rpg/'), './webgpu.html?');
 assert.deepEqual(summary([...Array(99).fill(10), 110], [4, 6]), { ms: 11, slow: 110, longest: 110, work: 5 }); assert.equal(summary([]), null);
 assert.ok(shaky(18, 41) && !shaky(18, 20) && !shaky(18, undefined));
 {
@@ -68,6 +70,29 @@ assert.equal(take(store, 5000 + 11 * 60e3), null, 'too old');
   assert.equal(said.length, 1);
 }
 
+{ // One address for both builds, scripts/webgpu-page.mjs.
+  const page = (n, id) => `<script>const v='${id}'</script>\n  <meta x>\n<script type="importmap" data-build="${id}">{}</script>\n  <script type="module" crossorigin src="./assets/index-${n}.js"></script>\n  <link rel="modulepreload" crossorigin href="./assets/shared.js">\n  <link rel="modulepreload" crossorigin href="./assets/three-${n}.js">\n<body></body>`;
+  const one = onePage(page('A', 'aaa'), page('B', 'bbb'));
+  assert.ok(one.includes('data-build="aaabbb"') && one.includes("v='aaabbb'"), 'a change of either build is a new version');
+  assert.equal(one.split('shared.js').length, 2, 'common files stay in the page');
+  assert.throws(() => onePage(page('A', 'aaa'), page('B', 'bbb').replace('<body>', '<body class=x>')), /different pages/);
+  const code = one.split('<script>').map(s => s.split('</script>')[0]).find(s => s.includes('choose'));
+  const visit = ({ search = '', gpu = {}, tab = box(), device = box() } = {}) => {
+    let text = '', address = '/' + search;
+    const window = { navigator: { gpu }, location: { search, pathname: '/', hash: '' }, sessionStorage: tab, localStorage: device, history: { replaceState: (a, b, to) => { address = to; } } };
+    runInNewContext(code, { window, document: { write: t => { text += t; } }, URLSearchParams, JSON, Date });
+    assert.ok(text.includes('</script>'));
+    return { next: text.includes('index-B') && !text.includes('index-A') && window.__koopClassic === './', address, tab };
+  };
+  assert.equal(visit().next, true);
+  assert.equal(visit({ gpu: null }).next, false, 'no WebGPU: the normal game');
+  const kept = visit({ search: '?gl=1&city=1' });
+  assert.deepEqual([kept.next, kept.address], [false, '/?city=1'], 'the way back leaves the address clean');
+  assert.equal(visit({ tab: kept.tab }).next, false, 'and stays with the tab');
+  assert.equal(visit({ tab: kept.tab, search: '?tier=high' }).next, true); assert.equal(visit({ tab: kept.tab }).next, true);
+  const device = box(); remember('lost', device); assert.equal(visit({ device }).next, false);
+}
+
 const root = process.cwd(), plugin = webgpuPlugin();
 const PAGE = `<!doctype html><canvas id=c></canvas><script type=importmap>{"imports":{"three":"/src/webgpu/three.js","three/addons/":"/node_modules/three/examples/jsm/","three/src/":"/node_modules/three/src/","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>
 <script type=module>window.__koopClassic = '/classic'; const { WebGLRenderer: GameRenderer } = await import("three"), { rendererReady } = await import("/src/webgpu/renderer.js");
@@ -88,12 +113,12 @@ const real = () => { for (const C of [globalThis.GPUAdapterInfo, globalThis.GPUA
 const open = async (init, query = '') => { const context = await browser.newContext(), page = await context.newPage(); page.setDefaultTimeout(20000); page.on('pageerror', e => console.log('page error', e.message)); if (init) await page.addInitScript(init); await page.goto(at + '/play' + query); return page; };
 try {
   let page = await open(() => Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined }), '?tier=top&city=1');
-  await page.waitForURL('**/classic?city=1');
+  await page.waitForURL('**/classic?city=1&gl=1');
   page = await open(() => { GPU.prototype.requestAdapter = async () => null; });
-  await page.waitForURL('**/classic');
-  assert.equal(await page.evaluate(k => localStorage.getItem(k), FAILED), null, 'only a failure in play is remembered');
+  await page.waitForURL('**/classic?gl=1');
+  assert.equal(await page.evaluate(k => JSON.parse(localStorage.getItem(k)).reason, FAILED), 'no adapter', 'the next visit goes straight to the normal game');
   page = await open(() => { GPUAdapter.prototype.requestDevice = async () => { throw Error('no device'); }; });
-  await page.waitForURL('**/classic');
+  await page.waitForURL('**/classic?gl=1');
 
   page = await open(real);
   const probe = await page.evaluate(async () => !!await navigator.gpu?.requestAdapter());
@@ -101,7 +126,7 @@ try {
     await page.waitForFunction('window.started');
     assert.equal(new URL(page.url()).pathname, '/play', 'a working device stays');
     await page.evaluate(() => { window.__game = { worldFrames: 9, st: { pos: { x: 3, z: 4 }, yaw: 1, camYaw: 1, camPitch: 0 } }; r.onDeviceLost({ api: 'WebGPU', message: 'test' }); });
-    await page.waitForURL('**/classic');
+    await page.waitForURL('**/classic?gl=1');
     assert.equal(await page.evaluate(k => JSON.parse(sessionStorage.getItem(k)).z, BACK), 4);
     // Lost in the background: the same page opens again, once somebody looks.
     page = await open(real);
@@ -117,9 +142,9 @@ try {
     assert.deepEqual(await page.evaluate(k => { const p = JSON.parse(sessionStorage.getItem(k)); return [location.pathname, p.x, p.again]; }, BACK), ['/play', 5, true]);
     // A loss in full view is remembered.
     await page.evaluate(() => r.onDeviceLost({ api: 'WebGPU', message: 'test' }));
-    await page.waitForURL('**/classic');
+    await page.waitForURL('**/classic?gl=1');
     await page.goto(at + '/play');
-    await page.waitForURL('**/classic');
+    await page.waitForURL('**/classic?gl=1');
     await page.goto(at + '/play?tier=high');
     await page.waitForFunction('window.started');
   } else console.log('[SKIP] lost device: no WebGPU adapter');

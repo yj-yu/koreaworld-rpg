@@ -386,6 +386,131 @@ await test('live macro-service HTTP /calibration, /calibrate, and checkpoint rou
   }
 });
 
+// 5b. Live POST /anchors/reload hot-reload, path-traversal safety, auth check, and corrupt-file preservation
+await test('MacroEngine HTTP POST /anchors/reload updates live anchors and preserves prior state on corrupt file', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koop-macro-reload-'));
+  const tmpAnchors = path.join(tmpDir, 'kr-calibration-anchors.json');
+  fs.copyFileSync(DEFAULT_ANCHORS_PATH, tmpAnchors);
+  const token = 'macro-reload-test-token';
+
+  const eng = new MacroEngine({ seed: 123, anchorsPath: tmpAnchors });
+  const srv = await serveMacro(eng, { host: '127.0.0.1', port: 0, token, checkpointEveryS: 0 });
+  try {
+    const base = `http://127.0.0.1:${srv.port}`;
+    const authHeaders = { 'content-type': 'application/json', authorization: `Bearer ${token}` };
+
+    // Auth guard returns 401 without token
+    const unauth = await httpJson(`${base}/anchors/reload`, { method: 'POST', body: '{}' });
+    assert.equal(unauth.status, 401);
+
+    // Update temp anchors file atomically with valid new values and new CPI source period
+    const nextAnchors = JSON.parse(fs.readFileSync(tmpAnchors, 'utf8'));
+    nextAnchors.updatedAt = '2026-12-23';
+    nextAnchors.economy.cpiYoYPct = 2.9;
+    const cpiSrc = nextAnchors.economy.sources.find(s => s.metric === 'cpiYoYPct');
+    if (cpiSrc) cpiSrc.period = '2026-12';
+    nextAnchors.psycheAndSocial.lonelinessRate = 0.222;
+    fs.writeFileSync(tmpAnchors, JSON.stringify(nextAnchors, null, 2));
+
+    // Path-traversal field in request body must be completely ignored
+    const relOk = await httpJson(`${base}/anchors/reload`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ path: '/etc/passwd', anchorsPath: '../../../etc/hosts' }),
+    });
+    assert.equal(relOk.status, 200);
+    assert.equal(relOk.json.ok, true);
+    assert.equal(relOk.json.reloaded, true);
+    assert.equal(relOk.json.reloadCount, 1);
+    assert.equal(relOk.json.updatedAt, '2026-12-23');
+    assert.equal(relOk.json.anchorsSummary.cpiYoYPct, 2.9);
+    assert.ok(relOk.json.changedFields.includes('economy.cpiYoYPct'));
+
+    // GET /calibration and calibration ledger source text reflect reloaded anchors
+    const calRun = await httpJson(`${base}/calibrate`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ gainK: 0.25 }),
+    });
+    assert.equal(calRun.status, 200);
+    assert.equal(calRun.json.anchorsUsed.cpiYoYPct, 2.9);
+    const cpiAdj = calRun.json.city.adjustments.find(a => a.metric === 'cpiYoY');
+    assert.ok(cpiAdj.source.includes('2026-12'), `expected dynamic CPI period 2026-12 in: ${cpiAdj.source}`);
+
+    const calState = await httpJson(`${base}/calibration`, { headers: authHeaders });
+    assert.equal(calState.status, 200);
+    assert.equal(calState.json.anchorsReloadCount, 1);
+    assert.equal(calState.json.anchors.economy.cpiYoYPct, 2.9);
+    assert.equal(calState.json.anchors.psycheAndSocial.lonelinessRate, 0.222);
+
+    // Corrupt file on disk -> reload returns 400 and preserves previous valid in-memory anchors
+    fs.writeFileSync(tmpAnchors, '{corrupt json');
+    const relBad = await httpJson(`${base}/anchors/reload`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: '{}',
+    });
+    assert.equal(relBad.status, 400);
+    assert.equal(relBad.json.ok, false);
+    assert.equal(relBad.json.reloaded, false);
+
+    const calAfterBad = await httpJson(`${base}/calibration`, { headers: authHeaders });
+    assert.equal(calAfterBad.status, 200);
+    assert.equal(calAfterBad.json.anchors.economy.cpiYoYPct, 2.9);
+    assert.equal(calAfterBad.json.anchors.updatedAt, '2026-12-23');
+
+    // Prototype key in mobility.liveObservations -> returns HTTP 400 (never HTTP 500) and preserves prior anchors
+    const protoAnchors = JSON.parse(JSON.stringify(nextAnchors));
+    protoAnchors.mobility.liveObservations = {
+      toString: {
+        value: 100,
+        agency: 'Test',
+        period: '2026-12',
+        reference: 'Test ref',
+        measured: true,
+      },
+    };
+    fs.writeFileSync(tmpAnchors, JSON.stringify(protoAnchors, null, 2));
+    const relProto = await httpJson(`${base}/anchors/reload`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: '{}',
+    });
+    assert.equal(relProto.status, 400);
+    assert.equal(relProto.json.ok, false);
+    assert.equal(relProto.json.reloaded, false);
+
+    // measured: false on disk must be preserved truthfully on /anchors/reload, /calibration, and /calibrate
+    const unmeasuredAnchors = JSON.parse(JSON.stringify(nextAnchors));
+    unmeasuredAnchors.measured = false;
+    unmeasuredAnchors.updatedAt = '2026-12-24';
+    fs.writeFileSync(tmpAnchors, JSON.stringify(unmeasuredAnchors, null, 2));
+    const relUnmeasured = await httpJson(`${base}/anchors/reload`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: '{}',
+    });
+    assert.equal(relUnmeasured.status, 200);
+    assert.equal(relUnmeasured.json.ok, true);
+    assert.equal(relUnmeasured.json.measured, false);
+
+    const calUnmeasured = await httpJson(`${base}/calibration`, { headers: authHeaders });
+    assert.equal(calUnmeasured.status, 200);
+    assert.equal(calUnmeasured.json.anchors.measured, false);
+
+    const runUnmeasured = await httpJson(`${base}/calibrate`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ gainK: 0.25 }),
+    });
+    assert.equal(runUnmeasured.status, 200);
+    assert.equal(runUnmeasured.json.anchorsUsed.measured, false);
+  } finally {
+    await srv.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 // 6. Punctuation hygiene check across all 4 owned files and live JSON outputs
 await test('zero banned punctuation (U+2013, U+2014, U+00B7) across all 4 files and outputs', () => {
   const banned = [0x2013, 0x2014, 0x00b7].map(c => String.fromCharCode(c));

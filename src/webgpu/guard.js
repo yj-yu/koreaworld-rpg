@@ -61,13 +61,13 @@ export function leave(reason, inPlay = false) {
   left = true;
   try { sessionStorage.setItem(WHY, reason); } catch {}
   console.warn('[webgpu] back to the WebGL renderer: ' + reason);
-  if (inPlay) {
-    remember(reason);
-    keepPlace();
-  }
+  // Also when it never started, so that the next visit does not open two pages.
+  remember(reason);
+  if (inPlay) keepPlace();
   const q = new URLSearchParams(location.search);
   for (const k of ['tier', 'time']) q.delete(k);
-  location.replace(classic() + (q.size ? '?' + q : '') + location.hash);
+  q.set('gl', 1); // where both renderers share one address, see scripts/webgpu-page.mjs
+  location.replace(classic() + '?' + q + location.hash);
   return true;
 }
 // Opens this page again at the same place, once somebody looks at it.

@@ -14,8 +14,8 @@
 // 메시 2개(DC +2): 0 단위 상자(틀,유리,셔터,차양,간판,철물, instanceColor), 1 글자 판(아틀라스, alphaTest, instanceColor = 글자색). 서울 청크는 빈 배치
 // 낮,밤 = 상가 재질 발광 > 0.8(shop-fronts와 같은 판정), 바뀌면 같은 배치로 다시 그림
 // 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
-const relCv = t => (t && (t.onUpdate = () => { t.onUpdate = null; if (t.image) t.image.width = t.image.height = 1; }), t);
 // [BLDG-D 91] 제주 가게 앞(public/props/jeju-data.js JEJU_BOX 안 건물 변): 차양색 = JEJU_AWN 4색, 틀 앞 바닥에 현무암 받침(칸 폭 − 0.3, 0.5 m, 벽 앞 0.08 m). 추정
+import { restCanvas } from '../lib/canvas-rest.js';
 import { JEJU_AWN, BASALT, jejuBoxXZ } from './jeju-data.js';
 export const WORDS = ['약국', '철물', '식당', '다방', '이용원', '미용실', '상회', '정육점', '양품점', '문구', '사진관', '방앗간', '농약사', '종묘사', '수선', '전파사'];
 // 도심 상가 거리 1층(서면, 동성로, 은행동, 충장로 같은 지방 도심): 워커 상가 띠가 빠져 1층이 맨 벽인 높은 상업 건물 변
@@ -301,7 +301,7 @@ export function make(L) {
       c.font = `bold 38px ${F}`; c.fillText(wd, (k % 8) * 192 + 96, Math.floor(k / 8) * 48 + 25, 180);
       c.font = `bold 40px ${F}`; [...wd].forEach((ch, i, A) => c.fillText(ch, k * 48 + 24, 96 + 96 + (i - (A.length - 1) / 2) * Mmin(46, 180 / A.length), 44));
     });
-    return relCv(new THREE.CanvasTexture(cv));
+    return restCanvas(new THREE.CanvasTexture(cv));
   }
 
   const MAX = [8000, 1200];

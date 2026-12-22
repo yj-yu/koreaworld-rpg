@@ -8,7 +8,7 @@ import path from 'node:path';
 import { launch } from './helpers/webgpu-browser.mjs';
 import { webgpuPlugin } from '../scripts/vite-webgpu.mjs';
 
-const root = process.cwd(), only = process.argv.find(a => /^--webg/.test(a))?.slice(2) || process.env.MODE, save = process.argv.slice(2).find(a => !a.startsWith('--')), types = { '.js': 'text/javascript', '.html': 'text/html' }, W = 480, H = 270;
+const root = process.cwd(), only = process.argv.find(a => /^--webg/.test(a))?.slice(2) || process.env.MODE, save = process.argv.slice(2).find(a => !a.startsWith('--')), types = { '.js': 'text/javascript', '.json': 'application/json', '.html': 'text/html' }, W = 480, H = 270;
 const plugin = webgpuPlugin(), self = { error(m) { throw Error(m); } };
 const server = http.createServer((req, res) => {
   const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/three\//, '/node_modules/three/build/'), file = path.join(root, rel);
@@ -97,6 +97,8 @@ try {
         assert.equal(await page.evaluate(() => api.picture.failed), false);
       }
       // Values that change while everything stands still have to arrive all the same. One tier is enough.
+      // The eye getting used to a new picture would change it as well.
+      if (quality === 'high') await page.evaluate(() => { const e = api.eye = api.picture.chain(api.scene).exposure; e.kept = e.measure; e.measure = () => {}; });
       if (quality === 'high') for (const [what, change] of [['a colour asked from the material', 'api.paint[0].userData.tint.setRGB(.7, .1, .1)'], ['a shared value', 'api.level.value = .5'], ['a plain colour', 'api.grey.color.set(0x5a7a5a)'],
         ['the sun', 'api.sun.intensity = 2; api.sun.color.set(0xffc080)'], ['a swapped shape', 'api.boards[1].geometry = new api.T.BoxGeometry(.5, 1.4, .2)'], ['a moved board', 'api.boards[2].position.y = 3.2']]) {
         const before = await shot(tier + '-before');
@@ -107,7 +109,7 @@ try {
         assert.ok(diff(before, skipped) > .02, `${mode} ${tier}: ${what} did not change the picture`);
         assert.ok(diff(skipped, written) < .6, `${mode} ${tier}: ${what} is late or missing, ${diff(skipped, written)}`);
       }
-      if (quality === 'high') await page.evaluate("api.paint[0].userData.tint.setRGB(.1, .1, .5); api.level.value = .2; api.grey.color.set(0x8a8a8a); api.sun.intensity = 3.2; api.sun.color.set(0xfff3de); api.boards[2].position.y = 2.6; api.draw(16)");
+      if (quality === 'high') await page.evaluate("api.paint[0].userData.tint.setRGB(.1, .1, .5); api.level.value = .2; api.grey.color.set(0x8a8a8a); api.sun.intensity = 3.2; api.sun.color.set(0xfff3de); api.boards[2].position.y = 2.6; api.eye.measure = api.eye.kept; api.draw(16)");
       // Three skips objects that did not change. None of them may keep the motion of an older camera or its own last step.
       const move = await page.evaluate(async () => {
         const out = {};
@@ -122,6 +124,23 @@ try {
       // x scale of the camera times metres over distance to the front face
       assert.ok(Math.abs(move.box / (.974 * .1 / 8.5) - 1) < .1, `${mode} ${tier}: a moving box, ${move.box}`);
       assert.ok(Math.abs(move.copies / (.974 * .15 / 13.7) - 1) < .1, `${mode} ${tier}: moving copies, ${move.copies}`);
+      // A room in front of the city: both show, and both go on moving. One tier is enough.
+      if (tier === 'medium') {
+        await page.evaluate(() => api.inside(8));
+        const blue = (a, x) => { let n = 0; for (let y = 120; y < 240; y++) for (let i = x - 60; i < x + 60; i++) { const [r, , b] = at(a, i, y); if (b > r * 1.6 && b > 40) n++; } return n; };
+        const reds = a => { let n = 0; for (let y = 90; y < 170; y++) for (let x = 0; x < W; x++) { const [r, , b] = at(a, x, y); if (r > b * 1.5 && r > 40) n++; } return n; };
+        const inside = await shot(tier + '-inside');
+        await page.evaluate(() => { api.stool.position.x = 1; api.mover.visible = false; api.inside(8); });
+        const sign = at(inside, 240, 70);
+        assert.ok([0x3c, 0x6e, 0xa0].every((v, k) => Math.abs(sign[k] - v) < 18), `${mode}: a sign in screen colours shows as ${sign}`);
+        const later = await shot(tier + '-inside-later');
+        assert.ok(blue(inside, 175) > 300 && blue(later, 305) > 300, `${mode} ${tier}: the room in front is missing or stands still, ${blue(inside, 175)} ${blue(later, 305)}`);
+        assert.ok(reds(inside) > reds(later) + 100, `${mode} ${tier}: the city behind a room stands still, ${reds(inside)} ${reds(later)}`);
+        assert.deepEqual(await page.evaluate(() => { api.stool.position.x = -1; api.mover.visible = true; api.scene.remove(api.porch); api.room = null; api.draw(8); return api.errors; }), [], `${mode} ${tier}: a room in front`);
+      }
+      const full = await page.evaluate(() => api.vehicles());
+      // Cars in the game carry three more places than this one (cabin, lamps of its own), and 15 fit.
+      assert.ok(full > 8 && full <= 12, `${mode} ${tier}: a car passes too many values to its pixels, ${full}`);
       console.log(`[PASS] ${mode} ${tier}: shadow, no trail (${trail} px, mirror ${ghost.toFixed(1)}), still view changes by ${still.toFixed(2)} of 255, mirror image ${image.toFixed(0)}, contact ${touch.toFixed(2)}%`);
     }
     // What players get today: contact shadows, but no mirror and none of its work.

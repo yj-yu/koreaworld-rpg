@@ -24,6 +24,8 @@ const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'
 // 좌표,이름,높이는 districts.js SEOUL_HERO_LANDMARKS 단일 출처 (값이 다른 항목만 landmarks-meta.json에 명시)
 // The deployment metadata omits coordinates for over a thousand rows.
 const heroes = new Map(SEOUL_HERO_LANDMARKS.map(l => [l.id, l]));
+// Flat boxes a few centimetres in front of an ordinary building, which by now has real windows and night lights. Never loaded.
+const COVERS = /^(lotte-castle-gold|jamsil-sigma-tower|the-k-tower|s-trenue|starcity-youngzone|ara-tower|ez-tower|pagoda-tower)$/;
 export const SEOUL_TOP15_META = LM.meta.map(({ inline, ...m }) => (inline ? m : { ...heroes.get(m.id), ...m }));
 
 // The landmark manager and nearby street layers need the same packed
@@ -1424,8 +1426,8 @@ export function* landmarkSteps({
       demY,
       y: demY,
       demSynced: !!meta.water || hasFixedGround(meta.id),
-      nearRadius: meta.near ?? 2300,
-      pre: meta.pre ?? 700, ev: meta.ev ?? 1500, // 거리 소품 히어로는 짧게 미리 받고 빨리 비운다 (메모리, 로드 몰림 완화)
+      nearRadius: COVERS.test(meta.id) ? 0 : meta.near ?? 2300,
+      pre: COVERS.test(meta.id) ? 0 : meta.pre ?? 700, ev: meta.ev ?? 1500, // 거리 소품 히어로는 짧게 미리 받고 빨리 비운다 (메모리, 로드 몰림 완화)
       farRadius: 24000,
       boundR: Math.max(meta.r, meta.h * 0.55) + 30,
       nearGroup,

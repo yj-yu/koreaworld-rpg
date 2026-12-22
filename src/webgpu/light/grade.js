@@ -17,7 +17,7 @@ export const printGrade = Fn(([rgb]) => {
   return value.add(chroma.mul(min(1, room)));
 });
 
-export function createFinish(renderer, image, glow) {
+export function createFinish(renderer, image, glow, gain, haze) {
   const sharpen = uniform(0), texel = uniform(new Vector2(1, 1));
   // Sharpen in a compressed range so that a lamp next to a dark wall does not grow a halo.
   const squash = c => c.div(max(c.r, c.g, c.b).add(1)), expand = c => c.div(max(c.r, c.g, c.b).oneMinus().max(.004));
@@ -33,6 +33,8 @@ export function createFinish(renderer, image, glow) {
     const crisp = clamp(c.add(c.sub(around).mul(sharpen)), low, high);
     let light = expand(crisp);
     if (glow) light = light.add(glow.rgb);
+    if (haze) light = light.add(haze);
+    if (gain) light = light.mul(gain);
     const shown = renderOutput(vec4(light, 1), toneMapping, outputColorSpace);
     return vec4(printGrade(clamp(shown.rgb, 0, 1)), 1);
   })();

@@ -351,6 +351,25 @@ assert.ok(image);
 assert.equal(left + w / 2, -6);
 assert.equal(top + w / 2, 1);
 assert.equal(pending.length, 0, 'no raster rebuild for a short pan');
+// Street props come and go in the extra list all the time. Only a landmark in it changes the map.
+source.collider.extra = [{ ...lot }, { ...lot, x0: 1 }];
+draw(4456, 7589);
+source.collider.extra = source.collider.extra.slice(1);
+draw(4456, 7589);
+assert.equal(pending.length, 0, 'no repaint for boxes the map does not show');
+const hall = { ...lot, _landmark: true };
+source.collider.extra.push(hall);
+draw(4456, 7589);
+assert.equal(pending.length, 1, 'a new landmark is painted');
+assert.deepEqual([...pending[0].data.tiles.at(-1)].slice(7), hall.pts);
+pending.shift().finish();
+source.collider.extra = [hall];
+draw(4456, 7589);
+assert.equal(pending.length, 0);
+source.collider.extra = [];
+draw(4456, 7589);
+assert.equal(pending.length, 1, 'and taken off again');
+pending.shift().finish();
 source.collider.byChunk.delete('8,15');
 draw();
 assert.equal(pending.length, 1, 'tile eviction invalidates the cached image');
@@ -365,7 +384,7 @@ assert.ok(pending[0].data.holes.length);
 pending.shift().finish();
 base.dispose();
 assert.equal(killed, 1);
-assert.equal(closed, 3);
+assert.equal(closed, 5);
 console.log(
   '[PASS] Minimap terrain samples, world anchors, 24 camera poses, exits, streets, eviction and worker hand-off'
 );

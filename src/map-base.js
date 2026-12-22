@@ -70,6 +70,8 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
     ready,
     image,
     buffer,
+    marks,
+    extraList,
     extraN;
   const stop = () => {
     worker?.terminate();
@@ -116,6 +118,19 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
     old.length = 0;
   }
 
+  // The long extra list changes about twice a second while driving, nearly always by boxes the map does not show.
+  // The landmarks in it are the same array as long as nothing about them changed, so the map is not painted again.
+  function landmarks(list) {
+    if (!list || (list === extraList && list.length === extraN)) return list ? marks : undefined;
+    extraList = list;
+    extraN = list.length;
+    const next = pack(list, -2);
+    let i = marks?.length === next.length ? 0 : -1;
+    while (i >= 0 && i < next.length) i = marks[i] === next[i] ? i + 1 : -1;
+    if (i < 0) marks = next;
+    return marks;
+  }
+
   function network(x, z, r, coarse) {
     const links = new Set(),
       overview = new Set();
@@ -136,7 +151,7 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
       cz = use ? ready.z : round(z * ppm) / ppm,
       r = half / ppm;
     const col = streamer?.collider,
-      extra = col?.extra;
+      extra = landmarks(col?.extra);
     const cover = (t) => {
       if (t) ctx.drawImage(t.night || t.c, (t.x0 - x) * ppm, (t.z0 - z) * ppm, t.cw * t.step * ppm, t.ch * t.step * ppm);
     };
@@ -158,8 +173,7 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
         !use ||
         old.length !== cur.length ||
         cur.some((a, i) => old[i] !== a) ||
-        extra !== ready.extra ||
-        extraN !== extra?.length
+        extra !== ready.extra
       ) {
         const tiles = [],
           holes = [];
@@ -170,11 +184,7 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
             tiles.push(store.get(a));
           }
         }
-        if (extra) {
-          if (!store.has(extra) || extraN !== extra.length) store.set(extra, pack(extra, -2));
-          tiles.push(store.get(extra));
-          extraN = extra.length;
-        }
+        if (extra) tiles.push(extra);
         cells(cx - r, cz - r, cx + r, cz + r, S, (i, j) => {
           if (!streamer?.roadsOfChunk?.(i, j, true)) holes.push([i * S, j * S, S, S]);
         });
@@ -217,7 +227,7 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
       image?.close?.();
       for (const grid of grids) grid.clear();
       old.length = cur.length = 0;
-      ready = image = buffer = null;
+      ready = image = buffer = marks = extraList = null;
     },
   };
 }

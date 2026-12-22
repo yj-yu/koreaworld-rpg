@@ -27,7 +27,7 @@ async function start() {
   const sun = new T.DirectionalLight(0xffffff, 3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 900 }); sun.shadow.bias = -.0005;
   scene.add(sun, sun.target, new T.HemisphereLight(0xffffff, 0x445566, 1));
-  const pool = createClusterPool(cityRoot, scene, null, null, renderer);
+  const pool = createClusterPool(cityRoot, scene, null, null, {}, renderer); // {}: the skyline the game passes in
   // One plain material, one node material reading a custom attribute.
   const wall = new T.MeshStandardMaterial({ vertexColors: true, roughness: .9 });
   const land = new T.MeshStandardNodeMaterial({ roughness: 1 });

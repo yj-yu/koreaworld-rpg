@@ -25,7 +25,7 @@ import { CHUNK_SIZE } from '../chunk-format.js';
 import { wanted, honk, lifeText } from './street-life.js';
 import { FleetSpecs } from '../fleet/specs.js';
 import { hypot as Mhypot } from '../hyp.js';
-import { runAll } from '../frame-work.js';
+import { runAll, work } from '../frame-work.js';
 export { wanted } from './street-life.js';
 
 import {
@@ -752,8 +752,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   const rxM = trafficExt('regional.js').then(m => m.loadTransitPoints && m.nextBusEdge ? m : trafficExt('regional.js?q=2'));
   const readySignals = Promise.all([Promise.all([fetch(assetUrl('data/seoul-signals.bin'))
     .then(r => (r.ok ? r.arrayBuffer() : null)), rxM])
-    .then(([ab, m]) => {
+    .then(async ([ab, m]) => {
       if (disposed || !ab) return 0;
+      if (m.deckSteps) await work.run(m.deckSteps(edges));
+      if (disposed) return 0;
       const n = m.fuseSignals(m.parseSeoulSignals(ab), { lights, edges, nodes, edgeBuckets, corridorOffset, SIGNAL_FLAG });
       if (n) { realSignalsLoaded = n; if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); } }
       return n;
