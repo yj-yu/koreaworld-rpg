@@ -150,6 +150,21 @@ float paintLoss(vec2 uv,vec2 dx,vec2 dy,float wear){
   if(uTrace>.5)w=surfaceRead(tRoadAge,uv*2.6,dx*2.6,dy*2.6).rgb-.502;
   return clamp(wear+.68*S(.06,.27,z.b*.7-z.r*.5-w.r*.55+w.b*.5),0.,.8);
 }
+// Tyres rub a crossing thin in two tracks per lane. The film goes from the tops of the stones first, so it
+// breaks into fine specks and streaks along the road, with few whole chips.
+float zebraLoss(vec2 uv,vec2 dx,vec2 dy,float tread,float grain){
+  float rough=max(0.,.08-.9*grain);
+  vec3 z=surfaceRead(tRoadAge,uv+.37,dx,dy).rgb-.502,w=z;
+  if(uTrace>.5){
+    vec2 k=vec2(3.1,.55);
+    w=surfaceRead(tRoadAge,uv*k+.11,dx*k,dy*k).rgb-.502;
+    k=vec2(13.,7.);
+    vec3 f=surfaceRead(tRoadAge,uv*k,dx*k,dy*k).rgb-.502;
+    grain=.75*grain+.5*f.b-.4*f.r;
+  }
+  float thin=.17+.38*tread+.9*z.b+.8*w.b-.6*w.r;
+  return clamp(rough+.85*S(.26,1.,thin+1.9*grain)+.10*S(-.2,.3,z.b-w.r)+.3*S(.2,.36,z.b*.7-w.r*.6),0.,.86);
+}
 // The words 버스전용, one syllable under the other, as strokes of road paint. p is metres from the middle of a
 // 1.5 x 2.1 m letter as the driver sees it, n counts letters from the top, f is the size of a pixel in metres.
 float busBar(vec2 p,vec2 c,vec2 h,vec2 f){vec2 k=1.-S(-.5*f,.5*f,abs(p-c)-h);return k.x*k.y;}
@@ -255,7 +270,7 @@ if(uRoadAge>.5){
   c = once(c, 'diffuseColor.rgb=vec3(.67,.66,.62)*wr;rdRough=.77+.05*(1.-wr);', `diffuseColor.rgb=vec3(.67,.66,.62)*wr;rdRough=.77+.05*(1.-wr);
 if(uRoadAge>.5){
   float tread=1.-S(.05,.52,abs(abs(fract(ac/3.2)-.5)*3.2-.75));
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.102,.097),paintLoss(vec2(ac,al)/5.1,uvDx/5.1,uvDy/5.1,.07+.2*tread-1.1*stGrain));
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.102,.097)*(1.+1.2*stGrain),zebraLoss(vec2(ac,al)/5.1,uvDx/5.1,uvDy/5.1,tread,stGrain));
 }
 `);
   // Stop lines, arrows and hatching laid as separate shapes.

@@ -15,6 +15,7 @@ const LED = 9.7, SIZE = 1024, HALF = 440, UP = 1000, MAX = 1500;
 
 const INFO = /getSpotLightInfo\s*\(\s*spotLight\s*,\s*geometryPosition\s*,\s*directLight\s*\)\s*;/;
 const DIRECT = /(getSpotLightInfo\s*\([^;]*;)([\s\S]*?RE_Direct\s*\([^;]*;)/;
+const TAP = /spotColor\s*=\s*(texture2D\s*\(\s*spotLightMap\s*\[[^\]]*\]\s*,\s*spotLightCoord\s*\.\s*xy)\s*\)\s*;/;
 const MIX = /directLight\s*\.\s*color\s*=\s*inSpotLightMap\s*\?[^;]*;/;
 
 export function patchGlow(chunk) {
@@ -23,7 +24,14 @@ export function patchGlow(chunk) {
   if (!INFO.test(light) || !MIX.test(light)) return false;
   // By day the light is black. Skip the map and the material for every pixel.
   const gated = light.replace(DIRECT, (_, info, rest) => `if (any(greaterThan(spotLight.color, vec3(0.)))) {\n${info}${rest}\n}`);
-  chunk.lights_fragment_begin = gated.replace(MIX, call => `
+  // People are round and stand upright, so they show where light comes from:
+  // compare the light 5 m away on four sides (GLOW_BODY, people/materials.js).
+  const step = (5 / HALF / 2).toFixed(6), at = (tap, x, y) => `${tap} + vec2(${x}, ${y})).r`;
+  const tapped = gated.replace(TAP, (all, tap) => `${all}
+#ifdef GLOW_BODY
+  vec2 glowSide = vec2(${at(tap, step, '0.')} - ${at(tap, '-' + step, '0.')}, ${at(tap, '0.', '-' + step)} - ${at(tap, '0.', step)}) / max(2. * spotColor.r, 1e-3);
+#endif`);
+  chunk.lights_fragment_begin = tapped.replace(MIX, call => `
 if (spotLight.decay < 0.) {
   // Alpha holds brightness times lamp foot height, so overlapping lamps average.
   float glowSum = max(spotColor.r, 1e-5);
@@ -38,6 +46,14 @@ if (spotLight.decay < 0.) {
   // Streets with lamps close together are not lit many times brighter: masts
   // there carry weaker lamps. The placement has no wattage, so level it here.
   directLight.color = inSpotLightMap ? spotLight.color * spotColor.rgb * (lit / (1. + .3 * glowSum) * mix(.3, 1., smoothstep(-.5, 1., up))) : vec3(0.);
+#ifdef GLOW_BODY
+  // Between two masts more light falls on a face than on the pavement. The rest
+  // comes back from the ground, shop windows and signs all around (estimate).
+  if (inSpotLightMap) {
+    directLight.direction = normalize(spotLight.direction * .7 + mat3(viewMatrix) * vec3(glowSide.x, 0., glowSide.y) * (.9 / max(1., length(glowSide))) + geometryNormal * .8);
+    directLight.color = spotLight.color * spotColor.rgb * (1.3 * lit / (1. + .3 * glowSum));
+  }
+#endif
   directLight.visible = true;
 } else {
   ${call}

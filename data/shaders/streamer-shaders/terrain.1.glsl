@@ -172,15 +172,60 @@ float tFs=mix(1.,max(1.-S(.6,.76,tN.y+(tMc-.5)*.08),S(210.,430.,vTrW.y)),tFm);\
 gM*=tFs;\
 tRk*=tFs;\
 float gRn=S(.46,.78,trFL(vTrL.xz,.32,vec2(vec2(vTrW.y*.018,-vTrW.y*.015)))*.65+trN(r03(vTrL.xz,.95,1024.)+vec2(vTrW.y*.035,vTrW.y*.025))*.35)*(1.-S(.84,.915,tN.y)),gMs=S(.02,.24,gM)*(1.-S(.32,.68,gM))*(.45+.55*tG)*(.5+.5*tMs),gLdg=gM*S(.56,.88,tN.y)*S(.04,.16,gJf)*(1.-S(.2,.38,gJf)),trSn=uSnow*(1.-w0)*clamp(S(.45,.88,tN.y+(tMc-.5)*.14)*(1.-max(tRk,gM)*.88)*(.75+.25*tMs)+gLdg*.72,0.,1.);\
+/* wood */
+// Trees hold and shade the snow of the cold heights: patches on the floor, whole cover only while it snows.
+trSn*=mix(1.,.12+.6*S(.5,.7,tMs*.6+tCn*.4),tFm*(1.-uSnow));
+/* /wood */
 vec3 gCol=mix(vec3(.16,.164,.162),vec3(.345,.322,.288),clamp(gBn*.48+gEx*.26+gGr*.26,0.,1.));\
 gCol*=(.74+.48*gGr)*mix(1.,.44,gRn*.85)*(1.-.52*gJn)*(1.-.36*gFr)*(1.-.22*gCr2);\
 gCol+=vec3(.045,.042,.036)*S(.52,.62,gJf)*(1.-S(.62,.76,gJf))*(1.-gRn*.7);\
 vec3 gMsC=mix(vec3(.058,.076,.028),vec3(.112,.078,.034),tMs)*(.78+.42*tMi);\
+/* wood */
+float woodBare=step(2.,uSgT.x),woodFall=(1.-woodBare)*clamp(uSgA*2.857,0.,1.);
+if(tFm>.001){
+  // Oak leaves of past autumns cover the floor in every season. Moss, sedge and soil show in patches.
+  float px=length(fwidth(vTrL.xz)),near=1.-S(.03,.12,px);
+  float tone=clamp(dot(tB,vec3(.3,.55,.15))*13.,.4,1.9);
+  float leaf=trN(r03(vTrL.xz,11.,1024.))*.55+trN(r03(vTrL.xz,23.,1024.)+4.7)*.45;
+  vec3 litter=mix(vec3(.092,.062,.04),vec3(.172,.123,.082),tMi*.5+tMs*.5);
+  litter=mix(litter,litter*mix(vec3(.45,.4,.36),vec3(1.5,1.52,1.56),leaf),near);
+  litter=mix(litter,vec3(.07,.05,.034)*(.7+.6*tMi),S(.62,.82,tCn)*.6);
+  tB=mix(tB,litter*mix(1.,tone,.55),tFm*mix(mix(.62,.9,woodFall),.95,woodBare)*(1.-.45*(1.-woodBare)*S(.5,.72,tMs)));
+}
+/* /wood */
 vec3 tL=mix(tB,mix(vec3(.14,.135,.128),vec3(.3,.29,.27),tSt*.64+tMi*.36)*(.66+.34*tCk),tRk);\
 tL=mix(tL,gMsC,gMs*.84);\
 tL=mix(tL,gCol,gM);\
 tL=mix(tL,mix(vec3(.038,.048,.034),vec3(.062,.072,.052),tMc)*(.82+.34*tMi),S(0.,.65,w0));\
 tL=mix(tL*mix(1.,mix(.78,.62,gM),uWet*(1.-w0)*(1.-.35*uNight)),WSN*(.94+.12*tMi),trSn);\
+/* wood */
+float canopyK=0.;
+vec3 crownN=vec3(0.);
+{
+  float away=length(cameraPosition-vTrW);
+  canopyK=tFm*S(400.,760.,away)*(1.-.9*max(tRk,gM));
+  if(canopyK>.002){
+    float px=length(fwidth(vTrL.xz))/7.5,fine=1.-S(.2,.75,px);
+    float stand=S(.5,.66,trFL(vTrL.xz,.0061,vec2(3.1))+.1*(tN.y-.9)+.0002*vTrW.y);
+    float share=mix(.07,.72,stand),pine=share;
+    vec2 pick=vec2(.5);
+    vec3 dome=vec3(0.,0.,.62);
+    if(fine>.002){dome=crowns(r03(vTrL.xz,1./7.5,1024.),pick);pine=mix(share,step(pick.y,share),fine);}
+    float clump=trN(r03(vTrL.xz,.041,1024.)),v=mix(.5,pick.x,fine)*.65+clump*.35;
+    vec3 oak=mix(vec3(.03,.056,.016),vec3(.07,.104,.03),v);
+    vec3 gold=mix(mix(vec3(.118,.041,.016),vec3(.158,.078,.023),S(.2,.55,v)),vec3(.066,.074,.026),S(.58,.8,v));
+    oak=mix(oak,gold,woodFall);
+    oak=mix(oak,mix(vec3(.056,.046,.038),vec3(.1,.081,.065),v),woodBare);
+    vec3 tree=mix(oak,mix(vec3(.02,.04,.021),vec3(.036,.062,.03),v),pine);
+    float gap=mix(.36,.58,woodBare*(1.-pine));
+    tree*=mix(.86,mix(gap,1.16,S(0.,.85,dome.z)),fine)*(.86+.28*tMc);
+    float white=trSn*mix(.5,.42,pine)*mix(.8,S(.35,.95,dome.z),fine);
+    tree=mix(tree,WSN*.9,white);
+    tL=mix(tL,tree*mix(1.,.72,uWet),canopyK);
+    crownN=vec3(dome.x,0.,dome.y)*fine*mix(.95,.6,woodBare)*canopyK;
+  }
+}
+/* /wood */
 vec3 wFo=vec3(0.);\
 float wX=0.,wZ=0.,wD=0.,wM=S(.06,.72,tW),wA=1.-S(.3,.8,length(fwidth(vTrL.xz))*.37);\
 if(wM>.001){\

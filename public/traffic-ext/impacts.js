@@ -203,7 +203,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
     let spec = car && specs[car.id];
     // wings and rotors pass over the cars: an aircraft strikes with its fuselage
     if (spec?.body < spec?.width) spec = { ...spec, width: spec.body };
-    if (!spec || car.wrecked || car.agl > 3) { // an aircraft only meets traffic on or near the ground
+    if (!spec || car.wrecked && Math.abs(car.speed) < .5 || car.agl > 3) { // an aircraft only meets traffic on or near the ground
       road?.update(null,null,dt,sliding.size);
       contacts.clear();
       return;

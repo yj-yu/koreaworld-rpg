@@ -305,6 +305,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (ridePose && (ridePose.w !== w || !ridePose.scale.equals(w.scale))) leaveSaddle();
     if (!ridePose) { const pose = bikeKit.fit(G.THREE, w, bikeKit.F); if (!pose) return; ridePose = { w, pose, scale: w.scale.clone() }; }
     ridePose.pose(turn.value[1]);
+    w.userData.settle?.();
     person.position.copy(bikeM.position); person.position.y -= w.position.y;
   };
   // Keep the rental running during a fall. The rider and bicycle land separately.

@@ -26,7 +26,7 @@ export const steady = { value: 0 };
 export function steadySlopes(s) {
   const own = ['dFdx', 'dFdy', 'fwidth'].flatMap(f => ['float', 'vec2', 'vec3'].map(t => `${t} own_${f}(${t} x) { return mix(${f}(x), ${t}(.01), uSteady); }`)).join('\n');
   s.uniforms.uSteady = steady;
-  s.fragmentShader = s.fragmentShader.replace(/\b(dFdx|dFdy|fwidth)\(/g, 'own_$1(').replace('#include <common>', '#include <common>\nuniform float uSteady;\n' + own);
+  s.fragmentShader = 'uniform float uSteady;\n' + own + '\n' + s.fragmentShader.replace(/\b(dFdx|dFdy|fwidth)\(/g, 'own_$1(');
 }
 
 export async function streetMaterials(T) {

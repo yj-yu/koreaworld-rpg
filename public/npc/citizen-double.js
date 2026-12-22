@@ -46,10 +46,21 @@ export function loadCitizen(n, uuid, uniform, game) {
     const seed = look.hashOf(uuid), age = 21 + seed % 42;
     const arch = 'kr-' + (uniform || age >= 34 ? 'office' : 'youth') + (seed & 256 ? '-f' : '-m');
     const profile = look.archAvatar({ uuid, age }, arch, { ht: (seed >>> 10) % 3 - 1 });
-    if (uniform === POLICE_TOP) return { profile, opts: policeWear(profile, look) };
+    if (uniform === POLICE_TOP) return { profile, opts: { ...policeWear(profile, look), id: uuid, age } };
     if (uniform) { delete profile.trim; Object.assign(profile.colors, { top: uniform, bottom: POLICE_BOTTOM }); }
-    return { profile };
+    return { profile, opts: { id: uuid, age, job: uniform ? undefined : arch.split('-')[1] } };
   }, game);
+}
+
+// What somebody goes on doing: one gesture of people/gestures.js, or null to stop. True when this body can do it
+// (the realistic people); the earlier avatars answer false and keep to pose.knock and a turned group.
+export function keepDoing(n, name, options = {}) {
+  const acts = n?.d?.acts, a = n?.doing;
+  if (a && (a.g.name !== name || a.ending || n.doer !== acts)) { a.ending = true; n.doing = null; }
+  if (!acts) return false;
+  if (!name) return true;
+  if (n.doing) Object.assign(n.doing, options); else { n.doing = acts.start(name, { side: 'R', ...options }); n.doer = acts; }
+  return !!n.doing;
 }
 
 export function releaseCitizen(n) {

@@ -1,6 +1,6 @@
 float lanePaint=0.;\
 float pathEdge=1.;\
-float rdDet=vR01D,rdRough=-1.,rdAsp=0.,rdWt=0.,rdPud=0.,rdSn=0.,rdAx=fwidth(vRdUv.x*5.),rdAz=fwidth(vRdUv.y*5.),rdAa=clamp(rdAx,.002,.16),rdFw=length(fwidth(vR01L.xz)),mac=trN(r03(vR01L.xz,.14,1024.))*.65+trN(r03(vR01L.xz,.52,1024.)+7.1)*.35;
+float rdDet=vR01D,rdRough=-1.,rdAsp=0.,rdWt=0.,rdPud=0.,rdSn=0.,rdGrime=0.,rdLie=0.,rdShade=1.,rdAx=fwidth(vRdUv.x*5.),rdAz=fwidth(vRdUv.y*5.),rdAa=clamp(rdAx,.002,.16),rdFw=length(fwidth(vR01L.xz)),mac=trN(r03(vR01L.xz,.14,1024.))*.65+trN(r03(vR01L.xz,.52,1024.)+7.1)*.35;
 vec3 rdStud=vec3(0.),rdSpill=vec3(0.);
 vec2 uvDx=dFdx(vRdUv)*5.,uvDy=dFdy(vRdUv)*5.;
 float isWalk=step(.5,rdDet)*(1.-step(1.5,rdDet));
@@ -156,7 +156,7 @@ diffuseColor.rgb=vec3(.67,.66,.62)*wr;\
 rdRough=.77+.05*(1.-wr);
 if(uRoadAge>.5){
   float tread=1.-S(.05,.52,abs(abs(fract(ac/3.2)-.5)*3.2-.75));
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.102,.097),paintLoss(vec2(ac,al)/5.1,uvDx/5.1,uvDy/5.1,.07+.2*tread-1.1*stGrain));
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.102,.097)*(1.+1.2*stGrain),zebraLoss(vec2(ac,al)/5.1,uvDx/5.1,uvDy/5.1,tread,stGrain));
 }
 rdSn=S(hw-1.35,hw-.55,abs(ac))*(1.-S(hw-.4,hw-.2,abs(ac)));}
 else if(rdDet>2.5&&rdDet<5.5){
@@ -342,7 +342,19 @@ float anyP=clamp(max(max(wMask,yMask),blueLine),0.,1.);
 lanePaint=anyP;\
 stRoad*=1.-anyP;\
 stOil*=1.-anyP;\
-rdSn=max(S(hw-1.35,hw-.55,absA)*(1.-S(hw-.4,hw-.2,absA))*(isRbt>.5?1.:S(.6,3.,jDist)),(1.-wt)*S(.45,.8,mac)*.35)*(1.-.6*anyP);\
+{\
+float edge=S(hw-1.35,hw-.55,absA)*(1.-S(hw-.4,hw-.2,absA))*(isRbt>.5?1.:S(.6,3.,jDist));\
+if(uSnow>.001){
+  // Wheels wander inside the lane, so their tracks widen, fray and refill.
+  float weave=trN(vec2(absA*1.7,mod(al,4096.)*.11)),smear=trN(vec2(absA*5.,mod(al,4096.)*.33)+5.);
+  float tyre=mix(S(.3,.72,wt+.7*(weave-.5)+.3*(smear-.5)),.5,S(.22,.82,rdAx));
+  tyre=max(tyre,min(1.,boxW*(.9+1.1*weave)));
+  // Lanes with more traffic or salt are down to slush. Snow holds longest on the lane lines.
+  float busy=S(.36,.66,trN(vec2(absA*.31,mod(al,4096.)*.012)+3.)),mid=1.-S(.1,.34,abs(laneU-.5));
+  rdSn=max(edge,mix(.82-.16*mid-.3*busy,.26+.2*smear-.08*busy,tyre))*(1.-.85*S(hw-.4,hw-.2,absA)*(1.-isRbt));
+  rdGrime=(1.-edge)*clamp(.4+.25*mid+.4*busy+.4*tyre,0.,1.);
+}
+}\
 rdRough=mix(rdRough,.77+.05*(1.-grit),anyP);\
 diffuseColor.rgb=col;\
 }
@@ -370,11 +382,26 @@ rdSn=(.75+.25*mac)*(rdDet>.005?1.:clamp(1.-.45*(1.-S(.9,2.,rdCx))-.45*rdTk,0.,1.
 float sz=rdSZ(vR01W.xz);\
 if(sz>.001)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.12,.1)*(.76+.08*mac)*(.94+.12*grit),sz*.9);\
 }
-rdSn*=uSnow;\
+if(uSnow>.001){
+  // Snow lies where wheels and feet do not press it away. The noise breaks the
+  // rim of thin cover into patches. Amounts are estimates from winter photographs.
+  float snFar=S(.03,.3,rdFw),lump=mix(trN(r03(vR01L.xz,1.9,1024.)),.5,snFar);
+  float crumb=mix(trN(r03(vR01L.xz,11.,1024.)),.5,S(.012,.06,rdFw));
+  float depth=uSnow*rdSn+(mac-.5)*.22+(lump-.5)*.26+(crumb-.5)*.2;
+  float grit=trN(r03(vR01L.xz,43.,1024.))-.5;
+  grit*=1.-S(.004,.02,rdFw);
+  depth+=grit*.12;
+  rdSn=S(.22,.46,depth)*S(0.,.06,uSnow*rdSn);
+  rdGrime=clamp(rdGrime*(.55+.9*lump)*(1.25-.6*rdSn),0.,1.);
+  // Feet press the pavement snow flat and grey along the middle.
+  if(isWalk>.5)rdGrime=.55*S(.42,.7,lump*.6+crumb*.4)*S(.3,1.,uSnow);
+  rdShade=mix(1.,.74+.26*lump+.26*crumb+.24*grit,rdSn);
+  rdLie=rdSn*(.035+.03*lump+.014*crumb);
+}else rdSn=0.;
 float rdSl=uSnow*rdAsp*(rdWt*.85+.25)*(1.-rdSn),rdWet=max(uWet,rdSl*.5);\
 rdPud=max(S(.50,.70,mac+rdPud)*uWet,rdSl*.45);
 if(isWalk>.5)rdPud*=.45+.25*walkSeal;
-diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,mix(.78,.66,rdPud),rdWet*rdAsp*(1.-.35*uNight)),WSN*(.94+.12*mac),rdSn);
+diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,mix(.78,.66,rdPud),rdWet*rdAsp*(1.-.35*uNight)),mix(WSN,vec3(.40,.385,.365)*mix(1.,.42,uNight),.72*rdGrime)*(.94+.12*mac)*rdShade,rdSn);
 /* rain film */
 if(uTrace>1.5 && pathEdge<.5 && rdFw<.13){
   float grit=trN(r03(stPos,21.,1024.));

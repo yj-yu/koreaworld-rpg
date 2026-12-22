@@ -13,13 +13,29 @@ export function treeInstances(geometry, material, capacity) {
   return im;
 }
 
+// A closed forest holds about 280 stems per hectare. Beyond FULL metres of
+// the camera its trees are drawn with the mid-distance mesh, and beyond THIN
+// only a quarter of them, as in the tiles further out. Scattered park and
+// lawn trees keep their full model up to OPEN. CROWD tells the two apart.
+const FULL = 62, FULL_LOW = 24, OPEN = 300, THIN = 750, CROWD = 8, FINE = 500 / 16;
+// Forest trees compete for light: a stem two thirds as thick as an open
+// grown one of the same height. The crossed cards of the distant mesh cover
+// less ground than the round crown they stand for, so widen them to match.
+const SLIM = .66, WIDE = 1.3;
+// Pine needles sit in pads on the bough ends, so crown and stem narrow together.
+const PINE = .78;
+function copyTree(A, o, a, i, w) {
+  for (let j = 0; j < 16; j++) A[o + j] = a[i + j] * (j < 3 || j > 7 && j < 11 ? w : 1);
+}
+
 // Mid trees have no collision or shadow partner to keep in slot order.
 // Partition the immutable matrices of each 500 m tile once, into 125 m squares.
-function stands(a, pine) {
-  const cells = [];
+// Near tiles use finer squares, shared by the full and the distant pools.
+function stands(a, pine, size = 125) {
+  const cells = [], n = 500 / size;
   for (let i = 0; i < a.length; i += 16) {
     const x = a[i + 12], y = a[i + 13], z = a[i + 14], h = a[i + 5];
-    const k = (Math.floor(x / 125) & 3) + 4 * (Math.floor(z / 125) & 3);
+    const k = (Math.floor(x / size) & n - 1) + n * (Math.floor(z / size) & n - 1);
     const cell = cells[k] ||= { bounds: [x, y, z, x, y, z], rows: [] };
     const b = cell.bounds;
     // Crown radius plus a tip displacement of at most .0784h in wind.
@@ -29,7 +45,39 @@ function stands(a, pine) {
     b[2] = Math.min(b[2], z - r); b[5] = Math.max(b[5], z + r);
     cell.rows.push({ i, slot: -1 });
   }
-  return cells.filter(Boolean);
+  if (size === 125) return cells.filter(c => {
+    c.dense = c.rows.length > 5 * CROWD;
+    return true;
+  });
+  return cells.flatMap(c => {
+    c.full = false;
+    if (c.rows.length < CROWD) return [c];
+    c.dense = true;
+    const rest = { ...c, rows: c.rows.filter((_, i) => i & 3), thin: true };
+    c.rows = c.rows.filter((_, i) => !(i & 3));
+    return [c, rest];
+  });
+}
+
+// Distance from the camera to the box around a stand, height included, so
+// that a wood seen from the air is not drawn leaf by leaf.
+function sortStand(c, eye, scale) {
+  const b = c.bounds;
+  let d = 0;
+  for (let i = 0; i < 3; i++) d += Math.max(b[i] - eye[i], 0, eye[i] - b[i + 3]) ** 2;
+  c.full = d < (c.dense ? scale < 1 ? FULL_LOW : FULL : OPEN * scale) ** 2;
+  c.off = c.thin && d > (THIN * scale) ** 2;
+}
+
+// One set of stands per near tile and species. Every pool asks with the same
+// eye, so a tree is in the full pools or in the distant one, never in both.
+function lodStands(h, eye) {
+  const s = h.lod, cells = s.cells ||= stands(h.a, s.pine, FINE);
+  if (s.at !== eye) {
+    s.at = eye;
+    for (const c of cells) sortStand(c, eye, eye[3]);
+  }
+  return cells;
 }
 
 function visible(frustum, b) {
@@ -42,7 +90,7 @@ function visible(frustum, b) {
 
 // Keep a dense prefix. Evicting a tree costs at most one move from the end.
 // Do not clear upload ranges between the simulation and the actual draw.
-function packStands(p, frustum) {
+function packStands(p, frustum, eye) {
   const active = p.active ||= new Set(), order = p.order ||= [];
   const frame = p.frame = (p.frame || 0) + 1;
   let count = 0, arrived = false;
@@ -50,7 +98,8 @@ function packStands(p, frustum) {
     if (h.vis) p.scan = true;
     h.on = false;
     if (h.vis?.visible === false) continue;
-    for (const c of h.cells ||= stands(h.a, p.im.treeSlot === 'farC')) {
+    for (const c of h.lod ? lodStands(h, eye) : h.cells ||= stands(h.a, p.im.treeSlot === 'farC')) {
+      if (c.full || c.off) continue;
       if (!visible(frustum, c.bounds)) continue;
       h.on = true;
       c.frame = frame;
@@ -89,7 +138,7 @@ function packStands(p, frustum) {
     for (const row of c.rows) {
       row.slot = order.length;
       order.push(row);
-      for (let i = 0; i < 16; i++) m.array[row.slot * 16 + i] = c.source[row.i + i];
+      copyTree(m.array, row.slot * 16, c.source, row.i, c.dense ? WIDE : 1);
     }
   }
   if (count > start) { m.addUpdateRange(start * 16, (count - start) * 16); changed = true; }
@@ -106,33 +155,41 @@ function packStands(p, frustum) {
 
 // Both the simulation and the renderer publish trees. A staged upload
 // between them can introduce new patches even when the camera didn't move.
-export function treePacker(pools) {
+export function treePacker(pools, reach = () => 1) {
+  let eye;
   const world = new Matrix4(), projection = new Matrix4(), inverse = new Matrix4();
   return (cam, shadowsOn) => {
     const same = projection.equals(cam.projectionMatrix) && inverse.equals(cam.matrixWorldInverse);
     if (!same) { projection.copy(cam.projectionMatrix); inverse.copy(cam.matrixWorldInverse); }
     let frustum;
+    const at = cam.position, k = reach(), moved = !eye || k !== eye[3] || Math.hypot(at.x - eye[0], at.y - eye[1], at.z - eye[2]) > 12;
+    if (moved) eye = [at.x, at.y, at.z, k];
     for (const p of pools.values()) {
       if (p.im.treeSlot?.startsWith('far')) {
-        if (!same || p.d || p.scan || !p.active) {
+        if (!same || moved || p.d || p.scan || !p.active) {
           p.scan = false;
-          packStands(p, frustum ||= planes(cam, world));
+          packStands(p, frustum ||= planes(cam, world), eye);
         }
         continue;
       }
       const { x, z } = cam.position, shadows = shadowsOn;
       let ch = p.d || p.shadows !== shadows || (shadows && (Math.abs(x - p.x) > 16 || Math.abs(z - p.z) > 16)), o = 0;
-      if (same && !ch && !p.scan) continue;
+      if (same && !moved && !ch && !p.scan) continue;
       p.scan = false;
       frustum ||= planes(cam, world);
       for (const h of p.hs) {
         if (h.vis) p.scan = true; // proxy visibility can change independently
         const b = h.b, v = h.vis?.visible !== false && inSphere(frustum, b[0], b[1], b[2], b[3]);
         if (v !== h.on) h.on = v, ch = 1;
+        if (v && h.lod && moved) ch = 1;
       }
       if (!ch) continue;
-      const M = p.im.instanceMatrix, A = M.array;
-      for (const h of p.hs) if (h.on && o + h.a.length <= A.length) A.set(h.a, o), o += h.a.length;
+      const M = p.im.instanceMatrix, A = M.array, slot = p.im.treeSlot,
+        narrow = slot?.startsWith('pine') ? PINE : slot?.endsWith('T') ? SLIM : 1;
+      for (const h of p.hs) if (h.on && h.lod) {
+        for (const c of lodStands(h, eye)) if (c.full && o + c.rows.length * 16 <= A.length)
+          for (const { i } of c.rows) copyTree(A, o, h.a, i, c.dense ? narrow : 1), o += 16;
+      } else if (h.on && o + h.a.length <= A.length) A.set(h.a, o), o += h.a.length;
       p.shadows = shadows; p.x = x; p.z = z;
       p.near = shadows ? packTreeShadows(A, o, x, z) : 0;
       p.im.castShadow = p.near > 0;

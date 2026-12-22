@@ -1,0 +1,274 @@
+// From a saved avatar or a citizen profile of today's characters to the look of a realistic person (people.js).
+// Pure: no THREE, no page, and the profile is only read. A saved avatar stays exactly as it was stored, so the old
+// characters can still draw it. Everything today's wardrobe can choose is in one of the tables below; tests/people-wardrobe.mjs
+// holds them against the wardrobe itself.
+import { faceFor, skinTone, PRESETS } from './faces.js';
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), step = x => (Number.isInteger(x) ? clamp(x, -2, 2) : 0), round = x => Math.round(x * 1000) / 1000;
+const isHex = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c), number = c => parseInt(c.slice(1), 16);
+const linear = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(x => (x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4));
+const hash = s => { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+const random = h => () => { h = (h + 0x6d2b79f5) >>> 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const pick = (r, list) => { let q = r() * list.reduce((a, x) => a + x[1], 0); for (const [k, w] of list) if ((q -= w) <= 0) return k; return list.at(-1)[0]; };
+
+// ---- clothes: each part of today's wardrobe, what stands for it now, and its colour when none was chosen.
+// '*' takes the chosen colour. A piece without a colour keeps the colours it is painted in; '*own' does so until a colour
+// is chosen. `costume` marks the reward outfits: scripts/people/costumes.py sews them, costume-props.js makes their hard parts.
+export const TOPS = {
+  'm-casualhoodie': { wear: ['hoodie *'], own: '#47375b' },
+  'm-casual2': { wear: ['tee *'], long: ['sweater *'], own: '#969083' },
+  'm-suit': { wear: ['shirt-tie #f1f0ec', 'blazer *'], own: '#21282e' },
+  'm-worker': { wear: ['tee *', 'work-vest-orange'], long: ['shirt *', 'work-vest-orange'], own: '#969083' },
+  'm-beach': { wear: ['tank *'], long: ['sweater *'], own: '#969083' },
+  'm-punk': { wear: ['tee #b9b9b6', 'vest *'], long: ['sweater #b9b9b6', 'vest *'], own: '#242424' },
+  'm-adventurer': { wear: ['shirt *'], own: '#464025' },
+  'm-farmer': { wear: ['tee *'], long: ['shirt *'], props: ['bib #333f47'], own: '#756440' },
+  'm-spacesuit': { wear: ['suit-space'], props: ['space-rig *'], own: '#a35e31', costume: 'spacesuit' },
+  'm-king': { wear: ['tunic-king'], props: ['plate-armour *'], own: '#636463', costume: 'king' },
+  'm-swat': { wear: ['sweater #4f535a', 'vest-tactical *own'], props: ['pouches *'], own: '#312e2b', costume: 'swat' },
+  'f-casual': { wear: ['tee *'], long: ['sweater *'], own: '#b4b4b4' },
+  'f-formal': { wear: ['blouse *'], own: '#466843' },
+  'f-suit': { wear: ['shirt #f1f0ec', 'blazer *'], own: '#312e2b' },
+  'f-worker': { wear: ['tee *', 'work-vest-orange'], long: ['shirt *', 'work-vest-orange'], own: '#b4b4b4' },
+  'f-punk': { wear: ['tee #242424', 'cardigan *'], own: '#681d65' },
+  'f-adventurer': { wear: ['shirt *'], own: '#585236' },
+  'f-scifi': { wear: ['sweater #312e2b', 'jacket-scifi *own'], own: '#104e6d', costume: 'scifi' },
+  'f-medieval': { wear: ['tunic-medieval *own'], own: '#312e2b', costume: 'medieval' },
+  'f-witch': { wear: ['dress-witch *own'], own: '#421968', costume: 'witch' },
+  'f-soldier': { wear: ['tee *', 'vest-tactical'], long: ['sweater *', 'vest-tactical'], props: ['pouches #2b2a29'], own: '#312e2b', costume: 'soldier' },
+};
+export const LEGS = {
+  'm-casualhoodie': ['shorts', '#333f47'], 'm-casual2': ['jeans', '#333f47'], 'm-suit': ['slacks', '#21282e'], 'm-worker': ['cargo', '#756440'], 'm-beach': ['shorts', '#7d2734'], 'm-punk': ['jeans', '#333f47'],
+  'm-adventurer': ['chinos', '#756440'], 'm-farmer': ['jeans', '#333f47'], 'm-spacesuit': ['trousers-space', '#303c3f'], 'm-king': ['slacks', '#636463'], 'm-swat': ['cargo', '#4f535a', 'knee-pads #1c1d1f'],
+  'f-casual': ['jeans', '#9e6238'], 'f-formal': ['skirt-knee', '#466843'], 'f-suit': ['slacks', '#312e2b'], 'f-worker': ['cargo', '#756440'], 'f-punk': ['jeans', '#312e2b'],
+  'f-adventurer': ['shorts', '#585236'], 'f-scifi': ['trousers-scifi', '#312e2b'], 'f-medieval': ['slacks-wide', '#312e2b'], 'f-witch': ['leggings', '#31251c'], 'f-soldier': ['cargo', '#4f535a', 'knee-pads #1c1d1f'],
+};
+export const FEET = {
+  'm-casualhoodie': ['sneakers', '#47375b'], 'm-casual2': ['sneakers', '#7d2734'], 'm-suit': ['derby', '#242424'], 'm-worker': ['ankle-boots', '#3f3f3f'], 'm-beach': ['slides', '#7d2734'], 'm-punk': ['derby', '#242424'],
+  'm-adventurer': ['ankle-boots', '#3f3f3f'], 'm-farmer': ['ankle-boots', '#756440'], 'm-spacesuit': ['winter-boots', '#a35e31'], 'm-king': ['ankle-boots', '#636463'], 'm-swat': ['winter-boots', '#312e2b'],
+  'f-casual': ['sneakers', '#3f3f3f'], 'f-formal': ['flats', '#68220c'], 'f-suit': ['pumps', '#312e2b'], 'f-worker': ['ankle-boots', '#312e2b'], 'f-punk': ['ankle-boots', '#312e2b'],
+  'f-adventurer': ['winter-boots', '#756440'], 'f-scifi': ['runners', '#747474'], 'f-medieval': ['ankle-boots', '#6e4624'], 'f-witch': ['ankle-boots', '#5c4e32'], 'f-soldier': ['winter-boots', '#3f3f3f'],
+};
+// Heads bring hair, sometimes a beard and a hat. Hair chosen on its own (profile.hair) names a head or one of the cuts, of
+// either sex: the wardrobe lets everybody wear all of them, and every style fits both bodies.
+export const HEADS = {
+  'm-casualhoodie-head': ['curls', '#492e18'], 'm-casual2-head': ['comma', '#492e18'], 'm-suit-head': ['side-part', '#492e18'], 'm-beach-head': ['up', '#492e18'], 'm-adventurer-head': ['down', '#492e18', { beard: 'full' }],
+  'm-worker-head': ['crop', '#492e18', { beard: 'moustache', hat: 'helmet #d9a51c' }], 'm-farmer-head': ['part', '#492e18', { hat: 'straw #d9c9a0' }], 'm-king-head': ['slick', '#c2c2c2', { beard: 'full', hat: 'crown #c79a3a' }],
+  'm-punk-head': ['crop', '#7c0f1f', { beard: 'chin' }], 'm-spacesuit-head': ['crop', '#492e18', { hat: 'helmet-space #a35e31' }], 'm-swat-head': ['crop', '#2b2622', { hat: 'helmet-tactical #2c2f33' }],
+  'f-casual-head': ['mid', '#8b7547'], 'f-suit-head': ['bob', '#8b7547'], 'f-adventurer-head': ['bun', '#3e3429'], 'f-soldier-head': ['long', '#3e3429'], 'f-scifi-head': ['bob-open', '#292829'], 'f-formal-head': ['bun-top', '#68220c'],
+  'f-worker-head': ['girl-bob', '#3e3429', { hat: 'helmet #d9a51c' }], 'f-punk-head': ['pony', '#681d65'], 'f-medieval-head': ['mid', '#b8b8b8', { hat: 'hood #492e18' }], 'f-witch-head': ['long', '#292829', { hat: 'pointed #421968' }],
+};
+export const CUTS = { 'm-crop': 'crop', 'm-volume': 'part', 'm-wolf': 'leaf', 'f-lowpony': 'pony-low', 'f-curl': 'c-curl', 'f-layer': 'hush' };
+export const TRIMS = ['varsity', 'stripe', 'track', 'argyle', 'pin', 'check', 'work', 'puffer'];
+
+// ---- face: today's drawn eyes, brows and mouths as changes to a real face
+const EYES = [
+  {}, { face: { eyeSize: .25, eyeOpen: .2 } }, { face: { eyeSize: .7, eyeOpen: .45 } }, { face: { eyeFold: -.5, eyeOpen: -.8 }, crease: .05, mood: { blink: .15 } }, { face: { cheekFull: .3 }, mood: { smile: .6, blink: .32 } },
+  { face: { eyeSize: -.9, eyeWide: -.7, eyeOpen: .15 } }, { face: { eyeTilt: .35, eyeWide: -.2 }, mood: { smile: .5, blink: .14 } }, { face: { eyeOpen: -.7 }, mood: { blink: .3 } }, { face: { eyeTilt: .95, eyeInner: .6, eyeWide: .35, eyeSize: .2 } }, { face: { eyeTilt: -.9, eyeSize: .55 } },
+  { face: { eyeOpen: .3, eyeWide: .2 }, lashes: 1.8 }, { iris: '#1d1512' }, { iris: '#3f7fc4' }, { iris: '#3f8f62' }, { face: { eyeOpen: .9 }, mood: { brows: .8 } },
+  { face: { eyeSize: .95, eyeOpen: .5 }, crease: .6 }, { face: { eyeWide: .85, eyeTilt: .3, eyeOpen: -.1 } }, { face: { eyeTilt: .9, eyeWide: .9, eyeOpen: -.5 } }, { face: { eyeSize: .85, eyeTilt: -.5, eyeOpen: .6 } },
+  { face: { eyeOpen: -.5, eyeTilt: -.45 }, crease: .9, mood: { blink: .1 } }, { face: { eyeOpen: .75, eyeWide: -.65 } }, { face: { eyeFold: .75, eyeOpen: .15 }, crease: 1 }];
+const BROW = [null, ['straight'], ['soft'], ['full', { density: 1, powder: .7 }], ['natural', {}, { browTilt: -.95 }], ['arched', {}, { browTilt: .95 }]];
+const MOUTH = [
+  {}, { mood: { smile: .35 } }, { mood: { smile: .3 }, face: { mouthTilt: .8, mouthWidth: -.6, lipUpper: .5 } }, { mood: { smile: .95, open: .3 } }, { mood: { round: .75, open: .1 } }, { mood: { smile: .4, open: .5 } },
+  { mood: { round: .3, frown: .2, smile: 0 }, face: { lipLower: .9, lipUpper: .7, mouthWidth: -.6 } }, { mood: { smile: 0, frown: .12 }, face: { mouthTilt: -.3, mouthWidth: .3, lipUpper: -.3 } }, { mood: { smile: .8 } }, { mood: { smile: .5, open: .12 }, face: { mouthWidth: .7, cheekFull: .3 } }];
+const CHEEK = [null, { blush: .45 }, { freckles: 1 }, { mole: 1 }, { blush: 1 }];
+const FORM = [{}, { form: { long: .3 } }, { form: { heart: .95 }, face: { jawWidth: -.9, faceFull: -.3 } }, { form: { round: .95 }, face: { cheekFull: .8 } }, { face: { chinHeight: -.95, jawWidth: .3 } }];
+const NOSE = [{}, { face: { noseWidth: -.6, noseVolume: -.55 } }, { face: { noseBridge: .95, noseWidth: -.2 } }];
+const BEARD = [null, 'stubble', 'moustache', 'chin', 'full'];
+const BUILD = [{ light: .85 }, { light: .4 }, {}, { heavy: .32 }, { heavy: .7 }];          // today's five body widths
+export const OPTIONS = { face: EYES.length, brow: BROW.length, mouth: MOUTH.length, cheek: CHEEK.length, fs: FORM.length, ns: NOSE.length, bd: BEARD.length };
+
+// ---- body: height of the plain body and what each shape adds to it, metres (measured on the body packs)
+const TALL = { f: { base: 1.6237, tall: .2889, short: -.2107, old: -.0073, child: -.3045 }, m: { base: 1.7404, tall: .2892, short: -.2037, old: -.0307, child: -.3341 } };
+const STATURE = { f: 1.61, m: 1.74 };          // look.js baseHeight
+
+// Middle colour of each piece's texture, linear: a tint is the wanted colour divided by it.
+const PLAIN = { jeans: [.141, .216, .332], 'jeans-wide': [.223, .305, .434], 'jeans-barrel': [.102, .133, .202], 'skirt-denim': [.216, .301, .423], polo: [.7, .7, .7], 'top-shoulder': [.9, .9, .9], 'top-strap': [.82, .82, .82], 'blouse-tied': [.81, .81, .82], 'long-boots': [.8, .784, .753], 'fur-boots': [.8, .784, .753], sneakers: [.803, .79, .765], runners: [.8, .785, .757], derby: [.8, .784, .753], 'ankle-boots': [.8, .784, .753], 'winter-boots': [.8, .784, .753], flats: [.8, .784, .753], pumps: [.8, .784, .753], slides: [.807, .8, .768] }, CLOTH = [.6, .585, .565];
+const tint = (piece, hex) => { const p = PLAIN[piece] || CLOTH; return linear(hex).map((x, i) => round(clamp(x, .004, .82) / p[i])); };          // no cloth reflects more than white cotton
+export const piece = (name, hex) => ({ name, tint: tint(name, hex) });
+// Pieces painted in several colours: they show their own, or lean towards a chosen one as far as the trimmings bear it.
+const PAINTED = { 'trousers-space': [.66, .655, .63], 'trousers-scifi': [.03, .029, .03], 'work-vest': [.62, .80, .06], 'jacket-leather': [.05, .042, .038], overalls: [.141, .216, .332], 'jeans-skinny': [.061, .074, .133], 'shorts-denim': [.074, .089, .15], 'skirt-plaid': [.22, .22, .22] };
+const painted = (name, hex, own) => { const p = PAINTED[name] || (own && linear(own)); return { name, tint: hex && p ? linear(hex).map((x, i) => round(clamp(x / p[i], .2, 3))) : [1, 1, 1] }; };
+const OWN = /^(jacket-(varsity|varsity-green|denim)|cardigan-nordic|sweater-cable|biker-boots|slip-ons|mary-janes)$/;          // shown as they were painted
+export const keepsColour = name => OWN.test(name);
+// the same garment in one given colour, to be dyed later (walkers.js)
+export const inColour = (name, hex) => (keepsColour(name) || PAINTED[name] ? painted(name, keepsColour(name) ? null : hex) : piece(name, hex)).tint;
+// Denim is blue, grey or black. Trousers of another colour are cotton.
+const denim = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return b >= r - 4 && b >= g - 6 && Math.max(r, g, b) < 190; };
+const trousers = (name, hex) => (name === 'jeans' && !denim(hex) ? 'chinos' : name);
+
+// Skin as today's characters show it is 14 L* lighter at the average than it was measured (look.js SHOW_L); the new light needs no help.
+function skinOf(hex) {
+  const [r, g, b] = linear(hex), f = t => (t > .008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116), x = f((.4124 * r + .3576 * g + .1805 * b) / .95047), y = f(.2126 * r + .7152 * g + .0722 * b), z = f((.0193 * r + .1192 * g + .9505 * b) / 1.08883);
+  return skinTone((116 * y - 16) * .82, 500 * (x - y), 200 * (y - z));
+}
+const irisOf = hex => linear(hex).map(x => round(x * .55 + .006));
+
+// ---- the profile as the wardrobe would read it (avatar.js normalize), old and damaged ones included
+const SETS = { hoodie: 'm-casualhoodie', casual: 'm-casual2', 'casual-f': 'f-casual', office: 'm-suit', 'office-f': 'f-suit', lab: 'm-casual2 m-worker m-casualhoodie m-casual2', 'punk-f': 'f-punk', astro: 'm-spacesuit', 'pastel-hoodie': 'm-casualhoodie', 'mint-picnic': 'f-casual', 'lavender-campus': 'f-adventurer', 'butter-beach': 'm-beach' };
+const SET_COLOURS = { 'pastel-hoodie': ['#f7c6d9', '#a8c8e8', '#fff6e0'], 'mint-picnic': ['#bfe3d0', '#f3e6d3', '#f7c6d9'], 'lavender-campus': ['#d9c8f0', '#c9d7f5', '#fff6e0'], 'butter-beach': ['#fff1b8', '#bfe3d0', '#f2f2f2'] };
+const SLOTS = ['head', 'top', 'legs', 'feet'], TABLE = { top: TOPS, legs: LEGS, feet: FEET };
+const setOf = id => { const s = SETS[id]?.split(' '); return s && SLOTS.map((_, i) => s[i] || s[0]); };
+const knows = (slot, id) => typeof id === 'string' && (slot === 'head' ? Object.hasOwn(HEADS, id) : id.endsWith('-' + slot) && Object.hasOwn(TABLE[slot], id.slice(0, -slot.length - 1)));
+const within = (x, n, other) => (Number.isInteger(x) && x >= 0 && x < n ? x : other);
+
+export function readProfile(raw) {
+  const p = raw && typeof raw === 'object' ? raw : {}, id = SETS[p.outfit] ? p.outfit : p.preset, body = p.body === 'm' || p.body === 'f' ? p.body : setOf(id)?.[0][0] || 'm';
+  const set = setOf(id)?.[0][0] === body ? setOf(id) : setOf(body === 'm' ? 'hoodie' : 'casual-f'), out = { body, colors: {}, acc: p.acc && typeof p.acc === 'object' ? p.acc : {}, trim: TRIMS.includes(p.trim) ? p.trim : null, outer: p.outer, sleeve: !!p.sleeve };
+  SLOTS.forEach((s, i) => { out[s] = knows(s, p[s]) && p[s][0] === body ? p[s] : `${set[i]}-${s}`; });
+  out.hair = typeof p.hair === 'string' && (Object.hasOwn(CUTS, p.hair) || Object.hasOwn(HEADS, p.hair)) ? p.hair : null;
+  for (const k of ['eyeSize', 'eyeGap', 'eyeTilt', 'irisSize', 'ht', 'hs', 'bw']) out[k] = step(p[k]);
+  out.face = within(p.face, EYES.length, 1); out.brow = within(p.brow, BROW.length, 0); out.mouth = within(p.mouth, MOUTH.length, 1); out.cheek = within(p.cheek, CHEEK.length, 1); out.fs = within(p.fs, FORM.length, 1); out.ns = within(p.ns, NOSE.length, 1); out.bd = within(p.bd, BEARD.length, 0);
+  out.irisColor = isHex(p.irisColor) ? p.irisColor : null; out.heightM = Number.isFinite(p.heightM) && p.heightM >= .8 && p.heightM <= 2.3 ? p.heightM : null;
+  const old = p.version !== 2 && SET_COLOURS[id] && setOf(id)[0][0] === body ? SET_COLOURS[id] : [];
+  for (const [k, c] of [['top', old[0]], ['bottom', old[1]], ['shoes', old[2]], ['hair'], ['skin']]) { const x = p.colors?.[k] ?? c; if (isHex(x)) out.colors[k] = x.toLowerCase(); }
+  return out;
+}
+
+// ---- accessories
+const EXTRAS = {
+  glasses: { round: 'glasses-round', square: 'glasses-square', sun: 'sunglasses' }, mask: null, ear: { studs: 'ear-studs', hoops: 'ear-hoops', phones: 'headphones' },
+  hat: { beanie: 'beanie', cap: 'cap', bucket: 'bucket-hat', beret: 'beret', bow: 'hair-bow', duty: 'duty-cap', helmet: 'helmet', straw: 'straw' }, back: { backpack: 'backpack', cross: 'crossbody' }, scarf: { wrap: 'scarf' },
+};
+const EXTRA_COLOUR = { glasses: '#1d1d1d', mask: '#f2f3f4', ear: '#d9b45a', hat: '#2c2b30', back: '#2f3338', scarf: '#8a2f35' };
+export const accessory = (kind, item) => (kind === 'mask' ? 'mask' : EXTRAS[kind]?.[item] || null);
+const named = s => { const [name, colour] = s.split(' '); return { name, colour }; };
+
+// Things a role wears on top (role-people.js, police): hat, chest list, sleeve colour, colours of cloth.
+function roleProps(gear, out) {
+  if (gear.hat) { out.delete('hat'); out.set('hat', { name: accessory('hat', gear.hat[0]) || 'cap', colour: gear.hat[1] || EXTRA_COLOUR.hat }); }
+  for (const x of gear.chest || []) { const [k, c] = Array.isArray(x) ? x : [x], name = { badge: 'badge', name: 'name-tag', radio: 'radio', police: 'police-mark', belt: 'belt', strap: 'guitar-strap', apron: 'apron' }[k]; if (name) out.set('gear-' + k, { name, colour: c || { badge: '#d8b24a', name: '#e9ebee', radio: '#17181a', police: '#e8edf0', belt: '#141518', strap: '#3a2a20', apron: '#7d3b3f' }[k] }); }
+}
+
+// ---- dressing for the season and the weather: only for people of the street. Shares are estimates of what is worn in Korean cities:
+// wide jeans lead among the young, light down and fleece grow (sales of November 2026), long down comes out in hard frost.
+const NEUTRAL = ['#e9e6df', '#cfcac0', '#8b8d90', '#55585e', '#2a2c31', '#23304a', '#6b5a49', '#a99b86', '#5d3338', '#3f4d43', '#aab6c2', '#d8c7bd'], DRESSY = ['#f1f0ec', '#dfe6ee', '#c9d3df', '#e8e2d6', '#2a2c31'];
+const RUBBER = ['#ecebe6', '#1c1d20', '#6d7178', '#d9d3c6'], LEATHER = ['#17181b', '#2a1e18', '#4a3022', '#1c1d20'], SUEDE = ['#8a6a48', '#6b4a30', '#b8976f', '#2a2523'];
+const WASH = ['#9db4cf', '#7f9cc0', '#5d7ba5', '#46597a', '#33415c', '#22283a', '#1d1f25', '#8d9096'], CHECK = ['#8a7358', '#5a6478', '#6d6f73', '#7a4a4a'], SWEATS = ['#8b8d90', '#b5b6b8', '#2a2c31', '#4d5057', '#23304a', '#cfc7b8'];
+const CALM = ['#2a2c31', '#3a3c42', '#23304a', '#55585e', '#8b8d90', '#b9a88c', '#6b5a49', '#1f2126'];          // trousers and skirts that go with anything
+const loud = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), most = Math.max(r, g, b), least = Math.min(r, g, b); return most - least > .16 * most && !(r >= g && g >= b && most - least < .38 * most) && !(b >= g && g >= r && most < 130); };          // neither grey, beige, brown nor navy
+const pale = hex => [1, 3, 5].every(i => parseInt(hex.slice(i, i + 2), 16) > 185);          // white trousers are for summer
+const USUAL = { w: 1, m: 15, s: 28 };          // degrees when nobody knows the weather
+// Which pattern a garment is really sold in, and how many of the people whose profile names one wear it. The rest wear plain cloth,
+// which is what most people in a Korean street have on. The shares are estimates.
+const WOVEN = { blazer: { pin: .3, check: .45 }, coat: { pin: ['herringbone', .3], check: ['herringbone', .45] }, 'coat-long': { pin: ['herringbone', .3], check: ['herringbone', .45] }, shirt: { pin: .3, check: .4 }, 'shirt-short': { pin: .2, check: .4 }, tee: { stripe: .3 }, sweater: { stripe: .35, argyle: .1 }, 'sweater-v': { argyle: .2 }, cardigan: { stripe: .15, argyle: .15 }, hoodie: { varsity: .2, track: .1 } };
+const woven = (garment, pattern, chance) => { const w = WOVEN[garment]?.[pattern] || 0, [name, share] = Array.isArray(w) ? w : [pattern, w]; return chance < share ? name : null; };
+function streetWear({ sex, age, season, job, colours, trim, outer, temp, wet, chance }, r) { // chance: 0 to 1, how willing somebody is to wear a pattern
+  const pupil = age >= 13 && age < 19 && r() < .45; // on a school day about half of them are seen in uniform
+  const f = sex === 'f', cold = season === 'w', warm = season === 's', { top, bottom } = colours, one = a => a[Math.floor(r() * a.length)], kid = age < 13, old = age >= 65, wear = [], office = job === 'office', props = [];
+  const t = Number.isFinite(temp) ? temp : USUAL[season], young = age >= 13 && age < 35, mid = !kid && !young && !old, frost = t < -3, mild = cold ? t >= 4 : !warm && t < 14;          // mild: a light jacket is enough, or is wanted
+  const inner = cold ? one(office ? DRESSY : NEUTRAL) : top;          // in winter the profile's colour is that of the outer layer
+  // below
+  let low = pupil ? (f && r() < .8 ? 'skirt-school' : 'slacks') : pick(r, job === 'worker' ? [['cargo', 6], ['chinos', 2]] : office ? (f ? [['slacks', 5], ['slacks-wide', 3], ['skirt-knee', cold ? 1 : 3], ['skirt-long', 1]] : [['slacks', 7], ['chinos', 2]])
+    : kid ? [['joggers', 4], ['jeans', 3], ['sweatpants', 1.5], [warm ? 'shorts' : 'joggers', 4]] : old ? (f ? [['slacks', 5], ['slacks-wide', 4], ['skirt-long', warm ? 2 : 0]] : [['slacks', 5], ['chinos', 5], ['jeans', .7]])
+    : f ? [['jeans', young ? 2.5 : 6], ['jeans-wide', young ? 6 : 2.5], ['jeans-barrel', young ? 1.5 : .8], ['jeans-skinny', young ? .7 : 1.6], ['slacks-wide', 4], ['slacks', young ? 1 : 3], ['sweatpants', young ? 1.5 : .6], ['skirt-long', 1.8], ['skirt-pleats', 1.6], ['skirt-denim', young ? 1.3 : .8], ['skirt-plaid', age < 30 && !frost ? .8 : 0], ['skirt-tiered', age < 30 && !cold ? .6 : 0], ['joggers', .7], ['shorts', warm ? 2 : 0], ['shorts-denim', warm ? (young ? 3 : .8) : 0], ['cargo', 1], ['track-pants', .7], ['skirt-short', warm && age < 40 ? 1.5 : frost ? 0 : .3]]
+      : [['jeans', young ? 3 : 6], ['jeans-wide', young ? 5 : 1], ['chinos', young ? 2 : 4], ['slacks-wide', young ? 2.5 : 1], ['slacks', mid ? 1.5 : 0], ['sweatpants', young ? 1.8 : .5], ['joggers', 1.2], ['cargo', 1.5], ['track-pants', 1], ['shorts', warm ? 5 : 0]]);
+  low = trousers(low, bottom); const tiny = /skirt-(plaid|tiered)/.test(low);          // their folds need a short top
+  const frock = f && warm && !office && !job?.match(/worker/) && !kid && !pupil && r() < .16; if (frock) low = age < 45 ? 'dress-summer' : 'dress-long';          // in one piece
+  if (f && cold && /skirt-(knee|pleats|school|short|plaid)/.test(low)) wear.push(piece('leggings', '#1d1d21'));
+  const blue = /^jeans-|denim/.test(low), below = frock ? top : pupil ? one(['#3b3f47', '#23304a', '#4a4b4f']) : blue ? (denim(bottom) && r() < .5 ? bottom : one(WASH)) : low === 'sweatpants' ? one(SWEATS) : low === 'skirt-plaid' ? one(CHECK) : !/jeans|track/.test(low) && (!kid && loud(bottom) || !warm && pale(bottom)) && r() < (young ? .75 : .95) ? one(CALM) : bottom;
+  wear.push(PAINTED[low] ? painted(low, below) : piece(low, below));
+  // above
+  const layer = (name, colour, pattern) => { const w = keepsColour(name) ? painted(name) : piece(name, colour); const cloth = woven(name, pattern, chance); if (cloth) w.pattern = cloth; wear.push(w); };
+  const pattern = trim && trim !== 'puffer' ? trim : null, tee = () => layer(tiny ? 'top-crop' : 'tee', one(DRESSY));
+  if (frock) { /* nothing above a dress */ } else if (pupil) {
+    layer(warm ? 'shirt-short' : f ? 'blouse-ribbon' : 'shirt-tie', '#f1f0ec'); if (!warm) layer('vest-knit', one(['#23304a', '#5b5f66', '#8b8d90'])); if (cold) layer(outer === 'coat' ? 'coat' : frost ? pick(r, [['puffer', 4], ['puffer-long', 5]]) : pick(r, [['puffer', 5], ['puffer-short', 3], ['fleece', 1]]), one(['#1f2126', '#2a2c31', '#23304a']));
+  } else if (job === 'worker') { layer(warm ? 'tee' : 'shirt', inner, !cold && pattern === 'check' ? 'check' : null); if (cold) layer(frost && r() < .4 ? 'puffer' : 'jacket-work', top); if (r() < .75) wear.push(painted(r() < .5 ? 'work-vest' : 'work-vest-orange')); }
+  else if (cold) {
+    const over = outer ? pick(r, outer === 'puffer' ? [['puffer', 5], ['puffer-short', young ? 4 : kid ? 2 : .8], ['puffer-long', kid ? 0 : frost ? 6 : 2], ['puffer-light', frost ? 0 : old ? 4 : mid ? 3 : 1.5], ['fleece', frost ? .5 : old || kid ? 1.5 : 2.2]]
+      : [['coat', 5], ['coat-long', 5], ['jacket-varsity', mild && young && !office ? 1.5 : 0], ['jacket-leather', mild && young && !office ? 1 : 0], ['windbreaker', mild && !office ? 1 : 0]]) : null;
+    const under = office ? pick(r, [['shirt', 4], ['sweater', 5]]) : tiny ? 'top-crop' : old ? pick(r, [['sweater', 6], ['cardigan-nordic', f && !over ? 1 : 0]]) : pick(r, [['sweater', 6], ['sweatshirt', young ? 4 : 1.5], ['sweater-cable', kid ? 0 : 1], ['sweater-aran', f && !kid ? 1.3 : 0], ['hoodie', over ? 0 : 3]]);          // no hood under a high collar
+    layer(under, over ? inner : top, over ? null : pattern); if (tiny && !over) layer('cardigan-crop', top); if (over) layer(over, top, /varsity|leather|windbreaker/.test(over) || /coat/.test(over) && r() < .8 ? null : pattern);
+  } else if (office) {
+    const jacket = !warm && r() < .6 || r() < .15; layer(f && r() < .5 ? 'blouse' : warm && !f && r() < .3 ? 'polo' : 'shirt', jacket ? one(DRESSY) : top, jacket ? null : pattern); if (wear.at(-1).name === 'polo') delete wear.at(-1).pattern; else if (jacket) { layer('blazer', top, pattern); if (!f && r() < .4) props.push({ name: 'tie', colour: one(['#2b3346', '#4a2530', '#3b3f45']) }); }
+  } else {
+    const style = pick(r, tiny ? (warm ? [['top-crop', 2], ['top-strap', 2], ['blouse-tied', 2]] : [['cardigan-crop', 5], ['jacket-denim', mild ? 1 : 2], ['jacket-varsity', 1], ['puffer-short', mild ? 1 : 0]])
+      : warm ? [['tee', 6], ['tee-stripe', old ? .4 : 1.4], ['shirt-short', kid ? .5 : old ? 4 : 2], ['shirt', kid ? 0 : 1], ['blouse', f && !kid ? 2.5 : 0], ['polo', f || kid ? 0 : old ? 4 : mid ? 4 : 1.5], ['top-strap', f && young ? .7 : 0], ['top-crop', f && young ? .7 : 0], ['top-shoulder', f && young ? .5 : 0], ['blouse-tied', f && young ? .6 : 0]]
+      : [['sweater', 4], ['hoodie', old ? 0 : 3], ['hoodie-zip', old ? 0 : young ? 3 : 1.5], ['sweatshirt', old ? .5 : young ? 4 : 2], ['shirt', kid ? 0 : 3], ['cardigan', kid ? 0 : f ? 2 : 1.5], ['cardigan-crop', f && young ? 2 : 0], ['cardigan-nordic', f && !kid && !young ? .5 : 0], ['sweater-v', kid ? 0 : 1.5], ['sweater-cable', kid ? 0 : .7], ['sweater-aran', f && !kid ? 1 : 0], ['vest', old ? 3 : 0], ['track-top', kid || old ? 1 : .8],
+        ['windbreaker', (wet ? 3 : 1.5) + (old || mid ? 1.5 : 0)], ['jacket-denim', kid || old ? 0 : young ? 1.8 : 1], ['jacket-varsity', young ? 1.2 : 0], ['jacket-varsity-green', young ? .5 : 0], ['puffer-light', mild ? (old ? 5 : mid ? 3 : 1.5) : 0]]);
+    if (/^cardigan$|sweater-v/.test(style)) layer('shirt', one(DRESSY)); else if (/^cardigan-|jacket|track-top|hoodie-zip|windbreaker/.test(style) || tiny && style === 'puffer-short') tee(); else if (/^vest$|puffer/.test(style)) layer('sweater', one(NEUTRAL)); layer(style, style === 'sweatshirt' && r() < .5 ? one(SWEATS) : top, /^(sweater|hoodie|shirt|shirt-short|tee|blouse|cardigan|vest)$/.test(style) ? pattern : null);
+  }
+  const dress = /skirt|dress/.test(low), shoes = dress ? pick(r, office ? [['pumps', 5], ['flats', 4]] : [['ankle-boots', cold ? 5 : 0], ['long-boots', cold ? (young ? 4 : 2) : warm ? 0 : young ? 1 : .4], ['fur-boots', cold && young && !wet ? 1.2 : 0], ['mary-janes', cold ? .7 : young ? 2 : 1], ['loafers', cold ? 1 : 1.5], ['flats', cold ? 0 : 2.5], ['sneakers', cold ? 3 : 5]]) : job === 'worker' ? 'work-boots'
+    : office ? (f ? pick(r, [['pumps', 2], ['flats', 4], ['loafers', 3], ['sneakers', 2]]) : pick(r, [['derby', 6], ['loafers', 2.5], ['sneakers', 2]])) : pick(r, [['sneakers', 6], ['runners', old || kid ? 6 : 3], ['ankle-boots', cold && !kid ? 1.5 : 0], ['biker-boots', young && !warm ? .4 : 0], ['fur-boots', f && cold && !wet && !old ? (young ? 1.5 : .6) : 0], ['slip-ons', old ? 1 : .5], ['mary-janes', f && young && !cold ? .5 : 0], ['winter-boots', cold ? (kid ? 2 : frost ? 1.5 : .6) : 0], ['slides', warm && !old ? 1.2 : 0]]);
+  const colour = colours.shoes && (office || kid) ? colours.shoes : one(shoes === 'fur-boots' ? SUEDE : /derby|boots|pumps|flats|loafers/.test(shoes) ? LEATHER : RUBBER);
+  return { wear, props, shoes: keepsColour(shoes) ? painted(shoes) : piece(shoes, colour) };
+}
+// Few heads in Seoul are pure black: most are black brown or dark brown, and younger people often wear it brown, ash or
+// reddish. The shares are an estimate from street and salon photographs. Grey hair and bright dyes stay as they are.
+const SHADES = [['#211713', 34, 46], ['#2c1c15', 26, 28], ['#3a2417', 18, 16], ['#4a2f20', 10, 6], ['#41342a', 6, 2], ['#4a261b', 6, 2]];
+export function streetShade(colour, age, r) {
+  const n = parseInt(String(colour).slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255], top = Math.max(...c);
+  return !(top < 110) || top - Math.min(...c) > 70 ? colour : pick(r, SHADES.map(([hex, young, older]) => [hex, age < 45 ? young : older]));
+}
+const STREET_HAIR = {
+  f: age => (age < 13 ? [['girl-bob', 4], ['pigtails', 2], ['pony', 2], ['pony-bangs', 2], ['bangs', 2], ['braids', 2], ['half-up', 1]]
+    : age < 30 ? [['long', 3], ['s-wave', 4], ['layered', 3], ['layered-bangs', 3], ['layered-bob', 2], ['pony-bangs', 2], ['wave', 3], ['bangs', 3], ['mid', 3], ['hush', 3], ['c-curl', 3], ['bob', 2], ['pony', 2], ['pony-low', 2], ['tied-soft', 2], ['tied-loose', 2], ['half-up', 1], ['bun-top', 1], ['short', .5], ['braid', .3]]
+    : age < 55 ? [['mid', 3], ['s-wave', 3], ['layered', 2], ['layered-bob', 3], ['c-curl', 3], ['bob', 2], ['bob-open', 3], ['wave', 3], ['long', 2], ['pony-low', 3], ['tied-soft', 2], ['tied-loose', 1], ['short', 2], ['bun', 1], ['perm', .7]]
+    : age < 68 ? [['bob-open', 3], ['perm', 4], ['short', 4], ['silver', 2], ['bob', 2], ['pony-low', 1]] : [['perm', 6], ['silver', 4], ['short', 1], ['bob-open', 1], ['bun', 1]]),
+  m: age => (age < 13 ? [['boy', 3], ['boy-short', 2]]
+    : age < 30 ? [['down', 5], ['comma', 4], ['dandy', 4], ['leaf', 2], ['curls', 2], ['part', 1], ['side-part', 1], ['up', 1], ['crop', 1], ['buzz', .5]]
+    : age < 55 ? [['dandy', 4], ['side-part', 4], ['part', 2], ['comma', 2], ['crop', 3], ['up', 2], ['down', 2], ['swept', 2], ['slick', 1], ['thin-top', age < 42 ? .2 : .8]]
+    : [['side-part', 4], ['part', 1], ['crop', 3], ['slick', 2], ['thin-top', age < 65 ? 2 : 4], ['thin', age < 65 ? 1 : 4]]),
+};
+
+// profile: a saved avatar, a saved look, a decoded share code or a citizen profile (citizen-avatar.js).
+//   age, season ('w' winter, 'm' spring and autumn, 's' summer), job ('office', 'worker', 'youth', 'child', 'senior')
+//   temp: degrees outside and wet: rain or snow is falling, both only with a season
+//   id: a person of the street. Without it nothing is made up: a player gets what was saved and nothing else.
+//   gear: what a role wears on top, dye: { top, legs, feet } its cloth colours
+// Returns a look for people.make() plus age, props [{ name, colour }], scale (what the body cannot grow itself) and height (metres).
+export function lookFrom(profile, { age, season, temp, wet, job, id, gear, dye } = {}) {
+  const p = readProfile(profile), sex = p.body, street = id != null, height = p.heightM || STATURE[sex] * (1 + .04 * p.ht), years = age ?? (height < 1.42 ? clamp(4 + (height - 1) * 17, 3, 11) : 27), r = random(hash('wear:' + id));
+  const weight = p.bw / 2, base = street ? faceFor(id, { sex, age: years, weight }) : structuredClone(PRESETS[sex][0]), look = { ...base, sex, face: { ...base.face }, form: { ...base.form }, mood: { ...base.mood }, brows: { ...base.brows }, shape: { ...base.shape } };
+  if (!street && years < 13) { const kid = faceFor('child', { sex, age: years }); look.shape = { ...kid.shape }; look.skinSmooth = true; look.lashes = .75; }
+
+  // body
+  for (const k of ['heavy', 'light']) delete look.shape[k]; Object.assign(look.shape, BUILD[p.bw + 2]);
+  const t = TALL[sex]; delete look.shape.short; delete look.shape.tall;
+  const now = () => t.base + ['tall', 'short', 'old', 'child'].reduce((a, k) => a + t[k] * (look.shape[k] || 0), 0), miss = height - now();
+  if (Math.abs(miss) > .004) look.shape[miss > 0 ? 'tall' : 'short'] = round(clamp(miss / (miss > 0 ? t.tall : t.short), 0, 1));
+  look.height = round(height); look.age = years; look.scale = round(clamp(height / now(), .6, 1.25));
+
+  // face. A person of the street has a face of their own; the drawn eyes and mouths of today only stand in for one.
+  const add = (o, k = 1) => { if (!o) return; for (const f in o.face) look.face[f] = round(clamp((k < 1 ? look.face[f] || 0 : 0) + o.face[f] * k, -.95, .95)); for (const f in o.form) look.form[f] = o.form[f] * k; };
+  if (!street) {
+    const eyes = EYES[p.face], mouth = MOUTH[p.mouth], brow = BROW[p.brow];
+    if (p.fs) look.form = {}; add(FORM[p.fs]); add(NOSE[p.ns]); add(eyes); add(mouth); look.mood = { smile: .12, ...eyes.mood, ...mouth.mood }; if (mouth.mood && eyes.mood?.smile) look.mood.smile = Math.max(eyes.mood.smile, mouth.mood.smile || 0);
+    if (eyes.crease != null) look.crease = eyes.crease; if (eyes.lashes) look.lashes = eyes.lashes; if (eyes.iris) look.iris = irisOf(eyes.iris);
+    if (brow) { look.brows = { ...look.brows, style: brow[0] === 'full' && sex === 'm' ? 'bold' : brow[0], ...brow[1] }; add({ face: brow[2] }); }
+    if (CHEEK[p.cheek]) look.cheek = { ...CHEEK[p.cheek] };
+    if (p.irisSize) look.irisSize = round(clamp((look.irisSize || 0) + p.irisSize * .45, -1, 1));
+    const nudge = { eyeSize: p.eyeSize * .42, eyeApart: p.eyeGap * .45, eyeTilt: p.eyeTilt * .42, headWidth: p.hs * .36, headLength: p.hs * .36 }; for (const k in nudge) if (nudge[k]) look.face[k] = round(clamp((look.face[k] || 0) + nudge[k], -.95, .95));
+  }
+  if (p.irisColor) look.iris = irisOf(p.irisColor);
+  if (p.colors.skin) look.skin = skinOf(p.colors.skin);
+
+  // hair and beard
+  const head = HEADS[p.head], style = p.hair ? CUTS[p.hair] || HEADS[p.hair][0] : head[0], natural = p.colors.hair || (p.hair && HEADS[p.hair] ? HEADS[p.hair][1] : head[1]), hairColour = street && years >= 15 ? streetShade(natural, years, random(hash('shade:' + id))) : natural;
+  look.hair = { style: street ? pick(random(hash('hair:' + id)), STREET_HAIR[sex](years)) : style, colour: number(hairColour) };
+  const props = new Map(), beard = BEARD[p.bd] || (!street && !p.hair ? head[2]?.beard : null);
+  if (beard === 'stubble') look.stubble = 1; else if (beard) { look.stubble = .45; props.set('beard', { name: 'beard-' + beard, colour: hairColour }); }
+
+  // clothes
+  const topId = p.top.slice(0, -4), T = TOPS[topId], [legs, legsOwn, legsProp] = LEGS[p.legs.slice(0, -5)], [feet, feetOwn] = FEET[p.feet.slice(0, -5)], colours = { top: dye?.top || p.colors.top || T.own, bottom: dye?.legs || p.colors.bottom || legsOwn, shoes: dye?.feet || p.colors.shoes || feetOwn };
+  if (street && season && !gear) {
+    const w = streetWear({ sex, age: years, season, temp, wet, job, colours: { ...colours, shoes: p.colors.shoes }, trim: p.trim, outer: p.outer || (p.trim === 'puffer' ? 'puffer' : season === 'w' ? 'coat' : null), chance: random(hash('cloth:' + id))() }, r); look.wear = w.wear; look.shoes = w.shoes; for (const x of w.props) props.set(x.name, x);
+  } else {
+    const long = gear?.sleeve || p.sleeve, chosen = dye?.top || p.colors.top, list = (long && T.long || T.wear).map(named), main = list.findIndex(x => x.colour === '*');
+    const police = !!gear?.chest?.some(x => x === 'police' || x[0] === 'police'); if (police && list[main]?.name === 'shirt') list[main].name = season === 's' ? 'police-shirt-short' : 'police-shirt';
+    const top = list.map(x => (!x.colour || x.colour === '*own' ? painted(x.name, x.name === 'work-vest-orange' ? dye?.vest : x.colour && chosen, x.name === 'work-vest-orange' ? '#d07025' : T.own) : piece(x.name, x.colour === '*' ? (gear?.sleeve && isHex(gear.sleeve) ? gear.sleeve : colours.top) : x.colour)));
+    if (p.trim === 'puffer') { if (list.length === 1) { top[0] = piece(/shirt|blouse/.test(list[0].name) ? list[0].name : 'sweater', '#cfcac0'); top.push(piece('puffer', colours.top)); } } else if (p.trim && main >= 0) top[main].pattern = p.trim;
+    const low = dye?.legs || p.colors.bottom; look.wear = [PAINTED[legs] ? painted(legs, low) : piece(trousers(legs, colours.bottom), colours.bottom), ...top];
+    if (topId === 'm-farmer' && p.legs === 'm-farmer-legs') { look.wear[0] = painted('overalls', low); props.set('bib', null); } look.shoes = piece(police ? 'ankle-boots' : feet, colours.shoes); // boots one can run in
+    for (const x of [...(T.props || []), ...(legsProp ? [legsProp] : [])].map(named)) if (!props.has(x.name)) props.set(x.name, { name: x.name, colour: x.colour === '*' ? colours.top : x.colour }); if (!props.get('bib')) props.delete('bib');
+    const costume = [topId, p.legs.slice(0, -5)].map(x => TOPS[x]?.costume).find(Boolean); if (costume) look.costume = costume;
+  }
+
+  // accessories: a chosen hat replaces the one that belongs to the head
+  if (!street && !p.hair && head[2]?.hat) props.set('hat', named(head[2].hat));
+  for (const [k, v] of Object.entries(p.acc)) { const name = Array.isArray(v) && accessory(k, v[0]); if (name) props.set(k, { name, colour: isHex(v[1]) ? v[1] : EXTRA_COLOUR[k] }); }
+  if (gear) roleProps(gear, props);
+  look.props = [...props.values()];
+  return look;
+}

@@ -33,7 +33,8 @@ const person = new THREE.Group();
 person.userData = { la: new THREE.Group(), ra: new THREE.Group(), ll: new THREE.Group(), rl: new THREE.Group() };
 const { createCarjack } = await import('../public/carjack/carjack.js');
 const camera = new THREE.PerspectiveCamera(65, 16 / 9, .3, 24000);
-const cj = createCarjack({ THREE, st, keys: new Set(), camera, velVec: new THREE.Vector3(), toast() {}, getPerson: () => person, setMode: m => { st.mode = m; }, surfaceAt: () => 0, coll: { push: () => null } });
+const velVec = new THREE.Vector3();
+const cj = createCarjack({ THREE, st, keys: new Set(), camera, velVec, toast() {}, getPerson: () => person, setMode: m => { st.mode = m; }, surfaceAt: () => 0, coll: { push: () => null } });
 await tick(); await tick();
 const dt = 1 / 60;
 // walking.js updateWalk: 앉은 자리(st.seat)가 있으면 걷기를 건너뛴다
@@ -81,6 +82,63 @@ for (let i = 0; i < 60 * 8; i++) { agent.motion[6] += 12 * dt; cj.update(dt); wa
 assert.ok(hitRun && agent.motion[2] === 0 && !st.seat, 'hit and run, player back on foot');
 agent.reck = false;
 console.log('[PASS] player knocked down by traffic');
+
+// 2b. 치이는 것은 차가 제 속도로 다가와 부딪힐 때만: 서 있는 차, 슬금슬금 구르는 차, 지나가는 차의 옆면은 뛰어가 부딪혀도 막기만 한다
+{
+  const g0 = globalThis.__game.traffic.agents, parked = [];
+  const kinds = [['car', 'avante', 4.7, 1.85], ['bus', 'bus', 11, 2.5, true], ['truck', 'truck_1t', 16.6, 2.5], ['motorbike', 'scooter_125', 1.935, 0.74]];
+  // 차는 원점에서 +z를 보고 v로 달리고, 플레이어는 (px, pz)에서 (ux, uz) m/s로 움직인다
+  const meet = ([, model, len, wid, isBus], v, px, pz, ux, uz, { mode = 'agent', wait = 0, bike = false, sec = 1.5 } = {}) => {
+    const a = { active: true, edge: {}, model, len, wid, isBus: !!isBus, slot: 5, reck: false, motion: new Float64Array(14) };
+    a.motion.set([0, v, wait, 0, 0, 0, 0, 0, 1, 0], 0);
+    if (mode === 'skid') { a.skid = { vx: 0, vz: v }; a.motion[1] = 0; a.motion[2] = 2; }
+    if (mode === 'parked') parked.push(a); else __game.traffic.agents = [a];
+    st.pos.set(px, 0, pz); st.vy = 0; st.onGround = true; st.bike = bike; let hit = false, inside = false, fell = false, dropped = false;
+    st.dropBike = () => { fell = dropped = true; st.bike = false; };
+    for (let t = 0; t < sec && !hit && !fell; t += dt) {
+      if (!wait) a.motion[6] += v * dt;
+      velVec.set(ux, 0, uz); st.pos.x += ux * dt; st.pos.z += uz * dt;
+      cj.update(dt); walk(); a.reck = false;
+      hit = !!st.seat;
+      if (!hit && !fell && Math.abs(st.pos.x) < wid / 2 + 0.3 && Math.abs(st.pos.z - a.motion[6]) < len / 2 + 0.3) inside = true;
+    }
+    parked.length = 0; __game.traffic.agents = []; velVec.set(0, 0, 0); st.bike = false;
+    for (let i = 0; i < 60 * 12 && (st.seat || fell); i++) { st.onGround = true; cj.update(dt); walk(); fell &&= i < 60; }
+    assert.ok(!st.seat);
+    if (!hit) assert.ok(!inside, 'the body still blocks');
+    return hit || dropped;
+  };
+  __game.traffic.parked = parked;
+  for (const k of kinds) {
+    const [name, , L, W] = k, f = L / 2 + 1, s = W / 2 + 1;
+    for (const mode of ['agent', 'parked']) for (const run of [1.4, 5]) {
+      assert.equal(meet(k, 0, 0, f, 0, -run, { mode }), false, `${run} m/s into the front of a stopped ${name}`);
+      assert.equal(meet(k, 0, 0, -f, 0, run, { mode }), false, `${run} m/s into the back of a stopped ${name}`);
+      assert.equal(meet(k, 0, s, 0, -run, 0, { mode }), false, `${run} m/s into the side of a stopped ${name}`);
+    }
+    assert.equal(meet(k, 9, 0, f, 0, -5, { wait: 3 }), false, `waiting ${name} that keeps its old speed value`);
+    assert.equal(meet(k, 1.5, 0, f, 0, -5), false, `running into a ${name} rolling at 1.5 m/s`);
+    assert.equal(meet(k, 12, 0, f + 6, 0, 0), true, `standing in front of a moving ${name}`);
+    assert.equal(meet(k, 12, 0, f + 6, 0, 1.4), true, `walking away in front of a moving ${name}`);
+    assert.equal(meet(k, 3, 0, f, 0, 5), false, `outrunning a slow ${name}`);
+    assert.equal(meet(k, 8, 0, f + 2, 0, 0, { mode: 'skid' }), true, `standing in the way of a sliding ${name}`);
+  }
+  const car = kinds[0];
+  // 지나가는 차의 옆구리로 뛰어듦: 앞 모서리 바로 뒤(예전에는 앞 범퍼로 잡힘)와 가운데
+  for (const z of [2.6, 1.5, 0]) assert.equal(meet(car, 12, 0.925 + 0.36 + 0.02, z, -5, 0, { sec: 0.1 }), false, `running into the side of a passing car at ${z} m`);
+  // 차 앞을 가로지르다 앞 범퍼 끝에 받힘
+  assert.equal(meet(car, 12, 1.2, 2.35 + 0.36 + 0.1, 0, 0, { sec: 0.1 }), true, 'clipped by the corner of the front bumper');
+  // 자전거도 같은 규칙
+  assert.equal(meet(car, 0, 0, 4, 0, -6.5, { bike: true }), false, 'riding into a stopped car');
+  assert.equal(meet(car, 12, 0, 9, 0, 0, { bike: true }), true, 'cyclist hit by a moving car');
+  // 거리 시민과 경찰관(npc.js, police-foot.js): 플레이어 차의 속도만으로 정한다. 2.2 m/s 아래면 쓰러지지 않는다
+  const { drivingBody, touch } = await import('../public/traffic-ext/street-contact.js');
+  const front = v => touch(drivingBody({ pos: { x: 0, y: 0, z: 0 }, yaw: Math.PI, speed: v }, { length: 4.7, width: 1.85, mass: 1.5 }), { x: 0, y: 0, z: 2.6 }, 0.32, dt)?.speed || 0;
+  assert.equal(front(0), 0, 'a stopped player car never hits a citizen');
+  assert.ok(front(1.5) < 2.2 && front(12) > 2.2, 'citizens fall only to a car that drives into them');
+  __game.traffic.agents = g0; delete __game.traffic.parked; st.dropBike = null;
+  console.log('[PASS] only a car moving into the player is a hit; stopped, rolling and passing cars just block');
+}
 
 // 3. 끌려 나온 운전자가 플레이어 차에 치인다
 agent.motion.set([0, 0, 0, 0, 3, 0, 0, 1, 0, Math.PI / 2], 0); agent.respawn = 0; agent.reck = false;

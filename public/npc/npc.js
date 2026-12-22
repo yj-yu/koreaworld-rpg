@@ -41,6 +41,7 @@ import { lookFor, stepGuest } from './citizen-avatar.js';
 import { loadNamed, makeNamed, saveNamedLook } from './named-citizen.js';
 import { attachRoutine, dayKey, planForDay, startDay } from './work-day.js';
 import { sunPhase } from '../lib/sun-times.js';
+import { wanted as newPeople, onGiveUp, giveUp } from '../people/switch.js';
 export { lookFor };
 
 const { min, max, sin, cos, atan2, abs, round, floor, sqrt } = Math;
@@ -2039,7 +2040,7 @@ export function createNpcManager(
   function ambFrame(dt, px, pz, h, wKey, low) {
     // phones: the small far crowd (ambient-crowd AMB.lowN) stays opt-in (globalThis.__koopAmbientLow) until the low spec scene has
     // draw calls to spare (City Hall about 132 of 120 without it, mostly landmark materials)
-    if (!ambG || disposed || globalThis.__koopNoAmbient || low && !inNorth && !globalThis.__koopAmbientLow) { amb?.hide(); ambGh.length = 0; return; } // 숨긴 먼 군중이 보이지 않는 장애물로 남지 않게
+    if (!ambG || disposed || globalThis.__koopNoAmbient || low && !inNorth && !globalThis.__koopAmbientLow && !newPeople()) { amb?.hide(); ambGh.length = 0; return; } // 숨긴 먼 군중이 보이지 않는 장애물로 남지 않게
     if (!amb) {
       // wait for npc-places (umbrella kit, nightlife districts) a few seconds; without it the crowd still runs, dry and plain
       if (!pl && (ambWait += dt) < 8) return;
@@ -2055,7 +2056,7 @@ export function createNpcManager(
         northClothes = clothes;
         const ids = ambArs.map(a => a.id), kids = ids.map((id, k) => AMB_KID.test(id) ? k : -1).filter(k => k >= 0), youth = ids.map((id, k) => /youth/.test(id) ? k : -1).filter(k => k >= 0), work = ids.map((id, k) => /worker/.test(id) ? k : -1).filter(k => k >= 0), office = ids.map((id, k) => /office/.test(id) ? k : -1).filter(k => k >= 0), old = ids.map((id, k) => AMB_OLD.test(id) ? k : -1).filter(k => k >= 0);
         const G = clothes ? clothes.tailor(THREE, ambG, ids) : ambG;
-        amb = m.createAmbientCrowd({ THREE, scene, G, fabric: clothes?.fabric, mat: cMat, max: 600, tail: 800, archs: ambArs.map(a => ({ id: a.id, h: a.heightM || 1.68 })), animName: NID[10], umb: pl?.umbKit?.(),
+        amb = m.createAmbientCrowd({ THREE, scene, G, fabric: clothes?.fabric, mat: cMat, people: newPeople(), max: 600, tail: 800, archs: ambArs.map(a => ({ id: a.id, h: a.heightM || 1.68 })), animName: NID[10], umb: pl?.umbKit?.(),
           look: (id, sd, hM) => {
             if (streetLook) return streetLook.look(id, sd);
             const hs = .93 + (sd % 15) * .01;
@@ -2274,6 +2275,12 @@ export function createNpcManager(
     },
     red: (mx, mz, dx, dz) => !!pedGo && !pedGo(mx, mz, dx, dz, 0, 0),
   };
+  // 실사풍 인물(public/people/street.js)을 쓸지는 people/switch.js 한 줄이 정한다. 쓰다가 문제가 생기면 지금 인물로 돌아온다
+  const keepPeople = onGiveUp(() => { const old = nearAv; nearAv = nearP = null; old?.dispose(); });
+  function loadNear(low) {
+    const fresh = newPeople();
+    nearP = import(fresh ? '../people/street.js' : './npc-avatars.js').then(m => { if (!disposed && fresh === newPeople()) nearAv = m.createNearAvatars({ scene, low, THREE, slots, camera, ground: (x, z, y) => { const s = swA(x, z, 2); return abs(s - y) < .5 ? s : coll.surfaceAt?.(x, z, y, .5) ?? y; } }); }).catch(e => { if (fresh) giveUp('street', e); });
+  }
   const indoor = [];
   // 실내와 거리에서 근접 한도와 캐시를 공유한다. 외출하는 가족만 거리 시민과 함께 고른다.
   function drawNear(dt, all, pos, low, speaker, passengers) {
@@ -2284,9 +2291,10 @@ export function createNpcManager(
       if (a) list.push(a);
     }
     low ||= !!visitors[0]?.guestLow;
-    if (!pos) nearAv?.hideAll();
-    else if (nearAv) nearAv.step(dt, list, pos.x, pos.z, open && sel?.uuid, low, speaker, !!passengers);
-    else if (!nearP && !globalThis.__koopNoNearAv) nearP = import('./npc-avatars.js').then(m => { if (!disposed) nearAv = m.createNearAvatars({ scene, low, THREE, slots, camera }); }).catch(() => {});
+    const av = nearAv;
+    if (!pos) av?.hideAll();
+    else if (av) try { av.step(dt, list, pos.x, pos.z, open && sel?.uuid, low, speaker, !!passengers); } catch (e) { if (!av.ownShade) throw e; giveUp('street', e); }
+    else if (!nearP && !globalThis.__koopNoNearAv) loadNear(low);
 
     // 아직 조립 중이거나 먼 손님만 인스턴스로 보낸다. 근접 인물의 빈 삼각형을 그리지 않는다.
     for (let i = n; i < list.length; i++) {
@@ -2305,6 +2313,7 @@ export function createNpcManager(
   }
   // 여러 체형이 같은 인스턴스 메시를 공유한다. 버퍼 갱신과 해제는 메시마다 한 번만.
   function finishDraw(low) {
+    const av = nearAv; try { av?.finish?.(); } catch (e) { if (!av.ownShade) throw e; giveUp('street', e); }
     for (const { m, c, a, la, fade } of batches) {
       m.castShadow = !low; m.count = c.k; m.visible = c.k > 0;
       if (!m.visible) continue;
@@ -3362,7 +3371,7 @@ export function createNpcManager(
     drawNear(dt, all, playerPos, low, bubA);
     finishDraw(low);
     ambFrame(dt, px, pz, h, wKey, low);
-    if (!flyH) {
+    if (!flyH && !nearAv?.ownShade) {
       const feetDown = walking && st?.onGround && !st.bike && !st.inCar && !st.seat && !globalThis.__game?.traffic?.riding;
       (shade ||= footShade(THREE,scene,fittedWalk,true)).update(all,playerPos,feetDown,tod === 'night',
         isR || wxm === 'snow' ? 1 : weather?.cloudO || 0,globalThis.__game,ambGh);
@@ -3493,7 +3502,7 @@ export function createNpcManager(
     commutes.dispose();
     busSeats?.reset();
     endMetro();
-    disposed = true; ready = false; removeEventListener('koop:act',rememberSupport); sim?.dispose(); historyStore.dispose(); removeEventListener('koop:body',changeBody); nearAv?.dispose(); pl?.dispose(); setNav(0); closeDrawer(); removeEventListener('keydown', onKey, true);
+    disposed = true; ready = false; removeEventListener('koop:act',rememberSupport); sim?.dispose(); historyStore.dispose(); removeEventListener('koop:body',changeBody); nearAv?.dispose(); keepPeople(); pl?.dispose(); setNav(0); closeDrawer(); removeEventListener('keydown', onKey, true);
     for (const s of batches) { scene.remove(s.m); s.m.dispose(); s.g.dispose(); s.m.customDepthMaterial?.dispose(); }
     batches.length = 0; slots.clear(); guMap.clear(); guC.length = subPts.length = hubPts.length = 0; scene.remove(ringMesh);
     amb?.dispose(); amb = null;

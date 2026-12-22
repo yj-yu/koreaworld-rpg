@@ -8,11 +8,11 @@ export function installMeasure(renderer) {
     names.set(this.getTimestampUID(context), context.textures?.[0]?.name || 'canvas');
     return begin.call(this, context);
   };
-  let on = null;
+  let on = null, depth = 0; // passes call render() again from inside render()
   const render = renderer.render;
   renderer.render = function (...args) {
-    const t = performance.now();
-    try { return render.apply(this, args); } finally { if (on) on.script += performance.now() - t; }
+    const t = performance.now(); depth++;
+    try { return render.apply(this, args); } finally { if (!--depth && on) on.script += performance.now() - t; }
   };
   globalThis.__koopTimes = async (frames = 120) => {
     const next = () => new Promise(requestAnimationFrame), gpu = {}, gaps = [];

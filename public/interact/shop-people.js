@@ -66,7 +66,7 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
   }
   const shopTarget = {label:name}, activity = kind === 'cafe' ? 'cafe_break' : kind === 'rest' ? 'lunch_local' : 'errand_shop';
   let serial = 0;
-  const mkQ = (c, extra) => ({ npc:c, target:shopTarget, spawnTag:name, activity:extra?.duty ? 'work_focus' : activity, guestScene:room.group.parent, guestLayer:LAYER, guestLow:low, id: c ? c.uuid : 'shop:' + name + ':' + serial++, age: +c?.age || 35, sex: c?.sex || (random() < 0.5 ? '여자' : '남자'), kid: (+c?.age || 35) < 13, x: 0, y: 0, z: 0, yaw: 0, mode: 'stand', p: random(), ...extra });
+  const mkQ = (c, extra) => ({ npc:c, target:shopTarget, spawnTag:name, activity:extra?.duty ? 'work_focus' : activity, guestScene:room.group.parent, inside: true, guestLayer:LAYER, guestLow:low, id: c ? c.uuid : 'shop:' + name + ':' + serial++, age: +c?.age || 35, sex: c?.sex || (random() < 0.5 ? '여자' : '남자'), kid: (+c?.age || 35) < 13, x: 0, y: 0, z: 0, yaw: 0, mode: 'stand', p: random(), ...extra });
   function add(c, o) { const p = { c, q: mkQ(c, o.q), x: o.x, z: o.z, yaw: o.yaw || 0, y0: o.y0 || 0, mode: o.mode || 'stand', an: o.an, role: o.role, st: o.st || 'idle', t: 0, ...o.p }; P.push(p); out.push(p.q); pose(p); return p; }
 
   // 방 지도(0.2m 칸): 벽과 가구 밖, 길 찾기(public/nav/nav.js A*)에 쓴다
@@ -273,6 +273,17 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
     sm.count = k;
     if (dirty) sm.instanceMatrix.needsUpdate = true;
   }
+  // Realistic people lift the cup itself; the same slow sine that bends today's guests over it leads the hand.
+  const own = () => !!N.nearAv?.ownShade;
+  function placeCup(at, tilt) { trays.lift(this.seat, V.subVectors(at, O), tilt); }
+  function sipping(p) {
+    const q = p.q; if (kind !== 'cafe' || !own() || p.st !== 'eat' || p.mode !== 'sit' || !p.seat) { q.cup = null; return; }
+    const s = p.seat, bar = s.x > room.W / 2 - .9, c = q.cup ||= { side: 'R', place: placeCup }; c.seat = s;
+    c.x = q.x + sin(s.yaw) * (bar ? .45 : .54); c.z = q.z + cos(s.yaw) * (bar ? .45 : .54); c.y = O.y + (bar ? 1.077 : .827);
+    const k = Math.cbrt(min(1, q.lean / .07)); c.near = min(1, k * 4); c.lift = max(0, min(1, (k - .3) / .5));
+  }
+  // What the hands of the staff are busy with. Today's figures do not read it.
+  const taskOf = p => (p.role === 'cook' && p.mode === 'stand' && p.st === 'cook' ? 'prep' : p.role === 'server' && p.st === 'bring' ? (p.mode === 'walk' ? 'tray' : p.wait > 0 ? 'serve' : null) : null);
   function drawFood() {
     trays?.place(seats.filter(s => s.who?.st === 'eat' && s.who.mode === 'sit'));
     foodDirty = false;
@@ -399,6 +410,7 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
       q.lean = pulse * (serve ? .11 : .035);
       q.nod = pulse * (serve ? .38 : .78);
     } else if (p.mode === 'stand' && p.wait > 0 && p.st === 'pay') q.an = -1;
+    q.task = q.duty ? taskOf(p) : null; sipping(p);
   }
   // Restaurant pairs leave on opposite sides. Café stools face a wall,
   // while a round table has a clear aisle on the way to the door.

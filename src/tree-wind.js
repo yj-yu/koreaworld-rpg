@@ -1,6 +1,7 @@
 // 나무 흔들림: 실황 바람(weather.liveData 풍속, 풍향) 또는 고른 날씨로 가로수, 숲 나무의 잎 덩어리를 바람 부는 쪽으로 휘게 하고 흔든다.
 // 휘는 정도는 풍속 제곱에 비례(바람 힘), 10 m/s(보퍼트 5, 잎 달린 작은 나무가 흔들림)에서 나무 꼭대기가 높이의 약 2%, 20 m/s 넘으면 더 안 커짐(추정).
 // 흔들림 주기는 약 2.5초(가로수 고유 진동 0.3~0.5 Hz 안팎, 추정). 그림자, 줄기는 그대로(단순화). 꼭짓점 셰이더 몇 줄이라 그리기 호출은 늘지 않음.
+import { carWet } from './fleet/exterior.js';
 export const SWAY_K = 4e-4, SWAY_MAX_MS = 20, SWAY_PICK = { wind: 12, rain: 6, snow: 4 };
 // 지금 쓸 풍속(m/s): 실황이면 실황 값, 아니면 고른 날씨(바람 12, 비 6, 눈 4, 그 밖은 평년 기본값)
 export function swayWindMs(W) {
@@ -35,19 +36,36 @@ export const waveK = W => Math.min(WAVE_MAX, WAVE_MIN + WAVE_PER_MS * Math.min(S
 export const ICE_F = 'vec3 iC=mix(vec3(.56,.62,.66),vec3(.08,.1,.14),uNight)*(.82+.18*lwN(vW.xz*.3).x)+uSunCol*pow(nh,12.)*.12*(1.-uNight);col=mix(col,iC,ic);';
 export const waveLake = f => f.replace('uniform float uTime,', 'uniform float uWave,uIce;uniform float uTime,').replace('void main(){float t=uTime,', 'void main(){float ic=uIce>0.?1.-smoothstep(uIce*1.3-.25,uIce*1.3-.2,lwN(vW.xz*.006).x):0.;float t=uTime,').replace('vec3(g.x*.44,1.,g.y*.44)', 'vec3(g.x*.44*uWave*(1.-ic),1.,g.y*.44*uWave*(1.-ic))').replace('float fg=smoothstep(uFogNear', ICE_F + 'float fg=smoothstep(uFogNear');
 export const waveHan = f => 'uniform float uWave;\n' + f.replace('vec3(g.x*.16,1.,g.y*.16)', 'vec3(g.x*.16*uWave,1.,g.y*.16*uWave)');
-// 나무 위 눈: 눈이 오거나 쌓여 있으면(uSnow = 내리는 눈, 실황 쌓인 눈 중 큰 값, streamer setWeatherPbr) 잎 덩어리 윗면을 하얗게.
-// 위를 보는 면(세계 법선 y 0.4~0.95)일수록, 최대 50%(추정: 나뭇가지는 땅보다 눈이 덜 남음). 바닥, 벽의 눈과 같은 값을 쓴다
+// 나무 위 눈: 가지 그림(알파)의 바로 아래쪽이 가지인 곳, 곧 가지 윗선에만 흰 줄을 얹어 가지 밑과 속은 어둡게 남는다. 가지가 한 화소보다
+// 가늘어지는 먼 곳은 가지 넓이의 일부만 희게. 잎이나 솔잎이 있으면 다발 윗면에 덩어리로 얹는다. 두께, 비율은 눈대중(추정)
 // 눈 덮임 세기 공용 유니폼(내리는 눈, 실황 쌓인 눈 중 큰 값): streamer _px.uSnow(땅, 벽, 나무)와 인도, 공원 소품(sidewalk-props buildMaterial)이 같이 씀
 export const SNOW_U = { value: 0 };
 export const SNOW_V = '#ifdef USE_INSTANCING\nvSnUp=normalize(mat3(modelMatrix)*(mat3(instanceMatrix)*objectNormal)).y;\n#else\nvSnUp=normalize(mat3(modelMatrix)*objectNormal).y;\n#endif\n';
-export const SNOW_F = 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.88,.9),uSnow*.5*smoothstep(.4,.95,vSnUp));';
+const SNOW_A = 'float snA=uSnow;';
+export const SNOW_F = `if(uSnow+uSnowL.y>0.){${SNOW_A}
+vec3 snV=normalize(vViewPosition),snW=cameraPosition-vec3(dot(viewMatrix[0].xyz,vViewPosition),dot(viewMatrix[1].xyz,vViewPosition),dot(viewMatrix[2].xyz,vViewPosition));
+float snD=dot(snV,viewMatrix[1].xyz),snN=.5+.5*sin(snW.x*4.7+2.*sin(snW.z*3.1))*sin(snW.z*5.3+snW.y*6.1),snG=smoothstep(.004,.03,diffuseColor.g-max(diffuseColor.r,diffuseColor.b));
+float snC=smoothstep(.92-.55*snA,1.06-.55*snA,vSnUp+.7*snN-.35)*smoothstep(-.5,.1,snD)*min(1.,1.6*snA);
+#ifdef USE_MAP
+vec2 snY=dFdy(vMapUv);
+float snP=length(snY),snB=texture2D(map,vMapUv-snY*max(1.,.0032*(.5+snA)/max(snP,1e-5))).a,snM=smoothstep(.002,.012,snP);
+float snL=min(1.,3.*snA)*mix(clamp((snB-diffuseColor.a)*2.6,0.,1.),.17*snA+.18*snN*snA,snM)*mix(.35,1.,smoothstep(-.6,.5,vSnUp));
+diffuseColor.a=max(diffuseColor.a,snB*(1.-snM)*min(1.,3.*snA)*(1.-snG));
+snC=mix(max(snL,.8*snA*smoothstep(.2,.9,snD)),max(snC*(.72+.28*snN),.6*snL),snG);
+#endif
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.83,.92),snC);}`;
 // 높은 산 겨울 눈(streamer SG_U.uSnowL: 눈 덮인 해발, 세기): 그 높이 위 나무 꼭대기도 하얗게(땅 눈과 같은 높이, 내리는 눈이 있으면 그쪽이 덮음)
 // 선언 줄을 새로 넣지 않고 기존 문장 뒤에 붙임(빌드가 GLSL 문자열 앞뒤 줄바꿈을 지워 #endif#ifdef가 됨)
 const SNY_I = 'vSnUp=normalize(mat3(modelMatrix)*(mat3(instanceMatrix)*objectNormal)).y;', SNY_N = 'vSnUp=normalize(mat3(modelMatrix)*objectNormal).y;';
-export const SNOW_LF = 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.88,.9),uSnowL.y*.6*smoothstep(uSnowL.x,uSnowL.x+150.,vSnY)*smoothstep(.4,.95,vSnUp)*(1.-uSnow));';
-export const snowLineTrees = s => { s.vertexShader = s.vertexShader.replace('varying float vSnUp;', 'varying float vSnUp;varying float vSnY;').replace(SNY_I, SNY_I + 'vSnY=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).y;').replace(SNY_N, SNY_N + 'vSnY=(modelMatrix*vec4(0.,0.,0.,1.)).y;'); s.fragmentShader = s.fragmentShader.replace('varying float vSnUp;', 'varying float vSnUp;varying float vSnY;uniform vec2 uSnowL;').replace(SNOW_F, SNOW_F + SNOW_LF); return s; };
+export const SNOW_LF = 'float snA=max(uSnow,uSnowL.y*smoothstep(uSnowL.x,uSnowL.x+150.,vSnY));';
+export const snowLineTrees = s => { s.vertexShader = s.vertexShader.replace('varying float vSnUp;', 'varying float vSnUp;varying float vSnY;').replace(SNY_I, SNY_I + 'vSnY=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).y;').replace(SNY_N, SNY_N + 'vSnY=(modelMatrix*vec4(0.,0.,0.,1.)).y;'); s.fragmentShader = s.fragmentShader.replace('varying float vSnUp;', 'varying float vSnUp;varying float vSnY;uniform vec2 uSnowL;').replace(SNOW_A, SNOW_LF); return s; };
+// 줄기와 굵은 가지(가지 GLB): 위를 보는 쪽에만 띠처럼 얹힌다. 법선이 정해진 뒤에 붙임
+export const SNOW_BARK = '{float u=dot(normal,viewMatrix[1].xyz);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.84,.9),smoothstep(.62-.34*uSnow,.72-.24*uSnow,u)*min(1.,2.5*uSnow));}';
+// 소품 위 눈, 빗물(app-ext/snow-cover.js)은 처음 젖거나 눈이 쌓일 때 받는다
+let cover;
+const coverSync = () => { if (globalThis.document?.baseURI && (cover || SNOW_U.value > .01 || carWet.value > .05)) (cover ||= import(/* @vite-ignore */ new URL('app-ext/snow-cover.js', document.baseURI).href).then(m => m.default(SNOW_U, carWet), () => null)).then(f => f?.()); };
 // 2초마다: 나무 휨, 물결
-export function windSync(W) { treeWind(W, SWAY_U.uWind.value); SWAY_U.uWave.value = waveK(W); iceSync(W); }
+export function windSync(W) { coverSync(); treeWind(W, SWAY_U.uWind.value); SWAY_U.uWave.value = waveK(W); iceSync(W); }
 export const iceSync = W => { const v = W?.lakeIce; SWAY_U.uIce.value = Number.isFinite(v) ? v : 0; return SWAY_U.uIce.value; };
 // 벚꽃 (season.js cherryBloom): 활엽 수관 가운데 vCh가 uChShare 아래인 나무만 연분홍으로. vCh는 x 자리의 1/8 m 아래 자투리라 숲에서는 고르게 퍼지고,
 // 수종을 아는 가로수는 markCherry가 자리를 최대 6.25 cm 옮겨 벚나무인지 적어 둔다. 가지 끝 꽃이라 윗면, 옆면 모두 (단순화)

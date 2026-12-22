@@ -160,7 +160,7 @@ export function createSwim({ G, toast, THREE }) {
       climb.t += dt0; const u = Mn(1, climb.t / .45), e = u * u * (3 - 2 * u);
       P.x = climb.x0 + (climb.x1 - climb.x0) * e; P.z = climb.z0 + (climb.z1 - climb.z0) * e; P.y = climb.y0 + (climb.y1 - climb.y0) * e;
       if (person) { person.position.copy(P); person.rotation.set(0, st.yaw, 0); }
-      st.swimP = { on: u < .6, k: 0, ph }; G.velVec?.set(0, 0, 0);
+      st.swimP = { on: u < .6, k: 0, ph, climb: u }; G.velVec?.set(0, 0, 0);
       if (u >= 1) { stop(); st.onGround = true; st.vy = 0; }
       return true;
     }

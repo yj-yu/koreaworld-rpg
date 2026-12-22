@@ -1,7 +1,6 @@
 name: Deploy Seoul World RPG to GitHub Pages
+# Started by the merge train (scripts/merge-train.mjs, publishDue), at most every 20 minutes.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

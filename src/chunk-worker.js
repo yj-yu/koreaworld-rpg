@@ -918,37 +918,36 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     }
   }
 
-  // Mid 청크도 40% 밀도로 원래 수종을 유지한다: 가까운 반경 밖에서 숲이 직선으로 끊기지 않게
+  // Mid 청크도 40%(숲 25%) 밀도로 원래 수종을 유지한다: 가까운 반경 밖에서 숲이 직선으로 끊기지 않게
   const trees = [[], []], tb = bounds();
   if (activeTiles.length) {
     const { cell = 10, x0: gX0 = hcx0, z0: gZ0 = hcz0 } = I.grid || {}, fi = (v, o) => fl((v - o) / cell);
     for (let j = fi(hcz0, gZ0), j1 = fi(hcz0 + 500, gZ0); j <= j1; j++) for (let i = fi(hcx0, gX0), i1 = fi(hcx0 + 500, gX0); i <= i1; i++) {
-      const gx = gX0 + i * cell, gz = gZ0 + j * cell, cv = ht(gx, gz, 1);
-      if (!(rnd(i, j) < PROFILE[4][cv] * (isNear ? 1 : .4))) continue;
+      const gx = gX0 + i * cell, gz = gZ0 + j * cell, cv = ht(gx, gz, 1), f1 = cv < 2;
+      // PROFILE[4] = stems per cell. Above 1 the cell is sown again with
+      // another hash, each round lower: canopy oaks first, then the young.
+      for (let u = i, n = PROFILE[isNear ? 4 : 18][cv]; rnd(u, j) < n--; u += 99) {
       // [BLDG-C] jitter ±7 m (was ±4.5 m inside the 10 m cell): trees cross cell borders, so a forest slope no longer reads as a planted grid (gpu-a shots-1215-j
-      // Hwangnyeongsan, Yudalsan); same count and the same skip rules. Shrubs, rocks and grass tufts under them: public/props/hill-cover.js
-      const x = gx + (rnd(j, i) - .5) * 14, z = gz + (rnd(i + 7, j) - .5) * 14;
+      // Hwangnyeongsan, Yudalsan). Shrubs, rocks and grass tufts under them: public/props/hill-cover.js
+      const x = gx + (rnd(j, u) - .5) * 14, z = gz + (rnd(u + 7, j) - .5) * 14, y = ht(x, z);
       // 수관이 차도에 걸리지 않게: 소나무 원뿔 밑면 0.28h, 느티,은행 구 0.38h (streamer-shaders tGeo)
-      const f1 = cv == 1, pine = f1 && rnd(i + 1, j) < .55, th = (f1 ? 10 : 6.5) + rnd(i, j + 1) * (f1 ? 8 : 5), cr = max(2, th * (pine ? .28 : .38));
+      // Red pine keeps in stands, mostly on dry south slopes, with a few strays. Oak has the rest (estimate).
+      const pine = f1 && rnd(u + 1, j) * 2 + Msin(x * .02 + 2 * Msin(z * .02)) + (y - ht(x, z + 40)) * .05 > 1.75,
+        th = 5 * rnd(u, j + 1) + (f1 ? 12 - (u - i) / 40 : 6.5), cr = th * (pine ? .28 : .38);
       if (fl((x - hcx0) / 500) || fl((z - hcz0) / 500) || hitC(I.treeClear, x, z) || SM?.airTree?.(x,z) || onRoad(x, z, cr) ||
-          I.haloRoads?.length && (HG ||= segHits(I.haloRoads, 12))(x, z, cr) || hitsBldg(x, z)) continue;
-      if ([-4, 0, 4].some(d => ht(x + d, z, 1) == 3 || ht(x, z + d, 1) == 3)) continue;
-      const y = ht(x, z);
-      if (y > 560 && rnd(i, j + 3) < .6) continue;
-      const rot = rnd(i + 2, j) * 6.28, c = Mcos(rot) * th, sn = Msin(rot) * th, pad = th * .65 + 2;
-      trees[pine ? 0 : 1].push(c, 0, -sn, 0, 0, th, 0, 0, sn, 0, c, 0, x, y, z, 1);
-      [x - pad, y - th * .15, z - pad, x + pad, y + th + 2, z + pad].forEach((v, j) => tb[j] = (j < 3 ? min : max)(tb[j], v));
-    }
+          (HG ||= segHits(I.haloRoads || [], 12))(x, z, cr) || hitsBldg(x, z) ||
+          [-4, 0, 4].some(d => ht(x + d, z, 1) == 3 || ht(x, z + d, 1) == 3) || y > 560 && (u + j) % 3) continue;
+      const rot = rnd(u + 7, j) * 99, c = Mcos(rot) * th, sn = Msin(rot) * th;
+      trees[+!pine].push(c, 0, -sn, 0, 0, th, 0, 0, sn, 0, c, 0, x, y, z, 1);
+      [x - th, y - 4, z - th, x + th, y + 20, z + th].forEach((v, j) => tb[j] = (j < 3 ? min : max)(tb[j], v));
+    } }
   }
 
   const transfers = [], nz = a => a.length ? a : null;
   const mk = (v, T = Float32Array) => { const a = new T(v); transfers.push(a.buffer); return a; };
-  const pk = b => b.k(mk), [trees0Mats, trees1Mats] = trees.map(src => src.length ? mk(src) : null);
-  let treeBs = null;
-  if (trees0Mats || trees1Mats) {
-    treeBs = bMid(tb);
-    treeBs.push(hypot(...treeBs.map((c,i) => tb[i+3] - c)));
-  }
+  const pk = b => b.k(mk), [trees0Mats, trees1Mats] = trees.map(a => nz(a) && mk(a));
+  const treeBs = trees0Mats || trees1Mats ? bMid(tb) : null;
+  treeBs?.push(hypot(...treeBs.map((c,i) => tb[i+3] - c)));
 
   const road = pk(roadB);
   // Finalise road surfaces even when no HD tile is available.

@@ -2,6 +2,7 @@ import { dressScooter, scooterPaint, scooterStub } from './parked-scooter.js';
 import { toGeometry } from './shop-alley-kit.js';
 import { levels } from './prop-dress.js';
 import * as S from './shop-alley-shapes.js';
+const GAP = 0.01, DEEP = 50;
 import { clockHour, closesAt, shopKey, isOpen } from './shop-hours.js';
 // 상가 1층 앞: 셔터(밤에 닫힌 가게), 유리 출입문, 낮 진열대, 밤 플라스틱 탁자,의자(식당,편의점 앞), 배달 오토바이. 절차적 추정(실측 아님: 업종,영업시간,설비 데이터 없음)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o), 노드 검사는 src/shop-fronts.js가 같은 L로 묶음
@@ -66,7 +67,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         // 바닥 소품 자리(a, d, 반경 r)가 놓인 소품과 안 겹치면 그 원을 등록하고 참
         const room = (a, d, r) => { const [x, z] = P(t, a, d); return occ.every(([p, q, e]) => Mhypot(p - x, q - z) > e + r) && occ.push([x, z, r]); };
         if (hh >= 1.8 && hh <= 3.2) {
-          at(0, 0, top, { t: 0, ph: 0, s: [w - 0.4, 1, 1], col: ONE });
+          at(0, 0, top, { t: 0, ph: 0, s: [w - 0.4, 1, DEEP], col: ONE });
           if (w >= 2.6) {
             // Match the glass lintel on a sloped street without burying the sill.
             const foot = shop.attributes.position.array[(k-1)*12+1];
@@ -107,7 +108,11 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
   function buildGeometries(lv = 1) {
     // 0: 셔터 함(폭 1로 늘림) / 유리문 .95 × 2.12 m. 유리는 상가 벽 셰이더가 그리므로 비워 둔다. 1: 셔터(1 × 1로 늘림) / 세 단 과일 진열대. 모양은 shop-alley-shapes.js
     const two = (a, b) => toGeometry(THREE, [{ k: S.shape(a, lv) }, { k: S.shape(b, lv), flip: true }]);
-    const G = [two(S.shutterBox, S.glassDoor), two(S.shutter, S.displayStand)];
+    // Each copy also carries the other half of its pair inside the wall. The door under a shutter box used to show through the
+    // real window openings of the floor above, so the box is stored thin and drawn DEEP times deeper: the door, GAP off the wall, ends up behind that glass.
+    const door = S.shape(S.glassDoor, lv);
+    for (const v of door.v) v[2] += GAP;
+    const G = [toGeometry(THREE, [{ k: S.shape(S.shutterBox, lv), scale: [1, 1, DEEP] }, { k: door, flip: true }]), two(S.shutter, S.displayStand)];
     if (lv !== 1) return G;
     // 2: 플라스틱 탁자(0.7m 각, 높이 0.72) + 의자 4(앉음판 0.42m 각 높이 0.42, 등판 0.4m, 앞뒤 다리 판), 흰색(instanceColor로 색)
     const chair = (x, z, ry) => [bx(0.42, 0.04, 0.42, 0, 0.4, 0), bx(0.42, 0.42, 0.04, 0, 0.44, -0.19), bx(0.38, 0.4, 0.03, 0, 0, 0.18), bx(0.38, 0.4, 0.03, 0, 0, -0.18)].map(g => [g.rotateY(ry).translate(x, 0, z), ONE]);

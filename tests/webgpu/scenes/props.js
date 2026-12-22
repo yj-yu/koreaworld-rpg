@@ -1,0 +1,27 @@
+// Weathered street furniture (public/app-ext/prop-wear.js) as one mesh, as copies and as a batch, plain and glossy.
+import { camera, converted, daylight, n, picture, steadySlopes } from './facade-kit.js';
+import { wearProp } from '/public/app-ext/prop-wear.js';
+
+const wave = (x, f) => .5 + .5 * Math.sin(6.2832 * x * f);
+async function worn(T, gl) {
+  if (!gl) await import('/src/webgpu/draw-lists.js');
+  const scene = new T.Scene(); daylight(T, scene);
+  const map = n(picture(T, 64, (x, y) => [wave(x, 3), wave(y, 4), wave(x + y, 2), wave(x - y, 5)]));
+  const box = () => { const g = new T.BoxGeometry(1, 1.6, 1).toNonIndexed(), count = g.attributes.position.count; g.setAttribute('color', new T.Float32BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => .35 + .1 * (i % 3)), 3)); return g; };
+  const place = new T.Matrix4(), at = (x, y, s) => place.makeScale(s, 1.2 - s * .3, s).setPosition(x, y, 0);
+  ['MeshLambertMaterial', 'MeshStandardMaterial'].forEach((type, row) => {
+    const make = () => {
+      const m = wearProp(new T[type]({ vertexColors: true })), patched = m.onBeforeCompile;
+      m.onBeforeCompile = (s, r) => { patched.call(m, s, r); s.uniforms.uWear = n(1); s.uniforms.tWear = map; steadySlopes(s); };
+      return converted(T, m);
+    };
+    const y = 1.2 - row * 2.4, one = new T.Mesh(box(), make()); one.position.set(-3.4, y, 0);
+    const copies = new T.InstancedMesh(box(), make(), 2); copies.setMatrixAt(0, at(-1.7, y, 1)); copies.setMatrixAt(1, at(-.2, y, .7));
+    const batch = new T.BatchedMesh(3, 200, 0, make()), shape = batch.addGeometry(box());
+    for (let i = 0; i < 3; i++) batch.setMatrixAt(batch.addInstance(shape), at(1.1 + i * 1.3, y, .6 + i * .2));
+    batch.setVisibleAt(1, false); // the entry no longer equals the turn it is drawn in
+    copies.frustumCulled = batch.frustumCulled = false; scene.add(one, copies, batch);
+  });
+  return { scene, views: [['front', camera(T, [0, 1, 9], [0, 0, 0], 50)], ['side', camera(T, [6, 3, 7], [0, 0, 0], 50)]] };
+}
+export default { worn };

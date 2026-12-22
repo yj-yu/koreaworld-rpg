@@ -3,8 +3,8 @@ import { bboxTouchesHanBridges, bridgeCeilAt } from '../han-geo.js';
 export const POLE_H = 10, ARM = 2.2, HEAD_HALF_WIDTH = 0.33;
 export const CURB = 0.9, PAD = 0.5, CROSS = 3.5, GAP = 12, CELL = 16;
 export const SPACING = [0, 32, 36];
-// 빈 구간 채우기에서 같은 쪽 등 사이 최소 거리(c 0 고속,간선 40, 1 주간선 30, 2 보조간선 32, 3 집산 38)
-export const FILL = [40, 30, 32, 38], FOOT_CLEAR = 0.9;
+// 빈 구간 채우기에서 같은 쪽 등 사이 최소 거리(c 0 고속,간선 40, 1 주간선 26, 2 보조간선 28, 3 집산 38). 두 등 사이가 이 값의 두 배를 넘으면 가운데에 하나 더 선다
+export const FILL = [40, 26, 28, 38], FOOT_CLEAR = 0.9;
 const { min: Mmin, max: Mmax, abs: Mabs, hypot: Mhypot, floor: Mfloor, round: Mround, ceil: Mceil, sqrt: Msqrt, atan2: Matan2 } = Math;
 export const key = (i, j) => i * 100003 + j;
 
@@ -48,7 +48,7 @@ export function placeStreetlights(o, scratch) { const g = placeStreetlightsSteps
 // asphaltAt(x, z) (optional): true on the drawn carriageway. Roads redrawn on surveyed lanes can be wider than their width in the road
 //   data, so a lamp at w / 2 + CURB stood in the outer lane (9 of 68 lamps round Gangnam Station). Such a lamp moves out to the kerb,
 //   at most KERB_MAX, and is left out when there is none.
-export const C3_LIT_W = 7, KERB_MAX = 6, KERB_CLEAR = 0.4;
+export const C3_LIT_W = 7, KERB_MAX = 6, KERB_CLEAR = 0.4, DRY = 0.6;
 export function* placeStreetlightsSteps({ roads, cx, cz, R, maxCount, heightAt, coverAt, isBlocked, requireSidewalk = false, pavedAt = null, asphaltAt = null },
   { grid, buckets, segments, fixtures, lamps } = createStreetlightPlacementScratch()) {
   let work = 0;
@@ -103,6 +103,9 @@ export function* placeStreetlightsSteps({ roads, cx, cz, R, maxCount, heightAt, 
     for (let d = 0; d <= KERB_MAX; d += 0.5) if (!asphaltAt(x - rx * d, z - rz * d) && !asphaltAt(x - rx * (d - KERB_CLEAR), z - rz * (d - KERB_CLEAR))) return d;
     return -1;
   };
+  // Road data can be wider than the drawn road, which kept lamps off real pavement beside crossings (83 m dark at Gangnam Station).
+  // Where the drawn asphalt is known, a foot on pavement with none around it is clear.
+  const dry = (x, z) => { if (!asphaltAt || !pavedAt?.(x, z)) return false; for (let a = 0; a < 8; a++) if (asphaltAt(x + Math.cos(a * .785) * DRY, z + Math.sin(a * .785) * DRY)) return false; return true; };
   const crowded = (x, z) => { for (let i = 0; i < lampCount; i++) if ((fixtures[i].x - x) ** 2 + (fixtures[i].z - z) ** 2 < GAP * GAP) return true; return false; };
   // lit: 캠퍼스 존이 내준 가로등 줄(zones.litRoads). 청크 보도 정보가 없으므로 보도 검사를 건너뛰고, 연석이 없어 지면에 바로 세운다.
   //   { sp 간격, start 첫 등까지 거리, count 자리 수, side 한쪽만(+1 진행 방향 왼쪽, -1 오른쪽), tee 양쪽으로 비추는 T 자형, pool 바닥 빛 범위 배율, dim 바닥 빛 세기 배율 } 는 모두 선택. 없으면 도로 등급 기본값.
@@ -167,7 +170,7 @@ export function* placeStreetlightsSteps({ roads, cx, cz, R, maxCount, heightAt, 
           if (out < 0) continue;
           x -= rx * out; z -= rz * out;
           if (pv && !pavedAt(x, z)) continue;
-          if (near(x, z, sp, rx, rz, off + out) || !clear(x, z, tx, tz, 1) || coverAt(x, z) === 3 || fixtureBlocked(x, z, rx, rz, isBlocked)) continue;
+          if (near(x, z, sp, rx, rz, off + out) || !(clear(x, z, tx, tz, 1) || dry(x, z)) || coverAt(x, z) === 3 || fixtureBlocked(x, z, rx, rz, isBlocked)) continue;
           const y = heightAt(x, z) + (c ? 0.42 : 0.12);
           if (nearHan && hitsDeck(x,z,y,rx,rz)) continue;
           const lamp = fixtures[lampCount] ?? (fixtures[lampCount] = {});

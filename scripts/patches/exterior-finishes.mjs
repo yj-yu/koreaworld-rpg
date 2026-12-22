@@ -93,7 +93,8 @@ if(wD>.5&&wWm<.99&&uExterior>.5&&stFoot<.065){
   if(rPl>.5)id=seed<.52?4.:5.;
   else if(wQb>.5)id=seed<.64?0.:1.;
   else if(wQt>.5)id=seed<.48?2.:3.;
-  else if(wA==0||wA==6)id=8.;
+  else if(wA==0){float a=claddingOf(vColor.rgb).a;id=a>.9?8.:a>.4?4.:3.;}
+  else if(wA==6)id=8.;
   else if(wA==2||wA==5)id=seed<.32?8.:(seed<.62?4.:7.);
   else id=seed<.33?9.:(seed<.66?6.:3.);
   float k=id==0.?.53125:id==1.?.71875:id==3.?1.09375:id==4.?.84375:id==5.?1.25:(id==6.||id==7.?.25:1.);
@@ -125,7 +126,7 @@ if(wD>.5&&wWm<.99&&uExterior>.5&&stFoot<.065){
       SurfaceSample finishScan=readScan(tile,stFacade*scale+phase,stFX*scale,stFY*scale);
       float influence=(1.-S(.018,.06,stFoot))*(wQt>.5?.28:1.);
       vec3 mineral=clamp(finishScan.tint*finishScan.tint,.24,2.45);
-      vec3 base=brick?mix(body,vec3(.31,.149,.092),.38):body;
+      vec3 base=brick?mix(body,vec3(.255,.142,.1),.5):body;
       if(brick){
         base=mix(base,vec3(.34,.295,.257),.55*S(1.32,2.45,mineral.b));
         mineral=clamp(mix(vec3(1.),mineral,.59),.56,1.46);

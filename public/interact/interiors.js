@@ -2298,7 +2298,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
       : kind === 'cafe'
       ? [[0, .006, .08, .012, '#f3efe8'], [0, .057, .042, .09, '#f8f6f2'], [0, .104, .037, .004, '#5a3a22']]
       : [[0, .006, .14, .012, '#8a5a3a'], [-.065, .038, .05, .052, '#f4f1ea'], [.058, .042, .065, .06, '#3a2a22'], [.058, .074, .056, .004, '#c0632f']];
-    let mesh, seats = [], plated = false;
+    let mesh, seats = [], plated = false; const TQ = new THREE.Quaternion(), TX = new THREE.Vector3();
     function reset(geo, material, pieces) {
       mesh = new THREE.InstancedMesh(geo, material, Math.max(1, count * pieces));
       mesh.count = 0; mesh.frustumCulled = false; mesh.layers.set(LAYER); g.add(mesh);
@@ -2319,6 +2319,16 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
       }
       mesh.count = k; mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    // A cup in somebody's hand (realistic people): the saucer stays, the cup and the coffee go along. at: room space, tilt in radians.
+    function lift(seat, at, tilt = 0) {
+      const i = seats.indexOf(seat); if (kind !== 'cafe' || plated || !mesh || i < 0) return;
+      TQ.setFromAxisAngle(TX.set(Math.cos(seat.yaw), 0, -Math.sin(seat.yaw)), -tilt);
+      for (let r = 1; r < rows.length; r++) {
+        V.set(0, rows[r][1] - .057, 0).applyQuaternion(TQ).add(at);
+        mesh.setMatrixAt(i * rows.length + r, M.compose(V, TQ, S.set(rows[r][2], rows[r][3], rows[r][2])));
+      }
+      mesh.instanceMatrix.needsUpdate = true;
     }
     function dispose() {
       if (!mesh) return;
@@ -2345,7 +2355,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
       if (id==='mandu') return [side > 0 ? -.08 : .036,.43,.79];
       return [-side*.04,.401,side > 0 ? .808 : .821];
     }
-    return { place, dispose, bite, chop: ['roll','sushi','grill','mandu'].includes(id), get plated() { return plated; } };
+    return { place, lift, dispose, bite, chop: ['roll','sushi','grill','mandu'].includes(id), get plated() { return plated; } };
   }
   function serve(x, z, yaw, dish) {
     food?.dispose(); food = trays(1, dish);

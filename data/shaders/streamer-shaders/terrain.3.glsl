@@ -19,6 +19,7 @@ float gf=(1.-S(810000.,2250000.,d2))*gM,gh=trH2L(vTrL.xz,.36,vec2(0.)),gStep=sin
 pN+=vec3((gh-trH2L(vTrL.xz,.36,vec2(vec2(.25,0.))))*1.15,gStep*.48,(gh-trH2L(vTrL.xz,.36,vec2(vec2(0.,.25))))*1.15)*gf;\
 pW=max(pW,gf*.85);\
 }\
-if(pW>.001)normal=normalize(mix(normal,normalize((viewMatrix*vec4(normalize(pN),0.)).xyz),pW));\
-}\
-}
+/* wood */
+if(canopyK>.002){pN=mix(pN,tN,canopyK)+crownN;pW=max(pW,canopyK);}
+/* /wood */
+if(pW>.001)normal=normalize(mix(normal,normalize((viewMatrix*vec4(normalize(pN),0.)).xyz),pW));}}

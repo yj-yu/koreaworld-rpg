@@ -15,7 +15,7 @@ assert.equal(designOf(1, '스마트 모바일'), 5);
 for (let c = 0; c < 6; c++) for (let r = 0; r < 1; r += .1) { const d = designOf(c, '', r); assert.ok(d >= 0 && d < DESIGNS); }
 
 // rates over many shops (estimates, kept within sane bounds) and opening hours
-const count = (cat, h) => { const n = Array(8).fill(0); for (let s = 0; s < 4000; s++) for (const it of clutterOf(cat, '', s * 7919 + 13, h)) n[it[0]]++; return n.map(v => v / 4000); };
+const count = (cat, h) => { const n = Array(9).fill(0); for (let s = 0; s < 4000; s++) for (const it of clutterOf(cat, '', s * 7919 + 13, h)) n[it[0]]++; return n.map(v => v / 4000); };
 const food = count(0, 12), shop = count(1, 13), night = count(0, 4), early = count(1, 8);
 assert.ok(food[PART.board] > .45 && food[PART.board] < .65, 'food boards ' + food[PART.board]);
 assert.ok(shop[PART.board] > .27 && shop[PART.board] < .43, 'shop boards ' + shop[PART.board]);
@@ -32,6 +32,7 @@ assert.ok(shopNight[PART.bags] > .24 && shopNight[PART.bags] < .36);
 assert.ok(food[PART.moto] > .4 && food[PART.moto] < .55 && food16[PART.moto] < .2 && shop[PART.moto] === 0 && night[PART.moto] === 0, 'motorbikes ' + food[PART.moto]);
 assert.ok(shop[PART.xbanner] > .24 && shop[PART.xbanner] < .36 && night[PART.xbanner] === 0);
 assert.ok(night[PART.standpipe] > .2 && night[PART.standpipe] < .3);
+assert.ok(eve[PART.lightbox] > .3 && eve[PART.lightbox] < .46 && night[PART.lightbox] === 0, 'light boxes ' + eve[PART.lightbox]);
 for (const it of clutterOf(0, '', 4242, 21)) if (it[0] === PART.bags || it[0] === PART.moto) assert.equal(it[7], 1, 'kerb items measure from the kerb');
 assert.equal(bannerOf(2, '맑은 피부과의원'), 0); assert.equal(bannerOf(2, '수학의 정석 학원'), 1); assert.equal(bannerOf(2, '바디 피트니스'), 2); assert.equal(bannerOf(0, ''), 3);
 for (let r = 0; r < 1; r += .1) { const d = bannerOf(1, '', r); assert.ok(d >= 0 && d < BANNERS); }
@@ -52,9 +53,18 @@ for (const f of ['street-clutter.js', 'cabinet-wear.js']) {
 console.log('PASS street-clutter', { food: food.map(v => +v.toFixed(2)), shop: shop.map(v => +v.toFixed(2)) });
 {
   const { treeClutterOf } = await import('../public/props-ext/street-clutter.js');
-  const n = Array(8).fill(0), d = Array(8).fill(0);
+  const n = Array(9).fill(0), d = Array(9).fill(0);
   for (let s = 0; s < 4000; s++) { for (const it of treeClutterOf(s * 31 + 7, 21)) n[it[0]]++; for (const it of treeClutterOf(s * 31 + 7, 13)) d[it[0]]++; }
   assert.ok(n[PART.bags] / 4000 > .24 && n[PART.bags] / 4000 < .36 && d[PART.bags] / 4000 < .19, 'tree bags');
   assert.ok(d[PART.xbanner] / 4000 > .1 && n[PART.xbanner] === 0 && d[PART.standpipe] / 4000 > .3 && d[PART.standpipe] / 4000 < .4);
   console.log('PASS tree clutter', { night: n.map(v => +(v / 4000).toFixed(2)) });
+}
+{
+  const { frontageOf, FRONT_SLOTS } = await import('../public/props-ext/street-clutter.js');
+  let day = 0, night = 0, boardsNight = 0;
+  for (let s = 0; s < 2000; s++) { day += frontageOf(s * 13 + 5, 13).length; const n = frontageOf(s * 13 + 5, 3); night += n.length; boardsNight += n.filter(i => i[0] === PART.board || i[0] === PART.xbanner || i[0] === PART.lightbox).length; }
+  assert.ok(day / 2000 > 2 && day / 2000 < 3.2, 'frontage items per 27 m by day ' + day / 2000);
+  assert.equal(boardsNight, 0, 'no boards or banners out at 03:00');
+  for (const it of frontageOf(77, 13)) assert.ok(FRONT_SLOTS.includes(it[1]) && it[7] === 4);
+  console.log('PASS frontage', { day: day / 2000, night: night / 2000 });
 }

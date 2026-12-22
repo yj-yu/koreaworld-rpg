@@ -8,7 +8,7 @@ import { matchingBusLanes } from './bus-lanes.js';
 import { BOARD_RADIUS, WAVE_RADIUS, canWaveToBus, waveToBus, stepBusDoors, frameBusExit } from './bus-call.js';
 import * as THREE from '../three-ns.js';
 import { InstancedBufferAttribute } from 'three';
-import { finishCar, fleetTurn, carWet } from '../fleet/exterior.js';
+import { finishCar, fleetTurn, carWet, carSnow } from '../fleet/exterior.js';
 import { parkedGeometry, loadTrafficPack as _loadTrafficPack } from '../fleet/models.js';
 export { setFleetSpecs } from '../fleet/specs.js';
 import { setTrafficMeta, getTrafficMeta, patchShader, colorPart, dressRoad, postFoot } from '../props/streetlights.js';
@@ -225,10 +225,9 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   // 비,눈이 오면 낮에도 전조등,미등을 켠다.
   // 낮에도 비, 눈, 안개(실황 날씨 코드 45, 48)면 전조등 켬 (도로교통법 제37조 1항 2호: 안개가 끼거나 비 또는 눈이 올 때)
   const todN = (g = globalThis.__game) => Mmax(TOD_N[g?.env?.tod] ?? +(scene?.fog?.color?.r < 0.15), g?.env?.dark || 0, /rain|snow/.test(g?.weather?.mode) || g?.weather?.foggy ? 0.3 : 0), uNight = { value: todN() };
-  // 차 위 눈: 눈이 오거나 쌓여 있으면(weather.snow, 실황 snowCover 중 큰 값) 지붕, 보닛처럼 위를 보는 면을 하얗게(최대 75%, 추정: 달리는 차는
-  // 덜 남지만 단순화). 세계 위쪽을 뷰 공간으로 돌려 법선과 비교, 셰이더 몇 줄이라 그리기 호출은 늘지 않음
-  const vSnowOf = (W = globalThis.__game?.weather) => Mmin(1, Mmax(+W?.snow || 0, +W?.snowCover || 0)) * .75, uVSnow = { value: 0 };
-  const VSNOW_F = 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.9,.92),uVSnow*smoothstep(.55,.9,dot(normal,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz))));';
+  // 차 위 눈(0~1): 어디에 얼마나 남는지는 셰이더(scripts/patches/car-coat.mjs snow), 저사양은 위를 보는 면만 하얗게
+  const vSnowOf = (W = globalThis.__game?.weather) => Mmin(1, +(W?.lying ?? Mmax(+W?.snow || 0, +W?.snowCover || 0)) || 0), uVSnow = carSnow;
+  const VSNOW_F = '#ifndef CAR_CABIN\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.9,.92),uVSnow*.75*smoothstep(.55,.9,dot(normal,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz))));\n#endif';
   const ps = (s, v, f) => { s.vertexShader = patchShader(s.vertexShader, v); s.fragmentShader = patchShader(s.fragmentShader, f); };
   const inc = a => a.map(([k, b]) => [k, `#include <${k}>\n${b}`]);
   const displays = busDisplay((TM.agentSpec || []).reduce((n, a) => n + (a[4] ? a[3] : 0), 0));
@@ -240,12 +239,19 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     s.uniforms.uBusRows = { value: [0, 0] };
     const V = TM.veh;
     ps(s, inc([['common', V[0]], ['color_vertex', V[1]]]), inc([['common', V[2]], ['emissivemap_fragment', V[3]], ['lights_fragment_maps', TM.vehGlass || '']]).concat([['lights_fragment_begin', V[6] || '#include <lights_fragment_begin>']])); // V[6]: scripts/patches/car-coat.mjs
-    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + VSNOW_F).replace('void main', 'uniform float uVSnow;\nvoid main');
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + VSNOW_F + '\n').replace('void main', '#ifndef CAR_CABIN\nuniform float uVSnow;\n#endif\nvoid main');
     s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + V[5]).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + V[4] + '\n#ifndef TGLB\ntransformed*=1.-aHid;\n#endif').replace('void main', '#ifndef TGLB\nattribute float aHid;\n#endif\nvoid main');
     streamer?.lampBody?.(s);
   };
   // 바퀴 굴림, 등, 실내를 차종마다 넣은 재질: traffic-ext/sign-wheel.js
-  const wheelMat = (base, g, name) => finishCar(sw().wheelMat(base, g, name, TM, lowSpec), g, name);
+  const wheelMat = (base, g, name) => Object.assign(finishCar(sw().wheelMat(base, g, name, TM, lowSpec), g, name), { plain: plainMat });
+  // 위 셰이더가 컴파일 중이거나 기기에서 실패하면 zero-hitch.js가 대신 그리는 단순한 재질. 차가 그림자만 남기고 사라지지 않게 한다.
+  const plainMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  plainMat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
+#ifdef USE_INSTANCING_COLOR
+vec3 tint=instanceColor;if(tint.r>1.5){tint-=2.;tint.b=mod(tint.b,256.);tint=floor(tint)/255.;}
+vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4)vColor.xyz*=tint;
+#endif`); };
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const signalPoleMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.42, roughness: 0.4, envMapIntensity: 1.15 });
   signalPoleMat.onBeforeCompile = postFoot; signalPoleMat.customProgramCacheKey = () => 'signal-pole-foot';
@@ -323,8 +329,8 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     im.riderSlots = model === 'scooter_125' ? cap : 0;
     im.fit = hullFit(im.geometry); if (im.riderSlots) im.fitR = hullFit(im.geometry, true);
     riderCap += im.riderSlots;
-    im.count = rsv ? tot : cap < cnt || pk < 0 ? cap : tot;
-    if (pk >= 0) { im.vehicleModel = model; pkIM[pk] = im; im.pk0 = cnt; for (let i = cnt; i < tot; i++) setM(im, i, 0, -9999, 0, 0, 0, _zeroScale); }
+    im.count = pk < 0 && !rsv ? cap : tot; // 세워 둔 차는 cnt 뒤 칸이다. 저사양에서 cap까지만 세면 그늘과 충돌만 남고 차가 안 보였다. 쉬는 칸은 크기 0이라 그리지 않는다
+    if (pk >= 0) { im.vehicleModel = model; pkIM[pk] = im; im.pk0 = cnt; for (let i = cap; i < tot; i++) setM(im, i, 0, -9999, 0, 0, 0, _zeroScale); }
     if (rsv) for (let i = cap; i < tot; i++) setM(im, i, 0, -9999, 0, 0, 0, _zeroScale);
     // 그리는 것은 im.rIM(같은 정점 버퍼 공유): 매 프레임 살아 있고 시야(여유 각) 안이며 고정밀로 옮겨지지 않은 차만 앞에서부터 채운다.
     // im은 차 칸별 자료(행렬, 색, aSig)로만 쓰고 그리지 않는다(빈 칸, 뒤쪽 차의 삼각형을 그리지 않음, DC 같음).
@@ -660,9 +666,11 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
           // 원래 칸 i로 주차 차량을 뺀다. 정차 중에도 경사와 기울기는 차체와 같아야 한다.
           if (i < slots && !im.unseated?.has(i)) {
             im.getMatrixAt(i, _m4);
-            const b = q && riders.far || riders, c = im.wear?.[i % im.wear.length];
-            if (c) b.setColorAt(b.count, _col.setRGB(c[0], c[1], c[2]));
-            b.setMatrixAt(b.count++, _m4);
+            if (!riders.seat?.(im, i, _m4)) { // seat: 실사풍 인물이 대신 탄다(traffic-ext/scooter-people.js)
+              const b = q && riders.far || riders, c = im.wear?.[i % im.wear.length];
+              if (c) b.setColorAt(b.count, _col.setRGB(c[0], c[1], c[2]));
+              b.setMatrixAt(b.count++, _m4);
+            }
           }
           put(q ? w : t ? S : r, q ? f++ : t ? s++ : n++, M, C, i, im.sigA[i] + 32 * i);
         }
@@ -3255,7 +3263,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     // 비 오는 날 다니는 택시가 조금 준다 (regional.js taxiWx s, 서울 택시 리포트)
     // 22차 비평: 기기에 맞춘 차 줄임('Fewer cars on the road (50% fewer)')은 소식이 아니라 알림 대신 설정의 그래픽 화질 줄에 조용히 적는다
     devK = RX?.devTraffic ? (devF ||= RX.devTraffic(m => { const e = document.getElementById('pref-traffic'); if (e) { e.textContent = m; e.hidden = false; } }))(performance.now(), lowSpec) : 1;
-    trK = RX?.extraShare ? (trF ||= RX.extraShare())(dt, trMs, devK, lowSpec) : 0;
+    trK = RX?.extraShare ? (trF ||= RX.extraShare())(dt, trMs, devK, lowSpec, devF?.ema) : 0;
     const dnT = north ? dn * .3 : (krN && RX?.nightTaxi ? Mmax(dn, RX.nightTaxi(px, pz, rushH, manifest.origin)) : dn) * (RX?.taxiWx ? RX.taxiWx(wd).s : 1) * (krN && RX?.taxiSido ? RX.taxiSido(px, pz, manifest.origin) : 1);
     // [BLDG-A] V52 regional night mix (traffic-ext/regional.js nightShare): taxis and trucks run in larger shares, private cars in a smaller one.
     //   dnW = share / dn divides the agent's hash in the off test below (hash / w > dn is hash > share; a taxi on a Friday or

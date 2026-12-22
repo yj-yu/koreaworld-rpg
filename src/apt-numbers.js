@@ -39,10 +39,10 @@ export function* placeNumbersSteps({ coll: own, bAt, H: heightAt, kr }) {
 
 export function createAptNumbers(o) {
   const cv = document.createElement('canvas'), c = cv.getContext?.('2d');
-  cv.width = 64 * G; cv.height = 96;
+  cv.width = 128 * G; cv.height = 192;
   if (c) {
-    c.fillStyle = '#fff'; c.font = 'bold 80px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    for (let k = 0; k < G; k++) c.fillText(k < 10 ? k : '동', 64 * k + 32, 50, 52); // 칸(64px) 중앙 정렬('1'과 '동' 간격 균일)
+    c.fillStyle = '#fff'; c.font = 'bold 160px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (let k = 0; k < G; k++) c.fillText(k < 10 ? k : '동', 128 * k + 64, 100, 104); // 칸(128px) 중앙 정렬('1'과 '동' 간격 균일)
   }
   // 11개 글자 사각형(uv = 아틀라스 k칸) 병합 → 위치는 원점으로 접고 morph k가 k번 사각형만 펼침
   const geo = mergeGeometries([...Array(G)].map((_, k) => { const g = new THREE.PlaneGeometry(1.7, 2.6), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setX(i, (k + u.getX(i)) / G); return g; }));
@@ -51,7 +51,7 @@ export function createAptNumbers(o) {
   p.array.fill(0); geo.morphTargetsRelative = true;
   const m = new THREE.Matrix4(), ms = new THREE.Matrix4(), mo = { morphTargetInfluences: Array(G).fill(0) };
   return createStreetProps({
-    ...o, geometry: geo, material: new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv), /* 흰 글자라 색공간 무관 */ alphaTest: 0.5, color: 0x33415c }),
+    ...o, geometry: geo, material: new THREE.MeshLambertMaterial({ map: Object.assign(new THREE.CanvasTexture(cv), { anisotropy: 4 }), /* 흰 글자라 색공간 무관 */ transparent: true, depthWrite: false, alphaTest: 0.03, /* 멀리서 획이 뭉개지지 않게 가장자리를 섞는다 */ color: 0x33415c }),
     maxCount: 800, radius: [700, 350], move: 120, target: 'coll', morph: 1, mo, // 공용부가 count=maxCount일 때 mo(11개)로 morph 텍스처 미리 할당(기본 write 대신 아래 write)
     compute: ctx => placeNumbersSteps({ ...ctx, kr: !!o.manifest?.chunks && !o.manifest.chunks[ctx.tx + ',' + ctx.tz] }),
     write: (q, i, mesh) => { m.makeRotationY(q.yaw); if (q.sc) m.multiply(ms.makeScale(q.sc, q.sc, 1)); mesh.setMatrixAt(i, m.setPosition(q.x, q.y, q.z)); mo.morphTargetInfluences.fill(0)[q.g] = 1; mesh.setMorphAt(i, mo); },

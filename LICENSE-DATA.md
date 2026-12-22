@@ -23,6 +23,15 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   AWS Terrain Tiles (SRTM / ETOPO1 / GMTED2010 public domain sources)
 - PBR Textures and Modular Citizen / Avatar Meshes (`public/textures/`, `public/avatar-assets/`):
   Poly Haven and Quaternius (CC0-1.0 Public Domain)
+- Realistic people (`scripts/people/`, packs `*.kpl`, in preparation, not shown to visitors yet):
+  bodies, skin, eyes and brows from MakeHuman data 1.1.1 (CC0-1.0), sewing patterns by FreeSewing 4.10.2
+  (MIT, Joost De Cock and contributors), three layered hairstyles rebuilt after hair by Elvaerwyn
+  (MakeHuman asset pack hair02, CC BY, scripts/people/HAIR-CREDITS.md), some garments and shoes by MakeHuman
+  community authors (CC0, CC BY 3.0, CC BY 4.0, changed by KO-OP, listed one by one in docs/ASSETS.md),
+  everything else by KO-OP (CC-BY-SA-4.0).
+  실사풍 인물(준비 중): 몸, 피부, 눈, 눈썹은 MakeHuman(CC0), 재단 패턴은 FreeSewing(MIT),
+  레이어드 머리 세 가지는 Elvaerwyn의 머리(CC BY)를 따라 다시 만든 것, 일부 기성 옷과 신발은
+  MakeHuman 공동체 제작자들(CC0, CC BY, 목록은 docs/ASSETS.md), 나머지는 KO-OP 제작입니다.
 - Recorded human motion (`public/avatar-assets/motion.bin`), retargeted and shortened by KO-OP:
   The 100STYLE Dataset - Ian Mason (Ian Mason, Sebastian Starke, Taku Komura; CC-BY-4.0,
   https://www.ianxmason.com/100style/) and the CMU Graphics Lab Motion Capture Database. "The data used in

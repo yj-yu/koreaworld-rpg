@@ -22,6 +22,9 @@ export function releaseUploads(attributes, now = () => performance.now()) {
   const update = attributes.update, queue = [];
   attributes.update = function (attribute, type) {
     const known = this.has(attribute) && this.get(attribute).version !== undefined;
+    // 3. Three sends anything marked as often changed to the GPU for every draw, changed or not. WebGLRenderer looks at
+    // the version only. At Gangnam it was 15 MB in 190 parts a frame, a third of the time the renderer took.
+    if (known && this.get(attribute).version >= attribute.version) return;
     update.call(this, attribute, type);
     if (!known && Object.hasOwn(attribute, 'onUploadCallback')) queue.push([now() + WAIT, attribute]);
   };

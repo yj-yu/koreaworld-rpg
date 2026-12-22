@@ -2,6 +2,8 @@ name: Merge train
 # Lands every PR labelled "ready to merge" as one combined, checked result. See README.md in this folder.
 # This job never runs code from a PR. It joins branches as git objects and starts checks.yml on the result.
 on:
+  push:
+    branches: [main] # A PR merged by hand is published by the same rule as the others.
   workflow_run:
     workflows: [Quality Gate CI]
     types: [completed]

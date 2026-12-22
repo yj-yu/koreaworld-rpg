@@ -5,7 +5,7 @@ const cars = /^(?:traffic-)?(?:sedan(?:_[cl]|_mid)?|suv(?:_c|_mid|_ev)?|kcar_box
 // 트럭과 버스. 유리는 빨강이 초록의 절반인 어두운 청록 계조이고, 칠은 운전실의 밝은 색뿐이다(적재함 회색은 뺀다). 시내버스 유리는 버스 셰이더가 그린다.
 const trucks = /^traffic-(?:truck|garbage|dump|container|mixer|sweeper|tow|crane|excav|coach|firetruck|(?:blue|green)Bus)$/;
 // 플레이어 차량의 기존 후미등 표면만 제동 때 밝힌다. 교통 차량은 aSig를 쓴다.
-export const fleetBrake = { value: 0 }, fleetNight = { value: 0 }, fleetTurn = { value: 0 }, carWet = { value: 0 }; // carWet: streamer.js uWet
+export const fleetBrake = { value: 0 }, fleetNight = { value: 0 }, fleetTurn = { value: 0 }, carWet = { value: 0 }, carSnow = { value: 0 }; // carWet: streamer.js uWet, carSnow: traffic uVSnow
 let plate;
 export const setPlateFinish = data => { plate = data; };
 const fleetMaterials = new WeakMap();
@@ -142,7 +142,7 @@ export function finishCar(m, g, id, part) {
   m.onBeforeCompile = shader => {
     prev(shader);
     shader.uniforms.fleetNight = fleetNight;
-    shader.uniforms.uWet = carWet;
+    shader.uniforms.uWet = carWet; shader.uniforms.uVSnow = carSnow;
     shader.uniforms.uCar = { value: part?.p || [0, 0, 0] };
     shader.uniforms.fleetTurn = fleetTurn;
     shader.uniforms.fleetBrake = part ? fleetBrake : { value: 0 };

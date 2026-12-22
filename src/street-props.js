@@ -13,7 +13,7 @@
 //   write(item, i, mesh) : 인스턴스 i에 행렬,색,morph를 씀(재배치 때 반경 안 항목마다)
 //   onRebuild(placed, x, z, radius) : 선택, 인스턴스 외 부가 버퍼(예: 전선) 갱신
 //   항목은 { x, z, … } (반경 판정에 x*z 사용)
-// 대상 청크(target): 'road'(기본) roadSegs가 있는 청크, 'shop' 상가 띠 메시가 있는 청크, 'coll' collider가 있는 청크만 compute
+// 대상 청크(target): 'road'(기본) roadSegs가 있는 청크, 'shop' 상가 띠 메시가 있는 청크, 'coll' collider가 있는 청크만 compute, 'land' 모든 청크(숲 바닥)
 // 무효화: 이웃 3×3마다 첫 roadSeg 객체,길 수,collider 배열 객체,지형 타일 로딩 여부, 이 청크 shop geometry 중 하나라도 바뀌면 그 청크만 다시 compute
 //   (서명은 복사 없이 비교, 이웃 목록 복사,격자는 실제 재계산 청크만)
 // 분산: 재배치 한 번에 새 청크 compute는 1개, 남으면 다음 프레임에 이어서(pending). 그 1개도 이웃 목록,격자,compute(생성기면) 단계를

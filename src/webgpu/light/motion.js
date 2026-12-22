@@ -6,6 +6,7 @@
 // would keep the camera of an older frame, so anything still must need no value of its own.
 import { Matrix4, Vector4 } from 'three/webgpu';
 import { Fn, instanceIndex, positionView, renderGroup, uniform, uniformArray, varying, vec2, vec4 } from 'three/tsl';
+import { followsObject } from '../still.js';
 
 // Traffic is drawn as many copies of a few models. Copies change their place in the list from frame to frame.
 const MOST = 128, movers = /^(traffic-(?!light|road)|scooter|seoul-cyclists)/;
@@ -36,7 +37,7 @@ export function createMotion() {
   // Products are made here in double precision. In the shader, coordinates 20 km from the
   // origin round differently for each matrix and a still picture would seem to creep.
   // From where the camera sees a point of this object now to where the same camera would have seen it a frame ago.
-  const own = uniform(step).onObjectUpdate(({ object }) => {
+  const own = followsObject(uniform(step)).onObjectUpdate(({ object }) => {
     let d = known.get(object);
     if (!d) known.set(object, d = { frame, now: object.matrixWorld.clone(), last: object.matrixWorld.clone() });
     if (d.frame !== frame) {

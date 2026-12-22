@@ -1,464 +1,670 @@
-"""Bake the Dongdaemun Design Plaza at the game's existing 37.5665, 127.0092 anchor.
+"""Build the Dongdaemun Design Plaza at the game's 37.5665, 127.0092 anchor.
 
-blender -b -t 1 --python-exit-code 1 -P scripts/blender/gen_ddp.py
-Requires Blender 4.3, Pillow and the repository's Node dependencies.
+/path/to/python scripts/blender/gen_ddp.py [out.glb]
+Needs numpy, Pillow, shapely and Blender's Python module (bpy, for its constrained
+triangulation), plus the repository's Node dependencies.
 
-Local X east, Y up, Z south. The full multisite Overture footprint (2026-11-18.0,
-data/gwanghwamun/overture-ddp.json, OSM contributors, ODbL) extends about 200 m
-north into separately occupied chunks. This model compresses the main halls into
-the existing central site and preserves its collision rectangle and DEM anchor.
-Heights, panel layout, profile, roof gardens and architectural lighting are estimates.
-Original procedural materials. Public photographs used for visual reference only:
+Local X east, Y up, Z south, metres. The plan comes from the building outline in
+data/gwanghwamun/overture-ddp.json (Overture 2026-11-18.0, OSM contributors, ODbL):
+185 m by 274 m, 22,600 m2. It is
+modelled whole, at its true position and scale.
+
+Published facts: 29 m high, 45,133 aluminium panels on about 33,000 m2 of facade
+(so 0.86 m2 on average, drawn here as a 1.3 m module), perforated panels lit from
+behind, exposed concrete below, planted roof. Overhangs, section, panel layout,
+openings, planting borders and light positions are estimates. Photographs, for
+reference only, nothing copied from them:
 https://commons.wikimedia.org/wiki/File:Dongdaemun_Design_Plaza_-_DDP2376.jpg
-https://commons.wikimedia.org/wiki/File:Dongdaemun_Design_Plaza_%26_Park.jpg
-https://commons.wikimedia.org/wiki/File:20240601_144028_Dongdaemun_Design_Plaza,_Seoul_08.jpg
+https://commons.wikimedia.org/wiki/File:Dongdaemun,_Seoul_(1).jpg
 https://commons.wikimedia.org/wiki/File:Dongdaemun_Design_Plaza_grass.jpg
 """
+import io
+import json
 import math
-import random
+import struct
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
-import bpy
+import numpy as np
+import shapely
+import bpy  # noqa: F401  registers mathutils
 from mathutils import Vector
-from PIL import Image, ImageDraw
+from mathutils.geometry import delaunay_2d_cdt
+from PIL import Image, ImageDraw, ImageFilter
+from shapely.geometry import LineString, Polygon
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / 'public/models/heroes/ddp.glb'
-N = 128
-TAU = math.tau
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'public/models/heroes/ddp.glb'
+LAT, LON, KX, KZ = 37.5665, 127.0092, 88237.38, 110950
+PANEL = 1.3
+TOP = 29.0
+RNG = np.random.default_rng(2014)
 
 
-def clamp(n):
-    return min(1, max(0, n))
+# ---------------------------------------------------------------- textures
+
+def webp(rgb, q):
+    b = io.BytesIO()
+    Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).save(b, 'WEBP', quality=q, method=6)
+    return b.getvalue()
 
 
-def rgb(base, k):
-    return tuple(max(0, min(255, round(v*k))) for v in base)
+def skin_day():
+    """16 by 16 panels: base colour, and a normal map with a slight set per panel.
 
-
-def aluminium():
-    """A repeat of 16 columns. V travels from the underside to the roof garden.
-
-    The pores, seams and pools of window light share UVs. No individual panel
-    geometry or separate lamps. The slight directional tint suggests brushed metal.
+    Hand-fitted sheets never lie in one plane, so every panel mirrors a slightly
+    different piece of sky. That, not paint, is what makes the facade read as metal.
     """
-    rng = random.Random(1616)
-    day = Image.new('RGB', (512, 1024), '#777c80')
-    night = Image.new('RGB', day.size, '#171e2a')
-    a, b = ImageDraw.Draw(day), ImageDraw.Draw(night)
-    # Continuous tone along each course. Broad lower bounce, cool reflected
-    # sky above the leading edge, warm pinpricks under the perforated sheet.
-    for row in range(32):
-        for col in range(16):
-            x, y = 32*col, 32*(31-row)
-            k = rng.uniform(.911, 1.043)
-            perforated = 3 <= row < 21 and rng.random() < (.73 if 9 <= row < 16 else .24)
-            warm = rng.random() > .25
-            peak = rng.uniform(.65, 1.08)
-            cx = rng.randrange(8, 23)
-            for j in range(32):
-                h = row + (31-j)/32
-                glow = (.44*math.exp(-((h-2)/4)**2) + .30*math.exp(-((h-13)/3.2)**2)
-                        + .17*math.exp(-((h-18)/6)**2))
-                color = tuple(round(k*(v+glow*light)) for v, light in zip((24, 31, 49), (196, 176, 136)))
-                b.line((x, y+j, x+31, y+j), fill=color)
-            a.rectangle((x, y, x+31, y+31), fill=rgb((224, 230, 236), k))
-            a.line((x+1, y+1, x+31, y+1), fill=rgb((240, 245, 250), k))
-            if perforated:
-                for j in range(3, 32, 3):
-                    for i in range(2+(j%2), 31, 3):
-                        a.point((x+i, y+j), fill=(83, 91, 103))
-                if rng.random() < .52:
-                    lamp = (248, 216, 172) if warm else (174, 213, 255)
-                    for j in range(3, 31, 3):
-                        for i in range(2+(j%2), 31, 3):
-                            f = peak*math.exp(-((i-cx)/8)**2-((j-23)/10)**2)
-                            if f < .10:
-                                continue
-                            v = night.getpixel((x+i, y+j))
-                            b.rectangle((x+i, y+j, x+i+1, y+j+1),
-                                        tuple(min(255, v[q]+round(f*lamp[q])) for q in range(3)))
-            for sheet, ink in ((a, (105, 113, 121)), (b, (18, 23, 34))):
-                sheet.line((x+31, y, x, y, x, y+31), fill=ink)
-    # A slim horizontal reveal sits just below the widest part of the rolled edge.
-    a.rectangle((0, 687, 511, 691), '#677279')
-    b.rectangle((0, 687, 511, 691), '#293342')
-    a.line((0, 686, 511, 686), '#f2f6f8', 2)
-    b.line((0, 686, 511, 686), '#aea293', 1)
-    return day, night
+    n, c = 1024, 64
+    y, x = np.mgrid[0:n, 0:n]
+    px, py = x % c, y % c
+    ix, iy = x//c, y//c
+    tone = RNG.normal(0, .026, (16, 16)) + np.where(RNG.random((16, 16)) < .10, -.05, 0)
+    kind = RNG.random((16, 16))              # share of perforated sheets, clustered
+    kind = (kind + np.roll(kind, 1, 0) + np.roll(kind, 1, 1))/3
+    holes = kind < .40
+    streak = np.repeat(RNG.normal(0, .012, (1, n)), n, 0)
+    lum = .82*(1 + tone[iy, ix] + streak)
+    dot = ((px % 5 - 2)**2 + ((py + 2*((px//5) % 2)) % 5 - 2)**2) < 2.6
+    inside = (px > 5) & (px < c-5) & (py > 5) & (py < c-5)
+    lum = np.where(holes[iy, ix] & inside & dot, lum*.52, lum)
+    joint = (px < 2) | (py < 2)
+    lum = np.where(joint, .16, lum)
+    lum = np.where((py == 2) | (px == 2), lum*1.08, lum)
+    warm = RNG.normal(0, .012, (16, 16))[iy, ix]
+    rgb = np.stack([lum*(1+warm), lum*1.006, lum*(1.018-warm)], -1)*255
+    # Each sheet is set by up to about 1.6 degrees and dished by a hair.
+    sx, sy = RNG.normal(0, .017, (2, 16, 16))
+    nx = sx[iy, ix] + .022*(px/c-.5)
+    ny = sy[iy, ix] + .022*(py/c-.5)
+    for p, sgn in ((px, 1), (py, 1)):
+        g = np.where(p < 2, -.5, np.where(p == c-1, .5, 0))*sgn
+        if p is px:
+            nx = nx + g
+        else:
+            ny = ny + g
+    nz = np.ones_like(nx)
+    l = np.sqrt(nx*nx+ny*ny+1)
+    # Image rows run down while V runs up in the mesh here, handled in the UVs.
+    nm = np.stack([nx/l, ny/l, nz/l], -1)*127.5+127.5
+    return webp(rgb, 80), webp(nm, 88)
 
 
-def storefront():
-    """Smoky reflections on the outside, varying bays of light behind mullions."""
-    day = Image.new('RGB', (512, 384), '#101c29')
-    night = Image.new('RGB', day.size, '#132332')
-    a, b = ImageDraw.Draw(day), ImageDraw.Draw(night)
-    rng = random.Random(917)
+def skin_night():
+    """32 by 32 panels, V from the soffit up. Row 31 stays dark for the roof.
+
+    Lamps sit behind the lower edge of scattered groups of perforated panels and
+    fade upwards through the holes. The rest of the skin is a dull bronze grey
+    from the street, with a warm wash under the belly.
+    """
+    n, c = 2048, 64
+    im = np.zeros((n, n, 3), np.float32)
+    y, x = np.mgrid[0:c, 0:c].astype(np.float32)
+    up = (c-1-y)/c                                   # 0 at the lower edge
+    hole = ((x % 4 - 1.5)**2 + ((y + 2*((x//4) % 2)) % 4 - 1.5)**2) < 1.9
+    hole &= (x > 3) & (x < c-3) & (y > 3) & (y < c-3)
+    field = RNG.random((8, 8))
+    field = np.asarray(Image.fromarray((np.tile(field, (3, 3))*255).astype(np.uint8)).resize((96, 96), Image.BICUBIC))[32:64, 32:64]/255
+    for r in range(32):
+        # r counts panel courses upwards from the ground wall.
+        wash = .85*math.exp(-((r-5)/4.6)**2) + .26
+        if r > 26:
+            wash *= max(0, (31-r)/5)**1.5
+        for k in range(32):
+            t = wash*RNG.uniform(.78, 1.14)
+            base = np.array([70, 58, 45])*t
+            cell = np.repeat(np.repeat(base[None, None], c, 0), c, 1)
+            chance = np.clip((field[r, k]-.44)*2.6, 0, .95)*math.exp(-((r-14.5)/6.0)**2)*1.35
+            if 6 < r < 26 and RNG.random() < chance:
+                cx, p = c*RNG.uniform(.35, .65), RNG.uniform(.55, 1.15)
+                cone = np.exp(-((x-cx)/(9+20*up))**2 - (up/.52)**2)
+                hot = np.exp(-((x-cx)/5)**2 - ((up-.05)/.07)**2)
+                lamp = np.array([255, 224, 184]) if RNG.random() < .86 else np.array([232, 238, 255])
+                cell = cell + lamp[None, None]*(p*(cone*np.where(hole, 1.0, .20) + .85*hot))[..., None]
+            cell[(x < 2) | (y < 2)] *= .22
+            oy = n-(r+1)*c
+            im[oy:oy+c, k*c:(k+1)*c] = cell
+    im[:c+2] = 0
+    glow = np.asarray(Image.fromarray(np.clip(im, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(10)), np.float32)
+    return webp(im + .30*glow, 74)
+
+
+# Site atlas, 1024 square, V bands counted from the top: storefront, concrete, turf, lamp.
+BANDS = {'glass': (0, 480), 'concrete': (488, 736), 'turf': (744, 992), 'lamp': (1000, 1024)}
+
+
+def band(name, v):
+    a, b = BANDS[name]
+    return (b-2-(b-a-4)*v)/1024
+
+
+def site_maps():
+    day = np.zeros((1024, 1024, 3), np.float32)
+    night = np.zeros_like(day)
+    # Storefront: 16 bays. Lobby floors, ceiling lines and people-scale dark forms.
     for i in range(16):
-        x = i * 32
-        k = .77 + rng.random()*.19
-        lamp = rng.choice([(217, 183, 143), (170, 162, 147), (145, 172, 193), (98, 105, 114)])
-        for j in range(256):
-            h = 1-j/256
-            sky = .42 + .47*h + .22*math.exp(-((h-.56)/.073)**2)
-            a.line((x, j, x+31, j), fill=rgb((90, 133, 159), sky*k))
-            b.line((x, j, x+31, j), fill=rgb(lamp, k*(.31+.42*h)))
-        # Recessed transoms and reflected skyline, including unlit office bays.
-        for q in range(3):
-            dx = x + q*11
-            height = rng.randint(43, 116)
-            a.rectangle((dx, height, dx+7, 144), rgb((49, 78, 96), k))
-            b.rectangle((dx, height, dx+7, 144), rgb(lamp, .27*k))
-            for y in range(height+4, 137, 8):
-                if rng.random() > .55:
-                    b.line((dx+2, y, dx+5, y), fill=rgb(lamp, .62*k))
-        for y in (3, 62, 145, 231):
-            a.rectangle((x, y, x+31, y+2), '#203342')
-            b.rectangle((x, y, x+31, y+2), '#121a24')
-        for y in (31, 152):
-            a.line((x+1, y, x+30, y), '#93afbb', 1)
-            b.line((x+1, y, x+30, y), '#ffe5b6', 3)
-        a.line((x, 0, x, 255), '#23323e', 2)
-        b.line((x, 0, x, 255), '#17212b', 2)
-    # Poured-concrete sign wall and a narrow warm cove in the same atlas.
-    for j in range(112):
-        a.line((0, 256+j, 511, 256+j), rgb((202, 195, 183), rng.uniform(.975, 1)))
-        for i in range(512):
-            t = j/112
-            beam = math.cos(TAU*i/128)**2
-            light = .48 + .149*beam*t + .22*(1-t)
-            b.point((i, 256+j), rgb((186, 169, 139), light))
+        w, h = 64, 480
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        v = 1-yy/h
+        k = RNG.uniform(.8, 1.08)
+        d = np.array([58, 72, 78])[None, None]*(.55+.9*v[..., None])*k
+        ceil = np.exp(-((v-.86)/.05)**2)
+        d = d + np.array([88, 86, 78])*ceil[..., None] + np.array([62, 78, 88])*np.exp(-((v-.42)/.17)**2)[..., None]*.6
+        lamp = np.array([[255, 214, 160], [255, 226, 186], [226, 232, 240]][RNG.integers(3)])
+        lit = RNG.uniform(.35, .95)
+        e = lamp[None, None]*(lit*(.22+.36*v+.55*ceil))[..., None]
+        for _ in range(4):
+            a, b = RNG.integers(0, 52), RNG.integers(5, 14)
+            top = RNG.uniform(.10, .34)
+            m = (xx > a) & (xx < a+b) & (v < top)
+            e[m] *= .30
+            d[m] *= .55
+        for q in (.18, .5, .82):                         # downlights
+            e += lamp[None, None]*(.9*np.exp(-((xx/w-q)/.045)**2-((v-.875)/.012)**2))[..., None]
+        for line in (.005, .34, .67, .995):
+            m = abs(v-line) < .008
+            d[m] = (30, 34, 37)
+            e[m] *= .1
+        m = (xx < 3) | (xx > 61)
+        d[m] = (34, 38, 41)
+        e[m] *= .1
+        day[0:h, i*w:(i+1)*w] = d
+        night[0:h, i*w:(i+1)*w] = e
+    # Fair-faced concrete: 8 boards, tie holes, bloom and drips.
+    a, b = BANDS['concrete']
+    h = b-a
+    yy, xx = np.mgrid[0:h, 0:1024].astype(np.float32)
+    cloud = np.asarray(Image.fromarray((RNG.random((8, 32))*255).astype(np.uint8)).resize((1024, h), Image.BICUBIC), np.float32)/255-.5
+    grain = RNG.normal(0, .02, (h, 1024))
+    lum = .56*(1+.16*cloud+grain-.08*np.exp(-(h-yy)/18)-.05*np.exp(-yy/9))
+    lum *= 1+np.repeat(RNG.normal(0, .035, 8), 128)[None, :]
+    lum[(xx % 128) < 2] *= .55
+    lum[:, :][abs(yy-h/2) < 1] *= .6
     for i in range(8):
-        a.line((64*i, 256, 64*i, 367), '#989892')
-        b.line((64*i, 256, 64*i, 367), '#544c3e')
-        for x in (12, 52):
-            for y in (272, 309, 349):
-                a.ellipse((64*i+x, y, 64*i+x+2, y+2), '#98958e')
-                b.ellipse((64*i+x, y, 64*i+x+2, y+2), '#725e4b')
-    a.rectangle((0, 368, 511, 383), '#d1c7a6')
-    b.rectangle((0, 368, 511, 383), '#ffe6bf')
-    return day, night
+        for fx in (24, 104):
+            for fy in (40, 86, 164, 210):
+                m = (xx-128*i-fx)**2+(yy-fy)**2 < 9
+                lum[m] = .27
+    day[a:b] = np.stack([lum*1.0, lum*.985, lum*.95], -1)*255
+    up = np.exp(-(h-yy)/90)*(.45+.55*np.cos((xx-64)*math.pi/128)**2)
+    night[a:b] = np.array([255, 206, 148])*(up*.42*lum/.56)[..., None]
+    # Sedum and lawn.
+    a, b = BANDS['turf']
+    h = b-a
+    fine = RNG.normal(0, .13, (h, 1024))
+    big = np.asarray(Image.fromarray((RNG.random((12, 48))*255).astype(np.uint8)).resize((1024, h), Image.BICUBIC), np.float32)/255-.5
+    l = np.clip(1+fine+.16*big, .3, 2)
+    day[a:b] = np.stack([88*l*(1+.16*big), 97*l, 54*l], -1)
+    a, b = BANDS['lamp']
+    day[a:b] = (214, 206, 190)
+    night[a:b] = (255, 222, 176)
+    return webp(day, 80), webp(night, 74)
 
+
+# ------------------------------------------------------------------- mesh
 
 class Batch:
-    """A single indexed mesh with smooth seams, optional tiling UVs and baked color."""
-    def __init__(self, name, rough, metal):
-        self.name, self.rough, self.metal = name, rough, metal
-        self.vertices, self.faces, self.colors, self.uvs = [], [], [], []
+    def __init__(self, name, rough, metal, maps, strength):
+        self.name, self.rough, self.metal, self.maps, self.strength = name, rough, metal, maps, strength
+        self.p, self.c, self.u, self.w, self.n, self.f = [], [], [], [], [], []
+        self.count = 0
 
-    def vertex(self, p, color):
-        x, y, z = p
-        self.vertices.append((x, -z, y))
-        self.colors.append((*color, 1))
-        return len(self.vertices) - 1
+    def add(self, pts, faces, colors, uv, uv1=None, normals=None):
+        pts = np.asarray(pts, float).reshape(-1, 3)
+        faces = np.asarray(faces, int).reshape(-1, 3)
+        k = len(pts)
+        if normals is None:
+            normals = np.zeros_like(pts)
+            a, b, c = pts[faces[:, 0]], pts[faces[:, 1]], pts[faces[:, 2]]
+            fn = np.cross(b-a, c-a)
+            for i in range(3):
+                np.add.at(normals, faces[:, i], fn)
+        l = np.linalg.norm(normals, axis=1, keepdims=True)
+        self.p.append(pts)
+        self.n.append(normals/np.maximum(l, 1e-9))
+        self.c.append(np.broadcast_to(np.asarray(colors, float), (k, 3)))
+        self.u.append(np.asarray(uv, float).reshape(-1, 2))
+        self.w.append(np.asarray(uv if uv1 is None else uv1, float).reshape(-1, 2))
+        self.f.append(faces+self.count)
+        self.count += k
 
-    def quad(self, points, color):
-        self.faces.append(tuple(self.vertex(p, color) for p in points))
+    def quad(self, q, uv, color=(1, 1, 1)):
+        self.add(q, [(0, 1, 2), (0, 2, 3)], color, uv)
 
-    def panel(self, points, left=0, right=1, low=.02, high=.02):
-        self.quad(points, (1, 1, 1))
-        self.uvs.extend([(left, low), (right, low), (right, high), (left, high)])
-
-    def grid(self, rows, u_repeat=1, closed=True):
-        # Every row wraps to the start and shares the seam normals. UVs are
-        # per face corner, avoiding both coincident rings and wrapping cracks.
-        ids = [[self.vertex(pt, color) for pt, color in row] for _, row in rows]
-        for j in range(len(rows)-1):
-            lower, upper = ids[j], ids[j+1]
-            bottom, top = rows[j][0], rows[j+1][0]
-            count = len(lower) if closed else len(lower)-1
-            for i in range(count):
-                q = (i+1) % len(lower)
-                self.faces.append((lower[i], lower[q], upper[q], upper[i]))
-                repeat = u_repeat[j] if isinstance(u_repeat, list) else u_repeat
-                u, v = i*repeat/count, (i+1)*repeat/count
-                self.uvs.extend([(u, bottom), (v, bottom), (v, top), (u, top)])
-        return ids[-1]
-
-    def emit(self, folder, textures=None, strength=0):
-        mesh = bpy.data.meshes.new(self.name)
-        mesh.from_pydata(self.vertices, [], self.faces)
-        mesh.polygons.foreach_set('use_smooth', [True]*len(self.faces))
-        attr = mesh.color_attributes.new(name='Color', type='BYTE_COLOR', domain='POINT')
-        attr.data.foreach_set('color', [c for rgba in self.colors for c in rgba])
-        mat = bpy.data.materials.new(self.name)
-        mat.use_nodes = True
-        nodes, links = mat.node_tree.nodes, mat.node_tree.links
-        shader = nodes.get('Principled BSDF')
-        shader.inputs['Roughness'].default_value = self.rough
-        shader.inputs['Metallic'].default_value = self.metal
-        if textures:
-            assert len(self.uvs) == len(mesh.loops)
-            uv = mesh.uv_layers.new(name='Skin')
-            uv.data.foreach_set('uv', [c for pair in self.uvs for c in pair])
-            for key, image, dest in zip(('day','night'), textures,
-                                        (shader.inputs['Base Color'], shader.inputs['Emission Color'])):
-                path = folder / (self.name + '-' + key + '.png')
-                image.save(path)
-                tex = nodes.new('ShaderNodeTexImage')
-                tex.image = bpy.data.images.load(str(path))
-                links.new(tex.outputs['Color'], dest)
-            shader.inputs['Emission Strength'].default_value = strength
-        else:
-            vcol = nodes.new('ShaderNodeVertexColor')
-            vcol.layer_name = 'Color'
-            links.new(vcol.outputs['Color'], shader.inputs['Base Color'])
-        mesh.materials.append(mat)
-        mesh.update()
-        obj = bpy.data.objects.new(self.name, mesh)
-        bpy.context.collection.objects.link(obj)
+    def beam(self, a, b, w, d, color, name='concrete', caps=False):
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        v = (b-a)/np.linalg.norm(b-a)
+        ref = np.array([0, 1, 0]) if abs(v[1]) < .95 else np.array([0, 0, 1])
+        s = np.cross(v, ref)
+        s /= np.linalg.norm(s)
+        o = np.cross(v, s)
+        ring = [s*w/2+o*d/2, -s*w/2+o*d/2, -s*w/2-o*d/2, s*w/2-o*d/2]
+        uv = [(.01, band(name, .06)), (.06, band(name, .06)), (.06, band(name, .4)), (.01, band(name, .4))]
+        for i in range(4):
+            c, e = ring[i-1], ring[i]
+            self.quad([a+c, a+e, b+e, b+c], uv, color)
+        if caps:
+            self.quad([a+q for q in reversed(ring)], uv, color)
+            self.quad([b+q for q in ring], uv, color)
 
 
-# The eave is offset from a nearly rectangular ground course. The corners roll
-# into the main facade while both long elevations dip to form opposing saddles.
-GROUND = [
-    (-42, 25), (-23, 27.5), (-3, 26.8), (18, 27.3), (40, 25.8),
-    (49, 17), (49.4, 0), (48, -19), (40, -26), (20, -27.2),
-    (-1, -26.5), (-22, -27.3), (-41, -25), (-48.7, -16), (-49.4, 0), (-49, 17),
-]
-EAVE = [
-    (-49, 32), (-25, 36), (1, 29.8), (19, 34), (43, 33),
-    (56, 22), (59, 2), (55, -15), (42, -29), (20, -35),
-    (-2, -28), (-22, -33), (-44, -33), (-57, -25), (-62, -5), (-60, 16),
-]
+def write_glb(path, batches):
+    blob, views, acc, images, textures, mats, prims = bytearray(), [], [], [], [], [], []
+
+    def view(data, target=None):
+        blob.extend(b'\0'*(-len(blob) % 4))
+        views.append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(data), **({'target': target} if target else {})})
+        blob.extend(data)
+        return len(views)-1
+
+    def accessor(a, ct, ty, target, norm=False, bounds=False):
+        o = {'bufferView': view(a.tobytes(), target), 'componentType': ct, 'count': len(a), 'type': ty}
+        if norm:
+            o['normalized'] = True
+        if bounds:
+            o['min'], o['max'] = a.min(0).tolist(), a.max(0).tolist()
+        acc.append(o)
+        return len(acc)-1
+
+    cache = {}
+
+    def texture(data):
+        if id(data) not in cache:
+            images.append({'bufferView': view(data), 'mimeType': 'image/webp'})
+            textures.append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(images)-1}}})
+            cache[id(data)] = len(textures)-1
+        return cache[id(data)]
+
+    tris = 0
+    for b in batches:
+        p, n, c, u, w, f = (np.concatenate(v) for v in (b.p, b.n, b.c, b.u, b.w, b.f))
+        area = np.linalg.norm(np.cross(p[f[:, 1]]-p[f[:, 0]], p[f[:, 2]]-p[f[:, 0]]), axis=1)
+        f = f[area > 1e-4]
+        tris += len(f)
+        at = {'POSITION': accessor(p.astype('<f4'), 5126, 'VEC3', 34962, bounds=True),
+              'NORMAL': accessor(n.astype('<f4'), 5126, 'VEC3', 34962),
+              'COLOR_0': accessor(np.c_[np.clip(c, 0, 1)*255, np.full(len(c), 255)].round().astype('u1'), 5121, 'VEC4', 34962, True),
+              'TEXCOORD_0': accessor(u.astype('<f4'), 5126, 'VEC2', 34962)}
+        second = b.maps[1] is not None
+        if second:
+            at['TEXCOORD_1'] = accessor(w.astype('<f4'), 5126, 'VEC2', 34962)
+        idx = accessor(f.ravel().astype('<u4'), 5125, 'SCALAR', 34963)
+        base, normal, night = b.maps
+        m = {'name': b.name, 'pbrMetallicRoughness': {'baseColorTexture': {'index': texture(base)}, 'roughnessFactor': b.rough, 'metallicFactor': b.metal},
+             'emissiveFactor': [1, 1, 1], 'emissiveTexture': {'index': texture(night), **({'texCoord': 1} if second else {})},
+             'extensions': {'KHR_materials_emissive_strength': {'emissiveStrength': b.strength}}}
+        if b.name != 'DDP_Skin':
+            m['doubleSided'] = True           # thin fins, reveals and coping
+        if normal is not None:
+            m['normalTexture'] = {'index': texture(normal)}
+        mats.append(m)
+        prims.append((b.name, {'attributes': at, 'indices': idx, 'material': len(mats)-1}))
+    j = {'asset': {'version': '2.0', 'generator': 'gen_ddp.py'}, 'scene': 0, 'scenes': [{'nodes': list(range(len(prims)))}],
+         'nodes': [{'mesh': i, 'name': n} for i, (n, _) in enumerate(prims)], 'meshes': [{'name': n, 'primitives': [q]} for n, q in prims],
+         'materials': mats, 'textures': textures, 'images': images, 'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497}],
+         'accessors': acc, 'bufferViews': views, 'extensionsUsed': ['EXT_texture_webp', 'KHR_materials_emissive_strength'], 'extensionsRequired': ['EXT_texture_webp']}
+    blob.extend(b'\0'*(-len(blob) % 4))
+    j['buffers'] = [{'byteLength': len(blob)}]
+    t = json.dumps(j, separators=(',', ':')).encode()
+    t += b' '*(-len(t) % 4)
+    path.write_bytes(struct.pack('<III', 0x46546c67, 2, 28+len(t)+len(blob)) + struct.pack('<II', len(t), 0x4e4f534a) + t
+                     + struct.pack('<II', len(blob), 0x004e4942) + bytes(blob))
+    return tris
 
 
-def spline(points, t):
-    k = int(t) % len(points)
-    u = t-math.floor(t)
-    a, b, c, d = (Vector(points[(k+q) % len(points)]) for q in (-1, 0, 1, 2))
-    return b + .5*u*((c-a) + u*((2*a-5*b+4*c-d) + u*(3*b-a-3*c+d)))
+# ------------------------------------------------------------------- plan
+
+def outline():
+    d = json.loads((ROOT/'data/gwanghwamun/overture-ddp.json').read_text())
+    ring = next(b['g']['c'] for b in d['buildings'] if b['name'] == '동대문디자인플라자')
+    p = Polygon([((lon-LON)*KX, -(lat-LAT)*KZ) for lat, lon in ring])
+    p = p.buffer(3, 32).buffer(-15, 32).buffer(12, 32)
+    p = max(getattr(p, 'geoms', [p]), key=lambda g: g.area)
+    e = shapely.geometry.polygon.orient(p, 1).exterior
+    n = int(e.length/1.62)//16*16
+    q = np.array([e.interpolate(i/n, normalized=True).coords[0] for i in range(n)])
+    for _ in range(3):
+        q = (np.roll(q, 1, 0)+2*q+np.roll(q, -1, 0))/4
+    return Polygon(q), q
 
 
-def pulse(t, centre, span):
-    return math.exp(-(((t-centre+8) % 16-8)/span)**2)
+def ground(points):
+    """Height of the shipped terrain below the anchor's level."""
+    code = '''import {readFileSync as r} from 'fs';import {decodeTerrainTile} from './src/chunk-format.js';import {sampleTri} from './src/streamer.js';
+const {origin:o}=JSON.parse(r('public/chunks/manifest.json')),X=(127.0092-o.lon)*o.kx,Z=(o.lat-37.5665)*o.kz,T={};
+const H=(x,z)=>{const k=Math.floor((x+X)/1000)+'_'+Math.floor((z+Z)/1000),t=T[k]??=decodeTerrainTile(r('public/chunks/height_'+k+'.bin'),1);return sampleTri(t.heights,t.n,t.n,t.x0,t.z0,t.cell,x+X,z+Z,t.cover)};
+const y=H(0,0);process.stdout.write(JSON.stringify(JSON.parse(r(0,'utf8')).map(p=>H(...p)-y)))'''
+    q = np.asarray(points, float)
+    r = subprocess.run(['node', '--input-type=module', '-e', code], cwd=ROOT, input=json.dumps(q.reshape(-1, 2).tolist()), capture_output=True, text=True, check=True)
+    return np.array(json.loads(r.stdout)).reshape(q.shape[:-1])
 
 
-def plan(i):
-    t = (i % N)*16/N
-    base, lip = spline(GROUND, t), spline(EAVE, t)
-    x, z = base
-    base = Vector((min(49.87, max(-49.87, x)), min(27.89, max(-27.89, z))))
-    # Curved solid piers reach down to the ground at the corners.
-    pier = max(pulse(t, 15.85, 1.068), *(pulse(t, u, .73) for u in (4.3, 7.82, 12.25)))
-    clearance = 10.28 + 1.61*math.cos(t*TAU/8) - .825*math.sin(t*TAU/4) - 5.69*pier
-    # Terrain rises on the north side. Keep the underside above a standing
-    # pedestrian beyond the existing 50 m x 28 m collision half-extents.
-    clearance += 1.66*pulse(t, 12.28, 1.03)
-    crown = 16.29 + 1.7*math.cos((t-.18)*TAU/8) + .98*math.sin(t*TAU/4)
-    return base, lip, pier, clearance, crown
+def smooth(a, k):
+    for _ in range(k):
+        a = (np.roll(a, 1, 0)+2*a+np.roll(a, -1, 0))/4
+    return a
 
 
-def pos(p, y):
-    return Vector((p.x, y, p.y))
+def bump(s, centre, width):
+    d = (s-centre+.5) % 1-.5
+    return np.exp(-(d/width)**2)
 
 
-def shade(value):
-    return (value,) * 3
-
-
-def roof_height(p):
-    x, z = p
-    return (18.3 + 10.55*math.exp(-((x+26)/31)**2-((z+2)/31)**2)
-            + 7.21*math.exp(-((x-30)/28)**2-((z-8)/31)**2)
-            - 5.325*math.exp(-((x-3)/14)**2))
-
-
-def canopy(shell, profiles):
-    rows = []
-    # Each row is (panel course, projection, roll, daylight attenuation).
-    # The underside curls continuously from the recessed curtain wall.
-    for course, width, height, ao in [
-        (.03, 0, 0, .518), (.79, .13, .019, .537), (1.6, .255, .06, .596),
-        (2.85, .407, .138, .63), (4.6, .585, .233, .74),
-        (6.35, .746, .325, .86), (8.12, .873, .433, .94),
-        (9.83, .946, .55, .984), (11.61, .985, .677, 1),
-        (13.21, 1, .82, 1), (14.5, .996, .957, 1.01),
-    ]:
-        row = []
-        for i, (base, lip, pier, bottom, crest) in enumerate(profiles):
-            t = i*16/N
-            xz = base.lerp(lip, width)
-            y = bottom + height*(crest-bottom)
-            row.append((pos(xz, y), shade(ao*(.965+.03*math.sin(3*t)))))
-        rows.append((course/32, row))
-    # The upper return softens into two ridges and a lower connecting saddle.
-    for course, fraction, lift in [
-        (15.4,.984,.098), (16.6,.957,.241), (17.9,.913,.403),
-        (19.45,.856,.553), (21.03,.783,.704), (22.92,.694,.857),
-        (24.87,.593,.967), (26.54,.484,1), (27.98,.373,1),
-        (29.38,.255,1), (30.52,.149,1), (31.87,.058,1),
-    ]:
-        row = []
-        for base, lip, pier, bottom, crest in profiles:
-            p = lip*fraction
-            y = crest + (roof_height(p)-crest)*lift
-            row.append((pos(p, y), shade(1)))
-        rows.append((course/32, row))
-    # Reduce the number of panels as the circumference contracts. The position
-    # and normal stay shared even where the UV seam changes density.
-    repeats = [16]*16 + [12, 10, 8, 5, 3, 2]
-    inner = shell.grid(rows, repeats)
-    centre = shell.vertex((0, roof_height((0,0)), 0), shade(1))
-    for i in range(N):
-        shell.faces.append((inner[i], inner[(i+1) % N], centre))
-        shell.uvs.extend([(i/64, .996), ((i+1)/64, .996), ((i+.5)/64, .999)])
-    return rows
-
-
-def beam(batch, a, b, w, d, color):
-    a, b = Vector(a), Vector(b)
-    v = (b-a).normalized()
-    ref = Vector((0,1,0)) if abs(v.y) < .96 else Vector((0,0,1))
-    side = v.cross(ref).normalized() * w/2
-    out = v.cross(side).normalized() * d/2
-    ring = [side+out, -side+out, -side-out, side-out]
-    for i in range(4):
-        c, e = ring[i-1], ring[i]
-        batch.quad((a+c, a+e, b+e, b+c), color)
-    batch.quad([a+q for q in reversed(ring)], color)
-    batch.quad([b+q for q in ring], color)
-
-
-def frame_point(profiles, i, v, outset=0):
-    base, lip, _, bottom, _ = profiles[i % N]
-    return pos(base + (lip-base).normalized()*outset, -3.21 + (bottom+3.21)*v)
-
-
-def entrance(shell, glass, frame, profiles):
-    # A continuous perimeter. Metal cores take over from glazing where the
-    # sweeping canopy approaches the ground. Discrete seams are shadow reveals.
-    for start, end, core in [
-        (0, 12, True), (12, 27, False), (27, 39, True), (39, 57, False),
-        (57, 69, True), (69, 92, False), (92, 105, True), (105, 115, False),
-        (115, 128, True),
-    ]:
-        rows = []
-        for v in (0, .252, .417, .62, .817, .94, 1):
-            row = []
-            for i in range(start, end+1):
-                # Neck the solid cores in at eye level. The endpoints and top
-                # stay welded to the curtain wall and the rolled underside.
-                q = (i-start)/(end-start)
-                inset = .891*math.sin(math.pi*q)*math.sin(math.pi*v**2) if core else 0
-                p = frame_point(profiles, i, v, -inset)
-                ambient = (.71+.28*math.sin(math.pi*v)-.36*v**6) if core else .9
-                row.append((p, shade(ambient)))
-            # The cores use the same lower panel courses, tapering back into
-            # the soffit. The lobby repeats its own full-height glass pattern.
-            rows.append(((.002+.228*(1-v)) if core else .336+.662*v, row))
-        (shell if core else glass).grid(rows, (end-start)/8, False)
-        if core:
-            continue
-        for i in range(start, end):
-            glass.panel([frame_point(profiles, k, v, .17) for k, v in
-                         ((i,.961),(i+1,.961),(i+1,.976),(i,.976))])
-        for i in range(start, end+1):
-            beam(frame, frame_point(profiles, i, .04, .048),
-                 frame_point(profiles, i, 1, .048), .084, .145, (.081,.102,.119))
-        for v, thickness in ((.69,.101), (.941,.162), (.99,.105)):
-            for i in range(start, end):
-                beam(frame, frame_point(profiles, i, v, .084),
-                     frame_point(profiles, i+1, v, .084), .161, thickness, (.12,.149,.174))
-        # Cast-in-place branched supports, set inside the collision rectangle.
-        for i in range(start+2, end-1, 5):
-            root = frame_point(profiles, i, .205, .15)
-            waist = frame_point(profiles, i, .567, .14)
-            for s in (-1, 1):
-                arm = frame_point(profiles, i+s, .887, .18)
-                beam(frame, waist, arm, .368, .393, (.41,.415,.397))
-            beam(frame, root, waist, .488, .448, (.341,.358,.347))
-
-
-def roof_garden(frame, rows):
-    """Interpolate the planting between the shell courses on both ridges."""
-    rng = random.Random(1924)
-    for center, span in ((106, 18), (48, 20)):
-        # Raised rims on the two ridges. Draw an open patch between two
-        # eased lines of the roof grid, closing its visible edge with coping.
-        garden = []
-        for i in range(center-span, center+span+1):
-            u = (i-center)/span
-            spread = .03 + 1.83*math.sqrt(max(0, 1-u*u))
-            line = []
-            mid = 17.04 + .56*math.sin(u*2+.68)
-            for k in range(13):
-                f = (k-6)/6
-                j = mid + spread*f
-                j0 = int(j)
-                p = rows[j0][1][i%N][0].lerp(rows[j0+1][1][i%N][0], j-j0)
-                line.append(p + Vector((0,.369,0)))
-            garden.append(line)
-        # Join the strips, softening the planting edge with a silver reveal.
-        for i in range(1, len(garden)):
-            a, b = garden[i-1], garden[i]
-            for j in range(12):
-                pts = [a[j], b[j], b[j+1], a[j+1]]
-                color = (.368,.399,.435) if j in (0,11) else (.078, rng.uniform(.162,.187), .051)
-                frame.quad(pts, color)
-            for q in (0,-1):
-                d = Vector((0,.708,0))
-                frame.quad([a[q]-d,b[q]-d,b[q],a[q]], (.22,.257,.274))
-
-
-def south_entry(frame, glass):
-    """Three plain raised lowercase letters on the curved concrete return."""
-    def wall(x, y, inset=0):
-        return Vector((x, y, 27.77 - .00224*(x+24)**2 + inset))
-
-    for i in range(8):
-        x = -34 + i*2.375
-        w = 2.356
-        low, high = -2.5, 6.48
-        a, b, c, d = wall(x,low), wall(x+w,low), wall(x+w,high), wall(x,high)
-        glass.panel([a,b,c,d], i/8, (i+1)/8, .045, .328)
-        glass.panel([wall(q, h, .036) for q, h in
-                     [(x,6.352), (x+w,6.352), (x+w,6.412), (x,6.412)]])
-        off = Vector((0,0,-1.72))
-        frame.quad([d,c,c+off,d+off], (.491,.485,.448))
-        for edge in ((a,d),(b,c)):
-            p,q = edge
-            frame.quad([p,p+off,q+off,q], (.228,.229,.222))
-    for i in range(3):
-        x, y = -26.23+i*1.52, 4.651
-        dark = (.088,.11,.127)
-        for j in range(24):
-            def ring(q, r, depth):
-                t = q*TAU/24
-                return wall(x+r*math.cos(t), y+r*math.sin(t), depth)
-            frame.quad([ring(j,.66,.184), ring(j+1,.66,.184),
-                        ring(j+1,.464,.184), ring(j,.464,.184)], dark)
-            frame.quad([ring(j,.66,.184), ring(j,.66,.008),
-                        ring(j+1,.66,.008), ring(j+1,.66,.184)], (.19,.211,.226))
-        s = -1 if i == 2 else 1
-        beam(frame, wall(x+.565*s,y,.101), wall(x+.565*s,y+s*1.27,.101), .19, .169, dark)
+def ridge(x, z):
+    """Roof level: two long swells with a saddle between, lower towards the tips (estimate)."""
+    a = 22+7*np.exp(-((x-55)/60)**2-((z+95)/70)**2) + 6.6*np.exp(-((x+8)/55)**2-((z-22)/34)**2) - 4.6*np.exp(-((z+38)/20)**2)
+    return np.minimum(a - 5*np.clip((x-85)/50, 0, 1) - 4*np.clip((-z-150)/50, 0, 1), TOP)
 
 
 def main():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    shell = Batch('DDP_Skin', .35, .34)
-    glass = Batch('DDP_Glass', .224, .262)
-    frame = Batch('DDP_Structure', .73, .106)
-    profiles = [plan(i) for i in range(N)]
-    rows = canopy(shell, profiles)
-    entrance(shell, glass, frame, profiles)
-    roof_garden(frame, rows)
-    south_entry(frame, glass)
-    with tempfile.TemporaryDirectory() as folder:
-        temp = Path(folder)
-        shell.emit(temp, aluminium(), 1.27)
-        glass.emit(temp, storefront(), 1.13)
-        frame.emit(temp)
-        raw = temp / 'ddp.glb'
-        bpy.ops.export_scene.gltf(filepath=str(raw), export_format='GLB', export_yup=True,
-                                  export_vertex_color='ACTIVE', export_all_vertex_colors=False,
-                                  export_animations=False, export_cameras=False, export_lights=False)
-        subprocess.run(['node','scripts/compress-heroes.mjs',raw], cwd=ROOT, check=True)
+    shape, lip = outline()
+    n = len(lip)
+    s = np.arange(n)/n
+    bound = shape.exterior
+
+    def dist(q):
+        return shapely.distance(shapely.points(q), bound)*np.where(shapely.contains_xy(shape, q[..., 0], q[..., 1]), 1, -1)
+
+    # Walk inwards along the softened distance field. Lines bunch up at a tip but never cross.
+    depth = 14.0
+    trail, q = [lip.copy()], lip.copy()
+    step, h = .5, 2.5
+    for _ in range(int(depth/step)):
+        gx = dist(q+[h, 0])-dist(q-[h, 0])
+        gz = dist(q+[0, h])-dist(q-[0, h])
+        g = np.stack([gx, gz], -1)/(2*h)
+        l = np.linalg.norm(g, axis=1, keepdims=True)
+        q = q + step*g/np.maximum(l, .35)
+        q = q*.6 + smooth(q, 1)*.4
+        trail.append(q.copy())
+    trail = np.array(trail)
+
+    def inset(d):
+        d = np.clip(np.broadcast_to(np.asarray(d, float), (n,)), 0, depth)/step
+        i = np.minimum(d.astype(int), len(trail)-2)
+        f = (d-i)[:, None]
+        k = np.arange(n)
+        return trail[i, k]*(1-f)+trail[i+1, k]*f
+
+    # Solid metal legs alternate with glazed openings. Positions are estimates.
+    legs = max(5, round(n*1.62/62))
+    core = np.max([bump(s, (i+.35+.13*math.sin(2.4*i))/legs, .30/legs) for i in range(legs)], 0)
+    core = np.clip((core-.30)/.5, 0, 1)
+    core = smooth(core*core*(3-2*core), 6)
+    over = smooth(6.4 + 3.6*np.sin(2*math.pi*3*s+.6)**2 - 1.2*core, 6)
+    base = smooth(inset(over), 4)
+    terr = np.max([ground(lip), ground(inset(over*.5)), ground(base)], 0)
+    foot = ground(base)
+    soffit = smooth(np.maximum(terr+4.3, 0), 10) + 1.0 + 1.5*np.sin(2*math.pi*2*s+1.1)**2
+    soffit = np.maximum(soffit, terr+3.9)
+    crest_xz = inset(depth)
+    roof = ridge(crest_xz[:, 0], crest_xz[:, 1])
+    belly = soffit + (roof-soffit)*(.32+.15*np.sin(2*math.pi*2*s+2.2)+.05*np.sin(2*math.pi*5*s))
+    belly = smooth(belly, 6)
+
+    rows = []                                        # (positions, daylight factor)
+
+    def row(xz, y, ao):
+        rows.append((np.c_[xz[:, 0], y, xz[:, 1]], np.broadcast_to(ao, (n,))))
+    # Below the widest line: a Bezier from the vertical tangent at the lip to the wall.
+    low = []
+    for t in np.linspace(0, 1, 13):
+        a, b, c, e = (1-t)**3, 3*t*(1-t)**2, 3*t*t*(1-t), t**3
+        end = soffit - 2.6*core
+        p1y = belly-.62*(belly-soffit)
+        p2in = over*(.42+.58*core)
+        p2y = soffit+.9*core*(belly-soffit)*.5
+        low.append((c*p2in+e*over, a*belly+b*p1y+c*p2y+e*end, t))
+    wall = low[-1][1]
+    for f in (0, .35, .7, 1):                        # the metal leg down to the ground
+        flare = core*.5*(1-f)**2
+        row(inset(np.maximum(over-flare, 0)), foot-1.6+(wall-foot+1.6)*f, .62+.13*(1-f)-.12*f)
+    for d, y, t in reversed(low[:-1]):
+        row(inset(d), y, 1-.42*t**1.4*(1-.25*core))
+    for a in np.linspace(0, 1, 13)[1:]:              # quarter roll over the edge to the roof
+        k = a*math.pi/2
+        d = depth*(1-math.cos(k))
+        xz = inset(d)
+        t = math.sin(k)
+        local = ridge(xz[:, 0], xz[:, 1])*a + roof*(1-a)
+        row(xz, belly+(local-belly)*t, 1)
+    P = np.array([r[0] for r in rows])
+    AO = np.array([r[1] for r in rows])
+    m = len(P)
+
+    # Panel courses follow the average length of the section.
+    seg = np.linalg.norm(np.diff(P, axis=0), axis=2).mean(1)
+    v = np.r_[0, np.cumsum(seg)]/PANEL
+    v *= round(v[-1])/v[-1]
+    cols = round(bound.length/PANEL/32)*32
+    u = np.arange(n+1)/n*cols
+    X = lambda a: np.concatenate([a, a[:, :1]], 1)
+    pts, ao = X(P), X(AO)
+    tint = 1+.05*np.sin(u/9.1)+.035*np.sin(u/3.7+1)
+    col = np.clip(ao*tint[None], 0, 1)
+    nrm = np.zeros_like(P)
+    dv = np.gradient(P, axis=0)
+    du = (np.roll(P, -1, 1)-np.roll(P, 1, 1))
+    nrm = np.cross(du, dv)
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=2, keepdims=True), 1e-9)
+    mid = P[len(P)//2]
+    out = lip-inset(3)
+    if ((nrm[16][:, [0, 2]]*out).sum(1)).mean() < 0:
+        nrm = -nrm
+        flip = True
+    else:
+        flip = False
+    NN = X(nrm)
+    U, V = np.meshgrid(u, v)
+    uv = np.stack([U/16, V/16], -1)
+    # Lamps: 32 panels per repeat. Stretch the courses so the roof always lands on the dark one.
+    turn = np.linspace(0, 31.4, m)
+    turn[:] = np.interp(v, [0, v[15], v[-1]], [0, 13.5, 31.4])
+    uv1 = np.stack([U/32, 1-np.repeat(turn[:, None], n+1, 1)/32], -1)
+
+    def grid(batch, r0, r1, c0, c1, keep=None):
+        idx = lambda r, c: r*(n+1)+c
+        f = []
+        for r in range(r0, r1):
+            for c in range(c0, c1):
+                if keep is not None and not keep(r, c):
+                    continue
+                q = [idx(r, c), idx(r, c+1), idx(r+1, c+1), idx(r+1, c)]
+                if flip:
+                    q = q[::-1]
+                f += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
+        used, inv = np.unique(np.array(f), return_inverse=True)
+        batch.add(pts.reshape(-1, 3)[used], inv.reshape(-1, 3), np.repeat(col.reshape(-1, 1)[used], 3, 1),
+                  uv.reshape(-1, 2)[used], uv1.reshape(-1, 2)[used], NN.reshape(-1, 3)[used])
+
+    day, normal = skin_day()
+    night = skin_night()
+    sday, snight = site_maps()
+    skin = Batch('DDP_Skin', .40, .62, (day, normal, night), 1.35)
+    glass = Batch('DDP_Glass', .13, .30, (sday, None, snight), 1.25)
+    site = Batch('DDP_Structure', .82, .0, (sday, None, snight), 1.0)
+    solid = core > .22
+    leg = lambda r, c: r >= 3 or solid[c % n] or solid[(c+1) % n]
+    grid(skin, 0, m-1, 0, n, leg)
+
+    # Glazed openings: a recessed curtain wall with fins, a lit cove and raking concrete columns.
+    openings, c = [], 0
+    is_open = [not (solid[i] or solid[(i+1) % n]) for i in range(n)]
+    start = next(i for i in range(n) if not is_open[i])
+    run = []
+    for k in range(start, start+n+1):
+        if k < start+n and is_open[k % n]:
+            run.append(k)
+        elif run:
+            openings.append(run)
+            run = []
+    norm2 = np.c_[lip-inset(3)]
+    norm2 /= np.linalg.norm(norm2, axis=1, keepdims=True)
+
+    def at(k, f, push=0):
+        k %= n
+        a = foot[k]-1.6
+        xz = base[k]+norm2[k]*push
+        return np.array([xz[0], a+(wall[k]-a)*f, xz[1]])
+    for run in openings:
+        r0, r1 = run[0], run[-1]+1
+        for k in range(r0, r1):
+            i = (k-r0) % 16
+            fa = 1.6/(wall[k % n]-foot[k % n]+1.6)
+            for f0, f1, v0, v1 in ((0, fa, 0, .01), (fa, 1, .01, .99)):
+                glass.quad([at(k+1, f0, -.35), at(k, f0, -.35), at(k, f1, -.35), at(k+1, f1, -.35)],
+                           [((i+1)/16, band('glass', v0)), (i/16, band('glass', v0)), (i/16, band('glass', v1)), ((i+1)/16, band('glass', v1))])
+            site.quad([at(k+1, .985, -.1), at(k, .985, -.1), at(k, .995, -.1), at(k+1, .995, -.1)], [(.2, band('lamp', .5))]*4)
+            q = [at(k+1, 1, -.4), at(k, 1, -.4), at(k, 1, .02), at(k+1, 1, .02)]
+            site.quad(q, [(.2, band('concrete', .1)), (.25, band('concrete', .1)), (.25, band('concrete', .2)), (.2, band('concrete', .2))], (.25, .26, .27))
+        for k in range(r0, r1+1):
+            site.beam(at(k, .1, -.2), at(k, 1, -.2), .07, .30, (.20, .22, .24))
+        for side in (r0, r1):                        # reveal at the metal edge
+            q = [at(side, 0, .02), at(side, 0, -.4), at(side, 1, -.4), at(side, 1, .02)]
+            for w in (q, q[::-1]):
+                site.quad(w, [(.3, band('concrete', .1))]*4, (.3, .31, .32))
+        for k in range(r0+4, r1-3, 9):
+            fa = 1.0/(wall[k % n]-foot[k % n]+1.6)
+            for side in (-1, 1):
+                site.beam(at(k, fa, 1.7), at(k+side*2, 1.09, 2.2), .55, .55, (.80, .79, .76))
+
+    # Roof: one triangulated sheet, lawns cut into it with raised metal borders.
+    ring = P[-1][:, [0, 2]]
+    cap = Polygon(ring).buffer(0)
+    cap = max(getattr(cap, 'geoms', [cap]), key=lambda g: g.area)
+    cap = cap.simplify(.02)
+    inner = cap.buffer(-1.7, 16).buffer(-3, 16).buffer(3, 16)
+    x0, z0, x1, z1 = cap.bounds
+    paths = []
+    for i, off in enumerate(np.arange(-160, 260, 21)):
+        xs = np.linspace(x0-5, x1+5, 60)
+        paths.append(LineString(np.c_[xs, off + .32*xs + 7*np.sin(xs/23+i*1.7)]).buffer(1.5+.7*(i % 2)))
+    lawns = inner.difference(shapely.union_all(paths)).buffer(-1.4, 12).buffer(1.4, 12)
+    lawns = [g.simplify(.08) for g in getattr(lawns, 'geoms', [lawns]) if g.area > 60]
+
+    def loop(poly, gap):
+        e = poly.exterior
+        k = max(8, int(e.length/gap))
+        return [e.interpolate(i/k, normalized=True).coords[0] for i in range(k)]
+    verts, edges = [], []
+    outer = [tuple(p) for p in ring]
+    loops = [outer]+[loop(g, 1.6) for g in lawns]
+    lawns = [Polygon(l) for l in loops[1:]]
+    for l in loops:
+        a = len(verts)
+        verts += l
+        edges += [(a+i, a+(i+1) % len(l)) for i in range(len(l))]
+    gx, gz = np.meshgrid(np.arange(x0, x1, 3.2), np.arange(z0, z1, 3.2))
+    g = np.c_[gx.ravel(), gz.ravel()]
+    lines = shapely.union_all([p.exterior for p in lawns]+[cap.exterior])
+    ok = shapely.contains_xy(cap, g[:, 0], g[:, 1]) & (shapely.distance(shapely.points(g), lines) > 1.3)
+    verts += [tuple(p) for p in g[ok]]
+    V2, _, F2, *_ = delaunay_2d_cdt([Vector(p) for p in verts], edges, [], 0, 1e-5)
+    V2, F2 = np.array([tuple(p) for p in V2]), np.array([tuple(f) for f in F2])
+    mid = V2[F2].mean(1)
+    keep = shapely.contains_xy(cap, mid[:, 0], mid[:, 1])
+    F2, mid = F2[keep], mid[keep]
+    a, b, c = (V2[F2[:, i]] for i in range(3))
+    cr = (b[:, 0]-a[:, 0])*(c[:, 1]-a[:, 1])-(b[:, 1]-a[:, 1])*(c[:, 0]-a[:, 0])
+    F2[cr > 0] = F2[cr > 0][:, ::-1]                 # face up with z pointing south
+
+    def roof_at(p):
+        e = .6
+        y = ridge(p[:, 0], p[:, 1])
+        nn = np.c_[ridge(p[:, 0]-e, p[:, 1])-ridge(p[:, 0]+e, p[:, 1]), np.full(len(p), 2*e), ridge(p[:, 0], p[:, 1]-e)-ridge(p[:, 0], p[:, 1]+e)]
+        return np.c_[p[:, 0], y, p[:, 1]], nn
+    R, RN = roof_at(V2)
+    green = np.zeros(len(F2), bool)
+    for g in lawns:
+        green |= shapely.contains_xy(g, mid[:, 0], mid[:, 1])
+    for batch, sel in ((skin, F2[~green]), (site, F2[green])):
+        used, inv = np.unique(sel, return_inverse=True)
+        p, nn = R[used].copy(), RN[used]
+        if batch is skin:
+            batch.add(p, inv.reshape(-1, 3), (1, 1, 1), p[:, [0, 2]]/PANEL/16, np.full((len(p), 2), .01), nn)
+        else:
+            p[:, 1] += .28
+            lone = .82+.18*np.sin(p[:, 0]/11)*np.sin(p[:, 2]/7)
+            tv = (p[:, 2]/8.4) % 2
+            tv = np.where(tv > 1, 2-tv, tv)
+            batch.add(p, inv.reshape(-1, 3), np.c_[lone, lone, lone], np.c_[p[:, 0]/34, band('turf', np.clip(tv, .02, .98))], None, nn)
+    for g in lawns:
+        l = np.array(g.exterior.coords)[:-1]
+        if g.exterior.is_ccw:
+            l = l[::-1]
+        o = (np.roll(l, -1, 0)-np.roll(l, 1, 0))
+        o = np.c_[-o[:, 1], o[:, 0]]
+        o /= np.linalg.norm(o, axis=1, keepdims=True)
+        if shapely.contains_xy(g, *(l[0]+o[0]*.2)):
+            o = -o
+        y = ridge(l[:, 0], l[:, 1])
+        k = len(l)
+        for i in range(k):
+            j = (i+1) % k
+            A = lambda t, d, up: (l[t][0]+o[t][0]*d, y[t]+up, l[t][1]+o[t][1]*d)
+            grey = [(.4, band('concrete', .88)), (.45, band('concrete', .88)), (.45, band('concrete', .97)), (.4, band('concrete', .97))]
+            for q in ([A(i, .30, .02), A(j, .30, .02), A(j, .22, .46), A(i, .22, .46)], [A(i, .22, .46), A(j, .22, .46), A(j, -.05, .46), A(i, -.05, .46)]):
+                a3 = np.array(q)
+                nv = np.cross(a3[1]-a3[0], a3[2]-a3[0])
+                want = np.array([o[i][0], .8, o[i][1]])
+                site.quad(q if nv@want > 0 else q[::-1], grey, (.95, .97, 1))
+
+    # Low board-marked retaining walls in front of two legs, one with the plain name.
+    centres = [i for i in range(n) if core[i] >= core[i-1] and core[i] > core[(i+1) % n] and core[i] > .6]
+    centres.sort(key=lambda i: abs(math.atan2(lip[i][0]+30, lip[i][1]-28)))
+    wall_line = Polygon(base)
+    for w, ci in enumerate(centres[:4]):
+        span = range(ci-7, ci+8)
+        height = 3.4
+        pts2 = [base[k % n]+norm2[k % n]*(1.1+1.4*math.cos((k-ci)/7*1.35)) for k in span]
+        wall_line = wall_line.union(Polygon(pts2+[base[k % n] for k in reversed(span)]).buffer(0)).buffer(.3, 2).buffer(-.3, 2)
+        tops = max(ground(np.array(pts2)))+height
+        low = min(ground(np.array(pts2)))-1.2
+        for i in range(len(pts2)-1):
+            a, b = pts2[i], pts2[i+1]
+            A, B = i/16, (i+1)/16
+            t0, t1 = tops-.05*(i), tops-.05*(i+1)
+            site.quad([(b[0], low, b[1]), (a[0], low, a[1]), (a[0], t0, a[1]), (b[0], t1, b[1])][::1 if not flip else 1],
+                      [(B, band('concrete', .02)), (A, band('concrete', .02)), (A, band('concrete', .98)), (B, band('concrete', .98))])
+            na, nb = norm2[span[i] % n], norm2[span[i+1] % n]
+            ia, ib = a-na*.5, b-nb*.5
+            site.quad([(b[0], t1, b[1]), (a[0], t0, a[1]), (ia[0], t0, ia[1]), (ib[0], t1, ib[1])],
+                      [(B, band('concrete', .4)), (A, band('concrete', .4)), (A, band('concrete', .45)), (B, band('concrete', .45))])
+        if w == 0:
+            a, b = pts2[5], pts2[10]
+            ax = (b-a)/np.linalg.norm(b-a)
+            face = norm2[ci % n]
+            if ax@np.array([face[1], -face[0]]) < 0:
+                ax = -ax
+            o = np.array([pts2[7][0], tops-1.95, pts2[7][1]])+np.array([face[0], 0, face[1]])*.05
+            e1, e3 = np.array([ax[0], 0, ax[1]]), np.array([face[0], 0, face[1]])
+            W = lambda x, y, d: o+e1*x+np.array([0, y, 0])+e3*d
+            grey = [(.42, band('turf', .5))]*4
+            for i in range(3):
+                cx = (i-1)*1.42
+                for j in range(24):
+                    a0, a1 = j*math.tau/24, (j+1)*math.tau/24
+                    C = lambda t, r, d: W(cx+r*math.cos(t), r*math.sin(t), d)
+                    site.quad([C(a0, .60, .16), C(a1, .60, .16), C(a1, .42, .16), C(a0, .42, .16)][::-1], grey, (.20, .19, .30))
+                    site.quad([C(a0, .60, 0), C(a1, .60, 0), C(a1, .60, .16), C(a0, .60, .16)], grey, (.26, .25, .40))
+                sg = -1 if i == 2 else 1
+                site.beam(W(cx+.51*sg, 0, .09), W(cx+.51*sg, sg*1.18, .09), .17, .16, (.20, .19, .30), 'turf', caps=True)
+
+    batches = [skin, glass, site]
+    with tempfile.TemporaryDirectory() as t:
+        raw = Path(t)/'ddp.glb'
+        tris = write_glb(raw, batches)
+        subprocess.run(['node', 'scripts/compress-heroes.mjs', raw], cwd=ROOT, check=True)
         OUT.parent.mkdir(parents=True, exist_ok=True)
         OUT.write_bytes(raw.read_bytes())
-        print('DDP', OUT.stat().st_size, 'bytes')
+    # Wall line for collision, matching the legs and the curtain wall.
+    wall_line = wall_line.simplify(.25)
+    print('DDP', OUT.stat().st_size, 'bytes', tris, 'triangles', [round(b.count) for b in batches], 'top', round(max(P[..., 1].max(), R[:, 1].max()), 2),
+          'legs', legs, 'cols', n)
+    print('coll', json.dumps([[round(x, 1), round(z, 1)] for x, z in wall_line.exterior.coords[:-1]]))
+    print('lip bounds', [round(q, 1) for q in shape.bounds])
 
 
 if __name__ == '__main__':

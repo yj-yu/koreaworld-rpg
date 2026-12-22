@@ -1,0 +1,105 @@
+// Hard parts of the costumes: plate armour, a spacesuit's rig and helmet, pouches, knee pads and a combat helmet.
+// Called by props.js with its own tools (K), so everything is fitted, coloured and moved exactly like the other worn things.
+// Plain shapes only: no real unit, agency or maker is shown.
+export function costumeProps(K) {
+  const { sin, cos, PI, min, max, abs, floor, sqrt } = Math, TAU = PI * 2, { clamp, smooth, mix, sub, plus, dot, cross, unit, lin, lerp, basis, facing, press, shell, level, brim, chinStrap, band, METAL, GLOSS, WOVEN, RUBBER, PLASTIC } = K;
+  const STEEL = [.42, .5, 0], MATT = [.62, 0, 0], PAD = [.7, 0, 0];
+
+  // outline of the dressed trunk at a height: distance from the middle by direction (0 ahead)
+  function trunk(s, y0, y1, rows) {
+    const C = [0, 0, s.J.Chest.p[2]], N = 48, R = [];
+    for (let j = 0; j <= rows; j++) {
+      const { pts } = s.hull([0, mix(y0, y1, j / rows), C[2]], [0, 1, 0], [0, 0, 1], { wide: .016 }), q = pts.map(p => [Math.atan2(p[0], p[2] - C[2]), Math.hypot(p[0], p[2] - C[2])]).sort((a, b) => a[0] - b[0]);
+      R.push(Array.from({ length: N }, (_, i) => { const a = i / N * TAU - PI; let k = q.findIndex(e => e[0] > a); if (k < 0) k = 0; const b = q[k], c = q[(k - 1 + q.length) % q.length], da = (b[0] - c[0] + TAU) % TAU || 1; return mix(c[1], b[1], ((a - c[0] + TAU) % TAU) / da); }));
+    }
+    for (let t = 0; t < 3; t++) for (let j = 1; j < rows; j++) for (let i = 0; i < N; i++) R[j][i] = R[j][i] * .5 + (R[j - 1][i] + R[j + 1][i]) * .25;
+    return { C, at(a, w) { const x = ((a + PI) / TAU % 1 + 1) % 1 * N, y = clamp(w, 0, 1) * rows, i = floor(x) % N, j = min(rows - 1, floor(y)), u = x - floor(x), v = y - j; return mix(mix(R[j][i], R[j][(i + 1) % N], u), mix(R[j + 1][i], R[j + 1][(i + 1) % N], u), v); } };
+  }
+  // Plates are one sheet with a round rim: both sides are drawn, and nobody sees the inside.
+  // one plate on the trunk. mid: its direction, half: half its width as an angle, both by height; top(u): how much of the height each side keeps
+  function plate(B, s, T, y0, y1, { mid, half, top = () => 1, out, rows = 12, sides = 20, thick = .004, rim = null }) {
+    const at = (u, w, o) => { const v = w * top(u * 2 - 1), a = mid + (u * 2 - 1) * half(v), r = T.at(a, v) + out(u * 2 - 1, v) + o; return [T.C[0] + sin(a) * r, mix(y0, y1, v), T.C[2] + cos(a) * r]; };
+    B.sheet(sides, rows, (u, w) => ({ p: at(u, w, thick), u: u * .4, w: w * .4 }), { flip: true });
+    if (rim) { const e = []; for (let i = 0; i <= sides; i++) e.push(at(i / sides, 1, thick * .6)); for (let i = 1; i <= rows; i++) e.push(at(1, 1 - i / rows, thick * .6)); for (let i = 1; i <= sides; i++) e.push(at(1 - i / sides, 0, thick * .6)); for (let i = 1; i < rows; i++) e.push(at(0, i / rows, thick * .6)); B.tube(e, rim, 5, { closed: true }); }
+    return at;
+  }
+
+  // a dressed limb between two joints: distance from the axis by place along it and direction (0 towards `ahead`)
+  function limb(s, from, to, ahead, t0, t1) {
+    const o = s.J[from].p, axis = sub(s.J[to].p, o), len = Math.hypot(...axis), t = unit(axis), z = unit(plus(ahead, t, -dot(ahead, t))), x = cross(t, z), N = 20, M = 10, R = Array.from({ length: M }, () => new Float32Array(N)), stem = from.replace(/\..*/, ''), side = from.slice(-1);
+    for (const l of s.worn) { const b = s.lead(l); for (let i = 0; i < l.n; i++) { if (b[i].slice(-1) !== side || !(b[i].startsWith(stem) || b[i].startsWith(to.replace(/\..*/, '')) || /Shoulder|Arm|Leg/.test(b[i]))) continue; const d = sub([l.p[i * 3], l.p[i * 3 + 1], l.p[i * 3 + 2]], o), w = (dot(d, t) / len - t0) / (t1 - t0); if (w < -.08 || w > 1.08) continue; const X = dot(d, x), Z = dot(d, z), r = Math.hypot(X, Z); if (r > .15 * s.k) continue; const j = clamp(floor(w * M), 0, M - 1), a = floor((Math.atan2(X, Z) / TAU + 1) % 1 * N) % N; if (r > R[j][a]) R[j][a] = r; } }
+    for (let k = 0; k < 14; k++) for (let j = 0; j < M; j++) for (let a = 0; a < N; a++) if (!R[j][a]) { let q = 0, c = 0; for (const [d, e] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const r = R[j + d]?.[(a + e + N) % N]; if (r) { q += r; c++; } } if (c) R[j][a] = q / c; }
+    const S = R.map((r, j) => r.map((_, a) => { let q = 0, c = 0; for (let d = -1; d <= 1; d++) for (let e = -2; e <= 2; e++) { const v = R[clamp(j + d, 0, M - 1)][(a + e + N) % N]; q += v; c++; } return max(q / c, r[a] - .003); }));
+    const get = (w, a) => { const y = clamp(w, 0, 1) * (M - 1), u = ((a / TAU + 1) % 1) * N - .5, j = min(M - 2, floor(y)), i = floor(u), f = y - j, g = u - i, q = (d, e) => S[j + d][(i + e + N) % N]; return mix(mix(q(0, 0), q(0, 1), g), mix(q(1, 0), q(1, 1), g), f); };
+    return { get, put: (w, a, r) => plus(plus(plus(o, t, mix(t0, t1, w) * len), x, sin(a) * r), z, cos(a) * r), t, x, z, len };
+  }
+  // a shell on a limb: half its width as an angle, lift above the cloth
+  function guard(B, L, { half, out, rows = 7, sides = 14, thick = .003, rim = .0030, w0 = 0, w1 = 1 }) {
+    const at = (u, w, o) => { const a = (u * 2 - 1) * (typeof half === 'function' ? half(w) : half), v = mix(w0, w1, w); return L.put(v, a, L.get(v, a) + out(u * 2 - 1, w) + o); };
+    B.sheet(sides, rows, (u, w) => ({ p: at(u, w, thick), u: u * .2, w: w * .2 }), { flip: true });
+    if (rim) { const e = []; for (let i = 0; i <= sides; i++) e.push(at(i / sides, 1, thick / 2)); for (let i = 1; i <= rows; i++) e.push(at(1, 1 - i / rows, thick / 2)); for (let i = 1; i <= sides; i++) e.push(at(1 - i / sides, 0, thick / 2)); for (let i = 1; i < rows; i++) e.push(at(0, i / rows, thick / 2)); B.tube(e, rim, 4, { closed: true }); }
+    return at;
+  }
+  const legs = f => { for (const x of 'LR') f(x, x === 'L' ? 1 : -1); };
+
+  function knees(B, s, c, { cap = PAD, strap = '#17181a', high = .075 } = {}) {
+    legs(x => { const L = limb(s, `LowerLeg.${x}`, `Foot.${x}`, [0, 0, 1], -.17, .19); B.on(`LowerLeg.${x}`).ink(c, cap); guard(B, L, { half: w => .98 - .18 * abs(w * 2 - 1), out: (u, w) => .003 + .015 * sqrt(max(0, 1 - u * u)) * sqrt(sin(PI * clamp(w, .06, .94))), rim: .0036 }); guard(B, L, { half: .50, w0: .22, w1: .72, out: (u, w) => .014 + .012 * sqrt(max(0, 1 - u * u)) * sin(PI * w), rim: .0022, rows: 5, sides: 10 });
+      B.ink(strap, WOVEN); for (const w of [.27, .84]) for (const f of [0, 1]) B.sheet(20, 1, (u, v) => { const a = u * TAU, W = w + (v - .5) * .13; const r = max(L.get(W, a), L.get(W, a - .3), L.get(W, a + .3), L.get(w, a)); return { p: L.put(W, a, r + (f ? .003 : .0065)), u: u * .4, w: v * .03 }; }, { round: true, flip: !f }); });
+  }
+
+  return {
+    'plate-armour'(B, s, c) {
+      const k = s.k, steel = lerp(lin(c), [.62, .62, .63], .42), dark = steel.map(x => x * .55), gold = lin('#c79a3a'), y0 = s.J.Hips.p[1] + .115 * k, y1 = s.J.Neck.p[1] - .020 * k, T = trunk(s, y0, y1, 12), ridge = (u, v) => .012 + .026 * smooth(1, .2, abs(u)) * sin(PI * clamp(v * .9 + .12, 0, 1)) + .006 * max(0, 1 - abs(u) * 9);
+      const narrow = w => mix(mix(1.30, 1.04, smooth(.35, .70, w)), .66, smooth(.74, .97, w));
+      B.on('Chest').ink(steel, STEEL); plate(B, s, T, y0, y1, { mid: 0, half: narrow, out: ridge, top: u => .97 - .16 * cos(u * PI / 2) ** 2, rim: .0042 }); plate(B, s, T, y0, y1, { mid: PI, half: narrow, out: (u, v) => .011 + .010 * smooth(1, .3, abs(u)), top: u => 1 - .03 * cos(u * PI / 2), rim: .0042 });
+      for (const m of [0, PI]) { B.on('Chest').ink(gold, METAL); for (const g of [-1, 1]) B.tube(Array.from({ length: 12 }, (_, i) => { const v = mix(.06, .70, i / 11), u = g * mix(.10, .62, (i / 11) ** 1.6), a = m + u * narrow(v), r = T.at(a, v) + (m ? .011 + .010 * smooth(1, .3, abs(u)) : ridge(u, v)) + .0055; return [sin(a) * r, mix(y0, y1, v), T.C[2] + cos(a) * r]; }), .0019, 4, { flat: .7, cap: false }); }
+      for (let i = 0; i < 3; i++) { const a = y0 - (i * .036 - .014) * k, b = a - .050 * k, H = trunk(s, b, a, 3); B.on('Hips').ink(steel, STEEL); for (const m of [0, PI]) plate(B, s, H, b, a, { mid: m, half: () => 1.36, out: (u, v) => .012 + (2 - i) * .0012 + .010 * (1 - v) + .003 * i, rows: 3, thick: .003, rim: .0022 }); }          // three hoops below the waist
+      B.on('Chest').ink('#3a2414', K.LEATHER); for (const g of [-1, 1]) for (const v of [.18, .42]) { const y = mix(y0, y1, v); B.sheet(8, 1, (u, w) => { const a = g * (PI / 2) + (u - .5) * .9, r = T.at(a, v) + .017; return [sin(a) * r, y + (w - .5) * .020 * k, T.C[2] + cos(a) * r]; }, { flip: false }); B.ink(gold, METAL).box([g * (T.at(g * PI / 2, v) + .019), y, T.C[2] + .012], [.004, .024, .020], .0015).ink('#3a2414', K.LEATHER); }
+      legs((x, g) => {
+        const up = [0, 1, .10], L = limb(s, `UpperArm.${x}`, `LowerArm.${x}`, up, -.30, .52);          // shoulder: a dome and three lames
+        const cup = { ...L, get: (w, a) => (w < .44 ? L.get(.44, a) * sqrt(max(.05, 1 - ((.44 - w) / .62) ** 2)) : L.get(w, a)) }; // the dome closes towards the neck
+        B.on(`UpperArm.${x}`); for (let i = 0; i < 4; i++) { const a = [-.02, .34, .52, .70][i], b = [.44, .60, .78, .96][i]; B.ink(i % 2 ? steel.map(q => q * .92) : steel, STEEL); guard(B, cup, { half: 1.62 - i * .10, w0: a, w1: b, out: (u, w) => .007 + (3 - i) * .0026 + .003 * w , rows: i ? 2 : 7, sides: 16, rim: .0026 }); }
+        const V = limb(s, `LowerArm.${x}`, `Wrist.${x}`, [g, .2, 0], .22, .88); B.on(`LowerArm.${x}`).ink(steel, STEEL); guard(B, V, { half: 2.5, out: (u, w) => .006 + .006 * (1 - w), rim: .0028, sides: 16 }); B.ink(dark, STEEL); for (const w of [.12, .9]) B.tube(Array.from({ length: 15 }, (_, i) => { const a = (i / 14 * 2 - 1) * 2.45; return V.put(w, a, V.get(w, a) + .012); }), .0022, 5);
+        const G = limb(s, `LowerLeg.${x}`, `Foot.${x}`, [0, 0, 1], .16, .90); B.on(`LowerLeg.${x}`).ink(steel, STEEL); guard(B, G, { half: w => 1.7 - .2 * w, out: (u, w) => .006 + .006 * max(0, 1 - abs(u) * 3), rows: 8, sides: 18, rim: .0030 });
+      }); knees(B, s, steel, { cap: STEEL, strap: '#3a2414' });
+    },
+    'space-rig'(B, s, c) {
+      const k = s.k, main = lin(c), grey = '#b9bcbe', J = s.J, y = s.spot('chest')[1] + .015 * k, z = s.front(0, y, 1, .05), nk = J.Neck.p, back = min(s.front(0, y, -1, .07), s.front(0, y - .16 * k, -1, .07));
+      B.on('Chest'); const N = 44, ring = r => Array.from({ length: N }, (_, i) => { const a = TAU * i / N; return [sin(a) * r * 1.06, nk[1] + (.006 + .024 * -cos(a)) * k, nk[2] + .012 * k + cos(a) * r]; }); B.ink(grey, METAL).tube(ring(.108 * k), .0105 * k, 10, { closed: true }).ink(main, MATT).tube(ring(.110 * k).map(p => plus(p, [0, -.014 * k, 0])), .0130 * k, 10, { closed: true });
+      B.ink('#d9dad7', MATT).box([0, y - .030 * k, z + .026 * k], [.205 * k, .135 * k, .056 * k], .012 * k); B.ink(main, MATT).box([0, y + .030 * k, z + .040 * k], [.170 * k, .012 * k, .034 * k], .004);          // control unit on the chest
+      B.ink('#1b1e21', GLOSS).box([-.038 * k, y - .012 * k, z + .054 * k], [.088 * k, .036 * k, .006], .002); B.ink('#58c0c9', K.GLOW).box([-.038 * k, y - .012 * k, z + .0572 * k], [.070 * k, .003, .001], .0003);
+      for (const [x, h, ink] of [[.030, -.012, grey], [.066, -.012, grey], [-.066, -.062, main], [-.022, -.062, grey], [.022, -.062, grey], [.066, -.062, main]]) B.at([x * k, y + h * k, z + .054 * k], basis([1, 0, 0], [0, 0, 1], [0, -1, 0])).ink(ink, h < -.03 ? METAL : MATT).lathe([[.0135 * k, 0], [.0135 * k, .006], [.0105 * k, .010], [.0105 * k, .014], [0, .0145]], 14).at();
+      const w = .345 * k, h = .52 * k, d = .165 * k, o = [0, y - .075 * k, back - d / 2 - .010]; B.ink('#d9dad7', MATT).box(o, [w, h, d], .034 * k, q => [q[0] * (1 - .10 * smooth(.1, .5, q[1] / h)), q[1], q[2]]); B.ink('#aeb1b2', MATT).box(plus(o, [0, -.05 * h, -d * .44]), [w * .74, h * .66, d * .20], .014 * k); for (const g of [-1, 1]) B.ink(main, MATT).box(plus(o, [g * w * .505, -.04 * h, 0]), [.014 * k, h * .52, d * .62], .005); B.ink(main, MATT).box(plus(o, [0, h * .33, -d * .47]), [w * .50, .022 * k, d * .1], .004);
+      for (const g of [-1, 1]) { const a = plus(o, [g * w * .42, -h * .20, d * .30]), e = [g * .095 * k, y - .060 * k, z + .034 * k], side = [g * (abs(s.spot('strap.L')[0]) + .115 * k), y - .125 * k, nk[2] + .01]; B.ink('#2a2d30', RUBBER).tube(Array.from({ length: 27 }, (_, i) => { const t = i / 26, q = 1 - t, m = [side[0] * 1.10, side[1], (a[2] + e[2]) / 2]; return a.map((v, n) => q * q * q * v + 3 * q * q * t * mix(v, m[n], n === 0 ? 1 : .8) + 3 * q * t * t * mix(e[n], m[n], n === 0 ? .9 : .5) + t * t * t * e[n]); }), i => (.0088 + .0012 * (Math.round(i * 26) % 2)) * k, 8); }
+      const y2 = J.Hips.p[1] + .075 * k, H = s.hull([0, y2, J.Hips.p[2]], [0, 1, 0], [0, 0, 1], { wide: .026 }); B.on('follow').ink(main, WOVEN); band(B, H, .044 * k, .004, { out: .006 }); const f = H.pts.reduce((m, q) => (q[2] - abs(q[0]) > m[2] - abs(m[0]) ? q : m)); B.ink(grey, METAL).box([0, y2, f[2] + .010], [.056, .040, .008], .003);
+      for (const g of [-1, 1]) { const S = s.hull([g * .132 * k, J.Chest.p[1] + .08 * k, J.Chest.p[2]], [1, 0, g * .1], [0, 1, 0], { wide: .020, keep: p => p[1] > y2 + .02 }); K.keepArc(B.on('follow').ink(main, WOVEN), S, .036 * k, p => p[1] > y2 + .05); }
+      legs(x => { const L = limb(s, `LowerArm.${x}`, `Wrist.${x}`, [0, 1, 0], .60, .96); B.on(`LowerArm.${x}`); for (const [q, r, ink, m] of [[.80, .0062, grey, METAL], [.52, .0080, main, MATT]]) B.ink(ink, m).tube(Array.from({ length: 24 }, (_, i) => { const a = TAU * i / 24; return L.put(q, a, L.get(q, a) + .002); }), r * k, 8, { closed: true }); });
+      knees(B, s, main, { strap: '#33383b' });
+    },
+    'helmet-space'(B, s, c, lens) {
+      const k = s.k, h = s.h, C = [0, s.H[1] + .30 * h, s.H[2] + .020 * k], R = [.150 * k, .168 * k, .160 * k], main = lin(c), low = -.80, face = (a, e) => { const x = a / 1.12, y = (e - .02) / .62; return abs(x) ** 3 + abs(y) ** 3; }; press(s, () => -9, { gap: .012 }); B.on('Head');
+      const at = (a, e, o = 0) => [C[0] + sin(a) * cos(e) * (R[0] + o), C[1] + sin(e) * (R[1] + o), C[2] + cos(a) * cos(e) * (R[2] + o)], edge = (t, r = 1) => { const cx = cos(t), sy = sin(t); return [Math.sign(cx) * abs(cx) ** (2 / 3) * 1.12 * r, .02 + Math.sign(sy) * abs(sy) ** (2 / 3) * .62 * r]; };
+      for (const f of [0, 1]) { // the shell runs from the window's edge around the head: rings that open out from the window to the point behind it
+        B.ink(f ? '#4c5052' : '#dcdcd8', MATT).sheet(56, 18, (u, w) => { const t = u * TAU, [a, e] = edge(t), d = [sin(a) * cos(e), sin(e), cos(a) * cos(e)], g = Math.acos(clamp(d[2], -1, 1)), n = Math.hypot(d[0], d[1]) || 1, q = mix(g, PI, w), v = [d[0] / n * sin(q), d[1] / n * sin(q), cos(q)], cut = max(v[1], sin(low)), o = f ? -.005 : 0; return [C[0] + v[0] * (R[0] + o), C[1] + cut * (R[1] + o), C[2] + v[2] * (R[2] + o)]; }, { round: true, flip: !!f });
+      }
+      B.ink(main, MATT).tube(Array.from({ length: 48 }, (_, i) => at(...edge(TAU * i / 48), .003)), .0075 * k, 8, { closed: true });
+      for (const g of [-1, 1]) { B.at(at(g * 1.52, .02, -.004), basis([0, 0, 1], [g, 0, 0], [0, g, 0])).ink(main, MATT).lathe([[.040 * k, 0], [.040 * k, .010], [.034 * k, .018], [0, .019]], 22).ink('#8f9395', METAL).lathe([[.016 * k, .018], [.016 * k, .024], [0, .025]], 14).at(); B.ink('#e9e7df', K.GLOW).box(plus(at(g * .95, .86, .010), [0, 0, 0]), [.030 * k, .018 * k, .030 * k], .005); }
+      B.ink('#b9bcbe', METAL).tube(Array.from({ length: 40 }, (_, i) => { const a = TAU * i / 40, e = low; return at(a, e, .002); }), .0095 * k, 8, { closed: true });
+      lens.on('Head').ink([.80, .86, .88], GLOSS); const n = 14, id = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = i / n * 2 - 1, y = j / n * 2 - 1, r = max(abs(x), abs(y)), t = Math.atan2(y, x), [a, e] = edge(t, r); id.push(lens.put(at(a, e, .004 + .010 * (1 - r * r)))); }
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = id[j * (n + 1) + i], b = id[j * (n + 1) + i + 1], q = id[(j + 1) * (n + 1) + i], d = id[(j + 1) * (n + 1) + i + 1]; lens.tri(a, b, q); lens.tri(b, d, q); }
+    },
+    'helmet-tactical'(B, s, c) {
+      const e = a => { const q = cos(a); return q > 0 ? mix(.02, .62, smooth(.16, .62, q)) : mix(.02, -.06, q * q); }; press(s, e); B.ink(c, [.82, 0, 1]); shell(B, s, { edge: e, lift: .021, rows: 14, sides: 56, top: (a, t) => .007 * smooth(0, .4, t) }); B.shade(.6); shell(B, s, { edge: a => e(a) - .004, lift: .012, rows: 2, sides: 56 });
+      const { C, get } = s.head(), at = (a, el, o) => { const r = get(a, el) + .028 + o; return [sin(a) * cos(el) * r, C[1] + sin(el) * r, C[2] + cos(a) * cos(el) * r]; }; B.ink('#141516', PLASTIC).at(at(0, .74, .002), basis([1, 0, 0], [0, cos(.74), -sin(.74)], [0, sin(.74), cos(.74)])).box([0, 0, 0], [.046, .040, .012], .003).box([0, -.010, .007], [.030, .014, .008], .002).at();
+      for (const g of [-1, 1]) B.ink('#141516', PLASTIC).tube(Array.from({ length: 7 }, (_, i) => at(g * mix(1.05, 2.1, i / 6), .34 + .06 * sin(i / 6 * PI), .001)), .0055, 6, { flat: 1.4 }); chinStrap(B, s, '#141516');
+    },
+    pouches(B, s, c) {
+      const k = s.k, y = s.J.Hips.p[1] + .175 * k, col = lin(c), dark = col.map(x => x * .7); B.on('Chest');
+      const put = (x, y, [w, h, d], lid = .4) => { const X = x * k, z = s.front(X, y, 1, .03), t = clamp((s.front(X + .03, y, 1, .02) - s.front(X - .03, y, 1, .02)) / .06, -.8, .8); B.at([X, y, z + d * k / 2 - .003], facing([0, 1, 0], [-t, 0, 1])).ink(col, WOVEN).box([0, 0, 0], [w * k, h * k, d * k], .006, q => [q[0], q[1], q[2] * (1 - .12 * q[1] / (h * k))]); if (lid) B.ink(dark, WOVEN).box([0, h * k * (.5 - lid / 2) + .004, .003], [w * k + .004, h * k * lid, d * k + .003], .005).ink('#0f1011', PLASTIC).box([0, h * k * (.5 - lid) + .010, d * k / 2 + .004], [.018, .020, .004], .0015); B.at(); };
+      for (const x of [-.082, .082]) put(x, y, [.068, .125, .034]); for (const x of [-.040, .040]) put(x, y + .008 * k, [.032, .108, .030], .3); put(.088, s.spot('chest')[1] + .010 * k, [.052, .092, .030], 0); B.ink('#0f1011', RUBBER).tube([[.100 * k, s.spot('chest')[1] + .055 * k, s.front(.088 * k, s.spot('chest')[1], 1, .03) + .014], [.104 * k, s.spot('chest')[1] + .150 * k, s.front(.088 * k, s.spot('chest')[1], 1, .03) + .004]], .0036, 6);
+      put(-.086, s.spot('chest')[1] - .004 * k, [.082, .070, .022], .45);
+      const yb = s.J.Hips.p[1] + .21 * k, z = s.front(0, yb, -1, .06); B.ink(col, WOVEN).box([0, yb, z - .020 * k], [.190 * k, .130 * k, .046 * k], .012 * k).ink(dark, WOVEN).box([0, yb + .036 * k, z - .023 * k], [.194 * k, .060 * k, .048 * k], .012 * k);
+    },
+    'knee-pads': (B, s, c) => knees(B, s, c),
+  };
+}

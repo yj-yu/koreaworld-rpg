@@ -20,6 +20,12 @@ const EDITS = {
   'src/environment.js': [
     ["import { Sky } from 'three/addons/objects/Sky.js';", "import { Sky } from './webgpu/sky.js';"],
   ],
+  // Street names are written into the GL texture one by one, see src/webgpu/cells.js.
+  'src/traffic/index.js': [["  signMesh.onBeforeRender = r => {\n", `  if (sQ) signMesh.onBeforeRender = cellPicture(signTex, sQ, 512, 128, 4, (cx, c, v) => {
+    cx.translate(-(c & 3) * 512, -(c >> 2) * 128);
+    if (v) drawRoadSignCell(cx, c, v[0], v[1], v[2]); else { cx.fillStyle = '#004C97'; cx.fillRect((c & 3) * 512, (c >> 2) * 128, 512, 128); }
+  });
+  else signMesh.onBeforeRender = r => {\n`], ["import { InstancedBufferAttribute } from 'three';", "import { InstancedBufferAttribute } from 'three'; import { cellPicture } from '../webgpu/cells.js';"]],
   // The shell pool writes GL buffers. The cluster store answers the same calls on WebGPU. It returns
   // null on the WebGL 2 backend, where the game uses its path with one mesh per material and tile.
   'src/streamer.js': [["import { createShellPool, planes } from './shell-pool.js';", "import { planes } from './shell-pool.js'; import { createClusterPool as createShellPool } from './webgpu/cull/pool.js';"],
@@ -27,7 +33,7 @@ const EDITS = {
     ["if (!shell || !bvFn ||", "if (!bvFn ||"]],
 };
 
-const THREE_EDITS = [
+export const THREE_EDITS = [
   // WebGLRenderer ignores morph targets on a mesh without influences. The node renderer throws.
   ['if ( morphTargetsCount === 0 ) return;', 'if ( morphTargetsCount === 0 || ! mesh.morphTargetInfluences && ! mesh.morphTexture ) return;'],
   ['1 - object.morphTargetInfluences.reduce(', '1 - ( object.morphTargetInfluences || [] ).reduce('],

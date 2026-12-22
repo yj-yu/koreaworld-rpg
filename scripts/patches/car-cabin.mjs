@@ -97,6 +97,9 @@ float cabFront(vec2 q,float occ){
   }
   return r;
 }
+// Only the city bus materials carry this (sign-wheel.js CAR_BUS). It is long, and the program that every other vehicle shares must stay
+// short enough for any graphics driver.
+#ifdef CAR_BUS
 float busK=0.; // 1 on the glazing of a city bus: vehGlass takes the ordinary lighting away there
 // City bus interior, ray traced against simple solids (sizes and seat plan are estimates of a low-floor bus with doors on the right).
 // Each helper keeps the nearest hit so far: t = distance, m = normal, c = surface colour.
@@ -232,6 +235,7 @@ float busRay(vec3 o,vec3 d,float slot,float crew,float r,out vec3 m,out vec3 c,o
   if(t<t0&&t!=t0&&g!=.35)g=0.;
   return t;
 }
+#endif
 // Route sign behind the top of a coach windscreen: 40 x 9 light points reading "우등고속" (premium express, a service class, no operator)
 const int cabLed[18]=int[18](254460,520224,266496,4176,266748,4492,253952,4128,1022,37886,1046528,32768,33016,33276,33028,1046532,33016,4);
 float cabInk(vec2 uv){
@@ -260,6 +264,7 @@ if(uCab[3]>1.5&&k>2.5&&k<3.5){
 if(uCab[3]<.5)pane=0.;
 // the black print around the panes and the destination signs are behind glass too
 if(uCab[3]>1.5&&uCab[3]<2.5&&(k==5.||k==6.)&&max(diffuseColor.r,diffuseColor.b)<.013&&p.y>1.24&&(abs(p.x)>1.215&&abs(p.z)<5.25?abs(p.x)<1.27&&p.y<2.58:abs(p.z)>5.2&&p.y<2.9)||uCab[3]==2.&&k==6.&&max(diffuseColor.r,diffuseColor.b)<.013&&abs(p.z)>5.2&&abs(p.x)>.5&&p.y>.57&&p.y<1.34)pane=9.; // and the lamp housings
+#ifdef CAR_BUS
 if(pane>1.5&&uCab[3]<2.5){
   // city bus: a lit interior behind tinted glass, the street and the sky mirrored in panes that never hang quite flat
   vec3 Vv=normalize(vViewPosition),Vo=cabO(Vv),amb=vec3(0.),sunO=vec3(0.,1.,0.),sunC=vec3(0.),world=vec3(0.),m,c;
@@ -308,6 +313,7 @@ if(pane>1.5&&uCab[3]<2.5){
   totalEmissiveRadiance=inside*(side?vec3(.6,.68,.65):vec3(.76,.82,.8))*(1.-F)+world*F*1.25;
   pane=0.;busK=1.;
 }
+#endif
 if(pane>0.){
   vec3 Vv=normalize(vViewPosition),Vo=cabO(Vv),No=cabO(normal);
   float rough=.105,day=1.-n;
@@ -461,7 +467,7 @@ if(pane>0.){
 #endif`),
   // 4 after the lights (vehGlass): the glazing of a city bus already carries all of its light
   glsl(`
-#ifdef CAR_CABIN
+#ifdef CAR_BUS
 if(busK>.5){
   reflectedLight.directDiffuse=reflectedLight.directSpecular=vec3(0.);
   material.diffuseContribution=material.diffuseColor=material.specularColorBlended=vec3(0.);material.specularF90=0.;

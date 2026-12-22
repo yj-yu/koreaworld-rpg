@@ -6,26 +6,18 @@
 const NAMES = ['han-river-system', 'hangang-piers', 'hangang-boats', 'hangang-cruiser', 'hangang-pools-water', 'hangang-pools-rim',
   'han-bridge-names', 'han-bridge-name-stones'];
 // Metres. Pools and piers lie within about 300 m of the water, so hide only past 2.3 km and show again under 2.1 km.
-export const HIDE = 2300, SHOW = 2100, LOW = 35, HIGH = 45, CELL = 250;
+export const HIDE = 2300, SHOW = 2100, LOW = 35, HIGH = 45;
 
-// Points along the water every CELL metres (from the river mesh, world space), sorted into a coarse grid.
-export function riverPoints(positions, matrix) {
-  const seen = new Set(), pts = [];
-  const e = matrix ? matrix.elements : null;
-  for (let i = 0; i < positions.length; i += 3) {
-    let x = positions[i], z = positions[i + 2];
-    if (e) { const y = positions[i + 1], X = e[0] * x + e[4] * y + e[8] * z + e[12], Z = e[2] * x + e[6] * y + e[10] * z + e[14]; x = X; z = Z; }
-    const k = Math.round(x / CELL) + ',' + Math.round(z / CELL);
-    if (seen.has(k)) continue;
-    seen.add(k); pts.push(x, z);
-  }
-  return new Float32Array(pts);
-}
-
-export function nearestWater(pts, x, z) {
+// Metres from (x, z) to the edge of the river. The centre line [x, z, width] stays in memory. The water mesh does not:
+// it drops its vertices after the upload, so reading them hid the river from people standing on its bank.
+export function waterDistance(spine, x, z) {
   let best = Infinity;
-  for (let i = 0; i < pts.length; i += 2) { const dx = pts[i] - x, dz = pts[i + 1] - z, d = dx * dx + dz * dz; if (d < best) best = d; }
-  return Math.sqrt(best);
+  for (let i = 0; i + 1 < spine.length; i++) {
+    const [ax, az, aw] = spine[i], [bx, bz, bw] = spine[i + 1], dx = bx - ax, dz = bz - az;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t) - (aw + (bw - aw) * t) / 2);
+  }
+  return Math.max(0, best);
 }
 
 // far: current state; returns the new one. Hysteresis on both distance and height so the river never flickers.
@@ -35,7 +27,7 @@ export function decide(far, dist, height) {
 }
 
 export function createHanFar({ scene }) {
-  let pts = null, far = false, frame = 0;
+  let far = false, frame = 0;
   const hidden = [];
   const off = () => globalThis.__koopHanFar === 0 || /[?&]hanfar=0/.test(globalThis.location?.search || '');
   const show = () => { for (const o of hidden.splice(0)) o.visible = true; far = false; };
@@ -44,16 +36,12 @@ export function createHanFar({ scene }) {
       if (++frame % 15) return;
       const g = globalThis.__game, cam = g?.camera;
       if (!cam || off()) { if (far) show(); return; }
-      if (!pts) {
-        const water = scene.getObjectByName('han-water');
-        if (!water?.geometry?.attributes?.position) return;
-        water.updateWorldMatrix(true, false);
-        pts = riverPoints(water.geometry.attributes.position.array, water.matrixWorld);
-      }
+      const spine = g.hanRiver?.spine;
+      if (!(spine?.length > 1)) { if (far) show(); return; } // unknown is never far
       const p = cam.position;
       const ground = g.heightAt?.(p.x, p.z);
       const height = Number.isFinite(ground) ? p.y - ground : 0;
-      const next = decide(far, nearestWater(pts, p.x, p.z), height);
+      const next = decide(far, waterDistance(spine, p.x, p.z), height);
       if (next === far) return;
       if (!next) return show();
       far = true;

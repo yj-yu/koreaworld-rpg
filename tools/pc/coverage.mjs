@@ -21,7 +21,7 @@ const groups=[
   ['citizens','시민, 일과, 대화','Citizens, daily life and dialogue',/^(?:npc|social|life|llm|population)\//],
   ['mobility','보행, 차량, 교통','Walking, fleet and traffic',/^(?:(?:traffic|traffic-ext|fleet|nav|carjack|racing|swim)\/|(?:app-ext\/)?(?:walking|fleet|autofly|crossing|road-|traffic|rail|subway|metro|swim))/],
   ['travel','탐험과 활동','Travel and activities',/^(?:quests|journey|interact|dmz|space|project)\//],
-  ['people','인물, 소유와 저장','Avatar, ownership and saves',/^(?:(?:avatar|god|share)\/|suit)/],
+  ['people','인물, 소유와 저장','Avatar, ownership and saves',/^(?:(?:avatar|people|god|share)\/|suit)/],
   ['society','경제, 정책, 모형','Economy, policy and models',/^(?:gov|economy|whatif|nationsim|news|twin)\//],
   ['world','지형, 명소, 건물','Terrain, landmarks and buildings',/^(?:(?:props|props-ext|structs|landmarks|hanriver|home)\/|app-ext\/(?:north-|heritage|decks|guide-|meadow)|chunk-|korea-|han|streamer|district|building|facade|apt-|alley-|tree-|dem-)/],
   ['screens','화면, 지도, 휴대전화','Screens, maps and phone',/^(?:(?:ui|phone|mobile|i18n|search)\/|(?:app-ext\/)?(?:map|mobile|search|ui-))/],

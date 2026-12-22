@@ -20,6 +20,12 @@ License summary (see LICENSE, LICENSE-DATA.md and docs/ASSETS.md for full terms)
   public/zones/*.glb, excluding third-party CC0 files): CC-BY-SA-4.0,
   attribution: KO-OP (yj-yu/koreaworld-rpg). Own-work GLB files carry
   provenance metadata and invisible geometric watermarks; do not strip them.
+- Realistic people (scripts/people/, in preparation): bodies, skin, eyes and brows
+  from MakeHuman data (CC0-1.0), sewing patterns by FreeSewing (MIT, Joost De
+  Cock and contributors), three hairstyles rebuilt after hair by Elvaerwyn
+  (MakeHuman asset pack hair02, CC BY), some garments by MakeHuman community
+  authors (CC0, CC BY 3.0, CC BY 4.0, changed, listed in docs/ASSETS.md), the
+  rest is KO-OP's own work (CC-BY-SA-4.0).
 - Own synthesized sound effects (public/sfx/own/*.mp3): CC-BY-SA-4.0,
   attribution: KO-OP (yj-yu/koreaworld-rpg).
 - Street sounds (public/sfx/street/*.mp3): cut from Freesound recordings,

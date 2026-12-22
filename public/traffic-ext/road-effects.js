@@ -102,11 +102,12 @@ export function roadEffects({ THREE, scene, riderGeo }, surface, blocked) {
   }
   function scooter(ag, b, dv) {
     if (!riderGeo || ag.parked || ag.unseated) return;
+    const person = ag.im.people?.(ag.slot); // a realistic rider (scooter-people.js) is thrown in person
     ag.unseated = true;
     (ag.im.unseated ||= new Set()).add(ag.slot);
-    toss(new THREE.Mesh(riderGeo, material()), b, {
+    toss(person?.o || new THREE.Mesh(riderGeo, material()), b, {
       vx: b.vx*.6 + b.fz*1.7, vz: b.vz*.6 - b.fx*1.7,
-      vy: min(6, 2 + dv*.23), spin: -4 }, ag.motion[9], true);
+      vy: min(6, 2 + dv*.23), spin: -4 }, ag.motion[9], true, person?.back);
   }
   function update(dt) {
     sprayStep(dt);

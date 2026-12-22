@@ -71,12 +71,12 @@ export function createZeroHitch({ renderer, scene, camera }) {
   // 한 번만 그려 남기는 그림(아바타 사진, 하늘 반사, 임무 사진)은 frameOn이 꺼져 있어 예전처럼 끝까지 기다린다.
   // 4초가 지나도 안 끝난 셰이더와 예상 밖 오류는 원래 방식으로 돌아간다. ?hz=0 이면 쓰지 않는다.
   const SKIP = { skip: 1 }, rbd0 = renderer?.renderBufferDirect;
-  let skipOk = asyncOk && !!rbd0 && !(typeof location !== 'undefined' && /[?&]hz=0/.test(location.search)), frameOn = false, catching = false, skips = 0, lastSkips = 0, frameN = 0, hooked = null;
+  let skipOk = asyncOk && !!rbd0 && !(typeof location !== 'undefined' && /[?&]hz=0/.test(location.search)), frameOn = false, catching = false, patient = false, skips = 0, lastSkips = 0, frameN = 0, hooked = null;
   const hold = p => {
     if (!p?.getUniforms || !p.isReady || p.isReady()) return;
     const gu = p.getUniforms, t0 = performance.now();
     p.getUniforms = () => {
-      if (catching && performance.now() - t0 < 4000 && !p.isReady()) throw SKIP; // 바로 아래 rbd가 받을 때만 던진다
+      if (catching && (patient || performance.now() - t0 < 4000) && !p.isReady()) throw SKIP; // 바로 아래 rbd가 받을 때만 던진다
       p.getUniforms = gu;
       return gu.call(p); // Three.js stores first-use diagnostics on the program.
     };
@@ -90,17 +90,43 @@ export function createZeroHitch({ renderer, scene, camera }) {
   // 본 화면의 장면(scene)과 그 그림자(장면 인자가 null)만 건너뛴다. 도중에 끼어든 다른 장면은 그대로 그린다.
   // 한 번 보인 물체는 조명 수가 바뀌어 셰이더를 다시 만들 때(스카이 슈트의 불빛 등)도 사라지지 않게 원래대로 기다린다.
   const shown = new WeakMap();
+  // material.plain: 대신 그릴 단순한 재질(차량). 컴파일이 끝날 때까지 이것으로 그리고, 끝나면 밑에 이것을 깔고 그 위에 원래 재질을 그리며
+  // 둘이 화소를 남기는지 센다. 원래 재질만 세 번 비면(기기에서 링크나 그리기가 조용히 실패) 계속 단순한 재질로 그린다. 그림자만 남는 차는 없다.
+  const gl = renderer?.getContext?.(), ANY = gl?.ANY_SAMPLES_PASSED, proofs = new WeakMap();
+  const count = (q, args) => { gl.beginQuery(ANY, q); try { rbd0.apply(renderer, args); } finally { gl.endQuery(ANY); } };
+  const drawn = (cam, sc, geo, mat, obj, grp) => {
+    const full = [cam, sc, geo, mat, obj, grp], plain = [cam, sc, geo, mat.plain, obj, grp];
+    let p = mat.plain && ANY && props?.get(mat).currentProgram, s = p && proofs.get(p);
+    if (!mat.plain || !ANY || s?.ok) return rbd0.apply(renderer, full);
+    if (s?.ok === false || p && catching && p.isReady && !p.isReady()) return rbd0.apply(renderer, plain);
+    if (s?.wait && gl.getQueryParameter(s.b, gl.QUERY_RESULT_AVAILABLE)) {
+      s.wait = false;
+      if (gl.getQueryParameter(s.b, gl.QUERY_RESULT)) s.ok = true;
+      else if (gl.getQueryParameter(s.a, gl.QUERY_RESULT) && ++s.bad > 2) { s.ok = false; console.warn('Vehicle shader draws nothing here, using the plain one:', obj.name); }
+      if (s.ok != null) { gl.deleteQuery(s.a); gl.deleteQuery(s.b); return rbd0.apply(renderer, s.ok ? full : plain); }
+    }
+    if (!p || s?.wait || !obj.visible || obj.count === 0) { if (p) rbd0.apply(renderer, plain); return rbd0.apply(renderer, full); }
+    if (!s) proofs.set(p, s = { a: gl.createQuery(), b: gl.createQuery(), bad: 0 });
+    count(s.a, plain); count(s.b, full); s.wait = true;
+  };
   const rbd = (cam, sc, geo, mat, obj, grp) => {
     const seen = shown.get(obj);
-    if (!frameOn || catching || (sc && sc !== scene) || seen?.has(mat)) return rbd0.call(renderer, cam, sc, geo, mat, obj, grp);
-    catching = true;
+    if (!skipOk || !frameOn || catching || (sc && sc !== scene) || !mat.plain && seen?.has(mat)) return drawn(cam, sc, geo, mat, obj, grp);
+    catching = true; patient = !!mat.plain;
     try {
-      rbd0.call(renderer, cam, sc, geo, mat, obj, grp);
+      drawn(cam, sc, geo, mat, obj, grp);
       if (seen) seen.add(mat); else shown.set(obj, new WeakSet([mat]));
-    } catch (e) { if (e !== SKIP) throw e; skips++; } finally { catching = false; }
+    } catch (e) {
+      if (e !== SKIP) throw e;
+      patient = false;
+      if (!mat.plain) skips++;
+      else try { rbd0.call(renderer, cam, sc, geo, mat.plain, obj, grp); } catch (e2) { if (e2 !== SKIP) throw e2; skips++; }
+    } finally { catching = patient = false; }
   };
-  const skipOff = () => { if (!skipOk) return; skipOk = false; if (renderer.renderBufferDirect === rbd) renderer.renderBufferDirect = rbd0; if (hooked) delete hooked.push; };
-  if (skipOk) { hookPrograms(); renderer.renderBufferDirect = rbd; }
+  const unhook = () => { if (renderer?.renderBufferDirect === rbd) renderer.renderBufferDirect = rbd0; };
+  const skipOff = () => { if (!skipOk) return; skipOk = false; if (!gl) unhook(); if (hooked) delete hooked.push; };
+  if (skipOk || rbd0 && gl) renderer.renderBufferDirect = rbd;
+  if (skipOk) hookPrograms();
   function renderFrame() {
     if (!skipOk) { lastSkips = 0; frameN++; return renderer.render(scene, camera); }
     hookPrograms(); skips = 0; frameOn = true;
@@ -225,7 +251,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   }
 
   function dispose() {
-    asyncOk = false; skipOff();
+    asyncOk = false; skipOff(); unhook();
     if (patchedAdd && Ob.add === patchedAdd) Ob.add = add0;
     for (const fn of [...gates]) fn();
     gates.clear();

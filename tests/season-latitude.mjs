@@ -23,7 +23,7 @@ const mat = new THREE.MeshStandardMaterial();
 installTerrainDetail(mat);
 const sh = { vertexShader: '#include <common>\n#include <project_vertex>', fragmentShader: ['common', 'color_fragment', 'roughnessmap_fragment', 'normal_fragment_begin', 'normal_fragment_maps', 'emissivemap_fragment'].map(c => '#include <' + c + '>').join('\n'), uniforms: {} };
 mat.onBeforeCompile(sh);
-assert.match(mat.customProgramCacheKey(), /^seoul-natural-terrain-v2(\+|$)/);
+assert.match(mat.customProgramCacheKey(), /^seoul-natural-terrain-v3(\+|$)/);
 assert.equal(sh.uniforms.uSgA, SG_U.uSgA);
 assert.equal(sh.uniforms.uSgT, SG_U.uSgT);
 assert.match(sh.fragmentShader, /uniform vec3 uSgT;uniform float uSgA;/);

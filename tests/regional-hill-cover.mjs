@@ -3,7 +3,7 @@
 //  1. public/props/hill-cover.js placeSteps on synthetic chunks: shrubs, rocks and grass tufts on forest, grass, rock and bare cover only; rocks grow
 //     with slope, shrubs gather in the cluster noise; nothing on roads and paths, in buildings, on water; the jittered points fill their cells (no lattice)
 //  2. Yudalsan with offline data (baked DEM patch heights, offline terrain cover): every kind present, rocks denser on steep forest than on gentle forest
-//  3. create() with three: three instanced meshes (shrubs = the layer mesh, rocks, tufts), no shadows, filled from placed items, disposed cleanly;
+//  3. create() with three: five instanced meshes (shrubs = the layer mesh, rocks, tufts, saplings, boughs), no shadows, filled from placed items, disposed cleanly;
 //     Seoul forest slopes only, extra ground contact batch
 //  4. wiring: src/street-props-bundle.js alleyPots.life, the worker's tree jitter ±7 m (a forest no longer reads as a 10 m grid)
 // Run: node tests/regional-hill-cover.mjs
@@ -15,7 +15,7 @@ import * as THREE from 'three';
 const ROOT = process.cwd(), rd = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const sp = await import('../src/street-props.js');
 const L = { THREE, createStreetProps: sp.createStreetProps, pip: sp.pip, run: sp.run, mergeParts: sp.mergeParts, warm: sp.warm, isBldg: sp.isBldg, ring: sp.ring, hash: sp.hash };
-const HCM = await import('../public/props/hill-cover.js'), HC = HCM.make(L), { STEP, C0, MAX, DENS, TUFT_R, ROCK_R } = HCM;
+const HCM = await import('../public/props/hill-cover.js'), HC = HCM.make(L), { STEP, C0, MAX, DENS, TUFT_R, ROCK_R, SAP_R, LOG_R } = HCM;
 
 // 1. synthetic chunk 300,400 (regional): plane of slope s, one cover everywhere
 const TX = 300, TZ = 400, X0 = TX * C0, Z0 = TZ * C0;
@@ -28,13 +28,16 @@ const kinds = a => [0, 1, 2].map(t => a.filter(i => i.t === t).length);
   assert.ok(r0 < r1 && r1 < r2 && r2 > 2.5 * r0, `rocks grow with slope ${r0} ${r1} ${r2}`); assert.ok(s2 < s0, 'fewer shrubs on cliffs');
   assert.deepEqual(run(0, 0), []); assert.deepEqual(run(0, 3), []); assert.deepEqual(run(0, 11), []); assert.deepEqual(run(0, 8), []);
   assert.deepEqual(Object.keys(DENS).map(Number), [1, 2, 6, 12]);
+  const count = (a, t) => a.filter(i => i.t === t).length;
+  assert.ok(count(flat, 3) > 800 && count(flat, 4) > 50, `saplings and fallen boughs ${count(flat, 3)} ${count(flat, 4)}`);
+  for (const cv of [2, 6, 12]) assert.equal(count(run(.5, cv), 3) + count(run(.5, cv), 4), 0, 'open ground has no understory');
   const [gs, , gt] = kinds(run(0, 2)), [, br] = kinds(run(0, 12)); assert.ok(gt > gs * 4, `grass: tufts ${gt} shrubs ${gs}`); assert.ok(br > r0, 'bare ground rockier than forest');
   // same input, same output; all inside the chunk; sizes and colours sane; per-kind draw radius
   assert.deepEqual(run(0.5, 1), mid);
   for (const it of mid) {
     assert.ok(it.x >= X0 && it.x < X0 + C0 + STEP && it.z >= Z0 && it.z < Z0 + C0 + STEP);
     assert.ok(it.s.every(v => v > 0.2 && v < 4) && it.col.every(v => v >= 0 && v < 0.5), JSON.stringify(it));
-    assert.equal(it.r, it.t === 1 ? ROCK_R : it.t === 2 ? TUFT_R : undefined);
+    assert.equal(it.r, [undefined, ROCK_R, TUFT_R, SAP_R, LOG_R][it.t]);
     if (it.t === 1) assert.ok(it.y < 50 + (it.x - X0) * 0.5, 'rocks sit sunk in the ground');
   }
   // shrubs gather where the cluster noise is high
@@ -44,6 +47,10 @@ const kinds = a => [0, 1, 2].map(t => a.filter(i => i.t === t).length);
   // no lattice: offsets inside the STEP cell spread evenly (each quarter of the cell holds 15 to 35 % of the points)
   const q = [0, 0, 0, 0]; for (const it of mid) q[(((it.x - X0) % STEP) >= STEP / 2) * 2 + (((it.z - Z0) % STEP) >= STEP / 2)]++;
   assert.ok(q.every(v => v > 0.15 * mid.length && v < 0.35 * mid.length), `cell quarters ${q}`);
+  // a modelled campus keeps its own planting
+  const campus = [X0 + 100, Z0 + 100, X0 + 300, Z0 + 100, X0 + 300, Z0 + 300, X0 + 100, Z0 + 300];
+  const yard = run(0.5, 1, { campuses: [campus] });
+  assert.ok(yard.length > 2000 && !yard.some(i => i.x > X0 + 100 && i.x < X0 + 300 && i.z > Z0 + 100 && i.z < Z0 + 300), 'nothing on a campus');
   // roads and paths (rd with class up to 7), buildings, water strip
   const road = (x, z, pad, hi) => hi === 7 && Math.abs(z - (Z0 + 250)) < 3 + pad;
   const bld = [{ pts: [X0 + 100, Z0 + 100, X0 + 200, Z0 + 100, X0 + 200, Z0 + 200, X0 + 100, Z0 + 200], kind: 1 }];
@@ -107,14 +114,14 @@ console.log('[PASS] 1. placeSteps: shrubs, rocks and tufts by cover, rocks grow 
   const added = [], scene = { add: m => added.push(m), remove: m => added.splice(added.indexOf(m), 1) };
   const manifest = { chunks: { '1,1': {} } };
   const api = HC.create({ scene, manifest, heightAt: () => 0, coverAt: () => 1, streamer: { roadSegsAround: () => [] }, coll: null, isLowSpec: () => false });
-  assert.equal(api.meshes.length, 3); assert.deepEqual(api.meshes.map(m => m.name), ['hill-shrubs', 'hill-rocks', 'hill-tufts']);
+  assert.equal(api.meshes.length, 5); assert.deepEqual(api.meshes.map(m => m.name), ['hill-shrubs', 'hill-rocks', 'hill-tufts', 'hill-saplings', 'hill-logs']);
   assert.ok(api.meshes.every(m => m.isInstancedMesh && !m.castShadow && m.instanceColor), 'instanced, coloured, no shadows');
-  assert.deepEqual([api.meshes[1].instanceMatrix.count, api.meshes[2].instanceMatrix.count], [MAX[1], MAX[2]]);
+  assert.deepEqual(api.meshes.slice(1).map(m => m.instanceMatrix.count), MAX.slice(1));
   assert.equal(api.meshes[2].material.side, THREE.DoubleSide);
   for (const mesh of api.meshes) {
     const shader = { fragmentShader: '#include <lights_fragment_end>' };
     mesh.material.onBeforeCompile(shader);
-    assert.equal(shader.fragmentShader.includes('sunPower'), mesh.name !== 'hill-rocks');
+    assert.equal(shader.fragmentShader.includes('sunPower'), !/rocks|logs/.test(mesh.name));
   }
   assert.ok(added.some(m => m.name === 'hill-contact' && !m.material.depthWrite));
   for (const mesh of added) {
@@ -123,15 +130,15 @@ console.log('[PASS] 1. placeSteps: shrubs, rocks and tufts by cover, rocks grow 
   }
   // onRebuild path through the module: place a synthetic chunk and fill the meshes as the layer would
   const items = run(0.8, 1);
-  const before = added.length; api.dispose?.(); assert.equal(before, 4); assert.equal(added.length, 0, 'all meshes removed on dispose');
+  const before = added.length; api.dispose?.(); assert.equal(before, 6); assert.equal(added.length, 0, 'all meshes removed on dispose');
   assert.ok(items.length > 0);
 }
-console.log('[PASS] 3. create: three instanced meshes (shrubs, rocks, double-sided tufts), coloured, no shadows, removed on dispose');
+console.log('[PASS] 3. create: five instanced meshes (shrubs, rocks, double-sided tufts, saplings, fallen boughs), coloured, no shadows, removed on dispose');
 
 // 4. wiring
 const bundle = rd('src/street-props-bundle.js'), worker = rd('src/chunk-worker.js');
 assert.ok(bundle.includes("['alleyPots', o => both(createAlleyPots(o), ext(o, 'hill-cover.js'))]"), 'alleyPots.life');
-assert.ok(worker.includes('const x = gx + (rnd(j, i) - .5) * 14, z = gz + (rnd(i + 7, j) - .5) * 14;'), 'worker tree jitter ±7 m');
+assert.ok(worker.includes('const x = gx + (rnd(j, u) - .5) * 14, z = gz + (rnd(u + 7, j) - .5) * 14,'), 'worker tree jitter ±7 m');
 for (const s of [rd('public/props/hill-cover.js'), bundle, worker, rd('tests/regional-hill-cover.mjs')]) assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
 console.log('[PASS] 4. wiring: alleyPots.life loads hill-cover.js, worker tree jitter ±7 m');
 console.log('=== REGIONAL HILL COVER TESTS PASSED ===');

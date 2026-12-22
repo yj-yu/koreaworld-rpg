@@ -1,5 +1,5 @@
 #ifdef CAR_COAT
-uniform float uWet;
+uniform float uWet,uVSnow;
 float ctH(vec3 v){v=fract(v*.1031);v+=dot(v,v.zyx+31.32);return fract((v.x+v.y)*v.z);}
 float ctN(vec2 v){
 vec2 a=floor(v),t=fract(v);t=t*t*(3.-2.*t);

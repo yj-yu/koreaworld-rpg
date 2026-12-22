@@ -20,6 +20,12 @@ vec3 pw=normalize(vec3((trN(ep+vec2(.18,0.))-h0)*.32*rdFade,1.,(trN(ep+vec2(0.,.
 normal=normalize(mix(normal,normalize((viewMatrix*vec4(pw,0.)).xyz),.7));
 #endif
 }}
+if(rdSn>.01&&rdFw<.12){
+  vec3 lx=cross(dyP,normal),ly=cross(normal,dxP);
+  float la=dot(dxP,lx);
+  vec3 lg=(dFdx(rdLie)*lx+dFdy(rdLie)*ly)*sign(la)/max(abs(la),.000001);
+  normal=normalize(normal-lg*((1.-S(.03,.12,rdFw))*inversesqrt(1.+4.*dot(lg,lg))));
+}
 /* rain film */
 if(poreMix>.001){
   vec3 bump=mat3(viewMatrix)*vec3(walkSlope.x,0.,walkSlope.y);

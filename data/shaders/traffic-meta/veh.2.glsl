@@ -43,7 +43,7 @@ return d;
 #endif
 /* clear coat */
 #ifdef CAR_CABIN
-uniform float uWet;
+uniform float uWet,uVSnow;
 float ctH(vec3 v){v=fract(v*.1031);v+=dot(v,v.zyx+31.32);return fract((v.x+v.y)*v.z);}
 float ctN(vec2 v){
 vec2 a=floor(v),t=fract(v);t=t*t*(3.-2.*t);
@@ -111,6 +111,7 @@ if(length((h-vec2(0.,-.52))/vec2(.24,.04))<1.)r=2.85;
 }
 return r;
 }
+#ifdef CAR_BUS
 float busK=0.;
 void busEll(vec3 o,vec3 d,vec3 at,vec3 r,vec3 a,inout float t,inout vec3 m,inout vec3 c){
 vec3 q=(o-at)/r,e=d/r;float A=dot(e,e),B=dot(q,e),D=B*B-A*(dot(q,q)-1.);
@@ -251,6 +252,7 @@ busEll(o,d,vec3(.6+x*.195,1.34,4.74),vec3(.036,.042,.05),vec3(.52,.33,.24),t,m,c
 if(t<t0&&t!=t0&&g!=.35)g=0.;
 return t;
 }
+#endif
 const int cabLed[18]=int[18](254460,520224,266496,4176,266748,4492,253952,4128,1022,37886,1046528,32768,33016,33276,33028,1046532,33016,4);
 float cabInk(vec2 uv){
 vec2 q=uv*vec2(40.,9.);ivec2 c=ivec2(q);

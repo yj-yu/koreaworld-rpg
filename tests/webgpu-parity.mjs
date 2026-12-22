@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { launch } from './helpers/webgpu-browser.mjs';
+import { THREE_EDITS } from '../scripts/vite-webgpu.mjs';
 import { sampled } from './helpers/coverage.mjs';
 
 const root = process.cwd(), types = { '.js': 'text/javascript', '.json': 'application/json', '.html': 'text/html' };
@@ -12,6 +13,8 @@ const server = http.createServer((req, res) => {
   const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/three\//, '/node_modules/three/build/'), file = path.join(root, rel);
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return void res.writeHead(404).end();
   res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
+  // The same corrections to Three as in the build.
+  if (file.endsWith('three.tsl.js')) return void res.end(THREE_EDITS.reduce((code, [from, to]) => code.replace(from, () => to), fs.readFileSync(file, 'utf8')));
   fs.createReadStream(file).pipe(res);
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));

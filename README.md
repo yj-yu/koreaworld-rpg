@@ -113,6 +113,7 @@ External AI coding assistants and automated agents: see [AI-USE-POLICY.md](AI-US
   - Land cover: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project)
   - School and pitch ground: contains modified Copernicus Sentinel data 2024 to 2025 (Sentinel-2 L2A)
   - Materials, the outdoor AC unit model and characters: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
+  - Realistic people, in preparation: MakeHuman data (CC0-1.0), FreeSewing patterns (MIT), hair after Elvaerwyn (CC BY), MakeHuman community garments (CC0, CC BY, [authors](docs/ASSETS.md))
   - Citizen population traits: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0)
   - Night sky stars: Yale Bright Star Catalog 5th ed. (Hoffleit and Warren 1991, NASA ADC and SAO public distribution), V 5.5 and brighter
   - Places and facilities: Overture Maps places and base themes (CDLA-Permissive-2.0, ODbL-1.0 for parts derived from OSM)
@@ -237,6 +238,7 @@ npm run dev            # http://localhost:5199
   - 토지 피복: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project)
   - 학교,운동장 지면: Copernicus Sentinel-2 L2A 2024~2025 위성 영상을 분류해 사용 (contains modified Copernicus Sentinel data)
   - 재질, 실외기 모델, 캐릭터: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
+  - 실사풍 인물(준비 중): MakeHuman 자료 (CC0-1.0), FreeSewing 재단 패턴 (MIT), Elvaerwyn의 머리를 따른 헤어 (CC BY), MakeHuman 공동체의 옷 (CC0, CC BY, [제작자](docs/ASSETS.md))
   - 시민 인구 특성: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0)
   - 밤하늘 별: Yale Bright Star Catalog 5판 (Hoffleit, Warren 1991, NASA ADC와 SAO 공개 배포), 5.5등급까지
   - 장소, 시설: Overture Maps places와 base 테마 (CDLA-Permissive-2.0, OSM 유래 부분은 ODbL-1.0)

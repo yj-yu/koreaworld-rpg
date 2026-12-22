@@ -105,14 +105,14 @@ function landGeometry(T, wide, n, bump) {
 const landHook = ({ SH, u }, plaza) => s => {
   const TR = SH.terrain, gls = SH.misc.gl, extra = plaza ? SH.plaza : ['', '', '', ''];
   Object.assign(s.uniforms, u);
-  s.vertexShader = include(s.vertexShader, [['common', `varying vec3 vTrW,vTrN,vTrL;${SH.misc.r03u}`], [gls[6], 'vTrW=(modelMatrix*vec4(transformed,1.)).xyz;vTrN=normalize(mat3(modelMatrix)*objectNormal);vTrL=mat3(modelMatrix)*transformed+(modelMatrix[3].xyz-uR01O);']]);
-  s.fragmentShader = include(s.fragmentShader, [['common', TR[0] + extra[0]], [gls[7], TR[1] + extra[1]], [gls[8], TR[2] + extra[2]], [gls[9], TR[3] + extra[3]], [gls[10], gls[1]], ['opaque_fragment', TR[4] || '']]);
+  s.vertexShader = include(s.vertexShader, [['begin_vertex', TR[5] || ''], ['common', `varying vec3 vTrW,vTrN,vTrL;${SH.misc.r03u}`], [gls[6], 'vTrW=(modelMatrix*vec4(transformed,1.)).xyz;vTrN=normalize(mat3(modelMatrix)*objectNormal);vTrL=mat3(modelMatrix)*transformed+(modelMatrix[3].xyz-uR01O);']]);
+  s.fragmentShader = include(s.fragmentShader, [['common', TR[0] + extra[0]], [gls[7], TR[1] + extra[1]], [gls[8], TR[2] + extra[2]], [gls[9], TR[3] + extra[3]], [gls[10], gls[1]], ['lights_fragment_end', TR[6] || ''], ['opaque_fragment', TR[4] || '']]);
   if (plaza) return;
   // Season tint and the winter snow line, then the finer ground layer.
   let f = s.fragmentShader; const i = f.indexOf(';', f.indexOf('trSn=uSnow')) + 1;
   f = f.slice(0, i) + 'trSn=max(trSn,uSnowL.y*S(uSnowL.x,uSnowL.x+150.,vTrW.y+(tMs-.5)*90.)*(1.-w0)*S(.45,.88,tN.y));' + f.slice(i);
-  f = f.replace(/void\s+main\s*\(\s*\)\s*\{/, 'uniform vec2 uSnowL;uniform vec3 uSgT;uniform float uSgA;void main(){');
-  f = f.replace('#include <emissivemap_fragment>', '{float sgN=clamp((diffuseColor.g-max(diffuseColor.r,diffuseColor.b))/max(diffuseColor.g,1e-3)*4.,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.42,.42,.16)))*uSgT,sgN*uSgA);}\n#include <emissivemap_fragment>');
+  f = f.replace(/void\s+main\s*\(\s*\)\s*\{/, 'uniform vec2 uSnowL;void main(){');
+  f = f.replace('#include <emissivemap_fragment>', '{float sgN=clamp((diffuseColor.g-max(diffuseColor.r,diffuseColor.b))/max(diffuseColor.g,1e-3)*4.,0.,1.);\n#ifdef KR_CANOPY\nsgN*=1.-canopyK;\n#endif\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.42,.42,.16)))*uSgT,sgN*uSgA);}\n#include <emissivemap_fragment>');
   s.vertexShader = include(s.vertexShader, [['common', gls[2]], [gls[6], gls[3]]]);
   s.fragmentShader = include(f, [['common', SH.ground[0]], [gls[7], SH.ground[1]]]).replace(gls[11], SH.ground[2] + '\n' + gls[11]);
 };

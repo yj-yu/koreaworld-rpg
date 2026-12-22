@@ -7,7 +7,6 @@ import { placeBoulevardTrees } from './sidewalk-props-placement.js';
 import { loadStreetTrees } from '../street-trees.js';
 import { createPropBlocker, createTiltPool, stepTodGlow, makePoolMesh, makePoolMat, colorPart, getTrafficMeta, patchShader, SHELTER_LAMP, dressRoad } from './streetlights.js';
 import { warmHidden } from '../zero-hitch.js';
-import { SNOW_U } from '../tree-wind.js';
 
 export { stopAnchors, placeBusStops };
 
@@ -35,7 +34,6 @@ export function buildShelterGeometry(TM = getTrafficMeta()) {
   return merged;
 }
 
-export const SHELTER_SNOW = 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.88,.9),uSnow*.6*(1.-isKind(1.))*smoothstep(.55,.9,dot(normal,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz))));';
 function buildShelterMaterial(uGlow) {
   // Keep depth writes for all the solids. The last two parts in each instance are glass.
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.45, transparent: true });
@@ -45,9 +43,7 @@ function buildShelterMaterial(uGlow) {
     s.uniforms.uGlow = uGlow;
     s.vertexShader = patchShader(s.vertexShader, [['common', TM.shelterVert[0]], ['begin_vertex', TM.shelterVert[1]]]);
     s.fragmentShader = patchShader(s.fragmentShader, TM.shelterFrag.map((v, i) => [['common', 'roughnessmap_fragment', 'metalnessmap_fragment', 'emissivemap_fragment', 'color_fragment'][i], v]));
-    // 눈: 쉘터 지붕, 의자처럼 위를 보는 면을 하얗게(최대 60%, 추정). 땅, 나무와 같은 값(tree-wind SNOW_U). 유리(kind 1)는 빼고
-    s.uniforms.uSnow = SNOW_U;
-    s.fragmentShader = s.fragmentShader.replace('void main', 'uniform float uSnow;\nvoid main').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + SHELTER_SNOW);
+    // 눈, 빗물은 다른 소품과 함께 public/app-ext/snow-cover.js가 얹는다(유리는 빼고)
   };
   return mat;
 }

@@ -160,7 +160,7 @@ vec3 shoreLight(vec2 view,float slope,vec2 wave,float spk,float aa){
     float lamp=fract((floor(u)+1.)*.618);
     vec3 tone=mix(vec3(1.,.53,.16),vec3(.86,.88,1.),S(.68,.89,lamp));
     float brightness=(.57+.78*lamp)*S(180.,380.,dist)*(1.-S(1500.,2900.,dist));
-    trail+=tone*brightness*spot*(.087+2.32*grain*grain)/(1.+tail*tail);
+    trail+=tone*brightness*spot*(.34+2.07*grain*grain)/(1.+tail*tail);
   }
   float tail=(y-20.+wave.y*6.)/(5.+.045*t);
   vec3 street=vec3(1.,.55,.22)*road.r*(.026+.26*grain)/(1.+tail*tail);
@@ -320,7 +320,7 @@ vec4 mirrorRay(vec3 ray,float dist,inout float travel,bool aim){
 }
 #endif
 void main(){
-  float t=uF.x,dm=length(cameraPosition-vW),a=.52,seen=0.;
+  float t=uF.x,dm=length(cameraPosition-vW),a=.52,seen=0.,painted=1.;
   vec2 foot=fwidth(vW.xz);
   float pixel=max(foot.x,foot.y);
   vec2 q=vW.xz*.13;
@@ -425,6 +425,9 @@ void main(){
       mirrored+=f;
       seen+=hit.a/6.;
     }
+    // Lamps far across the river are too small for the mirror and stay
+    // painted. A bank close by shows only what really stands on it.
+    painted=S(250.,520.,travel);
     // Light returned from inside the turbid water, then the mirror on top.
     vec3 body=mix(uC[0],uC[1],C(.47+.36*h));
     body*=body*(1.-.3*uRiverLight.z);
@@ -577,7 +580,7 @@ const bridge=`
 SEVIT
   if(uF.z>.01 && eye>.01 && slope<.75 && dm<2400.){
     float extent=S(138.,255.,length(site))*(1.-S(1550.,2400.,dm));
-    shine+=shoreLight(view,slope,wave,spk,aa)*extent;
+    shine+=shoreLight(view,slope,wave,spk,aa)*extent*painted;
   }
   float shade=0., wake=0., pierLight=0.;
   for(int j=0;j<3;j++){

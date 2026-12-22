@@ -15,7 +15,7 @@ const shader = {
   ].map(chunk => '#include <' + chunk + '>').join('\n'),
 };
 mat.onBeforeCompile(shader);
-assert.equal(mat.customProgramCacheKey(), 'seoul-natural-terrain-v2+sentinel14c-ground-detail-v1');
+assert.equal(mat.customProgramCacheKey(), 'seoul-natural-terrain-v3+sentinel14c-ground-detail-v1');
 const vertex = shader.vertexShader.replace(/\s+/g, '');
 const fragment = shader.fragmentShader.replace(/\s+/g, '');
 assert.match(vertex, /vTrW=/);
@@ -61,8 +61,12 @@ try {
   weather.setWeather('snow', true);
   weather.update(0.25, new THREE.Vector3(), 'noon');
   assert.ok(weather.snow > 0 && weather.snow < 1, 'snow accumulation must interpolate smoothly');
-  assert.equal(shader.uniforms.uSnow.value, weather.snow);
-  assert.equal(shader.uniforms.uWet.value, 0);
+  // Falling snow whitens the sky at once, the ground follows as the flakes pile up.
+  assert.equal(shader.uniforms.uSnow.value, weather.lying);
+  assert.ok(weather.lying > 0 && weather.lying < weather.snow, 'snow must lie later than it falls');
+  // The first flakes melt on the road, so it turns a little damp.
+  assert.equal(shader.uniforms.uWet.value, weather.groundWet);
+  assert.ok(weather.groundWet < .02, 'a quarter second of snow must not wet the road');
 
   weather.setWeather('rain', true, true);
   assert.equal(weather.wet, 1);

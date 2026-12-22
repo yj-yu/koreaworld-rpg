@@ -1,0 +1,464 @@
+// Planting along the paths of Seoul's large city parks (Seoul Forest, Olympic Park, Boramae, Children's Grand Park, Dream Forest) and
+//   along the edges of the 2,577 small ones, which were bare lawn with a few trees.
+//   What: clipped evergreen hedges (boxwood, Japanese spindle and yew, 0.5 to 0.9 m), azalea beds with low granite kerbs, clipped
+//   boxwood balls, silvergrass, pink muhly and liriope drifts, rope and wooden fences round lawns, benches with bins and lamps, notice
+//   boards, tree rows and groves (shared street tree pools), and straw wraps (잠복소) on some pine trunks from November to early March.
+//   Where: beside the c6 (footway) and c7 (path) ways of the loaded chunks inside seoul-park-boundaries.json, and just inside the outlines of
+//   seoul-small-parks.json. No survey of single plants exists, so kinds, spots and sizes are ESTIMATES drawn from a hash of the place: the
+//   same spot always gets the same planting. Nothing stands on a way, water, building, solid prop or steep ground.
+//   Season (plantSeason, dates as in src/season.js): azalea blooms mid to late April, green in summer, bronze in winter; hedges stay green; grasses
+//   are green in summer, plumed and pink in October and straw coloured in winter.
+//   Drawing: every plant is one InstancedMesh with one procedural atlas (one draw call and one shadow draw, only the nearest plants cast);
+//   a type attribute picks hedge, dome or tuft from three positions per vertex, and near plants are drawn as up to four turned copies, so
+//   leaves are dense up close and cheap far away. Lamps are one more draw call. Benches, fences, kerbs and boards use the shared box pool.
+//   Planning runs 3 ms a frame. Lamps draw their pool of light on the path in the same call (added light, no real light source). Out of the main bundle (sign-extras.js).
+import { hash, pip } from './alley-life.js';
+import { boxPool } from './box-pool.js';
+import { edgeD, edgeWalk, area, OPEN_LAWN } from './small-parks-seoul.js';
+import { bench, bins, board } from './park-furniture.js';
+
+export const BIG = ['seoul-forest', 'olympic', 'boramae', 'childrens-grand', 'dream-forest'];
+export const T = { hedge: 0, yew: 1, azalea: 2, ball: 3, silver: 4, muhly: 5, liriope: 6 };
+const lin = c => c.map(v => v ** 2.2), mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const GRANITE = lin([.55, .54, .52]), SOIL = lin([.27, .23, .19]), LOG = lin([.42, .35, .28]), ROPE = lin([.70, .62, .46]);
+const STRAW = [lin([.62, .53, .35]), lin([.57, .47, .30]), lin([.66, .57, .39])], CORD = lin([.42, .32, .18]);
+
+// ---- season -------------------------------------------------------------------------------------------------------------------------
+//            hedge            yew              azalea           ball             silver           muhly            liriope
+const TONE = {
+  summer: [[.35, .47, .19], [.21, .34, .17], [.32, .46, .19], [.33, .46, .18], [.46, .58, .28], [.44, .54, .28], [.31, .44, .22]],
+  spring: [[.42, .53, .20], [.24, .37, .17], [.40, .52, .21], [.40, .52, .20], [.50, .57, .30], [.50, .54, .30], [.33, .45, .23]],
+  autumn: [[.36, .45, .19], [.21, .33, .17], [.44, .31, .16], [.35, .44, .18], [.72, .62, .38], [.84, .52, .62], [.32, .43, .22]],
+  bare: [[.40, .45, .26], [.26, .35, .22], [.43, .33, .24], [.40, .44, .24], [.60, .51, .37], [.60, .51, .40], [.36, .44, .26]],
+};
+const LT = Object.fromEntries(Object.entries(TONE).map(([k, v]) => [k, v.map(lin)]));
+const ramp = (d, a, b, c, e) => d <= a || d >= e ? 0 : d < b ? (d - a) / (b - a) : d <= c ? 1 : (e - d) / (e - c);
+// { k, bloom: share of azalea in flower 0..1, plume: 0..1 plumes on the silvergrass, straw: trunks wrapped, tones: 7 linear colours }
+export function plantSeason(now = Date.now(), q = typeof location < 'u' ? new URLSearchParams(location.search).get('season') : null) {
+  const kst = new Date(now + 9 * 36e5), d = Math.floor((kst - Date.UTC(kst.getUTCFullYear(), 0, 1)) / 864e5) + 1;
+  if (q === 'blossom') return { k: 'spring', bloom: .1, plume: 0, straw: false, tones: LT.spring };
+  if (LT[q]) return { k: q, bloom: q === 'spring' ? 1 : 0, plume: q === 'autumn' ? 1 : q === 'bare' ? .7 : 0, straw: q === 'bare', tones: LT[q] };
+  const k = d >= 335 || d < 95 ? 'bare' : d < 125 ? 'spring' : d < 288 ? 'summer' : 'autumn', a = Math.min(1, (d - 288) / 21);
+  return {
+    k, bloom: ramp(d, 101, 108, 118, 127), plume: d < 85 ? .7 : ramp(d, 255, 275, 340, 460) || 0, straw: d >= 305 || d < 70,
+    tones: k === 'autumn' ? LT.summer.map((c, i) => mix(c, LT.autumn[i], a)) : LT[k],
+  };
+}
+
+// ---- where things stand (pure, tested in tests/park-planting.mjs) ----------------------------------------------------------------------
+export function sampler(pts) {
+  const S = [0]; for (let i = 1; i < pts.length; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const len = S.at(-1);
+  return { len, at(s) { let i = 1; while (i < S.length - 1 && S[i] < s) i++; const a = pts[i - 1], b = pts[i], L = S[i] - S[i - 1] || 1, t = (s - S[i - 1]) / L; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (b[0] - a[0]) / L, (b[1] - a[1]) / L]; } };
+}
+// what a stretch of path side gets
+const MIX = [['hedge', .24], ['azalea', .20], ['yew', .10], ['fence', .13], ['silver', .06], ['muhly', .04], ['liriope', .08], ['balls', .05], ['lawn', .10]];
+export const treatOf = h => { for (const [k, w] of MIX) if ((h -= w) < 0) return k; return 'lawn'; };
+// stretches of one side: [from, to, treatment, row of trees behind it], 11 to 26 m long with 3 to 5 m openings between (benches stand there)
+export function stretches(len, seed) {
+  const out = []; let s = 2.5 + 3 * hash(seed, 1), i = 2;
+  while (s < len - 5) { const L = 11 + 15 * hash(seed, i), e = Math.min(len - 2.5, s + L); out.push([s, e, treatOf(hash(seed, i + 100)), hash(seed, i + 200) < .5]); s = e + 3 + 2 * hash(seed, i + 300); i++; }
+  return out;
+}
+// distance to the nearest way surface (centre line less half its width) from a grid of segments
+export function wayIndex(ways, cell = 16) {
+  const G = new Map(), key = (i, j) => i * 65536 + j;
+  for (const r of ways) for (let k = 1; k < r.pts.length; k++) {
+    const [ax, az] = r.pts[k - 1], [bx, bz] = r.pts[k], h = r.w / 2, g = h + 6, s = [ax, az, bx, bz, h];
+    for (let i = Math.floor((Math.min(ax, bx) - g) / cell); i <= Math.floor((Math.max(ax, bx) + g) / cell); i++) for (let j = Math.floor((Math.min(az, bz) - g) / cell); j <= Math.floor((Math.max(az, bz) + g) / cell); j++) { const q = key(i, j); G.has(q) ? G.get(q).push(s) : G.set(q, [s]); }
+  }
+  return (x, z) => {
+    let d = 6;
+    for (const [ax, az, bx, bz, h] of G.get(key(Math.floor(x / cell), Math.floor(z / cell))) || []) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(ax + dx * t - x, az + dz * t - z) - h); }
+    return d;
+  };
+}
+// smooth noise 0..1 on a 46 m lattice: where the groves are
+export function groveAt(x, z) {
+  const u = x / 46, v = z / 46, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, s = f * f * (3 - 2 * f), t = g * g * (3 - 2 * g);
+  return (hash(i, j) * (1 - s) + hash(i + 1, j) * s) * (1 - t) + (hash(i, j + 1) * (1 - s) + hash(i + 1, j + 1) * s) * t;
+}
+// collects the pieces of one 250 m tile or small park. env: { free(x, z, r) is the ground there usable, H(x, z) ground height }
+export function planter(env) {
+  const out = { fol: [], box: [], lamps: [], trees: [], wraps: [], coll: [] }, occ = new Map(), trunks = new Map();
+  const cellOf = (x, z) => Math.floor(x / 4) * 65536 + Math.floor(z / 4);
+  const taken = (x, z, r) => { for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const o of occ.get(cellOf(x + i * 4, z + j * 4)) || []) if ((o[0] - x) ** 2 + (o[1] - z) ** 2 < (o[2] + r) ** 2) return true; return false; };
+  const take = (x, z, r) => { const k = cellOf(x, z); occ.has(k) ? occ.get(k).push([x, z, r]) : occ.set(k, [[x, z, r]]); };
+  const trunkNear = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of trunks.get(cellOf(x + i * 4, z + j * 4)) || []) if ((o[0] - x) ** 2 + (o[1] - z) ** 2 < .3) return true; return false; };
+  const { free, H } = env, h2 = (x, z, k) => hash(Math.round(x * 10) + k * 7919, Math.round(z * 10));
+  const slope = (x, z, tx, tz, d) => Math.atan2(H(x + tx * d, z + tz * d) - H(x - tx * d, z - tz * d), 2 * d);
+  const plant = (type, x, z, yaw, sx, sy, sz, sink = .04) => out.fol.push([type, x, H(x, z) - sink, z, yaw, sx, sy, sz, .84 + .32 * h2(x, z, 3)]);
+  const frame = (x, z, yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw), y = H(x, z); return (lx, ly, lz, sz, col, p) => out.box.push([x + c * lx + s * lz, y + ly, z - s * lx + c * lz, yaw, p || 0, ...sz, col]); };
+  const solid = (x, z, yaw, hx, hz, top) => { const c = Math.cos(yaw), s = Math.sin(yaw), P = []; for (const [a, b] of [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]]) P.push(x + c * a + s * b, z - s * a + c * b); const X = [P[0], P[2], P[4], P[6]], Z = [P[1], P[3], P[5], P[7]]; out.coll.push({ pts: new Float32Array(P), x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z), top: H(x, z) + top, spark: 0 }); };
+  function tree(x, z, pine) {
+    if (!free(x, z, 1.1) || taken(x, z, .7)) return false;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of trunks.get(cellOf(x + i * 4, z + j * 4)) || []) if ((o[0] - x) ** 2 + (o[1] - z) ** 2 < 12) return false;
+    const r = h2(x, z, 5), h = pine ? 6.5 + r * 5 : 7 + r * 5; take(x, z, .35); const k = cellOf(x, z); trunks.has(k) ? trunks.get(k).push([x, z]) : trunks.set(k, [[x, z]]);
+    out.trees.push([x, H(x, z) - .1, z, pine ? 1 : h2(Math.round(x / 60) * 60, Math.round(z / 60) * 60, 9) < .22 ? 2 : 0, h, r * 20]);
+    if (pine && h2(x, z, 6) < .55) out.wraps.push([x, H(x, z), z, h, r * 20]);
+    return true;
+  }
+  // one run of planting: line(s) gives [x, z, tx, tz, nx, nz] on the path edge (n points away from the path), s from a to b
+  function* run(kind, line, a, b, seed) {
+    const at = (s, d) => { const p = line(s); return [p[0] + p[4] * d, p[1] + p[5] * d, Math.atan2(-p[3], p[2]), p]; };
+    if (kind === 'hedge' || kind === 'yew') {
+      const h = .52 + .36 * hash(seed, 7), w = .5 + .22 * hash(seed, 8);
+      let L = []; const end = () => { if (L.length > 3) for (const [x, z, yaw, sl] of L) { plant(T[kind], x, z, yaw, 1.06, h + sl * .3, w, .05 + sl * .3); take(x, z, .3); } L = []; }; // no stubs under 4 m
+      for (let s = a + .5; s <= b - .4; s++) { yield; const [x, z, yaw, p] = at(s, .32 + w / 2), sl = Math.abs(slope(x, z, p[2], p[3], .6)); if (free(x, z, w / 2) && !taken(x, z, .3) && sl <= .3) L.push([x, z, yaw, sl]); else end(); }
+      end();
+    } else if (kind === 'azalea' || kind === 'balls' || kind === 'liriope') {
+      const rows = kind === 'azalea' ? 2 + (hash(seed, 9) < .5) : kind === 'balls' ? 1 : 3, step = kind === 'azalea' ? .78 : kind === 'balls' ? 1.35 : .42, deep = kind === 'azalea' ? .72 : .4, D = kind === 'balls' ? 1.2 : rows * deep + .25;
+      // the bed lies in 1 m pieces that follow the ground: a piece needs free, fairly even ground over its whole depth, a bed 4 pieces in a row
+      const n = Math.floor(b - a), good = []; for (let i = 0; i < n; i++) {
+        yield; const [x, z, , p] = at(a + i + .5, .26), [mx, mz] = at(a + i + .5, .26 + D / 2), [ex, ez] = at(a + i + .5, .1 + D), y = H(x, z);
+        good.push(free(x, z, .1) && free(mx, mz, .3) && free(ex, ez, .1) && !taken(mx, mz, .3) && Math.abs(H(ex, ez) - y) < .34 * D && Math.abs(slope(x, z, p[2], p[3], .5)) < .24);
+      }
+      for (let i = 0; i < n;) { let j = i; while (good[j]) j++; if (j - i < 4) good.fill(false, i, j); i = Math.max(i + 1, j); }
+      const inBed = s => good[Math.floor(s - a)];
+      // granite kerb on the path side and across both ends, dark soil behind it
+      for (let i = 0; i < n; i++) {
+        if (!good[i]) continue; yield; const s = a + i + .5, [x, z, yaw, p] = at(s, .26), [mx, mz] = at(s, .26 + D / 2), pit = slope(x, z, p[2], p[3], .5), col = mix(GRANITE, lin([.44, .44, .43]), hash(seed, i + 40));
+        out.box.push([x, H(x, z) + .02, z, yaw, 0, 1.0, .18, .12, col, pit]);
+        const cross = Math.atan2(H(mx + p[4] * D / 2, mz + p[5] * D / 2) - H(mx - p[4] * D / 2, mz - p[5] * D / 2), D) * (Math.sin(yaw) * p[4] + Math.cos(yaw) * p[5] > 0 ? 1 : -1);
+        out.box.push([mx, H(mx, mz) - .01, mz, yaw, 0, 1.03, .07, D, SOIL, pit, cross]);
+        for (const e of [-1, 1]) if (!good[i + e]) { const [qx, qz] = at(s + e * .5, .26 + D / 2); out.box.push([qx, H(qx, qz) + .02, qz, yaw, 0, .12, .18, D, col, pit, cross]); }
+        take(mx, mz, .5);
+      }
+      for (let r = 0; r < rows; r++) for (let s = a + .5 + (r % 2) * step / 2; s <= b - .5; s += step) {
+        yield; const j = h2(a + s, r, 11 + seed % 97), [x, z, yaw] = at(s + (j - .5) * .2, .26 + (kind === 'balls' ? .6 : .42 + r * deep));
+        if (!inBed(s) || trunkNear(x, z)) continue;
+        if (kind === 'azalea') plant(T.azalea, x, z, yaw + j * 9, .92 + j * .38, .5 + .22 * h2(x, z, 4) + r * .07, .92 + j * .3);
+        else if (kind === 'balls') { const d = .85 + j * .3; plant(T.ball, x, z, j * 9, d, d * .8, d); }
+        else plant(T.liriope, x, z, j * 9, .62 + j * .2, .3 + .14 * j, .62 + j * .2);
+      }
+    } else if (kind === 'silver' || kind === 'muhly') {
+      const big = kind === 'silver', step = big ? 1.05 : .72;
+      for (let r = 0; r < (big ? 2 : 3); r++) for (let s = a + .6 + (r % 2) * step / 2; s <= b - .6; s += step) {
+        yield; const j = h2(s * 3 + a, r, 12 + seed % 89); if (j < .1) continue;
+        const [x, z] = at(s + (j - .5) * .4, .75 + r * (big ? 1 : .62) + (j - .5) * .3); if (!free(x, z, .4) || taken(x, z, .2)) continue;
+        const h = big ? 1.45 + j * .55 : .72 + j * .25; plant(T[kind], x, z, j * 40, big ? 1.15 + j * .3 : .95 + j * .2, h, big ? 1.15 + j * .3 : .95 + j * .2);
+      }
+    } else if (kind === 'fence') {
+      const rope = hash(seed, 13) < .6, n = Math.max(1, Math.round((b - a) / 2)), st = (b - a) / n, hh = rope ? .62 : .72; let last = null;
+      for (let i = 0; i <= n; i++) {
+        yield; const [x, z, yaw] = at(a + i * st, .4); if (!free(x, z, .1) || taken(x, z, .1)) { last = null; continue; }
+        const y = H(x, z), f = frame(x, z, yaw);
+        f(0, hh / 2 - .05, 0, [.1, hh + .1, .1], LOG); f(0, hh + .012, 0, [.075, .03, .075], LOG);
+        if (last) {
+          const dx = x - last[0], dz = z - last[1], L = Math.hypot(dx, dz), ya = Math.atan2(-dz, dx);
+          for (const k of rope ? [hh - .08, hh - .32] : [hh - .1, hh - .4]) {
+            if (rope) for (const q of [.25, .75]) out.box.push([last[0] + dx * q, last[2] + (y - last[2]) * q + k - .04, last[1] + dz * q, ya, 0, L / 2 + .01, .026, .026, ROPE, Math.atan2(y - last[2], L) + (q < .5 ? -.08 : .08)]);
+            else out.box.push([last[0] + dx / 2, (y + last[2]) / 2 + k, last[1] + dz / 2, ya, 0, L, .085, .045, LOG, Math.atan2(y - last[2], L)]);
+          }
+        }
+        last = [x, z, y];
+      }
+    }
+  }
+  // bench facing the path with a bin and a lamp beside it; only on nearly level ground
+  function seat(line, s, seed, wide = true) {
+    const p = line(s), f = (d, u) => [p[0] + p[4] * d + p[2] * u, p[1] + p[5] * d + p[3] * u], [x, z] = f(.75, 0), yaw = Math.atan2(-p[4], -p[5]);
+    if (!free(x, z, .4) || !free(...f(.75, .9), .3) || !free(...f(.75, -.9), .3) || taken(x, z, .9)) return false;
+    let lo = Infinity, hi = -Infinity; for (const u of [-.9, 0, .9]) { const y = H(...f(.75, u)); lo = Math.min(lo, y); hi = Math.max(hi, y); } if (hi - lo > .14) return false;
+    bench(frame(x, z, yaw)); take(x, z, .95); solid(x, z, yaw, .85, .3, .8);
+    if (wide && hash(seed, 21) < .4) { const [bx, bz] = f(.7, 1.55); if (free(bx, bz, .3) && !taken(bx, bz, .4)) { bins(frame(bx, bz, yaw)); take(bx, bz, .5); solid(bx, bz, yaw, .47, .22, .9); } }
+    return true;
+  }
+  function lamp(line, s) { const p = line(s), x = p[0] + p[4] * .5, z = p[1] + p[5] * .5; if (!free(x, z, .15) || taken(x, z, .2)) return false; out.lamps.push([x, H(x, z), z, Math.atan2(-p[4], -p[5])]); take(x, z, .25); solid(x, z, 0, .07, .07, 4); return true; }
+  function sign(line, s) { const p = line(s), x = p[0] + p[4] * .8, z = p[1] + p[5] * .8; if (!free(x, z, .5) || taken(x, z, .8)) return false; const yaw = Math.atan2(-p[4], -p[5]); board(frame(x, z, yaw)); take(x, z, .9); solid(x, z, yaw, .75, .08, 2); return true; }
+  // both sides of one park way
+  function* way(pts, w) {
+    const S = sampler(pts); if (S.len < 9) return;
+    const seed = Math.round(pts[0][0] * 10) ^ Math.round(pts[0][1] * 10) * 31 ^ Math.round(S.len * 10);
+    for (const sd of [1, -1]) {
+      const line = s => { const [x, z, tx, tz] = S.at(s), nx = -tz * sd, nz = tx * sd; return [x + nx * w / 2, z + nz * w / 2, tx, tz, nx, nz]; };
+      const R = stretches(S.len, seed + sd * 53);
+      // furniture first, in the openings: a bench in most, lamps every 25 m or so on one side, a board at the start of long ways
+      if (sd === 1 && S.len > 40) sign(line, 1.6);
+      for (let i = 1; i < R.length; i++) { yield; const m = (R[i - 1][1] + R[i][0]) / 2; if (hash(seed + sd, i + 400) < .62) seat(line, m, seed + i); }
+      if (sd === 1) for (let s = 6; s < S.len - 2; s += 24) { yield; lamp(line, s) || lamp(line, s + 1.5); }
+      for (let i = 0; i < R.length; i++) {
+        const [a, b, kind, row] = R[i];
+        if (row) for (let s = a + 2, pine = hash(seed + sd, i + 500) < .3; s < b; s += 8.5) { yield; const p = line(s + 1.2 * h2(s, i, 17)), d = 3.1 + .7 * h2(s, i, 18); tree(p[0] + p[4] * d, p[1] + p[5] * d, pine); }
+        yield* run(kind, line, a, b, seed + sd * 7 + i * 13);
+      }
+    }
+  }
+  // edge of a small park: pieces between openings; P flat outline
+  function* edge(P) {
+    const seed = Math.round(P[0]) * 31 ^ Math.round(P[1]), W = edgeWalk(P, 1, .1); let i = 0, n = 0, seg = [];
+    const parts = []; for (const q of W) { const l = seg.at(-1); if (l && (Math.abs(q[2] - l[2]) > 1e-6 || Math.hypot(q[0] - l[0], q[1] - l[1]) > 1.3)) { parts.push(seg); seg = []; } seg.push(q); } if (seg.length) parts.push(seg);
+    for (const L of parts) {
+      if (L.length < 5) continue;
+      const yaw = L[0][2], nx = Math.sin(yaw), nz = Math.cos(yaw), tx = (L.at(-1)[0] - L[0][0]) / (L.length - 1), tz = (L.at(-1)[1] - L[0][1]) / (L.length - 1), len = L.length - 1;
+      const line = s => [L[0][0] + tx * s, L[0][1] + tz * s, tx, tz, nx, nz];
+      for (const [a, b, k] of stretches(len + 3, seed + ++i * 71)) { const kind = k === 'silver' || k === 'muhly' ? 'hedge' : k === 'lawn' ? 'azalea' : k; yield* run(kind, line, Math.max(0, a - 1.5), Math.min(len, b - 1.5), seed + ++n * 13); }
+    }
+    let nl = Math.min(5, 1 + Math.floor(area(P) / 1200)); const st = Math.max(8, Math.floor(W.length / nl)); // a lamp per 1,200 m2
+    for (let k = Math.floor(st / 2); k < W.length && nl; k += st) { yield; const [x, z, yaw] = W[k]; if (lamp(() => [x + Math.sin(yaw) * 1.2, z + Math.cos(yaw) * 1.2, 0, 0, Math.sin(yaw), Math.cos(yaw)], 0)) nl--; }
+  }
+  // groves on the open ground of a rectangle
+  function* groves(x0, z0, x1, z1) {
+    for (let i = Math.ceil(x0 / 6.5); i * 6.5 < x1; i++) for (let j = Math.ceil(z0 / 6.5); j * 6.5 < z1; j++) {
+      const x = i * 6.5 + (hash(i, j) - .5) * 4.4, z = j * 6.5 + (hash(j, i) - .5) * 4.4, g = groveAt(x, z); if (g < .59 || hash(i + 31, j) < .42) continue;
+      yield; tree(x, z, hash(Math.floor(x / 46) + 5, Math.floor(z / 46)) < .42 !== hash(i, j + 77) < .12);
+    }
+  }
+  return { out, way, edge, groves, tree, take, taken };
+}
+
+// ---- drawing --------------------------------------------------------------------------------------------------------------------------
+const rngOf = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+// atlas, 4 x 2 tiles of 256: 0 small oval leaves, 1 azalea leaves, 2 azalea flowers, 3 dense foliage, 4 grass, 5 grass with plumes, 6 muhly, 7 liriope
+export function drawAtlas(cv) {
+  cv.width = 1024; cv.height = 512; const g = cv.getContext('2d', { willReadFrequently: true }); if (!g) return null;
+  const r = rngOf(7), grey = (v, a = 1) => `rgba(${v * 255 | 0},${v * 255 | 0},${v * 238 | 0},${a})`;
+  const leaf = (x, y, a, l, w, v) => { g.save(); g.translate(x, y); g.rotate(a); for (const s of [1, -1]) { g.fillStyle = grey(Math.min(1, v * (s > 0 ? 1 : .8))); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * .45, s * w, l, 0); g.closePath(); g.fill(); } g.strokeStyle = grey(Math.min(1, v * 1.2), .7); g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0); g.lineTo(l * .9, 0); g.stroke(); g.restore(); };
+  const tile = (i, f) => { g.save(); g.translate(i % 4 * 256, i >> 2 << 8); g.beginPath(); g.rect(3, 3, 250, 250); g.clip(); f(); g.restore(); };
+  // sprig cards: twigs from the middle outwards, leaves in pairs (small and oval) or in whorls at the tips (azalea)
+  const sprig = (l, w, n, step) => { for (let k = 0; k < n; k++) { const a = k / n * 6.283 + r() * .5, L = l < 20 ? 78 + r() * 30 : 66 + r() * 46; g.strokeStyle = grey(.35); g.lineWidth = 2.5; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.cos(a) * L, 128 + Math.sin(a) * L); g.stroke(); for (let t = .18; t <= 1; t += step) for (const s of [1, -1]) leaf(128 + Math.cos(a) * L * t, 128 + Math.sin(a) * L * t, a + s * (.55 + r() * .5), l * (.8 + r() * .4), w, .5 + .42 * t * r() + .18 * t); leaf(128 + Math.cos(a) * L, 128 + Math.sin(a) * L, a, l, w, .95); } };
+  tile(0, () => sprig(18, 9.5, 19, .085));
+  tile(1, () => { sprig(38, 12, 6, .13); for (let k = 0; k < 9; k++) { const x = 40 + r() * 176, y = 40 + r() * 176; for (let j = 0; j < 6; j++) leaf(x, y, j * 1.05 + r() * .3, 34, 11, .62 + r() * .36); } });
+  tile(2, () => { for (let k = 0; k < 30; k++) { const x = 32 + r() * 192, y = 32 + r() * 192, a0 = r() * 6, R = 21 + r() * 7; if ((x - 128) ** 2 + (y - 128) ** 2 > 104 ** 2) continue; const v = .72 + r() * .28; for (let j = 0; j < 5; j++) { const a = a0 + j * 1.2566; g.fillStyle = grey(v * (.9 + .1 * (j % 2))); g.beginPath(); g.ellipse(x + Math.cos(a) * R * .5, y + Math.sin(a) * R * .5, R * .58, R * .36, a, 0, 6.3); g.fill(); } g.fillStyle = grey(.45); g.beginPath(); g.arc(x, y, 3.4, 0, 6.3); g.fill(); } });
+  tile(3, () => { g.fillStyle = grey(.2); g.fillRect(0, 0, 256, 256); for (let k = 0; k < 900; k++) leaf(r() * 256, r() * 256, r() * 6.3, 20 + r() * 10, 9, .25 + .7 * (k / 900) * r() + .1); });
+  const blades = (n, wide, spread, lo, hi, tip) => { for (let k = 0; k < n; k++) { const x0 = 128 + (r() - .5) * 60, dx = (r() - .5) * spread, h = lo + r() * (hi - lo), x1 = Math.max(12, Math.min(244, x0 + dx)), v = .55 + r() * .45, droop = Math.abs(dx) * .35; const gr = g.createLinearGradient(0, 252, 0, 252 - h); gr.addColorStop(0, grey(v * .6)); gr.addColorStop(1, grey(v)); g.fillStyle = gr; g.beginPath(); g.moveTo(x0 - wide, 253); g.quadraticCurveTo(x0 + dx * .1 - wide, 252 - h * .8, x1, 252 - h + droop); g.quadraticCurveTo(x0 + dx * .1 + wide, 252 - h * .74, x0 + wide, 253); g.fill(); tip?.(x1, 252 - h + droop, dx, r); } };
+  const plume = (x, y, dx) => { const a = -1.57 + dx * .004; for (let k = 0; k < 26; k++) { const t = k / 26, L = 46 * (1 - t), px = x + Math.cos(a) * L, py = y + 26 + Math.sin(a) * L; g.strokeStyle = grey(.86 + r() * .14, .95); g.lineWidth = 2; g.beginPath(); g.moveTo(px, py); g.lineTo(px + (r() - .5) * 24 + (dx > 0 ? 5 : -5), py - 10 - r() * 12); g.stroke(); } };
+  tile(4, () => blades(46, 2.6, 190, 90, 236));
+  tile(5, () => { blades(36, 2.6, 190, 80, 180); blades(9, 1.6, 150, 190, 238, plume); });
+  tile(6, () => { blades(44, 1.6, 170, 60, 140); for (let k = 0; k < 300; k++) { const x = 128 + (r() - .5) * 190, y = 20 + r() * 120; g.strokeStyle = grey(.8 + r() * .2, .95); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * 10, y + 14 + r() * 14); g.stroke(); } });
+  tile(7, () => blades(54, 4.2, 220, 110, 236));
+  // clear pixels take a mid grey so mipmaps do not pull a dark rim into the leaves
+  const img = g.getImageData(0, 0, 1024, 512), d = img.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 8) d[i] = d[i + 1] = d[i + 2] = 150;
+  return img;
+}
+const CARDS = 32;
+// one plant: a core and CARDS leaf cards, with the hedge (position), dome (aP1) and tuft (aP2) place of every vertex
+export function plantGeometry(THREE) {
+  const g = new THREE.BufferGeometry(), r = rngOf(11), A = { position: [], normal: [], uv: [], aP1: [], aP2: [], aUv2: [], aCard: [] }, ix = [];
+  const core = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2), cp = core.attributes.position, cn = core.attributes.normal, cu = core.attributes.uv;
+  for (let i = 0; i < cp.count; i++) {
+    const x = cp.getX(i), y = cp.getY(i) + .5, z = cp.getZ(i), L = Math.hypot(x, y * .8, z) || 1;
+    A.position.push(x * 1.0, y * .93, z * .86); A.normal.push(cn.getX(i), cn.getY(i), cn.getZ(i)); A.uv.push(cu.getX(i), cu.getY(i));
+    A.aP1.push(x / L * .44, y * .8 / L * .86, z / L * .44); A.aP2.push(0, 0, 0); A.aUv2.push(0, 0); A.aCard.push(.5, 0);
+  }
+  for (let i = 0; i < core.index.count; i += 3) { const t = [0, 1, 2].map(k => core.index.getX(i + k)); if (t.every(k => cp.getY(k) < -.49)) continue; ix.push(...t); }
+  core.dispose();
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), faces = []; // hedge faces: 11 on top, 9 on each long side, the rest on the ends
+  for (let i = 0; i < CARDS; i++) faces.push(i < 11 ? [0, 1, 0] : i < 20 ? [0, 0, 1] : i < 29 ? [0, 0, -1] : i % 2 ? [1, 0, 0] : [-1, 0, 0]);
+  const quad = (c, n, size, tilt, dim, out, roll) => {
+    const nn = V(...n).add(V(r() - .5, r() - .3, r() - .5).multiplyScalar(tilt)).normalize(), u = V(Math.cos(roll), Math.sin(roll), .3).cross(nn).normalize(), v = nn.clone().cross(u);
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) out.push(c[0] + (u.x * a + v.x * b) * size / 2 / dim[0], c[1] + (u.y * a + v.y * b) * size / 2 / dim[1], c[2] + (u.z * a + v.z * b) * size / 2 / dim[2]);
+  };
+  for (let i = 0; i < CARDS; i++) {
+    const n = faces[i], base = A.position.length / 3, a = (i % 11 + r()) / 11 - .5, b = r(), roll = r() * 6.3;
+    const c = n[1] ? [a, .955, (b - .5) * .86] : n[2] ? [((i - 11) % 9 + r()) / 9 - .5, .1 + .82 * b, n[2] * .46] : [n[0] * .5, .15 + .75 * b, (r() - .5) * .8];
+    quad(c, n, .3, 1.1, [1, .7, .6], A.position, roll);
+    // dome: spread evenly over the half sphere
+    const y = Math.min(.98, (i + .5) / CARDS), q = Math.sqrt(1 - y * y), f = i * 2.39996, dn = [Math.cos(f) * q, y, Math.sin(f) * q];
+    quad([dn[0] * .46, .06 + dn[1] * .84, dn[2] * .46], dn, .36, 1.2, [1.05, .62, 1.05], A.aP1, roll);
+    // tuft: tall cards fanned round the root; the last ones fold away
+    const e = i * 2.39996, cx = Math.cos(e), cz = Math.sin(e), lean = .05 + .42 * r(), W = .34, top = 1.06 - lean * .62 + (r() - .5) * .22, k = i < 13 ? 1 : 0;
+    A.aP2.push(...[[-1, 0], [1, 0], [1, 1], [-1, 1]].flatMap(([s, t]) => [k * (cx * (.05 + lean * t) - cz * s * W * (.55 + .75 * t)), k * t * top, k * (cz * (.05 + lean * t) + cx * s * W * (.55 + .75 * t))]));
+    const rn = r();
+    for (const [s, t] of [[.02, .02], [.98, .02], [.98, .98], [.02, .98]]) { A.normal.push(...n); A.uv.push(s, t); A.aUv2.push(s, t); A.aCard.push(rn, 1); }
+    ix.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  for (const [k, v] of Object.entries(A)) g.setAttribute(k, new THREE.Float32BufferAttribute(v, k === 'uv' || k === 'aUv2' || k === 'aCard' ? 2 : 3));
+  g.setIndex(ix); return g;
+}
+const VERT = `attribute float aType;attribute vec3 aP1,aP2;attribute vec2 aUv2,aCard;uniform float uBloom,uPlume,uTime;uniform vec3 uTone[7];varying vec3 vTint;
+float pkT(){return mod(aType,8.);}float pkS(){float t=pkT();return t<1.5?0.:t<3.5?1.:2.;}`;
+const POS = `float pt=pkT(),ps=pkS();vec3 transformed=ps<.5?position:ps<1.5?aP1:aP2;
+if(aType>7.5&&aCard.y<.5)transformed=vec3(0.);
+if(ps>1.5)transformed.x+=sin(uTime*1.5+instanceMatrix[3].x*.6+instanceMatrix[3].z*.4)*.045*transformed.y*transformed.y;`;
+const UV = `#ifdef USE_MAP
+{float t=pkT(),s=pkS(),k;vec2 q=s>1.5?aUv2:uv;float w=fract(aCard.x*7.31+instanceMatrix[3].x*.37);
+if(aCard.y<.5)k=3.;else if(s>1.5)k=t>5.5?7.:t>4.5?6.:w<uPlume?5.:4.;else k=t>1.5&&t<2.5?(w<uBloom*.86?2.:1.):0.;
+vMapUv=vec2((mod(k,4.)+.012+q.x*.976)*.25,1.-(floor(k/4.)+1.-(.012+q.y*.976))*.5);
+#ifndef PK_DEPTH
+int i=int(t+.5);vec3 c=uTone[i];float y=s<.5?position.y:s<1.5?aP1.y:aP2.y;
+float fl=fract(sin(floor(instanceMatrix[3].x*.11)*12.9898+floor(instanceMatrix[3].z*.11)*78.233)*43758.5453);
+vec3 pet=fl<.45?vec3(.80,.09,.32):fl<.72?vec3(.86,.26,.47):fl<.88?vec3(.84,.13,.10):vec3(.92,.84,.84);
+if(k==2.)c=pet;else if(aCard.y<.5&&t>1.5&&t<2.5)c=mix(c,pet*.7,uBloom*.7);
+if(k==5.&&q.y>.7)c=mix(c,vec3(.47,.41,.32),.75);if(t>4.5&&t<5.5&&q.y<.4)c=mix(c,uTone[4],.6);
+vTint=c*(s>1.5?mix(.34,1.12,smoothstep(0.,.75,y)):mix(.36,1.08,smoothstep(0.,.95,y)))*(aCard.y<.5?.72:.8+.42*aCard.x);
+#endif
+}
+#endif`;
+const patch = (mat, u, depth) => {
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = (depth ? '#define PK_DEPTH 1\n' : '') + VERT + s.vertexShader.replace('#include <begin_vertex>', POS).replace('#include <uv_vertex>', '#include <uv_vertex>\n' + UV)
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal;{float s=pkS();objectNormal=s<.5?normalize(normal+vec3(position.x*.3,.25,position.z*.5)):s<1.5?normalize(aP1*vec3(1.,.8,1.)+vec3(0.,.08,0.)):normalize(vec3(aP2.x*.6,1.,aP2.z*.6));}');
+    const lod = 'vec2 pd=fwidth(vMapUv*vec2(1024.,512.));diffuseColor.a*=1.+.3*max(0.,.5*log2(max(dot(pd,pd),1.)));\n#include <alphatest_fragment>';
+    s.fragmentShader = (depth ? s.fragmentShader : 'varying vec3 vTint;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vTint;').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);')).replace('#include <alphatest_fragment>', lod);
+  };
+  mat.customProgramCacheKey = () => 'park-planting-1' + (depth ? 'd' : '');
+  return mat;
+};
+function lampGeometry(THREE) {
+  const parts = [[new THREE.CylinderGeometry(.11, .13, .32, 8), .16, [.16, .17, .17], 0], [new THREE.CylinderGeometry(.045, .07, 3.5, 8), 1.95, [.16, .17, .17], 0], [new THREE.CylinderGeometry(.13, .06, .1, 12), 3.72, [.16, .17, .17], 0],
+    [new THREE.CylinderGeometry(.2, .15, .26, 12), 3.9, [.86, .85, .8], 1], [new THREE.CylinderGeometry(.06, .3, .1, 14), 4.08, [.16, .17, .17], 0], [new THREE.CylinderGeometry(6.5, 6.5, .001, 20, 1), .28, [0, 0, 0], 2]]; // the last one is the pool of light on the ground
+  const P = [], N = [], C = [], K = [], I = [];
+  for (const [g, y, c, k] of parts) { const b = P.length / 3; g.translate(0, y, 0); P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) { C.push(...lin(c)); K.push(k); } for (const i of g.index.array) I.push(i + b); g.dispose(); }
+  const g = new THREE.BufferGeometry(); for (const [n, a, s] of [['position', P, 3], ['normal', N, 3], ['color', C, 3], ['aLit', K, 1]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); g.setIndex(I); return g;
+}
+
+const WRAP = .029; // sleeve width by tree height
+const F = 18; // floats per stored plant: matrix, tint, type
+export function createParkPlanting({ THREE }, scene) {
+  const G = () => globalThis.__game, done = new Map(), wait = new Map(), jobs = new Map(), Z = [];
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  let big = [], small = [], mesh = null, lamps = null, pool = null, tex = null, dead = 0, raf = 0, near = 0, lx = 1e9, lz = 1e9, bx = 1e9, bz = 1e9, ver = 0, seen = -1, day = '', sea = plantSeason(), glow = null;
+  const low = () => { const g = G(); return !!g?.mobile?.lowSpecActive || g?.env?.quality === 'low'; };
+  const MAXF = 9000, MAXL = 160, MAXB = 7000, BM = new Float32Array(MAXB * 16), BC = new Float32Array(MAXB * 3);
+  const U = { uBloom: { value: 0 }, uPlume: { value: 0 }, uTime: { value: 0 }, uTone: { value: sea.tones.map(c => new THREE.Vector3(...c)) } }, uGlow = { value: 0 };
+  const stats = scene.userData.parkPlanting = { done, areas: 0, plants: 0, boxes: 0, lamps: 0, trees: 0, drawn: 0, maxMs: 0 };
+  const applySeason = () => { sea = plantSeason(); U.uBloom.value = sea.bloom; U.uPlume.value = sea.plume; sea.tones.forEach((c, i) => U.uTone.value[i].set(...c)); };
+  applySeason();
+  const box2 = P => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let k = 0; k < P.length; k += 2) { x0 = Math.min(x0, P[k]); x1 = Math.max(x1, P[k]); z0 = Math.min(z0, P[k + 1]); z1 = Math.max(z1, P[k + 1]); } return { P, x0, z0, x1, z1 }; };
+  const get = f => fetch(new URL('data/' + f, document.baseURI)).then(r => r.json());
+  let raw = null;
+  get('seoul-park-boundaries.json').then(j => { raw = j.parks; }, () => {});
+  get('seoul-small-parks.json').then(j => { small = j.p.map(([nm, , P], i) => ({ i, nm, ...box2(P) })).filter(p => !OPEN_LAWN.has(p.nm) && !/한강|서울함/.test(p.nm)); }, () => {});
+
+  function build() {
+    const cv = document.createElement('canvas'), img = drawAtlas(cv); if (!img) return false;
+    tex = new THREE.DataTexture(new Uint8Array(img.data.buffer), 1024, 512, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4;
+    // DataTexture rows start at v = 0: flip them so tile row 0 is on top, as the shader expects
+    const w = 4096, d = tex.image.data, t = new Uint8Array(w); for (let a = 0, b = 511; a < b; a++, b--) { t.set(d.subarray(a * w, a * w + w)); d.copyWithin(a * w, b * w, b * w + w); d.set(t, b * w); }
+    tex.needsUpdate = true;
+    const mat = patch(new THREE.MeshLambertMaterial({ map: tex, alphaTest: .42, side: THREE.DoubleSide }), U, false), geo = plantGeometry(THREE);
+    mesh = new THREE.InstancedMesh(geo, mat, MAXF); mesh.name = 'park-plants'; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
+    const IBA = mesh.instanceMatrix.constructor; mesh.instanceColor = new IBA( /* not in the app's THREE namespace */ new Float32Array(MAXF * 3), 3);
+    geo.setAttribute('aType', new IBA(new Float32Array(MAXF), 1));
+    // only the nearest plants cast. The depth material is a patched copy of the renderer's own, made at the first shadow draw (skipped)
+    let all = 0; mesh.onBeforeShadow = (r, o, c, l, g, depth) => { all = mesh.count; mesh.count = mesh.customDepthMaterial ? near : 0; if (!mesh.customDepthMaterial && depth?.isMeshDepthMaterial) { const m = depth.clone(); m.map = tex; m.alphaTest = .42; m.side = THREE.DoubleSide; mesh.customDepthMaterial = patch(m, U, true); } }; mesh.onAfterShadow = () => { mesh.count = all; };
+    mesh.onBeforeRender = () => { U.uTime.value = performance.now() / 1000 % 1000; };
+    // post and light pool in one draw: colour is added as it is, alpha 1 covers (post), alpha 0 only adds (pool, thrown away by day)
+    const lm = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor }); lm.onBeforeCompile = s => { s.uniforms.uGlow = uGlow; s.vertexShader = 'attribute float aLit;varying float vLit;varying vec2 vPool;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit=aLit;vPool=position.xz/6.5;'); s.fragmentShader = 'uniform float uGlow;varying float vLit;varying vec2 vPool;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'if(vLit>1.5){float r2=dot(vPool,vPool);if(uGlow<.02||r2>=1.)discard;outgoingLight=vec3(1.,.82,.6)*uGlow*1.1*pow(1.-r2,2.)*(.3+.7/(1.+5.*r2));diffuseColor.a=0.;}\n#include <opaque_fragment>').replace('#include <fog_fragment>', 'if(vLit<1.5){\n#include <fog_fragment>\n}').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=step(.5,vLit)*uGlow*vec3(2.2,1.75,1.2);'); };
+    lm.customProgramCacheKey = () => 'park-lamp-2';
+    lamps = new THREE.InstancedMesh(lampGeometry(THREE), lm, MAXL); lamps.name = 'park-path-lamps'; lamps.count = 0; lamps.frustumCulled = false;
+    pool = boxPool(THREE, scene);
+    return true;
+  }
+  // turn a finished plan into flat arrays and plant its trees
+  function pack(o, x, z) {
+    const f = new Float32Array(o.fol.length * F), pack1 = (L, st) => { const b = new Float32Array(L.length * st); L.forEach((p, i) => { E.set(p[4], p[3], p[9] || 0); Q.setFromEuler(E); if (p[10]) Q.multiply(new THREE.Quaternion().setFromAxisAngle(V.set(1, 0, 0), -p[10])); M.compose(V.set(p[0], p[1], p[2]), Q, S.set(p[5], p[6], p[7])).toArray(b, i * st); b.set(p[8], i * st + 16); }); return b; };
+    o.fol.forEach((p, i) => { M.compose(V.set(p[1], p[2], p[3]), Q.setFromAxisAngle(UP, p[4]), S.set(p[5], p[6], p[7])).toArray(f, i * F); f[i * F + 16] = p[8]; f[i * F + 17] = p[0]; });
+    // straw mats: three turned boxes make a twelve sided sleeve, two cords hold it
+    const w = []; for (const [tx, ty, tz, h, rot] of o.wraps) { const r = h * WRAP; for (let k = 0; k < 3; k++) { w.push([tx, ty + 1.35, tz, rot + k * 1.047, 0, r, .46, r * 1.732, STRAW[k]]); for (const y of [1.2, 1.5]) w.push([tx, ty + y, tz, rot + k * 1.047, 0, r + .015, .022, r * 1.732 + .015, CORD]); } }
+    // phones plant one tree in three (the same ones every time)
+    const free = [], tiles = new Map(), st = G().streamer, few = low();
+    for (const t of o.trees) { if (few && hash(Math.round(t[0]), Math.round(t[2])) > .34) continue; const k = t[3] + ',' + Math.floor(t[0] / 125) + ',' + Math.floor(t[2] / 125); tiles.has(k) ? tiles.get(k).push(t) : tiles.set(k, [t]); }
+    const tr = [...tiles.values()].map(L => () => {
+      const m = new Float32Array(L.length * 16), b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      L.forEach((t, i) => { M.compose(V.set(t[0], t[1], t[2]), Q.setFromAxisAngle(UP, t[5]), S.set(t[4], t[4], t[4])).toArray(m, i * 16); b[0] = Math.min(b[0], t[0]); b[1] = Math.min(b[1], t[1]); b[2] = Math.min(b[2], t[2]); b[3] = Math.max(b[3], t[0]); b[4] = Math.max(b[4], t[1] + t[4]); b[5] = Math.max(b[5], t[2]); });
+      if (st.addTrees) free.push(st.addTrees(['zelk', 'pine', 'gink'][L[0][3]], m, [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2, Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2 + 5]));
+    });
+    const lm = new Float32Array(o.lamps.length * 4); o.lamps.forEach((p, i) => lm.set(p, i * 4));
+    if (o.coll.length) G().streamer.collider.extra.push(...o.coll);
+    return { x, z, f, b: pack1(o.box, 19), w: pack1(w, 19), l: lm, free, tr, coll: o.coll, nt: o.trees.length };
+  }
+  function drop(k) { const d = done.get(k); if (!d) return; done.delete(k); for (const f of d.free) f(); const ex = G()?.streamer?.collider?.extra; if (ex && d.coll.length) { const s = new Set(d.coll); let n = 0; for (let i = 0; i < ex.length; i++) if (!s.has(ex[i])) ex[n++] = ex[i]; ex.length = n; } ver++; }
+  function* work(job) {
+    const g = G(), st = g.streamer, coll = st.collider, { x0, z0, x1, z1 } = job, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const near2 = [...st.roadWaysAround(cx, cz, Math.max(x1 - x0, z1 - z0) / 2 + 30)], wayD = wayIndex(near2); yield;
+    const inside = job.P ? (x, z) => pip(x, z, job.P) : (x, z) => { for (const p of job.parks) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && pip(x, z, p.P) && edgeD(x, z, p.P) > 3) return true; return false; };
+    const COVER = job.P ? null : { 1: 1, 2: 1, 5: 1, 6: 1 }, at = { x: 0, z: 0 };
+    const free = (x, z, r) => {
+      if (!job.P && (x < x0 || x >= x1 || z < z0 || z >= z1)) return false; // a way crosses tiles: each tile keeps its own part
+      if (wayD(x, z) < r + .12 || !inside(x, z)) return false;
+      if (COVER) { if (!COVER[g.coverAt(x, z)]) return false; for (let k = 0; k < 4; k++) if (g.coverAt(x + (k === 0 ? 5 : k === 1 ? -5 : 0), z + (k === 2 ? 5 : k === 3 ? -5 : 0)) === 3) return false; } else if (g.coverAt(x, z) === 3) return false;
+      if (coll.kindAt(x, z)) return false;
+      at.x = x; at.z = z; return !coll.hits(at, r + .1);
+    };
+    const pl = planter({ free, H: (x, z) => g.heightAt(x, z) });
+    if (job.P) { for (const [x, z, r] of job.taken) if (r !== 8) pl.take(x, z, r === 3 ? .15 : r * .62); yield* pl.edge(job.P); }
+    else {
+      for (const r of near2) if ((r.c === 6 || r.c === 7) && !r.bridge && r.pts.length > 1) yield* pl.way(r.pts, r.w);
+      yield* pl.groves(x0, z0, x1, z1);
+    }
+    return pl.out;
+  }
+
+  const pump = () => {
+    raf = 0; const t0 = performance.now(); let more = false;
+    for (const [k, j] of jobs) {
+      let r; do r = j.gen.next(); while (!r.done && performance.now() - t0 < 3);
+      if (!r.done) { more = true; break; }
+      if (!j.out) { j.out = r.value; j.gen = { next: () => ({ done: true }) }; more = true; break; } // flatten it in the next frame
+      jobs.delete(k); done.set(k, pack(j.out, (j.x0 + j.x1) / 2, (j.z0 + j.z1) / 2)); ver++; more = true; break;
+    }
+    // trees go in a tile at a time
+    if (!more) for (const d of done.values()) if (d.tr.length) { d.tr.pop()(); more = true; break; }
+    stats.maxMs = Math.max(stats.maxMs, performance.now() - t0);
+    if (more && !dead) raf = requestAnimationFrame(pump);
+  };
+  // start planning a place once its ground, roads and props have been there for three seconds
+  function want(k, job) { if (done.has(k) || jobs.has(k)) return; const n = (wait.get(k) || 0) + 1; wait.set(k, n); if (n < 4) return; wait.delete(k); job.gen = work(job); jobs.set(k, job); }
+  function scan(g, px, pz) {
+    const st = g.streamer, R = 215, TL = 250, C = Math.floor;
+    if (raw && !big.length && g.manifest?.origin) { const { lat, lon, kx, kz } = g.manifest.origin; big = raw.filter(p => BIG.includes(p.id)).flatMap(p => p.rings.map(r => box2(r.flatMap(([la, lo]) => [(lo - lon) * kx, -(la - lat) * kz])))); }
+    for (let i = C((px - R) / TL); i <= C((px + R) / TL); i++) for (let j = C((pz - R) / TL); j <= C((pz + R) / TL); j++) {
+      const k = 't' + i + ',' + j; if (done.has(k) || jobs.has(k)) continue;
+      const x0 = i * TL, z0 = j * TL, x1 = x0 + TL, z1 = z0 + TL, parks = big.filter(p => p.x1 > x0 && p.x0 < x1 && p.z1 > z0 && p.z0 < z1); if (!parks.length) continue;
+      // every chunk within 40 m must be in, so that a tile always sees the same ways
+      let ok = true; for (let tx = C((x0 - 40) / 500); tx <= C((x1 + 40) / 500); tx++) for (let tz = C((z0 - 40) / 500); tz <= C((z1 + 40) / 500); tz++) if (st.roadsOfChunk(tx, tz, true) === null) ok = false;
+      if (!ok || st.collider.warmAt?.(x0 + TL / 2, z0 + TL / 2, 3) === false) continue;
+      want(k, { x0, z0, x1, z1, parks });
+    }
+    const tk = scene.userData.smallParkTaken; if (tk) for (const p of small) { if (Math.max(p.x0 - px, px - p.x1, 0) > 230 || Math.max(p.z0 - pz, pz - p.z1, 0) > 230 || !tk.has(p.i)) continue; want('p' + p.i, { ...p, taken: tk.get(p.i) }); }
+    for (const [k, d] of done) if (Math.abs(d.x - px) > 560 || Math.abs(d.z - pz) > 560) drop(k);
+  }
+  // copy what is near into the mesh, nearest rings first; up to four turned copies of a plant close by
+  const RING = [15, 38, 95, 170], RLOW = [9, 24, 55, 95], COPY = [3, 2, 1, 1], SGN = [[1, 1], [-1, -1], [1, -1], [-1, 1]];
+  function fill(px, pz) {
+    const lo = low(), rs = lo ? RLOW : RING, cap = lo ? 1500 : MAXF, m = mesh.instanceMatrix.array, c = mesh.instanceColor.array, ty = mesh.geometry.attributes.aType.array;
+    let n = 0; near = 0;
+    for (let k = 0; k < 4; k++) {
+      const a = k ? rs[k - 1] ** 2 : -1, b = rs[k] ** 2;
+      for (const d of done.values()) {
+        const f = d.f; for (let i = 0; i < f.length && n < cap; i += F) {
+          const q = (f[i + 12] - px) ** 2 + (f[i + 14] - pz) ** 2; if (q <= a || q > b) continue;
+          for (let e = 0; e < COPY[k] && n < cap; e++, n++) {
+            const o = n * 16, s = SGN[e][0], t = SGN[e][1];
+            for (let j = 0; j < 16; j++) m[o + j] = f[i + j] * (j < 4 ? s : j > 7 && j < 12 ? t : 1);
+            c[n * 3] = c[n * 3 + 1] = c[n * 3 + 2] = f[i + 16]; ty[n] = f[i + 17] + (e ? 8 : 0);
+          }
+        }
+      }
+      if (k === (lo ? 0 : 1)) near = n;
+    }
+    mesh.count = n; stats.drawn = n;
+    for (const at of [mesh.instanceMatrix, mesh.instanceColor, mesh.geometry.attributes.aType]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; }
+    if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
+    let l = 0; const la = lamps.instanceMatrix.array, lr = lo ? 90 : 220;
+    for (const d of done.values()) for (let i = 0; i < d.l.length && l < MAXL; i += 4) { const L = d.l; if ((L[i] - px) ** 2 + (L[i + 2] - pz) ** 2 > lr * lr) continue; M.makeRotationY(L[i + 3]).setPosition(L[i], L[i + 1], L[i + 2]).toArray(la, l++ * 16); }
+    lamps.count = l; lamps.instanceMatrix.needsUpdate = true; if (l && !lamps.parent) scene.add(lamps); else if (!l && lamps.parent) lamps.removeFromParent();
+  }
+  function fillBoxes(px, pz) {
+    const lo = low(), cap = lo ? 1500 : MAXB, rs = lo ? [30, 70] : [55, 150]; let n = 0;
+    for (let k = 0; k < 2; k++) { const a = k ? rs[0] ** 2 : -1, b = rs[k] ** 2; for (const d of done.values()) for (const L of sea.straw ? [d.b, d.w] : [d.b]) for (let i = 0; i < L.length && n < cap; i += 19) { const q = (L[i + 12] - px) ** 2 + (L[i + 14] - pz) ** 2; if (q <= a || q > b) continue; for (let j = 0; j < 16; j++) BM[n * 16 + j] = L[i + j]; BC[n * 3] = L[i + 16]; BC[n * 3 + 1] = L[i + 17]; BC[n * 3 + 2] = L[i + 18]; n++; } }
+    pool.set('park-planting', BM, BC, n); stats.boxes = n;
+  }
+  const tick = setInterval(() => {
+    if (dead) return; const g = G(), P = g?.st?.pos, st = g?.streamer; if (!P || !st?.collider?.kindAt || !st.roadsOfChunk) return;
+    scan(g, P.x, P.z); if (jobs.size || [...done.values()].some(d => d.tr.length)) raf ||= requestAnimationFrame(pump);
+    const d = new Date().toDateString(); if (d !== day) { day = d; applySeason(); ver++; }
+    glow ||= scene.getObjectByName('streetlight-pools')?.material?.uniforms?.uGlow || null; if (glow) uGlow.value = glow.value;
+    if (!done.size && !mesh || !mesh && !build()) return;
+    const fresh = ver !== seen; seen = ver;
+    if (fresh || Math.hypot(P.x - lx, P.z - lz) > 6) { lx = P.x; lz = P.z; fill(lx, lz); }
+    if (fresh || Math.hypot(P.x - bx, P.z - bz) > 18) { bx = P.x; bz = P.z; fillBoxes(bx, bz); }
+    if (fresh) { stats.areas = done.size; stats.plants = stats.trees = stats.lamps = 0; for (const v of done.values()) { stats.plants += v.f.length / F; stats.trees += v.nt; stats.lamps += v.l.length / 4; } }
+  }, 700);
+  return {
+    get count() { return mesh ? mesh.count : 0; }, done, stats,
+    dispose() {
+      dead = 1; clearInterval(tick); cancelAnimationFrame(raf); jobs.clear(); for (const k of [...done.keys()]) drop(k);
+      for (const m of [mesh, lamps]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial?.dispose(); m.dispose(); }
+      tex?.dispose(); if (pool) { pool.clear('park-planting'); pool.release(); } delete scene.userData.parkPlanting;
+    },
+  };
+}

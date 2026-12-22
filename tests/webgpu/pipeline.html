@@ -6,7 +6,11 @@ import { installVaryings } from '/src/webgpu/varyings.js';
   import * as T from 'three/webgpu';
 import { Discard, Fn, If, color, modelViewProjection, output, positionLocal, vec3, vec4 } from 'three/tsl';
 import { createPicture } from '/src/webgpu/pipeline.js';
+import { uniformOf, uniformValue } from '/src/webgpu/ports/facade-glsl.js';
 import { TIERS } from '/src/webgpu/light/tiers.js';
+import { paceBuilds } from '/src/webgpu/build-pace.js';
+import { keepEnvironment } from '/src/webgpu/environment.js';
+import { cellPicture, paintCells } from '/src/webgpu/cells.js';
 const W = 480, H = 270;
 const box = (x, y, z, w, h, d, m) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; return b; };
 // A street in small: paving, a wall, a wet strip, a lamp and things that move. Checked by tests/webgpu-pipeline.mjs.
@@ -31,6 +35,10 @@ window.start = async mode => {
   const flat = new T.NodeMaterial(); flat.vertexNode = Fn(() => modelViewProjection.toVar())(); flat.fragmentNode = Fn(() => { const c = vec4(.1, .7, .2, 1).toVar(); If(positionLocal.y.greaterThan(9), () => { Discard(); }); return c; })();
   shifted.outputNode = Fn(() => { const c = output.toVar(); c.g.addAssign(.2); return c.max(0); })();
   scene.add(box(0, 0, 0, 2, 2, 2, shifted), box(3.4, .6, -5, 1, 1, 1, flat));
+  // Two materials with one shader and values of their own, as the ported ones have. One asks the material, one is shared.
+  const level = { value: .2 }, paint = [0, 1].map(i => { const m = new T.MeshStandardNodeMaterial({ roughness: .9 }); m.userData.tint = new T.Color(.1, .1, .5); return m; });
+  for (const m of paint) m.colorNode = uniformOf('vec3', m, x => x.userData.tint).n.add(vec3(uniformValue('float', level).n));
+  const boards = [0, 1, 2].map(i => box(-1.4 + i * 1.2, 2.6, -8, 1, 1, .2, paint[i > 1 ? 1 : 0])); scene.add(...boards);
   const lamp = box(-4, 1.8, -6.7, .5, .5, .5, new T.MeshBasicNodeMaterial()); lamp.material.colorNode = color(1, .8, .5).mul(12); scene.add(lamp);
   const mover = box(-2, 1, -7, 1, 2, 1, red); scene.add(mover);
   const crowd = new T.InstancedMesh(new T.BoxGeometry(.6, 1.7, .6), red, 3); crowd.instanceMatrix.setUsage(T.DynamicDrawUsage); crowd.frustumCulled = false; crowd.castShadow = true; scene.add(crowd);
@@ -43,7 +51,43 @@ window.start = async mode => {
   camera.position.set(0, 1.7, 2); camera.lookAt(0, 1, -8);
   let picture;
   const api = window.api = {
-    errors, scene, camera, mover, crowd, place, sun, r, T, TIERS,
+    // A new reflection of the sky, as environment.js of the game makes them. Counts the shaders that were built.
+    built: 0,
+    sky(red, green, blue) {
+      const make = api.pmrem ||= new T.PMREMGenerator(r), room = new T.Scene(); room.background = new T.Color(red, green, blue);
+      const next = make.fromScene(room, 0, .1, 100, { size: 256 }); api.probe?.dispose(); api.probe = next; scene.environment = next.texture;
+      if (keepEnvironment(scene)) picture.refresh();
+    },
+    count() {
+      const { _nodes } = r, make = api.make ||= _nodes._createNodeBuilder; api.built = 0;
+      _nodes._createNodeBuilder = function (o, ...a) { if (o.scene === scene) api.built++; return make.call(this, o, ...a); };
+    },
+    // Ten new kinds of object at once, as on arrival in a new street. Returns the shaders built in each picture.
+    arrive() {
+      const cover = Object.assign(document.createElement('div'), { id: 'loading' }); cover.style.display = 'none'; document.body.append(cover);
+      r.builds = paceBuilds(r); const draw = r._renderObjectDirect;
+      r._renderObjectDirect = function (...a) { if (!r.builds.waits(...a)) draw.apply(this, a); };
+      api.draw(31); api.count();
+      const made = Array.from({ length: 10 }, (_, i) => { const k = new T.MeshStandardNodeMaterial(); k.colorNode = vec3(.1 * i, .5, .2).mul(i + 1); return box(-4 + i, 4, -8, .5, .5, .5, k); }); scene.add(...made);
+      const each = Array.from({ length: 40 }, () => { const was = api.built; api.draw(1); return api.built - was; }), left = r.builds.skipped;
+      scene.remove(...made); cover.remove(); delete r.builds; delete r._renderObjectDirect;
+      return { each, left };
+    },
+    // A picture of 2 by 4 cells made as the street name signs are: row by row, then one cell again.
+    async cells() {
+      const t = Object.assign(new T.DataTexture(null, 64, 64, T.RGBAFormat), { colorSpace: T.SRGBColorSpace, magFilter: T.NearestFilter, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true });
+      t.source.dataReady = false; t.needsUpdate = true;
+      const queue = new Map(), ask = cellPicture(t, queue, 32, 16, 2, (c, n, v) => { c.fillStyle = '#0000ff'; c.fillRect(0, 0, 32, 16); c.fillStyle = `rgb(${v},0,0)`; c.fillRect(0, 0, 32, 8); });
+      for (let i = 0; i < 8; i++) queue.set(i, 20 + i * 25);
+      ask(); paintCells(r); queue.set(5, 255); ask(); paintCells(r);
+      const target = new T.RenderTarget(64, 64), place = new T.Scene(), eye = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+      target.texture.colorSpace = T.SRGBColorSpace;
+      place.add(new T.Mesh(new T.PlaneGeometry(2, 2), new T.MeshBasicMaterial({ map: t, toneMapped: false }))); eye.position.z = 1;
+      r.setRenderTarget(target); r.render(place, eye); r.setRenderTarget(null);
+      const d = await r.readRenderTargetPixelsAsync(target, 0, 0, 64, 64), px = (x, y) => [...d.slice(((mode === 'webgpu' ? y : 63 - y) * 64 + x) * 4).slice(0, 3)];
+      return Array.from({ length: 8 }, (_, i) => [px((i & 1) * 32 + 16, (i >> 1) * 16 + 3)[0], px((i & 1) * 32 + 16, (i >> 1) * 16 + 12)[2]]);
+    },
+    errors, scene, camera, mover, paint, level, boards, grey, crowd, place, sun, r, T, TIERS,
     use(quality) { globalThis.__game = { env: { quality } }; picture = createPicture(r); picture.setSun(sun); api.picture = picture; return picture.tier; },
     draw(n = 1, each) { for (let i = 0; i < n; i++) { each?.(i); if (!picture.takes(scene, camera)) throw Error('not taken'); picture.render(scene, camera); } },
     async read() { const d = await r.readRenderTargetPixelsAsync(out, 0, 0, W, H); const rows = []; for (let y = 0; y < H; y++) rows.push(d.slice((mode === 'webgpu' ? y : H - 1 - y) * W * 4, ((mode === 'webgpu' ? y : H - 1 - y) + 1) * W * 4)); return rows; },

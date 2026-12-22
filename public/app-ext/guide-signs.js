@@ -8,7 +8,7 @@ export default function make(__lib) {
 const { THREE, getSignAtlas, getSignMaterial, J } = __lib;
 
 // highway-gantry.glb 판면 치수(scripts/blender/gen_seoul_road_racing.py): 판 중심 x = ±4.25, 판면 중심 높이 7.52, 녹색 면 반폭 3.44, 앞면 z = ±0.47
-const PANEL_X = 4.25, PANEL_Y = 7.52, FIELD_HW = 3.2, FACE_Z = .53;
+const PANEL_X = 4.25, PANEL_Y = 7.52, FIELD_HW = 3.2, FACE_Z = .53, ARROW_X = 1.7;
 
 // 한 줄 글자(행선지 사이는 가운뎃점 대신 넓은 빈칸)를 판 위 가운데에 폭 hw 안으로 맞춰 넣음. 판의 오른쪽 = (nz, -nx)
 const line = (atlas, uv, P, U, I, text, cx, cz, nx, nz, hw, y0, h) => {
@@ -175,7 +175,7 @@ function samseongFrame(atlas) {
 
 // host(): 문형 표지판 InstancedMesh(행 7). 글자 메시를 그 자식으로 달아 표시,숨김,저사양 처리를 그대로 따름
 function createGuideSigns(host, toX, toZ) {
-  let D = null, mesh = null, key = '', pending = null, frame = null, mounted = false;
+  let D = null, mesh = null, key = '', on = null, pending = null, frame = null, mounted = false;
   const atlas = getSignAtlas(), uv = [0, 0, 0, 0];
   J['data/guide-sign-dests.json']().then(r => r.json()).then(rows => {
     D = rows.map(r => [...r, toX(r[3]), toZ(r[2])]);
@@ -184,8 +184,9 @@ function createGuideSigns(host, toX, toZ) {
 
   function draw(gs) {
     const k = (D ? '+' : '-') + gs.map(g => `${g.x | 0},${g.z | 0}`).join(), H = host();
-    if (k === key) return;
-    key = k;
+    // The gantry model may load after its place is known, or be replaced. The text belongs to one model, so draw it again for a new one.
+    if (k === key && on === H) return;
+    key = k; on = H;
     mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
     if (!gs.length || !H || (!D && !mounted)) return;
     const body = mounted && frame;
@@ -207,8 +208,12 @@ function createGuideSigns(host, toX, toZ) {
         // 이 면을 보는 사람의 오른쪽 = 로컬 +x*face, 왼쪽 판 = 직진, 오른쪽 판 = 우회전
         const lx = PANEL_X * (pi ? 1 : -1) * face * g.sx, cx = g.x + c * lx + nx * FACE_Z, cz = g.z - s * lx + nz * FACE_Z, y = g.y + PANEL_Y, hw = FIELD_HW * g.sx;
         if (!ds.length) return;
-        line(atlas, uv, P, U, I, ds.map(d => d[0]).join('   '), cx, cz, nx, nz, hw, y + .4, .62);
-        line(atlas, uv, P, U, I, ds.map(d => d[1]).join('    '), cx, cz, nx, nz, hw, y + .05, .3);
+        // One name over each lane arrow (1.7 m either side of the middle), filling the field above the white rule.
+        ds.forEach(([ko, en], j) => {
+          const w = ds.length > 1 ? (j * 2 - 1) * ARROW_X * g.sx : 0, x = cx + nz * w, z = cz - nx * w, half = ds.length > 1 ? hw * .47 : hw;
+          line(atlas, uv, P, U, I, ko, x, z, nx, nz, half, y + .19, .76);
+          line(atlas, uv, P, U, I, en, x, z, nx, nz, half, y - .22, .33);
+        });
       });
     }
     H.add(mesh = legendMesh(atlas, P, U, I, 'guide-sign-legends'));

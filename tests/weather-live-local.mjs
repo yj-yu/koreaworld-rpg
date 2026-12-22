@@ -68,45 +68,55 @@ const frame = (p = noon, altitude = 0) => {
   W.update(1 / 60, null, p.id);
   return scene.fog;
 };
-const contrast = (fog, depth) => 1 - THREE.MathUtils.smoothstep(depth, fog.near, fog.far);
-for (const p of todPresets) for (const altitude of [0, 800]) {
-  const dust = frame(p, altitude);
-  const clear = new THREE.Fog(p.fogColor, p.fogNear + altitude * 2.5, p.fogFar + altitude * 6);
+// Bad air fades from the eye outwards: fog.near is minus the length over which contrast falls to 1/e.
+const { airLength, KOSCH, groundStep } = await import('../public/app-ext/weather.js');
+const contrast = (fog, depth) => fog.near < 0 ? Math.exp(depth / fog.near) : 1 - THREE.MathUtils.smoothstep(depth, fog.near, fog.far);
+const settle = () => { for (let i = 0; i < 900; i++) { scene.fog = new THREE.Fog(noon.fogColor, noon.fogNear, noon.fogFar); W.update(1 / 15, null, 'noon'); } };
+const near = (a, b, why) => assert.ok(Math.abs(a - b) < .02 * b, why + ' ' + a + ' ' + b);
+settle();
+for (const p of todPresets) {
+  const dust = frame(p);
   assert.equal(dust.color.getHex(), p.fogColor);
-  assert.ok(dust.far < clear.far && dust.far >= clear.far * .96);
-  for (const depth of [300, 2000, 4000, 6000, 8000]) {
-    assert.ok(contrast(dust, depth) >= contrast(clear, depth) - .03, p.id + ' ridge at ' + depth);
-  }
+  near(-dust.near, airLength('haze', { pm25: 48 }), 'PM2.5 sets the length');
+  assert.ok(dust.far <= p.fogFar);
 }
-const dusty = frame();
-const farBefore = dusty.far;
-for (let i = 0; i < 120; i++) W.update(1 / 60);
-assert.equal(dusty.far, farBefore);
-assert.equal(dusty.color.getHex(), noon.fogColor);
-assert.ok(contrast(dusty, 6000) > .3, '6 km ridge remains visible in midday dust');
-for (const [code, mode, far] of [[45, 'haze', 4600], [48, 'haze', 4600], [61, 'rain', 3400], [73, 'snow', 2900]]) {
-  NOW.v.weather_code = code;
+const dusty = frame(), dustNear = dusty.near;
+assert.ok(contrast(dusty, 6000) > .1 && contrast(dusty, 300) > .9, '6 km ridge remains faintly visible in midday dust');
+let last = 0;
+for (const [code, mode] of [[45, 'haze'], [73, 'snow'], [61, 'rain']]) {
+  NOW.v.weather_code = code; NOW.v.snowfall = mode === 'snow' ? 1.5 : 0;
   await W.liveTick(at(35.87, 128.6), true);
-  assert.equal(W.mode, mode);
-  assert.equal(frame().far, far);
-  assert.equal(contrast(frame(), 6000), 0);
-  assert.equal(W.liveData.pm25, 48);
+  assert.equal(W.mode, mode); assert.equal(W.liveData.pm25, 48);
+  const before = frame().near; settle();
+  const fog = frame();
+  assert.notEqual(before, fog.near, 'the air changes over seconds, not in one frame');
+  assert.ok(-fog.near > last, mode + ' hides less than the one before'); last = -fog.near;
 }
 NOW.v.weather_code = 0;
 AIR.v = { pm2_5: 12, pm10: 151 };
 await W.liveTick(at(35.87, 128.6), true);
-assert.equal(W.liveData.pm10, 151);
-assert.equal(frame().far, dusty.far);
+assert.equal(W.liveData.pm10, 151); settle();
+assert.ok(frame().near < -1000, 'coarse dust');
 const { createSeasonFx } = await import('../public/journey/season-core.js');
 const season = createSeasonFx();
 W.setWeather('clear', true);
-season.step('부산', 7, 'morning', W);
-assert.equal(frame().far, 4600);
-season.step('대구', 7, 'noon', W);
-assert.equal(frame().far, dusty.far);
-season.release(W);
-assert.equal(frame().far, noon.fogFar);
-console.log('ok 6: dust preserves ridge contrast, rain, snow and sea fog retain distinct ranges');
+season.step('부산', 7, 'morning', W); settle();
+near(-frame().near, airLength('haze', { foggy: true }), 'sea fog');
+season.step('대구', 7, 'noon', W); settle();
+assert.ok(frame().near < 5 * -airLength('haze', { foggy: true }), 'summer haze is thinner than sea fog');
+season.release(W); settle();
+assert.equal(frame().far, noon.fogFar); assert.equal(frame().near, noon.fogNear);
+console.log('ok 6: dust, rain, snow and fog keep distinct ranges and clear air returns exactly');
+// Ground: wets quickly, dries slowly, snow lies slowly, melts into water and goes back to exactly dry.
+{ const g = { wet: 0, lying: 0 }, run = (s, o) => { for (let i = 0; i < s * 10; i++) groundStep(g, .1, o); return { ...g }; };
+  const w = run(20, { rain: 1 }); assert.ok(w.wet > .5 && w.wet < .7);
+  assert.ok(run(60, {}).wet > .3); run(1500, {}); assert.deepEqual(g, { wet: 0, lying: 0 });
+  const s = run(40, { snow: 1, tempC: -3 }); assert.ok(s.lying > .3 && s.lying < .5); run(600, { snow: 1, tempC: -3 }); assert.equal(g.lying, 1);
+  const cold = run(60, { tempC: -5 }).lying; g.lying = 1; assert.ok(run(60, { tempC: 7 }).lying < cold); assert.ok(g.wet > .2, 'melt water');
+  g.lying = 0; run(600, { snow: 1, tempC: 7 }); assert.ok(g.lying < .35, 'warm ground keeps little snow'); run(3000, {}); assert.deepEqual(g, { wet: 0, lying: 0 });
+  assert.equal(airLength('clear'), Infinity); assert.equal(airLength('wind'), Infinity);
+  assert.ok(airLength('rain', { mm: 30 }) < airLength('rain', { mm: 1 }) && airLength('snow', { cm: 4 }) < airLength('snow', { cm: .5 }));
+  console.log('ok 7: ground wets, dries, whitens and melts over time'); }
 W.dispose();
 console.log('ok 4: 코드 -> 모드, 문구');
 // 바다 수온, 파고(Open-Meteo Marine): liveData.sst, waveM, 헤엄 수온(swim.js estimateWaterTempC sst)

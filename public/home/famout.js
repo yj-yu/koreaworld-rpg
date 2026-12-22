@@ -97,7 +97,7 @@ export function start(G = window.__game) {
       (home || c ? N.hide.add(p.c.uuid) : N.hide.delete(p.c.uuid));
       if (!c) continue;
       const q = p.q ||= { npc: p.c, id: p.c.uuid, x: 0, y: 0, z: 0, yaw: 0, mode: 'walk', p: 0 };
-      q.x = c[0]; q.z = c[1]; q.y = G.heightAt?.(c[0], c[1]) ?? p0.y; q.yaw = o.out ? c[2] : c[2] + Math.PI;
+      q.x = c[0]; q.z = c[1]; q.y = G.heightAt?.(c[0], c[1]) ?? p0.y; if (N.nearAv?.ownShade && G.surfaceAt) { const y = G.surfaceAt(c[0], c[1], q.y + .6, 1.2); if (Math.abs(y - q.y) < .6) q.y = y; } /* 실사풍 인물은 그려진 바닥 위에 선다 */ q.yaw = o.out ? c[2] : c[2] + Math.PI;
       list.push(q);
       const key = q.id + (o.out ? 'o' : 'b') + floor(h);
       if (!hello.has(key) && hypot(p0.x - q.x, p0.z - q.z) < 3) { hello.add(key); say(p.c, o.out); }

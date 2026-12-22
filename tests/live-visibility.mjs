@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../src/three-ns.js';
 import { createWeatherSystem } from '../src/weather.js';
+import { airLength, KOSCH } from '../public/app-ext/weather.js';
 
 globalThis.document ??= { createElement: () => ({ width: 64, height: 64, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) };
 const O = { lat: 37.5665, lon: 126.978, kx: 88200, kz: 111000 };
@@ -23,8 +24,10 @@ assert.equal(frame(), 5800);
 // 4. 플레이어가 다른 날씨를 고르면 실황 가시거리는 안 씀
 NOW.v = { ...NOW.v, visibility: 1500 }; await W.syncLiveWeather(globalThis.fetch, [37.5, 127]);
 assert.ok(frame() < 2000);
-W.setWeather('snow', true); assert.equal(frame(), 2900, 'snow preset range only');
+W.setWeather('snow', true, true); frame();
+const snowAir = airLength('snow');
+assert.ok(Math.abs(scene.fog.near + snowAir) < 1e-6 && Math.abs(scene.fog.far - KOSCH * snowAir) < 1e-6, 'snow preset range only');
 // 5. 아주 짧아도 near보다 150 m는 멀리
-W.setWeather('clear', true); NOW.v = { ...NOW.v, visibility: 20 }; await W.syncLiveWeather(globalThis.fetch, [37.5, 127]);
+W.setWeather('clear', true, true); NOW.v = { ...NOW.v, visibility: 20 }; await W.syncLiveWeather(globalThis.fetch, [37.5, 127]);
 assert.equal(W.mode, 'clear'); assert.equal(frame(), 410);
 console.log('live-visibility OK');

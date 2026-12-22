@@ -920,7 +920,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
             a.liftGrip=grip;
             continue;
           }
-          if (a.passGrip) passUmbrella(a,grip,shared,side,forward,cy,sy,h,bT,m4);
+          if (a.passGrip) { passUmbrella(a,grip,shared,side,forward,cy,sy,h,bT,m4); if (a._av) (grip.lean ||= [0,1,0]).splice(0,3,m4.elements[4],m4.elements[5],m4.elements[6]); }
           m4.setPosition(grip.x+.77*m4.elements[4],grip.y+.77*(m4.elements[5]-1),grip.z+.77*m4.elements[6]);
           if (!shared) { a.soloCanopy = grip; lastHolder = a; }
           // Keep the shared umbrella visible even when the instance pool is full.
@@ -929,6 +929,8 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
             if (lastHolder._gy != null) slots?.get(lastHolder.arch)?.fade.setW(lastHolder._idx,0);
           }
           crowdGrip(a, slots?.get(a.arch), grip, cy, sy);
+          a._umb = a.shade ? PS.c[q % PS.c.length] : K.umb[q % K.umb.length];
+          if (a._held & 1) m4.makeScale(0, 0, 0); // the realistic people hold their own (people/habits.js DRAWN)
           const slot = nu < 96 ? nu++ : 95;
           pr.u.setMatrixAt(slot, m4);
           if (fold!==phases[slot]) {
@@ -942,14 +944,14 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
         if (nk < 8 && a._cid?.startsWith('sa:') && a._cid.endsWith(':0')) { m4.makeRotationY(a.yaw).setPosition(a.x + sy * .65, a.y, a.z + cy * .65); pr.kt.setMatrixAt(nk, m4); pr.kt.setColorAt(nk++, col.setHex(0xc8102e)); }
         // 앉아 쉴 때는 유모차를 앞 왼쪽에 옆으로 세워 두고, 끌개와 봉지는 왼발 옆 바닥에 둔다
         const gy = a._gy ?? a.y;
-        if (a.strl && a.sit && nt < 16) { m4.makeRotationY(a.yaw + PI / 2).setPosition(a.x + sy * .75 + cy * .45, gy, a.z + cy * .75 - sy * .45); pr.st.setMatrixAt(nt, m4); pr.st.setColorAt(nt++, col.setHex([0x1e3a5f, 0x52525b, 0xd6c7a1, 0x27272a, 0x6b7a5a, 0x9f1239][(q >>> 4) % 6])); }
-        if (a.trl && a.sit && nl < 16) { m4.makeRotationY(a.yaw).multiply(m5.makeRotationX(-.443)).setPosition(a.x + sy * .25 + cy * .5, gy, a.z + cy * .25 - sy * .5); pr.tl.setMatrixAt(nl, m4); pr.tl.setColorAt(nl++, col.setHex([0x1f2a44, 0x5b2333, 0x2f4f3a, 0x4b4b52, 0x1c1c1e, 0x7a4b6b][(q >>> 6) % 6])); }
-        if (a.sbg && a.sbg < 4 && a.sit && !a.sbH && ng < 48) { m4.makeRotationY(a.yaw).setPosition(a.x + sy * .3 + cy * .34, gy + .45, a.z + cy * .3 - sy * .34); pr.sb.setMatrixAt(ng, m4); pr.sb.setColorAt(ng++, col.setHex(a.sbg === 1 ? 0x1b1b1d : a.sbg === 2 ? 0xe9e8e2 : [0x2f4f3a, 0x8a7b5c, 0x1f2a44, 0x7a2e2e, 0x5b6770][(q >>> 9) % 5])); }
-        if (a.strl && !a.sit && nt < 16) { m4.makeRotationY(a.yaw).setPosition(a.x + sy * .7, a.y, a.z + cy * .7); pr.st.setMatrixAt(nt, m4); pr.st.setColorAt(nt++, col.setHex([0x1e3a5f, 0x52525b, 0xd6c7a1, 0x27272a, 0x6b7a5a, 0x9f1239][(q >>> 4) % 6])); }
-        if (a.trl && !a.sit && nl < 16) { m4.makeRotationY(a.yaw).setPosition(a.x + cy * .22 - sy * .58, a.y, a.z - sy * .22 - cy * .58); pr.tl.setMatrixAt(nl, m4); pr.tl.setColorAt(nl++, col.setHex([0x1f2a44, 0x5b2333, 0x2f4f3a, 0x4b4b52, 0x1c1c1e, 0x7a4b6b][(q >>> 6) % 6])); }
-        if (a.sbH && a.sbg >= 4 && ng < 48) { const H = a.sbH; m4.makeRotationY(a.yaw).multiply(m5.makeScale(.62, .5, .34)).setPosition(H.x, H.y + .12, H.z); pr.sb.setMatrixAt(ng, m4); pr.sb.setColorAt(ng++, col.setHex(a.sbg === 4 ? 0x9a7652 : 0xefe9de)); } // 테이크아웃 컵: 봉지 모양을 줄여 손에 쥔 컵으로 (아이스는 커피 비치는 갈색, 따뜻한 컵은 종이 흰색)
+        if (a.strl && !(a._held & 2) && a.sit && nt < 16) { m4.makeRotationY(a.yaw + PI / 2).setPosition(a.x + sy * .75 + cy * .45, gy, a.z + cy * .75 - sy * .45); pr.st.setMatrixAt(nt, m4); pr.st.setColorAt(nt++, col.setHex([0x1e3a5f, 0x52525b, 0xd6c7a1, 0x27272a, 0x6b7a5a, 0x9f1239][(q >>> 4) % 6])); }
+        if (a.trl && !(a._held & 4) && a.sit && nl < 16) { m4.makeRotationY(a.yaw).multiply(m5.makeRotationX(-.443)).setPosition(a.x + sy * .25 + cy * .5, gy, a.z + cy * .25 - sy * .5); pr.tl.setMatrixAt(nl, m4); pr.tl.setColorAt(nl++, col.setHex([0x1f2a44, 0x5b2333, 0x2f4f3a, 0x4b4b52, 0x1c1c1e, 0x7a4b6b][(q >>> 6) % 6])); }
+        if (a.sbg && !(a._held & 8) && a.sbg < 4 && a.sit && !a.sbH && ng < 48) { m4.makeRotationY(a.yaw).setPosition(a.x + sy * .3 + cy * .34, gy + .45, a.z + cy * .3 - sy * .34); pr.sb.setMatrixAt(ng, m4); pr.sb.setColorAt(ng++, col.setHex(a.sbg === 1 ? 0x1b1b1d : a.sbg === 2 ? 0xe9e8e2 : [0x2f4f3a, 0x8a7b5c, 0x1f2a44, 0x7a2e2e, 0x5b6770][(q >>> 9) % 5])); }
+        if (a.strl && !(a._held & 2) && !a.sit && nt < 16) { m4.makeRotationY(a.yaw).setPosition(a.x + sy * .7, a.y, a.z + cy * .7); pr.st.setMatrixAt(nt, m4); pr.st.setColorAt(nt++, col.setHex([0x1e3a5f, 0x52525b, 0xd6c7a1, 0x27272a, 0x6b7a5a, 0x9f1239][(q >>> 4) % 6])); }
+        if (a.trl && !(a._held & 4) && !a.sit && nl < 16) { m4.makeRotationY(a.yaw).setPosition(a.x + cy * .22 - sy * .58, a.y, a.z - sy * .22 - cy * .58); pr.tl.setMatrixAt(nl, m4); pr.tl.setColorAt(nl++, col.setHex([0x1f2a44, 0x5b2333, 0x2f4f3a, 0x4b4b52, 0x1c1c1e, 0x7a4b6b][(q >>> 6) % 6])); }
+        if (a.sbH && a._held & 8) {} else if (a.sbH && a.sbg >= 4 && ng < 48) { const H = a.sbH; m4.makeRotationY(a.yaw).multiply(m5.makeScale(.62, .5, .34)).setPosition(H.x, H.y + .12, H.z); pr.sb.setMatrixAt(ng, m4); pr.sb.setColorAt(ng++, col.setHex(a.sbg === 4 ? 0x9a7652 : 0xefe9de)); } // 테이크아웃 컵: 봉지 모양을 줄여 손에 쥔 컵으로 (아이스는 커피 비치는 갈색, 따뜻한 컵은 종이 흰색)
         else if (a.sbH && ng < 48) { const H = a.sbH; m4.makeRotationY(a.yaw).multiply(m5.makeRotationX(a.sbS || 0)).setPosition(H.x, H.y, H.z); pr.sb.setMatrixAt(ng, m4); pr.sb.setColorAt(ng++, col.setHex(a.sbg === 1 ? 0x1b1b1d : a.sbg === 2 ? 0xe9e8e2 : [0x2f4f3a, 0x8a7b5c, 0x1f2a44, 0x7a2e2e, 0x5b6770][(q >>> 9) % 5])); }
-        if (a.activity === 'dog_walk' && nd < 24) {
+        if (a.activity === 'dog_walk' && !(a._held & 16) && nd < 24) {
           const bob = Math.abs(Math.sin((a.p || 0) * PI * 4)) * .03;
           m4.makeRotationY(a.yaw).setPosition(a.x + cy * .55 + sy * .6, a.y + bob, a.z - sy * .55 + cy * .6); pr.d.setMatrixAt(nd, m4); pr.d.setColorAt(nd++, col.setHex(K.dog[q % K.dog.length]));
         }

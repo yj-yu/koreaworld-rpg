@@ -1,6 +1,6 @@
 // KTF1 keeps a fixed record size for existing readers. The district layout
 // describes three contiguous runs of trees after the water test.
-import { broadleafSpecies } from '../../../src/tree-species.js';
+import { chunkSpecies } from '../../../src/tree-species.js';
 import { surfaceAt } from '../surface.mjs';
 
 export const treeAssets=['models/tree-pine','models/tree-zelkova','models/tree-ginkgo'];
@@ -12,7 +12,7 @@ export function forest(tx,tz,terrain,lake,chunks) {
     if (trees1Mats?.length) {
       if (!Number.isInteger(x) || !Number.isInteger(z) || Math.floor(x/2)!==tx || Math.floor(z/2)!==tz)
         throw Error('Invalid tree chunk');
-      groups[broadleafSpecies(x,z)==='ginkgo' ? 2 : 1].push(trees1Mats);
+      groups[chunkSpecies(x,z,trees1Mats)==='ginkgo' ? 2 : 1].push(trees1Mats);
     }
   }
   for (const group of groups) for (const m of group) {
@@ -20,8 +20,9 @@ export function forest(tx,tz,terrain,lake,chunks) {
     count+=m.length/16;
   }
   if (!count) return;
-  // Four 500 m chunks. Each includes at most a 51 x 51 grid of candidates.
-  if (count>4*51*51) throw Error('Invalid tree instance count');
+  // Four 500 m chunks. Each includes at most a 51 x 51 grid of candidates,
+  // sown up to three times in forest.
+  if (count>4*51*51*3) throw Error('Invalid tree instance count');
   const ground=surfaceAt(terrain);
   const water=lake?.idx?.length ? surfaceAt(lake) : null;
   const data=Buffer.allocUnsafe(16+count*20);

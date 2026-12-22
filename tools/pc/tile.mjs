@@ -5,7 +5,7 @@ import { existsSync,readFileSync,recipe } from './world/build-inputs.mjs';
 import { parentPort } from 'node:worker_threads';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { buildTerrainTileMesh, chunkTerrainOffsets, chunkTask, initTerrainOverview, decodeSurfaceTile } from '../../src/streamer.js';
-import { broadleafSpecies } from '../../src/tree-species.js';
+import { chunkSpecies } from '../../src/tree-species.js';
 import { setHanRiverData } from '../../src/hanriver.js';
 import { TERRAIN_TILE_SIZE } from '../../src/chunk-format.js';
 
@@ -96,7 +96,7 @@ for (let cx = tx - 1; cx <= tx + 1; cx++) for (let cz = tz - 1; cz <= tz + 1; cz
     for (const group of ['road', 'wall', 'glass', 'shop', 'det']) add(group + '_' + x + '_' + z, group, chunk[group]);
     if (context) continue;
     if (central && chunk.road) bankRoads.push(chunk.road);
-    const deciduous = broadleafSpecies(x, z);
+    const deciduous = chunkSpecies(x, z, chunk.trees1Mats, adjacent);
     for (const [species, m] of [['pine', chunk.trees0Mats], [deciduous, chunk.trees1Mats]]) {
       for (let k = 0; k < (m?.length || 0); k += 16) {
         trees.push({ asset: 'models/tree-' + species, scale: [m[k+5], m[k+5], m[k+5]],

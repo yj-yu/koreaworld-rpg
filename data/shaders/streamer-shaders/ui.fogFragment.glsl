@@ -8,21 +8,23 @@ float gap=max(vFogDepth-55.,0.);\
 float a=1.-fogFactor;\
 float b=a*a;\
 fogFactor+=.45*b*b*gap/(gap+.35*fogFar);\
-}
+}\
+if(fogNear<0.)fogFactor=1.-exp(vFogDepth/fogNear);
 #endif
 vec3 fgC=fogColor;
 #if (defined(STANDARD)||defined(LAMBERT)||defined(PHONG)||defined(TOON))&&NUM_DIR_LIGHTS>0
 {
 vec3 sun=directionalLights[0].color;
 vec3 hue=sun/max(max(sun.r,sun.g),max(sun.b,1e-4));
-float ray=max(dot(normalize(-vViewPosition),directionalLights[0].direction),0.);
+float open=step(0.,fogNear);
+float ray=open*max(dot(normalize(-vViewPosition),directionalLights[0].direction),0.);
 float cone=ray*ray*ray;
-float sky=smoothstep(.18,.9,sun.b)*smoothstep(.56,.84,hue.b);
+float sky=open*smoothstep(.18,.9,sun.b)*smoothstep(.56,.84,hue.b);
 float veil=sky*(1.-cone)*smoothstep(55.,860.,vFogDepth)*(1.-fogFactor);
 fgC=mix(fogColor,min(fogColor*(1.1956+.3904*hue),vec3(1.)),.7*cone*cone);
 fgC*=1.+veil*vec3(-.22,-.085,.065);
 #ifndef FOG_EXP2
-if(vFogDepth>55.&&fogFactor<.999&&sun.r>.14){
+if(open>.5&&vFogDepth>55.&&fogFactor<.999&&sun.r>.14){
 vec3 sight=normalize(-vViewPosition);
 float rise=(vec4(sight,0.)*viewMatrix).y;
 float path=min(length(vViewPosition),fogFar);
@@ -71,6 +73,11 @@ float airNight=smoothstep(.55,.98,uNight)*smoothstep(160.,600.,cameraPosition.y)
 float haze=airNight*smoothstep(.12,.83,vFogDepth/fogFar)*(1.-fogFactor);
 fgC+=vec3(.026,.066,.13)*haze;
 fogFactor+=.14*haze;
+#endif
+#if (defined(KR_RIDGE)||defined(KR_SKYLINE))&&!defined(FOG_EXP2)&&NUM_DIR_LIGHTS>0
+float clear=(1.-smoothstep(.02,.16,uNight))*smoothstep(1.,1.6,directionalLights[0].color.r)*step(0.,fogNear)*smoothstep(7600.,9200.,fogFar)*smoothstep(900.,7000.,vFogDepth);
+fogFactor*=1.-.27*clear;
+fgC*=1.-clear*vec3(.20,.13,.05);
 #endif
 gl_FragColor.rgb=mix(gl_FragColor.rgb,fgC,fogFactor);
 #endif

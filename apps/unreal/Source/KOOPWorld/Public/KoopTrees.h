@@ -46,7 +46,8 @@ struct Groups
 };
 struct View
 {
-    static constexpr U32 Max=4u*51u*51u;
+    // Forest cells are sown up to three times (src/chunk-worker.js).
+    static constexpr U32 Max=4u*51u*51u*3u;
     static constexpr U32 Budget=16+sizeof(Tree)*Max;
     const Byte* Records=nullptr;
     U32 Count=0;

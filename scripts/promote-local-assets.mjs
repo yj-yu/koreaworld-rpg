@@ -222,7 +222,10 @@ function getNearbyChunks(x, z, pad = 50) {
 
 const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
 const zones = (man.zones || []).map(z => z.poly).filter(p => p?.length > 5);
-const hasTree = proceduralTrunks(man.grid, coverAt);
+// The worker plants no tree inside these circles.
+const treeClear = readJson('public/data/landmark-tree-clear.json').circles
+  .map(([lat, lon, r]) => [(lon - man.origin.lon) * man.origin.kx, (man.origin.lat - lat) * man.origin.kz, r * r]);
+const hasTree = proceduralTrunks(man.grid, coverAt, treeClear);
 
 const existingPts = [];
 for (const p of readJson('public/data/seoul-parks.json')) for (const [la, lo] of [...p.p, ...p.b]) existingPts.push([toX(lo), toZ(la), 3.5]);

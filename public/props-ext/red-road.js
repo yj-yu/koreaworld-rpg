@@ -196,9 +196,6 @@ vec3 redRoad(){
   vec3 bare=vec3(.235,.150,.122)*(.82+.36*tone);
   vec3 c=mix(coat,bare,worn*.7);
   c*=1.+.17*(grit-.5)*near;
-  // relaid squares: a few newer and stronger, a few dulled
-  vec2 pg=vec2(floor(s/2.4),floor((d+30.)/1.6));float pr=rH(pg+31.);
-  c=mix(c,pr>.5?c*vec3(1.16,.95,.92):c*.80,step(.94,pr)+step(pr,.05));
   c*=1.-.34*joint;
   // guide strip of the drawn pavement: yellow tiles with bars, a grey course each side
   float td=d-vL.z,ta=clamp(fw*.6,.004,.12);

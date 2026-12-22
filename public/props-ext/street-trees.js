@@ -10,7 +10,7 @@ import { growTree, readTrees, LEVELS } from './tree-grow.js';
 
 // species that share a crown material in the streamer
 const CROWNS = [['gink', 'zelk', 'plan', 'chry'], ['pine']], SPECIES = CROWNS.flat();
-const BARK = { gink: 'gink', zelk: 'zelk', plan: 'plan', chry: 'zelk', pine: 'pine' }, CLOSE = 24, FAR = 60, FAR_LOW = 36, CAP = [32, 128];
+const BARK = { gink: 'gink', zelk: 'zelk', plan: 'plan', chry: 'zelk', pine: 'pine' }, CLOSE = 24, FAR = 60, FAR_LOW = 36, CAP = [32, 128], CAP_LOW = 40;
 const RED_BARK = [1.5, .95, .7], NEEDLES = [.68, .84, .84]; // by eye
 const THICKER = .022; // metres added to the radius of the wood in the shadow map
 const STEP = 3; // metres the viewer moves before the trees are sorted again
@@ -276,7 +276,7 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
         if (d < reach) list.push([d, i]);
       }
       list.sort((p, q) => p[0] - q[0]);
-      const room = CAP[1]; // a dense wood: stop at the first tree there is no room for
+      const room = lowSpec() ? CAP_LOW : CAP[1]; // a dense wood: stop at the first tree there is no room for
       if (list.length > room) radius = Math.min(radius, list[room][0]);
       rows.push([species, a, list]);
     }

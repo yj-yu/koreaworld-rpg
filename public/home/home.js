@@ -1397,7 +1397,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
       if (!F.famHomeAt(fc, h)) return;
       const sp = seats.shift(); if (!sp) return;
       const m = { k: fc.fam.k, l: fc.fam.l, name: fc.displayName };
-      const q = { npc: fc, guestScene: c.scene, guestLow: low, id: fc.uuid, x: 0, y: 0, z: 0, yaw: 0, mode: 'sit', p: random() };
+      const q = { npc: fc, guestScene: c.scene, inside: 'home', guestLow: low, id: fc.uuid, x: 0, y: 0, z: 0, yaw: 0, mode: 'sit', p: random() };
       const f = { m, q, c: fc, x: sp.seat.x, z: sp.seat.z, yaw: sp.seat.yaw, seat: sp, mode: 'sit', wait: 8 + random() * 20, t: -1e9 };
       c.fam.push(f); poseFamily(f);
     });
@@ -1458,7 +1458,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   }
   function poseFamily(f) {
     const c = cur, q = f.q, fy = c.O.y + floorY(f.x, f.z);
-    if (f.mode === 'sit') { const se = f.seat.seat; q.x = c.O.x + se.x; q.z = c.O.z + se.z; q.y = fy; q.seatHeight = se.h; q.yaw = se.yaw; }
+    if (f.mode === 'sit') { const se = f.seat.seat; q.x = c.O.x + se.x; q.z = c.O.z + se.z; q.y = fy; q.seatHeight = se.h; q.yaw = se.yaw; q.deep = /^sofa/.test(f.seat.id) ? .24 : 0; } // from the seat to where a back reaches the cushion
     else { q.x = c.O.x + f.x; q.z = c.O.z + f.z; q.y = fy; q.yaw = f.yaw; }
     const go = f.mode === 'walk' && !!f.goal?.pts; /* 길 찾는 동안은 서 있는 모습 */
     q.mode = f.mode === 'walk' && !go ? 'stand' : f.mode;
@@ -1602,6 +1602,8 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     st.pos.set(c.O.x + c.lx, c.O.y + c.fy, c.O.z + c.lz); st.yaw = c.yaw; st.vy = 0; st.onGround = true; c.px = st.pos.x; c.pz = st.pos.z;
     return true;
   }
+  // 지금 하는 활동과 집 안이라는 사실. 실제 비율 몸(public/people/player.js)만 읽어 손동작과 실내화를 정한다
+  Object.defineProperties(control, { doing: { get: () => cur?.act || null }, indoors: { get: () => !!cur } });
   function place() { // 활동 자세 자리
     const c = cur, a = c.act, at = a.at;
     st.pos.set(c.O.x + at.x, c.O.y + floorY(at.x, at.z), c.O.z + at.z); c.px = st.pos.x; c.pz = st.pos.z; st.yaw = at.yaw; st.vy = 0; st.onGround = true;

@@ -25,10 +25,11 @@ export function standClip(style, { seed = 0, slot = 0, waiting = false, talking 
   if (waiting && u > .96) return 'peek'; // leaning out for the bus is a rare thing to do
   return waiting ? of(['stand', 'wait', 'standHips', 'look', 'standPocket', 'standFolded'], u / .96) : of(['stand', 'stand', 'wait', 'standPocket', 'standBehind'], u);
 }
-export function sitClip({ seed = 0, slot = 0, talking = 0, phone = false, back = false } = {}) {
+export function sitClip({ seed = 0, slot = 0, talking = 0, phone = false, back = false, skirt = false } = {}) {
+  if (skirt === 'short') return talking > 1 ? 'sitTalk' : 'sit'; // skirt: true for one below the knee
   if (phone) return 'sitScreen';
   if (talking) return talking > 1 ? 'sitTalk' : 'sit';
-  return of(back ? ['sit', 'sitBack', 'sitBack'] : ['sit', 'sit', 'sit', 'sitChin'], h(seed, slot * 13 + 9));
+  return of(back ? ['sit', 'sitBack', 'sitBack'] : skirt ? ['sit'] : ['sit', 'sit', 'sit', 'sitChin'], h(seed, slot * 13 + 9));
 }
 // Own starting point and own tempo (6% either way, for standing and sitting only: steps follow the ground),
 // so two neighbours with the same clip drift apart instead of moving as one.

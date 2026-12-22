@@ -20,7 +20,7 @@ for (const input of [source,shipped]) {
 }
 const wet = waveLake(lake[1]);
 assert.ok(wet.includes(lakeDepth) && wet.includes('ic=uIce') && wet.includes('uWave'));
-assert.ok(fogFragment.includes(lakeDepth.replaceAll('dm','vFogDepth').replaceAll('fg','fogFactor').replaceAll('uFogFar','fogFar')));
+assert.ok(fogFragment.includes(lakeDepth.replaceAll('dm','vFogDepth').replaceAll('fg','fogFactor').replaceAll('uFogFar','fogFar').replaceAll('uFogNear','fogNear')));
 
 const [,nearLimit,weight,scale] = /vFogDepth-([\d.]+),0\..*?fogFactor\+=([\d.]+)\*b\*b\*gap\/\(gap\+([\d.]+)\*fogFar/.exec(fogFragment).map(Number);
 for (const {id,fogNear,fogFar} of data('world-static').todPresets) {

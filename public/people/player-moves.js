@@ -1,0 +1,69 @@
+// Movements only the player makes: at home, at a car, in the water, after being knocked over. Same recipes as gestures.js
+// (hands in arm lengths from the shoulder: x away from the middle, y up, z ahead), kept apart because no citizen needs them.
+// arg.k is how far a movement that somebody else times has gone, 0 to 1.
+import { GESTURES } from './gestures.js';
+import { smooth } from './poser.js';
+
+const { sin, cos, PI, max, abs } = Math, TURN = 2 * PI;
+const both = f => { f('L', 1); f('R', -1); }, pulse = (x, at, len) => { x = (x - at) / len; return x <= 0 || x >= 1 ? 0 : sin(PI * x) ** 2; };
+const front = (o, x, y, z) => [x * o.scale, y, o.joint('Chest')[2] + z * o.scale];          // a spot of the room: metres from the middle, above the floor, ahead of the chest
+const top = o => o.arg?.height || .90;                                                       // worktop, basin
+
+const LIST = {
+  // ---- in the air. kind: 0 both feet, 1 off one foot while running, 2 arms up. v: 1 leaving the ground, 0 at the top, -1 coming down
+  leap: [(o) => {
+    const v = max(-1, Math.min(1, o.arg?.v ?? 0)), up = smooth((v + 1) / 2), a = o.arg?.lead ? 'L' : 'R', b = a === 'L' ? 'R' : 'L', kind = o.arg?.kind || 0;
+    if (kind === 1) {
+      o.spine(.10); o.knee(a, 1.15 - .25 * (1 - up), 1.0 - .55 * (1 - up)); o.knee(b, -.35, .55 + .5 * up);
+      o.hand(b, { off: [-.02, -.18 + .10 * up, .52], palm: [-1, 0, 0], fingers: [-.1, .7, .7], pole: [.5, -1, -.3], hand: 'loose' });
+      o.hand(a, { off: [.14, -.62, -.38], palm: [-1, 0, 0], fingers: [0, -.5, .8], pole: [.5, .1, -1], hand: 'loose' });
+    } else {
+      const tuck = 1 - abs(v) * .7; o.spine(kind === 2 ? -.06 : .14 * tuck); both((s, k) => o.knee(s, .25 + .55 * tuck + .06 * k, .45 + .75 * tuck));
+      if (kind === 2) both(s => o.hand(s, { off: [.26, .84 + .08 * up, .16], palm: [-.3, 0, 1], fingers: [.1, 1, 0], pole: [1, -.3, -.1], hand: 'palm' }));
+      else both((s, k) => o.hand(s, { off: [.26 + .16 * (1 - up), -.42 + .66 * up, .42 + .04 * k], palm: [-.7, -.5, 0], fingers: [.1, .3 + .4 * up, .8], pole: [.7, -.8, -.5], hand: 'loose' }));
+    }
+  }, .1],
+  thrown: [(o, t) => { both((s, k) => { const a = t * 9 + k; o.knee(s, .55 + .35 * sin(a), .8 + .3 * cos(a), .12); o.hand(s, { off: [.62, .22 + .30 * sin(a), .30 * cos(a)], palm: [0, -.6, .8], fingers: [.9, .3, .2], pole: [.4, -.6, -1], hand: 'palm' }); }); o.head(-.15); o.mood({ open: .5, brows: .8, sad: .4 }); }, .1],
+  tuck: [(o) => { o.spine(.75); o.head(.45); both(s => { o.knee(s, 1.75, 1.9, .05); o.hand(s, { off: [-.12, -.42, .50], palm: [-1, 0, -.2], fingers: [-.5, -.2, .7], pole: [.9, -.6, 0], hand: 'fist' }); }); o.mood({ blink: .8, frown: .5 }); }, .08],
+
+  // ---- on the back: the whole person has been laid down by whoever placed them, so up is ahead (z) here
+  sprawl: [(o, t) => { const b = .012 * sin(t * 2.2); o.knee('L', .50, .85, .14); o.knee('R', .05, .12, .10); o.head(.05, .35); o.hand('L', { off: [.62, -.42, .02 + b], palm: [0, .2, 1], fingers: [.7, -.7, 0], pole: [.6, 0, -1], hand: 'loose' }); o.hand('R', { off: [.52, .50, .02 + b], palm: [0, 0, 1], fingers: [.4, .9, 0], pole: [1, 0, -.4], hand: 'loose' }); o.mood(o.arg?.hurt ? { blink: 1, open: .15 } : { blink: .35, frown: .6, open: .2 }); }, .2],
+  sleep: [(o, t) => { const b = sin(t * 1.35); o.spine(-.012 * b); o.head(.22, .10); o.knee('L', .02, .04, .07); o.knee('R', .22, .42, .12); o.hand('L', { at: 'belly', off: [.02, .02, .022 + .006 * b], palm: [-.1, .05, -1], fingers: [-.95, .1, 0], pole: [1, -.35, -.5], hand: 'rest' }); o.hand('R', { off: [.30, -.98, .0], palm: [-.2, 0, -1], fingers: [.05, -1, 0], pole: [1, 0, -.3], hand: 'rest', level: true }); o.mood({ blink: 1 }); }, .7],
+
+  // ---- at home
+  stir: [(o, t) => { const a = t * 3.6, y = top(o); o.spine(.12); o.head(.34); o.hand(o.side, { point: front(o, -.14 + .055 * cos(a), y + .17, .42 + .055 * sin(a)), palm: [-.6, -.5, -.4], fingers: [-.35, -.55, .75], pole: [.9, -.7, -.3], hand: 'pinch', via: 'index' }); o.hand(o.other, { point: front(o, .20, y + .07, .34), palm: [-.6, -.7, 0], fingers: [-.2, -.05, 1], pole: [.9, -.7, -.4], hand: 'shaft', via: 'grip' }); }, .4, 'spoon'],
+  scrub: [(o, t) => { const a = t * 6.5, y = top(o); o.spine(.24); o.head(.32); o.hand(o.side, { point: front(o, -.05 + .05 * cos(a), y + .03 + .02 * sin(a), .40 + .04 * sin(a)), palm: [-.9, -.3, -.2], fingers: [-.4, -.3, .8], pole: [.9, -.7, -.3], hand: 'cup' }); o.hand(o.other, { point: front(o, .07, y + .02, .42), palm: [-.9, .3, -.2], fingers: [-.35, -.1, .9], pole: [.9, -.7, -.3], hand: 'cup' }); }, .4],
+  wash_face: [(o, t) => { const u = (t % 2.6) / 2.6, k = smooth((u - .28) / .16) * smooth((.86 - u) / .14), y = top(o); o.spine(.52 + .06 * k); o.head(.30); both((s, z) => { o.hand(s, { point: front(o, z * .045, y + .10, .34), palm: [-.5, .85, 0], fingers: [-.25, 0, 1], pole: [.9, -.6, -.3], hand: 'cup' }); o.hand(s, { at: 'cheek', off: [.012, .008 + .018 * sin(t * 13), .022], palm: [-.35, 0, -1], fingers: [-.2, 1, 0], pole: [.8, -1, .1], hand: 'flat', via: 'palm', k }); }); o.mood({ blink: .15 + .85 * k }); }, .4],
+  wash_hair: [(o, t) => { o.spine(-.04); o.head(-.12 + .05 * sin(t * 2)); both((s, z) => o.hand(s, { at: 'scalp', off: [.012 + .012 * sin(t * 9 + z), .006, .014 * cos(t * 9 + z)], palm: [-.85, -.5, .1], fingers: [-.5, .5, -.4], pole: [1, -.05, .1], hand: 'loose', via: 'middle' })); o.mood({ blink: .9 }); }, .5],
+  pour: [(o, t) => { const k = .5 - .5 * cos(Math.min(t, 1.6) / 1.6 * PI); o.spine(.20); o.head(.36); o.hand(o.side, { off: [-.16, -.40, .62], palm: [-.85, -.35 * k, 0], fingers: [-.2, .1 - .5 * k, 1], pole: [.6, -1, -.2], hand: 'cup', via: 'grip' }); }, .4, 'cup'],
+  sort: [(o, t) => { const a = t * 2.4; o.spine(.30); o.head(.26); both((s, z) => o.hand(s, { off: [-.10, -.42 + .10 * sin(a + z * 1.5), .66 + .08 * cos(a + z * 1.5)], palm: [-.7, -.4, 0], fingers: [-.1, -.2, 1], pole: [.7, -.9, -.3], hand: 'loose' })); }, .4],
+  pat: [(o, t) => { const k = sin(t * 2.6); o.hips(0, -.52 * o.leg, -.09 * o.scale); o.spine(.62); o.head(.02); o.hand(o.side, { point: front(o, -.05, .30 * o.scale, .36 + .09 * k), palm: [0, -1, 0], fingers: [-.2, -.15, 1], pole: [.9, -.4, -.3], hand: 'flat' }); o.hand(o.other, { at: 'knee', off: [.0, .03, .0], palm: [0, -1, 0], fingers: [-.4, -.3, .8], pole: [1, -.5, -.2], hand: 'rest' }); o.mood({ smile: .5 }); }, .5],
+  gamepad: [(o, t) => { both((s, z) => o.hand(s, { off: [-.31, -.50 + .006 * sin(t * 8 + z), .50], palm: [-.8, .35, -.35], fingers: [-.45, .15, .9], pole: [.55, -1, -.3], hand: 'cup' })); o.spine(.10); o.head(.05 + .03 * sin(t * 1.3)); }, .5],
+  sing: [(o, t) => { const s = sin(t * 2.1); o.spine(-.03 + .03 * s, .05 * s); o.head(-.08, .05 * sin(t * 1.1)); o.hand(o.side, { at: 'mouth', off: [.02, -.065, .075], palm: [-1, .2, -.1], fingers: [-.4, .5, .6], pole: [.8, -1, 0], hand: 'shaft', via: 'grip' }); o.hand(o.other, { off: [.12 + .08 * s, -.40, .52], palm: [-.2, .9, .1], fingers: [.1, .3, 1], pole: [.5, -1, -.3], hand: 'loose' }); o.mood({ talk: 1, open: .12 }); }, .4],
+
+  // ---- at a car. The driver's door is on the player's left hand when they face the car from its left side
+  handle: [(o) => { const k = o.arg?.k ?? 1, jig = o.arg?.jig || 0; o.spine(.10); o.head(.20); o.hand(o.side, { off: [-.10 + .02 * jig, -.50, .70 - .26 * k], palm: [-.3, .35 * (1 - k), -.9], fingers: [-.75, .25, .5], pole: [.8, -.9, -.2], hand: 'shaft' }); o.hand(o.other, { off: [.12, -.62, .34], palm: [-1, 0, 0], fingers: [0, -.4, .9], pole: [.4, -.6, -1], hand: 'loose', k: .7 }); }, .15],
+  grab: [(o) => { const k = o.arg?.k ?? 1; o.hips(0, -.05 * o.scale, -.05 * k * o.scale); o.spine(.52 - .42 * k); o.head(-.12 + .12 * k); both((s, z) => o.hand(s, { off: [-.20, -.34 + .10 * k + z * .03, .92 - .30 * k], palm: [-.85, -.1, -.2], fingers: [-.25, .1, 1], pole: [.8, -.8, -.2], hand: 'fist' })); o.mood({ frown: .7 }); }, .12],
+  duck: [(o) => { const k = o.arg?.k ?? 1; o.hips(0, -.16 * k * o.leg, -.06 * k * o.scale); o.spine(.55 * k); o.head(.10 * k); o.knee('R', .55 * k, .55 * k); o.hand('L', { off: [.02, -.10, .64], palm: [-.2, -.7, -.6], fingers: [-.2, .4, .8], pole: [.8, -.6, -.2], hand: 'shaft', k }); }, .15],
+  // sitting at the wheel: the back leans on the seat and the right foot is on the pedal
+  drive: [(o) => { o.spine(-.17); o.head(.15); GESTURES.steer.run(o, 0, 0); }, .3],
+
+  // ---- in the water. arg.y: how high the hips are above the player's own spot, which swim.js keeps below the surface
+  breaststroke_swim: [(o, t, u) => { lay(o, .30); GESTURES.breaststroke.run(o, t, u); }, .5],
+  crawl_swim: [(o, t, u) => { lay(o, .10); GESTURES.crawl.run(o, t, u); }, .5],
+  climb_out: [(o) => { const k = o.arg?.k ?? 0, up = 1 - k; o.spine(.45 * up); o.head(-.20 * up); o.knee('L', 1.25 * sin(PI * k), 1.4 * sin(PI * k), .1); both(s => o.hand(s, { off: [.10, -.52 - .45 * k, .50 * up], palm: [0, -1, 0], fingers: [-.4, 0, .9], pole: [.9, 0, -.7], hand: 'palm', k: smooth(up * 3) })); }, .1],
+};
+const lay = (o, y) => o.height((o.arg?.y ?? y) * o.scale);
+
+for (const [name, [run, ease, need = null]] of Object.entries(LIST)) GESTURES[name] = { name, seconds: 0, run, ease, need };
+export const MOVES = Object.keys(LIST);
+
+// What the player does in a place, by the names that place uses. home.js: the key of the activity.
+export const HOME = {
+  console: { do: 'gamepad' }, pc: { do: 'type', table: .74 }, game: { do: 'type', table: .74 }, sleep: { do: 'sleep' }, nap: { do: 'sleep' }, cook: { do: 'stir' }, eatHome: { do: 'eat', table: .74 },
+  snack: { do: 'sort' }, water: { do: 'sip' }, dishes: { do: 'scrub' }, wash: { do: 'wash_face', height: .85 }, shower: { do: 'wash_hair' }, bath: { do: 'wash_hair' }, laundry: { do: 'sort' }, plant: { do: 'pour' }, guitar: { do: 'guitar' }, mic: { do: 'sing' }, pet: { do: 'pat' },
+};
+
+// The two strokes are timed by swim.js, whose phase starts over with every stroke. Counts strokes so that nothing jumps.
+export function createStroke() { let last = 0, n = 0; return phase => { let d = phase - last; if (d < -.5) d += 1; else if (d > .5) d -= 1; last = phase; n = max(0, n + d); return n; }; }
+export const STROKE = { breaststroke: 1 / .75, crawl: TURN / 4.4 };          // seconds one stroke takes in gestures.js

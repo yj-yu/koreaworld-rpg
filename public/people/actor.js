@@ -1,0 +1,114 @@
+// Acting people: which recorded clip plays and how fast, and what the body and the face do on top of it. Shape and drawing live
+// in people.js (one person with all their detail) and levels.js (everybody in the street).
+import { phaseStep, naturalSpeed } from '../avatar/motion-clips.js';
+import { walkClip, standClip, sitClip, timing } from '../npc/motion-pick.js';
+import { STYLES } from '../npc/walk-style.js';
+import { createPoser, jointsOf } from './poser.js';
+import { createActor } from './gestures.js';
+import { carriesCane } from './habits.js';
+
+const FADE = .28, SETTLE = 14, SEAT_PAD = .09;          // seconds, seconds, metres from the seat to the pelvis joint
+// 'short' above the knee, true below it: knees stay together
+export const inSkirt = look => { const n = (look.wear || []).map(w => w.name).join(' '); return /skirt-(short|school)/.test(n) ? 'short' : /skirt|dress|chima/.test(n); };
+const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const ease = (a, b, k) => a + (b - a) * Math.min(1, k);
+
+// The clip for a moment. `c` is the street citizen when there is one (npc.js fields), otherwise only the speed counts.
+export function pickClip(speed, c, { seed, female, age = 30, slot = 0, talking = 0, skirt = false }) {
+  const style = STYLES[(c?.ws ?? 0) & 15]?.[0] || 'plain', cane = c?.cane || carriesCane(c) ? 1 : 0, kid = age < 13;
+  if (seated(c)) return c.spoon || c.cup || c.st.tableYaw != null ? (talking > 1 ? 'sitTalk' : 'sit') : sitClip({ seed, slot, talking, phone: !!c.sph, back: !!c.st.back, skirt });          // at a table the hands have something to do
+  if (c?.transfer && c.transfer.stand < .5) return 'sit';
+  const running = c?.gaitMode === 2 || (c?.gaitMode == null && speed > 2.6), moving = c?.gaitMode == null ? speed > .1 : c.gaitMode > 0;
+  if (running) return walkClip(style, { seed, running: Math.max(speed, 2.2), kid });
+  if (moving) return walkClip(kid && style === 'plain' ? 'kid' : style, { seed, female, cane });
+  return standClip(style, { seed, slot, talking, cane, waiting: !!c?.waiting });
+}
+
+// Which clip a person is in and how far through it. Shared by the bodies drawn here and by the crowd in levels.js.
+export function createMind(bank, look, seed) {
+  const own = timing(seed), female = look.sex === 'f', skirt = inSkirt(look); let slot = 0, since = own.phase * SETTLE, fresh = true;
+  const mind = {
+    clip: null, phase: own.phase, changed: false,
+    // leg: metres from the hip to the ground. talking: 0 no, 1 listening, 2 speaking.
+    step(dt, speed, c, talking, leg) {
+      if ((since += dt) > SETTLE && !mind.clip?.stride) { since = 0; slot++; }
+      const next = bank.clips.get(pickClip(speed, c, { seed, female, age: look.age, slot, talking, skirt })) || bank.clips.get('stand');
+      mind.changed = next !== mind.clip;
+      if (mind.changed) {
+        // walking clips all start on the same foot, so a change of gait keeps the step; the first step comes from the citizen
+        if (next.stride > 0 && fresh && Number.isFinite(c?.p)) mind.phase = c.p - Math.floor(c.p);
+        else if (!(mind.clip?.stride > 0 && next.stride > 0)) mind.phase = next.stride > 0 || next.once ? 0 : own.phase;
+        mind.clip = next; fresh = false;
+      }
+      const clip = mind.clip, natural = clip.stride > 0 ? naturalSpeed(clip, leg) : 0;
+      const phase = mind.phase + phaseStep(clip, dt * (natural ? 1 : own.tempo), natural ? speed || natural : 0, leg);
+      mind.phase = clip.once ? Math.min(1, phase) : phase % 1;
+      return mind;
+    },
+  };
+  return mind;
+}
+
+// Turns the head by `yaw` about the upright axis, a third of it in the neck. parent(name) names the joint above.
+export function createHeadTurn(THREE, parent) {
+  const above = new THREE.Quaternion(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const one = (bones, name, yaw) => {
+    const b = bones[name]; if (!b) return; above.set(0, 0, 0, 1);
+    for (let n = parent(name); n && bones[n]; n = parent(n)) above.premultiply(bones[n].quaternion);
+    turn.setFromAxisAngle(up, yaw); b.quaternion.premultiply(above).premultiply(turn).premultiply(above.invert());
+  };
+  return (bones, yaw) => { if (Math.abs(yaw) < .01) return; one(bones, 'Neck', yaw * .35); one(bones, 'Head', yaw * .65); };
+}
+
+export const seated = c => !!c?.sit && c.st?.seatHeight > 0;
+export const seatLift = (y, c, size, k) => y + ((c.st.seatHeight + SEAT_PAD) / size - y) * k;
+export const seedOf = hash;
+
+
+// Today's code poses riders and workers through a skeleton with a Root and names without dots. This is that view of a new body:
+// `root` stands on the ground under it, `bones` are its joints by name, `list` their modelled pose (shape.js).
+export function skeletonView(THREE, root, bones, list) {
+  const one = new THREE.Vector3(1, 1, 1), holder = new THREE.Group(); holder.isSkinnedMesh = true; holder.name = 'joints'; root.name = 'Root';
+  holder.skeleton = { bones: [root, ...list.map(b => bones[b.name])], boneInverses: [new THREE.Matrix4(), ...list.map(b => new THREE.Matrix4().compose(new THREE.Vector3(...b.bindP), new THREE.Quaternion(...b.bindQ), one).invert())] };
+  for (const b of list) bones[b.name].name = b.name.replace('.', ''); return holder;
+}
+
+// What both kinds of body share: clip, gestures, seat, gaze and face. body: { bones, list, leg, bodyY, look, marks }
+export function createDriver(bank, look, seed) {
+  if (typeof seed !== 'number') seed = hash(seed); // names and ids too, or everybody would move in step
+  const mind = createMind(bank, look, seed), acts = createActor(), size = look.scale || 1; let poser = null, talk = 0, seat = 0, last = null, k = 1, lastPhase = 0, gaze = null, sitting = null;
+  const driver = {
+    mind, acts, get marks() { return poser?.marks; },
+    // speed in m/s. move: 'wave' and the like. c: the citizen, if there is one. line: the words being said right now.
+    think(dt, speed, move, c, line, leg) {
+      const before = mind.clip, at = mind.phase; mind.step(dt, speed, c, line ? 2 : c?.talkT > 0 || c?.chat ? 1 : 0, leg);
+      if (mind.changed && before) { last = before; lastPhase = at; k = 0; } k = Math.min(1, k + dt / FADE);
+      if (/^wave$/i.test(move || '')) { if (!acts.playing('wave')) acts.start('wave'); }
+      const on = seated(c), t = c?.transfer; if (on) sitting = { height: c.st.seatHeight / size, table: c.st.table ? c.st.table / size : undefined }; else if (t?.stand < 1 && t.height > 0) sitting = { height: t.height / size };
+      seat = !on && t?.stand < 1 ? 1 - t.stand : Math.max(0, Math.min(1, seat + (on ? dt : -dt) * 3));          // getting up from a chair follows the chair's own clock
+      gaze = [(c?.hdY || 0) + (c?.eyeYaw || 0) * .3, c?.chatGaze?.head || 0]; talk = ease(talk, line ? 1 : 0, dt * 8);
+    },
+    // puts the pose on the bones. played: levels.js has already done the clip.
+    pose(body, dt, played = false) {
+      poser ||= createPoser(bank, body); const s = { look: Math.abs(gaze?.[0] || 0) + Math.abs(gaze?.[1] || 0) > .01 ? gaze : null, seat: seat > .01 && sitting ? { ...sitting, k: seat } : null };
+      if (!played) Object.assign(s, { clip: mind.clip, phase: mind.phase, from: last && k < 1 ? { clip: last, phase: lastPhase, k } : null });
+      const r = poser.apply(s, acts.step(dt)), mood = {}; for (const n of ['smile', 'open', 'round', 'frown', 'sad', 'brows', 'blink']) mood[n] = (look.mood?.[n] || 0) + (r.mood[n] || 0); mood.talk = Math.max(talk, r.mood.talk || 0); return mood;
+    },
+    eyes: c => [Math.max(-.35, Math.min(.35, c?.eyeYaw || 0)), c?.chatGaze?.eye || 0],
+  };
+  return driver;
+}
+
+// One person with all their detail and a scene of their own choice: the player, a portrait, a fitting room.
+export async function createSolo({ THREE, people, props, bank }, look, id = '') {
+  const person = await people.make(look), obj = new THREE.Group(), kit = props.attach(person), driver = createDriver(bank, look, hash(id)), size = look.scale || 1, leg = person.leg * size; let gone = false;
+  kit.wear(look.props || []); props.patterns(person, look.wear); person.bind = jointsOf(person);
+  const list = Object.entries(person.bind).map(([name, b]) => ({ name, parent: b.parent, bindP: b.p, bindQ: b.q }));
+  obj.add(skeletonView(THREE, person.group, person.bones, list), person.group); obj.scale.setScalar(size);
+  return {
+    obj, look, person, kit, driver, acts: driver.acts,
+    step(dt, speed = 0, move, c, line = '') { if (gone) return; dt = dt > 0 ? Math.min(dt, .25) : 0; driver.think(dt, speed > 0 ? speed : 0, move, c, line, leg); this.pose(dt, c); },
+    pose(dt, c) { person.face.set(driver.pose(person, dt)); person.face.look(...driver.eyes(c)); person.settle(dt); kit.hold(driver.acts.needs()); kit.update(dt); },
+    dispose() { if (gone) return; gone = true; kit.dispose(); person.dispose(); obj.removeFromParent(); },
+  };
+}

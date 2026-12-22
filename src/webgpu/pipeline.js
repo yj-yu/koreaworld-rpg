@@ -12,6 +12,7 @@ import { createReflections, surfaceOutput } from './light/reflections.js';
 import { Temporal } from './light/temporal.js';
 import { createFinish } from './light/grade.js';
 import { pointScale } from './ports/sky-points.js';
+import { skipStill } from './still.js';
 import { SunCascades } from './light/sun-cascades.js';
 
 const pixelRatioOf = tier => Math.min(globalThis.devicePixelRatio || 1, tier.pixelRatio);
@@ -75,7 +76,10 @@ function createChain(renderer, scene, camera, tier) {
   };
 }
 
+const isUncovered = () => globalThis.document?.getElementById('loading')?.style.display === 'none';
+
 export function createPicture(renderer) {
+  let uncovered = false;
   const handheld = isHandheld(), webgpu = renderer.backend.isWebGPUBackend === true;
   const pacer = createPacer(handheld ? 1000 / 30 : 1000 / 60);
   let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false, renew = 0;
@@ -91,6 +95,7 @@ export function createPicture(renderer) {
   const choose = () => use(pickTier({ quality: globalThis.__game?.env?.quality, handheld, webgpu }));
   choose();
   // Three keeps the values of an object that did not change. Some of them have to be written all the same.
+  const still = skipStill(renderer);
   const nodes = renderer._nodes, needs = nodes.needsRefresh, { FULL } = RenderObjectRefreshType;
   nodes.needsRefresh = o => {
     const type = needs.call(nodes, o);
@@ -112,8 +117,10 @@ export function createPicture(renderer) {
     return c;
   }
   return {
-    get tier() { return name; }, get scale() { return scale; }, get cascades() { return cascades; }, get failed() { return failed; },
+    get tier() { return name; }, still, get scale() { return scale; }, get cascades() { return cascades; }, get failed() { return failed; },
     get pixelRatio() { return pixelRatioOf(tier); },
+    // Every object writes its values again in the next pictures.
+    refresh() { renew = 4; },
     // For tests: the chain that draws a scene.
     chain: scene => chains.get(scene),
     get shadows() { return tier.cascades.length > 0; },
@@ -124,6 +131,9 @@ export function createPicture(renderer) {
     takes: (scene, camera) => !failed && !busy && scene.isScene === true && camera.isPerspectiveCamera === true && renderer.autoClear && !renderer.getRenderTarget(),
     render(scene, camera) {
       if (frames++ % 30 === 0) choose();
+      // Behind the loading screen everything is built at once.
+      const { builds } = renderer;
+      if (builds) { builds.next(); builds.on = uncovered ||= frames % 30 === 0 && isUncovered(); }
       const now = performance.now();
       const before = scale;
       if (!pinnedTier) scale = pacer.step(now - last, scale, tier);
@@ -146,7 +156,7 @@ export function createPicture(renderer) {
         failed = true; console.error('[webgpu] picture pipeline off', e);
         renderer.setRenderTarget(null); renderer.setMRT(null);
         camera.clearViewOffset();
-      } finally { busy = false; scene.matrixWorldAutoUpdate = auto; }
+      } finally { busy = false; if (builds) builds.on = false; scene.matrixWorldAutoUpdate = auto; }
       if (failed) { drop(); return false; }
       return true;
     },

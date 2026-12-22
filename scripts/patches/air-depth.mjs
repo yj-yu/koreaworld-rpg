@@ -14,11 +14,13 @@ const tint = `vec3 fgC = fogColor;
 {
   vec3 sun = directionalLights[0].color;
   vec3 hue = sun / max(max(sun.r, sun.g), max(sun.b, 1e-4));
-  float ray = max(dot(normalize(-vViewPosition), directionalLights[0].direction), 0.);
+  // Thick weather air is one even colour, the same one the sky fades into.
+  float open = step(0., fogNear);
+  float ray = open * max(dot(normalize(-vViewPosition), directionalLights[0].direction), 0.);
   float cone = ray * ray * ray;
   // Cooler daylight in the middle distance, tapering back to the horizon.
   // Retain the warm solar halo, nearby signs and unlit night scenes.
-  float sky = smoothstep(.18, .9, sun.b) * smoothstep(.56, .84, hue.b);
+  float sky = open * smoothstep(.18, .9, sun.b) * smoothstep(.56, .84, hue.b);
   float veil = sky * (1.-cone) * smoothstep(55., 860., vFogDepth) * (1.-fogFactor);
   fgC = mix(fogColor, min(fogColor * (1.1956 + .3904 * hue), vec3(1.)), .7 * cone * cone);
   fgC *= 1. + veil * vec3(-.22, -.085, .065);
@@ -26,7 +28,7 @@ const tint = `vec3 fgC = fogColor;
   // Integrate a layer whose aerosol density halves per 330 m of elevation.
   // Blend the forward Mie lobe with a broad, bluer Rayleigh contribution.
   // The ordinary weather fog remains the far boundary and night fallback.
-  if(vFogDepth>55. && fogFactor<.999 && sun.r>.14){
+  if(open>.5 && vFogDepth>55. && fogFactor<.999 && sun.r>.14){
     vec3 sight=normalize(-vViewPosition);
     float rise=(vec4(sight,0.)*viewMatrix).y;
     float path=min(length(vViewPosition),fogFar);
@@ -64,6 +66,10 @@ function depth(f, z, far) {
 // already supply altitude and the night blend. Keep nearby buildings and
 // water clear, fading into a cooler shade near the low evening skyline.
 // No new uniforms or samples. Other materials compile without this block.
+// Rain, snow, fog and dust set a negative fogNear: minus the distance in metres
+// over which the air takes 1 - 1/e of the contrast (Beer and Lambert). That air
+// starts at the eye, unlike the clear ramp. Clear weather keeps its old numbers.
+const thick = (f, z, near) => `if(${near}<0.)${f}=1.-exp(${z}/${near});`;
 const ridge = `
 #if (defined(KR_RIDGE) || defined(KR_SKYLINE)) && !defined(FOG_EXP2)
 if (uNight > .16 && uNight < .8) {
@@ -96,15 +102,23 @@ float haze=airNight*smoothstep(.12,.83,vFogDepth/fogFar)*(1.-fogFactor);
 fgC+=vec3(.026,.066,.13)*haze;
 fogFactor+=.14*haze;
 #endif`;
+// Clear winter noon: Bukhansan stands about 15 km from Gangnam and is still a
+// blue ridge, not a hole in the haze. Weather (negative fogNear, shorter fogFar) or a dim
+// sun removes this. The 27% is an estimate picked by eye, not measured.
+const clearDay = `#if (defined(KR_RIDGE)||defined(KR_SKYLINE))&&!defined(FOG_EXP2)&&NUM_DIR_LIGHTS>0
+float clear=(1.-smoothstep(.02,.16,uNight))*smoothstep(1.,1.6,directionalLights[0].color.r)*step(0.,fogNear)*smoothstep(7600.,9200.,fogFar)*smoothstep(900.,7000.,vFogDepth);
+fogFactor*=1.-.27*clear;
+fgC*=1.-clear*vec3(.20,.13,.05);
+#endif`;
 export function fogChunk(source = ShaderChunk.fog_fragment) {
   const s = minifyGLSL(source, false);
   const ramp = 'float fogFactor=smoothstep(fogNear,fogFar,vFogDepth);';
   const mix = 'gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,fogFactor);';
   assert.ok(s.includes(mix) && s.includes(ramp), 'review the upstream fog program');
-  return s.replace(ramp, ramp + depth('fogFactor','vFogDepth','fogFar'))
-    .replace(mix, minifyGLSL(tint + '\n' + ridge + '\n' + nightVeil, false)+'\n'+mix.replace('fogColor','fgC'));
+  return s.replace(ramp, ramp + depth('fogFactor','vFogDepth','fogFar') + thick('fogFactor','vFogDepth','fogNear'))
+    .replace(mix, minifyGLSL(tint + '\n' + ridge + '\n' + nightVeil + '\n' + clearDay, false)+'\n'+mix.replace('fogColor','fgC'));
 }
-export const lakeDepth = depth('fg','dm','uFogFar');
+export const lakeDepth = depth('fg','dm','uFogFar') + thick('fg','dm','uFogNear');
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const file = new URL('../../public/data/streamer-shaders.json', import.meta.url);
   const data = JSON.parse(readFileSync(file));
@@ -118,8 +132,9 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     if (!data.terrain[0].includes(flag)) data.terrain[0] = flag + data.terrain[0];
     if (!data.hlod[1].includes(block)) data.hlod[1] = block + data.hlod[1];
     if (!data.lake[1].includes(mark + lakeDepth)) {
-      assert.ok(data.lake[1].includes(mark+'col=mix('), 'review the existing lake depth');
-      data.lake[1] = data.lake[1].replace(mark, mark + lakeDepth);
+      assert.ok(data.lake[1].includes(mark+'col=mix(') || data.lake[1].includes(mark+depth('fg','dm','uFogFar')), 'review the existing lake depth');
+      const old = mark + depth('fg','dm','uFogFar');
+      data.lake[1] = data.lake[1].includes(old) ? data.lake[1].replace(old, mark + lakeDepth) : data.lake[1].replace(mark, mark + lakeDepth);
     }
     // Let groups of floors outlive individual windows. Use local roof
     // coordinates so the parapet turns with the instanced block.

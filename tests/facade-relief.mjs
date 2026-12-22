@@ -1,11 +1,12 @@
 // The wall shader cuts window openings out of near walls and public/props-ext/facade-relief.js fills them. A pixel that is cut
 // without a pane behind it is a hole through the building, so sample real walls and look for one.
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ROOF_PALETTE } from '../src/chunk-format.js';
 import { applyFacadeOpenings } from '../scripts/patches/facade-openings.mjs';
-import { CELL, STRIDE, FACE, FRAME, SILL, LINTEL, TEMPLATE, sample, wallClass, louvre, wallFaces, faceWindows, reach } from '../public/props-ext/facade-relief.js';
+import { CELL, STRIDE, FACE, FRAME, SILL, LINTEL, TEMPLATE, sample, wallClass, louvre, wallFaces, faceWindows, reach, cladding } from '../public/props-ext/facade-relief.js';
 
 const read = p => readFileSync(new URL('../public/' + p, import.meta.url));
 const { wall } = JSON.parse(read('data/streamer-shaders.json'));
@@ -94,3 +95,11 @@ console.log(`facade relief: ${cut} cut points all have glass, ${windows} windows
 assert.ok(reach('med', null) < reach('high', null), 'medium quality draws depth over a shorter distance');
 assert.equal(reach('high', '1'), reach('high', null), '?relief=1 only switches it on');
 assert.deepEqual([reach('high', '40'), reach('high', '900')], [40, 120]);
+// Window reveals take their colour from the same table as the wall shader.
+const glsl = fs.readFileSync('data/shaders/streamer-shaders/wall.0.1.glsl', 'utf8').match(/vec4 claddingOf[\s\S]*?\n}/)[0];
+const finishes = [...glsl.matchAll(/vec4\(([\d.,]+)\)(?:,S\(([\d.]+),([\d.]+),q\))?/g)].map(m => [m[1].split(',').slice(0, 3).map(Number), m[2] ? (+m[2] + +m[3]) / 2 : 0]);
+assert.equal(finishes.length, 8);
+finishes.forEach(([colour, from], i) => {
+  const q = (from + (finishes[i + 1]?.[1] ?? 2)) / 2, half = (q + .55) / 20;
+  assert.deepEqual(cladding(1 / 3 - half, 1 / 3, 1 / 3 + half), colour, 'finish ' + i);
+});

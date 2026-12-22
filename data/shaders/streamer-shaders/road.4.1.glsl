@@ -1,8 +1,8 @@
 
 if(uNight>.3){
-  float wash=S(.30,.93,uNight)*(1.-rdSn*.6);
+  float wash=S(.30,.93,uNight);
   float rdFill=rdDet>=9.5?1.:0.;
-  if(rdDet>1.5&&rdDet<5.5)rdFill=mix(.70,.52,rdWet)*(1.-rdSn);
+  if(rdDet>1.5&&rdDet<5.5)rdFill=mix(.70,.52,rdWet)*(1.-.25*rdSn);
   rdSpill+=vec3(.049,.055,.071)*(.43+.65*mac)*rdFill;
   vec3 bounce=mix(vec3(.092,.063,.043),vec3(.067,.079,.101),mac)*isWalk;
   totalEmissiveRadiance+=wash*(rdSpill*(.18+diffuseColor.rgb*5.6)+bounce*diffuseColor.rgb*2.);

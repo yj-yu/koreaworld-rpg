@@ -232,7 +232,9 @@
   {"glsl":"terrain.1.glsl"},
   {"glsl":"terrain.2.glsl"},
   {"glsl":"terrain.3.glsl"},
-  {"glsl":"terrain.4.glsl"}
+  {"glsl":"terrain.4.glsl"},
+  {"glsl":"terrain.5.glsl"},
+  {"glsl":"terrain.6.glsl"}
  ],
  "ground": [
   {"glsl":"ground.0.glsl"},

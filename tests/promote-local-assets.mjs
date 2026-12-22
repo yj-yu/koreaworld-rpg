@@ -408,7 +408,10 @@ for (const m of readJson('public/data/seoul-markets.json')) for (const [la, lo] 
 for (const [la, lo] of readJson('public/data/ddareungi-parks.json')) existingPts.push([toX(lo), toZ(la), 3.5]);
 for (const [, la, lo] of MOUNTAIN_DECKS) existingPts.push([toX(lo), toZ(la), 5.0]);
 
-const hasTree = proceduralTrunks(man.grid, coverAt);
+// The worker plants no tree inside these circles.
+const treeClear = readJson('public/data/landmark-tree-clear.json').circles
+  .map(([lat, lon, r]) => [(lon - man.origin.lon) * man.origin.kx, (man.origin.lat - lat) * man.origin.kz, r * r]);
+const hasTree = proceduralTrunks(man.grid, coverAt, treeClear);
 const BATCH4_KEY_SET = new Set(BATCH4.map(p => p.key));
 const BATCH5_KEY_SET = new Set(BATCH5.map(p => p.key));
 const BATCH6_KEY_SET = new Set(BATCH6.map(p => p.key));

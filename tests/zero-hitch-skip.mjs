@@ -89,6 +89,29 @@ await test('dispose는 렌더러를 원래대로 돌려놓는다', () => {
   const { renderer, zh, draw0 } = rig(); zh.dispose();
   assert.equal(renderer.renderBufferDirect, draw0); assert.ok(!Object.hasOwn(renderer.info.programs, 'push'));
 });
+// 차량: 셰이더가 늦거나 기기에서 조용히 실패해도 단순한 재질로는 꼭 보인다
+const vehicle = mk => {
+  const r = rig(), log = r.log, real = r.draw0; r.zh.dispose();
+  const gl = { ANY_SAMPLES_PASSED: 1, QUERY_RESULT_AVAILABLE: 2, QUERY_RESULT: 3, createQuery: () => ({ n: 0 }), deleteQuery() {}, beginQuery(_, q) { q.n = 0; this.q = q; }, endQuery() { this.q = null; }, getQueryParameter: (q, k) => k === 2 || q.n > 0 };
+  r.renderer.getContext = () => gl; r.renderer.properties.get = m => ({ currentProgram: m.p });
+  r.renderer.renderBufferDirect = function (...a) { const n = log.drawn.length; real.apply(this, a); if (log.drawn.length > n && gl.q && !a[3].broken && !a[4].hidden) gl.q.n = 1; };
+  r.zh = createZeroHitch({ renderer: r.renderer, scene: r.scene, camera: r.camera });
+  const car = { name: 'car', plain: { name: 'plain', ready: 1 }, obj: { name: 'taxi', visible: true, count: 1 }, ...mk }; r.renderer.list = [['scene', car]];
+  return { ...r, car, gl, frame: () => { log.drawn.length = 0; r.zh.renderFrame(); return log.drawn.join(); } };
+};
+await test('차량 셰이더가 끝내 준비되지 않으면 4초 뒤에도 멈추지 않고 단순한 재질로 그린다', () => {
+  const t = vehicle(); assert.equal(t.frame(), 'plain'); skew = 9000; assert.equal(t.frame(), 'plain'); assert.equal(t.log.blocked, 0); assert.equal(t.zh.info.skips, 0);
+  t.car.ready = 1; t.frame(); t.frame(); assert.equal(t.frame(), 'car'); t.zh.dispose();
+});
+await test('준비됐다는데 아무것도 그리지 못하는 차량 셰이더는 단순한 재질로 바꾼다', () => {
+  const warn = console.warn; console.warn = () => {};
+  const t = vehicle({ ready: 1, broken: 1 }); t.frame(); for (let i = 1; i < 6; i++) assert.match(t.frame(), /plain/, `frame ${i}`);
+  assert.equal(t.frame(), 'plain'); console.warn = warn; t.zh.dispose();
+});
+await test('가려져 둘 다 안 보인 차로는 실패를 판정하지 않는다', () => {
+  const t = vehicle({ ready: 1 }); t.car.obj.hidden = true; for (let i = 0; i < 9; i++) t.frame();
+  t.car.obj.hidden = false; t.frame(); t.frame(); assert.equal(t.frame(), 'car'); t.zh.dispose();
+});
 
 // 본 루프가 이 경로로 그리고, three가 이 방식이 기대는 구조를 그대로 갖고 있는지
 const root = new URL('../', import.meta.url), read = f => readFileSync(new URL(f, root), 'utf8');

@@ -21,7 +21,7 @@ const PART = [
   [.12, 0, .5, -1, .245, .05], [.18, .07, .5, -1, .64, .30], [.16, .05, .5, -1, .245, .09], [.17, .06, .37, .63, -1, .34],
   [.20, .08, .5, -1, -1, .30], [.15, .05, .3333, .6667, .245, .07], [.14, .04, .5, -1, .245, .10]];
 
-const STONE = [.46, .45, .43], METAL = [.2, .21, .225], HEADSTONE = [.4, .385, .36];
+const STONE = [.46, .45, .43], METAL = [.2, .21, .225], HEADSTONE = [.27, .245, .215];
 
 // the same unsigned hash as t45Sample in the shader
 export function sample(seed, bay, row) {
@@ -49,9 +49,16 @@ export function louvre(c, row) {
   const k = c === 5 ? 4 : (c * 2 + 1) % 5, r0 = 10 + k;
   return row >= r0 && (row - r0) % (12 + k) < .5;
 }
+// Shop and office blocks whose base colour is bluish: ivory tile, granite, metal panel, brown tile, charcoal (estimated shares).
+// The colour itself picks the finish, so walls, roof edges and window reveals agree. Same table as claddingOf in the wall shader.
+const CLAD = [[0, .5, .45, .375], [.16, .4, .39, .37], [.34, .44, .455, .47], [.5, .42, .36, .29], [.66, .24, .25, .26], [.8, .2, .135, .095], [.92, .1, .11, .12], [1.15, .09, .112, .144]];
+export function cladding(r, g, b) {
+  const q = (b - r) * 10 / Math.max(r + g + b, 1e-4) - .55;
+  return CLAD.findLast(c => !c[0] || q >= c[0]).slice(1);
+}
 // colour of the wall inside the opening (the shader's body colour without its fine pattern)
 function body(c, r, g, b) {
-  if (c === 0) return [.125, .15, .185];
+  if (c === 0) return cladding(r, g, b);
   if (c === 5) return [.33 * .25 + r * .5625, .35 * .25 + g * .5625, .38 * .25 + b * .5625];
   if (c === 2) return [r * .507 + .14, g * .507 + .1365, b * .507 + .1295];
   const k = c === 4 ? .88 : 1;

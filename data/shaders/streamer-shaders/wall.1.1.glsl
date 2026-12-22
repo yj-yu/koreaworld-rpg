@@ -51,11 +51,12 @@ wRf=aa;\
 }\
 else if(wA==0){\
 gMk=step(.07,wFu.x)*step(wFu.x,.93)*step(.16,wFu.y)*step(wFu.y,.9)*mix(1.,step(.024,abs(wFu.x-.5)),aa);\
-wlC=mix(vec3(.08,.1,.13),vec3(.17,.2,.24),clamp(step(wFu.x,.07)+step(.93,wFu.x),0.,1.))*st;\
+vec4 clad=claddingOf(bC);
+wlC=clad.rgb*mix(1.,1.09,clamp(step(wFu.x,.07)+step(.93,wFu.x),0.,1.))*st;\
 gBs=vec3(.068,.084,.104);\
 skT=vec3(.38,.44,.51);\
-wRg=.4;\
-wMt=.42;\
+wRg=mix(.74,.42,clad.a);
+wMt=.24*step(.9,clad.a);\
 }\
 else if(wA==1){\
 gMk=step(.21,wFu.x)*step(wFu.x,.79)*step(.23,wFu.y)*step(wFu.y,.8)*mix(1.,step(.022,abs(wFu.x-.5))*step(.016,abs(wFu.y-.64)),aa);\
@@ -92,9 +93,9 @@ float lnt=step(.2,wFu.x)*step(wFu.x,.8)*step(.79,wFu.y)*step(wFu.y,.87),bR=floor
 vec2 bU=vec2(wU*5.+mod(bR,2.)*.5,vR01W.y*14.9),bf=fract(bU),bW=fwidth(bU);\
 float bFd=1.-S(.18,.5,max(bW.x,bW.y)),mrt=(1.-S(.04,.1,min(bf.x,1.-bf.x))*S(.08,.17,min(bf.y,1.-bf.y)))*bFd;\
 gMk=step(.24,wFu.x)*step(wFu.x,.76)*step(.23,wFu.y)*step(wFu.y,.79)*mix(1.,step(.022,abs(wFu.x-.5)),aa);\
-wlC=mix(mix(bC*mix(.82,.94,wOv)*mix(.97,.86+.24*pxH(floor(bU)),bFd),vec3(.24,.22,.2),mrt*.55),vec3(.4,.385,.36),lnt);\
+wlC=mix(mix(bC*mix(.82,.94,wOv)*mix(.97,.86+.24*pxH(floor(bU)),bFd),vec3(.24,.22,.2),mrt*.55),vec3(.27,.245,.215),lnt);\
 if(uR01Fac>.5){\
-wlC=mix(r02Brk(bC*mix(.82,.94,wOv),wqM,wqX,wqY),vec3(.4,.385,.36),lnt);\
+wlC=mix(r02Brk(bC*mix(.82,.94,wOv),wqM,wqX,wqY),vec3(.27,.245,.215),lnt);\
 wQb=1.-lnt;\
 }\
 wRg=.9;\
@@ -290,7 +291,7 @@ if(fF>.001)diffuseColor.rgb=mix(diffuseColor.rgb,mix(wlC,mix(gBs,skT*.42,.3)*(1.
 else{\
 diffuseColor.rgb*=(.95+.1*pxH(wB+3.1))*(.96+.08*pxH(floor(vec2(wU,vR01W.y)*6.)));
 /* roof edge */
-if(vR01D>9000.&&vColor.r-vColor.b<-.055*(vColor.r+vColor.g+vColor.b))diffuseColor.rgb*=.3;
+if(vR01D>9000.&&vColor.r-vColor.b<-.055*(vColor.r+vColor.g+vColor.b))diffuseColor.rgb*=vColor.r+vColor.g+vColor.b<1.25?vec3(.42):claddingOf(vColor.rgb).rgb/max(vColor.rgb,vec3(.02));
 /* /roof edge */
 vec3 pC=vColor.rgb;\
 if(vR01D<5000.){\
@@ -350,7 +351,8 @@ float id;
 if(rPl>.5)id=seed<.52?4.:5.;
 else if(wQb>.5)id=seed<.64?0.:1.;
 else if(wQt>.5)id=seed<.48?2.:3.;
-else if(wA==0||wA==6)id=8.;
+else if(wA==0){float a=claddingOf(vColor.rgb).a;id=a>.9?8.:a>.4?4.:3.;}
+else if(wA==6)id=8.;
 else if(wA==2||wA==5)id=seed<.32?8.:(seed<.62?4.:7.);
 else id=seed<.33?9.:(seed<.66?6.:3.);
 float k=id==0.?.53125:id==1.?.71875:id==3.?1.09375:id==4.?.84375:id==5.?1.25:(id==6.||id==7.?.25:1.);
@@ -382,7 +384,7 @@ if(id==4.)phase+=vec2(trH(panelID+1.3),trH(panelID+8.1));
 SurfaceSample finishScan=readScan(tile,stFacade*scale+phase,stFX*scale,stFY*scale);
 float influence=(1.-S(.018,.06,stFoot))*(wQt>.5?.28:1.);
 vec3 mineral=clamp(finishScan.tint*finishScan.tint,.24,2.45);
-vec3 base=brick?mix(body,vec3(.31,.149,.092),.38):body;
+vec3 base=brick?mix(body,vec3(.255,.142,.1),.5):body;
 if(brick){
 base=mix(base,vec3(.34,.295,.257),.55*S(1.32,2.45,mineral.b));
 mineral=clamp(mix(vec3(1.),mineral,.59),.56,1.46);

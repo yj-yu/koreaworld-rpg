@@ -35,11 +35,12 @@ insert(wall[1], 'relief openings', 'float span=lintel-sill;', `
 if(isR<.5&&wFc>.5&&vR01D>1.&&edgeX>frame&&wFu.y>sill&&wFu.y<lintel&&reliefCell(floor(vR01W.xz*.03125))){discard;return;}
 #endif
 `);
-// Brick windows had a black metal strip over them. Red brick houses here have a pale stone or concrete head.
-  wall[1][1] = wall[1][1].replaceAll('vec3(.06,.065,.072),lnt)', 'vec3(.4,.385,.36),lnt)').replace('wRg=mix(.9,.42,lnt);wMt=mix(.02,.34,lnt);', 'wRg=.9;wMt=.02;');
+// Brick windows had a black metal strip over them. Red brick houses here have a weathered stone or concrete head.
+  wall[1][1] = wall[1][1].replaceAll('vec3(.06,.065,.072),lnt)', 'vec3(.27,.245,.215),lnt)').replaceAll('vec3(.4,.385,.36),lnt)', 'vec3(.27,.245,.215),lnt)').replace('wRg=mix(.9,.42,lnt);wMt=mix(.02,.34,lnt);', 'wRg=.9;wMt=.02;');
   // The roof edge above a dark curtain wall is clad like the wall, not in its pale base colour.
+  // Metal floor strips share this path and are darker. They stay dark metal.
   insert(wall[1], 'roof edge', 'else{diffuseColor.rgb*=(.95+.1*pxH(wB+3.1))*(.96+.08*pxH(floor(vec2(wU,vR01W.y)*6.)));', `
-if(vR01D>9000.&&vColor.r-vColor.b<-.055*(vColor.r+vColor.g+vColor.b))diffuseColor.rgb*=.3;
+if(vR01D>9000.&&vColor.r-vColor.b<-.055*(vColor.r+vColor.g+vColor.b))diffuseColor.rgb*=vColor.r+vColor.g+vColor.b<1.25?vec3(.42):claddingOf(vColor.rgb).rgb/max(vColor.rgb,vec3(.02));
 `);
   // Real reveals replace the painted parallax on the recessed panes.
 insert(wall[1], 'relief panes', 'vec2 inset=wFu-slope*(wA==0?.023:.046);', `

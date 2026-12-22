@@ -95,6 +95,10 @@ body #avatar-wardrobe .aw-originals summary{cursor:pointer;padding:9px 0;color:v
 body.mb-touch #avatar-wardrobe .aw-gallery{scrollbar-width:none}
 body.mb-touch #avatar-wardrobe .aw-cover{flex-basis:72px}
 body #avatar-wardrobe .aw-eyes .aw-tile{aspect-ratio:16/9;background-image:url(eyes.webp);background-size:500% 400%}
+/* The same three sheets with the realistic people (?people=1 for now), made by scripts/people/thumbs.mjs */
+body #avatar-wardrobe.aw-real .aw-tile{background-image:url(people-looks.webp)}
+body #avatar-wardrobe.aw-real .aw-hair .aw-tile{background-image:url(people-hair.webp)}
+body #avatar-wardrobe.aw-real .aw-eyes .aw-tile{background-image:url(people-eyes.webp)}
 body #avatar-wardrobe .aw-hdr .aw-history{box-sizing:border-box;display:grid;place-items:center;flex:0 0 34px;padding:0;font-size:21px;line-height:1}
 body #avatar-wardrobe .aw-history:disabled{opacity:.38;cursor:default}
 body #avatar-wardrobe .aw-sec>b{word-break:keep-all}

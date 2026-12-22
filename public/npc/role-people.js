@@ -5,6 +5,10 @@
 import { plainView } from '../lib/plain-view.js';
 import { loadPerson, releaseCitizen, policeWear } from './citizen-double.js';
 
+// 실사풍 인물(people/stage.js)은 거리마다 모양을 스스로 고르므로 단순한 모양이 보이는 거리까지 대신 서고, 손과 도구는 people/gestures.js가 맡는다.
+const FAR = 340, ACT = { busker: 'guitar', flagger: 'baton', police: 'baton', gardener: 'broom' };
+const realistic = () => { const n = G().npc; return !!(typeof n === 'function' ? n() : n)?.nearAv?.ownShade; };
+
 export const IN = 110, IN_LOW = 45, HOLD = 15, CLOSE = 45, DETAIL = 8, WAVE_R = 9;
 const { sin, cos, hypot, min, max, sqrt, atan2, PI } = Math;
 const G = () => globalThis.__game || {};
@@ -209,20 +213,22 @@ function refine(s) {
 function enter(s) {
   const T = lib(), n = s.n = { o: new T.Group(), role: s.role, t: s.key.length };
   n.o.name = 'role-person'; n.o.position.set(s.x, s.y, s.z); n.o.rotation.y = s.yaw;
-  n.lite = true; // 다가올 때는 일반 버전, 8 m 안쪽에서 디테일 버전으로 바꾼다
-  loadPerson(n, worn(s, true)).then(() => {
+  n.lite = !realistic(); // 다가올 때는 일반 버전, 8 m 안쪽에서 디테일 버전으로 바꾼다
+  loadPerson(n, worn(s, n.lite)).then(() => {
     if (n.closed) return;
     if (!n.d) { s.failed = true; s.n = null; return; } // 못 받으면 단순한 모양을 그대로 둔다
     const add = o => { (n.props ||= []).push(o); n.o.add(o); return o; };
-    if (s.role === 'busker') { const g = add(guitar()), k = n.height / 1.74; g.position.set(...GC.map(v => v * k)); g.rotation.set(-.12, 0, .3); add(buskSet()); }
-    if (s.role === 'flagger' || s.role === 'police') n.tool = add(baton());
-    if (s.role === 'gardener') n.tool = add(broom());
+    if (n.d.acts) { if (ACT[s.role]) n.d.acts.start(ACT[s.role], { side: ACT[s.role] === 'baton' && s.side > 0 ? 'L' : 'R' }); if (s.role === 'busker') add(buskSet()); }
+    else if (s.role === 'busker') { const g = add(guitar()), k = n.height / 1.74; g.position.set(...GC.map(v => v * k)); g.rotation.set(-.12, 0, .3); add(buskSet()); }
+    if (!n.d.acts && (s.role === 'flagger' || s.role === 'police')) n.tool = add(baton());
+    if (!n.d.acts && s.role === 'gardener') n.tool = add(broom());
     move(s, 1 / 60, Infinity);
     G().scene.add(n.o); s.shown = true; s.onShow?.(true);
   });
 }
 function move(s, dt, d) {
   const n = s.n, p = G().st?.pos; n.t += dt;
+  if (n.d.acts && G().surfaceAt && !((n.ground = (n.ground ?? 0) - dt) > 0)) { n.ground = 1; const y = G().surfaceAt(s.x, s.z, s.y + .6, 1.2); if (Math.abs(y - s.y) < .6) n.o.position.y = y; } // on the paving that is drawn, not on the ground under it
   // 동네 영웅은 다가온 사람을 돌아보고 한 번 손을 흔든다
   if (s.greet && p) {
     const near = d < WAVE_R, want = near ? atan2(p.x - s.x, p.z - s.z) : s.yaw, r = n.o.rotation;
@@ -230,7 +236,7 @@ function move(s, dt, d) {
     if (near && !n.met) { n.met = true; n.wave = 1.6; } else if (d > WAVE_R * 2) n.met = false;
   }
   if (n.wave > 0 && s.role !== 'gardener') { n.wave -= dt; n.d.step(dt, 0, 'Wave'); } else n.d.step(dt, 0);
-  const goals = POSE[s.role]?.(n.t, s.side);
+  const goals = !n.d.acts && POSE[s.role]?.(n.t, s.side);
   if (goals) solve(n, goals);
   if (n.tool?.userData.tube) n.tool.userData.tube.emissiveIntensity = G().env?.tod === 'night' ? 1.6 : .55;
 }
@@ -238,7 +244,7 @@ function move(s, dt, d) {
 export function tick(dt) {
   const p = G().st?.pos; if (!p) return;
   if (!globalThis.__koopLib) { G().ensureAvatar?.(); return; } // 번들 함수 묶음은 첫 게으른 모듈과 함께 온다
-  const R = G().mobile?.lowSpecActive ? IN_LOW : IN; frame++;
+  const R = realistic() ? FAR : G().mobile?.lowSpecActive ? IN_LOW : IN; frame++;
   for (const s of spots.values()) {
     const d = hypot(s.x - p.x, s.z - p.z);
     if (!s.n) { if (d < R && !s.failed) enter(s); continue; }

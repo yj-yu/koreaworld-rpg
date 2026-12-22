@@ -205,3 +205,10 @@ assert.equal(scene.children.length, 0, 'dispose');
   assert.equal(scene.children.length, 0);
 }
 console.log(`[PASS] shop-fronts ${JSON.stringify(stats)} place ${ms.toFixed(0)}ms | tris ${tris.join('/')} | runtime c_0_0 r180 night ${nightC.join('/')} day ${dayC.join('/')}`);
+// The door half of a shutter box copy lies well behind the wall, so window openings of the floor above never show it.
+for (const lv of [0, 1, 2]) {
+  const p = sf.buildShopFrontGeometries(lv)[0].attributes.position, deep = 50;
+  let door = 0;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > .3) { door++; assert.ok(p.getZ(i) * deep < -.4, `level ${lv}: hidden door at ${(p.getZ(i) * deep).toFixed(2)} m`); }
+  assert.ok(door > 10);
+}

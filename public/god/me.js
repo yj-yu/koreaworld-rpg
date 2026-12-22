@@ -460,7 +460,7 @@ async function dress() {
     if (!mgr?.makeDouble) throw 0;
     const av = await mgr.makeDouble(want ? JSON.parse(want) : undefined);
     if (t.dead || tw !== t) { av.dispose(); return; }
-    t.av?.dispose(); t.av = av; t.look = want; t.root.add(av.obj);
+    t.av?.dispose(); t.av = av; t.hi = false; t.look = want; t.root.add(av.obj);
     if (t.person) { t.person.removeFromParent(); t.person.traverse(m => { m.geometry?.dispose?.(); for (const mt of [].concat(m.material || [])) mt.dispose?.(); }); t.person = null; }
   } catch (e) { if (t.person) t.person.visible = true; t.look = want; } finally { t.busy = 0; }
 }
@@ -518,10 +518,17 @@ function watch() {
 function say(t) {
   const g = G(); if (!tw || !g?.THREE) return;
   tw.said = Date.now(); dropSprite(tw.bub);
-  tw.bub = sprite(g.THREE, tr(t), 'rgba(37,99,235,.92)', .001); tw.bub.position.y = 2.9; tw.root.add(tw.bub); tw.bubT = 6;
+  tw.bub = sprite(g.THREE, tr(t), 'rgba(37,99,235,.92)', .001); tw.line = t; tw.lineT = Math.min(5, .8 + t.length * .13); tw.bub.position.y = 2.9; tw.root.add(tw.bub); tw.bubT = 6;
 }
-function place3() { const g = G(); tw.root.position.set(tw.x, g.heightAt?.(tw.x, tw.z) ?? 0, tw.z); }
+function place3() { const g = G(); const real = tw.av?.acts && g.surfaceAt; tw.root.position.set(tw.x, (real ? g.surfaceAt(tw.x, tw.z, tw.root.parent ? tw.root.position.y + 1.2 : undefined) : g.heightAt?.(tw.x, tw.z)) ?? 0, tw.z); }
 function loop() { if (!tw?.root.parent) return; tw.raf = requestAnimationFrame(loop); step(); }
+// The realistic body (?people=1 for now): looks at the player, waves when they come near and moves its mouth while the line is up.
+function stepReal(px, pz, near, sp) {
+  const d = Math.atan2(px, pz) - tw.yaw, side = Math.atan2(Math.sin(d), Math.cos(d)), c = tw.c ||= { gaitMode: 0, hdY: 0, eyeYaw: 0, chatGaze: { head: 0, eye: 0 }, chat: false }, k = Math.min(1, tw.acc * 4);
+  c.gaitMode = sp > .1 ? 1 : 0; c.chat = near; c.hdY += ((near && Math.abs(side) < 1.6 ? Math.max(-1, Math.min(1, side)) : 0) - c.hdY) * k;
+  if (near && !tw.hi && Math.abs(side) < .6) tw.av.acts.start('wave'); if (!near) tw.hi = false; else if (Math.abs(side) < .6) tw.hi = true;
+  tw.av.step(tw.acc, sp, undefined, c, tw.lineT > 0 ? tw.line : '');
+}
 function step() {
   if (!tw) return;
   const now = performance.now(), dt = Math.min(.1, tw.last ? (now - tw.last) / 1000 : 0); tw.last = now;
@@ -539,7 +546,7 @@ function step() {
   tw.sp = sp;
   // 몸을 확 돌리지 않고 초당 약 4 라디안까지만 돈다(실제 사람의 방향 전환)
   if (face != null) { let d = face - tw.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); tw.yaw += Math.sign(d) * Math.min(Math.abs(d), dt * 4); }
-  place3(); tw.root.rotation.y = tw.yaw;
+  place3(); tw.root.rotation.y = tw.yaw; if (tw.lineT > 0) tw.lineT -= dt;
   if (tw.av) {
     // 아바타 메시는 프러스텀 컬링을 끈 스킨 메시라(뼈가 움직이면 경계가 틀려서) 직접 거른다: 화면 밖이거나 150 m 밖이면 안 그리고 뼈 계산도 쉰다.
     // 60 m보다 멀면 뼈 계산은 4프레임에 한 번(작게 보여 차이가 안 난다). 이름표는 계속 보여서 찾을 수 있다
@@ -547,7 +554,7 @@ function step() {
     V.s.center.set(tw.x, tw.root.position.y + .9, tw.z); V.f.setFromProjectionMatrix(V.m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     const vis = pd < 150 && V.f.intersectsSphere(V.s); tw.av.obj.visible = vis;
     tw.acc = Math.min(.5, (tw.acc || 0) + dt); tw.fr = (tw.fr || 0) + 1;
-    if (vis && (pd < 60 || tw.fr % 4 === 0)) { tw.av.step(tw.acc, sp); tw.acc = 0; }
+    if (vis && (pd < 60 || tw.fr % 4 === 0)) { if (tw.av.acts) stepReal(px, pz, near, sp); else tw.av.step(tw.acc, sp); tw.acc = 0; }
     return;
   }
   const P = tw.person; if (!P) return; const L = P.userData;

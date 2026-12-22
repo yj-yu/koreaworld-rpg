@@ -15,6 +15,8 @@ The budget depends on **how common** and **how large** the subject is.
 | Rare and small | Tractors, parachutes | about 10,000 | up to 20,000 | up to 3,000 |
 | Rare and large | Planes, helicopters, trains, boats | about 20,000 | up to 40,000 | up to 6,000 |
 
+**Realistic people have their own budget.** At a picture height of 1080, a person from `public/people/` uses up to 130,000 triangles within 3 m, 26,000 up to 8 m, 6,500 up to 40 m and 1,800 beyond. That includes hair, which is drawn twice up close. Only 4 and 14 people on a PC, 2 and 6 on a phone, may hold the two closest levels, and everybody together takes about nine draws.
+
 A subject is common if several often share one street view. It is small if it is no larger than a car. When in doubt, choose the class with the smaller budget.
 
 ### Realistic people (targets)

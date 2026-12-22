@@ -81,6 +81,7 @@ for (const [id, n] of removedResidual) {
   else if (id <= 38) catalog.tallCoverage.activated -= n;
   else { catalog.compoundCoverage.activated -= n; catalog.compoundCoverage.accepted -= n; }
 }
+catalog.activation.combined += recDelta;
 catalog.instanceData.records += recDelta;
 catalog.instanceData.bytes += recDelta * 28;
 const catText = fs.readFileSync(catPath, 'utf8');

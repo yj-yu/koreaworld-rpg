@@ -12,6 +12,11 @@ varying float vLv;
 #ifndef TGLB
 flat varying float vNose;
 #endif
+/* clear coat */
+#ifdef CAR_CABIN
+uniform float uCab[6],uVSnow;
+#endif
+/* clear coat end */
 /* cabin and street */
 #ifdef CAR_CABIN
 attribute vec4 aStreet;flat varying vec3 vStreet;flat varying vec4 vCabQ;

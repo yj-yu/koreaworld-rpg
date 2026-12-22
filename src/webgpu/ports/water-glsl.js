@@ -42,7 +42,7 @@ function cubeNode(u) {
 // Three's own chunks that matter here. Tone mapping and the output colour space run once at the end of the frame.
 const include = text => text.replace(/^[ \t]*#include\s*<(\w+)>/gm, (_, k) => k.startsWith('fog_') ? ShaderChunk[k] : '');
 // Written out: a macro with an argument, and a matrix made from one number, which WGSL does not have.
-const inline = text => text.replace(/\bmat2\(1\.0?\)/g, 'mat2(1.,0.,0.,1.)').replace(/^[ \t]*#define\s+(\w+)\(x\)\s+clamp\(x,\s*0\.,\s*1\.\)\s*$/gm, '#define $1 saturate');
+const inline = text => text.replace(/\blinearToOutputTexel\b/g, 'vec4').replace(/\bmat2\(1\.0?\)/g, 'mat2(1.,0.,0.,1.)').replace(/^[ \t]*#define\s+(\w+)\(x\)\s+clamp\(x,\s*0\.,\s*1\.\)\s*$/gm, '#define $1 saturate');
 
 function camera() {
   return { cameraPosition: val(TSL.cameraPosition, 'vec3'), viewMatrix: val(TSL.cameraViewMatrix, 'mat4'), projectionMatrix: val(TSL.cameraProjectionMatrix, 'mat4') };

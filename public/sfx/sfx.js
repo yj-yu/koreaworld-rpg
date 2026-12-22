@@ -277,7 +277,7 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
       const d = driving ? 0 : Math.hypot(car.pos.x - P.x, car.pos.z - P.z), near = distGain(d, 8, 220), hp = car.hp ?? 100;
       if (car.wrecked && !lastWreck) shot('explosion', Math.max(.25, near), (o, t) => synthCrash(o, t, true));
       lastWreck = !!car.wrecked;
-      const burn = (car.wrecked || hp < 15) && hp < 100 ? near : 0;
+      const burn = hp < 100 ? near * (car.fire ?? 0) : 0;
       if (burn > 0) ramp(loop('fire', synthRain).g.gain, burn * .35, .5); else quiet('fire');
     }
 

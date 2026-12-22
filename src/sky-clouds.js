@@ -104,7 +104,7 @@ export function cloudSky(fragment) {
   const layer = /if\s*\(\s*direction\.y\s*>\s*0\.0\s*&&\s*cloudCoverage\b[\s\S]*?}\s*(?=gl_FragColor)/;
   const noise = /vec2\s+gradient\s*\([^)]*\)\s*\{[\s\S]*?(?=const\s+float\s+pi\s*=)/;
   if (!layer.test(fragment) || !noise.test(fragment)) throw new Error('Three Sky cloud layer changed');
-  return 'uniform float uCitySkyglow,uHa,uOvc;\n' + fragment
+  return 'uniform float uCitySkyglow,uHa,uOvc;uniform float uAirK;uniform vec3 uAir;\n' + fragment
     .replace(layer, CLOUDS + '\n')
     .replace(noise, NOISE)
     // Three is also patched after GLSL minification, with optional whitespace.

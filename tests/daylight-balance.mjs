@@ -15,6 +15,7 @@ assert.ok(gain >= 2 && gain <= 4, 'daylight gain ' + gain);
 
 const [cs, cf, cp] = /CLEAR_SUN = ([\d.]+), CLEAR_FILL = ([\d.]+), CLEAR_PROBE = ([\d.]+);/.exec(source).slice(1).map(Number);
 assert.ok(cs > 1 && cs < 2 && cf / cs > .8 && cf / cs < 1.8, 'shade is lifted, but stays well below sunlight');
+const [gf, gp, ge] = /GREY_FILL = ([\d.]+), GREY_PROBE = ([\d.]+), GREY_EXPOSURE = ([\d.]+);/.exec(source).slice(1).map(Number);
 const presets = JSON.parse(readFileSync('public/data/world-static.json')).todPresets;
 const at = id => presets.findIndex(p => p.id === id);
 setTodPresets(presets);
@@ -117,9 +118,9 @@ try {
     assert.deepEqual(fill(), cloudyFill, 'no cumulative change on rebake');
     const k = (gain + (cloudy - gain) * o) / gain, clearing = c => (1 + (c - 1) * (1 - o)) / c;
     near(sun.intensity, noon[0] * (1 - .8 * o) * k * clearing(cs), 'sunlight at overcast ' + o);
-    near(hemi.intensity, noon[1] * (1 + .5 * o) * k * clearing(cf), 'sky fill at overcast ' + o);
-    near(scene.environmentIntensity, noon[2] * (1 + .6 * o) * k * clearing(cp), 'environment at overcast ' + o);
-    near(renderer.toneMappingExposure, noon[3] * (1 - .12 * o), 'exposure at overcast ' + o);
+    near(hemi.intensity, noon[1] * (1 + gf * o) * k * clearing(cf), 'sky fill at overcast ' + o);
+    near(scene.environmentIntensity, noon[2] * (1 + gp * o) * k * clearing(cp), 'environment at overcast ' + o);
+    near(renderer.toneMappingExposure, noon[3] * (1 + ge * o), 'exposure at overcast ' + o);
   }
   env.setOvercast(0);
   assert.deepEqual(light(), noon, 'clearing restores noon');

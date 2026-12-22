@@ -97,6 +97,7 @@ export function stepGuest(q, slots, dt) {
   a.lean = q.lean || 0; a.smile = q.smile ?? .3;
   a.pq = q.lean ? .5 + q.lean / .44 : 0;
   a.gesture = q.an === -1 ? 'phone' : 'none';
+  a.cup = sit ? q.cup : null; a.task = q.task; a.duty = q.duty; a.inside = q.inside; a.deep = sit && q.deep || 0; // read by the realistic people only (people/street.js)
   a.phase = stepGait(a, d, dt, walking, sit ? -2 : q.an ?? 0);
   return a;
 }

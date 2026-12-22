@@ -1,0 +1,75 @@
+// The player's own body with the realistic people. avatar-motion.js still decides what the player is doing (its `mo`: in the
+// air, landing, sitting, swimming, fidgeting); this turns that into recorded clips and gestures. What a place wants done with
+// the hands comes from the place itself: `st.seat.doing`, or `st.doing` at the wheel, as { do: 'stir', side, arg, table, height, sit, lie, upright, still, off }.
+// Today's avatar ignores both.
+import { getStage, air } from './stage.js';
+import { createSolo } from './actor.js';
+import { lookFrom } from './wardrobe.js';
+import { gesture } from './gestures.js';
+import { createStroke, STROKE, HOME } from './player-moves.js';
+import { pickCitizenArchetype } from '../npc/core.js';
+import { current } from '../god/body.js';
+
+const game = () => globalThis.__game, npc = () => { const n = game()?.npc; return typeof n === 'function' ? n() : n; }, wait = ms => new Promise(r => setTimeout(r, ms));
+const AIR = 1.6;          // metres above the ground at which nobody shades it any more
+
+export async function createPlayer(host) {
+  const stage = await getStage(), stroke = createStroke(); let body = null, turn = 0, worn = '', want = null, cue = '', landed = 0, hit = 0, shade = null, layers = 0, jobs = new Set(), state0 = null, indoors0 = false, citizen = '', first = ''; const held = new Set();
+  // gestures that last as long as their reason
+  const keep = (name, on, options) => { if (on) { held.add(name); return body.acts.start(name, options); } if (held.delete(name)) body.acts.stop(name); };
+  const c = { gaitMode: 0, hdY: 0, eyeYaw: 0, chatGaze: { head: 0, eye: 0 }, sit: false, st: { seatHeight: .45 }, talkT: 0, chat: false };
+
+  // Living as a citizen: the same face and the same clothes as the person who was seen in the street (street.js), until the
+  // player dresses them otherwise. Their own avatar never gets anything it was not given.
+  async function lookOf(profile, indoors) {
+    const id = current(); let n = null; if (id !== 'me') for (let i = 0; i < 20 && !(n = npc()?.life?.n); i++) await wait(100);
+    const key = JSON.stringify(profile), who = n ? n.streetId || n.uuid : ''; if (who !== citizen) { citizen = who; first = key; }
+    const a = n && npc()?.crowd?.find?.(x => x.npc?.uuid === who), arch = n && (a?.arch || pickCitizenArchetype(n));
+    const look = lookFrom(profile, n ? { id: who, age: +n.age || undefined, ...(key === first && { ...air(), job: arch?.split('-')[1] }) } : {});
+    if (indoors) look.shoes = { name: 'slides', tint: '#8f8a82' };          // nobody wears street shoes in a Korean home
+    return { look, id: who };
+  }
+  async function dress(profile, indoors) {
+    const k = JSON.stringify([profile, indoors, current()]); if (k === worn) return; worn = k; const mine = ++turn; let next = null;
+    try { const { look, id } = await lookOf(profile, indoors); if (mine !== turn) return; next = await createSolo(stage, look, id); } catch (e) { if (mine === turn) worn = ''; throw e; }
+    if (mine !== turn) return next.dispose(); const seen = body; next.obj.name = 'seoul-quaternius-avatar'; next.obj.userData.settle = () => next.person.settle(0); next.obj.userData.sits = true; next.obj.userData.look = next.look;
+    body = next; held.clear(); jobs = new Set(); cue = ''; layers = 0; shade = next.person.group.getObjectByName('ground'); host.add(next.obj); next.step(0); seen?.dispose();
+  }
+
+  // Rooms are drawn on a layer of their own. Everything of the body, and whatever it picks up later, follows the player's.
+  function layer() { const n = body.obj.children.length + body.person.group.children.length, k = host.layers.mask * 64 + n; if (k === layers) return; layers = k; body.obj.traverse(o => { o.layers.mask = host.layers.mask; }); }
+
+  // The shade on the ground stays on the ground while the feet leave it, and is gone in the water, in bed and on wheels.
+  function ground(on, state) {
+    if (!shade) return; const size = body.obj.scale.y || 1, up = on && !state.onGround ? Math.max(0, state.pos.y - (game()?.surfaceAt?.(state.pos.x, state.pos.z, state.pos.y) ?? state.pos.y)) : 0;
+    shade.visible = on && up < AIR; shade.position.y = .006 - up / size;
+  }
+
+  return {
+    get body() { return body; },
+    wear(profile) { want = profile; return dress(profile, !!state0?.seat?.indoors); },
+    // speed in m/s over the ground. gait: 0 standing, 1 walking, 2 running
+    update(dt, mo, state, { speed, gait, wave, air }) {
+      state0 = state; if (want && !!state.seat?.indoors !== indoors0) { indoors0 = !!state.seat?.indoors; dress(want, indoors0).catch(e => console.warn('[people]', e)); }
+      if (!body) return false; const asked = state.doing || state.seat?.doing || null, job = asked?.pose ? { ...HOME[asked.k], lie: asked.pose === 'lie' } : asked, falling = mo.fallW > .3, sitting = mo.sitW > .02 || !!job?.sit, swim = mo.swW > .1, fly = state.mode === 'fly', busy = !!job?.do;
+      const climb = state.swimP?.climb, prone = swim && climb == null;
+      keep('leap', mo.jumpW > .15 && !falling && !busy, { arg: { v: (mo.vy || 0) / 5, kind: mo.jv, lead: mo.lead } }); keep('fall', falling && !air && !busy); keep('parachute', air);
+      // in flight the whole person is already tipped forwards from outside, so the body itself stays straight
+      const flying = keep('fly', fly && speed > 4, { arg: { pitch: .05 } }); if (flying) flying.weight = Math.min(1, speed / 22); keep('hover', fly && speed <= 22);
+      const n = swim ? stroke(mo.swPh) : 0, b = keep('breaststroke_swim', prone && mo.swB >= .5), k = keep('crawl_swim', prone && mo.swC >= .5); if (b) b.t = n * STROKE.breaststroke - dt; if (k) k.t = n * STROKE.crawl - dt;
+      keep('tread', prone && mo.swB < .5 && mo.swC < .5); keep('climb_out', climb != null, { arg: { k: climb } }); keep('book', (mo.readF || 0) > .2);
+      // the place's own movements. Those with an end start over for as long as they are asked for
+      const list = job?.do ? [].concat(job.do) : []; for (const x of jobs) if (!list.includes(x)) { jobs.delete(x); body.acts.stop(x); }
+      for (const x of list) { const g = gesture(x); if (!g) continue; jobs.add(x); const a = body.acts.start(x, { side: job.side || 'R', arg: job.arg || (job.height ? { height: job.height } : null), seconds: 1e9 }); if (g.seconds && a.t > g.seconds) a.t -= g.seconds; }
+      if (mo.landT > 0 && landed <= 0 && !busy) body.acts.start('land', { arg: { force: mo.landS } }); landed = mo.landT; if (mo.hitT > 0 && hit <= 0) body.acts.start('hit'); hit = mo.hitT;
+      const now = mo.fid && !busy && !state.bike ? mo.fid.k : ''; if (now !== cue) { if (cue) body.acts.stop(cue); if (now) body.acts.start(now, { side: mo.fid.s > 0 ? 'R' : 'L' }); cue = now; }
+      const still = swim || fly || air || falling || !!state.bike || state.mode === 'drive' || !!job?.still, high = job?.sit || mo.seatHeight; c.gaitMode = still || sitting ? 0 : gait; c.sit = sitting && !!high; if (c.sit) { c.st.seatHeight = high; c.st.table = job?.table ?? (mo.tableYaw != null ? .72 : undefined); }
+      const chat = state.lifeChat, calm = mo.idleW > .1 && !busy; c.hdY = (mo.listenYaw || 0) + (calm ? mo.lookC[0] * mo.idleW : 0) + (busy ? 0 : mo.turn * .3); c.chatGaze.head = (mo.listenPitch || 0) + (calm ? mo.lookC[1] * mo.idleW : 0); c.eyeYaw = chat?.yaw || 0; c.chatGaze.eye = chat?.eye || 0; c.chat = !!chat;
+      // a lean of the whole person about their toes: this body bends its back instead
+      body.obj.rotation.x = job?.upright ? -host.rotation.x : 0; ground(!(swim || fly || air || job?.lie || state.bike || state.mode === 'drive' || job?.off), state);
+      body.step(dt, still || sitting ? 0 : speed, wave ? 'wave' : undefined, c, chat?.line || ''); layer(); return true;
+    },
+    shadow(on) { body?.person.group.traverse(o => { if (o.isMesh && /^(skin|hair|props)$|^cloth-/.test(o.name)) o.castShadow = on; }); },
+    dispose() { turn++; body?.dispose(); body = null; worn = ''; },
+  };
+}

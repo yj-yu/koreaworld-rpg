@@ -144,8 +144,10 @@ S.mode = 'walk'; g4.fleet = { isAircraft: false, currentSpec: { id: 'sedan_mid',
 S.vy = -8; await run4(); S.swimP = { on: true, ph: .9 }; g4.velVec = { x: 1, y: 0, z: 0 }; await run4(); assert.ok(asked.includes('splash'), 'splash on entry');
 S.swimP = { on: true, ph: .1 }; await run4(); assert.ok(asked.includes('swim'), 'stroke when the arm cycle wraps'); S.swimP = null;
 S.bike = true; g4.velVec = { x: 5, y: 0, z: 0 }; await run4(); assert.ok(sfx4.loops.bike.g.gain.value > 0); S.bike = false; await run4(); assert.equal(sfx4.loops.bike.g.gain.value, 0);
-S.car.pos = { x: 30, y: 0, z: 0 }; S.car.hp = 0; S.car.wrecked = true; await run4(); assert.ok(asked.includes('explosion') && sfx4.loops.fire.g.gain.value > 0, 'explosion and fire near the wreck');
+S.car.pos = { x: 30, y: 0, z: 0 }; S.car.hp = 0; S.car.wrecked = true; S.car.fire = 1; await run4(); assert.ok(asked.includes('explosion') && sfx4.loops.fire.g.gain.value > 0, 'explosion and fire near the wreck');
 S.car.pos = { x: 500, y: 0, z: 0 }; await run4(); assert.equal(sfx4.loops.fire.g.gain.value, 0, 'far fire is silent');
+S.car.pos = { x: 30, y: 0, z: 0 }; await run4(); assert.ok(sfx4.loops.fire.g.gain.value > 0, 'fire is heard again nearby');
+S.car.fire = 0; await run4(); assert.equal(sfx4.loops.fire.g.gain.value, 0, 'a burnt-out wreck is silent');
 const nmap = ['hit_person', 'hit_pole', 'pole_fall', 'hydrant', 'water_jet']; Object.assign(man2, Object.fromEntries(nmap.map(n => [n, [n + '.mp3']])));
 S.mode = 'walk'; S.car.wrecked = false; S.car.hp = 100; S.car.pos = { x: 0, y: 0, z: 0 };
 sfx4.impact('person', 6, 3, 0); await run4(); assert.ok(asked.includes('hit_person'), 'pedestrian thud');

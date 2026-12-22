@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { checkoutPaths } from '../tools/review/fresh.mjs';
-import { shards, testsFor, splitChecks, browserChecks, executionPlan, plan as buildPlan, phaseFor, regressionGroups } from '../scripts/ci-tests.mjs';
+import { shards, testsFor, splitChecks, browserChecks, executionPlan, plan as buildPlan, phaseFor, regressionGroups, webgpuScenes } from '../scripts/ci-tests.mjs';
 import { representativeStations, sampled, spread } from './helpers/coverage.mjs';
 
 // The suite on disk stays the same across all these change sets. Read it
@@ -26,7 +26,7 @@ for (const path of ['README.md', 'public/npc/npc.js', 'public/phone/phone.js', '
   assert.deepEqual(browserChecks([path]), { render: false, flight: false }, path);
 }
 assert.deepEqual(splitChecks(plan(['README.md'])), []);
-assert.deepEqual(splitChecks(plan(['public/app-ext/skyline-light.js'])), ['render']);
+assert.deepEqual(splitChecks(plan(['public/app-ext/street-ao.js'])), ['render']);
 assert.equal(plan(['scripts/ci-tests.mjs']).ui, false, 'a new mapping line needs no screen check');
 assert.ok(['render', 'flight', 'ui'].every(k => plan(['.github/workflows/ci.yml'])[k]));
 const main = plan(['src/main.js']);
@@ -47,7 +47,7 @@ const groups = shards(everything);
 assert.equal(groups.length, 3);
 assert.ok(groups.slice(1).flat().every(n => phaseFor(n) !== 'isolated'));
 assert.ok(groups.some(g => ['regional-taxi-stands.mjs', 'regional-ktx-taxi-queue.mjs'].every(n => g.includes(n))));
-for (const name of ['public-loading.mjs', 'public-module-minification.mjs']) assert.ok(!groups.flat().includes(name), name);
+for (const name of ['public-loading.mjs', 'public-module-minification.mjs', 'people-fallback.mjs']) assert.ok(!groups.flat().includes(name), name);
 assert.throws(() => testsFor('tests-9', { selected: new Map() }), /Unknown/);
 // Repeating shared checks uses the same folders as CI.
 for (const file of ['ci', 'pages']) assert.ok(readFileSync('.github/workflows/' + file + '.yml', 'utf8').includes(checkoutPaths.map(p => ' '.repeat(12) + p + '\n').join('')));
@@ -157,6 +157,11 @@ for (const file of ['scripts/lib/fleet-bake/models.js', 'scripts/bake-fleet-mode
   const picked = names([file]);
   for (const test of ['fleet-lamps.mjs', 'car-exterior.mjs']) assert.ok(picked.includes(test), file + ' needs ' + test);
 }
+// A shader edit that WebGPU could not read reached main because it never ran that test: every file its scenes load must.
+for (const [, file] of readFileSync('scripts/build-repo-context.mjs', 'utf8').matchAll(/readJson\('(public\/[^']+)'\)/g)) assert.ok(names([file]).includes('phone-ai-oracle.mjs'), file + ' needs phone-ai-oracle');
+assert.ok(names(['public/lib/sun-times.js']).includes('pc-unreal.mjs'));
+assert.ok(webgpuScenes().size > 20, 'the scenes load files');
+for (const file of ['src/environment.js', 'public/app-ext/prop-wear.js', 'data/shaders/traffic-meta/veh.2.glsl', 'data/shaders/streamer-shaders/index.json']) assert.ok(names([file]).includes('webgpu-parity.mjs'), file + ' needs webgpu-parity');
 assert.ok(names(['public/app-ext/fleet.js']).includes('online-taxi-live.mjs'));
 assert.ok(names(['src/korea-stream.js']).includes('fast-terrain-sea.mjs'));
 

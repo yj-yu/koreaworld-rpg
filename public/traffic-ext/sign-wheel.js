@@ -163,6 +163,6 @@ function wheelMat(base, g, name, TM, lowSpec) {
     U.uCab = { value: cabinBox(g.cabOf || g, name) || none().slice(2) };
   };
   // glazing shows the cabin, glazing and paint mirror the building fronts (traffic-ext/car-cabin.js, veh shader CAR_CABIN)
-  if (!lowSpec) m.defines.CAR_CABIN = 1;
+  if (!lowSpec) { m.defines.CAR_CABIN = 1; if (/Bus/.test(name)) m.defines.CAR_BUS = 1; }
   return Object.assign(m, { uZ, wR: uB[1] || 0.33, wA: A, wB: wb });
 }

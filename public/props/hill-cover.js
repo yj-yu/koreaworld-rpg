@@ -1,8 +1,11 @@
 // Procedural understory. Regional DEM tiles use their full land cover.
 // In Seoul, use only wooded or rocky slopes above lowland parks.
-// Keep all three species in the existing instanced batches without colliders.
-export const STEP = 5, CL = 36, SLOPE0 = 0.3, PATH_CLR = 0.8, R_HI = 380, R_LO = 260, ROCK_R = 380, TUFT_R = 200, C0 = 500;
-export const MAX = [10000, 4000, 14000];
+// Forest floor (cover 1): multi-stem shrubs and thin saplings under the canopy,
+// rounded granite boulders in groups, fallen boughs, only a little grass. Species
+// and counts are estimates for a Seoul oak and pine wood, not a survey.
+// One instanced batch per kind, without colliders.
+export const STEP = 5, CL = 36, SLOPE0 = 0.3, PATH_CLR = 0.8, R_HI = 380, R_LO = 260, ROCK_R = 380, TUFT_R = 200, C0 = 500, SAP_R = 170, LOG_R = 120;
+export const MAX = [10000, 4000, 14000, 5000, 1200];
 // 덮개별 [덤불, 바위 바탕, 풀 포기] 밀도(STEP 칸 하나에 나올 확률, 무리 잡음,기울기 곱하기 전)
 export const DENS = { 1: [0.55, 0.03, 0.35], 2: [0.08, 0.02, 0.55], 6: [0.05, 0.22, 0.15], 12: [0.06, 0.12, 0.3] };
 export function make(L) {
@@ -12,6 +15,11 @@ export function make(L) {
   const SHRUB = [[0.2, 0.3, 0.13], [0.26, 0.33, 0.15], [0.3, 0.34, 0.17], [0.22, 0.27, 0.12]].map(lin);
   const ROCK = [[0.46, 0.45, 0.42], [0.4, 0.38, 0.34], [0.52, 0.5, 0.46], [0.36, 0.34, 0.31]].map(lin);
   const TUFT = [[0.42, 0.46, 0.22], [0.5, 0.48, 0.26], [0.36, 0.42, 0.18], [0.56, 0.52, 0.32]].map(lin);
+  // Leafless wood, by the seasonal tint of the street trees
+  const TWIG = [[.33, .31, .3], [.29, .27, .25], [.35, .31, .28], [.26, .25, .24]].map(lin);
+  const STRAW = [[.46, .39, .27], [.5, .43, .31], [.4, .33, .24], [.52, .46, .35]].map(lin);
+  const LOG = [[.42, .37, .31], [.36, .32, .28], [.47, .43, .37], [.33, .29, .24]].map(lin);
+  const isBare = c => !!c && c.b > c.g * 1.6;
   const inSeoul = (o, tx, tz) => !!o.manifest?.chunks?.[tx + ',' + tz];
   // 무리 잡음 0 ~ 1
   const noise = (x, z) => {
@@ -20,15 +28,24 @@ export function make(L) {
     return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b;
   };
   // A local Y-up spray. Root colour darkens where stems meet the ground.
+  function finish(p, uv, colors, ix) {
+    const g = new THREE.PlaneGeometry();
+    g.setIndex(ix);
+    for (const [key, a, size] of [['position', p, 3], ['uv', uv, 2], ['color', colors, 3]])
+      g.setAttribute(key, new THREE.BufferAttribute(new Float32Array(a), size));
+    g.deleteAttribute('normal');
+    g.computeVertexNormals();
+    return g;
+  }
   function fan(count, grass) {
-    const g = new THREE.PlaneGeometry(), p = [], uv = [], colors = [], ix = [];
+    const p = [], uv = [], colors = [], ix = [];
     for (let i = 0; i < count; i++) {
       const a = i * 2.4, u = Math.cos(a), v = Math.sin(a);
       const reach = hash(i + 1, 3.1), h = 1 - reach * .45;
-      const spread = (grass ? .77 : .86) * reach;
+      const spread = (grass ? .77 : .5) * reach;
       const root = grass ? .33 * hash(43, i) : 0;
       const width = grass ? .018 + .029 * hash(i, 8) : .39;
-      const light = (grass ? 1.38 : 3.3) * (.76 + .56 * hash(i, 5));
+      const light = (grass ? 1.15 : 2.5) * (.76 + .56 * hash(i, 5));
       const vertex = (x, y, z, b, s, t) => {
         p.push(u * x - v * (z + root), y, v * x + u * (z + root));
         colors.push(light * b, light * b, light * b * .93);
@@ -51,12 +68,56 @@ export function make(L) {
         ix.push(j+2, j+3, j+4, j+4, j+3, j+5);
       }
     }
-    g.setIndex(ix);
-    for (const [key, a, size] of [['position', p, 3], ['uv', uv, 2], ['color', colors, 3]])
-      g.setAttribute(key, new THREE.BufferAttribute(new Float32Array(a), size));
-    g.deleteAttribute('normal');
-    g.computeVertexNormals();
-    return g;
+    return finish(p, uv, colors, ix);
+  }
+
+  // Tapered three-sided wood between two points. Its UV stays on the thick
+  // stem of the twig cutout, so stems and sprays share one material.
+  function limb({ p, uv, colors, ix }, a, b, r0, r1, light = 1, sides = 3, wood = [1, 1, 1]) {
+    const j = p.length / 3, d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    const u = new THREE.Vector3(Math.abs(d.y) > .9 ? 1 : 0, Math.abs(d.y) > .9 ? 0 : 1, 0).cross(d).normalize(), v = d.clone().cross(u);
+    for (const [q, r, l] of [[a, r0, .7], [b, r1, 1]]) for (let i = 0; i < sides; i++) {
+      const t = i / sides * 2 * PI, c = Math.cos(t) * r, e = Math.sin(t) * r;
+      p.push(q[0] + u.x * c + v.x * e, q[1] + u.y * c + v.y * e, q[2] + u.z * c + v.z * e);
+      uv.push(.5, .04); colors.push(...wood.map(v => v * light * l));
+    }
+    for (let i = 0; i < sides; i++) {
+      const k = (i + 1) % sides;
+      ix.push(j + i, j + k, j + sides + i, j + k, j + sides + k, j + sides + i);
+    }
+  }
+  // A young oak or maple: two thin stems from one root with alternate sprays.
+  // Height 1.25, so that a scale of 1.6 to 3.9 stands for 2 to 4.9 m.
+  function saplingGeo(bare) {
+    // The instance colour is leaf green in summer. Undo it on the wood.
+    const o = { p: [], uv: [], colors: [], ix: [] }, wood = bare ? undefined : [.8, .4, 1.3];
+    for (const [h, lean, turn, n] of [[1.12, .1, 0, 11], [.8, .3, 2.5, 7]]) {
+      const at = f => { const k = lean * f * (1.4 - .4 * f); return [Math.cos(turn) * k, f * h - .06, Math.sin(turn) * k]; };
+      limb(o, at(0), at(.5), .0125 * h, .0085 * h, 2.2, 3, wood);
+      limb(o, at(.5), at(1), .0085 * h, .002, 2.2, 3, wood);
+      for (let i = 0; i < n; i++) {
+        const f = .3 + .68 * i / (n - 1), a = turn + i * 2.4, [x, y, z] = at(f), l = h * (.27 - .1 * f), w = l * .5;
+        const c = Math.cos(a), e = Math.sin(a), rise = .55 + .6 * f, j = o.p.length / 3;
+        for (const [side, out] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) {
+          o.p.push(x + c * l * out - e * w * side, y + l * rise * out + side * w * .25, z + e * l * out + c * w * side);
+          o.uv.push((side + 1) / 2, out);
+          const b = (bare ? 2.6 : 1.5) * (.8 + .3 * out) * (.8 + .4 * hash(i, 5 * h));
+          o.colors.push(b, b, b * .95);
+        }
+        o.ix.push(j, j + 1, j + 2, j + 2, j + 1, j + 3);
+      }
+    }
+    return finish(o.p, o.uv, o.colors, o.ix);
+  }
+  // A fallen bough, 2 m long before scaling, lying along X with broken forks.
+  function logGeo() {
+    const o = { p: [], uv: [], colors: [], ix: [] };
+    limb(o, [-1, .05, 0], [-.1, .06, .05], .062, .05, 1, 6);
+    limb(o, [-.1, .06, .05], [1, .05, -.09], .05, .022, 1.1, 6);
+    limb(o, [-.35, .07, .03], [.12, .2, .42], .026, .008, 1.1, 4);
+    limb(o, [.25, .07, 0], [.72, .11, -.42], .024, .006, 1.15, 4);
+    limb(o, [.5, .06, -.04], [.98, .26, .16], .017, .004, 1.2, 4);
+    return finish(o.p, o.uv, o.colors, o.ix);
   }
 
   // Retain the existing instanced fans. Tip brightness is baked into their
@@ -82,7 +143,7 @@ export function make(L) {
   }
 
   // Deterministic cutout with woody forks and pairs of tapered leaves.
-  function leafMap() {
+  function leafMap(bare) {
     if (typeof document === 'undefined') return null;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 512;
@@ -92,15 +153,19 @@ export function make(L) {
     function shoot(x, y, angle, length, depth) {
       c.save();
       c.translate(x, y); c.rotate(angle);
-      c.strokeStyle = '#b69b86'; c.lineWidth = 1.4 + depth * depth * 1.4;
+      c.strokeStyle = bare ? '#c2b3a6' : '#b69b86'; c.lineWidth = bare ? 2 + depth * depth * 2.6 : 1.4 + depth * depth * 1.4;
       c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -length); c.stroke();
       for (let i = 0; i < 9; i++) {
         const f = .24 + .09 * i, dir = i % 2 ? -1 : 1;
         if (depth) shoot(0, -length * f, dir * (.45 + rand() * .72), length * (.25 + .25 * (1 - f)), depth - 1);
-        else {
+        else if (bare && i % 3 === 2) continue; // open twigs
+        else if (bare && rand() > .07) {
+          const a = dir * (.4 + rand() * .5), l = length * (.5 - .3 * f);
+          c.lineWidth = 1.7; c.beginPath(); c.moveTo(0, -length * f); c.lineTo(Math.sin(a) * l, -length * f - Math.cos(a) * l); c.stroke();
+        } else { // young oaks hold a few dry leaves all winter
           c.save(); c.translate(0, -length * f); c.rotate(dir * (.45 + rand()));
           const shade = 125 + Math.floor(130 * rand()), l = 13 + 17 * rand();
-          c.fillStyle = 'rgb(' + shade + ',' + shade + ',' + shade + ')';
+          c.fillStyle = bare ? 'rgb(' + shade + ',' + (shade * .68 | 0) + ',' + (shade * .42 | 0) + ')' : 'rgb(' + shade + ',' + shade + ',' + shade + ')';
           c.beginPath(); c.moveTo(0, 0);
           c.quadraticCurveTo(-l * .49, -l * .57, 0, -l);
           c.quadraticCurveTo(l * .46, -l * .38, 0, 0); c.fill(); c.restore();
@@ -112,68 +177,110 @@ export function make(L) {
     return new THREE.CanvasTexture(canvas);
   }
 
-  // Sheared granite ledges with chipped shoulders, a pale rind and buried foot.
+  // Weathered granite: a rounded, half buried block. Seoul's hills are massive
+  // granite that breaks down along joints, so corners round off and one or two
+  // faces stay flat. Darker at the soil line, pale and rough on top.
   function rockGeo() {
-    const g = new THREE.CylinderGeometry(.42, .51, 1, 8, 3).toNonIndexed();
-    const p = g.attributes.position, colors = [];
+    const g = new THREE.SphereGeometry(1, 10, 6), p = g.attributes.position, n = g.attributes.normal, colors = [];
+    const v = new THREE.Vector3(), q = new THREE.Vector3(), t = new THREE.Vector3();
+    const shape = (d, out) => {
+      const k = Mmax(Math.abs(d.x), Math.abs(d.y), Math.abs(d.z)), box = .5 / (.42 + .58 * k);
+      const lump = 1 + .09 * Math.sin(3.1 * d.x + 1.3) * Math.sin(2.7 * d.z + .4) + .05 * Math.sin(6.3 * d.y + 4.1 * d.x) - .07 * Math.sin(4.7 * d.z + 2.2 * d.y);
+      out.copy(d).multiplyScalar(box * lump);
+      out.y = Mmin(out.y * .92 + .12 * out.x, .36 - .1 * out.z) + .3;
+      return out;
+    };
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i), y = p.getY(i) + .5;
-      const key = Math.round(x * 100) + Math.round(z * 100) * 101;
-      const rim = (.78 + .36 * hash(key, 9)) * (y === 1 ? .78 : 1);
-      p.setXYZ(i, x * rim + .17 * y, y * (.98 + .19 * z + .105 * hash(key, 7)), z * rim);
-      const c = (.35 + .78 * y) * (.8 + .35 * hash(Math.floor(i / 3), 11));
-      colors.push(c, c, c * .98);
+      v.fromBufferAttribute(p, i).normalize();
+      // Smooth normal from the displaced surface itself, without a seam
+      q.set(v.y, v.z, -v.x).cross(v).normalize(); t.crossVectors(v, q);
+      shape(v, a);
+      shape(q.multiplyScalar(.12).add(v).normalize(), b).sub(a);
+      shape(t.multiplyScalar(.12).add(v).normalize(), c).sub(a);
+      b.cross(c).normalize(); if (b.dot(v) < 0) b.negate();
+      p.setXYZ(i, a.x, a.y, a.z); n.setXYZ(i, b.x, b.y, b.z);
+      const l = (.42 + .75 * Mmin(1, Mmax(0, a.y * 2))) * (.92 + .16 * hash(Math.round(v.x * 9), Math.round(v.z * 9)));
+      colors.push(l, l, l * .98);
     }
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 3));
-    g.computeVertexNormals();
     return g;
+  }
+  // Mineral speckle, lichen and rain streaks from the position in the world.
+  function granite() {
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    mat.onBeforeCompile = shader => {
+      shader.vertexShader = shader.vertexShader?.replace('#include <common>', '#include <common>\nvarying vec3 vRock;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vRock;
+float rh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float rn(vec3 x){vec3 i=floor(x),f=fract(x);f*=f*(3.-2.*f);
+return mix(mix(mix(rh(i),rh(i+vec3(1,0,0)),f.x),mix(rh(i+vec3(0,1,0)),rh(i+vec3(1,1,0)),f.x),f.y),mix(mix(rh(i+vec3(0,0,1)),rh(i+vec3(1,0,1)),f.x),mix(rh(i+vec3(0,1,1)),rh(i+vec3(1)),f.x),f.y),f.z);}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+vec3 rp=mod(vRock,512.);
+float ra=rn(rp*2.3),rb=rn(rp*9.),rc=rn(rp*vec3(5.,.7,5.));
+diffuseColor.rgb*=(.62+.5*ra)*(.78+.44*rb)*(.8+.3*rc);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,rn(rp*3.7+9.)));`);
+    };
+    return mat;
   }
   function offset(x, z, yaw, j) {
     const a = yaw + j * 2.4, d = .57 + hash(x + j, z) * 1.76;
     return [x + Math.cos(a) * d, z + Math.sin(a) * d, a];
   }
   // 생성기: 5 m 줄마다 yield(공용 프레임 예산 안에서 나눠 돎), placeSteps = 한 번에 다 돌린 결과
-  function* placeGen({ tx, tz, H, cover, seoul = false, bAt = () => [], rd = () => false }) {
-    const out = [], rec = { shrub: 0, rock: 0, tuft: 0, cells: 0 };
+  function* placeGen({ tx, tz, H, cover, seoul = false, campuses = [], bAt = () => [], rd = () => false }) {
+    const out = [], rec = { shrub: 0, rock: 0, tuft: 0, sapling: 0, log: 0, cells: 0 };
     if (!H || !cover) return (placeGen.last = rec, out);
     const X0 = tx * C0, Z0 = tz * C0;
     const inB = (x, z) => bAt(x, z).some(q => isBldg(q) && pip(x, z, q.pts));
+    // Modelled campuses bring their own paths and planting, unknown to rd().
+    const mine = campuses.filter(p => { for (let i = 0, a = 1e9, b = -1e9, c = 1e9, d = -1e9; ; i += 2) { if (i >= p.length) return a < X0 + C0 && b > X0 && c < Z0 + C0 && d > Z0; a = Mmin(a, p[i]); b = Mmax(b, p[i]); c = Mmin(c, p[i + 1]); d = Mmax(d, p[i + 1]); } });
+    const inCampus = (x, z) => mine.some(p => pip(x, z, p));
     for (let gz = Z0; gz < Z0 + C0; gz += STEP, yield) for (let gx = X0; gx < X0 + C0; gx += STEP) {
       const x = gx + hash(gx * 0.31 + 1.1, gz * 0.17) * STEP, z = gz + hash(gz * 0.23, gx * 0.41 + 2.9) * STEP;
       const cv = cover(x, z), D = DENS[cv];
-      if (!D || (seoul && cv !== 1 && cv !== 6)) continue;
+      if (!D || (seoul && cv !== 1 && cv !== 6) || inCampus(x, z)) continue;
       rec.cells++;
       const y = H(x, z), sl = Mhypot(H(x + 2, z) - H(x - 2, z), H(x, z + 2) - H(x, z - 2)) / 4, steep = Mmin(1, Mmax(0, (sl - SLOPE0) / 0.7));
       if (seoul && (y < 46 || sl < .12)) continue;
       const n = noise(x, z), r = hash(x * 0.93 + 5.1, z * 1.07), k = hash(z * 0.61, x * 0.77 + 3.3);
       // 고르기: 바위(기울기) → 덤불(무리) → 풀(무리 사이), 한 점에 하나
-      const pR = D[1] + 0.25 * steep, pS = D[0] * (0.25 + 1.5 * n * n) * (1 - 0.6 * steep), pT = D[2] * (1.4 - n);
+      // Boulders lie in groups below old outcrops; more of them on Seoul's granite.
+      const pR = (D[1] + 0.25 * steep) * (cv === 1 ? (seoul ? 1.5 : 1) * (.35 + 2 * noise(x * 1.7 + 911, z * 1.7) ** 2) : 1), pS = D[0] * (0.25 + 1.5 * n * n) * (1 - 0.6 * steep), pT = D[2] * (1.4 - n);
       let t = -1;
       if (r < pR) t = 1; else if (r < pR + pS) t = 0; else if (r < pR + pS + pT) t = 2;
       if (seoul && t < 0) t = 2;
+      // Little grass grows in the shade of a closed canopy.
+      if (cv === 1 && t === 2) { const q = hash(x * .71, z * 1.9 + 4.4); if (q > .36) t = q > .92 ? 4 : 3; }
       if (t < 0) continue;
-      const big = t === 1 ? 0.4 + 1.8 * k * k * (0.6 + 0.4 * steep)
+      const big = t === 3 ? 1.6 + 2.2 * k * k : t === 4 ? .7 + 1.1 * k : t === 1 ? (0.4 + 1.8 * k * k * (0.6 + 0.4 * steep)) * (cv === 1 ? 1.25 : 1)
         : t === 0 ? (0.9 + 1.5 * k) * (seoul ? .78 : 1) : 0.45 + 0.5 * k;
       // The shared road index is padded by 30 cm. Probe the rim as well
       // so a grid boundary cannot hide a nearby road or building.
       if (seoul) {
-        const pad = big * (t === 0 ? 1.15 : .8) + .65;
+        const pad = big * (t === 0 ? 1.15 : t === 3 ? .4 : t === 4 ? 1.1 : .8) + .65;
         const blocked = (a, b) => rd(a, b, .3, 9) || inB(a, b) || cover(a, b) === 3;
         if (rd(x, z, pad + PATH_CLR, 9) || inB(x, z) || blocked(x-pad,z) || blocked(x+pad,z) ||
             blocked(x,z-pad) || blocked(x,z+pad)) continue;
-      } else if (rd(x, z, PATH_CLR + big * 0.5, 7) || inB(x, z)) continue;
+      } else if (rd(x, z, PATH_CLR + big * (t === 3 ? .3 : t === 4 ? 1.1 : 0.5), 7) || inB(x, z)) continue;
       const yaw = hash(x * 1.31, z * 0.57) * 2 * PI, c = Mfloor(hash(x * 0.37 + 9, z * 0.53) * 4) % 4;
-      if (t === 0) out.push({ t, x, y: y - 0.1, z, yaw, s: [big * (1.1 + 0.4 * k), big, big * (0.9 + 0.3 * r)], col: SHRUB[c] });
+      if (t === 3) out.push({ t, x, y, z, yaw, tilt: (r - .5) * .16, s: [big * (.7 + .3 * n), big, big * (.7 + .3 * n)], col: SHRUB[c], r: SAP_R });
+      else if (t === 4) {
+        const dx = Math.cos(yaw) * big, dz = -Math.sin(yaw) * big;
+        out.push({ t, x, y: (H(x + dx, z + dz) + H(x - dx, z - dz)) / 2, z, yaw, pitch: Math.atan2(H(x + dx, z + dz) - H(x - dx, z - dz), 2 * big), s: [big, big, big], col: LOG[c], r: LOG_R });
+      } else if (t === 0) out.push({ t, x, y: y - 0.1, z, yaw, s: [big * (1.1 + 0.4 * k), big, big * (0.9 + 0.3 * r)], col: SHRUB[c] });
       else if (t === 1) out.push({ t, x, y: y - big * 0.21, z, yaw, tilt: (k - 0.5) * 0.6 + steep * 0.3, s: [big * (1 + 0.5 * r), big * (0.55 + 0.25 * k), big * (0.8 + 0.4 * n)], col: ROCK[c], r: ROCK_R });
       else out.push({ t, x, y, z, yaw, s: [big * 1.2, big, big * 1.2], col: TUFT[c], r: TUFT_R });
-      rec[['shrub', 'rock', 'tuft'][t]]++;
+      rec[['shrub', 'rock', 'tuft', 'sapling', 'log'][t]]++;
       if (seoul) {
         // Cache only five clearance bits per clump. Expand individual grass
         // instances close to the player, never for the whole 500 m tile.
         let mask = 0;
         for (let j = 0; j < 5; j++) {
           const [u, v] = offset(x, z, yaw, j);
-          if (cover(u, v) === 1 && !rd(u, v, 1.6, 9) && !inB(u, v)) mask |= 1 << j;
+          if (cover(u, v) === 1 && !inCampus(u, v) && !rd(u, v, 1.6, 9) && !inB(u, v)) mask |= 1 << j;
         }
         out[out.length - 1].grass = mask;
       }
@@ -183,17 +290,21 @@ export function make(L) {
   }
   const placeSteps = o => { const r = run(placeGen(o)); placeSteps.last = placeGen.last; return r; };
   const create = o => {
-    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), AZ = new THREE.Vector3(0, 0, 1), C = new THREE.Color();
+    const campuses = (o.manifest?.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
     const scene = o.scene, extra = [];
     const mk = (geo, mat, max, name) => { const m = new THREE.InstancedMesh(geo, mat, max); m.name = name; m.count = 0; m.visible = false; m.setColorAt(0, C.setRGB(1, 1, 1)); scene.add(m); extra.push(m); return m; };
-    const rock = mk(rockGeo(), new THREE.MeshLambertMaterial({ vertexColors: true }), MAX[1], 'hill-rocks');
+    const bare = isBare(o.streamer.mats?.tree1?.color), leaves = foliage(leafMap(bare));
+    const rock = mk(rockGeo(), granite(), MAX[1], 'hill-rocks');
     const tuft = mk(fan(13, true), foliage(null), MAX[2], 'hill-tufts');
+    const sapling = mk(saplingGeo(bare), leaves, MAX[3], 'hill-saplings');
+    const log = mk(logGeo(), new THREE.MeshLambertMaterial({ vertexColors: true }), MAX[4], 'hill-logs');
     // Transparent contact patches follow the local tangent of the DEM.
     const patch = new THREE.PlaneGeometry(2, 2, 4, 4);
     const pos = patch.attributes.position, rgba = [];
     for (let i = 0; i < pos.count; i++) {
       const d = pos.getX(i) ** 2 + pos.getY(i) ** 2;
-      rgba.push(0, 0, 0, .62 * Mmax(0, 1 - d) ** 2);
+      rgba.push(0, 0, 0, .5 * Mmax(0, 1 - d) ** 2);
     }
     patch.setAttribute('color', new THREE.BufferAttribute(new Float32Array(rgba), 4));
     patch.rotateX(-PI / 2);
@@ -202,41 +313,52 @@ export function make(L) {
     let all;
     const api = createStreetProps({
       ...o, geometry: fan(9, false),
-      material: foliage(leafMap()),
-      maxCount: MAX[0] + MAX[1] + MAX[2], radius: [R_HI, R_LO], move: 18, target: 'coll', col: true, shadow: false,
-      compute: function* (ctx) { return yield* placeGen({ ...ctx, cover: o.coverAt, seoul: inSeoul(o, ctx.tx, ctx.tz) }); }, write: () => {},
+      material: leaves,
+      maxCount: MAX[0] + MAX[1] + MAX[2], radius: [R_HI, R_LO], move: 18, target: 'land', col: true, shadow: false,
+      // Not 'coll': deep forest tiles hold no building, and need their floor most.
+      compute: function* (ctx) {
+        if (!ctx.ter((ctx.tx + .5) * C0, (ctx.tz + .5) * C0)) return null;
+        return yield* placeGen({ ...ctx, campuses, cover: o.coverAt, seoul: inSeoul(o, ctx.tx, ctx.tz) });
+      }, write: () => {},
       onRebuild: (placed, px, pz) => {
         let patches = 0;
         const H = o.heightAt;
         const tint = o.streamer.mats?.tree1?.color;
         if (tint) {
-          api.mesh.material.color.setRGB(1, 1, 1).lerp(tint, .68);
-          tuft.material.color.setRGB(1, 1, 1).lerp(tint, .32);
+          api.mesh.material.color.setRGB(1, 1, 1).lerp(tint, bare ? 0 : .68);
+          tuft.material.color.setRGB(1, 1, 1).lerp(tint, bare ? 0 : .32);
         }
-        const n = [0, 0, 0];
+        const n = [0, 0, 0, 0, 0], dense = !o.isLowSpec(), reach = dense ? 1e9 : 120;
         const fill = it => {
           if (n[it.t] >= MAX[it.t]) return;
+          // Phones spend their triangles on the trees instead.
+          if ((it.x - px) ** 2 + (it.z - pz) ** 2 > reach * reach && it.s[1] < 1.6) return;
+          // Knee-high stones and scrub are lost among the trunks from afar.
+          if (it.s[1] < (it.t === 1 ? .7 : it.t ? 0 : .95) && (it.x - px) ** 2 + (it.z - pz) ** 2 > 130 ** 2) return;
           const m = all[it.t], i = n[it.t]++;
-          Q.setFromAxisAngle(UP, it.yaw); if (it.tilt) Q.multiply(Q2.setFromAxisAngle(AX, it.tilt));
+          Q.setFromAxisAngle(UP, it.yaw); if (it.tilt) Q.multiply(Q2.setFromAxisAngle(AX, it.tilt)); if (it.pitch) Q.multiply(Q2.setFromAxisAngle(AZ, it.pitch));
           m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)));
-          m.setColorAt(i, C.setRGB(...it.col));
+          m.setColorAt(i, C.setRGB(...(bare && (it.t === 0 || it.t > 1 && it.t < 4) ? (it.t === 2 ? STRAW : TWIG)[Mfloor(it.yaw * 9) % 4] : it.col)));
           const { x, z } = it;
-          if (patches < shade.instanceMatrix.count && (x-px)**2 + (z-pz)**2 < (it.t === 2 ? 36 : 85)**2) {
+          if (it.t < 3 && patches < shade.instanceMatrix.count && (x-px)**2 + (z-pz)**2 < (it.t === 2 ? 36 : 85)**2) {
             const w = it.s[0] * (it.t === 2 ? .82 : 1.03), d = it.s[2];
             const dx = (H(x+w,z) - H(x-w,z)) * .5, dz = (H(x,z+d) - H(x,z-d)) * .5;
             shade.setMatrixAt(patches++, M4.set(w,0,0,x, dx,1,dz,H(x,z)+.029, 0,0,d,z, 0,0,0,1));
           }
         };
-        const dense = !o.isLowSpec();
         for (const it of placed) {
           fill(it);
           if (!dense || !it.grass || (it.x - px) ** 2 + (it.z - pz) ** 2 > 74 ** 2) continue;
           for (let j = 0; j < 5; j++) {
             if (!(it.grass & (1 << j))) continue;
             const [x, z, yaw] = offset(it.x, it.z, it.yaw, j);
-            const size = .16 + .33 * hash(z, x);
-            fill({ t: 2, x, y: H(x, z), z, yaw, s: [size * 1.45, size, size * 1.45],
-              col: TUFT[(j + Mfloor(it.yaw)) % 4] });
+            const q = hash(z, x), k = hash(x * .7, z * 1.3), y = H(x, z), c = (j + Mfloor(it.yaw)) % 4;
+            // Understory: seedlings and low azaleas, dead twigs, stones, some dry grass
+            if (q < .4) { const h = 1.6 + 1.5 * k * k; fill({ t: 3, x, y, z, yaw, tilt: (k - .5) * .2, s: [h * .9, h, h * .9], col: SHRUB[c] }); }
+            else if (q < .64) { const h = .45 + .75 * k; fill({ t: 0, x, y: y - .05, z, yaw, s: [h * 1.2, h, h * 1.2], col: SHRUB[c] }); }
+            else if (q < .73) { const h = .3 + .5 * k; fill({ t: 4, x, y, z, yaw, pitch: Math.atan2(H(x + Math.cos(yaw) * h, z - Math.sin(yaw) * h) - H(x - Math.cos(yaw) * h, z + Math.sin(yaw) * h), 2 * h), s: [h, h, h], col: LOG[c] }); }
+            else if (q < .79) { const h = .15 + .4 * k * k; fill({ t: 1, x, y: y - h * .15, z, yaw, s: [h * 1.3, h * .8, h], col: ROCK[c] }); }
+            else if (q < .9) { const h = .16 + .3 * k; fill({ t: 2, x, y, z, yaw, s: [h * 1.45, h, h * 1.45], col: TUFT[c] }); }
           }
         }
         shade.count = patches;
@@ -248,8 +370,8 @@ export function make(L) {
       onDispose: () => { for (const m of extra) { scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.dispose(); } },
     });
     api.mesh.name = 'hill-shrubs';
-    api.meshes = all = [api.mesh, rock, tuft];
+    api.meshes = all = [api.mesh, rock, tuft, sapling, log];
     return api;
   };
-  return { noise, placeSteps, place: o => placeSteps(o), create };
+  return { noise, leafMap, placeSteps, place: o => placeSteps(o), create };
 }

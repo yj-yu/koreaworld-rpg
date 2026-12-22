@@ -161,6 +161,7 @@ float a=1.-fg;\
 float b=a*a;\
 fg+=.45*b*b*gap/(gap+.35*uFogFar);\
 }\
+if(uFogNear<0.)fg=1.-exp(dm/uFogNear);\
 col=mix(col,pow(uFogCol,vec3(.4545)),fg);
 #ifndef TONE_MAPPING
 col=max(col,vec3(0.));

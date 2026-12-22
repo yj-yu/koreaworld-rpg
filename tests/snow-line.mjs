@@ -32,6 +32,6 @@ globalThis.__game = {}; snowLineSync(); assert.equal(SG_U.uSnowL.value.y, 0);
 // 나무 꼭대기도 같은 높이부터 눈(tree-wind snowLineTrees, streamer swayV가 uSnowL을 붙임)
 const ts = snowLineTrees({ vertexShader: 'varying float vSnUp;' + SNOW_V, fragmentShader: 'uniform float uSnow;varying float vSnUp;' + SNOW_F });
 assert.match(ts.vertexShader, /varying float vSnY;/); assert.match(ts.vertexShader, /vSnY=\(modelMatrix\*instanceMatrix/);
-assert.match(ts.fragmentShader, /uniform vec2 uSnowL;/); assert.match(ts.fragmentShader, /uSnowL\.y\*\.6\*smoothstep\(uSnowL\.x,uSnowL\.x\+150\.,vSnY\)/);
+assert.match(ts.fragmentShader, /uniform vec2 uSnowL;/); assert.match(ts.fragmentShader, /float snA=max\(uSnow,uSnowL\.y\*smoothstep\(uSnowL\.x,uSnowL\.x\+150\.,vSnY\)\);/);
 assert.match(readFileSync(new URL('../src/streamer.js', import.meta.url), 'utf8'), /s\.uniforms\.uSnowL = SG_U\.uSnowL;\s*snowLineTrees\(s\);/);
 console.log('snow-line OK', { hallasanJan: at('2027-01-15', 33.36, 126.53), seoulJan: se });

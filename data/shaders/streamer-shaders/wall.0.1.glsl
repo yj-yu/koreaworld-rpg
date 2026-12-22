@@ -40,7 +40,7 @@ float t45Lit(ivec4 cell, int kind) {
   return 1.0 - step(rate, t45Sample(cell.x, cell.y, cell.z));
 }
 uniform float uNight,uWet,uSnow;uniform vec3 uSkyTint;
-#define WSN (mix(vec3(.93),uSkyTint,.22)*mix(1.,.42,uNight))
+#define WSN (mix(vec3(.90,.935,.98),uSkyTint,.22)*mix(1.,.42,uNight))
 uniform float uFacadeFill,uR01Giwa,uR01Granite;\
 uniform highp sampler2DArray tR01Colour,tR01Data;\
 uniform float uWallRough;\
@@ -65,6 +65,19 @@ float r02At(vec2 u,vec2 o,vec2 dx,vec2 dy,float m){\
 float l=log2(max(max(length(dx),length(dy))*512.,1e-6)),e=(.5*exp2(clamp(l,0.,4.))+.5)/512.;\
 return mix(textureGrad(tR01At,o+clamp(fract(u),e,1.-e)*.5,dx*.5,dy*.5).b,m,S(3.,4.,l));\
 }\
+/* cladding colour */
+vec4 claddingOf(vec3 c){
+float q=(c.b-c.r)*10./max(c.r+c.g+c.b,1e-4)-.55;
+vec4 k=vec4(.5,.45,.375,0.);
+k=mix(k,vec4(.4,.39,.37,.5),S(.15,.17,q));
+k=mix(k,vec4(.44,.455,.47,1.),S(.33,.35,q));
+k=mix(k,vec4(.42,.36,.29,.5),S(.49,.51,q));
+k=mix(k,vec4(.24,.25,.26,1.),S(.65,.67,q));
+k=mix(k,vec4(.2,.135,.095,0.),S(.79,.81,q));
+k=mix(k,vec4(.1,.11,.12,1.),S(.91,.93,q));
+return mix(k,vec4(.09,.112,.144,1.),S(1.14,1.16,q));
+}
+/* /cladding colour */
 vec3 r12Rg(vec3 c,int sd,float by,out int a){\
 a=0;\
 vec2 p=floor(vR01W.xz/100.);\

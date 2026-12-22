@@ -10,11 +10,12 @@
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 import { hash, isBldg, pip } from './alley-life.js';
 import { boxPool } from './box-pool.js';
+import { bench } from './park-furniture.js';
 // not neighbourhood parks: an open lawn with its own plaza model (no trees, pergola or exercise yard on it)
 export const OPEN_LAWN = new Set(['서울광장']);
 const R = 380, MAXB = 9000;
 const lin = c => c.map(v => v ** 2.2);
-const TIMBER = lin([.5, .32, .2]), WOOD = lin([.55, .38, .22]), IRON = lin([.18, .18, .2]), DIRT = lin([.56, .47, .36]);
+const TIMBER = lin([.44, .34, .25]), DIRT = lin([.56, .47, .36]);
 const YEL = lin([.92, .76, .2]), GRN = lin([.25, .6, .35]), BLU = lin([.2, .42, .78]), STEEL = lin([.6, .6, .62]);
 export const area = P => { let a = 0; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) a += P[j * 2] * P[i * 2 + 1] - P[i * 2] * P[j * 2 + 1]; return Math.abs(a) / 2; };
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
@@ -45,6 +46,7 @@ export function createSmallParksSeoul({ THREE }, scene) {
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
   let PK = [], mesh = null, key = '', tkey = '', dead = 0, colls = [], freeT = [];
   const BM = new Float32Array(MAXB * 16), BC = new Float32Array(MAXB * 3);
+  const takenBy = scene.userData.smallParkTaken = new Map();
   const stats = scene.userData.smallParks = { parks: 0, yards: 0, pergolas: 0, benches: 0, trees: 0, last: [], maxMs: 0 };
   fetch(new URL('data/seoul-small-parks.json', document.baseURI)).then(r => r.json()).then(j => {
     PK = (j.p || []).map(([nm, a, P], i) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let k = 0; k < P.length; k += 2) { x0 = Math.min(x0, P[k]); x1 = Math.max(x1, P[k]); z0 = Math.min(z0, P[k + 1]); z1 = Math.max(z1, P[k + 1]); } return { i, nm, P, x0, z0, x1, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 }; });
@@ -124,7 +126,7 @@ export function createSmallParksSeoul({ THREE }, scene) {
         for (const a of [-1.95, 1.95]) box(a, gy + 2.7, 0, [.18, .22, 4.8], TIMBER);
         for (let k = 0; k < 11; k++) box(0, gy + 2.88, -2.2 + k * .44, [4.8, .12, .1], TIMBER);
         // two benches under it facing each other
-        for (const sd of [-1, 1]) { box(0, gy + .45, sd * 1.35, [2.6, .06, .42], WOOD); box(0, gy + .75, sd * 1.58, [2.6, .4, .05], WOOD); for (const a of [-1.1, 1.1]) box(a, gy + .21, sd * 1.35, [.06, .42, .4], IRON); }
+        for (const sd of [-1, 1]) bench((lx, y, lz, sz, col, p) => box(-sd * lx, gy + .1 + y, sd * (1.35 - lz), sz, col, -sd * (p || 0)), 1.3);
         taken.push([px, pz, 5]); stats.pergolas++; stats.last = [['pergola', px, pz, yaw], ...stats.last].slice(0, 8);
       }
     }
@@ -136,8 +138,7 @@ export function createSmallParksSeoul({ THREE }, scene) {
       const { at, box } = put(x, z, yaw);
       if (![[-.8, 0], [.8, 0], [0, -.3], [0, .3]].every(([a, b]) => ok(...at(a, b), 1.2))) continue;
       const gy = H(x, z);
-      box(0, gy + .45, 0, [1.6, .06, .45], WOOD); box(0, gy + .75, -.22, [1.6, .4, .05], WOOD);
-      for (const a of [-.65, .65]) box(a, gy + .21, 0, [.06, .42, .42], IRON);
+      bench((lx, y, lz, sz, col, p) => box(lx, gy + y, lz, sz, col, p));
       taken.push([x, z, 8]); nb++; stats.benches++;
     }
     // trees: edge row, then a sparse inner grid
@@ -146,6 +147,7 @@ export function createSmallParksSeoul({ THREE }, scene) {
     const tree = (x, z) => { const r = hash(Math.round(x * 7), Math.round(z * 7)), pine = r < .3; trees.push([x, H(x, z), z, pine ? 1 : 0, pine ? 6 + r * 6 : 6.5 + (r - .3) * 4, r * 20]); taken.push([x, z, 3]); stats.trees++; };
     for (const [x, z] of edgeWalk(P, 7, 1.8)) { yield; if (treeOk(x, z)) tree(x, z); }
     for (let x = Math.ceil(pk.x0 / 9) * 9; x <= pk.x1; x += 9) for (let z = Math.ceil(pk.z0 / 9) * 9; z <= pk.z1; z += 9) { yield; if (hash(x, z) < .35 && edgeD(x, z, P) > 5 && treeOk(x, z)) tree(x, z); }
+    takenBy.set(pk.i, taken); // park-planting.js plants around these
     return { boxes, trees, coll: cl };
   }
   function plant(T) {
@@ -204,7 +206,7 @@ export function createSmallParksSeoul({ THREE }, scene) {
   return {
     get count() { return mesh ? mesh.count : 0; }, // the shared box pool total
     dispose() {
-      dead = 1; clearInterval(tick); cancelAnimationFrame(raf); jobs.clear();
+      dead = 1; clearInterval(tick); cancelAnimationFrame(raf); jobs.clear(); delete scene.userData.smallParkTaken;
       const ex = G()?.streamer?.collider?.extra;
       if (ex) for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
       for (const f of freeT) f(); freeT = [];

@@ -19,7 +19,10 @@ const QUALITY = {
   cinematic: ['시네마틱', 2, 4096, 512],
 };
 const QO = Object.keys(QUALITY);
-const DAY_GAIN = 2.9, CLOUD_GAIN = 1.55;
+const DAY_GAIN = 2.9, CLOUD_GAIN = 2.6;
+// A camera opens up on a grey street until the sky turns pale. The whole sky lights
+// the ground, so shade is soft but asphalt still shows. Estimates from photographs.
+const GREY_FILL = 1.2, GREY_PROBE = .9, GREY_EXPOSURE = .22;
 // Clear noon only: sunlight, sky fill and probe. The probe alone made every
 // shaded wall blue. Light bounced between buildings is closer to neutral, so
 // part of the fill moves to the hemisphere light. Matched by eye, not measured.
@@ -92,14 +95,16 @@ export function skyLock(presets, current, apply, offline) {
 
 export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast, here = null }) {
   let qTok = 0, todIndex = 0, cutaway = false, quality = 'high', envRT = null, disposed = false;
-  const skyglow = { value: 0 }, hAmt = { value: .08 }, ovc = { value: 0 };
-  Object.assign(sky.material.uniforms, { uCitySkyglow: skyglow, uHa: hAmt, uOvc: ovc });
+  const skyglow = { value: 0 }, hAmt = { value: .08 }, ovc = { value: 0 }, airK = { value: 0 }, airC = { value: scene.fog?.color }; // colour of rain, snow or fog air, and the layer height over its length
+  Object.assign(sky.material.uniforms, { uCitySkyglow: skyglow, uHa: hAmt, uOvc: ovc, uAir: airC, uAirK: airK });
   // Vite already folded the four cloud layers into the shared sky source.
   if (SKY_FRAG) {
     const src = sky.material.fragmentShader;
     const packed = typeof __PACKED_SKY__ !== 'undefined' && __PACKED_SKY__;
     sky.material.fragmentShader = (packed ? src : cloudSky(src))
-      .replace('#include <tonemapping_fragment>', SKY_FRAG);
+      .replace('#include <tonemapping_fragment>', SKY_FRAG)
+      // The sky fades into the air of rain, snow or fog, most at the horizon. Fog is mixed after tone mapping, so this is too.
+      .replace('#include <colorspace_fragment>', m => m + '\nif(uAirK>0.)gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(uAir,1.)).rgb,1.-exp(-uAirK/max(direction.y,.02)));');
   }
   sky.material.needsUpdate = true;
   const defMieG = sky.material.uniforms.mieDirectionalG.value;
@@ -108,7 +113,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   const pmrem = new SkyProbe(renderer), envScene = new THREE.Scene(), envSky = new Sky();
   envSky.scale.setScalar(10);
   envSky.material.uniforms.time = sky.material.uniforms.time;
-  if (SKY_FRAG) { Object.assign(envSky.material.uniforms, { uCitySkyglow: { value: 0 }, uHa: hAmt, uOvc: ovc }); envSky.material.fragmentShader = sky.material.fragmentShader; }
+  if (SKY_FRAG) { Object.assign(envSky.material.uniforms, { uCitySkyglow: { value: 0 }, uHa: hAmt, uOvc: ovc, uAir: airC, uAirK: airK }); envSky.material.fragmentShader = sky.material.fragmentShader; }
   const envGroundMat = new THREE.MeshBasicMaterial({ color: 0x4e4c48, side: THREE.DoubleSide });
   const envGround = new THREE.Mesh(new THREE.PlaneGeometry(18, 18).rotateX(-Math.PI / 2), envGroundMat);
   envGround.position.y = -2;
@@ -234,7 +239,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     curP = p; streamer?.setTod?.(p); landmarks?.setTod?.(p);
     moon.set(p0.id === 'night' ? mn : null, 1 - ocv);
     if (mn) starLoad(); starSet();
-    B = { sun: sun.intensity, hemi: hemi.intensity, env: scene.environmentIntensity, exp: renderer.toneMappingExposure, fog: scene.fog.color.clone(),
+    B = { sunCol: sun.color.clone(), sun: sun.intensity, hemi: hemi.intensity, env: scene.environmentIntensity, exp: renderer.toneMappingExposure, fog: scene.fog.color.clone(),
       cc: su.cloudCoverage?.value ?? 0, tb: su.turbidity.value, rl: su.rayleigh.value };
     // 시간대가 바뀌면 날씨까지 반영한 하늘로 한 번만 굽는다.
     setOvercast(ocv, true);
@@ -297,11 +302,12 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     const gain = noon ? DAY_GAIN + (CLOUD_GAIN - DAY_GAIN) * o : 1 + ((LOW_GAIN[curP.id] || 1) - 1) * (1 - late);
     const clear = noon ? 1 - o : 0, above = high * clear;
     sun.intensity = B.sun * (1 - .8 * o) * (1 - .35 * d) * gain * (1 + (CLEAR_SUN - 1) * clear) * (1 + (HIGH_SUN - 1) * above);
-    hemi.intensity = B.hemi * (1 + .5 * o) * gain * (1 + (CLEAR_FILL - 1) * clear) * (1 + (HIGH_FILL - 1) * above);
-    scene.environmentIntensity = B.env * (1 + .6 * o) * gain * (1 + (CLEAR_PROBE - 1) * clear) * (1 + (HIGH_PROBE - 1) * above); renderer.toneMappingExposure = B.exp * (1 - .12 * o);
+    hemi.intensity = B.hemi * (1 + (noon ? GREY_FILL : .5) * o) * gain * (1 + (CLEAR_FILL - 1) * clear) * (1 + (HIGH_FILL - 1) * above);
+    scene.environmentIntensity = B.env * (1 + (noon ? GREY_PROBE : .6) * o) * gain * (1 + (CLEAR_PROBE - 1) * clear) * (1 + (HIGH_PROBE - 1) * above); renderer.toneMappingExposure = B.exp * (1 + (noon ? GREY_EXPOSURE : -.12) * o);
     if (noon) {
       hemi.color.setHex(0xfff1df).lerp(_fg.setHex(0xf4f5f6), o);
       hemi.groundColor.setHex(0xad9e8d);
+      sun.color.copy(B.sunCol).lerp(_fg.setHex(0xf2f5fa), .85 * o); // cloud light has no warm sun in it
     }
     sun.shadow.intensity = noon ? .94 - .58 * o * o : 1;
     if (import.meta.env?.DEV) lab?.apply(sun, hemi, scene, renderer, G[curP.id]?.[0] || curP.sunColor);
@@ -320,7 +326,8 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   // 비,눈 오는 날 흐린 하늘: 구름 덮개,탁도를 올리고 햇빛을 줄이고 하늘 채움광을 늘려 그림자를 지우고, 안개를 같은 밝기의 회색으로.
   // 반사(환경맵)도 회색 하늘로 다시 굽는다(젖은 도로가 맑은 하늘을 비추지 않게). 값은 applyTod가 잡은 기준(B)에서만 계산해 누적되지 않는다.
   // 먼지 하늘(d 0~1, weather.dust; y 황사면 참): 하늘 탁도를 올리고 햇빛을 줄이고 안개를 회갈색(황사는 누런 흙빛)으로 (추정: 색은 사진 어림)
-  function setOvercast(o, force = false, d = dsv, y = dsy) {
+  function setOvercast(o, force = false, d = dsv, y = dsy, air = airK.value) {
+    airK.value = air || 0;
     o = Math.min(1, Math.max(0, +o || 0)); d = Math.min(1, Math.max(0, +d || 0)); y = !!y;
     const same = (a, b) => Math.abs(a - b) < 2e-3 && (a !== 0 || b === 0);
     if (!B || disposed || (!force && same(o, ocv) && same(d, dsv) && y === dsy)) return;
@@ -334,7 +341,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     applyLighting(o, d);
     streamer?.setSkyCover?.(o); // 유리와 물이 비추는 하늘색도 흐린 하늘을 따라가게
     const l = B.fog.r * .3 + B.fog.g * .59 + B.fog.b * .11;
-    scene.fog.color.copy(B.fog).lerp(_fg.setRGB(l, l * 1.01, l * 1.03), .75 * o);
+    scene.fog.color.copy(B.fog).lerp(_fg.setRGB(l, l * 1.01, l * 1.03), (air ? .92 : .75) * o);
     if (d > 0) scene.fog.color.lerp(y ? _fg.setRGB(l * 1.2, l * 1.02, l * .68) : _fg.setRGB(l * 1.05, l, l * .9), .6 * d);
     if (force || Math.abs(o - envO) > .2 || ((o === 0 || o === 1) && o !== envO) || Math.abs(d - envD) > .2 || (d === 0 && envD !== 0)) {
       envO = o; envD = d; refreshProbe();

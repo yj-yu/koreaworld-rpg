@@ -12,6 +12,7 @@
 - 공개 시험판: 배포할 때마다 게임 옆에 `/webgpu.html`로 함께 올라갑니다. 저장 기록은 원래 게임과 같은 칸을 씁니다. 만들다 실패해도 원래 게임 배포는 멈추지 않습니다.
 - 화질 단계: `?tier=top|high|medium|phone`으로 고정합니다. 단계는 `src/webgpu/light/tiers.js`에 있습니다.
 - 시간 재기: `?time=1`로 열고 콘솔에서 `await __koopTimes()`를 실행하면 프레임 간격, 스크립트 시간, 패스별 GPU 시간이 나옵니다.
+- 보호장치: WebGPU가 없거나 준비에 실패하면 처음부터 원래 게임을 열고, 도중에 멈추면 원래 게임의 같은 자리에서 이어 갑니다. 실패는 하루 동안 기억합니다 (`src/webgpu/guard.js`, `public/lib/come-back.js`).
 - 비교: `npm run test:webgpu [장면]`이 원래 셰이더와 새 재질을 같은 값으로 그려 픽셀을 대조합니다. 재질을 옮길 때마다 `tests/webgpu/scenes/`에 장면을 추가합니다.
 - 남은 일: 콘솔의 `__koopUnported`가 아직 옮기지 않은 재질을 보여 줍니다. 통째로 만든 셰이더는 옮길 때까지 숨기고, 덧댄 셰이더는 기본 재질로 그립니다.
 - 구조: `src/webgpu/three.js`가 `three`를 대신하고, `scripts/vite-webgpu.mjs`가 게임 코드의 몇 줄을 빌드할 때만 바꿉니다. 재질은 `src/webgpu/ports/`에 분야별로 둡니다. 덧댄 셰이더는 실행 중에 게임의 GLSL 글을 읽어 노드로 옮기므로, 원본을 고치면 새 렌더러에도 반영됩니다. 빛은 `light/`, 가려진 것을 빼는 계산은 `cull/`에 있습니다.
@@ -57,3 +58,13 @@ Until it is complete, the new renderer only exists as a separate build. The defa
 23. `copyTextureToTexture` from a picture that was never uploaded copies nothing. `renderer.js` uploads it first.
 24. The frame rate sampler of the game must not touch the quality here. The renderer sets `ownsPace` and changes its own resolution.
 25. Three keeps the notes of every shader builder and never calls `onUploadCallback` here. `memory.js` drops the notes and makes the calls.
+26. `still.js` writes the values of an object only when something it uses has changed. A new value that differs from object to object needs `onObjectUpdate` with `followsObject` if Three already compares its source, or it keeps the slow path. `__koopRenderer.picture.still.reasons` lists shaders on the slow path, and `still.off = true` writes everything, to tell whether a wrong picture comes from here.
+27. Three sends every attribute marked `DynamicDrawUsage` to the GPU in each pass, changed or not. `memory.js` goes by the version, like `WebGLRenderer`. Set `needsUpdate` after changing an array.
+28. Raw GL calls do nothing here and give no error. The street name signs stayed black because of one. `cells.js` changes parts of a picture on both backends.
+29. A new `scene.environment` picture changes the key of every lit shader, and Three builds about 110 of them again. `environment.js` keeps one picture node per scene and only changes what it holds.
+30. A new street needs many shaders at once. `build-pace.js` gives them 6 ms per frame. What is not built yet waits a few frames instead of stopping the picture.
+31. Three places an instance that has its own shape (`morphTexture`) itself, after the patch has run. A patch may still read `instanceMatrix`, so the runner hands it out there too.
+
+### Devices that cannot run it
+
+`guard.js` looks for a usable GPU before the renderer starts. No WebGPU, a software adapter, limits that are too small, an error or 12 seconds without an answer open the normal game instead. If the device is lost or runs out of memory during play, the page changes to the normal game and `public/lib/come-back.js` puts the player back at the same place, looking the same way. The failure is remembered for a day. `?tier=` ignores the memory, `?gpu=` turns the guard off. `node tests/webgpu-guard.mjs` covers all of these.

@@ -1,7 +1,7 @@
 // 나무 흔들림(src/tree-wind.js): 실황 바람의 풍속, 풍향으로 잎 덩어리 휨 벡터, 셰이더 연결
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { swayWindMs, treeWind, SWAY_K, SWAY_GLSL, SWAY_GLSL_M, SWAY_U, waveK, waveLake, waveHan, windSync, SNOW_V, SNOW_F } from '../src/tree-wind.js';
+import { swayWindMs, treeWind, SWAY_K, SWAY_GLSL, SWAY_GLSL_M, SWAY_U, waveK, waveLake, waveHan, windSync, SNOW_V, SNOW_F, SNOW_BARK } from '../src/tree-wind.js';
 
 // 1. 풍속: 실황이면 실황 값, 아니면 고른 날씨(바람 12 m/s), 기본 3.6
 assert.equal(swayWindMs({ liveOn: true, mode: 'wind', liveData: { windSpeedMs: 2 } }), 2, '실황이 고른 날씨보다 먼저');
@@ -44,7 +44,12 @@ assert.match(hn, /^uniform float uWave;/); assert.match(hn, /g\.x\*\.16\*uWave/)
 assert.match(src, /uWave: SWAY_U\.uWave/); assert.match(src, /waveLake\(SH\.lake\[1\]\)/);
 const hr = fs.readFileSync(new URL('../src/hanriver.js', import.meta.url), 'utf8');
 assert.match(hr, /uWave: SWAY_U\.uWave/); assert.match(hr, /waveHan\(_hanWater\.f\)/);
-// 8. 나무 위 눈: 바닥과 같은 uSnow, 위를 보는 면만, 최대 50%
+// 8. 나무 위 눈: 바닥과 같은 uSnow. 눈이 없으면 셰이더가 통째로 건너뛰고(마른 날 그림 표본도 안 읽음), 가지 바로 위 화소에만 흰 줄, 잎은 윗면에 덩어리
 assert.match(src, /uSnow: _px\.uSnow/); assert.match(src, /\['color_fragment', SNOW_F \+ \(bl \? BLOOM_F : ''\)\]/); assert.match(src, /SWAY_GLSL \+ '\\n' \+ SNOW_V/);
-assert.match(SNOW_V, /instanceMatrix\)\*objectNormal/); assert.match(SNOW_F, /uSnow\*\.5\*smoothstep\(\.4,\.95,vSnUp\)/);
+assert.match(SNOW_V, /instanceMatrix\)\*objectNormal/);
+assert.match(SNOW_F, /^if\(uSnow\+uSnowL\.y>0\.\)\{/); assert.match(SNOW_F, /texture2D\(map,vMapUv-snY\*/); assert.match(SNOW_F, /vec2 snY=dFdy\(vMapUv\)/); assert.ok(SNOW_F.endsWith('}'));
+for (const line of SNOW_F.split('\n')) assert.ok(!/.#(if|endif)/.test(line), 'directive on its own line');
+// 줄기에도 같은 값, 위를 보는 쪽만
+assert.match(src, /s\.uniforms\.uSnow = _px\.uSnow; s\.fragmentShader = pFrag\(pFrag\(s\.fragmentShader, \[\['common', 'uniform float uSnow;'\], \['normal_fragment_maps', SNOW_BARK\]\]\), SH\.misc\.bark\)/);
+assert.match(SNOW_BARK, /dot\(normal,viewMatrix\[1\]\.xyz\)/);
 console.log('tree-wind OK', top(10).toFixed(4));

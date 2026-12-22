@@ -233,6 +233,7 @@ export function portLake( material ) {
 
 		const fg = smoothstep( uFogNear, uFogFar, dm ).toVar();
 		{const gap=max(dm.sub(55.),0.),a=float(1).sub(fg),b=a.mul(a);fg.addAssign(b.mul(b).mul(.45).mul(gap).div(gap.add(uFogFar.mul(.35))));}
+		fg.assign( uFogNear.lessThan( 0. ).select( float( 1 ).sub( exp( dm.div( uFogNear.min( - 1e-3 ) ) ) ), fg ) );
 		col.assign( mix( col, pow( uFogCol, vec3( .4545 ) ), fg ) );
 		col.assign( max( col, vec3( 0. ) ) );
 		col.assign( col.mul( col ).mul( add( .92, mul( .59, min( col, vec3( 1. ) ) ) ) ) );

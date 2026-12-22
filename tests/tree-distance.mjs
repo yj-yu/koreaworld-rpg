@@ -222,4 +222,42 @@ assert.equal(stream.mats.farLeaf.map, stream.mats.tree1.map);
 assert.equal(stream.mats.farLeaf.color, stream.mats.tree1.color);
 assert.equal(stream.mats.far.map, stream.mats.tree0.map);
 assert.ok(stream.mats.far.map && stream.mats.far.alphaTest > 0);
+// A closed forest in a near tile: each tree stands either in the full crown
+// and trunk pools or in the distant pool. Lone trees stay whole much further.
+{
+  const pools = Object.fromEntries(['pineC', 'pineT', 'farC'].map(k => {
+    const im = treeInstances(geometry, material, 8192);
+    im.treeSlot = k;
+    return [k, { im, hs: new Set() }];
+  }));
+  const near = Object.values(pools), fill = treePacker(near), rows = [];
+  for (let x = 2; x < 250; x += 6) for (let z = 2; z < 500; z += 6) rows.push([x, z]);
+  const forest = rows.length;
+  rows.push([340, 60], [380, 160]); // lawn trees
+  const a = new Float32Array(rows.length * 16);
+  rows.forEach(([x, z], i) => world.makeScale(12, 12, 12).setPosition(x, 0, z).toArray(a, i * 16));
+  const lod = { pine: true };
+  for (const p of near) attachTrees({ p, a, b: [250, 5, 250, 400], on: false, lod });
+  const cam = new OrthographicCamera(-900, 900, 900, -900, -900, 900);
+  const at = (x, y, z) => { cam.position.set(x, y, z); cam.updateMatrixWorld(); fill(cam, true); };
+  const keys = p => Array.from({ length: p.im.count }, (_, i) => p.im.instanceMatrix.array[i * 16 + 12] + ',' + p.im.instanceMatrix.array[i * 16 + 14]);
+  at(120, 2, 120);
+  const crowns = keys(pools.pineC), trunks = keys(pools.pineT), far = keys(pools.farC);
+  assert.deepEqual(crowns, trunks, 'every crown keeps its trunk');
+  assert.equal(new Set([...crowns, ...far]).size, rows.length, 'no tree lost');
+  assert.equal(crowns.length + far.length, rows.length, 'no tree drawn twice');
+  assert.ok(crowns.length < forest / 4 && crowns.length > 200, `full trees ${crowns.length}`);
+  for (const [x, z] of rows.slice(forest)) assert.ok(crowns.includes(x + ',' + z), 'lone tree stays whole');
+  for (const [x, z] of rows) if (Math.hypot(x - 120, z - 120) < 45) assert.ok(crowns.includes(x + ',' + z));
+  // Walk away and back: the same partition, never a stale copy.
+  at(120, 2, 420);
+  assert.equal(new Set([...keys(pools.pineC), ...keys(pools.farC)]).size, rows.length);
+  at(120, 2, 120);
+  assert.deepEqual(new Set(keys(pools.pineC)), new Set(crowns));
+  // Seen from high above, no crown is drawn leaf by leaf.
+  at(120, 340, 120);
+  assert.equal(pools.pineC.im.count, 0);
+  for (const p of near) p.im.dispose();
+}
+
 console.log('Mid-distance trees', { bytes, samples });

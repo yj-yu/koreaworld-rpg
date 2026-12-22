@@ -129,6 +129,7 @@ export function createFallenLeaves({ THREE }, scene) {
     if (dead) return;
     const g = G(), P = g?.st?.pos;
     if (!P) return;
+    if (mesh) mesh.visible = !(g.weather?.lying > .25); // under the snow
     const k = Math.round(P.x / 25) + ',' + Math.round(P.z / 25) + ',' + (g.streamer?.boulevardTrees?.length | 0);
     if (k === key) return;
     key = rebuild(P.x, P.z) ? k : '';

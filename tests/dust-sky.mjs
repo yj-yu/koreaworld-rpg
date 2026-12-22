@@ -65,5 +65,5 @@ try {
   if (doc) globalThis.document = doc; else delete globalThis.document;
 }
 // 3. main.js가 날씨 먼지 값을 넘긴다
-assert.match(readFileSync('src/main.js', 'utf8'), /env\.setOvercast\([^\n]*, false, weather\.dust \|\| 0, weather\.dustY\)/);
+assert.match(readFileSync('src/main.js', 'utf8'), /env\.setOvercast\([^\n]*, false, weather\.dust \|\| 0, weather\.dustY, weather\.air\)/);
 console.log('dust-sky OK');

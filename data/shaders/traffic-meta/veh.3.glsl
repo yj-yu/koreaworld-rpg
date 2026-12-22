@@ -232,6 +232,7 @@ pane=w?2.:0.;
 }
 if(uCab[3]<.5)pane=0.;
 if(uCab[3]>1.5&&uCab[3]<2.5&&(k==5.||k==6.)&&max(diffuseColor.r,diffuseColor.b)<.013&&p.y>1.24&&(abs(p.x)>1.215&&abs(p.z)<5.25?abs(p.x)<1.27&&p.y<2.58:abs(p.z)>5.2&&p.y<2.9)||uCab[3]==2.&&k==6.&&max(diffuseColor.r,diffuseColor.b)<.013&&abs(p.z)>5.2&&abs(p.x)>.5&&p.y>.57&&p.y<1.34)pane=9.;
+#ifdef CAR_BUS
 if(pane>1.5&&uCab[3]<2.5){
 vec3 Vv=normalize(vViewPosition),Vo=cabO(Vv),amb=vec3(0.),sunO=vec3(0.,1.,0.),sunC=vec3(0.),world=vec3(0.),m,c;
 float day=1.-n,far=length(vViewPosition),lod=1.-smoothstep(35.,60.,far),lit=n*pkd*float(mod(vB.a,32.)<15.5),g;
@@ -278,6 +279,7 @@ diffuseColor.rgb=vec3(0.);roughnessFactor=.9;metalnessFactor=0.;
 totalEmissiveRadiance=inside*(side?vec3(.6,.68,.65):vec3(.76,.82,.8))*(1.-F)+world*F*1.25;
 pane=0.;busK=1.;
 }
+#endif
 if(pane>0.){
 vec3 Vv=normalize(vViewPosition),Vo=cabO(Vv),No=cabO(normal);
 float rough=.105,day=1.-n;
