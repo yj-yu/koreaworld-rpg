@@ -131,8 +131,13 @@ assert.ok(names(['src/instance-prefix.js']).includes('traffic-signals.mjs'));
 for (const file of ['public/chunks/manifest.json', 'public/chunks/c_-19_8.bin', 'scripts/fit-tower-driveways.mjs']) {
   assert.ok(names([file]).includes('tower-driveways.mjs'), file);
 }
-for (const file of ['scripts/fit-tower-driveways.mjs', 'scripts/build-side-roads.mjs', 'public/data/side-roads.json']) {
+for (const file of ['scripts/fit-tower-driveways.mjs', 'scripts/build-side-roads.mjs']) {
   assert.ok(names([file]).includes('traffic-smooth.mjs'), file);
+}
+// Keep the simulations that read the road table alongside its generation check.
+const sideRoadTests = names(['public/data/side-roads.json']);
+for (const name of ['traffic-smooth', 'lane-discipline', 'traffic-drive', 'traffic-natural', 'traffic-roundabouts']) {
+  assert.ok(sideRoadTests.includes(name + '.mjs'), 'side-roads.json should select ' + name);
 }
 assert.ok(names(['public/data/parking/p_-1_-1.bin']).includes('parking-crossings.mjs'));
 const derived = ['han-reflections', 'project-atlas', 'promote-local-assets', 'regional-night-lights', 'regress-playgrounds', 'twin'];
@@ -214,6 +219,7 @@ for (const check of [plan(['package.json']), withPackage(pc, 'package-lock.json'
 assert.equal(plan(['README.md', 'docs/guide.md']).docsOnly, true);
 assert.equal(plan(['public/new.js']).docsOnly, false);
 assert.ok(names(['public/npc/npc.js']).includes('npc-sim.mjs'));
+assert.ok(names(['public/chunks/c_-1_1.bin']).includes('traffic-smooth.mjs'), 'road tables follow the roads in the chunks');
 // A test that checks the text of a shared file runs with it. Main broke when tree-lamps.mjs was left out for npc.js.
 assert.ok(names(['public/npc/npc.js']).includes('tree-lamps.mjs'));
 assert.ok(!names(['public/npc/npc.js']).includes('regional-hwaseong-walls.mjs'), 'a minute of simulation stays with the nightly run');

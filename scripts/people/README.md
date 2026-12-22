@@ -20,6 +20,7 @@ Names are `faces`, `shared`, `skins` and `marks` (parts of `shared` that build i
 | `tops.py`, `tops_paint.py` | shirts, knits, vest, blazer, fleece and long coats |
 | `tops_more.py`, `more_paint.py` | short sleeves, tank top, scrubs, work and leather jackets, safety vest, dungaree bib and straps, apron |
 | `hanbok.py`, `hanbok_paint.py` | jeogori, chima, baji and durumagi with their ribbons, own cuts |
+| `block.py`, `creases.py`, `fine.py` | tops and coats drafted from measurements of the body itself, the folds drawn on their flat panels, and the last fine settling of the cloth |
 | `sit.py`, `poses.mjs` | the same clothes draped once more on seated people |
 | `bottoms.py`, `bottoms_paint.py` | trousers, shorts, leggings, skirts, dresses, tunic and dungarees |
 | `ready.py` | garments other people made for MakeHuman under CC0 or CC BY, refitted: a garment on a MakeHuman mesh follows our bodies. Downloads what it needs into `--ready <folder>`. Credits in docs/ASSETS.md |
@@ -47,6 +48,10 @@ Rules that keep the parts interchangeable:
 - Never give somebody in a skirt or dress the clip `sitChin`: its raised ankle comes through the cloth.
 - Skirts that end above the knee sit with the plain clips (`sit`, `sitTalk`), not with crossed legs.
 - A durumagi goes over baji or trousers with a plain top below it. Over a chima, or over a jeogori with its ribbon, the lower layer comes through.
+- `RECUT` in `cast.py` gives a known name the cut of a newer pattern (`sweater` is cut as `knit-easy`). Names, looks, colours and saved wardrobes stay. The patterns in `PATTERNS` are not published under their own names. To replace a garment, add a pattern there instead of a new name.
+- Shirts and blouses go inside every skirt named `skirt-*`: `overShirt()` in `shorts.js` puts the skirt over them and holds them to the body from just above the waistband down. A loose hem would come through the seated lap.
+- `lengthen()` in `drape.js` carries seated skirts and coats as far forward as the thighs of a tall person reach. Judge seated clothes only after `person.drape('sit')`, as the game does.
+- `knit-fit` is a short knit for women, made for bottoms with a high waist. Over a low waist it would leave a bare strip.
 - `tuck` (0 to 1 per body point) says where a garment holds a loose top below it close to the body, so a tee goes in behind dungarees or a jacket hem instead of coming through.
 - Whoever wears a skirt, dress or tunic gets dark safety shorts under it (`public/people/shorts.js`): the upper part of the leggings, ending above the hem. Look from below, on stairs, seated and fallen, after every new skirt. Only legwear named `leggings` stands in for them.
 - A top worn over a skirt has no seated drape of its own: `tail()` in `people.js` gathers its front hem above the lap, or it hangs down between the knees.

@@ -4,7 +4,10 @@ import os
 import pickle
 import numpy as np
 from scipy.spatial import cKDTree
+import inspect
+import creases
 import cut
+import fine
 import garment
 import measure
 import mh
@@ -107,7 +110,7 @@ def yoke(b, v, crotch, room=.001, low=.055, flare=.8):
         h = (q @ d.T).max(0); R.append((h[None] / np.maximum(np.cos(turn[:, None] - turn[None]), .05)).min(1, where=np.cos(turn[:, None] - turn[None]) > .05, initial=9))
     R = np.maximum.accumulate(np.array(R)[::-1])[::-1]; a = np.arctan2(v[:, 0] - c[0], v[:, 2] - c[1]); r = np.hypot(v[:, 0] - c[0], v[:, 2] - c[1]); i = np.clip((v[:, 1] - ys[0]) / .01, 0, len(ys) - 1.001); j = np.clip((a + np.pi) / (2 * np.pi) * 72, 0, 71.999)
     i0, j0 = i.astype(int), j.astype(int); fi, fj = i - i0, j - j0; most = (R[i0, j0] * (1 - fj) + R[i0, j0 + 1] * fj) * (1 - fi) + (R[i0 + 1, j0] * (1 - fj) + R[i0 + 1, j0 + 1] * fj) * fi
-    down = np.maximum(crotch + low - v[:, 1], 0); most = most + room + down * flare * down / (down + .06); k = np.minimum(1, most / np.maximum(r, .01)); v[:, 0] = c[0] + (v[:, 0] - c[0]) * k; v[:, 2] = c[1] + (v[:, 2] - c[1]) * k
+    down = np.maximum(crotch + low - v[:, 1], 0); most = most + room * np.clip((v[:, 1].max() - .080 - v[:, 1]) / .04, .15, 1) + down * flare * down / (down + .06); k = np.minimum(1, most / np.maximum(r, .01)); v[:, 0] = c[0] + (v[:, 0] - c[0]) * k; v[:, 2] = c[1] + (v[:, 2] - c[1]) * k
     return v
 
 
@@ -119,25 +122,40 @@ def swing(W, names, v, crotch, share=.95, ramp=.30):
     return W
 
 
+def options_support(wear):
+    return any(o.get('fine') is not None for _, _, o in wear)
+
+
+def support(b, v, wide=.016, lift=.003):
+    """The chest as it is under underwear: one even, rounded form for the cloth to lie on. The skin itself is not changed."""
+    J, W, names = b['J'], b['W'], b['rig'].names; arm = W[:, [i for i, n in enumerate(names) if n[:8] in ('UpperArm', 'LowerArm')]].sum(1); y, t = v[:, 1], b['t']; c = J['UpperArm.L']; go = lambda a, lo, hi: np.clip((a - lo) / (hi - lo), 0, 1)
+    k = go(y, c[1] - .24, c[1] - .19) * go(c[1] - y, .015, .065) * go(v[:, 2], c[2] + .02, c[2] + .07) * go(-arm, -.25, 0); near = np.where((k > 0) | (go(y, c[1] - .30, c[1] - .28) * (v[:, 2] > c[2]) * (arm < .3) * (y < c[1] + .03) > 0))[0]
+    area = np.zeros(len(v)); np.add.at(area, t.reshape(-1), np.repeat(np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1), 3)); i = np.where(k > 0)[0]; p = v[near]
+    w = np.exp(-((v[i][:, None] - p[None]) ** 2).sum(2) / (2 * wide ** 2)) * area[near]; w /= w.sum(1, keepdims=True); x = v.copy(); d = ((w @ p - v[i]) * b['n'][i]).sum(1); x[i, 2] += k[i] * (d + lift * go(-abs(d), -.02, 0)); return x
+
+
 def dress(b, home, wear, step=.011, shoes=(), store=None):
     """shoes: [(points in the bind pose, triangles, weights)], so that trousers fall on them. wear: [(name, kind, options)] from the skin outwards. Returns the sewn clothes, in both poses."""
     names = b['rig'].names; part = lambda keys: b['W'][:, [i for i, n in enumerate(names) if n[:4] in keys]].sum(1) > .6
     m, at = measure.measure(b); fingers, hand = part(HAND[1:]), part(HAND); whole = b['t'][~fingers[b['t']].any(1)]; palm = hand[whole].any(1)
     v, t, n = b['v'], whole, b['n']; out, worn = {}, []
+    if options_support(wear): v = support(b, support(b, support(b, v), .02)); n = garment.normals(v, b['t'])
     for p, f, w in shoes: p = b['rig'].skin(p, w, b['M']); worn.append((p, f, w)); t = np.vstack([t, f + len(v)]); m_ = garment.normals(p, f); n = np.vstack([n, m_]); v = np.vstack([v, p + m_ * .007])          # room for laces and tongue
     for name, kind, options in wear:
+        options = dict(options); lay, room = options.pop('fine', None), options.pop('room', .001); look = options.pop('collar_of', kind)
         P, S, X, H = cut.GARMENTS[kind](home, b, m, at, step=step, **options); ps, ss = cut.assemble(P, S, X, step)
         k = np.ones(len(t), bool); k[:len(palm)] = ~palm if kind in ('trousers', 'skirt', 'chima') else True         # hands never catch in trousers, but they carry a cuff
         q = kept(store, lambda: sew.sew(ps, ss, sew.Field(v, t[k], n), hold=H), ps, ss, v, t[k], H); q['n'] = garment.normals(q['v'], q['t']); out[name] = q
+        if lay is not None: q = kept(store, lambda: fine.crease(q, sew.Field(v, t[k], n), **lay), [], 'fine 4', open(creases.__file__).read(), q['v'], q['t'], v, t[k], lay, inspect.getsource(fine.settle), inspect.getsource(fine.crease)); out[name] = q
         if kind == 'trousers' and worn: q['v'] = over_heels(q['v'], worn, [b['J'][f'Foot.{s}'] for s in 'LR']); q['n'] = garment.normals(q['v'], q['t'])
-        if kind == 'skirt': q['v'] = yoke(b, q['v'], at['crotch']); q['n'] = garment.normals(q['v'], q['t'])
-        if kind in cut.COLLARS:
-            both = lambda a, c: np.vstack([a, c]); q = cut.turned_collar(q, sew.Field(both(v, q['v']), both(t[k], q['t'] + len(v)), both(n, q['n'])), (0, at['zc'] - .02), **cut.COLLARS[kind]); q['n'] = garment.normals(q['v'], q['t'])
+        if kind == 'skirt': q['v'] = yoke(b, q['v'], at['crotch'], room); q['n'] = garment.normals(q['v'], q['t'])
+        if look in cut.COLLARS:
+            both = lambda a, c: np.vstack([a, c]); q = cut.turned_collar(q, sew.Field(both(v, q['v']), both(t[k], q['t'] + len(v)), both(n, q['n'])), (0, at['zc'] - .02), **cut.COLLARS[look]); q['n'] = garment.normals(q['v'], q['t'])
         t = np.vstack([t, q['t'] + len(v)]); v = np.vstack([v, q['v']]); n = np.vstack([n, q['n']])
         q['W'] = follow(b, q['v'], q['t'], q['weld'], sleeves=arms(q))
         if options.get('crop'):                                  # a short leg ends above the knee and never bends with it
             for s in 'LR': k = [names.index(f'{n}.{s}') for n in ('LowerLeg', 'Foot', 'Toe')]; q['W'][:, names.index(f'UpperLeg.{s}')] += q['W'][:, k].sum(1); q['W'][:, k] = 0
         elif kind == 'trousers': q['W'] = ankles(q['W'], names, .3 + .4 * np.clip((b['J']['Foot.L'][2] + .01 - q['v'][:, 2]) / .05, 0, 1))          # behind, the heel lifts the hem
-        if kind in SKIRTED: q['W'] = swing(q['W'], names, q['v'], at['crotch'], ramp=.15 if kind in ('coat', 'blazer', 'robe') else .30)
+        if kind in SKIRTED: q['W'] = np.where(arms(q)[:, None], q['W'], swing(q['W'], names, q['v'], at['crotch'], ramp=.15 if kind in ('coat', 'blazer', 'robe') else .30))          # a long sleeve does not swing with the skirt beside it
         q['hung'] = q['v']; q['v'] = unpose(b, q['v'], q['W']); q['n'] = garment.normals(q['v'], q['t'])
     return out

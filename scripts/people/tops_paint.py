@@ -337,7 +337,7 @@ def shoulder_pads(q, high=.009, reach=.055):
 
 def tailoring(q, base, colour=(.58, .56, .53), button=(.10, .085, .07), rows=2, pitch=.11, r=.0105, wide=.078, flap=-.475, pocket=(.045, .172), fh=.052, welt=True, sleeve_buttons=3, weave='wool', amt=.5, fuzz=.3, pixels=2048, pad=.009, fleck=.05):
     """Jacket or coat with lapels, flap pockets, a breast welt, vent and buttons."""
-    q['v'] = q['v'].copy(); shoulder_pads(q, pad); T = Trim(q); T.fresh(); P = q['panels']['frontR']; e = P.p[next(P.edge[k] for k in P.edge if set(k.split('>')) == {'cfNeck', 'low'})]; e = e if e[0][1] > e[-1][1] else e[::-1]; w = .021; n = max(3, int(np.ptp(e[:, 1]) / .014)); a, b = e[0], e[-1]; long_ = q['panels']['back'].p[:, 1].min() < -.85; closed = P.p[:, 1].min() + .02 > P.p[abs(P.p[:, 0]) < .002][:, 1].min()          # fronts that run straight down to the hem
+    q['v'] = q['v'].copy(); shoulder_pads(q, pad); T = Trim(q); T.fresh(); P = q['panels']['frontR']; e = P.p[next(P.edge[k] for k in P.edge if set(k.split('>')) in ({'cfNeck', 'low'}, {'cfNeck', 'cfHem'}))]; e = e if e[0][1] > e[-1][1] else e[::-1]; w = .021; n = max(3, int(np.ptp(e[:, 1]) / .014)); a, b = e[0], e[-1]; long_ = q['panels']['back'].p[:, 1].min() < -.85; closed = P.p[:, 1].min() + .02 > P.p[abs(P.p[:, 0]) < .002][:, 1].min()          # fronts that run straight down to the hem
     if closed: b = np.array([0, P.p[abs(P.p[:, 0]) < .002][:, 1].min()]); n = int((a[1] - b[1]) / .016)
     side = np.array([a + [-w, -.016], b + [-w, .0 if closed else .022]]); low = [b, side[1]] if closed else bend([b, b + [-w * .62, .004], side[1]], 6)
     out = side[::-1]
@@ -347,17 +347,19 @@ def tailoring(q, base, colour=(.58, .56, .53), button=(.10, .085, .07), rows=2, 
     if welt: c = np.array([.075, -.205]); T.patch('welt', 'frontL', [('low', c + np.array([[0, 0], [.092, .012]]), 7), ('b', c + np.array([[.092, .012], [.092, .034]]), 2), ('top', c + np.array([[.092, .034], [0, .022]]), 7), ('a', c + np.array([[0, .022], [0, 0]]), 2)], .0025, .012, .002)
     y = a[1] - .012 - np.arange(rows) * pitch; where = [('lap', [-.0005, t]) for t in y]
     for s in 'LR':
-        U = q['panels']['sleeve' + s]; l = U.p[next(U.edge[k] for k in U.edge if set(k.split('>')) == {'elbowRight', 'ventRight'})]; l = l if l[0][1] < l[-1][1] else l[::-1]; g = np.sign(U.p[:, 0].mean() - l[0][0]); where += [('sleeve' + s, at(l, .035 + i * .019) + [g * .013, 0]) for i in range(sleeve_buttons)]
+        U = q['panels']['sleeve' + s]
+        if 'elbowRight>ventRight' not in U.edge and 'ventRight>elbowRight' not in U.edge: continue
+        l = U.p[next(U.edge[k] for k in U.edge if set(k.split('>')) == {'elbowRight', 'ventRight'})]; l = l if l[0][1] < l[-1][1] else l[::-1]; g = np.sign(U.p[:, 0].mean() - l[0][0]); where += [('sleeve' + s, at(l, .035 + i * .019) + [g * .013, 0]) for i in range(sleeve_buttons)]
     T.buttons('button', where, r=r, thick=.0036, sides=16); T.done()
     S = Sheet(q, colour, pixels); S.trim = T; th = np.array(colour) * .74; S.noise(.012, .008); S.noise(.0016, fleck); S.noise(.0045, fleck * .5, (1, 3)); added = ('lap', 'lapelL', 'lapelR', 'flapL', 'flapR', 'welt', 'button', 'collar')
     for n, P in q['panels'].items():
         if n in added: continue
         for k in P.edge:
             x, y_ = (j.strip("'") for j in k.split('>')); e_ = S.edge(n, *k.split('>'))
-            if {x, y_} in ({'cfNeck', 'low'}, {'cbNeck', 'cbHem'}): continue
+            if {x, y_} in ({'cfNeck', 'low'}, {'cfNeck', 'cfHem'}, {'cbNeck', 'cbHem'}): continue
             if {x, y_} in ({'neck', 'cfNeck'}, {'low', 'cfHem'}): S.shade(n, e_, .003, .82, .001); continue
-            if {x, y_} <= {'cfHem', 'hem', 'cbHem', 'sideHem', 'bsHem', 'hemLeft', 'ventRight'}: S.line(n, S.inside(n, e_, .016), .032, .25, soft=.003); S.shade(n, e_, .004, .76, .0015); continue
-            arm = {x, y_} & {'armholePitch', 'armholeHollow', 'top', 'usTip', 'pit', 'frontPitchPoint', 'fsArmhole'} and {x, y_} & {'shoulder', 'armholePitch', 'pit', 'usLeftEdge', 'top', 'bsArmholeHollow'}
+            if {x, y_} <= {'cfHem', 'hem', 'cbHem', 'sideHem', 'bsHem', 'hemLeft', 'ventRight', 'wristRight', 'wristLeft'}: S.line(n, S.inside(n, e_, .016), .032, .25, soft=.003); S.shade(n, e_, .004, .76, .0015); continue
+            arm = {x, y_} & {'armholePitch', 'armholeHollow', 'top', 'usTip', 'pit', 'frontPitchPoint', 'fsArmhole', 'armhole', 'tip'} and {x, y_} & {'shoulder', 'armholePitch', 'pit', 'usLeftEdge', 'top', 'bsArmholeHollow', 'bicepsRight', 'bicepsLeft'}
             seam(S, n, *k.split('>'), gain=.80 if arm else .86, dip=-1.2 if arm else -.8, ridge=.5 if arm and n[:3] == 'sle' else .2, wide=.012 if arm else .009)
     B = q['panels']['back'].p; hi, lo = B[abs(B[:, 0]) < .02][:, 1].max(), B[:, 1].min(); v = lo + (hi - lo) * (.42 if long_ else .30); c = np.array([[0, hi], [0, lo]]); S.line('back', c, .0018, -.9, soft=.0007); S.shade('back', c, .005, .84, .0015); l = np.array([[0, v], [0, lo]]); S.line('back', l + [.002, 0], .003, -2., soft=.0007); S.shade('back', l + [.004, 0], .009, .62, .002); S.stitches('back', np.array([[0, v], [.032, v - .012]]), th)
     for s, g in (('L', 1), ('R', -1)):

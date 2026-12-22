@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lastGood } from '../scripts/live-check.mjs';
-import { admit, assemble, blame, failedTests, missing, nextTrials, publishing, rank, split, tooCostly, within } from '../scripts/merge-train.mjs';
+import { admit, assemble, blame, failedTests, missing, nextTrials, publishing, rank, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
 import { narrow, plan, splitChecks } from '../scripts/ci-tests.mjs';
 
 const home = { full_name: 'a/b' };
@@ -24,6 +24,11 @@ assert.ok(admit(pr, [quick]).wait);
 assert.ok(admit(pr, [{ ...run, conclusion: 'skipped' }, full, quick]).go);
 assert.ok(admit(pr, [{ ...run, conclusion: 'skipped' }, quick]).wait);
 assert.ok(admit(pr, [{ ...full, status: 'queued', conclusion: null }, full]).go, 'the same commit does not wait for a second pass');
+assert.match(admit({ ...pr, mergeable: false }, []).out, /conflicts/, 'a conflict starts no checks (PR 749)');
+assert.ok(admit({ ...pr, mergeable: null }, []).wait);
+const stopped = { ...full, conclusion: 'cancelled' };
+assert.ok(admit(pr, [stopped, { ...full, status: 'in_progress', conclusion: null }]).wait, 'a cancelled twin decides nothing (PR 789)');
+assert.match(admit(pr, [stopped, { ...full, conclusion: 'failure' }]).out, /failed/);
 const fork = { ...pr, head: { sha: 'x', repo: { full_name: 'c/b' } } };
 assert.ok(admit(fork, [run], '2026-01-01T09:00:00Z').out, 'a push after the label needs a new look');
 assert.ok(admit(fork, [run], undefined).out);
@@ -139,6 +144,17 @@ assert.match(tooCostly('Cost: +9 draws, -4 draws', page), /adds 5 draws\./);
 assert.match(tooCostly('Cost: +1.2M triangles', page), /1200000 triangles/);
 assert.match(tooCostly(readFileSync('.github/PULL_REQUEST_TEMPLATE.md', 'utf8'), page), /no `Cost:` line/, 'an unfilled template states nothing');
 assert.match(tooCostly('Cost: not measured', page), /neither/);
+// PR 774 landed although its label was taken off during the checks. The train looks again right before it lands a group.
+{
+  const L = (...names) => names.map(name => ({ name })), ready = 'ready to merge', now = o => ({ state: 'open', labels: L(ready), body: 'Cost: none', ...o });
+  const out = o => withdrawn([{ number: 7 }], [now(o)], [page]);
+  assert.deepEqual(out({}), []);
+  assert.deepEqual(out({ labels: [] }), [7]);
+  assert.deepEqual(out({ state: 'closed' }), [7]);
+  assert.deepEqual(out({ body: 'Cost: +9 draws' }), [7]);
+  assert.deepEqual(out({ body: '', labels: L(ready, 'urgent') }), []);
+  assert.deepEqual(withdrawn([{ number: 1 }, { number: 2 }], [now(), now({ labels: [] })], [page, page]), [2]);
+}
 // The job that can write must take its code from main only.
 const yml = readFileSync('.github/workflows/merge-train.yml', 'utf8');
 assert.match(yml, /ref: main/);

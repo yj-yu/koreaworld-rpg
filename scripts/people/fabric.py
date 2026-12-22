@@ -4,6 +4,7 @@ Everything is drawn in metres on the flat pattern, so a seam sits where the need
 """
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+from scipy.ndimage import uniform_filter
 from scipy.sparse import coo_matrix
 
 
@@ -94,6 +95,9 @@ class Sheet:
         im = np.asarray(Image.fromarray(a).resize((self.n, self.n), Image.BICUBIC)); self.c *= (1 + im * amount)[..., None]
 
     def save(self, base):
+        if self.q.get('fine'):
+            import fine
+            r = fine.relief(self, self.q['fine']); self.h += r; self.c *= np.clip(1 + (r - uniform_filter(r, int(.024 * self.k))) * .16, .55, 1.25)[..., None]          # light does not reach into a crease
         gx = np.gradient(self.h, axis=1) * self.k / 1000; gy = np.gradient(self.h, axis=0) * self.k / 1000; n = np.stack([-gx, -gy, np.ones_like(gx)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
         c = np.clip(self.c, 0, 1); c = np.where(c < .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
         for a, k in ((c, 'c'), (n * .5 + .5, 'n')): Image.fromarray((a * 255 + .5).clip(0, 255).astype('u1')).save(f'{base}-{k}.png', compress_level=1)

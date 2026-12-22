@@ -120,6 +120,19 @@ function snowTree(T) {
   return { scene, views: [['bare', eye, set(0)], ['dusting', eye, set(.15)], ['deep', eye, set(1)], ['mountain', eye, set(0, -80, .9)]] };
 }
 
+// Snow along the upper edge of every leaf of a forest shrub: upright cards whose normal faces sideways (snow-cover.js LEAF).
+function snowShrub(T) {
+  const n1 = 64, tex = new T.DataTexture(new Uint8Array(n1 * n1 * 4).map((_, i) => { const p = i >> 2, x = p % 16 - 8, y = (p / n1 | 0) % 16 - 8; return i % 4 === 3 ? (x * x + y * y * 2 < 40 ? 255 : 0) : [110, 70, 40][i % 4] + y * 4; }), n1, n1);
+  tex.magFilter = tex.minFilter = T.LinearFilter; tex.needsUpdate = true;
+  const u = { uSnCov: n(0), uSnWet: n(0), uSnFoot: n(0), uSnEye: n(new T.Vector3(1, 1, 3)) };
+  const m = converted(T, coverMaterial(new T.MeshStandardMaterial({ map: tex, alphaTest: .4, roughness: .9, side: T.DoubleSide }), u, '', true));
+  const mesh = new T.InstancedMesh(new T.PlaneGeometry(1, 1).translate(0, .5, 0), m, 3), scene = new T.Scene(), eye = look(T, [.3, .8, 2.6], [0, .5, 0]);
+  for (let i = 0; i < 3; i++) mesh.setMatrixAt(i, new T.Matrix4().makeRotationY(i * 1.05 + .2));
+  light(T, scene); scene.add(mesh);
+  const set = (cover, wet) => () => { u.uSnCov.value = cover; u.uSnWet.value = wet; };
+  return { scene, views: [['bare', eye, set(0, 0)], ['thin', eye, set(.3, .2)], ['deep', eye, set(1, 0)]] };
+}
+
 // Worn street furniture: painted steel, zinc, concrete and plastic side by side, and the plain material of the small boxes.
 async function props(T) {
   const wear = n(await new T.TextureLoader().loadAsync('/public/textures/prop_wear.webp')), on = n(1);
@@ -170,4 +183,4 @@ async function clutter(T) {
   page.sync(); page.show(true);
   return { scene, views: [['near', look(T, [1.5, 2.2, 5], [0, .6, -1])], ['all', look(T, [6, 5, 12], [0, .5, 1])]] };
 }
-export default { car, bus, rider, tree, snowTree, props, clutter };
+export default { car, bus, rider, tree, snowTree, snowShrub, props, clutter };

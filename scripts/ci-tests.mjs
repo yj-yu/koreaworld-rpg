@@ -206,7 +206,6 @@ const shared = new Map(Object.entries({
   'public/data/korea-atlas.json': ['korea-stream'],
   'public/data/korea-overview.bin': ['korea-stream'],
   'public/data/traffic-meta.json': ['traffic-signals', 'traffic-smooth', 'regional-night-lights'],
-  'public/data/side-roads.json': ['traffic-smooth'],
   'public/data/world-static.json': ['data-contracts', 'landmark-anchors', 'regional-station-halls-v77', 'project-atlas', 'han-reflections', 'regional-night-lights'],
   'public/data/landmarks-meta.json': ['landmark-anchors', 'landmark-skyline', 'project-atlas', 'han-reflections'],
   'public/chunks/manifest.json': ['data-contracts', 'terrain-overview-mask', 'regress-playgrounds', 'twin', 'han-reflections', 'tower-driveways'],
@@ -265,6 +264,8 @@ const northPacks = new Map(Object.entries({
 // Runtime-loaded scripts, baked output and shared entry points have no
 // reliable import edge. List the feature's integration tests explicitly.
 const owners = [
+  // side-roads.json and turn-links.json are built from the roads in the chunks. PR 744 moved a road and left them old.
+  [/^public\/(?:chunks\/(?:c_[-\d_]+\.bin|manifest\.json)$|data\/(?:road-links|side-roads|turn-links|tunnel-roads)\.json$)/, ['traffic-smooth']],
   // The module test lists every import between these files, so a new one must run it.
   [/^public\/app-ext\/[^/]+\.js$/, ['app-ext-modules']],
   [/^(?:index\.html|scripts\/vite-public-modules\.mjs)$/, ['module-versions']],

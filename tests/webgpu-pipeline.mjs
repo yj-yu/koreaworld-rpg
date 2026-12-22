@@ -124,14 +124,14 @@ try {
       assert.ok(Math.abs(move.copies / (.974 * .15 / 13.7) - 1) < .1, `${mode} ${tier}: moving copies, ${move.copies}`);
       console.log(`[PASS] ${mode} ${tier}: shadow, no trail (${trail} px, mirror ${ghost.toFixed(1)}), still view changes by ${still.toFixed(2)} of 255, mirror image ${image.toFixed(0)}, contact ${touch.toFixed(2)}%`);
     }
-    // What players get today: no mirror, no contact shadow and none of their work.
+    // What players get today: contact shadows, but no mirror and none of its work.
     const plain = await browser.newPage();
     await plain.goto(`http://127.0.0.1:${server.address().port}/tests/webgpu/pipeline.html?touch=0`);
     await plain.waitForFunction('window.ready');
     await plain.evaluate(m => window.start(m), mode);
-    const off = await plain.evaluate(() => { api.use('high'); api.draw(8); const c = api.picture.chain(api.scene); return [c.reflections, c.contact, api.picture.failed, api.errors.length]; });
-    assert.deepEqual(off, [null, null, false, 0], mode + ' without mirrors');
-    console.log(`[PASS] ${mode}: mirrors and contact shadows cost nothing while they are off`);
+    const off = await plain.evaluate(() => { api.use('high'); api.draw(8); const c = api.picture.chain(api.scene); return [c.reflections, !!c.contact, api.picture.failed, api.errors.length]; });
+    assert.deepEqual(off, [null, true, false, 0], mode + ' without mirrors');
+    console.log(`[PASS] ${mode}: mirrors cost nothing while they are off`);
     await plain.close();
   }
 } finally { await browser.close(); server.close(); }

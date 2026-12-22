@@ -30,7 +30,7 @@ export const FILM = [
   // By day the open sky already fills the film. At night it takes more water to carry the few bright signs and lamps.
   ['float film=.16+.19*S(-.21,.19,edge);', 'float film=mix(.5,.74,uNight)+.24*S(-.21,.19,edge);'],
   ['mix(film,1.,pool)*(1.-S(.14,.65,rdFw))', 'mix(film,1.,pool)*(1.-mix(.45,.2,uNight)*S(.14,.65,rdFw))'],
-  ['float rdFilm=mix(.60,.26,rdPud);', 'float rdFilm=mix(.36,.17,rdPud);'],
+  ['float rdFilm=mix(.60,.26,rdPud);', 'float rdFilm=mix(.26,.1,rdPud);'],
   // The sky probe and the fronts baked for two avenues stand in for what is off the picture. Where a ray finds the
   // real thing they would count twice, so they stay a hint.
   ['vec3 ref=sky*mix(.16,1.,facade)', 'vec3 ref=.4*sky*mix(.5,1.,facade)'],

@@ -15,7 +15,7 @@ const COVER = `if(uSnCov+uSnWet>0.){
 float snU=dot(normal,viewMatrix[1].xyz);
 vec2 snQ=uSnEye.xz-vec2(dot(viewMatrix[0].xyz,vViewPosition),dot(viewMatrix[2].xyz,vViewPosition));
 float snG=.55*snN(snQ*5.,320.)+.29*snN(snQ*17.,1088.)+.16*snN(snQ*61.,3904.),snF=smoothstep(.38,.82,snU);
-float snM=smoothstep(0.,.17,1.8*uSnCov*snF-snG*(.3+.95*(1.-uSnCov)));
+SNLEAFfloat snM=smoothstep(0.,.17,1.8*uSnCov*snF-snG*(.3+.95*(1.-uSnCov)));
 snM=max(snM,snF*min(3.*uSnCov,.6)*(.35+.65*snN(snQ*131.,8384.)))SNKEEP;
 #ifdef PROP_SOAK
 float snW=0.;
@@ -30,6 +30,15 @@ metalnessFactor*=1.-snM;
 #endif
 }`;
 export const COVER_GLSL = [NOISE, COVER];
+
+// Leaves and twigs drawn on upright cards face sideways, so their normal says nothing. Snow sits on the upper 2 cm of each leaf
+// instead: where the picture ends just above. A leaf thinner than a pixel turns partly white (share by eye).
+const LEAF = `#ifdef USE_MAP
+vec2 snY=dFdy(vMapUv);
+float snPx=length(dFdy(vViewPosition)),snEnd=clamp((diffuseColor.a-texture2D(map,vMapUv+snY*clamp(.02/max(snPx,1e-5),1.,24.)).a)*2.,0.,1.);
+snF=max(.14*snF,mix(snEnd,.13,smoothstep(.01,.04,snPx)));
+#endif
+`;
 
 // What takes it: every instanced prop of the street, the few props merged into one mesh, and the modelled tables, parasols and
 // planters of the famous streets (landmark parts named lm-near-...-street). What does not: things with snow of
@@ -52,7 +61,8 @@ export function takesSnow(o, m) {
   for (let p = o; p && !dressing; p = p.parent) if (NOT.test(p.name || '')) return false;
   return !OWN.test('' + m.onBeforeCompile);
 }
-export function coverMaterial(m, uniforms, keep = '') {
+export function coverMaterial(m, uniforms, keep = '', leaf = false) {
+  const text = COVER.replaceAll('SNKEEP', keep).replace('SNLEAF', () => leaf ? LEAF : '');
   const before = m.onBeforeCompile, key = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey : () => '' + before;
   m.onBeforeCompile = function (s, r) {
     before.call(this, s, r);
@@ -62,9 +72,9 @@ export function coverMaterial(m, uniforms, keep = '') {
     const worn = s.fragmentShader.match(/#include <lights_(physical|lambert)_fragment>/)?.[0], after = s.fragmentShader.includes('PROP_SOAK') && worn;
     if (after) s.fragmentShader = '#define PROP_SOAK\n' + s.fragmentShader;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', () => '#include <common>\n' + NOISE + '\n')
-      .replace(after || '#include <normal_fragment_maps>', a => after ? COVER.replaceAll('SNKEEP', keep) + '\n' + a : a + '\n' + COVER.replaceAll('SNKEEP', keep) + '\n');
+      .replace(after || '#include <normal_fragment_maps>', a => after ? text + '\n' + a : a + '\n' + text + '\n');
   };
-  m.customProgramCacheKey = function () { return key.call(this) + '|cover1' + keep; };
+  m.customProgramCacheKey = function () { return key.call(this) + '|cover1' + keep + (leaf ? 'leaf' : ''); };
   return m;
 }
 
@@ -72,7 +82,7 @@ export function coverMaterial(m, uniforms, keep = '') {
 function place(o) {
   const b = building(o);
   if (b) return { keep: '*snF*smoothstep(0.,1.5,uSnEye.y-dot(viewMatrix[1].xyz,vViewPosition)-uSnFoot)', foot: o.isBatchedMesh || /^lm-far/.test(b.name) ? -1e4 : b.getWorldPosition(o.position.clone()).y + FOOT };
-  return { keep: /^bus-stops/.test(o.name) ? '*(1.-isKind(1.))' : '', foot: 0 };
+  return { keep: /^bus-stops/.test(o.name) ? '*(1.-isKind(1.))' : '', foot: 0, leaf: /^hill-(shrubs|saplings|tufts)$/.test(o.name) };
 }
 
 export default function start(snow, wet) {
@@ -84,18 +94,18 @@ export default function start(snow, wet) {
     timer = 0;
     // one material a turn: stand-in, wait for its program, change over
     const t = wait[0]; if (!t) return;
-    const { o, m, keep } = t, R = G.renderer, own = { ...shared, uSnFoot: { value: t.foot } };
+    const { o, m, keep, leaf } = t, R = G.renderer, own = { ...shared, uSnFoot: { value: t.foot } };
     try {
       if (!t.stand) {
         const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; if (Object.hasOwn(m, 'customProgramCacheKey')) c.customProgramCacheKey = m.customProgramCacheKey; c.defines = { ...m.defines };
-        coverMaterial(c, own, keep);
+        coverMaterial(c, own, keep, leaf);
         const s = t.stand = o.isInstancedMesh ? new G.THREE.InstancedMesh(o.geometry, c, 1) : new G.THREE.Mesh(o.geometry, c);
         s.instanceColor = o.instanceColor; s.receiveShadow = o.receiveShadow; t.at = performance.now();
         R.compile(s, G.camera, G.scene);
       }
       const p = R.properties?.get(t.stand.material).currentProgram;
       if (p?.isReady && !p.isReady() && performance.now() - t.at < 4000) { timer = setTimeout(swap, 30); return; }
-      coverMaterial(m, own, keep); m.needsUpdate = true;
+      coverMaterial(m, own, keep, leaf); m.needsUpdate = true;
       // its program is shared by now: the stand-in lets go of it after the material has been drawn
       const c = t.stand.material; setTimeout(() => c.dispose(), 5000);
     } catch (e) { console.warn('snow cover', o.name, e); }

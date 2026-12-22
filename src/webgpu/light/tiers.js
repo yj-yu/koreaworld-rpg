@@ -12,10 +12,10 @@
 //   sharpen     strength of the last sharpening step
 //   lamps       most street lamps and signs, and most car lights, that light one place at night, 0 is off
 export const TIERS = {
-  top: { pixelRatio: 1.5, scale: 1, minScale: .67, cascades: [18, 80, 330, 1100], shadowMap: 2048, shadowEvery: [1, 1, 3, 8], ao: 16, aoScale: .5, contact: 12, reflections: { steps: 30, scale: .67 }, bloom: .5, sharpen: .35, lamps: 16 },
-  high: { pixelRatio: 1.5, scale: .85, minScale: .6, cascades: [22, 110, 520], shadowMap: 2048, shadowEvery: [1, 2, 6], ao: 12, aoScale: .5, contact: 10, reflections: { steps: 26, scale: .5 }, bloom: .5, sharpen: .45, lamps: 12 },
-  medium: { pixelRatio: 1.25, scale: .75, minScale: .55, cascades: [30, 240], shadowMap: 1536, shadowEvery: [1, 3], ao: 9, aoScale: .5, contact: 8, reflections: { steps: 22, scale: .5 }, bloom: .35, sharpen: .5, lamps: 10 },
-  phone: { pixelRatio: 1.5, scale: .6, minScale: .45, cascades: [28, 180], shadowMap: 1024, shadowEvery: [1, 4], ao: 6, aoScale: .5, contact: 6, reflections: { steps: 18, scale: .4 }, bloom: .25, sharpen: .55, lamps: 8 },
+  top: { pixelRatio: 1.5, scale: 1, minScale: .67, cascades: [18, 80, 330, 1100], shadowMap: 2048, shadowEvery: [1, 1, 3, 8], ao: 16, aoScale: .5, contact: 12, reflections: { steps: 26, scale: .5 }, bloom: .5, sharpen: .35, lamps: 16 },
+  high: { pixelRatio: 1.5, scale: .85, minScale: .6, cascades: [22, 110, 520], shadowMap: 2048, shadowEvery: [1, 2, 6], ao: 12, aoScale: .5, contact: 10, reflections: { steps: 20, scale: .4 }, bloom: .5, sharpen: .45, lamps: 12 },
+  medium: { pixelRatio: 1.25, scale: .75, minScale: .55, cascades: [30, 240], shadowMap: 1536, shadowEvery: [1, 3], ao: 9, aoScale: .5, contact: 8, reflections: { steps: 18, scale: .4 }, bloom: .35, sharpen: .5, lamps: 10 },
+  phone: { pixelRatio: 1.5, scale: .6, minScale: .45, cascades: [28, 180], shadowMap: 1024, shadowEvery: [1, 4], ao: 6, aoScale: .5, contact: 6, reflections: { steps: 16, scale: .35 }, bloom: .25, sharpen: .55, lamps: 8 },
 };
 export const MAX_CASCADES = 4;
 
@@ -23,8 +23,9 @@ const query = new URLSearchParams(globalThis.location?.search || '');
 // A tier named in the address also pins the resolution, so test pictures can be compared.
 export const pinnedTier = Object.hasOwn(TIERS, query.get('tier') || '') ? query.get('tier') : null;
 
-// Mirror images and contact shadows wait behind ?mirror=1 until a real GPU has shown what each tier pays for them.
-if (query.get('mirror') !== '1') for (const t of Object.values(TIERS)) t.contact = t.reflections = 0;
+// Mirror images wait behind ?mirror=1. In rain they took 0.45 ms on high and 1.35 on top (M5 Pro, 1620 x 1446),
+// before their picture shrank to the sizes above. Contact shadows take less than 0.1 ms and are always on.
+if (query.get('mirror') !== '1') for (const t of Object.values(TIERS)) t.reflections = 0;
 
 // The game saves one of these quality names. A phone starts one or two steps lower for the same name.
 const DESK = { cinematic: 'top', ultra: 'top', high: 'high', med: 'medium', low: 'phone' };

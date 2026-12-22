@@ -31,6 +31,9 @@ const before = [a, b].map(m => m.customProgramCacheKey()); coverMaterial(a, { uS
 const keys = [a, b].map(m => m.customProgramCacheKey()); assert.equal(new Set([...before, ...keys]).size, 4);
 const sh = lit(); b.onBeforeCompile(sh); assert.ok(sh.fragmentShader.endsWith('// b')); assert.equal(sh.uniforms.uSnCov, SNOW_U); assert.ok(!sh.fragmentShader.includes('SNKEEP'));
 assert.equal(sh.fragmentShader.split('uSnCov+uSnWet').length, 2); assert.match(sh.fragmentShader, /\*\(1\.-isKind\(1\.\)\);/);
+// 4-1. 옆을 보는 잎 카드(숲 덤불)만 잎 끝을 읽는 글이 들어가고, 프로그램 열쇠도 따로다
+const lf = new THREE.MeshLambertMaterial(), ls = lit(); coverMaterial(lf, { uSnCov: SNOW_U }, '', true); lf.onBeforeCompile(ls);
+assert.match(ls.fragmentShader, /texture2D\(map,vMapUv\+snY/); assert.ok(!sh.fragmentShader.includes('snEnd')); assert.ok(!sh.fragmentShader.includes('SNLEAF')); assert.ok(!keys.includes(lf.customProgramCacheKey()));
 // 5. 맑으면 장면을 훑지 않고, 눈이 오면 대신 그릴 재질로 프로그램을 먼저 만든 뒤 바꾼다
 let walks = 0; const mesh = at('alley-pots', new THREE.MeshLambertMaterial()), compiled = [];
 globalThis.__game = { THREE, camera: new THREE.PerspectiveCamera(), scene: { traverseVisible(f) { walks++; f(mesh); } }, renderer: { compile: o => compiled.push(o), properties: { get: () => ({ currentProgram: { isReady: () => true } }) } } };

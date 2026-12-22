@@ -8,8 +8,8 @@ import { createMoves, eyeShade, browCell, molesOf } from './faces.js';
 import { createHands } from './hands.js';
 import { createGround } from './ground.js';
 import { createLap, measureLap } from './lap.js';
-import { lifting, resting } from './drape.js';
-import { INK, isSkirt, needsShorts, hemOf, shortsFrom, openBelow, covers, sunk } from './shorts.js';
+import { lengthen, lifting, resting } from './drape.js';
+import { INK, isSkirt, needsShorts, hemOf, shortsFrom, openBelow, covers, sunk, overShirt } from './shorts.js';
 import { shapeBody, follow, normals, fitBones, bareSkin, bareCloth, shadeOf, conj, turn, mulQ, panelsOf } from './shape.js';
 
 const hexLin = c => (typeof c === 'number' ? [c >> 16 & 255, c >> 8 & 255, c & 255].map(x => (x / 255 <= .04045 ? x / 255 / 12.92 : ((x / 255 + .055) / 1.055) ** 2.4)) : c);
@@ -33,13 +33,15 @@ export function createPeople({ THREE, base, image, pictures = null, pack = creat
 
   // look: { sex, shape, face, form, skin, hair: { style, colour }, wear: [{ name, tint }], shoes: { name, tint } }
   // Nobody is ever drawn undressed: a missing top or bottom is filled in.
-  const BOTTOM = /jeans|chinos|cargo|joggers|slacks|skirt|shorts|leggings|dress|uniform|pants|overalls|baji|chima|trousers/, TOP = /sweater|shirt|hoodie|blouse|tee|dress|uniform|scrubs$|tank|jeogori|tunic|^top-|polo/;
+  const BOTTOM = /jeans|chinos|cargo|joggers|slacks|skirt|shorts|leggings|dress|uniform|pants|overalls|baji|chima|trousers/, TOP = /^knit-|sweater|shirt|hoodie|blouse|tee|dress|uniform|scrubs$|tank|jeogori|tunic|^top-|polo/;
   const dressed = w => [...(w.some(x => BOTTOM.test(x.name)) ? [] : [{ name: 'jeans' }]), ...(w.some(x => TOP.test(x.name)) ? [] : [{ name: w.some(x => /cardigan|blazer/.test(x.name)) ? 'shirt' : 'sweater' }]), ...w];
 
   async function make(look) {
     const rest = pictures ? breathe : () => {}, used = [], texture = (n, o) => { used.push(n); return open(n, o); };
     const s = look.sex === 'm' ? 'm' : 'f', wear = [...dressed(look.wear || []), look.shoes || { name: 'sneakers' }], colour = hexLin(look.hair?.colour ?? 0x1c1613);
     const [body, faces, hair, ...pieces] = await Promise.all([pack(`body-${s}`), pack('faces'), look.hair?.style ? pack(`hair-${look.hair.style}`) : null, ...wear.map(w => pack(`${w.name}-${s}`))]);
+    // a shirt is tucked into a skirt: the skirt goes over it, its loose hem would hang through the seated lap
+    if (pieces.some(p => /^(shirt|blouse|police-shirt)/.test(p.name))) pieces.forEach((p, i) => { if (/^skirt-/.test(p.name) && p.layer < 1.6 && p.a.tuck) pieces[i] = overShirt(p, body); });
     let hem = 0; if (pieces.some(p => p.skirt && p.layer <= 2)) { // nobody is bare under a skirt
       hem = hemOf(body, pieces); if (needsShorts(pieces)) { pieces.unshift(shortsFrom(await pack(`leggings-${s}`), body, hem)); wear.unshift({ name: 'leggings', tint: INK }); }
     }
@@ -102,6 +104,7 @@ export function createPeople({ THREE, base, image, pictures = null, pack = creat
         const k = p.poses?.[pose] && g.poses ? g.poses.indexOf(pose) : -1; if (k < 0 || (g.draped ||= new Set()).has(pose)) continue; g.draped.add(pose);
         const change = g.morphAttributes.position[k].array, n0 = g.attributes.normal.array, under = worn.filter(o => o.p.layer < p.layer && !o.p.skirt);
         if (p.layer < 3) under.push({ position: gs.attributes.position.array, index: gs.index.array || gs.index, joints: gs.attributes.skinIndex.array, weights: gs.attributes.skinWeight.array });
+        lengthen(upper, change, { position: p.a.position, joints: body.a.joint }, list);
         yield* lifting(upper, change, under, list, p.poses[pose], { short: /^(blazer|coat)$/.test(p.name), ...(p.layer < 3 && { gap: .007, trunk: false }) });
         const n = normals(upper.position.map((x, j) => x + change[j]), upper.index, upper.weld), turned = g.morphAttributes.normal[k].array; for (let j = 0; j < n.length; j++) turned[j] = n[j] - n0[j];
       }

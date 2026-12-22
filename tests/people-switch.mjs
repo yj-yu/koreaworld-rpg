@@ -17,6 +17,10 @@ const open = (on, search = '', keep = false) => {
 
 // the line, and one visit by address
 for (const [on, search, want] of [[false, '', false], [true, '', true], [false, '?people=1', true], [true, '?people=0', false], [true, '?lat=1&people=0&x=2', false], [false, '?people=10', false]]) assert.equal((await open(on, search)).wanted(), want, on + search);
+// phones keep the earlier people while PHONES is false, unless the address asks
+const finger = is => { globalThis.matchMedia = () => ({ matches: is }); }, phones = /^export const PHONES = true;$/m.test(source);
+for (const [coarse, search, want] of [[true, '', phones], [true, '?people=1', true], [true, '?touch=0', true], [false, '?touch=1', phones], [false, '?lowspec=1', phones], [false, '?touch=0&lowspec=1', true], [false, '', true]]) { finger(coarse); assert.equal((await open(true, search)).wanted(), want, `finger ${coarse} ${search}`); }
+delete globalThis.matchMedia;
 
 // nobody decides on their own: every file of the game asks the switch
 for (const dir of ['../public/npc/', '../public/avatar/', '../public/people/', '../public/ui/']) for (const f of readdirSync(new URL(dir, import.meta.url))) if (f.endsWith('.js') && f !== 'switch.js') assert.ok(!/people=\[?[01]\b[^\n]*\.test\(/.test(readFileSync(new URL(dir + f, import.meta.url), 'utf8')), f + ' reads ?people itself');

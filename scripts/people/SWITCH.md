@@ -10,7 +10,9 @@ One line in `public/people/switch.js`:
 export const ON = false;   // true draws the realistic people, false the earlier ones
 ```
 
-`?people=1` and `?people=0` in the address choose for one visit. Nothing else has to change in either direction. No saved avatar is rewritten.
+The line below it, `PHONES`, says whether `ON` counts on phones and tablets too. It stays `false` until the new people need less memory there.
+
+`?people=1` and `?people=0` in the address choose for one visit, on every device. Nothing else has to change in either direction. No saved avatar is rewritten.
 
 While it is on, the game goes back to the earlier people for the rest of the visit, everybody at once, when
 
@@ -80,6 +82,8 @@ Two traps found while writing these tests:
 ```js
 export const ON = false;   // true면 실사풍 인물, false면 지금까지의 인물
 ```
+
+바로 아래 줄 `PHONES`는 `ON`을 휴대폰과 태블릿에도 적용할지 정합니다. 휴대폰에서 메모리를 더 줄일 때까지 `false`로 둡니다.
 
 주소에 `?people=1`이나 `?people=0`을 붙이면 그 방문에만 적용됩니다. 켤 때도 끌 때도 다른 것은 바꾸지 않습니다. 저장된 아바타는 고쳐 쓰지 않습니다.
 

@@ -36,6 +36,26 @@ function posed({ position: p, joints: j, weights: w }, moves, delta) {
   return out;
 }
 
+// A seated shape was draped over thighs of the reference length. On a longer leg the cloth that bends around the knee hung on points
+// further up and came too short, so the knee stood out of a skirt. Here each point goes as far along the thigh as the leg is longer.
+// was: positions of the cloth and of the joints (three numbers each, in the order of `list`) on the reference body.
+const KNEE = 1.3;               // the knee itself grows with the leg and stands further out still
+export function lengthen(upper, delta, was, list) {
+  const at = n => list.findIndex(b => b.name === n), legs = ['L', 'R'].map(s => {
+    const h = at(`UpperLeg.${s}`), k = at(`LowerLeg.${s}`), h1 = list[h].bindP, h0 = Array.from(was.joints.slice(h * 3, h * 3 + 3)), a = sub(list[k].bindP, h1), b = sub(Array.from(was.joints.slice(k * 3, k * 3 + 3)), h0);
+    return { h0, h1, u0: unit(b), u1: unit(a), from: Math.hypot(...b), more: (Math.hypot(...a) - Math.hypot(...b)) * KNEE };
+  }), side = list.map(b => (/^(UpperLeg|Skirt)/.test(b.name) ? 'LR'.indexOf(b.name.at(-1)) : -1));
+  if (legs.every(l => l.more < .002)) return;          // on shorter legs the cloth is long enough as it is
+  for (let i = 0; i < delta.length; i += 3) {
+    const w = [0, 0]; for (let k = i / 3 * 4, e = k + 4; k < e; k++) { const s = side[upper.joints[k]]; if (s >= 0) w[s] += upper.weights[k] / 255; }
+    const add = [0, 0, 0]; for (let s = 0; s < 2; s++) if (w[s]) {
+      const { h0, h1, u0, u1, from, more } = legs[s]; let a0 = 0, a1 = 0; for (let c = 0; c < 3; c++) { a0 += (was.position[i + c] + delta[i + c] - h0[c]) * u0[c]; a1 += (upper.position[i + c] + delta[i + c] - h1[c]) * u1[c]; }
+      const t = Math.min(1, Math.max(0, a0 / from)), k = (a0 + more * t - a1) * Math.min(1, t * 4) * w[s]; for (let c = 0; c < 3; c++) add[c] += u1[c] * k;
+    }
+    for (let c = 0; c < 3; c++) delta[i + c] += add[c];
+  }
+}
+
 // upper: { position, joints, weights, index, weld } of the jacket, delta: what sitting adds to it, changed in place. lowers: the
 // same of what is worn under it. short: a jacket that ends at the hips. A chair may be lower or higher than the one of the draping, so two heights of the knees are
 // looked at. trunk: also lift what lies on the belly; the band of a skirt stays at the waist. Returns how many points were lifted, and how many of them still had to move in the last round.
