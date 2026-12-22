@@ -189,12 +189,12 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const deck=t.run.platforms[i];
     t.view.dock(deck,t.run,i);
     const host=t.view;
-    if (host.other) {
+    const station=t.run.order[i],table=timetable(station);
+    const face=otherFace(table,t.run,i,t.line.id);
+    if (!face && host.other) {
       host.other.scene.add(host.other.platformRoom,host.other.train);
       host.other.dispose(); host.other=null;
     }
-    const station=t.run.order[i],table=timetable(station);
-    const face=otherFace(table,t.run,i,t.line.id);
     t.opposite=deck.island && face?.platform.next ? face.platform : null;
     const exits=i===t.dock?t.exits:entrancesFor(station,t.line.id);
     const room=i===t.dock?t.room:stationRoom(station,exits,t.line.id);
@@ -202,22 +202,23 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const link=i===t.dock?t.path.link:access(deck);
     let oppositeExit;
     if(face) {
-      const other=host.other=createHall(T,boxes,t.path,station,t.line,finishes,t.exit.number);
+      const other=host.other ??= createHall(T,boxes,t.path,station,t.line,finishes,t.exit.number);
       other.runs=face.runs;
       other.destinationName=face.platform.next ? title(face.platform.next)+' 방면' : tr('하차 전용');
       const opposite=other.runs[0],across=opposite.platforms[opposite.start];
       other.dock(across,opposite,opposite.start);
-      if(deck.island) other.rear(title(t.run.order[i+1] || t.run.order[1]));
+      other.rear(deck.island ? title(t.run.order[i+1] || t.run.order[1]) : '');
       other.sideDoors(across,[]);
       other.pair(across);
       host.pair(deck);
       // An island shares the centre stair. Across a pair of tracks the
       // other platform needs its own visible flight behind the exit sign.
       if(!deck.island) oppositeExit=doorway(access(across),true);
-      host.scene.add(other.platformRoom,other.train);
+      if(other.platformRoom.parent!==host.scene) host.scene.add(other.platformRoom,other.train);
     }
     host.rear(t.opposite ? title(t.opposite.next) : '');
-    host.tunnels.update(link,t.run.tracks[i-1],t.run.tracks[i],oppositeExit);
+    host.tunnels.update(link,oppositeExit);
+    host.follow(t.run,t.ride?.index ?? i,t.ride?.distance ?? 0,i);
     t.shown=i;
     sideDoors(t,i);
   }
@@ -638,6 +639,12 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         (transfers.length ? ' '+transfers.join(', ')+' 환승역입니다.' : ''));
     }
     Object.assign(r,train);
+    // The walking entrance scanner is paused on board. Keep the exterior
+    // in sync independently of the stop where the passenger boarded.
+    if(train.daylight && (!r.frontAt || Math.abs(now-r.frontAt)>=240)) {
+      portals.update(pose,true);
+      r.frontAt=now;
+    }
     r.room=trainRoom(t.run,train.activeCycle,index);
     if (doors<1 && r.inside) t.z=Math.max(t.z,edge+.53);
     // Change door-side coordinates, not the world-space passenger or
@@ -650,6 +657,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     }
     follow(t,(pose.axis?.yaw ?? pose.yaw)+(flip?PI:0));
     if (t.shown!==stop) dockAt(t,stop);
+    else t.view.follow(t.run,index,train.distance,stop);
     if (r.look!==st.lastMouse) r.manual=true;
     if (!r.manual && !r.seated && !fwd && !side && now-r.start>520) {
       const atStop=index>t.run.start && age<=DWELL;

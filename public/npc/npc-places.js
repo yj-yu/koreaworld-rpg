@@ -1,5 +1,6 @@
 import { parkedScooter, scooterPaint, parkingPose } from '../props/parked-scooter.js';
 import { hypot } from '../lib/hyp.js';
+import { uploadTransforms } from './instance-uploads.js';
 import { breakNow, holyDay, kstDate, lunarEve, lunarPhase, schoolCeremony, suneungNow } from '../lib/kr-holidays.js';
 import * as shopHours from '../lib/shop-hours.js';
 import { TEMPLES } from '../journey/bell-core.js';
@@ -960,8 +961,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
       for (const [m, n] of [[pr.u, nu], [pr.d, nd], [pr.kt, nk], [pr.ms, nm], [pr.sm, ns], [pr.rk, nr], [pr.sc, nr], [pr.br, nb], [pr.st, nt], [pr.tl, nl], [pr.sb, ng]]) {
         m.count = n; m.visible = n > 0;
         if (!n) continue;
-        m.instanceMatrix.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        uploadTransforms(m, n);
       }
     },
     dispose() { dry=false; pr?.u.dispose(); if (pr) for (const m of [pr.u, pr.d, pr.kt, pr.ms, pr.sm, pr.rk, pr.sc, pr.br, pr.st, pr.tl, pr.sb]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } pr = null; },

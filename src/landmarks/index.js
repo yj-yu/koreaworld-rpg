@@ -1,3 +1,4 @@
+import { meshoptModule, modelTask } from '../model-module.js';
 import {addBridgePlatforms, schedulePalaceTextures} from './palace-grounds.js';
 // 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷, 테이퍼/돔/처마/트러스 복합 조형, 2-Tier LOD, Zero-GC, 무누수)
 import * as THREE from '../three-ns.js';
@@ -1027,7 +1028,6 @@ function buildHanyangGateFootprints(x, z, gy, o) {
   return out;
 }
 
-let gltfLoaderP = null;
 // 공유 텍스처(scripts/palaces/share-textures.mjs, 이미지 uri tex/*): 첫 GLB에서 한 번 읽고 모든 GLB가 같은 Source(GPU 텍스처 1장)를 쓴다
 const shareTex = {};
 // meshopt 압축 GLB(EXT_meshopt_compression, scripts/compress-heroes.mjs): 해독기(public/lib, meshoptimizer MIT, 번들 밖)는 WASM이라 빠르고 Pages gzip 위에서 전송량이 35~70% 준다
@@ -1038,7 +1038,7 @@ const FIT_TILT = new Set(['palace-kr-hwaseong-haenggung']);
 let groundFitP = null, groundFitErr = '';
 // 받기 실패는 기억하지 않음(다음 시도 때 다시 받음), 까닭은 groundFitErr(항목 e.fitErr로 보임)
 const groundFit = () => (groundFitP ||= Promise.resolve().then(() => import(/* @vite-ignore */ new URL('props/landmark-ground.js', document.baseURI).href)).then(m => m.make(THREE)).catch(err => { groundFitErr = String(err?.message || err); return (groundFitP = null); }));
-export const getGltfLoader = () => (gltfLoaderP ||= Promise.all([import('../gltf-lazy.js'), import(/* @vite-ignore */ new URL('lib/meshopt_decoder.js', document.baseURI).href)]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(p => ({
+export const getGltfLoader = modelTask(() => Promise.all([import('../gltf-lazy.js'), meshoptModule()]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(p => ({
   name: 'shareTex',
   beforeRoot() { schedulePalaceTextures(p); },
   loadTexture(i) {

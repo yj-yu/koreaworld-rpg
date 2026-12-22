@@ -433,7 +433,8 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     iron.push([30.81,.16,.064,0,y-1.07,z,0x565f66],[30.81,.045,.11,0,y-.986,z,0xc8cfd5]);
   }
   for(let i=-11;i<=11;i++) iron.push([.23,.17,2.44,1.35*i,y-1.174,edge+1.7,0x615a54]);
-  mesh(building,iron).name='metro-station-rails';
+  const rails=mesh(building,iron);
+  rails.name='metro-station-rails';
   const wall=mesh(building,[[31,5,.18,0,y+1.3,edge+4.23,0x303b45]]);
   const daylight=mesh(building,[[31,1,.15,0,y-.12,edge+4.23,tile],
     ...Array.from({length:9},(_,i)=>[.16,4.2,.19,(i-4)*3.8,y+1.75,edge+4.23,steel])]);
@@ -490,7 +491,37 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   }
   const architecture=createArchitecture({T,parent:platformRoom,standard,mesh,lamps,y,platform,line,stripe});
   const board=suspended(building,'led',2.62,.406,-2.4,y+2.917,edge-2.16,y+3.55,false);
-  mesh(building,shell);
+  const deckShell=mesh(building,shell);
+  // Share the actual track bed, platform and roof across nearby stops.
+  // The active stop alone owns signs, passengers and moving doors.
+  const approaches=new T.Group();
+  approaches.name='metro-approaches';
+  scene.add(approaches);
+  function place(group,p) {
+    const v=shift(p,0,-edge-1.7);
+    group.position.set(v.x,v.y+bottom,v.z);
+    group.rotation.y=v.yaw;
+  }
+  function follow(run,index,distance,shown) {
+    const nearby=tunnels.follow(run,index,distance,shown);
+    if(!nearby) return;
+    while(approaches.children.length>nearby.length) approaches.remove(approaches.children.at(-1));
+    for(const [slot,{deck:p,paired}] of nearby.entries()) {
+      let pair=approaches.children[slot];
+      if(!pair) {
+        pair=new T.Group();
+        approaches.add(pair);
+        for(let j=0;j<2;j++) {
+          const side=new T.Group();
+          for(const m of [deckShell,rails]) side.add(new T.Mesh(m.geometry,m.material));
+          pair.add(side);
+        }
+      }
+      place(pair.children[0],p);
+      pair.children[1].visible=paired;
+      if(paired) place(pair.children[1],{x:2*p.axis.x-p.x,y:p.y,z:2*p.axis.z-p.z,yaw:p.yaw+Math.PI});
+    }
+  }
   let screen;
   const coach=buildTrain(T,train,line,mesh,finishes,glass,lamps);
   const shadows=footShadows(T,scene);
@@ -591,7 +622,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     return part;
   }
   return {
-    scene,root,train,tunnels,entrance,sideDoors,departures,architecture,interior,platformRoom,readers,elevator,crowd,shadows,dashboard:coach.dashboard,
+    scene,root,train,tunnels,follow,entrance,sideDoors,departures,architecture,interior,platformRoom,readers,elevator,crowd,shadows,dashboard:coach.dashboard,
     pair(p) {
       if(!p.island) wall.visible=daylight.visible=false;
     },
@@ -638,7 +669,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       for(const stairs of branchStairs) stairs.visible=root.visible && !stairs.userData.active;
       if(connectionPreview) connectionPreview.visible=root.visible && !connectionPreview.userData.active;
       const rail=visible && (riding || z>=deckStart);
-      previews.visible=train.visible=platformRoom.visible=rail;
+      approaches.visible=previews.visible=train.visible=platformRoom.visible=rail;
       const access=tunnels.visible(rail || (visible && z>=accessStart),rail);
       this.foreground=null;
       if(entering && outer && root.visible) this.foreground=[outer,selected.end];
@@ -673,9 +704,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       overhead.color.setHex(exposed?0xe0efff:0xfff7e8);
       key.intensity=exposed?1.72:p.covered?1.36:1.17;
       wall.visible=!exposed; daylight.visible=!!exposed;
-      const v=shift(p,0,-edge-1.7);
-      platformRoom.position.set(v.x,v.y+bottom,v.z);
-      platformRoom.rotation.y=v.yaw;
+      place(platformRoom,p);
     },
     update(open, pose, message, canBoard, stop) {
       screen?.move(open,canBoard);
@@ -715,6 +744,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       benchMaterial.dispose();
       shadows.dispose();
       coach.dispose();
+      approaches.clear();
       tunnels.dispose();
       scene.traverse(o=>{ if(o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); if(o.material.map || atrium)o.material.dispose(); } });
       standard.dispose(); lit.dispose(); lamps.dispose(); glass.dispose();

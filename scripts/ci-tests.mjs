@@ -79,7 +79,7 @@ function uiScope(files) {
 // These files are fixtures for hundreds of unrelated world simulations.
 // Exercise their own contracts on PRs, and all consumers overnight.
 const shared = new Map(Object.entries({
-  'public/npc/npc.js': ['npc-sim', 'npc-daily-life', 'npc-spawn-identity', 'npc-seoul-crossing', 'citizen-drawer'],
+  'public/npc/npc.js': ['model-module', 'npc-sim', 'npc-daily-life', 'npc-spawn-identity', 'npc-seoul-crossing', 'citizen-drawer'],
   'tests/helpers/real-chunks.mjs': ['real-chunks-cache', 'station-artium', 'traffic-fork-clearance'],
   'src/tree-species.js': ['tree-distance', 'worker-tree-clearance', 'pc-compat', 'pc-world'],
   'src/streamer.js': ['tree-distance', 'stream-collision-grid', 'stream-job-stages', 'stream-shell-prepare', 'zero-hitch-skip', 'seoul-stream-water', 'korea-crossings'],
@@ -163,6 +163,7 @@ const owners = [
   [/^(?:src\/chunk-worker|public\/structs\/(?:road-structs|sidewalk-corners|pavement))\.js$/, ['stream-bank-walks']],
   [/^(?:src\/chunk-worker\.js|public\/(?:structs\/(?:road-structs|aewoljeong|wolyeongji)\.js|chunks\/(?:c_11_-13|height_5_-7)\.bin))$/, ['aewoljeong']],
   [/^public\/npc\/ambient-crowd\.js$/, ['korea-crowd-time']],
+  [/^public\/npc\/(?:npc|npc-places|instance-uploads|ambient-crowd)\.js$/, ['npc-seoul-crossing', 'crowd-idle', 'crowd-grip', 'ambient-crowd']],
   [/^tests\/helpers\/crowd-budget\.mjs$/, ['crowd-budget-gate']],
   [/^public\/data\/parking\/p_-?\d+_-?\d+\.bin$/, ['parking-crossings']],
   // Inputs read indirectly by generators, or assembled from tile coordinates.
@@ -228,12 +229,17 @@ const owners = [
   [/^(?:scripts\/bake-farm-vehicles|public\/(?:traffic-ext\/farm-vehicles|data\/farm\/))/, ['farm-vehicles']],
   [/^(?:scripts\/bake-mall-exits|public\/props-ext\/mall-exits)/, ['regional-daejeon-eunhaeng']],
   [/^(?:src\/(?:chunk-worker|worker-tables)|public\/structs\/|scripts\/(?:build-deck|lib\/deck-))/, ['elevated-roads']],
+  [/^(?:src\/(?:model-module|glb-lite|gltf-lazy|landmarks\/index|fleet\/models)|public\/lib\/(?:meshopt_decoder|gltf-loader|fmb2))\.js$/, ['model-module']],
   [/^src\/landmarks\//, ['landmark-anchors', 'landmark-merge']],
+  [/^(?:scripts\/(?:gen-dogok-west|lib\/(?:dogok-(?:west(?:-glass)?|tower)|acrovill|academy-suite|roof-terraces|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/dogok-(?:academy-suite|acrovill-[ab]|acrotel)\.glb)$/, ['dogok-west']],
+  [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_1[23]_17|height_6_8)\.bin)$/, ['dogok-west']],
+  [/^(?:scripts\/(?:gen-euljiro-t-tower|lib\/(?:euljiro-t-tower|sk-t-(?:glass|lobby|wall)|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/euljiro-t-tower\.glb)$/, ['euljiro-t-tower']],
+  [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_1_0|height_0_(?:0|-1))\.bin)$/, ['euljiro-t-tower']],
   [/^(?:scripts\/(?:gen-mokdong-centres|lib\/(?:mokdong-(?:centres|glass)|sbs-(?:centre|mast)|hyundai-41|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/(?:mokdong-broadcast-center|mokdong-41-tower)\.glb)$/, ['mokdong-centres']],
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-19_8|height_-10_4)\.bin)$/, ['mokdong-centres']],
   [/^(?:scripts\/(?:gen-mokdong-trapalace|lib\/(?:mokdong-trapalace|trapalace-(?:arcade|bridge|glass|roof)|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/mokdong-trapalace-[a-d]\.glb)$/, ['mokdong-trapalace']],
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-(?:19_[89]|20_9)|height_-10_4)\.bin)$/, ['mokdong-trapalace']],
-  [/^tests\/helpers\/fitted-towers\.mjs$/, ['dogok-towers', 'mokdong-trapalace', 'mokdong-centres']],
+  [/^tests\/helpers\/fitted-towers\.mjs$/, ['dogok-towers', 'dogok-west', 'mokdong-trapalace', 'mokdong-centres', 'euljiro-t-tower']],
   [/^(?:scripts\/(?:gen-dcube-residences|lib\/(?:dcube-(?:residences|glass|skygym)|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/dcube-residences\.glb)$/, ['dcube-residences']],
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-16_12|height_-8_6)\.bin)$/, ['dcube-residences']],
   [/^(?:scripts\/(?:gen-caelitus|lib\/(?:caelitus-(?:tower|glass|bridge)|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/raemian-caelitus-10[123]\.glb)$/, ['caelitus']],

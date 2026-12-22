@@ -22,6 +22,7 @@
 // The sim part (createAmbientSim) has no THREE and no DOM so it can be tested in node (tests/ambient-crowd.mjs).
 
 import { crossingPace } from './crosswalk.js';
+import { uploadInstances, uploadTransforms } from './instance-uploads.js';
 import { hypot } from '../lib/hyp.js'; // Math.hypot와 같은 값, 호출마다 배열을 만들지 않음
 const { abs, min, max, exp, floor, ceil, atan2, cos, sin, round, sqrt } = Math;
 // Most steps change heading by only a few degrees. Wrap only turns across ±π.
@@ -1133,7 +1134,6 @@ export function createAmbientCrowd(o) {
     const m = new THREE.InstancedMesh(g, amat, cap);
     const IA = m.instanceMatrix.constructor;
     const an = new IA(new Float32Array(cap * 3), 3), fa = new IA(new Float32Array(cap * 4), 4), am = new IA(new Float32Array(cap), 1);
-    fa.setUsage(THREE.DynamicDrawUsage);
     for (const b of [an, fa, am]) b.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute(animName, an); g.setAttribute('aFade', fa); g.setAttribute('aAmb', am);
     let la = null; if (G.attributes.aCls) { la = new IA(new Float32Array(cap * 3), 3); la.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aLk', la); }
@@ -1141,7 +1141,11 @@ export function createAmbientCrowd(o) {
     // shadows like the near tier (bind pose depth, no bone pass); the near citizens cast, so a far walker beside them must too
     Object.assign(m, { count: 0, visible: false, castShadow: true, receiveShadow: true, frustumCulled: false, name: 'ambient-crowd' });
     scene.add(m);
-    meshes[k] = { m, an, am, la, fa, k: 0, h: a.h || 1.68, id: a.id, gw: 0 };
+    const batch = { m, an, am, la, fa, k: 0, h: a.h || 1.68, id: a.id, grip: 0, gripEnd: 0 };
+    // A camera turn can drop a pending draw. Keep the old hands in the
+    // dirty range until the renderer has actually consumed their reset.
+    fa.onUpload(() => { batch.gripEnd = batch.grip; });
+    meshes[k] = batch;
   });
   const usable = meshes.map((m, k) => m ? k : -1).filter(k => k >= 0);
   // low spec: an office worker, a young adult and a senior (one draw call each), so a phone gets a street crowd within its budget
@@ -1162,7 +1166,6 @@ export function createAmbientCrowd(o) {
     U = { m, n: 0, cl: [] };
   }
   const byte = v => min(255, max(0, round(v)));
-  const up = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; };
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sp = new THREE.Sphere(new THREE.Vector3(), 1.4), col = new THREE.Color();
   let ms = 0, visible = 0, spentT = 0, capN = N, tcap = TN >> 1, wv = 16, lastW = 0; // spentT: all ms spent in frame() (tests take the far crowd out of the citizen budget)
   let kidSolo = false; // the last look picked was a child out alone (not by a school gate at school-out)
@@ -1242,7 +1245,7 @@ export function createAmbientCrowd(o) {
       if (M.la && L.lk) { const la = M.la.array, lk = L.lk, q3 = k * 3; la[q3] = lk[0]; la[q3 + 1] = lk[1]; la[q3 + 2] = lk[2]; } // (set() of a 3 item array costs more)
       const late = umbAge < 2 + ((sd >>> 17) % 64) * .9, holder = share > 0 && (umbOn ? !late : late) && (sd >>> 5) % 100 < share * 100;
       const gw = holder && T.tfade[b] > .5 ? umbPut(X, Y, Z, yw, ph, hs, w, L, M, sd, false, sd & 1 ? 1 : -1) : 0;
-      M.fa.array[k * 4 + 3] = gw; if (gw) M.gw = 2;
+      M.fa.array[k * 4 + 3] = gw; if (gw) M.grip = k + 1;
       tvis++;
     }
     return tvis;
@@ -1274,7 +1277,7 @@ export function createAmbientCrowd(o) {
     sim.frame(dt, E);
     syncHail();
     styClock += dt;
-    for (const M of meshes) if (M) M.k = 0;
+    for (const M of meshes) if (M) M.k = M.grip = 0;
     const { x, y, z, yaw, ph, gait, fade, arch, ch, hd, seed, mate } = sim, rIn = AMB.rIn, band = AMB.band;
     // rain starting or stopping: people open (or fold) their umbrellas over the next minute or so, not all on the same frame
     const wet = U ? E.umb || 0 : 0; if (U) U.n = 0;
@@ -1324,7 +1327,7 @@ export function createAmbientCrowd(o) {
           gw = umbPut(x[i], y[i], z[i], yaw[i], ph[i], hs, w, L, M, sd, sh, sgn);
         }
       }
-      M.fa.array[k * 4 + 3] = gw; if (gw) M.gw = 2;
+      M.fa.array[k * 4 + 3] = gw; if (gw) M.grip = k + 1;
       visible++;
     }
     const tvis = drawTail(share, umbAge);
@@ -1333,13 +1336,19 @@ export function createAmbientCrowd(o) {
       const m = M.m; m.count = M.k; m.visible = M.k > 0;
       if (!m.visible) continue;
       // upload only the drawn instances (bufferSubData of k items, not the whole capacity of every archetype each frame)
-      up(m.instanceMatrix, M.k); up(M.an, M.k); up(M.am, M.k);
-      if (M.la) up(M.la, M.k); if (m.instanceColor) up(m.instanceColor, M.k);
-      // the grip column only while someone holds one (and one more frame to clear it)
-      if (M.gw > 0) { up(M.fa, max(M.k, M.gk || 0)); M.gw--; }
-      M.gk = M.k;
+      uploadTransforms(m, M.k);
+      uploadInstances(M.an, M.k);
+      uploadInstances(M.am, M.k);
+      if (M.la) uploadInstances(M.la, M.k);
+      // Clear slots that left the view with an umbrella. A dry walker may
+      // take their place without triggering another grip upload.
+      M.gripEnd = max(M.gripEnd, M.grip);
+      if (M.gripEnd) {
+        if (M.k < M.gripEnd) M.fa.array.fill(0, M.k * 4, M.gripEnd * 4);
+        uploadInstances(M.fa, M.gripEnd);
+      }
     }
-    if (U) { const m = U.m; m.count = U.n; m.visible = U.n > 0; if (U.n) { up(m.instanceMatrix, U.n); if (m.instanceColor) up(m.instanceColor, U.n); } }
+    if (U) { const m = U.m; m.count = U.n; m.visible = U.n > 0; if (U.n) uploadTransforms(m, U.n); }
     const tq = performance.now() - t0; ms = ms * .95 + tq * .05; spentT += tq;
     // hold the far crowd near .5 ms a frame: a slow machine draws fewer of them (never under 300), a fast one up to the cap
     capN = ms > .6 ? max(300, capN - 1) : ms < .45 ? min(N, capN + 1) : capN; E.capN = lowOn ? min(capN, AMB.lowN) : capN;

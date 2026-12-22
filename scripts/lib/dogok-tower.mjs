@@ -12,7 +12,7 @@ const { round,min,max,cos,sin }=Math;
 const fixed=n=>+n.toFixed(2);
 const steel=0x536773,bronze=0x9f876f,pale=0xe1d7c0,slate=0x617883;
 
-function podium(kit,site,base,coll){
+export function dogokPodium(kit,site,base,coll){
   const {x,z,ry,ground,phase,wing,entrance:[index,offset]}=site;
   const c=cos(ry),s=sin(ry),datum=ground(x,z);
   const world=([u,,v])=>[x+c*u+s*v,z+c*v-s*u];
@@ -34,7 +34,7 @@ function podium(kit,site,base,coll){
   for(const [i,w] of sides.entries()){
     const {length:l,extrusion:rib,surface,p}=w;
     const stone=phase===2?0xd0c7b1:0xb69c87;
-    const arc=wing==='F'&&i>=2&&i<=13;
+    const arc=wing==='F'&&i>=2&&i<=13 || site.arc && i>=site.arc[0] && i<=site.arc[1];
     if(l<1.66&&!arc){
       surface(0,l,min(relative(p(0,0)),relative(p(l,0)))-.4,base,.105,stone);
       continue;
@@ -96,7 +96,7 @@ export async function palaceTower(site){
   const kit=officeKit(site,palaceGlass(site.wing));
   const {tiers,far,roof,base}=dogokPlans(site);
   const coll=[],walls=far.map(()=>-14);
-  const porch=podium(kit,site,base,coll);
+  const porch=dogokPodium(kit,site,base,coll);
   const two=site.phase===2;
   for(const [level,tier] of tiers.entries()){
     const {plan,low,high}=tier;

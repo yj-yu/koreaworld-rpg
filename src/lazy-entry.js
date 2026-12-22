@@ -166,9 +166,12 @@ export function createLazy(A) {
       R.zones = createZoneManager(scene, manifest.zones, (c, n, t) => { const b = document.body.classList; b.toggle('zl', n < t); clearTimeout(R.zlT); R.zlT = setTimeout(() => b.remove('zl'), 2e4); } /* 캠퍼스 불러오기는 알림 대신 위치판의 작은 돌림표 (6차) */, { origin: O, coll, isCutaway: () => !!env?.cutaway, addTrees: streamer.addTrees });
       await R.zones.ready; R.zones.update(st.pos); return R.zones;
     },
-    npc: async () => {
-      R.npc = (await extMod('npc')).createNpcManager(scene, camera, detectSeoulDistrictStrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLow, toast);
-      await R.npc.readyPromise; return R.npc;
+    npc: async current => {
+      const { createNpcManager } = await extMod('npc');
+      if (!current()) return null;
+      const npc = R.npc = createNpcManager(scene, camera, detectSeoulDistrictStrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLow, toast);
+      await npc.readyPromise;
+      return current() ? npc : null;
     },
     search: async () => (await loadSearchBody(), R.search = createSearchManager({ manifest, st, teleport: safeTeleport, onToast: toast, bridges, map, streamer })),
     community: async () => (R.community = (await extMod('community')).createCommunityManager({ manifest, st, streamer, map, teleport: safeTeleport, onToast: toast })),

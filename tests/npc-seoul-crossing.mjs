@@ -1084,6 +1084,20 @@ if(hongdae){
 }
 
 for (let i=0; i<100; i++) step();
+if (!process.argv[2]) {
+  // No renderer has cleared the pending ranges in these 100 frames.
+  // The last complete batch must replace, not append to, earlier writes.
+  const visible = npc.meshes.filter(m => m.visible);
+  assert.ok(visible.some(m => m.count > 0 && m.count < m.instanceMatrix.count));
+  for (const m of visible) {
+    const { aAnim, aFade, aLk } = m.geometry.attributes;
+    for (const a of [m.instanceMatrix, m.instanceColor, aAnim, aFade, ...(aLk ? [aLk] : [])]) {
+      assert.ok(a.version > 0);
+      const ranges = m.count === a.count ? [] : [{ start: 0, count: m.count * a.itemSize }];
+      assert.deepEqual(a.updateRanges, ranges);
+    }
+  }
+}
 const chains=npc.walkNets.flatMap(n=>n.chs);
 const end=(c,e)=>e ? c.p.slice(-2) : c.p.slice(0,2);
 const order=new Map(chains.map((c,i)=>[c,i]));

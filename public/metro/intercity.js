@@ -99,7 +99,8 @@ export function railNetwork(origin) {
 // hundred metres into each station's straight, parallel platform tracks.
 export function railAlignment(a,b,line,corridors) {
   const u=a.id.slice(5),v=b.id.slice(5);
-  const data=corridors[u+'-'+v], coords=data || corridors[v+'-'+u];
+  const data=corridors[u+'-'+v], key=data?u+'-'+v:v+'-'+u;
+  const coords=corridors[key];
   const nodes=[{...a,d:0}];
   let length=0;
   function append(x,z,kind) {
@@ -112,6 +113,9 @@ export function railAlignment(a,b,line,corridors) {
     append(coords[j],coords[j+1],coords[j+2]);
   }
   append(b.x,b.z,b.kind);
+  // The platforms face distant Gwangmyeong. Join the surveyed tracks
+  // before the first city blocks south of Seoul and Yongsan.
+  const cityLead=key==='0-1' || key==='10-1';
   const ramp=Math.min(1500,length*.4);
   let j=1;
   return {line,spacing:40,limit:railLines[line].maxKmh/3.6,
@@ -123,7 +127,8 @@ export function railAlignment(a,b,line,corridors) {
       // approach reaches the platform from behind its station pin.
       const end=t<.5?a:b, along=t<.5?d:d-length;
       const x=end.x+along*Math.cos(end.yaw),z=end.z-along*Math.sin(end.yaw);
-      const r=Math.min(1,Math.abs(along)/ramp),w=r*r*(3-2*r);
+      const lead=cityLead && end.id!=='rail-1'?Math.min(600,ramp):ramp;
+      const r=Math.min(1,Math.abs(along)/lead),w=r*r*(3-2*r);
       return {x:x+(p.x+f*(q.x-p.x)-x)*w,z:z+(p.z+f*(q.z-p.z)-z)*w,
         kind:f<.5?p.kind:q.kind,y:0,yaw:0};
     }};

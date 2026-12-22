@@ -357,8 +357,8 @@ console.log('[ambient] ok');
   camera.lookAt(0, 0, -90);
   const G = new THREE.BufferGeometry(), mat = new THREE.MeshBasicMaterial();
   G.setAttribute('aKd', new THREE.Float32BufferAttribute([0,0,0], 1));
-  const make = (tail = 0) => createAmbientCrowd({
-    THREE, scene, G, mat, max: 240, tail, archs: [{ id: 'kr-office-m' }],
+  const make = (tail = 0, umb) => createAmbientCrowd({
+    THREE, scene, G, mat, max: 240, tail, umb, archs: [{ id: 'kr-office-m' }],
     animName: 'aAnim', look: () => ({ c: 0x112233 }), phase: (p, d) => p + d,
   });
   // A plaza can have its own paths before any ordinary pavement loads.
@@ -419,6 +419,47 @@ console.log('[ambient] ok');
   crowd.dispose();
   assert.ok(fare.ab, 'release the waiting taxi');
   assert.equal(crowd.ob.length, 0);
+
+  // A turn hides the last walkers as the rain stops. Reuse the same slots
+  // after the turn, including turns where the middle frame was never drawn.
+  mat.userData.grip = true;
+  const rainy = make(120, { mesh: { p: [0,0,0, 1,0,0, 0,0,1], c: [50,50,50], i: [0,1,2] } });
+  const residents = scene.children.find(m => m.name === 'ambient-crowd');
+  const parasols = scene.children.find(m => m.name === 'ambient-umbrellas');
+  const fade = residents.geometry.getAttribute('aFade'), mirror = fade.array.slice();
+  let version = -1;
+  const turn = (umb, fov, render = true) => {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    rainy.frame(1/30, { ...E, umb, rain: !!umb }, camera);
+    assert.ok(residents.count > 0);
+    assert.equal(parasols.count > 0, !!umb);
+    if (!render) return;
+    if (version !== fade.version) {
+      if (!fade.updateRanges.length || version < 0) mirror.set(fade.array);
+      else for (const { start, count } of fade.updateRanges)
+        mirror.set(fade.array.subarray(start, start + count), start);
+      fade.clearUpdateRanges();
+      version = fade.version;
+      fade.onUploadCallback();
+    }
+    for (let i = 0; i < residents.count; i++)
+      assert.equal(mirror[4 * i + 3], fade.getW(i), 'stale umbrella grip at slot ' + i);
+  };
+  for (const skip of [false, true]) {
+    turn(.65, 90);
+    const full = residents.count;
+    if (skip) turn(.65, 28, false);
+    turn(0, 28);
+    assert.ok(residents.count < full);
+    const dry = fade.version;
+    turn(0, 90);
+    assert.equal(fade.version, dry, 'a dry frame needs no further hand upload');
+  }
+  rainy.dispose();
+  delete mat.userData.grip;
+  camera.fov = 90;
+  camera.updateProjectionMatrix();
 
   // Sample the real per-instance walking clips, including the outer ring
   // that chooses its style before its first draw.

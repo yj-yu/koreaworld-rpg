@@ -35,6 +35,13 @@ const expected = [-.222836,.10520444,.467165772,5.1,5.42,5.4,128.2];
 line.forEach((p,i) => assert.ok(Math.abs(p.x - expected[i]) < 1e-8, 'pedestrian ' + i + ' at ' + p.x));
 const dog = scene.children.find(m => m.count === 1 && m.visible);
 assert.ok(Math.abs(dog.instanceMatrix.array[12] - (line[0].x + .55)) < 1e-6);
+const checkUpload = m => {
+  for (const a of [m.instanceMatrix, m.instanceColor]) {
+    const ranges = m.count === a.count ? [] : [{ start: 0, count: m.count * a.itemSize }];
+    assert.deepEqual(a.updateRanges, ranges);
+  }
+};
+checkUpload(dog);
 const v = dog.instanceMatrix.version;
 pl.props([], false, 0);
 assert.equal(dog.instanceMatrix.version, v, 'hidden props stay out of the upload queue');
@@ -148,6 +155,7 @@ assert.ok(dog.visible && Math.abs(dog.instanceMatrix.array[12] - 8.55) < 1e-6);
   const rows=Array.from({length:100},(_,i)=>actor(i*2,i));
   pl.props(rows,true,12);
   const poles=scene.children.find(m=>m.count===96 && m.geometry.attributes.position.count===100);
+  checkUpload(poles);
   const one=new THREE.Mesh(poles.geometry,poles.material);
   const radiusAt=i=>{
     poles.getMorphAt(i,one);
@@ -175,6 +183,7 @@ assert.ok(dog.visible && Math.abs(dog.instanceMatrix.array[12] - 8.55) < 1e-6);
   const near={...actor(4,0),_av:1}, far=actor(8,3);
   pl.props([near],true,18);
   assert.ok(radiusAt(0)>.55 && !near.liftGrip,'loading into rain');
+  checkUpload(poles);
   pl.props([near,far],false,20);
   pl.props([near,far],true,21);
   assert.ok(near.liftGrip && !near.soloCanopy && far.soloCanopy && poles.count===1);
@@ -182,6 +191,7 @@ assert.ok(dog.visible && Math.abs(dog.instanceMatrix.array[12] - 8.55) < 1e-6);
   assert.ok(radiusAt(0)>.55 && radiusAt(1)<.05,'open and closed slots');
   pl.props([near,far],true,21.73);
   assert.ok(radiusAt(0)<.05 && radiusAt(1)>.55,'fold must follow owner after reorder');
+  checkUpload(poles);
   const matrix = new THREE.Matrix4();
   for (const [i,a] of [near,far].entries()) {
     poles.getMatrixAt(i,matrix);

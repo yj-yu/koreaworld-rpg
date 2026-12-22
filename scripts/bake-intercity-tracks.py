@@ -149,6 +149,44 @@ def reduce(p):
     return reduce(p[: j + 1])[:-1] + reduce(p[j:])
 
 
+def fit_gwangmyeong(points, seoul):
+    # Controls, not track positions. Fit the *rounded* median from
+    # trackBetween to the rail tiles and building footprints. The two
+    # origin distances give slightly different sample spacing in the bends.
+    def splice(start, end, controls):
+        i = points.index(start)
+        j = points.index(end, i + 1)
+        points[i + 1 : j] = controls
+
+    if seoul:
+        splice((-575, 1460, 1), (-619, 1993, 1), [(-504, 1592, 1)])
+        splice((-601, 2367, 1), (-1335, 4122, 1), [
+            (-605, 2634, 1), (-603, 3090, 1), (-586, 3477, 1), (-967, 3855, 1),
+        ])
+    # Han bridge, Noryangjin yard and the Daebang to Singil S-curve.
+    splice((-1335, 4122, 1), (-6445, 5753, 1), [
+        (-1622, 4448, 1), (-1944, 4783, 2), (-2174, 5026, 2), (-2503, 5427, 2),
+        (-2820, 5828, 1), (-3052, 5705, 1), (-3240, 5799 if seoul else 5796, 1),
+        (-3481, 5848, 1), (-3844, 5867, 1), (-4200, 5874, 1), (-4500, 5885, 1),
+        (-4710, 5970, 2), (-4890, 5830, 1), (-5140, 5542, 1),
+        (-5310, 5481 if seoul else 5476, 1), (-5460, 5468, 1), (-5680, 5485, 1),
+        (-5960, 5495, 1), (-6170, 5730, 1),
+    ])
+    # Guro junction and the approach to the tunnel.
+    splice((-8285, 6848, 1), (-8717, 7770, 1), [
+        (-8481, 7055, 1), (-8571, 7194, 2), (-8676, 7371, 1),
+    ])
+    splice((-7977, 10695, 1), (-7421, 12318, 1), [
+        (-7788, 11106, 1), (-7704, 11411, 1), (-7553, 11912, 1),
+    ])
+
+    # Regional building tiles take over before the Gwangmyeong portal.
+    splice((-6898, 13742, 1), (-7104, 14402, 1), [
+        (-6873, 13949, 1), (-7110, 14248, 1),
+    ])
+    splice((-7247, 15067, 1), (-7677, 15514, 0), [(-7670, 15359, 1)])
+
+
 out = {}
 for service in net["services"]:
     for u, v in zip(service["stops"], service["stops"][1:]):
@@ -184,6 +222,8 @@ for service in net["services"]:
                     )
         flat.append(pts[-1])
         short = reduce(flat)
+        if key in ("0-1", "10-1"):
+            fit_gwangmyeong(short, key == "0-1")
         out[key] = [n for pt in short[1:-1] for n in pt]
         print(
             key,

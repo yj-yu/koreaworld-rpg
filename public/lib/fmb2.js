@@ -1,9 +1,11 @@
 // FMB2를 FMB1로 푼다 (번들 밖, src/fleet/models.js getAb가 부른다). FMB2는 빌드 때 scripts/meshopt-lite-glbs.mjs가 만든다:
 // FMB1의 헤더와 JSON은 그대로 두고(JSON에 mo, sz 추가), 지오메트리마다 위치, uv, 인덱스, 법선, 색 줄을 meshoptimizer 코덱으로 부호화했다.
 // 위치(Int16 x3)는 8바이트, 법선(Int8 x3)과 색(Uint8 x3)은 4바이트 간격으로 넓혀 부호화했으므로 풀 때 다시 좁힌다.
-import { MeshoptDecoder as M } from './meshopt_decoder.js';
 
-export async function unpack(ab) {
+// The game passes the same decoder it uses for buildings. Standalone
+// pack verification and earlier clients still call unpack(buffer).
+export async function unpack(ab, M) {
+  M ??= (await import('./meshopt_decoder.js')).MeshoptDecoder;
   await M.ready;
   const dv = new DataView(ab), jl = dv.getUint32(4, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 8, jl)));
   const out = new Uint8Array(8 + jl + J.sz), src = new Uint8Array(ab);

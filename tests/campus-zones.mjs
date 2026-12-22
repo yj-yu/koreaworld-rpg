@@ -158,3 +158,61 @@ for (const [id, names] of Object.entries(expected)) {
   assert.equal(coll.extra.length, 0);
   console.log('[PASS]', id, bytes.length, 'bytes,', info.totalTriangleCount, 'triangles, gate clearance >=', clearance.toFixed(2), 'm');
 }
+
+// The monument and the real UOS buildings share the interrupted loader.
+// The test gate needs no image decoder in Node.
+const sample = json('zones/uos.json');
+const [lon, lat] = sample.origin;
+const gateFile = 'test-gate.glb';
+const files = [gateFile,sample.detail.model];
+const fetchLocal = globalThis.fetch, wait = globalThis.setTimeout;
+const load = LocalLoader.prototype.loadAsync;
+for (const leave of [true,false]) {
+  const calls = [], pending = [], timers = [];
+  let manager;
+  try {
+    globalThis.fetch = async file => file === 'zones/uos.json'
+      ? { ok:true, json:() => ({ ...sample, monuments:[{ model:gateFile }] }) }
+      : fetchLocal(file);
+    LocalLoader.prototype.loadAsync = function(file) {
+      const first = !calls.includes(file);
+      calls.push(file);
+      if (first) return Promise.reject(Error('interrupted'));
+      const task = file === gateFile
+        ? Promise.resolve({ scene:new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())) })
+        : load.call(this,file);
+      pending.push(task);
+      return task;
+    };
+    globalThis.setTimeout = (run, delay, ...args) => {
+      if (delay >= 1000) return timers.push(run);
+      return wait(run,delay,...args);
+    };
+    manager = createZoneManager(new THREE.Scene(), [], null, { origin:{ lon,lat,kx:88000,kz:111000 } });
+    await manager.ensureAt(0,0);
+    const near = {x:0,z:0}, root = manager.get('uos').procBuilt.node;
+    manager.update(near);
+    await new Promise(done => setImmediate(done));
+    assert.deepEqual(calls,files);
+    assert.equal(timers.length,2);
+    if (leave) manager.dispose();
+    globalThis.setTimeout = wait;
+    for (const retry of timers) retry();
+    await new Promise(done => setImmediate(done));
+    assert.deepEqual(calls,leave ? files : files.concat(files));
+    const models = await Promise.all(pending);
+    await new Promise(done => setImmediate(done));
+    if (!leave) {
+      manager.update(near);
+      assert.equal(models.length,2);
+      for (const { scene } of models) assert.equal(scene.parent,root);
+      assert.equal(calls.length,4);
+    }
+  } finally {
+    if (!leave) manager?.dispose();
+    globalThis.fetch = fetchLocal;
+    globalThis.setTimeout = wait;
+    LocalLoader.prototype.loadAsync = load;
+  }
+}
+console.log('[PASS] Campus gate and detailed buildings retry once and stop on eviction');

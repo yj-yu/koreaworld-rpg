@@ -13,6 +13,9 @@ const rect=(a,b,c,d)=>[[a,c],[b,c],[b,d],[a,d]];
 // Raised neutral lettering. The centre names are place identifiers.
 // There are no corporate badges or proprietary sign images.
 const outlines={
+  5:'91 21 25 75 86 89 7a 2a',
+  6:'81 41 23 29 3a 7a 89 86 75 25',
+  T:'11 91/51 5a',
   방:'11 15 55 51/13 53/71 76/73 93/37 67 78 79 6a 3a 29 28 37',
   송:'51 52 24/52 84/54 56/16 96/37 67 78 79 6a 3a 29 28 37',
   0:'31 71 82 89 7a 3a 29 22 31', 2:'23 32 41 71 82 84 28 2a 8a',
@@ -150,7 +153,7 @@ export function officeKit(site,facade) {
     }
   }
 
-  function helipad(x,z,w,d,base,Y,tint) {
+  function helipad(x,z,w,d,base,Y,tint,{turn=false,ringMark=true}={}) {
     const ring=(r,n=32)=>circle(x,z,r,n);
     const radius=Math.min(w,d)*.44;
     const deck=Y-.028;
@@ -163,7 +166,7 @@ export function officeKit(site,facade) {
     block(x-w/2,x+w/2,z-d/2,z+d/2,Y-.5,deck,aluminium,tint);
     face([[x-w/2,Y-.5,z-d/2],[x+w/2,Y-.5,z-d/2],[x+w/2,Y-.5,z+d/2],[x-w/2,Y-.5,z+d/2]],steel);
     const line=0xf6f3d9, outer=ring(radius), inner=ring(radius-.29);
-    for(let i=0;i<outer.length;i++){
+    if(ringMark)for(let i=0;i<outer.length;i++){
       const j=(i+1)%outer.length;
       face([outer[i],inner[i],inner[j],outer[j]].map(([a,b])=>[a,Y,b]),line);
     }
@@ -173,8 +176,13 @@ export function officeKit(site,facade) {
         side.surface(s-.19,s+.19,Y-.41,Y-.14,.018,uv('light'));
     }
     const l=radius*.29,span=radius*.47;
-    for(const X of [x-l,x+l])roof(rect(X-.26,X+.26,z-span,z+span),Y,line);
-    roof(rect(x-l+.26,x+l-.26,z-.25,z+.25),Y,line);
+    if(turn){
+      for(const Z of [z-l,z+l])roof(rect(x-span,x+span,Z-.26,Z+.26),Y,line);
+      roof(rect(x-.25,x+.25,z-l+.26,z+l-.26),Y,line);
+    }else{
+      for(const X of [x-l,x+l])roof(rect(X-.26,X+.26,z-span,z+span),Y,line);
+      roof(rect(x-l+.26,x+l-.26,z-.25,z+.25),Y,line);
+    }
     return [x-w/2,x+w/2,z-d/2,z+d/2,Y];
   }
   return {...mesh,uv,sides,rect,circle,nameplate,entry,plant,helipad,finish:async()=>mesh.finish(await png())};

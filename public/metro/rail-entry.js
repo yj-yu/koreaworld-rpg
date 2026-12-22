@@ -81,8 +81,9 @@ export function railEntrances(T,scene,boxes,stations,streamer,surfaceAt,metro) {
     }
     s.y=surfaceAt(s.exitX-2.6*Math.sin(s.exitYaw),s.exitZ-2.6*Math.cos(s.exitYaw))+.035;
   }
-  function update(pos) {
-    const s=stations.find(s=>Math.abs(s.exitX-pos.x)<480 && Math.abs(s.exitZ-pos.z)<480);
+  function update(pos,riding=false) {
+    const range=riding?900:480;
+    const s=stations.find(s=>Math.abs(s.exitX-pos.x)<range && Math.abs(s.exitZ-pos.z)<range);
     if(!s) {dispose();return;}
     if(s!==active) {show(s);s.trackVersion=null;}
     // Rail chunks arriving across town must not move a doorway while a
@@ -92,7 +93,8 @@ export function railEntrances(T,scene,boxes,stations,streamer,surfaceAt,metro) {
     root.position.set(s.exitX,s.y,s.exitZ);
     root.rotation.y=s.exitYaw;
     const dx=pos.x-s.exitX,dz=pos.z-s.exitZ,sin=Math.sin(s.exitYaw),cos=Math.cos(s.exitYaw);
-    moveDoors(dx*cos-dz*sin,dx*sin+dz*cos+2.6);
+    if(riding) moveDoors(Infinity,Infinity);
+    else moveDoors(dx*cos-dz*sin,dx*sin+dz*cos+2.6);
     facade?.update();
     return s;
   }

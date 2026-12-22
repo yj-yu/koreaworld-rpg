@@ -267,8 +267,15 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0) {
     dy=ranges[first+2];
     // A raised strip has room for small folds. Keep a full 12 cm
     // above the terrain at the kerb and avoid splitting flat walks.
-    // Leave 12 mm of the nominal 22 mm paint gap over the base grade.
-    limit=detail[i]===2 ? .01 : dy>.15 ? dy-.12 : min(.081,dy-.032);
+    // A pad (det 2) lies 22 mm over the road it is painted on, and that
+    // road may sit as far below its own nominal grade as the strip limit
+    // allows. Give the pad the same allowance plus 10 mm of the paint gap,
+    // so it follows the asphalt instead of standing over it: the Dogok
+    // approach had a 9 cm lip where the road sat 8 cm under its grade and
+    // the pad was held within 10 mm of the full grade. clearPadFaces lifts
+    // a pad that would sink under the asphalt.
+    const base=detail[i]===2 ? dy-.022 : dy;
+    limit=(base>.15 ? base-.12 : min(.081,base-.032))+(detail[i]===2 ? .01 : 0);
     if (!breaks(i,j) && !breaks(j,k) && !breaks(k,i) && !corner(i,j,k)) continue;
     const start=newIdx.length;
     emit([point(i),point(j),point(k)],0);

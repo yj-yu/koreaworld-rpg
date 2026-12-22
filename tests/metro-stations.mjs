@@ -11,8 +11,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pointInPoly as pip, quadsOf, fmt, segProj, getSh, colGeo, n3 } from '../src/streamer.js';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
-import { doorReach, doorway } from '../public/metro/metro-tunnel.js';
-import { measure, ACCEL, DECK, platformTrain, trainRoom } from '../public/metro/metro-rail.js';
+import { createTunnels, doorReach, doorway } from '../public/metro/metro-tunnel.js';
+import { measure, trackBetween, ACCEL, DECK, platformTrain, trainRoom } from '../public/metro/metro-rail.js';
 import { createMetroWalk } from '../public/metro/metro-walk.js';
 import { setImmediate as tick } from 'node:timers/promises';
 import make from '../public/app-ext/subway.js';
@@ -28,6 +28,39 @@ for(const reverse of [false,true]) {
   const tip=preview.at(reverse?preview.length:0);
   assert.equal(tip.x,reverse?8:0);
   assert.equal(tip.z,0);
+}
+
+// A long run must retain a continuous railhead in both directions,
+// including after a clock jump. Check the actual uploaded coordinates.
+{
+  const scene=new THREE.Scene(), tunnels=createTunnels(THREE,scene,{});
+  const a={x:0,y:-9,z:0,yaw:0},b={...a,x:22000};
+  const track=trackBetween(a,b,()=>0);
+  const run={tracks:[track],metres:[0,track.length],platforms:[a,b]};
+  const meshes=()=>scene.children.filter(m=>m.name==='metro-track');
+  tunnels.follow(run,0,0,0);
+  let freed=0;
+  const start=meshes();
+  for(const m of start) m.geometry.addEventListener('dispose',()=>freed++);
+  for(const d of [11000,11080,11450,16000]) {
+    tunnels.follow(run,0,d,d<track.length/2?0:1);
+    const spans=meshes().map(m=>{
+      const {section}=m.geometry.attributes;
+      let low=Infinity,high=-Infinity;
+      for(let j=0;j<section.count;j++) if(Math.abs(section.getZ(j)+.97)<.001) {
+        low=Math.min(low,section.getX(j));
+        high=Math.max(high,section.getX(j));
+      }
+      return [low,high];
+    }).sort((a,b)=>a[0]-b[0]);
+    assert.ok(spans[0][0]<d-1000 && spans.at(-1)[1]>d+1000);
+    assert.ok(spans.at(-1)[1]-spans[0][0]<5000);
+    for(let j=1;j<spans.length;j++) assert.equal(spans[j-1][1],spans[j][0]);
+  }
+  assert.equal(freed,start.length);
+  assert.equal(tunnels.follow(run,0,track.length-1100,0)[0].deck,b);
+  tunnels.dispose();
+  assert.equal(scene.children.length,0);
 }
 
 const json = file => JSON.parse(fs.readFileSync('public/' + file));
@@ -340,6 +373,12 @@ function travel(t,n=1) {
     now=arrival(i)+10000+r.tracks[i].duration*500;
     t.step(.05,[0,0,false]);
     assert.ok(t.ride.speed>0 && t.ride.speed<=(t.line.maxKmh ?? 300)/3.6);
+    if(r.tracks[i].length<2500) {
+      const ahead=t.view.scene.getObjectByName('metro-approaches');
+      assert.ok(ahead.visible && ahead.children.length,'adjacent platform already visible');
+      const rails=t.view.platformRoom.getObjectByName('metro-station-rails');
+      assert.ok(ahead.children.some(pair=>pair.children[0].children.some(m=>m.geometry===rails.geometry)));
+    }
     if(t.line.brand) {
       t.ride.cab=true;
       t.step(.05,[0,0,false]);

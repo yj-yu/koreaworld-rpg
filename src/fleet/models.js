@@ -1,5 +1,6 @@
 // Compact FMB1 binary runtime loader
 import * as T from '../three-ns.js';
+import { bufferedDecoder, bufferedMeshopt, modelModule, modelTask } from '../model-module.js';
 import { finishCar } from './exterior.js';
 import { FleetSpecs as specs } from './specs.js';
 import { getSh, mkCv, makeGeo } from '../streamer.js';
@@ -56,17 +57,40 @@ function parsePack(ab) {
   return { models: meta.models, getGeo };
 }
 
-let fleetPack = null, fleetP = null, trafficPack = null, trafficP = null;
+let fleetPack = null, trafficPack = null;
 const cache = new Map(), parkedC = new Map(), thrustRigs = new WeakMap();
-const getAb = u => fetch(u).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(ab => (new DataView(ab).getUint32(0, true) === 0x32424d46 ? import(/* @vite-ignore */ new URL('lib/fmb2.js', document.baseURI).href).then(m => m.unpack(ab)) : ab));
+const fmb = bufferedDecoder(modelModule('lib/fmb2.js'));
+async function readPack(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw Error(res.status);
+  let ab = await res.arrayBuffer();
+  if (new DataView(ab).getUint32(0, true) === 0x32424d46) {
+    const [{ unpack }, { MeshoptDecoder }] = await Promise.all([fmb(), bufferedMeshopt()]);
+    ab = await unpack(ab, MeshoptDecoder);
+  }
+  return parsePack(ab);
+}
 // 시작할 때는 기본 차 1대만 든 fleet-core.fmb(빌드가 dist에 만듦, scripts/meshopt-lite-glbs.mjs)를 받고, 다른 차는 처음 필요할 때(차고, 차 탈취, 바꾸기)
 //   전체 팩을 받는다. 코어가 없거나(개발 서버) 못 읽으면 전체 팩을 바로 받는다. 받는 동안 그 차는 교통 팩의 같은 차종 저폴리 형상으로 보인다
-let fullU = '', fullP = null;
-const full = u => (fullP = getAb(u).then(parsePack));
-export const loadFleetPack = u => fleetPack ? Promise.resolve(fleetPack) : (fullU = u, fleetP ??= Promise.all([getAb(u.replace('fleet-pack', 'fleet-core')).then(parsePack).catch(() => full(u)), fetch('data/fleet-meta.json').then(r => (r.ok ? r.json() : null)).catch(() => null)]).then(([pk, m]) => { if (m) fleetMeta = m; return (fleetPack = pk); }));
-export const loadFleetFull = () => (fullP || (fleetP || Promise.reject(Error('fleet'))).then(() => fullP || full(fullU))).then(pk => (fleetPack = pk), e => { fullP = null; throw e; });
+let fullU;
+const full = modelTask(() => readPack(fullU));
+const initial = modelTask(async u => {
+  fullU = u;
+  const [pack, meta] = await Promise.all([
+    readPack(u.replace('fleet-pack', 'fleet-core')).catch(full),
+    fetch('data/fleet-meta.json').then(r => r.ok ? r.json() : null).catch(() => null),
+  ]);
+  if (meta) fleetMeta = meta;
+  return (fleetPack = pack);
+});
+export const loadFleetPack = u => fleetPack ? Promise.resolve(fleetPack) : initial(u);
+export async function loadFleetFull() {
+  if (!fullU) throw Error('fleet');
+  await initial(fullU);
+  return (fleetPack = await full());
+}
 export const hasFleetModel = id => !!fleetPack?.models[id];
-export const loadTrafficPack = u => trafficPack ? Promise.resolve(trafficPack) : (trafficP ??= getAb(u).then(ab => (trafficPack = parsePack(ab))));
+export const loadTrafficPack = modelTask(async u => (trafficPack = await readPack(u)));
 
 function buildNode(n, pack, id = n.n) {
   const o = n.g !== undefined ? new T.Mesh(pack.getGeo(n.g), getMat(n.m || 0)) : new T.Group();

@@ -2553,7 +2553,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }
 
   let winT = 0;
-  function update(pos, vel = null, force = false, fwdCam = null) {
+  function update(pos, vel = null, force = false, fwdCam = null, ahead = null) {
     if (typeof force === 'object' && force !== null) { fwdCam = force; force = false; }
     if (archM) try { if (archD) { archD = false; archM.flush(archC); } archM.sync(); } catch (e) { archM = null; console.warn(e); }
     let fwd = fwdCam; if (fwdCam?.isCamera) lCam = fwdCam;
@@ -2583,7 +2583,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     let fX = 0, fZ = 0, hF = false; const fv = fwd || vel, fl = fv ? Mh(fv.x || 0, fv.z || 0) : 0;
     if (fl > (fwd ? 1e-3 : 1)) { fX = fv.x / fl; fZ = fv.z / fl; hF = true; }
-    const lx = pos.x + (vel ? vel.x * 2.5 : 0), lz = pos.z + (vel ? vel.z * 2.5 : 0);
+    // A train knows the next curve. Prioritize its path without enabling
+    // flight optimizations that defer nearby signs and building details.
+    const lx = ahead?.x ?? pos.x + (vel ? vel.x * 2.5 : 0), lz = ahead?.z ?? pos.z + (vel ? vel.z * 2.5 : 0);
     const scOf = (cx, cz, lim) => {
       const dx = cx - pos.x, dz = cz - pos.z, dn = Mh(dx, dz), d = Mn(dn, Mh(cx - lx, cz - lz));
       return d > lim ? null : { d, s: d / (1 + 1.2 * (hF && dn >= 1 ? Mx(0, Mn(1, (dx * fX + dz * fZ) / Mx(1, dn))) : 0)) };

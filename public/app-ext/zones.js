@@ -365,8 +365,28 @@ function buildProceduralCampus(doc, O, fineTrees, loadModel) {
   let plateSpec = null;
   // model 이 있는 기념물은 구운 GLB 를 읽어 얹고(placeZoneModel), 없는 것만 여기서 상자로 조립한다. 먼저 해제되면 버린다.
   let dead = false;
+  async function campusModel(file) {
+    try { return await loadModel(file); }
+    catch (err) {
+      if (dead) return null;
+      if (err.status === 404 || err.response?.status === 404) throw err;
+      // A failed decoder import has a one second cooldown. Do not start a
+      // replacement request after the player has already left the campus.
+      await new Promise(done => setTimeout(done, 1100));
+      return dead ? null : loadModel(file);
+    }
+  }
   for (const m of doc.monuments || []) {
-    if (m.model) { loadModel?.(m.model).then(g => { const p = placeZoneModel(g.scene, toW, sampleY); if (dead) return p.dispose(); group.add(p.node); disp.push(p); }); continue; }
+    if (m.model) {
+      if (loadModel) campusModel(m.model).then(g => {
+        if (!g) return;
+        const p = placeZoneModel(g.scene, toW, sampleY);
+        if (dead) return p.dispose();
+        group.add(p.node);
+        disp.push(p);
+      }).catch(err => console.warn(m.model, err));
+      continue;
+    }
     const [wx, wz] = toW(m.x, m.z), pl = addMonument(detail?.gate === m.kind ? shells : bCol, m, wx, wz, sampleY(wx, wz, m.x, m.z), doc.colors);
     if (pl && !plateSpec) plateSpec = pl;
   }
@@ -417,7 +437,8 @@ function buildProceduralCampus(doc, O, fineTrees, loadModel) {
         fallback.visible = !model.visible; // zero-hitch 가 셰이더 컴파일 중 가리면 외곽선을 유지한다.
       } else if (near && !requested) {
         requested = true;
-        loadModel(detail.model).then(g => {
+        campusModel(detail.model).then(g => {
+          if (!g) return;
           const p = placeZoneModel(g.scene, toW, sampleY, sites);
           if (dead) return p.dispose();
           model = p.node; model.visible = false;

@@ -1,4 +1,5 @@
 import { ageMix } from './region-ages.js';
+import { uploadInstances, uploadTransforms } from './instance-uploads.js';
 import { acknowledgeHello, bondGreeting, finishFriendWalk, friendIds, inviteOnFoot, reunionWalk, tableCompanion, mealRoute, orderStop, atMealDoor } from './bond-greeting.js';
 import { footShade } from './foot-shade.js';
 import { streamWalks, walkwayY } from './stream-walks.js';
@@ -54,6 +55,27 @@ const turn = (a, dx, dz, k) => {
   const delta = atan2(dx, dz) - a.yaw;
   a.yaw += (abs(delta) <= Math.PI ? delta : atan2(sin(delta), cos(delta))) * k;
 };
+
+// A partial batch has no owner yet. Keep the successful meshes while the
+// failed files get one retry, then either publish the whole batch or free it.
+export async function loadCitizenMeshes(archetypes, read, stopped) {
+  const results = await Promise.allSettled(archetypes.map(async ({ file }) => {
+    try { return await read(file); }
+    catch (err) {
+      if (stopped() || err.status === 404) throw err;
+      await new Promise(done => setTimeout(done, 1100));
+      if (stopped()) throw err;
+      return read(file);
+    }
+  }));
+  const failed = results.find(r => r.status === 'rejected');
+  if (!failed && !stopped()) return results.map(r => r.value);
+  for (const r of results) {
+    if (r.status === 'fulfilled') for (const mesh of Object.values(r.value)) mesh.dispose();
+  }
+  if (!stopped()) throw failed.reason;
+  return null;
+}
 
 export function createNpcManager(
   scene, camera, detectDistrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLowSpec, onToast,
@@ -2267,8 +2289,10 @@ export function createNpcManager(
     for (const { m, c, a, la, fade } of batches) {
       m.castShadow = !low; m.count = c.k; m.visible = c.k > 0;
       if (!m.visible) continue;
-      m.instanceMatrix.needsUpdate = a.needsUpdate = fade.needsUpdate = true; if (la) la.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      uploadTransforms(m, m.count);
+      uploadInstances(a, m.count);
+      uploadInstances(fade, m.count);
+      if (la) uploadInstances(la, m.count);
     }
   }
   // Subway frames replace the street update. Borrow the existing GLBs,
@@ -3558,7 +3582,9 @@ export function createNpcManager(
     getJ(assetUrl(NC.u[3]), 'arrayBuffer'), getJ('data/npc/routines.json').catch(() => ({})),
     import(/* @vite-ignore */ new URL('npc/npc-geo.js', D.baseURI).href).then(m => m.create(THREE), () => null),
   ]).then(async ([pack, data, tpl, bBuf, rt, GX]) => {
-    const ars = pack.archetypes || [], loaded = await Promise.all(ars.map(a => loadGlbGeometries(assetUrl(a.file))));
+    const ars = pack.archetypes || [];
+    const loaded = await loadCitizenMeshes(ars, file => loadGlbGeometries(assetUrl(file)), () => disposed);
+    if (!loaded) return;
     if (disposed) return void loaded.forEach(gs => Object.values(gs).forEach(x => x.dispose()));
     setNpcTemplates(T = tpl);
     import(/* @vite-ignore */ new URL('npc/npc-places.js', D.baseURI).href).then(m => m.create({ getJ, toX, toZ, scene, ar: T.ar, THREE, ok: (x, z, seller) => (seller ? okW(x, z) : swOk(x, z)) && !coll.push({ x, z }, .45), pg: () => manifest.playgrounds, wx: () => weather?.mode, bl: (x, z) => coll.byChunk?.get(floor(x / CS) + ',' + floor(z / CS)) })).then(x => { pl = x; lastKey = ''; }, e => console.warn('[places] off', e.message)); ui = tpl.ui;

@@ -103,7 +103,7 @@ export function doorway(link,reverse=false) {
 
 // Sweep a cross-section along the very same centreline the player uses.
 // One indexed mesh per visible section, no draw call per sleeper or light.
-function sweep(T,curve,walk,stripe,style) {
+function sweep(T,curve,walk,stripe,style,range) {
   const [wall,roof,detail,left,right]=style || [0xc5d1d8,0x566776];
   const plinth=stripe && new T.Color(wall).multiplyScalar(.72).getHex();
   const twin=!walk && !curve.single;
@@ -243,7 +243,8 @@ function sweep(T,curve,walk,stripe,style) {
     quad(...hi,0xc6c7bf);
     quad(...lo,0x6d6f6a);
   }
-  const start=walk?0:15.4, end=walk?curve.length:curve.length-15.4;
+  const origin=walk?0:15.4, limit=curve.length-origin;
+  const {start=origin,end=limit,first=1}=range || {};
   const sample=d=>({...curve.at(d),d});
   function tube(a,b) {
     section(a,b);
@@ -254,8 +255,10 @@ function sweep(T,curve,walk,stripe,style) {
     }
   }
   let p=sample(start);
-  for (const next of curve.points) {
-    if (next.d<=start || next.d>=end) continue;
+  for (let i=first;i<curve.points.length-1;i++) {
+    const next=curve.points[i];
+    if(next.d>end) break;
+    if(next.d<=start) continue;
     if(!walk && !!p.kind!==!!next.kind) {
       // Cast concrete liner at the daylight end of the cut.
       const lip=p.kind?p:next;
@@ -268,19 +271,29 @@ function sweep(T,curve,walk,stripe,style) {
     tube(p,next);
     p=next;
   }
-  tube(p,curve.points.at(-1).step?curve.points.at(-1):sample(end));
+  if(p.d<end) tube(p,curve.points.at(-1).step?curve.points.at(-1):sample(end));
+  // Keep the phase of sleepers, piers and truss diagonals across cuts.
+  function firstAt(base,pitch) {
+    const i=Math.max(0,Math.floor((start-base)/pitch));
+    return base+i*pitch<start ? i+1 : i;
+  }
   function fittings() {
-    for (let d=start+.4;!stripe && d<end;d+=walk?2.2:1.35) {
+    const pitch=walk?2.2:1.35, span=walk?2.2:5.4;
+    for(let j=firstAt(origin+.4,pitch);!stripe;j++) {
+      const d=origin+.4+j*pitch;
+      if(d>=end) break;
       const u=walk?1.72:1.18, h=walk ? .008:-1.11;
       const len=walk ? .012:.13;
       const a=sample(d-len), b=sample(d+len);
       quad(point(a,-u,h),point(a,u,h),point(b,u,h),point(b,-u,h),walk?0x748291:0x555656);
     }
-    for (let d=start+1;d<end;d+=walk?2.2:5.4) {
+    for(let j=firstAt(origin+1,span);;j++) {
+      const d=origin+1+j*span;
+      if(d>=end) break;
       if (!walk && curve.outdoor(d)) {
         const high=curve.structureAt(d)===2;
         const truss=curve.truss && high;
-        const mast=Math.round((d-start-1)/5.4)%5===0;
+        const mast=j%5===0;
         if (mast && high && (!far || !joined(sample(d)))) {
           const axis=sample(d);
           const p=joined(axis)?{...shift(axis,0,axis.gap/2),kind:2,d}:far?{...axis,x:axis.farX,z:axis.farZ,gap:0}:axis;
@@ -304,8 +317,8 @@ function sweep(T,curve,walk,stripe,style) {
             quad(point(a,-.034,3.58),point(a,.034,3.58),point(a,.034,4.48),point(a,-.034,4.48),0x505458);
           }
           if(truss) {
-            const c=sample(Math.min(end,d+5.4));
-            const odd=Math.round((d-start-1)/5.4)%2;
+            const c=sample(Math.min(limit,d+5.4));
+            const odd=j%2;
             const l=odd?c:a,r=odd?a:c;
             quad(pos(l,-.24),pos(l,.18),pos(r,5.66),pos(r,5.24),metal);
             quad(pos(a,5.34),pos(a,5.72),pos(c,5.72),pos(c,5.34),metal);
@@ -342,24 +355,74 @@ function sweep(T,curve,walk,stripe,style) {
   return geometry;
 }
 
+// Cut on surveyed vertices so both meshes share the same rail edges,
+// portal transitions and normals. Do not bake an entire KTX leg at once.
+const cuts=new WeakMap();
+function sections(curve) {
+  if(cuts.has(curve)) return cuts.get(curve);
+  const ranges=[],limit=curve.length-15.4;
+  let start=15.4,first=1;
+  for(let j=1;j<curve.points.length-1;j++) {
+    const end=curve.points[j].d;
+    if(end-start<432 || limit-end<108) continue;
+    ranges.push({start,end,first});
+    start=end;
+    first=j+1;
+  }
+  ranges.push({start,end:limit,first});
+  cuts.set(curve,ranges);
+  return ranges;
+}
+
 export function createTunnels(T,scene,finishes) {
   const material=walk=>lineBore(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),finishes,walk);
   const bore=material(false), hall=material(true);
   const meshes=new Map();
-  function update(passage,before,after,opposite) {
-    for (const [curve,m] of meshes) if (curve!==passage && curve!==before && curve!==after && curve!==opposite) {
-      m.geometry.dispose();
-      scene.remove(m);
-      meshes.delete(curve);
+  let centre=Infinity;
+  function add(curve,name,range) {
+    const key=range || curve;
+    if(!curve || meshes.has(key)) return;
+    const m=new T.Mesh(sweep(T,curve,!range,null,null,range),range?bore:hall);
+    m.name=name;
+    scene.add(m);
+    meshes.set(key,m);
+  }
+  function remove(key,m) {
+    m.geometry.dispose();
+    scene.remove(m);
+    meshes.delete(key);
+  }
+  function update(passage,opposite) {
+    for(const [key,m] of meshes) if(m.name!=='metro-track' && key!==passage && key!==opposite) remove(key,m);
+    add(passage,'metro-concourse');
+    add(opposite,'metro-opposite-exit');
+    centre=Infinity;
+  }
+  function follow(run,index,distance,shown) {
+    const {tracks,metres,platforms}=run;
+    const pos=metres[index]+distance;
+    if(Math.abs(pos-centre)<100) return;
+    centre=pos;
+    // More than twice the outdoor fade range, including the rear view.
+    const low=pos-1450, high=pos+1450, keep=new Set();
+    let i=index;
+    while(i>0 && metres[i]>low) i--;
+    const nearby=[];
+    for(;i<metres.length && metres[i]<=high;i++) {
+      if(i!==shown && metres[i]>=low) {
+        const paired=tracks[i-1]?.single===false || tracks[i]?.single===false;
+        nearby.push({deck:platforms[i],paired});
+      }
+      if(!tracks[i]) break;
+      for(const range of sections(tracks[i])) {
+        if(metres[i]+range.start>high) break;
+        if(metres[i]+range.end<low) continue;
+        keep.add(range);
+        add(tracks[i],'metro-track',range);
+      }
     }
-    for (const curve of [passage,before,after,opposite]) {
-      if (!curve || meshes.has(curve)) continue;
-      const walk=curve===passage || curve===opposite;
-      const m=new T.Mesh(sweep(T,curve,walk),walk?hall:bore);
-      m.name=curve===passage?'metro-concourse':curve===opposite?'metro-opposite-exit':'metro-track';
-      scene.add(m);
-      meshes.set(curve,m);
-    }
+    for(const [key,m] of meshes) if(m.name==='metro-track' && !keep.has(key)) remove(key,m);
+    return nearby;
   }
   function visible(access,rail) {
     let corridor;
@@ -371,7 +434,10 @@ export function createTunnels(T,scene,finishes) {
     }
     return corridor;
   }
-  return {update,visible,dispose(){update();hall.dispose();bore.dispose();}};
+  return {update,follow,visible,dispose(){
+    for(const [key,m] of meshes) remove(key,m);
+    hall.dispose(); bore.dispose();
+  }};
 }
 
 export function transferMesh(T,curve,color,finishes,station) {

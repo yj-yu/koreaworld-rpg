@@ -183,8 +183,19 @@ export function trackBetween(a,b,ground,survey) {
       const p=track.at(d);
       return p.kind && p.y>ground(p.x,p.z)+.7?p.kind:0;
     };
+    // The bore is open when either end of a span is above ground.
+    // Keep even short openings between tunnels visible from either cab.
+    const openings=[];
+    for(let j=1;j<points.length;j++) {
+      const a=points[j-1],b=points[j];
+      if(!a.kind && !b.kind) continue;
+      const prev=openings.at(-1);
+      if(prev?.end===a.d) prev.end=b.d;
+      else openings.push({start:a.d,end:b.d});
+    }
+    const daylightAt=d=>openings.some(o=>o.start<=d+240 && o.end>=d-180);
     const thirdRail=conductorRail(survey.line);
-    return {...track,...speedProfile(track.length,survey.limit),exposed:true,structureAt,thirdRail,ground,truss:survey.truss,
+    return {...track,...speedProfile(track.length,survey.limit),exposed:true,structureAt,daylightAt,thirdRail,ground,truss:survey.truss,
       outdoor:d=>structureAt(d)>0};
   }
   const height=end.y-start.y;
@@ -406,14 +417,19 @@ export function rideAt(run,cycle,now) {
   const age=time-run.times[i];
   if (age<=DWELL || i===terminal) {
     const doors=max(0,min(1,age/.8,(DWELL-age)/.8));
-    return {activeCycle,index:i,stop:i,age,doors,pose:run.platforms[i],speed:0,bridge:run.platforms[i].elevated,daylight:run.platforms[i].openAir,outdoor:run.platforms[i].openAir};
+    const pose=run.platforms[i],before=run.tracks[i-1],after=run.tracks[i];
+    const daylight=pose.openAir || !!before?.daylightAt?.(before.length) || !!after?.daylightAt?.(0);
+    return {activeCycle,index:i,stop:i,age,doors,pose,speed:0,distance:0,ahead:null,
+      bridge:pose.elevated,daylight,outdoor:pose.openAir};
   }
   const track=run.tracks[i], {distance,speed}=track.sample(age-DWELL);
   const kind=track.structureAt(distance);
-  // Let the cab see the sky through a portal before the car centre exits.
-  const daylight=!!kind || track.outdoor(distance+55) || track.outdoor(distance-22);
+  const daylight=!!kind || !!track.daylightAt?.(distance);
+  // Match the world streamer's 2.5 second horizon along the actual
+  // curve, including braking. Never feed this into passenger physics.
+  const pose=track.at(distance), ahead=track.at(track.sample(age-DWELL+2.5).distance);
   return {activeCycle,index:i,stop:distance<track.length/2?i:i+1,age,doors:0,
-    pose:track.at(distance),speed,outdoor:!!kind,daylight,bridge:kind===2};
+    pose,distance,ahead,speed,outdoor:!!kind,daylight,bridge:kind===2};
 }
 
 export function platformFlight(path,height,dock) {

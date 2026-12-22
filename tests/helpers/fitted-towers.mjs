@@ -31,7 +31,7 @@ function checkProbes(coll,p,dir,stop){
   }
 }
 
-export async function checkFittedTowers(sites,terrain,inspectRoof) {
+export async function checkFittedTowers(sites,terrain,inspectRoof,adjacent=[]) {
   const read = f => readFileSync('public/'+f);
   const raw = f => Uint8Array.from(read('chunks/'+f+'.bin')).buffer;
   const map = JSON.parse(read('chunks/manifest.json'));
@@ -56,7 +56,8 @@ export async function checkFittedTowers(sites,terrain,inspectRoof) {
       const key=k.replace('_',','),buffer=raw('c_'+k);
       const {buildings}=decodeChunk(buffer);
       await self.onmessage({data:{type:'build',lod:'near',key,buffer,
-        demBuf:raw('height_'+terrain),roofParts:map.roofParts[key]}});
+        demBuf:raw('height_'+terrain),extraDemBufs:adjacent.map(t=>raw('height_'+t)),
+        roofParts:map.roofParts[key]}});
       assert.equal(tile.type,'built',tile.message);
       coll.setChunk(key,tile.coll);
       const rows=JSON.parse(read('chunks/s_'+k+'.json'));
@@ -80,7 +81,11 @@ export async function checkFittedTowers(sites,terrain,inspectRoof) {
         site.pin=pin;
         const [X,Z,H,,x,z]=pin;
         assert.equal(H,Math.round(h));
-        assert.ok(Math.hypot(X-cx,Z-cz)<3.2);
+        // Some named pins refer to an off-centre address on a wide lot.
+        if(site.address){
+          assert.deepEqual([X,Z],site.address);
+          assert.ok(pointInPoly(X,Z,parcel.pts));
+        }else assert.ok(Math.hypot(X-cx,Z-cz)<3.2);
         assert.ok(!pointInPoly(x,z,parcel.pts));
         const entry=tile.coll.filter(b=>b.fittedRoof && b.porch && b.porch[0]===x && b.porch[1]===z);
         assert.equal(entry.length,1);
@@ -152,7 +157,7 @@ export async function checkFittedTowers(sites,terrain,inspectRoof) {
         assert.ok(coll.push(p,.26,p.y-.11));
       }
       for(const x of [-4,0,4])for(const z of [-4,0,4])roof(u+x,v+z,h);
-      inspectRoof({site,u,v,h,floors,roof,point,coll,dest,close,checkProbes});
+      inspectRoof({site,u,v,h,floors,roof,point,coll,dest,close,checkProbes,ray});
       for(let j=-3;j<=3;j++){
         const p=door.clone().add(new Vector3(-dir.z*j*.5,0,dir.x*j*.5));
         assert.ok(!coll.push(p,.35,p.y));
