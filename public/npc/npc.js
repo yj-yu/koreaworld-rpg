@@ -108,7 +108,7 @@ function Citizen() {
   this._sd = undefined; this._wt0 = undefined; this._wh = undefined; this._esc = undefined; this._ed = undefined; this._ex = undefined;
   this._ez = undefined; this.grT = undefined; this.grW = undefined; this.grCd = undefined; this._greetAt = undefined; this._np = undefined;
   this.xg = undefined; this.lrT = undefined; this.hurN = undefined; this.hur = undefined; this.wsP = undefined; this.wsB = undefined;
-  this._bus = undefined; this.sbS = undefined; this._arc = undefined; this.wv = undefined; this.waveAge = undefined; this._lodT = undefined;
+  this._bus = undefined; this._waitNo = undefined; this.sbS = undefined; this._arc = undefined; this.wv = undefined; this.waveAge = undefined; this._lodT = undefined;
   this.mo = undefined; this.soloCanopy = undefined; this.coverAt = undefined; this.coverOwner = undefined; this.coverPhase = undefined;
   this.shade = undefined; this._umb = undefined; this.b5 = undefined; this.sr = undefined; this.md = undefined; this.pqP = undefined;
   this.gP = undefined; this._cp = undefined; this.gm = undefined; this.gl = undefined; this._wt = undefined; this.rd = undefined;

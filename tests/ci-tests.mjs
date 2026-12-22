@@ -114,6 +114,10 @@ for (const path of ['src/chunk-worker.js', 'src/worker-tables.js', 'public/struc
 for (const path of ['src/chunk-worker.js', 'public/structs/road-structs.js', 'public/structs/aewoljeong.js', 'public/structs/wolyeongji.js',
   'public/chunks/c_11_-13.bin', 'public/chunks/height_5_-7.bin']) assert.ok(names([path]).includes('aewoljeong.mjs'), path);
 assert.ok(names(['public/npc/ambient-crowd.js']).includes('korea-crowd-time.mjs'));
+for (const file of ['npc', 'walking', 'npc-ui', 'regional-crowd', 'walk-style']) {
+  const path = 'public/npc/' + file + '.js';
+  assert.ok(names([path]).includes('npc-fast-fields.mjs'), path);
+}
 for (const path of ['public/npc/npc.js','public/npc/npc-places.js','public/npc/instance-uploads.js','public/npc/ambient-crowd.js']) {
   const selected = names([path]);
   assert.ok(['npc-seoul-crossing','crowd-idle','crowd-grip','ambient-crowd'].every(key => selected.includes(key + '.mjs')), path);
