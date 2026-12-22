@@ -1,6 +1,6 @@
 # 깃든 순간과 시계 / Arrival story and clock
 
-[디자인 원칙](../../README.md) / [Design principles](../../README.en.md)
+[디자인 원칙](../../ui-ux/README.md) / [Design principles](../../ui-ux/README.en.md)
 
 기존의 보라색 창을 메뉴와 같은 어두운 배경으로 바꿨다. 상황과 소원을 먼저 읽고 동등한 선택지를 한 목록에서 고른다. 마음 상태를 열면 모형 추정, 삶의 만족도와 해당하는 이유를 볼 수 있다. 그냥 지켜보기, 계속 묻기, 숫자 키와 제한 시간은 유지한다. 넓은 가로 폰에서는 문장과 선택지를 나란히 놓는다.
 

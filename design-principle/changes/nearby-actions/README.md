@@ -1,6 +1,6 @@
 # 주변 상호작용과 비행 아이콘 / Nearby actions and flight icon
 
-[디자인 원칙](../../README.md) / [Design principles](../../README.en.md)
+[디자인 원칙](../../ui-ux/README.md) / [Design principles](../../ui-ux/README.en.md)
 
 야외에서 걷다가 역, 가게, 사람, 차량에 가까워지면 한 곳에 행동을 표시한다. PC에서는 F를 누르고 모바일에서는 버튼을 누른다. 행동이 여러 개면 더보기 또는 길게 누르기로 선택한다. 비행 버튼은 달리기와 점프 위의 양쪽 날개다. 차 타기, 시점 전환, 자동 비행과 노선도는 메뉴의 홈 > 이동과 여행에서도 찾을 수 있다.
 

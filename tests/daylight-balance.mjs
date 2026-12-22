@@ -13,6 +13,8 @@ const [gain, cloudy] = /const DAY_GAIN = ([\d.]+), CLOUD_GAIN = ([\d.]+);/.exec(
 // full brightness of the clear north sky.
 assert.ok(gain >= 2 && gain <= 4, 'daylight gain ' + gain);
 
+const [cs, cf, cp] = /CLEAR_SUN = ([\d.]+), CLEAR_FILL = ([\d.]+), CLEAR_PROBE = ([\d.]+);/.exec(source).slice(1).map(Number);
+assert.ok(cs > 1 && cs < 2 && cf / cs > .8 && cf / cs < 1.05, 'clear noon keeps its shade to sun ratio');
 const presets = JSON.parse(readFileSync('public/data/world-static.json')).todPresets;
 const at = id => presets.findIndex(p => p.id === id);
 setTodPresets(presets);
@@ -36,18 +38,19 @@ try {
   // Without a position the preset sun is used: 44 degrees high, full shadow contrast.
   env.applyTod(at('noon'));
   const noon = light();
-  near(noon[0], 2.46 * 1.1 * gain, 'noon sunlight');
-  near(noon[1], .64 * .55 * gain, 'noon sky fill');
-  near(noon[2], .28 * .55 * gain, 'noon environment');
+  near(noon[0], 2.46 * 1.1 * gain * cs, 'noon sunlight');
+  near(noon[1], .64 * .55 * gain * cf, 'noon sky fill');
+  near(noon[2], .28 * .55 * gain * cp, 'noon environment');
   // Keep the intensity ratios independent of the tint and shadow settings.
   const fill = () => [hemi.color.getHex(), hemi.groundColor.getHex(), sun.shadow.intensity];
   const clear = fill();
   assert.ok(clear[2] > .8 && clear[2] < 1);
   assert.ok(hemi.groundColor.r > hemi.groundColor.b, 'warm pavement bounce');
-  const blue = () => hemi.color.b - hemi.color.r;
-  const clearBlue = blue();
-  near(noon[1] / noon[0], .64 * .55 / (2.46 * 1.1), 'shade to sun ratio');
-  near(noon[2] / noon[1], .28 / .64, 'environment to sky fill ratio');
+  const tint = () => Math.abs(hemi.color.b - hemi.color.r);
+  assert.ok(sun.color.r > sun.color.b, 'warm noon sun');
+  const clearTint = tint();
+  near(noon[1] / noon[0], .64 * .55 * cf / (2.46 * 1.1 * cs), 'shade to sun ratio');
+  near(noon[2] / noon[1], .28 * cp / (.64 * cf), 'environment to sky fill ratio');
   // Exposure is shared with the sky, shop interiors, the home and space.
   near(noon[3], .46 * 1.15, 'noon exposure');
   // The 0.5 degree disc is smaller than one texel of the 128 px cube. Baked
@@ -91,15 +94,15 @@ try {
   env.applyTod(at('noon'));
   for (const o of [1, .5]) {
     env.setOvercast(o);
-    assert.ok(blue() < clearBlue && blue() >= 0, 'clouds neutralize blue fill');
+    assert.ok(tint() < clearTint, 'clouds neutralize the fill');
     assert.ok(sun.shadow.intensity < clear[2] && sun.shadow.intensity > 0);
     const cloudyFill = fill();
     env.setOvercast(o, true);
     assert.deepEqual(fill(), cloudyFill, 'no cumulative change on rebake');
-    const k = (gain + (cloudy - gain) * o) / gain;
-    near(sun.intensity, noon[0] * (1 - .8 * o) * k, 'sunlight at overcast ' + o);
-    near(hemi.intensity, noon[1] * (1 + .5 * o) * k, 'sky fill at overcast ' + o);
-    near(scene.environmentIntensity, noon[2] * (1 + .6 * o) * k, 'environment at overcast ' + o);
+    const k = (gain + (cloudy - gain) * o) / gain, clearing = c => (1 + (c - 1) * (1 - o)) / c;
+    near(sun.intensity, noon[0] * (1 - .8 * o) * k * clearing(cs), 'sunlight at overcast ' + o);
+    near(hemi.intensity, noon[1] * (1 + .5 * o) * k * clearing(cf), 'sky fill at overcast ' + o);
+    near(scene.environmentIntensity, noon[2] * (1 + .6 * o) * k * clearing(cp), 'environment at overcast ' + o);
     near(renderer.toneMappingExposure, noon[3] * (1 - .12 * o), 'exposure at overcast ' + o);
   }
   env.setOvercast(0);

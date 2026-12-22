@@ -1,6 +1,6 @@
 # 주요 화면 여섯 곳 / Six HUD destinations
 
-[디자인 원칙](../../README.md) | [Design principles](../../README.en.md)
+[디자인 원칙](../../ui-ux/README.md) | [Design principles](../../ui-ux/README.en.md)
 
 한국어 게임 화면에서 PC는 1280 × 720, 모바일은 390 × 844로 촬영했다. 가산동에서 정상국의 하루를 시작해 같은 아이콘을 순서대로 열었다. 대화 상대는 변경 전후 모두 PC에서 정은영, 모바일에서 강난성이다. 실시간 상황, 알림과 대화 내용에는 차이가 있다.
 

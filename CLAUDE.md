@@ -50,14 +50,25 @@
 - 확인: `node scripts/i18n-extract.mjs --missing`이 빠진 문구를 보여 주고, `node tests/i18n-coverage.mjs`(test:oss, CI)가 하나라도 빠지면 실패합니다.
 
 ## 4. 성능 예산
-| 항목 | 데스크톱 | 모바일 |
-|---|---:|---:|
-| 초기 코어 + 첫 3x3 청크 전송량 | < 8 MB | < 6 MB |
-| p99 프레임 시간 | < 16.6 ms | 30 fps 이상 |
-| Draw Calls | < 220 | < 120 |
-| JS Heap | < 450 MB | < 220 MB |
-| 건물, 도로, 캠퍼스 겹침 | 0건 | 0건 |
+PC와 휴대폰은 같은 게임, 같은 에셋, 같은 시스템이고 기기마다 낼 수 있는 최고 수준으로 돕니다. 휴대폰용으로 따로 깎은 판을 만들지 않습니다. 기준 기기는 휴대폰 iPhone 13 / Galaxy S22급, PC는 Apple M 계열 Mac / RTX 4060 노트북급입니다. 디테일을 올리는 작업은 아래 예산 안에서 합니다.
 
+| 항목 | 데스크톱 | 휴대폰 | 확인 |
+|---|---:|---:|---|
+| 화면 리듬 | 주사율 그대로, 못 지키면 고른 60 fps | 고른 60 fps, 최저 고른 30 fps | `lib/frame-pacer.js`, `__game.pacer` |
+| p99 프레임 시간 | < 16.6 ms | < 33.3 ms (60 fps 목표면 < 16.6 ms) | `npm run perf` |
+| 한 프레임 메인 스레드 (시뮬레이션 + 렌더 JS) | < 8 ms | < 12 ms | 실기기 측정 |
+| Draw Calls | < 220 | < 120 | `npm run perf` (T50) |
+| 보이는 삼각형 | < 4M | < 1.5M | `renderer.info` |
+| GPU 메모리 (텍스처 + 버퍼 추정) | < 1.5 GB | < 400 MB | `renderer.info.memory` 추정 |
+| JS Heap | < 450 MB | < 220 MB | `npm run perf` |
+| 텍스처 한 장 최대 | 4096 | 2048 | 에셋 검사 |
+| 초기 코어 + 첫 3x3 청크 전송량 | < 8 MB | < 6 MB | `npm run perf` |
+| 주행 중 스트리밍 (30 m/s) | < 1 MB/s | < 0.5 MB/s | 실측 |
+| 셰이더 컴파일 멈춤 | 한 프레임 < 50 ms | 한 프레임 < 50 ms | `src/zero-hitch.js` |
+| 건물, 도로, 캠퍼스 겹침 | 0건 | 0건 | `scripts/audit-conflicts.mjs` |
+
+- 예산을 넘으면 이 순서로 줄입니다. 1) 화면 리듬을 한 단계 고르게 낮춤 2) GPU가 병목일 때만 해상도 3) 그림자와 후처리 4) 마지막으로 차와 사람 수 (줄였다고 잠깐 알림). 사실적인 에셋을 더 거친 것으로 바꾸지 않습니다.
+- "실기기 측정"과 "실측" 칸은 아직 CI가 재지 않는 목표입니다. PR에서 넘는다고 보이면 측정값과 함께 적습니다.
 - 데이터는 500m 바이너리 청크(`public/chunks/c_{tx}_{tz}.bin`)와 원거리 HLOD로 스트리밍하고, 지오메트리는 Web Worker(`src/chunk-worker.js`)에서 만듭니다.
 - 시야 밖 청크는 `geometry.dispose()`로 회수합니다. LOD는 Near 0 ~ 900m, Mid 900 ~ 2400m, Far 2400m 이상입니다.
 

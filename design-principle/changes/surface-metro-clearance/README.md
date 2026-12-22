@@ -1,7 +1,7 @@
 # 지상역 주변 간섭 / Surface metro clearance
 
-- Before · main `fa8ad99376ff152fcd1b978e7f3bcf051730610a`
-- After · branch `7e55339f7f40100abb23e79e8c47509c1d56a326`
+- Before, main `fa8ad99376ff152fcd1b978e7f3bcf051730610a`
+- After, branch `7e55339f7f40100abb23e79e8c47509c1d56a326`
 - Chrome, 1120 × 630, ko, summer, noon, lowest graphics preset
 
 성수 4번, 옥수 3번, 신이문 5번, 대림 6번, 동작 2번, 구로디지털단지 5번 출구에서 계단과 선로, 도로, 건물, 수목의 배치를 비교했습니다. 두 빌드 모두 장면 로딩 후 같은 월드 좌표에서 같은 방향으로 촬영했습니다. 열차, 차량, 행인 위치는 달라질 수 있습니다. 야간과 모바일 화면은 제외했습니다.

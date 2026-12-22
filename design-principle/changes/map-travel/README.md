@@ -28,7 +28,7 @@ The main views are in Korean. For the compact landscape comparison both builds s
 
 We captured the guide and help again after shortening the opening tip. Replace scenario.mjs with compact.mjs to capture short landscape screens.
 
-[작은 가로 화면 / Compact landscape](compact.mjs)　[재현 시나리오 / Capture scenario](scenario.mjs)　[검토 절차 / Review instructions](../../README.en.md#pr-review-process)
+[작은 가로 화면 / Compact landscape](compact.mjs)　[재현 시나리오 / Capture scenario](scenario.mjs)　[검토 절차 / Review instructions](../../ui-ux/README.en.md#pr-review-process)
 
 ```sh
 MAP_ORIGINALS=./review/full UI_BROWSER_CHANNEL=chrome npm run ui:visual -- \

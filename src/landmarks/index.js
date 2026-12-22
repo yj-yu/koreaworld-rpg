@@ -1357,7 +1357,7 @@ export function createLandmarkManager({
   }
 
   const root = new THREE.Group();
-  root.name = 'seoul-hero-landmarks';
+  root.name = 'seoul-hero-landmarks'; root.userData.farShadow = 1;
   scene.add(root);
 
   // Bosingak's painted timber and tiles share one draw. Keep their own

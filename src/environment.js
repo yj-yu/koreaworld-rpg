@@ -20,6 +20,10 @@ const QUALITY = {
 };
 const QO = Object.keys(QUALITY);
 const DAY_GAIN = 2.9, CLOUD_GAIN = 1.55;
+// Clear noon only: sunlight, sky fill and probe. The probe alone made every
+// shaded wall blue. Light bounced between buildings is closer to neutral, so
+// part of the fill moves to the hemisphere light. Matched by eye, not measured.
+const CLEAR_SUN = 1.6, CLEAR_FILL = 1.5, CLEAR_PROBE = .75;
 const G = {
   noon: [0, 2.46, 0xb8d9ff, 0, .64, .28, 0xc0d4e8, 0, 0, .08],
   sunset: [0xffb476, 2.65, 0xa6b8dc, 0x81716a, .9, .44, 0xb88989, .56, .004, .26],
@@ -45,7 +49,9 @@ export function adaptiveDpr(renderer) {
       if (slow < 2) return false;
       slow = 0;
       const r = renderer.getPixelRatio();
-      if (base || r <= .85) return true;
+      // Main-thread bound frames do not get faster with fewer pixels: keep the
+      // resolution and let the caller lower the costlier settings instead.
+      if (base || r <= .85 || globalThis.__game?.pacer?.cpuBound) return true;
       base = r;
       renderer.setPixelRatio(Math.max(.85, r * .85));
       return false;
@@ -129,6 +135,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     scene.environment = envRT.texture;
   }
 
+  const _fg = new THREE.Color();
   let lab;
   const balanced = p => p.id === 'noon' && !(import.meta.env?.DEV && lab?.before);
   const d2r = THREE.MathUtils.degToRad;
@@ -168,6 +175,8 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     sun.color.setHex(g[0] || p.sunColor);
     sun.intensity = g[1] || p.sunInt;
     if (p.moonK) sun.intensity *= p.moonK;
+    // A low winter noon is warmer than a high summer one.
+    if (p.id === 'noon') sun.color.setHex(0xffe6c6).lerp(_fg.setHex(p.sunColor), Math.min(1, Math.max(0, (60 - p.phi) / 45)));
     // 낮 그림자 대비: 하늘광,환경광이 햇빛의 절반 가까이라 건물 그림자가 거의 안 보였다(그늘/양지 선형 휘도 약 0.65).
     // 해가 높을 때(고도 15~40도 이상)만 주변광을 줄이고 햇빛,노출을 올려 맑은 날 서울처럼 그늘이 또렷하게(약 0.35).
     // 아침,노을은 해가 낮아 길 전체가 그늘이라 그대로 둔다(줄이면 거리가 검게 가라앉음).
@@ -236,9 +245,8 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     sky.material.uniforms.sunPosition.value.copy(sunDir); envSky.material.uniforms.sunPosition.value.copy(sunDir);
   }
   let B = null, ocv = 0, envO = 0, dsv = 0, dsy = false, envD = 0;
-  const _fg = new THREE.Color();
-  // The sky probe already contributes blue light. Use a less saturated sky
-  // fill and warm pavement bounce at noon. Clouds soften the remaining direct
+  // The sky probe already contributes blue light. Use a slightly warm fill for
+  // light returned by sunlit walls, and warm pavement bounce at noon. Clouds soften the remaining direct
   // shadow. Tints and strength are visual estimates, not measured irradiance.
   let direct = 0, contrast = 1, shade = 0;
   function applyLighting(o, d) {
@@ -246,10 +254,12 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     // and the exposure used by interiors stay on their original scale.
     const noon = balanced(curP);
     const gain = noon ? DAY_GAIN + (CLOUD_GAIN - DAY_GAIN) * o : 1;
-    sun.intensity = B.sun * (1 - .8 * o) * (1 - .35 * d) * gain; hemi.intensity = B.hemi * (1 + .5 * o) * gain;
-    scene.environmentIntensity = B.env * (1 + .6 * o) * gain; renderer.toneMappingExposure = B.exp * (1 - .12 * o);
+    const clear = noon ? 1 - o : 0;
+    sun.intensity = B.sun * (1 - .8 * o) * (1 - .35 * d) * gain * (1 + (CLEAR_SUN - 1) * clear);
+    hemi.intensity = B.hemi * (1 + .5 * o) * gain * (1 + (CLEAR_FILL - 1) * clear);
+    scene.environmentIntensity = B.env * (1 + .6 * o) * gain * (1 + (CLEAR_PROBE - 1) * clear); renderer.toneMappingExposure = B.exp * (1 - .12 * o);
     if (noon) {
-      hemi.color.setHex(0xe1edff).lerp(_fg.setHex(0xf4f5f6), o);
+      hemi.color.setHex(0xfff1df).lerp(_fg.setHex(0xf4f5f6), o);
       hemi.groundColor.setHex(0xad9e8d);
     }
     sun.shadow.intensity = noon ? .94 - .58 * o * o : 1;

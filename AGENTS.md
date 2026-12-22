@@ -123,9 +123,9 @@ Use the [review checklist](docs/PR-REVIEW.md#english) to distinguish a verified 
 
 ### 6.1. Required UI/UX review
 
-- For every UI/UX PR, run the manual visual comparison in [the design principles](design-principle/README.en.md) (`npm run ui:visual`). Embed Before (latest `origin/main`), After (branch) and Diff images in the PR body for each affected view, with both commit IDs and matching conditions. CI does not run this comparison.
+- For every UI/UX PR, run the manual visual comparison in [the design principles](design-principle/ui-ux/README.en.md) (`npm run ui:visual`). Embed Before (latest `origin/main`), After (branch) and Diff images in the PR body for each affected view, with both commit IDs and matching conditions. CI does not run this comparison.
 - When `npm run ci:plan` selects UI checks, run `npm run ui:verify` after building. Review Korean and English layout, design warnings and interaction results in the existing `verify` job.
-- Every UI/UX change, including additions, must follow the [KO-OP design principles](design-principle/README.en.md). Reuse shared controls. Keep proposals marked for review separate from agreed rules.
+- Every UI/UX change, including additions, must follow the [KO-OP design principles](design-principle/ui-ux/README.en.md). Reuse shared controls. Keep proposals marked for review separate from agreed rules.
 - **Open a PR from a feature branch for every UI/UX improvement or addition**, including small fixes, new controls and entirely new screens. Never push or merge directly into `main`. This overrides §6 step 3 even when all checks pass.
 - Request a review from **at least one Main Contributor** on the PR. Merge through the PR only after at least one Main Contributor has explicitly approved the change. A review request or passing checks alone do not grant approval.
 - **Reviewer assignment exception**　When the Main Contributor requesting the work personally reviews and explicitly approves the change, a separate reviewer request is optional. Record that approval on the PR. The PR, approval and any repository protection rules still apply. Never infer approval from the original request.
@@ -267,9 +267,9 @@ CI를 추가하거나 확대할 때는 **[최소 검사 원칙](.github/workflow
 
 ### 6.1. UI/UX 변경 필수 지침
 
-- 모든 UI/UX PR 작성자는 [디자인 원칙](design-principle/README.md)의 시각 비교(`npm run ui:visual`)를 직접 실행합니다. 변경 화면마다 최신 `origin/main`의 Before, 브랜치의 After, Diff 이미지를 PR 본문에 올리고 두 커밋과 동일하게 맞춘 촬영 조건을 기록합니다. 이 비교는 CI에서 실행하지 않습니다.
+- 모든 UI/UX PR 작성자는 [디자인 원칙](design-principle/ui-ux/README.md)의 시각 비교(`npm run ui:visual`)를 직접 실행합니다. 변경 화면마다 최신 `origin/main`의 Before, 브랜치의 After, Diff 이미지를 PR 본문에 올리고 두 커밋과 동일하게 맞춘 촬영 조건을 기록합니다. 이 비교는 CI에서 실행하지 않습니다.
 - `npm run ci:plan`에서 UI 검사가 선택되면 빌드 후 `npm run ui:verify`를 실행합니다. 기존 `verify` 작업에서 한국어와 영어 레이아웃, 디자인 경고, 조작 결과를 확인합니다.
-- 기능 추가를 포함한 모든 UI/UX 작업은 [KO-OP 디자인 원칙](design-principle/README.md)을 반드시 따릅니다. 공통 컴포넌트를 재사용하고, 검토 중인 제안과 확정 규칙을 구분합니다.
+- 기능 추가를 포함한 모든 UI/UX 작업은 [KO-OP 디자인 원칙](design-principle/ui-ux/README.md)을 반드시 따릅니다. 공통 컴포넌트를 재사용하고, 검토 중인 제안과 확정 규칙을 구분합니다.
 - **모든 UI/UX 개선과 추가는 작업 브랜치에서 PR을 엽니다.** 작은 수정, 버튼 추가, 새 화면도 포함합니다. 검사를 통과해도 `main`에 직접 푸시하거나 머지하지 않습니다. 이 규칙이 6절 3번보다 우선합니다.
 - PR에 **Main Contributor 최소 1명을 리뷰어로 지정**합니다. Main Contributor 1명 이상이 변경 내용을 명시적으로 승인한 뒤에만 PR을 통해 머지합니다. 리뷰 요청이나 검사 통과만으로 승인된 것으로 간주하지 않습니다.
 - **리뷰어 지정 예외**　작업을 요청한 Main Contributor가 직접 검토하고 명시적으로 승인하면 별도의 리뷰어 지정을 생략할 수 있습니다. 해당 승인을 PR에 기록합니다. PR 작성, 승인, 저장소 보호 규칙은 그대로 적용합니다. 작업 요청 자체를 승인으로 간주하지 않습니다.
