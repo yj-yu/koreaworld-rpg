@@ -19,16 +19,16 @@ Visual references (Wikimedia Commons, no borrowed textures or geometry):
 import json
 import math
 from pathlib import Path
-import random
 import sys
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = json.loads((ROOT/'public/data/landmarks-meta.json').read_text())['specs']['MYEONGDONG_SPEC']
 TAU = math.tau
-RED, UMBER, RUBBLE = 0xB46C54, 0x91523F, 0x72625C
+RED, UMBER, RUBBLE = 0xA66A56, 0x86523F, 0x72625C
 GREY, PALE, CHARCOAL = 0x827E76, 0xA29A8B, 0x544C49
 STONE, GRANITE, SLATE = 0xBBAD99, 0x9D9586, 0x444648
 COPPER, BRONZE, OAK = 0x789581, 0x584537, 0x562F27
@@ -40,10 +40,9 @@ def rgb(color):
 
 def bake(label, n, pixel):
     image = bpy.data.images.new(label, width=n, height=n, alpha=False)
-    values = []
-    for j in range(n):
-        for i in range(n):
-            values.extend((*pixel(i, j), 1.))
+    if callable(pixel):
+        pixel = np.array([[pixel(i, j) for i in range(n)] for j in range(n)])
+    values = np.concatenate([pixel, np.ones((n, n, 1))], -1).astype(np.float32).ravel()
     image.pixels.foreach_set(values)
     image.update()
     image.pack()
@@ -51,20 +50,38 @@ def bake(label, n, pixel):
 
 
 def tiles():
-    # A seamless stretcher bond. The game shares this tile across all wall
-    # colours and samples mip levels at distance, instead of drawing bricks.
-    rng = random.Random(1898)
-    tones = [[rng.uniform(.72, .94) for _ in range(8)] for _ in range(24)]
+    # A seamless stretcher bond, 3.84 m to a side: 16 bricks by 48 courses.
+    # The game shares this tile across all wall colours and samples mip levels
+    # at distance, instead of drawing bricks. Weathering is invented.
+    rng = np.random.default_rng(1898)
+    n = 1024
+    y, x = (np.mgrid[0:n, 0:n]+.5)/n
+    row = np.floor(y*48).astype(int)
+    u = (x*16+.5*(row % 2)) % 16
+    col = u.astype(int)
+    fu, fv = u-col, y*48-row
+    # Distances from the joint in millimetres, ragged by a few.
+    wobble = rng.normal(0, 1.1, (n, n))
+    side, bed = np.minimum(fu, 1-fu)*240+wobble, np.minimum(fv, 1-fv)*80+wobble
+    joint = np.minimum(side, bed)
 
-    def fired(i, j):
-        row = j//8
-        u = (i+12*(row%2)) % 192
-        if u%24 == 0 or j%8 == 0:
-            return (1., 1., 1.)
-        v = tones[row][u//24]
-        if u%24 == 1 or j%8 == 7:
-            v *= .82
-        return (v, v, v)
+    def cloud(k):
+        p = np.pad(rng.normal(0, 1, (k, k)), ((0, 1), (0, 1)), mode='wrap')
+        i, j = np.floor(x*k).astype(int), np.floor(y*k).astype(int)
+        s, t = x*k-i, y*k-j
+        s, t = s*s*(3-2*s), t*t*(3-2*t)
+        return (p[j,i]*(1-s)+p[j,i+1]*s)*(1-t) + (p[j+1,i]*(1-s)+p[j+1,i+1]*s)*t
+
+    tone = rng.normal(.80, .055, (48, 16)) - .17*(rng.random((48, 16)) < .09)
+    warm = rng.normal(0, .022, (48, 16))
+    v = tone[row, col]*(1+.035*rng.normal(0, 1, (n, n))+.05*cloud(5)+.03*cloud(60))
+    v *= np.where((fv < .17) & (joint > 5), .86, 1)     # shaded lower arris
+    v *= np.where((fv > .85) & (joint > 5), 1.06, 1)
+    w = warm[row, col]
+    fired = np.stack([v*(1+w), v, v*(1-w)], -1)
+    mortar = .70*(1+.05*cloud(5)+.05*rng.normal(0, 1, (n, n)))
+    fired = np.where((joint < 5)[..., None], mortar[..., None]*np.array([.92, 1.12, 1.16]), fired)
+    fired = np.clip(fired, 0, 1)
 
     def pool(i, j):
         # Projected wash on selected masonry. The footprint broadens as
@@ -88,7 +105,7 @@ def tiles():
             return (.41, .53, .61) if a > b else (.51, .65, .63)
         return (.57, .64, .70)
 
-    return (bake('Handmade_Bond', 192, fired), bake('Soffit_Wash', 64, pool),
+    return (bake('Handmade_Bond', n, fired), bake('Soffit_Wash', 64, pool),
             bake('Lead_and_Grisaille', 96, glass))
 
 
@@ -109,7 +126,8 @@ class Batch:
         a, b, c = [Vector(p) for p in pts[:3]]
         normal = (b-a).cross(c-a)
         i, j = [(2, 1), (0, 2), (0, 1)][max(range(3), key=lambda k: abs(normal[k]))]
-        self.uv.extend(uv or [(p[i]/1.92, p[j]/1.92) for p in pts])
+        size = 1.92 if 'Grisaille' in self.name else 3.84
+        self.uv.extend(uv or [(p[i]/size, p[j]/size) for p in pts])
         if self.emission and self.emission[0] and self.emission[0] != self.texture:
             # Planar projection per facet on UV1, independent of the mortar.
             lo, hi = min(p[i] for p in pts), max(p[i] for p in pts)
@@ -242,7 +260,7 @@ def window(f, x, y, width, h, tall=False):
     peak = h-width*.53
     for side in (-1, 1):
         u = x+side*r*.48
-        arch(f, glass, u, y+.04, .12, pane_w, peak, pane_w*.63, 0xBBCBD1, steps=6)
+        arch(f, glass, u, y+.04, .12, pane_w, peak, pane_w*.63, 0x5E686C, steps=6)
         arch(f, trim, u, y+.04, .148, pane_w, peak, pane_w*.63, 0x615552, rim=.062, steps=6)
         count = 7 if tall else 4
         for i in range(1, count):
@@ -251,7 +269,7 @@ def window(f, x, y, width, h, tall=False):
     rad = width*.211
     mid = y+h-rad*1.35
     f.circle(trim, x, mid, .16, rad+.073, CHARCOAL, n=16)
-    f.circle(glass, x, mid, .193, rad, 0xD3E0E4, n=16)
+    f.circle(glass, x, mid, .193, rad, 0x6A7274, n=16)
     for side in (-1, 1):
         k = rad*.69
         f.face(trim, [(x-k, mid-k*side-.02, .21), (x+k, mid+k*side-.02, .21),
@@ -266,8 +284,8 @@ def rose(f, x, y, r):
         a = TAU*i/8
         u, v = x+math.cos(a)*r*.55, y+math.sin(a)*r*.55
         f.circle(trim, u, v, .151, r*.22, 0x29242B, n=10)
-        f.circle(glass, u, v, .179, r*.166, 0x718D9E, n=10)
-    f.circle(glass, x, y, .152, r*.193, 0xD5C383, n=12)
+        f.circle(glass, u, v, .179, r*.166, 0x48545A, n=10)
+    f.circle(glass, x, y, .152, r*.193, 0x6A6246, n=12)
 
 
 def pier(f, x, width, top):
@@ -292,7 +310,7 @@ def door(f, x, width, main=False):
         off = .195*k
         arch(f, lit if k%2 == 0 else stone, x, y, .18+off*.50, width+2*off, h+off,
              width*.65+off, GREY if k%2 == 0 else RUBBLE, rim=.183, steps=16)
-    arch(f, glass, x, y+h*.59, .14, width*.70, h*.34, h*.28, 0xC7AF8B, steps=8)
+    arch(f, glass, x, y+h*.59, .14, width*.70, h*.34, h*.28, 0x6B6050, steps=8)
     for k in range(-2, 3):
         f.panel(trim, x+k*width*.118, y+h*.592, .16, .046, h*(.33-.071*abs(k)), CHARCOAL)
     if main:
@@ -499,7 +517,7 @@ def build(out):
     world = Front()
     stone = Batch('Brickwork', .89, texture=brick)
     trim = Batch('Stone_Lead_and_Joinery', .61, .10)
-    lit = Batch('Night_Glow_Brick_Wash', .84, texture=brick, emission=(wash, 1.18))
+    lit = Batch('Night_Glow_Brick_Wash', .84, texture=brick, emission=(wash, 1.5))
     glass = Batch('Night_Glow_Grisaille', .18, .22, panes, (panes, .41))
     lamps = Batch('Night_Glow_Dials', .46, emission=(None, .94))
     copper = Batch('Night_Glow_Verdigris', .39, .47, emission=(None, .093))
@@ -511,7 +529,7 @@ def build(out):
         export_yup=True, export_apply=True, export_normals=True, export_attributes=True,
         export_vertex_color='ACTIVE', export_all_vertex_colors=False,
         export_materials='EXPORT', export_texcoords=True, export_lights=False, export_cameras=False,
-        export_animations=False)
+        export_animations=False, export_image_format='JPEG', export_image_quality=84)
 
 
 def preview(out):

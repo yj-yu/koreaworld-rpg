@@ -198,6 +198,28 @@ export function makePoolMesh(maxCount, poolMat, name, head = false) {
   return { poolGeo: g, pools: im };
 }
 
+// Foot of an instanced post standing at local y 0 (streetlights here, signal poles in traffic/index.js): rain splash and kerb dirt in an
+//   uneven band over the lowest 30 cm, broom and boot marks, rust blooming from chips at the very foot (amounts are estimates).
+//   Defines vPostY (local height) for later patches. Call after the material's other roughness patches.
+export function postFoot(s) {
+  s.vertexShader = patchShader(s.vertexShader, [
+    ['common', '#include <common>\nvarying float vPostY;\nvarying vec2 vPostA;'],
+    ['begin_vertex', '#include <begin_vertex>\nvPostY=position.y;\n#ifdef USE_INSTANCING\nvPostA=vec2(atan(position.z,position.x),(instanceMatrix[3].x+instanceMatrix[3].z)*.37);\n#else\nvPostA=vec2(atan(position.z,position.x),0.);\n#endif'],
+  ]);
+  s.fragmentShader = patchShader(s.fragmentShader, [
+    ['common', '#include <common>\nvarying float vPostY;\nvarying vec2 vPostA;\nfloat pH(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}'],
+    ['roughnessmap_fragment', `#include <roughnessmap_fragment>
+        vec2 pa=vec2(vPostA.x*6.,vPostY*14.);
+        float sp=pH(floor(pa)+floor(vPostA.y)),sp2=pH(floor(pa*vec2(2.,3.))+7.);
+        float band=1.-smoothstep(.12+.16*sp,.3+.06*sp2,vPostY);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.11,.1,.085),band*(.55+.35*sp2));
+        float rst=step(.86,sp)*step(.35,sp2)*(1.-smoothstep(.05,.22,vPostY));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.13,.06),rst*.85);
+        roughnessFactor=max(roughnessFactor,band*.9);`],
+    ['metalnessmap_fragment', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.-band*.8;'],
+  ]);
+}
+
 export function createStreetlights({ scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec, zones, getPoles }) {
   const maxCount = 600, geo = buildPoleGeometry(), uGlow = { value: 0 };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.55 });
@@ -205,17 +227,11 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     streetLight(s);
     s.uniforms.uGlow = uGlow;
     // Pavement grime fades up the post. Keep it off the light and arm.
-    s.vertexShader = patchShader(s.vertexShader, [
-      ['common', '#include <common>\nvarying float vPostY;'],
-      ['begin_vertex', '#include <begin_vertex>\nvPostY=position.y;'],
-    ]);
-    s.fragmentShader = patchShader(s.fragmentShader, [
-      ['common', '#include <common>\nvarying float vPostY;'],
-      ['roughnessmap_fragment', `#include <roughnessmap_fragment>
+    s.fragmentShader = patchShader(s.fragmentShader, [['roughnessmap_fragment', `#include <roughnessmap_fragment>
         float grit=1.-smoothstep(.04,.78,vPostY);
         diffuseColor.rgb*=1.-grit*vec3(.39,.45,.51);
-        roughnessFactor=mix(roughnessFactor,.84,grit);`],
-    ]);
+        roughnessFactor=mix(roughnessFactor,.84,grit);`]]);
+    postFoot(s);
     s.fragmentShader = patchShader(s.fragmentShader, [['common', '#include <common>\nuniform float uGlow;'], ['emissivemap_fragment', TM.poleEmissive || '#include <emissivemap_fragment>']]);
   };
   const poles = new THREE.InstancedMesh(geo, mat, maxCount);
@@ -280,14 +296,14 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   let scrI = 0, job = null;
   const isBlocked = createPropBlocker({ manifest, streamer, coll, heightAt }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
   // [BLDG-B] pavement at a lamp foot (collider kind 2), for c3 roads with no sidewalk ribbon (streetlight-placement.js pavedAt)
-  const pavedAt = coll?.kindAt ? (x, z) => coll.kindAt(x, z) === 2 : null;
+  const pavedAt = coll?.kindAt ? (x, z) => coll.kindAt(x, z) === 2 : null, asphaltAt = coll?.kindAt ? (x, z) => coll.kindAt(x, z) === 1 : null;
   let bx, bz, lastCommit, lastLit, sinceRebuild = Infinity, disposed = false, radius = 0, placedLamps = [], version = 0, tlV, tlG, tlX, tlZ;
 
   // 다시 놓기는 여러 프레임(프레임당 3 ms)에 나눠 계산하고 다 되면 한 프레임에 바꿔 단다(차 속도로 달리면 0.5 초마다 40 ms쯤 멈췄다).
   // requestAnimationFrame이 없거나(node 시험) 처음이면 바로 끝낸다
   function rebuild(x, z, sync) {
     scrI ^= 1;
-    job = { x, z, g: placeStreetlightsSteps({ roads: [...streamer.roadWaysAround(x, z, radius + 60), ...(zones?.litRoads?.() ?? [])], cx: x, cz: z, R: radius, maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true, pavedAt }, scratches[scrI]) };
+    job = { x, z, g: placeStreetlightsSteps({ roads: [...streamer.roadWaysAround(x, z, radius + 60), ...(zones?.litRoads?.() ?? [])], cx: x, cz: z, R: radius, maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true, pavedAt, asphaltAt }, scratches[scrI]) };
     stepJob(sync ? Infinity : 3);
   }
   function stepJob(ms) {

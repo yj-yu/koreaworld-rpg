@@ -227,7 +227,7 @@ console.log('[PASS] HDR metering history, display fallback and resource disposal
   const lake={uLakeClip:{value:new THREE.Matrix4()},uLakeFrame:{},uLakeValid:{}};
   const city = { lake,
     scene:new THREE.Scene(), env:{cutaway:true, quality:'cinematic'},
-    cityLight:{uBlock:{},uBlockMix:{},uCladding:{}}, loadPbr:async()=>null,
+    cityLight:{uBlock:{},uBlockMix:{},uCladding:{}}, loadPbr:async()=>null, ticks:[24,32,49], restMs:0,
   };
   let linked=false, compiles=0, polls=0, discovered=0;
   gl.checkFramebufferStatus=()=>1;

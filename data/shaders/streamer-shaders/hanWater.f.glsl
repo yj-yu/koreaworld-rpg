@@ -217,8 +217,68 @@ vec3 walkway(vec2 p,vec2 axis,vec3 deck,vec2 view,float slope,vec2 ripple,float 
   float spill=ends*(.12/(1.+edge*edge)+core/(1.+d*d));
   return vec3(1.,.65,.3)*spill*(.4+S(-.38,.48,ripple.x))*(1.-S(62.,115.,t));
 }
+#ifdef RIVER_MIRROR
+// What stands across the river, read back from the picture itself: the last
+// finished frame, or on phones the opaque part of this one. River water is
+// flat, so a reflected ray needs a point to aim at and no search. Depth, where
+// the frame has it, moves that point onto what is really there.
+uniform highp sampler2D uMirror,uMirrorDepth;
+uniform mat4 uMirrorVP;
+uniform vec4 uMirrorInfo; // ready, has depth, linear colour, water level
+uniform vec2 uMirrorClip;
+float mirrorDepth(vec2 at){
+  return uMirrorClip.x*uMirrorClip.y/mix(uMirrorClip.y,uMirrorClip.x,textureLod(uMirrorDepth,at,0.).x);
+}
+// rgb is squared display colour, close to light. a is how far to trust it.
+vec4 mirrorRay(vec3 ray,float dist,inout float travel,bool aim){
+  vec3 at=vW+ray*travel;
+  vec4 clip=uMirrorVP*vec4(at,1.);
+  if(clip.w<=.1)return vec4(0.);
+  vec2 uv=.5+.5*clip.xy/clip.w;
+  float trust=1.;
+  if(uMirrorInfo.y>.5){
+    if(aim){
+      // Six strides, each four times the last, find what the ray first passes
+      // behind. A short first stride keeps a bank at its own foot.
+      float far=max(1.2,.03*dist);
+      travel=9000.;
+      for(int i=0;i<6;i++){
+        vec4 q=uMirrorVP*vec4(vW+ray*far,1.);
+        vec2 p=.5+.5*q.xy/max(q.w,.1);
+        if(q.w<=.1||p.y>.998)break;
+        float z=mirrorDepth(clamp(p,vec2(.002),vec2(.998)));
+        if(q.w>z*1.0005+.02){
+          travel=length(cameraPosition+(vW+ray*far-cameraPosition)*(z/q.w)-vW);
+          break;
+        }
+        far*=4.;
+      }
+      // Then slide along the ray onto that surface.
+      at=vW+ray*travel;
+      clip=uMirrorVP*vec4(at,1.);
+      if(clip.w>.1){
+        float z=mirrorDepth(clamp(.5+.5*clip.xy/clip.w,vec2(.002),vec2(.998)));
+        travel=clamp(length(cameraPosition+(at-cameraPosition)*(z/clip.w)-vW),.4,9000.);
+      }
+      at=vW+ray*travel;
+      clip=uMirrorVP*vec4(at,1.);
+      if(clip.w<=.1)return vec4(0.);
+      uv=.5+.5*clip.xy/clip.w;
+    }
+    // Someone standing between the eye and this water is not in the mirror.
+    float z=mirrorDepth(clamp(uv,vec2(.002),vec2(.998)));
+    trust*=S(.72,.94,z*length(at-cameraPosition)/(clip.w*dist));
+  }
+  // Past the top of the picture, hold its last row for a while.
+  trust*=1.-S(1.02,1.75,uv.y);
+  trust*=S(-.10,.02,uv.x)*(1.-S(.98,1.10,uv.x))*S(-.02,.02,uv.y);
+  vec3 c=textureLod(uMirror,clamp(uv,vec2(.003),vec2(.997,.985)),0.).rgb;
+  c=uMirrorInfo.z>.5?min(c,vec3(6.))*.8:c*c;
+  return vec4(c,trust);
+}
+#endif
 void main(){
-  float t=uF.x,dm=length(cameraPosition-vW),a=.52;
+  float t=uF.x,dm=length(cameraPosition-vW),a=.52,seen=0.;
   vec2 foot=fwidth(vW.xz);
   float pixel=max(foot.x,foot.y);
   vec2 q=vW.xz*.13;
@@ -242,7 +302,7 @@ void main(){
   }
   float h=w.x*2.-.93,spk=.5;
   if(cellWidth<1.82)spk=mix(vn(vW.xz*.55+vec2(t*.9,-t*.65)).x,.5,S(.45,1.82,cellWidth));
-  float de=exp(-dm*.0017),ea=S(.004,.18,min(vU,1.-vU)+(h-.07)*.032),wb=1.-ea;
+  float de=exp(-dm*.0017),ea=S(.0002,.0025,min(vU,1.-vU)+(h-.07)*.004),wb=1.-ea;
   // Keep the broad motion, but reduce its slope to 40% of the old
   // value. Reuse the moving noise to bend and vary short wave packets
   // independently of the camera, without an extra noise lookup.
@@ -292,6 +352,44 @@ void main(){
     vec3 water=mix(body*(1.-.24*uRiverLight.z),sky,mirror);
     col=mix(col,water,.34+.52*day);
   }
+  #ifdef RIVER_MIRROR
+  if(uMirrorInfo.x>.5){
+    vec3 toEye=normalize(vec3(V.x,0.,V.z)+vec3(1.e-5,0.,0.));
+    // Waves too small for this pixel still scatter the image, mostly up and
+    // down the line of sight. Slope spread follows a light breeze, estimated.
+    float blur=mix(.012,.060,S(.012,.55,pixel))*(.55+.45*uWave);
+    float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    float facing=max(.12,abs(dot(normalize(vBank.xy),toEye.xz)));
+    float travel=clamp(length(vBank.xy)*(dot(vBank.xy,-toEye.xz)>0.?vU:1.-vU)/facing,40.,2600.);
+    vec3 sum=vec3(0.);
+    float mirrored=0.;
+    for(int i=0;i<6;i++){
+      float o=(float(i)+.6*grain-2.)*.52*blur;
+      vec3 n=normalize(N+toEye*o);
+      float c=dot(n,V);
+      if(c<.0)n=normalize(n+V*(.01-2.*c)),c=dot(n,V);
+      vec3 ray=reflect(-V,n);
+      ray.y=abs(ray.y)+.0015;
+      ray=normalize(ray);
+      float f=.0204+.9796*pow(1.-C(c),5.);
+      vec4 hit=mirrorRay(ray,dm,travel,i==0);
+      vec3 open=uC[2]*uC[2];
+      if(uRiverLight.x>.5){
+        open=textureLod(uRiverSky,vec3(ray.x,max(.055,ray.y),ray.z),1.).rgb;
+        open=open/(1.+.78*open);
+        open*=open;
+      }
+      sum+=f*mix(open,hit.rgb,hit.a);
+      mirrored+=f;
+      seen+=hit.a/6.;
+    }
+    // Light returned from inside the turbid water, then the mirror on top.
+    vec3 body=mix(uC[0],uC[1],C(.47+.36*h));
+    body*=body*(1.-.3*uRiverLight.z);
+    vec3 image=sqrt(sum/6.+body*(1.-mirrored/6.));
+    col=mix(col,image,.35+.65*seen);
+  }
+  #endif
   vec2 camera=cameraPosition.xz-vW.xz;
   float aerial=S(90.,410.,cameraPosition.y-vW.y)*S(.56,.98,uF.z);
   col=mix(col,vec3(.009,.033,.078)+col*vec3(.34,.47,.62),aerial);
@@ -299,7 +397,7 @@ void main(){
   vec2 view=-camera/dl;
   float slope=max(.00001,eye/dl);
   float aa=max(.02,min(5.,fwidth(dm)));
-  float glass=(1.-S(.45,1.15,slope))*S(.02,1.3,eye)*(.68-.32*S(400.,1900.,dl))*ea;
+  float glass=(1.-S(.45,1.15,slope))*S(.02,1.3,eye)*(.68-.32*S(400.,1900.,dl))*ea*(1.-seen);
   vec2 wave=clamp(N.xz*3.35+vec2(h*.31+(spk-.5)*.25,h*.16+(spk-.5)*.56),vec2(-1.),vec2(1.));
 
   if(glass>.001){
@@ -531,6 +629,9 @@ skyline(col,vec4(10985.55,5991.30,37.52,569.47),vec3(.48,.59,.78),vec3(1.,.81,.4
     shine+=smear*S(-6.,14.,dist)*(direct*(.37+.75*grain)+lamps*fleck*(.12+.5*flutter)*lamp
       +white*pin*fall*(.046+.68*grain*grain));
   }
+  // The mirror already holds the deck and the piers.
+  shade*=1.-.8*seen;
+  pierLight*=1.-seen;
   col*=1.-.39*shade;
   col=mix(col,vec3(.39,.41,.42)*(1.-.82*uF.z),pierLight);
   col=mix(col,vec3(.55,.63,.64)*(1.-.76*uF.z),min(.52,wake*.52));

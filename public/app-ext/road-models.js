@@ -4,6 +4,7 @@
 // signal lenses and drawn text fit without a change. Arrays are linear colours that a shader or a texture relies on.
 import { geometry } from './prop-shape.js';
 import { attachLevels } from './prop-levels.js';
+import { wearProp } from './prop-wear.js';
 
 const T = Math.PI * 2, GALV = '#a9aeb2', ZINC = '#8f969b', DARK = '#34393e', IRON = '#25292c', CONC = '#a5a199', BLACK = '#17191b', WHITE = [1, 1, 1];
 const ring = (n, f, phase = 0) => { for (let k = 0; k < n; k++) f((k + phase) / n * T, k); };
@@ -539,7 +540,13 @@ export function roadModel(THREE, name, level = 1) {
 const made = new Map();
 const shared = (THREE, name, level) => made.get(name + level) || made.set(name + level, roadModel(THREE, name, level)).get(name + level);
 // Versions for an instanced mesh whose geometry is roadModel(THREE, name). split: its shader reads the instance attributes.
-export const roadLevels = (THREE, scene, mesh, name, split) => attachLevels({ scene, mesh, split, hi: () => shared(THREE, name, 0), far: () => shared(THREE, name, 2) });
+// Use and weather (prop-wear.js). The cabinet has its own (props-ext/cabinet-wear.js). Glass and screens of the shelter stay clean.
+const WEAR = { lamp: {}, lampTee: {}, pole: { amount: 1.1 }, signal: {}, shelter: { where: 'step(vKind, .5) + step(6.5, vKind) * step(vKind, 7.5)', amount: .8 },
+  alley: {}, kiosks: { amount: .7 }, speed: { amount: .6 }, fence: {}, school: { amount: .6 }, stall: { amount: .6 }, tower: {} };
+export const roadLevels = (THREE, scene, mesh, name, split) => {
+  if (WEAR[name]) wearProp(mesh.material, WEAR[name]);
+  return attachLevels({ scene, mesh, split, hi: () => shared(THREE, name, 0), far: () => shared(THREE, name, 2) });
+};
 // The same for a mesh of the bundle that was built with a stand-in shape (src/props/streetlights.js dressRoad).
 export function dress(THREE, scene, mesh, name, split) {
   mesh.geometry = roadModel(THREE, name);

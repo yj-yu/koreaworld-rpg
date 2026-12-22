@@ -137,6 +137,14 @@ export async function checkHome(page, touch, sample) {
       r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
       new Set(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).size > 8;
   }), 'indoor map is not enlarged, named and drawn');
+  // A long home name must be cut, not widen the map past the screen and take the close button with it.
+  assert.ok(await page.evaluate(() => {
+    const t = document.getElementById('nm-title'), was = t.textContent;
+    t.textContent = 'Long home name '.repeat(12);
+    const r = document.querySelector('#near-map .nm-x').getBoundingClientRect();
+    t.textContent = was;
+    return r.left >= 0 && r.right <= innerWidth;
+  }), 'a long name pushes the close button off the indoor map');
   await sample('home-map');
   if (touch) await page.locator('#near-map .nm-x').tap({ timeout: 15000 });
   else await page.keyboard.press('Escape');

@@ -77,6 +77,17 @@ export function shards(selected) {
   return groups.map(g => g.names);
 }
 
+// The merge train repeats only shared checks when main moved after a pass
+// (scripts/merge-train.mjs). It names them in the message of the commit it
+// starts the workflow on, which nobody without write access can do.
+export function narrow(checks, message) {
+  const line = /^Only: (.+)$/m.exec(message);
+  if (!line) return checks;
+  const { phases, tests } = JSON.parse(line[1]);
+  return { ...checks, ...Object.fromEntries(['render', 'flight', 'ui'].map(k => [k, checks[k] && phases.includes(k)])),
+    selected: new Map([...checks.selected].filter(([n]) => tests.includes(n))) };
+}
+
 // Every job starts at once and makes its own build when it needs one. Waiting
 // for a shared build cost more than building again. A few quick tests are not
 // worth a runner of their own, so the build job takes them.
@@ -184,6 +195,7 @@ const shared = new Map(Object.entries({
   'src/instance-prefix.js': ['street-prop-stream', 'traffic-signals', 'traffic-drive'],
   // The bundled wrapper imports the public placement engine by URL.
   'public/app-ext/rooftops.js': ['prop-levels','street-prop-recovery','street-furniture','regress-push-props','regress-bldg-paths','station-guide-sign'],
+  'public/app-ext/prop-wear.js': ['prop-wear','webgpu-parity','prop-levels','street-furniture'],
   'public/app-ext/prop-levels.js': ['prop-levels','station-street-details','street-furniture','street-prop-recovery'],
   'src/props/rooftop-props.js': ['street-prop-recovery','street-furniture','regress-push-props'],
   'src/districts.js': ['landmark-anchors', 'i18n-place-names'],
@@ -248,6 +260,8 @@ const northPacks = new Map(Object.entries({
 // Runtime-loaded scripts, baked output and shared entry points have no
 // reliable import edge. List the feature's integration tests explicitly.
 const owners = [
+  // The module test lists every import between these files, so a new one must run it.
+  [/^public\/app-ext\/[^/]+\.js$/, ['app-ext-modules']],
   [/^(?:index\.html|scripts\/vite-public-modules\.mjs)$/, ['module-versions']],
   [/^(?:public\/models\/[^/]+\.glb|public\/data\/(?:prop-levels|rooftop-props-meta)\.json|scripts\/prop-levels\.mjs)$/, ['prop-levels']],
   [/^(?:scripts\/shaders\.mjs|public\/data\/(?:streamer-shaders|traffic-meta)\.json)$/, ['shader-sources']],
@@ -259,6 +273,7 @@ const owners = [
   [/^(?:(?:src\/props|public\/app-ext)\/guide-signs|public\/props-ext\/(?:station-halls|sign-extras))\.js$/, ['regional-station-halls-v77', 'props-ext-three-ns']],
   [/^(?:src\/(?:autofly|streamer|han-geo)\.js|public\/data\/han-river\.json)$/, ['flight-contacts']],
   [/^(?:src\/han-geo\.js|public\/data\/han-river\.json)$/, ['han-bridges','han-rail-continuity']],
+  [/^public\/people\/(?:materials|batch|ground)\.js$/, ['webgpu-parity']],
   [/^(?:src\/webgpu\/|tests\/webgpu\/|scripts\/(?:vite-webgpu|webgpu-page)\.mjs$|vite\.webgpu\.config\.js$)/, ['webgpu-parity', 'webgpu-cull', 'webgpu-pipeline']],
   [/^(?:scripts\/build-bank-heights\.mjs|public\/structs\/(?:pavement|bank-heights)\.js)$/, ['road-banks']],
   [/^public\/structs\/road-structs\.js$/, ['worker-tree-clearance']],
@@ -289,6 +304,7 @@ const owners = [
   [/^public\/app-ext\/fleet\.js$/, ['online-taxi-live']],
   [/^public\/(?:app-ext\/(?:fleet|fleet-(?:aircraft|boarding|contacts|damage)|craft-pack)|traffic-ext\/(?:impacts|moving-solids))\.js$/, ['aircraft-contacts', 'aircraft-models']],
   [/^public\/(?:app-ext\/fleet(?:-aircraft|-contacts)?|interact\/air-service|airports\/layout)\.js$/, ['aircraft-fuel']],
+  [/^public\/(?:app-ext\/fleet(?:-boat|-damage)?|interact\/air-service|hanriver\/port-boats)\.js$|^public\/data\/sea-rocks\.bin$/, ['fishing-boat']],
   [/^public\/(?:hanriver\/(?:han-water|port-boats)|traffic-ext\/(?:boat-models|ferries|moving-solids|police-heli))\.js$/, ['moving-solids']],
   [/^(?:public\/(?:models\/(?:fleet-pack\.fmb|seoul-bus-fine\.glb)$|craft\/|ui\/(?:turntable\.js$|job-|vehicles\/))|scripts\/(?:render-vehicle-stills\.mjs|lib\/vehicle-stills\.json)$)/, ['vehicle-stills']],
   [/^public\/dmz\/(?:heron|border)\.js$/, ['dmz-heron']],
@@ -343,9 +359,12 @@ const owners = [
   [/^(?:src\/(?:chunk-worker|worker-tables)|public\/structs\/|scripts\/(?:build-deck|lib\/deck-))/, ['elevated-roads']],
   [/^(?:src\/(?:model-module|glb-lite|gltf-lazy|landmarks\/index|fleet\/models)|public\/lib\/(?:meshopt_decoder|gltf-loader|fmb2))\.js$/, ['model-module']],
   [/^src\/landmarks\//, ['landmark-anchors', 'landmark-merge']],
+  [/^(?:src\/landmarks\/(?:index|palace-detail)\.js|tests\/helpers\/landmark-meshes\.mjs)$/, ['landmark-disposal']],
   [/^(?:scripts\/(?:gen-boramae-park|lib\/(?:boramae-(?:park|north|south|hall|roofs|lobby)|saemunan-glass|dogok-tower|highrise-site|roof-terraces|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/boramae-(?:omni|twin-wings|construction-hall|arch|park-square)\.glb)$/, ['boramae-park']],
   [/^(?:scripts\/(?:gen-boramae-east|lib\/(?:boramae-(?:east|east-roofs|oval|roofs|lobby)|saemunan-glass|dogok-tower|highrise-site|roof-terraces|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/boramae-(?:academy|oval|terrace)\.glb)$/, ['boramae-east']],
   [/^(?:scripts\/(?:gen-mangu-road|lib\/(?:mangu-(?:road|garden|roofs|towers)|boramae-roofs|saemunan-glass|dogok-tower|highrise-site|roof-terraces|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/sangbong-(?:amco-[abc]|duotris)\.glb)$/, ['mangu-road']],
+  [/^(?:scripts\/(?:gen-dongja|lib\/(?:dongja(?:-(?:glass|roofs|towers))?|saemunan-glass|highrise-site|roof-terraces|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/dongja-(?:life|asterium-[abc]|twins)\.glb)$/, ['dongja']],
+  [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-1_3|height_-1_1)\.bin)$/, ['dongja']],
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_(?:19|20)_-(?:7|8)|height_(?:9|10)_-4)\.bin)$/, ['mangu-road']],
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-10_16|height_-5_8)\.bin)$/, ['boramae-park', 'boramae-east']],
   [/^(?:scripts\/(?:gen-saemunan-offices|lib\/(?:saemunan-(?:offices|glass|roofs|lobby|east|west)|dogok-tower|highrise-site|roof-terraces|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/saemunan-(?:heungkuk|concordian|s-tower|officia)\.glb)$/, ['saemunan-offices']],
@@ -360,7 +379,7 @@ const owners = [
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-19_8|height_-10_4)\.bin)$/, ['mokdong-centres']],
   [/^(?:scripts\/(?:gen-mokdong-trapalace|lib\/(?:mokdong-trapalace|trapalace-(?:arcade|bridge|glass|roof)|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/mokdong-trapalace-[a-d]\.glb)$/, ['mokdong-trapalace']],
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-(?:19_[89]|20_9)|height_-10_4)\.bin)$/, ['mokdong-trapalace']],
-  [/^tests\/helpers\/fitted-towers\.mjs$/, ['dogok-towers', 'dogok-west', 'mokdong-trapalace', 'mokdong-centres', 'euljiro-t-tower', 'jamsil-galleria', 'saemunan-offices', 'boramae-park', 'boramae-east', 'mangu-road']],
+  [/^tests\/helpers\/fitted-towers\.mjs$/, ['dogok-towers', 'dogok-west', 'mokdong-trapalace', 'mokdong-centres', 'euljiro-t-tower', 'jamsil-galleria', 'saemunan-offices', 'boramae-park', 'boramae-east', 'mangu-road', 'dongja']],
   [/^(?:scripts\/(?:gen-dcube-residences|lib\/(?:dcube-(?:residences|glass|skygym)|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/dcube-residences\.glb)$/, ['dcube-residences']],
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-16_12|height_-8_6)\.bin)$/, ['dcube-residences']],
   [/^(?:scripts\/(?:gen-caelitus|lib\/(?:caelitus-(?:tower|glass|bridge)|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/raemian-caelitus-10[123]\.glb)$/, ['caelitus']],
@@ -622,7 +641,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     if (!process.exitCode) await run(executionPlan(names.filter(n => phaseFor(n) !== 'isolated')), { workers: 2 });
   } else if (mode === 'plan' || mode === 'related') {
     const { files, manifests } = changedFiles(base);
-    const { docsOnly, geometry, testsOnly, ui, areas, render, flight, selected } = plan(files, suite, undefined, manifests);
+    const message = process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? execFileSync('git', ['log', '-1', '--format=%B'], { encoding: 'utf8' }) : '';
+    const { docsOnly, geometry, testsOnly, ui, areas, render, flight, selected } = narrow(plan(files, suite, undefined, manifests), message);
     if (!phase) {
       console.log(docsOnly ? 'Documentation only' : 'Related tests: ' + selected.size);
       if (render) console.log('Browser: renderer, GPU memory and mobile');

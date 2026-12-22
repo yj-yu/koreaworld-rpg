@@ -31,26 +31,28 @@ try {
   };
   const day = read('sunset', set - .8), steps = [];
   assert.ok(day.sun > 3 && day.windows === .48 && day.glow === 0, 'golden hour as before');
-  for (let h = set - .1; h < set + .5; h += .05) steps.push(read('sunset', h));
+  for (let h = set - .1; h < set + .75; h += .05) steps.push(read('sunset', h));
   for (let i = 1; i < steps.length; i++) {
     const a = steps[i - 1], b = steps[i];
     for (const k of ['sun', 'hemi', 'env', 'y']) assert.ok(b[k] <= a[k] + 1e-6, k + ' falls');
     for (const k of ['glow', 'windows']) assert.ok(b[k] >= a[k] - 1e-6, k + ' rises');
   }
-  const last = read('sunset', set + .499), night = read('night', set + .501);
-  assert.ok(last.sun < .02, 'no sunlight half an hour after sunset');
+  // Civil twilight: the sky still gives several lux, more than half the evening is left.
+  assert.ok(read('sunset', set + .37).glow < .5 * read('night', set + 1).glow, 'the sky is not night yet 22 minutes after sunset');
+  const last = read('sunset', set + .749), night = read('night', set + .751);
+  assert.ok(last.sun < .02, 'no sunlight three quarters of an hour after sunset');
   for (const k of ['hemi', 'env', 'exp', 'glow', 'windows', 'y']) assert.ok(Math.abs(last[k] - night[k]) < .06 + .05 * Math.abs(night[k]), `${k} ${last[k]} -> ${night[k]}`);
-  assert.ok(read('night', set + 2).y < read('night', set + .6).y, 'the sky keeps getting darker');
+  assert.ok(read('night', set + 2).y < read('night', set + .85).y, 'the sky keeps getting darker');
   // Dawn is the same in reverse. Up to the old floor of 8 degrees the light grows.
   const dawn = [];
-  for (let h = rise - .499; h < rise + 1; h += .05) dawn.push(read('morning', h));
+  for (let h = rise - .749; h < rise + 1; h += .05) dawn.push(read('morning', h));
   for (let i = 1; i < dawn.length; i++) {
     const a = dawn[i - 1], b = dawn[i];
     for (const k of ['sun', 'hemi', 'env', 'y']) assert.ok(b[k] >= a[k] - .015, 'dawn ' + k + ' grows');
     for (const k of ['glow', 'windows']) assert.ok(b[k] <= a[k] + 1e-6, 'dawn ' + k + ' falls');
     assert.ok(Math.abs(b.y - a.y) < .03, 'the sun climbs without a step');
   }
-  const dark = read('night', rise - .501);
+  const dark = read('night', rise - .751);
   for (const k of ['hemi', 'env', 'exp', 'glow', 'windows', 'y']) assert.ok(Math.abs(dawn[0][k] - dark[k]) < .08 + .08 * Math.abs(dark[k]), `dawn ${k} ${dark[k]} -> ${dawn[0][k]}`);
   // The frame loop must settle: one bake at most for one place of the sun.
   for (const [id, h] of [['sunset', 22], ['sunset', 3], ['morning', 3], ['morning', 17.6], ['sunset', set + .2], ['morning', rise - .2]]) {

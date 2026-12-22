@@ -22,6 +22,7 @@
 // The sim part (createAmbientSim) has no THREE and no DOM so it can be tested in node (tests/ambient-crowd.mjs).
 
 import { crossingPace } from './crosswalk.js';
+import { kerbDelay, crossLook } from './walk-style.js';
 import { uploadInstances, uploadTransforms } from './instance-uploads.js';
 import { hypot } from '../lib/hyp.js'; // Math.hypot와 같은 값, 호출마다 배열을 만들지 않음
 const { abs, min, max, exp, floor, ceil, atan2, cos, sin, round, sqrt } = Math;
@@ -239,9 +240,9 @@ const gAt = (E, c, x, z) => c && c.low && E.groundLow ? E.groundLow(x, z) : E.gr
 export function createAmbientSim(N, rand = Math.random, TN = 0) {
   const ch = new Array(N).fill(null), pv = new Array(N).fill(null), path = new Array(N).fill(null), nx = new Array(N).fill(null), px = new Array(N).fill(null);
   const F = () => new Float32Array(N);
-  const s = F(), lat = F(), latT = F(), rr = F(), v0 = F(), v = F(), tm = F(), fade = F(), x = F(), y = F(), z = F(), yaw = F(), ph = F(), yT = F(), yG = F(), cap = F(), ev = F(), hd = F(), hdT = F(), hdA = F(), sdT = F(), pvT = F(), nxW = F(), nzW = F(), stk = F();
+  const s = F(), lat = F(), latT = F(), rr = F(), v0 = F(), v = F(), tm = F(), fade = F(), x = F(), y = F(), z = F(), yaw = F(), ph = F(), yT = F(), yG = F(), cap = F(), ev = F(), hd = F(), hdT = F(), hdA = F(), sdT = F(), pvT = F(), nxW = F(), nzW = F(), stk = F(), lrT = F(), scT = F();
   const hl = new Uint8Array(N), tp = new Uint8Array(N), hlT = new Float32Array(N), dr = new Uint8Array(N), drX = new Float32Array(N), drZ = new Float32Array(N), d = new Int8Array(N), st = new Uint8Array(N), sg = new Int16Array(N), fdir = new Int8Array(N), mate = new Int16Array(N).fill(-1), g3 = new Int16Array(N).fill(-1), gait = new Int8Array(N), sd = new Int8Array(N);
-  const seed = new Uint32Array(N), arch = new Uint8Array(N), order = new Int32Array(N), okey = new Float64Array(N), inO = new Uint8Array(N), far = new Uint8Array(N), vxS = new Float32Array(N), vzS = new Float32Array(N);
+  const seed = new Uint32Array(N), arch = new Uint8Array(N), order = new Int32Array(N), okey = new Float64Array(N), inO = new Uint8Array(N), far = new Uint8Array(N), red = new Uint8Array(N), hur = new Uint8Array(N), vxS = new Float32Array(N), vzS = new Float32Array(N);
   // the comparator returns small integers only (a double result is boxed on every call)
   const byKey = (p, q) => okey[p] < okey[q] ? -1 : okey[p] > okey[q] ? 1 : p - q, ordOk = i => ch[i] && (st[i] === WALK || st[i] === STOP || st[i] === WAIT);
   let live = 0, cid = 0, cands = [], candW = [], candD = [], capped = false, candT = 0, target = 0, sinceCand = 1e9, nOrd = 0, frameN = 0;
@@ -333,7 +334,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     // late at night in nightlife districts some people have had a few drinks: slower, a gentle sway (E.tipsy share, estimated)
     tp[i] = E.tipsy > 0 && !old && rand() < E.tipsy ? 1 : 0; if (tp[i]) v0[i] *= .8; hl[i] = 0;
     rr[i] = rand() < AMB.keepRight ? .1 + rand() * .9 : (rand() * 2 - 1) * .8;
-    mate[i] = -1; g3[i] = -1; stk[i] = 0; ph[i] = rand(); gait[i] = 1; cap[i] = 9;
+    mate[i] = -1; g3[i] = -1; stk[i] = lrT[i] = scT[i] = red[i] = hur[i] = 0; ph[i] = rand(); gait[i] = 1; cap[i] = 9;
     place(i, c, t, dir, E);
     fade[i] = fadeIn && !(newView && c.kp) ? 0 : 1; fdir[i] = 1;
     arch[i] = look ? look(i, seed[i], old) : 0;
@@ -467,6 +468,12 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     const c = ch[i];
     if (st[i] === CROSS) {
       const P2 = path[i], pts = P2.pts;
+      // The walk light starts to blink with people still on the road: they step it out (1.35 x, at most 2.3 m/s, estimated).
+      if (!hur[i] && !P2.l[6]?.site && E.red && (tm[i] -= dt) <= 0) {
+        tm[i] = .4;
+        const n = pts.length, dx = pts[n - 2] - pts[0], dz = pts[n - 1] - pts[1];
+        if (hypot(pts[n - 2] - x[i], pts[n - 1] - z[i]) > 2 && E.red((pts[0] + pts[n - 2]) * .5, (pts[1] + pts[n - 1]) * .5, dx, dz)) { hur[i] = 1; v[i] = min(2.3, v[i] * 1.35); stats.hurried = (stats.hurried || 0) + 1; }
+      }
       let rem = v[i] * dt;
       while (rem > 0 && P2.k < pts.length - 2) {
         const bx = pts[P2.k + 2], bz = pts[P2.k + 3];
@@ -510,9 +517,13 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
           if (!speed || (approach + length/4) / speed > deadline) speed = 0;
         }
         if (speed && E.walk(sx + dx * .5, sz + dz * .5, dx, dz, x[i], z[i], y[i], l, speed)) {
+          // Nobody leaves the kerb in step with the light: each one takes their own moment, the rows behind a little longer. Companions
+          // share the leader's (kerbDelay, estimated). Who comes up while the light is already on walks straight over.
+          if (red[i]) { red[i] = 0; const L = mate[i] >= 0 && mate[i] < i ? mate[i] : g3[i] >= 0 ? g3[i] : i; tm[i] = kerbDelay(seed[L], (seed[i] >>> 3) % 4); return; }
           nx[i] = null; gait[i] = 1; v[i] = speed; startCross(i, l, E);
+          hur[i] = 0; tm[i] = .4; if (crossLook(seed[i])) lrT[i] = 1.35;
         }
-        else if ((cap[i] -= .4) < -110) { st[i] = WALK; d[i] = -d[i]; nx[i] = null; } // a light that never turns: give up (about 2 min)
+        else if (red[i] = 1, (cap[i] -= .4) < -110) { st[i] = WALK; d[i] = -d[i]; nx[i] = null; } // a light that never turns: give up (about 2 min)
       }
       return;
     }
@@ -691,6 +702,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     latT[i] = clampLat(c, lat[i] + side * .8);
     lat[i] += max(-2.5 * dt, min(2.5 * dt, latT[i] - lat[i]));
     if (st[i] === WALK || st[i] === STOP) { st[i] = STOP; tm[i] = max(tm[i], 1.5 + rand()); gait[i] = 0; }
+    scT[i] = 2.4;
   }
 
   let lastPx = NaN, lastPz = NaN, freshT = 0;
@@ -1060,7 +1072,14 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       // head: companions glance at each other, people glance at a player within 5 m ahead (like the near citizens), else ahead
       let ht = 0;
       if ((hdT[i] -= dl) <= 0) { hdT[i] = 3 + rand() * 7; hdA[i] = m >= 0 && mate[m] === i ? (rand() < .6 ? 1.2 : 0) : rand() < .25 ? 1 : 0; }
-      if (hdA[i] > 0) {
+      if (scT[i] > 0 && E.car) {
+        // jumped aside: the eyes stay on the car until it is well past
+        scT[i] -= dl;
+        const r = atan2(E.car.x - x[i], E.car.z - z[i]) - yaw[i]; ht = max(-1, min(1, atan2(sin(r), cos(r))));
+      } else if (lrT[i] > 0) {
+        // stepping off the kerb: left first, where the near lane's cars come from, then right
+        lrT[i] -= dl; ht = lrT[i] > .65 ? .95 : -.85;
+      } else if (hdA[i] > 0) {
         hdA[i] -= dl;
         if (m >= 0 && mate[m] === i) { const r = atan2(x[m] - x[i], z[m] - z[i]) - yaw[i]; ht = max(-1, min(1, atan2(sin(r), cos(r)))); }
         else ht = (seed[i] >>> 2) & 1 ? .6 : -.6;

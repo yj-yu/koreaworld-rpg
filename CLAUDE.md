@@ -74,7 +74,7 @@ PC와 휴대폰은 같은 게임, 같은 에셋, 같은 시스템이고 기기�
 
 ## 5. 검증
 - 작업 중에는 바꾼 기능의 시험만 돌립니다. 푸시 직전에 `npm run perf:quick`, 충돌에 영향이 있으면 `node scripts/audit-conflicts.mjs`도 돌립니다. 전체 브라우저 검사(`npm run perf`)는 CI에서 돕니다.
-- `main`에 직접 푸시하지 않습니다. PR을 열고 현재 커밋에서 Quality Gate CI(`verify`)가 통과한 뒤에만 병합합니다. 그 사이 `main`이 움직였으면 `npm run ci:fresh -- PR번호`의 답을 따릅니다 (바로 병합, `--run`으로 겹치는 검사만, 또는 갱신 후 새 검사). [최소 검사 원칙](.github/workflows/README.md#최소-검사-원칙)과 `AGENTS.md` 6장을 따릅니다.
+- `main`에 직접 푸시하지 않습니다. PR을 열고 현재 커밋에서 Quality Gate CI(`verify`)가 통과한 뒤에만 병합합니다. 직접 병합하지 말고 `node scripts/merge-train.mjs add PR번호`로 [병합 열차](.github/workflows/README.md#병합-열차)에 태웁니다. `.github/`를 바꾸는 PR만 직접 병합하고, 그 사이 `main`이 움직였으면 `npm run ci:fresh -- PR번호`의 답을 따릅니다 (바로 병합, `--run`으로 겹치는 검사만, 또는 갱신 후 새 검사). [최소 검사 원칙](.github/workflows/README.md#최소-검사-원칙)과 `AGENTS.md` 6장을 따릅니다.
 - 실제 장소와 비교할 때는 콘솔에서 `__game.shot(lat, lon, heading, eye, pitch, fov)`로 같은 시점을 찍고 `__game.endShot()`으로 돌아옵니다. 결과는 PR 설명에 적습니다.
 - UI를 고칠 때는 항상 편의를 생각합니다. 누르면 눈에 보이는 반응이 있고, 숨겨도 필요한 정보는 잃지 않고, 단계는 줄이고, `npm run ui:overlap`에서 고정 핵심 HUD 간 겹침 0건을 확인합니다.
 - UI 정리는 없애기보다 한곳에 작게 모으고 필요할 때 펼치는 방식으로 합니다. 기능이나 정보를 빼기 전에 작은 자리(배지, 카드 한 줄, 눌러서 펼치기)를 먼저 찾습니다.

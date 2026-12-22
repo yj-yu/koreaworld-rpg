@@ -73,7 +73,7 @@ function beside({r,P,x0,z0,x1,z1},x,z) {
   return false;
 }
 
-export function busWords(ribbons,{pos,col,uv,detail},crossings=[]) {
+export function busWords(ribbons,{pos,col,uv,detail},crossings=[],arrows=[]) {
   const words=[], pads=[];
   // Estimated crossings are already part of the mesh, as material 2.
   for(let i=0;i<detail.length;i++)if(detail[i]===2)pads.push(pos[3*i],pos[3*i+2]);
@@ -113,6 +113,7 @@ export function busWords(ribbons,{pos,col,uv,detail},crossings=[]) {
       if(!lane[1] && ribbons.some(o=>o.r!==r && beside(o,x,z)))continue;
       if(words.some(w=>hypot(w[0]-x,w[1]-z)<EVERY && w[2]*u+w[3]*v>.5))continue;
       if(crossings.some(q=>q && abs((q[0]-x)*u+(q[1]-z)*v)<CROSSING && abs((q[0]-x)*v-(q[1]-z)*u)<q[4]+3) || near(x,z,u,v))continue;
+      if(arrows.some(q=>abs((q[0]-x)*u+(q[1]-z)*v)<8 && abs((q[0]-x)*v-(q[1]-z)*u)<1.6))continue;
       words.push([x,z,u,v,...WORD]);
     }
   }

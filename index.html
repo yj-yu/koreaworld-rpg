@@ -108,7 +108,7 @@
       font-size: 12.5px; font-weight: 700; line-height: 16px; letter-spacing: normal;
       white-space: normal; text-align: center; overflow-wrap: anywhere;
     }
-    #keys[data-mode=walk] .walk, #keys[data-mode=drive] .drive, #keys[data-mode=fly] .fly, #keys[data-mode=air] .air, #keys[data-mode=ride] .ride { display: inline-flex; }
+    #keys[data-mode=walk] .walk, #keys[data-mode=drive] .drive, #keys[data-mode=fly] .fly, #keys[data-mode=air] .air, #keys[data-mode=boat] .boat, #keys[data-mode=ride] .ride { display: inline-flex; }
     #keys .k-hint b:not(:first-child), #keys .k-brake b { margin-left: 5px; }
     #keys .k-brake { display: contents; }
     /* 좁은 창에서는 속도계를 덮지 않게 접는다. 단축키 창의 조작 탭에는 남는다. */
@@ -391,6 +391,7 @@
     <span class="k-hint walk"><b>WASD</b>이동 <b>Shift</b>달리기 <b>Space</b>점프 <b>F</b>상호작용</span>
     <span class="k-hint drive"><b>WASD</b>운전 <span class="k-brake"><b>Space</b>핸드브레이크</span> <b>F</b>내리기</span>
     <span class="k-hint fly"><b>Space/C</b>상승,하강 <b>Shift</b>가속</span>
+    <span class="k-hint boat"><b>WASD</b>운전 <b>Shift</b>부스트 <b>F</b>내리기</span>
     <span class="k-hint air"><b>WASD</b>조종 <b>Space/C</b>상승,하강</span>
     <span class="k-hint ride"><b>B</b>내리기</span>
     <div id="keys-pop" hidden>
@@ -1214,10 +1215,14 @@
           if (sessionStorage.getItem('koop.skew') === nx) return;
           sessionStorage.setItem('koop.skew', nx);
           const tt = document.getElementById('toast'); if (tt) { tt.textContent = en() ? 'A new version is out. Reloading here.' : '새 버전이 나와 이 자리에서 다시 불러옵니다.'; tt.style.display = 'block'; tt.style.opacity = 1; }
-          setTimeout(go, 1200);
+          setTimeout(go, document.getElementById('loading')?.style.display === 'none' ? 1200 : 0);
         } catch {}
       };
       addEventListener('koop:skew', () => check(1));
+      // 배포 뒤 10분 동안 브라우저는 옛 index.html을 다시 쓸 수 있다. 옛 코드가 새 데이터를 받으면 가로수가 통째로 사라졌다(2026-12-22).
+      // 시작할 때 작은 번호 파일로 확인하고, 새 빌드가 있으면 놀이를 시작하기 전에 옮겨 간다.
+      if (id) fetch((location.pathname.split('/').pop() || 'index.html') + '.id', { cache: 'no-store' }).then(r => r.ok ? r.text() : id)
+        .then(now => { if (now.trim() !== id) check(document.getElementById('loading')?.style.display === 'none' ? 0 : 1); }).catch(() => {});
       // 새 빌드가 있을 때만, 빌드마다 한 번만 다시 불러온다. 같은 빌드의 버그라면 그대로 둔다.
       let last = '', same = 0;
       addEventListener('error', e => { if (!e.message) return; same = e.message === last ? same + 1 : 1; last = e.message; if (same === 30) check(1); });

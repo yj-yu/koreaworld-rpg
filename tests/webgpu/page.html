@@ -1,7 +1,9 @@
 <!doctype html><meta charset=utf-8>
 <script type=importmap>{"imports":{"three":"/three/three.module.js","three/addons/":"/node_modules/three/examples/jsm/","three/src/":"/node_modules/three/src/","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>
 <script type=module>
-import { SCENES, W, H } from './scenes.js';
+import { installVaryings } from '/src/webgpu/varyings.js';
+  import { forgetBuilders } from '/src/webgpu/memory.js';
+  import { SCENES, W, H } from './scenes.js';
 // ?mode=glsl | webgpu | webgl2 (Three's fallback backend). Draws into a target and returns its pixels.
 window.draw = async (mode, name) => {
   const gl = mode === 'glsl', T = await import(gl ? 'three' : 'three/webgpu');
@@ -10,7 +12,7 @@ window.draw = async (mode, name) => {
   if (gl) r = new T.WebGLRenderer({ canvas });
   else {
     r = new T.WebGPURenderer({ canvas, forceWebGL: mode === 'webgl2' });
-    await r.init();
+    await r.init(); installVaryings(r.backend); forgetBuilders(r._nodes);
     if (mode === 'webgpu' && !r.backend.isWebGPUBackend) return { skipped: 'no WebGPU adapter' };
   }
   const old = console.error; console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };

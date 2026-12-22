@@ -1,0 +1,45 @@
+name: Merge train blame
+# Names the PRs that break the tests of a failed merge train. It runs code from PRs, so it can only read.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blame-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  blame:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: .git
+          key: repo-v1-latest
+          restore-keys: repo-v1-
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # Merging needs the point where each branch left main.
+          filter: blob:none
+          clean: false
+          sparse-checkout: |
+            /*
+            !/design-principle/changes/
+            !/data/npc-4m/
+            !/audit/regional-landmarks/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # A copy, because the checkout moves from PR to PR.
+      - run: |
+          git config user.name blame
+          git config user.email blame@example.invalid
+          mkdir -p .cache/train && cp -r scripts .cache/train/
+          node .cache/train/scripts/merge-train.mjs blame

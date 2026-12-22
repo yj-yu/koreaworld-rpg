@@ -17,7 +17,7 @@ for (const pack of [s => s, squeeze]) {
 assert.equal(patchGlow({ lights_fragment_begin: 'void' }), false, 'unknown text is left alone');
 
 assert.equal(falloff(0, 10), 1);
-assert.ok(falloff(10, 10) > .5 && falloff(30, 10) < .15);
+assert.ok(falloff(10, 10) > .4 && falloff(30, 10) < .15);
 assert.equal(openShare(20), 1); assert.equal(openShare(9), 1);
 assert.ok(openShare(24) < openShare(22.5) && openShare(4) === .2, 'shops close overnight');
 

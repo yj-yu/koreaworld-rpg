@@ -2,7 +2,7 @@
 // depth texture in a 2 x 2 layout, because CSMShadowNode binds one texture per box and the wall and ground
 // materials already use most of the 16 a shader may read. Far boxes are redrawn less often.
 import { AlwaysDepth, DepthTexture, LessEqualCompare, LinearFilter, Matrix4, NodeMaterial, OrthographicCamera, QuadMesh, RenderTarget, ShadowNode, Vector3, Vector4, WebGLCoordinateSystem } from 'three/webgpu';
-import { Fn, If, Loop, float, int, max, mix, normalWorld, shadowPositionWorld, uniform, uniformArray, vec4 } from 'three/tsl';
+import { Fn, If, Loop, float, int, max, mix, normalWorld, renderGroup, shadowPositionWorld, uniform, uniformArray, vec4 } from 'three/tsl';
 import { MAX_CASCADES } from './tiers.js';
 
 const GRID = 2, UP = new Vector3(0, 1, 0), EDGE = 4;
@@ -20,11 +20,12 @@ export class SunCascades extends ShadowNode {
       camera: new OrthographicCamera(-1, 1, 1, -1, 1, 1000), index: i, half: 0, due: 0,
       center: new Vector3(), seen: new Vector3(Infinity), toMap: new Matrix4().makeTranslation(9, 9, 9),
     }));
-    this.toMap = uniformArray(this.boxes.map(b => b.toMap));
+    // The render group holds what all objects share. Three writes the other values only for objects that changed.
+    this.toMap = uniformArray(this.boxes.map(b => b.toMap)).setGroup(renderGroup);
     // x: metres to push the point off the surface, by box
     this.push = Array.from({ length: MAX_CASCADES }, () => new Vector4());
-    this.pushNode = uniformArray(this.push);
-    this.count = uniform(0, 'int');
+    this.pushNode = uniformArray(this.push).setGroup(renderGroup);
+    this.count = uniform(0, 'int').setGroup(renderGroup);
     this.view = null; this.tier = null; this.tick = 0; this.drawn = 0;
     // A render pass can only clear a whole texture, so one box is cleared with a quad at the far plane.
     this.wipe = new QuadMesh(new NodeMaterial());

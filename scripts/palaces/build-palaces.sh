@@ -2,6 +2,10 @@
 # 궁궐 전용 에셋 전체 빌드: 준비 → Blender → 양자화(gltfpack, KHR_mesh_quantization + KHR_texture_transform) → 메타 반영
 # 사용: BLENDER="blender --background --python-exit-code 1 --python" bash scripts/palaces/build-palaces.sh [id ...]
 # bpy 모듈(pip bpy==4.2.0)만 있으면 BLENDER="python3.11" 로도 된다.
+# prepare_palaces.py needs shapely. Without it the fallback outlines move many halls.
+# The shared pictures come from: python3 scripts/blender/palace_textures.py
+# After a rebuild also run compress-heroes.mjs and watermark-assets.mjs --register on each changed GLB.
+# palace-gyeongbokgung keeps four hand-placed colliders in landmarks-meta.json that apply_palace_meta.py would drop.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 BLENDER=${BLENDER:-"blender --background --python-exit-code 1 --python"}
@@ -12,7 +16,8 @@ for f in public/models/heroes/palace-*.glb; do
   if grep -Fxq "$id" scripts/palaces/standalone.txt; then continue; fi
   id=${id#palace-}
   if [[ $# -gt 0 && ! " $* " =~ " $id " ]]; then continue; fi
-  npx gltfpack -i "$f" -o "$f.tmp.glb" -kn -km -vp 14 -vt 12 -vn 8 >/dev/null
+  # 16 bits: 14 bits put stair treads up to 2.6 cm away from the walked height on the 860 m wide Gyeongbokgung
+  npx gltfpack -i "$f" -o "$f.tmp.glb" -kn -km -vp 16 -vt 12 -vn 8 >/dev/null
   mv "$f.tmp.glb" "$f"
 done
 python3 scripts/palaces/apply_palace_meta.py

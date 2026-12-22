@@ -388,7 +388,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyZ' && !e.shiftKey && map.travelTarget()) return map.travel(map.travelTarget());
   if (e.code === 'KeyZ' && st.mode !== 'drive') toggleAutoFly(e.shiftKey); else keyActions[e.code]?.(e);
   // Z: 자동 주행(지도에서 목적지 선택, 이미 고른 목적지가 있으면 바로 출발), Shift+Z: 목적지 없이 도로 따라, 다시 Z: 해제
-  if (e.code === 'KeyZ' && st.mode === 'drive' && !fleet.isAircraft) ensureTraffic().then(t => t.autopiloting || e.shiftKey || !map.pickDest ? t.autopilot() : map.dest ? t.autopilot(true, map.dest.x, map.dest.z) : map.pickDest('자동 주행 목적지').then(d => d && t.autopilot(true, d.x, d.z)));
+  if (e.code === 'KeyZ' && st.mode === 'drive' && !fleet.isAircraft && !fleet.isBoat) ensureTraffic().then(t => t.autopiloting || e.shiftKey || !map.pickDest ? t.autopilot() : map.dest ? t.autopilot(true, map.dest.x, map.dest.z) : map.pickDest('자동 주행 목적지').then(d => d && t.autopilot(true, d.x, d.z)));
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('pointerdown', () => suitCine.on && suitCine.skip(), true); // 화면 어디를 눌러도 변신 장면 건너뛰기 (터치)
@@ -456,7 +456,7 @@ function toastNext(cut) {
 
 const dock = $('keys');
 function syncDock() {
-  const mode = st.mode === 'drive' && fleet.isAircraft ? 'air' : traffic.riding ? 'ride' : st.mode;
+  const mode = st.mode === 'drive' && fleet.isAircraft ? 'air' : st.mode === 'drive' && fleet.isBoat ? 'boat' : traffic.riding ? 'ride' : st.mode;
   if (dock.dataset.mode !== mode) dock.dataset.mode = mode;
 }
 function setMode(m, launching = false) {

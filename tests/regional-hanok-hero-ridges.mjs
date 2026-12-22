@@ -126,6 +126,14 @@ for (const id of cover) {
   assert.ok(dl > lo + (hi - lo) * 0.15, `${id}: recoloured vertices sit up on the roofs`);
 }
 // 3. 궁궐,사찰,경기전은 그대로
-for (const f of ['palace-kr-gyeonggijeon.glb', 'palace-kr-bulguksa.glb', 'palace-gyeongbokgung.glb']) assert.ok((await count(f)).w > 0, `${f} keeps its white ridges`);
+for (const f of ['palace-kr-gyeonggijeon.glb', 'palace-kr-bulguksa.glb']) assert.ok((await count(f)).w > 0, `${f} keeps its white ridges`);
+{ // Gyeongbokgung ridges use a weathered lime tone, 0xc9c3b6, linear 149 139 119. They must not turn into hanok ridges either.
+  let lime = 0;
+  for (const [, c, a] of await colorViews(readGlb(fs.readFileSync(H + 'palace-gyeongbokgung.glb')))) for (let i = 0; i < a.count; i++) {
+    const o = (a.byteOffset || 0) + i * 4;
+    if ([149, 139, 119].every((v, k) => Math.abs(c[o + k] - v) <= 2)) lime++;
+  }
+  assert.ok(lime > 0, 'palace-gyeongbokgung.glb keeps its lime ridges');
+}
 
 console.log(`[PASS] regional-hanok-hero-ridges 35.8150 chunk: spot inside ${cover.join(', ')}, worker giwa roofs within 60 m ${nearNo} -> ${nearHero} (hero exclusion), all ${gwHero.length} remaining covered by giwa-ridges | hanok village GLBs ${hf.length}: white ridge vertices 0, dark ${darkN}; palaces keep white`);

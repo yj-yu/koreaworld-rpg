@@ -23,17 +23,17 @@ const DAY_GAIN = 2.9, CLOUD_GAIN = 1.55;
 // Clear noon only: sunlight, sky fill and probe. The probe alone made every
 // shaded wall blue. Light bounced between buildings is closer to neutral, so
 // part of the fill moves to the hemisphere light. Matched by eye, not measured.
-const CLEAR_SUN = 1.6, CLEAR_FILL = 2.6, CLEAR_PROBE = .75;
+const CLEAR_SUN = 1.8, CLEAR_FILL = 1.77, CLEAR_PROBE = .75;
 // That bounced light belongs between the buildings. Seen from above, roofs and
 // open blocks only have the sky, so sun and shade separate. Matched by eye.
-const HIGH_SUN = 1.35, HIGH_FILL = .4, HIGH_PROBE = .7;
+const HIGH_SUN = 1.2, HIGH_FILL = .52, HIGH_PROBE = .7;
 // A low sun leaves whole streets in shade. The eye opens up for them, so their
 // light is raised against the sky. Estimates, like the noon values above.
 const LOW_GAIN = { morning: 2.8, sunset: 1.8 };
 const G = {
-  noon: [0, 2.46, 0xb8d9ff, 0, .64, .28, 0xc0d4e8, 0, 0, .08],
+  noon: [0, 2.46, 0xb8d9ff, 0, .64, .28, 0xa9bfd6, 0, 0, .08],
   sunset: [0xffb476, 2.65, 0xd6cdd0, 0x8f7862, .9, .44, 0xb88989, .56, .004, .26],
-  night: [0, .72, 0, 0, .76, .58],
+  night: [0, .4, 0, 0, .62, .48],
 };
 
 // 2초마다 한 번. 프레임별 통계 정렬이나 추가 렌더 없이 부하가 계속될 때만 화질 단계를 낮춘다.
@@ -49,6 +49,8 @@ export function adaptiveDpr(renderer) {
       if (ratio < cap) renderer.setPixelRatio(ratio);
     },
     sample(fps) {
+      // The WebGPU renderer keeps the pace itself, by resolution (webgpu/light/tiers.js).
+      if (renderer.ownsPace) return false;
       slow = fps > 0 && fps < 26 ? slow + 1 : 0;
       fast = fps >= 42 ? fast + 1 : 0;
       if (base && fast >= 5) { renderer.setPixelRatio(base); base = 0; }
@@ -144,9 +146,10 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   const _fg = new THREE.Color();
   let lab;
   // After sunset the light runs on into the night preset, before sunrise out of
-  // it. Zero while the sun is up, one nearly 6 degrees below the horizon.
+  // it. One at 8.6 degrees below the horizon, in the middle of nautical twilight:
+  // until the end of civil twilight the sky outshines a lamp-lit road.
   let late = 0;
-  const lateAt = alt => THREE.MathUtils.smoothstep(-alt, 0, 5.8);
+  const lateAt = alt => THREE.MathUtils.smoothstep(-alt, 1.5, 8.6);
   const balanced = p => p.id === 'noon' && !(import.meta.env?.DEV && lab?.before);
   const d2r = THREE.MathUtils.degToRad;
   function applyTod(idx) {
@@ -256,7 +259,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   function realSun(p, lat, lon, h) {
     const R = driftRange(p); if (!R || !(h >= 0)) return null;
     const own = lowSun(p) && (p.id === 'sunset') === (h > 12), s = daySun(lat, lon, Date.now(), h, own ? -90 : R[0], R[1]);
-    return s && s.alt < -9 ? null : s;
+    return s && s.alt < -11 ? null : s;
   }
   // The sky keeps the real sun below the horizon, so dusk fades and dawn grows.
   const skySun = m => ({ phi: 90 - Math.min(-4, Math.max(-18, m.sunAlt)), theta: 180 - m.sunAz });
@@ -387,7 +390,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   function refreshPerf() {
     const info = renderer.info.render, mem = renderer.info.memory;
     Object.assign(P, {
-      calls: info.calls, tris: info.triangles, triangles: info.triangles, geometries: mem.geometries, textures: mem.textures,
+      calls: info.drawCalls ?? info.calls, tris: info.triangles, triangles: info.triangles, geometries: mem.geometries, textures: mem.textures,
       heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : 0,
       quality, tod: TOD_PRESETS[todIndex].id, cutaway, chunks: streamer ? streamer.stats() : null,
     });

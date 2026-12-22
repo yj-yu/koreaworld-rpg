@@ -55,7 +55,8 @@ function thin(p, count, slack, keep) {
 }
 
 // { wood, sprays }: each has position (metres), normal (i8 x 4), uv, shade (u8) and index. Wood repeats its uv along the bark;
-// sprays keep 0 to 1 across the card (v = 0 at the stem) with leaf, bare (atlas cells) and order (u8, when the card drops its leaves).
+// sprays keep 0 to 1 across the card (v = 0 at the stem) with leaf, bare (atlas cells), order (u8, when the card drops its leaves) and
+// inner (1 on the shaded twigs inside the crown).
 export function growTree({ body }, head, level) {
   const wood = growWood(body, head, level), sprays = growSprays(body, head, level);
   return { wood, sprays };
@@ -138,7 +139,7 @@ function growWood(body, head, L) {
 
 function growSprays(body, head, L) {
   const grown = 1 + (L.grown - 1) * Math.min(1, head.high / 13); // a wider card shows more on a small tree
-  const position = [], normal = [], uv = [], shade = [], index = [], leaf = [], bare = [], order = [];
+  const position = [], normal = [], uv = [], shade = [], index = [], leaf = [], bare = [], order = [], inner = [];
   for (let s = 0; s < head.sprays; s++) {
     if (s % L.nth) continue;
     const at = head.spraysAt + s * SPRAY, dir = i => body.getInt8(at + i) / 127, byte = i => body.getUint8(at + i);
@@ -154,14 +155,14 @@ function growSprays(body, head, L) {
       normal.push(body.getInt8(at + 12), body.getInt8(at + 13), body.getInt8(at + 14), 0);
       uv.push(flip ? 1 - u : u, row);
       shade.push((row ? sky : sky * .55) * 255);
-      leaf.push(byte(16)); bare.push(byte(17)); order.push(turn);
+      leaf.push(byte(16)); bare.push(byte(17)); order.push(turn); inner.push(sky < .9 ? 1 : 0);
     }
     for (let i = 0; i < columns; i++) {
       const lo = base + i, hi = base + columns + 1 + i;
       index.push(lo, lo + 1, hi + 1, lo, hi + 1, hi);
     }
   }
-  return { ...pack(position, normal, uv, shade, index), leaf: Uint8Array.from(leaf), bare: Uint8Array.from(bare), order: Uint8Array.from(order) };
+  return { ...pack(position, normal, uv, shade, index), leaf: Uint8Array.from(leaf), bare: Uint8Array.from(bare), order: Uint8Array.from(order), inner: Uint8Array.from(inner) };
 }
 
 const pack = (position, normal, uv, shade, index) => ({

@@ -678,6 +678,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   // 연료 차를 몰 때: 남은 연료 %와 3 km 안 가장 가까운 주유소(지방 주유소 앞마당 traffic-ext/fuel-stations.js 그려진 것, 고속도로 휴게소 주유소)
   const fuelCard = () => {
     const c = st.car; if (st.mode !== 'drive' || G.fleet?.phoneTaxi || !c || c.ev || !(c.tank > 0) || !Number.isFinite(c.fuel)) return '';
+    if (G.fleet?.isBoat) return card('⛽ ' + f('fuelLeft', { p: Math.round(Math.max(0, c.fuel) / c.tank * 100) }), note(T.fuelPort));
     if (G.fleet?.isAircraft) { // 비행기, 헬기: 가장 가까운 공항
       const far = q => H(q.terminals[0].x - P.x, q.terminals[0].z - P.z), a = airfields.reduce((m, q) => m && far(m) <= far(q) ? m : q, null), t = a?.terminals[0];
       return card('⛽ ' + f('fuelLeft', { p: Math.round(Math.max(0, c.fuel) / c.tank * 100) }), a ? row('🛬', esc(a.name), `<span>${dir(t)}${T.dirSfx}</span>`, dist(far(a)), () => G.map.preview({ label: a.name, x: t.x, z: t.z, detail: T.fuelAirport }, close)) + note(T.fuelAir) : note(T.fuelAir));

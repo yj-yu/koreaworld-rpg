@@ -23,7 +23,7 @@ try {
   const page = async () => { const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${server.address().port}/tests/webgpu/page.html`); await p.waitForFunction('window.ready'); return p; };
   // node tests/webgpu-parity.mjs [name...]
   // A pull request draws one scene of each kind. A direct run draws all of them.
-  const only = process.argv.length > 2 ? process.argv.slice(2) : sampled ? ['roads', 'wall', 'letters', 'car', 'tree', 'lake', 'cityLights'] : [], names = (await (await page()).evaluate('window.names')).filter(n => !only.length || only.includes(n));
+  const only = process.argv.length > 2 ? process.argv.slice(2) : sampled ? ['roads', 'wall', 'letters', 'car', 'tree', 'props', 'lake', 'cityLights', 'people', 'crowd'] : [], names = (await (await page()).evaluate('window.names')).filter(n => !only.length || only.includes(n));
   for (const name of names) {
     const [ref, ...ports] = await Promise.all(['glsl', 'webgpu', 'webgl2'].map(async m => (await page()).evaluate(([m, n]) => window.draw(m, n), [m, name])));
     assert.deepEqual(ref.errors, [], name + ' GLSL');

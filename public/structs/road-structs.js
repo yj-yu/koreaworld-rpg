@@ -437,8 +437,9 @@ export function mk(I, b, h) {
       marks={...marks,diagonals:forks.diagonals,cornerFace};
     if(forks?.oldForecourt && marks?.undivided)
       marks.undivided=marks.undivided.filter(arm=>arm.paths!==forks.oldForecourt);
-    const words=marks && paint && !forks?.fitted && busWords(paint.ribbons,road,marks.crossings);
+    const words=marks && paint && !forks?.fitted && busWords(paint.ribbons,road,marks.crossings,hd?.arrows);
     if(words?.length)marks={...marks,words};
+    if(hd?.arrows && marks!==hd)marks={...marks,arrows:hd.arrows};
     const cutEnd=road.detail?.length;
     if (marks) hdPaint.applyHdPaint(road,marks,deckStart,han,paint?.removed,surface?.source,below,end);
     if(!forks?.fitted)paint?.clear(road,deckStart,end);

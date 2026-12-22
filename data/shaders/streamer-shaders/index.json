@@ -219,7 +219,12 @@
    12516,2487,12759,1817,12759,1817,12873,1303,12957,1257,13026,1067,13420,407,13656,247,
    15262,-61,15770,-361,15770,-361,16139,-556,16139,-556,16717,-928,16717,-928,17303,-1227
   ],
-  "concrete": [{"glsl":"hanWater.concrete.0.glsl"},{"glsl":"hanWater.concrete.1.glsl"}],
+  "concrete": [
+   {"glsl":"hanWater.concrete.0.glsl"},
+   {"glsl":"hanWater.concrete.1.glsl"},
+   {"glsl":"hanWater.concrete.2.glsl"},
+   {"glsl":"hanWater.concrete.3.glsl"}
+  ],
   "lattice": {"glsl":"hanWater.lattice.glsl"}
  },
  "terrain": [

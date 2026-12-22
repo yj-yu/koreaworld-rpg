@@ -2,7 +2,7 @@
 //   sun shadow boxes, world (colour, motion, surface), reflections, temporal upscale, glow, camera curve, sharpen, grade,
 //   then ambient occlusion from this frame's depth for the next one.
 // Light stays linear until the last step. light/tiers.js holds every number that differs between devices.
-import { RenderPipeline, UnsignedByteType, HalfFloatType, RGFormat, RGBAFormat, NearestFilter, Color } from 'three/webgpu';
+import { RenderPipeline, UnsignedByteType, HalfFloatType, RGFormat, RGBAFormat, NearestFilter, Color, RenderObjectRefreshType } from 'three/webgpu';
 import { mrt, output, pass, texture, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { TIERS, createPacer, isHandheld, pickTier, pinnedTier } from './light/tiers.js';
@@ -47,7 +47,7 @@ function createChain(renderer, scene, camera, tier) {
   pipeline.outputColorTransform = false;
 
   return {
-    world, occlusion, upscale, glow,
+    world, occlusion, upscale, glow, motion,
     render(scale) {
       const { width, height } = renderer.domElement;
       world.setResolutionScale(scale);
@@ -78,17 +78,27 @@ function createChain(renderer, scene, camera, tier) {
 export function createPicture(renderer) {
   const handheld = isHandheld(), webgpu = renderer.backend.isWebGPUBackend === true;
   const pacer = createPacer(handheld ? 1000 / 30 : 1000 / 60);
-  let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false;
+  let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false, renew = 0;
   const chains = new Map();
   const drop = () => { for (const c of chains.values()) c.dispose(); chains.clear(); };
   function use(next) {
     if (next === name) return;
+    renew = 3;
     name = next; tier = TIERS[name]; scale = tier.scale;
     drop();
     renderer.applyPixelRatio(pixelRatioOf(tier));
   }
   const choose = () => use(pickTier({ quality: globalThis.__game?.env?.quality, handheld, webgpu }));
   choose();
+  // Three keeps the values of an object that did not change. Some of them have to be written all the same.
+  const nodes = renderer._nodes, needs = nodes.needsRefresh, { FULL } = RenderObjectRefreshType;
+  nodes.needsRefresh = o => {
+    const type = needs.call(nodes, o);
+    // Textures that the game or a new resolution swapped belong to no shared group. Every object looks again now and then.
+    if (type !== FULL && (renew > 0 || (o.id + frames) % 32 === 0)) return FULL;
+    if (type !== FULL) for (const c of chains.values()) if (c.motion.wants(o.object)) return FULL;
+    return type;
+  };
   function chainFor(scene, camera) {
     let c = chains.get(scene);
     if (c && c.camera !== camera) { c.dispose(); chains.delete(scene); c = null; }
@@ -115,7 +125,9 @@ export function createPicture(renderer) {
     render(scene, camera) {
       if (frames++ % 30 === 0) choose();
       const now = performance.now();
+      const before = scale;
       if (!pinnedTier) scale = pacer.step(now - last, scale, tier);
+      renew = scale !== before || frames < 4 ? 3 : renew - 1;
       last = now;
       // The phone code and the low setting switch shadows off. Here the tier decides how much they cost.
       if (sun) sun.castShadow = this.shadows;

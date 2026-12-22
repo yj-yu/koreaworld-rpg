@@ -19,7 +19,7 @@ assert.deepEqual(checkGlbStats(stats, 'landmark', file).errors, []);
 const { issues } = await validateBytes(bytes);
 assert.equal(issues.numErrors + issues.numWarnings, 0);
 assert.ok(stats.drawCalls <= 5 && stats.tris <= 23000);
-assert.ok(stats.textures.length === 2 && stats.textures.every(t => !t.uri && t.w === 512 && t.h === 512));
+assert.ok(stats.textures.length === 2 && stats.textures.every(t => !t.uri && t.w === 1024 && t.h === 1024));
 assert.ok(stats.min[0] >= -halfWidth && stats.max[0] <= halfWidth);
 assert.ok(stats.min[2] >= -halfDepth && stats.max[2] <= halfDepth);
 assert.ok(stats.max[1] > 67.5 && stats.max[1] <= 68);
@@ -65,9 +65,9 @@ async function sample(slot, id) {
     const h = hit(x, y), map = h.object.material[slot];
     map.updateMatrix();
     const uv = h.uv.applyMatrix3(map.matrix);
-    const i = Math.floor(uv.x*512), j = Math.floor(uv.y*512);
+    const i = Math.floor(uv.x*1024), j = Math.floor(uv.y*1024);
     let sum = 0;
-    for (let v = j-1; v <= j+1; v++) for (let u = i-1; u <= i+1; u++) sum += pixels[v*512+u];
+    for (let v = j-1; v <= j+1; v++) for (let u = i-1; u <= i+1; u++) sum += pixels[v*1024+u];
     return sum / 9;
   };
 }

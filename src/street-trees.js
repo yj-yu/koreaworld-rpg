@@ -4,7 +4,9 @@
 export function parseStreetTrees(buf) {
   const dv = new DataView(buf);
   if (dv.getUint32(0, true) !== 0x47545353) return null; // 'SSTG'
-  const v2 = dv.getUint16(4, true) > 1, per = v2 ? 2 : 4, bits = 8 / per, mask = (1 << bits) - 1;
+  const ver = dv.getUint16(4, true);
+  if (ver > 2) { globalThis.dispatchEvent?.(new Event('koop:skew')); return null; } // written by a newer build than this page
+  const v2 = ver > 1, per = v2 ? 2 : 4, bits = 8 / per, mask = (1 << bits) - 1;
   const cs = dv.getUint16(6, true), x0 = dv.getInt32(8, true), z0 = dv.getInt32(12, true), W = dv.getUint16(16, true), H = dv.getUint16(18, true);
   const g = new Uint8Array(buf, 20);
   const cell = (i, j) => (i < 0 || j < 0 || i >= W || j >= H) ? 0 : (g[Math.floor((j * W + i) / per)] >> ((j * W + i) % per * bits)) & mask;

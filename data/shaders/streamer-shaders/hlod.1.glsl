@@ -30,5 +30,5 @@ float roofEdge=min(.5-abs(vRoof.x-.5),.5-abs(vRoof.y-.5));
 float parapet=1.-smoothstep(.015,.035+max(roofPixel.x,roofPixel.y),roofEdge);
 float deck=step(.18,vRoof.x)*step(vRoof.x,.55)*step(.33,vRoof.y)*step(vRoof.y,.64);
 float roofDetail=(1.-smoothstep(.09,.28,max(roofPixel.x,roofPixel.y)))*(.18*parapet-.24*deck);
-diffuseColor.rgb*=1.+mix(roofDetail-.13,storeys,hS)*(1.-uNight);
+diffuseColor.rgb*=(1.+mix(roofDetail-.13,storeys,hS)*(1.-uNight))*(.74+.26*uNight);
 

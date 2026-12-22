@@ -3,7 +3,7 @@
 const STUB = '\ttoJSON() {\n\n\t\treturn { uuid: this.uuid, type: this.type };\n\n\t}';
 // 간판과 도로 안내판은 처음 보는 글자만 R8 아틀라스에 복사한다(src/sign-glyphs.js).
 // copyTextureToTexture를 비우면 이미 바인딩한 뒤에 도착한 글자가 다음 리사이즈까지 사라진다.
-const RENDERER_DROP = ['copyFramebufferToTexture', 'readRenderTargetPixels', 'readRenderTargetPixelsAsync'];
+const RENDERER_DROP = ['readRenderTargetPixels', 'readRenderTargetPixelsAsync'];
 function stubRenderer(code) {
   for (const name of RENDERER_DROP) {
     const m = new RegExp(`\\n\\t\\tthis\\.${name} = (async )?function \\(`).exec(code);

@@ -82,7 +82,7 @@ try {
     assert.equal(bakes.at(-1), disc, id + ' probe');
     assert.equal(sky.material.uniforms.showSunDisc.value, 1, id + ' visible sky');
     if (id === 'night') {
-      assert.deepEqual(first, [.72, .76, .58, .42], 'night lighting is independent of daylight');
+      assert.deepEqual(first, [.4, .62, .48, .42], 'night lighting is independent of daylight');
     } else {
       // Keep shaded lanes legible without adding a second specular sun.
       const low = +new RegExp('LOW_GAIN = {[^}]*' + id + ': ([\\d.]+)').exec(source)[1];

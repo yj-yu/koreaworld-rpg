@@ -11,7 +11,7 @@ import { InstancedBufferAttribute } from 'three';
 import { finishCar, fleetTurn, carWet } from '../fleet/exterior.js';
 import { parkedGeometry, loadTrafficPack as _loadTrafficPack } from '../fleet/models.js';
 export { setFleetSpecs } from '../fleet/specs.js';
-import { setTrafficMeta, getTrafficMeta, patchShader, colorPart, dressRoad } from '../props/streetlights.js';
+import { setTrafficMeta, getTrafficMeta, patchShader, colorPart, dressRoad, postFoot } from '../props/streetlights.js';
 import { key as cellKey } from '../props/streetlight-placement.js';
 export { createStreetlights } from '../props/streetlights.js';
 export { createBusStops } from '../props/bus-stops.js';
@@ -248,6 +248,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   const wheelMat = (base, g, name) => finishCar(sw().wheelMat(base, g, name, TM, lowSpec), g, name);
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const signalPoleMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.42, roughness: 0.4, envMapIntensity: 1.15 });
+  signalPoleMat.onBeforeCompile = postFoot; signalPoleMat.customProgramCacheKey = () => 'signal-pole-foot';
   const glbLensMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
   glbLensMat.onBeforeCompile = s => { if (TM.lensVert) ps(s, [['common', TM.lensVert[0]], ['begin_vertex', TM.lensVert[1]]], [['common', TM.lensFrag[0]], ['color_fragment', TM.lensFrag[1]]]); };
 
@@ -385,7 +386,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
       //   per-car property reads stay monomorphic; undefined reads exactly like a missing field. Added by assignment because an object literal of 128 or more
       //   properties starts in dictionary mode.
       ag.rankFare = false;
-      ag.hl = ag.run = ag.sch = ag.ns = ag.pT = ag._u = ag.spawnN = ag.sr = ag.respawn = ag.bx = ag.bt = ag.jrG = ag._le = ag._hE = ag.nf = ag.nx = ag.n2 = ag.n2e = ag._who = ag._fd = ag._wr = ag.bxE = ag.releasePair =
+      ag.hl = ag.run = ag.sch = ag.ns = ag.pT = ag._u = ag.spawnN = ag.sr = ag.respawn = ag.bx = ag.bt = ag.jrG = ag._le = ag._hE = ag.nf = ag.nx = ag.n2 = ag.n2e = ag._who = ag._fd = ag._wr = ag.bxE = ag.releasePair = ag.sdR = ag.goR =
         ag._pE = ag._pH = ag._pN = ag._pC = ag.rc = ag.rc0 = ag.doorAt = ag.waitUntil = ag.servedStop = ag.showNo = ag.showName = ag.spT = ag.pk = ag.kb = ag.kri = ag.kro = ag.krt = ag.rkE = ag.rkS = ag.rent = ag.pN =
         ag.icHx = ag.icHz = ag.icN = ag.icS = ag._whoH = ag._srN = ag._srT = ag._rs = ag._gd = ag._gn = ag._ckT = ag._ckZ = ag._rwL = ag._rwP = ag._rwS = ag._rwT = ag._rwZ = ag._ms0 = ag._b = ag._ut = ag._rtX =
         ag._rtZ = ag._c0 = ag._c0d = ag._dw = ag._bs = ag._ls = undefined;
@@ -703,6 +704,8 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   }
   // Pages can still serve a previous traffic module during an update. 실제 신호, 버스정류장 합치기(fuseSignals, fuseBusStops)도 이 모듈에 있다 (번들 밖)
   psP = trafficExt('parked-spots.js').then(m => { PS = m; pkX = NaN; }, () => { psP = null; });
+  let DR = null;
+  const drP = trafficExt('driving.js').then(m => { DR = m.createDriving(agents); }, () => {});
   const rxM = trafficExt('regional.js').then(m => m.loadTransitPoints && m.nextBusEdge ? m : trafficExt('regional.js?q=2'));
   const readySignals = Promise.all([Promise.all([fetch(assetUrl('data/seoul-signals.bin'))
     .then(r => (r.ok ? r.arrayBuffer() : null)), rxM])
@@ -716,7 +719,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
       rush = m.createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, agents, laneCount, laneOffset, stopRem, turnOf, usesKerbLane, laneFits, chooseNextEdge, signalPhaseState, unseen });
       RX = m;
     }, () => {}),
-    trafficExt('car-free.js').then(m => m.loadCarFree()).then(c => { CF = c; }, () => {})]).then(([v]) => v);
+    drP, trafficExt('car-free.js').then(m => m.loadCarFree()).then(c => { CF = c; }, () => {})]).then(([v]) => v);
   // 서울 밖(전국 청크): 근경 청크 도로(주소 도로 + OSM 골목)로 같은 규칙의 그래프를 만들어 서울 그래프 뒤에 붙인다. 신호는 간선(c 1, 2)
   // 교차로에 추정(서울 같은 실제 신호 자료 없음), 일방은 OSM 표시(roadSegs o)와 나란한 짝 선 추정. 버스는 서울 노선뿐이라 붙이지 않는다.
   // 900 m 움직이거나 도로가 15 % 넘게 늘면 다시 만들고, 옛 간선은 dead로 남겨 그 위 차는 끝에서 가까운 새 간선으로 넘어간다.
@@ -1912,6 +1915,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
       Mabs((o.z - _lp[7]) * _lp[2] - (o.x - _lp[6]) * _lp[3]) < lim;
   }
   function aheadLimit(ag, sp) {
+    const dG = DR && !jamK && !ag.sr && !ag.pursuit ? DR.of(ag).gap : 1; // 운전자마다 다른 차간 거리
     const m = ag.motion, x = m[4], z = m[6], y = m[5], tx = m[7], tz = m[8], hw = ag.edge?.kr && !ag.edge.c, look = Mmin(hw ? 60 : 42, 7 + m[1] * (hw ? 1.6 : 2.2) + ag.len * 0.5); /* 고속도로는 HW_GAP_K 간격만큼 멀리. 도심도 3 m/s²로 앞차 속도까지 줄일 거리만큼 본다 */
     // A slowing right turn still needs to see traffic coming from the side.
     // Keep the full search radius through the 25 m merge check below.
@@ -1968,6 +1972,15 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         if (o.kind === 3) { const pf = -Msin(st.car.yaw), pz = -Mcos(st.car.yaw), cs = Mabs(pf * tx + pz * tz), sn = Mabs(pf * tz - pz * tx); pR = sn * PCB.len * 0.5 + cs * PCB.wid * 0.5; pL = cs * PCB.len * 0.5 + sn * PCB.wid * 0.5; }
         // 차도 위 보행자는 횡단 중 한 걸음 더 움직일 수 있어 차체 옆 1.5m를 비운다(추정).
         const lim = ag.wid * 0.5 + (o.kind === 0 ? o.ref.wid * 0.5 + 0.35 : o.kind === 3 ? pR + 0.35 : o.kind === 1 ? 1.5 : o.r + 0.55);
+        // 나란히 도는 두 차로가 좁아지면 옆으로 다가오는 앞쪽 차에게 미리(1초 앞을 보고, 추정) 조금 늦춰 자리를 내준다.
+        // 옆 여유 안에 들어온 뒤에야 서면 두 차 사이가 0에서 9 cm만 남았다(왕십리 갈림길).
+        if (!o.kind && ag.cv && o.ref.cv && o.ref.edge === ag.edge && o.ref.motion[0] > m[0] && lat > lim && lat < lim + 1.2) {
+          if (ag.sdR !== o.ref) { ag.sdR = o.ref; ag.sdC = 0; }
+          else if (simTime > ag.sdT) ag.sdC = (ag.sdL - lat) / (simTime - ag.sdT);
+          ag.sdL = lat; ag.sdT = simTime;
+          const cap = Mmax(1.5, o.ref.motion[1] - 1.5);
+          if (ag.sdC > .3 && lat - ag.sdC < lim && cap < sp) { sp = cap; ag._wr = o.ref; }
+        }
         // A one-way ramp is about to become the opposing half of our
         // road. Let its inner lane clear the taper before entering it.
         if (!o.kind && ag.nx?.ow && ag.nf === ag.edge && ag.edge.u >= 0 &&
@@ -2045,7 +2058,10 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
               (o.ref.edge === ag.edge && o.ref.nx === ag.nx && om[0] > m[0] || o.ref.edge === ag.nx)) {
             along = Mmin(along, (o.ref.edge === ag.edge ? 0 : ag.edge.L) + om[0] - m[0]);
           } else if (dot < 0.92 && Mabs(cr) > 0.3) {
-            const a = (dx * oz - dz * ox) / cr, b = (dx * tz - dz * tx) / cr, bt = ag.bt ?? 1e9, obt = o.ref.bt ?? 1e9;
+            const a = (dx * oz - dz * ox) / cr, b = (dx * tz - dz * tx) / cr, oe2 = o.ref.edge;
+            // 들어간 순서는 같은 교차로끼리만 견준다. 앞 교차로에 일찍 들어갔던 버스가 다음 정지선에서 빨강을 기다리는데, 그 교차로를
+            // 빠져나가던 택시가 먼저 온 차로 알고 상자 안에 서 있었다(서면). 아직 정지선 앞인 차보다 상자 안의 차가 먼저다.
+            const bt = o.ref.bx >= 0 && ag.edge.el === o.ref.bx && ag.bx !== o.ref.bx ? 1e9 : ag.bt ?? 1e9, obt = ag.bx >= 0 && oe2?.el === ag.bx && o.ref.bx !== ag.bx ? 1e9 : o.ref.bt ?? 1e9;
             if (b < -o.ref.len * 0.5 - ag.wid || a > look + 4 || a < -ag.len) continue;
             const ta = a / Mmax(m[1], 1), tb = b / Mmax(om[1], 1);
             // 우선권이 있어도 출구에 정지한 차체가 내 경로를 가리면 기다린다.
@@ -2073,10 +2089,11 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
             // A turn queue continues across the link boundary. If a
             // slow vehicle has claimed our next lane but hasn't moved
             // over yet, leave it room to pull away (up to 3 m/s, estimated).
-            const queued = oe !== me && ag.nf === me && ag.nx === oe && dot >= .92 &&
+            // It still holds once our nose is on the same link (a sedan that rolled 0.2 m further drove past the bus, Yeouido).
+            const queued = (oe !== me ? ag.nf === me && ag.nx === oe : om[0] > m[0] && !(ag.swT > 0)) && dot >= .92 &&
               o.ref.shiftE === oe && o.ref.turn && oe?.el >= 0 && !(o.ref.swT > 0) && om[1] < 3 &&
               om[0] < o.ref.len * .5 + ag.len + 1.6 && along > (ag.len + o.ref.len) * .5 &&
-              pickLane(ag, oe, 1) === o.ref.lane;
+              (oe !== me ? pickLane(ag, oe, 1) : ag.lane) === o.ref.lane;
             if (!into && !queued && (dot < .92 || o.ref.edge !== ag.edge || ag.swT > 0 ||
                 ag.lane === o.ref.lane && (ag.pk === ag.edge) === (o.ref.pk === ag.edge) && (ag.turn || o.ref.turn || om[0] <= m[0] || Mabs(ag.lo - o.ref.lo) <= lim) ||
                 Mabs(ownOff(ag, ag.edge, om[0]) - o.ref.lo) > lim)) continue;
@@ -2098,7 +2115,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         // [BLDG-B] tighter standing gap in a congestion zone at rush hour (regional.js JAM_GAP)
         const gap = along - ag.len * 0.5 - (o.kind === 0 ? o.ref.len * 0.5 : o.kind === 3 ? pL : o.r) - 1.6 + (jamK ? jamK * RX.JAM_GAP : 0);
         // 젖은 길은 앞차와 거리를 1.5배, 눈 20 mm나 얼음, 짙은 안개(wetSpeed 50/100)면 3배 둔다 (빗길 50% 더, 눈길과 빙판 3배 안전거리 권고, hdK, 추정)
-        const gk = o.kind === 0 ? (hw && RX?.HW_GAP_K || 1.15) * (ag.edge?.bridge ? hbK : ag.edge?.tun ? 1 : hdK) : 0.9;
+        const gk = o.kind === 0 ? (hw && RX?.HW_GAP_K || 1.15) * dG * (ag.edge?.bridge ? hbK : ag.edge?.tun ? 1 : hdK) : 0.9;
         let lim2 = gap <= 0 ? 0 : Mmin(sp, gap * gk);
         // 느린 앞차는 일찍 알아채고 편한 감속(3 m/s², 추정)으로 그 속도까지 줄인다. 예전에는 간격만 보아(0.87초) 앞차 20 m 뒤에서야
         // 시속 48 km에서 8 m/s²로 급제동했다(traffic-natural brake, 잠실 앞 버스).
@@ -2110,7 +2127,9 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
           if (vL < m[1] && !(ag.swT > 0)) lim2 = Mmin(lim2, Msqrt(vL * vL + 6 * gap)); /* 비켜 가는 중이면 간격 규칙만 */
         }
         // 둘 다 선 채 서로를 앞차로 보면(같은 노드에서 갈라지는 두 길 입구에 나란히 겹친 차) 순번이 앞선 쪽이 먼저 간다.
-        if (o.kind === 0 && o.ref._wr === ag && o.ref._who === 0 && o.ref.motion[1] < .3 && m[1] < .3 && (ag.slot < o.ref.slot || ag.slot === o.ref.slot && ag.order < o.ref.order)) continue;
+        // 먼저 가기로 한 차는 상대가 서서 기다리는 동안 순번을 지킨다(시속 7 km까지). 0.3 m/s를 넘자마자 순번을 잃으면
+        // 움찔하고 서기를 되풀이해 주유소 앞 교차로가 4분 넘게 막혔다(부산 서면).
+        if (o.kind === 0 && o.ref._wr === ag && o.ref._who === 0 && o.ref.motion[1] < .3 && m[1] < (ag.goR === o.ref ? 2 : .3) && (ag.slot < o.ref.slot || ag.slot === o.ref.slot && ag.order < o.ref.order)) { ag.goR = o.ref; continue; }
         if (lim2 < sp) {
           sp = lim2; who = o.kind; ag._wr = o.ref;
           whoV = o.kind === 0 ? (o.ref.motion[2] > 0 ? 0 : 9) : o.kind === 1 ? (o.ref.kdT > 0 ? 0 : 9) : o.kind === 3 ? Mabs(st?.car?.speed || 0) : 0;
@@ -2346,7 +2365,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   const launchAcc = ag => ag.pursuit ? 6 : ag.sr ? 3.5 : ag.isBus || ag.hw || ag.len >= 6.5 || ag.kind === 'truck' || ag.kind === 'garbage' ? 1.3 : ag.wid < 1.3 ? 3.2 : 2.6;
   function advanceAgentSpeed(ag, e, dt) {
     const m = ag.motion;
-    let sp = ag.pursuit ? pSpeed : ag.sr ? 17 : ag.maxSpeed;
+    let sp = ag.pursuit ? pSpeed : ag.sr ? 17 : ag.maxSpeed * (DR && ag !== ridingAgent && !ag.emg ? DR.of(ag).pace : 1);
     // [BLDG-B] coaches keep their 22 m/s for expressways (c 0); on city roads (terminal loops) 14 m/s
     if (ag.hw && e.c) sp = Mmin(sp, 14);
     if (e.ring) sp = Mmin(sp, ringSpeed(e));
@@ -2601,11 +2620,15 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     else if (sp < 0.3 && ag._who === 1 && ag._wr === RS) { if ((ag.rlW = (ag.rlW || 0) + dt) > RS_STOP) { ag.rlT = simTime + RS_GO; ag.rlW = 0; } ag.blockT = 0; }
     else if (sp < 0.3 && ag._who >= 1 && !ag._wr?.rl) {
       ag.blockT += dt;
+      // 내 차 뒤에 섰어도 앞 신호가 빨강이나 노랑이면 재촉하지 않는다. 초록으로 바뀐 뒤 저마다 참을 만큼 참고 누른다
+      const mine = ag._who === 3, L = mine && lights[e.el];
+      if (L && e.L - m[0] < 90 && signalPhaseState(L, simTime, e.ea, _sigOut).veh >= .45) ag.blockT = 0;
       // 사람이나 플레이어 때문에 서 있으면 경적
-      if (ag.blockT > (ag._who === 1 ? 3.5 : 1.2) && ag.honkCd <= 0 && !ag.isBus) {
+      if (ag.blockT > (ag._who === 1 ? 3.5 : mine && DR ? DR.of(ag).patience * .6 : 1.2) && ag.honkCd <= 0 && !ag.isBus) {
         ag.honkCd = 5 + (ag.slot % 4); honk(Mhypot(m[4] - pursueX, m[6] - pursueZ), m[4], m[6]);
       }
     } else ag.blockT = 0;
+    if (DR && sp < .3 && ag._who === 0 && !ag.isBus) DR.dawdle(ag, dt, jamK, honk, pursueX, pursueZ);
     // A passing patrol needs an actual stop, even with no lead vehicle in its lane.
     if (ag.police && (!wanted.patrol || wanted.patrol === ag)) {
       if (wanted.held) sp = 0;
@@ -2623,7 +2646,8 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     const dv = (sp - m[1]) * Mmin(1, dt * (sp < m[1] ? 12 : 5.5));
     // 가속은 차종의 발진 가속도(launchAcc, 추정)까지만. 제동은 겹침을 막는 안전 장치라 그대로 둔다.
     // 예전에는 목표 속도를 0.18초 시정수로 따라가 신호가 바뀌면 정지 상태에서 0.5초 만에 시속 47 km가 됐다.
-    m[1] += jamK > .3 && !ag.sr && !ag.pursuit ? Mmin(dv, dt * (ag.isBus || ag.kind === 'truck' ? 1.2 : 2)) : Mmin(dv, dt * launchAcc(ag));
+    const la = jamK > .3 && !ag.sr && !ag.pursuit ? ag.isBus || ag.kind === 'truck' ? 1.2 : 2 : launchAcc(ag);
+    m[1] = DR && !ag.pursuit && !ag.sr ? DR.pedal(ag, sp, dt, la) : m[1] + Mmin(dv, dt * la); // 페달과 운전자 성향: 번들 밖 traffic-ext/driving.js
     if (m[1] < 0.05 && sp === 0) m[1] = 0;
     // The two map endpoints need not coincide. Carry the actual distance
     // driven across the join instead of consuming the gap in one frame.
@@ -2661,6 +2685,21 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     // 버스는 정류장 40m 앞부터 연석 쪽으로 붙어 선다.
     const sK = ag.isBus ? e.stopS : ag.hw && !ag.ic ? e.ts : 0, l0 = sK > 0 && m[0] > sK - 40 && m[0] < sK + 8 || ag.kb > simTime || ag.hl && ag.hl.s - m[0] < 40 ? kerbSide(e, m[0], ag.len) - ag.wid * 0.5 - 0.3 : ownOff(ag, e, m[0]);
     let lt = ag.swT > 0 ? Mmin(l0, Mmax(laneMin(e, ag.wid, m[0]), l0 - 2.8)) : l0;
+    if (near && DR && m[1] > 3 && !ag.turn && !ag.cv) lt += DR.side(ag, e, m[0], laneCount, laneOffset); // 차로 안에서 늘 조금 왼쪽이나 오른쪽에 치우쳐 달린다
+    // 맨 안쪽 차로에서, 또는 왼쪽으로 옮겨 가다가 마주 오는 차와 닿을 자리면 오른쪽으로 비켜 준다(차로 중심에서 0.7 m까지, 추정).
+    // 마주 보는 두 길의 차로 중심은 따로 구해서 좁은 곳에서는 서로 겹친다. 신촌에서 두 차가 정면으로 겹친 채 섰고, 서면에서는
+    // 맞은편에서 좌회전을 기다리는 버스 때문에 교차로를 막 빠져나가던 택시가 상자 안에 섰다.
+    if (near && dt && !ag.cv && !(ag.swT > 0) && m[1] > 0 && (!ag.lane || lt < ag.lo - .02)) {
+      const ix = Mfloor((m[4] + m[7] * 8) / OB), iz = Mfloor((m[6] + m[8] * 8) / OB), ux = _sampleOut[2], uz = _sampleOut[3];
+      let clear = -Infinity;
+      for (let i = 0; i < 9; i++) for (const o of obAt(ix + i % 3 - 1, iz + ((i / 3) | 0) - 1) || []) {
+        const q = !o.kind && o.ref, b = q?.motion;
+        if (!q || q === ag || q.edge === e || b[7] * ux + b[8] * uz > -.9 || Mabs(o.y - m[5]) > 2) continue;
+        const dx = o.x - m[4], dz = o.z - m[6], side = dx * uz - dz * ux;
+        if (side > 0 && dx * ux + dz * uz > -(ag.len + q.len) * .5) clear = Mmax(clear, ag.lo - side + (ag.wid + q.wid) * .5 + .3);
+      }
+      if (clear > lt) lt = Mmin(clear, Mmax(lt, Mmin(l0 + .7, laneRight(e, m[0]) - ag.wid * .5 - .3)));
+    }
     // Hold clearance beside timed kerb stops and slow queues until the rear has passed.
     if (near && dt && !ag.cv && lt > ag.lo && m[1] > 0) {
       const ix = Mfloor(m[4] / OB), iz = Mfloor(m[6] / OB);

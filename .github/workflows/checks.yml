@@ -1,0 +1,113 @@
+name: Combined checks
+# The same jobs as ci.yml, started by the merge train on a commit that joins several PRs onto main.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_OPTIONS: --max-old-space-size=2048
+
+jobs:
+  # Read the file list only. Every other job starts from this answer at once.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+      areas: ${{ steps.plan.outputs.areas }}
+      docs: ${{ steps.plan.outputs.docs }}
+      geometry: ${{ steps.plan.outputs.geometry }}
+      testsOnly: ${{ steps.plan.outputs.testsOnly }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          filter: blob:none
+          sparse-checkout: |
+            scripts/ci-tests.mjs
+            tests/*.mjs
+            /package.json
+          sparse-checkout-cone-mode: false
+      - id: plan
+        run: node scripts/ci-tests.mjs plan HEAD^1
+
+  # The checks every PR needs: build, size, boot, assets and translations.
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Pages saves main's objects once a day. Git then downloads only what is
+      # newer, instead of more than a gigabyte in every job.
+      - &objects
+        uses: actions/cache/restore@v4
+        with:
+          path: .git
+          key: repo-v1-latest
+          restore-keys: repo-v1-
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          clean: false
+          # Review pictures and source data that no check reads (about 700 MB).
+          sparse-checkout: |
+            /*
+            !/design-principle/changes/
+            !/data/npc-4m/
+            !/audit/regional-landmarks/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/verify
+        with:
+          mode: pr
+          job: build
+          docs: ${{ needs.plan.outputs.docs }}
+          geometry: ${{ needs.plan.outputs.geometry }}
+          testsOnly: ${{ needs.plan.outputs.testsOnly }}
+
+  # Rendering, flight, UI and simulations, side by side with the build job.
+  checks:
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *objects
+      - *checkout
+      - uses: ./.github/actions/verify
+        with:
+          mode: pr
+          job: ${{ matrix.job }}
+          areas: ${{ needs.plan.outputs.areas }}
+
+  # One required status, whatever the plan selected.
+  verify:
+    # A cancelled run must not wait for a runner and hold back the next one.
+    if: ${{ !cancelled() }}
+    needs: [plan, build, checks]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every selected check
+        env:
+          BUILD: ${{ needs.build.result }}
+          JOBS: ${{ needs.plan.outputs.jobs }}
+          CHECKS: ${{ needs.checks.result }}
+        run: |
+          [[ "$BUILD" == success && -n "$JOBS" ]]
+          if [[ "$JOBS" == '[]' ]]; then
+            [[ "$CHECKS" == skipped ]]
+          else
+            [[ "$CHECKS" == success ]]
+          fi

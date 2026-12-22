@@ -1,0 +1,47 @@
+name: Merge train
+# Lands every PR labelled "ready to merge" as one combined, checked result. See README.md in this folder.
+# This job never runs code from a PR. It joins branches as git objects and starts checks.yml on the result.
+on:
+  workflow_run:
+    workflows: [Quality Gate CI]
+    types: [completed]
+  schedule:
+    - cron: '*/10 * * * *' # Picks up labels added by hand.
+  workflow_dispatch: # `node scripts/merge-train.mjs add` starts it at once.
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  run:
+    if: >-
+      github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled')
+    # One train at a time. A newer event waits behind it, and the running train also takes PRs that arrive meanwhile.
+    # On the job, not the workflow, so that a skipped event never replaces a waiting one.
+    concurrency:
+      group: merge-train
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            scripts/*.mjs
+            scripts/lib/
+            tests/*.mjs
+            /package.json
+          sparse-checkout-cone-mode: false
+      - name: Join, check and land
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node scripts/merge-train.mjs run

@@ -19,7 +19,7 @@ for (const id of ['tint','relief']) {
 
 const camera=new T.PerspectiveCamera(), scene=new T.Scene();
 const env={ tod:'noon', cutaway:false, setDaylight(d) { this.dome=d; } };
-const u={ uBlock:{value:null}, uBlockMix:{value:0}, uBlockEye:{value:new T.Vector3()}, uCladding:{value:0} };
+const u={ uBlock:{value:null}, uBlockMix:{value:0}, uBlockEye:{value:new T.Vector3()}, uCladding:{value:0}, uTwigCut:{value:0} };
 const shadowMap={autoUpdate:true,needsUpdate:true};
 const frames=[], centres=[], blends=[], textures=new Set(), targets=new Set();
 let bound=null, shown=null;
@@ -44,6 +44,7 @@ const renderer={
       blends.push(weight.value);
       return;
     }
+    assert.ok(u.uTwigCut.value>.4,'twigs are cut firmly while a face is drawn');
     assert.equal(shadowMap.autoUpdate,false);
     assert.equal(u.uBlockMix.value,0);
     assert.notEqual(bound.texture,u.uBlock.value,'no texture feedback');
@@ -59,7 +60,7 @@ function loadPbr() {
   map.addEventListener('dispose',()=>textures.delete(map));
   return Promise.resolve(map);
 }
-const start=()=>{ shown=null; return createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr}); };
+const start=()=>{ shown=null; return createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr,ticks:[24,32,49],restMs:0}); };
 const effect=start();
 await new Promise(setImmediate);
 assert.equal(u.uCladding.value,1);
@@ -77,6 +78,7 @@ const first=u.uBlock.value;
 assert.equal(first,shown.texture);
 effect.update(200);
 assert.equal(u.uBlock.value,first);
+assert.equal(u.uTwigCut.value,0,'and stay soft on screen');
 assert.equal(u.uBlockMix.value,1);
 camera.position.set(90,10,90);
 effect.update(201);
@@ -123,7 +125,7 @@ console.log('[PASS] Linear HDR, atlas dimensions, view axes, atomic panorama, ca
   const body=new T.Vector3(4,1.6,-2), from=body.clone();
   let onFoot=true;
   shown=null; centres.length=blends.length=0;
-  const effect=createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr,anchor:v=>onFoot && !!v.copy(body)});
+  const effect=createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr,ticks:[24,32,49],restMs:0,anchor:v=>onFoot && !!v.copy(body)});
   for(const t of [0,50,100,150]) effect.update(t);
   assert.deepEqual(blends,[1]);
   assert.ok(u.uBlockEye.value.equals(from));
@@ -163,7 +165,7 @@ console.log('[PASS] Linear HDR, atlas dimensions, view axes, atomic panorama, ca
   camera.position.set(0,0,0);
   const tile={facades:[[100,0,100,120,12,115]]};
   shown=null;
-  const effect=createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr,facadeTiles:new Map([[1,tile]])});
+  const effect=createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr,ticks:[24,32,49],restMs:0,facadeTiles:new Map([[1,tile]])});
   const before=frames.length;
   assert.equal(effect.update(0),true);
   assert.equal(frames.length,before);
@@ -219,7 +221,7 @@ console.log('[PASS] Linear HDR, atlas dimensions, view axes, atomic panorama, ca
   assert.deepEqual(batches.next(),{done:true,value:build(pane)});
   const tile={facades:[box],facadeGrid:build(gap)};
   shown=null;
-  const effect=createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr,facadeTiles:new Map([[1,tile]])});
+  const effect=createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr,ticks:[24,32,49],restMs:0,facadeTiles:new Map([[1,tile]])});
   const count=frames.length;
   camera.position.set(-7,2,0);
   assert.equal(effect.update(0),false,'a dense junction keeps the normal lighting filter');

@@ -256,10 +256,12 @@ assert(plan(['public/north/dmz-pines.bin']).selected.has('north-map.mjs'));
 for(const path of ['public/dmz/heron.js','public/dmz/border.js'])assert(plan([path]).selected.has('dmz-heron.mjs'));
 const northRuns = (...files) => executionPlan(names(files)).map(entry => entry.name);
 assert.deepEqual(northRuns('public/npc/north-wardrobe.js', 'tests/north-wardrobe.mjs'), ['north-wardrobe.mjs']);
-assert.deepEqual(northRuns('public/north/fair-stall.bin', 'scripts/north/fair-stall.mjs', 'public/app-ext/north-fair.js'), ['north-fair.mjs']);
+assert.deepEqual(northRuns('public/north/fair-stall.bin', 'scripts/north/fair-stall.mjs', 'public/app-ext/north-fair.js'), ['north-fair.mjs', 'app-ext-modules.mjs']);
 assert.deepEqual(northRuns('public/north/cycles.bin', 'tests/north-cycles.mjs'), ['north-cycles.mjs']);
 assert.deepEqual(northRuns('tests/dmz-goral.mjs'), ['dmz-goral.mjs']);
-assert.deepEqual(northRuns('public/app-ext/north-study.js'), ['north-studies.mjs']);
+assert.deepEqual(northRuns('public/app-ext/north-study.js').sort(), ['app-ext-modules.mjs', 'north-studies.mjs']);
+// A module nobody has listed yet still runs the test that lists every import (0.2 s).
+assert.ok(names(['public/app-ext/brand-new.js']).includes('app-ext-modules.mjs'));
 const atlas = northRuns('public/north/atlas.bin', 'tests/north-wardrobe.mjs');
 assert.ok(atlas.includes('north-map.mjs') && !atlas.includes('north-wardrobe.mjs'));
 assert.ok(northRuns('public/app-ext/north-world.js').includes('north-map.mjs'));

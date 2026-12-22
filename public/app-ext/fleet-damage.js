@@ -9,6 +9,7 @@ const N = 72;
 
 // 하늘 기체(c.smoke 가 있음)는 말과 연기 자리가 다르다
 const AIR = { fire: '🔥 기체가 크게 부서졌습니다. 곧 불이 붙을 수 있어요', boom: '💥 기체가 폭발했습니다! 다시 부르면 새 기체가 옵니다', fixed: '🔧 새 기체를 불러왔습니다' };
+const BOAT = { fire: '🌊 배에 물이 새기 시작했어요. 가까운 항구로 가세요', boom: '🌊 배가 가라앉고 있어요', fixed: '🔧 새 차를 불러왔습니다' };
 function createCarDamage({ scene, st, onToast, onWreck }) {
   const geo = new THREE.SphereGeometry(0.5, 7, 5), mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.62, depthWrite: false });
   const puffs = Object.assign(new THREE.InstancedMesh(geo, mat, N), { frustumCulled: false, name: 'car-damage-fx', renderOrder: 3 });
@@ -18,7 +19,7 @@ function createCarDamage({ scene, st, onToast, onWreck }) {
   const P = Array.from({ length: N }, () => ({ t: 1, life: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 1, s1: 2, c: new THREE.Color() }));
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
   let next = 0, emitT = 0, warned = 0, lastX = NaN, lastZ = NaN, wreckT = 0;
-  const car = () => st.car, say = k => onToast?.(car().smoke ? AIR[k] : lifeText(k));
+  const car = () => st.car, say = k => onToast?.(car().boat ? BOAT[k] : car().smoke ? AIR[k] : lifeText(k));
 
   function emit(x, y, z, hex, s0, s1, life, vy = 1.6, spread = 0.6) {
     const p = P[next]; next = (next + 1) % N;
@@ -46,6 +47,10 @@ function createCarDamage({ scene, st, onToast, onWreck }) {
     // 하늘에서 터진 기체는 가던 속도로 떨어진다(fleet-contacts.js fall)
     if (c.smoke) { c.kickX = (c.kickX || 0) - sin(c.yaw) * c.speed; c.kickZ = (c.kickZ || 0) - cos(c.yaw) * c.speed; }
     c.wrecked = true; c.hp = 0; c.speed = 0; wreckT = 0;
+    if (c.boat) { // 배는 터지지 않고 물이 차 가라앉는다
+      for (let i = 0; i < 30; i++) emit(c.pos.x, c.pos.y + .3, c.pos.z, 0xe4eef2, .5, 2.4, 1.2 + random(), .9, 2.2);
+      return say('boom');
+    }
     for (let i = 0; i < 40; i++) emit(c.pos.x, c.pos.y + 0.8, c.pos.z, i < 8 ? 0xfff0a0 : i % 3 ? 0xff7a1a : 0x2a2522, i < 8 ? 2 : 0.5, i < 8 ? 7 : 2.6, i < 8 ? 0.35 : 1.4 + random(), 4.5, i < 8 ? 1 : 7);
     if (!(c.agl > 1)) c.vy = 6; // 차체가 들썩인다
     say('boom');
@@ -55,7 +60,7 @@ function createCarDamage({ scene, st, onToast, onWreck }) {
     const c = car(); if (!c?.pos) return;
     // 멀리 순간 이동(차 다시 부르기)하거나 폭발한 차에 다시 타면 수리
     const far = 15 + 2 * dt * (abs(c.speed || 0) + abs(c.kickX || 0) + abs(c.kickZ || 0)); // 빠른 기체는 한 프레임에 15 m 넘게 간다
-    const moved = Number.isFinite(lastX) && (abs(c.pos.x - lastX) > far || abs(c.pos.z - lastZ) > far);
+    const moved = !c.boat && Number.isFinite(lastX) && (abs(c.pos.x - lastX) > far || abs(c.pos.z - lastZ) > far);
     lastX = c.pos.x; lastZ = c.pos.z;
     if ((moved && (c.hp ?? 100) < 100) || (c.wrecked && st.mode === 'drive' && wreckT > 1.5)) { say('fixed'); reset(); onRepair?.(); return; }
     const hp = c.hp ?? 100;
@@ -63,12 +68,12 @@ function createCarDamage({ scene, st, onToast, onWreck }) {
     if (!c.wrecked && hp <= 0) explode();
     if (c.wrecked) { wreckT += dt; if (wreckT > 0.6 && wreckT - dt <= 0.6 && st.mode === 'drive') onWreck?.(); }
     // 엔진룸(차 앞쪽)에서 연기,불
-    if (hp < 60 || c.wrecked) {
+    if (c.boat ? hp < 35 && !c.wrecked : hp < 60 || c.wrecked) {
       emitT -= dt;
       if (emitT <= 0) {
         emitT = c.wrecked ? 0.09 : hp < 15 ? 0.05 : hp < 35 ? 0.1 : 0.2;
         const fx = -sin(c.yaw), fz = -cos(c.yaw), [s, up, f] = c.smoke || [0, 1.05, 1.5], x = c.pos.x + fx * f - fz * s, z = c.pos.z + fz * f + fx * s, y = c.pos.y + up;
-        if (hp < 15 && !c.wrecked || (c.wrecked && wreckT < 12 && random() < 0.5)) emit(x, y, z, random() < 0.5 ? 0xff8c1a : 0xffc23a, 0.35, 0.1, 0.5, 2.2, 0.5);
+        if (!c.boat && hp < 15 && !c.wrecked || (c.wrecked && wreckT < 12 && random() < 0.5)) emit(x, y, z, random() < 0.5 ? 0xff8c1a : 0xffc23a, 0.35, 0.1, 0.5, 2.2, 0.5);
         emit(x, y + 0.2, z, hp < 35 || c.wrecked ? 0x26282b : 0xcfd2d4, 0.3, 1.8, 2.2, 1.4, 0.9);
       }
     }

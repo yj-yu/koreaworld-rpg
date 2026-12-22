@@ -1,0 +1,75 @@
+// Landmark shadow batch (public/app-ext/lm-shadow.js): the batch holds the same
+// triangles in the same places as the parts it replaces, only the sun's
+// cameras see it, and parts it cannot copy keep casting by themselves.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createLmShadow } from '../public/app-ext/lm-shadow.js';
+
+const scene = new THREE.Scene(), root = new THREE.Group();
+root.name = 'seoul-hero-landmarks'; root.position.set(5, 0, -3);
+scene.add(root);
+const sun = new THREE.DirectionalLight(); sun.castShadow = true; scene.add(sun);
+const renderer = { shadowMap: { enabled: true } };
+
+const near = new THREE.Group(); near.name = 'lm-near-test'; near.position.set(100, 2, 50); near.rotation.y = .7;
+root.add(near);
+const part = (geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; near.add(m); return m; };
+const wall = part(new THREE.BoxGeometry(10, 30, 8, 8, 8, 8), new THREE.MeshStandardMaterial());
+wall.position.set(3, 15, 0);
+const fins = part(new THREE.CylinderGeometry(1, 1, 20, 32, 8), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }));
+fins.position.set(-6, 10, 2);
+const glow = part(new THREE.BoxGeometry(2, 2, 2, 8, 8, 8), new THREE.MeshStandardMaterial(), false);
+const leaves = part(new THREE.BoxGeometry(4, 4, 4, 8, 8, 8), new THREE.MeshStandardMaterial({ alphaTest: .5 }));
+const small = part(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+scene.updateMatrixWorld(true);
+
+const lms = createLmShadow({ THREE, scene, renderer });
+for (let i = 0; i < 400; i++) lms.update();
+assert.equal(lms.draws, 2, 'one batch per side');
+assert.equal(lms.parts, 2);
+assert.equal(wall.castShadow, false); assert.equal(fins.castShadow, false);
+assert.equal(glow.castShadow, false, 'non casting parts stay out');
+assert.equal(leaves.castShadow, true, 'alpha tested parts keep their own draw');
+assert.equal(small.castShadow, true, 'tiny parts keep their own draw');
+assert.equal(sun.shadow.camera.layers.isEnabled(29), true, 'the sun sees the batch');
+
+const batches = root.children.filter(o => o.name === 'lm-shadow-batch');
+assert.equal(batches.length, 2);
+const cam = new THREE.Camera();
+for (const b of batches) {
+  assert.equal(b.layers.test(cam.layers), false, 'no colour camera draws it');
+  assert.equal(b.layers.isEnabled(28), true, 'the far shadow map draws it');
+}
+// World positions of every batch triangle corner match the parts'.
+const corners = new Set(), key = v => v.toArray().map(x => Math.round(x * 100) + 0).join();
+for (const m of [wall, fins]) {
+  const p = m.geometry.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) corners.add(key(v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld)));
+}
+let n = 0;
+scene.updateMatrixWorld(true);
+for (const b of batches) {
+  const p = b.geometry.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++, n++) assert.ok(corners.has(key(v.fromBufferAttribute(p, i).applyMatrix4(b.matrixWorld))));
+  assert.equal(b.material.side, b.material.shadowSide);
+}
+assert.equal(n, wall.geometry.attributes.position.count + fins.geometry.attributes.position.count);
+
+// A part that moves twice goes back to casting by itself.
+wall.position.x += 1; scene.updateMatrixWorld(true);
+for (let i = 0; i < 400; i++) lms.update();
+wall.position.x += 1; scene.updateMatrixWorld(true);
+for (let i = 0; i < 400; i++) lms.update();
+assert.equal(wall.castShadow, true);
+assert.equal(lms.parts, 1);
+
+// Unloading the model empties the batch; the A/B switch restores every part.
+globalThis.__koopLmShadow = 0;
+lms.update();
+assert.equal(fins.castShadow, true);
+assert.equal(lms.draws, 0);
+delete globalThis.__koopLmShadow;
+near.removeFromParent();
+for (let i = 0; i < 400; i++) lms.update();
+assert.equal(lms.draws, 0);
+console.log('[PASS] landmark shadow batch');

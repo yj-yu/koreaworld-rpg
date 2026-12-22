@@ -73,7 +73,7 @@ export function createTerminals() {
     },
     // coach dwell at its terminal stop (index.js, in place of busDwell's 20 to 30 s)
     dwell(ag, e, now) {
-      const b = bays.get(e), d = b ? standFor(now, b.hw, b.p) : 20 + (((e.krSeed ?? e.id) * 13 + ag.slot * 7) % 11);
+      const b = bays.get(e), d = b ? on ? standFor(now, b.hw, b.p) : ALIGHT /* the last arrivals only let people off */ : 20 + (((e.krSeed ?? e.id) * 13 + ag.slot * 7) % 11);
       ag._dw = d;
       if (b) { b.clearing = null; b.coach = { ag, t0: now, until: now + d, n: ag.spawnN }; stats.stands++; stats.maxStand = Math.max(stats.maxStand, d); }
       return d;

@@ -571,7 +571,8 @@ try {
     const queued=place('taxi',5,westbound,nextWest,2,6.80,0,[2.90,10.83,0,5,-2174.03,0,9466.61,-.92,-.39]);
     const leaving=place('taxi',9,eastIn,slip,0,-5.34,turnOf(eastIn,slip),[92.24,16.3,0,5,-2046.09,0,9543.01,-.90,-.44]);
     let smallest=Infinity, entryStep=0;
-    for (let k=0;k<348;k++) {
+    // 운전자마다 속도가 달라(이 택시는 16.3이 아니라 15.6 m/s) 같은 거리를 지나는 데 0.5초를 더 준다.
+    for (let k=0;k<363;k++) {
       const m=leaving.motion, x=m[4],z=m[6];
       traffic.setSimTime(114+k/30);
       traffic.update(1/30,st.pos,null);
@@ -681,7 +682,8 @@ try {
         step=Math.max(step,Math.abs(car.lo-before));
         off+=outsideCorners(car,.5)+outsideCorners(rendered(car),.5);
         // 4초에서 4.8초로 옮김: 발진 가속도 2.6 m/s²(추정)로는 서 있는 트럭 옆을 지나기까지 조금 더 걸린다(트럭은 5초 동안 서 있다).
-        if (k===143) { at4=car.motion[0]; assert.equal(truck.motion[0],stop); }
+        // 4.97초로 한 번 더 옮김: 발이 페달을 밟아 들어가는 만큼(0.1초 남짓) 출발이 부드럽다. 트럭이 아직 서 있는 마지막 순간이다.
+        if (k===149) { at4=car.motion[0]; assert.equal(truck.motion[0],stop); }
         if (protruding && k===156) assert.ok(truck.lo>=t-.001);
       }
       console.log('Jangseungbaegi stopped truck',{kind,adjacent,protruding,gap,off,step,at4,end:car.motion[0]});
@@ -828,8 +830,8 @@ try {
         [51.939,14.7,0,0,3050.791,51.599,9442.797,.346,.938]);
       face(bus); face(suv);
       let gap=Infinity,off=0,yaw=0,step=0;
-      // 6초: 버스는 꺾이는 곡선(곡률로 잰 상한 시속 14 km)을 시속 41 km에서 줄여 돈다.
-      for (let k=0;k<180;k++) {
+      // 6.3초(큰 차 운전자는 평균보다 조금 느리다): 버스는 꺾이는 곡선(곡률로 잰 상한 시속 14 km)을 시속 41 km에서 줄여 돈다.
+      for (let k=0;k<190;k++) {
         const m=bus.motion,x=m[4],z=m[6],angle=m[9];
         traffic.setSimTime(180+(416+k)/30);
         traffic.update(1/30,st.pos,null);

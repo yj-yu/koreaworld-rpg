@@ -60,7 +60,7 @@ export function instruments(game, ic) {
     // Shift drains the same charge on the road and in a race. Held at empty, the
     // boost cuts in and out around 3%, so the colour only follows a real charge.
     const charge = car.nitro ?? 1;
-    updateMeter(nitro, Math.round(charge * 100), charge < .1);
+    updateMeter(nitro, game.fleet?.isBoat ? null : Math.round(charge * 100), charge < .1); // 배에는 부스트 통이 없다
     nitro.classList.toggle('boosting', !!car.boosting && charge > .05);
     if (next !== level) {
       level = next;

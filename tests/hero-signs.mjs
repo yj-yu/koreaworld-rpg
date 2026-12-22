@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { LABELS, bareWindows, bars, labelAt, plates } from '../public/props-ext/hero-signs.js';
+import { LABELS, bareWindows, bars, labelAt, plates, soilWalls } from '../public/props-ext/hero-signs.js';
 import { measurePanes, prepareLandmarkMaterial } from '../src/surface-highlights.js';
 
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -70,6 +70,12 @@ assert.equal(bareWindows(roomAt(0), upright(2, 0, 12), THREE).length, 0, 'an upr
 assert.equal(bareWindows(roomAt(0), upright(2, 3.6, 4.05), THREE).length, 1, 'an awning at the lower edge does not');
 assert.equal(bareWindows(roomAt(0), upright(6, 0, 12), THREE).length, 1, 'nor does the next window');
 
+// Street dirt follows the ground under each corner, also on a slope.
+const base = new THREE.Mesh(quad([[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]], U));
+base.position.set(10, 20, 0); base.updateMatrixWorld(true);
+soilWalls(base, x => 20 + (x - 10) * .1, THREE);
+[100, 100.4, 97.4, 97].forEach((want, i) => near(base.geometry.attributes.aSoil.getX(i), want));
+
 const compiled = name => {
   const m = new THREE.MeshStandardMaterial({ name, map: new THREE.Texture() });
   prepareLandmarkMaterial(m, undefined, undefined, name === 'Sky glazing' ? m.map : null, 'gangnam-pagoda');
@@ -84,5 +90,8 @@ assert.ok(glass.fragmentShader.indexOf('float solid = 0.') < glass.fragmentShade
 assert.match(glass.fragmentShader, /totalEmissiveRadiance = emissive\*lamplit;/);
 assert.match(glass.fragmentShader, /pane = max\(indoor,/);
 assert.equal(glass.uniforms.uCityAtlas.value, false);
-assert.match(compiled('Masonry').fragmentShader, /vec2 ease=/);
+const stone = compiled('Masonry');
+assert.match(stone.fragmentShader, /vec2 ease=/);
+assert.match(stone.vertexShader, /vSoil=aSoil;/);
+assert.match(stone.fragmentShader, /varying float vSoil;/);
 console.log(`[PASS] ${Object.values(LABELS).flat().length} building names, sign directions, pane measurements, window bars and shader joins`);

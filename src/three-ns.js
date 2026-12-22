@@ -24,6 +24,7 @@ export {
   Float32BufferAttribute,
   Fog,
   FrontSide,
+  MeshDepthMaterial,
   HalfFloatType,
   Frustum,
   Group,

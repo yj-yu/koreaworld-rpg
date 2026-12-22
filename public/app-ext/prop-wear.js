@@ -1,0 +1,139 @@
+// Use and weather on street furniture: rubbed and rusting paint, rain streaks, dust on ledges, dirt round the foot, uneven sheen.
+//
+// The props are light meshes with one colour per part. This adds what a photograph of them would show, inside the material they
+// already use: no new triangles, no new draw calls and one 512 px map for every prop in the city (textures/prop_wear.webp).
+// The part colour decides what a surface is: cool grey is zinc, warm grey is concrete or stone, near black is rubber or plastic,
+// the rest is painted. Every prop gets its own amount and its own piece of the map from where it stands. All amounts are estimates.
+//
+//   wearProp(material)                      before the material is first drawn
+//   wearProp(material, { where: 'glsl' })   0..1, 0 keeps a face as it is (glass, screens)
+//   wearProp(material, { amount })          1 is a kerbside prop of about ten years
+//   rust: false for aluminium, stone and tiles, whatever their colour
+//   foot: false for parts that hang on a wall; plain: true for a material coloured per instance and not per vertex
+import { three } from './prop-levels.js';
+
+const RANGE = [30, 64]; // metres: past the second one only the dirt round the foot is left
+
+const map = { value: null }, on = { value: 0 };
+let asked = false;
+function load() {
+  if (asked || !globalThis.Image || !globalThis.document?.baseURI) return;
+  asked = true;
+  three.then(THREE => {
+    const img = new Image(), tex = new THREE.Texture(img);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 4;
+    img.onload = () => { tex.needsUpdate = true; map.value = tex; on.value = 1; };
+    img.src = new URL('textures/prop_wear.webp', document.baseURI).href;
+  });
+}
+
+const VERTEX_HEAD = 'varying vec4 vWearP;\nvarying vec3 vWearN;\n';
+const VERTEX = `#include <begin_vertex>
+vWearN = normal;
+{
+  vec3 wearAt = modelMatrix[3].xyz, size = vec3(1.);
+#ifdef USE_BATCHING
+  wearAt += batchingMatrix[3].xyz;
+  size = vec3(length(batchingMatrix[0].xyz), length(batchingMatrix[1].xyz), length(batchingMatrix[2].xyz));
+#endif
+#ifdef USE_INSTANCING
+  wearAt += instanceMatrix[3].xyz;
+  size *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+#endif
+  vWearP.xyz = position * size;
+  vWearP.w = fract(sin(dot(floor(wearAt.xz * 4.), vec2(12.9898, 78.233))) * 43758.5453);
+}`;
+
+const FRAGMENT_HEAD = 'uniform sampler2D tWear;\nuniform float uWear;\nvarying vec4 vWearP;\nvarying vec3 vWearN;\n';
+const body = (where, amount, foot, lit, rust) => `{
+  float wearFar = length(vViewPosition);
+  float wear = uWear * ${amount.toFixed(2)} * (${where});
+  float solid = ${rust ? 'smoothstep(.65, .8, length(vWearN))' : '0.'}; // 0 on plastic and cloth, see soften()
+  wear *= smoothstep(.3, .42, length(vWearN));
+  vec3 up = normalize(vWearN), wn = abs(up), wpx = dFdx(vWearP.xyz), wpy = dFdy(vWearP.xyz);
+  float seed = vWearP.w, ledge = smoothstep(.6, .85, up.y);
+  vec3 c = diffuseColor.rgb;
+  float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), sat = (hi - lo) / (hi + 1e-4);
+  float grey = 1. - smoothstep(.16, .32, sat), dark = 1. - smoothstep(.015, .06, hi);
+  float zinc = grey * smoothstep(-.004, .012, c.b - c.r) * smoothstep(.1, .2, hi) * (1. - smoothstep(.7, .85, hi));
+  float stone = (1. - smoothstep(.22 + .2 * hi, .4 + .2 * hi, sat)) * smoothstep(.0, .02, c.r - c.b) * smoothstep(.1, .2, hi);
+  // leaves, and timber: neither rusts, and leaves are left alone
+  float leaf = step(c.r * 1.04, c.g) * step(c.b * 1.6, c.r), wood = step(c.g * 1.2, c.r) * step(c.r * .4, c.g) * step(c.b * 1.25, c.g) * (1. - smoothstep(.4, .5, hi));
+  wear *= 1. - leaf;
+  float paint = 1. - max(max(max(zinc, stone), dark), wood);
+  // the foot, from the ground up (a stair well below the pavement stays clean): splashed dirt with an uneven upper edge
+  float low = ${foot ? '(1. - smoothstep(.02, .5 + .3 * seed, vWearP.y)) * smoothstep(-.9, -.4, vWearP.y)' : '0.'};
+  vec3 w = vec3(.33, 0., .5);
+  float near = wear * (1. - smoothstep(${RANGE[0].toFixed(1)}, ${RANGE[1].toFixed(1)}, wearFar)), run = 0.;
+  if (near > .01) {
+    // one projection per pixel, along the axis the face looks at
+    vec2 uv, gx, gy;
+    if (wn.y > max(wn.x, wn.z)) { uv = vWearP.xz; gx = wpx.xz; gy = wpy.xz; }
+    else if (wn.x > wn.z) { uv = vWearP.zy + vec2(.37, .21); gx = wpx.zy; gy = wpy.zy; }
+    else { uv = vWearP.xy; gx = wpx.xy; gy = wpy.xy; }
+    vec2 shift = vec2(seed * 17.3, seed * 7.9);
+    w = textureGrad(tWear, uv * .9 + shift, gx * .9, gy * .9).rgb;
+    run = textureGrad(tWear, uv * vec2(1.7, .42) + shift.yx, gx * vec2(1.7, .42), gy * vec2(1.7, .42)).g * (1. - smoothstep(.3, .6, wn.y));
+  }
+  float mottle = (w.b - .5) * near;
+  low *= wear * clamp(.75 + 1.6 * (w.b - .5) + .9 * (w.r - .33), 0., 1.);
+  c *= 1. + mottle * (.32 + .5 * stone + .14 * zinc);
+  c *= 1. + (seed - .5) * .12 * wear;
+  // sun-faded paint, more on what looks up
+  c = mix(c, vec3(dot(c, vec3(.3, .59, .11))) * 1.12 + .012, paint * wear * (.05 + .13 * seed + .1 * ledge));
+  // rain takes the dust off ledges and carries it down the faces
+  c = mix(c, c * vec3(.5, .47, .43), run * near * (.1 + .34 * stone + .16 * seed) * (1. - dark));
+  c = mix(c, vec3(.27, .25, .22), ledge * wear * (.16 + .3 * w.b * near) * (1. - .5 * stone));
+  c = mix(c, mix(c * vec3(.42, .37, .31), vec3(.085, .07, .055), .45), low * .72);
+  // bare and rusting spots, most at the foot
+  float share = (.006 + .03 * seed * seed + .1 * low) * (paint + zinc * (.08 + .5 * low)) * solid * near;
+  // the map holds 1 - sqrt(share of the surface that wears sooner); the fine grain breaks up the edge
+  float sound = 1. - w.r + (.5 - w.b) * .035, line = sqrt(max(share, 0.));
+  float bare = 1. - smoothstep(line - .022, line + .004, sound), halo = (1. - smoothstep(line, line * 1.6 + .01, sound)) * step(.001, share);
+  c = mix(c, c * vec3(.86, .66, .5), halo * .55 * (1. - bare));
+  c = mix(c, mix(vec3(.15, .058, .022), vec3(.055, .03, .02), w.b), bare * .92);
+  diffuseColor.rgb = max(c, vec3(0.));
+${lit ? `  roughnessFactor = clamp(mix(roughnessFactor, .48 + .1 * seed, zinc * wear * .6) + mottle * .42 + (.32 * ledge + .2 * run * near) * wear, .08, 1.);
+  roughnessFactor = mix(roughnessFactor, .93, max(bare, low * .8));
+  metalnessFactor *= 1. - max(max(bare, low * .85), max(ledge * .5, stone) * wear);
+  // orange peel of thick paint, pits of cast concrete, the step at the edge of a bare spot
+  // (no branch here: WebGPU takes derivatives only where every pixel goes the same way)
+  {
+    float bump = (mottle * (.00035 + .0018 * stone) - bare * .0007) * (1. - smoothstep(8., 16., wearFar));
+    vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+    float det = dot(sx, r1);
+    vec3 tilt = sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2);
+    normal = normalize(abs(det) * normal - tilt);
+  }
+` : ''}}
+`;
+
+// Plastic, cloth and rubber props do not rust. Their normals are stored at half length: the lighting normalises them, and the
+// length tells this shader. No extra attribute, so every prop still fits one page (prop-levels.js). A quarter leaves the prop as
+// it is, for shop windows and lit signs.
+export function soften(geometry, length = .5) {
+  const n = geometry.attributes.normal;
+  if (n?.array instanceof Float32Array && !n.normalized && n.array[0] ** 2 + n.array[1] ** 2 + n.array[2] ** 2 > .5) for (let i = 0; i < n.array.length; i++) n.array[i] *= length;
+  return geometry;
+}
+
+const worn = new WeakSet();
+export function wearProp(material, { where = '1.', amount = 1, foot = true, plain = false, rust = true } = {}) {
+  if (!material || !(material.vertexColors || plain) || worn.has(material)) return material;
+  worn.add(material);
+  load();
+  const lit = !!material.isMeshStandardMaterial, hook = lit ? '#include <lights_physical_fragment>' : '#include <lights_lambert_fragment>';
+  const compile = material.onBeforeCompile, key = material.customProgramCacheKey, own = Object.hasOwn(material, 'customProgramCacheKey');
+  const tag = `prop-wear|${where}|${amount}|${foot}|${rust}|${own ? '' : compile}`;
+  material.onBeforeCompile = function (shader, renderer) {
+    compile.call(this, shader, renderer);
+    if (!shader.fragmentShader.includes(hook)) return;
+    shader.uniforms.tWear = map;
+    shader.uniforms.uWear = on;
+    shader.vertexShader = VERTEX_HEAD + shader.vertexShader.replace('#include <begin_vertex>', VERTEX);
+    shader.fragmentShader = FRAGMENT_HEAD + shader.fragmentShader.replace(hook, body(where, amount, foot, lit, rust) + hook);
+  };
+  material.customProgramCacheKey = function () { return tag + (own ? key.call(this) : ''); };
+  material.needsUpdate = true;
+  return material;
+}

@@ -1,4 +1,4 @@
-// Out-of-bundle modules (public/hanriver, public/traffic-ext, public/props, public/journey) receive THREE as src/three-ns.js,
+// Out-of-bundle modules (public/hanriver, public/traffic-ext, public/app-ext and more) receive THREE as src/three-ns.js,
 // a picked set of exports. A symbol missing there throws at runtime (e.g. THREE.InstancedBufferAttribute is not a constructor),
 // and han-water only logs it as a warning, so farm vehicles and port boats were never built. Every THREE.X these modules use
 // must be exported by three-ns.js, or be feature-tested (THREE.X ? ... : ...).
@@ -10,12 +10,12 @@ const ns = fs.readFileSync('src/three-ns.js', 'utf8');
 const exported = new Set([...ns.matchAll(/^\s*([A-Za-z0-9_]+),?\s*$/gm)].map(m => m[1]));
 assert.ok(exported.has('InstancedMesh') && exported.has('BufferAttribute'), 'three-ns export list parsed');
 
-const dirs = ['public/hanriver', 'public/traffic-ext', 'public/props', 'public/journey', 'src/traffic'];
+const dirs = ['public/hanriver', 'public/traffic-ext', 'public/props', 'public/journey', 'public/app-ext', 'public/props-ext', 'public/structs', 'src/traffic'];
 const bad = [];
 for (const d of dirs) {
   if (!fs.existsSync(d)) continue;
   for (const f of fs.readdirSync(d).filter(f => f.endsWith('.js'))) {
-    const src = fs.readFileSync(path.join(d, f), 'utf8');
+    const src = fs.readFileSync(path.join(d, f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
     // Named imports (e.g. InstancedBufferAttribute) do not supply THREE.*
     // to the road sign texture. Skip only a direct namespace import.
     if (/import\s+\*\s+as\s+THREE\s+from\s+['"]three['"]/.test(src)) continue;

@@ -1,6 +1,10 @@
 // WebGPURenderer behind the calls the game makes on WebGLRenderer.
 // Three falls back to its own WebGL 2 backend when the browser has no WebGPU.
-import { Mesh, PMREMGenerator, RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { PMREMGenerator, RenderTarget, WebGPURenderer } from 'three/webgpu';
+import './draw-lists.js';
+import { installVaryings } from './varyings.js';
+import { installMeasure, timed } from './measure.js';
+import { forgetBuilders, releaseUploads } from './memory.js';
 import { portPatch } from './ports.js';
 import { createPicture } from './pipeline.js';
 import { useCityLights } from './light/city-lights.js';
@@ -12,21 +16,6 @@ const idleGL = canvas => new Proxy({ canvas, isContextLost: () => false, getPara
   get: (o, k) => k in o ? o[k] : typeof k === 'string' && k === k.toUpperCase() ? 0 : () => null,
 });
 
-// Rooftops, archetypes and far landmarks fill a mesh's multi-draw list themselves
-// instead of using BatchedMesh. WebGPU has no multi-draw, so it reads merged lists.
-Mesh.prototype._updateDrawParameters = function (camera, geometry, material, format) {
-  this._multiDrawBytesPerElement = geometry.index ? geometry.index.array.BYTES_PER_ELEMENT : 1;
-  if (format !== 'merged') return;
-  const S = this._multiDrawStarts, C = this._multiDrawCounts;
-  const s = this._mergedDrawStarts ||= [], c = this._mergedDrawCounts ||= [], n = this._mergedDrawInstanceCounts ||= [];
-  let k = 0;
-  for (let i = 0; i < this._multiDrawCount; i++) {
-    if (k && s[k - 1] === S[i] && c[k - 1] === C[i]) n[k - 1]++;
-    else { s[k] = S[i]; c[k] = C[i]; n[k++] = 1; }
-  }
-  this._mergedDrawCount = k;
-};
-
 let ready = null;
 // main.js draws with the renderer as soon as its module body runs.
 export const rendererReady = () => ready;
@@ -37,7 +26,7 @@ export class GameRenderer extends WebGPURenderer {
     // headless Chromium loses its software WebGPU device when it presents a canvas.
     const pick = globalThis.location && new URLSearchParams(location.search).get('gpu');
     // The temporal pass in pipeline.js smooths edges, so the canvas needs no samples of its own.
-    super({ ...options, antialias: false, forceWebGL: pick === 'gl' });
+    super({ ...options, antialias: false, trackTimestamp: timed, forceWebGL: pick === 'gl' });
     useCityLights();
     const library = this.library, convert = library.fromMaterial.bind(library);
     library.fromMaterial = material => {
@@ -58,14 +47,16 @@ export class GameRenderer extends WebGPURenderer {
     // Small extra renderers, such as portrait previews, draw directly.
     if (globalThis.__koopRenderer) { this.init(); return; }
     globalThis.__koopRenderer = this;
-    this.main = true; this.picture = null; this.sun = null;
+    this.main = this.ownsPace = true; this.picture = null; this.sun = null;
     // Shadows stay on for every tier. Phone code and the low setting turn them off for the old renderer.
     Object.defineProperty(this.shadowMap, 'enabled', { get: () => this.picture?.shadows ?? true, set() {} });
     ready = this.init().then(() => {
       this.picture = createPicture(this);
+      if (timed) installMeasure(this);
       if (this.sun) this.picture.setSun(this.sun);
     });
   }
+  async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes); } return this; }
   setSun(light) { this.sun = light; this.picture?.setSun(light); }
   // The tier owns the resolution. Requests from the game are answered with the current value.
   setPixelRatio(ratio) { super.setPixelRatio(this.main ? this.picture?.pixelRatio ?? ratio : ratio); }
@@ -80,6 +71,7 @@ export class GameRenderer extends WebGPURenderer {
   getContextAttributes() { return { antialias: this.main === true || this.samples > 0 }; }
   render(scene, camera) {
     if (!this.initialized) return;
+    this.release();
     if (this.picture?.takes(scene, camera) && this.picture.render(scene, camera)) return;
     super.render(scene, camera);
   }
@@ -116,6 +108,11 @@ export class GameRenderer extends WebGPURenderer {
     super._finishPreCompile();
     this.setRenderTarget(target, face, level);
     this.setMRT(outputs);
+  }
+  // WebGLRenderer copies a picture that was never uploaded straight from memory. Here it has to be uploaded first.
+  copyTextureToTexture(from, to, ...where) {
+    if (from.version === 0 && from.image) { from.generateMipmaps = false; from.colorSpace = to.colorSpace; from.needsUpdate = true; }
+    super.copyTextureToTexture(from, to, ...where);
   }
   initTexture(texture) { if (this.initialized) super.initTexture(texture); }
 }

@@ -3,7 +3,7 @@
 export const INDOOR = '.hm-in,.ci-inside,.metro-inside';
 const CSS = `#near-map{box-sizing:border-box;margin:auto;padding:0 14px 14px;border:1px solid #d1e6ff42;border-radius:18px;background:#0b1a2bf5;color:#f6f9fd;box-shadow:0 18px 60px #000a;font:700 16px/1.35 "Pretendard Variable",system-ui,sans-serif;max-width:none;max-height:none;overflow:hidden}
 #near-map::backdrop{background:#07142499}
-#near-map .nm-head{display:flex;align-items:center;gap:8px;min-height:52px}
+#near-map .nm-head{width:0;min-width:100%;display:flex;align-items:center;gap:8px;min-height:52px}
 #near-map .nm-head strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #near-map .nm-x{width:44px;height:44px;margin-right:-8px;border:0;border-radius:10px;background:transparent;color:inherit;font:400 26px/1 system-ui;cursor:pointer}
 #near-map .nm-x:hover{background:#ffffff20}#near-map .nm-x:active{filter:brightness(.8)}

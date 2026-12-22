@@ -1,8 +1,9 @@
 // Textures of the near street trees (public/props-ext/street-trees.js).
-//   street_twigs.webp  2048 x 1536 RGBA, 4 x 3 cells of 512 px: twig sprays, stem at the bottom of each cell.
-//                      0, 1 bare zelkova and 2 bare ginkgo (short shoots); 3, 4 ginkgo, 5 to 7 zelkova and cherry, 8 to 10 plane in autumn colour.
-//   bark_gink.webp, bark_zelk.webp, bark_plan.webp and *_n.webp  512 px, tiling: ridged ginkgo, smooth zelkova (cherry too) and
-//                      flaking plane bark (less green than the source, an estimate by eye), colour and normals.
+//   street_twigs.webp  2048 x 2048 RGBA, 4 x 4 cells of 512 px: twig sprays, stem at the bottom of each cell.
+//                      0, 1 bare zelkova and 2 bare ginkgo (short shoots); 3, 4 ginkgo, 5 to 7 zelkova and cherry, 8 to 10 plane in autumn colour, 11 pine,
+//                      12, 13 zelkova and 14, 15 plane in winter: bare twigs with a few dry, curled leaves.
+//   bark_gink.webp, bark_zelk.webp, bark_plan.webp, bark_pine.webp and *_n.webp  512 px, tiling: ridged ginkgo, smooth zelkova (cherry too) and
+//                      flaking plane bark (less green than the source, an estimate by eye), plated pine bark, colour and normals.
 // The sprays and barks are photographs from ambientCG by Lennart Demes (CC0 1.0), cut out and laid along twigs for bikenyc
 // (https://bikenyc.netlify.app), whose author published them for reuse. Colour spread under the cut-outs keeps edges clean in mips.
 // Use: node scripts/textures/build-street-trees.mjs <directory with the files below>
@@ -11,23 +12,52 @@ import sharp from 'sharp';
 
 const dir = process.argv[2], out = new URL('../../public/textures/', import.meta.url).pathname;
 const SPRAYS = 'green__sprays-d0edd0cba3.avif', BARK = 'crate1.avif', BARK_N = 'crate0.avif';
-const CELLS = [0, 1, 4, 13, 14, 19, 20, 21, 5, 6, 7], LAYERS = { gink: 2, zelk: 5, plan: 0 };
+const CELLS = [0, 1, 4, 13, 14, 19, 20, 21, 5, 6, 7, 23], LAYERS = { gink: 2, zelk: 5, plan: 0, pine: 3 };
 
 const src = path.join(dir, SPRAYS);
 const cells = await Promise.all(CELLS.map((c, i) => sharp(src).extract({ left: c % 4 * 512, top: (c >> 2) * 512, width: 512, height: 512 }).png().toBuffer()
   .then(input => ({ input, left: i % 4 * 512, top: (i >> 2) * 512 }))));
-const { data, info } = await sharp({ create: { width: 2048, height: 1536, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+
+// The last few leaves of winter: single leaves from the photographed sheet (cell 2), dulled to tan, narrowed as if curled, hanging from a twig.
+let seed = 7;
+const chance = () => (seed = Math.imul(seed ^ seed >>> 15, 1 | seed) + 0x6d2b79f5 | 0, ((seed ^ seed >>> 14) >>> 0) / 4294967296);
+const LEAF = { zelk: [[0, 3], [3, 3]], plan: [[0, 1], [1, 1], [2, 1]] }, WINTER = [['zelk', 0, 6, 46], ['zelk', 1, 5, 46], ['plan', 1, 4, 84], ['plan', 0, 3, 84]];
+async function dryLeaf(kind, size) {
+  const [x, y] = LEAF[kind][Math.floor(chance() * LEAF[kind].length)], tone = .8 + chance() * .4;
+  const { data } = await sharp(src).extract({ left: 1024 + x * 128, top: y * 128, width: 128, height: 128 })
+    .resize({ width: Math.round(size * (.4 + chance() * .4)), height: size, fit: 'fill' }).raw().toBuffer({ resolveWithObject: true }).then(async r => {
+      for (let i = 0; i < r.data.length; i += 4) {
+        const light = .55 + .75 * (r.data[i] * .4 + r.data[i + 1] * .5 + r.data[i + 2] * .1) / 255;
+        [138, 108, 76].forEach((v, k) => { r.data[i + k] = Math.min(255, v * light * tone); });
+      }
+      return { data: await sharp(r.data, { raw: { width: r.info.width, height: r.info.height, channels: 4 } }).rotate(180 + (chance() - .5) * 110, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer({ resolveWithObject: true }) };
+    });
+  return data;
+}
+for (const [i, [kind, twig, count, size]] of WINTER.entries()) {
+  const alpha = await sharp(cells[twig].input).ensureAlpha().extractChannel(3).raw().toBuffer(), leaves = [];
+  while (leaves.length < count) {
+    const x = Math.floor(chance() * 512), y = Math.floor(chance() * 400);
+    if (alpha[y * 512 + x] < 150) continue;
+    const { data, info } = await dryLeaf(kind, size);
+    const left = x - (info.width >> 1), top = y - 4;
+    if (left < 0 || top < 0 || left + info.width > 512 || top + info.height > 512) continue;
+    leaves.push({ input: data, left, top });
+  }
+  cells.push({ input: await sharp(cells[twig].input).composite(leaves).png().toBuffer(), left: i * 512, top: 1536 });
+}
+const { data, info } = await sharp({ create: { width: 2048, height: 2048, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
   .composite(cells).raw().toBuffer({ resolveWithObject: true });
 
 // Fill the empty texels of each cell with its mean colour: a mip or a half covered edge must not turn black.
-for (let c = 0; c < CELLS.length; c++) {
+for (let c = 0; c < cells.length; c++) {
   const x0 = c % 4 * 512, y0 = (c >> 2) * 512, sum = [0, 0, 0, 0];
   const each = f => { for (let y = y0; y < y0 + 512; y++) for (let x = x0; x < x0 + 512; x++) f((y * info.width + x) * 4); };
   each(o => { const a = data[o + 3]; for (let k = 0; k < 3; k++) sum[k] += data[o + k] * a; sum[3] += a; });
   each(o => { const a = data[o + 3] / 255; for (let k = 0; k < 3; k++) data[o + k] = Math.round(data[o + k] * a + sum[k] / sum[3] * (1 - a)); });
 }
-await sharp(data, { raw: { width: 2048, height: 1536, channels: 4 } }).webp({ quality: 82, alphaQuality: 90, exact: true, effort: 6 }).toFile(out + 'street_twigs.webp');
+await sharp(data, { raw: { width: 2048, height: 2048, channels: 4 } }).webp({ quality: 82, alphaQuality: 90, exact: true, effort: 6 }).toFile(out + 'street_twigs.webp');
 
 for (const [file, end, quality] of [[BARK, '', 84], [BARK_N, '_n', 86]]) for (const [name, layer] of Object.entries(LAYERS))
   await sharp(path.join(dir, file)).extract({ left: 0, top: layer * 512, width: 512, height: 512 })
-    .modulate(name === 'plan' && !end ? { saturation: .55 } : {}).webp({ quality, effort: 6 }).toFile(`${out}bark_${name}${end}.webp`);
+    .modulate(name === 'plan' && !end ? { saturation: .55 } : {}).webp({ quality: name === 'pine' ? quality - 10 : quality, effort: 6 }).toFile(`${out}bark_${name}${end}.webp`);

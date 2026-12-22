@@ -34,6 +34,9 @@ body.road-drive #speed > small:first-of-type {
 .meter > i { flex: 1; height: 5px; border-radius: 4px; background: linear-gradient(90deg,currentColor var(--amount),#d5e5fb44 var(--amount)); }
 .meter > strong { min-width: 37px; text-align: right; font-size: 14px; }
 /* Aircraft: fuel and condition above the compact speed number, beside it on touch screens where that number sits at the top. */
+/* 운전 중 할 일 단추(급유 등)가 속도와 연료 칸을 가리지 않게 위로 올린다 */
+body.explore.mb-port.road-drive .ci-prompt { bottom: calc(286px + var(--mb-b)); white-space: nowrap; width: max-content; max-width: calc(100vw - 28px); box-sizing: border-box; }
+body.explore.mb-land.road-drive .ci-prompt { bottom: calc(136px + var(--mb-b)); }
 .air-drive #speed .instruments { display: block; position: absolute; right: 0; bottom: calc(100% + 4px); width: 176px; letter-spacing: normal; line-height: 1; }
 .air-drive #speed .instruments .steps, .air-drive #spd-fuel { display: none; }
 .mb-touch.air-drive #speed .instruments { right: auto; left: calc(100% + 8px); bottom: auto; top: -3px; width: 112px; }

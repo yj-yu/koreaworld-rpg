@@ -5,7 +5,7 @@
 // Run: node tests/road-covers.mjs
 import assert from 'node:assert/strict';
 globalThis.location = { search: '' };
-const { coverSpots, KIND } = await import('../public/props-ext/road-covers.js');
+const { coverSpots, KIND, bollardLine, BOLLARD_SHARE } = await import('../public/props-ext/road-covers.js');
 
 let gr = 0, mh = 0, vt = 0, cs = 0, csx = 0;
 for (let seed = 0; seed < 300; seed++) {
@@ -54,5 +54,17 @@ assert.ok(csx / cs > .25 && csx / cs < .45, 'share across ' + csx / cs);
   const src = (await import('node:fs')).readFileSync(new URL('../public/props-ext/road-covers.js', import.meta.url), 'utf8');
   assert.ok(src.includes('totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));'), 'covers get the ground fill');
   assert.ok(src.includes('uFill.value.copy(sr.mats.road.emissive)'), 'fill follows the road material');
+}
+// bollards: about 55 % of crossing landings, on the kerb side of the warning pad, 1.5 m apart or closer, across the pad width
+{
+  let lines = 0;
+  for (let k = 0; k < 2000; k++) {
+    const L = bollardLine([10, 0, 0, 0, 3, .6, 3.6], k * 7919 + 1);
+    if (!L.length) continue;
+    lines++;
+    for (const [x, z] of L) { assert.ok(Math.abs(x - (10 - .35)) < 1e-6, 'kerb side of the pad ' + x); assert.ok(Math.abs(z) <= 1.8 + 1e-6); }
+    for (let i = 1; i < L.length; i++) assert.ok(Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]) <= 1.5 + 1e-6);
+  }
+  assert.ok(Math.abs(lines / 2000 - BOLLARD_SHARE) < .04, 'share ' + lines / 2000);
 }
 console.log('road-covers: PASS', { grates: gr, manholes: mh, vaults: vt });

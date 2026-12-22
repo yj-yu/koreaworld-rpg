@@ -8,18 +8,6 @@ import { drawsFlat, fitBuffers } from './life-buffers.js';
 
 const cut = (text, from, to) => { if (!text.includes(from)) throw Error('life patch: not found ' + from.slice(0, 60)); return text.replace(from, () => to); };
 
-// Plain globals such as "float wM,wZ;" live in main() here. No function of the game reads them.
-function globalsIntoMain(text) {
-  const at = text.search(/void\s+main\s*\(/);
-  let depth = 0, moved = '', head = '';
-  for (const part of text.slice(0, at).split(/(?<=[;{}\n])/)) {
-    const plain = depth === 0 && /^\s*(?:float|int|bool|vec[234])\s+\w+(?:\s*,\s*\w+)*\s*;$/.test(part);
-    if (plain) moved += part; else head += part;
-    depth += part.endsWith('{') ? 1 : part.endsWith('}') ? -1 : 0;
-  }
-  return moved ? head + text.slice(at).replace('{', () => '{' + moved) : text;
-}
-
 // Street lamps on people and trees work in world space. The node material has that point already, with bones
 // and instances applied, so the instance matrix is not bound a second time.
 const LAMP = /vec4 lw=vec4\(transformed,1\.\);\s*#ifdef USE_INSTANCING\s*lw=instanceMatrix\*lw;\s*#endif\s*lw=modelMatrix\*lw;/;
@@ -113,8 +101,8 @@ function keepFlat(node, shader) {
 const STOCK = { MeshStandardMaterial: ShaderLib.standard, MeshLambertMaterial: ShaderLib.lambert, MeshBasicMaterial: ShaderLib.basic, MeshToonMaterial: ShaderLib.toon, MeshPhysicalMaterial: ShaderLib.physical };
 export function portLife(node, shader, material) {
   fillUniforms(shader, material, STOCK[material.type]);
-  shader.vertexShader = plainNames(lampInWorld(foldCrowd(globalsIntoMain(shader.vertexShader))));
-  shader.fragmentShader = keepFinish(globalsIntoMain(shader.fragmentShader));
+  shader.vertexShader = plainNames(lampInWorld(foldCrowd(shader.vertexShader)));
+  shader.fragmentShader = keepFinish(shader.fragmentShader);
   packVaryings(shader);
   // Shop signs keep night brightness in a light map slot and take its lighting out of the shader.
   if (!shader.fragmentShader.includes('#include <lights_fragment_maps>')) node.setupLightMap = () => null;

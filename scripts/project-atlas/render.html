@@ -15,6 +15,11 @@ scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
 const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
 // Look towards the detailed facades of the original models.
 const views={
+ 'dongja-life':[-1,0.42,-0.54],
+ 'dongja-asterium-a':[-0.49,0.57,1],
+ 'dongja-asterium-b':[-0.68,0.51,-1],
+ 'dongja-asterium-c':[0.61,0.57,1],
+ 'dongja-twins':[-1,0.56,0.51],
  'sangbong-amco-a':[0.86,0.51,1],
  'sangbong-amco-b':[0.72,0.62,1],
  'sangbong-amco-c':[-0.53,0.53,1],
@@ -123,6 +128,11 @@ const views={
 // These GLBs wrap shopping floors drawn by the street chunk. Translate their
 // outlines to the generator's local origin, which need not be the mall centre.
 const podiums={
+ 'dongja-life':{chunk:'-1_3',x:-448,z:1647,parts:[[865,-461.2,1628.4,6.5,6.501,-3.172]]},
+ 'dongja-asterium-a':{chunk:'-1_3',x:-388,z:1651,parts:[[867,-402,1634.1,6.5,6.354,-2.412]]},
+ 'dongja-asterium-b':{chunk:'-1_3',x:-392,z:1714,parts:[[866,-374,1714.1,6.5,6.395,-2.219]]},
+ 'dongja-asterium-c':{chunk:'-1_3',x:-389,z:1757,parts:[[868,-387.6,1741.8,6.5,6.524,-1.957]]},
+ 'dongja-twins':{chunk:'-1_3',x:-459,z:1745,parts:[[869,-488.7,1768.9,6.5,5.87,-3.39]]},
  'sangbong-amco-a':{chunk:'19_-7',x:9851,z:-3490,parts:[[632,9835.6,-3472.8,6.5,6.324,-2.66]]},
  'sangbong-amco-b':{chunk:'19_-8',x:9965,z:-3527,parts:[[668,9949.7,-3510.7,6.5,5.61,-3.11]]},
  'sangbong-amco-c':{chunk:'20_-8',x:10026,z:-3532,parts:[[345,10042.4,-3558.3,6.5,7.112,-2.456]]},

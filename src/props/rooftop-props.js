@@ -20,6 +20,6 @@ const J = {
   'data/seoul-community-props.json': options => fetch('data/seoul-community-props.json', options),
 };
 let B, bP;
-export const loadRooftopProps = () => (bP ||= Promise.all([loadGuideSigns(), importExt('rooftops.js'), importExt('prop-levels.js')]).then(([, m, levels]) => (levels.useThree(THREE), B = m.default({ THREE, tex, createLevelPage: levels.createLevelPage, attachLevels: levels.attachLevels, assetUrl, pointInPoly, loadGlbGeometries, createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, J }))));
+export const loadRooftopProps = () => (bP ||= Promise.all([loadGuideSigns(), importExt('rooftops.js'), importExt('prop-levels.js'), importExt('prop-wear.js')]).then(([, m, levels, { wearProp, soften }]) => (levels.useThree(THREE), B = m.default({ THREE, tex, createLevelPage: levels.createLevelPage, attachLevels: levels.attachLevels, assetUrl, pointInPoly, loadGlbGeometries, createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, J, wearProp, soften }))));
 if (!import.meta.env?.PROD) await loadRooftopProps();
 export function createRooftopProps(o) { return B.createRooftopProps(o); }

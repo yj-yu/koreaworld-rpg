@@ -10,7 +10,7 @@ import crypto from 'crypto';
 
 const DIR = path.resolve(import.meta.dirname, '../../public/models/heroes');
 const TEX = path.join(DIR, 'tex');
-const SHARED = new Set(['palace-atlas', 'palace-giwa', 'hanyang-wall-stone', 'church-atlas']);
+const SHARED = new Set(['palace-atlas', 'palace-giwa', 'palace-royal', 'palace-royal-glow', 'palace-giwa-n', 'hanyang-wall-stone', 'church-atlas']);
 const check = process.argv.includes('--check');
 const md5 = b => crypto.createHash('md5').update(b).digest('hex');
 

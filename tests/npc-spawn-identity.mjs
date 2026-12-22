@@ -387,7 +387,7 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
     assert.notEqual(ui.life.sg, pinned, 'the same lunch slot tomorrow must recheck weekly closures');
     const summary = warnings.at(-1), reported = state.won;
     await tick();
-    assert.equal(S.simClockH, 7.5);
+    assert.equal(S.simClockH, 7.25);
     assert.deepEqual(charges, [3000, 10400, 3000]);
     assert.equal(homeMeals.filter(e => e.fullMeal).length, 2, 'both skipped home meals fill hunger without a second effect');
     assert.equal(wages.length, 2);

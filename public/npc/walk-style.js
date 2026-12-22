@@ -476,4 +476,7 @@ export const crossLook = (seed, age = 35, screen = false) => {
   const s = (age < 13 ? .85 : age >= 65 ? .6 : .4) * (screen ? 1 / 3 : 1);
   return hr(seed >>> 0, 31) < s;
 };
+// Seconds between the walk light coming on and the first step, for people who stood waiting: .3 to 1.5 s, plus .35 s for every row
+// further back at the kerb. The spread follows the size seen in studies of pedestrian start-up; the numbers are estimates.
+export const kerbDelay = (seed, row = 0) => .3 + 1.2 * hr(seed >>> 0, 47) + .35 * row;
 export const grpPace = c => c > 0 ? (1.26 - .04 * (Math.min(c, 5) + 1)) / 1.22 : 1;

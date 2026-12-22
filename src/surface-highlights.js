@@ -151,7 +151,11 @@ vec3 inside = vec3(0.), lamplit = vec3(0.);
   vec2 metre = max(fwidth(vPane.xy),vec2(.0004));
   slit = step(.2,size.x)*step(size.x,1.305)*step(.5,size.y);
   plain = max(slit,step(.2,size.x)*nearGlass*smoothstep(.05,.11,max(metre.x/max(px.x,.0001),metre.y/max(px.y,.0001))));
-  diffuseColor.rgb = mix(diffuseColor.rgb,diffuse*textureLod(map,vMapUv,mix(4.,6.,slit)).rgb,plain);
+  // Tower strips have a skyline painted into their lower half, which blurs into
+  // stains. Take the tone from the clear sky above it. The street reflection
+  // below adds the real buildings.
+  vec2 clean = vec2(vMapUv.x,mix(vMapUv.y,.045+.1*vMapUv.y,step(vMapUv.y,.53)));
+  diffuseColor.rgb = mix(diffuseColor.rgb,diffuse*textureLod(map,clean,mix(4.,6.,slit)).rgb,plain);
   if (slit > .5) {
     // Estimated 14 cm reveal, 4.5 cm aluminium frame and transoms, traced
     // from the face of the wall to the glass behind it.
@@ -219,8 +223,9 @@ vec3 inside = vec3(0.), lamplit = vec3(0.);
 
 // Estimated slab size and runoff on vertical masonry. Retain authored colours.
 function panelFinish(shader) {
-  const hook='#include <color_fragment>';
-  shader.fragmentShader=shader.fragmentShader.replace(hook,hook+/* glsl */ `
+  const hook='#include <color_fragment>', head='#include <common>', start='#include <begin_vertex>';
+  shader.vertexShader=shader.vertexShader.replace(head,head+'\nattribute float aSoil;\nvarying float vSoil;').replace(start,start+'\nvSoil=aSoil;');
+  shader.fragmentShader=shader.fragmentShader.replace(head,head+'\nvarying float vSoil;').replace(hook,hook+/* glsl */ `
   {
     vec3 point=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
     vec3 axis=normalize((vec4(vNormal,0.)*viewMatrix).xyz);
@@ -265,6 +270,14 @@ function panelFinish(shader) {
       float cloudy=sin(wall.x*.61+1.7*sin(wall.y*.37))*sin(wall.y*.53+1.3*sin(wall.x*.29));
       diffuseColor.rgb*=1.+resolve*.09*cloudy;
       diffuseColor.rgb*=1.+resolve*(batch-.5)*vec3(.07,.0,-.07);
+      // Splashed street dirt in the lowest metre (estimate): grey on pale
+      // stone, dusty on dark cladding. aSoil is 100 minus the height above the
+      // pavement in metres, and 0 on walls without a measured ground.
+      if(vSoil>97.){
+        float reach=.52+.13*sin(wall.x*1.9+sin(wall.x*.7)*2.)+.07*sin(wall.x*11.+sin(wall.x*5.3));
+        float soil=resolve*exp(-pow(max(0.,100.-vSoil)/reach,1.5));
+        diffuseColor.rgb=mix(diffuseColor.rgb*(1.-soil*vec3(.5,.54,.6)),vec3(.13,.115,.095),.34*soil*deep);
+      }
     }
   }`);
 }
@@ -494,11 +507,6 @@ float handDistance(vec2 p, float turns, float radius) {
 // Three local axes in metres. Tablet centres are taken from the exported
 // timber faces. Calibrate after changing quantization or rebuilding a GLB.
 const royalTablets = {
-  'palace-gyeongbokgung': {
-    frame: [-266.895172,-6.92,-410.598267,.0524330959],
-    rows: ['殿政勤'],
-    faces: [[19.254,14.363,166.885,4.8,1.6,.04008]],
-  },
   'palace-deoksugung': {
     frame: [-61.6194954,-5.06,-93.6471634,.0117739141],
     rows: ['殿和中'],
@@ -1125,7 +1133,7 @@ export function prepareLandmarkMaterial(m, glass = /glass|glazing|curtainwall/i.
     };
     return;
   }
-  if (royalTablets[id] || /^palace-(gyeongbokgung|deoksugung|changdeokgung|changgyeonggung|huwon)$/.test(id))
+  if (royalTablets[id] || /^palace-(deoksugung|changdeokgung|changgyeonggung|huwon)$/.test(id))
     return courtFinish(m, royalTablets[id]);
   if (id === 'changdeokgung' || id === 'changdeokgung-donhwamun') return palaceLight(m,id !== 'changdeokgung');
   if (id === 'busan-station-ktx' && m.name === 'BusanStationKtx_panel') return busanConcourse(m);

@@ -15,7 +15,7 @@ assert.ok(cut > .3 && cut < .6, 'alpha test ' + cut);
 // One season decides both the baked texture and the shader, so a twig
 // texture can never meet the leaf path or the other way round.
 assert.match(streamer, /const szn = treeSeason\(\), pTex = folTex\(1, szn\), lTex = folTex\(0, szn\)/);
-const block = /if \(msaa && szn\.k === 'bare'\) \{ const m = mats\.tree1, sway = m\.onBeforeCompile; m\.alphaToCoverage = true; hookM\(m, UI\.hk2\[0\] \+ '-sway-bl-twig', s => \{ sway\(s\); s\.fragmentShader = s\.fragmentShader\.replace\('#include <alphatest_fragment>', '([^']+)'\); \}\); \}/.exec(streamer);
+const block = /if \(msaa && szn\.k === 'bare'\) \{ const m = mats\.tree1, sway = m\.onBeforeCompile; m\.alphaToCoverage = true; hookM\(m, UI\.hk2\[0\] \+ '-sway-bl-twig', s => \{ sway\(s\); s\.uniforms\.uTwigCut = cityLight\.uTwigCut; s\.fragmentShader = 'uniform float uTwigCut;\\n' \+ s\.fragmentShader\.replace\('#include <alphatest_fragment>', '([^']+)'\); \}\); \}/.exec(streamer);
 assert.ok(block, 'twig coverage only for bare broadleaf crowns on a multisampled canvas');
 assert.equal(streamer.split('alphaToCoverage').length, 2, 'pines and leafy seasons keep the plain alpha test');
 assert.match(streamer, /export function createChunkStreamer\(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null, msaa = false\)/);
@@ -27,7 +27,7 @@ assert.match(readFileSync('node_modules/three/src/renderers/webgl/WebGLPrograms.
   /opaque: material\.transparent === false && material\.blending === NormalBlending && material\.alphaToCoverage === false/);
 
 // The shader line, evaluated as written.
-const [, bias, gain] = /^diffuseColor\.a=clamp\(\(diffuseColor\.a-([.\d]+)\)\*([.\d]+),0\.,1\.\);if\(diffuseColor\.a<=0\.\)discard;$/.exec(block[1]).map(Number);
+const [, bias, gain] = /^diffuseColor\.a=clamp\(\(diffuseColor\.a-([.\d]+)\)\*([.\d]+),0\.,1\.\);if\(diffuseColor\.a<=uTwigCut\)discard;$/.exec(block[1]).map(Number);
 const coverage = a => Math.min(1, Math.max(0, (a - bias) * gain));
 
 // A 1 px twig is drawn at alpha 0.97 on the 512 px card. Each mip level
@@ -45,5 +45,9 @@ assert.equal(coverage(bias), 0);
 assert.equal(coverage(.5), 1);
 assert.equal(coverage(1), 1);
 assert.ok(coverage(cut) > .85, 'what passed the old test is still almost fully covered');
+
+// The street capture has one sample per texel, so it drops the faint twigs that would all turn solid there.
+const capture = +/uTwigCut\.value=([.\d]+);/.exec(readFileSync('public/app-ext/skyline-light.js', 'utf8'))[1];
+assert.ok(coverage(twig(1)) > capture && coverage(twig(2)) < capture, 'crowns stay bare in the reflections');
 
 console.log('[PASS] winter twigs: coverage ' + [1, 2, 3].map(l => coverage(twig(l)).toFixed(2)).join(', ') + ' at mip 1 to 3 (old test kept 1, 0, 0)');

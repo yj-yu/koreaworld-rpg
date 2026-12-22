@@ -4,7 +4,7 @@ vec2 d=vTrW.xz-a.xy;\
 if(b.x>0.&&abs(dot(d,a.zw))<b.x&&abs(dot(d,vec2(-a.w,a.z)))<b.y)discard;\
 }\
 vec3 tN=normalize(vTrN);\
-float wB=vColor.b-max(vColor.r,vColor.g),w0=S(.004,.078,wB),tW=w0*mix(S(.94,.99,tN.y),1.,S(.068,.085,wB)),tG=clamp((vColor.g-max(vColor.r,vColor.b))*9.,0.,1.),tGs=1.-S(.04,.25,length(fwidth(vTrL.xz))),tGq=tG+(trN(r03(vTrL.xz,.6,1024.))*.7+trN(r03(vTrL.xz,2.3,1024.)+5.1)*.3-.5)*.18-.5,tGw=max(fwidth(tGq),1e-4),tGx=(tG=mix(tG,clamp(tGq/tGw+.5,0.,1.),tGs*step(.02,tG)*step(tG,.98))),tFd=clamp((vColor.r-vColor.b-.12)*7.,0.,1.)*(1.-tG)*(1.-w0),tU=(1.-tG)*(1.-w0)*(1.-tFd),tMc=trFL(vTrL.xz,.032,vec2(0.)),tMs=trFL(vTrL.xz,.18,vec2(31.7)),tMi=trN(r03(vTrL.xz,1.45,1024.))*.62+trN(r03(vTrL.xz,4.2,1024.)+13.1)*.38,tLw=S(.37,.54,vColor.g);\
+float wB=vColor.b-max(vColor.r,vColor.g),w0=S(.004,.078,wB),tW=w0*mix(S(.94,.99,tN.y),1.,S(.068,.085,wB)),tG=clamp((vColor.g-max(vColor.r,vColor.b))*9.,0.,1.),tGs=1.-S(.04,.25,length(fwidth(vTrL.xz))),tGq=tG+(trN(r03(vTrL.xz,.6,1024.))*.7+trN(r03(vTrL.xz,2.3,1024.)+5.1)*.3-.5)*.04-.5,tGw=max(fwidth(tGq),1e-4),tGx=(tG=mix(tG,clamp(tGq/tGw+.5,0.,1.),tGs*step(.02,tG)*step(tG,.98))),tFd=clamp((vColor.r-vColor.b-.12)*7.,0.,1.)*(1.-tG)*(1.-w0),tU=(1.-tG)*(1.-w0)*(1.-tFd),tMc=trFL(vTrL.xz,.032,vec2(0.)),tMs=trFL(vTrL.xz,.18,vec2(31.7)),tMi=trN(r03(vTrL.xz,1.45,1024.))*.62+trN(r03(vTrL.xz,4.2,1024.)+13.1)*.38,tLw=S(.37,.54,vColor.g);\
 vec3 nG=mix(vec3(.048,.056,.028),vec3(.072,.13,.04),clamp(tMc*.82+tMs*.48,0.,1.));\
 nG=mix(nG,vec3(.112,.152,.07),S(.36,.76,tMc*.64+tMs*.36+tLw*.34));\
 nG=mix(nG,vec3(.118,.088,.046),S(.6,.86,tMs)*(1.-tLw*.7)*.52)*(.78+.42*tMi);\
@@ -160,8 +160,8 @@ float pU=dot(pP,pD),pW=mod(dot(pP,vec2(-pD.y,pD.x)),16.),pDu=(.5-abs(fract(pU/2.
 tB=mix(tB,vec3(.6,.6,.56),pL);\
 }\
 {\
-float kP=length(fwidth(vTrL.xz)),kD=tGq/tGw*kP,kB=S(-.34,-.27,kD)*(1.-S(-.05,-.01,kD))*(1.-S(.06,.16,kP))*tGs*tU;\
-tB=mix(tB,vec3(.43,.42,.39)*(.9+.12*tMi)*(.96+.08*tMc),kB);\
+float kP=length(fwidth(vTrL.xz)),kD=tGq/tGw*kP,kB=S(-.23,-.17,kD)*(1.-S(-.05,-.01,kD))*(1.-S(.06,.16,kP))*tGs*tU;\
+tB=mix(tB,vec3(.27,.265,.25)*(.9+.12*tMi)*(.96+.08*tMc),kB);\
 }\
 float tRk=max(max((1.-S(.72,.9,tN.y+(tMc-.5)*.07))*(1.-tU),(1.-S(.58,.74,tN.y+(tMc-.5)*.05))*tU)*(1.-w0)*(1.-tFd),(1.-S(.86,.945,tN.y))*S(.58,.78,tMc)*tG*.65),tSt=.5+.5*sin(vTrW.y*1.15+trFL(vTrL.xz,.09,vec2(0.))*5.2),tCk=S(.04,.18,abs(trN(r03(vTrL.xz,.28,1024.)+vec2(vTrW.y*.14,-vTrW.y*.11))-.5));\
 float gAlt=S(65.,118.,vTrW.y),gHi=S(210.,430.,vTrW.y),gM=gAlt*(1.-S(.91,.94,tN.y))*(1.-w0)*(1.-tFd)*clamp(max(1.-S(.71,.885,tN.y+(tMc-.5)*.07),(1.-S(.82,.915,tN.y+(tMc-.5)*.045))*S(.42,.74,tMc+gHi*.3)),0.,1.);\
@@ -190,7 +190,7 @@ wZ=(h0-trWvL(vTrL.xz+vec2(0.,.45),uTime))*3.2*wD;\
 float wF=.04+.96*pow(1.-clamp(dot(normalize(vec3(wX,1.,wZ)),normalize(cameraPosition-vTrW)),0.,1.),3.4);\
 vec3 wC=mix(vec3(.014,.025,.026),mix(vec3(.009,.018,.02),vec3(.02,.036,.038),clamp(.5+.45*wh,0.,1.)),S(.25,.92,tW));\
 tL=mix(tL,mix(wC,mix(uSkyTint,vec3(dot(uSkyTint,vec3(.3,.59,.11))),.88)*vec3(.9,1.03,1.)*mix(.15,.06,uNight),min(wF*.6,.66)),wM);\
-float fN=trN(r03(vTrL.xz,.32,1024.)+vec2(uTime*.04,-uTime*.03)),fB=S(.02,.3,wM)*(1.-S(.45,.9,wM)),fW=S(.62,.92,fract(wM*1.6+uTime*.09+fN*.5))*S(0.,.3,wM)*(1.-S(.8,1.,wM))*S(.35,.65,fN),fo=clamp(fB*(.45+.55*fN)+fW*.6,0.,1.)*wA;\
+float fN=trN(r03(vTrL.xz,.32,1024.)+vec2(uTime*.04,-uTime*.03)),fB=S(.02,.3,wM)*(1.-S(.45,.9,wM)),fW=S(.62,.92,fract(wM*1.6+uTime*.09+fN*.5))*S(0.,.3,wM)*(1.-S(.8,1.,wM))*S(.35,.65,fN),fo=clamp(fB*(.45+.55*fN)+fW*.6,0.,1.)*wA*(1.-S(1.5,2.2,vTrW.y)*(1.-S(3.6,4.2,vTrW.y)));\
 tL=mix(tL,vec3(.62,.64,.62),fo*.8);\
 wFo=uNight*(vec3(.05,.055,.06)*fo+wM*(1.-fo)*min(wF,.85)*(uSkyTint*1.2+vec3(.018,.012,.006)));\
 }\

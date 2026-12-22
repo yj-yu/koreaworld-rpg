@@ -4,10 +4,11 @@
 //   the next frame, so these details cost one draw call (and one shadow draw) together instead of one each (phone budget 120).
 //   Colours are linear RGB, as Color.setRGB would store them. Out of the main bundle (public/props-ext).
 const MAX = 32000;
+import { wearProp } from '../app-ext/prop-wear.js';
 export function boxPool(THREE, scene) {
   let P = scene.userData.boxPool;
   if (P) { P.refs++; return P; }
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), MAX);
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wearProp(new THREE.MeshLambertMaterial(), { plain: true, foot: false, amount: .8 }), MAX);
   mesh.name = 'street-boxes'; mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0;
   mesh.setColorAt(0, new THREE.Color(1, 1, 1));
   // Writes can be coalesced before a draw. Keep the previous dirty span

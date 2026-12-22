@@ -32,6 +32,7 @@ export function drawExitNumbers(g, pt, radius, boxes, compact, stations, exits) 
 
 export default function make(__lib) {
 const { capitalNetwork, entrances, createMetroWalk, THREE, mergeGeometries, SEOUL_ORIGIN, pip, quadsOf, fmt, segProj, getSh, colGeo, mkCv, mkEl, n3, matchKorean, J } = __lib;
+const { wearProp = m => m } = __lib; // an older page hands over none
 
 let META, metaP, LINE_ROUTES = {}, LINE_LINKS = {};
 let SEOUL_METRO_LINES = {};
@@ -133,7 +134,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     fTx(nm, t0, y + 36, nm.length > 6 ? 25 : 33, '#fff', 'left', mw);
     if (s.signEn) fTx(s.signEn, t0, y + 62, 16, '#cde', 'left', mw);
     fc.fillStyle = '#013'; fc.beginPath(); fc.roundRect(x + 412, y + 17, 88, 56, 7); fc.fill(); fc.strokeStyle = '#fd0'; fc.stroke();
-    fTx('출구', x + 478, y + 36, 15, '#fff'); fTx('EXIT', x + 478, y + 56, 10, '#fd0');
+    fTx('출구', x + 483, y + 36, 15, '#fff'); fTx('EXIT', x + 483, y + 56, 10, '#fd0');
     fc.setTransform(1, 0, 0, 1, 0, 0);
   };
   plate(null, 0, BL);
@@ -169,7 +170,9 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   const {solid:canG,glass:glG} = entranceShell(THREE,mBoxes,MG,
     bnPl(3.94,.564,2.86,-2.88,.111),[-1,1].map(s=>colGeo(new THREE.PlaneGeometry(.915,.915),0xffff00)
       .rotateY(s*PI/2).translate(s*1.757,1.995,-1.667)));
-  const canM = mkM(.45,.3,1), canI = mkI(canG,canM,1,NI);
+  // weather on the frame and the steps, not on the lit name band, the lamps and the exit numbers
+  const worn = m => wearProp(m, { where: '(1.-qB)*(1.-sbLn)*(1.-sbLd)*(1.-step(.98,vColor.r)*step(.98,vColor.g)*step(vColor.b,.01))', amount: .8, rust: false });
+  const canM = worn(mkM(.45,.3,1)), canI = mkI(canG,canM,1,NI);
   const aRoof=aIx(NI);
   for(const geo of [canG,glG]) geo.setAttribute('aRoof',aRoof);
   // Clear, slightly green float glass (was a flat teal tint) with hand smudges, a dust film low on the panes and on the roof, and the
@@ -179,7 +182,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   const totG = mBoxes(MG.totem, [
     ...[[.35, .11, K], [.37, .055, L]].map(([r, l, cl]) => colGeo(new THREE.CylinderGeometry(r, r, l, 20), cl).rotateX(PI * .5).translate(0, 3.66, 0)),
     ...bnPl(.8, .14, 3.12, 0, .055),
-  ]), totM = mkM(.34, .45, 0), totI = mkI(totG, totM);
+  ]), totM = worn(mkM(.34, .45, 0)), totI = mkI(totG, totM);
   const bdgG = mBoxes([], [0, 1].map(k => new THREE.CircleGeometry(.305, 20).rotateY(k * PI).translate(0, 3.66, k ? -.059 : .059)));
   const bdgT = makeBadgeTex(), bdgM = wM(sm({ map: bdgT, roughness: .3, metalness: .08 }), SH.bdV, SH.bdF, SUB.k[2]), bdgI = mkI(bdgG, bdgM);
   const aI = aIx(NI), aT = aIx(NS), aN = aIx(NI); canG.setAttribute('aIdx', aI); totG.setAttribute('aIdx', aT); canG.setAttribute('aNo', aN); totG.setAttribute('aNo', aIx(NS));

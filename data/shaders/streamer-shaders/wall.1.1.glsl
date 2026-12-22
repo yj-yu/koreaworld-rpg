@@ -159,9 +159,13 @@ float rim=1.-S(.006,.013+width,abs(gap-.013));
 float resolved=1.-S(.018,.076,max(wfw.x,wfw.y));
 float face=margin.y<margin.x?(inset.y<.5?1.:.19):.39;
 float reveal=max(jamb,rim*.86)*resolved;
-float teal=step(.4,salt)*step(.5,float(wCl.w))+.2*step(salt,.4);
-gBs=mix(gBs,vec3(.047,.118,.116),teal);
-skT=mix(skT,vec3(.32,.53,.55),teal);
+// Glass colour per building (estimated shares): mostly clear float glass, some
+// bronze, and green reflective coating on a few, as on older office blocks.
+float coat=fract(salt*7.7);
+vec3 deepTone=coat<.13?vec3(.047,.105,.1):coat<.25?vec3(.085,.07,.055):vec3(.058,.066,.074);
+vec3 paleTone=coat<.13?vec3(.33,.5,.51):coat<.25?vec3(.46,.42,.37):vec3(.41,.46,.51);
+gBs=mix(gBs,deepTone,.85);
+skT=mix(skT,paleTone,.85);
 vec3 wSk=mix(skT,mix(vec3(dot(uSkyTint,vec3(.3,.59,.11))),uSkyTint,.54),.50);
 float az=clamp(.22+wFr*.76,0.,.94);
 vec3 view=mix(gBs*(.66+.77*w1),wSk*(.38+.87*wFr)*(.62+.56*S(-.16,.4,-wEye.y))*(1.-uNight*.42),az)*shd;

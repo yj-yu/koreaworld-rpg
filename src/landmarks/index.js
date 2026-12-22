@@ -206,6 +206,12 @@ class BucketGeo {
 
 export const UV_METRIC = 6; // PBR 노멀/거칠기 1타일 = 6m
 
+// Use the same local X/Z axes for walls, roof surfaces and rings.
+function localPoint(cx, cz, ry) {
+  const cs = Math.cos(ry), sn = Math.sin(ry);
+  return (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
+}
+
 export class LandmarkAssembler {
   constructor() {
     this.b = {};
@@ -223,8 +229,7 @@ export class LandmarkAssembler {
   box(bucket, cx, y0, cz, w, h, d, ry, hex, bayW = 0, floorH = 0, capBottom = false) {
     const g = this.b[bucket];
     const hx = w * 0.5, hz = d * 0.5, y1 = y0 + h;
-    const cs = Math.cos(ry), sn = Math.sin(ry);
-    const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
+    const pt = localPoint(cx, cz, ry);
     const p00 = pt(-hx, y0, -hz), p10 = pt(hx, y0, -hz), p11 = pt(hx, y0, hz), p01 = pt(-hx, y0, hz);
     const q00 = pt(-hx, y1, -hz), q10 = pt(hx, y1, -hz), q11 = pt(hx, y1, hz), q01 = pt(-hx, y1, hz);
     const uW = bayW > 0 ? w / (bayW * 4) : w / UV_METRIC;
@@ -248,13 +253,13 @@ export class LandmarkAssembler {
   frustum(bucket, cx, y0, cz, rx0, rz0, rx1, rz1, h, segs, ry, hex, bayW = 0, floorH = 0, capTop = true, capBot = false) {
     const g = this.b[bucket];
     const y1 = y0 + h;
-    const cs = Math.cos(ry), sn = Math.sin(ry);
+    const point = localPoint(cx, cz, ry);
     const ring = (rx, rz, y) => {
       const out = [];
       for (let i = 0; i < segs; i++) {
         const a = (i / segs) * Math.PI * 2 + Math.PI / segs;
         const lx = Math.cos(a) * rx, lz = Math.sin(a) * rz;
-        out.push([cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs]);
+        out.push(point(lx, y, lz));
       }
       return out;
     };
@@ -293,11 +298,8 @@ export class LandmarkAssembler {
   splitArcWall(bucket, cx, y0, cz, rx0, rz0, rx1, rz1, h, aStart, aEnd, segs, thick, ry, hex, bayW = 0, floorH = 0) {
     const g = this.b[bucket];
     const y1 = y0 + h;
-    const cs = Math.cos(ry), sn = Math.sin(ry);
-    const pt = (r0, r1, a, y) => {
-      const lx = Math.cos(a) * r0, lz = Math.sin(a) * r1;
-      return [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
-    };
+    const point = localPoint(cx, cz, ry);
+    const pt = (r0, r1, a, y) => point(Math.cos(a) * r0, y, Math.sin(a) * r1);
     const vH = floorH > 0 ? h / (floorH * 4) : h / UV_METRIC;
     for (let i = 0; i < segs; i++) {
       const t0 = aStart + (aEnd - aStart) * (i / segs);
@@ -323,11 +325,8 @@ export class LandmarkAssembler {
   ringShell(bucket, cx, y0, cz, rIn0, rOut0, rIn1, rOut1, h, segs, aspectZ, ry, hex) {
     const g = this.b[bucket];
     const y1 = y0 + h;
-    const cs = Math.cos(ry), sn = Math.sin(ry);
-    const pt = (rad, a, y) => {
-      const lx = Math.cos(a) * rad, lz = Math.sin(a) * rad * aspectZ;
-      return [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
-    };
+    const point = localPoint(cx, cz, ry);
+    const pt = (rad, a, y) => point(Math.cos(a) * rad, y, Math.sin(a) * rad * aspectZ);
     const [rO, gO, bO] = this.rgb(hex, 0.96);
     const [rI, gI, bI] = this.rgb(hex, 0.86);
     const [rT, gT, bT] = this.rgb(hex, 1.04);
@@ -354,8 +353,7 @@ export class LandmarkAssembler {
     const uStep = (Math.PI * 2 * rx) / (segs * UV_METRIC);
     const vStep = (Math.PI * 0.5 * ryH) / (rings * UV_METRIC);
     // 선택적 평면 회전 opts.ry (box/frustum/ringShell과 동일 규약, ry=0이면 기존 정점과 동일)
-    const rot = opts?.ry || 0, cs = Math.cos(rot), sn = Math.sin(rot);
-    const P = (ox, y, oz) => [cx + ox * cs + oz * sn, y, cz - ox * sn + oz * cs];
+    const P = localPoint(cx, cz, opts?.ry || 0);
     for (let j = 0; j < rings; j++) {
       const phi0 = (j / rings) * (Math.PI * 0.5);
       const phi1 = ((j + 1) / rings) * (Math.PI * 0.5);
@@ -407,8 +405,7 @@ export class LandmarkAssembler {
   // 한국 전통 곡선 팔작지붕 (현수선 처마 반전 + 단청 공포 3단 + 용마루,추녀마루 + 취두)
   koreanRoof(cx, y0, cz, w, d, h, ry, tileHex, eaveHex, ridgeHex) {
     const hw = w * 0.5, hd = d * 0.5;
-    const cs = Math.cos(ry), sn = Math.sin(ry);
-    const pt = (lx, y, lz) => [cx + lx * cs + lz * sn, y, cz - lx * sn + lz * cs];
+    const pt = localPoint(cx, cz, ry);
 
     // 3단 단청 공포,서까래 띠 (녹청 평방 + 주홍 창방 + 금빛 공포 포인트)
     this.box('heritage', cx, y0 - 0.85, cz, w * 0.80, 0.34, d * 0.76, ry, 0x9c2c20);
@@ -873,7 +870,6 @@ export function dreamForestElevatorY(el, z) {
 // 정적 문자열 경로라 Vite/rolldown이 랜드마크마다 별도 lazy 청크를 만든다.
 const loadCityHall = () => import('./hero-regions/hero-city-hall.js');
 const loadJongno = () => import('./hero-regions/hero-jongno.js');
-const loadNamsan = () => import('./hero-regions/hero-namsan.js');
 const loadCentralHan = () => import('./hero-regions/hero-central-han.js');
 const loadSoutheast = () => import('./hero-regions/hero-southeast.js');
 const loadWest = () => import('./hero-regions/hero-west.js');
@@ -884,19 +880,13 @@ const HERO_REGIONS = {
   'cheongwadae': loadCityHall,
   'bosingak': loadJongno,
   'cgp-gate': loadJongno,
-  'namsan-tower': loadNamsan,
   'national-museum': loadCentralHan,
   'war-memorial': loadCentralHan,
   'nodeul-island': loadCentralHan,
-  'assembly': loadCentralHan,
   'peace-gate': loadSoutheast,
-  'kspo-dome': loadSoutheast,
-  'jamsil-stadium': loadSoutheast,
   'dmc-mbc': loadWest,
-  'worldcup': loadWest,
   'dokripmun': loadCityHall,
   'eunpyeong-hanok': loadWest,
-  'gocheok-dome': loadWest,
   'botanic-greenhouse': loadWest,
   'dream-forest-tower': loadNortheast,
   'seoul-forest': loadNortheast,
@@ -973,6 +963,20 @@ function makeRectFootprint(cx, cz, hw, hd, top) {
   return { pts, x0, x1, z0, z1, top, _landmark: true };
 }
 
+function wingFootprints(x, z, gy, o) {
+  return [o.east, o.west].map(({ x0, x1, z0, z1, h }) => rotPolyFootprint(x, z, x0, x1, z0, z1, o.ry, gy + h));
+}
+
+function roundFootprint(x, z, r, segs, top) {
+  const pts = new Float32Array(segs * 2);
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    pts[i * 2] = x + Math.cos(a) * r;
+    pts[i * 2 + 1] = z + Math.sin(a) * r;
+  }
+  return { pts, x0: x - r, x1: x + r, z0: z - r, z1: z + r, top, _landmark: true };
+}
+
 // 로컬 직사각형(lx0..lx1, lz0..lz1)을 ry 회전 후 세계 AABB 충돌 박스로 변환 (ry = k,π/2이면 정확)
 function rotRectFootprint(x, z, lx0, lx1, lz0, lz1, ry, top) {
   const { x0, z0, x1, z1 } = rotPolyFootprint(0, 0, lx0, lx1, lz0, lz1, ry, top);
@@ -1011,23 +1015,16 @@ function buildHanyangGateFootprints(x, z, gy, o) {
     out.push(rotRectFootprint(x, z, Math.min(a, b), Math.max(a, b), -3.8, 2.2, ry, top - 0.4));
   }
   if (o.ongseong) {
-    const og = o.ongseong;
-    const cs = Math.cos(ry), sn = Math.sin(ry);
-    for (let i = 0; i < og.segs; i++) {
-      const a = og.a0 + (og.a1 - og.a0) * (i / og.segs);
-      const b = og.a0 + (og.a1 - og.a0) * ((i + 1) / og.segs);
-      const pts = new Float32Array(8);
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (const [j, angle, radius] of [
-        [0, a, og.r], [1, b, og.r], [2, b, og.r - 0.25 - og.thick], [3, a, og.r - 0.25 - og.thick],
-      ]) {
-        const lx = Math.cos(angle) * radius, lz = hd + Math.sin(angle) * radius;
-        const wx = pts[j * 2] = x + lx * cs + lz * sn;
-        const wz = pts[j * 2 + 1] = z - lx * sn + lz * cs;
-        x0 = Math.min(x0, wx); x1 = Math.max(x1, wx);
-        z0 = Math.min(z0, wz); z1 = Math.max(z1, wz);
-      }
-      out.push({ pts, x0, x1, z0, z1, top: gy + og.h + 0.75, _landmark: true });
+    const { r, thick, a0, a1, segs, h } = o.ongseong;
+    const inner = r - 0.25 - thick;
+    const point = (i, radius) => {
+      const angle = a0 + (a1 - a0) * (i / segs);
+      return [Math.cos(angle) * radius, hd + Math.sin(angle) * radius];
+    };
+    for (let i = 0; i < segs; i++) {
+      out.push(localPolyFootprint(x, z, [
+        point(i, r), point(i + 1, r), point(i + 1, inner), point(i, inner),
+      ], ry, gy + h + 0.75));
     }
   }
   return out;
@@ -1117,11 +1114,7 @@ function buildLandmarkFootprints(lm, gy) {
   if (id === 'national-museum') {
     // 중앙 열린마당(lx=-64..+4) 통경축을 완전 개방해 보행 통과 허용, 동관/서관 본체 및 청자정 기단만 충돌 처리
     const o = NMK_SPEC, p = o.pav;
-    return [
-      rotPolyFootprint(x, z, o.east.x0, o.east.x1, o.east.z0, o.east.z1, o.ry, gy + o.east.h),
-      rotPolyFootprint(x, z, o.west.x0, o.west.x1, o.west.z0, o.west.z1, o.ry, gy + o.west.h),
-      makeRectFootprint(x + p.wx, z + p.wz, p.r, p.r, gy + 9.8),
-    ];
+    return [...wingFootprints(x, z, gy, o), makeRectFootprint(x + p.wx, z + p.wz, p.r, p.r, gy + 9.8)];
   }
   if (id === 'bosingak') {
     // 화강석 기단 회전 폴리곤 충돌 (전면 계단 앞 광장은 보행 개방)
@@ -1156,21 +1149,12 @@ function buildLandmarkFootprints(lm, gy) {
   }
   if (id === 'kspo-dome') {
     // 원형 아레나 본체(r = 63.5m) 32각 폴리곤 충돌, 외곽 진입 계단,올림픽공원 광장은 보행 개방
-    const o = KSPO_DOME_SPEC, r = o.drumR + 0.5, pts = new Float32Array(o.segs * 2);
-    for (let i = 0; i < o.segs; i++) {
-      const a = (i / o.segs) * Math.PI * 2;
-      pts[i * 2] = x + Math.cos(a) * r;
-      pts[i * 2 + 1] = z + Math.sin(a) * r;
-    }
-    return [{ pts, x0: x - r, x1: x + r, z0: z - r, z1: z + r, top: gy + o.topY, _landmark: true }];
+    const o = KSPO_DOME_SPEC;
+    return [roundFootprint(x, z, o.drumR + 0.5, o.segs, gy + o.topY)];
   }
   if (id === 'nodeul-island') {
     // 중앙 통경광장,남측 노들마당,북측 한강 보드워크 완전 개방, 동측 라이브하우스,서측 노들서가 본체만 충돌 처리
-    const o = NODEUL_SPEC;
-    return [
-      rotPolyFootprint(x, z, o.east.x0, o.east.x1, o.east.z0, o.east.z1, o.ry, gy + o.east.h),
-      rotPolyFootprint(x, z, o.west.x0, o.west.x1, o.west.z0, o.west.z1, o.ry, gy + o.west.h),
-    ];
+    return wingFootprints(x, z, gy, NODEUL_SPEC);
   }
   if (id === 'dmc-mbc') {
     const o = DMC_MBC_SPEC;
@@ -1244,25 +1228,13 @@ function buildLandmarkFootprints(lm, gy) {
   if (id === 'seoul-forest') return [];
   if (id === 'botanic-greenhouse') {
     // 원형 기단(R0 + 1.4m) 48각 폴리곤 충돌, 외곽 광장,호수원 보행로는 그대로 개방
-    const o = BOTANIC_SPEC, r = o.R0 + 1.4, pts = new Float32Array(o.segs * 2);
-    for (let i = 0; i < o.segs; i++) {
-      const a = (i / o.segs) * Math.PI * 2;
-      pts[i * 2] = x + Math.cos(a) * r;
-      pts[i * 2 + 1] = z + Math.sin(a) * r;
-    }
-    return [{ pts, x0: x - r, x1: x + r, z0: z - r, z1: z + r, top: gy + o.rimY, _landmark: true }];
+    const o = BOTANIC_SPEC;
+    return [roundFootprint(x, z, o.R0 + 1.4, o.segs, gy + o.rimY)];
   }
   if (id === 'gocheok-dome') {
     // OSM 외곽 34점 폴리곤(기단 k=1.03) 그대로 충돌 처리 (타원 AABB 대비 외곽 광장 보행 공간 보존)
     const R = LandmarkAssembler.orientPoly(GOCHEOK_DOME_OUTLINE, GOCHEOK_DOME_PLINTH_SCALE);
-    const pts = new Float32Array(R.length * 2);
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    R.forEach(([lx, lz], j) => {
-      const wx = pts[j * 2] = x + lx, wz = pts[j * 2 + 1] = z + lz;
-      if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
-      if (wz < z0) z0 = wz; if (wz > z1) z1 = wz;
-    });
-    return [{ pts, x0, x1, z0, z1, top: gy + h, _landmark: true }];
+    return [localPolyFootprint(x, z, R, 0, gy + h)];
   }
   if (id === 'hyperion') return HYPERION_TOWERS.map(([cx, cz, w, d, h, dy, ry]) => rotRectFootprint(x + cx, z + cz, -w / 2 - 2.5, w / 2 + 2.5, -d / 2 - 2.5, d / 2 + 2.5, ry, gy + dy + h));
   const rects = LM.fpRects[id];
@@ -1292,19 +1264,26 @@ export function createLandmarkManager({
 
   // One shared, lazy elevation atlas for the station blocks only.
   let frontage, probes;
+  function streetTexture(path, uniform, linear = false) {
+    const image = new Image();
+    const texture = new THREE.Texture(image);
+    texture.flipY = false;
+    if (linear) {
+      texture.generateMipmaps = false;
+      texture.minFilter = THREE.LinearFilter;
+    }
+    image.onload = () => {
+      if (disposed) return;
+      texture.needsUpdate = true;
+      uniform.value = texture;
+    };
+    image.src = path;
+    return texture;
+  }
   function gangnamFrontage() {
     if (!frontage && typeof Image !== 'undefined') {
-      const image = new Image();
-      frontage = new THREE.Texture(image);
-      frontage.flipY = false;
-      image.onload = () => { if (!disposed) { frontage.needsUpdate = true; wetFrontage.value = frontage; } };
-      image.src = 'textures/gangnam_frontage.webp';
-      const light = new Image();
-      probes = new THREE.Texture(light);
-      probes.flipY = probes.generateMipmaps = false;
-      probes.minFilter = THREE.LinearFilter;
-      light.onload = () => { if (!disposed) { probes.needsUpdate = true; streetIrradiance.value = probes; } };
-      light.src = 'textures/gangnam_irradiance.webp';
+      frontage = streetTexture('textures/gangnam_frontage.webp', wetFrontage);
+      probes = streetTexture('textures/gangnam_irradiance.webp', streetIrradiance, true);
     }
     return frontage;
   }
@@ -1348,11 +1327,17 @@ export function createLandmarkManager({
     borrowedBindings.add(detach);
     tex.addEventListener('dispose', detach);
   };
+  const pbrSlots = ['normalMap', 'roughnessMap'];
+  function heritageMaterial() {
+    const mat = mats.heritage.clone();
+    for (const slot of pbrSlots) bindSharedPbr(mat, slot, mat[slot]);
+    allMats.push(mat);
+    return mat;
+  }
   const srcMats = pbrSource?.mats;
   if (srcMats) {
     for (const [k, sk] of [['stone', 'wall'], ['heritage', 'shop'], ['accent', 'wall'], ['glass', 'glass'], ['metal', 'glass']]) {
-      bindSharedPbr(mats[k], 'normalMap', srcMats[sk]?.normalMap);
-      bindSharedPbr(mats[k], 'roughnessMap', srcMats[sk]?.roughnessMap);
+      for (const slot of pbrSlots) bindSharedPbr(mats[k], slot, srcMats[sk]?.[slot]);
     }
   }
 
@@ -1362,40 +1347,14 @@ export function createLandmarkManager({
 
   // Bosingak's painted timber and tiles share one draw. Keep their own
   // colours in the night wash instead of adding flat amber to every surface.
-  const bellPaint = mats.heritage.clone();
+  const bellPaint = heritageMaterial();
   bellPaint.onBeforeCompile = shader => {
     const tag = '#include <emissivemap_fragment>';
     shader.fragmentShader = shader.fragmentShader.replace(tag, tag + '\ntotalEmissiveRadiance *= vColor.rgb;');
   };
-  for (const slot of ['normalMap', 'roughnessMap']) bindSharedPbr(bellPaint, slot, bellPaint[slot]);
-  allMats.push(bellPaint);
 
-  // Commons: National Assembly Building of South Korea night view.jpg.
-  // Estimated downlight falloff in model metres, independent of terrain height.
-  const assemblyWash = mats.heritage.clone();
-  assemblyWash.emissive.setHex(0xffffff);
-  assemblyWash.onBeforeCompile = shader => {
-    const varying = 'varying float vAssemblyHeight;\n';
-    shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nvAssemblyHeight = position.y;');
-    shader.fragmentShader = varying + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
-      #include <emissivemap_fragment>
-      float h = vAssemblyHeight;
-      vec3 wash = h > 40.0
-        ? vec3(.82, .95, 1.) * (1. - .92 * smoothstep(42., 57., h))
-        : h > 34.0
-          ? vec3(1.4, 1.13, .75) * (.2 + smoothstep(34., 37., h))
-          : vec3(.92, .96, 1.) * (.14 + 1.6 * smoothstep(24., 33., h));
-      totalEmissiveRadiance *= wash * vColor.rgb;
-    `);
-  };
-  for (const slot of ['normalMap', 'roughnessMap']) bindSharedPbr(assemblyWash, slot, assemblyWash[slot]);
-  allMats.push(assemblyWash);
-
-  const blueRoofMaterial = mats.heritage.clone();
+  const blueRoofMaterial = heritageMaterial();
   blueRoofMaterial.emissive.setHex(0x193d78);
-  for (const slot of ['normalMap', 'roughnessMap']) bindSharedPbr(blueRoofMaterial, slot, blueRoofMaterial[slot]);
-  allMats.push(blueRoofMaterial);
 
   // Zero-GC 프러스텀 컬링 스크래치
   const _projMat = new THREE.Matrix4();
@@ -1406,12 +1365,18 @@ export function createLandmarkManager({
   let khs, pendingPalace;
   function loadPalace(){
     pendingPalace ??= import('./palace-detail.js').then(({heritageStream})=>{
+      // A pending module import may finish after its scene was removed.
+      if (disposed) return;
       khs=heritageStream(THREE,getGltfLoader,disposeGlb,heightAt,pbrSource,(x,z)=>{
-    const base=heightAt(x,z);
-    const h=Math.max(base,platformAt(x,z,base,1.3),coll?.surfaceAt?.(x,z,base,1.3)??base);
-    return Math.min(h,base+1.3);
-  },SEOKJOJEON_SPEC,root,renderer);
-    }).catch(error=>{ pendingPalace=null; console.warn("Palace details",error); });
+        const base=heightAt(x,z);
+        const h=Math.max(base,platformAt(x,z,base,1.3),coll?.surfaceAt?.(x,z,base,1.3)??base);
+        return Math.min(h,base+1.3);
+      },SEOKJOJEON_SPEC,root,renderer);
+    }).catch(error=>{
+      if (disposed) return;
+      pendingPalace=null;
+      console.warn("Palace details",error);
+    });
   }
   let SR = new Float64Array(0), SX = SR, SZ = SR, sK = 0;
   const footprints = [], viewWalls = [];
@@ -1451,7 +1416,7 @@ export function createLandmarkManager({
       boundR: Math.max(meta.r, meta.h * 0.55) + 30,
       nearGroup,
       farMesh,
-      heritageMaterial: meta.id === 'assembly' ? assemblyWash : meta.id === 'cheongwadae' ? blueRoofMaterial : meta.id === 'bosingak' ? bellPaint : mats.heritage,
+      heritageMaterial: meta.id === 'cheongwadae' ? blueRoofMaterial : meta.id === 'bosingak' ? bellPaint : mats.heritage,
       loadRegion,
       nearLoaded: false,
       nearFetched: false, // 한 번이라도 빌더를 받아 조립했는지 (LRU 해제 후에도 유지, 지연 로딩 검증용)
@@ -1637,7 +1602,7 @@ export function createLandmarkManager({
     groundFit().then(G => {
       if (disposed || gen !== e.nearGen || !e.fitMs) { e.fitPending = false; return; }
       if (!G) { e.fitPending = false; e.fitErr = 'landmark-ground.js: ' + (groundFitErr || 'load failed'); return; }
-      const ms = e.fitMs, done = f => { e.fitPending = false; e.fit = f; e.fitRuns = 0; e.fitErr = f ? '' : 'prepare: no house polygons'; e.fitMs = null; };
+      const ms = e.fitMs, done = f => { e.fitPending = false; e.fit = f; e.fitRuns = 0; e.fitErr = f ? '' : 'no houses'; e.fitMs = null; };
       // prepareSteps: the same fit in 6 ms slices (one hanok village took 130 to 190 ms in a single task); node or old module: in one go
       const it = typeof document !== 'undefined' && G.prepareSteps?.(e, ms);
       if (!it) { try { e.fit = G.prepare(e, ms); done(e.fit); } catch (err) { e.fitPending = false; e.fitErr = String(err); e.fitMs = null; } return; }
@@ -1756,7 +1721,7 @@ export function createLandmarkManager({
         if (disposed || gen !== e.nearGen) return e;
         e.nearPromise = null; // 네트워크 실패 시 다음 접근에서 재시도 (2s, 4s, ... 최대 60s 간격: 매 프레임 재요청 폭주 방지)
         e.retryAt = performance.now() + Math.min(60000, 2000 * 2 ** (e.fails = (e.fails || 0) + 1) / 2);
-        console.warn('[landmarks] near builder load failed', e.id, e.fails, err);
+        console.warn('[landmarks] load failed', e.id, e.fails, err);
         return e;
       });
     }
@@ -1782,7 +1747,7 @@ export function createLandmarkManager({
     nightGlowTint.value = lit(1, 0);
     if (LM.skyline) farMat.emissive.setScalar(lit(1, .35));
     mats.glass.emissiveIntensity = (preset.glassGlow ?? 0.06) * 1.15;
-    for (const [m, ...k] of [[mats.stone, .14, .04], [mats.metal, .09, .03], [mats.heritage, .24, .12], [assemblyWash, .84, .32], [bellPaint, .66, .38, .18],
+    for (const [m, ...k] of [[mats.stone, .14, .04], [mats.metal, .09, .03], [mats.heritage, .24, .12], [bellPaint, .66, .38, .18],
       [blueRoofMaterial, .32, .14], [mats.glow, 1.85, 1.15, lastTodId === 'morning' ? .35 : .18]]) m.emissiveIntensity = lit(...k);
     for (const e of entries) syncGlb(e);
     showTrim();

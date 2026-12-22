@@ -99,7 +99,8 @@ function panoramaCoverage(tiles, {x,y,z}, frustum, box) {
 // into the displayed one over the next cycle instead of replacing it at once:
 // the pane shader assumes a 38 m ball, and a hard swap between two centres
 // makes every nearer reflection jump.
-export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, loadPbr, facadeTiles, anchor}) {
+// ticks: ms per face at 512 px, Ultra and High. restMs: per face once the view is still.
+export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, loadPbr, facadeTiles, anchor, ticks=[48,66,100], restMs=2000}) {
   const view = new T.PerspectiveCamera(90,1,1.15,165);
   const origin = new T.Vector3(), centre = new T.Vector3(), next = new T.Vector3();
   const frustum = new T.Frustum(), clip = new T.Matrix4(), box = new T.Box3();
@@ -118,6 +119,15 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
   // holds the last complete strip while it is blended in.
   let show=target(), done=target(), write=target(), face=0, due=0, preset, stopped=false, dome;
   let fading=false, fadeLast=0, fadeEnd=0, rest=true;
+  // Cars, people and street furniture are a few pixels of a 256 px face and
+  // move faster than a strip refreshes, while each costs a draw per face.
+  // The capture keeps buildings, terrain, water, signs on walls and lamps.
+  const SMALL=/^(seoul-ai-traffic|ambient-crowd|seoul-cyclists|pedestrian-|npc|street-clutter|seoul-street-furniture|speed-|street-boxes|ground-boxes|docked-bikes|road-covers|conv-tables|alley-mirrors|exit-nosmoke|bus-stops|bus-boards|school-|recycling-bins|power-wires)/;
+  const hidden=[];
+  // A still view keeps its strip: the same origin, sun and time of day give the
+  // same faces. Refresh slowly then, for lit windows and the moving sun.
+  const stillAt=new T.Vector3(1e9,0,0);
+  let stillSun='', still=0;
   const blend = new T.ShaderMaterial({
     uniforms: { strip: { value: null }, weight: { value: 1 } },
     vertexShader: `
@@ -201,7 +211,8 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       coverage=panoramaCoverage(facadeTiles,pos,frustum,box);
     }
-    const tick=size===512 ? 24 : env.quality==='ultra' ? 32 : 49;
+    // One face per 100 ms (four per 0.4 s) on High; the strip lags at most 6 m at 14 m/s.
+    const tick=ticks[size===512 ? 0 : env.quality==='ultra' ? 1 : 2];
     due=now+tick;
     const sparse=!(coverage&(JUNCTION|CAPTURE));
     if (!(coverage&(DISTANT|CAPTURE))) {
@@ -229,16 +240,28 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
       // Exclude last cycle's reflections from this capture. Otherwise two
       // opposing panes repeatedly feed back into one another.
       u.uBlockMix.value=0;
+      // This target has one sample per texel. Without a firm cut every faint
+      // twig texel turns solid and bare crowns look leafy in the glass.
+      if (u.uTwigCut) u.uTwigCut.value=.6;
       shadow.autoUpdate=shadow.needsUpdate=false;
       renderer.setRenderTarget(write);
+      // globalThis.__koopReflectAll = 1 keeps everything in the capture for an A/B.
+      if (!globalThis.__koopReflectAll) for (const o of scene.children) if (o.visible && SMALL.test(o.name)) { o.visible=false; hidden.push(o); }
       renderer.render(scene,view);
     } finally {
+      for (const o of hidden.splice(0)) o.visible=true;
       u.uBlockMix.value=weight;
+      if (u.uTwigCut) u.uTwigCut.value=0;
       renderer.setRenderTarget(previous);
       shadow.autoUpdate=auto; shadow.needsUpdate=pending;
     }
     if (++face===4) {
       face=0;
+      // Two complete strips from the same place in the same light: slow down.
+      const sun=preset+':'+(env.sunDir?.toArray?.().map(v=>v.toFixed(2)).join() ?? '');
+      still=origin.distanceToSquared(stillAt)<.09 && sun===stillSun ? still+1 : 0;
+      stillAt.copy(origin); stillSun=sun;
+      if (still>1 && restMs && !globalThis.__koopReflectAll) due=now+restMs;
       [done,write]=[write,done];
       next.copy(origin);
       if (u.uBlockMix.value<1) {

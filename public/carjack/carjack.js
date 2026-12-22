@@ -729,7 +729,7 @@ export function createCarjack(g) {
   let exitA = null;
   function exitCar() {
     const F = fl(), sp = curSpec();
-    if (!sp || sp.kind === 'plane' || sp.kind === 'heli' || C.raceLock || C.raceMode) return false;
+    if (!sp || sp.kind === 'plane' || sp.kind === 'heli' || sp.kind === 'boat' || C.raceLock || C.raceMode) return false;
     const v = C.speed, yaw = C.yaw, root = F.root;
     const seat = root.localToWorld(new THREE.Vector3(-sp.width * 0.21, 0.35, sp.kind === 'bus' ? -sp.length * 0.38 : 0));
     g.setMode('walk'); radioOn(-1);

@@ -23,13 +23,29 @@ TILES = {}
 
 
 def maps(path):
-    """Two matching 512 px atlases. Insets keep borders clear under mip filtering."""
-    surfaces = np.zeros((512, 512, 4), dtype=np.float32)
+    """Two matching atlases, drawn at 1024 px.
+
+    Coordinates below count in 64 units per tile. Insets keep borders clear
+    under mip filtering.
+    """
+    fine = 128
+    surfaces = np.zeros((8*fine, 8*fine, 4), dtype=np.float32)
     emission = np.zeros_like(surfaces)
     rng = np.random.default_rng(1926)
-    y, x = np.mgrid[0:64, 0:64]
+    y, x = (np.mgrid[0:fine, 0:fine]+.5)*64/fine-.5
     u, v = np.clip((x - 3) / 57, 0, 1), np.clip((y - 3) / 57, 0, 1)
-    noise = rng.normal(0, 1.8, (64, 64))
+
+    def cloud(n):
+        """Smooth noise with n lumps across a tile."""
+        p = np.pad(rng.normal(0, 1, (n, n)), ((0, 2), (0, 2)), mode='wrap')
+        gx, gy = np.clip(x/64, 0, 1)*n, np.clip(y/64, 0, 1)*n
+        i, j = gx.astype(int), gy.astype(int)
+        s, t = gx-i, gy-j
+        s, t = s*s*(3-2*s), t*t*(3-2*t)
+        return ((p[j,i]*(1-s)+p[j,i+1]*s)*(1-t) + (p[j+1,i]*(1-s)+p[j+1,i+1]*s)*t)
+
+    # Coarse aggregate, weathering clouds and fine chisel marks (all invented).
+    noise = 6*rng.normal(0, 1, (fine, fine)) + 5*cloud(40) + 4*cloud(9) + 5*cloud(3)
     edge = np.minimum.reduce((u, 1-u, v, 1-v))
     diag = np.minimum(abs(u-v), abs(u+v-1))
     wash = .28 + .72 * np.exp(-((u-.5)**2 / (.09+.24*v) + (v/.83)**2))
@@ -40,33 +56,35 @@ def maps(path):
     def tile(key, albedo, lamp=0):
         i = len(TILES)
         assert i < 64 and key not in TILES
-        a, b = 64*(i % 8), 64*(i // 8)
-        TILES[key] = (a + 3.5, b + 3.5)
+        a, b = fine*(i % 8), fine*(i // 8)
+        TILES[key] = (64*(i % 8) + 3.5, 64*(i // 8) + 3.5)
         for dest, color in [(surfaces, albedo), (emission, lamp)]:
-            # Snap only the baked colours to 5-bit steps before PNG compression.
-            rgb8 = np.rint(np.asarray(color)/8)*8
-            dest[b:b+64, a:a+64, :3] = np.clip(rgb8,0,255) / 255
-            dest[b:b+64, a:a+64, 3] = 1
+            dest[b:b+fine, a:a+fine, :3] = np.clip(np.asarray(color),0,255) / 255
+            dest[b:b+fine, a:a+fine, 3] = 1
 
     # Keep the stone dark in the reveal, bright at the arris. A cornice
     # shelters the top of each panel even when nearby shadows are disabled.
-    grain = (noise + np.sin(x/4) + np.cos(y/5)) / 255
+    grain = noise / 255
     shade = 1 - .26*np.exp(-18*(1-v)) - .08*np.exp(-28*v)
     flutes = 1 - .105*np.maximum(np.cos(10*pi*u),0)**6
     ashlar = (v*12+.045) % 1
     for key, tone, rows, bright in [
-        ('base', (157, 152, 142), 5, .51), ('pier', (201, 192, 176), 9, .93),
-        ('dressed', (211, 205, 192), 4, .92), ('joint', (102, 98, 90), 0, .22),
-        ('cap', (226, 220, 205), 0, .93), ('lintel', (161, 156, 144), 0, .52),
-        ('tower', (180, 173, 157), 4, .96),
+        ('base', (150, 145, 135), 5, .51), ('pier', (186, 178, 163), 9, .93),
+        ('dressed', (190, 184, 170), 4, .92), ('joint', (102, 98, 90), 0, .22),
+        ('cap', (198, 192, 178), 0, .93), ('lintel', (161, 156, 144), 0, .52),
+        ('tower', (176, 169, 154), 4, .96),
     ]:
         scalar = (1+grain)*shade
         if rows:
+            # Narrow recessed joint with a lit arris above it. Blocks differ in tone.
+            course = np.floor(v*rows+.03)
             seam = (v*rows+.03) % 1
-            scalar *= np.where(seam < .083,.75,np.where(seam < .17,1.06,1))
+            scalar *= np.where(seam < .05,.60,np.where(seam < .085,1.07,1))
+            column = np.zeros_like(u) if key == 'pier' else np.floor(u*3+.5*course+.03)
+            scalar *= 1+.055*np.sin(course*12.9+column*78.2+rows)
             if key != 'pier':
-                vert = (u*3+.5*np.floor(v*rows)+.03) % 1
-                scalar *= np.where(vert < .055,.77,1)
+                vert = (u*3+.5*course+.03) % 1
+                scalar *= np.where(vert < .026,.62,np.where(vert < .045,1.05,1))
             else:
                 scalar *= flutes
         # Avoid one glowing spot per stone course. Falloff is continuous
@@ -79,16 +97,16 @@ def maps(path):
         tile(key,rgb(*tone,scalar),rgb(196,152,103,wall*bright*scalar))
 
     arris = (.84 + .16*np.exp(-6*u))*(1-.23*np.exp(-10*(1-u)))
-    pillar = (1+grain)*flutes*shade*arris*np.where(ashlar < .12,.72,1)
+    pillar = (1+grain)*flutes*shade*arris*np.where(ashlar < .055,.62,np.where(ashlar < .09,1.05,1))*(1+.05*np.sin(np.floor(v*12+.045)*12.9))
     beam = np.exp(-(u/(.34+1.56*v))**2)
     pool = .3 + (.34 + .65*np.exp(-3.1*v))*beam + .25*v**7
-    tile('pilaster',rgb(206,197,183,pillar),rgb(255,198,126,pool*pillar))
+    tile('pilaster',rgb(190,181,166,pillar),rgb(255,198,126,pool*pillar))
 
 
     for key, c, e in [
         ('recess', (38, 44, 47), 0), ('bronze', (99, 58, 33), (59, 38, 15)),
         ('brass', (219, 178, 110), (248, 190, 110)), ('trim', (62, 73, 79), 0),
-        ('frame', (103, 124, 131), 0), ('aluminium', (180, 198, 205), 0),
+        ('frame', (103, 124, 131), 0), ('aluminium', (176, 183, 186), 0),
         ('steel', (129, 148, 155), 0), ('tile', (98, 131, 120), 0),
         ('patina', (98, 144, 134), (34, 54, 50)), ('clock', (26, 43, 60), (31, 45, 66)),
         ('ivory', (255, 244, 212), (255, 220, 161)), ('ice', (179, 214, 223), (147, 210, 240)),
@@ -107,7 +125,7 @@ def maps(path):
         return np.exp(-((u-cx)/w)**2 - ((v-cy)/h)**2)
 
     def frame(s):
-        return np.where(edge < .03,.08,s)
+        return np.where(edge < .024,.08,s)
 
     # Reading rooms. Vary shelf heights and blind positions between floors.
     sash = [(40,53,62), (221,166,105), (248,221,174),
@@ -116,7 +134,7 @@ def maps(path):
         roller = (.67,.84,.91,.78,.96,.87)[i]
         drop = (v>roller) | (v<.07)
         bars = (abs(u-.5)<.026) | (abs(v-.66)<.019) | (edge<.047)
-        tint = .75 + .38*v + .1*np.cos(4*u+i)
+        tint = .80 + .55*v + .22*np.exp(-((v-.52-.06*np.cos(5*u+i))/.10)**2)
         panel = .37 + .43*v + .38*spot(.5,.74,.62,.22)
         panel = np.where(drop,.35+.08*np.cos(108*v),panel)
         for k in range(2):
@@ -126,7 +144,7 @@ def maps(path):
             panel *= np.where(rect(x0,.13,x0+.37,rack) & (v*9%1<.18),.49,1)
             if (i+k)%2:
                 panel += .84*rect(x0+.056,.595,x0+.26,.62)
-        pane = rgb(65,91,103,tint) + rgb(35,23,15,panel)
+        pane = rgb(56,70,76,tint) + rgb(42,31,22,panel)
         tile('sash'+str(i),np.where(bars[...,None],(40,43,44),pane*shade[...,None]),
              rgb(*lamp,np.where(bars,.065,panel)))
 
@@ -177,43 +195,46 @@ def maps(path):
     for i in range(16):
         tone, office = divmod(i,4)
         diagonal = (u-v) if tone%2 else (u+v-1)
-        glazing = (.68+.145*tone)*(.82+.25*v+.05*np.cos(4*u+tone))
-        glazing *= np.where((edge<.03) | (diag<.023),.42,1)
-        glazing *= np.where(abs(diagonal-.047)<.021,.65,1)
+        # Neutral low-iron glass. The sky reflection comes from the environment,
+        # so the texture only holds what stands behind the pane: slab edge,
+        # ceiling, blinds and the white bracing (its layout is an estimate).
+        glazing = (.80+.10*tone)*(.86+.22*v)
+        slab = np.exp(-((v-.955)/.030)**2)
+        brace = np.exp(-(diagonal/.020)**2)
+        shadow = np.exp(-((diagonal-.05)/.022)**2)
         inside = room(tone+office)
-        seam = (diag<.019) | (edge<.015)
-        facet = np.where(diag<.042,.14,0)
-        day = rgb(90,145,166,glazing) + rgb(31,33,37,inside+facet)
-        day += rgb(106,127,134,(abs(diagonal)<.014))
-        mantle = .33+.061*tone+.28*v
-        night = rgb(55,123,169,mantle) + rgb(94,175,205,facet)
-        lamp = [(0,0,0),(54,79,91),(169,185,188),(223,160,94)][office]
-        night += rgb(*lamp,inside)
-        night *= np.where(seam,.19,1)[...,None]
+        day = rgb(96,114,118,glazing*(1-.30*shadow)) + rgb(58,58,54,inside*.8)
+        day += rgb(120,124,122,.60*slab) + rgb(104,110,110,.60*brace)
+        day = np.where((edge<.012)[...,None],rgb(120,126,128,np.ones_like(u)),day)
+        mantle = .30+.05*tone+.32*v
+        night = rgb(34,47,56,mantle)
+        lamp = [(14,18,22),(56,66,70),(212,220,216),(240,192,132)][office]
+        night += rgb(*lamp,inside*1.12+.55*slab)
+        night *= (1-.55*brace)[...,None]*np.where(edge<.014,.15,1)[...,None]
         tile('wave'+str(i),day,night)
 
     # Reflections from the existing cove span two folded bays over the
     # atrium, gradually revealing the diagonal struts up to the roof.
     for i in range(2):
         edge_light = .36+.65*((i+v)/2)**2
-        frame_light = np.where(diag<.028,.42,np.where(diag<.05,1.16,1))
-        tile('brow'+str(i),rgb(95,145,170,frame_light*(.63+.21*v)),
-             rgb(80,167,218,frame_light*edge_light))
+        frame_light = np.where(diag<.011,1.7,np.where(diag<.03,.80,1))
+        tile('brow'+str(i),rgb(92,112,118,frame_light*(.70+.25*v)),
+             rgb(112,140,152,frame_light*edge_light*.66))
 
     for i in range(6):
-        bars = (edge<.023) | (abs(v-.18)<.032) | (abs(u-.5)<.018)
+        bars = (edge<.016) | (abs(v-.18)<.014) | (abs(u-.5)<.009)
         room_light = [(18,27,37),(37,54,66),(212,229,235),
                       (55,81,99),(211,164,107),(76,112,130)][i]
         glow = np.where(bars,.14,room(i))
-        tile('office'+str(i),rgb(69,108,130,np.where(bars,.47,.68+.24*v+.03*i)) +
+        tile('office'+str(i),rgb(76,94,100,np.where(bars,1.45,.74+.26*v+.03*i)) +
              rgb(39,31,21,glow),rgb(*room_light,glow))
     for i in range(4):
-        bar = np.where((edge<.031) | ((u*4)%1<.057),.47,1)
-        tile('rim'+str(i),rgb(153,184,199,bar*(.72+.1*i)),
-             rgb(119,205,241,bar*(.68+.102*i)*(.78+.22*v)))
+        bar = np.where((edge<.014) | ((u*4)%1<.026),1.22,1)
+        tile('rim'+str(i),rgb(126,142,148,bar*(.74+.08*i)),
+             rgb(128,152,164,bar*(.42+.08*i)*(.78+.22*v)))
 
     def save(name, data):
-        img = bpy.data.images.new(name, width=512, height=512, alpha=False)
+        img = bpy.data.images.new(name, width=data.shape[1], height=data.shape[0], alpha=False)
         img.pixels.foreach_set(data.ravel())
         img.filepath_raw = str(path / (name + '.png'))
         img.file_format = 'PNG'
@@ -284,7 +305,7 @@ class Batch:
 shell = Batch('Structure', .72, .08, False)
 metal = Batch('Alloy', .37, .61, False)
 stone = Batch('DressedGranite', .84, .02, True)
-glass = Batch('CurtainWall', .24, .49, True)
+glass = Batch('CurtainWall', .09, .55, True)
 lamps = Batch('ClockAndUplights', .46, .28, True)
 LIB = -4.8
 
@@ -549,8 +570,13 @@ def curtain():
             else:
                 glass.face(corners,'rim'+str(min(3,(j-15)//2)),n)
             # Raised mullions cross the fold continuously. Night cove follows the brow.
-            metal.face([a+n*.03, a+(b-a)*.039+n*.03, d+(c-d)*.039+n*.03, d+n*.03], 'trim', n)
-            metal.face([a+n*.059,b+n*.059,b+(c-b)*.033+n*.059,a+(d-a)*.033+n*.059],'trim',n)
+            # Vertical fins stand 20 cm proud, the transoms sit just off the glass.
+            side = (b-a).normalized()
+            fa, fd, w = a+n*.20, d+n*.20, side*.075
+            metal.face([fa, fa+w, fd+w, fd], 'aluminium', n)
+            metal.face([a, fa, fd, d], 'steel', -side)
+            metal.face([a+w, fa+w, fd+w, d+w], 'steel', side)
+            metal.face([a+n*.059,b+n*.059,b+(c-b)*.026+n*.059,a+(d-a)*.026+n*.059],'aluminium',n)
             if j in (15,19):
                 lamps.face([a+n*.071,b+n*.071,b+(c-b)*.096+n*.071,a+(d-a)*.096+n*.071], 'ice', n)
     for side in [-1,1]:
@@ -568,7 +594,7 @@ def curtain():
                 if j < 15:
                     shift = Vector((side*.11, 0, 0))
                     metal.face([pts[0]+shift,pts[0]+(pts[1]-pts[0])*.052+shift,
-                                pts[3]+(pts[2]-pts[3])*.052+shift,pts[3]+shift], 'trim', (side,0,0))
+                                pts[3]+(pts[2]-pts[3])*.052+shift,pts[3]+shift], 'aluminium', (side,0,0))
                 if j in (1,5,9,13,15):
                     shift = Vector((side*.07,0,0))
                     metal.face([pts[0]+shift,pts[1]+shift,pts[1]+shift+Vector((0,.18,0)),
@@ -612,7 +638,8 @@ def export():
             group.finish(textures)
         raw = path / 'hall.glb'
         bpy.ops.export_scene.gltf(filepath=str(raw), export_format='GLB', export_yup=True,
-                                  export_animations=False, export_cameras=False, export_lights=False)
+                                  export_animations=False, export_cameras=False, export_lights=False,
+                                  export_image_format='JPEG', export_image_quality=86)
         packed = path / 'packed.glb'
         subprocess.run([ROOT/'node_modules/.bin/gltfpack', '-i', raw, '-o', packed,
                         '-km', '-vp', '16', '-vt', '14', '-vn', '8'], check=True)

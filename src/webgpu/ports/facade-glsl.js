@@ -4,7 +4,7 @@ import * as TSL from 'three/tsl';
 import { DataArrayTexture, DataTexture, Matrix3, Matrix4, UniformArrayNode, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { walk } from './facade-glsl-parse.js';
 
-const { Fn, If, Loop, Break, Continue, Discard, attribute, float, int, uint, bool, renderGroup, select, texture, textureSize, uniform, varyingProperty } = TSL;
+const { Fn, If, Loop, Break, Continue, Discard, attribute, float, int, uint, bool, renderGroup, property, select, texture, textureSize, uniform, varyingProperty } = TSL;
 
 const SIZE = { bool: 1, int: 1, uint: 1, float: 1, vec2: 2, vec3: 3, vec4: 4, ivec2: 2, ivec3: 3, ivec4: 4, uvec2: 2, uvec3: 3, uvec4: 4, bvec2: 2, bvec3: 3, bvec4: 4, mat2: 2, mat3: 3, mat4: 4 };
 const isMat = t => /^mat/.test(t), isSampler = t => /sampler/.test(t);
@@ -153,7 +153,7 @@ function makeUniform(t, read, size, shared) {
       }
     };
     fill();
-    const n = on(new UniformArrayNode(cells, isMat(t) ? 'vec4' : vecOf(baseOf(t), 4)), fill), part = 'xyzw'.slice(0, width);
+    const n = on(group(new UniformArrayNode(cells, isMat(t) ? 'vec4' : vecOf(baseOf(t), 4))), fill), part = 'xyzw'.slice(0, width);
     return { t, size, item: i => {
       const cell = c => { const v = n.element(cols === 1 ? N(i) : N(i).mul(cols).add(c)); return width === 4 ? v : v[part]; };
       return { t, n: cols > 1 ? TSL[t](...Array.from({ length: cols }, (_, c) => cell(c))) : cell(0) };
@@ -187,10 +187,12 @@ export class Program {
   global(n) {
     if (this.root.has(n)) return this.root.get(n);
     const g = this.vars.get(n);
-    let v = this.names(n, g);
+    let v = g?.kind === 'global' ? null : this.names(n, g);
     if (!v && g) {
-      if (g.kind === 'varying') v = { t: g.t, n: varyingProperty(g.t.startsWith('i') ? 'float' : g.t, 'kg_' + n), set: true };
+      if (g.kind === 'varying' && g.array) v = this.varyings(g);
+      else if (g.kind === 'varying') v = { t: g.t, n: varyingProperty(g.t === 'int' ? 'float' : g.t, 'kg_' + n), set: true };
       else if (g.kind === 'attribute') v = { t: g.t, n: attribute(g.n, g.t) };
+      else if (g.kind === 'global') v = { t: g.t, n: property(g.t, 'kgv_' + n), plain: true };
       else if (g.kind === 'const') v = g.array ? this.list(g) : as(this.value(g.init, this.root), g.t);
       else throw new Error(`GLSL: no value for ${g.kind} ${n}`);
     }
@@ -292,13 +294,23 @@ export class Program {
     return { t, n: start.toVar() };
   }
 
+  // The stages pass no arrays. Each entry travels on its own, so the index has to be a number known now.
+  varyings(g) {
+    const items = Array.from({ length: this.value(g.size, this.root).lit }, (_, i) => ({ t: g.t, n: varyingProperty(g.t, `kg_${g.n}_${i}`), set: true }));
+    return { t: g.t, size: items.length, entries: true, item: i => { if (i.lit === undefined) throw new Error('GLSL: index of varying ' + g.n); return items[i.lit]; } };
+  }
+  // Globals that start with a value get it at the top of main().
+  begin() {
+    for (const g of this.tree.globals) if (g.kind === 'global' && g.init) { const v = this.global(g.n); v.n.assign(N(wide(as2(this.value(g.init, this.root), g.t), g.t))); }
+  }
+
   // ---- functions ----
-  // A function that reads a texture, writes a parameter or returns a struct is expanded where it is called.
+  // A function that reads a texture, writes a parameter or global, or returns a struct is expanded where it is called.
   inlined(n, busy = new Set()) {
     const all = this.tree.functions.get(n);
     if (!all || busy.has(n)) return false;
     return all.some(f => f.inline ??= f.t === 'void' || this.tree.structs.has(f.t) || f.params.some(p => p.out || isSampler(p.t) || this.tree.structs.has(p.t))
-      || this.uses(f).some(g => g.size || isSampler(g.v.t)) || this.calls(f).some(c => TEXTURE.has(RENAME[c] || c) || this.inlined(c, new Set([...busy, n]))));
+      || this.uses(f).some(g => g.size || isSampler(g.v.t) || g.v.plain && reassigned(f.body).has(g.n)) || this.calls(f).some(c => TEXTURE.has(RENAME[c] || c) || this.inlined(c, new Set([...busy, n]))));
   }
   calls(f) { const s = new Set(); walk(f.body, x => { if (x.k === 'call') s.add(x.n); }); return [...s]; }
   // Uniforms and varyings a function reads, also through the functions it calls.
@@ -415,6 +427,16 @@ export class Program {
   loop(s, scope, ret) {
     const top = this.scope(scope), i = s.init?.k === 'let' && s.init.vars.length === 1 && s.init.vars[0], c = s.c, step = s.step;
     const simple = i && c?.k === 'bin' && c.a.k === 'id' && c.a.n === i.n && step?.k === 'set' && step.l.n === i.n && (step.op === '+' || step.op === '-') && !reassigned(s.body).has(i.n);
+    // Entries of a varying array can only be reached by number: write such a loop out.
+    if (simple && c.op === '<' && step.op === '+') {
+      let listed = false;
+      walk(s.body, x => { listed ||= x.k === 'at' && x.o.k === 'id' && this.vars.get(x.o.n)?.kind === 'varying'; });
+      const from = this.value(i.init, scope).lit, to = this.value(c.b, scope).lit;
+      if (listed && from !== undefined && to !== undefined) {
+        for (let k = from; k < to; k++) { const turn = this.scope(top); turn.set(i.n, lit(s.init.t, k)); this.run(s.body, this.scope(turn), ret); }
+        return;
+      }
+    }
     if (simple) {
       const read = e => N(as2(this.value(e, scope), s.init.t)), by = this.value(step.r, scope), name = 'kg_i' + ++serial;
       Loop({ name, type: s.init.t, start: read(i.init), end: read(c.b), condition: c.op, update: `${step.op}= ${by.t === 'one' ? 1 : by.lit}${s.init.t === 'uint' ? 'u' : s.init.t === 'float' ? '.' : ''}` }, inputs => {

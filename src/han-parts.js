@@ -1,0 +1,183 @@
+// Structure of the Han River bridges: girders, rounded piers and, for the bridges near the camera only, the small parts underneath.
+// Everything goes into the existing concrete batch. The surface is marked in uv for the shader (scripts/patches/han-water.mjs):
+//   u = -(1 + metres along the face), v = kind + t, kind 0 pier concrete, 1 deck concrete, 2 painted steel, t .05 at the top to .85 at the foot.
+// 상부 형식, 거더 수, 도장색, 교각 단면은 공개 제원이 확인되지 않아 모두 추정이다 (교량 이름에 맞춘 일반형).
+const S = [1, -1], T = .05, E = .85;
+const PIER = 0, DECK = 1, STEEL = 2;
+
+// Superstructure: I plate girders, B steel boxes, P prestressed concrete box. All others are boxes.
+const TYPE = { 5: 'I', 9: 'P', 11: 'I', 12: 'I', 14: 'I', 16: 'I', 17: 'I', 19: 'I', 21: 'P', 22: 'I', 23: 'I', 25: 'P', 26: 'P' };
+// Vertex colours are linear. Pale, slightly faded paint on most of them, orange red on Seongsu.
+const PAINT = { 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x647d74, 16: 0x7c2a14, 17: 0x5c7690, 19: 0x7a867c, 22: 0x6c7f88 };
+const mul = (c, k) => ((c >> 16 & 255) * k << 16) | ((c >> 8 & 255) * k << 8) | (c & 255) * k;
+
+// Oblong ring: two straight sides and two half circles. Unit normals only, the radius comes later.
+const N = 4, ring = [];
+for (const e of S) for (let i = 0; i < N; i++) {
+  const a = (i / (N - 1) - .5) * Math.PI * e;
+  ring.push([e, e * Math.cos(a), Math.sin(a)]);
+}
+const M = ring.length;
+
+export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
+  const nx = -b.uz, nz = b.ux, ax = [b.ux, 0, b.uz], down = [0, -1, 0], up = [0, 1, 0];
+  const uv = (k, a, z, t0 = T, t1 = E) => [-1 - a, k + t0, -1 - z, k + t0, -1 - z, k + t1, -1 - a, k + t1];
+  // One lofted ring with smooth normals: half width h across the deck, end radius r.
+  // The two rings are reused, so a lid has to be drawn before the next loft.
+  const lo = ring.map(() => [0, 0, 0]), hi = ring.map(() => [0, 0, 0]), nr = ring.map(([, x, z]) => [nx * x + b.ux * z, 0, nz * x + b.uz * z]);
+  const soft = [0, 0, 0, 0], cols = [0, 0, 0, 0], face = [0, 0, 0, 0, 0, 0, 0, 0], pair = [lo, hi];
+  const loft = (s, l, y0, h0, r0, y1, h1, r1, c0, c1 = c0, kind = PIER) => {
+    const [cx, , cz] = pt(s, l, 0);
+    for (let i = 0; i < M; i++) {
+      const [e, x, z] = ring[i], w0 = e * (h0 - r0) + r0 * x, w1 = e * (h1 - r1) + r1 * x, a = lo[i], b1 = hi[i];
+      a[0] = cx + nx * w0 + b.ux * r0 * z; a[1] = y0; a[2] = cz + nz * w0 + b.uz * r0 * z;
+      b1[0] = cx + nx * w1 + b.ux * r1 * z; b1[1] = y1; b1[2] = cz + nz * w1 + b.uz * r1 * z;
+    }
+    cols[0] = cols[1] = c1; cols[2] = cols[3] = c0;
+    face[1] = face[3] = kind + T; face[5] = face[7] = kind + E;
+    let run = 1;
+    for (let i = 0; i < M; i++) {
+      const j = (i + 1) % M, a = lo[i], z = lo[j];
+      if (ring[i][0] === ring[j][0]) { face[2] = face[4] = -run; run += Math.hypot(z[0] - a[0], z[2] - a[2]); face[0] = face[6] = -run; }
+      else {
+        // Straight side: upright boards, also where the cap widens.
+        const e = ring[i][0], u = 60 + e * 20;
+        face[2] = -u - e * (h1 - r1); face[0] = -u + e * (h1 - r1); face[4] = -u - e * (h0 - r0); face[6] = -u + e * (h0 - r0);
+      }
+      soft[1] = soft[2] = nr[i]; soft[0] = soft[3] = nr[j];
+      q(hi[j], hi[i], a, z, cols, null, face, soft); // Already wound outwards.
+    }
+    return pair;
+  };
+  const flat = [0, 0, 0, 0, 0, 0, 0, 0];
+  const lid = (p, c, side) => { for (let i = 0; i < N - 1; i++) q(p[i], p[i + 1], p[M - 2 - i], p[M - 1 - i], c, side, flat); };
+
+  // A ribbon along the deck between two offsets, following grade and bends. Heights are numbers, or functions of the station.
+  const strip = (K, l0, y0, l1, y1, c, side, kind, t0 = T, t1 = E) => {
+    const O = K.axis ??= K.map(([s]) => pt(s, 0, 0)), f0 = typeof y0 === 'function', f1 = typeof y1 === 'function';
+    let A, D;
+    for (let i = 0; i < K.length; i++) {
+      const [s, y] = K[i], [x, , z] = O[i];
+      const B = [x + nx * l0, y + (f0 ? y0(s) : y0), z + nz * l0], C = [x + nx * l1, y + (f1 ? y1(s) : y1), z + nz * l1];
+      if (i) q(A, B, C, D, c, side, uv(kind, 500 + K[i - 1][0], 500 + s, t0, t1));
+      A = B; D = C;
+    }
+  };
+
+  // Kilometre long slivers lose depth precision where they are clipped and shine through the deck. Cut them.
+  const cut = (K0, step) => {
+    const K = [K0[0]];
+    for (let i = 1; i < K0.length; i++) {
+      const [a, y] = K0[i - 1], [z, h] = K0[i], n = Math.ceil((z - a) / step);
+      for (let j = 1; j <= n; j++) K.push(j === n ? K0[i] : [a + (z - a) * j / n, y + (h - y) * j / n]);
+    }
+    return K;
+  };
+
+  const type = TYPE[bi] || 'B', paint = PAINT[bi] || 0x68787f, conc = bi === 23 ? 0xa89f90 : 0x9b9c9a;
+  const near = [], haunch = type !== 'P' ? 0 : bi === 9 ? 2.4 : 1.3;
+  const deck = (d, K0, piers = []) => {
+    const K = cut(K0, 150);
+    const h = d.w * .5, t = d.t, kind = t < 1.6 ? 'I' : type, col = kind === 'P' ? conc : paint, id = kind === 'P' ? DECK : STEEL;
+    // Slab edge and the cantilevered part of its underside. It gets darker towards the first girder.
+    const out = kind === 'P' ? h * .6 : h - (bi === 4 ? 1.2 : bi === 16 ? .7 : Math.min(2.6, h * .17)), slab = Math.min(.5, t * .3);
+    const shade = [conc, conc, mul(conc, .5), mul(conc, .5)];
+    for (const e of S) {
+      const side = [nx * e, 0, nz * e];
+      strip(K, h * e, 0, h * e, -slab, conc, side, DECK);
+      strip(K, h * e, -slab, out * e, -slab - (kind === 'P' ? .25 : 0), shade, down, DECK, .4, .4);
+    }
+    const beams = [];
+    if (kind === 'P') {
+      // Haunched box: deeper over every pier.
+      const at = [...new Set([...K.map(k => k[0]), ...piers.flatMap(p => [-32, -20, -10, 0, 10, 20, 32].map(o => p + o))])]
+        .filter(s => s >= K[0][0] && s <= K.at(-1)[0]).sort((a, z) => a - z);
+      const F = at.map(s => {
+        let i = 1; while (i < K.length - 1 && K[i][0] < s) i++;
+        const [a, y] = K[i - 1], [z, g] = K[i];
+        return [s, y + (g - y) * (s - a) / (z - a || 1)];
+      });
+      const foot = s => { let m = 0; for (const p of piers) m = Math.max(m, 1 - Math.abs(s - p) / 32); return -t - haunch * m * m; };
+      for (const e of S) strip(F, out * e, -slab - .25, h * .47 * e, foot, [col, col, mul(col, .8), mul(col, .8)], [nx * e, -.3, nz * e], DECK);
+      strip(F, h * .47, foot, -h * .47, foot, mul(col, .62), down, DECK, .4, .4);
+      beams.push([0, h * .47]);
+    } else {
+      strip(K, out, -slab, -out, -slab, mul(conc, .46), down, DECK, .4, .4);
+      const wide = kind === 'B' ? Math.min(1.5, h * .16) : 0, first = out - wide;
+      const n = Math.max(1, Math.round(first * 2 / (wide ? 8.5 : 4.4)));
+      for (let i = 0; i <= n; i++) {
+        const l = -first + 2 * first * i / n, w = wide || .02, edge = !i || i === n, dark = edge ? .62 : .34;
+        for (const e of S) {
+          const lit = edge && e * l > 0, c0 = mul(col, lit ? .72 : dark * .62), c1 = mul(col, lit ? 1 : dark);
+          strip(K, l + w * e, -slab, l + w * e, wide ? -t : .025 - t, [c0, c0, c1, c1], [nx * e, 0, nz * e], STEEL);
+        }
+        const f = wide ? w + .06 : .34;
+        strip(K, l + f, -t, l - f, -t, mul(col, .62), down, STEEL, .5, .5);
+        beams.push([l, w]);
+      }
+    }
+    near.push({ d, K, h, out, slab, t, kind, col, beams, piers });
+  };
+
+  const shafts = [];
+  // yT is the underside of the girders. The cap stops short of it to leave room for the bearings.
+  const pier = (s, yT, pw, twin) => {
+    const bot = waterY - 4, h = yT - bot; if (h < 1.2) return;
+    const top = yT - .35, capH = Math.min(1.9, h * .2), sT = top - capH, wT = Math.min(sT - .1, waterY + 1.8), half = pw * .47;
+    if (wT > bot + .5) lid(loft(s, 0, bot, half * .98, 2.5, wT, half * .92, 2.35, conc)[1], conc, up);
+    const r = twin ? Math.min(1.55, pw * .1) : 1.5, reach = pw * .3, stem = twin ? r : pw * .27;
+    if (sT > wT + .05) for (const l of twin ? [reach, -reach] : [0]) loft(s, l, wT - .1, stem, r, sT, stem, r, conc, mul(conc, .6));
+    // Hammerhead: a tapered soffit below a straight band.
+    const lower = twin ? reach + r : stem, mid = sT + capH * .5, R = 1.75;
+    lid(loft(s, 0, sT, lower, 1.65, mid, half, R, mul(conc, .55), mul(conc, .7))[0], mul(conc, .4), down);
+    lid(loft(s, 0, mid, half, R, top, half, R, mul(conc, .7), mul(conc, .5))[1], mul(conc, .4), up);
+    shafts.push([s, top, yT, half, twin ? reach + r : stem, wT, sT]);
+  };
+
+  // Parts that only matter within a few hundred metres. Called later, for one bridge at a time.
+  const detail = (sides = (e, d, K) => [K], q1 = q, pr1 = pr) => {
+    const box = (P, Q, w, h, c, k = STEEL) => pr1(P, Q, w, h, c, 0, 0, w, h, uv(k, 1, 1.5, .4, .5));
+    for (const { d, K, h, out, slab, t, kind, col, beams, piers } of near) {
+      const a = K[0][0], z = K.at(-1)[0], low = Math.min(t - .25, slab + 1.05), ax2 = NEG(ax);
+      if (kind !== 'P') for (let s = a + 3; s < z - 2; s += 6) {
+        const y = deckYAt(d, s), c = mul(col, .4), c2 = mul(col, .27), tag = uv(STEEL, 0, 2 * out, .3, .4);
+        const P = (o, l, v) => pt(s + o, l, y + v);
+        q1(P(.13, out, -slab), P(.13, -out, -slab), P(.13, -out, -low), P(.13, out, -low), [c2, c2, c, c], ax, tag);
+        q1(P(-.13, out, -slab), P(-.13, -out, -slab), P(-.13, -out, -low), P(-.13, out, -low), [c2, c2, c, c], ax2, tag);
+        q1(P(.16, out, -low), P(-.16, out, -low), P(-.16, -out, -low), P(.16, -out, -low), mul(col, .55), down, tag);
+        // Tapered brackets carry the footway beyond the outer girder.
+        if (h - out > .9) for (const e of S) {
+          const A = o => P(o, (h - .15) * e, -slab), B = o => P(o, out * e, -slab), C = o => P(o, out * e, -Math.min(t - .15, slab + 1.3)), k = [mul(col, .85), mul(col, .5), mul(col, .7), mul(col, .8)];
+          q1(A(.06), B(.06), C(.06), P(.06, (h - .15) * e, -slab - .22), k, ax, uv(STEEL, 0, 2, .4, .5));
+          q1(A(-.06), B(-.06), C(-.06), P(-.06, (h - .15) * e, -slab - .22), k, ax2, uv(STEEL, 0, 2, .4, .5));
+        }
+      }
+      // Railing posts. The two rails themselves are part of the far model.
+      for (const e of S) for (const path of sides(e, d, K)) if (path.length > 1) for (let s = path[0][0] + 1; s < path.at(-1)[0]; s += 2.5) {
+        const y = deckYAt(d, s), l = (h - .25) * e;
+        box(pt(s, l, y + .5), pt(s, l, y + 1.12), .07, .07, 0x8d9296);
+      }
+      // Steel finger joints across the road above some piers.
+      if (kind !== 'P' || piers.length) piers.forEach((s, i) => {
+        if (i % 3 || s < a + 2 || s > z - 2) return;
+        const v = o => deckYAt(d, s + o) + .016;
+        for (const e of S) q1(pt(s - .2, .5 * e, v(-.2)), pt(s + .2, .5 * e, v(.2)), pt(s + .2, (h - .5) * e, v(.2)), pt(s - .2, (h - .5) * e, v(-.2)), 0x2b2d2f, up, uv(STEEL, 0, h, .4, .5));
+      });
+      // A water main hung beside the inner face of the outer girder.
+      if (kind !== 'P' && t > 1.6) for (let i = 0; i + 1 < K.length; i++) box(pt(K[i][0], out - (beams[0][1] + .9), K[i][1] - t + .35), pt(K[i + 1][0], out - (beams[0][1] + .9), K[i + 1][1] - t + .35), .42, .42, 0x4a5458);
+    }
+    const under = near.at(-1);
+    for (const [s, top, yT, half, foot, wT, sT] of shafts) {
+      const r = near.find(o => Math.abs(deckYAt(o.d, s) - o.t - yT) < .4 || o.kind === 'P') || under;
+      for (const [l, w] of r.beams) if (Math.abs(l) < half) for (const e of r.kind === 'I' ? [0] : S) {
+        const o = l + e * w * .72;
+        box(pt(s, o, top - .02), pt(s, o, yT + .02), .8, .8, 0x24282a);
+      }
+      // Drain pipe from the deck down the downstream face.
+      const l = foot * .55, p = 1.78;
+      if (sT - wT > 1.5) { box(pt(s + p, l, wT + .3), pt(s + p, l, yT + .3), .2, .2, 0x6d7274); box(pt(s + 1.4, l, wT + .35), pt(s + p + .1, l, wT + .35), .2, .2, 0x6d7274); }
+    }
+  };
+  return { deck, pier, strip, cut, detail, haunch };
+}
+const NEG = v => [-v[0], -v[1], -v[2]];

@@ -9,6 +9,7 @@
 // and binds the map for every material. The pair is recognised in the shader
 // by the black second light, so scenes with two real suns are unaffected.
 import { createStreetGlow, patchGlow } from './street-glow.js';
+import { createLmShadow } from './lm-shadow.js';
 
 const LAYER = 28, SIZE = 2048;
 
@@ -84,6 +85,8 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
   cam.layers.set(LAYER);
   cam.near = 10;
   scene.add(light, light.target);
+  // Landmark parts cast through one batch per side (lm-shadow.js).
+  const lms = createLmShadow({ THREE, scene, renderer });
 
   const from = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), at = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   let half = 0, cx = 1e9, cz = 1e9, seen = -1, last = -1e9, count = 0;
@@ -99,10 +102,11 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
   renderer.domElement.addEventListener?.('webglcontextrestored', () => { last = -1e9; half = 0; });
 
   return {
-    light,
+    light, lms,
     get count() { return count; },
     update(x, y, z, altitude, dir, now = performance.now()) {
       glow?.update?.(x, y, z, now);
+      lms.update();
       shadow.intensity = sun.shadow.intensity;
       if (!light.castShadow) { half = 0; return false; }
       const S = reach(altitude), v = version(), age = now - last;

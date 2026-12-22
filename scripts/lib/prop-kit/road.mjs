@@ -5,10 +5,11 @@ const STEEL = '#a9b0b5', ZINC = '#b9bfc3', DARK = '#33383d', IRON = '#2d3134', C
 const BAND = [.91, .93, .97], AMBER = [.78, .45, .01], RETRO = [.97, .96, .49];
 const T = Math.PI * 2;
 
-// Hangul for the few words painted on props, as strokes on a unit square: [x, y, w, h] bars and ['o', x, y, r] rings.
+// Hangul for the few words painted on props, as strokes on a unit square: [x, y, w, h] bars, ['o', x, y, r] rings and
+// ['/', x0, y0, x1, y1, width] slanted strokes from top to bottom.
 const GLYPH = {
   우: [['o', .5, .74, .2], [.06, .38, .88, .1], [.45, .04, .1, .34]],
-  체: [[.1, .84, .3, .09], [.02, .66, .46, .09], [.1, .36, .12, .32], [.3, .36, .12, .32], [.5, .5, .14, .09], [.62, .06, .1, .88], [.82, .02, .1, .96]],
+  체: [[.1, .84, .3, .09], [.02, .66, .46, .09], ['/', .27, .68, .05, .36, .1], ['/', .24, .58, .47, .34, .1], [.5, .5, .14, .09], [.62, .06, .1, .88], [.82, .02, .1, .96]],
   통: [[.22, .88, .58, .08], [.22, .72, .56, .07], [.22, .56, .58, .08], [.22, .56, .09, .4], [.46, .44, .09, .12], [.04, .38, .92, .08], ['o', .5, .17, .15]],
 };
 function word(s, text, x, y, z, h, col, n) {
@@ -16,6 +17,7 @@ function word(s, text, x, y, z, h, col, n) {
   [...text].forEach((ch, i) => { for (const g of GLYPH[ch]) {
     const ox = x0 + i * w + h * .02;
     if (g[0] === 'o') s.disc(ox + g[1] * h * .92, y + g[2] * h, z, g[3] * h, n, col, g[3] * h * .95, g[3] * h * .52);
+    else if (g[0] === '/') { const [, a, b, c, d, e] = g, q = e / 2, p = (u, v) => [ox + u * h * .92, y + v * h, z]; s.face([p(a - q, b), p(c - q, d), p(c + q, d), p(a + q, b)], col); }
     else s.plate(ox + (g[0] + g[2] / 2) * h * .92, y + (g[1] + g[3] / 2) * h, z, g[2] * h * .92, g[3] * h, col);
   } });
 }

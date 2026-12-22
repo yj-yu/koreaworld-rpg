@@ -14,7 +14,7 @@ export const reach = size => {
 
 // The game hands its Three.js namespace over once (src/props/rooftop-props.js), so callers of attachLevels need not carry it.
 let handOver;
-const three = new Promise(r => { handOver = r; });
+export const three = new Promise(r => { handOver = r; });
 export const useThree = THREE => handOver(THREE);
 
 const suns = new WeakMap();

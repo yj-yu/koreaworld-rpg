@@ -10,15 +10,27 @@
 //   0.3 m behind the kerb and 0.6 m deep, about as wide as the zebra; kind 4 = a 0.3 m guide strip (선형블록) leading from it into the
 //   pavement (up to 2.4 m, while paved and clear). Crossings come from the drawn zebras (npc/crosswalk.js paintedCrossings). Layout follows
 //   the Korean barrier-free rule of thumb; each site's real blocks are not surveyed (estimate).
-const R = 220, RLOW = 140, MAX = 4500, GRATE = 25, HOLE = 45;
+const R = 220, RLOW = 140, MAX = 4500, BMAX = 1200, GRATE = 25, HOLE = 45;
 const forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // cover kinds: [length along the road, width across, name]
-export const KIND = [[.66, .66, 'manhole'], [.9, .42, 'grate'], [.75, .75, 'vault'], [.6, 1, 'warning'], [1, .3, 'guide'], [2, 1, 'patch'], [6, .3, 'crack seal']];
+export const KIND = [[.9, .9, 'manhole'], [.9, .42, 'grate'], [.75, .75, 'vault'], [.6, 1, 'warning'], [1, .3, 'guide'], [2, 1, 'patch'], [6, .3, 'crack seal']]; // kind 7: bollard (own mesh)
 import { paintedCrossings } from '../npc/crosswalk.js';
 
 // tactile pads of one painted crossing end: [x, z, yaw, kind, along, across] or null
 //   paved(x, z) -> pavement height or null (pavement, not road or paint, no building, no solid furniture)
+// bollards across a crossing landing (Seoul guideline: 0.3 m behind the kerb, about 1.5 m apart, 0.8 to 1 m tall), at an estimated
+//   55 % of landings: [x, z, yaw] for one warning pad [x, z, y, yaw, kind 3, along, across], placed on the road side of the pad
+export const BOLLARD_SHARE = .55;
+export function bollardLine(pad, seed) {
+  if (hash(seed, 91) >= BOLLARD_SHARE) return [];
+  const [x, z, , yaw, , along, across] = pad, ux = Math.cos(yaw), uz = -Math.sin(yaw), out = [];
+  // pad local x runs from the kerb into the pavement: the line sits a little toward the kerb from the pad's front edge
+  const cx = x - ux * (along / 2 + .05), cz = z - uz * (along / 2 + .05), n = Math.max(2, Math.ceil(across / 1.5 - 1e-9) + 1), sp = across / (n - 1);
+  for (let i = 0; i < n; i++) { const s = -across / 2 + i * sp; out.push([cx + uz * s, cz - ux * s, yaw]); }
+  return out;
+}
+
 export function tactileEnd(bar, dir, paved, clear = () => true) {
   const { x, z, ux, uz, w, depth } = bar, dx = ux * dir, dz = uz * dir, at = (t, s) => [x + dx * t - s * dz, z + dz * t + s * dx];
   let t0 = -1;
@@ -59,8 +71,10 @@ export function coverSpots(w, seed) {
         out.push([ax + ux * t + nx * o, az + uz * t + nz * o, yaw, 1]);
       }
     }
-    const ph2 = hash(seed, 63) * HOLE;
-    for (let s = Math.ceil((s0 - ph2) / HOLE) * HOLE + ph2; s < s0 + L; s += HOLE) {
+    // wide arterials carry more utility lines under them (power, telecom, water, sewer, district heat): covers closer together as the
+    //   road widens past 10 m (estimate: about every 21 m on a 21 m way)
+    const HS = HOLE / Math.max(1, hw / 5), ph2 = hash(seed, 63) * HS;
+    for (let s = Math.ceil((s0 - ph2) / HS) * HS + ph2; s < s0 + L; s += HS) {
       const t = s - s0 + (hash(seed + Math.round(s), 64) - .5) * 10;
       if (t < 5 || t > L - 5 || hw < 1.6) continue;
       const o = (hash(seed + Math.round(s), 65) * 2 - 1) * (hw - 1.1);
@@ -100,7 +114,7 @@ export function coverSpots(w, seed) {
 
 export function createRoadCovers({ THREE }, scene) {
   const G = () => globalThis.__game, per = new Map(), o3 = new THREE.Object3D();
-  let mesh = null, key = '', dead = 0, EX = null;
+  let mesh = null, bol = null, key = '', dead = 0, EX = null;
   // subway exit points (public/data/subway-stations.json): a guide strip stops short of an exit structure (its walls are not solid colliders)
   fetch(new URL('data/subway-stations.json', document.baseURI)).then(r => r.json()).then(j => {
     const o = G()?.manifest?.origin || { lat: 37.5665, lon: 126.978, kx: 88237.38, kz: 110950 }, M = new Map();
@@ -181,6 +195,10 @@ export function createRoadCovers({ THREE }, scene) {
       for (const bar of bars) for (const dir of (yield, [-1, 1])) for (const [x, z, y, yaw, kind, a, b] of tactileEnd(bar, dir, paved, (x, z) => !coll.hits?.({ x, z }, .45) && !nearExit(x, z)) || []) {
         if (x < tx * 500 || x >= tx * 500 + 500 || z < tz * 500 || z >= tz * 500 + 500) continue;
         out.push([x, y + .012, z, yaw, kind, a, b]);
+        if (kind === 3) for (const [bx, bz] of bollardLine([x, z, y, yaw, kind, a, b], Math.round(x * 4) * 7919 + Math.round(z * 4))) {
+          const by = paved(bx, bz);
+          if (by != null && Math.abs(by - y) < .15 && !coll.hits?.({ x: bx, z: bz }, .2)) out.push([bx, by, bz, yaw, 7]);
+        }
       }
     }
     return out;
@@ -190,28 +208,60 @@ export function createRoadCovers({ THREE }, scene) {
   //   a black hole in the alley. The lift is scaled by the cover's own shade against the asphalt (.17, estimate), never above the road's.
   const uFill = { value: new THREE.Color(0) };
   function make() {
+    // bollards: steel post with a domed cap and a yellow reflective band, kerb dirt at the foot (+1 draw call where there are any)
+    {
+      const P = [], N = [], C = [];
+      const part = (g, rgb, y) => { g.translate(0, y, 0); const q = g.toNonIndexed(); q.computeVertexNormals(); const pa = q.attributes.position.array, na = q.attributes.normal.array; for (let i = 0; i < pa.length; i++) { P.push(pa[i]); N.push(na[i]); } for (let i = 0; i < pa.length / 3; i++) C.push(...rgb); g.dispose(); q.dispose(); };
+      part(new THREE.CylinderGeometry(.068, .074, .8, 14), [.36, .37, .39], .4);
+      part(new THREE.SphereGeometry(.068, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2), [.36, .37, .39], .8);
+      part(new THREE.CylinderGeometry(.071, .071, .07, 14), [.62, .5, .06], .68);
+      part(new THREE.CylinderGeometry(.09, .09, .02, 14), [.25, .25, .26], .01);
+      const bg = new THREE.BufferGeometry();
+      bg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+      const bm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .35 });
+      bm.onBeforeCompile = s => {
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBY = position.y;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBY;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat bd = 1. - smoothstep(.04, .26, vBY);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.1, .09, .08), bd * .7);\nroughnessFactor = max(roughnessFactor, bd * .9);');
+      };
+      bm.customProgramCacheKey = () => 'road-bollard-v1';
+      bol = new THREE.InstancedMesh(bg, bm, BMAX); bol.name = 'crossing-bollards'; bol.count = 0; bol.frustumCulled = false; bol.castShadow = true; bol.receiveShadow = true;
+    }
     const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
     mat.onBeforeCompile = s => {
       s.uniforms.uFill = uFill;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;')
-        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvQ = uv;\nvK = floor(length(instanceMatrix[1].xyz) - .5);\nvS = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz));');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;\nvarying vec2 vI;')
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvI = instanceMatrix[3].xz;\nvQ = uv;\nvK = floor(length(instanceMatrix[1].xyz) - .5);\nvS = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz));');
       // q: metres from the centre; iron base with a lighter worn top, darker gaps, a little rust toward the rim
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;\nuniform vec3 uFill;\nfloat h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;\nvarying vec2 vI;\nuniform vec3 uFill;\nfloat h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }')
         .replace('#include <color_fragment>', `#include <color_fragment>
 vec2 q = (vQ - .5) * vS;
 vec3 iron = vec3(.17, .165, .16), top = vec3(.33, .31, .29), gap = vec3(.03, .03, .03), rust = vec3(.32, .19, .1);
 vec3 c = iron;
 float n = h2(floor(q * 40.));
 if (vK < .5) {
-  float r = length(q);
-  if (r > .33) discard;
-  float rim = smoothstep(.29, .3, r);
-  // raised studs in a square grid inside two rings
-  vec2 g = abs(fract(q * 16.) - .5);
-  float stud = step(max(g.x, g.y), .28) * (1. - step(.24, r)) * step(.04, abs(r - .14));
-  c = mix(iron, top, stud * .8 + rim * .5);
-  c = mix(c, rust, smoothstep(.22, .33, r) * .35 * n);
+  // 0.6 m cover in a steel frame, set in a cast collar that has sunk and cracked against the asphalt around it
+  float r = length(q), ang = atan(q.y, q.x), t = h2(floor(vI * 3.1));
+  float edge = .41 + .035 * sin(ang * 5. + t * 20.) + .02 * sin(ang * 13. + t * 7.);
+  if (r > edge) discard;
+  if (r > .335) {
+    // collar: patched concrete or darker tar, cracks running out, dirt in the joint against the frame
+    vec3 col = t < .5 ? vec3(.2, .195, .185) : vec3(.075, .075, .08);
+    float crk = step(.985, h2(vec2(floor(ang * 9. + t * 31.), 1.))) * step(abs(fract(ang * 9. + t * 31.) - .5), .06);
+    c = col * (.85 + .3 * h2(floor(q * 60.)));
+    c = mix(c, vec3(.03), max(crk, 1. - smoothstep(.335, .35, r)) * .8);
+  } else {
+    float rim = smoothstep(.295, .3, r);
+    vec2 g = abs(fract(q * 16.) - .5);
+    // three cast patterns by utility (estimate of the mix): studded grid, concentric rings, diamond check
+    float pat = t < .45 ? step(max(g.x, g.y), .28) * step(.04, abs(r - .14))
+      : t < .75 ? step(.5, fract(r * 26.)) : step(.5, fract((q.x + q.y) * 11.)) * step(.5, fract((q.x - q.y) * 11.) + .25);
+    pat *= 1. - step(.24, r);
+    // tyres polish the raised pattern and the frame; dirt stays in the low parts and the gap
+    c = mix(iron * .8, top * 1.15, pat * .85 + rim * .6);
+    c = mix(c, vec3(.03), (1. - smoothstep(.288, .295, r)) * smoothstep(.28, .288, r) * .9);
+    c = mix(c, rust, smoothstep(.2, .3, r) * .35 * n * (1. - rim));
+  }
 } else if (vK < 1.5) {
   // grate: frame and bars across the gutter with dark slots between
   vec2 a = abs(q) / (vS * .5);
@@ -254,25 +304,28 @@ c *= .9 + .2 * n;
 diffuseColor.rgb = c;
 totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
     };
-    mat.customProgramCacheKey = () => 'road-covers-v3';
+    mat.customProgramCacheKey = () => 'road-covers-v4';
     mesh = new THREE.InstancedMesh(geo, mat, MAX); mesh.name = 'road-covers'; mesh.frustumCulled = false; mesh.receiveShadow = true;
   }
   function rebuild(px, pz) {
     const g = G();
     if (!mesh) make();
     const RR = forceLow || g.mobile?.lowSpecActive ? RLOW : R;
-    let n = 0, cold = false;
+    let n = 0, nb = 0, cold = false;
     for (let tx = Math.floor((px - RR) / 500); tx <= Math.floor((px + RR) / 500); tx++) for (let tz = Math.floor((pz - RR) / 500); tz <= Math.floor((pz + RR) / 500); tz++) {
       const U = chunkCovers(tx, tz);
       if (!U) { cold = true; continue; }
       for (const [x, y, z, yaw, k, a, b] of U) {
         if ((x - px) ** 2 + (z - pz) ** 2 > RR * RR || n >= MAX) continue;
+        if (k === 7) { if (nb < BMAX) { o3.position.set(x, y, z); o3.rotation.set(0, yaw, 0); o3.scale.set(1, 1, 1); o3.updateMatrix(); bol.setMatrixAt(nb++, o3.matrix); } continue; }
         o3.position.set(x, y, z); o3.rotation.set(0, yaw, 0); o3.scale.set(a ?? KIND[k][0], 1 + k, b ?? KIND[k][1]); o3.updateMatrix();
         mesh.setMatrixAt(n++, o3.matrix);
       }
     }
     mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
     if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
+    bol.count = nb; bol.instanceMatrix.needsUpdate = true;
+    if (nb && !bol.parent) scene.add(bol); else if (!nb && bol.parent) bol.removeFromParent();
     scene.userData.roadCovers = { n };
     return !cold;
   }
@@ -289,6 +342,6 @@ totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
   }, 1000);
   return {
     get count() { return mesh ? mesh.count : 0; },
-    dispose() { dead = 1; clearInterval(tick); if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.(); } },
+    dispose() { dead = 1; clearInterval(tick); if (bol) { bol.removeFromParent(); bol.geometry.dispose(); bol.material.dispose(); } if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.(); } },
   };
 }

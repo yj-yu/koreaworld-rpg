@@ -259,8 +259,68 @@ vec3 walkway(vec2 p,vec2 axis,vec3 deck,vec2 view,float slope,vec2 ripple,float 
   float spill=ends*(.12/(1.+edge*edge)+core/(1.+d*d));
   return vec3(1.,.65,.3)*spill*(.4+S(-.38,.48,ripple.x))*(1.-S(62.,115.,t));
 }
+#ifdef RIVER_MIRROR
+// What stands across the river, read back from the picture itself: the last
+// finished frame, or on phones the opaque part of this one. River water is
+// flat, so a reflected ray needs a point to aim at and no search. Depth, where
+// the frame has it, moves that point onto what is really there.
+uniform highp sampler2D uMirror,uMirrorDepth;
+uniform mat4 uMirrorVP;
+uniform vec4 uMirrorInfo; // ready, has depth, linear colour, water level
+uniform vec2 uMirrorClip;
+float mirrorDepth(vec2 at){
+  return uMirrorClip.x*uMirrorClip.y/mix(uMirrorClip.y,uMirrorClip.x,textureLod(uMirrorDepth,at,0.).x);
+}
+// rgb is squared display colour, close to light. a is how far to trust it.
+vec4 mirrorRay(vec3 ray,float dist,inout float travel,bool aim){
+  vec3 at=vW+ray*travel;
+  vec4 clip=uMirrorVP*vec4(at,1.);
+  if(clip.w<=.1)return vec4(0.);
+  vec2 uv=.5+.5*clip.xy/clip.w;
+  float trust=1.;
+  if(uMirrorInfo.y>.5){
+    if(aim){
+      // Six strides, each four times the last, find what the ray first passes
+      // behind. A short first stride keeps a bank at its own foot.
+      float far=max(1.2,.03*dist);
+      travel=9000.;
+      for(int i=0;i<6;i++){
+        vec4 q=uMirrorVP*vec4(vW+ray*far,1.);
+        vec2 p=.5+.5*q.xy/max(q.w,.1);
+        if(q.w<=.1||p.y>.998)break;
+        float z=mirrorDepth(clamp(p,vec2(.002),vec2(.998)));
+        if(q.w>z*1.0005+.02){
+          travel=length(cameraPosition+(vW+ray*far-cameraPosition)*(z/q.w)-vW);
+          break;
+        }
+        far*=4.;
+      }
+      // Then slide along the ray onto that surface.
+      at=vW+ray*travel;
+      clip=uMirrorVP*vec4(at,1.);
+      if(clip.w>.1){
+        float z=mirrorDepth(clamp(.5+.5*clip.xy/clip.w,vec2(.002),vec2(.998)));
+        travel=clamp(length(cameraPosition+(at-cameraPosition)*(z/clip.w)-vW),.4,9000.);
+      }
+      at=vW+ray*travel;
+      clip=uMirrorVP*vec4(at,1.);
+      if(clip.w<=.1)return vec4(0.);
+      uv=.5+.5*clip.xy/clip.w;
+    }
+    // Someone standing between the eye and this water is not in the mirror.
+    float z=mirrorDepth(clamp(uv,vec2(.002),vec2(.998)));
+    trust*=S(.72,.94,z*length(at-cameraPosition)/(clip.w*dist));
+  }
+  // Past the top of the picture, hold its last row for a while.
+  trust*=1.-S(1.02,1.75,uv.y);
+  trust*=S(-.10,.02,uv.x)*(1.-S(.98,1.10,uv.x))*S(-.02,.02,uv.y);
+  vec3 c=textureLod(uMirror,clamp(uv,vec2(.003),vec2(.997,.985)),0.).rgb;
+  c=uMirrorInfo.z>.5?min(c,vec3(6.))*.8:c*c;
+  return vec4(c,trust);
+}
+#endif
 void main(){
-  float t=uF.x,dm=length(cameraPosition-vW),a=.52;
+  float t=uF.x,dm=length(cameraPosition-vW),a=.52,seen=0.;
   vec2 foot=fwidth(vW.xz);
   float pixel=max(foot.x,foot.y);
   vec2 q=vW.xz*.13;
@@ -284,7 +344,7 @@ void main(){
   }
   float h=w.x*2.-.93,spk=.5;
   if(cellWidth<1.82)spk=mix(vn(vW.xz*.55+vec2(t*.9,-t*.65)).x,.5,S(.45,1.82,cellWidth));
-  float de=exp(-dm*.0017),ea=S(.004,.18,min(vU,1.-vU)+(h-.07)*.032),wb=1.-ea;
+  float de=exp(-dm*.0017),ea=S(.0002,.0025,min(vU,1.-vU)+(h-.07)*.004),wb=1.-ea;
   // Keep the broad motion, but reduce its slope to 40% of the old
   // value. Reuse the moving noise to bend and vary short wave packets
   // independently of the camera, without an extra noise lookup.
@@ -334,6 +394,44 @@ void main(){
     vec3 water=mix(body*(1.-.24*uRiverLight.z),sky,mirror);
     col=mix(col,water,.34+.52*day);
   }
+  #ifdef RIVER_MIRROR
+  if(uMirrorInfo.x>.5){
+    vec3 toEye=normalize(vec3(V.x,0.,V.z)+vec3(1.e-5,0.,0.));
+    // Waves too small for this pixel still scatter the image, mostly up and
+    // down the line of sight. Slope spread follows a light breeze, estimated.
+    float blur=mix(.012,.060,S(.012,.55,pixel))*(.55+.45*uWave);
+    float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    float facing=max(.12,abs(dot(normalize(vBank.xy),toEye.xz)));
+    float travel=clamp(length(vBank.xy)*(dot(vBank.xy,-toEye.xz)>0.?vU:1.-vU)/facing,40.,2600.);
+    vec3 sum=vec3(0.);
+    float mirrored=0.;
+    for(int i=0;i<6;i++){
+      float o=(float(i)+.6*grain-2.)*.52*blur;
+      vec3 n=normalize(N+toEye*o);
+      float c=dot(n,V);
+      if(c<.0)n=normalize(n+V*(.01-2.*c)),c=dot(n,V);
+      vec3 ray=reflect(-V,n);
+      ray.y=abs(ray.y)+.0015;
+      ray=normalize(ray);
+      float f=.0204+.9796*pow(1.-C(c),5.);
+      vec4 hit=mirrorRay(ray,dm,travel,i==0);
+      vec3 open=uC[2]*uC[2];
+      if(uRiverLight.x>.5){
+        open=textureLod(uRiverSky,vec3(ray.x,max(.055,ray.y),ray.z),1.).rgb;
+        open=open/(1.+.78*open);
+        open*=open;
+      }
+      sum+=f*mix(open,hit.rgb,hit.a);
+      mirrored+=f;
+      seen+=hit.a/6.;
+    }
+    // Light returned from inside the turbid water, then the mirror on top.
+    vec3 body=mix(uC[0],uC[1],C(.47+.36*h));
+    body*=body*(1.-.3*uRiverLight.z);
+    vec3 image=sqrt(sum/6.+body*(1.-mirrored/6.));
+    col=mix(col,image,.35+.65*seen);
+  }
+  #endif
   vec2 camera=cameraPosition.xz-vW.xz;
   float aerial=S(90.,410.,cameraPosition.y-vW.y)*S(.56,.98,uF.z);
   col=mix(col,vec3(.009,.033,.078)+col*vec3(.34,.47,.62),aerial);
@@ -341,7 +439,7 @@ void main(){
   vec2 view=-camera/dl;
   float slope=max(.00001,eye/dl);
   float aa=max(.02,min(5.,fwidth(dm)));
-  float glass=(1.-S(.45,1.15,slope))*S(.02,1.3,eye)*(.68-.32*S(400.,1900.,dl))*ea;
+  float glass=(1.-S(.45,1.15,slope))*S(.02,1.3,eye)*(.68-.32*S(400.,1900.,dl))*ea*(1.-seen);
   vec2 wave=clamp(N.xz*3.35+vec2(h*.31+(spk-.5)*.25,h*.16+(spk-.5)*.56),vec2(-1.),vec2(1.));
 `;
 
@@ -365,54 +463,110 @@ float castNoise(vec2 p){
   return mix(mix(castHash(i),castHash(i+vec2(1,0)),f.x),
              mix(castHash(i+vec2(0,1)),castHash(i+vec2(1)),f.x),f.y);
 }
+// A thin line that keeps its average weight when it is narrower than a pixel.
+float castLine(float d,float w,float px){return (1.-smoothstep(w,w+px,d))*min(1.,2.*w/px);}
 `,`
-vec2 castSize=fwidth(vCast.xy);
-if(vCast.z>1.5){
-  // Horizontal caps need two plan coordinates. A wall projection collapses
-  // on an upward normal and used to leave a glowing white rectangle.
-  vec2 top=vCast.xy;
-  float fade=1.-smoothstep(.035,.21,max(castSize.x,castSize.y));
-  float grain=castNoise(top*6.)-.5, wear=castNoise(top*.86)-.5;
-  float grit=castHash(floor(top*107.))-.5;
-  vec2 line=abs(fract(top/1.8+.5)-.5)*1.8;
-  float seam=1.-smoothstep(.004,.017+max(castSize.x,castSize.y),min(line.x,line.y));
-  diffuseColor.rgb*=vec3(.36,.35,.32)*(.97+fade*(.26*grain+.38*wear-.1*seam+.19*grit));
-}else if(vCast.z>.5){
-  vec2 m=vCast.xy-vec2(0.,riverLevel);
-  float px=max(.001,max(castSize.x,castSize.y));
-  float close=1.-smoothstep(.07,.32,px);
-  vec2 cell=m/vec2(1.8,1.14);
-  float stain=castNoise(m*vec2(4.7,.53)), runoff=castNoise(m*vec2(12.,.63));
-  float mottling=castNoise(m*2.3)*.17+.14*stain+.09*runoff;
-  vec2 seam=abs(fract(cell+.5)-.5)*vec2(1.8,1.14);
-  float joint=1.-smoothstep(.002,.009+px,min(seam.x,seam.y));
-  float hole=length((fract(cell*vec2(2.,2.))-.5)*vec2(.90,.57));
-  float ties=(1.-smoothstep(.012,.023+px,hole))*(1.-smoothstep(.02,.06,px));
-  float grit=(castHash(floor(m*144.))-.5)*(1.-smoothstep(.004,.022,px));
-  float waterline=m.y;
-  if(close>0. && m.y<1.2){
-    // Run-up on the exposed face. The actual river level and the deck
-    // geometry stay fixed. Slightly lag the darker retreating water mark.
-    float t=riverClock.x;
-    float surge=.5+.5*sin(2.6*m.x-2.9*t+2.4*stain);
-    float crossWave=.5+.5*sin(5.4*m.x+4.5*t+runoff);
-    waterline-=close*(.018+.063*surge+.049*crossWave+.032*(runoff-.5));
+float castRough=.94;
+if(vCast.z>.5){
+  // Kinds and faces are written by src/han-parts.js: 1 pier concrete, 2 deck concrete,
+  // 3 painted steel, plus 8 on horizontal faces. The fraction runs from the top edge down.
+  bool plan=vCast.z>8.;
+  float kind=plan ? vCast.z-8. : vCast.z, t=fract(kind);
+  vec2 at=vCast.xy, wide=fwidth(at);
+  float px=max(.001,max(wide.x,wide.y));
+  float close=1.-smoothstep(.07,.32,px), mid=1.-smoothstep(.3,1.6,px);
+  float cloud=castNoise(at*.21)-.5, grain=castNoise(at*2.3)-.5;
+  float grit=(castHash(floor(at*144.))-.5)*(1.-smoothstep(.004,.022,px));
+  vec3 base=vColor.rgb;
+  if(kind<2.){
+    // Cast concrete. Lifts of 1.8 m and boards of 1.14 m are estimates.
+    vec3 tone=vec3(.60,.605,.585);
+    vec2 cell=at/vec2(1.8,1.14), edge=abs(fract(cell+.5)-.5)*vec2(1.8,1.14);
+    float joint=castLine(min(edge.x,edge.y),.006,px);
+    float lift=castHash(floor(cell))-.5;
+    base*=tone*(.95+.22*cloud+close*(.18*grain+.10*lift+.2*grit)-.3*joint*mid);
+    if(!plan){
+      vec2 m=vec2(at.x,at.y-riverLevel);
+      float stain=castNoise(m*vec2(1.7,.21)), runoff=castNoise(m*vec2(3.3,.24)+stain);
+      float hole=length((fract(cell*2.)-.5)*vec2(.90,.57));
+      base*=1.-.3*close*(1.-smoothstep(.012,.023+px,hole))*(1.-smoothstep(.02,.06,px));
+      // Soot and rainwater run down from the cap. Lime leaves paler tracks.
+      float drip=smoothstep(.5,.95,.6*runoff+.5*stain);
+      base*=1.-(.36*drip*mid+.08)*(1.-.75*t);
+      base+=vec3(.035,.035,.032)*mid*smoothstep(.74,.97,castNoise(m*vec2(1.9,.11)+31.));
+      // Flood level band, algae and the wet skirt above the water.
+      float high=m.y-.34*stain-.12*runoff-.05*grain;
+      base*=mix(vec3(1.),vec3(.74,.71,.63),1.-smoothstep(.45,1.5,high));
+      float algae=(1.-smoothstep(.04,.50,high))*(.65+.35*runoff);
+      base=mix(base,base*vec3(.42,.47,.33),algae);
+      float level=m.y;
+      if(close>0. && m.y<1.2){
+        // Run-up on the exposed face. The river level itself stays fixed.
+        float w=riverClock.x;
+        level-=close*(.018+.063*(.5+.5*sin(2.6*m.x-2.9*w+2.4*stain))
+          +.049*(.5+.5*sin(5.4*m.x+4.5*w+runoff))+.032*(runoff-.5));
+      }
+      float wet=1.-smoothstep(.03,.24,level-.1*runoff);
+      base*=mix(1.,.42,wet);
+      castRough=mix(.93,.32,wet);
+      if(close>0. && m.y<.35){
+        float froth=castNoise(m*vec2(34.,54.)-vec2(riverClock.x*1.7,0.));
+        float swash=level+.046*(froth-.5);
+        float rim=1.-smoothstep(.0,.029+px,abs(swash));
+        vec3 film=vec3(.006,.013,.016)*(.38+1.37*froth);
+        base=mix(base,film,close*(1.-smoothstep(-.038,.028+px,swash)));
+        base+=vec3(.049,.070,.071)*close*rim*smoothstep(.39,.79,.73*froth+.27*runoff);
+      }
+    }
+  }else if(kind<3.){
+    // Slab edges, parapets and soffits. A joint every 10 m, drips under it.
+    vec3 tone=vec3(.63,.635,.62);
+    float bay=abs(fract(at.x/10.+.5)-.5)*10.;
+    float runoff=castNoise(vec2(at.x*1.7,at.y*.25)), stain=castNoise(vec2(at.x*.55,3.7));
+    base*=tone*(.96+.2*cloud+close*(.16*grain+.2*grit));
+    base*=1.-.45*castLine(bay,.02,px);
+    float drip=smoothstep(.45,.85,.55*runoff+.4*stain+.35*exp(-bay*2.2));
+    base*=1.-(plan ? .14 : .34)*drip*mid;
+    if(plan) base*=1.-.18*close*castLine(abs(fract(at.x/2.4)-.5)*2.4,.012,px);
+  }else{
+    // Painted plate: stiffeners every 2.5 m, a bolted splice every 15 m, chalked paint,
+    // soot under the slab and rust where water stands.
+    float bay=(fract(at.x/2.5)-.5)*2.5, seam=abs(fract(at.x/15.)-.5)*15.;
+    float streak=castNoise(vec2(at.x*1.9,at.y*.3)), fade=castNoise(vec2(at.x*.17,at.y*.5+7.));
+    base*=.9+.24*(fade-.5)+.1*cloud+close*.06*grain;
+    if(!plan){
+      base*=1.-mid*.42*castLine(abs(bay-.06),.05,px)+mid*.16*castLine(abs(bay+.05),.03,px);
+      base*=1.-.2*mid*smoothstep(.5,.95,streak)*(1.-t);
+      base*=1.-.3*(1.-smoothstep(.0,.28,t));
+    }
+    float plate=1.-smoothstep(.34,.36+px,seam);
+    base*=1.-.12*plate*mid;
+    vec2 bolt=fract(vec2(at.x,at.y)/.13)-.5;
+    base*=1.+.35*plate*(1.-smoothstep(.01,.03,px))*(.5-smoothstep(.12,.3,length(bolt)));
+    float rust=smoothstep(.68,1.,castNoise(at*vec2(1.3,2.9)+11.)*.45+streak*.25+.12*grain
+      +.3*exp(-seam*1.6)+(plan ? 0. : .16*smoothstep(.6,.9,t)));
+    base=mix(base,vec3(.135,.058,.026)*(.7+.6*streak),.5*rust*mid);
+    castRough=mix(.46+.16*fade,.9,rust);
   }
-  float wet=1.-smoothstep(.045,.46,waterline-.18*stain-.15*runoff);
-  float tide=1.-smoothstep(.02,.08,abs(m.y-.41-.094*stain));
-  vec3 tone=vec3(.79,.78,.73)*(.58+close*(mottling-.20+.16*grit
-       +.08*(castHash(floor(cell))-.5)-.105*joint-.23*ties));
-  float moss=smoothstep(.39,.86,runoff*.38+stain*.62)*wet;
-  diffuseColor.rgb*=tone*mix(vec3(1.),vec3(.37,.44,.36),wet)*(1.-tide*.24-.29*moss);
-  if(close>.0 && m.y<.35){
-    float froth=castNoise(m*vec2(34.,54.)-vec2(riverClock.x*1.7,0.));
-    float swash=waterline+.046*(froth-.5);
-    float rim=1.-smoothstep(.0,.029+px,abs(swash));
-    vec3 film=vec3(.006,.013,.016)*(.38+1.37*froth);
-    float crest=smoothstep(.39,.79,.73*froth+.27*runoff);
-    diffuseColor.rgb=mix(diffuseColor.rgb,film,close*(1.-smoothstep(-.038,.028+px,swash)));
-    diffuseColor.rgb+=vec3(.049,.070,.071)*close*rim*crest;
-  }
+  diffuseColor.rgb=base;
+  // Street lamps and the water throw a little light back at night. Estimated.
+  totalEmissiveRadiance+=base*vec3(1.,.83,.6)*.075*riverClock.z;
+}
+`,`
+roughnessFactor=castRough;
+`,`
+{
+  // Steel members in the open: ribs, trusses, cables, railings.
+  vec3 p=vCast;
+  vec2 at=vec2(p.x+p.z,p.y);
+  float px=max(.001,length(fwidth(p))), close=1.-smoothstep(.05,.4,px), mid=1.-smoothstep(.3,1.6,px);
+  float fade=castNoise(at*vec2(.23,.31)), streak=castNoise(at*vec2(3.1,.42)), grain=castNoise(at*9.);
+  float grime=castNoise(p.xz*.9+p.y*.37);
+  diffuseColor.rgb*=.86+.22*(fade-.5)-mid*.22*smoothstep(.5,.9,streak)+close*.07*(grain-.5);
+  float rust=mid*smoothstep(.77,.93,.5*grime+.3*streak+.28*fade);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.066,.028),.55*rust);
+  castRough=mix(.42+.2*fade,.88,rust);
+  totalEmissiveRadiance*=diffuseColor.rgb*2.;
 }
 `];
 const bridge=`
@@ -605,6 +759,9 @@ SEVIT
     shine+=smear*S(-6.,14.,dist)*(direct*(.37+.75*grain)+lamps*fleck*(.12+.5*flutter)*lamp
       +white*pin*fall*(.046+.68*grain*grain));
   }
+  // The mirror already holds the deck and the piers.
+  shade*=1.-.8*seen;
+  pierLight*=1.-seen;
   col*=1.-.39*shade;
   col=mix(col,vec3(.39,.41,.42)*(1.-.82*uF.z),pierLight);
   col=mix(col,vec3(.55,.63,.64)*(1.-.76*uF.z),min(.52,wake*.52));

@@ -66,6 +66,15 @@ if(isWalk>.5&&vRdUv.x< -8.){
     vec2 at=vec2(cl,cw),ax2=uvDx.yx*.2,ay2=uvDy.yx*.2;
     vec3 dirt=surfaceRead(tRoadAge,at/7.3,ax2/7.3,ay2/7.3).rgb-.502;
     block*=1.+.62*dirt.r+.34*dirt.b;
+    // Spilled drinks and leaking bin bags: a torn dark patch every few metres, running off toward the kerb.
+    float spill=floor(cl/3.3),lot=trH(vec2(mod(spill,512.),floor(kind)+61.));
+    if(lot<.7&&rdFw<.25){
+      vec2 q=vec2((fract(cl/3.3)-.5)*3.3-1.2*(trH(vec2(mod(spill,512.),67.))-.5),cw-.8-2.6*trH(vec2(mod(spill,512.),71.)));
+      q.x*=q.y<0.?2.1:1.;
+      q.y*=q.y<0.?.42:1.;
+      float d=length(q)/(.3+.7*lot)+1.7*dirt.r+1.1*dirt.b;
+      block*=1.-.42*(1.-S(.72,1.08,d))*(1.-S(.12,.25,rdFw))*(.8+.5*S(.6,.9,d));
+    }
     // Soot gathers along the kerb. One slab in fourteen has cracked under a delivery van.
     block*=1.-.24*(1.-S(.2,.75,cw+1.4*dirt.b));
     if(kind>.5&&uTrace>.5&&rdFw<.05){
@@ -74,10 +83,10 @@ if(isWalk>.5&&vRdUv.x< -8.){
     }
   }
   // Trodden chewing gum, a hand's width to a metre apart.
-  if(rdFw<.02){
-    vec2 g=stPos*1.7,gi=mod(floor(g),1024.);
-    float r=length(fract(g)-.2-.6*vec2(trH(gi+5.),trH(gi+13.)))/1.7;
-    block*=1.-.42*step(.55,trH(gi+29.))*(1.-S(.011,.017+rdFw,r))*(1.-S(.008,.02,rdFw));
+  if(rdFw<.03){
+    vec2 g=stPos*2.3,gi=mod(floor(g),1024.);
+    float r=length(fract(g)-.2-.6*vec2(trH(gi+5.),trH(gi+13.)))/2.3;
+    block*=1.-.46*step(.45,trH(gi+29.))*(1.-S(.011,.017+rdFw,r))*(1.-S(.012,.03,rdFw));
   }
   vec3 wCol=vColor.rgb*(.91+.18*mac)*block;
   float isEdge=1.-S(.22-ax,.22+ax,cw);
@@ -328,7 +337,7 @@ if(uRoadAge>.5){
   // Every dash has its own age. Paint goes first where tyres cross it and where the road was dug up.
   float own=trH(vec2(mod(floor(al/8.),512.),floor(laneF+.5)+40.));
   pAlpha*=1.-clamp(.06-1.1*stGrain+.24*own+.62*S(.05,.5,age.loss)*(.4+own)*(.3+1.4*mac)+.35*age.crack,0.,.8);
-  pAlpha*=1.-.9*age.seam;
+  pAlpha*=1.-.55*age.seam;
 }
 col=mix(col,vec3(.66,.65,.61)*pChip,wMask*pAlpha);
 col=mix(col,vec3(.70,.44,.03)*pChip,yMask*pAlpha);

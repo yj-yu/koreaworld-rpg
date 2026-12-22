@@ -12,6 +12,10 @@ and do not define the floor count.
 The crossed upper lighting recalls one documented evening pattern. The
 installation changes over time. Curtain-wall reflections, interior lighting
 and the spacing of the cove grid are authored, not measured.
+Glass that mirrors the sky, white fins at every pane, faint square plant grids
+and long diagonal strips on the last glazing follow a daylight photograph from
+across the lake (en.wikipedia.org File:Lotte_World_Tower_day_view_10.jpg). Fin
+pitch, pane tilt, tenancy pattern and strip spacing are estimates.
 The adjacent mall footprint is distinct from the tower. In particular the
 unnamed polygon 63a5ee87 in data/gwanghwamun/overture-lotte-mall.json is not
 treated as a verified floor plate or used to move the anchor.
@@ -43,14 +47,17 @@ from gen_ddp import Batch, beam, rgb, shade
 OUT = ROOT / 'public/models/heroes/lotte-tower.glb'
 SEAM = math.radians(23)
 DECK = 498
-BAYS = 40
+BAYS = 64
+PIERS = 32
 LOBBY = 8.7
 COURSE = 7
 SILL = 1024 - 120*COURSE
 
 
 def radius(y):
-    return 35.63 - 24.8*max(0, (y-LOBBY)/(555-LOBBY))**1.87
+    # Fuller lower half and a quicker close toward the crown, fitted by eye
+    # to a level photograph across Seokchon Lake (widths at 30, 55, 76, 90%).
+    return 35.63 - 25.3*max(0, (y-LOBBY)/(555-LOBBY))**2.2
 
 
 def silhouette():
@@ -85,10 +92,10 @@ def update_silhouette():
     path.write_text(text.replace(entry(old), entry(silhouette())), encoding='utf-8')
 
 
-def crossed_lights(im, span, bottom, top):
+def crossed_lights(im, span, bottom, top, day=False):
     """An evening diamond pattern across the last glazing and open fin strips."""
     width = im.width
-    scale = .58 if bottom == LOBBY else 1.19
+    scale = (.36 if day else .58) if bottom == LOBBY else 1.19
     draw = ImageDraw.Draw(im)
     # Regular pitch along the taper, in continuous local wall UV. Never close
     # the physical gap between fins or draw a luminous plane across the roof.
@@ -96,12 +103,15 @@ def crossed_lights(im, span, bottom, top):
         height = top - (top-bottom)*(j+.5)/span
         if height < 454:
             break
-        v = (height-454)/24
-        for i in range(3):
+        # Long diagonals, two crossings to a half shell. By day the strips
+        # stay visible as pale lines on the last glazing.
+        v = (height-454)/46
+        for i in range(2):
             for x in (i+v%1, i+1-v%1):
-                for distance, color in ((.137,'#514867'),(.082,'#9579aa'),(.049,'#f6d2ff')):
-                    c = round(width*x/3)
-                    r = round(width*distance*scale/3)
+                for distance, color in (((.03,'#eef3f4'),) if day else
+                        ((.075,'#2f3240'),(.044,'#8f90a4'),(.026,'#f4f1ff'))):
+                    c = round(width*x/2)
+                    r = round(width*distance*scale/2)
                     draw.line((c-r,j,c+r,j), color)
 
 
@@ -130,6 +140,8 @@ def lobby(d, n):
             soffit = 28 if door else 13
             for k in range(3):
                 a = y+soffit-9*k
+                if a < y:
+                    break
                 pen.line((x,a,x+63,a),ink)
                 for j in range(2):
                     u = x+7+6*k+j*28
@@ -235,54 +247,61 @@ def atlas():
     # texels. Fold the stack once to share the 1K lobby map. This preserves
     # individual floor lines on a mobile screen across Seokchon Lake.
     day = Image.new('RGB',(512,240*COURSE),'#8095a3')
-    night = Image.new('RGB',day.size,'#101829')
+    night = Image.new('RGB',day.size,'#05070b')
     d,n = ImageDraw.Draw(day),ImageDraw.Draw(night)
     rng = random.Random(123555)
-    plant = {11,12,13,25,26,27,41,42,57,58,69,70,78,79,92,93,104,105,114}
+    plant = {12,13,26,27,42,57,58,79,92,93,104}
+    # Base colour is the mirror tint of a metallic pane, so the sky supplies
+    # the picture. Only the small differences between panes are painted.
     for level in range(120):
         y = (119-level)*2*COURSE
         high = level/119
         office = level < 39
-        lit = level in (1,3,15,29,44,74,101,103,109,110,112,115,119)
-        # Larger pools of light in the office floors, narrower ones above.
-        for bay in range(128):
-            x = bay*4
-            t = bay/127
-            if bay % (4 if office else 2) == 0:
-                bright = lit or rng.random() < (.34 if office else .155)
-                lamp = rng.choice(((255,229,189),(211,237,255),(191,223,255)) if office
-                                  else ((251,202,141),(230,225,218),(180,214,247)))
-                scale = rng.choice((.60,.75,.91))
-                blind = rng.choice((0,0,1,2))
-            louvre = level in plant and (abs(t-.5)<.096 or abs(t-.213)<.046)
-            # Long pale specular bands, darker wall returns and offset
-            # reflections of the surrounding skyline at lower elevations.
-            k = .80 + high*.18 + .057*math.sin(19*t+high)
-            k += .141*math.cos(13*t-high*.8) + .112*math.cos(37*t+high)
-            if level < 10+(bay//4*5)%15:
-                k *= .77+.09*math.cos(bay//3)
-            pane = rgb((53,72,88) if louvre else (137,177,197),round(28*k)/28)
-            d.rectangle((x,y,x+3,y+13),pane)
-            if louvre:
-                for j in (1,4,7,10):
-                    d.line((x,y+j,x+3,y+j),'#293944')
-            else:
-                d.rectangle((x,y+10,x+3,y+12),rgb(pane,.68))
-                d.line((x,y+13,x+3,y+13),rgb(pane,1.12))
-                if bright:
-                    n.rectangle((x+1,y+2,x+3,y+8),rgb(lamp,scale))
-                    n.rectangle((x+1,y+2,x+3,y+3),rgb(lamp,scale*1.26))
-                    n.line((x+1,y+9,x+3,y+9),rgb(lamp,scale*.45))
-                    if blind:
-                        n.rectangle((x+1,y+2,x+3,y+2*blind+1),rgb(lamp,.42))
-                    if not office:
-                        n.line((x+3,y+2,x+3,y+9),'#2c3646')
-            d.line((x,y,x,y+13),rgb(pane,.63))
-            if bay%2 == 0:
-                d.line((x,y,x,y+13),'#e6eff2')
-                n.line((x,y,x,y+13),'#445275' if high > .78 else '#364a60')
-            if level in (0,57,74,107,112,116,119):
-                n.line((x,y+12,x+3,y+12),'#a3c0da')
+        # Whole tenancies share one switch. Floors in between stay dark apart
+        # from a cleaner's bay or a corridor. An estimate, not a schedule.
+        busy = rng.choice((.0,.05,.12,.3,.62,.9)) if office else rng.choice((.0,.05,.09,.16,.24))
+        full = level in (1,15,38,74,107,116)
+        run,on = 0,False
+        for pane in range(64):
+            x = pane*8
+            t = (pane+.5)/64
+            if not run:
+                on = rng.random() < busy
+                run = rng.randint(2,9) if office else rng.randint(1,3)
+                lamp = rng.choice(((255,222,176),(255,240,218),(226,238,255)) if office
+                                  else ((255,196,128),(255,214,160),(240,232,222)))
+                scale = rng.choice((.34,.5,.7,.95))
+            run -= 1
+            grille = level in plant and (abs(t-.5) < .11 or abs(t-.16) < .045)
+            k = .97 + .05*high + rng.choice((-.055,-.02,0,.015,.05))
+            if level < 7+(pane//2*5)%11:
+                k *= .84+.05*math.cos(pane//2)
+            tint = rgb((205,219,225),round(40*k)/40)
+            d.rectangle((x,y,x+7,y+13),tint)
+            if grille:
+                # Small square intakes behind the fins, close in tone to glass.
+                for i in (2,5):
+                    d.rectangle((x+i,y+3,x+i+1,y+8),'#717d84')
+            # Insulated spandrel, slab edge and transom.
+            d.rectangle((x,y+10,x+7,y+12),rgb(tint,.90))
+            d.line((x,y+13,x+7,y+13),'#dfe6e8')
+            d.line((x,y+9,x+7,y+9),rgb(tint,.74))
+            d.line((x,y,x,y+13),'#e9eef0')
+            d.line((x+4,y,x+4,y+13),rgb(tint,.84))
+            n.rectangle((x+1,y+2,x+7,y+8),'#070a10')
+            if (on or full) and not grille:
+                glow = scale*rng.choice((.8,1,1,1.1)) if on else .42
+                n.rectangle((x+1,y+2,x+7,y+8),rgb(lamp,glow*.62))
+                n.line((x+1,y+2,x+7,y+2),rgb(lamp,min(1,glow*1.3)))
+                n.line((x+1,y+3,x+7,y+3),rgb(lamp,glow*.9))
+                n.line((x+1,y+8,x+7,y+8),rgb(lamp,glow*.36))
+                if rng.random() < .3:
+                    # A blind half way down.
+                    n.rectangle((x+1,y+2,x+7,y+2+rng.randint(1,3)),rgb(lamp,glow*.4))
+                n.line((x+4,y+2,x+4,y+8),rgb(lamp,glow*.2))
+            if level in (57,107,119):
+                n.line((x,y+12,x+7,y+12),'#75818a')
+    crossed_lights(day,240*COURSE,LOBBY,DECK,True)
     crossed_lights(night,240*COURSE,LOBBY,DECK)
     def fold(src):
         out = Image.new('RGB',(1024,1024))
@@ -295,6 +314,65 @@ def atlas():
     lobby(d,n)
     reflections(day,night)
     return day.quantize(96),night.quantize(128)
+
+
+def coating():
+    """Pane tilt and the split between coated glass, stone and soffits.
+
+    Every 1.8 m pane sits about half a degree off its neighbours and bows a
+    little, so clouds break from sheet to sheet. The amounts are estimates,
+    raised to survive the game's 128 px sky probe. Both maps follow the atlas.
+    """
+    rng = random.Random(4711)
+    size,sill = 512,(1024-SILL)//2
+    bend = Image.new('RGB',(size,size),(128,128,255))
+    p = bend.load()
+    def write(x,y,a,b):
+        p[x,y] = (round(128+127*a),round(128+127*b),round(255*math.sqrt(1-a*a-b*b)*.5+127.5))
+    for half in (0,256):
+        for row in range(sill//COURSE):
+            for col in range(64):
+                a,b = rng.gauss(0,.013),rng.gauss(0,.015)
+                for j in range(COURSE):
+                    for i in range(4):
+                        write(half+col*4+i,row*COURSE+j,a+(i-1.5)*.006,b-(j-3)*.0035)
+    # Two lobby panes to a 64 px slot, much flatter.
+    for slot in range(32):
+        a,b = rng.gauss(0,.006),rng.gauss(0,.006)
+        for y in range(sill,sill+60):
+            for x in range(slot*16,slot*16+16):
+                write(x,y,a,b)
+    # Red is unused, green is roughness, blue is metalness.
+    side = 128
+    finish = Image.new('RGB',(side,side),(0,30,218))
+    pen = ImageDraw.Draw(finish)
+    top = (1024-SILL)//8
+    pen.rectangle((0,top,side,top+14),(0,26,92))
+    pen.rectangle((0,120,side,side),(0,140,0))
+    pen.rectangle((8,120,15,side),(0,46,170))
+    return bend,finish
+
+
+def coat(name, folder):
+    """Wire both maps into a material that Batch.emit has already made."""
+    mat = bpy.data.materials[name]
+    nodes,links = mat.node_tree.nodes,mat.node_tree.links
+    shader = nodes.get('Principled BSDF')
+    images = []
+    for key,image in zip(('tilt','finish'),coating()):
+        path = folder/(name+'-'+key+'.png')
+        image.save(path,optimize=True)
+        tex = nodes.new('ShaderNodeTexImage')
+        tex.image = bpy.data.images.load(str(path))
+        tex.image.colorspace_settings.name = 'Non-Color'
+        images.append(tex)
+    bump = nodes.new('ShaderNodeNormalMap')
+    links.new(images[0].outputs['Color'],bump.inputs['Color'])
+    links.new(bump.outputs['Normal'],shader.inputs['Normal'])
+    split = nodes.new('ShaderNodeSeparateColor')
+    links.new(images[1].outputs['Color'],split.inputs['Color'])
+    links.new(split.outputs['Green'],shader.inputs['Roughness'])
+    links.new(split.outputs['Blue'],shader.inputs['Metallic'])
 
 
 def rotate(x, y, z):
@@ -321,8 +399,8 @@ def surface(u, y, wing, offset=0):
     return Vector((wing*dx*(r+offset), y, wing*dz*(r+offset)))
 
 
-WHITE = (.762,.824,.857)
-SILVER = (.418,.506,.563)
+WHITE = (.83,.86,.875)
+SILVER = (.60,.65,.68)
 DARK = (.079,.103,.147)
 STEEL = (.214,.266,.314)
 
@@ -378,14 +456,12 @@ def shaft(shell, metal, lights):
             u = i/BAYS
             edge = i in (0,BAYS)
             pair = i in (1, BAYS-1)
-            width = .43 if edge else .24 if pair else .111
-            if i % 2 and not pair:
-                continue
+            width = .43 if edge else .24 if pair else .15
             layers = [[],[],[]]
             for y in heights:
                 h = y/555
                 du = width/(111-61*h)
-                tip = .52 if edge else .387 if pair else .21
+                tip = .52 if edge else .387 if pair else .34
                 a = surface(u-du,y,w,tip)
                 b = surface(u+du,y,w,tip)
                 layers[0].append((surface(u-du,y,w,-.04),a))
@@ -394,6 +470,18 @@ def shaft(shell, metal, lights):
             strip(metal,layers[0],SILVER)
             strip(lights if edge else metal, layers[1], WHITE)
             strip(metal,layers[2],STEEL)
+        # Real transoms and slab edges on the first ten floors, where the
+        # map's 0.4 m texels would blur within arm's reach of the street.
+        for level in range(1,21):
+            y = LOBBY + (DECK-LOBBY)*level/240
+            slab = level%2 == 0
+            for i in range(BAYS//2):
+                a,b = [surface(k*2/BAYS,y,w,.14) for k in (i,i+1)]
+                up = Vector((0,.36 if slab else .1,0))
+                metal.quad([b,a,a+up,b+up],SILVER if slab and level < 14 else STEEL)
+                if slab:
+                    back = [surface(k*2/BAYS,y,w,-.03) for k in (i,i+1)]
+                    metal.quad([a+up,back[0]+up,back[1]+up,b+up],SILVER)
         # A sparse opaque core inside the tower casts its shadow. The runtime
         # excludes all luminous meshes (including the glass) from shadow maps.
         for i in range(0,BAYS,4):
@@ -432,7 +520,7 @@ def crown(metal, lights):
     led_uv = {}
     # Two open crescents. The fins do not meet over the bridge. The glazing
     # stops at the roof deck, so the gaps are visible against the real sky.
-    count = 24
+    count = 32
     for w in (1,-1):
         def petal(i,y,depth=0):
             return surface(i/count,y,w,depth)
@@ -465,19 +553,19 @@ def crown(metal, lights):
                 if j in (2,5):
                     metal.quad([a,b,petal(i+1,y,-2.1),petal(i,y,-2.1)],STEEL)
                 metal.quad([a,b,b+Vector((0,.37,0)),a+Vector((0,.37,0))],SILVER)
-            for i in range(0,count,3):
-                p,q = petal(i,y,-1.2),petal(i+3,y,-1.2)
+            for i in range(0,count,4):
+                p,q = petal(i,y,-1.2),petal(i+4,y,-1.2)
                 if j < 6:
-                    if (i//3 + j)%2:
+                    if (i//4 + j)%2:
                         p = petal(i,y+8,-1.2)
                     else:
-                        q = petal(i+3,y+8,-1.2)
+                        q = petal(i+4,y+8,-1.2)
                     channel(metal,p,q,.23,.225,SILVER)
             a,b = petal(0,y,-1.78),petal(count,y,-1.78)
             channel(metal,a,b,.39,.34,STEEL)
         # A pair of rectangular lift frames and diagonal braces below the
         # footbridge. Narrow at the top to respect the taper of the crown.
-        for i in (3,8,16,21):
+        for i in (4,11,21,28):
             beam(metal,petal(i,DECK,-2.17),petal(i,551,-2.17),.38,.53,STEEL)
         for y in (501,516,530,541.2,550):
             def corner(x, z):
@@ -523,8 +611,8 @@ def podium(glass, metal, lights):
     # Low sill reaches below the DEM on all four tiles, including the interval
     # before live terrain replaces the coarser landmark height.
     for w in (1,-1):
-        for i in range(BAYS):
-            u,v = i/BAYS,(i+1)/BAYS
+        for i in range(PIERS):
+            u,v = i/PIERS,(i+1)/PIERS
             p,q = surface(u,LOBBY,w),surface(v,LOBBY,w)
             a,b = surface(u,LOBBY,w,-.19),surface(v,LOBBY,w,-.19)
             def low(p,y):
@@ -603,8 +691,10 @@ def podium(glass, metal, lights):
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    shell = Batch('Jamsil_Glass', .267, .3)
-    metal = Batch('Jamsil_Structure', .318, .39)
+    # The engine treats any material called glass as a dielectric with 4%
+    # reflection. This coated pane is a tinted mirror, hence the name.
+    shell = Batch('Jamsil_Curtain', .12, .8)
+    metal = Batch('Jamsil_Structure', .42, .12)
     lights = Batch('Jamsil_Crown', .32, .305)
     shaft(shell,metal,lights)
     led_uv = crown(metal,lights)
@@ -612,6 +702,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         temp = Path(folder)
         shell.emit(temp,atlas(),1.45)
+        coat(shell.name,temp)
         metal.emit(temp)
         # glTF does not multiply emissiveFactor by vertex color. Different
         # UV swatches keep the red warning lights and warm lobby distinct

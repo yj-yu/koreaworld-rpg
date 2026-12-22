@@ -26,11 +26,10 @@ if(uHa>.15 && vSunDirection.y<.12 && uOvc<1.) {
 // darkening are estimates from photographs, already adapted for the eye.
 export const twilight = minifyGLSL(`
 if(vSunDirection.y<.045) {
-  float sy=vSunDirection.y, last=smoothstep(-.10,0.,sy);
+  float sy=vSunDirection.y, last=smoothstep(-.16,0.,sy);
   float dim=smoothstep(-.225,.01,sy);
-  dim*=sqrt(dim);
   float up=max(0.,direction.y), west=max(0.,cosTheta), clear=1.-uOvc;
-  vec3 dome=mix(vec3(.150,.185,.330),vec3(.022,.070,.265),smoothstep(0.,.50,up))*(1.+2.8*last);
+  vec3 dome=mix(vec3(.150,.185,.330),vec3(.022,.070,.265)+vec3(.052,.060,.024)*last,smoothstep(0.,.50,up))*(1.+2.8*last);
   dome+=(vec3(.95,.36,.10)*exp(-13.*up)+vec3(.22,.10,.13)*exp(-4.*up))*(west*west*west*clear);
   vec3 veil=vec3(.105,.110,.165)*(1.+2.2*last)+vec3(.42,.15,.09)*(west*west*clear*smoothstep(-.09,0.,sy));
   dome=mix(dome,veil,.75*cover);
@@ -47,8 +46,8 @@ if(vSunDirection.y<.045) {
 // and the zero-glow probe are independent of this contribution.
 const cityStart = 'uCitySkyglow*';
 export const cityGlow = minifyGLSL(`
-uCitySkyglow*mix(mix(vec3(.038,.040,.051),vec3(.130,.125,.136),uOvc),
-  vec3(.215,.196,.190),mix(hg*hg,hg,uOvc))`, false).trim().replace(/\n/g, '');
+uCitySkyglow*mix(mix(vec3(.026,.034,.062),vec3(.130,.125,.136),uOvc),
+  vec3(.262,.196,.142),mix(hg*hg,hg,uOvc))`, false).trim().replace(/\n/g, '');
 
 export function sunsetSource(text) {
   // The glow is used twice since twilight was added, so it gets a name.

@@ -52,7 +52,7 @@ const probes = [485, 515, 533, 540.78, 548].map(y => {
   return { ray: new Ray(from, axis), hit: false };
 });
 const tmp = new Vector3();
-const lit = new Set(['Jamsil_Glass', 'Jamsil_Crown']);
+const lit = new Set(['Jamsil_Curtain', 'Jamsil_Crown']);
 let glazing = 0, draws = 0, triangles = 0, top = -Infinity, clearance = Infinity, foundations = 0;
 for (const node of root.listNodes()) {
   if (!node.getMesh()) continue;
@@ -85,7 +85,7 @@ for (const node of root.listNodes()) {
     // Individual floor lines disappeared across the lake when an entire
     // half-shell occupied one wide UV strip. Check the decoded triangles on
     // both sides of the fold. A single face must never span that UV seam.
-    const map = mat.getName() === 'Jamsil_Glass' && mat.getEmissiveTexture();
+    const map = mat.getName() === 'Jamsil_Curtain' && mat.getEmissiveTexture();
     const uv = p.getAttribute('TEXCOORD_0');
     for (let i = 0; i < indices.length; i += 3) {
       const a = points[indices[i]], b = points[indices[i+1]], c = points[indices[i+2]];
@@ -112,8 +112,12 @@ assert.ok(foundations > 0 && tiles.size === 4);
 assert.ok(Number.isFinite(clearance) && clearance > 3.25, 'Canopy over pedestrian path: ' + clearance);
 assert.ok(Math.abs(top - site.h) < .05);
 assert.equal(lit.size, 0);
-assert.equal(glazing, 2720);
-assert.ok(draws === 3 && triangles <= 20000 && bytes.length <= 320 * 1024);
+assert.equal(glazing, 4352);
+assert.ok(draws === 3 && triangles <= 36000 && bytes.length <= 460 * 1024);
+// The coated pane is a tinted mirror with tilted sheets. The engine turns any
+// material whose name contains glass or glazing into a dull dielectric.
+const pane = root.listMaterials().find(m => m.getName() === 'Jamsil_Curtain');
+assert.ok(pane.getNormalTexture() && pane.getMetallicRoughnessTexture() && !/glass|glazing|curtainwall/i.test(pane.getName()));
 // Use the production far assembler. A single taper ending at the right
 // height can still lose both wings and narrow the top to a 5 m needle.
 const oldFetch = globalThis.fetch;

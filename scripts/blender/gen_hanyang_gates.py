@@ -16,6 +16,7 @@ from pathlib import Path
 import random
 import sys
 
+import numpy as np
 from PIL import Image, ImageDraw
 
 sys.dont_write_bytecode = True
@@ -95,6 +96,48 @@ def plaque(east):
     return im.resize((168,334),Image.Resampling.LANCZOS).transpose(Image.Transpose.ROTATE_90)
 
 
+def stones(im,box,course,lengths,tone,spread,rng,old):
+    """Coursed granite. Small tone steps, mineral grain, run-off marks and soft joints."""
+    x0,y0,x1,y1 = box
+    w,h = x1-x0,y1-y0
+    seed = np.random.default_rng(rng.randrange(1<<30))
+
+    def cloud(cx,cy):
+        grid = Image.fromarray(seed.random((max(2,h//cy),max(2,w//cx))).astype(np.float32))
+        return np.asarray(grid.resize((w,h),Image.Resampling.BICUBIC))-.5
+
+    light = np.ones((h,w),np.float32)
+    warm = np.zeros((h,w),np.float32)
+    for row in range(math.ceil((h-6)/course)):
+        top,end = round(3+row*course),min(h-3,round(3+(row+1)*course))
+        x = 3
+        while x < w-3:
+            length = rng.randint(*lengths)
+            if row%2 and x==3:
+                length //= 2
+            if x+length > w-3-lengths[0]*.65:
+                length = w-3-x
+            block = (slice(top,end),slice(x,x+length))
+            k = max(-1.8,min(1.8,rng.gauss(0,1)))
+            light[block] = 1+spread*k
+            if rng.random() < old:
+                light[block] *= .92
+                warm[block] = 1
+            # A worn arris: bright upper edge, dark bed and end joint.
+            light[top+1,x+1:x+length] *= 1.06
+            light[end-2,x:x+length] *= .93
+            light[top,x:x+length] *= .70
+            light[top:end,x] *= .72
+            x += length
+    light *= 1+.12*cloud(46,34)+.16*cloud(9,60)+.12*cloud(5,5)+.10*cloud(2,2)
+    # Edges repeat into the gutter so that the bays join.
+    rgb = np.array(tone,np.float32)*light[...,None]*(1-warm[...,None]*np.array((0,.025,.075),np.float32))
+    out = np.clip(rgb,0,255).astype(np.uint8)
+    out[:3],out[-3:] = out[3],out[-4]
+    out[:,:3],out[:,-3:] = out[:,3:4],out[:,-4:-3]
+    im.paste(Image.fromarray(out),(x0,y0))
+
+
 def paint(east):
     im = gate.artwork()
     d = ImageDraw.Draw(im)
@@ -102,39 +145,21 @@ def paint(east):
     plate = plaque(east)
     im.paste(plate,(0,256))
     gate.UV['plaque'] = (3,259,plate.width-6,plate.height-6)
-    # The restored wall is notably paler than the historic central pier.
+    # The restored wall is paler than the historic central pier, yet still granite.
     gate.UV['restored'] = (345,259,164,162)
-    d.rectangle((342,256,511,423),fill='#a99984')
-    for j in range(8):
-        for i in range(5):
-            x = 342+(i-(j%2)*.5)*42
-            y = 257+j*21
-            c = rng.randint(205,230)
-            d.rectangle((max(x,342),y,min(x+40,511),y+19),fill=(c+3,c,c-8))
+    stones(im,(342,256,512,424),21,(30,52),(197,191,180),.045,rng,.06)
     # Older dressings have differently sized and weathered blocks. Do not
     # stretch a single stone over a wall or repeat identical courses in a bay.
-    d.rectangle((0,0,511,255),fill='#706659')
-    for row in range(8):
-        v = int(3+row*31.25)
-        x = 3
-        while x<509:
-            length = rng.randint(44,106)
-            if row%2 and x==3:
-                length //= 2
-            if x+length>481:
-                length = 509-x
-            c = rng.randint(164,211) if east else rng.choice((158,183,189,192,198,204,207,235))
-            d.rectangle((x,v,x+length-2,v+29),fill=(c+5,c,c-8) if east else (c+10,c,c-20))
-            d.line((x,v,x+length-3,v),fill='#e6d9bf')
-            d.line((x,v+1,x,v+29),fill='#958474')
-            x += length
-    for _ in range(4000):
-        x,y = rng.randrange(512),rng.randrange(256)
-        d.point((x,y),fill=rng.choice(('#776e5f','#ae9e8b','#efdfce')))
+    # Photographs show neighbours close in tone, with a few tea-brown blocks.
+    stones(im,(0,0,512,256),31.25,(44,106),(186,181,170) if east else (191,182,166),.045,rng,.075)
+    # Untinted footings and copings: the same stone, not the pink of the palace set.
+    for k,c in [('stone','#bdb6a8'),('grey','#a39d90')]:
+        x,y,_,_ = gate.UV[k]
+        d.rectangle((x-13,y-11,x+18,y+16),fill=c)
     # Brick parapet and slotted crenellation on the side walls.
     for key,fill in [('rail','#bcb2a1'),('grille','#a89f91')]:
         x,y,w,h = gate.UV[key]
-        d.rectangle((x-3,y-3,x+w+2,y+h+2),fill='#e8ddc8')
+        d.rectangle((x-3,y-3,x+w+2,y+h+2),fill='#d3cbba')
         for j in range(9):
             v = y+j*h/9
             for i in range(13):

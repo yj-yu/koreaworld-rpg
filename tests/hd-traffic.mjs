@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mock } from 'node:test';
 import { readFileSync } from 'node:fs';
 import '../scripts/lib/han-river.mjs';
-import makeRoadArrows from '../public/app-ext/road-arrows.js';
+import { parseArrowsBinary,queryCells } from '../scripts/lib/road-arrows.mjs';
 import { MEDIANS } from '../public/structs/road-paint.js';
 import { buildRoadGraph, signalPhaseState, viaductEdges, turnOf } from '../src/traffic/index.js';
 import { parseSeoulSignals } from '../public/traffic-ext/regional.js';
@@ -665,8 +665,7 @@ for (const mode of ['both','partial','narrow','reverse','pocket','swap','neighbo
     for (const i of [10896,10899]) assert.equal(directed(i).w,11);
     // Project mapped A055_P direction arrows onto the painted median.
     const [,,x,z,dx,dz]=MEDIANS[-12][19];
-    const {parseArrowsBinary,queryCells}=makeRoadArrows({});
-    const arrows=parseArrowsBinary(readFileSync(new URL('../public/data/seoul-turn-arrows.bin',import.meta.url)));
+    const arrows=parseArrowsBinary(readFileSync(new URL('../data/roads/seoul-turn-arrows.bin',import.meta.url)));
     const counts=[0,0];
     for (const p of queryCells(arrows,x+50*dx,z+50*dz,60)) {
       const s=(p.x-x)*dx+(p.z-z)*dz, d=(p.z-z)*dx-(p.x-x)*dz;

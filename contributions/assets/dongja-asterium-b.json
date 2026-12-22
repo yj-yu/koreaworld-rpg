@@ -1,0 +1,19 @@
+{
+  "id": "dongja-asterium-b",
+  "kind": "landmark",
+  "name": "Middle terrace residence (동자동 가운데 주거동)",
+  "files": [
+    "models/heroes/dongja-asterium-b.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97355743839,
+    37.55105159982
+  ],
+  "notes": "Original procedural model on existing parcel -1_3 #866, Dongja-dong, Yongsan-gu, Seoul. A 35-storey residential wing around an elliptical service crown. The floor count follows the local map. Height 130.88 m from the existing parcel and https://www.openstreetmap.org/way/328442809 (OpenStreetMap contributors). Compared Esri World Imagery Wayback releases 13851 and 12718 with the ground view at https://commons.wikimedia.org/wiki/File:Seoul_Station_and_Hangang-daero.jpg. Dimensions, glazing, signs, rooftop equipment and entrances are approximate. The lifts and walking surfaces are for gameplay. Generated with scripts/gen-dongja.mjs. No external imagery, logos or geometry embedded."
+}

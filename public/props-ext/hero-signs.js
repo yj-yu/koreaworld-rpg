@@ -82,6 +82,21 @@ export function bars(q) {
   return out;
 }
 
+// Street dirt on the stone: 100 minus the height above the ground for every corner, read by
+// panelFinish in src/surface-highlights.js. Zero would mean that nothing was measured.
+export function soilWalls(mesh, heightAt, THREE) {
+  const g = mesh.geometry, p = g.attributes.position, m = mesh.matrixWorld, v = new THREE.Vector3(), seen = new Map();
+  const out = g.attributes.aSoil || new THREE.BufferAttribute(new Float32Array(p.count), 1);
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).applyMatrix4(m);
+    const k = Math.round(v.x * 4) + ',' + Math.round(v.z * 4);
+    if (!seen.has(k)) seen.set(k, heightAt(v.x, v.z));
+    out.setX(i, 100 - v.y + seen.get(k));
+  }
+  out.needsUpdate = true;
+  g.setAttribute('aSoil', out);
+}
+
 function quads(mesh, pick, THREE) {
   const g = mesh.geometry, p = g.attributes.position, t = g.attributes.uv, ix = g.index, map = mesh.material.map, out = [];
   if (!ix || !t || !map) return out;
@@ -151,6 +166,7 @@ const BOARD = `#include <map_fragment>
 
 export function createHeroSigns(scene, THREE) {
   let mesh = null, canvas = null, texture = null, key = '', dead = false, lamp = null;
+  const soiled = new WeakMap();
   const material = new THREE.MeshStandardMaterial({ roughness: .42, metalness: .1, emissive: 0xffffff });
   material.customProgramCacheKey = () => 'hero-signs-1';
   material.onBeforeCompile = shader => {
@@ -170,7 +186,7 @@ export function createHeroSigns(scene, THREE) {
       if (!labels || !near.visible) continue;
       const parts = {};
       near.traverse(o => { if (o.isMesh && o.material?.name) parts[o.material.name] ||= o; });
-      if (parts['Recessed lights']) out.push([parts['Recessed lights'], labels, parts['Sky glazing'], parts['Window frames']]);
+      if (parts['Recessed lights']) out.push([parts['Recessed lights'], labels, parts['Sky glazing'], parts['Window frames'], parts.Masonry]);
     }
     return out;
   };
@@ -247,6 +263,9 @@ export function createHeroSigns(scene, THREE) {
       const c = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);
       return !cam || Math.hypot(c.x - cam.x, c.z - cam.z) < RANGE;
     });
+    // One block per tick, and again when its ground tile settles at another height.
+    const ground = globalThis.__game?.heightAt, wall = ground && near.map(q => q[4]).find(o => o && soiled.get(o) !== o.matrixWorld.elements[13]);
+    if (wall) { soiled.set(wall, wall.matrixWorld.elements[13]); soilWalls(wall, ground, THREE); }
     lamp = near[0]?.[0].material || null;
     const next = near.map(([o]) => o.uuid).sort().join();
     if (next === key) return;

@@ -1,7 +1,9 @@
 <!doctype html><meta charset=utf-8>
 <script type=importmap>{"imports":{"three":"/three/three.webgpu.js","three/addons/":"/node_modules/three/examples/jsm/","three/src/":"/node_modules/three/src/","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>
 <script type=module>
-import * as T from 'three/webgpu';
+import { installVaryings } from '/src/webgpu/varyings.js';
+  import { forgetBuilders } from '/src/webgpu/memory.js';
+  import * as T from 'three/webgpu';
 import { Discard, Fn, If, color, modelViewProjection, output, positionLocal, vec3, vec4 } from 'three/tsl';
 import { createPicture } from '/src/webgpu/pipeline.js';
 import { TIERS } from '/src/webgpu/light/tiers.js';
@@ -14,7 +16,7 @@ window.start = async mode => {
   const canvas = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const r = new T.WebGPURenderer({ canvas, forceWebGL: mode === 'webgl2' });
   r.setSize(W, H, false);
-  await r.init();
+  await r.init(); installVaryings(r.backend); forgetBuilders(r._nodes);
   if (mode === 'webgpu' && !r.backend.isWebGPUBackend) return { skipped: 'no WebGPU adapter' };
   r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = .56; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;
   r.applyPixelRatio = v => r.setPixelRatio(Math.min(1, v));
@@ -32,6 +34,7 @@ window.start = async mode => {
   const lamp = box(-4, 1.8, -6.7, .5, .5, .5, new T.MeshBasicNodeMaterial()); lamp.material.colorNode = color(1, .8, .5).mul(12); scene.add(lamp);
   const mover = box(-2, 1, -7, 1, 2, 1, red); scene.add(mover);
   const crowd = new T.InstancedMesh(new T.BoxGeometry(.6, 1.7, .6), red, 3); crowd.instanceMatrix.setUsage(T.DynamicDrawUsage); crowd.frustumCulled = false; crowd.castShadow = true; scene.add(crowd);
+  crowd.name = 'traffic-test'; // drawn like the cars: many copies in one mesh
   const m = new T.Matrix4(), place = x => { for (let i = 0; i < 3; i++) crowd.setMatrixAt(i, m.makeTranslation(x + i * 1.2, .85, -12)); crowd.instanceMatrix.needsUpdate = true; };
   place(3);
   const sun = new T.DirectionalLight(0xfff3de, 3.2); sun.castShadow = true;
@@ -44,6 +47,14 @@ window.start = async mode => {
     use(quality) { globalThis.__game = { env: { quality } }; picture = createPicture(r); picture.setSun(sun); api.picture = picture; return picture.tier; },
     draw(n = 1, each) { for (let i = 0; i < n; i++) { each?.(i); if (!picture.takes(scene, camera)) throw Error('not taken'); picture.render(scene, camera); } },
     async read() { const d = await r.readRenderTargetPixelsAsync(out, 0, 0, W, H); const rows = []; for (let y = 0; y < H; y++) rows.push(d.slice((mode === 'webgpu' ? y : H - 1 - y) * W * 4, ((mode === 'webgpu' ? y : H - 1 - y) + 1) * W * 4)); return rows; },
+    // The longest way any pixel of the last picture came, in clip units.
+    async motion() {
+      const { world } = picture.chain(scene), target = world.renderTarget, k = target.textures.findIndex(t => t.name === 'motion');
+      const d = await r.readRenderTargetPixelsAsync(target, 0, 0, target.width, target.height, k);
+      const half = v => { const e = v >> 10 & 31, f = v & 1023; return (v & 32768 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + f / 1024) : 2 ** -14 * f / 1024); };
+      let far = 0; for (let i = 0; i < d.length; i++) far = Math.max(far, Math.abs(d instanceof Uint16Array ? half(d[i]) : d[i]));
+      return far;
+    },
     async shot() { let s = ''; for (const row of await api.read()) for (const v of row) s += String.fromCharCode(v); return btoa(s); },
   };
   return { ok: true };

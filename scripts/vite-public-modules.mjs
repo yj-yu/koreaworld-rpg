@@ -68,8 +68,11 @@ export function publicVersions(dir, salt = '') {
 }
 
 // Runs before anything else on the page. The address must match the preload links below.
-const versionedFetch = data => '<script>(()=>{const V=' + JSON.stringify(data) + `,B=new URL('.',document.baseURI).href,f=fetch;
-window.fetch=function(u,o){if(typeof u==='string'||u instanceof URL)try{const a=new URL(u,B),v=a.href.startsWith(B)&&V[a.pathname.slice(new URL(B).pathname.length)];if(v){a.search+=(a.search?'&':'?')+v;u=a.href}}catch{}return f.call(this,u,o)}})()</script>`;
+// Map chunks, models and other files keep plain addresses, so after a change of build the browser may still hold the old
+// ones for ten minutes. During that time they are revalidated, which costs a short answer when they did not change.
+const versionedFetch = (data, build) => '<script>(()=>{const V=' + JSON.stringify(data) + `,B=new URL('.',document.baseURI).href,f=fetch;let T=0;
+try{const k='koop.build',[b,t]=(localStorage.getItem(k)||'').split(' ');T=b==='${build}'?+t:b?Date.now()+6e5:0;localStorage.setItem(k,'${build} '+T)}catch{}
+window.fetch=function(u,o){try{const q=u instanceof Request,a=new URL(q?u.url:u,B);if(a.href.startsWith(B)){const v=!q&&V[a.pathname.slice(new URL(B).pathname.length)];if(v){a.search+=(a.search?'&':'?')+v;u=a.href}else if(Date.now()<T&&!o?.cache&&(!q||u.cache==='default'))o={...o,cache:'no-cache'}}}catch{}return f.call(this,u,o)}})()</script>`;
 
 export function versionHtml(html, { modules, data, classic }) {
   const map = JSON.stringify({ imports: Object.fromEntries([...modules].map(([f, k]) => ['./' + f, './' + f + '?' + k])) });
@@ -77,11 +80,20 @@ export function versionHtml(html, { modules, data, classic }) {
     data[file] ? head + file + (query ? query + '&amp;' : '?') + data[file] + '"' : all);
   // An import map does not reach <script src>.
   for (const file of classic) html = html.replaceAll("new URL('" + file + "'", "new URL('" + file + '?' + modules.get(file) + "'");
-  const head = '<script type="importmap" data-build="' + digest(map, JSON.stringify(data)) + '">' + map + '</script>\n' + versionedFetch(data);
+  // The page itself names the bundle, so any change in code, modules or data tables is another build.
+  const build = digest(html, map, JSON.stringify(data));
+  const head = '<script type="importmap" data-build="' + build + '">' + map + '</script>\n' + versionedFetch(data, build);
   // Before any script or module link. An import map that comes later is ignored.
   const start = /<meta charset[^>]*>/i.exec(html) || /^\s*<!doctype html>/i.exec(html);
   const at = start ? start.index + start[0].length : 0;
   return html.slice(0, at) + '\n' + head + html.slice(at);
+}
+
+// The page asks for this small file without the cache, to see at once whether a newer build is out.
+export function writeBuildId(page) {
+  const build = /data-build="([^"]+)"/.exec(fs.readFileSync(page, 'utf8'))?.[1];
+  if (!build) throw new Error('No build id in ' + page);
+  fs.writeFileSync(page + '.id', build);
 }
 
 export function publicModulesPlugin() {
@@ -161,6 +173,7 @@ export function publicModulesPlugin() {
         }
       }
       visit('');
+      if (fs.existsSync(path.join(output, 'index.html'))) writeBuildId(path.join(output, 'index.html'));
       this.info(`Minified ${count} public modules, saved ${saved} bytes before compression`);
     },
   };

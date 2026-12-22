@@ -27,6 +27,7 @@ import bpy
 import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+sys.path.insert(0, os.path.join(ROOT, 'scripts', 'blender'))
 BUILD = os.path.join(ROOT, 'build', 'palaces')
 OUT = os.path.join(ROOT, 'public', 'models', 'heroes')
 # Standalone Blender models and their collision shapes are maintained together.
@@ -72,6 +73,47 @@ for _n, _h in STRIPS:
     REG[_n] = (0, _y, AT, _y + _h)
     _y += _h
 assert _y <= AT
+
+# Precincts with the taller royal atlas (tex/palace-royal.jpg, painted by palace_textures.py):
+# green lattice doors, real bracket shapes, name boards, ramp and rank stones, and a night map
+# of the same layout (tex/palace-royal-glow.jpg). The landmark manager only lights it after dark.
+ROYAL_PIDS = {'gyeongbokgung'}
+from palace_textures import MISC, ROYAL as ROYAL_STRIPS, SPAN  # noqa: E402
+LEGACY = dict(REG=REG, AT=AT, STONE=(C_STONE, C_STONE_D, C_STONE_TOP), COLUMN=C_COLUMN, RIDGE=C_RIDGE_W)
+ROYAL_MODE = False
+
+
+def set_layout(royal):
+    global REG, AT, ROYAL_MODE, C_STONE, C_STONE_D, C_STONE_TOP, C_COLUMN, C_RIDGE_W
+    ROYAL_MODE = royal
+    if not royal:
+        REG, AT = LEGACY['REG'], LEGACY['AT']
+        C_STONE, C_STONE_D, C_STONE_TOP = LEGACY['STONE']
+        C_COLUMN, C_RIDGE_W = LEGACY['COLUMN'], LEGACY['RIDGE']
+        return
+    AT, y, REG = 2048, 0, {}
+    for n, h in ROYAL_STRIPS:
+        REG[n] = (0, y, AT, y + h)
+        y += h
+    # Grey granite, and darker red-brown lacquer than the older palette (compared with the KHS survey models)
+    C_STONE, C_STONE_D, C_STONE_TOP = 0xc9c6bf, 0xaeaba4, 0xbdbab3
+    C_COLUMN, C_RIDGE_W = 0x7c2f24, 0xc9c3b6
+
+
+# Main halls with measured proportions: metres read off the Korea Heritage Service survey models in
+# public/models/khs, moved to the heights they stand at in src/landmarks/palace-detail.js (yaw and centre
+# already agree). The simple model then has the outline of the survey that replaces it nearby.
+# board: name, width, foot, head, distance from the wall line, lean.
+SURVEY = {
+    '근정전': dict(Wc=30.0, Dc=21.0, W=39.8, D=31.2, floor=1.74, hc=4.37, band=.72, eave=8.53, lift=1.3,
+                Wu=26.9, Du=17.9, pent_top=10.95, y2=12.48, band2=.6, eave2=14.63, lift2=1.5, W2=38.0, D2=28.6,
+                ridge=21.5, jap=7, nu=5, nv=5, board=('勤政殿', 4.4, 13.2, 14.75, 2.0, .75)),
+    '근정문': dict(Wc=14.6, Dc=7.3, W=21.4, D=14.1, floor=.33, hc=4.17, band=.45, eave=6.1, lift=1.0,
+                Wu=12.9, Du=5.6, pent_top=7.9, y2=9.0, band2=.42, eave2=10.75, lift2=.95, W2=20.6, D2=13.1,
+                ridge=14.2, jap=7, nu=3, nv=2, board=('勤政門', 3.9, 9.35, 10.7, .55, .75)),
+    '경회루': dict(Wc=33.8, Dc=28.2, W=42.1, D=36.6, hc=2.88, band=.62, eave=8.4, lift=1.5, ridge=19.8, jap=11,
+                xg=14.9, tg=.32, nu=7, nv=5, board=('慶會樓', 4.2, 6.75, 8.2, .5, .7)),
+}
 
 
 def make_atlas():
@@ -232,6 +274,9 @@ def uvr(name, u, v):
     """u: 반복 좌표(1 = 띠 한 벌), v: 0..1 띠 안 (가장자리 2 px 여백)."""
     x0, y0, x1, y1 = REG[name]
     m = 2.0
+    if ROYAL_MODE:
+        if name in ('white', 'lacquer'): u, v = .5, .5   # flat colour: one texel, no bleeding from the strip beside it
+        u /= SPAN.get(name, 1)                           # several bays are painted side by side
     return (u, (y0 + m + (y1 - y0 - 2 * m) * min(1, max(0, v))) / AT)
 
 
@@ -262,7 +307,7 @@ class Acc:
         self.sm.append(smooth)
         cc = lin(col) if isinstance(col, int) else col
         self.c.extend([cc] * len(pts))
-        self.uv.extend(uvs if uvs else [(0.03, 0.03)] * len(pts))
+        self.uv.extend(uvs if uvs else [((0.03, 8 / 2048) if ROYAL_MODE else (0.03, 0.03))] * len(pts))
 
 
 ATL, GIWA, GLOW = Acc(), Acc(), Acc()
@@ -304,10 +349,78 @@ def box(F, u0, u1, v0, v1, y0, y1, col, reg='white', top=True, sides=(1, 1, 1, 1
 
 def column(F, u, v, y0, y1, r, col, n=8):
     pts = [(u + r * math.cos(2 * math.pi * (i + 0.5) / n), v + r * math.sin(2 * math.pi * (i + 0.5) / n)) for i in range(n)]
+    lac = [uvr('lacquer', .5, .5)] * 4 if ROYAL_MODE and isinstance(col, int) and col == C_COLUMN else None
     for i in range(n):
         a, b = pts[i], pts[(i + 1) % n]
         nm = ((a[0] + b[0]) / 2 - u, (a[1] + b[1]) / 2 - v)
-        ATL.poly([F.p(a[0], y0, a[1]), F.p(b[0], y0, b[1]), F.p(b[0], y1, b[1]), F.p(a[0], y1, a[1])], col, None, F.d(*nm), smooth=True)
+        ATL.poly([F.p(a[0], y0, a[1]), F.p(b[0], y0, b[1]), F.p(b[0], y1, b[1]), F.p(a[0], y1, a[1])], col, lac, F.d(*nm), smooth=True)
+
+
+def taper(F, u, v, y0, y1, a0, b0, a1, b1, col, top=True):
+    # a, b: half sizes along u and v at the foot and at the head
+    lo = [(-a0, b0), (a0, b0), (a0, -b0), (-a0, -b0)]; hi = [(-a1, b1), (a1, b1), (a1, -b1), (-a1, -b1)]
+    for i, n in enumerate(((0, 1), (1, 0), (0, -1), (-1, 0))):
+        j = (i + 1) % 4
+        ATL.poly([F.p(u + lo[i][0], y0, v + lo[i][1]), F.p(u + lo[j][0], y0, v + lo[j][1]),
+                  F.p(u + hi[j][0], y1, v + hi[j][1]), F.p(u + hi[i][0], y1, v + hi[i][1])], col, None, F.d(*n))
+    if top: ATL.poly([F.p(u + a, y1, v + b) for a, b in hi], col, None, (0, 1, 0))
+
+
+def slope_bar(F, u0, u1, v0, y0, v1, y1, h, col, uvs=None):
+    # Stone bar lying on a flight of steps, from (v0, y0) down to (v1, y1), h above that line
+    q = [F.p(u0, y1 + h, v1), F.p(u1, y1 + h, v1), F.p(u1, y0 + h, v0), F.p(u0, y0 + h, v0)]
+    ATL.poly(q, col, uvs, (0, 1, 0))
+    for u, n in ((u0, -1), (u1, 1)):
+        ATL.poly([F.p(u, y0 + h, v0), F.p(u, y1 + h, v1), F.p(u, y1 - .4, v1), F.p(u, y0 - .4, v0)], col, None, F.d(n, 0))
+    ATL.poly([F.p(u0, y1 - .4, v1), F.p(u1, y1 - .4, v1), F.p(u1, y1 + h, v1), F.p(u0, y1 + h, v1)], col, None, F.d(0, 1))
+
+
+def lump(F, u, v, y0, ru, rv, h, col, n=6):
+    # Rounded stone beast part: a domed barrel
+    rings = [(1, 0), (1.06, .5), (.62, .9)]
+    P = lambda r, t, i: F.p(u + ru * r * math.cos(2 * math.pi * i / n), y0 + h * t, v + rv * r * math.sin(2 * math.pi * i / n))
+    for (r0, t0), (r1, t1) in zip(rings, rings[1:]):
+        for i in range(n):
+            a = 2 * math.pi * (i + .5) / n; d = F.d(math.cos(a), math.sin(a))
+            ATL.poly([P(r0, t0, i), P(r0, t0, i + 1), P(r1, t1, i + 1), P(r1, t1, i)], col, None, (d[0], .3, d[2]), smooth=True)
+    ATL.poly([P(.62, .9, i) for i in range(n)], col, None, (0, 1, 0), smooth=True)
+
+
+def misc_uv(name, v0=0, v1=1):
+    a, b = MISC[name]
+    return [uvr('misc', (a + 2) / AT, v0), uvr('misc', (b - 2) / AT, v0), uvr('misc', (b - 2) / AT, v1), uvr('misc', (a + 2) / AT, v1)]
+
+
+def brackets(F, W, D, y0, y1, out, nu, nv, relief=False):
+    # Bracket course leaning out from the lintel to the eave, so no sky shows between wall and roof
+    a, b, A, B = W / 2 + .12, D / 2 + .12, W / 2 + out, D / 2 + out
+    for (p0, p1, q1, q0, n, k) in (((-a, b), (a, b), (A, B), (-A, B), (0, 1), nu), ((a, -b), (-a, -b), (-A, -B), (A, -B), (0, -1), nu),
+                                ((a, b), (a, -b), (A, -B), (A, B), (1, 0), nv), ((-a, -b), (-a, b), (-A, B), (-A, -B), (-1, 0), nv)):
+        P = lambda p, y: F.p(p[0], y, p[1])
+        g = (out - .12) / math.dist(p0, p1)          # the pattern keeps its scale, the corners are cut
+        ATL.poly([P(p0, y0), P(p1, y0), P(q1, y1), P(q0, y1)], C_WHITE,
+                 [uvr('gongpo', 0, 0), uvr('gongpo', k, 0), uvr('gongpo', k * (1 + g), 1), uvr('gongpo', -k * g, 1)], F.d(*n))
+        if not relief: continue
+        m = 3 * k                                    # stacked tongue ends, one column to each painted set
+        for i in range(m):
+            t = (i + .5) / m
+            for f, col in ((.36, 0x6f9c80), (.66, 0x3f6d8c), (.92, 0x7fae8e)):
+                c = [(p0[j] + (p1[j] - p0[j]) * t) * (1 - f) + (q0[j] + (q1[j] - q0[j]) * t) * f for j in (0, 1)]
+                y = y0 + (y1 - y0) * f; r = .34
+                u0, u1 = (c[0] - .11, c[0] + .11) if n[1] else sorted((c[0], c[0] + n[0] * r))
+                v0, v1 = (c[1] - .11, c[1] + .11) if n[0] else sorted((c[1], c[1] + n[1] * r))
+                box(F, u0, u1, v0, v1, y - .19, y, col, top=False, bottom=True,
+                    sides=(n[1] > 0, n[1] < 0, n[0] > 0, n[0] < 0))
+
+
+def name_board(F, key, width, y0, y1, v, lean):
+    # Painted board leaning out under the eave
+    a = width / 2; q = [(-a, y0, v), (a, y0, v), (a, y1, v + lean), (-a, y1, v + lean)]
+    ATL.poly([F.p(*p) for p in q], C_WHITE, misc_uv(key), F.d(0, 1))
+    ATL.poly([F.p(u, y, w - .12) for u, y, w in q], 0x3a2a22, None, F.d(0, -1))
+    for (i, j, n) in ((0, 1, (0, -1, 0)), (1, 2, F.d(1, 0)), (2, 3, (0, 1, 0)), (3, 0, F.d(-1, 0))):
+        (a0, b0, c0), (a1, b1, c1) = q[i], q[j]
+        ATL.poly([F.p(a0, b0, c0), F.p(a1, b1, c1), F.p(a1, b1, c1 - .12), F.p(a0, b0, c0 - .12)], 0x4d7560, None, n)
 
 
 def grid_columns(W, D, bay_u, bay_v):
@@ -323,7 +436,7 @@ def g_prof(t):
     return 0.52 * t + 0.48 * t * t
 
 
-def roof(F, W, D, ye, yr, kind, tint=C_GIWA, ridge=True, thick=0.32, soffit_to=0.3, japsang=0, plain=False, gable_inset=0.4, lift=None, royal_tomb=False, fascia=None):
+def roof(F, W, D, ye, yr, kind, tint=C_GIWA, ridge=True, thick=0.32, soffit_to=0.3, japsang=0, plain=False, gable_inset=0.4, lift=None, royal_tomb=False, fascia=None, shape=None, fascia_reg='band'):
     """W×D 처마 외곽, ye 처마 높이(가운데), yr 용마루 높이. kind: paljak, ujingak, matbae, pyramid."""
     # lift: 추녀 끝 솟음(m). 주지 않으면 궁궐 비례, 민가(minga)는 낮게 준다
     if lift is None: lift = min(1.6, 0.045 * W + 0.15) if kind != 'matbae' else 0.12
@@ -337,6 +450,7 @@ def roof(F, W, D, ye, yr, kind, tint=C_GIWA, ridge=True, thick=0.32, soffit_to=0
         tg = 1.0; xg = 0.0
     else:
         tg = 0.0; xg = W / 2
+    if shape: xg, tg = shape
     zg = D / 2 * (1 - tg)
     H = yr - ye
 
@@ -383,7 +497,7 @@ def roof(F, W, D, ye, yr, kind, tint=C_GIWA, ridge=True, thick=0.32, soffit_to=0
                     # upper frame, so no strip of sky shows beneath the roof.
                     a0, a1 = q[3], q[2]
                     ATL.poly([a0, a1, (a1[0], fascia, a1[2]), (a0[0], fascia, a0[2])],
-                             C_WHITE, quad_uv('band', 0, 1), outward)
+                             C_WHITE, quad_uv(fascia_reg, 0, 1), outward)
                 # 막새 (처마 끝 세움면)
                 f = [a, b, (b[0], b[1] - thick, b[2]), (a[0], a[1] - thick, a[2])]
                 ATL.poly(f, C_WHITE, [uvr('tileend', 0, 1), uvr('tileend', wl, 1), uvr('tileend', wl, 0), uvr('tileend', 0, 0)], outward)
@@ -436,7 +550,7 @@ def roof(F, W, D, ye, yr, kind, tint=C_GIWA, ridge=True, thick=0.32, soffit_to=0
                 vv = [(0, j / steps), (gw, j / steps), (gw, (j + 1) / steps), (0, (j + 1) / steps)]
                 ATL.poly(quad, C_WHITE if not plain else lin(0xa98a68), [uvr('gable' if not plain else 'plainband', a, b) for a, b in vv], F.d(sg, 0))
     # 용마루
-    hr = min(1.1, 0.35 + 0.025 * D)
+    hr = min(1.1, 0.35 + 0.025 * D) * (.8 if ROYAL_MODE else 1)
     if ridge and kind != 'pyramid':
         ru = (xg if tg > 0 else W / 2) + 0.15
         wr = 0.30 + 0.01 * D
@@ -474,9 +588,11 @@ def roof(F, W, D, ye, yr, kind, tint=C_GIWA, ridge=True, thick=0.32, soffit_to=0
                         u = su * (W / 2 + (xg - W / 2) * kj)
                         v = sv * (D / 2 + (zg - D / 2) * kj)
                         y = Y(1, tj)
-                        if japsang == 11:  # 경회루: 꺾인 추녀마루 위에 몸통과 머리 실루엣
+                        if japsang == 11 and not ROYAL_MODE:  # 경회루: 꺾인 추녀마루 위에 몸통과 머리 실루엣
                             box(F, u - 0.14, u + 0.14, v - 0.14, v + 0.14, y + 0.18, y + 0.56, C_JAPSANG)
                             box(F, u - 0.11, u + 0.11, v - 0.11, v + 0.11, y + 0.56, y + 0.76, C_JAPSANG)
+                        elif ROYAL_MODE:
+                            taper(F, u, v, y + .2, y + .72, .13, .13, .05, .05, 0x3c4044, top=False)
                         else:
                             box(F, u - 0.10, u + 0.10, v - 0.10, v + 0.10, y + 0.16, y + 0.48, C_JAPSANG, top=False)
         if kind == 'paljak':  # 내림마루 (합각 위 박공선)
@@ -502,7 +618,7 @@ def ridge_strip(F, path, hw, h):
 
 
 # ── 몸체 ──────────────────────────────────────────────────────────────────────
-def bays_panels(F, us, vs, y0, y1, r, front, kind, plain):
+def bays_panels(F, us, vs, y0, y1, r, front, kind, plain, leaves=False):
     """둘레 기둥선 안쪽 벽, 문 (면마다 사각형 하나, u = 칸 수만큼 반복)."""
     if kind in ('pavilion', 'raised', 'corridor'): return
     inset = r * 0.4
@@ -510,19 +626,25 @@ def bays_panels(F, us, vs, y0, y1, r, front, kind, plain):
     nb = len(us) - 1
     for sg in (1, -1):
         pv = (vs[-1] if sg > 0 else vs[0]) - sg * inset
-        reg = 'doors' if kind == 'hall' or (kind == 'annex' and sg == front) else 'wall'
+        dr = 'doorswood' if ROYAL_MODE and plain else 'doors'
+        reg = dr if kind == 'hall' or (kind == 'annex' and sg == front and not (ROYAL_MODE and us[-1] - us[0] > 5 * (vs[-1] - vs[0]))) else 'wall'  # long galleries are walled
         spans = [(0, nb)]
         if kind == 'gate':
-            reg = 'wall'
+            reg = 'gate' if leaves else 'wall'
             m0 = nb // 2 if nb % 2 else nb // 2 - 1
             m1 = nb // 2 + 1
             spans = [(0, m0), (m1, nb)]
         for i0, i1 in spans:
             if i1 <= i0: continue
+            if leaves and kind == 'gate':             # studded leaves, the strip repeated at timber scale
+                for j in range(4):
+                    a, b = y0 + (y1 - y0) * j / 4, y0 + (y1 - y0) * (j + 1) / 4
+                    ATL.poly([F.p(us[i0], a, pv), F.p(us[i1], a, pv), F.p(us[i1], b, pv), F.p(us[i0], b, pv)], col, quad_uv(reg, 0, i1 - i0), F.d(0, sg))
+                continue
             ATL.poly([F.p(us[i0], y0, pv), F.p(us[i1], y0, pv), F.p(us[i1], y1, pv), F.p(us[i0], y1, pv)], col, quad_uv(reg, 0, i1 - i0), F.d(0, sg))
     for sg in (1, -1):
         pu = (us[-1] if sg > 0 else us[0]) - sg * inset
-        ATL.poly([F.p(pu, y0, vs[0]), F.p(pu, y0, vs[-1]), F.p(pu, y1, vs[-1]), F.p(pu, y1, vs[0])], col, quad_uv('wall', 0, len(vs) - 1), F.d(sg, 0))
+        ATL.poly([F.p(pu, y0, vs[0]), F.p(pu, y0, vs[-1]), F.p(pu, y1, vs[-1]), F.p(pu, y1, vs[0])], col, quad_uv('doors' if leaves and kind == 'hall' else 'wall', 0, len(vs) - 1), F.d(sg, 0))
 
 
 def band(F, us, vs, y0, y1, reg, out=0.12):
@@ -556,23 +678,28 @@ def railing(F, us, vs, y, plain, gap_front=None):
             ATL.poly([F.p(pa[0] - nu, y + hh, pa[1] - nv), F.p(pb[0] - nu, y + hh, pb[1] - nv), F.p(pb[0] - nu, y + hh + 0.1, pb[1] - nv), F.p(pa[0] - nu, y + hh + 0.1, pa[1] - nv)], col, None, F.d(-nu, -nv))
 
 
-def stone_rail(F, u0, u1, v0, v1, y, skip_front=None):
-    """월대 돌난간 (동자주 + 난간석)."""
-    for (a, b, n) in (((u0, v1), (u1, v1), (0, 1)), ((u1, v0), (u0, v0), (0, -1)), ((u1, v1), (u1, v0), (1, 0)), ((u0, v0), (u0, v1), (-1, 0))):
-        L = math.hypot(b[0] - a[0], b[1] - a[1])
-        k = max(1, round(L / 3.0))
-        du, dv = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+def stone_rail(F, u0, u1, v0, v1, y, gap=None):
+    """Terrace balustrade: capped posts, one long rounded rail, a lotus-leaf baluster between posts. gap: front opening half width."""
+    runs = [((u1, v0), (u0, v0)), ((u1, v1), (u1, v0)), ((u0, v0), (u0, v1))]
+    runs += [((u0, v1), (-gap, v1)), ((gap, v1), (u1, v1))] if gap else [((u0, v1), (u1, v1))]
+    col, seen = 0xb5b2aa, set()
+    for a, b in runs:
+        L = math.hypot(b[0] - a[0], b[1] - a[1]); k = max(1, round(L / 3.3)); d = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
         for i in range(k + 1):
-            pu, pv = a[0] + du * L * i / k, a[1] + dv * L * i / k
-            if skip_front is not None and n == (0, skip_front) and abs(pu) < 3.2: continue
-            box(F, pu - 0.13, pu + 0.13, pv - 0.13, pv + 0.13, y, y + 0.95, 0xd6cfc2)
-        for i in range(k):
-            pu0, pv0 = a[0] + du * L * i / k, a[1] + dv * L * i / k
-            pu1, pv1 = a[0] + du * L * (i + 1) / k, a[1] + dv * L * (i + 1) / k
-            if skip_front is not None and n == (0, skip_front) and min(abs(pu0), abs(pu1)) < 3.2: continue
-            uu0, uu1 = sorted((pu0, pu1)); vv0, vv1 = sorted((pv0, pv1))
-            box(F, uu0 - 0.05 * abs(dv), uu1 + 0.05 * abs(dv), vv0 - 0.05 * abs(du) - 0.06, vv1 + 0.05 * abs(du) + 0.06, y + 0.55, y + 0.7, 0xdcd5c8) if abs(du) > 0.5 else \
-                box(F, uu0 - 0.06, uu1 + 0.06, vv0, vv1, y + 0.55, y + 0.7, 0xdcd5c8)
+            u, v = a[0] + d[0] * L * i / k, a[1] + d[1] * L * i / k
+            if (round(u, 1), round(v, 1)) not in seen:
+                seen.add((round(u, 1), round(v, 1)))
+                taper(F, u, v, y, y + .82, .15, .15, .13, .13, col, top=False)
+                taper(F, u, v, y + .82, y + 1.12, .19, .19, .07, .07, 0xaaa79f)
+            if i < k:
+                u, v = u + d[0] * L / k / 2, v + d[1] * L / k / 2
+                taper(F, u, v, y, y + .56, .11, .11, .2, .2, 0xa3a098, top=False)
+        n = (-d[1], d[0]); sec = [(.105 * math.cos(t), .105 * math.sin(t)) for t in (math.pi * (2 * j + 1) / 6 for j in range(6))]
+        for j in range(6):
+            (p, q), (P, Q) = sec[j], sec[(j + 1) % 6]
+            w = F.d(n[0] * (p + P), n[1] * (p + P))
+            ATL.poly([F.p(e[0] + n[0] * r, y + .67 + h, e[1] + n[1] * r) for e, r, h in ((a, p, q), (b, p, q), (b, P, Q), (a, P, Q))],
+                     col, None, (w[0], q + Q, w[2]), smooth=True)
 
 
 def add_coll(F, u0, u1, v0, v1, top):
@@ -753,11 +880,25 @@ def royal_approach(F, b, start, end):
             h = .075 if j % 2 == 0 else 0
             y0,y1 = level(z0)+h,level(z1)+h
             tint = [0xbab5aa,0xadaaa1,0xc5bfb3,0xb5b2ac][(i*3+j)%4]
+            if ROYAL_MODE: tint = [0xa19c92, 0x98948b, 0xa8a398, 0x9d9992][(i*3+j)%4]
             ATL.poly([F.p(l,y0,z0),F.p(r,y0,z0),F.p(r,y1,z1),F.p(l,y1,z1)],
                      tint, None, (0,1,0))
             for u in (l,r):
                 ATL.poly([F.p(u,y0,z0),F.p(u,y1,z1),F.p(u,y1-.38,z1),F.p(u,y0-.38,z0)],
                          C_STONE_D, None, F.d(1 if u==r else -1,0))
+    if ROYAL_MODE:
+        # Same places and sizes as the streamed court in public/palaces/grounds.js
+        for i, rank in enumerate(k for k in MISC if k.endswith('品')):
+            z = 38 + 42*i/11
+            y = level(z)
+            for x in (-4.6, 4.6):
+                box(F, x-.345, x+.345, z-.285, z+.285, y-.6, y+.15, C_STONE_D)
+                ATL.poly([F.p(x-.19, y+.15, z+.11), F.p(x+.19, y+.15, z+.11), F.p(x+.19, y+.80, z+.11), F.p(x-.19, y+.80, z+.11)],
+                         C_WHITE, misc_uv(rank), F.d(0, 1))
+                box(F, x-.19, x+.19, z-.11, z+.11, y+.15, y+.80, C_STONE_TOP, sides=(0, 1, 1, 1), top=False)
+                taper(F, x, z, y+.80, y+.87, .19, .11, .12, .06, C_STONE_TOP)
+                add_coll(F, x-.24, x+.24, z-.13, z+.13, y+.87)
+        return
     for i in range(12):
         z = start+2+(end-start-4)*i/11
         y = level(z)
@@ -787,6 +928,48 @@ def court_steps(F, v, y0, y1, plat, landing):
 
 
 
+def geunjeong_terrace(F, court, ds, plat):
+    """Two-tier terrace of Geunjeongjeon. Tier outlines, heights and stair runs follow the KHS survey (stairs: public/palaces/hall.js)."""
+    lane = 3.1                                       # clear half width of the stairs
+
+    def surface(a, b, h):
+        pts = [F.p(u, 0, z) for u, z in ((-lane, a), (lane, a), (lane, b), (-lane, b))]
+        plat.append(dict(pts=[[round(x, 3), round(z, 3)] for x, _, z in pts], h=round(h, 3), slope=[round(h, 3), 0, 0]))
+    low = court[37] + .12
+    for hw, v0, v1, y0, y1, foot, n, landing in ((26.0, -21.5, 34.3, low, -.14, 37.2, 9, 30.34), (21.3, -17.2, 28.2, -.14, 1.26, 30.34, 7, ds)):
+        for a, c in ((y0 - .8, y0 - .02), (y0 - .02, y1 - .2)):   # four courses above ground
+            m = (a + c) / 2 if a > y0 - .5 else c
+            box(F, -hw, hw, v0, v1, a, m, C_STONE, 'ashlar', tile=6.0, top=False)
+            if m < c: box(F, -hw, hw, v0, v1, m, c, C_STONE, 'ashlar', tile=5.3, top=False)
+        box(F, -hw - .13, hw + .13, v0 - .13, v1 + .13, y1 - .2, y1, 0xb7b4ac, top=False, bottom=True)
+        nu = 7                                       # paved top
+        for i in range(nu):
+            a, c = -hw - .13 + (2 * hw + .26) * i / nu, -hw - .13 + (2 * hw + .26) * (i + 1) / nu
+            ATL.poly([F.p(a, y1, v0 - .13), F.p(a, y1, v1 + .13), F.p(c, y1, v1 + .13), F.p(c, y1, v0 - .13)], [0xaaa7a0, 0xb4b1aa, 0xa5a29b][i % 3],
+                     [uvr('ashlar', t, w) for t, w in ((0, 0), (13, 0), (13, 1), (0, 1))], (0, 1, 0))
+        stone_rail(F, -hw + .25, hw - .25, v0 + .25, v1 - .25, y1, gap=lane + .75)
+        t = (foot - v1) / n; r = (y1 - y0) / (n + 1)
+        surface(landing, v1, y1)
+        for i in range(n):
+            a, h = v1 + t * i, y1 - r * (i + 1)
+            box(F, -lane, lane, a, a + t, h - r - (.5 if i == n - 1 else .02), h, 0x96938c, topcol=0xb9b6ae, sides=(1, 0, 0, 0))
+            surface(a, a + t, h)
+        slope_bar(F, -.58, .58, v1 - .1, y1 + r * .3, foot - t * .4, y0 + r * 1.2, .05, 0xb9b7b1, misc_uv('ramp'))
+        for sg in (-1, 1):
+            u0, u1 = sorted((sg * 1.62, sg * 1.9))   # carved beasts beside the ramp, as plain bars with a raised head
+            slope_bar(F, u0, u1, v1 + .1, y1, foot - t, y0 + r * 1.6, .24, 0x9b9a96)
+            lump(F, sg * 1.76, foot - t * 1.3, y0 + r, .2, .3, .72, 0x85847f)
+            u0, u1 = sorted((sg * lane, sg * (lane + .42)))
+            slope_bar(F, u0, u1, v1 - .1, y1, foot + .1, y0 + .1, .22, 0xa9a69f)
+            lump(F, sg * (lane + .26), foot + .3, y0 - .3, .36, .5, .95, 0x85847f)       # guardian beasts, blocked out
+            lump(F, sg * (lane + .26), foot + .52, y0 + .42, .25, .3, .52, 0x8f8e89)
+            lump(F, sg * (lane + .3), v1 - .35, y1, .24, .28, .6, 0x85847f)
+            lump(F, sg * (lane + .3), v1 - .25, y1 + .45, .17, .2, .42, 0x8f8e89)
+        add_coll(F, -hw, -lane, v0, v1, y1)
+        add_coll(F, lane, hw, v0, v1, y1)
+        add_coll(F, -lane, lane, v0, -ds, y1)
+
+
 def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
     name = b['name']
     kind = b['kind']
@@ -808,18 +991,26 @@ def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
     else:
         e = min(2.6, max(0.9, 0.15 * D))
     Wc, Dc = max(1.5, W - 2 * e), max(1.2, D - 2 * e)
+    sv_ = SURVEY.get(name) if ROYAL_MODE else None
+    if sv_ and kind != 'raised':
+        W, D, Wc, Dc = (sv_[k] for k in ('W', 'D', 'Wc', 'Dc')); e = (W - Wc) / 2
     # 기단, 월대
     hs = 0.45 if kind == 'corridor' else min(1.1, max(0.55, 0.035 * D + 0.4))
     floor = gmax + (hs if heung is None else .48)
+    if sv_ and kind == 'gate': floor = sv_['floor']
     ws, ds = Wc / 2 + 0.9, Dc / 2 + 0.9
     court = b.get('court')
-    if court:
+    if court and sv_:
+        geunjeong_terrace(F, court, ds, plat)
+        royal_approach(F, b, 37.2, 82)
+        gmin, floor = 1.26, sv_['floor']
+    elif court:
         assert front == 1 and b['woldae'] == 2 and plat is not None
         foot = ds + 5.8*2.2 + 6*.38
         gmax = court[round(foot)] + .18
         gmin = min(gmin,gmax-.45)
         royal_approach(F,b,foot-.02,82 if name=='근정전' else 55)
-    if b['woldae']:
+    if b['woldae'] and not (court and sv_):
         wt = b['woldae']
         for k in range(wt, 0, -1):
             ext = 2.4 * k + 1.0
@@ -827,8 +1018,6 @@ def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
             fv0, fv1 = (-ds - ext * 0.5, ds + ext * 2.2) if front > 0 else (-ds - ext * 2.2, ds + ext * 0.5)
             ytop = gmax + 1.05 * (wt - k + 1)
             box(F, fu0, fu1, fv0, fv1, gmin - 0.6, ytop, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
-            if wt >= 2 or k == 1:
-                stone_rail(F, fu0 + 0.2, fu1 - 0.2, fv0 + 0.2, fv1 - 0.2, ytop, skip_front=front)
             sv = fv1 if front > 0 else fv0
             if court:
                 court_steps(F,sv,ytop-1.05,ytop,plat,ds if k==1 else ds+3.4*2.2)
@@ -910,6 +1099,9 @@ def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
         front = 1
         Wc, Dc = D - 3.6, (D - 3.6) * 5 / 7
         W, D = Wc + 2 * e, Dc + 2 * e
+        if sv_:
+            W, D, Wc, Dc = (sv_[k] for k in ('W', 'D', 'Wc', 'Dc')); e = (W - Wc) / 2
+            floor = -.36                             # top of the stone base under the pillars
         us, vs = grid_columns(Wc, Dc, Wc / 7, Dc / 5)
         ytop = floor + b['raise']
         for u in us:
@@ -936,20 +1128,24 @@ def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
     bay_v = Dc if kind == 'corridor' else 3.3
     if name == '근정전':
         bay_u, bay_v = Wc / 5, Dc / 5
+        r_col = .38
     if name == '중화전':
         bay_u, bay_v = Wc / 5, Dc / 4
     if kind != 'raised':
         us, vs = grid_columns(Wc, Dc, bay_u, bay_v)
     if kind == 'gate':
-        nb = 3 if Wc < 14 else 5
+        nb = 3 if Wc < 14 or sv_ else 5
         us = [-Wc / 2 + Wc * i / nb for i in range(nb + 1)]
         vs = [-Dc / 2, 0, Dc / 2] if Dc > 4.5 else [-Dc / 2, Dc / 2]
     hc = 2.6 if kind == 'corridor' else min(5.6, max(3.0, 0.24 * Dc + 2.0))
     if kind in ('pavilion', 'hex', 'raised'): hc = min(3.8, max(2.8, 0.2 * Dc + 2.2))
     if kind == 'pavilion' and not b['raise']:
         floor += 0.0
+    if sv_: hc = sv_['hc']
     y_band0 = floor + hc
     bandh = 0.5 if kind in ('corridor', 'annex') or plain else min(1.5, 0.45 + 0.07 * Dc)
+    dapo = ROYAL_MODE and major and not plain and kind != 'corridor' and heung is None   # lintel, then a leaning bracket course
+    if dapo: bandh = sv_['band'] if sv_ else bandh * .42
     y_band1 = y_band0 + bandh
     perim = [(u, v) for u in us for v in vs if u in (us[0], us[-1]) or v in (vs[0], vs[-1])]
     if kind == 'raised':
@@ -964,7 +1160,8 @@ def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
     elif kind in ('hall', 'annex') and not major:  # 뒷면, 옆면은 벽 (기둥은 벽 무늬), 정면 기둥열 + 모서리만
         fv = vs[-1] if front > 0 else vs[0]
         perim = [(u, v) for (u, v) in perim if v == fv or (u in (us[0], us[-1]) and v in (vs[0], vs[-1]))]
-    nseg = 8 if major else 6
+    nseg = 8 if major else 5 if ROYAL_MODE else 6
+    if sv_ and kind != 'raised': nseg = 10
     for (u, v) in perim:
         if major:
             box(F, u - r_col - 0.12, u + r_col + 0.12, v - r_col - 0.12, v + r_col + 0.12, floor - 0.05, floor + 0.12, C_BASE, top=True)
@@ -978,13 +1175,22 @@ def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
     if heung is not None:
         heung_panels(F, us, vs, floor, y_band0)
     else:
-        bays_panels(F, us, vs, floor, y_band0, r_col, front, kind, plain)
+        bays_panels(F, us, vs, floor, y_band0, r_col, front, kind, plain, leaves=bool(sv_))
     if kind in ('pavilion',) and not b['raise']:
         box(F, us[0] - 0.3, us[-1] + 0.3, vs[0] - 0.3, vs[-1] + 0.3, floor, floor + 0.45, C_FLOOR, 'white', topreg='floorwood', topcol=C_WHITE)
         railing(F, us, vs, floor + 0.45, plain)
-    breg = 'plainband' if plain else ('gongpo' if major and kind != 'corridor' else 'band')
+    breg = 'plainband' if plain else 'band' if dapo else ('gongpo' if major and kind != 'corridor' else 'band')
     band(F, us, vs, y_band0, y_band1, breg)
-    if court:
+    if sv_ and court:                                # door posts between the four leaves of every bay
+        for i, (L, H2) in enumerate(((Wc, Dc), (Dc, Wc))):
+            for j in range(20):
+                if j % 4 == 0: continue
+                q = -L / 2 + L * j / 20
+                for sg in (-1, 1):
+                    d = sorted((sg * (H2 / 2 - .16), sg * (H2 / 2 - .07)))
+                    pu, pv = ((q - .05, q + .05), d) if i == 0 else (d, (q - .05, q + .05))
+                    box(F, *pu, *pv, floor, floor + hc * .81, 0x4c7a62, top=False, sides=(i or sg > 0, i or sg < 0, not i or sg > 0, not i or sg < 0))
+    elif court:
         # Recessed folding door leaves and painted bracket ends.
         for side in [-1,1]:
             v = side*(Dc/2-.04)
@@ -1013,6 +1219,7 @@ def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
     jap = 4 if (major and not plain) else (3 if kind == 'gate' and not plain else 0)
     if kind == 'raised':
         jap = 11
+    if sv_: jap = sv_['jap']
     top = y_band1
     y_glow = y_band0
     rw, rd = W, D
@@ -1023,16 +1230,27 @@ def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
         y_pent = y_band1 + 0.35 - e * 0.35
         y_pent_top = y_pent + (e + inset) * 0.55
         lift = min(1.2, 0.04 * W)
+        if sv_:
+            Wu, Du, y_pent, y_pent_top, lift = (sv_[k] for k in ('Wu', 'Du', 'eave', 'pent_top', 'lift'))
+        soffit = .82 if heung is not None else .45
+        if dapo:
+            run = (D - Du) / 2
+            under = lambda d: y_pent + (y_pent_top - y_pent) * g_prof(d / run) - .3
+            soffit = min(.96, (e + .1) / run)
+            brackets(F, Wc, Dc, y_band1, under(e * .5) + .22, e * .5, len(us) - 1, len(vs) - 1, relief=bool(sv_))
         # 차양: 바깥 처마 → 위층 벽선
         # Use the existing 21.68 x 14.15 m outer envelope once for the lower eaves.
         skirt = (W, D) if heung is None else (21.68, 14.15)
-        pent_skirt(F, *skirt, Wu, Du, y_pent, y_pent_top, lift, plain, .82 if heung is not None else .45)
+        pent_skirt(F, *skirt, Wu, Du, y_pent, y_pent_top, lift, plain, soffit, fascia=y_band1 if dapo else None, japsang=jap if ROYAL_MODE and heung is None else 0)
         if heung is not None:
             band(F, us, vs, y_band1, y_band1 + .6, 'band', .05)
         # 위층
-        us2, vs2 = grid_columns(Wu, Du, Wu / 5, Du / 5) if name == '근정전' else grid_columns(Wu, Du, 3.6, 3.3)
+        us2, vs2 = grid_columns(Wu, Du, Wu / sv_['nu'], Du / sv_['nv']) if sv_ else grid_columns(Wu, Du, Wu / 5, Du / 5) if name == '근정전' else grid_columns(Wu, Du, 3.6, 3.3)
         hc2 = max(2.4, hc * 0.62)
         f2 = y_pent_top - 0.2
+        if sv_: hc2 = sv_['y2'] - f2
+        low = .795 if sv_ else 0                     # upper storey: a red rail and one row of lattice windows
+        win = lambda n: [uvr('doors', u, v) for u, v in ((0, low), (n, low), (n, 1), (0, 1))]
         for (u, v) in [(u, v) for u in us2 for v in vs2 if u in (us2[0], us2[-1]) or v in (vs2[0], vs2[-1])]:
             column(F, u, v, f2 - 0.3, f2 + hc2, r_col * 0.85, colc, 6)
         for sg in (1, -1):
@@ -1040,22 +1258,26 @@ def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
                 pv = sg * (Du / 2 - 0.12)
                 if i == 0:
                     ATL.poly([F.p(us2[0], f2 - 0.3, pv), F.p(us2[-1], f2 - 0.3, pv), F.p(us2[-1], f2 + hc2, pv), F.p(us2[0], f2 + hc2, pv)], C_WHITE,
-                             quad_uv('doors', 0, len(us2) - 1), F.d(0, sg))
+                             win(len(us2) - 1), F.d(0, sg))
             for j in range(len(vs2) - 1):
                 pu = sg * (Wu / 2 - 0.12)
                 if j == 0:
                     ATL.poly([F.p(pu, f2 - 0.3, vs2[0]), F.p(pu, f2 - 0.3, vs2[-1]), F.p(pu, f2 + hc2, vs2[-1]), F.p(pu, f2 + hc2, vs2[0])], C_WHITE,
-                             quad_uv('wall', 0, len(vs2) - 1), F.d(sg, 0))
+                             win(len(vs2) - 1) if sv_ else quad_uv('wall', 0, len(vs2) - 1), F.d(sg, 0))
         y2b0 = f2 + hc2
-        y2b1 = y2b0 + bandh * 0.9
+        y2b1 = y2b0 + (sv_['band2'] if sv_ else bandh * 0.9)
         y_glow = y2b0
         band(F, us2, vs2, y2b0, y2b1, breg)
         top = y2b1
         e2 = min(2.4, max(1.2, 0.18 * Du + 0.6))
         rw, rd = Wu + 2 * e2, Du + 2 * e2
-        if kind == 'hall' and not court:
+        if sv_: rw, rd = sv_['W2'], sv_['D2']
+        if kind == 'hall' and not court and not ROYAL_MODE:
             glow_strip(F, -Wc / 2, Wc / 2, front * (Dc / 2 + 0.25), y_band1 - 0.15)
-    if court:
+    if sv_:
+        k, w, y0, y1, v, lean = sv_['board']
+        name_board(F, k, w, y0, y1, (Du if b['double'] and kind != 'raised' else Dc) / 2 + v, lean)
+    elif court:
         if b['double']:
             royal_tablet(F,name,Du/2+.65,y2b0-.68)
         else:
@@ -1066,10 +1288,21 @@ def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
     # 중앙 처마만 올리고 용마루 높이는 보존한다.
     if kind == 'raised':
         ye = top - 0.5
+    if sv_: ye, yr = sv_['eave' if kind == 'raised' else 'eave2'], sv_['ridge']
     if rk == 'pyramid': yr = ye + 0.55 * rd
     soff = min(0.45, (min(e, 2.2) + 0.4) / (rd / 2))
-    roof(F, rw, rd, ye, yr, rk, tint=tint, ridge=not b['noRidge'], soffit_to=soff, japsang=jap, plain=plain,
-         royal_tomb=royal_tomb, fascia=y2b1 - .08 if heung is not None else None)
+    if dapo:
+        # The course rises to the underside of the eave, wherever the roof was placed
+        two = b['double'] and kind in ('hall', 'gate')
+        ov = (rd - (Du if two else Dc)) / 2; at = max(.3, ov * .5)
+        y = ye + (yr - ye) * g_prof((ov - at) / (rd / 2)) - .08
+        if y - top < .35:
+            ye, yr, y = ye + .35 - (y - top), yr + .35 - (y - top), top + .35
+        brackets(F, *((Wu, Du) if two else (Wc, Dc)), top, y, at, *((len(us2) - 1, len(vs2) - 1) if two else (len(us) - 1, len(vs) - 1)), relief=bool(sv_))
+        soff = min(.9, (ov + .25) / (rd / 2))
+    roof(F, rw, rd, ye, yr, rk, lift=(sv_.get('lift2') or sv_['lift']) if sv_ else None,
+         shape=(sv_['xg'], sv_['tg']) if sv_ and 'xg' in sv_ else None, tint=tint, ridge=not b['noRidge'], soffit_to=soff, japsang=jap, plain=plain,
+         royal_tomb=royal_tomb, fascia=y2b1 - .08 if heung is not None else top if dapo else None, fascia_reg='gable' if dapo else 'band')
     if heung is not None:
         # Recessed light in each upper door bay, not a strip in mid-air
         # on the lower gate's wider footprint.
@@ -1079,7 +1312,7 @@ def building(b, r, idx_total, royal_tomb=False, heung=None, plat=None):
                     u, y = a + (b2 - a) * t, y2b0 - .85
                     GLOW.poly([F.p(u + w, y + h, v) for w, h in
                                ((-.025, 0), (.025, 0), (.025, .42), (-.025, .42))], C_GLOW, None, F.d(0, v))
-    elif major:
+    elif major and not ROYAL_MODE:
         glow_strip(F, -Wc / 2, Wc / 2, front * (Dc / 2 + 0.25), y_glow + 0.05)
     # 충돌
     if kind == 'gate':
@@ -1291,7 +1524,7 @@ def xg_of(kind, W, D):
     return {'paljak': max(0.8, W / 2 - D * 0.5 * 0.62), 'ujingak': max(0.4, W / 2 - D / 2 * 0.9), 'pyramid': 0.2}.get(kind, W / 2)
 
 
-def pent_skirt(F, W, D, Wu, Du, y0, y1, lift, plain, soffit=.45):
+def pent_skirt(F, W, D, Wu, Du, y0, y1, lift, plain, soffit=.45, fascia=None, japsang=0):
     gcol = lin(C_GIWA)
     ns_l, ns_s, nt = 8, 6, 3
 
@@ -1325,7 +1558,18 @@ def pent_skirt(F, W, D, Wu, Du, y0, y1, lift, plain, soffit=.45):
             q = [(p[0], p[1] - 0.3, p[2]) for p in (a, b, c, d)]
             wl = math.dist((a[0], a[2]), (b[0], b[2])) / 4.0
             ATL.poly(q, C_WHITE if not plain else 0xc8b49a, quad_uv('rafter', 0, wl), (0, -1, 0))
+            if fascia is not None:
+                ATL.poly([q[3], q[2], (q[2][0], fascia, q[2][2]), (q[3][0], fascia, q[3][2])], C_WHITE, quad_uv('gable', 0, wl), out)
             ATL.poly([a, b, (b[0], b[1] - 0.3, b[2]), (a[0], a[1] - 0.3, a[2])], C_WHITE, [uvr('tileend', 0, 1), uvr('tileend', wl, 1), uvr('tileend', wl, 0), uvr('tileend', 0, 0)], out)
+    if japsang:                                      # hip ridges of the lower roof with their figures
+        def hip(su, sv, t):
+            return (su * (W / 2 + (Wu / 2 - W / 2) * t), y0 + (y1 - y0) * g_prof(t) + lift * (1 - t) ** 2, sv * (D / 2 + (Du / 2 - D / 2) * t))
+        for su in (1, -1):
+            for sv in (1, -1):
+                ridge_strip(F, [hip(su, sv, t) for t in (0, .3, .62, 1)], .22, .36)
+                for m in range(japsang):
+                    u, y, v = hip(su, sv, .07 + .56 * m / japsang)
+                    taper(F, u, v, y + .22, y + .74, .13, .13, .05, .05, 0x3c4044, top=False)
     # 차양 위 마루 (흰 띠)
     for side, (pa, pb) in enumerate((((-Wu / 2, Du / 2), (Wu / 2, Du / 2)), ((Wu / 2, -Du / 2), (-Wu / 2, -Du / 2)), ((Wu / 2, Du / 2), (Wu / 2, -Du / 2)), ((-Wu / 2, -Du / 2), (-Wu / 2, Du / 2)))):
         ridge_strip(F, [(pa[0], y1, pa[1]), (pb[0], y1, pb[1])], 0.22, 0.4)
@@ -4378,7 +4622,7 @@ def make_obj(name, acc, mat, smooth=False):
     return ob
 
 
-def material(name, img=None, rough=0.8, emissive=None, repeat=True):
+def material(name, img=None, rough=0.8, emissive=None, repeat=True, glow=None, normal=None):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     m.use_backface_culling = True
@@ -4397,6 +4641,14 @@ def material(name, img=None, rough=0.8, emissive=None, repeat=True):
         nt.links.new(mix.outputs[2], bsdf.inputs['Base Color'])
     else:
         nt.links.new(vc.outputs['Color'], bsdf.inputs['Base Color'])
+    if glow is not None:
+        tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = glow
+        nt.links.new(tx.outputs['Color'], bsdf.inputs['Emission Color'])
+        bsdf.inputs['Emission Strength'].default_value = 1.0
+    if normal is not None:
+        tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = normal; normal.colorspace_settings.name = 'Non-Color'
+        nm = nt.nodes.new('ShaderNodeNormalMap')
+        nt.links.new(tx.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
     if emissive:
         bsdf.inputs['Emission Color'].default_value = lin(emissive)
         bsdf.inputs['Emission Strength'].default_value = 1.0
@@ -4426,6 +4678,7 @@ def load_canonical_tex(name, fallback_fn):
 def run(pid, atlas_img, giwa_img, use_auto_img=False):
     global ATL, GIWA, GLOW, COLL, FAR, RT_Y_CLAMP
     ATL, GIWA, GLOW, COLL, FAR = Acc(), Acc(), Acc(), [], []
+    set_layout(pid in ROYAL_PIDS)
     is_royal = pid in ROYAL_TOMB_PIDS
     tomb_lod = 'medium' if pid in ('seonjeongneung', 'heoninneung') else 'high'
     RT_Y_CLAMP = -19.18 if pid == 'seonjeongneung' else -19.5
@@ -4492,8 +4745,12 @@ def run(pid, atlas_img, giwa_img, use_auto_img=False):
     for ma in list(bpy.data.materials):
         if ma.users == 0:
             bpy.data.materials.remove(ma)
-    mA = material('Palace_Atlas', atlas_img, 0.78, repeat=True)
-    mG = material('Palace_Giwa', giwa_img, 0.72)
+    extra = {}
+    if ROYAL_MODE:
+        tex = lambda n: load_canonical_tex(n, None)[0]
+        atlas_img, extra = tex('palace-royal'), dict(glow=tex('palace-royal-glow'))
+    mA = material('Palace_Atlas', atlas_img, 0.78, repeat=True, **extra)
+    mG = material('Palace_Giwa', giwa_img, 0.72, normal=tex('palace-giwa-n') if ROYAL_MODE else None)
     mE = material('Night_Emissive', None, 0.4, emissive=C_GLOW)
     obs = [make_obj('palace_atlas', ATL, mA), make_obj('palace_giwa', GIWA, mG, smooth=True), make_obj('palace_glow', GLOW, mE)]
     out = os.path.join(OUT, f'palace-{pid}.glb')

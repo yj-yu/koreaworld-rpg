@@ -90,6 +90,9 @@ export function createMovers(G = () => globalThis.__game) {
     out.trains = (api?.all || api?.trains || []).map(t => trainAt(t, L));
     out.crossings = (api?.crossings?.list || []).filter(c => c.on);
     out.boats = []; out.work = [];
+    if (g.st.mode === 'drive' && g.fleet?.isBoat && !g.st.car.wrecked) { // 내가 모는 어선(fleet-boat.js)
+      const c = g.st.car; out.boats.push({ id: 'mine', kind: 'fishing', len: 11.4, wid: 3.56, x: c.pos.x, y: c.pos.y, z: c.pos.z, v: Math.abs(c.speed || 0), fx: -sin(c.yaw), fz: -cos(c.yaw), moved: true });
+    }
     for (const [name, m] of found) {
       const B = BOATS[name];
       if (B) instances(name, m, 0, m.count, dt, (q, i) => out.boats.push(Object.assign(q, B, { id: name + i })));

@@ -5,7 +5,7 @@ import { hdChunk,paintChunk } from '../../../public/traffic-ext/hd-roads.js';
 import { readFileSync } from './build-inputs.mjs';
 
 const base=new URL('../../../public/data/',import.meta.url);
-const pack=/^(?:hd|paint|seoul-lines|hd-guides)\/(?:index\.json|-?\d+_-?\d+\.bin)$/;
+const pack=/^(?:hd|paint|seoul-lines|lane-arrows|hd-guides)\/(?:index\.json|-?\d+_-?\d+\.bin)$/;
 
 export function roadAsset(url) {
   const missing=()=>new Response(null,{status:404});

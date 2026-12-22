@@ -1,0 +1,120 @@
+// Merge train: who may board, how a failing group is narrowed down, and that joined commits keep every PR.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { admit, assemble, blame, failedTests, missing, nextTrials, split, within } from '../scripts/merge-train.mjs';
+import { narrow, plan, splitChecks } from '../scripts/ci-tests.mjs';
+
+const home = { full_name: 'a/b' };
+const pr = { draft: false, base: { ref: 'main', repo: home }, head: { sha: 'x', repo: home } };
+const run = { status: 'completed', conclusion: 'success', html_url: 'u', created_at: '2026-01-01T10:00:00Z' };
+assert.deepEqual(admit(pr, run), { go: true });
+assert.ok(admit({ ...pr, draft: true }, run).wait);
+assert.ok(admit(pr, undefined).wait);
+assert.ok(admit(pr, { ...run, status: 'in_progress', conclusion: null }).wait);
+assert.ok(admit(pr, { ...run, conclusion: 'cancelled' }).wait);
+assert.ok(admit(pr, { ...run, conclusion: 'failure' }).out);
+assert.ok(admit({ ...pr, base: { ...pr.base, ref: 'other' } }, run).out);
+const fork = { ...pr, head: { sha: 'x', repo: { full_name: 'c/b' } } };
+assert.ok(admit(fork, run, '2026-01-01T09:00:00Z').out, 'a push after the label needs a new look');
+assert.ok(admit(fork, run, undefined).out);
+assert.ok(admit(fork, run, '2026-01-01T11:00:00Z').go);
+
+// Drive the same steps as `run` with a pretend check. Everyone good lands, and only the bad ones leave.
+function drive(prs, fails) {
+  let queue = [...prs], suspects = [], rounds = 0;
+  const landed = [], dropped = [];
+  while (queue.length) {
+    assert.ok(++rounds < 60, 'the train must end');
+    const next = nextTrials(queue, suspects);
+    suspects = next.later;
+    assert.ok(next.trials.length && next.trials.length <= 2);
+    const before = [...landed];
+    for (const group of next.trials) {
+      if (!fails([...before, ...group])) {
+        // A second pass in one round met the old main, so it rides again.
+        if (landed.length === before.length) { landed.push(...group); queue = queue.filter(n => !group.includes(n)); }
+        continue;
+      }
+      const s = split(group);
+      suspects.push(...s.suspects);
+      if (s.drop) { dropped.push(s.drop); queue = queue.filter(n => n !== s.drop); }
+    }
+  }
+  return { landed: landed.sort((a, b) => a - b), dropped, rounds };
+}
+const ten = Array.from({ length: 10 }, (_, i) => i + 1);
+assert.equal(drive(ten, () => false).rounds, 1, 'ten good PRs need one check');
+const one = drive(ten, set => set.includes(7));
+assert.deepEqual(one.dropped, [7]);
+assert.deepEqual(one.landed, ten.filter(n => n !== 7));
+assert.ok(one.rounds <= 8, 'one bad PR in ten took ' + one.rounds + ' rounds');
+const two = drive(ten, set => set.includes(2) || set.includes(9));
+assert.deepEqual(two.dropped.sort(), [2, 9]);
+const pair = drive(ten, set => set.includes(3) && set.includes(8));
+assert.equal(pair.dropped.length, 1, 'two that only clash with each other lose one');
+assert.equal(pair.landed.length, 9);
+
+// Tests name every bad PR in one go, including one that only clashes with an earlier one.
+const breaks = (set, bad) => bad.some(b => b.every(n => set.includes(n))) ? ['tests/x.mjs'] : [];
+assert.deepEqual(blame(ten, set => breaks(set, [[2], [3, 8]])).map(b => b.number), [2, 8]);
+assert.deepEqual(blame(ten, () => []), []);
+const jobs1 = [{ id: 1, name: 'checks (tests-1)', conclusion: 'failure' }, { id: 2, name: 'checks (ui)', conclusion: 'success' }, { id: 3, name: 'verify', conclusion: 'failure' }];
+assert.deepEqual(failedTests(jobs1, () => 'z Failed tests: tests/a.mjs, tests/b-c.mjs\n'), ['tests/a.mjs', 'tests/b-c.mjs']);
+assert.equal(failedTests([...jobs1, { id: 4, name: 'checks (render)', conclusion: 'failure' }], id => id === 1 ? 'Failed tests: tests/a.mjs\n' : 'too many draw calls'), null);
+assert.equal(failedTests(jobs1, () => 'Failed tests: tests/a.mjs; rm x\n'), null);
+
+// A pass counts on a newer main only if no check could see both sides.
+const side = (...files) => ({ files, checks: plan(files) });
+assert.equal(missing(side('src/streamer.js'), side('docs/VISION.md')).done, true);
+assert.equal(missing(side('src/streamer.js'), side('package-lock.json')), null, 'new dependencies need every check');
+const both = missing(side('src/streamer.js', 'public/phone/phone.js'), side('src/streamer.js'));
+assert.equal(both.done, false);
+// The workflow then plans only those checks, and everything when no list is given.
+const all = plan(['src/streamer.js', 'public/phone/phone.js']);
+const less = narrow(all, 'Merge train check\n\nOnly: ' + JSON.stringify({ phases: both.phases, tests: both.tests }));
+assert.ok(both.phases.includes('flight') && less.flight);
+assert.ok(less.selected.size < all.selected.size && [...less.selected.keys()].every(n => both.tests.includes(n)));
+assert.ok(all.ui && !less.ui && !splitChecks(less).includes('ui'));
+assert.equal(narrow(all, 'Merge train check'), all);
+
+// Real git objects: order, parents, and conflicts with main or with another PR.
+const dir = mkdtempSync(join(tmpdir(), 'koop-train-')), start = process.cwd();
+try {
+  process.chdir(dir);
+  const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  git('init', '-q', '-b', 'main'); git('config', 'user.name', 't'); git('config', 'user.email', 't@example.com');
+  const commit = files => { for (const [f, v] of Object.entries(files)) writeFileSync(f, v); git('add', '-A'); git('commit', '-qm', 'c'); return git('rev-parse', 'HEAD'); };
+  const old = commit({ a: '1', b: '1', c: '1' });
+  const branch = (number, files) => { git('checkout', '-q', '--detach', old); return { number, title: 'T' + number, head: { sha: commit(files), label: 'o:b' + number } }; };
+  const p1 = branch(1, { a: '2' }), p2 = branch(2, { b: '2' }), p3 = branch(3, { a: '3' }), p4 = branch(4, { c: '4' });
+  git('checkout', '-q', 'main');
+  const base = commit({ c: '9' });
+  const t = assemble(base, [p1, p2, p3, p4]);
+  assert.deepEqual([t.aboard, t.later, t.alone].map(l => l.map(p => p.number)), [[1, 2], [3], [4]]);
+  assert.equal(git('show', t.tip + ':a') + git('show', t.tip + ':b') + git('show', t.tip + ':c'), '229');
+  assert.equal(git('rev-parse', t.tip + '^2'), p2.head.sha);
+  assert.equal(git('rev-parse', t.tip + '~2'), base, 'main only moves forward');
+  assert.deepEqual([within(p1.head.sha, t.tip), within(p3.head.sha, t.tip)], [true, false], 'a landed PR does not ride again');
+  assert.match(git('log', '-1', '--format=%s', t.tip), /^Merge pull request #2 from o\/b2$/);
+} finally {
+  process.chdir(start);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// The job that can write must take its code from main only.
+const yml = readFileSync('.github/workflows/merge-train.yml', 'utf8');
+assert.match(yml, /ref: main/);
+assert.doesNotMatch(yml, /head\.(ref|sha)|npm (ci|install|run)/);
+const blamer = readFileSync('.github/workflows/merge-train-blame.yml', 'utf8');
+assert.match(blamer, /permissions:\n  contents: read\n/);
+assert.doesNotMatch(blamer, /secrets\.|GH_TOKEN/);
+const checks = readFileSync('.github/workflows/checks.yml', 'utf8');
+assert.match(checks, /workflow_dispatch:[\s\S]*permissions:\n  contents: read\n/);
+assert.doesNotMatch(checks, /secrets\./);
+// A PR and a train must pass the same jobs, or a check could be lost on the way to main.
+const jobs = text => text.slice(text.indexOf('\njobs:')).replace(/^ *#.*\n/gm, '').replace(/if: (?:always\(\)|\$\{\{ !cancelled\(\) \}\})/, 'if: gate');
+assert.equal(jobs(checks), jobs(readFileSync('.github/workflows/ci.yml', 'utf8')), 'checks.yml must match ci.yml');
+console.log('[PASS] Merge train boarding, splitting, joined commits and trust boundary');

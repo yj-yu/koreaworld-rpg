@@ -90,7 +90,7 @@ export class Temporal extends Node {
       const before = samplePreviousDepth(lastDepth, was, this.lastUnproject, this.lastWorld, this.view, this.nearFar, camera);
       const inside = was.greaterThanEqual(0).all().and(was.lessThanEqual(1).all());
       const gap = close.sub(before).toVar();
-      const kept = inside.and(deep.sub(close).greaterThan(.001).or(gap.lessThanEqual(.0005))).and(this.fresh.lessThan(.5));
+      const known = inside.and(this.fresh.lessThan(.5)), same = deep.sub(close).greaterThan(.001).or(gap.lessThanEqual(.0005));
 
       // Rebuild the current picture from nine samples, and learn which colours are possible here.
       const sum = vec4(0).toVar(), weight = float(0).toVar(), m1 = vec4(0).toVar(), m2 = vec4(0).toVar();
@@ -111,8 +111,11 @@ export class Temporal extends Node {
       // A wire or lane line thinner than a pixel is missed by some frames. Do not clip it away while all is still.
       const thin = luminance(now.rgb).sub(luminance(mean.rgb)).abs().div(luminance(mean.rgb).max(1e-4)).smoothstep(0, .2);
       const lock = inside.and(gap.abs().lessThan(.0005)).select(thin, float(0)).mul(uncovered.oneMinus()).mul(speed.smoothstep(.02, 1).oneMinus());
-      const amount = max(float(.03).add(fast), uncovered.mul(.9)).saturate();
-      const out = flickerReduction(vec4(now.rgb, 1), mix(clipped, old, lock), kept.select(amount, float(1)));
+      // Another depth means something new came into view, but only when the picture moves. Between the leaves of a tree
+      // each frame hits a leaf or the wall behind it, and starting over every time would leave grains.
+      const other = same.select(float(0), speed.smoothstep(.05, 2).mul(.9).add(.08));
+      const amount = max(float(.03).add(fast), uncovered.mul(.9), other).saturate();
+      const out = flickerReduction(vec4(now.rgb, 1), mix(clipped, old, lock), known.select(amount, float(1)));
       return vec4(out.rgb, max(own, past.a.mul(.6)).mul(this.fresh.oneMinus()));
     })();
     this.material.needsUpdate = true;

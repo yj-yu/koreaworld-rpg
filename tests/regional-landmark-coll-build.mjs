@@ -15,7 +15,7 @@ const PUB = path.resolve('public') + '/';
 const DIST = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-coll-dist-')) + '/';
 const keep = { document: globalThis.document, fetch: globalThis.fetch, Request: globalThis.Request, ProgressEvent: globalThis.ProgressEvent, self: globalThis.self };
 // near GLB를 일부러 안 주므로 그 실패 경고는 숨김(다른 경고는 그대로)
-const warn0 = console.warn, err0 = console.error, quiet = f => (...a) => { if (!/near builder load failed/.test(String(a[0]))) f(...a); };
+const warn0 = console.warn, err0 = console.error, quiet = f => (...a) => { if (!/landmarks\] load failed/.test(String(a[0]))) f(...a); };
 console.warn = quiet(warn0); console.error = quiet(err0);
 let lm;
 try {

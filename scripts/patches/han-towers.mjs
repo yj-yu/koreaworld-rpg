@@ -183,11 +183,12 @@ function lines(shapes){
     }
   }
   target=out['namsan-tower']=[];
-  for(const y of [140,151,166]){
-    const p=i=>[19.6*Math.cos(i*Math.PI/8),y,19.6*Math.sin(i*Math.PI/8)];
-    for(let i=0;i<16;i++)light(p(i),p(i+1),y===151?0xe4f5ff:0x2784ff,.89);
+  // Slab edges of the observation drum in gen_hero_namsan_tower.py, centre (2,.3).
+  for(const [y,r] of [[111,13.9],[124.8,14.8],[133.6,11.6]]){
+    const p=i=>[2+r*Math.cos(i*Math.PI/8),y,.3+r*Math.sin(i*Math.PI/8)];
+    for(let i=0;i<16;i++)light(p(i),p(i+1),y===124.8?0xe4f5ff:0x2784ff,.89);
   }
-  beacon([0,236,0],1.1);
+  beacon([2,236,.3],1.1);
   return out;
 }
 

@@ -56,7 +56,7 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
   const sel = [[], []], nNear = [0, 0], nFine = [0, 0];
   let t0 = 0, lx = NaN, lz = NaN, tSel = 0;
   // 가까이 그린 배(NEAR)만 부딪히고 올라설 수 있다. 배 번호마다 선체 하나, 멀어지면 뺀다
-  const bodies = new Map();
+  const bodies = new Map(), gone = new Set();
   api.update = (dt, P, tod) => {
     if (!D || !P) return;
     t0 += dt; tSel -= dt;
@@ -68,7 +68,7 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
         for (const i of L) {
           const k = D.kind[i], d = hypot(D.x[i] - P.x, D.z[i] - P.z); if (d > RAD[k]) continue;
           // 고를 때마다 다시 본다(빠른 이동 중 만든 거친 지형 타일이 나중에 상세 타일로 바뀐다), 반경 안 수백 척 x 9점이라 가볍다
-          if (seaCheck(i) === 1) cand[k].push([d, i]);
+          if (!gone.has(i) && seaCheck(i) === 1) cand[k].push([d, i]);
         }
       }
       for (let k = 0; k < 2; k++) { cand[k].sort((p, q) => p[0] - q[0]); sel[k] = cand[k].slice(0, CAP[k]).map(c => c[1]); nNear[k] = cand[k].slice(0, NEAR[k]).filter(c => c[0] < NEAR_R[k]).length; nFine[k] = cand[k].slice(0, FINE[k]).filter(c => c[0] < FINE_R[k]).length; }
@@ -97,7 +97,17 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
     }
     for (const [i, b] of bodies) if (b.seen !== t0) { solidsOf()?.remove(b); bodies.delete(i); }
   };
+  // 직접 모는 어선(app-ext/fleet-boat.js): 가까운 어선을 찾고, 타고 나가면 그 자리를 비운다
+  api.near = (x, z, r) => {
+    let best = null;
+    for (let j = 0; j < nNear[0]; j++) { const i = sel[0][j], d = hypot(D.x[i] - x, D.z[i] - z); if (d < r && d < (best?.d ?? 1e9) && !gone.has(i)) best = { i, d, x: D.x[i], z: D.z[i], yaw: D.yaw[i], tint: TINT[i & 3] }; }
+    return best;
+  };
+  api.moored = (x, z, r) => { const R = r * r; for (const k of sel) for (const i of k) if ((D.x[i] - x) ** 2 + (D.z[i] - z) ** 2 < R) return true; return false; };
+  api.take = i => { gone.add(i); tSel = 0; const b = bodies.get(i); if (b) { solidsOf()?.remove(b); bodies.delete(i); } };
+  api.free = i => { gone.delete(i); tSel = 0; };
   api.meshes = [...meshes, ...far, ...fine];
+  if (globalThis.__game) globalThis.__game.portBoats = api;
   api.dispose = () => { disposed = true; for (const b of bodies.values()) solidsOf()?.remove(b); for (const m of api.meshes) { scene.remove(m); m.geometry.dispose(); } mats.forEach(m => m.dispose()); };
   if (globalThis.__game) globalThis.__game.portBoats = api;
   return api;

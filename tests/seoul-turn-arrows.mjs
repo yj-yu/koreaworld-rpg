@@ -1,25 +1,25 @@
 // Regression test for real Seoul pavement directional turn arrows (T-GIS A055_P).
 // Verifies binary format, spatial cell index, Gangnam/Teheran-ro orientation,
-// public/app-ext/road-arrows.js runtime + dispose, and punctuation hygiene.
+// the 4 km packs the game reads, and the arrows laid on a road.
 // Run: node tests/seoul-turn-arrows.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as THREE from 'three';
 import { wgs84ToLocal } from '../scripts/lib/ngii-hdmap.js';
 import { gunzipSync } from 'node:zlib';
 import { sampled } from './helpers/coverage.mjs';
-import { buildBinary, KIND_MAP, reindexBinary } from '../scripts/build-seoul-turn-arrows.mjs';
-import makeRoadArrows from '../public/app-ext/road-arrows.js';
+import { buildBinary, centreArrows, KIND_MAP, packArrows, reindexBinary } from '../scripts/build-seoul-turn-arrows.mjs';
+import * as mod from '../scripts/lib/road-arrows.mjs';
+import { arrowParts, arrowShapes } from '../public/traffic-ext/lane-arrows.js';
+import { applyHdPaint } from '../public/traffic-ext/hd-paint.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BIN_PATH = path.join(ROOT, 'public', 'data', 'seoul-turn-arrows.bin');
+const BIN_PATH = path.join(ROOT, 'data', 'roads', 'seoul-turn-arrows.bin');
 
 // 1. Verify binary file exists and passes header + cell-index + record validation
-assert.ok(fs.existsSync(BIN_PATH), 'public/data/seoul-turn-arrows.bin must exist');
+assert.ok(fs.existsSync(BIN_PATH), 'data/roads/seoul-turn-arrows.bin must exist');
 const rawBuf = fs.readFileSync(BIN_PATH);
-const mod = makeRoadArrows({ THREE, assetUrl: p => p });
 const data = mod.parseArrowsBinary(rawBuf);
 
 assert.equal(data.version, 1, 'binary version must be 1');
@@ -137,50 +137,69 @@ assert.throws(() => reindexBinary(edge.subarray(0, -1)), /Truncated/);
 assert.throws(() => reindexBinary(Buffer.concat([edge, Buffer.alloc(1)])), /complete/);
 assert.throws(() => buildBinary([{ ...synth[0], deg: NaN }]), /record/);
 
-// 4. Verify createRoadArrows runtime, slope-tilted matrices, out-of-Seoul culling, and dispose()
-const scene = new THREE.Scene();
-const ra = mod.createRoadArrows({
-  scene,
-  heightAt: (x, z) => 20 + x * 0.01 - z * 0.005,
-  binaryData: rawBuf,
-});
-assert.equal(ra.loaded, true);
-assert.equal(ra.disposed, false);
-assert.ok(scene.children.includes(ra.mesh), 'mesh added to scene');
-
-// Update at Gangnam
-ra.update(gx, gz);
-assert.ok(ra.count >= 20 && ra.count <= 600, `expected 20..600 visible instances at Gangnam, got ${ra.count}`);
-assert.equal(ra.mesh.visible, true);
-const m4 = new THREE.Matrix4();
-ra.mesh.getMatrixAt(0, m4);
-for (let i = 0; i < 16; i++) {
-  assert.ok(Number.isFinite(m4.elements[i]), `matrix element ${i} must be finite`);
+// 4. The packs match the survey file, and arrows sit in the middle of the surveyed lanes.
+const PACKS = path.join(ROOT, 'public', 'data', 'lane-arrows'), packs = packArrows(rawBuf);
+assert.deepEqual(fs.readdirSync(PACKS).sort(), Object.keys(packs).sort());
+let packed = 0;
+for (const name in packs) {
+  assert.ok(packs[name].equals(fs.readFileSync(path.join(PACKS, name))), name + ' is stale: run build-seoul-turn-arrows.mjs --pack');
+  if (name.endsWith('.bin')) packed += packs[name].readUInt16LE(132);
 }
-const aCell = ra.mesh.geometry.getAttribute('aCell');
-assert.ok(aCell && aCell.getX(0) >= 0 && aCell.getX(0) <= 11, 'aCell attribute in 0..11');
+let drawn = 0;
+for (let i = 0; i < data.count; i++) drawn += data.dv.getUint8(data.recBase + 12 * i + 10) < 10;
+assert.equal(packed, drawn);
+// Northbound, lanes at x 1 and 4. The third arrow has no lane of its own and follows its neighbour.
+const lane = x => [x, 12, x, -12], lanes = new Map();
+for (const x of [1, 4]) for (const z of [-1, 0, 1]) (lanes.get('0_' + z) || lanes.set('0_' + z, []).get('0_' + z)).push(lane(x));
+const moved = centreArrows([[.3, 0, 0, -1], [3.4, 0, 0, -1], [6.5, 0, 0, -1], [40, 0, 0, -1]], lanes);
+[1, 4, 7.1, 40].forEach((x, n) => assert.ok(Math.abs(moved[n][0] - x) < .01 && moved[n][1] === 0, 'arrow ' + n + ' at ' + moved[n]));
 
-// Update via (dt, {x, z}) signature used by streetProps loop
-ra.update(0.016, { x: tx, z: tz });
-assert.ok(ra.count >= 10, 'streetProps (dt, pos) update works');
-
-// Outside Seoul hides mesh
-ra.update(50000, 50000);
-assert.equal(ra.count, 0);
-assert.equal(ra.mesh.visible, false);
-
-// Dispose cleans up scene and marks disposed
-ra.dispose();
-assert.equal(ra.disposed, true);
-assert.ok(!scene.children.includes(ra.mesh), 'mesh removed from scene on dispose');
-ra.update(gx, gz);
-assert.equal(ra.disposed, true);
+// Every kind is whole convex shapes inside a lane, and the ways it points are mirrored left and right.
+const size = kind => arrowParts(kind).reduce((sum, p) => sum + p.area, 0);
+for (let kind = 0; kind < 10; kind++) {
+  for (const [x, y] of arrowShapes(kind).flat()) assert.ok(Math.abs(x) < 1.5 && y >= 0 && y <= 5, kind + ' reaches ' + [x, y]);
+  assert.ok(size(kind) > 1 && size(kind) < 4);
+}
+assert.ok(Math.abs(size(1) - size(2)) < 1e-9 && Math.abs(size(3) - size(4)) < 1e-9);
+assert.deepEqual([arrowShapes(10), arrowShapes(11)], [[], []]);
+// Painted on a sloping 13 m road, a left arrow keeps its area, lies on the surface and points to the driver's left.
+{
+  const at = z => .05 * z, code = 65 * 16 + 1, make = () => ({
+    pos: new Float32Array([-6.5, at(20), 20, 6.5, at(20), 20, 6.5, at(-20), -20, -6.5, at(-20), -20]), norm: new Float32Array([0,1,0,0,1,0,0,1,0,0,1,0]),
+    col: new Float32Array(12).fill(1), uv: new Float32Array([-1.3, 0, 1.3, 0, 1.3, 8, -1.3, 8]),
+    detail: new Float32Array(4).fill(code), idx: new Uint32Array([0, 1, 2, 0, 2, 3]) }), road = make();
+  const stats = applyHdPaint(road, { arrows: [[1.7, 0, 0, -1, 1], [6.4, 0, 0, -1, 0]] });
+  assert.equal(stats.arrows, 1, 'an arrow over the kerb is left out whole');
+  let area = 0, left = 0;
+  for (let i = 0; i < road.idx.length; i += 3) {
+    const f = [...road.idx.slice(i, i + 3)];
+    if (road.detail[f[0]] !== 3) continue;
+    const [a, b, c] = f.map(k => [road.pos[3 * k], road.pos[3 * k + 2], road.pos[3 * k + 1]]);
+    area += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    for (const [x, z, y] of [a, b, c]) { assert.ok(y - at(z) > .01 && y - at(z) < .04); left = Math.min(left, x - 1.5); }
+  }
+  assert.ok(Math.abs(area - size(1)) < .01, 'painted ' + area + ' of ' + size(1));
+  assert.ok(left < -.7);
+  // Four 3 m lanes drawn by the road itself: arrows on the line between two lanes move into one lane each.
+  const own = make(), centres = [];
+  assert.equal(applyHdPaint(own, { arrows: [[.2, 0, 0, -1, 0], [.3, .5, 0, -1, 0], [.1, 1, 0, -1, 0]] }).arrows, 2, 'no third lane beside this line');
+  for (let i = 0; i < own.detail.length; i++) if (own.detail[i] === 3) centres.push(own.pos[3 * i]);
+  for (const side of [-1, 1]) {
+    const xs = centres.filter(x => x * side > 0);
+    assert.ok(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - 1.5 * side) < .02, 'arrow centred at ' + xs);
+  }
+  // A surveyed line there means that the lanes are the survey's own.
+  const surveyed = make();
+  for (let i = 0; i < 4; i++) surveyed.col[3 * i + 2] = 28;
+  applyHdPaint(surveyed, { arrows: [[.2, 0, 0, -1, 0]] });
+  assert.ok(surveyed.pos.some((x, i) => i % 3 === 0 && surveyed.detail[i / 3] === 3 && Math.abs(x - .2) < .1));
+}
 
 // 5. Verify zero banned punctuation (U+2014, U+2013, U+00B7) in all new/changed files
 const BANNED = /[\u2014\u2013\u00b7]/;
 for (const rel of [
   'scripts/build-seoul-turn-arrows.mjs',
-  'public/app-ext/road-arrows.js',
+  'public/traffic-ext/lane-arrows.js',
   'tests/seoul-turn-arrows.mjs',
   'src/lazy-entry.js',
 ]) {

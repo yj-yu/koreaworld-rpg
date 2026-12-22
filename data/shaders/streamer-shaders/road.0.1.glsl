@@ -119,9 +119,27 @@ RoadAge roadAge(vec2 p,vec2 dx,vec2 dy,float x0,float x1,float joint,float lane,
   r.tone=(1.+.50*a+.26*b)*mix(.86,1.17,year);
   r.tone*=1.-.17*damp;
   r.loss=b*1.5-a*1.1+year*.24;
+  // Tyres polish two dark tracks into each lane, deeper where traffic brakes and gone where a stretch is young.
+  if(coarse<1.2){
+    float track=(1.-S(.12,.46,abs(abs(joint)-.82)))*(.55+.9*trN(vec2(p.y*.055,lane*7.+step(0.,joint)*3.)))*(1.-S(.6,1.2,coarse));
+    r.tone*=1.-(.22+.12*a)*track;
+  }
   if(dig<.5||coarse>2.5)return r;
+  // Lanes are resurfaced one at a time, so whole rectangles of a lane differ in age. The year sets the shade.
+  float mine=lane+step(0.,joint),bay=23.+9.*trH(vec2(mine+5.,x1)),spot=p.y/bay+trH(vec2(mine,7.));
+  vec2 plot=vec2(mod(floor(spot),509.),mine+floor(x1*3.));
+  float relaid=trH(plot+13.);
+  if(relaid<.40){
+    float reach=(.24+.24*trH(plot+17.))*bay,edge=abs(fract(spot)-.5)*bay-reach+.05*b;
+    float inside=1.-S(-.5*f.y,.5*f.y,edge);
+    float shade=relaid<.25?mix(.62,.80,relaid*4.):1.17;
+    // An overlay hides the older stains, and keeps a line of tar along both its ends.
+    r.tone=mix(r.tone,shade*(1.+.30*a+.2*b),.86*inside);
+    r.loss-=.12*inside;
+    r.seam=max(r.seam,.55*ageLine(edge,.035,f.y));
+  }
   float sy=(fract(p.y/137.+.21)-.5)*137.;
-  r.seam=ageLine(68.5-abs(sy),.05,f.y);
+  r.seam=max(r.seam,ageLine(68.5-abs(sy),.05,f.y));
   // Poured tar runs thick and thin and has worn through in places.
   float pour=trN(p*1.7)*.7+trN(p*5.3)*.3,tar=.022+.055*pour;
   float width=x1-x0;
@@ -145,11 +163,19 @@ RoadAge roadAge(vec2 p,vec2 dx,vec2 dy,float x0,float x1,float joint,float lane,
   }
   if(coarse<.3){
     // Open cracks follow the seam between paved lanes, and wander inside some lanes.
-    float run=floor(p.y/17.+lane*.31),pick=trH(vec2(mod(run,512.)+3.,lane+21.));
-    float ends=S(0.,.12,fract(p.y/17.+lane*.31))*(1.-S(.86,1.,fract(p.y/17.+lane*.31)));
-    vec2 uv=vec2(.128+clamp(joint,-.33,.33)/3.,p.y/3.);
+    float at=p.y/11.+lane*.31,run=floor(at),pick=trH(vec2(mod(run,512.)+3.,lane+21.));
+    float ends=S(0.,.16,fract(at))*(1.-S(.6+.3*pick,.7+.3*pick,fract(at)));
+    // Off the seam by up to a hand, the way old joints break up.
+    float stray=joint+.16*(trN(vec2(p.y*.31,lane*5.))-.5)+.13*(trN(vec2(p.y*1.9,lane*9.))-.5)+.05*(trN(vec2(p.y*7.,lane*3.))-.5);
+    vec2 uv=vec2(.128+clamp(stray,-.33,.33)/3.,p.y/3.);
     float m=0.;
-    if(pick<.42&&abs(joint)<.33)m=surfaceRead(tRoadAge,uv,dx/3.,dy/3.).g;
+    if(pick<.36&&abs(stray)<.33){
+      m=surfaceRead(tRoadAge,uv,dx/3.,dy/3.).g;
+      // Crews pour tar over the worst third of a run.
+      float sealed=step(.66,trH(vec2(mod(run,512.)+9.,floor(fract(at)*3.)+lane*3.)));
+      r.seam=max(r.seam,sealed*ends*ageLine(stray+.02*b,.07+.05*pour,f.x)*S(.2,.45,pour));
+      m*=1.-sealed;
+    }
     else if(pick>.78)m=.9*surfaceRead(tRoadAge,vec2(p.x,-p.y)/3.1+pick,dx/3.1,dy/3.1).g;
     r.crack=m*ends*(1.-r.fresh)*S(.25,.5,pour+.12);
   }

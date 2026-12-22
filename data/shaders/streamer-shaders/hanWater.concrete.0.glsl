@@ -12,4 +12,6 @@ float castNoise(vec2 p){
   return mix(mix(castHash(i),castHash(i+vec2(1,0)),f.x),
              mix(castHash(i+vec2(0,1)),castHash(i+vec2(1)),f.x),f.y);
 }
+// A thin line that keeps its average weight when it is narrower than a pixel.
+float castLine(float d,float w,float px){return (1.-smoothstep(w,w+px,d))*min(1.,2.*w/px);}
 

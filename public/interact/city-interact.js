@@ -315,15 +315,15 @@ export async function createCityInteract(g) {
   const airNear = out => {
     qRef ??= (g.quests().then(q => { qRef = q; }).catch(() => {}), 0);
     const c = st.car, s = services(c, qRef?.addWon ? balance(qRef) : Infinity)[0]; if (!s) return;
-    const fuel = s.kind === 'fuel', n = Math.round(s.amount).toLocaleString();
-    const label = fmt(T[(fuel ? s.field ? 'airFuel' : 'airTruck' : 'airFix') + (s.won ? '' : 'Free')], { l: n, w: s.won.toLocaleString() });
-    out.push({ kind: 'air' + s.kind, x: c.pos.x, z: c.pos.z, d: 0, r: 9, icon: fuel ? '⛽' : '🔧', name: s.field?.name || T.airTruckName, label, run: () => pay(s.won).then(ok => {
+    const ship = c.vid === 'fishing_boat', fuel = s.kind === 'fuel', n = Math.round(s.amount).toLocaleString();
+    const label = fmt(T[(fuel ? s.field ? 'airFuel' : ship ? 'seaTruck' : 'airTruck' : ship ? 'seaFix' : 'airFix') + (s.won ? '' : 'Free')], { l: n, w: s.won.toLocaleString() });
+    out.push({ kind: 'air' + s.kind, x: c.pos.x, z: c.pos.z, d: 0, r: 9, icon: fuel ? '⛽' : '🔧', name: s.field?.name || (ship ? T.seaName : T.airTruckName), label, run: () => pay(s.won).then(ok => {
       if (!ok) return false;
       if (fuel) {
         c.fuel = Math.min(c.tank, c.fuel + s.amount);
         try { const K = 'seoulworld-rpg.fuel-by.v1', o = JSON.parse(localStorage.getItem(K) || '{}') || {}; o[c.vid] = +c.fuel.toFixed(2); localStorage.setItem(K, JSON.stringify(o)); } catch {}
-        g.toast(fmt(T.airFuelDone, { l: n, p: Math.round(c.fuel / c.tank * 100) })); pop('⛽');
-      } else { c.hp = Math.min(100, (c.hp ?? 100) + s.amount); g.toast(fmt(T.airFixDone, { p: Math.round(c.hp) })); pop('🔧'); }
+        g.toast(fmt(ship ? T.seaFuelDone : T.airFuelDone, { l: n, p: Math.round(c.fuel / c.tank * 100) })); pop('⛽');
+      } else { c.hp = Math.min(100, (c.hp ?? 100) + s.amount); g.toast(fmt(ship ? T.seaFixDone : T.airFixDone, { p: Math.round(c.hp) })); pop('🔧'); }
       return true;
     }) });
   };
@@ -363,7 +363,9 @@ export async function createCityInteract(g) {
   };
   // 고속도로 휴게소 건물 앞 차양 아래: 먹거리 매장(J.menu.restFood, 한국도로공사 2026-08 주요 메뉴 평균값, 전국 같은 값). 24시간으로 둠(추정)
   const restFoodNear = (x, z, out) => { const r = restFront(g.scene?.userData?.restLots, x, z); if (r) out.push({ kind: 'restFood', x: r.x, z: r.z, d: r.d, r: 9, icon: '🥮', label: T.restFood }); };
-  providers.push({ near: slotNear }, { near: shopNear }, { near: transitNear }, { near: liftNear }, { near: restFoodNear });
+  // 걸어서 닿는 어선: 타고 몰 수 있다(app-ext/fleet-boat.js)
+  const boatNear = (x, z, out) => { const b = globalThis.__game?.fleet?.boatNear?.(); if (b) out.push({ kind: 'boat', x: b.x, z: b.z, d: Math.min(b.d, 3), r: 9, icon: '🚤', name: T.seaName, label: T.seaBoard, run: () => { globalThis.__game?.toggleCar?.(); return Promise.resolve(true); } }); };
+  providers.push({ near: boatNear }, { near: slotNear }, { near: shopNear }, { near: transitNear }, { near: liftNear }, { near: restFoodNear });
 
   // Sample the road where the player would board. A bridge can cross
   // directly over the walking path. Use the same step as surfaceAt.
@@ -393,7 +395,7 @@ export async function createCityInteract(g) {
         out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: 0, r: 1, icon: c.icon, label, paired });
       }
     }
-    else if (st.mode === 'drive' && !open && st.car) { if (globalThis.__game?.fleet?.isAircraft) airNear(out); else { shopNear(st.car.pos.x, st.car.pos.z, out, 1); evNear(st.car.pos.x, st.car.pos.z, out); } }
+    else if (st.mode === 'drive' && !open && st.car) { if (globalThis.__game?.fleet?.isAircraft || globalThis.__game?.fleet?.isBoat) airNear(out); else { shopNear(st.car.pos.x, st.car.pos.z, out, 1); evNear(st.car.pos.x, st.car.pos.z, out); } }
     if (!inside && !st.home?.active && st.mode === 'walk' && !g.traffic()?.riding && !open && !seatAt) {
       for (const pr of providers) try { pr.near(p.x, p.z, out); } catch {}
       // 아무것도 없을 때만 길가 택시. 가장 싼 요금도 못 내거나 역 안내가 떠 있으면(같은 E 키) 띄우지 않는다
@@ -1022,7 +1024,7 @@ export async function createCityInteract(g) {
         const fp = fuelOf(J.fuelPrice, st.car.vid, regionSido(st.pos) ?? '서울', c.name ?? '').p, l = st.car.tank - st.car.fuel, w = Math.round(l * fp);
         rows.unshift([fmt(T.fuelFill, { l: l.toFixed(0) }), w, () => pay(w, fmt(T.paid, { i: c.icon, name: fmt(T.fuelFill, { l: l.toFixed(0) }), n: w.toLocaleString() })).then(ok => { if (ok) setTimeout(() => effect('fuel', c.icon, w), 1500); return ok; })]);
       }
-      if (k === 'fuel' && AIR_COST[st.car?.vid]) rows.splice(0, rows.length, [T.airNoFuel, null, () => { g.toast(T.airNoFuel); return true; }]); // 세워 둔 기체: 항공유는 공항에서
+      if (k === 'fuel' && AIR_COST[st.car?.vid]) { const m = st.car.vid === 'fishing_boat' ? T.seaNoFuel : T.airNoFuel; rows.splice(0, rows.length, [m, null, () => { g.toast(m); return true; }]); } // 세워 둔 기체와 배: 공항과 항구에서
       if (k === 'fuel' && st.mode === 'drive' && st.car?.ev) rows.splice(0, rows.length, [T.evNoFuel, null, () => { g.toast(T.evNoFuel); return true; }]); // 전기차: 기름, 엔진오일 없음
       if (k === 'car') rows.push([T.carAsk, null, () => { g.toast(T.carTip); return true; }]); // 자동차관리법 정기검사(비사업용 승용 4년 뒤 2년마다, 지연 과태료 4만 원부터)
       if (k === 'cycle') rows.push([T.cycleAsk, null, () => { g.toast(T.cycleTip); return true; }]); // 도로교통법: 자전거 안전모(2018, 벌칙 없음), 개인형 이동장치 면허와 안전모(2021-05)

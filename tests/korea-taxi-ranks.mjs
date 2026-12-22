@@ -105,7 +105,8 @@ for (let k = 0; k < 300 * 30; k++) {
     if (gone >= 0 && tx) jumps.push(Math.hypot(tx.motion[4] - before[gone][0], tx.motion[6] - before[gone][2]));
   }
   queue?.step(k, before, gone);
-  if (k % 15 === 0) before = slotPos();
+  // also right after a launch: two ranks can launch within half a second, and the second was compared with the first one's empty slot
+  if (k % 15 === 0 || gone >= 0) before = slotPos();
   if (k % 30 === 0) await new Promise(r => setTimeout(r, 1));
   if (queueOnly) { if (queue.done()) break; continue; }
   for (const a of taxisNear()) if (a.kb > 0 && !prevNear.has(a)) { prevNear.add(a); a._t0 = k; a._p0 = [a.motion[4], a.motion[6]]; }

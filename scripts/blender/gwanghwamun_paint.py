@@ -128,6 +128,9 @@ def masonry(w, h, courses, seed, dressed=False):
             c = rng.randint(209, 228) if big else rng.randint(225, 232)
             if dressed:
                 c = int(213+(c-219)*1.58 if big else 224+(c-229)*1.65)
+                # Some reused blocks from the old gate are darker.
+                if rng.random() < .07:
+                    c -= rng.randint(10,20)
             d.rectangle((x, y, x+span-1, end-1), fill=c)
             d.line((x, y, x+span-1, y), fill=c-(61 if dressed else 36))
             d.line((x, y, x, end-1), fill=c-(51 if dressed else 24))
@@ -142,6 +145,12 @@ def masonry(w, h, courses, seed, dressed=False):
         grain = Image.frombytes('L', size, rng.randbytes(math.prod(size)))
         grain = grain.resize((w, h), Image.Resampling.BICUBIC)
         light = ImageChops.add(light, grain.point(lambda v: v*strength/255), offset=-strength//2)
+    if dressed:
+        # Faint rain marks run down across several courses.
+        for size, strength in [((w//9, 4), 10), ((w//4, 9), 8), ((w//40, 6), 12)]:
+            runs = Image.frombytes('L', size, rng.randbytes(math.prod(size)))
+            runs = runs.resize((w, h), Image.Resampling.BICUBIC)
+            light = ImageChops.add(light, runs.point(lambda v: v*strength/255), offset=-strength//2)
     # Bake a soft contact band under the coping, at the foot or inside the jamb.
     field = Image.new('L', (w, h))
     for y in range(h):

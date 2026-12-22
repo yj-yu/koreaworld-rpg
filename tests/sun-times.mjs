@@ -7,10 +7,10 @@ const at = d => Date.parse(d + 'T03:00:00Z'), near = (v, hh, mm, tol = 2 / 60) =
 let s = sunTimes(37.5665, 126.978, at('2026-12-13')); near(s.rise, 7, 38); near(s.set, 17, 14);
 s = sunTimes(37.5665, 126.978, at('2026-06-21')); near(s.rise, 5, 11); near(s.set, 19, 56);
 s = sunTimes(35.1796, 129.0756, at('2026-12-13')); near(s.rise, 7, 24); near(s.set, 17, 12); // 부산
-// 2. 겨울 17:30은 밤 가까운 노을, 18시는 밤. 여름 19시는 노을, 18시는 낮. 겨울 7시는 아직 밤
+// 2. 겨울 17:30은 밤 가까운 노을, 18시는 밤. 여름 19시는 노을, 18시는 낮. 겨울 6시 45분은 아직 밤, 7시는 박명
 assert.equal(sunPhase(17.3, 37.57, 126.98, at('2026-12-13')), 'sunset');
 assert.equal(sunPhase(18, 37.57, 126.98, at('2026-12-13')), 'night');
-assert.equal(sunPhase(7, 37.57, 126.98, at('2026-12-13')), 'night');
+assert.equal(sunPhase(6.75, 37.57, 126.98, at('2026-12-13')), 'night');
 assert.equal(sunPhase(8, 37.57, 126.98, at('2026-12-13')), 'morning');
 assert.equal(sunPhase(18, 37.57, 126.98, at('2026-06-21')), 'noon');
 assert.equal(sunPhase(19, 37.57, 126.98, at('2026-06-21')), 'sunset');

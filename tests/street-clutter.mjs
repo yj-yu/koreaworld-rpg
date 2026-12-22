@@ -3,7 +3,7 @@
 // Run: node tests/street-clutter.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { clutterOf, designOf, PART, DESIGNS } from '../public/props-ext/street-clutter.js';
+import { clutterOf, designOf, bannerOf, PART, DESIGNS, BANNERS } from '../public/props-ext/street-clutter.js';
 import { cellPlan, CELLS, FACE_L, FACE_H } from '../public/props-ext/cabinet-wear.js';
 
 // board designs follow the shop name first, then the category
@@ -15,8 +15,8 @@ assert.equal(designOf(1, '스마트 모바일'), 5);
 for (let c = 0; c < 6; c++) for (let r = 0; r < 1; r += .1) { const d = designOf(c, '', r); assert.ok(d >= 0 && d < DESIGNS); }
 
 // rates over many shops (estimates, kept within sane bounds) and opening hours
-const count = (cat, h) => { const n = [0, 0, 0, 0]; for (let s = 0; s < 4000; s++) for (const it of clutterOf(cat, '', s * 7919 + 13, h)) n[it[0]]++; return n.map(v => v / 4000); };
-const food = count(0, 13), shop = count(1, 13), night = count(0, 4), early = count(1, 8);
+const count = (cat, h) => { const n = Array(8).fill(0); for (let s = 0; s < 4000; s++) for (const it of clutterOf(cat, '', s * 7919 + 13, h)) n[it[0]]++; return n.map(v => v / 4000); };
+const food = count(0, 12), shop = count(1, 13), night = count(0, 4), early = count(1, 8);
 assert.ok(food[PART.board] > .45 && food[PART.board] < .65, 'food boards ' + food[PART.board]);
 assert.ok(shop[PART.board] > .27 && shop[PART.board] < .43, 'shop boards ' + shop[PART.board]);
 assert.equal(night[PART.board], 0, 'no boards at 04:00');
@@ -25,6 +25,16 @@ assert.equal(food[PART.parcels], 0, 'restaurants get crates, not parcels');
 assert.ok(shop[PART.parcels] > .14 && shop[PART.parcels] < .26);
 assert.ok(food[PART.crates] > .16 && food[PART.crates] < .28);
 assert.ok(food[PART.scooter] > .08 && food[PART.scooter] < .2, 'scooters ' + food[PART.scooter]);
+// rubbish bags mostly out at night, delivery motorbikes by restaurants at meal times, banners in the day, inlets always
+const eve = count(0, 21), shopNight = count(1, 4), food16 = count(0, 16);
+assert.ok(eve[PART.bags] > .38 && eve[PART.bags] < .52 && food[PART.bags] < .12, 'bags ' + eve[PART.bags] + ' ' + food[PART.bags]);
+assert.ok(shopNight[PART.bags] > .24 && shopNight[PART.bags] < .36);
+assert.ok(food[PART.moto] > .4 && food[PART.moto] < .55 && food16[PART.moto] < .2 && shop[PART.moto] === 0 && night[PART.moto] === 0, 'motorbikes ' + food[PART.moto]);
+assert.ok(shop[PART.xbanner] > .24 && shop[PART.xbanner] < .36 && night[PART.xbanner] === 0);
+assert.ok(night[PART.standpipe] > .2 && night[PART.standpipe] < .3);
+for (const it of clutterOf(0, '', 4242, 21)) if (it[0] === PART.bags || it[0] === PART.moto) assert.equal(it[7], 1, 'kerb items measure from the kerb');
+assert.equal(bannerOf(2, '맑은 피부과의원'), 0); assert.equal(bannerOf(2, '수학의 정석 학원'), 1); assert.equal(bannerOf(2, '바디 피트니스'), 2); assert.equal(bannerOf(0, ''), 3);
+for (let r = 0; r < 1; r += .1) { const d = bannerOf(1, '', r); assert.ok(d >= 0 && d < BANNERS); }
 // deterministic per shop
 assert.deepEqual(clutterOf(0, '', 123457, 13), clutterOf(0, '', 123457, 13));
 
@@ -40,3 +50,11 @@ for (const f of ['street-clutter.js', 'cabinet-wear.js']) {
   assert.ok(!/\b0\d{1,2}-\d{3,4}-\d{4}\b|www\.|https?:\/\//.test(src.replace(/^\s*\/\/.*$/gm, '')), f + ' has a phone number or address');
 }
 console.log('PASS street-clutter', { food: food.map(v => +v.toFixed(2)), shop: shop.map(v => +v.toFixed(2)) });
+{
+  const { treeClutterOf } = await import('../public/props-ext/street-clutter.js');
+  const n = Array(8).fill(0), d = Array(8).fill(0);
+  for (let s = 0; s < 4000; s++) { for (const it of treeClutterOf(s * 31 + 7, 21)) n[it[0]]++; for (const it of treeClutterOf(s * 31 + 7, 13)) d[it[0]]++; }
+  assert.ok(n[PART.bags] / 4000 > .24 && n[PART.bags] / 4000 < .36 && d[PART.bags] / 4000 < .19, 'tree bags');
+  assert.ok(d[PART.xbanner] / 4000 > .1 && n[PART.xbanner] === 0 && d[PART.standpipe] / 4000 > .3 && d[PART.standpipe] / 4000 < .4);
+  console.log('PASS tree clutter', { night: n.map(v => +(v / 4000).toFixed(2)) });
+}

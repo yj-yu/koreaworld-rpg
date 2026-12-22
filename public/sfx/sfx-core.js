@@ -31,7 +31,7 @@ export function gearRpm(speed, maxSpeed = 36) {
 export function engineKind(spec) {
   if (!spec) return 'car';
   const k = spec.kind, id = String(spec.id || ''), name = String(spec.name || '');
-  if (k === 'plane' || k === 'heli') return 'air';
+  if (k === 'plane' || k === 'heli' || k === 'boat') return 'air'; // 배의 엔진과 물소리는 world-sounds.js
   if (/_ev\b|_ev$/.test(id) || /\uc804\uae30/.test(name) || id === 'cab_2s') return 'ev';
   if (k === 'moto') return 'moto';
   if (k === 'bus' || id.startsWith('truck')) return 'diesel';

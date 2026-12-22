@@ -1,0 +1,127 @@
+// One shadow draw for the nearby landmark models.
+//
+// The sun's shadow pass drew each landmark part by itself: on Gangnam-daero 53
+// of 82 shadow draws were parts of the modelled blocks and towers. The depth
+// pass never used those parts' own shaders, only their triangles, sides and
+// visibility, so the same triangles in one mesh per side give the same map.
+// Parts that need more than that (alpha test, alpha or displacement maps,
+// skinning, instancing, morphs, their own depth material) and parts that move
+// keep casting by themselves.
+//
+// Differences from drawing each part, both toward the real scene: a loaded
+// model now casts while the camera looks away from it (its shadow can still
+// fall into view), and the batch is drawn whole instead of culled per part.
+//
+// The batch is visible only to the sun's cameras: layer 29 (set by
+// src/traffic/shadow-hulls.js on the sun) and 28 (far-shadow.js), so no colour
+// pass, reflection capture or picking draws it. It is built in 3 ms slices,
+// swapped in one frame, and its CPU copy is freed after upload.
+// globalThis.__koopLmShadow = 0 turns it off for an A/B.
+const SUN = 29, FAR = 28, SLICE_MS = 3, MIN_VERTS = 256, CHECK = 30;
+
+function usable(o) {
+  const m = o.material;
+  if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || o.morphTargetInfluences) return false;
+  if (Array.isArray(m) || !m || o.customDepthMaterial || o.customDistanceMaterial || (o.userData.lmMove || 0) > 1) return false;
+  if (m.alphaTest > 0 || m.alphaMap || m.displacementMap || m.clippingPlanes?.length || m.alphaToCoverage) return false;
+  const g = o.geometry, p = g?.attributes?.position;
+  return !!p && p.count >= MIN_VERTS && p.array.length > 0 && (!g.index || g.index.array.length > 0) && g.drawRange.start === 0 && g.drawRange.count === Infinity;
+}
+
+export function createLmShadow({ THREE, scene, renderer }) {
+  let root = null, parts = [], meshes = [], job = null, sig = '', frame = 0, sun = null;
+  const inv = new THREE.Matrix4(), m4 = new THREE.Matrix4(), v = new THREE.Vector3();
+  const off = () => (globalThis.__koopLmShadow ?? 1) === 0;
+
+  // Hidden parts (shader gate, cut-away floors) must not cast. The model's own
+  // group is left out: it hides whenever the camera looks away.
+  const shown = (o, top) => { for (let p = o; p && p !== top; p = p.parent) if (!p.visible) return false; return true; };
+
+  function candidates() {
+    const list = [];
+    for (const g of root.children) {
+      if (!g.name.startsWith('lm-near-') || !g.children.length) continue;
+      g.traverse(o => { if (o !== g && (o.castShadow || o.userData.lmShadow) && usable(o) && shown(o, g)) list.push(o); });
+    }
+    return list;
+  }
+
+  function* build(list) {
+    root.updateMatrixWorld();
+    inv.copy(root.matrixWorld).invert();
+    const bySide = new Map();
+    for (const o of list) {
+      const side = o.material.shadowSide ?? o.material.side;
+      if (!bySide.has(side)) bySide.set(side, []);
+      bySide.get(side).push(o);
+    }
+    let t = performance.now();
+    const made = [];
+    for (const [side, items] of bySide) {
+      let nv = 0, ni = 0;
+      for (const o of items) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+      const pos = new Float32Array(nv * 3), idx = new Uint32Array(ni), mats = [];
+      let vo = 0, io = 0;
+      for (const o of items) {
+        const g = o.geometry, p = g.attributes.position, n = p.count;
+        m4.multiplyMatrices(inv, o.matrixWorld);
+        mats.push([o, o.matrixWorld.clone()]);
+        for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m4); pos[3 * (vo + i)] = v.x; pos[3 * (vo + i) + 1] = v.y; pos[3 * (vo + i) + 2] = v.z; }
+        if (g.index) { const a = g.index.array; for (let i = 0; i < g.index.count; i++) idx[io + i] = a[i] + vo; io += g.index.count; }
+        else { for (let i = 0; i < n; i++) idx[io + i] = vo + i; io += n; }
+        vo += n;
+        if (performance.now() - t > SLICE_MS) { yield; t = performance.now(); }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      geo.computeBoundingSphere();
+      for (const a of [geo.attributes.position, geo.index]) a.onUpload(function () { this.array = new this.array.constructor(0); });
+      const mat = new THREE.MeshBasicMaterial({ side, colorWrite: false, depthWrite: false });
+      mat.shadowSide = side;
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = 'lm-shadow-batch';
+      mesh.castShadow = true;
+      mesh.layers.set(SUN); mesh.layers.enable(FAR);
+      mesh.raycast = () => {};
+      mesh.userData.parts = mats;
+      made.push(mesh);
+      yield; t = performance.now();
+    }
+    return made;
+  }
+
+  function swap(made) {
+    for (const [o] of parts) o.castShadow = true;
+    for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
+    meshes = made; parts = [];
+    for (const m of made) {
+      for (const p of m.userData.parts) { p[0].castShadow = false; p[0].userData.lmShadow = 1; parts.push(p); }
+      root.add(m);
+    }
+  }
+
+  return {
+    get draws() { return meshes.length; },
+    get parts() { return parts.length; },
+    update() {
+      if (!root || !root.parent) { root = scene.getObjectByName('seoul-hero-landmarks'); if (!root) return; }
+      if (off() || !renderer.shadowMap.enabled) { if (meshes.length) { job = null; sig = ''; swap([]); } return; }
+      // The sun's camera sees layer 29 once traffic starts; until then add it here.
+      if (!sun?.parent) sun = scene.children.find(o => o.isDirectionalLight && o.castShadow && o.name !== 'far-shadow') || null;
+      if (sun && sun.shadow.camera.layers.mask === 1) sun.shadow.camera.layers.enable(SUN);
+      if (job) { const r = job.next(); if (r.done) { job = null; swap(r.value); } return; }
+      if (++frame % CHECK) return;
+      // A part that moved goes back to drawing itself after its second move.
+      let moved = false;
+      for (const [o, w] of parts) {
+        const a = o.matrixWorld.elements, b = w.elements;
+        if (Math.abs(a[12] - b[12]) + Math.abs(a[13] - b[13]) + Math.abs(a[14] - b[14]) + Math.abs(a[0] - b[0]) + Math.abs(a[2] - b[2]) > 1e-4) { o.userData.lmMove = (o.userData.lmMove || 0) + 1; moved = true; }
+      }
+      const list = candidates();
+      const s = list.length + ':' + list.reduce((h, o) => (h * 31 + o.id) % 2147483647, 7);
+      if (s !== sig || moved) { sig = s; job = build(list); }
+    },
+    dispose() { job = null; if (root) swap([]); },
+  };
+}

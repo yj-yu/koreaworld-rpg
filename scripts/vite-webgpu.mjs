@@ -40,21 +40,14 @@ const THREE_EDITS = [
 			}`],
 ];
 
-const BUILDER_EDITS = [
-  // Keep the last matrices only for instances that move. Trees and props would copy theirs for nothing.
-  ["return ( mrt !== null && mrt.has( 'velocity' ) );", `const o = this.object;
-		return mrt !== null && ( mrt.has( 'velocity' ) || mrt.has( 'motion' ) && ! this.material.positionNode && ! this.material.vertexNode
-			&& ( o.isSkinnedMesh === true || o.isInstancedMesh === true && o.instanceMatrix.usage === 35048 ) );`],
-];
-
 export function webgpuPlugin() {
   return {
     name: 'koop-webgpu',
     enforce: 'pre',
     transform(code, id) {
-      const three = /three[\\/]build[\\/]three\.(tsl|webgpu)\.js$/.exec(id)?.[1];
+      const three = /three[\\/]build[\\/]three\.tsl\.js$/.test(id);
       if (three) {
-        for (const [from, to] of three === 'tsl' ? THREE_EDITS : BUILDER_EDITS) {
+        for (const [from, to] of THREE_EDITS) {
           if (code.split(from).length !== 2) this.error('WebGPU build: Three changed, expected once: ' + from);
           code = code.replace(from, () => to);
         }

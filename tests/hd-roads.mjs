@@ -407,14 +407,14 @@ const square=await hdChunk({tx:-1,tz:-2});
     const waiting=[],other=[];
     const gangnam={tx:8,tz:15};
     assert.equal(await open(gangnam,r=>waiting.push(r)),null);
-    assert.equal(waiting.length,4);
+    assert.equal(waiting.length,5);
     assert.equal(await open(gangnam,r=>other.push(r)),null);
-    assert.deepEqual(await Promise.all(waiting.map(r=>r())),[null,null,null,null]);
+    assert.deepEqual(await Promise.all(waiting.map(r=>r())),[null,null,null,null,null]);
     const n=reads;
     await Promise.all(waiting.map(r=>r()));
     assert.equal(reads,n,'failed catalogue checks back off');
     unavailable=false;
-    assert.deepEqual(await Promise.all(other.map(r=>r())),[true,true,true,true]);
+    assert.deepEqual(await Promise.all(other.map(r=>r())),[true,true,true,true,true]);
     assert.deepEqual(await open(gangnam),recovered);
   } finally {globalThis.fetch=real;}
 }

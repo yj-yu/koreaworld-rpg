@@ -21,7 +21,7 @@
 
 ## English
 
-While responsible for the queue, revisit open PRs periodically, after pushes or retries, and after each merge. Merge one at a time. A new main can invalidate earlier checks. [`ci:fresh`](../.github/workflows/README.md#when-main-moves) tells which.
+While responsible for the queue, revisit open PRs periodically, after pushes or retries, and after each merge. Send approved PRs to the [merge train](../.github/workflows/README.md#merge-train) with `node scripts/merge-train.mjs add PR_NUMBER...`. For a PR from a fork, add the label after reading its last commit. A later push needs a new look. PRs that change `.github/` are merged by hand after [`ci:fresh`](../.github/workflows/README.md#when-main-moves).
 
 | Decision | Evidence and action |
 | --- | --- |

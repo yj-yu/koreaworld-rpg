@@ -20,11 +20,13 @@ export function sunTimes(lat = 37.5665, lon = 126.978, t = Date.now()) {
   r = { rise: noon - ha / 15, set: noon + ha / 15, noon };
   C.set(key, r); return r;
 }
-// 하늘 프리셋 고르기: 시민 생활 시계(h)가 그 날 실제 해의 어느 때인지. 시민박명(해 아래 6도)은 대략 해 뜨기 전, 진 뒤 30분.
+// 하늘 프리셋 고르기: 시민 생활 시계(h)가 그 날 실제 해의 어느 때인지. 밤은 해 진 뒤 45분(해 아래 약 8.5도)부터.
+//   시민박명(해 아래 6도, 약 30분)이 끝날 때까지는 하늘이 가로등 켜진 길보다 밝다.
 //   돌려줌 'night' | 'morning' | 'noon' | 'sunset'
+const NIGHT = 0.75;
 export function sunPhase(h, lat, lon, t) {
   const { rise, set } = sunTimes(lat, lon, t), x = ((h % 24) + 24) % 24;
-  return x < rise - 0.5 || x >= set + 0.5 ? 'night' : x < rise + 2.5 ? 'morning' : x >= set - 1.2 ? 'sunset' : 'noon';
+  return x < rise - NIGHT || x >= set + NIGHT ? 'night' : x < rise + 2.5 ? 'morning' : x >= set - 1.2 ? 'sunset' : 'noon';
 }
 // 24절기(태양 황경 15도마다, 춘분 0도): 그 한국 날짜(0시~24시 KST) 안에 황경이 15도 눈금을 넘으면 그 절기 이름. 저정밀 식이라
 //   경계가 자정 몇 분 안이면 하루 어긋날 수 있음(추정). 2026 입춘 2/4, 하지 6/21, 입추 8/7, 동지 12/22, 2027 입추 8/8과 맞춤(tests/solar-terms.mjs)

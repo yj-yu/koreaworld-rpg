@@ -62,7 +62,7 @@ export function recycling(k) {
     const zf = y => .27 + (f - .27) * (y - .16) / .82 + .006, L = (x0, x1, y0, y1, col, e = 0) => k.face([[x0, y0, zf(y0) + e], [x1, y0, zf(y0) + e], [x1, y1, zf(y1) + e], [x0, y1, zf(y1) + e]], col);
     L(x - .24, x + .24, .5, .76, C.paper);
     if (lv) {
-      k.at(x, .575, zf(.63) + .008, () => k.text(t, 0, 0, 0, t.length > 2 ? .095 : .14, shade(c, .7), { t: t.length > 2 ? .013 : .019, gap: .014, rn: lv > 1 ? 8 : 6 }), { rx: -.073 });
+      k.at(x, .575, zf(.63) + .008, () => k.text(t, 0, 0, 0, t.length > 2 ? .095 : .14, shade(c, .7), { t: t.length > 2 ? .013 : .019, gap: .014, rn: lv > 1 ? 8 : 6 }), { rx: .073 });
       k.box(x - .13, x + .13, .9, .96, f, .375, shade(c, .5), 'k');
       for (const s of [-1, 1]) k.lathe(x + s * .3, .16, -.26, [[.08, -.03], [.08, .03]], lv > 1 ? 10 : 6, C.black, { axis: 'x', caps: '01' }); k.box(x - .26, x + .26, .08, .16, .14, .22, C.black, 'b');
       k.plate(x - .17, x + .17, 1.045, 1.09, .27, C.black);

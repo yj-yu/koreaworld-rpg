@@ -1,0 +1,19 @@
+{
+  "id": "dongja-twins",
+  "kind": "landmark",
+  "name": "Hotel and residence by the station (한강대로 호텔과 주거동)",
+  "files": [
+    "models/heroes/dongja-twins.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97279812301,
+    37.55077219468
+  ],
+  "notes": "Original procedural model on existing parcel -1_3 #869, Dongja-dong, Yongsan-gu, Seoul. Two towers on a shared podium. Retain the parcel height. Use separate landings for the 30-storey hotel wing and the 29-storey officetel after comparing the two OSM 30-floor entries with the local floor schedule at https://ko.wikipedia.org/wiki/트윈시티_남산타워. Height 119.97 m from the existing parcel and https://www.openstreetmap.org/way/846441334 and https://www.openstreetmap.org/way/846441335 (OpenStreetMap contributors). Compared Esri World Imagery Wayback releases 13851 and 12718 with the ground view at https://www.marriott.com/en-us/hotels/selfp-four-points-josun-seoul-station/photos/. Dimensions, glazing, signs, rooftop equipment and entrances are approximate. The lifts and walking surfaces are for gameplay. Generated with scripts/gen-dongja.mjs. No external imagery, logos or geometry embedded."
+}

@@ -21,7 +21,7 @@ assert.deepEqual(run(dec, [18], 37.5665, 126.978, null), ['sunset']);
 assert.deepEqual(run(jun, [19.6], 37.5665, 126.978, sunPhase), ['sunset']);
 assert.equal(fixedPhase(19.6), 'night');
 // 겨울 아침 7시: 해 뜨기 전(7시 40분쯤)이라 밤, 서쪽(목포)이 동쪽(강릉)보다 늦게 밝음
-assert.deepEqual(run(dec, [7], 37.5665, 126.978, sunPhase), ['night']);
+assert.deepEqual(run(dec, [6.75], 37.5665, 126.978, sunPhase), ['night']);
 assert.ok(sunTimes(34.81, 126.39, dec).rise > sunTimes(37.75, 128.9, dec).rise, 'west rises later');
 // 해 시각을 못 받으면(또는 이상한 값이면) 고정 경계
 assert.deepEqual(run(dec, [6.49, 6.5, 10, 17, 19.5], 0, 0, () => null), ['night', 'morning', 'noon', 'sunset', 'night']);

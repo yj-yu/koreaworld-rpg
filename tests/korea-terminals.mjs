@@ -180,6 +180,9 @@ for (let i = 0; i < 10; i++) { await frames(30); await new Promise(r => setTimeo
   globalThis.__game.hour = 2;
   // a coach already out drives on until it is out of view and 200 m away (as any car switched off); none stands at a bay any more
   await frames(30 * 60);
+  // the last arrivals, already queued behind a standing coach at 02:00, still pull in, let people off and leave
+  for (let i = 0; i < 24 && T.agents.some(a => a.hw && a.active); i++) await frames(30 * 5);
+  assert.ok(!T.agents.some(a => a.hw && a.active), 'the last coaches have left within three minutes');
   const n0 = T.stats().terminals.stands;
   await frames(30 * 120);
   const hw = T.agents.filter(a => a.hw);

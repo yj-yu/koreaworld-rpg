@@ -11,6 +11,7 @@
 - 실행: `npm run build` 다음 `npm run build:webgpu`, `npm run preview:webgpu`. `?gpu=gl`은 WebGL 2로 강제합니다. `?gpu=target`은 화면 대신 그림판에 그려 GPU 없는 서버에서도 읽을 수 있습니다.
 - 공개 시험판: 배포할 때마다 게임 옆에 `/webgpu.html`로 함께 올라갑니다. 저장 기록은 원래 게임과 같은 칸을 씁니다. 만들다 실패해도 원래 게임 배포는 멈추지 않습니다.
 - 화질 단계: `?tier=top|high|medium|phone`으로 고정합니다. 단계는 `src/webgpu/light/tiers.js`에 있습니다.
+- 시간 재기: `?time=1`로 열고 콘솔에서 `await __koopTimes()`를 실행하면 프레임 간격, 스크립트 시간, 패스별 GPU 시간이 나옵니다.
 - 비교: `npm run test:webgpu [장면]`이 원래 셰이더와 새 재질을 같은 값으로 그려 픽셀을 대조합니다. 재질을 옮길 때마다 `tests/webgpu/scenes/`에 장면을 추가합니다.
 - 남은 일: 콘솔의 `__koopUnported`가 아직 옮기지 않은 재질을 보여 줍니다. 통째로 만든 셰이더는 옮길 때까지 숨기고, 덧댄 셰이더는 기본 재질로 그립니다.
 - 구조: `src/webgpu/three.js`가 `three`를 대신하고, `scripts/vite-webgpu.mjs`가 게임 코드의 몇 줄을 빌드할 때만 바꿉니다. 재질은 `src/webgpu/ports/`에 분야별로 둡니다. 덧댄 셰이더는 실행 중에 게임의 GLSL 글을 읽어 노드로 옮기므로, 원본을 고치면 새 렌더러에도 반영됩니다. 빛은 `light/`, 가려진 것을 빼는 계산은 `cull/`에 있습니다.
@@ -24,6 +25,7 @@ Until it is complete, the new renderer only exists as a separate build. The defa
 - Run: `npm run build`, then `npm run build:webgpu` and `npm run preview:webgpu`. `?gpu=gl` forces WebGL 2. `?gpu=target` draws into a render target, which a server without a GPU can read back.
 - Public trial: every deployment also publishes `/webgpu.html` beside the game. It uses the same saves as the normal game. If its build fails, the game still deploys.
 - Quality tiers: pin one with `?tier=top|high|medium|phone`. They are defined in `src/webgpu/light/tiers.js`.
+- Timing: open with `?time=1` and run `await __koopTimes()` in the console. It returns the gap between frames, script time and GPU time by pass.
 - Compare: `npm run test:webgpu [scene]` draws the shipped shader and the new material with the same values and compares pixels. Add a scene in `tests/webgpu/scenes/` with every port.
 - What is left: `__koopUnported` in the console lists materials without a port. A whole custom shader stays hidden until ported. A patched built-in material is drawn as the plain built-in.
 - Layout: `src/webgpu/three.js` stands in for `three`, and `scripts/vite-webgpu.mjs` changes a few lines of game code at build time only. Materials live by area in `src/webgpu/ports/`. Patches are translated from the game's own GLSL text at run time, so an edit to the original also reaches the new renderer. Light is in `light/`, and `cull/` skips what is hidden.
@@ -38,7 +40,7 @@ Until it is complete, the new renderer only exists as a separate build. The defa
 6. `uniformArray` of `Color` gives `vec4`. Use `reference('value', 'color', { value })` for each entry.
 7. The renderer draws linear colour into an HDR target and tone maps once at the end. Port the branch without tone mapping.
 8. Keep the uniform objects of the game. Read them with `reference('value', type, uniform)` so that game code that writes them keeps working.
-9. WGSL allows 127 nested blocks, 16 varyings and 8 vertex buffers. It rejects a constant `smoothstep` with reversed edges and `mat2(1.)`.
+9. WGSL allows 127 nested blocks, 16 varyings and 8 vertex buffers. The side of the face takes one of the 16. `varyings.js` lays small values end to end, and `__koopPlaces` lists the fullest shaders. It rejects a constant `smoothstep` with reversed edges and `mat2(1.)`.
 10. Materials with the same cache key share one program. Read uniforms through the material that is being drawn, not the first one.
 11. `TextureNode.sample()` applies the UV matrix again. Set `updateMatrix = false` when the coordinates are already final. A drawn texture starts at the top, in GLSL at the bottom.
 12. Integer uniform arrays need `uvec4`. A float vector loses bits.
@@ -49,3 +51,9 @@ Until it is complete, the new renderer only exists as a separate build. The defa
 17. One sample per pixel has no alpha to coverage. `light/coverage.js` spreads thin twigs over frames.
 18. The game marks special lights by name or fields, see `light/city-lights.js`. A new light in the game needs the same care.
 19. Headless Chromium loses the software WebGPU device in the full game. Use `?gpu=gl` there, and a real GPU for speed and for the WebGPU picture.
+20. Three writes the values of an object only when that object changed. A uniform, an array included, that changes for other reasons needs `setGroup(renderGroup)`. Otherwise all but the first object of a material keep an old camera, an old shadow box or yesterday's lamps. `light/motion.js` asks for the few objects that must be written every frame.
+21. Previous positions of Three are not used. `light/motion.js` starts from the drawn point and adds the step of the object. Traffic is found by mesh name there, see `isMover`.
+22. `#define RE_Direct X` in a patch brings its own light formula and is carried over. A batch that reads `getIndirectIndex(gl_DrawID)` itself gets its own list in `draw-lists.js`. Keep both spellings.
+23. `copyTextureToTexture` from a picture that was never uploaded copies nothing. `renderer.js` uploads it first.
+24. The frame rate sampler of the game must not touch the quality here. The renderer sets `ownsPace` and changes its own resolution.
+25. Three keeps the notes of every shader builder and never calls `onUploadCallback` here. `memory.js` drops the notes and makes the calls.

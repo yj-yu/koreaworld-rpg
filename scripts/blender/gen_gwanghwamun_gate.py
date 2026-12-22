@@ -297,7 +297,8 @@ class Surface:
         if self is wood:
             tint_atlas((.48,.54,.50),'Base Color')
         elif self.floodlit:
-            tint_atlas((.85,.88,.92),'Base Color')
+            # Daylight already cools the shaded side. Keep the granite itself warm.
+            tint_atlas((.96,.91,.84),'Base Color')
         else:
             mat.node_tree.links.new(node.outputs['Color'],bsdf.inputs['Base Color'])
         if self.emission:

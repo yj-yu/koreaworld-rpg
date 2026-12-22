@@ -25,6 +25,7 @@ function definesFor(material, builder) {
   if (material.vertexColors && geometry.attributes.color?.itemSize === 4) d.USE_COLOR_ALPHA = true;
   if (object.isInstancedMesh) d.USE_INSTANCING = true;
   if (object.instanceColor) d.USE_COLOR = d.USE_INSTANCING_COLOR = true;
+  if (object.isSkinnedMesh) d.USE_SKINNING = true;
   if (object.isBatchedMesh) d.USE_BATCHING = true;
   if (object.isBatchedMesh && object._colorsTexture) d.USE_COLOR = d.USE_BATCHING_COLOR = true;
   if (!material.vertexColors && d.USE_COLOR) d.VERTEX_WHITE = true;
@@ -32,8 +33,10 @@ function definesFor(material, builder) {
   if (material.alphaToCoverage && (renderer.main || renderer.currentSamples > 1)) d.ALPHA_TO_COVERAGE = true;
   if (material.fog !== false && scene?.fog) d.USE_FOG = true;
   if (d.USE_FOG && scene.fog.isFogExp2) d.FOG_EXP2 = true;
-  if (material.side === DoubleSide) d.DOUBLE_SIDED = true;
-  if (material.side === BackSide) d.FLIP_SIDED = true;
+  // A clear surface with two sides is drawn twice, once for each side.
+  const { side } = builder.material?.isNodeMaterial ? builder.material : material;
+  if (side === DoubleSide) d.DOUBLE_SIDED = true;
+  if (side === BackSide) d.FLIP_SIDED = true;
   if (material.flatShading) d.FLAT_SHADED = true;
   if (!material.transparent && material.blending === NormalBlending && !material.alphaToCoverage) d.OPAQUE = true;
   if (renderer.toneMapping !== NoToneMapping) d.TONE_MAPPING = true;
@@ -65,6 +68,19 @@ struct PhysicalMaterial{vec3 diffuseColor;vec3 diffuseContribution;vec3 specular
 `;
 const VERTEX_ONLY = { position: 'vec3', normal: 'vec3', uv: 'vec2', uv1: 'vec2', uv2: 'vec2', uv3: 'vec2' };
 
+// The bones of a vertex as one matrix, for directions of its own such as a hair strand.
+function skinMatrix(object) {
+  const bones = TSL.referenceBuffer('skeleton.boneMatrices', 'mat4', object.skeleton.bones.length), index = attribute('skinIndex', 'uvec4'), weight = attribute('skinWeight', 'vec4');
+  const sum = ['x', 'y', 'z', 'w'].map(k => bones.element(index[k]).mul(weight[k])).reduce((a, b) => a.add(b));
+  return TSL.reference('bindMatrixInverse', 'mat4').mul(sum).mul(TSL.reference('bindMatrix', 'mat4'));
+}
+
+// One number from the list a batch keeps, by the place in the draw.
+const entry = (list, at) => { const t = TSL.textureLoad(list), wide = TSL.int(TSL.textureSize(t, 0).x).toConst(); return float(TSL.textureLoad(list, TSL.ivec2(at.mod(wide), at.div(wide))).x); };
+
+// The batch node of Three brings the list up to date before a draw. These meshes do without that node.
+const updateDraws = builder => { const format = builder.renderer.backend.isWebGPUBackend ? 'merged' : 'multiDraw'; TSL.OnObjectUpdate(({ object, camera, material }) => object._updateDrawParameters(camera, object.geometry, material, format)); };
+
 // Uniform objects of a material that borrows a shader built for another one.
 const uniforms = new WeakMap();
 function uniformsOf(material) {
@@ -86,7 +102,9 @@ export function portPatched(node, shader, material, each = false) {
   const readMaterial = (key, type) => own[key] ||= { t: type, n: materialReference(key, type === 'vec3' ? 'color' : type) };
   const mapOf = key => own[key] ||= uniformOf('sampler2D', material, m => m[key]);
   const matrixOf = key => own[key + 'Transform'] ||= uniformOf('mat3', material, m => mapMatrix(m[key]));
-  const patched = (n, g) => { const size = g.array ? Number(g.size.v) : 0; return each ? own[n] ||= uniformOf(g.t, material, m => uniformsOf(m)[n]?.value, size) : uniformValue(g.t, U[n], size); };
+  // The shadow pass draws with a material of its own, so uniforms are asked from this one there.
+  let casting = false;
+  const patched = (n, g) => { const size = g.array ? Number(g.size.v) : 0; return each && !casting ? own[n] ||= uniformOf(g.t, material, m => uniformsOf(m)[n]?.value, size) : uniformValue(g.t, U[n], size); };
 
   const shared = (n, g) => {
     if (g?.kind === 'uniform') {
@@ -130,7 +148,9 @@ export function portPatched(node, shader, material, each = false) {
   // Some patches nudge the finished clip position.
   const clip = /gl_Position(\.\w+)?\s*[-+*]?=/.test(shader.vertexShader) ? property('vec4', 'kgClip') : null;
   const setupPosition = node.setupPosition;
-  node.setupPosition = orPlain(setupPosition, function (builder) {
+  // A mesh that only borrows the draw list of a batch: its shader looks up the entry and places the vertex alone.
+  const loose = /getIndirectIndex\s*\(\s*gl_DrawID/.test(shader.vertexShader);
+  const vertexProgram = builder => {
     const defines = definesFor(material, builder), { geometry, object } = builder;
     // One node for the patch and for the transform. A second one would bind the same buffer again.
     const instance = object.isInstancedMesh && !object.isSkinnedMesh && !object.morphTexture ? TSL.referenceAttribute('instanceMatrix', 'mat4') : null;
@@ -143,13 +163,17 @@ export function portPatched(node, shader, material, each = false) {
       };
     }
     const color = defines.USE_COLOR_ALPHA ? 'vec4' : 'vec3';
-    const program = new Program(treeOf(shader.vertexShader, defines), (n, g) => {
+    let skin = null;
+    const program = new Program(treeOf(shader.vertexShader, defines), (n, g, args) => {
       if (VERTEX_ONLY[n]) return { t: VERTEX_ONLY[n], n: n.startsWith('uv') ? uv(+n[2] || 0) : attribute(n, VERTEX_ONLY[n]) };
       if (n === 'color') return { t: color, n: geometry.attributes.color && material.vertexColors ? attribute('color', color) : TSL[color](1) };
       if (n === 'instanceColor') return { t: 'vec3', n: vec3(TSL.referenceAttribute('instanceColor', 'vec3')) };
       if (n === 'instanceMatrix') return { t: 'mat4', n: instance };
+      if (loose && n === 'gl_DrawID') return { t: 'int', n: TSL.int(builder.getDrawIndex() === null ? TSL.instanceIndex : TSL.drawIndex) };
+      if (loose && n === 'getIndirectIndex()') return { t: 'float', n: entry(object._indirectTexture, args[0].n) };
       if (n === 'getIndirectIndex()') return { t: 'int', lit: 0 };
       if (n === 'getBatchingColor()') return { t: 'vec4', n: vec4(vec3(batchColor), 1) };
+      if (n === 'skinMatrix') return skin ||= { t: 'mat4', n: skinMatrix(object).toVar() };
       if (n === 'gl_DrawID') return { t: 'int', lit: 0 };
       if (n === 'vViewPosition' || n === 'vNormal' || n === 'vFogDepth') return { t: n === 'vFogDepth' ? 'float' : 'vec3', drop: true, n: vec3(0) };
       if (n === 'gl_Position') return { t: 'vec4', n: clip };
@@ -158,8 +182,14 @@ export function portPatched(node, shader, material, each = false) {
       return shared(n, g);
     });
     const [before, after] = cut(program.tree.functions.get('main')[0].body, 'project_vertex'), scope = program.scope(null);
+    return { program, before, after, scope, instance };
+  };
+  node.setupPosition = orPlain(setupPosition, function (builder) {
+    const { program, before, after, scope, instance } = vertexProgram(builder), { object } = builder;
     // Batch colours arrive with the batch matrix.
-    const late = object.isBatchedMesh ? before.filter(s => mentions(s, 'vColor')) : [];
+    // What reads the bones waits until Three has moved them for this frame.
+    const late = loose ? [] : object.isBatchedMesh ? before.filter(s => mentions(s, 'vColor')) : object.isSkinnedMesh ? following(before, 'skinMatrix') : [];
+    program.begin();
     program.run(before.filter(s => !late.includes(s)), scope);
     if (scope.has('transformed')) positionLocal.assign(scope.get('transformed').n);
     if (scope.has('objectNormal')) normalLocal.assign(scope.get('objectNormal').n);
@@ -167,11 +197,25 @@ export function portPatched(node, shader, material, each = false) {
     if (instance) {
       positionLocal.assign(instance.mul(vec4(positionLocal, 1)).xyz);
       normalLocal.assign(TSL.transformNormal(normalLocal, instance));
-    } else position = setupPosition.call(this, builder);
+    } else if (loose) updateDraws(builder);
+    else position = setupPosition.call(this, builder);
     if (clip) clip.assign(cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(position, 1))));
     program.run([...late, ...after], scope);
     return position;
   });
+  if (loose) {
+    // Shadows use a plain material. Without this every entry of the list would be drawn at one spot.
+    material.castShadowPositionNode = TSL.Fn((_, builder) => {
+      casting = true;
+      try {
+        const { program, before, scope } = vertexProgram(builder);
+        program.begin();
+        program.run(before, scope);
+        return scope.get('transformed').n;
+      } finally { casting = false; }
+    })();
+    node.castShadowPositionNode = material.castShadowPositionNode;
+  }
   if (clip) {
     const project = node.setupModelViewProjection;
     node.setupModelViewProjection = function (builder) { const usual = project.call(this, builder); return broken ? usual : clip; };
@@ -187,18 +231,21 @@ export function portPatched(node, shader, material, each = false) {
     node.emissiveNode = E;
   }
   node.fog = false; // the fog chunk of the game runs below
-  let program, scope, rest;
+  let program, scope, rest, usual;
+  const ownLight = /#define\s+RE_Direct\s+(\w+)/.exec(shader.fragmentShader)?.[1];
   node.setupDiffuseColor = orPlain(node.setupDiffuseColor, function (builder) {
     const defines = definesFor(material, builder), found = lightsOf(builder), sheds = {}, environment = node.setupEnvironment(builder) || builder.environmentNode;
     program = new Program(treeOf(shader.fragmentShader.replace(COMMON, LIGHT + COMMON), defines), (n, g, args) => {
       switch (n) {
+        case 'BRDF_Lambert()': return { t: 'vec3', n: args[0].n.mul(1 / Math.PI) };
+        case 'RE_Direct_Physical()': usual(args[0], args[6]); return { t: 'void' };
         case 'getIBLRadiance()': return { t: 'vec3', n: vec3(new MirrorNode(environment, ...args.map(a => a.n ?? float(a.lit)))) };
         case 'diffuse': return readMaterial('color', 'vec3');
         case 'opacity': case 'roughness': case 'metalness': case 'alphaTest': return readMaterial(n, 'float');
         case 'emissive': return own.glow ||= { t: 'vec3', n: vec3(materialReference('emissive', 'color').mul(materialReference('emissiveIntensity', 'float'))) };
         case 'normalScale': return readMaterial(n, 'vec2');
         case 'vViewPosition': return { t: 'vec3', n: positionView.negate() };
-        case 'vNormal': return { t: 'vec3', n: normalViewGeometry };
+        case 'vNormal': return { t: 'vec3', n: defines.FLIP_SIDED ? normalViewGeometry.negate() : normalViewGeometry };
         case 'vFogDepth': return { t: 'float', n: positionView.z.negate() };
         case 'gl_FrontFacing': return { t: 'bool', n: frontFacing };
         case 'gl_FragCoord': return { t: 'vec4', n: vec4(screenCoordinate, 0, 1) };
@@ -215,6 +262,7 @@ export function portPatched(node, shader, material, each = false) {
     const surface = lights && start >= 0 ? main.slice(0, start) : main;
     rest = lights && start >= 0 ? main.slice(start) : [];
     const end = lights ? surface : cutBefore(surface, 'gl_FragColor');
+    program.begin();
     program.run(end, scope);
     if (!lights) rest = surface.slice(end.length);
     const v = n => scope.get(n)?.n;
@@ -248,6 +296,16 @@ export function portPatched(node, shader, material, each = false) {
           data = { ...data, lightColor: sun.color, lightDirection: sun.direction };
         }
         light.call(this, data, b);
+      };
+    }
+    // A patch with a light formula of its own calls Three's from inside it, or not at all.
+    if (ownLight) {
+      const formula = program.tree.functions.get(ownLight)[0], standard = model.direct;
+      model.direct = function (data, b) {
+        const vec = n => ({ t: 'vec3', n: vec3(n) });
+        usual = L => standard.call(this, { ...data, lightColor: L.f.color.n, lightDirection: L.f.direction.n }, b);
+        reflected(b);
+        orSkip(() => program.expand(formula, [{ t: 'IncidentLight', f: { color: vec(data.lightColor), direction: vec(data.lightDirection), visible: { t: 'bool', lit: true } } }, vec(positionView), vec(Nv), vec(TSL.positionViewDirection), vec(Nv), scope.get('material'), scope.get('reflectedLight')]));
       };
     }
     const reflected = b => scope.set('reflectedLight', { t: 'ReflectedLight', f: Object.fromEntries(Object.entries(b.context.reflectedLight).map(([k, n]) => [k, { t: 'vec3', n }])) });
@@ -299,6 +357,8 @@ export function portPatched(node, shader, material, each = false) {
 // Statements up to the line that writes the picture, or up to the sum of the lights.
 const mentions = (s, name) => { let hit = false; const look = x => { if (!x || typeof x !== 'object' || hit) return; if (x.k === 'id' && x.n === name) hit = true; else Object.values(x).forEach(look); }; look(s); return hit; };
 const changes = (list, name) => { let hit = false; const look = x => { if (!x || typeof x !== 'object' || hit) return; if (x.k === 'set') { let l = x.l; while (l.o) l = l.o; if (l.n === name) hit = true; } Object.values(x).forEach(look); }; look(list); return hit; };
+// Statements that use a name, or anything they fill in.
+const following = (list, name) => { const names = new Set([name]); return list.filter(s => { const hit = [...names].some(n => mentions(s, n)); if (hit) { if (s.k === 'let') for (const v of s.vars) names.add(v.n); if (s.k === 'do' && s.e.k === 'set') { let l = s.e.l; while (l.o) l = l.o; names.add(l.n); } } return hit; }); };
 const isPhysical = m => m.isMeshStandardMaterial === true;
 const cutBefore = (list, name) => { const i = list.findIndex(s => mentions(s, name)); return i < 0 ? list : list.slice(0, i); };
 function cutLate(list) {

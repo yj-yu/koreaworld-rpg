@@ -636,6 +636,15 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
         } else draw();
         ao.uniforms.samplePhase.value = temporal ? phase : 0;
         tracePass.value = 0;
+        if (city) {
+          // The river reflects this frame in the next one. A single-sample
+          // target would be read while it is drawn, so only resolved ones count.
+          const mirror = city.scene.userData.mirror ||= { vp:new T.Matrix4() };
+          mirror.target = mirror.texture = null;
+          mirror.ready = !indoor && scene.samples > 0;
+          if (mirror.ready) Object.assign(mirror,{ target:scene, texture:scene.texture, depth:scene.depthTexture, linear:hdr, camera });
+          mirror.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+        }
         clip.set(camera.near, camera.far);
         const m = camera.projectionMatrix.elements;
         projection.set(m[0], m[5]);
@@ -663,6 +672,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
       }
     },
     dispose() {
+      if (city) delete city.scene.userData.mirror;
       temporal?.dispose();
       glow?.dispose();
       lighting?.dispose();
