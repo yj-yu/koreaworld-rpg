@@ -82,7 +82,7 @@ export async function checkDriving(page, touch, racing) {
     state: visible ? 'visible' : 'hidden', timeout: 30000,
   });
   await check('#speed', true);
-  await check('#speed .nitro', racing);
+  await check('#speed .nitro', true);
   if (touch) {
     for (const control of extras) {
       assert.equal(await page.locator(control).count(), 1, 'missing driving control ' + control);

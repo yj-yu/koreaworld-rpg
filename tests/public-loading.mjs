@@ -38,7 +38,7 @@ for (const f of regionalLayers) {
   assert.ok(scripts.includes(path.join('props', f)), 'missing from the inventory: ' + f);
 }
 const signature = module => module.staticExports.flatMap(s => s.entries.map(e =>
-  [e.exportName.kind, e.exportName.name, e.moduleRequest?.value, e.importName.name].join('|')
+  [e.exportName.kind, e.exportName.name, e.moduleRequest?.value.replace(/\?[\w-]{6}$/, ''), e.importName.name].join('|')
 )).sort();
 let modules = 0;
 for (const file of scripts) {

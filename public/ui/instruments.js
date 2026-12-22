@@ -15,7 +15,7 @@ export function instruments(game, ic) {
   const host = document.getElementById('speed');
   const unit = document.createElement('div');
   unit.className = 'instruments';
-  unit.innerHTML = '<div class="steps">' + '<i></i>'.repeat(28) + '</div>' + meter(ic, 'fuel', '연료') + meter(ic, 'fix', '내구도') + meter(ic, 'bolt', '니트로');
+  unit.innerHTML = '<div class="steps">' + '<i></i>'.repeat(28) + '</div>' + meter(ic, 'fuel', '연료') + meter(ic, 'fix', '내구도') + meter(ic, 'bolt', '부스트');
   const [face, fuel, hp, nitro] = unit.children;
   nitro.classList.add('nitro');
   nitro.hidden = true;
@@ -48,8 +48,11 @@ export function instruments(game, ic) {
       gear.textContent = label;
       gear.hidden = !racing;
     }
-    updateMeter(nitro, racing ? Math.round((car.nitro ?? 1) * 100) : null, false);
-    nitro.classList.toggle('boosting', !!(racing && car.boosting));
+    // Shift drains the same charge on the road and in a race. Held at empty, the
+    // boost cuts in and out around 3%, so the colour only follows a real charge.
+    const charge = car.nitro ?? 1;
+    updateMeter(nitro, Math.round(charge * 100), charge < .1);
+    nitro.classList.toggle('boosting', !!car.boosting && charge > .05);
     if (next !== level) {
       level = next;
       for (let i = 0; i < 28; i++) face.children[i].classList.toggle('hit', i < level);

@@ -20,7 +20,9 @@ const gameFiles = {
     });
   },
 };
-const keep = new Set(['seoul-boot-preload', 'seoul-shared-chunk-worker', 'seoul-split-r2-assets']);
+const keep = new Set(['seoul-boot-preload', 'seoul-shared-chunk-worker', 'seoul-split-r2-assets',
+  // The page shares public/ with the game, so its addresses need the same content keys.
+  'minify-public-modules']);
 export default {
   ...base,
   define: { ...base.define, __PACKED_SKY__: 'false' },

@@ -281,6 +281,8 @@ export function boarding(field,stands,ready,detach,time=clock) {
     reservation=null;
   }
   return {walk,block,use,pushback,update,cabin,clear,reserve,arrive,
+    // Jets standing at the gates, for the hum of their power units.
+    get parked(){return ready()?stands.filter(s=>!s.away).map(s=>point(s.t,s.d,jetZ)):[];},
     get visitors(){
       // Entering the bridge does not remove the staff behind the player.
       if(!inside || cabin(passenger))return;

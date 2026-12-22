@@ -119,7 +119,7 @@ External AI coding assistants and automated agents: see [AI-USE-POLICY.md](AI-US
   - Subway stations and lines: Wikidata (CC0-1.0), OpenStreetMap (ODbL-1.0)
   - Road names: Ministry of the Interior and Safety road name address map (KOGL Type 1)
   - Building completion year and structure: V-World GIS building integrated data (AL_D010, from the building register, KOGL Type 1), used to pick era facade palettes
-  - Seoul Open Data Plaza (KOGL Type 1): intersection locations, street trees (OA-22904), bus lanes (OA-22396), living population (OA-15439, for simulation comparison) and more
+  - Seoul Open Data Plaza (KOGL Type 1): intersection locations, street trees (OA-22904), bus lanes (OA-22396), acoustic crossing signals (OA-15543), living population (OA-15439, for simulation comparison) and more
   - Small Enterprise and Market Service commercial district data (KOGL Type 1): shop names on signs
   - Statistics Korea KOSIS (KOGL Type 1): census, life tables, household survey, regional accounts and industry tables for the population and economy simulations; resident registration population (Ministry of the Interior and Safety) for the national governance model
   - Seoul Open Data Plaza safety centre locations (OA-21072) and senior halls (OA-15052) for the social problems lab
@@ -244,7 +244,7 @@ npm run dev            # http://localhost:5199
   - 도로 이름: 행정안전부 도로명주소 전자지도 (공공누리 제1유형)
   - 차로 경사와 노면표시, 신호등 위치, 과속방지턱은 국토지리정보원 정밀도로지도(브이월드 WFS, 공공누리 제1유형)를 게임 도로에 맞춰 가공했습니다. [지역별 자료와 적용 범위](docs/NGII-HDMAP-GUIDE.md)
   - 건물 준공연도와 구조: 브이월드 GIS건물통합정보 (AL_D010, 건축물대장 사용승인일자,건축물구조명, 공공누리 제1유형), 연대별 외벽 팔레트에 사용
-  - 서울 열린데이터광장 (공공누리 제1유형): 교차로 위치, 가로수(OA-22904), 버스전용차로(OA-22396), 생활인구(OA-15439, 시뮬레이션 비교용) 등
+  - 서울 열린데이터광장 (공공누리 제1유형): 교차로 위치, 가로수(OA-22904), 버스전용차로(OA-22396), 음향신호기(OA-15543), 생활인구(OA-15439, 시뮬레이션 비교용) 등
   - 소상공인시장진흥공단 상가(상권)정보 (공공누리 제1유형): 간판 상호
   - 통계청 KOSIS (공공누리 제1유형): 인구, 경제 시뮬레이션의 인구총조사, 생명표, 가계동향, 지역계정, 산업 통계. 전국 시정 모형의 시군구 인구는 행정안전부 주민등록 인구
   - 서울 열린데이터광장 소방 안전센터 위치(OA-21072), 경로당 목록(OA-15052): 사회문제 실험실

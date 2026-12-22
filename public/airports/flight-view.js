@@ -1,5 +1,6 @@
 import {batch} from './geometry.js';
 import {cabinInterior,rowAt,monitors} from './cabin.js';
+import {flightPanel} from '../app-ext/flight-panel.js';
 
 // Both the fleet and the scheduled service put +Z at the A321 nose. Keep
 // the geometry in metres in that frame, including on the long leg to Jeju.
@@ -68,51 +69,12 @@ function interior(T,root,pilot,run) {
   root.add(screen);
 }
 
-// A shared display texture on the panel, updated at 10 Hz. The attitude
-// indicator, speed, altitude and compass all read the live flight state.
+// The same live panel as the light plane and the helicopter.
 function instruments(T,root){
-  if(typeof document==='undefined')return;
-  const canvas=document.createElement('canvas');
-  canvas.width=960;canvas.height=256;
-  const c=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);
-  map.colorSpace=T.SRGBColorSpace;
-  const panel=new T.Mesh(new T.PlaneGeometry(1.32,.352),new T.MeshBasicMaterial({map,toneMapped:false}));
-  panel.position.set(.62,4.105,18.082);panel.rotation.y=Math.PI;
+  const panel=flightPanel(T,'airliner');
+  if(!panel)return;
   root.add(panel);
-  let time=1;
-  return (car,dt)=>{
-    time+=dt;
-    if(time<.1)return;
-    time=0;
-    c.fillStyle='#141e28';c.fillRect(0,0,960,256);
-    const dial=(x,y,r)=>{c.beginPath();c.arc(x,y,r,0,Math.PI*2);};
-    const label=(s,x,y,size,color='#def5ff')=>{
-      c.textAlign='center';c.font='bold '+size+'px monospace';c.fillStyle=color;c.fillText(s,x,y);
-    };
-    c.fillStyle='#030c14';
-    for(const x of [8,250,492,734])c.fillRect(x,10,222,236);
-    c.save();dial(361,127,99);c.clip();c.translate(361,127);
-    c.rotate(-car.roll||0);c.translate(0,(car.pitch||0)*210);
-    c.fillStyle='#177abc';c.fillRect(-140,-200,280,200);
-    c.fillStyle='#905534';c.fillRect(-140,0,280,200);
-    c.fillStyle='white';c.fillRect(-133,-2,266,4);
-    for(let i=-6;i<=6;i++)c.fillRect(i%2?-20:-39,i*19,i%2?40:78,2);
-    c.restore();
-    c.fillStyle='#ffe364';for(const d of [-72,-5,31])c.fillRect(361+d,125,d===-5?10:41,5);
-    const hdg=(Math.round(-car.yaw*180/Math.PI)%360+360)%360;
-    c.strokeStyle='#45bed4';c.lineWidth=2;
-    for(const r of [31,61,93]){dial(845,142,r);c.stroke();}
-    c.save();c.translate(845,142);c.rotate(-hdg*Math.PI/180);
-    for(let i=0;i<36;i++){c.fillRect(-1,-94,2,i%3?6:14);c.rotate(Math.PI/18);}
-    label('N',0,-62,24);c.restore();
-    label(String(hdg).padStart(3,'0')+'°',845,42,29);
-    c.fillStyle='#81ffbe';
-    c.beginPath();c.moveTo(845,118);c.lineTo(830,157);c.lineTo(845,149);c.lineTo(860,157);c.fill();
-    for(const [x,title,value,unit] of [[119,'SPD',Math.round(car.speed*3.6),'KM/H'],[603,'ALT',Math.round(car.pos.y),'M']]){
-      label(title,x,66,29);label(value,x,154,68,'#73ffc0');label(unit,x,215,23);
-    }
-    map.needsUpdate=true;
-  };
+  return panel.userData.update;
 }
 
 export function flightView(T,st,model,pilot,toast){

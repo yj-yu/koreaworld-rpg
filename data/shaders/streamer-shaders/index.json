@@ -395,7 +395,10 @@
   "r03u": {"glsl":"misc.r03u.glsl"},
   "lamp": [
    [
-    ["common","uniform vec4 uLamp[16];varying float vLamp;"],
+    [
+     "common",
+     "uniform vec4 uLamp[16];varying float vLamp;uniform vec3 uTreeNear;attribute float aNear;"
+    ],
     ["project_vertex",{"glsl":"misc.lamp.0.1.1.glsl"}]
    ],
    [

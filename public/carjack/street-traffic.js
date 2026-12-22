@@ -1,4 +1,5 @@
 import { hypot } from '../lib/hyp.js';
+import { roadVehicle } from '../lib/road-vehicle.js';
 import { loadBusReal } from '../journey/seoul-transit-core.js';
 import { pointAt } from '../traffic-ext/terminals.js';
 import { collectDay } from '../traffic-ext/night-services.js';
@@ -334,7 +335,7 @@ export function createStreetTraffic() {
     if ((bT -= dt) > 0) return;
     bT = 0.4;
     const st = G().st;
-    if (st?.mode !== 'drive' || !st.car?.pos) { limNow = 0; if (bEl) bEl.style.display = 'none'; return; }
+    if (st?.mode !== 'drive' || !st.car?.pos || !roadVehicle()) { limNow = 0; if (bEl) bEl.style.display = 'none'; return; }
     P = st.car.pos;
     // 지방 길(regional.js edgeLimits)은 도로망이 다시 만들어질 때마다 바뀐다
     if (bG && bN !== tr.graph.edges.length) bG = null;
@@ -370,8 +371,8 @@ export function createStreetTraffic() {
   let spT = 0;
   function speeding(tr, dt) {
     if ((spT -= dt) > 0 || !limNow) return;
-    const st = G().st, c = st?.car, kind = G().fleet?.currentSpec?.kind || 'car';
-    if (st?.mode !== 'drive' || !c?.pos || !/car|bus|moto/.test(kind) || Math.abs(c.speed) * 3.6 <= limNow + 20) return;
+    const st = G().st, c = st?.car;
+    if (st?.mode !== 'drive' || !c?.pos || !roadVehicle() || Math.abs(c.speed) * 3.6 <= limNow + 20) return;
     if (!tr.agents.some(a => a.police && a.active && a.edge && Math.abs(a.motion[5] - c.pos.y) < 6 && hypot(a.motion[4] - c.pos.x, a.motion[6] - c.pos.z) < 70)) return;
     spT = 30;
     tr.wanted?.add?.(1, globalThis.__koopLib?.lifeText?.('rSpeed') || '과속');

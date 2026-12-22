@@ -206,6 +206,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     clearView();
     st.airPilot=null;
     currentId = id;
+    st.car.agl = null; st.car.power = 0; // 새 기체의 계기에 앞 기체 값이 남지 않게
     if (activeModel) { root.remove(activeModel); disposeObject3D(activeModel); }
     const model = createAircraft(id) || FleetModels.create(id);
     attach(model);

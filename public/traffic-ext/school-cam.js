@@ -7,6 +7,7 @@
 //   과태료(승용, 도로교통법 시행령 별표 6): 보호구역 오전 8시~오후 8시는 초과 20 km/h 이하 7만, 40 이하 10만, 60 이하 13만, 넘으면 16만 원,
 //   그 밖의 시간은 일반 도로 값 4만, 7만, 10만, 13만 원. 지갑(__game.ensureQuests() addWon)에서 빼고 모자라면 알림만(고지서는 단순화)
 import { logSpend } from '../lib/spend-log.js';
+import { roadVehicle } from '../lib/road-vehicle.js';
 export const SCAM = { lim: 30, tol: 11, share: .73, day: [8, 20], every: .25, again: 120, sz: [[20, 70000], [40, 100000], [60, 130000], [Infinity, 160000]], gen: [[20, 40000], [40, 70000], [60, 100000], [Infinity, 130000]] };
 // 긴급자동차(구급차, 소방차, 순찰차)는 속도 제한 특례(도로교통법 30조)라 찍혀도 과태료 없음(단순화: 늘 출동 중으로 봄)
 // 사전 납부 감경: 의견 제출 기한 안에 스스로 내면 과태료의 20 %를 줄여 줌(질서위반행위규제법 18조, 시행령 5조). 지갑에서 바로 내므로 늘 감경(단순화)
@@ -61,7 +62,7 @@ export function createSchoolCam() {
   // 세워 둔 차: 같은 자리(PARK.moved m 안)에 있는 동안 떨어져 있던 시간을 모은다. 자리를 옮기면 처음부터, 한 자리에서 한 번만
   function park(span, x, z, h, ctx) {
     const c = globalThis.__game?.st?.car, mode = globalThis.__game?.st?.mode;
-    if (ctx?.drive?.() || !c?.pos || mode !== 'walk' || SCAM_EXEMPT.has(c.vid)) { if (ctx?.drive?.()) pk = null; return; }
+    if (ctx?.drive?.() || !c?.pos || mode !== 'walk' || !roadVehicle() || SCAM_EXEMPT.has(c.vid)) { if (ctx?.drive?.()) pk = null; return; }
     const cx = c.pos.x, cz = c.pos.z;
     if (!pk || Math.hypot(cx - pk.x, cz - pk.z) > PARK.moved) pk = { x: cx, z: cz, t: 0, all: 0, done: false, bay: !!globalThis.__game?.fuelStationsOsm?.evNear?.(cx, cz, PARK.ev) };
     if (pk.done) return;
@@ -84,7 +85,7 @@ export function createSchoolCam() {
       t += dt; acc += dt; if (acc < SCAM.every) return; const span = acc; acc = 0;
       const pv = Number.isFinite(px0) ? Math.hypot(x - px0, z - pz0) / span : 0; px0 = x; pz0 = z;
       park(span, x, z, h, ctx);
-      if (!ctx?.drive?.() || pv > 40 /* 순간이동 */ || SCAM_EXEMPT.has(globalThis.__game?.st?.car?.vid)) return;
+      if (!ctx?.drive?.() || !roadVehicle() || pv > 40 /* 순간이동 */ || SCAM_EXEMPT.has(globalThis.__game?.st?.car?.vid)) return;
       stats.checks++;
       const e = edgeHere(ctx, x, z); if (!e || !(e.szR || e.sz)) return;
       stats.inZone++;

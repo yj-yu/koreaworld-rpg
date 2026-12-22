@@ -12,18 +12,24 @@
 //   Walkers and vehicles take the same list (misc.lampBody, streamer.lampBody). A body has a surface, so each lamp is also
 //   weighed by the angle between the surface and the lamp, never below .3 (an estimate of the light the road and walls
 //   return): the head, shoulders and roof facing a lamp brighten, the far side stays dim.
+//   uTreeNear: the pooled trees within that circle are drawn by public/props-ext/street-trees.js instead. Only crowns and trunks
+//   that have a detailed twin carry aNear = 1; a geometry without the attribute reads 0. Shadows do not use this shader, so
+//   the pooled trees keep casting them.
 // Use: node scripts/patches/tree-lamps.mjs (idempotent)
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const LAMPS = 16;
 export const lampPatch = led => [
-  [['common', `uniform vec4 uLamp[${LAMPS}];varying float vLamp;`],
+  [['common', `uniform vec4 uLamp[${LAMPS}];varying float vLamp;uniform vec3 uTreeNear;attribute float aNear;`],
     ['project_vertex', `vLamp=0.;if(uLamp[0].w>0.){vec4 lw=vec4(transformed,1.);
 #ifdef USE_INSTANCING
 lw=instanceMatrix*lw;
 #endif
-lw=modelMatrix*lw;vec2 lo=lw.xz-uLamp[0].xz;if(dot(lo,lo)<52900.)for(int i=0;i<${LAMPS};i++){vec4 l=uLamp[i];if(l.w<=0.)break;vec3 d=l.xyz-lw.xyz;float q=dot(d,d);vLamp+=l.w*max(d.y,0.)/((q+9.)*sqrt(q+.01));}}`]],
+lw=modelMatrix*lw;vec2 lo=lw.xz-uLamp[0].xz;if(dot(lo,lo)<52900.)for(int i=0;i<${LAMPS};i++){vec4 l=uLamp[i];if(l.w<=0.)break;vec3 d=l.xyz-lw.xyz;float q=dot(d,d);vLamp+=l.w*max(d.y,0.)/((q+9.)*sqrt(q+.01));}}
+#ifdef USE_INSTANCING
+if(aNear>.5&&distance(instanceMatrix[3].xz,uTreeNear.xy)<uTreeNear.z)gl_Position=vec4(2.,2.,2.,1.);
+#endif`]],
   [['common', `varying float vLamp;
 #ifndef LAMP_K
 #define LAMP_K 1.

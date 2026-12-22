@@ -772,7 +772,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     const ev = pigeons.step({ city: c?.id || null, site, x, z, speed, h: nmKst(now).h, onFoot, now, ok: ctOk(x, z) });
     if (ev?.type === 'gone') pgDrop();
     else if (ev?.type === 'spawn' || ev?.type === 'hop') pgDraw(ev.flock, now);
-    else if (ev?.type === 'fly') { pgDraw(ev.flock, now); pgFly(); }
+    else if (ev?.type === 'fly') { pgDraw(ev.flock, now); pgFly(); globalThis.__koopSfx?.cue?.('wings', .4, x, z); }
     else if (ev?.type === 'gather') {
       pgDraw(ev.flock, now);
       if (ev.first) { const r = { xp: PIGEON_XP, won: 0, msg: `🕊️ ${c?.name || ev.flock.city} 비둘기들이 곁에 모였어요 (비둘기 도시 ${ev.n}곳) +${PIGEON_XP} XP` }; if (jumpHeld(x, z)) holdPay(r); else payHeld(r); save(); }

@@ -24,8 +24,10 @@
 | 결과 | 조건 | 할 일 |
 |---|---|---|
 | 병합 가능 | `main`이 관련 없는 파일만 바꿈 | 바로 병합 |
-| 겹치는 검사 필요 | 같은 기능 검사를 고르거나 둘 다 `src`나 번역 사전을 바꿈 | `npm run ci:fresh -- PR번호 --run`이 합친 결과에서 겹치는 검사만 돌림. 통과하면 병합 |
-| 새 CI 필요 | 같은 게임 파일, 렌더링이나 비행 예산, 빌드 도구가 겹치거나 결과가 하루를 넘김 | `main`을 병합하고 CI를 다시 통과 |
+| 겹치는 검사 필요 | 같은 파일, 기능 검사, 렌더링이나 비행 예산, `src`, 번역 사전, 빌드 도구가 겹침 | `npm run ci:fresh -- PR번호 --run`이 합친 결과에서 겹치는 검사만 돌림 (빌드와 기동, 기능 검사, 필요한 예산). 통과하면 병합. `--merge`는 통과하자마자 병합까지 함 |
+| 새 CI 필요 | 의존성이나 검사 작업이 바뀜, 겹치는 기능 검사가 10분을 넘음, 결과가 하루를 넘김 | `main`을 병합하고 CI를 다시 통과 |
+
+돌리는 동안 `main`이 또 움직이면 통과한 지점부터 새로 들어온 변경만 다시 비교합니다. 이미 통과한 부분은 되풀이하지 않습니다.
 
 `--run`은 PR의 코드를 내 컴퓨터에서 실행하므로 내용을 읽은 PR에만 씁니다. 외부 PR은 CI를 다시 돌립니다. 배포 전에는 Pages가 실제 `main`에서 빌드, 용량, 기동, 번역을 한 번 더 검사하고 실패하면 배포하지 않습니다. 나머지 조합은 야간 검사가 확인합니다.
 
@@ -75,8 +77,10 @@ A green PR does not start over because another PR was merged. `npm run ci:fresh 
 | Answer | Condition | Action |
 |---|---|---|
 | Merge | `main` only changed unrelated files | Merge now |
-| Repeat | Both select the same feature tests, or both change `src` or the English dictionary | `npm run ci:fresh -- PR_NUMBER --run` repeats only the shared checks on the combined tree. Merge if they pass |
-| Update the branch | Both touch the same game files, the rendering or flight budget or the build tools, or the result is over a day old | Merge `main` and pass CI again |
+| Repeat | Both reach the same file, feature test, rendering or flight budget, `src`, the English dictionary or the build tools | `npm run ci:fresh -- PR_NUMBER --run` repeats only those checks on the combined tree (build and boot, feature tests, the budgets involved). Merge if they pass. `--merge` merges as soon as they do |
+| Update the branch | Dependencies or the check workflow changed, the shared feature tests take over ten minutes, or the result is over a day old | Merge `main` and pass CI again |
+
+If `main` moves again during a repeat, only the newer commits are compared from the point that passed. Nothing that passed is repeated.
 
 `--run` executes the PR's code on your machine, so use it only on a PR you have read. Run CI again for outside PRs. Before every deployment Pages checks the build, size, boot and translations of the real `main` and stops on a failure. The nightly run covers the remaining combinations.
 

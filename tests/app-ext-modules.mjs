@@ -82,7 +82,7 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof (await import('../public/app-ext/street-glow.js')).createStreetGlow, 'function');
   } else if (f === 'public/app-ext/fleet-aircraft.js') {
     // The baked aircraft shapes are read by a public sibling.
-    assert.deepEqual(imps, ['./craft-pack.js']);
+    assert.deepEqual(imps, ['./craft-pack.js', './flight-panel.js']);
     assert.equal(typeof (await import('../public/app-ext/craft-pack.js')).loadCraft, 'function');
   } else if (f === 'public/app-ext/north-fronts.js') {
     // The worker can decorate a mapped northern shop with the regional

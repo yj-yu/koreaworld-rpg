@@ -44,6 +44,9 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     pg.on("request", lambda req: errors.append("Unexpected PC asset request: " + req.url)
           if any(s in req.url for s in ("/tools/pc/", "/apps/unreal/", "/pc-ue/", "/out/pc/", "/pc-staging/", "/web-staging/", "/pc-native/", "/pc-export/")) else None)
+    # Pages reuses an address for ten minutes, so a module without its content key can be older than the game.
+    pg.on("request", lambda req: errors.append("Module without a content key: " + req.url)
+          if req.url.startswith(sys.argv[1]) and req.url.endswith(".js") and "/assets/" not in req.url else None)
     pg.on("console", lambda m: errors.append("console.error: " + m.text) if m.type == "error" else None)
     t0 = time.time()
     if os.environ.get("BOOT_TRACE"):

@@ -151,6 +151,9 @@ console.log('[PASS] officers on foot wear the citizen avatar');
   const car = { pos: new THREE.Vector3(), speed: 0 };
   const g0 = globalThis.__game;
   globalThis.__game = { traffic: tr, st: { mode: 'drive', pos: car.pos, car }, fleet: { currentSpec: { kind: 'car' } }, manifest: { mapRoads: [] } };
+  let sign = null;
+  const make = document.createElement;
+  document.createElement = tag => { const e = make(tag); return Object.defineProperty(e, 'id', { set(v) { if (v === 'speed-limit') sign = e; } }); };
   const { createStreetTraffic } = await import('../public/carjack/street-traffic.js');
   const ST = createStreetTraffic();
   const run = async s => { for (let i = 0; i < 10 * s; i++) { ST.update(0.1); if (i % 10 === 0) await tick(); } };
@@ -165,6 +168,18 @@ console.log('[PASS] officers on foot wear the citizen avatar');
   assert.equal(got.length, 1, 'no police within 70 m, no star');
   pc.motion[4] = 40; await run(2);
   assert.equal(got.length, 2);
+  // 비행기, 헬기, 배는 길 위를 지나가도 제한속도 표지와 과속이 없다. 차로 돌아오면 다시 뜬다
+  assert.equal(sign.style.display, '', 'the limit sign shows in a car');
+  for (const kind of ['plane', 'heli', 'boat']) {
+    __game.fleet.currentSpec = { kind };
+    await run(35);
+    assert.equal(sign.style.display, 'none', 'no road speed limit in a ' + kind);
+    assert.equal(got.length, 2, 'no speeding in a ' + kind);
+  }
+  __game.fleet.currentSpec = { kind: 'moto' };
+  car.speed = 0; await run(1);
+  assert.equal(sign.style.display, '', 'the sign is back on a road vehicle');
+  document.createElement = make;
   globalThis.__game = g0;
   console.log('[PASS] speeding seen by police raises the wanted level');
 }

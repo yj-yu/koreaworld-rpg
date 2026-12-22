@@ -25,14 +25,14 @@ export function browserChecks(files) {
   let render = false, flight = false;
   for (const f of files) {
     if (engine.test(f)) return { render: true, flight: true };
-    if (f === 'scripts/vite-glsl-minify.mjs' || rendering.test(f) || /^public\/app-ext\/(?:flight-fx|flight-lights|night-buildings|street-ao|skyline-light|temporal-light|cinematic-glow|meadow)\.js$/.test(f) || /\.(?:glsl|vert|frag)$/.test(f)) render = true;
+    if (f === 'scripts/vite-glsl-minify.mjs' || rendering.test(f) || /^public\/app-ext\/(?:flight-fx|vehicle-fx|flight-lights|night-buildings|street-ao|skyline-light|temporal-light|cinematic-glow|meadow)\.js$/.test(f) || /\.(?:glsl|vert|frag)$/.test(f)) render = true;
     if (streaming.test(f)) flight = true;
   }
   return { render, flight };
 }
 
 // Checks that read dist run next to the build, never on a runner without one.
-const needsBuild = new Set(['public-loading.mjs', 'public-module-minification.mjs']);
+const needsBuild = new Set(['public-loading.mjs', 'public-module-minification.mjs', 'module-versions.mjs']);
 
 // Median seconds on a hosted runner for tests of 8 s or more. Only the split
 // between runners uses them, so a stale number costs time, never coverage.
@@ -103,27 +103,31 @@ export function testsFor(job, checks) {
 }
 
 // Can a green result survive newer commits on main? Compare what the PR and
-// main changed since the tested merge. Shared game files and the graphics
-// budgets need a new run. The bundle size and the tests that read both sides
-// can be repeated alone on the combined tree (tools/review/fresh.mjs --run).
+// main changed since the tested merge. Whatever both sides can affect is
+// repeated on the combined tree (tools/review/fresh.mjs --run): shared tests,
+// bundle size and boot, and the browser budgets in phases. Only new
+// dependencies need a whole new run.
 const additive = new Set(['public/i18n/en.json']);
 const bundled = /^(?:src\/|index\.html$)/;
-const toolchain = /^(?:package-lock\.json|vite\.config\.[^/]+|\.node-version|scripts\/(?:vite-|pack-chunks|meshopt-lite|gzip-lite|asset-mark))/;
+const buildTools = /^(?:package\.json|vite\.config\.[^/]+|scripts\/(?:vite-|shaders\.mjs|pack-chunks|meshopt-lite|gzip-lite|asset-mark))/;
+const dependencies = /^(?:package-lock\.json|\.node-version|\.github\/(?:actions\/verify\/|workflows\/ci\.yml))/;
+// A local repeat beyond this many seconds of tests is slower than CI.
+const repeatSeconds = 600;
 export function overlap(ours, theirs) {
   const rerun = [];
-  if (ours.checks.docsOnly || theirs.checks.docsOnly) return { rerun, tests: [], build: false };
+  if (ours.checks.docsOnly || theirs.checks.docsOnly) return { rerun, tests: [], build: false, phases: [] };
   const other = new Set(theirs.files);
   const touches = pattern => [ours, theirs].map(x => x.files.some(f => pattern.test(f)));
   const same = ours.files.filter(f => other.has(f) && /^(?:src|public|data\/shaders)\/|^index\.html$/.test(f) && !additive.has(f));
-  if (same.length) rerun.push('same game files: ' + same.slice(0, 5).join(', '));
-  if (touches(toolchain).some(Boolean)) rerun.push('build tools or dependencies');
-  if (ours.checks.render && theirs.checks.render) rerun.push('rendering budget');
-  if (ours.checks.flight && theirs.checks.flight) rerun.push('flight budget');
+  const tools = touches(buildTools).some(Boolean);
+  if (touches(dependencies).some(Boolean)) rerun.push('new dependencies or workflow');
   const tests = [...ours.checks.selected.keys()].filter(n => theirs.checks.selected.has(n)).sort();
-  // Too many to repeat by hand means the two changes share a system.
-  if (tests.reduce((s, n) => s + cost(n), 0) > runnerSeconds) rerun.push(tests.length + ' shared tests');
+  if (tests.reduce((s, n) => s + cost(n), 0) > repeatSeconds) rerun.push(tests.length + ' shared tests');
   const strings = [ours, theirs].every(x => x.files.some(f => additive.has(f)));
-  return { rerun, tests, build: touches(bundled).every(Boolean) || strings || tests.some(n => needsBuild.has(n)) };
+  const phases = ['render', 'flight'].filter(k => ours.checks[k] && theirs.checks[k]);
+  // The HUD route only sees a combination when both sides edit the same file or the build changes under it.
+  if ((same.length || tools) && ours.checks.ui && theirs.checks.ui) phases.push('ui');
+  return { rerun, tests, phases, build: tools || !!same.length || phases.length > 0 || touches(bundled).every(Boolean) || strings || tests.some(n => needsBuild.has(n)) };
 }
 
 // Include lazy-loaded screens, HUD entry points and the checks themselves.
@@ -244,6 +248,7 @@ const northPacks = new Map(Object.entries({
 // Runtime-loaded scripts, baked output and shared entry points have no
 // reliable import edge. List the feature's integration tests explicitly.
 const owners = [
+  [/^(?:index\.html|scripts\/vite-public-modules\.mjs)$/, ['module-versions']],
   [/^(?:public\/models\/[^/]+\.glb|public\/data\/(?:prop-levels|rooftop-props-meta)\.json|scripts\/prop-levels\.mjs)$/, ['prop-levels']],
   [/^(?:scripts\/shaders\.mjs|public\/data\/(?:streamer-shaders|traffic-meta)\.json)$/, ['shader-sources']],
   [/^(?:public\/data\/(?:seoul-community-props|rooftop-props-meta)\.json|scripts\/(?:(?:gen|place)-small-fittings|bake-props|lib\/(?:small-fittings|fittings-mesh|near-world))\.mjs)$/, ['small-fittings']],
@@ -282,6 +287,7 @@ const owners = [
   [/^public\/data\/korea-atlas\.json$/, ['korea-stream', 'korea-crossings']],
   [/^(?:scripts\/(?:lib\/fleet-bake\/|bake-fleet-models\.mjs$)|public\/models\/fleet-(?:pack\.fmb$|light\/))/, ['fleet-lamps', 'car-exterior', 'fleet-light']],
   [/^public\/app-ext\/fleet\.js$/, ['online-taxi-live']],
+  [/^(?:public\/(?:models\/(?:fleet-pack\.fmb|seoul-bus-fine\.glb)$|craft\/|ui\/(?:turntable\.js$|job-|vehicles\/))|scripts\/(?:render-vehicle-stills\.mjs|lib\/vehicle-stills\.json)$)/, ['vehicle-stills']],
   [/^public\/dmz\/(?:heron|border)\.js$/, ['dmz-heron']],
   [/^(?:public\/avatar-assets\/|scripts\/bake-avatar-lite\.mjs)/, ['people-animal-tiers']],
   [/^(?:public\/avatar\/face\.js|scripts\/render-wardrobe\.mjs)$/, ['avatar-face']],
@@ -606,6 +612,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   } else if (mode === 'terrain' || mode === 'blender') {
     const names = mode === 'terrain' ? terrain : blender;
     await run(names.map(name => ({ name, args: ['--require-' + mode] })), { strict: true });
+  } else if (mode === 'only') {
+    const names = process.argv.slice(3);
+    if (!names.length || names.some(n => !suite.includes(n))) throw new Error('Expected test names');
+    await run(executionPlan(names.filter(n => phaseFor(n) === 'isolated')), { retry: true });
+    if (!process.exitCode) await run(executionPlan(names.filter(n => phaseFor(n) !== 'isolated')), { workers: 2 });
   } else if (mode === 'plan' || mode === 'related') {
     const { files, manifests } = changedFiles(base);
     const { docsOnly, geometry, testsOnly, ui, areas, render, flight, selected } = plan(files, suite, undefined, manifests);
@@ -630,5 +641,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       await run(executionPlan(names.filter(n => phaseFor(n) === 'isolated')), { retry: true });
       if (!process.exitCode) await run(executionPlan(names.filter(n => phaseFor(n) !== 'isolated')), { workers: 2 });
     }
-  } else throw new Error('Expected plan, related, nightly, full, terrain or blender');
+  } else throw new Error('Expected plan, related, only, nightly, full, terrain or blender');
 }

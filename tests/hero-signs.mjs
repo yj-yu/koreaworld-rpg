@@ -80,5 +80,9 @@ const compiled = name => {
 const glass = compiled('Sky glazing');
 assert.match(glass.vertexShader, /vPane = aPane;/);
 assert.ok(glass.fragmentShader.indexOf('float solid = 0.') < glass.fragmentShader.indexOf('(1.-solid)'));
+// Day and night show the same clear room, and the pane mask survives a dark one.
+assert.match(glass.fragmentShader, /totalEmissiveRadiance = emissive\*lamplit;/);
+assert.match(glass.fragmentShader, /pane = max\(indoor,/);
+assert.equal(glass.uniforms.uCityAtlas.value, false);
 assert.match(compiled('Masonry').fragmentShader, /vec2 ease=/);
 console.log(`[PASS] ${Object.values(LABELS).flat().length} building names, sign directions, pane measurements, window bars and shader joins`);

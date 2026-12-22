@@ -1010,15 +1010,32 @@ export function createCarjack(g) {
     c.shell.position.x = -x; c.shell.scale.x = sp.width;
     c.wheel.rotation.set(-.36, 0, (C.steer || 0) * 3.2);
     c.gauges(C.speed);
-    // 차를 따라가는 3인칭 카메라의 회전 지연이 운전석에 겹치지 않게 입력 변화만 더한다.
-    // 고개를 돌렸다 놓으면 전방으로 복귀한다. 시선을 위아래로 돌려도 차체를 뚫고 나가지 않는다.
+    seatEye(c, root, x, y, z, clamp(st.camPitch - .17, -.38, .43), dt);
+  }
+  // 기체, 차체에 고정된 눈. 따라가는 3인칭 카메라의 회전 지연이 좌석에 겹치지 않게 입력 변화만 더한다.
+  // 고개를 돌렸다 놓으면 전방으로 복귀한다. 시선을 위아래로 돌려도 차체를 뚫고 나가지 않는다.
+  function seatEye(c, root, x, y, z, pit, dt) {
     const manual = performance.now() - st.lastMouse < 1200;
     c.yaw = manual ? clamp(c.yaw + wrap(st.camYaw - c.prev), -1.57, 1.57) : c.yaw * exp(-dt * 5);
     st.camYaw = c.prev = C.yaw + c.yaw;
-    const pit = clamp(st.camPitch - .17, -.38, .43);
     root.localToWorld(camera.position.set(x, y, z));
     root.getWorldQuaternion(camera.quaternion);
     camera.quaternion.multiply(turnQ.setFromEuler(head.set(-pit, c.yaw, 0, 'YXZ')));
+  }
+  // 조종석: 기체 모형 안의 실제 좌석(userData.pilot, 모형 좌표 앞 +Z 왼쪽 +X)에 앉는다. 여객기는 st.airView(airports/flight-view.js)가 맡는다.
+  let flying = null;
+  function leaveFlightDeck() { flying?.model.userData.inside(false); flying = null; }
+  function flyView(F, dt) {
+    const model = F.root.children.find(o => o.userData?.pilot);
+    if (flying?.model !== model) leaveFlightDeck();
+    if (!model) return false;
+    if (!flying) { flying = { model, yaw: 0, prev: C.yaw }; st.camYaw = C.yaw; st.camPitch = .22; }
+    model.userData.inside(true, C, dt);
+    // 가까운 문이 화면 모서리에서 잘리지 않게 최소 거리를 줄인다. 조종석을 나가면 main 이 다음 프레임에 되돌린다.
+    const [x, y, z, near] = model.userData.pilot;
+    if (camera.near > near) { camera.near = near; camera.updateProjectionMatrix(); }
+    seatEye(flying, F.root, -x, y, -z, clamp(st.camPitch - .17, -.6, .6), dt);
+    return true;
   }
   function setFp(on) {
     if(st.airView)return st.airView.next();
@@ -1028,7 +1045,7 @@ export function createCarjack(g) {
   }
   function restoreFp() {
     if (hidMe) { const p = g.getPerson(); if (p) p.visible = st.mode !== 'drive' && !st.hallEye; hidMe = false; }
-    leaveCabin();
+    leaveCabin(); leaveFlightDeck();
   }
   // 오토바이(스쿠터)를 몰 때는 내 아바타를 안장에 앉힌다. 1인칭이면 숨긴다.
   // 스쿠터 앞쪽은 +Z다. 체형의 가로 세로 배율을 풀어 바인드 자세에서 한 번만 관절을 푼다.
@@ -1138,7 +1155,7 @@ export function createCarjack(g) {
       return;
     }
     if (!fp || jack || exitA || st.mode === 'fly' || G().traffic?.riding) { restoreFp(); return; }
-    if (st.mode !== 'drive') leaveCabin();
+    if (st.mode !== 'drive') { leaveCabin(); leaveFlightDeck(); }
     const cp = cos(st.camPitch);
     if (st.mode === 'walk') {
       const p = g.getPerson(); if (p) { p.visible = false; hidMe = true; }
@@ -1148,10 +1165,15 @@ export function createCarjack(g) {
     } else if (st.mode === 'drive') {
       const F = fl(), sp = curSpec();
       if (!sp || !F?.root) { restoreFp(); return; }
-      const moto = sp.kind === 'moto';
-      if (!moto && sp.kind !== 'plane' && sp.kind !== 'heli') { driveView(F, sp, dt); return; }
+      if (sp.kind === 'plane' || sp.kind === 'heli') {
+        leaveCabin();
+        if (!flyView(F, dt)) restoreFp();
+        return;
+      }
+      leaveFlightDeck();
+      if (sp.kind !== 'moto') { driveView(F, sp, dt); return; }
       leaveCabin();
-      eye.set(moto ? 0 : -sp.width * .21, moto ? 1.5 : sp.height * .55, moto ? .1 : -sp.length * .18);
+      eye.set(0, 1.5, .1);
       F.root.localToWorld(eye);
       const pit = st.camPitch - .17;
       look.set(-sin(st.camYaw) * cos(pit), -sin(pit), -cos(st.camYaw) * cos(pit));

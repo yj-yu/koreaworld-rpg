@@ -128,3 +128,4 @@ Use the [boat](../changes/boats/README.md) and [aircraft](../changes/aircraft/RE
 - [ ] Do all three versions exist and look like the same vehicle at the switch distances? Did you check at both low and medium quality?
 - [ ] Did you check boarding, moving doors and wheels, collisions and night lamps in the game? If you used only a viewer, does the PR say so?
 - [ ] After editing the shape source, did you bake again and pass the model's test? If several vehicle types share one file, did you merge the sources before baking?
+- [ ] Did you reshoot the garage and job pictures with `node scripts/render-vehicle-stills.mjs`? The menus show these pictures, not the 3D model.

@@ -305,7 +305,7 @@ async function checkWish(ctx) {
   try {
     const testUrl = new URL('wish-layout-check', url).href;
     await p.route(testUrl, r => r.fulfill({ contentType: 'text/html', body: '<meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}</style>' }));
-    await p.route('**/data/god/wishes.json', async r => {
+    await p.route('**/data/god/wishes.json*', async r => {
       const j = await (await r.fetch()).json();
       j.w.test = j.w.fine.filter(w => w.fx?.length === 1 && w.fx[0] === 'flash');
       await r.fulfill({ json: j });
@@ -632,7 +632,7 @@ async function walkWithCitizen(p, touch, sample, setTag, selected, res, log = co
 // Forced status transitions are too short to sample reliably while driving.
 // Reuse the shipping markup, panel CSS, renderer and overlap scanner.
 async function checkPatrol(pw) {
-  const b = await pw.chromium.launch({ args: browserArgs });
+  const b = await pw.chromium.launch({ args: browserArgs, executablePath: process.env.CHROMIUM_PATH });
   try {
     const page = await b.newPage();
     const html = fs.readFileSync('index.html', 'utf8');
@@ -806,7 +806,7 @@ async function runVp(pw, vp, lang) {
   if (VPS[vp][3]) return runPoss(pw, vp, lang);
   const [w, h, touch] = VPS[vp];
   const log = (...a) => console.log(`[${vp}]`, ...a);
-  const b = await pw.chromium.launch({ args: browserArgs });
+  const b = await pw.chromium.launch({ args: browserArgs, executablePath: process.env.CHROMIUM_PATH });
   const ctx = await b.newContext({ locale: lang === 'ko' ? 'ko-KR' : 'en-US', viewport: { width: w, height: h }, isMobile: touch, hasTouch: touch, deviceScaleFactor: touch ? 2 : 1 });
   const p = await ctx.newPage();
   p.setDefaultTimeout(120000);

@@ -24,6 +24,9 @@ C = run(55 / 3.6, 4, 10); await new Promise(r => setTimeout(r, 10)); assert.ok(t
 C = run(50 / 3.6, 4, 23); await new Promise(r => setTimeout(r, 10)); assert.match(toasts.at(-1), /밤이라 일반 도로 과태료 40,000원/);
 // 긴급차는 없음
 globalThis.__game.st = { car: { vid: 'ambulance' } }; C = run(60 / 3.6, 4); assert.equal(C.stats.shots, 0, '구급차'); globalThis.__game.st = null; assert.ok(SCAM_EXEMPT.has('firetruck'));
+// 비행기, 헬기, 배는 보호구역 위를 지나가도 없음
+for (const kind of ['plane', 'heli', 'boat']) { globalThis.__game.fleet = { currentSpec: { kind } }; C = run(60 / 3.6, 4); assert.equal(C.stats.shots, 0, kind); }
+globalThis.__game.fleet = { currentSpec: { kind: 'bus' } }; C = run(60 / 3.6, 4); assert.equal(C.stats.shots, 1, 'bus'); delete globalThis.__game.fleet;
 // 보호구역 아니거나 걸어가면 없음
 E = [Object.assign(mk(false, E[0].pts[0]))]; C = run(60 / 3.6, 4); assert.equal(C.stats.shots, 0);
 // 순간이동은 아님

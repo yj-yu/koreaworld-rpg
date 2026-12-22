@@ -41,6 +41,16 @@ for (const [id, [[, , length, , height], width, tol]] of Object.entries(SIZE)) {
   const b = bounds([[d.body], [d.glass], ...d.parts.map(p => [p.mesh, p.at])]), s = b.getSize(new T.Vector3());
   near(s.z, length, tol, id + ' length'); near(s.x, width, tol, id + ' width'); near(b.max.y, height, tol, id + ' height'); near(b.min.y, 0, .02, id + ' stands on the ground');
 }
+{ // 1인칭 눈은 조종석 안: 바로 왼쪽에 벽이나 유리가 있고, 앞은 유리로 트여 있고, 왼쪽 좌석 위다
+  const { PILOT } = await import('../public/app-ext/fleet-aircraft.js');
+  for (const [id, [x, y, z]] of Object.entries(PILOT)) {
+    const d = await load(id), solid = m => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(m.p, 3)); return new T.Mesh(g, new T.MeshBasicMaterial({ side: T.DoubleSide })); };
+    const body = solid(d.body), glass = solid(d.glass), hit = (o, ...dir) => new T.Raycaster(new T.Vector3(x, y, z), new T.Vector3(...dir).normalize()).intersectObject(o)[0]?.distance ?? Infinity;
+    assert.ok(Math.min(hit(body, 1, 0, 0), hit(glass, 1, 0, 0)) < 1.4, id + ' cabin wall beside the pilot');
+    assert.equal(hit(body, 0, 0, 1), Infinity, id + ' clear view ahead'); assert.ok(hit(glass, 0, 0, 1) < 3, id + ' windshield ahead');
+    assert.ok(hit(body, 0, -1, -.1) < 1, id + ' seat below the eye');
+  }
+}
 { // 경찰 헬기는 도색만 다르고 유리와 로터는 같다
   const a = await load('heli'), p = await load('heli-police');
   check('police', p.body); assert.deepEqual(p.glass.p, a.glass.p); assert.deepEqual(p.parts[0].mesh.p, a.parts[0].mesh.p); assert.notDeepEqual(p.body.c.slice(0, 3000), a.body.c.slice(0, 3000));
@@ -118,7 +128,23 @@ run(5, 'KeyW', 'Space'); assert.equal(car.pos.y, 0, 'no lift below flying speed'
 run(20, 'KeyW', 'Space'); assert.ok(car.pos.y > 100, 'climbs, y ' + car.pos.y); assert.equal(part('gear').visible, false, 'gear up'); assert.ok(car.speed <= 128.01, '250 kt limit');
 { const y = car.yaw; run(6, 'KeyW', 'KeyD'); assert.ok(car.yaw < y && car.yaw > y - .5, 'right turn at a bank limited rate'); run(6, 'KeyW'); assert.ok(Math.abs(car.roll) < .02, 'levels out'); }
 run(150, 'KeyS', 'KeyC'); assert.equal(car.pos.y, 0, 'lands'); assert.ok(car.speed <= .01 && part('gear').visible, 'stops with the gear down');
-for (const id of ['plane_4s', 'heli']) { fleet.selectVehicle(id, true); car.pos.set(0, 0, 0); run(5, 'KeyW', 'Space'); assert.ok(car.pos.y > 10, id + ' still flies'); }
+const { readings, flightPanel, PANELS } = await import('../public/app-ext/flight-panel.js');
+for (const id of ['plane_4s', 'heli']) {
+  fleet.selectVehicle(id, true); car.pos.set(0, 0, 0); run(5, 'KeyW', 'Space'); assert.ok(car.pos.y > 10, id + ' still flies');
+  // 계기는 실제 비행 상태를 읽는다: 속도, 고도, 땅까지 높이, 승강 속도, 기울기 방향, 방위
+  const kind = id === 'heli' ? 'heli' : 'plane', up = readings(car, kind);
+  assert.equal(up.kmh, Math.round(car.speed * 3.6)); assert.equal(up.alt, Math.round(car.pos.y)); near(up.agl, car.pos.y, 1, id + ' height above ground'); assert.ok(up.vs > 0 && up.power > 60, id + ' climbing under power');
+  const before = up.hdg; run(1, 'KeyW', 'KeyD'); const right = readings(car, kind), turn = (right.hdg - before + 540) % 360 - 180;
+  assert.ok(right.bank > 0 && turn > 0, `${id} right turn banks right, bank ${right.bank}, heading ${turn}`);
+  assert.ok(new T.Vector3(1, 0, 0).applyQuaternion(fleet.root.quaternion).y < -.05, id + ' lowers its right side in a right turn');
+}
+assert.equal(readings({ yaw: -Math.PI / 2, pos: { y: 0 } }, 'plane').hdg, 90, 'east');
+{ // 계기판은 메시 하나, 텍스처 한 장. 값이 그대로면 다시 그리지 않는다
+  for (const kind of Object.keys(PANELS)) {
+    const p = flightPanel(T, kind), c = { pos: { y: 100 }, speed: 50, yaw: 0, agl: 80 }, step = () => { p.userData.update(c, 1); return p.material.map.version; };
+    assert.ok(p.isMesh && p.geometry.index.count < 80); const a = step(); assert.equal(step(), a, kind + ' idle panel'); c.speed = 60; assert.ok(step() > a, kind + ' redraws');
+  }
+}
 assert.ok(!st.airView && !cockpit.model.getObjectByName('flight-interior'));
 const {flightView}=await import('../public/airports/flight-view.js');
 const jet=fleet.model('airliner');

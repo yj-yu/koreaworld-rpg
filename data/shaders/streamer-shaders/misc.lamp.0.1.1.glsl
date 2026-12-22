@@ -12,3 +12,6 @@ float q=dot(d,d);\
 vLamp+=l.w*max(d.y,0.)/((q+9.)*sqrt(q+.01));\
 }\
 }
+#ifdef USE_INSTANCING
+if(aNear>.5&&distance(instanceMatrix[3].xz,uTreeNear.xy)<uTreeNear.z)gl_Position=vec4(2.,2.,2.,1.);
+#endif

@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspect, checkout } from '../tools/review/check.mjs';
-import { decide } from '../tools/review/fresh.mjs';
+import { decide, passed } from '../tools/review/fresh.mjs';
 
 // Importing inspect() misses cycles that only occur in the executable entry point.
 // A valid invocation with no GitHub CLI must reach the API and hold the PR.
@@ -84,14 +87,32 @@ const judge = (ours, theirs, age = 0) => decide({ tested: oldMain, base: main, a
 const phone = side(['public/phone/phone.js'], picks('phone'));
 assert.equal(decide({ tested: main, base: main }).state, 'merge');
 assert.equal(judge(phone, side(['public/north/a.bin'], picks('north-map'))).state, 'merge');
-assert.equal(judge(phone, side(['public/phone/phone.js'], picks('phone'))).state, 'rerun');
+// Both sides edit one file: its tests, the build and the boot, and the HUD route when both reach it.
+const samePhone = judge(phone, side(['public/phone/phone.js'], picks('phone')));
+assert.deepEqual([samePhone.state, samePhone.build, samePhone.tests], ['repeat', true, ['phone.mjs']]);
+assert.deepEqual(judge(side(['public/ui/a.js'], { ui: true }), side(['public/ui/a.js'], { ui: true })).phases, ['ui']);
+assert.deepEqual(judge(side(['public/ui/a.js'], { ui: true }), side(['public/ui/b.js'], { ui: true })).phases, []);
+assert.equal(judge(phone, side(['vite.config.js'])).build, true);
 assert.equal(judge(phone, side(['package-lock.json'])).state, 'rerun');
 assert.equal(judge(phone, side(['README.md'], { docsOnly: true })).state, 'merge');
 assert.equal(judge(phone, side(['public/x.js'], picks('x')), 25 * 3600e3).state, 'rerun');
 assert.deepEqual(judge(phone, side(['public/data/phone.json'], picks('phone', 'x'))).tests, ['phone.mjs']);
 assert.equal(judge(side(['src/a.js']), side(['src/b.js'])).build, true);
 assert.equal(judge(side(['src/a.js']), side(['src/b.js'])).state, 'repeat');
-for (const probe of ['render', 'flight']) assert.equal(judge(side(['src/a.js'], { [probe]: true }), side(['public/b.js'], { [probe]: true })).state, 'rerun');
+for (const probe of ['render', 'flight']) {
+  const both = judge(side(['src/a.js'], { [probe]: true }), side(['public/b.js'], { [probe]: true }));
+  assert.deepEqual([both.state, both.build, both.phases], ['repeat', true, [probe]]);
+}
+// A repeat that passed counts from the main commit it used, for the same head only.
+const [older1, newer1] = execFileSync('git', ['rev-list', '-2', 'HEAD'], { encoding: 'utf8' }).trim().split('\n').reverse();
+const note = join(mkdtempSync(join(tmpdir(), 'fresh-')), '1.json');
+assert.equal(passed(1, newer1, newer1, note), undefined);
+writeFileSync(note, JSON.stringify({ head: newer1, base: older1 }));
+assert.equal(passed(1, newer1, newer1, note), older1);
+assert.equal(passed(1, older1, newer1, note), undefined);
+writeFileSync(note, JSON.stringify({ head: newer1, base: newer1 }));
+assert.equal(passed(1, newer1, older1, note), undefined, 'main without that commit');
+rmSync(dirname(note), { recursive: true });
 assert.throws(() => check({ log: () => 'echo ' + merge }), /checkout/);
 assert.throws(() => check({ jobs: pair, gate: both, log: i => checkoutLog(i === ui.id ? head : merge) }), /checkout/);
 for (const jobs of [[build], [planJob, verify, skipped], [planJob, build, verify], [build, verify, skipped],

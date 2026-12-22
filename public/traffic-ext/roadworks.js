@@ -11,6 +11,7 @@
 // guesses, not road-works permits or traffic data.
 import { restDay, wetWx, heatStop } from './freight.js';
 import { createSchoolCam } from './school-cam.js';
+import { roadVehicle } from '../lib/road-vehicle.js';
 export const SHARE = 0.45, HOURS = [9, 17], SITE_R = 250, NEAR = 900, FAR = 1300;
 export const EXC_AT = 28, TAPER = 30, WORK = 50, TAPER_OUT = 15, MERGE_AHEAD = 150, VZ = 8.3, STOP_IN = 4, RUN_IN = 90, RUN_OUT = 45;
 export const MIN_EDGE = RUN_IN + TAPER + WORK + TAPER_OUT + RUN_OUT;
@@ -395,7 +396,7 @@ export function createRoadworks({ THREE, scene }) {
       }
       // 플레이어 차가 검문을 지남(알림만, 수배 없음)
       const pv = Number.isFinite(px0) ? Math.hypot(x - px0, z - pz0) / Math.max(dt, 1e-3) : 0; px0 = x; pz0 = z;
-      if (ctx.drive?.()) for (const zn of zones.values()) if (zn.chk && !zn.told && zn.ox != null) {
+      if (ctx.drive?.() && roadVehicle()) for (const zn of zones.values()) if (zn.chk && !zn.told && zn.ox != null) {
         const d = Math.hypot(x - zn.ox, z - zn.oz);
         if (d < CHK_ME && pv < 1.5) { if ((zn.pT += dt) > 1.5) { zn.told = 1; const dr = !!globalThis.__game?.drankRecent?.(); ctx.toast?.(dr ? CHK_MSG.dui : CHK_MSG.ok); dr ? stats.meDui = (stats.meDui || 0) + 1 : stats.meOk = (stats.meOk || 0) + 1; } }
         else if (d < 3 && pv > CHK_FAST && pv < 40) { /* 40 m/s 넘으면 순간이동 */ zn.told = 1; ctx.toast?.(CHK_MSG.skip); stats.meSkip = (stats.meSkip || 0) + 1; }

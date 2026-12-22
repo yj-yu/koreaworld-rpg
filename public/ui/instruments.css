@@ -105,7 +105,7 @@ html body.explore.road-drive.mb-land:has(#ui-coach.open) #toast {
   top: calc(var(--mb-t) + 140px) !important;
 }
 
-/* Race-only values share the road gauge, including its safe-area offsets. */
+/* The race gear shares the road gauge, including its safe-area offsets. */
 #speed .drive-gear:not([hidden]) {
   align-self:center; margin-right:10px; border:1px solid #ffffff60; border-radius:7px;
   background:#07121d88; padding:4px 6px; font:750 14px/1 var(--task-font); color:var(--task-accent);

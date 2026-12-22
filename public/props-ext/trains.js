@@ -444,7 +444,7 @@ export function createTrains({ THREE, scene }) {
   const loop = ts => { raf = 0; if (dead) return; const dt = last ? min(.1, (ts - last) / 1000) : 0; last = ts; tick(dt); if (runs.length || trains.length || local?.runs.length) raf = requestAnimationFrame(loop); else last = 0; };
   const kick = () => { if (!raf && !dead && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(loop); };
   const api = {
-    stats, mesh, tick, get trains() { return trains; }, get runs() { return runs; }, get arrivals() { return arrivals; }, onArrive: null,
+    stats, mesh, tick, get trains() { return trains; }, get all() { return local?.trains?.length ? trains.concat(local.trains) : trains; } /* 소리와 매연(app-ext/scene-movers.js) */, get runs() { return runs; }, get arrivals() { return arrivals; }, onArrive: null,
     // 서 있는 열차: [{ kind, x, z, k, left 남은 초 }]
     get dwelling() { return trains.filter(t => t.dwell > 0).map(t => { const q = t.plan[t.pi].q; return { kind: t.kind, x: q.x, z: q.z, k: q.k, left: t.dwell }; }); },
     // railways.js가 지방 선로를 다시 만들 때: 각 조각 [[x, z, 노반 높이], ...]

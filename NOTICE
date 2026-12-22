@@ -20,6 +20,10 @@ License summary (see LICENSE, LICENSE-DATA.md and docs/ASSETS.md for full terms)
   public/zones/*.glb, excluding third-party CC0 files): CC-BY-SA-4.0,
   attribution: KO-OP (yj-yu/koreaworld-rpg). Own-work GLB files carry
   provenance metadata and invisible geometric watermarks; do not strip them.
+- Own synthesized sound effects (public/sfx/own/*.mp3): CC-BY-SA-4.0,
+  attribution: KO-OP (yj-yu/koreaworld-rpg).
+- Street sounds (public/sfx/street/*.mp3): cut from Freesound recordings,
+  CC0 or CC BY 3.0 per file; authors in public/sfx/street/LICENSE.txt.
 - Sound effects (public/sfx/*.mp3): generated with ElevenLabs, not licensed
   under CC-BY-SA or AGPL. Usable only inside KO-OP; do not redistribute them
   as standalone audio or a sound library (docs/ASSETS.md, Sound effects).

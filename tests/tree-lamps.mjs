@@ -27,7 +27,7 @@ for (const [src, key] of [[ShaderLib.standard.vertexShader, 'common'], [ShaderLi
 
 // 2. Crown cards and trunks take the patch; bare twig cards (drawn dark) get the bark estimate.
 assert.match(streamer, /export const treeLamps = \{ value: new Float32Array\(64\) \};/);
-assert.match(streamer, /const lampV = s => \{ s\.uniforms\.uLamp = treeLamps; s\.vertexShader = pFrag\(s\.vertexShader, SH\?\.misc\?\.lamp\?\.\[0\]\); s\.fragmentShader = pFrag\(s\.fragmentShader, SH\?\.misc\?\.lamp\?\.\[1\]\); \};/);
+assert.match(streamer, /const lampV = s => \{ s\.uniforms\.uLamp = treeLamps; s\.uniforms\.uTreeNear = treeNear; s\.vertexShader = pFrag\(s\.vertexShader, SH\?\.misc\?\.lamp\?\.\[0\]\); s\.fragmentShader = pFrag\(s\.fragmentShader, SH\?\.misc\?\.lamp\?\.\[1\]\); \};/);
 assert.match(streamer, /swayV\(s, i === 1\); lampV\(s\); \}\)\);/);
 assert.match(streamer, /hookM\(mats\.trunk, 'bark-grain', s => \{ [^\n]*SH\.misc\.barkV\); [^\n]*SH\.misc\.bark\); lampV\(s\); \}\); if \(szn\.k === 'bare'\) mats\.tree1\.defines\.LAMP_K = '2\.5';/);
 assert.ok(fHead.includes('#ifndef LAMP_K\n#define LAMP_K 1.\n#endif') && fBody.startsWith('reflectedLight.indirectDiffuse+=min(diffuseColor.rgb*LAMP_K,vec3(.9))*') && fBody.endsWith('*vLamp;'));

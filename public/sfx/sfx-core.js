@@ -1,6 +1,8 @@
 // 효과음 계산(소리 없이 숫자만): 발걸음 박자, 차 기어와 엔진 회전, 빗소리 세기, 충돌 세기. 재생은 sfx.js
 // node 시험(tests/sfx.mjs)이 그대로 불러 확인한다.
 
+import { electric } from '../traffic-ext/exhaust.js';
+
 // 걸음: walking.js 가 walkPhase 를 dt * 속도 * 1.7 씩 올리고 다리를 sin(walkPhase) 로 흔든다.
 // sin 이 0 을 지날 때(반 바퀴, π)마다 한 발이 땅에 닿는다. 걷기 1.4 m/s 면 1.4 * 1.7 / π = 0.76 걸음/초로
 // 실제 성인(약 1.8 걸음/초)보다 느린데, 소리는 다리 그림에 맞춘다(그림과 소리가 어긋나면 더 이상하다). 걸음 박자 자체는 따로 고칠 차이.
@@ -118,4 +120,15 @@ export function impactSound(kind, speed, breaks = false) {
     case 'hydrant': return breaks ? { name: 'hydrant', gain, jet: 6 } : { name: 'hit_pole', gain: gain * .7 };
     default: { const c = crashLevel(v); return c && { name: c.big ? 'crash_big' : 'crash_small', gain: c.gain }; }
   }
+}
+
+
+// 지나가는 차의 엔진 종류(재생은 street.js). 차종은 traffic-meta agentSpec 의 kind. 전기차는 바퀴 소리만(시내버스의 전기 비중은 배기 김과 같은 값). air: 공기 브레이크를 쓰는 큰 차
+const MOTO = new Set(['delivery', 'moto', 'meal', 'post']), HEAVY = new Set(['coach', 'dump', 'container', 'mixer', 'garbage', 'firetruck', 'sweeper', 'crane', 'excav']), LIGHT_DIESEL = new Set(['truck', 'tow', 'ambulance', 'schoolvan']);
+export function passBy(a) {
+  const big = !!a.isBus || HEAVY.has(a.kind);
+  if (electric(a)) return { kind: 'ev', air: big };
+  if (MOTO.has(a.kind)) return { kind: 'moto', air: false };
+  if (big || LIGHT_DIESEL.has(a.kind)) return { kind: 'diesel', air: big };
+  return { kind: 'car', air: false };
 }

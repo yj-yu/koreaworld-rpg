@@ -113,7 +113,7 @@ assert.ok(Math.abs(R.src.loopStart - pad / 8000) < 1e-3 && Math.abs(R.src.loopEn
 sfx3.set(false);
 // 장면: 어떤 표본을 처음 부르는지로 확인(이름마다 파일 하나인 가짜 목록)
 const asked = [], names = ['step_grass', 'step_snow', 'step_indoor', 'step_walk', 'thunder', 'door_close', 'engine_start', 'moto_start', 'splash', 'swim', 'heli', 'plane', 'explosion', 'fire', 'wind', 'bike', 'rain'];
-const man2 = Object.fromEntries([...names, 'hit_person', 'hit_pole', 'pole_fall', 'hydrant', 'water_jet', 'bus_door', 'chute_open', 'heli_outside', 'traffic_near', 'shutter', 'engine_diesel', 'door_open', 'siren_ambulance', 'siren_police', 'horn', 'note'].map(n => [n, [n + '.mp3']])); // 켤 때 미리 받으므로 처음부터 다 적음
+const man2 = Object.fromEntries([...names, 'hit_person', 'hit_pole', 'pole_fall', 'hydrant', 'water_jet', 'bus_door', 'chute_open', 'heli_outside', 'tyres', 'engine_car', 'shutter', 'engine_diesel', 'door_open', 'siren_ambulance', 'siren_police', 'horn', 'note'].map(n => [n, [n + '.mp3']])); // 켤 때 미리 받으므로 처음부터 다 적음
 const fetchLog = async u => { const f = String(u).split('/').pop(); if (f !== 'manifest.json') asked.push(f.replace('.mp3', '')); return { ok: true, json: async () => man2, arrayBuffer: async () => new ArrayBuffer(4) }; };
 const g4 = { st: { mode: 'walk', onGround: true, walkPhase: 0, pos: { x: 0, y: 0, z: 0 }, vy: 0, car: { speed: 0, drift: 0, hp: 100, pos: { x: 0, y: 0, z: 0 } } }, velVec: { x: 1.4, y: 0, z: 0 }, heightAt: () => 0, coverAt: () => 2,
   weather: { mode: 'clear', liveData: { windSpeedMs: 2 }, flash: 0, snowCover: 0, wetCover: 0 }, fleet: { isAircraft: false, currentSpec: { id: 'sedan_mid', name: 'x', kind: 'car', maxSpeed: 36 } }, traffic: {} };
@@ -153,15 +153,16 @@ const s5 = started; sfx4.impact('person', 6, 3, 0); assert.equal(started, s5, 's
 sfx4.impact('lamp', 16, 2, 0, true); await run4(); assert.ok(asked.includes('pole_fall'));
 sfx4.impact('hydrant', 9, 5, 0, true); await run4(2); assert.ok(asked.includes('hydrant') && sfx4.loops.water_jet.g.gain.value > 0, 'hydrant burst then running water');
 // 버스, 낙하산, 경찰 헬기, 지나가는 차, 다른 모듈의 cue
-Object.assign(man2, Object.fromEntries(['bus_door', 'chute_open', 'heli_outside', 'traffic_near', 'shutter', 'engine_diesel', 'door_open'].map(n => [n, [n + '.mp3']])));
+Object.assign(man2, Object.fromEntries(['bus_door', 'chute_open', 'heli_outside', 'shutter', 'engine_diesel', 'door_open'].map(n => [n, [n + '.mp3']])));
 g4.velVec = { x: 0, y: 0, z: 0 }; S.swimP = null; await run4();
 g4.traffic = { riding: { lineNo: '143' } }; await run4(); assert.ok(asked.includes('bus_door') && sfx4.loops.engine_diesel.g.gain.value > 0, 'bus door and diesel inside');
 g4.traffic = {}; await run4(); assert.equal(sfx4.loops.engine_diesel.g.gain.value, 0, 'off the bus');
 g4.fleet.paraOpen = true; await run4(); assert.ok(asked.includes('chute_open') && sfx4.loops.wind.g.gain.value >= .15 - 1e-9, 'canopy and wind'); g4.fleet.paraOpen = false; await run4();
 const heli = { visible: true, position: { x: 0, y: 80, z: 0 } }; g4.scene = { getObjectByName: n => (n === 'police-heli' ? heli : null) }; await new Promise(r => setTimeout(r, 2100)); await run4(2); // 장면 검색은 2초에 한 번
 assert.ok(sfx4.loops.heli_outside.g.gain.value > 0, 'police helicopter overhead'); heli.visible = false; await run4(); assert.equal(sfx4.loops.heli_outside.g.gain.value, 0);
-g4.traffic = { agents: [{ active: true, motion: Float64Array.from([0, 10, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0]) }] }; await new Promise(r => setTimeout(r, 300)); await run4(2); assert.ok(sfx4.loops.traffic_near.g.gain.value > 0, 'a car going past');
-g4.traffic.agents[0].motion[4] = 300; await new Promise(r => setTimeout(r, 300)); await run4(2); assert.equal(sfx4.loops.traffic_near.g.gain.value, 0); g4.traffic = {};
+g4.traffic = { agents: [{ active: true, kind: 'sedan', motion: Float64Array.from([0, 10, 0, 0, 8, 0, 0, 1, 0, 0, 0, 0, 0, 0]) }] }; await new Promise(r => setTimeout(r, 300)); await run4(2); await new Promise(r => setTimeout(r, 300)); await run4(2);
+const passing = [...sfx4.street.voices.values()][0]; assert.ok(passing.tg.gain.value > 0 && passing.eg.gain.value > 0, 'a car going past');
+g4.traffic.agents[0].motion[4] = 300; await new Promise(r => setTimeout(r, 300)); await run4(2); assert.equal(sfx4.street.voices.size, 0, 'gone once out of earshot'); g4.traffic = {};
 sfx4.cue('shutter'); await run4(); assert.ok(asked.includes('shutter'));
 S.mode = 'walk'; await run4(); sfx4.cue('door_open'); sfx4.cue('door_close'); const s6 = started; S.mode = 'drive'; await run4(); assert.equal(started - s6 <= 2, true, 'no second door right after a carjack');
 // 사이렌: 출동 중인 구급차와 쫓는 순찰차, 가까운 하나만

@@ -119,6 +119,24 @@ assert.ok(old.visible && !root.getObjectByName('driver-cabin').visible);
 fleet.currentSpec = { kind: 'car' }; step();
 cj.setFp(false);
 assert.ok(old.visible && !root.getObjectByName('driver-cabin').visible);
+// 항공기는 날개폭이 아니라 모형 안의 왼쪽 조종석에서 기체와 함께 기운다
+{
+  const { PILOT } = await import('../public/app-ext/fleet-aircraft.js');
+  root.remove(old);
+  for (const [id, , length, width, height, , , kind] of fleetSpecs.filter(r => r[0] === 'plane_4s' || r[0] === 'heli')) {
+    const craft = new THREE.Group(), pilot = PILOT[{ plane_4s: 'plane' }[id] || id]; let inside = false;
+    craft.userData = { fleetId: id, pilot, inside: on => { inside = on; } }; root.add(craft);
+    fleet.currentSpec = { kind, length, width, height }; fleet.currentId = id;
+    camera.near = .3; root.rotation.set(.2, st.car.yaw, -.4, 'YXZ'); cj.setFp(true); step();
+    const eye = root.worldToLocal(camera.position.clone());
+    assert.ok(inside && craft.visible && eye.distanceTo(new THREE.Vector3(-pilot[0], pilot[1], -pilot[2])) < 1e-6, id + ' pilot seat');
+    assert.ok(localDirection().z < -.995 && camera.near === pilot[3], id + ' looks ahead with the airframe');
+    cj.setFp(false); assert.ok(!inside, id + ' exterior restored');
+    cj.setFp(true); step(); st.mode = 'walk'; step(); assert.ok(!inside, id + ' stepped out'); st.mode = 'drive';
+    cj.setFp(false); root.remove(craft);
+  }
+  camera.near = .3; root.add(old); fleet.currentSpec = { kind: 'car' };
+}
 cj.setFp(true); step(); st.mode = 'walk'; step();
 assert.ok(old.visible && !root.getObjectByName('driver-cabin').visible);
 console.log('[PASS] driver view, steering and view transitions for', count, 'road vehicles');

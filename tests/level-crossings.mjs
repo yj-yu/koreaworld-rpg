@@ -56,6 +56,10 @@ const xz = (la, lo) => [(lo - OR.lon) * OR.kx, (OR.lat - la) * OR.kz];
   const r = runs[k], s = sOnRun(r, c.x, c.z), t = { r, dir: 1, u: s - 900, v: 25, len: 150 };
   CX.update(.1, [t], runs);
   assert.ok(!c.on && c.a === 0 && CX.shut().length === 0, 'open with the train 900 m off');
+  // 선로를 다시 만들어 목록의 run이 바뀌어도 예전 run을 달리는 열차가 계속 막는다
+  CX.update(.1, [{ ...t, u: s - 100 }], runs.map(q => ({ ...q })));
+  assert.ok(c.on, 'a train still on the previous track build keeps the crossing shut');
+  CX.update(.1, [t], runs); assert.ok(!c.on);
   const lamps = TR.crossings.lamps, booms = TR.crossings.booms;
   let seenLamps = new Set();
   for (let i = 0; i < 400; i++) { t.u += t.v * .1; CX.update(.1, [t], runs); if (c.on) seenLamps.add(lamps.count + ':' + Math.round(i / 5)); if (aheadOf(t, s) < 5) break; }

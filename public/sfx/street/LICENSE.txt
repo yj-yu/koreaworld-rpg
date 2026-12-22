@@ -1,0 +1,34 @@
+Street sounds of KO-OP (yj-yu/koreaworld-rpg)
+
+These files are cut from field recordings that their authors published on
+Freesound and that the FSD50K dataset (https://zenodo.org/records/4060432)
+redistributes. Each file keeps the licence of its source:
+  CC0 1.0      https://creativecommons.org/publicdomain/zero/1.0/
+  CC BY 3.0    https://creativecommons.org/licenses/by/3.0/
+The ElevenLabs terms in ../LICENSE.txt do not apply to this folder.
+
+File          Source on Freesound (freesound.org/s/ID)                          Author        Licence
+tyres         425504  BMW 530D E60 Exterior Passby Medium Speed 2               Soundholder   CC BY 3.0
+tyres_wet     425505  BMW F12 640D Gran Coupe exterior wet asphalt passby 120kmph  Soundholder  CC BY 3.0
+avenue        147924  0101 Footsteps_with_traffic (Seoul)                       bmoreno       CC BY 3.0
+roar          337635  Highway_in_the_distance                                   ivolipa       CC0
+crowd         263523  Paris Pedestrians                                         Alcappuccino  CC0
+sparrows      194515  birds_early_morning_5                                     Zabuhailo     CC BY 3.0
+birds         146704  0067 Birds (Seoul)                                        bmoreno       CC BY 3.0
+magpie        231907  CommonMagpie                                              insdali       CC BY 3.0
+cicada        58498   Cicada solo close                                         Satoration    CC BY 3.0
+crickets      195617  Animals - Crickets (Loop)                                 xDimebagx     CC BY 3.0
+shore         364694  Water Waves                                               alegemaate    CC0
+stream        394304  Bubble, murmur of small stream in Sweden, Spring (01)     dankri2       CC0
+horn          145577  0029 Horn (Seoul)                                         bmoreno       CC BY 3.0
+
+Changes: mixed to mono, cut to a few seconds, high or low passed, levelled,
+crossfaded into loops and encoded as MP3. "crowd" lays three places of its
+recording over each other so that no words can be made out.
+Script: scripts/sfx/build_street_sounds.py
+
+signals.bin: positions of Seoul's acoustic pedestrian signals, from
+"Seoul acoustic signal status" (Seoul Metropolitan Government, Seoul Open Data
+Plaza OA-15543, file of 2026-05-28), rounded to 4 m. Script: scripts/sfx/bake_signals.mjs
+
+The code one folder up (street.js, street-core.js) is AGPL-3.0-or-later.

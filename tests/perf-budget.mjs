@@ -642,7 +642,7 @@ with sync_playwright() as p:
     t0 = time.time()
     load_game(page)
     boot_ms = round((time.time() - t0) * 1000)
-    boot_js = page.evaluate("() => performance.getEntriesByType('resource').filter(r => r.name.endsWith('.js')).map(r => r.name.split('/').pop())")
+    boot_js = page.evaluate("() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname).filter(n => n.endsWith('.js')).map(n => n.split('/').pop())")
 
     page.evaluate("() => { document.getElementById('loading').style.display = 'none'; }")
 

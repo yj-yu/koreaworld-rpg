@@ -1,7 +1,7 @@
 // 가게 앞, 벽, 골목 소품에 새 모양과 세 버전을 입힌다. 자리 계산과 인스턴스 메시는 그대로 두고(src의 화분, 입간판, 간판, 실외기 층과 public의 가게 앞, 창 살림, 파라솔 층) 지오메트리만 여기서 만든다.
 //   모양: shop-alley-shapes.js(코드), 실외기와 오토바이는 public/models GLB. 가까이/멀리 전환: ../app-ext/prop-levels.js
 //   인스턴스마다 다른 모양(대야 있음, 입간판 그림)은 모프 대신 인스턴스 색 한 칸에 실어 셰이더가 고른다: 모프가 있으면 세 버전을 한 번에 그릴 수 없다.
-import { toGeometry } from './shop-alley-kit.js';
+import { hex, toGeometry } from './shop-alley-kit.js';
 import * as S from './shop-alley-shapes.js';
 import { INST, glbPart, levels, noModel, patch, tint } from './prop-dress.js';
 import { bareAt } from '../lib/tree-season.js';
@@ -27,6 +27,10 @@ export function boards(T, { mesh }, { scene }, texts) {
   const L = levels(scene, mesh, () => g(2), g(0));
   return { dispose() { L.dispose(); std.dispose(); } };
 }
+// 차양 천 색(추정: 흔한 캔버스 천 색). 간판 색의 보색은 무채색 간판 옆에서 연보라가 되어 쓰지 않는다
+const CANVAS = [0x34503f, 0x6e3432, 0x2f3f58, 0x44474a, 0x9f9279, 0x8a553f, 0xb8b1a1, 0x48605f].map(hex);
+/** 자리마다 늘 같은 천 색. 옆 칸(몇 m 옆)과 겹치지 않게 고루 섞는다 */
+export const canvasAt = (x, z) => CANVAS[((Math.imul(Math.round(x * 2), 73856093) ^ Math.imul(Math.round(z * 2), 19349663)) >>> 7) % CANVAS.length];
 /** 가게 칸 차양(src/projecting-signs.js 항목 가운데 s[0] = 1.7): 간판 판을 늘여 쓰던 상자 대신 따로 그린다 */
 export function awnings(T, api, { scene, streamer }) {
   const MAX = 1500, g = lv => geo(T, S.stallAwning, lv), std = g(1), mat = new T.MeshLambertMaterial({ vertexColors: true }), mesh = new T.InstancedMesh(std, mat, MAX);
@@ -40,7 +44,7 @@ export function awnings(T, api, { scene, streamer }) {
       if (it.s?.[0] !== 1.7) return;
       api.mesh.setMatrixAt(i, Z); if (n >= MAX) return;
       const nx = Math.cos(it.yaw), nz = -Math.sin(it.yaw);
-      mesh.setMatrixAt(n, M.compose(P.set(it.x + nx * .25, it.y, it.z + nz * .25), Q.setFromAxisAngle(UP, Math.atan2(nx, nz)), V.set(it.s[2] * .27 / S.AWN.L, 1, 1))); mesh.setColorAt(n++, C.setRGB(...it.col));
+      mesh.setMatrixAt(n, M.compose(P.set(it.x + nx * .25, it.y, it.z + nz * .25), Q.setFromAxisAngle(UP, Math.atan2(nx, nz)), V.set(it.s[2] * .27 / S.AWN.L, 1, 1))); mesh.setColorAt(n++, C.setRGB(...canvasAt(it.x, it.z)));
     });
     mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; if (n) mesh.computeBoundingSphere();
   };

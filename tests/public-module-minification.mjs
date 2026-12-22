@@ -32,7 +32,7 @@ const untouched = {
 try {
   const classic = '<script>var gameMode = "demo";</script>';
   const hud = '<script data-minify>(() => { const longLabel = "지도"; window.action = gameMode + longLabel; })();</script>';
-  write('index.html', '<!doctype html><title>Test</title>' + classic + hud);
+  write('index.html', '<!doctype html><meta charset="utf-8"><title>Test</title>' + classic + hud);
   write('package.json', '{"type":"module"}');
   write('public/game/main.js', source);
   write('public/game/label.js', 'export const label = "서울 ";');
@@ -44,7 +44,8 @@ try {
   const html = read('dist/index.html');
   assert.ok(html.includes(classic));
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 2);
+  assert.equal(scripts.length, 3);
+  scripts.shift(); // the versioned fetch()
   assert.ok(scripts[1][1].length < hud.length - '<script data-minify></script>'.length);
   const window = {};
   runInNewContext(scripts.map(s => s[1]).join('\n'), { window });
@@ -73,13 +74,16 @@ try {
   const versions = async value => {
     write('public/traffic-ext/kerb.js', 'export const corner=' + value + ';');
     await run({ modulePreload: false, rolldownOptions: { output: { entryFileNames: 'entry.js' } } });
-    const url = file => read('dist/' + file).match(/\.js\?[\w-]{8}/)?.[0];
+    const url = file => read('dist/' + file).match(/\.js\?[\w-]{6}/)?.[0];
     const entry = read('dist/' + road);
-    const sibling = entry.match(/edge\.js\?([\w-]{8})/)?.[1];
-    const keys = [url('entry.js'), entry.match(/sidewalk\.js\?[\w-]{8}/)?.[0], url('structs/sidewalk.js')];
+    const sibling = entry.match(/edge\.js\?([\w-]{6})/)?.[1];
+    const keys = [url('entry.js'), entry.match(/sidewalk\.js\?[\w-]{6}/)?.[0], url('structs/sidewalk.js')];
     assert.ok(sibling);
     assert.ok(keys.every(Boolean));
-    assert.equal(url('traffic-ext/other.js'), keys[2]);
+    // The page finds the same address in its import map.
+    const { imports } = JSON.parse(/<script type="importmap"[^>]*>(.*?)<\/script>/.exec(read('dist/index.html'))[1]);
+    assert.ok(imports['./traffic-ext/kerb.js'].endsWith(keys[2]));
+    assert.ok(read('dist/traffic-ext/other.js').includes('./kerb.js'));
     assert.ok(!read('src/streamer.js').includes('?'));
     const loaded = await import(pathToFileURL(path.join(root, 'dist', road)).href + '?run=' + value);
     assert.equal(loaded.corner, value);

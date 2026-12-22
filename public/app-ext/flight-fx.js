@@ -1,6 +1,8 @@
 // 번들 밖 모듈(src/main.js가 시작할 때 URL로 받음, three는 인자로)
 // 스카이 슈트 비행 효과: 밤 비행 빛 궤적, 물 위를 낮게 스칠 때 물보라, 최고 속도(1000km/h, 약 마하 0.82)에서 베이퍼 콘과 소닉붐(연기처럼 퍼지는 충격파 고리, 화면 흔들림, 굉음).
 // 모두 하나씩 재사용하는 메시라 켜져 있을 때만 draw call이 1~3개 늘어난다.
+import { createVehicleFx } from './vehicle-fx.js'; // 탈것의 연기, 물보라, 물살
+
 const { min: Mn, max: Mx, random: Rn, hypot: Mh } = Math;
 const N = 180;
 
@@ -30,6 +32,7 @@ export function createFlightFx(THREE, scene) {
   const eye = new THREE.Vector3(); let sx0 = 1, sy0 = 0, sz0 = 0;
   trail.onBeforeRender = (r, s, c) => eye.setFromMatrixPosition(c.matrixWorld);
   let tOn = 0, tFill = 0, ringUp = false;
+  const craftFx = createVehicleFx(THREE, scene);
   let next = 0, alive = 0, vap = 0, ringT = 9, shake = 0, boomCd = 0, ac = null;
 
   // 고리 시작: 중심과 고리 평면(진행 방향에 수직, 변신이면 수평)을 고정하고 덩어리마다 각도, 반경 흔들림을 뽑는다.
@@ -53,10 +56,11 @@ export function createFlightFx(THREE, scene) {
   }
 
   return {
-    parts: [spray, cone, ring, trail], // 셰이더 예열용
+    parts: [spray, cone, ring, trail, ...craftFx.parts], craftFx, // 셰이더 예열용
     // on: 비행 중, v: 속도 벡터, P: 위치, skimY: 물 위를 스치면 수면 높이(아니면 null), max: 최고 속도. 소닉붐이 터지면 true.
     update(dt, on, P, v, skimY, max, night) {
       dt = Mn(.1, Mx(0, Number.isFinite(dt) ? dt : 0));
+      craftFx.update(dt);
       if (!P || !v || !Number.isFinite(P.x + P.y + P.z + v.x + v.y + v.z)) return false;
       const sp = v.length(), max0 = Number.isFinite(max) && max > 0 ? max : 278; let boomed = false;
       boomCd -= dt;
@@ -131,7 +135,7 @@ export function createFlightFx(THREE, scene) {
     burst(P) { if (P && Number.isFinite(P.x + P.y + P.z)) ring0(P, true); },
     // 카메라 위치를 정한 뒤 호출: 소닉붐 직후 흔들림
     shakeCam(cam) { if (shake > 0 && cam?.position) { const a = shake * shake * .9; cam.position.x += (Rn() - .5) * a; cam.position.y += (Rn() - .5) * a; cam.position.z += (Rn() - .5) * a; } },
-    dispose() {
+    dispose() { craftFx.dispose();
       if (pp) { clearTimeout(pp); pp = 0; }
       for (const o of [spray, cone, ring, trail]) {
         scene.remove(o);
