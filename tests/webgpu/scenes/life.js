@@ -4,6 +4,7 @@ import { W, H, json } from '../kit.js';
 import { converted } from './facade-kit.js';
 import { SNOW_F, SNOW_V, SWAY_GLSL, SWAY_HEAD, SWAY_U, snowLineTrees } from '/src/tree-wind.js';
 import { soften, wearProp } from '/public/app-ext/prop-wear.js';
+import { coverMaterial } from '/public/app-ext/snow-cover.js';
 
 const after = (s, k, v) => s.replace(`#include <${k}>`, `#include <${k}>\n${v}`);
 const n = value => ({ value });
@@ -123,10 +124,11 @@ function snowTree(T) {
 async function props(T) {
   const wear = n(await new T.TextureLoader().loadAsync('/public/textures/prop_wear.webp')), on = n(1);
   wear.value.wrapS = wear.value.wrapT = T.RepeatWrapping;
+  const weather = { uSnCov: n(0), uSnWet: n(0), uSnFoot: n(0), uSnEye: n(new T.Vector3()) };
   const worn = (m, options) => {
     const wrapped = wearProp(m, options).onBeforeCompile;
     m.onBeforeCompile = s => { wrapped.call(m, s); s.uniforms.tWear = wear; s.uniforms.uWear = on; };
-    return converted(T, m);
+    return converted(T, coverMaterial(m, weather));
   };
   const scene = new T.Scene(); light(T, scene);
   // Only the painted parts reflect the sky: a Lambert material takes light from scene.environment in WebGL but not in WebGPU.
@@ -151,6 +153,21 @@ async function props(T) {
     for (let i = 0; i < copies; i++) { tall.setMatrixAt(i, new T.Matrix4().setPosition(at + i * 2.6, .3, 1.4)); tall.setMorphAt(i, { morphTargetInfluences: [copies > 1 ? .2 + i * .7 : .6] }); }
     tall.morphTexture.needsUpdate = true; scene.add(tall);
   }
-  return { scene, views: [['near', look(T, [1.2, 1.5, 4], [0, .7, 0]), () => { on.value = 1; }], ['far', look(T, [4, 3, 18], [0, .7, 0])], ['map not loaded', look(T, [1.2, 1.5, 4], [0, .7, 0]), () => { on.value = 0; }]] };
+  return { scene, views: [['near', look(T, [1.2, 1.5, 4], [0, .7, 0]), () => { on.value = 1; weather.uSnWet.value = 0; }], ['rain', look(T, [1.2, 1.5, 4], [0, .7, 0]), () => { weather.uSnWet.value = 1; }], ['far', look(T, [4, 3, 18], [0, .7, 0])], ['map not loaded', look(T, [1.2, 1.5, 4], [0, .7, 0]), () => { on.value = 0; weather.uSnWet.value = 0; }]] };
 }
-export default { car, bus, rider, tree, snowTree, props };
+// Pavement clutter: one multi-draw page whose shader reads each thing's colour row (paint, board design) and the part it is.
+async function clutter(T) {
+  const { clutterMaterial, clutterParts, PART } = await import('/public/props-ext/street-clutter.js'), { createLevelPage } = await import('/public/app-ext/prop-levels.js');
+  const atlas = new T.DataTexture(new Uint8Array(64 * 64 * 4).map((_, i) => i % 4 === 3 ? 255 : (i >> 2) % 64 * 3 + (i >> 8) * (1 + i % 4) & 255), 64, 64); atlas.needsUpdate = true;
+  const m = converted(T, clutterMaterial(T, atlas)), scene = new T.Scene(), holder = new T.Group(), c = new T.Color(); light(T, scene);
+  const kinds = clutterParts(T).map((g, k) => {
+    const mesh = new T.InstancedMesh(g, m, 2); holder.add(mesh);
+    for (let i = 0; i < 2; i++) { mesh.setMatrixAt(i, new T.Matrix4().makeRotationY(i * .5).setPosition(k % 3 * 1.8 - 1.8, 0, (k / 3 | 0) * -1.6 + i * 5)); mesh.setColorAt(i, c.setRGB(k / 8, i / 8, (k + i) % 5 / 8)); }
+    mesh.count = k === PART.moto ? 0 : 2;
+    return mesh;
+  });
+  const page = createLevelPage({ THREE: T, scene, material: m, name: 'clutter', cap: 32, own: true, sources: kinds.map(mesh => ({ mesh })) });
+  page.sync(); page.show(true);
+  return { scene, views: [['near', look(T, [1.5, 2.2, 5], [0, .6, -1])], ['all', look(T, [6, 5, 12], [0, .5, 1])]] };
+}
+export default { car, bus, rider, tree, snowTree, props, clutter };

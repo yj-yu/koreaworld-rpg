@@ -8,10 +8,15 @@ import { launch } from './helpers/webgpu-browser.mjs';
 import { webgpuPlugin } from '../scripts/vite-webgpu.mjs';
 import { FAILED, BACK, failedLately, placeOf, remember, unfit } from '../src/webgpu/guard.js';
 import { comeBack, take } from '../public/lib/come-back.js';
+import { pages, shaky, summary } from '../public/app-ext/speed-card.js';
 
 const box = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
 const limits = { maxTextureDimension2D: 8192, maxSampledTexturesPerShaderStage: 16 }, gpu = adapter => ({ requestAdapter: async () => adapter });
 assert.equal(await unfit(null), 'none');
+// The speed card compares the two pages with each other.
+assert.equal(pages('/koreaworld-rpg/webgpu.html'), './'); assert.equal(pages('/koreaworld-rpg/'), './webgpu.html');
+assert.deepEqual(summary([...Array(99).fill(10), 110], [4, 6]), { ms: 11, slow: 110, longest: 110, work: 5 }); assert.equal(summary([]), null);
+assert.ok(shaky(18, 41) && !shaky(18, 20) && !shaky(18, undefined));
 assert.equal(await unfit(gpu(null)), 'no adapter');
 assert.equal(await unfit(gpu({ limits, info: { isFallbackAdapter: true } })), 'software');
 assert.equal(await unfit(gpu({ limits: { ...limits, maxTextureDimension2D: 4096 } })), 'limits');

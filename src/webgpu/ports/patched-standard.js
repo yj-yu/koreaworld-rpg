@@ -5,6 +5,7 @@ import * as TSL from 'three/tsl';
 import { ShaderChunk } from 'three';
 import { Color, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
 import { Shader, parse, parseBody, textureNode, val } from './glsl-to-tsl.js';
+import { openMirror } from './mirror.js';
 
 const { property, varyingProperty, attribute, materialReference, uniform, vec3, vec4, float } = TSL;
 // Lines of Three's own main(). They are done by nodes, so they are removed from the patch text.
@@ -38,6 +39,7 @@ const hemi = l => ({ t: 'HemisphereLight', f: { skyColor: val(remember(l, 'sky',
 const sun = l => ({ t: 'DirectionalLight', f: { color: val(remember(l, 'color', () => lightValue(l, sunColor, 'color')), 'vec3'), direction: val(remember(l, 'way', () => lightValue(l, sunWay, 'vec3')), 'vec3') } });
 
 export function portStandard(node, shader, material) {
+  openMirror(material, shader);
   const vert = cut(shader.vertexShader), frag = cut(shader.fragmentShader), proto = MeshStandardNodeMaterial.prototype;
   const maps = MAPS.filter(([k]) => material[k]);
   // Read through the material, so that a map bound later is picked up.

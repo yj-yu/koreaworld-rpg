@@ -1,0 +1,512 @@
+#!/usr/bin/env node
+// Live 3-service closed-loop E2E test for KO-OP Background Simulation Engine v2:
+//   1) research/seoulsim/macro-service.mjs (Seoul 25-gu + Korea 17-sido/228-sigungu macro engine)
+//   2) research/seoulsim/society/mind-service.mjs (citizen psyche, social encounters, world brief, checkpoints)
+//   3) research/nationsim/backbone.py (GPU/CPU mobility engine + MacroCoupler + RealityAuditor + HTTP/WS)
+//
+// Verifies closed-loop micro <-> meso <-> macro <-> auditor coupling, policy/shock propagation,
+// RFC 6455 WebSocket commands, AI Oracle context enrichment, and atomic checkpoint persistence on shutdown.
+
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+async function waitForHttp(url, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastErr = null;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return res;
+      lastErr = new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      lastErr = err;
+    }
+    await new Promise(r => setTimeout(r, 150));
+  }
+  throw new Error(`Timed out waiting for ${url}: ${lastErr?.message || 'unknown'}`);
+}
+
+async function reqJson(url, opts = {}) {
+  const res = await fetch(url, opts);
+  const data = await res.json();
+  return { status: res.status, data };
+}
+
+function wsConnectAndExchange(port, token, messages) {
+  return new Promise((resolve, reject) => {
+    const sock = net.createConnection({ host: '127.0.0.1', port });
+    const key = crypto.randomBytes(16).toString('base64');
+    let buf = Buffer.alloc(0);
+    let upgraded = false;
+    const replies = [];
+    const timer = setTimeout(() => {
+      sock.destroy();
+      reject(new Error(`WS timeout (got ${replies.length}/${messages.length} replies)`));
+    }, 10000);
+
+    function encodeClientText(text) {
+      const payload = Buffer.from(text, 'utf8');
+      const mask = crypto.randomBytes(4);
+      let hdr;
+      if (payload.length < 126) {
+        hdr = Buffer.from([0x81, 0x80 | payload.length]);
+      } else {
+        hdr = Buffer.alloc(4);
+        hdr[0] = 0x81;
+        hdr[1] = 0x80 | 126;
+        hdr.writeUInt16BE(payload.length, 2);
+      }
+      const masked = Buffer.alloc(payload.length);
+      for (let i = 0; i < payload.length; i++) masked[i] = payload[i] ^ mask[i & 3];
+      return Buffer.concat([hdr, mask, masked]);
+    }
+
+    function drainFrames() {
+      while (buf.length >= 2) {
+        const b0 = buf[0];
+        const b1 = buf[1];
+        const opcode = b0 & 0x0f;
+        let len = b1 & 0x7f;
+        let offset = 2;
+        if (len === 126) {
+          if (buf.length < 4) return;
+          len = buf.readUInt16BE(2);
+          offset = 4;
+        } else if (len === 127) {
+          if (buf.length < 10) return;
+          len = Number(buf.readBigUInt64BE(2));
+          offset = 10;
+        }
+        if (buf.length < offset + len) return;
+        const payload = buf.subarray(offset, offset + len);
+        buf = buf.subarray(offset + len);
+        if (opcode === 0x1) {
+          try {
+            const parsed = JSON.parse(payload.toString('utf8'));
+            if (parsed.rid !== undefined) {
+              replies.push(parsed);
+              if (replies.length >= messages.length) {
+                clearTimeout(timer);
+                sock.end();
+                resolve(replies);
+                return;
+              }
+            }
+          } catch {
+            // ignore non-json frames
+          }
+        }
+      }
+    }
+
+    sock.on('connect', () => {
+      const qp = token ? `?token=${encodeURIComponent(token)}` : '';
+      sock.write(
+        `GET /ws${qp} HTTP/1.1\r\n` +
+        `Host: 127.0.0.1:${port}\r\n` +
+        `Upgrade: websocket\r\n` +
+        `Connection: Upgrade\r\n` +
+        `Sec-WebSocket-Key: ${key}\r\n` +
+        `Sec-WebSocket-Version: 13\r\n\r\n`,
+      );
+    });
+
+    sock.on('data', chunk => {
+      buf = Buffer.concat([buf, chunk]);
+      if (!upgraded) {
+        const idx = buf.indexOf('\r\n\r\n');
+        if (idx < 0) return;
+        const head = buf.subarray(0, idx).toString('ascii');
+        if (!head.startsWith('HTTP/1.1 101')) {
+          clearTimeout(timer);
+          sock.destroy();
+          reject(new Error(`WS handshake failed: ${head.split('\r\n')[0]}`));
+          return;
+        }
+        upgraded = true;
+        buf = buf.subarray(idx + 4);
+        for (const msg of messages) {
+          sock.write(encodeClientText(JSON.stringify(msg)));
+        }
+      }
+      drainFrames();
+    });
+
+    sock.on('error', err => {
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
+}
+
+function stopChildGracefully(child, timeoutMs = 5000) {
+  return new Promise(resolve => {
+    if (!child || child.exitCode !== null) {
+      resolve(child?.exitCode ?? 0);
+      return;
+    }
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch {}
+      resolve(-1);
+    }, timeoutMs);
+    child.once('exit', code => {
+      clearTimeout(timer);
+      resolve(code ?? 0);
+    });
+    try {
+      if (child.stdin && !child.stdin.destroyed) child.stdin.end();
+    } catch {}
+    setTimeout(() => {
+      if (child.exitCode === null) {
+        try { child.kill('SIGTERM'); } catch {}
+      }
+    }, 800);
+  });
+}
+
+async function main() {
+  const t0 = Date.now();
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koop-bg-sim-e2e-'));
+  const token = 'e2e-test-secret-token';
+  const macroPort = await getFreePort();
+  const mindPort = await getFreePort();
+  const backbonePort = await getFreePort();
+
+  const macroUrl = `http://127.0.0.1:${macroPort}`;
+  const mindUrl = `http://127.0.0.1:${mindPort}`;
+  const backboneUrl = `http://127.0.0.1:${backbonePort}`;
+  const authHeaders = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+  const procs = [];
+  const stderrLogs = [];
+
+  function spawnTracked(label, cmd, args, extraEnv = {}) {
+    const p = spawn(cmd, args, {
+      cwd: ROOT,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, ...extraEnv },
+    });
+    p.stderr.on('data', d => stderrLogs.push(`[${label}] ${d.toString('utf8').trim()}`));
+    procs.push(p);
+    return p;
+  }
+
+  try {
+    // 1. Start macro-service.mjs
+    const macroProc = spawnTracked(
+      'macro',
+      process.execPath,
+      [
+        'research/seoulsim/macro-service.mjs',
+        '--host', '127.0.0.1',
+        '--port', String(macroPort),
+        '--seed', '2026',
+        '--token', token,
+        '--state-dir', stateDir,
+        '--checkpoint-every', '60',
+        '--stop-on-stdin-close',
+      ],
+    );
+    await waitForHttp(`${macroUrl}/healthz`, 10000);
+
+    // 2. Start mind-service.mjs
+    const mindStateFile = path.join(stateDir, 'minds-cold.jsonl');
+    const mindProc = spawnTracked(
+      'mind',
+      process.execPath,
+      [
+        'research/seoulsim/society/mind-service.mjs',
+        '--port', String(mindPort),
+        '--brain', 'rule',
+        '--state-file', mindStateFile,
+        '--checkpoint-every', '60',
+        '--stop-on-stdin-close',
+      ],
+    );
+    await waitForHttp(`${mindUrl}/healthz`, 10000);
+
+    // Seed 6 hot citizens in mind-service so social rounds and sentiment aggregation have real samples
+    const seedTick = await reqJson(`${mindUrl}/tick`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        t: 12,
+        ids: ['m0', 'm1', 'm2', 'm3', 'm4', 'm5'],
+        profiles: {
+          m0: { name: '김민준', age: 31, job: '회사원', region: '서울/강남구', home: '서울/강남구', fz: 1 },
+          m1: { name: '이서연', age: 29, job: '간호사', region: '서울/강남구', home: '서울/강남구', fz: 2 },
+          m2: { name: '박도윤', age: 44, job: '자영업', region: '서울/종로구', home: '서울/종로구', fz: 3 },
+          m3: { name: '최지우', age: 68, job: '은퇴', region: '서울/종로구', home: '서울/종로구', fz: 1 },
+          m4: { name: '정하준', age: 22, job: '학생', region: '서울/마포구', home: '서울/마포구', fz: 2 },
+          m5: { name: '강서윤', age: 37, job: '교사', region: '서울/마포구', home: '서울/마포구', fz: 3 },
+        },
+      }),
+    });
+    assert.equal(seedTick.status, 200);
+
+    // 3. Start backbone.py coupled to both macro-service and mind-service
+    const backboneProc = spawnTracked(
+      'backbone',
+      'python3',
+      [
+        'research/nationsim/backbone.py',
+        '--profile', 'rtx5080-dev',
+        '--backend', 'numpy',
+        '--synthetic', '4x4',
+        '--agents', '4000',
+        '--host', '127.0.0.1',
+        '--port', String(backbonePort),
+        '--token', token,
+        '--minds', mindUrl,
+        '--macro', macroUrl,
+        '--macro-every', '1',
+        '--social-every', '1',
+        '--audit-every', '2',
+        '--calibrate-every', '2',
+        '--panel-every', '2',
+        '--state-dir', stateDir,
+        '--checkpoint-every', '60',
+        '--stop-on-stdin-close',
+      ],
+    );
+    await waitForHttp(`${backboneUrl}/healthz`, 15000);
+
+    // Wait briefly for initial _macro_sync_loop cycle to finish
+    let macroReady = false;
+    for (let i = 0; i < 30; i++) {
+      const h = await reqJson(`${backboneUrl}/healthz`);
+      if (h.data.macro_connected && h.data.audit_status) {
+        macroReady = true;
+        break;
+      }
+      await new Promise(r => setTimeout(r, 150));
+    }
+    assert.equal(macroReady, true, 'backbone should sync with macro-service and run initial audit');
+
+    // 4. Verify token protection on new endpoints
+    const unauthMacro = await reqJson(`${backboneUrl}/api/macro`);
+    assert.equal(unauthMacro.status, 401);
+    const unauthAudit = await reqJson(`${backboneUrl}/api/audit`);
+    assert.equal(unauthAudit.status, 401);
+    const unauthCal = await reqJson(`${backboneUrl}/api/calibration`);
+    assert.equal(unauthCal.status, 401);
+    const unauthPanel = await reqJson(`${backboneUrl}/api/panel`);
+    assert.equal(unauthPanel.status, 401);
+
+    // 5. Verify GET /api/macro, /api/news, /api/audit, /api/world, /api/context, /api/stats
+    const macroRes = await reqJson(`${backboneUrl}/api/macro`, { headers: authHeaders });
+    assert.equal(macroRes.status, 200);
+    assert.equal(macroRes.data.ok, true);
+    assert.equal(macroRes.data.estimated, true);
+    assert.equal(macroRes.data.state.city.guCount, 25);
+    assert.equal(macroRes.data.state.nation.sidoCount, 17);
+    assert.equal(macroRes.data.state.nation.sigunguCount, 228);
+    assert.ok(macroRes.data.status.briefs_pushed >= 1, 'worldBrief should be pushed to mind-service');
+    assert.ok(macroRes.data.status.social_ticks >= 1, 'social tick should run on mind-service');
+
+    // 5b. Verify Simile citizen grounding & KOSIS-weighted citizen panel survey + behavioral games
+    const groundRes = await reqJson(`${backboneUrl}/api/grounding?id=m0`, { headers: authHeaders });
+    assert.equal(groundRes.status, 200);
+    assert.equal(groundRes.data.estimated, true);
+    assert.ok(Array.isArray(groundRes.data.transcript) && groundRes.data.transcript.length >= 9);
+    assert.ok(groundRes.data.expertReflections?.psychologist);
+    assert.ok(groundRes.data.expertReflections?.economist);
+    assert.ok(groundRes.data.expertReflections?.sociologist);
+
+    const panelPost = await reqJson(`${backboneUrl}/api/panel`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ maxSample: 50 }),
+    });
+    assert.equal(panelPost.status, 200);
+    assert.equal(panelPost.data.ok, true);
+    assert.equal(panelPost.data.weighting, 'kosis_age_poststrat');
+    assert.ok(panelPost.data.sampleCount >= 6);
+    assert.ok(Number.isFinite(panelPost.data.diversity?.sdRatioVsRef));
+    assert.ok(Number.isFinite(panelPost.data.behavioralGames?.dictatorShareMean));
+
+    const panelGet = await reqJson(`${backboneUrl}/api/panel`, { headers: authHeaders });
+    assert.equal(panelGet.status, 200);
+    assert.ok(panelGet.data.sampleCount >= 6);
+
+    // 5c. Verify periodic + on-demand Korean-statistics calibration cycle
+    const calRun = await reqJson(`${backboneUrl}/api/calibration/run`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ force: false }),
+    });
+    assert.equal(calRun.status, 200);
+    assert.equal(calRun.data.ok, true);
+    assert.equal(calRun.data.estimated, true);
+    assert.ok(calRun.data.ledger?.cycles >= 1);
+    assert.equal(calRun.data.ledger?.anchors_measured?.measured, true);
+
+    const calGet = await reqJson(`${backboneUrl}/api/calibration`, { headers: authHeaders });
+    assert.equal(calGet.status, 200);
+    assert.equal(calGet.data.ok, true);
+    assert.ok(calGet.data.cycles >= 1);
+
+    const worldRes = await reqJson(`${backboneUrl}/api/world`, { headers: authHeaders });
+    assert.equal(worldRes.status, 200);
+    assert.equal(worldRes.data.macro_connected, true);
+    assert.ok(worldRes.data.macro_summary?.seoul, 'world snapshot should include compact macro_summary');
+    assert.ok(worldRes.data.audit_summary?.status, 'world snapshot should include audit_summary');
+    assert.ok(worldRes.data.sentiment?.sampleCount >= 6, 'world snapshot should include citizen sentiment');
+    assert.ok(worldRes.data.panel_summary?.sampleCount >= 6, 'world snapshot should include panel_summary');
+
+    const auditRes = await reqJson(`${backboneUrl}/api/audit?refresh=1`, { headers: authHeaders });
+    assert.equal(auditRes.status, 200);
+    assert.equal(auditRes.data.ok, true);
+    assert.equal(auditRes.data.estimated, true);
+    assert.ok(['ok', 'drift', 'alert'].includes(auditRes.data.status));
+    assert.ok(Array.isArray(auditRes.data.checks) && auditRes.data.checks.length >= 6);
+    assert.ok(
+      auditRes.data.checks.some(c => c.domain === 'panel_diversity'),
+      'audit report should include panel_diversity checks once panel survey has run',
+    );
+
+    // 6. Verify POST /api/policy closed-loop update
+    const polRes = await reqJson(`${backboneUrl}/api/policy`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        seoul: { wfh: 0.25, fare: 0.9 },
+        nation: { local: 0.12 },
+        economy: { baseRate: 2.75 },
+        autoStep: true,
+        steps: 1,
+      }),
+    });
+    assert.equal(polRes.status, 200);
+    assert.equal(polRes.data.ok, true);
+    assert.equal(polRes.data.brief_pushed, true);
+    assert.equal(polRes.data.macro_state.policies.seoul.wfh, 0.25);
+    assert.equal(polRes.data.macro_state.policies.economy.baseRate, 2.75);
+
+    // 7. Verify POST /api/shock -> DaySchedule override + news + mind-service worldBrief
+    const shockRes = await reqJson(`${backboneUrl}/api/shock`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        kind: 'weather',
+        region: 'all',
+        severity: 0.8,
+        durationDays: 5,
+        label: '집중호우 경보',
+      }),
+    });
+    assert.equal(shockRes.status, 200);
+    assert.equal(shockRes.data.ok, true);
+    assert.equal(shockRes.data.brief_pushed, true);
+    assert.ok(shockRes.data.schedule_applied >= 1, 'weather shock should apply DaySchedule override');
+
+    const newsRes = await reqJson(`${backboneUrl}/api/news?limit=10`, { headers: authHeaders });
+    assert.equal(newsRes.status, 200);
+    assert.ok(newsRes.data.count >= 1);
+    assert.ok(newsRes.data.items.some(item => String(item.headlineKo || '').includes('집중호우')));
+
+    // Confirm mind-service received the rain weather worldBrief and mentions it in chat
+    const chatRes = await reqJson(`${backboneUrl}/api/chat`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ id: 'm0', text: '오늘 밖은 어떤가요?' }),
+    });
+    assert.equal(chatRes.status, 200);
+    assert.equal(chatRes.data.ok, true);
+    assert.ok(chatRes.data.reply.includes('비'), `expected weather-aware reply, got: ${chatRes.data.reply}`);
+
+    // 8. Verify /api/context and /api/oracle include live macro, sentiment, panel, calibration, and audit context
+    const ctxRes = await reqJson(`${backboneUrl}/api/context`, { headers: authHeaders });
+    assert.equal(ctxRes.status, 200);
+    assert.ok(ctxRes.data.macro?.summary);
+    assert.ok(ctxRes.data.audit?.status);
+    assert.ok(ctxRes.data.panel?.sampleCount >= 6);
+    assert.ok(ctxRes.data.calibration?.cycles >= 1);
+    assert.ok(Array.isArray(ctxRes.data.news) && ctxRes.data.news.length >= 1);
+
+    const oracleRes = await reqJson(`${backboneUrl}/api/oracle`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ prompt: '현재 도시와 국가 시뮬레이션 상태를 진단해 주세요', scope: 'nation' }),
+    });
+    assert.equal(oracleRes.status, 200);
+    assert.equal(oracleRes.data.ok, true);
+    assert.ok(oracleRes.data.reply.includes('거시 지표'), 'local oracle should cite live macro metrics');
+    assert.ok(oracleRes.data.reply.includes('현실 격차 감사'), 'local oracle should cite RealityAuditor');
+    assert.ok(oracleRes.data.reply.includes('KOSIS 가중 시민 패널'), 'local oracle should cite Simile panel summary');
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(oracleRes.data.reply), 'oracle reply must not contain banned punctuation');
+
+    // 9. Verify WebSocket commands (macro, audit, news, calibration, policy, panel)
+    const wsReplies = await wsConnectAndExchange(backbonePort, token, [
+      { macro: 1, rid: 101 },
+      { audit: 1, rid: 102 },
+      { news: 1, limit: 5, rid: 103 },
+      { calibration: 1, rid: 104 },
+      { policy: { seoul: { wfh: 0.15 } }, rid: 105 },
+      { panel: { maxSample: 20 }, rid: 106 },
+    ]);
+    const byRid = new Map(wsReplies.map(r => [r.rid, r]));
+    assert.equal(byRid.get(101)?.macro?.ok, true);
+    assert.equal(byRid.get(102)?.audit?.ok, true);
+    assert.equal(byRid.get(103)?.news?.ok, true);
+    assert.equal(byRid.get(104)?.calibration?.ok, true);
+    assert.equal(byRid.get(105)?.policy?.ok, true);
+    assert.equal(byRid.get(106)?.panel?.ok, true);
+
+    // 10. Graceful shutdown and atomic checkpoint verification
+    await stopChildGracefully(backboneProc);
+    await stopChildGracefully(mindProc);
+    await stopChildGracefully(macroProc);
+
+    const backboneCkpt = path.join(stateDir, 'backbone-state.json');
+    const macroCkpt = path.join(stateDir, 'macro-state.json');
+    assert.ok(fs.existsSync(backboneCkpt), 'backbone-state.json checkpoint should exist');
+    assert.ok(fs.existsSync(macroCkpt), 'macro-state.json checkpoint should exist');
+    assert.ok(fs.existsSync(mindStateFile), 'minds-cold.jsonl checkpoint should exist');
+
+    const bJson = JSON.parse(fs.readFileSync(backboneCkpt, 'utf8'));
+    const mJson = JSON.parse(fs.readFileSync(macroCkpt, 'utf8'));
+    assert.ok(bJson.macro?.seoul, 'backbone checkpoint should record macro summary');
+    assert.ok(bJson.audit?.status, 'backbone checkpoint should record audit summary');
+    assert.equal(mJson.schema, 'koop-macro-checkpoint-v1');
+    assert.ok(mJson.week >= 1);
+    assert.ok(mJson.calibration?.cycles >= 1, 'macro checkpoint should persist calibration cycles');
+
+    const ms = Date.now() - t0;
+    console.log(`[PASS] background-sim-e2e: 3-service closed loop (macro + mind + Simile panel + KR calibration + backbone + auditor + WS + checkpoints) in ${ms} ms`);
+  } catch (err) {
+    console.error('[FAIL] background-sim-e2e:', err);
+    if (stderrLogs.length) {
+      console.error('Child stderr tail:\n' + stderrLogs.slice(-20).join('\n'));
+    }
+    process.exitCode = 1;
+  } finally {
+    for (const p of procs) {
+      await stopChildGracefully(p, 2000);
+    }
+    try {
+      fs.rmSync(stateDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+await main();

@@ -218,6 +218,32 @@ try {
     }
     assert.ok(Math.abs(passBus(0)-passBus(2)) < .01, 'The bus two lanes away must not delay a separate turn');
   }
+  // 왕십리에서 초록불에 함께 출발한 버스(북측 진입, 우회전)와 해치백(남측 진입, 좌회전). 상자 안에서야 서로를 알아채면
+  // 코를 맞대고 서고, 순번이 앞선 해치백이 버스를 뚫고 지나갔다(가장 깊이 2.3m). 버스가 정지선 앞에서 먼저 양보해야 한다.
+  {
+    const north = approaches[0].road, south = approaches[1].road, exits = traffic.graph.nodes[north.v][3].map(i => traffic.graph.edges[i]);
+    const left = exits.find(e => e.id === north.forkExit), right = exits.find(e => turnOf(north, e) === 2 && e !== left && e.id !== south.forkExit && e.v !== north.u);
+    assert.ok(left && right, 'The turning pair needs both exits');
+    const bus = traffic.agents.find(a => a.kind === 'blueBus'), hatch = traffic.agents.find(a => a.kind === 'hatch');
+    for (const a of traffic.agents) a.active = false;
+    const put = (a, e, nx, lane, turn, lo, bt, motion) => {
+      Object.assign(a, { active: true, edge: e, nf: e, rc: e, nx, n2: null, n2e: null, lane, turn, lo, cv: null, swT: 0, blockT: 0, rw: 0, bx: e.el, bt, sr: false, goR: null, _wr: null, _who: -1 });
+      a.motion.set(motion);
+    };
+    put(bus, north, right, 2, 2, 3.68, 1, [17.39, 2.65, 0, 5, 5065.27, 0, 564.42, -.12, .99]);
+    put(hatch, south, left, 0, 1, .23, 1.1, [19.46, 4.39, 0, 5, 5065.37, 0, 615.83, .59, -.81]);
+    let gap = Infinity, passed = 0;
+    for (let k = 0; k < 450; k++) {
+      for (const a of traffic.agents) if (a !== bus && a !== hatch) a.active = false;
+      traffic.update(1 / 30, st.pos, null, npc);
+      if (!bus.active || !hatch.active) break;
+      const dx = hatch.motion[4] - bus.motion[4], dz = hatch.motion[6] - bus.motion[6];
+      gap = Math.min(gap, Math.max(clearance(bus, hatch, dx, dz), clearance(hatch, bus, -dx, -dz)));
+      if (hatch.edge === left && hatch.motion[0] > 20) { passed = k; break; }
+    }
+    console.log('Wangsimni left turn past a waiting bus', { exit: right.id, gap, passed });
+    assert.ok(gap > .3 && passed, 'The bus must wait at its line until the left turn is clear, gap ' + gap);
+  }
   // 노량진 두 고가 진출입로는 7.5m 상판에 있고 지상 보도와 높이가 다르다.
   for (const [x,z,bx,bz] of [[-3590,5608,-3348,5636],[-3228,5616,-2943,5455]]) {
     const ramp = traffic.graph.edges.find(e => e.pts[0]===x && e.pts[1]===z &&

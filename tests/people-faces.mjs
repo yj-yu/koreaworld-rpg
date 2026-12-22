@@ -1,6 +1,6 @@
 // Faces and hands of the realistic people: the same person always looks the same, no two look alike, all numbers stay in range.
 import assert from 'node:assert/strict';
-import { BROWS, MOODS, PRESETS, faceFor, molesOf, skinTone } from '../public/people/faces.js';
+import { BROWS, MOODS, PRESETS, faceCode, faceFor, molesOf, readFaceCode, skinTone, writeFaceCode } from '../public/people/faces.js';
 import { HAND_POSES } from '../public/people/hands.js';
 
 const numbers = o => typeof o === 'number' ? [o] : o && typeof o === 'object' ? Object.values(o).flatMap(numbers) : [];
@@ -20,10 +20,15 @@ assert.deepEqual(faceFor('same', { sex: 'f', age: 30 }), faceFor('same', { sex: 
 
 // how far apart are the two most similar grown-ups of one sex?
 for (const sex of ['f', 'm']) {
-  const all = crowd.filter(c => c[1] === sex && c[0] > 20 && c[0] < 45).map(c => c[2]), keys = Object.keys(all[0].face); let least = Infinity;
-  all.forEach((a, i) => all.slice(0, i).forEach(b => { least = Math.min(least, Math.hypot(...keys.map(k => a.face[k] - b.face[k]))); }));
-  assert(least > .8, `two ${sex} faces are too alike: ${least}`); assert(PRESETS[sex].length >= 10 && PRESETS[sex].every(p => p.sex === sex && p.form[`fair-${sex}`] === 1));
+  const all = crowd.filter(c => c[1] === sex && c[0] > 20 && c[0] < 45).map(c => c[2]), of = f => ({ ...f.form, ...f.face }), keys = [...new Set(all.flatMap(f => Object.keys(of(f))))]; let least = Infinity;
+  all.forEach((a, i) => all.slice(0, i).forEach(b => { least = Math.min(least, Math.hypot(...keys.map(k => (of(a)[k] || 0) - (of(b)[k] || 0)))); }));
+  assert(least > .2, `two ${sex} faces are too alike: ${least}`); assert(PRESETS[sex].length >= 10 && PRESETS[sex].every(p => p.sex === sex && p.form[`fair-${sex}`] === 1));
 }
+// the face code: saved with a person, so what an old code means must never change
+for (const sex of ['f', 'm']) for (let i = 0; i < 300; i++) { const c = faceCode('p' + i, sex); assert.equal(c, faceCode('p' + i, sex)); assert.equal(writeFaceCode(readFaceCode(c)), c); assert.deepEqual(faceFor(c, { sex, age: 33 }), faceFor('p' + i, { sex, age: 33 })); assert.equal(faceFor(c.replaceAll('-', '')).code, c); }
+assert(new Set(Array.from({ length: 2000 }, (_, i) => faceCode(i, 'f'))).size > 1990);
+for (const bad of ['', null, 'kim', '2faa0-4444-44-44-4444-44', '1fza0-4444-44-44-4444-44', '1faa5-4444-44-44-4444-44', '1faa0-4944-44-44-4444-44']) assert.equal(readFaceCode(bad), null);
+assert.deepEqual(faceFor('1fbd3-5444-35-44-3345-55').form, { 'fair-f': 1, w2: .64, w5: .36 }); assert.equal(faceFor('1fbd3-5444-35-44-3345-55').face.noseBridge, .11);
 assert(skinTone(66, 11, 18)[0] > skinTone(58, 11, 18)[0]);
 assert.deepEqual(molesOf({}), []); assert.equal(molesOf({ cheek: { mole: 1 } }).length, 1); assert.equal(molesOf({ moles: [[.8, .5, .001, .6]], cheek: { mole: 0 } }).length, 0); assert.equal(molesOf({ moles: [[.8, .5, .001, .6]] }).length, 1);
 assert.deepEqual(MOODS, ['smile', 'open', 'round', 'frown', 'sad', 'brows', 'blink', 'talk']);

@@ -1,0 +1,19 @@
+{
+  "id": "sunhwa-office",
+  "kind": "landmark",
+  "name": "Banded office (띠창 업무동)",
+  "files": [
+    "models/heroes/sunhwa-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97223146974,
+    37.56104709329
+  ],
+  "notes": "Original procedural model on existing parcel -2_1 #36, Seoul. Tall narrow stair bay and an unmarked mechanical roof. Existing 85.5 m height and approximate floor spacing compared with https://www.openstreetmap.org/way/843570525 (OpenStreetMap contributors). Compared Esri World Imagery Wayback releases 13851 and 12718. Facades, colours, equipment and entrances are approximate. Walkable surfaces and lifts are for gameplay. Generated with scripts/gen-sunhwa.mjs. No external imagery, logos or geometry embedded."
+}

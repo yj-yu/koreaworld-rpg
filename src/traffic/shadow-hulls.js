@@ -79,3 +79,14 @@ export function shadowHulls(vehicles) {
     dispose() { geometry.dispose(); material.dispose(); mesh.dispose(); },
   };
 }
+
+// The WebGPU build draws each of the sun's boxes in a render of its own, ahead of the view. Their cameras name the
+// view they serve as `viewer`: the cars are picked for that view once, and the view's own render keeps the pick.
+export function oncePerView(sync) {
+  let picked = null;
+  return camera => {
+    const view = camera.viewer || camera;
+    if (picked !== view) sync(view);
+    picked = camera.viewer ? view : null;
+  };
+}

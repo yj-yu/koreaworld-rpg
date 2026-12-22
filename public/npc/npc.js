@@ -19,6 +19,7 @@ import { laugh, LAUGH_R } from './laugh-sound.js';
 import { pickStyle, styPose, walkStyleShader, bakeArmStyles, neutralPhases, switchOk, BAKE_WIDTH, ROWS, STY, strideOf, paceOf, pushesStroller, seatPhoneOn, pullsTrolley, seatCross, shopBag, smokes, smokeBeat, SLEEVE, sleeveShare, longSleeve, PUFF, puffOf, BEANIE, beanieShare, SCARF, scarfShare, coupleHold, PAD, padOf, MASK, maskShare, masked, grpPace, takeoutCup, crossLook } from './walk-style.js';
 import { hypot as hy } from '../lib/hyp.js';
 // 시민(NPC) 관리자. Vite 번들 밖 모듈(lazy-entry의 extMod('npc')로 처음 쓸 때 받는다). 번들 함수와 three.js는 globalThis.__koopLib로 받고, CSS는 번들에 남는다.
+import { drawKinds, pullInstances } from './kind-draw.js';
 import { drivingBody, touch, strikePerson } from '../traffic-ext/street-contact.js';
 const { THREE, SEOUL_DONGS, assetUrl, segProj, mkEl, ldJ, svJ, n3, getSh, loadGlbGeometries, wanted, lifeText, FleetSpecs, T3 } = globalThis.__koopLib;
 const { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } = T3;
@@ -78,6 +79,53 @@ export async function loadCitizenMeshes(archetypes, read, stopped) {
   return null;
 }
 
+// Every street citizen gets all its fields at once, in one order, so all of them share one object layout. Fields added one by one
+// over the walk (a few hundred names across behaviours) pushed each object into the engine's slow dictionary mode, where every read
+// is a hash lookup. Undefined reads as before; a field not listed here still works, it is only stored the slower way.
+function Citizen() {
+  this.arch = undefined; this.hs0 = undefined; this.gu = undefined; this.spd = undefined; this.hM = undefined; this.p = undefined;
+  this.hs = undefined; this.avatar = undefined; this.look = undefined; this.carry = undefined; this.bagHand = undefined; this.wf = undefined;
+  this.c = undefined; this.lk = undefined; this.lat = undefined; this.lon = undefined; this.ch = undefined; this.pts = undefined;
+  this.vi = undefined; this.d = undefined; this.ln = undefined; this.x = undefined; this.z = undefined; this.sw = undefined; this.yaw = undefined;
+  this.zone = undefined; this._tv = undefined; this.activity = undefined; this.npc = undefined; this.spawnTag = undefined; this._walk = undefined;
+  this._gy = undefined; this.hih = undefined; this._tx = undefined; this._tz = undefined; this._red = undefined; this._lrOn = undefined;
+  this.psT = undefined; this._clear = undefined; this._pace = undefined; this.restIn = undefined; this.gesture = undefined;
+  this.gaitMode = undefined; this.gaitSpeed = undefined; this._syT = undefined; this._syX = undefined; this._syZ = undefined; this.y = undefined;
+  this._idx = undefined; this.chat = undefined; this.gzT = undefined; this.hdY = undefined; this.sq = undefined; this.up = undefined;
+  this.spd0 = undefined; this.pq = undefined; this.nodWeight = undefined; this.lauW = undefined; this.lauT = undefined; this.wsT = undefined;
+  this.xl = undefined; this.sph = undefined; this.strl = undefined; this.wet = undefined; this.vis = undefined; this.trl = undefined;
+  this.sbg = undefined; this.tps = undefined; this.wsN = undefined; this.ws = undefined; this.wsPh = undefined; this.wsK = undefined;
+  this.wsV = undefined; this.sbH = undefined; this.smH = undefined; this.smP = undefined; this.hH = undefined; this._obT = undefined;
+  this._obX = undefined; this._obZ = undefined; this._cx = undefined; this._cz = undefined; this._sx = undefined; this._sz = undefined;
+  this._pairNow = undefined; this.restYaw = undefined; this.ph = undefined; this.smk = undefined; this._sk = undefined; this._crossWalk = undefined;
+  this._su = undefined; this._cid = undefined; this.isCrowd = undefined; this.wt = undefined; this.st = undefined; this._st = undefined;
+  this.fadeTime = undefined; this.fadeMode = undefined; this.fadePhase = undefined; this.idlePhase = undefined; this.fadeWeight = undefined;
+  this._sj = undefined; this._rb = undefined; this.ab = undefined; this._rd = undefined; this._pk = undefined; this._sdT = undefined;
+  this._paceX = undefined; this._paceZ = undefined; this.restSeed = undefined; this.lastCue = undefined; this.cueEnd = undefined;
+  this._g = undefined; this.weight = undefined; this.target = undefined; this.regime = undefined; this.clusterId = undefined;
+  this.placeLabel = undefined; this._escort = undefined; this.hl = undefined; this._gk = undefined; this._at = undefined; this._nk = undefined;
+  this._jog = undefined; this._rush = undefined; this._brisk = undefined; this.pCh = undefined; this.sit = undefined; this.job = undefined;
+  this._sd = undefined; this._wt0 = undefined; this._wh = undefined; this._esc = undefined; this._ed = undefined; this._ex = undefined;
+  this._ez = undefined; this.grT = undefined; this.grW = undefined; this.grCd = undefined; this._greetAt = undefined; this._np = undefined;
+  this.xg = undefined; this.lrT = undefined; this.hurN = undefined; this.hur = undefined; this.wsP = undefined; this.wsB = undefined;
+  this._bus = undefined; this.sbS = undefined; this._arc = undefined; this.wv = undefined; this.waveAge = undefined; this._lodT = undefined;
+  this.mo = undefined; this.soloCanopy = undefined; this.coverAt = undefined; this.coverOwner = undefined; this.coverPhase = undefined;
+  this.shade = undefined; this._umb = undefined; this.b5 = undefined; this.sr = undefined; this.md = undefined; this.pqP = undefined;
+  this.gP = undefined; this._cp = undefined; this.gm = undefined; this.gl = undefined; this._wt = undefined; this.rd = undefined;
+  this.hs2 = undefined; this._hurryLeft = undefined; this._kidLag = undefined; this._kidSpd = undefined; this._kidT = undefined;
+  this._bd = undefined; this._bdT = undefined; this.talkT = undefined; this.w = undefined; this.say = undefined; this.ks = undefined;
+  this.kdN = undefined; this.kdX = undefined; this.kdZ = undefined; this.kdash = undefined; this.hihK = undefined; this.hihT = undefined;
+  this.bcN = undefined; this.nodAt = undefined; this._pgh = undefined; this.lauAt = undefined; this._bt = undefined; this._dw = undefined;
+  this._nq = undefined; this._sbs = undefined; this._wyL = undefined; this.afterMeet = undefined; this.ang = undefined; this.bkT = undefined;
+  this.bondLeave = undefined; this.bondRead = undefined; this.chatGap = undefined; this.chatNod = undefined; this.courtesyUntil = undefined;
+  this.dgL = undefined; this.dgN = undefined; this.dgT = undefined; this.dgX = undefined; this.dgZ = undefined; this.eyeYaw = undefined;
+  this.fr = undefined; this.gw = undefined; this.kdA = undefined; this.kdR = undefined; this.kdS = undefined; this.kdT = undefined;
+  this.kdVx = undefined; this.kdVy = undefined; this.kdVz = undefined; this.marketWalk = undefined; this.meetUntil = undefined;
+  this.outingRoute = undefined; this.plazaLook = undefined; this.rainBit = undefined; this.rainGreeting = undefined; this.rainHeard = undefined;
+  this.rainUntil = undefined; this.restCue = undefined; this.rsS = undefined; this.snack = undefined; this.snackAt = undefined; this.spT = undefined;
+  this.spX = undefined; this.spZ = undefined; this.stall = undefined; this.stallDone = undefined; this.strollUntil = undefined; this.txS = undefined;
+  this.meetTurn = undefined; this.walkBack = undefined; this.sight = undefined;
+}
 export function createNpcManager(
   scene, camera, detectDistrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLowSpec, onToast,
 ) {
@@ -96,7 +144,7 @@ export function createNpcManager(
   let ambG = null, ambArs = null, amb = null, ambP = null, ambKey = '', ambPkM = 0, ambLen = new Map(), ambRho = new Map(), ambNets = null;
   // travellers walking to and from transit (subway exits, rail terminals) as point sources spread over the chains near them
   let ambMx = null, ambHubMx = false; const ambHub = new Map();
-  let cMat, boneTex = null, styleTex = null, citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
+  let cMat, boneTex = null, styleTex = null, kindDraw = null, citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
   let rosterHour = -1;
   let lastBody, lastPX = 1e9, lastPZ = 1e9, lastKey = '', warmed = false, simT = 0, unread = 0, ride = null, trk = null, trkT = 0, hmT = 0;
   const homeIn = new Map();
@@ -1277,7 +1325,7 @@ export function createNpcManager(
     const mkA = (arch, hs0, sp, ex, sm = 1) => {
       const slot = slots.get(arch), hs = realHs(ex?.npc, ex?.npc?.uuid ? hashString(ex.npc.uuid) : hs0, slot?.h || 1.68), [lat, lon] = toLL(sp.x, sp.z, 5);
       placed.push([sp.x, sp.z]);
-      return Object.assign({ arch, hs0, gu: ex?.gu || curGu, spd: (realSpd(ex?.npc) || getArchetypeCadence(arch).speed) * sm * (.93 + (hs0 % 15) * .01), hM: (slot?.h || 1.68) * hs, p: (hs0 % 1e3) / 1e3, hs, ...lookFor(ex?.npc, arch, hs0, (slot?.h || 1.68) * hs), lat, lon }, sp, ex);
+      return Object.assign(new Citizen(), { arch, hs0, gu: ex?.gu || curGu, spd: (realSpd(ex?.npc) || getArchetypeCadence(arch).speed) * sm * (.93 + (hs0 % 15) * .01), hM: (slot?.h || 1.68) * hs, p: (hs0 % 1e3) / 1e3, hs, ...lookFor(ex?.npc, arch, hs0, (slot?.h || 1.68) * hs), lat, lon }, sp, ex);
     };
     if (ride?.ag) { next.push(ride.ag); byId.set(ride.n.uuid, ride.ag); liveAct.set(ride.n.uuid, ride.ag); placed.push([ride.ag.x, ride.ag.z]); }
     // A new census quarter can replace the person waiting for an accepted
@@ -2768,10 +2816,10 @@ export function createNpcManager(
           !canStop(a) || saved[a.npc.uuid]?.bond?.revision !== back.revision;
         glance = !leave && back.look > simT && canPass && dp > 1 && dp < 4.8 &&
           !(a.wt > 0) && canPauseForChat(a) && seeGuest(a,playerPos,coll);
-        if (back.look && !glance) { delete a.meetTurn; back.look = 0; }
+        if (back.look && !glance) { a.meetTurn = undefined; back.look = 0; }
         if (leave) {
           if (a.gm === back.bubble) a.gm = 0;
-          delete a.walkBack;
+          a.walkBack = undefined;
         }
       }
       if (!arriving && !glance && a.meetTurn) a.meetTurn.arc = 0;
@@ -2799,7 +2847,7 @@ export function createNpcManager(
           !coll.inTrafficLane?.(a.x,a.z,a.y) && !coll.inTrafficLane?.(px,pz,playerPos.y) &&
           (waving || a.wt > 0 && a.wt <= .5 && !date.until || canJoinWalk(a,playerPos,simT,paved));
         if (!ready || date.until && simT > date.until && !(a.strollUntil > simT || pair.actor === a)) {
-          delete a.afterMeet;
+          a.afterMeet = undefined;
           if (a.rainBit === MEET_STREET) {
             if (a.gm === a.bondUntil) a.gm = 0;
             a.strollUntil = 0; a.bondRead = false;
@@ -3324,7 +3372,7 @@ export function createNpcManager(
         finishFriendWalk(saved[n.uuid]?.bond,companion,simT);
         saveMem(n);
         if (life) stopAhead(companion,life.lastWalk);
-        delete companion.afterMeet;
+        companion.afterMeet = undefined;
         companion.bondRead = false;
         companion.nodAt = simT;
       }
@@ -3503,6 +3551,7 @@ export function createNpcManager(
     busSeats?.reset();
     endMetro();
     disposed = true; ready = false; removeEventListener('koop:act',rememberSupport); sim?.dispose(); historyStore.dispose(); removeEventListener('koop:body',changeBody); nearAv?.dispose(); keepPeople(); pl?.dispose(); setNav(0); closeDrawer(); removeEventListener('keydown', onKey, true);
+    if (kindDraw) { scene.remove(kindDraw); kindDraw._matricesTexture.dispose(); kindDraw = null; }
     for (const s of batches) { scene.remove(s.m); s.m.dispose(); s.g.dispose(); s.m.customDepthMaterial?.dispose(); }
     batches.length = 0; slots.clear(); guMap.clear(); guC.length = subPts.length = hubPts.length = 0; scene.remove(ringMesh);
     amb?.dispose(); amb = null;
@@ -3666,8 +3715,9 @@ export function createNpcManager(
       })();
     }
     cMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76, metalness: .02 }); cMat.userData.uT = uT; cMat.userData.grip = grip;
+    const uRows = globalThis.__koopRenderer ? null : { value: null }; // WebGPU has its own port of the instanced shader
     let merged = null; // 병합 경로면 정점 접기 주입
-    cMat.onBeforeCompile = sh => { sh.uniforms.uN = uN; sh.uniforms.uB = uB; sh.uniforms.uT = uT; ui.gl.forEach((p, i) => { const k = NT[i < 4 ? 2 : 3]; sh[k] = sh[k].replace(...p); }); blendPoses(sh, grip); GX?.blink?.(sh); if (GX?.look && uHP.value.length) { sh.uniforms.uHP = uHP; GX.look(sh); } if (uW) walkStyleShader(sh, uW, uW.NA); if (merged) fold(sh, ''); streamer.lampBody?.(sh); };
+    cMat.onBeforeCompile = sh => { sh.uniforms.uN = uN; sh.uniforms.uB = uB; sh.uniforms.uT = uT; ui.gl.forEach((p, i) => { const k = NT[i < 4 ? 2 : 3]; sh[k] = sh[k].replace(...p); }); blendPoses(sh, grip); GX?.blink?.(sh); if (GX?.look && uHP.value.length) { sh.uniforms.uHP = uHP; GX.look(sh); } if (uW) walkStyleShader(sh, uW, uW.NA); if (merged) fold(sh, ''); streamer.lampBody?.(sh); if (merged && uRows) pullInstances(sh, uRows); };
     citizens = data.citizens || []; for (const c of citizens) { placeStationGuide(c); attachRoutine(c,rt); }
     loadNamed(citizens);
     S.outingHost = social.journal.lastGuide(findNpc);
@@ -3693,8 +3743,8 @@ export function createNpcManager(
       if (!gs.every(g => !g || g.index)) gs = gs.map(g => g?.index ? g.toNonIndexed() : g);
       const G = GX.merge(gs);
       const b = new THREE.Sphere(new THREE.Vector3(), 230), dm = new MeshDepthMaterial();
-      dm.onBeforeCompile = sh => fold(sh, 'attribute vec3 aAnim;');
-      const m = Object.assign(new THREE.InstancedMesh(G, cMat, cap), { count: 0, castShadow: true, visible: false, boundingSphere: b, customDepthMaterial: dm });
+      dm.onBeforeCompile = sh => { fold(sh, 'attribute vec3 aAnim;'); if (uRows) pullInstances(sh, uRows); };
+      const m = Object.assign(new THREE.InstancedMesh(G, cMat, cap), { name: 'npc-near', count: 0, castShadow: true, visible: false, boundingSphere: b, customDepthMaterial: dm });
       const r = new Float32Array(cap * 3), an = new m.instanceMatrix.constructor(r, 3), c = { k: 0 };
       an.setUsage(THREE.DynamicDrawUsage); G.setAttribute(NID[10], an); m.setColorAt(0, tmpCol.setHex(0xffffff));
       const l = G.attributes.aCls ? new Float32Array(cap * 3) : null, la = l && new m.instanceMatrix.constructor(l, 3);
@@ -3716,6 +3766,7 @@ export function createNpcManager(
       if (grip) slot.pivot = uHP.value[slot.i];
     }
     batches.push(...new Map([...slots.values()].map(s => [s.m, s])).values());
+    if (merged && uRows) scene.add(kindDraw = drawKinds({ THREE, DataTexture, mesh: merged, uRows }));
     scene.add(ringMesh); ready = true; bump(0);
     if (st?.pos) { const t = todOf(), w = effW(); refreshActive(st.pos.x, st.pos.z, t, w); update(.016, st.pos, t, w); }
   });

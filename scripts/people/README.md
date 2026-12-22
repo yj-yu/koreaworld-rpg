@@ -24,7 +24,7 @@ Names are `faces`, `shared`, `skins` and `marks` (parts of `shared` that build i
 | `bottoms.py`, `bottoms_paint.py` | trousers, shorts, leggings, skirts, dresses, tunic and dungarees |
 | `ready.py` | garments other people made for MakeHuman under CC0 or CC BY, refitted: a garment on a MakeHuman mesh follows our bodies. Downloads what it needs into `--ready <folder>`. Credits in docs/ASSETS.md |
 | `shoes.py`, `shoes_paint.py`, `shoe.py` | thirteen kinds of shoes on one last |
-| `hair.py` | 43 hairstyles as narrow strips. `lod0` is the solid hair and its front part is the lighter version; `soft` lists only the ends and single hairs that are blended on top; `swap` moves a style to the other body; `sway` says how far each point can swing (public/people/swing.js) |
+| `hair.py` | 44 hairstyles as narrow strips. `lod0` is the solid hair and its front part is the lighter version; `soft` lists only the ends and single hairs that are blended on top; `swap` moves a style to the other body; `sway` says how far each point can swing (public/people/swing.js) |
 | `thin.py` | last step of every hairstyle: looks at it from 56 directions, leaves out strands that lie under others, and keeps fewer points on straight stretches. Strands that swing are kept whole. Strands stay whole runs, because the lighter levels pick from them |
 | `borrow.py`, `HAIR-CREDITS.md` | reads hair modelled by others as paths for our strips; sources, authors and licences. Needs `--hair <folder>` |
 | `face.py` | brows, lashes, lips, eye and age marks, and the shading of faces |
@@ -48,6 +48,7 @@ Rules that keep the parts interchangeable:
 - Skirts that end above the knee sit with the plain clips (`sit`, `sitTalk`), not with crossed legs.
 - A durumagi goes over baji or trousers with a plain top below it. Over a chima, or over a jeogori with its ribbon, the lower layer comes through.
 - `tuck` (0 to 1 per body point) says where a garment holds a loose top below it close to the body, so a tee goes in behind dungarees or a jacket hem instead of coming through.
+- Whoever wears a skirt, dress or tunic gets dark safety shorts under it (`public/people/shorts.js`): the upper part of the leggings, ending above the hem. Look from below, on stairs, seated and fallen, after every new skirt. Only legwear named `leggings` stands in for them.
 - A top worn over a skirt has no seated drape of its own: `tail()` in `people.js` gathers its front hem above the lap, or it hangs down between the knees.
 - Safety vests stay on the trunk when an arm goes up (`off_arms()` in `library.py`), so the sleeve moves out through the armhole.
 - `over` in `WARDROBE` is what a piece is draped on, not what it has to be worn with. A dungaree or apron goes over a tee or shirt, a jeogori over a chima (women) or baji (men).

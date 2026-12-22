@@ -1,4 +1,4 @@
-// Short service roads and the end of an alley beside fitted Seoul buildings.
+// Streets, service roads and paths beside fitted Seoul buildings.
 // Source geometry from OpenStreetMap contributors (ODbL). Keep the junctions
 // with public streets. Inside the lots, widths and turns are estimates.
 // After --write, refresh the playground input fingerprint with
@@ -13,7 +13,8 @@ const { tile, save } = editSeoulRoads();
 
 // A tile can be regenerated or edited independently. Only replace the known
 // source path, never another way that happens to occupy its old slot.
-function fit(tx, tz, i, c, before, after, width = c === 7 ? 2.6 : 5.2) {
+function fit(tx, tz, i, c, before, after, width = c === 7 ? 2.6 : 5.2,
+    originalWidth = c === 7 ? 2.6 : 5.2) {
   const road = tile(tx, tz).roads[i];
   const here = [tx, tz, i].join('/');
   assert.equal(road.c, c, here);
@@ -24,7 +25,7 @@ function fit(tx, tz, i, c, before, after, width = c === 7 ? 2.6 : 5.2) {
     return;
   }
   assert.deepEqual(points, before, here);
-  assert.equal(road.w, c === 7 ? 2.6 : 5.2, here);
+  assert.equal(road.w, originalWidth, here);
   road.pts = Float32Array.from(after);
   road.w = width;
 }
@@ -69,4 +70,25 @@ const corner = [4391.4,7527.3];
 const footway = [4387.7,7528.4, 4385.9,7529.8, 4384.4,7531.4, 4383,7536.1];
 fit(8, 15, 111, 4, [4391.2,7526.8, 4423.2,7514.4], [...corner, 4423.2,7514.4]);
 fit(8, 15, 112, 7, [4391.2,7526.8, ...footway], [...corner, ...footway]);
+
+// Sejong-daero 7-gil, OSM 176728951. The single 126 m chord from the
+// cross path to the fork cut two office fronts. Keep both junctions
+// and the cross path fixed. Estimate two lanes here, between the wider
+// northern section and the 6.5 m approach at the fork. Take the parallel
+// path around the bend on the east side of the carriageway.
+const north = [-503,568.4, -478.2,606.7, -471.8,616.4];
+const fork = [-403.2,721.8];
+fit(-1, 1, 111, 3, [...north, ...fork], [
+  ...north, -466.7,623.8, -459.5,632.3, -450.3,641.8, -442.9,650.1,
+  -437.4,657.2, -431.8,665.5, -423.8,678.2, -417.1,689.3, -412,698,
+  -408.5,705.3, -405.9,713.2, -404.6,718.2, ...fork,
+], 8, 10);
+const trail = [-500.2,560.5, -471.3,604.1, -463.2,616.8];
+const plaza = [-393.5,719.6, -380,724.8, -367.9,727.7,
+  -365.4,746, -363.8,748.2, -358.4,751.5];
+fit(-1, 1, 1, 7, [...trail, -406.2,704.1, ...plaza], [
+  ...trail, -454.5,629, -445.2,638.5, -437.8,646.8, -432.3,654,
+  -426.8,662.3, -418.7,674.9, -412,686, -407,694.7, -403.5,702,
+  -400.6,709.6, ...plaza,
+]);
 save(write);

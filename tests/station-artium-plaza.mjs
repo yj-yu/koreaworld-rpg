@@ -92,25 +92,28 @@ for (const key of ['road','roadSegs','coll','wall','glass','shop','det']) {
   assert.deepEqual(b[key],a[key],'Changed '+key);
 }
 for (const [,x,,z] of json('chunks/bake_7_6')) assert.equal(ground(x,z),old(x,z));
-// The sculpture and the bronze perimeter used to have three trees
+// The sculpture and the bronze perimeter used to have trees
 // in the paving. Compare all the surviving transforms, including roots.
 let cleared = 0;
 for (const key of ['trees0Mats','trees1Mats']) {
   let at=0;
-  for (let i=0;i<a[key].length;i+=16) {
-    const [x,y,z] = a[key].subarray(i+12,i+15);
+  // the worker sends null when a tile has no tree of this kind
+  const was = a[key] ?? new Float32Array(), now = b[key] ?? new Float32Array();
+  for (let i=0;i<was.length;i+=16) {
+    const [x,y,z] = was.subarray(i+12,i+15);
     if ((x-cx)**2+(z-cz)**2<rsq) {
       cleared++;
       continue;
     }
-    const row = b[key].subarray(at,at+16);
-    for(let k=0;k<16;k++) if(k!==13) assert.equal(row[k],a[key][i+k]);
+    const row = now.subarray(at,at+16);
+    for(let k=0;k<16;k++) if(k!==13) assert.equal(row[k],was[i+k]);
     assert.ok(Math.abs((ground(x,z)-old(x,z)) - (row[13]-y)) < .002,'tree base');
     at+=16;
   }
-  assert.equal(b[key].length,at);
+  assert.equal(now.length,at);
 }
-assert.equal(cleared,3,'remove trees only on the oval');
+// How many would stand there follows the sown density. The loop above checks that all of them go and no other tree does.
+assert.ok(cleared>=3,'the oval had trees to remove');
 
 const id='samseong-plaza';
 const meta=json('data/landmarks-meta'), sites=meta.meta.filter(e=>e.id===id);
@@ -332,7 +335,7 @@ for(const [u,v] of [[45.8002,70.2354],[56.9117,98.5950],[50.6474,85.6884],[25.97
   contact(p);
   assert.ok(Math.abs(top(p)-ground(p.x,p.z)-.065)<.004);
   assert.ok(['trees0Mats','trees1Mats'].some(key => {
-    for(let i=12;i<b[key].length;i+=16) if(Math.hypot(b[key][i]-p.x,b[key][i+2]-p.z)<.002) return true;
+    for(let i=12;i<(b[key]?.length ?? 0);i+=16) if(Math.hypot(b[key][i]-p.x,b[key][i+2]-p.z)<.002) return true;
   }),'empty surround');
 }
 const start=pos(77.36,98.76),end=pos(24,32);

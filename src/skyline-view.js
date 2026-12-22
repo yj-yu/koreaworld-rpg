@@ -4,7 +4,27 @@
 import * as THREE from './three-ns.js';
 import { planes, inSphere } from './shell-pool.js';
 
-export function skylineView(scene, blocks) {
+// The two middle rings of a block only move while the crowns of towers show,
+// from this uNight on (hlod.0.glsl). Before that five plain faces draw the same
+// picture with 10 triangles in place of 26. Nobody sees the buried underside.
+const CROWNS = .35;
+export function skylineBox() {
+  const g = new THREE.BoxGeometry(1, 1, 1, 1, 3, 1).translate(0, .5, 0);
+  const plain = [], rings = [], sides = [0, 1, 4, 5];
+  const from = [0, 8, 16, 20, 24, 32]; // first vertex of +x, -x, +y, -y, +z, -z
+  for (const f of sides) {
+    const v = from[f];
+    plain.push(v, v + 6, v + 1, v + 6, v + 7, v + 1);
+    for (let r = v; r < v + 6; r += 2) rings.push(r, r + 2, r + 1, r + 2, r + 3, r + 1);
+  }
+  const roof = [16, 18, 17, 18, 19, 17];
+  g.clearGroups();
+  g.setIndex([...plain, ...roof, ...rings]);
+  g.setDrawRange(0, plain.length + roof.length);
+  return g;
+}
+
+export function skylineView(scene, blocks, night) {
   const a = blocks.instanceMatrix.array, n = blocks.count;
   const groups = [], owner = new Uint32Array(n);
   // hlod.bin runs are already local. Bound each run of neighbouring boxes,
@@ -33,6 +53,12 @@ export function skylineView(scene, blocks) {
   for (const attr of [mat, rgb]) attr.onUpload(() => attr.clearUpdateRanges());
   draw.name = 'seoul-skyline';
   draw.frustumCulled = false;
+  // Index layout of skylineBox: plain sides, roof, ringed sides.
+  const sides = 24, { geometry } = draw, all = geometry.index.count;
+  draw.onBeforeRender = () => {
+    if (night?.value > CROWNS) geometry.setDrawRange(sides, all - sides);
+    else geometry.setDrawRange(0, sides + 6);
+  };
   scene.add(draw);
   const before = scene.onBeforeRender;
   let dirty = false;

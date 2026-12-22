@@ -1,13 +1,14 @@
 #ifdef CAR_COAT
 vec3 ctP=vCar;float ctSeed=.3,ctArch=0.,ctKind=vCoat<.5?0.:min(vCoat,3.);
 vec4 ctBox=vec4(.95,1.4,-1.7,1.3);float ctCab=1.,ctPark=0.,ctLat=0.;
-float ctFar=length(vViewPosition),ctNear=1.-smoothstep(24.,48.,ctFar),ctRough=.05,ctSpark=0.,ctSn=0.;
+float ctPale=0.,ctFar=length(vViewPosition),ctNear=1.-smoothstep(24.,48.,ctFar),ctRough=.05,ctSpark=0.,ctSn=0.;
 vec3 ctNm=normal,ctUp=viewMatrix[1].xyz;
 if(ctKind>.5&&ctKind<1.5){
 float hi=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)),lo=min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));
 float solid=max(smoothstep(.62,.8,lo),smoothstep(.55,.8,(hi-lo)/max(hi,.02))*smoothstep(.2,.5,hi));
 float flake=.55*(1.-solid);
-diffuseColor.rgb*=mix(1.,.68,smoothstep(.6,.9,lo));
+ctPale=smoothstep(.45,.8,lo);
+diffuseColor.rgb*=mix(1.,.62,ctPale);
 metalnessFactor=flake;
 roughnessFactor=mix(.5,.4,1.-solid);
 float cell=length(fwidth(ctP))*500.;
@@ -38,8 +39,8 @@ if(ctNear>0.){
 float side=1.-abs(dot(normal,ctUp));
 vec2 at=abs(dot(normal,ctUp))>.7?ctP.xz:vec2(ctP.x*.6+ctP.z,ctP.y);
 float low=1.-smoothstep(.2,.86,ctP.y),n=.4*ctN(at*vec2(4.,2.)+ctSeed*40.)+.35*ctN(at*vec2(47.,19.))+.25*ctN(at*vec2(170.,90.));
-float dirt=.1+.4*ctSeed*ctSeed;
-ctFilm=dirt*(.6*low*low*side+.06+.3*ctArch*ctArch)*(.4+1.2*n)*(ctKind>3.5?.6:ctKind>1.5?.3:1.);
+float dirt=.16+.4*ctSeed*ctSeed;
+ctFilm=dirt*(.95*low*low*side+.06+.45*ctArch*ctArch)*(.4+1.2*n)*(ctKind>3.5?.6:ctKind>1.5?.3:1.);
 ctFilm=clamp(ctFilm*ctNear*(1.-.55*uWet),0.,.72);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.19,.176)*(1.-.45*uWet),ctFilm*(ctKind<.5?.55:1.));
 roughnessFactor=mix(roughnessFactor,.88,ctFilm);metalnessFactor*=1.-ctFilm;
@@ -95,7 +96,7 @@ vec3 R=reflect(-V,ctNm),up=viewMatrix[1].xyz,world=vec3(0.);
 world=getIBLRadiance(V,ctNm,r);
 #endif
 world*=1.-.55*smoothstep(.0,-.35,dot(R,up))*(1.-smoothstep(.3,1.1,ctP.y));
-world*=mix(1.9*mix(1.,.55,smoothstep(.02,-.06,dot(R,up))),1.,F);
+world*=mix(1.9*(1.+ctPale*(1.-fleetNight)*mix(1.9,.8,max(dot(ctNm,up),0.)))*mix(1.,.55,smoothstep(.02,-.06,dot(R,up))),1.,F);
 float sun=0.;
 #if NUM_DIR_LIGHTS>0
 vec3 L=directLight.direction,H=normalize(L+V);

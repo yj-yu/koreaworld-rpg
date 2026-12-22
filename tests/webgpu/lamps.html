@@ -1,0 +1,58 @@
+<!doctype html><meta charset=utf-8>
+<script type=importmap>{"imports":{"three":"/src/webgpu/three.js","three/addons/":"/node_modules/three/examples/jsm/","three/src/":"/node_modules/three/src/","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>
+<script type=module>
+import * as T from 'three/webgpu';
+import { installVaryings } from '/src/webgpu/varyings.js';
+import { forgetBuilders, releaseUploads } from '/src/webgpu/memory.js';
+import { createPicture } from '/src/webgpu/pipeline.js';
+import { cityLamps, useCityLights } from '/src/webgpu/light/city-lights.js';
+import { createStreetGlow } from '/public/app-ext/street-glow.js';
+const W = 480, H = 270, X = 4200, Z = 7200; // about where Gangnam lies, far from the origin
+const box = (x, y, z, w, h, d, m) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(X + x, y, Z + z); return b; };
+// A night street in small: road, two walls, a person, cars, masts, a sign. Checked by tests/webgpu-lamps.mjs.
+window.start = async mode => {
+  const errors = [], old = console.error;
+  console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
+  const r = new T.WebGPURenderer({ canvas: Object.assign(document.createElement('canvas'), { width: W, height: H }), forceWebGL: mode === 'webgl2' });
+  r.setSize(W, H, false); useCityLights();
+  await r.init(); installVaryings(r.backend); forgetBuilders(r._nodes); releaseUploads(r._attributes);
+  if (mode === 'webgpu' && !r.backend.isWebGPUBackend) return { skipped: 'no WebGPU adapter' };
+  r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = .56; r.shadowMap.enabled = true;
+  r.applyPixelRatio = v => r.setPixelRatio(Math.min(1, v));
+  const out = new T.RenderTarget(W, H); r.setOutputRenderTarget(out);
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(60, W / H, .3, 24000);
+  scene.background = new T.Color(.004, .005, .01);
+  const road = new T.MeshStandardMaterial({ color: 0x4a4a4c, roughness: .85 }), wall = new T.MeshStandardMaterial({ color: 0x9a948a, roughness: .9 });
+  const paint = new T.MeshStandardMaterial({ color: 0xb8bcc0, roughness: .3, metalness: .3 }), cloth = new T.MeshStandardMaterial({ color: 0x8090a0, roughness: .9 });
+  const wet = new T.MeshStandardMaterial({ color: 0x202224, roughness: .2 });
+  const person = box(2.2, .85, -9, .5, 1.7, .4, cloth);
+  scene.add(box(0, -.5, 0, 700, 1, 700, road), box(-11, 5, -20, 4, 10, 60, wall), box(11, 5, -20, 4, 10, 60, wall), person, box(-2, .02, -12, 5, .05, 14, wet));
+  const cars = [[-2, -24, 0], [3, -26, Math.PI]].map(([x, z, yaw]) => { const m = box(x, .7, z, 1.85, 1.1, 4.5, paint); m.rotation.y = yaw; scene.add(m); return { active: true, wid: 1.85, len: 4.5, motion: [0, 0, 0, 0, X + x, 0, Z + z, 0, 0, yaw, 0] }; });
+  const sun = new T.DirectionalLight(0x8090b0, .05); sun.castShadow = true; sun.position.set(X - 300, 500, Z + 200); sun.target.position.set(X, 0, Z - 5);
+  scene.add(new T.HemisphereLight(0x8090b0, 0x302820, .12), sun, sun.target);
+  const lamps = [-8, -38, -68, -98, -128, -158, -188, -218].flatMap(z => [[-7.5, 1], [7.5, -1]].map(([x, s]) => ({ x: X + x, z: Z + z, hx: X + x + 2.2 * s, hz: Z + z, y: 0, yaw: 0 })));
+  const sign = [X + 8.8, 3.4, Z - 14, -1, 0, 0, 7, .5, .2, 1];
+  const lights = { glow: 1, version: 1, lamps, lowLamps: [[], []] };
+  const tile = { children: [{ userData: { signInfo: [], signNames: { lamps: [] } } }] };
+  const game = globalThis.__game = { env: { quality: 'high' }, streetlights: lights, traffic: { agents: [] }, streamer: { root: { children: [tile] } }, clockH: () => 20 };
+  const glow = createStreetGlow({ THREE: { ...T, WebGLRenderTarget: T.RenderTarget, ShaderMaterial: (await import('/src/webgpu/glsl-material.js')).GlslMaterial }, scene, sun, renderer: r });
+  let clock = 0;
+  camera.position.set(X, 1.7, Z + 4); camera.lookAt(X, 1.2, Z - 20);
+  let picture;
+  const api = window.api = {
+    errors, scene, camera, cityLamps, lights, cars, sign, game, r, T, X, Z, person,
+    use(quality) { game.env.quality = quality; picture = createPicture(r); picture.setSun(sun); api.picture = picture; return picture.tier; },
+    // on: which sources burn
+    light({ masts = true, traffic = false, signs = false }) {
+      lights.lamps = masts ? lamps : []; lights.version++; game.traffic.agents = traffic ? cars : [];
+      tile.children[0].userData.signInfo.length = signs ? 1 : 0; tile.children[0].userData.signNames.lamps = signs ? [sign] : [];
+      if (signs) tile.children[0].userData.signInfo[0] = [sign[0], sign[2], 3, '', 0, -1, 0, 2];
+      clock += 5000;
+    },
+    draw(n = 1) { for (let i = 0; i < n; i++) { clock += 300; glow.update(camera.position.x, 0, camera.position.z, clock, game); const now = performance.now; performance.now = () => clock; try { picture.render(scene, camera); } finally { performance.now = now; } } },
+    async shot() { const d = await r.readRenderTargetPixelsAsync(out, 0, 0, W, H); let s = ''; for (let y = 0; y < H; y++) { const at = (mode === 'webgpu' ? y : H - 1 - y) * W * 4; for (let i = 0; i < W * 4; i++) s += String.fromCharCode(d[at + i]); } return btoa(s); },
+  };
+  return { ok: true };
+};
+window.ready = true;
+</script>

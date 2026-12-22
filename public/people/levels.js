@@ -18,7 +18,7 @@ export const TINY = 9;        // below this (90 m) the fifth shape: the points o
 // The stores hold everybody `near` allows at once (tests/people-levels.mjs counts it): one that is short keeps people coarse.
 export const QUALITY = {
   high: { near: [4, 14, 46], people: 320, flock: 1400, art: { skin: 2048, big: 1024, bigLayers: 28, small: 256, smallLayers: 96 }, stores: { skin: [160e3, 640e3], eyes: [12e3, 44e3], teeth: [18e3, 90e3], lash: [50e3, 160e3], cloth: [250e3, 1200e3], prop: [70e3, 230e3], hair: [520e3, 1300e3], far: [480e3, 2100e3] }, upload: 2 },
-  phone: { near: [2, 6, 24], people: 160, flock: 420, art: { skin: 1024, big: 512, bigLayers: 28, small: 256, smallLayers: 64 }, stores: { skin: [62e3, 310e3], eyes: [6e3, 22e3], teeth: [8e3, 40e3], lash: [26e3, 80e3], cloth: [120e3, 580e3], prop: [32e3, 100e3], hair: [240e3, 620e3], far: [250e3, 1080e3] }, upload: 1 },
+  phone: { near: [1, 4, 16], people: 160, flock: 420, art: { skin: 1024, big: 512, bigLayers: 18, small: 256, smallLayers: 64 }, stores: { skin: [41e3, 205e3], eyes: [4e3, 15e3], teeth: [6e3, 27e3], lash: [18e3, 53e3], cloth: [80e3, 383e3], prop: [22e3, 66e3], hair: [159e3, 410e3], far: [250e3, 1080e3] }, upload: 1 },
 };
 const NEAR = ['skin', 'eyes', 'lash', 'cloth', 'hair', 'teeth', 'prop'];
 

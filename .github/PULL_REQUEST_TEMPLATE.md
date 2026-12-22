@@ -4,6 +4,8 @@
 ## What changed
 <!-- A place, building color, campus, asset or code change. Coordinates or a screenshot help review. -->
 
+Cost: <!-- What it adds for players: `none`, or measured draws, triangles, ms and MB, such as `+1 draw, +0.05 ms`. / 플레이어에게 더하는 비용: 없음 또는 잰 값 -->
+
 ## Checks
 - [ ] 작업을 마쳤고 이 PR은 일반 PR 상태입니다. / Work is complete and this PR is ready for review.
 - [ ] Reviewed `npm run ci:plan` and ran `npm run ci:related` for the changed features

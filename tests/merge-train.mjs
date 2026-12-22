@@ -4,23 +4,30 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { admit, assemble, blame, failedTests, missing, nextTrials, publishing, split, within } from '../scripts/merge-train.mjs';
+import { lastGood } from '../scripts/live-check.mjs';
+import { admit, assemble, blame, failedTests, missing, nextTrials, publishing, rank, split, tooCostly, within } from '../scripts/merge-train.mjs';
 import { narrow, plan, splitChecks } from '../scripts/ci-tests.mjs';
 
 const home = { full_name: 'a/b' };
 const pr = { draft: false, base: { ref: 'main', repo: home }, head: { sha: 'x', repo: home } };
 const run = { status: 'completed', conclusion: 'success', html_url: 'u', created_at: '2026-01-01T10:00:00Z' };
-assert.deepEqual(admit(pr, run), { go: true });
-assert.ok(admit({ ...pr, draft: true }, run).wait);
-assert.ok(admit(pr, undefined).wait);
-assert.ok(admit(pr, { ...run, status: 'in_progress', conclusion: null }).wait);
-assert.ok(admit(pr, { ...run, conclusion: 'cancelled' }).wait);
-assert.ok(admit(pr, { ...run, conclusion: 'failure' }).out);
-assert.ok(admit({ ...pr, base: { ...pr.base, ref: 'other' } }, run).out);
+assert.deepEqual(admit(pr, [run]), { go: true });
+assert.ok(admit({ ...pr, draft: true }, [run]).wait);
+assert.ok(admit(pr, []).wait);
+assert.ok(admit(pr, [{ ...run, status: 'in_progress', conclusion: null }]).wait);
+assert.ok(admit(pr, [{ ...run, conclusion: 'cancelled' }]).out, 'a check that ran out of time does not wait forever');
+assert.ok(admit(pr, [{ ...run, conclusion: 'failure' }]).out);
+assert.ok(admit({ ...pr, base: { ...pr.base, ref: 'other' } }, [run]).out);
+// Only the full check counts, and a label that started nothing hides nothing.
+const quick = { ...run, display_title: 'Quick, Title' }, full = { ...run, display_title: 'Full, Quick, a title' };
+assert.ok(admit(pr, [quick]).wait);
+assert.ok(admit(pr, [{ ...run, conclusion: 'skipped' }, full, quick]).go);
+assert.ok(admit(pr, [{ ...run, conclusion: 'skipped' }, quick]).wait);
+assert.ok(admit(pr, [{ ...full, status: 'queued', conclusion: null }, full]).go, 'the same commit does not wait for a second pass');
 const fork = { ...pr, head: { sha: 'x', repo: { full_name: 'c/b' } } };
-assert.ok(admit(fork, run, '2026-01-01T09:00:00Z').out, 'a push after the label needs a new look');
-assert.ok(admit(fork, run, undefined).out);
-assert.ok(admit(fork, run, '2026-01-01T11:00:00Z').go);
+assert.ok(admit(fork, [run], '2026-01-01T09:00:00Z').out, 'a push after the label needs a new look');
+assert.ok(admit(fork, [run], undefined).out);
+assert.ok(admit(fork, [{ ...run, created_at: '2026-01-01T11:00:05Z' }, run], '2026-01-01T11:00:00Z').go, 'the label itself starts a run');
 
 // Drive the same steps as `run` with a pretend check. Everyone good lands, and only the bad ones leave.
 function drive(prs, fails) {
@@ -117,7 +124,21 @@ assert.equal(publishing([site(0, 'a', 'success')], 'b', 20 * 60e3), 'now');
 assert.equal(publishing([site(9, 'b', 'cancelled'), site(0, 'a', 'success')], 'b', 21 * 60e3), 'now', 'a cancelled deploy does not count');
 for (const done of ['success', null]) assert.equal(publishing([site(0, 'b', done)], 'b', 60 * 60e3, true), 'done');
 assert.equal(publishing([site(0, 'b', 'failure')], 'b', 20 * 60e3), 'now', 'a failed deploy is tried again');
+assert.equal(publishing([site(30, 'b', 'failure'), site(0, 'b', 'failure')], 'b', 90 * 60e3), 'done', 'a build that failed twice waits for a repair');
+assert.equal(lastGood([{ id: 9, conclusion: 'success' }, { id: 5, conclusion: 'success' }, { id: 6, conclusion: 'failure' }, { id: 3, conclusion: 'success' }], 7).id, 5);
+assert.equal(lastGood([{ id: 9, conclusion: 'success' }], 7), null);
+assert.deepEqual([{ labels: [{ name: 'urgent' }], body: '' }, { labels: [], body: 'x\n**Cost:** +1 draw, -170 MB' }, { labels: [], body: 'Cost: none' }, { labels: [], body: null }].map(rank), [0, 1, 2, 2]);
 assert.doesNotMatch(readFileSync('.github/workflows/pages.yml', 'utf8'), /^  push:/m, 'only the train publishes');
+// A change to what players run states its cost, and a large one waits.
+const page = ['src/main.js'];
+assert.equal(tooCostly('', ['tests/a.mjs', 'docs/a.md', 'public/i18n/en.json']), null);
+assert.match(tooCostly(null, page), /no `Cost:` line/);
+for (const ok of ['Cost: none', 'Text\r\n\r\n**Cost:** none, shader constants only\r\n', '- Cost: +1 draw, +5k triangles, +0.05 ms, +1 MB', 'Cost: -3 draws, -0.4 ms', 'Cost: +5 draws, -6 draws (PR 749)', '비용: 없음']) assert.equal(tooCostly(ok, page), null, ok);
+assert.match(tooCostly('Cost: +12 draws, +0.1 ms', page), /adds 12 draws\./);
+assert.match(tooCostly('Cost: +9 draws, -4 draws', page), /adds 5 draws\./);
+assert.match(tooCostly('Cost: +1.2M triangles', page), /1200000 triangles/);
+assert.match(tooCostly(readFileSync('.github/PULL_REQUEST_TEMPLATE.md', 'utf8'), page), /no `Cost:` line/, 'an unfilled template states nothing');
+assert.match(tooCostly('Cost: not measured', page), /neither/);
 // The job that can write must take its code from main only.
 const yml = readFileSync('.github/workflows/merge-train.yml', 'utf8');
 assert.match(yml, /ref: main/);
@@ -130,6 +151,11 @@ const checks = readFileSync('.github/workflows/checks.yml', 'utf8');
 assert.match(checks, /workflow_dispatch:[\s\S]*permissions:\n  contents: read\n/);
 assert.doesNotMatch(checks, /secrets\./);
 // A PR and a train must pass the same jobs, or a check could be lost on the way to main.
-const jobs = text => text.slice(text.indexOf('\njobs:')).replace(/^ *#.*\n/gm, '').replace(/if: (?:always\(\)|\$\{\{ !cancelled\(\) \}\})/, 'if: gate');
+const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
+assert.match(ci, /^run-name: \$\{\{ .+ && 'Quick' \|\| 'Full' \}\}, /m);
+const quickRule = /github\.event_name == 'pull_request' && startsWith\(github\.head_ref, 'claude\/'\)(?: && !contains\(github\.event\.pull_request\.labels\.\*\.name, '[\w ]+'\))+/g;
+assert.equal(new Set(ci.match(quickRule)).size, 1, 'the name and the plan of a run must agree');
+assert.equal(ci.match(quickRule).length, 2);
+const jobs = text => text.slice(text.indexOf('\njobs:')).replace(/^ *#.*\n/gm, '');
 assert.equal(jobs(checks), jobs(readFileSync('.github/workflows/ci.yml', 'utf8')), 'checks.yml must match ci.yml');
 console.log('[PASS] Merge train boarding, splitting, joined commits and trust boundary');

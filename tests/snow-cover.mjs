@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import * as THREE from '../src/three-ns.js';
 import { createWeatherSystem } from '../src/weather.js';
 globalThis.document ??= { createElement: () => ({ width: 64, height: 64, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) };
+// 시계는 늘 그 시의 20분에서 시작한다. 정시 직전 몇 분에는 물기가 거의 다 말라, 앞에서 뿌린 비의 남은 물기(ground.wet)가 더 커서 어긋났다
+const now = Date.now.bind(Date), shift = 20 * 6e4 - now() % 36e5; Date.now = () => now() + shift;
 const NOW = { v: { temperature_2m: -2, rain: 0, snowfall: 0, weather_code: 0, wind_speed_10m: 1, wind_direction_10m: 0, visibility: 20000, snow_depth: 0.04 } };
 const HR = { v: null }, URLS = [];
 globalThis.fetch = async url => (URLS.push(String(url)), { ok: true, json: async () => (/air-quality/.test(url) ? { current: { pm2_5: 10, pm10: 20 } } : { current: NOW.v, hourly: HR.v }) });

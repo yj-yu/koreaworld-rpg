@@ -89,13 +89,14 @@ const RAIN_V = HEAD + `
   // 빠르게 달리면 같은 물이 더 긴 줄기로 퍼져 옅어진다
   alpha *= mix(inversesqrt(max(1., speed * ${EXPOSURE.toFixed(5)} / .16)), 1., card);
   alpha *= fade * uAmt * mix(1., smoothstep(9., 16., far), uCover);
-  vUv = vec4(position.x, position.y, cols, aSeed.w * 91.7 + rnd * 13.);
+  vUv = vec4(position.x, position.y, (position.x * .5 + .5) * cols / 16. + floor(rnd * 16.) / 16., position.y);
   vInfo = vec4(card, alpha, len / (cards * 2.) , 0.);
   vLight = lampLight(p) * uWhite;
   gl_Position = projectionMatrix * vec4(c, 1.);
   if (max(a.z, a.z - t.z) > -.2 || alpha < .004) gl_Position = vec4(0., 0., 2., 1.);
 }`;
 const COLOR = `uniform vec3 uSky;
+uniform sampler2D uSheet;
 varying float vShade;
 uniform float uBright;
 varying vec4 vUv;
@@ -108,17 +109,9 @@ const RAIN_F = COLOR + `void main() {
   float y = vUv.y;
   float a = (1. - x * x) * smoothstep(0., .22, y) * smoothstep(1., .55, y);
   if (vInfo.x > .5) {
-    // 한 장에 여러 줄기: 세로 칸마다 자리, 길이, 밝기가 다른 줄
-    float f = (x * .5 + .5) * vUv.z;
-    float id = floor(f);
-    float h = hash(id * 7.13 + vUv.w);
-    float g = hash(id * 3.71 + vUv.w * 1.7);
-    float rows = 3. + floor(g * 4.);
-    float s = fract(y * rows + h);
-    float line = max(0., 1. - abs(fract(f) - .5 - (h - .5) * .3) * 2.6);
-    float on = smoothstep(0., .08, s) * smoothstep(.5, .3, s) * step(.42, hash(id + floor(y * rows + h) * 17.3 + vUv.w));
+    // Many streaks on one sheet: one read of the prepared picture
     float rim = (1. - x * x) * smoothstep(0., .25, y) * smoothstep(1., .75, y);
-    a = rim * (line * on * (.5 + g) + .13);
+    a = rim * texture2D(uSheet, vUv.zw).g;
   }
   gl_FragColor = vec4(uSky * uBright * vShade + vLight, min(1., a * vInfo.y));` + FOOT;
 
@@ -153,7 +146,10 @@ const SNOW_V = HEAD + `
   float grain = clamp(floor(2. * cards / (uPx * z * 2.8)), 3., 34.);
   float alpha = mix(smoothstep(.25, .6, z) * pow(thin, .95) * 1.25 / (1. + h * .55), smoothstep(box.x * .14, box.x * .26, far) * mix(.66, .5, step(2.5, layer)) * uDense, card);
   alpha = min(alpha, .95) * fade * uAmt * mix(1., smoothstep(9., 16., far), uCover);
-  vUv = vec4(position.x, yy * (1. + h), grain, aSeed.w * 91.7 + rnd * 13.);
+  float turn = aSeed.w * 91.7 + rnd * 13.;
+  vUv = vec4(position.x, yy * (1. + h), 0., turn);
+  // A sheet of flakes: turn and shift the picture for every sheet
+  if (card > .5) vUv.zw = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * vUv.xy * grain / 32. + aSeed.xy;
   vInfo = vec4(card, alpha, h, mix(.75, .1, max(smoothstep(.0, .004, blur), smoothstep(.4, 2.5, h))));
   vLight = lampLight(p) * uWhite;
   gl_Position = projectionMatrix * vec4(c, 1.);
@@ -162,17 +158,7 @@ const SNOW_V = HEAD + `
 const SNOW_F = COLOR + `void main() {
   float a = 0.;
   if (vInfo.x > .5) {
-    // 한 장에 여러 송이: 크기가 다른 칸 두 벌을 기울여 겹쳐 줄 맞춘 무늬가 보이지 않게
-    for (int i = 0; i < 2; i++) {
-      float o = float(i);
-      vec2 g = vec2(vUv.x * .8 + vUv.y * (.6 - o), vUv.y * .8 - vUv.x * (.6 - o)) * vUv.z * mix(.5, .29, o) + 40. + vUv.w;
-      vec2 id = floor(g);
-      float h = hash(id.x * 7.13 + id.y * 31.7 + vUv.w);
-      float q = hash(id.x * 13.7 + id.y * 5.31 + vUv.w * 1.3 + o);
-      vec2 d = fract(g) - vec2(.22 + .56 * h, .22 + .56 * q);
-      a += max(0., 1. - length(d) * mix(4.6, 9., fract(h * 7.7))) * step(.38, fract(q * 9.1)) * mix(.35, 1., fract(h * 23.));
-    }
-    a = (a + .06) * smoothstep(1., .6, length(vUv.xy));
+    a = texture2D(uSheet, vUv.zw).r * smoothstep(1., .6, length(vUv.xy));
   } else {
     // 둥근 점이 아니라 뭉친 송이: 가장자리를 씨앗마다 다르게 우그린다
     float y = max(abs(vUv.y) - vInfo.z, 0.) * sign(vUv.y);
@@ -261,13 +247,36 @@ function quads(THREE, n, pick, rnd) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4)); g.setIndex(new THREE.BufferAttribute(ix, 1));
   return g;
 }
-// 열둘마다 가까운 층 3, 가운데 8, 여러 줄기 장 1(다섯에 하나는 먼 장막): 앞에서부터 잘라도(약한 비) 층 비율이 그대로
-export const layerOf = i => i % 12 === 11 ? ((i / 12 | 0) % 5 === 4 ? 3 : 2) : i % 4 === 1 ? 0 : 1;
+// 먼 비와 눈은 한 장에 여러 줄기나 송이를 담은 넓은 장으로 그린다. 장이 화면을 여러 번 덮으므로 무늬를 미리 그려 두고 픽셀마다 한 번만 읽는다.
+//   빨강은 눈송이(네 변이 이어짐), 초록은 빗줄기(가로로 이어지는 열여섯 줄, 세로가 장 하나)
+const SHEET = 256;
+export function sheetPixels(rnd) {
+  const n = SHEET, snow = new Float32Array(n * n).fill(.12), data = new Uint8Array(n * n * 4), wall = x => Math.min(1, Math.max(0, x)), ease = x => (x = wall(x)) * x * (3 - 2 * x);
+  for (const [flakes, cell] of [[320, 16], [100, 28]]) for (let i = 0; i < flakes; i++) {
+    const cx = rnd() * n, cy = rnd() * n, r = cell / (4.6 + 4.4 * rnd()), a = .35 + .65 * rnd(), k = Math.ceil(r);
+    for (let y = -k; y <= k; y++) for (let x = -k; x <= k; x++) {
+      const px = Math.floor(cx) + x, py = Math.floor(cy) + y, d = Math.hypot(px + .5 - cx, py + .5 - cy);
+      if (d < r) snow[(py & n - 1) * n + (px & n - 1)] += a * (1 - d / r);
+    }
+  }
+  const lines = [0, 1].map(() => Array.from({ length: 16 }, () => ({ h: rnd(), g: rnd(), rows: 3 + Math.floor(rnd() * 4), on: Array.from({ length: 8 }, () => rnd() > .42) })));
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let rain = .24;
+    for (let j = 0; j < 2; j++) {
+      const f = (x + .5) / n * 16 + j * .5, L = lines[j][Math.floor(f) & 15], t = (y + .5) / n * L.rows + L.h, s = t % 1;
+      if (L.on[Math.floor(t)]) rain += Math.max(0, 1 - Math.abs(f % 1 - .5 - (L.h - .5) * .3) * 2.6) * ease(s / .08) * ease((.5 - s) / .2) * (.5 + L.g);
+    }
+    const i = y * n + x; data[i * 4] = 255 * wall(snow[i]); data[i * 4 + 1] = 255 * wall(rain); data[i * 4 + 3] = 255;
+  }
+  return data;
+}
+// 스물넷마다 가까운 층 6, 가운데 17, 넓은 장 1(다섯에 하나는 먼 장막): 앞에서부터 잘라도(약한 비) 층 비율이 그대로
+export const layerOf = i => i % 24 === 23 ? ((i / 24 | 0) % 5 === 4 ? 3 : 2) : i % 4 === 1 ? 0 : 1;
 
 export function createPrecip({ THREE, scene, root }) {
   let seed = 7; const rnd = () => { seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0; let t = Math.imul(seed ^ (seed >>> 12), 0x297a2d39); return ((t ^ (t >>> 15)) >>> 0) / 4294967296; };
   const V = () => new THREE.Vector3(), sky = { get value() { return scene.fog?.color || white; } }, white = new THREE.Color(.6, .62, .65);
-  const lamp = new Float32Array(LAMPS * 4), shared = { uOff: { value: V() }, uEye: { value: V() }, uPx: { value: .002 }, uCover: { value: 0 }, uGlow: { value: 0 }, uCity: { value: 0 }, uLamp: { value: lamp }, uSky: sky };
+  const lamp = new Float32Array(LAMPS * 4), shared = { uOff: { value: V() }, uEye: { value: V() }, uPx: { value: .002 }, uCover: { value: 0 }, uGlow: { value: 0 }, uCity: { value: 0 }, uLamp: { value: lamp }, uSky: sky, uSheet: { value: null } };
   const sets = {}, cur = V(), last = V(), eye = V(), size = new THREE.Vector2();
   let seen = false, under = 0, underT = 0, lampT = 0, lamps = [], indoor = false, time = 0, cursor = 0;
   const G = () => globalThis.__game;
@@ -278,7 +287,13 @@ export function createPrecip({ THREE, scene, root }) {
     shared.uPx.value = 2 / (camera.projectionMatrix.elements[5] * Math.max(1, rt?.height || renderer.getDrawingBufferSize(size).y));
     const f = sets.splash?.mesh; if (f) { const b = SPLASH_BOX, bx = Math.floor(p.x / b), bz = Math.floor(p.z / b), u = f.material.uniforms; u.uBase.value.set(bx, 0, bz); u.uCam.value.set(p.x - bx * b, p.y, p.z - bz * b); }
   };
+  const sheet = () => {
+    const t = new THREE.DataTexture(sheetPixels(rnd), SHEET, SHEET);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+    return t;
+  };
   const make = (key, geo, vertexShader, fragmentShader, extra) => {
+    shared.uSheet.value ||= sheet();
     const uniforms = { ...shared, uAmt: { value: 0 }, uTime: { value: 0 }, uBright: { value: 1 }, ...extra };
     const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     mesh.name = 'precip-' + key; mesh.frustumCulled = false; mesh.renderOrder = 4; mesh.onBeforeRender = aim; mesh.visible = false;
@@ -353,5 +368,5 @@ export function createPrecip({ THREE, scene, root }) {
     }
     if (on.snow) run('snow', snow, SNOW_FALL, .45, 1.5 - .3 * night);
   }
-  return { get on() { return seen; }, update, sets, uniforms: shared, dispose() { for (const { mesh } of Object.values(sets)) { root.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); } } };
+  return { get on() { return seen; }, update, sets, uniforms: shared, dispose() { shared.uSheet.value?.dispose(); for (const { mesh } of Object.values(sets)) { root.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); } } };
 }

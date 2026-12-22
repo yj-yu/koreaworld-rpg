@@ -35,7 +35,7 @@ The console says why, in one line that begins with `[people] back to the earlier
 | `on` | Player, citizens and roles get new bodies. Walking, sitting, jumping, phone and night run without an error |
 | `late` | Packs stop loading in the middle of a visit: everybody changes back, whole and in their pose |
 
-One scene alone: `npm run people:check -- late`. `SHOT=<folder>` saves a picture. CI runs `off` and `missing` (`tests/people-fallback.mjs`). It does not run `on` and `late`, because the packs are not in the repository.
+One scene alone: `npm run people:check -- late`. `SHOT=<folder>` saves a picture. CI runs `off` and `missing` (`tests/people-fallback.mjs`). It does not run `on` and `late`.
 
 ## Present tests and their new versions
 
@@ -106,7 +106,7 @@ export const ON = false;   // true면 실사풍 인물, false면 지금까지의
 | `on` | 플레이어, 시민, 역할 인물이 새 몸을 입고 걷기, 앉기, 뛰기, 전화, 밤이 오류 없이 돎 |
 | `late` | 방문 도중 묶음을 못 받게 되면 모두 온전한 몸과 자세로 돌아옴 |
 
-CI는 `off`와 `missing`만 돌립니다. 묶음이 저장소에 없어서 `on`과 `late`는 직접 돌려야 합니다.
+CI는 `off`와 `missing`만 돌립니다. `on`과 `late`는 직접 돌려야 합니다.
 
 ### 지금 시험과 새 시험
 

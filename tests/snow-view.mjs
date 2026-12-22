@@ -36,13 +36,17 @@ assert.equal(lum(gap, 0, .485), gap, 'clear weather unchanged');
 // 2. road snow masks (uSnow 1; rdSn is how much snow the traffic leaves, before the noise breaks its rim)
 const car = stmt(road, 'float edge=S(hw-1.35,hw-.55,absA)', 'rdRough=mix(rdRough,.77');
 const carText = car.slice(0, car.indexOf('rdGrime=')).replace('if(uSnow>.001){', '').replace(/\\\n/g, '\n');
-const cv = (absA, o = {}) => run(carText, { hw: 5, absA, al: 100, isRbt: 0, jDist: 10, wt: o.wt ?? 0, rdAx: .02, boxW: 0, laneU: o.laneU ?? .5, rdSn: 0,
+const cv = (absA, o = {}) => run(carText, { hw: 5, absA, al: 100, isRbt: 0, jDist: o.jDist ?? 18, vR01L: { xz: 0 }, laidOver: () => .5, wt: o.wt ?? 0, rdAx: .02, boxW: 0, laneU: o.laneU ?? .5, rdSn: 0,
   vec2: x => x, trN: () => o.noise ?? .5, mod: (a, b) => a - b * Math.floor(a / b), mix: (a, b, t) => a + (b - a) * t }, ['rdSn']).rdSn;
 assert.ok(cv(4.9) < .15, 'gutter 0.1 m from the kerb runs with melt water ' + cv(4.9));
 assert.ok(cv(4.4) > .9, 'snow band 0.6 m from the kerb ' + cv(4.4));
 assert.ok(cv(1, { wt: 1 }) < .35, 'tyre track pressed away ' + cv(1, { wt: 1 }));
 for (const noise of [0, .5, 1]) assert.ok(cv(1, { laneU: 0, noise }) > cv(1, { wt: 1, noise }) + .05, 'more snow on the lane line than in the track');
 assert.ok(cv(1, { laneU: 0 }) > cv(1, { laneU: .5 }), 'snow holds longest on the lane line');
+// where wheels turn on the junction, asphalt and paint share one cover (laidOver)
+for (const wt of [0, 1]) assert.ok(Math.abs(cv(1, { wt, jDist: 2 }) - .5) < 1e-9, 'junction asphalt follows laidOver');
+assert.match(road, /if\(paint\)rdSn=max\(rdSn,[^;]*laidOver\(vR01L\.xz\)\);/);
+assert.match(road, /if\(paint&&rdSn>[.\d]+\)discard;/, 'covered paint gives way to the snow on the asphalt');
 const jn = stmt(road, 'rdSn=S(hw-1.35,hw-.55,abs(ac))', ';}');
 const jv = ac => run(jn, { hw: 5, ac, rdSn: 0 }, ['rdSn']).rdSn;
 assert.ok(jv(4.9) < .01 && jv(4.4) > .9 && jv(2) === 0, 'junction marks: gutter gap, band, centre clear');

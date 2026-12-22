@@ -19,6 +19,46 @@
       if (a) { S.setItem('koop.app', a); document.documentElement.classList.add('koop-app', 'koop-' + a); window.__koopApp = a; }
     } catch {} })();
   </script>
+  <script>
+    // 지난 페이지가 어떻게 끝났는지 기기에만 남긴다(koop.ends, 최근 20건, 좌표 없음). 휴대폰 브라우저는 메모리가 모자라면
+    // 아무 신호 없이 페이지를 닫고 다시 불러온다. pagehide 없이 끝난 페이지가 그 경우라, 놀던 중이었다면 같은 자리에서 저절로 잇는다.
+    (() => { try {
+      const S = sessionStorage, W = window, D = document, K = 'koop.run', t0 = Date.now();
+      const read = (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } };
+      const note = (why, r) => { try {
+        const a = read(localStorage, 'koop.ends') || [];
+        a.push({ at: new Date().toISOString().slice(0, 19), why, sec: Math.round((r.t - r.t0) / 1e3), play: !!r.play, tex: r.tex, geo: r.geo, heap: r.heap, build: r.build });
+        localStorage.setItem('koop.ends', JSON.stringify(a.slice(-20)));
+      } catch {} };
+      const old = read(S, K), run = { t0, t: t0, build: '', crashes: [] };
+      if (old && !old.end) {
+        const why = old.hid ? 'background' : 'closed-by-browser';
+        note(why, old);
+        run.crashes = (old.crashes || []).filter(t => t0 - t < 6e5);
+        if (!old.hid) run.crashes.push(t0);
+        // 10분 안에 세 번째면 저절로 시작하지 않고 그 자리만 골라 둔다. 켜자마자 다시 닫히는 고리를 끊는다.
+        if (old.play && old.lat && t0 - old.t < (old.hid ? 36e5 : 3e5) && !S.getItem('koop.resume'))
+          S.setItem('koop.resume', JSON.stringify({ lat: old.lat, lon: old.lon, t: t0, go: run.crashes.length < 3 }));
+      }
+      const save = () => { try { S.setItem(K, JSON.stringify(run)); } catch {} };
+      const at = W.__koopRun = () => {
+        const g = W.__game, P = g?.st?.pos, O = g?.manifest?.origin, I = g?.renderer?.info;
+        run.t = Date.now(); run.hid = D.hidden;
+        run.build ||= D.querySelector('script[data-build]')?.dataset.build || '';
+        run.play = !!P && D.getElementById('loading')?.style.display === 'none';
+        if (run.play && O && isFinite(P.x) && isFinite(P.z)) { run.lat = +(O.lat - P.z / O.kz).toFixed(5); run.lon = +(O.lon + P.x / O.kx).toFixed(5); }
+        if (I) { run.tex = I.memory.textures; run.geo = I.memory.geometries; }
+        run.heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : undefined;
+        save(); return run;
+      };
+      at(); setInterval(() => { if (!D.hidden) at(); }, 3e3);
+      D.addEventListener('visibilitychange', at);
+      addEventListener('pagehide', () => { run.end = 1; save(); });
+      addEventListener('pageshow', e => { if (e.persisted) { delete run.end; at(); } });
+      addEventListener('webglcontextlost', () => note('graphics-lost', at()), true);
+      W.__koopEnd = why => note(why, at());
+    } catch {} })();
+  </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
   <script>
     // 언어: English가 기본, 한국어는 한 번 눌러 전환 (저장된 선택 우선, ?lang=ko|en 주소로도 고름)
@@ -1179,10 +1219,15 @@
     // WebGPU 화면에서 넘어온 경우에만 받는다 (public/lib/come-back.js)
     try { if (sessionStorage.getItem('seoulworld-rpg.back.v1')) import(new URL('lib/come-back.js', document.baseURI).href).then(m => m.comeBack()).catch(() => {}); } catch {}
   </script>
+  <script>
+    // 속도 표시와 비교 (public/app-ext/speed-card.js): 새 그래픽 시험 페이지, ?meter=1, 비교가 이어질 때만 받는다
+    try { if (window.__koopClassic || /[?&]meter=1\b/.test(location.search) || sessionStorage.getItem('seoulworld-rpg.speed.v1')) import(new URL('app-ext/speed-card.js', document.baseURI).href).then(m => { window.__koopSpeed = m.speedCard(); }).catch(() => {}); } catch {}
+  </script>
   <script type="module" src="/src/main.js"></script>
   <script>
     // 배포 도중에 열려 있던 탭: 메모리의 옛 코드가 새 형식 청크, 지형 타일을 받으면 땅과 도로가 빠진다.
-    // 청크나 지형을 못 풀었을 때(streamer가 koop:skew를 보냄), 같은 오류가 프레임마다 되풀이될 때, 모듈을 못 불러올 때만 새 빌드인지 보고 지금 자리로 다시 불러온다.
+    // 청크나 지형을 못 풀었을 때(streamer가 koop:skew를 보냄), 같은 오류가 프레임마다 되풀이될 때, 모듈을 못 불러올 때만 새 빌드인지 본다.
+    // 놀이 중에는 절대 저절로 다시 불러오지 않고 누르면 옮겨 가는 알림만 띄운다. 새 배포 31초 뒤 놀던 화면이 처음부터 다시 로딩됐다(2026-12-23 사용자 아이폰).
     // 10분 넘게 숨겨졌다 돌아왔을 때는 저절로 다시 불러오지 않는다: 배포가 몇 분마다 있어 폰에서 앱을 잠깐 바꿨다 오면
     // 로딩이 처음부터 다시 시작됐다(2026-12-12 사용자 아이폰). 옛 해시 JS는 pages-keep-assets가 남겨 두므로 옛 탭도 계속 돈다.
     // 대신 누르면 다시 불러오는 작은 알림만 띄운다.
@@ -1195,6 +1240,7 @@
       const en = () => document.documentElement.lang === 'en';
       const go = () => {
         const g = window.__game, P = g && g.st && g.st.pos;
+        window.__koopEnd?.('new-version');
         // 지금 자리는 주소(?lat)가 아니라 sessionStorage에 한 번만 남긴다. 주소에 남기면 그 뒤 새로고침마다 빙의 고르기와 랜덤 시민 시작이 꺼졌다.
         // 다시 불러온 페이지는 로딩이 끝나면 저절로 시작해 그 자리로 가고, 깃든 시민은 npc-ui가 저장값으로 되살린다
         const O = g && g.manifest && g.manifest.origin, on = document.getElementById('loading')?.style.display === 'none';
@@ -1215,18 +1261,20 @@
           const t = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '');
           const m = t.match(/<script[^>]*type="module"[^>]*src="([^"]*assets\/[^"]+)"/), ni = t.match(/data-build="([^"]+)"/)?.[1], nx = m && m[1] + ' ' + ni;
           if (!nx || nx === cur + ' ' + id) return;
-          if (!force) { offer(); return; }
+          // 로딩이 막 시작됐을 때만 바로 옮겨 간다. 한참 기다린 화면이나 놀던 화면은 되돌리지 않는다.
+          const playing = () => document.getElementById('loading')?.style.display === 'none';
+          if (!force || playing()) { offer(); return; }
+          if (performance.now() > 8e3) { const w = setInterval(() => { if (playing()) { clearInterval(w); setTimeout(offer, 4e3); } }, 2e3); return; }
           if (sessionStorage.getItem('koop.skew') === nx) return;
           sessionStorage.setItem('koop.skew', nx);
-          const tt = document.getElementById('toast'); if (tt) { tt.textContent = en() ? 'A new version is out. Reloading here.' : '새 버전이 나와 이 자리에서 다시 불러옵니다.'; tt.style.display = 'block'; tt.style.opacity = 1; }
-          setTimeout(go, document.getElementById('loading')?.style.display === 'none' ? 1200 : 0);
+          go();
         } catch {}
       };
       addEventListener('koop:skew', () => check(1));
       // 배포 뒤 10분 동안 브라우저는 옛 index.html을 다시 쓸 수 있다. 옛 코드가 새 데이터를 받으면 가로수가 통째로 사라졌다(2026-12-22).
       // 시작할 때 작은 번호 파일로 확인하고, 새 빌드가 있으면 놀이를 시작하기 전에 옮겨 간다.
       if (id) fetch((location.pathname.split('/').pop() || 'index.html') + '.id', { cache: 'no-store' }).then(r => r.ok ? r.text() : id)
-        .then(now => { if (now.trim() !== id) check(document.getElementById('loading')?.style.display === 'none' ? 0 : 1); }).catch(() => {});
+        .then(now => { if (now.trim() !== id) check(1); }).catch(() => {});
       // 새 빌드가 있을 때만, 빌드마다 한 번만 다시 불러온다. 같은 빌드의 버그라면 그대로 둔다.
       let last = '', same = 0;
       addEventListener('error', e => { if (!e.message) return; same = e.message === last ? same + 1 : 1; last = e.message; if (same === 30) check(1); });

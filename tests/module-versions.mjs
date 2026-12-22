@@ -105,13 +105,15 @@ try {
 // The reload: only for a newer build, once per build, and never for a bug in the same build.
 const guard = html.split('<script>').map(s => s.split('</script>')[0]).find(s => s.includes('koop.skew'));
 const main = /<script[^>]*type="module"[^>]*src="([^"]+)"/.exec(html)[1], build = /data-build="([^"]+)"/.exec(html)[1];
-async function visit(server, storage, act, started = true) {
+async function visit(server, storage, act, started = true, ms = 900) {
   const on = {}; let reloads = 0;
-  runInNewContext(guard, { window: {}, console, Date, JSON, isFinite, setTimeout: (f, ms) => { if (ms < 5000) f(); },
+  // `started` false: the page is loading for `ms`; true: the player is in the world.
+  const toast = visit.toast = { style: {} };
+  runInNewContext(guard, { window: {}, performance: { now: () => ms }, setInterval: () => 0, clearInterval() {}, console, Date, JSON, isFinite, setTimeout: (f, ms) => { if (ms < 5000) f(); },
     sessionStorage: { getItem: k => storage[k] ?? null, setItem: (k, v) => { storage[k] = v; } },
     location: { pathname: '/', search: '', reload: () => reloads++ }, fetch: async u => ({ ok: true, text: async () => String(u).endsWith('.id') ? started ? build : /data-build="([^"]+)"/.exec(server)[1] : server }),
     addEventListener: (k, f) => { on[k] = f; },
-    document: { documentElement: { lang: 'en' }, getElementById: k => k === 'loading' && !started ? { style: {} } : null, addEventListener() {},
+    document: { documentElement: { lang: 'en' }, getElementById: k => k === 'loading' ? { style: { display: started ? 'none' : '' } } : k === 'toast' ? toast : null, addEventListener() {},
       querySelector: s => s.includes('data-build') ? { dataset: { build } } : { getAttribute: () => main } } });
   act(on);
   for (let i = 0; i < 3; i++) await new Promise(r => setImmediate(r));
@@ -120,13 +122,53 @@ async function visit(server, storage, act, started = true) {
 const freeze = on => { for (let i = 0; i < 100; i++) on.error({ message: 'r is not a function' }); };
 const newer = html.replace('data-build="' + build, 'data-build="newone'), session = {};
 assert.equal(await visit(html, {}, freeze), 0, 'a bug in the current build does not reload');
-assert.equal(await visit(newer, session, freeze), 1, 'a mixed page moves to the new build');
-assert.equal(await visit(newer, session, freeze), 0, 'no second reload for the same build');
+assert.equal(await visit(newer, session, freeze), 0, 'the page never reloads by itself during play');
+assert.match(visit.toast.textContent, /Tap to reload/, 'it offers the new build instead');
+assert.equal(await visit(newer, {}, freeze, false), 1, 'a mixed page that has just begun to load moves to the new build');
+assert.equal(await visit(newer, {}, freeze, false, 20000), 0, 'a long loading screen does not start over');
 assert.equal(await visit(newer, {}, on => { for (let i = 0; i < 29; i++) on.error({ message: 'once ' + i }); }), 0, 'separate errors do not reload');
-assert.equal(await visit(newer, {}, on => on.unhandledrejection({ reason: { message: 'Failed to fetch dynamically imported module: x' } })), 1);
+assert.equal(await visit(newer, {}, on => on.unhandledrejection({ reason: { message: 'Failed to fetch dynamically imported module: x' } })), 0);
+assert.match(visit.toast.textContent, /Tap to reload/);
 // An old page from the cache moves on before play, once, and a current page stays.
 const again = {}, idle = () => {};
 assert.equal(await visit(newer, again, idle, false), 1, 'an old page reloads at start');
 assert.equal(await visit(newer, again, idle, false), 0, 'and does not loop when the server still answers with it');
 assert.equal(await visit(html, {}, idle, false), 0);
-console.log('[PASS] Content keys on', modules, 'modules, workers and data, and one reload per new build');
+
+// A page that the browser closed without a word leaves a note, and play goes on from the same place.
+const journal = html.split('<script>').map(s => s.split('</script>')[0]).find(s => s.includes('koop.ends'));
+function open(tab, device, { hidden = false, play = true, now = 1e12 } = {}) {
+  const on = {}, box = o => ({ getItem: k => o[k] ?? null, setItem: (k, v) => { o[k] = String(v); } });
+  const document = { hidden, addEventListener: (k, f) => { on[k] = f; }, querySelector: () => ({ dataset: { build: 'b1' } }),
+    getElementById: () => ({ style: { display: play ? 'none' : '' } }) };
+  const window = { __game: { st: { pos: { x: 100, z: -200 } }, manifest: { origin: { lat: 37.5, lon: 127, kx: 88000, kz: 111000 } }, renderer: { info: { memory: { textures: 5, geometries: 7 } } } } };
+  class Clock extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
+  runInNewContext(journal, { window, document, sessionStorage: box(tab), localStorage: box(device), performance: {}, Date: Clock, JSON, Math, isFinite,
+    setInterval: () => 0, addEventListener: (k, f) => { on[k] = f; } });
+  return on;
+}
+const ends = d => JSON.parse(d['koop.ends'] || '[]').map(e => e.why), resume = t => { const r = JSON.parse(t['koop.resume'] || 'null'); delete t['koop.resume']; return r; };
+{
+  const tab = {}, device = {};
+  open(tab, device); assert.equal(resume(tab), null, 'a first visit starts normally');
+  open(tab, device, { now: 1e12 + 6e4 }).pagehide(); // the browser closed the first page
+  assert.deepEqual(ends(device), ['closed-by-browser']);
+  const back = resume(tab);
+  assert.deepEqual([back.lat, back.lon, back.go], [37.5018, 127.00114, true]);
+  assert.ok(!/37\.|127\./.test(device['koop.ends']), 'the note holds no place');
+  open(tab, device, { now: 1e12 + 7e4 }); // reloaded by hand
+  assert.equal(resume(tab), null, 'an ordinary reload starts normally');
+  assert.equal(ends(device).length, 1);
+  for (const [i, go] of [[1, true], [2, true], [3, false]]) { open(tab, device, { now: 1e12 + 7e4 + i * 1e4 }); assert.equal(resume(tab).go, go, 'the third time it waits for a tap'); }
+}
+{
+  const tab = {}, device = {};
+  open(tab, device, { hidden: true }); open(tab, device, { now: 1e12 + 12e5 });
+  assert.deepEqual(ends(device), ['background']); assert.equal(resume(tab).go, true);
+}
+{
+  const tab = {}, device = {};
+  open(tab, device, { play: false }); open(tab, device, { now: 1e12 + 9e3 });
+  assert.equal(resume(tab), null, 'a page closed while loading has no place to return to');
+}
+console.log('[PASS] Content keys on', modules, 'modules, workers and data, no reload during play, and play goes on after the browser closes a page');

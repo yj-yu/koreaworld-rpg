@@ -28,7 +28,7 @@ class Mouth:
                 for u in np.linspace(0, 1, COLS):
                     s = a + (b - a) * u; p, n = arch(s, .27, .34); k = 2 * u - 1; round_ = 1 - abs(k) ** 3; tip = hh[i] * (1 - .10 * abs(k) ** 4 - (.10 * abs(k) if i in (3, 8) else 0))
                     for r, (y, out) in enumerate(((1.55, -.012), (1.05, .004), (.96, .010), (.55, .020), (.12, .012), (0, -.004), (.35, -.045))):
-                        d = out * (round_ if r in (2, 3, 4) else 1) - (.012 * abs(k) ** 6 if 1 < r < 5 else 0); P.append([p[0] + n[0] * d, sign * (y * tip + (-.058 if part == 'upper' else .046)), p[1] + n[1] * d + back]); U.append([(abs(i - 5.5) - .5 + (u if i > 5 else 1 - u)) / 6 * .5 + (0 if part == 'upper' else .5), r / (ROWS - 1) * .8])
+                        d = out * (round_ if r in (2, 3, 4) else 1) - (.012 * abs(k) ** 6 if 1 < r < 5 else 0); P.append([p[0] + n[0] * d, sign * (y * tip + (-.030 if part == 'upper' else .030)), p[1] + n[1] * d + back]); U.append([(abs(i - 5.5) - .5 + (u if i > 5 else 1 - u)) / 6 * .5 + (0 if part == 'upper' else .5), r / (ROWS - 1) * .8])
                     cols += 1
             for i in range(cols - 1):
                 a = at + i * ROWS + np.arange(ROWS - 1); q = np.stack([a, a + ROWS, a + ROWS + 1, a + 1], 1); F.append(q if sign > 0 else q[:, ::-1])

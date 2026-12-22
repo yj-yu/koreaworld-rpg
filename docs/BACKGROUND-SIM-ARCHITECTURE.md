@@ -1,0 +1,126 @@
+# 백그라운드 시민, 도시, 국가 시뮬레이션 아키텍처 / Background Citizen, City, and Nation Simulation Architecture
+
+[한국어](#백그라운드-시민-도시-국가-시뮬레이션-아키텍처) | [English](#background-citizen-city-and-nation-simulation-architecture)
+
+---
+
+## 백그라운드 시민, 도시, 국가 시뮬레이션 아키텍처
+
+KO-OP의 백그라운드 시뮬레이션 v2는 브라우저 게임 클라이언트에 어떤 연산이나 번들 부담도 주지 않고(`src/`, `index.html`, `bootJS`, `totalJS`, Draw Calls 변경 0), 서버 백그라운드에서 시민, 도시(서울 25개 자치구), 국가(17개 시도, 228개 시군구), 현실 격차 감사를 하나의 닫힌 루프로 돌리는 3서비스 구조입니다.
+
+### 4계층 폐루프 구조
+
+1. **미시 시민 이동 계층 (`research/nationsim/backbone.py`, 기본 포트 `8765`)**
+   - GPU(RTX 5080 CUDA 12.8) 또는 NumPy CPU에서 200만에서 1,000만 명의 시민 일과, 통근, 통학, 여가, 이동 상태를 1인당 52바이트 구조로 시뮬레이션합니다.
+   - 플레이어 접속 시 빠른 활성 틱(`0.25s`), 무접속 시 유휴 틱(`2.0s` 또는 `5.0s`)으로 자동 전환되며, `DaySchedule`을 통해 전국 및 시도별 날씨와 이벤트 충격을 즉시 반영합니다.
+2. **미시 시민 심리 및 사회 진화 계층 (`research/seoulsim/society/mind-service.mjs` + `social-loop.mjs`, 기본 포트 `8787`)**
+   - `public/npc/psyche.js`와 `public/data/npc/psyche.json`을 재사용해 각 시민의 Big-5 성향, 생활만족도, 외로움, 스트레스, 정(jeong), 눈치(nunchi), 일일 기분 상태를 계산합니다.
+   - 백그라운드 사회 라운드(`POST /social-tick`)에서 같은 지역과 인맥을 중심으로 시민 간 만남이 일어나며, Deffuant 제한 신뢰 모형으로 정책 여론이 수렴하고 독립 연쇄 방식으로 주요 뉴스가 구전 전파됩니다.
+   - `POST /world-brief`로 거시 경제와 기상 특보, 정책 뉴스를 받아 시민의 기억, 기분, 대화 응답에 반영하고, `GET /sentiment`로 집계된 시민 심리를 상위 계층에 되돌려 줍니다.
+3. **중시 도시 + 거시 국가 시뮬레이션 계층 (`research/seoulsim/macro-service.mjs`, 기본 포트 `8788`)**
+   - 기존의 검증된 순수 엔진(`public/economy/econ-core.js`, `public/gov/gov-model.js`, `public/gov/gov-nation.js`, `research/seoulsim/society/diffusion.mjs`)을 그대로 재사용해 서울 25개 자치구와 전국 17개 시도, 228개 시군구의 물가, 기준금리, 고용, 임대료, 상가 공실, 공공서비스 혼잡도, 만족도, 지지율, 여론을 연속 계산합니다.
+   - `POST /micro`로 미시 활동 분포, 혼잡도, 시민 심리를 받아 경제 충격항에 제한적으로 피드백하고, 게임 일수가 7일 단위를 넘으면 주간 틱을 자동 진행합니다.
+   - `POST /policy`로 서울, 국가, 거시경제 정책 레버를 실시간 조정하고, `POST /shock`로 기상 특보(`weather`), 폭염(`heatwave`), 지역 축제(`festival`), 대중교통 파업(`transit_strike`), 물가 충격(`inflation_shock`), 재정 부양(`fiscal_stimulus`)을 주입합니다.
+   - `GET /directives`로 `DaySchedule` 오버라이드와 `mind-service`용 `worldBrief`를 발행하고, `GET /news`로 한국어와 영어 속보 피드를 제공합니다.
+4. **현실 격차 감사 및 폐루프 커플러 (`research/nationsim/sim_audit.py`, `research/nationsim/macro_bridge.py`)**
+   - `MacroCoupler`가 백본의 네트워크 스레드풀에서 비동기로 `backbone <-> macro-service <-> mind-service`를 주기적으로 동기화하므로, GPU 시뮬레이션 틱 루프는 네트워크 I/O 때문에 멈추지 않습니다.
+   - `RealityAuditor`는 실시간 시뮬레이션 결과를 저장소의 정적 공공 통계(서울 25개 구 시간대별 생활인구 `living-pop-gu-2025.json`, KOSIS 17개 시도 인구 `kosis_calib.json`, 한국은행 물가 목표 2.0%, 실업률, KOSIS 외로움과 KDCA 스트레스 기준치)와 대조해 `GET /api/audit`으로 `ok`, `drift`, `alert` 상태와 우선순위별 현실 격차 목록을 보고합니다.
+
+### 데이터 흐름
+
+```
+[backbone.py :8765]  --POST /micro (활동, 혼잡도, 시민 심리)-->  [macro-service.mjs :8788]
+        ^                                                                  |
+        | <-- GET /state, /directives, /news (DaySchedule + worldBrief) ---+
+        |
+        +--- POST /world-brief, POST /social-tick ---> [mind-service.mjs :8787]
+        ^                                                      |
+        +----------- GET /sentiment (기분, 외로움, 스트레스) ----+
+        |
+        +--- RealityAuditor (실측 공공 통계 vs 모형 추정) ---> GET /api/audit, /api/context, /api/oracle
+```
+
+### 원자적 상태 저장과 복구
+
+세 서비스 모두 임시 파일 작성 후 원자적 교체(`os.replace` 또는 `fs.renameSync`) 방식으로 체크포인트를 남깁니다.
+
+- `backbone-state.json`: 시계, 틱 수, 활동 분포, 밀집 타일, 거시 요약, 감사 요약
+- `macro-state.json`: 주차, 게임 일수, 서울 및 전국 경제 상태, 정책, 진행 중 충격, 뉴스, 여론 코호트
+- `minds-cold.jsonl`: 시민별 기억, 기분, 심리 상태, 인맥(최대 16명), 의견, 인지 뉴스
+
+### 최신 연구 반영 (Simile, Percy Liang 등) 및 매 주기 한국 통계 보정
+
+1. **생애사 인터뷰 기반 시민 접지와 3인 전문가 회고 (`research/seoulsim/society/simile-grounding.mjs`)**
+   - Park, Zou, Shaw, Hill, Cai, Morris, Willer, Percy Liang, Bernstein (2024/2025, *Generative Agent Simulations of 1,000 People*, Simile)의 방법론을 실시간 백그라운드 서비스에 적용했습니다.
+   - 얇은 인구통계 프롬프트 대신 10개 문항의 한국어 생애사 인터뷰(주거, 월세와 전세 부담, 통근, 가족 돌봄, 이웃 신뢰, 경제 전망 등)와 심리학자, 경제학자, 사회학자 3인의 전문가 회고, 생애 핵심 기억을 시민 승격 시 연결합니다. 실제 동의된 인터뷰 전사본도 `opts.transcripts[id]`로 바로 주입할 수 있습니다.
+   - `POST /api/panel`과 `GET /api/panel`에서 KOSIS 성인 연령 사후 층화 가중을 적용한 시민 패널 설문과 행동경제학 미니게임(독재자 게임 나눔 비율, 공공재 기여, 최후통첩 최소 수락선)을 실행합니다.
+2. **분산 축소(Variance Compression) 방지 및 다양성 감사 (`sim_audit.py`)**
+   - LLM 및 규칙 기반 시뮬레이션이 평균값으로 과도하게 수렴하는 문제(Bisbee et al. 2024, Santurkar et al. 2023)를 감시하기 위해 `RealityAuditor`가 패널 설문의 표준편차 비율(`sdRatioVsRef`), 리커트 엔트로피, 재검사 일관성(`testRetestConsistency`)을 매 주기 점검합니다.
+   - 의견 표준편차가 하한(`varianceFloor`, 기본 `0.30`) 아래로 붕괴하면 `mind-service`가 평균을 보존하는 완만한 분산 복원(`POST /calibrate`)을 적용합니다.
+3. **매 주기 한국 공공 통계 칼만 이득 보정 (`kr-calibration-anchors.json`, `korean-calibrator.mjs`, `kr_calibrator.py`)**
+   - 한국은행(물가 목표 2.0%, 기준금리 3.25%, 금리 파급 탄력성), 통계청(소비자물가, 기업생멸 폐업률, 합계출산율, 고령화율, 삶의 질 6.4/10), KOSIS(17개 시도 인구, 외로움 21.1%), 질병관리청(스트레스 인지율 25.9%), 서울 생활인구(`OA-15439`), 한국 접촉 조사(Son et al. 2025, 일평균 4.81명) 실측 기준표(`measured: true`)를 사용합니다.
+   - 시뮬레이션 추정치(`estimated: true`)를 정적 숫자로 덮어쓰지 않고, 제한된 칼만 이득 `K`(기본 `0.25`)으로 오차 수정 보정을 수행합니다. 진행 중인 충격이나 플레이어 정책 실험이 있을 때는 이득을 자동 감쇠(`x 0.25`, `x 0.40`)해 반사실적 정책 효과를 보존하며, 모든 보정 이력은 `GET /api/calibration` 원장(Calibration Ledger)에 투명하게 남깁니다.
+
+### 실행과 검증
+
+```bash
+# 3개 서비스 통합 원커맨드 실행 (Linux / WSL2, GPU 없으면 CPU 자동 폴백)
+./scripts/run-rtx5080-server.sh
+
+# 개별 서비스 수동 실행
+npm run sim:macro -- --port 8788 --state-dir .cache/nationsim-state
+npm run sim:mind -- --port 8787 --state-file .cache/nationsim-state/minds-cold.jsonl
+python3 research/nationsim/backbone.py --profile rtx5080-dev --macro http://127.0.0.1:8788 --minds http://127.0.0.1:8787 --state-dir .cache/nationsim-state
+
+# 백그라운드 시뮬레이션 전체 단위 + Simile 접지 + 한국 통계 보정 + 3서비스 E2E 테스트
+npm run test:bg-sim
+```
+
+### 정직한 모형 추정 고지
+
+모든 시민 심리, 여론, 뉴스, 거시 경제, 행정 만족도, 패널 설문, 현실 격차 감사 수치는 공공 통계로 보정된 시뮬레이션 **모형 추정치(`estimated: true`)**입니다. 감사와 보정 원장에서는 공공 원자료(`measured`)와 시뮬레이션 결과(`estimated`)를 항상 분리해 기록합니다.
+
+---
+
+## Background Citizen, City, and Nation Simulation Architecture
+
+KO-OP Background Simulation v2 runs citizen mobility, Simile interview-grounded citizen minds and social evolution, Seoul 25-gu city macroeconomics and governance, nationwide 17-sido / 228-sigungu simulation, periodic Korean-statistics Kalman calibration, and live reality-gap auditing entirely on the server side with **zero browser client cost** (`src/`, `index.html`, `bootJS`, `totalJS`, and Draw Calls remain untouched).
+
+### Four-Layer Closed-Loop Architecture
+
+1. **Micro Citizen Mobility Layer (`research/nationsim/backbone.py`, default port `8765`)**
+   - Simulates 2M to 10M citizens at 52 bytes per agent on an RTX 5080 GPU (CUDA 12.8) or NumPy CPU fallback.
+   - Switches automatically between active (`0.25s`) and idle (`2.0s` or `5.0s`) ticks, and applies national or regional weather/event shocks live through `DaySchedule`.
+2. **Micro Citizen Psyche, Simile Grounding, and Social Evolution (`research/seoulsim/society/mind-service.mjs`, `social-loop.mjs`, `simile-grounding.mjs`, default port `8787`)**
+   - Reuses `public/npc/psyche.js` and `public/data/npc/psyche.json` for Big-5 traits, life satisfaction, loneliness, stress, jeong, nunchi, and daily mood.
+   - Applies Park, Percy Liang, Bernstein et al. (2024/2025, *Generative Agent Simulations of 1,000 People* / Simile) by attaching a 10-question Korean life-story interview, 3 domain expert reflections (psychologist, economist, sociologist), and biographical anchor memories to each promoted mind (with drop-in support for consented transcripts via `opts.transcripts[id]`).
+   - Runs background social encounters (`POST /social-tick`), KOSIS age-weighted citizen panel surveys with behavioral economics games and variance-compression diagnostics (`POST /panel-survey`), macro world-brief ingestion (`POST /world-brief`), and bounded population calibration plus anti-mode-collapse dispersion recovery (`POST /calibrate`).
+3. **Meso City + Macro Nation Layer (`research/seoulsim/macro-service.mjs`, `korean-calibrator.mjs`, `kr-calibration-anchors.json`, default port `8788`)**
+   - Reuses existing pure models (`public/economy/econ-core.js`, `public/gov/gov-model.js`, `public/gov/gov-nation.js`, `research/seoulsim/society/diffusion.mjs`) to step Seoul's 25 districts and Korea's 17 provinces / 228 municipalities continuously.
+   - Performs periodic bounded Kalman-gain assimilation (`POST /calibrate`, `GET /calibration`) against measured Korean economic benchmarks (Bank of Korea, Statistics Korea) with automatic gain dampening during active shocks or policy experiments.
+4. **Reality-Gap Auditor and Periodic Calibration Coupler (`research/nationsim/sim_audit.py`, `kr_calibrator.py`, `macro_bridge.py`)**
+   - `MacroCoupler` synchronizes all three services off the simulation thread (`http_pool`), so GPU ticks never stall on network I/O.
+   - `RealityAuditor` compares live simulated distributions and panel diversity (`sdRatioVsRef`, `testRetestConsistency`, KOSIS loneliness/life-sat, Seoul 25-gu living population, KOSIS 17-sido shares) against static public references (`GET /api/audit`).
+   - `KoreanStatsCalibrator` orchestrates periodic calibration cycles (`GET /api/calibration`, `POST /api/calibration/run`) and maintains a transparent Calibration Ledger separating `measured` Korean statistics from `estimated` model states.
+
+### Atomic Checkpointing and Recovery
+
+All three services persist state atomically via temp file plus atomic rename (`os.replace` / `fs.renameSync`) periodically and on graceful shutdown (`SIGINT`, `SIGTERM`, or `--stop-on-stdin-close`):
+
+- `backbone-state.json`: authoritative clock, tick counters, activity mix, top occupied tiles, macro summary, and audit summary
+- `macro-state.json`: week, game day, Seoul and national economy states, active policies, shocks, news ring buffer, opinion cohort, and calibration ledger
+- `minds-cold.jsonl`: per-citizen memories, mood, psyche snapshot, strongest social ties (capped at 16), topic opinions, known news, and grounding references
+
+### Running and Testing
+
+```bash
+# One-command 3-service workstation launch (auto CPU fallback if no GPU)
+./scripts/run-rtx5080-server.sh
+
+# Run full unit + Simile grounding + Korean calibration + live 3-service E2E test suite
+npm run test:bg-sim
+```
+
+### Honest Model-Estimate Disclosure
+
+All simulated mobility, citizen psychology, interview grounding, opinions, panel surveys, news, economic indicators, and governance scores are **model estimates (`estimated: true`)**, not real-time censuses or forecasts. Every `RealityAuditor` check and `KoreanStatsCalibrator` ledger entry keeps static public references (`measured`) strictly separate from live model outputs (`estimated`).

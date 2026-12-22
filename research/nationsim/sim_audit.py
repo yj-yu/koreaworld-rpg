@@ -1,0 +1,1395 @@
+"""Live simulation vs real-world calibration auditor for nationsim.
+
+Compares live simulated outputs (activity mix, spatial density, Seoul 25-gu
+presence, city/nation macro indicators, and citizen sentiment) against static
+public reference statistics shipped in the repository.
+
+Measured public reference values and simulated model estimates are kept
+strictly separate in every check entry. Audit outputs are calibration
+diagnostics for a model, never real-time census measurements or predictions.
+"""
+from __future__ import annotations
+
+import json
+import math
+import time
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from .plans import ACT_NAMES
+
+DEFAULT_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+AUDIT_DISCLAIMER = (
+    "Model calibration audit comparing simulated estimates against static public reference statistics."
+)
+
+# Public reference constants used when optional JSON files are absent.
+# Sources documented in research/seoulsim/data/economy-kr.json, korea-targets.json,
+# and research/seoulsim/psyche-fit.mjs.
+BOK_INFLATION_TARGET_PCT = 2.0          # Bank of Korea medium-term CPI target (%)
+DEFAULT_UNEMPLOYMENT_PCT = 3.5          # economy-kr.json assumptions.unemploymentRate (0.035)
+DEFAULT_CPI_YOY_REF_PCT = 2.7           # Statistics Korea CPI YoY reference (Nov 2026)
+DEFAULT_AGE65_SHARE_PCT = 20.03         # Statistics Korea / MOIS age 65+ share (%)
+DEFAULT_TFR = 0.75                      # Statistics Korea 2024 TFR
+REF_LONELINESS_RATE = 0.211             # KOSIS 2023 age 19+ loneliness rate (21.1%)
+REF_STRESS_RATE = 0.259                 # KDCA 2024 stress perception rate (25.9%)
+REF_LIFE_SAT_10 = 6.4                   # Statistics Korea Quality of Life (0-10 scale)
+REF_PANEL_SD_RATIO = 1.0                # Human survey dispersion ratio benchmark (Bisbee et al. 2024)
+
+
+def _is_finite_num(val: Any) -> bool:
+    if isinstance(val, bool) or val is None:
+        return False
+    try:
+        return math.isfinite(float(val))
+    except (TypeError, ValueError):
+        return False
+
+
+def _to_float(val: Any) -> float | None:
+    if not _is_finite_num(val):
+        return None
+    return float(val)
+
+
+def _first_num(obj: Any, paths: tuple[tuple[str, ...], ...]) -> float | None:
+    """Return the first finite numeric value found along nested dict key paths."""
+    if not isinstance(obj, dict):
+        return None
+    for path in paths:
+        cur: Any = obj
+        ok = True
+        for key in path:
+            if isinstance(cur, dict) and key in cur:
+                cur = cur[key]
+            else:
+                ok = False
+                break
+        if ok:
+            v = _to_float(cur)
+            if v is not None:
+                return v
+    return None
+
+
+def _norm_rate_fraction(val: float) -> float:
+    """Normalize a rate that may be passed as a 0..1 fraction or 0..100 percentage."""
+    return val / 100.0 if val > 1.0 else val
+
+
+def _norm_rate_pct(val: float) -> float:
+    """Normalize a rate to percentage points (0..100)."""
+    return val * 100.0 if 0.0 <= val <= 1.0 else val
+
+
+def _norm_score_100(val: float) -> float:
+    """Normalize a satisfaction score that may be 0..1 or 0..100 to 0..100."""
+    return val * 100.0 if 0.0 <= val <= 1.5 else val
+
+
+def _to_numpy(engine: Any, arr: Any) -> np.ndarray:
+    B = getattr(engine, "B", None)
+    if B is not None and hasattr(B, "to_numpy"):
+        return np.asarray(B.to_numpy(arr))
+    return np.asarray(arr)
+
+
+def _pearson(a: np.ndarray, b: np.ndarray) -> float | None:
+    if a.size < 2 or b.size < 2 or a.size != b.size:
+        return None
+    sa = float(np.std(a))
+    sb = float(np.std(b))
+    if sa <= 1e-12 or sb <= 1e-12:
+        return None
+    r = float(np.corrcoef(a, b)[0, 1])
+    return r if math.isfinite(r) else None
+
+
+class RealityAuditor:
+    """Evaluates live simulation snapshots against measured public reference data."""
+
+    def __init__(self, repo_root: Path | str | None = None):
+        self.repo_root = Path(repo_root) if repo_root is not None else DEFAULT_REPO_ROOT
+        self.sources: list[str] = []
+
+        # Loaded measured reference baselines
+        self.seoul_gu_code_by_key: dict[str, str] = {}
+        self.seoul_living_pop: dict[str, dict[str, list[float]]] = {}  # code -> {"wd": [24], "we": [24]}
+        self.kosis_sido_shares: dict[str, float] = {}
+        self.kosis_total_pop: int | None = None
+
+        self.ref_bok_cpi_target_pct: float = BOK_INFLATION_TARGET_PCT
+        self.ref_cpi_yoy_pct: float = DEFAULT_CPI_YOY_REF_PCT
+        self.ref_unemployment_pct: float = DEFAULT_UNEMPLOYMENT_PCT
+        self.ref_base_rate_pct: float = 3.25
+        self.ref_age65_share_pct: float = DEFAULT_AGE65_SHARE_PCT
+        self.ref_tfr: float = DEFAULT_TFR
+        self.ref_loneliness_rate: float = REF_LONELINESS_RATE
+        self.ref_stress_rate: float = REF_STRESS_RATE
+        self.ref_life_sat_10: float = REF_LIFE_SAT_10
+
+        self._load_references()
+
+    def _read_json(self, rel_path: str) -> dict | None:
+        path = self.repo_root / rel_path
+        if not path.is_file():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+        if isinstance(data, dict):
+            self.sources.append(rel_path)
+            return data
+        return None
+
+    def _load_references(self) -> None:
+        # 1. Seoul 25-gu code <-> name map from world-static.json
+        ws = self._read_json("public/data/world-static.json")
+        if ws and isinstance(ws.get("districts"), list):
+            for d in ws["districts"]:
+                code = str(d.get("code") or "").strip()
+                name = str(d.get("name") or "").strip()
+                if code and name:
+                    self.seoul_gu_code_by_key[f"서울/{name}"] = code
+
+        # 2. Seoul 25-gu hourly living population (OA-15439, 2025)
+        lp = self._read_json("research/seoulsim/data/living-pop-gu-2025.json")
+        if lp and isinstance(lp.get("tot"), dict):
+            for code, rec in lp["tot"].items():
+                if not isinstance(rec, dict):
+                    continue
+                wd = rec.get("wd")
+                we = rec.get("we")
+                if isinstance(wd, list) and len(wd) == 24 and isinstance(we, list) and len(we) == 24:
+                    self.seoul_living_pop[str(code)] = {
+                        "wd": [float(v) for v in wd],
+                        "we": [float(v) for v in we],
+                    }
+
+        # 3. KOSIS 17-sido resident registration totals
+        kc = self._read_json("research/nationsim/data/kosis_calib.json")
+        if kc and isinstance(kc.get("sido"), list) and isinstance(kc.get("sido_pop"), list):
+            sidos = kc["sido"]
+            pops = kc["sido_pop"]
+            if len(sidos) == len(pops) and len(sidos) > 0:
+                total = sum(int(p) for p in pops if _is_finite_num(p))
+                if total > 0:
+                    self.kosis_total_pop = total
+                    self.kosis_sido_shares = {
+                        str(s): float(p) / float(total) for s, p in zip(sidos, pops)
+                    }
+
+        # 4. Macro economy measured references
+        eco = self._read_json("research/seoulsim/data/economy-kr.json")
+        if eco:
+            pol = eco.get("policy") or {}
+            cpi = _to_float((pol.get("cpiYoY") or {}).get("value"))
+            if cpi is not None:
+                self.ref_cpi_yoy_pct = cpi
+            br = _to_float((pol.get("baseRate") or {}).get("value"))
+            if br is not None:
+                self.ref_base_rate_pct = br
+            assump = eco.get("assumptions") or {}
+            ur = _to_float(assump.get("unemploymentRate"))
+            if ur is not None and ur > 0:
+                self.ref_unemployment_pct = _norm_rate_pct(ur)
+
+        # 5. National demography measured targets
+        kt = self._read_json("research/seoulsim/data/korea-targets.json")
+        if kt:
+            tfr = _to_float((kt.get("births2024") or {}).get("nationalTfr"))
+            if tfr is not None and tfr > 0:
+                self.ref_tfr = tfr
+            age65 = _to_float((kt.get("ageStructure") or {}).get("national65"))
+            if age65 is not None and age65 > 0:
+                self.ref_age65_share_pct = age65
+
+        # 6. Optional unified Korean calibration anchors (graceful fallback if absent)
+        anc = self._read_json("research/seoulsim/data/kr-calibration-anchors.json")
+        if anc:
+            lonely = _first_num(
+                anc,
+                (
+                    ("psycheAndSocial", "lonelinessRate"),
+                    ("psyche", "lonelyRate", "value"),
+                    ("psyche", "lonelyRate"),
+                    ("psyche", "lonelinessRate", "value"),
+                    ("psyche", "lonelinessRate"),
+                    ("social", "lonelyRate", "value"),
+                    ("social", "lonelyRate"),
+                    ("kosis", "lonelyRate", "value"),
+                    ("kosis", "lonelyRate"),
+                    ("lonelyRate", "value"),
+                    ("lonelyRate",),
+                ),
+            )
+            if lonely is not None and lonely > 0:
+                self.ref_loneliness_rate = _norm_rate_fraction(lonely)
+            stress = _first_num(
+                anc,
+                (
+                    ("psycheAndSocial", "stressPerceptionRate"),
+                    ("psyche", "stressRate", "value"),
+                    ("psyche", "stressRate"),
+                    ("social", "stressRate", "value"),
+                    ("social", "stressRate"),
+                    ("kdca", "stressRate", "value"),
+                    ("kdca", "stressRate"),
+                    ("stressRate", "value"),
+                    ("stressRate",),
+                ),
+            )
+            if stress is not None and stress > 0:
+                self.ref_stress_rate = _norm_rate_fraction(stress)
+            life_sat = _first_num(
+                anc,
+                (
+                    ("psycheAndSocial", "meanLifeSatisfaction10"),
+                    ("psyche", "lifeSat10", "value"),
+                    ("psyche", "lifeSat10"),
+                    ("psyche", "meanLifeSat", "value"),
+                    ("psyche", "meanLifeSat"),
+                    ("social", "lifeSat10", "value"),
+                    ("social", "lifeSat10"),
+                    ("qualityOfLife", "lifeSat10", "value"),
+                    ("qualityOfLife", "lifeSat10"),
+                    ("lifeSat10", "value"),
+                    ("lifeSat10",),
+                ),
+            )
+            if life_sat is not None and 0.0 < life_sat <= 10.0:
+                self.ref_life_sat_10 = life_sat
+
+    def _add_check(
+        self,
+        checks: list[dict],
+        gaps: list[dict],
+        *,
+        check_id: str,
+        domain: str,
+        status: str,
+        measured: Any,
+        estimated: Any,
+        delta: float | None,
+        unit: str,
+        note: str,
+        action: str = "",
+    ) -> None:
+        item = {
+            "id": check_id,
+            "domain": domain,
+            "status": status,
+            "measured": measured,
+            "estimated": estimated,
+            "delta": None if delta is None or not math.isfinite(delta) else round(float(delta), 4),
+            "unit": unit,
+            "note": note,
+        }
+        checks.append(item)
+        if status != "ok":
+            gaps.append(
+                {
+                    "id": check_id,
+                    "domain": domain,
+                    "status": status,
+                    "severity": "high" if status == "alert" else "medium",
+                    "measured": measured,
+                    "estimated": estimated,
+                    "delta": item["delta"],
+                    "unit": unit,
+                    "note": note,
+                    "action": action or f"Inspect {domain} parameters for {check_id}.",
+                }
+            )
+
+    def _eval_activity_circadian(
+        self,
+        checks: list[dict],
+        gaps: list[dict],
+        activities: dict,
+        agents: int,
+        hour: float,
+        weekend: bool,
+    ) -> None:
+        counts: dict[str, float] = {}
+        invalid = False
+        for name in ACT_NAMES:
+            raw = activities.get(name, 0)
+            v = _to_float(raw)
+            if v is None or v < 0:
+                invalid = True
+                counts[name] = 0.0
+            else:
+                counts[name] = v
+        # Include any extra activity bins (e.g. "out") if present
+        out_extra = _to_float(activities.get("out"))
+        if out_extra is not None and out_extra > 0 and counts["shop"] == 0 and counts["leisure"] == 0:
+            counts["leisure"] = out_extra
+
+        total = sum(counts.values())
+        if invalid or (agents > 0 and total <= 0):
+            self._add_check(
+                checks,
+                gaps,
+                check_id="activity_counts_valid",
+                domain="activity_circadian",
+                status="alert",
+                measured={"min_total": max(1, agents)},
+                estimated=round(total, 2),
+                delta=round(total - agents, 2),
+                unit="agents",
+                note="Activity histogram is empty or contains non-finite or negative counts.",
+                action="Verify engine step progression and device-to-host activity bincount sync.",
+            )
+            return
+
+        if total <= 0:
+            return
+
+        shares = {k: counts[k] / total for k in ACT_NAMES}
+        home_s = shares["home"]
+        work_s = shares["work"]
+        school_s = shares["school"]
+        out_s = shares["shop"] + shares["leisure"]
+        transit_s = shares["transit"]
+        active_out_s = work_s + school_s + out_s
+        max_share = max(shares.values())
+
+        # Night sleeping window (23:00 to 05:00): home should clearly dominate (> 0.65)
+        if hour < 5.0 or hour >= 23.0:
+            ref_min = 0.65
+            if home_s >= ref_min:
+                st = "ok"
+            elif home_s >= 0.40:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="circadian_night_home_share",
+                domain="activity_circadian",
+                status=st,
+                measured={"min_share": ref_min, "reference_anchor": 0.85},
+                estimated=round(home_s, 4),
+                delta=round(home_s - ref_min, 4),
+                unit="share",
+                note="Late-night home share against circadian baseline (home should dominate > 0.65).",
+                action="Check archetype departure/return hours and WorldClock timezone or day rollover.",
+            )
+        # Weekday core daytime (10:00 to 17:00): work + school + out > 0.25 and not collapsed
+        elif not weekend and 10.0 <= hour < 17.0:
+            ref_min = 0.25
+            if active_out_s >= ref_min and max_share < 0.98:
+                st = "ok"
+            elif active_out_s >= 0.12 and max_share < 0.995:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="circadian_weekday_daytime_active",
+                domain="activity_circadian",
+                status=st,
+                measured={"min_share": ref_min, "reference_anchor": 0.50},
+                estimated=round(active_out_s, 4),
+                delta=round(active_out_s - ref_min, 4),
+                unit="share",
+                note="Weekday daytime work+school+out share against expected daytime activity (> 0.25).",
+                action="Inspect ArchetypeBrain commute_p, outing_p, and schedule holiday overrides.",
+            )
+        # Weekend daytime (10:00 to 19:00): non-home activity should exist without collapsing
+        elif weekend and 10.0 <= hour < 19.0:
+            non_home = 1.0 - home_s
+            ref_min = 0.10
+            if non_home >= ref_min and max_share < 0.98:
+                st = "ok"
+            elif non_home >= 0.04:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="circadian_weekend_daytime_active",
+                domain="activity_circadian",
+                status=st,
+                measured={"min_share": ref_min, "reference_anchor": 0.30},
+                estimated=round(non_home, 4),
+                delta=round(non_home - ref_min, 4),
+                unit="share",
+                note="Weekend daytime non-home share against weekend mobility range.",
+                action="Verify weekend archetype outing_p and evening_p parameters.",
+            )
+        else:
+            # Morning / evening transition windows: detect frozen or collapsed state
+            non_home = 1.0 - home_s
+            if max_share < 0.995 and (non_home >= 0.02 or hour < 6.0):
+                st = "ok"
+            elif max_share < 0.999:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="circadian_transition_non_collapsed",
+                domain="activity_circadian",
+                status=st,
+                measured={"max_single_bin_share": 0.99},
+                estimated=round(max_share, 4),
+                delta=round(max_share - 0.99, 4),
+                unit="share",
+                note="Checks transition-hour activity distribution is not frozen in a single bin.",
+                action="Verify engine tick events are advancing across window boundaries.",
+            )
+
+        # Detect completely collapsed activity diversity during active hours (07:00 to 21:00)
+        if 7.0 <= hour < 21.0:
+            nonzero_bins = sum(1 for v in shares.values() if v > 1e-4)
+            if nonzero_bins >= 3:
+                st = "ok"
+            elif nonzero_bins == 2:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="activity_distribution_diversity",
+                domain="activity_circadian",
+                status=st,
+                measured={"min_active_bins": 3},
+                estimated=nonzero_bins,
+                delta=float(nonzero_bins - 3),
+                unit="bins",
+                note="Number of populated activity bins during daytime/evening hours.",
+                action="Check whether plan compaction or archetype tables collapsed all roles into one state.",
+            )
+
+        # Transit share sanity check (also part of spatial_traffic domain)
+        max_ok_transit = 0.12 if (hour < 5.0 or hour >= 23.0) else 0.35
+        max_drift_transit = 0.22 if (hour < 5.0 or hour >= 23.0) else 0.50
+        if transit_s <= max_ok_transit:
+            st = "ok"
+        elif transit_s <= max_drift_transit:
+            st = "drift"
+        else:
+            st = "alert"
+        self._add_check(
+            checks,
+            gaps,
+            check_id="transit_share_bounds",
+            domain="spatial_traffic",
+            status=st,
+            measured={"max_share": max_ok_transit},
+            estimated=round(transit_s, 4),
+            delta=round(transit_s - max_ok_transit, 4),
+            unit="share",
+            note="Simultaneous in-transit agent share should stay within plausible mobility bounds.",
+            action="Inspect traffic congestion multiplier and trip_duration speed_scale for deadlock.",
+        )
+
+    def _eval_spatial_traffic(
+        self,
+        checks: list[dict],
+        gaps: list[dict],
+        world_snapshot: dict,
+        agents: int,
+        hour: float,
+        weekend: bool,
+        engine: Any,
+        regions_obj: Any,
+    ) -> None:
+        # 1. Hot tiles concentration check
+        hot_tiles = world_snapshot.get("hot_tiles")
+        if isinstance(hot_tiles, list) and hot_tiles and agents > 0:
+            top_counts = []
+            bad_tile = False
+            for entry in hot_tiles:
+                if isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                    c = _to_float(entry[1])
+                    if c is None or c < 0:
+                        bad_tile = True
+                    else:
+                        top_counts.append(c)
+                elif isinstance(entry, dict) and "count" in entry:
+                    c = _to_float(entry["count"])
+                    if c is None or c < 0:
+                        bad_tile = True
+                    else:
+                        top_counts.append(c)
+            if bad_tile:
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="hot_tiles_concentration",
+                    domain="spatial_traffic",
+                    status="alert",
+                    measured={"max_top1_share": 0.60},
+                    estimated=None,
+                    delta=None,
+                    unit="share",
+                    note="Hot tile counts contain non-finite or negative values.",
+                    action="Check tiles.occupied_top aggregation.",
+                )
+            elif top_counts and agents >= 100:
+                top1_share = max(top_counts) / float(agents)
+                if top1_share <= 0.60:
+                    st = "ok"
+                elif top1_share <= 0.85:
+                    st = "drift"
+                else:
+                    st = "alert"
+                self._add_check(
+                    checks,
+                    gaps,
+                    check_id="hot_tiles_concentration",
+                    domain="spatial_traffic",
+                    status=st,
+                    measured={"max_top1_share": 0.60},
+                    estimated=round(top1_share, 4),
+                    delta=round(top1_share - 0.60, 4),
+                    unit="share",
+                    note="Top 1 km tile share of total population (detects spatial collapse to one coordinate).",
+                    action="Verify population home/work placement and cell capacity weights.",
+                )
+
+        # 2. Live engine agent coordinate finiteness and optional Seoul 25-gu comparison
+        if engine is None:
+            return
+        try:
+            px, pz = engine.positions()
+            x = _to_numpy(engine, px).astype(np.float64, copy=False)
+            z = _to_numpy(engine, pz).astype(np.float64, copy=False)
+        except Exception as exc:
+            self._add_check(
+                checks,
+                gaps,
+                check_id="agent_positions_finite",
+                domain="spatial_traffic",
+                status="alert",
+                measured={"finite_share": 1.0},
+                estimated=0.0,
+                delta=-1.0,
+                unit="share",
+                note=f"Failed to read live engine positions: {type(exc).__name__}.",
+                action="Inspect engine state tensors (fx, fz, tx, tz, t0, t1).",
+            )
+            return
+
+        if x.size == 0:
+            return
+
+        finite_mask = np.isfinite(x) & np.isfinite(z) & (np.abs(x) < 2.0e6) & (np.abs(z) < 2.0e6)
+        finite_share = float(np.mean(finite_mask))
+        self._add_check(
+            checks,
+            gaps,
+            check_id="agent_positions_finite",
+            domain="spatial_traffic",
+            status="ok" if finite_share >= 0.9999 else ("drift" if finite_share >= 0.99 else "alert"),
+            measured={"finite_share": 1.0},
+            estimated=round(finite_share, 6),
+            delta=round(finite_share - 1.0, 6),
+            unit="share",
+            note="Share of live agents with finite coordinates inside Korea bounds.",
+            action="Check lerp_position for zero-length segments or NaN coordinates.",
+        )
+
+        # 3. Seoul 25-gu live presence vs living-pop-gu-2025.json
+        if regions_obj is not None and self.seoul_living_pop and self.seoul_gu_code_by_key:
+            self._eval_seoul_gu_presence(checks, gaps, x, z, finite_mask, hour, weekend, regions_obj)
+
+        # 4. National 17-sido resident share vs kosis_calib.json (when population spans multiple sidos)
+        if regions_obj is not None and self.kosis_sido_shares:
+            self._eval_kosis_sido_shares(checks, gaps, engine, regions_obj)
+
+    def _eval_seoul_gu_presence(
+        self,
+        checks: list[dict],
+        gaps: list[dict],
+        x: np.ndarray,
+        z: np.ndarray,
+        finite_mask: np.ndarray,
+        hour: float,
+        weekend: bool,
+        regions_obj: Any,
+    ) -> None:
+        keys = getattr(regions_obj, "keys", None)
+        rx = getattr(regions_obj, "x", None)
+        rz = getattr(regions_obj, "z", None)
+        if keys is None or rx is None or rz is None:
+            return
+
+        seoul_idx = []
+        seoul_codes = []
+        for idx, k in enumerate(keys):
+            code = self.seoul_gu_code_by_key.get(str(k))
+            if code and code in self.seoul_living_pop:
+                seoul_idx.append(idx)
+                seoul_codes.append(code)
+        if len(seoul_idx) < 10:
+            return
+
+        sx = np.asarray(rx, dtype=np.float64)[seoul_idx]
+        sz = np.asarray(rz, dtype=np.float64)[seoul_idx]
+        pad = 8000.0
+        in_seoul = (
+            finite_mask
+            & (x >= float(sx.min()) - pad)
+            & (x <= float(sx.max()) + pad)
+            & (z >= float(sz.min()) - pad)
+            & (z <= float(sz.max()) + pad)
+        )
+        xs = x[in_seoul]
+        zs = z[in_seoul]
+        if xs.size < len(seoul_idx):
+            return
+
+        # Deterministic stride cap so auditing millions of agents stays under ~10 ms
+        if xs.size > 150_000:
+            stride = max(1, xs.size // 100_000)
+            xs = xs[::stride]
+            zs = zs[::stride]
+
+        counts = np.zeros(len(seoul_idx), dtype=np.int64)
+        chunk = 20_000
+        for start in range(0, xs.size, chunk):
+            xc = xs[start : start + chunk, None]
+            zc = zs[start : start + chunk, None]
+            d2 = (xc - sx[None, :]) ** 2 + (zc - sz[None, :]) ** 2
+            nearest = np.argmin(d2, axis=1)
+            counts += np.bincount(nearest, minlength=len(seoul_idx))
+
+        total_s = float(counts.sum())
+        if total_s <= 0:
+            return
+
+        est_shares = counts.astype(np.float64) / total_s
+        day_key = "we" if weekend else "wd"
+        h_idx = int(math.floor(hour)) % 24
+        meas_raw = np.array([self.seoul_living_pop[c][day_key][h_idx] for c in seoul_codes], dtype=np.float64)
+        meas_sum = float(meas_raw.sum())
+        if meas_sum <= 0:
+            return
+        meas_shares = meas_raw / meas_sum
+
+        corr = _pearson(est_shares, meas_shares)
+        mape = float(np.mean(np.abs(est_shares - meas_shares) / np.maximum(meas_shares, 1e-6)) * 100.0)
+
+        if corr is not None:
+            st_r = "ok" if corr >= 0.70 else ("drift" if corr >= 0.45 else "alert")
+            self._add_check(
+                checks,
+                gaps,
+                check_id="seoul_gu_living_pop_corr",
+                domain="spatial_traffic",
+                status=st_r,
+                measured={
+                    "min_r": 0.70,
+                    "source": "living-pop-gu-2025.json",
+                    "day_type": day_key,
+                    "hour": h_idx,
+                    "n_gu": len(seoul_codes),
+                },
+                estimated=round(corr, 4),
+                delta=round(corr - 0.70, 4),
+                unit="pearson_r",
+                note="Correlation of live simulated Seoul 25-gu presence shares vs measured 2025 living population.",
+                action="Review Seoul gu job/resident weights, commuting OD matrix, and daytime outflow.",
+            )
+
+        st_m = "ok" if mape <= 35.0 else ("drift" if mape <= 55.0 else "alert")
+        self._add_check(
+            checks,
+            gaps,
+            check_id="seoul_gu_living_pop_mape",
+            domain="spatial_traffic",
+            status=st_m,
+            measured={
+                "max_mape_pct": 35.0,
+                "source": "living-pop-gu-2025.json",
+                "day_type": day_key,
+                "hour": h_idx,
+            },
+            estimated=round(mape, 2),
+            delta=round(mape - 35.0, 2),
+            unit="pct",
+            note="Mean absolute percentage error across Seoul 25-gu shares vs measured 2025 living population.",
+            action="Check gu-level work destination gravity and evening leisure radius.",
+        )
+
+    def _eval_kosis_sido_shares(
+        self,
+        checks: list[dict],
+        gaps: list[dict],
+        engine: Any,
+        regions_obj: Any,
+    ) -> None:
+        pop_host = getattr(engine, "pop_host", None)
+        reg_arr = getattr(pop_host, "region", None) if pop_host is not None else None
+        keys = getattr(regions_obj, "keys", None)
+        if reg_arr is None or keys is None:
+            return
+        sidos = [str(k).split("/", 1)[0] for k in keys]
+        unique_sidos = set(sidos)
+        if len(unique_sidos) < 10:
+            return
+        reg_np = np.asarray(reg_arr, dtype=np.int64)
+        if reg_np.size == 0 or int(reg_np.max()) >= len(keys):
+            return
+        reg_counts = np.bincount(reg_np, minlength=len(keys))
+        sim_by_sido: dict[str, float] = {}
+        for idx, cnt in enumerate(reg_counts):
+            sd = sidos[idx]
+            sim_by_sido[sd] = sim_by_sido.get(sd, 0.0) + float(cnt)
+        tot = sum(sim_by_sido.values())
+        if tot <= 0:
+            return
+        common = [sd for sd in self.kosis_sido_shares if sd in sim_by_sido]
+        if len(common) < 10:
+            return
+        est_v = np.array([sim_by_sido[sd] / tot for sd in common], dtype=np.float64)
+        meas_v = np.array([self.kosis_sido_shares[sd] for sd in common], dtype=np.float64)
+        meas_v = meas_v / float(meas_v.sum())
+        corr = _pearson(est_v, meas_v)
+        if corr is not None:
+            st = "ok" if corr >= 0.90 else ("drift" if corr >= 0.75 else "alert")
+            self._add_check(
+                checks,
+                gaps,
+                check_id="kosis_sido_resident_corr",
+                domain="spatial_traffic",
+                status=st,
+                measured={"min_r": 0.90, "source": "kosis_calib.json", "n_sido": len(common)},
+                estimated=round(corr, 4),
+                delta=round(corr - 0.90, 4),
+                unit="pearson_r",
+                note="Correlation of simulated home-region 17-sido shares vs measured KOSIS resident registration.",
+                action="Use load_korea(calib='kosis') to calibrate regional resident totals.",
+            )
+
+    def _eval_macro(self, checks: list[dict], gaps: list[dict], macro_state: dict) -> None:
+        # 1. CPI YoY (%) vs Bank of Korea 2.0% target (and Nov 2026 2.7% measured reference)
+        cpi = _first_num(
+            macro_state,
+            (
+                ("nation", "economy", "cpiYoY"),
+                ("city", "economy", "cpiYoY"),
+                ("economy", "cpiYoY"),
+                ("economy", "cpi_yoy"),
+                ("seoul", "economy", "cpiYoY"),
+                ("national", "economy", "cpiYoY"),
+                ("national", "cpiYoY"),
+                ("macro", "cpiYoY"),
+                ("directives", "worldBrief", "cpiYoY"),
+                ("cpiYoY",),
+                ("cpi_yoy",),
+            ),
+        )
+        if cpi is not None:
+            delta = cpi - self.ref_bok_cpi_target_pct
+            abs_d = abs(delta)
+            st = "ok" if abs_d <= 3.0 else ("drift" if abs_d <= 6.0 else "alert")
+            self._add_check(
+                checks,
+                gaps,
+                check_id="macro_cpi_yoy",
+                domain="macro_economy",
+                status=st,
+                measured={
+                    "bok_target_pct": self.ref_bok_cpi_target_pct,
+                    "reference_pct": self.ref_cpi_yoy_pct,
+                },
+                estimated=round(cpi, 3),
+                delta=round(delta, 3),
+                unit="pct",
+                note="Simulated CPI YoY compared against Bank of Korea 2.0% inflation target.",
+                action="Inspect base rate, wage-price pass-through, and demand shock scaling in macro-service.",
+            )
+
+        # 2. Unemployment rate vs measured baseline (3.5% in economy-kr.json)
+        unemp_raw = _first_num(
+            macro_state,
+            (
+                ("nation", "economy", "unemployment"),
+                ("nation", "economy", "unemploymentRate"),
+                ("city", "economy", "unemployment"),
+                ("city", "economy", "unemploymentRate"),
+                ("economy", "unemploymentRate"),
+                ("economy", "unemployment_rate"),
+                ("economy", "unemployment"),
+                ("seoul", "economy", "unemploymentRate"),
+                ("national", "economy", "unemploymentRate"),
+                ("national", "unemploymentRate"),
+                ("macro", "unemploymentRate"),
+                ("directives", "worldBrief", "unemployment"),
+                ("unemploymentRate",),
+                ("unemployment_rate",),
+                ("unemployment",),
+            ),
+        )
+        if unemp_raw is not None:
+            unemp_pct = _norm_rate_pct(unemp_raw)
+            delta = unemp_pct - self.ref_unemployment_pct
+            if 0.5 <= unemp_pct <= self.ref_unemployment_pct + 4.0:
+                st = "ok"
+            elif 0.2 <= unemp_pct <= self.ref_unemployment_pct + 8.5:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="macro_unemployment_rate",
+                domain="macro_economy",
+                status=st,
+                measured={"baseline_pct": self.ref_unemployment_pct},
+                estimated=round(unemp_pct, 3),
+                delta=round(delta, 3),
+                unit="pct",
+                note="Simulated unemployment rate compared against reference baseline.",
+                action="Check labor matching efficiency, separation rate, and minimum wage / shock elasticity.",
+            )
+
+        # 3. Seoul governance satisfaction
+        seoul_sat_raw = _first_num(
+            macro_state,
+            (
+                ("city", "governance", "sat"),
+                ("city", "governance", "satisfaction"),
+                ("governance", "seoul", "satisfaction"),
+                ("governance", "seoul", "sat"),
+                ("governance", "city", "sat"),
+                ("seoul", "satisfaction"),
+                ("seoul", "sat"),
+                ("city", "sat"),
+                ("directives", "worldBrief", "seoulSat"),
+                ("seoulSatisfaction",),
+                ("seoul_satisfaction",),
+            ),
+        )
+        if seoul_sat_raw is not None:
+            sat = _norm_score_100(seoul_sat_raw)
+            if 35.0 <= sat <= 85.0:
+                st = "ok"
+            elif 20.0 <= sat <= 95.0:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="macro_seoul_satisfaction",
+                domain="macro_economy",
+                status=st,
+                measured={"plausible_range": [35.0, 85.0]},
+                estimated=round(sat, 2),
+                delta=round(sat - 60.0, 2),
+                unit="index_0_100",
+                note="Simulated Seoul governance satisfaction index (model estimate, not a survey).",
+                action="Check Seoul public service load weights, transit congestion, and tax burden.",
+            )
+
+        # 4. National governance satisfaction
+        nat_sat_raw = _first_num(
+            macro_state,
+            (
+                ("nation", "governance", "sat"),
+                ("nation", "governance", "satisfaction"),
+                ("governance", "national", "satisfaction"),
+                ("governance", "national", "sat"),
+                ("governance", "nation", "sat"),
+                ("national", "satisfaction"),
+                ("national", "sat"),
+                ("nation", "sat"),
+                ("directives", "worldBrief", "nationSat"),
+                ("nationalSatisfaction",),
+                ("national_satisfaction",),
+            ),
+        )
+        if nat_sat_raw is not None:
+            sat = _norm_score_100(nat_sat_raw)
+            if 35.0 <= sat <= 85.0:
+                st = "ok"
+            elif 20.0 <= sat <= 95.0:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="macro_national_satisfaction",
+                domain="macro_economy",
+                status=st,
+                measured={"plausible_range": [35.0, 85.0]},
+                estimated=round(sat, 2),
+                delta=round(sat - 60.0, 2),
+                unit="index_0_100",
+                note="Simulated national governance satisfaction index (model estimate, not a survey).",
+                action="Check regional equity weights and macro economic feedback in governance-korea.",
+            )
+
+        # 5. Extreme fiscal or complaint stress
+        fiscal_stress = _first_num(
+            macro_state,
+            (
+                ("governance", "fiscalStress"),
+                ("governance", "fiscal_stress"),
+                ("economy", "fiscalStress"),
+                ("fiscalStress",),
+                ("fiscal_stress",),
+            ),
+        )
+        if fiscal_stress is not None:
+            fs = _norm_rate_fraction(fiscal_stress)
+            st = "ok" if fs <= 0.65 else ("drift" if fs <= 0.85 else "alert")
+            self._add_check(
+                checks,
+                gaps,
+                check_id="macro_fiscal_stress",
+                domain="macro_economy",
+                status=st,
+                measured={"max_healthy_index": 0.65},
+                estimated=round(fs, 4),
+                delta=round(fs - 0.65, 4),
+                unit="index_0_1",
+                note="Simulated municipal/national fiscal stress index.",
+                action="Review tax revenue vs spending balance and deficit stabilizers.",
+            )
+
+        complaint_stress = _first_num(
+            macro_state,
+            (
+                ("governance", "complaintStress"),
+                ("governance", "complaint_stress"),
+                ("governance", "seoul", "complaintStress"),
+                ("complaintStress",),
+                ("complaint_stress",),
+            ),
+        )
+        if complaint_stress is not None:
+            cs = _norm_rate_fraction(complaint_stress)
+            st = "ok" if cs <= 0.65 else ("drift" if cs <= 0.85 else "alert")
+            self._add_check(
+                checks,
+                gaps,
+                check_id="macro_complaint_stress",
+                domain="macro_economy",
+                status=st,
+                measured={"max_healthy_index": 0.65},
+                estimated=round(cs, 4),
+                delta=round(cs - 0.65, 4),
+                unit="index_0_1",
+                note="Simulated civic complaint pressure index.",
+                action="Check district service bottleneck and citizen sentiment feedback gain.",
+            )
+
+        # 6. Optional demographic sanity checks against korea-targets.json
+        tfr_est = _first_num(
+            macro_state,
+            (
+                ("demography", "tfr"),
+                ("national", "tfr"),
+                ("nation", "tfr"),
+                ("tfr",),
+            ),
+        )
+        if tfr_est is not None:
+            delta = tfr_est - self.ref_tfr
+            st = "ok" if 0.40 <= tfr_est <= 2.10 else ("drift" if 0.25 <= tfr_est <= 2.80 else "alert")
+            self._add_check(
+                checks,
+                gaps,
+                check_id="macro_demography_tfr",
+                domain="macro_economy",
+                status=st,
+                measured={"reference_tfr_2024": self.ref_tfr},
+                estimated=round(tfr_est, 3),
+                delta=round(delta, 3),
+                unit="births_per_woman",
+                note="Simulated total fertility rate compared against Statistics Korea 2024 reference (0.75).",
+                action="Inspect housing/childcare fertility multipliers in demography model.",
+            )
+
+        age65_est = _first_num(
+            macro_state,
+            (
+                ("demography", "age65SharePct"),
+                ("demography", "age65_pct"),
+                ("demography", "age65Share"),
+                ("national", "age65SharePct"),
+                ("age65SharePct",),
+            ),
+        )
+        if age65_est is not None:
+            age65_pct = _norm_rate_pct(age65_est)
+            delta = age65_pct - self.ref_age65_share_pct
+            st = "ok" if 12.0 <= age65_pct <= 45.0 else ("drift" if 8.0 <= age65_pct <= 55.0 else "alert")
+            self._add_check(
+                checks,
+                gaps,
+                check_id="macro_demography_age65_share",
+                domain="macro_economy",
+                status=st,
+                measured={"reference_age65_pct": self.ref_age65_share_pct},
+                estimated=round(age65_pct, 2),
+                delta=round(delta, 2),
+                unit="pct",
+                note="Simulated age 65+ share compared against KOSIS/MOIS reference (20.03%).",
+                action="Check cohort aging step and mortality table scaling.",
+            )
+
+    def _eval_sentiment(self, checks: list[dict], gaps: list[dict], sentiment: dict) -> None:
+        sample_count = _first_num(sentiment, (("sampleCount",), ("sample_count",), ("activeMinds",)))
+        if sample_count is not None and sample_count <= 0:
+            # Cold-start mind-service with 0 promoted minds: skip rate drift alarms
+            return
+
+        # 1. Mean mood finiteness & plausibility (-1..1)
+        mood_present = any(k in sentiment for k in ("meanMood", "mean_mood", "mood"))
+        mood = _first_num(sentiment, (("meanMood",), ("mean_mood",), ("mood",)))
+        if mood_present and mood is None:
+            self._add_check(
+                checks,
+                gaps,
+                check_id="sentiment_mean_mood",
+                domain="citizen_sentiment",
+                status="alert",
+                measured={"plausible_range": [-0.55, 0.75]},
+                estimated=None,
+                delta=None,
+                unit="mood_-1_1",
+                note="Mean citizen mood is non-finite (NaN or Inf).",
+                action="Check mood decay and observation updates in mind-service.",
+            )
+        elif mood is not None:
+            if -0.55 <= mood <= 0.75:
+                st = "ok"
+            elif -0.80 <= mood <= 0.90:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="sentiment_mean_mood",
+                domain="citizen_sentiment",
+                status=st,
+                measured={"plausible_range": [-0.55, 0.75]},
+                estimated=round(mood, 4),
+                delta=round(mood, 4),
+                unit="mood_-1_1",
+                note="Mean promoted-citizen mood stays finite and within plausible bounds.",
+                action="Verify mood clamping and world-brief sentiment weights in mind-service.",
+            )
+
+        # 2. Loneliness rate vs KOSIS 2023 reference (21.1%)
+        lonely_raw = _first_num(
+            sentiment,
+            (("lonelinessRate",), ("loneliness_rate",), ("lonelyRate",), ("lonely_rate",)),
+        )
+        if lonely_raw is not None:
+            lonely = _norm_rate_fraction(lonely_raw)
+            delta = lonely - self.ref_loneliness_rate
+            if 0.05 <= lonely <= 0.45:
+                st = "ok"
+            elif 0.0 <= lonely <= 0.65:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="sentiment_loneliness_rate",
+                domain="citizen_sentiment",
+                status=st,
+                measured={"reference_rate": self.ref_loneliness_rate, "plausible_range": [0.05, 0.45]},
+                estimated=round(lonely, 4),
+                delta=round(delta, 4),
+                unit="share",
+                note="Simulated loneliness rate compared against KOSIS 2023 age 19+ baseline (21.1%).",
+                action="Inspect social-tick contact rate and social isolation decay in mind-service.",
+            )
+
+        # 3. Stress rate vs KDCA 2024 reference (25.9%)
+        stress_raw = _first_num(
+            sentiment,
+            (("stressRate",), ("stress_rate",), ("stressedRate",), ("stressed_rate",)),
+        )
+        if stress_raw is not None:
+            stress = _norm_rate_fraction(stress_raw)
+            delta = stress - self.ref_stress_rate
+            if 0.08 <= stress <= 0.55:
+                st = "ok"
+            elif 0.0 <= stress <= 0.75:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="sentiment_stress_rate",
+                domain="citizen_sentiment",
+                status=st,
+                measured={"reference_rate": self.ref_stress_rate, "plausible_range": [0.08, 0.55]},
+                estimated=round(stress, 4),
+                delta=round(delta, 4),
+                unit="share",
+                note="Simulated stress rate compared against KDCA 2024 stress perception baseline (25.9%).",
+                action="Inspect commute/macro shock stress weights in mind-service.",
+            )
+
+    def _eval_panel_survey(self, checks: list[dict], gaps: list[dict], panel_survey: dict) -> None:
+        sample_count = _first_num(panel_survey, (("sampleCount",), ("sample_count",), ("n",)))
+        if sample_count is not None and sample_count <= 0:
+            return
+
+        # 1. Opinion dispersion ratio vs human survey benchmark (Bisbee et al. 2024 / Santurkar et al. 2023)
+        sd_ratio = _first_num(
+            panel_survey,
+            (
+                ("diversity", "sdRatioVsRef"),
+                ("diversity", "sd_ratio_vs_ref"),
+                ("sdRatioVsRef",),
+                ("sd_ratio_vs_ref",),
+            ),
+        )
+        if sd_ratio is not None:
+            delta = sd_ratio - REF_PANEL_SD_RATIO
+            if sd_ratio >= 0.65:
+                st = "ok"
+            elif sd_ratio >= 0.45:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="panel_variance_ratio",
+                domain="panel_diversity",
+                status=st,
+                measured={
+                    "human_survey_benchmark": REF_PANEL_SD_RATIO,
+                    "min_ok_ratio": 0.65,
+                    "reference": "Bisbee et al. 2024, Santurkar et al. 2023",
+                },
+                estimated=round(sd_ratio, 4),
+                delta=round(delta, 4),
+                unit="sd_ratio",
+                note=(
+                    "Simulated panel opinion SD ratio vs human survey benchmark "
+                    "(detects LLM/rule variance compression per Bisbee et al. 2024 and Santurkar et al. 2023)."
+                ),
+                action=(
+                    "Raise persona variance floor, preserve demographic heterogeneity, "
+                    "and avoid over-smoothing survey responses in mind-service."
+                ),
+            )
+
+        # 2. Test-retest self-consistency (Park et al. 2024 framing)
+        retest = _first_num(
+            panel_survey,
+            (
+                ("diversity", "testRetestConsistency"),
+                ("diversity", "test_retest_consistency"),
+                ("testRetestConsistency",),
+                ("test_retest_consistency",),
+            ),
+        )
+        if retest is not None:
+            delta = retest - 0.70
+            if retest >= 0.70:
+                st = "ok"
+            elif retest >= 0.50:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="panel_test_retest",
+                domain="panel_diversity",
+                status=st,
+                measured={
+                    "min_ok_consistency": 0.70,
+                    "reference_anchor": 0.85,
+                    "reference": "Park et al. 2024",
+                },
+                estimated=round(retest, 4),
+                delta=round(delta, 4),
+                unit="consistency_0_1",
+                note=(
+                    "Simulated panel test-retest self-consistency "
+                    "(Park et al. 2024 interview-grounded persona stability framing)."
+                ),
+                action="Strengthen memory/grounding anchors and lower ungrounded sampling noise in mind-service.",
+            )
+
+        # 3. Weighted life satisfaction (0-10) vs Statistics Korea Quality of Life (6.4)
+        life_sat = _first_num(
+            panel_survey,
+            (
+                ("weighted", "meanLifeSat"),
+                ("weighted", "mean_life_sat"),
+                ("meanLifeSat",),
+                ("mean_life_sat",),
+            ),
+        )
+        if life_sat is not None:
+            delta = life_sat - self.ref_life_sat_10
+            abs_d = abs(delta)
+            if abs_d <= 0.8:
+                st = "ok"
+            elif abs_d <= 1.5:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="panel_kosis_life_sat",
+                domain="panel_diversity",
+                status=st,
+                measured={
+                    "reference_life_sat_10": self.ref_life_sat_10,
+                    "max_ok_abs_delta": 0.8,
+                    "source": "Statistics Korea Quality of Life",
+                },
+                estimated=round(life_sat, 3),
+                delta=round(delta, 3),
+                unit="score_0_10",
+                note=(
+                    "Post-stratified panel mean life satisfaction compared against "
+                    "Statistics Korea Quality of Life benchmark (6.4 on 0-10 scale)."
+                ),
+                action="Apply bounded lifeSatDelta calibration in mind-service via KoreanStatsCalibrator.",
+            )
+
+        # 4. Weighted loneliness rate vs KOSIS 2023 (0.211)
+        lonely_raw = _first_num(
+            panel_survey,
+            (
+                ("weighted", "lonelyRate"),
+                ("weighted", "lonelinessRate"),
+                ("weighted", "lonely_rate"),
+                ("weighted", "loneliness_rate"),
+                ("lonelyRate",),
+                ("lonelinessRate",),
+            ),
+        )
+        if lonely_raw is not None:
+            lonely = _norm_rate_fraction(lonely_raw)
+            delta = lonely - self.ref_loneliness_rate
+            abs_d = abs(delta)
+            if abs_d <= 0.08:
+                st = "ok"
+            elif abs_d <= 0.16:
+                st = "drift"
+            else:
+                st = "alert"
+            self._add_check(
+                checks,
+                gaps,
+                check_id="panel_kosis_lonely",
+                domain="panel_diversity",
+                status=st,
+                measured={
+                    "reference_rate": self.ref_loneliness_rate,
+                    "max_ok_abs_delta": 0.08,
+                    "source": "KOSIS 2023",
+                },
+                estimated=round(lonely, 4),
+                delta=round(delta, 4),
+                unit="share",
+                note="Post-stratified panel loneliness rate compared against KOSIS 2023 benchmark (21.1%).",
+                action="Apply bounded lonelyDelta calibration and check social-tick contact rate in mind-service.",
+            )
+
+    def evaluate(
+        self,
+        world_snapshot: dict,
+        *,
+        macro_state: dict | None = None,
+        sentiment: dict | None = None,
+        panel_survey: dict | None = None,
+        engine: Any = None,
+        regions_obj: Any = None,
+    ) -> dict:
+        """Evaluate live simulation state against measured public reference statistics."""
+        snap = world_snapshot if isinstance(world_snapshot, dict) else {}
+        clock = snap.get("clock") if isinstance(snap.get("clock"), dict) else {}
+        hour = _to_float(clock.get("hour"))
+        if hour is None:
+            game_s = _to_float(clock.get("game_s")) or 0.0
+            hour = (game_s % 86400.0) / 3600.0
+        hour = hour % 24.0
+        weekday_raw = clock.get("weekday")
+        weekday = int(weekday_raw) if _is_finite_num(weekday_raw) else 0
+        weekend = bool(clock.get("weekend")) if "weekend" in clock else (weekday >= 5)
+
+        agents_raw = snap.get("agents")
+        agents = int(agents_raw) if _is_finite_num(agents_raw) else 0
+        activities = snap.get("activities") if isinstance(snap.get("activities"), dict) else {}
+
+        checks: list[dict] = []
+        gaps: list[dict] = []
+
+        # Domain 1 (+ transit bound for Domain 2)
+        self._eval_activity_circadian(checks, gaps, activities, agents, hour, weekend)
+
+        # Domain 2
+        self._eval_spatial_traffic(checks, gaps, snap, agents, hour, weekend, engine, regions_obj)
+
+        # Domain 3
+        if isinstance(macro_state, dict) and macro_state:
+            self._eval_macro(checks, gaps, macro_state)
+
+        # Domain 4
+        if isinstance(sentiment, dict) and sentiment:
+            self._eval_sentiment(checks, gaps, sentiment)
+
+        # Domain 5: Panel survey diversity & variance-compression audit
+        if isinstance(panel_survey, dict) and panel_survey:
+            self._eval_panel_survey(checks, gaps, panel_survey)
+
+        # Rank gaps: alerts first, then larger absolute delta
+        gaps.sort(
+            key=lambda g: (
+                0 if g["status"] == "alert" else 1,
+                -(abs(g["delta"]) if isinstance(g.get("delta"), (int, float)) else 1e9),
+                g["id"],
+            )
+        )
+
+        n_alert = sum(1 for c in checks if c["status"] == "alert")
+        n_drift = sum(1 for c in checks if c["status"] == "drift")
+        if n_alert > 0:
+            overall = "alert"
+        elif n_drift > 0:
+            overall = "drift"
+        else:
+            overall = "ok"
+
+        penalty = n_alert * 25 + n_drift * 10
+        score = max(0, min(100, 100 - penalty))
+
+        return {
+            "ok": True,
+            "status": overall,
+            "score": int(score),
+            "evaluated_utc_ms": int(time.time() * 1000),
+            "game_hour": round(float(hour), 4),
+            "weekday": int(weekday),
+            "checks": checks,
+            "gaps": gaps,
+            "sources": list(self.sources),
+            "estimated": True,
+            "disclaimer": AUDIT_DISCLAIMER,
+        }

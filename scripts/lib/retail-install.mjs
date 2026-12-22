@@ -104,10 +104,18 @@ export function installRetail(site,definition,asset,farShapes,english,wallTags){
     assert.ok(!data.heroLandmarks.some(m=>m.id===id || m.name===name));
     data.landmarkDemY[id]=fixed(dem);
   });
-  const dict='i18n/en.json',en=read(dict).toString();
-  const text=JSON.parse(en)[name]?en:
-    en.replace(/\n}(\n?)$/, ',\n  '+JSON.stringify(name)+': '+JSON.stringify(english)+'\n}$1');
-  assert.equal(JSON.parse(text)[name],english);
+  const dict='i18n/en.json';
+  let text=read(dict).toString();
+  const names=JSON.parse(text);
+  for(const {name:key,english:value} of [{name,english},...(site.addresses??[])]){
+    assert.ok(key && value);
+    if(!Object.hasOwn(names,key)){
+      text=text.replace(/\n}(\n?)$/,(_,end)=>',\n  '+JSON.stringify(key)+': '+JSON.stringify(value)+'\n}'+end);
+      assert.equal(JSON.parse(text)[key],value,'could not add '+key);
+      names[key]=value;
+    }
+    assert.equal(names[key],value);
+  }
   updates.set(dict,Buffer.from(text));
   const changed=[...updates].filter(([p,b])=>!existsSync(resolve('public',p))||!b.equals(read(p)));
   if(process.argv.includes('--check')){

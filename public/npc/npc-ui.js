@@ -410,9 +410,9 @@ export function create(X) {
           if (waiting !== visit) return;
           waiting = undefined;
           lx?.endMeeting();
-          delete a.meetUntil;
-          delete a.meetTurn;
-          delete a.sight;
+          a.meetUntil = undefined;
+          a.meetTurn = undefined;
+          a.sight = undefined;
           // One beat for the goodbye, even if a bystander has just arrived.
           // This holds only automatic conversations, never the pedestrian.
           if (Math.hypot(st.pos.x-a.x,st.pos.z-a.z)<4.5) a.chatGap = 1.2;

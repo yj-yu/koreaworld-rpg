@@ -10,7 +10,8 @@
 //
 // Differences from drawing each part, both toward the real scene: a loaded
 // model now casts while the camera looks away from it (its shadow can still
-// fall into view), and the batch is drawn whole instead of culled per part.
+// fall into view), and the batch is culled as one run: parts lie in it from near
+// to far and each pass stops after the last one its box can see.
 //
 // The batch is visible only to the sun's cameras: layer 29 (set by
 // src/traffic/shadow-hulls.js on the sun) and 28 (far-shadow.js), so no colour
@@ -30,6 +31,7 @@ function usable(o) {
 
 export function createLmShadow({ THREE, scene, renderer }) {
   let root = null, parts = [], meshes = [], job = null, sig = '', frame = 0, sun = null;
+  const frustum = new THREE.Frustum(), clip = new THREE.Matrix4(), ball = new THREE.Sphere();
   const inv = new THREE.Matrix4(), m4 = new THREE.Matrix4(), v = new THREE.Vector3();
   const off = () => (globalThis.__koopLmShadow ?? 1) === 0;
 
@@ -46,9 +48,25 @@ export function createLmShadow({ THREE, scene, renderer }) {
     return list;
   }
 
+  // Order of the list, nearest edge first, and the part of the batch one light needs.
+  const reachOf = (o, eye) => {
+    const g = o.geometry;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    ball.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);
+    return ball.center.distanceTo(eye) - ball.radius;
+  };
+  function range(mesh, light) {
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse), light.coordinateSystem, light.reversedDepth);
+    let end = 0;
+    for (const s of mesh.userData.spans) if (s.end > end && frustum.intersectsSphere(ball.copy(s.ball).applyMatrix4(mesh.matrixWorld))) end = s.end;
+    mesh.geometry.setDrawRange(0, end);
+  }
+
   function* build(list) {
     root.updateMatrixWorld();
     inv.copy(root.matrixWorld).invert();
+    const eye = sun ? sun.target.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(), near = new Map(list.map(o => [o, reachOf(o, eye)]));
+    list = [...list].sort((a, b) => near.get(a) - near.get(b));
     const bySide = new Map();
     for (const o of list) {
       const side = o.material.shadowSide ?? o.material.side;
@@ -60,7 +78,7 @@ export function createLmShadow({ THREE, scene, renderer }) {
     for (const [side, items] of bySide) {
       let nv = 0, ni = 0;
       for (const o of items) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
-      const pos = new Float32Array(nv * 3), idx = new Uint32Array(ni), mats = [];
+      const pos = new Float32Array(nv * 3), idx = new Uint32Array(ni), mats = [], spans = [];
       let vo = 0, io = 0;
       for (const o of items) {
         const g = o.geometry, p = g.attributes.position, n = p.count;
@@ -70,6 +88,7 @@ export function createLmShadow({ THREE, scene, renderer }) {
         if (g.index) { const a = g.index.array; for (let i = 0; i < g.index.count; i++) idx[io + i] = a[i] + vo; io += g.index.count; }
         else { for (let i = 0; i < n; i++) idx[io + i] = vo + i; io += n; }
         vo += n;
+        spans.push({ end: io, ball: g.boundingSphere.clone().applyMatrix4(m4) });
         if (performance.now() - t > SLICE_MS) { yield; t = performance.now(); }
       }
       const geo = new THREE.BufferGeometry();
@@ -85,6 +104,8 @@ export function createLmShadow({ THREE, scene, renderer }) {
       mesh.layers.set(SUN); mesh.layers.enable(FAR);
       mesh.raycast = () => {};
       mesh.userData.parts = mats;
+      mesh.userData.spans = spans;
+      mesh.onBeforeShadow = (r, o, camera, light) => range(mesh, light);
       made.push(mesh);
       yield; t = performance.now();
     }

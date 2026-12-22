@@ -17,7 +17,11 @@ vec2 snQ=uSnEye.xz-vec2(dot(viewMatrix[0].xyz,vViewPosition),dot(viewMatrix[2].x
 float snG=.55*snN(snQ*5.,320.)+.29*snN(snQ*17.,1088.)+.16*snN(snQ*61.,3904.),snF=smoothstep(.38,.82,snU);
 float snM=smoothstep(0.,.17,1.8*uSnCov*snF-snG*(.3+.95*(1.-uSnCov)));
 snM=max(snM,snF*min(3.*uSnCov,.6)*(.35+.65*snN(snQ*131.,8384.)))SNKEEP;
+#ifdef PROP_SOAK
+float snW=0.;
+#else
 float snW=uSnWet*(1.-snM)SNKEEP;
+#endif
 diffuseColor.rgb*=1.-snW*(.2+.12*step(.38,snU));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.835,.89)*(.8+.2*smoothstep(.2,1.,snM))*(.92+.12*snG),snM);
 #ifdef STANDARD
@@ -54,8 +58,11 @@ export function coverMaterial(m, uniforms, keep = '') {
     before.call(this, s, r);
     if (s.fragmentShader.includes('uSnCov') || /uniform float uSnow/.test(s.fragmentShader)) return;
     Object.assign(s.uniforms, uniforms);
+    // Worn props (prop-wear.js) get wet in their own way, and their stains lie under the snow, so the snow goes in after them.
+    const worn = s.fragmentShader.match(/#include <lights_(physical|lambert)_fragment>/)?.[0], after = s.fragmentShader.includes('PROP_SOAK') && worn;
+    if (after) s.fragmentShader = '#define PROP_SOAK\n' + s.fragmentShader;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', () => '#include <common>\n' + NOISE + '\n')
-      .replace('#include <normal_fragment_maps>', () => '#include <normal_fragment_maps>\n' + COVER.replaceAll('SNKEEP', keep) + '\n');
+      .replace(after || '#include <normal_fragment_maps>', a => after ? COVER.replaceAll('SNKEEP', keep) + '\n' + a : a + '\n' + COVER.replaceAll('SNKEEP', keep) + '\n');
   };
   m.customProgramCacheKey = function () { return key.call(this) + '|cover1' + keep; };
   return m;

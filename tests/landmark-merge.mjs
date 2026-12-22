@@ -25,4 +25,26 @@ for (const s of ['lmT[li]', 'lmTe[li]']) assert.ok(THREE.ShaderChunk.uv_vertex.i
 for (const s of ['lmP[li].x', 'lmP[li].y', 'emissive * lmE[li]', 'if (lmP[li].z > .5)']) assert.ok(sh.fragmentShader.includes(s), s);
 assert.deepEqual(Array.from(sh.uniforms.lmP.value.slice(0, 12)).map(v => +v.toFixed(3)), [.3, .15, 0, 0, .6, .3, 1, 0, .9, .45, 0, 0]);
 assert.equal(mats.size, 2);
+
+// Keep optional indices on their own mesh, even while it is fully drawn.
+// The next city update must still be able to shorten just this part.
+const group = new THREE.Group();
+const surfaces = new Set();
+const part = () => {
+  const item = new THREE.Mesh(box(), new THREE.MeshStandardMaterial());
+  surfaces.add(item.material);
+  group.add(item);
+  return item;
+};
+const trim = part();
+trim.userData.standardCount = 24;
+part();
+part();
+assert.equal(mergeLandmarkGlb(group, surfaces), 1);
+assert.equal(trim.parent, group);
+assert.equal(group.children.length, 2);
+assert.ok(surfaces.has(trim.material));
+trim.geometry.setDrawRange(0, trim.userData.standardCount);
+assert.equal(trim.geometry.drawRange.count, 24);
+assert.equal(group.children.find(o => o !== trim).geometry.drawRange.count, Infinity);
 console.log('landmark merge ok');

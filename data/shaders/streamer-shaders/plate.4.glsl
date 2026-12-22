@@ -53,9 +53,9 @@ roughnessFactor=.57;
 metalnessFactor=.03;
 if(vMod.z<-.005&&vMod.z>-.015){
 #ifndef FLEET_LED
-diffuseColor.rgb=vec3(.93,1.,1.06)*dot(diffuseColor.rgb,vC.rgb)/max(dot(vC.rgb,vC.rgb),1e-5);
+diffuseColor.rgb=vec3(1.05,1.,.91)*dot(diffuseColor.rgb,vC.rgb)/max(dot(vC.rgb,vC.rgb),1e-5);
 #endif
-diffuseColor.rgb=min(diffuseColor.rgb*1.9,vec3(.72));
+diffuseColor.rgb=min(diffuseColor.rgb*1.9,vec3(.7,.67,.615));
 roughnessFactor=.27;
 metalnessFactor=.88;
 }

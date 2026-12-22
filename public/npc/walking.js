@@ -422,10 +422,10 @@ export function rainWalk(paved, remembers = () => false, dry = false) {
     for (const a of nearby) {
       if (a.walkBack) {
         if (a.gm === a.walkBack.bubble) a.gm = 0;
-        if (a.walkBack.look) delete a.meetTurn;
-        delete a.walkBack;
+        if (a.walkBack.look) a.meetTurn = undefined;
+        a.walkBack = undefined;
       }
-      delete a.afterMeet;
+      a.afterMeet = undefined;
       a.strollUntil = a.rainBit = a.rainHeard = a.rainGreeting = 0;
       if (!a.rainUntil || a.gm !== a.rainUntil) continue;
       a.gl = '';

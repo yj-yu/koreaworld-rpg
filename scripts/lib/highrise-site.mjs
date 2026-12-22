@@ -11,6 +11,35 @@ const read=path=>readFileSync('public/'+path);
 const hash=raw=>createHash('sha256').update(raw).digest('hex');
 const podium=6.5;
 
+function fitPin(manifest,site){
+  const {porch}=site;
+  const pins=manifest.namedBuildings.filter(([x,z,,name])=>
+    (name===site.name || name===site.previousName) && Math.hypot(site.x-x,site.z-z)<15);
+  // Some labelled wings have a surveyed footprint but no named map pin.
+  // Only add the explicit wing, and refuse to take over a nearby entrance.
+  if(!pins.length && site.addPin){
+    assert.ok(!manifest.namedBuildings.some(([x,z,,name])=>
+      name===site.name||Math.hypot(x-site.x,z-site.z)<15));
+    const row=[site.x,site.z,Math.round(site.h),site.name];
+    manifest.namedBuildings.push(row);
+    pins.push(row);
+  }
+  assert.equal(pins.length,1);
+  const [pin]=pins;
+  if(site.previousAddress){
+    // Some address coordinates round to a point just across the facade.
+    // Move only the known original pin. Preserve the position of the door.
+    const [x,z]=site.previousAddress;
+    if(pin[0]===x && pin[1]===z && pin.length===4){
+      pin[0]=site.x;
+      pin[1]=site.z;
+    }
+    assert.deepEqual(pin.slice(0,2),[site.x,site.z]);
+  }
+  if(pin.length>4)assert.deepEqual(pin.slice(4),porch.slice(0,2));
+  pin.splice(2,4,Math.round(site.h),site.name,porch[0],porch[1]);
+}
+
 function street(site,manifest,updates) {
   const {tile,index,previous,flags,key}=site;
   const info=manifest.chunks[tile.replace('_',',')], path='chunks/'+info.file;
@@ -41,31 +70,9 @@ function street(site,manifest,updates) {
     if(fitted[k])assert.deepEqual(k===lobby?{glassLobby:true,...fitted[k]}:fitted[k],part);
     fitted[k]=part;
   }
-  const pins=manifest.namedBuildings.filter(([x,z,,name])=>
-    (name===site.name || name===site.previousName) && Math.hypot(site.x-x,site.z-z)<15);
-  // Some labelled wings have a surveyed footprint but no named map pin.
-  // Only add the explicit wing, and refuse to take over a nearby entrance.
-  if(!pins.length && site.addPin){
-    assert.ok(!manifest.namedBuildings.some(([x,z,,name])=>
-      name===site.name||Math.hypot(x-site.x,z-site.z)<15));
-    const row=[site.x,site.z,Math.round(site.h),site.name];
-    manifest.namedBuildings.push(row);
-    pins.push(row);
-  }
-  assert.equal(pins.length,1);
-  const [pin]=pins;
-  if(site.previousAddress){
-    // Some address coordinates round to a point just across the facade.
-    // Move only the known original pin. Preserve the position of the door.
-    const [x,z]=site.previousAddress;
-    if(pin[0]===x && pin[1]===z && pin.length===4){
-      pin[0]=site.x;
-      pin[1]=site.z;
-    }
-    assert.deepEqual(pin.slice(0,2),[site.x,site.z]);
-  }
-  if(pin.length>4)assert.deepEqual(pin.slice(4),porch.slice(0,2));
-  pin.splice(2,4,Math.round(site.h),site.name,porch[0],porch[1]);
+  // One existing street shell can host several separately named towers.
+  // Each original pin keeps its own location and gains the correct door.
+  for(const address of site.addresses??[site]) fitPin(manifest,address);
   updates.set('chunks/manifest.json',Buffer.from(JSON.stringify(manifest)));
 
   // These lots have no ARCH instances. Update only the source fingerprints.
@@ -117,6 +124,22 @@ function street(site,manifest,updates) {
     Math.hypot(labelX-x,labelZ-z)<.2 && name===(site.oldLabel??site.name)));
   assert.ok(source.length-names.length<=1);
   updates.set(labels,Buffer.from(line(names)));
+
+  // Some older Overture labels were fitted before several towers became
+  // one street parcel. Keep independent blocks outside the fitted site.
+  if(site.oldNumbers){
+    const file='data/apt-dong-numbers.json', input=read(file).toString();
+    const rows=JSON.parse(input);
+    assert.equal(line(rows),input);
+    for(const old of site.oldNumbers){
+      const [x,z]=old;
+      const at=rows.filter(v=>Math.hypot(x-v[0],z-v[1])<.2);
+      if(!at.length)continue;
+      assert.deepEqual(at,[old],'review replacement apartment number');
+      rows.splice(rows.indexOf(at[0]),1);
+    }
+    updates.set(file,Buffer.from(line(rows)));
+  }
 }
 
 export function installHighrise(site,asset,coll,far,walls,grade) {
@@ -143,7 +166,7 @@ export function installHighrise(site,asset,coll,far,walls,grade) {
     const u=(l+r)/2,v=(a+b)/2;
     return ['b',fixed(c*u+s*v),y,fixed(c*v-s*u),fixed(r-l),fixed(Y-y),fixed(b-a),ry+angle,color];
   });
-  installRetail({x,z,dem,fitHeight,origin:manifest.origin},{
+  installRetail({x,z,dem,fitHeight,origin:manifest.origin,addresses:site.addresses},{
     id,name,gu:site.gu??'강남구',h,r,ry,near:1250,pre:330,ev:750,
     emissiveNight:1.05,walkableRoof:true,coll,roofLift,
     ...(site.yOff==null?{}:{yOff:site.yOff}),

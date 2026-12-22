@@ -336,8 +336,12 @@ if(pkd>.5&&abs(d.z)>1e-4){
 float t=(zs+.43-o.z)/d.z;
 if(t>0.&&t<tb){
 vec3 h=o+t*d;vec2 q=vec2(abs(h.x-xs),h.y-yb+.06);
-float a=length(q-vec2(.125,.12))-.036;
-if(h.y<yr&&(a<0.||abs(length(q)-.175)<.014)){tb=t;kind=a<0.?3.:1.;who=0.;}
+float a=length((q-vec2(.14,.1))/vec2(.8,1.))-.034,arm=cabBar(q,vec2(.15,.07),vec2(.21,-.12),.036);
+if(h.y<yr&&(a<0.||arm<0.||abs(length(q)-.175)<.014)){\
+tb=t;\
+kind=a<0.?2.92+3.*a:arm<0.?2.-.25*smoothstep(-.036,0.,arm):1.;\
+who=0.;\
+}
 }
 }
 }else if(lod>0.){
@@ -389,7 +393,7 @@ inside=a*(.75+.55*(kind-5.))*(mix(amb,vec3(dot(amb,vec3(.3,.5,.2))),.5)*2.+.6*su
 glow=.3;
 }else if(kind>7.5){inside=vec3(.02)*amb;glow=.2;}
 else if(kind>.5){
-vec3 a=kind<1.5?(fract(seed*3.1)<.7?vec3(.035):vec3(.2,.18,.15)):kind<2.5?cabWear(vec2(seed,who)):kind<3.5?vec3(.46,.33,.26):vec3(.03,.025,.02);
+vec3 a=kind<1.5?(fract(seed*3.1)<.7?vec3(.035):vec3(.2,.18,.15)):kind<2.5?cabWear(vec2(seed,who)):kind<3.5?mix(vec3(.58,.39,.29),vec3(.45,.29,.205),fract(seed*5.3+who*.37)):mix(vec3(.016,.012,.01),vec3(.06,.033,.02),step(.7,fract(seed*9.1+who*.61)));
 float shape=clamp(1.+2.4*(fract(kind+.5)-.5),.2,1.7);
 vec3 lit=mix(amb,vec3(dot(amb,vec3(.3,.5,.2))),.7);
 if(coach){
@@ -397,7 +401,7 @@ float y=o.y+tb*d.y;
 if(kind<1.5)a=mix(seed<.5?vec3(.16,.19,.32):vec3(.34,.13,.12),vec3(.4,.39,.36),smoothstep(2.02,2.06,y));
 lit=(lit*1.7+pkd*n*vec3(.13,.1,.06))*far;
 }
-inside=a*(lit*(.5+.7*clamp((o.y+tb*d.y-yb)/(yr-yb),0.,1.))*(kind>1.5?1.5:1.)+(kind>1.5?.3:.12)*sunC*clamp(sunO.y,0.,1.))*shape;\
+inside=a*(lit*(.5+.7*clamp((o.y+tb*d.y-yb)/(yr-yb),0.,1.))*(kind>1.5?1.9:1.)+(kind>1.5?.4:.12)*sunC*clamp(sunO.y,0.,1.))*shape;\
 glow=.3;
 }else{
 float tx=abs(d.x)>1e-4?((d.x>0.?hw:-hw)-o.x)/d.x:1e3,ty=abs(d.y)>1e-4?((d.y>0.?yr+.04:yb-.04)-o.y)/d.y:1e3,tz=abs(d.z)>1e-4?((d.z>0.?zf:zr)-o.z)/d.z:1e3;
@@ -416,7 +420,7 @@ inside=mix(sky,fs.rgb*(1.2*amb+sunC*max(-sign(d.x)*sunO.x,0.)),fs.a*day)*.28;glo
 inside=mix(amb*.03,inside,lod);
 diffuseColor.rgb*=.2;
 if(pane>1.5){roughnessFactor=.14;metalnessFactor=0.;totalEmissiveRadiance*=mix(1.,glow,lod);}
-totalEmissiveRadiance+=inside*vec3(.86,.95,1.)*(pane>1.5?.6:No.z>.35?.62:coach?.5:.32)*(1.-max(spec.r,max(spec.g,spec.b)));
+totalEmissiveRadiance+=inside*(kind>1.5&&kind<4.4?vec3(1.12,1.02,.95):vec3(.86,.95,1.))*(pane>1.5?.6:No.z>.35?.62:coach?.5:.32)*(1.-max(spec.r,max(spec.g,spec.b)));
 totalEmissiveRadiance+=vec3(1.,.42,.06)*led*(.9+1.4*n);
 }
 totalEmissiveRadiance+=mirror;

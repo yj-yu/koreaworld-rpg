@@ -119,3 +119,13 @@ for (const [tx, hide, masked] of [[0,true,true], [1,true,true], [0,false,true], 
   assert.equal(s.children[0].instanceMatrix.array[5] === 0, masked);
 }
 console.log('[PASS] Seoul skyline, portrait ' + count + '/' + mesh.count + ' instances, 1 draw. Masks, turns, height and colour preserved.');
+
+// By day the plain box stands in for the ringed one: same outline, no underside, whole triangles facing out.
+{
+  const { skylineBox } = await import('../src/skyline-view.js');
+  const g = skylineBox(), P = g.attributes.position, at = i => new T.Vector3().fromBufferAttribute(P, g.index.array[i]);
+  const area = (from, to) => { const n = [0, 0, 0, 0, 0, 0]; for (let i = from; i < to; i += 3) { const a = at(i), c = at(i + 1).sub(a).cross(at(i + 2).sub(a)).multiplyScalar(.5); c.toArray().forEach((v, k) => { n[k * 2 + (v < 0)] += Math.abs(v); }); } return n.map(v => +v.toFixed(6)); };
+  assert.deepEqual(area(0, 30), [1, 1, 1, 0, 1, 1], 'plain box');
+  assert.deepEqual(area(24, g.index.count), [1, 1, 1, 0, 1, 1], 'ringed box');
+  assert.deepEqual([g.drawRange.start, g.drawRange.count], [0, 30]);
+}

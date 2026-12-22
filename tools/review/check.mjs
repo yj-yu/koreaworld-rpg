@@ -117,7 +117,7 @@ export function inspect(number, api) {
   const before = snapshot(api.pr(number), number);
   const latest = () => {
     const run = api.runs(before.head).workflow_runs.find(r =>
-      r.event === 'pull_request' && r.path === '.github/workflows/ci.yml' &&
+      r.event === 'pull_request' && r.conclusion !== 'skipped' && r.path === '.github/workflows/ci.yml' &&
       r.head_sha === before.head && r.pull_requests.some(p => p.number === number));
     requireCheck(success(run) && Number.isSafeInteger(run.id) && Number.isInteger(run.run_attempt),
       'No successful current Quality Gate CI run');

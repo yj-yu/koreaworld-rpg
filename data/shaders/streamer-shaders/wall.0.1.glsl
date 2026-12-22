@@ -40,7 +40,7 @@ float t45Lit(ivec4 cell, int kind) {
   return 1.0 - step(rate, t45Sample(cell.x, cell.y, cell.z));
 }
 uniform float uNight,uWet,uSnow;uniform vec3 uSkyTint;
-#define WSN (mix(vec3(.90,.935,.98),uSkyTint,.22)*mix(1.,.42,uNight))
+#define WSN (mix(vec3(.87,.935,1.),uSkyTint,.22-.16*uNight)*mix(vec3(1.),vec3(.47,.56,.56),uNight))
 uniform float uFacadeFill,uR01Giwa,uR01Granite;\
 uniform highp sampler2DArray tR01Colour,tR01Data;\
 uniform float uWallRough;\

@@ -2,11 +2,12 @@
 // Cloth and skin are kept packed on the graphics chip. Masks whose channels have nothing to do with each other stay plain.
 import { kindOf, FORMAT } from './squeeze.js';
 
+const LARGE = { close: [1536, 1536], marks: [1024, 1536] }; // masks of several megabytes, a phone takes them at half their width
 const PLAIN = /^(strand|eye|close|marks|hairline|weave-.+)$/, SPARE = 16, HANDS = 2; // cloth pictures kept after nobody wears them, workers
 export const useOf = name => (PLAIN.test(name) ? 'mask' : /-n$/.test(name) ? 'slope' : 'colour');
 
 // later: resolves when the first rush of loading is over. Until then single bodies wear the small pictures.
-export function createPictures({ THREE, renderer, base, shelf, later = Promise.resolve(), worker = () => new Worker(new URL('./pictures-worker.js', import.meta.url), { type: 'module' }) }) {
+export function createPictures({ THREE, renderer, base, shelf, later = Promise.resolve(), phone = false, worker = () => new Worker(new URL('./pictures-worker.js', import.meta.url), { type: 'module' }) }) {
   const kind = kindOf(renderer.getContext()), asked = new Map(), kept = new Map(), root = new URL(base, globalThis.document?.baseURI).href; const helpers = []; let count = 0, turn = 0, bytes = 0;
   const ask = m => new Promise((ok, no) => {
     if (helpers.length < HANDS && helpers.length <= asked.size) { const w = worker(); w.onmessage = ({ data }) => { const a = asked.get(data.id); asked.delete(data.id); if (data.error) a?.no(new Error(data.error)); else a?.ok(data.out); }; w.onerror = e => { const x = new Error('PackError worker ' + (e.message || '')); for (const a of asked.values()) a.no(x); asked.clear(); }; helpers.push(w); }
@@ -14,6 +15,8 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
   });
   // all steps of one picture, ready for the chip. small: the version for people further away, where there is one
   async function levels(name, { w, h, small = false } = {}) { const use = useOf(name), list = await shelf?.ready; return ask({ url: root + (list?.path(name, 'webp', small) ?? `${name}.webp`), w, h, use, kind: use === 'mask' ? null : kind }); }
+
+  const sized = name => { const [w, h] = (phone && LARGE[name]) || []; return levels(name, w ? { w: w / 2, h: h / 2 } : {}); };
 
   const open = pack => ask({ pack }); // unpacks a file of pack.js there too
 
@@ -28,7 +31,7 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
     let e = kept.get(name);
     if (!e) {
       const t = new THREE.Texture(), use = useOf(name); Object.assign(t, { flipY: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, unpackAlignment: 1 }); t.name = name; if (colour) t.colorSpace = THREE.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      e = { t, use, users: 0, last: 0, size: 0, gone: false }; kept.set(name, e); const mine = e, sharp = () => levels(name).then(l => { if (!mine.gone) fill(mine, l); });
+      e = { t, use, users: 0, last: 0, size: 0, gone: false }; kept.set(name, e); const mine = e, sharp = () => sized(name).then(l => { if (!mine.gone) fill(mine, l); });
       e.ready = (async () => {
         const list = await shelf?.ready, first = list?.small(name) && await Promise.race([later.then(() => false), Promise.resolve(true)]);
         if (first) { fill(mine, await levels(name, { small: true })); void later.then(() => (mine.gone ? 0 : sharp())).catch(x => console.warn('people picture', name, x)); } else await sharp();
@@ -42,6 +45,6 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
     idle.sort((a, b) => a[1].last - b[1].last).slice(0, idle.length - SPARE).forEach(([n, x]) => { x.gone = true; x.t.dispose(); bytes -= x.size; kept.delete(n); });
   }
   // a lost graphics context comes back empty
-  renderer.domElement?.addEventListener?.('webglcontextrestored', () => { for (const [n, e] of kept) levels(n).then(l => { if (!e.gone) { e.size = 0; fill(e, l); } }, () => {}); });
+  renderer.domElement?.addEventListener?.('webglcontextrestored', () => { for (const [n, e] of kept) sized(n).then(l => { if (!e.gone) { e.size = 0; fill(e, l); } }, () => {}); });
   return { kind, levels, open, get, drop, bytes: () => bytes, get waiting() { return asked.size; }, dispose() { helpers.forEach(w => w.terminate()); for (const { t } of kept.values()) t.dispose(); kept.clear(); } };
 }

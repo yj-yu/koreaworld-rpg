@@ -105,6 +105,7 @@ export function headlamps(T, root, low, uNight, lenses, Attribute) {
     update(agents, x, z) {
       mesh.visible = false;
       if (uNight.value < .05) return;
+      const own = globalThis.__game?.streetlights?.own;
       let n = 0, lights = 0;
       for (let i = 0; i < agents.length; i++) {
         const a = agents[i], m = a.motion;
@@ -128,7 +129,8 @@ export function headlamps(T, root, low, uNight, lenses, Attribute) {
             }
           }
         }
-        if (a.wid < 1 || d >= range2 || n === cap && d >= dist[n - 1]) continue;
+        // The WebGPU renderer lights the road from the lamps themselves.
+        if (own || a.wid < 1 || d >= range2 || n === cap && d >= dist[n - 1]) continue;
         let k = Math.min(n, cap - 1);
         while (k && dist[k - 1] > d) {
           near[k] = near[k - 1]; dist[k] = dist[k - 1]; k--;
@@ -205,7 +207,9 @@ export function paintLight(uNight) {
       const x = m[j+12], y = m[j+13], z = m[j+14];
       const k = Math.floor(x/cell)*65536 + Math.floor(z/cell);
       let sx = 0, sy = 0, sz = 0, sum = 0, net = 0;
-      for (let dx = -65536; dx <= 65536; dx += 65536) for (let dz = -1; dz <= 1; dz++) {
+      // Near the viewer the WebGPU renderer shades cars from each lamp.
+      const own = lights.own && Math.hypot(x - lights.own.x, z - lights.own.z) < lights.own.r;
+      if (!own) for (let dx = -65536; dx <= 65536; dx += 65536) for (let dz = -1; dz <= 1; dz++) {
         const b = grid.get(k + dx + dz);
         if (!b) continue;
         for (let t = 0; t < b.length; t += 4) {

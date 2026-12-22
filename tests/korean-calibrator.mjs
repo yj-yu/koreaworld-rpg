@@ -1,0 +1,414 @@
+// Unit and live HTTP E2E tests for Korean Statistical Calibration Anchor registry,
+// research/seoulsim/korean-calibrator.mjs, and macro-service.mjs calibration integration.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import * as econ from '../public/economy/econ-core.js';
+import {
+  DEFAULT_ANCHORS_PATH,
+  buildCalibrationSummary,
+  calibrateMacroState,
+  computeEffectiveGain,
+  computePostStratWeights,
+  loadKoreanAnchors,
+} from '../research/seoulsim/korean-calibrator.mjs';
+import { MacroEngine, loadDefaultMacroData, serveMacro } from '../research/seoulsim/macro-service.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
+
+let passed = 0;
+async function test(name, fn) {
+  await fn();
+  passed += 1;
+  console.log(`  ok - ${name}`);
+}
+
+function assertAllFiniteNumbers(obj, prefix = '') {
+  if (typeof obj === 'number') {
+    assert.ok(Number.isFinite(obj), `expected finite number at ${prefix}, got ${obj}`);
+    return;
+  }
+  if (Array.isArray(obj)) {
+    obj.forEach((v, i) => assertAllFiniteNumbers(v, `${prefix}[${i}]`));
+    return;
+  }
+  if (obj && typeof obj === 'object') {
+    for (const [k, v] of Object.entries(obj)) {
+      assertAllFiniteNumbers(v, prefix ? `${prefix}.${k}` : k);
+    }
+  }
+}
+
+async function httpJson(url, opts = {}) {
+  const res = await fetch(url, opts);
+  const text = await res.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+  return { status: res.status, headers: res.headers, text, json };
+}
+
+console.log('Running korean-calibrator tests...');
+
+// 1. Anchor registry schema, provenance, and consistency with repo datasets
+await test('kr-calibration-anchors.json schema, provenance, and verbatim match with repo sources', () => {
+  const anchors = loadKoreanAnchors();
+  const ecoKr = JSON.parse(fs.readFileSync(path.join(ROOT, 'research/seoulsim/data/economy-kr.json'), 'utf8'));
+  const krTargets = JSON.parse(fs.readFileSync(path.join(ROOT, 'research/seoulsim/data/korea-targets.json'), 'utf8'));
+  const demoTargets = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'research/seoulsim/data/demography-targets.json'), 'utf8'),
+  );
+  const psyche = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/npc/psyche.json'), 'utf8'));
+
+  assert.equal(anchors.schema, 'koop-kr-calibration-anchors/1');
+  assert.equal(anchors.measured, true);
+  assert.equal(typeof anchors.updatedAt, 'string');
+  assert.ok(anchors.updatedAt.length >= 10);
+
+  // Verbatim economy provenance
+  assert.equal(anchors.economy.cpiYoYPct, ecoKr.policy.cpiYoY.value);
+  assert.equal(anchors.economy.bokInflationTargetPct, 2.0);
+  assert.equal(anchors.economy.baseRatePct, ecoKr.policy.baseRate.value);
+  assert.equal(anchors.economy.minWageKrw, ecoKr.policy.minWage.value);
+  assert.equal(anchors.economy.unemploymentRatePct, Math.round(ecoKr.assumptions.unemploymentRate * 1000) / 10);
+  assert.equal(anchors.economy.basicPensionKrw, 349700);
+  assert.equal(anchors.economy.rateToCpiPassThrough1Pp, 0.12);
+  assert.deepEqual(anchors.economy.businessClosureRatesPct, { food: 14.7, trade: 13.0, arts: 13.5, other: 10.5 });
+
+  // Verbatim demography provenance
+  assert.equal(anchors.demography.nationalTfr, krTargets.births2024.nationalTfr);
+  assert.equal(anchors.demography.seoulTfr, demoTargets.fertility.seoulTfr);
+  assert.equal(anchors.demography.nationalAge65SharePct, krTargets.ageStructure.national65);
+  assert.equal(anchors.demography.seoulCrudeDeathRate, demoTargets.mortality.seoulCdr);
+
+  const ageShares = anchors.demography.ageGroupAdultShares;
+  const ageSum = Object.values(ageShares).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(ageSum - 1.0) < 0.002, `adult age shares must sum to 1.0, got ${ageSum}`);
+  for (const band of ['18_29', '30_39', '40_49', '50_59', '60_plus']) {
+    assert.ok(ageShares[band] > 0.05 && ageShares[band] < 0.5, `band ${band} share out of range`);
+  }
+
+  // Verbatim psyche and social provenance
+  assert.equal(anchors.psycheAndSocial.lonelinessRate, Math.round(psyche.ref.lonely * 10) / 1000);
+  assert.equal(anchors.psycheAndSocial.stressPerceptionRate, Math.round(psyche.ref.stress * 10) / 1000);
+  assert.equal(anchors.psycheAndSocial.meanLifeSatisfaction10, psyche.ref.ls);
+  assert.equal(anchors.psycheAndSocial.dailyContactsMean, 4.81);
+  assert.equal(anchors.psycheAndSocial.opinionSdFloor, 0.30);
+
+  // Mobility files exist in repo
+  assert.ok(fs.existsSync(path.join(ROOT, anchors.mobility.seoulLivingPopRefFile)));
+  assert.ok(fs.existsSync(path.join(ROOT, anchors.mobility.kosisSidoRefFile)));
+  assert.equal(anchors.mobility.avgDailyTripsModelRef, 2.35);
+
+  // Non-empty provenance sources across all domains
+  for (const block of ['economy', 'demography', 'psycheAndSocial', 'mobility']) {
+    assert.ok(Array.isArray(anchors[block].sources) && anchors[block].sources.length > 0, `${block} sources non-empty`);
+    for (const src of anchors[block].sources) {
+      assert.ok(typeof src.metric === 'string' && src.metric.length > 0);
+      assert.ok(typeof src.agency === 'string' && src.agency.length > 0);
+      assert.ok(typeof src.period === 'string' && src.period.length > 0);
+      assert.equal(typeof src.measured, 'boolean');
+    }
+  }
+
+  // Graceful fallback when file path does not exist
+  const fb = loadKoreanAnchors(path.join(ROOT, 'research/seoulsim/data/does-not-exist.json'));
+  assert.equal(fb.schema, 'koop-kr-calibration-anchors/1');
+  assert.equal(fb.measured, true);
+  assert.equal(fb.economy.cpiYoYPct, 2.7);
+});
+
+// 2. Kalman-gain assimilation pulls drifted CPI and unemployment smoothly toward anchors
+await test('Kalman-gain assimilation pulls drifted CPI and unemployment smoothly without oscillation or NaN', () => {
+  const anchors = loadKoreanAnchors();
+  const data = loadDefaultMacroData();
+  const baseData = data.natEcon;
+  const st = econ.initState(baseData);
+
+  // Induce substantial upward CPI drift and upward unemployment drift
+  for (let s = 0; s < st.p.length; s++) st.p[s] = 1.075;
+  st.cpi = 1.075;
+  st.pie = 7.5;
+  st.U = baseData.U0 * 2.1; // ~7.1% unemployment vs 3.5% anchor
+  st.agg = -0.04;
+
+  const targetCpi = 0.5 * anchors.economy.bokInflationTargetPct + 0.5 * anchors.economy.cpiYoYPct;
+  const targetUnemp = anchors.economy.unemploymentRatePct;
+
+  const ind0 = econ.indicators(baseData, st);
+  const initialCpiErr = Math.abs(ind0.cpiYoY - targetCpi);
+  const initialUnempErr = Math.abs(ind0.unemployment - targetUnemp);
+  assert.ok(initialCpiErr > 3.0, `expected initial CPI drift > 3pp, got ${initialCpiErr}`);
+  assert.ok(initialUnempErr > 2.5, `expected initial unemployment drift > 2.5pp, got ${initialUnempErr}`);
+
+  const cpiErrs = [initialCpiErr];
+  const ledger = [];
+
+  for (let cyc = 1; cyc <= 10; cyc++) {
+    const entry = calibrateMacroState('nation', baseData, st, null, anchors, {
+      cycle: cyc,
+      utcMs: 1766400000000 + cyc * 60000,
+      week: st.week,
+      gameDay: st.week * 7,
+    });
+    assertAllFiniteNumbers(entry, `ledger[${cyc}]`);
+    assert.equal(entry.estimated, true);
+    assert.equal(entry.shockDampened, false);
+    assert.equal(entry.policyDampened, false);
+    assert.equal(entry.adjustments.length, 3);
+    ledger.push(entry);
+
+    // Check econ-core clamp invariants
+    assert.ok(st.agg >= -0.15 && st.agg <= 0.15, `agg out of bounds: ${st.agg}`);
+    assert.ok(st.pie >= -5 && st.pie <= 15, `pie out of bounds: ${st.pie}`);
+    for (let s = 0; s < st.p.length; s++) {
+      assert.ok(st.p[s] >= 0.5 && st.p[s] <= 3.0, `p[${s}] out of bounds: ${st.p[s]}`);
+    }
+
+    // Step 2 weeks so agg nudge propagates into vacancies/hires/unemployment
+    const pol = econ.policyAt(baseData, [], st.week);
+    econ.step(baseData, st, pol, 'calib-test');
+    econ.step(baseData, st, pol, 'calib-test');
+
+    const post = econ.indicators(baseData, st);
+    cpiErrs.push(Math.abs(post.cpiYoY - targetCpi));
+  }
+
+  const finalInd = econ.indicators(baseData, st);
+  const finalCpiErr = Math.abs(finalInd.cpiYoY - targetCpi);
+  const finalUnempErr = Math.abs(finalInd.unemployment - targetUnemp);
+
+  assert.ok(finalCpiErr < initialCpiErr * 0.4, `expected CPI error to shrink strongly (${finalCpiErr} vs ${initialCpiErr})`);
+  assert.ok(finalUnempErr < initialUnempErr, `expected unemployment error to shrink (${finalUnempErr} vs ${initialUnempErr})`);
+  assert.ok(st.pie < 6.0 && st.pie > 0.5, `pie should converge smoothly without overshoot, got ${st.pie}`);
+
+  const summary = buildCalibrationSummary(ledger);
+  assert.equal(summary.totalEntries, 10);
+  assert.equal(summary.cycles, 10);
+  assert.equal(summary.latestCycle, 10);
+  assert.equal(summary.estimated, true);
+  assert.ok(summary.meanAbsInnovation.cpiYoY > 0);
+  assert.ok(summary.byScope.nation.entries === 10);
+});
+
+// 3. Shock and policy dampening preserves counterfactual separation
+await test('shock and policy dampening reduces effective gainK and preserves counterfactual separation', () => {
+  const anchors = loadKoreanAnchors();
+
+  const gClean = computeEffectiveGain({ anchors, activeShockCount: 0, nonDefaultPolicyCount: 0 });
+  const gShock = computeEffectiveGain({ anchors, activeShockCount: 1, nonDefaultPolicyCount: 0 });
+  const gPolicy = computeEffectiveGain({ anchors, activeShockCount: 0, nonDefaultPolicyCount: 1 });
+  const gBoth = computeEffectiveGain({ anchors, activeShockCount: 2, nonDefaultPolicyCount: 2 });
+  const gForced = computeEffectiveGain({ anchors, activeShockCount: 2, nonDefaultPolicyCount: 2, force: true });
+
+  assert.equal(gClean.gainK, 0.25);
+  assert.equal(gClean.shockDampened, false);
+  assert.equal(gClean.policyDampened, false);
+
+  assert.equal(gShock.shockDampened, true);
+  assert.equal(gShock.policyDampened, false);
+  assert.equal(gShock.gainK, 0.0625);
+
+  assert.equal(gPolicy.shockDampened, false);
+  assert.equal(gPolicy.policyDampened, true);
+  assert.equal(gPolicy.gainK, 0.1);
+
+  assert.equal(gBoth.shockDampened, true);
+  assert.equal(gBoth.policyDampened, true);
+  assert.equal(gBoth.gainK, 0.025);
+
+  assert.equal(gForced.shockDampened, false);
+  assert.equal(gForced.policyDampened, false);
+  assert.equal(gForced.gainK, 0.25);
+
+  // Live MacroEngine counterfactual separation under inflation_shock
+  const baseline = new MacroEngine({ seed: 3141 });
+  const shocked = new MacroEngine({ seed: 3141 });
+  shocked.applyShock({ kind: 'inflation_shock', region: 'all', severity: 1.0, durationDays: 63 });
+
+  baseline.stepWeek(8);
+  shocked.stepWeek(8);
+
+  const shockCal = shocked.getCalibrationState();
+  assert.ok(shockCal.cycles >= 2, 'periodic calibration should have run at weeks 4 and 8');
+  assert.ok(shockCal.ledger.every(e => e.shockDampened === true), 'all entries during shock must be shockDampened');
+  assert.ok(
+    shocked.getNationSnapshot().economy.cpiYoY > baseline.getNationSnapshot().economy.cpiYoY + 0.5,
+    'inflation_shock counterfactual must remain clearly above unshocked baseline',
+  );
+
+  // Live MacroEngine counterfactual separation under custom baseRate policy
+  const highRate = new MacroEngine({ seed: 2718 });
+  const lowRate = new MacroEngine({ seed: 2718 });
+  highRate.applyPolicy({ economy: { baseRate: 5.5 } });
+  lowRate.applyPolicy({ economy: { baseRate: 1.25 } });
+
+  highRate.stepWeek(12);
+  lowRate.stepWeek(12);
+
+  const polCal = lowRate.getCalibrationState();
+  assert.ok(polCal.cycles >= 3);
+  assert.ok(polCal.ledger.every(e => e.policyDampened === true), 'custom baseRate must trigger policyDampened');
+  assert.ok(
+    lowRate.getNationSnapshot().economy.cpiYoY > highRate.getNationSnapshot().economy.cpiYoY,
+    'lower interest rate counterfactual must keep higher CPI y/y than higher interest rate',
+  );
+});
+
+// 4. Post-stratification weighting normalization and clamping
+await test('computePostStratWeights normalizes weighted mean to 1.0 and clamps to [0.25, 4.0]', () => {
+  const anchors = loadKoreanAnchors();
+  const targets = anchors.demography.ageGroupAdultShares;
+
+  // Strongly skewed observed sample (18_29 hugely oversampled, 60_plus hugely undersampled)
+  const observed = {
+    '18_29': 650,
+    '30_39': 180,
+    '40_49': 100,
+    '50_59': 50,
+    '60_plus': 20,
+  };
+
+  const res = computePostStratWeights(observed, targets);
+  assertAllFiniteNumbers(res, 'postStrat');
+  assert.ok(Math.abs(res.weightedMean - 1.0) < 1e-4, `weightedMean must be 1.0, got ${res.weightedMean}`);
+  for (const [g, w] of Object.entries(res.weights)) {
+    assert.ok(w >= 0.25 && w <= 4.0, `weight for ${g} out of [0.25, 4.0]: ${w}`);
+  }
+  assert.ok(res.clampedGroups.includes('60_plus'), 'severely undersampled 60_plus should hit upper clamp 4.0');
+  assert.ok(res.weights['60_plus'] > res.weights['18_29'], 'undersampled group must receive larger weight');
+  assert.ok(res.effectiveSampleSize > 0 && res.effectiveSampleSize <= 1000);
+
+  // Zero-count group handled safely without NaN
+  const withZero = computePostStratWeights({ a: 100, b: 100, c: 0 }, { a: 0.4, b: 0.4, c: 0.2 });
+  assert.equal(withZero.weights.c, 0);
+  assert.ok(Math.abs(withZero.weightedMean - 1.0) < 1e-4);
+});
+
+// 5. Live HTTP GET /calibration, POST /calibrate, and checkpoint round-trip persistence
+await test('live macro-service HTTP /calibration, /calibrate, and checkpoint round-trip persistence', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kr-calib-http-'));
+  const eng = new MacroEngine({ seed: 2026 });
+  const srv = await serveMacro(eng, { host: '127.0.0.1', port: 0, stateDir: tmpDir, checkpointEveryS: 0 });
+  const base = `http://127.0.0.1:${srv.port}`;
+
+  try {
+    // Initial GET /calibration
+    const cal0 = await httpJson(`${base}/calibration`);
+    assert.equal(cal0.status, 200);
+    assert.equal(cal0.json.ok, true);
+    assert.equal(cal0.json.enabled, true);
+    assert.equal(cal0.json.cycles, 0);
+    assert.equal(cal0.json.autoEveryWeeks, 4);
+    assert.equal(cal0.json.anchors.measured, true);
+    assert.equal(cal0.json.estimated, true);
+
+    // Compact summary in GET /state
+    const st0 = await httpJson(`${base}/state`);
+    assert.equal(st0.status, 200);
+    assert.deepEqual(st0.json.calibration, { enabled: true, cycles: 0, lastUtcMs: null });
+
+    // POST /calibrate with explicit options
+    const calRun = await httpJson(`${base}/calibrate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ gainK: 0.3, force: true, autoEveryWeeks: 6 }),
+    });
+    assert.equal(calRun.status, 200);
+    assert.equal(calRun.json.ok, true);
+    assert.equal(calRun.json.cycle, 1);
+    assert.equal(calRun.json.autoEveryWeeks, 6);
+    assert.equal(calRun.json.anchorsUsed.measured, true);
+    assert.equal(calRun.json.city.scope, 'city');
+    assert.equal(calRun.json.nation.scope, 'nation');
+    assert.equal(calRun.json.city.gainK, 0.3);
+    assert.equal(calRun.json.city.forced, true);
+    assert.equal(calRun.json.estimated, true);
+    assertAllFiniteNumbers(calRun.json, 'calRun');
+
+    // Toggle disabled via POST /calibrate { enabled: false }
+    const dis = await httpJson(`${base}/calibrate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled: false }),
+    });
+    assert.equal(dis.status, 200);
+    assert.equal(dis.json.ok, true);
+    assert.equal(dis.json.skipped, true);
+    assert.equal(dis.json.enabled, false);
+
+    // Re-enable and run one more cycle
+    const reEnable = await httpJson(`${base}/calibrate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled: true, autoEveryWeeks: 4 }),
+    });
+    assert.equal(reEnable.status, 200);
+    assert.equal(reEnable.json.cycle, 2);
+
+    // Save checkpoint via HTTP
+    const ck = await httpJson(`${base}/checkpoint`, { method: 'POST', body: '{}' });
+    assert.equal(ck.status, 200);
+    assert.equal(ck.json.saved, true);
+  } finally {
+    await srv.close();
+  }
+
+  // Restart server from checkpoint and verify calibration ledger & cycle count persisted
+  const eng2 = new MacroEngine({ seed: 999 });
+  const srv2 = await serveMacro(eng2, { host: '127.0.0.1', port: 0, stateDir: tmpDir, checkpointEveryS: 0 });
+  try {
+    const calRestored = await httpJson(`http://127.0.0.1:${srv2.port}/calibration`);
+    assert.equal(calRestored.status, 200);
+    assert.equal(calRestored.json.cycles, 2);
+    assert.equal(calRestored.json.autoEveryWeeks, 4);
+    assert.equal(calRestored.json.ledger.length, 4);
+    assert.ok(Number.isFinite(calRestored.json.lastUtcMs));
+
+    // Verify backward compatibility with legacy checkpoint omitting calibration
+    const legacy = eng2.exportCheckpoint();
+    delete legacy.calibration;
+    const engLegacy = new MacroEngine({ seed: 1 });
+    assert.equal(engLegacy.importCheckpoint(legacy), true);
+    assert.equal(engLegacy.getCalibrationState().cycles, 0);
+    assert.equal(engLegacy.getCalibrationState().enabled, true);
+  } finally {
+    await srv2.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+// 6. Punctuation hygiene check across all 4 owned files and live JSON outputs
+await test('zero banned punctuation (U+2013, U+2014, U+00B7) across all 4 files and outputs', () => {
+  const banned = [0x2013, 0x2014, 0x00b7].map(c => String.fromCharCode(c));
+  const files = [
+    DEFAULT_ANCHORS_PATH,
+    path.join(ROOT, 'research/seoulsim/korean-calibrator.mjs'),
+    path.join(ROOT, 'research/seoulsim/macro-service.mjs'),
+    path.join(ROOT, 'tests/korean-calibrator.mjs'),
+  ];
+  for (const f of files) {
+    const content = fs.readFileSync(f, 'utf8');
+    for (const ch of banned) {
+      assert.ok(!content.includes(ch), `banned char U+${ch.charCodeAt(0).toString(16)} found in ${path.basename(f)}`);
+    }
+  }
+
+  const eng = new MacroEngine({ seed: 77 });
+  const calRes = eng.calibrateNow({ gainK: 0.25 });
+  const calState = eng.getCalibrationState();
+  const payload = JSON.stringify({ calRes, calState });
+  for (const ch of banned) {
+    assert.ok(!payload.includes(ch), `banned char U+${ch.charCodeAt(0).toString(16)} found in calibration JSON output`);
+  }
+});
+
+console.log(`korean-calibrator tests passed: ${passed}/${passed}`);

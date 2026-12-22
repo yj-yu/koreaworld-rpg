@@ -8,7 +8,7 @@ from figure import both, spec
 FACE_F = {
     'eyebrows/eyebrows-angle|down|up': .1, 'forehead/forehead-scale-vert|decr|incr': -.35, 'forehead/forehead-trans|backward|forward': .1,
     'head/head-oval': .55, 'head/head-fat|decr|incr': -.45, 'head/head-scale-horiz|decr|incr': -.25, 'head/head-age|decr|incr': -.5,
-    'chin/chin-width|decr|incr': -.55, 'chin/chin-height|decr|incr': -.25, 'chin/chin-prominent|decr|incr': .15, 'chin/chin-triangle': .15, 'chin/chin-bones|decr|incr': -.5,
+    'chin/chin-width|decr|incr': -.55, 'chin/chin-height|decr|incr': -.25, 'chin/chin-prominent|decr|incr': .15, 'chin/chin-triangle': .355, 'chin/chin-bones|decr|incr': -.5,
     'cheek/*cheek-bones|decr|incr': -.35, 'cheek/*cheek-volume|decr|incr': -.05,
     'eyes/*eye-scale|decr|incr': .55, 'eyes/*eye-height2|decr|incr': .15, 'eyes/*eye-height1|decr|incr': -.1, 'eyes/*eye-corner1|down|up': .45, 'eyes/*eye-corner2|down|up': -.25, 'eyes/*eye-trans|in|out': .1, 'eyes/*eye-push1|in|out': .5, 'eyes/*eye-push2|in|out': .4, 'eyes/*eye-epicanthus|in|out': .25, 'eyes/*eye-eyefold|down|up': .3, 'eyes/*eye-bag|decr|incr': -.4,
     'nose/nose-width1|decr|incr': -.4, 'nose/nose-width2|decr|incr': -.35, 'nose/nose-width3|decr|incr': -.45, 'nose/nose-flaring|decr|incr': -.4, 'nose/nose-point-width|decr|incr': -.4, 'nose/nose-hump|decr|incr': .1, 'nose/nose-scale-vert|decr|incr': -.12, 'nose/nose-point|down|up': .25, 'nose/nose-volume|decr|incr': -.25, 'nose/nose-greek|decr|incr': .3,
@@ -49,7 +49,7 @@ FEATURES = {
     'noseCurve': {'nose/nose-curve|concave|convex': .5}, 'noseBase': {'nose/nose-base|down|up': .5}, 'nostrils': {'nose/nose-nostrils-width|decr|incr': .6}, 'noseOut': {'nose/nose-scale-depth|decr|incr': .4},
     'cupid': {'mouth/mouth-cupidsbow|decr|incr': .7, 'mouth/mouth-cupidsbow-width|decr|incr': .3}, 'mouthOut': {'mouth/mouth-trans|backward|forward': .4}, 'lipWide': {'mouth/mouth-upperlip-width|decr|incr': .5, 'mouth/mouth-lowerlip-width|decr|incr': .5}, 'philtrum': {'mouth/mouth-philtrum-volume|decr|incr': .6}, 'laughLines': {'mouth/mouth-laugh-lines|in|out': .5},
     'jawDrop': {'chin/chin-jaw-drop|decr|incr': .5}, 'chinCleft': {'chin/chin-cleft|decr|incr': .5}, 'headDepth': {'head/head-scale-depth|decr|incr': .4}, 'earOut': {'ears/*ear-wing|decr|incr': .6}, 'underChin': {'neck/neck-double|decr|incr': .7}}
-FORMS = {'round': {'head/head-round': .8}, 'square': {'head/head-square': .7}, 'long': {'head/head-rectangular': .8}, 'heart': {'head/head-invertedtriangular': .7}, 'diamond': {'head/head-diamond': .7}, 'oval': {'head/head-oval': .6}, 'vline': {'slim': dict(cheek=.0012, jaw=.0035, chin=.0015)}}
+FORMS = {'round': {'head/head-round': .8}, 'square': {'head/head-square': .7}, 'long': {'head/head-rectangular': .8}, 'heart': {'head/head-invertedtriangular': .7}, 'diamond': {'head/head-diamond': .7}, 'oval': {'head/head-oval': .6}, 'vline': {'slim': dict(cheek=.0006, jaw=.0035), 'neck': dict(slim=.03)}}
 
 def blend(own, **features):
     """Targets of some features, each by a share of its step, on top of single targets."""
@@ -64,14 +64,14 @@ def blend(own, **features):
 # Size of the skull. Men: 16.1 cm wide and 19.2 long, mean of 289 Koreans of 18 to 35 (koreascience.or.kr CFKO200436036090484).
 # Heads of Koreans are .84 to .89 as wide as long (Size Korea). The women's width and length are estimated from that share.
 SKULL = {'f': dict(top=.107, wide=.152, back=.157), 'm': dict(top=.116, wide=.160, back=.168)}
-FORMS['fair-f'] = blend({'vault': SKULL['f'], 'soft': dict(mid=.0045, nose=.4), 'rest': dict(back=.0012, forth=.0020), 'slim': dict(cheek=.0042, jaw=.0042, chin=.0005), 'mouth/mouth-lowerlip-width|decr|incr': .3, 'forehead/forehead-scale-vert|decr|incr': -.5, 'chin/chin-triangle': .1, 'cheek/*cheek-bones|decr|incr': -.15, 'mouth/mouth-angles|down|up': -.05, 'nose/nose-point|down|up': .15, 'eyes/*eye-height2|decr|incr': .05},
-                        eyeSize=1.1, eyeWide=.35, eyeOpen=-.9, eyeApart=-.3, eyeHeight=-.3, noseLength=-.55, mouthHeight=.35, noseWidth=-.4, noseVolume=.0, noseBridge=-.05, cheekFull=.6, cheekBone=-.3, jawWidth=-.6, faceFull=-.2, chinHeight=-.4, cupid=.35, chinCleft=.1, lipUpper=-.5, lipLower=-.8, mouthWidth=.0, headLength=-.25)
-FORMS['fair-m'] = blend({'vault': SKULL['m'], 'soft': dict(mid=.0045, nose=.4), 'rest': dict(back=.0012, forth=.0020), 'slim': dict(cheek=.0050, jaw=.0070, chin=-.001), 'mouth/mouth-lowerlip-width|decr|incr': .2, 'eyebrows/eyebrows-trans|backward|forward': -.7, 'eyebrows/eyebrows-trans|down|up': .2, 'forehead/forehead-scale-vert|decr|incr': -.3, 'mouth/mouth-scale-horiz|decr|incr': -.15},
-                        eyeSize=.65, eyeWide=.2, eyeOpen=-.8, eyeApart=-.3, noseLength=-.3, noseWidth=-.5, noseVolume=-.1, noseBridge=-.3, headWidth=-.25, chinHeight=-.2, jawWidth=-.4, faceFull=-.15, cheekFull=.1, cupid=.2, chinCleft=.1, lipUpper=-.95, lipLower=-.6, mouthWidth=-.25, mouthHeight=.3)
+FORMS['fair-f'], FORMS['fair-m'] = {'head': 'w1'}, {'head': 'm6'}          # finished heads that our points were fitted to, see heads.py
+# More finished heads, each as the change from the first one of its sex. A face is one of them, or a mix of two.
+HEADS = {'f': ['w1', 'w2', 'w4', 'w5', 'w6', 'w7', 'w8', 'ws'], 'm': ['m6', 'm8', 'm9', 'm7', 'm10', 'm11', 'ms']}
+for first, *rest in HEADS.values(): FORMS.update({k: {'head': k, 'off': first} for k in rest})
 
 
 U = 'expression/units/asian/'
-EXPRESSIONS = {'blink': {U + 'eye-left-closure': 1, U + 'eye-right-closure': 1}, 'smile': {U + 'mouth-corner-puller': .44, U + 'mouth-retraction': .36, 'mouth/mouth-scale-horiz|decr|incr': .25, U + 'eye-left-slit': .4, U + 'eye-right-slit': .4, 'cheek/*cheek-trans|down|up': .6, 'cheek/*cheek-volume|decr|incr': .45, 'eyes/*eye-bag|decr|incr': .25}, 'open': {U + 'mouth-open': .5, U + 'mouth-elevation': .35}, 'round': {U + 'mouth-pursing': .7, U + 'mouth-open': .2},
+EXPRESSIONS = {'blink': {'close': {k: FORMS['fair-' + k] for k in 'fm'}}, 'smile': {U + 'mouth-corner-puller': .44, U + 'mouth-retraction': .36, 'mouth/mouth-scale-horiz|decr|incr': .25, U + 'eye-left-slit': .4, U + 'eye-right-slit': .4, 'cheek/*cheek-trans|down|up': .6, 'cheek/*cheek-volume|decr|incr': .45, 'eyes/*eye-bag|decr|incr': .25}, 'open': {U + 'mouth-open': .5, U + 'mouth-elevation': .35}, 'round': {U + 'mouth-pursing': .7, U + 'mouth-open': .2},
                'brows': {U + 'eyebrows-left-up': .6, U + 'eyebrows-right-up': .6, U + 'eye-left-opened-up': .4, U + 'eye-right-opened-up': .4}, 'frown': {U + 'eyebrows-left-down': .8, U + 'eyebrows-right-down': .8, U + 'mouth-compression': .3}, 'sad': {U + 'eyebrows-left-inner-up': .9, U + 'eyebrows-right-inner-up': .9, U + 'mouth-depression': .6}}
 
 # clothes: how the piece is sewn, what it is worn over while it is draped, how it is painted, and the colours it comes in (tints of the painted cloth)
@@ -172,4 +172,4 @@ SHOES |= {k: dict(paint='leather', ready=r if isinstance(r, dict) else dict(f=r,
     ('biker-boots', dict(f='shoes03_ccby/mindfront_shoes_biker_boots_female', m='shoes03_ccby/mindfront_shoes_biker_boots_male'), dict(weave='pores', fuzz=0, rough=.5)),
     ('slip-ons', 'shoes02_ccby/punkduck_comfortable_sneakers', dict()),
     ('mary-janes', 'shoes01_cc0/toigo_mj_cloth_shoes', dict()))}
-HAIR = {'f': ['bob', 'bangs', 'long', 's-wave', 'mid', 'wave', 'bob-open', 'pony', 'pony-bangs', 'pony-low', 'tied-soft', 'tied-loose', 'bun', 'perm', 'girl-bob', 'pigtails', 'bun-top', 'braid', 'braids', 'half-up', 'hush', 'layered', 'layered-bob', 'layered-bangs', 'c-curl', 'short', 'silver'], 'm': ['dandy', 'part', 'comma', 'down', 'crop', 'slick', 'swept', 'curls', 'thin', 'boy', 'leaf', 'side-part', 'up', 'buzz', 'thin-top', 'boy-short']}
+HAIR = {'f': ['bob', 'bangs', 'long', 's-wave', 'mid', 'wave', 'bob-open', 'pony', 'pony-bangs', 'pony-low', 'tied-soft', 'tied-loose', 'bun', 'sleek', 'perm', 'girl-bob', 'pigtails', 'bun-top', 'braid', 'braids', 'half-up', 'hush', 'layered', 'layered-bob', 'layered-bangs', 'c-curl', 'short', 'silver'], 'm': ['dandy', 'part', 'comma', 'down', 'crop', 'slick', 'swept', 'curls', 'thin', 'boy', 'leaf', 'side-part', 'up', 'buzz', 'thin-top', 'boy-short']}

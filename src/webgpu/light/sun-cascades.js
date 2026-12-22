@@ -127,6 +127,7 @@ export class SunCascades extends ShadowNode {
       box.due = this.tick + tier.shadowEvery[i] + (this.tick < 4 ? i : 0);
       box.camera.coordinateSystem = view.coordinateSystem;
       box.camera.layers.mask = light.shadow.camera.layers.mask & ~1 ? light.shadow.camera.layers.mask : view.layers.mask;
+      box.camera.viewer = view; // traffic picks its cars for the view, not for the box
       this.aim(box, half);
       const x = (i % GRID) * m, y = (i >> 1) * m;
       map.viewport.set(x, y, m, m); map.scissor.set(x, y, m, m);

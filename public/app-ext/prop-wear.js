@@ -9,6 +9,9 @@
 //   wearProp(material, { where: 'glsl' })   0..1, 0 keeps a face as it is (glass, screens)
 //   wearProp(material, { amount })          1 is a kerbside prop of about ten years
 //   rust: false for aluminium, stone and tiles, whatever their colour
+// Rain: snow-cover.js defines PROP_SOAK and gives uSnWet, how wet the city is from 1 down to 0 while it dries, the first time
+// anything gets wet. Paint and metal get a film and drops, concrete, timber and rust soak it up and go dark, water stands on ledges.
+// Open metal dries first; concrete, ledges and the foot last. The rates are by eye (estimated).
 //   foot: false for parts that hang on a wall; plain: true for a material coloured per instance and not per vertex
 import { three } from './prop-levels.js';
 
@@ -64,7 +67,7 @@ const body = (where, amount, foot, lit, rust) => `{
   // the foot, from the ground up (a stair well below the pavement stays clean): splashed dirt with an uneven upper edge
   float low = ${foot ? '(1. - smoothstep(.02, .5 + .3 * seed, vWearP.y)) * smoothstep(-.9, -.4, vWearP.y)' : '0.'};
   vec3 w = vec3(.33, 0., .5);
-  float near = wear * (1. - smoothstep(${RANGE[0].toFixed(1)}, ${RANGE[1].toFixed(1)}, wearFar)), run = 0.;
+  float near = wear * (1. - smoothstep(${RANGE[0].toFixed(1)}, ${RANGE[1].toFixed(1)}, wearFar)), run = 0., drop = 0.;
   if (near > .01) {
     // one projection per pixel, along the axis the face looks at
     vec2 uv, gx, gy;
@@ -74,6 +77,15 @@ const body = (where, amount, foot, lit, rust) => `{
     vec2 shift = vec2(seed * 17.3, seed * 7.9);
     w = textureGrad(tWear, uv * .9 + shift, gx * .9, gy * .9).rgb;
     run = textureGrad(tWear, uv * vec2(1.7, .42) + shift.yx, gx * vec2(1.7, .42), gy * vec2(1.7, .42)).g * (1. - smoothstep(.3, .6, wn.y));
+#ifdef PROP_SOAK
+    // drops of 2 to 6 mm on whatever does not soak them up, gone before they are finer than a pixel
+    vec2 cell = uv * 95., id = floor(cell), at = fract(cell) - .5;
+    vec3 h = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9))) + seed * 6.) * 43758.5453);
+    float size = .07 + .2 * h.z * h.z;
+    at -= (h.xy - .5) * .56;
+    drop = max(0., 1. - dot(at, at) / (size * size)) * step(.35 + .5 * w.b, fract(h.x * 7.3 + h.y));
+    drop *= 1. - smoothstep(.15, .45, 95. * max(length(gx), length(gy)));
+#endif
   }
   float mottle = (w.b - .5) * near;
   low *= wear * clamp(.75 + 1.6 * (w.b - .5) + .9 * (w.r - .33), 0., 1.);
@@ -92,14 +104,30 @@ const body = (where, amount, foot, lit, rust) => `{
   float bare = 1. - smoothstep(line - .022, line + .004, sound), halo = (1. - smoothstep(line, line * 1.6 + .01, sound)) * step(.001, share);
   c = mix(c, c * vec3(.86, .66, .5), halo * .55 * (1. - bare));
   c = mix(c, mix(vec3(.15, .058, .022), vec3(.055, .03, .02), w.b), bare * .92);
+#ifdef PROP_SOAK
+  float pore = max(max(stone, wood * .7), max(bare, low * .8)), footing = ${foot ? '1. - smoothstep(.05, .7, vWearP.y)' : '0.'};
+  float dry = max(.02, .5 - .2 * pore - .14 * footing - .12 * ledge + .3 * (w.b - .5) * (1. - smoothstep(20., 50., wearFar)));
+  float soak = smoothstep(dry, dry + .22, uSnWet) * (1. - .7 * smoothstep(.3, .7, -up.y)), pool = soak * ledge * smoothstep(.62, .42, w.b);
+  c *= 1. - soak * (.1 + .36 * pore);
+  c = max(c + (c - dot(c, vec3(.3, .59, .11))) * .18 * soak, vec3(0.));
+  drop *= soak * (1. - pore) * (1. - pool);
+#endif
   diffuseColor.rgb = max(c, vec3(0.));
 ${lit ? `  roughnessFactor = clamp(mix(roughnessFactor, .48 + .1 * seed, zinc * wear * .6) + mottle * .42 + (.32 * ledge + .2 * run * near) * wear, .08, 1.);
   roughnessFactor = mix(roughnessFactor, .93, max(bare, low * .8));
   metalnessFactor *= 1. - max(max(bare, low * .85), max(ledge * .5, stone) * wear);
+#ifdef PROP_SOAK
+  roughnessFactor = mix(roughnessFactor, min(roughnessFactor, mix(mix(.24, .12, run), .5, pore)), soak);
+  roughnessFactor = mix(roughnessFactor, .06, max(pool, smoothstep(0., .2, drop) * .7));
+  metalnessFactor *= 1. - .6 * pool;
+#endif
   // orange peel of thick paint, pits of cast concrete, the step at the edge of a bare spot
   // (no branch here: WebGPU takes derivatives only where every pixel goes the same way)
   {
     float bump = (mottle * (.00035 + .0018 * stone) - bare * .0007) * (1. - smoothstep(8., 16., wearFar));
+#ifdef PROP_SOAK
+    bump = bump * (1. - .9 * pool) + .0005 * sqrt(drop + 1e-6);
+#endif
     vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
     float det = dot(sx, r1);
     vec3 tilt = sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2);

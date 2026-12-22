@@ -56,6 +56,25 @@ const cross = { c: 4, w: 8, pts: [[0, -200], [0, 200]] };
 const bridge = { c: 1, w: 26, bridge: true, pts: [[-200, -150], [200, -150]], sidewalkRuns: [[[-200, -150], [200, -150]]] };
 const roads = [arterial, minor, cross, bridge];
 const base = { roads, cx: 0, cz: 0, R: 300, heightAt: slope, coverAt: () => 0, isBlocked: () => false };
+// A tree can clear the building and still block the final walk to a lift.
+// Keep this entrance local to the currently loaded street.
+{
+  const options = { ...base, roads: [arterial], treeClear: Object.freeze([]) };
+  const vacant = placeBoulevardTrees({ ...options, blds: [] });
+  const { x, z } = vacant.find(t => t.z > 0 && Math.abs(t.x) < 100);
+  const wall = {
+    x0:x-8, x1:x+8, z0:z+5, z1:z+18,
+    pts:[x-8,z+5,x+8,z+5,x+8,z+18,x-8,z+18],
+  };
+  const trees = b => placeBoulevardTrees({ ...options, blds: [b] });
+  const normal = trees(wall);
+  const distance = t => Math.hypot(t.x-x, t.z-z-3);
+  assert.ok(normal.some(t => distance(t) < 3.1));
+  const reserved = trees({ ...wall, porch:[x, z+3, 6.6] });
+  assert.deepEqual(reserved, normal.filter(t => distance(t) >= 6.6));
+  assert.deepEqual(trees(wall), normal);
+}
+
 const got = placeSidewalkProps(base);
 for (const k of KINDS) assert.ok(got[k].length > 0, `${k} placed`);
 // 교차로 코너 4곳(간선 컷 양측 × 2 끝)마다 볼라드 3기

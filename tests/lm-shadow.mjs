@@ -55,6 +55,15 @@ for (const b of batches) {
 }
 assert.equal(n, wall.geometry.attributes.position.count + fins.geometry.attributes.position.count);
 
+// The sun draws up to the last part in its box: nothing far away, both sides again up close.
+{
+  const light = new THREE.OrthographicCamera(-20, 20, 20, -20, 1, 200), seen = () => batches.map(b => { b.onBeforeShadow(renderer, b, null, light); return b.geometry.drawRange.count; });
+  const at = (x, z) => { light.position.set(x, 100, z); light.lookAt(x, 0, z); light.updateMatrixWorld(true); };
+  const all = batches.map(b => b.userData.spans.at(-1).end);
+  at(900, 900); assert.deepEqual(seen(), [0, 0], 'parts outside the box still drawn');
+  at(105, 47); assert.deepEqual(seen(), all, 'a part in the box was left out');
+}
+
 // A part that moves twice goes back to casting by itself.
 wall.position.x += 1; scene.updateMatrixWorld(true);
 for (let i = 0; i < 400; i++) lms.update();

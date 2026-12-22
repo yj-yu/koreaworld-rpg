@@ -4,7 +4,7 @@ import * as TSL from 'three/tsl';
 import { NoToneMapping, NormalBlending, BackSide, DoubleSide, TangentSpaceNormalMap } from 'three/webgpu';
 import { parse, preprocess } from './facade-glsl-parse.js';
 import { Program, uniformOf, uniformValue } from './facade-glsl.js';
-import { MirrorNode } from './mirror.js';
+import { MirrorNode, openMirror } from './mirror.js';
 
 const { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, diffuseColor, emissive, float, frontFacing, batchColor, materialReference, modelViewMatrix, modelWorldMatrix, normalLocal, normalViewGeometry, output, positionLocal, positionView, property, screenCoordinate, uv, vec3, vec4 } = TSL;
 
@@ -98,6 +98,7 @@ const mapMatrix = m => { if (m?.matrixAutoUpdate) m.updateMatrix(); return m?.ma
 // each: several materials share this program with uniforms of their own.
 export const portEach = (node, shader, material) => portPatched(node, shader, material, true);
 export function portPatched(node, shader, material, each = false) {
+  openMirror(material, shader);
   const U = shader.uniforms, own = {};
   uniforms.set(material, U);
   uniforms.set(node, U);
@@ -316,7 +317,7 @@ export function portPatched(node, shader, material, each = false) {
     const reflected = b => scope.set('reflectedLight', { t: 'ReflectedLight', f: Object.fromEntries(Object.entries(b.context.reflectedLight).map(([k, n]) => [k, { t: 'vec3', n }])) });
     // Written between the lights and their use: the reflected sky.
     model.indirect = function (b) {
-      for (const n of ['radiance', 'irradiance']) scope.set(n, { t: 'vec3', n: b.context[n] });
+      for (const n of ['radiance', 'irradiance', 'iblIrradiance']) scope.set(n, { t: 'vec3', n: b.context[n] });
       if (split) {
         reflected(b);
         scope.set('directLight', { t: 'IncidentLight', f: { color: { t: 'vec3', n: sun.color }, direction: { t: 'vec3', n: sun.direction }, visible: { t: 'bool', lit: true } } });

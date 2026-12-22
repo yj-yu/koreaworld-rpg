@@ -647,7 +647,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
       const lake = streamer?.lakeUniforms;
       if (air < Infinity) {
         // 위로 오르면 공기가 옅어짐(먼지와 비안개 층, 추정)
-        const L = air * (1 + Math.max(0, cy - 60) / 500);
+        const L = air * (1 + Math.max(0, cy - 60) / 260);
         fog.near = -L; fog.far = Math.min(fog.far, Math.max(150, KOSCH * L));
         if (lake?.uFogNear) { if (lake.uFogNear.value >= 0) lakeFog = [lake.uFogNear.value, lake.uFogCol.value.clone()]; lake.uFogNear.value = -L; lake.uFogCol.value.copy(fog.color); }
       } else if (lakeFog) { if (lake.uFogNear.value < 0) { lake.uFogNear.value = lakeFog[0]; lake.uFogCol.value.copy(lakeFog[1]); } lakeFog = null; }

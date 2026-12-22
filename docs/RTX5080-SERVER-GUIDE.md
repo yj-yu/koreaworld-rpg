@@ -114,29 +114,40 @@ Docker 이미지는 크기를 줄이기 위해 기본 도로망(`roadpath_korea.
 
 | 경로 / 메시지 | 설명 |
 |---|---|
-| `GET /healthz` | 서버 상태, 프로필, 모드(`active`/`idle`), 백엔드, GPU 요약, 시민 수, 접속자 수 |
-| `GET /api/stats` | 틱 지연(p50/p99/max), GPU VRAM 사용량, 전송 바이트, 체크포인트 및 마인드 상태 |
-| `GET /api/world` | 서버 시계, 활동별 시민 분포(`home..transit`), 상위 밀집 타일, 추정치 고지 |
+| `GET /healthz` | 서버 상태, 프로필, 모드(`active`/`idle`), 백엔드, GPU 요약, 시민 수, 접속자 수, 매크로 연결 및 감사 상태 |
+| `GET /api/stats` | 틱 지연(p50/p99/max), GPU VRAM 사용량, 전송 바이트, 체크포인트, 마인드 및 매크로 커플러 상태 |
+| `GET /api/world` | 서버 시계, 활동별 시민 분포(`home..transit`), 상위 밀집 타일, 거시/심리/감사 요약, 추정치 고지 |
+| `GET /api/macro` | 서울 25개 구 + 전국 17개 시도/228개 시군구 실시간 거시 상태, 지시사항, 뉴스, 시민 심리 집계 |
+| `GET /api/news` | 최신 도시, 국가 시뮬레이션 속보 링 버퍼 (`?limit=20`) |
+| `GET /api/audit` | 실측 공공 통계 대비 실시간 시뮬레이션 현실 격차 및 패널 다양성 감사 리포트 (`?refresh=1`로 즉시 재측정) |
+| `GET /api/calibration` | 한국 공공 통계 기준표(`measured`)와 누적 칼만 보정 원장(Calibration Ledger) 조회 |
+| `POST /api/calibration/run` | `{ force? }` 한국 공공 통계 대비 즉시 칼만 보정 1주기 실행 (`macro-service` + `mind-service`) |
+| `GET / POST /api/panel` | Simile 인터뷰 접지 기반 KOSIS 연령 가중 시민 패널 설문, 행동경제학 게임, 분산 축소 진단 조회 및 실행 |
+| `GET /api/grounding?id=<id>` | 시민 1인의 반구조화 생애사 인터뷰, 3인 전문가 회고, 접지 문서 조회 |
+| `POST /api/policy` | `{ seoul?, nation?, economy?, autoStep? }` 정책 레버를 `macro-service`로 적용하고 `mind-service`에 전파 |
+| `POST /api/shock` | `{ kind, region?, severity?, durationDays?, action? }` 외부 충격을 주입하고 `DaySchedule` 및 뉴스 전파 |
 | `POST /api/chat` | `{ id, text, profile? }`를 `mind-service.mjs`로 전달 (오프라인 시 HTTP `503` 구조화 JSON 반환) |
-| `GET /api/context` | 실시간 시뮬레이션 요약과 저장소 컨텍스트(`public/data/repo-context.json`), 오라클 연결 상태 반환 |
+| `GET /api/context` | 실시간 시뮬레이션, 거시, 패널, 보정, 감사, 뉴스 요약과 저장소 컨텍스트(`public/data/repo-context.json`), 오라클 연결 상태 반환 |
 | `POST /api/oracle` | `{ prompt, scope?, history?, system?, model? }`를 서버 측 Claude, GPT, 로컬 Ollama/vLLM 또는 데이터 기반 오프라인 진단으로 응답 (자세한 설정은 [AI-AGENT-CONNECT.md](AI-AGENT-CONNECT.md)) |
-| WS `/` 및 `/ws` | 기존 `NSIM` 바이너리 타일, `{"sub": [...]}`, `{"agent": id, "rid": r}`, `{"hot": n}`, `{"stats": 1}` 및 `{"world": 1, "rid": r}`, `{"chat": {...}, "rid": r}`, `{"oracle": {...}, "rid": r}` |
+| WS `/` 및 `/ws` | 기존 `NSIM` 바이너리 타일, `{"sub": [...]}`, `{"agent": id, "rid": r}`, `{"hot": n}`, `{"stats": 1}`, `{"world": 1, "rid": r}`, `{"chat": {...}, "rid": r}`, `{"oracle": {...}, "rid": r}` 및 `{"macro": 1}`, `{"news": 1}`, `{"audit": 1}`, `{"calibration": 1}`, `{"calibrate": {...}}`, `{"panel": {...}}`, `{"policy": {...}}`, `{"shock": {...}}` |
+
+3서비스(백본 `:8765`, 마인드 `:8787`, 매크로 `:8788`) 폐루프 아키텍처와 현실 격차 감사 상세 내용은 [BACKGROUND-SIM-ARCHITECTURE.md](BACKGROUND-SIM-ARCHITECTURE.md)를 참고하세요.
 
 ### 정직한 모형 추정 고지
 
-이 서버가 생성하는 시민 이동, 활동 분포, 타일 밀도, 대화 기억과 반응은 합성 인구와 공공 통계 보정(KOSIS, 서울 생활인구 등)에 기반한 **모형 추정치(model estimate)**입니다. 실시간 인구 센서스나 미래 예측이 아닙니다.
+이 서버가 생성하는 시민 이동, 활동 분포, 타일 밀도, 거시 경제, 행정 만족도, 대화 기억과 반응은 합성 인구와 공공 통계 보정(KOSIS, 서울 생활인구 등)에 기반한 **모형 추정치(model estimate)**입니다. 실시간 인구 센서스나 미래 예측이 아닙니다.
 
 ---
 
 ## RTX 5080 Workstation Server Guide
 
-This guide explains how to run KO-OP's nationwide simulation (`research/nationsim`) and citizen mind service (`research/seoulsim/society/mind-service.mjs`) on a single **RTX 5080 (16 GB VRAM, Blackwell `sm_120`)** workstation instead of inside the user's browser.
+This guide explains how to run KO-OP's nationwide simulation (`research/nationsim`), city and national macro service (`research/seoulsim/macro-service.mjs`), and citizen mind service (`research/seoulsim/society/mind-service.mjs`) on a single **RTX 5080 (16 GB VRAM, Blackwell `sm_120`)** workstation instead of inside the user's browser.
 
 Key architecture points:
 
 1. GPU-native watched-tile spatial filtering (`TileIndex.for_tiles`, `occupied_top`): filters 2M to 10M agents directly on the GPU so only citizens inside player-watched tiles cross PCIe to the CPU.
-2. Unified single-port HTTP + WebSocket backbone (`research/nationsim/backbone.py`): serves `/healthz`, `/api/stats`, `/api/world`, `POST /api/chat`, and binary `NSIM` WebSocket tiles (`/` and `/ws`) on one port (default `8765`). Includes a pure Python 3.12 stdlib RFC 6455 WebSocket implementation so it runs cleanly even when the optional `websockets` package is not installed.
-3. Adaptive active/idle loop and atomic checkpointing: runs fast ticks (`0.25s`) while clients are connected and switches to quiet background ticks (`2.0s` or `5.0s`) when idle, waking immediately on first client connect. Checkpoints write to `--state-dir` atomically via temp file plus `os.replace`.
+2. Unified single-port HTTP + WebSocket backbone (`research/nationsim/backbone.py`): serves `/healthz`, `/api/stats`, `/api/world`, `/api/macro`, `/api/news`, `/api/audit`, `POST /api/policy`, `POST /api/shock`, `POST /api/chat`, and binary `NSIM` WebSocket tiles (`/` and `/ws`) on one port (default `8765`). Includes a pure Python 3.12 stdlib RFC 6455 WebSocket implementation so it runs cleanly even when the optional `websockets` package is not installed.
+3. Adaptive active/idle loop, closed-loop macro/mind coupling, and atomic checkpointing: runs fast ticks (`0.25s`) while clients are connected and switches to quiet background ticks (`2.0s` or `5.0s`) when idle, waking immediately on first client connect. Checkpoints for all three services (`backbone-state.json`, `macro-state.json`, `minds-cold.jsonl`) write to `--state-dir` atomically via temp file plus rename.
 
 ### 16 GB VRAM Profiles and Budget
 
@@ -156,7 +167,7 @@ Numbers combine exact resident per-agent state (`52 B/agent`) with measured PyTo
   pip install --upgrade torch --index-url https://download.pytorch.org/whl/cu128
   pip install numpy websockets
   ```
-- Node.js 22 LTS (for `mind-service.mjs`)
+- Node.js 22 LTS (for `macro-service.mjs` and `mind-service.mjs`)
 
 Run a GPU/VRAM preflight check without starting the server:
 
@@ -167,7 +178,7 @@ python3 research/nationsim/backbone.py --profile rtx5080-balanced --preflight-on
 ### One-Command Native Launch (Linux / WSL2)
 
 ```bash
-# Default balanced profile (2M agents + mind-service + automatic local LLM detection)
+# Default balanced profile (2M agents + macro-service + mind-service + automatic local LLM detection)
 ./scripts/run-rtx5080-server.sh
 
 # 10M nationwide citizens mega profile
@@ -185,7 +196,7 @@ When `LLM_ENDPOINT` is unset, the launcher probes `http://127.0.0.1:8000/v1/mode
 ### Docker Compose (NVIDIA Container Toolkit)
 
 ```bash
-# NationSim + Mind Service only
+# NationSim + Macro Service + Mind Service
 docker compose -f docker/docker-compose.rtx5080.yml up -d --build
 
 # Co-resident NationSim (rtx5080-balanced) + vLLM on one 16 GB RTX 5080
@@ -238,14 +249,25 @@ Attach the `?nationsim=` query parameter or use the `window.__game.nationsim` co
 
 | Route / Message | Purpose |
 |---|---|
-| `GET /healthz` | Liveness, active profile, `active`/`idle` mode, backend, GPU summary, agent and client counts |
-| `GET /api/stats` | Tick latency (p50/p99/max), GPU VRAM telemetry, delivered bytes/messages, checkpoint and mind status |
-| `GET /api/world` | Authoritative world clock, activity breakdown (`home..transit`), top occupied tiles, model-estimate disclaimer |
+| `GET /healthz` | Liveness, active profile, `active`/`idle` mode, backend, GPU summary, agent/client counts, macro and audit status |
+| `GET /api/stats` | Tick latency (p50/p99/max), GPU VRAM telemetry, delivered bytes/messages, checkpoint, mind, and macro coupler status |
+| `GET /api/world` | Authoritative world clock, activity breakdown (`home..transit`), top occupied tiles, macro/sentiment/audit summaries |
+| `GET /api/macro` | Live Seoul 25-gu + Korea 17-sido/228-sigungu macro state, active directives, news, and citizen sentiment |
+| `GET /api/news` | Breaking bilingual simulation news ring buffer (`?limit=20`) |
+| `GET /api/audit` | Live `RealityAuditor` calibration and panel-diversity report comparing simulated outputs against measured public baselines (`?refresh=1`) |
+| `GET /api/calibration` | Measured Korean public statistics anchors and cumulative Kalman Calibration Ledger |
+| `POST /api/calibration/run` | `{ force? }` Runs one immediate Kalman-gain calibration cycle against Korean statistics (`macro-service` + `mind-service`) |
+| `GET / POST /api/panel` | Runs or fetches KOSIS age-weighted Simile citizen panel survey, behavioral economics games, and variance-compression diagnostics |
+| `GET /api/grounding?id=<id>` | Fetches one citizen's semi-structured life-story interview, 3 expert reflections, and Markdown grounding document |
+| `POST /api/policy` | Applies `{ seoul?, nation?, economy?, autoStep? }` levers via `macro-service` and pushes updated `worldBrief` to `mind-service` |
+| `POST /api/shock` | Injects `{ kind, region?, severity?, durationDays?, action? }` shocks and propagates `DaySchedule` overrides and news |
 | `POST /api/chat` | Proxies `{ id, text, profile? }` to `mind-service.mjs` (returns structured HTTP `503` JSON when offline) |
-| `GET /api/context` | Returns live world snapshot, repository context digest (`public/data/repo-context.json`), and non-secret oracle status |
+| `GET /api/context` | Returns live world, macro, panel, calibration, audit, and news summaries, repository context digest (`public/data/repo-context.json`), and non-secret oracle status |
 | `POST /api/oracle` | Routes `{ prompt, scope?, history?, system?, model? }` to server-side Claude, GPT, local Ollama/vLLM, or deterministic data-grounded fallback (see [AI-AGENT-CONNECT.md](AI-AGENT-CONNECT.md)) |
-| WS `/` and `/ws` | Backward-compatible `NSIM` binary frames, `{"sub": [...]}`, `{"agent": id, "rid": r}`, `{"hot": n}`, `{"stats": 1}`, plus `{"world": 1, "rid": r}`, `{"chat": {...}, "rid": r}`, and `{"oracle": {...}, "rid": r}` |
+| WS `/` and `/ws` | Backward-compatible `NSIM` binary frames, `{"sub": [...]}`, `{"agent": id, "rid": r}`, `{"hot": n}`, `{"stats": 1}`, `{"world": 1, "rid": r}`, `{"chat": {...}, "rid": r}`, `{"oracle": {...}, "rid": r}`, plus `{"macro": 1}`, `{"news": 1}`, `{"audit": 1}`, `{"calibration": 1}`, `{"calibrate": {...}}`, `{"panel": {...}}`, `{"policy": {...}}`, and `{"shock": {...}}` |
+
+For full 3-service closed-loop architecture details, see [BACKGROUND-SIM-ARCHITECTURE.md](BACKGROUND-SIM-ARCHITECTURE.md).
 
 ### Honest Model-Estimate Disclosure
 
-All citizen movements, activity distributions, tile densities, and dialogue memories produced by this server are **model estimates** derived from synthetic schedules and public statistical calibrations (such as KOSIS and Seoul living-population data). They are not a real-time census or a prediction.
+All citizen movements, activity distributions, tile densities, macro indicators, governance ratings, and dialogue memories produced by this server are **model estimates** derived from synthetic schedules and public statistical calibrations (such as KOSIS and Seoul living-population data). They are not a real-time census or a prediction.

@@ -54,7 +54,7 @@ def shown(v, uv, t, kind, quad, count, al, around):
     return out
 
 
-def thin(strips, head, al, close=.0002):
+def thin(strips, head, al, close=.0003):
     """strips: (rank, [points, normals, uv, tangent, depth, sway], solid quads, blended quads) as hair.grow makes them."""
     light = []
     for rank, x, solid, soft in strips:

@@ -356,6 +356,9 @@ export function* placeBoulevardTreesSteps({
     if (!b.pts || b.pts.length < 6 || b.tank || b.ledge || b.bx !== undefined) continue;
     if (b.x1 < cx - reach || b.x0 > cx + reach || b.z1 < cz - reach || b.z0 > cz + reach) continue;
     addG(bGrid, b.x0 - 6, b.z0 - 6, b.x1 + 6, b.z1 + 6, b);
+    // 현관 앞 보행 공간은 외벽에서 2m 넘게 뻗을 수 있다.
+    // 위에서 거른 이번 배치용 목록에만 추가한다.
+    if (b.porch) treeClear.push(b.porch);
   }
   const qOk = (qx, qz, self) => {
     const a2 = rGrid.get(key(Math.floor(qx / CELL), Math.floor(qz / CELL)));

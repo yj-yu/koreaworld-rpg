@@ -1,0 +1,211 @@
+{
+  "schema": "koop-kr-calibration-anchors/1",
+  "measured": true,
+  "updatedAt": "2026-12-22",
+  "note": "Verified Korean public statistical anchors and assimilation defaults for macro-service periodic error-correction calibration. Measured official statistics and tagged model baselines are kept strictly distinct per source entry.",
+  "economy": {
+    "cpiYoYPct": 2.7,
+    "bokInflationTargetPct": 2.0,
+    "baseRatePct": 3.25,
+    "unemploymentRatePct": 3.5,
+    "minWageKrw": 10320,
+    "basicPensionKrw": 349700,
+    "rateToCpiPassThrough1Pp": 0.12,
+    "businessClosureRatesPct": {
+      "food": 14.7,
+      "trade": 13.0,
+      "arts": 13.5,
+      "other": 10.5
+    },
+    "sources": [
+      {
+        "metric": "cpiYoYPct",
+        "agency": "Statistics Korea",
+        "period": "2026-11",
+        "reference": "Consumer Price Index November 2026 (2.7% YoY, core 2.9%), research/seoulsim/data/economy-kr.json policy.cpiYoY",
+        "measured": true
+      },
+      {
+        "metric": "bokInflationTargetPct",
+        "agency": "Bank of Korea",
+        "period": "medium-term",
+        "reference": "Bank of Korea medium-term consumer price inflation target (2.0%), public/economy/econ-core.js PARAM.targetInfl",
+        "measured": true
+      },
+      {
+        "metric": "baseRatePct",
+        "agency": "Bank of Korea",
+        "period": "2026-11-26",
+        "reference": "Monetary Policy Board base rate decision 3.25% (raised from 3.00% on 2026-11-26), research/seoulsim/data/economy-kr.json policy.baseRate",
+        "measured": true
+      },
+      {
+        "metric": "unemploymentRatePct",
+        "agency": "KO-OP economy baseline",
+        "period": "2026-baseline",
+        "reference": "Steady-state model unemployment anchor (3.5%) from research/seoulsim/data/economy-kr.json assumptions.unemploymentRate and public/data/economy/national.json",
+        "measured": false
+      },
+      {
+        "metric": "minWageKrw",
+        "agency": "Minimum Wage Commission",
+        "period": "2026",
+        "reference": "Minimum Wage Commission decision 2025-07-10 (10,320 KRW/hour, 2,156,880 KRW/month for 209h), research/seoulsim/data/economy-kr.json policy.minWage",
+        "measured": true
+      },
+      {
+        "metric": "basicPensionKrw",
+        "agency": "Ministry of Health and Welfare",
+        "period": "2026",
+        "reference": "Basic pension monthly benefit 349,700 KRW, docs/research/AUDIT-2026-12.md and public/economy/econ-core.js DEFAULT_POLICY.basicPension",
+        "measured": true
+      },
+      {
+        "metric": "rateToCpiPassThrough1Pp",
+        "agency": "Bank of Korea",
+        "period": "2026-audit",
+        "reference": "Bank of Korea estimate: 0.25pp cut raises CPI by ~0.03pp (1pp cut ~0.12pp), docs/research/AUDIT-2026-12.md",
+        "measured": true
+      },
+      {
+        "metric": "businessClosureRatesPct",
+        "agency": "Statistics Korea",
+        "period": "2024-preliminary",
+        "reference": "2024 Business Demography Statistics (preliminary, 2025-10-23): food 14.7%, trade 13.0%, arts 13.5%, all industries 10.5%, docs/research/AUDIT-2026-12.md",
+        "measured": true
+      }
+    ]
+  },
+  "demography": {
+    "nationalTfr": 0.75,
+    "seoulTfr": 0.58,
+    "nationalAge65SharePct": 20.03,
+    "seoulCrudeDeathRate": 5.7,
+    "ageGroupAdultShares": {
+      "18_29": 0.1549,
+      "30_39": 0.1493,
+      "40_49": 0.174,
+      "50_59": 0.1962,
+      "60_plus": 0.3256
+    },
+    "ageGroupAdultSharesNote": "Derived from KOSIS DT_1B04005N December 2024 5-year resident registration bands (51,217,221 total, 44,375,823 estimated 18+ adults; 18-19 apportioned as 2/5 of 15-19 band).",
+    "sources": [
+      {
+        "metric": "nationalTfr",
+        "agency": "Statistics Korea",
+        "period": "2024-final",
+        "reference": "2024 Birth Statistics (final, 2025-08-27): national TFR 0.75, research/seoulsim/data/korea-targets.json births2024.nationalTfr",
+        "measured": true
+      },
+      {
+        "metric": "seoulTfr",
+        "agency": "Statistics Korea",
+        "period": "2024-final",
+        "reference": "2024 Birth Statistics (final, 2025-08-27): Seoul TFR 0.58, research/seoulsim/data/demography-targets.json fertility.seoulTfr",
+        "measured": true
+      },
+      {
+        "metric": "nationalAge65SharePct",
+        "agency": "Ministry of the Interior and Safety",
+        "period": "2024-12",
+        "reference": "Resident Registration Population end of 2024 (51,217,221 persons, age 65+ share 20.03%), research/seoulsim/data/korea-targets.json ageStructure.national65",
+        "measured": true
+      },
+      {
+        "metric": "seoulCrudeDeathRate",
+        "agency": "Statistics Korea",
+        "period": "2024-provisional",
+        "reference": "2024 Birth and Death Statistics (provisional, 2025-02-26): Seoul crude death rate 5.7 per 1,000, research/seoulsim/data/demography-targets.json mortality.seoulCdr",
+        "measured": true
+      },
+      {
+        "metric": "ageGroupAdultShares",
+        "agency": "Ministry of the Interior and Safety",
+        "period": "2024-12",
+        "reference": "KOSIS DT_1B04005N Resident Registration Population by 5-year age, December 2024, research/seoulsim/data/korea-targets.json ageStructure.registration2024",
+        "measured": true
+      }
+    ]
+  },
+  "psycheAndSocial": {
+    "lonelinessRate": 0.211,
+    "stressPerceptionRate": 0.259,
+    "meanLifeSatisfaction10": 6.4,
+    "dailyContactsMean": 4.81,
+    "opinionSdFloor": 0.30,
+    "sources": [
+      {
+        "metric": "lonelinessRate",
+        "agency": "Statistics Korea",
+        "period": "2024",
+        "reference": "2024 Korean Social Indicators (published 2025-03) and Quality of Life 2024: loneliness rate 21.1%, public/data/npc/psyche.json ref.lonely",
+        "measured": true
+      },
+      {
+        "metric": "stressPerceptionRate",
+        "agency": "Korea Disease Control and Prevention Agency",
+        "period": "2024",
+        "reference": "2024 Korea National Health Statistics: stress perception rate 25.9%, public/data/npc/psyche.json ref.stress",
+        "measured": true
+      },
+      {
+        "metric": "meanLifeSatisfaction10",
+        "agency": "Statistics Korea",
+        "period": "2024",
+        "reference": "Quality of Life in Korea 2024 Report (published 2025-02): mean life satisfaction 6.4/10, public/data/npc/psyche.json ref.ls",
+        "measured": true
+      },
+      {
+        "metric": "dailyContactsMean",
+        "agency": "Son et al. (2025) Korean Contact Survey",
+        "period": "2023-12 to 2024-02",
+        "reference": "Son et al. (2025) BMC Infectious Diseases 25 (1,987 participants, 133,776 contacts, mean 4.81/day), research/seoulsim/data/targets.json contacts.survey",
+        "measured": true
+      },
+      {
+        "metric": "opinionSdFloor",
+        "agency": "KO-OP society model",
+        "period": "2026-baseline",
+        "reference": "Opinion dispersion guardrail floor (0.30) to flag premature consensus collapse in Deffuant opinion dynamics",
+        "measured": false
+      }
+    ]
+  },
+  "mobility": {
+    "seoulLivingPopRefFile": "research/seoulsim/data/living-pop-gu-2025.json",
+    "kosisSidoRefFile": "research/nationsim/data/kosis_calib.json",
+    "avgDailyTripsModelRef": 2.35,
+    "sources": [
+      {
+        "metric": "seoulLivingPopRefFile",
+        "agency": "Seoul Open Data Plaza",
+        "period": "2025",
+        "reference": "OA-15439 LOCAL_PEOPLE_GU_2025, 365 days x 24 hours x 25 Seoul districts, research/seoulsim/data/targets.json livingPopulation",
+        "measured": true
+      },
+      {
+        "metric": "kosisSidoRefFile",
+        "agency": "Statistics Korea and Ministry of the Interior and Safety",
+        "period": "2023 to 2026-11",
+        "reference": "KOSIS DT_1B04005N (2024-12), DT_1K52D01 (2023), and MOIS sigungu resident registration (2026-11), research/nationsim/data/kosis_calib.json",
+        "measured": true
+      },
+      {
+        "metric": "avgDailyTripsModelRef",
+        "agency": "KO-OP SeoulSim baseline",
+        "period": "2026-audit",
+        "reference": "Model baseline 2.35 daily trips per person pending comparison with Metropolitan Household Travel Survey, docs/research/AUDIT-2026-12.md",
+        "measured": false
+      }
+    ]
+  },
+  "assimilationDefaults": {
+    "gainK": 0.25,
+    "shockDampenFactor": 0.25,
+    "policyDampenFactor": 0.40,
+    "maxAggNudge": 0.025,
+    "maxPieNudge": 0.45,
+    "maxPriceScaleNudge": 0.015,
+    "maxLedgerEntries": 50
+  }
+}

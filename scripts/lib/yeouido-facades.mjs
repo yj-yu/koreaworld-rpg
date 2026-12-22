@@ -91,6 +91,11 @@ export function shopfront(kit,site,top) {
   const ring=Array.from({length:pts.length/2},(_,i)=>{
     const x=pts[i*2]-site.x,z=pts[i*2+1]-site.z;
     return [x*c-z*s,z*c+x*s];
+  }).filter(([x,z],i,path)=>{
+    // Decimetre quantisation can collapse an edge to one point. Omit
+    // that zero-length strip while retaining all distinct survey corners.
+    const [u,v]=path[(i+1)%path.length];
+    return x!==u||z!==v;
   });
   if(ShapeUtils.area(ring.map(p=>new Vector2(...p)))<0)ring.reverse();
   const next=i=>(i+1)%ring.length;

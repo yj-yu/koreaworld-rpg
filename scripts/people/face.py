@@ -30,11 +30,11 @@ def lids(p, n, lash, eyes, step=.012):
     """Per skin point: distance to the upper and to the lower lid edge (1 = step or more), wet rim (1), place along the eye (0 inner, 1 outer)."""
     out = np.tile([1., 1, 0, 0], (len(p), 1)); half = len(lash) // 2; cols = half // 6
     for i, side in enumerate((1, -1)):
-        q = lash[i * half:(i + 1) * half]; up, low = q[:cols], q[3 * cols:4 * cols]; k = np.where((p[:, 0] * side > 0) & (np.linalg.norm(p - eyes[i], axis=1) < .06))[0]; dense = lambda a: np.stack([np.interp(np.linspace(0, 1, 200), np.linspace(0, 1, cols), a[:, j]) for j in range(3)], 1)
-        a, b = dense(up), dense(low); du, dl = np.linalg.norm(p[k, None] - a[None], axis=2).min(1), np.linalg.norm(p[k, None] - b[None], axis=2).min(1); x = p[k, 0] * side; lo, hi = abs(up[0, 0]), abs(up[-1, 0])
+        q = lash[i * half:(i + 1) * half]; up, low = q[:cols], q[3 * cols:4 * cols]; k = np.where((p[:, 0] * side > 0) & (np.linalg.norm(p - eyes[i], axis=1) < .06))[0]; flat = np.array([1, 1, .5]); dense = lambda a: np.stack([np.interp(np.linspace(0, 1, 200), np.linspace(0, 1, cols), a[:, j]) for j in range(3)], 1)
+        a, b = dense(up), dense(low); du, dl = np.linalg.norm((p[k, None] - a[None]) * flat, axis=2).min(1), np.linalg.norm((p[k, None] - b[None]) * flat, axis=2).min(1); x = p[k, 0] * side; lo, hi = abs(up[0, 0]), abs(up[-1, 0])
         c = eyes[i] + [0, 0, .004]; r = p[k] - c; back = (n[k] * r).sum(1) / np.maximum(np.linalg.norm(r, axis=1), 1e-9) < .35
         s = np.argsort(abs(a[:, 0])); under = ((np.interp(x, abs(a[s, 0]), a[s, 1]) - p[k, 1]) / .003).clip(0, 1)          # below the corner the fold of the upper lid ends
-        out[k] = np.c_[np.minimum(du / step + under, np.maximum((du / step).clip(0, 1), .98)), (dl / step).clip(0, 1), back * (np.minimum(du, dl) < .0024), ((x - lo) / (hi - lo)).clip(0, 1)]
+        out[k] = np.c_[np.minimum(du / step + under, .98), (dl / step).clip(0, 1), back * (np.minimum(du, dl) < .0024), ((x - lo) / (hi - lo)).clip(0, 1)]
     return out
 
 
@@ -107,7 +107,7 @@ def hairs(out, side=1024):
     for (y0, y1), n, reach in (((900, 980), 78, .95), ((984, 1024), 48, .8)):
         im = Image.new('L', (side * k, (y1 - y0) * k)); d = ImageDraw.Draw(im); hh = (y1 - y0) * k
         for i in range(n):
-            u = (i + R.uniform(-.3, .3) + .5) / n; tuft = np.round(u * n / 3.2) * 3.2 / n; L = R.uniform(.62, 1) * reach; lean = R.normal(.0, .012) + (tuft - u) * .55 + (u - .4) * .02
+            u = (i + R.uniform(-.3, .3) + .5) / n; tuft = np.round(u * n / 4.) * 4. / n; L = R.uniform(.62, 1) * reach * np.interp(u, [0, .3, .82, 1], [.55, .80, 1, .85]); lean = R.normal(.0, .006) + (tuft - u) * .75 + (u - .30) * .075          # tufts, fanned out and longest towards the outer corner
             p = [((u + lean * w ** 1.4) * side * k, hh * (1 - L * w)) for w in np.linspace(0, 1, 9)]; stroke(d, p, R.uniform(8, 12) if n > 60 else R.uniform(5, 8), int(R.uniform(200, 255)))
         q = np.asarray(im.resize((side, y1 - y0), 3)) / 255.; q[:3] = 0; sheet[y0:y1, :, 1] = q
         if n > 60: sheet[y1 - 12:y1, :, 0] = np.linspace(0, 1, 12)[:, None] ** 1.5 * .9          # the dark line where the lashes grow

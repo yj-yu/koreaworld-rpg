@@ -116,7 +116,7 @@ for (const lib of [ShaderLib.standard, ShaderLib.toon]) for (const [src, key] of
 assert.match(streamer, /const lampBody = \(s, street\) => \{ const v = SH\?\.misc\?\.lampBody; if \(!v\) return; s\.uniforms\.uLamp = treeLamps;/, 'an older shader table leaves bodies unlit instead of broken');
 assert.match(readFileSync('public/avatar/avatar.js', 'utf8'), /globalThis\.__game\?\.streamer\?\.lampBody\?\.\(sh, true\);/, 'the player and the nearest citizens, street view only');
 assert.match(readFileSync('src/traffic/index.js', 'utf8'), /streamer\?\.lampBody\?\.\(s\);/);
-assert.match(readFileSync('public/npc/npc.js', 'utf8'), /streamer\.lampBody\?\.\(sh\); \};/);
+assert.match(readFileSync('public/npc/npc.js', 'utf8'), /streamer\.lampBody\?\.\(sh\); (?:if \(merged && uRows\) pullInstances\(sh, uRows\); )?\};/);
 // Alley lights and shelter canopies hang lower and are weaker. They take slots like any lamp, nearest first.
 const alley = { hx: 2, hz: 0, y: 3, h: ALLEY_LAMP[0], dim: ALLEY_LAMP[1] }, canopy = { hx: 1, hz: 0, y: 3, h: SHELTER_LAMP[0], dim: SHELTER_LAMP[1] };
 assert.equal(treeLampList([{ x: 8, z: 0, hx: 8, hz: 0, y: 3 }], 0, 0, 10, out, 16, [[alley], [canopy]]), 3);

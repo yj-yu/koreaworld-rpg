@@ -1,13 +1,16 @@
 name: Quality Gate CI
+run-name: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'claude/') && !contains(github.event.pull_request.labels.*.name, 'ready to merge') && !contains(github.event.pull_request.labels.*.name, 'full check') && 'Quick' || 'Full' }}, ${{ github.event.pull_request.title }}
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Another label starts nothing, so it must not stop a run either.
+  group: ci-${{ github.ref }}${{ github.event.action == 'labeled' && !contains(fromJSON('["ready to merge","full check"]'), github.event.label.name) && github.run_id || '' }}
   cancel-in-progress: true
 
 env:
@@ -16,6 +19,8 @@ env:
 jobs:
   # Read the file list only. Every other job starts from this answer at once.
   plan:
+    # A label that asks for nothing starts nothing.
+    if: github.event.action != 'labeled' || contains(fromJSON('["ready to merge","full check"]'), github.event.label.name)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -24,6 +29,7 @@ jobs:
       docs: ${{ steps.plan.outputs.docs }}
       geometry: ${{ steps.plan.outputs.geometry }}
       testsOnly: ${{ steps.plan.outputs.testsOnly }}
+      quick: ${{ steps.plan.outputs.quick }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,6 +43,9 @@ jobs:
           sparse-checkout-cone-mode: false
       - id: plan
         run: node scripts/ci-tests.mjs plan HEAD^1
+        env:
+          # Our own branches get the build job on every push, and everything once they ask to be merged. Others always get everything.
+          QUICK: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'claude/') && !contains(github.event.pull_request.labels.*.name, 'ready to merge') && !contains(github.event.pull_request.labels.*.name, 'full check') }}
 
   # The checks every PR needs: build, size, boot, assets and translations.
   build:
@@ -92,9 +101,10 @@ jobs:
           job: ${{ matrix.job }}
           areas: ${{ needs.plan.outputs.areas }}
 
-  # One required status, whatever the plan selected.
+  # One required status, whatever the plan selected. A quick check never carries its name.
   verify:
-    if: always()
+    name: ${{ needs.plan.outputs.quick == 'true' && 'quick' || 'verify' }}
+    if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
     needs: [plan, build, checks]
     runs-on: ubuntu-latest
     steps:

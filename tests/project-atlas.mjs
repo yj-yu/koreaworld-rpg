@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import '../scripts/lib/world-static.mjs';
+import { localLandmarkFiles } from './helpers/landmark-meshes.mjs';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url));
 const json = file => JSON.parse(read(file));
@@ -11,6 +13,20 @@ const models = json('public/data/landmarks-meta.json').meta
   .map(m => m.inline ? m : { ...hero.get(m.id), ...m })
   .sort((a, b) => b.lat - a.lat || a.lon - b.lon);
 assert.equal(new Set(models.map(m => m.id)).size, models.length);
+// Once a procedural model becomes a GLB, its old region may disappear.
+// Import only the modules that the current catalogue needs.
+const restore = localLandmarkFiles();
+try {
+  const { heroRegionFor } = await import('../src/landmarks/index.js');
+  for (const { id, glb } of models) {
+    if (glb) continue;
+    const load = heroRegionFor(id);
+    assert.equal(typeof load, 'function', id);
+    assert.equal(typeof (await load())[id], 'function', id);
+  }
+} finally {
+  restore();
+}
 const translations = { ...json('public/i18n/en.json'), ...json('scripts/project-atlas/labels.json') };
 const names = new Set(), duplicates = new Set();
 for (const { name } of models) {

@@ -7,18 +7,21 @@ import { installVaryings } from '/src/webgpu/varyings.js';
 import { Discard, Fn, If, color, modelViewProjection, output, positionLocal, vec3, vec4 } from 'three/tsl';
 import { createPicture } from '/src/webgpu/pipeline.js';
 import { uniformOf, uniformValue } from '/src/webgpu/ports/facade-glsl.js';
+import { useCityLights } from '/src/webgpu/light/city-lights.js';
 import { TIERS } from '/src/webgpu/light/tiers.js';
 import { paceBuilds } from '/src/webgpu/build-pace.js';
 import { keepEnvironment } from '/src/webgpu/environment.js';
 import { cellPicture, paintCells } from '/src/webgpu/cells.js';
 const W = 480, H = 270;
 const box = (x, y, z, w, h, d, m) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; return b; };
+const half = v => { const e = v >> 10 & 31, f = v & 1023; return (v & 32768 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + f / 1024) : 2 ** -14 * f / 1024); };
 // A street in small: paving, a wall, a wet strip, a lamp and things that move. Checked by tests/webgpu-pipeline.mjs.
 window.start = async mode => {
   const errors = []; const old = console.error, warn = console.warn;
   console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
   const canvas = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const r = new T.WebGPURenderer({ canvas, forceWebGL: mode === 'webgl2' });
+  useCityLights();
   r.setSize(W, H, false);
   await r.init(); installVaryings(r.backend); forgetBuilders(r._nodes);
   if (mode === 'webgpu' && !r.backend.isWebGPUBackend) return { skipped: 'no WebGPU adapter' };
@@ -40,6 +43,8 @@ window.start = async mode => {
   for (const m of paint) m.colorNode = uniformOf('vec3', m, x => x.userData.tint).n.add(vec3(uniformValue('float', level).n));
   const boards = [0, 1, 2].map(i => box(-1.4 + i * 1.2, 2.6, -8, 1, 1, .2, paint[i > 1 ? 1 : 0])); scene.add(...boards);
   const lamp = box(-4, 1.8, -6.7, .5, .5, .5, new T.MeshBasicNodeMaterial()); lamp.material.colorNode = color(1, .8, .5).mul(12); scene.add(lamp);
+  // As good as invisible, just above the wet strip. A layer like this must not wipe the mirror behind it.
+  const veil = new T.Mesh(new T.PlaneGeometry(12, 5), new T.MeshStandardMaterial({ transparent: true, opacity: .01, depthWrite: false })); veil.rotation.x = -Math.PI / 2; veil.position.set(0, .12, -4); veil.visible = false; scene.add(veil);
   const mover = box(-2, 1, -7, 1, 2, 1, red); scene.add(mover);
   const crowd = new T.InstancedMesh(new T.BoxGeometry(.6, 1.7, .6), red, 3); crowd.instanceMatrix.setUsage(T.DynamicDrawUsage); crowd.frustumCulled = false; crowd.castShadow = true; scene.add(crowd);
   crowd.name = 'traffic-test'; // drawn like the cars: many copies in one mesh
@@ -87,15 +92,20 @@ window.start = async mode => {
       const d = await r.readRenderTargetPixelsAsync(target, 0, 0, 64, 64), px = (x, y) => [...d.slice(((mode === 'webgpu' ? y : 63 - y) * 64 + x) * 4).slice(0, 3)];
       return Array.from({ length: 8 }, (_, i) => [px((i & 1) * 32 + 16, (i >> 1) * 16 + 3)[0], px((i & 1) * 32 + 16, (i >> 1) * 16 + 12)[2]]);
     },
-    errors, scene, camera, mover, paint, level, boards, grey, crowd, place, sun, r, T, TIERS,
+    errors, scene, camera, mover, veil, paint, level, boards, grey, crowd, place, sun, r, T, TIERS,
     use(quality) { globalThis.__game = { env: { quality } }; picture = createPicture(r); picture.setSun(sun); api.picture = picture; return picture.tier; },
     draw(n = 1, each) { for (let i = 0; i < n; i++) { each?.(i); if (!picture.takes(scene, camera)) throw Error('not taken'); picture.render(scene, camera); } },
     async read() { const d = await r.readRenderTargetPixelsAsync(out, 0, 0, W, H); const rows = []; for (let y = 0; y < H; y++) rows.push(d.slice((mode === 'webgpu' ? y : H - 1 - y) * W * 4, ((mode === 'webgpu' ? y : H - 1 - y) + 1) * W * 4)); return rows; },
+    // Share of the picture that contact shadows darken by a fifth or more, in percent.
+    async touch() {
+      const { target } = picture.chain(scene).occlusion, d = await r.readRenderTargetPixelsAsync(target, 0, 0, target.width, target.height);
+      let n = 0; for (let i = 2; i < d.length; i += 4) if (half(d[i]) < .8) n++;
+      return 400 * n / d.length;
+    },
     // The longest way any pixel of the last picture came, in clip units.
     async motion() {
       const { world } = picture.chain(scene), target = world.renderTarget, k = target.textures.findIndex(t => t.name === 'motion');
       const d = await r.readRenderTargetPixelsAsync(target, 0, 0, target.width, target.height, k);
-      const half = v => { const e = v >> 10 & 31, f = v & 1023; return (v & 32768 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + f / 1024) : 2 ** -14 * f / 1024); };
       let far = 0; for (let i = 0; i < d.length; i++) far = Math.max(far, Math.abs(d instanceof Uint16Array ? half(d[i]) : d[i]));
       return far;
     },

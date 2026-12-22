@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { BoxGeometry, DirectionalLight, Matrix4, PerspectiveCamera, Quaternion, Raycaster, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { hullFit, shadowHulls } from '../src/traffic/shadow-hulls.js';
+import { hullFit, oncePerView, shadowHulls } from '../src/traffic/shadow-hulls.js';
 
 const part = (w, h, l, x, y, z) => new BoxGeometry(w, h, l).translate(x, y, z);
 const near = (a, b, e = 1e-5) => assert.ok(Math.abs(a - b) < e, `${a} is not ${b}`);
@@ -80,3 +80,12 @@ sun.shadow.camera.layers.enable(29);
 assert.ok(hulls.begin(sun) === false && sun.shadow.camera.layers.mask === 1);
 hulls.dispose();
 console.log('traffic-shadow-hulls: ok');
+
+// Sun boxes drawn ahead of a view share its pick of cars. Without them every render picks again, as before.
+{
+  const seen = [], pick = oncePerView(view => seen.push(view)), eye = new PerspectiveCamera(), other = new PerspectiveCamera(), boxes = [{ viewer: eye }, { viewer: eye }];
+  for (const c of [...boxes, eye]) pick(c);
+  assert.deepEqual(seen, [eye]);
+  for (const c of [eye, other, eye, ...boxes, eye]) pick(c);
+  assert.deepEqual(seen, [eye, eye, other, eye, eye]);
+}

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ShaderChunk } from 'three';
 import sharp from 'sharp';
 import { checkManifest } from '../scripts/validate-assets.mjs';
+import { FILM } from '../src/webgpu/ports/mirror.js';
 
 const file = name => fileURLToPath(new URL('../' + name, import.meta.url));
 const manifest = file('contributions/assets/street-surfaces-freegameui.json');
@@ -13,6 +14,8 @@ const doc = JSON.parse(readFileSync(manifest));
 assert.deepEqual(checkManifest(manifest, doc).errors, []);
 assert.equal(doc.license, 'CC0-1.0');
 const sh = JSON.parse(readFileSync(file('public/data/streamer-shaders.json')));
+// The WebGPU build turns five lines of the wet road into a real mirror. Reword one here and it has to follow there.
+for (const [line] of FILM) assert.ok(JSON.stringify(sh).includes(JSON.stringify(line).slice(1, -1)), 'src/webgpu/ports/mirror.js looks for ' + line);
 const read = name => readFileSync(file(name), 'utf8');
 const streamer = read('src/streamer.js');
 const road = Object.fromEntries(sh.road);

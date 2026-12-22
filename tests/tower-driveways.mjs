@@ -30,7 +30,7 @@ for (const [key, parts] of Object.entries(roofParts)) {
   }
 }
 
-for (const id of ['-19,8/27', '-19,9/346', '20,12/26', '8,15/96']) {
+for (const id of ['-1,1/298', '-1,1/272', '-19,8/27', '-19,9/346', '20,12/26', '8,15/96']) {
   assert.ok(sites.has(id), 'Missing fitted footprint '+id);
 }
 
@@ -107,12 +107,36 @@ segments(adjacent,(a,b) => {
   segments(drive,(u,v) => assert.ok(!intersects(u,v,strip,(drive.w+adjacent.w)/2), strip.label));
 });
 
+// Sejong-daero 7-gil. Preserve the two cross paths, the junction
+// across the tile edge and both branches of the fork at the bank.
+const {roads:sunhwa, buildings:block} = read('-1,1'), north = read('-2,1');
+const street = sunhwa[111], path = sunhwa[1];
+joint(street, 0, north.roads[36]);
+joint(sunhwa[107], -1, street);
+joint(sunhwa[109], -1, street);
+joint(street, -1, sunhwa[77]);
+joint(street, -1, sunhwa[94]);
+joint(path, 0, north.roads[30]);
+assert.ok(street.w >= 7 && path.w >= 2.5);
+clear(path, wall(block[158].pts, 'opposite side of the office street'));
+segments(street, (a,b) => {
+  const route = wall([a.x,a.z,b.x,b.z], 'east footway');
+  segments(path, (u,v) => {
+    assert.ok(!intersects(u,v,route,(street.w+path.w)/2), route.label);
+  });
+  for (const id of [298,272]) {
+    const [x,z] = roofParts['-1,1'][id].porch;
+    const door = wall([x,z,x,z], 'porch '+id);
+    assert.ok(!intersects(a,b,door,street.w/2+1),door.label);
+  }
+});
+
 // Check the actual near mesh as well. At the bends the shoulder can
 // disappear even if consecutive nodes are connected in the source.
 const world = new ChunkCollider();
 const build = await roadWorker({ observePavement() {} });
 let probes = 0;
-for (const [tx,tz,index] of [[8,15,111],[-19,8,5],[-19,9,42],[20,12,54]]) {
+for (const [tx,tz,index] of [[-1,1,111],[8,15,111],[-19,8,5],[-19,9,42],[20,12,54]]) {
   const { roads, road, roadSegs } = await build(tx,tz,true);
   world.setRoad(tx+','+tz,road,roadSegs);
   const source = roads[index], edge = source.w/2 - .1;

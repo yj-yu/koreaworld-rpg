@@ -36,7 +36,7 @@ for (const tod of Object.keys(sky)) {
 assert.ok(share * sky.noon[1] > 1 && SKY_OVC.noon === 1, 'overcast noon is capped');
 // Snow under cloud is close to neutral (luminance .93) and no brighter than fresh snow: mix(snow, tint, .22).
 const snow = t => (.3 * .90 + .59 * .935 + .11 * .98) * .78 + t * .22;
-assert.match(JSON.stringify(shaders.road), /#define WSN \(mix\(vec3\(\.90,\.935,\.98\),uSkyTint,\.22\)/);
+assert.match(JSON.stringify(shaders.road), /#define WSN \(mix\(vec3\(\.87,\.935,1\.\),uSkyTint,\.22-\.16\*uNight\)/);
 for (const tod of Object.keys(sky)) assert.ok(snow(SKY_OVC[tod]) <= .95, tod + ' snow ' + snow(SKY_OVC[tod]));
 // A brighter overcast noon and a duller overcast dusk than their clear skies.
 assert.ok(SKY_OVC.noon > luma(new Color(clear.noon)));

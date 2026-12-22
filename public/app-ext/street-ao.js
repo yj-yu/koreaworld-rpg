@@ -77,13 +77,27 @@ float arc(float c, float nx, float nz) {
 // Filter the hit, never the entire view. The mask includes Fresnel and
 // loss to roughness. Less coherent reflections cover a broader footprint.
 // Exclude foreground geometry across the reflected silhouette.
-vec3 filteredHit(vec2 hit,float z,float travel,float mask){
+vec3 filteredHit(vec2 hit,float z,float travel,float mask,float lying,float noise){
   vec3 c=textureLod(image,hit,0.).rgb;
   float clearFilm=smoothstep(.09,.58,mask);
   float weight=2.+4.*clearFilm;
   vec3 sum=sceneLight(c)*weight;
   float spread=(1.-clearFilm)*smoothstep(.3,8.,travel);
-  if(spread>.025){
+  // Small slopes in a film on the ground draw signs and lamps out towards the
+  // viewer, further for a longer ray, and hardly at all sideways.
+  float draw=lying*projection.y*.5*mix(.075,.022,clearFilm)*travel/max(z,.5);
+  if(draw*float(textureSize(image,0).y)>1.5){
+    sum=vec3(0.);
+    weight=.0001;
+    for(int i=0;i<6;i++){
+      float at=(float(i)+noise)/3.-1.;
+      vec2 uv=clamp(hit+vec2(at*at*at*.12,at)*draw,vec2(.002),vec2(.998));
+      float w=(1.-.8*at*at)*(1.-smoothstep(.1,.5,abs(linearDepth(raw(uv))-z)/max(z,.1)));
+      sum+=sceneLight(textureLod(image,uv,0.).rgb)*w;
+      weight+=w;
+    }
+    if(weight<.2)return sceneLight(c);
+  }else if(spread>.025){
     vec2 footprint=vec2(2.1,4.7)*spread/vec2(textureSize(image,0));
     const vec2 taps[4]=vec2[4](vec2(.86,.5),vec2(-.86,-.5),vec2(-.5,.86),vec2(.5,-.86));
     float turn=samplePhase*3.14159265;
@@ -100,6 +114,7 @@ vec3 filteredHit(vec2 hit,float z,float travel,float mask){
   return sum/weight;
 }
 vec4 traceReflection(vec3 p, vec3 n, float noise,float mask) {
+  float lying=smoothstep(.55,.85,n.y);
   vec3 direction=reflect(normalize(p),n);
   vec3 start=p+n*(.034-.0018*p.z);
   float last=0., travel=.13-.005*p.z;
@@ -129,7 +144,7 @@ vec4 traceReflection(vec3 p, vec3 n, float noise,float mask) {
       float confidence=smoothstep(.0,.085,min(edge.x,edge.y))*(1.-smoothstep(.2,1.,error/width));
       confidence*=smoothstep(.12,.48,hi)*(1.-smoothstep(62.,125.,hi));
       if(confidence<.001)break;
-      vec3 reflected=filteredHit(at,-q.z,hi,mask);
+      vec3 reflected=filteredHit(at,-q.z,hi,mask,lying,noise);
       return vec4(reflected*confidence,confidence);
     }
     last=travel;

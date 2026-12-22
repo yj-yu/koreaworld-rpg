@@ -45,6 +45,8 @@ export function createPlazaSeason({ THREE }, scene) {
     for (const g of root.children) {
       if (!NAMES.includes(g.name)) continue;
       for (const m of g.children) {
+        // The lawn is cool-season turf, which stays green in winter but turns dull and straw-tipped (tone by eye, an estimate).
+        if (m.isMesh && /Lawn/.test(m.material?.name || '')) { const c = m.material.color, u = m.material.userData; u.turf ||= c.clone(); c.copy(u.turf); if (bare) { c.r *= 1.12; c.g *= .72; c.b *= .95; } }
         const G = m.geometry, P = G?.attributes?.position, K = G?.attributes?.color;
         if (!m.isMesh || !P || !K || !G.index || P.count < 1000) continue;
         let s = done.get(G);

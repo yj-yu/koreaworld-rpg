@@ -41,7 +41,7 @@ float n=floor((tag-floor(tag+.5))*32.+.5);\
 return n>.5&&n<11.5?n:max(1.,floor(span/pitch+.35));\
 }\
 uniform vec3 uSkyTint;
-#define WSN (mix(vec3(.90,.935,.98),uSkyTint,.22)*mix(1.,.42,uNight))
+#define WSN (mix(vec3(.87,.935,1.),uSkyTint,.22-.16*uNight)*mix(vec3(1.),vec3(.47,.56,.56),uNight))
 
 float trH(vec2 p){\
 p=fract(mod(p,1024.)*vec2(127.1,311.7));\
@@ -53,6 +53,8 @@ vec2 i=floor(p),f=fract(p);\
 f*=f*(3.-2.*f);\
 return mix(mix(trH(i),trH(i+vec2(1.,0.)),f.x),mix(trH(i+vec2(0.,1.)),trH(i+vec2(1.)),f.x),f.y);\
 }
+// Snow left where turning wheels cross. Asphalt and crossing paint share it, so stripes do not lie on top of the snow.
+float laidOver(vec2 at){return .33+.34*trN(r03(at,.31,1024.));}
 float rdGrit(float fw){\
 float g=.5;\
 if(fw<.5)g+=(trN(r03(vR01L.xz,3.,1024.))-.5)*.55*(1.-S(.16,.5,fw));\

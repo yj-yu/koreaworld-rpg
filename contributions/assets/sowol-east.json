@@ -1,0 +1,19 @@
+{
+  "id": "sowol-east",
+  "kind": "landmark",
+  "name": "East residential tower on the slope (남산 동쪽 주거동)",
+  "files": [
+    "models/heroes/sowol-east.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97590338291,
+    37.55382762506
+  ],
+  "notes": "Original procedural model on existing parcel -1_2 #129, Namdaemun-ro 5-ga, Jung-gu, Seoul. The second roof deck has an independent lift. The east lot appears in the game without a separate pin. The map and https://ko.wikipedia.org/wiki/남산_트라팰리스 agree on 37 floors. The Korean page lists 150 m. The working estimate here follows the map and nearby roof levels. Compared https://commons.wikimedia.org/wiki/File:South_View_of_Seoul_from_Namsan_Park,_Korea.jpg. Height 120 m from https://www.openstreetmap.org/way/631259846 (OpenStreetMap contributors). Compared Esri World Imagery Wayback releases 13851 and 12718. Dimensions, colours, signs, equipment and doors are approximate. Walking surfaces and lift stops are for gameplay. Generated with scripts/gen-sowol.mjs. No external imagery, logos or geometry embedded."
+}

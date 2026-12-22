@@ -23,6 +23,7 @@ export const labels = {
   roadHint: ['예: 역에서 항구 방향으로 걸으면 횡단보도 중간에 멈춰요.', 'Example: Walking toward the port, I get stuck halfway across the crosswalk.'],
   placeHint: ['예: 광장에서 역을 보면 출입구가 땅에 묻혀 있어요.', 'Example: From the plaza, the station entrance is buried in the ground.'],
   peopleHint: ['예: 식당에서 창가 자리를 고르면 바닥에 앉아요.', 'Example: Choosing a window seat in a restaurant puts me on the floor.'],
+  ends: ['이 기기에서 게임이 끝난 기록 (전송되지 않음)', 'How the game last ended on this device (not sent)'],
   need: ['지역과 상황을 모두 적어 주세요.', 'Enter both a location and a description.'],
 };
 
@@ -56,6 +57,15 @@ if (typeof document !== 'undefined') {
     place.placeholder = t('area');
     render();
   };
+  // The game notes on the device why a page ended (index.html, koop.ends). Shown here so a player can copy it into a report.
+  try {
+    const ends = JSON.parse(localStorage.getItem('koop.ends')) || [];
+    if (ends.length) {
+      el('ends').hidden = false;
+      el('ends').querySelector('pre').textContent = ends.slice(-8).reverse().map(e => [e.at + 'Z', e.why, e.sec + ' s', e.play ? 'playing' : 'loading',
+        'textures ' + (e.tex ?? '?'), 'geometries ' + (e.geo ?? '?'), e.build].join(', ')).join('\n');
+    }
+  } catch {}
   el('language').onclick = () => { lang = 1 - lang; translate(); };
   form.oninput = render;
   const valid = () => {

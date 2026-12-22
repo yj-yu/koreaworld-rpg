@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# One-command RTX 5080 workstation launcher for KO-OP NationSim + Mind Service.
-# Supervises research/seoulsim/society/mind-service.mjs and research/nationsim/backbone.py.
+# One-command RTX 5080 workstation launcher for KO-OP Background Simulation Stack:
+# Supervises research/seoulsim/macro-service.mjs (:8788),
+# research/seoulsim/society/mind-service.mjs (:8787),
+# and research/nationsim/backbone.py (:8765).
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
@@ -11,14 +13,17 @@ NSIM_PROFILE="${NSIM_PROFILE:-rtx5080-balanced}"
 NSIM_HOST="${NSIM_HOST:-0.0.0.0}"
 NSIM_PORT="${NSIM_PORT:-8765}"
 MINDS_PORT="${MINDS_PORT:-8787}"
+MACRO_PORT="${MACRO_PORT:-8788}"
 NSIM_STATE_DIR="${NSIM_STATE_DIR:-.cache/nationsim-state}"
 NSIM_TOKEN="${NSIM_TOKEN:-}"
 ENABLE_MINDS="${ENABLE_MINDS:-1}"
+ENABLE_MACRO="${ENABLE_MACRO:-1}"
 LLM_ENDPOINT="${LLM_ENDPOINT:-}"
 LLM_MODEL="${LLM_MODEL:-}"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 NODE_BIN="${NODE_BIN:-node}"
 
+MACRO_PID=""
 MINDS_PID=""
 BACKBONE_PID=""
 
@@ -33,9 +38,15 @@ cleanup() {
     kill -TERM "$MINDS_PID" 2>/dev/null || true
     wait "$MINDS_PID" 2>/dev/null || true
   fi
+  if [[ -n "$MACRO_PID" ]] && kill -0 "$MACRO_PID" 2>/dev/null; then
+    kill -TERM "$MACRO_PID" 2>/dev/null || true
+    wait "$MACRO_PID" 2>/dev/null || true
+  fi
   exit "$rc"
 }
 trap cleanup INT TERM EXIT
+
+mkdir -p "$NSIM_STATE_DIR"
 
 # 1. GPU detection
 EXTRA_BACKBONE_ARGS=()
@@ -98,10 +109,54 @@ elif [[ -z "$LLM_MODEL" ]]; then
   fi
 fi
 
-# 3. Start mind-service.mjs (optional, enabled by default)
+# 3. Start macro-service.mjs (Seoul 25-gu + Korea 17-sido/228-sigungu macro engine, enabled by default)
+MACRO_URL=""
+if [[ "$ENABLE_MACRO" != "0" ]] && command -v "$NODE_BIN" >/dev/null 2>&1; then
+  MACRO_ARGS=(
+    "research/seoulsim/macro-service.mjs"
+    "--host" "127.0.0.1"
+    "--port" "$MACRO_PORT"
+    "--state-dir" "$NSIM_STATE_DIR"
+    "--checkpoint-every" "60"
+  )
+  echo "[rtx5080] Starting macro-service on :$MACRO_PORT (state=$NSIM_STATE_DIR)"
+  if [[ -n "$NSIM_TOKEN" ]]; then
+    NSIM_TOKEN="$NSIM_TOKEN" "$NODE_BIN" "${MACRO_ARGS[@]}" &
+  else
+    "$NODE_BIN" "${MACRO_ARGS[@]}" &
+  fi
+  MACRO_PID=$!
+
+  MACRO_READY=0
+  for _ in $(seq 1 40); do
+    if ! kill -0 "$MACRO_PID" 2>/dev/null; then
+      echo "[rtx5080] warning: macro-service exited early" >&2
+      break
+    fi
+    if "$PYTHON_BIN" -c 'import sys,urllib.request; urllib.request.urlopen(sys.argv[1], timeout=1).read()' "http://127.0.0.1:${MACRO_PORT}/healthz" >/dev/null 2>&1; then
+      MACRO_READY=1
+      break
+    fi
+    sleep 0.25
+  done
+
+  if [[ "$MACRO_READY" == "1" ]]; then
+    MACRO_URL="http://127.0.0.1:${MACRO_PORT}"
+    echo "[rtx5080] macro-service ready at $MACRO_URL"
+  else
+    echo "[rtx5080] warning: macro-service did not become ready within 10s; continuing without --macro" >&2
+  fi
+fi
+
+# 4. Start mind-service.mjs (citizen psyche, social encounters, memories & chat, enabled by default)
 MINDS_URL=""
 if [[ "$ENABLE_MINDS" != "0" ]] && command -v "$NODE_BIN" >/dev/null 2>&1; then
-  MINDS_ARGS=("research/seoulsim/society/mind-service.mjs" "--port" "$MINDS_PORT")
+  MINDS_ARGS=(
+    "research/seoulsim/society/mind-service.mjs"
+    "--port" "$MINDS_PORT"
+    "--state-file" "${NSIM_STATE_DIR}/minds-cold.jsonl"
+    "--checkpoint-every" "60"
+  )
   if [[ -n "$LLM_ENDPOINT" ]]; then
     MINDS_ARGS+=("--brain" "llm" "--endpoint" "$LLM_ENDPOINT" "--model" "${LLM_MODEL:-local-model}")
     echo "[rtx5080] Starting mind-service on :$MINDS_PORT with LLM brain ($LLM_ENDPOINT, ${LLM_MODEL:-local-model})"
@@ -134,8 +189,7 @@ if [[ "$ENABLE_MINDS" != "0" ]] && command -v "$NODE_BIN" >/dev/null 2>&1; then
   fi
 fi
 
-# 4. Launch unified RTX 5080 NationSim backbone
-mkdir -p "$NSIM_STATE_DIR"
+# 5. Launch unified RTX 5080 NationSim backbone
 BACKBONE_ARGS=(
   "research/nationsim/backbone.py"
   "--profile" "$NSIM_PROFILE"
@@ -145,6 +199,9 @@ BACKBONE_ARGS=(
 )
 if [[ -n "$MINDS_URL" ]]; then
   BACKBONE_ARGS+=("--minds" "$MINDS_URL")
+fi
+if [[ -n "$MACRO_URL" ]]; then
+  BACKBONE_ARGS+=("--macro" "$MACRO_URL")
 fi
 if [[ -n "$NSIM_TOKEN" ]]; then
   export NSIM_TOKEN

@@ -1,0 +1,19 @@
+{
+  "id": "sowol-gateway",
+  "kind": "landmark",
+  "name": "Tiered station office (역 앞 계단식 업무동)",
+  "files": [
+    "models/heroes/sowol-gateway.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97361410371,
+    37.55348512844
+  ],
+  "notes": "Original procedural model on existing parcel -1_2 #312, Yongsan-gu, Seoul. A white office with two setbacks, a glazed centre joint and a round service screen. Compared https://commons.wikimedia.org/wiki/File:Downtown_Seoul_(2)_(41087270502).jpg and https://commons.wikimedia.org/wiki/File:Seoul_Station_and_Hangang-daero.jpg. Height 99 m from https://www.openstreetmap.org/way/328442815 (OpenStreetMap contributors). Compared Esri World Imagery Wayback releases 13851 and 12718. Dimensions, colours, signs, equipment and doors are approximate. Walking surfaces and lift stops are for gameplay. Generated with scripts/gen-sowol.mjs. No external imagery, logos or geometry embedded."
+}

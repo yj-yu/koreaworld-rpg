@@ -8,6 +8,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     NSIM_HOST=0.0.0.0 \
     NSIM_PORT=8765 \
     MINDS_PORT=8787 \
+    MACRO_PORT=8788 \
     NSIM_STATE_DIR=/app/.cache/nationsim-state
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -33,18 +34,30 @@ RUN python3 -m pip install --break-system-packages \
 
 WORKDIR /app
 
-# Copy only runtime files required by research/nationsim/backbone.py and mind-service.mjs
+# Copy only runtime files required by backbone.py, macro-service.mjs, and mind-service.mjs
 COPY research/nationsim/ research/nationsim/
+COPY research/seoulsim/macro-service.mjs research/seoulsim/macro-service.mjs
+COPY research/seoulsim/korean-calibrator.mjs research/seoulsim/korean-calibrator.mjs
 COPY research/seoulsim/society/ research/seoulsim/society/
 COPY research/seoulsim/data/living-pop-gu-2025.json research/seoulsim/data/living-pop-gu-2025.json
+COPY research/seoulsim/data/economy-kr.json research/seoulsim/data/economy-kr.json
+COPY research/seoulsim/data/korea-targets.json research/seoulsim/data/korea-targets.json
+COPY research/seoulsim/data/kr-calibration-anchors.json research/seoulsim/data/kr-calibration-anchors.json
 COPY public/data/world-static.json public/data/world-static.json
 COPY public/data/korea-atlas.json public/data/korea-atlas.json
 COPY public/data/seoul-dongs.json public/data/seoul-dongs.json
 COPY public/data/subway-stations.json public/data/subway-stations.json
 COPY public/data/tunnel-roads.json public/data/tunnel-roads.json
+COPY public/data/repo-context.json public/data/repo-context.json
 COPY public/data/social/korea-social.json public/data/social/korea-social.json
-COPY public/data/gov/korea-gov.json public/data/gov/korea-gov.json
+COPY public/data/gov/ public/data/gov/
+COPY public/data/economy/ public/data/economy/
+COPY public/data/npc/psyche.json public/data/npc/psyche.json
+COPY public/economy/econ-core.js public/economy/econ-core.js
+COPY public/gov/gov-model.js public/gov/gov-model.js
+COPY public/gov/gov-nation.js public/gov/gov-nation.js
 COPY public/npc/npc-sim.js public/npc/npc-sim.js
+COPY public/npc/psyche.js public/npc/psyche.js
 COPY scripts/run-rtx5080-server.sh scripts/run-rtx5080-server.sh
 
 RUN chmod +x scripts/run-rtx5080-server.sh && mkdir -p /app/.cache/nationsim-state

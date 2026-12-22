@@ -27013,17 +27013,17 @@
     {
       "path": "models/heroes/seoul-plaza.glb",
       "watermarkId": "models/heroes/seoul-plaza.glb",
-      "sha256": "90b84ed0cf3c30e9a719b3ce3d1ca1deb524aaeda8764f3c99ed6a6de269b2c6",
-      "bytes": 256064,
+      "sha256": "b16b4e19bf28df0282489624fd8aa50da08a50d16ba784ef23c7687098761279",
+      "bytes": 211260,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 2178,
-      "matchedBits": 1640,
-      "matchRate": 0.752984,
-      "zScore": 23.6131,
-      "tris": 27681,
+      "geomBits": 1610,
+      "matchedBits": 1097,
+      "matchRate": 0.681366,
+      "zScore": 14.5546,
+      "tris": 19425,
       "quantTransforms": [
         {
           "s": [

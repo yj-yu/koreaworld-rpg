@@ -51,8 +51,12 @@ from nationsim.backend import Backend  # noqa: E402
 from nationsim.clock import WorldClock  # noqa: E402
 from nationsim.engine import Engine  # noqa: E402
 from nationsim.fanout import MAX_SUB, Client, Fanout, parse_sub, raise_nofile, stop_on_stdin_close  # noqa: E402
+from nationsim.kr_calibrator import KoreanStatsCalibrator  # noqa: E402
+from nationsim.macro_bridge import MacroCoupler, MacroHttpClient, MindSocialClient  # noqa: E402
 from nationsim.plans import ACT_NAMES  # noqa: E402
+from nationsim.schedule import DaySchedule  # noqa: E402
 from nationsim.server import TileHub  # noqa: E402
+from nationsim.sim_audit import RealityAuditor  # noqa: E402
 
 RTX5080_TOTAL_VRAM_GB = 16.0
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -624,13 +628,17 @@ class MindHttpProxy:
 
 # ------------------------------------------------------------------------------ Extended Fanout
 class BackboneFanout(Fanout):
-    """Fanout subclass adding async {"chat": ...} routing, order-independent JSON command dispatch,
-    and client count change notification for active/idle wakeup."""
+    """Fanout subclass adding async {"chat": ...}, {"oracle": ...}, {"policy": ...}, {"shock": ...} routing,
+    order-independent JSON command dispatch, and client count change notification for active/idle wakeup."""
 
-    def __init__(self, *args, on_chat=None, on_oracle=None, on_client_change=None, **kwargs):
+    def __init__(self, *args, on_chat=None, on_oracle=None, on_policy=None, on_shock=None, on_calibrate=None, on_panel=None, on_client_change=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.on_chat = on_chat
         self.on_oracle = on_oracle
+        self.on_policy = on_policy
+        self.on_shock = on_shock
+        self.on_calibrate = on_calibrate
+        self.on_panel = on_panel
         self.on_client_change = on_client_change
 
     def _consume_ask_budget(self, c: Client, relay: bool) -> str | None:
@@ -722,6 +730,42 @@ class BackboneFanout(Fanout):
             out["rid"] = rid
         await self._reply(c, out)
 
+    def _start_macro_cmd(self, c: Client, key: str, handler, data: dict):
+        self.stats["ask_msgs"] += 1
+        rid = data.get("rid")
+        if handler is None:
+            self.stats["ask_rejected"] += 1
+            asyncio.ensure_future(
+                self._reply(c, {key: {"ok": False, "available": False, "error": "unsupported", "estimated": True}, "rid": rid})
+            )
+            return
+        relay = "relay" in data and self.relay_max_sub > 0 and c.peer in self.relay_hosts
+        err = self._consume_ask_budget(c, relay)
+        if err:
+            self.stats["ask_rejected"] += 1
+            asyncio.ensure_future(
+                self._reply(c, {key: {"ok": False, "available": False, "error": err, "estimated": True}, "rid": rid})
+            )
+            return
+        asyncio.ensure_future(self._answer_macro_cmd(c, key, handler, data, rid))
+
+    async def _answer_macro_cmd(self, c: Client, key: str, handler, req: dict, rid):
+        try:
+            payload = req.get(key)
+            if not isinstance(payload, dict):
+                res = {"ok": False, "available": False, "error": "bad_request", "estimated": True}
+            else:
+                res = await handler(payload)
+        except Exception as e:
+            res = {"ok": False, "available": False, "error": type(e).__name__, "estimated": True}
+        finally:
+            c.asking -= 1
+        self.stats["ask_answered"] += 1
+        out = {key: res}
+        if rid is not None:
+            out["rid"] = rid
+        await self._reply(c, out)
+
     async def handler(self, ws):
         if len(self.clients) >= self.max_clients:
             self.stats["rejected_full"] += 1
@@ -755,6 +799,18 @@ class BackboneFanout(Fanout):
                     continue
                 if "oracle" in data:
                     self._start_oracle(c, data)
+                    continue
+                if "policy" in data:
+                    self._start_macro_cmd(c, "policy", self.on_policy, data)
+                    continue
+                if "shock" in data:
+                    self._start_macro_cmd(c, "shock", self.on_shock, data)
+                    continue
+                if "calibrate" in data:
+                    self._start_macro_cmd(c, "calibrate", self.on_calibrate, data)
+                    continue
+                if "panel" in data:
+                    self._start_macro_cmd(c, "panel", self.on_panel, data)
                     continue
                 if "sub" in data:
                     self.stats["sub_msgs"] += 1
@@ -827,6 +883,13 @@ class BackboneServer:
         vram_limit_gb: float = 0.0,
         minds_url: str = "",
         bridge=None,
+        macro_url: str = "",
+        macro_every: float = 15.0,
+        social_every: float = 20.0,
+        audit_every: float = 30.0,
+        calibrate_every: float = 60.0,
+        panel_every: float = 45.0,
+        auto_calibrate: bool = True,
         state_dir: str = "",
         checkpoint_every: float = 60.0,
         seed: int = 2026,
@@ -847,6 +910,30 @@ class BackboneServer:
         self.minds_url = str(minds_url or "").rstrip("/")
         self.minds_proxy = MindHttpProxy(self.minds_url) if self.minds_url else None
         self.bridge = bridge
+        self.macro_url = str(macro_url or "").rstrip("/")
+        self.macro_every = max(1.0, float(macro_every))
+        self.social_every = max(1.0, float(social_every))
+        self.audit_every = max(2.0, float(audit_every))
+        self.calibrate_every = max(2.0, float(calibrate_every))
+        self.panel_every = max(2.0, float(panel_every))
+        self.auto_calibrate = bool(auto_calibrate)
+        self.auditor = RealityAuditor()
+        self.calibrator = KoreanStatsCalibrator()
+        self.macro_client = MacroHttpClient(self.macro_url, token=self.token) if self.macro_url else None
+        self.mind_social_client = MindSocialClient(self.minds_url, token=self.token) if self.minds_url else None
+        self.coupler = MacroCoupler(
+            self.macro_client,
+            mind_social_client=self.mind_social_client,
+            auditor=None,  # RealityAuditor runs on self.pool to avoid racing engine state
+            calibrator=self.calibrator,
+            macro_every_s=self.macro_every,
+            social_every_s=self.social_every,
+            audit_every_s=self.audit_every,
+            calibrate_every_s=self.calibrate_every,
+            panel_every_s=self.panel_every,
+            auto_calibrate=self.auto_calibrate,
+        )
+        self._last_audit_mono: float = -1e9
         self.state_dir = str(state_dir or "")
         self.checkpoint_every = max(1.0, float(checkpoint_every))
         self.seed = int(seed)
@@ -875,6 +962,10 @@ class BackboneServer:
             on_ask=self._ask,
             on_chat=self._chat,
             on_oracle=self._oracle,
+            on_policy=self._policy,
+            on_shock=self._shock,
+            on_calibrate=self._calibrate,
+            on_panel=self._panel,
             on_client_change=self._on_client_change,
         )
 
@@ -953,6 +1044,8 @@ class BackboneServer:
                 "connected": bool(self.minds_proxy and self.minds_proxy.connected),
                 "brain": self.minds_proxy.brain if self.minds_proxy else "",
             },
+            "macro": self._macro_summary(),
+            "audit": self._audit_summary(),
             "estimated": True,
         }
 
@@ -1006,6 +1099,114 @@ class BackboneServer:
             base.update(self.bridge.snapshot())
         return base
 
+    def _macro_summary(self) -> dict | None:
+        st = self.coupler.macro_state
+        if not isinstance(st, dict):
+            return None
+        city = st.get("city") if isinstance(st.get("city"), dict) else {}
+        nation = st.get("nation") if isinstance(st.get("nation"), dict) else {}
+        ce = city.get("economy") if isinstance(city.get("economy"), dict) else {}
+        cg = city.get("governance") if isinstance(city.get("governance"), dict) else {}
+        ne = nation.get("economy") if isinstance(nation.get("economy"), dict) else {}
+        ng = nation.get("governance") if isinstance(nation.get("governance"), dict) else {}
+        shocks = st.get("shocks") if isinstance(st.get("shocks"), list) else []
+        return {
+            "week": st.get("week"),
+            "gameDay": st.get("gameDay"),
+            "seoul": {
+                "cpiYoY": ce.get("cpiYoY"),
+                "unemployment": ce.get("unemployment"),
+                "sat": cg.get("sat"),
+                "approval": cg.get("approval"),
+                "commuteMin": cg.get("commuteMin"),
+            },
+            "nation": {
+                "cpiYoY": ne.get("cpiYoY"),
+                "unemployment": ne.get("unemployment"),
+                "sat": ng.get("sat"),
+                "approval": ng.get("approval"),
+                "rate": ne.get("rate"),
+            },
+            "activeShocks": len(shocks),
+            "estimated": True,
+        }
+
+    def _news_items(self, limit: int = 20) -> list[dict]:
+        raw = self.coupler.news
+        items: list = []
+        if isinstance(raw, dict) and isinstance(raw.get("items"), list):
+            items = raw["items"]
+        elif isinstance(raw, list):
+            items = raw
+        elif isinstance(self.coupler.macro_state, dict) and isinstance(self.coupler.macro_state.get("news"), list):
+            items = self.coupler.macro_state["news"]
+        n = max(1, min(int(limit), 60))
+        return [x for x in items[:n] if isinstance(x, dict)]
+
+    def _audit_summary(self) -> dict | None:
+        rep = self.coupler.audit_report
+        if not isinstance(rep, dict):
+            return None
+        gaps = rep.get("gaps") if isinstance(rep.get("gaps"), list) else []
+        return {
+            "status": rep.get("status"),
+            "score": rep.get("score"),
+            "gapCount": len(gaps),
+            "topGap": gaps[0].get("id") if gaps and isinstance(gaps[0], dict) else None,
+            "evaluated_utc_ms": rep.get("evaluated_utc_ms"),
+        }
+
+    def _panel_summary(self) -> dict | None:
+        ps = self.coupler.panel_survey
+        if not isinstance(ps, dict) or not ps.get("sampleCount"):
+            return None
+        w = ps.get("weighted") if isinstance(ps.get("weighted"), dict) else {}
+        div = ps.get("diversity") if isinstance(ps.get("diversity"), dict) else {}
+        games = ps.get("behavioralGames") if isinstance(ps.get("behavioralGames"), dict) else {}
+        return {
+            "sampleCount": ps.get("sampleCount"),
+            "weighting": ps.get("weighting"),
+            "weightedLifeSat": w.get("meanLifeSat"),
+            "weightedLonelyRate": w.get("lonelyRate"),
+            "weightedStressRate": w.get("stressRate"),
+            "sdRatioVsRef": div.get("sdRatioVsRef"),
+            "modeCollapseRisk": div.get("modeCollapseRisk"),
+            "testRetestConsistency": div.get("testRetestConsistency"),
+            "dictatorShareMean": games.get("dictatorShareMean"),
+            "publicGoodsContribMean": games.get("publicGoodsContribMean"),
+            "estimated": True,
+        }
+
+    def _calibration_summary(self) -> dict:
+        snap = self.calibrator.snapshot()
+        return {
+            "auto_calibrate": self.auto_calibrate,
+            "cycles": snap.get("cycles", 0),
+            "base_gain_k": snap.get("base_gain_k"),
+            "latest": snap.get("latest"),
+            "estimated": True,
+        }
+
+    def _run_audit_sync(self) -> dict:
+        """Run RealityAuditor on the simulation thread (self.pool) so reading engine arrays never races."""
+        snap = self._build_world_snapshot()
+        with self.coupler._lock:
+            m_state = self.coupler.macro_state
+            c_sent = self.coupler.sentiment
+            p_surv = self.coupler.panel_survey
+        report = self.auditor.evaluate(
+            snap,
+            macro_state=m_state,
+            sentiment=c_sent,
+            panel_survey=p_surv,
+            engine=self.hub.engine,
+            regions_obj=self.hub.regions,
+        )
+        with self.coupler._lock:
+            self.coupler.audit_report = report
+        self._last_audit_mono = time.monotonic()
+        return report
+
     def _extra_stats(self) -> dict:
         t = sorted(self.tick_ms[-600:])
         out = {
@@ -1034,6 +1235,8 @@ class BackboneServer:
                 "restored_from_utc_ms": self._ckpt_restored_from,
             },
             "minds": self._minds_info(),
+            "macro": self.coupler.status(),
+            "calibration": self._calibration_summary(),
             "oracle": self._oracle_info(),
             "websockets_pkg": self.websockets_pkg,
         }
@@ -1052,11 +1255,14 @@ class BackboneServer:
             "uptime_s": round(time.monotonic() - self.t_start, 3),
             "websockets_pkg": self.websockets_pkg,
             "auth": bool(self.token),
+            "macro_connected": bool(self.macro_client and self.macro_client.connected),
+            "audit_status": (self.coupler.audit_report or {}).get("status") if isinstance(self.coupler.audit_report, dict) else None,
+            "calibration_cycles": int(self.coupler.calibration_cycles),
         }
 
     def _build_world_snapshot(self) -> dict:
         gt = self.hub.clock.from_game_seconds(self.sim["game_s"])
-        return {
+        out = {
             "clock": {
                 "utc_ms": round(self.hub.clock.utc_ms(gt.game_s), 1),
                 "game_s": round(float(gt.game_s), 3),
@@ -1072,13 +1278,36 @@ class BackboneServer:
             "activities": dict(self._activities),
             "hot_tiles": self.hot[:32],
             "minds_connected": bool(self.minds_proxy and self.minds_proxy.connected),
+            "macro_connected": bool(self.macro_client and self.macro_client.connected),
             "mode": self.mode,
             "profile": self.profile,
             "estimated": True,
             "disclaimer": WORLD_DISCLAIMER,
         }
+        msum = self._macro_summary()
+        if msum is not None:
+            out["macro_summary"] = msum
+        sent = self.coupler.sentiment
+        if isinstance(sent, dict):
+            out["sentiment"] = {
+                "sampleCount": sent.get("sampleCount", 0),
+                "meanMood": sent.get("meanMood"),
+                "lonelyRate": sent.get("lonelyRate"),
+                "stressRate": sent.get("stressRate"),
+                "estimated": True,
+            }
+        psum = self._panel_summary()
+        if psum is not None:
+            out["panel_summary"] = psum
+        top_news = self._news_items(3)
+        if top_news:
+            out["top_news"] = top_news
+        asum = self._audit_summary()
+        if asum is not None:
+            out["audit_summary"] = asum
+        return out
 
-    # -------------------------------------------------------------------------- commands, ask, chat
+    # -------------------------------------------------------------------------- commands, ask, chat, macro, audit, calibration
     def _command(self, req: dict):
         if "hot" in req:
             n = max(1, min(int(req["hot"]), len(self.hot) or 1))
@@ -1091,7 +1320,190 @@ class BackboneServer:
             if "rid" in req:
                 out["rid"] = req["rid"]
             return out
+        if "macro" in req:
+            if not self.macro_url:
+                payload = {"ok": False, "available": False, "error": "macro_not_configured", "estimated": True}
+            elif self.coupler.macro_state is None:
+                payload = {"ok": False, "available": False, "error": "macro_unavailable", "estimated": True}
+            else:
+                payload = {
+                    "ok": True,
+                    "available": True,
+                    "state": self.coupler.macro_state,
+                    "directives": self.coupler.directives,
+                    "news": self._news_items(20),
+                    "sentiment": self.coupler.sentiment,
+                    "status": self.coupler.status(),
+                    "estimated": True,
+                }
+            out = {"macro": payload}
+            if "rid" in req:
+                out["rid"] = req["rid"]
+            return out
+        if "news" in req:
+            limit = req.get("limit", 20)
+            try:
+                limit = int(limit)
+            except (TypeError, ValueError):
+                limit = 20
+            items = self._news_items(limit)
+            out = {"news": {"ok": True, "count": len(items), "items": items, "estimated": True}}
+            if "rid" in req:
+                out["rid"] = req["rid"]
+            return out
+        if "audit" in req:
+            rep = self.coupler.audit_report
+            if rep is None:
+                rep = self.auditor.evaluate(
+                    self._build_world_snapshot(),
+                    macro_state=self.coupler.macro_state,
+                    sentiment=self.coupler.sentiment,
+                    panel_survey=self.coupler.panel_survey,
+                )
+            out = {"audit": rep}
+            if "rid" in req:
+                out["rid"] = req["rid"]
+            return out
+        if "calibration" in req:
+            out = {"calibration": self._get_calibration_payload()}
+            if "rid" in req:
+                out["rid"] = req["rid"]
+            return out
         return None
+
+    def _get_calibration_payload(self) -> dict:
+        snap = self.calibrator.snapshot()
+        snap["auto_calibrate"] = self.auto_calibrate
+        snap["coupler_cycles"] = int(self.coupler.calibration_cycles)
+        snap["last_result"] = self.coupler.calibration_result
+        return snap
+
+    async def _calibrate(self, payload: dict) -> dict:
+        force = bool(payload.get("force", False)) if isinstance(payload, dict) else False
+        loop = asyncio.get_running_loop()
+        audit_before = await loop.run_in_executor(self.pool, self._run_audit_sync)
+        snap = self._build_world_snapshot()
+        res = await loop.run_in_executor(
+            self.http_pool,
+            lambda: self.coupler.run_calibration(snap, audit_report=audit_before, force=force),
+        )
+        audit_after = await loop.run_in_executor(self.pool, self._run_audit_sync)
+        if isinstance(res, dict):
+            res["audit_after"] = {
+                "status": audit_after.get("status"),
+                "score": audit_after.get("score"),
+                "gapCount": len(audit_after.get("gaps") or []),
+            }
+            res["ledger"] = self.calibrator.snapshot()
+            res["estimated"] = True
+        return res
+
+    async def _get_panel_payload(self) -> tuple[int, dict]:
+        if not self.minds_url or self.mind_social_client is None:
+            return 503, {"ok": False, "available": False, "error": "minds_not_configured", "estimated": True}
+        if self.coupler.panel_survey is None:
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(self.http_pool, lambda: self.coupler.run_panel_survey({}))
+        if self.coupler.panel_survey is None:
+            return 503, {"ok": False, "available": False, "error": "minds_unavailable", "estimated": True}
+        return 200, dict(self.coupler.panel_survey)
+
+    async def _panel(self, payload: dict) -> dict:
+        if not self.minds_url or self.mind_social_client is None:
+            return {"ok": False, "available": False, "error": "minds_not_configured", "estimated": True}
+        opts = payload if isinstance(payload, dict) else {}
+        loop = asyncio.get_running_loop()
+        res = await loop.run_in_executor(self.http_pool, lambda: self.coupler.run_panel_survey(opts))
+        if not res.get("ok"):
+            return {"ok": False, "available": False, "error": res.get("error", "minds_unavailable"), "estimated": True}
+        panel = res.get("panel_survey") or res.get("panel") or {}
+        if isinstance(panel, dict):
+            out = dict(panel)
+            out.setdefault("ok", True)
+            out["available"] = True
+            return out
+        return {"ok": True, "available": True, "panel_survey": panel, "estimated": True}
+
+    async def _get_grounding_payload(self, mid: str) -> tuple[int, dict]:
+        if not mid:
+            return 400, {"ok": False, "error": "bad_request", "estimated": True}
+        if not self.minds_url or self.mind_social_client is None:
+            return 503, {"ok": False, "available": False, "error": "minds_not_configured", "estimated": True}
+        loop = asyncio.get_running_loop()
+        res = await loop.run_in_executor(self.http_pool, lambda: self.mind_social_client.get_grounding(mid))
+        if not isinstance(res, dict):
+            return 503, {"ok": False, "available": False, "error": "minds_unavailable", "estimated": True}
+        return 200, res
+
+    async def _get_macro_payload(self) -> tuple[int, dict]:
+        if not self.macro_url or self.macro_client is None:
+            return 503, {"ok": False, "available": False, "error": "macro_not_configured", "estimated": True}
+        if self.coupler.macro_state is None:
+            loop = asyncio.get_running_loop()
+            snap = self._build_world_snapshot()
+            await loop.run_in_executor(
+                self.http_pool,
+                lambda: self.coupler.sync_step(snap, schedule=self.hub.engine.schedule, force=True),
+            )
+        if self.coupler.macro_state is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "macro_unavailable",
+                "status": self.coupler.status(),
+                "estimated": True,
+            }
+        return 200, {
+            "ok": True,
+            "available": True,
+            "state": self.coupler.macro_state,
+            "directives": self.coupler.directives,
+            "news": self._news_items(20),
+            "sentiment": self.coupler.sentiment,
+            "status": self.coupler.status(),
+            "estimated": True,
+            "disclaimer": WORLD_DISCLAIMER,
+        }
+
+    async def _get_audit_payload(self, refresh: bool = False) -> dict:
+        if refresh or self.coupler.audit_report is None:
+            loop = asyncio.get_running_loop()
+            return await loop.run_in_executor(self.pool, self._run_audit_sync)
+        return self.coupler.audit_report
+
+    async def _policy(self, payload: dict) -> dict:
+        if not self.macro_url or self.macro_client is None:
+            return {"ok": False, "available": False, "error": "macro_not_configured", "estimated": True}
+        if not isinstance(payload, dict) or not payload:
+            return {"ok": False, "available": True, "error": "bad_request", "estimated": True}
+        loop = asyncio.get_running_loop()
+        gt = self.hub.clock.from_game_seconds(self.sim["game_s"])
+        res = await loop.run_in_executor(
+            self.http_pool,
+            lambda: self.coupler.apply_policy(payload, schedule=self.hub.engine.schedule, default_day=int(gt.day)),
+        )
+        if not res.get("ok"):
+            return {"ok": False, "available": False, "error": res.get("error", "macro_unavailable"), "estimated": True}
+        res["available"] = True
+        res["estimated"] = True
+        return res
+
+    async def _shock(self, payload: dict) -> dict:
+        if not self.macro_url or self.macro_client is None:
+            return {"ok": False, "available": False, "error": "macro_not_configured", "estimated": True}
+        if not isinstance(payload, dict) or not payload:
+            return {"ok": False, "available": True, "error": "bad_request", "estimated": True}
+        loop = asyncio.get_running_loop()
+        gt = self.hub.clock.from_game_seconds(self.sim["game_s"])
+        res = await loop.run_in_executor(
+            self.http_pool,
+            lambda: self.coupler.apply_shock(payload, schedule=self.hub.engine.schedule, default_day=int(gt.day)),
+        )
+        if not res.get("ok"):
+            return {"ok": False, "available": False, "error": res.get("error", "macro_unavailable"), "estimated": True}
+        res["available"] = True
+        res["estimated"] = True
+        return res
 
     async def _ask(self, req: dict) -> dict:
         try:
@@ -1260,7 +1672,7 @@ class BackboneServer:
         }
 
     def _build_context_snapshot(self) -> dict:
-        return {
+        out = {
             "ok": True,
             "world": self._build_world_snapshot(),
             "repo_context": self._repo_context,
@@ -1268,6 +1680,25 @@ class BackboneServer:
             "estimated": True,
             "disclaimer": WORLD_DISCLAIMER,
         }
+        msum = self._macro_summary()
+        if msum is not None:
+            st = self.coupler.macro_state or {}
+            out["macro"] = {
+                "summary": msum,
+                "policies": st.get("policies"),
+                "opinion": st.get("opinion"),
+                "active_shocks": st.get("shocks") or [],
+            }
+        news = self._news_items(10)
+        if news:
+            out["news"] = news
+        if isinstance(self.coupler.audit_report, dict):
+            out["audit"] = self.coupler.audit_report
+        psum = self._panel_summary()
+        if psum is not None:
+            out["panel"] = psum
+        out["calibration"] = self._calibration_summary()
+        return out
 
     def _oracle_local_reply(self, prompt: str, scope: str, world: dict) -> str:
         rc = self._repo_context or {}
@@ -1283,6 +1714,38 @@ class BackboneServer:
             f"실시간 시뮬레이션 [모형 추정]: 에이전트 {world.get('agents', 0):,}명 (축척 {world.get('agent_scale', 1.0):.1f}), "
             f"게임 시각 {clk.get('hour', 0):.1f}시, 활동 분포({act_str}).",
         ]
+        msum = world.get("macro_summary")
+        if isinstance(msum, dict):
+            s_m = msum.get("seoul") or {}
+            n_m = msum.get("nation") or {}
+            lines.append(
+                f"실시간 도시, 국가 거시 지표 [모형 추정, {msum.get('week', 0)}주차]: "
+                f"서울 물가 {s_m.get('cpiYoY', '-')}%, 실업률 {s_m.get('unemployment', '-')}%, 만족도 {s_m.get('sat', '-')}점, "
+                f"전국 물가 {n_m.get('cpiYoY', '-')}%, 실업률 {n_m.get('unemployment', '-')}%, 기준금리 {n_m.get('rate', '-')}%, "
+                f"진행 중 충격 {msum.get('activeShocks', 0)}건."
+            )
+        sent = world.get("sentiment")
+        if isinstance(sent, dict) and (sent.get("sampleCount") or 0) > 0:
+            lines.append(
+                f"시민 심리 집계 [모형 추정, 표본 {sent.get('sampleCount', 0)}명]: "
+                f"평균 기분 {sent.get('meanMood', '-')}, 외로움 비율 {round(float(sent.get('lonelyRate') or 0) * 100, 1)}%, "
+                f"스트레스 비율 {round(float(sent.get('stressRate') or 0) * 100, 1)}%."
+            )
+        psum = world.get("panel_summary")
+        if isinstance(psum, dict) and (psum.get("sampleCount") or 0) > 0:
+            lines.append(
+                f"KOSIS 가중 시민 패널 조사 [모형 추정, 표본 {psum.get('sampleCount', 0)}명]: "
+                f"삶의 만족도 {psum.get('weightedLifeSat', '-')}/10, 분산비율 {psum.get('sdRatioVsRef', '-')}, "
+                f"분산 축소 위험 {psum.get('modeCollapseRisk', '-')}, 재검사 일관성 {psum.get('testRetestConsistency', '-')}."
+            )
+        asum = world.get("audit_summary")
+        if isinstance(asum, dict):
+            top_gap = asum.get("topGap") or "없음"
+            csum = self._calibration_summary()
+            lines.append(
+                f"현실 격차 감사 및 한국 통계 보정 [모형 대조]: 상태 {asum.get('status', '-')}, 점수 {asum.get('score', '-')}점, "
+                f"감지된 격차 {asum.get('gapCount', 0)}건(주요 항목: {top_gap}), 누적 보정 주기 {csum.get('cycles', 0)}회."
+            )
         if scope == "repo":
             lines.append(
                 f"KO-OP 디지털 트윈 [실측]: 건물 {twin.get('buildings', 0):,}개, 도로 {twin.get('roads', 0):,}개, "
@@ -1406,6 +1869,21 @@ class BackboneServer:
             f"[실시간 서버 백본 상태, 모형 추정] profile={world['profile']}, agents={world['agents']}, "
             f"hour={world['clock']['hour']}, activities={json.dumps(world['activities'], ensure_ascii=False)}"
         )
+        if world.get("macro_summary"):
+            sys_parts.append(
+                "[실시간 도시/국가 거시 상태, 모형 추정] "
+                + json.dumps(world["macro_summary"], ensure_ascii=False)
+            )
+        if world.get("sentiment"):
+            sys_parts.append(
+                "[실시간 시민 심리 집계, 모형 추정] "
+                + json.dumps(world["sentiment"], ensure_ascii=False)
+            )
+        if world.get("audit_summary"):
+            sys_parts.append(
+                "[현실 격차 감사 요약] "
+                + json.dumps(world["audit_summary"], ensure_ascii=False)
+            )
         system_prompt = "\n\n".join(sys_parts)
 
         hist_in = payload.get("history") if isinstance(payload.get("history"), list) else []
@@ -1530,6 +2008,26 @@ class BackboneServer:
             await loop.run_in_executor(self.http_pool, self.minds_proxy.probe_stats)
             try:
                 await asyncio.wait_for(self._stop.wait(), 15.0)
+            except asyncio.TimeoutError:
+                pass
+
+    async def _macro_sync_loop(self):
+        loop = asyncio.get_running_loop()
+        sleep_s = max(1.0, min(self.macro_every, self.social_every, self.audit_every, self.calibrate_every, self.panel_every, 15.0))
+        while not self._stop.is_set():
+            try:
+                if self.macro_client is not None or self.mind_social_client is not None:
+                    snap = self._build_world_snapshot()
+                    await loop.run_in_executor(
+                        self.http_pool,
+                        lambda: self.coupler.sync_step(snap, schedule=self.hub.engine.schedule),
+                    )
+                if (time.monotonic() - self._last_audit_mono) >= self.audit_every or self.coupler.audit_report is None:
+                    await loop.run_in_executor(self.pool, self._run_audit_sync)
+            except Exception as e:
+                self.log(f"macro sync warning: {type(e).__name__}: {e}")
+            try:
+                await asyncio.wait_for(self._stop.wait(), sleep_s)
             except asyncio.TimeoutError:
                 pass
 
@@ -1734,7 +2232,46 @@ class BackboneServer:
                 await self._send_http_json(writer, 200, self._build_context_snapshot())
                 return
 
-            if method == "POST" and path in ("/api/chat", "/api/oracle"):
+            if method == "GET" and path == "/api/macro":
+                code, res = await self._get_macro_payload()
+                await self._send_http_json(writer, code, res)
+                return
+
+            if method == "GET" and path == "/api/news":
+                try:
+                    limit = int((query.get("limit") or ["20"])[0])
+                except (TypeError, ValueError):
+                    limit = 20
+                items = self._news_items(limit)
+                await self._send_http_json(
+                    writer,
+                    200,
+                    {"ok": True, "count": len(items), "items": items, "estimated": True, "disclaimer": WORLD_DISCLAIMER},
+                )
+                return
+
+            if method == "GET" and path == "/api/audit":
+                refresh = (query.get("refresh") or ["0"])[0] in ("1", "true", "yes")
+                rep = await self._get_audit_payload(refresh=refresh)
+                await self._send_http_json(writer, 200, rep)
+                return
+
+            if method == "GET" and path == "/api/calibration":
+                await self._send_http_json(writer, 200, self._get_calibration_payload())
+                return
+
+            if method == "GET" and path == "/api/panel":
+                code, res = await self._get_panel_payload()
+                await self._send_http_json(writer, code, res)
+                return
+
+            if method == "GET" and path == "/api/grounding":
+                mid = (query.get("id") or [""])[0].strip()
+                code, res = await self._get_grounding_payload(mid)
+                await self._send_http_json(writer, code, res)
+                return
+
+            if method == "POST" and path in ("/api/chat", "/api/oracle", "/api/policy", "/api/shock", "/api/calibration/run", "/api/panel"):
                 max_body = 131072 if path == "/api/oracle" else 65536
                 te = headers.get("transfer-encoding", "").lower()
                 te_codings = [c.strip() for c in te.split(",") if c.strip()]
@@ -1781,6 +2318,18 @@ class BackboneServer:
                     return
                 if path == "/api/oracle":
                     res = await self._oracle(payload)
+                    code = 200 if res.get("ok") else (400 if res.get("error") == "bad_request" else 503)
+                elif path == "/api/policy":
+                    res = await self._policy(payload)
+                    code = 200 if res.get("ok") else (400 if res.get("error") == "bad_request" else 503)
+                elif path == "/api/shock":
+                    res = await self._shock(payload)
+                    code = 200 if res.get("ok") else (400 if res.get("error") == "bad_request" else 503)
+                elif path == "/api/calibration/run":
+                    res = await self._calibrate(payload)
+                    code = 200 if res.get("ok") else 503
+                elif path == "/api/panel":
+                    res = await self._panel(payload)
                     code = 200 if res.get("ok") else (400 if res.get("error") == "bad_request" else 503)
                 else:
                     res = await self._chat(payload)
@@ -1835,7 +2384,7 @@ class BackboneServer:
 
         tasks = [
             asyncio.ensure_future(f())
-            for f in (self._sim_loop, self._heartbeat, self._lag_probe, self._minds_probe_loop)
+            for f in (self._sim_loop, self._heartbeat, self._lag_probe, self._minds_probe_loop, self._macro_sync_loop)
         ]
         try:
             await self._stop.wait()
@@ -1914,6 +2463,16 @@ def build_args(argv=None):
     ap.add_argument("--minds-every", type=float, default=10.0)
     ap.add_argument("--minds-l1", type=int, default=64)
     ap.add_argument("--minds-nudge", type=float, default=0.35)
+    ap.add_argument("--macro", default="", help="macro-service.mjs base URL (e.g. http://127.0.0.1:8788)")
+    ap.add_argument("--macro-every", type=float, default=15.0, help="real seconds between macro-service closed-loop syncs")
+    ap.add_argument("--social-every", type=float, default=20.0, help="real seconds between mind-service social encounter rounds")
+    ap.add_argument("--audit-every", type=float, default=30.0, help="real seconds between RealityAuditor calibration audits")
+    ap.add_argument("--calibrate-every", type=float, default=60.0, help="real seconds between periodic Korean-statistics calibration cycles")
+    ap.add_argument("--panel-every", type=float, default=45.0, help="real seconds between Simile KOSIS-weighted citizen panel surveys")
+    ap.add_argument("--no-auto-calibrate", dest="auto_calibrate", action="store_false", default=True,
+                    help="disable automatic periodic Korean-statistics calibration cycles")
+    ap.add_argument("--regional-schedule", action="store_true",
+                    help="attach DaySchedule.for_regions(R) so regional shock overrides propagate into Engine")
     ap.add_argument("--state-dir", default="", help="directory for atomic backbone-state.json checkpoints")
     ap.add_argument("--checkpoint-every", type=float, default=60.0)
     ap.add_argument(
@@ -1951,6 +2510,14 @@ def resolve_config(a) -> dict:
     cfg["minds_every"] = a.minds_every
     cfg["minds_l1"] = a.minds_l1
     cfg["minds_nudge"] = a.minds_nudge
+    cfg["macro"] = a.macro
+    cfg["macro_every"] = a.macro_every
+    cfg["social_every"] = a.social_every
+    cfg["audit_every"] = a.audit_every
+    cfg["calibrate_every"] = a.calibrate_every
+    cfg["panel_every"] = a.panel_every
+    cfg["auto_calibrate"] = bool(a.auto_calibrate)
+    cfg["regional_schedule"] = bool(a.regional_schedule)
     cfg["state_dir"] = a.state_dir
     cfg["checkpoint_every"] = a.checkpoint_every
     cfg["oracle_provider"] = a.oracle_provider
@@ -2005,11 +2572,19 @@ def make_backbone_hub(cfg: dict, pre: dict, log=print) -> tuple[TileHub, object 
             log(f"nationsim warning: {travel_mod.DEFAULT_PATH} missing, falling back to travel=line")
             travel_arg = "line"
 
+    sched = None
+    if cfg.get("macro") or cfg.get("regional_schedule"):
+        if cfg["synthetic"]:
+            sched = DaySchedule(["national"])
+        else:
+            sched = DaySchedule.for_regions(R)
+
     eng = Engine(
         pop,
         Backend(pre["backend"], pre["device"]),
         clock=clock,
         t_start=clock.now().game_s,
+        schedule=sched,
         travel=travel_arg,
     )
 
@@ -2110,6 +2685,13 @@ def main(argv=None):
         vram_limit_gb=cfg["vram_limit_gb"],
         minds_url=cfg["minds"],
         bridge=bridge,
+        macro_url=cfg["macro"],
+        macro_every=cfg["macro_every"],
+        social_every=cfg["social_every"],
+        audit_every=cfg["audit_every"],
+        calibrate_every=cfg["calibrate_every"],
+        panel_every=cfg["panel_every"],
+        auto_calibrate=cfg["auto_calibrate"],
         state_dir=cfg["state_dir"],
         checkpoint_every=cfg["checkpoint_every"],
         seed=cfg["seed"],

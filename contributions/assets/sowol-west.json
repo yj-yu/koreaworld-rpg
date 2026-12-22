@@ -1,0 +1,19 @@
+{
+  "id": "sowol-west",
+  "kind": "landmark",
+  "name": "West residential tower on the slope (남산 서쪽 주거동)",
+  "files": [
+    "models/heroes/sowol-west.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97565405548,
+    37.55397183416
+  ],
+  "notes": "Original procedural model on existing parcel -1_2 #130, Namdaemun-ro 5-ga, Jung-gu, Seoul. A stepped residential tower with a freestanding roof deck. The map and https://ko.wikipedia.org/wiki/남산_트라팰리스 agree on 37 floors. The Korean page lists 150 m. The working estimate here follows the map and nearby roof levels. Compared https://commons.wikimedia.org/wiki/File:South_View_of_Seoul_from_Namsan_Park,_Korea.jpg. Height 120 m from https://www.openstreetmap.org/way/631259847 (OpenStreetMap contributors). Compared Esri World Imagery Wayback releases 13851 and 12718. Dimensions, colours, signs, equipment and doors are approximate. Walking surfaces and lift stops are for gameplay. Generated with scripts/gen-sowol.mjs. No external imagery, logos or geometry embedded."
+}

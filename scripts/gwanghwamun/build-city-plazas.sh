@@ -36,6 +36,8 @@ done
 (cd /tmp && SPRING_ONLY=1 "$BPY" "$ROOT/scripts/blender/gen_a47_cheonggye_spring.py")
 f=public/models/heroes/cheonggye-spring.glb; npx gltfpack -i "$f" -o "$f.tmp.glb" -kn -km -vp 14 -vt 12 -vn 8 >/dev/null; mv "$f.tmp.glb" "$f"
 python3 scripts/gwanghwamun/apply_city_plazas_meta.py
+node scripts/gwanghwamun/street-trees-to-engine.mjs seoul-plaza --all
+node scripts/gwanghwamun/strip-plaza-pines.mjs
 node scripts/audit-conflicts.mjs --fix
 for a in seoul-plaza cheonggye-plaza; do node scripts/gwanghwamun/strip-plaza-footways.mjs "$a"; done
 node scripts/palaces/sync-arch-after-removal.mjs

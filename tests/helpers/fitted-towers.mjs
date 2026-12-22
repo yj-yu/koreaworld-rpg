@@ -75,7 +75,7 @@ export async function checkFittedTowers(sites,terrain,inspectRoof,adjacent=[]) {
         assert.equal(proxy.length,site.noHlod?0:1);
         if(proxy.length)close(proxy[0].h,6.5);
         assert.ok(!labels.some(row=>row[7]===name && Math.hypot(row[0]-cx,row[1]-cz)<25));
-        const records=map.namedBuildings.filter(row=>row[3]===name);
+        const records=map.namedBuildings.filter(row=>row[3]===(site.pinName??name));
         assert.equal(records.length,1);
         const [pin]=records;
         site.pin=pin;
@@ -111,10 +111,12 @@ export async function checkFittedTowers(sites,terrain,inspectRoof,adjacent=[]) {
   const restore=localLandmarkFiles(),local=globalThis.fetch;
   globalThis.fetch = async f => (f.url??f)==='data/landmarks-meta.json'
     ? Response.json({...catalog,meta}) : local(f);
-  let lm;
+  let lm,quality=1;
+  const tiers=[...sites.values()].some(site=>site.detail);
   try {
     const {createLandmarkManager} = await import('../../src/landmarks/index.js');
-    lm=createLandmarkManager({scene:new Scene(),coll,heightAt,hasTerrainAt:()=>true,origin:map.origin});
+    lm=createLandmarkManager({scene:new Scene(),coll,heightAt,hasTerrainAt:()=>true,origin:map.origin,
+      nearScale:()=>quality,mergeParts:()=>tiers});
     for(const [id,site] of sites){
       const {landing:[u,v,h],pin:[,,,,X,Z],floors}=site;
       const e=lm.get(id),c=Math.cos(e.ry),s=Math.sin(e.ry);
@@ -182,6 +184,46 @@ export async function checkFittedTowers(sites,terrain,inspectRoof,adjacent=[]) {
       assert.ok(coll.push(actor,.35,actor.y));
       close(actor.distanceTo(pane),.36,.02);
       assert.ok(actor.clone().sub(pane).dot(dir)<0);
+      if(site.detail){
+        // With the street tile unloaded the far shapes alone must
+        // reach from grade to the top of the building.
+        const blocks=catalog.farShapes[id].map(([op,,y,,,dy])=>{
+          assert.equal(op,'b');
+          return [y,y+dy];
+        }).sort((a,b)=>a[0]-b[0]);
+        let high=0;
+        for(const [y,top] of blocks){
+          assert.ok(y<=high+.01,id+' floating skyline at '+y+' above '+high);
+          high=Math.max(high,top);
+        }
+        assert.ok(high>=e.h-1.5,id+' missing roof');
+        const counted=meshes.filter(m=>m.userData.standardCount);
+        assert.ok(counted.length,id+' needs both near ranges');
+        const draw=()=>meshes.reduce((sum,m)=>
+          sum+Math.min(m.geometry.drawRange.count,m.geometry.index.count)/3,0);
+        const standard=meshes.reduce((sum,m)=>
+          sum+(m.userData.standardCount??m.geometry.index.count)/3,0);
+        assert.ok(standard>0 && standard<tris);
+        // Exercise both sides of the distance threshold and change quality
+        // in place. An elevator can be used while the renderer switches.
+        for(const [scale,d,expected] of [[1,419,tris],[1,421,standard],[1,1300,0],
+          [.6,751,0],[.6,2,standard],[1,2,tris]]){
+          quality=scale;
+          lm.update({x:e.x+d,z:e.z});
+          assert.equal(e.nearGroup.visible,!!expected);
+          assert.equal(e.farMesh.visible,!expected);
+          assert.ok(e.nearLoaded,id+' unexpectedly reloaded');
+          close(coll.roofAt(dest.x,dest.z,Infinity),dest.y);
+          const ride=roofStop(coll,door.x,door.z,door.y);
+          close(ride.top,dest.y);
+          assert.equal(ride.n,floors);
+          if(!expected)continue;
+          assert.equal(draw(),expected);
+          assert.ok(ray(p,dir).distanceTo(pane)<.003,id+' door changed');
+          if(scale<1)inspectRoof({site,u,v,h,floors,roof,point,coll,dest,close,checkProbes,ray});
+        }
+        console.log(id,'triangles, standard and detailed',standard,tris);
+      }
     }
   } finally {
     lm?.dispose();

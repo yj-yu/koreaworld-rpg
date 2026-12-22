@@ -108,6 +108,30 @@ for (const [la, lo, name] of [[37.5716, 126.9769, '광화문'], [37.4979, 127.02
   T.wanted.clear(); step(30);
 }
 
+// 4a) 서 있는 사람: 순찰차는 앞에서 선다. 경찰관 모듈(police-foot.js)은 비동기로 오므로 첫 구간은 순찰차만 있는 상태다
+//     (예전: 그 사이 사람을 장애물로 보지 않아 3.6 ~ 17 m/s로 치고 지나갔다)
+for (const [la, lo, name] of [[37.5716, 126.9769, '광화문'], [37.4979, 127.0276, '강남'], [37.4812, 126.9527, '서울대입구']]) {
+  const [X, Z] = toXZ(la, lo);
+  let e = null, bd = Infinity;
+  for (const ed of E) { if (!ed.pts || ed.dead || ed.ys) continue; for (let i = 0; i < ed.pts.length; i += 2) { const d = (ed.pts[i] - X) ** 2 + (ed.pts[i + 1] - Z) ** 2; if (d < bd) { bd = d; e = ed; } } }
+  const p = e.pts, k = Math.max(1, p.length >> 2);
+  st.mode = 'walk'; st.pos.set((p[k * 2 - 2] + p[k * 2]) / 2 + e.w * .2, 0, (p[k * 2 - 1] + p[k * 2 + 1]) / 2);
+  T.onTeleport(st.pos); T.wanted.clear(); step(150); T.wanted.add(3);
+  let hit = 0, near = Infinity;
+  for (let f = 0; f < 30 * 30; f++) { // 기다림 없이 이어 돌려 모듈이 끼어들지 않는다
+    T.update(1 / 30, st.pos, null, null);
+    for (const a of chasing()) {
+      const m = a.motion, dx = st.pos.x - m[4], dz = st.pos.z - m[6], al = dx * m[7] + dz * m[8], l = dx * m[8] - dz * m[7];
+      const gap = Math.max(Math.abs(al) - a.len / 2, Math.abs(l) - a.wid / 2);
+      near = Math.min(near, gap);
+      if (gap < 0.36 && !(m[2] > 0) && m[1] > 2.2) hit++;
+    }
+  }
+  console.log(`${name}: standing on foot at ★3, closest patrol body ${near.toFixed(1)} m`);
+  assert.ok(near < 40, 'a patrol comes'); assert.equal(hit, 0, 'no patrol runs over a person who stands still');
+}
+T.wanted.clear(); step(30);
+
 // 4b) 걸어서 달아나기
 {
   const [X, Z] = toXZ(37.5716, 126.9769);

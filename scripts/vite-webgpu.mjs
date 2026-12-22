@@ -20,6 +20,11 @@ const EDITS = {
   'src/environment.js': [
     ["import { Sky } from 'three/addons/objects/Sky.js';", "import { Sky } from './webgpu/sky.js';"],
   ],
+  // Signs light the pavement, see src/webgpu/light/lamp-sources.js. Only here are their colours still known.
+  'src/signs.js': [
+    ["import { dropCpu } from './zero-hitch.js';", "import { dropCpu } from './zero-hitch.js'; import { signLamp } from './webgpu/light/lamp-sources.js';"],
+    ["signNames.push(name);", "signNames.push(name); const lit = signLamp(it, signStyle(it), BRAND_STYLE[name]?.[0] || V_BG[hashStr(name) % V_BG.length]); if (lit) (signNames.lamps ||= []).push(lit);"],
+  ],
   // Street names are written into the GL texture one by one, see src/webgpu/cells.js.
   'src/traffic/index.js': [["  signMesh.onBeforeRender = r => {\n", `  if (sQ) signMesh.onBeforeRender = cellPicture(signTex, sQ, 512, 128, 4, (cx, c, v) => {
     cx.translate(-(c & 3) * 512, -(c >> 2) * 128);

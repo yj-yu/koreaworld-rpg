@@ -39,6 +39,19 @@ assert.doesNotMatch(compile(wearProp(new THREE.MeshLambertMaterial({ vertexColor
 assert.equal(compile(wearProp(new THREE.MeshLambertMaterial())).uniforms.uWear, undefined);
 assert.ok(compile(wearProp(new THREE.MeshLambertMaterial(), { plain: true, foot: false })).uniforms.uWear);
 
+// Rain and snow (snow-cover.js): a worn prop gets wet its own way, once, and the snow lies over the stains.
+const { coverMaterial } = await import('../public/app-ext/snow-cover.js');
+for (const material of [new THREE.MeshStandardMaterial({ vertexColors: true }), new THREE.MeshLambertMaterial({ vertexColors: true })]) {
+  const wet = compile(coverMaterial(wearProp(material), { uSnWet: { value: 1 } })).fragmentShader;
+  assert.ok(wet.startsWith('#define PROP_SOAK'));
+  assert.equal(wet.split('uniform float uSnCov').length, 2);
+  assert.ok(wet.indexOf('float soak') < wet.indexOf('float snM') && wet.indexOf('float snM') < wet.search(/#include <lights_(physical|lambert)_fragment>/), 'dirt, then rain, then snow');
+}
+// A prop without wear keeps the plain cover, and dry weather compiles none of the rain.
+const bare = compile(coverMaterial(new THREE.MeshStandardMaterial(), { uSnWet: { value: 1 } })).fragmentShader;
+assert.ok(!bare.includes('#define PROP_SOAK') && bare.includes('float snM'));
+assert.ok(!worn.fragmentShader.includes('#define PROP_SOAK'));
+
 // Plastic keeps the direction of its normals, and is only marked once.
 const box = new THREE.BoxGeometry(1, 1, 1), before = box.attributes.normal.array.slice();
 soften(soften(box));

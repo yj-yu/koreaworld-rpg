@@ -20,3 +20,31 @@ export class MirrorNode extends EnvironmentNode {
     return envNode.context({ getUV: () => ray, getTextureLevel: () => rough }).mul(materialEnvIntensity);
   }
 }
+
+// Roads, walls, shops, cars and water put in their alpha how much they mirror, for the ray pass of the old renderer,
+// and only while it runs. light/reflections.js always wants to know.
+const MARK = /if\(uTrace>\.5\)(?=gl_FragColor\.a=1\.-)/;
+// The road was written for a renderer that often has no picture to mirror. There a film of water stays faint, ends
+// 30 m away and gets painted lamp streaks. With real mirror images the film covers the road as far as it is seen.
+export const FILM = [
+  // By day the open sky already fills the film. At night it takes more water to carry the few bright signs and lamps.
+  ['float film=.16+.19*S(-.21,.19,edge);', 'float film=mix(.5,.74,uNight)+.24*S(-.21,.19,edge);'],
+  ['mix(film,1.,pool)*(1.-S(.14,.65,rdFw))', 'mix(film,1.,pool)*(1.-mix(.45,.2,uNight)*S(.14,.65,rdFw))'],
+  ['float rdFilm=mix(.60,.26,rdPud);', 'float rdFilm=mix(.36,.17,rdPud);'],
+  // The sky probe and the fronts baked for two avenues stand in for what is off the picture. Where a ray finds the
+  // real thing they would count twice, so they stay a hint.
+  ['vec3 ref=sky*mix(.16,1.,facade)', 'vec3 ref=.4*sky*mix(.5,1.,facade)'],
+  ['totalEmissiveRadiance+=(nRef*', 'totalEmissiveRadiance+=(.4*nRef*'],
+];
+// on: the picture pipeline draws mirror images. Set before the first material is built.
+export const mirrors = { on: false };
+export function openMirror(material, shader) {
+  if (!MARK.test(shader.fragmentShader)) return;
+  let text = shader.fragmentShader.replace(MARK, '');
+  if (mirrors.on && text.includes('rdWater')) for (const [from, to] of FILM) {
+    if (!text.includes(from)) console.warn('[webgpu] wet road: the shader no longer says ' + from);
+    text = text.replace(from, to);
+  }
+  shader.fragmentShader = text;
+  material.koopMirror = true;
+}

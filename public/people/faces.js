@@ -17,7 +17,7 @@ export function createMoves(THREE, faces, body) {
     const nn = normals(v, tris); at.forEach((b, j) => { const o = (n * POINTS + index[b]) * 4, q = o + KINDS.length * POINTS * 4; for (let c = 0; c < 3; c++) { data[o + c] = half(d[j * 3 + c]); data[q + c] = half(c01((nn[b * 3 + c] - flat[b * 3 + c] + 2) / 4) * 4 - 2); } });
   });
   const uMoves = { value: new THREE.DataTexture(data, 256, data.length / 1024, THREE.RGBAFormat, THREE.HalfFloatType) }; uMoves.value.needsUpdate = true;
-  const gap = opening(body, was);
+  const own = was.slice(), form = `form.fair-${body.sex || 'f'}`; faces.a[`${form}.i`].forEach((b, j) => { for (let c = 0; c < 3; c++) own[b * 3 + c] += faces.a[form][j * 3 + c]; }); const gap = opening(body, own);          // the blink was measured on this face
   return {
     // marks which points of a part of the body can move
     tag(geometry, from) { geometry.setAttribute('point', new THREE.BufferAttribute(from.map ? Uint16Array.from(from, i => index[i]) : from, 1)); return geometry; },
@@ -51,7 +51,7 @@ export function eyeShade(body, v, from) {
   const e = edges(body, v), out = new Float32Array(from.length * 3), near = (a, x) => { let i = 0; const s = Math.sign(a.at(-1)[0] - a[0][0]); while (i < a.length - 2 && (a[i + 1][0] - x) * s < 0) i++; const k = c01((x - a[i][0]) / (a[i + 1][0] - a[i][0] || 1)); return a[i][1] + (a[i + 1][1] - a[i][1]) * k; };
   from.forEach((b, i) => {
     const x = v[b * 3], y = v[b * 3 + 1], { up, low } = e[x > 0 ? 0 : 1], q = Math.abs(x), a = Math.abs(up[0][0]), z = Math.abs(up.at(-1)[0]), top = near(up, x) - y, bottom = y - near(low, x), side = Math.min((q - a) / .004, (z - q) / .005);
-    const k = lerp(.30, 1, c01((top + .0002) / .0050) ** .8) * lerp(.72, 1, c01((bottom + .0002) / .0016)) * lerp(.55, 1, c01(side + .2)); out.set([k, k * .96, k * .93], i * 3);
+    const k = lerp(.30, 1, c01((top + .0004) / .0042) ** .8) * lerp(.72, 1, c01((bottom + .0002) / .0016)) * lerp(.55, 1, c01(side + .2)); const duct = c01(1.15 - (q - a) / .0030), end = c01(1 - (z - q) / .0030), l = Math.max(k, .62 * duct); out.set([l, l * lerp(.96, .56, Math.max(duct, end * .5)), l * lerp(.93, .52, Math.max(duct, end * .5))], i * 3);          // the small pink corner
   });
   return out;
 }
@@ -71,42 +71,42 @@ const pick = (r, list) => { let q = r() * list.reduce((a, x) => a + x[1], 0); fo
 // CIELAB to a tint of the skin texture, whose mean colour is MEAN (scripts/people/face.py)
 const MEAN = [.475, .300, .205];
 export function skinTone(L, a, b) {
-  a += .3; b -= 1.5;          // the game's daylight and film curve turn skin yellower than it was measured
+  L += 4.6; a -= .8; b -= 3.6;          // the game's daylight and film curve wash skin out: set beside the two 3D heads in the same light
   const y = (L + 16) / 116, f = t => (t ** 3 > .008856 ? t ** 3 : (t - 16 / 116) / 7.787), X = .95047 * f(y + a / 500), Y = f(y), Z = 1.08883 * f(y - b / 200);
   return [3.2406 * X - 1.5372 * Y - .4986 * Z, -.9689 * X + 1.8758 * Y + .0415 * Z, .0557 * X - .204 * Y + 1.057 * Z].map((c, i) => Math.round(Math.max(.02, c) / MEAN[i] * 1000) / 1000);
 }
-const irisOf = k => [lerp(.105, .220, k), lerp(.052, .115, k), lerp(.026, .055, k)];
+const irisOf = k => [lerp(.078, .190, k), lerp(.040, .098, k), lerp(.021, .050, k)];
 
-// Hand tuned faces for the avatar maker. L, a, b: skin; the rest as in a look. Names are only keys.
-const look = (sex, [L, a, b], crease, face, form, brow, extra = {}) => ({ sex, shape: {}, face, form: { [`fair-${sex}`]: 1, ...form }, skin: skinTone(L, a, b), skinAge: 0, crease, iris: irisOf(extra.iris ?? .15), irisSize: sex === 'f' ? .4 : .3, makeup: sex === 'f' ? .8 : .25, seed: .37, mood: { smile: .06 }, lips: extra.lips || (sex === 'f' ? [1.05, .74, .74] : [1, 1, 1]), brows: { style: brow, density: sex === 'f' ? .85 : .95, powder: sex === 'f' ? .55 : .4, up: extra.up || 0 }, lashes: sex === 'f' ? 1.05 : .75 });
-export const PRESETS = {          // different kinds of good looks, each a whole: eyes, nose, mouth and jaw were set together
-  f: [
-    look('f', [67, 10.6, 17.2], .42, { eyeSize: .38, eyeOpen: .10, cheekFull: .20, jawWidth: -.30, mouthTilt: .30 }, { heart: .20 }, 'straight'),          // bright, large eyes
-    look('f', [65.5, 10.8, 17.4], .30, { eyeWide: .85, eyeOpen: -.20, eyeTilt: .92, noseBridge: .50, noseWidth: -.30, noseTip: .20, cheekBone: .40, chinHeight: .15, mouthTilt: .45, lipUpper: .20 }, { vline: .55 }, 'low', { lips: [1.0, .60, .58] }),          // cat eyes, sharp chin
-    look('f', [68, 10.4, 16.8], .62, { eyeSize: .75, eyeOpen: .30, eyeTilt: -.75, eyeApart: .25, noseWidth: -.10, noseTip: .55, noseLength: -.45, faceFull: .25, cheekFull: .70, chinHeight: -.45, mouthWidth: -.30, lipLower: .30 }, { round: .45 }, 'soft', { iris: .5, lips: [1.04, .62, .60] }),          // round and gentle
-    look('f', [64.5, 11.2, 17.8], .28, { eyeWide: .45, eyeTilt: .20, noseLength: .55, noseBridge: .80, noseWidth: -.45, headLength: .60, chinHeight: .35, cheekFull: -.35, mouthWidth: .15, lipUpper: .15, lipLower: .30, browHeight: .20 }, { long: .40 }, 'natural', { lips: [.98, .56, .54] }),          // long and elegant
-    look('f', [66.5, 10.6, 17], .02, { eyeWide: .90, eyeOpen: -.55, eyeFold: -.70, eyeTilt: .55, eyeSize: -.10, noseBridge: .15, noseWidth: -.10, cheekBone: .70, cheekFull: -.15, lipUpper: .45, lipLower: .45, browHeight: .25 }, { diamond: .35 }, 'straight', { lips: [1.0, .55, .56] }),          // single lids, cool
-    look('f', [67.5, 11, 17.2], .55, { eyeSize: .55, eyeOpen: .15, eyeInner: -.45, noseTip: .70, noseLength: -.30, noseWidth: -.45, noseVolume: -.40, mouthWidth: -.60, lipUpper: .55, lipLower: .20, cupid: .30, chinHeight: -.20, chinForward: -.15 }, { heart: .35, vline: .25 }, 'natural', { iris: .3, lips: [1.05, .60, .62] }),          // small mouth, turned-up nose
-    look('f', [63.5, 11.8, 18.2], .22, { eyeSize: .10, eyeTilt: .10, cheekBone: .70, cheekFull: .25, jawWidth: .55, mouthWidth: .85, lipUpper: .25, lipLower: .45, mouthTilt: .60, noseWidth: .15, chinForward: .30 }, { square: .25 }, 'full', { lips: [1.0, .58, .52] }),          // wide, warm mouth
-    look('f', [66, 10.8, 17.8], .12, { eyeApart: .75, eyeSize: .30, eyeTilt: -.25, eyeFold: -.25, noseBridge: -.45, noseWidth: .10, noseLength: -.25, faceFull: .45, cheekFull: .55, mouthTilt: .55, chinHeight: -.30 }, { round: .60 }, 'soft', { iris: .3, lips: [1.04, .68, .64] }),          // wide-set eyes, full cheeks
-    look('f', [65, 10.8, 17.5], .70, { eyeSize: .45, eyeWide: .55, eyeTilt: .35, browHeight: -.55, noseBridge: .85, noseWidth: -.40, noseLength: .20, cheekBone: .85, cheekFull: -.75, lipLower: .55, lipUpper: .50, mouthWidth: .30 }, { diamond: .60 }, 'bold', { iris: .45, lips: [.98, .52, .52] }),          // carved cheeks, deep eyes
-    look('f', [67, 10.4, 17], .16, { eyeWide: .35, eyeOpen: -.25, eyeTilt: -.15, eyeBag: .40, noseWidth: -.20, noseVolume: -.20, lipUpper: -.50, lipLower: -.20, mouthWidth: .10, mouthTilt: .30, headWidth: -.35, forehead: .20 }, { oval: .60 }, 'soft', { lips: [1.02, .72, .68] }),          // quiet oval
-    look('f', [61, 12.2, 18.6], .35, { eyeWide: .30, eyeOpen: .05, eyeApart: -.25, noseWidth: .30, noseBridge: .25, cheekBone: .45, lipUpper: .70, lipLower: .70, mouthWidth: .35, jawWidth: .25, chinForward: .35 }, { oval: .35 }, 'natural', { iris: .35, lips: [.98, .60, .56] }),          // sun-tanned, full lips
-    look('f', [66.8, 10.7, 17.4], .48, { eyeSize: .20, eyeInner: .55, eyeTilt: .45, headWidth: .20, noseLength: .10, noseBridge: .40, noseTip: -.20, chinHeight: -.10, cheekFull: .10, mouthHeight: .30, cupid: .50, foreheadOut: .30 }, { heart: .65 }, 'arched', { lips: [1.0, .50, .52] })],          // broad brow, narrow chin
-  m: [
-    look('m', [62.5, 12, 17.8], .25, { eyeOpen: .05, noseBridge: .40, jawWidth: -.15, chinForward: .20, cheekFull: -.10 }, { long: .20 }, 'full'),          // even and calm
-    look('m', [64.5, 11.6, 17.4], .04, { eyeWide: .85, eyeTilt: .85, eyeOpen: -.30, eyeFold: -.45, noseWidth: -.40, noseBridge: .60, noseLength: .20, cheekFull: -.35, lipLower: .35 }, { vline: .80 }, 'straight'),          // long eyes, sharp chin
-    look('m', [60.5, 12.6, 18.2], .15, { jawWidth: .80, cheekBone: .45, noseWidth: .20, noseBridge: .50, mouthWidth: .45, chinForward: .60, eyeSize: -.10, browHeight: -.45 }, { square: .55 }, 'bold'),          // strong jaw
-    look('m', [66, 11.4, 17], .55, { eyeSize: .75, eyeOpen: .25, eyeTilt: -.35, noseTip: .40, noseWidth: -.25, chinHeight: -.30, cheekFull: .35, lipLower: .45, lipUpper: .25, mouthWidth: -.15 }, { heart: .30, vline: .30 }, 'soft', { iris: .4 }),          // boyish, big eyes
-    look('m', [62, 12.2, 18.4], .06, { faceFull: .35, cheekFull: .55, eyeOpen: -.20, eyeTilt: -.45, noseWidth: .30, noseLength: -.25, mouthTilt: .70, mouthWidth: .35, eyeBag: .45 }, { round: .55 }, 'natural'),          // smiling round face
-    look('m', [60, 12.8, 18.4], .40, { cheekBone: .85, cheekFull: -.75, noseLength: .30, noseBridge: .92, noseWidth: -.20, eyeInner: .35, browHeight: -.65, eyeWide: .40, lipLower: .20 }, { diamond: .55 }, 'low', { iris: .3 }),          // deep eyes, carved cheeks
-    look('m', [64, 11.8, 17.4], .30, { headLength: .60, noseLength: .45, noseWidth: -.45, noseBridge: .55, chinHeight: .40, headWidth: -.35, eyeWide: .30, lipUpper: -.10 }, { long: .55 }, 'natural'),          // long and slim
-    look('m', [62, 12.2, 18], .02, { eyeWide: .55, eyeOpen: -.60, eyeFold: -.80, eyeTilt: .30, noseVolume: .10, lipUpper: .50, lipLower: .60, jawWidth: .25, cheekBone: .30 }, { oval: .40 }, 'full'),          // single lids, full lips
-    look('m', [65.5, 11.4, 17.2], .18, { eyeSize: .30, eyeTilt: -.65, eyeApart: .30, noseBridge: -.20, noseTip: .45, cheekFull: .45, jawWidth: -.25, chinHeight: -.35, mouthTilt: .45, mouthWidth: -.20 }, { round: .35 }, 'straight', { iris: .35 }),          // mild, turned-down eyes
-    look('m', [61.5, 12.4, 18], .62, { eyeSize: .45, eyeWide: .45, eyeTilt: .15, noseBridge: .80, noseWidth: -.25, noseTip: -.20, jawWidth: .45, chinForward: .45, browHeight: -.40, mouthWidth: .20 }, { square: .30 }, 'bold', { iris: .25 }),          // classic film looks
-    look('m', [59, 12.8, 19], .10, { headWidth: .20, faceFull: .10, cheekBone: .60, eyeApart: .30, noseWidth: .45, noseBridge: .20, mouthWidth: .65, lipLower: .30, chinForward: .20 }, { square: .20, oval: .20 }, 'bushy'),          // broad and sunny
-    look('m', [65, 11.4, 17.4], .34, { eyeOpen: -.10, eyeTilt: .45, eyeSize: .20, noseLength: .15, noseVolume: -.35, noseWidth: -.35, cheekFull: -.20, headWidth: -.45, lipUpper: -.15, lipLower: .15, mouthWidth: -.25 }, { oval: .30, vline: .50 }, 'low', { iris: .5 })],          // small, fine face
-};
+// ---- the face code: a few letters and digits that always give the same face, short enough to be saved with a person.
+//   1fac2-4354-46-53-4435-52
+//   version, sex, base face, second base face, share of the second (0 to 4), then one digit from 0 to 8 for each trait (4: as in the base face)
+// Rules that keep saved codes true: a letter never changes its head, new heads are added at the end of a list, and a trait never
+// changes its meaning. Anything else needs a new version beside this one. A code says nothing about age, weight or hair.
+const HEADS = { f: ['', 'w2', 'w4', 'w5', 'w6', 'w7', 'w8', 'ws'], m: ['', 'm8', 'm9', 'm7', 'm10', 'm11', 'ms'] };          // scripts/people/cast.py; the first is the head everybody of the sex starts from
+const POOL = { f: 8, m: 7 };          // heads that version 1 deals out by itself; it stays when heads are added
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+const TRAITS = [          // what one full step (digit 0 or 8) does. All of it is small: the good looks come from the base faces.
+  ['eyeSize', { eyeSize: .30, eyeOpen: .16 }], ['eyeTilt', { eyeTilt: .34, eyeSlant: .20 }], ['eyeApart', { eyeApart: .45 }], ['eyeWide', { eyeWide: .30, eyeInner: .20 }],
+  ['noseWidth', { noseWidth: .50, nostrils: .30, noseVolume: .20 }], ['noseBridge', { noseBridge: .45, noseTip: -.20, noseLength: .28 }],
+  ['mouthWidth', { mouthWidth: .50, mouthTilt: .15 }], ['lips', { lipUpper: .48, lipLower: .48 }],
+  ['jaw', { jawWidth: .55, jawDrop: .20 }], ['chin', { chinHeight: .50, headLength: .20 }], ['cheeks', { cheekFull: .45, cheekBone: -.35 }], ['width', { headWidth: .30, faceFull: .20 }],
+  ['skin', {}], ['makeup', {}]];
+const GROUPS = [4, 2, 2, 4, 2], CODE = /^1([fm])([a-z])([a-z])([0-4])-?([0-8]{4})-?([0-8]{2})-?([0-8]{2})-?([0-8]{4})-?([0-8]{2})$/;
+
+export function readFaceCode(code) {
+  const m = CODE.exec(String(code ?? '')); if (!m) return null;
+  const at = c => LETTERS.indexOf(c), one = at(m[2]), two = at(m[3]), n = HEADS[m[1]].length; if (one >= n || two >= n) return null;
+  return { sex: m[1], one, two, share: +m[4], traits: [...m.slice(5).join('')].map(Number) };
+}
+export function writeFaceCode({ sex = 'f', one = 0, two = one, share = 0, traits = [] }) {
+  const d = TRAITS.map((_, i) => Math.max(0, Math.min(8, Math.round(traits[i] ?? 4)))).join(''); let i = 0;
+  return [`1${sex}${LETTERS[one]}${LETTERS[two]}${Math.max(0, Math.min(4, Math.round(share)))}`, ...GROUPS.map(n => d.slice(i, i += n))].join('-');
+}
+// The code of somebody who has none saved yet. Same name and sex, same code.
+export function faceCode(seed, sex = 'f') {
+  const r = random(hash(seed)), s = sex === 'm' ? 'm' : 'f', n = POOL[s], one = Math.floor(r() * n), two = (one + 1 + Math.floor(r() * (n - 1))) % n, share = Math.floor(r() * 5);
+  return writeFaceCode({ sex: s, one, two, share, traits: TRAITS.map(() => Math.round((r() + r() + r()) / 3 * 10 - 1)) });          // most traits stay near the middle
+}
 
 // Where a mole may sit, in the skin texture (2048 a side): under an eye, beside the nose, on a cheek, near the lips, on the chin.
 const MOLES = [[1752, 1104], [1746, 996], [1790, 1082], [1812, 980], [1822, 1128], [1836, 1092], [1840, 1008], [1880, 1080], [1896, 1026], [1690, 1160], [1826, 1006]];
@@ -114,37 +114,31 @@ const MOLES = [[1752, 1104], [1746, 996], [1790, 1082], [1812, 980], [1822, 1128
 // Moles of a look. `cheek.mole` (0 to 1) is the plain choice of the avatar maker: how strong, 0 for none, left out for the person's own.
 export const molesOf = ({ moles = [], cheek = {} }) => cheek.mole === undefined ? moles : cheek.mole > 0 ? (moles.length ? moles : [[MOLES[2][0] / 2048, MOLES[2][1] / 2048, 2.2 / 2048, 1]]).map(([x, y, r]) => [x, y, r, .9 * Math.min(1, cheek.mole)]) : [];
 
-// seed: anything that names the person. Returns the face part of a look, to be merged with hair, clothes and shoes.
-// Most of a face comes from two of the tuned faces below, so it hangs together; the rest is its own.
-export function faceFor(seed, { sex = 'f', age = 30, weight = 0 } = {}) {
-  const r = random(hash(seed)), m = sex === 'm', g = (sd = 1, mean = 0) => mean + sd * Math.max(-2.2, Math.min(2.2, Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.2832 * r()))), kid = curve(age, [[10, 1], [19, 0]]), old = curve(age, [[38, 0], [85, 1]]);
-  const calm = m ? .72 + old * .3 : .66 + old * .36;          // the faces mixed below differ enough; chance on top of them is what makes a face look odd
-  const wide = g(), long = g(), soft = g() + weight, fine = g(), face = {}, add = (k, own, mean = 0, ...ties) => { face[k] = ties.reduce((s, [x, w]) => s + x * w * calm, g(own * calm, mean)); };
-  // eyes: single lids in about four of ten adults here, low folds most of the rest (estimate)
-  const lid = pick(r, m ? [['single', 46], ['low', 40], ['double', 14]] : [['single', 34], ['low', 42], ['double', 24]]), crease = lid === 'single' ? r() * .08 : lid === 'low' ? .16 + r() * .24 : .45 + r() * .3, heavy = lid === 'single' ? 1 : 0;
-  add('eyeSize', .26, kid * -.75 - old * .25 - heavy * .10); add('eyeWide', .34); add('eyeOpen', .16, -.16 - heavy * .18 - old * .30 + kid * .10); add('eyeTilt', .40, .08 - old * .40); add('eyeFold', .26, heavy * -.35 + (lid === 'double') * .3 - old * .3);
-  add('eyeApart', .30, 0, [wide, .10]); add('eyeInner', .36, heavy * -.15); add('eyeBag', .22, old * .55 - .20 - kid * .3, [soft, .06]); add('eyeHeight', .30, -kid * .4); add('eyeSlant', .35);
-  add('noseWidth', .32, old * .12, [wide, .14], [fine, -.14]); add('noseLength', .32, old * .30 - kid * .55, [long, .18]); add('noseBridge', .40, -kid * .75, [fine, .16]); add('noseTip', .36, kid * .3 - old * .30); add('noseVolume', .30, old * .15, [soft, .12], [fine, -.15]);
-  add('noseCurve', .40, kid * -.35 + (m ? .08 : -.08)); add('noseBase', .34); add('nostrils', .34); add('noseOut', .36, -kid * .4, [fine, .12]);
-  add('mouthWidth', .34, old * .12 - kid * .2, [wide, .12]); add('lipUpper', .36, -old * .55 + (m ? -.05 : .05)); add('lipLower', .36, -old * .45); add('mouthTilt', .28, -old * .35 + .10); add('mouthHeight', .30); add('cupid', .42, -old * .3); add('mouthOut', .34, old * -.2); add('lipWide', .30); add('philtrum', .35);
-  add('jawWidth', .34, m ? .05 : -.05, [wide, .22], [soft, .12]); add('chinHeight', .32, -kid * .35, [long, .16]); add('chinForward', .32, kid * -.2); add('cheekBone', .38, .02 + old * .15, [fine, .1], [soft, -.1]); add('cheekFull', .28, kid * .45 - old * .45, [soft, .2]); add('jawDrop', .30, old * .15); add('chinCleft', .28, m ? 0 : -.2); add('underChin', .15, old * .25 - .1, [soft, .14]);
-  add('headWidth', .28, 0, [wide, .22], [long, -.08]); add('headLength', .28, 0, [long, .22]); add('faceFull', .20, kid * .2 - old * .1, [soft, .28]); add('headDepth', .30); add('browHeight', .34, -old * .1); add('browTilt', .34, m ? .05 : 0); add('browOut', .30, m ? .1 : -.05); add('temple', .34, -old * .25); add('foreheadOut', .34, kid * .3); add('forehead', .32); add('earSize', .38, old * .5); add('earOut', .40, kid * .15); add('laughLines', .2, old * .4 - .1);
-  const list = PRESETS[m ? 'm' : 'f'], one = list[Math.floor(r() * list.length)], two = list[Math.floor(r() * list.length)], share = .70 + r() * .28, form = { [m ? 'fair-m' : 'fair-f']: 1 };
-  for (const [p, w] of [[one, share], [two, 1 - share]]) { for (const k in p.face) face[k] = face[k] * (1 - w * .45) + p.face[k] * w; for (const k in p.form) if (!k.startsWith('fair')) form[k] = (form[k] || 0) + p.form[k] * w * .8; }
-  const main = pick(r, [['round', 20], ['oval', 20], ['square', m ? 20 : 8], ['long', 16], ['heart', m ? 8 : 16], ['diamond', 12], ['', 24]]); if (main) form[main] = (form[main] || 0) + r() * .15; for (const k in form) form[k] = Math.round(Math.min(1, form[k] * (k.startsWith('fair') ? 1 : 1 - kid * .3)) * 100) / 100;
-  if (kid && m) { form['fair-m'] = Math.round((1 - kid * .85) * 100) / 100; form['fair-f'] = Math.round(kid * .85 * 100) / 100; }          // boys have the soft features of children, not a small man's
-  const small = { eyeSize: -.45, eyeOpen: -.55, cheekFull: .75, eyeBag: -.45, browHeight: .25, jawWidth: .45, faceFull: .45, chinForward: -.2, noseVolume: -.15, cheekBone: -.3, chinCleft: -.3 };          // children differ less from each other and have soft bones
-  for (const k in face) face[k] = Math.round(Math.max(-.95, Math.min(.95, face[k] * (1 - kid * .45) + (small[k] || 0) * kid)) * 100) / 100;
+// seed: a face code, or anything that names the person. Returns the face part of a look, to be merged with hair, clothes and shoes.
+export function faceFor(seed, { sex, age = 30, weight = 0 } = {}) {
+  let code = readFaceCode(seed), name = String(seed); if (!code || (sex && code.sex !== sex)) { name = faceCode(seed, sex); code = readFaceCode(name); } else name = writeFaceCode(code);
+  const m = code.sex === 'm', r = random(hash('face:' + name)), kid = curve(age, [[10, 1], [19, 0]]), old = curve(age, [[38, 0], [85, 1]]), t = Object.fromEntries(TRAITS.map(([k], i) => [k, (code.traits[i] - 4) / 4]));
+  const face = {}, form = { [`fair-${code.sex}`]: 1 }, share = code.share * .12, list = HEADS[code.sex];
+  TRAITS.forEach(([k, d]) => { for (const f in d) face[f] = (face[f] || 0) + d[f] * t[k]; });
+  for (const [i, w] of [[code.one, 1 - share], [code.two, share]]) if (list[i] && w > 0) form[list[i]] = (form[list[i]] || 0) + w * (1 - kid * .5);
+  if (kid && m) { form['fair-m'] = 1 - kid * .85; form['fair-f'] = kid * .85; }          // boys have the soft features of children, not a small man's
+  const aged = { eyeSize: -.12, eyeOpen: -.10, eyeTilt: -.14, eyeFold: -.12, eyeBag: .45, noseWidth: .10, noseLength: .24, noseTip: -.24, lipUpper: -.42, lipLower: -.34, mouthTilt: -.24, cupid: -.2, cheekFull: -.36, jawDrop: .12, laughLines: .32, temple: -.2, earSize: .4, underChin: .15 };
+  const small = { eyeSize: -.45, eyeOpen: -.45, cheekFull: .25, chinHeight: -.05, noseLength: -.10, noseBridge: -.45, noseWidth: .10, eyeBag: -.45, browHeight: .15, jawWidth: -.05, faceFull: .20, chinForward: -.3, noseVolume: -.15, cheekBone: -.3, noseCurve: -.25, noseOut: -.25 };          // children have soft bones and small noses
+  const soft = { cheekFull: .14, faceFull: .16, underChin: .12 };
+  for (const [d, k] of [[aged, old], [small, kid], [soft, weight]]) if (k) for (const f in d) face[f] = (face[f] || 0) * (k === kid ? 1 - kid * .4 : 1) + d[f] * k;
+  for (const o of [face, form]) for (const k in o) o[k] = Math.round(Math.max(-.95, Math.min(1, o[k])) * 100) / 100;
   const shape = {}, grown = curve(age, [[28, 0], [40, .12], [50, .30], [60, .52], [70, .74], [80, .92], [86, 1.02]]), young = curve(age, [[5, 1.22], [9, 1.06], [12, .80], [15, .42], [18, .12], [21, 0]]); if (grown > .01) shape.old = grown; if (young > .01) shape.child = young; if (age < 9) shape.short = (9 - age) * .22;
   if (weight) shape[weight > 0 ? 'heavy' : 'light'] = Math.min(1, Math.abs(weight));
-  const made = !m && age > 18 ? (.35 + .6 * r()) * (age > 65 ? .5 : 1) : 0, pale = old * .5, warm = r(), deep = r();          // make-up on many women: an even, slightly lighter skin and some lip colour (estimate)
-  const tan = Math.max(0, (age - 40) / 40), L = Math.max(55, Math.min(72, 63.7 - (m ? 2 : 0) - tan * 2 + kid * 1.2 + made * 1.4 + g(2.9))), skin = skinTone(L, Math.max(7, Math.min(15.5, 11.3 + tan * .3 + (m ? 1 : 0) - made * .4 + g(1.4))), Math.max(13.5, Math.min(21, 17.6 - tan * .6 - made + g(1.3))));
-  const style = pick(r, age > 62 ? [['sparse', m ? 25 : 45], ['natural', 30], ['bushy', m ? 35 : 0], ['thin', m ? 0 : 25]] : age < 13 ? [['sparse', 40], ['natural', 35], ['soft', 25]] : m ? [['natural', 22], ['full', 24], ['bold', 12], ['low', 18], ['straight', 18], ['bushy', 6]] : [['straight', 44], ['soft', 24], ['natural', 18], ['arched', 5], ['thin', age > 45 ? 14 : 2], ['low', 8]]);
-  const moles = [], spot = () => { const [x, y] = MOLES[Math.floor(r() * MOLES.length)]; return [(x + g(5)) / 2048, (y + g(5)) / 2048, (1.5 + r() * 1.6) / 2048, .5 + r() * .4]; }; if (age > 9) { if (r() < .42) moles.push(spot()); if (r() < .16) moles.push(spot()); }
-  const cheek = { blush: Math.round((made * (.25 + r() * .5) + kid * .25) * 100) / 100, freckles: r() < .14 ? Math.round((.25 + r() * .5) * 100) / 100 : 0 }, beard = m ? curve(age, [[16, 0], [19, .25], [25, .5], [70, .55]]) * r() ** 1.3 : 0;          // most men here shave and show little of it (estimate)
-  const rouge = lerp(.45, 1, deep) * made;
-  return { shape, face, form, skin, skinSmooth: age < 15, skinAge: curve(age, [[32, 0], [40, .16], [50, .42], [60, .70], [70, .90], [80, 1]]), crease: old > .3 && lid !== 'single' ? crease * .7 : crease, iris: irisOf(r() ** 2 * .8), irisSize: Math.round((kid * .5 + (m ? .3 : .5 + made * r() * .5)) * 100) / 100, seed: r(), mood: { smile: Math.round(r() * (m ? .10 : .14) * 100) / 100 },          // hardly anyone rests with a blank face
-    lips: [lerp(1, 1.04, rouge) * (1 + pale * .15), lerp(.96, lerp(.46, .64, warm), rouge) * (1 + pale * .5), lerp(.96, lerp(.54, .48, warm), rouge) * (1 + pale * .5)], cheek, moles, makeup: Math.round((m ? (age > 18 && age < 45 ? .25 : 0) : made) * 100) / 100, stubble: Math.round(beard * 100) / 100,
-    brows: { style, density: Math.round((age < 13 ? .55 : lerp(.72, 1, r())) * 100) / 100, powder: Math.round((m ? .35 : .40 + .35 * made) * 100) / 100, up: Math.round((r() - .5) * 60) / 100 }, lashes: m || age < 13 ? .75 : lerp(.85, 1.2, made) };
+  const made = !m && age > 18 ? (.65 + .33 * t.makeup) * (age > 65 ? .5 : 1) : 0, pale = old * .5, warm = r();          // make-up on many women: an even, slightly lighter skin and some lip colour (estimate)
+  const tan = Math.max(0, (age - 40) / 40), light = t.skin, L = 63.2 - (m ? 2.2 : 0) + light * (m ? 5.5 : 4.5) - tan * 2 + (m ? 3.4 : .8) * old + kid * 1.2 + made * .8, skin = skinTone(L, 13 - light * 1.6 - old * (m ? 4 : 2.6) + (m ? .8 : 0) + (r() - .5) * 1.6, 17.6 - light * 1.8 + (m ? 1 : 0) - tan * .6 - old * (m ? 2.4 : 1) - made * .6 + (r() - .5) * 1.6);
+  const crease = [.45, .30, .55, .36, .10, .30, .06, .42], creaseM = [.22, .28, .10, .24, .20, .30, .26], lid = lerp((m ? creaseM : crease)[code.one], (m ? creaseM : crease)[code.two], share);          // the fold above the lashes, as in the picture of each head
+  const style = pick(r, age > 62 ? [['sparse', m ? 25 : 45], ['natural', 30], ['bushy', m ? 35 : 0], ['thin', m ? 0 : 25]] : age < 13 ? [['sparse', 40], ['natural', 35], ['soft', 25]] : m ? [['full', 40], ['bold', 22], ['natural', 18], ['straight', 20]] : [['straight', 50], ['soft', 24], ['natural', 20], ['low', 6]]);
+  const moles = [], spot = () => { const [x, y] = MOLES[Math.floor(r() * MOLES.length)]; return [(x + r() * 10 - 5) / 2048, (y + r() * 10 - 5) / 2048, (1.5 + r() * 1.6) / 2048, .5 + r() * .4]; }; if (age > 9) { if (r() < .42) moles.push(spot()); if (r() < .16) moles.push(spot()); }
+  const cheek = { blush: Math.round((made * (.15 + r() * .35) + kid * .25) * 100) / 100, freckles: r() < .12 ? Math.round((.25 + r() * .4) * 100) / 100 : 0 }, beard = m ? curve(age, [[16, 0], [19, .25], [25, .5], [70, .55]]) * r() ** 1.3 : 0;          // most men here shave and show little of it (estimate)
+  return { code: name, shape, face, form, skin, skinSmooth: age < 15, skinAge: curve(age, [[32, 0], [40, .16], [50, .42], [60, .70], [70, .90], [80, 1]]), crease: Math.round((old > .3 ? lid * .7 : lid) * 100) / 100, iris: irisOf(r() ** 2 * .7), irisSize: Math.round((kid * .5 + (m ? .2 : .3 + made * r() * .3)) * 100) / 100, seed: r(), mood: { smile: Math.round((.06 + r() * (m ? .10 : .16)) * 100) / 100 },
+    lips: [1 + pale * .12, lerp(.96, lerp(.66, .84, warm), made) * (1 + pale * .35), lerp(1, lerp(.70, .74, warm), made) * (1 + pale * .35)].map(x => Math.round(x * 1000) / 1000), cheek, moles, makeup: Math.round((m ? (age > 18 && age < 45 ? .25 : 0) : made) * 100) / 100, stubble: Math.round(beard * 100) / 100,
+    brows: { style, density: Math.round((age < 13 ? .55 : lerp(.80, 1, r())) * 100) / 100, powder: Math.round((m ? .50 : .45 + .35 * made) * 100) / 100, up: Math.round((r() - .5) * 50) / 100 }, lashes: Math.round((m || age < 13 ? .75 : lerp(.85, 1.15, made)) * (1 - .55 * old) * 100) / 100 };
 }
 
+// Ready faces for the avatar maker: every base face as it is, then mixes with a character of their own.
+export const PRESETS = Object.fromEntries(['f', 'm'].map(sex => [sex, [...HEADS[sex].slice(0, POOL[sex]).map((_, i) => writeFaceCode({ sex, one: i })), ...(sex === 'f' ? ['1fbd3-5444-35-44-3345-55', '1fce2-3445-45-54-4536-46', '1feb4-5544-44-46-3434-35', '1fga3-4455-34-55-5344-24'] : ['1mbc3-4444-45-54-5444-34', '1mce2-5444-54-45-4353-54', '1meb4-4545-44-54-6445-24', '1mfd3-5344-35-44-3436-64', '1mag2-4454-55-46-4534-44'])].map(code => ({ ...faceFor(code, { sex, age: 25 }), sex }))]));

@@ -60,7 +60,8 @@ export function inspect(number) {
   const pr = JSON.parse(api('pulls/' + number));
   if (pr.state !== 'open' || pr.draft || pr.base.ref !== 'main') throw new Error('Not an open, ready PR to main');
   const head = pr.head.sha;
-  const run = JSON.parse(api('actions/workflows/ci.yml/runs?event=pull_request&head_sha=' + head + '&per_page=20')).workflow_runs[0];
+  const run = JSON.parse(api('actions/workflows/ci.yml/runs?event=pull_request&head_sha=' + head + '&per_page=20')).workflow_runs
+    .find(r => r.conclusion !== 'skipped' && !/^Quick, /.test(r.display_title)); // Only a full check counts.
   if (run?.status !== 'completed' || run.conclusion !== 'success') throw new Error('No successful latest Quality Gate CI run for ' + head.slice(0, 10));
   const { jobs } = JSON.parse(api('actions/runs/' + run.id + '/jobs?per_page=100'));
   const merge = checkout(api('actions/jobs/' + jobs.find(j => j.name === 'build').id + '/logs'));

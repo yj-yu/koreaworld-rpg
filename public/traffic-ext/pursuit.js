@@ -217,14 +217,15 @@ export function createPursuit(ctx) {
     if (go && ram && role === 2 && along > 4 && Mabs((x - plX) * rx + (z - plZ) * rz) < 2.5) vd = Mmin(vd, vp * 0.55);
     if (stop && Mhypot(tx - x, tz - z) < 1.5) vd = 0;
     // 걸어서 달아나면 곁에 서서 경찰관이 내린다(police-foot.js). 제동 거리만큼 먼저 줄인다
-    if (go && !carNow && FT) { if (d < 14 + m[1] * m[1] / 18) ag.pull = 1; else if (d > 45) ag.pull = 0; if (ag.pull) vd = 0; }
+    // 경찰관 모듈을 받는 동안에도 5 m 앞에 선다(예전: 그 사이에 서 있는 사람을 치고 지나갔다)
+    if (go && !carNow) { if (d < (FT ? 14 : 5) + m[1] * m[1] / 16) ag.pull = 1; else if (d > 45) ag.pull = 0; if (ag.pull) vd = 0; }
     let want = vd > 0.3 ? Matan2(vx, vz) : m[9], vcap = vmax + 4;
     // 다른 차, 사람, (들이받지 않을 때) 플레이어 차를 피한다
     const look = 6 + m[1] * 1.2, hw = ag.wid * 0.5;
     let avoid = 0;
     obs?.(x + hx * look * 0.5, z + hz * look * 0.5, look * 0.5 + 4, o => {
       const ref = o.ref;
-      if (ref === ag || o.kind === 2 || Mabs(o.y - m[5]) > 2.5 || o.kind === 3 && ram && !stop) return;
+      if (ref === ag || Mabs(o.y - m[5]) > 2.5 || o.kind === 3 && ram && !stop) return;
       const ox = o.x - x, oz = o.z - z, a = ox * hx + oz * hz, l = ox * -hz + oz * hx;
       const w = hw + (o.kind === 0 ? (ref?.wid || 1.9) * 0.5 : o.kind === 3 ? 1.1 : 0.45) + 0.7;
       if (a <= 0 || a > look || Mabs(l) > w) return;

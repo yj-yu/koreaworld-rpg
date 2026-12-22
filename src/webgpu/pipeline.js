@@ -1,19 +1,22 @@
 // The picture of the new renderer, for PC and phone alike:
 //   sun shadow boxes, world (colour, motion, surface), reflections, temporal upscale, glow, camera curve, sharpen, grade,
-//   then ambient occlusion from this frame's depth for the next one.
+//   then ambient occlusion and contact shade from this frame's depth for the next one.
 // Light stays linear until the last step. light/tiers.js holds every number that differs between devices.
-import { RenderPipeline, UnsignedByteType, HalfFloatType, RGFormat, RGBAFormat, NearestFilter, Color, RenderObjectRefreshType } from 'three/webgpu';
+import { BlendMode, MaterialBlending, RenderPipeline, UnsignedByteType, HalfFloatType, RGFormat, RGBAFormat, NearestFilter, Color, RenderObjectRefreshType } from 'three/webgpu';
 import { mrt, output, pass, texture, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { TIERS, createPacer, isHandheld, pickTier, pinnedTier } from './light/tiers.js';
 import { createMotion } from './light/motion.js';
 import { createOcclusion, occlusionContext } from './light/ambient-occlusion.js';
+import { createContact } from './light/contact.js';
 import { createReflections, surfaceOutput } from './light/reflections.js';
 import { Temporal } from './light/temporal.js';
 import { createFinish } from './light/grade.js';
+import { mirrors } from './ports/mirror.js';
 import { pointScale } from './ports/sky-points.js';
 import { skipStill } from './still.js';
 import { SunCascades } from './light/sun-cascades.js';
+import { cityLamps } from './light/city-lights.js';
 
 const pixelRatioOf = tier => Math.min(globalThis.devicePixelRatio || 1, tier.pixelRatio);
 
@@ -27,13 +30,15 @@ function createChain(renderer, scene, camera, tier) {
   targets.setClearColor('motion', new Color(0, 0, 0), 0);
   Object.assign(world.getTexture('motion'), { format: RGFormat, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter });
   if (tier.reflections) {
+    targets.setBlendMode('surface', new BlendMode(MaterialBlending));
     targets.setClearColor('surface', new Color(.5, .5, 1), 0);
     Object.assign(world.getTexture('surface'), { format: RGBAFormat, type: UnsignedByteType, minFilter: NearestFilter, magFilter: NearestFilter });
   }
   world.setMRT(targets);
 
-  const occlusion = tier.ao ? createOcclusion(renderer, world, camera, motion) : null;
-  if (occlusion) world.contextNode = occlusionContext(occlusion.lookup(texture(occlusion.target.texture)));
+  const contact = tier.ao && tier.contact ? createContact(world, camera, tier.contact) : null;
+  const occlusion = tier.ao ? createOcclusion(renderer, world, camera, motion, contact) : null;
+  if (occlusion) world.contextNode = occlusionContext(occlusion.lookup(texture(occlusion.target.texture)), contact);
   const reflections = tier.reflections ? createReflections(world, camera, tier.reflections) : null;
   const upscale = new Temporal(reflections ? reflections.texture : world.getTextureNode(), world.getTextureNode('depth'), world.getTextureNode('motion'), camera);
   const image = upscale.getTextureNode();
@@ -48,8 +53,8 @@ function createChain(renderer, scene, camera, tier) {
   pipeline.outputColorTransform = false;
 
   return {
-    world, occlusion, upscale, glow, motion,
-    render(scale) {
+    world, occlusion, contact, reflections, upscale, glow, motion,
+    render(scale, sun) {
       const { width, height } = renderer.domElement;
       world.setResolutionScale(scale);
       pointScale.value = scale;
@@ -60,6 +65,7 @@ function createChain(renderer, scene, camera, tier) {
       motion.begin(camera);
       reflections?.next();
       pipeline.render();
+      contact?.aim(sun);
       occlusion?.render(tier, scale);
     },
     // Runs fn with the renderer set up like the world pass, so pipelines compiled ahead match the ones that draw.
@@ -84,6 +90,7 @@ export function createPicture(renderer) {
   const pacer = createPacer(handheld ? 1000 / 30 : 1000 / 60);
   let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false, renew = 0;
   const chains = new Map();
+  mirrors.on = Object.values(TIERS).some(t => t.reflections);
   const drop = () => { for (const c of chains.values()) c.dispose(); chains.clear(); };
   function use(next) {
     if (next === name) return;
@@ -117,7 +124,7 @@ export function createPicture(renderer) {
     return c;
   }
   return {
-    get tier() { return name; }, still, get scale() { return scale; }, get cascades() { return cascades; }, get failed() { return failed; },
+    get tier() { return name; }, still, lamps: cityLamps, get scale() { return scale; }, get cascades() { return cascades; }, get failed() { return failed; },
     get pixelRatio() { return pixelRatioOf(tier); },
     // Every object writes its values again in the next pictures.
     refresh() { renew = 4; },
@@ -149,7 +156,8 @@ export function createPicture(renderer) {
         scene.matrixWorldAutoUpdate = false;
         camera.updateMatrixWorld();
         if (sun?.parent === scene) { cascades.follow(camera, tier); cascades.draw(renderer, scene); }
-        chainFor(scene, camera).render(scale);
+        if (sun?.parent === scene) cityLamps.follow(renderer, camera, tier);
+        chainFor(scene, camera).render(scale, sun?.parent === scene ? sun : null);
       }
       catch (e) {
         // Never leave the player with a frozen picture. Draw plainly from now on.
