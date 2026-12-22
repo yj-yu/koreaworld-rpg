@@ -377,6 +377,10 @@ addEventListener('keydown', e => {
   if ((e.key === '/' || e.code === 'Slash') && !(e.ctrlKey || e.metaKey || e.altKey)) { e.preventDefault(); map.bigOpen ? map.searchPlaces('') : openSearch(); return; }
   if (/^Key[EFG]$/.test(e.code) && D.body.classList.contains('ui-modal') && !R.npc?.open) return void ($('ph')?.classList.contains('on') && toast('📱 폰을 닫으면 (Esc) 차와 행동 키를 쓸 수 있어요')); // 창이 열려 있으면 세상 행동 키(E, F, G)는 무시, 폰이면 폰 알림 줄에 한 줄 안내
   if (trip.goal && /^(Key[WASD]|Arrow.+|Space|Escape)$/.test(e.code)) trip.stop();
+  if(st.airView && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey &&
+      (e.code==='KeyV' || (e.code==='KeyC' && st.airRide))){
+    e.preventDefault();st.airView.next();return;
+  }
   keys.add(e.code);
   if (e.code === 'KeyR' && R.racing?.handleKey(e.code)) return;
   if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && walking.coyoteT <= 0 && !fleet.paraOpen && st.vy < -2) fleet.deployParachute(person);
@@ -659,7 +663,7 @@ const upSun = (x, y, z) => {
 };
 let flightGlow, loadingGlow, cityBlocks, loadingBlocks;
 const upFog = h => {
-  const near = st.hallEye ? .08 : streamer?.archNear(camera, CAMERA_NEAR) ?? CAMERA_NEAR;
+  const near = st.airView?.inside && !photo ? .035 : st.hallEye ? .08 : streamer?.archNear(camera, CAMERA_NEAR) ?? CAMERA_NEAR;
   if (camera.near !== near) { camera.near = near; upCam(); }
   const alt = Mx(0, h); scene.fog.near = (env?.fogNear ?? 260) + alt * 2.5; scene.fog.far = (env?.fogFar ?? 5800) + alt * 6; env?.setAltitude(alt);
   const light = nightUniform.value;
@@ -700,7 +704,7 @@ function updateCamera(dt) {
     sky.position.set(photo.x, 0, photo.z); upSun(photo.x, y, photo.z); upFog(photo.eye); return;
   }
   const drv = st.mode === 'drive' && !fleet.isAircraft;
-  if (st.mode === 'drive' && performance.now() - st.lastMouse > 1200) {
+  if (!st.airView?.inside && st.mode === 'drive' && performance.now() - st.lastMouse > 1200) {
     const d = C.yaw - (drv ? (C.drift || 0) * .42 : 0) - st.camYaw;
     st.camYaw += Mat(Ms(d), Mc(d)) * Mn(1, dt * (drv ? 3.2 : 2.5));
     st.camPitch += (.22 + (drv ? THREE.MathUtils.clamp(-(C.pitch || 0) * .45, -.08, .1) : 0) - st.camPitch) * Mn(1, dt * 2.2);
@@ -721,8 +725,11 @@ function updateCamera(dt) {
     camera.position.copy(P);camera.position.y+=1.6;
     tgt.copy(camera.position);tgt.x-=Ms(st.camYaw)*cp;tgt.z-=Mc(st.camYaw)*cp;tgt.y-=Ms(pt);
   }
-  st.airRide?.view(camera,tgt);
-  camera.lookAt(tgt); _camFwd.set(tgt.x - camera.position.x, 0, tgt.z - camera.position.z);
+  if(!st.airView?.inside)st.airRide?.view(camera,tgt);
+  st.airView?.apply(camera,tgt,dt);
+  camera.lookAt(tgt);
+  camera.up.set(0,1,0);
+  _camFwd.set(tgt.x - camera.position.x, 0, tgt.z - camera.position.z);
   sky.position.set(camera.position.x, 0, camera.position.z); upSun(P.x, P.y, P.z); upFog(camera.position.y - heightAt(camera.position.x, camera.position.z));
 }
 

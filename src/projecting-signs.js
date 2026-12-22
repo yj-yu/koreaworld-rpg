@@ -8,7 +8,7 @@
 // 워커 무수정: Near 청크의 shop 메시 정점,collider(byChunk),roadSegs만 읽음.
 // 청크 캐시,상가 띠 메시 찾기,충돌체 색인,프레임당 1청크,InstancedMesh 관리는 공용 src/street-props.js, 여기엔 배치,지오메트리만
 import * as THREE from './three-ns.js';
-import { createStreetProps, atPorch, pip, hash, run, mergeParts, ring, Mmax, Mmin, Mround, Mhypot, Matan2, Mfloor } from './street-props.js';
+import { createStreetProps, dress, atPorch, pip, hash, run, mergeParts, ring, Mmax, Mmin, Mround, Mhypot, Matan2, Mfloor } from './street-props.js';
 import { getSh } from './streamer.js';
 
 // 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
@@ -116,7 +116,9 @@ const psGlyph = s => {
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + p[2]).replace('#include <color_fragment>', '#include <color_fragment>\n' + p[3])
     .replace('#include <lights_fragment_maps>', '').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + p[4]);
 };
-export const createProjectingSigns = o => createStreetProps({
+// 칸 차양(s[0] = 1.7)은 public/props/shop-alley-dress.js awnings가 접이 차양 모양으로 따로 그리고 여기 판은 접는다(skin)
+export const createProjectingSigns = o => { const api = createStreetProps({
     ...o, material: Object.assign(Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer?.mats?.shop?.map || null }), 'lightMapIntensity', { get: () => signNightGlow(o.streamer?.mats?.shop?.emissiveIntensity) }), { onBeforeCompile: psGlyph, customProgramCacheKey: () => getSh()?.projSign ? 'psg3' : 'psg0' }), geometry: buildSignGeometry(), maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
     compute: placeSignsSteps, // 항목 s = [1, h, 1](기본 write)
-  });
+    onRebuild: p => api.skin?.(p),
+  }); return dress(api, 'awnings', o); };

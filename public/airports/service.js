@@ -174,7 +174,7 @@ export function passengerTrip(st,field,t,run,toast,time=clock) {
     st.vy=0;
   };
   return {
-    run,route,net,get stage(){return stage;},get elapsed(){return elapsed;},
+    run,route,net,get model(){return aircraft;},get stage(){return stage;},get elapsed(){return elapsed;},
     get canExit(){return pose.stopped && !lost;},
     leave(){if(this.canExit)exit=true;},
     step(dt,scene,createAircraft,coll,velocity,surfaceAt) {

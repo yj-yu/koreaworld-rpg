@@ -128,7 +128,10 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     travel.querySelector('[data-a=vehicle]').hidden = indoor;
     travel.querySelector('[data-a=vehicle] b').textContent = st.mode === 'drive' ? '내리기' : '차 타기';
     travel.querySelector('[data-k=KeyZ]').hidden = indoor || st.mode !== 'walk';
-    travel.querySelector('[data-k=KeyC]').hidden = indoor || st.mode === 'fly';
+    const viewButton=travel.querySelector('[data-k=KeyC]');
+    viewButton.hidden = indoor || st.mode === 'fly';
+    viewButton.querySelector('kbd').textContent=st.airView?'V':'C';
+    travel.querySelector('[data-k=KeyV] kbd').textContent=st.airView?'Shift+V':'V';
     for (const b of root.querySelectorAll('.ui-tabs button')) { const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
     for (const b of root.querySelectorAll('.ui-body')) b.hidden = b.dataset.p !== t;
     const p = here();
@@ -362,7 +365,11 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (b.classList.contains('ui-x')) return close();
     if (d.t) return render(d.t);
     if (d.sky != null) { env.pinTod(d.sky); return showSky(); }
-    if (d.k) { close(); return press(d.k, !!d.sh); }
+    if (d.k) {
+      close();
+      if(st.airView && d.k==='KeyC')return st.airView.next();
+      return press(d.k, !!d.sh || !!st.airView && d.k==='KeyV');
+    }
     if (d.c) { close(); return $(d.c)?.click(); }
     if (d.a) return ACT[d.a]();
     if (d.sim) { close(); return SIM[d.sim]?.(); }

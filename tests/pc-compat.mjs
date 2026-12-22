@@ -316,7 +316,7 @@ try {
     credit: 'KO-OP', license: 'CC-BY-SA-4.0' };
   const custom = await authoredVariant(rule, 'ultra', bytes);
   assert.equal(custom.sourceHash, asset.base.sha256);
-  assert.ok(Math.abs(custom.max[2] - 84) < .002 && custom.min[0] < custom.max[0]);
+  assert.ok(Math.abs(custom.max[2] - 100 * asset.detail.bounds[4]) < .002 && custom.min[0] < custom.max[0]);
   for (const bad of [{ baseSha256: 'stale' }, { credit: '' }, { package: '/Game/KOOP/Art/../Oops' },
     { package: 'https://example.org/SM' }])
     await assert.rejects(authoredVariant({ ...rule, ...bad }, 'ultra', bytes), /invalid or stale/);

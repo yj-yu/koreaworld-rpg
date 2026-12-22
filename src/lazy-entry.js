@@ -33,10 +33,11 @@ let ksP;
 export const loadKoreaStream = () => (ksP ||= import(/* @vite-ignore */ new URL('app-ext/korea-stream.js', document.baseURI).href).then(m => m.default(koreaStreamDeps())));
 // 번들 밖으로 옮긴 큰 기능(public/app-ext: 구역 로더, 날씨, 차량,항공 플릿; 번들 줄이기 2026-12-13): URL로 한 번 불러 의존성을 넘긴다.
 // 의존성은 예전 src 모듈이 가져오던 것과 같은 것(모듈 범위 이름: streamer.js 의 heightAt,assetUrl 등). node 테스트는 src 의 같은 이름 파일이 같은 make 를 부른다
+const propLevels = () => import(/* @vite-ignore */ new URL('app-ext/prop-levels.js', document.baseURI).href); // 소품 세 버전 전환
 const APP_DEPS = {
   zones: () => ({ THREE, GLTFLoader, mergeGeometries, heightAt: sHeightAt, sampleTri, assetUrl, bounds, nightUniform, disposeObject3D, warmObj, dropCpu, loadGlbGeometries, earcut }),
   weather: () => ({ THREE, SEOUL_ORIGIN: Dist.SEOUL_ORIGIN }),
-  decks: () => ({ THREE, GLTFLoader, assetUrl }),
+  decks: () => ({ THREE, GLTFLoader, assetUrl, propLevels }),
   fleet: () => ({ THREE, FleetSpecs, FLEET_ORDER, setFleetSpecs, steerRoad, fleetBrake, fleetNight, FleetModels, getFleetMeta: FleetModels.getFleetMeta, disposeObject3D, getSh, axes, fmt, makeGeo, lifeText }),
   'road-arrows': () => ({ THREE, assetUrl }),
 }, appExtP = {};

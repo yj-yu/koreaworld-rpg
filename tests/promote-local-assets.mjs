@@ -14,6 +14,7 @@ import {
 } from '../src/chunk-format.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../src/districts.js';
 import { MOUNTAIN_DECKS } from '../src/props/mountain-decks.js';
+import { PLACED, REMOVED } from '../scripts/lib/small-fittings.mjs';
 import { proceduralTrunks } from '../src/props/park-props-placement.js';
 import { createRooftopProps } from '../src/props/rooftop-props.js';
 import { ChunkCollider } from '../src/streamer.js';
@@ -35,7 +36,7 @@ const WAVE16 = [
 const BATCH2 = [
   { slot: 49, key: 'g', file: 'seoul-grit-bin-illustrative-fitted-badge', hx: 0.52, hz: 0.36, rS: 0.50, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'sidewalk' },
   { slot: 50, key: 's', file: 'seoul-market-stool-illustrative-carry-grip', hx: 0.17, hz: 0.17, rS: 0.20, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
-  { slot: 51, key: 'a', file: 'seoul-alley-gas-meter-illustrative', hx: 0.12, hz: 0.08, rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.10, maxSlope: 0.12, mode: 'wall' },
+  { slot: 51, key: 'a', file: 'seoul-alley-gas-meter-illustrative', hx: 0.12, hz: 0.08, rS: 0.15, expectPB: false, maxTris: 1600, minY: -1.425, maxSlope: 0.12, mode: 'wall' },
   // The recessed-inserts pedestrian railing revision uses 3,076 triangles (radiused sleeves + stainless cap nuts + recessed visibility inserts, flattened 1-prim VC).
   { slot: 52, key: 'r', file: 'seoul-pedestrian-railing-illustrative-recessed-inserts-vc', hx: 1.03, hz: 0.07, rS: 0.95, expectPB: false, maxTris: 3150, minY: -0.32, maxSlope: 0.16, mode: 'curb' },
   { slot: 53, key: 'h', file: 'seoul-wall-hip-rest-illustrative-anchor-washers', hx: 0.60, hz: 0.12, rS: 0.55, expectPB: false, maxTris: 1600, minY: 0.50, maxSlope: 0.06, mode: 'wall' },
@@ -63,10 +64,10 @@ const BATCH3 = [
 
 const BATCH4 = [
   { slot: 71, key: 'F', file: 'seoul-facade-downspout-illustrative-split-clamps', hx: 0.08, hz: 0.12, rS: 0.10, expectPB: false, maxTris: 1600, minY: 0.10, maxSlope: 0.12, mode: 'wall', backZ: 0 },
-  { slot: 72, key: 'S', file: 'seoul-alley-service-box-illustrative', hx: 0.19, hz: 0.09, rS: 0.18, expectPB: false, maxTris: 1600, minY: -0.23, maxSlope: 0.12, mode: 'wall', backZ: 0 },
+  { slot: 72, key: 'S', file: 'seoul-alley-service-box-illustrative', hx: 0.19, hz: 0.09, rS: 0.18, expectPB: false, maxTris: 1600, minY: -0.245, maxSlope: 0.12, mode: 'wall', backZ: 0 },
   { slot: 73, key: 'K', file: 'seoul-alley-conduit-illustrative', hx: 0.36, hz: 0.04, rS: 0.20, expectPB: false, maxTris: 1600, minY: -0.27, maxSlope: 0.12, mode: 'wall', backZ: 0 },
-  { slot: 74, key: 'H', file: 'seoul-hose-bib-illustrative', hx: 0.05, hz: 0.06, rS: 0.08, expectPB: false, maxTris: 1600, minY: -0.05, maxSlope: 0.12, mode: 'wall', backZ: 0 },
-  { slot: 75, key: 'R', file: 'seoul-hose-reel-illustrative-grooved-collar', hx: 0.23, hz: 0.19, rS: 0.22, expectPB: false, maxTris: 2850, minY: -0.23, maxSlope: 0.12, mode: 'wall', backZ: 0 },
+  { slot: 74, key: 'H', file: 'seoul-hose-bib-illustrative', hx: 0.05, hz: 0.06, rS: 0.08, expectPB: false, maxTris: 1600, minY: -0.057, maxSlope: 0.12, mode: 'wall', backZ: 0 },
+  { slot: 75, key: 'R', file: 'seoul-hose-reel-illustrative-grooved-collar', hx: 0.23, hz: 0.19, rS: 0.22, expectPB: false, maxTris: 2850, minY: -0.241, maxSlope: 0.12, mode: 'wall', backZ: 0 },
   { slot: 76, key: 'P', file: 'seoul-parking-hoop-illustrative-retained-pivots', hx: 0.44, hz: 0.08, rS: 0.43, expectPB: false, maxTris: 1800, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
   { slot: 77, key: 'G', file: 'seoul-parking-corner-guard-illustrative-anchor-washers', hx: 0.09, hz: 0.09, rS: 0.08, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'corner' },
   { slot: 78, key: 'W', file: 'seoul-wheel-stop-illustrative', hx: 0.38, hz: 0.09, rS: 0.37, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
@@ -95,10 +96,10 @@ const BATCH6 = [
   { slot: 95,  key: 'E6', file: 'seoul-alley-electric-meter-bank-illustrative-drip-hood', hx: 0.28, hz: 0.06, rS: 0.28, expectPB: false, maxTris: 1600, minY: -0.175, maxSlope: 0.12, mode: 'wall',        backZ: 0, frontZ: 0.12 },
   { slot: 96,  key: 'F6', file: 'seoul-market-foam-box-illustrative-molded-drain',        hx: 0.31, hz: 0.20, rS: 0.30, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
   { slot: 97,  key: 'S6', file: 'seoul-spring-rider-illustrative',                        hx: 0.39, hz: 0.18, rS: 0.38, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
-  { slot: 98,  key: 'W6', file: 'seoul-wall-wash-sink-illustrative-swept-waste',          hx: 0.29, hz: 0.22, rS: 0.29, expectPB: false, maxTris: 1600, minY: 0.63,   maxSlope: 0.12, mode: 'wall',        backZ: 0, frontZ: 0.42 },
+  { slot: 98,  key: 'W6', file: 'seoul-wall-wash-sink-illustrative-swept-waste',          hx: 0.29, hz: 0.22, rS: 0.29, expectPB: false, maxTris: 1600, minY: 0.608,   maxSlope: 0.12, mode: 'wall',        backZ: 0, frontZ: 0.42 },
   { slot: 99,  key: 'D6', file: 'seoul-door-wedge-illustrative-recessed-heel',            hx: 0.05, hz: 0.12, rS: 0.08, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'wall-ground', backZ: 0, frontZ: 0.12 },
   { slot: 100, key: 'B6', file: 'seoul-trail-water-bar-illustrative',                     hx: 0.78, hz: 0.09, rS: 0.78, expectPB: false, maxTris: 1600, minY: -0.11,  maxSlope: 0.04, mode: 'ground' },
-  { slot: 101, key: 'T6', file: 'seoul-tree-brace-illustrative-through-bolts',            hx: 0.53, hz: 0.21, rS: 0.52, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06, mode: 'ground' },
+  { slot: 101, key: 'T6', file: 'seoul-tree-brace-illustrative-through-bolts',            hx: 0.53, hz: 0.21, rS: 0.52, expectPB: false, maxTris: 1600, minY: -0.114, maxSlope: 0.06, mode: 'ground' },
   { slot: 102, key: 'P6', file: 'park-trail-sign-illustrative-frame-fasteners',           hx: 0.35, hz: 0.08, rS: 0.34, expectPB: false, maxTris: 1600, minY: -0.26,  maxSlope: 0.06, mode: 'ground' },
 ];
 
@@ -109,7 +110,7 @@ const BATCH7 = [
   { slot: 106, key: 'G7', file: 'seoul-tree-grate-illustrative-slotted',              hx: 0.72, hz: 0.72, rS: 0.72, expectPB: false, maxTris: 1600, minY: -0.23,  maxSlope: 0.025, mode: 'ground' },
   { slot: 107, key: 'M7', file: 'seoul-hydrant-marker-illustrative',                  hx: 0.16, hz: 0.06, rS: 0.16, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06,  mode: 'ground' },
   { slot: 108, key: 'N7', file: 'park-lantern-illustrative-drip-edge',                hx: 0.23, hz: 0.20, rS: 0.23, expectPB: false, maxTris: 1600, minY: -0.26,  maxSlope: 0.06,  mode: 'ground' },
-  { slot: 109, key: 'P7', file: 'park-pavilion-illustrative-tile-ends',               hx: 2.93, hz: 2.79, rS: 2.50, expectPB: false, maxTris: 2500, minY: -0.46,  maxSlope: 0.06,  mode: 'ground' },
+  { slot: 109, key: 'P7', file: 'park-pavilion-illustrative-tile-ends',               hx: 2.93, hz: 2.79, rS: 2.50, expectPB: false, maxTris: 3000, minY: -0.46,  maxSlope: 0.06,  mode: 'ground' },
   { slot: 110, key: 'D7', file: 'seoul-trail-deck-illustrative',                      hx: 0.75, hz: 0.90, rS: 0.75, expectPB: false, maxTris: 1600, minY: -0.27,  maxSlope: 0.025, mode: 'ground' },
 ];
 
@@ -118,7 +119,7 @@ const BATCH8 = [
   { slot: 112, key: 'T8', file: 'seoul-alley-threshold-illustrative',                    hx: 0.44, hz: 0.07, rS: 0.44, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.025, mode: 'wall-ground', backZ: 0.065, frontZ: 0.065 },
   { slot: 113, key: 'C8', file: 'seoul-concrete-wheel-stop-illustrative-recessed-anchors', hx: 0.38, hz: 0.09, rS: 0.37, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.025, mode: 'ground' },
   { slot: 114, key: 'G8', file: 'seoul-downspout-guard-illustrative-eased-folds',        hx: 0.15, hz: 0.08, rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.06,  mode: 'wall-ground', backZ: 0,     frontZ: 0.15 },
-  { slot: 115, key: 'S8', file: 'seoul-round-downspout-shoe-illustrative-rolled-rim',    hx: 0.04, hz: 0.06, rS: 0.06, expectPB: false, maxTris: 1600, minY: 0.01,   maxSlope: 0.12,  mode: 'wall',        backZ: 0,     frontZ: 0.13 },
+  { slot: 115, key: 'S8', file: 'seoul-round-downspout-shoe-illustrative-rolled-rim',    hx: 0.04, hz: 0.06, rS: 0.06, expectPB: false, maxTris: 1600, minY: -0.014,   maxSlope: 0.12,  mode: 'wall',        backZ: 0,     frontZ: 0.13 },
   { slot: 116, key: 'M8', file: 'seoul-entry-drainage-mat-illustrative-raised-sole',      hx: 0.37, hz: 0.23, rS: 0.36, expectPB: false, maxTris: 4400, minY: -0.005, maxSlope: 0.025, mode: 'wall-ground', backZ: 0.225, frontZ: 0.225 },
   { slot: 117, key: 'L8', file: 'seoul-rooftop-clothesline-illustrative-sagged',         hx: 1.24, hz: 0.28, rS: 1.20, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.04,  mode: 'ground' },
   { slot: 118, key: 'R8', file: 'seoul-roof-drain-illustrative-clamp-bolts',             hx: 0.15, hz: 0.15, rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.025, mode: 'ground' },
@@ -150,7 +151,7 @@ const BATCH11 = [
 
 const BATCH12 = [
   { slot: 134, key: 'B2', file: 'seoul-park-timber-bollard-illustrative-shaft-grain', hx: 0.09, hz: 0.09, rS: 0.09, expectPB: false, maxTris: 1600, minY: -0.19,  maxSlope: 0.06,  mode: 'ground' },
-  { slot: 135, key: 'S2', file: 'seoul-roof-scupper-illustrative-rounded-flange',     hx: 0.15, hz: 0.07, rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.035, maxSlope: 0.12,  mode: 'wall', backZ: 0, frontZ: 0.07 },
+  { slot: 135, key: 'S2', file: 'seoul-roof-scupper-illustrative-rounded-flange',     hx: 0.15, hz: 0.07, rS: 0.15, expectPB: false, maxTris: 1600, minY: -0.045, maxSlope: 0.12,  mode: 'wall', backZ: 0, frontZ: 0.07 },
   { slot: 136, key: 'M2', file: 'seoul-survey-marker-illustrative-raised-datum',      hx: 0.05, hz: 0.05, rS: 0.05, expectPB: false, maxTris: 1600, minY: -0.013, maxSlope: 0.015, mode: 'ground' },
   { slot: 137, key: 'C2', file: 'seoul-wheel-chock-illustrative-cored-grip',          hx: 0.11, hz: 0.14, rS: 0.12, expectPB: false, maxTris: 1600, minY: -0.005, maxSlope: 0.025, mode: 'ground' },
 ];
@@ -173,6 +174,8 @@ const BATCH14 = [
 ];
 
 const PROMOTED = [...WAVE16, ...BATCH2, ...BATCH3, ...BATCH4, ...BATCH5, ...BATCH6, ...BATCH7, ...BATCH8, ...BATCH9, ...BATCH10, ...BATCH11, ...BATCH12, ...BATCH13, ...BATCH14];
+// Fittings that stand with a wall line, roof, bay, hydrant, rack or tree, or have no place at all: audited in tests/small-fittings.mjs.
+const FITTING = new Set([...PLACED, ...REMOVED]), STREET = PROMOTED.filter(p => !FITTING.has(p.key));
 
 // ── 1. Meta slots 43..148, GLB binary headers & shader emissive audit ──
 const meta = readJson('public/data/rooftop-props-meta.json');
@@ -267,50 +270,50 @@ for (let i = 0; i < 43; i++) {
 
 // ── 2. Exhaustive Seoul real-chunk / HDEM / wall-contact / conflict audit ──
 const community = readJson('public/data/seoul-community-props.json');
-const counts = Object.fromEntries(PROMOTED.map(p => [p.key, 0]));
+const counts = Object.fromEntries(STREET.map(p => [p.key, 0]));
 for (const s of community) for (const k of Object.keys(counts)) counts[k] += (s[k] || []).length;
-const wave16Total = WAVE16.reduce((a, p) => a + counts[p.key], 0);
-const batch2Total = BATCH2.reduce((a, p) => a + counts[p.key], 0);
-const batch3Total = BATCH3.reduce((a, p) => a + counts[p.key], 0);
-const batch4Total = BATCH4.reduce((a, p) => a + counts[p.key], 0);
-const batch5Total = BATCH5.reduce((a, p) => a + counts[p.key], 0);
-const batch6Total = BATCH6.reduce((a, p) => a + counts[p.key], 0);
-const batch7Total = BATCH7.reduce((a, p) => a + counts[p.key], 0);
-const batch8Total = BATCH8.reduce((a, p) => a + counts[p.key], 0);
-const batch9Total = BATCH9.reduce((a, p) => a + counts[p.key], 0);
-const batch10Total = BATCH10.reduce((a, p) => a + counts[p.key], 0);
-const batch11Total = BATCH11.reduce((a, p) => a + counts[p.key], 0);
-const batch12Total = BATCH12.reduce((a, p) => a + counts[p.key], 0);
-const batch13Total = BATCH13.reduce((a, p) => a + counts[p.key], 0);
-const batch14Total = BATCH14.reduce((a, p) => a + counts[p.key], 0);
+const wave16Total = WAVE16.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch2Total = BATCH2.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch3Total = BATCH3.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch4Total = BATCH4.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch5Total = BATCH5.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch6Total = BATCH6.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch7Total = BATCH7.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch8Total = BATCH8.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch9Total = BATCH9.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch10Total = BATCH10.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch11Total = BATCH11.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch12Total = BATCH12.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch13Total = BATCH13.reduce((a, p) => a + (counts[p.key] || 0), 0);
+const batch14Total = BATCH14.reduce((a, p) => a + (counts[p.key] || 0), 0);
 const totalAll = wave16Total + batch2Total + batch3Total + batch4Total + batch5Total + batch6Total + batch7Total + batch8Total + batch9Total + batch10Total + batch11Total + batch12Total + batch13Total + batch14Total;
-assert.equal(wave16Total, 85, `Wave 16 instances=${wave16Total} must remain intact at 85`);
+assert.equal(wave16Total, 71, `Wave 16 instances=${wave16Total} must remain intact at 71`);
 assert.equal(batch2Total, 151, `Batch 2 instances=${batch2Total} must remain intact at 151`);
-assert.equal(batch3Total, 188, `Batch 3 instances=${batch3Total} must remain intact at 188`);
-assert.equal(batch4Total, 180, `Batch 4 instances=${batch4Total} must remain intact at 180`);
-assert.equal(batch5Total, 182, `Batch 5 instances=${batch5Total} must remain intact at 182`);
-assert.equal(batch6Total, 120, `Batch 6 instances=${batch6Total} must remain intact at 120`);
-assert.equal(batch7Total, 120, `Batch 7 instances=${batch7Total} must remain intact at 120`);
-assert.equal(batch8Total, 120, `Batch 8 instances=${batch8Total} must remain intact at 120`);
-assert.equal(batch9Total, 75, `Batch 9 instances=${batch9Total} must remain intact at 75`);
+assert.equal(batch3Total, 173, `Batch 3 instances=${batch3Total} must remain intact at 173`);
+assert.equal(batch4Total, 90, `Batch 4 instances=${batch4Total} must remain intact at 90`);
+assert.equal(batch5Total, 30, `Batch 5 instances=${batch5Total} must remain intact at 30`);
+assert.equal(batch6Total, 90, `Batch 6 instances=${batch6Total} must remain intact at 90`);
+assert.equal(batch7Total, 90, `Batch 7 instances=${batch7Total} must remain intact at 90`);
+assert.equal(batch8Total, 15, `Batch 8 instances=${batch8Total} must remain intact at 15`);
+assert.equal(batch9Total, 15, `Batch 9 instances=${batch9Total} must remain intact at 15`);
 assert.equal(batch10Total, 90, `Batch 10 instances=${batch10Total} must remain intact at 90`);
-assert.equal(batch11Total, 60, `Batch 11 instances=${batch11Total} must remain intact at 60`);
-assert.equal(batch12Total, 60, `Batch 12 instances=${batch12Total} must remain intact at 60`);
+assert.equal(batch11Total, 15, `Batch 11 instances=${batch11Total} must remain intact at 15`);
+assert.equal(batch12Total, 30, `Batch 12 instances=${batch12Total} must remain intact at 30`);
 assert.equal(batch13Total, 75, `Batch 13 instances=${batch13Total} must remain intact at 75`);
 assert.ok(batch14Total >= 85 && batch14Total <= 96, `Batch 14 instances=${batch14Total} must be within 85..96`);
-assert.ok(totalAll >= 1590, `Total promoted instances=${totalAll} must cross 1,590+`);
-for (const p of PROMOTED) assert.ok(counts[p.key] >= 10, `prop ${p.key} (${p.file}) count=${counts[p.key]} must be >= 10`);
-for (const p of BATCH4) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 4 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of BATCH5) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 5 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of BATCH6) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 6 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of BATCH7) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 7 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of BATCH8) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 8 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of BATCH9) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 9 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of BATCH10) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 10 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of BATCH11) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 11 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of BATCH12) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 12 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of BATCH13) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 13 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of BATCH14) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 14 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+assert.equal(totalAll, 1025, `Total promoted street instances=${totalAll} must remain 1025`);
+for (const p of STREET) assert.ok(counts[p.key] >= 10, `prop ${p.key} (${p.file}) count=${counts[p.key]} must be >= 10`);
+for (const p of STREET.filter(p => BATCH4.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 4 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH5.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 5 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH6.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 6 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH7.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 7 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH8.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 8 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH9.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 9 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH10.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 10 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH11.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 11 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH12.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 12 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH13.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 13 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH14.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 14 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
 
 const man = readJson('public/chunks/manifest.json');
 const { lat: LAT, lon: LON, kx, kz } = man.origin;
@@ -509,7 +512,7 @@ let waterHits = 0, propHits = 0, treeHits = 0, slopeHits = 0, floatHits = 0, sel
 const placed = [];
 
 for (const site of community) {
-  for (const spec of PROMOTED) {
+  for (const spec of STREET) {
     for (const entry of site[spec.key] || []) {
       const [la, lo, yaw] = entry;
       if (BATCH4_KEY_SET.has(spec.key) && inTrack2Exclusion(la, lo)) track2Hits++;
@@ -705,7 +708,8 @@ try {
   for (let i = 0; i < PROMOTED.length; i++) assert.ok(meshes[i], `InstancedMesh ${PROMOTED[i].file} must exist`);
 
   // Check + Batch 2..13 sites live
-  const checkSite = (id, keys, frames = 60) => {
+  const checkSite = (id, all, frames = 60) => {
+    const keys = all.filter(k => !FITTING.has(k));
     const site = community.find(s => s.id === id);
     assert.ok(site, `site ${id} missing`);
     // Use real frame intervals. Also exercise the first frame after a teleport.

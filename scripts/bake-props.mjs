@@ -8,7 +8,8 @@
  *   행렬 = RotationY(yaw),Scale(sx, sy, sz), 위치 (x, y, z). y = 절대 높이(heightAt, 런타임 streamer.heightAt과 같은 식).
  *
  * 사용(소품 스크립트에서):
- *   import { bakeSlot, heightAt } from './bake-props.mjs';
+ *   import { PLACED, PARTNER, ALOFT } from './lib/small-fittings.mjs';
+import { bakeSlot, heightAt } from './bake-props.mjs';
  *   bakeSlot('school-yard', rows);   // rows = [[x, y, z, yaw, sx?, sy?, sz?], ...], 그 슬롯 행만 교체, 다른 슬롯 행은 그대로
  *   옵션: { dir: 청크 폴더(기본 public/chunks), check: true(쓰지 않고 비교, 다르면 exit 1) }, 명령줄 --dir,--check도 읽음
  * 결정적: 반올림 고정(좌표,높이 0.1, yaw 0.01, 축척 0.01), 청크 키(⌊x/500⌋, ⌊z/500⌋),행 정렬, 시각 없음 → 같은 입력이면 같은 바이트.
@@ -94,6 +95,7 @@ export function bakeSlot(name, rows, { dir, check = argv.includes('--check'), pa
 }
 // Community prop clearance: baked rows (estimated, procedural) give way to promoted community props (public/data/seoul-community-props.json,
 //   keys = rooftop-props-meta.json ck). Same rule as tests/promote-local-assets.mjs: no baked row within 2.4 m of an 's' prop or 3.5 m of any other.
+//   Small fittings (scripts/place-small-fittings.mjs) stand beside a hydrant, a rack or in a parking bay: that partner stays, others keep 1 m.
 //   Without this, a regen after a chunk or terrain change could move a hydrant, bike station or trash bag pile onto a community prop.
 let CP = null;
 const communityClear = man => {
@@ -101,12 +103,12 @@ const communityClear = man => {
     CP = new Map();
     const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/rooftop-props-meta.json'), 'utf8')), cf = path.join(ROOT, 'public/data/seoul-community-props.json');
     const { lat, lon, kx, kz } = man.origin;
-    if (fs.existsSync(cf)) for (const site of JSON.parse(fs.readFileSync(cf, 'utf8'))) for (const k of meta.ck || []) for (const [la, lo] of site[k] || []) {
+    if (fs.existsSync(cf)) for (const site of JSON.parse(fs.readFileSync(cf, 'utf8'))) for (const k of meta.ck || []) if (!ALOFT.has(k)) for (const [la, lo] of site[k] || []) {
       const x = (lo - lon) * kx, z = (lat - la) * kz, c = Math.floor(x / 10) + ',' + Math.floor(z / 10);
-      (CP.get(c) || CP.set(c, []).get(c)).push([x, z, (k === 's' ? 2.4 : 3.5) + 0.05]);
+      (CP.get(c) || CP.set(c, []).get(c)).push([x, z, (k === 's' ? 2.4 : PLACED.includes(k) ? 1 : 3.5) + 0.05, PARTNER[k]]);
     }
   }
-  return (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [px, pz, r] of CP.get((Math.floor(x / 10) + i) + ',' + (Math.floor(z / 10) + j)) || []) if (Math.hypot(x - px, z - pz) < r) return false; return true; };
+  return (x, z, slot) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [px, pz, r, partner] of CP.get((Math.floor(x / 10) + i) + ',' + (Math.floor(z / 10) + j)) || []) if (slot !== partner && Math.hypot(x - px, z - pz) < r) return false; return true; };
 };
 // 차도 위 소품 빼기: 따로 서는 길가 소품(소화전, 우체통, 신호 제어함, 화분 등)이 차도(등급 0 ~ 3, 고가 아님) 안쪽 1 m 넘게 들어가면 버린다.
 //   굽고 나서 도로가 바뀌면(서울 경계 도로 보강, 광장 재구성) 예전 행이 차로 한가운데 남았다 (예: 광화문 앞 세종대로 신호 제어함). 모든 슬롯의 행에 적용.
@@ -146,7 +148,7 @@ function bakeSlotLocked(name, rows, slot, MAN, check, part) {
   const key = r => [Math.floor(r[1] / size), Math.floor(r[3] / size)], cmp = (a, b) => { const [ax, az] = key(a), [bx, bz] = key(b); return ax - bx || az - bz || a[0] - b[0] || a[1] - b[1] || a[3] - b[3] || a[2] - b[2] || a[4] - b[4]; };
   // 다른 슬롯의 예전 행도 지금 정밀도로 다시 반올림(같은 bakeRow, 이미 반올림된 행이면 그대로)
   const tag = (r, t) => t === undefined ? r : [...r, t];
-  const bake = fitStationFixtures(man, [...old.filter(r => r[0] !== slot || partOf(r) !== part).map(r => tag(bakeRow(r[0], bare(r).slice(1)), partOf(r))), ...rows.map(row => tag(bakeRow(slot, row), part)).filter(r => clear(r[1], r[3]))].filter(keep)).sort(cmp);
+  const bake = fitStationFixtures(man, [...old.filter(r => r[0] !== slot || partOf(r) !== part).map(r => tag(bakeRow(r[0], bare(r).slice(1)), partOf(r))), ...rows.map(row => tag(bakeRow(slot, row), part)).filter(r => clear(r[1], r[3], slot))].filter(keep)).sort(cmp);
   const used = bake.reduce((m, r) => r[0] > m ? r[0] : m, -1) /* [BLDG-C107] 펼침 인자는 행 6.5만 개 넘으면 호출 스택 초과, 같은 최댓값 */, meta = { names: FILES.slice(0, used + 1) }, n = bake.filter(r => r[0] === slot && partOf(r) === part).length;
   // 런타임은 1km 타일(DEM 지형 타일과 같은 격자 ⌊x/1000⌋_⌊z/1000⌋)마다 bake_{tx}_{tz}.json만 받음(플레이어 400m 안에 걸치는 타일), 행 있는 타일 키 목록 bake-tiles.json을 먼저 받아
   //   빈 타일은 요청하지 않음(404 0). bake.json은 빌드 원본(다음 굽기,trim-school-cover 등 도구가 읽음, 런타임은 안 받음). 타일 행 = bake.json 순서 그대로 나눔

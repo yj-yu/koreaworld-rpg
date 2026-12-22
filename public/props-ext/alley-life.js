@@ -235,95 +235,6 @@ export function keepSpots(P, w, wallAt, free, seed) {
   return out;
 }
 
-// parts: [geometry, rgb, part (0 mirror, 1 CCTV pole, 2 clothing bin), night glow 0..1 (2: body takes the instance colour),
-//   sign (1 CCTV notice, 2 bin label: keep the plate uv on that half of the atlas)]
-const merge = (THREE, parts) => {
-  const P = [], C = [], U = [], A = [], L = [], I = [];
-  for (const [g, rgb, part = 0, glow = 0, sign = 0] of parts) {
-    const g2 = g.index ? g.toNonIndexed() : g, p = g2.attributes.position.array, uv = g2.attributes.uv?.array, o = P.length / 3;
-    for (let i = 0; i < p.length; i++) P.push(p[i]);
-    for (let i = 0; i < p.length / 3; i++) {
-      C.push(...rgb); A.push(part); L.push(glow); I.push(o + i);
-      // everything but the sign samples the white strip at the bottom of the atlas
-      if (sign && uv) U.push((sign - 1 + uv[i * 2]) / 3, .1 + .9 * uv[i * 2 + 1]); else U.push(.17, .03);
-    }
-    if (g2 !== g) g2.dispose();
-    g.dispose();
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  g.setAttribute('aPart', new THREE.Float32BufferAttribute(A, 1));
-  g.setAttribute('aGlow', new THREE.Float32BufferAttribute(L, 1));
-  g.setIndex(I); g.computeVertexNormals();
-  return g;
-};
-// convex mirror: local +z = the way the mirror faces, y up from the ground
-function mirrorParts(THREE, parts) {
-  const add = (g, rgb) => parts.push([g, rgb, 0]);
-  const post = new THREE.CylinderGeometry(.038, .042, 2.62, 6); post.translate(0, 1.31, 0); add(post, [.62, .63, .62]);
-  for (const y of [.35, .75, 1.15]) { const b = new THREE.CylinderGeometry(.044, .044, .2, 6); b.translate(0, y, 0); add(b, [.95, .38, .05]); }
-  const arm = new THREE.BoxGeometry(.05, .05, .2); arm.translate(0, 2.3, .08); add(arm, [.5, .5, .5]);
-  const back = new THREE.CylinderGeometry(.4, .37, .09, 14); back.rotateX(Math.PI / 2); back.translate(0, 2.3, .2); add(back, [.95, .4, .06]);
-  const face = new THREE.SphereGeometry(.62, 14, 3, 0, Math.PI * 2, 0, .62); face.rotateX(Math.PI / 2); face.translate(0, 2.3, -.27); add(face, [.78, .84, .9]);
-  const hood = new THREE.CylinderGeometry(.43, .43, .1, 7, 1, true, -Math.PI / 2, Math.PI); hood.rotateX(Math.PI / 2); hood.rotateZ(Math.PI / 2); hood.translate(0, 2.3, .29); add(hood, [.95, .4, .06]);
-}
-// crime prevention CCTV pole (방범용 CCTV): local +z points at the junction, y up from the ground. Silver pole with a yellow
-// reflective sleeve, emergency bell box at hand height, yellow notice plate, cabinet, and an arm with two box cameras looking
-// along the street (one each way) plus a smoked dome. At night the camera IR rings and the bell lamp glow a dim red.
-function cctvParts(THREE, parts) {
-  const add = (g, rgb, glow = 0, sign = false) => parts.push([g, rgb, 1, glow, sign]);
-  const box = (sx, sy, sz, x, y, z, rgb, glow) => { const b = new THREE.BoxGeometry(sx, sy, sz); b.translate(x, y, z); add(b, rgb, glow); return b; };
-  const pole = new THREE.CylinderGeometry(.06, .075, 5.3, 8); pole.translate(0, 2.65, 0); add(pole, [.66, .68, .7]);
-  const sleeve = new THREE.CylinderGeometry(.082, .082, .8, 8); sleeve.translate(0, .6, 0); add(sleeve, [.97, .78, .06]);
-  for (const y of [.35, .65, .95]) { const r = new THREE.CylinderGeometry(.084, .084, .09, 8); r.translate(0, y, 0); add(r, [.08, .08, .08]); }
-  // emergency bell: yellow box, red push button, speaker grille, small lamp on top
-  box(.24, .42, .11, 0, 1.45, .12, [.98, .76, .05]);
-  const btn = new THREE.CylinderGeometry(.045, .045, .03, 10); btn.rotateX(Math.PI / 2); btn.translate(0, 1.4, .185); add(btn, [.85, .08, .06], .5);
-  box(.14, .05, .01, 0, 1.56, .18, [.2, .2, .2]);
-  const lamp = new THREE.CylinderGeometry(.04, .045, .08, 8); lamp.translate(0, 1.7, .12); add(lamp, [.9, .2, .15], 1);
-  // notice plate (sign atlas on the front), plain back
-  const plate = new THREE.PlaneGeometry(.56, .64); plate.translate(0, 2.65, .1); add(plate, [1, 1, 1], 0, 1);
-  box(.58, .66, .02, 0, 2.65, .085, [.5, .52, .54]);
-  // equipment cabinet and the top arm
-  box(.28, .4, .16, 0, 3.45, -.14, [.72, .74, .74]);
-  box(.06, .06, .75, 0, 5.15, .34, [.6, .62, .64]);
-  for (const sd of [-1, 1]) {
-    box(.04, .16, .04, sd * .12, 5.08, .62, [.5, .5, .5]);
-    // box camera along the street (local x), tilted down
-    const cam = new THREE.BoxGeometry(.32, .12, .13); cam.rotateZ(-sd * .28); cam.translate(sd * .2, 4.96, .62); add(cam, [.93, .94, .94]);
-    const hood = new THREE.BoxGeometry(.3, .015, .17); hood.rotateZ(-sd * .28); hood.translate(sd * .2, 5.03, .62); add(hood, [.85, .86, .86]);
-    const ir = new THREE.CylinderGeometry(.05, .05, .02, 10); ir.rotateZ(Math.PI / 2); ir.rotateZ(-sd * .28); ir.translate(sd * .37, 4.91, .62); add(ir, [.12, .1, .1], .8);
-  }
-  const dome = new THREE.SphereGeometry(.1, 10, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); dome.translate(0, 5.06, .74); add(dome, [.16, .17, .19]);
-  box(.2, .05, .2, 0, 5.1, .74, [.9, .9, .9]);
-}
-// clothing donation bin (의류수거함): steel box with a sloped lid and a pull down drop door, label on the front. Local +z faces the alley,
-// the back stands against a wall. Body colour from the instance (green, blue, ochre).
-function binParts(THREE, parts) {
-  const add = (g, rgb, glow = 0, sign = 0) => parts.push([g, rgb, 2, glow, sign]);
-  const box = (sx, sy, sz, x, y, z, rgb, glow = 0) => { const b = new THREE.BoxGeometry(sx, sy, sz); b.translate(x, y, z); add(b, rgb, glow); };
-  box(.96, 1.55, .82, 0, .87, 0, [1, 1, 1], 2);
-  const lid = new THREE.BoxGeometry(1.02, .06, .92); lid.rotateX(.16); lid.translate(0, 1.7, 0); add(lid, [1, 1, 1], 2);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(.06, .1, .06, sx * .42, .05, sz * .34, [.2, .2, .2]);
-  box(.62, .32, .04, 0, 1.36, .42, [.18, .19, .2]);                     // drop door
-  box(.2, .04, .05, 0, 1.24, .45, [.7, .7, .7]);                         // handle
-  const lab = new THREE.PlaneGeometry(.56, .62); lab.translate(0, .72, .415); add(lab, [1, 1, 1], 0, 2);
-}
-// things residents set out to keep the space in front of their gate free (주차금지): a traffic cone (part 3), a 주차금지 sign on a
-// weighted stand (part 4), an old tyre on its side (part 5). Local +z faces the alley.
-function keepParts(THREE, parts) {
-  const cone = new THREE.CylinderGeometry(.015, .17, .68, 10, 1, true); cone.translate(0, .38, 0); parts.push([cone, [.95, .35, .08], 3]);
-  for (const y of [.42, .58]) { const b = new THREE.CylinderGeometry(.115 - (y - .42) * .2, .13 - (y - .42) * .2, .07, 10, 1, true); b.translate(0, y, 0); parts.push([b, [.92, .92, .9], 3]); }
-  const base = new THREE.BoxGeometry(.4, .04, .4); base.translate(0, .02, 0); parts.push([base, [.12, .12, .12], 3]);
-  const sb = new THREE.BoxGeometry(.42, .09, .34); sb.translate(0, .045, 0); parts.push([sb, [.15, .15, .16], 4]);
-  const sp = new THREE.CylinderGeometry(.02, .02, .8, 6); sp.translate(0, .48, 0); parts.push([sp, [.75, .75, .76], 4]);
-  const plate = new THREE.PlaneGeometry(.36, .42); plate.translate(0, .92, .022); parts.push([plate, [1, 1, 1], 4, 0, 3]);
-  const back = new THREE.BoxGeometry(.37, .43, .02); back.translate(0, .92, .006); parts.push([back, [.8, .8, .8], 4]);
-  const ty = new THREE.TorusGeometry(.27, .1, 8, 18); ty.rotateX(Math.PI / 2); ty.translate(0, .1, 0); parts.push([ty, [.07, .07, .075], 5]);
-}
-function propGeometry(THREE) { const parts = []; mirrorParts(THREE, parts); cctvParts(THREE, parts); binParts(THREE, parts); keepParts(THREE, parts); return merge(THREE, parts); }
 // sign atlas: yellow 방범용 CCTV notice on top, a white strip at the bottom for every other part
 function signTexture(THREE) {
   const cv = document.createElement('canvas'); cv.width = 672; cv.height = 280;
@@ -352,6 +263,7 @@ function signTexture(THREE) {
   return t;
 }
 import { boxPool } from './box-pool.js';
+import { roadModel, roadLevels } from '../app-ext/road-models.js';
 // parked car spots of one chunk (+5 m) from the 2 km parking tiles ('ALPK', u16 x, u16 z at .05 m, u8 yaw, u8 kind): [x, z, fx, fz]
 const pkTiles = new Map();
 // bake-alley-parking emits exactly one tile per occupied 4x4 chunk group.
@@ -395,7 +307,7 @@ export function createAlleyLife({ THREE }, scene) {
   const G = () => globalThis.__game, tiles = new Map(), o3 = new THREE.Object3D(), col = new THREE.Color(), m4 = new THREE.Matrix4();
   const X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3();
   const COL = [[.93, .76, .1], [.6, .62, .6], [.75, .12, .08], [.12, .13, .14], [.78, .79, .76], [.92, .92, .9]];
-  let pipes = null, mirrors = null, lamp = null, key = '', dead = 0, colls = [], owner = null, raf = 0;
+  let pipes = null, mirrors = null, levels = null, lamp = null, key = '', dead = 0, colls = [], owner = null, raf = 0;
   // traditional market points (hero markets and the Overture list): no clothing bins in market alleys
   const markets = Promise.all(['data/seoul-markets.json', 'data/market-gates-seoul.json'].map(f => fetch(new URL(f, document.baseURI)).then(r => r.json()).catch(() => null))).then(([a, b]) => {
     const o = G()?.manifest?.origin || { lat: 37.5665, lon: 126.978, kx: 88237.38, kz: 110950 }, xz = (la, lo) => [(lo - o.lon) * o.kx, -(la - o.lat) * o.kz];
@@ -517,8 +429,9 @@ export function createAlleyLife({ THREE }, scene) {
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1., .12, .08) * vGlow * uNight * 1.6;');
       };
       mat.customProgramCacheKey = () => 'alley-props-v4';
-      mirrors = new THREE.InstancedMesh(propGeometry(THREE), mat, MAXM); mirrors.name = 'alley-mirrors'; mirrors.frustumCulled = false;
+      mirrors = new THREE.InstancedMesh(roadModel(THREE, 'alley'), mat, MAXM); mirrors.name = 'alley-mirrors'; mirrors.frustumCulled = false;
       mirrors.setColorAt(0, col.setRGB(0, 0, 0));
+      levels = roadLevels(THREE, scene, mirrors, 'alley', true);
     }
     // street trees, lamps and bus shelters follow the player: a mirror post never stands in one
     const avoid = [];
@@ -654,6 +567,7 @@ export function createAlleyLife({ THREE }, scene) {
       tiles.clear();
       clearPosts();
       if (pipes) { pipes.clear('alley-life'); pipes.release(); }
+      levels?.dispose();
       if (mirrors) {
         mirrors.removeFromParent(); mirrors.dispose();
         mirrors.geometry.dispose(); mirrors.material.map?.dispose(); mirrors.material.dispose();

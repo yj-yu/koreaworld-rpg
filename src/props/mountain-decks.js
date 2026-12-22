@@ -4,4 +4,4 @@ import * as THREE from '../three-ns.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetUrl } from '../streamer.js';
 import make from '../../public/app-ext/decks.js';
-export const { MOUNTAIN_DECKS, createMountainDecks } = make({ THREE, GLTFLoader, assetUrl });
+export const { MOUNTAIN_DECKS, createMountainDecks } = make({ THREE, GLTFLoader, assetUrl, propLevels: null });

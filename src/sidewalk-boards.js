@@ -1,10 +1,9 @@
 // 상가 앞 보도 A형 입간판, 절차적 추정(실측 아님: 일반 업종 문구, 실제 상호,위치 데이터 없음)
 // 상가 띠 면(T53 결과, projecting-signs facesFromShop) 중 해시 30%: 면 위 해시 지점, 벽에서 1.1m 앞 보도에 길 쪽을 보게 세움
 // 생략: 간판 바닥 네 모서리(±0.3,±0.25m),중심이 차도(c≤5, 다리 제외) 노면 + 0.3m 안, 어느 건물 안, 지형 미로딩
-// 공용 street-props(target 'shop'). InstancedMesh 1개, 런타임 캔버스 아틀라스 + per-instance morph, Lambert, 셰이더 0
+// 공용 street-props(target 'shop'). InstancedMesh 1개, 런타임 캔버스 아틀라스 + 인스턴스 색으로 그림 고르기
 import * as THREE from './three-ns.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createStreetProps, atPorch, pip, hash, run, groundIndex, Matan2 } from './street-props.js';
+import { createStreetProps, dress, stub, atPorch, pip, hash, run, groundIndex, Matan2 } from './street-props.js';
 import { facesFromShop } from './projecting-signs.js';
 
 // 일반 업종 한국어 문구 [윗줄, 아랫줄, 바탕색, 글자색, 강조 띠 색] (실제 상호 아님, 추정)
@@ -37,50 +36,16 @@ export function* placeBoardsSteps({ shop, faces = facesFromShop(shop), rd: on, b
   return out;
 }
 
+const m = new THREE.Matrix4(), col = new THREE.Color();
 export function createSidewalkBoards(o) {
-  const K = BOARD_TEXTS.length, cv = document.createElement('canvas'), c = cv.getContext?.('2d');
-  cv.width = 128 * K; cv.height = 192;
-  if (c) {
-    c.fillStyle = '#2a2a2e'; c.fillRect(0, 0, cv.width, cv.height);
-    BOARD_TEXTS.forEach(([l1, l2, bg, fg, acc], k) => {
-      const x = 128 * k;
-      c.fillStyle = bg; c.fillRect(x + 6, 6, 116, 180);
-      c.fillStyle = acc; c.fillRect(x + 6, 6, 116, 26);
-      c.strokeStyle = acc; c.lineWidth = 3; c.strokeRect(x + 12, 42, 104, 134);
-      c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.font = 'bold 24px sans-serif'; c.fillText(l1, x + 64, 88, 96);
-      c.font = 'bold 18px sans-serif'; c.fillText(l2, x + 64, 134, 96);
-    });
-  }
+  // 그림 8장(한 장 192 × 320)과 틀 모양은 public/props/shop-alley-dress.js boards가 채운다. 인스턴스 색 r = 그림 번호
+  const K = BOARD_TEXTS.length, cv = document.createElement('canvas');
+  cv.width = 192 * K; cv.height = 320;
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  // A형 몸체 2판(항상 보임, UV는 어두운 테두리) + K개 업종 앞뒤 포스터 면(원점에 접고 morph k만 펼침)
-  const parts = [1, -1].map(s => {
-    const g = new THREE.BoxGeometry(0.5, 0.85, 0.03).rotateX(-s * 0.2).translate(0, 0.42, s * 0.08);
-    const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, 0.002, 0.002);
-    return g;
-  });
-  const baseV = parts.reduce((n, g) => n + g.attributes.position.count, 0);
-  for (let k = 0; k < K; k++) for (const s of [1, -1]) {
-    const g = new THREE.PlaneGeometry(0.46, 0.78);
-    if (s < 0) g.rotateY(Math.PI);
-    g.translate(0, 0, s * 0.018).rotateX(-s * 0.2).translate(0, 0.42, s * 0.08);
-    const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, (k + u.getX(i)) / K);
-    parts.push(g);
-  }
-  const geo = mergeGeometries(parts, false); parts.forEach(g => g.dispose());
-  const pos = geo.attributes.position, arr = pos.array;
-  geo.morphAttributes.position = [...Array(K)].map((_, k) => {
-    const d = new Float32Array(arr.length), v0 = baseV + k * 8;
-    for (let v = v0; v < v0 + 8; v++) { const j = v * 3; d[j] = arr[j]; d[j + 1] = arr[j + 1] - 0.42; d[j + 2] = arr[j + 2]; }
-    return new THREE.BufferAttribute(d, 3);
-  });
-  for (let v = baseV; v < pos.count; v++) pos.setXYZ(v, 0, 0.42, 0);
-  geo.morphTargetsRelative = true;
-  const m = new THREE.Matrix4(), mo = { morphTargetInfluences: Array(K).fill(0) };
-  return createStreetProps({
-    ...o, geometry: geo, material: new THREE.MeshLambertMaterial({ map: tex }),
-    maxCount: 1200, radius: [260, 160], move: 80, target: 'shop', ground: true, morph: 1, mo,
+  return dress(createStreetProps({
+    ...o, geometry: stub(), material: new THREE.MeshLambertMaterial({ map: tex, vertexColors: true }), col: true,
+    maxCount: 1200, radius: [260, 160], move: 80, target: 'shop', ground: true,
     compute: placeBoardsSteps,
-    write: (q, i, mesh) => { mesh.setMatrixAt(i, m.makeRotationY(q.yaw).setPosition(q.x, q.y, q.z)); mo.morphTargetInfluences.fill(0)[q.kind || 0] = 1; mesh.setMorphAt(i, mo); },
-  });
+    write: (q, i, mesh) => { mesh.setMatrixAt(i, m.makeRotationY(q.yaw).setPosition(q.x, q.y, q.z)); mesh.setColorAt(i, col.setRGB(((q.kind || 0) + .5) / K, 1, 1)); },
+  }), 'boards', o, BOARD_TEXTS);
 }

@@ -119,7 +119,7 @@ assert.ok(rd('public/i18n/i18n.js').includes('w = hc && look(t, Math.ceil(hc * 0
   assert.match(day, /^📋 Day so far, to 15:00: .+\. Earned \+61,920 won, spent 13,500 won \(model estimate\) 1 missed$/);
   assert.match(trTpl(T.lv.now, ['13:30', '귀가,쉬는 중', '서초구 방배동 오피스텔 4층'], [2], I), /^Home, resting \(13:30\)\. Shall we go to Seocho-gu Bangbae-dong Officetel/);
   // 차 이름, 검색 부제, 가족 문자 (같은 비평)
-  for (const c of ['준중형 세단', '준중형 SUV', '중형 SUV', '대형 세단']) chk(I.tr(`🚙 ${c}: W 가속, S 브레이크, Shift 부스트, V 차고`), c);
+  for (const c of ['준중형 세단', '준중형 SUV', '중형 SUV', '대형 세단']) chk(I.tr(`🚙 ${c}: W 가속, S 브레이크, Space 핸드브레이크, Shift 부스트, V 차고`), c);
   chk(I.tr('부산 🎫 도시 도장'), 'stamp'); chk(I.tr('부산 해운대 해수욕장'), 'beach');
   assert.equal(I.tr('💬 Kwon Yunseo (eldest child)님의 새 문자'), '💬 New text from Kwon Yunseo (eldest child)');
   assert.deepEqual(bad, [], 'life toasts read badly in English:\n' + bad.slice(0, 12).join('\n'));

@@ -8,7 +8,7 @@ import { makeGeo, getSh, lruG } from '../src/streamer.js';
 import { archAvatar } from '../public/avatar/look.js';
 import { bikeGeometry, pedalAt, FIT } from '../public/traffic-ext/bicycle.js';
 import { fitCyclist, createCycleFleet } from '../public/traffic-ext/cycle-rider.js';
-import { dockBikes, emptyRack } from '../public/traffic-ext/docked-bikes.js';
+import { dockBikes } from '../public/traffic-ext/docked-bikes.js';
 
 const element = () => ({ style: {}, classList: { toggle() {}, contains() { return false; } },
   append() {}, querySelector: element, remove() {}, appendChild() {}, addEventListener() {} });
@@ -80,13 +80,10 @@ for (const [arch, ht] of [['kr-youth-m', 0], ['kr-office-m', 2], ['kr-office-f',
 
 // The station keeps its rack and kiosk, and its bikes are the full bicycle.
 {
-  const g = (await new FileLoader().loadAsync('models/ddareungi-station.glb')).scene.getObjectByProperty('isMesh', true).geometry, n = g.index.count;
-  g.computeBoundingBox();
-  const old = g.boundingBox.clone();
-  emptyRack(THREE, g);
-  g.computeBoundingBox();
-  assert.ok(g.index.count < n && g.index.count > n * .1, 'the simple bikes are gone');
-  assert.ok(Math.abs(g.boundingBox.max.y - old.max.y) < 1e-3 && Math.abs(g.boundingBox.min.x - old.min.x) < 1e-3, 'kiosk and rack stay');
+  const g = (await new FileLoader().loadAsync('models/ddareungi-station.glb')).scene.getObjectByProperty('isMesh', true).geometry;
+  // Nothing stands where the bikes go: in front of the posts, to the right of the rental post.
+  const at = g.attributes.position;
+  for (let i = 0; i < at.count; i++) assert.ok(at.getX(i) < -1.9 || at.getZ(i) < -.36, 'the station model has no bikes of its own');
   const scene = new THREE.Scene(), mat = new THREE.MeshStandardMaterial(), im = new THREE.InstancedMesh(g, mat, 200), box = new THREE.Box3();
   im.count = 2;
   im.setMatrixAt(0, new THREE.Matrix4()); im.setMatrixAt(1, new THREE.Matrix4().makeTranslation(100, 0, 0));

@@ -61,7 +61,7 @@ for (const spec of [
   assert.equal(geos.length, 1, `${spec.file} must have 1 geometry`);
   const geo = geos[0];
   const tris = geo.index.count / 3;
-  assert.ok(tris > 0 && tris <= 600, `${spec.file} tris=${tris} must be <= 600`);
+  assert.ok(tris > 0 && tris <= 1000, `${spec.file} tris=${tris} must be <= 1000`);
   const pos = geo.getAttribute('position');
   const col = geo.getAttribute('color');
   assert.ok(pos && col && col.count === pos.count, `${spec.file} must have vertex colors`);

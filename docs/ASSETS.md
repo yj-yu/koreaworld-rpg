@@ -293,7 +293,7 @@ Loops were normalized to -20 dBFS RMS with peaks under -1 dBFS and crossfaded ov
 
 | File | Source | License | Changes |
 |---|---|---|---|
-| `public/models/wall-ac-unit-polyhaven.glb` (outdoor AC units on villa walls, `src/wall-units.js`) | [Poly Haven `exterior_aircon_unit`](https://polyhaven.com/a/exterior_aircon_unit) by Monsta3D | CC0-1.0 ([polyhaven.com/license](https://polyhaven.com/license)), record in `public/models/LICENSE-PolyHaven.txt` and `contributions/assets/wall-ac-unit-polyhaven.json` | Clean variant only, grille removed, decimated to 299 triangles, albedo baked to vertex colours and lifted toward off-white. No labels or text remain. Placement is the existing procedural rule (estimated) |
+| `public/models/wall-ac-unit-polyhaven.glb` (earlier outdoor AC unit, kept with its record, no longer loaded by the game) | [Poly Haven `exterior_aircon_unit`](https://polyhaven.com/a/exterior_aircon_unit) by Monsta3D | CC0-1.0 ([polyhaven.com/license](https://polyhaven.com/license)), record in `public/models/LICENSE-PolyHaven.txt` and `contributions/assets/wall-ac-unit-polyhaven.json` | Clean variant only, grille removed, decimated to 299 triangles, albedo baked to vertex colours and lifted toward off-white. No labels or text remain. Placement is the existing procedural rule (estimated) |
 
 ## 3D models made for this project (CC-BY-SA-4.0)
 
@@ -309,6 +309,7 @@ Everything else under `public/models/` (including `public/models/heroes/` and `p
 | Satellite model and rocket map marker in the space scene | `public/space/space.js` (built in code) | | One generic box and solar panel shape for every satellite, not modeled on a specific spacecraft; sizes are enlarged for viewing |
 | Vehicles | `public/models/*-pack.fmb` | | Generic vehicles with generic names, not modeled on specific products |
 | Gas station canopies | `public/models/gas-canopy-*.glb` | Overture places | Plain canopy, no logos |
+| Playgrounds, school yards and clock towers, parking, public toilets, sports courts, fountains, gas stations | `public/models/{apt-playground,school-*,parking-lot,public-toilet,gas-canopy-*,pitch-*,plaza-fountain-*}.glb` with `-hi` and `-far` versions | Original, `scripts/gen-facility-props.mjs` | Generic shapes, sizes and colours are estimates |
 | Campus plaza | `public/zones/snu-gate-plaza.glb` | OSM | The floor inlay uses the Seoul National University emblem (`data/zone-src/snu_seal.webp`, from the university's public UI download, used with the university's knowledge for this depiction). It is not covered by the AGPL-3.0-or-later or CC-BY-SA-4.0 license and must not be reused elsewhere |
 | SNU Gwanak detailed buildings | `public/zones/snu-buildings.glb` | `yj-yu/gwanak-rpg` (`campus.json`, MIT), baked by `scripts/bake-snu-buildings.py` | Procedural geometry and canvas textures for 13 dongs (60, 62, 62-1, 64, 70, 72, 73, 103, 129, 151, 223, 301, 302). Source SHA is recorded in `public/zones/snu.json` and GLB asset extras. Unverified facade details and heights carry estimates from the source generators |
 
@@ -465,12 +466,12 @@ The sky and reflections use the same shader. The photograph is a visual referenc
 7도 아래로 내려갈수록 하늘과 유리 반사가 함께 바뀝니다. 색과 전환 시점은 연출을 위해
 정했습니다. 사진은 참고용이며 게임에는 넣지 않았습니다.
 
-The three Samseong views in project figure 4 are in-game renders. The east lobby
+The three Samseong views in project figure 7 are in-game renders. The east lobby
 uses a street-level camera at 37.511523, 127.061191. Parnas and the skyline share
 a viewpoint at 37.508266, 127.063947 with horizontal bearings of 305.62 and
 338.9 degrees. Evening lighting and traffic represent a simulation.
 
-프로젝트 소개 그림 4의 세 화면은 게임에서 촬영했습니다. 동문은 북위 37.511523도,
+프로젝트 소개 그림 7의 세 화면은 게임에서 촬영했습니다. 동문은 북위 37.511523도,
 동경 127.061191도의 보행자 시점입니다. 파르나스와 영동대로 원경은 북위 37.508266도,
 동경 127.063947도에서 각각 방위각 305.62도와 338.9도로 바라봤습니다.
 야간 조명과 교통은 게임 시뮬레이션입니다.
@@ -491,7 +492,8 @@ Some buildings fit a smaller game parcel. Lighting is approximate.
 |---|---|
 | gen_gwanghwamun_gate.py, gen_a51_gwanghwamun_statues.py, gen_hanyang_gates.py | `gwanghwamun-gate.glb`, `gwanghwamun-statues.glb`, `heunginjimun.glb`, `sungnyemun.glb` |
 | gen_myeongdong_cathedral.py, gen_ddp.py, [gen_seoul_city_hall.py](../scripts/blender/seoul_city_hall.md) | `ddp.glb`, `myeongdong-cathedral.glb`, `seoul-city-hall.glb` |
-| gen_seoul_urban_details.py | `seoul-convenience-front.glb` |
+| [gen-shop-alley-props.mjs](../scripts/gen-shop-alley-props.mjs) | `wall-ac-unit`, `seoul-convenience-front`, `building-glass-canopy`, `commercial-awning`, `villa-stair-entry`, `hanok-gate`, `apt-gate`, `alley-bags-2`, `-3`, `-2m`, `-3m`, `clothes-bin` and `recycling-bins`, each as `.glb`, `-hi.glb` and `-far.glb`. Generic Korean street fittings drawn from public photos, sizes estimated. 일반, 디테일, 멀리 세 버전이며 치수는 추정입니다. |
+| [gen-parked-scooter.mjs](../scripts/gen-parked-scooter.mjs) | `parked-scooter.glb`, `-hi.glb`, `-far.glb`, taken from the delivery scooter drawing in `scripts/lib/fleet-bake/scooter.js`. 거리를 달리는 배달 스쿠터와 같은 그림입니다. |
 | [station_seoul.py](../scripts/blender/station_seoul.md), [station_square.py](../scripts/blender/station_square.py) | `seoul-station.glb`, [`seoul-square.glb`](seoul-square.md) |
 | [station_severance.py](../scripts/blender/station_severance.py) | `yonsei-severance.glb`. [Curtain wall / 유리 정면](https://commons.wikimedia.org/?curid=39965498) and [entrance / 입구](https://commons.wikimedia.org/?curid=39965492), Wei-Te Wong (2015). [Side view / 측면](https://commons.wikimedia.org/?curid=163397577), Sean Young (2024). [Footprint / 외곽선](https://www.openstreetmap.org/way/443520736). The curve, canopy dimensions, rear and window lights are estimates. 모서리 곡률, 차양 치수, 뒷면과 창빛은 추정입니다. |
 | [Seoullo 7017 and the west roof garden / 서울로와 서쪽 옥상정원](seoullo.md) | `seoullo-7017.glb`, `mallidong-plaza.glb`. [Blender source / 제작 파일](../scripts/blender/gen_hero_seoullo7017.py). Two halves of the same elevated walk. 고가 산책로의 동쪽과 서쪽을 나눠 그립니다. |

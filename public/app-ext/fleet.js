@@ -1,3 +1,4 @@
+import { flightView } from '../airports/flight-view.js';
 import { garagePicker } from '../ui/transport.js';
 // 번들 밖 모듈(public/app-ext, src/lazy-entry.js 가 URL로 불러 make(의존성)을 부름; node 테스트,스크립트는 src 의 같은 이름 파일이 같은 make 를 불러 같은 이름으로 내보냄)
 // 통합 차량, 항공 플릿 & 낙하산 매니저
@@ -202,6 +203,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       parked = null;
       st.car.ai = null;
     }
+    clearView();
     st.airPilot=null;
     currentId = id;
     if (activeModel) { root.remove(activeModel); disposeObject3D(activeModel); }
@@ -361,6 +363,10 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     if (currentId === FC[8] && activeModel) thrust(activeModel, boost && spd > 8 ? min(1, spd / 45) : 0, boost && acc, dt, UI.fltN);
   }
 
+  function clearView(){
+    st.airView?.dispose();
+    st.airView=null;
+  }
   let departureModel;
   function update(dt, keys, velVec) {
     // Assemble the closed flight model while its parked counterpart is visible.
@@ -381,10 +387,12 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
         else { sirenPhase += dt * 11; const t = !(floor(sirenPhase) & 1); r.visible = t; b.visible = !t; }
       }
     }
-    if(st.airRide) {
-      st.airRide.step(dt,scene,createAircraft,coll,velVec,sAt);
-      return;
-    }
+    const ride=st.airRide;
+    ride?.step(dt,scene,createAircraft,coll,velVec,sAt);
+    const jet=st.airRide?.model || (st.mode==='drive' && currentId==='airliner' ? activeModel : null);
+    if(st.airView && st.airView.model!==jet)clearView();
+    if(jet && !st.airView)st.airView=flightView(THREE,st,jet,!st.airRide,onToast);
+    if(ride)return;
     if(coll?.airport?.pushback(st,dt)) {
       root.visible=true;
       root.position.copy(st.car.pos);root.rotation.set(0,st.car.yaw,0);
@@ -448,6 +456,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       onToast(fmt(hint, { n: sp.name, i: sp.icon }));
     },
     dismount() {
+      clearView();
       st.airPilot=null;
       const {pos,yaw}=st.car;
       const bail=isAir(currentId) && pos.y>sAt(pos.x,pos.z,pos.y)+6;
@@ -466,7 +475,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn; },
     model: (id, livery) => (FleetSpecs[id] ? createAircraft(id, livery) || FleetModels.create(id) : null),
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,
-    dispose() { picker?.hide(); scene.remove(root); damage.dispose(); poolMat.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
+    dispose() { clearView(); picker?.hide(); scene.remove(root); damage.dispose(); poolMat.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
   };
 }
 return { createFleetManager };

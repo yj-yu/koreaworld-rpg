@@ -153,7 +153,8 @@ globalThis.document ??= { createElement: () => mockCanvas() };
     streamer: { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() {} },
     coll: new ChunkCollider(), isLowSpec: () => false, heightAt: () => 0,
   });
-  assert.equal(layer.mesh.geometry.morphAttributes.position.length, BOARD_TEXTS.length, 'one morph target per board design');
+  assert.equal(layer.mesh.material.map.image.width, 192 * BOARD_TEXTS.length, 'one atlas cell per board design');
+  assert.ok(layer.mesh.instanceColor && !layer.mesh.morphTexture, 'the instance colour picks the design');
   assert.ok(layer.mesh.material.map instanceof THREE.CanvasTexture, 'has canvas atlas texture');
   let disposed = 0;
   for (const r of [layer.mesh, layer.mesh.geometry, layer.mesh.material, layer.mesh.material.map]) {

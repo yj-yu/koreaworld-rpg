@@ -9,7 +9,7 @@ export function liteGeometryPaths(root, dist) {
   const levels = Object.entries(JSON.parse(fs.readFileSync(path.join(root, 'public/data/prop-levels.json'), 'utf8')))
     .flatMap(([name, v]) => ['hi', 'far'].filter(k => v[k]).map(k => `${name}-${k}`));
   const models = new Set([...meta.files, ...levels,'seoul-bus','seoul-bus-fine','seoul-signal',
-    'wall-ac-unit-polyhaven', ...citizens.map(n => 'citizens/kr-' + n)]);
+    ...['wall-ac-unit','parked-scooter'].flatMap(f => [f, f + '-hi', f + '-far']), ...citizens.map(n => 'citizens/kr-' + n)]);
   const files = [...models].map(f => 'models/' + f + '.glb');
   for (const dir of ['models/arch','zones']) {
     const base = path.join(dist, dir);

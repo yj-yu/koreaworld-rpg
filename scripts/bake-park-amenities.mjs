@@ -3,8 +3,8 @@
  * bake-park-amenities.mjs, 실제 음수대,분수,안내판,이정표,수거함,우체통 위치(OSM, Overture)에 소품을 굽는다(public/chunks/bake.json, 런타임 JS 0 B).
  *   입력: raw/overture/park-amenities.json (scripts/fetch-overture-park-amenities.py, base/infrastructure drinking_water|fountain|information, ODbL, 실내,지하 제외).
  *   슬롯: 음수대 = park-drinking-fountain-illustrative-drain-grid(43), 안내판(board,map) = park-trail-sign-illustrative-frame-fasteners(102),
- *         이정표(guidepost) = seoul-trail-waymarker-illustrative-vc(143), 분수 = plaza-fountain-round|rect(scripts/gen-fountain-glb.mjs),
- *         의류수거함 = clothes-bin, 분리수거함 = recycling-bins(scripts/gen-recycling-glbs.mjs), 우체통 = seoul-postbox(27).
+ *         이정표(guidepost) = seoul-trail-waymarker-illustrative-vc(143), 분수 = plaza-fountain-round|rect(scripts/gen-facility-props.mjs),
+ *         의류수거함 = clothes-bin, 분리수거함 = recycling-bins(scripts/gen-shop-alley-props.mjs), 우체통 = seoul-postbox(27).
  *   분수: OSM 면이면 크기를 면에 맞춤(둥근형 반지름 = 넓이 원 반지름, 가로세로비 1.6 넘으면 네모형을 긴 축으로), 점이면 반지름 2.4 m 둥근형.
  *     수반이 건물,차도(c <= 5)에 걸리거나 땅 높낮이 0.6 m 넘으면 뺀다.
  *   나머지 규칙은 bake-street-furniture.mjs와 같다(건물 안 제외, 길에서 밀어내기, 가까운 길 쪽을 봄). 모양,방향은 추정(estimated).

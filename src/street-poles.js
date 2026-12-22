@@ -15,6 +15,7 @@
 import * as THREE from './three-ns.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, heroExclusionIndex, TIME_MACHINE_RECONSTRUCTIONS } from './districts.js';
 import { HAN_RIVER_SPINE } from './hanriver.js';
+import { dressRoad } from './props/streetlights.js';
 import { createStreetProps, pip, hash, CELL, segD, run, mergeParts, gridSteps, warm, Mmax, Mmin, Mabs, Mhypot, Matan2, Mfloor } from './street-props.js';
 
 // 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
@@ -186,6 +187,7 @@ export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새
     onDispose() { scene.remove(wires); wireGeo.dispose(); wireMat.dispose(); wireN = 0; },
   });
 
+  dressRoad(scene, props.mesh, 'pole');
   // 읽는 곳 없던 props.wires 노출 제거
   return Object.defineProperty(props, 'wireCount', { get: () => wireN }); // 전선 쌍 수(쌍당 2가닥)
 }

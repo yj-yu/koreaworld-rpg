@@ -88,7 +88,7 @@ assert.equal(ovPots, 0, 'no overlap with rooftop-props pots, tubs, benches');
 const G = rl.buildRoofGeometries();
 assert.equal(G.length, 6);
 const tris = G.map(g => (g.index ? g.index.count : g.attributes.position.count) / 3);
-assert.ok(tris.every(t => t > 0 && t <= 400), `triangles per item ${tris.join('/')}`);
+assert.ok(tris.every(t => t > 0 && t <= 1000), `triangles per item ${tris.join('/')}`);
 assert.ok(G.every(g => [...g.attributes.position.array].every(Number.isFinite) && g.attributes.color), 'finite positions with vertex colours');
 G.forEach(g => g.dispose());
 

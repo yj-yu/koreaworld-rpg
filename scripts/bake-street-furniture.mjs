@@ -3,7 +3,7 @@
  * bake-street-furniture.mjs, 실제 벤치,휴지통,공중화장실 위치(OSM, Overture)에 소품을 굽는다(public/chunks/bake.json, 런타임 JS 0 B).
  *   입력: raw/overture/street-furniture.json (scripts/fetch-overture-street-furniture.py, base/infrastructure class bench|waste_basket|toilets, ODbL, 실내,지하 제외).
  *   슬롯: 벤치 = park-bench-illustrative-front-stretcher-gussets-vc(148, E 키로 앉기 가능), 휴지통 = park-litter-bin-illustrative-service-hinges(58),
- *         화장실 = public-toilet(150, scripts/gen-public-toilet-glb.mjs, 모양은 일반형 예시).
+ *         화장실 = public-toilet(150, scripts/gen-facility-props.mjs, 모양은 일반형 예시).
  *   규칙: 점이 건물(청크 풋프린트) 안이면 뺌(실내,건물 자체). 차도(c <= 5) 안이면 가장자리 밖(반폭 + 여유)으로 밀고, 보행로(c 6,7) 위면 가장자리로 비킴.
  *     방향 = 20 m 안 가장 가까운 길(보행로 포함) 쪽을 봄(벤치 앉는 쪽, 휴지통 투입구, 화장실 출입구). OSM direction 태그가 있으면 그것.
  *     화장실은 6 x 4 m 사각형 귀퉁이까지 건물,길과 떨어져야 하고 땅 높낮이 0.6 m 이하. 같은 종류 1.5 m 안 중복은 하나만.

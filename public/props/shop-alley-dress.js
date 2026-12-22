@@ -1,0 +1,62 @@
+// 가게 앞, 벽, 골목 소품에 새 모양과 세 버전을 입힌다. 자리 계산과 인스턴스 메시는 그대로 두고(src의 화분, 입간판, 간판, 실외기 층과 public의 가게 앞, 창 살림, 파라솔 층) 지오메트리만 여기서 만든다.
+//   모양: shop-alley-shapes.js(코드), 실외기와 오토바이는 public/models GLB. 가까이/멀리 전환: ../app-ext/prop-levels.js
+//   인스턴스마다 다른 모양(대야 있음, 입간판 그림)은 모프 대신 인스턴스 색 한 칸에 실어 셰이더가 고른다: 모프가 있으면 세 버전을 한 번에 그릴 수 없다.
+import { toGeometry } from './shop-alley-kit.js';
+import * as S from './shop-alley-shapes.js';
+import { INST, glbPart, levels, noModel, patch, tint } from './prop-dress.js';
+import { bareAt } from '../lib/tree-season.js';
+
+const swap = (mesh, g) => { mesh.geometry = g; mesh.boundingSphere = null; if (mesh.count) mesh.computeBoundingSphere(); };
+const geo = (T, fn, lv, o, x) => toGeometry(T, S.shape(fn, lv, o), x);
+
+/** 골목 화분 무리(src/alley-pots.js): 인스턴스 색 b < .5면 대야를 접는다 */
+export function pots(T, { mesh }, { scene }) {
+  const o = { dry: bareAt() }, g = lv => geo(T, S.pots, lv, o, { extra: 'part' }), std = g(1);
+  patch(mesh.material, 'alley-pots', 'attribute float part;', [['color_vertex', tint('0.')], ['begin_vertex', '#include <begin_vertex>\nif (part > .5 && iCol.b < .5) transformed = vec3(.4, .1, 0.);']]);
+  mesh.name = 'alley-pots'; swap(mesh, std);
+  const L = levels(scene, mesh, () => g(2), g(0));
+  return { dispose() { L.dispose(); std.dispose(); } };
+}
+/** A형 입간판(src/sidewalk-boards.js): 인스턴스 색 r = 그림 번호 */
+export function boards(T, { mesh }, { scene }, texts) {
+  const map = mesh.material.map, cv = map.image, c = cv.getContext?.('2d'), K = texts.length;
+  if (c) { S.paintBoards(c, texts, cv.width / K, cv.height); map.needsUpdate = true; }
+  const g = lv => { const a = geo(T, S.board, lv, null, { extra: 'part' }); a.setAttribute('uv', new T.BufferAttribute(S.boardUv(a), 2)); a.deleteAttribute('part'); return a; }, std = g(1);
+  patch(mesh.material, 'sidewalk-boards', '', [['uv_vertex', `#include <uv_vertex>\n${INST}\n#ifdef USE_MAP\nvMapUv.x += floor(iCol.r * ${K}.) / ${K}.;\n#endif`], ['color_vertex', 'vColor = vec4(1.);\n#ifdef USE_COLOR\nvColor.rgb = color;\n#endif']]);
+  mesh.name = 'sidewalk-boards'; swap(mesh, std);
+  const L = levels(scene, mesh, () => g(2), g(0));
+  return { dispose() { L.dispose(); std.dispose(); } };
+}
+/** 가게 칸 차양(src/projecting-signs.js 항목 가운데 s[0] = 1.7): 간판 판을 늘여 쓰던 상자 대신 따로 그린다 */
+export function awnings(T, api, { scene, streamer }) {
+  const MAX = 1500, g = lv => geo(T, S.stallAwning, lv), std = g(1), mat = new T.MeshLambertMaterial({ vertexColors: true }), mesh = new T.InstancedMesh(std, mat, MAX);
+  // 밤에는 가게 불빛이 천을 비춘다(추정: 상가 앞 소품과 같은 세기, public/props/shop-fronts.js SPILL)
+  mat.emissive.setRGB(1, .86, .68); Object.defineProperty(mat, 'emissiveIntensity', { get: () => .045 * Math.min(1, Math.max(0, (streamer?.mats?.shop?.emissiveIntensity || 0) - .1)) });
+  const M = new T.Matrix4(), Z = new T.Matrix4().makeScale(0, 0, 0), Q = new T.Quaternion(), UP = new T.Vector3(0, 1, 0), P = new T.Vector3(), V = new T.Vector3(), C = new T.Color();
+  mesh.name = 'stall-awnings'; mesh.receiveShadow = true; mesh.setColorAt(0, C.setRGB(1, 1, 1)); mesh.count = 0; scene.add(mesh);
+  const draw = api.skin = items => {
+    let n = 0;
+    items.forEach((it, i) => {
+      if (it.s?.[0] !== 1.7) return;
+      api.mesh.setMatrixAt(i, Z); if (n >= MAX) return;
+      const nx = Math.cos(it.yaw), nz = -Math.sin(it.yaw);
+      mesh.setMatrixAt(n, M.compose(P.set(it.x + nx * .25, it.y, it.z + nz * .25), Q.setFromAxisAngle(UP, Math.atan2(nx, nz)), V.set(it.s[2] * .27 / S.AWN.L, 1, 1))); mesh.setColorAt(n++, C.setRGB(...it.col));
+    });
+    mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; if (n) mesh.computeBoundingSphere();
+  };
+  draw(api.items); api.mesh.instanceMatrix.needsUpdate = true;
+  const L = levels(scene, mesh, () => g(2), g(0));
+  return { dispose() { L.dispose(); api.skin = null; scene.remove(mesh); mesh.dispose(); std.dispose(); mat.dispose(); } };
+}
+/** 벽 실외기와 2층 창살(src/wall-units.js): 모델 파일 wall-ac-unit에 벽 뒤로 접은 창살을 붙인다 */
+export function units(T, { mesh }, { scene }) {
+  let L, dead = false, std;
+  const g = s => glbPart(`wall-ac-unit${s}`).then(a => join(T, a, toGeometry(T, { k: S.shape(S.unitBars, 1), flip: true })));
+  g('').then(a => { if (dead) return a.dispose(); mesh.name = 'wall-units'; swap(mesh, std = a); L = levels(scene, mesh, () => g('-hi'), () => g('-far')); }).catch(noModel('wall-ac-unit'));
+  return { dispose() { dead = true; L?.dispose(); std?.dispose(); } };
+}
+function join(T, a, b) {
+  const g = new T.BufferGeometry(), n = a.attributes.position.count;
+  for (const k of ['position', 'normal', 'color']) { const v = new Float32Array((n + b.attributes.position.count) * 3); for (const [s, o] of [[a.attributes[k], 0], [b.attributes[k], n]]) for (let i = 0; i < s.count; i++) { v[(o + i) * 3] = s.getX(i); v[(o + i) * 3 + 1] = s.getY(i); v[(o + i) * 3 + 2] = s.getZ(i); } g.setAttribute(k, new T.BufferAttribute(v, 3)); }
+  g.setIndex([...a.index ? a.index.array : Array(n).keys(), ...[...b.index.array].map(i => i + n)]); a.dispose(); b.dispose(); return g;
+}

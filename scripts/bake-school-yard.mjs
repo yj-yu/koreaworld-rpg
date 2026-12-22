@@ -12,7 +12,7 @@
  *   estimated: procedural. Line layout and colours are generic, not surveyed per school.
  *   Surface: plates whose rectangle reads mostly artificial turf in the Sentinel-2 ground classes (public/korea/sg_*.bin,
  *   scripts/build-korea-school-grounds.py; turf >= 35% of 10 m points and more than dirt) go to slot school-yard-turf
- *   (scripts/gen-school-yard-turf-glb.mjs, same plate with a green top). All others stay masato.
+ *   (scripts/gen-facility-props.mjs, same plate with turf and a urethane track). All others stay masato.
  * Usage: node scripts/bake-school-yard.mjs [--check] [--dir <chunks folder>]
  */
 import fs from 'node:fs';

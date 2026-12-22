@@ -1,32 +1,10 @@
-// Public bike stations: rack, posts and kiosk come from models/ddareungi-station.glb. Its three simple bikes give way to the bicycle
+// Public bike stations: rack, posts and kiosk come from models/ddareungi-station.glb, the bikes are the bicycle
 // the player rents (bicycle.js share): detailed right beside the player, plain up to a street's width, an outline further away.
 // Loaded by app-ext/rooftops.js.
 import { bikeGeometry, detailed, zoomed } from './bicycle.js';
 
 // Docks in use, [x, yaw]. The bikes stand at an angle, so a full 1.7 m bicycle keeps to the depth of the station.
 const DOCKED = [[-1.35, .33], [-.45, .30], [1.35, .345]], WHEEL = .55, FRONT = -.17, CLOSE = 12, NEAR = 32, FAR = 260;
-
-// Vertices that belong to the simple bikes: separate parts in front of the rack, apart from the kiosk at the left end.
-function oldBikes(pos, index) {
-  const up = [], ids = new Map(), n = pos.count, find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
-  for (let i = 0; i < n; i++) {
-    const k = [pos.getX(i), pos.getY(i), pos.getZ(i)].map(v => Math.round(v * 2e4)).join();
-    if (!ids.has(k)) ids.set(k, i);
-    up[i] = ids.get(k);
-  }
-  for (let i = 0; i < index.length; i += 3) for (const j of [1, 2]) up[find(index[i + j])] = find(index[i]);
-  const front = new Map();
-  for (let i = 0; i < n; i++) { const r = find(i); if (pos.getZ(i) > -.36 && pos.getX(i) > -1.9) front.set(r, 1); }
-  return i => front.has(find(i));
-}
-
-// The station without its simple bikes, in place.
-export function emptyRack(THREE, g) {
-  const old = g.index.array, bike = oldBikes(g.attributes.position, old), I = [];
-  for (let i = 0; i < old.length; i += 3) if (!bike(old[i])) I.push(old[i], old[i + 1], old[i + 2]);
-  g.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1));
-  return g;
-}
 
 // Bikes for the stations of an instanced mesh. `material` is the opaque vertex-colour material of the street props.
 export function dockBikes(THREE, scene, stations, material) {

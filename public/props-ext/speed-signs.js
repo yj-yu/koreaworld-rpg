@@ -7,6 +7,7 @@
 //   paint or on another solid thing. Real sign positions are not in the data: the spots are estimates.
 //   Drawing: one instanced mesh (+1 draw call within 300 m, 180 m on the low tier); the number cell rides in instance colour r.
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { roadModel, roadLevels } from '../app-ext/road-models.js';
 const R = 300, RLOW = 180, MAX = 160, AT = 22, MIN_L = 60;
 const forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
 export const VALUES = [30, 40, 50, 60, 70, 80, 90, 100, 110];
@@ -26,27 +27,6 @@ export function signSpots(row, oneWay) {
   return oneWay ? [fw] : [fw, bw];
 }
 
-function signGeometry(THREE) {
-  const parts = [];
-  const pole = new THREE.CylinderGeometry(.04, .045, 2.95, 8); pole.translate(0, 1.475, 0); parts.push([pole, [.68, .7, .72], false]);
-  const back = new THREE.CylinderGeometry(.3, .3, .02, 28); back.rotateX(Math.PI / 2); back.translate(0, 2.6, .05); parts.push([back, [.62, .64, .66], false]);
-  const face = new THREE.CircleGeometry(.3, 28); face.translate(0, 2.6, .062); parts.push([face, [1, 1, 1], true]);
-  for (const y of [2.42, 2.78]) { const b = new THREE.BoxGeometry(.1, .04, .05); b.translate(0, y, .025); parts.push([b, [.5, .5, .52], false]); }
-  const P = [], C = [], U = [], I = [];
-  for (const [g, rgb, tex] of parts) {
-    const g2 = g.index ? g.toNonIndexed() : g, p = g2.attributes.position.array, uv = g2.attributes.uv?.array, o = P.length / 3;
-    for (let i = 0; i < p.length; i++) P.push(p[i]);
-    for (let i = 0; i < p.length / 3; i++) { C.push(...rgb); I.push(o + i); U.push(tex ? uv[i * 2] : -1, tex ? uv[i * 2 + 1] : -1); }
-    if (g2 !== g) g2.dispose();
-    g.dispose();
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  g.setIndex(I); g.computeVertexNormals();
-  return g;
-}
 // 3 x 3 atlas of sign faces: white disc, red ring, black numerals (Korean regulatory sign 224)
 function faceTexture(THREE) {
   const S = 160, cv = document.createElement('canvas'); cv.width = cv.height = S * 3;
@@ -64,7 +44,7 @@ function faceTexture(THREE) {
 
 export function createSpeedSigns({ THREE }, scene) {
   const G = () => globalThis.__game, o3 = new THREE.Object3D(), col = new THREE.Color();
-  let J = null, grid = null, mesh = null, key = '', dead = 0, colls = [];
+  let J = null, grid = null, mesh = null, levels = null, key = '', dead = 0, colls = [];
   const per = new Map(), why = { cand: 0, notRoad: 0, noKerb: 0, blocked: 0, near: 0, avoid: 0 };
   fetch(new URL('data/speed-limits.json', document.baseURI)).then(r => r.json()).then(j => { J = j; key = ''; }, () => {});
   // map roads by 250 m cell of their sign points (built once)
@@ -120,8 +100,9 @@ export function createSpeedSigns({ THREE }, scene) {
       s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.) diffuseColor *= texture2D(map, vMapUv);\n#endif');
     };
     mat.customProgramCacheKey = () => 'speed-signs';
-    mesh = new THREE.InstancedMesh(signGeometry(THREE), mat, MAX); mesh.name = 'speed-signs'; mesh.frustumCulled = false; mesh.castShadow = true;
+    mesh = new THREE.InstancedMesh(roadModel(THREE, 'speed'), mat, MAX); mesh.name = 'speed-signs'; mesh.frustumCulled = false; mesh.castShadow = true;
     mesh.setColorAt(0, col.setRGB(0, 0, 0));
+    levels = roadLevels(THREE, scene, mesh, 'speed', true);
   }
   function rebuild(px, pz) {
     const g = G(), coll = g.streamer.collider, ex = coll.extra;
@@ -172,6 +153,7 @@ export function createSpeedSigns({ THREE }, scene) {
       dead = 1; clearInterval(tick);
       const ex = G()?.streamer?.collider?.extra;
       if (ex) for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
+      levels?.dispose();
       if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.map?.dispose(); mesh.material.dispose(); mesh.dispose?.(); }
     },
   };

@@ -123,21 +123,28 @@ const G = sf.buildShopFrontGeometries();
   m.material.dispose();
 }
 const tris = G.map(g => (g.index ? g.index.count : g.attributes.position.count) / 3);
-assert.ok(tris.every(t => t > 0 && t <= 300), `triangles ${tris.join('/')}`);
+// 메시 0 = 셔터 함 + 유리문(보통 것 1,000 이하), 1 = 셔터 + 과일 진열대(3,000 이하), 2 = 탁자. 예산: design-principle/static-assets/README.md
+assert.ok(tris.every((t, i) => t > 0 && t <= [1000, 3000, 300, 12][i]), `triangles ${tris.join('/')}`);
+const lv = [2, 0].map(l => sf.buildShopFrontGeometries(l).map(g => g.index.count / 3));
+lv[0].forEach((t, i) => { assert.ok(t > tris[i] && t <= [2000, 6000][i], `detailed ${t}`); assert.ok(lv[1][i] < tris[i] && lv[1][i] <= [300, 900][i], `far ${lv[1][i]}`); });
 
-// Use the actual merged scooter, including the wheel tread and luggage, to
-// check the clearance reserved by the placement code at every heading.
+// The parked scooter files (scripts/gen-parked-scooter.mjs): every version fits the clearance reserved by the placement code
 {
-  const { position, normal, bikePart } = G[3].attributes;
-  const tires = [Infinity, Infinity];
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
-    assert.ok(Math.hypot(x,z) < R.bike && y >= -1e-6, 'parked scooter fits its space');
-    assert.ok(new THREE.Vector3().fromBufferAttribute(normal, i).lengthSq() > .99, 'no degenerate normals');
-    if (bikePart.getX(i) === 1) tires[+(z > 0)] = Math.min(tires[+(z > 0)], y);
+  const { parseGlbGeometries } = await import('../src/glb-lite.js');
+  for (const [v, cap] of [['', 3000], ['-hi', 6000], ['-far', 900]]) {
+    const b = fs.readFileSync(`public/models/parked-scooter${v}.glb`), g = Object.values(parseGlbGeometries(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)))[0];
+    const { position, normal, color } = g.attributes, low = [Infinity, Infinity]; let paint = 0;
+    assert.ok(g.index.count / 3 <= cap, `scooter${v} triangles ${g.index.count / 3}`);
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+      assert.ok(Math.hypot(x, z) < R.bike + .05 && y >= -1e-6, 'parked scooter fits its space');
+      assert.ok(new THREE.Vector3().fromBufferAttribute(normal, i).lengthSq() > .98, 'no degenerate normals');
+      if (Math.abs(z - (z > 0 ? .655 : -.66)) < .15) low[+(z > 0)] = Math.min(low[+(z > 0)], y);
+      paint += color.getX(i) === 1 && color.getY(i) === 1 && color.getZ(i) === 1;
+    }
+    assert.ok(low.every(y => Math.abs(y) < .02), `both tires touch the ground ${low}`);
+    assert.ok(paint > 50, 'painted panels take the instance colour');
   }
-  assert.ok(tires.every(y => Math.abs(y) < 1e-6), 'both tires touch the ground');
-  assert.ok(position.count <= 272, 'vertex budget of the original street scooter');
 }
 
 // 런타임: c_0_0, 밤 → 낮 전환
@@ -178,7 +185,7 @@ assert.equal(scene.children.length, 0, 'dispose');
     globalThis.__game = { surfaceAt: x => { calls++; return 2 + .07 * x; } };
     const rider = { x: 0, y: 2, z: 0, yaw: 0, _cid: 'dl:0', pts: [0,0,0,4] };
     layer.props([rider], false);
-    const scooter = scene.children.find(m => m.geometry.attributes.bikePart);
+    const scooter = scene.children.find(m => m.name === 'npc-parked-scooter');
     assert.ok(scooter && scooter.count === 1 && scooter.instanceMatrix.count === 8);
     const a = new THREE.Matrix4(), b = new THREE.Matrix4();
     scooter.getMatrixAt(0, a);

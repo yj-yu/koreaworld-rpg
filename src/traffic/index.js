@@ -11,7 +11,7 @@ import { InstancedBufferAttribute } from 'three';
 import { finishCar, fleetTurn, carWet } from '../fleet/exterior.js';
 import { parkedGeometry, loadTrafficPack as _loadTrafficPack } from '../fleet/models.js';
 export { setFleetSpecs } from '../fleet/specs.js';
-import { setTrafficMeta, getTrafficMeta, patchShader, colorPart } from '../props/streetlights.js';
+import { setTrafficMeta, getTrafficMeta, patchShader, colorPart, dressRoad } from '../props/streetlights.js';
 import { key as cellKey } from '../props/streetlight-placement.js';
 export { createStreetlights } from '../props/streetlights.js';
 export { createBusStops } from '../props/bus-stops.js';
@@ -542,6 +542,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     poleMesh.geometry.dispose(); lampMesh.geometry.dispose();
     stripSignBlade(glb.Structure);
     poleR.geometry = poleMesh.geometry = glb.Structure; lampMesh.geometry = glb.Lenses;
+    dressRoad(scene, poleR, 'signal');
     lampMesh.material = glbLensMat; glbSignalReady = true;
     if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
     return true;

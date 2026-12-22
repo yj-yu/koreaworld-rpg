@@ -1021,12 +1021,13 @@ export function createCarjack(g) {
     camera.quaternion.multiply(turnQ.setFromEuler(head.set(-pit, c.yaw, 0, 'YXZ')));
   }
   function setFp(on) {
+    if(st.airView)return st.airView.next();
     if (st.mode === 'fly' || jack) return;
     fp = on; toast(!fp ? T.fpOff : D.body.classList.contains('mb-touch') ? '1인칭 시점 (시점 버튼으로 되돌리기)' : T.fpOn);
     if (!fp) restoreFp();
   }
   function restoreFp() {
-    if (hidMe) { const p = g.getPerson(); if (p) p.visible = st.mode !== 'drive'; hidMe = false; }
+    if (hidMe) { const p = g.getPerson(); if (p) p.visible = st.mode !== 'drive' && !st.hallEye; hidMe = false; }
     leaveCabin();
   }
   // 오토바이(스쿠터)를 몰 때는 내 아바타를 안장에 앉힌다. 1인칭이면 숨긴다.
@@ -1132,6 +1133,10 @@ export function createCarjack(g) {
     }
   }
   function stepFp(dt) {
+    if(st.airView){
+      if(fp){fp=false;restoreFp();}
+      return;
+    }
     if (!fp || jack || exitA || st.mode === 'fly' || G().traffic?.riding) { restoreFp(); return; }
     if (st.mode !== 'drive') leaveCabin();
     const cp = cos(st.camPitch);
@@ -1192,7 +1197,10 @@ export function createCarjack(g) {
   const mbtn = (txt, bottom, fn, cap) => { const b = Object.assign(D.createElement('button'), { type: 'button' }, cap ? { innerHTML: `<b>${txt}</b><small>${cap}</small>`, className: 'mb-ext mb-cap', ariaLabel: cap } : { textContent: txt, className: 'mb-ext' }); /* 5차 비평: 이름 없는 단추는 작은 글을 단다 */ b.style.cssText = css + `display:none;right:12px;bottom:${bottom}px;width:46px;height:46px;border-radius:23px;border:1px solid rgba(255,255,255,.35);background:rgba(20,22,28,.72);font-size:20px;touch-action:manipulation`; b.onclick = e => { e.stopPropagation(); fn(); b.blur(); }; (D.getElementById?.('mb-ctx') || D.body).appendChild(b); return b; }; // 처음부터 오른쪽 세로 줄에 (나중에 옮겨지며 자리가 뛰지 않게)
   const mbFp = mbtn('👁', 300, () => setFp(!fp), '시점'), mbRadio = mbtn('📻', 352, () => radioOn(station + 1), '라디오');
   mbFp.id = 'mb-btn-view';
-  const syncMb = () => { const cx = D.getElementById?.('mb-ctx'), t = D.body.classList.contains('mb-touch') && !!cx; if (cx && mbFp.parentElement !== cx) cx.append(mbFp, mbRadio); /* 6차: 터치 모듈보다 먼저 오면 body에 붙어 미니맵 위에 보이던 것 (오른쪽 줄이 생기면 옮기고 그 전에는 숨김) */ mbFp.style.display = t && (st.mode === 'walk' || st.mode === 'drive') ? 'block' : 'none'; mbRadio.style.display = t && st.mode === 'drive' ? 'block' : 'none'; };
+  const syncMb = () => {
+    const cx = D.getElementById?.('mb-ctx'), t = D.body.classList.contains('mb-touch') && !!cx;
+    if(t)mbFp.classList.toggle('air-view',!!st.airView);
+    if (cx && mbFp.parentElement !== cx) cx.append(mbFp, mbRadio); /* 6차: 터치 모듈보다 먼저 오면 body에 붙어 미니맵 위에 보이던 것 (오른쪽 줄이 생기면 옮기고 그 전에는 숨김) */ mbFp.style.display = t && (st.mode === 'walk' || st.mode === 'drive') ? 'block' : 'none'; mbRadio.style.display = t && st.mode === 'drive' ? 'block' : 'none'; };
 
   // ---- 스턴트 점프: 운전 중 0.7초 넘게 공중에 떠 있다 착지하면 보너스 ----
   let air = 0, airMax = 0;
@@ -1522,7 +1530,7 @@ export function createCarjack(g) {
   // ---- 키 ----
   addEventListener('keydown', e => {
     if (e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '')) return;
-    if (e.code === 'KeyC' && st.mode !== 'fly') setFp(!fp);
+    if (e.code === 'KeyC' && !st.airView && st.mode !== 'fly') setFp(!fp);
     else if (e.code === 'KeyR' && st.mode === 'drive' && !C.raceMode) radioOn(station + 1);
     else if (e.code === 'KeyP' && st.mode === 'drive') { if (e.shiftKey) cycleNeon(); else repaint(); }
   });

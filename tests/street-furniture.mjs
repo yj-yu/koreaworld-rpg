@@ -58,7 +58,12 @@ try {
   assert.ok(page?.visible && page.isBatchedMesh);
   assert.deepEqual(snapshot(),direct);
   assert.deepEqual(coll.propObstacles,obstacles);
-  assert.ok(page.geometry.index.array instanceof Uint16Array);
+  // Two bytes per index while the page is small enough; three versions of every prop can take it past 65,535 vertices
+  const verts = page.geometry.attributes.position.count, wide = verts > 65535;
+  assert.equal(page.geometry.index.array.BYTES_PER_ELEMENT, wide ? 4 : 2);
+  const pageMB = [...Object.values(page.geometry.attributes), page.geometry.index].reduce((n, a) => n + a.array.byteLength, 0) / 1048576;
+  assert.ok(pageMB < 16, `prop page takes ${pageMB.toFixed(1)} MB`);
+  if (process.env.PAGE) console.log(verts, page.geometry.index.count, pageMB);
   const packed = source().filter(m=>m.streetBatch===page);
   assert.ok(packed.length>10);
   assert.ok(packed.every(m=>!m.visible));

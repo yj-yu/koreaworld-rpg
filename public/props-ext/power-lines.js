@@ -2,65 +2,22 @@
 // 탑: 절차적 격자 철탑 한 모양(높이 50 m 기준, 탑마다 h/50 배), InstancedMesh 1개. 2성 이중회선 팔 3단과 맨 위 가공지선 꼭대기.
 // 선: 팔 끝 애자 아래 6가닥 + 꼭대기 2가닥, 경간마다 처짐 3 % 포물선(추정), LineSegments 1개.
 // 플레이어 3 km 안만 그리고, 300 m 움직일 때마다 다시 만든다.
-const H0 = 50, R2 = 9e6;
-// 팔 높이(비율), 팔 길이(m), 애자 길이(m)
-const ARMS = [[.66, 7.5], [.78, 9], [.9, 7.5]], INS = 3;
-
-function towerGeo(THREE) {
-  const P = [], I = [];
-  const beam = (a, b, w) => {
-    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d);
-    const u = d.map(v => v / L), r = Math.abs(u[1]) < .9 ? [0, 1, 0] : [1, 0, 0];
-    let p = [u[1] * r[2] - u[2] * r[1], u[2] * r[0] - u[0] * r[2], u[0] * r[1] - u[1] * r[0]];
-    const pl = Math.hypot(...p); p = p.map(v => v / pl * w);
-    const q = [u[1] * p[2] - u[2] * p[1], u[2] * p[0] - u[0] * p[2], u[0] * p[1] - u[1] * p[0]];
-    const o = P.length / 3;
-    for (const e of [a, b]) for (const [s, t] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) P.push(e[0] + p[0] * s + q[0] * t, e[1] + p[1] * s + q[1] * t, e[2] + p[2] * s + q[2] * t);
-    for (let k = 0; k < 4; k++) { const k1 = (k + 1) % 4; I.push(o + k, o + k1, o + 4 + k1, o + k, o + 4 + k1, o + 4 + k); }
-  };
-  // 다리: 바닥 반폭 4.2 m, 몸통 꼭대기(0.9 H) 반폭 1.1 m
-  const hw = y => 4.2 + (1.1 - 4.2) * Math.min(1, y / (H0 * .9));
-  const lv = [0, 6, 12, 18, 24, 29, 33, 37, 41, 45];
-  const C = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
-  for (const [sx, sz] of C) beam([sx * hw(0), 0, sz * hw(0)], [sx * hw(45), 45, sz * hw(45)], .22);
-  for (let i = 0; i < lv.length - 1; i++) {
-    const y0 = lv[i], y1 = lv[i + 1], w0 = hw(y0), w1 = hw(y1);
-    for (let k = 0; k < 4; k++) {
-      const [ax, az] = C[k], [bx, bz] = C[(k + 1) % 4];
-      beam([ax * w1, y1, az * w1], [bx * w1, y1, bz * w1], .1);
-      beam([ax * w0, y0, az * w0], [bx * w1, y1, bz * w1], .07);
-      beam([bx * w0, y0, bz * w0], [ax * w1, y1, az * w1], .07);
-    }
-  }
-  // 팔: 로컬 X 양쪽(선은 로컬 Z 방향)
-  for (const [f, L] of ARMS) {
-    const y = H0 * f, w = hw(Math.min(y, 45));
-    for (const s of [1, -1]) {
-      beam([s * w, y, -1], [s * (w + L), y, 0], .1); beam([s * w, y, 1], [s * (w + L), y, 0], .1);
-      beam([s * w, y - 2.2, 0], [s * (w + L), y, 0], .08);
-      beam([s * (w + L), y, 0], [s * (w + L), y - INS, 0], .12);
-    }
-  }
-  // 꼭대기 가공지선 받침
-  for (const s of [1, -1]) beam([s * hw(45), 45, 0], [s * 3.2, H0, 0], .1);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
-  return g;
-}
+import { TOWER, roadModel, roadLevels } from '../app-ext/road-models.js';
+const { H: H0, ARMS, INS, half: hw } = TOWER, R2 = 9e6;
 // 선 매다는 점(로컬, 높이 50 m 기준)
 const hang = (() => {
-  const hw = y => 4.2 + (1.1 - 4.2) * Math.min(1, y / (H0 * .9)), o = [];
+  const o = [];
   for (const [f, L] of ARMS) for (const s of [1, -1]) o.push([s * (hw(Math.min(H0 * f, 45)) + L), H0 * f - INS]);
   o.push([3.2, H0], [-3.2, H0]);
   return o;
 })();
 
 export function createPowerLines({ THREE }, scene, heightAt) {
-  let D = null, key = '', tw = null, wl = null, lp = null, api = null;
-  const geo = towerGeo(THREE), mat = new THREE.MeshStandardMaterial({ color: 0x9ea3a8, metalness: .35, roughness: .6 });
+  let D = null, key = '', tw = null, levels = null, wl = null, lp = null, api = null;
+  const geo = roadModel(THREE, 'tower'), mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .35, roughness: .6 });
   const lmat = new THREE.LineBasicMaterial({ color: 0x575b60 });
   fetch(new URL('data/power-lines.json', document.baseURI)).then(r => r.json()).then(j => { D = j; key = ''; if (lp) api.update(lp[0], lp[1]); }, () => {});
-  const clear = () => { tw?.removeFromParent(); tw?.dispose(); wl?.removeFromParent(); wl?.geometry.dispose(); tw = wl = null; };
+  const clear = () => { levels?.dispose(); tw?.removeFromParent(); tw?.dispose(); wl?.removeFromParent(); wl?.geometry.dispose(); tw = wl = levels = null; };
   return api = {
     update(px, pz) {
       lp = [px, pz];
@@ -75,6 +32,7 @@ export function createPowerLines({ THREE }, scene, heightAt) {
       let n = 0;
       for (const [i, g] of near) { const [x, z, h, yaw] = T[i], s = h / H0; q.setFromAxisAngle(up, yaw); tw.setMatrixAt(n++, m.compose(v.set(x, g, z), q, sc.set(s, s, s))); }
       scene.add(tw);
+      levels = roadLevels(THREE, scene, tw, 'tower');
       // 선: 양 끝 탑의 같은 번호 매다는 점끼리, 선 방향에 맞춰 좌우를 맞춘다
       const P = [];
       const pt = (i, g, j, flip) => { const [x, z, h, yaw] = T[i], s = h / H0, [lx, ly] = hang[j], c = Math.cos(yaw), sn = Math.sin(yaw), X = lx * s * flip; return [x + X * c, g + ly * s, z - X * sn]; };

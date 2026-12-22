@@ -208,7 +208,7 @@ Place authored native static meshes in `Content/KOOP/Art` and register them in t
   "models/villa-stair-entry": {
     "ultra": {
       "package": "/Game/KOOP/Art/Residential/SM_VillaEntry",
-      "baseSha256": "dcedb618bffed54cbbd2a239ed0b11861dfdb912cbd80261e9ca8041e9270aa3",
+      "baseSha256": "845deac1b2c5fd9171376ce8ea2e07e850984fa8f942453ffe6cddbac4248939",
       "license": "REPLACE_WITH_REVIEWED_TERMS",
       "credit": "REPLACE_WITH_CREATOR"
     }

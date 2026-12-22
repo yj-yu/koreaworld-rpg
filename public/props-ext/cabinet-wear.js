@@ -120,7 +120,7 @@ export function patchCabinet(mat, tex, l, d) {
     s.uniforms.uWear = { value: tex };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCwP,vCwN,vCwC;varying float vCwS;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCwP=position;vCwN=normal;vCwC=color;\n#ifdef USE_INSTANCING\nvCwS=fract(sin(dot(instanceMatrix[3].xz,vec2(12.9898,78.233)))*43758.5453);\n#else\nvCwS=.5;\n#endif');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCwP=position;vCwN=normal;vCwC=color;\n#ifdef USE_INSTANCING\nvCwS=fract(sin(dot(instanceMatrix[3].xz,vec2(12.9898,78.233)))*43758.5453);\n#elif defined(USE_BATCHING)\nvCwS=fract(sin(dot(batchingMatrix[3].xz,vec2(12.9898,78.233)))*43758.5453);\n#else\nvCwS=.5;\n#endif');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform sampler2D uWear;varying vec3 vCwP,vCwN,vCwC;varying float vCwS;

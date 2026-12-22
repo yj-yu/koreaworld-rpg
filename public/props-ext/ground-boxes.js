@@ -10,6 +10,7 @@
 //   the spacing (about 100 m per side at full share) and the cabinet sizes are estimates. No operator logo or asset number.
 //   Drawing: one instanced mesh (+1 draw call within 300 m). Each box is solid (a rotated collider box in the streamer extra list).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player by itself.
+import { roadModel, roadLevels } from '../app-ext/road-models.js';
 import { drawCabinetAtlas, patchCabinet } from './cabinet-wear.js';
 const R = 300, MAX = 320, SLOT = 20, BASE = 100;
 const RATE = { 중구: .869, 강남구: .767, 종로구: .755, 송파구: .729, 서초구: .7, 금천구: .48, 은평구: .467, 서대문구: .423, 관악구: .389, 구로구: .372, 도봉구: .371, 중랑구: .347, 동대문구: .329, 강북구: .308 };
@@ -74,47 +75,9 @@ export function slots(way, rate, seed) {
   return out;
 }
 
-const merge = (THREE, parts) => {
-  const P = [], C = [], I = [];
-  for (const [g, rgb] of parts) {
-    const g2 = g.index ? g.toNonIndexed() : g, p = g2.attributes.position.array, o = P.length / 3;
-    for (let i = 0; i < p.length; i++) P.push(p[i]);
-    for (let i = 0; i < p.length / 3; i++) C.push(...rgb);
-    for (let i = 0; i < p.length / 3; i++) I.push(o + i);
-    if (g2 !== g) g2.dispose();
-    g.dispose();
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-  g.setIndex(I);
-  g.computeVertexNormals();
-  return g;
-};
-// local: x along the road (length), z across (+z toward the road), y up from the pavement
-function cabinetGeometry(THREE) {
-  const { l, d, h } = BOX, parts = [], B = (w, hh, dd, x, y, z, rgb) => { const g = new THREE.BoxGeometry(w, hh, dd); g.translate(x, y + hh / 2, z); parts.push([g, rgb]); };
-  const body = [1, 1, 1], seam = [.3, .32, .3], vent = [.5, .52, .5], base = [.72, .72, .7];
-  B(l + .16, .12, d + .16, 0, 0, 0, base);                     // concrete plinth
-  B(l, h - .17, d, 0, .12, 0, body);                           // cabinet
-  B(l + .06, .05, d + .06, 0, h - .05, 0, body);              // roof lip
-  B(l - .06, .04, d - .06, 0, h, 0, body);                    // shallow top
-  for (const s of [-1, 1]) {
-    // double doors on both long faces: centre seam, top and bottom shadow lines, handle and lock
-    B(.012, h - .37, .012, 0, .22, s * (d / 2 + .004), seam);
-    for (const y of [.2, h - .2]) B(l - .1, .01, .012, 0, y, s * (d / 2 + .004), seam);
-    for (const x of [-l / 2 + .05, l / 2 - .05]) B(.012, h - .4, .012, x, .2, s * (d / 2 + .004), seam);
-    B(.03, .16, .03, s * .08, .62, s * (d / 2 + .015), [.22, .22, .22]);
-    // vent louvres on the ends
-    for (let i = 0; i < 6; i++) B(.016, .03, d * .55, s * (l / 2 + .006), .5 + i * .07, 0, vent);
-  }
-  // the warning sticker, labels, flyers and dirt are painted by cabinet-wear.js on the door faces (no plate boxes)
-  return merge(THREE, parts);
-}
-
 export function createGroundBoxes({ THREE }, scene) {
   const G = () => globalThis.__game, per = new Map(), o3 = new THREE.Object3D(), col = new THREE.Color();
-  let guAt = null, mesh = null, wear = null, key = '', dead = 0, colls = [], more = 0;
+  let guAt = null, mesh = null, levels = null, wear = null, key = '', dead = 0, colls = [], more = 0;
   fetch(new URL('data/seoul-district-boundaries.json', document.baseURI)).then(r => r.json()).then(j => { guAt = districtIndex(j); key = ''; }, () => {});
   const toLL = (x, z) => { const o = G()?.manifest?.origin; return o ? [o.lat - z / o.kz, o.lon + x / o.kx] : null; };
   // one chunk's box slots, computed once: per slot the fitting shifts [x, y, z, yaw, collider, tint], at least 30 m apart.
@@ -200,9 +163,11 @@ export function createGroundBoxes({ THREE }, scene) {
     }
     if (!mesh) {
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .15 }), cv = document.createElement('canvas');
-      if (drawCabinetAtlas(cv)) { wear = new THREE.CanvasTexture(cv); wear.colorSpace = THREE.SRGBColorSpace; wear.anisotropy = 4; patchCabinet(mat, wear, BOX.l, BOX.d); }
-      mesh = new THREE.InstancedMesh(cabinetGeometry(THREE), mat, MAX);
+      // the door leaves stand 1.1 cm proud of the body, the stickers go on them
+      if (drawCabinetAtlas(cv)) { wear = new THREE.CanvasTexture(cv); wear.colorSpace = THREE.SRGBColorSpace; wear.anisotropy = 4; patchCabinet(mat, wear, BOX.l, BOX.d + .022); }
+      mesh = new THREE.InstancedMesh(roadModel(THREE, 'cabinet'), mat, MAX);
       mesh.name = 'ground-boxes'; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+      mesh.setColorAt(0, col); levels = roadLevels(THREE, scene, mesh, 'cabinet');
     }
     let n = 0;
     for (const [x, y, z, yaw, c, t] of list) {
@@ -235,6 +200,7 @@ export function createGroundBoxes({ THREE }, scene) {
       dead = 1; clearInterval(tick);
       const ex = G()?.streamer?.collider?.extra;
       if (ex) drop(ex, colls);
+      levels?.dispose();
       if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); } wear?.dispose();
     },
   };

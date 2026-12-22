@@ -19,6 +19,8 @@
 // 번들 밖 모듈(public/props, totalJS 밖): 런타임은 src/street-props-bundle.js가 처음 쓸 때 URL로 한 번 받아 make(L)에 공용부를 넘김, 노드 검사는 src/roof-life.js가 같은 L로 묶음
 // L = { THREE(쓰는 클래스만), createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, insideWithMargin, lin }
 import { bareAt } from '../lib/tree-season.js';
+import { attachLevels } from '../app-ext/prop-levels.js';
+import { tank, stair, condenser, dish, rail, bed } from './roof-models.js';
 export function make({ THREE, createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, insideWithMargin, lin }) {
   const { hypot: Mhypot, atan2: Matan2, floor: Mfloor, abs: Mabs, min: Mmin, max: Mmax, round: Mround } = Math;
 
@@ -195,57 +197,18 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
   // 점(a, c)과 선분(중심 x,z, 방향 u, 반길이 hl) 거리
   const segDist = (a, c, x, z, ux, uz, hl) => { const t = Mmax(-hl, Mmin(hl, (a - x) * ux + (c - z) * uz)); return Mhypot(a - x - ux * t, c - z - uz * t); };
 
-  // 로컬 지오메트리(y = 0 바닥, +Z 앞). 인스턴스 크기 s로 늘림
-  const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
-  function buildRoofGeometries() {
-    const W = [1, 1, 1], steel = [0.28, 0.29, 0.3], dark = [0.12, 0.12, 0.13];
-    // 물탱크: 단위 지름 1 × 높이 1(받침 0~0.22, 몸통 0.22~0.95, 돔 뚜껑 ~1), 몸통 흰색(instanceColor로 색), 받침 철제
-    const tank = mergeParts([
-      [new THREE.CylinderGeometry(0.5, 0.5, 0.73, 14, 1, true).translate(0, 0.585, 0), W],
-      [new THREE.CylinderGeometry(0, 0.5, 0.07, 14, 1, true).translate(0, 0.985, 0), W.map(v => v * 0.92)],
-      [box(0.92, 0.04, 0.92, 0, 0.18), steel],
-      ...[[-0.4, -0.4], [0.4, -0.4], [0.4, 0.4], [-0.4, 0.4]].map(([x, z]) => [box(0.05, 0.2, 0.05, x, 0, z), steel]),
-    ]);
-    // 계단실: 단위 상자 + 지붕 판(처마 3cm) + 앞 철문(폭 0.32, 높이 0.76)
-    const stair = mergeParts([
-      [box(1, 0.97, 1), W],
-      [box(1.06, 0.03, 1.06, 0, 0.97), W.map(v => v * 0.8)],
-      [new THREE.PlaneGeometry(0.32, 0.76).translate(0.18, 0.38, 0.502), [0.36, 0.42, 0.4]],
-    ]);
-    // 상업 실외기: 0.9×1.3×0.36m 본체 + 앞 팬 그릴 2개 + 받침 레일
-    const body = lin([0.86, 0.86, 0.82]);
-    const ac = mergeParts([
-      [box(0.9, 1.3, 0.36, 0, 0.08), body],
-      ...[0.45, 1.05].map(y => [new THREE.CircleGeometry(0.19, 12).translate(0, y, 0.182), dark]),
-      ...[-0.12, 0.12].map(z => [box(0.94, 0.08, 0.06, 0, 0, z), steel]),
-    ]);
-    // 위성 안테나: 기둥 0.75m + 팔 + 접시(구면 띠, 지름 약 0.6m, 앙각 약 45°) + LNB
-    const grey = lin([0.82, 0.82, 0.8]);
-    const dish = mergeParts([
-      [box(0.05, 0.75, 0.05), steel],
-      [box(0.3, 0.04, 0.3), steel],
-      // 구 극(+Y)을 위성 반대쪽(0, −sin45, −cos45)으로 돌려 오목면이 앞,위 45°를 봄, 접시 가운데 ≈ (0, 0.85, 0.05)
-      [new THREE.SphereGeometry(0.42, 12, 3, 0, Math.PI * 2, 0, 0.8).rotateX(-Math.PI * 0.75).translate(0, 1.15, 0.35), grey],
-      [new THREE.BoxGeometry(0.03, 0.03, 0.4).rotateX(-Math.PI / 4).translate(0, 0.99, 0.19), steel],
-    ]);
-    // 난간 마디: 길이 1(x −0.5~0.5), 위 가로대 1.05m, 중간 0.55m, 기둥 1개(x −0.5)
-    const rc = lin([0.42, 0.45, 0.45]);
-    const rail = mergeParts([
-      [box(1, 0.04, 0.04, 0, 1.03), rc],
-      [box(1, 0.03, 0.03, 0, 0.53), rc],
-      [box(0.04, 1.05, 0.04, -0.48), rc],
-    ]);
-    // 텃밭 화단: 나무 틀 1×0.4×1 + 흙,풀 윗면 + 낮은 덤불 3개
-    // 겨울(가로수 잎 없는 철, public/lib/tree-season.js bareAt)에는 흙과 마른 줄기만 남는다(추정)
-    const dry = bareAt(), v = dry ? 0.5 : 1;
-    const wood = lin([0.45, 0.32, 0.2]), leaf = lin(dry ? [0.34, 0.27, 0.15] : [0.22, 0.42, 0.17]);
-    const bed = mergeParts([
-      [box(1, 0.4, 1), wood],
-      [new THREE.PlaneGeometry(0.94, 0.94).rotateX(-Math.PI / 2).translate(0, 0.405, 0), lin(dry ? [0.22, 0.17, 0.12] : [0.3, 0.36, 0.18])],
-      ...[-0.3, 0, 0.3].map(x => [new THREE.SphereGeometry(0.2, 5, 3).scale(v, 0.8 * v, 1.6).translate(x, 0.5 - 0.08 * (1 - v) * 2, 0), leaf]),
-    ]);
-    return [tank, stair, ac, dish, rail, bed];
+  // 로컬 지오메트리(y = 0 바닥, +Z 앞): 모양은 public/props/roof-models.js. 인스턴스 크기 s로 늘림. L: 2 디테일, 1 일반, 0 멀리
+  // 텃밭은 겨울(가로수 잎 없는 철, public/lib/tree-season.js bareAt)에 마른 줄기만 남는다(추정)
+  const SHAPES = [tank, stair, condenser, dish, rail, bed];
+  function buildRoofGeometry(t, L = 1) {
+    const d = SHAPES[t](L, bareAt()), g = new THREE.PlaneGeometry(1, 1), A = g.attributes.position.constructor;
+    g.deleteAttribute('uv');
+    for (const k of ['position', 'normal', 'color']) g.setAttribute(k, new A(d[k], 3));
+    g.setIndex(d.index);
+    g.computeBoundingSphere();
+    return g;
   }
+  const buildRoofGeometries = (L = 1) => SHAPES.map((_, t) => buildRoofGeometry(t, L));
   const MAX = [1500, 900, 3000, 1500, 6000, 600];
 
   // kr = 서울 manifest에 없는 청크(전국 스트리밍 건물): 강판 박공지붕 대상
@@ -345,7 +308,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       o.scene.add(m); warm(m);
       return m;
     });
-    let all, on = new Map();
+    let all, levels, on = new Map();
     const api = createStreetProps({
       ...o, geometry: G[0], maxCount: 13500, radius: [320, 200], move: 60, target: 'coll', col: true,
       compute: ctx => placeRoofLifeSteps({ ...ctx, kr: isKr(o, ctx), hk: isKr(o, ctx) ? hanokCircles(o) : [] }),
@@ -373,12 +336,14 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
           if (t) m.visible = n[t] > 0 || !m.frustumCulled;
         });
       },
-      onDispose: () => { for (const [c, l] of on) l.includes(c) && l.splice(l.indexOf(c), 1); on.clear(); meshes.forEach(m => { o.scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.dispose(); }); },
+      onDispose: () => { levels.forEach(l => l.dispose()); for (const [c, l] of on) l.includes(c) && l.splice(l.indexOf(c), 1); on.clear(); meshes.forEach(m => { o.scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.dispose(); }); },
     });
     api.meshes = all = [api.mesh, ...meshes]; // 종류 순서(검사,__game 확인용)
     // 메시 이름(gpu-a 촬영,__game 장면 검색용): roof-life, roof-life-1 … roof-life-3(종류 순서)
     all.forEach((m, i) => { m.name = i ? 'roof-life-' + i : 'roof-life'; });
+    // 거리별 단계(public/app-ext/prop-levels.js): 가까우면 디테일, 멀면 원거리 모양. 메시의 배치,색,개수는 그대로
+    levels = all.map((mesh, t) => attachLevels({ scene: o.scene, mesh, hi: () => buildRoofGeometry(t, 2), far: () => buildRoofGeometry(t, 0) }));
     return api;
   };
-  return { T, placeRoofLifeSteps, placeRoofLife, buildRoofGeometries, createRoofLife, create: createRoofLife, metalRoof, placeMetalRoofsSteps, placeMetalRoofs: o => run(placeMetalRoofsSteps(o)), buildMetalRoofGeometry, createMetalRoofs };
+  return { T, placeRoofLifeSteps, placeRoofLife, buildRoofGeometry, buildRoofGeometries, createRoofLife, create: createRoofLife, metalRoof, placeMetalRoofsSteps, placeMetalRoofs: o => run(placeMetalRoofsSteps(o)), buildMetalRoofGeometry, createMetalRoofs };
 }

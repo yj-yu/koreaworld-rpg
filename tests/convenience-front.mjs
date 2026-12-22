@@ -23,8 +23,15 @@ const { Asset: geo } = parseGlbGeometries(Uint8Array.from(bytes).buffer);
 const { position, color, normal } = geo.attributes;
 assert.equal(position.count, normal.count);
 assert.equal(position.count, color.count);
-assert.ok(position.count <= 948 && geo.index.count <= 520 * 3 && bytes.length <= 34960,
-  'exceeds the previous single-instance cost or file size');
+// design-principle/static-assets/README.md: big and complex prop, standard 3,000, detailed 6,000, far 900 triangles
+assert.ok(geo.index.count <= 3000 * 3, 'over the standard budget');
+for (const [v, cap] of [['-hi', 6000], ['-far', 900]]) {
+  const b = read('models/' + name + v + '.glb'), g = parseGlbGeometries(Uint8Array.from(b).buffer).Asset;
+  assert.equal((await validateBytes(b)).issues.numErrors, 0);
+  assert.ok(g.index.count <= cap * 3, name + v + ' over budget');
+  g.computeBoundingBox(); geo.computeBoundingBox();
+  assert.ok(g.boundingBox.min.distanceTo(geo.boundingBox.min) < .06 && g.boundingBox.max.distanceTo(geo.boundingBox.max) < .06, 'the versions share one outline');
+}
 const [, , depth, halfWidth] = catalog.fac.find(row => row[0] === slot);
 geo.computeBoundingBox();
 const { min, max } = geo.boundingBox;
@@ -44,12 +51,13 @@ for (let i = 0; i < position.count; i++) {
     assert.ok(normal.getZ(i) > .99, 'reversed fascia lettering');
     glyphs[Math.sign(Math.round(x/.62))+1]++;
   }
-  if (Math.abs(x) > .8 && y > .45 && y < 1.7 && z > .18 && r >= .86 &&
+  if (Math.abs(x) > .8 && z > .18 && r >= .86 &&
       g >= .74 && g <= .86 && b >= .52 && b <= .68) {
-    coolers[Number(x > 0)].add(Math.round(y*10));
+    coolers[Number(x > 0)].add(y);
   }
 }
 assert.ok(glyphs.every(n => n >= 12), 'missing backlit Korean lettering');
-assert.ok(coolers.every(rows => rows.size >= 3), 'shelf lighting lost');
+// The lit back of the shelves is one panel a side, from below the lowest shelf to above the top one
+assert.ok(coolers.every(rows => Math.min(...rows) < .45 && Math.max(...rows) > 1.7), 'shelf lighting lost');
 console.log({ bytes: bytes.length, vertices: position.count, triangles: geo.index.count / 3, glyphs });
 geo.dispose();

@@ -224,6 +224,68 @@ thead th{font-size:14px;color:var(--muted);font-weight:600;border-bottom:1px sol
 .bars u,.share u{display:block;height:100%;background:#3d69c8;border-radius:inherit}
 .bars+p{margin-top:18px}
 
+/* Peninsula map, skyline and distance curve. */
+#kr{margin-top:34px}
+:root[lang=ko] #peninsula{font-family:"Inter","Segoe UI","Helvetica Neue",Arial,sans-serif;word-break:normal;letter-spacing:normal}
+.kr-map{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0 6%;align-items:start}
+.kr-stage{position:relative;background:var(--wash);border-radius:14px;overflow:hidden}
+#kr-canvas{display:block;width:100%;aspect-ratio:3/4;cursor:crosshair;touch-action:pan-y pinch-zoom}
+#kr-tip{position:absolute;left:0;top:0;pointer-events:none;background:var(--ink);color:#fff;font-size:13px;line-height:1.35;padding:6px 10px;border-radius:6px;max-width:220px}
+.kr-map figcaption{grid-column:1/-1}
+.kr-side label{display:block;font-weight:650;font-size:15px;margin:26px 0 8px}
+.kr-side .tabs{width:100%}
+.kr-side .tabs button{flex:1;min-width:0;padding:0 6px}
+.kr-pick{min-height:92px;padding:14px 0 18px;line-height:1.45}
+.kr-pick :is(strong,span,a){display:block}
+.kr-pick strong{font-size:18px;color:var(--ink);overflow-wrap:anywhere}
+.kr-pick span{font-size:14px;color:var(--muted)}
+.kr-pick a:not([hidden]){display:inline-flex;margin-top:6px;font-size:14px}
+.kr-pick a>[lang]{color:inherit;font-size:inherit}
+.kr-side h3{border-top:1px solid var(--line);padding-top:22px}
+.kr-key{font-size:14px;margin:6px 0 10px;display:flex;align-items:center;gap:7px}
+.kr-key i{width:12px;height:8px;border-radius:2px;background:var(--blue)}
+.kr-key i.n{background:var(--rust);margin-left:10px}
+#kr-types{min-height:264px}
+#kr-types button{display:grid;grid-template-columns:minmax(0,1.15fr) 1.5fr;gap:12px;align-items:center;min-height:44px;padding:5px 8px;margin-inline:-8px;width:calc(100% + 16px);text-align:left;font-size:14px;line-height:1.3;font-weight:600;color:var(--body);border-radius:7px}
+#kr-types button:hover{background:var(--wash)}
+#kr-types button[aria-pressed=true]{background:#e8eef8;color:var(--blue)}
+#kr-types i{display:flex;align-items:center;gap:7px;height:15px;font:500 12px/1 var(--mono);color:var(--muted)}
+#kr-types u{height:8px;border-radius:2px;background:var(--blue)}
+#kr-types i+i u{background:var(--rust)}
+.kr-side .minor{margin-top:10px}
+.kr-wide,.kr-reach{border-top:1px solid var(--line);margin-top:52px;padding-top:38px}
+.kr-wide p{max-width:790px;margin-top:12px}
+#kr-sky-name{font-size:15px;font-weight:600;color:var(--blue);text-align:right}
+#kr-sky{display:block;width:100%;height:360px;margin-top:18px;touch-action:pan-y}
+#kr-curve{display:block;width:100%;height:320px}
+:is(#kr-sky,#kr-curve) text{fill:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+:is(#kr-sky,#kr-curve) .grid{stroke:#e3e9f3}
+:is(#kr-sky,#kr-curve) .s{stroke:var(--blue);fill:none}
+:is(#kr-sky,#kr-curve) .n{stroke:var(--rust);fill:none}
+#kr-sky path{stroke-width:1.3;opacity:.72}
+#kr-sky .name{fill:var(--ink);font-weight:600}
+#kr-sky .on{stroke:var(--ink);stroke-width:3}
+#kr-curve path{stroke-width:3;stroke-linejoin:round}
+#kr-curve text.s{fill:var(--blue);stroke:none;font-weight:650}
+#kr-curve text.n{fill:var(--rust);stroke:none;font-weight:650}
+#kr-curve circle.s{stroke:#fff;stroke-width:2;fill:var(--blue)}
+#kr-curve circle.n{stroke:#fff;stroke-width:2;fill:var(--rust)}
+.kr-reach{display:grid;grid-template-columns:1fr 1.35fr;gap:6%;align-items:start}
+@media(max-width:920px){
+  .kr-map{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0 4%}
+  .kr-reach{grid-template-columns:1fr;gap:22px}
+}
+@media(max-width:680px){
+  .kr-map{display:flex;flex-direction:column;align-items:stretch}
+  .kr-map figcaption{order:0}
+  .kr-side{margin-top:16px}
+  .kr-wide,.kr-reach{margin-top:34px;padding-top:28px}
+  #kr-sky{height:270px}
+  #kr-curve{height:250px}
+  #kr-sky-name{text-align:left;min-height:1.6em}
+  :is(#kr-sky,#kr-curve) text{font-size:11px}
+}
+
 /* Contributor ledger and references. */
 #lb-asof{margin:14px 0 12px}
 .credits th:nth-child(1){width:6%}

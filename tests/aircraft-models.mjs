@@ -86,18 +86,59 @@ globalThis.document = { baseURI: 'file:///', getElementById: () => null, createE
 const { createFleetManager, setFleetSpecs, loadFleetPack } = await import('../src/fleet/index.js');
 setFleetSpecs(Object.values(spec)); await loadFleetPack('models/fleet-pack.fmb');
 const car = { pos: new T.Vector3(), yaw: 0 };
-const fleet = createFleetManager({ scene: new T.Scene(), st: { mode: 'drive', pos: new T.Vector3(), car }, coll: { push: () => null }, heightAt: () => 0, clampWorld: () => {} });
+const st = { mode:'drive', pos:new T.Vector3(), car, camYaw:0, camPitch:0 };
+const fleet = createFleetManager({ scene: new T.Scene(), st, coll: { push: () => null }, heightAt: () => 0, clampWorld: () => {} });
 fleet.selectVehicle('airliner', true);
 assert.ok(fleet.isAircraft && fleet.currentSpec.kind === 'plane');
 const run = (s, ...keys) => { for (let i = 0; i < s * 60; i++) { fleet.update(1 / 60, new Set(keys), new T.Vector3()); assert.ok([car.speed, car.yaw, car.pitch, car.roll, ...car.pos].every(Number.isFinite)); } };
 for (let i = 0; i < 50 && !fleet.root.getObjectByName('gear'); i++) await new Promise(r => setTimeout(r, 50));
 const part = n => fleet.root.getObjectByName(n);
 assert.ok(part('gear') && part('fanL') && part('fanR') && part('glass'));
+// Use the actual rotated fleet model. The camera must bank with the pilot,
+// never with the previous third-person viewing angle.
+const camera=new T.PerspectiveCamera(), target=new T.Vector3();
+run(.1);
+const cockpit=st.airView, skin=part('body').material;
+assert.ok(cockpit.pilot && cockpit.inside);
+cockpit.apply(camera,target,.1);
+assert.ok(!part('body').visible && camera.position.y>4 && camera.position.z<-15);
+assert.ok(target.z<camera.position.z);
+const straight=target.clone();
+st.camYaw+=1.2;
+cockpit.apply(camera,target,.1);
+assert.ok(target.distanceTo(straight)<1e-6, 'runway alignment keeps the pilot facing forward');
+st.camYaw+=.3;st.lastMouse=10;
+cockpit.apply(camera,target,.1);
+assert.ok(target.distanceTo(straight)>.2, 'drag turns the head');
+cockpit.next();
+assert.ok(!cockpit.inside && part('body').visible);
+cockpit.next();
+assert.ok(!part('body').visible);
 run(5, 'KeyW', 'Space'); assert.equal(car.pos.y, 0, 'no lift below flying speed'); assert.ok(part('gear').visible && part('fanL').rotation.z !== 0);
 run(20, 'KeyW', 'Space'); assert.ok(car.pos.y > 100, 'climbs, y ' + car.pos.y); assert.equal(part('gear').visible, false, 'gear up'); assert.ok(car.speed <= 128.01, '250 kt limit');
 { const y = car.yaw; run(6, 'KeyW', 'KeyD'); assert.ok(car.yaw < y && car.yaw > y - .5, 'right turn at a bank limited rate'); run(6, 'KeyW'); assert.ok(Math.abs(car.roll) < .02, 'levels out'); }
 run(150, 'KeyS', 'KeyC'); assert.equal(car.pos.y, 0, 'lands'); assert.ok(car.speed <= .01 && part('gear').visible, 'stops with the gear down');
 for (const id of ['plane_4s', 'heli']) { fleet.selectVehicle(id, true); car.pos.set(0, 0, 0); run(5, 'KeyW', 'Space'); assert.ok(car.pos.y > 10, id + ' still flies'); }
+assert.ok(!st.airView && !cockpit.model.getObjectByName('flight-interior'));
+const {flightView}=await import('../public/airports/flight-view.js');
+const jet=fleet.model('airliner');
+jet.position.set(-46500,450,9100);
+jet.rotation.set(-.22,1.2,.45,'YXZ');
+const seat=flightView(T,st,jet,false);
+const view=()=>{
+  seat.apply(camera,target,.1);
+  assert.ok(camera.up.distanceTo(new T.Vector3(0,1,0).applyQuaternion(jet.quaternion))<1e-6);
+  return jet.worldToLocal(camera.position.clone());
+};
+assert.ok(view().y>4.5);
+const body=jet.getObjectByName('body');
+assert.notEqual(body.material,skin);
+seat.next();const left=view();
+seat.next();const right=view();
+assert.ok(left.x>1 && right.x< -1 && Math.abs(left.z-right.z)<.001);
+seat.next();assert.ok(!seat.inside && body.material===skin);
+seat.next();view();seat.dispose();
+assert.ok(body.visible && body.material===skin && !jet.getObjectByName('flight-interior'));
 const police = fleet.model('heli', 'police'), light = fleet.model('plane_4s'); for (let i = 0; i < 50 && !(police.children.length && light.children.length); i++) await new Promise(r => setTimeout(r, 50));
 assert.ok(police.getObjectByName('mainRotor') && light.getObjectByName('propeller'));
 console.log('aircraft shapes, sizes and airliner flight OK');

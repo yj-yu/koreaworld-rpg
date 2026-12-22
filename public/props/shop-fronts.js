@@ -1,4 +1,7 @@
-import { parkedScooter, scooterPaint } from './parked-scooter.js';
+import { dressScooter, scooterPaint, scooterStub } from './parked-scooter.js';
+import { toGeometry } from './shop-alley-kit.js';
+import { levels } from './prop-dress.js';
+import * as S from './shop-alley-shapes.js';
 import { clockHour, closesAt, shopKey, isOpen } from './shop-hours.js';
 // 상가 1층 앞: 셔터(밤에 닫힌 가게), 유리 출입문, 낮 진열대, 밤 플라스틱 탁자,의자(식당,편의점 앞), 배달 오토바이. 절차적 추정(실측 아님: 업종,영업시간,설비 데이터 없음)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o), 노드 검사는 src/shop-fronts.js가 같은 L로 묶음
@@ -99,45 +102,17 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     return out;
   }
 
-  // 로컬 지오메트리(y = 0 바닥, +Z 바깥). 거울 부품은 z 반전해서 붙임
+  // 로컬 지오메트리(y = 0 바닥, +Z 바깥). 거울 부품은 z 반전해서 붙임. lv 0 멀리, 1 일반, 2 디테일
   const bx = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
-  const pl = (w, h, x, y, z) => new THREE.PlaneGeometry(w, h).translate(x, y + h / 2, z);
-  const mirror = parts => parts.map(([g, c]) => [g.scale(1, 1, -1), c]);
-  function buildGeometries() {
-    const galv = lin([0.62, 0.63, 0.62]), alu = lin([0.34, 0.35, 0.36]), steel = lin([0.79, 0.8, 0.8]), slat = lin([0.5, 0.51, 0.5]);
-    // 0: 셔터 함(단위 폭 1, 높이 0.3, 깊이 0.26) / 유리문 0.95 × 2.1m(알루미늄 틀 + 유리 + 손잡이)
-    const house = [[bx(1, 0.21, 0.21, 0, 0.04, 0.105), galv], [pl(1, .025, 0, .041, .212), alu]];
-    // The glass and reflection already exist in shop-rooms. A second
-    // opaque pane used to black out the whole entry, including at night.
-    const door = [
-      ...[-.455,.455].map(x => [bx(.04,2.12,.05,x,0,.026),alu]),
-      [bx(.87,.06,.05,0,2.06,.026),alu], [bx(.87,.052,.05,0,0,.026),steel],
-      [bx(.027,.66,.027,-.343,.76,.072),steel],
-      ...[.82,1.34].map(y => [pl(.05,.05,-.343,y,.015),alu]),
-    ];
-    // 1: 셔터(단위 1 × 1, 벽 앞 0.1m, 가로 골 12줄 + 밑 막대) / 3단 진열대(1.4 × 0.9m, 초록 단 + 상자 6개)
-    const shut = [[pl(1, 1, 0, 0, 0.1), galv], ...[...Array(12)].map((_, i) => [pl(1, 0.012, 0, (i + 0.5) / 12, 0.105), slat]), [bx(1, 0.04, 0.05, 0, 0, 0.1), alu]];
-    const tier = lin([0.2, 0.42, 0.24]), goods = [[0.8, 0.2, 0.1], [0.9, 0.55, 0.1], [0.85, 0.75, 0.2], [0.35, 0.6, 0.2]].map(lin);
-    const stand = [[bx(1.4, 0.35, 0.3, 0, 0, 0.8), tier], [bx(1.4, 0.6, 0.3, 0, 0, 0.5), tier], [bx(1.4, 0.85, 0.3, 0, 0, 0.2), tier]];
-    // Fit shallow produce crates, rim and shelf labels inside the checked rack footprint.
-    const wood = lin([.63, .45, .26]), label = lin([.97, .90, .69]), slot = lin([.16, .12, .08]);
-    // Rest the fruit on its side so the round cross section faces the street.
-    const fruit = new THREE.SphereGeometry(.119, 5, 2).rotateX(Math.PI / 2);
-    for (let i = 0; i < 3; i++) for (const x of [-.35, .35]) {
-      const y = .35 + .25 * i, z = .8 - .3 * i;
-      stand.push([bx(.58, .11, .28, x, y, z), wood],
-        [pl(.145, .023, x, y + .059, z + .141), slot],
-        [pl(.105, .059, x + .19, y + .025, z + .142), label]);
-      for (const dx of [-.13, .13]) {
-        const cap = fruit.clone().rotateZ(dx * 4 + i).translate(x + dx, y + .114, z);
-        stand.push([cap, goods[(i * 2 + (x > 0 ? 1 : 0)) % 4]]);
-      }
-    }
-    fruit.dispose();
+  function buildGeometries(lv = 1) {
+    // 0: 셔터 함(폭 1로 늘림) / 유리문 .95 × 2.12 m. 유리는 상가 벽 셰이더가 그리므로 비워 둔다. 1: 셔터(1 × 1로 늘림) / 세 단 과일 진열대. 모양은 shop-alley-shapes.js
+    const two = (a, b) => toGeometry(THREE, [{ k: S.shape(a, lv) }, { k: S.shape(b, lv), flip: true }]);
+    const G = [two(S.shutterBox, S.glassDoor), two(S.shutter, S.displayStand)];
+    if (lv !== 1) return G;
     // 2: 플라스틱 탁자(0.7m 각, 높이 0.72) + 의자 4(앉음판 0.42m 각 높이 0.42, 등판 0.4m, 앞뒤 다리 판), 흰색(instanceColor로 색)
     const chair = (x, z, ry) => [bx(0.42, 0.04, 0.42, 0, 0.4, 0), bx(0.42, 0.42, 0.04, 0, 0.44, -0.19), bx(0.38, 0.4, 0.03, 0, 0, 0.18), bx(0.38, 0.4, 0.03, 0, 0, -0.18)].map(g => [g.rotateY(ry).translate(x, 0, z), ONE]);
     const set = [[bx(0.7, 0.03, 0.7, 0, 0.7, 0), ONE], [bx(0.6, 0.7, 0.03), ONE], [bx(0.03, 0.7, 0.6), ONE], ...chair(0, 0.62, 0), ...chair(0, -0.62, Math.PI), ...chair(0.62, 0, Math.PI / 2), ...chair(-0.62, 0, -Math.PI / 2)];
-    return [mergeParts([...house, ...mirror(door)]), mergeParts([...shut, ...mirror(stand)]), mergeParts(set), parkedScooter(THREE)];
+    return [...G, mergeParts(set), scooterStub(THREE)];
   }
 
   const MAX = [3000, 2000, 800, 800];
@@ -146,7 +121,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
   //   값만 바뀌어 셰이더 다시 짜기 없음, 낮,노을 0. 값은 추정(가게 안 빛의 실측 아님)
   const SPILL = [0.028, 0.028, 0.055, 0.055], SPILL_TINT = [1, 0.86, 0.68];
   const create = o => {
-    const G = buildGeometries(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+    const G = buildGeometries(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), SC = new THREE.Vector3(), C = new THREE.Color();
     const extra = G.slice(1).map((g, i) => {
       const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }), MAX[i + 1]);
       if (i === 2) scooterPaint(m.material);
@@ -154,7 +129,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       o.scene.add(m); warm(m);
       return m;
     });
-    let all, night = -1, last = [];
+    let all, L = [], hi, night = -1, last = [];
     const isNight = () => +(o.streamer.mats?.shop?.emissiveIntensity > 0.8);
     // facade 소품 충돌 영역(편의점 정면 등) 0.5m 안 항목은 숨김
     const blocked = it => (o.coll.propObstacles || []).some(b => it.x > b.x0 - 0.5 && it.x < b.x1 + 0.5 && it.z > b.z0 - 0.5 && it.z < b.z1 + 0.5);
@@ -181,7 +156,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         if (h !== null && it.t === 1 && it.ph === 1 ? open : it.ph && (it.ph !== 2 - night || !open)) continue;
         if (n[it.t] >= MAX[it.t] || blocked(it)) continue;
         const m = all[it.t], i = n[it.t]++;
-        m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), it.s ? S.set(...it.s) : S.set(1, 1, 1)));
+        m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), it.s ? SC.set(...it.s) : SC.set(1, 1, 1)));
         m.setColorAt(i, C.setRGB(...it.col));
       }
       all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0 || !m.frustumCulled; });
@@ -189,13 +164,15 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     const api = createStreetProps({
       ...o, geometry: G[0], maxCount: 6000, radius: [180, 110], move: 40, target: 'shop', ground: true, col: true,
       compute: function* (ctx) { while (pedF === undefined) yield 'wait'; return yield* placeSteps({ ...ctx, kr: !!o.manifest?.chunks && !o.manifest.chunks[ctx.tx + ',' + ctx.tz], ped: pedF || undefined, pedSlots: pedS }); }, write: () => {}, onRebuild: draw,
-      onDispose: () => extra.forEach(m => { o.scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.dispose(); }),
+      onDispose: () => { L.forEach(l => l.dispose()); extra.forEach(m => { o.scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.dispose(); }); },
     });
     const up = api.update;
     api.update = (dt, p) => { up(dt, p); if (night >= 0 && (isNight() !== night || hbNow() !== hb)) draw(last); }; // 낮,밤이나 시계 15분이 바뀌면 같은 배치로 다시 그림
     api.meshes = all = [api.mesh, ...extra];
     // 메시 이름(gpu-a 촬영,__game 장면 검색용): shop-fronts, shop-fronts-1 … shop-fronts-3(종류 순서)
     all.forEach((m, i) => { m.name = i ? 'shop-fronts-' + i : 'shop-fronts'; });
+    const far = buildGeometries(0);
+    L = [...[0, 1].map(i => levels(o.scene, all[i], () => (hi ||= buildGeometries(2))[i], far[i])), dressScooter(THREE, o.scene, all[3])];
     return api;
   };
   // [BLDG-B] 보행 거리 선 [{ P: [[x, z]...] }] → (x, z)가 어느 선 PED_D m 안이면 참(전체 상자 밖은 바로 거짓), 선 없으면 null

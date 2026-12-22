@@ -17,6 +17,7 @@
  *   ⑤ 지반: 후보와 ±0.5m 네 점 높이 차 ≤ 0.25m  ⑥ 상가 밀집: 후보 25m 안 상업 건물(외곽선 상자 중심) DENSE 동 이상  ⑦ 이미 구운 봉투와 SPACING m 이상  ⑧ 구운 소화전(슬롯 11)과 3m 이상
  *   밀도 근거(bake.json gzip 상한 150KB 안): DENSE,SPACING 4,40 → 2,025무리(+30KB), 전 상가 골목(밀집 조건 없음)은 6천~1만 무리(+60~150KB)라 제외
  *   y = 다섯 점 중 최저(봉투가 뜨지 않게).
+ * 지금 봉투 모델은 scripts/gen-shop-alley-props.mjs 가 그린다. 아래 --glb와 recolor는 예전 모델을 만들던 길이라 다시 돌리면 새 모델을 덮는다.
  * --glb로 다시 만든 뒤엔 scripts/recolor-bldg-glb.mjs --from <그 출력 사본>으로 봉투별 색(연회색,연노랑,흰색)과 반전본 3m,2m을 만들 것.
  * 사용: node scripts/bake-alley-bags.mjs [--dir <청크 폴더>] [--check] [--glb <a3 lod 폴더>]
  */

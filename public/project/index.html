@@ -55,6 +55,7 @@
     <nav id="sections" aria-label="Contents" data-ko="목차" data-en="Contents">
       <a href="#overview"><span lang="ko">개요</span><span lang="en">Overview</span></a>
       <a href="#landmarks"><span lang="ko">랜드마크</span><span lang="en">Landmarks</span></a>
+      <a href="#peninsula"><span lang="ko">한반도</span><span lang="en">Peninsula</span></a>
       <a href="#system"><span lang="ko">방법</span><span lang="en">Methods</span></a>
       <a href="#seoulsim"><span lang="ko">연구 결과</span><span lang="en">Results</span></a>
       <a href="#leaderboard"><span lang="ko">기여자</span><span lang="en">Contributors</span></a>
@@ -212,8 +213,61 @@
   </div>
 </section>
 
+<section class="wrap chapter" id="peninsula" lang="en-US">
+  <div class="kicker"><span>03</span> The peninsula</div>
+  <h2>North and South on one map</h2>
+  <p class="summary">We placed <span data-p="south">1,668</span> landmarks in the South and <span data-p="north">455</span> in the North in one coordinate system, <span data-p="all">2,123</span> in all. Pale dots show where buildings gather. Each colored dot is one landmark.</p>
+  <div id="kr" hidden>
+    <figure class="kr-map">
+      <div class="kr-stage">
+        <canvas id="kr-canvas" role="img" aria-label="Map of landmarks and buildings across the Korean peninsula"></canvas>
+        <div id="kr-tip" hidden></div>
+      </div>
+      <div class="kr-side">
+        <div class="tabs" role="group" id="kr-views" aria-label="Area"></div>
+        <label for="kr-find">Find a landmark</label>
+        <div class="field"><svg class="ic" aria-hidden="true"><use href="#ic-search"/></svg><input type="search" id="kr-find" autocomplete="off" spellcheck="false" placeholder="Ryugyong, Bulguksa"></div>
+        <div class="kr-pick" aria-live="polite">
+          <strong id="kr-name"></strong>
+          <span id="kr-info"></span>
+          <a id="kr-go" class="more" hidden>Open on the game map<svg class="ic" aria-hidden="true"><use href="#ic-out"/></svg></a>
+        </div>
+        <h3>What has been modeled</h3>
+        <p class="kr-key"><i></i>South <i class="n"></i>North</p>
+        <div id="kr-types"></div>
+        <p class="minor">Share of each side’s landmarks by type. Select a type to show only those on the map.</p>
+      </div>
+      <figcaption><b>Fig. 4</b> As of <span data-p="date">2026-12-22</span>. Background dots are 2 km squares. Types come from place names, so some sites could be grouped differently.</figcaption>
+    </figure>
+    <figure class="kr-wide">
+      <div class="heading">
+        <h3>The skyline from south to north</h3>
+        <output id="kr-sky-name"></output>
+      </div>
+      <p>Plotting height against latitude shows where the tall buildings cluster. <span data-p="tallsouth">194</span> modeled sites in the South and <span data-p="tallnorth">21</span> in the North reach 100 m. In the South most are around Seoul, followed by Busan and Daegu. In the North all but one are in Pyongyang.</p>
+      <svg id="kr-sky" role="img" aria-label="Landmark heights by latitude"></svg>
+      <figcaption><b>Fig. 5</b> Each line is one landmark, drawn to its model height. Many heights are estimates. Heritage and nature sites are left out because slopes and waterfalls inflate them.</figcaption>
+    </figure>
+    <figure class="kr-reach">
+      <div>
+        <h3>How far to the nearest landmark</h3>
+        <p>We measured the straight-line distance from every mapped building to its nearest landmark. Half the buildings in the South have one within <span data-p="halfsouth">3.5</span> km, and half in the North within <span data-p="halfnorth">6.8</span> km. Within 5 km, coverage is <span data-p="nearsouth">64%</span> in the South and <span data-p="nearnorth">41%</span> in the North.</p>
+        <details>
+          <summary>Reading this comparison</summary>
+          <p>These figures describe what the project has modeled so far. They do not compare how many heritage sites or buildings exist. The South uses about 6.9 million buildings and the North about 1.25 million building volumes, some of which are parts of one building. Landmarks across the border are not counted. Three invented DMZ structures are left out.</p>
+          <a class="more" href="https://github.com/yj-yu/koreaworld-rpg/blob/main/scripts/project-peninsula.mjs">Analysis code<svg class="ic" aria-hidden="true"><use href="#ic-out"/></svg></a>
+        </details>
+      </div>
+      <div>
+        <svg id="kr-curve" role="img" aria-label="Share of buildings by distance to the nearest landmark"></svg>
+        <figcaption><b>Fig. 6</b> Share of buildings with a landmark within the distance on the horizontal axis.</figcaption>
+      </div>
+    </figure>
+  </div>
+</section>
+
 <section class="wrap chapter" id="system">
-  <div class="kicker"><span>03</span> <span lang="ko">구현 방법</span><span lang="en">Methods</span></div>
+  <div class="kicker"><span>04</span> <span lang="ko">구현 방법</span><span lang="en">Methods</span></div>
   <h2><span lang="ko">브라우저에 도시를 담는 법</span><span lang="en">Rendering a city in the browser</span></h2>
   <ol class="steps">
     <li><small>01</small><h3><span lang="ko">공간 자료 결합</span><span lang="en">Align the sources</span></h3><p><span lang="ko">도로와 건물, 지형을 한 좌표계에 맞춥니다.</span><span lang="en">Align roads, buildings and terrain in one coordinate system.</span></p></li>
@@ -236,7 +290,7 @@
         <span class="level"><span lang="ko">원경, 영동대로</span><span lang="en">Far, Yeongdong-daero</span></span><span class="zoom"><svg class="ic" aria-hidden="true"><use href="#ic-expand"/></svg></span>
       </a>
     </div>
-    <figcaption><b>Fig. 4</b> <span lang="ko">삼성역 주변을 세 거리에서 본 모습입니다. 창 간격과 건물 윤곽은 사진을 참고했습니다.</span><span lang="en">Three views around Samseong Station. Photographs informed window spacing and rooflines.</span></figcaption>
+    <figcaption><b>Fig. 7</b> <span lang="ko">삼성역 주변을 세 거리에서 본 모습입니다. 창 간격과 건물 윤곽은 사진을 참고했습니다.</span><span lang="en">Three views around Samseong Station. Photographs informed window spacing and rooflines.</span></figcaption>
   </figure>
   <div class="pair" id="vision">
     <h3><span lang="ko">화면 밖의 시민은 어떻게 움직일까요?</span><span lang="en">What happens beyond the camera?</span></h3>
@@ -248,7 +302,7 @@
 </section>
 
 <section class="wrap chapter" id="seoulsim">
-  <div class="kicker"><span>04</span> <span lang="ko">실험과 검증</span><span lang="en">Experiments</span></div>
+  <div class="kicker"><span>05</span> <span lang="ko">실험과 검증</span><span lang="en">Experiments</span></div>
   <h2><span lang="ko">서울의 하루를 데이터로 비교하기</span><span lang="en">Measuring daily movement in Seoul</span></h2>
   <p class="summary"><span lang="ko">서울의 가상 거주자 20만 명과 외부 통근자의 일주일을 모의했습니다. 자치구마다 평일 오후 2시의 생활인구로 일자리 분포를, 주말 오후 2시의 생활인구로 주말 나들이 목적지를 보정한 뒤, 다른 시간대의 추정치를 2025년 서울시 자료와 비교했습니다.</span><span lang="en">We simulated a week for 200,000 Seoul residents and additional inbound commuters. After calibrating job locations to weekday population counts at 2 pm and weekend outing destinations to weekend counts at 2 pm, we compared the other hours with Seoul’s 2025 data.</span></p>
 
@@ -279,7 +333,7 @@
       <p id="chart-hint" class="minor"><span lang="ko">그래프를 누르거나 방향키로 시간을 바꿔 보세요. 단위는 명입니다.</span><span lang="en">Choose an hour on the chart or use the arrow keys. Values are in people.</span></p>
     </div>
     <figcaption>
-      <span><b>Fig. 5</b> <span lang="ko">서울시 내국인 생활인구 평균과 세 번의 모의실험 평균입니다.</span><span lang="en">Seoul’s domestic living population averages and mean estimates across three simulation runs.</span></span>
+      <span><b>Fig. 8</b> <span lang="ko">서울시 내국인 생활인구 평균과 세 번의 모의실험 평균입니다.</span><span lang="en">Seoul’s domestic living population averages and mean estimates across three simulation runs.</span></span>
       <a href="seoul-2025.csv" download><svg class="ic" aria-hidden="true"><use href="#ic-save"/></svg> <span lang="ko">자료 받기</span><span lang="en">Download CSV</span></a>
     </figcaption>
   </figure>
@@ -323,7 +377,7 @@
 
 <section class="tint" id="leaderboard">
   <div class="wrap chapter">
-    <div class="kicker"><span>05</span> <span lang="ko">오픈 소스</span><span lang="en">Open source</span></div>
+    <div class="kicker"><span>06</span> <span lang="ko">오픈 소스</span><span lang="en">Open source</span></div>
     <div class="heading">
       <h2><span lang="ko">함께 짓는 사람들</span><span lang="en">Contributors</span></h2>
       <div class="tabs" id="period" role="group" aria-label="Period" data-ko="집계 기간" data-en="Period" hidden>
@@ -357,7 +411,7 @@
 </section>
 
 <section class="wrap chapter" id="cite">
-  <div class="kicker"><span>06</span> <span lang="ko">참고 자료</span><span lang="en">References</span></div>
+  <div class="kicker"><span>07</span> <span lang="ko">참고 자료</span><span lang="en">References</span></div>
   <div class="citation">
     <div>
       <h2><span lang="ko">소프트웨어 인용</span><span lang="en">Cite KO-OP</span></h2>
@@ -427,6 +481,7 @@
 </dialog>
 <script defer src="atlas.js?v=cbd51422cfff"></script>
 <script defer src="project.js"></script>
+<script defer src="peninsula.js"></script>
 <!-- /i18n:skip -->
 </body>
 </html>

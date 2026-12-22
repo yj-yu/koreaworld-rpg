@@ -10,6 +10,7 @@
 //   data, so all positions are estimates.
 //   Drawing: fences one instanced mesh, signs one, markings one (+3 draw calls only near a school). Fence panels and sign posts are
 //   solid (rotated boxes in the collider extra list). Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { roadModel, roadLevels } from '../app-ext/road-models.js';
 const R = 450, PAD = 18, MAXF = 900, MAXS = 60, MAXD = 60;
 export const inZone = (z, x, y, shrink = 0) => { const dx = x - z[0], dy = y - z[1]; return Math.abs(dx * z[2] + dy * z[3]) < z[4] - shrink && Math.abs(-dx * z[3] + dy * z[2]) < z[5] - shrink; };
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
@@ -78,39 +79,6 @@ export function entries(way, zone) {
   return out;
 }
 
-const merge = (THREE, parts) => {
-  const P = [], C = [], U = [], I = [];
-  for (const [g, rgb, useUv] of parts) {
-    const g2 = g.index ? g.toNonIndexed() : g, p = g2.attributes.position.array, uv = useUv && g2.attributes.uv?.array, o = P.length / 3;
-    for (let i = 0; i < p.length; i++) P.push(p[i]);
-    for (let i = 0; i < p.length / 3; i++) { C.push(...rgb); I.push(o + i); U.push(uv ? uv[i * 2] : -1, uv ? uv[i * 2 + 1] : -1); }
-    if (g2 !== g) g2.dispose();
-    g.dispose();
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  g.setIndex(I); g.computeVertexNormals();
-  return g;
-};
-// one 2 m panel, local x along the fence (-1..1), y up, posts at both ends; a kerb-side face (+z) small panel band
-function fenceGeometry(THREE) {
-  const parts = [], Y = [.95, .76, .06], B = (w, h, d, x, y, z, c = Y) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y + h / 2, z); parts.push([g, c]); };
-  for (const x of [-.97, .97]) B(.06, 1.02, .06, x, 0, 0);
-  B(1.94, .05, .045, 0, .92, 0); B(1.94, .05, .045, 0, .12, 0);
-  for (let i = 0; i < 11; i++) B(.022, .76, .022, -.8 + i * .16, .16, 0);
-  B(.6, .14, .012, 0, .66, .03, [.98, .98, .95]);            // white name band (blank)
-  return merge(THREE, parts);
-}
-// sign post: local +z faces the driver, sign faces drawn from a canvas (uv), body by vertex colour
-function signGeometry(THREE) {
-  const parts = [], grey = [.62, .63, .62];
-  const post = new THREE.CylinderGeometry(.04, .04, 3.1, 6); post.translate(0, 1.55, 0); parts.push([post, grey]);
-  const back = new THREE.BoxGeometry(.72, 1.42, .02); back.translate(0, 2.32, -.02); parts.push([back, grey]);
-  const face = new THREE.PlaneGeometry(.72, 1.42); face.translate(0, 2.32, -.005); parts.push([face, [1, 1, 1], 1]);
-  return merge(THREE, parts);
-}
 function signCanvas() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 512;
   const x = c.getContext('2d');
@@ -146,7 +114,7 @@ function markCanvas() {
 
 export function createSchoolZone({ THREE }, scene) {
   const G = () => globalThis.__game, per = new Map(), shopC = new Map(), m4 = new THREE.Matrix4(), o3 = new THREE.Object3D();
-  let Z = [], fence = null, sign = null, mark = null, key = '', dead = 0, colls = [], more = 0;
+  let Z = [], fence = null, sign = null, levels = [], mark = null, key = '', dead = 0, colls = [], more = 0;
   // take this module's colliders out of the shared list in one pass (same order as splicing them one by one)
   const drop = (ex, cs) => { if (!cs.length) return; const S = new Set(cs); let j = 0; for (let i = 0; i < ex.length; i++) if (!S.has(ex[i])) ex[j++] = ex[i]; ex.length = j; };
   fetch(new URL('data/school-zones.json', document.baseURI)).then(r => r.json()).then(a => { Z = a; key = ''; }, () => {});
@@ -213,12 +181,13 @@ export function createSchoolZone({ THREE }, scene) {
     const t0 = performance.now();
     if (!fence) {
       const fm = new THREE.MeshLambertMaterial({ vertexColors: true });
-      fence = new THREE.InstancedMesh(fenceGeometry(THREE), fm, MAXF); fence.name = 'school-fences'; fence.frustumCulled = false;
+      fence = new THREE.InstancedMesh(roadModel(THREE, 'fence'), fm, MAXF); fence.name = 'school-fences'; fence.frustumCulled = false;
       const st = new THREE.CanvasTexture(signCanvas()); st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 4;
       const sm = new THREE.MeshLambertMaterial({ vertexColors: true, map: st });
       // body parts carry uv -1: show the plain vertex colour there
       sm.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.) diffuseColor *= texture2D(map, vMapUv);\n#endif'); };
-      sign = new THREE.InstancedMesh(signGeometry(THREE), sm, MAXS); sign.name = 'school-signs'; sign.frustumCulled = false;
+      sign = new THREE.InstancedMesh(roadModel(THREE, 'school'), sm, MAXS); sign.name = 'school-signs'; sign.frustumCulled = false;
+      levels = [roadLevels(THREE, scene, fence, 'fence'), roadLevels(THREE, scene, sign, 'school')];
       const mt = new THREE.CanvasTexture(markCanvas()); mt.colorSpace = THREE.SRGBColorSpace; mt.anisotropy = 8;
       const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
       mark = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ map: mt, transparent: true, opacity: .88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), MAXD);
@@ -279,6 +248,7 @@ export function createSchoolZone({ THREE }, scene) {
       dead = 1; clearInterval(tick);
       const ex = G()?.streamer?.collider?.extra;
       if (ex) drop(ex, colls);
+      for (const l of levels) l.dispose();
       for (const m of [fence, sign, mark]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); }
     },
   };

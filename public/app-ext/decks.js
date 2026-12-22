@@ -1,7 +1,7 @@
 // 번들 밖 모듈(public/app-ext, 게임은 URL로 불러 make(의존성)을 부름; node 테스트,스크립트는 src 의 같은 이름 파일이 같은 make 를 불러 같은 이름으로 내보냄)
 // 서울 5대 산악(북한산,남산,관악산,도봉산,인왕산) 목재 전망데크 & 이정표 인스턴서
 export default function make(__lib) {
-const { THREE, GLTFLoader, assetUrl } = __lib;
+const { THREE, GLTFLoader, assetUrl, propLevels } = __lib;
 
 // [mountainIdx, lat, lon, yawRad], 0:북한산 1:남산 2:관악산 3:도봉산 4:인왕산 (HDEM,건물,도로,랜드마크 전수 감사, 겹침 0)
 const MOUNTAIN_DECKS = [
@@ -40,8 +40,16 @@ function createMountainDecks({ scene, manifest, heightAt, streamer, isLowSpec, l
   };
   mat.customProgramCacheKey = () => 'r21-md';
 
-  let mesh = null, gm = null, disposed = false, lastC = -1, lastX = 1e9, lastZ = 1e9;
+  let mesh = null, levels = null, gm = null, disposed = false, lastC = -1, lastX = 1e9, lastZ = 1e9;
   const m4 = new THREE.Matrix4();
+
+  // 디테일과 멀리 버전 (seoul-mountain-deck-hi, -far): 거리별 전환은 prop-levels.js가 맡는다
+  const version = async ext => {
+    const gltf = await new GLTFLoader().loadAsync(assetUrl(`models/seoul-mountain-deck${ext}.glb`));
+    let geo = null;
+    gltf.scene.traverse(o => { geo ||= o.isMesh && o.geometry; });
+    return geo;
+  };
 
   const readyPromise = (loadGlb ? loadGlb() : new GLTFLoader().loadAsync(assetUrl('models/seoul-mountain-deck.glb'))).then(gltf => {
     let geo = null;
@@ -63,6 +71,7 @@ function createMountainDecks({ scene, manifest, heightAt, streamer, isLowSpec, l
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
     lastC = -1;
+    propLevels?.().then(m => { if (!disposed) levels = m.attachLevels({ THREE, scene, mesh, hi: () => version('-hi'), far: () => version('-far') }); }, () => {});
   }, () => {});
 
   return {
@@ -97,6 +106,7 @@ function createMountainDecks({ scene, manifest, heightAt, streamer, isLowSpec, l
     dispose() {
       if (disposed) return;
       disposed = true;
+      levels?.dispose();
       if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.dispose(); mesh = null; }
       mat.dispose();
     },

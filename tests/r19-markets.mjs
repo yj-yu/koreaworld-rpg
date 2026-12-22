@@ -51,19 +51,19 @@ function evalEmissive(r, g, b, vly) {
 }
 
 for (const spec of [
-  { file: 'market-stall-awning.glb',  maxSkirt: -0.34, expectUI: true,  expectWG: true  },
-  { file: 'alley-convex-mirror.glb',  maxSkirt: -0.34, expectUI: false, expectWG: false },
-  { file: 'market-standing-sign.glb', maxSkirt: -0.34, expectUI: true,  expectWG: false },
+  { file: 'market-stall-awning.glb',  maxTris: 3000, maxKB: 160, maxSkirt: -0.34, expectUI: true,  expectWG: true  },
+  { file: 'alley-convex-mirror.glb',  maxTris: 600, maxKB: 45, maxSkirt: -0.34, expectUI: false, expectWG: false },
+  { file: 'market-standing-sign.glb', maxTris: 1000, maxKB: 45, maxSkirt: -0.34, expectUI: true,  expectWG: false },
 ]) {
   const full = path.join(ROOT, 'public/models', spec.file);
   const buf = fs.readFileSync(full);
-  assert.ok(buf.length <= 45 * 1024, `${spec.file} exceeds 45 KiB (${buf.length} B)`);
+  assert.ok(buf.length <= spec.maxKB * 1024, `${spec.file} exceeds ${spec.maxKB} KiB (${buf.length} B)`);
   const parsed = parseGlbGeometries(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
   const geos = Object.values(parsed);
   assert.equal(geos.length, 1, `${spec.file} must have 1 geometry`);
   const geo = geos[0];
   const tris = geo.index.count / 3;
-  assert.ok(tris > 0 && tris <= 600, `${spec.file} tris=${tris} must be <= 600`);
+  assert.ok(tris > 0 && tris <= spec.maxTris, `${spec.file} tris=${tris} must be <= ${spec.maxTris}`);
   const pos = geo.getAttribute('position');
   const norm = geo.getAttribute('normal');
   const col = geo.getAttribute('color');

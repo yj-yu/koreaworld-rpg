@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
+import { figures } from '../scripts/project-peninsula.mjs';
 
 const file = path => new URL('../' + path, import.meta.url);
 const read = path => readFileSync(file(path), 'utf8').replaceAll('\r\n', '\n');
@@ -75,4 +76,23 @@ for (const [o, e] of held) {
 }
 const reported = +html.match(/class="metrics"[\s\S]*?<tbody>[\s\S]*?<td>[\d.]+<\/td><td>([\d.]+)<\/td>/)[1];
 assert(Math.abs(xy / Math.sqrt(xx * yy) - reported) < 0.001);
+// The peninsula snapshot must agree with every number quoted beside its figures.
+const land = JSON.parse(read('public/project/peninsula.json')), quoted = figures(land), used = new Set();
+for (const [, key, value] of html.matchAll(/data-p="(\w+)">([^<]*)/g)) {
+  assert.equal(value, quoted[key], 'Rebuild with node scripts/project-peninsula.mjs --write: ' + key);
+  used.add(key);
+}
+assert.deepEqual([...used].sort(), Object.keys(quoted).sort());
+for (const [, id] of read('public/project/peninsula.js').matchAll(/\$\('#([\w-]+)'\)/g)) assert(ids.has(id), id);
+for (const [ko, en, lat, lon, h, type, side] of land.sites) {
+  assert(ko && en && !/[가-힣]/.test(en), ko);
+  assert(lat > 33 && lat < 43.1 && lon > 124 && lon < 132 && h >= 0 && land.types[type], ko);
+  // Each point sits on a square of its own side, or beside one on the coast and the border.
+  const [lat0, lon0, kx, kz] = land.origin, { x0, z0, step, rows } = land.grid;
+  const i = Math.floor(((lon - lon0) * kx - x0) / step), j = Math.floor(((lat0 - lat) * kz - z0) / step);
+  const around = [-1, 0, 1].map(d => rows[j + d]?.slice(i - 1, i + 2) || '').join('');
+  assert((side ? /[a-i]/ : /[0-8]/).test(around), ko);
+}
+for (const curve of land.reach.share) assert(curve.every((v, i) => v <= 1 && v >= (curve[i - 1] || 0)));
+
 console.log('Project page links, citation, North Korean viewpoints and', rows.length, 'Seoul observations verified');

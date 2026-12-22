@@ -7,6 +7,7 @@
 //   kind (55 % shoe booths) and the spot are estimates: the city's booth list is not in the project data.
 //   Drawing: one instanced mesh for both kinds (+1 draw call within 350 m; instance colour r picks the kind), name band from a canvas. Booths are solid (collider extra list).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { roadModel, roadLevels } from '../app-ext/road-models.js';
 const R = 350, MAX = 64;
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export const SIZE = [[2.6, 1.5, 2.5], [1.9, 1.4, 2.4]]; // [length along the kerb, depth, height]: news stand, shoe booth
@@ -17,46 +18,6 @@ export const pick = (id, nExits) => {
   return [Math.floor(hash(h, 2) * nExits), hash(h, 3) < .55 ? 1 : 0];
 };
 
-const merge = (THREE, parts) => {
-  const P = [], C = [], U = [], I = [];
-  for (const [g, rgb, useUv] of parts) {
-    const g2 = g.index ? g.toNonIndexed() : g, p = g2.attributes.position.array, uv = useUv && g2.attributes.uv?.array, o = P.length / 3;
-    for (let i = 0; i < p.length; i++) P.push(p[i]);
-    for (let i = 0; i < p.length / 3; i++) { C.push(...rgb); I.push(o + i); U.push(uv ? uv[i * 2] * .5 + (useUv - 1) * .5 : -1, uv ? uv[i * 2 + 1] : -1); }
-    if (g2 !== g) g2.dispose();
-    g.dispose();
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  g.setIndex(I); g.computeVertexNormals();
-  return g;
-};
-// one booth kind; local x along the kerb, +z toward the road (the open side faces the pavement walkers, -z), y up
-function booth(THREE, kind) {
-  const [l, d, h] = SIZE[kind], parts = [], B = (w, hh, dd, x, y, z, c, uv) => { const g = new THREE.BoxGeometry(w, hh, dd); g.translate(x, y + hh / 2, z); parts.push([g, c, uv]); };
-  const body = kind ? [.42, .3, .22] : [.32, .4, .38], trim = [.86, .86, .84];
-  B(l, .12, d, 0, 0, 0, [.5, .5, .48]);                                   // base
-  B(l, h - .5, d, 0, .12, 0, body);                                       // body
-  B(l + .2, .08, d + .25, 0, h - .38, -.05, trim);                       // roof slab
-  B(l + .04, .3, d + .04, 0, h - .68, 0, [1, 1, 1], kind + 1);       // name band (canvas), its top hidden under the roof slab
-  if (kind === 0) {
-    // front hatch open on the pavement side: counter, goods on three shelves, the raised flap
-    B(l - .3, .9, .04, 0, .95, -d / 2 - .01, [.08, .09, .1]);
-    for (let s = 0; s < 3; s++) for (let i = 0; i < 7; i++) {
-      const t = (i * 37 + s * 11) % 5, c = [[.9, .2, .15], [.95, .75, .1], [.2, .45, .85], [.95, .95, .92], [.3, .7, .3]][t];
-      B(.24, .18, .06, -l / 2 + .32 + i * .32, 1.02 + s * .28, -d / 2 - .04, c);
-    }
-    B(l - .3, .05, .35, 0, .9, -d / 2 - .17, trim);                      // counter
-    const flap = new THREE.BoxGeometry(l - .2, .04, .7); flap.translate(0, h - .62, -d / 2 - .33); parts.push([flap, body]);
-  } else {
-    // shoe booth: a sliding door and a small window on the pavement side
-    B(.7, 1.75, .03, -l / 2 + .55, .15, -d / 2 - .01, [.68, .72, .74]);
-    B(.75, .7, .03, .35, 1.05, -d / 2 - .01, [.12, .14, .16]);
-  }
-  return merge(THREE, parts);
-}
 function bandCanvas() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 64;
   const x = c.getContext('2d');
@@ -116,26 +77,9 @@ export function kerbSpot(g, xz, size, opt = {}) {
     return best || false;
 }
 
-// both booth kinds in one geometry with an aPart attribute (0 news stand, 1 shoe booth)
-function both(THREE) {
-  const G = [booth(THREE, 0), booth(THREE, 1)], out = new THREE.BufferGeometry(), A = {}, I = [], part = [];
-  let o = 0;
-  for (const [k, g] of G.entries()) {
-    for (const [nm, a] of Object.entries(g.attributes)) (A[nm] ||= { s: a.itemSize, v: [] }).v.push(...a.array);
-    for (const i of g.index.array) I.push(i + o);
-    for (let i = 0; i < g.attributes.position.count; i++) part.push(k);
-    o += g.attributes.position.count;
-    g.dispose();
-  }
-  for (const [nm, a] of Object.entries(A)) out.setAttribute(nm, new THREE.Float32BufferAttribute(a.v, a.s));
-  out.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1));
-  out.setIndex(I);
-  return out;
-}
-
 export function createStreetKiosks({ THREE }, scene) {
   const G = () => globalThis.__game, o3 = new THREE.Object3D(), per = new Map(), C1 = new THREE.Color();
-  let S = null, meshes = null, key = '', dead = 0, colls = [];
+  let S = null, meshes = null, levels = null, key = '', dead = 0, colls = [];
   fetch(new URL('data/subway-stations.json', document.baseURI)).then(r => r.json()).then(j => { S = j.stations || []; key = ''; }, () => {});
   const toXZ = (lat, lon) => { const o = G()?.manifest?.origin; return o ? [(lon - o.lon) * o.kx, -(lat - o.lat) * o.kz] : null; };
   // the booth spot for one station, once its chunk and roads are in: [x, y, z, yaw, kind, collider] or false
@@ -170,9 +114,9 @@ export function createStreetKiosks({ THREE }, scene) {
         s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.) diffuseColor *= texture2D(map, vMapUv);\n#endif');
       };
       mat.customProgramCacheKey = () => 'street-kiosks-v2';
-      const m = new THREE.InstancedMesh(both(THREE), mat, MAX * 2); m.name = 'street-kiosks'; m.frustumCulled = false; m.castShadow = true;
+      const m = new THREE.InstancedMesh(roadModel(THREE, 'kiosks'), mat, MAX * 2); m.name = 'street-kiosks'; m.frustumCulled = false; m.castShadow = true;
       m.setColorAt(0, new THREE.Color(0, 0, 0));
-      meshes = [m];
+      meshes = [m]; levels = roadLevels(THREE, scene, m, 'kiosks', true);
     }
     const n = [0, 0];
     let cold = !(g.streetlights?.version > 0);
@@ -209,6 +153,7 @@ export function createStreetKiosks({ THREE }, scene) {
       dead = 1; clearInterval(tick);
       const ex = G()?.streamer?.collider?.extra;
       if (ex) for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
+      levels?.dispose();
       if (meshes) { meshes.forEach(m => { m.removeFromParent(); m.geometry.dispose(); }); meshes[0].material.map.dispose(); meshes[0].material.dispose(); }
     },
   };

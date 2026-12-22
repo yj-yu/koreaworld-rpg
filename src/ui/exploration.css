@@ -548,7 +548,7 @@ html body.explore.mb-port:has(#god-wake) #god-vg {
 
 /* One outdoor interaction. The original controls still handle indoor and vehicle modes. */
 body.nearby-mode:not(.ci-inside,.hm-in) :is(.ci-prompt,#cj-prompt,#npc-prompt,#seoul-metro-prompt),
-body.nearby-mode #mb-root[data-mode=walk] :is(#mb-btn-auto,#mb-btn-view,#mb-btn-subway,#mb-btn-car),
+body.nearby-mode #mb-root[data-mode=walk] :is(#mb-btn-auto,#mb-btn-view:not(.air-view),#mb-btn-subway,#mb-btn-car),
 body:is(.ui-modal,.ui-quiet,.photo-mode,.map-open,.hm-in,.ci-inside) #explore-use,
 body:has(#koop-me,#hud.xp,#ui-menu.open,#god-wish:not(.min)) #explore-use,
 #explore-use [hidden], #explore-use[hidden] { display: none !important; }

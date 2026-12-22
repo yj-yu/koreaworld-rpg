@@ -127,6 +127,15 @@ export function* gridSteps(items, box, C = CELL) { // C: 칸 크기(civic은 워
 // 생성 직후 첫 렌더 1회는 비어 있어도(인스턴스 0,그리기 범위 0, 드로콜 없음) 컬링 없이 렌더 목록에 넣어 지오메트리,텍스처를 GPU에 올림.
 //   처음 보일 때 올리면 renderer.info.memory가 배치가 끝나는 아무 프레임에 +1 → perf 'Avatar geometry leak +1' 간헐 실패(아바타 측정 두 시점 사이에 소품이 처음 보임)
 //   frustumCulled = false 동안(첫 렌더 전)은 숨기지 않음: 보임 갱신은 `count > 0 || !o.frustumCulled`
+// 새 모양과 세 버전(디테일, 일반, 멀리)은 번들 밖 public/props/shop-alley-dress.js가 입힌다. 받기 전과 노드 검사에서는 stub 상자
+export const stub = () => new THREE.BoxGeometry(.001, .001, .001);
+export const dress = (api, kind, o, arg) => {
+  const u = globalThis.document?.baseURI, off = api.dispose;
+  let on, dead;
+  if (u) import(/* @vite-ignore */ new URL('props/shop-alley-dress.js', u).href).then(m => { if (!dead) on = m[kind](THREE, api, o, arg); }).catch(e => console.warn('[props]', kind, e.message));
+  api.dispose = e => { dead = 1; on?.dispose(); on = null; off(e); };
+  return api;
+};
 export const warm = o => { o.visible = true; o.frustumCulled = false; o.onBeforeRender = () => { o.frustumCulled = true; delete o.onBeforeRender; }; };
 // shared with streetlights and bus stops (src/props), so all placement jobs of one frame take the same few ms, not a few ms each
 const F = globalThis.__koopF ||= { end: 0, tok: 0, at: 0 };

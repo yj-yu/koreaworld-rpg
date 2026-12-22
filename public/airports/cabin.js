@@ -7,7 +7,7 @@ export function rowAt(i) {
 }
 
 // Local coordinates start at the front door, positive along the aisle.
-export function cabinInterior(box,point,batch) {
+export function cabinInterior(box,point,batch,airborne=false) {
   const navy=0x193557,ink=0x16283d, shell=0xe6e7e4, trim=0xa6b2bd, teal=0x137e86;
   const end=cabinLength, mid=(end-.65)/2, length=end+.65;
   // Sweep the cross section. The central strip is higher than the bins.
@@ -15,7 +15,7 @@ export function cabinInterior(box,point,batch) {
     const at=([x,y],z)=>point(side*x,z,y);
     for(let i=1;i<profile.length;i++){
       const a=profile[i-1],b=profile[i];
-      batch.quad(at(a,start),at(a,stop),at(b,stop),at(b,start),b[2]);
+      if(b[2]!=null)batch.quad(at(a,start),at(a,stop),at(b,stop),at(b,start),b[2]);
     }
   }
   box(0,mid,3.54,length,-.14,.15,ink);
@@ -37,7 +37,7 @@ export function cabinInterior(box,point,batch) {
     b(.4,mid,.028,length,.022,.008,0xe8c57e);
     sweep(side,[[0,2.18],[.49,2.18,shell],[.63,2.1,0xb3c3d1],[.68,2.04,0xfff2cb],
       [.71,1.83,0x8b9cae],[.84,1.66,shell],[1.12,1.54,0xc8cdd1],
-      [1.44,1.49,trim],[1.61,1.46,0xfff7df],[1.75,1.2,shell],[1.8,.4,shell],
+      [1.44,1.49,trim],[1.61,1.46,0xfff7df],[1.75,airborne?1.29:1.2,shell],[airborne?1.75:1.8,.4,airborne?null:shell],
       [1.72,.04,0xadb7c0]],.65,end);
     // Taper the rear lining beneath the painted tail section.
     sweep(side,[[1.38,1.49],[1.49,1.32,trim],[1.59,1.04,shell],[1.68,.05,shell]],25.4,end);
@@ -49,17 +49,32 @@ export function cabinInterior(box,point,batch) {
       for(const dz of [-.25,0,.25])b(1.16,z+dz,.18,.09,1.5,.04,0xfff9de);
     }
     // Recessed, chamfered window reveals follow the exterior window pitch.
+    let edge=.65;
+    const wall=(from,to)=>batch.quad(...[[from,.4],[to,.4],[to,1.29],[from,1.29]]
+      .map(([z,y])=>point(side*1.75,z,y)),shell);
     for(let z=1.45;z<25.4;z+=.533) {
       if(Math.abs(z-22.6)<.6)continue;
       const ring=(x,w,h)=>[[-.58,-1],[.58,-1],[1,-.66],[1,.66],[.58,1],[-.58,1],[-1,.66],[-1,-.66]]
         .map(([u,v])=>point(side*x,z+u*w,.97+v*h));
       const outer=ring(1.68,.185,.275),inner=ring(1.73,.131,.191);
+      if(airborne){
+        // Leave a real aperture in the lining for the moving scenery.
+        wall(edge,z-.205);
+        const surround=[[-1,0],[1,0],[1,0],[1,1],[1,1],[-1,1],[-1,1],[-1,0]]
+          .map(([u,v])=>point(side*1.75,z+u*.205,.4+v*.89));
+        for(let i=0;i<8;i++) {
+          const j=(i+1)%8;
+          batch.quad(surround[i],surround[j],outer[j],outer[i],shell);
+        }
+        edge=z+.205;
+      }
       for(let i=0;i<8;i++){
         const j=(i+1)%8;
         batch.quad(outer[i],outer[j],inner[j],inner[i],i<4?0xc2ccd2:0x96a6b6);
       }
-      for(let i=1;i<7;i+=2)batch.quad(inner[0],inner[i],inner[i+1],inner[(i+2)%8],0x91cde4);
+      if(!airborne)for(let i=1;i<7;i+=2)batch.quad(inner[0],inner[i],inner[i+1],inner[(i+2)%8],0x91cde4);
     }
+    if(airborne)wall(edge,end);
     for(const z of [14.4,22.6]) {
       b(1.63,z,.09,.85,.05,1.55,trim);
       b(1.57,z,.06,.74,.08,1.49,shell);

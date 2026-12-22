@@ -109,7 +109,10 @@
       white-space: normal; text-align: center; overflow-wrap: anywhere;
     }
     #keys[data-mode=walk] .walk, #keys[data-mode=drive] .drive, #keys[data-mode=fly] .fly, #keys[data-mode=air] .air, #keys[data-mode=ride] .ride { display: inline-flex; }
-    #keys .k-hint b:not(:first-child) { margin-left: 5px; }
+    #keys .k-hint b:not(:first-child), #keys .k-brake b { margin-left: 5px; }
+    #keys .k-brake { display: contents; }
+    /* 좁은 창에서는 속도계를 덮지 않게 접는다. 단축키 창의 조작 탭에는 남는다. */
+    @media (max-width: 799px) { #keys .k-brake { display: none; } }
     #keys-toggle::after, #more-btn::after { content: ""; width: 5px; height: 5px; margin: 2px 2px 0 3px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(-45deg); }
     #more-btn::after, #keys-toggle[aria-expanded=true]::after { transform: rotate(135deg); margin-block: -3px 0; }
     #more-btn[aria-expanded=true]::after { transform: rotate(-45deg); margin-block: 2px 0; }
@@ -386,7 +389,7 @@
   <div id="keys" class="glass" data-mode="walk">
     <button type="button" class="k-tab" id="keys-toggle" aria-controls="keys-pop" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="4" width="18" height="12" rx="2"/><path d="M4 8h.2M8 8h.2M12 8h.2M16 8h.2M6 12h8"/></svg>단축키</button>
     <span class="k-hint walk"><b>WASD</b>이동 <b>Shift</b>달리기 <b>Space</b>점프 <b>F</b>상호작용</span>
-    <span class="k-hint drive"><b>WASD</b>운전 <b>F</b>내리기</span>
+    <span class="k-hint drive"><b>WASD</b>운전 <span class="k-brake"><b>Space</b>핸드브레이크</span> <b>F</b>내리기</span>
     <span class="k-hint fly"><b>Space/C</b>상승,하강 <b>Shift</b>가속</span>
     <span class="k-hint air"><b>WASD</b>조종 <b>Space/C</b>상승,하강</span>
     <span class="k-hint ride"><b>B</b>내리기</span>
@@ -1007,7 +1010,7 @@
         ctrl: ['기본 조작 / 도움말', 'CONTROLS', [
           ['시점 둘러보기', '드래그'], ['마우스 잠금', '우클릭'], ['커서 풀기 / 닫기', 'Esc', 'Escape', 1],
           ['이동', 'WASD'], ['달리기 / 니트로', 'Shift'],
-          ['점프 / 드리프트', 'Space'], ['이 막대 숨기기', 'H', 'KeyH', 1],
+          ['점프 / 핸드브레이크', 'Space'], ['이 막대 숨기기', 'H', 'KeyH', 1],
           ['전체 도움말', 'F1', 'F1', 1], ['사진 모드', 'F2', 'F2', 1], ['메뉴, 설정', 'Esc'],
         ]],
       };

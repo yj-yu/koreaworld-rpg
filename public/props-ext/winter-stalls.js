@@ -9,6 +9,7 @@
 //   Drawing: one instanced mesh (+1 draw call within 300 m, only in season and open hours). The tent colour rides in instance colour
 //   (vertex flag aTint), the kind (price board cell) in a tiny y scale offset. Stalls are solid. Out of the main bundle (sign-extras.js).
 import { kerbSpot, pick as kioskPick, hash } from './street-kiosks.js';
+import { roadModel, roadLevels } from '../app-ext/road-models.js';
 import { kstMD } from './winter-festa.js';
 
 const R = 300, MAX = 48, SIZE = [2.3, 1.5, 2.3], SHARE = .3;
@@ -31,48 +32,6 @@ export const pickStall = (id, nExits) => {
   return [e, Math.floor(hash(h, 13) * KINDS.length)];
 };
 
-// local x along the kerb, +z toward the road, the open serving side faces the pavement (-z), y up.
-// parts: [geometry, rgb, flags] flags: 1 tint with the tent colour, 2 price board (uv on the atlas), 4 the bulb, 8 tent vinyl lit from
-//   inside, 16 lit by the bulb (counter, goods, board)
-function stallGeometry(THREE) {
-  const [l, d] = SIZE, parts = [], B = (w, h, dd, x, y, z, c, f = 0) => { const g = new THREE.BoxGeometry(w, h, dd); g.translate(x, y + h / 2, z); parts.push([g, c, f]); return g; };
-  const steel = [.72, .73, .74], dark = [.13, .13, .14];
-  // cart: steel counter on a body, wheels hidden by a skirt
-  B(l - .3, .85, d - .55, 0, .05, .15, [.55, .56, .57], 16);
-  B(l - .2, .05, d - .4, 0, .9, .08, steel, 16);
-  // mould plate (rows of fish or round moulds) or a pot: dark iron block with ridges
-  B(.9, .1, .5, -.35, .95, 0, dark);
-  for (let i = 0; i < 4; i++) B(.86, .03, .05, -.35, 1.05, -.18 + i * .12, [.22, .2, .19]);
-  const pot = new THREE.CylinderGeometry(.22, .2, .22, 12); pot.translate(.5, 1.06, .05); parts.push([pot, steel, 0]);
-  B(.5, .04, .3, .5, .95, -.3, [.85, .72, .45], 16);                       // finished goods tray
-  // LPG bottle under the counter at the back
-  const gas = new THREE.CylinderGeometry(.16, .16, .62, 10); gas.translate(.75, .32, .55); parts.push([gas, [.85, .25, .18], 0]);
-  // tent: four poles, sloped roof, back and side walls in tent vinyl, clear front flap rolled up over the serving side
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const p = new THREE.CylinderGeometry(.025, .025, 2.2, 6); p.translate(sx * (l / 2 - .05), 1.1, sz * (d / 2 - .05)); parts.push([p, [.55, .55, .55], 0]); }
-  const roof = new THREE.BoxGeometry(l + .2, .04, d + .35); roof.rotateX(-.12); roof.translate(0, 2.26, -.05); parts.push([roof, [1, 1, 1], 1 | 8]);
-  B(l, 1.35, .03, 0, .9, d / 2, [1, 1, 1], 1 | 8);                    // back (road side)
-  for (const sx of [-1, 1]) B(.03, 1.35, d, sx * l / 2, .9, 0, [1, 1, 1], 1 | 8);
-  B(l, .32, .03, 0, 1.95, -d / 2, [1, 1, 1], 1 | 8);                  // valance over the serving side
-  B(l - .1, .22, .05, 0, 1.68, -d / 2 + .05, [.86, .9, .92]);         // the rolled up clear flap
-  // price board (canvas) leaning on the counter front, a bulb under the roof
-  const pb = new THREE.PlaneGeometry(.7, .5); pb.rotateY(Math.PI); pb.translate(-.2, .55, -d / 2 + .25); parts.push([pb, [1, 1, 1], 2 | 16]);
-  const bulb = new THREE.SphereGeometry(.09, 8, 6); bulb.translate(0, 1.95, 0); parts.push([bulb, [1, .85, .55], 4]);
-  const P = [], C = [], U = [], F = [], I = [];
-  for (const [g, rgb, f] of parts) {
-    const g2 = g.index ? g.toNonIndexed() : g, p = g2.attributes.position.array, uv = g2.attributes.uv?.array, o = P.length / 3;
-    for (let i = 0; i < p.length; i++) P.push(p[i]);
-    for (let i = 0; i < p.length / 3; i++) { C.push(...rgb); F.push(f); I.push(o + i); U.push(f & 2 ? uv[i * 2] : -1, f & 2 ? uv[i * 2 + 1] : -1); }
-    if (g2 !== g) g2.dispose();
-    g.dispose();
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  g.setAttribute('aFlag', new THREE.Float32BufferAttribute(F, 1));
-  g.setIndex(I); g.computeVertexNormals();
-  return g;
-}
 // price boards: one cell per kind, hand lettered look on cardboard
 function boardTexture(THREE) {
   const cv = document.createElement('canvas'); cv.width = 256 * KINDS.length; cv.height = 184;
@@ -91,7 +50,7 @@ function boardTexture(THREE) {
 
 export function createWinterStalls({ THREE }, scene) {
   const G = () => globalThis.__game, o3 = new THREE.Object3D(), per = new Map(), col = new THREE.Color(), night = { value: 0 };
-  let S = null, mesh = null, lamp = null, key = '', dead = 0, colls = [];
+  let S = null, mesh = null, levels = null, lamp = null, key = '', dead = 0, colls = [];
   fetch(new URL('data/subway-stations.json', document.baseURI)).then(r => r.json()).then(j => { S = j.stations || []; key = ''; }, () => {});
   const toXZ = (lat, lon) => { const o = G()?.manifest?.origin; return o ? [(lon - o.lon) * o.kx, -(lat - o.lat) * o.kz] : null; };
   const forced = new URLSearchParams(globalThis.location?.search).get('stalls');
@@ -126,8 +85,9 @@ export function createWinterStalls({ THREE }, scene) {
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat fl = floor(vFlag + .5);\nif (fl >= 16.) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .85, .6) * .6 * uNight;\nelse if (fl >= 8.) totalEmissiveRadiance += (diffuseColor.rgb * .5 + vec3(.05, .03, .01)) * uNight;\nelse if (fl >= 4.) totalEmissiveRadiance += vec3(1., .8, .5) * 3. * uNight;');
     };
     mat.customProgramCacheKey = () => 'winter-stalls';
-    mesh = new THREE.InstancedMesh(stallGeometry(THREE), mat, MAX); mesh.name = 'winter-stalls'; mesh.frustumCulled = false; mesh.castShadow = true;
+    mesh = new THREE.InstancedMesh(roadModel(THREE, 'stall'), mat, MAX); mesh.name = 'winter-stalls'; mesh.frustumCulled = false; mesh.castShadow = true;
     mesh.setColorAt(0, col.setRGB(1, 1, 1));
+    levels = roadLevels(THREE, scene, mesh, 'stall', true);
   }
   function rebuild(px, pz) {
     const g = G(), coll = g.streamer.collider, ex = coll.extra;
@@ -185,6 +145,7 @@ export function createWinterStalls({ THREE }, scene) {
       dead = 1; clearInterval(tick);
       const ex = G()?.streamer?.collider?.extra;
       if (ex) for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
+      levels?.dispose();
       if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.map?.dispose(); mesh.material.dispose(); mesh.dispose?.(); }
     },
   };

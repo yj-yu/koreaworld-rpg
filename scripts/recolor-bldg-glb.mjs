@@ -5,6 +5,7 @@
 //   ③ 봉투: 거의 흰색이라 흰 보도에서 흐림,반복 티 → 봉투별(xz k-평균으로 나눈 덩어리) 연회색,연노랑,흰색, 원래 명암 비는 유지(0.7~1.15배).
 //   값은 three가 선형으로 읽는 COLOR_0(uint8 정규화) 기준. 색은 실물 사진 근거 없는 `estimated` 보정(학교 시계탑 흰 판,밝은 몸체, 종량제 봉투 흰,노랑,회색 계열).
 // 사용: node scripts/recolor-bldg-glb.mjs --from <원본 GLB 폴더>   (school-clock-tower, alley-bags-3, alley-bags-2 를 읽어 public/models/에 씀)
+// 봉투(alley-bags-*)는 이제 scripts/gen-shop-alley-props.mjs 가 그린다. 다시 돌리면 새 봉투를 예전 것으로 덮는다.
 import fs from 'node:fs';
 import path from 'node:path';
 

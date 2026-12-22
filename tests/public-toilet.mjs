@@ -40,7 +40,7 @@ assert.ok(g.boundingBox.min.y < -.79, 'slope skirt');
 assert.equal(gltf.meshes.length, 1);
 assert.equal(gltf.meshes[0].primitives.length, 1);
 assert.equal(gltf.materials.length, 1);
-assert.ok(!gltf.textures && bytes.length <= 14312 && g.index.count / 3 <= 320);
+assert.ok(!gltf.textures && g.index.count / 3 <= 3000); // design-principle/static-assets: large props, standard version
 assert.equal(g.attributes.color.count, g.attributes.position.count);
 for (let i = 0; i < g.attributes.normal.count; i++) {
   const n = new Vector3().fromBufferAttribute(g.attributes.normal, i);

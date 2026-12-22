@@ -8,8 +8,14 @@ import { createStreetlightPlacementScratch, placeStreetlights, placeStreetlights
 import { typeAttribute } from './prop-kit.js';
 import { streetLight } from '../surface-highlights.js';
 import { warmHidden } from '../zero-hitch.js';
+import { modelModule } from '../model-module.js';
 
 export { placeStreetlights };
+
+// The shapes players see are in public/app-ext/road-models.js, in three versions. Until that file is in, and in Node, a mesh keeps
+// the plain shape it was built with.
+const roadModels = modelModule('app-ext/road-models.js');
+export const dressRoad = (scene, mesh, name, split) => { globalThis.document?.baseURI && roadModels().then(m => m.dress(THREE, scene, mesh, name, split), () => {}); };
 
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, cos: Mcos, sin: Msin, exp: Mexp, floor: Mfloor, PI } = Math;
 const TOD_GLOW = { sunset: 0.6, night: 1 }, TEE_ARM = 0.5; // T 자형 한쪽 팔 길이 = 도로용 팔 길이 × TEE_ARM
@@ -217,7 +223,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   poles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   // T 자형(lamp.tee)은 쓰는 곳이 생길 때만 만든다. 재질은 공유, Draw Call +1.
   const TEE_MAX = 64; let tees = null, teeGeo = null;
-  const teeMesh = () => { if (!tees) { tees = new THREE.InstancedMesh(teeGeo = buildPoleGeometry(true), mat, TEE_MAX); tees.name = 'streetlights-tee'; tees.count = 0; tees.receiveShadow = tees.castShadow = true; scene.add(tees); } return tees; };
+  const teeMesh = () => { if (!tees) { tees = new THREE.InstancedMesh(teeGeo = buildPoleGeometry(true), mat, TEE_MAX); tees.name = 'streetlights-tee'; tees.count = 0; tees.receiveShadow = tees.castShadow = true; scene.add(tees); dressRoad(scene, tees, 'lampTee'); } return tees; };
   const poolMat = makePoolMat(uGlow, TM.led || [1, 0.82, 0.64], TM.lightPoolFrag);
   // lampVert sends the raised quad in camera coordinates (vP.x > 2).
   // vW.x then carries a fade under the LED from 68 to 240 m. The
@@ -267,7 +273,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     }
     alPools.count = n; alPools.instanceMatrix.needsUpdate = true; alPools.computeBoundingSphere();
   };
-  scene.add(poles, pools);
+  scene.add(poles, pools); dressRoad(scene, poles, 'lamp');
 
   // 작업 공간 둘을 번갈아 쓴다: 계산이 여러 프레임에 걸치는 동안 지금 세운 등(placedLamps, 같은 등 객체)을 건드리지 않게
   const matrix = new THREE.Matrix4(), scratches = [createStreetlightPlacementScratch(), createStreetlightPlacementScratch()];

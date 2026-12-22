@@ -417,10 +417,9 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
         im.onBeforeRender = checkView;
         im.onAfterRender = restoreCount;
         scene.add(meshes[i] = im);
-        // 대여소에 세워 둔 따릉이는 플레이어가 빌려 타는 자전거와 같은 모델로 바꾼다. 거치대만 남긴 형상으로 묶음 메시를 다시 만든다.
+        // 대여소에 세워 둔 따릉이는 플레이어가 빌려 타는 자전거와 같은 모델이다. 대여소 모델에는 거치대만 있다.
         if (f === 'ddareungi-station') import(dockedBikesUrl()).then(m => {
           if (disposed) return;
-          m.emptyRack(THREE, g);
           docks = m.dockBikes(THREE, scene, im, mat);
           streetsChanged = true; lastC = -1;
         }).catch(() => {});
