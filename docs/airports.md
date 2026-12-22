@@ -2,16 +2,20 @@
 
 게임 검색에서 `인천국제공항 여객청사 T1`, `제주공항 여객청사` 또는 `ICN`을 입력하고 여객청사를 고릅니다. 공항 안에서 여객기를 새로 호출하려면 청사를 이용합니다. 경비행기와 이미 착륙한 내 기체에는 기존 탑승 조작을 사용할 수 있습니다.
 
-1. 정문으로 걸어 들어가 노란 유도선을 따라 보안검색대에 들어섭니다. 1.3초 동안 검색이 진행되며 통과 후 중앙 계단을 올라갈 수 있습니다.
-2. 전광판에서 목적지, 편명, 출발 시각(KST)을 확인합니다. 01번 탑승구가 열리면 유리 탑승교 끝에서 왼쪽으로 돌아 기내로 들어갑니다. 출발 전에는 같은 길로 되돌아갈 수 있습니다.
+1. 정문으로 걸어 들어가 노란 유도선을 따라 보안검색대에 들어섭니다. 노란 선에서 1.3초 동안 기다리면 양옆 벨트의 짐이 검색기를 지나고 차단문이 열립니다. 중앙 계단을 올라가면 왼쪽은 카페, 오른쪽은 충전석입니다.
+2. 탑승구 양옆 전광판에서 세 편의 목적지, 편명, 출발 시각(KST)을 확인합니다. 창가까지 걸어가도 탑승 처리되지 않습니다. 01번 탑승구가 열리면 유리 탑승교 끝에서 왼쪽으로 돌아 기내로 들어갑니다. 출발 전에는 같은 길로 되돌아갈 수 있습니다.
 3. 승객은 기내에서 기다리면 됩니다. 출발 시각에 탑승교가 접히고 기체가 후진해 유도로와 활주로를 거쳐 이륙합니다. 자동으로 착륙하고 탑승교가 연결되면 기내에서 오른쪽 출구 방향으로 걸어 나갑니다.
 4. 직접 조종하려면 출발 전 기내에서 F 또는 **직접 조종 예약**을 누릅니다. 다시 누르면 승객으로 돌아갑니다. 활주로 도착 후 W로 가속하고 스페이스바로 기수를 올립니다. 착륙할 때는 C로 기수를 내리고 S로 감속합니다.
+
+**함께 타기**  같은 온라인 채널에서 같은 청사의 같은 출발 편을 확인하세요. 각자 검색대와 탑승교를 지나 기내에서 승객으로 기다리면 됩니다. 운항 중에는 외부 시점에서 기체 위에 편명과 동승자 이름이 표시됩니다. 직접 조종은 개인 비행입니다.
 
 객실은 앞쪽 3열의 2+2석과 뒤쪽 27열의 3+3석으로 구성합니다. 마지막 열까지 걸어갈 수 있고, 어느 열에서든 출발을 기다릴 수 있습니다.
 
 각 청사에서 게임용 운항 주기가 120초마다 시작됩니다. 주기 시작 6초 뒤부터 62초가 되기 전까지 탑승구를 통과할 수 있고 102초에 출발합니다. 게이트를 통과했어도 출발 시각까지 기내에 들어가지 못하면 대기실로 돌아갑니다. 제주는 모든 공항을 잇는 환승 거점입니다. 운항표와 이동 속도는 게임 전용이며 실제 항공편 정보와 다릅니다. 군산과 원주에서는 시가지와 겹치는 지상 이동 구간을 생략합니다.
 
-Search for a terminal such as `ICN`. Walk through the scanner, wait for clearance and climb the stairs. Check Gate 01 for the destination and departure time in KST. Cross the jet bridge during boarding, turn left into the cabin and wait for automatic departure. After landing and docking, walk back through the bridge to arrivals. To fly manually instead, press F or **Fly as pilot** in the cabin before departure. Take control on the runway with W and Space. Use C to pitch down and S to slow down.
+Search for a terminal such as `ICN`. Wait at the yellow line for the scanner doors to open. Upstairs, the café is on the left and the charging bar is on the right. The boards show three flights. Check Gate 01 for the destination and departure time in KST. Cross the jet bridge during boarding, turn left into the cabin and wait for automatic departure. After landing and docking, walk back through the bridge to arrivals. To fly manually instead, press F or **Fly as pilot** in the cabin before departure. Take control on the runway with W and Space. Use C to pitch down and S to slow down.
+
+**Flying together**  Join the same channel and walk aboard the same scheduled departure from the same terminal. Wait as passengers. During the flight the exterior view shows the flight number and fellow passengers above the plane. Manual piloting is a separate solo flight.
 
 The cabin has three rows of four seats and 27 rows of six. Walk as far as the last row or wait near the door. The jet slows before turning onto the runway. Each game service has a 120-second cycle, offset by terminal. Boarding opens at second 6 and closes at second 62. At second 102 passengers in the cabin depart, and anyone still on the bridge returns to the lounge. Jeju connects all airports. This is a simulated network with accelerated flight times. Gunsan and Wonju skip a gap between disconnected aprons to avoid driving through the town.
 

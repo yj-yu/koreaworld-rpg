@@ -1,3 +1,4 @@
+import {scanSeconds,beltSeconds} from './checkpoint.js';
 import {cabinLength} from './cabin.js';
 import {clock,schedule,departure,passengerTrip,itinerary} from './service.js';
 import {local, point} from './layout.js';
@@ -11,7 +12,7 @@ const scanLine=13.1;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const sign=text=>globalThis.__i18n?.tr?.(text)??text;
 const gateHint=()=>sign('여객청사 정문에서 탑승교를 따라 기내로 들어가세요.');
-export const floorAt=z=>.12+(sill-.12)*clamp((6-z)/12,0,1);
+export const floorAt=(z,x=0)=>Math.abs(x)>2.5 && z<=5.3 ? sill : .12+(sill-.12)*clamp((6-z)/12,0,1);
 
 // A union of walkable rectangles, already inset for the pedestrian.
 // Only neighboring landings overlap. The apron under the bridge is separate.
@@ -19,13 +20,17 @@ function allowed(x,z,open) {
   const w=Math.abs(x);
   if(z>=19.8)return true;
   if(z>=17.8)return w<2.2;
-  if(z>8.7&&z<11.2)return w<1.18;
-  if(z>=11.2&&z<13.28)return w<1.18;
+  if(z>=8.45 && z<13.28)return w<1.12;
   if(z>=16.8)return w<hallHalf-2.88;
   if(z>=13.28)return w<2 || (w>2.7 && w<4.48) || (w>5.18 && w<hallHalf-2.88);
-  if(z>6)return w<5.35;
-  if(z>-6)return w<2.1;
+  if(z>6)return w<1.38 || (z<6.48 && w<5.35);
+  // Follow either side of the stairwell back from the top landing.
+  // The upper floor and the stairs overlap in Z but not in X.
+  if(z>-6.3)return w<2.1 || (z<1.95 && w>2.9 && w<9.65);
   if(z>-13.7)return w<6.55;
+  // Space beside the gate desks reaches the apron windows. It is on
+  // the lounge side of the ticket barrier even when boarding is closed.
+  if(z>-17.94 && w>3.37 && w<6.55)return true;
   if(z>-16.8)return w<1.05;
   if(!open)return false;
   if(z>=elbow-1.03 && w<1.05)return true;
@@ -33,6 +38,26 @@ function allowed(x,z,open) {
   if(x>=jetX && x<1 && dz<(x<jetX+2.4 ? .43 : 1.02))return true;
   const rear=elbow-z;
   return Math.abs(x-jetX)<(rear<4.65 ? .47:.35) && rear<cabinLength-.36 && rear>-.47;
+}
+
+// Use the shared citizen renderer. Create only the occupied terminal's
+// staff and passengers and keep their seats clear of the walking lane.
+function occupants(field,t) {
+  const people=[];
+  function add(dx,dz,h,yaw,age,sex,col,seatHeight) {
+    const [x,z]=point(t,t.door+dx,dz);
+    people.push({id:'airport/'+field.code+'/'+t.label+'/'+people.length,x,z,y:field.y+h,
+      yaw:t.ry+yaw,age,sex,col,duty:col!=null,mode:seatHeight?'sit':'stand',seatHeight});
+  }
+  for(const side of [-1,1]) {
+    add(side*4.55,11.46,.12,Math.PI+side*.38,34,side>0?'남자':'여자',0x244163);
+    add(side*1.97,-16.18,sill,0,28,side>0?'여자':'남자',0x287582);
+    add(side*7.44,-14.26,sill,-side*Math.PI/2,44,'남자',null,.52);
+    add(side*7.44,-10.26+side*.8,sill,-side*Math.PI/2,23,'여자',null,.52);
+  }
+  add(-6.55,4.41,sill,Math.PI,29,'남자',0x744831);
+  add(7.35,2.59,sill,0,26,'여자',null,.7);
+  return people;
 }
 
 export function boarding(field,stands,ready,detach,time=clock) {
@@ -70,7 +95,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
         stand.extend(1);
         if(manual)manual(booking,stand);
         else {
-          st.airRide=passengerTrip(st,field,t,booking,toast);
+          st.airRide=passengerTrip(st,field,t,booking,toast,time);
           st.hallEye=true;
           toast(sign('탑승교를 분리합니다. 곧 출발합니다.'));
         }
@@ -85,11 +110,12 @@ export function boarding(field,stands,ready,detach,time=clock) {
     const open=ready()&&!inside.away&&(arrival||!!run||screened&&service.open);
     if(!screened && k<=scanLine+.22 && k>=scanLine-.01 && Math.abs(d-t.door)<1.18) {
       checking+=dt;
-      if(checking>=1.3) {
+      if(checking>=scanSeconds) {
         screened=true;
         toast(sign('보안검색 통과. 01번 탑승구로 이동하세요.'));
       }
     } else if(!screened)checking=0;
+    else checking=Math.min(beltSeconds,checking+dt);
     // Substeps prevent sprinting through a railing or the bend at low fps.
     const steps=Math.max(1,Math.ceil(Math.hypot(nx-d,nz-k)/.15));
     const dx=(nx-d)/steps,dz=(nz-k)/steps;
@@ -114,16 +140,16 @@ export function boarding(field,stands,ready,detach,time=clock) {
     if(z>24.95||z>19.8&&Math.abs(x)>2.65) {clear();st.hallEye=false;return;}
     [p.x,p.z]=point(t,t.door+x,z);
     if(z>scanLine+.8 && screened){screened=false;checking=0;}
-    if(!arrival && z< -16.8 && !run && open)run=service;
+    if(!arrival && z< -16.8 && Math.abs(x)<1.05 && !run && open)run=service;
     if(z> -16.7){run=pilot=undefined;arrival=false;}
     if(k>=23 && z<23)st.camPitch=.02;
     if(!arrival && k>elbow+4 && z<=elbow+4)toast(sign('← 왼쪽 기내 입구'));
     if(!arrival && d-t.door>jetX+1 && x<=jetX+1)
       toast(sign('탑승 완료. 기다리면 자동으로 출발합니다.'));
-    if(!open && k>-16.7 && z<=-16.7)toast(sign('탑승 준비 중'));
+    if(!open && Math.abs(x)<1.05 && k>-16.7 && z<=-16.7)toast(sign('탑승 준비 중'));
     st.hallEye=true;
     st.vy=0;
-    return field.y+floorAt(z);
+    return field.y+floorAt(z,x);
   }
   function cabin(st) {
     if(arrival || !run || !inside || !ready() || inside.away || passenger!==st || ticket!==st.tpFrom ||
@@ -196,6 +222,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
     inside.extend(1);
     passenger=st;ticket=st.tpFrom;
     screened=arrival=st.hallEye=st.onGround=true;
+    checking=beltSeconds;
     [st.pos.x,st.pos.z]=point(t,inside.d,elbow);
     st.pos.y=field.y+sill;
     st.camPitch=.02;st.camYaw=t.ry-Math.PI/2;
@@ -225,6 +252,11 @@ export function boarding(field,stands,ready,detach,time=clock) {
     reservation=null;
   }
   return {walk,block,use,pushback,update,cabin,clear,reserve,arrive,
+    get visitors(){
+      // Entering the bridge does not remove the staff behind the player.
+      if(!inside || cabin(passenger))return;
+      return inside.people??=occupants(field,inside.t);
+    },
     get inside(){return !!inside;},get manual(){return !!pilot;},
     get screened(){return screened;},get booking(){return run;}};
 }

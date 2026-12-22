@@ -153,7 +153,12 @@ export function itinerary(field,t,dest) {
 
 // A passenger borrows only an aircraft mesh, never the player's saved vehicle.
 // This object outlives the origin's streamed geometry.
-export function passengerTrip(st,field,t,run,toast) {
+export function passengerTrip(st,field,t,run,toast,time=clock) {
+  // Flight numbers repeat. Only this terminal and departure slot share a
+  // cabin. Publish a stationary local pose like the train, never a walking
+  // avatar crossing hundreds of network cells at cruising speed.
+  const room='jet'+field.code.toLowerCase()+field.terminals.indexOf(t)+run.slot.toString(36);
+  const net={room,x:0,y:0,z:0,yaw:0};
   const route=itinerary(field,t,run.dest),ticket=st.tpFrom;
   let elapsed=0, aircraft,pose=route.pose(0),stage,angle=pose.yaw+.87;
   const end=()=>{
@@ -163,14 +168,16 @@ export function passengerTrip(st,field,t,run,toast) {
     st.vy=0;
   };
   return {
-    run,route,get stage(){return stage;},get elapsed(){return elapsed;},
+    run,route,net,get stage(){return stage;},get elapsed(){return elapsed;},
     step(dt,scene,createAircraft,coll,velocity) {
       if(ticket!==st.tpFrom||st.mode!=='walk')return end();
       if(!aircraft) {
         aircraft=createAircraft('airliner');
         scene.add(aircraft);
       }
-      elapsed=Math.min(route.duration,elapsed+dt);
+      // Catch up after slow frames or a background tab. An adjustment to
+      // the shared service clock must never rewind the plane.
+      elapsed=Math.min(route.duration,Math.max(elapsed,time.now()/1000-run.at));
       pose=route.pose(elapsed);
       const {x,y,z,yaw,pitch,gear}=pose;
       const lead=pose.stage==='release'||pose.stage==='push'||pose.stage==='dock' ? .87:.42;

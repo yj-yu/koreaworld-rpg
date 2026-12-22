@@ -1,3 +1,4 @@
+import {cityPoster} from './lounge.js';
 import {gateDisplays} from './displays.js';
 import {boarding,jetX,hallHalf} from './boarding.js';
 import {terminalInterior} from './terminal.js';
@@ -27,7 +28,7 @@ function batch(T,root,material) {
     root.add(m);
     return m;
   }
-  return {quad,finish};
+  return {quad,finish,get count(){return positions.length/3;}};
 }
 
 function aggregate(T) {
@@ -86,9 +87,9 @@ export function buildAirport(T,scene,collider,field,time) {
   // A single atlas for reciprocal identifiers and the bilingual gate boards.
   const canvas=document.createElement('canvas');
   // Up to four cells per runway (two numbers and two suffixes),
-  // plus ten per terminal, including signs facing arriving passengers.
+  // plus eighteen per terminal, including signs facing arriving passengers.
   canvas.width=1024;
-  canvas.height=128*(2*field.strips.length+5*field.terminals.length);
+  canvas.height=128*(2*field.strips.length+9*field.terminals.length);
   const ctx=canvas.getContext('2d');
   const atlas=new T.CanvasTexture(canvas);
   atlas.colorSpace=T.SRGBColorSpace;
@@ -102,6 +103,10 @@ export function buildAirport(T,scene,collider,field,time) {
     ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillText(text,x+256,y+65,500);
     const width=board?508:Math.ceil(ctx.measureText(text).width)+6;
+    mapCell(points,row,width);
+  }
+  function mapCell(points,row,width) {
+    const x=(row%2)*512,y=Math.floor(row/2)*128;
     const u=(x+256-width/2)/1024,v=(y+2)/canvas.height,du=width/1024,dv=124/canvas.height;
     const i=lp.length/3;
     for(const p of points)lp.push(...p);
@@ -109,6 +114,14 @@ export function buildAirport(T,scene,collider,field,time) {
     li.push(i,i+1,i+2,i,i+2,i+3);
   }
 
+  let poster;
+  function lightbox(points){
+    if(poster===undefined){
+      poster=n++;
+      cityPoster(ctx,(poster%2)*512,Math.floor(poster/2)*128,field);
+    }
+    mapCell(points,poster,508);
+  }
   for(const p of field.aprons) {
     flat(p,p.length/2,0,p.length,p.width,.055,0xb3b3ab,paving);
     for(let i=8;i<p.length;i+=8)flat(p,i,0,.045,p.width,.066,0x858883);
@@ -235,8 +248,7 @@ export function buildAirport(T,scene,collider,field,time) {
     const stand={t,d:t.door+jetX};
     const cabin=batch(T,root,mat({})),sleeve=batch(T,root,mat({}));
     const security=batch(T,root,mat({})),barrier=batch(T,root,mat({}));
-    terminalInterior(stand,{box,pt,label,trim,panes,light,cabin,sleeve,security,barrier});
-    stand.security=security.finish();
+    terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,cabin,sleeve,security,barrier});
     stand.barrier=barrier.finish();
     gateDisplays(T,root,stand,pt,field);
     stand.cabin=cabin.finish();

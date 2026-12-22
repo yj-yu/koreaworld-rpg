@@ -49,7 +49,25 @@ for (const [id,{bytes,license}] of base) {
   if (id==='traffic/excav') {
     assert.ok(names.has('TrackFrame') && names.has('TrackPads'));
     assert.equal(Object.keys(joints).length,0);
-    assert.equal(removed,96);
+    assert.equal(removed,0);
+    // Both belts must be found whole, on the ground and mirrored, with the
+    // sprockets and rollers inside them. No rubber may remain on the body.
+    const bounds = name => {
+      const xyz = nodes.find(n => n.getName()===name).getMesh().listPrimitives()[0].getAttribute('POSITION').getArray();
+      return [-1,1].map(side => [0,1,2].flatMap(k => {
+        const values = xyz.filter((_,i) => i%3===k && Math.sign(xyz[i-k])===side);
+        return [Math.min(...values),Math.max(...values)];
+      }));
+    };
+    const pads = bounds('TrackPads'), frame = bounds('TrackFrame');
+    for (const [x0,x1,y0,y1,z0,z1] of pads) {
+      assert.ok(Math.min(Math.abs(x0),Math.abs(x1))>.5 && x1-x0>.3 && x1-x0<.4,'belt width');
+      assert.ok(Math.abs(y0)<.03 && y1>.5 && y1<.62,'belt on the ground');
+      assert.ok(z1-z0>2.1 && z1-z0<2.4 && Math.abs(z0+z1)<.02,'belt length');
+    }
+    assert.ok(Math.abs(pads[0][0]+pads[1][1])<.002 && Math.abs(pads[0][1]+pads[1][0])<.002,'mirrored belts');
+    for (const [i,f] of frame.entries()) for (const k of [0,2,4])
+      assert.ok(f[k]>=pads[i][k] && f[k+1]<=pads[i][k+1],'running gear inside the belt');
   } else assert.ok(Object.keys(joints).length>=2);
   let modelFaces = 0;
   for (const node of nodes) {
@@ -73,8 +91,7 @@ for (const [id,{bytes,license}] of base) {
   }
   if (id.startsWith('traffic/')) {
     trafficCount++;
-    if (id==='traffic/excav') assert.ok(modelFaces>retained+removed);
-    else assert.equal(modelFaces,retained);
+    assert.equal(modelFaces,retained);
     continue;
   }
   driverCount++;

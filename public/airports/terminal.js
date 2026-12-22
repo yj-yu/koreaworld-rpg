@@ -1,9 +1,11 @@
+import {checkpoint} from './checkpoint.js';
+import {lounge} from './lounge.js';
 import {cabinInterior} from './cabin.js';
 import {hallHalf,elbow,jetX,sill,floorAt} from './boarding.js';
 
 // Measurements are relative to the signed entrance, in metres. Keep the
 // walking strip, the stepped floor and the jet's sill on the same datum.
-export function terminalInterior(stand,{box,pt,label,trim,panes,light,cabin,sleeve,security,barrier}) {
+export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,cabin,sleeve,security,barrier}) {
   const {t}=stand, d=t.door, H=hallHalf;
   const b=(x,z,w,l,y,h,c,m,solid)=>box(t,d+x,z,w,l,y,h,c,m,solid);
   const board=(text,x,z,y,w,h)=>{
@@ -32,11 +34,10 @@ export function terminalInterior(stand,{box,pt,label,trim,panes,light,cabin,slee
   for(const side of [-1,1]) {
     const x=side*2.43;
     b(side*(H-.05),0,.13,38,0,7.8,0xcad1d4,trim,true);
-    b(side*6.75,0,8.5,12,0,3.8,0x545d64);
+    b(side*6.75,0,8.5,12,0,sill,0xd1cec6);
     for(let i=0;i<14;i++) {
       const x=side*(2.7+i*.61);
-      b(x,6.04,.53,.12,0,3.88,i%2?0xaa8966:0xb09376);
-      b(x,-6.05,.53,.12,sill,.45,metal);
+      b(x,6.04,.53,.12,0,sill,i%2?0xaa8966:0xb09376);
     }
     board(side===1?'01 - 03   수속':'04 - 06   수속',side*5.1,6.14,2.43,3.55,.88);
     b(side*6.75,18.63,8.5,.14,0,4.1,0x6997aa,panes,true);
@@ -77,6 +78,21 @@ export function terminalInterior(stand,{box,pt,label,trim,panes,light,cabin,slee
     const rail=(w,z,h)=>pt(t,d+side*w,z,floorAt(z)+h);
     for(const [w,y,h,c,m] of [[2.39,.04,.89,0x47839b,panes],[2.36,.1,.055,0xffde9a,light],[2.39,.97,.1,0x293b4b,trim]])
       m.quad(rail(w,6,y),rail(w,-6,y),rail(w,-6,y+h),rail(w,6,y+h),c);
+    // Recessed joints and handrail brackets follow the slope up to the landing.
+    for(let i=-5;i<=5;i++){
+      const y=floorAt(i);
+      b(side*2.49,i,.024,.024,y,sill-y,0x969798);
+      b(side*2.38,i,.13,.08,y+.87,.085,metal);
+    }
+    for(let i=1;i<=4;i++){
+      const y=.12+i*.67,z=6-12*(y-.12)/(sill-.12);
+      b(side*2.49,(6+z)/2,.024,6-z,y,.022,0xafb1ab);
+    }
+    // Framed airport artwork between the timber piers behind the seating.
+    const panel=(z,y)=>pt(t,d+side*10.74,-9+side*z,sill+y);
+    b(side*10.82,-9,.13,4.86,sill+1.38,1.34,navy);
+    lightbox([panel(-2.34,1.46),panel(2.34,1.46),panel(2.34,2.63),panel(-2.34,2.63)]);
+    b(side*10.73,-9,.14,4.85,sill+2.7,.055,0xfff1cd,light);
     // Paired rows of airport seating on common steel beams.
     for(const x of [7.45,8.66]){
       const back=x===7.45?1:-1;
@@ -132,20 +148,9 @@ export function terminalInterior(stand,{box,pt,label,trim,panes,light,cabin,slee
   board('출발   Departures   ↑',0,18.93,4.02,5,1.16);
   board('↑   탑승구   Gates',0,5.6,4.45,5,1.24);
   b(0,-15.4,5.28,.22,sill+2.16,1.39,navy);
-  // Central security portal and the adjacent baggage conveyors.
-  b(0,9.96,3.42,1.23,2.36,.28,0x314052);
-  b(0,10.54,4.49,.23,2.48,1.21,navy);
+  checkpoint(stand,{b,trim,panes,light,security});
+  lounge(stand,{b,pt,trim,panes,light,label});
   for(const side of [-1,1]) {
-    const x=side*1.57;
-    b(x,9.96,.27,1.23,.12,2.28,metal);
-    b(x,10.58,.21,.06,.16,2.13,navy);
-    b(x,10.62,.09,.04,.23,1.88,0x7dddf3,light);
-    b(side*3.54,9.9,3.65,1.79,.12,1.84,0x748692);
-    b(side*3.37,10.82,2.44,.14,.89,.81,0x1b2835);
-    b(side*3.37,11.84,2.54,2.19,.84,.13,metal);
-    for(let i=0;i<12;i++)b(side*3.37,10.97+i*.167,2.41,.09,.97,.035,0x465467);
-    b(side*.74,10.08,1.4,.1,.14,1.04,0x36516b,security);
-    b(side*.74,10.15,1.4,.06,1.09,.08,0xf4aa39,security);
     b(side*.73,-16.88,1.39,.12,sill,1.19,navy,barrier);
     b(side*.73,-16.79,1.39,.05,sill+1.06,.09,0xe58148,barrier);
   }

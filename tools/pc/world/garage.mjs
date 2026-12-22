@@ -1,6 +1,6 @@
 // The shipping wheel rig is the source of part membership. Probe a clone,
 // then use the original unturned body for axle centres and colour masks.
-import { BoxGeometry, Color, MeshStandardMaterial } from 'three';
+import { Color, MeshStandardMaterial } from 'three';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { wheelRig } from '../../../public/app-ext/fleet-wheels.js';
 import makeRoadTools from '../../../public/traffic-ext/sign-wheel.js';
@@ -212,110 +212,56 @@ function buildWheel(w,id) {
   return [tyre,alloy,brake];
 }
 
-// The parked mini excavator is a tracked machine. Preserve its rubber belt
-// footprint, deck, blade, boom, hydraulics and bucket. Do not apply tyre spin.
+// The parked mini excavator is a tracked machine, so nothing spins. Its source
+// model already has treads, sprockets and rollers. Keep that geometry and only
+// give the two undercarriages their own rubber and metal surfaces. Each belt,
+// tread and roller is a closed piece, so pick whole pieces by where they sit
+// rather than by exact coordinates, which change whenever the art is rebuilt.
 function crawlerOptions(geometry) {
-  const p = geometry.getAttribute('position'), coat = new Uint8Array(p.count);
-  const owners = new Int16Array(p.count).fill(-1);
-  const member = (x,values) => values.some(v => Math.abs(v-x)<.001);
+  const { position:p,color:c } = geometry.attributes, ix = geometry.index.array;
+  const parent = Int32Array.from({ length:p.count },(_,j) => j), points = new Map();
+  function find(j) {
+    while (j !== parent[j]) j = parent[j] = parent[parent[j]];
+    return j;
+  }
   for (let j=0;j<p.count;j++) {
-    const x = Math.abs(p.getX(j)), y=p.getY(j), z=Math.abs(p.getZ(j));
-    if (member(x,[.49,.5,.51,.93,.94,.95]) && member(y,[.005,.08,.18,.38,.48,.555]) &&
-        member(z,[.85,1.15])) owners[j]=0;
-    const c = geometry.attributes.color;
-    if (c.getX(j)>.46 && c.getY(j)>.14) coat[j]=1;
-    else if (y>=1.44 && y<2.46 && c.getZ(j)>c.getX(j)*1.3) coat[j]=2;
+    const key = [p.getX(j),p.getY(j),p.getZ(j)].join('/');
+    if (points.has(key)) parent[find(j)] = find(points.get(key));
+    else points.set(key,j);
   }
-  return { owners,coat,wheels:[],tracks:true };
-}
-
-function tracks() {
-  const rubber=surface('TrackPads',5), metal=surface('TrackFrame',6);
-  const trim=surface('CabAndLinkage',1);
-  const box=new BoxGeometry(1,1,1);
-  const positions=box.attributes.position, normals=box.attributes.normal;
-  function block(s,x,y,z,w,h,l,angle,tint) {
-    const offset=s.xyz.length/3, c=Math.cos(angle), d=Math.sin(angle);
-    for (let i=0;i<positions.count;i++) {
-      const v=positions.getY(i)*h, b=positions.getZ(i)*l;
-      const ny=normals.getY(i), nz=normals.getZ(i);
-      s.vertex([x+w*positions.getX(i),y+v*c-b*d,z+v*d+b*c],
-        [normals.getX(i),ny*c-nz*d,ny*d+nz*c],rgb(tint));
+  for (let i=0;i<ix.length;i+=3) {
+    parent[find(ix[i+1])] = find(ix[i]);
+    parent[find(ix[i+2])] = find(ix[i]);
+  }
+  const pieces = new Map();
+  for (const j of ix) {
+    const root = find(j);
+    let piece = pieces.get(root);
+    if (!piece) pieces.set(root,piece = { min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity] });
+    for (const [k,v] of [p.getX(j),p.getY(j),p.getZ(j)].entries()) {
+      piece.min[k] = Math.min(piece.min[k],v);
+      piece.max[k] = Math.max(piece.max[k],v);
     }
-    for (const j of box.index.array) s.indices.push(offset+j);
   }
-  for (const side of [-1,1]) {
-    const x=side*.72, y=.28;
-    block(metal,x,y,0,.36,.25,1.78,0,0x303334);
-    block(metal,x+side*.172,y,0,.068,.13,1.78,0,0x53595c);
-    // Flat top and bottom runs with rounded ends, including pronounced
-    // individual tread blocks and a continuous inner belt.
-    for (const top of [-1,1]) {
-      block(rubber,x,y+top*.229,0,.40,.052,1.75,0,0x1b1d20);
-      for (let i=0;i<16;i++) {
-        const z=(i-7.5)*1.75/16;
-        block(rubber,x,y+top*.263,z,.42,.024,.09,0,0x282a2b);
-        block(rubber,x,y+top*.269,z,.19,.011,.031,0,0x363637);
-      }
-    }
-    for (const end of [-1,1]) {
-      const z=end*.875;
-      for (let i=0;i<10;i++) {
-        const a=end*(i+.5)*Math.PI/10;
-        for (const [h,r,w,l,tint] of [[.052,.229,.4,.085,0x1b1d20],[.023,.26,.42,.063,0x282a2b]])
-          block(rubber,x,y+r*Math.cos(a),z+r*Math.sin(a),w,h,l,a,tint);
-      }
-      const hub={x,y,z,side};
-      lathe(hub,metal,[[-.19,0],[-.19,.19],[.18,.201],[.204,.192,0x686969],
-        [.204,.151],[.186,.136,0x191b1e],[.19,.078],[.211,.068,0x9c7b32],[.212,0]],0x414445,48);
-      for (let i=0;i<8;i++) {
-        const a=tau*i/8;
-        lathe(hub,metal,[[.19,.011],[.202,.011],[.204,.009],[.204,0]],0x848383,6,
-          [.115*Math.cos(a),.115*Math.sin(a)]);
-      }
-    }
-    for (const z of [-.53,-.265,0,.265,.53])
-      lathe({x,y:.185,z,side},metal,[[.15,0],[.15,.104],[.209,.104],[.217,.09,0x5a5d60],
-        [.217,.058],[.203,.055,0x151718],[.214,.033],[.224,.03,0x80775e],[.224,0]],0x31353a,24);
+  const coat = new Uint8Array(p.count), owners = new Int16Array(p.count).fill(-1);
+  const belts = [0,0];
+  for (const [root,{ min,max }] of pieces) {
+    const side = min[0]>.5 ? 1 : max[0]<-.5 ? 0 : -1;
+    if (side<0 || max[1]>.62 || min[2]<-1.25 || max[2]>1.25) continue;
+    // Yellow hub caps stay with the body paint.
+    if (c.getX(root)>c.getZ(root)*2) continue;
+    const rubber = c.getX(root)<.015;
+    pieces.get(root).owner = rubber ? 0 : 1;
+    if (rubber && max[2]-min[2]>2) belts[side]++;
   }
-  // The block-in has a 72 mm air gap above the bucket. Add the two
-  // clevis plates and through pins, within the parked machine's envelope.
-  for (const side of [-1,1]) {
-    const x=-.35+side*.106;
-    block(trim,x,1.078,2.95,.05,.34,.15,-.26,0xe38d15);
-    for (const [y,z] of [[1.169,2.927],[.982,2.978],[2.47,2.005],[1.331,.969]]) {
-      const joint={x:-.35,y,z,side};
-      lathe(joint,metal,[[0,.041],[.138,.041],[.139,.061],[.152,.061],[.156,.054],[.156,0]],0x4d5357,32);
-      lathe(joint,metal,[[.155,.025],[.17,.025],[.173,.022],[.173,0]],0x8b9296,6);
-    }
-    const jamb=.35+side*.431;
-    for (const y of [1.482,1.77,2.422])
-      block(trim,jamb,y,.25,.045,.056,1.03,0,0x292f33);
-    block(trim,jamb,1.951,.045,.048,.92,.057,0,0x25292b);
-    block(trim,jamb+side*.025,1.68,.195,.042,.033,.15,0,0x777c7d);
-    block(trim,jamb+side*.025,2.34,.665,.09,.05,.19,0,0x23252a);
-    block(trim,jamb+side*.065,2.302,.782,.064,.22,.089,.1,0x23252a);
-    block(metal,jamb+side*.065,2.30,.735,.056,.189,.012,.1,0x7b99b3);
-    for (const d of [1, -1])
-      block(trim,side*.885,1.02,d*.529,.047,.34,.041,0,0x33383b);
-    for (const z of [-.52,.52])
-      block(metal,side*.895,.95,z,.034,.035,.104,0,0xc7b578);
-    for (let i=0;i<12;i++)
-      block(trim,side*.862,1.19,-.846+.044*i,.012,.306,.028,0,0x292d31);
-    block(trim,side*.626,1.502,-1.102,.29,.114,.129,0,0x29292b);
-    block(trim,side*.626,1.502,-1.171,.237,.07,.015,0,0xad251b);
+  if (belts[0]!==1 || belts[1]!==1) throw Error('Review the excavator undercarriage');
+  for (let j=0;j<p.count;j++) {
+    owners[j] = pieces.get(find(j))?.owner ?? -1;
+    // Body yellow, then the blue-green panes. Greys and chrome stay as trim.
+    if (c.getX(j)>.46 && c.getX(j)>c.getZ(j)*2) coat[j]=1;
+    else if (c.getZ(j)>c.getX(j)*1.3) coat[j]=2;
   }
-  for (const y of [1.481,1.759,2.426])
-    block(trim,.35,y,.756,.882,.05,.04,0,0x2b2d2f);
-  block(trim,.35,1.626,.767,.86,.223,.045,0,0xd98813);
-  for (const x of [.045,.65]) {
-    block(trim,x,2.405,.802,.182,.086,.094,0,0x1d1e21);
-    block(metal,x,2.404,.853,.154,.065,.015,0,0xe5edf1);
-  }
-  block(trim,.378,2.09,.76,.026,.60,.027,0,0x1d1e21);
-  block(trim,0,.182,1.488,1.88,.069,.032,0,0x767c7d);
-  box.dispose();
-  return [rubber,metal,trim];
+  return { owners,coat,wheels:[],tracks:true,keep:true };
 }
 
 // Keep the original shape of road traffic, including buses and multi-axle
@@ -400,7 +346,7 @@ export async function buildCar(id,base,options) {
       pivot:[-100*wheel.z,100*wheel.x,100*wheel.y],steer:wheel.front,spin:p.index!==7 };
     surfaces.push(...parts);
   }
-  if (options.tracks) surfaces.push(...tracks());
+  if (options.tracks) surfaces.push(surface('TrackPads',5),surface('TrackFrame',6));
   const remap = surfaces.map(() => new Map());
   let retained = 0, removed = 0;
   for (let i=0;i<ix.length;i+=3) {
@@ -416,7 +362,6 @@ export async function buildCar(id,base,options) {
     }
     retained++;
   }
-  if (options.tracks && removed!==96) throw Error('Review the excavator undercarriage');
   if (!retained || (!keep && !removed)) throw Error('Unresolved wheels for ' + id);
   const doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene(id);
   const attr = (type,array) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(array);

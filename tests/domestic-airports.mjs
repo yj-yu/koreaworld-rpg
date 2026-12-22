@@ -21,10 +21,15 @@ assert.equal(airports.flatMap(a=>a.strips).length,25);
 assert.equal(airports.flatMap(a=>a.terminals).length,18);
 assert.equal(new Set(searchRows.map(r=>r[0])).size,43);
 
+const displays=[];
 const saved = globalThis.document;
-globalThis.document = { createElement:()=>({getContext:()=>({
-  measureText:t=>({width:t.length*64}),fillRect(){},fillText(){}
-})}) };
+globalThis.document = { createElement:()=>({getContext(){
+  const rows=new Map();
+  displays.push(rows);
+  return {save(){},restore(){},translate(){},beginPath(){},arc(){},fill(){},moveTo(){},lineTo(){},stroke(){},
+    measureText:t=>({width:t.length*64}),fillRect(){},
+    fillText(text,x,y){if(/^KO\d+$/.test(text))rows.set(y,text);}};
+}}) };
 const scene = new T.Scene();
 const craft=decode(Uint8Array.from(gunzipSync(readFileSync('public/craft/airliner.bin'))));
 const coll = { lineup, extra:[], push(){}, addExtra(b){this.extra.push(...b);},
@@ -75,6 +80,7 @@ function checkGate(a,model,s) {
   const at=()=>local(t,p.x,p.z);
   assert.ok(gate.block(st,'airliner',noop),'cannot summon the scheduled aircraft at the curb');
   assert.equal(gate.block(st,'plane',noop),false);
+  assert.equal(gate.visitors,undefined);
   atTime(1);
   assert.equal(schedule(a,t,ms).open,false);
   assert.ok(!schedule(a,t,(start+closes)*1000).open);
@@ -86,11 +92,51 @@ function checkGate(a,model,s) {
     for(let i=0;i<14;i++)move(0,0);
     assert.ok(gate.screened);
   }
+  assert.ok(gate.visitors.some(person=>person.mode==='sit'));
+  const positions=s.security.geometry.attributes.position;
+  const rest=positions.array.slice();
+  for(let i=0;i<11;i++)move(0,0);
+  gate.update(p);
+  assert.ok(!gate.screened);
+  function travel() {
+    let leaf=0,bag=0;
+    for(let i=0;i<rest.length;i+=3){
+      const x=positions.array[i]-rest[i], z=positions.array[i+2]-rest[i+2];
+      leaf=Math.max(leaf,Math.abs(x*t.u+z*t.v));
+      bag=Math.max(bag,x*t.v-z*t.u);
+    }
+    return {leaf,bag};
+  }
+  const during=travel();
+  assert.ok(during.leaf>0 && during.leaf<1.4 && during.bag>0 && during.bag<4);
+  move(0,2);move(0,0);gate.update(p);
+  assert.deepEqual(positions.array,rest,'backing away resets trays and gates');
   screen();
+  for(let i=0;i<14;i++)move(0,0);
+  gate.update(p);
+  const finished=travel();
+  assert.ok(finished.leaf>1.42 && finished.bag>4.8,'open leaves and baggage on the far belt');
   move(0,-at()[1]);assert.ok(Math.abs(p.y-a.y-1.785)<.01);
+  move(0,-9);
+  for(const side of [-1,1]){
+    // Visit one window before boarding and one during an open service.
+    if(side===1)atTime(opens);
+    move(side*5.5,0);move(0,16);
+    assert.ok(Math.abs(p.y-a.y-sill)<.01 && at()[1]>1.7 && at()[1]<1.96);
+    move(-side*5.5,0);
+    assert.ok(Math.abs(at()[0]-t.door)>2.89,'balustrade protects the stair void');
+    move(side*2.4,0);move(0,-20);
+    assert.ok(at()[1]<-17.7 && !gate.booking,'viewing the apron does not book a seat');
+    move(-side*6,0);
+    assert.ok(Math.abs(at()[0]-t.door)>3.36,'cannot slip around a gate desk');
+    move(0,-9-at()[1]);move(t.door-at()[0],0);
+  }
+  atTime(1);
   move(0,-30);assert.ok(at()[1]>=-16.80001 && !gate.booking);
   atTime(opens);
   assert.ok(schedule(a,t,ms).open);
+  const numbers=[0,1,2].map(i=>schedule(a,t,ms+i*period*1000).number);
+  assert.ok(displays.some(rows=>[...rows.values()].join()===numbers.join()),'board follows the service clock');
   move(0,-35);move(6,0);
   assert.ok(at()[0]-t.door<=1.050001,'stay inside the bridge');
   use();assert.equal(st.mode,'walk');
@@ -133,6 +179,7 @@ function checkGate(a,model,s) {
   target.fill(T,craft,parkedJets);
   const stages=new Set();
   for(let i=0;i<4000 && st.airRide;i++) {
+    ms+=100;
     trip.step(.1,scene,()=>new T.Group(),coll,v);
     target.boarding.update(p);
     stages.add(trip.stage);
@@ -181,6 +228,7 @@ function ground(x,z) {
   return t.heights[i+j*t.n];
 }
 for(const a of airports) {
+  displays.length=0;
   const model=buildAirport(T,scene,coll,a,{now:()=>ms});
   assert.equal(scene.children.length,1);
   assert.equal(model.root.children.length,7+5*a.terminals.length,'batched geometry and detachable sleeves');

@@ -5,6 +5,8 @@ import { setImmediate as tick } from 'node:timers/promises';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { makeGeo, getSh, lruG } from '../src/streamer.js';
+import { airports } from '../public/airports/layout.js';
+import { passengerTrip, period, schedule } from '../public/airports/service.js';
 import { createOnline } from '../public/online/univ-online.js';
 import { collection } from '../public/avatar/collection.js';
 
@@ -177,3 +179,59 @@ assert.equal(visibleIn(null),true);
 assert.equal(visibleIn('s1'),false);
 receive(null);
 console.log('[PASS] subway peers share only their station or carriage');
+
+// A scheduled flight uses one local room despite missed simulation ticks.
+// Two departures can reuse a flight number without sharing passengers.
+st.metro=null;
+{
+  let now=1800000150000;
+  const origin=airports[0], [t1,t2]=origin.terminals;
+  const flight=(who,t=t1,when=now)=>passengerTrip(who,origin,t,schedule(origin,t,when),()=>{},{now:()=>now});
+  const other={mode:'walk',pos:new THREE.Vector3()};
+  const second=createOnline({THREE,st:other,scene:new THREE.Scene(),COLORS:['#778899'],makePerson:()=>new THREE.Group()});
+  const later=flight(other,t1,now+20*period*1000);
+  st.airRide=flight(st);
+  other.airRide=flight(other);
+  assert.equal(later.run.number,st.airRide.run.number);
+  assert.notEqual(later.net.room,st.airRide.net.room);
+  assert.notEqual(flight(other,t2).net.room,st.airRide.net.room);
+  const {look}=second._encode();
+  assert.match(look[1],/^mwjet[a-z0-9]{1,11}$/);
+  assert.equal(online._encode().look[1],look[1]);
+  receive(look,['A','B']);
+  const members=()=>online.peers().filter(e=>e.aboard).length;
+  online.update(.1);
+  assert.equal(members(),2);
+  assert.ok(online.peers().every(e=>!e.shown),'no airborne pedestrians');
+  const plate=()=>scene.getObjectByName('mp-peers').children.find(o=>o.isSprite);
+  assert.ok(plate());
+  const step=who=>who.airRide.step(.1,scene,()=>new THREE.Group(),{},new THREE.Vector3());
+  now=st.airRide.run.at*1000;
+  for(let i=0;i<120;i++){now+=100;step(st);}
+  step(other);
+  assert.equal(other.airRide.elapsed,12);
+  assert.deepEqual(st.pos.toArray(),other.pos.toArray());
+  now+=91000;
+  step(st);step(other);online.update(.1);
+  assert.equal(st.airRide.stage,'cruise');
+  assert.deepEqual(st.pos.toArray(),other.pos.toArray());
+  assert.equal(plate().position.x,st.pos.x);
+  now-=1500;step(other);
+  assert.equal(other.airRide.elapsed,103,'a clock adjustment never rewinds the aircraft');
+  other.airRide=later;
+  receive(second._encode().look);
+  online.update(.1);
+  assert.equal(members(),0);
+  assert.ok(!plate());
+  receive(look);online.update(.1);
+  assert.equal(members(),1);
+  receive(null);online.update(.1);
+  assert.ok(!plate());
+  st.airRide=null;
+  receive(look);online.update(.1);
+  assert.ok(!online.peers()[0].shown,'a flying passenger does not appear on the ground');
+  receive(['c100x100y0','mw']);online.update(.1);
+  assert.ok(online.peers()[0].shown,'peers reappear after arrival');
+  receive(null);
+  console.log('[PASS] scheduled flight sharing, clock catch-up, room isolation and arrival');
+}
