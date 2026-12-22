@@ -3,10 +3,11 @@ import { createTransitRouter } from '../journey/transit-router.js';
 import { loadBusReal, loadSubwayReal, seoulDayTag } from '../journey/seoul-transit-core.js';
 import { createCommutePlanner } from './commute-planner.js';
 
-const url = name => new URL('../data/' + name + '.json', import.meta.url).href;
+// Literal URLs let the build use the same timetable keys as the phone.
 const ready = Promise.all([
-  fetch(url('subway-stations')).then(r => r.ok ? r.json() : null).catch(() => null),
-  loadBusReal(url('seoul-bus-real')), loadSubwayReal(url('seoul-subway-real')),
+  fetch(new URL('../data/subway-stations.json', import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null),
+  loadBusReal(new URL('../data/seoul-bus-real.json', import.meta.url)),
+  loadSubwayReal(new URL('../data/seoul-subway-real.json', import.meta.url)),
 ]).then(([net, bus, timetable]) => {
   const rail = net && createTransitRouter(net, null, timetable);
   return createCommutePlanner(rail, bus, timetable);

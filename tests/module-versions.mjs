@@ -66,6 +66,18 @@ assert.equal(mode(id + ' ' + (Date.now() + 1e5), chunk), 'no-cache', 'also after
 assert.equal(mode(id + ' ' + (Date.now() - 1), chunk), undefined);
 assert.equal(fs.readFileSync('dist/index.html.id', 'utf8'), id);
 
+// The commute worker does not inherit window.fetch. Its three requests must agree with the page.
+const commute = fs.readFileSync('dist/npc/commute-worker.js', 'utf8');
+for (const table of ['subway-stations', 'seoul-bus-real', 'seoul-subway-real']) {
+  const file = 'data/' + table + '.json';
+  const { search } = new URL(get(file), page);
+  assert.match(search, /^\?[\w-]{6}$/);
+  assert.ok(commute.includes('../' + file + search), table);
+  assert.equal(get(file + search), get(file), 'shared worker and page URL');
+  const filtered = get(file + '?view=all');
+  assert.equal(get(filtered), filtered, 'keep other parameters and append the key only once');
+}
+
 // A changed leaf changes the files that name it and nothing else.
 fs.mkdirSync('.cache', { recursive: true });
 const dir = fs.mkdtempSync('.cache/versions-');
@@ -77,6 +89,16 @@ try {
   const one = publicVersions(dir); put('leaf.js', 'export const a = 2;'); const two = publicVersions(dir);
   const changed = [...one.modules.keys()].filter(f => one.modules.get(f) !== two.modules.get(f)).sort();
   assert.deepEqual(changed, ['leaf.js', 'page.js', 'worker.js']);
+  fs.mkdirSync(dir + '/data');
+  const readTable = "fetch(new URL('./data/routes.json', import.meta.url));";
+  put('worker.js', readTable);
+  put('page-only.js', readTable);
+  put('data/routes.json', '[1]');
+  const before = publicVersions(dir);
+  put('data/routes.json', '[2]');
+  const after = publicVersions(dir);
+  assert.deepEqual([...before.modules.keys()].filter(f => before.modules.get(f) !== after.modules.get(f)).sort(),
+    ['page.js', 'worker.js']);
   assert.match(versionHtml("<!doctype html><script>s.src = new URL('classic.js', b)</script>", one), /new URL\('classic\.js\?[\w-]{6}'/);
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 

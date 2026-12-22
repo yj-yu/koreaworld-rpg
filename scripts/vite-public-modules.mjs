@@ -15,8 +15,8 @@ const roadEntry = 'structs/road-structs.js';
 const skipped = /(?:^|\/)vendor\/|^(?:contribute|project)\//;
 const dataFiles = /^(?:data|props|props-ext|traffic-ext|app-ext|structs|avatar-assets|i18n|models|models\/(?:citizens|fleet-light))\/[^/]+\.(?:json|bin|fmb)$|^data\/(?!arch-inst\/|lm-coll\/).+\.json$/;
 const toolchain = ['pack-chunks-v2', 'meshopt-lite-glbs', 'gzip-lite-glbs'];
-// new URL('./x.js', import.meta.url), except inside import(): those addresses reach a worker.
-const moduleUrl = /(import\s*\(\s*)?new URL\(\s*(['"])((?!\/|\w+:)[\w./-]+\.js)\2\s*,\s*import\.meta\.url/g;
+// Pages use the fetch wrapper for JSON. Workers need literal data URLs keyed here as well as their imports.
+const workerUrl = /(import\s*\(\s*)?new URL\(\s*(['"])((?!\/|\w+:)[\w./-]+\.(?:js|json))\2\s*,\s*import\.meta\.url/g;
 const digest = (...parts) => parts.reduce((h, p) => h.update(p), createHash('sha256')).digest('base64url').slice(0, 6);
 
 export function publicVersions(dir, salt = '') {
@@ -36,8 +36,9 @@ export function publicVersions(dir, salt = '') {
   }
   visit('');
   const resolve = (file, ref) => path.posix.join(path.posix.dirname(file), ref);
-  const urls = file => [...modules.get(file).text.matchAll(moduleUrl)].filter(m => !m[1])
-    .map(m => [m.index + m[0].indexOf(m[3], m[0].indexOf(m[2])) + m[3].length, resolve(file, m[3])]).filter(([, dep]) => modules.has(dep));
+  const urls = (file, includeData = false) => [...modules.get(file).text.matchAll(workerUrl)].filter(m => !m[1])
+    .map(m => [m.index + m[0].indexOf(m[3], m[0].indexOf(m[2])) + m[3].length, resolve(file, m[3])])
+    .filter(([, dep]) => modules.has(dep) || (includeData && data[dep]));
   const imports = file => {
     const { text, mod } = modules.get(file);
     const refs = [...mod.staticImports, ...mod.staticExports.flatMap(e => e.entries)].map(e => e.moduleRequest).filter(Boolean)
@@ -57,22 +58,26 @@ export function publicVersions(dir, salt = '') {
     open.push(...imports(file).map(([, dep]) => dep));
   }
   // Positions where the build writes a key, so an edited leaf also changes the files that name it.
-  const edits = file => new Map([...urls(file), ...(inWorker.has(file) ? imports(file) : [])]);
+  const edits = file => new Map([...urls(file, inWorker.has(file)), ...(inWorker.has(file) ? imports(file) : [])]);
   const keys = new Map();
   for (const file of modules.keys()) {
     const reach = new Set([file]);
-    for (const f of reach) for (const dep of edits(f).values()) reach.add(dep);
-    keys.set(file, digest(...[...reach].sort().map(f => modules.get(f).text)));
+    // A table is a leaf. When it changes, invalidate the worker and the module that starts it.
+    for (const f of reach) {
+      if (modules.has(f)) for (const dep of edits(f).values()) reach.add(dep);
+    }
+    keys.set(file, digest(...[...reach].sort().map(f => modules.get(f)?.text ?? data[f])));
   }
   return { modules: keys, data, classic, edits };
 }
 
 // Runs before anything else on the page. The address must match the preload links below.
+// A module shared with a worker can already have the right key.
 // Map chunks, models and other files keep plain addresses, so after a change of build the browser may still hold the old
 // ones for ten minutes. During that time they are revalidated, which costs a short answer when they did not change.
 const versionedFetch = (data, build) => '<script>(()=>{const V=' + JSON.stringify(data) + `,B=new URL('.',document.baseURI).href,f=fetch;let T=0;
 try{const k='koop.build',[b,t]=(localStorage.getItem(k)||'').split(' ');T=b==='${build}'?+t:b?Date.now()+6e5:0;localStorage.setItem(k,'${build} '+T)}catch{}
-window.fetch=function(u,o){try{const q=u instanceof Request,a=new URL(q?u.url:u,B);if(a.href.startsWith(B)){const v=!q&&V[a.pathname.slice(new URL(B).pathname.length)];if(v){a.search+=(a.search?'&':'?')+v;u=a.href}else if(Date.now()<T&&!o?.cache&&(!q||u.cache==='default'))o={...o,cache:'no-cache'}}}catch{}return f.call(this,u,o)}})()</script>`;
+window.fetch=function(u,o){try{const q=u instanceof Request,a=new URL(q?u.url:u,B);if(a.href.startsWith(B)){const v=!q&&V[a.pathname.slice(new URL(B).pathname.length)];if(v){if(!a.search||!a.searchParams.has(v))a.search+=(a.search?'&':'?')+v;u=a.href}else if(Date.now()<T&&!o?.cache&&(!q||u.cache==='default'))o={...o,cache:'no-cache'}}}catch{}return f.call(this,u,o)}})()</script>`;
 
 export function versionHtml(html, { modules, data, classic }) {
   const map = JSON.stringify({ imports: Object.fromEntries([...modules].map(([f, k]) => ['./' + f, './' + f + '?' + k])) });
@@ -155,7 +160,8 @@ export function publicModulesPlugin() {
           let input = text;
           // One address for a module, whether a worker or the page asks for it.
           if (versions.modules.has(file)) for (const [at, dep] of [...versions.edits(file)].sort(([a], [b]) => b - a)) {
-            input = input.slice(0, at) + '?' + versions.modules.get(dep) + input.slice(at);
+            const key = versions.modules.get(dep) ?? versions.data[dep];
+            input = input.slice(0, at) + '?' + key + input.slice(at);
           }
           const { code, errors } = minifySync(file, input, {
             module: true,
