@@ -58,7 +58,7 @@ for (const [id, la, lo, maxDis] of SP) {
   assert.ok(mdh < 1, `${id}: fast land is ${mdh.toFixed(2)} m off the full land on average`);
 }
 // 3. The gate: the sea fallback and its no-DEM shore easing run for fast tiles with land, not for open sea tiles
-const src = fs.readFileSync(path.join(W, 'src/korea-stream.js'), 'utf8');
+const src = fs.readFileSync(path.join(W, 'public/app-ext/korea-stream.js'), 'utf8');
 assert.ok(src.includes('const seaFb = land || fast && hasLandChunk(tx * 2, tz * 2);'));
 assert.ok(src.includes('if (!mvts.length && seaFb && (h < 4 ||') && src.includes('if (anyNoDem && !mvts.length && seaFb) {'));
 assert.ok(!/[\u00b7\u2013\u2014]/.test(fs.readFileSync(new URL(import.meta.url), 'utf8')));

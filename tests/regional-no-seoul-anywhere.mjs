@@ -21,7 +21,7 @@ for (const f of files) {
   const s = strip(fs.readFileSync(f, 'utf8'));
   if (!/\.buildChunk\(/.test(s)) continue;
   readers.push(f);
-  if (f === path.join('src', 'korea-stream.js')) continue;
+  if (f === path.join('public', 'app-ext', 'korea-stream.js')) continue;
   if (f === path.join('src', 'streamer.js')) continue; // Exercise both cache paths below.
   assert.equal(path.dirname(f), path.join('public', 'props'), `${f}: only prop layers read regional sign names besides the streamer`);
   assert.ok(!/korea-stream\.js/.test(s), `${f}: reads sign names through streamer.korea, never the raw korea-stream module`);

@@ -18,7 +18,7 @@ const docs = /^(?:docs\/|design-principle\/changes\/|\.github\/(?:ISSUE_TEMPLATE
 // Seoul and cannot validate a regional bus stop or distant map data.
 const engine = /^(?:src\/(?:main|startup|seoul-boot|lazy-entry|world|three-ns)\.js|tests\/perf-budget\.mjs|package(?:-lock)?\.json|vite\.config\.[^/]+)$/;
 const rendering = /^src\/(?:render|camera|shad|environment|pbr-|sky-|night-window|surface-highlights|tree-wind|tree-distance|tree-species|tree-shadows|weather|arch-instancing|glb-|gltf-|fleet\/models)/;
-const streaming = /^(?:src\/(?:streamer|streaming|zero-hitch|gpu-upload|chunk-|worker-|korea-stream|tile-presentation|shell-pool|tree-species|tree-shadows|facade-grid|autofly|dem-patches)|public\/(?:chunks\/|data\/worker-tables)|scripts\/(?:pack-chunks|build-chunks))/;
+const streaming = /^(?:src\/(?:streamer|streaming|zero-hitch|gpu-upload|chunk-|worker-|korea-stream|tile-presentation|shell-pool|tree-species|tree-shadows|facade-grid|autofly|dem-patches)|public\/(?:chunks\/|data\/worker-tables|app-ext\/korea-stream\.js)|scripts\/(?:pack-chunks|build-chunks))/;
 
 export function browserChecks(files) {
   let render = false, flight = false;
@@ -91,6 +91,7 @@ const shared = new Map(Object.entries({
   'src/fleet/models.js': ['fleet-lamps', 'car-exterior', 'fleet-wheels', 'fleet-light', 'traffic-vehicle-lod'],
   'src/props/streetlights.js': ['traffic-signals', 'korea-c3-lamps'],
   'src/korea-stream.js': ['korea-stream', 'terrain-mesh-reuse', 'fast-terrain-sea', 'korea-crossings'],
+  'public/app-ext/korea-stream.js': ['korea-stream', 'terrain-mesh-reuse', 'fast-terrain-sea', 'korea-crossings'],
   'src/street-props.js': ['sidewalk-props', 'street-prop-stream'],
   'src/instance-prefix.js': ['street-prop-stream', 'traffic-signals', 'traffic-drive'],
   // The bundled wrapper imports the public placement engine by URL.
@@ -204,7 +205,7 @@ const owners = [
   [/^public\/app-ext\/north-skaters\.js$/, ['pc-world']],
   [/^(?:public\/(?:avatar\/(?:avatar|collection|outfit-batch)\.js|avatar-assets\/)|tools\/pc\/world\/(?:atelier|collar|fabric|fitting|hood|portrait|wear)\.mjs$)/, ['pc-tailoring']],
   [/^(?:scripts\/motion\/|public\/(?:avatar\/motion-clips\.js|npc\/motion-pick\.js|avatar-assets\/motion\.bin)$|tests\/fixtures\/motion-rigs\.json$)/, ['motion-pipeline', 'motion-clips']],
-  [/^(?:src\/(?:chunk-worker|streamer|korea-stream)\.js|tools\/pc\/(?:tile|world\/(?:terrain|local-worker))\.mjs)$/, ['pc-chunk-inputs', 'pc-ground-retry']],
+  [/^(?:src\/(?:chunk-worker|streamer|korea-stream)\.js|public\/app-ext\/korea-stream\.js|tools\/pc\/(?:tile|world\/(?:terrain|local-worker))\.mjs)$/, ['pc-chunk-inputs', 'pc-ground-retry']],
   [/^tools\/pc\/(?:sync\.mjs|runtime-files\.json)$/, ['pc-sync']],
   [/^tools\/pc\/(?:gltf|hero-images)\.mjs$/, ['pc-source','pc-reuse']],
   [/^scripts\/lib\/residential-shell\.mjs$/, ['daegu-zenith', 'beomeo-w', 'opera-w', 'suseong-view']],

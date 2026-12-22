@@ -74,7 +74,7 @@ for (const id of ['palace-kr-dosanseowon', 'palace-kr-hanok-jeonju-1']) {
   const ox = Math.floor(e.x / 1000) * 1000 - 20, oz = Math.floor(e.z / 1000) * 1000 - 20, c2 = new Uint8Array(n * n);
   assert.equal(folkGround(n, cell, ox, oz, c2, exs), 0, id);
 }
-const ks = rd('src/korea-stream.js');
+const ks = rd('public/app-ext/korea-stream.js');
 assert.ok(/shoreSand\(n, cover, heights, inlandW, lakeYG, bltM, lcW\);\n(?:    await brk\(\);\n)?    folkGround\(n, cell, x0, z0, cover, heroEx\(\)\);/.test(ks), 'folkGround after shoreSand');
 
 // 4. 골목

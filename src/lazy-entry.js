@@ -27,7 +27,10 @@ import * as Dist from './districts.js';
 
 // 레이싱, 퀘스트는 번들 밖 모듈(public/racing, public/quests). 쓰는 번들 함수는 여기서 한 번 넘겨 준다.
 const extMod = n => (globalThis.__koopLib ||= { THREE, GLTFLoader, lruG, fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, loadGlbGeometries, mergeGeometries, Dist, pem: parseExternalMapInput, SEOUL_DONGS: Dist.SEOUL_DONGS, assetUrl, n3, wanted, lifeText, FleetSpecs, T3: { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } }, import(/* @vite-ignore */ new URL(`${n}/${n}.js`, document.baseURI).href));
-export { createKoreaStreamer } from './korea-stream.js';
+import { koreaStreamDeps } from './korea-stream-deps.js';
+// 전국 스트리머 본체는 번들 밖(public/app-ext/korea-stream.js, 2026-12-22): 서울 밖으로 처음 나갈 때 URL로 한 번 불러 의존성을 넘긴다
+let ksP;
+export const loadKoreaStream = () => (ksP ||= import(/* @vite-ignore */ new URL('app-ext/korea-stream.js', document.baseURI).href).then(m => m.default(koreaStreamDeps())));
 // 번들 밖으로 옮긴 큰 기능(public/app-ext: 구역 로더, 날씨, 차량,항공 플릿; 번들 줄이기 2026-12-13): URL로 한 번 불러 의존성을 넘긴다.
 // 의존성은 예전 src 모듈이 가져오던 것과 같은 것(모듈 범위 이름: streamer.js 의 heightAt,assetUrl 등). node 테스트는 src 의 같은 이름 파일이 같은 make 를 부른다
 const APP_DEPS = {

@@ -49,7 +49,7 @@ console.log('[PASS] 1. folkLanes: minor and service lanes inside the folk villag
   assert.ok(sh.includes('tFd=clamp((vColor.r-vColor.b-.12)*7.,0.,1.)'), 'terrain shader earth weight');
   const tFd = c => Math.min(1, Math.max(0, (c[0] - c[2] - 0.12) * 7));
   assert.ok(tFd(COVER_COL[4]) > 0.9 && tFd(COVER_COL[12]) < 0.2, `${tFd(COVER_COL[4])} ${tFd(COVER_COL[12])}`);
-  const ks = rd('src/korea-stream.js');
+  const ks = rd('public/app-ext/korea-stream.js');
   assert.ok(/folkGround\(n, cell, x0, z0, cover, heroEx\(\)\);\n(?:    await brk\(\);\n)?    folkYards\(n, cell, x0, z0, cover, heroEx\(\)\);/.test(ks), 'folkYards right after folkGround');
 }
 console.log('[PASS] 2. folkYards: bare cells inside the folk village become packed earth (the shader draws 12 as paving, 4 as earth)');
@@ -138,7 +138,7 @@ for (let i = 1; i <= 6; i++) {
 }
 // old GLBs: 3660 ridge-cord against 27534 thatch vertices (0.13, one short cord on a domed loaf); now cord and two end caps per roof
 assert.ok(th > 20000 && ridge / th > 0.25, `ridge ${ridge} thatch ${th}`);
-for (const s of [gen, rd('src/korea-stream.js'), rd('tests/regional-hahoe-ground.mjs')]) assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
+for (const s of [gen, rd('public/app-ext/korea-stream.js'), rd('tests/regional-hahoe-ground.mjs')]) assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
 console.log(`[PASS] 4. folk houses: ridged thatch (${ridge} ridge-cord, ${th} thatch vertices), thin strips skipped, stair on the main block`);
 console.log('=== REGIONAL HAHOE GROUND TESTS PASSED ===');
 process.exit(0);

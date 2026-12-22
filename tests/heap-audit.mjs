@@ -46,12 +46,17 @@ globalThis.fetch = async (u, opt) => {
   return { ok, status: ok ? 200 : 404, json: async () => JSON.parse(readFileSync(f, 'utf8')), arrayBuffer: async () => buf(), text: async () => readFileSync(f, 'utf8') };
 };
 
-// 실제 청크 워커를 같은 스레드에서: 모듈 싱글턴 self.onmessage는 동기 처리 → 호출 중인 모의 Worker로 응답을 돌려준다.
-let replyTo = null;
+// 실제 청크 워커를 같은 스레드에서: 역 구조물이 있는 청크는 모듈을 받은 뒤 비동기로 답한다 → 작업 id로 요청한 모의 Worker를 찾아 응답을 돌려준다.
+const jobs = new Map();
 const buildCache = new Map();
 // init에 입체 도로 구조물 모듈(m.sm)이 있으면 워커가 import 뒤 비동기로 ready를 보낸다: init을 보낸 순서대로 돌려준다
 const initWait = [];
-globalThis.self = { location: { href: 'file:///src/chunk-worker.js' }, postMessage: m => (replyTo || (m.type === 'ready' ? initWait.shift() : null))?._emit(m) };
+globalThis.self = { location: { href: 'file:///src/chunk-worker.js' }, postMessage: m => {
+  const to = m.type === 'ready' ? initWait.shift() : jobs.get(m.id);
+  assert.ok(to, 'reply without a request: ' + m.type + ' ' + m.key);
+  if (m.type !== 'ready') jobs.delete(m.id);
+  to._emit(m);
+} };
 globalThis.postMessage = m => globalThis.self.postMessage(m);
 await import('../src/chunk-worker.js');
 const workerOnMessage = globalThis.self.onmessage;
@@ -65,9 +70,9 @@ globalThis.Worker = class {
       // 같은 (청크, LOD) 빌드는 첫 실제 워커 출력을 구조 복제로 재생(새 ArrayBuffer, 전송과 같은 소유권). 실제 빌드 2,000회는 수 분이라 회귀 테스트로 과함
       const ck = m.type === 'build' && `${m.key}|${m.lod}`, hit = ck && buildCache.get(ck);
       if (hit) return this._emit({ ...structuredClone(hit), id: m.id });
-      replyTo = ck ? { _emit: r => { if (r.type === 'built') buildCache.set(ck, structuredClone(r)); this._emit(r); } } : this;
-      if (m.type === 'init' && m.sm) initWait.push(this);
-      try { workerOnMessage({ data: m }); } finally { replyTo = null; }
+      if (ck) jobs.set(m.id, { _emit: r => { if (r.type === 'built') buildCache.set(ck, structuredClone(r)); this._emit(r); } });
+      if (m.type === 'init') initWait.push(this);
+      workerOnMessage({ data: m });
     });
   }
   terminate() {}

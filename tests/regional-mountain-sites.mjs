@@ -149,12 +149,12 @@ const ctxOf = (TX, TZ) => {
 }
 // 5) bundle
 {
-  const bsrc = fs.readFileSync('src/street-props-bundle.js', 'utf8'), msrc = fs.readFileSync('public/props/mountain-sites.js', 'utf8'), ks = fs.readFileSync('src/korea-stream.js', 'utf8');
+  const bsrc = fs.readFileSync('src/street-props-bundle.js', 'utf8'), msrc = fs.readFileSync('public/props/mountain-sites.js', 'utf8'), ks = fs.readFileSync('public/app-ext/korea-stream.js', 'utf8');
   const members = new Set(bsrc.match(/THREE: \{([^}]*)\}/)?.[1].split(',').map(s => s.trim().split(':')[0]).filter(Boolean) || []);
   const used = [...new Set([...msrc.matchAll(/THREE\.(\w+)/g)].map(m => m[1]))];
   for (const u of used) assert.ok(members.has(u), `L.THREE.${u} is in the bundle subset`);
   assert.match(bsrc, /ext\(o, 'terminal-bays\.js'\)\), ext\(o, 'mountain-sites\.js'\)\)/);
-  assert.match(ks, /import \{ MOUNTAIN_DROP, MOUNTAIN_LOWER \} from '\.\.\/public\/props\/mountain-sites-drop\.js';/);
+  assert.match(fs.readFileSync('src/korea-stream-deps.js', 'utf8'), /import \{ MOUNTAIN_DROP, MOUNTAIN_LOWER \} from '\.\.\/public\/props\/mountain-sites-drop\.js';/);
   console.log(`[PASS] 5. bundle: ${used.join(', ')} from L.THREE; chained; korea-stream hook`);
 }
 console.log('=== REGIONAL MOUNTAIN SITES TESTS PASSED ===');

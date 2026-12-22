@@ -29,7 +29,7 @@ try {
   await p.evaluate(()=>[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='건너뛰기'&&e.offsetWidth)?.click());
   // Additional entrance views run separately from the route start.
   if(process.env.PALACE_COUNTERS==='1'){
-    const offices=JSON.parse((await import('node:fs')).readFileSync(new URL('../src/palace-entrances.json',import.meta.url),'utf8'));
+    const {default:offices}=await import('../public/palaces/entrances.js');
     for(const id of ['gyeongbokgung','changdeokgung','gyeonghuigung']){
       const [x0,z0]=routes[id][0];
       const {office:[x,z,a,,d]}=offices[id];

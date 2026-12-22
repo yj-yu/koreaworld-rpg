@@ -78,8 +78,13 @@ export function installPbrTextures({ ui, load, mats, uniforms, street, normalMap
     else { a?.dispose(); b?.dispose(); }
   });
   const jobs = ui.pbrM.map(([key, slot, i]) => maps[i].then(tex => bind(mats[key], slot, tex)));
-  for (const [id, name] of [['StreetGrain', 'street_grain'], ['StreetWear', 'street_wear'], ['Turf', 'turf']]) {
-    jobs.push(maps[ui.pbr.indexOf(name)].then(tex => {
+  for (const [id, name] of [['StreetGrain', 'street_grain'], ['StreetWear', 'street_wear'], ['Turf', 'turf'], ['RoadAge', 'road_age']]) {
+    // A browser may still hold the previous shader file, which does not list a newer map.
+    jobs.push(maps[ui.pbr.indexOf(name)]?.then(tex => {
+      if (id === 'RoadAge') {
+        if (globalThis.location?.search.includes('roadage=0')) tex = null;
+        else if (tex) tex.anisotropy = 4;
+      }
       street['t' + id].value = tex;
       street['u' + id].value = tex ? 1 : 0;
       if (tex && id !== 'StreetGrain') register(tex); // Grain already belongs to the road material.
