@@ -104,6 +104,10 @@ export async function createPanel(host, seoul, back, close) {
   const all = [...router.stations.values()];
   const cityOptions = Object.entries(cities).filter(([id]) => all.some(s => region(s) === id));
   const root = node('section', 'tp-panel', '', host);
+  // The panel translates its own labels. A second pass through the DOM
+  // would romanise the Korean half of a bilingual stop name again.
+  const english = !!globalThis.__i18n?.on;
+  if (english) root.translate = false;
   root.hidden = true;
   root.setAttribute('aria-label', tr('대중교통 길찾기'));
   const head = node('div', 'tp-head', '', root);
@@ -303,6 +307,7 @@ export async function createPanel(host, seoul, back, close) {
   };
   for (const el of [from, to, day, clock]) el.onchange = refresh;
   return {
+    english,
     show(target, projection, stations, current) {
       origin = projection; live = stations;
       if (!entries) {

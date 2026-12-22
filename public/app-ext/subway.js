@@ -558,9 +558,10 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     try {
       const mod = await J.planner();
       if (key !== request) return;
-      if (!panel) {
+      if (!panel || panel.english !== !!globalThis.__i18n?.on) {
         const view = await mod.createPanel(mEl, network, back, () => toggleModal(false));
         if (key !== request) { view.remove(); return; }
+        panel?.remove();
         panel = view;
       }
       const current = underground?.active?.station;

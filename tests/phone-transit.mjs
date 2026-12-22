@@ -282,6 +282,14 @@ try {
     await window.__i18n.enable();
     const [capital] = await collect(city, [[{ from: 'seoul-stn', to: 'ov-113' }, null, 1]]);
     const guided = { closed, nav: [...nav], moves: [...moves], pos, after: { ...game.st.pos } };
+    // The global translator runs after insertion. Keep the original Korean
+    // in a romanised name instead of translating it a second time.
+    const english = await createPanel(host, raw, () => {}, () => {});
+    english.show({ from: 'JEB406001568', to: 'JEB406001567' }, game.manifest.origin, city.stations);
+    await Promise.resolve();
+    const bilingual = [...host.querySelectorAll('.tp-stops select')].map(el =>
+      [el.selectedOptions[0].text, el.nextElementSibling.textContent]);
+    english.remove();
     const [englishWalk] = await collect(city, [[{ from: 'kr-i26k6-8023', to: 'USB193012313' }, null, 1]]);
     // A bus trip starting at the platform still has its travel action.
     const from = 'USB196015416', to = 'USB196040205';
@@ -291,7 +299,7 @@ try {
     const [bus] = await collect(city, [[{ from, to }, null, 0]]);
     bus.moves = moves;
     return { labels: { outward, reversed, changed }, regional, preview, incheon, capital, walks, invalid, same,
-      bus, shared, cities, mixed, englishWalk,
+      bus, shared, cities, mixed, englishWalk, bilingual,
       stopName: nav.at(-1).name, ...guided };
   });
   const { outward, reversed, changed } = panel.labels;
@@ -304,6 +312,11 @@ try {
   }
   for (const { text } of outward) assert.equal(text.match(/제주 102/g)?.length, 1);
   assert.match(changed.text, /제주국제공항/);
+  for (const i of [1, 3]) {
+    const [option, display] = panel.bilingual[i];
+    assert.equal(display, option);
+    assert.match(display, /[A-Za-z].*\(무릉리 사장동\)/);
+  }
   assert.equal(panel.regional.from, 'kr-s2601-119');
   assert.equal(panel.regional.to, 'kr-s2602-203');
   assert.deepEqual(panel.regional.buttons, ['출발역 길안내', '도착역 길안내']);
