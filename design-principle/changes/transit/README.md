@@ -1,8 +1,8 @@
 # 대중교통 화면 비교 / Transit screen review
 
-Before `3d846a890fe455d32f7e8323bb0b2737ef3615a2` (main)
+Before `44b2f2c9450d98085b1038ddfd9269f5d15ff429` (main)
 
-After `ae85c9de0fea7a5cf6b6722a0bcbc7b1997f02b4` (feature branch)
+After `5bc397750d8e41a4865d588b314ef7e29f39c047` (feature branch)
 
 ## 한국어
 
@@ -12,9 +12,17 @@ After `ae85c9de0fea7a5cf6b6722a0bcbc7b1997f02b4` (feature branch)
 
 2026년 11월 23일 월요일 오전 8시를 기준으로 서울역, 서울역버스환승센터 02006, 부산 서면역과 울산역을 비교했다. 지도와 휴대폰에서는 게임 시각을 고정하고 주변을 지나는 버스를 제외해 시간표 기반 안내를 확인했다. 기존 버전에는 길찾기 창이 없어 같은 출발지의 노선도를 비교 대상으로 삼았다. 390 × 844 화면에서 사당역이 있는 경로 지도와 안내문이 처음부터 보이고, 시각 입력란은 너비가 116px 이상이며 길안내 버튼의 글자 크기는 14px 이상이어야 한다. 세로 화면에서 경로를 스크롤해도 두 길안내 버튼과 경로 설명을 사용할 수 있는지 확인한다. 휴대폰과 정류장의 02006 번호, 103번 안내와 배차 예상 문구를 확인한다. 정류장 대기와 닫기 버튼이 처음부터 완전히 보이고 닫기를 누르면 창이 닫히는지도 확인한다. 서면의 도착 안내와 배경색 사이 명암비가 4.5 이상인지 검사한다. 승차 중인 차량의 동작이나 실제 도착 시각은 이 비교로 판단할 수 없다.
 
+1280 × 720 PC에서는 두 길안내 버튼이 하단에, 844 × 390 가로 화면에서는 제목 오른쪽에 보인다. 두 화면에서 모든 경로 구간을 펼친 뒤 마지막 정거장까지 스크롤해도 두 버튼을 누를 수 있어야 한다. 390 × 844 세로 화면에서는 버튼을 하단에 고정한다.
+
+도시간 철도는 별도 노선도를 유지한다. 서울역 정문에 들어가 U로 노선도를 열고 KTX 경부선에서 부산을 검색한다. 역을 나와 U를 누르면 수도권 역 661개가 다시 나와야 한다. 지상에서 1호선을 고르고 서울을 검색한 뒤 지도만 닫았다 열면 노선과 검색어를 유지한다. 도시간 역에는 시내 길찾기 버튼을 표시하지 않는다. 태화강역에서 1번 정류소까지는 두 지점 모두 울산으로 표시하고 도보 길안내만 제공한다.
+
 시민 카드는 새로 시작한 뒤 광희동에서 가산디지털단지로 출근하는 같은 시민의 아침 일정이 10% 지난 시점에 깃들어 펼쳤다. 새 화면은 역까지의 거리 대신 직장까지의 방향과 거리, 이용할 노선, 예상 시간과 환승 횟수를 보여 준다. 두 버전의 출발 조건은 같지만 화면을 여는 동안 흐른 시각, 보행 위치, 생각 문구가 조금씩 달라질 수 있다.
 
 ## English
+
+On desktop (1280 × 720) the directions buttons stay at the bottom. On landscape phones (844 × 390) they sit to the right of the title. Expand every leg and scroll to the final stop. Both buttons must stay usable. In portrait (390 × 844) keep them at the bottom.
+
+Intercity rail has its own map. Enter Seoul Station via the front doors, press U, select the KTX Gyeongbu service and search for Busan. Leave the station and press U again. Expect all 661 capital stations. On the surface select Line 1 and search for 서울. Close and reopen the map. Both filters should stay in place. The intercity map has no urban directions buttons. A walk from Taehwagang Station to stop 1 shows both endpoints in Ulsan and only offers navigation.
 
 Run two local production builds with [the scenario](../../transit.mjs) and `npm run ui:visual`. The desktop uses keyboard and mouse. The two phone views use touch. Expand the location button with Enter on desktop and a tap on phones. Captures use Korean, low-spec mode, Asia/Seoul, scale 1, a fresh browser profile and no external fonts. The tool isolates the panel on a common background and marks changes above 12 in any RGB channel in orange.
 
@@ -45,9 +53,9 @@ npm run ui:visual -- --scenario design-principle/transit.mjs --before http://127
 
 The City Hall scene checks that the station prompt and task still have their original positions.
 
-[추가 절차](../../transit-hud.mjs)도 위와 같은 두 빌드를 사용한다. PC에서는 성능 검사와 같이 탐색 모드를 시작하기 전에 시청역 안내와 '서울역으로 이동' 과제를 동시에 띄운다. 과제가 상단 메뉴와 역 안내를 가리지 않는지 검사한다. 새로 시작한 뒤 시민 이름을 Nam Gyeongmi, 레벨을 1, 시각을 08:59, 뉴스 개수를 1로 고정하고 같은 표정을 사용한다. PC는 한국어, 휴대폰은 영어로 시작한다. 세로 화면에서는 이름과 레벨이 줄바꿈된다. 이름과 레벨 글자 크기가 각각 14px, 12px 이상인지, 터치 화면에서 시민 버튼 높이가 44px 이상이고 시계와 뉴스 사이에 6px 이상 여백이 있는지 검사한다.
+[추가 절차](../../transit-hud.mjs)도 위와 같은 두 빌드를 사용한다. PC에서는 성능 검사와 같이 탐색 모드를 시작하기 전에 시청역 안내와 '서울역으로 이동' 과제를 동시에 띄운다. 과제가 상단 메뉴와 역 안내를 가리지 않는지 검사한다. 새로 시작한 뒤 시민 이름을 Nam Gyeongmi, 레벨을 1, 시각을 08:59, 뉴스 개수를 1로 고정하고 같은 표정을 사용한다. PC는 한국어, 휴대폰은 영어로 시작한다. 390 × 664 촬영본에서는 이름과 레벨이 한 줄에 표시된다. 이름이 길어 레벨이 다음 줄로 넘어갈 때는 레벨 표시가 둘로 나뉘지 않는지 확인한다. 이름과 레벨 글자 크기가 각각 14px, 12px 이상인지, 터치 화면에서 시민 버튼 높이가 44px 이상이고 시계와 뉴스 사이에 6px 이상 여백이 있는지 검사한다.
 
-[The additional scenario](../../transit-hud.mjs) uses the two builds above. It shows the City Hall Station prompt and a task to reach Seoul Station together before exploration starts, as in the desktop performance check. The task must stay below both the menu and the station prompt. For the profile, start in Korean on desktop and English on touch screens. Set the name to Nam Gyeongmi, level to 1, clock to 08:59 and news count to 1. Keep the mood icon the same. The name and level wrap in portrait. Check that their type measures at least 14px and 12px respectively. The touch target must be at least 44px tall and the clock and news buttons at least 6px apart.
+[The additional scenario](../../transit-hud.mjs) uses the two builds above. It shows the City Hall Station prompt and a task to reach Seoul Station together before exploration starts, as in the desktop performance check. The task must stay below both the menu and the station prompt. For the profile, start in Korean on desktop and English on touch screens. Set the name to Nam Gyeongmi, level to 1, clock to 08:59 and news count to 1. Keep the mood icon the same. The 390 × 664 capture shows the name and level on one line. With longer names, check that the level stays together when it wraps. Check that their type measures at least 14px and 12px respectively. The touch target must be at least 44px tall and the clock and news buttons at least 6px apart.
 
 | 화면 / View | 전 / Before | 후 / After | 차이 / Diff |
 |---|---|---|---|
