@@ -825,14 +825,14 @@
         "id": "airport-gimhae-terminal",
         "name": "김해국제공항 여객터미널",
         "gu": "부산 강서구",
-        "lat": 35.1731,
-        "lon": 128.9465,
+        "lat": 35.17239,
+        "lon": 128.94682,
         "h": 27.56,
         "exclusionRadius": 28,
         "kr": 1,
         "est": 1
       },
-      "demY": 10.39,
+      "demY": 4,
       "meta": {
         "id": "airport-gimhae-terminal",
         "r": 38,
@@ -844,7 +844,7 @@
         "approxDims": true,
         "emissiveNight": 1.25,
         "glb": "models/heroes/shared-kr-airport-regional.glb",
-        "ry": 0,
+        "ry": 1.69933,
         "scale": 1.06,
         "coll": [
           [
@@ -872,8 +872,8 @@
         "yOff": -1.5
       },
       "treeClear": [
-        35.1731,
-        128.9465,
+        35.17239,
+        128.94682,
         30,
         "공항 김해국제공항 여객터미널"
       ],
@@ -889,14 +889,14 @@
         "id": "airport-daegu-terminal",
         "name": "대구국제공항 여객터미널",
         "gu": "대구 동구",
-        "lat": 35.8994,
-        "lon": 128.6388,
+        "lat": 35.89971,
+        "lon": 128.63854,
         "h": 27.04,
         "exclusionRadius": 28,
         "kr": 1,
         "est": 1
       },
-      "demY": 35.2,
+      "demY": 35,
       "meta": {
         "id": "airport-daegu-terminal",
         "r": 37,
@@ -908,7 +908,7 @@
         "approxDims": true,
         "emissiveNight": 1.25,
         "glb": "models/heroes/shared-kr-airport-regional.glb",
-        "ry": 0.5,
+        "ry": -0.60996,
         "scale": 1.04,
         "coll": [
           [
@@ -936,8 +936,8 @@
         "yOff": -1.5
       },
       "treeClear": [
-        35.8994,
-        128.6388,
+        35.89971,
+        128.63854,
         30,
         "공항 대구국제공항 여객터미널"
       ],
@@ -953,14 +953,14 @@
         "id": "airport-gwangju-terminal",
         "name": "광주공항 여객터미널",
         "gu": "광주 광산구",
-        "lat": 35.14,
-        "lon": 126.8107,
+        "lat": 35.13994,
+        "lon": 126.81076,
         "h": 26,
         "exclusionRadius": 28,
         "kr": 1,
         "est": 1
       },
-      "demY": 22.96,
+      "demY": 15,
       "meta": {
         "id": "airport-gwangju-terminal",
         "r": 36,
@@ -972,7 +972,7 @@
         "approxDims": true,
         "emissiveNight": 1.25,
         "glb": "models/heroes/shared-kr-airport-regional.glb",
-        "ry": -0.2,
+        "ry": -2.13003,
         "scale": 1,
         "coll": [
           [
@@ -1000,8 +1000,8 @@
         "yOff": -1.5
       },
       "treeClear": [
-        35.14,
-        126.8107,
+        35.13994,
+        126.81076,
         30,
         "공항 광주공항 여객터미널"
       ],
@@ -1017,14 +1017,14 @@
         "id": "airport-yeosu-terminal",
         "name": "여수공항 여객터미널",
         "gu": "전남 여수시",
-        "lat": 34.84,
-        "lon": 127.614,
+        "lat": 34.84026,
+        "lon": 127.61399,
         "h": 25.48,
         "exclusionRadius": 28,
         "kr": 1,
         "est": 1
       },
-      "demY": 20.38,
+      "demY": 11,
       "meta": {
         "id": "airport-yeosu-terminal",
         "r": 35,
@@ -1036,7 +1036,7 @@
         "approxDims": true,
         "emissiveNight": 1.25,
         "glb": "models/heroes/shared-kr-airport-regional.glb",
-        "ry": 0.15,
+        "ry": -1.22201,
         "scale": 0.98,
         "coll": [
           [
@@ -1064,8 +1064,8 @@
         "yOff": -1.5
       },
       "treeClear": [
-        34.84,
-        127.614,
+        34.84026,
+        127.61399,
         30,
         "공항 여수공항 여객터미널"
       ],
@@ -1081,14 +1081,14 @@
         "id": "airport-ulsan-terminal",
         "name": "울산공항 여객터미널",
         "gu": "울산 북구",
-        "lat": 35.5933,
-        "lon": 129.3517,
+        "lat": 35.59288,
+        "lon": 129.35578,
         "h": 25.48,
         "exclusionRadius": 28,
         "kr": 1,
         "est": 1
       },
-      "demY": 12.63,
+      "demY": 12,
       "meta": {
         "id": "airport-ulsan-terminal",
         "r": 35,
@@ -1100,7 +1100,7 @@
         "approxDims": true,
         "emissiveNight": 1.25,
         "glb": "models/heroes/shared-kr-airport-regional.glb",
-        "ry": 0.05,
+        "ry": 1.61525,
         "scale": 0.98,
         "coll": [
           [
@@ -1128,8 +1128,8 @@
         "yOff": -1.5
       },
       "treeClear": [
-        35.5933,
-        129.3517,
+        35.59288,
+        129.35578,
         30,
         "공항 울산공항 여객터미널"
       ],
@@ -1145,14 +1145,14 @@
         "id": "airport-pohang-gyeongju",
         "name": "포항경주공항 여객터미널",
         "gu": "경북 포항시",
-        "lat": 35.9878,
-        "lon": 129.4203,
+        "lat": 35.98412,
+        "lon": 129.43403,
         "h": 24.96,
         "exclusionRadius": 28,
         "kr": 1,
         "est": 1
       },
-      "demY": 25.13,
+      "demY": 20,
       "meta": {
         "id": "airport-pohang-gyeongju",
         "r": 34,
@@ -1164,7 +1164,7 @@
         "approxDims": true,
         "emissiveNight": 1.25,
         "glb": "models/heroes/shared-kr-airport-regional.glb",
-        "ry": -0.35,
+        "ry": 0.01628,
         "scale": 0.96,
         "coll": [
           [
@@ -1192,8 +1192,8 @@
         "yOff": -1.5
       },
       "treeClear": [
-        35.9878,
-        129.4203,
+        35.98412,
+        129.43403,
         30,
         "공항 포항경주공항 여객터미널"
       ],
@@ -1209,14 +1209,14 @@
         "id": "airport-yangyang-terminal",
         "name": "양양국제공항 여객터미널",
         "gu": "강원 양양군",
-        "lat": 38.0614,
-        "lon": 128.6692,
+        "lat": 38.05875,
+        "lon": 128.66303,
         "h": 26,
         "exclusionRadius": 28,
         "kr": 1,
         "est": 1
       },
-      "demY": 77.85,
+      "demY": 71,
       "meta": {
         "id": "airport-yangyang-terminal",
         "r": 36,
@@ -1228,7 +1228,7 @@
         "approxDims": true,
         "emissiveNight": 1.25,
         "glb": "models/heroes/shared-kr-airport-regional.glb",
-        "ry": 0.4,
+        "ry": -0.88538,
         "scale": 1,
         "coll": [
           [
@@ -1256,8 +1256,8 @@
         "yOff": -1.5
       },
       "treeClear": [
-        38.0614,
-        128.6692,
+        38.05875,
+        128.66303,
         30,
         "공항 양양국제공항 여객터미널"
       ],
@@ -1273,14 +1273,14 @@
         "id": "airport-sacheon-terminal",
         "name": "사천공항 여객터미널",
         "gu": "경남 사천시",
-        "lat": 35.0921,
+        "lat": 35.09219,
         "lon": 128.0865,
         "h": 24.96,
         "exclusionRadius": 28,
         "kr": 1,
         "est": 1
       },
-      "demY": 9.53,
+      "demY": 8,
       "meta": {
         "id": "airport-sacheon-terminal",
         "r": 34,
@@ -1292,7 +1292,7 @@
         "approxDims": true,
         "emissiveNight": 1.25,
         "glb": "models/heroes/shared-kr-airport-regional.glb",
-        "ry": -0.15,
+        "ry": 0.61,
         "scale": 0.96,
         "coll": [
           [
@@ -1320,7 +1320,7 @@
         "yOff": -1.5
       },
       "treeClear": [
-        35.0921,
+        35.09219,
         128.0865,
         30,
         "공항 사천공항 여객터미널"

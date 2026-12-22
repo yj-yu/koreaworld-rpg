@@ -23,10 +23,13 @@ const DAY_GAIN = 2.9, CLOUD_GAIN = 1.55;
 // Clear noon only: sunlight, sky fill and probe. The probe alone made every
 // shaded wall blue. Light bounced between buildings is closer to neutral, so
 // part of the fill moves to the hemisphere light. Matched by eye, not measured.
-const CLEAR_SUN = 1.6, CLEAR_FILL = 1.5, CLEAR_PROBE = .75;
+const CLEAR_SUN = 1.6, CLEAR_FILL = 2.6, CLEAR_PROBE = .75;
+// A low sun leaves whole streets in shade. The eye opens up for them, so their
+// light is raised against the sky. Estimates, like the noon values above.
+const LOW_GAIN = { morning: 2.8, sunset: 1.8 };
 const G = {
   noon: [0, 2.46, 0xb8d9ff, 0, .64, .28, 0xc0d4e8, 0, 0, .08],
-  sunset: [0xffb476, 2.65, 0xa6b8dc, 0x81716a, .9, .44, 0xb88989, .56, .004, .26],
+  sunset: [0xffb476, 2.65, 0xd6cdd0, 0x8f7862, .9, .44, 0xb88989, .56, .004, .26],
   night: [0, .72, 0, 0, .76, .58],
 };
 
@@ -253,7 +256,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     // Interpolate the estimated light gain before applying weather. The visible sky
     // and the exposure used by interiors stay on their original scale.
     const noon = balanced(curP);
-    const gain = noon ? DAY_GAIN + (CLOUD_GAIN - DAY_GAIN) * o : 1;
+    const gain = noon ? DAY_GAIN + (CLOUD_GAIN - DAY_GAIN) * o : LOW_GAIN[curP.id] || 1;
     const clear = noon ? 1 - o : 0;
     sun.intensity = B.sun * (1 - .8 * o) * (1 - .35 * d) * gain * (1 + (CLEAR_SUN - 1) * clear);
     hemi.intensity = B.hemi * (1 + .5 * o) * gain * (1 + (CLEAR_FILL - 1) * clear);
@@ -412,7 +415,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
       return TOD_PRESETS[todIndex];
     },
     setOvercast, toggleCutaway, setQuality, cycleQuality, togglePerf, recordFrame, dispose,
-    get sunShade() { return shade; },
+    get sunShade() { return shade; }, get sunAt() { return sunAt; },
     setDaylight(dome) {
       if (disposed) return;
       if (daylight) envScene.remove(daylight.mesh);

@@ -230,8 +230,6 @@ export function connect(page, folder, queue, budget, records,model) {
       if (await page.evaluate(installTransport,budget?.name).catch(()=>false)) rides=transportFiles(folder);
     }
     if (frame && !installed) {
-      const { driverReferences } = await import('./models.mjs');
-      await page.evaluate(refs => { window.__koopWheelRefs = refs; },await driverReferences());
       await page.evaluate(installRooms);
       await page.evaluate(installBody);
       frame = await page.evaluate(worldFrame);

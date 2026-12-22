@@ -13,6 +13,9 @@
   },
   "scripts": {
     "dev": "vite",
+    "build:webgpu": "vite build -c vite.webgpu.config.js",
+    "preview:webgpu": "vite preview -c vite.webgpu.config.js",
+    "test:webgpu": "node tests/webgpu-parity.mjs",
     "ci:plan": "node scripts/ci-tests.mjs plan",
     "ci:related": "node scripts/ci-tests.mjs related",
     "ci:nightly": "node scripts/ci-tests.mjs nightly",

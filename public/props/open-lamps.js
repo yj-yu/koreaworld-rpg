@@ -1,3 +1,4 @@
+import { pavementLevel } from '../airports/layout.js';
 // [BLDG-B] Regional open ground at night (gpu-a shots-1213-v Songdo 4: 37.3900,126.6380 and 37.3930,126.6370; Dunsan 5: 36.3510,127.3840):
 //   lamps stood only along the big roads, so wide paved slabs between a few large buildings, satellite parking lots and park paths
 //   were pitch dark at 19 h. No other layer lights them: block-yards.js takes paved (cover 0) yards with 4+ buildings within 100 m outside
@@ -174,6 +175,7 @@ export function make(L) {
     const free = (x, z, d) => !inB(x, z) && !rd(x, z, d, 9, 0, 1);
     // one lamp: pole, arm toward (ax, az), head (lh); dropped if the foot is in a building or on a road, or the head in a building
     const lamp = (x, z, ax, az, ht, arm, w, k) => {
+      if (pavementLevel(x,z) != null) return false;
       const hx = x + ax * arm, hz = z + az * arm;
       // [BLDG-B] none by the palace lanterns either (block-yards.js nearLantern)
       if (!free(x, z, 0.3) || inB(hx, hz) || !clear(x, z) || nearLantern(x, z)) return false;

@@ -4,7 +4,7 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 1800,
+  "totalAssets": 1801,
   "layer2Assets": 1695,
   "unitArchAssets": 105,
   "assets": [
@@ -35071,25 +35071,54 @@
       "tris": 64
     },
     {
-      "path": "models/seoul-bus.glb",
-      "watermarkId": "models/seoul-bus.glb",
-      "sha256": "3a956973d993d0d8919b9f1348810269dc92872fad914cdf7c8789e1efed1030",
-      "bytes": 251816,
+      "path": "models/seoul-bus-fine.glb",
+      "watermarkId": "models/seoul-bus-fine.glb",
+      "sha256": "9d1e9cfe2ef80112a4d3ff343293e64c61151c76bc1462e53cbf4a8718cc5c5b",
+      "bytes": 189004,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1280,
-      "matchedBits": 1262,
-      "matchRate": 0.985938,
-      "zScore": 34.7709,
-      "tris": 17990,
+      "geomBits": 1071,
+      "matchedBits": 1058,
+      "matchRate": 0.987862,
+      "zScore": 31.9317,
+      "tris": 12116,
       "quantTransforms": [
         {
           "s": [
-            0.00018203125,
-            0.00018203125,
-            0.00018203125
+            0.00018214061856269836,
+            0.00018214061856269836,
+            0.00018214061856269836
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/seoul-bus.glb",
+      "watermarkId": "models/seoul-bus.glb",
+      "sha256": "bf54a8c0410880028ac8c288146a984abdbce1c48ae2188a741d3ed3d0d34a43",
+      "bytes": 130232,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 787,
+      "matchedBits": 786,
+      "matchRate": 0.998729,
+      "zScore": 27.9822,
+      "tris": 8473,
+      "quantTransforms": [
+        {
+          "s": [
+            0.00018195313215255737,
+            0.00018195313215255737,
+            0.00018195313215255737
           ],
           "t": [
             0,

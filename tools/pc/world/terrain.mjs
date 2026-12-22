@@ -6,7 +6,8 @@ import { readFileSync,observe } from './build-inputs.mjs';
 import { crossingMarks } from './markings.mjs';
 import { roadInputs } from './streets.mjs';
 import { inflateRawSync } from 'node:zlib';
-import { decodeChunk, TERRAIN_TILE_SIZE, CHUNK_SIZE } from '../../../src/chunk-format.js';
+import { grade } from '../../../public/airports/layout.js';
+import { decodeChunk, decodeTerrainTile, encodeTerrainTile, TERRAIN_TILE_SIZE, CHUNK_SIZE } from '../../../src/chunk-format.js';
 import { SEOUL_DISTRICT_BOUNDARIES_URL,setSeoulDistrictBoundaries } from '../../../src/districts.js';
 import { boundary } from '../../../public/app-ext/crossing.js';
 import { possible } from '../../../src/region-travel.js';
@@ -108,8 +109,9 @@ export async function openMap() {
           !kr.demMissed(tx,tz) || kr.demWait(tx,tz))) return prior.value;
       if (!prior && cache.size>=32) cache.delete(cache.keys().next().value);
       const entry={pending:!local.has(key)};
-      entry.value=entry.pending ? kr.buildTerrain(tx,tz)
-        : bytes(manifest.terrain.template.replace('{tx}',tx).replace('{tz}',tz));
+      const fit=buf=>buf && grade(buf,tx,tz,decodeTerrainTile,encodeTerrainTile);
+      entry.value=entry.pending ? kr.buildTerrain(tx,tz).then(fit)
+        : fit(bytes(manifest.terrain.template.replace('{tx}',tx).replace('{tz}',tz)));
       cache.set(key,entry);
       if (entry.pending) entry.value.then(()=>{entry.pending=false;},()=>{
         if (cache.get(key)===entry) cache.delete(key);

@@ -150,7 +150,7 @@ const start = async () => {
   assert.ok(pending.length);
   return pending.shift();
 };
-await import('../public/avatar/look.js');
+await Promise.all([import('../public/avatar/look.js'), import('../public/npc/citizen-double.js')]);
 const late = await start();
 advance(5);
 assert.ok(driver());

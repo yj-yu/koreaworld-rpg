@@ -53,7 +53,7 @@ assert.ok(ag, 'an emergency run starts near Dongseongno');
 for (let f = 0; f < 30; f++) T.update(0.1, st.pos, null, null);
 const m = ag.motion, dP = Math.hypot(m[4] - X, m[6] - Z);
 // 플레이어 가까이의 차는 고정밀 몫(hiIM)으로 그려진다. 두 목록 가운데 하나에 있으면 그려진 것이다 (차가 늘어 가까운 차가 생기면 rIM만 보던 검사가 틀렸다).
-const drawn = a => { for (const r of [a.im.rIM, a.im.hiIM]) if (r?.visible !== false && r) for (let i = 0; i < r.count; i++) if (Math.floor(r.sigA[i] / 32) === a.slot) return true; return false; };
+const drawn = a => { for (const r of [a.im.rIM, a.im.rIM.far, a.im.hiIM]) if (r?.visible !== false && r) for (let i = 0; i < r.count; i++) if (Math.floor(r.sigA[i] / 32) === a.slot) return true; return false; };
 
 // 1) 플레이어가 구급차 반대쪽을 볼 때(update가 쓰는 카메라)
 playerCam([2 * X - m[4], 2 * Z - m[6]]);

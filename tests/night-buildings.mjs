@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Scene, PerspectiveCamera } from 'three';
-import { nightBuildings } from '../src/night-buildings.js';
+import { nightBuildings } from '../public/app-ext/night-buildings.js';
+import * as THREE from '../src/three-ns.js';
+import { planes, inSphere } from '../src/shell-pool.js';
+import { ROOF_PALETTE, CHUNK_SIZE } from '../src/chunk-format.js';
 import { buildHLODMesh, initTerrainOverview, heightAt } from '../src/streamer.js';
 
 const read = f => Uint8Array.from(readFileSync(new URL('../public/'+f,import.meta.url))).buffer;
@@ -9,7 +12,7 @@ const m = JSON.parse(readFileSync(new URL('../public/chunks/manifest.json',impor
 initTerrainOverview(m.grid,read(m.terrain.overview));
 const scene = new Scene();
 const skyline = buildHLODMesh(scene,read(m.hlod.file));
-const city = nightBuildings(scene,skyline,read('data/seoul-night-buildings.bin'),heightAt);
+const city = nightBuildings(scene,skyline,read('data/seoul-night-buildings.bin'),heightAt,{THREE,planes,inSphere,ROOF_PALETTE,CHUNK_SIZE});
 const pos = {x:-2900,z:3800};
 skyline.setChunkMasked(-5,7,true);
 city.update(pos,true,Infinity);

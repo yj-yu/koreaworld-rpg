@@ -2,6 +2,7 @@
 // samples for a feeding arc, neck extension and a two-joint wing stroke.
 // The local axes are forward, up and right. Dimensions are in metres.
 import { random } from './paint.js';
+import { FUR, dress } from './tiers.js';
 
 const { abs, sin, cos, PI, max, min, hypot, floor }=Math;
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -295,6 +296,7 @@ export function winterVisitors(env,clearance) {
         scene.add(b);
       }
     }
+    if(row.mesh)for(const b of flock)dress(T,b,range,FUR.crane);
     tick(now);
   }
   return {update,dispose};

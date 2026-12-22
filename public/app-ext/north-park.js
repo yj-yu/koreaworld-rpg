@@ -1,5 +1,6 @@
 // An anonymous group by the lower cascade. The baked geometry and poses
 // are read together and share one indexed material.
+import {figureTier} from './north-tiers.js';
 const {sin,cos,PI,min,max}=Math;
 
 export function figures(T,bytes) {
@@ -87,6 +88,7 @@ export function portrait({T,scene,site,collider,bytes}) {
       scene.add(mesh);
     }
     show(true);
+    figureTier(T,mesh,Math.sqrt(r2),'portrait',.001);
     posing(mesh,seconds,reduced?.matches);
   }
   function dispose(){

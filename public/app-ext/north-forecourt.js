@@ -1,5 +1,6 @@
 // The commuters and luggage share one rig in local metres. The model
 // carries four pivots for two heads, a pointing hand and the folded paper.
+import {figureTier} from './north-tiers.js';
 const summer=[0,0x666d60,0x424c45,0xb57061,0x894b41,0x393e42,0x353943,0xead6ac];
 const winter=[0,0x323a47,0x252b36,0x593741,0x402a35,0x292b32,0x2b2e3a,0xc08076];
 
@@ -146,6 +147,7 @@ export function forecourt({T,scene,site,x,z,collider,bytes}){
       visible=pair.mesh.visible=true;
     }
     pair.dress(wx?.feelsC,new Date().getUTCMonth()+1);
+    figureTier(T,pair.mesh,Math.sqrt(d2),'travellers');
     pair.pose(seconds,reduced?.matches);
   }
   return {update,dispose(){hide();pair?.dispose();pair=null;}};

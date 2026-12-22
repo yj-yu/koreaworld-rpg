@@ -3,9 +3,11 @@
 // 데이터: public/data/harbour-yards.bin (scripts/bake-harbour-yards.mjs). 야드 자리, 길, 더미는 추정(estimated), 모양은 일반형(글자,로고 없음).
 // Draw call 2(야드 2 km 안에서만): 장비 셋을 한 기하에 넣고(꼭짓점 aPart 0 스트래들, 1 야드 트럭, 2 지게차) 인스턴스 종류(iKind)와 다른 쪽은
 //   꼭짓점 셰이더가 한 점으로 접는다. 컨테이너 더미는 상자 하나 인스턴스(색은 인스턴스 색, 일반 빨강,파랑,초록,회색,주황,흰색).
+// 가까운 장비는 정밀 모델(work-models.js)로 바꿔 그리고, 이 기하에서는 접는다(iKind -1). 아래 상자 모양은 먼 거리와 받는 동안 쓴다.
 // 지형 타일이 받아진 곳(streamer.hasTerrainAt)만. 장비는 밤낮(yardShare), 길마다 한 대(종류는 길 번호로), 1.2 km 안 가까운 길 28대. 더미는 밤낮, 900 m 안 띠.
 import { lunarPhase } from '../lib/kr-holidays.js';
 import { iba, box } from './vehicle-geometry.js';
+import { workDetail } from './work-models.js';
 const { hypot, sin, atan2, floor, min, max, PI } = Math;
 // 컨테이너 부두는 밤낮 없이 24시간 돌아간다(선석 일정에 맞춰 교대 근무): 밤에도 장비가 다니고, 밤 몫은 YARD_NIGHT(0.8, 추정).
 // 강풍: 산업안전보건기준에 관한 규칙 제37조(순간풍속 초당 20 m 초과 시 크레인 작업 중지)를 실황 10분 평균 풍속으로 어림해(돌풍 계수
@@ -73,6 +75,7 @@ export function createHarbourYards({ THREE, scene, assetUrl }) {
   mesh.name = 'harbour-yard-vehicles'; mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.instanceColor = iba(THREE, new Float32Array(CAP * 3).fill(1), 3);
   scene.add(mesh);
+  const detail = workDetail({ THREE, scene, assetUrl, kinds: ['straddle', 'yardTruck', 'forklift'], dist: 220, cap: 6 });
   // 컨테이너 더미: 40피트(12.2 x 2.6 x 2.44 m) 상자, 띠 따라 13 m 간격, 가로 2줄, 1~4단(위치 해시)
   const SCAP = 1600, sgeo = new THREE.BufferGeometry(), SG = { p: [], c: [], k: [] }; box(SG, 0, 0, 0, 2.44, 2.59, 12.2, W, 0);
   sgeo.setAttribute('position', new THREE.Float32BufferAttribute(SG.p, 3)); sgeo.setAttribute('color', new THREE.Float32BufferAttribute(SG.c, 3)); sgeo.computeVertexNormals();
@@ -117,18 +120,18 @@ export function createHarbourYards({ THREE, scene, assetUrl }) {
       }
       stacks.count = n; api.stacks = n; stacks.instanceMatrix.needsUpdate = true; stacks.instanceColor.needsUpdate = true;
     }
-    let n = 0; const sh = [0, 0, 0];
+    let n = 0; const sh = [0, 0, 0]; detail.begin();
     const ys = yardShare(tod);
     if (ys > 0) for (const s of movers) {
       if (ys < 1 && ((s.i * 0.6180339887) % 1) >= ys) continue;
       const [x, z, yaw] = api.along(s, t0), y = ground(x, z); if (y === null) continue;
       const k = s.i % 3, c = VC[k][(s.i >> 2) % VC[k].length];
-      Q.setFromAxisAngle(Y, yaw); V.set(x, y + sin(t0 * 7 + s.i) * 0.01, z); M.compose(V, Q, Sc); mesh.setMatrixAt(n, M); kindA.setX(n, k); mesh.instanceColor.setXYZ(n, c[0], c[1], c[2]); n++; sh[k]++;
+      Q.setFromAxisAngle(Y, yaw); V.set(x, y + sin(t0 * 7 + s.i) * 0.01, z); M.compose(V, Q, Sc); mesh.setMatrixAt(n, M); kindA.setX(n, detail.put(k, M, c, hypot(x - P.x, z - P.z)) ? -1 : k); mesh.instanceColor.setXYZ(n, c[0], c[1], c[2]); n++; sh[k]++;
     }
-    api.shown = sh; mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; kindA.needsUpdate = true;
+    detail.end(); api.shown = sh; mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; kindA.needsUpdate = true;
   };
-  api.mesh = mesh; api.stackMesh = stacks;
-  api.dispose = () => { disposed = true; scene.remove(mesh); scene.remove(stacks); geo.dispose(); mat.dispose(); sgeo.dispose(); smat.dispose(); };
+  api.mesh = mesh; api.stackMesh = stacks; api.detail = detail;
+  api.dispose = () => { disposed = true; scene.remove(mesh); scene.remove(stacks); detail.dispose(); geo.dispose(); mat.dispose(); sgeo.dispose(); smat.dispose(); };
   if (globalThis.__game) globalThis.__game.harbourYards = api;
   return api;
 }

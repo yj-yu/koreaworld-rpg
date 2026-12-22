@@ -1,22 +1,2 @@
-// Shared ground placement. A missing nearby road (e.g. a wide plaza)
-// keeps the usual short forward offset and the same collision recovery.
-export function placeVehicle(st, nearest, surfaceAt, coll) {
-  const { car, pos } = st;
-  const r = nearest(pos.x, pos.z, 60);
-  if (r) {
-    car.pos.set(r.x, 0, r.z);
-    car.yaw = Math.atan2(-r.dx, -r.dz);
-  } else {
-    car.pos.set(pos.x + Math.sin(st.yaw) * 3, 0, pos.z + Math.cos(st.yaw) * 3);
-    car.yaw = st.yaw;
-  }
-  car.pos.y = surfaceAt(car.pos.x, car.pos.z, pos.y + 2);
-  coll.push(car.pos, 1.6, car.pos.y + .6);
-}
-
-export function stepOut(st, surfaceAt, coll) {
-  const { car, pos } = st;
-  pos.set(car.pos.x - Math.cos(car.yaw) * 2.2, 0, car.pos.z + Math.sin(car.yaw) * 2.2);
-  pos.y = surfaceAt(pos.x, pos.z, car.pos.y);
-  coll.push(pos, .4, pos.y + .5);
-}
+// The PC adapter and web fleet share the same placement and dismount code.
+export { placeVehicle, stepOut } from '../../public/app-ext/fleet-boarding.js';

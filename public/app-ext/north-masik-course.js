@@ -15,6 +15,7 @@ const courses=[
   [1266591322,65,232,43,4.8,57,6.8,.62,738],
   [397436572,47,435,65,4.8,66,8.4,.22,873]
 ];
+import {plainView} from '../lib/plain-view.js';
 const {sin,cos,PI,hypot,min,max,atan2,abs}=Math;
 const clamp=(n,a,b)=>min(b,max(a,n));
 const tau=2*PI;
@@ -93,7 +94,9 @@ const coats=[
   [0x259684,0x202e3f,0xf4b335,0xf4f1df],[0x444a61,0x24323a,0xe0703a,0xce4826]
 ];
 const black=0x192331,metal=0xbccbd8,boot=0x324456,ice=0xf1f0dc;
-function bodies(T,group,n){
+// The close set repeats the larger parts with twice the segments and adds
+// one bead and one bar for the small fittings of the detailed version.
+function bodies(T,group,n,close=false){
   const body=new T.MeshLambertMaterial();
   const dim=new T.MeshBasicMaterial({color:0x344c61,transparent:true,opacity:.24,depthWrite:false});
   // Fade in and out at the map cuts rather than popping a whole skier
@@ -112,17 +115,18 @@ function bodies(T,group,n){
     const a=new T.InstancedMesh(g,m,n*k);
     a.name='Masik '+name;
     a.frustumCulled=false;
-    a.castShadow=a.receiveShadow=m===body;
+    a.castShadow=!close&&m===body;a.receiveShadow=m===body;
     a.count=0;
     g.setAttribute('aVisibility',new a.instanceMatrix.constructor(new Float32Array(n*k),1).setUsage(T.DynamicDrawUsage));
     group.add(a);
     a.instanceMatrix.setUsage(T.DynamicDrawUsage);
     lists.push(a);return a;
   }
-  const pipe=parts(new T.CylinderGeometry(.9,1,1,7),21,'ski limbs');
-  const round=parts(new T.SphereGeometry(1,8,5),16,'ski jackets');
-  const box=parts(new T.BoxGeometry(),29,'skis');
-  const shadow=parts(new T.CircleGeometry(1,9).rotateX(-PI/2),3,'ski shadows',dim);
+  const pipe=parts(new T.CylinderGeometry(.9,1,1,close?14:7),close?23:21,'ski limbs');
+  const round=parts(close?new T.SphereGeometry(1,16,10):new T.SphereGeometry(1,8,5),16,'ski jackets');
+  const box=close?null:parts(new T.BoxGeometry(),29,'skis');
+  const beads=close&&parts(new T.SphereGeometry(1,6,4),40,'ski fingers'),bars=close&&parts(new T.BoxGeometry(),70,'ski fittings');
+  const shadow=close?null:parts(new T.CircleGeometry(1,9).rotateX(-PI/2),3,'ski shadows',dim);
   const m=new T.Matrix4(),place=new T.Vector3(),size=new T.Vector3(),axis=new T.Vector3(),up=new T.Vector3(0,1,0);
   const q=new T.Quaternion(),yaw=new T.Quaternion(),rot=new T.Quaternion();
   const left=new T.Vector3(1,0,0),front=new T.Vector3(0,0,1),ink=new T.Color();
@@ -139,16 +143,24 @@ function bodies(T,group,n){
     a.geometry.attributes.aVisibility.setX(a.count++,visibility);
   }
   function slab(a,A,B,C,w,h,d,c,pitch=0,tilt=0){
+    if(!a||close&&a===round&&max(w,h,d)<.1)return;
     q.copy(yaw);
     if(pitch)q.multiply(rot.setFromAxisAngle(left,-pitch));
     if(tilt)q.multiply(rot.setFromAxisAngle(front,-tilt));
     draw(a,A,B,C,w,h,d,c);
   }
   function limb(A,B,C,D,E,F,w,d,c){
+    if(close&&w<.03)return;
     axis.set(D-A,E-B,F-C);
     const l=axis.length();
     q.setFromUnitVectors(up,axis.multiplyScalar(1/l)).premultiply(yaw);
     draw(pipe,(A+D)/2,(B+E)/2,(C+F)/2,w,l,d,c);
+  }
+  function bit(A,B,C,D,E,F,w,d,c,square=true){
+    axis.set(D-A,E-B,F-C);
+    const l=axis.length();
+    q.setFromUnitVectors(up,axis.multiplyScalar(1/l)).premultiply(yaw);
+    draw(square?bars:beads,(A+D)/2,(B+E)/2,(C+F)/2,w,square?l:l/2,d,c);
   }
   return {
     begin(){for(const a of lists)a.count=0;},
@@ -162,7 +174,7 @@ function bodies(T,group,n){
         upload(a.geometry.attributes.aVisibility,a.count);
       }
     },
-    skier(p,ground,id,d,alpha){
+    skier(p,ground,id,d,alpha,fine=false){
       visibility=alpha;
       x=p.x;z=p.z;u=p.u;v=p.v;
       y=ground(x,z);
@@ -187,6 +199,15 @@ function bodies(T,group,n){
         slab(box,r,edge+.13,.023,.141,.157,.303,boot,pitch);
         slab(box,r,edge+.187,-.017,.152,.174,.154,boot,pitch);
         slab(box,r,edge+.202,-.015,.158,.037,.16,ice,pitch);
+        if(fine){
+          // Two buckles on the boot, a brake arm and the steel edges.
+          for(const [k,o] of [[.105,.1],[.15,.075],[.2,.066],[.245,.066]])
+            bit(r+s*.074,edge+k,o-.03,r+s*.078,edge+k+.006,o+.035,.012,.013,metal);
+          for(const t of [-1,1]){
+            bit(r+t*.0515,edge-.018+h*-.6,-c*.6,r+t*.0515,edge-.018+h*.6,c*.6,.006,.006,metal);
+            bit(r+t*.072,edge+.05,-.2*c,r+t*.06,edge-.012,-.27*c,.007,.007,black);
+          }
+        }
         const kx=r+lean*.294,ky=hip*.53+.072+here*.6,kz=.142+.028*abs(lean);
         limb(r,edge+.21,-.012,kx,ky,kz,.074,.081,pants);
         limb(kx,ky,kz,dx+s*.106,hip,dz,.109,.123,pants);
@@ -198,6 +219,18 @@ function bodies(T,group,n){
         limb(ex,ey,ez,gx,gy,gz,.077,.077,coat);
         slab(round,ex,ey,ez,.087,.087,.081,trim);
         slab(round,gx,gy,gz,.065,.072,.075,black);
+        if(fine){
+          // Gloved fingers round the grip, a wrist strap and a cuff.
+          for(let k=0;k<4;k++)bit(gx-.034*s,gy+.036-k*.022,gz+.052,gx+.036*s,gy+.033-k*.022,gz+.068,.0125,.0135,k%2?0x243041:black,false);
+          bit(gx-.03*s,gy+.052,gz-.02,gx-.022*s,gy+.03,gz+.062,.014,.014,black,false);
+          bit(gx+.02*s,gy+.066,gz-.01,gx+.055*s,gy-.03,gz-.045,.013,.004,trim);
+          const mx=ex+(gx-ex)*.76,my=ey+(gy-ey)*.76,mz=ez+(gz-ez)*.76;
+          limb(mx,my,mz,ex+(gx-ex)*.84,ey+(gy-ey)*.84,ez+(gz-ez)*.84,.084,.084,trim);
+          // Quilting seams across the sleeve, and a side vent on the trousers.
+          for(const t of [.3,.55,.8])bit(a+(ex-a)*t,b+(ey-b)*t+.003,.058+(ez-.058)*t+.096,a+(ex-a)*t+s*.05,b+(ey-b)*t-.01,.058+(ez-.058)*t+.076,.007,.007,trim);
+          bit(kx+s*.1,ky+.04,kz,dx+s*.212,hip-.05,dz+.02,.006,.012,trim);
+          bit(r+s*.074,edge+.27,.0,kx+s*.086,ky-.04,kz-.01,.006,.012,trim);
+        }
         // Pole tips trail the wrists over the actual cross slope.
         const tx=gx+.163*s,tz=-.54;
         const ty=ground(x+v*tx+u*tz,z-u*tx+v*tz)-y+.059;
@@ -214,6 +247,21 @@ function bodies(T,group,n){
       slab(box,hx,head+.033,.273,.245,.081,.072,black,-.11);
       slab(box,hx,head+.033,.312,.202,.052,.019,id%2?0x3b6e90:0xc58338,-.11);
       slab(box,hx-.048,head+.046,.324,.058,.012,.009,ice);
+      if(!fine)return;
+      // Goggle strap and frame, helmet vents, chin strap, nose and mouth.
+      for(const s of [-1,1]){
+        bit(hx+s*.118,head+.04,.27,hx+s*.151,head+.05,.12,.03,.008,black);
+        bit(hx+s*.04,head+.176,.115,hx+s*.036,head+.181,.17,.014,.012,black);
+        bit(hx+s*.082,head+.158,.12,hx+s*.078,head+.163,.165,.012,.012,black);
+        bit(hx+s*.112,head+.005,.18,hx+s*.052,head-.118,.232,.012,.005,black);
+        // Hip and chest pocket zips with their pulls.
+        bit(cx+s*.09,chest+.05,.182,cx+s*.135,chest-.06,.152,.007,.007,trim);
+        bit(cx+s*.135,chest-.06,.156,cx+s*.137,chest-.085,.158,.008,.006,metal);
+      }
+      bit(hx,head-.018,.292,hx,head-.045,.298,.017,.016,0xc99a78,false);
+      bit(hx-.022,head-.076,.272,hx+.022,head-.076,.272,.006,.007,0x8f4f47,false);
+      bit(hx-.09,head+.073,.306,hx+.09,head+.073,.306,.009,.012,cap);
+      bit(cx,chest+.19,.2,cx+.001,chest+.165,.212,.01,.007,metal);
     }
   };
 }
@@ -224,6 +272,7 @@ export function createTrails(T,group,pistes){
   hub.position.set(pistes.x,0,pistes.z);
   group.add(hub);
   const riders=[];
+  let near;
   // These short practice runs never enter the ambient street population.
   for(const line of lines)for(let i=0;i<line.count;i++){
     riders.push({line,id:riders.length,d:line.from+line.span*(i+line.phase)/line.count,
@@ -333,7 +382,8 @@ export function createTrails(T,group,pistes){
     prevX=x;prevZ=z;
     frozen=still;
     let shown=0;
-    batch?.begin();
+    batch?.begin();near?.begin();
+    const low=plainView();
     for(const a of riders){
       a.near=false;
       if(a.line.floor<snowAt)continue;
@@ -350,10 +400,18 @@ export function createTrails(T,group,pistes){
       }
       const blend=clamp(min((a.d-a.line.from)/a.line.pace,(a.line.to-a.d)/a.line.pace,
         (194**2-distance)/5700),0,1);
-      batch.skier(p,elevation,a.id,a.d,blend*blend*(3-2*blend));
+      const alpha=blend*blend*(3-2*blend),reach=Math.sqrt(distance);
+      batch.skier(p,elevation,a.id,a.d,alpha);
+      // The plain skier is the far version. Round it within 20 m and add
+      // the small fittings within 6 m on medium quality.
+      a.tier=globalThis.__koopActivities?0:!low&&reach<6+(a.tier===2)?2:reach<20+(a.tier>0)*2?1:0;
+      if(a.tier){
+        if(!near){near=bodies(T,visitors,riders.length,true);near.begin();}
+        near.skier(p,elevation,a.id,a.d,alpha,a.tier===2);
+      }
       shown++;
     }
-    batch?.end();
+    batch?.end();near?.end();
     visitors.visible=shown>0;
   };
 }

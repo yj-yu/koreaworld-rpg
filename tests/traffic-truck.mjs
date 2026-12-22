@@ -22,7 +22,7 @@ try {
   const im = traffic.agents.find(a=>a.kind==='truck').im;
   assert.ok(!im.hiIM, 'no near GLB');
   const h = im.rIM, g = h.geometry, m = h.material;
-  assert.ok(g.index.count/3 <= 4500 && !g.groups.length);
+  assert.ok(g.index.count/3 <= 24000 && !g.groups.length);
   assert.ok(Math.abs(m.wR-.325)<.001);
   const {position:p,color:c} = g.attributes;
   const wheels = new Set();
@@ -35,11 +35,12 @@ try {
   im.instanceMatrix.array.fill(0);
   im.count=1; im.sigA[0]=5;
   const camera=new THREE.PerspectiveCamera(60,1,.1,500);
-  for (const d of [20,160]){
+  // 디테일(25 m 안), 일반(60 m 안), 멀리 버전 가운데 하나로만 그린다
+  for (const [d,shown] of [[20,h],[40,h.std],[160,h.far]]){
     im.setMatrixAt(0,new THREE.Matrix4().makeTranslation(0,0,-d));
     scene.onBeforeRender(null,scene,camera);
-    assert.equal(im.rIM.count,1);
-    assert.equal(im.rIM.sigA[0],5);
+    assert.deepEqual([h,h.std,h.far].map(q=>q.count),[h,h.std,h.far].map(q=>q===shown?1:0));
+    assert.equal(shown.sigA[0],5);
   }
   console.log('[PASS] truck pack at every distance, open bed, 4 wheels, signals',g.index.count/3,'triangles');
 } finally {

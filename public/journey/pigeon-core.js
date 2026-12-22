@@ -76,12 +76,3 @@ export function createPigeons(saved, rnd = () => Math.random()) {
   const cities = () => Object.keys(S.cities);
   return { step, clear, cities, get flock() { return flock; }, saved: S };
 }
-
-// 비둘기 한 마리 상자: [가로, 높이, 길이, x, y, z, 색 키, 날개(-1 왼쪽, 1 오른쪽, 0 아님)]
-export const BIRD_PARTS = [
-  [.13, .12, .24, 0, .11, 0, 'body', 0],
-  [.08, .08, .08, 0, .2, .12, 'head', 0],
-  [.18, .02, .12, -.12, .14, -.01, 'wing', -1],
-  [.18, .02, .12, .12, .14, -.01, 'wing', 1],
-];
-export const BIRD_COL = { body: 0x8e9299, head: 0x4f5d6e, wing: 0xa3a8b0 };

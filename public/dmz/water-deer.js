@@ -1,5 +1,6 @@
 // One female water deer on the graded verge of the fictional central
 // exhibit. All dimensions are in metres. Local +X points to the muzzle.
+import { FUR, dress } from './tiers.js';
 export const verge={x:-1.68,z:22.43,yaw:Math.PI-.021};
 const {sin,cos,PI,atan2,sqrt,hypot,min,max}=Math;
 const sides=[-1,1],tau=PI*2;
@@ -291,7 +292,7 @@ export function waterDeer(T) {
   function dispose(){
     mesh.removeFromParent();
     mesh.skeleton.dispose();
-    g.dispose();
+    mesh.geometry.dispose();
     mat.map.dispose();
     mat.dispose();
   }
@@ -365,6 +366,7 @@ export function meadowVisitor(env,site) {
       animal.mesh.onBeforeRender=()=>move(performance.now()/1000);
       scene.add(animal.mesh);
     }
+    dress(T,animal.mesh,d,FUR.deer);
     move(now);
     if(!motion?.matches){
       if(d<7)watch=true;

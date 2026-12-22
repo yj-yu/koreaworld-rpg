@@ -89,11 +89,10 @@ for (const [id,{bytes,license}] of base) {
   assert.equal(count,g.attributes.position.count);
   const before = sha(g.attributes.position.array);
   const root = { children:[{material:{uniforms:{brake:{value:1}}}}],getObjectByName:() => mesh };
+  let distance = 0;
   const st = { mode:'drive', car:{ id:name,pos:{ x:0,y:0,z:0 },yaw:0 } };
   const game = { worldFrames:1,manifest:{origin:{lat:37,lon:127,kx:88000,kz:111000}},
-    fleet:{root},st,camera:{position:{x:0,y:1,z:0},quaternion:{x:0,y:0,z:0,w:1},fov:58,aspect:1.6} };
-  let distance = 0;
-  globalThis.__koopWheelRefs = references;
+    fleet:{root,get wheelSpin(){ return Math.atan2(Math.sin(distance/rig.radius),Math.cos(distance/rig.radius)); }},st,camera:{position:{x:0,y:1,z:0},quaternion:{x:0,y:0,z:0,w:1},fov:58,aspect:1.6} };
   try {
     for (const [travel,steer] of [[0,0],[.25,.3],[.4,-.23],[-1.6,.01],[0,0]]) {
       rig(travel,steer);
@@ -104,12 +103,12 @@ for (const [id,{bytes,license}] of base) {
       assert.equal(sample.steer,steer);
       const p = mesh.geometry.attributes.position;
       assert.ok(Math.abs(Math.hypot(p.getY(vertex)-y,p.getZ(vertex)-z)-(bike ? y : .96*y))<.002);
-      assert.ok(Math.cos(sample.spin-distance/y)>.99999,'sampled rotation '+id);
+      // The reported angle and an actual tread point in the mesh must agree.
+      assert.ok(Math.cos(sample.spin-Math.atan2(y-p.getY(vertex),p.getZ(vertex)-z))>.99999,'reported rotation '+id);
       motions++;
     }
     assert.equal(sha(g.attributes.position.array),before,'mutated cached vehicle');
   } finally {
-    delete globalThis.__koopWheelRefs;
     mesh.geometry.dispose();
   }
 }

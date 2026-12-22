@@ -2,13 +2,24 @@
 // FMB는 wheel()의 첫 사각형 정점을 안쪽(.96r)부터 바깥쪽(r)까지 순서대로 담는다.
 // 이 두 점은 축 높이 y=r에서 +Z를 향한다. 안쪽 폭 끝과 바깥 숄더 사이의 23mm 오프셋은
 // scripts/lib/fleet-bake/models.js의 rx, mid와 같다. 림과 스포크까지 같은 원통 안에 연속으로 놓인다.
-export function wheelRig(model) {
+// 바퀴마다 형상의 어느 정점이 도는지 찾는다. scripts/lib/fleet-bake/light-cars.js도 이것으로 바퀴를 가른다.
+export function findWheels(model) {
   const axle = model.userData.wheelContact, mesh = model.getObjectByName('body');
   if (!axle || !mesh) return;
-  const base = mesh.geometry.attributes, p = base.position, wheels = [];
+  const p = mesh.geometry.attributes.position, wheels = [];
   // 소방차의 뒤 두 축, 스쿠터 한 바퀴의 좌우 절반은 원통이 겹쳐 다음 구간 직전에서 끊는다.
   let end = p.count;
-  if (axle.rimIndices) {
+  if (axle.rims) {
+    // 가벼운 형상은 바퀴를 맨 앞에 차례로 담고 바퀴마다 [축 x, 축 z, 인덱스 수]를 적는다.
+    const ix = mesh.geometry.index.array;
+    let last = -1, k = 0;
+    for (const [x, z, count] of axle.rims) {
+      const start = last + 1;
+      for (const stop = k + count; k < stop; k++) last = Math.max(last, ix[k]);
+      wheels.unshift({ i: start * 3, end: (last + 1) * 3, r: axle.radius, x, z });
+    }
+    end = 0;
+  } else if (axle.rimIndices) {
     // The scooter has two single crowned tyres. FMB2 can cyclically reorder each
     // triangle, but the packed vertices stay in first-use order, one wheel at a time.
     const ix = mesh.geometry.index.array;
@@ -26,6 +37,8 @@ export function wheelRig(model) {
     if (r < .2 || r > .55 || r !== p.getY(i + 3)) continue;
     const z = p.getZ(i + 3) - r, a = p.getX(i), b = p.getX(i + 3);
     if (Math.abs(p.getZ(i) - z - .96 * r) > .001 || Math.abs(b - a) < .05) continue;
+    // 승용차(cars.js)는 반지름 r을 함께 적는다. 축 높이에 놓인 바큇살이 우연히 표식과 같은 모양일 때 바퀴를 둘로 나누지 않는다.
+    if (axle.r && Math.min(Math.abs(z - axle.front), Math.abs(z - axle.rear)) > .01) continue;
     const x = (a + b + Math.sign(b - a) * .023) / 2;
     if (Math.abs(Math.abs(x) - axle.track / 2) > .05) continue;
     let j = i;
@@ -33,13 +46,18 @@ export function wheelRig(model) {
     wheels.push({ i: i * 3, end: j * 3, r, x: axle.track ? x : 0, z });
     end = i;
   }
-  if (!wheels.length) return;
+  return wheels.length ? { mesh, wheels, end } : undefined;
+}
+export function wheelRig(model) {
+  const found = findWheels(model);
+  if (!found) return;
+  const { mesh, wheels, end } = found, base = mesh.geometry.attributes;
   // 캐시의 원형은 그대로 두고 운전 중인 차의 메시 하나만 바꾼다. 그림자에도 같은 변형이 적용된다.
   mesh.geometry = mesh.geometry.clone();
   mesh.userData.sharedGeo = false;
   const dst = mesh.geometry.attributes;
   let angle = 0, last = 0;
-  return (travel, steer) => {
+  const turn = (travel, steer) => {
     if (!travel && last === steer) return;
     last = steer;
     angle = (angle + travel / wheels[0].r) % (2 * Math.PI);
@@ -61,4 +79,6 @@ export function wheelRig(model) {
       attr.needsUpdate = true;
     }
   };
+  turn.radius = wheels[0].r;
+  return turn;
 }

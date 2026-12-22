@@ -55,29 +55,27 @@ export function framePacer({ phone = false, maxMs = 36 } = {}) {
       if (gap > 250 || gap <= 0) return forget();
       if (rest > 0) { rest--; return; }
       gaps[n] = gap; work[n] = ms;
-      if (++n < (home ? 24 : W)) return;
+      if (++n < (home ? 30 : W)) return;
       const k = n; n = 0;
       const step = beats * beat;
-      let late = 0;
-      for (let i = 0; i < k; i++) if (gaps[i] > step + beat * .5) late++;
+      let late = 0, sum = 0;
+      for (let i = 0; i < k; i++) { sum += gaps[i]; if (gaps[i] > step + beat * .5) late++; }
       late /= k;
-      const w75 = pct(work, k, .75);
-      cpuBound = w75 > step * .8;
-      // Just stepped up to a faster rhythm: keep it only if it holds.
+      const mean = sum / k;
+      cpuBound = pct(work, k, .75) > step * .8;
+      // Trial of a faster rhythm: keep it only if frames really came faster.
       if (home) {
         const h = home; home = 0;
-        if (late > .13) { beats = h; patience = Math.min(40, patience * 2); good = 0; rest = 8; return; }
-        patience = 2;
+        if (mean > h * beat * .93) { beats = h; patience = Math.min(16, patience * 2); good = 0; rest = 8; return; }
+        patience = 2; good = 0;
       }
-      if (late > .2) {
-        good = 0;
-        if ((beats + 1) * beat <= maxMs) { beats++; rest = 8; }
-        return;
-      }
-      if (late > .02 || beats <= base()) { good = 0; return; }
-      // Comfortably on time: try the next faster rhythm when the work would fit.
-      const faster = (beats - 1) * beat;
-      if (w75 < faster * .7 && ++good >= patience) { good = 0; home = beats; beats--; rest = 8; }
+      // Many late frames: a slower even rhythm, but only when it costs almost
+      // no frames (the late ones already take that long on average). Never
+      // trade real frame rate for evenness.
+      if (late > .2 && (beats + 1) * beat <= maxMs && mean > (beats + 1) * beat * .97) { good = 0; beats++; rest = 8; return; }
+      // Try the next faster rhythm from time to time, whatever the work
+      // estimate says (a machine that idles at the slow rhythm clocks down).
+      if (beats > base() && ++good >= patience) { good = 0; home = beats; beats--; rest = 4; }
     },
     reset() { last = prev = -1; beats = base(); good = 0; home = 0; forget(); },
   };

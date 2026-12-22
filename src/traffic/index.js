@@ -86,8 +86,8 @@ const packLiv = (im, i, [body, band, pat]) => {
 };
 const TOD_N = { night: 1, sunset: 0.6, morning: 0.15, noon: 0 };
 
-function boxParts(specs, base) {
-  const parts = base ? [base] : [];
+function boxParts(specs) {
+  const parts = [];
   for (const [w, h, d, x, y, z, hex, sym] of specs) {
     _col.setHex(hex);
     for (const s of sym ? [-1, 1] : [1]) parts.push(colorPart(new THREE.BoxGeometry(w, h, d), x * s, y, z, [_col.r, _col.g, _col.b]));
@@ -96,22 +96,6 @@ function boxParts(specs, base) {
   for (const p of parts) p.dispose();
   geo.computeBoundingSphere();
   return geo;
-}
-
-function buildSeoulBusGeometry() {
-  const geo = parkedGeometry('shuttle').clone(), p = geo.attributes.position, col = geo.attributes.color;
-  for (let i = 0; i < p.count; i++) {
-    const r = col.getX(i), b = col.getZ(i);
-    if ((b > 0.22 && b > r * 3) || (p.getY(i) < 1.7 && r > 0.7 && (Mabs(p.getX(i)) > 1.2 || Mabs(p.getZ(i)) > 5.4))) col.setXYZ(i, 1, 1, 1);
-  }
-  const bus = boxParts([
-    [1.7, 0.17, 0.04, 0, 2.66, 5.42, 0x04f808],
-    [0.46, 0.18, 0.05, 0.86, 0.82, 5.51, 0xd0e0f0, 1],
-    [0.26, 0.58, 0.05, 1.06, 1.0, -5.51, 0xd02028, 1],
-  ], geo);
-  // 셔틀이 실제 시내버스 치수(전장 11.0 m, 거울까지 11.46 m)라 상세 모델(seoul-bus.glb, 11.37 m)과 길이가 이미 맞는다.
-  // 예전 10 m 셔틀은 앞뒤 오버행을 .55배 늘려 맞췄다.
-  return bus;
 }
 
 const buildTrafficPoleGeometry = () => boxParts(getTrafficMeta().trafficPoleSpecs || [[0.22, 5.7, 0.22, 0, 2.85, 0, 0x2b313a]]);
@@ -275,7 +259,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     m.wR = uB[1] || 0.33; m.wA = A; m.wB = wb;
     return finishCar(m, g, name);
   };
-  const busG = buildSeoulBusGeometry(), lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const signalPoleMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.42, roughness: 0.4, envMapIntensity: 1.15 });
   const glbLensMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
   glbLensMat.onBeforeCompile = s => { if (TM.lensVert) ps(s, [['common', TM.lensVert[0]], ['begin_vertex', TM.lensVert[1]]], [['common', TM.lensFrag[0]], ['color_fragment', TM.lensFrag[1]]]); };
@@ -340,7 +324,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     // 수배 때만 나오는 예비 순찰차(traffic-meta wanted.reserve): 같은 메시의 뒤 칸, 다른 차의 번호를 밀지 않게 맨 뒤 agents에 붙인다
     const rsv = k === 'police' ? WS.reserve | 0 : 0;
     const pk = PK_K.indexOf(k), tot = cnt + rsv + (pk < 0 ? 0 : PK_N + (pk <= 5 || pk === 9 ? PK_A : 0) + (pk === 14 ? PK_DEPOT : 0));
-    const im = makeIM(isBus ? busG.clone() : parkedGeometry(model, fin).clone(), trafficMat, tot, 'traffic-' + k, 1);
+    const im = makeIM(parkedGeometry(model, fin).clone(), trafficMat, tot, 'traffic-' + k, 1);
     im.geometry.setAttribute('aSig', new InstancedBufferAttribute(im.sigA = new Float32Array(tot).fill(16 / 2048), 1));
     im.geometry.setAttribute('aHid', new InstancedBufferAttribute(im.hidA = new Float32Array(tot), 1));
     const cap = isBus || !lowSpec ? cnt : Mmax(1, Mceil(cnt * 0.5)), pal = pal0 === 'body' ? CAR_PALETTE : pal0;
@@ -352,12 +336,21 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     if (rsv) for (let i = cap; i < tot; i++) setM(im, i, 0, -9999, 0, 0, 0, _zeroScale);
     // 그리는 것은 im.rIM(같은 정점 버퍼 공유): 매 프레임 살아 있고 시야(여유 각) 안이며 고정밀로 옮겨지지 않은 차만 앞에서부터 채운다.
     // im은 차 칸별 자료(행렬, 색, aSig)로만 쓰고 그리지 않는다(빈 칸, 뒤쪽 차의 삼각형을 그리지 않음, DC 같음).
-    const rg = new THREE.BufferGeometry(), rs = new Float32Array(tot);
+    const rg = new THREE.BufferGeometry(), lo = (g, tag) => {
+      const sigA = new Float32Array(tot);
+      g.setAttribute('aPool', new InstancedBufferAttribute(new Int16Array(tot * 4), 4)).setAttribute('aSig', new InstancedBufferAttribute(sigA, 1));
+      return Object.assign(makeIM(g, wheelMat(trafficMat, g, im.name), tot, im.name + tag, 1), { sigA, count: 0 });
+    };
     for (const n in im.geometry.attributes) if (n !== 'aSig' && n !== 'aHid') rg.setAttribute(n, im.geometry.attributes[n]);
-    rg.setIndex(im.geometry.index); rg.setAttribute('aPool', new InstancedBufferAttribute(new Int16Array(tot * 4), 4));
-    rg.setAttribute('aSig', new InstancedBufferAttribute(rs, 1));
+    rg.setIndex(im.geometry.index);
     if (isBus) rg.busRows = [busOrd, cnt];
-    im.rIM = makeIM(rg, wheelMat(trafficMat, rg, im.name), tot, im.name + '-lo', 1); im.wR = im.rIM.material.wR; im.wB = im.rIM.material.wB; im.rIM.sigA = rs; im.rIM.count = 0; im.visible = false;
+    im.rIM = lo(rg, '-lo'); im.wR = im.rIM.material.wR; im.wB = im.rIM.material.wB; im.visible = false;
+    // 먼 차: 같은 모델에서 1픽셀이 안 되는 굴곡과 안 보이는 속만 뺀 형상(교통 팩 "~far"). 색, 신호, 바퀴 축은 가까운 차와 같은 자료를 쓴다.
+    // 일반 형상("~std"): 25 ~ 60 m, 화질이 낮음이면 가까이에서도 쓴다.
+    for (const q of ['far', 'std']) {
+      const fg = parkedGeometry(model, (fin ?? 'default') + '~' + q, true)?.clone();
+      if (fg) fg.busRows = rg.busRows, im.rIM[q] = lo(fg, '-' + q);
+    }
     meshList.push(im);
     // 색 없는 차종도 흰색 instanceColor를 둔다: 같은 재질을 쓰는 메시끼리 셰이더 조건이 달라 매 그리기마다 프로그램을 다시 고르던 것(프레임당 할당)을 막음. 흰색이라 화면은 같다.
     for (let i = 0; i < tot; i++) im.setColorAt(i, _col.setHex(isBus ? ((i + (busCat === 'green' ? 1 : 0)) % 2 ? 0xd42930 : 0x165cc7) : pal ? pal[(i * 3 + k.length) % pal.length] : 0xffffff));
@@ -416,7 +409,8 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   // 운전자만 묶어 인스턴스로 그린다. 배달통 색이 옷에 섞이지 않고, 주차와 탈취에는 빈 차체만 남는다.
   // 이전 교통 팩은 지방 오토바이에 운전자가 붙어 있고 별도 운전자 모델이 없다.
   const riderGeo = riderCap && parkedGeometry('scooter_125', 'rider', true);
-  const riders = riderGeo && makeIM(riderGeo.clone(), trafficMat.clone(), riderCap, 'scooter-riders', 1);
+  const riders = riderGeo && makeIM(riderGeo.clone(), trafficMat.clone(), riderCap, 'scooter-riders', 1), riderF = riders && parkedGeometry('scooter_125', 'rider~far', true);
+  if (riderF) riders.far = Object.assign(makeIM(riderF.clone(), riders.material, riderCap, 'scooter-riders-far', 1), { count: 0 });
   const hulls = shadowHulls(meshList.reduce((n, im) => n + im.instanceMatrix.count, 0)), sun = scene.children.find(o => o.isDirectionalLight);
   root.add(hulls.mesh);
   if (riders) riders.count = 0;
@@ -564,26 +558,28 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   // 거리 LOD (2026-12-11): 차 1대 GLB가 8천~1만6천 삼각형이라 전부 고정밀로 그리면 지상 장면 삼각형의 절반(약 170만)이었다.
   // PC는 차종별로 12칸, 저사양은 청색/녹색 노선이 고정밀 버스 한 메시(2칸, 최대 1 draw call)를 공유한다.
   // 원거리 목록에서는 고정밀로 그린 칸을 뺀다. 60 m 넘게 날면 고정밀은 0대.
-  const HI_R2 = 140 * 140, HI_N = lowSpec ? 2 : 12;
+  const HI_N = lowSpec ? 2 : 12;
   let busBatch;
   const setFarLod = (f, x, z) => { if (f !== farLod) { farLod = f; syncHi(x, z); } };
   // 길거리 차는 가까이서도 traffic-pack(운전용 모델과 같은 설계)으로 그린다. 가까운 고정밀 GLB는 버스만 (2026-12-19)
-  for (const f of ['bus']) loadGlbGeometries(assetUrl(`models/seoul-${f}.glb`)).then(g => {
+  // 디테일 버전(seoul-bus-fine.glb, im.fi)은 저사양에서 받지 않고, 중화질 이상에서 25 m 안에만 그린다. 60 m 밖은 "~far"
+  for (const f of lowSpec ? ['bus'] : ['bus', 'bus-fine']) loadGlbGeometries(assetUrl(`models/seoul-${f}.glb`)).then(g => {
     if (disposed) return;
     if (!glbVehMat) glbVehMat = trafficMat.clone(), glbVehMat.defines.TGLB = 1, glbVehMat.onBeforeCompile = trafficMat.onBeforeCompile;
     for (const im of meshList) {
-      const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (!n || im.hiIM) continue;
+      const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (!n) continue;
       if (lowSpec && !im.rIM.geometry.busRows) continue;
       im.lo = [im.geometry, im.material];
       if (busBatch) { im.hi = busBatch.hi; im.hiIM = busBatch.hiIM; continue; }
       const q = lowSpec ? n : n.clone(), sa = new Float32Array(HI_N), h = makeIM(q, glbVehMat, HI_N, im.name + '-hi', 1);
       q.busRows = lowSpec ? [0, busN] : im.rIM.geometry.busRows;
       if (lowSpec) busBatch = im;
-      wheelQ.push(im);
       q.setAttribute('aPool', new InstancedBufferAttribute(new Int16Array(HI_N * 4), 4));
       q.setAttribute('aSig', new InstancedBufferAttribute(sa, 1)); h.count = 0; h.sigA = sa;
       h.setColorAt(0, _col.setHex(0xffffff));
-      im.hi = [q, h.material]; im.hiIM = h;
+      const o = f[3] ? im.fi = { name: im.name } : im;
+      o.hi = [q, h.material]; o.hiIM = h;
+      wheelQ.push(o);
     }
   }).catch(() => {});
   // aSig에는 칸 번호 x 32를 더해 넘긴다(앞 5비트 = 깜빡이,브레이크,경광등). 셰이더 vP.w = floor(aSig / 32)로 차마다 무늬가 칸을 따라간다.
@@ -597,6 +593,13 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     return simTime - viewTime < .5 && _fr.intersectsSphere(_sp.set(_pos.set(m[4], m[5] + 1, m[6]), a.len * .5 + 2));
   };
   const canRetire = (a, x, z) => unseen(a.motion[4], a.motion[6], x, z) && !inShot(a);
+  // 차 한 대(칸 i)의 행렬, 색, 신호를 그리는 배치 m의 e번째에 적는다.
+  const put = (m, e, M, C, i, sig) => {
+    const T = m.instanceMatrix.array, K = m.instanceColor?.array;
+    for (let k = 0; k < 16; k++) T[e * 16 + k] = M[i * 16 + k];
+    if (C && K) for (let k = 0; k < 3; k++) K[e * 3 + k] = C[i * 3 + k];
+    m.sigA[e] = sig;
+  };
   function publishCars(mesh, count) {
     mesh.count = count;
     beams?.paint?.(mesh, count, uploadPrefix);
@@ -627,41 +630,44 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         else { second = a; d2 = d; }
       }
     }
-    if (riders) riders.count = 0;
+    if (riders) { riders.count = 0; if (riders.far) riders.far.count = 0; }
+    // 시야각 60도에서 25 m까지 디테일, 60 m까지 일반, 그 밖은 먼 형상. 당겨 찍으면(좁은 시야각) 그만큼 멀어진다. 저화질(그림자 끔)은 디테일을 쓰지 않는다.
+    const farD = (cam ? cam.projectionMatrix.elements[5] * 34.6 : 60) ** 2, midD = sun && !sun.castShadow ? 0 : farD / 5.76;
     for (const im of meshList) {
-      const h = im.hiIM, r = im.rIM, M = im.instanceMatrix.array, C = im.instanceColor?.array, HC = h?.instanceColor?.array, RM = r.instanceMatrix.array, RC = r.instanceColor?.array;
+      const h = im.hiIM, r = im.rIM, S = r.std, w = r.far, M = im.instanceMatrix.array, C = im.instanceColor?.array;
       const slots = riders && r.visible ? im.riderSlots : 0;
-      if (C && !RC) r.setColorAt(0, _col.setHex(0xffffff));
-      let j = lowSpec && h ? h.count : 0, n = 0;
+      if (C) for (const m of [r, S, w]) if (m && !m.instanceColor) m.setColorAt(0, _col.setHex(0xffffff));
+      const F = im.fi?.hiIM; let j = lowSpec && h ? h.count : 0, k = 0, n = 0, f = 0, s = 0;
       for (let i = 0; i < im.count; i++) {
-        const o = i * 16, dx = M[o + 12] - cx, dz = M[o + 14] - cz, live = M[o] * M[o] + M[o + 2] * M[o + 2] > 1e-6;
+        const o = i * 16, live = M[o] * M[o] + M[o + 2] * M[o + 2] > 1e-6;
         // 카메라 뒤 차량이 앞쪽 차량의 고정밀 슬롯까지 차지하지 않게 두 단계에 같은 시야 검사를 쓴다.
         if (!live || cam && !_fr.intersectsSphere(_sp.set(_pos.set(M[o + 12], M[o + 13], M[o + 14]), 12 + 0.25 * Mhypot(M[o + 12] - vx, M[o + 14] - vz)))) continue;
-        if (cast && (M[o + 12] - vx) ** 2 + (M[o + 14] - vz) ** 2 < reach) hulls.add(M, o, i < slots && !im.unseated?.has(i) ? im.fitR : im.fit);
+        const e = (M[o + 12] - vx) ** 2 + (M[o + 14] - vz) ** 2;
+        if (cast && e < reach) hulls.add(M, o, i < slots && !im.unseated?.has(i) ? im.fitR : im.fit);
         // 상세 모델이 비동기 셰이더 준비로 숨겨진 동안은 기존 모델을 계속 그린다.
-        const near = !im.unseated?.has(i) && h?.visible && !farLod && j < HI_N && (lowSpec
+        const near = !im.unseated?.has(i) && h?.visible && h.material.wR && !farLod && (lowSpec
           ? first?.im === im && first.slot === i || second?.im === im && second.slot === i
-          : dx * dx + dz * dz < HI_R2);
-        if (near) {
-          const HM = h.instanceMatrix.array;
-          for (let k = 0; k < 16; k++) HM[j * 16 + k] = M[o + k];
-          if (C && HC) HC[j * 3] = C[i * 3], HC[j * 3 + 1] = C[i * 3 + 1], HC[j * 3 + 2] = C[i * 3 + 2];
-          h.sigA[j++] = im.sigA[i] + 32 * (i + (lowSpec ? r.geometry.busRows[0] : 0));
+          : e < farD);
+        if (near && F?.visible && F.material.wR && e < midD && k < HI_N) put(F, k++, M, C, i, im.sigA[i] + 32 * i);
+        else if (near && j < HI_N) {
+          put(h, j++, M, C, i, im.sigA[i] + 32 * (i + (lowSpec ? r.geometry.busRows[0] : 0)));
         } else {
+          const q = w && e > farD, t = S && e >= midD;
           // 원래 칸 i로 주차 차량을 뺀다. 정차 중에도 경사와 기울기는 차체와 같아야 한다.
           if (i < slots && !im.unseated?.has(i)) {
             im.getMatrixAt(i, _m4);
-            riders.setMatrixAt(riders.count++, _m4);
+            const b = q && riders.far || riders; b.setMatrixAt(b.count++, _m4);
           }
-          for (let k = 0; k < 16; k++) RM[n * 16 + k] = M[o + k];
-          if (C) { const RC2 = r.instanceColor.array; RC2[n * 3] = C[i * 3]; RC2[n * 3 + 1] = C[i * 3 + 1]; RC2[n * 3 + 2] = C[i * 3 + 2]; }
-          r.sigA[n++] = im.sigA[i] + 32 * i;
+          put(q ? w : t ? S : r, q ? f++ : t ? s++ : n++, M, C, i, im.sigA[i] + 32 * i);
         }
       }
       publishCars(r, n);
+      if (S) publishCars(S, s);
+      if (w) publishCars(w, f);
       if (h && (j || h.count)) publishCars(h, j);
+      if (F) publishCars(F, k);
     }
-    if (riders) uploadPrefix(riders.instanceMatrix, riders.count);
+    for (const b of [riders, riders?.far]) if (b) uploadPrefix(b.instanceMatrix, b.count);
     uploadPrefix(hulls.mesh.instanceMatrix, hulls.end());
     const PM = poleMesh.instanceMatrix.array, QM = poleR.instanceMatrix.array;
     let n = 0;
@@ -3582,9 +3588,9 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
       HD?.dispose();
       disposed = true; beams?.dispose(); PU?.dispose(); ridingAgent = null; scene.remove(root); scene.onBeforeRender = sceneBR; siren(); breakables?.dispose(); impacts?.dispose(); cyc?.dispose(); cycS?.dispose(); xh?.dispose(); RW?.dispose(); LG?.dispose?.(); SR?.dispose(); NS?.dispose(); TB?.dispose(scene);
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
-      if (riders) { riders.dispose(); riders.geometry.dispose(); riders.material.dispose(); }
+      if (riders) { riders.far?.dispose(); riders.far?.geometry.dispose(); riders.dispose(); riders.geometry.dispose(); riders.material.dispose(); }
       hulls.dispose();
-      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hi?.[1], m.hiIM, m.rIM, m.rIM?.geometry, m.rIM?.material]).filter(Boolean)]), poleR, busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
+      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hi?.[1], m.hiIM, m.fi?.hiIM, ...m.fi?.hi || [], m.rIM, m.rIM?.geometry, m.rIM?.material, ...[m.rIM?.far, m.rIM?.std].flatMap(q => [q, q?.geometry, q?.material])]).filter(Boolean)]), poleR, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
       displays.tex.dispose();
       glbVehMat?.dispose();
     },

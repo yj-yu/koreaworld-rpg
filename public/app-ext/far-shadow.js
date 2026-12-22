@@ -8,6 +8,8 @@
 // It is a second directional light with no light of its own. three then sizes
 // and binds the map for every material. The pair is recognised in the shader
 // by the black second light, so scenes with two real suns are unaffected.
+import { createStreetGlow, patchGlow } from './street-glow.js';
+
 const LAYER = 28, SIZE = 2048;
 
 const PAIR = `
@@ -65,6 +67,9 @@ ${direct}
 export const reach = altitude => altitude < 100 ? 768 : 960;
 
 export function createFarShadow({ THREE, scene, sun, renderer, version }) {
+  let glow;
+  // Lamps fall back to their decals. A missing map must never stop the start.
+  try { glow = patchGlow(THREE.ShaderChunk) && createStreetGlow({ THREE, scene, sun, renderer }); } catch (e) { console.warn('Street glow', e); }
   if (!patchChunks(THREE.ShaderChunk)) { console.warn('Far shadow: shader text changed'); return null; }
   const light = new THREE.DirectionalLight(0, 0), shadow = light.shadow, cam = shadow.camera;
   light.name = 'far-shadow';
@@ -97,6 +102,7 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
     light,
     get count() { return count; },
     update(x, y, z, altitude, dir, now = performance.now()) {
+      glow?.update?.(x, y, z, now);
       shadow.intensity = sun.shadow.intensity;
       if (!light.castShadow) { half = 0; return false; }
       const S = reach(altitude), v = version(), age = now - last;

@@ -72,15 +72,3 @@ export function createCats(saved, rnd = () => Math.random()) {
   const met = id => !!S.coats[id];
   return { step, clear, progress, met, get cat() { return cat; }, saved: S };
 }
-
-// 앉은 고양이 상자들(몸 좌표계: +z 가 얼굴 쪽, 땅 0): [가로, 높이, 길이, x, y, z, 색 키]
-export const CAT_PARTS = [
-  [.2, .2, .34, 0, .14, -.02, 'body'],
-  [.18, .22, .12, 0, .2, .12, 'paw'],
-  [.18, .16, .15, 0, .36, .16, 'mark'],
-  [.05, .07, .03, -.06, .47, .15, 'mark'],
-  [.05, .07, .03, .06, .47, .15, 'mark'],
-  [.045, .14, .045, -.06, .07, .17, 'paw'],
-  [.045, .14, .045, .06, .07, .17, 'paw'],
-  [.05, .05, .3, .1, .03, -.28, 'mark'],
-];

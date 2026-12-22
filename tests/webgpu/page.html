@@ -1,0 +1,36 @@
+<!doctype html><meta charset=utf-8>
+<script type=importmap>{"imports":{"three":"/three/three.module.js","three/webgpu":"/three/three.webgpu.js","three/tsl":"/three/three.tsl.js"}}</script>
+<script type=module>
+import { SCENES, W, H } from './scenes.js';
+// ?mode=glsl | webgpu | webgl2 (Three's fallback backend). Draws into a target and returns its pixels.
+window.draw = async (mode, name) => {
+  const gl = mode === 'glsl', T = await import(gl ? 'three' : 'three/webgpu');
+  const canvas = new OffscreenCanvas(W, H), errors = [];
+  let r;
+  if (gl) r = new T.WebGLRenderer({ canvas });
+  else {
+    r = new T.WebGPURenderer({ canvas, forceWebGL: mode === 'webgl2' });
+    await r.init();
+    if (mode === 'webgpu' && !r.backend.isWebGPUBackend) return { skipped: 'no WebGPU adapter' };
+  }
+  const old = console.error; console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
+  const rt = new T[gl ? 'WebGLRenderTarget' : 'RenderTarget'](W, H), shots = {};
+  try {
+    const { scene, views } = await SCENES[name](T, gl);
+    for (const [key, camera, set] of views) {
+      set?.();
+      r.setRenderTarget(rt); r.render(scene, camera);
+      const px = gl ? new Uint8Array(W * H * 4) : await r.readRenderTargetPixelsAsync(rt, 0, 0, W, H);
+      if (gl) r.readRenderTargetPixels(rt, 0, 0, W, H, px);
+      // WebGPU rows start at the top.
+      const rows = [];
+      for (let y = 0; y < H; y++) rows.push(px.slice((mode === 'webgpu' ? H - 1 - y : y) * W * 4, ((mode === 'webgpu' ? H - 1 - y : y) + 1) * W * 4));
+      let s = ''; for (const row of rows) for (const v of row) s += String.fromCharCode(v);
+      shots[key] = btoa(s);
+    }
+  } catch (e) { errors.push(String(e.stack || e)); }
+  console.error = old;
+  return { shots, errors };
+};
+window.names = Object.keys(SCENES); window.ready = true;
+</script>

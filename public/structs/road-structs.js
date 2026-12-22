@@ -1,3 +1,4 @@
+import { clearBuildings, airTree, outsidePavement } from '../airports/clearance.js';
 import { metroBuildings } from './metro-buildings.js';
 import {aewoljeong} from './aewoljeong.js';
 import {wolyeongji} from './wolyeongji.js';
@@ -337,7 +338,10 @@ export function mk(I, b, h) {
     crossings=ways && CROSSING_FITS[ch.tx]?.[ch.tz];
     umyeonNorth=ways && ch.tx===6 && ch.tz===18;
   };
-  f.curve = (r,pts,near) => prepareRamp(r,pts,near,han[15]);
+  f.curve = (r,pts,near) => {
+    prepareRamp(r,pts,near,han[15]);
+    return outsidePavement(r,pts);
+  };
   f.g = (y,d,g,p) => easeGrade(y,d,g,p,han);
   // Code bit 8 covers both expressways on the ground and bridge decks.
   // The worker emits elevated ribbons only after the barrier pass.
@@ -455,7 +459,11 @@ export function mk(I, b, h) {
       if (old[i] !== b) transfers[transfers.indexOf(old[i])] = b;
     }
   };
-  f.fit=metroBuildings;
+  f.fit=(buildings,veto)=>{
+    metroBuildings(buildings,veto);
+    clearBuildings(buildings,veto);
+  };
+  f.airTree=airTree;
   f.outside = outside; f.sw = strip; f.zx = zebra; f.deck = deckPaint;
   const profiles=I.deckProfiles??grades;
   f.h = (P,Y,r,crossing) => {

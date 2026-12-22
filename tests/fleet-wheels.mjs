@@ -18,7 +18,17 @@ let blocked = false;
 const fleet = createFleetManager({ scene: new T.Scene(), st: { mode: 'drive', pos: new T.Vector3(), car },
   coll: { push: pos => { if (blocked) pos.z = 0; } }, heightAt: () => 0, clampWorld: () => {} });
 const step = (...keys) => fleet.update(1 / 30, new Set(keys), new T.Vector3());
-const indices = { sedan_l: 594, police_ev: 522, roadster: 600, sedan_mid: 528, pickup_ev: 300, cab_2s: 594 };
+// Cars from scripts/lib/fleet-bake/cars.js place all four wheels last in the body buffer, starting at the first axle marker.
+const wheelIndices = (geometry, contact) => {
+  const p = geometry.attributes.position, a = geometry.index.array, near = [0, 0, 0, 0];
+  let first = p.count;
+  for (let i = p.count - 4; i >= 0; i--) if (Math.abs(p.getY(i) - contact.r) < .001 && p.getY(i) === p.getY(i + 3) &&
+    Math.abs(p.getZ(i) - (p.getZ(i + 3) - .04 * contact.r)) < .0015 && Math.abs(p.getX(i) - p.getX(i + 3)) > .05) first = i;
+  for (let i = 0; i < a.length; i += 3) if (a[i] >= first || a[i + 1] >= first || a[i + 2] >= first) near[(p.getX(a[i]) > 0) + 2 * (p.getZ(a[i]) > (contact.front + contact.rear) / 2)] += 3;
+  assert.ok(near.every(n => n === near[0]), 'four equal wheels ' + near);
+  return near[0];
+};
+const solidWheels = { shuttle: [5808, 2478], truck_1t: [5250, 2196], firetruck: [7602, 2478] };
 // 2026-12-19 실제 타이어 규격으로 맞춤(scripts/lib/fleet-bake/models.js REAL 표, 셔틀은 275/70R22.5)
 const radii = { sedan_c: .318, sedan_l: .358, police_ev: .371, roadster: .355, shuttle: .478, scooter_125: .252,
   sedan_mid: .334, suv_c: .369, suv_mid: .369, kcar_box: .277, truck_1t: .325, suv_ev: .365,
@@ -41,7 +51,7 @@ for (const [id, r] of Object.entries(radii)) {
     for (let i = 0; i < a.length; i += 3) if (changed(a[i]) || changed(a[i + 1]) || changed(a[i + 2])) n += 3;
     return n;
   };
-  const perWheel = id === 'scooter_125' ? 3864 : indices[id] || 480;
+  const perWheel = id === 'scooter_125' ? 3864 : original.userData.wheelContact.r ? wheelIndices(base, original.userData.wheelContact) : 480;
   assert.equal(moved(), 0, id);
   blocked = true;
   car.speed = 3;
@@ -50,14 +60,14 @@ for (const [id, r] of Object.entries(radii)) {
   blocked = false;
   car.speed = 3;
   step();
-  assert.equal(moved(), perWheel * (id === 'scooter_125' ? 2 : id === 'firetruck' ? 6 : 4), id + ' rolling');
+  assert.equal(moved(), solidWheels[id]?.[0] ?? perWheel * (id === 'scooter_125' ? 2 : 4), id + ' rolling');
   const angle = -car.pos.z / r;
   assert.ok(angle > 0);
   for (let i = 0; i < p.count; i++) if (changed(i)) {
     const z = p.getZ(i), y = p.getY(i);
     const n = base.attributes.normal;
     assert.ok(Math.abs(g.attributes.normal.getY(i) - n.getY(i) * Math.cos(angle) + n.getZ(i) * Math.sin(angle)) < .0001, id + ' normal');
-    const axles = id === 'firetruck' ? [front, rear, -.42 * 4.095] : [front, rear];
+    const axles = id === 'firetruck' ? [front, rear, -1.24] : [front, rear];
     assert.equal(q.getX(i), p.getX(i));
     assert.ok(axles.some(a => Math.abs(q.getY(i) - (r + (y - r) * Math.cos(angle) - (z - a) * Math.sin(angle))) < .001), id + ' rotation ' + i);
   }
@@ -67,7 +77,7 @@ for (const [id, r] of Object.entries(radii)) {
   car.speed = 0;
   step('KeyA');
   assert.ok(car.steer > 0);
-  assert.equal(moved(), perWheel * (id === 'scooter_125' ? 1 : 2), id + ' steering');
+  assert.equal(moved(), solidWheels[id]?.[1] ?? perWheel * (id === 'scooter_125' ? 1 : 2), id + ' steering');
   for (let i = 0; i < p.count; i++) if (changed(i)) {
     const dz = p.getZ(i) - front;
     assert.ok(Math.abs(dz) <= r + .001);

@@ -5,7 +5,7 @@ import path from 'node:path';
 export function liteGeometryPaths(root, dist) {
   const meta = JSON.parse(fs.readFileSync(path.join(root, 'public/data/rooftop-props-meta.json'), 'utf8'));
   const citizens = ['child-boy','child-girl','office-f','office-m','senior-f','senior-m','worker','youth-f','youth-m'];
-  const models = new Set([...meta.files,'seoul-bus','seoul-signal',
+  const models = new Set([...meta.files,'seoul-bus','seoul-bus-fine','seoul-signal',
     'wall-ac-unit-polyhaven', ...citizens.map(n => 'citizens/kr-' + n)]);
   const files = [...models].map(f => 'models/' + f + '.glb');
   for (const dir of ['models/arch','zones']) {

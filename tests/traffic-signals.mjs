@@ -244,7 +244,14 @@ try {
   // 차종마다 자료용 IM(그리지 않음, visible false)과 그리는 IM(-lo)이 짝이라, 그려지는 것만 센다
   traffic.root.traverse(o => { if (o.isInstancedMesh && o.visible !== false) ims[o.name] = o; });
   assert.ok(ims['scooter-riders'], 'shared scooter rider batch');
-  assert.equal(Object.keys(ims).length, trafficMeta.agentSpec.length + 1 + 3 + 1, 'one IM per vehicle kind, riders, 3 signal draw calls and the shadow batch');
+  // Far and standard (low quality) shapes have a batch of their own, lighter than the detailed one. An empty batch is not drawn.
+  const far = Object.keys(ims).filter(k => /-(far|std)$/.test(k));
+  for (const k of far) {
+    const near = ims[k.replace(/-\w+$/, '-lo')] || ims[k.replace(/-\w+$/, '')];
+    assert.ok(near && ims[k].geometry.index.count < near.geometry.index.count, `${k} is lighter than its near model`);
+    assert.ok(!ims[k].castShadow, `${k} leaves shadows to the shared batch`);
+  }
+  assert.equal(Object.keys(ims).length - far.length, trafficMeta.agentSpec.length + 1 + 3 + 1, 'one IM per vehicle kind, riders, 3 signal draw calls and the shadow batch');
   // Every vehicle casts from one batch that only the sun's camera draws.
   const hulls = ims['traffic-shadow-hulls'];
   assert.ok(hulls.castShadow && (hulls.layers.mask & 1) === 0, 'the shadow batch stays out of the colour pass');

@@ -117,17 +117,15 @@ export function worldFrame(g = globalThis.__game) {
   }
   const eye = camera.position, q = camera.quaternion;
   const yaw = st.mode === 'drive' ? st.car.yaw : st.yaw;
-  // Sample one unsteered tread point in the dynamic mesh. Avoid integrating
-  // speed in the renderer, which would drift while stopped or dropping frames.
+  // The fleet reports how far its wheels have turned, whichever of the detailed,
+  // standard and far models it shows. Avoid integrating speed in the renderer,
+  // which would drift while stopped or dropping frames.
   let rig = null;
   if (st.mode === 'drive' && g.fleet?.root) {
-    const root = g.fleet.root, ref = globalThis.__koopWheelRefs?.[st.car.id];
-    const p = root.getObjectByName('body')?.geometry?.attributes.position;
-    if (ref && p?.count === ref[0]) {
-      const [,vertex,y,z] = ref;
-      const uniforms = root.children.find(v => v.material?.uniforms?.brake)?.material.uniforms;
-      rig = { spin:Math.atan2(y-p.getY(vertex),p.getZ(vertex)-z),
-        steer:optional(st.car.steer) ?? 0, brake:uniforms?.brake.value ?? 0 };
+    const spin = g.fleet.wheelSpin;
+    if (Number.isFinite(spin)) {
+      const uniforms = g.fleet.root.children.find(v => v.material?.uniforms?.brake)?.material.uniforms;
+      rig = { spin, steer:optional(st.car.steer) ?? 0, brake:uniforms?.brake.value ?? 0 };
     }
   }
   const phase = (st.walkPhase || 0) / (2 * Math.PI);

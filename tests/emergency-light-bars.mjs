@@ -83,7 +83,7 @@ const IM = k => T.agents.find(a => a.kind === k).im;
 const ca = cls(IM('ambulance')), cf = cls(IM('firetruck')), cp = cls(IM('police'));
 console.log(`[info] class 8 bar vertices (left/right): ambulance red ${ca.red} blue ${ca.blue}; fire engine red ${cf.red} blue ${cf.blue}; police red ${cp.red} blue ${cp.blue}`);
 for (const [n, o] of [['ambulance', ca], ['fire engine', cf]]) assert.ok(o.red[0] + o.blue[0] >= 12 && o.red[1] + o.blue[1] >= 12, `${n}: bar vertices on both sides`);
-assert.ok(fs.readFileSync(path.join(ROOT, 'src/traffic/index.js'), 'utf8').includes("for (const f of ['bus']) loadGlbGeometries"), 'no near GLB for the ambulance');
+assert.ok(fs.readFileSync(path.join(ROOT, 'src/traffic/index.js'), 'utf8').includes("for (const f of lowSpec ? ['bus'] : ['bus', 'bus-fine']) loadGlbGeometries"), 'no near GLB for the ambulance');
 const VEH = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/traffic-meta.json'), 'utf8')).veh[3];
 // The phase may be scaled by the parked-dark factor (pkd, 1 for any moving car: b79aadc32), which leaves the tested rule unchanged.
 assert.ok(/else if\(k>7\.5\)\{float r=mod\(floor\(vS\*\.125\),4\.\)(\*pkd)?;/.test(VEH), 'shader light bar rule as tested');
@@ -98,7 +98,7 @@ const drawn = ag => {
   // A nearby engine is promoted to the detailed mesh. Ensure the signal
   // reaches exactly one visible instance carrying both halves of the bar.
   let phase = null;
-  for (const r of [ag.im.rIM, ag.im.hiIM]) {
+  for (const r of [ag.im.rIM, ag.im.rIM.std, ag.im.rIM.far, ag.im.hiIM]) {
     if (!r?.visible) continue;
     for (const value of r.sigA.subarray(0,r.count)) {
       if (Math.floor(value / 32) !== ag.slot) continue;

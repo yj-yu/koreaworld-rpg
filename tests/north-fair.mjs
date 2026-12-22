@@ -132,7 +132,7 @@ console.log('[PASS] Pyongyang exhibition stall, full geometry round trip, indepe
     stand.update(spot,12);
     assert.equal(placed.size,0);
     stand.update(outside,12,0);
-    const mesh=scene.getObjectByName('KP Seomun florist'),g=mesh.geometry;
+    const mesh=scene.getObjectByName('KP Seomun florist'),g=mesh.geometry.userData.base||mesh.geometry; // the normal version under any close trimmings
     assert.ok(mesh.visible && mesh.position.y===foot && placed.size===3);
     assert.equal(g.attributes.position.count,raw.pos.length/3);
     assert.equal(g.index.count,raw.tri.length);

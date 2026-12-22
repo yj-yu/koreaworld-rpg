@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { makeSuit, setThrust, disposeSuit } from '../src/suit.js';
-import { createFlightFx } from '../src/flight-fx.js';
+import { createFlightFx } from '../public/app-ext/flight-fx.js';
 import { FLY_MAX, FLY_TOP, capAt, createAutoFly } from '../src/autofly.js';
 import {
   clampSpaceDt,

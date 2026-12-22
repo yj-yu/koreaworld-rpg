@@ -3,10 +3,14 @@ import { archAvatar, archLook, packLin, WIDTH } from '../avatar/look.js';
 import { hashString, pickCitizenArchetype, realHs } from './core.js';
 import { stepGait } from './gait.js';
 
+// 거리 군중(멀리 버전) GLB의 신발 색. 가까이 가도 신발 색이 바뀌지 않게 한다. 아바타 재질은 천을 밝게 그려 어두운 색은 더 낮춰 적는다
+const SHOES = { 'kr-office-m': '#0f0e10', 'kr-office-f': '#121113', 'kr-senior-f': '#1a1819', 'kr-senior-m': '#17140f', 'kr-youth-m': '#e3e6ea', 'kr-youth-f': '#e6e8eb', 'kr-child-boy': '#2f6fb8', 'kr-child-girl': '#e8eaee' };
+
 export function citizenAvatar(n, arch = pickCitizenArchetype(n), seed = hashString(n?.uuid), heightM, look = archLook(n, arch, seed)) {
   if (n?.local && n.profile) return n.profile;
   const height = heightM ?? realHs(n, seed, 1.68) * 1.68;
   const avatar = archAvatar(n, arch, { heightM: height }, look, seed);
+  if (SHOES[arch]) avatar.colors.shoes ??= SHOES[arch];
   if (arch === 'kr-worker') {
     avatar.trim = 'work';
     // The vertex-coloured accessory has no cloth light wrap.
@@ -23,10 +27,10 @@ export function citizenAvatar(n, arch = pickCitizenArchetype(n), seed = hashStri
 // rig metres are fitted to the new hand and seat. Keep these ambient
 // props off local profiles, inventory and the transferable outfit.
 const hands = {
-  'kr-office-m': { w:.082, d:.35, h:.223, body:0x2a201b, trim:0x181310, brass:true, rigid:true },
-  'kr-office-f': { w:.082, d:.24, h:.23, body:0x5a3c2e, trim:0x3b261c, brass:true },
+  'kr-office-m': { w:.082, d:.35, h:.223, body:0x40332b, trim:0x2a211c, brass:true, rigid:true },
+  'kr-office-f': { w:.082, d:.24, h:.23, body:0x7d5643, trim:0x573a2c, brass:true },
   'kr-youth-f': { w:.088, d:.26, h:.29, body:0xebe3d2, trim:0xcfc4ae },
-  'kr-senior-f': { w:.115, d:.27, h:.25, body:0x6d4862, trim:0x4c3245 },
+  'kr-senior-f': { w:.115, d:.27, h:.25, body:0x8d6080, trim:0x69475e },
   'kr-senior-m': { h:.959, body:0x593822, trim:0x1e1c1c },
 };
 

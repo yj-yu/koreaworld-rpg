@@ -64,6 +64,7 @@ export function createWalking(
 
   function updateWalk(dt, guided = false) {
     dt = Mn(.1, Mx(0, Number(dt) || 0)); if (!dt) return;
+    if(st.airRide)return;
     const person = getPerson();
     if (fleet.paraOpen) {
       const y0 = P.y;
@@ -88,7 +89,7 @@ export function createWalking(
       st.yaw += Mat(Ms(d), Mc(d)) * Mn(1, dt * 12); st.walkPhase += dt * sp * 1.7;
     } else st.walkPhase *= .85;
     if(mv)avoidPalaceProps(P);
-    const floor=hallStep(P,oldX,oldZ,dt,st,heightAt);
+    const floor=coll.airport?.walk(P,oldX,oldZ,st,toast,dt)??hallStep(P,oldX,oldZ,dt,st,heightAt);
     if(floor!=null)P.y=floor;
     else coll.push(P, .35, P.y + .5);
     const terrain = heightAt(P.x, P.z), road = coll.roadAt(P.x, P.z, P.y + .85, P.y);

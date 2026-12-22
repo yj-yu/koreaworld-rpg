@@ -1,7 +1,8 @@
 // Quaternius 모듈러 아바타 매니저 & 커스터마이징 UI
 // 번들 밖 모듈(src/lazy-entry.js가 extMod('avatar')로 부름). 쓰는 번들 함수와 three는 __koopLib로 받는다. CSS는 src/avatar/avatar.css(번들)
 const { THREE, GLTFLoader, lruG, mkEl, ldJ, svJ, makeGeo, getSh } = globalThis.__koopLib;
-import { buildCarry, buildHeadAcc, buildBackAcc, critique, improve, generate, seoulLooks } from './avatar-style.js';
+import { plainView } from '../lib/plain-view.js';
+import { buildCarry, buildHeadAcc, buildBackAcc, buildChestGear, critique, improve, generate, seoulLooks } from './avatar-style.js';
 import { createMotion, PB, bindAnkles, switchClip as playClip, clipRateOf, stepCitizenMotion, restoreGrip } from './avatar-motion.js';
 import { collection, tailor, trimFor, collectionToken, readCollectionToken } from './collection.js';
 import * as LK from './look.js';
@@ -122,7 +123,7 @@ export const loadAvatarMeta = () => (amP ||= fetch('data/avatar-meta.json').then
 }));
 
 const faceMat = new THREE.MeshToonMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24, side: THREE.DoubleSide });
-const accMat = new THREE.MeshToonMaterial({ vertexColors: true }), packMat = accMat.clone();
+const accMat = new THREE.MeshToonMaterial({ vertexColors: true }), packMat = accMat.clone(), fineMat = accMat.clone();
 // Match the crowd's cool bounce in shaded folds, also in daylight.
 packMat.emissive.setRGB(.038, .044, .056);
 const darkHex = h => '#' + new THREE.Color(h).multiplyScalar(.68).getHexString();
@@ -560,6 +561,26 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   const live = new Set(), inUse = f => (act && f(act)) || [...live].some(f);
   const resA = p => (assetUrl ? assetUrl(p) : p);
   const fGltf = u => gltfC.get(u) || gltfC.set(u, loader.loadAsync(u).catch(e => { gltfC.delete(u); throw e; })).get(u);
+  // 일반 버전 부품: 같은 GLB를 따로 한 벌 받아(브라우저 캐시) 삼각형 목록만 성긴 것으로 바꾼다(scripts/bake-avatar-lite.mjs).
+  //   뒤의 다듬기, 소매, 옷 색은 디테일 버전과 같은 길을 지난다. 목록을 못 받으면 디테일 버전을 그대로 쓴다
+  let liteP = null;
+  const liteList = () => liteP ||= fetch(resA(ADIR + 'lite.bin')).then(async r => {
+    if (!r.ok) throw Error(r.status);
+    const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0, true);
+    return { head: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), index: new Uint16Array(b, 4 + n) };
+  }).catch(() => { liteP = null; return null; });
+  // 저화질에서는 가까이서도 일반 버전을 쓴다(design-principle/dynamic-assets 3장)
+  function partGltf(id, lite) {
+    const url = parts.get(id).url;
+    if (!lite) return fGltf(url);
+    const k = url + '#lite', hit = gltfC.get(k); if (hit) return hit;
+    const load = Promise.all([loader.loadAsync(url), liteList()]).then(([g, L]) => {
+      const cuts = L?.head[id], l = []; onSk(g.scene, o => l.push(o));
+      if (cuts?.length === l.length) l.forEach((o, i) => { const [at, n] = cuts[i]; o.geometry.setIndex(new THREE.BufferAttribute(L.index.slice(at, at + n), 1)); });
+      return g;
+    }).catch(e => { gltfC.delete(k); throw e; });
+    gltfC.set(k, load); return load;
+  }
   // A street or shop can see thousands of different outfits. Only keep
   // their dyes while a cached double owns them. The wardrobe is separate.
   const doubleC = new Map();
@@ -612,8 +633,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     if (ch) pos.needsUpdate = true;
   }
 
-  function getHairGeos(sid, hSc, did, dst) {
-    const k = sid + '>' + did, hit = lruG(hairC, k); if (hit) return hit;
+  function getHairGeos(sid, hSc, did, dst, lite) {
+    const k = sid + '>' + did + (lite ? '#lite' : ''), hit = lruG(hairC, k); if (hit) return hit;
     const source = hairSource(sid), sculpt = source !== sid || refit.has(sid);
     let ss = null; const list = [], out = [];
     onSk(hSc, o => { ss ||= findEyes(source, o); if (isHair(o.material?.name)) list.push(o); });
@@ -725,7 +746,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   };
   // 머리 소품 자리: 머리 뼈 공간에서 눈 사이 중점 기준, 눈 간격 단위로 잰 윗머리(머리카락 포함)와 피부 범위
   function* headExtG(pc, s) {
-    const mid = midOf(s), v = V3(), pts = [], e = { x0: 9, x1: -9, y0: 9, y1: -9, z0: 9, z1: -9, sx0: 9, sx1: -9, sz0: 9, sz1: -9 };
+    const mid = midOf(s), v = V3(), pts = [], top = [], e = { x0: 9, x1: -9, y0: 9, y1: -9, z0: 9, z1: -9, sx0: 9, sx1: -9, sz0: 9, sz1: -9 };
     for (const x of pc) {
       if (x.sl !== AVC[32] || !x.m.visible) continue;
       const g = x.m.geometry, pos = g.attributes.position, ix = g.index, M = x.m.isSkinnedMesh ? headSpace(x.m) : null;
@@ -740,12 +761,13 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
           // ponytails and the wider crown out of this local measurement.
           if (!sk && Y > -.74 && Y < .04 && Z > -1.42 && Z < -.44) e.ear = Mx(e.ear || 0, Ma(X));
           if (Y > .3 && pts.length < 4500) pts.push(X, Y, Z);
+          if (Y > .37) top.push(X, Y, Z); // 근무모와 안전모는 빠짐없이 잰다 (avatar-style.js brim)
           if (Y > -.3) { e.x0 = Mn(e.x0, X); e.x1 = Mx(e.x1, X); e.y1 = Mx(e.y1, Y); e.z0 = Mn(e.z0, Z); e.z1 = Mx(e.z1, Z); }
         }
       }
     }
     if (e.sx1 < e.sx0) return null;
-    e.pts = pts;
+    e.pts = pts; e.top = top;
     yield;
     const f1 = faceDepth(s, .5, 0) ?? -9; yield; const fz = Mx(f1, faceDepth(s, -.5, 0) ?? -9); e.fz = fz > -9 ? fz : e.sz1 * .85;
     return e;
@@ -874,6 +896,28 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     while (shapeC.size > 12) { const old = [...shapeC.keys()].find(q => !inUse(i => i.pc.some(x => x.m.geometry === shapeC.get(q)))); if (!old) break; shapeC.get(old).dispose(); shapeC.delete(old); }
     return g;
   }
+  // 가슴 틀의 (x, y)에서 옷 겉면까지의 깊이: 배지나 등판이 뜨거나 묻히지 않게 한다. side 1 앞, -1 뒤
+  function topSurface(ins) {
+    const { rt, u, f, o } = ins.cb, tris = [], v = V3();
+    for (const { sl, m } of ins.pc) {
+      if (sl !== 'top' || !m.isSkinnedMesh) continue;
+      const sk = m.skeleton, ci = sk.bones.indexOf(ins.chb); if (ci < 0) continue;
+      const M = M4().multiplyMatrices(sk.boneInverses[ci], m.bindMatrix), pos = m.geometry.attributes.position, ix = m.geometry.index;
+      const P = Array.from({ length: pos.count }, (_, i) => { v.fromBufferAttribute(pos, i).applyMatrix4(M).sub(o); return [v.dot(rt), v.dot(u), v.dot(f)]; });
+      for (let i = 0, n = ix ? ix.count : pos.count; i < n; i += 3) tris.push([0, 1, 2].map(j => P[ix ? ix.getX(i + j) : i + j]));
+    }
+    return (x, y, side) => {
+      let z = null;
+      for (const [a, b, c] of tris) {
+        const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]); if (!d) continue;
+        const p = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d, q = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d;
+        if (p < 0 || q < 0 || p + q > 1) continue;
+        const h = p * a[2] + q * b[2] + (1 - p - q) * c[2];
+        if (z == null || h * side > z * side) z = h;
+      }
+      return z;
+    };
+  }
   const dispAcc = ins => { for (const m of ins.am) { m.removeFromParent(); m.geometry.dispose(); } ins.am = []; ins.pack = null; ins.ak = ''; };
   function dressInst(ins, p) {
     // 체형 bw: 키는 그대로 두고 몸 너비만(대표 BMI 비의 제곱근, public/avatar/look.js WIDTH). 거리 시민도 같은 표로 넓힌다
@@ -889,13 +933,22 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     }
     const field = p.trim === 'work' && p.head === 'm-suit-head' && !p.hair;
     const pack = p.acc?.back?.[0] === 'backpack';
-    const ak = JSON.stringify(p.acc || {}) + +field + (pack ? wk : ''); if (ins.ak === ak) return;
+    const ak = JSON.stringify(p.acc || {}) + +field + (pack ? wk : '') + (ins.fine ? p.colors?.shoes || '' : ''); if (ins.ak === ak) return;
     dispAcc(ins); ins.ak = ak;
     const add = (g, par) => { if (!g || !par) return; const m = Object.assign(new THREE.Mesh(g, accMat), { name: 'avatar-acc', castShadow: shCast, frustumCulled: false }); par.add(m); ins.am.push(m); return m; };
-    packMat.gradientMap = accMat.gradientMap ||= gradMap();
+    fineMat.gradientMap = packMat.gradientMap = accMat.gradientMap ||= gradMap();
     if (ins.hx) add(buildHeadAcc(ins.sp, ins.hx, p.acc || {}, darkHex, field), ins.hb);
     const back = ins.cb && add(buildBackAcc(ins.cb, p.acc || {}, darkHex, AM.pack, wk), ins.chb);
     if (pack && back) { ins.pack = back; back.material = packMat; }
+    if (ins.cb && p.acc?.chest) add(buildChestGear(ins.cb, p.acc.chest, topSurface(ins)), ins.chb);
+    if (ins.fine) {
+      // 시계는 열 명에 넷쯤(추정). 같은 사람은 늘 같다
+      let h = 7; for (const c of [p.head, p.top, p.colors?.top, p.colors?.bottom, p.eyes].join()) h = Math.imul(h, 31) + c.charCodeAt() | 0;
+      const dress = /suit|worker/.test(p.feet), k = p.colors?.shoes, pale = k && new THREE.Color(k).getHSL({}).l > .5;
+      const m = ins.fine(THREE, ins.pc, p, { watch: (h >>> 3) % 10 < 4 ? [['#2a211c', '#c9ccd0'], ['#17181b', '#3a3d42'], ['#6b4a33', '#d8b765']][(h >>> 9) % 3] : null,
+        sole: dress ? '#2b2b2e' : '#ddd9d0', lace: dress ? '#26262a' : pale ? '#b9b7b2' : '#e4e1da' }, fineMat);
+      if (m) { m.castShadow = shCast; ins.pc.find(x => x.sl === 'feet').m.parent.add(m); ins.am.push(m); }
+    }
   }
 
   // Keep the first outfit's 4 ms slices responsive without rejoining the
@@ -920,11 +973,11 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     }
     return b;
   }
-  async function buildInst(p, stillNeeded) {
+  async function buildInst(p, stillNeeded, lite = false) {
     const body = bodies.get(p.body), hId = hairIdOf(p);
     const suit = parts.get(p.top).outfit === 'suit' || parts.get(p.legs).outfit === 'suit';
-    const [base, hGltf, , ...pg] = await Promise.all([fGltf(body.url), hId ? fGltf(parts.get(hairSource(hId)).url) : null,
-      suit && loadSuiting(resA(ADIR+'suiting.webp')), ...PARTS.map(s => fGltf(parts.get(p[s]).url))]);
+    const [base, hGltf, , ...pg] = await Promise.all([fGltf(body.url), hId ? partGltf(hairSource(hId), lite) : null,
+      suit && loadSuiting(resA(ADIR+'suiting.webp')), ...PARTS.map(s => partGltf(p[s], lite))]);
     // 무거운 정점 작업은 프레임을 나눠 한다(한 프레임에 몰려 멈칫하지 않게): 머리 피부 다듬기는 부품마다 처음 한 번
     await nf(); bT = performance.now();
     // Downloads are shared. If the viewer has moved on, leave those in
@@ -964,7 +1017,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     const hb = byN.get(AVC[23]);
     await nf();
     if (hId && sp && hb) {
-      const hg = getHairGeos(hId, hGltf.scene, p.head, sp);
+      const hg = getHairGeos(hId, hGltf.scene, p.head, sp, lite);
       if (hg.length) {
         for (const x of pc) if (x.sl === AVC[32] && x.src.some(m => isHair(m.name))) x.m.visible = false;
         for (const { geo, mat } of hg) { const m = Object.assign(new THREE.Mesh(geo, mat), { name: AVC[10], castShadow: shCast }); hb.add(m); pc.push({ m, src: [mat], sl: AVC[32], mn: 0 }); }
@@ -977,7 +1030,9 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       if (x.sl !== AVC[32] && m0?.color) origC.set(p[x.sl], '#' + m0.color.getHexString());
       if (x.sl === AVC[32] && x.m.visible) { const hm = x.src.find(s => isHair(s.name) && s.color); if (hm) origH.set(hId || p.head, '#' + hm.color.getHexString()); }
     }
-    const hx = sp && hb ? await sliceG(headExtG(pc, sp)) : null; await gap();
+    const hx = sp && hb ? await sliceG(headExtG(pc, sp)) : null; await gap(); if (hx) hx.lite = lite;
+    // 신발 끈, 밑창, 시계 같은 세부 모듈은 디테일 버전을 쓸 때만 받는다. 못 받으면 없이 간다
+    const fine = lite ? null : (await import('./fine.js').catch(() => null))?.buildFine;
     // 얼굴 그리기(buildFaceMesh)가 쓰는 얼굴 깊이를 미리 재 둔다(같은 인자, 같은 캐시 열쇠). 광선 하나가 약 1 ms
     if (sp) { for (const sd of [-1, 1]) { await gap(); faceDepth(sp, sd * .5 + sd * .02, .37); await gap(); faceDepth(sp, sd * .5 + sd * .1, -.44); } await gap(); faceDepth(sp, 0, -.76); }
     const chb = byN.get('Chest'), cb = chb ? chestFrame(pc, chb, p.top) : null;
@@ -1001,7 +1056,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       const a = mx.clipAction(cl); if (k === AVC[24]) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } else if (reT(6, k)) a.setLoop(THREE.LoopOnce, 1);
       ac[k] = a;
     }
-    return { sc0: sc, minY, hx, chb, cb, sh0: sh.map(([b, v]) => [b, v.clone()]), ak: '', am: [], pb, ankles, wy: w.position.y, p: { body: p.body, head: p.head, top: p.top, legs: p.legs, feet: p.feet, hair: hId }, hId: p.head, sp, hb, sh, w, m: model, mx, ac, pc, cl: null, fk: '', fm: null, lk: '' };
+    return { sc0: sc, minY, hx, fine, lite, chb, cb, sh0: sh.map(([b, v]) => [b, v.clone()]), ak: '', am: [], pb, ankles, wy: w.position.y, p: { body: p.body, head: p.head, top: p.top, legs: p.legs, feet: p.feet, hair: hId }, hId: p.head, sp, hb, sh, w, m: model, mx, ac, pc, cl: null, fk: '', fm: null, lk: '' };
   }
 
   // Preserve the panels in the field outfit. The senior shares the same base shirt.
@@ -1022,18 +1077,18 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       if (ins.sp && ins.hb && (ins.fm = buildFaceMesh(ins.sp, p.face, { ...eyeSettings(p), brow: bw, mouth: p.mouth, cheek: p.cheek, hair: hh, beard: bd, skin: sk }))) ins.hb.add(ins.fm);
       ins.lk = ''; ins.ftOn = 0;
     }
-    const lk = `${p.sleeve ? 'L' : ''}${p.tights || ''}${p.trim || ""}|${JSON.stringify(p.colors)}|${p.face}|${bw}`; if (ins.lk === lk) return; ins.lk = lk;
+    const lk = `${p.sleeve ? 'L' : ''}${p.tights || ''}${p.trim || ""}|${JSON.stringify(p.colors)}|${JSON.stringify(p.gear?.dye || 0)}|${p.face}|${bw}`; if (ins.lk === lk) return; ins.lk = lk;
     const hasH = ins.pc.some(x => x.sl === AVC[32] && x.src.some(s => isHair(s.name)));
     const paintFor = dye.bind(null,ins);
     for (const x of ins.pc) {
       const hex = p.colors[COP[x.sl]], sk = p.colors.skin || DEF_SKIN;
-      const field = p.trim === 'work' && p[x.sl]?.startsWith('m-worker-');
-      const ms = x.src.map((s, i) => isSkin(s.name) ? (x.sl === 'legs' && p.tights ? paintFor(s, p.tights, 0, '', null, 1) : paintFor(s, sk, reT(4, s.name)))
+      const field = p.trim === 'work' && p[x.sl]?.startsWith('m-worker-'), dyes = p.gear?.dye?.[x.sl];
+      const ms = x.src.map((s, i) => dyes?.[s.name] ? paintFor(s, dyes[s.name], 0, '', x.sl === 'top' ? ins.padU : null) : isSkin(s.name) ? (x.sl === 'legs' && p.tights ? paintFor(s, p.tights, 0, '', null, 1) : paintFor(s, sk, reT(4, s.name)))
         : (x.sl === 'top' && p.top.endsWith('-suit-top') && (s.name === 'White' || s.name === 'Tie')) ? s
         : (x.sl === AVC[32] ? hasH && isHair(s.name) : i === x.mn || field && s.name === 'Brown') ? paintFor(s, field ? fieldColors[s.name] || hex : hex, 0, x.sl === 'top' && !field ? p.trim : '', x.sl === 'top' ? ins.padU : null)
           : (x.sl === AVC[32] && ins.sp && ((p.face && isEye(s.name) && i !== x.mn) || (bw && reT(5, s.name)))) ? hideMat : s);
       x.m.material = ms.length > 1 ? ms : ms[0];
-      if (x.sl === 'top' && x.m.geometry.userData.slv && ms.length === 1 && isSkin(x.src[0].name) && p.sleeve) x.m.material = [ms[0], paintFor(x.src[0], hex, 0, p.trim === 'puffer' ? p.trim : '', ins.padU, 1, ins.padU && x.m.geometry.userData.slvArm)];
+      if (x.sl === 'top' && x.m.geometry.userData.slv && ms.length === 1 && isSkin(x.src[0].name) && p.sleeve) x.m.material = [ms[0], paintFor(x.src[0], p.gear?.sleeve || hex, 0, p.trim === 'puffer' ? p.trim : '', ins.padU, 1, ins.padU && x.m.geometry.userData.slvArm)];
     }
     if (!deferFace) faceTex(ins);
   }
@@ -1048,11 +1103,11 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     }
   }
 
-  let worn = 0;
+  let worn = 0, raised = false;
   async function wear(p) {
     const gen = ++lGen; status = 'loading';
     try {
-      const reuse = act && sameP(act.p, p), ins = reuse ? act : await buildInst(p, () => gen === lGen);
+      const reuse = act && sameP(act.p, p) && (!act.lite || plainView()), ins = reuse ? act : await buildInst(p, () => gen === lGen, plainView());
       if (!ins) return false;
       if (!reuse) {
         // 얼굴형 다듬기는 미리 잘게 나눠 만들어 캐시에 넣고(dressInst가 같은 열쇠로 꺼내 씀), 옷 입히기와 색칠은 따로 쉬어 가며
@@ -1837,11 +1892,13 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   // 재생 속도 = 실제 속도 / 제 속도라야 발이 미끄러지지 않는다. 너무 빠르거나 느리면 보폭을 바꾸는 게 맞으므로 범위를 둔다
   const clipRate = (ins, spd, run) => clipRateOf(ins?.p?.body, spd, run, ins?.w.scale.z / ins?.sc0);
   // 근접 시민과 함께하기 캐릭터도 플레이어와 같은 뼈 비율과 꾸미기 값을 사용한다.
-  async function makeDouble(raw, { stillNeeded, carry, batchOutfit, deferFace = false, sleeve = false, pad = null, mask = null, tights = null, hat = null, scarf = null } = {}) {
+  async function makeDouble(raw, { stillNeeded, carry, batchOutfit, deferFace = false, sleeve = false, pad = null, mask = null, tights = null, hat = null, scarf = null, gear = null, lite = plainView() } = {}) {
     await ensureReady();
     if (stillNeeded && !stillNeeded()) return null;
     const p = normalize(raw ?? ldJ(SKEY) ?? prof); if (mask && !p.acc?.mask?.[0]) p.acc = { ...p.acc, mask: ['kf', mask] }; if (hat && !p.acc?.hat?.[0]) p.acc = { ...p.acc, hat: ['beanie', hat] }; if (scarf) p.acc = { ...p.acc, scarf: ['wrap', scarf] }; // 거리 시민 마스크 (npc walk-style masked, 군중과 같은 사람)
-    const ins = await buildInst(p, stillNeeded), fs = p.fs ?? 1, ns = p.ns ?? 1;
+    // 근무복, 작업복 (npc/citizen-double.js가 정한다; 꾸미기 화면과 저장 값에는 없다): 재질별 색 dye, 모자 hat, 윗옷에 다는 것 chest
+    if (gear) { p.gear = gear; p.acc = { ...p.acc, ...(gear.hat && { hat: gear.hat }), ...(gear.chest && { chest: gear.chest }) }; if (gear.sleeve) sleeve = true; }
+    const ins = await buildInst(p, stillNeeded, lite), fs = p.fs ?? 1, ns = p.ns ?? 1;
     if (tights) p.tights = tights; // 겨울 거리 시민: 치마 아래 맨다리 대신 스타킹 색 (npc-avatars가 정한다)
     if (sleeve) p.sleeve = true; // 겨울 거리 시민: 반팔 윗옷 위에 긴소매 (npc-avatars가 정한다)
     if (!ins) return null;
@@ -1927,6 +1984,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     nightTick();
     if (wOpen) st.lastMouse = performance.now(); // 꾸미는 동안 카메라가 등 뒤로 자동으로 돌아가지 않게
     if (!act || getPerson?.() !== skins.casual || !skins.casual.visible) return;
+    // 저화질로 시작했다가 화질이 오르면 내 캐릭터도 디테일 버전으로 한 번 바꾼다
+    if (act.lite && !raised && status === 'ready' && !plainView()) { raised = true; void wear(prof); }
     const vx = Number.isFinite(velVec?.x) ? velVec.x : 0, vz = Number.isFinite(velVec?.z) ? velVec.z : 0;
     const spd = velVec ? Mh(vx, vz) : 0; let cl = AVC[25], rt = 1;
     if (waveT > 0) waveT = Mx(0, waveT - sdt);

@@ -1035,7 +1035,7 @@ const rain = await places({getJ:async p=>JSON.parse(read(p)),scene,THREE,toX:x=>
 rain.props([],true);
 const canopy = scene.children[0], mat = new THREE.Matrix4(), dt = 1/30;
 for (const [arch,color] of Object.entries({
-  'kr-office-m':0x2a201b,'kr-office-f':0x5a3c2e,'kr-youth-f':0xebe3d2,'kr-senior-f':0x6d4862,'kr-senior-m':0x593822,
+  'kr-office-m':0x40332b,'kr-office-f':0x7d5643,'kr-youth-f':0xebe3d2,'kr-senior-f':0x8d6080,'kr-senior-m':0x593822,
 })) {
   // A person who carries the bag (some go empty handed or carry a backpack).
   const npc = citizens.find(n=>pickCitizenArchetype(n)===arch && lookFor(n,arch,hashString(n.uuid),1.68).carry);

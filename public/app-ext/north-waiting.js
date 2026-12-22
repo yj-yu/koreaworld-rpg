@@ -1,6 +1,7 @@
 // Anonymous adults waiting at KP shelters and on the Pyongyang platforms.
 // Shelters keep an open aisle inside the 4.2 x 1.5 m checked footprint.
 // Station clusters use the steel shed's own frame and the walkable deck.
+import {figureTier} from './north-tiers.js';
 const {sin,cos,PI,min,max,abs,imul}=Math;
 const summer=[0xedece2,0xaac5d4,0xb4bcb3,0xe2c7c5,0xcbd5db];
 const summerElse=[0xc9ccc1,0xbeb8ac,0x9bafa8,0xc9b0bb,0xd0d4d6];
@@ -190,7 +191,11 @@ export function waiting({T,scene,collider,capitalAt,bytes,platform}){
       }
       for(const [id,item] of active)if(!keep.has(id)){remove(item);active.delete(id);}
     }
-    for(const item of active.values())glance(item.mesh,item.type,seconds+item.phase,reduced?.matches);
+    for(const item of active.values()){
+      const p=item.mesh.position;
+      figureTier(T,item.mesh,Math.hypot(p.x-pos.x,p.z-pos.z),'passenger'+item.type,.001,low||undefined);
+      glance(item.mesh,item.type,seconds+item.phase,reduced?.matches);
+    }
   }
   return {update,clear(){empty();next=0;},dispose(){empty();mat.dispose();}};
 }

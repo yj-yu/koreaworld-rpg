@@ -1,5 +1,5 @@
 // 길고양이(public/journey/cat-core.js, city-discovery.js checkCats,catsCard, quests.js J 카드): 지방 도시 길을 걸으면 30초마다 25% 확률로
-// 둘레 7~11 m 빈 땅(차도,물,건물,비탈 아님)에 고양이 한 마리(InstancedMesh 1개). 천천히 다가가면 친해져 털 무늬 도감, 뛰어 오면 달아남
+// 둘레 7~11 m 빈 땅(차도,물,건물,비탈 아님)에 고양이 한 마리(메시 1개). 천천히 다가가면 친해져 털 무늬 도감, 뛰어 오면 달아남
 // Run: node tests/street-cats.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,12 +7,11 @@ import vm from 'node:vm';
 import * as THREE from 'three';
 
 const rd = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
-const { createCats, COATS, CAT_PARTS, CAT_REWARD, SPAWN_S, SPAWN_P, PET_R, SPOOK_R, SLOW, FAST, LIFE_S, GONE_R, STAY_S } = await import('../public/journey/cat-core.js');
+const { createCats, COATS, CAT_REWARD, SPAWN_S, SPAWN_P, PET_R, SPOOK_R, SLOW, FAST, LIFE_S, GONE_R, STAY_S } = await import('../public/journey/cat-core.js');
 
 // 1. 털 무늬: 흔한 일반 이름 6가지
 assert.equal(COATS.length, 6); assert.equal(new Set(COATS.map(c => c.id)).size, 6);
 for (const c of COATS) assert.ok(/^[가-힣]+ 고양이$/.test(c.name) || c.name === '삼색 고양이', c.name);
-assert.ok(CAT_PARTS.length <= 10 && CAT_PARTS.every(p => p.length === 7 && ['body', 'mark', 'paw'].includes(p[6])));
 
 // 2. 규칙(운은 주입)
 {
@@ -87,7 +86,7 @@ const tick = (x = p[0], z = p[1]) => { T += 500; p = [x, z]; return cd.checkCats
 for (let i = 0; i < (SPAWN_S + 2) * 2 && !(ev = tick()); i++);
 assert.equal(ev?.type, 'spawn', 'a cat in Busan within ~30 s at roll 0');
 const c = ev.cat, mesh = scene.getObjectByName('journey-cat');
-assert.ok(mesh?.isInstancedMesh && mesh.count === CAT_PARTS.length, 'one instanced mesh');
+assert.ok(mesh?.isMesh && mesh.geometry.index.count > 0, 'one mesh');
 assert.equal(scene.children.filter(o => o.name === 'journey-cat').length, 1);
 assert.ok(!(c.x > px + 5 && c.x < px + 8), 'not on the carriageway');
 assert.ok(box.classList.contains('on') && box.innerHTML.includes('🐈 길고양이: 치즈 고양이') && box.innerHTML.includes('천천히 걸어서 다가가 보세요'), box.innerHTML);

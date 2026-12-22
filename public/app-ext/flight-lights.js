@@ -1,9 +1,7 @@
-import * as THREE from './three-ns.js';
-import { bridgeSurfaceAt } from './han-geo.js';
-
+// Loaded by URL from src/main.js. The bundle passes its own modules in.
 // Estimated lamps and traffic, sampled along the projected Seoul road network.
 // Keep one draw and build in slices on the first night ascent.
-export async function flightLights(roads, height, cover, night, time) {
+export async function flightLights(roads, height, cover, night, time, { THREE, bridgeSurfaceAt }) {
   const xyz = [], flow = [];
   let deadline = performance.now() + 3;
   for (const road of roads) {

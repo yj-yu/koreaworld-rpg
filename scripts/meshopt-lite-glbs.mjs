@@ -131,7 +131,8 @@ async function fmbSame(b, enc) {
     fs.writeFileSync(path.join(DIST, 'models/fleet-core.fmb'), core);
   }
 }
-for (const f of ['fleet-core', 'fleet-pack', 'traffic-pack']) {
+const light = path.join(DIST, 'models/fleet-light');
+for (const f of ['fleet-core', 'fleet-pack', 'traffic-pack', ...(fs.existsSync(light) ? fs.readdirSync(light).map(v => 'fleet-light/' + v.slice(0, -4)) : [])]) {
   const p = path.join(DIST, 'models', f + '.fmb');
   if (!fs.existsSync(p)) continue;
   const raw = fs.readFileSync(p); if (raw.subarray(0, 4).toString() !== 'FMB1') continue;

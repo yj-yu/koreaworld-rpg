@@ -2,6 +2,47 @@
 // are separate assemblies from the ten cold-gas outlets that propel the car.
 import * as THREE from 'three';
 const rigs=new WeakMap();
+function addNozzles(root,{shape,tri,quad,beam,box,part},{W,L}){
+  const body=shape();
+  // Six perimeter outlets unfold between the axles. Four rear ports fire independently for acceleration.
+  const material=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.60,depthWrite:false});
+  function nozzle(rear=false){
+    const shell=shape(),jet=shape(),sides=8;
+    const vertex=(radius,y,k)=>[radius*Math.cos(k*2*Math.PI/sides),y,radius*Math.sin(k*2*Math.PI/sides)];
+    const sections=[[.062,0],[.067,-.070],[.087,-.104],[.112,-.233],[.125,-.245],[.122,-.275],[.094,-.274],[.053,-.125]];
+    for(let k=0;k<sides;k++){
+      for(let band=1;band<sections.length;band++){
+        const [a,ay]=sections[band-1],[b,by]=sections[band];
+        const metal=[0,0x545c60,0x939c9e,0x54585a,rear?0xb69b72:0xb7babe,rear?0x896e4b:0x737a7d,rear?0xb69b72:0xa0a9aa,0x262e35][band];
+        quad(shell,metal,vertex(a,ay,k),vertex(b,by,k),vertex(b,by,k+1),vertex(a,ay,k+1));
+      }
+      tri(shell,0x1b2226,vertex(.053,-.125,k),[0,-.13,0],vertex(.053,-.125,k+1));
+      // Cold, expanding air leaves a pale plume with a denser core at the mouth.
+      tri(jet,k%2?0xc3d5db:0xdae7e9,vertex(.089,0,k),vertex(.089,0,k+1),vertex(.14,-.46,k));
+      tri(jet,0xe4eef1,vertex(.14,-.46,k),vertex(.14,-.46,k+1),vertex(.089,0,k+1));
+      tri(jet,0xbac9cc,vertex(.14,-.46,k),vertex(.14,-.46,k+1),[0,-.83,0]);
+      tri(jet,0xf4f7f5,vertex(.095,-.01,k),vertex(.095,-.01,k+1),[0,-.24,0]);
+    }
+    const spare=new THREE.Group(),bell=part(spare,"bell",shell),flame=part(spare,"jet",jet);
+    flame.material=material;flame.castShadow=false;flame.receiveShadow=false;
+    flame.position.y=-.274;flame.removeFromParent();bell.add(flame);return bell;
+  }
+  const bell=nozzle(),lift=new THREE.Group();lift.name="thrusters";root.add(lift);lift.visible=false;
+  for(const side of [-1,1])for(const z of [-.43,-.01,.41]){
+    const x=W*.79*side,at=z*L;
+    box(body,0x14191d,x,.143,at,.32,.046,.31);
+    beam(body,0x747b7e,[x-.11,.162,at],[x+.11,.162,at],.044);
+    const pod=bell.clone();pod.position.set(x,.235,at);pod.userData.side=side;
+    pod.rotation.z=-side*1.47;lift.add(pod);
+  }
+  const rearBell=nozzle(true),boosters=new THREE.Group();boosters.name="boost-nozzles";root.add(boosters);
+  for(const side of [-1,1])for(const offset of [.135,.405]){
+    const port=rearBell.clone();port.scale.setScalar(.77);port.rotation.x=Math.PI/2;
+    port.position.set(W*offset*side,.425,-L+.12);boosters.add(port);
+    port.getObjectByName("jet").visible=false;
+  }
+  part(root,"thruster-mounts",body);
+}
 function addLiftFans(root,{shape,tri,quad,beam,part},{onSkin,W,L}){
   const wing=shape(),stands=shape(),duct=shape(),seal=shape(),rotor=shape();
   const underside=0x272b2d,shell=0xe3e5e3,lip=0x9fa6a7;
@@ -83,5 +124,5 @@ function fans(root,liftPower,dt=1/60){
   rig.angle=(rig.angle+change*36*f)%(Math.PI*2);
   rig.rotors.children.forEach((item,i)=>{item.rotation.z=(i%2?1:-1)*rig.angle;});
 }
-export { addLiftFans, fans };
-export default { addLiftFans, fans };
+export { addNozzles, addLiftFans, fans };
+export default { addNozzles, addLiftFans, fans };

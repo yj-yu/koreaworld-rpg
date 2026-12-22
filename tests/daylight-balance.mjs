@@ -14,7 +14,7 @@ const [gain, cloudy] = /const DAY_GAIN = ([\d.]+), CLOUD_GAIN = ([\d.]+);/.exec(
 assert.ok(gain >= 2 && gain <= 4, 'daylight gain ' + gain);
 
 const [cs, cf, cp] = /CLEAR_SUN = ([\d.]+), CLEAR_FILL = ([\d.]+), CLEAR_PROBE = ([\d.]+);/.exec(source).slice(1).map(Number);
-assert.ok(cs > 1 && cs < 2 && cf / cs > .8 && cf / cs < 1.05, 'clear noon keeps its shade to sun ratio');
+assert.ok(cs > 1 && cs < 2 && cf / cs > .8 && cf / cs < 1.8, 'shade is lifted, but stays well below sunlight');
 const presets = JSON.parse(readFileSync('public/data/world-static.json')).todPresets;
 const at = id => presets.findIndex(p => p.id === id);
 setTodPresets(presets);
@@ -71,8 +71,10 @@ try {
       assert.deepEqual(first, [.72, .76, .58, .42], 'night lighting is independent of daylight');
     } else {
       // Keep shaded lanes legible without adding a second specular sun.
-      assert.ok(hemi.intensity > 1.35 && hemi.intensity < 2, id + ' low sun sky fill');
-      assert.ok(scene.environmentIntensity < .6, id + ' reflection gain');
+      const low = +new RegExp('LOW_GAIN = {[^}]*' + id + ': ([\\d.]+)').exec(source)[1];
+      assert.ok(low > 1 && low < gain, id + ' gain stays below noon');
+      assert.ok(hemi.intensity / low > 1.35 && hemi.intensity / low < 2, id + ' low sun sky fill');
+      assert.ok(scene.environmentIntensity / low < .6, id + ' reflection gain');
       const morningContrast = (17 - 15) / 25 * (1 - .15);
       near(renderer.toneMappingExposure, id === 'morning' ? .46 * (1 + .15 * morningContrast) : .56, id + ' exposure');
     }

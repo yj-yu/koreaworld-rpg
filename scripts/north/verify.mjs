@@ -2215,7 +2215,8 @@ for(const p of heritage) {
       weather:{mode:'clear',snowLine:()=>limit}};
     const bare=()=>({k:'bare'}),leaves=()=>({k:'green'});
     play(pos,0,false,bare,11,game);
-    assert.ok(mobile.visible&&mobile.children.length===4);
+    // Skiers within 20 m of the walker carry a second, rounder set.
+    assert.ok(mobile.visible&&(mobile.children.length===4||mobile.children.length===8));
     const ski=stage.getObjectByName('Masik skis');
     const poles=stage.getObjectByName('Masik piste poles');
     const net=stage.getObjectByName('Masik red netting');
@@ -2915,11 +2916,13 @@ for(const p of heritage) {
       assert.equal(scene.getObjectByName(inline?'KP ice skaters':'KP inline skaters'),undefined);
       const frame=t=>local.vehicles.frame(t,pos);
       frame(0);
-      const snapshot=()=>group.children.map(v=>v.instanceMatrix.array.slice(0,v.count*16));
+      // The plain set stays in front. Anyone within 20 m adds a second set.
+      const plain=group.children.slice(0,4);
+      const snapshot=()=>plain.map(v=>v.instanceMatrix.array.slice(0,v.count*16));
       const first=snapshot();
       assert.ok(first.every(m=>m.length&&m.every(Number.isFinite)));
       for(const v of group.children)assert.ok(v.isInstancedMesh&&v.count<=v.instanceMatrix.count);
-      assert.equal(group.children.at(-1).count,inline?39:27,'Body and two contact shadows per person');
+      assert.equal(plain.at(-1).count,inline?39:27,'Body and two contact shadows per person');
       for(let i=1;i<=45;i++)frame(i*40);
       assert.notDeepEqual(snapshot(),first);
       motion.matches=true;
@@ -2931,10 +2934,12 @@ for(const p of heritage) {
       frame(2010);
       assert.notDeepEqual(snapshot(),frozen);
       let freed=0;
+      const sets=group.children.length;
+      assert.ok(sets===4||sets===8);
       for(const m of group.children)m.geometry.addEventListener('dispose',()=>freed++);
       displayHour=22;
       local.update(pos,new Map(),collider);
-      assert.equal(freed,4);
+      assert.equal(freed,sets);
       assert.ok(!current());
       displayHour=12;
       globalThis.__game.weather={mode:'rain'};

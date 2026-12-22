@@ -20,3 +20,4 @@ out/
 data/ko-personas-10pct/*.parquet
 data/ko-personas-51m/*.parquet
 
+dist-webgpu*/
