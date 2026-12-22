@@ -146,6 +146,7 @@ const consumers = {
   'sign-brands.json': ['src/streamer.js'],
   'roof-records.json': ['src/walking.js'],
   'rooftop-props-meta.json': ['src/props/rooftop-props.js'],
+  'prop-levels.json': ['src/props/rooftop-props.js'],
   'seoul-community-props.json': ['src/props/rooftop-props.js'],
   'seoul-district-boundaries.json': ['src/seoul-boot.js'],
   'seoul-dongs.json': ['src/seoul-boot.js'],
@@ -499,6 +500,7 @@ assert.ok(record(landmarksMeta.matCfg, c => Array.isArray(c) && c.length >= 4) &
 
 const rooftopMeta = json('rooftop-props-meta.json');
 assert.equal(rooftopMeta.version, 1);
+assert.ok(Object.values(json('prop-levels.json')).every(v => object(v) && Object.values(v).flat().every(n => Number.isInteger(n) && n > 0)));
 assert.ok(rows(rooftopMeta.files, text) && rows(rooftopMeta.fac, f => tuple(f, 5)) &&
   rows(rooftopMeta.swY, Number.isFinite) && rows(rooftopMeta.gr, g => tuple(g, 2)) &&
   rows(rooftopMeta.shade, s => tuple(s, 2)) && record(rooftopMeta.obstacles, list => rows(list, o => tuple(o, 5))) &&

@@ -11,7 +11,7 @@ import { threeLeanPlugin } from '../scripts/vite-three-lean.mjs';
 import { createRequire } from 'node:module';
 import { threeShaderAssetsPlugin } from '../scripts/vite-three-shader-assets.mjs';
 import { cloudSky } from '../src/sky-clouds.js';
-import { sunsetSource, blueHour, cityGlow } from '../scripts/patches/blue-hour.mjs';
+import { sunsetSource, blueHour, cityGlow, twilight } from '../scripts/patches/blue-hour.mjs';
 
 // Test the shipped assembly, including ordering and both bytes of every
 // half float. Load the local Three.js module with its relative imports
@@ -59,6 +59,8 @@ import { sunsetSource, blueHour, cityGlow } from '../scripts/patches/blue-hour.m
 const patch = JSON.parse(readFileSync('public/data/streamer-shaders.json')).skyFrag;
 assert.equal(sunsetSource(patch), patch);
 assert.equal(patch.split(blueHour).length, 2);
+assert.equal(patch.split(twilight).length, 2);
+assert.doesNotMatch(twilight, /\b(?:texture|texture2D|uniform|for|discard|sampler2D)\b/);
 // Use the coefficients in the shipped shader. Measure only scattered city
 // light, independent of the astronomical sky and the tone mapper.
 assert.equal(patch.split(cityGlow).length, 2);
@@ -72,9 +74,9 @@ assert.doesNotMatch(cityGlow, /\b(?:texture|texture2D|uniform|for|discard|sample
     const k = hg*(hg*(1-o)+o);
     return clear.map((v,i) => (v*(1-o)+cloud[i]*o)*(1-k)+horizon[i]*k);
   };
-  for (const o of [0,.33,.66,1]) assert.deepEqual(at(0,o),horizon,'keep the old waterline');
-  assert.deepEqual(horizon,[.176,.208,.298]);
-  assert.deepEqual(cloud,[.025,.046,.102]);
+  for (const o of [0,.33,.66,1]) assert.deepEqual(at(0,o),horizon,'one waterline in any weather');
+  assert.ok(horizon[0]>horizon[2] && horizon[0]<.3,'a dim, slightly warm glow over the roofs');
+  assert.ok(Math.max(...cloud)/Math.min(...cloud)<1.2,'grey clouds over the city');
   for (const y of [.12,.28,.46,.68,1]) {
     const a = at(y,0), b = at(y,.5), c = at(y,1);
     for (let i=0;i<3;i++) {

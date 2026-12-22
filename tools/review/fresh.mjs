@@ -9,14 +9,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { overlap, plan } from '../../scripts/ci-tests.mjs';
-import { checkout } from './check.mjs';
+import { checkout, oid } from './checkout.mjs';
 
 const repo = 'repos/yj-yu/koreaworld-rpg/';
 // Review pictures and source data that no check reads. ci.yml skips the same folders.
 export const checkoutPaths = ['/*', '!/design-principle/changes/', '!/data/npc-4m/', '!/audit/regional-landmarks/'];
 const maxAge = 24 * 3600e3;
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const oid = v => /^[0-9a-f]{40}$/.test(v);
 
 // Read both sides at fixed revisions, with package.json compared by command.
 function side(from, to) {

@@ -1,9 +1,9 @@
 // 한 메시 안에서 도장, 유리, 등화, 무광 부품을 구별한다. 기존 환경 맵과 조명을 쓰므로 별도 반사 패스는 없다.
-import { BufferAttribute } from '../three-ns.js';
+import { BufferAttribute, ShaderChunk } from '../three-ns.js';
 
 const cars = /^(?:traffic-)?(?:sedan(?:_[cl]|_mid)?|suv(?:_c|_mid|_ev)?|kcar_box|pickup_ev|roadster(?:_open)?|cab_2s|hatch|taxi|ev|schoolvan|enforce|police(?:_ev)?|ambulance)$/;
 // 플레이어 차량의 기존 후미등 표면만 제동 때 밝힌다. 교통 차량은 aSig를 쓴다.
-export const fleetBrake = { value: 0 }, fleetNight = { value: 0 }, fleetTurn = { value: 0 };
+export const fleetBrake = { value: 0 }, fleetNight = { value: 0 }, fleetTurn = { value: 0 }, carWet = { value: 0 }; // carWet: streamer.js uWet
 let plate;
 export const setPlateFinish = data => { plate = data; };
 const fleetMaterials = new WeakMap();
@@ -44,62 +44,33 @@ export function finishCar(m, g, id, part) {
   g.setAttribute('aCoat', new BufferAttribute(kind, 1));
   // 플레이어 모델은 원래 재질을 버스 등과 공유한다. 교통 모델은 차종별 바퀴 유니폼을 가진 복제본이다.
   if (part) {
-    if (fleetMaterials.has(m)) return fleetMaterials.get(m);
-    const clone = m.clone();
-    fleetMaterials.set(m, clone);
-    m = clone;
+    // 부품마다 원점이 달라 재질을 나누고(프로그램은 하나) 차 안의 자리를 uCar로 준다.
+    const made = fleetMaterials.get(m) || fleetMaterials.set(m, {}).get(m);
+    if (made[part.n]) return made[part.n];
+    m = made[part.n] = m.clone();
     m.defines.FLEET_LED = 1;
+    // 도장 위 투명막(scripts/patches/car-coat.mjs), 저사양은 뺀다
+    if (plate?.[3] && !globalThis.__game?.mobile?.lowSpecActive && !/lowspec=1/.test(globalThis.location?.search)) m.defines.CAR_COAT = 1;
   }
   const prev = m.onBeforeCompile;
   m.defines.CAR_FINISH = 1;
   m.onBeforeCompile = shader => {
     prev(shader);
     shader.uniforms.fleetNight = fleetNight;
+    shader.uniforms.uWet = carWet;
+    shader.uniforms.uCar = { value: part?.p || [0, 0, 0] };
     shader.uniforms.fleetTurn = fleetTurn;
     shader.uniforms.fleetBrake = part ? fleetBrake : { value: 0 };
     // #include를 기준으로 선언을 넣는다. 빌드에서 독립 문자열 양끝의 줄바꿈은 사라진다.
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aCoat; flat varying float vCoat; varying vec2 vLamp;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCoat=aCoat;vLamp=position.xy;' + (plate?.[0] || ''));
+      .replace('#include <common>', '#include <common>\nattribute float aCoat; flat varying float vCoat; varying vec2 vLamp;\n#ifdef CAR_COAT\nuniform vec3 uCar;varying vec3 vCar;\n#endif')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCoat=aCoat;vLamp=position.xy;\n#ifdef CAR_COAT\nvCar=position+uCar;\n#endif\n' + (plate?.[0] || ''));
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float fleetBrake,fleetNight,fleetTurn; flat varying float vCoat; varying vec2 vLamp;')
-      .replace('#include <lights_physical_fragment>', (plate?.[1] || '') + finish);
+      .replace('#include <common>', '#include <common>\nuniform float fleetBrake,fleetNight,fleetTurn; flat varying float vCoat; varying vec2 vLamp;\n' + (part && plate?.[2] || ''))
+      // 그림자 표본을 화소마다 돌리면 매끈한 도장에 빗금이 보인다. 차체에서는 같은 다섯 점을 고정해 부드럽게 섞는다.
+      .replace('#include <shadowmap_pars_fragment>', () => ShaderChunk.shadowmap_pars_fragment.replace(/interleavedGradientNoise\(\s*gl_FragCoord\.xy\s*\)/g, '.1'))
+      .replace('#include <lights_physical_fragment>', (plate?.[1] || '') + (plate?.[4] || '') + '\n#include <lights_physical_fragment>') // 재질 구분 글은 번들 밖(car-coat.mjs finish)
+      .replace('#include <lights_fragment_begin>', part && plate?.[3] || '#include <lights_fragment_begin>');
   };
   return m;
 }
-
-// 운전 차량은 원래 렌즈 윤곽을 따라 발광한다. 원거리에서는 LED 사이 틈을 평균내 떨림을 막는다.
-const finish = `
-if(vCoat>.5){
-  bool glass=vCoat==2.;
-  roughnessFactor=glass?.105:vCoat==1.?.255:.18;
-  metalnessFactor=glass?.08:vCoat==1.?.29:.04;
-  if(glass){
-    float rim=1.-abs(dot(normal,normalize(vViewPosition)));
-    diffuseColor.rgb=diffuseColor.rgb*.64+vec3(.012,.028,.045)+vec3(.07,.12,.16)*rim*rim;
-  }
-#ifdef FLEET_LED
-  else if(vCoat>2.5){
-    bool front=vCoat==3.||vCoat==5.;
-    float x=abs(vLamp.x),y=vLamp.y;
-    float cell=x*17.+y*4.;
-    float led=mix(.46+.54*smoothstep(.04,.16,abs(fract(cell)-.5)),.89,smoothstep(.17,.65,fwidth(cell)));
-    if(vCoat>4.5){
-      vec2 q=abs(vec2(x-.93,y-.86))/vec2(.224,.136);
-      float edge=max(q.x,q.y);
-      if(edge<1.)diffuseColor.rgb=vec3(.016);
-      led*=float(edge<.84&&(q.y>.54||x>1.07||front&&q.y<.27&&abs(fract(x*12.)-.5)<.31));
-    }
-    // The fleet model is rotated by pi relative to its root. Positive local X is left.
-    if(x>.54 && (fleetTurn==3. || fleetTurn==(vLamp.x>0.?1.:2.))){
-      diffuseColor.rgb=vec3(.93,.22,.006);
-      totalEmissiveRadiance+=led*vec3(1.65,.42,.006);
-    }else totalEmissiveRadiance+=led*(front?vec3(.78,.91,1.)*(.44+2.8*fleetNight):
-      vec3(.10,.001,.003)+vec3(.28,.002,.005)*fleetNight+vec3(1.28,.003,.021)*fleetBrake);
-  }
-#endif
-}else{
-  roughnessFactor=.57;
-  metalnessFactor=.03;
-}
-#include <lights_physical_fragment>`;

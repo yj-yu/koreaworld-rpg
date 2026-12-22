@@ -5,6 +5,7 @@
 // Photographs: scripts/textures/build-road-age.mjs. Where repairs, cracks and paving types fall is an estimate.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { LETTERS } from '../../public/structs/bus-words.js';
 
 // Every device draws the same road from one or two reads a pixel. uTrace is only set while the desktop High, Ultra and
 // Cinematic lighting pass draws the street, and buys further reads for detail within a few metres of the camera.
@@ -38,6 +39,20 @@ vec2 pavers(vec2 p,float kind,vec2 f){
     tone=kind<1.5?.92+.16*h:(h<.13?.84:.95+.11*fract(h*7.));
   }
   return vec2(mix(tone,.99,far),joint);
+}
+`;
+
+const real = x => String(x).replace(/^(-?)0\./, '$1.').replace(/^(-?\d+)$/, '$1.');
+const vec = (...p) => `vec2(${p.map(real)})`;
+const strokes = ({ bars = [], legs = [], rings = [] }) => [
+  ...bars.map(([x, y, w, h]) => `busBar(p,${vec(x, y)},${vec(w, h)},f)`),
+  ...legs.map(([a, b, c, d]) => `busLeg(p,${vec(a, b)},${vec(c, d)},f)`),
+  ...rings.map(([x, y, w, h]) => `busRing(p,${vec(x, y)},${vec(w, h)},f)`)
+].map(s => `m=max(m,${s});`).join('');
+const busWord = `float busWord(vec2 p,float n,vec2 f){
+  float m=0.;
+${LETTERS.map((letter, n) => `  ${n ? 'else ' : ''}${n < 3 ? `if(n<${n}.5)` : ''}{${strokes(letter)}}`).join('\n')}
+  return m;
 }
 `;
 
@@ -120,7 +135,18 @@ float paintLoss(vec2 uv,vec2 dx,vec2 dy,float wear){
   if(uTrace>.5)w=surfaceRead(tRoadAge,uv*2.6,dx*2.6,dy*2.6).rgb-.502;
   return clamp(wear+.68*S(.06,.27,z.b*.7-z.r*.5-w.r*.55+w.b*.5),0.,.8);
 }
-/* /road age */`;
+// The words 버스전용, one syllable under the other, as strokes of road paint. p is metres from the middle of a
+// 1.5 x 2.1 m letter as the driver sees it, n counts letters from the top, f is the size of a pixel in metres.
+float busBar(vec2 p,vec2 c,vec2 h,vec2 f){vec2 k=1.-S(-.5*f,.5*f,abs(p-c)-h);return k.x*k.y;}
+float busLeg(vec2 p,vec2 a,vec2 b,vec2 f){
+  float t=clamp((a.y-p.y)/(a.y-b.y),0.,1.),w=.10;
+  return (1.-S(w-.5*f.x,w+.5*f.x,abs(p.x-mix(a.x,b.x,t))))*busBar(p,.5*(a+b),vec2(9.,.5*(a.y-b.y)),f);
+}
+float busRing(vec2 p,vec2 c,vec2 r,vec2 f){
+  vec2 q=(p-c)/r;float l=length(q),a=max(f.x,f.y);
+  return ageLine((l-1.)*mix(r.y,r.x,abs(q.x)/max(l,.01)),.2,a);
+}
+${busWord}/* /road age */`;
 
 const once = (text, from, to) => {
   if (text.split(from).length !== 2) throw Error('road-age: anchor missing or repeated: ' + from.slice(0, 60));
@@ -216,6 +242,19 @@ if(uRoadAge>.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.102,.097),paintL
 else if(abs(rdDet-8.)`);
   // Bus lanes: the red coat goes where the wheels run.
   c = once(c, 'inBus*.44*busF);', 'inBus*.44*busF*(1.-clamp(.36*wt+.5*S(.05,.5,age.loss),0.,.55)*step(.5,uRoadAge))*(1.-age.fresh));');
+  // Words on the bus lanes: material 9, laid by public/structs/bus-words.js.
+  c = once(c, 'else if(abs(rdDet-8.)<.5)', `else if(abs(rdDet-9.)<.5){
+  // Across from the left and up the lane, as the driver sees it. Four rows of letters fill 9.6 m.
+  vec2 q=vec2(-vRdUv.x*5.,vRdUv.y*5.)*vec2(.2,.232);
+  float row=clamp(floor(q.y/2.9),0.,3.);
+  float ink=busWord(vec2(q.x,q.y-row*2.9-1.2),3.-row,clamp(vec2(rdAx*.2,rdAz*.232),.004,1.2));
+  if(ink<.05)discard;
+  if(uRoadAge>.5)ink*=1.-paintLoss(stPos/5.12,stDx/5.12,stDy/5.12,.12-1.1*stGrain);
+  // The worn red coat shows through, and softens the edges of the letters.
+  diffuseColor.rgb=mix(vec3(.13,.07,.06),vColor.rgb,ink);
+  rdRough=.76;
+}
+else if(abs(rdDet-8.)<.5)`);
   // Alleys and paths.
   c = once(c, 'diffuseColor.rgb*=(1.+stGrain*1.85)*(1.-stWear);rdRough=.88', `if(uRoadAge>.5&&rdDet>=-.005){
   vec2 rp=vRdUv*5.;

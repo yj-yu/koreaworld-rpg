@@ -1,7 +1,7 @@
 // 번들 밖 모듈(public/app-ext): src 의 같은 이름 파일(번들 안, 작음)이 자료(JSON) 받기 J 와 의존성을 넘겨 make 를 부르고 같은 이름으로 내보냄(게임은 URL, node 는 파일 경로로 불러옴)
 // Push 7..12: 서울 옥상,입면,도로,보도,따릉이,공원,문주,빌라현관 통합 인스턴서
 export default function make(__lib) {
-const { THREE, tex, planes, inSphere, assetUrl, pointInPoly, loadGlbGeometries, createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, J } = __lib;
+const { THREE, tex, createLevelPage, attachLevels, assetUrl, pointInPoly, loadGlbGeometries, createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, J } = __lib;
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b,A39 atan2 추가] Math 별칭(같은 내장 함수,상수, 출력 동일, gzip 절감)
 
 // 그늘막 펴는 달(KST): 서울시 폭염 대책 기간 5/15~9/30을 달 단위로 5~9월(추정)
@@ -24,122 +24,35 @@ const inRect = (P, cx, cz, ux, uz, hx, hz, edge) => {
   return 1;
 };
 
-// Each set uses one 16-bit page and one opaque vertex-colour material.
-// Leave sign hosts and the folding shade on separate instancers. They have
+// Each set uses one opaque vertex-colour material and one page with every version of its props (prop-levels.js).
+// Leave sign hosts and the folding shade on their own instancers. They have
 // child meshes or independent visibility rules.
-function detailPage(scene, mat, meshes, from, end, cap, name) {
+const ALONE = [7, 19, 21];
+function detailPage(scene, material, meshes, from, end, cap, name, versions) {
   const entries = [];
-  const attrs = ['position', 'normal', 'color'];
   for (let i = from; i < end; i++) {
-    if (i === 7 || i === 19 || i === 21) continue;
     const g = meshes[i]?.geometry;
-    if (!g?.index || !g.boundingSphere || g.groups.length || !attrs.every(k => {
+    if (ALONE.includes(i) || !g?.index || !g.boundingSphere || g.groups.length || !['position', 'normal', 'color'].every(k => {
       const a = g.attributes[k];
       return a?.itemSize === 3 && a.array instanceof Float32Array && !a.normalized;
     })) continue;
-    entries.push({ i, g, n: g.attributes.position.count });
+    entries.push({ mesh: meshes[i], ...versions(i) });
   }
-  entries.sort((a, b) => a.n - b.n);
-  let nv = 0, ni = 0;
-  const ranges = [];
-  for (const entry of entries) {
-    if (nv + entry.n > 65535) break;
-    entry.first = ni; entry.base = nv;
-    nv += entry.n; ni += entry.g.index.count;
-    ranges.push(entry);
-  }
-  if (ranges.length < 2) return null;
-  const page = new THREE.BufferGeometry();
-  for (const k of attrs) {
-    const dst = new Float32Array(nv * 3);
-    for (const { g, base } of ranges) {
-      const a = g.attributes[k], start = base * 3;
-      dst.set(a.array, start);
-      // The original instancer remains the source of truth for interaction,
-      // tunnel masking and overflow. Share its immutable attributes with the
-      // page, keeping the source indices in local coordinates.
-      a.array = dst.subarray(start, start + a.array.length);
-    }
-    page.setAttribute(k, new THREE.BufferAttribute(dst, 3));
-  }
-  const indices = new Uint16Array(ni);
-  for (const { g, base, first } of ranges) {
-    const src = g.index.array;
-    for (let k = 0; k < src.length; k++) indices[first + k] = base + src[k];
-  }
-  page.setIndex(new THREE.BufferAttribute(indices, 1));
-
-  // Rebuilds publish source matrices and bounds together. Each camera only
-  // filters this local set. Do not reorder source instances used by gameplay.
-  const transforms = tex(cap, 4), indirect = tex(cap, 1, true);
-  const bounds = new Float32Array(4 * cap);
-  const starts = new Int32Array(cap), counts = new Int32Array(cap);
-  const local = new THREE.Matrix4(), sphere = new THREE.Sphere();
-  const active = [];
-  let size = 0;
-  function updateRange(entry) {
-    const m = meshes[entry.i];
-    for (let j = 0, k = entry.offset; j < m.count; j++, k++) {
-      m.getMatrixAt(j, local);
-      local.toArray(transforms.image.data, k * 16);
-      sphere.copy(entry.g.boundingSphere).applyMatrix4(local);
-      sphere.center.toArray(bounds, k * 4);
-      bounds[k * 4 + 3] = sphere.radius + .01;
-      starts[k] = entry.first * 2;
-      counts[k] = sphere.radius ? entry.g.index.count : 0;
-    }
-    entry.version = m.instanceMatrix.version;
-  }
-  const batch = Object.assign(new THREE.Mesh(page, mat), {
-    name, isBatchedMesh: true, frustumCulled: false, visible: false,
-    _matricesTexture: transforms, _indirectTexture: indirect, _colorsTexture: null,
-    _multiDrawStarts: new Int32Array(cap), _multiDrawCounts: new Int32Array(cap), _multiDrawCount: 0,
-    raycast() {},
-    onBeforeRender(renderer, world, camera) {
-      // Tunnel entrances can still hide an instance after placement. An
-      // unchanged source never needs a second copy or another texture upload.
-      let dirty = false;
-      for (const entry of active) {
-        if (entry.version === meshes[entry.i].instanceMatrix.version) continue;
-        updateRange(entry);
-        dirty = true;
-      }
-      if (dirty) transforms.needsUpdate = true;
-      const p = planes(camera, this.matrixWorld), ids = indirect.image.data;
-      let n = 0, changed = false;
-      for (let i = 0, b = 0; i < size; i++, b += 4) {
-        if (!counts[i] || !inSphere(p, bounds[b], bounds[b + 1], bounds[b + 2], bounds[b + 3])) continue;
-        if (ids[n] !== i) { ids[n] = i; changed = true; }
-        this._multiDrawStarts[n] = starts[i];
-        this._multiDrawCounts[n++] = counts[i];
-      }
-      this._multiDrawCount = n;
-      if (changed) indirect.needsUpdate = true;
-    },
-  });
-  scene.add(batch);
+  if (entries.length < 2) return null;
+  entries.sort((a, b) => a.mesh.geometry.attributes.position.count - b.mesh.geometry.attributes.position.count);
+  // The original instancer remains the source of truth for interaction,
+  // tunnel masking and overflow. Each camera only filters its instances.
+  const page = createLevelPage({ THREE, scene, material, sources: entries, cap, name, share: true });
   return {
     sync() {
-      active.length = size = 0;
-      for (const entry of ranges) {
-        const i = entry.i, n = meshes[i].count;
-        // Never split or truncate a slot. Overflow stays on its usual mesh.
-        // Gameplay still reads the source matrices and original prop names.
-        meshes[i].streetBatch = n > 0 && size + n <= cap ? batch : null;
-        if (!meshes[i].streetBatch) continue;
-        entry.offset = size;
-        active.push(entry);
-        updateRange(entry);
-        size += n;
-      }
-      if (size) transforms.needsUpdate = true;
-      batch.visible = size > 0;
+      page.sync();
+      entries.forEach(({ mesh }, i) => { mesh.streetBatch = mesh.count > 0 && page.drawn(i) ? page.mesh : null; });
+      page.show(true);
     },
-    show(high) { batch.visible = high && size > 0; },
+    show: page.show,
     dispose() {
-      for (const {i} of ranges) if (meshes[i]) meshes[i].streetBatch = null;
-      scene.remove(batch);
-      page.dispose(); transforms.dispose(); indirect.dispose();
+      for (const { mesh } of entries) mesh.streetBatch = null;
+      page.dispose();
     },
   };
 }
@@ -182,7 +95,21 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
   // (batching on, then off). Same settings and onBeforeCompile, so the same program is reused.
   let bmat = null, docks = null;
   const bm = () => bmat ||= Object.assign(mat.clone(), { onBeforeCompile: mat.onBeforeCompile });
-  const meshes = [];
+  const meshes = [], fars = [], attached = [];
+  // The other versions of each model file (data/prop-levels.json). The far one comes with the standard one, the detailed one when
+  // the first instance is close enough. Without the list or a file the standard version is drawn at every distance.
+  let levels = {};
+  const strut = (i, g) => {
+    // 빌라 현관 캐노피 사선 지지대 2개(모델 정점 32개: |x| ≈ 1.28, 높이 2.48~3.08, 벽에서 0.42~1.18m, 이 조건에 드는 정점은 막대뿐, 검사로 확인)의 높이를 2.5m 기준 절반으로:
+    //   위 끝(벽돌 기둥 앞면 z 0.44, 높이 3.06) → 2.78, 아래 끝(캐노피 윗면 안 2.5)은 그대로. 깊이 축소(C81b, 최소 0.5배)에서도 기둥 앞면,캐노피와 함께 줄어 붙어 있고 기울기 21°(1배)~38°(0.5배), 축소 시 거의 수직으로 솟던 막대 수정. 위 끝은 띠돌림(2.45~2.67m) 위
+    if (i == 17) for (let a = g.attributes.position.array, v = 0; v < a.length; v += 3) if (Mabs(Mabs(a[v]) - 1.28) < .03 && a[v + 1] > 2.47 && a[v + 2] > .4) a[v + 1] = 1.25 + a[v + 1] / 2;
+    return g;
+  };
+  const version = (i, tag, options) => loadGlbGeometries(assetUrl(`models/${meta.files[i]}-${tag}.glb`), options).then(l => strut(i, Object.values(l)[0]));
+  const versions = i => {
+    const v = levels[meta.files[i]];
+    return { far: fars[i], ...v?.hi && { room: v.room, load: () => version(i, 'hi') } };
+  };
   // A sparse batch can straddle the street while every prop lies outside
   // the camera. Refine Three's aggregate sphere only for small batches.
   const view = new THREE.Frustum(), matrix = new THREE.Matrix4(), sphere = new THREE.Sphere();
@@ -472,15 +399,19 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     if (disposed) return;
     meshes.length = meta.files.length;
     meshes.fill(null);
+    try {
+      const r = await fetchJ('data/prop-levels.json');
+      if (r.ok) levels = await r.json();
+    } catch {}
+    if (disposed) return;
     await Promise.all([
+      ...meta.files.map((f, i) => levels[f]?.far && version(i, 'far').then(g => { fars[i] = g; }).catch(() => {})),
       ...meta.files.map((f, i) => loadPart(assetUrl(`models/${f}.glb`), loadGlbGeometries, (l, recovered) => {
         const [g, ...unused] = Object.values(l);
         unused.forEach(geometry => geometry.dispose());
         if (!g) return;
         if (disposed) return g.dispose();
-        // 빌라 현관 캐노피 사선 지지대 2개(모델 정점 32개: |x| ≈ 1.28, 높이 2.48~3.08, 벽에서 0.42~1.18m, 이 조건에 드는 정점은 막대뿐, 검사로 확인)의 높이를 2.5m 기준 절반으로:
-        //   위 끝(벽돌 기둥 앞면 z 0.44, 높이 3.06) → 2.78, 아래 끝(캐노피 윗면 안 2.5)은 그대로. 깊이 축소(C81b, 최소 0.5배)에서도 기둥 앞면,캐노피와 함께 줄어 붙어 있고 기울기 21°(1배)~38°(0.5배), 축소 시 거의 수직으로 솟던 막대 수정. 위 끝은 띠돌림(2.45~2.67m) 위
-        if (i == 17) for (let a = g.attributes.position.array, v = 0; v < a.length; v += 3) if (Mabs(Mabs(a[v]) - 1.28) < .03 && a[v + 1] > 2.47 && a[v + 2] > .4) a[v + 1] = 1.25 + a[v + 1] / 2;
+        strut(i, g);
         const im = new THREE.InstancedMesh(g, mat, i == 17 ? 400 : 200); // 빌라 현관(17)만 상한 400, C82*C83로 편의점,차양 자리가 현관으로 바뀌어 밀집 다세대 지역(망원,성북)에서 200을 넘음. 아래 상한 검사는 버퍼 크기(instanceMatrix.count)로
         im.name = f; im.count = 0; im.frustumCulled = true; im.visible = false;
         im.onBeforeRender = checkView;
@@ -503,7 +434,13 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
       getJ('data/seoul-markets.json', market),
       getJ('data/seoul-community-props.json', k => meta.ck?.forEach((c, gi) => k[c]?.forEach(([la, lo, y, o = 0]) => streams.push([43 + gi, toX(lo), toZ(la), y, o])))),
     ]);
-    ready = !disposed; lastC = -1;
+    if (disposed) return;
+    if (tex && renderer?.extensions?.has('WEBGL_multi_draw')) for (let i = 0; i < meshes.length; i++)
+      if ((ALONE.includes(i) || i >= 43 + (meta.ck?.length || 0)) && meshes[i] && levels[meta.files[i]]) {
+      const v = versions(i);
+      attached.push(attachLevels({ THREE, scene, mesh: meshes[i], far: v.far, hi: v.load }));
+    }
+    ready = 1; lastC = -1;
   }
   const readyPromise = initialize();
 
@@ -690,12 +627,12 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     if (detailsChanged) { detail?.dispose(); detail = undefined; detailsChanged = false; }
     if (streets === undefined && S.some(row => row[0] < 43)) {
       streets = tex && renderer?.extensions?.has('WEBGL_multi_draw')
-        ? detailPage(scene, bm(), meshes, 0, 43, 2048, 'seoul-street-furniture') : null;
+        ? detailPage(scene, bm(), meshes, 0, 43, 2048, 'seoul-street-furniture', versions) : null;
       if (over()) yield;
     }
     if (community && detail === undefined) {
       detail = tex && renderer?.extensions?.has('WEBGL_multi_draw')
-        ? detailPage(scene, bm(), meshes, 43, 43 + meta.ck.length, 512, 'seoul-street-details') : null;
+        ? detailPage(scene, bm(), meshes, 43, 43 + meta.ck.length, 512, 'seoul-street-details', versions) : null;
       if (over()) yield;
     }
     shN.length = 0;
@@ -763,7 +700,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
           lastC = c; lastA = av; dtSum = 0; rebuild(p.x, p.z, lastX > 1e8 || !globalThis.requestAnimationFrame);
         } else if (gen) step(!globalThis.requestAnimationFrame);
       }
-      uN.value = tod == 'night' ? 1 : tod == 'sunset' ? .65 : 0;
+      uN.value = Math.max(tod == 'night' ? 1 : tod == 'sunset' ? .65 : 0, globalThis.__game?.env?.dark || 0);
       // 횡단보도 그늘막은 폭염 대책 기간(서울시 5월 중순~9월)에만 펴고 나머지 철엔 접어 둠: 접힌 모습 모델이 없어 접은 철엔 숨김(단순화, 기둥 충돌은 그대로). __game.month(1~12)로 고정 가능
       // 철 안이어도 센 바람(실황 풍속 SHADE_WIND m/s 이상, 또는 고른 폭풍)이면 접음 (스마트 그늘막은 바람 따라 저절로 접힘, 기준 풍속은 추정)
       const G = globalThis.__game, W = G?.weather, gm = G?.month ?? new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1, shI = meta.files.indexOf('seoul-crosswalk-shade');
@@ -791,6 +728,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
       obstacles.length = 0; obstacles._v = (obstacles._v | 0) + 1; shM.length = 0; shN.length = 0; seats.length = 0; sNames.length = 0; gInfo.length = 0; bInfo.length = 0;
       detail?.dispose();
       streets?.dispose();
+      for (const a of attached) a.dispose();
       meshes.forEach((m, i) => m && (scene.remove(m), m.geometry.dispose(), m.dispose(), meshes[i] = null));
       guide.dispose(); roofBb.dispose(); aptN.dispose(); brN.dispose(); twN.dispose();
       docks?.dispose();

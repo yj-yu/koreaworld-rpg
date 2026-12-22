@@ -86,7 +86,7 @@ for (const [, pub] of Object.values(MODS)) {
 assert.ok(/const \[, stationsRaw\] = await Promise\.all\(\[loadSubwayMeta\(\), getSubway\(\)\]\);\n\s*R\.subway = createSubwaySystem\(/.test(le), 'subway: meta (and body) before create');
 assert.ok(/await Promise\.all\(\[appExt\('decks'\), loadRooftopProps\(\)\]\);\n\s*R\.rooftops = createRooftopProps\(base\); R\.mountainDecks = createMountainDecks\(base\);/.test(le), 'rooftops and decks loaded before create');
 assert.ok(/const ARCH_ON = \/\[\?&\]arch=1\/\.test\(QS\)[^\n]*\n(?:[^\n]*\n){0,3}\s*const archP = ARCH_ON && import\('\.\/arch-instancing\.js'\)\.then\(m => m\.loadArchPool\(\)\.then\(\(\) => m\)\)\.then\(m => \(archM = m\.createArchPool\(/.test(sm), 'arch: only with ?arch=1, body before create');
-assert.ok(/import \{ createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, loadGuideSigns \} from '\.\/guide-signs\.js';/.test(roofJ) && /Promise\.all\(\[loadGuideSigns\(\), import\(/.test(roofJ), 'rooftops load the guide-signs body first');
+assert.ok(/import \{ createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, loadGuideSigns \} from '\.\/guide-signs\.js';/.test(roofJ) && /Promise\.all\(\[loadGuideSigns\(\), import(?:Ext)?\(/.test(roofJ), 'rooftops load the guide-signs body first');
 const BUNDLED = new Set([...Object.entries(MODS).filter(([n]) => n !== 'decks').map(([, v]) => v[0]), 'src/lazy-entry.js', 'src/streamer.js']);
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]);
 for (const f of walk('src').filter(f => f.endsWith('.js') && f !== 'src/props/mountain-decks.js')) {

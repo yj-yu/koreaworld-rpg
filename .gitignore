@@ -21,3 +21,7 @@ data/ko-personas-10pct/*.parquet
 data/ko-personas-51m/*.parquet
 
 dist-webgpu*/
+
+# Built from data/shaders by scripts/shaders.mjs
+/public/data/streamer-shaders.json
+/public/data/traffic-meta.json

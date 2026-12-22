@@ -2,6 +2,7 @@
 // Offline dual invisible 3D GLB watermarker for KO-OP own-work assets.
 // Usage:
 //   node scripts/watermark-assets.mjs --file <path> [--id <publicRel>] [--check] [--json]
+//   node scripts/watermark-assets.mjs --register <path ...>   mark these files and update only their registry entries
 //   node scripts/watermark-assets.mjs --all [--check] [--registry <path>] [--json]
 
 import fs from 'node:fs';
@@ -137,6 +138,22 @@ export function watermarkAll({ rootDir = ROOT, checkOnly = false, registryPath =
   };
 }
 
+// New or changed files only: every other file and registry entry stays as it is.
+export function registerFiles(files, { rootDir = ROOT, registryPath = path.join(rootDir, DEFAULT_REGISTRY_REL) } = {}) {
+  const registry = JSON.parse(fs.readFileSync(registryPath, 'utf8')), assets = new Map(registry.assets.map(a => [a.path, a]));
+  for (const f of files) {
+    const res = watermarkFile(f, { rootDir });
+    if (res.refused) throw new Error(`excluded third-party path: ${res.path}`);
+    assets.set(res.path, buildRegistryEntry(res));
+  }
+  registry.assets = [...assets.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  registry.totalAssets = registry.assets.length;
+  registry.unitArchAssets = registry.assets.filter(a => a.mode === 'layer1-unit-arch').length;
+  registry.layer2Assets = registry.totalAssets - registry.unitArchAssets;
+  fs.writeFileSync(registryPath, JSON.stringify(registry, null, 2) + '\n', 'utf8');
+  return registry;
+}
+
 function parseArgs(argv) {
   const opts = { all: false, check: false, json: false, file: null, id: null, registry: null };
   for (let i = 0; i < argv.length; i++) {
@@ -144,6 +161,7 @@ function parseArgs(argv) {
     if (a === '--all') opts.all = true;
     else if (a === '--check') opts.check = true;
     else if (a === '--json') opts.json = true;
+    else if (a === '--register') opts.register = argv.splice(i + 1);
     else if (a === '--file') opts.file = argv[++i];
     else if (a === '--id') opts.id = argv[++i];
     else if (a === '--registry') opts.registry = argv[++i];
@@ -155,13 +173,20 @@ function parseArgs(argv) {
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
-  if (opts.help || (!opts.all && !opts.file)) {
+  if (opts.help || (!opts.all && !opts.file && !opts.register)) {
     console.log(
       'Usage:\n' +
       '  node scripts/watermark-assets.mjs --file <path> [--id <publicRel>] [--check] [--json]\n' +
+      '  node scripts/watermark-assets.mjs --register <path ...>\n' +
       '  node scripts/watermark-assets.mjs --all [--check] [--registry <path>] [--json]'
     );
     process.exit(opts.help ? 0 : 1);
+  }
+
+  if (opts.register) {
+    const { totalAssets } = registerFiles(opts.register);
+    console.log(`[watermark-assets] registered ${opts.register.length} files, ${totalAssets} in the registry`);
+    return;
   }
 
   if (opts.file) {

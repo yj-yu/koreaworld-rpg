@@ -767,7 +767,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
       }
       hT = 0; refreshHeights(pos);
     }
-    if (todId) uN.value = SUB.tod[todId] || 0;
+    if (todId) uN.value = Math.max(SUB.tod[todId] || 0, globalThis.__game?.env?.dark || 0);
     if (pos) {
       nearSt = nearestSt(pos.x, pos.z, Infinity); nearD = nearSt ? nsD : Infinity;
       if (underground) {

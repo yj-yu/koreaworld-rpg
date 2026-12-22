@@ -1,0 +1,40 @@
+// The bars of public/props-ext/tower-fins.js must sit on the grid that the glass shader paints.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { FACE, wallFaces } from '../public/props-ext/facade-relief.js';
+import { STYLES, faceFins, towerStyle } from '../public/props-ext/tower-fins.js';
+
+const shader = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url))).px[1][1];
+for (const s of ['ch.g>.35?1:ch.b>.49?4:ch.r>=.285?3:ch.r>=.25?2:0', 'fract(vMapUv.x*.5)-.5', 'abs(pu.y-.27)', '.055,.195', 'mod(fl,3.)'])
+  assert.ok(shader.includes(s), 'glass shader changed: ' + s);
+const TINT = [[.2, .3, .4], [.2, .4, .3], [.3, .3, .3].map((v, i) => [.27, .34, .39][i]), [.31, .33, .36], [.2, .3, .55]];
+TINT.forEach((c, i) => assert.equal(towerStyle(...c), i));
+
+// A wall of 16 m and 10 bays, 8 storeys of 3.8 m, facing +z, as the chunk worker writes it.
+function wall(tint, flip) {
+  const v = 3 * 512 + 16, u = flip ? [10, 0] : [0, 10];
+  const pack = { pos: [0, 50, 7, 16, 50, 7, 0, 80.4, 7, 16, 80.4, 7], norm: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], uv: [u[0], v, u[1], v, u[0], v + 8, u[1], v + 8], col: [tint, tint, tint, tint].flat(), idx: [0, 3, 1, 0, 2, 3], detail: new Float32Array(4) };
+  const it = wallFaces(pack, null);
+  let r;
+  do r = it.next(); while (!r.done);
+  assert.equal(r.value.length, FACE);
+  return r.value;
+}
+const fins = (F, x, z, range = 84) => { const out = []; faceFins(F, 0, x, z, range, (...b) => out.push(b)); return out; };
+STYLES.forEach((s, i) => {
+  for (const flip of [false, true]) {
+    const all = fins(wall(TINT[i], flip), 8, 20), up = all.filter(b => b[8] > 10), across = all.filter(b => b[8] < 10);
+    for (const [x, y, z, , , nx, nz, w, , d] of all) {
+      assert.ok(x - w / 2 > -.001 && x + w / 2 < 16.001 && y > 50 && y < 80.4 && Math.abs(z - 7) < .001, 'inside the wall');
+      assert.ok(nz === 1 && !nx && d > 0 && d <= .25);
+    }
+    if (s.up) { assert.ok(up.length >= 9 / s.up[0] - 1); for (const b of up) assert.ok(Math.abs(b[0] / (1.6 * s.up[0]) - Math.round(b[0] / (1.6 * s.up[0]))) < 1e-4, 'upright on a bay line'); } else assert.equal(up.length, 0);
+    assert.equal(across.length, Math.floor(7 / s.across[0]));
+    for (const b of across) { const f = (b[1] - 50) / 3.8; assert.ok(Math.abs(f - Math.floor(f) - s.across[1]) < 1e-3, 'bar at the painted height'); }
+  }
+});
+assert.equal(fins(wall(TINT[0]), 8, -30).length, 0, 'nothing on a wall seen from behind');
+assert.equal(fins(wall(TINT[0]), 8, 120).length, 0, 'nothing out of range');
+const some = fins(wall(TINT[0]), -80, 9, 84).filter(b => b[8] > 10);
+assert.ok(some.length > 0 && some.every(b => b[0] < 5), 'only the near end of a long wall');
+console.log('tower fins: five styles follow the painted grid');

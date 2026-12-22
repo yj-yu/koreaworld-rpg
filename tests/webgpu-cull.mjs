@@ -1,0 +1,153 @@
+// The cluster store must not change the picture: every camera pose is drawn with culling and without.
+// Runs on the software WebGPU adapter, so it checks pixels and counts, never speed.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { launch } from './helpers/webgpu-browser.mjs';
+
+const root = process.cwd();
+const html = `<!doctype html><meta charset=utf-8>
+<script type=importmap>{"imports":{"three":"/node_modules/three/build/three.webgpu.js","three/webgpu":"/node_modules/three/build/three.webgpu.js","three/tsl":"/node_modules/three/build/three.tsl.js"}}</script>
+<script type=module>import { start } from '/scene.js'; start().then(r => window.city = r, e => window.failed = String(e.stack || e));</script>`;
+
+// Runs in the page. A made-up district: streets of boxes with window grids, hills, roads, sun shadow.
+async function start() {
+  const T = await import('three/webgpu'), { attribute, positionWorld, normalWorld, float, vec3, sin } = await import('three/tsl');
+  const { createClusterPool } = await import('/src/webgpu/cull/pool.js');
+  const W = 480, H = 270, errors = [], old = console.error;
+  console.error = (...a) => { errors.push(a.join(' ').slice(0, 800)); old(...a); };
+  const renderer = new T.WebGPURenderer({ canvas: new OffscreenCanvas(W, H), antialias: true });
+  await renderer.init();
+  if (!renderer.backend.isWebGPUBackend) return { skipped: 'no WebGPU adapter' };
+  renderer.backend.device.addEventListener('uncapturederror', e => errors.push(e.error.message.slice(0, 800)));
+  renderer.shadowMap.enabled = true;
+  const scene = new T.Scene(), cityRoot = new T.Group(); scene.add(cityRoot);
+  scene.background = new T.Color(0x88aacc);
+  const sun = new T.DirectionalLight(0xffffff, 3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 900 }); sun.shadow.bias = -.0005;
+  scene.add(sun, sun.target, new T.HemisphereLight(0xffffff, 0x445566, 1));
+  const pool = createClusterPool(cityRoot, scene, null, null, renderer);
+  // One plain material, one node material reading a custom attribute.
+  const wall = new T.MeshStandardMaterial({ vertexColors: true, roughness: .9 });
+  const land = new T.MeshStandardNodeMaterial({ roughness: 1 });
+  land.colorNode = vec3(.3, .45, .25).mul(attribute('tint', 'float')).mul(sin(positionWorld.x.mul(.4)).mul(.2).add(.8));
+  const road = new T.MeshBasicNodeMaterial({ side: T.DoubleSide }); road.colorNode = vec3(.2).add(normalWorld.y.mul(.1));
+
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const height = (x, z) => 14 * Math.sin(x / 260) * Math.cos(z / 210);
+  const mesh = () => ({ pos: [], norm: [], col: [], uv: [], idx: [] });
+  const quad = (m, o, u, v, n, c, k = 0) => {
+    const b = m.pos.length / 3;
+    for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { for (let i = 0; i < 3; i++) m.pos.push(o[i] + u[i] * s + v[i] * t); m.norm.push(...n); m.col.push(...c); m.uv.push(s, t + k); }
+    m.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  };
+  const pack = m => ({ pos: new Float32Array(m.pos), norm: new Float32Array(m.norm), col: new Float32Array(m.col), uv: new Float32Array(m.uv), idx: new Uint32Array(m.idx) });
+  const SIZE = 250, tiles = new Map();
+  function add(tx, tz) {
+    const walls = mesh(), roads = mesh(), handles = [], x0 = tx * SIZE, z0 = tz * SIZE;
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
+      const w = 18 + rnd() * 26, d = 18 + rnd() * 26, h = 8 + rnd() ** 3 * 90, x = x0 + i * 50 + 3, z = z0 + j * 50 + 3, y = height(x, z) - 6, c = [.4 + rnd() * .5, .4 + rnd() * .5, .4 + rnd() * .5];
+      const nu = 6, nv = Math.ceil(h / 3.3);
+      for (const [o, u, n] of [[[x, y, z + d], [w, 0, 0], [0, 0, 1]], [[x + w, y, z], [-w, 0, 0], [0, 0, -1]], [[x + w, y, z + d], [0, 0, -d], [1, 0, 0]], [[x, y, z], [0, 0, d], [-1, 0, 0]]])
+        for (let a = 0; a < nu; a++) for (let b = 0; b < nv; b++) { const s = (a + b) % 2 ? 1 : .55; quad(walls, o.map((p, k) => p + u[k] * a / nu + (k === 1 ? h * b / nv : 0)), u.map(p => p / nu), [0, h / nv, 0], n, c.map(p => p * s)); }
+      quad(walls, [x, y + h, z + d], [w, 0, 0], [0, 0, -d], [0, 1, 0], c);
+    }
+    const N = 40, pos = [], norm = [], tint = [], idx = [];
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = x0 + i * SIZE / N, z = z0 + j * SIZE / N; pos.push(x - x0, height(x, z), z - z0); norm.push(0, 1, 0); tint.push(.7 + .3 * rnd()); }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); }
+    for (let i = 0; i < 40; i++) for (const at of [46, 146]) {
+      const x = x0 + i * 6.25, z = z0 + at, y = height(x, z) + .4; quad(roads, [x, y, z + 5], [6.25, 0, 0], [0, 0, -7], [0, 1, 0], [1, 1, 1]);
+    }
+    const run = (...a) => { const it = pool.prepare(...a, new T.Object3D(), false); let s; do s = it.next(); while (!s.done); handles.push(s.value); };
+    run('wall', wall, true, true, pack(walls)); run('road', road, false, false, pack(roads));
+    // Stored around the tile corner, with an attribute the store does not know.
+    run('terrain', land, true, false, { pos: new Float32Array(pos), norm: new Float32Array(norm), idx: new Uint16Array(idx), offset: [x0, 0, z0], attributes: { tint: { array: new Float32Array(tint), itemSize: 1 } } });
+    tiles.set(tx + ',' + tz, handles); pool.stage(handles, tx, tz, SIZE, () => { for (const h of handles) h.ok = 1; });
+  }
+  const camera = new T.PerspectiveCamera(65, W / H, .3, 24000);
+  const plain = new T.RenderTarget(W, H, { depthBuffer: true, samples: 1 }), smooth = new T.RenderTarget(W, H, { depthBuffer: true, samples: 4 });
+  const frame = () => new Promise(requestAnimationFrame);
+  const place = ([x, z, up, yaw, pitch = 0]) => {
+    camera.position.set(x, height(x, z) + up, z); camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld();
+    sun.target.position.set(Math.round(x / 20) * 20, 0, Math.round(z / 20) * 20); sun.position.copy(sun.target.position).add(new T.Vector3(180, 300, 120));
+  };
+  const shoot = async rt => { renderer.setRenderTarget(rt); renderer.render(scene, camera); return renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H); };
+  // Until everything is uploaded and every pipeline exists, for both kinds of target.
+  const draw = async () => { await frame(); for (const rt of [plain, smooth]) { renderer.setRenderTarget(rt); renderer.render(scene, camera); } await renderer.backend.device.queue.onSubmittedWorkDone(); };
+  const whole = async () => { do await draw(); while (pool.pending || renderer.asyncPipelines.waiting); for (let i = 0; i < 5; i++) await draw(); };
+  for (let x = -3; x < 3; x++) for (let z = -3; z < 3; z++) add(x, z);
+  place([0, 0, 1.7, 0]); await whole();
+
+  // The culled picture comes first and directly after the camera jump, so stale choices would show.
+  async function compare(pose, samples = 1) {
+    const rt = samples > 1 ? smooth : plain;
+    place(pose);
+    await frame(); // Three draws a shadow map once per browser frame
+    pool.options.enabled = true; const a = await shoot(rt);
+    const stats = await pool.stats(camera), shadow = await pool.stats(sun.shadow.camera);
+    pool.options.enabled = false; const b = await shoot(rt); pool.options.enabled = true;
+    let far = 0, differ = 0; const seen = new Set();
+    for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); if (d) differ++; if (d > 8) far++; seen.add(a[i] << 8 | a[i + 1]); }
+    window.pair = [a, b].map(p => { const c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(p.buffer.slice(0, W * H * 4)), W, H), 0, 0); return c; });
+    const sum = (s, k) => s.reduce((n, p) => n + p[k], 0);
+    return { samples, far, differ, pixels: a.length / 4, tones: seen.size, clusters: sum(stats, 'clusters'), drawnClusters: sum(stats, 'drawnClusters'), triangles: sum(stats, 'triangles'), drawnTriangles: sum(stats, 'drawnTriangles'), shadowTriangles: sum(shadow, 'drawnTriangles') };
+  }
+  return { compare, errors, pool, add, whole, pipelines: renderer.asyncPipelines,
+    remove(tx, tz) { for (const h of tiles.get(tx + ',' + tz)) pool.free(h); tiles.delete(tx + ',' + tz); },
+    toggle(tx, tz, on) { for (const h of tiles.get(tx + ',' + tz)) h.vis.visible = on; } };
+}
+
+const server = http.createServer((req, res) => {
+  const url = decodeURIComponent(req.url.split('?')[0]), send = (type, body) => { res.writeHead(200, { 'content-type': type }); res.end(body); };
+  if (url === '/') return send('text/html', html);
+  if (url === '/scene.js') return send('text/javascript', 'export ' + start);
+  const file = path.join(root, url);
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return void res.writeHead(404).end();
+  send('text/javascript', fs.readFileSync(file));
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const browser = await launch();
+try {
+  const page = await browser.newPage();
+  page.on('pageerror', e => console.log(String(e)));
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.waitForFunction('window.city || window.failed', null, { timeout: 120000 });
+  assert.equal(await page.evaluate('window.failed || ""'), '');
+  const skipped = await page.evaluate('city.skipped');
+  if (skipped) console.log('[SKIP] ' + skipped);
+  else {
+    const check = async (name, pose, samples) => {
+      const r = await page.evaluate(([p, s]) => city.compare(p, s), [pose, samples]);
+      assert.deepEqual(await page.evaluate('city.errors'), [], name);
+      assert.ok(r.tones > 20 || name.includes('wall'), name + ': blank picture');
+      const cut = (a, b) => ((1 - a / b) * 100).toFixed(1) + '%';
+      console.log(`${r.differ && r.samples < 2 || r.far > 4 ? '[DIFF]' : '[PASS]'} ${name}: ${r.differ} of ${r.pixels} pixels differ, ${r.far} by more than 8. Removed ${cut(r.drawnClusters, r.clusters)} of ${r.clusters} clusters, ${cut(r.drawnTriangles, r.triangles)} of ${r.triangles} triangles. Shadow draws ${r.shadowTriangles}.`);
+      // SHOTS=folder keeps the two pictures of each pose side by side.
+      if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, name.replace(/\W+/g, '-') + '.png'), Buffer.from(await page.evaluate(async () => {
+        const c = new OffscreenCanvas(960, 270), x = c.getContext('2d'); pair.forEach((p, i) => x.drawImage(p, i * 480, 0));
+        let s = ''; for (const v of new Uint8Array(await (await c.convertToBlob()).arrayBuffer())) s += String.fromCharCode(v); return btoa(s);
+      }), 'base64'));
+      all.push(r); return r;
+    }, all = [];
+    await check('street', [-3, 20, 1.7, 0]);
+    await check('street, 4 samples', [-3, 20, 1.7, 0], 4);
+    for (const [i, yaw] of [.7, 2.4, 3.1, 4.6, 5.5].entries()) await check('fast turn ' + i, [-3, 20, 1.7, yaw]);
+    await check('turn, 4 samples', [-3, 20, 1.7, 3.1], 4);
+    // Half a metre from a wall, then a step past its corner in one frame.
+    const near = await check('behind a wall', [15, 1.5, 3, Math.PI]); await check('around the corner', [-3, 1.5, 3, Math.PI]);
+    for (let i = 0; i < 6; i++) await check('walk ' + i, [-600 + i * 230, 147 - i * 50, 1.7, i * 1.3, .1]);
+    await check('roof', [100, 100, 95, .8, -.5]); await check('bird', [0, 700, 350, 0, -.5]); await check('straight down', [0, 0, 300, 0, -1.5]);
+    // Tiles leave and arrive. Freed slots are reused by other tiles.
+    await page.evaluate(async () => { city.remove(0, 0); city.remove(-1, -1); city.toggle(-1, 0, false); await city.whole(); });
+    await check('tiles removed', [-3, 20, 1.7, 0]);
+    await page.evaluate(async () => { city.add(0, 0); city.add(4, 0); city.toggle(-1, 0, true); await city.whole(); });
+    await check('tiles added', [-3, 20, 1.7, 0]);
+    // The game draws one sample per pixel. With four, an edge may round differently, and a gap
+    // narrower than a pixel is only as sure as the occluder depth, which has one sample.
+    const share = all.reduce((s, r) => s + r.differ, 0) / all.reduce((s, r) => s + r.pixels, 0);
+    console.log(`${all.length} poses, ${(share * 100).toFixed(4)}% of pixels differ, pipelines built beside the frame: ${await page.evaluate('city.pipelines.built')}`);
+    assert.ok(all.every(r => r.samples > 1 ? r.far <= 4 && r.differ <= r.pixels * 5e-4 : !r.differ), 'culling changed the picture');
+    assert.ok(near.drawnTriangles < near.triangles * .4, 'nothing was hidden behind a wall');
+  }
+} finally { await browser.close(); server.close(); }

@@ -24,6 +24,8 @@ assert.ok(openShare(24) < openShare(22.5) && openShare(4) === .2, 'shops close o
 // Lamps come on around the real sunset, not when the sunset sky begins.
 assert.ok(lampLevel('sunset', 16.3, 17.3) < .3 && lampLevel('sunset', 17.6, 17.3) > .95);
 assert.equal(lampLevel('sunset', 12, 17.3), .6, 'a sunset chosen by hand');
+assert.deepEqual([7.25, 7.75, 9, 3].map(h => lampLevel('morning', h, 17.3, 7.72)), [1, 0, 0, 0], 'lamps go out at sunrise');
+assert.equal(lampLevel('morning', 7.3), 0, 'sun times not loaded yet');
 assert.deepEqual([lampLevel('night', 22, 17.3), lampLevel('noon', 12, 17.3)], [1, 0]);
 
 const lamp = { x: 0, z: 0, hx: 3, hz: 0, y: 5 };

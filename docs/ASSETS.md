@@ -96,7 +96,11 @@ Run `node scripts/textures/build-surface-scans.mjs` to download and verify the t
 | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel | Green, open cracks |
 | [Road Damaged](https://polyhaven.com/a/road_damaged) | Dimitrios Savva | Blue, ravelled and filled spots |
 
+The words 버스전용 on Seoul's central bus lanes are drawn in the road shader and placed by `public/structs/bus-words.js`. The city does not publish their layout, so the letter shapes, order and spacing of about 60 m are estimates.
+
 가까운 아스팔트, 차선, 경계석, 보도블록의 낡은 모습에 쓰는 선형 텍스처입니다. 건물 앞 마당과 광장의 화강석 판석에도 함께 씁니다. 모든 기기에서 쓰며 크기는 112 KB입니다. 데스크톱의 높음 이상 화질은 가까운 곳의 잔무늬를 위해 몇 번 더 읽습니다. 주소에 `?roadage=0`을 붙이면 꺼집니다. 보수 자국, 균열, 얼룩의 자리와 동네별 보도블록 종류는 실측이 아니라 추정입니다.
+
+서울 중앙버스차로의 "버스전용" 글자는 도로 셰이더가 그리고 `public/structs/bus-words.js`가 자리를 정합니다. 실제 배치는 공개 자료가 없어 글자 모양, 순서, 약 60 m 간격은 추정입니다.
 
 ### Measured daylight and local glazing / 도시 환경광과 창문 반사
 

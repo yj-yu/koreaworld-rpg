@@ -5,6 +5,7 @@ import {wolyeongji} from './wolyeongji.js';
 import {paintKey} from '../traffic-ext/paint-key.js';
 import {insideYeoui,yeouiGrade,yeouiPortal} from './yeoui.js';
 import {junctionMark,roadMarkings} from './road-markings.js';
+import {busWords} from './bus-words.js';
 import {stripeSignature,setPaint,deckPaint,neighbourCrossings,entrances,forkEdges,CROSSING_FITS,fitCrossings} from './road-paint.js';
 import { prepareRamp, donghoArm, donghoGrade } from './ramp-curves.js';
 import { deckCap, easeGrade, sadangGrade, supportSpan } from './overpass-grades.js';
@@ -436,6 +437,8 @@ export function mk(I, b, h) {
       marks={...marks,diagonals:forks.diagonals,cornerFace};
     if(forks?.oldForecourt && marks?.undivided)
       marks.undivided=marks.undivided.filter(arm=>arm.paths!==forks.oldForecourt);
+    const words=marks && paint && !forks?.fitted && busWords(paint.ribbons,road,marks.crossings);
+    if(words?.length)marks={...marks,words};
     const cutEnd=road.detail?.length;
     if (marks) hdPaint.applyHdPaint(road,marks,deckStart,han,paint?.removed,surface?.source,below,end);
     if(!forks?.fitted)paint?.clear(road,deckStart,end);

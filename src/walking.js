@@ -66,6 +66,7 @@ export function createWalking(
     dt = Mn(.1, Mx(0, Number(dt) || 0)); if (!dt) return;
     if(st.airRide)return;
     const person = getPerson();
+    if(st.airBail){st.airBail=false;fleet.deployParachute(person,true);}
     if (fleet.paraOpen) {
       const y0 = P.y;
       if (fleet.updateParachuteMotion(person, keys, dt, velVec)) {

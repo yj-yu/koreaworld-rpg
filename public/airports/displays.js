@@ -40,7 +40,7 @@ export function gateDisplays(T,root,stand,pt,field) {
     ctx.fillText(text,x,y,width);
   };
   stand.status=(run,state)=>{
-    const {screened,checking,open,boarded,exit,manual,incoming}=state;
+    const {screened,checking,open,boarded,exit,manual,occupied,incoming}=state;
     // Both the seating and its monitors are behind the fuselage.
     stand.cabin.geometry.setDrawRange(0,state.inCabin?Infinity:0);
     g.setDrawRange(0,state.inCabin?Infinity:hallIndices);
@@ -48,7 +48,7 @@ export function gateDisplays(T,root,stand,pt,field) {
     stand.barrier.visible=!open;
     const step=Math.min(10,Math.floor(checking/scanSeconds*10));
     const english=document.documentElement?.lang==='en';
-    const key=[english,run.slot,run.left,screened,step,open,boarded,exit,manual,incoming].join('/');
+    const key=[english,run.slot,run.left,screened,step,open,boarded,exit,manual,occupied,incoming].join('/');
     if(last===key)return;
     last=key;
     if(!boarded && !exit && run.elapsed>=closes) {
@@ -76,7 +76,7 @@ export function gateDisplays(T,root,stand,pt,field) {
     if(!exit && !incoming)label(run.time,738,331,39,'white');
     ctx.textAlign='left';
     label(exit?tr('도착했습니다'):headline,36,433,48,'white');
-    label(exit?tr('탑승교로 이동하세요'):tr(manual?'직접 조종':'자동 출발')+'   '+run.left+'s',36,520,52,green);
+    label(exit?tr('탑승교로 이동하세요'):tr(occupied?'조종사와 함께 출발':manual?'직접 조종':'자동 출발')+'   '+run.left+'s',36,520,52,green);
     // Use the gate's timetable even when the slot rolls over before boarding.
     label(english?'DEPARTURES':'출발 안내   DEPARTURES',27,622,38,'white');
     ctx.textAlign='right';

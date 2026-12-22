@@ -23,7 +23,7 @@ const gameFiles = {
 const keep = new Set(['seoul-boot-preload', 'seoul-shared-chunk-worker', 'seoul-split-r2-assets']);
 export default {
   ...base,
-  define: { ...base.define, __PACKED_SKY__: 'true' },
+  define: { ...base.define, __PACKED_SKY__: 'false' },
   resolve: { alias: webgpuAlias },
   // The other plugins rewrite WebGLRenderer sources this build does not contain.
   plugins: [webgpuPlugin(), ...base.plugins.filter(p => keep.has(p.name)), gameFiles],

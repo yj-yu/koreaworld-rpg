@@ -1,0 +1,103 @@
+// Three versions of a street prop: the list matches the files, and each instance draws the one that fits its distance, the
+// picture quality and the zoom, from one draw call.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { attachLevels, createLevelPage, reach, useThree } from '../public/app-ext/prop-levels.js';
+import { propLevels } from '../scripts/prop-levels.mjs';
+
+const { list, text, faults } = propLevels();
+assert.deepEqual(faults, []);
+assert.equal(readFileSync('public/data/prop-levels.json', 'utf8'), text, 'run node scripts/prop-levels.mjs');
+
+const wait = () => new Promise(r => setTimeout(r, 5));
+const box = n => { // n boxes in the same place: a version is told apart by its triangles
+  const g = new THREE.BoxGeometry(1, 1, 1), I = [...g.index.array];
+  g.setIndex(Array.from({ length: n }, () => I).flat());
+  g.deleteAttribute('uv'); g.computeBoundingSphere();
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(72).fill(1), 3));
+  return g;
+};
+const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(); scene.add(sun);
+const camera = new THREE.PerspectiveCamera(60, 16 / 9, .1, 4000);
+camera.updateMatrixWorld();
+const R = reach(2 * (Math.sqrt(.75) + .01));
+const at = [R.hi - 1, R.hi + 1, R.far + 1, R.end + 9];
+const make = () => {
+  const m = new THREE.InstancedMesh(box(2), new THREE.MeshStandardMaterial({ vertexColors: true }), 8);
+  at.forEach((d, i) => { m.setMatrixAt(i, new THREE.Matrix4().setPosition(0, 0, -d)); m.setColorAt(i, new THREE.Color(i / 8, 0, 0)); });
+  m.count = 4; scene.add(m);
+  return m;
+};
+const draw = page => { page.onBeforeRender(null, scene, camera); return [...page._multiDrawCounts.slice(0, page._multiDrawCount)].map(n => n / 36); };
+
+// A code-made mesh, its detailed version fetched on demand and larger than anything planned for.
+{
+  const mesh = make(); let asked = 0;
+  sun.castShadow = false;
+  const levels = attachLevels({ THREE, scene, mesh, far: box(1), hi: async () => { asked++; return box(5); } });
+  await wait();
+  const page = levels.page.mesh;
+  assert.ok(!mesh.layers.test(camera.layers) && mesh.visible && mesh.count === 4, 'only the drawing moves to the page');
+  assert.deepEqual(draw(page), [2, 2, 1], 'low quality: standard up close, nothing past two pixels');
+  await wait(); assert.equal(asked, 0, 'low quality never fetches the detailed version');
+  sun.castShadow = true;
+  assert.deepEqual(draw(page), [2, 2, 1]); await wait();
+  assert.equal(asked, 1);
+  assert.deepEqual(draw(page), [5, 2, 1]);
+  camera.fov = 20; camera.updateProjectionMatrix();
+  assert.deepEqual(draw(page), [5, 5, 5, 1], 'zooming in brings the better versions and the smallest prop back');
+  camera.fov = 60; camera.updateProjectionMatrix();
+  assert.ok(Math.abs(page._colorsTexture.image.data[4] - 1 / 8) < 1e-6);
+  mesh.count = 1; assert.deepEqual(draw(page), [5], 'follows the mesh');
+  mesh.visible = false; assert.deepEqual(draw(page), []);
+  levels.dispose(); assert.ok(!page.parent && mesh.layers.test(camera.layers));
+  scene.remove(mesh);
+}
+// Model files: the detailed version goes into the space the list keeps for it, without a new page.
+{
+  const mesh = make(), hi = box(4);
+  const page = createLevelPage({ THREE, scene, material: mesh.material, cap: 16, name: 'x', share: true,
+    sources: [{ mesh, far: box(1), room: [24, 144], load: async () => hi }] });
+  page.sync(); page.show(true);
+  const g = page.mesh.geometry;
+  draw(page.mesh); await wait();
+  assert.deepEqual(draw(page.mesh), [4, 2, 1]);
+  assert.equal(page.mesh.geometry, g);
+  assert.ok(g.index.updateRanges.length === 1 && mesh.geometry.attributes.position.array.buffer === g.attributes.position.array.buffer);
+  page.dispose(); scene.remove(mesh);
+}
+// Morphing meshes are split over three instanced meshes that keep each instance's weight.
+{
+  const m = make(), mesh = new THREE.InstancedMesh(box(2), m.material, 8);
+  scene.remove(m);
+  const morph = g => { g.morphAttributes.position = [g.attributes.position.clone()]; return g; };
+  morph(mesh.geometry); mesh.updateMorphTargets();
+  at.forEach((d, i) => { mesh.setMatrixAt(i, new THREE.Matrix4().setPosition(0, 0, -d)); mesh.setMorphAt(i, { morphTargetInfluences: [i / 4] }); });
+  mesh.count = 4; mesh.name = 'fold'; scene.add(mesh);
+  useThree(THREE);
+  const levels = attachLevels({ scene, mesh, far: morph(box(1)), hi: () => morph(box(3)) });
+  await wait(); scene.onBeforeRender(null, scene, camera); await wait(); scene.onBeforeRender(null, scene, camera);
+  const [hi, std, far] = ['hi', 'std', 'far'].map(t => scene.getObjectByName('fold-' + t));
+  assert.deepEqual([hi.count, std.count, far.count], [1, 1, 1]);
+  const w = { morphTargetInfluences: [0] }; far.getMorphAt(0, w);
+  assert.equal(w.morphTargetInfluences[0], .5);
+  levels.dispose(); assert.ok(!hi.parent && mesh.layers.test(camera.layers));
+}
+// So are meshes whose shader reads the instance attributes, and every mesh where multi-draw is missing.
+for (const split of [true, false]) {
+  const mesh = make(), renderer = { extensions: { has: () => false } };
+  mesh.name = 'plain'; scene.remove(mesh);
+  const levels = attachLevels({ scene, mesh, split, far: box(1), hi: () => box(3) });
+  await wait();
+  if (!split) { levels.page.mesh.onBeforeRender(renderer, scene, camera); assert.equal(levels.page.mesh._multiDrawCount, 0); await wait(); assert.ok(!levels.page.mesh.visible); }
+  const look = async () => { for (let i = 0; i < 2; i++) { scene.onBeforeRender(renderer, scene, camera); await wait(); } return ['hi', 'std', 'far'].map(t => scene.getObjectByName('plain-' + t)); };
+  assert.ok((await look()).every(m => !m?.visible), 'nothing while the mesh is out of the scene');
+  scene.add(mesh);
+  const tiers = await look(), c = new THREE.Color();
+  assert.deepEqual(tiers.map(m => m.visible && m.count), [1, 1, 1]);
+  tiers[2].getColorAt(0, c); assert.ok(Math.abs(c.r - 2 / 8) < 1e-6);
+  levels.dispose(); scene.remove(mesh);
+  assert.ok(tiers.every(m => !m.parent) && mesh.layers.test(camera.layers));
+}
+console.log(`[PASS] prop versions: ${Object.keys(list).length} props listed, distance, quality, zoom, late detail, morphs, split meshes and cleanup`);

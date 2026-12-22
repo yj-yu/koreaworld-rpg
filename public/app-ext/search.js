@@ -139,6 +139,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
         en && (rmAll(i).includes(en) || enOf(i).includes(en)));
     };
   }
+  // Parts of a place (an airport's runways and terminals) rank after every other prefix match.
+  const sub = (i, score) => i.sub && score >= 1e6 && score < 2e6 ? score + 9e5 : score;
   const find = (q, c = tab) => {
     init();
     q = fold(q);
@@ -146,7 +148,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     for (const i of db) {
       if (c !== 'a' && i[2] !== c) continue;
       if (!q || accepts(i))
-        matches.push({ row: i, score: rankSearchMatch(i, q, dist(i), latin ? enOf(i) : '') });
+        matches.push({ row: i, score: sub(i, rankSearchMatch(i, q, dist(i), latin ? enOf(i) : '')) });
     }
     matches.sort((a, b) => a.score - b.score);
     const results = [];

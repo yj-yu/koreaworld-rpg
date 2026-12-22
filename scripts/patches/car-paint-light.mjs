@@ -34,6 +34,11 @@ if(n>=.05&&vPool.w>0.&&(k<.5||abs(k-6.)<.2)){
   vec3 strip=mix(vec3(.29,.53,.92),T,pane*pane);
   vec3 bounce=(.12+.64*f)*strip*(wall*wall+.82*trim);
   vec3 sheen=sqrt(a)*(bounce+.12*c+vec3(.042,.072,.105)*(.34+f));
+#ifdef CAR_CABIN
+  // under a clear coat (car-coat.mjs) the lamp is a small bright point, and the lacquer mirrors the street by itself
+  lamp=T*a*(c*(.84*nl+.26)+.9*pow(max(dot(normal,normalize(V+L)),0.),420.));
+  sheen=sqrt(a)*.12*c;
+#endif
   totalEmissiveRadiance+=(lamp+sheen)*n*smoothstep(.25,.67,p.y);
 }`, false).trim(),
 ];

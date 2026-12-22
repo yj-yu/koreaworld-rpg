@@ -64,4 +64,21 @@ for (const part of [null, { n: 'body' }]) {
   assert.equal(sh.uniforms.fleetBrake === built.fleetBrake, !!part, 'player braking does not light parked cars');
 }
 assert.equal(fleetBrake.value, 0);
+
+// Traffic cars roll the whole wheel: no spoke or hub is left standing inside a turning tyre (blue is flipped below zero on rolling vertices).
+const { wheelAxes } = (await import('../public/traffic-ext/sign-wheel.js')).default({});
+for (const [id, fin] of [['sedan_mid', 15922423], ['sedan_c', 15922423], ['sedan_l', 15922423], ['suv_c', 15922423], ['suv_mid', 15922423],
+  ['kcar_box', 15922423], ['kcar_box', 'hatch'], ['suv_mid', 'van'], ['police_ev', 'default'], ['shuttle', 'default']]) for (const tier of ['', '~std', '~far']) {
+  const src = parkedGeometry(id, fin + tier, true);
+  if (!src) continue;
+  const g = src.clone(), { A, uB } = wheelAxes(g), { position: P, color: C } = g.attributes;
+  let rolls = 0, stands = 0;
+  for (let i = 0; i < g.index.count; i += 3) {
+    const v = [0, 1, 2].map(k => g.index.getX(i + k)), r = v.map(a => Math.min(...A.map(z => Math.hypot(P.getZ(a) - z, P.getY(a) - uB[0]))));
+    if (v.every(a => C.getZ(a) < 0)) rolls++;
+    else if (Math.min(...r) < uB[1] * .3 && Math.max(...r) < uB[1] * .8 && v.every(a => Math.abs(P.getX(a)) > uB[2])) stands++;
+  }
+  assert.ok(rolls > 200, `${id}:${fin}${tier} wheels turn (${rolls})`);
+  assert.equal(stands, 0, `${id}:${fin}${tier} standing spokes`);
+}
 console.log('[PASS] car exterior, fleet, traffic, GLBs, minified shaders');

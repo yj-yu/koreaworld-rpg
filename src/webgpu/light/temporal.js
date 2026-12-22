@@ -1,0 +1,122 @@
+// Smooth edges and full resolution from several jittered frames.
+// Adapted from TAAUNode in Three r187 (three/addons/tsl/display/TAAUNode.js, MIT, Three.js authors). Changes:
+// history remembers which pixels moved on their own, so ground that a walker or car just left does not keep its colour,
+// taps stop at the border of the picture, and a resolution step keeps the history.
+import { DepthTexture, HalfFloatType, LinearFilter, Matrix4, Node, NodeMaterial, NodeUpdateType, QuadMesh, RenderTarget, RendererUtils, Vector2, WebGLCoordinateSystem } from 'three/webgpu';
+import { Fn, OnAfterRenderPipeline, OnBeforeRenderPipeline, context, exp, float, ivec2, luminance, max, min, mix, passTexture, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
+import { clipAABB, computeHaltonOffsets, flickerReduction, sampleCurrentDepth, samplePreviousDepth } from 'three/addons/tsl/utils/TAAUtils.js';
+
+const quad = new QuadMesh(), canvas = new Vector2(), offsets = computeHaltonOffsets(32);
+export class Temporal extends Node {
+  static get type() { return 'Temporal'; }
+  constructor(image, depth, motion, camera) {
+    super('vec4');
+    this.updateBeforeType = NodeUpdateType.FRAME;
+    Object.assign(this, { image, depth, motion, camera, index: 0, saved: undefined });
+    const target = name => { const t = new RenderTarget(1, 1, { depthBuffer: false, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter }); t.texture.name = name; return t; };
+    this.result = target('light.temporal'); this.history = target('light.history');
+    this.lastDepth = new RenderTarget(1, 1, { depthBuffer: false, depthTexture: new DepthTexture() });
+    this.material = new NodeMaterial(); this.material.name = 'light.temporal';
+    this.jitter = uniform(new Vector2()); this.fresh = uniform(1);
+    this.nearFar = uniform(new Vector2());
+    this.steady = new Matrix4(); this.lastSteady = new Matrix4();
+    for (const k of ['view', 'world', 'unproject', 'lastWorld', 'lastUnproject', 'here', 'there']) this[k] = uniform(new Matrix4());
+    this.textureNode = passTexture(this, this.result.texture);
+  }
+  getTextureNode() { return this.textureNode; }
+  updateBefore({ renderer }) {
+    const { camera } = this;
+    this.lastWorld.value.copy(this.world.value); this.lastUnproject.value.copy(this.unproject.value);
+    this.nearFar.value.set(camera.near, camera.far);
+    this.world.value.copy(camera.matrixWorld); this.view.value.copy(camera.matrixWorldInverse);
+    this.unproject.value.copy(camera.projectionMatrixInverse);
+    // Take a drawn point to its place without jitter, now and in the last frame, as if the world stood still.
+    this.here.value.multiplyMatrices(this.steady, camera.projectionMatrixInverse);
+    this.there.value.copy(this.lastWorld.value).invert().premultiply(this.lastSteady).multiply(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+    this.lastSteady.copy(this.steady);
+    renderer.getDrawingBufferSize(canvas);
+    if (this.result.width !== canvas.x || this.result.height !== canvas.y) {
+      this.result.setSize(canvas.x, canvas.y); this.history.setSize(canvas.x, canvas.y);
+      this.fresh.value = 1;
+    }
+    this.saved = RendererUtils.resetRendererState(renderer, this.saved);
+    renderer.setRenderTarget(this.result);
+    quad.material = this.material; quad.name = this.material.name;
+    quad.render(renderer);
+    renderer.setRenderTarget(null);
+    renderer.copyTextureToTexture(this.result.texture, this.history.texture);
+    const from = this.depth.value, { width, height } = from.image;
+    if (this.lastDepth.width !== width || this.lastDepth.height !== height) this.lastDepth.setSize(width, height);
+    renderer.copyTextureToTexture(from, this.lastDepth.depthTexture);
+    this.fresh.value = 0;
+    RendererUtils.restoreRendererState(renderer, this.saved);
+  }
+  setup(builder) {
+    const { camera, image, depth, motion } = this;
+    depth.build(builder); motion.build(builder); image.build(builder);
+    // Shift the camera by part of a pixel, another part every frame. Setup runs again for each step that reads
+    // the result, but the shift may happen once only.
+    const state = builder.context.renderPipelineState;
+    if (state && !state.viewOffsetOwner) {
+      state.viewOffsetOwner = this;
+      OnBeforeRenderPipeline(() => {
+        const { width, height } = image.passNode.renderTarget, o = offsets[this.index];
+        camera.updateProjectionMatrix();
+        this.steady.copy(camera.projectionMatrix);
+        this.jitter.value.set(o[0] - .5, o[1] - .5);
+        camera.setViewOffset(width, height, o[0] - .5, o[1] - .5, width, height);
+      });
+      OnAfterRenderPipeline(() => { camera.clearViewOffset(); this.index = (this.index + 1) % offsets.length; });
+    }
+    this.lastDepth.depthTexture.format = depth.value.format;
+    this.lastDepth.depthTexture.type = depth.value.type;
+    const gl = camera.coordinateSystem === WebGLCoordinateSystem;
+    const history = texture(this.history.texture), lastDepth = texture(this.lastDepth.depthTexture);
+
+    this.material.contextNode = context(builder.getSharedContext());
+    this.material.fragmentNode = Fn(() => {
+      const at = uv(), size = vec2(image.size()).toVar(), pixel = at.mul(size).toVar();
+      // The drawn sample nearest to this output pixel.
+      const nearest = pixel.sub(this.jitter.add(.5)).round().toVar();
+      const around = sampleCurrentDepth(depth, nearest.clamp(vec2(1), size.sub(2)), this.nearFar);
+      const close = around.get('closestDepth'), deep = around.get('farthestDepth');
+      const shift = min(vec2(2), max(vec2(-2), motion.load(ivec2(around.get('closestPositionTexel'))).xy)).mul(vec2(.5, -.5)).toVar();
+      const speed = shift.mul(size).length(), was = at.sub(shift).toVar();
+      // The part of the motion that the camera does not explain: people, cars, doors.
+      const spot = vec2(around.get('closestPositionTexel')).add(.5).div(size), z = gl ? close.mul(2).sub(1) : close;
+      const point = vec4(spot.x.mul(2).sub(1), spot.y.mul(-2).add(1), z, 1).toVar();
+      const here = this.here.mul(point), there = this.there.mul(point);
+      const own = here.xy.div(here.w).sub(there.xy.div(there.w)).mul(vec2(.5, -.5)).sub(shift).mul(size).length().sub(.1).max(0).toVar();
+      const before = samplePreviousDepth(lastDepth, was, this.lastUnproject, this.lastWorld, this.view, this.nearFar, camera);
+      const inside = was.greaterThanEqual(0).all().and(was.lessThanEqual(1).all());
+      const gap = close.sub(before).toVar();
+      const kept = inside.and(deep.sub(close).greaterThan(.001).or(gap.lessThanEqual(.0005))).and(this.fresh.lessThan(.5));
+
+      // Rebuild the current picture from nine samples, and learn which colours are possible here.
+      const sum = vec4(0).toVar(), weight = float(0).toVar(), m1 = vec4(0).toVar(), m2 = vec4(0).toVar();
+      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+        const tap = nearest.add(vec2(x, y)).clamp(vec2(0), size.sub(1)).toVar();
+        const d = pixel.sub(tap.add(.5).add(this.jitter)), w = exp(d.dot(d).mul(-2.29)).toVar();
+        // This order turns an undefined colour into black. One such pixel would white out the whole glow.
+        const c = min(vec4(512), max(vec4(0), image.load(ivec2(tap)))).toVar();
+        sum.addAssign(c.mul(w)); weight.addAssign(w); m1.addAssign(c); m2.addAssign(c.mul(c));
+      }
+      const now = sum.div(weight.max(1e-5)).toVar(), mean = m1.div(9).toVar();
+      const fast = speed.div(128).saturate().toVar();
+      const spread = m2.div(9).sub(mean.mul(mean)).max(0).sqrt().mul(mix(.5, 1, fast.oneMinus().pow(2))).toVar();
+      const past = max(vec4(0), history.sample(was)).toVar(), old = vec4(past.rgb, 1).toVar();
+      const clipped = clipAABB(vec4(mean.rgb, 1), old, mean.sub(spread), mean.add(spread)).toVar();
+      // Something else crossed this place a moment ago and is gone. The memory fades over a few frames.
+      const uncovered = past.a.sub(own).smoothstep(.1, .5).toVar();
+      // A wire or lane line thinner than a pixel is missed by some frames. Do not clip it away while all is still.
+      const thin = luminance(now.rgb).sub(luminance(mean.rgb)).abs().div(luminance(mean.rgb).max(1e-4)).smoothstep(0, .2);
+      const lock = inside.and(gap.abs().lessThan(.0005)).select(thin, float(0)).mul(uncovered.oneMinus()).mul(speed.smoothstep(.02, 1).oneMinus());
+      const amount = max(float(.03).add(fast), uncovered.mul(.9)).saturate();
+      const out = flickerReduction(vec4(now.rgb, 1), mix(clipped, old, lock), kept.select(amount, float(1)));
+      return vec4(out.rgb, max(own, past.a.mul(.6)).mul(this.fresh.oneMinus()));
+    })();
+    this.material.needsUpdate = true;
+    return this.textureNode;
+  }
+  dispose() { super.dispose(); this.result.dispose(); this.history.dispose(); this.lastDepth.dispose(); this.material.dispose(); }
+}

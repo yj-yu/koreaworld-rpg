@@ -4,6 +4,10 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkout, linesOf, oid } from './checkout.mjs';
+import { freshness, fetchPair } from './fresh.mjs';
+
+export { checkout };
 
 const repo = 'repos/yj-yu/koreaworld-rpg/';
 const query = `query Review($number: Int!) {
@@ -17,7 +21,6 @@ const query = `query Review($number: Int!) {
     }
   }
 }`;
-const oid = v => /^[0-9a-f]{40}$/.test(v);
 function requireCheck(ok, reason) {
   if (!ok) throw new Error(reason);
 }
@@ -58,17 +61,6 @@ function snapshot(data, number) {
   requireCheck(parents.length === 2 && parents[0] === base && parents[1] === head, 'Merge is out of date');
   requireCheck(pr.mergeStateStatus === 'CLEAN', 'GitHub has pending or blocking checks');
   return { base, head, merge: merge.oid };
-}
-
-function linesOf(log) {
-  return log.split(/\r?\n/).map(line => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, '').trim());
-}
-
-// A later echo of a SHA is not proof of the first checkout.
-export function checkout(log) {
-  const lines = linesOf(log);
-  const i = lines.findIndex(line => /^\[command\](?:.*\/)?git log -1 --format=%H$/.test(line));
-  return i >= 0 && oid(lines[i + 1]) ? lines[i + 1] : null;
 }
 
 const success = job => job?.status === 'completed' && job.conclusion === 'success';
@@ -180,8 +172,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const [, , id, dir] = process.argv;
     requireCheck((id === '--queue' || /^[1-9]\d*$/.test(id)) && process.argv.length <= 4,
       'node tools/review/check.mjs PR_NUMBER|--queue [LOG_DIRECTORY]');
-    // Load the selection rules only here. fresh.mjs imports checkout() from this file.
-    const { freshness, fetchPair } = await import('./fresh.mjs');
     const api = github(dir, at => { fetchPair(at.number); return freshness(at); });
     const numbers = id === '--queue' ? api.numbers() : [Number(id)];
     if (!numbers.length) console.log('열린 PR 없음 / No open PRs to main');

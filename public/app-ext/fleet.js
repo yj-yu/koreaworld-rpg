@@ -160,7 +160,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     fleetNight.value = fleetBrake.value = 0;
   }
   function updateLamps() {
-    fleetNight.value = st.mode === 'drive' && !isAir(currentId) && !st.car.wrecked ? LAMP_N[globalThis.__game?.env?.tod] ?? 0 : 0;
+    fleetNight.value = st.mode === 'drive' && !isAir(currentId) && !st.car.wrecked ? Math.max(LAMP_N[globalThis.__game?.env?.tod] ?? 0, globalThis.__game?.env?.dark || 0) : 0;
     pool.visible = fleetNight.value > .1;
   }
   const garageEl = D.getElementById(FC[15]);
@@ -202,6 +202,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       parked = null;
       st.car.ai = null;
     }
+    st.airPilot=null;
     currentId = id;
     if (activeModel) { root.remove(activeModel); disposeObject3D(activeModel); }
     const model = createAircraft(id) || FleetModels.create(id);
@@ -381,7 +382,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       }
     }
     if(st.airRide) {
-      st.airRide.step(dt,scene,createAircraft,coll,velVec);
+      st.airRide.step(dt,scene,createAircraft,coll,velVec,sAt);
       return;
     }
     if(coll?.airport?.pushback(st,dt)) {
@@ -395,6 +396,10 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     root.visible = true;
     if (isAir(currentId) && activeModel) updateAircraft(root, currentId, st.car, keys, dt, (x, z) => sAt(x, z, st.car.pos.y, 1.8), clampWorld, velVec, coll);
     else updateGroundVehicle(dt, keys, velVec);
+    if(st.airPilot) {
+      const c=st.car, h=c.pos.y-sAt(c.pos.x,c.pos.z,c.pos.y);
+      st.airPilot.gear=h>=25?0:h>.35?1:abs(c.speed)>1?2:3;
+    }
     st.pos.copy(st.car.pos); st.yaw = st.car.yaw + PI;
   }
 
@@ -443,6 +448,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       onToast(fmt(hint, { n: sp.name, i: sp.icon }));
     },
     dismount() {
+      st.airPilot=null;
       const {pos,yaw}=st.car;
       const bail=isAir(currentId) && pos.y>sAt(pos.x,pos.z,pos.y)+6;
       st.car.drift=st.car.speed=0;

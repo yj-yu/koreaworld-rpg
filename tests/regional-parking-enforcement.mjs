@@ -77,8 +77,9 @@ const tb = bb(imOf('tow')), kb = bb(imOf('truck'));
 const ext = b => b.max.z - b.min.z;
 console.log(`[info] tow mesh ${ext(tb).toFixed(2)} m long, ${(tb.max.y).toFixed(2)} m high; 1 t truck ${ext(kb).toFixed(2)} m`);
 assert.ok(ext(tb) > 6.8 && ext(tb) < 7.8 && ext(tb) > ext(kb) + 1.5, 'tow truck shape baked (about 7.3 m)');
+// The rebuilt tow truck (scripts/lib/fleet-bake/trucks.js tow) ends its deck at z -3.18 and its boom tip and winch drums at -3.25 to -3.32.
 { const g = imOf('tow').geometry, p = g.attributes.position, c = g.attributes.color; let amber = 0, boom = 0;
-  for (let i = 0; i < p.count; i++) { if (p.getY(i) > 1.5 && Math.abs(c.getX(i) - 0.62) < 0.03 && Math.abs(c.getY(i) - 0.3) < 0.03 && c.getZ(i) < 0.03) amber++; if (p.getZ(i) < -3.5 && p.getY(i) > 1.8) boom++; }
+  for (let i = 0; i < p.count; i++) { if (p.getY(i) > 1.5 && Math.abs(c.getX(i) - 0.62) < 0.03 && Math.abs(c.getY(i) - 0.3) < 0.03 && c.getZ(i) < 0.03) amber++; if (p.getZ(i) < -3.2 && p.getY(i) > 1.8) boom++; }
   assert.ok(amber >= 8 && boom >= 4, `amber beacon (${amber}) and boom (${boom}) vertices`); }
 { const C = imOf('enforce').instanceColor.array; for (let i = 0; i < 2; i++) assert.ok(C[i * 3] > 1.5 && Math.floor((C[i * 3 + 2] - 2) / 256) === 6, 'enforce slot packed livery pattern 6'); }
 // Seoul: none

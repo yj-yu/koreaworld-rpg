@@ -3,6 +3,8 @@ import * as ground from './ports/ground.js';
 import * as facade from './ports/facade.js';
 import * as water from './ports/water.js';
 import * as life from './ports/life.js';
+import { portEach } from './ports/facade-patch.js';
+import { portText } from './ports/water-glsl.js';
 import { ShaderLib } from 'three/src/renderers/shaders/ShaderLib.js';
 
 const areas = [ground, facade, water, life];
@@ -11,9 +13,12 @@ const glsl = areas.flatMap(a => a.glsl), patched = areas.flatMap(a => a.patched)
 export const unported = globalThis.__koopUnported = new Map();
 export const missing = key => unported.set(key, (unported.get(key) || 0) + 1);
 
-export const findPort = material => glsl.find(([is]) => is(material))?.[1];
+// A whole shader no area claims runs from its own GLSL. The empty one is a clone about to be filled.
+const portWhole = material => portText(material, { onError: e => { console.warn('[webgpu]', material.name, e.message); missing(material.name || Object.keys(material.uniforms).join(',')); } });
+export const findPort = material => glsl.find(([is]) => is(material))?.[1] || (material.fragmentShader ? portWhole : () => {});
 
 const BASE = { MeshStandardMaterial: 'standard', MeshPhysicalMaterial: 'physical', MeshLambertMaterial: 'lambert', MeshBasicMaterial: 'basic', MeshPhongMaterial: 'phong', MeshToonMaterial: 'toon', PointsMaterial: 'points', SpriteMaterial: 'sprite', LineBasicMaterial: 'basic', MeshDepthMaterial: 'depth' };
+const EACH = new Set(['MeshStandardMaterial', 'MeshPhysicalMaterial', 'MeshLambertMaterial', 'MeshBasicMaterial']);
 // The node renderer converts built-in materials and drops onBeforeCompile. Run the patch on Three's own
 // source once, only to collect its uniform objects and to recognise it, then apply the port.
 export function portPatch(node, material, renderer) {
@@ -21,7 +26,8 @@ export function portPatch(node, material, renderer) {
   if (!lib || !Object.hasOwn(material, 'onBeforeCompile')) return;
   const shader = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader, defines: material.defines || {} };
   try { material.onBeforeCompile(shader, renderer); } catch (e) { console.warn('[webgpu] patch', material.name, e); }
-  const port = patched.find(([is]) => is(shader, material))?.[1];
+  // A patch no area claims runs from its own GLSL, with uniforms per material: landmarks and many small props.
+  const port = patched.find(([is]) => is(shader, material))?.[1] || (EACH.has(material.type) && portEach);
   if (port) port(node, shader, material);
   else missing('patch ' + (material.name || Object.keys(shader.uniforms).join(',') || material.type).slice(0, 80));
 }

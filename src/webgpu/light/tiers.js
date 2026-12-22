@@ -1,0 +1,67 @@
+// One pipeline for every device. A tier only changes numbers, never the look it aims for.
+//   pixelRatio  cap on canvas pixels per CSS pixel
+//   scale       part of the canvas resolution the world is drawn at, rebuilt over frames by the temporal pass
+//   minScale    how far adaptive resolution may go down
+//   cascades    half width in metres of each sun shadow box, nearest first
+//   shadowMap   texels along one side of a box
+//   shadowEvery frames between updates of each box. Far boxes change slowly
+//   ao          horizon samples, 0 is off. aoScale is relative to the world resolution
+//   reflections ray steps for wet roads and glass, 0 is off
+//   bloom       resolution of the glow around lamps, 0 is off
+//   sharpen     strength of the last sharpening step
+export const TIERS = {
+  top: { pixelRatio: 1.5, scale: 1, minScale: .67, cascades: [18, 80, 330, 1100], shadowMap: 2048, shadowEvery: [1, 1, 3, 8], ao: 16, aoScale: .5, reflections: 30, bloom: .5, sharpen: .35 },
+  high: { pixelRatio: 1.5, scale: .85, minScale: .6, cascades: [22, 110, 520], shadowMap: 2048, shadowEvery: [1, 2, 6], ao: 12, aoScale: .5, reflections: 0, bloom: .5, sharpen: .45 },
+  medium: { pixelRatio: 1.25, scale: .75, minScale: .55, cascades: [30, 240], shadowMap: 1536, shadowEvery: [1, 3], ao: 9, aoScale: .5, reflections: 0, bloom: .35, sharpen: .5 },
+  phone: { pixelRatio: 1.5, scale: .6, minScale: .45, cascades: [28, 180], shadowMap: 1024, shadowEvery: [1, 4], ao: 6, aoScale: .5, reflections: 0, bloom: .25, sharpen: .55 },
+};
+export const MAX_CASCADES = 4;
+
+const query = new URLSearchParams(globalThis.location?.search || '');
+// A tier named in the address also pins the resolution, so test pictures can be compared.
+export const pinnedTier = Object.hasOwn(TIERS, query.get('tier') || '') ? query.get('tier') : null;
+
+// The game saves one of these quality names. A phone starts one or two steps lower for the same name.
+const DESK = { cinematic: 'top', ultra: 'top', high: 'high', med: 'medium', low: 'phone' };
+const HAND = { cinematic: 'high', ultra: 'high', high: 'medium', med: 'phone', low: 'phone' };
+export function isHandheld() {
+  if (query.get('touch') === '1') return true;
+  if (query.get('touch') === '0') return false;
+  return !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+}
+export function pickTier({ quality = 'high', handheld = false, webgpu = true } = {}) {
+  if (pinnedTier) return pinnedTier;
+  const name = (handheld ? HAND : DESK)[quality] || 'high';
+  // Machines without WebGPU are usually older. Ray traced reflections stay off there.
+  return !webgpu && name === 'top' ? 'high' : name;
+}
+
+// Lowers the world resolution when frames stay slow and raises it again when there is room.
+// The temporal pass keeps its history through a change, so a step is not visible as a jump.
+export function createPacer(targetMs) {
+  // Tests run on a software renderer, where every frame is slow and the picture would always end up at its coarsest.
+  if (globalThis.navigator?.webdriver) return { step: (ms, scale) => scale };
+  let sum = 0, count = 0, good = 0, patience = 4, raised = false;
+  return {
+    // Returns the new scale. ms is the time since the last frame.
+    step(ms, scale, tier) {
+      // A pause this long is loading or a hidden tab, not the GPU.
+      if (!(ms > 0) || ms > 250) return scale;
+      sum += ms;
+      if (++count < 30) return scale;
+      const mean = sum / count;
+      sum = count = 0;
+      if (mean > targetMs * 1.18) {
+        // A raise that made frames slow again earns a longer wait before the next try.
+        if (raised) patience = Math.min(64, patience * 2);
+        raised = false; good = 0;
+        return Math.max(tier.minScale, scale - .08);
+      }
+      if (mean < targetMs * 1.04 && scale < tier.scale && ++good >= patience) {
+        good = 0; raised = true;
+        return Math.min(tier.scale, scale + .05);
+      }
+      return scale;
+    },
+  };
+}

@@ -151,16 +151,22 @@ export function itinerary(field,t,dest) {
   return {duration,pose,target,taxi:out.taxi};
 }
 
+// Non-overlapping room claims for the two possible terminals at each field.
+// The server releases the claim on departure, cancellation or disconnect.
+export const terminalSlot=(field,t)=>'car-'+(airports.indexOf(field)*2+field.terminals.indexOf(t));
+export const flightRoom=(field,t,run)=>'jet'+field.code.toLowerCase()+field.terminals.indexOf(t)+run.slot.toString(36);
+
 // A passenger borrows only an aircraft mesh, never the player's saved vehicle.
 // This object outlives the origin's streamed geometry.
 export function passengerTrip(st,field,t,run,toast,time=clock) {
   // Flight numbers repeat. Only this terminal and departure slot share a
   // cabin. Publish a stationary local pose like the train, never a walking
   // avatar crossing hundreds of network cells at cruising speed.
-  const room='jet'+field.code.toLowerCase()+field.terminals.indexOf(t)+run.slot.toString(36);
+  const room=flightRoom(field,t,run);
   const net={room,x:0,y:0,z:0,yaw:0};
   const route=itinerary(field,t,run.dest),ticket=st.tpFrom;
   let elapsed=0, aircraft,pose=route.pose(0),stage,angle=pose.yaw+.87;
+  let captain, lost=0, exit=false;
   const end=()=>{
     aircraft?.removeFromParent();
     st.airRide=null;
@@ -169,7 +175,9 @@ export function passengerTrip(st,field,t,run,toast,time=clock) {
   };
   return {
     run,route,net,get stage(){return stage;},get elapsed(){return elapsed;},
-    step(dt,scene,createAircraft,coll,velocity) {
+    get canExit(){return pose.stopped && !lost;},
+    leave(){if(this.canExit)exit=true;},
+    step(dt,scene,createAircraft,coll,velocity,surfaceAt) {
       if(ticket!==st.tpFrom||st.mode!=='walk')return end();
       if(!aircraft) {
         aircraft=createAircraft('airliner');
@@ -178,7 +186,42 @@ export function passengerTrip(st,field,t,run,toast,time=clock) {
       // Catch up after slow frames or a background tab. An adjustment to
       // the shared service clock must never rewind the plane.
       elapsed=Math.min(route.duration,Math.max(elapsed,time.now()/1000-run.at));
-      pose=route.pose(elapsed);
+      // Everyone starts on the same taxi route. Once the pilot publishes,
+      // stay with that pilot, even past the scheduled arrival time.
+      const pilot=st.airCrew?.captain(room);
+      if(!captain && pilot && elapsed<=route.taxi+5) {
+        captain=pilot.id;
+        toast(run.number+', 🧑‍✈️ '+pilot.name);
+      }
+      if(!captain)pose=route.pose(elapsed);
+      else if(!exit && pilot?.id===captain) {
+        lost=0;
+        const a=pilot.attitude;
+        const delta=pilot.tyaw-pose.yaw;
+        // The exit must use the actual stopped pose, even just after the
+        // final landing packet or a large correction from a background tab.
+        const jump=Math.hypot(pilot.tx-pose.x,pilot.ty-pose.y,pilot.tz-pose.z);
+        const k=a.gear===3 || jump>100 ? 1 : 1-Math.exp(-24*dt);
+        const blend=(from,to)=>from+k*(to-from);
+        pose={stage:'manual',x:blend(pose.x,pilot.tx),y:blend(pose.y,pilot.ty),z:blend(pose.z,pilot.tz),
+          yaw:pose.yaw+k*Math.atan2(Math.sin(delta),Math.cos(delta)),
+          pitch:blend(pose.pitch||0,a.pitch),roll:blend(pose.roll||0,a.roll),
+          gear:a.gear>0,stopped:a.gear===3};
+      } else if(exit || (lost+=dt)>2) {
+        // A disconnected pilot cannot strand a passenger in flight. Leave
+        // beside the stopped plane, or use the game's parachute in the air.
+        end();velocity.set(0,0,0);
+        st.pos.set(pose.x+Math.cos(pose.yaw)*3,pose.y,pose.z-Math.sin(pose.yaw)*3);
+        const ground=surfaceAt(st.pos.x,st.pos.z,pose.y);
+        st.onGround=pose.y-ground<6;
+        if(st.onGround) {
+          st.pos.y=ground;
+          coll.push?.(st.pos,.4,ground+.5);
+        } else st.airBail=true;
+        st.camPitch=.2;st.camDist=7;
+        toast(globalThis.__i18n?.tr?.('비행기에서 내렸습니다.')??'비행기에서 내렸습니다.');
+        return;
+      }
       const {x,y,z,yaw,pitch,gear}=pose;
       const lead=pose.stage==='release'||pose.stage==='push'||pose.stage==='dock' ? .87:.42;
       const diff=yaw+lead-angle;
@@ -187,7 +230,7 @@ export function passengerTrip(st,field,t,run,toast,time=clock) {
       st.pos.set(x,y,z);
       st.hallEye=true;st.yaw=yaw;st.walkPhase=0;
       aircraft.position.copy(st.pos);
-      aircraft.rotation.set(-pitch,yaw,0,'YXZ');
+      aircraft.rotation.set(-pitch,yaw,pose.roll||0,'YXZ');
       const wheels=aircraft.getObjectByName('gear');
       if(wheels)wheels.visible=gear;
       for(const name of ['fanL','fanR']) {
@@ -198,6 +241,7 @@ export function passengerTrip(st,field,t,run,toast,time=clock) {
         stage=pose.stage;
         if(stage==='cruise'||stage==='approach')toast(run.number+'   →   '+run.dest.code);
       }
+      if(captain)return;
       const remaining=route.duration-elapsed;
       if(remaining<45 && coll.airport?.reserve(route.target,remaining)) {
         if(remaining===0) {
@@ -216,7 +260,7 @@ export function passengerTrip(st,field,t,run,toast,time=clock) {
     },
     view(camera,target) {
       const {x,y,z,yaw}=pose;
-      const apron=1-ease(clamp((Math.min(elapsed,route.duration-elapsed)-5)/3));
+      const apron=captain?0:1-ease(clamp((Math.min(elapsed,route.duration-elapsed)-5)/3));
       const distance=58-6*apron;
       camera.position.set(x-Math.sin(angle)*distance,y+12+4*apron,z-Math.cos(angle)*distance);
       target.set(x+Math.sin(yaw)*6,y+4,z+Math.cos(yaw)*6);

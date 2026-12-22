@@ -229,8 +229,9 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   poolMat.fragmentShader = poolMat.fragmentShader.replace('void main(){', 'uniform float uTrace,uPool;varying float vK;void main(){')
     .replace('#include <tonemapping_fragment>', `
       gl_FragColor.rgb*=vK;
-      // The city light map (app-ext/street-glow.js) lights the ground itself.
-      if(vP.x<=2.)gl_FragColor.rgb*=uPool;
+      // The city light map (app-ext/street-glow.js) lights the ground
+      // and draws the lamp heads.
+      gl_FragColor.rgb*=uPool;
       if(uTrace>1.5 && vP.x<=2.){
         // This pool sits above the road and cannot read the opaque surface.
         // Limit the additive veil and filter its estimated aggregate by footprint.

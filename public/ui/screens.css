@@ -283,6 +283,9 @@ html body #bigmap .world #bigc { display: block; margin: auto; height: auto; max
 html body #bigmap .world .map-view.regional { padding: 0; overflow: hidden; }
 #bigmap .world #bigc:active { cursor: grabbing; }
 #bigmap .world .map-head { display: none; }
+#bigmap .map-here { flex: 0 1 auto; min-width: 0; max-width: min(24vw,300px); margin-left: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); font-size: 14px; font-weight: 650; }
+#bigmap .map-here:empty { display: none; }
+@media (max-width: 760px) { #bigmap .map-here { max-width: none; flex: 1; } }
 html body.explore #bigmap .world #map-search-bar {
   display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center;
   position: relative; margin-top: 16px; padding: 0; width: min(710px,100% - 60px);

@@ -972,7 +972,8 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       const dl = dt * lk;
       if (dist2 > out2 || !chainOk(E, ch[i]) && st[i] !== CROSS) { free(i); continue; }
       if (tOn && dist2 > handoff2 && fdir[i] > 0 && st[i] === WALK && fade[i] >= 1 && g3[i] < 0 && !hl[i] && toTail(i, E)) continue;
-      if (over > 0 && fdir[i] > 0 && st[i] === WALK && !seen(i, E)) { leave(i); over--; }
+      // The target drops while tiles ahead are still being linked. A passing car (E.passing) keeps the people beside it.
+      if (over > 0 && fdir[i] > 0 && st[i] === WALK && !(E.passing && dist2 < 80 * 80) && !seen(i, E)) { leave(i); over--; }
       // over the cap the outer ring keeps its thinner share: walkers who drift past 150 m turn off unseen (a doorway, a side
       // street) about once a minute, and their places respawn by the weights above, mostly near the player
       else if (capped && dist2 > 150 * 150 && fdir[i] > 0 && st[i] === WALK && mate[i] < 0 && g3[i] < 0 && ((seed[i] + frameN) % 1800) < lk && !seen(i, E)) leave(i);
@@ -1188,7 +1189,8 @@ export function createAmbientCrowd(o) {
   // caught by the rain: in the first minute and a half, people with no umbrella yet (still getting it out, or none at all) walk faster
   const caught = i => { const sd = sim.seed[i], a = styClock - umbT; return a < 2 + ((sd >>> 17) % 64) * .9 || (sd >>> 5) % 100 >= umbS * 100; }; // 보폭이 짧은 걸음걸이는 발걸음이 잦다
   let camX = 0, camZ = 0;
-  const seenAt = (x, z, y) => { const dd = hypot(x - camX, z - camZ); if (dd > AMB.seen) return false; sp.center.set(x, (y || 0) + .9, z); return fr.intersectsSphere(sp); };
+  let pass = false; // in a passing car: people ahead come closer while they fade, so nobody starts to leave in view
+  const seenAt = (x, z, y) => { const dd = hypot(x - camX, z - camZ); if (dd > (pass ? AMB.tIn : AMB.seen)) return false; sp.center.set(x, (y || 0) + .9, z); return fr.intersectsSphere(sp); };
   // umbrella in the hand: to the side and forward, over the couple when shared (sh, toward sgn); returns the packed grip
   function umbPut(X, Y, Z, YW, PH, hs, w, L, M, sd, sh, sgn) {
     let gw = 0;
@@ -1265,7 +1267,7 @@ export function createAmbientCrowd(o) {
     E.tlook = E0.tlook; E.tkid = E0.tkid; E.adopt = E0.adopt; E.toTail = E0.toTail;
     E.look = E0.look; E.lookAdult = E0.lookAdult; E.escort = E0.escort; E.kidAt = E0.kidAt; E.phase = E0.phase; E.pace = E0.pace; E.seen = seenAt;
     camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
-    camX = camera.position.x; camZ = camera.position.z;
+    camX = camera.position.x; camZ = camera.position.z; pass = !!E.passing;
     // The outer ring picks a style at spawn, inside sim.frame. Give both
     // tiers the same clock and reset the previous walker's umbrella.
     const gm = globalThis.__game, wx = gm?.weather;

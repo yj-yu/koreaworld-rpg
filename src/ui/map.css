@@ -7,7 +7,9 @@
 #mini:is(:hover,:focus-visible,:active) { outline: 2px solid var(--task-sky,#8fdafa); }
 #mini:is(:hover,:focus-visible,:active) span { color: #071524; background: #b7e7ff; }
 #mini:active span { transform: scale(.93); }
-.mb-touch #mini kbd, .hm-in #mini span { display: none; }
+.mb-touch #mini kbd, .hm-in #mini span, .ci-inside #mini span { display: none; }
+/* Festival and landmark pins belong to the street map, not to a floor plan. */
+:is(.hm-in, .ci-inside, .metro-inside) #mini canvas:not(#minic) { display: none; }
 .mb-touch #mini span { padding: 4px; }
 @media (max-width: 1120px), (max-height: 600px) {
   #mini { width: 158px; height: 158px; right: 10px; bottom: 10px; }

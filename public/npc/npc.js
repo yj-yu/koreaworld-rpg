@@ -96,7 +96,7 @@ export function createNpcManager(
   // travellers walking to and from transit (subway exits, rail terminals) as point sources spread over the chains near them
   let ambMx = null, ambHubMx = false; const ambHub = new Map();
   let cMat, boneTex = null, styleTex = null, citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
-  let streetHour = -1;
+  let rosterHour = -1;
   let lastBody, lastPX = 1e9, lastPZ = 1e9, lastKey = '', warmed = false, simT = 0, unread = 0, ride = null, trk = null, trkT = 0, hmT = 0;
   const homeIn = new Map();
   const atHome = (n, h) => {
@@ -1203,19 +1203,19 @@ export function createNpcManager(
       a.stallDone = true; heldStalls++;
       cr.push(a); keptCr.add(a._cid);
     }
-    // 같은 산책 중의 날씨나 짧은 시각 변경만 이어 간다. 귀가한 사람과
-    // 한밤의 한산한 시간대는 새 일과와 거리 수요에 맡긴다.
-    const retail = !krR && !market && sidewalkFlowMultiplier('commercial',h,NK[25]) >= .75;
-    if (retail && camera && key !== lastKey && moved < 220 && abs(h-streetHour)<=.5 &&
-        crowd.some(a=>commercialSide(a.ch) && dpOf(a)<70)) for (const a of crowd) {
-      if (cr.length >= crMax || keptCr.has(a._cid) || !a._cid?.startsWith('cr:') || a.ch?.zn !== 'commercial' || a.marketWalk ||
-          a.ab || a._rd || hide.has(a.npc.uuid) || unavailable?.has(a.npc.uuid) || liveCr.get(a._cid)!==a ||
-          dpOf(a)>(commercialSide(a.ch)?120:60) || stallUnseen(a) ||
-          a.npc.npc_id && !sim?.retainWalker(a)) continue;
+    // 화면에 보이는 행인은 명단이 바뀌어도 시야를 벗어날 때까지 그대로 걷는다. 차로 지나가면 명단이 몇 초마다
+    // 새로 짜이므로, 정원은 뒤에 두고 온 사람보다 보이는 사람에게 먼저 준다. 시각을 크게 옮긴 때는 새 수요에 맡긴다.
+    const hourGap = abs(h - rosterHour), steady = !!camera && moved < 220 && min(hourGap, 24 - hourGap) <= .5;
+    rosterHour = h;
+    const inSight = a => !a.ab && !hide.has(a.npc.uuid) && !unavailable?.has(a.npc.uuid) && dpOf(a) < 120 && !stallUnseen(a);
+    if (steady) for (const a of [...crowd].sort((a, b) => dpOf(a) - dpOf(b))) {
+      if (cr.length >= crMax) break;
+      if (!a._cid?.startsWith('cr:') || a.marketWalk || keptCr.has(a._cid) || liveCr.get(a._cid) !== a || !inSight(a)) continue;
+      if (a.npc.npc_id) sim?.retainWalker(a); // 아직 밖에 있을 사람이면 새 일과를 받는다
       (unavailable ||= new Set()).add(a.npc.uuid);
       cr.push(a); keptCr.add(a._cid);
     }
-    streetHour = retail ? h : -1;
+    const retail = !krR && !market && sidewalkFlowMultiplier('commercial',h,NK[25]) >= .75;
     if (key !== lastKey) {
       // Reuse only eligible walkers. The normal roster still decides who
       // is outdoors, their destination and how many slots are available.
@@ -1289,6 +1289,13 @@ export function createNpcManager(
       if (!a || a.isCrowd || next.length >= coreCap) continue;
       const u = a.npc.uuid;
       if (byId.has(u) || unavailable?.has(u)) continue;
+      next.push(a); byId.set(u,a); liveAct.set(u,a); placed.push([a.x,a.z]);
+    }
+
+    // Named citizens too: nobody in view leaves the roster before they are out of sight.
+    if (steady) for (const a of active) {
+      const u = a.npc.uuid;
+      if (next.length >= coreCap || a.isCrowd || a.rehearsal || trk?.n === a.npc || byId.has(u) || !inSight(a)) continue;
       next.push(a); byId.set(u,a); liveAct.set(u,a); placed.push([a.x,a.z]);
     }
 
@@ -1535,7 +1542,11 @@ export function createNpcManager(
       }
       const rank = a=>a.l ? a.wait ? 1 : 3 : a.shop ? 2 : 0;
       cands.sort((a,b)=>rank(b)-rank(a) || a.d-b.d);
-    } else cands.sort((a,b)=>(!!b.l-!!a.l) || (a.d-b.d));
+    } else {
+      // 운전 중에는 뒤에 남은 사람보다 앞길의 새 행인이 먼저다. 보이는 사람은 위에서 이미 이어 두었다.
+      const passing = steady && driving(), rank = a => a.l && !(passing && a.d > 60 && stallUnseen(a.l)) ? 1 : 0;
+      cands.sort((a,b)=>rank(b)-rank(a) || a.d-b.d);
+    }
     lastCands = cands.length;
     // The distance and sidewalk filters leave holes in the original slot numbers.
     // Keep returning residents, then fill accepted slots from unused local IDs.
@@ -1624,6 +1635,12 @@ export function createNpcManager(
         cr[slot] = ag;
       } else cr.push(ag);
       liveCr.set(e.i, ag); keptCr.add(e.i);
+    }
+    // 정류장 줄이나 벤치 모임처럼 장소에 선 사람도, 차가 멀어져 자리가 후보에서 빠졌다고 보는 앞에서 지우지 않는다.
+    if (steady) for (const a of crowd) {
+      if (cr.length >= (low ? 7 : CROWD_MAX + 12)) break;
+      if (a.stall || a.marketWalk || a.ch?.sky || keptCr.has(a._cid) || liveCr.get(a._cid) !== a || cr.some(b => b.npc.uuid === a.npc.uuid) || byId.has(a.npc.uuid) || !inSight(a)) continue;
+      cr.push(a); keptCr.add(a._cid);
     }
     for (const id of [...liveCr.keys()]) if (!keptCr.has(id)) liveCr.delete(id);
     if (garden) pl.skyWalk(garden,cr,crowd,px,pz,h,low,wKey===NK[26],!crowd.length||moved>220,ridersUnseen,toLL,simT);
@@ -2184,6 +2201,7 @@ export function createNpcManager(
     ambE.nOth = n >> 1;
     const cj = globalThis.__game?.cj; ambE.avoid = cj?.avoid ? cj.avoid : null;
     ambE.car = PC.on ? PC : null;
+    ambE.passing = driving(); // 차로 지나가는 동안에는 가까운 사람을 줄이지 않는다
     ambE.pedestrianHit = pedestrianHit;
     ambE.low = low && !inNorth; // phones: a small far crowd in three body types (ambient-crowd AMB.lowN)
     amb.frame(dt, ambE, camera);
@@ -2396,6 +2414,9 @@ export function createNpcManager(
     sunLow = sv && L > 1e-6 && el > .05 && el < .31 && /^(clear|wind)$/.test(weather?.mode ?? 'clear') && !(weather?.liveData?.cloudPct > 60) ? [sv.x / L, sv.z / L] : null;
     coldS = fc < -8 ? .22 : fc < 0 ? .13 : fc < 5 ? .05 : fc >= 5 ? 0 : mo === 12 || mo <= 2 ? .08 : 0;
   }
+  const driving = () => st?.mode === 'drive' && abs(st.car?.speed || 0) > 5 || !!globalThis.__game?.traffic?.riding;
+  // 하늘 높이 떠 있을 때만 거리를 접는다. 땅에서는 아무리 빨리 달려도 옆의 시민이 그대로 보인다.
+  const aloft = p => (st?.mode === 'fly' || st?.mode === 'drive' && !!globalThis.__game?.fleet?.isAircraft) && (p.y || 0) - heightAt(p.x, p.z) > 40;
   function hideStreet(dt, playerPos, low) {
     for (const s of slots.values()) { s.n = s.c.k = 0; }
     if (audience.active) audience.reset();
@@ -2418,10 +2439,9 @@ export function createNpcManager(
       if (tp !== st.tpFrom || (boarded ? !roadDriver() : !canBoard(ag) || d2(x,z,playerPos.x,playerPos.z) <= 32)) setNav(0);
       else if (!boarded && roadDriver()) ride.boarded = ag.ab = true;
     }
-    if (inNorth || guestOnly || (!ride || ride.m) && (st?.mode === 'fly' && (playerPos.y || 0) - heightAt(playerPos.x, playerPos.z) > 40 || abs(car?.speed || 0) > 24)) { // guestOnly: 가게 안처럼 바깥이 안 보일 때는 손님만
+    if (inNorth || guestOnly || (!ride || ride.m) && aloft(playerPos)) { // guestOnly: 가게 안처럼 바깥이 안 보일 때는 손님만
       hideStreet(dt, playerPos, low);
-      if (inNorth && !guestOnly && abs(car?.speed || 0) <= 24 &&
-          (st?.mode !== 'fly' || playerPos.y - heightAt(playerPos.x, playerPos.z) <= 40)) {
+      if (inNorth && !guestOnly && !aloft(playerPos)) {
         const { x, z } = playerPos;
         uN.value = tod === 'night' ? 1 : 0;
         uT.value = performance.now() / 1e3 % 1e4;
@@ -3768,7 +3788,7 @@ export function createNpcManager(
     countInView() {
       camera.updateMatrixWorld(); const F = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), V = new THREE.Vector3();
       const all = [...active, ...crowd], cp = camera.position, vis = a => F.containsPoint(V.set(a.x, (a.y ?? 0) + 1, a.z)) && hy(a.x - cp.x, a.z - cp.z) < 120;
-      const hidden = !ready ? 'not ready (models loading)' : !slots.size ? 'no citizen models' : !ride && st?.mode === 'fly' && st.pos && st.pos.y - heightAt(st.pos.x, st.pos.z) > 40 ? 'fly mode: citizens hidden' : !ride && abs(st?.car?.speed || 0) > 24 ? 'driving fast: citizens hidden' : '';
+      const hidden = !ready ? 'not ready (models loading)' : !slots.size ? 'no citizen models' : !ride && st?.pos && aloft(st.pos) ? 'fly mode: citizens hidden' : '';
       const nets = [...chunkNets.values()].map(n => n.chs.length);
       return { lowSpec: !!isLowSpec?.(), shelters: regShel && { ...regShel.stats, waiting: regShel.waiting, pool: regShel.pool, perCall: regShel.stats.perCall.slice(-20) }, terminals: regTerm && { ...regTerm.stats, queues: regTerm.queues, pool: regTerm.pool, bays: scene.userData.tb?.length | 0 }, ktx: regKtx && { ...regKtx.stats, pool: regKtx.pool, walking: regKtx.walking, doors: scene.userData.kx?.length | 0, arrivals: (scene.userData.kxS || []).map(S => [S.name, S.arr.length]) }, metro: regMet && { ...regMet.stats, pool: regMet.pool, walking: regMet.walking, entrancesPlaced: scene.userData.mx?.length | 0 }, busRiders: regRide && { ...regRide.stats, perCall: regRide.stats.perCall.slice(-12), pool: regRide.pool, walking: regRide.walking }, inView: all.filter(vis).length, active: active.length, crowd: crowd.length, hour: +effH().toFixed(2), place: curGu, regional: lastRc, walkNets: nets.length, walkChains: nets.reduce((a, b) => a + b, 0), crowdWanted: Math.round(lastDem.reduce((a, d) => a + d, 0)), cands: lastCands, rejected: { noSpot: lastRej[0], tooNear: lastRej[1], tooFar: lastRej[2] }, minD: warmed ? 38 : 7, hidden: hidden || (!nets.some(Boolean) ? 'no walking paths here (sidewalks not built yet?)' : null) };
     }, get simH() { return onlineHour() ?? (ux?.life ? simClockH : null); },

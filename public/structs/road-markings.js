@@ -1018,5 +1018,5 @@ export function roadMarkings(ways,nearby,neighbours,dist,hd,bridges,fitted,heigh
       i+=4*cols-1;
     }
   }
-  return {add,finish,clear,removed};
+  return {add,finish,clear,removed,ribbons};
 }

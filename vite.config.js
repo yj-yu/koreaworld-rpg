@@ -8,6 +8,7 @@ import { threeShaderAssetsPlugin } from './scripts/vite-three-shader-assets.mjs'
 import { noWebXRPlugin } from './scripts/vite-no-webxr.mjs';
 import { gltfLeanPlugin } from './scripts/vite-gltf-lean.mjs';
 import { threeLeanPlugin } from './scripts/vite-three-lean.mjs';
+import { shaderPlugin } from './scripts/shaders.mjs';
 import { bootPreloadPlugin } from './scripts/vite-boot-preload.mjs';
 
 const R2_SPLIT_DIRS = ['chunks', 'korea', 'textures', 'zones', 'snu', 'avatar-assets'];
@@ -76,7 +77,7 @@ export default {
     // Roll down the original ESM modules so unused Three.js exports can be removed individually.
     alias: [{ find: /^three$/, replacement: 'three/src/Three.js' }],
   },
-  plugins: [threeQuietPlugin(), noWebXRPlugin(), gltfLeanPlugin(), threeLeanPlugin(), splitR2AssetsPlugin(), glslMinifyPlugin(), threeShaderAssetsPlugin(), bootPreloadPlugin(), sharedChunkWorkerPlugin(), publicModulesPlugin()],
+  plugins: [shaderPlugin(), threeQuietPlugin(), noWebXRPlugin(), gltfLeanPlugin(), threeLeanPlugin(), splitR2AssetsPlugin(), glslMinifyPlugin(), threeShaderAssetsPlugin(), bootPreloadPlugin(), sharedChunkWorkerPlugin(), publicModulesPlugin()],
   build: {
     target: 'es2022',
     // [JS-DIET-4] es2022 대상 브라우저는 <link rel=modulepreload> 기본 지원, 폴리필(index 청크 ~1KB) 미포함

@@ -53,5 +53,6 @@ This works like the [three versions of dynamic assets](../dynamic-assets/README.
 - Spend the detailed version's triangles on visible details. A version that is only rounder is not a detailed version.
 - Compare neighbouring versions side by side at the switching distance. If the difference shows, fix the lighter one or move the switch further out.
 - Very small props may stop being drawn once they are too far to see, instead of having a far version.
+- Street prop files are `name.glb` (standard), `name-hi.glb` (detailed) and `name-far.glb` (far), listed by `node scripts/prop-levels.mjs`. The [shared switch](../../public/app-ext/prop-levels.js) picks the distances from the placed size. Props made in code use `attachLevels` from the same file.
 
 Static assets on `main` do not meet this yet. Of 1,664 landmark placements, 393 have a distant silhouette made from a few boxes, and the rest have one version only. Start with models that are new or being redesigned.

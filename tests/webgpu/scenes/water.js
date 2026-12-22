@@ -1,6 +1,9 @@
 // One small scene per ported shader. The GLSL side builds the shipped material from
 // the shipped text, the node side runs the port on the same uniform objects.
 import { W, H, json } from '../kit.js';
+import skyDome from './sky-dome.js';
+import skyNight from './sky-night.js';
+import han from './water-han.js';
 
 async function lake(T, gl) {
   const { waveLake } = await import('/src/tree-wind.js'), SH = await json('/public/data/streamer-shaders.json');
@@ -26,4 +29,4 @@ async function lake(T, gl) {
   const refog = f => () => { scene.fog = new T.Fog(0xffffff, 1, 9000); f(); };
   return { scene, views: [['near day', near, set(0, 1, 0)], ['near night, wind', near, set(1, 1.8, 0)], ['near day, mirror', near, set(0, 1, 0, near)], ['far, part frozen', far, set(0, .6, .5)], ['moat day', moat, refog(set(0, 1, 0))], ['moat night', moat, set(1, 1, 0)]] };
 }
-export default { lake };
+export default { lake, ...skyDome, ...skyNight, ...han };

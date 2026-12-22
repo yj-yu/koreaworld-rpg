@@ -842,7 +842,7 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
     piersNear(x, z, r) { return pierL.filter(p => (p[0] - x) ** 2 + (p[1] - z) ** 2 < r * r); },
     update(px, pz) {
       const tod = window.__game?.env?.tod;
-      hallNight.value = tod === 'night' ? 1 : tod === 'sunset' ? .5 : 0;
+      hallNight.value = Math.max(tod === 'night' ? 1 : tod === 'sunset' ? .5 : 0, globalThis.__game?.env?.dark || 0);
       lp = [px, pz]; TR?.setPlayer(px, pz);
       if (!D) return;
       const light = forceLow || !!window.__game?.mobile?.lowSpecActive;

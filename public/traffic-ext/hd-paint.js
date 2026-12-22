@@ -319,7 +319,7 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
   const stats = { stops: 0, crossings: 0, bumps: 0, lanes: 0, replaced: 0 };
   const raised=hd?.survey?.raised;
   if (!hd || !road?.idx?.length || !road.detail ||
-      !(hd.undivided || raised?.length || hd.lanes?.length || hd.crossings?.length || hd.bumps?.length || hd.stops?.length || hd.guides?.length || hd.gores?.length || hd.station?.walks || hd.station?.edges || hd.streets?.length || hd.survey?.paths?.length)) return stats;
+      !(hd.words?.length || hd.undivided || raised?.length || hd.lanes?.length || hd.crossings?.length || hd.bumps?.length || hd.stops?.length || hd.guides?.length || hd.gores?.length || hd.station?.walks || hd.station?.edges || hd.streets?.length || hd.survey?.paths?.length)) return stats;
   const {edges,perimeters,duplicates}=hd.station||{};
   let {walks,sides}=hd.station||{};
   // An existing B3 band carries only its centre. Append a full fitted
@@ -335,11 +335,11 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
   const { pos: p, col: c, idx: ix, detail: d, uv } = road;
   const grid = new Map(), pads = [], seen = new Set();
   // Index only cells reached by markings, not every street in a 500 m chunk.
-  for (const key of ['crossings','walks','bumps','stops','lanes','guides','gores','bikes']) {
+  for (const key of ['crossings','walks','bumps','stops','lanes','guides','gores','bikes','words']) {
     const rows = key==='walks'?walkBoxes:key==='bikes'?hd.survey?.bikes:hd[key];
     for (let i=0; i<min(rows?.length||0,1200); i++) {
       if (!rows[i]) continue;
-      const [x,z,a,b,w,depth,split] = rows[i], box = key==='crossings' || key==='walks' || key==='bumps' || key==='bikes';
+      const [x,z,a,b,w,depth,split] = rows[i], box = key==='crossings' || key==='walks' || key==='bumps' || key==='bikes' || key==='words';
       const h=key==='walks' && split?2*depth+.2:depth;
       const pad=hd.slips && key==='guides' && w===14?20:.25;
       const rx = box ? abs(b)*w+abs(a)*h : pad, rz = box ? abs(a)*w+abs(b)*h : pad;
@@ -739,11 +739,12 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     // A turning lane can overlap both through roads. Paint one B2 530
     // above the highest surface only if the whole bar has support on
     // one level, including its four corners and both long edges.
+    const word=detail===9;
     const triple=stop && !invalid && hw>=2 && ratio>=2.01 && ratio<3.01 && hi-lo<=TRIPLE_STOP_STEP &&
       sharedSpan(out,startI,hw,d.length,2*hdp,null,hdp,true) &&
       planarStripe(start,startI,x,z,ux,uz,hw,hdp,false,hi+.022);
-    if (invalid || ratio<(pending ? .68 : .48) || hi-lo>.65+.24*max(hw,hdp) || out.detail.length>LIMIT ||
-        !triple && (pending || ratio>1.18) && !((detail===2 && (pending || hw>=2) || stop && hw>=2 || measuredStop) &&
+    if (invalid || ratio<(word ? .97 : pending ? .68 : .48) || hi-lo>.65+.24*max(hw,hdp) || out.detail.length>LIMIT ||
+        !word && !triple && (pending || ratio>1.18) && !((detail===2 && (pending || hw>=2) || stop && hw>=2 || measuredStop) &&
           ratio<(pending || fittedStop?3.01:2.01) &&
           sharedSpan(out,startI,hw,d.length,stop?2*hdp:3.6,planes,hdp))) {
       rewind(start,startI);
@@ -1050,6 +1051,13 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
       }
       stats[key]++;
     }
+  }
+  // Words on the bus lanes. Opposing carriageways overlap along the yellow line, so a set may rest on two coplanar strips.
+  if(hd.words?.length) {
+    const last=phase;
+    phase=0;
+    for(const [x,z,u,v,w,h] of hd.words)stamp(x,z,u,v,w,h,9,WHITE);
+    phase=last;
   }
   // Keep the existing priority of stop bars, crossing paths and guides.
   // A negative blue attribute carries the depth of a red surface. Only

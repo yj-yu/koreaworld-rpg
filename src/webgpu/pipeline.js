@@ -1,0 +1,147 @@
+// The picture of the new renderer, for PC and phone alike:
+//   sun shadow boxes, world (colour, motion, surface), reflections, temporal upscale, glow, camera curve, sharpen, grade,
+//   then ambient occlusion from this frame's depth for the next one.
+// Light stays linear until the last step. light/tiers.js holds every number that differs between devices.
+import { RenderPipeline, UnsignedByteType, HalfFloatType, RGFormat, RGBAFormat, NearestFilter, Color } from 'three/webgpu';
+import { mrt, output, pass, texture, uniform } from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { TIERS, createPacer, isHandheld, pickTier, pinnedTier } from './light/tiers.js';
+import { createMotion } from './light/motion.js';
+import { createOcclusion, occlusionContext } from './light/ambient-occlusion.js';
+import { createReflections, surfaceOutput } from './light/reflections.js';
+import { Temporal } from './light/temporal.js';
+import { createFinish } from './light/grade.js';
+import { pointScale } from './ports/sky-points.js';
+import { SunCascades } from './light/sun-cascades.js';
+
+const pixelRatioOf = tier => Math.min(globalThis.devicePixelRatio || 1, tier.pixelRatio);
+
+// One chain for one scene and camera. Other scenes (metro halls, space) get their own when first drawn.
+function createChain(renderer, scene, camera, tier) {
+  const world = pass(scene, camera, { samples: 0 });
+  world.name = 'world';
+  const motion = createMotion(), outputs = { output, motion: motion.node };
+  if (tier.reflections) outputs.surface = surfaceOutput;
+  const targets = mrt(outputs);
+  targets.setClearColor('motion', new Color(0, 0, 0), 0);
+  Object.assign(world.getTexture('motion'), { format: RGFormat, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter });
+  if (tier.reflections) {
+    targets.setClearColor('surface', new Color(.5, .5, 1), 0);
+    Object.assign(world.getTexture('surface'), { format: RGBAFormat, type: UnsignedByteType, minFilter: NearestFilter, magFilter: NearestFilter });
+  }
+  world.setMRT(targets);
+
+  const occlusion = tier.ao ? createOcclusion(renderer, world, camera, motion) : null;
+  if (occlusion) world.contextNode = occlusionContext(occlusion.lookup(texture(occlusion.target.texture)));
+  const reflections = tier.reflections ? createReflections(world, camera, tier.reflections) : null;
+  const upscale = new Temporal(reflections ? reflections.texture : world.getTextureNode(), world.getTextureNode('depth'), world.getTextureNode('motion'), camera);
+  const image = upscale.getTextureNode();
+  // Only what is brighter than white paper on the final picture glows: lamps, signs, the sun on glass.
+  const threshold = uniform(1.6), strength = uniform(.1);
+  const glow = tier.bloom ? bloom(image, strength, .55, threshold) : null;
+  if (glow) { glow.setResolutionScale(tier.bloom); glow.smoothWidth.value = 1.2; }
+  const finish = createFinish(renderer, image, glow?.getTextureNode());
+  finish.sharpen.value = tier.sharpen;
+  // The upscale node has to be built, not only its texture, because it owns the camera jitter.
+  const pipeline = new RenderPipeline(renderer, finish.node);
+  pipeline.outputColorTransform = false;
+
+  return {
+    world, occlusion, upscale, glow,
+    render(scale) {
+      const { width, height } = renderer.domElement;
+      world.setResolutionScale(scale);
+      pointScale.value = scale;
+      finish.texel.value.set(1 / width, 1 / height);
+      threshold.value = 1.25 / Math.max(.05, renderer.toneMappingExposure);
+      // Two pictures in one browser frame, as in photo mode, both need fresh passes.
+      renderer._nodes.nodeFrame.update();
+      motion.begin(camera);
+      reflections?.next();
+      pipeline.render();
+      occlusion?.render(tier, scale);
+    },
+    // Runs fn with the renderer set up like the world pass, so pipelines compiled ahead match the ones that draw.
+    asWorld(fn) {
+      const was = [renderer.getRenderTarget(), renderer.getMRT(), renderer.contextNode];
+      renderer.setRenderTarget(world.renderTarget);
+      renderer.setMRT(targets);
+      if (world.contextNode) renderer.contextNode = world._getContextNode(renderer);
+      try { return fn(); } finally { renderer.setRenderTarget(was[0]); renderer.setMRT(was[1]); renderer.contextNode = was[2]; }
+    },
+    dispose() {
+      occlusion?.dispose(); reflections?.dispose(); glow?.dispose(); upscale.dispose(); pipeline.dispose(); world.dispose();
+    },
+  };
+}
+
+export function createPicture(renderer) {
+  const handheld = isHandheld(), webgpu = renderer.backend.isWebGPUBackend === true;
+  const pacer = createPacer(handheld ? 1000 / 30 : 1000 / 60);
+  let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false;
+  const chains = new Map();
+  const drop = () => { for (const c of chains.values()) c.dispose(); chains.clear(); };
+  function use(next) {
+    if (next === name) return;
+    name = next; tier = TIERS[name]; scale = tier.scale;
+    drop();
+    renderer.applyPixelRatio(pixelRatioOf(tier));
+  }
+  const choose = () => use(pickTier({ quality: globalThis.__game?.env?.quality, handheld, webgpu }));
+  choose();
+  function chainFor(scene, camera) {
+    let c = chains.get(scene);
+    if (c && c.camera !== camera) { c.dispose(); chains.delete(scene); c = null; }
+    if (!c) {
+      c = createChain(renderer, scene, camera, tier);
+      c.camera = camera;
+      chains.set(scene, c);
+      // The street and one other place at a time.
+      if (chains.size > 2) { const [old, chain] = [...chains].find(([s]) => s !== scene && s !== sun?.parent) || []; if (old) { chain.dispose(); chains.delete(old); } }
+    }
+    return c;
+  }
+  return {
+    get tier() { return name; }, get scale() { return scale; }, get cascades() { return cascades; }, get failed() { return failed; },
+    get pixelRatio() { return pixelRatioOf(tier); },
+    // For tests: the chain that draws a scene.
+    chain: scene => chains.get(scene),
+    get shadows() { return tier.cascades.length > 0; },
+    setSun(light) {
+      sun = light;
+      light.shadow.shadowNode = cascades = new SunCascades(light);
+    },
+    takes: (scene, camera) => !failed && !busy && scene.isScene === true && camera.isPerspectiveCamera === true && renderer.autoClear && !renderer.getRenderTarget(),
+    render(scene, camera) {
+      if (frames++ % 30 === 0) choose();
+      const now = performance.now();
+      if (!pinnedTier) scale = pacer.step(now - last, scale, tier);
+      last = now;
+      // The phone code and the low setting switch shadows off. Here the tier decides how much they cost.
+      if (sun) sun.castShadow = this.shadows;
+      const auto = scene.matrixWorldAutoUpdate;
+      busy = true;
+      try {
+        // Shadows and world share one update of all positions.
+        if (auto) scene.updateMatrixWorld();
+        scene.matrixWorldAutoUpdate = false;
+        camera.updateMatrixWorld();
+        if (sun?.parent === scene) { cascades.follow(camera, tier); cascades.draw(renderer, scene); }
+        chainFor(scene, camera).render(scale);
+      }
+      catch (e) {
+        // Never leave the player with a frozen picture. Draw plainly from now on.
+        failed = true; console.error('[webgpu] picture pipeline off', e);
+        renderer.setRenderTarget(null); renderer.setMRT(null);
+        camera.clearViewOffset();
+      } finally { busy = false; scene.matrixWorldAutoUpdate = auto; }
+      if (failed) { drop(); return false; }
+      return true;
+    },
+    compile(object, camera, scene, run) {
+      const place = scene?.isScene ? scene : object;
+      if (failed || !place.isScene || !camera.isPerspectiveCamera || renderer.getRenderTarget()) return run();
+      return chainFor(place, camera).asWorld(run);
+    },
+  };
+}

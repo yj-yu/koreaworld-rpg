@@ -1,0 +1,190 @@
+
+uniform float uTrace;
+#define KR_RIDGE
+varying vec3 vTrW,vTrN,vTrL;
+#ifndef R03U
+#define R03U
+uniform vec3 uR01O;
+#endif
+
+#ifndef R03F
+#define R03F
+vec2 r03(vec2 l,vec2 f,float P){\
+return l*f+mod(floor(uR01O.xz/8192.+.5)*mod(8192.*f,P),P);\
+}\
+vec2 r03(vec2 l,float f,float P){\
+return r03(l,vec2(f),P);\
+}
+#endif
+uniform vec4 uHo[32];
+#define S smoothstep
+uniform float uTime;
+uniform float uNight,uWet,uSnow;uniform vec3 uSkyTint;
+#define WSN (mix(vec3(.93),uSkyTint,.22)*mix(1.,.42,uNight))
+float trH(vec2 p){\
+p=fract(mod(p,1024.)*vec2(127.1,311.7));\
+p+=dot(p,p+34.23);\
+return fract(p.x*p.y);\
+}\
+float trN(vec2 p){\
+vec2 i=floor(p),f=fract(p);\
+f*=f*(3.-2.*f);\
+return mix(mix(trH(i),trH(i+vec2(1.,0.)),f.x),mix(trH(i+vec2(0.,1.)),trH(i+vec2(1.)),f.x),f.y);\
+}\
+float trF(vec2 p){\
+return .55*trN(p)+.3*trN(p*2.13+7.1)+.15*trN(p*4.47+19.3);\
+}\
+float trH2(vec2 p){\
+return trN(p*.55)*.55+trN(p*1.75)*.45;\
+}\
+float trWv(vec2 p,float t){\
+mat2 R=mat2(.8,-.6,.6,.8);\
+p*=.085;\
+float w=.52*trN(p+vec2(t*.38,t*.24));\
+p=R*p*2.1+17.3;\
+w+=.27*trN(p+vec2(-t*.34,t*.24));\
+p=R*p*2.1+17.3;\
+return w+.14*trN(p+vec2(t*.38,-t*.28));\
+}\
+float trFL(vec2 l,float f,vec2 c){\
+return .55*trN(r03(l,f,1024.)+c)+.3*trN(r03(l,f*2.13,1024.)+c*2.13+7.1)+.15*trN(r03(l,f*4.47,1024.)+c*4.47+19.3);\
+}
+float trH2L(vec2 l,float f,vec2 c){return trN(r03(l,f*.55,1024.)+c*.55)*.55+trN(r03(l,f*1.75,1024.)+c*1.75)*.45;}
+float trWvL(vec2 l,float t){\
+mat2 R=mat2(.8,-.6,.6,.8);\
+vec2 a=floor(uR01O.xz/8192.+.5),p=l*.085;\
+float w=.52*trN(p+mod(a*mod(8192.*.085,1024.),1024.)+vec2(t*.38,t*.24));\
+p=R*p*2.1;\
+w+=.27*trN(p+mod(vec2(4.*a.x+3.*a.y,-3.*a.x+4.*a.y)*292.4544,1024.)+17.3+vec2(-t*.34,t*.24));\
+p=R*p*2.1;\
+return w+.14*trN(p+mod(vec2(7.*a.x+24.*a.y,-24.*a.x+7.*a.y)*122.830848,1024.)+R*vec2(17.3)*2.1+17.3+vec2(t*.38,-t*.28));\
+}
+
+uniform sampler2D tStreetGrain;uniform float uStreetGrain;
+
+uniform sampler2D tSeoulNight;uniform vec4 uWindowRates;
+
+/* shop spill */
+uniform highp vec4 uShopEdge[16];
+void shopContact(vec3 w,float weight,inout vec3 base,inout vec3 glow) {
+vec3 eye=w-cameraPosition;
+float r2=dot(eye,eye);
+if(weight<.002||uShopEdge[0].w<=0.||r2>=5776.)return;
+weight*=1.-smoothstep(3600.,5776.,r2);
+float ao=0.;
+vec3 spill=vec3(0.);
+for(int j=0;j<8;j++){
+vec4 a=uShopEdge[j*2];
+if(a.w<=0.)break;
+vec2 q=w.xz-a.xy;
+float dy=abs(w.y-a.z);
+if(dot(q,q)>(a.w+3.)*(a.w+3.)||dy>1.45)continue;
+highp vec4 b=uShopEdge[j*2+1];
+float d=dot(q,b.xy),s=dot(q,vec2(-b.y,b.x));
+if(d<-.24||d>2.9||abs(s)>a.w+.8)continue;
+float f=b.z*(1.-smoothstep(.50,1.45,dy))*smoothstep(-.24,-.02,d);
+float e=max(0.,abs(s)-a.w);
+ao=max(ao,f*(1.-smoothstep(.015,.77,d+e)));
+if(uNight<=.24||abs(s)>=a.w)continue;
+highp int packedBay=int(b.w),n=packedBay&15;
+float bay=(s+a.w)*(.5*float(n)/a.w);
+int cell=clamp(int(bay),0,n-1);
+int tone=(packedBay>>(4+2*cell))&3;
+if(tone==0)continue;
+vec3 tint=tone==1?vec3(1.,.58,.27):tone==2?vec3(1.,.78,.54):vec3(.72,.84,1.);
+float lat=abs(bay-float(cell)-.5);
+float lens=1.-smoothstep(.36-.10*max(0.,d),.50,lat);
+float beam=(1.-smoothstep(.05,2.82,d))*smoothstep(.0,.19,d);
+if(uWet>.01&&d>.0){
+float t=d/max(.04,-dot(eye.xz,b.xy));
+float sh=-(eye.y*t)+w.y-a.z;
+float sx=bay+dot(eye.xz,vec2(-b.y,b.x))*t*(.5*float(n)/a.w);
+float mirror=(1.-smoothstep(.25,.55,abs(sx-float(cell)-.5)))*smoothstep(.1,.88,sh)*(1.-smoothstep(2.12,3.5,sh));
+beam*=1.+uWet*(1.88*mirror-.15);
+}
+spill=max(spill,tint*(f*lens*beam));
+}
+float shade=1.-.32*weight*ao;
+base*=shade;
+glow=glow*shade+spill*(weight*smoothstep(.24,.88,uNight))*(.098+min(base*.96,vec3(.21)));
+}
+/* /shop spill */
+
+uniform sampler2D tTurf;uniform float uTurf;
+/* road age */
+uniform sampler2D tRoadAge;uniform float uRoadAge;
+// Coverage of a line w metres wide at distance d, seen through a pixel f metres wide.
+float ageLine(float d,float w,float f){return (1.-S(.5*w,.5*w+f,abs(d)))*min(1.,w/f);}
+// Korean pavements: 200 x 100 mm blocks in herringbone, 300 mm squares, 600 x 300 mm stone.
+// Returns brightness, and joint coverage in y.
+vec2 pavers(vec2 p,float kind,vec2 f){
+  float far=S(.05,.21,max(f.x,f.y)),joint,tone;
+  if(kind<.5){
+    vec2 q=p*10.,c=floor(q),l=q-c;
+    float k=mod(c.x-c.y,4.);
+    vec2 size=vec2(2.,1.);
+    if(k<1.5){l.x+=k;c.x-=k;}
+    else{size=size.yx;if(k<2.5){l.y+=1.;c.y-=1.;}}
+    vec2 d=min(l,size-l)*.1;
+    joint=max(ageLine(d.x,.005,f.x),ageLine(d.y,.005,f.y));
+    float h=trH(mod(c,512.)+3.);
+    tone=h<.2?.76:h<.36?1.13:.96+.08*fract(h*9.);
+  }else{
+    vec2 size=kind<1.5?vec2(.3):vec2(.3,.6);
+    vec2 q=p/size;
+    if(kind>1.5)q.y+=.5*mod(floor(q.x),2.);
+    vec2 c=floor(q),l=(q-c)*size,d=min(l,size-l);
+    joint=max(ageLine(d.x,.006,f.x),ageLine(d.y,.006,f.y));
+    float h=trH(mod(c,512.)+7.);
+    tone=kind<1.5?.92+.16*h:(h<.13?.84:.95+.11*fract(h*7.));
+  }
+  return vec2(mix(tone,.99,far),joint);
+}
+/* /road age */
+/* surface scans */
+uniform sampler2D tScanTint,tScanRelief;
+uniform float uScans;
+vec3 surfaceRead(sampler2D source,vec2 uv,vec2 dx,vec2 dy){
+  return textureGrad(source,uv,dx,dy).rgb;
+}
+struct SurfaceSample {vec3 tint;vec2 slope;float rough;};
+SurfaceSample readScan(vec2 tile,vec2 uv,vec2 dx,vec2 dy){
+  vec2 p=tile*.5+.015625+fract(uv)*.46875;
+  // At 32 texels per pixel the detail has already faded to its local mean.
+  float lod=min(1.,.032/max(max(length(dx),length(dy)),.0001))*.46875;
+  vec3 tint=surfaceRead(tScanTint,p,dx*lod,dy*lod);
+  vec3 packedN=surfaceRead(tScanRelief,p,dx*lod,dy*lod)-.50196;
+  return SurfaceSample(clamp(tint*1.99219,.16,2.),packedN.xy*1.38,packedN.z*.33333);
+}
+
+vec2 reliefSlopes(vec2 p,vec2 dx,vec2 dy){
+  return surfaceRead(tScanRelief,p,dx,dy).xy-.50196;
+}
+SurfaceSample groundScan(vec2 tile,vec2 uv,vec2 dx,vec2 dy,vec2 viewSlope,float scale){
+  float stride=max(length(dx),length(dy));
+  float nearField=1.-smoothstep(.003,.014,stride);
+  float h=0.;
+  if(nearField>.001){
+    vec2 p=tile*.5+.015625+fract(uv)*.46875;
+    // Sample within the wrapped 32 px guard band at all mip levels.
+    vec2 a=vec2(3./2048.,0.);
+    vec2 gx=dx*.46875, gy=dy*.46875;
+    vec2 sx=reliefSlopes(p+a,gx,gy)-reliefSlopes(p-a,gx,gy);
+    vec2 sy=reliefSlopes(p+a.yx,gx,gy)-reliefSlopes(p-a.yx,gx,gy);
+    h=clamp((sx.x+sy.y)*1.35,-.76,.76)*nearField;
+    // Bound the lateral offset even on the horizon.
+    uv+=viewSlope*(scale*h/960.);
+  }
+  SurfaceSample s=readScan(tile,uv,dx,dy);
+  float cavity=max(-h,0.);
+  s.tint*=1.-.37*cavity+.086*max(h,0.);
+  s.slope*=1.+.31*nearField;
+  s.rough+=.075*cavity;
+  return s;
+}
+vec2 groundView(vec3 toEye,vec3 surfaceNormal){
+  vec3 v=normalize(toEye);
+  float nv=clamp(dot(v,surfaceNormal),0.,1.);
+  return (v-nv*surfaceNormal).xz/max(.42,nv);
+}
+

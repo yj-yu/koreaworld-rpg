@@ -19,7 +19,7 @@ body:not(.mb-touch):has(#seoul-metro-prompt[style*="block"]) #journey-radio { bo
 #metro-walk button { flex:none; min-height:42px; padding:0 12px; border:0; color:white; background:#324963; border-radius:9px; font:inherit; }
 #metro-walk button:last-child { background:#1b715d }
 #metro-walk button:disabled { opacity:.56 }
-.metro-inside :is(#hud,#keys,#ui-coach,#explore-use,#seoul-metro-prompt,#npc-prompt,#cj-prompt,.ci-prompt,#mini,#mb-btn-car,#mb-btn-fly,#mb-btn-subway,#mb-btn-jump) {display:none!important}
+.metro-inside :is(#hud,#keys,#ui-coach,#explore-use,#seoul-metro-prompt,#npc-prompt,#cj-prompt,.ci-prompt,#mb-btn-car,#mb-btn-fly,#mb-btn-subway,#mb-btn-jump) {display:none!important}
 body.mb-touch #metro-walk:not([hidden]) { bottom:auto;top:max(76px,calc(env(safe-area-inset-top) + 52px));font-size:12px; }
 body.mb-port #metro-walk:not([hidden]) { top:max(112px,calc(env(safe-area-inset-top) + 98px)); }
 body.metro-inside.ui-modal #metro-walk {display:none!important}

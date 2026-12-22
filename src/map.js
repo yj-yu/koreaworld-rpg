@@ -489,8 +489,10 @@ export function makeMap(manifest, streamer = null, cfg) {
       const now = performance.now(), moved = Ma(st.pos.x - lastX) > .35 || Ma(st.pos.z - lastZ) > .35 || Ma(yaw - lastY) > .012 || Ma(camYaw - lastCY) > .012 || st.mode !== lastM || st.miniUp !== lastUp;
       if (!force && (!moved || now - lastP < 40) && now - lastP < 250) return false;
       lastP = now; lastX = st.pos.x; lastZ = st.pos.z; lastY = yaw; lastCY = camYaw; lastM = st.mode; lastUp = st.miniUp;
+      // Floor plan of the room or station. False keeps the outdoor pin overlays away.
+      if (window.__indoorMap?.(mg, R, st)) return false;
 
-      const hR = R * .5, radM = st.mode === 'fly' ? 680 : st.mode === 'drive' ? 320 : 185, ppm = hR / radM, wx = st.pos.x, wz = st.pos.z;
+      const hR = R * .5, radM = st.mode === 'fly' || st.metro ? 680 : st.mode === 'drive' ? 320 : 185, ppm = hR / radM, wx = st.pos.x, wz = st.pos.z;
       // 지도 앱처럼 진행(시선) 방향이 위로 오게 돌리고, 차에서는 앞을 더 보이게 내 위치를 아래로 내린다 (st.miniUp = 북쪽 고정)
       const ang = st.miniUp ? 0 : camYaw, oy = !st.miniUp && st.mode === 'drive' ? hR * .32 : 0, rq = radM * (1 + oy / hR), ca = Math.cos(ang), sa = Math.sin(ang);
       const pt = (x, z) => { const dx = (x - wx) * ppm, dz = (z - wz) * ppm; return [hR + dx * ca - dz * sa, hR + oy + dx * sa + dz * ca]; };

@@ -1,14 +1,14 @@
-// Three's SkyMesh with the uniforms object the game edits on Sky.
-import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
+// Stands in for Three's Sky, on a material that runs the sky's own GLSL. The game edits that text after making
+// the mesh (environment.js: clouds, haze, twilight, city glow), and the port reads it when the shader is built.
+import { BackSide, BoxGeometry, Mesh } from 'three/webgpu';
+import { Sky as ThreeSky } from 'three/addons/objects/Sky.js';
+import { GlslMaterial } from './glsl-material.js';
 
-const NAMES = ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG', 'sunPosition', 'cloudScale', 'cloudSpeed', 'cloudCoverage', 'cloudDensity', 'cloudElevation', 'showSunDisc'];
-export class Sky extends SkyMesh {
+const copy = uniforms => Object.fromEntries(Object.entries(uniforms).map(([k, { value: v }]) => [k, { value: v?.clone ? v.clone() : v }]));
+export class Sky extends Mesh {
   constructor() {
-    super();
-    // uniform() nodes already carry .value. City glow, haze and overcast are extra
-    // entries the game adds to this object. Their port is still open.
-    this.material.uniforms = Object.fromEntries(NAMES.map(n => [n, this[n]]));
-    this.material.uniforms.time = { value: 0 };
-    this.material.fragmentShader = '';
+    const { name, uniforms, vertexShader, fragmentShader } = ThreeSky.SkyShader;
+    super(new BoxGeometry(1, 1, 1), new GlslMaterial({ name, uniforms: copy(uniforms), vertexShader, fragmentShader, side: BackSide, depthWrite: false }));
+    this.isSky = true;
   }
 }

@@ -1,4 +1,5 @@
 // Static street details keep their placement and identity when rendered in one page.
+import { reach } from '../public/app-ext/prop-levels.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Scene, PerspectiveCamera, Matrix4, Vector3, Frustum, Sphere } from 'three';
@@ -54,7 +55,7 @@ try {
   const cam = new PerspectiveCamera(54, 16/9, .1, 1700);
   const frame = new Matrix4(), v = new Vector3();
   const index = batch.geometry.index.array;
-  assert.ok(index instanceof Uint16Array && batch.geometry.attributes.position.count <= 65535);
+  assert.ok(index instanceof Uint32Array || batch.geometry.attributes.position.count <= 65535);
   const interactive = new Set(slots.map(slot=>slot[0]));
   let tested = 0;
   const checkSlot = (m, enabled) => {
@@ -89,13 +90,14 @@ try {
       assert.equal(new Set(ids).size, ids.length);
       for (let i = 0; i < all.length; i++) {
         const { m, matrix, sphere } = all[i];
-        if (fr.intersectsSphere(sphere)) assert.ok(ids.includes(i), m.name);
-        const n = ids.indexOf(i);
+        const n = ids.indexOf(i), end = reach(2 * sphere.radius).end; // a prop of about two pixels is left out
+        if (fr.intersectsSphere(sphere) && sphere.center.distanceTo(cam.position) < end) assert.ok(n >= 0, m.name);
         if (n < 0) continue;
         assert.ok(frame.fromArray(batch._matricesTexture.image.data, 16 * i).equals(matrix), m.name);
         const g = m.geometry;
+        if (sphere.center.distanceTo(cam.position) > reach(2 * sphere.radius).far) continue; // may be the far version
         assert.equal(batch._multiDrawCounts[n], g.index.count);
-        const start = batch._multiDrawStarts[n] / 2;
+        const start = batch._multiDrawStarts[n] / index.BYTES_PER_ELEMENT;
         for (const k of [0, Math.floor(g.index.count / 2), g.index.count - 1]) {
           for (const name of ['position', 'normal', 'color']) {
             const expected = v.fromBufferAttribute(g.attributes[name], g.index.array[k]);

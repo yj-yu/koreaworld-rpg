@@ -351,12 +351,19 @@ export function screens(game, ic) {
 
   function mapScreen() {
     const shell = $('bigmap').querySelector('.map-panel');
+    const here = () => { shell.querySelector('.map-here').textContent = $('where').textContent.trim(); };
     if (shell.classList.contains('world')) {
+      here();
       shell.querySelector('.map-results').hidden = true;
       shell.querySelector('.map-shortcuts').setAttribute('aria-expanded','false');
       return;
     }
     header(shell,5);
+    // Say where the player is, since the opened map covers the place name.
+    const place = document.createElement('span');
+    place.className = 'map-here';
+    shell.querySelector('.world-head strong').after(place);
+    here();
     mapTools(shell,step => step ? centerMap(step) : game.map.locate());
     const bar = $('map-search-bar'), chips = $('map-chips');
     const results = document.createElement('div');

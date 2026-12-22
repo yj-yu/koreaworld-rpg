@@ -5,14 +5,19 @@ const LIMIT = 24, RANGE = 18, FADE = 13;
 // Forward sole centres (cm) for a 1.70 m citizen. Nine baked walking clips
 // use the same phase. The opposite shoe trails by half a cycle.
 const STEP = [26,28,19,9,-3,-14,-26,-31,-39,-47,-44,-31,-14,4,14,24];
+// Sprite cells, half a texel inside so that neighbours never bleed.
+const cell = (a,b) => [a,0,b,0,b,1,a,1], OVAL = cell(1/128,63/128), PLATE = cell(65/128,127/128);
 export function footShade(T, scene, fitted, street = false) {
   const sun = scene.children.find(o => o.isDirectionalLight);
-  const size = 32, rgba = new Uint8Array(size * size * 4).fill(255);
-  for (let i = 0; i < size * size; i++) {
-    const x = ((i % size) + .5) / size * 2 - 1, z = (Math.floor(i / size) + .5) / size * 2 - 1;
-    rgba[i*4 + 3] = Math.round(255 * Math.max(0,1 - x*x - z*z) ** 2);
+  // Left half: the soft ellipse. Right half: an even plate with a soft rim,
+  // the shade below a car body.
+  const size = 32, rgba = new Uint8Array(size * size * 8).fill(255);
+  for (let i = 0; i < size * size * 2; i++) {
+    const c = i % (size*2), x = ((c % size) + .5) / size * 2 - 1, z = (Math.floor(i / size / 2) + .5) / size * 2 - 1;
+    const e = Math.max(0,Math.min(1,(1 - Math.hypot(Math.max(0,Math.abs(x)-.45),Math.max(0,Math.abs(z)-.7)*1.8)/.55)));
+    rgba[i*4 + 3] = Math.round(255 * (c < size ? Math.max(0,1 - x*x - z*z) ** 2 : e*e*(3-2*e)));
   }
-  const map = new T.DataTexture(rgba,size,size);
+  const map = new T.DataTexture(rgba,size*2,size);
   map.magFilter = map.minFilter = T.LinearFilter;
   map.needsUpdate = true;
   const geo = new T.BufferGeometry(), quads = LIMIT * 2 + (street ? 64 : 0);
@@ -21,13 +26,13 @@ export function footShade(T, scene, fitted, street = false) {
   const uv = new Float32Array(quads*8), indices = [];
   for (let i = 0; i < quads; i++) {
     const j = 4*i;
-    uv.set([0,0,1,0,1,1,0,1],i*8);
+    uv.set(OVAL,i*8);
     indices.push(j,j+2,j+1, j,j+3,j+2);
   }
   geo.setIndex(indices);
   geo.setAttribute('position',xyz);
   geo.setAttribute('color',tint);
-  geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+  geo.setAttribute('uv',new T.BufferAttribute(uv,2).setUsage(T.DynamicDrawUsage));
   const mat = new T.MeshBasicMaterial({map,color:0x10162a,vertexColors:true,transparent:true,
     depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,toneMapped:false});
   const mesh = new T.Mesh(geo,mat);
@@ -35,7 +40,16 @@ export function footShade(T, scene, fitted, street = false) {
   mesh.visible = mesh.frustumCulled = false;
   scene.add(mesh);
   let count, ux, uz, reach, strength;
+  // A quad changes its picture and tint only when it changes its job.
+  function dress(i,cell) {
+    if (uv[i*8] === cell[0]) return;
+    uv.set(cell,i*8);
+    const plate = cell === PLATE;
+    for (let k = i*16; k < i*16+16; k += 4) { tint.array[k+1] = plate ? 185 : 255; tint.array[k+2] = plate ? 97 : 255; }
+    geo.attributes.uv.needsUpdate = true;
+  }
   function ellipse(x,y,z,w,l,alpha,s = ux,c = uz) {
+    dress(count,OVAL);
     const i = count++ * 4;
     const wx = c*w, wz = -s*w, lx = s*l, lz = c*l;
     xyz.setXYZ(i,   x-wx-lx,y,z-wz-lz);
@@ -105,15 +119,21 @@ export function footShade(T, scene, fitted, street = false) {
   }
   // Reuse the visible vehicle transform, including bank and pitch. Never
   // project through a bridge or attach an ellipse to an airborne car.
+  // Two layers: the soft surround, and close up a darker core that fills the
+  // space between the tyres, where a car hides nearly the whole sky.
   function chassis(m,k,wid,len,player) {
-    const x = m[k+12], y = m[k+13], z = m[k+14];
-    const d = (x-player.x)**2 + (z-player.z)**2;
-    if (!(d < 36*36 && Math.abs(y-player.y)<9) || m[k+5] < .85) return;
-    const i = count*4, w = wid*.78, l = len*.75;
+    const d = (m[k+12]-player.x)**2 + (m[k+14]-player.z)**2;
+    if (!(d < 36*36 && Math.abs(m[k+13]-player.y)<9) || m[k+5] < .85) return;
+    patch(m,k,wid*.78,len*.75,174*Math.min(1,(1296-d)/620),OVAL);
+    if (d < 24*24 && count < quads) patch(m,k,wid*.62,len*.56,240*Math.min(1,(576-d)/300),PLATE);
+  }
+  function patch(m,k,w,l,alpha,cell) {
+    dress(count,cell);
+    const x = m[k+12], y = m[k+13], z = m[k+14], i = count*4;
     for (let j=0; j<4; j++) {
       const a = (j===0 || j===3) ? -w : w, b = j<2 ? -l : l;
       xyz.setXYZ(i+j,x+a*m[k]+b*m[k+8],y+.032+a*m[k+1]+b*m[k+9],z+a*m[k+2]+b*m[k+10]);
-      tint.array[(i+j)*4+3] = Math.round(174*Math.min(1,(1296-d)/620));
+      tint.array[(i+j)*4+3] = Math.round(alpha);
     }
     count++;
   }

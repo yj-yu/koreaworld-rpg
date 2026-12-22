@@ -54,8 +54,8 @@ assert.ok(SKY_OVC.sunset < luma(new Color(clear.sunset)));
 // The streamer owns the uniform. A preset change and a weather change both
 // resolve through the same function, so neither can overwrite the other.
 const source = readFileSync('src/streamer.js', 'utf8');
-assert.match(source, /const skySync = \(\) => skyTint\(skyTod, skyO, _px\.uSkyTint\.value\);/);
-assert.match(source, /skyTod = p\?\.id; skySync\(\);/);
+assert.match(source, /const skySync = \(\) => \{ const c = skyTint\(skyTod, skyO, _px\.uSkyTint\.value\); if \(skyDark\) c\.lerp\(skyTint\('night', skyO, _skyN\), skyDark\); \};/);
+assert.match(source, /skyTod = p\?\.id; skyDark = p\?\.dark \|\| 0; skySync\(\);/);
 assert.match(source, /setSkyCover: o => \{ o = cl01\(o\); if \([^\n]*\) \{ skyO = o; skySync\(\); \} \},/);
 assert.equal(source.split('uSkyTint.value').length, 2, 'one writer for the reflection tint');
 

@@ -1,3 +1,5 @@
+import {wordShapes} from '../../../public/structs/bus-words.js';
+
 // The web renderer's road colours also carry style, alignment and lane
 // suppression flags. Decode these before making ordinary vertex colours.
 // Opaque regional roads have two spare scalar slots in KWM1. Store both
@@ -69,7 +71,7 @@ export function streetChannels(part,regional=true,local) {
 // into actual triangles so the gaps do not become a continuous stripe.
 export function cutPaint(part) {
   const {pos,norm,uv,col,detail,idx}=part;
-  if (!detail.includes(4) && !detail.includes(6) && !detail.includes(7) &&
+  if (!detail.includes(4) && !detail.includes(6) && !detail.includes(7) && !detail.includes(9) &&
       !col.some((v,i)=>i%3===2 && v<-.39)) return part;
   const extra=[],indices=[];
   const vertex=i=>({i,x:uv[2*i],y:uv[2*i+1],r:col[3*i],g:col[3*i+1],b:col[3*i+2],
@@ -118,6 +120,21 @@ export function cutPaint(part) {
     for (let k=start;k<=end;k++)
       emit(clip(clip(strip,p=>p.y-p.x-k+.105),p=>k+.105-p.y+p.x));
   }
+  const letters=detail.includes(9) && wordShapes();
+  function words(face) {
+    // The web discards everything between the letters. Give the cut paint new vertices, as ordinary white paint.
+    const f=face.map(v=>({...v,i:undefined,d:3}));
+    for (const shape of letters) {
+      const turn=Math.sign(shape.reduce((s,[x,y],i)=>{
+        const [X,Y]=shape[(i+1)%shape.length];
+        return s+x*Y-X*y;
+      },0));
+      emit(shape.reduce((poly,[x,y],i)=>{
+        const [X,Y]=shape[(i+1)%shape.length];
+        return clip(poly,p=>turn*((X-x)*(p.y-y)-(Y-y)*(p.x-x)));
+      },f.map(v=>({...v}))));
+    }
+  }
   for (let i=0;i<idx.length;i+=3) {
     const a=idx[i],b=idx[i+1],c=idx[i+2],d=detail[a];
     if (d===4) {
@@ -128,6 +145,8 @@ export function cutPaint(part) {
         dashed(clip(f,v=>1-v.x),3);
         dashed(clip(f,v=>v.x-1),4);
       }
+    } else if (d===9) {
+      words([vertex(a),vertex(b),vertex(c)]);
     } else if (d===6) {
       outline([vertex(a),vertex(b),vertex(c)]);
     } else if (d===7) {

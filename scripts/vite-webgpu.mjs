@@ -10,16 +10,21 @@ const own = f => path.join(root, 'src/webgpu', f);
 // change in the game source fails the build instead of silently reopening it.
 const EDITS = {
   'src/main.js': [
-    // The depth and glow passes in street-ao.js are GLSL. Draw directly until they are ported.
+    // src/webgpu/pipeline.js replaces the GLSL passes of street-ao.js.
     ["const aoMode = qP.get('ao');", "const aoMode = '0';"],
+    // src/webgpu/pipeline.js splits this light's shadow into boxes.
+    ["scene.add(hemi, sun, sun.target, hallLight);", "scene.add(hemi, sun, sun.target, hallLight); renderer.setSun(sun);"],
     ["let streetAO, createAO, loadingAO;", "let streetAO, createAO, loadingAO; await rendererReady();"],
     ["import { Sky } from 'three/addons/objects/Sky.js';", "import { Sky } from './webgpu/sky.js'; import { rendererReady } from './webgpu/renderer.js';"],
   ],
   'src/environment.js': [
     ["import { Sky } from 'three/addons/objects/Sky.js';", "import { Sky } from './webgpu/sky.js';"],
   ],
-  // The shell pool writes GL buffers. The game already has a path with one mesh per material and tile.
-  'src/streamer.js': [["shell = /[?&]pool=0/.test(QS) ? null :", 'shell = true ? null :']],
+  // The shell pool writes GL buffers. The cluster store answers the same calls on WebGPU. It returns
+  // null on the WebGL 2 backend, where the game uses its path with one mesh per material and tile.
+  'src/streamer.js': [["import { createShellPool, planes } from './shell-pool.js';", "import { planes } from './shell-pool.js'; import { createClusterPool as createShellPool } from './webgpu/cull/pool.js';"],
+    // Boulevard trees are drawn from their own instances, with or without the cluster store.
+    ["if (!shell || !bvFn ||", "if (!bvFn ||"]],
 };
 
 const THREE_EDITS = [
@@ -28,6 +33,18 @@ const THREE_EDITS = [
   ['1 - object.morphTargetInfluences.reduce(', '1 - ( object.morphTargetInfluences || [] ).reduce('],
   // Crowds are first drawn with zero or one walker and grow later, with the shader already built.
   ['if ( mesh.count > 1 && ( mesh.morphTexture', 'if ( ( mesh.morphTexture'],
+  // A material with its own fragment writes one output. The world pass also needs its motion.
+  ['resultNode = this.setupOutput( builder, fragmentNode );', `resultNode = this.setupOutput( builder, fragmentNode );
+			if ( renderTarget !== null && renderer.getMRT() !== null && fragmentNode.isOutputStructNode !== true ) {
+				resultNode = renderer.getMRT().merge( { outputNodes: { output: this.setupOutput( builder, vec4( this.fragmentNode ) ) }, blendModes: {}, clearColors: {} } );
+			}`],
+];
+
+const BUILDER_EDITS = [
+  // Keep the last matrices only for instances that move. Trees and props would copy theirs for nothing.
+  ["return ( mrt !== null && mrt.has( 'velocity' ) );", `const o = this.object;
+		return mrt !== null && ( mrt.has( 'velocity' ) || mrt.has( 'motion' ) && ! this.material.positionNode && ! this.material.vertexNode
+			&& ( o.isSkinnedMesh === true || o.isInstancedMesh === true && o.instanceMatrix.usage === 35048 ) );`],
 ];
 
 export function webgpuPlugin() {
@@ -35,8 +52,9 @@ export function webgpuPlugin() {
     name: 'koop-webgpu',
     enforce: 'pre',
     transform(code, id) {
-      if (/three[\\/]build[\\/]three\.tsl\.js$/.test(id)) {
-        for (const [from, to] of THREE_EDITS) {
+      const three = /three[\\/]build[\\/]three\.(tsl|webgpu)\.js$/.exec(id)?.[1];
+      if (three) {
+        for (const [from, to] of three === 'tsl' ? THREE_EDITS : BUILDER_EDITS) {
           if (code.split(from).length !== 2) this.error('WebGPU build: Three changed, expected once: ' + from);
           code = code.replace(from, () => to);
         }

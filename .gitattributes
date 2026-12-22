@@ -11,3 +11,6 @@ audit/conflicts.json merge=ours
 
 # Keep deflated map pages and optional models byte-for-byte on every platform.
 /public/north/**/*.bin binary
+
+# Shader sources join into byte-exact files.
+/data/shaders/** text eol=lf

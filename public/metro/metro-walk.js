@@ -483,6 +483,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     ui();
     trip=st.metro=t;
     document.body.classList.add('metro-inside');
+    import('../ui/indoor-map.js').catch(()=>{});
     st.vy=0; st.onGround=true; st.camYaw=t.yaw+(ticket?0:PI); st.camPitch=ticket ? .13 : .32;
     st.yaw=st.camYaw+PI;
     velVec.set(0,0,0);

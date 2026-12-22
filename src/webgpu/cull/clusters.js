@@ -1,0 +1,62 @@
+// Cuts one indexed mesh into runs of up to 128 neighbouring triangles, each with a box.
+// The worker writes one house or road piece after another, so a run in the original order is
+// already compact, and coplanar faces keep their drawing order.
+export const TRIANGLES = 128;
+const LONG = 40, SHORTEST = 32; // metres, triangles
+
+// A terrain tile is written in long rows. Heights never overlap, so its triangles may be regrouped into squares.
+export function* regroup(pos, idx, pause) {
+  const nt = idx.length / 3, side = Math.max(1, Math.round(Math.sqrt(nt / (TRIANGLES * .8))));
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < pos.length; i += 3) {
+    const x = pos[i], z = pos[i + 2];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  const sx = side / 3 / (x1 - x0 || 1), sz = side / 3 / (z1 - z0 || 1);
+  const cell = new Uint32Array(nt), start = new Uint32Array(side * side + 1), out = new Uint32Array(idx.length);
+  if (pause) yield;
+  for (let t = 0, i = 0; t < nt; t++, i += 3) {
+    const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+    const u = Math.min(side - 1, (pos[a] + pos[b] + pos[c] - 3 * x0) * sx | 0), v = Math.min(side - 1, (pos[a + 2] + pos[b + 2] + pos[c + 2] - 3 * z0) * sz | 0);
+    // Every second row runs backwards, so a run crossing a cell border stays compact.
+    start[(cell[t] = v * side + (v & 1 ? side - 1 - u : u)) + 1]++;
+  }
+  for (let i = 1; i < start.length; i++) start[i] += start[i - 1];
+  if (pause) yield;
+  for (let t = 0, i = 0; t < nt; t++) { let o = start[cell[t]]++ * 3; out[o++] = idx[i++]; out[o++] = idx[i++]; out[o] = idx[i++]; }
+  return out;
+}
+
+// solid(vertex) tells whether the surface at that vertex may hide things behind it.
+// Returns { n, data } in the layout of the Cluster struct, with first counted from this mesh's own first index.
+export function* split(pos, idx, solid, pause) {
+  const nt = idx.length / 3;
+  let room = Math.ceil(nt / 48) + 4, buffer = new ArrayBuffer(room * 32), F = new Float32Array(buffer), U = new Uint32Array(buffer);
+  let n = 0, first = 0, count = 0, opaque = true;
+  let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity;
+  const close = end => {
+    if (n === room) { room *= 2; const b = new ArrayBuffer(room * 32); new Uint32Array(b).set(U); buffer = b; F = new Float32Array(b); U = new Uint32Array(b); }
+    const o = n++ * 8;
+    F[o] = ax; F[o + 1] = ay; F[o + 2] = az; U[o + 3] = first * 3;
+    F[o + 4] = bx; F[o + 5] = by; F[o + 6] = bz; U[o + 7] = count * 3 | (opaque && solid ? 512 : 0);
+    first = end; count = 0; opaque = true;
+    ax = ay = az = Infinity; bx = by = bz = -Infinity;
+  };
+  for (let t = 0; t < nt; t++) {
+    let lx = Infinity, ly = Infinity, lz = Infinity, hx = -Infinity, hy = -Infinity, hz = -Infinity, s = true;
+    for (let k = 0; k < 3; k++) {
+      const v = idx[t * 3 + k], x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
+      if (x < lx) lx = x; if (x > hx) hx = x; if (y < ly) ly = y; if (y > hy) hy = y; if (z < lz) lz = z; if (z > hz) hz = z;
+      if (solid && !solid(v)) s = false;
+    }
+    if (count) {
+      const now = Math.max(bx - ax, by - ay, bz - az), next = Math.max(Math.max(bx, hx) - Math.min(ax, lx), Math.max(by, hy) - Math.min(ay, ly), Math.max(bz, hz) - Math.min(az, lz));
+      if (count === TRIANGLES || count >= SHORTEST && (next > LONG && next > now * 1.2 || solid && s !== opaque)) close(t);
+    }
+    if (lx < ax) ax = lx; if (ly < ay) ay = ly; if (lz < az) az = lz; if (hx > bx) bx = hx; if (hy > by) by = hy; if (hz > bz) bz = hz;
+    opaque &&= s; count++;
+    if (pause && !(t + 1 & 4095)) yield;
+  }
+  if (count) close(nt);
+  return { n, data: U.slice(0, n * 8) };
+}

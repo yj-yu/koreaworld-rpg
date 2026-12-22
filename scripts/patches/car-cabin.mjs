@@ -1,9 +1,9 @@
 // Rebuild with node scripts/patches/car-cabin.mjs --write (without --write it only checks that the baked shader is current).
-// Vehicle glazing shows the cabin behind it, and glazing and gloss paint mirror the building fronts beside the car.
+// Vehicle glazing shows the cabin behind it, and bus glass mirrors the building fronts beside it (car glass and paint: car-coat.mjs).
 // Both stay in the existing draw: no pass, no texture, two flat varyings. Data: public/traffic-ext/car-cabin.js
 // (cabin box per model as uCab, roof line beside each car as the instanced attribute aStreet).
 //
-// Simplifications, all estimates: seats and sitters are flat cut-outs on two crossed planes per row; one driver in every moving
+// Simplifications, all estimates: seats and sitters are flat rounded cut-outs on two crossed planes per row; one driver in every moving
 // car, a front passenger in 30%, rear passengers in about 20%, 42% of bus seats taken; side and rear glass lets 32% of the light
 // through, a windscreen 62%, bus glass 60%, the pane on the far side 28%; building fronts stand 14 m from the car, 16 m wide, with a floor every 3.3 m; their
 // height is the measured roof line, their colour is not. Parked vehicles are empty. Low-spec devices skip all of it (no CAR_CABIN).
@@ -57,26 +57,25 @@ vec4 cabStreet(vec3 r,float blur){
 }
 // A seat and its sitter from the side: q = (metres ahead of the seat back, metres above the belt line).
 // 0 nothing, 1 seat, 2 clothes, 3 skin, 4 hair
+float cabBar(vec2 q,vec2 a,vec2 b,float r){vec2 d=b-a;return length(q-a-d*clamp(dot(q-a,d)/dot(d,d),0.,1.))-r;}
 float cabSide(vec2 q,float occ){
   float r=0.;
-  if(q.y<.2&&abs(q.x+.3*q.y+.05)<.055)r=1.;
-  if(q.y>.23&&q.y<.42&&abs(q.x+.13)<.05)r=1.;
+  if(min(cabBar(q,vec2(-.02,-.1),vec2(-.12,.17),.06),cabBar(q,vec2(-.155,.27),vec2(-.175,.34),.042))<0.)r=1.;
   if(occ>.5){
-    if(q.y<.21&&q.x>-.05-.3*q.y&&q.x<.17)r=2.;
-    vec2 h=q-vec2(.04,.34);
-    if(dot(h,h)<.011)r=h.x>.01&&h.y<.03?3.:4.;
+    if(min(cabBar(q,vec2(.08,-.1),vec2(-.01,.12),.115),cabBar(q,vec2(.02,.13),vec2(.02,.24),.05))<0.)r=2.;
+    vec2 h=(q-vec2(.035,.335))/vec2(.095,.118);
+    if(dot(h,h)<1.)r=h.x>.05&&h.y<.35?3.:4.;
   }
   return r;
 }
 // The same from the front or the back: q = (metres from the middle of the seat, metres above the belt line).
 float cabFront(vec2 q,float occ){
-  float r=0.;
-  if(q.y<.2&&abs(q.x)<.23)r=1.;
-  if(q.y>.23&&q.y<.42&&abs(q.x)<.11)r=1.;
+  float r=0.;q.x=abs(q.x);
+  if(min(cabBar(q,vec2(0.,-.1),vec2(.05,.06),.17),cabBar(q,vec2(0.,.31),vec2(.06,.31),.058))<0.)r=1.;
   if(occ>.5){
-    if(q.y<.21&&abs(q.x)<.22-.3*max(q.y-.1,0.))r=2.;
-    vec2 h=q-vec2(0.,.34);
-    if(dot(h,h)<.011)r=h.y<.02?3.:4.;
+    if(min(cabBar(q,vec2(0.,-.02),vec2(.12,.06),.1),cabBar(q,vec2(0.,.1),vec2(0.,.24),.052))<0.)r=2.;
+    vec2 h=(q-vec2(0.,.335))/vec2(.08,.118);
+    if(dot(h,h)<1.)r=h.y<.3?3.:4.;
   }
   return r;
 }
@@ -85,11 +84,9 @@ float cabFront(vec2 q,float occ){
   glsl(`
 #ifdef CAR_CABIN
 {
-float pane=0.,coat=0.;
+float pane=0.;
 #ifdef CAR_FINISH
-if(vCoat==2.)pane=1.;else if(vCoat==1.)coat=1.;
-#else
-if(k<.5)coat=.5;
+if(vCoat==2.)pane=1.;
 #endif
 if(uCab[3]>1.5&&k>2.5&&k<3.5){
   bool w=abs(p.y-2.04)<.38&&(abs(p.x)>1.2?abs(p.z)<4.55&&fract(p.z*.58)>.15:abs(p.x)<1.08);
@@ -99,9 +96,9 @@ if(uCab[3]>1.5&&k>2.5&&k<3.5){
   pane=w?2.:0.;
 }
 if(uCab[3]<.5)pane=0.;
-if(pane>0.||coat>0.){
+if(pane>0.){
   vec3 Vv=normalize(vViewPosition),Vo=cabO(Vv),No=cabO(normal);
-  float rough=pane>0.?.105:coat>.75?.255:.43,day=1.-n;
+  float rough=.105,day=1.-n;
   vec3 amb=vec3(0.),sunO=vec3(0.,1.,0.),sunC=vec3(0.);
 #ifdef USE_ENVMAP
   amb=getIBLRadiance(viewMatrix[1].xyz,viewMatrix[1].xyz,1.);
@@ -110,12 +107,12 @@ if(pane>0.||coat>0.){
   sunO=cabO(directionalLights[0].direction);sunC=directionalLights[0].color*RECIPROCAL_PI;
 #endif
   vec2 fab=texture2D(dfgLUT,vec2(rough,clamp(dot(normal,Vv),0.,1.))).rg;
-  vec3 spec=(pane>0.?vec3(.04):mix(vec3(.04),diffuseColor.rgb,coat>.75?.29:.17))*fab.x+fab.y;
-  // the building fronts take the place of the sky in the mirror image
+  vec3 spec=vec3(.04*fab.x+fab.y);
+  // bus glass: the building fronts take the place of the sky in the mirror image (car glass and paint: car-coat.mjs)
   vec3 Ro=reflect(-Vo,No);
   vec4 st=cabStreet(Ro,.04+1.1*rough);
   vec3 mirror=vec3(0.);
-  if(st.a>0.&&day>.05){
+  if(pane>1.5&&st.a>0.&&day>.05){
     vec3 sky=vec3(0.);
 #ifdef USE_ENVMAP
     sky=getIBLRadiance(Vv,normal,rough);
@@ -208,7 +205,8 @@ export function applyCabin(data) {
     let s = parts[i];
     const a = s.indexOf(BEGIN);
     if (a >= 0) { const b = s.indexOf(END, a); if (b < 0) throw Error('Unclosed cabin block in part ' + i); s = s.slice(0, a) + s.slice(b + END.length); }
-    if (s.includes('CAR_CABIN')) throw Error('Stray cabin code in part ' + i);
+    // the clear coat of car-coat.mjs and the lamp block use the same define in their own text
+    if (s.split(LAMP)[0].replace(/\n\/\* clear coat \*\/[^]*?\/\* clear coat end \*\//, '').includes('CAR_CABIN')) throw Error('Stray cabin code in part ' + i);
     const at = s.indexOf(LAMP), cut = at < 0 ? s.length : at;
     parts[i] = s.slice(0, cut) + BEGIN + cabinChunks[i] + END + s.slice(cut);
   }

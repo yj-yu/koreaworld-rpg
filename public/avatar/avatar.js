@@ -257,7 +257,7 @@ export function avatarNight(k) {
   nightK = k; for (const m of nightMats) nightSet(m);
 }
 export const avatarNightMats = () => nightMats;
-const nightTick = () => avatarNight(todNightK(globalThis.__game?.env?.tod));
+const nightTick = () => avatarNight(Math.max(todNightK(globalThis.__game?.env?.tod), globalThis.__game?.env?.dark || 0));
 // Source UVs follow the sweep of each lock. The same small, mipmapped
 // strip modulates every dye and its existing night fill.
 let hairGrain;

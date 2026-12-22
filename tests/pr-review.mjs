@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { inspect, checkout } from '../tools/review/check.mjs';
 import { decide } from '../tools/review/fresh.mjs';
+
+// Importing inspect() misses cycles that only occur in the executable entry point.
+// A valid invocation with no GitHub CLI must reach the API and hold the PR.
+const cli = fileURLToPath(new URL('../tools/review/check.mjs', import.meta.url));
+const offline = spawnSync(process.execPath, [cli, '1'], {
+  encoding: 'utf8', env: { PATH: cli }, timeout: 10000,
+});
+assert.ifError(offline.error);
+assert.equal(offline.status, 1, offline.stderr);
+assert.match(offline.stderr, /Could not read graphql with gh/);
 
 const main = 'a'.repeat(40), head = 'b'.repeat(40), merge = 'c'.repeat(40);
 const checkoutLog = oid => '2026-03-12T03:05:17.001Z [command]/usr/bin/git log -1 --format=%H\r\n' +

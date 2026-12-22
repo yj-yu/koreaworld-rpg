@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { makeGeo, getSh, lruG } from '../src/streamer.js';
 import { airports } from '../public/airports/layout.js';
 import { passengerTrip, period, schedule } from '../public/airports/service.js';
+import { aircrew, attitude, flightPose } from '../public/online/aircrew.js';
 import { createOnline } from '../public/online/univ-online.js';
 import { collection } from '../public/avatar/collection.js';
 
@@ -235,3 +236,56 @@ st.metro=null;
   receive(null);
   console.log('[PASS] scheduled flight sharing, clock catch-up, room isolation and arrival');
 }
+
+// Two independent passengers follow one real pose, not the scheduled curve.
+// All coordinates here are in the same units as a decoded room snapshot.
+{
+  const field=airports[0],t=field.terminals[0];
+  const run=schedule(field,t,1800000150000);
+  let ms=run.at*1000;
+  const ground=7;
+  const car={id:'airliner',pitch:.25,roll:-.45};
+  const pilot={mode:'drive',car,pos:new THREE.Vector3(),airPilot:{run,gear:0,net:{}}};
+  const sender=createOnline({THREE,st:pilot,scene:new THREE.Scene(),COLORS:['#778899'],isAircraft:()=>true});
+  const passengers=[0,1].map(()=>{
+    const peers=new Map(), airCrew=aircrew(()=>true,peers);
+    const who={mode:'walk',pos:new THREE.Vector3(),airCrew};
+    const ride=who.airRide=passengerTrip(who,field,t,run,()=>{},{now:()=>ms});
+    const jet=new THREE.Group();
+    const step=()=>ride.step(.1,scene,()=>jet,{},new THREE.Vector3(),()=>ground);
+    return {who,peers,ride,jet,step};
+  });
+  const [a,b]=passengers;
+  pilot.airPilot.net.room=a.ride.net.room;
+  const pilotLook=sender._encode().look;
+  assert.equal(pilotLook[1],'ma'+a.ride.net.room);
+  assert.ok(pilotLook[1].length<=16);
+  for(let gear=0;gear<=3;gear++)assert.deepEqual(attitude(flightPose(car,gear)),{gear,pitch:.25,roll:-.45});
+  const peer={id:'pilot',name:'Alex',has:true,flight:a.ride.net.room,received:performance.now(),
+    tx:1200,ty:400,tz:3300,tyaw:1.9,attitude:attitude(flightPose(car,0))};
+  for(const rider of passengers){
+    rider.peers.set(peer.id,peer);
+    rider.step();
+    assert.equal(rider.ride.stage,'manual');
+    assert.deepEqual(rider.who.pos.toArray(),[1200,400,3300]);
+    assert.equal(rider.jet.rotation.x,-.25);
+    assert.equal(rider.jet.rotation.z,-.45);
+    assert.ok(!rider.ride.canExit);
+    rider.ride.leave();rider.step();
+    assert.ok(rider.who.airRide);
+  }
+  ms+=600000;
+  peer.tx+=550;
+  a.step();b.step();
+  assert.equal(a.who.pos.x,1750,'the scheduled landing does not interrupt the pilot');
+  b.peers.clear();
+  b.step();assert.ok(b.who.airRide,'brief packet loss');
+  for(let i=0;i<22 && b.who.airRide;i++)b.step();
+  assert.ok(!b.who.airRide && b.who.airBail && !b.jet.parent);
+  peer.ty=ground;
+  peer.attitude=attitude(flightPose({pitch:0,roll:0},3));
+  a.step();assert.ok(a.ride.canExit);
+  a.ride.leave();a.step();
+  assert.ok(!a.who.airRide && a.who.onGround && !a.jet.parent);
+}
+console.log('[PASS] manual airliner, two passengers, pilot loss and disembarkation');
