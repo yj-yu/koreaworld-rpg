@@ -569,8 +569,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       const face = (pts, wall) => {
         const [[x0,,z0],[x1,,z1]] = pts;
         let [ez, ex] = sdir(x0, z0, x1, z1);
-        ez = -ez;
-        if (((x0 + x1) * .5 - mx) * ex + ((z0 + z1) * .5 - mz) * ez < 0) ex = -ex, ez = -ez;
+        if (((x0 + x1) * .5 - mx) * ex - ((z0 + z1) * .5 - mz) * ez < 0) ex = -ex; else ez = -ez;
         if (wall) return quad(wallB, pts, ex, 0, ez, wc);
         // The giwa underside shares the same vertices. Reverse the
         // unit normal and shade it from below without fitting it twice.
@@ -588,7 +587,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       }
     }
 
-    coll.push(mkC(P, x0, z0, x1, z1, top + hipRise, { ridge, k, gw, proceduralFacade, pil: piloti, win: win * rows, sg: SG }));
+    coll.push(mkC(P, x0, z0, x1, z1, top + hipRise, { ridge, k, gw, win: win * rows, proceduralFacade, sg: SG, fl: !glass && rows, pil: piloti }));
     if (isNear && fitted) structures.mark(coll.at(-1), fitted);
   }
 
@@ -931,9 +930,9 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       const x = gx + (rnd(j, i) - .5) * 14, z = gz + (rnd(i + 7, j) - .5) * 14;
       // 수관이 차도에 걸리지 않게: 소나무 원뿔 밑면 0.28h, 느티,은행 구 0.38h (streamer-shaders tGeo)
       const f1 = cv == 1, pine = f1 && rnd(i + 1, j) < .55, th = (f1 ? 10 : 6.5) + rnd(i, j + 1) * (f1 ? 8 : 5), cr = max(2, th * (pine ? .28 : .38));
-      if (x < hcx0 || x >= hcx0 + 500 || z < hcz0 || z >= hcz0 + 500 || hitC(I.treeClear, x, z) || SM?.airTree?.(x,z) || onRoad(x, z, cr) ||
+      if (fl((x - hcx0) / 500) || fl((z - hcz0) / 500) || hitC(I.treeClear, x, z) || SM?.airTree?.(x,z) || onRoad(x, z, cr) ||
           I.haloRoads?.length && (HG ||= segHits(I.haloRoads, 12))(x, z, cr) || hitsBldg(x, z)) continue;
-      if (ht(x, z, 1) == 3 || [-4, 4].some(d => ht(x + d, z, 1) == 3 || ht(x, z + d, 1) == 3)) continue;
+      if ([-4, 0, 4].some(d => ht(x + d, z, 1) == 3 || ht(x, z + d, 1) == 3)) continue;
       const y = ht(x, z);
       if (y > 560 && rnd(i, j + 3) < .6) continue;
       const rot = rnd(i + 2, j) * 6.28, c = Mcos(rot) * th, sn = Msin(rot) * th, pad = th * .65 + 2;

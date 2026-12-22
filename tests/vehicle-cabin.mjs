@@ -30,7 +30,8 @@ assert.equal((cabinChunks[2].match(/varying/g) || []).length, 2);
 for (const s of cabinChunks) assert.doesNotMatch(s, /\b(sampler\w*|discard)\b/);
 assert.doesNotMatch(cabinChunks[0] + cabinChunks[1], /texture/);
 const src = readFileSync(new URL('../src/traffic/index.js', import.meta.url), 'utf8');
-assert.match(src, /if \(!lowSpec\) m\.defines\.CAR_CABIN = 1;/);
+assert.match(readFileSync(new URL('../public/traffic-ext/sign-wheel.js', import.meta.url), 'utf8'), /if \(!lowSpec\) m\.defines\.CAR_CABIN = 1;/);
+assert.match(src, /sw\(\)\.wheelMat\(base, g, name, TM, lowSpec\)/, 'the wheel material is told about low-spec devices');
 assert.match(src, /const street = !lowSpec && coll\?\.roofAt \? sw\(\)\.street\(coll, \(\) => streamer\?\.committedCount\) : null;/, 'no roof lines on low-spec devices, and null rather than false for the optional call');
 
 // 2. The vertex shader packs the rotation from the car's axes to view space into a quaternion, and the fragment shader turns

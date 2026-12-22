@@ -402,7 +402,7 @@ export function createOnline(g) {
     if (flight) for (const e of peers.values()) {
       if (e.has && e.room === flight.net.room) names.push(e.name);
     }
-    const text = names.length ? '✈ '+flight.run.number+' · '+names.slice(0,2).join(' · ')+
+    const text = names.length ? '✈ '+flight.run.number+', '+names.slice(0,2).join(', ')+
       (names.length>2 ? ' +'+(names.length-2) : '') : '';
     if (manifestKey !== text) {
       dropSprite(manifest);

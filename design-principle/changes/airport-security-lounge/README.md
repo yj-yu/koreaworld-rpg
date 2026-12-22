@@ -5,11 +5,11 @@
 | main | `49c9cd506a68d4e399913e21e59fdebfa91d6f0c` |
 | feat/airport-security-lounge | `2096dd7cae2a5273c6c393f6d38e8c52a4d0684b` |
 
-보안검색대의 양쪽 벨트와 이동식 차단문, 탑승구 양옆의 세 편 출발 안내, 대기석과 계단 양쪽의 카페·충전석을 비교했습니다. 카페와 충전석은 배경 시설입니다. 사진은 트레이의 이동, 검색 취소, 실제 탑승 여부를 보여주지 않습니다.
+보안검색대의 양쪽 벨트와 이동식 차단문, 탑승구 양옆의 세 편 출발 안내, 대기석과 계단 양쪽의 카페,충전석을 비교했습니다. 카페와 충전석은 배경 시설입니다. 사진은 트레이의 이동, 검색 취소, 실제 탑승 여부를 보여주지 않습니다.
 
 The views compare the scanner and moving doors, three scheduled services at Gate 01, the seating and both sides of the lounge. The café and charging bar are scenery. Still images do not demonstrate belt movement, cancellation or boarding.
 
-Chrome · 한국어 / Korean · 여름 정오 / summer noon · 최저 화질 / lowest detail · `npm run ui:visual`. PC 960×540, 터치 / mobile 844×390. 같은 운항 시각과 카메라에서 캔버스와 근처 행동 버튼만 비교했습니다. Both builds use the same service clock, camera and capture area (canvas and nearby action button).
+Chrome, 한국어 / Korean, 여름 정오 / summer noon, 최저 화질 / lowest detail, `npm run ui:visual`. PC 960×540, 터치 / mobile 844×390. 같은 운항 시각과 카메라에서 캔버스와 근처 행동 버튼만 비교했습니다. Both builds use the same service clock, camera and capture area (canvas and nearby action button).
 
 ## 보안검색 / Security
 

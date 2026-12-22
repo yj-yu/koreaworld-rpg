@@ -29,7 +29,8 @@ function drawn(draw, id) {
   return { std, far: far.add(body) };
 }
 
-export async function bakeLightCars({ fleetModels, createPacker, packNode, large, draw }) {
+// redrawn: 줄여서 만들지 않고 같은 도면을 거칠게 다시 그린 차 { id: { std, far } } (스쿠터, scooter.js level)
+export async function bakeLightCars({ fleetModels, createPacker, packNode, large, draw, redrawn = {} }) {
   // 바퀴 정점의 순서는 저장한 파일에서 정해지므로 구운 fleet-pack을 게임과 같은 방법으로 읽는다.
   const fetched = globalThis.fetch;
   globalThis.fetch = async u => { const f = 'public/' + u; return fs.existsSync(f) ? new Response(fs.readFileSync(f)) : new Response('', { status: 404 }); };
@@ -49,6 +50,13 @@ export async function bakeLightCars({ fleetModels, createPacker, packNode, large
     car.updateMatrixWorld(true);
     car.traverse(o => { if (o.isMesh) { total += count(o.geometry); if (PART.test(o.name) && o.geometry.attributes.color) meshes.push(o); } });
     if (!car.userData.light) continue;
+    if (redrawn[id]) {
+      const packer = createPacker(), models = {}, n = r => r.children.reduce((a, m) => a + count(m.geometry), 0), { std, far } = redrawn[id];
+      models.std = packNode(std, packer); models.far = packNode(far, packer);
+      fs.writeFileSync(`${DIR}/${id}.fmb`, packer.serialize(models));
+      console.log(`  drivable ${id}: ${total} -> ${n(std)} standard, ${n(far)} far (drawn)`);
+      continue;
+    }
     const found = findWheels(car), parts = [], extra = total - meshes.reduce((n, o) => n + count(o.geometry), 0);
     for (const mesh of meshes) {
       const g = mesh.geometry.toNonIndexed(), ix = mesh.geometry.index.array, world = q => q.clone().applyMatrix4(mesh.matrixWorld).attributes.position.array;

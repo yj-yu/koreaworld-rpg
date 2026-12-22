@@ -1,0 +1,105 @@
+// People on bicycles (traffic-ext/cycle-rider.js): the game's avatar sits on the saddle, holds the grips and keeps both feet on the
+// turning pedals. Released bodies get their own joints back. Run: node tests/cycle-rider.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { makeGeo, getSh, lruG } from '../src/streamer.js';
+import { archAvatar } from '../public/avatar/look.js';
+import { bikeGeometry, pedalAt, FIT } from '../public/traffic-ext/bicycle.js';
+import { fitCyclist, createCycleFleet } from '../public/traffic-ext/cycle-rider.js';
+import { dockBikes, emptyRack } from '../public/traffic-ext/docked-bikes.js';
+
+const element = () => ({ style: {}, classList: { toggle() {}, contains() { return false; } },
+  append() {}, querySelector: element, remove() {}, appendChild() {}, addEventListener() {} });
+globalThis.document = { getElementById: element, body: element(), head: element(), createElement: element, baseURI: 'http://x/' };
+const read = p => fs.readFileSync(new URL('../public/' + p, import.meta.url));
+const buffer = p => { const b = read(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+globalThis.fetch = async p => new Response(read(p));
+class FileLoader extends GLTFLoader { async loadAsync(p) { return this.parseAsync(buffer(p), ''); } }
+globalThis.__koopLib = { THREE, GLTFLoader: FileLoader, lruG, getSh, makeGeo, ldJ: () => null, mkEl: element };
+const AV = await import('../public/avatar/avatar.js');
+await AV.loadAvatarMeta();
+AV.setAvatarUi(JSON.parse(read('data/world-static.json')).avatarUi);
+const st = { mode: 'walk', pos: new THREE.Vector3(), car: { pos: new THREE.Vector3() }, onGround: true, yaw: 0 }, p = new THREE.Group();
+const mgr = AV.createAvatarManager({ st, skins: { casual: p }, getPerson: () => p });
+assert.ok(await mgr.ensureReady());
+
+const at = (o, name) => o.getObjectByName(name).getWorldPosition(new THREE.Vector3());
+let worst = 0, grip = 0;
+for (const [arch, ht] of [['kr-youth-m', 0], ['kr-office-m', 2], ['kr-office-f', -2]]) for (const style of ['city', 'share', 'north']) {
+  const F = FIT[style], d = await mgr.makeDouble({ ...archAvatar({ uuid: 'rider', age: 30 }, arch), ht }), root = d.obj;
+  d.step?.(0); root.position.set(0, 0, 0);
+  const pose = fitCyclist(THREE, root, F), joint = root.getObjectByName('UpperLegL'), before = joint.quaternion.clone();
+  assert.ok(pose, arch);
+  let low = 9, high = -9;
+  for (let i = 0; i < 24; i++) {
+    const a = i / 24 * Math.PI * 2;
+    pose(a); root.updateMatrixWorld(true);
+    for (const [side, s] of [['L', 1], ['R', -1]]) {
+      const [x, y, z] = pedalAt(F, s, a), foot = at(root, 'Foot' + side), hip = at(root, 'UpperLeg' + side);
+      const off = Math.hypot(foot.x - x, foot.y - y - .036, foot.z - z + .135);
+      worst = Math.max(worst, off);
+      assert.ok(off < .09, `${arch} ${style}: ankle ${off.toFixed(3)} m away from its place over the pedal`);
+      assert.ok(hip.y > F.saddle[0] && hip.y < F.saddle[0] + .13 && Math.abs(hip.z - F.saddle[1]) < .09, `${arch} ${style}: hips over the saddle`);
+      const reach = at(root, 'Middle2' + side).distanceTo(new THREE.Vector3(s * F.grip[0], F.grip[1] + .044, F.grip[2] + .022));
+      grip = Math.max(grip, reach);
+      assert.ok(reach < .012, `${arch} ${style}: hand ${reach.toFixed(3)} m off the grip`);
+      if (s > 0) low = Math.min(low, foot.y), high = Math.max(high, foot.y);
+    }
+  }
+  assert.ok(high - low > F.reach * 1.4, 'the legs follow the crank');
+  pose.release();
+  assert.ok(joint.quaternion.angleTo(before) < 1e-4, 'released bodies get their joints back');
+  d.dispose();
+}
+
+// The pool: a bicycle appears together with its rider, rests its pedals with the legs and gives everybody back.
+{
+  globalThis.__game = { avatar: mgr };
+  const scene = new THREE.Scene(), r = { i: 0, on: true, v: 4 }, fleet = createCycleFleet(THREE, scene, 'pool', [r]);
+  fleet.place(r, 5, 1, 7, .4, .1, 20);
+  assert.equal(fleet.mesh.instanceMatrix.array[5], 0, 'no riderless bicycle while the rider loads');
+  for (let i = 0; i < 200 && !r.person.pose; i++) await new Promise(f => setTimeout(f, 10));
+  fleet.place(r, 5, 1, 7, .4, .1, 20); fleet.commit();
+  assert.ok(fleet.mesh.instanceMatrix.array[5] > .99 && r.person.o.visible && r.person.o.position.x === 5);
+  assert.equal(fleet.mesh.near.count, 1, 'the full model near the player');
+  assert.ok(fleet.mesh.geometry.attributes.aTurn.array[0] >= 100 && fleet.mesh.near.geometry.attributes.aTurn.array[0] < 100, 'drawn once');
+  // Medium graphics quality and up shows the detailed model a few steps away, low quality keeps the plain one.
+  const sun = new THREE.DirectionalLight(), lit = new THREE.Scene(); lit.add(sun);
+  const shown = (light, d) => { sun.castShadow = light; const s = { i: 0, on: true, v: 4, person: r.person }, f = createCycleFleet(THREE, lit, 'lit', [s]); for (let k = 0; k < 2; k++) { f.place(s, 5, 1, 7, .4, .1, d); f.commit(); } const n = [f.mesh.detail?.count || 0, f.mesh.near.count]; s.person = null; f.dispose(); return n; };
+  assert.deepEqual([shown(true, 8), shown(true, 30), shown(false, 8)], [[1, 0], [0, 1], [0, 1]], 'three versions');
+  fleet.place(r, 5, 1, 7, .4, .1, 80); fleet.commit();
+  assert.ok(fleet.mesh.near.count === 0 && fleet.mesh.geometry.attributes.aTurn.array[0] < 100, 'the outline model further away');
+  fleet.place(r, 5, 1, 7, .4, .1, 500);
+  assert.ok(!r.person.o.visible && fleet.mesh.instanceMatrix.array[5] === 0, 'out of sight together');
+  fleet.dispose();
+  assert.equal(scene.children.length, 0);
+  assert.equal(r.person, null);
+}
+
+// The station keeps its rack and kiosk, and its bikes are the full bicycle.
+{
+  const g = (await new FileLoader().loadAsync('models/ddareungi-station.glb')).scene.getObjectByProperty('isMesh', true).geometry, n = g.index.count;
+  g.computeBoundingBox();
+  const old = g.boundingBox.clone();
+  emptyRack(THREE, g);
+  g.computeBoundingBox();
+  assert.ok(g.index.count < n && g.index.count > n * .1, 'the simple bikes are gone');
+  assert.ok(Math.abs(g.boundingBox.max.y - old.max.y) < 1e-3 && Math.abs(g.boundingBox.min.x - old.min.x) < 1e-3, 'kiosk and rack stay');
+  const scene = new THREE.Scene(), mat = new THREE.MeshStandardMaterial(), im = new THREE.InstancedMesh(g, mat, 200), box = new THREE.Box3();
+  im.count = 2;
+  im.setMatrixAt(0, new THREE.Matrix4()); im.setMatrixAt(1, new THREE.Matrix4().makeTranslation(100, 0, 0));
+  const docks = dockBikes(THREE, scene, im, mat);
+  docks.update(0, 0, true);
+  assert.deepEqual([docks.near.count, docks.far.count], [3, 3], 'full bikes near the player, plain ones further away');
+  docks.near.computeBoundingBox(); box.copy(docks.near.boundingBox);
+  assert.ok(box.max.z < 1.3 && box.min.y > -.01, 'parked bikes stay off the carriageway'); // placed 1.45 m or more from the kerb
+  docks.update(0, 0, false);
+  assert.ok(!docks.near.visible && !docks.far.visible);
+  docks.dispose();
+  assert.equal(scene.children.length, 0);
+}
+for (const style of ['city', 'share']) assert.ok(bikeGeometry(THREE, style).boundingBox.max.y < 1.2, 'nobody is part of the bicycle model');
+for (const style of ['city', 'share']) for (const [level, max] of [['far', 1000], ['plain', 5500], ['detail', 10000]]) assert.ok(bikeGeometry(THREE, style, level).index.count <= max * 3, style + ' ' + level);
+console.log(`[PASS] cycle riders: hips on the saddle, hands on the grips, feet on the pedals (ankle within ${(worst * 1000).toFixed(0)} mm, knuckles within ${(grip * 1000).toFixed(0)} mm), pool and station`);

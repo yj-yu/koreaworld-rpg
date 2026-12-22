@@ -144,6 +144,10 @@ function detailPage(scene, mat, meshes, from, end, cap, name) {
   };
 }
 
+// The docked bike module sits next to this file's folder (public/traffic-ext). This body has no module URL of its own (Vite leaves public
+// files alone, tests/app-ext-diet2): the page resolves it from the document, node tests from the repository root.
+const dockedBikesUrl = () => globalThis.process?.versions?.node ? 'file://' + process.cwd().replace(/\\/g, '/') + '/public/traffic-ext/docked-bikes.js' : new URL('traffic-ext/docked-bikes.js', document.baseURI).href;
+
 function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSpec, renderer }) {
   let detail, streets;
   const { lat, lon, kx, kz } = manifest.origin;
@@ -158,16 +162,25 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
   mat.onBeforeCompile = sh => {
     sh.uniforms.uN = uN;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vLY;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLY=position.y;');
+      .replace('#include <common>', '#include <common>\nvarying float vLY;varying vec3 vLP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLY=position.y;vLP=position;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uN;varying float vLY;')
+      .replace('#include <common>', '#include <common>\nuniform float uN;varying float vLY;varying vec3 vLP;float hyH(vec3 p){return fract(sin(dot(floor(p),vec3(12.9898,78.233,37.719)))*43758.5453);}')
+      // Street wear on the hydrant enamel (seoul-hydrant: body red .42 and base red .19, below 0.9 m): uneven sun-faded paint,
+      // chipped spots down to dark iron and grime with rust at the foot. Same pattern in model space on every hydrant (estimate).
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{vec3 c0=vColor.rgb;float hy=step(c0.g,.02)*step(c0.b,.02)*(step(abs(c0.r-.42),.02)+step(abs(c0.r-.19),.02))*step(vLY,.9);
+if(hy>.5){float n=hyH(vLP*vec3(120.,90.,120.)),n2=hyH(vLP*vec3(9.,7.,9.));
+diffuseColor.rgb*=.84+.28*n2;
+diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.15,2.2,2.)+vec3(.02,0.,0.),.3*smoothstep(.25,.85,vLY));
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.07,.055,.05),step(.97,n)*step(.4,n2)*.8);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22,vLY))*(.55+.3*n2));}}`)
       .replace('#include <emissivemap_fragment>', meta.frag || '#include <emissivemap_fragment>');
   };
 
   // The multi-draw pages get their own copy of this material: shared with the instancers, three rebuilt its shader key twice a frame
   // (batching on, then off). Same settings and onBeforeCompile, so the same program is reused.
-  let bmat = null;
+  let bmat = null, docks = null;
   const bm = () => bmat ||= Object.assign(mat.clone(), { onBeforeCompile: mat.onBeforeCompile });
   const meshes = [];
   // A sparse batch can straddle the street while every prop lies outside
@@ -473,6 +486,13 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
         im.onBeforeRender = checkView;
         im.onAfterRender = restoreCount;
         scene.add(meshes[i] = im);
+        // 대여소에 세워 둔 따릉이는 플레이어가 빌려 타는 자전거와 같은 모델로 바꾼다. 거치대만 남긴 형상으로 묶음 메시를 다시 만든다.
+        if (f === 'ddareungi-station') import(dockedBikesUrl()).then(m => {
+          if (disposed) return;
+          m.emptyRack(THREE, g);
+          docks = m.dockBikes(THREE, scene, im, mat);
+          streetsChanged = true; lastC = -1;
+        }).catch(() => {});
         if (recovered) {
           if (i < 43) streetsChanged = true;
           else detailsChanged = true;
@@ -751,6 +771,7 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
       // Keep the previous view while the full batch is rebuilding.
       const lite = nearCount >= 0;
       meshes.forEach((m, i) => m && (m.visible = (m.count > 0 || (i === 7 && guide.mounted)) && (lite ? bench(i) : (i != shI || shOpen) && !m.streetBatch)));
+      docks?.update(p.x, p.z, !lite && meshes[13]?.count > 0);
       detail?.show(!lite);
       streets?.show(!lite);
       coll.propObstacles = lite && !obstacles.length ? null : obstacles;
@@ -772,6 +793,7 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
       streets?.dispose();
       meshes.forEach((m, i) => m && (scene.remove(m), m.geometry.dispose(), m.dispose(), meshes[i] = null));
       guide.dispose(); roofBb.dispose(); aptN.dispose(); brN.dispose(); twN.dispose();
+      docks?.dispose();
       mat.dispose(); bmat?.dispose();
     },
   };

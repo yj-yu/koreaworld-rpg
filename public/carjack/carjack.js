@@ -1569,7 +1569,7 @@ export function createCarjack(g) {
       // 길거리 순찰차 무늬: 순찰차 교통 배치를 찾아 둔다(교통을 다시 만들면 새로 찾음)
       if ((copT -= dt) <= 0 || copR && !copR.parent) { copT = 2; copR = agents().find(x => x.police && x.im?.rIM)?.im.rIM || null; }
       prints?.street(copR);
-      guardNaN(); stepSkin(); stepFp(lastDt); stepRider();
+      guardNaN(); stepSkin(); stepFp(lastDt); stepRider(); st.bikePose?.(g.getPerson());
       stepTaxi(lastDt); stepEm(lastDt); stepWanted();
       street?.update(lastDt); stepStunt(lastDt); if ((scanT2 -= dt) <= 0) { scanT2 = 0.5; syncMb(); }
       if (shake > 0) { shake = max(0, shake - dt); const k = shake * 0.25; camera.position.x += (random() - 0.5) * k; camera.position.y += (random() - 0.5) * k; }

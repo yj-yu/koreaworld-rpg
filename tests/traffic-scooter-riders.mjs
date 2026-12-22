@@ -49,6 +49,8 @@ for (const low of [false, true]) {
   for (const im of [delivery, meal, rural]) im.instanceMatrix.array.fill(0);
   const put = (im, slot, z) => im.setMatrixAt(slot, new T.Matrix4().makeRotationFromEuler(
     new T.Euler(.08, z / 10, -.12)).setPosition(0, .75, z));
+  // detailed, plain and far versions of the same scooter
+  const batches = im => [im.rIM, im.rIM.std, im.rIM.far];
   const check = (toward, expected) => {
     camera.lookAt(0, 0, toward);
     camera.updateMatrixWorld();
@@ -57,15 +59,15 @@ for (const low of [false, true]) {
     for (const [im, slot] of expected) {
       const coords = (obj, i) => obj.instanceMatrix.array.subarray(i * 16, i * 16 + 16);
       const matrix = coords(im, slot);
-      const n = im.rIM.sigA.subarray(0, im.rIM.count).findIndex(s => Math.floor(s / 32) === slot);
-      assert.ok(n >= 0, 'corresponding scooter drawn');
-      assert.deepEqual(coords(im.rIM, n), matrix);
+      const drawn = batches(im).flatMap(b => [...b.sigA.subarray(0, b.count)].map((s, i) => [b, i, Math.floor(s / 32)])).filter(d => d[2] === slot);
+      assert.equal(drawn.length, 1, 'corresponding scooter drawn in one version');
+      assert.deepEqual(coords(drawn[0][0], drawn[0][1]), matrix);
       assert.ok(expected.some((_, i) => coords(riders, i).every((v, j) => v === matrix[j])), 'rider follows pitch, yaw and roll');
     }
   };
   if (!low) put(delivery, delivery.pk0, -60); // only a parked bike in front
   check(-1, []);
-  assert.equal(delivery.rIM.count, low ? 0 : 1);
+  assert.deepEqual(batches(delivery).map(b => b.count), low ? [0, 0, 0] : [0, 0, 1]);
   put(delivery, 2, -40);
   put(meal, 3, -50);
   put(rural, 1, 45);
@@ -78,5 +80,21 @@ for (const low of [false, true]) {
   check(-1, [[meal, 3]]);
   traffic.dispose();
   assert.equal(new Set(disposed).size, 3);
+}
+// 25 m and 60 m switch distances. Low quality (the sun casts no shadow) starts with the plain version.
+for (const shadows of [true, false]) {
+  const sun = new T.DirectionalLight(); sun.castShadow = shadows; scene.add(sun);
+  const traffic = createTrafficManager(options), kinds = ['delivery', 'meal', 'moto'].map(kind => traffic.agents.find(a => a.kind === kind).im);
+  const riders = traffic.root.getObjectByName('scooter-riders');
+  traffic.update(1 / 30, options.st.pos);
+  camera.lookAt(0, 0, -1); camera.updateMatrixWorld();
+  for (const [z, version, far] of [[15, shadows ? 0 : 1, 0], [35, 1, 0], [80, 2, 1]]) for (const im of kinds) {
+    for (const other of kinds) other.instanceMatrix.array.fill(0);
+    im.setMatrixAt(0, new T.Matrix4().setPosition(0, 0, -z));
+    scene.onBeforeRender(null, scene, camera);
+    assert.deepEqual([im.rIM, im.rIM.std, im.rIM.far].map(b => b.count), [0, 1, 2].map(v => +(v === version)), `${im.name} at ${z} m`);
+    assert.deepEqual([riders.count, riders.far.count], far ? [0, 1] : [1, 0], `rider at ${z} m`);
+  }
+  traffic.dispose(); scene.remove(sun);
 }
 console.log('[PASS] one scooter rider batch follows visible road slots, parked scooters stay empty');

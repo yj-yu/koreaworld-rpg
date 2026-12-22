@@ -2,7 +2,7 @@
 // scenery geometry belongs to the original layer, never dispose it here.
 export function roadEffects({ THREE, scene, riderGeo }, surface, blocked) {
   const { sin, cos, min, max, abs, hypot } = Math;
-  const bodies = [], jets = [], parts = new Map();
+  const bodies = [], jets = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), angles = new THREE.Euler();
   const scale = new THREE.Vector3(), pos = new THREE.Vector3();
   let particles, fabric;
@@ -47,21 +47,25 @@ export function roadEffects({ THREE, scene, riderGeo }, surface, blocked) {
   }
 
   function remove(i) {
-    const { mesh } = bodies[i];
+    const { mesh, done } = bodies[i];
     scene.remove(mesh);
     if (mesh.isInstancedMesh) mesh.dispose();
+    done?.();
     bodies.splice(i, 1);
   }
-  function toss(mesh, p, v, yaw, rider = false) {
+  function toss(mesh, p, v, yaw, rider = false, done) {
     if (bodies.length >= 24) remove(0);
-    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-    const center = mesh.geometry.boundingBox.getCenter(new THREE.Vector3());
+    const center = new THREE.Vector3(0,1,-.1), geo = mesh.geometry; // a seated citizen turns about the waist
+    if (geo) {
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      geo.boundingBox.getCenter(center);
+    }
     const radius = rider ? .22 : .18;
     mesh.name = rider ? 'ejected-rider' : 'road-impact-debris';
     scene.add(mesh);
     mesh.position.set(p.x, p.y, p.z);
     bodies.push({ mesh, center, radius, yaw, x: p.x, y: p.y+center.y, z: p.z,
-      vx: v.vx, vy: v.vy, vz: v.vz, spin: v.spin, t: 0, floor: p.y, rider });
+      vx: v.vx, vy: v.vy, vz: v.vz, spin: v.spin, t: 0, floor: p.y, rider, done });
   }
   function hydrant(p, hit) {
     const mesh = new THREE.InstancedMesh(p.mesh.geometry, p.mesh.material, 1);
@@ -71,28 +75,30 @@ export function roadEffects({ THREE, scene, riderGeo }, surface, blocked) {
     spray(p);
   }
   function bicycle(p, motion, before) {
-    const { mesh, slot, yaw } = p, geo = mesh.geometry;
-    let halves = parts.get(geo);
-    if (!halves) {
-      const cut = geo.userData.bikeVertices, end = geo.attributes.position.count;
-      halves = [[0,cut],[cut,end]].map(([a,b]) => {
-        const g = new THREE.BufferGeometry();
-        for (const name of ['position','normal','color']) {
-          const attr = geo.attributes[name];
-          g.setAttribute(name, new THREE.BufferAttribute(attr.array.slice(3*a,3*b),3));
-        }
-        return g;
-      });
-      parts.set(geo, halves);
-    }
-    const r = mesh.cyclists[slot];
+    const { mesh, slot, yaw } = p, r = mesh.cyclists[slot], n = r.person;
     r.on = false; r.down = 5;
     mesh.setMatrixAt(slot, m.makeScale(0,0,0));
     mesh.instanceMatrix.needsUpdate = true;
-    toss(new THREE.Mesh(halves[0], material()), p, motion, yaw);
-    toss(new THREE.Mesh(halves[1], material()), p, {
+    // The same bicycle in its own colour. The wheels keep the turn they had at the impact.
+    const geo = new THREE.BufferGeometry(), src = (mesh.near || mesh).geometry, turn = mesh.geometry.attributes.aTurn, own = new THREE.InstancedMesh(geo, mesh.material, 1);
+    for (const [name, attr] of Object.entries(src.attributes)) geo.setAttribute(name, name === 'aTurn'
+      ? new turn.constructor(turn.array.slice(2*slot,2*slot+2).map(a => a % 100),2) : attr);
+    geo.setIndex(src.index);
+    own.setMatrixAt(0, m.identity());
+    if (mesh.instanceColor) {
+      const color = new THREE.Color();
+      mesh.getColorAt(slot, color); own.setColorAt(0, color);
+    }
+    toss(own, p, motion, yaw);
+    // The citizen who rode it is thrown and returns to the saddle with the next ride.
+    if (!n?.o.visible) return;
+    n.thrown = true;
+    toss(n.o, p, {
       vx: motion.vx*.58 + before.vx*.42, vz: motion.vz*.58 + before.vz*.42,
-      vy: motion.vy*1.2, spin: -motion.spin*.6 }, yaw, true);
+      vy: motion.vy*1.2, spin: -motion.spin*.6 }, yaw, true, () => {
+      n.o.visible = n.thrown = false;
+      if (!n.closed) scene.add(n.o);
+    });
   }
   function scooter(ag, b, dv) {
     if (!riderGeo || ag.parked || ag.unseated) return;
@@ -130,8 +136,7 @@ export function roadEffects({ THREE, scene, riderGeo }, surface, blocked) {
   }
   function dispose() {
     while (bodies.length) remove(0);
-    for (const pair of parts.values()) for (const g of pair) g.dispose();
-    parts.clear(); fabric?.dispose();
+    fabric?.dispose();
     if (particles) { scene.remove(particles); particles.geometry.dispose(); particles.material.dispose(); }
   }
   return { update, dispose, spray, hydrant, bicycle, scooter };

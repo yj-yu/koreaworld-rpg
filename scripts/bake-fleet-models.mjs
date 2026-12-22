@@ -89,7 +89,7 @@ const fleetBin = fleetPacker.serialize(fleetModels);
 const fleetOut = 'public/models/fleet-pack.fmb';
 fs.writeFileSync(fleetOut, fleetBin);
 // 직접 모는 차의 일반, 멀리 형상(차마다 한 파일, 필요할 때만 받음)
-await bakeLightCars({ fleetModels, createPacker, packNode, large: LARGE, draw: FM.createLevel });
+await bakeLightCars({ fleetModels, createPacker, packNode, large: LARGE, draw: FM.createLevel, redrawn: { scooter_125: { std: FM.create('scooter_125', '~std'), far: FM.create('scooter_125', '~far') } } });
 
 // 2) Bake traffic-pack.fmb (17 AI traffic parked geometries)
 const trafficPacker = createPacker();
@@ -139,6 +139,8 @@ for (const [id, finish, look = finish] of trafficSpecs) {
   const key = id + ':' + (finish ?? 'default');
   trafficModels[key] = trafficPacker.addGeo(FM.parkedGeometry(id, look));
 }
+// 이륜차의 일반(~std)과 멀리(~far) 버전은 줄여서 만들지 않고 같은 도면을 거칠게 다시 그린다(scooter.js level).
+for (const finish of ['dlv~std', 'dlv~far', 'cub~std', 'cub~far', 'rider~far']) trafficModels['scooter_125:' + finish] = trafficPacker.addGeo(FM.parkedGeometry('scooter_125', finish));
 // 형상은 세 단계다(src/traffic/index.js). 원래 키: 디테일한 형상(중화질 이상, 25 m 안), "~std": 일반 형상(25 ~ 60 m, 저화질은 가까이도), "~far": 60 m 밖.
 // 일반 형상은 승용차와 이륜차 5,000개, 트럭과 버스 10,000개를 넘지 않게, 먼 형상은 그 30%로 굽는다. 이미 그 안이면 원래 형상을 같이 쓴다.
 for (const [id, finish, look = finish] of trafficSpecs) {

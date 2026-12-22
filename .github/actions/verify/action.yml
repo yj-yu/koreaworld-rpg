@@ -1,22 +1,24 @@
 name: Check and build the game
-description: Build once and verify the same files used by the PR, full suite or Pages.
+description: The checks shared by PRs, the full suite and Pages.
 inputs:
   mode:
     description: pr, full or pages
     required: true
   job:
-    description: Selected PR check on the shared build
+    description: One PR job (build, render, flight, ui or tests-N)
     default: ''
   areas:
     description: Selected UI journeys
     default: ''
-outputs:
-  jobs:
-    description: Additional runners for large PRs
-    value: ${{ steps.plan.outputs.jobs }}
-  areas:
-    description: UI scope
-    value: ${{ steps.plan.outputs.areas }}
+  docs:
+    description: true when a PR changes documentation only
+    default: ''
+  geometry:
+    description: true when a PR can move buildings or roads
+    default: ''
+  testsOnly:
+    description: true when a PR changes tests only
+    default: ''
 runs:
   using: composite
   steps:
@@ -24,64 +26,52 @@ runs:
       with:
         node-version-file: .node-version
         cache: npm
-    - name: Check conflict markers
+    # The three installs do not depend on each other.
+    - name: Install dependencies, Playwright and fonts
       shell: bash
-      if: inputs.job == ''
-      run: node scripts/check-conflict-markers.mjs
-    - name: Identify changed features
-      if: inputs.mode == 'pr' && inputs.job == ''
-      id: plan
-      shell: bash
-      run: npm run ci:plan -- HEAD^1
-    - shell: bash
-      run: npm ci --no-audit --no-fund
-    - name: Restore the PR build
-      if: inputs.job != ''
-      uses: actions/download-artifact@v4
-      with:
-        name: pr-build
-        path: ${{ runner.temp }}
-    - if: inputs.job != ''
-      shell: bash
-      run: python3 scripts/ci-dist.py restore
-    - name: Check contributions and append-only ledger
-      if: inputs.job == ''
+      env:
+        PLAYWRIGHT: ${{ inputs.job != 'ui' && inputs.docs != 'true' }}
+        FONTS: ${{ inputs.mode == 'full' || inputs.job == 'ui' }}
+      run: |
+        npm ci --no-audit --no-fund & npm=$!
+        if [[ "$PLAYWRIGHT" == true ]]; then
+          (
+            set -e
+            python3 -m venv "$RUNNER_TEMP/pw-venv"
+            source "$RUNNER_TEMP/pw-venv/bin/activate"
+            pip install --quiet --disable-pip-version-check playwright numpy==2.3.5
+            if [ ! -x /usr/bin/google-chrome ]; then playwright install chromium; fi
+            echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+          ) & playwright=$!
+        fi
+        if [[ "$FONTS" == true && -z "$(fc-list :lang=ko)" ]]; then
+          (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk) & fonts=$!
+        fi
+        wait "$npm"
+        if [[ -n "${playwright:-}" ]]; then wait "$playwright"; fi
+        if [[ -n "${fonts:-}" ]]; then wait "$fonts"; fi
+    - name: Check conflict markers, contributions and append-only ledger
+      if: inputs.mode != 'pr' || inputs.job == 'build'
       shell: bash
       run: |
+        node scripts/check-conflict-markers.mjs
         node scripts/contrib.mjs check --sync
         node scripts/credits.mjs check
     - name: Validate assets and translations
-      if: inputs.job == '' && steps.plan.outputs.docs != 'true'
+      if: (inputs.mode != 'pr' || inputs.job == 'build') && inputs.docs != 'true'
       shell: bash
       run: |
         node tests/validate-assets.mjs
         node scripts/validate-assets.mjs --changed HEAD^1
         node tests/i18n-coverage.mjs
-    - name: Set up Playwright
-      if: inputs.job != 'ui' && steps.plan.outputs.docs != 'true'
-      shell: bash
-      run: |
-        python3 -m venv "$RUNNER_TEMP/pw-venv"
-        source "$RUNNER_TEMP/pw-venv/bin/activate"
-        pip install --disable-pip-version-check playwright numpy==2.3.5
-        if [ ! -x /usr/bin/google-chrome ]; then playwright install chromium; fi
-        echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
-    - name: Check build, boot and selected regressions
-      if: inputs.job == '' && steps.plan.outputs.docs != 'true'
+    - name: Check build, size and boot
+      if: (inputs.mode != 'pr' || inputs.job == 'build') && inputs.docs != 'true'
       shell: bash
       env:
-        JOBS: ${{ steps.plan.outputs.jobs }}
         CHECK_MODE: ${{ inputs.mode }}
-        TESTS_ONLY: ${{ steps.plan.outputs.testsOnly }}
-        GEOMETRY: ${{ steps.plan.outputs.geometry }}
+        TESTS_ONLY: ${{ inputs.testsOnly }}
+        GEOMETRY: ${{ inputs.geometry }}
       run: |
-        if [[ "$CHECK_MODE" == pr ]]; then
-          # CPU affinity cannot isolate shared memory and runner contention.
-          # Finish the frame budgets before starting any other game workload.
-          node scripts/ci-tests.mjs related HEAD^1 isolated
-          node scripts/ci-tests.mjs related HEAD^1 world &
-          world=$!
-        fi
         if [[ "$CHECK_MODE" != pr || "$GEOMETRY" == true ]]; then
           # The audit reads the source map and writes only audit/conflicts.json.
           node scripts/audit-conflicts.mjs &
@@ -90,46 +80,32 @@ runs:
         npm run perf:quick
         if [[ -n "${audit_pid:-}" ]]; then wait "$audit_pid"; fi
         if [[ "$TESTS_ONLY" != true ]]; then npm run smoke; fi
-        if [[ "$CHECK_MODE" == pr ]]; then
-          if [[ "$JOBS" == "[]" ]]; then node scripts/ci-tests.mjs related HEAD^1 remaining; fi
-          wait "$world"
-        fi
-    - name: Pack the shared build
-      if: steps.plan.outputs.jobs && steps.plan.outputs.jobs != '[]'
-      shell: bash
-      run: python3 scripts/ci-dist.py pack
-    - if: steps.plan.outputs.jobs && steps.plan.outputs.jobs != '[]'
-      uses: actions/upload-artifact@v4
-      with:
-        name: pr-build
-        path: ${{ runner.temp }}/pr-build.zip
-        if-no-files-found: error
-        compression-level: 0
-        retention-days: 1
-        overwrite: true
+        if [[ "$CHECK_MODE" == pr ]]; then node scripts/ci-tests.mjs related HEAD^1 build; fi
     - name: Check selected regressions
-      if: inputs.job == 'remaining'
+      if: startsWith(inputs.job, 'tests-')
       shell: bash
-      run: node scripts/ci-tests.mjs related HEAD^1 remaining
+      env:
+        JOB: ${{ inputs.job }}
+      run: node scripts/ci-tests.mjs related HEAD^1 "$JOB"
+    - name: Build for the browser check
+      if: contains(fromJSON('["render","flight","ui"]'), inputs.job)
+      shell: bash
+      run: npm run build
     - name: Check affected rendering, GPU memory and mobile budgets
-      if: inputs.job == 'render' || (steps.plan.outputs.jobs == '[]' && steps.plan.outputs.render == 'true')
+      if: inputs.job == 'render'
       shell: bash
       run: npm run perf -- --render-only
     - name: Check affected flight streaming and GPU uploads
-      if: inputs.job == 'flight' || (steps.plan.outputs.jobs == '[]' && steps.plan.outputs.flight == 'true')
+      if: inputs.job == 'flight'
       shell: bash
       run: npm run perf -- --flight-only
     - name: Verify HUD layout, design and interaction (ko, en)
-      if: inputs.mode == 'full' || inputs.job == 'ui' || (steps.plan.outputs.jobs == '[]' && steps.plan.outputs.ui == 'true')
+      if: inputs.mode == 'full' || inputs.job == 'ui'
       shell: bash
       env:
         SWIFTSHADER_WEBGL_ONLY: '1'
-        UI_AREAS: ${{ inputs.areas || steps.plan.outputs.areas }}
+        UI_AREAS: ${{ inputs.areas }}
       run: |
-        if [[ -z "$(fc-list :lang=ko)" ]]; then
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-        fi
         if [[ -x /usr/bin/google-chrome ]]; then
           export CHROMIUM_PATH=/usr/bin/google-chrome
         else

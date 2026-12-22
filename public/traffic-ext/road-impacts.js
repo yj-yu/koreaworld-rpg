@@ -168,7 +168,7 @@ export function createRoadImpacts(ctx, surface, blocked) {
       const a = mesh.instanceMatrix.array;
       for (const r of mesh.cyclists) {
         const j = r.i*16;
-        if (!r.on || r.down > 0 || abs(a[j+12]-b.x)>16 || abs(a[j+14]-b.z)>16) continue;
+        if (!r.on || r.down > 0 || !a[j+5] || abs(a[j+12]-b.x)>16 || abs(a[j+14]-b.z)>16) continue;
         const p = { mesh,slot:r.i,x:a[j+12],y:a[j+13]+.1,z:a[j+14],yaw:Math.atan2(a[j+8],a[j+10]) };
         const vx = a[j+8]*r.v, vz = a[j+10]*r.v;
         const hit = touch(b,p,.52,dt,vx,vz);

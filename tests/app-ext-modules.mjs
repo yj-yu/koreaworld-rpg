@@ -109,11 +109,13 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof (await import('../public/app-ext/north-cycles.js')).cyclists, 'function');
     assert.equal(typeof (await import('../public/app-ext/north-plaza.js')).plazaCyclists, 'function');
   } else if (f === 'public/app-ext/north-cycles.js') {
-    // The optional cycle paths and plaza share the rider geometry and rig.
-    assert.deepEqual(imps, ['./north-utility-bike.js']);
+    // The optional cycle paths and plaza share the bicycle and seat a street citizen on it.
+    assert.deepEqual(imps, ['./north-utility-bike.js', '../traffic-ext/bicycle.js', '../traffic-ext/cycle-rider.js', '../npc/citizen-double.js']);
     const bike = await import('../public/app-ext/north-utility-bike.js');
-    assert.equal(typeof bike.utilityBike, 'function');
+    assert.equal(typeof bike.roadster, 'function');
     assert.ok(Number.isFinite(bike.axle) && bike.axle > 0);
+  } else if (f === 'public/app-ext/north-utility-bike.js') {
+    assert.deepEqual(imps, ['../traffic-ext/bicycle.js', '../traffic-ext/bike-kit.js']);
   } else if (f === 'public/app-ext/north-chongchun-east.js' || f === 'public/app-ext/north-chongchun-courts.js') {
     // Both groups share the stonework, door and lamp masks. Only the
     // public sibling supplies them, even on a cold load.

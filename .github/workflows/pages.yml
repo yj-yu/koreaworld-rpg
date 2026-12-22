@@ -9,7 +9,8 @@ permissions:
   pages: write
   id-token: write
 
-# 최신 커밋만 배포한다: 새 push가 오면 진행 중인 빌드는 취소한다(build 잡의 concurrency).
+# 빌드는 한 번에 하나이고 시작한 빌드는 끝까지 간다. 기다리는 것만 최신으로 바뀐다(build 잡의 concurrency).
+# 새 push마다 취소하면 병합이 몇 분 간격으로 이어질 때 사이트가 계속 옛 버전에 머문다.
 # 배포 잡만은 취소하지 않는다. 2026-12-10에 github-pages 환경에서 멈춘 배포는 API로 취소도 안 돼 뒤의 배포를 모두 막았다.
 # 배포 잡은 한 번에 하나, 기다리는 것은 더 새 것으로 바뀌므로 결국 최신만 올라간다.
 
@@ -18,12 +19,33 @@ jobs:
     runs-on: ubuntu-latest
     concurrency:
       group: pages-build
-      cancel-in-progress: true
+      cancel-in-progress: false
     steps:
+      # The first deployment of each day saves a fresh copy of the objects that
+      # later deployments and every PR job start from.
+      - id: today
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - id: objects
+        uses: actions/cache/restore@v4
+        with:
+          path: .git
+          key: repo-v1-${{ steps.today.outputs.date }}
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
+          clean: false
+          sparse-checkout: |
+            /*
+            !/design-principle/changes/
+            !/data/npc-4m/
+            !/audit/regional-landmarks/
+          sparse-checkout-cone-mode: false
+      - if: steps.objects.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .git
+          key: repo-v1-${{ steps.today.outputs.date }}
       # Gate this exact build before restoring any previously deployed chunks.
       - uses: ./.github/actions/verify
         with:

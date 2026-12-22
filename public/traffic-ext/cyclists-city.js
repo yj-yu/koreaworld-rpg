@@ -8,11 +8,12 @@
 //   less 0.7 m), going on at each junction along the straightest street ahead. They do not stop at signals; cars do not see them (the
 //   kerb line is outside the car lanes). At a level crossing whose alarm is on (props-ext/level-crossings.js shut(): the road points of
 //   the crossing) a street rider waits XING_AHEAD m before it until the booms rise (Road Traffic Act art. 24 binds bicycles as vehicles).
-// How many: a pool of N (8, low spec 4) generic bikes and riders (the cyclists.js model, its own InstancedMesh, 1 draw call, hidden when
+// How many: a pool of N (8, low spec 4) generic bikes ridden by the game's citizens (cycle-rider.js, its own InstancedMesh, hidden when
 // nobody rides), by daytime (dayRide: none before 06:00, full 07:00 to 19:00, none after 21:00, times the regional pedestrian curve) and
 // by place: up to PARK_SHARE of the pool within reach of a park path, and the city's street level (BIKE_CITIES) on its streets. All
 // shares are ESTIMATED (no cycling counts in the repo). Riders appear and leave only out of view (ctx.unseen) or beyond 700 m.
-import { bikeRiderGeometry, bikeObstacles, bikePose, rideWx, rideTemp, ridePm, RIDE_WX } from './cyclists.js';
+import { createCycleFleet } from './cycle-rider.js';
+import { bikeObstacles, bikePose, rideWx, rideTemp, ridePm, RIDE_WX } from './cyclists.js';
 export { rideWx, rideTemp, ridePm, RIDE_WX };
 import { pedDensity } from '../npc/regional-crowd.js';
 import { sunTimes } from '../lib/sun-times.js';
@@ -68,9 +69,8 @@ export function createCityCyclists(parks, ctx) {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
     paths.push({ river: r.id, p, cum, L: cum.at(-1), hw: (q.w || 3) / 2, box: [x0, x1, z0, z1] });
   }
-  let mesh = null;
+  let mesh = null, fleet = null;
   const riders = Array.from({ length: N }, (_, i) => ({ i, on: false, kind: '', path: null, e: null, s: 0, dir: 1, v: 5 }));
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), S0 = new THREE.Vector3(0, 0, 0), UP = new THREE.Vector3(0, 1, 0);
   const stats = { riding: 0, park: 0, street: 0, held: 0, spawns: 0, city: null, want: 0 };
   // point [x, z, dx, dz] at s on a flat [x, z, ...] line with cumulative lengths
   const at = (p, cum, s) => { let lo = 0, hi = cum.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; } const t = (s - cum[lo]) / ((cum[hi] - cum[lo]) || 1), a = lo * 2, b = hi * 2; return [p[a] + (p[b] - p[a]) * t, p[a + 1] + (p[b + 1] - p[a + 1]) * t, p[b] - p[a], p[b + 1] - p[a + 1]]; };
@@ -86,11 +86,8 @@ export function createCityCyclists(parks, ctx) {
   }
   function ensureMesh() {
     if (mesh) return mesh;
-    mesh = new THREE.InstancedMesh(bikeRiderGeometry(THREE), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05 }), N);
-    mesh.cyclists = riders;
-    mesh.name = ctx.name || 'regional-cyclists-city'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = N;
-    for (let i = 0; i < N; i++) { M.compose(P.set(0, -9999, 0), Q.identity(), S0); mesh.setMatrixAt(i, M); mesh.setColorAt(i, new THREE.Color(0.7 + hs(i, 4) * 0.3, 0.7 + hs(i, 6) * 0.3, 0.72 + hs(i, 8) * 0.28)); }
-    ctx.scene?.add(mesh);
+    fleet = createCycleFleet(THREE, ctx.scene, ctx.name || 'regional-cyclists-city', riders);
+    mesh = fleet.mesh;
     return mesh;
   }
   // world pose of a rider: [x, y, z, yaw]
@@ -138,7 +135,7 @@ export function createCityCyclists(parks, ctx) {
     const O = ctx.origin, day = dayRide(hour, O && sunTimes(O.lat - pz / O.kz, O.lon + px / O.kx)) * Math.min(1, pedDensity(hour)) * rideWx() * rideTemp() * ridePm();
     const share = Math.min(1, (nearPark ? PARK_SHARE : 0) + C.w * 0.75), want = Math.round(N * day * share);
     stats.city = C.name; stats.want = want;
-    if (!want && !riders.some(r => r.on)) { if (mesh) mesh.visible = false; stats.riding = stats.park = stats.street = 0; return; }
+    if (!want && !riders.some(r => r.on)) { if (mesh?.visible) { mesh.visible = false; fleet.release(); } stats.riding = stats.park = stats.street = 0; return; }
     ensureMesh(); mesh.visible = true;
     // street riders take the city's part of the pool, the rest goes to the parks
     const streetN = C.w > 0 ? Math.round(want * (C.w * 0.75) / share) : 0;
@@ -147,7 +144,7 @@ export function createCityCyclists(parks, ctx) {
     for (const r of riders) {
       if (r.down > 0) {
         r.down -= dt;
-        mesh.setMatrixAt(r.i, M.makeScale(0, 0, 0));
+        fleet.clear(r);
         continue;
       }
       let waiting = false;
@@ -165,18 +162,17 @@ export function createCityCyclists(parks, ctx) {
       if (r.on) {
         const [x, y, z, yaw] = pose(r);
         bikePose(r, x, y, z, Math.sin(yaw), Math.cos(yaw), waiting ? 0 : r.v);
-        M.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, yaw), S1);
+        fleet.place(r, x, y, z, yaw, r.held ? 0 : dt, Math.hypot(x - px, z - pz));
         riding++;
         r.kind === 'park' ? park++ : street++;
-      } else M.compose(P.set(0, -9999, 0), Q.identity(), S0);
-      mesh.setMatrixAt(r.i, M);
+      } else fleet.clear(r);
     }
-    mesh.instanceMatrix.needsUpdate = true;
+    fleet.commit();
     Object.assign(stats, { riding, park, street, held });
   }
-  function dispose() { if (mesh) { ctx.scene?.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null; } }
+  function dispose() { if (mesh) { fleet.dispose(); mesh = fleet = null; } }
   // parked (the other pool runs): hide the empty mesh so it costs no draw call
-  const rest = () => { if (mesh && !riders.some(r => r.on)) mesh.visible = false; };
+  const rest = () => { if (mesh?.visible && !riders.some(r => r.on)) { mesh.visible = false; fleet.release(); } };
   return { update, dispose, rest, stats, riders, paths, pose, obs: bikeObstacles(riders) };
 }
 

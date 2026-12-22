@@ -3,6 +3,7 @@ import { scans } from './surface-scans.mjs';
 import { applyShopRooms } from './shop-rooms.mjs';
 import { applyStreetFacades } from './street-facades.mjs';
 import { applyShopSpill } from './shop-spill.mjs';
+import { applyFacadeOpenings } from './facade-openings.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 const path = new URL('../../public/data/streamer-shaders.json', import.meta.url);
 const shader = JSON.parse(readFileSync(path, 'utf8'));
@@ -365,5 +366,6 @@ if(wWm>.5&&uNight>.32&&wLod<.95){
   totalEmissiveRadiance*=1.+(lamp*(.25+.72*center)-.27*(1.-S(.21,.52,wFu.y)))*S(.32,.84,uNight)*(1.-wLod);
 }`);
 applyStreetFacades(shader, section);
+applyFacadeOpenings(shader.wall);
 applyShopSpill(shader);
 writeFileSync(path, JSON.stringify(shader));

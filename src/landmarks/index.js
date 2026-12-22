@@ -2,7 +2,7 @@ import { meshoptModule, modelTask } from '../model-module.js';
 import {addBridgePlatforms, schedulePalaceTextures} from './palace-grounds.js';
 // 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷, 테이퍼/돔/처마/트러스 복합 조형, 2-Tier LOD, Zero-GC, 무누수)
 import * as THREE from '../three-ns.js';
-import { prepareLandmarkMaterial, wetFrontage, streetIrradiance } from '../surface-highlights.js';
+import { prepareLandmarkMaterial, measurePanes, wetFrontage, streetIrradiance } from '../surface-highlights.js';
 import { warmObj } from '../zero-hitch.js';
 import { approachHeight, hasFixedGround } from './ground-reference.js';
 import { glowName, prepareGlow, glowAmount, skylineGain } from './glow.js';
@@ -1651,8 +1651,10 @@ export function createLandmarkManager({
       const gen = e.nearGen;
       e.nearPromise = (e.glb
         ? getGltfLoader().then(l => l.loadAsync(e.glb)).then(async gltf => {
+          gltf.scene.updateMatrixWorld(true);
           gltf.scene.traverse(o => {
             if (!o.isMesh) return;
+            if (o.material.name === 'Sky glazing') measurePanes(o);
             for (const m of [].concat(o.material)) {
               if (m && m.onBeforeCompile === THREE.MeshStandardMaterial.prototype.onBeforeCompile) prepareLandmarkMaterial(m, undefined, screenTime,
                 m.name === 'Sky glazing' && (e.id.startsWith('gangnam-') || e.id === 'meritz-tower') ? gangnamFrontage() : null, e.id);

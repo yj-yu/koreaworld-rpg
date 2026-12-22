@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { splitChecks, browserChecks, executionPlan, plan as buildPlan, phaseFor, regressionGroups } from '../scripts/ci-tests.mjs';
+import { checkoutPaths } from '../tools/review/fresh.mjs';
+import { shards, testsFor, splitChecks, browserChecks, executionPlan, plan as buildPlan, phaseFor, regressionGroups } from '../scripts/ci-tests.mjs';
 import { representativeStations, sampled, spread } from './helpers/coverage.mjs';
 
 // The suite on disk stays the same across all these change sets. Read it
@@ -25,12 +26,31 @@ for (const path of ['README.md', 'public/npc/npc.js', 'public/phone/phone.js', '
   assert.deepEqual(browserChecks([path]), { render: false, flight: false }, path);
 }
 assert.deepEqual(splitChecks(plan(['README.md'])), []);
-assert.deepEqual(splitChecks(plan(['public/app-ext/skyline-light.js'])), []);
+assert.deepEqual(splitChecks(plan(['public/app-ext/skyline-light.js'])), ['render']);
+assert.equal(plan(['scripts/ci-tests.mjs']).ui, false, 'a new mapping line needs no screen check');
+assert.ok(['render', 'flight', 'ui'].every(k => plan(['.github/workflows/ci.yml'])[k]));
 const main = plan(['src/main.js']);
 assert.deepEqual(main, buildPlan(['src/main.js']), 'same selection as the default file reader');
-assert.deepEqual(splitChecks(main), ['render','flight','ui','remaining']);
-assert.deepEqual(splitChecks({ render:true, flight:true, selected:new Map([['autopilot-drive.mjs',1]]) }), ['render','flight']);
-assert.deepEqual(splitChecks({ ui:true, selected:new Map(Array.from({length:100},(_,i)=>[i+'.mjs',1])) }), ['ui','remaining']);
+assert.deepEqual(splitChecks(main), ['render', 'flight', 'ui'], 'a few quick tests join the build job');
+assert.deepEqual(splitChecks(plan(['src/traffic/index.js'])), ['tests-1']);
+const pick = (...names) => new Map(names.map(n => [n + '.mjs', 1]));
+assert.deepEqual(splitChecks({ render: true, flight: true, selected: pick('phone') }), ['render', 'flight']);
+assert.deepEqual(splitChecks({ selected: pick('phone', 'autopilot-drive') }), ['tests-1']);
+assert.deepEqual(splitChecks({ selected: pick('regional-beach-nights') }), ['tests-1'], 'a frame budget never shares a runner with the build');
+// Every selected test runs in exactly one job, frame budgets stay on one runner, and only build has a dist.
+const everything = readdirSync('tests').filter(f => f.endsWith('.mjs') && !['asset-audit.mjs', 'perf-budget.mjs'].includes(f));
+for (const selected of [new Map(), pick('phone'), pick('public-loading', 'phone'), main.selected, new Map(everything.map(n => [n, 1]))]) {
+  const jobs = ['build', ...splitChecks({ selected })];
+  assert.deepEqual(jobs.flatMap(job => testsFor(job, { selected })).sort(), [...selected.keys()].sort());
+}
+const groups = shards(everything);
+assert.equal(groups.length, 3);
+assert.ok(groups.slice(1).flat().every(n => phaseFor(n) !== 'isolated'));
+assert.ok(groups.some(g => ['regional-taxi-stands.mjs', 'regional-ktx-taxi-queue.mjs'].every(n => g.includes(n))));
+for (const name of ['public-loading.mjs', 'public-module-minification.mjs']) assert.ok(!groups.flat().includes(name), name);
+assert.throws(() => testsFor('tests-9', { selected: new Map() }), /Unknown/);
+// Repeating shared checks uses the same folders as CI.
+for (const file of ['ci', 'pages']) assert.ok(readFileSync('.github/workflows/' + file + '.yml', 'utf8').includes(checkoutPaths.map(p => ' '.repeat(12) + p + '\n').join('')));
 for (const file of ['public/nationsim/tiles/nsim_h8.bin', 'public/nationsim/tiles-busan/manifest.json',
   'research/nationsim/roadgraph.py', 'research/nationsim/data/kosis_calib.json']) {
   // Isolate the dynamic rule from the separate literal-path scan.
@@ -63,8 +83,7 @@ assert.throws(() => regressionGroups(entries, false, 'browser'), /Invalid nightl
 assert.equal(phaseFor('korea-evening-home.mjs'), 'isolated');
 assert.equal(phaseFor('regional-daejeon-eunhaeng.mjs'), 'isolated');
 for (const t of ['korea-crowd-time', 'regional-beach-walkers', 'regional-night-crowd', 'regional-weekday-evening']) assert.equal(phaseFor(t + '.mjs'), 'isolated', t + ' has a ms a frame budget');
-assert.equal(phaseFor('autopilot-drive.mjs'), 'world');
-assert.equal(phaseFor('sidewalk-props.mjs'), 'world');
+assert.equal(phaseFor('autopilot-drive.mjs'), 'remaining');
 assert.equal(phaseFor('regional-fuel-traffic.mjs'), 'remaining');
 assert.equal(phaseFor('citizen-drawer.mjs'), 'remaining');
 
@@ -168,7 +187,8 @@ assert.ok(!justTest.ui && !justTest.render && !justTest.flight);
 const removed = plan(['package.json'], undefined, undefined, { before: street, after: before });
 assert.deepEqual([...removed.selected.keys()], [...justTest.selected.keys()]);
 const together = withPackage(street, 'public/npc/npc.js', 'tests/walk-together-hidden.mjs');
-assert.ok(together.ui && !together.render && !together.flight && !splitChecks(together).length);
+assert.ok(together.ui && !together.render && !together.flight);
+assert.deepEqual(splitChecks(together), ['ui', 'tests-1']);
 assert.ok(together.selected.has('npc-sim.mjs') && together.selected.has('walk-together-hidden.mjs'));
 const combined = withPackage(pc, 'src/streamer.js', 'public/phone/phone.js');
 assert.ok(combined.flight && !combined.render && combined.areas === 'phone');
@@ -227,7 +247,6 @@ assert.ok(!names(['src/streamer.js']).includes('aloft-footway.mjs'));
 assert.deepEqual(names(['public/i18n/en.json']).sort(), ['i18n-names-en.mjs', 'i18n-no-romanised-ui.mjs', 'project-atlas.mjs']);
 assert.ok(names(['tests/helpers/real-chunks.mjs']).includes('real-chunks-cache.mjs'));
 const taxi = 'regional-taxi-stands.mjs', queue = 'regional-ktx-taxi-queue.mjs';
-assert.equal(phaseFor(taxi), 'world');
 assert.equal(phaseFor(queue), phaseFor(taxi));
 assert.deepEqual(executionPlan([taxi, queue]), [{ name: taxi, args: ['--with-queue'] }]);
 for (const name of [taxi, queue, 'crowd-grip.mjs', 'north-pages.mjs']) {

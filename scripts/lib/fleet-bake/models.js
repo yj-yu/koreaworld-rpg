@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { FleetSpecs as specs } from '../../../src/fleet/specs.js';
 import { scooter } from './scooter.js';
+import { thin } from "./thin.js";
 import * as FleetRoadster from './roadster.js';
 import { passenger, intake, valance } from './passenger.js';
 import * as FleetDetails from './details.js';
@@ -702,7 +703,7 @@ function packer(s,W,L){
 // Smooth small changes of panel curvature while retaining the stamped creases. Shared
 // vertices are grouped once per vehicle; frames and narrow lamp strips keep sharp normals.
 function paintNormals(model){
-  const threshold=Math.cos(Math.PI/(model.name==="scooter_125" ? 4.5 : 5.6));
+  const threshold=Math.cos(Math.PI/(model.name==="scooter_125" ? 3.6 : 5.6));
   for(const part of model.children){
     const g=part.geometry;if(!g?.attributes.normal||!g.attributes.color)continue;
     const pos=g.attributes.position,norm=g.attributes.normal,rgb=g.attributes.color,pool=new Map();
@@ -764,6 +765,7 @@ function template(id,finish){
   else if(id==="truck_1t"){const [q,w]=lightTruck(root,finish,seatList,spec,{part:solidPart});w.material=laminatedGlass;slots=q;}
   root.userData.seats=slots;
   if(!car&&!solidRoots.has(root))paintNormals(root);
+  if(root.userData.thin)thin(root);
   root.traverse(o=>{if(o.isMesh)o.userData.sharedGeo=true;});
   cache.set(key,root);return root;
 }

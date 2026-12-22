@@ -108,7 +108,7 @@ Ordinary PRs target five minutes. Use `npm run ci:plan` to check whether the sha
 1. Work on a branch. While working, run only the tests for what you changed.
 2. Before pushing, review `npm run ci:plan` and run `npm run ci:related`, then `npm run perf:quick` if code or assets changed, `node scripts/audit-conflicts.mjs` if buildings, roads or campuses changed, and `npm run smoke` for anything that touches boot or gameplay.
    Stop sampled simulations when all required events occur. Fail if the limit is reached first. Keep the original coverage for direct test runs and the manual full suite.
-3. Never push to `main` directly. Open a pull request and merge it only after its Quality Gate CI (`verify`) has passed on the current head, merged with the latest `main`. UI/UX work also requires approval under section 6.1. If a check fails, fix it first; never skip or disable a test to get green. The scheduled workflows (contribution ledger, asset sync) are the only direct writers.
+3. Never push to `main` directly. Open a pull request and merge it only after its Quality Gate CI (`verify`) has passed on the current head. If `main` moved since that run, `npm run ci:fresh -- PR_NUMBER` says whether to merge now, repeat a few shared checks with `--run`, or update the branch for a new run. UI/UX work also requires approval under section 6.1. If a check fails, fix it first; never skip or disable a test to get green. The scheduled workflows (contribution ledger, asset sync) are the only direct writers.
 4. Visual or content quality must never drop for the sake of speed, and speed must not drop for new features. If you cannot keep both, say so and propose a way.
 5. UI changes always think of convenience: every tap gets visible feedback, hiding something never loses information the player needs, fewer steps, and `npm run ui:overlap` shows no collisions between essential fixed HUD controls.
 6. Tidying the UI means gathering things into one small place that opens when needed, not deleting them. Before removing a feature or a piece of information, find a compact spot for it (a badge, one line in a card, a tap to expand).
@@ -252,7 +252,7 @@ CI를 추가하거나 확대할 때는 **[최소 검사 원칙](.github/workflow
 1. 브랜치에서 작업하고, 작업 중에는 바꾼 기능의 시험만 돌립니다.
 2. 푸시 전에 `npm run ci:plan`으로 대상을 확인하고 `npm run ci:related`로 변경한 기능을 검사합니다. 코드나 에셋을 바꿨다면 `npm run perf:quick`, 건물, 도로, 캠퍼스를 바꿨다면 `node scripts/audit-conflicts.mjs`, 시작이나 플레이에 닿는 변경이면 `npm run smoke`.
    표본 시뮬레이션은 필수 동작을 모두 관측하면 종료하고 상한까지 확인하지 못하면 실패합니다. 개별 테스트 직접 실행과 수동 전체 검사에서는 기존 범위를 유지합니다.
-3. `main`에 직접 푸시하지 않습니다. PR을 열고, 최신 `main`을 병합한 현재 커밋에서 Quality Gate CI(`verify`)가 통과한 뒤에만 병합합니다. UI/UX 작업은 6.1절에 따른 승인도 받습니다 (관리자의 요청, 2026년 12월 18일: 직접 푸시로 하루에 `main`이 아홉 번 깨졌습니다). 실패하면 먼저 고칩니다. 통과시키려고 시험을 건너뛰거나 끄지 않습니다. 예약 워크플로(기여 원장, 에셋 동기화)만 직접 씁니다.
+3. `main`에 직접 푸시하지 않습니다. PR을 열고, 현재 커밋에서 Quality Gate CI(`verify`)가 통과한 뒤에만 병합합니다. 그 사이 `main`이 움직였으면 `npm run ci:fresh -- PR번호`가 바로 병합할지, `--run`으로 겹치는 검사만 돌릴지, 브랜치를 갱신해 새로 검사할지 알려 줍니다. UI/UX 작업은 6.1절에 따른 승인도 받습니다 (관리자의 요청, 2026년 12월 18일: 직접 푸시로 하루에 `main`이 아홉 번 깨졌습니다). 실패하면 먼저 고칩니다. 통과시키려고 시험을 건너뛰거나 끄지 않습니다. 예약 워크플로(기여 원장, 에셋 동기화)만 직접 씁니다.
 4. 속도를 위해 화질이나 콘텐츠 품질을 낮추지 않고, 새 기능 때문에 속도를 낮추지도 않습니다. 둘 다 지킬 수 없으면 그렇다고 말하고 방법을 제안합니다.
 5. UI를 고칠 때는 항상 편의를 생각합니다. 누르면 눈에 보이는 반응이 있고, 숨겨도 필요한 정보는 잃지 않고, 단계는 줄이고, `npm run ui:overlap`에서 고정 핵심 HUD 간 겹침 0건을 확인합니다.
 6. UI 정리는 없애기보다 한곳에 작게 모으고 필요할 때 펼치는 방식으로 합니다. 기능이나 정보를 빼기 전에 작은 자리(배지, 카드 한 줄, 눌러서 펼치기)를 먼저 찾습니다.

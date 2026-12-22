@@ -73,7 +73,7 @@ function drawRoadSignCell(ctx, i, ko, en, nums) {
   ctx.fillText(en, cx, oy + 96, w);
 }
 
-  return { stripSignBlade, pickRoadSignIdx, drawRoadSignCell, wheelAxes, cabin: cabinBox, street: streetSides };
+  return { stripSignBlade, pickRoadSignIdx, drawRoadSignCell, wheelAxes, wheelMat, cabin: cabinBox, street: streetSides };
 }
 
 // 차 메시의 바퀴 축 찾기(접지면 타이어 색, 축 위치 최대 5개, 반지름, 휠 정점 표시). 예전 src/traffic/index.js wheelMat 앞부분 그대로
@@ -143,4 +143,23 @@ function wheelAxes(g) {
   // fixed 2 m cut left their head and tail lamps dark at night; 0 = the old 2 m (scripts/patches/small-lamps.mjs)
   let zM = 0; for (let i = 0; i < P.count; i++) zM = Mmax(zM, Mabs(P.getZ(i)));
   return { A, uB, wb, zM };
+}
+// 바퀴 굴림: 차종 정점에서 바퀴(바닥 근처 어두운 정점, 축마다 z로 묶음)를 찾아 축 z(최대 5개), 중심 높이, 반지름, 앞바퀴 중심 x를
+// 재질 uniform으로 두고, 셰이더가 aSig 소수부(바퀴 위상)만큼 바퀴 정점을 돌리고 휠에 바큇살 무늬를 그린다. 새 버퍼,텍스처 없음.
+function wheelMat(base, g, name, TM, lowSpec) {
+  const { A, uB, wb, zM } = wheelAxes(g), m = base.clone(), f = base.onBeforeCompile;
+  // 등을 가르는 앞뒤 거리: 이륜차(반길이 1 m 미만)는 전조등이 핸들에 있어 더 안쪽이다.
+  const uZ = zM < 2.3 ? zM - (zM < 1 ? 0.42 : 0.3) : 0;
+  // MeshStandardMaterial.copy resets defines. Preserve the GLB paint mask on detailed vehicle trim.
+  if (base.defines.TGLB) m.defines.TGLB = base.defines.TGLB;
+  m.onBeforeCompile = s => {
+    f(s);
+    const U = s.uniforms, none = () => [0, 0, 0, 0, 0, 0, 0, 0];
+    U.uA = { value: A }; U.uW = { value: uB }; U.uZ = { value: uZ }; U.uLens = { value: TM.roadLens?.[name] || none() };
+    if (g.busRows) U.uBusRows.value = g.busRows;
+    U.uCab = { value: cabinBox(g, name) || none().slice(2) };
+  };
+  // glazing shows the cabin, glazing and paint mirror the building fronts (traffic-ext/car-cabin.js, veh shader CAR_CABIN)
+  if (!lowSpec) m.defines.CAR_CABIN = 1;
+  return Object.assign(m, { uZ, wR: uB[1] || 0.33, wA: A, wB: wb });
 }

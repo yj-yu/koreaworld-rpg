@@ -209,7 +209,9 @@ const ownsWest = b => b.k === 3 && pointInPoly(wx, wz, b.pts);
 const prev = withoutWest.coll.find(ownsWest), next = result.coll.find(ownsWest);
 assert.deepEqual(grid(withoutWest.glass, prev, 4), [6, 8]);
 assert.deepEqual(grid(result.wall, next, 4), [6, 8]);
-assert.deepEqual({ ...next, sg: prev.sg }, prev, 'only the trim reservation may change on this footprint');
+// A masonry wall records its storeys for the window parts. Curtain walls record none.
+assert.deepEqual([next.fl, prev.fl], [6, false]);
+assert.deepEqual({ ...next, sg: prev.sg, fl: prev.fl }, prev, 'only the trim reservation and storeys may change on this footprint');
 const triangles = built => ['glass', 'wall', 'det'].reduce((sum, k) => sum + built[k].idx.length / 3, 0);
 assert.ok(triangles(result) - triangles(withoutWest) <= 60, 'one parapet and trim on three elevations');
 assert.deepEqual(result.shop, withoutWest.shop, 'street-level bays and surface UVs');

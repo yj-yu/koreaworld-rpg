@@ -88,7 +88,7 @@ Run `node scripts/textures/build-surface-scans.mjs` to download and verify the t
 
 ### Worn roads and pavements / 낡은 도로와 보도
 
-`road_age.webp` is one linear 1024 px map that ages asphalt, lane paint, kerbs and pavements near the viewer. Only the desktop High, Ultra and Cinematic lighting pass uses it (112 KB download). Add `?roadage=0` to the address to turn it off. All three photographs are [Poly Haven CC0](https://polyhaven.com/license). Run `node scripts/textures/build-road-age.mjs` to verify the source hashes and rebuild the map, and `node scripts/patches/road-age.mjs --write` to install the shader. Where repairs, cracks, stains and each kind of paving fall is an estimate, not a survey.
+`road_age.webp` is one linear 1024 px map that ages asphalt, lane paint, kerbs and pavements near the viewer. It also marks the granite of forecourts and squares. Every device uses it (112 KB download). The desktop High, Ultra and Cinematic lighting pass reads it a few more times for detail close to the camera. Add `?roadage=0` to the address to turn it off. All three photographs are [Poly Haven CC0](https://polyhaven.com/license). Run `node scripts/textures/build-road-age.mjs` to verify the source hashes and rebuild the map, and `node scripts/patches/road-age.mjs --write` to install the shader. Where repairs, cracks, stains and each kind of paving fall is an estimate, not a survey.
 
 | Source | Contributors | Channel |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ Run `node scripts/textures/build-surface-scans.mjs` to download and verify the t
 | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel | Green, open cracks |
 | [Road Damaged](https://polyhaven.com/a/road_damaged) | Dimitrios Savva | Blue, ravelled and filled spots |
 
-가까운 아스팔트, 차선, 경계석, 보도블록의 낡은 모습에 쓰는 선형 텍스처입니다. 데스크톱의 높음 이상 화질에서만 쓰며 크기는 112 KB입니다. 주소에 `?roadage=0`을 붙이면 꺼집니다. 보수 자국, 균열, 얼룩의 자리와 동네별 보도블록 종류는 실측이 아니라 추정입니다.
+가까운 아스팔트, 차선, 경계석, 보도블록의 낡은 모습에 쓰는 선형 텍스처입니다. 건물 앞 마당과 광장의 화강석 판석에도 함께 씁니다. 모든 기기에서 쓰며 크기는 112 KB입니다. 데스크톱의 높음 이상 화질은 가까운 곳의 잔무늬를 위해 몇 번 더 읽습니다. 주소에 `?roadage=0`을 붙이면 꺼집니다. 보수 자국, 균열, 얼룩의 자리와 동네별 보도블록 종류는 실측이 아니라 추정입니다.
 
 ### Measured daylight and local glazing / 도시 환경광과 창문 반사
 

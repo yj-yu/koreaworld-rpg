@@ -81,6 +81,33 @@ export function installActivities(settings) {
     }
     return {id:next++,data:bytes,vertices:flat?count:v.count,indices:count*(1+(flags&1))};
   }
+  // The five nearest bicycles within 110 m whose rider is on the saddle. transport-source.mjs draws the
+  // bicycles and activity-source.mjs their riders. Keep this choice the same in both, so that nobody
+  // floats and no empty bicycle rolls along.
+  function cycling(x,y,z) {
+    const found=[];
+    const add=(e,item)=>{
+      const d=(e[12]-x)**2+(e[13]-y)**2+(e[14]-z)**2;
+      if (d<110**2) found.push({d,...item});
+    };
+    for (const root of g.scene.children) {
+      if (!root.visible) continue;
+      if (['regional-cyclists','regional-cyclists-city','seoul-cyclists-city'].includes(root.name)) {
+        for (const {i,person} of root.cyclists??[]) {
+          if (!person?.d || !person.o.visible) continue;
+          const at=new T.Matrix4();
+          root.getMatrixAt(i,at);
+          add(at.premultiply(root.matrixWorld).elements,{at,i,mesh:root,body:person.o});
+        }
+      } else if (['KP cycleways','KP plaza cyclists'].includes(root.name)) for (const o of root.children) {
+        const body=o.visible && o.children.find(m=>m.name==='rider'),mesh=body && o.children.find(m=>m.isMesh && m.visible);
+        if (!mesh || !body.children.length || mesh.material.opacity<.1) continue;
+        o.updateWorldMatrix(true,false);
+        add(o.matrixWorld.elements,{at:o.matrixWorld,i:0,mesh,body});
+      }
+    }
+    return found.sort((a,b)=>a.d-b.d).slice(0,5);
+  }
   // Store 3x4 in column order. Keep the world offset in double precision
   // until after subtracting the same cell origin as the player.
   function matrix(at,m,x,z) {
@@ -91,9 +118,9 @@ export function installActivities(settings) {
   function frame(x,y,z,ox,oz) {
     let at=0,records=0,total=0,vertices=0,indices=0,bytes=0;
     const live=new Set(),models=[],venues=[];
-    function read(mesh,group) {
+    function read(mesh,group,rider=false) {
       const m=mesh.material;
-      if (!mesh.visible || !mesh.isMesh || !m?.visible || m.transparent || m.map ||
+      if (!mesh.visible || !mesh.isMesh || !m?.visible || m.transparent || m.map && !rider ||
           m.side===T.BackSide || !m.color || group!==!!mesh.isInstancedMesh) return;
       if (!mesh.geometry?.attributes?.position || m.isShaderMaterial || m.alphaMap || m.displacementMap) return;
       const geo=group?rounded(mesh.geometry):mesh.geometry;
@@ -190,6 +217,25 @@ export function installActivities(settings) {
         const person=read(root,false);
         if (person) emit(person);
       }
+    }
+    // Riders of the bicycles that transport-source.mjs draws: the street citizens' own skinned bodies in this
+    // moment's pose. All of a body or none of it. The hair keeps its colour without the strand texture.
+    for (const {body} of cycling(x,y,z)) {
+      const parts=[];
+      let verts=vertices,faces=indices,words=at,size=bytes,whole=true;
+      body.updateWorldMatrix(true,false);
+      body.updateMatrixWorld(true);
+      body.traverseVisible(mesh=>{
+        if (!whole || !mesh.isMesh || !mesh.material.visible) return;
+        const record=read(mesh,false,true);
+        if (!record) { whole=false;return; }
+        verts+=record.info.vertices;faces+=record.info.indices;
+        words+=record.words;size+=record.info.data?.length??0;
+        parts.push(record);
+      });
+      if (!whole || records+parts.length>64 || total+parts.length>2048 || words>out.length ||
+          size>8*1048576 || verts>240000 || faces>1440000) continue;
+      for (const part of parts) emit(part);
     }
     for (const k of shapes.keys()) if (!live.has(k)) shapes.delete(k);
     if (!at) return;

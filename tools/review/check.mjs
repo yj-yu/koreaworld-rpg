@@ -81,12 +81,12 @@ function matrix(log) {
   requireCheck(rows.length === 1, 'Missing or ambiguous verify job list');
   let list;
   try { list = JSON.parse(rows[0].slice(5)); } catch { throw new Error('Malformed verify job list'); }
-  requireCheck(Array.isArray(list) && list.every(k => ['flight', 'render', 'ui', 'remaining'].includes(k)) &&
+  requireCheck(Array.isArray(list) && list.every(k => /^(?:flight|render|ui|tests-[1-3])$/.test(k)) &&
     new Set(list).size === list.length, 'Unexpected verify job list');
   return list.map(k => 'checks (' + k + ')');
 }
 
-function validateJobs({ total_count, jobs }, merge, readLog) {
+function validateJobs({ total_count, jobs }, readLog) {
   requireCheck(jobs.length === total_count && new Set(jobs.map(j => j.name)).size === jobs.length,
     'Missing or duplicate job');
   requireCheck(jobs.every(j => Number.isSafeInteger(j.id) && j.id > 0) && new Set(jobs.map(j => j.id)).size === jobs.length,
@@ -94,17 +94,22 @@ function validateJobs({ total_count, jobs }, merge, readLog) {
   const verify = jobs.find(j => j.name === 'verify');
   requireCheck(success(verify) && verify.steps.some(gateStep), 'Missing verify gate');
   requireCheck(success(jobs.find(j => j.name === 'build')), 'Missing build');
+  const planned = jobs.find(j => j.name === 'plan');
+  requireCheck(success(planned), 'Missing plan');
   const expected = matrix(readLog(verify.id));
   const skipped = jobs.find(j => j.name === 'checks');
   if (expected.length) {
-    requireCheck(jobs.length === 2 + expected.length && expected.every(name => jobs.some(j => j.name === name)),
+    requireCheck(jobs.length === 3 + expected.length && expected.every(name => jobs.some(j => j.name === name)),
       'Selected jobs differ from the verify list');
   } else {
-    requireCheck(jobs.length === 3 && skipped?.status === 'completed' && skipped.conclusion === 'skipped',
+    requireCheck(jobs.length === 4 && skipped?.status === 'completed' && skipped.conclusion === 'skipped',
       'Expected skipped checks for an empty verify list');
   }
+  // The plan reads only the file list, but it must read the same merge.
+  const merge = checkout(readLog(planned.id));
+  requireCheck(merge, 'Missing checkout in the plan');
   for (const job of jobs) {
-    if (job === verify || job === skipped) continue;
+    if (job === verify || job === skipped || job === planned) continue;
     requireCheck(success(job), 'A selected job did not pass');
     const steps = job.steps.filter(success);
     const clone = steps.findIndex(s => /^Run actions\/checkout@\S+$/.test(s.name));
@@ -112,6 +117,7 @@ function validateJobs({ total_count, jobs }, merge, readLog) {
     requireCheck(clone >= 0 && run > clone, 'Missing checkout or verification step in job ' + job.id);
     requireCheck(checkout(readLog(job.id)) === merge, 'Different or missing checkout in job ' + job.id);
   }
+  return merge;
 }
 
 export function inspect(number, api) {
@@ -126,15 +132,22 @@ export function inspect(number, api) {
     return run;
   };
   const run = latest();
-  validateJobs(api.jobs(run.id), before.merge, api.log);
+  const tested = validateJobs(api.jobs(run.id), api.log);
+  if (tested !== before.merge) {
+    // main moved after the run. Keep the result only if the changes do not meet.
+    const parents = api.parents(tested);
+    requireCheck(parents.length === 2 && parents[1] === before.head && oid(parents[0]), 'The run tested another commit');
+    const { state, why } = api.fresh({ number, tested: parents[0], base: before.base, head: before.head, finished: run.updated_at });
+    requireCheck(state === 'merge', (state === 'repeat' ? 'Repeat the shared checks (fresh.mjs --run): ' : 'Update the branch: ') + why);
+  }
   const end = latest(), after = snapshot(api.pr(number), number);
   requireCheck(end.id === run.id && end.run_attempt === run.run_attempt &&
     after.merge === before.merge && after.base === before.base && after.head === before.head,
     'Run or revisions changed while checking');
-  return { number, ...before, run: run.id, attempt: run.run_attempt };
+  return { number, ...before, tested, run: run.id, attempt: run.run_attempt };
 }
 
-function github(logs) {
+function github(logs, fresh) {
   function gh(...args) {
     try {
       return execFileSync('gh', ['api', '--hostname', 'github.com', ...args], {
@@ -156,6 +169,8 @@ function github(logs) {
     },
     runs: head => get('actions/workflows/ci.yml/runs?event=pull_request&head_sha=' + head + '&per_page=100'),
     jobs: id => get('actions/runs/' + id + '/jobs?filter=latest&per_page=100'),
+    parents: sha => get('commits/' + sha).parents.map(p => p.sha),
+    fresh,
     log: id => logs ? readFileSync(join(logs, id + '.log'), 'utf8') : gh(repo + 'actions/jobs/' + id + '/logs')
   };
 }
@@ -165,13 +180,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const [, , id, dir] = process.argv;
     requireCheck((id === '--queue' || /^[1-9]\d*$/.test(id)) && process.argv.length <= 4,
       'node tools/review/check.mjs PR_NUMBER|--queue [LOG_DIRECTORY]');
-    const api = github(dir);
+    // Load the selection rules only here. fresh.mjs imports checkout() from this file.
+    const { freshness, fetchPair } = await import('./fresh.mjs');
+    const api = github(dir, at => { fetchPair(at.number); return freshness(at); });
     const numbers = id === '--queue' ? api.numbers() : [Number(id)];
     if (!numbers.length) console.log('열린 PR 없음 / No open PRs to main');
     for (const number of numbers) {
       try {
-        const { run, head, base, merge } = inspect(number, api);
-        console.log('#' + number, '검사 통과 / Check content and approvals', { run, head, base, merge });
+        const { run, head, base, merge, tested } = inspect(number, api);
+        console.log('#' + number, '검사 통과 / Check content and approvals', { run, head, base, merge, tested });
       } catch (e) {
         console.error('#' + number, '보류 / Hold', e.message);
         process.exitCode = 1;

@@ -72,7 +72,7 @@ for (const [k, model, fin, cnt, isBus] of TM.agentSpec) {
   const lenses = Array.from({ length: 4 }, () => new THREE.Box3());
   let zM = 0, lampZ = [[9, -9], [9, -9]];
   for (let i = 0; i < P.count; i++) zM = Math.max(zM, A(P.getZ(i)));
-  if (zM >= 2.3) assert.equal(uZ, 0, `${k}: long vehicles keep the 2 m cut`); else assert.ok(Math.abs(uZ - (zM - 0.3)) < 1e-6, `${k}: uZ = half length - 0.3`);
+  if (zM >= 2.3) assert.equal(uZ, 0, `${k}: long vehicles keep the 2 m cut`); else assert.ok(Math.abs(uZ - (zM - (zM < 1 ? 0.42 : 0.3))) < 1e-6, `${k}: uZ = half length - 0.3, two-wheelers - 0.42 (lamp on the handlebar)`);
   for (let i = 0; i < P.count; i++) {
     const c = cls(P.getX(i), P.getY(i), P.getZ(i), C.getX(i), C.getY(i), C.getZ(i), Z), j = c === 1 ? 0 : c === 2 ? 1 : c === 8 ? 2 : -1;
     if (j < 0) continue; n[j]++; side[j][P.getX(i) < 0 ? 0 : 1]++;

@@ -12,7 +12,7 @@ Static assets are models that stay in place. They fall into the seven kinds belo
 | Landmarks | Lotte Tower, 63 Building, stations, bridges | Model files | None yet |
 | Heritage surveys | Geunjeongjeon, Gwanghwamun | Model files converted from measured surveys | None yet |
 | Campuses and interiors | Seoul National University buildings, cafes, homes | Model files | None yet |
-| Street props | Benches, hydrants, bollards | Model files | **about 5,000 for the standard version** |
+| Street props | Benches, hydrants, bollards | Model files | **about 500 to 3,000 for the standard version** ([by class](#2-prop-budget)) |
 | Trees and plants | Street trees, mountain trees | Generated in code | None yet |
 | Roads and facilities | Roads, subway stations, harbours, rest areas | Generated in code | None yet |
 
@@ -22,17 +22,19 @@ New contributed files must still meet the limits in the [asset contribution guid
 
 ## 2. Prop budget
 
-**Baseline**　The same as the common and small class of [dynamic assets](../dynamic-assets/README.en.md) (people, cars, bicycles).
+**Baseline**　Props fall into three classes by size and complexity.
 
-| Standard version | Detailed version | Far version |
-| ---: | ---: | ---: |
-| about 5,000 | up to 10,000 | up to 1,500 |
+| Class | Examples | Standard | Detailed | Far |
+| --- | --- | ---: | ---: | ---: |
+| Small | Tongs, meters, manhole covers, bollards | about 500 | up to 1,000 | up to 150 |
+| Medium | Benches, hydrants, postboxes, air conditioner units | about 1,000 | up to 2,000 | up to 300 |
+| Large and complex | Bus stops, market stalls, pavilions, playgrounds | about 3,000 | up to 6,000 | up to 900 |
 
 - This is not a target to fill. If a cut makes no visible difference, make it. A prop can be drawn thousands of times in one view.
 - If a prop goes clearly over budget, say in the PR what the triangles are for.
-- The [asset validator](../../public/contribute/asset-checks.mjs) does not tell versions apart yet and stops props listed in a contribution manifest at 5,000. Update it before accepting detailed versions as contributions.
+- The [asset validator](../../public/contribute/asset-checks.mjs) does not tell versions apart yet and stops props listed in a contribution manifest at 5,000. Update it before accepting detailed versions of large props as contributions.
 
-The median prop file on `main` has about 760 triangles, and nearly all are within the standard budget.
+The 194 kinds of props in the game have a median of 470 triangles. 158 have 1,000 or fewer and 3 have more than 3,000. (Counted on `main`, December 22, 2026.)
 
 ## 3. Three versions of the same model
 

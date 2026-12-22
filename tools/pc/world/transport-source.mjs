@@ -31,6 +31,53 @@ export function installTransport(level,staging) {
     if (!ids) slots.set(mesh,ids=[]);
     return ids[index]??=identifier++;
   }
+  // The five nearest bicycles within 110 m whose rider is on the saddle. transport-source.mjs draws the
+  // bicycles and activity-source.mjs their riders. Keep this choice the same in both, so that nobody
+  // floats and no empty bicycle rolls along.
+  function cycling(x,y,z) {
+    const found=[];
+    const add=(e,item)=>{
+      const d=(e[12]-x)**2+(e[13]-y)**2+(e[14]-z)**2;
+      if (d<110**2) found.push({d,...item});
+    };
+    for (const root of g.scene.children) {
+      if (!root.visible) continue;
+      if (['regional-cyclists','regional-cyclists-city','seoul-cyclists-city'].includes(root.name)) {
+        for (const {i,person} of root.cyclists??[]) {
+          if (!person?.d || !person.o.visible) continue;
+          const at=new T.Matrix4();
+          root.getMatrixAt(i,at);
+          add(at.premultiply(root.matrixWorld).elements,{at,i,mesh:root,body:person.o});
+        }
+      } else if (['KP cycleways','KP plaza cyclists'].includes(root.name)) for (const o of root.children) {
+        const body=o.visible && o.children.find(m=>m.name==='rider'),mesh=body && o.children.find(m=>m.isMesh && m.visible);
+        if (!mesh || !body.children.length || mesh.material.opacity<.1) continue;
+        o.updateWorldMatrix(true,false);
+        add(o.matrixWorld.elements,{at:o.matrixWorld,i:0,mesh,body});
+      }
+    }
+    return found.sort((a,b)=>a.d-b.d).slice(0,5);
+  }
+  // A bicycle turns its wheels, crank and pedals in the shader by the part tag of each vertex (traffic-ext/bicycle.js).
+  // Here every moving part is a model of its own. Only the painted tubes take the instance colour.
+  const PARTS=[t=>t<.5 || t>15.5,t=>t>7.5 && t<15.5,t=>t===1,t=>t===2,t=>t===3,(t,x)=>t===4 && x>0,(t,x)=>t===4 && x<0];
+  const turned=new T.Matrix4(),shift=new T.Matrix4();
+  function bicycle({at,i,mesh},part) {
+    const near=mesh.near?mesh.near.geometry:mesh.geometry,F=near.userData.fit;
+    const [wheel,crank]=mesh.near?mesh.geometry.attributes.aTurn.array.subarray(2*i,2*i+2):mesh.material.userData.turn.value;
+    matrix.copy(at);
+    if (part>1 && part<5) {
+      const [y,z]=part===2?[F.hub,F.rear]:part===3?[F.hub,F.front]:F.crank;
+      // A bicycle that a nearer version draws carries 100 on top of its wheel angle.
+      matrix.multiply(turned.makeRotationX(part===4?crank:wheel%100).setPosition(0,y,z)).multiply(shift.makeTranslation(0,-y,-z));
+    } else if (part>4) {
+      const arm=(part===5?1:-1)*F.reach;
+      matrix.multiply(shift.makeTranslation(0,-arm*Math.sin(crank),arm*(Math.cos(crank)-1)));
+    }
+    if (part===1 && mesh.near) mesh.getColorAt(i,tint);
+    else tint.setRGB(1,1,1);
+    return near;
+  }
   // KWM1 local coordinates. Select exactly one train car from the
   // aPart/iKind vertex shader. Selection is by triangle, including trim.
   function shape(geometry,part,material) {
@@ -60,7 +107,9 @@ export function installTransport(level,staging) {
     for (let i=first;i<end;i+=3) {
       const a=vertex(i),b=vertex(i+1),c=vertex(i+2);
       if (a>=v.count || b>=v.count || c>=v.count) return;
-      if (aPart && (Math.abs(aPart.getX(a)-part)>.5 ||
+      if (typeof part==='function') {
+        if (![a,b,c].every(j=>part(aPart.getX(j),v.getX(j)))) continue;
+      } else if (aPart && (Math.abs(aPart.getX(a)-part)>.5 ||
           Math.abs(aPart.getX(b)-part)>.5 || Math.abs(aPart.getX(c)-part)>.5)) continue;
       const x=add(a),y=add(b),z=add(c);
       if (material.side===1) tri.push(x,z,y);
@@ -130,6 +179,11 @@ export function installTransport(level,staging) {
     lines.set(mesh,{key,sections});
     return sections;
   }
+  function place(ox,oz,id) {
+    return [-(p.z-oz)*100,(p.x-ox)*100,p.y*100,q.z,-q.x,-q.y,q.w,
+      scale.z,scale.x,scale.y,tint.r,tint.g,tint.b,id];
+  }
+  const absent=new Set();
   function sample(x,y,z,ox,oz) {
     const candidates=[],models=[],rows=[],liveries=[],seen=new Set();
     let line;
@@ -149,8 +203,6 @@ export function installTransport(level,staging) {
       const geometry=mesh.geometry;
       const {position,normal,color,uv,aPart,aE,iKind}=geometry.attributes;
       if (!position || !!aPart!==!!iKind || geometry.morphAttributes.position) return;
-      // The shadow is a dynamic decal in world space, not a second bicycle.
-      if (mesh.name==='KP bicycle contacts') return;
       const count=mesh.isInstancedMesh?Math.min(mesh.count,mesh.instanceMatrix.count):1;
       const mat=mesh.material;
       let paint;
@@ -189,8 +241,7 @@ export function installTransport(level,staging) {
         const key=signature+part;
         // B(x,y,z)=(-z,x,y) reverses handedness. The quaternion vector
         // transforms as -B, unlike position and the unsigned scale.
-        const pose=[-(p.z-oz)*100,(p.x-ox)*100,p.y*100,q.z,-q.x,-q.y,q.w,
-          scale.z,scale.x,scale.y,tint.r,tint.g,tint.b,slot(mesh.section??mesh,i)];
+        const pose=place(ox,oz,slot(mesh.section??mesh,i));
         if (pose.every(Number.isFinite)) candidates.push({d,key,part,mat,geometry,kind,pose,paint});
       }
     }
@@ -198,11 +249,19 @@ export function installTransport(level,staging) {
     // layers or unknown subtrees while searching for transport.
     for (const root of g.scene.children) {
       const kind=kinds.get(root.name);
-      if (!kind || !root.visible) continue;
+      if (!kind || kind===5 || !root.visible) continue; // bicycles: cycling() below
       if (kind===3) line=root.children.find(m=>m.name.includes(' 무궤도전차 '))?.name;
       root.updateWorldMatrix(true,true);
       root.traverseVisible(mesh=>read(mesh,kind));
     }
+    for (const pair of cycling(x,y,z)) PARTS.forEach((want,part)=>{
+      const geometry=bicycle(pair,part),mat=pair.mesh.material,key=['bicycle',geometry.id,mat.id,mat.version,part].join('/');
+      if (absent.has(key)) return;
+      matrix.decompose(p,q,scale);
+      q.normalize();
+      const pose=place(ox,oz,slot(pair.mesh,pair.i*PARTS.length+part));
+      if (pose.every(Number.isFinite)) candidates.push({d:pair.d,key,part:want,mat,geometry,kind:5,pose,maybe:true});
+    });
     candidates.sort((a,b)=>a.d-b.d);
     const active=new Set();
     let geometryCost=0;
@@ -213,6 +272,7 @@ export function installTransport(level,staging) {
       if (!ref) {
         if (bytes>=budget*1048576) continue;
         const data=shape(geometry,part,mat);
+        if (!data && item.maybe) absent.add(key); // no painted tubes on this one
         if (!data || bytes+data.length>budget*1048576) continue;
         if (geometryCost+data.length>96*1048576) continue;
         bytes+=data.length;

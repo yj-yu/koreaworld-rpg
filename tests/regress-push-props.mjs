@@ -78,7 +78,7 @@ try {
   await props.readyPromise;
   // 준비 단계에 받는 선택 데이터는 이제 bake 타일 목록뿐(지하철역 JSON 로드가 런타임에서 빠짐) → 깨진 JSON 격리 경고는 타일을 받은 뒤(아래)에서 1건
   assert.equal(warnings.length, 0);
-  assert.deepEqual(scene.children.map(mesh => mesh.name).sort(), [...names].sort());
+  assert.deepEqual(scene.children.map(mesh => mesh.name).sort(), [...names, 'docked-bikes-near', 'docked-bikes-far'].sort());
   for (const mesh of scene.children) {
     assert.ok(mesh.isInstancedMesh && mesh.geometry.index.count > 0, mesh.name);
     assert.ok(mesh.geometry.getAttribute('color').count === mesh.geometry.getAttribute('position').count, mesh.name);
@@ -107,7 +107,7 @@ try {
     assert.ok(coll.push({ x: origin.x, z: origin.z }, .3, .5), `${name} blocks movement`);
   }
   for (let i = 0; i < 4; i++) props.update(1, { x: 170 * (i % 2), z: 0 }, 'night');
-  assert.equal(scene.children.length, names.length, 'rebuild reuses instance batches');
+  assert.equal(scene.children.length, names.length + 2, 'rebuild reuses instance batches');
   assert.ok(scene.children.every(mesh => mesh.count <= 200 && mesh.visible === (mesh.count > 0)));
   low = true;
   props.update(1, camera, 'night');
