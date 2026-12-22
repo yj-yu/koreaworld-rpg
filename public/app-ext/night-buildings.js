@@ -1,10 +1,7 @@
-import * as THREE from './three-ns.js';
-import { planes, inSphere } from './shell-pool.js';
-import { ROOF_PALETTE, CHUNK_SIZE } from './chunk-format.js';
-
+// Loaded by URL from src/main.js. The bundle passes its own modules in.
 // A tile holds only the buildings left out of the original skyline.
 // Reuse its material with a simpler box, and retire a tile when the real one arrives.
-export function nightBuildings(scene, skyline, buffer, heightAt) {
+export function nightBuildings(scene, skyline, buffer, heightAt, { THREE, planes, inSphere, ROOF_PALETTE, CHUNK_SIZE }) {
   const data = new DataView(buffer), tiles = new Map(), live = new Map();
   const key = (x,z) => x*65536+z;
   for (let p=0; p<data.byteLength;) {

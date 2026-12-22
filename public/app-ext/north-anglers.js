@@ -1,6 +1,7 @@
 // Two anonymous people on the Jangdok sea walk. They do not fish for the
 // player or enter the population database. One draw for the person, bucket,
 // rod, line and float. The far end of the line moves with the water.
+import {figureTier} from './north-tiers.js';
 const coats=[
   [0,0x212630,0x151923,0x968f83,0x3a3b41,0xe5e1d5,0x272b35,0x41454c],
   [0,0x615643,0x443f36,0xc0ac88,0x363b38,0x5e644e,0x746a57,0x4a483a],
@@ -129,6 +130,7 @@ export function fishing({T,scene,collider,site,bytes,x,z,spot}){
       actor.mesh.visible=active=true;
     }
     actor.dress(game?.weather?.feelsC,new Date().getUTCMonth()+1);
+    figureTier(T,actor.mesh,Math.sqrt(d2),seated?'anglerSeated':'anglerStanding');
     actor.pose(seconds,-y,reduced?.matches);
   }
   return {update,dispose(){hide();actor?.dispose();actor=null;}};

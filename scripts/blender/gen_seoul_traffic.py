@@ -4,7 +4,7 @@ scripts/blender/gen_seoul_traffic.py -- procedural detailed AI traffic vehicles 
 Writes public/models/seoul-bus.glb (bus), public/models/seoul-traffic.glb (taxi/sedan/suv) and public/models/seoul-traffic-2.glb (sedan_l, suv_mid,
 kcar_box, ev, truck, police, delivery; lighter level of detail) with named meshes
 (2026-12-19: the game loads only seoul-bus.glb; street cars use public/models/traffic-pack.fmb, the drivable fleet design,
-so the two traffic GLBs are no longer shipped. Copy only seoul-bus.glb after a run.) (KHR_mesh_quantization int16 POSITION, stride 8;
+so the two traffic GLBs are no longer shipped. 2026-12-22: seoul-bus.glb now comes from scripts/bake-city-bus.mjs. Copy nothing from a run.) (KHR_mesh_quantization int16 POSITION, stride 8;
 the 4th short is a palette index into mesh.extras.pal, expanded to a colour attribute by src/glb-lite.js; no NORMAL
 so three.js computeVertexNormals() rebuilds smooth/hard shading from the split vertices):
   'bus'   -- generic Seoul low-floor 10.9 m city bus (shared by traffic-blueBus / traffic-greenBus)

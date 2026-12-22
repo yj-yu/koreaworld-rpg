@@ -2,9 +2,11 @@
 // public/hanriver/han-water.js가 port-boats.js와 같이 불러 같은 갱신 고리로 돌린다)
 // 데이터: public/data/farm/index.bin, f_{gx}_{gz}.bin (scripts/bake-farm-vehicles.mjs, 16km 칸). 농가와 위치, 길은 추정(estimated), 모양은 일반형.
 // Draw call 1: 트랙터와 트럭을 한 기하에 넣고(꼭짓점 aPart 0 트랙터, 1 트럭) 인스턴스 종류(iKind)와 다른 쪽은 꼭짓점 셰이더가 한 점으로 접는다.
+// 가까운 차는 정밀 모델(work-models.js)로 바꿔 그리고, 이 기하에서는 접는다(iKind -1). 아래 상자 모양은 먼 거리와 받는 동안 쓴다.
 // 지형 타일이 받아진 곳(streamer.hasTerrainAt)만, 세운 차는 350 m 안 가까운 64대, 움직이는 트랙터는 낮에만 900 m 안 8대(3.3 m/s, 끝에서 15초 쉼).
 import { lunarPhase } from '../lib/kr-holidays.js';
 import { iba, box as bodyBox, makeWheel } from './vehicle-geometry.js';
+import { workDetail } from './work-models.js';
 const { hypot, sin, atan2, floor, min, max, PI } = Math;
 // 농사철: 움직이는 트랙터 비율을 달마다(1~12월). 봄 밭갈이와 모내기(4~6월), 가을 수확(9~11월)에 가장 많고 한겨울은 드묾. 비, 눈이
 // 오면 밭일을 쉼. 추정 비율(농작업 일정의 일반적인 철, 달별 농기계 운행 자료 없음). __game.month(1~12)로 고정 가능
@@ -97,6 +99,7 @@ export function createFarmVehicles({ THREE, scene, assetUrl }) {
   mesh.name = 'farm-vehicles'; mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.instanceColor = iba(THREE, new Float32Array(CAP * 3).fill(1), 3);
   scene.add(mesh);
+  const detail = workDetail({ THREE, scene, assetUrl, kinds: ['tractor', 'truck'], dist: 110, cap: 12 });
   // 트랙터 빨강, 주황, 파랑, 초록 / 트럭 흰색 둘, 옅은 회색, 파랑 (선형 색)
   const COL = [[[0.6, 0.06, 0.04], [0.85, 0.3, 0.03], [0.08, 0.2, 0.55], [0.1, 0.38, 0.12]], [[0.9, 0.9, 0.9], [0.9, 0.9, 0.9], [0.62, 0.64, 0.66], [0.12, 0.25, 0.6]]];
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
@@ -127,8 +130,8 @@ export function createFarmVehicles({ THREE, scene, assetUrl }) {
       movers = mc.slice(0, 8).map(c => c[1]);
       api.shown = [parked.filter(c => !c[4]).length, parked.filter(c => c[4]).length, 0];
     }
-    let n = 0;
-    const put = (x, y, z, yaw, k, h) => { Q.setFromAxisAngle(Y, yaw); V.set(x, y, z); M.compose(V, Q, Sc); mesh.setMatrixAt(n, M); kindA.setX(n, k); const c = COL[k][h & 3]; mesh.instanceColor.setXYZ(n, c[0], c[1], c[2]); n++; };
+    let n = 0; detail.begin();
+    const put = (x, y, z, yaw, k, h) => { Q.setFromAxisAngle(Y, yaw); V.set(x, y, z); M.compose(V, Q, Sc); mesh.setMatrixAt(n, M); const c = COL[k][h & 3]; kindA.setX(n, detail.put(k, M, c, hypot(x - P.x, z - P.z)) ? -1 : k); mesh.instanceColor.setXYZ(n, c[0], c[1], c[2]); n++; };
     for (const [, x, z, yaw, k, i, y] of parked) put(x, y, z, yaw, k, i * 7 + floor(x));
     let nm = 0;
     // 낮에만 움직이는 트랙터, 농사철 비율(farmWork)만큼
@@ -139,11 +142,11 @@ export function createFarmVehicles({ THREE, scene, assetUrl }) {
       const [x, z, yaw] = along(r, t0), y = ground(x, z); if (y === null || hypot(x - P.x, z - P.z) > 900) continue;
       put(x, y + sin(t0 * 9 + r.ph) * 0.015, z, yaw, 0, r.ph); nm++;
     }
-    api.shown[2] = nm;
+    api.shown[2] = nm; detail.end();
     mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; kindA.needsUpdate = true;
   };
-  api.mesh = mesh;
-  api.dispose = () => { disposed = true; scene.remove(mesh); geo.dispose(); mat.dispose(); };
+  api.mesh = mesh; api.detail = detail;
+  api.dispose = () => { disposed = true; scene.remove(mesh); geo.dispose(); mat.dispose(); detail.dispose(); };
   if (globalThis.__game) globalThis.__game.farmVehicles = api;
   return api;
 }

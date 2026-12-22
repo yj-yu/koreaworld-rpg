@@ -3,7 +3,7 @@
 // 운전석 앞문: 교통 차종마다 문 삼각형 범위와 경첩 자세
 // 무늬 그림: public/data/fleet-meta.json markings, 운전용 모델(src/fleet/models.js markings())과 같은 순서로 그린다.
 export function createParts(THREE) {
-  let mat = null, parts = null, all = null, street = null, doors = null;
+  let mat = null, parts = null, all = null, streets = [], doors = null;
   const geo = (pos, uv) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -42,17 +42,21 @@ export function createParts(THREE) {
     },
     // 길거리 순찰차: 교통 배치(rIM)의 인스턴스 행렬을 그대로 같이 쓴다. 그리는 수는 그리기 직전에 맞춘다(한 프레임 어긋난 빈 무늬 방지).
     street(r) {
-      if (!mat || !r?.parent) { if (street) street.visible = false; return; }
-      if (street?.src !== r) {
-        street?.removeFromParent();
-        street = new THREE.InstancedMesh(all, mat, 1);
-        street.name = 'traffic-police-prints'; street.src = r; street.instanceMatrix = r.instanceMatrix;
-        street.frustumCulled = false; street.castShadow = false; street.receiveShadow = true; street.matrixAutoUpdate = false;
-        street.onBeforeRender = () => { street.count = r.count; };
-      }
-      if (street.parent !== r.parent) r.parent.add(street);
-      street.matrix.copy(r.matrix); street.matrixWorldNeedsUpdate = true;
-      street.visible = r.visible && r.count > 0;
+      const list = mat && r?.parent ? [r, r.std, r.far].filter(Boolean) : []; // 디테일, 일반, 먼 차 배치
+      for (const m of streets) if (!list.includes(m.src)) m.removeFromParent();
+      streets = list.map(src => {
+        let m = streets.find(x => x.src === src);
+        if (!m) {
+          m = new THREE.InstancedMesh(all, mat, 1);
+          m.name = 'traffic-police-prints'; m.src = src; m.instanceMatrix = src.instanceMatrix;
+          m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.matrixAutoUpdate = false;
+          m.onBeforeRender = () => { m.count = src.count; };
+        }
+        if (m.parent !== src.parent) src.parent.add(m);
+        m.matrix.copy(src.matrix); m.matrixWorldNeedsUpdate = true;
+        m.visible = src.visible && src.count > 0;
+        return m;
+      });
     },
     // 빼앗은 순찰차(교통 무늬 skin)에 붙인다. 부품 이름별 메시(문은 문짝을 따라 옮겨 단다)
     dress(m) {

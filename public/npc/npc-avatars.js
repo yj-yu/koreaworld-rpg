@@ -3,6 +3,7 @@
 import { citizenAvatar } from './citizen-avatar.js';
 import { batchOutfit } from '../avatar/outfit-batch.js';
 import { longSleeve, masked, beanieOf, scarfOf, PAD, PUFF } from './walk-style.js';
+import { plainView } from '../lib/plain-view.js';
 import { TIGHTS } from '../avatar/look.js';
 
 export function createNearAvatars({ scene, low, THREE, slots, camera }) {
@@ -49,9 +50,12 @@ export function createNearAvatars({ scene, low, THREE, slots, camera }) {
     e.d?.dispose();
     cache.delete(uid);
   }
-  async function build(a) {
+  // 디테일 버전은 저화질이 아닐 때 8 m 안쪽의 가장 가까운 몇 명에게만 쓴다. 두 버전의 겉면은 많아야 몇 밀리미터 달라서
+  //   그 밖에서는 한 픽셀이 안 된다. 멀어진 사람은 다시 만들지 않고 그대로 둔다. 그보다 먼 시민은 거리 군중 모델(멀리 버전)이다
+  const DETAIL = 8;
+  async function build(a, lite) {
     building = true;
-    const uid = a.npc.uuid, e = { d: null, at: t, a: null, profile: a.avatar, carry: a.carry };
+    const uid = a.npc.uuid, e = { d: null, lite, at: t, a: null, profile: a.avatar, carry: a.carry };
     cache.set(uid, e);
     const stillNeeded = () => !off && cache.get(uid) === e && indexOfUid(uid) >= 0;
     try {
@@ -61,7 +65,8 @@ export function createNearAvatars({ scene, low, THREE, slots, camera }) {
       if (!mgr?.makeDouble) throw new Error('no avatar');
       // 겨울에는 반팔 윗옷 위에 긴소매 (군중과 같은 해시, walk-style.js longSleeve)
       const av = a.avatar ?? citizenAvatar(a.npc, a.arch, a.hs0, a.hM);
-      const d = await mgr.makeDouble(av, { sleeve: longSleeve(a.lk), pad: av.trim === 'puffer' ? PUFF : PAD, tights: PAD.value >= .022 ? TIGHTS : null, mask: masked(a.lk) ? '#eef0f1' : null, hat: beanieOf(a.lk), scarf: low ? null : scarfOf(a.lk), stillNeeded, carry: a.carry, batchOutfit, deferFace: !!camera });
+      const opts = e.opts = { sleeve: longSleeve(a.lk), pad: av.trim === 'puffer' ? PUFF : PAD, tights: PAD.value >= .022 ? TIGHTS : null, mask: masked(a.lk) ? '#eef0f1' : null, hat: beanieOf(a.lk), scarf: low ? null : scarfOf(a.lk), stillNeeded, carry: a.carry, batchOutfit, deferFace: !!camera, lite };
+      const d = await mgr.makeDouble(av, opts);
       if (!d) return;
       if (!stillNeeded()) { d.dispose(); return; }
       // dressInst가 이미 키, 체형 너비와 발바닥 높이를 맞췄다. 등방 배율로 다시 덮지 않는다.
@@ -80,9 +85,24 @@ export function createNearAvatars({ scene, low, THREE, slots, camera }) {
     }
   }
 
+  // 가까워진 사람: 일반 버전을 보여 주는 동안 디테일 버전을 만들어 한 번에 바꾼다. 걸음은 시민의 위상을 따라 이어진다
+  async function refine(a, e) {
+    building = true; e.lite = false;
+    const uid = a.npc.uuid, stillNeeded = () => !off && cache.get(uid) === e && !!e.a;
+    try {
+      const d = await globalThis.__game.avatar.makeDouble(e.d.profile, { ...e.opts, stillNeeded, lite: false });
+      if (!d || !stillNeeded()) { d?.dispose(); e.lite = true; return; }
+      const old = e.d; faces.delete(e);
+      d.obj.visible = false; d.obj.name = 'npc-avatar';
+      old.obj.removeFromParent(); old.dispose();
+      e.d = d; e.foot = d.obj.position.y; e.layer = null;
+    } catch { retry = t + 2; /* 못 받으면 일반 버전을 계속 쓴다 */ } finally { building = false; }
+  }
+
   function step(dt, all, px, pz, selected, lowNow = low, speaker, streetLimit = false) {
     if (off) return;
     t += dt;
+    const plain = lowNow || plainView();
     const indoor = !streetLimit && !!all[0]?.guestScene, full = lowNow ? 1 : 6, range = lowNow ? 10 : 20;
     const limit = indoor ? scores.length : camera ? (lowNow ? 5 : 16) : full;
     if (camera) view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -123,9 +143,11 @@ export function createNearAvatars({ scene, low, THREE, slots, camera }) {
         if (JSON.stringify(e.profile) !== JSON.stringify(a.avatar)) { drop(uid); continue; }
         e.profile = a.avatar;
       }
-      if (!e) { if (!building && t >= retry) void build(a); continue; }
+      const fine = !plain && i < full && (a.x - px) ** 2 + (a.z - pz) ** 2 < DETAIL * DETAIL;
+      if (!e) { if (!building && t >= retry) void build(a, !fine); continue; }
       if (!e.d) continue;
       if (e.a !== a) { if (e.a) release(e); e.a = a; }
+      if (fine && e.lite && e.opts && !building && t >= retry) void refine(a, e);
       e.at = t;
       const o = e.d.obj;
       // Keep the outfit when looking away, but skip bone and utensil work.

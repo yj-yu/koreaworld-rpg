@@ -32,12 +32,14 @@ for (const id of Object.keys(pack.models)) {
   assert.equal(body.material.defines.FLEET_LED, 1);
   const { position, aCoat } = body.geometry.attributes;
   if (id === 'sedan_mid') {
-    // The taxi lens must meet its dark trim along the entire swept strip.
-    const vertex = i => [position.getX(i), position.getY(i), position.getZ(i)].join(',');
-    const trim = new Set();
-    for (let i = 0; i < position.count; i++) if (!aCoat.getX(i)) trim.add(vertex(i));
-    for (let i = 0; i < position.count; i++) if (aCoat.getX(i) === 3)
-      assert.ok(trim.has(vertex(i)), 'taxi headlight separated from fascia at ' + vertex(i));
+    // The taxi lens strip sits in its dark housing: trim vertices follow within a few centimetres along the entire swept strip.
+    // Measured to the trim faces: flat housing is baked with few vertices.
+    const trim = [], vertex = i => new T.Vector3().fromBufferAttribute(position, i), ix = body.geometry.index.array, near = new T.Vector3();
+    for (let i = 0; i < ix.length; i += 3) if (!aCoat.getX(ix[i]) && position.getZ(ix[i]) > 1.4) trim.push(new T.Triangle(vertex(ix[i]), vertex(ix[i + 1]), vertex(ix[i + 2])));
+    for (let i = 0; i < position.count; i++) if (aCoat.getX(i) === 3) {
+      const v = vertex(i);
+      assert.ok(trim.some(t => t.closestPointToPoint(v, near).distanceTo(v) < .035), 'taxi headlight separated from fascia at ' + v.toArray());
+    }
   }
   const sides = new Set();
   const plates = new Set(), faces = new Set();
@@ -51,15 +53,15 @@ for (const id of Object.keys(pack.models)) {
       plates.add(Math.sign(z) + ':' + code % 4);
       faces.add(code >> 2);
       assert.equal(code % 2, +(position.getX(i) * z > 0), id + ' plate reading direction');
-      assert.equal((code >> 2) % 2, +['sedan_mid','truck_1t','ambulance'].includes(id), id + ' yellow plate');
+      assert.equal((code >> 2) % 2, +['sedan_mid','truck_1t'].includes(id), id + ' yellow plate');
     }
     if (lens < 3) continue;
     const front = lens % 2;
     assert.ok((front ? 1 : -1) * position.getZ(i) > .55 * spec.length / 2, id + ' lamp on wrong end');
     if (position.getX(i)) sides.add(front + ':' + Math.sign(position.getX(i)));
   }
-  const both = ['sedan_c','sedan_l','sedan_mid','suv_c','suv_mid','kcar_box'].includes(id);
-  const frontOnly = ['truck_1t','ambulance'].includes(id);
+  const both = ['sedan_c','sedan_l','sedan_mid','suv_c','suv_mid','suv_ev','kcar_box','pickup_ev','roadster','roadster_open','cab_2s','police_ev','ambulance'].includes(id);
+  const frontOnly = id === 'truck_1t';
   assert.equal(plates.size, both ? 8 : frontOnly ? 4 : 0, id + ' plate corners');
   assert.equal(faces.size, +(both || frontOnly), id + ' front and rear series');
   assert.equal(placeholders, both ? 56 : frontOnly ? 168 : 0, id + ' placeholder vertices');

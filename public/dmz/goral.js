@@ -1,5 +1,6 @@
 // A diorama on the fictional eastern trail. The shelf shares its local
 // coordinates with the rock sculpted by scripts/north/dmz-scenery.mjs.
+import { FUR, dress } from './tiers.js';
 export const shelf={x:-1.8,z:18.75,h:.84,yaw:2.94};
 
 const {sin,cos,PI,abs,min,max,hypot}=Math;
@@ -286,6 +287,7 @@ export function forestVisitor(env) {
         model=null;
       }
     }
+    if(!model)dress(T,animal,range,FUR.goral);
     if(range<6.4 && watch==null)watch=now;
     if(range>8.2)watch=undefined;
     side=max(-1,min(1,(dz*cos(facing)-dx*sin(facing))/max(range,.1)));

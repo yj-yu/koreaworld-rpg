@@ -2,6 +2,7 @@
 // This is a seasonal scene at an illustrated location. Coordinates
 // are relative to the fictional post, in metres. Local +X faces the bill.
 import { random } from './paint.js';
+import { FUR, dress } from './tiers.js';
 const {sin,cos,PI,hypot,min,max,floor}=Math;
 const tau=PI*2,sides=[-1,1];
 export const shallows={x:8,z:16.73,yaw:1.12};
@@ -396,6 +397,7 @@ export function reedVisitor(env,site) {
         start=now;
       }
     }
+    if(ready)dress(T,bird,range,FUR.heron);
     tick(now);
   }
   return {update,dispose};

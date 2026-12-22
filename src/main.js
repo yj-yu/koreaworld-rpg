@@ -13,15 +13,16 @@ import { makeMap } from './map.js';
 import { regionTravel } from './region-travel.js';
 import { makeSuit, setThrust, capsuleGeo } from './suit.js';
 import { buildHanRiverSystem, HAN_BRIDGES } from './hanriver.js';
+import { bridgeSurfaceAt } from './han-geo.js';
+import { planes, inSphere } from './shell-pool.js';
+import { ROOF_PALETTE, CHUNK_SIZE } from './chunk-format.js';
 import { sessionTime } from './session-time.js';
 import { createUnivOnline } from './univ-online.js';
-import { createZeroHitch } from './zero-hitch.js';
+import { createZeroHitch, warmHidden } from './zero-hitch.js';
 import { getJ, loadSeoulBootData } from './seoul-boot.js';
 import { createWalking } from './walking.js';
-import { landmarkModule, modelTask } from './model-module.js';
-import { placeVehicle, stepOut } from './fleet/boarding.js';
+import { landmarkModule, modelModule, modelTask } from './model-module.js';
 import { createAutoFly, FLY_MAX, createFlightStep } from './autofly.js';
-import { createFlightFx } from './flight-fx.js';
 import { createSuitUp } from './suit-up.js';
 import { Mn, Mx, Ma, Mr, Mh, Ms, Mc, Mat, PI } from './player-math.js';
 import { claimed } from './key-claims.js';
@@ -196,7 +197,10 @@ const mkP = ([k, def, af, nf, ff, nn, ef, s0, ep], ens) => {
 
 const warmFrames = firstFrames(renderer.getContext());
 const clock = { elapsedTime: 0, _t: performance.now(), getDelta() { const n = performance.now(), d = (n - this._t) * 1e-3; this._t = n; this.elapsedTime += d; return d; } };
-const autoFly = createAutoFly(coll, heightAt), flightFx = createFlightFx(THREE, scene);
+const autoFly = createAutoFly(coll, heightAt);
+// 번들 밖 모듈(public/app-ext): 비행 효과. 시작할 때 바로 받고, 받기 전에는 효과만 없다
+let flightFx;
+modelModule('app-ext/flight-fx.js')().then(m => { flightFx = m.createFlightFx(THREE, scene); flightFx.parts.forEach(warmHidden); }).catch(e => console.warn('Flight effects', e));
 let skimY = null, skimT = 0;
 const tmp = V3(), velVec = V3(), _camFwd = V3(0, 0, -1), shelV = V3();
 const getLazy = once(() => import('./lazy-entry.js').then(m => m.createLazy([
@@ -333,7 +337,7 @@ function startSuitCine() {
   suitCine.start(skins.suit, person, scene, person.position, st.yaw, () => { suitCine.launch(st.camDist); setMode('fly', true); st.flyVel.y = 24; });
   toast(tch() ? '🦾 변신! (화면을 누르면 건너뛰기)' : '🦾 변신! (아무 키나 누르면 건너뛰기)');
 }
-const triggerActionG = () => { if (st.metro) return; if (suitCine.on) return suitCine.skip(); if (st.mode === 'walk' && !traffic.riding) return startSuitCine(); setMode(st.mode === 'fly' ? 'walk' : 'fly'); };
+const triggerActionG = () => { if (st.metro||st.airRide) return; if (suitCine.on) return suitCine.skip(); if (st.mode === 'walk' && !traffic.riding) return startSuitCine(); setMode(st.mode === 'fly' ? 'walk' : 'fly'); };
 const closeModals = all => {
   R.community?.open && R.community.close(); R.search?.open && R.search.close(); subway.modalOpen && subway.toggleModal(false);
   map.bigOpen && map.toggleBig(st); quests?.open && quests.toggle(false); R.npc?.open && R.npc.closeDrawer(); R.interact?.open && R.interact.close();
@@ -342,7 +346,7 @@ const closeModals = all => {
 };
 const kH = [
   () => (R.npc?.open ? R.npc.closeDrawer() : R.interact?.use() || ensureNpc().then(n => n?.interactNearest())),
-  () => { if (!(R.cj?.nearCar && R.cj.f()) && !exploration?.useNearby()) toggleCar(); } /* 차 빼앗기 안내가 떠 있으면 그것이 먼저 */, () => traffic.toggleBusRide(), () => fleet.toggleGarage(),
+  () => { if (!coll.airport?.inside && R.cj?.nearCar && R.cj.f()) return; if (!exploration?.useNearby()) toggleCar(); } /* 차 빼앗기 안내가 떠 있으면 그것이 먼저 */, () => traffic.toggleBusRide(), () => fleet.toggleGarage(),
   () => ensureRacing().then(r => r.toggleModal()), () => subway.toggleModal(), () => quests.toggle(),
   e => !e?.shiftKey && !C.raceMode && weather.cycleWeather(), () => fleet.toggleSiren(), triggerActionG, e => !e?.shiftKey && map.toggleBig(st),
   e => (e.shiftKey ? avatar.toggleWardrobe() : swapSkin()), () => env.cycleTod(), () => env.toggleCutaway(),
@@ -457,22 +461,14 @@ function setMode(m, launching = false) {
   if (m !== 'walk') { fleet.stowParachute(true); traffic.toggleBusRide(true); }
   let bailed = false;
   if (st.mode === 'drive') {
-    const g = surfaceAt(C.pos.x, C.pos.z, C.pos.y); C.drift = 0;
-    if (fleet.isAircraft && C.pos.y > g + 6) { P.set(C.pos.x - Mc(C.yaw) * 2.5, C.pos.y - 1.5, C.pos.z + Ms(C.yaw) * 2.5); st.onGround = false; st.vy = -2; bailed = m === 'walk'; }
-    else stepOut(st, surfaceAt, coll);
-    C.speed = 0;
+    bailed = fleet.dismount() && m === 'walk';
     if (m !== 'drive' && Ma(camera.fov - 65) > 1e-3) { camera.fov = 65; upCam(); }
   }
   if (STALE.test(toastCur)) { clearTimeout(toastT); toastNext(1); } // 변신이 끝나면 '건너뛰기' 안내는 바로 내린다
-  if (m === 'fly') { suitUp(true); flightFx.burst(P); st.flyVel.set(0, 0, 0); if (!launching) P.y += 3; st.camDist = Mx(st.camDist, 12); const ft = tch() ? UI.tc[1] : T[3]; toast('🦾 슈트 변신! ' + (window.__i18n?.tr(ft) ?? ft).replace(/^\S+ /, '')); } // 영어 화면: 키가 이모지까지 맞아야 하므로 떼기 전에 번역
-  else if (st.mode === 'fly') { suitUp(false); flightFx.burst(P); }
+  if (m === 'fly') { suitUp(true); flightFx?.burst(P); st.flyVel.set(0, 0, 0); if (!launching) P.y += 3; st.camDist = Mx(st.camDist, 12); const ft = tch() ? UI.tc[1] : T[3]; toast('🦾 슈트 변신! ' + (window.__i18n?.tr(ft) ?? ft).replace(/^\S+ /, '')); } // 영어 화면: 키가 이모지까지 맞아야 하므로 떼기 전에 번역
+  else if (st.mode === 'fly') { suitUp(false); flightFx?.burst(P); }
   if (m === 'walk') { st.camDist = 7; if (st.onGround) st.vy = 0; if (bailed) fleet.deployParachute(person, true); else if (st.mode === 'fly') toast('🚶 변신 해제, 다시 걷기'); }
-  if (m === 'drive') {
-    const sp = fleet.currentSpec; st.camDist = fleet.isAircraft ? Mx(18, sp.length * 1.3) : sp.kind === 'bus' ? 16 : 11;
-    const k = sp.kind === 'plane' ? 5 : sp.kind === 'heli' ? 6 : 7;
-    const hint = !tch() ? T[k] : k === 7 ? R.mobile?.elements.drive.wheelHint ?? UI.tc[0] : UI.tc[k - 3];
-    toast(fmt(hint, { n: sp.name, i: sp.icon }));
-  }
+  if (m === 'drive') fleet.setupDriver(tch(),R.mobile?.elements.drive.wheelHint);
   st.mode = m;
   syncDock();
   const [ml, mc] = UI.m[m === 'walk' ? 0 : m === 'fly' ? 3 : fleet.isAircraft ? 2 : 1], me = $(HP[9]);
@@ -480,15 +476,11 @@ function setMode(m, launching = false) {
 }
 
 function toggleCar(force = false) {
+  if(st.airRide)return;
   if (st.metro) return st.metro.action();
-  if (!force && R.cj?.f()) return;
+  if (!force && !coll.airport?.inside && R.cj?.f()) return;
   if (!R.fleet) { ensureFleet().then(() => toggleCar(force)); return; }
-  if (st.mode === 'drive' && !force) return setMode('walk');
-  if (force || C.pos.distanceTo(P) > 9) {
-    placeVehicle(st, streamer.nearestRoad, surfaceAt, coll);
-    if (!force) toast(`${fleet.currentSpec.icon} ${fleet.currentSpec.name} 호출!`);
-  }
-  C.speed = 0; setMode('drive');
+  fleet.board(force, streamer.nearestRoad, setMode, toast);
 }
 
 const syncP = () => { person.position.copy(P); updateCamera(1 / 60); };
@@ -671,15 +663,15 @@ const upFog = h => {
   const alt = Mx(0, h); scene.fog.near = (env?.fogNear ?? 260) + alt * 2.5; scene.fog.far = (env?.fogFar ?? 5800) + alt * 6;
   const light = nightUniform.value;
   if (alt > 75 && light > .44 && manifest?.mapRoads && !loadingGlow) {
-    loadingGlow = import('./flight-lights.js').then(async ({ flightLights }) => {
-      flightGlow = await flightLights(manifest.mapRoads, heightAt, coverAt, nightUniform, { value: 0 });
+    loadingGlow = modelModule('app-ext/flight-lights.js')().then(async ({ flightLights }) => {
+      flightGlow = await flightLights(manifest.mapRoads, heightAt, coverAt, nightUniform, { value: 0 }, { THREE, bridgeSurfaceAt });
       scene.add(flightGlow);
     }).catch(e => console.warn('Seoul road lights', e));
   }
   const overSeoul = Ma(camera.position.x) < 24000 && Ma(camera.position.z) < 24000;
   if (!loadingBlocks && overSeoul && light > .44 && alt > 60 && streamer?.hlod) {
-    loadingBlocks = Promise.all([import('./night-buildings.js'), getJ(assetUrl('data/seoul-night-buildings.bin'), 'arrayBuffer')])
-      .then(([m, buf]) => { cityBlocks = m.nightBuildings(scene, streamer.hlod, buf, heightAt); })
+    loadingBlocks = Promise.all([modelModule('app-ext/night-buildings.js')(), getJ(assetUrl('data/seoul-night-buildings.bin'), 'arrayBuffer')])
+      .then(([m, buf]) => { cityBlocks = m.nightBuildings(scene, streamer.hlod, buf, heightAt, { THREE, planes, inSphere, ROOF_PALETTE, CHUNK_SIZE }); })
       .catch(e => console.warn('Seoul night buildings', e));
   }
   cityBlocks?.update(camera.position, overSeoul && light > .44 && alt > 80);
@@ -728,6 +720,7 @@ function updateCamera(dt) {
     camera.position.copy(P);camera.position.y+=1.6;
     tgt.copy(camera.position);tgt.x-=Ms(st.camYaw)*cp;tgt.z-=Mc(st.camYaw)*cp;tgt.y-=Ms(pt);
   }
+  st.airRide?.view(camera,tgt);
   camera.lookAt(tgt); _camFwd.set(tgt.x - camera.position.x, 0, tgt.z - camera.position.z);
   sky.position.set(camera.position.x, 0, camera.position.z); upSun(P.x, P.y, P.z); upFog(camera.position.y - heightAt(camera.position.x, camera.position.z));
 }
@@ -935,8 +928,8 @@ function stepWorld(dt, fdt, live) {
   }
   avatar.update(dt, st, fleet, velVec);
   if (live && st.mode === 'drive') $(HP[15]).textContent = Ma(Mr(C.speed * 3.6));
-  if (flightFx.update(dt, st.mode === 'fly', P, st.flyVel, skimY, FLY_MAX, env.tod === 'night')) toast('💥 소닉붐! 베이퍼 콘 (마하 0.82)');
-  updateCamera(dt); flightFx.shakeCam(camera); streamer.update(P, velVec, false, camera); zones.update(P); landmarks.update(P, camera, clock.elapsedTime);
+  if (flightFx?.update(dt, st.mode === 'fly', P, st.flyVel, skimY, FLY_MAX, env.tod === 'night')) toast('💥 소닉붐! 베이퍼 콘 (마하 0.82)');
+  updateCamera(dt); flightFx?.shakeCam(camera); streamer.update(P, velVec, false, camera); zones.update(P); landmarks.update(P, camera, clock.elapsedTime);
   if (live) hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, isLow(), weather, env.sunShade);
   for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, R.tunnels, R.hw, subway, weather, R.interact, R.cj]) s?.update(dt, P, env.tod);
   env.setOvercast(Mx(weather.wet || 0, (weather.snow || 0) * .95, weather.cloudO || 0), false, weather.dust || 0, weather.dustY);

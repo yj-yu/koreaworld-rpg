@@ -9,7 +9,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { setFleetSpecs, FLEET_ORDER } from '../src/fleet/specs.js';
+import { createPacker } from './lib/fleet-bake/packer.js';
 import { setFleetDetails } from './lib/fleet-bake/details.js';
+import { bakeLightCars } from './lib/fleet-bake/light-cars.js';
+import { farGeometry, stdGeometry } from './lib/fleet-bake/lighten.js';
 
 const ws = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8'));
 const fleetDetails = JSON.parse(fs.readFileSync('scripts/lib/fleet-bake/fleet-details.json', 'utf8'));
@@ -21,14 +24,14 @@ globalThis.document = {
   createElement: () => ({
     width: 0,
     height: 0,
-    getContext: () => new Proxy({}, { get: () => () => {} }),
+    getContext: () => new Proxy({}, { get: () => () => ({ e: 0 }) }),
   }),
 };
 
 const FM = await import('./lib/fleet-bake/models.js');
 
-const POS_SCALE = 2000; // 0.5 mm quantization, covers ±16.38 m
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const LARGE = /^(truck_1t|shuttle|firetruck)$/; // 일반 형상 10,000개까지인 차
+const triangles = root => { let n = 0; root.traverse(o => { if (o.isMesh) n += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; }); return n; };
 
 function matIdOf(m) {
   if (m.map) return 4; // patrolPrint
@@ -39,107 +42,6 @@ function matIdOf(m) {
     return m.color.getHex() === 0x2d8cff ? 2 : 3; // patrolBlue / patrolRed
   }
   return 0; // surface
-}
-
-function createPacker() {
-  const geoByRef = new Map();
-  const geosMeta = [];
-  const binChunks = [];
-  let binOffset = 0;
-
-  function addGeo(geo) {
-    if (geoByRef.has(geo)) return geoByRef.get(geo);
-    const pos = geo.attributes.position;
-    const norm = geo.attributes.normal;
-    const col = geo.attributes.color;
-    const uv = geo.attributes.uv;
-    const n = geo.index ? geo.index.count : pos.count;
-    const hasCol = !!col;
-    const hasUv = !!uv;
-
-    const map = new Map();
-    const px = [], py = [], pz = [];
-    const nx = [], ny = [], nz = [];
-    const cr = [], cg = [], cb = [];
-    const uArr = [], vArr = [];
-    const idxs = new Uint16Array(n);
-
-    for (let k = 0; k < n; k++) {
-      const i = geo.index ? geo.index.getX(k) : k;
-      const x = Math.round(pos.getX(i) * POS_SCALE);
-      const y = Math.round(pos.getY(i) * POS_SCALE);
-      const z = Math.round(pos.getZ(i) * POS_SCALE);
-      if (Math.abs(x) > 32767 || Math.abs(y) > 32767 || Math.abs(z) > 32767) {
-        throw new RangeError(`Position overflow in fleet bake: ${x},${y},${z}`);
-      }
-      const nX = Math.round(clamp(norm.getX(i), -1, 1) * 127);
-      const nY = Math.round(clamp(norm.getY(i), -1, 1) * 127);
-      const nZ = Math.round(clamp(norm.getZ(i), -1, 1) * 127);
-      const r = hasCol ? Math.round(clamp(col.getX(i), 0, 1) ** (1 / 2.2) * 255) : 0;
-      const g = hasCol ? Math.round(clamp(col.getY(i), 0, 1) ** (1 / 2.2) * 255) : 0;
-      const b = hasCol ? Math.round(clamp(col.getZ(i), 0, 1) ** (1 / 2.2) * 255) : 0;
-      const u = hasUv ? Math.round(clamp(uv.getX(i), 0, 1) * 65535) : 0;
-      const v = hasUv ? Math.round(clamp(uv.getY(i), 0, 1) * 65535) : 0;
-
-      const key = `${x},${y},${z},${nX},${nY},${nZ}` +
-        (hasCol ? `,${r},${g},${b}` : '') +
-        (hasUv ? `,${u},${v}` : '');
-      let idx = map.get(key);
-      if (idx === undefined) {
-        idx = px.length;
-        if (idx > 65535) throw new RangeError(`Vertex count > 65535 (${idx})`);
-        map.set(key, idx);
-        px.push(x); py.push(y); pz.push(z);
-        nx.push(nX); ny.push(nY); nz.push(nZ);
-        if (hasCol) { cr.push(r); cg.push(g); cb.push(b); }
-        if (hasUv) { uArr.push(u); vArr.push(v); }
-      }
-      idxs[k] = idx;
-    }
-
-    const vCount = px.length;
-    const posBuf = new Int16Array(vCount * 3);
-    const normBuf = new Int8Array(vCount * 3);
-    const colBuf = hasCol ? new Uint8Array(vCount * 3) : null;
-    const uvBuf = hasUv ? new Uint16Array(vCount * 2) : null;
-    for (let i = 0; i < vCount; i++) {
-      posBuf[i * 3] = px[i]; posBuf[i * 3 + 1] = py[i]; posBuf[i * 3 + 2] = pz[i];
-      normBuf[i * 3] = nx[i]; normBuf[i * 3 + 1] = ny[i]; normBuf[i * 3 + 2] = nz[i];
-      if (hasCol) { colBuf[i * 3] = cr[i]; colBuf[i * 3 + 1] = cg[i]; colBuf[i * 3 + 2] = cb[i]; }
-      if (hasUv) { uvBuf[i * 2] = uArr[i]; uvBuf[i * 2 + 1] = vArr[i]; }
-    }
-
-    // Layout: pos(Int16) -> uv?(Uint16) -> idx(Uint16) -> norm(Int8) -> col?(Uint8) -> pad4
-    const parts = [Buffer.from(posBuf.buffer)];
-    if (uvBuf) parts.push(Buffer.from(uvBuf.buffer));
-    parts.push(Buffer.from(idxs.buffer));
-    parts.push(Buffer.from(normBuf.buffer));
-    if (colBuf) parts.push(Buffer.from(colBuf.buffer));
-
-    const raw = Buffer.concat(parts);
-    const pad = (4 - (raw.length & 3)) & 3;
-    const block = pad ? Buffer.concat([raw, Buffer.alloc(pad)]) : raw;
-
-    const geoId = geosMeta.length;
-    const flags = (hasCol ? 1 : 0) | (hasUv ? 2 : 0);
-    geosMeta.push([vCount, n, flags, binOffset]);
-    binChunks.push(block);
-    binOffset += block.length;
-    geoByRef.set(geo, geoId);
-    return geoId;
-  }
-
-  function serialize(models) {
-    let jsonBuf = Buffer.from(JSON.stringify({ geos: geosMeta, models }), 'utf8');
-    const pad = (4 - (jsonBuf.length & 3)) & 3;
-    if (pad) jsonBuf = Buffer.concat([jsonBuf, Buffer.alloc(pad, 0x20)]);
-    const header = Buffer.alloc(8);
-    header.write('FMB1', 0, 'ascii');
-    header.writeUInt32LE(jsonBuf.length, 4);
-    return Buffer.concat([header, jsonBuf, ...binChunks]);
-  }
-
-  return { addGeo, serialize };
 }
 
 const r4 = v => Math.round(v * 10000) / 10000;
@@ -176,19 +78,25 @@ function packNode(o, packer) {
 const fleetPacker = createPacker();
 const fleetModels = {};
 for (const id of FLEET_ORDER) {
-  if (id === 'plane_4s' || id === 'heli') continue;
+  if (id === 'plane_4s' || id === 'heli' || id === 'airliner') continue; // 하늘 기체는 scripts/bake-aircraft-models.mjs가 굽는다
   const root = FM.create(id);
+  // 일반 형상 한도를 넘는 차는 가벼운 형상을 따로 받는다(userData.light, public/app-ext/fleet-light.js)
+  // 트럭과 버스는 가벼운 1톤 탑차도 멀리 형상이 있어야 하므로 모두 받는다
+  if (LARGE.test(id) || triangles(root) > 5000) root.userData.light = 1;
   fleetModels[id] = packNode(root, fleetPacker);
 }
 const fleetBin = fleetPacker.serialize(fleetModels);
 const fleetOut = 'public/models/fleet-pack.fmb';
 fs.writeFileSync(fleetOut, fleetBin);
+// 직접 모는 차의 일반, 멀리 형상(차마다 한 파일, 필요할 때만 받음)
+await bakeLightCars({ fleetModels, createPacker, packNode, large: LARGE, draw: FM.createLevel });
 
 // 2) Bake traffic-pack.fmb (17 AI traffic parked geometries)
 const trafficPacker = createPacker();
 const trafficModels = {};
 const trafficSpecs = [
-  ['shuttle', undefined],
+  // 길거리 시내버스: 가까운 모델(seoul-bus.glb)과 같은 그림("city")을 쓴다. 디테일 버전은 scripts/bake-city-bus.mjs
+  ['shuttle', undefined, 'city'],
   // 2026-12-11 택시는 흰 차체로 굽고 인스턴스 색(주황,은색,흰색,검정)으로 칠한다
   ['sedan_mid', 0xf2f4f7],
   ['sedan_c', 0xf2f4f7],
@@ -227,9 +135,26 @@ const trafficSpecs = [
   ['firetruck', 'tr'],
   ['scooter_125', 'rider'], // Shared only by moving traffic slots, never baked onto parked bikes.
 ];
-for (const [id, finish] of trafficSpecs) {
+for (const [id, finish, look = finish] of trafficSpecs) {
   const key = id + ':' + (finish ?? 'default');
-  trafficModels[key] = trafficPacker.addGeo(FM.parkedGeometry(id, finish));
+  trafficModels[key] = trafficPacker.addGeo(FM.parkedGeometry(id, look));
+}
+// 형상은 세 단계다(src/traffic/index.js). 원래 키: 디테일한 형상(중화질 이상, 25 m 안), "~std": 일반 형상(25 ~ 60 m, 저화질은 가까이도), "~far": 60 m 밖.
+// 일반 형상은 승용차와 이륜차 5,000개, 트럭과 버스 10,000개를 넘지 않게, 먼 형상은 그 30%로 굽는다. 이미 그 안이면 원래 형상을 같이 쓴다.
+for (const [id, finish, look = finish] of trafficSpecs) {
+  const key = id + ':' + (finish ?? 'default'), near = FM.parkedGeometry(id, look), n = g => (g.index?.count ?? g.attributes.position.count) / 3;
+  const most = LARGE.test(id) ? 10000 : 5000;
+  // 트럭, 버스, 작업차는 모델 도구(kit.js)가 등과 창을 살려 직접 만든 두 버전을 쓴다. 일반 버전이 10,000개를 조금 넘는 차도 그대로 둔다
+  if (LARGE.test(id)) for (const level of ['~std', '~far']) { const g = FM.parkedGeometry(id, look, level); if (level === '~std' && (look === 'city' || n(g) > n(near) * .9)) continue; trafficModels[key + level] = trafficPacker.addGeo(g); console.log(`  ${key}: ${n(near)} -> ${n(g)} triangles ${level}`); }
+  if (!(key + '~std' in trafficModels) && n(near) > most) {
+    const std = stdGeometry(near, most);
+    trafficModels[key + '~std'] = trafficPacker.addGeo(std);
+    console.log(`  ${key}: ${n(near)} -> ${n(std)} triangles as standard`);
+  }
+  if (key + '~far' in trafficModels || n(near) < 4000) continue; // 이미 가벼운 차는 한 형상만 쓴다
+  const far = farGeometry(near, most * .3);
+  trafficModels[key + '~far'] = trafficPacker.addGeo(far);
+  console.log(`  ${key}: ${n(near)} -> ${n(far)} triangles when far`);
 }
 const trafficBin = trafficPacker.serialize(trafficModels);
 const trafficOut = 'public/models/traffic-pack.fmb';
@@ -253,8 +178,8 @@ fs.writeFileSync(trafficOut, trafficBin);
   });
   // parkedGeometry와 같은 순서(traverseVisible, 정점색 메시)로 삼각형을 센다
   const doors = {};
-  for (const [id, finish] of trafficSpecs) {
-    const m = FM.create(id, finish), leaf = m.children.find(o => /^door-\d+$/.test(o.name) && o.userData.side === 1);
+  for (const [id, finish, look = finish] of trafficSpecs) {
+    const m = FM.create(id, look), leaf = m.children.find(o => /^door-\d+$/.test(o.name) && o.userData.side === 1);
     let t = 0, t0 = -1, n = 0;
     m.traverseVisible(o => {
       if (!o.isMesh || !o.geometry.attributes.color) return;

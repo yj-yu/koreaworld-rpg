@@ -41,7 +41,7 @@ This is a stopping-service simulation. Separate GTX-A segments, the Imjingang sh
 
 ### 거리에서 본 대합실 / Street-side concourses
 
-지상·고가 승강장이 있는 역은 [선로 분류](../../public/metro/metro-surface-data.js)와 출입구 좌표를 기준으로 그립니다. [외부 통로](../../public/metro/metro-exterior.js)는 [보행 경로](../../public/metro/metro-concourse.js)의 계단참과 대합실 문을 그대로 사용합니다. 노선색, 창호, 지붕, 기둥은 절차적으로 만든 추정 모델입니다. 모든 역의 입면과 층고를 실측한 것은 아닙니다.
+지상,고가 승강장이 있는 역은 [선로 분류](../../public/metro/metro-surface-data.js)와 출입구 좌표를 기준으로 그립니다. [외부 통로](../../public/metro/metro-exterior.js)는 [보행 경로](../../public/metro/metro-concourse.js)의 계단참과 대합실 문을 그대로 사용합니다. 노선색, 창호, 지붕, 기둥은 절차적으로 만든 추정 모델입니다. 모든 역의 입면과 층고를 실측한 것은 아닙니다.
 
 The street model follows the walking route from each surface entrance to the unpaid hall. The placement of glazing, frames, roofs and supports is estimated. The following entrance groups are gameplay estimates, subject to further survey.
 
@@ -51,7 +51,7 @@ The street model follows the walking route from each surface entrance to the unp
 
 ### 지상역 주변 간섭 검사 / Surface station clearance
 
-수도권 지상·고가역 267곳의 출구 669개와 대합실 268개를 게임과 같은 함수로 배치합니다. 신도림의 직결 출구는 별도로 계산합니다. 도로에 닿는 계단은 시작 위치와 방향을 조정하고, 차도를 건너는 통로는 먼저 올라간 뒤 꺾습니다. 수목은 나무 높이와 수관 폭까지 고려합니다. 일반 건물은 겹치는 부분만 잘라내며, 남은 면적이 3㎡ 미만이거나 폭이 84cm 미만인 조각은 생성하지 않습니다. 원본 지도 파일은 유지합니다.
+수도권 지상,고가역 267곳의 출구 669개와 대합실 268개를 게임과 같은 함수로 배치합니다. 신도림의 직결 출구는 별도로 계산합니다. 도로에 닿는 계단은 시작 위치와 방향을 조정하고, 차도를 건너는 통로는 먼저 올라간 뒤 꺾습니다. 수목은 나무 높이와 수관 폭까지 고려합니다. 일반 건물은 겹치는 부분만 잘라내며, 남은 면적이 3㎡ 미만이거나 폭이 84cm 미만인 조각은 생성하지 않습니다. 원본 지도 파일은 유지합니다.
 
 The survey uses the game's terrain tiles, vehicle roads, bridge heights and worker building footprints. It checks the geometry used for placement, including ramps and tree crowns. It does not trace every rendered pixel. It checks both running tracks and the separate street geometry within 760 m of a surface station. Street bridge samples are at most 2 m apart. A crossing needs 4.5 m below the structure. The ride profile keeps both directions together and limits grade to 8%. Where an existing tunnel approach cannot clear traffic, the portal can move to the far side of a crossing. The resulting heights and paths are game estimates. Separate landmark models, station shells, decorative props and camera occlusion still need visual inspection.
 

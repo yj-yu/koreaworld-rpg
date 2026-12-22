@@ -5,11 +5,9 @@ import { chromium } from 'playwright';
 import { playGame,localOnly } from './session.mjs';
 import { openPhysics } from './physics.mjs';
 import { worldFrame } from './frame.mjs';
-import { driverReferences } from './models.mjs';
 import { encodeFrame } from './protocol.mjs';
 
 const {url,close}=await playGame({pack:process.env.KOOP_TEST_PACK,built:process.argv.includes('--built')});
-const refs=await driverReferences();
 let browser,play;
 try {
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH || undefined,
@@ -29,9 +27,8 @@ try {
   await page.click('#start');
   await page.waitForFunction(()=>window.__game.worldFrames>1 && getComputedStyle(document.querySelector('#loading')).display==='none');
   if (await page.locator('#uc-skip').isVisible()) await page.click('#uc-skip');
-  const start=await page.evaluate(async refs=>{
+  const start=await page.evaluate(async ()=>{
     window.__loopHook=()=>{};
-    window.__koopWheelRefs=refs;
     const g=window.__game;
     await Promise.all([g.ensureFleet(),g.ensureWeather()]);
     g.keys.clear();
@@ -41,7 +38,7 @@ try {
     const {pos,yaw,camYaw,camPitch,mode}=g.st;
     return {x:pos.x,y:pos.y,z:pos.z,yaw,camYaw,camPitch,mode,weather:g.weather?.mode||'clear',
       airC:g.weather?.liveData?.tempC};
-  },refs);
+  });
   assert.equal(start.mode,'walk');
   assert.ok(Number.isFinite(start.airC),'Expected the shared KMA temperature');
   console.log('First pose',start);

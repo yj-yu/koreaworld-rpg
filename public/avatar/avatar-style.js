@@ -42,11 +42,11 @@ const mkG = {
   },
   // A panelled crown has straighter sides than a beanie. Keep the
   // standard short swept cut under the fabric without raising the peak.
-  fieldCap: () => {
+  fieldCap: (pow = 4) => {
     const g = new THREE.SphereGeometry(1, 18, 7, 0, PI*2, 0, PI/2), p = g.attributes.position;
     for (let i=0; i<p.count; i++) {
       const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
-      const k=(x**4+y**4+z**4)**-.25;
+      const k=(Ma(x)**pow+y**pow+Ma(z)**pow)**(-1/pow);
       p.setXYZ(i,x*k,y*k,z*k);
     }
     g.computeVertexNormals();
@@ -104,7 +104,7 @@ export function buildHeadAcc(sp, e, acc, dark, field) {
   // 눈 기준 축은 왼손 좌표계일 수 있다(삼각형 감김이 뒤집혀 한쪽 면만 그리는 재질에서 안 보임): 오른손 좌표계로 맞춘다
   const rh = new THREE.Vector3().crossVectors(sp.u, sp.f).dot(sp.rt) > 0, rt = rh ? sp.rt : sp.rt.clone().negate();
   const c = collector(), o = sp.l.clone().add(sp.r).multiplyScalar(.5), B = { rt, u: sp.u, f: sp.f, o, k: sp.d };
-  if (!rh) e = { ...e, x0: -e.x1, x1: -e.x0, sx0: -e.sx1, sx1: -e.sx0, pts: e.pts.map((v, i) => i % 3 ? v : -v) };
+  if (!rh) e = { ...e, x0: -e.x1, x1: -e.x0, sx0: -e.sx1, sx1: -e.sx0, pts: e.pts.map((v, i) => i % 3 ? v : -v), top: e.top.map((v, i) => i % 3 ? v : -v) };
   const cx = (e.x0 + e.x1) / 2, cz = (e.z0 + e.z1) / 2, rx = (e.x1 - e.x0) / 2, rz = (e.z1 - e.z0) / 2;
   const fz = e.fz, hw = Mx(Ma(e.sx0), Ma(e.sx1)), ez = (e.sz0 + e.sz1) / 2;
   const hat = acc.hat, gl = acc.glasses, mk = acc.mask, ear = acc.ear;
@@ -114,6 +114,15 @@ export function buildHeadAcc(sp, e, acc, dark, field) {
     for (let i = 0; i < e.pts.length; i += 3) { const y = e.pts[i + 1] - y0; if (y > 0) kk = Mx(kk, Math.hypot((e.pts[i] - cx) / rx, y / ry0, (e.pts[i + 2] - cz) / rz)); }
     kk = Mn(1.3, kk * 1.03);
     const [id, hc] = hat, ry = ry0 * Mx(1.04, kk), R = [rx * Mx(1.05, kk), ry, rz * Mx(1.05, kk)];
+    // 모자선 위 머리만 감싸는 타원 [가운데 x, z, 반너비, 반깊이, 높이]: 단발처럼 아래가 넓은 머리에도 모자가 커지지 않는다
+    const brim = () => {
+      let a = 1e9, b = -1e9, p = 1e9, q = -1e9; const pts = [];
+      for (let i = 0; i < e.top.length; i += 3) { const x = e.top[i], z = e.top[i + 2]; pts.push(x, Mx(0, e.top[i + 1] - y0), z); a = Mn(a, x); b = Mx(b, x); p = Mn(p, z); q = Mx(q, z); }
+      if (pts.length < 30) return [cx, cz, R[0], R[2], ry0];
+      const mx = (a + b) / 2, mz = (p + q) / 2, qx = (b - a) / 2, qz = (q - p) / 2; let g = 1;
+      for (let i = 0; i < pts.length; i += 3) g = Mx(g, (Ma((pts[i] - mx) / qx) ** 2.7 + Ma(pts[i + 1] / ry0) ** 2.7 + Ma((pts[i + 2] - mz) / qz) ** 2.7) ** .37);
+      g = Mn(1.3, g); return [mx, mz, qx * g, qz * g, ry0 * g];
+    };
     if (id === 'beanie') {
       c.add(geo('sph', 18, 10, 0, PI / 2), B, [cx, y0, cz], R, 0, hc);
       c.add(geo('cyl', 1, 1, 20, true), B, [cx, y0 + .1, cz], [R[0] * 1.03, .26, R[2] * 1.03], 0, dark(hc));
@@ -131,6 +140,24 @@ export function buildHeadAcc(sp, e, acc, dark, field) {
     } else if (id === 'beret') {
       c.add(geo('sph', 18, 10, 0, PI / 2), B, [cx + rx * .12, y0 + ry * .37, cz - .05], [R[0] * 1.1, ry * .7, R[2] * 1.08], [0, 0, -.18], hc);
       c.add(geo('sph', 8, 6), B, [cx + rx * .1, y0 + ry * 1.05, cz - .05], [.07, .1, .07], 0, dark(hc));
+    } else if (id === 'duty') {
+      // 근무모: 각진 머리 판, 짧은 챙, 앞판의 둥근 금색 표장 (실제 문양은 넣지 않은 추정 모양)
+      const [mx, mz, qx, qz, top] = brim(), H = [qx * 1.03, top * 1.04, qz * 1.03], front = mz + H[2], cy = y0 + H[1] * .5;
+      c.add(geo('fieldCap', 2.7), B, [mx, y0, mz], H, 0, hc);
+      c.add(geo('cyl', 1, 1, 18, true), B, [mx, y0 + .06, mz], [H[0] * 1.015, .13, H[2] * 1.015], 0, dark(hc));
+      c.add(geo('cyl', 1, 1, 18), B, [mx, y0 + .02, front - .1], [H[0] * .8, .06, .86], [.16, 0, 0], dark(hc));
+      c.add(geo('cyl', .8, 1, 12), B, [mx, cy, front - .06], [.23, .1, .23], [PI / 2 - .22, 0, 0], '#d9b24a');
+      c.add(geo('cyl', .6, 1, 8), B, [mx, cy, front], [.12, .06, .12], [PI / 2 - .22, 0, 0], '#f4e3a4');
+    } else if (id === 'helmet') {
+      // 안전모: 둥근 껍질, 앞이 조금 긴 챙, 가운데 능선
+      const [mx, mz, qx, qz, top] = brim(), H = [qx * 1.07, top * 1.09, qz * 1.07];
+      c.add(geo('fieldCap', 2.7), B, [mx, y0 - .02, mz], H, 0, hc);
+      c.add(geo('cyl', 1, 1.03, 18), B, [mx, y0, mz + .12], [H[0] * 1.08, .07, H[2] * 1.14], 0, hc);
+      c.add(geo('fieldCap', 2.7), B, [mx, y0 - .02, mz], [.13, H[1] * 1.05, H[2] * 1.05], 0, hc);
+    } else if (id === 'straw') {
+      c.add(geo('sph', 16, 6, 0, PI / 2), B, [cx, y0, cz], [R[0], ry * 1.02, R[2]], 0, hc);
+      c.add(geo('cyl', 1, 1.06, 20), B, [cx, y0 + .02, cz], [R[0] * 1.55, .07, R[2] * 1.5], 0, hc);
+      c.add(geo('cyl', 1, 1, 18, true), B, [cx, y0 + .15, cz], [R[0] * 1.02, .18, R[2] * 1.02], 0, '#6b4a2f');
     } else if (id === 'bow') {
       const bx = cx + rx * .55, by = y0 + ry * .72, bz = cz + rz * .2;
       for (const s of [-1, 1]) c.add(geo('sph', 12, 8), B, [bx + s * .2, by, bz], [.24, .17, .1], [0, 0, s * .35], hc);
@@ -142,7 +169,7 @@ export function buildHeadAcc(sp, e, acc, dark, field) {
     for (const s of [-1, 1]) {
       const x = s * .5;
       if (id === 'square') c.add(geo('tor', .1, PI * 2, 6, 4), B, [x, 0, z], [r * 1.25, r, .9], [0, 0, PI / 4], gc);
-      else c.add(geo('tor', .12), B, [x, 0, z], [r, r, r], 0, gc);
+      else c.add(e.lite ? geo('tor', .12, PI * 2, 4, 14) : geo('tor', .12), B, [x, 0, z], [r, r, r], 0, gc);
       if (id === 'sun') c.add(geo('circ'), B, [x, 0, z - .01], [r * .97, r * .97, 1], 0, '#1b1f27');
       c.add(geo('box'), B, [s * (hw + .02) * .5 + s * .38, .1, (z + ez) / 2], [.05, .05, Mx(.2, z - ez)], [0, 0, 0], gc);
     }
@@ -238,6 +265,81 @@ function strapMesh([h, back, upper, crest, waist, side], pack) {
 
 // One vertex-coloured mesh in local metres. The origin is the grip,
 // so the same prop can hang from the palm or rest beside the owner.
+// 등판 글자 '경찰' 획: [x0, y0, x1, y1], 한 글자가 가로세로 1인 칸. ㅇ은 여덟 모 고리
+const ring = (x, y, r) => Array.from({ length: 8 }, (_, i) => [i, i + 1].flatMap(k => [x + r * Math.cos(k * PI / 4), y + r * Math.sin(k * PI / 4)]));
+const POLICE_KO = [
+  [[.04, .94, .48, .94], [.46, .94, .3, .54], [.9, 1, .9, .42], [.62, .84, .9, .84], [.62, .64, .9, .64], ...ring(.58, .19, .18)],
+  [[.18, 1, .42, 1], [.04, .86, .56, .86], [.3, .86, .06, .5], [.3, .72, .54, .5], [.78, 1, .78, .46], [.78, .74, .98, .74],
+    [.18, .36, .84, .36], [.84, .36, .84, .19], [.18, .19, .84, .19], [.18, .19, .18, .02], [.18, .02, .86, .02]],
+];
+/** 윗옷에 다는 것: 'badge' 가슴 표장, 'name' 이름표, 'radio' 어깨 무전기, 'police' 등판 글자, ['belt', 색] 허리띠와 장구, ['strap', 색] 악기 끈, ['apron', 색] 앞치마 */
+export function buildChestGear(b, list, surface) {
+  const c = collector(), W = b.w, H = b.h, t = W * .045, wide = b.top?.startsWith('f-') ? .92 : 1, fit = strapCut[b.top] || (wide < 1 ? fitted : regular);
+  // 옷 겉면 (x, y)에 붙는 틀: 앞뒤로 기운 만큼 함께 기울인다. 가로세로는 몸통 반너비와 높이에 대한 비
+  const at = (x, y, side = 1) => {
+    x *= W; y *= H;
+    const e = W * .12, z = surface(x, y, side) ?? (side > 0 ? b.dz : -b.back);
+    const slope = (dx, dy) => { const p = surface(x + dx, y + dy, side), q = surface(x - dx, y - dy, side); return p == null || q == null ? 0 : Mx(-.8, Mn(.8, (p - q) / (2 * e))); };
+    const f = b.f.clone().addScaledVector(b.rt, -slope(e, 0)).addScaledVector(b.u, -slope(0, e)).multiplyScalar(side).normalize();
+    const rt = b.u.clone().cross(f).normalize(), u = f.clone().cross(rt);
+    return { rt, u, f, o: b.o.clone().addScaledVector(b.rt, x).addScaledVector(b.u, y).addScaledVector(b.f, z), k: 1 };
+  };
+  // 허리 둘레 타원: 반너비, 반깊이, 가운데 깊이
+  const waist = y => {
+    const f = surface(0, y * H, 1) ?? b.dz, k = surface(0, y * H, -1) ?? -b.back;
+    let w = W * .3; while (w < W && surface(w + W * .03, y * H, 1) != null) w += W * .03;
+    return { w: w + W * .05, r: (f - k) / 2 + t * .7, z: (f + k) / 2 };
+  };
+  for (const item of list) {
+    const [id, hex] = Array.isArray(item) ? item : [item];
+    if (id === 'badge') {
+      const B = at(.42 * wide, .2);
+      c.add(geo('cyl', .8, 1, 10), B, [0, 0, t * .4], [W * .16, t * .8, W * .19], [PI / 2, 0, 0], '#d9b24a');
+      c.add(geo('cyl', .6, 1, 6), B, [0, 0, t * .95], [W * .09, t * .5, W * .09], [PI / 2, 0, 0], '#f4e3a4');
+    } else if (id === 'name') c.add(geo('box'), at(-.42 * wide, .2), [0, 0, t * .3], [W * .34, H * .035, t * .7], 0, hex || '#1d2840');
+    else if (id === 'radio') {
+      const B = at(-.46 * wide, .33);
+      c.add(geo('box'), B, [0, 0, t * 1.2], [W * .16, H * .1, t * 2.4], 0, '#17191d');
+      c.add(geo('box'), B, [W * .05, H * .09, t * 1.2], [W * .025, H * .09, t * .6], 0, '#17191d');
+    } else if (id === 'police') {
+      const B = at(0, .16, -1), s = H * .15, gap = s * 1.14;
+      c.add(geo('box'), B, [0, 0, 0], [gap * 2 + s * .3, s * 1.45, t * 1.6], 0, '#1d2840');
+      POLICE_KO.forEach((strokes, i) => {
+        for (const [x0, y0, x1, y1] of strokes) {
+          const dx = (x1 - x0) * s, dy = (y1 - y0) * s, l = Math.hypot(dx, dy) + s * .06;
+          c.add(geo('panel'), B, [(i - 1) * gap + s * .07 + (x0 + x1) / 2 * s, ((y0 + y1) / 2 - .5) * s, t * .9], [l, s * .1, 1], [0, 0, Math.atan2(dy, dx)], '#f3f6f8');
+        }
+      });
+    } else if (id === 'strap') c.add(geo('strap', fit, false), { ...b, k: 1 }, [0, 0, 0], [W, H, W], 0, hex);
+    else if (id === 'belt') {
+      // 허리띠와 장구: 윗옷 자락 바로 위에 두르고 양옆에 주머니를 단다
+      const y = -.455, { w: q, r, z } = waist(y), B = { ...b, k: 1 };
+      c.add(geo('cyl', 1, 1, 16, true), B, [0, y * H, z], [q, H * .075, r], 0, hex);
+      c.add(geo('box'), B, [0, y * H, z + r], [W * .2, H * .06, t], 0, '#9aa0a8');
+      for (const [a, h, d] of [[1.15, .2, .2], [-1.2, .13, .2], [-.7, .1, .14], [.65, .1, .14]]) // 앞에서 잰 각, 높이, 너비
+        c.add(geo('box'), B, [Math.sin(a) * q, (y - h * .3) * H, z + Math.cos(a) * r], [W * d, H * h, W * .13], [0, a, 0], '#141518');
+    } else if (id === 'apron') {
+      // 앞치마: 가슴판은 옷 겉면을 따라가고, 허리 아래는 다리 앞으로 조금 띄워 내린 한 장의 천
+      const NX = 8, rows = [.14, .04, -.06, -.16, -.25, -.33, -.4, -.5, -.6, -.86], pts = [], depth = (x, y) => surface(x * W, y * H, 1);
+      const at0 = depth(0, -.4) ?? b.dz;
+      for (const y of rows) for (let i = 0; i <= NX; i++) {
+        const k = i / NX * 2 - 1, half = y > -.2 ? .5 : Mn(1.05, .5 + (-.2 - y) * 3), x = k * half;
+        const z = y >= -.4 ? Mx(depth(x, y) ?? -9, at0 - W * .4 * k * k) + t * 2.6 : at0 - W * .3 * k * k + t * 2.6 + W * Mn(.86, (-.4 - y) * 5);
+        pts.push([x * W, y * H, z]);
+      }
+      const g = new THREE.BufferGeometry(), q = [];
+      for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, d = a + NX + 1; q.push(a, d, a + 1, a + 1, d, d + 1); }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setIndex(q); g.computeVertexNormals();
+      c.add(g, { ...b, k: 1 }, [0, 0, 0], [1, 1, 1], 0, hex); g.dispose();
+      const w = waist(-.4);
+      c.add(geo('cyl', 1, 1, 16, true), { ...b, k: 1 }, [0, -H * .4, w.z], [w.w, H * .035, w.r], 0, dark2(hex));
+      for (const s of [-1, 1]) { const B = at(s * .4, .27); c.add(geo('box'), B, [0, 0, 0], [W * .07, H * .28, t], 0, dark2(hex)); }
+    }
+  }
+  return c.geo();
+}
+const dark2 = hex => { const { h, s, l } = hsl(hex); return hexOf(h, s, l * .7); };
+
 export function buildCarry({ w, d, h, body, trim, brass, rigid, skewer }, material) {
   const c = collector(), V = THREE.Vector3;
   const B = { rt:new V(1,0,0), u:new V(0,1,0), f:new V(0,0,1), o:new V(), k:1 };

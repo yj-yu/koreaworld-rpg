@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { flightLights } from '../src/flight-lights.js';
-import { AdditiveBlending } from 'three';
+import { flightLights } from '../public/app-ext/flight-lights.js';
+import { bridgeSurfaceAt } from '../src/han-geo.js';
+import * as THREE from '../src/three-ns.js';
+
+const { AdditiveBlending } = THREE;
 
 globalThis.requestAnimationFrame = cb => setImmediate(cb);
 const roads = [
@@ -10,7 +13,7 @@ const roads = [
   [4, 8, 0, 400, 100, 400],
 ];
 const night = { value: 1 }, time = { value: 3 };
-const layer = await flightLights(roads, () => 20, (_, z) => z === 300 ? 3 : 0, night, time);
+const layer = await flightLights(roads, () => 20, (_, z) => z === 300 ? 3 : 0, night, time, { THREE, bridgeSurfaceAt });
 const { position, flow } = layer.geometry.attributes;
 assert.equal(layer.visible, false);
 assert.equal(layer.material.depthWrite, false);

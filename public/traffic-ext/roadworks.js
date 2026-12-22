@@ -129,11 +129,12 @@ export function arrowBoard(G, x, y, z, yaw, side) {
   }
 }
 // flagger: helmet, hi-vis vest, the arm toward the open lane raised with a red baton (side as for the arrow board)
-export function flagger(G, x, y, z, yaw, side) {
+// Seen from far away only: within npc/role-people.js IN m the same citizen avatar as the street crowd stands here instead
+export function flagger(G, x, y, z, yaw, side, hat = WHITE) {
   const T = G.mk(x, y, z, yaw), d = -side;
   G.box(T, -0.17, 0, -0.1, -0.03, 0.85, 0.1, NAVY); G.box(T, 0.03, 0, -0.1, 0.17, 0.85, 0.1, NAVY);
   G.box(T, -0.22, 0.85, -0.13, 0.22, 1.45, 0.13, VEST); G.box(T, -0.22, 1.12, -0.135, 0.22, 1.17, 0.135, WHITE);
-  G.box(T, -0.1, 1.45, -0.1, 0.1, 1.68, 0.11, SKIN); G.box(T, -0.13, 1.66, -0.13, 0.13, 1.78, 0.13, WHITE);
+  G.box(T, -0.1, 1.45, -0.1, 0.1, 1.68, 0.11, SKIN); G.box(T, -0.13, 1.66, -0.13, 0.13, 1.78, 0.13, hat);
   // arm down (other side), arm out and up holding the baton
   G.box(T, -0.3 * d - 0.04, 0.9, -0.05, -0.3 * d + 0.04, 1.42, 0.05, VEST);
   const sx = 0.26 * d, ex = 0.62 * d;
@@ -221,6 +222,18 @@ export function createRoadworks({ THREE, scene }) {
   };
   mat.customProgramCacheKey = () => 'roadworks-glow';
   const zAt = (z, S, off, ctx) => { const [e, s] = chainLoc(z.ch, S); return ctx.at(e, s, off(e, s)); };
+  // the person with the baton: a road worker, or a police officer at a checkpoint (npc/role-people.js brings the avatar in when the player
+  // is near and puts the plain figure back when far). A zone moved onto new edges keeps its person unless the spot itself moved
+  const goHome = z => { const off = z.crewOff; z.crewOff = null; off?.(); z.crewOn = false; };
+  function crew(z, x, y, zz, yaw, side) {
+    if (!globalThis.__game?.ensureAvatar || z.crewAt && Math.hypot(z.crewAt[0] - x, z.crewAt[1] - zz) < 0.3 && Math.abs(z.crewAt[2] - y) < 0.05) return;
+    goHome(z); z.crewAt = [x, zz, y];
+    let off = null, gone = false;
+    z.crewOff = () => { gone = true; off?.(); };
+    import('../npc/role-people.js').then(m => {
+      if (!gone) off = m.place({ key: 'road-' + z.k, role: z.chk ? 'police' : 'flagger', x, y, z: zz, yaw, side: -side, onShow: on => { if (!gone) { z.crewOn = on; dirty = true; } } });
+    }, () => {});
+  }
   function rebuild(ctx) {
     stats.rebuilds++;
     if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh = null; }
@@ -240,7 +253,9 @@ export function createRoadworks({ THREE, scene }) {
       const [rx, rz] = zAt(z, z.s1 + 8, (e, s) => ctx.laneOff(e, L - 1, s), ctx), rgt = [Math.cos(yaw), -Math.sin(yaw)];
       const side = ((rx - qx) * rgt[0] + (rz - qz) * rgt[1]) > 0 ? -1 : 1;
       arrowBoard(G, qx, y(z.s1 + 8, qx, qz), qz, yaw, side);
-      flagger(G, fx, y(z.s1 + 2, fx, fz), fz, yaw, side);
+      const fy = y(z.s1 + 2, fx, fz);
+      crew(z, fx, fy, fz, yaw, side);
+      if (!z.crewOn) flagger(G, fx, fy, fz, yaw, side, z.chk ? NAVY : WHITE);
       // [BLDG-A] V55 excavator in the middle of the closed lane, along the road where it stands (a curving road turns it), its arm
       //   toward the oncoming traffic like the board
       const [ex, ez] = zAt(z, z.s1 + EXC_AT, lane, ctx), [gx, gz] = zAt(z, z.s1 + EXC_AT - 1, c0, ctx), [hx, hz] = zAt(z, z.s1 + EXC_AT + 1, c0, ctx);
@@ -315,7 +330,7 @@ export function createRoadworks({ THREE, scene }) {
     }
     return null;
   }
-  const drop = (k, zn) => { for (const { e } of zn.ch) e.rw = null; zones.delete(k); dirty = true; };
+  const drop = (k, zn) => { goHome(zn); for (const { e } of zn.ch) e.rw = null; zones.delete(k); dirty = true; };
   return {
     stats, zones,
     get mesh() { return mesh; },

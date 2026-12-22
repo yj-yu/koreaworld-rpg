@@ -1,3 +1,4 @@
+// 번들 밖 모듈(src/main.js가 시작할 때 URL로 받음, three는 인자로)
 // 스카이 슈트 비행 효과: 밤 비행 빛 궤적, 물 위를 낮게 스칠 때 물보라, 최고 속도(1000km/h, 약 마하 0.82)에서 베이퍼 콘과 소닉붐(연기처럼 퍼지는 충격파 고리, 화면 흔들림, 굉음).
 // 모두 하나씩 재사용하는 메시라 켜져 있을 때만 draw call이 1~3개 늘어난다.
 const { min: Mn, max: Mx, random: Rn, hypot: Mh } = Math;
@@ -52,6 +53,7 @@ export function createFlightFx(THREE, scene) {
   }
 
   return {
+    parts: [spray, cone, ring, trail], // 셰이더 예열용
     // on: 비행 중, v: 속도 벡터, P: 위치, skimY: 물 위를 스치면 수면 높이(아니면 null), max: 최고 속도. 소닉붐이 터지면 true.
     update(dt, on, P, v, skimY, max, night) {
       dt = Mn(.1, Mx(0, Number.isFinite(dt) ? dt : 0));

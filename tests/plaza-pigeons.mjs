@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 const rd = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const P = await import('../public/journey/pigeon-core.js');
-const { createPigeons, BIRD_PARTS, N, SHOW_R, DROP_R, NEAR_R, CLOSE_R, FAST, SCARE_R, GATHER_S, FLY_S, DAY_H, PIGEON_XP } = P;
+const { createPigeons, N, SHOW_R, DROP_R, NEAR_R, CLOSE_R, FAST, SCARE_R, GATHER_S, FLY_S, DAY_H, PIGEON_XP } = P;
 
 // 1. 규칙
 {
@@ -66,9 +66,9 @@ let ev = null, p = [site.x + 40, site.z];
 const tick = (x = p[0], z = p[1]) => { T += 500; p = [x, z]; return cd.checkPigeons(x, z, T); };
 ev = tick(); assert.equal(ev?.type, 'spawn');
 const f = cd.pigeons.flock, mesh = scene.getObjectByName('journey-pigeons');
-assert.ok(mesh?.isInstancedMesh && mesh.count === N * BIRD_PARTS.length, 'one instanced mesh, 4 boxes a bird');
+assert.ok(mesh?.isInstancedMesh && mesh.count === N, 'one instanced mesh, one instance a bird');
 const m4 = new THREE.Matrix4(), v = new THREE.Vector3();
-mesh.getMatrixAt(0, m4); v.setFromMatrixPosition(m4); assert.ok(Math.abs(v.y - (2 + BIRD_PARTS[0][4])) < 1e-6, 'on the ground');
+mesh.getMatrixAt(0, m4); v.setFromMatrixPosition(m4); assert.ok(Math.abs(v.y - 2) < 1e-6, 'on the ground');
 // 무리 곁 5 m 에 가만히
 const sx = f.x + 5, sz = f.z;
 // 걸어서(2 m/s) 다가감: 뛰어 들면 날아가므로
@@ -85,7 +85,7 @@ const t0 = T; let mid = null, frames = 0;
 while (rafQ.length && frames < 400) { T += 16; frames++; rafQ.shift()(T); if (!mid && T - t0 > FLY_S * 500) { mesh.getMatrixAt(0, m4); mid = new THREE.Vector3().setFromMatrixPosition(m4).y; } }
 assert.ok(frames > 100 && frames < 200 && rafQ.length === 0, 'frames only during the 2.5 s flight: ' + frames);
 assert.ok(mid > 2 + 3, 'in the air mid-flight: ' + mid);
-mesh.getMatrixAt(0, m4); v.setFromMatrixPosition(m4); assert.ok(Math.abs(v.y - (2 + BIRD_PARTS[0][4])) < 1e-6 && Math.hypot(v.x - f.birds[0].x, v.z - f.birds[0].z) < .5, 'landed');
+mesh.getMatrixAt(0, m4); v.setFromMatrixPosition(m4); assert.ok(Math.abs(v.y - 2) < 1e-6 && Math.hypot(v.x - f.birds[0].x, v.z - f.birds[0].z) < .5, 'landed');
 assert.ok(Math.hypot(f.x - c0[0], f.z - c0[1]) > 20);
 assert.equal(all.length, 1, 'no toast for chasing');
 // 저녁이면 떠남(메시 치움)

@@ -1,6 +1,8 @@
 // Temporary refreshments on the public forecourt of the Electronics Hall.
 // All poses and shelves share one draw. The highlights on the glass are
 // an independent, close-only surface so the products can show through.
+import {figureTier} from './north-tiers.js';
+import {baseOf} from '../lib/tier-set.js';
 const {min,max,sin,cos,PI,abs}=Math;
 
 export function decodeKiosk(T,bytes){
@@ -152,7 +154,8 @@ export function exhibition({T,scene,site,collider,bytes,x,z}){
       mesh.onBeforeRender=()=>serve(mesh,performance.now()/1000,reduced?.matches);
       scene.add(mesh);
     }
-    mesh.geometry.setDrawRange(0,d2>42*42?mesh.userData.shell:Infinity);
+    baseOf(mesh).setDrawRange(0,d2>42*42?mesh.userData.shell:Infinity);
+    figureTier(T,mesh,Math.sqrt(d2),null,.001);
     glass.visible=d2<24*24;
     show(true);
     serve(mesh,seconds,reduced?.matches);
@@ -218,7 +221,8 @@ export function flowers({T,scene,collider,bytes,x,z}){
       collider.addExtra(bounds);
       mesh.visible=true;
     }
-    mesh.geometry.setDrawRange(0,d2>41*41?mesh.userData.shell:Infinity);
+    baseOf(mesh).setDrawRange(0,d2>41*41?mesh.userData.shell:Infinity);
+    figureTier(T,mesh,Math.sqrt(d2),null,.001);
     gesture(seconds);
   }
   function dispose(){

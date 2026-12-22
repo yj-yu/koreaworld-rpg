@@ -1,20 +1,31 @@
-// 거리 시민과 같은 아바타 한 벌 (번들 밖 모듈). 차에서 내려 뛰어 쫓는 경찰관(traffic-ext/police-foot.js)이 쓴다.
-// 끌려 나온 운전자와 검문 경찰관(carjack/carjack.js loadCitizen)과 같은 규칙: 이름(uuid)으로 얼굴과 체형을 고르고, 근무복이면
-//   윗옷과 아래옷 색만 바꾼다. 모양과 재질은 아바타 관리자가 거리 시민과 함께 쓰므로 dispose()는 이 사람 몫만 놓는다.
+// 거리 시민과 같은 아바타 한 벌 (번들 밖 모듈). 차에서 내려 뛰어 쫓는 경찰관(traffic-ext/police-foot.js), 끌려 나온 운전자와
+//   검문 경찰관(carjack/carjack.js), 버스킹 연주자와 동네 영웅, 신호수(npc/role-people.js)가 쓴다.
+// 이름(uuid)으로 얼굴, 눈, 머리, 안경, 체형을 고르고 근무복이면 옷만 바꾼다. 모양과 재질은 아바타 관리자가 거리 시민과
+//   함께 쓰므로 dispose()는 이 사람 몫만 놓는다.
 export const POLICE_TOP = '#283e60', POLICE_BOTTOM = '#222c3d';
 
-// n.o(THREE.Group)에 아바타를 붙인다. 다 되면 n.d(step, dispose), n.foot, n.height, n.head가 생기고, 못 받으면 n.failed.
-export function loadCitizen(n, uuid, uniform) {
+/** 경찰 근무복: 남색 셔츠와 바지, 형광 조끼와 반사 띠, 근무모, 가슴 표장, 등판 글자. 색과 모양은 추정이고 실제 문양은 넣지 않는다 */
+export function policeWear(profile, look) {
+  const m = profile.body === 'm', shirt = m ? 'LightBrown' : 'White';
+  delete profile.trim; // 사복 무늬(체크, 핀 줄무늬, 누빔)가 근무복에 남지 않게
+  if (m) profile.hair = 'm-crop'; // 근무모 아래로 들어가는 짧은 머리
+  Object.assign(profile, m ? { top: 'm-worker-top', legs: 'm-suit-legs', feet: 'm-suit-feet' } : { top: 'f-worker-top', legs: 'f-suit-legs', feet: 'f-suit-feet' });
+  Object.assign(profile.colors, { top: POLICE_TOP, bottom: POLICE_BOTTOM, shoes: '#17181b' });
+  // 아바타 재질은 밝게 그려지므로 천은 이름표 색보다 어두운 값으로 물들인다
+  const cloth = '#17233c', slacks = '#141a28', winter = look.seasonOf(new Date().getMonth() + 1) !== 's';
+  return { gear: { hat: ['duty', '#1a2338'], chest: ['badge', 'name', 'radio', 'police', ['belt', '#141518']], sleeve: winter && cloth,
+    dye: { top: { [shirt]: cloth, Worker_Vest: '#b4d61e', Worker_Yellow: '#dfe5e8' }, legs: { Suit: slacks, Black: slacks }, feet: { Skin: '#17181b' } } } };
+}
+
+// n.o(THREE.Group)에 아바타를 붙인다. dress(look)은 { profile, opts }를 돌려준다.
+// 다 되면 n.d(step, dispose), n.foot, n.height, n.head가 생기고, 못 받으면 n.failed.
+export function loadPerson(n, dress, game = globalThis.__game || {}) {
   async function load() {
-    const game = globalThis.__game || {};
     const [mgr, look] = await Promise.all([game.avatar?.makeDouble ? game.avatar : game.ensureAvatar?.(), import('../avatar/look.js')]);
     if (n.closed) return;
     if (!mgr?.makeDouble) { n.failed = true; return; }
-    const seed = look.hashOf(uuid), age = 21 + seed % 42;
-    const arch = 'kr-' + (uniform || age >= 34 ? 'office' : 'youth') + (seed & 256 ? '-f' : '-m');
-    const profile = look.archAvatar({ uuid, age }, arch, { ht: (seed >>> 10) % 3 - 1 });
-    if (uniform) Object.assign(profile.colors, { top: uniform, bottom: POLICE_BOTTOM });
-    const d = await mgr.makeDouble(profile);
+    const { profile, opts } = dress(look);
+    const d = await mgr.makeDouble(profile, opts);
     if (n.closed) { d?.dispose(); return; }
     if (!d) { n.failed = true; return; }
     n.d = d;
@@ -27,6 +38,18 @@ export function loadCitizen(n, uuid, uniform) {
     // 부품 하나를 못 받아도 한 번 더 받아 보고, 그래도 안 되면 부르는 쪽이 대신할 몸을 쓴다.
     if (!n.closed) return load().catch(() => { n.failed = true; });
   });
+}
+
+// uniform: 없으면 사복, POLICE_TOP이면 경찰 근무복, 그 밖의 색(버스 기사)이면 그 색 윗옷
+export function loadCitizen(n, uuid, uniform, game) {
+  return loadPerson(n, look => {
+    const seed = look.hashOf(uuid), age = 21 + seed % 42;
+    const arch = 'kr-' + (uniform || age >= 34 ? 'office' : 'youth') + (seed & 256 ? '-f' : '-m');
+    const profile = look.archAvatar({ uuid, age }, arch, { ht: (seed >>> 10) % 3 - 1 });
+    if (uniform === POLICE_TOP) return { profile, opts: policeWear(profile, look) };
+    if (uniform) { delete profile.trim; Object.assign(profile.colors, { top: uniform, bottom: POLICE_BOTTOM }); }
+    return { profile };
+  }, game);
 }
 
 export function releaseCitizen(n) {

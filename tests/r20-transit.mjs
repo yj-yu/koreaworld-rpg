@@ -46,8 +46,8 @@ try {
   // 1) DC check: exact InstancedMesh set (one per vehicle kind in traffic-meta agentSpec + signal poles, lenses, road-name signs)
   //    road-name signs: 913fbe8d (+1 DC). Vehicle kinds: 2026-12-10 길거리 교통 (12종). Any further mesh must update this list on purpose.
   const ims = {};
-  // 차종 im은 칸별 자료(그리지 않음), 그리는 것은 같은 버퍼를 쓰는 '-lo'(보이는 차만 채움). DC는 차종당 1개 그대로.
-  traffic.root.traverse(o => { if (o.isInstancedMesh && !/-lo$/.test(o.name)) ims[o.name] = o; });
+  // 차종 im은 칸별 자료(그리지 않음), 그리는 것은 같은 버퍼를 쓰는 '-lo'(보이는 차만 채움). DC는 차종당 1개, 먼 차가 함께 보이면 같은 차종의 일반 형상 '-std'와 먼 형상 '-far'가 하나씩 더해진다.
+  traffic.root.traverse(o => { if (o.isInstancedMesh && !/-(?:lo|std|far)$/.test(o.name)) ims[o.name] = o; });
   for (const a of trafficMeta.agentSpec) { const im = ims['traffic-' + a[0]]; assert.ok(im && !im.visible && im.rIM?.name === 'traffic-' + a[0] + '-lo' && im.rIM.visible, `draw mesh for ${a[0]}`); }
   //    scooter riders: bc0dde5f1 (+1 DC, one mesh for every 125cc rider so a parked or taken scooter keeps only its body).
   //    sun shadow boxes: a63aadee7 (one batch for every vehicle, drawn only in the sun's shadow pass, src/traffic/shadow-hulls.js).
@@ -63,9 +63,12 @@ try {
   assert.equal(hexAt(ims['traffic-greenBus'], 0), 0xd42930, 'Red bus livery on greenBus (even slot)');
   assert.equal(hexAt(ims['traffic-greenBus'], 1), 0x165cc7, 'Blue bus livery on greenBus (odd slot)');
 
-  // 3) Bus geometry augmented with LED board + 2 headlights + 2 taillights (5 boxes * 24 verts = +120 verts)
+  // 3) The street bus is drawn as baked: the pack already holds its LED boards and lamps
   const busVerts = ims['traffic-blueBus'].geometry.attributes.position.count;
-  assert.equal(busVerts, baseShuttleVerts + 120, 'Bus geometry should include LED + headlights + taillights');
+  assert.equal(busVerts, baseShuttleVerts, 'Bus geometry comes straight from the pack');
+  { const c = ims['traffic-blueBus'].geometry.attributes.color, p = ims['traffic-blueBus'].geometry.attributes.position, led = new Set();
+    for (let i = 0; i < c.count; i++) if (c.getY(i) > .8 && c.getX(i) < .05) led.add(p.getZ(i) > 5 ? 'front' : p.getZ(i) < -5 ? 'rear' : p.getX(i) > 0 ? 'left' : 'right');
+    assert.equal(led.size, 4, 'LED boards on all four sides'); }
 
   // 4) Shader compile hook + TOD uNight synchronization
   const shader = {

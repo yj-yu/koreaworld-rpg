@@ -359,29 +359,11 @@ export function createCarjack(g) {
       say: '', sayT: 0, seat: 1, speed: 0, pose: { gesture: 'none', yaw: j.yaw } });
     if (!hot) loadCitizen(n, uuid, uniformOf(j.ag));
   }
+  // 얼굴과 옷은 뛰어 쫓는 경찰관과 같은 모듈이 정한다(npc/citizen-double.js).
   function loadCitizen(n, uuid, uniform) {
     if (!G().avatar?.makeDouble && !G().ensureAvatar) { n.failed = true; return; } // 아바타 관리자가 없는 판: 기다리지 않는다
-    async function load() {
-      const game = G();
-      const [mgr, look] = await Promise.all([game.avatar?.makeDouble ? game.avatar : game.ensureAvatar?.(), import('../avatar/look.js')]);
-      if (n.closed) return;
-      if (!mgr?.makeDouble) { n.failed = true; return; }
-      const seed = look.hashOf(uuid), age = 21 + seed % 42;
-      const arch = 'kr-' + (uniform || age >= 34 ? 'office' : 'youth') + (seed & 256 ? '-f' : '-m');
-      const profile = look.archAvatar({ uuid, age }, arch, { ht: (seed >>> 10) % 3 - 1 });
-      if (uniform) Object.assign(profile.colors, { top: uniform, bottom: '#222c3d' });
-      const d = await mgr.makeDouble(profile);
-      if (n.closed) { d.dispose(); return; }
-      n.d = d;
-      n.foot = d.obj.position.y;
-      n.height = look.baseHeight(profile.body) * look.heightScale(profile);
-      n.head = d.obj.getObjectByName('Head');
-      n.o.add(d.obj);
-    }
-    load().catch(() => {
-      // A failed part fetch must neither lock the controls nor leave an invisible pursuer.
-      if (!n.closed) load().catch(() => { n.failed = true; });
-    });
+    // A failed module fetch must neither lock the controls nor leave an invisible pursuer.
+    import('../npc/citizen-double.js').then(m => { if (!n.closed) return m.loadCitizen(n, uuid, uniform, G()); }).catch(() => { n.failed = true; });
   }
   function releaseCitizen(n) {
     if (!n || n.closed) return;
@@ -589,8 +571,7 @@ export function createCarjack(g) {
     const row = geo => ag.bi >= 0 && geo.busRows ? ag.bi - geo.busRows[0] : i;
     let source = im.rIM || im;
     // 고정밀 슬롯은 제한되며 저사양 버스는 두 노선이 같은 배치를 쓴다.
-    const hi = im.hiIM;
-    if (hi?.visible && hi.sigA && hi.material.wR) {
+    for (const hi of [im.hiIM, im.fi?.hiIM]) if (hi?.visible && hi.sigA && hi.material.wR) {
       const slot = row(hi.geometry);
       for (let j = 0; j < hi.count; j++) {
         if (Math.floor(hi.sigA[j] / 32) === slot) { source = hi; break; }

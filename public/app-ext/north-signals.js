@@ -1,5 +1,6 @@
 // One anonymous traffic officer outside Okryu Restaurant.
 // A visual study from photographs. No effect on the traffic simulation.
+import {figureTier} from './north-tiers.js';
 const colors=[
   [0,0x21344a,0x273341,0x49505a],
   [0,0x25578a,0x2f6899,0x224870],
@@ -114,6 +115,7 @@ export function signalFigure({T,scene,collider,bytes,x,z}){
     }
     actor.mesh.position.set(x,y+.002,z);
     actor.dress(game?.weather?.feelsC,new Date().getUTCMonth()+1);
+    figureTier(T,actor.mesh,Math.sqrt(d2),'officer');
     actor.pose(seconds,reduced?.matches);
   }
   return {update,dispose(){hide();actor?.dispose();actor=null;}};

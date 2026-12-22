@@ -32,12 +32,14 @@ import { createPicnic, siteOf as pcSiteOf, slipsFor, heat as pcHeat, daytime as 
 import { createBusking, buskerOn, evening as bkEvening, songFor, notesBetween, midiHz, hash as bkHash, SHOW_R as BK_SHOW_R, LISTEN_R as BK_LISTEN_R, LEAVE_R as BK_LEAVE_R, BUSK_XP, BUSK_PARTS, BUSK_COL } from './busk-core.js';
 import { createFishing, waterKind, FISH, FISH_KEY, FISH_XP, BITE_S as FISH_BITE_S, WATER_NAME, FLOAT_PARTS, FLOAT_COL } from './fish-core.js';
 import { createKite, kiteSites, KITE_R, KITE_PARTS, KITE_COL, HOLD_S as KITE_HOLD_S, DAY_H as KITE_DAY_H, KITE_XP } from './kite-core.js';
-import { createPigeons, BIRD_PARTS, BIRD_COL, PIGEON_XP, FLY_S as PG_FLY_S } from './pigeon-core.js';
+import { createPigeons, PIGEON_XP, FLY_S as PG_FLY_S } from './pigeon-core.js';
 import { createJegi, jegiSites, JEGI_R, WIN as JEGI_WIN, REC_XP as JEGI_XP, GOAL as JEGI_GOAL, GOAL_XP as JEGI_GOAL_XP } from './jegi-core.js';
 import { createYut, NODES, LABEL, YUT_XP, YUT_R } from './yut-core.js';
 import { createBoats, findLaunch, BOAT_COL, BOAT_XP, GOAL_M as BT_GOAL, REST_S as BT_REST_S } from './boat-core.js';
 import { createErrands, PARCELS as ERRAND_PARCELS } from './errand-core.js';
-import { createCats, COATS as CAT_COATS, CAT_PARTS, CAT_REWARD } from './cat-core.js';
+import { plainView } from '../lib/plain-view.js';
+import { placeCat, placeFlock } from './street-animals.js';
+import { createCats, COATS as CAT_COATS, CAT_REWARD } from './cat-core.js';
 import { createSkips, nearWater, SKIP_KEY, REC_XP as SKIP_XP, PERIOD as SKIP_PERIOD } from './skip-core.js';
 import { kstNow as nmKst } from './night-market.js';
 import { QUIZ_DATA } from './quiz-data.js';
@@ -391,7 +393,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + `<small><span>강가나 바닷가를 걸을 때 ${SKIP_KEY.label} 두 번: 막대가 꼭대기일 때 놓으면 많이 튀어요</span> <span>(10번 넘기면 완성)</span></small>`,
     };
   }
-  // 길고양이(cat-core.js): 지방 도시 길을 걸으면 가끔 둘레 7~11 m 빈 땅(차도,물,건물,비탈 아님)에 고양이 한 마리(상자 8개 InstancedMesh 1개, 그리기 1번,
+  // 길고양이(cat-core.js): 지방 도시 길을 걸으면 가끔 둘레 7~11 m 빈 땅(차도,물,건물,비탈 아님)에 고양이 한 마리(street-animals.js 세 버전, 그리기 1번,
   // 있는 동안만). 천천히 다가가면 친해져 털 무늬 도감(처음이면 +XP 알림), 뛰어서 다가가면 달아남. 안내는 왼쪽 아래 작은 칸(버스 칸 자리: 버스를 탄 동안엔 고양이 없음).
   // 알림 '끔'이면 고양이도 칸도 없음
   const cats = createCats(core.saved), ctBox = D.createElement('div');
@@ -414,22 +416,11 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       } catch { return false; }
     };
   }
-  function ctDrop() {
-    if (!ctMesh) return;
-    G?.scene?.remove?.(ctMesh); ctMesh.geometry?.dispose?.(); ctMesh.material?.dispose?.(); ctMesh.dispose?.(); ctMesh = null;
-  }
+  const ctLow = () => plainView(G);
+  function ctDrop() { ctMesh?.(); ctMesh = null; }
   function ctBuild(c) {
     ctDrop();
-    const T = G?.THREE; if (!T || !G?.scene) return;
-    const im = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .9 }), CAT_PARTS.length);
-    im.name = 'journey-cat'; im.frustumCulled = false;
-    const dm = new T.Object3D(), col = new T.Color(), y = ctGround(c.x, c.z), cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
-    CAT_PARTS.forEach(([w, h, l, ox, oy, oz, k], i) => {
-      dm.position.set(c.x + ox * cs + oz * sn, y + oy, c.z - ox * sn + oz * cs); dm.rotation.set(0, c.yaw, 0); dm.scale.set(w, h, l); dm.updateMatrix();
-      im.setMatrixAt(i, dm.matrix); im.setColorAt(i, col.setHex(c.coat[k]));
-    });
-    im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    G.scene.add(im); ctMesh = im;
+    if (G?.THREE && G.scene) ctMesh = placeCat(G.THREE, G.scene, c, ctGround(c.x, c.z), ctLow);
   }
   function ctDraw(x, z, now) {
     const c = cats.cat;
@@ -747,7 +738,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + '<small><span>지방 도시 명소,공원에서 낮에 동네 어르신과 둬요</span> <span>(처음 이기면 도시 도장)</span></small>',
     };
   }
-  // 광장 비둘기(pigeon-core.js): 낮에 지방 도시 명소,공원,번화가(제기차기 자리) 가까이 비둘기 10마리(상자 40개 InstancedMesh 1개, 그리기 1번,
+  // 광장 비둘기(pigeon-core.js): 낮에 지방 도시 명소,공원,번화가(제기차기 자리) 가까이 비둘기 10마리(street-animals.js 세 버전, 앉으면 그리기 1번, 나는 동안 3번,
   // 있는 동안만). 가만히 서 있으면 곁으로 다가와 '곁에 모였어요'(도시마다 처음 +XP), 뛰어 들면 날아올라 조금 떨어진 곳에 내림(날 때 2.5초만 프레임마다 그림).
   // 칸은 없음(J 카드에 설명). 알림 '끔'이어도 비둘기는 있음(도장 알림만 숨음)
   const pigeons = createPigeons(core.saved);
@@ -755,28 +746,16 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const pgRafF = f => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(f) : setTimeout(() => f(Date.now()), 16));
   function pgDrop() {
     if (pgRaf && globalThis.cancelAnimationFrame) globalThis.cancelAnimationFrame(pgRaf); pgRaf = 0;
-    if (!pgMesh) return;
-    G?.scene?.remove?.(pgMesh); pgMesh.geometry?.dispose?.(); pgMesh.material?.dispose?.(); pgMesh.dispose?.(); pgMesh = null;
+    pgMesh?.drop(); pgMesh = null;
   }
   function pgDraw(f, now = Date.now()) {
-    const T = G?.THREE; if (!T || !G?.scene || !f) return;
-    if (!pgMesh) {
-      pgMesh = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .85 }), f.birds.length * BIRD_PARTS.length);
-      pgMesh.name = 'journey-pigeons'; pgMesh.frustumCulled = false;
-      const col = new T.Color(); for (let i = 0; i < pgMesh.count; i++) pgMesh.setColorAt(i, col.setHex(BIRD_COL[BIRD_PARTS[i % BIRD_PARTS.length][6]]));
-      if (pgMesh.instanceColor) pgMesh.instanceColor.needsUpdate = true;
-      G.scene.add(pgMesh);
-    }
-    const dm = pgDraw.dm || (pgDraw.dm = new T.Object3D()), fl = f.fly, u = fl ? Math.min(1, Math.max(0, (now - fl.t) / (PG_FLY_S * 1000))) : 1;
-    f.birds.forEach((b, i) => {
-      const a = fl ? fl.from[i] || b : b, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u, y = (G.heightAt?.(x, z) ?? 0) + (fl ? Math.sin(Math.PI * u) * 4 : 0);
-      const yaw = fl ? b.yaw : b.yaw, cs = Math.cos(yaw), sn = Math.sin(yaw), flap = fl && u < 1 ? Math.sin(now / 45 + i) * .9 : 0;
-      BIRD_PARTS.forEach(([w, h, l, ox, oy, oz, , side], k) => {
-        dm.position.set(x + ox * cs + oz * sn, y + oy, z - ox * sn + oz * cs); dm.rotation.set(0, yaw, side * flap); dm.scale.set(w, h, l); dm.updateMatrix();
-        pgMesh.setMatrixAt(i * BIRD_PARTS.length + k, dm.matrix);
-      });
+    if (!G?.THREE || !G.scene || !f) return;
+    pgMesh ||= placeFlock(G.THREE, G.scene, f.birds.length, ctLow);
+    const fl = f.fly, u = fl ? Math.min(1, Math.max(0, (now - fl.t) / (PG_FLY_S * 1000))) : 1;
+    pgMesh.draw(i => {
+      const b = f.birds[i], a = fl ? fl.from[i] || b : b, x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u;
+      return { x, z, y: (G.heightAt?.(x, z) ?? 0) + (fl ? Math.sin(Math.PI * u) * 4 : 0), yaw: b.yaw, flap: fl && u < 1 ? Math.sin(now / 45 + i) * .9 : null };
     });
-    pgMesh.instanceMatrix.needsUpdate = true;
   }
   function pgFly() {
     const loop = t => { const f = pigeons.flock; if (!f || !f.fly || !pgMesh) { pgRaf = 0; return; } const now = Date.now(); pgDraw(f, now); pgRaf = now < f.fly.until ? pgRafF(loop) : 0; };
@@ -1061,7 +1040,16 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   bkBox.addEventListener?.('click', e => { const b = e?.target?.closest?.('[data-busk]') || (e?.target?.dataset?.busk ? e.target : null); if (b) buskClap(); });
   const bkSndOn = () => { try { return !!JSON.parse(globalThis.localStorage?.getItem('seoulworld.ui.v1') || 'null')?.snd; } catch { return false; } };
   const bkWet = () => { let m = null; try { m = G?.weather?.mode ?? null; } catch {} return m === 'rain' || m === 'snow'; };
+  // 가까이 가면 단순한 모양 대신 거리 시민과 같은 아바타가 선다 (npc/role-people.js). 돌려준 함수로 내린다
+  function standIn(spot) {
+    if (!globalThis.__game?.ensureAvatar) return null;
+    let off = null, gone = false;
+    import('../npc/role-people.js').then(m => { if (!gone) off = m.place(spot); }, () => {});
+    return () => { gone = true; off?.(); };
+  }
+  let bkOff = null;
   function bkDrop() {
+    bkOff?.(); bkOff = null;
     if (!bkMesh) return;
     G?.scene?.remove?.(bkMesh); bkMesh.geometry?.dispose?.(); bkMesh.material?.dispose?.(); bkMesh.dispose?.(); bkMesh = null;
   }
@@ -1083,6 +1071,8 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     });
     bkMesh.instanceMatrix.needsUpdate = true; if (bkMesh.instanceColor) bkMesh.instanceColor.needsUpdate = true;
     G.scene.add(bkMesh);
+    const mesh = bkMesh;
+    bkOff = standIn({ key: 'busk-' + b.site.name + b.day, role: 'busker', x, y, z, yaw, onShow: on => { mesh.visible = !on; } });
   }
   // 소리: 듣는 동안(busk.cur) 곡을 되풀이, 폴마다 0.8초 앞까지 예약. 거리에 따라 작게
   let bkPlaying = false;
@@ -4265,18 +4255,24 @@ body.photo-mode #view-hint{display:none}`;
   };
   function heroFigure(x, z) {
     if (heroFig && Math.hypot(heroFig.h.x - x, heroFig.h.z - z) > FIG_DROP) {
-      G.scene?.remove?.(heroFig.g);
+      heroFig.off?.(); G.scene?.remove?.(heroFig.g);
       for (const o of heroFig.g.children) { o.geometry?.dispose?.(); o.material?.dispose?.(); }
       heroFig = null;
     }
     if (heroFig || !G?.THREE || !G?.scene) return;
     const h = heroes.near(x, z, FIG_R); if (!h) return;
     const T = G.THREE, g = new T.Group(), y = G.heightAt?.(h.x, h.z) ?? 0;
-    const body = new T.Mesh(new T.CylinderGeometry(0.26, 0.32, 1.15, 10), new T.MeshStandardMaterial({ color: h.color, roughness: 0.8 }));
-    const head = new T.Mesh(new T.SphereGeometry(0.19, 12, 10), new T.MeshStandardMaterial({ color: 0xe0b89a, roughness: 0.7 }));
-    body.position.set(0, 0.58, 0); head.position.set(0, 1.36, 0);
+    // 다리 둘, 몸통, 팔 둘 (멀리서 보는 모양: 가까이의 아바타와 같은 키와 옷 색)
+    const body = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), 5), o = new T.Object3D(), col = new T.Color();
+    [[.15, .8, .18, -.1, .4, 0x3c3d45], [.15, .8, .18, .1, .4, 0x3c3d45], [.36, .62, .22, 0, 1.08, h.color], [.1, .62, .12, -.24, 1.06, 0x77736c], [.1, .62, .12, .24, 1.06, 0x77736c]].forEach(([w, t, d, bx, by, c], i) => {
+      o.position.set(bx, by, 0); o.scale.set(w, t, d); o.updateMatrix(); body.setMatrixAt(i, o.matrix); body.setColorAt(i, col.setHex(c));
+    });
+    const head = new T.Mesh(new T.SphereGeometry(0.125, 10, 8), new T.MeshStandardMaterial({ color: 0xe0b89a, roughness: 0.7 }));
+    head.position.set(0, 1.53, 0);
     g.add(body, head); g.position.set(h.x, y, h.z); g.name = 'journey-local-hero';
     G.scene.add(g); heroFig = { h, g };
+    heroFig.off = standIn({ key: 'hero-' + h.city, role: { '🎣': 'fisher', '👵': 'vendor', '🚕': 'driver', '🌳': 'gardener' }[h.icon] || 'vendor', color: h.color, greet: true,
+      x: h.x, y, z: h.z, yaw: 0, onShow: on => { g.visible = !on; } });
   }
   function checkHero(x, z) {
     if (!heroes) return null;

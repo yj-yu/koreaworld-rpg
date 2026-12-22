@@ -1,0 +1,149 @@
+import { sites } from './sites.js';
+
+// The same metre grid as the game manifest, including on Jeju.
+const xz = (lat, lon) => [(lon - 126.978) * 88237.38064104556, (37.5665 - lat) * 110950];
+export const point = (s, along, across = 0) => [s.x + along*s.u - across*s.v, s.z + along*s.v + across*s.u];
+export const local = (s, x, z) => [(x-s.x)*s.u + (z-s.z)*s.v, (z-s.z)*s.u - (x-s.x)*s.v];
+function segment([x,z], [ex,ez], width) {
+  const length = Math.hypot(ex-x,ez-z);
+  return {x,z,u:(ex-x)/length,v:(ez-z)/length,length,width};
+}
+const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
+function gap(s,x,z) {
+  const a = (x-s.x)*s.u + (z-s.z)*s.v;
+  return Math.max(-a,a-s.length,Math.abs((z-s.z)*s.u - (x-s.x)*s.v) - s.width/2);
+}
+export function distance(area,x,z) {
+  let best = Infinity;
+  for (const s of area) best = Math.min(best,gap(s,x,z));
+  return best;
+}
+
+function layout([code,name,en,y,lat,lon,span,hero,rows]) {
+  const strips = rows.map(([low,high,width,a,b,c,d]) =>
+    ({...segment(xz(a,b),xz(c,d),width),low,high}));
+  const taxis = [], terminals = [], aprons = [];
+  const taxi = (a,b) => { if (Math.hypot(b[0]-a[0],b[1]-a[1])>1) taxis.push(segment(a,b,24)); };
+  const center = xz(lat,lon);
+  const closest = p => strips.reduce((a,b) => gap(a,...p)<gap(b,...p) ? a : b);
+  // Estimated civil taxi routes. Join the parallel strips in pairs, without
+  // drawing a second parallel taxiway across the intersecting strip at Jeju.
+  const links = new Map();
+  for (const r of strips) {
+    if (code==='CJU' && r!==strips[0]) continue;
+    const sign = Math.sign(local(r,...center)[1]);
+    const offset = sign * Math.min(154,Math.abs(local(r,...center)[1])*.4);
+    const p = [90,r.length*.5,r.length-90];
+    for(const a of p) taxi(point(r,a),point(r,a,offset));
+    const line = segment(point(r,p[0],offset),point(r,p[2],offset),24);
+    links.set(r,line);
+    taxis.push(line);
+  }
+  // Link neighboring parallel taxi strips, including both pairs at ICN.
+  for(let i=1;i<strips.length;i++) {
+    if(code==='ICN' && i===2)continue;
+    const r=links.get(strips[i-1]),s=links.get(strips[i]);
+    if(!r || !s)continue;
+    for(const f of [.22,.78]) {
+      const p=point(r,r.length*f);
+      taxi(p,point(s,clamp(local(s,...p)[0],0,s.length)));
+    }
+  }
+  function terminal(pos,w,id,label,turn=0) {
+    const r = code==='CJU' ? strips[0] : closest(pos);
+    const [x,z] = pos, sign = Math.sign(local(r,x,z)[1]);
+    const u = turn ? turn*r.v : sign*r.u, v = turn ? -turn*r.u : sign*r.v;
+    // +across faces the public forecourt. The other side opens onto the apron.
+    const core=id ? ({ICN:70,GMP:100,CJU:76,CJJ:64}[code]||26) : 0;
+    const t = {x,z,u,v,w,id,label,core,ry:Math.atan2(-v,u)};
+    // The elevated approach runs over one entrance at Jeju
+    // and the outer curb at Incheon T2. Use the ground-level walkways.
+    t.door=id?(code==='CJU'?-1:1)*(w/2+core)/2:0;
+    t.entry=point(t,t.door,label==='T2'?28:41);
+    terminals.push(t);
+    const ramp = point(t,0,-128);
+    aprons.push(segment(point(t,-w*.55,-68),point(t,w*.55,-68),222));
+    const link = links.get(r);
+    t.link=link; t.runway=r; t.remote=code==="WJU"||code==="KUV";
+    const attach = p => point(link,clamp(local(link,...p)[0],0,link.length));
+    // These two check-in buildings sit away from the movement area.
+    // Do not run a speculative taxiway through the intervening streets.
+    if (code==='WJU'||code==='KUV') {
+      const end = attach(ramp);
+      aprons.push(segment(end,point({...link,x:end[0],z:end[1]},code==='WJU'?-158:158),88));
+    } else {
+      taxi(ramp,attach(ramp));
+      if (code==='ICN') {
+        const other = links.get(strips[r===strips[1]?2:1]);
+        taxi(ramp,point(other,clamp(local(other,...ramp)[0],0,other.length)));
+      }
+    }
+  }
+  terminal(center,span,hero,code==='ICN'?'T1':code,code==='ICN'?1:0);
+  if(code==='ICN') terminal(xz(37.46805,126.43423),520,null,'T2',-1);
+  if(code==='GMP') terminal(xz(37.56606,126.8007),235,null,'INTL');
+  if(code==='PUS') terminal(xz(35.17028,128.94873),166,null,'DOM');
+  const area = [...strips,...taxis,...aprons];
+  const xs = [], zs = [];
+  for (const s of area) for(const a of [0,s.length]) {
+    const [x,z]=point(s,a);
+    xs.push(x-s.width/2,x+s.width/2); zs.push(z-s.width/2,z+s.width/2);
+  }
+  return {code,name,en,y,strips,terminals,taxis,aprons,area,estimated:true,
+    x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs)};
+}
+export const airports = sites.map(layout);
+// A coarse index keeps the ordinary tree and road hot paths independent
+// of the number of airports. Include the full prefetch margin.
+const byCell = new Map(), cell = x=>Math.floor(x/8192);
+for (const a of airports) {
+  for (let i=cell(a.x0-6000);i<=cell(a.x1+6000);i++)
+    for (let j=cell(a.z0-6000);j<=cell(a.z1+6000);j++) {
+      const key=i*1024+j;
+      if (!byCell.has(key)) byCell.set(key,[]);
+      byCell.get(key).push(a);
+    }
+}
+export function nearby(x,z,pad) {
+  const group=byCell.get(cell(x)*1024+cell(z));
+  if(group)for(const a of group)
+    if(x>=a.x0-pad && x<=a.x1+pad && z>=a.z0-pad && z<=a.z1+pad)return a;
+}
+
+// Until detailed terrain arrives, keep the wheels on the visible pavement.
+export function pavementLevel(x,z) {
+  const a=nearby(x,z,8);
+  if(a && distance(a.area,x,z)<=8) return a.y;
+}
+
+// Local and packed DEM tiles must be graded before either the worker or
+// renderer caches the bytes. The halo uses global coordinates at each seam.
+export function grade(buf,tx,tz,decode,encode) {
+  const a = nearby(tx*1000+500,tz*1000+500,660);
+  if(!a) return buf;
+  const t = decode(buf);
+  for(let i=0;i<t.heights.length;i++) {
+    const x = t.x0+(i%t.n)*t.cell, z = t.z0+Math.floor(i/t.n)*t.cell;
+    const d = distance(a.area,x,z);
+    if(d>=95) continue;
+    const f = clamp((d-22)/73,0,1);
+    t.heights[i] = a.y+(t.heights[i]-a.y)*f*f*(3-2*f);
+    // Grassed shoulders. Urban paving would seed parking stalls, trees
+    // and lamp posts in the middle of the runway.
+    if(d<22) t.cover[i]=d<8?14:2;
+  }
+  return encode(t);
+}
+
+// Only aircraft called from the pavement use this heading. Preserve ordinary
+// road placement elsewhere and select the closer end for reciprocal departures.
+export function lineup(x,z) {
+  const a = nearby(x,z,0);
+  if(!a) return;
+  for(const r of a.strips) if(gap(r,x,z)<=0) {
+    const along = clamp(local(r,x,z)[0],55,r.length-55);
+    const sign = along<r.length/2?1:-1;
+    const [px,pz] = point(r,along);
+    return {x:px,z:pz,dx:sign*r.u,dz:sign*r.v};
+  }
+}
