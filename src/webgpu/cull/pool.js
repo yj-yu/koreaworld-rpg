@@ -23,14 +23,16 @@
 // around a corner cannot make anything pop. Shadow cameras use the same path without the depth test.
 import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, Mesh, Sphere, Vector3 } from 'three/webgpu';
 import { CullGPU } from './gpu.js';
-import { regroup, split } from './clusters.js';
+import { regroup, split } from '../../clusters.js';
 import { asyncPipelines } from './async-pipelines.js';
 
 const ATTRIBUTES = [['position', 'pos', 3], ['surfaceDetail', 'detail', 1], ['normal', 'norm', 3], ['color', 'col', 3], ['uv', 'uv', 2]];
 // Bytes sent per frame. A tile of a dense district is about 2 MiB.
 const BUDGET = 6 << 20;
-// First size of a page in vertices. One page is one draw, but its buffers are cleared at once.
-const PAGE = { wall: 1 << 19, road: 1 << 19, terrain: 1 << 18 };
+// A page is one draw. It starts small and grows by half when a tile does not fit: the GPU copies what it holds into
+// larger buffers. With fixed pages of half a million vertices, four fifths of 200 MB lay empty at Gangnam.
+const FIRST = 1 << 15, GROW = 1.5, LARGEST = 1 << 21; // vertices
+const TRIM_MS = 20000; // a page that lost most of its tiles, as after a flight, shrinks again after this time
 const RANGES = 1024;
 // Which vertices may hide things. The wall shader cuts away faces whose uv.y is negative
 // (src/streamer.js t45v). Ground, glass and shops have holes or lie flat, so they hide nothing.
@@ -68,29 +70,75 @@ export function createClusterPool(root, scene, present, fast, renderer = globalT
 
   // A vertex attribute whose data lives only on the GPU. Three asks for a buffer and finds this one.
   const external = (attribute, count, buffer) => { attribute.count = count; backend.get(attribute).buffer = buffer; return attribute; };
+  const U = GPUBufferUsage, KEEP = U.COPY_DST | U.COPY_SRC;
+
+  // New buffers for a page, with everything that lies below both sizes copied over.
+  function resize(page, vertices, indices, clusters) {
+    const { geometry } = page.mesh, old = [], encoder = page.source && device.createCommandEncoder({ label: 'cull.resize' });
+    const remake = (from, make) => {
+      const to = make();
+      if (from) { encoder.copyBufferToBuffer(from, 0, to, 0, Math.min(from.size, to.size)); old.push(from); }
+      return to;
+    };
+    for (const { name, itemSize, type } of page.pool.streams) {
+      const buffer = remake(page.buffers.get(name), () => gpu.buffer('vertex ' + name, vertices * itemSize * type.BYTES_PER_ELEMENT, U.VERTEX | KEEP));
+      external(geometry.attributes[name], vertices, buffer);
+      page.buffers.set(name, buffer);
+    }
+    page.positions = page.buffers.get('position');
+    page.source = remake(page.source, () => gpu.buffer('source index', indices * 4, U.STORAGE | KEEP));
+    const { vertexCap = 0, indexCap = 0, clusterCap = 0 } = page;
+    Object.assign(page, { vertexCap: vertices, indexCap: indices, clusterCap: clusters });
+    gpu.sizePage(page, remake);
+    if (encoder) { device.queue.submit([encoder.finish()]); for (const b of old) b.destroy(); }
+    fit(page.vertexFree, vertexCap, vertices); fit(page.indexFree, indexCap, indices); fit(page.clusterFree, clusterCap, clusters);
+    revision++;
+  }
+  // The end of the last interval in use.
+  const top = (free, cap) => { const last = free.at(-1); return last && last[0] + last[1] === cap ? last[0] : cap; };
+  const fit = (free, from, to) => {
+    if (to > from) give(free, from, to - from);
+    else if (to < from) { const last = free.at(-1); if (!(last[1] -= from - to)) free.pop(); }
+  };
+  const release = page => {
+    gpu.removePage(page); root.remove(page.mesh); page.mesh.geometry.dispose();
+    for (const b of [...page.buffers.values(), page.source]) b.destroy();
+    pages.splice(pages.indexOf(page), 1); page.pool.pages.splice(page.pool.pages.indexOf(page), 1);
+    revision++;
+  };
+  // One page at a time, and only when nothing is on its way in.
+  function trim(now = performance.now()) {
+    if (pending.size) return;
+    for (const page of pages) {
+      const v = top(page.vertexFree, page.vertexCap), i = top(page.indexFree, page.indexCap), c = top(page.clusterFree, page.clusterCap);
+      const loose = !page.ranges.size || page.vertexCap > FIRST && page.vertexCap > v * 2.5;
+      if (!loose) { page.looseAt = 0; continue; }
+      page.looseAt ||= now;
+      if (now - page.looseAt < TRIM_MS) continue;
+      page.looseAt = 0;
+      if (!page.ranges.size) release(page);
+      else resize(page, Math.max(FIRST, Math.ceil(v * 1.2)), Math.max(FIRST, Math.ceil(i * 1.2)), Math.max(256, Math.ceil(c * 1.2)));
+      return;
+    }
+  }
 
   function makePage(pool, vertices, indices, clusters) {
-    const U = GPUBufferUsage, geometry = new BufferGeometry(), streams = new Map();
-    for (const { name, itemSize, type, normalized } of pool.streams) {
-      const buffer = gpu.buffer('vertex ' + name, vertices * itemSize * type.BYTES_PER_ELEMENT, U.VERTEX | U.COPY_DST);
-      geometry.setAttribute(name, external(new BufferAttribute(new type(itemSize), itemSize, normalized), vertices, buffer));
-      streams.set(name, buffer);
-    }
+    const geometry = new BufferGeometry();
+    for (const { name, itemSize, type, normalized } of pool.streams) geometry.setAttribute(name, new BufferAttribute(new type(itemSize), itemSize, normalized));
     geometry.boundingSphere = new Sphere(new Vector3(), 1e6);
     const mesh = new Mesh(geometry, pool.material);
     const page = {
-      name: pool.name, mesh, streams, positions: streams.get('position'),
-      source: gpu.buffer('source index', indices * 4, U.STORAGE | U.COPY_DST),
-      vertexFree: [[0, vertices]], indexFree: [[0, indices]], indexCap: indices,
-      clusterCap: clusters, clusterFree: [[0, clusters]], clusterTop: 0,
+      name: pool.name, pool, mesh, buffers: new Map(), looseAt: 0,
+      vertexFree: [], indexFree: [], clusterFree: [], clusterTop: 0,
       rangeCap: RANGES, rangeFree: Array.from({ length: RANGES }, (_, i) => RANGES - 1 - i), ranges: new Set(),
       casts: false, solid: !!OCCLUDES[pool.name], doubleSided: pool.material.side === 2,
       wrap(p) {
-        p.indexAttribute = external(new BufferAttribute(new Uint32Array(3), 1), indices, p.index);
+        p.indexAttribute = external(new BufferAttribute(new Uint32Array(3), 1), page.indexCap, p.index);
         p.argsAttribute = external(new IndirectStorageBufferAttribute(1, 5), 1, p.args);
       },
       unwrap(p) { backend.delete(p.indexAttribute); backend.delete(p.argsAttribute); },
     };
+    resize(page, vertices, indices, clusters);
     const outer = [];
     // Three compiles against an index, so there is one even before the first cull.
     geometry.setIndex(new BufferAttribute(new Uint32Array(3), 1));
@@ -106,13 +154,15 @@ export function createClusterPool(root, scene, present, fast, renderer = globalT
       // The shadow map is drawn in the middle of drawing the first object that receives it. Put its lists back.
       onAfterRender() { geometry.setIndirect(outer.pop()); geometry.setIndex(outer.pop()); },
     });
-    gpu.addPage(page);
     root.add(mesh); pages.push(page); pool.pages.push(page);
     return page;
   }
   const none = { index: new BufferAttribute(new Uint32Array(3), 1), args: new IndirectStorageBufferAttribute(new Uint32Array(5), 5) };
 
-  function* prepare(name, material, receive, cast, pack, proxy, sliced) {
+  function* prepare(name, material, _, cast, pack, proxy, sliced) {
+    // The game keeps far tiles out of the sun shadow. Here the shadow ends by itself at its widest box, and one kind of
+    // tile means one shader and one draw instead of two. The shaders of roads and walls are the largest of all.
+    const receive = true;
     const { pos, idx, offset, margin = 0 } = pack;
     if (!pos?.length || !idx?.length) return null;
     const streams = ATTRIBUTES.filter(a => pack[a[1]]).map(([name, key, itemSize]) => ({ name, itemSize, array: pack[key], normalized: false }));
@@ -126,9 +176,9 @@ export function createClusterPool(root, scene, present, fast, renderer = globalT
     if (name === 'terrain' || name === 'plaza') order = yield* regroup(world, order, sliced);
     const { n, data } = yield* split(world, order, OCCLUDES[name]?.(pack), sliced);
 
-    const key = name + (receive ? 1 : 0) + material.uuid + streams.map(s => s.name + s.type.name + s.itemSize);
+    const key = name + material.uuid + streams.map(s => s.name + s.type.name + s.itemSize);
     let pool = pools.get(key), page, vs, is, cs;
-    if (!pool) pools.set(key, pool = { name, material, receive: !!receive, streams: streams.map(({ array, ...s }) => s), pages: [] });
+    if (!pool) pools.set(key, pool = { name, material, receive, streams: streams.map(({ array, ...s }) => s), pages: [] });
     for (const p of pool.pages) {
       if (!p.rangeFree.length || (vs = take(p.vertexFree, vertices)) < 0) continue;
       if ((is = take(p.indexFree, indices)) >= 0) {
@@ -138,8 +188,10 @@ export function createClusterPool(root, scene, present, fast, renderer = globalT
       give(p.vertexFree, vs, vertices);
     }
     if (!page) {
-      const v = Math.max(PAGE[name] || 1 << 16, vertices), i = Math.max(v * 1.6 | 0, indices);
-      page = makePage(pool, v, i, Math.max(i / 150 | 0, n));
+      const more = (free, cap, n) => { const end = top(free, cap) + n; return end <= cap ? cap : Math.ceil(Math.max(cap * GROW, end)); };
+      page = pool.pages.find(p => p.rangeFree.length && top(p.vertexFree, p.vertexCap) + vertices <= LARGEST);
+      if (page) resize(page, more(page.vertexFree, page.vertexCap, vertices), more(page.indexFree, page.indexCap, indices), more(page.clusterFree, page.clusterCap, n));
+      else page = makePage(pool, Math.max(FIRST, vertices), Math.max(FIRST, indices), Math.max(256, n));
       vs = take(page.vertexFree, vertices); is = take(page.indexFree, indices); cs = take(page.clusterFree, n);
     }
     const id = page.rangeFree.pop(), F = new Float32Array(data.buffer);
@@ -149,8 +201,8 @@ export function createClusterPool(root, scene, present, fast, renderer = globalT
     }
     page.clusterTop = Math.max(page.clusterTop, cs + n);
     const handle = { page, id, vs, nv: vertices, is, ni: indices, cs, nc: n, cast: !!cast, vis: proxy, state: 0, ok: undefined };
-    handle.q = streams.map(s => [page.streams.get(s.name), vs * s.itemSize * s.array.BYTES_PER_ELEMENT, s.array]);
-    handle.q.push([page.source, is * 4, order], [page.clusterBuffer, cs * 32, data]);
+    handle.q = streams.map(s => [s.name, vs * s.itemSize * s.array.BYTES_PER_ELEMENT, s.array]);
+    handle.q.push(['index', is * 4, order], ['clusters', cs * 32, data]);
     page.ranges.add(handle); pending.add(handle);
     return handle;
   }
@@ -177,7 +229,7 @@ export function createClusterPool(root, scene, present, fast, renderer = globalT
 
   function recolor(r, colors) {
     if (!r.page.ranges.has(r) || colors.length !== r.nv * 3) return;
-    const buffer = r.page.streams.get('color'), job = [buffer, r.vs * 12, colors], q = r.q ||= [], i = q.findIndex(j => j[0] === buffer);
+    const job = ['color', r.vs * 12, colors], q = r.q ||= [], i = q.findIndex(j => j[0] === 'color');
     if (i < 0) q.unshift(job); else q[i] = job;
     pending.add(r);
   }
@@ -199,7 +251,9 @@ export function createClusterPool(root, scene, present, fast, renderer = globalT
     for (const r of order) {
       const { q } = r;
       while (q.length && sent < BUDGET) {
-        const job = q[0], [buffer, at, data] = job, left = BUDGET - sent;
+        const job = q[0], [name, at, data] = job, { page } = r, left = BUDGET - sent;
+        // Looked up now, because the page may have grown since the tile was prepared.
+        const buffer = name === 'index' ? page.source : name === 'clusters' ? page.clusterBuffer : page.buffers.get(name);
         if (data.byteLength > left) {
           if (r.ok && data.byteLength <= BUDGET) break; // a visible colour change goes in one piece
           const part = data.subarray(0, (left >> 2 << 2) / data.BYTES_PER_ELEMENT);
@@ -239,6 +293,8 @@ export function createClusterPool(root, scene, present, fast, renderer = globalT
     }
   }
 
+  // Sun shadow passes call only this, see light/sun-cascades.js.
+  scene.onShadowView = (r, s, camera, target) => { if (pages.length) gpu.cull(camera, pages, { shadow: true, revision, target, options }); };
   const before = scene.onBeforeRender;
   scene.onBeforeRender = function (r, s, camera, target, ...rest) {
     const shadow = !!s.overrideMaterial?.isShadowPassMaterial;
@@ -247,13 +303,14 @@ export function createClusterPool(root, scene, present, fast, renderer = globalT
       if (budgetFrame !== r.info.frame) { budgetFrame = r.info.frame; sent = revealed = 0; }
       upload(camera);
       flush();
+      trim();
     }
     if (pages.length) gpu.cull(camera, pages, { shadow, revision, target, options });
     return before?.call(this, r, s, camera, target, ...rest);
   };
 
   const pool = {
-    prepare, stage, recolor, free, options, gpu,
+    prepare, stage, recolor, free, options, gpu, trim,
     get pending() { return pending.size; },
     // During the fade no frame is drawn yet. Send two frames' worth.
     async prime(_, camera, frame = requestAnimationFrame) {
@@ -264,12 +321,12 @@ export function createClusterPool(root, scene, present, fast, renderer = globalT
     advance(_, camera) { if (!pending.size) return true; sent = revealed = 0; upload(camera); return sent > 0; },
     // await __koopCull.stats(camera): what the store holds and what the GPU chose for that camera last time.
     async stats(camera) {
-      const chosen = await gpu.read(camera);
+      const chosen = camera ? await gpu.read(camera) : [];
       return pages.map(p => {
         let triangles = 0, clusters = 0;
         for (const r of p.ranges) if (r.state) { triangles += r.ni / 3; clusters += r.nc; }
         const c = chosen.find(c => c.page === p);
-        return { name: p.name, clusters, triangles, drawnClusters: c?.clusters ?? 0, drawnTriangles: c?.triangles ?? 0 };
+        return { name: p.name, held: [...p.ranges].reduce((n, r) => n + r.nv, 0), room: p.vertexCap, clusters, triangles, drawnClusters: c?.clusters ?? 0, drawnTriangles: c?.triangles ?? 0 };
       });
     },
   };

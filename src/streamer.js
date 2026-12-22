@@ -21,7 +21,7 @@ const sunSetAt = (la, lo) => {
 import * as THREE from './three-ns.js';
 import { facadeGrid } from './facade-grid.js';
 import { boulevardGrates } from './props/boulevard-grates.js';
-import { softenHighlights, roadDepth, wetFrontage, streetLight, tracePass } from './surface-highlights.js';
+import { softenHighlights, roadDepth, wetFrontage, streetLight, tracePass, windowRates } from './surface-highlights.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
   TERRAIN_TILE_SIZE, terrainTileKey,
@@ -36,6 +36,7 @@ import { inCgcBand, cgcFloorAt, cgcBBox, buildCgcMeshes } from './cheonggyecheon
 import { loadGlbGeometries } from './glb-lite.js';
 import { createTilePresentation, attachTrees, detachTrees, isTilePresented } from './tile-presentation.js';
 import { createShellPool, planes } from './shell-pool.js';
+import { createHorizon } from './horizon.js';
 import { skylineBox, skylineView } from './skyline-view.js';
 import { loadWorkerData, shopRows } from './worker-init-data.js';
 import { hypot as Mh } from './hyp.js';
@@ -44,7 +45,7 @@ import { carWet } from './fleet/exterior.js';
 import { chunkSpecies } from './tree-species.js';
 import { midTreeGeometry } from './tree-distance.js';
 import { treeInstances, treePacker } from './tree-shadows.js';
-import { fitTreesToWalls } from './tree-walls.js';
+import { fitTreesToWalls, clearOfSignals } from './tree-walls.js';
 import { treeSeason, seasonTint, cherryBloom, CHERRY_SHARE } from './season.js';
 import { windSync, iceSync, SWAY_GLSL, SWAY_U, SWAY_HEAD, waveLake, SNOW_V, SNOW_F, SNOW_U, SNOW_BARK, BLOOM_V, BLOOM_F, markCherry, snowLineTrees } from './tree-wind.js';
 const { min: Mn, floor: Mf, round: Mr, max: Mx, ceil: Mc, PI: MPI, sin: Ms, cos: Mco, abs: Ma, sqrt: Msq, atan2: Mat } = Math;
@@ -777,7 +778,8 @@ const glazing = { ...cityLight }, facade = { ...glazing };
 cityLight.uTwigCut = { value: 0 };
 for (const key of ['tScanTint', 'tScanRelief', 'uScans'])
   facade[key] = { get value() { return cityLight[key] ?? street[key].value; } };
-const _px = { ...street, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: { value: 0 }, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: { value: WINDOW_LIGHT_RATES.noon }, uWet: carWet, uSnow: SNOW_U, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
+windowRates.value = WINDOW_LIGHT_RATES.noon;
+const _px = { ...street, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: { value: 0 }, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: windowRates, uWet: carWet, uSnow: SNOW_U, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
 // uR01O: 8192 m grid anchor near the camera. Fine world-space detail (wall, roof, road, terrain, ground, shop) reads world position minus this
 // (vR01L, v*L in wvV, vGdW) with an exact anchor phase (r03 in data/streamer-shaders.json), so float precision holds 300 km from the Seoul origin.
 const cl01 = v => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -1717,7 +1719,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   hookM(mats.trunk, 'bark-grain', s => { s.vertexShader = pFrag(s.vertexShader, SH.misc.barkV); s.uniforms.uSnow = _px.uSnow; s.fragmentShader = pFrag(pFrag(s.fragmentShader, [['common', 'uniform float uSnow;'], ['normal_fragment_maps', SNOW_BARK]]), SH.misc.bark); lampV(s); }); if (szn.k === 'bare') mats.tree1.defines.LAMP_K = '2.5';
   // 겨울 잔가지: 알파 테스트는 밉에서 옅어진 1 px 가지를 통째로 버려, 잎 진 가로수의 잔가지가 점으로 끊겨 보였다.
   // 화면에 MSAA가 있으면 알파를 덮는 비율로 써서(alpha to coverage) 옅은 가지도 이어지게 그린다. 잎 달린 철과 소나무, MSAA 없는 화면은 예전 그대로.
-  if (msaa && szn.k === 'bare') { const m = mats.tree1, sway = m.onBeforeCompile; m.alphaToCoverage = true; hookM(m, UI.hk2[0] + '-sway-bl-twig', s => { sway(s); s.uniforms.uTwigCut = cityLight.uTwigCut; s.fragmentShader = 'uniform float uTwigCut;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a=clamp((diffuseColor.a-.04)*2.4,0.,1.);if(diffuseColor.a<=uTwigCut)discard;'); }); }
+  if (msaa && szn.k === 'bare') { const m = mats.tree1, sway = m.onBeforeCompile; m.alphaToCoverage = true; hookM(m, UI.hk2[0] + '-sway-bl-twig', s => { sway(s); s.uniforms.uTwigCut = cityLight.uTwigCut; s.fragmentShader = 'uniform float uTwigCut;\n' + s.fragmentShader.replace('+2.2*smoothstep(.012,.05,shrunk)', '+(uTwigCut>0.?0.:2.2)*smoothstep(.012,.05,shrunk)').replace('#include <alphatest_fragment>', 'diffuseColor.a=clamp((diffuseColor.a-.04)*2.4,0.,1.);if(diffuseColor.a<=uTwigCut)discard;'); }); }
   hookM(plazaMat, UI.hk2[1], s => { Object.assign(s.uniforms, r01R, _px, { uPlazaOrigin: { value: stnO } }); pTerr(s, ...(SH?.plaza || [])); });
   [mats.wall, mats.shop, mats.road, mats.glass, mats.tree0, mats.tree1, mats.trunk, plazaMat].forEach(keepHook);
 
@@ -1734,6 +1736,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   mats.far = hookM(new THREE.MeshLambertMaterial({ vertexColors: true, map: pTex, alphaTest: .17 }), 'far-tree-sway', swayV);
   tGeos.farZ = midTreeGeometry('zelkova');
   tGeos.farG = midTreeGeometry('ginkgo');
+  const farBare = msaa && szn.k === 'bare';
   mats.farLeaf = hookM(new THREE.MeshLambertMaterial({ vertexColors: true, map: lTex, alphaTest: .12, side: THREE.DoubleSide }), 'far-tree-leaf', s => {
     swayV(s, true);
     // Retain variation across petals instead of painting a solid fan.
@@ -1748,8 +1751,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     // UV zero marks the trunk. Keep it opaque and independent of
     // the leaf atlas, season tint, blossom and autumn colour.
     s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>',
-      'if(vMapUv.y==0.)diffuseColor=vec4(vColor.rgb,1.);\n#include <alphatest_fragment>');
+      'if(vMapUv.y==0.)diffuseColor=vec4(vColor.rgb,1.);\n' + (farBare ? 'diffuseColor.a=clamp((diffuseColor.a-.03)*3.6,0.,.75);if(diffuseColor.a<=uTwigCut*1.25)discard;' : '#include <alphatest_fragment>'));
+    // The canopy colours are those of leaves. Bare twigs seen from afar are a thin grey-brown haze, not a black clump.
+    if (farBare) { s.uniforms.uTwigCut = cityLight.uTwigCut; s.fragmentShader = 'uniform float uTwigCut;\n' + s.fragmentShader; }
+    if (szn.k === 'bare') s.fragmentShader = s.fragmentShader.replace(SNOW_F, 'if(vMapUv.y>0.)diffuseColor.rgb=vec3(.105,.085,.07)*(.75+vColor.g*1.6);' + SNOW_F);
   });
+  if (farBare) mats.farLeaf.alphaToCoverage = true;
   mats.farLeaf.color = mats.tree1.color; mats.trunk.userData.near = treeNear; mats.trunk.userData.season = () => szn;
   const tSwap = []; let tGlbDone = false;
   const tGlbP = Promise.all(SS.tr.map(n => loadGlbGeometries(assetUrl(`${NM[5]}${n}.glb?v=2`)).catch(() => null))).then(glbs => {
@@ -1823,7 +1830,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       fields = m.airfields(THREE,scene,collider);
       pavementLevel = fields.pavementLevel;
     }).catch(console.warn);
-  const QS = globalThis.location?.search || '', shell = /[?&]pool=0/.test(QS) ? null : createShellPool(root, scene, presentTiles, () => isFast());
+  // Buildings whose tile is waiting for its upload, or hidden, hide nothing yet.
+  const horizon = createHorizon(() => {
+    const out = [collider.extra];
+    if (root.visible) for (const [k, list] of collider.byChunk) { const e = loaded.get(k); if (e && !e.waiting && e.group?.visible) out.push(list); }
+    return out;
+  }, heightAt);
+  const QS = globalThis.location?.search || '', shell = /[?&]pool=0/.test(QS) ? null : createShellPool(root, scene, presentTiles, () => isFast(), horizon);
   // Match the shops in the published generation, after a staged upload.
   const spill = createShopSpill(loaded), before = scene.onBeforeRender;
   _px.uShopEdge = { value: spill.value };
@@ -1909,28 +1922,72 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!shell || !bvFn || !treeClearC.length) return;
     const cmt = totCmt + loaded.size * 100003;
     if (cmt !== bvCmt || Mh(px - bvX, pz - bvZ) >= 60) startBv(px, pz, cmt);
-    if (!bvJob) return;
+    if (!bvJob) return farBvStep(px, pz);
     const t0 = performance.now(); let r;
     while (!(r = bvJob.g.next()).done) if (performance.now() - t0 > 3) return;
     const { px: jx, pz: jz } = bvJob; bvJob = null; applyBv(r.value, jx, jz);
   };
-  const startBv = (px, pz, cmt) => {
-    bvX = px; bvZ = pz; bvCmt = cmt;
-    const R = 360, roads = [...roadWaysAround(px, pz, R + 60)], blds = [];
+  const bvArgs = (px, pz, R) => {
+    const roads = [...roadWaysAround(px, pz, R + 60)], blds = [];
     const [x0, z0] = chunkCoords(px - R - 60, pz - R - 60), [x1, z1] = chunkCoords(px + R + 60, pz + R + 60);
     for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) {
       const a = collider.byChunk?.get(chunkKey(tx, tz)); if (a) blds.push(...a);
     }
-    if (!roads.length) { bvJob = null; applyBv([], px, pz); return; }
-    const args = ({
+    return roads.length ? {
       roads, blds, cx: px, cz: pz, R, heightAt, coverAt,
       inTrafficLane: (x, z, y, median) => collider.inTrafficLane(x, z, y, median),
       treeClear: treeClearC, landmarks: lmEx, inLandmark: inHeroLandmarkExclusion,
       zones: zPolys, pointInPoly, avoid: bvAv,
       // 서울시 가로수 격자는 서울 청크에서만. 전국 청크는 자료가 없어 건물 25동 넘는(시가지) 청크의 간선 양쪽에 추정 배치(-1), 들판 국도는 비움
       realTrees: { at: (x, z) => { const c = chunkCoords(x, z); return cKeys.has(cKey(...c)) ? bvReal.at(x, z) : collider.byChunk?.get(chunkKey(...c))?.length > 25 ? -1 : 0; } },
-    });
-    bvJob = { px, pz, g: bvFn.steps ? bvFn.steps(args) : (function* () { return bvFn(args); })() };
+    } : null;
+  };
+  const bvSteps = args => bvFn.steps ? bvFn.steps(args) : (function* () { return bvFn(args); })();
+  const startBv = (px, pz, cmt) => {
+    bvX = px; bvZ = pz; bvCmt = cmt;
+    const args = bvArgs(px, pz, 360);
+    if (args) bvJob = { px, pz, g: bvSteps(args) };
+    else { bvJob = null; applyBv([], px, pz); }
+  };
+  // Street trees beyond the 360 m around the player: the same rule once per near tile, drawn as the light mid-distance trees.
+  // Only while nothing nearer waits. farBv: tile key -> { e: the tile it was made for, list, hs: its handles in the far pools }
+  const farBv = new Map();
+  let farJob = null, farAt = 0, farCmt = -1;
+  const farDrop = v => { v.hs.forEach(detachTrees); v.hs = []; };
+  const farShow = v => {
+    farDrop(v);
+    const A = {};
+    for (const t of v.list) {
+      if ((t.x - bvX) ** 2 + (t.z - bvZ) ** 2 <= 360 ** 2) continue;
+      const a = A[['farG', 'farZ', 'farC'][t.k] || 'farZ'] ||= [];
+      a.push(...bvMatrix(t));
+    }
+    for (const sl in A) { const h = { p: getTPool(sl, sl === 'farC' ? mats.far : mats.farLeaf), a: new Float32Array(A[sl]), b: [0, 0, 0, 1e9], on: false }; attachTrees(h); v.hs.push(h); }
+  };
+  const farBvStep = (px, pz) => {
+    const t0 = performance.now();
+    if (farJob) {
+      let r;
+      while (!(r = farJob.g.next()).done) if (performance.now() - t0 > 1.5) return;
+      const { k, e } = farJob; farJob = null;
+      if (loaded.get(k) !== e) return;
+      const v = farBv.get(k) || { hs: [] }, own = r.value.filter(t => chunkKey(...chunkCoords(t.x, t.z)) === k);
+      v.e = e; v.list = settleBv(own, cMid(e.tx), cMid(e.tz), 360); farBv.set(k, v); farShow(v);
+      return;
+    }
+    if (farCmt === bvCmt && t0 < farAt || lSpd > 28) return;
+    farAt = t0 + 4000; farCmt = bvCmt;
+    for (const [k, v] of farBv) if (loaded.get(k)?.lod !== 'near') { farDrop(v); farBv.delete(k); }
+    let best = null, bd = 1e9;
+    for (const [k, e] of loaded) {
+      if (e.lod !== 'near' || !e.rs?.length || farBv.get(k)?.e === e) continue;
+      const d = Mh(cMid(e.tx) - px, cMid(e.tz) - pz);
+      if (d < bd) { bd = d; best = [k, e]; }
+    }
+    if (!best) return;
+    farAt = 0; // the next tile follows at once
+    const args = bvArgs(cMid(best[1].tx), cMid(best[1].tz), 354);
+    if (args) farJob = { k: best[0], e: best[1], g: bvSteps(args) };
   };
   // Cache the sparse entrance grid until the metro layer shifts origin.
   let metroPins, entranceGrid;
@@ -1954,20 +2011,27 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       }
     return near.length?near:undefined;
   }
-  const applyBv = (list, px, pz) => {
-    const R = 360, mouths=entrancesNear(px,pz,R);
+  const settleBv = (list, px, pz, R) => {
+    const mouths=entrancesNear(px,pz,R);
     if(mouths) list=list.filter(t=>!blocksEntrance(t.x,t.z,mouths));
     if (rail) list=list.filter(t=>!rail.tree(t.x,t.z,t.y,t.h));
     // A trunk never stands inside a baked solid prop (a planter, cabinet or bench drawn through it); low ones such as tree grates are fine.
     if (collider.propObstacles) list=list.filter(t=>!collider.nearbyProps({x:t.x,z:t.z}).some(b=>b.top>t.y+.2&&t.x>b.x0-.25&&t.x<b.x1+.25&&t.z>b.z0-.25&&t.z<b.z1+.25));
-    bvList = krMod?.north?.filterProps?.(list) || list;
+    return krMod?.north?.filterProps?.(list) || list;
+  };
+  const bvMatrix = t => {
+    const w = t.h * [.92, .84, 1, 1, .85][t.k] * (t.w || 1), c = Mco(t.rot) * w, sn = Ms(t.rot) * w;
+    return [c, 0, -sn, 0, 0, t.h, 0, 0, sn, 0, c, 0, t.k === 1 && (t.e || !bvReal.species) ? t.x : markCherry(t.x, t.k === 4), t.y, t.z, 1];
+  };
+  let bvRaw = null, bvSig = [], bvSigKey = '';
+  const applyBv = (list, px, pz) => {
+    bvRaw = [list, px, pz];
+    bvList = settleBv(clearOfSignals(list, bvSig), px, pz, 360);
     if (bvList.length || grates) (grates ||= boulevardGrates(root, collider, heightAt))(bvList, px, pz);
     const A = [[], [], [], [], []];
-    for (const t of bvList) {
-      const a = A[t.k], w = t.h * [.92, .84, 1, 1, .85][t.k] * (t.w || 1), c = Mco(t.rot) * w, sn = Ms(t.rot) * w;
-      a.push(c, 0, -sn, 0, 0, t.h, 0, 0, sn, 0, c, 0, t.k === 1 && (t.e || !bvReal.species) ? t.x : markCherry(t.x, t.k === 4), t.y, t.z, 1);
-    }
-    const b = [px, heightAt(px, pz), pz, R + 30];
+    for (const t of bvList) A[t.k].push(...bvMatrix(t));
+    for (const v of farBv.values()) farShow(v);
+    const b = [px, heightAt(px, pz), pz, 390];
     if (!bvH) {
       bvH = [['ginkC', mats.tree1, 0], ['ginkT', mats.trunk, 0], ['zelkC', mats.tree1, 1], ['zelkT', mats.trunk, 1], ['pineC', mats.tree0, 2], ['pineT', mats.trunk, 2], ['planC', mats.tree1, 3], ['planT', mats.trunk, 3], ['chryC', mats.tree1, 4], ['chryT', mats.trunk, 4]].map(([sl, m, k]) => ({ sl, m, b, on: true, k }));
     }
@@ -2025,6 +2089,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         settleBankTrees(built,getCachedT,readH,coverAt,b && entrancesNear(b[0],b[2],b[3]));
         if (near) for (const k of ['trees0Mats', 'trees1Mats']) { const fit = fitTreesToWalls(built[k], built.coll); let s; while (!(s = fit.next()).done) if (sliced) yield; built[k] = s.value; }
         const tk = chunkSpecies(built.tx, built.tz, built.trees1Mats, !near).slice(0, 4);
+        // A ginkgo must not carry the mark of a cherry: it would blossom in April and turn orange in autumn.
+        if (near && tk === 'gink' && built.trees1Mats) for (let a = built.trees1Mats, i = 12; i < a.length; i += 16) a[i] = markCherry(a[i], false);
         let lodOf;
         for (let [sl, m, arr, rs] of [['pineC', mats.tree0, built.trees0Mats, sh], ['pineT', mats.trunk, built.trees0Mats, false], [tk + 'C', mats.tree1, built.trees1Mats, sh], [tk + 'T', mats.trunk, built.trees1Mats, false]]) {
           if (!near) {
@@ -2773,7 +2839,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     },
     setSpikeLabel: l => { spLbl = l || null; }, drainDisposals,
     get windowRates() { return _px.uWindowRates.value.slice(); },
-    setTreePlacer: fn => { bvFn = fn; bvCmt = -1; }, get treePlacer() { return bvFn; }, setTreeGrid: g => { bvReal = g || BV_EST; bvCmt = -1; }, setTreeAvoid: a => { bvAv = a || []; bvCmt = -1; }, get boulevardTrees() { return bvList; },
+    setTreePlacer: fn => { bvFn = fn; bvCmt = -1; }, get treePlacer() { return bvFn; }, setTreeGrid: g => { bvReal = g || BV_EST; bvCmt = -1; }, setTreeSignals: a => { const k = a.map(p => (p.x | 0) + ',' + (p.z | 0)).sort().join(); if (k === bvSigKey) return; bvSigKey = k; bvSig = a; if (bvRaw) applyBv(...bvRaw); }, setTreeAvoid: a => { bvAv = a || []; bvCmt = -1; }, get boulevardTrees() { return bvList; },
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, roadsOfChunk, deckHeightAt,
     // A service clock must not depend on which detailed tiles are in
     // one player's cache. Rail profiles use the common overview DEM.

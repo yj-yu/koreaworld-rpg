@@ -15,9 +15,13 @@ assert.ok(cut > .3 && cut < .6, 'alpha test ' + cut);
 // One season decides both the baked texture and the shader, so a twig
 // texture can never meet the leaf path or the other way round.
 assert.match(streamer, /const szn = treeSeason\(\), pTex = folTex\(1, szn\), lTex = folTex\(0, szn\)/);
-const block = /if \(msaa && szn\.k === 'bare'\) \{ const m = mats\.tree1, sway = m\.onBeforeCompile; m\.alphaToCoverage = true; hookM\(m, UI\.hk2\[0\] \+ '-sway-bl-twig', s => \{ sway\(s\); s\.uniforms\.uTwigCut = cityLight\.uTwigCut; s\.fragmentShader = 'uniform float uTwigCut;\\n' \+ s\.fragmentShader\.replace\('#include <alphatest_fragment>', '([^']+)'\); \}\); \}/.exec(streamer);
+const block = /if \(msaa && szn\.k === 'bare'\) \{ const m = mats\.tree1, sway = m\.onBeforeCompile; m\.alphaToCoverage = true; hookM\(m, UI\.hk2\[0\] \+ '-sway-bl-twig', s => \{ sway\(s\); s\.uniforms\.uTwigCut = cityLight\.uTwigCut; s\.fragmentShader = 'uniform float uTwigCut;\\n' \+ s\.fragmentShader\.replace\('\+2\.2\*smoothstep\(\.012,\.05,shrunk\)', '\+\(uTwigCut>0\.\?0\.:2\.2\)\*smoothstep\(\.012,\.05,shrunk\)'\)\.replace\('#include <alphatest_fragment>', '([^']+)'\); \}\); \}/.exec(streamer);
 assert.ok(block, 'twig coverage only for bare broadleaf crowns on a multisampled canvas');
-assert.equal(streamer.split('alphaToCoverage').length, 2, 'pines and leafy seasons keep the plain alpha test');
+assert.equal(streamer.split('alphaToCoverage').length, 3, 'pines and leafy seasons keep the plain alpha test');
+assert.match(streamer, /const farBare = msaa && szn\.k === 'bare';/);
+assert.match(streamer, /if \(farBare\) mats\.farLeaf\.alphaToCoverage = true;/, 'far crowns follow the same season and canvas rule');
+// Small mips lose cover, so the leaf shader lifts them. The reflection capture must not get that lift, or crowns turn solid there again.
+assert.ok(JSON.parse(readFileSync('public/data/streamer-shaders.json', 'utf8')).misc.fol.some(p => p[1].includes('+2.2*smoothstep(.012,.05,shrunk)')), 'the lift the twig shader switches off');
 assert.match(streamer, /export function createChunkStreamer\(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null, msaa = false\)/);
 assert.match(main, /createChunkStreamer\(scene, manifest, overviewBuf, hlodBuf, zeroHitch, renderer\.getContextAttributes\(\)\.antialias\)/);
 

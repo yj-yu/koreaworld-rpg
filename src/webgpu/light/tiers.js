@@ -43,25 +43,38 @@ export function pickTier({ quality = 'high', handheld = false, webgpu = true } =
 
 // Lowers the world resolution when frames stay slow and raises it again when there is room.
 // The temporal pass keeps its history through a change, so a step is not visible as a jump.
-export function createPacer(targetMs) {
+// goal is the time of one frame. A phone gives a second one: when the first is out of reach even at the lowest
+// resolution, an even slower rhythm with a sharper picture is better than a blurred one that still misses.
+export function createPacer(goal, fallback = goal) {
   // Tests run on a software renderer, where every frame is slow and the picture would always end up at its coarsest.
   if (globalThis.navigator?.webdriver) return { step: (ms, scale) => scale };
-  let sum = 0, count = 0, good = 0, patience = 4, raised = false;
+  let sum = 0, count = 0, good = 0, patience = 4, raised = false, targetMs = goal, tries = 0, easy = 0, wait = 16;
   return {
-    // Returns the new scale. ms is the time since the last frame.
-    step(ms, scale, tier) {
+    get target() { return targetMs; },
+    // Returns the new scale. ms is the time since the last frame, work the part of it that scripts took.
+    step(ms, scale, tier, work = 0) {
       // A pause this long is loading or a hidden tab, not the GPU.
       if (!(ms > 0) || ms > 250) return scale;
       sum += ms;
       if (++count < 30) return scale;
       const mean = sum / count;
       sum = count = 0;
+      if (targetMs !== goal) {
+        // Try the faster rhythm again when the full picture leaves half of the time unused, less often after each miss.
+        if (mean < goal * 1.18) targetMs = goal;
+        else if (scale >= tier.scale && work < goal * .6 && ++easy >= wait) { targetMs = goal; easy = 0; wait = Math.min(256, wait * 2); return scale; }
+      }
       if (mean > targetMs * 1.18) {
+        const busy = work > mean * .75;
+        if (targetMs !== fallback && (busy || scale <= tier.minScale) && ++tries >= 3) { targetMs = fallback; tries = easy = good = 0; return scale; }
+        // Fewer pixels do not help when the scripts take the time.
+        if (busy) return scale;
         // A raise that made frames slow again earns a longer wait before the next try.
         if (raised) patience = Math.min(64, patience * 2);
         raised = false; good = 0;
         return Math.max(tier.minScale, scale - .08);
       }
+      tries = 0;
       if (mean < targetMs * 1.04 && scale < tier.scale && ++good >= patience) {
         good = 0; raised = true;
         return Math.min(tier.scale, scale + .05);

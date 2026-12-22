@@ -6,28 +6,16 @@
 //   Leaves follow src/season.js: summer green, autumn colour, bare twigs from December. A few zelkova leaves stay on in winter, pines stay green.
 //   Cost: at most 2 draw calls per species in view. Phones on the low tier use the middle level only, within 36 m.
 //   Species, heights and the exact branching are estimates; the city's street tree grid only gives the genus.
-import { growTree, readTrees, LEVELS } from './tree-grow.js';
+import { treeWork } from './street-tree-work.js';
 
 // species that share a crown material in the streamer
 const CROWNS = [['gink', 'zelk', 'plan', 'chry'], ['pine']], SPECIES = CROWNS.flat();
 const BARK = { gink: 'gink', zelk: 'zelk', plan: 'plan', chry: 'zelk', pine: 'pine' }, CLOSE = 24, FAR = 60, FAR_LOW = 36, CAP = [32, 128], CAP_LOW = 40;
-const RED_BARK = [1.5, .95, .7], NEEDLES = [.68, .84, .84]; // by eye
+const RED_BARK = [1.5, .95, .7], NEEDLES = [.95, .95, .95]; // by eye
 const THICKER = .022; // metres added to the radius of the wood in the shadow map
 const STEP = 3; // metres the viewer moves before the trees are sorted again
 const base = new URL('../', import.meta.url).href;
 
-// leaf colour over the photographed autumn leaves: [r, g, b] of a mid tone, linear, and how much of it (0 keeps the photo)
-export function leafTone(season, species) {
-  if (species === 'plan') {
-    const green = season.k === 'spring' ? [.13, .23, .05] : [.075, .14, .03], a = season.k === 'autumn' ? season.a : 0;
-    // plane turns a dull yellow brown, far from the clear yellow of the maple leaves in the photographs
-    if (season.k !== 'bare') return [green.map((v, i) => v + ([.27, .16, .045][i] - v) * a), 1 - .3 * a];
-  }
-  if (season.k === 'summer') return [species === 'gink' ? [.085, .16, .022] : [.066, .145, .02], 1];
-  if (season.k === 'spring') return [species === 'gink' ? [.16, .27, .04] : [.14, .24, .05], 1];
-  if (season.k === 'autumn') return [species === 'gink' ? [.085, .16, .022] : [.066, .145, .02], 1 - season.a];
-  return [[.11, .085, .068], .9]; // winter: these cells are not shown
-}
 // Which atlas cell a spray shows. order is 0 to 255, fixed per spray.
 export function sprayCell(season, species, leaf, bare, order, inner = false) {
   if (leaf === 23) return 11; // pine needles, all year
@@ -35,29 +23,6 @@ export function sprayCell(season, species, leaf, bare, order, inner = false) {
   if (season.k === 'bare' && order > { zelk: inner ? 226 : 251, plan: inner ? 205 : 246 }[species]) return (species === 'plan' ? 14 : 12) + order % 2;
   const has = season.k !== 'bare' && (season.k !== 'autumn' || order > season.a * 70);
   return has ? { 13: 3, 14: 4, 19: 5, 20: 6, 21: 7, 5: 8, 6: 9, 7: 10 }[leaf] ?? 6 : { 0: 0, 1: 1, 4: 2 }[bare] ?? 1;
-}
-
-const toLinear = Float32Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4);
-const toByte = v => Math.round(255 * Math.min(1, v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055));
-
-// Recolour the leaves of an atlas in place. Twigs are nearly grey and keep their colour.
-export function paintLeaves(data, width, season) {
-  const cell = width / 4;
-  for (let i = 0, n = 0; i < data.length; i += 4, n++) {
-    if (!data[i + 3]) continue;
-    const r = toLinear[data[i]], g = toLinear[data[i + 1]], b = toLinear[data[i + 2]];
-    const leaf = Math.min(1, Math.max(0, (Math.max(r, g) - b - .035) * 14));
-    if (!leaf) continue;
-    const c = (n % width / cell | 0) + 4 * ((n / width | 0) / cell | 0);
-    if (c < 3 || c > 10) continue;
-    const [tone, mix] = leafTone(season, c < 5 ? 'gink' : c < 8 ? 'zelk' : 'plan'), k = leaf * mix;
-    if (!k) continue;
-    // autumn yellow is far brighter than a green blade: keep only the drawing of light and shade
-    const light = .55 + .9 * Math.min(1, (r * .4 + g * .55 + b * .05) / .5);
-    data[i] = toByte(r + (tone[0] * light - r) * k);
-    data[i + 1] = toByte(g + (tone[1] * light - g) * k);
-    data[i + 2] = toByte(b + (tone[2] * light - b) * k);
-  }
 }
 
 export function createStreetTrees({ THREE }, scene) {
@@ -131,6 +96,8 @@ export function createStreetTrees({ THREE }, scene) {
       s.uniforms.tBark = { value: map }; s.uniforms.tBarkN = { value: normals };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBark;varying float vBark;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBark=aBark;');
+      // a needle lets far less sun through than a leaf, and a round one shows no broad glare against the sun
+      if (needles) s.fragmentShader = s.fragmentShader.replace('float thin=', 'float thin=.2*').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nif(vBark<.5)reflectedLight.directSpecular*=.12;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vBark;uniform sampler2D tBark,tBarkN;')
         .replace('#include <map_fragment>', `vec4 sampledDiffuseColor=${needles ? 'texture2D(map,vMapUv,-1.);sampledDiffuseColor.a=clamp((sampledDiffuseColor.a-.2)*1.25,0.,1.)' : 'texture2D(map,vMapUv)'};vec4 barkColor=texture2D(tBark,vMapUv);
@@ -171,25 +138,49 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
     mesh.onAfterShadow = () => g.setDrawRange(0, Infinity);
   }
 
-  const image = async name => {
-    const r = await fetch(base + 'textures/' + name + '.webp');
-    if (!r.ok) throw Error(name);
-    return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  };
-  const texture = (img, repeat, srgb) => {
-    const t = new THREE.CanvasTexture(img);
-    if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  // Pictures arrive as flipped bitmaps, so an upload is a plain copy, and the bitmap goes once it is on the GPU. The atlas is too large to
+  // copy within a frame (16 MB) and goes up one cell at a time. If the browser takes the GPU context away, everything is fetched again.
+  const work = treeWork(), refill = [], file = name => base + 'textures/' + name + '.webp';
+  const breathe = () => new Promise(r => setTimeout(r, 16));
+  async function texture(name, srgb) {
+    const t = new THREE.CanvasTexture();
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
+    t.anisotropy = 8; t.flipY = false;
+    const fill = async () => {
+      const img = await work.run('picture', file(name));
+      t.image = img; t.needsUpdate = true;
+      t.onUpdate = () => { t.onUpdate = null; img.close(); };
+      if (dead) t.onUpdate();
+    };
+    await fill(); refill.push(fill);
     return t;
-  };
-  // Draw to a canvas: image bitmaps ignore the texture's flipY.
-  const canvas = (img, paint) => {
-    const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: !!paint });
-    c.width = img.width; c.height = img.height; x.drawImage(img, 0, 0); img.close();
-    if (paint) { const d = x.getImageData(0, 0, c.width, c.height); paint(d); x.putImageData(d, 0, 0); }
-    return c;
-  };
+  }
+  async function twigAtlas(season) {
+    const t = Object.assign(new THREE.DataTexture(null, 2048, 2048, THREE.RGBAFormat), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8, flipY: false,
+      magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
+    t.source.dataReady = false; t.needsUpdate = true;
+    const fill = async () => {
+      const cells = await work.run('cells', file('street_twigs'), season), at = new THREE.Vector2(), renderer = G()?.renderer;
+      t.generateMipmaps = true;
+      if (!dead) renderer?.initTexture(t); // empty, with room for the small mips
+      for (const [i, img] of cells.entries()) {
+        if (renderer && !dead) {
+          const cell = new THREE.CanvasTexture(img);
+          cell.colorSpace = t.colorSpace; cell.flipY = false; cell.generateMipmaps = false;
+          t.generateMipmaps = i === 15; // the small mips once, after the last cell
+          renderer.copyTextureToTexture(cell, t, null, at.set(i % 4 * 512, (3 - (i >> 2)) * 512));
+          cell.dispose();
+          await breathe();
+        }
+        img.close();
+      }
+    };
+    await fill(); refill.push(fill);
+    return t;
+  }
+  let surface = null;
+  const again = () => refill.forEach(fill => fill().catch(() => {}));
 
   // The streamer's pools appear with the first tile that holds a tree.
   function findPools() {
@@ -198,22 +189,17 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
   }
   const crownOf = list => list.map(s => pools[s + 'T'] && pools[s + 'C']).find(Boolean)?.material;
 
-  const breathe = () => new Promise(r => setTimeout(r, 16));
   async function load(trunk) {
     const season = trunk.userData.season();
-    const [bytes, twigs] = await Promise.all([
-      fetch(base + 'models/street-trees.bin').then(r => { if (!r.ok) throw Error('street-trees'); return r.arrayBuffer(); }),
-      image('street_twigs'),
-    ]);
+    const [heads, atlas] = await Promise.all([work.run('open', base + 'models/street-trees.bin'), twigAtlas(season)]);
     if (dead) return;
-    const atlas = texture(canvas(twigs, d => paintLeaves(d.data, d.width, season)), false, true);
-    await breathe();
-    const trees = readTrees(new Uint8Array(bytes)), low = lowSpec(), barks = {};
+    const low = lowSpec(), barks = {};
     // Pools that share a crown material change together: every species gets its coarse level before the new atlas goes in.
     const dress = async list => {
       const crown = crownOf(list), tint = unTint(crown.color), made = {};
       for (const species of list) {
-        const head = trees.heads.find(h => h.name === species), block = growTree(trees, head, LEVELS.block);
+        const head = heads.find(h => h.name === species), block = await work.run('grow', species, 'block');
+        if (dead) return;
         made[species] = { crown, tint,
           C: coarse(block.sprays, head.high, sprayUv(block.sprays, season, species), leafColor(block.sprays, species, tint)),
           T: coarse(block.wood, head.high, block.wood.uv.map(v => v / 2.4), woodColor(block.wood, head.high, species, [.5, .46, .4])),
@@ -227,26 +213,25 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
     // Twigs and bark of a species come when its first tree stands in the loaded streets.
     grow = async species => {
       if (!kit[species]) await dress(CROWNS.find(list => list.includes(species)));
-      const head = trees.heads.find(h => h.name === species), grown = [];
-      for (const level of ['close', 'street']) {
-        grown.push(level === 'close' && low ? null : growTree(trees, head, LEVELS[level]));
-        await breathe();
-      }
-      const [skin, relief] = await (barks[BARK[species]] ||= Promise.all([image('bark_' + BARK[species]), image('bark_' + BARK[species] + '_n')])
-        .then(([a, b]) => [texture(canvas(a), true, true), texture(canvas(b), true, false)]));
+      const head = heads.find(h => h.name === species);
+      const grown = await Promise.all(['close', 'street'].map(level => level === 'close' && low ? null : work.run('grow', species, level)));
+      const [skin, relief] = await (barks[BARK[species]] ||= Promise.all([texture('bark_' + BARK[species], true), texture('bark_' + BARK[species] + '_n')]));
       if (dead) return;
       const { C, T, crown, tint } = kit[species], m = bark(crown, skin, relief, species === 'pine');
       m.map = atlas; m.shadowSide = 1; // back faces, or the thicker wood would shade its own bark
-      kit[species].meshes = grown.map((parts, l) => {
-        if (!parts) return null;
+      const meshes = [];
+      for (const [l, parts] of grown.entries()) {
+        if (!parts) { meshes.push(null); continue; }
+        await breathe();
+        if (dead) return;
         const im = new InstancedMesh(detailed(parts, head.high, season, species, tint), m, CAP[l]);
         im.instanceMatrix.setUsage(DynamicDrawUsage);
         im.count = 0; im.visible = false; im.frustumCulled = false; im.receiveShadow = true;
         woodShadow(im, parts.wood.index.length, head.high);
         im.name = 'street-tree-' + species + '-' + ['close', 'street'][l];
-        group.add(im);
-        return im;
-      });
+        group.add(im); meshes.push(im);
+      }
+      kit[species].meshes = meshes;
       for (const g of [C, T]) { g.attributes.aNear.array.fill(1); g.attributes.aNear.needsUpdate = true; }
     };
     kit = {}; growing = true;
@@ -301,6 +286,7 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
   function prepare(renderer, target, camera, ...rest) {
     before?.call(this, renderer, target, camera, ...rest);
     if (!kit || camera !== G()?.camera) return;
+    if (!surface) (surface = renderer?.domElement)?.addEventListener('webglcontextrestored', again);
     let changed = !(Math.hypot(camera.position.x - cx, camera.position.z - cz) < STEP);
     findPools(); growNext();
     for (const species of SPECIES) for (const half of ['C', 'T']) {
@@ -325,7 +311,8 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
   return {
     get stats() { return kit && Object.fromEntries(SPECIES.filter(s => kit[s]?.meshes).map(s => [s, kit[s].meshes.map(m => m?.count || 0)])); },
     dispose() {
-      dead = 1; clearInterval(start);
+      dead = 1; clearInterval(start); work.close();
+      surface?.removeEventListener('webglcontextrestored', again);
       if (near) near.value[2] = 0;
       if (scene.onBeforeRender === prepare) scene.onBeforeRender = before;
       group.removeFromParent();

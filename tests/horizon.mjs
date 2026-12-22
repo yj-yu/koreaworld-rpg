@@ -1,0 +1,102 @@
+// src/horizon.js: never hides anything a ray from the eye can reach, and does hide what stands squarely behind a block.
+import assert from 'node:assert/strict';
+import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera } from 'three';
+import { createHorizon } from '../src/horizon.js';
+
+let seed = 7;
+const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const block = (x, z, w, d, yaw, top, extra = {}) => {
+  const c = Math.cos(yaw), s = Math.sin(yaw), pts = [];
+  for (const [a, b] of [[-w, -d], [w, -d], [w, d], [-w, d]]) pts.push(x + a * c - b * s, z + a * s + b * c);
+  const X = pts.filter((_, i) => !(i & 1)), Z = pts.filter((_, i) => i & 1);
+  return { ridge: undefined, pts: Float32Array.from(rnd() < .5 ? pts : [0, 1, 2, 3].flatMap(i => [pts[6 - i * 2], pts[7 - i * 2]])),
+    x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z), top, ...extra };
+};
+const camera = new PerspectiveCamera(60, 16 / 9, .3, 5000);
+camera.userData.main = true;
+const look = (x, y, z, yaw = 0) => { camera.position.set(x, y, z); camera.rotation.y = yaw; camera.updateMatrixWorld(); };
+let lists = [];
+const horizon = createHorizon(() => lists, () => 0);
+
+const settle = () => { for (let i = 0; i < 200; i++) horizon.update(camera); }; // the walls are picked over several frames
+
+// One block 20 m ahead.
+lists = [[block(0, -30, 20, 10, 0, 20)]];
+look(0, 1.7, 0); settle();
+assert.ok(horizon.box(-3, 0, -60, 3, 5, -50), 'behind the block');
+assert.ok(!horizon.box(-3, 0, -60, 3, 60, -50), 'stands out above it');
+assert.ok(!horizon.box(-3, 0, -15, 3, 5, -12), 'in front of it');
+assert.ok(!horizon.box(-80, 0, -60, 3, 5, -50), 'sticks out at the side');
+assert.ok(!horizon.box(-3, 0, 50, 3, 5, 60), 'on the other side of the eye');
+// Whole meshes, as three asks for them.
+{
+  const mesh = new Mesh(new BoxGeometry(4, 4, 4), new MeshBasicMaterial());
+  mesh.geometry.computeBoundingSphere();
+  mesh.position.set(0, 2, -60); mesh.updateMatrixWorld();
+  assert.ok(horizon.hides(mesh, camera));
+  assert.ok(!horizon.hides(mesh, new PerspectiveCamera()), 'mirrors and the reflection capture see everything');
+  mesh.material.depthTest = false;
+  assert.ok(!horizon.hides(mesh, camera), 'labels drawn over everything stay');
+  mesh.material.depthTest = true;
+  mesh.position.set(0, 2, 90); mesh.updateMatrixWorld();
+  assert.ok(!horizon.hides(mesh, camera));
+  mesh.userData.reach = 50; assert.ok(horizon.hides(mesh, camera), 'beyond its stated reach');
+}
+// What cannot be trusted hides nothing: stilts, pitched roofs, and any view from below the ground.
+for (const extra of [{ pil: true }, { gw: 1 }, { proceduralFacade: 2 }]) {
+  lists = [[block(0, -30, 20, 10, 0, 20, extra)]]; settle();
+  assert.ok(!horizon.box(-3, 0, -60, 3, 5, -50));
+}
+lists = [[block(0, -30, 20, 10, 0, 20)]];
+look(0, -8, 0); settle();
+assert.ok(!horizon.box(-3, -12, -60, 3, -8, -50), 'metro halls run under the buildings');
+
+// Random towns: every box called hidden must be hidden along every ray to its surface.
+const crosses = (b, ex, ey, ez, px, py, pz) => { // does the segment pass through the block below its roof?
+  let t0 = 0, t1 = 1;
+  const P = b.pts, n = P.length / 2;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; }
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, nx = (P[j * 2 + 1] - P[i * 2 + 1]) * Math.sign(area), nz = -(P[j * 2] - P[i * 2]) * Math.sign(area);
+    const at = nx * (ex - P[i * 2]) + nz * (ez - P[i * 2 + 1]), to = nx * (px - P[i * 2]) + nz * (pz - P[i * 2 + 1]);
+    if (at > 0 && to > 0) return false;
+    if (at > 0) t0 = Math.max(t0, at / (at - to)); else if (to > 0) t1 = Math.min(t1, at / (at - to));
+  }
+  if (t0 >= t1) return false;
+  return Math.min(ey + (py - ey) * t0, ey + (py - ey) * t1) < b.top;
+};
+let hidden = 0, asked = 0;
+for (let town = 0; town < 40; town++) {
+  const list = [];
+  for (let i = 0; i < 60; i++) {
+    const a = rnd() * 7, r = 12 + rnd() * 250;
+    list.push(block(Math.cos(a) * r, Math.sin(a) * r, 3 + rnd() * 14, 3 + rnd() * 14, rnd() * 3, 4 + rnd() * 40));
+  }
+  lists = [list];
+  const yaw = rnd() * 7, eye = rnd() < .8 ? 1.7 : 12;
+  look(0, eye, 0, yaw); settle();
+  for (let i = 0; i < 400; i++) {
+    const a = rnd() * 7, r = 10 + rnd() * 400, x = Math.cos(a) * r, z = Math.sin(a) * r, w = rnd() * 20, h = rnd() * 30, d = rnd() * 20;
+    asked++;
+    if (!horizon.box(x, 0, z, x + w, h, z + d)) continue;
+    hidden++;
+    for (let k = 0; k < 24; k++) {
+      const px = x + (k & 1 ? w : k & 8 ? rnd() * w : 0), pz = z + (k & 2 ? d : k & 8 ? rnd() * d : 0), py = k & 4 ? h : rnd() * h;
+      assert.ok(list.some(b => crosses(b, 0, eye, 0, px, py, pz)), `town ${town}: a hidden box can be seen at ${px.toFixed(1)}, ${py.toFixed(1)}, ${pz.toFixed(1)}`);
+    }
+  }
+}
+assert.ok(hidden > asked * .15, `hides too little: ${hidden} of ${asked}`);
+console.log(`horizon: ${hidden} of ${asked} boxes hidden, none of them in sight`);
+// A dense old town: 2,000 houses in reach, and the eye moves every frame.
+{
+  const list = [];
+  for (let i = 0; i < 2000; i++) list.push(block((i % 45 - 22) * 17 + 8, (i / 45 - 22 | 0) * 17 + 8, 6, 6, rnd() * .3, 4 + rnd() * 12));
+  lists = [list];
+  const times = [];
+  for (let i = 0; i < 400; i++) { look(i * .1, 1.7, 0, i * .02); const t = performance.now(); horizon.update(camera); times.push(performance.now() - t); }
+  times.sort((a, b) => a - b);
+  assert.ok(horizon.walls <= 160 && horizon.walls > 20, `${horizon.walls} walls kept`);
+  console.log(`horizon: ${times[200].toFixed(3)} ms per frame, at most ${times[399].toFixed(1)} ms (${horizon.walls} of 2000 kept)`);
+}

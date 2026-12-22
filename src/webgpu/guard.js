@@ -1,8 +1,26 @@
 // Nobody should end up with a broken or frozen picture because of WebGPU. When it is missing, does not start or stops
 // in play, the page hands over to the normal game with the WebGL renderer, at the same place. A failure in play is
 // remembered for a day, so the next visit starts there at once. public/lib/come-back.js takes the player back in.
+// A phone may take the graphics device away from a page in the background. That is no fault of the device: the same page
+// opens again when the player returns, at most twice in ten minutes.
 export const FAILED = 'seoulworld-rpg.renderer.v1', BACK = 'seoulworld-rpg.back.v1';
-const DAY = 864e5, PATIENCE = 12000; // ms
+export const LOG = 'seoulworld-rpg.gpu.v1', WHY = 'seoulworld-rpg.gpu.why'; // the speed card shows the reason
+const DAY = 864e5, PATIENCE = 12000, SHORTLY = 10 * 60e3, OFTEN = 3; // ms, and bad endings within SHORTLY
+const readLog = store => { try { return JSON.parse(store.getItem(LOG)) || {}; } catch { return {}; } };
+const writeLog = (store, log) => { try { store.setItem(LOG, JSON.stringify(log)); return true; } catch { return false; } };
+
+// Counts one bad ending of this page. True while another try is reasonable.
+export function mayRetry(store = sessionStorage, now = Date.now()) {
+  const log = readLog(store), bad = [...(log.bad || []).filter(t => now - t < SHORTLY), now];
+  return writeLog(store, { ...log, bad }) && bad.length < OFTEN;
+}
+// A browser short of memory closes a page without a word and loads it again. True when that happened so often in play
+// that the normal game is the better choice.
+export function keepsClosing(store = sessionStorage, now = Date.now()) {
+  const { open, hidden } = readLog(store);
+  return !!open && !hidden && !mayRetry(store, now);
+}
+export function noteOpen(open, hidden, store = sessionStorage) { writeLog(store, { ...readLog(store), open, hidden }); }
 
 export function remember(reason, store = localStorage, now = Date.now()) {
   try { store.setItem(FAILED, JSON.stringify({ reason, until: now + DAY })); } catch {}
@@ -34,19 +52,36 @@ let left = false;
 // The address of the normal game is set by scripts/webgpu-page.mjs. Without it, as in tests, nothing is handed over.
 const classic = () => globalThis.__koopClassic;
 export const guarded = () => !!classic() && !new URLSearchParams(location.search).has('gpu');
+const keepPlace = extra => {
+  const place = placeOf(globalThis.__game);
+  if (place) try { sessionStorage.setItem(BACK, JSON.stringify({ ...place, ...extra })); } catch {}
+};
 export function leave(reason, inPlay = false) {
   if (left || !guarded()) return false;
   left = true;
+  try { sessionStorage.setItem(WHY, reason); } catch {}
   console.warn('[webgpu] back to the WebGL renderer: ' + reason);
   if (inPlay) {
     remember(reason);
-    const place = placeOf(globalThis.__game);
-    if (place) try { sessionStorage.setItem(BACK, JSON.stringify(place)); } catch {}
+    keepPlace();
   }
   const q = new URLSearchParams(location.search);
   for (const k of ['tier', 'time']) q.delete(k);
   location.replace(classic() + (q.size ? '?' + q : '') + location.hash);
   return true;
+}
+// Opens this page again at the same place, once somebody looks at it.
+function reopen() {
+  if (left) return;
+  left = true;
+  const go = () => {
+    if (document.hidden) return;
+    document.removeEventListener('visibilitychange', go);
+    keepPlace({ again: true });
+    location.reload();
+  };
+  document.addEventListener('visibilitychange', go);
+  go();
 }
 // Resolves when the renderer may start. While the page is being left it never does, so nothing starts twice.
 export async function mayStart() {
@@ -54,12 +89,24 @@ export async function mayStart() {
   // Naming a tier in the address asks for this renderer, whatever happened before.
   const reason = !new URLSearchParams(location.search).has('tier') && failedLately() || await unfit();
   if (reason && leave(reason)) await new Promise(() => {});
+  if (keepsClosing() && leave('closed by the browser', true)) await new Promise(() => {});
+  const note = () => noteOpen(true, document.hidden);
+  note();
+  addEventListener('visibilitychange', note); addEventListener('pageshow', note);
+  addEventListener('pagehide', () => noteOpen(false, false));
 }
 // After the start: Three may have fallen back by itself, and the device can still go away.
 export function watch(renderer) {
   if (!guarded()) return;
   if (!renderer.backend.isWebGPUBackend) { leave('no device'); return; }
   const { onDeviceLost, onError } = renderer;
-  renderer.onDeviceLost = info => { onDeviceLost.call(renderer, info); leave('lost ' + (info.message || '').slice(0, 80), true); };
+  // The news of a loss in the background may only arrive after the return.
+  let seen = document.hidden ? Infinity : -Infinity;
+  document.addEventListener('visibilitychange', () => { seen = document.hidden ? Infinity : performance.now(); });
+  renderer.onDeviceLost = info => {
+    onDeviceLost.call(renderer, info);
+    if (performance.now() - seen < 5000 && mayRetry()) reopen();
+    else leave('lost ' + (info.message || '').slice(0, 80), true);
+  };
   renderer.onError = info => { onError.call(renderer, info); if (info.type === 'GPUOutOfMemoryError') leave('memory', true); };
 }

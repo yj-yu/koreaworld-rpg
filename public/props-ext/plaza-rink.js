@@ -252,12 +252,13 @@ export function createPlazaRink({ THREE: T0 }, scene, heightAt) {
     const kind = new Float32Array(L.boxes.length * 2);
     L.boxes.forEach(([x, y, z, yaw, sx, sy, sz, rgb, k = 0, n = 0], i) => { kind[i * 2] = k; kind[i * 2 + 1] = n; bm.setMatrixAt(i, M4.compose(V.set(x, y, z), Q.setFromEuler(E.set(0, yaw, 0)), S.set(sx, sy, sz))); bm.setColorAt(i, C.setRGB(...rgb)); });
     bm.geometry.setAttribute('aKind', new bm.instanceMatrix.constructor(kind, 2));
-    const tm = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).translate(0, .5, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .45, metalness: .1 }), L.tubes.length), UP = new THREE.Vector3(0, 1, 0), D3 = new THREE.Vector3();
+    const tm = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).translate(0, .5, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .45, metalness: .1 }), L.tubes.length), UP = new THREE.Vector3(0, 1, 0), D3 = new THREE.Vector3();
     L.tubes.forEach(([x0, y0, z0, x1, y1, z1, r, rgb], i) => { D3.set(x1 - x0, y1 - y0, z1 - z0); const len = D3.length(); tm.setMatrixAt(i, M4.compose(V.set(x0, y0, z0), Q.setFromUnitVectors(UP, D3.divideScalar(len)), S.set(r, len, r))); tm.setColorAt(i, C.setRGB(...rgb)); });
     const lm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), L.bulbs.length);
     L.bulbs.forEach(([x, y, z, sx, sy, sz, rgb, yaw = 0], i) => { lm.setMatrixAt(i, M4.compose(V.set(x, y, z), Q.setFromEuler(E.set(0, yaw, 0)), S.set(sx, sy, sz))); lm.setColorAt(i, C.setRGB(...rgb)); });
     bm.name = 'plaza-rink'; tm.name = 'plaza-rink-tubes'; lm.name = 'plaza-rink-lights';
-    bm.castShadow = bm.receiveShadow = tm.castShadow = tm.receiveShadow = true; lm.visible = false;
+    bm.castShadow = bm.receiveShadow = tm.receiveShadow = true; // thin pipes cast nothing: that would be a second draw
+    lm.visible = false;
     for (const m of [bm, tm, lm]) { m.computeBoundingSphere(); scene.add(m); }
     const solid = [...L.colls, ...L.posts];
     if (solid.length) coll()?.addExtra(solid);

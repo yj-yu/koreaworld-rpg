@@ -61,7 +61,7 @@ def skin_day():
     y, x = np.mgrid[0:n, 0:n]
     px, py = x % c, y % c
     ix, iy = x//c, y//c
-    tone = RNG.normal(0, .026, (16, 16)) + np.where(RNG.random((16, 16)) < .10, -.05, 0)
+    tone = RNG.normal(0, .010, (16, 16)) + np.where(RNG.random((16, 16)) < .10, -.018, 0)
     kind = RNG.random((16, 16))              # share of perforated sheets, clustered
     kind = (kind + np.roll(kind, 1, 0) + np.roll(kind, 1, 1))/3
     holes = kind < .40
@@ -69,16 +69,16 @@ def skin_day():
     lum = .82*(1 + tone[iy, ix] + streak)
     dot = ((px % 5 - 2)**2 + ((py + 2*((px//5) % 2)) % 5 - 2)**2) < 2.6
     inside = (px > 5) & (px < c-5) & (py > 5) & (py < c-5)
-    lum = np.where(holes[iy, ix] & inside & dot, lum*.52, lum)
+    lum = np.where(holes[iy, ix] & inside & dot, lum*.76, lum)
     joint = (px < 2) | (py < 2)
     lum = np.where(joint, .16, lum)
     lum = np.where((py == 2) | (px == 2), lum*1.08, lum)
     warm = RNG.normal(0, .012, (16, 16))[iy, ix]
     rgb = np.stack([lum*(1+warm), lum*1.006, lum*(1.018-warm)], -1)*255
-    # Each sheet is set by up to about 1.6 degrees and dished by a hair.
-    sx, sy = RNG.normal(0, .017, (2, 16, 16))
-    nx = sx[iy, ix] + .022*(px/c-.5)
-    ny = sy[iy, ix] + .022*(py/c-.5)
+    # Each sheet is set by up to about 0.8 degrees and dished by a hair.
+    sx, sy = RNG.normal(0, .008, (2, 16, 16))
+    nx = sx[iy, ix] + .010*(px/c-.5)
+    ny = sy[iy, ix] + .010*(py/c-.5)
     for p, sgn in ((px, 1), (py, 1)):
         g = np.where(p < 2, -.5, np.where(p == c-1, .5, 0))*sgn
         if p is px:

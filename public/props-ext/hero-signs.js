@@ -23,7 +23,7 @@ export const LABELS = {
   'gangnam-yeoksam': ['대륭강남타워', '동인빌딩', '강남대로 370', '화인타워', '미왕빌딩'],
   'gangnam-yuhwa': ['강남대로 433', '주류성빌딩', '대원빌딩', '유화빌딩', '서산빌딩'],
 };
-const CELL_W = 512, CELL_H = 96, COLS = 2, ROWS = 21, W = CELL_W * COLS, H = 2048;
+const CELL_W = 512, CELL_H = 96, COLS = 2, ROWS = 21, W = CELL_W * COLS;
 export const RANGE = 260, BOX = .07;
 const FONT = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
@@ -35,15 +35,26 @@ export function labelAt(u, v, count) {
   return i < count ? i : -1;
 }
 
+// The slow parts are generators, so that the game can spread them over many frames. finish() runs one to its end.
+export function finish(steps) {
+  let r;
+  do r = steps.next(); while (!r.done);
+  return r.value;
+}
+
 // Every name plate of one block: centre, right and outward directions, width and height in metres.
-export const plates = (mesh, labels, THREE) => quads(mesh, (u, v) => labels[labelAt(u, v, labels.length)], THREE);
+const plateSteps = (mesh, labels, THREE) => quads(mesh, (u, v) => labels[labelAt(u, v, labels.length)], THREE);
+export const plates = (...a) => finish(plateSteps(...a));
 
 // Painted rooms behind upper windows sit in the lower left half of the atlas.
-const rooms = (mesh, THREE) => quads(mesh, (u, v) => u < .5 && v > .625 && 'room', THREE).filter(q => q.w > 2.4 && q.w < 18 && q.h > 1.2 && q.h < 5);
+function* rooms(mesh, THREE) {
+  return (yield* quads(mesh, (u, v) => u < .5 && v > .625 && 'room', THREE)).filter(q => q.w > 2.4 && q.w < 18 && q.h > 1.2 && q.h < 5);
+}
 
 // Rooms that the model left as one bare sheet of glass, without a bar across it.
-export function bareWindows(mesh, frames, THREE) {
-  const list = rooms(mesh, THREE);
+export const bareWindows = (...a) => finish(windowSteps(...a));
+function* windowSteps(mesh, frames, THREE) {
+  const list = yield* rooms(mesh, THREE);
   if (!frames || !list.length) return list;
   const p = frames.geometry.attributes.position, v = new THREE.Vector3(), cells = new Map(), key = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4);
   for (const q of list) {
@@ -59,6 +70,7 @@ export function bareWindows(mesh, frames, THREE) {
   // An upright covers most of the height of the glass. Awnings and sills only touch an edge.
   const m = frames.matrixWorld, ix = frames.geometry.index, n = ix ? ix.count : p.count;
   for (let i = 0; i < n; i += 3) {
+    if (i % 192 === 0) yield;
     let x = 0, z = 0, low = Infinity, high = -Infinity;
     for (let k = i; k < i + 3; k++) {
       v.fromBufferAttribute(p, ix ? ix.getX(k) : k).applyMatrix4(m);
@@ -84,10 +96,12 @@ export function bars(q) {
 
 // Street dirt on the stone: 100 minus the height above the ground for every corner, read by
 // panelFinish in src/surface-highlights.js. Zero would mean that nothing was measured.
-export function soilWalls(mesh, heightAt, THREE) {
+export const soilWalls = (...a) => finish(soilSteps(...a));
+function* soilSteps(mesh, heightAt, THREE) {
   const g = mesh.geometry, p = g.attributes.position, m = mesh.matrixWorld, v = new THREE.Vector3(), seen = new Map();
   const out = g.attributes.aSoil || new THREE.BufferAttribute(new Float32Array(p.count), 1);
   for (let i = 0; i < p.count; i++) {
+    if (i % 32 === 0) yield;
     v.fromBufferAttribute(p, i).applyMatrix4(m);
     const k = Math.round(v.x * 4) + ',' + Math.round(v.z * 4);
     if (!seen.has(k)) seen.set(k, heightAt(v.x, v.z));
@@ -97,12 +111,13 @@ export function soilWalls(mesh, heightAt, THREE) {
   g.setAttribute('aSoil', out);
 }
 
-function quads(mesh, pick, THREE) {
+function* quads(mesh, pick, THREE) {
   const g = mesh.geometry, p = g.attributes.position, t = g.attributes.uv, ix = g.index, map = mesh.material.map, out = [];
   if (!ix || !t || !map) return out;
   map.updateMatrix?.();
   const e = map.matrix.elements, uvOf = k => [e[0] * t.getX(k) + e[3] * t.getY(k) + e[6], e[1] * t.getX(k) + e[4] * t.getY(k) + e[7]];
-  for (let i = 0; i + 5 < ix.count; i += 3) {
+  for (let i = 0, step = 0; i + 5 < ix.count; i += 3) {
+    if (step++ % 64 === 0) yield;
     const v = [...new Set([0, 1, 2, 3, 4, 5].map(k => ix.getX(i + k)))];
     if (v.length !== 4) continue;
     i += 3;
@@ -165,12 +180,14 @@ const BOARD = `#include <map_fragment>
   }`;
 
 export function createHeroSigns(scene, THREE) {
-  let mesh = null, canvas = null, texture = null, key = '', dead = false, lamp = null;
-  const soiled = new WeakMap();
+  let mesh = null, ctx = null, key = '', dead = false, lamp = null, job = null, raf = 0;
+  const soiled = new WeakMap(), found = new WeakMap(), names = { value: null };
+  // budget: milliseconds of work per frame. longest and total: what the last job took.
+  const stats = globalThis.__heroSigns = { signs: 0, windows: 0, budget: 1, longest: 0, total: 0, busy: false };
   const material = new THREE.MeshStandardMaterial({ roughness: .42, metalness: .1, emissive: 0xffffff });
   material.customProgramCacheKey = () => 'hero-signs-1';
   material.onBeforeCompile = shader => {
-    shader.uniforms.uNames = { value: texture };
+    shader.uniforms.uNames = names;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aCell;\nattribute vec4 aSpot;\nattribute vec3 aRight;\nvarying vec4 vCell;\nvarying vec4 vSpot;\nvarying vec3 vLook;')
       .replace('#include <begin_vertex>', VERTEX);
@@ -190,53 +207,63 @@ export function createHeroSigns(scene, THREE) {
     }
     return out;
   };
-  const clear = () => { if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh = null; } };
+  const clear = () => { mesh?.removeFromParent(); mesh?.geometry.dispose(); names.value?.dispose(); mesh = names.value = null; };
 
-  function write(texts) {
-    if (!canvas) {
-      canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
-      texture = new THREE.CanvasTexture(canvas);
-      texture.anisotropy = 8; texture.flipY = false;
+  // Names in one channel (the shader reads no more), one name per step and no taller than needed.
+  function* write(texts) {
+    if (!ctx) {
+      const canvas = document.createElement('canvas'); canvas.width = CELL_W; canvas.height = CELL_H;
+      ctx = canvas.getContext('2d', { willReadFrequently: true });
     }
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 74px ${FONT}`;
-    texture.needsUpdate = true;
-    return texts.map((text, i) => {
+    const H = Math.max(1, Math.ceil(texts.length / COLS)) * CELL_H, ink = new Uint8Array(W * H), widths = [];
+    for (const [i, text] of texts.entries()) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, CELL_W, CELL_H);
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 74px ${FONT}`;
       const wide = ctx.measureText(text).width;
-      ctx.save();
-      ctx.translate((i % COLS + .5) * CELL_W, (Math.floor(i / COLS) + .5) * CELL_H + 3);
+      ctx.translate(CELL_W / 2, CELL_H / 2 + 3);
       ctx.scale(Math.min(1, (CELL_W - 36) / wide), 1);
       ctx.fillText(text, 0, 0);
-      ctx.restore();
-      return Math.min(CELL_W, wide + 36);
-    });
+      const px = ctx.getImageData(0, 0, CELL_W, CELL_H).data, at = Math.floor(i / COLS) * CELL_H * W + i % COLS * CELL_W;
+      for (let y = 0, k = 0; y < CELL_H; y++) for (let x = 0; x < CELL_W; x++, k += 4) ink[at + y * W + x] = px[k];
+      widths.push(Math.min(CELL_W, wide + 36));
+      yield;
+    }
+    const texture = new THREE.DataTexture(ink, W, H, THREE.RedFormat);
+    texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true; texture.anisotropy = 8; texture.needsUpdate = true;
+    return { widths, texture, H };
   }
 
-  function draw(list, open) {
-    const texts = [...new Set(list.map(s => s.text))].slice(0, COLS * ROWS), widths = write(texts);
-    const pos = [], nor = [], cell = [], spot = [], rt = [], index = [], origin = (list[0] || open[0]).c;
-    // Flat sided box on the wall: centre, half width and height, depth. Only signs carry a face with letters.
-    const up = new THREE.Vector3(0, 1, 0), down = new THREE.Vector3(0, -1, 0);
-    const box = (s, x, y, hw, hh, B, face) => {
-      const left = s.right.clone().negate();
-      for (const [n, corners] of [
-        [s.out, [[-1, -1, B], [1, -1, B], [1, 1, B], [-1, 1, B]]],
-        [s.right, [[1, -1, B], [1, -1, 0], [1, 1, 0], [1, 1, B]]],
-        [left, [[-1, -1, 0], [-1, -1, B], [-1, 1, B], [-1, 1, 0]]],
-        [up, [[-1, 1, B], [1, 1, B], [1, 1, 0], [-1, 1, 0]]],
-        [down, [[-1, -1, 0], [1, -1, 0], [1, -1, B], [-1, -1, B]]],
-      ]) {
-        const o = pos.length / 3, [u, v, across, high] = n === s.out && face || [0, 0, 0, 0];
-        for (const [a, b, d] of corners) {
-          const q = s.c.clone().sub(origin).addScaledVector(s.right, x + a * hw).addScaledVector(up, y + b * hh).addScaledVector(s.out, d);
-          pos.push(q.x, q.y, q.z); nor.push(n.x, n.y, n.z); rt.push(s.right.x, 0, s.right.z);
-          cell.push(u, v, across, high); spot.push(a * hw, b * hh, hw * 2, hh * 2);
+  // Flat sided boxes on the walls, five faces each, written straight into the buffers.
+  function* draw(list, open) {
+    const texts = [...new Set(list.map(s => s.text))].slice(0, COLS * ROWS), { widths, texture, H } = yield* write(texts);
+    const origin = (list[0] || open[0]).c, panes = open.map(q => [q, bars(q)]), n = (list.length + panes.reduce((k, p) => k + p[1].length, 0)) * 20;
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), rt = new Float32Array(n * 3), cell = new Float32Array(n * 4), spot = new Float32Array(n * 4), index = new Uint32Array(n * 1.5);
+    let o = 0, k = 0;
+    const FACES = [
+      [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]],
+      [[1, -1, 1], [1, -1, 0], [1, 1, 0], [1, 1, 1]],
+      [[-1, -1, 0], [-1, -1, 1], [-1, 1, 1], [-1, 1, 0]],
+      [[-1, 1, 1], [1, 1, 1], [1, 1, 0], [-1, 1, 0]],
+      [[-1, -1, 0], [1, -1, 0], [1, -1, 1], [-1, -1, 1]],
+    ];
+    // Centre, half width and height, depth. Only signs carry a face with letters.
+    const box = ({ c, right: r, out }, x, y, hw, hh, B, face) => {
+      const normals = [[out.x, 0, out.z], [r.x, 0, r.z], [-r.x, 0, -r.z], [0, 1, 0], [0, -1, 0]];
+      for (let f = 0; f < 5; f++) {
+        index.set([o, o + 1, o + 2, o, o + 2, o + 3], k); k += 6;
+        for (const [a, b, d] of FACES[f]) {
+          const t = x + a * hw;
+          pos.set([c.x - origin.x + r.x * t + out.x * d * B, c.y - origin.y + y + b * hh, c.z - origin.z + r.z * t + out.z * d * B], o * 3);
+          nor.set(normals[f], o * 3); rt.set([r.x, 0, r.z], o * 3);
+          if (!f && face) cell.set(face, o * 4);
+          spot.set([a * hw, b * hh, hw * 2, hh * 2], o * 4);
+          o++;
         }
-        index.push(o, o + 1, o + 2, o, o + 2, o + 3);
       }
     };
-    for (const q of open) for (const [x, y, hw, hh] of bars(q)) box(q, x, y, hw, hh, .08);
+    for (const [q, rows] of panes) { for (const [x, y, hw, hh] of rows) box(q, x, y, hw, hh, .08); yield; }
     for (const s of list) {
       const i = texts.indexOf(s.text);
       if (i < 0) continue;
@@ -244,10 +271,15 @@ export function createHeroSigns(scene, THREE) {
       const full = CELL_H * s.w / s.h, across = Math.min(CELL_W, Math.max(widths[i], full)), high = CELL_H * Math.min(1, across / full);
       const u = ((i % COLS + .5) * CELL_W - across / 2) / W, v = ((Math.floor(i / COLS) + .5) * CELL_H - high / 2) / H;
       box(s, 0, 0, s.w / 2, s.h / 2, BOX, [u, v, across / W, high / H]);
+      yield;
     }
-    const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.Float32BufferAttribute(a, n);
+    const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.BufferAttribute(a, n);
     g.setAttribute('position', F(pos, 3)); g.setAttribute('normal', F(nor, 3));
-    g.setAttribute('aCell', F(cell, 4)); g.setAttribute('aSpot', F(spot, 4)); g.setAttribute('aRight', F(rt, 3)); g.setIndex(index);
+    g.setAttribute('aCell', F(cell, 4)); g.setAttribute('aSpot', F(spot, 4)); g.setAttribute('aRight', F(rt, 3)); g.setIndex(F(index, 1));
+    g.setDrawRange(0, k); g.computeBoundingSphere();
+    // The old signs stay until the new ones are complete.
+    clear();
+    names.value = texture;
     mesh = new THREE.Mesh(g, material);
     mesh.name = 'hero-signs'; mesh.position.copy(origin); mesh.receiveShadow = true;
     // Same night schedule as the plates underneath.
@@ -255,27 +287,56 @@ export function createHeroSigns(scene, THREE) {
     scene.add(mesh);
   }
 
+  // A block is measured once and again only after it has moved.
+  function* measured(mesh, steps) {
+    const at = mesh.matrixWorld.elements.join();
+    if (found.get(mesh)?.at !== at) found.set(mesh, { at, list: yield* steps() });
+    return found.get(mesh).list;
+  }
+
+  function* build(near) {
+    const list = [], open = [];
+    for (const [o, labels, glass, frames] of near) {
+      list.push(...yield* measured(o, () => plateSteps(o, labels, THREE)));
+      if (glass) open.push(...yield* measured(glass, () => windowSteps(glass, frames, THREE)));
+    }
+    if (list.length || open.length) yield* draw(list, open); else clear();
+    stats.signs = list.length; stats.windows = open.length;
+  }
+
+  // Runs a job for a short time in every frame.
+  function start(steps, done) {
+    job = steps; stats.busy = true; stats.longest = stats.total = 0;
+    const run = () => {
+      if (dead) return;
+      const t0 = performance.now();
+      let r;
+      try { do r = steps.next(); while (!r.done && performance.now() - t0 < stats.budget); }
+      catch (e) { console.warn('hero signs', e); clearInterval(timer); r = { done: true }; }
+      const ms = performance.now() - t0;
+      stats.total += ms; stats.longest = Math.max(stats.longest, ms);
+      if (!r.done) { raf = requestAnimationFrame(run); return; }
+      job = null; stats.busy = false;
+      done();
+    };
+    raf = requestAnimationFrame(run);
+  }
+
   const tick = () => {
-    if (dead) return;
+    if (dead || job) return;
     const cam = globalThis.__game?.camera?.position;
     const near = blocks().filter(([o]) => {
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       const c = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);
       return !cam || Math.hypot(c.x - cam.x, c.z - cam.z) < RANGE;
     });
-    // One block per tick, and again when its ground tile settles at another height.
+    // One block at a time, and again when its ground tile settles at another height.
     const ground = globalThis.__game?.heightAt, wall = ground && near.map(q => q[4]).find(o => o && soiled.get(o) !== o.matrixWorld.elements[13]);
-    if (wall) { soiled.set(wall, wall.matrixWorld.elements[13]); soilWalls(wall, ground, THREE); }
     lamp = near[0]?.[0].material || null;
     const next = near.map(([o]) => o.uuid).sort().join();
-    if (next === key) return;
-    key = next;
-    clear();
-    const list = near.flatMap(([o, labels]) => plates(o, labels, THREE));
-    const open = near.flatMap(([, , glass, frames]) => glass ? bareWindows(glass, frames, THREE) : []);
-    globalThis.__heroSigns = { signs: list.length, windows: open.length };
-    if (list.length || open.length) draw(list, open);
+    if (next !== key) start(build(near), () => { key = next; });
+    else if (wall) { const y = wall.matrixWorld.elements[13]; start(soilSteps(wall, ground, THREE), () => { soiled.set(wall, y); }); }
   };
   const timer = setInterval(tick, 1000);
-  return { tick, dispose() { dead = true; clearInterval(timer); clear(); texture?.dispose(); material.dispose(); } };
+  return { tick, dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); clear(); material.dispose(); } };
 }

@@ -1,8 +1,8 @@
 // Sun shadows in several boxes around the player, each about four times wider than the last. All boxes share one
-// depth texture in a 2 x 2 layout, because CSMShadowNode binds one texture per box and the wall and ground
+// depth texture, two in a row, because CSMShadowNode binds one texture per box and the wall and ground
 // materials already use most of the 16 a shader may read. Far boxes are redrawn less often.
 import { AlwaysDepth, DepthTexture, LessEqualCompare, LinearFilter, Matrix4, NodeMaterial, OrthographicCamera, QuadMesh, RenderTarget, ShadowNode, Vector3, Vector4, WebGLCoordinateSystem } from 'three/webgpu';
-import { Fn, If, Loop, float, int, max, mix, normalWorld, renderGroup, shadowPositionWorld, uniform, uniformArray, vec4 } from 'three/tsl';
+import { Fn, If, Loop, float, int, max, mix, normalWorld, renderGroup, shadowPositionWorld, uniform, uniformArray, vec2, vec4 } from 'three/tsl';
 import { MAX_CASCADES } from './tiers.js';
 
 const GRID = 2, UP = new Vector3(0, 1, 0), EDGE = 4;
@@ -26,6 +26,7 @@ export class SunCascades extends ShadowNode {
     this.push = Array.from({ length: MAX_CASCADES }, () => new Vector4());
     this.pushNode = uniformArray(this.push).setGroup(renderGroup);
     this.count = uniform(0, 'int').setGroup(renderGroup);
+    this.rows = uniform(GRID).setGroup(renderGroup);
     this.view = null; this.tier = null; this.tick = 0; this.drawn = 0;
     // A render pass can only clear a whole texture, so one box is cleared with a quad at the far plane.
     this.wipe = new QuadMesh(new NodeMaterial());
@@ -37,7 +38,9 @@ export class SunCascades extends ShadowNode {
     this.view = camera; this.tick++;
     if (this.tier !== tier) {
       this.tier = tier;
-      this.shadow.mapSize.setScalar(tier.shadowMap * GRID);
+      // One or two boxes need one row, more need two.
+      this.shadow.mapSize.set(tier.shadowMap * GRID, tier.shadowMap * Math.ceil(tier.cascades.length / GRID));
+      this.rows.value = this.shadow.mapSize.y / tier.shadowMap;
       for (const b of this.boxes) { b.due = 0; b.seen.setScalar(Infinity); if (b.index >= tier.cascades.length) b.toMap.makeTranslation(9, 9, 9); }
       this.count.value = tier.cascades.length;
     }
@@ -50,7 +53,8 @@ export class SunCascades extends ShadowNode {
       Loop({ start: int(0), end: this.count, type: 'int', condition: '<' }, ({ i }) => {
         const k = this.count.sub(1).sub(i).toVar(), push = this.pushNode.element(k).toVar();
         const p = this.toMap.element(k).mul(vec4(shadowPositionWorld.add(normalWorld.mul(push.x)), 1)).xyz.toVar();
-        const away = p.xy.sub(push.yz).sub(.25).abs().toVar(), side = max(away.x, away.y).toVar();
+        // From the middle of the box, a quarter at its edge.
+        const away = p.xy.mul(vec2(1, this.rows.mul(.5))).sub(push.yz).abs().toVar(), side = max(away.x, away.y).toVar();
         If(side.lessThan(.25 - inset).and(p.z.lessThan(1)), () => {
           // Only the edge of the widest box fades out. The others hand over to the next box.
           found.assign(vec4(p, i.equal(0).select(side.smoothstep(.21, .25 - inset), float(0))));
@@ -69,12 +73,12 @@ export class SunCascades extends ShadowNode {
   updateBefore() {}
   draw(renderer, scene) {
     if (!this.shadowMap) {
-      const n = this.shadow.mapSize.width, depth = new DepthTexture(n, n);
+      const { x, y } = this.shadow.mapSize, depth = new DepthTexture(x, y);
       depth.name = 'sun shadow depth';
       depth.compareFunction = LessEqualCompare;
       depth.minFilter = depth.magFilter = LinearFilter;
-      this.shadowMap = new RenderTarget(n, n);
-      this.shadowMap.texture.name = 'sun shadow';
+      // Depth only. A colour picture of the same size took 16 to 64 MB and nothing ever read it.
+      this.shadowMap = new RenderTarget(x, y, { count: 0 });
       this.shadowMap.depthTexture = depth;
       this._currentShadowType = renderer.shadowMap.type; // or ShadowNode throws the map away when it starts
     }
@@ -102,43 +106,54 @@ export class SunCascades extends ShadowNode {
     cam.quaternion.setFromRotationMatrix(turn);
     cam.updateMatrixWorld();
     cam.updateProjectionMatrix();
-    const col = box.index % GRID, row = box.index >> 1, gl = cam.coordinateSystem === WebGLCoordinateSystem;
+    const col = box.index % GRID, row = box.index >> 1, rows = this.rows.value, gl = cam.coordinateSystem === WebGLCoordinateSystem;
     // Offsets grow with the size of a texel, so near contact stays tight and far walls stay clean.
     const lift = (.015 + 1.1 * texel) / (cam.far - cam.near);
-    box.toMap.set(.5 / GRID, 0, 0, (.5 + col) / GRID, 0, -.5 / GRID, 0, (.5 + row) / GRID, 0, 0, gl ? .5 : 1, (gl ? .5 : 0) - lift, 0, 0, 0, 1)
+    box.toMap.set(.5 / GRID, 0, 0, (.5 + col) / GRID, 0, -.5 / rows, 0, (.5 + row) / rows, 0, 0, gl ? .5 : 1, (gl ? .5 : 0) - lift, 0, 0, 0, 1)
       .multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
-    this.push[box.index].set(.01 + .8 * texel, col / GRID, row / GRID, 0);
+    this.push[box.index].set(.01 + .8 * texel, col / GRID + .25, row / GRID + .25, 0);
     box.half = half; box.seen.copy(view.position);
   }
   renderShadow({ renderer, scene }) {
     const { shadow, shadowMap: map, tier, light, view } = this, m = tier.shadowMap, draw = renderer.getRenderObjectFunction();
-    map.setSize(shadow.mapSize.width, shadow.mapSize.height);
-    const name = scene.name, override = scene.overrideMaterial, background = scene.background, clear = renderer.autoClear;
+    const { x: across, y: down } = shadow.mapSize;
+    if (map.width !== across || map.height !== down) {
+      // Three takes the size of a target without colour from its depth picture.
+      Object.assign(map.depthTexture.image, { width: across, height: down });
+      map.setSize(across, down);
+    }
+    const name = scene.name, override = scene.overrideMaterial, background = scene.background, clear = renderer.autoClear, hook = scene.onBeforeRender;
     // From the air the near boxes would hold nothing that is seen. Widen in steps, so they do not swim.
     const height = Math.max(0, view.position.y - light.target.position.y);
     const wide = 1.3 ** Math.round(Math.log(1 + height / 60) / Math.log(1.3));
     map.scissorTest = true;
     renderer.autoClear = false;
+    // The hooks of the game sort cars, props and far blocks for the eye. Run for a shadow box they sorted for the sun,
+    // sent the lists again, and the picture had to undo it. WebGLRenderer does not call them for shadows either.
+    // Cars are the exception: their places are written there, and a shadow must not trail behind its car.
+    scene.onBeforeRender = (r, s, camera, target) => { scene.onSunView?.(camera); scene.onShadowView?.(r, s, camera, target); };
     let drawn = 0;
-    for (let i = 0; i < tier.cascades.length; i++) {
-      const box = this.boxes[i], half = tier.cascades[i] * Math.min(wide, i === tier.cascades.length - 1 ? 2.5 : 12);
-      const moved = box.seen.distanceTo(view.position) > half * .12 || box.half !== half;
-      if (!moved && this.tick < box.due) continue;
-      box.due = this.tick + tier.shadowEvery[i] + (this.tick < 4 ? i : 0);
-      box.camera.coordinateSystem = view.coordinateSystem;
-      box.camera.layers.mask = light.shadow.camera.layers.mask & ~1 ? light.shadow.camera.layers.mask : view.layers.mask;
-      box.camera.viewer = view; // traffic picks its cars for the view, not for the box
-      this.aim(box, half);
-      const x = (i % GRID) * m, y = (i >> 1) * m;
-      map.viewport.set(x, y, m, m); map.scissor.set(x, y, m, m);
-      renderer.setRenderTarget(map);
-      renderer.setRenderObjectFunction(null);
-      this.wipe.render(renderer);
-      renderer.setRenderObjectFunction(draw);
-      scene.name = 'sun shadow ' + i; scene.overrideMaterial = override;
-      renderer.render(scene, box.camera);
-      drawn++;
-    }
+    try {
+      for (let i = 0; i < tier.cascades.length; i++) {
+        const box = this.boxes[i], half = tier.cascades[i] * Math.min(wide, i === tier.cascades.length - 1 ? 2.5 : 12);
+        const moved = box.seen.distanceTo(view.position) > half * .12 || box.half !== half;
+        if (!moved && this.tick < box.due) continue;
+        box.due = this.tick + tier.shadowEvery[i] + (this.tick < 4 ? i : 0);
+        box.camera.coordinateSystem = view.coordinateSystem;
+        box.camera.layers.mask = light.shadow.camera.layers.mask & ~1 ? light.shadow.camera.layers.mask : view.layers.mask;
+        box.camera.viewer = view; // hooks that pick what to draw pick for the view, not for the box
+        this.aim(box, half);
+        const x = (i % GRID) * m, y = (i >> 1) * m;
+        map.viewport.set(x, y, m, m); map.scissor.set(x, y, m, m);
+        renderer.setRenderTarget(map);
+        renderer.setRenderObjectFunction(null);
+        this.wipe.render(renderer);
+        renderer.setRenderObjectFunction(draw);
+        scene.name = 'sun shadow ' + i; scene.overrideMaterial = override;
+        renderer.render(scene, box.camera);
+        drawn++;
+      }
+    } finally { scene.onBeforeRender = hook; }
     this.drawn = drawn;
     scene.name = name; scene.background = background; renderer.autoClear = clear;
   }

@@ -51,6 +51,9 @@ try {
       await page.evaluate(() => api.draw(5));
       const still = diff(a, await shot(tier + '-still'));
       assert.ok(still < 1.2, `${mode} ${tier}: a still view moves by ${still}`);
+      // The shadow boxes fill their picture, two in a row, also after a change of tier.
+      const sun = await page.evaluate(() => { const c = api.picture.cascades, { width, height, depthTexture: { image } } = c.shadowMap; return { width, height, w: image.width, h: image.height, m: c.tier.shadowMap, n: c.tier.cascades.length }; });
+      assert.deepEqual([sun.width, sun.height, sun.w, sun.h], [2, Math.ceil(sun.n / 2), 2, Math.ceil(sun.n / 2)].map(k => k * sun.m), `${mode} ${tier}: shadow picture`);
       const green = at(a, 376, 154);
       assert.ok(green[1] > 1.5 * green[0] && green[1] > 1.5 * green[2], `${mode} ${tier}: a material with its own fragment is missing, ${green}`);
       // Shade behind the wall, and the open ground beside it, both under the same sky.

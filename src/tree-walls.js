@@ -61,3 +61,7 @@ export function* fitTreesToWalls(a, buildings) {
   }
   return out === a.length ? a : a.subarray(0, out);
 }
+
+// No street tree within 10 m of a signal mast: its crown would hide the lights and the street name plates from the drivers coming
+// up to it. Real districts leave or cut such a gap too; the distance here is an estimate.
+export const clearOfSignals = (trees, poles) => poles.length ? trees.filter(t => !poles.some(p => (p.x - t.x) ** 2 + (p.z - t.z) ** 2 < 100)) : trees;

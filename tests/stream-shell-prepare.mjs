@@ -15,7 +15,7 @@ camera.updateMatrixWorld();
 const values = new Map(), uploaded = new Set();
 let bound;
 const gl = {
-  COPY_WRITE_BUFFER: 36663, getParameter: () => ({}), bufferData() {},
+  canvas: new EventTarget(), COPY_WRITE_BUFFER: 36663, getParameter: () => ({}), bufferData() {},
   bindBuffer(_, buffer) { bound = buffer; },
   bufferSubData(_, offset, array) {
     if (!(array instanceof Float32Array)) values.set(offset, array.slice());
@@ -72,12 +72,14 @@ drain();
 assert.equal(values.size, 1, 'a cancelled preparation must not upload');
 
 const next = pool.prepare('wall', material, true, true, large, proxy, true);
-for (let i = 0; i < 8; i++) {
-  assert.equal(next.next().done, false, 'at most 4096 indices per preparation slice');
+// Cutting the tile into runs takes short slices of 1024, then come eight of 4096 indices each.
+let final, slices = 0;
+while (!(final = next.next()).done) {
+  slices++;
   drain();
   assert.equal(values.size, 1, 'no partial index uploads while preparation is suspended');
 }
-const final = next.next();
+assert.ok(slices >= 8 && slices <= 24, 'at most 4096 triangles or indices per preparation slice: ' + slices);
 assert.equal(final.done, true);
 assert.equal(final.value.vs, 3, 'cancelled vertex space is available again');
 drain();
@@ -172,6 +174,35 @@ pool.free(terrStep.value);
   const next = big();
   assert.equal([...buffers(next)].filter(buf => old.has(buf)).length, 1);
   next.forEach(pool.free);
+}
+
+// A tile that comes in a fast flight goes up whole, in as few slices as before. It is cut once the flight is over.
+{
+  let fast = true;
+  const world = new Scene(), group = new Group(), sky = createShellPool(group, world, undefined, () => fast);
+  const n = 60, grid = { pos: new Float32Array((n + 1) ** 2 * 3), idx: new Uint16Array(n * n * 6), bs: [300, 0, 300, 430] };
+  for (let z = 0, i = 0; z <= n; z++) for (let x = 0; x <= n; x++, i += 3) grid.pos.set([x * 10, 0, z * 10], i);
+  for (let z = 0, i = 0; z < n; z++) for (let x = 0; x < n; x++, i += 6) { const a = z * (n + 1) + x; grid.idx.set([a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2], i); }
+  const other = sky.prepare('terrain', material, true, false, terrainPack16(), new Object3D(), true); let step;
+  do step = other.next(); while (!step.done);
+  const job = sky.prepare('terrain', material, true, false, grid, new Object3D(), true); let slices = 0;
+  while (!(step = job.next()).done) slices++;
+  assert.equal(slices, 5, 'only the indices are sliced');
+  const tile = step.value, pass = () => { world.onBeforeRender(renderer, world, camera); for (const m of group.children) { for (const at of [...Object.values(m.geometry.attributes), m.geometry.index]) if (!uploaded.has(at)) { uploaded.add(at); at.onUploadCallback(); } m.onBeforeRender(renderer, world, camera); } };
+  values.clear(); pass(); pass(); pass();
+  assert.ok(!tile.runs && tile.ok);
+  const triangles = a => { const out = []; for (let i = 0; i < a.length; i += 3) out.push(a.slice(i, i + 3).join()); return out.sort(); };
+  const whole = triangles([...values.get(tile.is * 4)]);
+  fast = false;
+  for (let i = 0; i < 400 && !tile.runs; i++) pass();
+  assert.ok(tile.runs.length / 8 > 6, 'cut after the flight');
+  const own = [...values.get(tile.is * 4)];
+  assert.deepEqual(triangles(own), whole, 'the same triangles, only regrouped');
+  for (let o = 0; o < tile.runs.length; o += 8) for (let i = tile.firsts[o + 3]; i < tile.firsts[o + 3] + tile.firsts[o + 7]; i++) {
+    const v = (own[i] - tile.vs) * 3, x = grid.pos[v], z = grid.pos[v + 2];
+    assert.ok(x >= tile.runs[o] && x <= tile.runs[o + 4] && z >= tile.runs[o + 2] && z <= tile.runs[o + 6]);
+  }
+  bound = null;
 }
 
 console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 terrain widening and visibility');

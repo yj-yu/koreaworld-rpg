@@ -14,7 +14,7 @@
 - 시간 재기: `?time=1`로 열고 콘솔에서 `await __koopTimes()`를 실행하면 프레임 간격, 스크립트 시간, 패스별 GPU 시간이 나옵니다.
 - 보호장치: WebGPU가 없거나 준비에 실패하면 처음부터 원래 게임을 열고, 도중에 멈추면 원래 게임의 같은 자리에서 이어 갑니다. 실패는 하루 동안 기억합니다 (`src/webgpu/guard.js`, `public/lib/come-back.js`).
 - 비침과 접지 그림자 (실제 GPU로 재기 전까지 꺼 둠, `?mirror=1`로 켬): `light/reflections.js`가 모든 화질 단계에서 젖은 길, 유리, 광택면에 화면 속 풍경을 비춥니다. 화면 밖은 비치지 않습니다. `light/contact.js`는 신발, 바퀴, 기둥 밑의 한 뼘 그늘을 만듭니다. 한 탭에서 비교하려면 `__koopRenderer.picture.chain(__game.scene).reflections.strength.value`를 0과 1로 바꿉니다.
-- 속도 표시: 시험판 화면 아래의 숫자를 누르면 자세한 값과 비교 단추가 나옵니다. 비교는 강남대로 같은 구간에서 새 그래픽과 지금 게임을 차례로 재고 한 표로 보여 줍니다. 기본 게임에서는 `?meter=1`로 켭니다 (`public/app-ext/speed-card.js`).
+- 속도 표시: 시험판 화면 아래의 숫자를 누르면 자세한 값과 비교 단추가 나옵니다. 비교는 강남대로 같은 구간에서 새 그래픽과 지금 게임을 차례로 재고 한 표로 보여 줍니다. `결과 보내기`는 결론, 두 쪽의 숫자, 화면 조건과 기기 이름을 글로 만들어 공유하거나 복사합니다. 위치와 계정은 넣지 않습니다. 기본 게임에서는 `?meter=1`로 켭니다 (`public/app-ext/speed-card.js`).
 - 비교: `npm run test:webgpu [장면]`이 원래 셰이더와 새 재질을 같은 값으로 그려 픽셀을 대조합니다. 재질을 옮길 때마다 `tests/webgpu/scenes/`에 장면을 추가합니다.
 - 남은 일: 콘솔의 `__koopUnported`가 아직 옮기지 않은 재질을 보여 줍니다. 통째로 만든 셰이더는 옮길 때까지 숨기고, 덧댄 셰이더는 기본 재질로 그립니다.
 - 구조: `src/webgpu/three.js`가 `three`를 대신하고, `scripts/vite-webgpu.mjs`가 게임 코드의 몇 줄을 빌드할 때만 바꿉니다. 재질은 `src/webgpu/ports/`에 분야별로 둡니다. 덧댄 셰이더는 실행 중에 게임의 GLSL 글을 읽어 노드로 옮기므로, 원본을 고치면 새 렌더러에도 반영됩니다. 빛은 `light/`, 가려진 것을 빼는 계산은 `cull/`에 있습니다.
@@ -31,7 +31,7 @@ Until it is complete, the new renderer only exists as a separate build. The defa
 - Quality tiers: pin one with `?tier=top|high|medium|phone`. They are defined in `src/webgpu/light/tiers.js`.
 - Timing: open with `?time=1` and run `await __koopTimes()` in the console. It returns the gap between frames, script time and GPU time by pass.
 - Mirrors and contact (off until measured on a real GPU, open with `?mirror=1`): `light/reflections.js` follows a ray through the picture for wet roads, glass and polish, at every tier, and only shows what is on screen. `light/contact.js` shades the last hand's breadth under shoes, tyres and posts. To compare speed or looks in one tab, set `__koopRenderer.picture.chain(__game.scene).reflections.strength.value` to 0 and back to 1.
-- Speed on screen: tap the number at the bottom of the trial page for details and a compare button. It measures the new and the current picture one after the other on the same stretch of Gangnam-daero and shows one table. `?meter=1` turns it on in the default game (`public/app-ext/speed-card.js`).
+- Speed on screen: tap the number at the bottom of the trial page for details and a compare button. It measures the new and the current picture one after the other on the same stretch of Gangnam-daero and shows one table. `Send the result` shares or copies it as text: the verdict, both sets of numbers, the picture size and the device. It holds no place and no account. `?meter=1` turns it on in the default game (`public/app-ext/speed-card.js`).
 - Compare: `npm run test:webgpu [scene]` draws the shipped shader and the new material with the same values and compares pixels. Add a scene in `tests/webgpu/scenes/` with every port.
 - What is left: `__koopUnported` in the console lists materials without a port. A whole custom shader stays hidden until ported. A patched built-in material is drawn as the plain built-in.
 - Layout: `src/webgpu/three.js` stands in for `three`, and `scripts/vite-webgpu.mjs` changes a few lines of game code at build time only. Materials live by area in `src/webgpu/ports/`. Patches are translated from the game's own GLSL text at run time, so an edit to the original also reaches the new renderer. Light is in `light/`, and `cull/` skips what is hidden.
@@ -72,12 +72,16 @@ Until it is complete, the new renderer only exists as a separate build. The defa
 31. Three places an instance that has its own shape (`morphTexture`) itself, after the patch has run. A patch may still read `instanceMatrix`, so the runner hands it out there too.
 32. Inside a TSL `Fn`, `builder.material` is the game's own material, not its node version. Test for `isMeshStandardMaterial`.
 33. Extra outputs of the world pass do not blend unless told to. `pipeline.js` gives `surface` the blending of the material, and clear layers write zero there. Without it lamp pools and rain wipe the mirror of the road behind them.
-34. `scene.onBeforeRender` also runs for every sun box, and before the view. Code that picks what to draw has to use `camera.viewer`, the view a box serves (`oncePerView` in `src/traffic/shadow-hulls.js`). Otherwise cars are picked for the sun and lose their shadow.
+34. Sun boxes are drawn before the view. `scene.onBeforeRender` does not run for them, only `scene.onSunView` (cars) and `scene.onShadowView` (building store). Code there that picks what to draw has to use `camera.viewer`, the view a box serves (`oncePerView` in `src/traffic/shadow-hulls.js`). Otherwise cars are picked for the sun and lose their shadow.
 35. `ports/mirror.js` rewords five lines of the wet road, by exact text. `tests/street-surfaces.mjs` fails when one of them changes in the game.
+36. Three keys its GPU textures by texture object. Clones of one picture were uploaded once each. `pictures.js` shares them by source, like `WebGLRenderer`.
+37. A `RenderTarget` with `count: 0` has no colour, and Three then takes its size from the depth texture. Change `depthTexture.image` before `setSize`, or the old size stays.
+38. The name of a shader holds `renderer.contextNode`. Anything compiled ahead needs the context of the world pass, or it is built twice. `renderer.js` keeps it in `_beginPreCompile`. A new chain in `pipeline.js` is a new context too, so `retune` keeps the chain between tiers of the same shape.
+39. `createPacer` in `light/tiers.js` aims a phone at 60 frames a second and settles on 30 when 60 is out of reach at the lowest resolution or the scripts take the time. A frame rate from a phone means little without the resolution beside it, which the result text of the speed card has.
 
 ### Devices that cannot run it
 
-`guard.js` looks for a usable GPU before the renderer starts. No WebGPU, a software adapter, limits that are too small, an error or 12 seconds without an answer open the normal game instead. If the device is lost or runs out of memory during play, the page changes to the normal game and `public/lib/come-back.js` puts the player back at the same place, looking the same way. The failure is remembered for a day. `?tier=` ignores the memory, `?gpu=` turns the guard off. `node tests/webgpu-guard.mjs` covers all of these.
+`guard.js` looks for a usable GPU before the renderer starts. No WebGPU, a software adapter, limits that are too small, an error or 12 seconds without an answer open the normal game instead. If the device is lost or runs out of memory during play, the page changes to the normal game and `public/lib/come-back.js` puts the player back at the same place, looking the same way. The failure is remembered for a day. A device lost while the page was in the background is no failure: the same page opens again when the player returns, at most twice in ten minutes. A page that the browser closes three times in ten minutes gives up as well. `?tier=` ignores the memory, `?gpu=` turns the guard off. `node tests/webgpu-guard.mjs` covers all of these.
 
 ### Switch checklist / 교체 점검표
 
@@ -89,7 +93,7 @@ The switch happens once for every device that has WebGPU, when every line below 
 | Moving, PC / 이동, PC | not slower than WebGL High / WebGL 높음보다 느리지 않음 | 2026-12-23 M5 Pro, 16 m/s on Gangnam-daero: 10.6 ms against 31.0 ms, one run each. Repeat needed / 다시 재야 함 |
 | Standing, PC / 정지, PC | same / 같음 | Same day: gaps 11 to 16 ms against 19 to 22. Render script 7 to 9 ms against 4.1, still to improve / 줄여야 함 |
 | Longest pause / 가장 긴 멈춤 | under 100 ms while moving / 이동 중 100 ms 미만 | 744 ms before the sky and shader pace fixes, not measured since / 고친 뒤 아직 재지 않음 |
-| Memory / 메모리 | page and GPU not above WebGL / WebGL보다 많지 않음 | not compared / 비교 전 |
+| Memory / 메모리 | page and GPU not above WebGL / WebGL보다 많지 않음 | 2026-12-23, counted at Gangnam on a phone setting without a real GPU: about 430 MB against 540 MB. Not measured on a device / 휴대폰 설정으로 강남에서 센 값, 실기기 측정 전 |
 | iPhone / 아이폰 | steady 30 fps or better, no reload for 10 minutes / 고른 30 fps 이상, 10분 동안 다시 열리지 않음 | not measured / 재기 전 |
 | Android / 안드로이드 | same / 같음 | not measured / 재기 전 |
 | Looks / 모습 | every parity scene passes, side by side at noon, sunset, night and rain at least as good / 모든 비교 장면 통과, 정오, 해 질 녘, 밤, 비에서 같거나 나음 | scenes pass, night lamps, reflections and GPU rain are on their way / 장면은 통과, 등불과 반사와 비는 작업 중 |

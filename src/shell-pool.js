@@ -8,6 +8,7 @@
 // [ARCH-3d JS 감량] tex*planes*inSphere*fr은 arch-instancing(지연 청크)과 공유.
 import * as THREE from './three-ns.js';
 import { DataTexture } from 'three';
+import { regroup, split } from './clusters.js';
 
 const ATTRS = [['position', 'pos', 3], ['surfaceDetail', 'detail', 1], ['normal', 'norm', 3], ['color', 'col', 3], ['uv', 'uv', 2]];
 const MAXD = 4096; // 페이지,패스당 최대 드로우(64² ID 텍스처)
@@ -24,6 +25,15 @@ export const tex = (n, per, int) => {
 export const planes = (cam, w) => fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(w)).planes;
 export const inSphere = (P, x, y, z, r) => {
   for (const p of P) if (p.normal.x * x + p.normal.y * y + p.normal.z * z + p.constant < -r) return false;
+  return true;
+};
+// Large packs are cut into runs of neighbouring triangles, so a tile you stand in does not also draw what is behind you.
+// A run ends at RUN triangles, or earlier when it would stretch past SPAN metres. The drawing order never changes.
+const RUN = 512, FEW = 96, SPAN = 60;
+// Every run is a call for the driver: draw through a hidden gap shorter than this many indices.
+const GAP = 384;
+const inBox = (P, B, o) => {
+  for (const { normal: n, constant } of P) if (n.x * B[n.x < 0 ? o : o + 4] + n.y * B[n.y < 0 ? o + 1 : o + 5] + n.z * B[n.z < 0 ? o + 2 : o + 6] + constant < -.01) return false;
   return true;
 };
 // 첫 맞춤 빈 구간 할당/반납(인접 구간 병합)
@@ -61,7 +71,7 @@ function rebaseIndices(dst, src, base, start, end) {
   for (let i = start; i < end; i++) dst[i] = src[i] + base;
 }
 
-export function createShellPool(root, scene, present, fast) {
+export function createShellPool(root, scene, present, fast, horizon) {
   const pools = new Map(), I4 = new THREE.Matrix4();
   let MT, IT, gl, upF = -1, upB = 0, revealed = 0;
   const UPB = 6 << 20;
@@ -163,12 +173,30 @@ export function createShellPool(root, scene, present, fast) {
       ready.length = 0;
     }
   }
+  // The graphics card keeps the only copy. After a lost context three makes empty pages again,
+  // and main.js drops the chunks so that the streamer fills them.
+  const watch = () => gl.canvas.addEventListener('webglcontextlost', () => {
+    for (const pool of pools.values()) for (const { buf } of pool.pages) {
+      for (const at of buf.keys()) { at.isGLBufferAttribute = false; at.buffer = null; }
+      buf.clear();
+    }
+  });
   const sb = scene.onBeforeRender;
   scene.onBeforeRender = function (r, s, camera, ...a) {
-    gl ||= r.getContext();
+    if (!gl) { gl = r.getContext(); watch(); }
     upload(r, camera);
+    cutLater();
+    if (horizon && camera.userData.main) {
+      horizon.update(camera);
+      r.occluded = horizon.hides;
+    }
     return sb.call(this, r, s, camera, ...a);
   };
+  // Rooms and other scenes shown through the same camera are not behind these buildings.
+  if (horizon) {
+    const sa = scene.onAfterRender;
+    scene.onAfterRender = function (r, ...a) { r.occluded = undefined; return sa?.call(this, r, ...a); };
+  }
   // Static shells share the snapped light projection. Reuse the plane
   // tests until that projection moves. Visibility and upload readiness
   // remain live, and animated casters still render on every shadow pass.
@@ -198,7 +226,14 @@ export function createShellPool(root, scene, present, fast) {
     for (const r of page.ranges) {
       if (!r.ok || !r.vis.visible || (shadow && !r.cast)) continue;
       if (shadow ? !casts(r, P) : !inSphere(P, r.x, r.y, r.z, r.rad)) continue;
-      S[k] = r.is * 4; C[k++] = r.ni;
+      const hide = horizon && !shadow && cam.userData?.main;
+      const F = r.runs;
+      if (!F || k > MAXD - F.length / 8) { S[k] = r.is * 4; C[k++] = r.ni; }
+      else for (let o = 0, U = r.firsts, at = -1e9, end = -1e9; o < F.length; o += 8) if (inBox(P, F, o) && !(hide && horizon.box(F[o], F[o + 1], F[o + 2], F[o + 4], F[o + 5], F[o + 6]))) {
+        // Neighbouring runs go out as one draw.
+        if (U[o + 3] - end > GAP) { at = U[o + 3]; S[k++] = (r.is + at) * 4; }
+        end = U[o + 3] + U[o + 7]; C[k - 1] = end - at;
+      }
       if (k === MAXD) break;
     }
     // three creates a page's GL buffers on its first draw and upload() waits for them, while no range is ok before its upload:
@@ -226,6 +261,7 @@ export function createShellPool(root, scene, present, fast) {
     return page;
   };
   function free(r) {
+    uncut.delete(r); if (cutting?.r === r) cutting = null;
     if (r.page.ranges.delete(r)) {
       if (pending.delete(r)) {
         const index = r.q[r.q.length - 1];
@@ -236,6 +272,36 @@ export function createShellPool(root, scene, present, fast) {
     }
   }
 
+  function* runs(pos, idx, flat, sliced) {
+    // Terrain comes in long rows. Its heights never overlap, so it may be regrouped into squares.
+    if (flat) idx = yield* regroup(pos, idx, sliced);
+    return [idx, (yield* split(pos, idx, null, sliced, RUN, FEW, SPAN)).data];
+  }
+  // Tiles that came in a flight, one after another once it is over and nothing waits for its upload.
+  const uncut = new Map();
+  let cutting = null;
+  function cutLater() {
+    if (!uncut.size || pending.size || fast?.()) return;
+    if (!cutting) {
+      const [r, { pos, idx, flat }] = uncut.entries().next().value;
+      cutting = { r, flat, work: runs(pos, idx, flat, true) };
+    }
+    const end = performance.now() + .3;
+    let step;
+    do step = cutting.work.next(); while (!step.done && performance.now() < end);
+    if (!step.done) return;
+    const { r, flat } = cutting, [idx, cut] = step.value, buffer = r.page.buf.get(r.page.m.geometry.index);
+    cutting = null; uncut.delete(r);
+    if (!buffer) return; // the graphics context is gone, and this tile stays whole
+    if (flat) { // same triangles in another order
+      const own = r.vs ? idx.map(v => v + r.vs) : idx;
+      gl.bindBuffer(gl.COPY_WRITE_BUFFER, buffer);
+      gl.bufferSubData(gl.COPY_WRITE_BUFFER, r.is * 4, own);
+      gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
+    }
+    r.firsts = cut; r.runs = new Float32Array(cut.buffer);
+  }
+
   // Reserve the page first, then rebase worker indices without exposing a partial range.
   function* prepare(name, mat, recv, cast, pack, vis, sliced) {
     const attrs = ATTRS.filter(a => pack[a[1]]), b = pack.bs;
@@ -243,7 +309,15 @@ export function createShellPool(root, scene, present, fast) {
     const key = name + recv + attrs.map(a => a[1]);
     let pool = pools.get(key), page, vs, is;
     if (!pool) pools.set(key, pool = { mat, recv, attrs, pages: [] });
-    const nv = pack.pos.length / 3, src = pack.idx, ni = src.length;
+    const nv = pack.pos.length / 3, ni = pack.idx.length;
+    let src = pack.idx, cut = null;
+    const large = ni > RUN * 6, flat = name === 'terrain' || name === 'plaza';
+    // In a fast flight the ground has to arrive first: such tiles go up whole and are cut later.
+    const wait = large && sliced && fast?.();
+    if (large && !wait) {
+      if (sliced) yield;
+      [src, cut] = yield* runs(pack.pos, src, flat, sliced);
+    }
     for (const p of pool.pages) {
       if ((vs = take(p.vf, nv)) < 0) continue;
       if ((is = take(p.xf, ni)) >= 0) { page = p; break; }
@@ -254,8 +328,9 @@ export function createShellPool(root, scene, present, fast) {
       page = makePage(pool, v, Math.max(v * 1.6 | 0, ni));
       vs = take(page.vf, nv); is = take(page.xf, ni);
     }
-    const G = page.m.geometry, r = { page, vs, nv, is, ni, cast, vis, box: pack.box, x: b[0], y: b[1], z: b[2], rad: b[3] };
+    const G = page.m.geometry, r = { page, vs, nv, is, ni, cast, vis, box: pack.box, x: b[0], y: b[1], z: b[2], rad: b[3], firsts: cut, runs: cut && new Float32Array(cut.buffer) };
     page.ranges.add(r);
+    if (wait) uncut.set(r, { pos: pack.pos, idx: src, flat });
     let indices = src, done = false;
     const rebase = !!vs || !(src instanceof Uint32Array);
     try {
@@ -288,15 +363,10 @@ export function createShellPool(root, scene, present, fast) {
   async function prime(renderer, camera, frame = requestAnimationFrame) {
     if (gl || !pending.size) return;
     gl = renderer.getContext();
+    watch();
     if (gl.isContextLost()) return;
     const A = gl.ARRAY_BUFFER, E = gl.ELEMENT_ARRAY_BUFFER;
     const a = gl.getParameter(A + 2), e = gl.getParameter(E + 2);
-    gl.canvas.addEventListener('webglcontextlost', () => {
-      for (const pool of pools.values()) for (const { buf } of pool.pages) {
-        for (const at of buf.keys()) { at.isGLBufferAttribute = false; at.buffer = null; }
-        buf.clear();
-      }
-    }, { once: true });
     try {
       for (const pool of pools.values()) for (const { m } of pool.pages) {
         const g = m.geometry;

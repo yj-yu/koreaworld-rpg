@@ -48,6 +48,9 @@ export function asyncPipelines(renderer, scene) {
     if (!token) here.set(key, token = { started: false });
     if (!token.started) {
       if (!chosen.has(token)) { waiting.set(token, score(object, camera, !!material.isShadowPassMaterial)); return; }
+      // build-pace.js may have no time left for its shader. It keeps its place in the queue. Marked as started, it would
+      // come back as an object that is already visible, and its pipeline would be built inside the frame after all.
+      if (this.builds?.waits(object, material, sc, camera, lightsNode, group, clippingContext, passId)) { waiting.set(token, score(object, camera, !!material.isShadowPassMaterial)); return; }
       token.started = true; stats.built++;
       const t = performance.now(), update = pipelines.updateForRender;
       pipelines.updateForRender = ro => pipelines.getForRender(ro, noted);

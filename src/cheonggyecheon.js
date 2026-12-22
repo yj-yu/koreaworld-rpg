@@ -89,9 +89,9 @@ export function buildCgcMeshes(parent, waterMat) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
     g.computeVertexNormals(); g.computeBoundingSphere(); dropCpu(g, 1); // 정적 메시, 업로드 뒤 CPU 사본을 버린다
-    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'cgc-stone'; grp.add(m);
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'cgc-stone'; m.userData.reach = 5000; grp.add(m);
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setIndex(wi); wg.computeBoundingSphere(); dropCpu(wg, 1);
-    const w = new THREE.Mesh(wg, waterMat); w.renderOrder = 1; w.name = 'cgc-water'; grp.add(w);
+    const w = new THREE.Mesh(wg, waterMat); w.renderOrder = 1; w.name = 'cgc-water'; w.userData.reach = 5000; grp.add(w);
   }
   parent.add(grp);
   let disposed = false;

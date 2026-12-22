@@ -41,6 +41,8 @@ let g = 0; for (let i = 0; i < 4000; i++) g += groveAt(i * 13.7, i * 7.9) > .59;
 // geometry: light enough to repeat, every vertex has its three places
 const G = plantGeometry(THREE), tri = G.index.count / 3; assert.ok(tri <= 120, tri + ' triangles'); for (const k of ['aP1', 'aP2', 'uv', 'aUv2', 'aCard', 'normal']) assert.equal(G.attributes[k].count, G.attributes.position.count);
 for (const k of ['position', 'aP1', 'aP2']) for (const v of G.attributes[k].array) assert.ok(Number.isFinite(v) && Math.abs(v) < 1.6);
+const tuft = plantGeometry(THREE, true); assert.equal(tuft.index.count / 3, 26, 'grasses draw only the 13 cards they show');
+{ const Q = tuft.attributes.aP2, used = new Set(tuft.index.array); for (let i = 0; i < Q.count; i++) assert.equal(used.has(i), Q.getY(i) > 0 || Math.hypot(Q.getX(i), Q.getZ(i)) > 0, 'vertex ' + i); }
 let c = 0; const box = (x, y, z, s) => { c++; assert.ok(y > -.02 && y < 2.2 && s.every(v => v > 0)); }; bench(box); assert.equal(c, BENCH_BOXES); bins(box); board(box);
 assert.ok(read('public/props-ext/sign-extras.js').includes('ppl?.dispose()'));
 console.log('park-planting: PASS (' + tri + ' triangles a plant, ' + A.fol.length + ' plants and ' + A.trees.length + ' trees on 200 m of path)');

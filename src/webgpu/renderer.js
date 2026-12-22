@@ -8,6 +8,7 @@ import { mayStart, watch } from './guard.js';
 import { paintCells } from './cells.js';
 import { paceBuilds } from './build-pace.js';
 import { keepEnvironment } from './environment.js';
+import { sharePictures } from './pictures.js';
 import { forgetBuilders, releaseUploads } from './memory.js';
 import { portPatch } from './ports.js';
 import { createPicture } from './pipeline.js';
@@ -63,7 +64,7 @@ export class GameRenderer extends WebGPURenderer {
     });
   }
   empty = new WeakSet();
-  async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes); } return this; }
+  async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes); if (this.backend.isWebGPUBackend) this.shares = sharePictures(this.backend); } return this; }
   setSun(light) { this.sun = light; this.picture?.setSun(light); }
   // The tier owns the resolution. Requests from the game are answered with the current value.
   setPixelRatio(ratio) { super.setPixelRatio(this.main ? this.picture?.pixelRatio ?? ratio : ratio); }
@@ -104,10 +105,10 @@ export class GameRenderer extends WebGPURenderer {
   compileNext(object, camera, scene) {
     const run = () => super.compileAsync(object, camera, scene);
     const turn = (this.compiling || Promise.resolve()).then(() => ready).then(() => {
-      this.outside = this.targetState;
+      this.outside = this.targetState; this.outsideContext = this.contextNode;
       keepEnvironment(scene || object);
       try { return this.picture ? this.picture.compile(object, camera, scene, run) : run(); }
-      finally { this.outside = null; }
+      finally { this.outside = this.outsideContext = null; }
     });
     this.compiling = turn.catch(() => {});
     // Arriving somewhere waits for this. A slow driver must not hold the player: the rest is built while drawing.
@@ -117,11 +118,16 @@ export class GameRenderer extends WebGPURenderer {
   // Putting that texture back then would send every later frame into it, and the canvas would freeze.
   _beginPreCompile(state) {
     state.before = state.item && this.outside || this.targetState;
+    // Three keeps the target for later objects but not the context, which is part of the name of a shader. Every shader
+    // compiled ahead was then built with the wrong name, never used, and built again by the first picture.
+    state.contextBefore = state.item && this.outsideContext || this.contextNode;
+    if (state.item) this.contextNode = state.context; else state.context = this.contextNode;
     super._beginPreCompile(state);
   }
   _finishPreCompile() {
-    const [target, face, level, outputs] = this._precompilationState.before;
+    const { before: [target, face, level, outputs], contextBefore } = this._precompilationState;
     super._finishPreCompile();
+    this.contextNode = contextBefore;
     this.setRenderTarget(target, face, level);
     this.setMRT(outputs);
   }

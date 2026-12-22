@@ -1,7 +1,8 @@
 // Far boxes, sign letters, projecting signs and the landmark patches.
 import { json } from '../kit.js';
 import { blocks, camera, converted, daylight, picture, steady, steadySlopes, streetMaterials } from './facade-kit.js';
-import { prepareLandmarkMaterial } from '/src/surface-highlights.js';
+import { prepareLandmarkMaterial, windowRates } from '/src/surface-highlights.js';
+import { lightPalace, prepareNight } from '/src/landmarks/night.js';
 import { mergeLandmarkGlb } from '/src/landmarks/merge-glb.js';
 import { getSignAtlas, getSignMaterial, setSignFinish } from '/src/sign-glyphs.js';
 
@@ -100,4 +101,45 @@ async function merged(T) {
   daylight(T, scene);
   return { scene, views: [['front', camera(T, [0, 8, 22], [0, 6, 0])], ['side', camera(T, [16, 4, 14], [0, 6, 0])]] };
 }
-export default { hlod, letters, projecting, landmarks, merged };
+
+// Floodlit brick, painted lamp pools on stone, and tower rooms that follow the hour.
+async function night(T) {
+  const { maps } = await streetMaterials(T), scene = new T.Scene(), box = new T.BoxGeometry(10, 16, 8).translate(0, 8, 0);
+  box.clearGroups();
+  const put = (id, name, geometry, x) => {
+    const group = new T.Group(), m = new T.MeshStandardMaterial({ name, map: maps.map, color: 0xaa8866, roughness: .8, emissive: 0xccaa77 });
+    if (id === 'parc1') { m.vertexColors = true; m.map = null; m.emissive.set(0); }
+    group.add(new T.Mesh(geometry, m)); group.updateMatrixWorld(true);
+    if (prepareNight({ id }, group) === 0 && name !== 'Stone_Lead_and_Joinery') throw new Error(id + ' was not prepared');
+    for (const o of group.children) if (o.geometry.index.count) { o.material = converted(T, o.material); o.position.x += x; } else o.visible = false;
+    scene.add(group);
+  };
+  put('myeongdong-cathedral', 'Brickwork', box, -14);
+  put('sungnyemun', 'Granite facade', box, 0);
+  // A slated roof, and a surveyed palace gate with its eaves.
+  const roof = new T.BoxGeometry(9, 1, 9).rotateX(.8).translate(0, 20, 0), gate = new T.Group();
+  roof.clearGroups();
+  put('myeongdong-cathedral', 'Stone_Lead_and_Joinery', roof, -14);
+  const paint = new T.MeshStandardMaterial({ map: maps.map, color: 0xaa8866, roughness: .8 });
+  for (const geometry of [new T.BoxGeometry(8, 7, 6).translate(0, 3.5, 0), new T.BoxGeometry(12, .6, 10).translate(0, 8, 0)]) { geometry.clearGroups(); gate.add(new T.Mesh(geometry, paint)); }
+  gate.position.set(.3, .37, 14); gate.updateMatrixWorld(true);
+  if (lightPalace('gwanghwamun', gate) !== 1) throw new Error('the palace gate was not prepared');
+  for (const o of gate.children) { o.material = converted(T, paint); o.onBeforeRender = () => {}; o.material.emissiveIntensity = 1; }
+  scene.add(gate);
+  const pos = [], nor = [], col = [], idx = [];
+  // Two walls: offices, and a block that stands where the hotel is.
+  for (const [ox, oz, wide] of [[0, 0, 1.62 * 6], [46, 53, 3.6 * 3]]) for (let f = 0; f < 5; f++) {
+    const k = pos.length / 3, y = f * 4;
+    pos.push(ox, y, oz, ox + wide, y, oz, ox + wide, y + 2.8, oz, ox, y + 2.8, oz);
+    for (let i = 0; i < 4; i++) { nor.push(0, 0, 1); col.push(.3, .4, .5); }
+    idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  const g = new T.BufferGeometry();
+  for (const [k, a] of [['position', pos], ['normal', nor], ['color', col]]) g.setAttribute(k, new T.BufferAttribute(new Float32Array(a), 3));
+  g.setIndex(idx);
+  put('parc1', 'InsulatedGlass', g, 9);
+  daylight(T, scene);
+  const evening = () => { windowRates.value = [.5, .16, .76, .9]; }, late = () => { windowRates.value = [.1, .1, .3, .3]; };
+  return { scene, views: [['evening', camera(T, [.7, 9.3, 40], [.2, 8.1, 0], 55), evening], ['late', camera(T, [14, 9, 18], [14, 9, 0], 60), late], ['hotel', camera(T, [60, 9, 74], [60, 9, 53], 55), evening]] };
+}
+export default { hlod, letters, projecting, landmarks, merged, night };

@@ -1,4 +1,5 @@
 import {swap,prepareGrounds,connect,surround,pavingHeight} from './palace-grounds.js';
+import {lightPalace} from './night.js';
 import {prepareHall,installHall,releaseHall} from '../hall.js';
 // Placement estimates in each existing landmark frame (metres, Y up).
 // [asset, x, z, elevation, yaw, footprint half extents, model pivot, scale]
@@ -71,7 +72,7 @@ function finish(name,m){
   if(m.aoMap)m.aoMapIntensity=.46;
 }
 
-export function loadHeritage(loader,name,signal){
+export function loadHeritage(loader,name,signal,owner){
   return prepareGrounds().then(lib=>lib.fetchModel(loader,'models/khs/'+name+'.glb',signal)).then(({scene})=>{
     // Map the FBX floor centre and front axis to the walking frame.
     if(name==='injeongjeon'||name==='geunjeongjeon'){
@@ -101,6 +102,7 @@ export function loadHeritage(loader,name,signal){
       if(m.roughnessMap)m.roughnessMap.anisotropy=4;
       o.material.shadowSide=0;
     });
+    lightPalace(name,scene,owner);
     return scene;
   });
 }
@@ -161,7 +163,7 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
       s.busy=true;
       const {signal}=s.job=new AbortController();
       prepareGrounds().then(lib=>lib.enqueue(s,signal,async()=>{
-        const [model]=await Promise.all([loadHeritage(loader,name,signal),prepareHall()]);
+        const [model]=await Promise.all([loadHeritage(loader,name,signal,()=>e),prepareHall()]);
         if(!signal.aborted)await lib.warm(renderer,model,signal);
         if(closed||signal.aborted||e.khs!==slots){free(model);return;}
         const obj=new T.Group();obj.position.set(x,y,z);obj.rotation.y=yaw;obj.scale.set(...scale);

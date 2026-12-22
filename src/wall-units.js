@@ -86,9 +86,9 @@ export const placeUnits = opts => run(placeUnitsSteps(opts));
 
 // 로컬: 벽면 z=0, +Z 바깥, y=0 = 본체 바닥. 모양은 public/models/wall-ac-unit.glb 세 버전 + 벽 뒤로 접은 방범창 살(public/props/shop-alley-dress.js units), 한 메시라 DC 1
 export const createWallUnits = o => {
-  // [SIGN-AC] 실제 상호 간판(1~3층 띠, 꼭대기) 판 위에 걸린 실외기는 숨김(크기 0). 간판 메시 userData.rects = [x, z, yB, yT, 반폭, nx, nz] 묶음
+  // [SIGN-AC] 실제 상호 간판(1~3층 띠, 꼭대기) 판 위에 걸린 실외기는 숨김(크기 0). 간판 메시 userData.rects = [x, z, yB, yT, 반폭, nx, nz] 묶음. 위층 간판과 업종 글씨(floor-signs.js)도 같은 묶음을 __floorSigns로 알려 줌
   const wr = (it, i, m) => {
-    if (!i) { G.clear(); for (const g of o.streamer.root?.children || []) for (const c of g.children) { const r = c.userData.rects; if (r) for (let k = 0; k < r.length; k += 7) { const key = (r[k] >> 3) * 65536 + (r[k + 1] >> 3); (G.get(key) || G.set(key, []).get(key)).push(r.slice(k, k + 7)); } } }
+    if (!i) { G.clear(); for (const g of [...o.streamer.root?.children || [], { children: [{ userData: globalThis.__floorSigns || {} }] }]) for (const c of g.children) { const r = c.userData.rects; if (r) for (let k = 0; k < r.length; k += 7) { const key = (r[k] >> 3) * 65536 + (r[k + 1] >> 3); (G.get(key) || G.set(key, []).get(key)).push(r.slice(k, k + 7)); } } }
     let hide = 0;
     for (let dx = -1; dx <= 1 && !hide; dx++) for (let dz = -1; dz <= 1 && !hide; dz++) for (const [x, z, yB, yT, hw, nx, nz] of G.get(((it.x >> 3) + dx) * 65536 + (it.z >> 3) + dz) || []) {
       const ex = it.x - x, ez = it.z - z;
@@ -108,7 +108,7 @@ export const createWallUnits = o => {
   }), 'units', o), up = api.update;
   let rev = 0, w = api.mesh;
   // 간판 메시가 새로 붙으면(배치는 그대로) 이미 놓인 실외기만 다시 검사
-  api.update = (dt, p) => { up(dt, p); const r = o.streamer.signRev; if (r !== rev && api.items.length) { rev = r; api.items.forEach((it, i) => wr(it, i, w)); w.instanceMatrix.needsUpdate = true; } };
+  api.update = (dt, p) => { up(dt, p); const r = o.streamer.signRev + (globalThis.__floorSigns?.rev || 0) / 1e6; if (r !== rev && api.items.length) { rev = r; api.items.forEach((it, i) => wr(it, i, w)); w.instanceMatrix.needsUpdate = true; } };
   return api;
 };
 const G = new Map(), M4 = new THREE.Matrix4(), V3 = new THREE.Vector3();

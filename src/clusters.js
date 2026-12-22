@@ -4,11 +4,15 @@
 export const TRIANGLES = 128;
 const LONG = 40, SHORTEST = 32; // metres, triangles
 
+// Triangles or vertices handled between two pauses: a tile arrives in slices of a frame, and a slow machine needs short ones.
+const STEP = 1023;
+
 // A terrain tile is written in long rows. Heights never overlap, so its triangles may be regrouped into squares.
 export function* regroup(pos, idx, pause) {
   const nt = idx.length / 3, side = Math.max(1, Math.round(Math.sqrt(nt / (TRIANGLES * .8))));
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  for (let i = 0; i < pos.length; i += 3) {
+  for (let i = 0, n = 1; i < pos.length; i += 3, n++) {
+    if (pause && !(n & STEP)) yield;
     const x = pos[i], z = pos[i + 2];
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
   }
@@ -16,6 +20,7 @@ export function* regroup(pos, idx, pause) {
   const cell = new Uint32Array(nt), start = new Uint32Array(side * side + 1), out = new Uint32Array(idx.length);
   if (pause) yield;
   for (let t = 0, i = 0; t < nt; t++, i += 3) {
+    if (pause && !(t + 1 & STEP)) yield;
     const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
     const u = Math.min(side - 1, (pos[a] + pos[b] + pos[c] - 3 * x0) * sx | 0), v = Math.min(side - 1, (pos[a + 2] + pos[b + 2] + pos[c + 2] - 3 * z0) * sz | 0);
     // Every second row runs backwards, so a run crossing a cell border stays compact.
@@ -23,13 +28,18 @@ export function* regroup(pos, idx, pause) {
   }
   for (let i = 1; i < start.length; i++) start[i] += start[i - 1];
   if (pause) yield;
-  for (let t = 0, i = 0; t < nt; t++) { let o = start[cell[t]]++ * 3; out[o++] = idx[i++]; out[o++] = idx[i++]; out[o] = idx[i++]; }
+  for (let t = 0, i = 0; t < nt; t++) {
+    if (pause && !(t + 1 & STEP)) yield;
+    let o = start[cell[t]]++ * 3; out[o++] = idx[i++]; out[o++] = idx[i++]; out[o] = idx[i++];
+  }
+  if (pause) yield;
   return out;
 }
 
 // solid(vertex) tells whether the surface at that vertex may hide things behind it.
 // Returns { n, data } in the layout of the Cluster struct, with first counted from this mesh's own first index.
-export function* split(pos, idx, solid, pause) {
+// The WebGL pool (src/shell-pool.js) asks for larger runs: every run it draws is one more call for the driver.
+export function* split(pos, idx, solid, pause, most = TRIANGLES, fewest = SHORTEST, long = LONG) {
   const nt = idx.length / 3;
   let room = Math.ceil(nt / 48) + 4, buffer = new ArrayBuffer(room * 32), F = new Float32Array(buffer), U = new Uint32Array(buffer);
   let n = 0, first = 0, count = 0, opaque = true;
@@ -51,12 +61,13 @@ export function* split(pos, idx, solid, pause) {
     }
     if (count) {
       const now = Math.max(bx - ax, by - ay, bz - az), next = Math.max(Math.max(bx, hx) - Math.min(ax, lx), Math.max(by, hy) - Math.min(ay, ly), Math.max(bz, hz) - Math.min(az, lz));
-      if (count === TRIANGLES || count >= SHORTEST && (next > LONG && next > now * 1.2 || solid && s !== opaque)) close(t);
+      if (count === most || count >= fewest && (next > long && next > now * 1.2 || solid && s !== opaque)) close(t);
     }
     if (lx < ax) ax = lx; if (ly < ay) ay = ly; if (lz < az) az = lz; if (hx > bx) bx = hx; if (hy > by) by = hy; if (hz > bz) bz = hz;
     opaque &&= s; count++;
-    if (pause && !(t + 1 & 4095)) yield;
+    if (pause && !(t + 1 & STEP)) yield;
   }
   if (count) close(nt);
+  if (pause) yield;
   return { n, data: U.slice(0, n * 8) };
 }

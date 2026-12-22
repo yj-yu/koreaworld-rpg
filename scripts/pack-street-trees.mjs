@@ -45,19 +45,26 @@ function redPine(tree) {
   for (let at = 0; at < tree.sprays.length; at += 22) {
     const spray = Buffer.from(tree.sprays.subarray(at, at + 22)), p = read(spray, 0);
     if (gone[parent(p, chains.length)] || p[1] < tree.high * .4) continue;
-    // The crown spreads, so close it again: larger sprays, each crossed by a second one turned a quarter around the stem.
-    spray[15] = Math.min(255, spray[15] * 1.35);
-    const cross = Buffer.from(spray), [ax, ay, az, fx, fy, fz] = [6, 7, 8, 9, 10, 11].map(k => spray.readInt8(k) / 127);
-    [ay * fz - az * fy, az * fx - ax * fz, ax * fy - ay * fx].forEach((v, k) => cross.writeInt8(Math.max(-127, Math.min(127, Math.round(v * 127))), 9 + k));
-    cross[15] *= .85;
+    // Red pine carries its needles in flat pads: lay each spray down along its branch and stand a shorter one across it for depth.
+    let [ax, ay, az] = [6, 7, 8].map(k => spray.readInt8(k) / 127); ay = ay * .4 + .16;
+    const put = (b, at, v) => { const m = Math.hypot(...v) || 1; v.forEach((c, k) => b.writeInt8(Math.max(-127, Math.min(127, Math.round(c / m * 127))), at + k)); };
+    const m = Math.hypot(ax, ay, az); ax /= m; ay /= m; az /= m;
+    put(spray, 6, [ax, ay, az]); put(spray, 9, [-ax * ay, 1 - ay * ay, -az * ay]);
+    spray[15] = Math.min(255, spray[15] * 1.25);
+    const cross = Buffer.from(spray);
+    put(cross, 9, [-az, .25, ax]);
+    cross[15] *= .7;
     kept.push(spray, cross);
   }
   // Bend the rest: the crown spreads and flattens towards the top, the trunk leans one way and back.
   const smooth = t => (t = Math.min(1, Math.max(0, t))) * t * (3 - 2 * t);
+  // and the pads gather in storeys with air between them
+  const STOREY = tree.high * .13, foot = tree.high * .45;
+  const layer = y => y < foot ? y : y + STOREY * .13 * Math.sin((y - foot) / STOREY * 2 * Math.PI);
   let high = 0, wide = 0;
   const bend = (b, at) => {
     const [x, y, z] = read(b, at), t = y / tree.high, spread = 1 + .85 * smooth((t - .45) / .45);
-    const p = [x * spread + tree.high * .035 * Math.sin(Math.max(0, t) * 5), t > .55 ? tree.high * (.55 + (t - .55) * .72) : y, z * spread + tree.high * .02 * Math.sin(Math.max(0, t) * 7)];
+    const p = [x * spread + tree.high * .035 * Math.sin(Math.max(0, t) * 5), layer(t > .55 ? tree.high * (.55 + (t - .55) * .72) : y), z * spread + tree.high * .02 * Math.sin(Math.max(0, t) * 7)];
     p.forEach((v, k) => b.writeInt16LE(Math.round(v * UNIT), at + k * 2));
     high = Math.max(high, p[1]); wide = Math.max(wide, Math.hypot(p[0], p[2]));
   };

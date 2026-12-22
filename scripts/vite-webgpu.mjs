@@ -2,6 +2,7 @@
 // npm run build && npm run build:webgpu, then npm run preview:webgpu.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { skipStillMatrices } from './vite-three-lean.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const own = f => path.join(root, 'src/webgpu', f);
@@ -56,6 +57,8 @@ export function webgpuPlugin() {
     name: 'koop-webgpu',
     enforce: 'pre',
     transform(code, id) {
+      // Objects that stand still keep their matrices, as in the normal build.
+      if (/three[\\/]build[\\/]three\.core\.js$/.test(id)) return { code: skipStillMatrices(code), map: null };
       const three = /three[\\/]build[\\/]three\.tsl\.js$/.test(id);
       if (three) {
         for (const [from, to] of THREE_EDITS) {

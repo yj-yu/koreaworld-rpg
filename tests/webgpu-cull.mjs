@@ -93,8 +93,8 @@ async function start() {
     const sum = (s, k) => s.reduce((n, p) => n + p[k], 0);
     return { samples, far, differ, pixels: a.length / 4, tones: seen.size, clusters: sum(stats, 'clusters'), drawnClusters: sum(stats, 'drawnClusters'), triangles: sum(stats, 'triangles'), drawnTriangles: sum(stats, 'drawnTriangles'), shadowTriangles: sum(shadow, 'drawnTriangles') };
   }
-  return { compare, errors, pool, add, whole, pipelines: renderer.asyncPipelines,
-    remove(tx, tz) { for (const h of tiles.get(tx + ',' + tz)) pool.free(h); tiles.delete(tx + ',' + tz); },
+  return { compare, errors, pool, add, tiles, whole, pipelines: renderer.asyncPipelines,
+    remove(tx, tz) { for (const h of tiles.get(tx + ',' + tz) || []) pool.free(h); tiles.delete(tx + ',' + tz); },
     toggle(tx, tz, on) { for (const h of tiles.get(tx + ',' + tz)) h.vis.visible = on; } };
 }
 
@@ -143,6 +143,14 @@ try {
     await check('tiles removed', [-3, 20, 1.7, 0]);
     await page.evaluate(async () => { city.add(0, 0); city.add(4, 0); city.toggle(-1, 0, true); await city.whole(); });
     await check('tiles added', [-3, 20, 1.7, 0]);
+    // A page grows by copying itself, and gives memory back once most of its tiles are gone.
+    const room = () => page.evaluate(async () => (await city.pool.stats()).reduce((n, p) => n + p.room, 0));
+    const full = await room();
+    await page.evaluate(async () => { for (let x = -3; x < 3; x++) for (let z = -3; z < 3; z++) if (x || z) city.remove(x, z); city.remove(4, 0); await city.whole(); for (let i = 1; i < 9; i++) { city.pool.trim(i * 1e6); await city.whole(); } });
+    assert.ok(await room() < full * .4, `an almost empty city keeps room for ${await room()} of ${full} vertices`);
+    await check('tiles gone, pages shrunk', [40, 60, 90, .4, -.5]);
+    await page.evaluate(async () => { for (let x = -3; x < 3; x++) for (let z = -3; z < 3; z++) if (!city.tiles.has(x + ',' + z)) city.add(x, z); await city.whole(); });
+    await check('pages grown again', [-3, 20, 1.7, 0]);
     // The game draws one sample per pixel. With four, an edge may round differently, and a gap
     // narrower than a pixel is only as sure as the occluder depth, which has one sample.
     const share = all.reduce((s, r) => s + r.differ, 0) / all.reduce((s, r) => s + r.pixels, 0);

@@ -1,4 +1,5 @@
 // Gangnam block details: redrawn name signs and the measured panes behind the recessed narrow windows.
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
@@ -87,7 +88,7 @@ const glass = compiled('Sky glazing');
 assert.match(glass.vertexShader, /vPane = aPane;/);
 assert.ok(glass.fragmentShader.indexOf('float solid = 0.') < glass.fragmentShader.indexOf('(1.-solid)'));
 // Day and night show the same clear room, and the pane mask survives a dark one.
-assert.match(glass.fragmentShader, /totalEmissiveRadiance = emissive\*lamplit;/);
+assert.match(glass.fragmentShader, /totalEmissiveRadiance = emissive\*lamplit\*mix\(\.05,1\.,step\(.*uRates/);
 assert.match(glass.fragmentShader, /pane = max\(indoor,/);
 assert.equal(glass.uniforms.uCityAtlas.value, false);
 const stone = compiled('Masonry');
@@ -95,3 +96,24 @@ assert.match(stone.fragmentShader, /vec2 ease=/);
 assert.match(stone.vertexShader, /vSoil=aSoil;/);
 assert.match(stone.fragmentShader, /varying float vSoil;/);
 console.log(`[PASS] ${Object.values(LABELS).flat().length} building names, sign directions, pane measurements, window bars and shader joins`);
+
+// The window grid of every glass strip is the one its sheet was painted with, and one rule decides which windows are lit.
+{
+  const code = fs.readFileSync('src/surface-highlights.js', 'utf8').match(/const STRIPS = (\{[\s\S]*?\n\});/)[1], strips = Function('return ' + code)();
+  for (const [name, grid] of Object.entries(strips)) {
+    if (name === 'avenue') continue;
+    const py = fs.readFileSync(`scripts/blender/station_gangnam_${name}.py`, 'utf8');
+    const painted = [...py.matchAll(/^    \d+: \(\([^)]*\), ?\([^)]*\), ?(\d+), ?(\d+), ?\d\),/gm)].flatMap(m => [+m[2], +m[1]]);
+    assert.deepEqual(grid, painted, name);
+    assert.ok(grid.length <= 14);
+  }
+  assert.match(glass.fragmentShader, /emissive\*officeNight\(cell,in1,soft,who,uRates\.z\)/);
+}
+
+// Measuring the blocks is spread over frames: many short steps, same result as in one go.
+{
+  const code = fs.readFileSync('public/props-ext/hero-signs.js', 'utf8');
+  assert.match(code, /while \(!r\.done && performance\.now\(\) - t0 < stats\.budget\)/);
+  assert.match(code, /THREE\.RedFormat/, 'one channel for the names');
+  assert.doesNotMatch(code.slice(code.indexOf('const tick =')), /finish\(|soilWalls\(|bareWindows\(|plates\(/, 'no whole block at once in a tick');
+}

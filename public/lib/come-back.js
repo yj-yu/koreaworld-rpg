@@ -1,4 +1,4 @@
-// WebGPU 화면이 멈춰 이 페이지로 넘어온 사람을 있던 자리에서 이어 준다 (src/webgpu/guard.js가 자리를 남긴다).
+// WebGPU 화면이 멈춰 이 페이지로 넘어오거나 같은 페이지를 다시 연 사람을 있던 자리에서 이어 준다 (src/webgpu/guard.js가 자리를 남긴다).
 const KEY = 'seoulworld-rpg.back.v1', LATE = 10 * 60e3;
 export function take(store = sessionStorage, now = Date.now()) {
   let p = null;
@@ -15,6 +15,6 @@ export async function comeBack(place = take(), W = window) {
   // 보던 방향부터 돌려놓는다. 땅을 받는 동안 사람이 돌린 시점은 건드리지 않는다
   for (const k of ['yaw', 'camYaw', 'camPitch']) if (Number.isFinite(place[k])) G.st[k] = place[k];
   if (await G.safeTeleport(place.x, place.z) === false) return false;
-  G.toast('🖥️ 새 그래픽이 멈춰서 기본 그래픽으로 이어서 합니다');
+  G.toast(place.again ? '🖥️ 멈춘 화면을 되살려 있던 자리에서 이어서 합니다' : '🖥️ 새 그래픽이 멈춰서 기본 그래픽으로 이어서 합니다');
   return true;
 }

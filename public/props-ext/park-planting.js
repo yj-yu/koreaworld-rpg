@@ -8,7 +8,7 @@
 //   same spot always gets the same planting. Nothing stands on a way, water, building, solid prop or steep ground.
 //   Season (plantSeason, dates as in src/season.js): azalea blooms mid to late April, green in summer, bronze in winter; hedges stay green; grasses
 //   are green in summer, plumed and pink in October and straw coloured in winter.
-//   Drawing: every plant is one InstancedMesh with one procedural atlas (one draw call and one shadow draw, only the nearest plants cast);
+//   Drawing: shrubs are one InstancedMesh and grasses another (a quarter of the triangles), with one procedural atlas; only the nearest cast;
 //   a type attribute picks hedge, dome or tuft from three positions per vertex, and near plants are drawn as up to four turned copies, so
 //   leaves are dense up close and cheap far away. Lamps are one more draw call. Benches, fences, kerbs and boards use the shared box pool.
 //   Planning runs 3 ms a frame. Lamps draw their pool of light on the path in the same call (added light, no real light source). Out of the main bundle (sign-extras.js).
@@ -233,7 +233,9 @@ export function drawAtlas(cv) {
 }
 const CARDS = 32;
 // one plant: a core and CARDS leaf cards, with the hedge (position), dome (aP1) and tuft (aP2) place of every vertex
-export function plantGeometry(THREE) {
+// tuft: only the 13 cards that a grass or reed shows, a quarter of the triangles
+export const isTuft = type => type % 8 > 3.5;
+export function plantGeometry(THREE, tuft = false) {
   const g = new THREE.BufferGeometry(), r = rngOf(11), A = { position: [], normal: [], uv: [], aP1: [], aP2: [], aUv2: [], aCard: [] }, ix = [];
   const core = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2), cp = core.attributes.position, cn = core.attributes.normal, cu = core.attributes.uv;
   for (let i = 0; i < cp.count; i++) {
@@ -264,7 +266,8 @@ export function plantGeometry(THREE) {
     ix.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
   for (const [k, v] of Object.entries(A)) g.setAttribute(k, new THREE.Float32BufferAttribute(v, k === 'uv' || k === 'aUv2' || k === 'aCard' ? 2 : 3));
-  g.setIndex(ix); return g;
+  const first = ix.length - CARDS * 6;
+  g.setIndex(tuft ? ix.slice(first, first + 13 * 6) : ix); return g;
 }
 const VERT = `attribute float aType;attribute vec3 aP1,aP2;attribute vec2 aUv2,aCard;uniform float uBloom,uPlume,uTime;uniform vec3 uTone[7];varying vec3 vTint;
 float pkT(){return mod(aType,8.);}float pkS(){float t=pkT();return t<1.5?0.:t<3.5?1.:2.;}`;
@@ -309,7 +312,7 @@ const F = 18; // floats per stored plant: matrix, tint, type
 export function createParkPlanting({ THREE }, scene) {
   const G = () => globalThis.__game, done = new Map(), wait = new Map(), jobs = new Map(), Z = [];
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-  let big = [], small = [], mesh = null, lamps = null, pool = null, tex = null, dead = 0, raf = 0, near = 0, lx = 1e9, lz = 1e9, bx = 1e9, bz = 1e9, ver = 0, seen = -1, day = '', sea = plantSeason(), glow = null;
+  let big = [], small = [], layers = null, lamps = null, pool = null, tex = null, dead = 0, raf = 0, lx = 1e9, lz = 1e9, bx = 1e9, bz = 1e9, ver = 0, seen = -1, day = '', sea = plantSeason(), glow = null;
   const low = () => { const g = G(); return !!g?.mobile?.lowSpecActive || g?.env?.quality === 'low'; };
   const MAXF = 9000, MAXL = 160, MAXB = 7000, BM = new Float32Array(MAXB * 16), BC = new Float32Array(MAXB * 3);
   const U = { uBloom: { value: 0 }, uPlume: { value: 0 }, uTime: { value: 0 }, uTone: { value: sea.tones.map(c => new THREE.Vector3(...c)) } }, uGlow = { value: 0 };
@@ -328,13 +331,16 @@ export function createParkPlanting({ THREE }, scene) {
     // DataTexture rows start at v = 0: flip them so tile row 0 is on top, as the shader expects
     const w = 4096, d = tex.image.data, t = new Uint8Array(w); for (let a = 0, b = 511; a < b; a++, b--) { t.set(d.subarray(a * w, a * w + w)); d.copyWithin(a * w, b * w, b * w + w); d.set(t, b * w); }
     tex.needsUpdate = true;
-    const mat = patch(new THREE.MeshLambertMaterial({ map: tex, alphaTest: .42, side: THREE.DoubleSide }), U, false), geo = plantGeometry(THREE);
-    mesh = new THREE.InstancedMesh(geo, mat, MAXF); mesh.name = 'park-plants'; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
-    const IBA = mesh.instanceMatrix.constructor; mesh.instanceColor = new IBA( /* not in the app's THREE namespace */ new Float32Array(MAXF * 3), 3);
-    geo.setAttribute('aType', new IBA(new Float32Array(MAXF), 1));
-    // only the nearest plants cast. The depth material is a patched copy of the renderer's own, made at the first shadow draw (skipped)
-    let all = 0; mesh.onBeforeShadow = (r, o, c, l, g, depth) => { all = mesh.count; mesh.count = mesh.customDepthMaterial ? near : 0; if (!mesh.customDepthMaterial && depth?.isMeshDepthMaterial) { const m = depth.clone(); m.map = tex; m.alphaTest = .42; m.side = THREE.DoubleSide; mesh.customDepthMaterial = patch(m, U, true); } }; mesh.onAfterShadow = () => { mesh.count = all; };
-    mesh.onBeforeRender = () => { U.uTime.value = performance.now() / 1000 % 1000; };
+    const mat = patch(new THREE.MeshLambertMaterial({ map: tex, alphaTest: .42, side: THREE.DoubleSide }), U, false);
+    layers = [false, true].map(tuft => {
+      const geo = plantGeometry(THREE, tuft), mesh = new THREE.InstancedMesh(geo, mat, MAXF), L = { mesh, near: 0, n: 0 }; mesh.name = tuft ? 'park-tufts' : 'park-plants'; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
+      const IBA = mesh.instanceMatrix.constructor; mesh.instanceColor = new IBA( /* not in the app's THREE namespace */ new Float32Array(MAXF * 3), 3);
+      geo.setAttribute('aType', new IBA(new Float32Array(MAXF), 1));
+      // only the nearest plants cast. The depth material is a patched copy of the renderer's own, made at the first shadow draw (skipped)
+      let all = 0; mesh.onBeforeShadow = (r, o, c, l, g, depth) => { all = mesh.count; mesh.count = mesh.customDepthMaterial ? L.near : 0; if (!mesh.customDepthMaterial && depth?.isMeshDepthMaterial) { const m = depth.clone(); m.map = tex; m.alphaTest = .42; m.side = THREE.DoubleSide; mesh.customDepthMaterial = patch(m, U, true); } }; mesh.onAfterShadow = () => { mesh.count = all; };
+      mesh.onBeforeRender = () => { U.uTime.value = performance.now() / 1000 % 1000; };
+      return L;
+    });
     // post and light pool in one draw: colour is added as it is, alpha 1 covers (post), alpha 0 only adds (pool, thrown away by day)
     const lm = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor }); lm.onBeforeCompile = s => { s.uniforms.uGlow = uGlow; s.vertexShader = 'attribute float aLit;varying float vLit;varying vec2 vPool;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit=aLit;vPool=position.xz/6.5;'); s.fragmentShader = 'uniform float uGlow;varying float vLit;varying vec2 vPool;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'if(vLit>1.5){float r2=dot(vPool,vPool);if(uGlow<.02||r2>=1.)discard;outgoingLight=vec3(1.,.82,.6)*uGlow*1.1*pow(1.-r2,2.)*(.3+.7/(1.+5.*r2));diffuseColor.a=0.;}\n#include <opaque_fragment>').replace('#include <fog_fragment>', 'if(vLit<1.5){\n#include <fog_fragment>\n}').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=step(.5,vLit)*uGlow*vec3(2.2,1.75,1.2);'); };
     lm.customProgramCacheKey = () => 'park-lamp-2';
@@ -414,25 +420,29 @@ export function createParkPlanting({ THREE }, scene) {
   // copy what is near into the mesh, nearest rings first; up to four turned copies of a plant close by
   const RING = [15, 38, 95, 170], RLOW = [9, 24, 55, 95], COPY = [3, 2, 1, 1], SGN = [[1, 1], [-1, -1], [1, -1], [-1, 1]];
   function fill(px, pz) {
-    const lo = low(), rs = lo ? RLOW : RING, cap = lo ? 1500 : MAXF, m = mesh.instanceMatrix.array, c = mesh.instanceColor.array, ty = mesh.geometry.attributes.aType.array;
-    let n = 0; near = 0;
+    const lo = low(), rs = lo ? RLOW : RING, cap = lo ? 1500 : MAXF, to = layers.map(({ mesh: { instanceMatrix, instanceColor, geometry } }) => [instanceMatrix.array, instanceColor.array, geometry.attributes.aType.array]);
+    let n = 0; for (const L of layers) L.n = 0;
     for (let k = 0; k < 4; k++) {
       const a = k ? rs[k - 1] ** 2 : -1, b = rs[k] ** 2;
       for (const d of done.values()) {
         const f = d.f; for (let i = 0; i < f.length && n < cap; i += F) {
           const q = (f[i + 12] - px) ** 2 + (f[i + 14] - pz) ** 2; if (q <= a || q > b) continue;
-          for (let e = 0; e < COPY[k] && n < cap; e++, n++) {
-            const o = n * 16, s = SGN[e][0], t = SGN[e][1];
+          const w = isTuft(f[i + 17]) ? 1 : 0, L = layers[w], [m, c, ty] = to[w];
+          for (let e = 0; e < COPY[k] && n < cap; e++, n++, L.n++) {
+            const o = L.n * 16, s = SGN[e][0], t = SGN[e][1];
             for (let j = 0; j < 16; j++) m[o + j] = f[i + j] * (j < 4 ? s : j > 7 && j < 12 ? t : 1);
-            c[n * 3] = c[n * 3 + 1] = c[n * 3 + 2] = f[i + 16]; ty[n] = f[i + 17] + (e ? 8 : 0);
+            c[L.n * 3] = c[L.n * 3 + 1] = c[L.n * 3 + 2] = f[i + 16]; ty[L.n] = f[i + 17] + (e ? 8 : 0);
           }
         }
       }
-      if (k === (lo ? 0 : 1)) near = n;
+      if (k === (lo ? 0 : 1)) for (const L of layers) L.near = L.n;
     }
-    mesh.count = n; stats.drawn = n;
-    for (const at of [mesh.instanceMatrix, mesh.instanceColor, mesh.geometry.attributes.aType]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; }
-    if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
+    stats.drawn = n;
+    for (const { mesh, n } of layers) {
+      mesh.count = n;
+      for (const at of [mesh.instanceMatrix, mesh.instanceColor, mesh.geometry.attributes.aType]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; }
+      if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
+    }
     let l = 0; const la = lamps.instanceMatrix.array, lr = lo ? 90 : 220;
     for (const d of done.values()) for (let i = 0; i < d.l.length && l < MAXL; i += 4) { const L = d.l; if ((L[i] - px) ** 2 + (L[i + 2] - pz) ** 2 > lr * lr) continue; M.makeRotationY(L[i + 3]).setPosition(L[i], L[i + 1], L[i + 2]).toArray(la, l++ * 16); }
     lamps.count = l; lamps.instanceMatrix.needsUpdate = true; if (l && !lamps.parent) scene.add(lamps); else if (!l && lamps.parent) lamps.removeFromParent();
@@ -447,17 +457,17 @@ export function createParkPlanting({ THREE }, scene) {
     scan(g, P.x, P.z); if (jobs.size || [...done.values()].some(d => d.tr.length)) raf ||= requestAnimationFrame(pump);
     const d = new Date().toDateString(); if (d !== day) { day = d; applySeason(); ver++; }
     glow ||= scene.getObjectByName('streetlight-pools')?.material?.uniforms?.uGlow || null; if (glow) uGlow.value = glow.value;
-    if (!done.size && !mesh || !mesh && !build()) return;
+    if (!layers && (!done.size || !build())) return;
     const fresh = ver !== seen; seen = ver;
     if (fresh || Math.hypot(P.x - lx, P.z - lz) > 6) { lx = P.x; lz = P.z; fill(lx, lz); }
     if (fresh || Math.hypot(P.x - bx, P.z - bz) > 18) { bx = P.x; bz = P.z; fillBoxes(bx, bz); }
     if (fresh) { stats.areas = done.size; stats.plants = stats.trees = stats.lamps = 0; for (const v of done.values()) { stats.plants += v.f.length / F; stats.trees += v.nt; stats.lamps += v.l.length / 4; } }
   }, 700);
   return {
-    get count() { return mesh ? mesh.count : 0; }, done, stats,
+    get count() { return stats.drawn; }, done, stats,
     dispose() {
       dead = 1; clearInterval(tick); cancelAnimationFrame(raf); jobs.clear(); for (const k of [...done.keys()]) drop(k);
-      for (const m of [mesh, lamps]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial?.dispose(); m.dispose(); }
+      for (const m of [layers?.[0].mesh, layers?.[1].mesh, lamps]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial?.dispose(); m.dispose(); }
       tex?.dispose(); if (pool) { pool.clear('park-planting'); pool.release(); } delete scene.userData.parkPlanting;
     },
   };

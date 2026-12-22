@@ -509,7 +509,7 @@ function bind(graph, x, z, data, touched, stopRem) {
   }
   for (const [e,row] of rows) {
     if (row.ln && pair.get(e.u*1048576+e.v) > 1) row.ln = null;
-    const L = !row.deck && graph.lights[e.el], hd = { zones:row.zones, ln:row.ln && laneTable(e,row.ln,row.deck) };
+    const L = !row.deck && graph.lights[e.el], hd = { zones:row.zones, ln:row.ln && laneTable(e,row.ln,row.deck), fallback:undefined, mid:undefined, lm:undefined, prior:undefined, control:undefined };
     if (hd.ln?.pk) {
       if (!heads) {
         heads = new Map();

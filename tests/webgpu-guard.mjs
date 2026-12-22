@@ -6,9 +6,9 @@ import http from 'node:http';
 import path from 'node:path';
 import { launch } from './helpers/webgpu-browser.mjs';
 import { webgpuPlugin } from '../scripts/vite-webgpu.mjs';
-import { FAILED, BACK, failedLately, placeOf, remember, unfit } from '../src/webgpu/guard.js';
+import { FAILED, BACK, failedLately, keepsClosing, mayRetry, noteOpen, placeOf, remember, unfit } from '../src/webgpu/guard.js';
 import { comeBack, take } from '../public/lib/come-back.js';
-import { pages, shaky, summary } from '../public/app-ext/speed-card.js';
+import { pages, report, shaky, sharper, summary, verdict } from '../public/app-ext/speed-card.js';
 
 const box = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
 const limits = { maxTextureDimension2D: 8192, maxSampledTexturesPerShaderStage: 16 }, gpu = adapter => ({ requestAdapter: async () => adapter });
@@ -17,6 +17,18 @@ assert.equal(await unfit(null), 'none');
 assert.equal(pages('/koreaworld-rpg/webgpu.html'), './'); assert.equal(pages('/koreaworld-rpg/'), './webgpu.html');
 assert.deepEqual(summary([...Array(99).fill(10), 110], [4, 6]), { ms: 11, slow: 110, longest: 110, work: 5 }); assert.equal(summary([]), null);
 assert.ok(shaky(18, 41) && !shaky(18, 20) && !shaky(18, undefined));
+{
+  const run = (ms, slow = ms * 1.5) => ({ still: { ms, slow, longest: slow, work: 5 }, drive: { ms, slow, longest: 90, work: 6 }, about: '585 x 1266, 60%, phone, apple' });
+  assert.deepEqual(verdict({ now: run(30), new: run(20) }), ['새 그래픽이 {0}배 빠릅니다', '1.5']);
+  assert.deepEqual(verdict({ now: run(20), new: run(30) }), ['새 그래픽이 {0}배 느립니다', '1.5']);
+  assert.equal(verdict({ now: run(16.7, 17), new: run(16.7, 17.5) })[0], '두 그래픽의 속도가 비슷합니다');
+  assert.deepEqual(verdict({ now: run(16.7, 34), new: run(16.7, 17) }), ['새 그래픽이 {0}배 빠릅니다', '2.0'], 'the same average, fewer slow frames');
+  assert.match(verdict({ now: run(20), new: { closed: true } })[0], /닫았습니다/); assert.equal(verdict({ now: run(20) }).length, 1);
+  assert.equal(sharper({ now: run(20), new: run(20) }), null); assert.equal(sharper({ now: { pixels: 100 }, new: { pixels: 200 } })[1], '2.0');
+  const text = report({ now: run(30), new: run(20) }, { device: 'iPhone', at: new Date(0) });
+  assert.match(text, /1\.5배 빠릅니다/); assert.match(text, /20 ms \(50 fps\)/); assert.match(text, /iPhone\n1970-01-01T00:00Z$/);
+  assert.doesNotThrow(() => report({ now: run(30), new: { closed: true } }));
+}
 assert.equal(await unfit(gpu(null)), 'no adapter');
 assert.equal(await unfit(gpu({ limits, info: { isFallbackAdapter: true } })), 'software');
 assert.equal(await unfit(gpu({ limits: { ...limits, maxTextureDimension2D: 4096 } })), 'limits');
@@ -32,6 +44,14 @@ assert.equal(failedLately(store, 1000 + day), '', 'tries again after a day');
 store.setItem(FAILED, '{broken');
 assert.equal(failedLately(store, 0), '');
 
+{
+  // A page that the browser closes again and again gives up. One closed in the background, or left properly, does not count.
+  const log = box();
+  assert.equal(keepsClosing(log, 0), false);
+  for (const [hidden, open, at, gone] of [[true, true, 1, false], [false, false, 2, false], [false, true, 3, false], [false, true, 4, false], [false, true, 5, true]]) { noteOpen(open, hidden, log); assert.equal(keepsClosing(log, at), gone, `closing ${at}`); }
+  assert.equal(mayRetry(log, 6 + 10 * 60e3), true, 'ten minutes later it may try again');
+  assert.equal(mayRetry({ getItem: () => null, setItem: () => { throw Error('full'); } }, 0), false, 'without a memory it never goes round in circles');
+}
 assert.equal(placeOf({ worldFrames: 0, st: { pos: { x: 1, z: 2 } } }), null, 'nothing to keep before the first frame');
 const place = placeOf({ worldFrames: 9, st: { pos: { x: 12.5, z: -40 }, yaw: 1, camYaw: 2, camPitch: .3 } }, 5000);
 store.setItem(BACK, JSON.stringify(place));
@@ -83,6 +103,21 @@ try {
     await page.evaluate(() => { window.__game = { worldFrames: 9, st: { pos: { x: 3, z: 4 }, yaw: 1, camYaw: 1, camPitch: 0 } }; r.onDeviceLost({ api: 'WebGPU', message: 'test' }); });
     await page.waitForURL('**/classic');
     assert.equal(await page.evaluate(k => JSON.parse(sessionStorage.getItem(k)).z, BACK), 4);
+    // Lost in the background: the same page opens again, once somebody looks.
+    page = await open(real);
+    await page.waitForFunction('window.started');
+    const hide = hidden => page.evaluate(h => { Object.defineProperty(document, 'hidden', { get: () => h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
+    await hide(true);
+    await page.evaluate(() => { window.old = true; window.__game = { worldFrames: 9, st: { pos: { x: 5, z: 6 }, yaw: 1, camYaw: 1, camPitch: 0 } }; r.onDeviceLost({ api: 'WebGPU', message: 'test' }); });
+    assert.equal(await page.evaluate('window.old'), true, 'waits in the background');
+    const loaded = page.waitForNavigation();
+    await hide(false).catch(() => {});
+    await loaded;
+    await page.waitForFunction('window.started && !window.old');
+    assert.deepEqual(await page.evaluate(k => { const p = JSON.parse(sessionStorage.getItem(k)); return [location.pathname, p.x, p.again]; }, BACK), ['/play', 5, true]);
+    // A loss in full view is remembered.
+    await page.evaluate(() => r.onDeviceLost({ api: 'WebGPU', message: 'test' }));
+    await page.waitForURL('**/classic');
     await page.goto(at + '/play');
     await page.waitForURL('**/classic');
     await page.goto(at + '/play?tier=high');

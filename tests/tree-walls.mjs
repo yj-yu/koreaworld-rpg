@@ -1,7 +1,7 @@
 // Trees next to buildings (src/tree-walls.js): out of the walls, one step back, crowns pruned to fit.
 // Run: node tests/tree-walls.mjs
 import assert from 'node:assert/strict';
-import { crownFit, fitTreesToWalls, wallAt } from '../src/tree-walls.js';
+import { clearOfSignals, crownFit, fitTreesToWalls, wallAt } from '../src/tree-walls.js';
 import { placeBoulevardTrees } from '../src/props/sidewalk-props-placement.js';
 
 const box = (x0, z0, x1, z1, more) => ({ pts: [x0, z0, x1, z0, x1, z1, x0, z1], x0, z0, x1, z1, ...more });
@@ -33,4 +33,5 @@ const open = street([]), walled = street([box(-10, 14.4, 210, 30)]);
 assert.ok(open.length > 10 && open.every(t => !t.w));
 assert.deepEqual(walled.map(t => [t.x, t.z]), open.map(t => [t.x, t.z]));
 assert.ok(walled.every(t => t.z < 0 ? !t.w : t.w >= .5 && t.w < 1));
+assert.deepEqual(clearOfSignals([{ x: 1, z: 0 }, { x: 9, z: 0 }, { x: 21, z: 0 }], [{ x: 10, z: 0 }]).map(t => t.x), [21], 'signal masts and their name plates stay in view');
 console.log('[PASS] trees next to walls: dropped inside, stepped back, crowns pruned');

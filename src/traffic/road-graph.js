@@ -109,17 +109,26 @@ export function markCirculating(ag, occupied) {
   if (ag.n2e === n && ag.n2?.ring && reach > n.L + ag.n2.L) occupied.add(ag.n2.v);
 }
 
+let pairCum = null;
 export function mkEdge(id, u, v, c, w, pts, ys, ring = 0) {
-  const n = pts.length >> 1, cumLen = fArr(n);
-  let L = 0;
-  for (let i = 1; i < n; i++) cumLen[i] = (L += Mhypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]));
+  const n = pts.length >> 1;
+  let L = 0, cumLen;
+  if (n === 2) { // the two directions of a straight link share their lengths
+    L = Mhypot(pts[2] - pts[0], pts[3] - pts[1]);
+    if (!(pairCum?.[1] === Math.fround(L))) { pairCum = fArr(2); pairCum[0] = 0; pairCum[1] = L; }
+    cumLen = pairCum;
+  } else cumLen = fArr(n);
+  if (n > 2) for (let i = 1; i < n; i++) cumLen[i] = (L += Mhypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]));
   if (L < (ring ? 1 : ys ? 12 : 6)) return null;
   const k = n * 2, l0 = cumLen[1] || 1, l1 = L - cumLen[n - 2] || 1;
   return {
     id, u, v, c, w, pts, ys, ring, cumLen, L, mx: (pts[0] + pts[k - 2]) * 0.5, mz: (pts[1] + pts[k - 1]) * 0.5,
     dx0: (pts[2] - pts[0]) / l0, dz0: (pts[3] - pts[1]) / l0, dx1: (pts[k - 2] - pts[k - 4]) / l1, dz1: (pts[k - 1] - pts[k - 3]) / l1,
     b: c <= 2 && (!ys || w >= 6.5), bridge: false, el: -1, ea: 0, stopS: -1, sn: '',
-    ri: -1, sep: 0, ow: 0, crA: null, crRaw: null, clA: null, cr: 0, cl: 0, ib: false, ibL: null, ibR: 0, icr: null, // 나중에 붙는 필드를 미리 두어 모든 간선이 한 모양(객체 안 슬롯)을 쓴다
+    ri: -1, sep: 0, ow: 0, crA: null, crRaw: null, clA: null, cr: 0, cl: 0, ib: false, ibL: null, ibR: 0, icr: null,
+    j0: undefined, j1: undefined, vl: undefined, vo: undefined, nl: undefined, vc: undefined, ms: undefined, sr: undefined, cvc: undefined, hd: undefined, hdDivider: undefined, szV: undefined, sz: undefined, szR: undefined,
+    sh: undefined, cf: undefined, fitted: undefined, fitLanes: undefined, laneRoutes: undefined, deckLanes: undefined, forkStart: undefined, forkEnd: undefined, forkFrom: undefined,
+    forkExit: undefined, forkOuter: undefined, taperEnd: undefined, slipRight: undefined, slipLimit: undefined, krSeed: undefined, // 나중에 붙는 필드를 미리 두어 모든 간선이 한 모양(객체 안 슬롯)을 쓴다
   };
 }
 

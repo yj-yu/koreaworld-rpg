@@ -42,15 +42,22 @@ export class CullGPU {
   bind(pipeline, buffers) {
     return this.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: Object.entries(buffers).map(([binding, b]) => ({ binding: +binding, resource: b.createView ? b.createView() : { buffer: b } })) });
   }
-  // Buffers every view of one page uses in turn.
-  addPage(page) {
-    const U = GPUBufferUsage, S = U.STORAGE | U.COPY_DST;
-    page.clusterBuffer = this.buffer('clusters', page.clusterCap * wgsl.CLUSTER_BYTES, S);
-    page.rangeBuffer = this.buffer('ranges', page.rangeCap * wgsl.RANGE_BYTES, S);
+  // Buffers every view of one page uses in turn. remake(old, make) also copies what the old one held.
+  sizePage(page, remake) {
+    const S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
+    this.forget(page);
+    page.clusterBuffer = remake(page.clusterBuffer, () => this.buffer('clusters', page.clusterCap * wgsl.CLUSTER_BYTES, S | GPUBufferUsage.COPY_SRC));
+    page.rangeBuffer ||= this.buffer('ranges', page.rangeCap * wgsl.RANGE_BYTES, S);
     page.local = this.buffer('local', page.clusterCap * 16, S);
     page.blocks = this.buffer('blocks', Math.ceil(page.clusterCap / BLOCK) * 8, S);
     page.entries = this.buffer('list', page.clusterCap * 8, S);
   }
+  // Lists that are filled again by the next cull.
+  forget(page) {
+    for (const v of this.views.values()) this.drop(v, page);
+    for (const k of ['local', 'blocks', 'entries']) page[k]?.destroy();
+  }
+  removePage(page) { this.forget(page); page.clusterBuffer.destroy(); page.rangeBuffer.destroy(); }
   view(camera) {
     let v = this.views.get(camera);
     if (!v) {

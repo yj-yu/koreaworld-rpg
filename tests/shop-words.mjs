@@ -1,0 +1,38 @@
+// Trade words on shop boards without a tenant: they match the room behind the glass, keep clear of real signs and do not repeat next door.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { ROOMS, WORDS, roomOf, gap, shopWords, REACH } from '../public/props-ext/shop-words.js';
+
+// The same shares as the shop shader, and the same limit for lobbies.
+const glsl = fs.readFileSync('data/shaders/streamer-shaders/shop.1.1.glsl', 'utf8');
+const list = glsl.match(/float id=kind>0\?float\(kind-1\):(.*);/)[1];
+assert.deepEqual([...list.matchAll(/hR<([\d.]+)\?([\d.]+):/g)].map(m => [+m[1], +m[2]]).filter(r => r[1] < 13), ROOMS);
+assert.equal(+glsl.match(/lobby=kind==0&&hR>=([\d.]+)\?/)[1], ROOMS.at(-1)[0]);
+for (const [, id] of ROOMS) assert.ok(WORDS[id].length > 1);
+
+assert.deepEqual(gap(0, 4, []), [2, 4]);
+assert.deepEqual(gap(0, 4, [[-9, -5], [0, 1], [3.5, 9]]), [2.25, 2.5]);
+assert.equal(gap(0, 4, [[-1, 5]])[1], 0);
+
+// One 45 m wall with ten bays facing south. The third bay carries a real sign.
+const attr = array => ({ array: new Float32Array(array) }), seed = 5, v = (1 + 2 * seed) * 512;
+const wall = { attributes: {
+  position: attr([0, 10, 0, 45, 10, 0, 45, 14.2, 0, 0, 14.2, 0]), normal: attr(Array(4).fill([0, 0, 1]).flat()), uv: attr([0, v, 10, v, 10, v + 1, 0, v + 1]) } };
+const run = rects => { const out = [], g = shopWords(wall, rects, 22, 10, (...a) => out.push(a)); while (!g.next().done); return out; };
+const free = run([]), signed = run([11.25, .1, 13.2, 14, 1.4, 0, 1]);
+const bayOf = w => Math.floor(w[0] / 4.5);
+assert.ok(free.length >= 5, 'words: ' + free.length);
+for (const [x, z, nx, nz, d, word, width, y, h] of free) {
+  assert.ok(Object.values(WORDS).flat().includes(word) && width <= 3.8 && nz === 1 && z === 0 && d > 0);
+  assert.ok(y - h / 2 > 13.2 && y + h / 2 < 14.1, 'inside the board');
+}
+for (let i = 1; i < free.length; i++) assert.notEqual(free[i][5], free[i - 1][5]);
+assert.ok(!signed.some(w => bayOf(w) === 2), 'a bay with a real sign gets no second name');
+assert.equal(signed.length, free.filter(w => bayOf(w) !== 2).length);
+// The main entrance of a tower is not a shop: no word within its porch, all others stay.
+const door = []; for (const _ of shopWords(wall, [], 22, 10, (...a) => door.push(a), [[free[1][0], 1, 2]]));
+assert.ok(!door.some(w => bayOf(w) === bayOf(free[1])) && door.length === free.length - 1);
+const far = []; for (const _ of shopWords(wall, [], 22, REACH + 60, (...a) => far.push(a))); assert.equal(far.length, 0);
+let lobbies = 0; for (let i = 0; i < 1000; i++) if (roomOf(i % 31, i) < 0) lobbies++;
+assert.ok(Math.abs(lobbies / 1000 - .28) < .04);
+console.log(`[PASS] shop words: ${free.length} of 10 bays, ${lobbies / 10}% lobbies without a board`);

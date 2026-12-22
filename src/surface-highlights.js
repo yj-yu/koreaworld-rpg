@@ -4,6 +4,8 @@ import { seoulHour } from './session-time.js';
 
 // Shared with street materials. Only the cinematic HDR draw sets this to 2.
 export const tracePass = { value: 0 };
+// Share of lit rooms by the hour: homes, their spread, offices, shops (night-windows-lit.js).
+export const windowRates = { value: [0, 0, 0, 0] };
 
 // Borrowed by wet pavement while the landmark manager owns the texture.
 export const wetFrontage = { value: null };
@@ -116,6 +118,39 @@ export function measurePanes(mesh) {
   g.setAttribute('aPane', new BufferAttribute(out, 4));
 }
 
+// Windows and storeys painted in each glass strip, in sheet order (GLASS and PANES in scripts/blender/station_gangnam_*.py).
+const STRIPS = {
+  crossing: [13, 18, 10, 6, 16, 16, 8, 19, 15, 21, 21, 17, 14, 14], city: [8, 3, 11, 4, 16, 4, 17, 3, 8, 7, 9, 5],
+  south: [14, 21, 17, 15, 12, 12, 14, 10, 16, 16], seocho: [24, 16, 12, 19, 12, 14, 24, 18], yeoksam: [16, 15, 8, 4, 12, 5, 16, 15, 15, 14],
+  teheran: [28, 18, 20, 11, 20, 11, 14, 2], greits: [13, 16, 15, 14, 13, 14, 19, 18, 8, 4, 12, 5], kb: [9, 17, 6, 12, 32, 17, 16, 17, 16, 2, 9, 3],
+  pagoda: [13, 11, 16, 15, 14, 5, 10, 8, 14, 8, 16, 8], gukgiwon: [6, 12, 9, 3, 2, 1], starplex: [13, 7, 9, 5, 14, 6, 19, 9, 19, 6],
+  yuhwa: [8, 4, 15, 13, 13, 9, 10, 11, 14, 13], central: [22, 15, 14, 15, 6, 15, 9, 15, 19, 3, 14, 2], cambridge: [13, 18, 6, 9, 7, 9, 9, 7, 8, 9, 10, 2],
+  avenue: [16, 11, 17, 17],
+};
+
+// Night light of one office window. Tenants, floors and lamp colours are estimates.
+//   cell: window column and storey (0 = top). at: place inside it, 0 to 1 from the left and from the ceiling. soft: pixel size in windows.
+//   who: a number per wall. rate: windowRates[2], used as it is. Whole tenants of 3 to 6 windows go on and off together.
+export const officeNight = /* glsl */ `
+float litHash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+vec3 officeNight(vec2 cell,vec2 at,vec2 soft,float who,float rate){
+  float level = litHash(vec2(cell.y,who)), plan = litHash(vec2(cell.y+31.,who));
+  float tenant = floor((cell.x+floor(level*4.))/(3.+floor(plan*4.)));
+  float share = clamp(rate*.8*(plan<.3 ? .35 : plan<.7 ? 1. : 1.5),0.,.93);
+  float own = litHash(vec2(cell.x+cell.y*41.,who+5.)), suite = litHash(vec2(tenant+cell.y*17.,who+11.));
+  float on = max(step(suite,share)*step(own,.88),step(.985-.05*share,own));
+  float tone = litHash(vec2(tenant+cell.y*23.,who+3.));
+  vec3 lamps = tone<.5 ? vec3(.40,.47,.50) : tone<.8 ? vec3(.46,.42,.31) : vec3(.58,.41,.21);
+  vec2 edge = smoothstep(vec2(.05,.13)-soft*.5,vec2(.05,.13)+soft*.5,at)*(1.-smoothstep(vec2(.96,.93)-soft*.5,vec2(.96,.93)+soft*.5,at));
+  float tube = (1.-smoothstep(.02,.03+soft.y,abs(at.y-.21)))*min(1.,.05/soft.y);
+  float low = smoothstep(.72-soft.y,.74+soft.y,at.y)*step(.45,fract(own*13.))*step(abs(at.x-.5),.3);
+  vec3 window = on*lamps*(.55+.45*own)*(mix(1.,.3,smoothstep(.16,.95,at.y))*(1.-.7*low)+1.3*tube)*edge.x*edge.y;
+  // Windows smaller than a pixel melt into the average of the facade.
+  float melt = smoothstep(.45,1.2,max(soft.x,soft.y));
+  return mix(window,rate*.8*vec3(.23,.22,.18),melt);
+}
+`;
+
 // Project the view ray onto the opposite side of the two main streets.
 // Elevations come from the shipped blocks. The setback is estimated at 33 m
 // from the street centre. Fade at side alleys and beyond the baked frontage.
@@ -125,8 +160,13 @@ function streetGlazing(shader, frontage, id) {
   // Its billboards are painted over the clear office on this one sheet.
   shader.uniforms.uCityAtlas = { value: id === 'gangnam-city' };
   shader.uniforms.uFrontage = { value: frontage };
+  shader.uniforms.uRates = windowRates;
+  const strips = new Float32Array(14); strips.set(STRIPS[id?.slice(8)] || []);
+  shader.uniforms.uStrips = { value: strips };
+  // Night strips on the sheet in pixels: spacing, left, top, width. Their height follows the spacing.
+  shader.uniforms.uStrip = { value: id === 'gangnam-avenue' ? [512, 4, 520, 504] : [144, 2, 448, 140] };
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
-    '#include <common>\n#define STREET_GLASS\nuniform sampler2D uFrontage;\nuniform float uTrace;\nuniform bool uCrossingAtlas,uCityAtlas;\n' + officeInterior);
+    '#include <common>\n#define STREET_GLASS\nuniform sampler2D uFrontage;\nuniform float uTrace;\nuniform bool uCrossingAtlas,uCityAtlas;\nuniform vec4 uRates,uStrip;\nuniform vec2 uStrips[7];\n' + officeNight + officeInterior);
   // Bright lines in the baked skyline are coarser than the panel grid.
   // Sample a wider cone only for those highlights at close range. Use
   // the original map for dark mullions and the normal distant mip chain.
@@ -137,6 +177,7 @@ function streetGlazing(shader, frontage, id) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vPane;')
     .replace(mapChunk, mapChunk + /* glsl */ `
 float solid = 0., plain = 0., slit = 0., indoor = 0., room = floor(vPane.z*.01);
+float desks = 1.;
 vec3 inside = vec3(0.), lamplit = vec3(0.);
 #ifdef USE_MAP
   vec2 px = fwidth(vMapUv)*vec2(textureSize(map,0));
@@ -194,7 +235,7 @@ vec3 inside = vec3(0.), lamplit = vec3(0.);
     inside = lamplit*(.3+lamplit*1.9);
     // Roller blinds behind a third of the office sashes (estimate). The
     // sash width follows the frames that hero-signs.js puts on bare windows.
-    float desks = vMapUv.y < .75 ? 1. : step(.876,vMapUv.y)*step(vMapUv.x,.124);
+    desks = vMapUv.y < .75 ? 1. : step(.876,vMapUv.y)*step(vMapUv.x,.124);
     float sash = size.x/max(2.,floor(size.x/1.7+.5));
     float pull = fract((room*5.+floor(vPane.x/sash))*.618+.13);
     float hem = vPane.y-size.y*(.12+.75*fract(pull*7.3));
@@ -208,12 +249,27 @@ vec3 inside = vec3(0.), lamplit = vec3(0.);
 #endif
 `).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + /* glsl */ `
 #ifdef USE_EMISSIVEMAP
-  if (indoor > .5) totalEmissiveRadiance = emissive*lamplit;
+  // Which rooms are lit follows the hour. Tenants, floors and lamp colours are estimates.
+  float shops = 1.-step(.5,desks);
+  if (indoor > .5) totalEmissiveRadiance = emissive*lamplit*mix(.05,1.,step(fract(room*.618+.21),mix(uRates.z*1.1,uRates.w,shops)));
   if (slit > .5) {
     // One light setting for one narrow window, two in five occupied.
     float lamp = fract(room*.618);
-    totalEmissiveRadiance = emissive*step(lamp,.4)*mix(vec3(.62,.47,.3),vec3(.5,.55,.58),step(.17,lamp))*(1.-solid)
+    totalEmissiveRadiance = emissive*step(lamp,uRates.z*.8)*mix(vec3(.62,.47,.3),vec3(.5,.55,.58),step(.4,fract(lamp*7.)))*(1.-solid)
       *(.5+.6*fract(vPane.y/3.4));
+  }
+  // Tower strips are painted with one fixed evening. Keep their window grid
+  // and decide every window here: whole tenants per floor, a few stragglers.
+  vec2 night = vEmissiveMapUv*1024.-uStrip.yz;
+  float strip = floor(night.x/uStrip.x);
+  vec2 grid = strip>=0. && strip<7. ? uStrips[int(strip)] : vec2(0.);
+  vec2 cells = vec2((night.x-strip*uStrip.x)/uStrip.w,night.y/(uStrip.x>200. ? 240. : 184.))*grid;
+  vec2 soft = max(fwidth(vEmissiveMapUv)*1024./vec2(uStrip.w,uStrip.x>200. ? 240. : 184.)*grid,vec2(.001));
+  if (indoor+slit < .5 && grid.x > .5 && cells.x > -.2 && cells.y > -.2 && cells.x < grid.x+.2 && cells.y < grid.y+.2) {
+    vec2 cell = clamp(floor(cells),vec2(0.),grid-1.), in1 = cells-cell;
+    vec3 facingOut = normalize((vec4(vNormal,0.)*viewMatrix).xyz);
+    float who = strip*7.+room*3.+floor(atan(facingOut.z,facingOut.x)*.6366+.3);
+    totalEmissiveRadiance = emissive*officeNight(cell,in1,soft,who,uRates.z);
   }
 #endif
 `);
