@@ -206,6 +206,7 @@ try {
   assert.equal(result.state.won, 0);
   // Use the real directions module for both the raw and expanded capital
   // network. A route may set navigation only, never move or charge the rider.
+  await page.addStyleTag({ path: 'src/subway.css' });
   const panel = await page.evaluate(async () => {
     const { createPanel, loadRegional } = await import('/journey/transit-panel.js');
     const game = window.__game, city = await game.ensureSubway();
@@ -252,6 +253,25 @@ try {
     const shared = ulsan.filter(s => [startStop, endStop].every(field =>
       [...field.options].some(option => option.value === s.id))).length;
     const cities = [startCity.value, endCity.value];
+    // Both patterns of Jeju 102 serve this stop. Show each direction once,
+    // even when the selected text takes more than one line.
+    show({ from: 'JEB406001568', to: 'JEB406001567' });
+    const shown = () => [startStop, endStop].map(field => {
+      const value = field.parentElement.querySelector('.tp-value');
+      const rect = field.getBoundingClientRect(), display = value?.getBoundingClientRect();
+      return { text: value?.textContent, option: field.selectedOptions[0].text,
+        fits: rect.width > 0 && rect.height >= 44 && value?.getAttribute('aria-hidden') === 'true'
+          && value.scrollWidth <= value.clientWidth
+          && value.scrollHeight <= value.clientHeight && display.height === rect.height
+          && display.width === rect.width && display.top === rect.top && display.left === rect.left
+          && getComputedStyle(value).pointerEvents === 'none' };
+    });
+    const outward = shown();
+    host.querySelector('.tp-swap').click();
+    const reversed = shown();
+    startStop.value = 'JEB405002101';
+    startStop.dispatchEvent(new Event('change'));
+    const changed = shown()[0];
     const invalid = ['rail-9', { from: 'rail-9' }, { to: 'missing' }].map(target => {
       show({ from: 'seoul-stn', to: 'ov-113' });
       return show(target) === false && host.querySelector('.tp-panel').hidden;
@@ -270,9 +290,20 @@ try {
     Object.assign(game.st.pos, { x: (lon - o.lon) * o.kx, z: (o.lat - lat) * o.kz });
     const [bus] = await collect(city, [[{ from, to }, null, 0]]);
     bus.moves = moves;
-    return { regional, preview, incheon, capital, walks, invalid, same, bus, shared, cities, mixed, englishWalk,
+    return { labels: { outward, reversed, changed }, regional, preview, incheon, capital, walks, invalid, same,
+      bus, shared, cities, mixed, englishWalk,
       stopName: nav.at(-1).name, ...guided };
   });
+  const { outward, reversed, changed } = panel.labels;
+  assert.deepEqual(reversed, [...outward].reverse());
+  assert.match(outward[0].text, /무릉리 사장동.*모슬포/);
+  assert.match(outward[1].text, /무릉리 사장동.*제주버스터미널/);
+  for (const { text, option, fits } of [...outward, changed]) {
+    assert.equal(text, option);
+    assert.ok(fits);
+  }
+  for (const { text } of outward) assert.equal(text.match(/제주 102/g)?.length, 1);
+  assert.match(changed.text, /제주국제공항/);
   assert.equal(panel.regional.from, 'kr-s2601-119');
   assert.equal(panel.regional.to, 'kr-s2602-203');
   assert.deepEqual(panel.regional.buttons, ['출발역 길안내', '도착역 길안내']);

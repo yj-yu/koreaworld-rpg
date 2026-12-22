@@ -26,9 +26,10 @@ const node = (tag, cls, text, parent) => {
   return el;
 };
 function select(parent, title, options = []) {
-  const label = node('label', '', tr(title), parent);
+  const label = node('label', 'tp-choice', tr(title), parent);
   const el = node('select', '', '', label);
   for (const [id, text] of options) el.add(new Option(tr(text), id));
+  node('span', 'tp-value', '', label).setAttribute('aria-hidden', 'true');
   return el;
 }
 function button(parent, label, action, cls = '') {
@@ -146,12 +147,13 @@ export async function createPanel(host, seoul, back, close) {
     for (const s of list) freq.set(s.name, (freq.get(s.name) || 0) + 1);
     const items = list.map(s => {
       const label = name(s.name);
-      const suffix = freq.get(s.name) > 1 ? ' (' + s.lines.map(l => {
+      if (freq.get(s.name) === 1) return [s.id, label];
+      const directions = s.lines.map(l => {
         const line = router.lines.get(l);
         const dir = router.stations.get(line?.towards);
         return tr(line?.name || l) + (dir && dir !== s ? ' → ' + name(dir.name) : '');
-      }).join(', ') + ')' : '';
-      return [s.id, label + suffix];
+      });
+      return [s.id, label + ' (' + [...new Set(directions)].join(', ') + ')'];
     });
     options.set(city, items.sort((a, b) => a[1].localeCompare(b[1], globalThis.__i18n?.on ? 'en' : 'ko')));
   }
@@ -213,6 +215,9 @@ export async function createPanel(host, seoul, back, close) {
     }
   }
   function refresh() {
+    for (const field of [fromCity, from, toCity, to, day]) {
+      field.nextElementSibling.textContent = field.selectedOptions[0]?.text || '';
+    }
     fast.setAttribute('aria-pressed', String(mode === 'fast'));
     fewest.setAttribute('aria-pressed', String(mode === 'fewest'));
     summary.replaceChildren(); route.replaceChildren(); svg.replaceChildren(); actions.replaceChildren();
