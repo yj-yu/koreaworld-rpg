@@ -10,6 +10,10 @@
 
 울산 5001~5005번, 제주 101, 102, 111, 181, 182번에서 선정한 20개 방향별 운행 경로를 다룬다. 제주 102번은 하귀하나로마트 경유와 하귀초등학교 경유를 구분한다. 단축 운행, 임시 운행, 심야 추가편, 모든 지선이 포함되지는 않는다. 태화강역과 울산 5001번 정류소처럼 같은 시설 안에서도 서로 다른 승강장은 구분하고, 걸어서 갈아타는 후보는 별도 연결로 둔다. 보행 거리와 시간은 추정이며 실제 횡단 경로와 무장애 동선을 검증한 결과는 아니다.
 
+[정류소 연결표](../data/transit/regional-bus.json)에는 제주공항과 태화강역 등에서 고른 도보 연결 22쌍과 반대 방향 정류소 70쌍이 있다. 후자는 방위 표기를 제외한 이름이 같고 같은 노선 번호의 다른 종점으로 가는 100m 이내의 정류소다. 명시한 번호만 연결한다. 예를 들어 무릉리 사장동은 102번 방향별 안내를 유지하고 두 정류소 사이는 걸어서 이동한다.
+
+버스 첫차는 기점 출발 30분 전부터 안내한다. 중간 정류소에서는 기점부터 걸리는 시간을 더하므로 첫차까지 30분 넘게 기다릴 수도 있다. 막차도 정류소별로 도착 시각을 추정한다.
+
 ### 추정과 원자료
 
 - 철도는 아래 국가철도공단 노선표의 순서대로 잇는다. 역번호 순서와 다른 동해선 부산원동, 경인선 소사 등을 확인했다. 인천 1호선 검단 구간은 역사표와 [인천교통공사](https://www.ictr.or.kr/main/railway/intro.jsp)를 따른다. 같은 이름의 역끼리 자동 환승시키지 않는다. 동해선 동래역은 역사표 좌표가 4호선 동래역과 겹쳐 [Wikidata Q1234185](https://www.wikidata.org/wiki/Q1234185) 좌표로 바꾸고 추정으로 표시했다.
@@ -26,6 +30,10 @@ The planner reuses 88 stations and 93 links already in the capital network for I
 The 20 directional bus patterns cover selected services on Ulsan 5001 to 5005 and Jeju 101, 102, 111, 181 and 182. Jeju 102 has two branches in each direction at Hagwi. Short turns, temporary and additional night services and other branches may be absent. Distinct platforms keep their stop IDs. Selected walking connections, including Taehwagang rail to the two Ulsan 5001 platforms, use estimated distances and times. Pedestrian crossings and step-free access have not been surveyed.
 
 The six Donghae stations from Seosaeng to Taehwagang appear in both the Busan area and Ulsan lists. Opening one directly selects Ulsan.
+
+The [stop list](../data/transit/regional-bus.json) specifies 22 walking links at interchanges such as Jeju Airport and Taehwagang, plus 70 pairs of opposing stops within 100 m. Each pair shares a name apart from compass labels and serves the same bus number toward different terminals. Only listed IDs connect. For example, Mureungni Sajang-dong keeps separate 102 departure boards and a short walk between them.
+
+The first bus appears 30 minutes before its departure from the route origin. The estimate includes travel to each downstream stop, so the displayed wait may exceed 30 minutes. The last bus also uses the estimated time at each stop.
 
 ### Estimates and source facts
 

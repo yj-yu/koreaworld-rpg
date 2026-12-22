@@ -334,9 +334,25 @@ def build_bus(data, stops, source):
                 data['stations'].append(points[code])
             points[code]['lines'].append(line)
     by_id = {s['id']: s for s in data['stations']}
-    for a, b in source['walks']:
-        if a == b or distance(by_id[a], by_id[b]) > 700:
+
+    def patterns(stop):
+        return [data['lines'][line] for line in stop['lines']]
+
+    # Keep explicit IDs. A common name alone does not establish a transfer.
+    for a, b in source['oppositeStops']:
+        x, y = points[a], points[b]
+        names = {re.sub(r'\[[동서남북]\]$', '', p['name']) for p in (x, y)}
+        opposing = any(i['name'] == j['name'] and i['towards'] != j['towards']
+                       for i in patterns(x) for j in patterns(y))
+        if (len(names) != 1 or distance(x, y) > 100 or x['region'] != y['region']
+                or not opposing or set(x['lines']).intersection(y['lines'])):
+            raise ValueError(f'Check opposite platforms: {a}, {b}')
+    seen = set()
+    for a, b in source['walks'] + source['oppositeStops']:
+        key = frozenset((a, b))
+        if a == b or key in seen or distance(by_id[a], by_id[b]) > 700:
             raise ValueError(f'Check walking transfer: {a}, {b}')
+        seen.add(key)
         data['walks'].append([a, b])
 
 

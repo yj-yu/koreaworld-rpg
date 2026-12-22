@@ -6,7 +6,10 @@ const distance = (a, b) => Math.hypot((a.lat - b.lat) * 111.2, (a.lon - b.lon) *
 const pair = (a, b) => a < b ? a + '/' + b : b + '/' + a;
 const via = (l, a, b, c) => l + '/' + b + '/' + pair(a, c);
 const arc = (l, a, b) => l + '/' + a + '/' + b;
-const earlier = (a, b, metric) => (metric === 'fewest' ? a.changes - b.changes : 0) || a.at - b.at || a.changes - b.changes;
+// Summing segments from different boarding stops can give the same bus
+// slightly different arrival times. Break ties within a millisecond by transfers.
+const earlier = (a, b, metric) => (metric === 'fewest' ? a.changes - b.changes : 0)
+  || Math.round(a.at * 60000) - Math.round(b.at * 60000) || a.changes - b.changes;
 function heap(metric) {
   const q = [];
   const before = (a, b) => earlier(a, b, metric) < 0;
@@ -52,7 +55,8 @@ function waitAt(edge, at, day) {
   const [originFirst, originLast, regular, peak] = edge.hours?.[day - 1] ||
     (edge.bus ? [360, 1320, 30, 25] : [330, edge.seoul && weekday ? 1470 : 1430, edge.seoul ? weekday ? 5.5 : 7 : 10, edge.seoul ? 3 : 5]);
   const first = originFirst + edge.offset, last = originLast + edge.offset;
-  if (at < first - 30 || at > last) return Infinity;
+  // Once the route opens, show its first bus even at distant downstream stops.
+  if (at < originFirst - 30 || at > last) return Infinity;
   if (first >= at) return first - at;
   return Math.min(last - at, ((rush && peak) || regular) / 2);
 }

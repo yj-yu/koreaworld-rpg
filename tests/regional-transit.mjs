@@ -183,8 +183,37 @@ for (const stop of ['USB193012313', 'USB193012314']) {
 }
 assert.deepEqual(tripLines(taehwa, 'USB196015415'), [null, 'ulsan-196000456']);
 assert.deepEqual(tripLines('USB196015416', taehwa), ['ulsan-196000455', null]);
+// Opposing platforms at Mureungni used to require an 85 or 258 minute detour.
+// Walking must not combine the two stop boards or reverse the one-way bus.
+const mureung = ['JEB406001568', 'JEB406001567'];
+for (const [a, b] of [mureung, mureung.toReversed()]) {
+  const trip = route(a, b, { minute: 480 });
+  assert.deepEqual(trip.ids, [a, b]);
+  assert.deepEqual(trip.legs.map(leg => leg.line), [null]);
+  assert.equal(trip.transfers, 0);
+  assert.ok(trip.minutes > 1 && trip.minutes < 2);
+  assert.deepEqual(regionalDepartures(a, 480, 1).map(x => x.line).sort(), [...points.get(a).lines].sort());
+}
+assert.deepEqual(data.walks, [...bus.walks, ...bus.oppositeStops]);
+assert.ok(bus.oppositeStops.some(pair => pair.includes('USB195026323') && pair.includes('USB195026324')));
+// Topyeong shares a name, but the two stops serve different bus numbers.
+assert.ok(!data.walks.some(pair => pair.includes('JEB406001592') && pair.includes('JEB406001593')));
 const jeju = 'jeju-405410111';
 assert.equal(names(jeju).length, 23);
+// The first bus is on the road at 08:00, still 37 minutes from Goseong.
+// Don't send a rider to catch it upstream and ride back past their own stop.
+const goseong = 'JEB406001088', sinsan = 'JEB406001057';
+const firstWait = at => regionalDepartures(goseong, at, 1).find(x => x.line === jeju).wait;
+assert.equal(firstWait(384), null);
+assert.equal(firstWait(385), 132);
+assert.equal(firstWait(480), 37);
+assert.deepEqual(route(goseong, sinsan, { minute: 480 }).ids, [goseong, sinsan]);
+// At Sinchon, boarding the same airport bus farther up the route used to
+// beat the direct trip by a floating point rounding error.
+const airport = route('JEB405000242', 'JEB405002101', { minute: 480 });
+assert.deepEqual(airport.legs.map(l => l.line), ['jeju-405410112', null]);
+assert.equal(airport.transfers, 0);
+assert.equal(airport.ids.length, new Set(airport.ids).size);
 assert.equal(data.seconds[jeju].reduce((a, b) => a + b), 142 * 60);
 assert.equal(data.lines[jeju].hours[0][1], 19 * 60 + 10, 'late short turns do not reach Namwon');
 assert.deepEqual(tripLines('JEB405002101', 'JEB406001604'), [jeju]);
