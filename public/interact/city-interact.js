@@ -184,7 +184,10 @@ export async function createCityInteract(g) {
     if (closed) { g.toast(closed); return null; }
     const receipt = fmt(T.gate, { n:sf.toLocaleString(), s });
     if (station.intercity) {
-      return await pay(sf, receipt, active) ? { origin:station, paidExtra:0 } : null;
+      if (!await pay(sf, receipt, active)) return null;
+      // A paid intercity ticket breaks the previous urban transfer chain.
+      xfer = null;
+      return { origin:station, paidExtra:0 };
     }
     if (!await pay(sf, receipt, active)) return null;
     kpRide(sf);

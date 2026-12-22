@@ -135,9 +135,8 @@ for (const minute of [480, 817]) {
   }
   ci.close();
 }
-Date.now = realNow;
 now+=120*6e4;
-globalThis.__game.hour=12;
+globalThis.__game = { weekday: 3, hour: 12 };
 const tripTicket=await ci.metroEnter(station,()=>true);
 tripTicket.metres=12000;
 const beforeExit=won;
@@ -153,4 +152,42 @@ const pass=await ci.metroEnter(mainline,()=>true);
 pass.metres=431000;
 assert.ok(await ci.metroExit(pass,mainline,()=>true));
 assert.equal(beforeRail-won,2600,'one rail ticket, no urban transfer discount or distance surcharge');
+
+// A cancelled intercity entry must not consume a recent bus transfer. A
+// paid intercity journey ends it, even if game time runs faster than Date.now.
+const saved = new Map(), passKey = 'seoulworld-rpg.kpass.v1';
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+  getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value),
+} });
+now += 120 * 6e4;
+assert.equal((await paid(bus))[0], J.fare.bus);
+const busPass = saved.get(passKey);
+assert.ok(busPass, 'the bus fare is recorded');
+now += 5 * 6e4;
+const due = J.fare.subway - J.fare.bus, funds = won;
+assert.equal(ci.metroQuote(station).sf, due);
+assert.equal(await ci.metroEnter(mainline, () => false), null);
+assert.equal(ci.metroQuote(station).sf, due);
+assert.equal(won, funds);
+won = 2599;
+assert.equal(await ci.metroEnter(mainline, () => true), null);
+assert.equal(won, 2599);
+assert.equal(ci.metroQuote(station).sf, due);
+won = funds;
+const express = await ci.metroEnter(mainline, () => true);
+express.metres = 431000;
+assert.ok(await ci.metroExit(express, mainline, () => true));
+assert.equal(funds - won, 2600);
+assert.equal(saved.get(passKey), busPass, 'intercity fare does not earn K-Pass credit');
+now += 5 * 6e4;
+tr.regional = true;
+streamer.korea = { detectRegion: () => ({ sido: '부산' }) };
+const busan = { ...station, name: '부산', regional: true };
+const cityFare = J.transitRegion['부산'].subway;
+assert.equal(ci.metroQuote(busan).sf, cityFare, 'the earlier Seoul bus cannot discount the Busan fare');
+const atBusan = won;
+assert.ok(await ci.metroEnter(busan, () => true));
+assert.equal(atBusan - won, cityFare);
+assert.notEqual(saved.get(passKey), busPass);
+Date.now = realNow;
 console.log('transit-transfer OK');

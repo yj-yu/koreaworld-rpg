@@ -65,8 +65,27 @@ export async function run({ page, device, url, side, capture }) {
     });
     await ready(() => document.querySelector('.tp-summary')?.textContent.includes('08:34'));
     await page.evaluate(() => {
-      if (innerWidth > 850 || innerHeight < 640) return;
       const content = document.querySelector('.tp-content'), bar = document.querySelector('.tp-actions');
+      if (innerWidth > 850 || (innerWidth >= 700 && innerHeight <= 580)) {
+        const actions = [...bar.querySelectorAll('button')];
+        const visible = el => {
+          const r = el.getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth &&
+            r.height >= (innerWidth > 850 ? 40 : 44) && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        };
+        if (actions.length !== 2 || !actions.every(visible) ||
+            document.querySelector('.tp-summary').getBoundingClientRect().bottom > innerHeight)
+          throw Error('Navigation buttons or arrival hidden');
+        const legs = [...content.querySelectorAll('details')];
+        for (const step of legs) step.open = true;
+        content.scrollTop = content.scrollHeight;
+        if (!actions.every(visible) || document.querySelector('.tp-steps').getBoundingClientRect().bottom >
+            content.getBoundingClientRect().bottom + 1) throw Error('Expanded itinerary clipped');
+        for (const step of legs) step.open = false;
+        content.scrollTop = 0;
+        return;
+      }
+      if (innerHeight < 640) return;
       const bottom = bar.getBoundingClientRect();
       if (bottom.bottom > innerHeight || !bottom.height) throw Error('Navigation controls below the screen');
       const route = document.querySelector('.tp-map svg');

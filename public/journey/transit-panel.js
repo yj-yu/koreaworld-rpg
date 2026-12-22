@@ -2,7 +2,7 @@
 import { createTransitRouter } from './transit-router.js';
 import { loadSubwayReal, seoulDayTag, seoulMin, hhmm } from './seoul-transit-core.js';
 
-const cities = { seoul: '수도권', incheon: '인천', busan: '부산', daegu: '대구', daejeon: '대전', gwangju: '광주', ulsan: '울산', jeju: '제주' };
+const cities = { seoul: '수도권', incheon: '인천권', busan: '부산권', daegu: '대구권', daejeon: '대전', gwangju: '광주', ulsan: '울산', jeju: '제주' };
 // Pick connected stops when changing cities, independent of the UI sort language.
 const examples = {
   seoul: ['seoul-stn', 'gangnam'], incheon: ['kr-s2801-3107', 'kr-s2801-3124'],
@@ -10,7 +10,9 @@ const examples = {
   daejeon: ['kr-s3001-104', 'kr-s3001-111'], gwangju: ['kr-s2901-117', 'kr-s2901-101'],
   ulsan: ['USB196015416', 'USB194019016'], jeju: ['JEB405002101', 'JEB406001604'],
 };
-const region = s => s.region || 'seoul';
+// The Donghae line belongs to the Busan network. Keep its six Ulsan
+// stations in that list, but open them under their local area by default.
+const region = s => s.gu === '울산' ? 'ulsan' : s.region || 'seoul';
 const tr = s => globalThis.__i18n?.on ? globalThis.__i18n.tr(s) : s;
 const name = s => globalThis.__i18n?.on ? globalThis.__i18n.name?.(s) || tr(s) : s;
 // The game translator matches units such as 분 and 회 after a numeric value.
@@ -139,7 +141,7 @@ export async function createPanel(host, seoul, back, close) {
 
   const options = new Map();
   for (const [city] of cityOptions) {
-    const list = all.filter(s => region(s) === city || (city === 'seoul' && region(s) === 'incheon'));
+    const list = all.filter(s => region(s) === city || s.region === city || (city === 'seoul' && s.region === 'incheon'));
     const freq = new Map();
     for (const s of list) freq.set(s.name, (freq.get(s.name) || 0) + 1);
     const items = list.map(s => {
@@ -250,27 +252,28 @@ export async function createPanel(host, seoul, back, close) {
     }
     const notes = [];
     if (!regional) notes.push(tr('지역 자료를 불러오지 못했습니다.'));
-    if (current) {
-      if (trip.legs.some(l => l.scheduled)) notes.push(tr('서울 일반열차는 2025년 9월 시각표 기준입니다.'));
+    const rides = trip.legs.filter(leg => leg.line);
+    if (current && rides.length) {
+      if (rides.some(l => l.scheduled)) notes.push(tr('서울 일반열차는 2025년 9월 시각표 기준입니다.'));
       notes.push(tr('대기와 환승을 포함한 추정치로 실시간 지연은 제외합니다.'));
     }
-    if (trip.legs.some(l => router.lines.get(l.line)?.partial)) notes.push(tr('일부 노선은 주요 정류장만 표시합니다.'));
-    const rail = trip.legs.some(leg => leg.line && router.lines.get(leg.line)?.mode !== 'bus');
-    if (rail) {
+    if (rides.some(l => router.lines.get(l.line)?.partial)) notes.push(tr('일부 노선은 주요 정류장만 표시합니다.'));
+    const rail = rides.filter(leg => router.lines.get(leg.line)?.mode !== 'bus');
+    if (rail.length) {
       // An interchange can have a physical entrance for only one of its lines.
-      const preview = trip.legs.some(leg => leg.line && router.lines.get(leg.line)?.mode !== 'bus' &&
-        leg.ids.some(id => {
-          const city = region(router.stations.get(id));
-          return city !== 'seoul' && city !== 'incheon' && !entries?.get(id)?.lines.includes(leg.line);
-        }));
+      const preview = rail.some(leg => leg.ids.some(id => {
+        const city = region(router.stations.get(id));
+        return city !== 'seoul' && city !== 'incheon' && !entries?.get(id)?.lines.includes(leg.line);
+      }));
       notes.push(tr(preview
         ? '게임에서 탑승할 수 없는 역이나 노선이 포함됩니다.'
         : '탑승과 결제는 역에서 진행하세요.'));
     }
     info.textContent = notes.join(' ');
-    if (rail) {
-      button(actions, '출발역 길안내', () => guide(from.value), 'tp-primary');
-      button(actions, '도착역 길안내', () => guide(to.value));
+    if (rail.length || !rides.length) {
+      const atStation = id => rail.length && router.stations.get(id).lines.some(l => router.lines.get(l)?.mode !== 'bus');
+      button(actions, atStation(from.value) ? '출발역 길안내' : '출발지 길안내', () => guide(from.value), 'tp-primary');
+      button(actions, atStation(to.value) ? '도착역 길안내' : '도착지 길안내', () => guide(to.value));
       return;
     }
     const pos = globalThis.__game?.st?.pos, [x, z] = gameXZ(from.value);
@@ -302,23 +305,33 @@ export async function createPanel(host, seoul, back, close) {
         for (const [id, stop] of entries) physical.set(stop.id, id);
       }
       const get = id => router.stations.get(router.resolve(physical.get(id) || id));
+      // A missing stop (e.g. an intercity-only ID or unloaded regional
+      // data) must never be replaced with an unrelated example journey.
+      const fromId = target?.from ?? current?.id;
+      const toId = typeof target === 'string' ? target : target?.to;
+      const requestedFrom = get(fromId), requestedTo = get(toId);
+      if ((fromId != null && !requestedFrom) || (toId != null && !requestedTo)) {
+        root.hidden = true;
+        return false;
+      }
       const p = globalThis.__game?.st?.pos;
       const nearest = p && router.near(origin.lat - p.z / origin.kz, origin.lon + p.x / origin.kx, 1, 20000)[0]?.station;
-      const start = get(target?.from) || get(current?.id) || nearest || router.stations.get('seoul-stn') || all[0];
+      const start = requestedFrom || nearest || router.stations.get('seoul-stn') || all[0];
       fromCity.value = region(start);
       fill(from, fromCity.value, start.id);
       const bus = start.lines.find(l => router.lines.get(l)?.mode === 'bus' && router.lines.get(l)?.towards !== start.id);
       const [a, b] = examples[fromCity.value];
-      const end = get(target?.to || target) || router.stations.get(router.lines.get(bus)?.towards)
+      const end = requestedTo || router.stations.get(router.lines.get(bus)?.towards)
         || get(start.id === router.resolve(b) ? a : b);
       toCity.value = end ? region(end) : fromCity.value;
       fill(to, toCity.value, end?.id);
-      if (from.value === to.value) to.selectedIndex = (to.selectedIndex + 1) % to.length;
+      if (!requestedTo && from.value === to.value) to.selectedIndex = (to.selectedIndex + 1) % to.length;
       setClock();
       root.hidden = false;
       refresh();
       root.scrollTop = body.scrollTop = route.scrollTop = 0;
       from.focus({ preventScroll: true });
+      return true;
     },
     hide() { root.hidden = true; },
     remove() { root.remove(); },

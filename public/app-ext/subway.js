@@ -523,7 +523,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     mkEl('span', { textContent: local('노선도') }, map);
   }
   const planButton = $('#sm-plan'), card = $('.sm-card');
-  let panel, request = 0;
+  let panel, request = 0, wasInside = false;
   async function openPlanner(target) {
     if (!J.planner || !planButton) return;
     if (!mOpen && !toggleModal(true)) return;
@@ -533,7 +533,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     const back = () => {
       card.style.display = '';
       panel?.hide();
-      planButton.focus?.();
+      (planButton.hidden ? closeBtn : planButton).focus?.();
     };
     try {
       const mod = await J.planner();
@@ -543,7 +543,15 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
         if (key !== request) { view.remove(); return; }
         panel = view;
       }
-      panel.show(target, O, underground?.catalog || stations, underground?.active?.station);
+      const current = underground?.active?.station;
+      const live = current?.regional ? stations.concat(underground.catalog) : stations;
+      const origin = current?.intercity ? current.connection || current : current;
+      if (!panel.show(target, O, live, origin)) {
+        planButton.disabled = false;
+        back();
+        onToast?.(local('검색 결과가 없습니다'));
+        return;
+      }
       card.style.display = 'none';
     } catch (err) {
       console.warn('Transit planner', err);
@@ -697,7 +705,8 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
       D.exitPointerLock?.();
       platformBtn.hidden=!!underground?.active;
       if (planButton) planButton.hidden = !!underground?.active?.station.intercity;
-      if (underground?.active) { selL='ALL'; sInp.value=sQ=''; }
+      if (underground?.active || wasInside) { selL='ALL'; sInp.value=sQ=''; }
+      wasInside = !!underground?.active;
       if (walk || D.body.classList.contains('explore')) {
         const title = $('.sm-title');
         const station = underground?.active?.station || (nearD < 45 ? nearSt : null);

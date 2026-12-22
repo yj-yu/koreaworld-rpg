@@ -54,7 +54,7 @@ try {
       return true;
     } };
     // No scene is rendered. The real timetable still requires each original station object.
-    const { departures } = createMetroWalk({ stations, services, ground: () => 0, T: { Vector3: class {} },
+    const { departures } = createMetroWalk({ stations, services, origin, ground: () => 0, T: { Vector3: class {} },
       interact: () => ({ metroQuote: () => ({ closed: window.serviceClosed }) }) });
     const network = { ...city, departures, rideTo: s => record.ridden.push(s.id), openPlanner: arg => record.plans.push(arg) };
     const G = window.__game = { st: { pos, mode: 'walk' }, manifest: { origin }, map: {}, traffic: {},
@@ -207,7 +207,7 @@ try {
   // Use the real directions module for both the raw and expanded capital
   // network. A route may set navigation only, never move or charge the rider.
   const panel = await page.evaluate(async () => {
-    const { createPanel } = await import('/journey/transit-panel.js');
+    const { createPanel, loadRegional } = await import('/journey/transit-panel.js');
     const game = window.__game, city = await game.ensureSubway();
     const raw = await (await fetch('/data/subway-stations.json')).json();
     const host = document.createElement('div');
@@ -226,6 +226,7 @@ try {
         const fields = host.querySelectorAll('.tp-stops select');
         const buttons = [...host.querySelectorAll('.tp-actions button')];
         records.push({ from: fields[1].value, to: fields[3].value, count: fields[1].length,
+          cities: [fields[0].value, fields[2].value],
           info: host.querySelector('.tp-info').textContent, buttons: buttons.map(b => b.textContent) });
         await buttons[action].onclick();
       }
@@ -237,9 +238,40 @@ try {
       [{ from: 'kr-i26k6-8001', to: 'kr-i26k6-8005' }, null, 1],
       [{ from: 'kr-s2801-3107', to: 'kr-s2801-3124' }, null, 1],
     ]);
+    // A station-to-stop walk has no bus ride. Check both directions of
+    // every link, including transfers between opposite sides of a road.
+    const region = await loadRegional();
+    const paths = region.walks.flatMap(([a, b]) => [[{ from: a, to: b }, null, 1], [{ from: b, to: a }, null, 0]]);
+    const walks = await collect(city, paths);
+    const ulsan = region.stations.filter(s => s.gu === '울산' && s.region === 'busan');
+    const [mixed] = await collect(city, [[{ from: 'kr-i26k6-8018', to: 'USB194019016' }, null, 1]]);
+    const view = await createPanel(host, city, () => {}, () => {});
+    const show = target => view.show(target, game.manifest.origin, city.stations);
+    show({ from: 'kr-i26k6-8023', to: 'kr-i26k6-8001' });
+    const [startCity, startStop, endCity, endStop] = host.querySelectorAll('.tp-stops select');
+    const shared = ulsan.filter(s => [startStop, endStop].every(field =>
+      [...field.options].some(option => option.value === s.id))).length;
+    const cities = [startCity.value, endCity.value];
+    const invalid = ['rail-9', { from: 'rail-9' }, { to: 'missing' }].map(target => {
+      show({ from: 'seoul-stn', to: 'ov-113' });
+      return show(target) === false && host.querySelector('.tp-panel').hidden;
+    });
+    show({ from: 'seoul-stn', to: 'seoul-stn' });
+    const same = host.querySelector('.tp-summary').textContent;
+    view.remove();
     await window.__i18n.enable();
     const [capital] = await collect(city, [[{ from: 'seoul-stn', to: 'ov-113' }, null, 1]]);
-    return { regional, preview, incheon, capital, closed, nav, moves, pos, after: game.st.pos };
+    const guided = { closed, nav: [...nav], moves: [...moves], pos, after: { ...game.st.pos } };
+    const [englishWalk] = await collect(city, [[{ from: 'kr-i26k6-8023', to: 'USB193012313' }, null, 1]]);
+    // A bus trip starting at the platform still has its travel action.
+    const from = 'USB196015416', to = 'USB196040205';
+    const { lat, lon } = region.stations.find(s => s.id === from);
+    const o = game.manifest.origin;
+    Object.assign(game.st.pos, { x: (lon - o.lon) * o.kx, z: (o.lat - lat) * o.kz });
+    const [bus] = await collect(city, [[{ from, to }, null, 0]]);
+    bus.moves = moves;
+    return { regional, preview, incheon, capital, walks, invalid, same, bus, shared, cities, mixed, englishWalk,
+      stopName: nav.at(-1).name, ...guided };
   });
   assert.equal(panel.regional.from, 'kr-s2601-119');
   assert.equal(panel.regional.to, 'kr-s2602-203');
@@ -252,8 +284,26 @@ try {
   assert.equal(panel.nav[2].name, '인천시청');
   assert.equal(panel.capital.count, count);
   assert.deepEqual(panel.capital.buttons, ['Guide to origin', 'Guide to destination']);
-  assert.deepEqual([panel.nav[3].x, panel.nav[3].z], exit);
-  assert.equal(panel.closed, 4);
+  assert.deepEqual([panel.nav.at(-1).x, panel.nav.at(-1).z], exit);
+  assert.ok(panel.walks.length >= 28);
+  for (const link of panel.walks) {
+    assert.deepEqual(link.buttons, ['출발지 길안내', '도착지 길안내'], link.from + ' → ' + link.to);
+    assert.doesNotMatch(link.info, /탑승과 결제/);
+    assert.equal(link.cities[0], link.cities[1], link.from + ' → ' + link.to);
+  }
+  assert.equal(panel.shared, 6, 'Ulsan stops on the Donghae line appear in both regions');
+  assert.deepEqual(panel.cities, ['ulsan', 'busan']);
+  assert.deepEqual(panel.mixed.cities, ['ulsan', 'ulsan']);
+  assert.deepEqual(panel.mixed.buttons, ['출발역 길안내', '도착지 길안내']);
+  assert.equal(panel.nav.length, panel.walks.length + 5);
+  assert.deepEqual(panel.invalid, [true, true, true]);
+  assert.equal(panel.same, '출발지와 목적지가 같습니다.');
+  assert.deepEqual(panel.englishWalk.buttons, ['Guide to origin', 'Guide to destination']);
+  assert.equal(panel.stopName, 'Taehwagang, stop 1');
+  assert.deepEqual(panel.bus.buttons, ['Travel this route', 'Jump to destination']);
+  assert.equal(panel.bus.moves.length, 2);
+  assert.ok(Array.isArray(panel.bus.moves[0]) && panel.bus.moves[1] > 0, 'bus ride advances the clock');
+  assert.equal(panel.closed, panel.walks.length + 5);
   assert.deepEqual(panel.pos, panel.after);
   assert.deepEqual(panel.moves, []);
   assert.deepEqual((await snapshot()).debits, []);

@@ -4,7 +4,7 @@
 
 ## 한국어
 
-경로 안내에서 수도권 노선망과 함께 읽는 [지역 자료](../public/data/regional-transit.json)에는 역 374곳과 버스 정류소 294곳이 있다. 부산 1~4호선, 부산김해경전철, 동해선, 대구 1~3호선, 대경선, 대전 1호선, 광주 1호선, 인천 1~2호선이 들어 있다. 서울 1, 7호선은 온수, 공항철도는 김포공항에서 인천 방면으로 이어진다. 재사용하는 경계역 두 곳은 수도권 자료에만 있다.
+경로 안내에서 수도권 노선망과 함께 읽는 [지역 자료](../public/data/regional-transit.json)에는 역 374곳과 버스 정류소 294곳이 있다. 부산 1~4호선, 부산김해경전철, 동해선, 대구 1~3호선, 대경선, 대전 1호선, 광주 1호선, 인천 1~2호선이 들어 있다. 서울 1, 7호선은 온수, 공항철도는 김포공항에서 인천 방면으로 이어진다. 재사용하는 경계역 두 곳은 수도권 자료에만 있다. 동해선 서생부터 태화강까지 여섯 역은 부산권과 울산에서 모두 검색할 수 있다. 해당 역을 직접 열면 울산으로 표시한다.
 
 이 중 인천 88개 역과 93개 구간은 수도권 자료와 겹쳐 같은 역으로 연결한다. 게임에서 역 입구를 찾을 수 있는 곳은 인천 88곳과 부산 96곳, 대구 55곳, 광주 20곳, 대전 22곳이다. 나머지 93곳은 경로 안내만 지원한다. 지역 역은 게임의 첫 번째 출입구를 기준으로 안내하며 이 중 다섯 곳은 추정 위치다. 부산 동래처럼 역이 있어도 일부 노선만 탈 수 있다. 대구 1호선과 2호선에는 게임 속 열차가 정차하지 않는 역이 각각 네 곳씩 있다. 길찾기 화면에서 해당 구간을 확인할 수 있다.
 
@@ -24,6 +24,8 @@ The [regional file](../public/data/regional-transit.json) contains 374 rail stat
 The planner reuses 88 stations and 93 links already in the capital network for Incheon. In-game stations cover those 88 plus 96 in Busan, 55 in Daegu, 20 in Gwangju and 22 in Daejeon. The remaining 93 stations support directions only. Regional guidance uses each station’s first entrance in the game, including five estimated locations. An entrance does not imply service on every line at that station. For example, Dongnae in Busan has only part of its service in the game. Daegu lines 1 and 2 each have four stops missing from the in-game train pattern. The planner flags affected journeys.
 
 The 20 directional bus patterns cover selected services on Ulsan 5001 to 5005 and Jeju 101, 102, 111, 181 and 182. Jeju 102 has two branches in each direction at Hagwi. Short turns, temporary and additional night services and other branches may be absent. Distinct platforms keep their stop IDs. Selected walking connections, including Taehwagang rail to the two Ulsan 5001 platforms, use estimated distances and times. Pedestrian crossings and step-free access have not been surveyed.
+
+The six Donghae stations from Seosaeng to Taehwagang appear in both the Busan area and Ulsan lists. Opening one directly selects Ulsan.
 
 ### Estimates and source facts
 

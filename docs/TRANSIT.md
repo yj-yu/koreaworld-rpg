@@ -6,6 +6,8 @@
 
 게임에서 U를 누른 뒤 **대중교통 길찾기**를 선택한다. 휴대폰(I)의 지하철 앱에서도 열 수 있다. 출발지, 목적지, 운행일, 출발 시각을 고르고 최단 시간과 최소 환승을 비교한다. 구간을 펼치면 중간 정차 지점이 보인다. 예를 들어 평일 08:00에 서울역에서 강남까지 최소 환승을 선택하면 사당에서 4호선과 2호선을 갈아탄다. 운행이 없을 때는 노선만 미리 볼 수 있다.
 
+태화강역에서 바로 앞 정류소까지처럼 걷기만 하는 경로는 **출발지 길안내**와 **도착지 길안내**로 위치만 표시한다. 도시간 철도역 안에서 U를 누르면 별도의 [도시간 철도 노선도](metro-platforms/intercity.md)가 열린다. 도시간 열차표를 결제하면 앞선 시내 교통의 환승 할인이 끝난다. 결제를 취소하거나 잔액이 부족하면 할인 기회가 유지된다.
+
 철도 구간이 포함되면 **출발역 길안내** 또는 **도착역 길안내**로 지도에 위치를 표시한다. 승차와 결제는 역에서 진행한다. 경로를 보거나 위치를 표시해도 캐릭터 위치와 시각, 잔액은 바뀌지 않는다. 게임에 승강장이 없는 역이나 노선을 지나는 경로에는 별도 안내가 나온다. 버스만 이용하는 경로에서는 출발지나 목적지로 바로 이동할 수 있다. 출발지 근처에서 운행 중인 경로로 이동하면 깃든 시민의 시계가 예상 소요 시간만큼 흐른다.
 
 - 수도권 25개 노선의 661개 역과 782개 구간을 사용한다. 기존 역 순서를 보존하고 서울과 인근 310개 역, 393개 구간에 해당하는 자료를 대조한다. 응암순환 방향, 2호선 지선과 운행 계통을 구분한다. 예를 들어 1호선 연천에서 인천까지는 직통이지만 신창까지는 열차를 갈아타야 한다. 수서와 서울역 사이에 GTX-A 직통 구간은 없다. 경의중앙선 신촌과 2호선 신촌은 별개다.
@@ -23,6 +25,8 @@
 ## English
 
 Press U, then **Transit directions**, or open the subway app on the phone (I). Choose the two stops, service day and time. Compare the fastest trip with the fewest transfers. Expand each leg for intermediate stops. For example, choose fewest transfers from Seoul Station to Gangnam at 08:00 on a weekday to change from Line 4 to Line 2 at Sadang. Outside operating hours, the panel can still preview the route.
+
+On a walking route such as Taehwagang Station to the bus stop outside, both buttons set a map marker. Inside an intercity station, U opens the separate [intercity rail map](metro-platforms/intercity.md). Paying for an intercity ticket ends the previous local transfer discount. Cancelling or running out of funds preserves eligibility.
 
 For rail trips, **Guide to origin** and **Guide to destination** mark a location on the map. Board and pay at the station. Neither previewing a route nor setting directions changes your position, time or wallet. The panel flags stops and lines without playable platforms. On bus-only routes, you can jump to either endpoint. Taking an available route near its origin advances the possessed citizen’s clock by the estimated duration.
 
