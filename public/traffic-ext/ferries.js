@@ -16,6 +16,7 @@
 import { carFerry } from './boat-models.js';
 import { boatGeo, boatMaterial, fineOn, litAt } from './boat-geometry.js';
 import { createFerryCars } from './ferry-cars.js';
+import { SHAPES, solidsOf } from './moving-solids.js';
 const { hypot, sin, cos, atan2, min, max, sqrt, PI } = Math;
 
 // hull half length and half width the bake checks on water (the model hull is 40 x 11 m; the thin ramps reach 23.4 m and may overhang the quay)
@@ -132,6 +133,7 @@ export function createFerries({ THREE, scene, assetUrl }) {
   const ground = (x, z) => { const g = G(); return g?.streamer?.hasTerrainAt?.(x, z) && g.heightAt ? g.heightAt(x, z) : null; };
   const hour = () => ferryHour(G());
   let clock = 0;
+  const bodies = new Map(); // solid hull of each ferry in view, by route
   // point, heading and distance along a polyline of [x, z] at fraction f of its length
   const along = (pts, f) => {
     let L = 0; for (let k = 1; k < pts.length; k++) L += hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
@@ -163,7 +165,8 @@ export function createFerries({ THREE, scene, assetUrl }) {
   api.update = (dt, P, tod) => {
     if (!R.length || !P) return;
     clock += dt; cars.begin();
-    const h = hour(), on = inService(h) && !gale() && !fogHold();
+    const h = hour(), on = inService(h) && !gale() && !fogHold(), solids = solidsOf();
+    for (const b of bodies.values()) b.seen = false;
     let nf = 0, dNear = 1e9; const queued = [], aboard = [];
     for (const r of R) {
       // near enough to see: any route point within SHOW_R
@@ -175,7 +178,9 @@ export function createFerries({ THREE, scene, assetUrl }) {
       // the bake keeps the route on water in both the online and the offline render; if the browser still draws land under the hull
       // (a render the bake did not see), the ferry is hidden and so is everything on its deck (cars at deck height with no hull would float)
       const g = G(), seaOK = !g?.streamer?.hasTerrainAt?.(fx, fz) || !g.coverAt || g.coverAt(fx, fz) === 3, shown = seaOK && nf < 4;
-      if (shown) { Q.setFromAxisAngle(Yax, yaw); V.set(fx, bob, fz); M.compose(V, Q, S1); FM.setMatrixAt(nf++, M); dNear = min(dNear, hypot(fx - P.x, fz - P.z)); }
+      if (shown) { Q.setFromAxisAngle(Yax, yaw); V.set(fx, bob, fz); M.compose(V, Q, S1); FM.setMatrixAt(nf++, M);
+        if (solids) { let b = bodies.get(r); if (!b) bodies.set(r, b = solids.add(SHAPES.carFerry)); solids.move(b, fx, bob, fz, sin(yaw), cos(yaw)); b.seen = true; }
+        dNear = min(dNear, hypot(fx - P.x, fz - P.z)); }
       // a car on the deck: drawn and counted only with its ferry
       const deckCar = (x, z, hd, seed, roll) => { if (!shown) return 0; cars.put(x, DECK_Y + bob, z, hd, seed, roll); return 1; };
       const sy = sin(yaw), cy = cos(yaw), toW = (lx, lz) => [fx + cy * lx + sy * lz, fz - sy * lx + cy * lz];
@@ -218,6 +223,7 @@ export function createFerries({ THREE, scene, assetUrl }) {
       }
       queued.push(nq); aboard.push(na);
     }
+    for (const b of bodies.values()) if (!b.seen) b.on = false;
     if (nf) {
       const hi = dNear < FERRY_FINE && fineOn(scene), l = hi && details ? 2 : dNear < FERRY_NEAR ? 0 : 1;
       if (hi && !asked) { asked = true; import('./boat-details.js').then(m => { details = m; }).catch(e => console.warn('[ferries]', e)); }
@@ -227,7 +233,7 @@ export function createFerries({ THREE, scene, assetUrl }) {
     api.stats = { routes: R.length, ferries: nf, cars: cars.count, queued, aboard, hour: h, on };
   };
   api.meshes = [FM, SM]; api.cars = cars;
-  api.dispose = () => { disposed = true; cars.dispose(); for (const m of [FM, SM]) { scene.remove(m); m.geometry.dispose(); } fGeo.forEach(g => g?.dispose()); mat.dispose(); fMat.dispose(); };
+  api.dispose = () => { disposed = true; cars.dispose(); for (const b of bodies.values()) solidsOf()?.remove(b); for (const m of [FM, SM]) { scene.remove(m); m.geometry.dispose(); } fGeo.forEach(g => g?.dispose()); mat.dispose(); fMat.dispose(); };
   if (globalThis.__game) globalThis.__game.ferries = api;
   return api;
 }

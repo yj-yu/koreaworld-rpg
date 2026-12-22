@@ -5,8 +5,9 @@ import { garagePicker } from '../ui/transport.js';
 import { placeVehicle, stepOut } from './fleet-boarding.js';
 import { carLevels, lightLevel } from './fleet-light.js';
 import { thrust } from './fleet-thrust.js';
-import makeAircraft from './fleet-aircraft.js';
+import makeAircraft, { AIR_FUEL, airUse } from './fleet-aircraft.js';
 import makeDamage from './fleet-damage.js';
+import { HULLS, fall } from './fleet-contacts.js';
 // 노면 붙잡는 힘(마른 길 1, 손으로 모는 차만): 빗길, 젖은 길 GRIP.wet(교통안전공단 2006~09 ABS 31개 차종 시속 100 km 급제동 마른 44.7, 젖은 48.9 m),
 //   눈길(눈 오는 중이나 3 cm 넘게 쌓임) GRIP.snow(추정: 눈길 마찰계수 0.3~0.4 / 마른 0.8로 흔히 듦), 언 길(weather.icy) GRIP.ice(교통안전공단 2022 시속 60 km 승용차 마른 10.1, 빙판 49.9 m).
 //   제동 감속, 회전 붙잡는 힘(steerRoad gk)에 곱하고, 가속은 바퀴가 헛돌아 min(1, 2 x 붙잡는 힘)(추정)
@@ -69,7 +70,7 @@ export const KML = { scooter_125: 40, truck_1t: 9, kcar_box: 13, sedan_mid: 10, 
 // 연료통(L): 차마다 따로(흔한 국산 차 제원 어림, 추정): 준중형 50, 대형 세단 70, 준중형 SUV 54, 중형 SUV 67, 박스형 경차 38, 1톤 탑차 65,
 //   125cc 스쿠터 8, LPG 중형 택시 54(64 L 용기에 85 %까지만 채움). 남은 양도 차마다 따로 localStorage(FUEL.keyBy)에
 export const TANK = { sedan_c: 50, sedan_l: 70, suv_c: 54, suv_mid: 67, kcar_box: 38, truck_1t: 65, scooter_125: 8, sedan_mid: 54 };
-export const tankOf = id => TANK[id] ?? FUEL.tank;
+export const tankOf = id => TANK[id] ?? AIR_FUEL[id]?.tank ?? FUEL.tank;
 /** 달린 거리 m만큼 쓴 연료(L), T는 기온(도, 없으면 추위 없음), id는 차, v는 속도(m/s) */
 export const fuelUse = (m, T, id, v) => Math.abs(m) / 1000 / (KML[id] ?? FUEL.kmL) * coldK(T) * hotK(T) * speedK(v);
 // 공회전: 서 있어도 시동이 걸려 있으면 휘발유 승용차는 10분에 130~170 cc를 쓴다(교통안전공단 에코 드라이브 10계명, 이투데이 2026 인용) -> 시간당 0.9 L.
@@ -97,6 +98,13 @@ const fuelLoad = () => { try { const v = +globalThis.localStorage?.getItem(FUEL.
 const fuelMap = () => { try { const o = JSON.parse(globalThis.localStorage?.getItem(FUEL.keyBy) || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
 export const fuelLoadBy = id => { const v = +fuelMap()[id], t = tankOf(id); return Number.isFinite(v) && v >= 0 ? Math.min(t, v) : id === 'sedan_c' ? Math.min(t, fuelLoad()) : t; };
 export const fuelSaveBy = (id, l) => { try { const o = fuelMap(); o[id] = +(+l).toFixed(2); globalThis.localStorage?.setItem(FUEL.keyBy, JSON.stringify(o)); } catch {} };
+// 기체가 부딪혀 상했을 때(35 % 아래는 fleet-damage.js 의 불 경고가 대신한다)
+const AIR_FUEL_MSG = {
+  low: '⛽ 연료가 10 % 아래예요. 남은 연료로 약 {m}분 날 수 있어요. 공항에 내려 급유하세요',
+  empty: '⛽ 연료가 떨어져 엔진이 멈췄어요. 활공하며 평평한 곳에 내리세요',
+  heli: '⛽ 연료가 떨어져 엔진이 멈췄어요. 로터가 바람에 돌며 천천히 내려가요. 빈 땅으로 가세요',
+};
+const AIR_HIT = '💥 기체가 부딪혔어요. 내구도 {n}%';
 export default function make(__lib) {
 const { THREE, FleetSpecs, FLEET_ORDER, setFleetSpecs, steerRoad, fleetBrake, fleetNight, FleetModels, disposeObject3D, getSh, axes, fmt } = __lib;
 const { createAircraft, loadAircraft, createParachute, updateAircraft } = makeAircraft(__lib), { createCarDamage } = makeDamage(__lib);
@@ -112,10 +120,22 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
   const damage = createCarDamage({ scene, st, onToast, onWreck: () => onModeChange?.('wreck') });
   damage.onRepair = () => selectVehicle(currentId, true);
   st.car.onHit = (imp, nx, nz, percent) => {
-    if (isAir(currentId)) return;
+    const hp = st.car.hp ?? 100;
     damage.hit(imp, nx, nz, percent);
+    if (isAir(currentId)) {
+      const left = Math.round(st.car.hp ?? 100);
+      if (percent == null && left < Math.round(hp) && left >= 35) onToast?.((globalThis.__i18n?.tr?.(AIR_HIT) ?? AIR_HIT).replace('{n}', left));
+      return;
+    }
     if (imp > 6 && FleetSpecs[currentId].kind === 'moto' && st.mode === 'drive' && !st.car.raceMode)
       st.car.eject = { imp, nx, nz };
+  };
+  // 하늘에 두고 내렸거나 터진 기체는 떨어진다
+  let loose = false;
+  // 기체가 앉을 수 있는 바닥: 땅, 도로, 다리, 배의 갑판, 건물 지붕
+  const padAt = (x, z) => {
+    const y = st.car.pos.y, s = sAt(x, z, y, 1.8), r = y > s + 1 ? coll?.roofAt?.(x, z, y, .6) ?? -Infinity : -Infinity;
+    return max(s, r);
   };
   const isAir = id => { const k = FleetSpecs[id]?.kind; return k === 'plane' || k === 'heli'; };
   // 두 하향등과 후미등의 노면 반사를 한 번에 그린다. 우측 갓길 쪽을 조금 더 멀리 비추고 가장자리를 서서히 감쇠한다.
@@ -216,7 +236,8 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       root.remove(model); disposeObject3D(model);
       attach(FleetModels.create(id));
     }, () => {});
-    const c = st.car; Object.assign(c, { id, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0, impactAir: false, eject: null, kickX: 0, kickZ: 0, spin: 0 });
+    const c = st.car; Object.assign(c, { id, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0, impactAir: false, eject: null, kickX: 0, kickZ: 0, spin: 0, drift: 0, agl: 0, smoke: HULLS[id]?.smoke });
+    loose = false;
     const g = sAt(c.pos.x, c.pos.z, c.pos.y);
     if (!isAir(id) || c.pos.y < g) c.pos.y = g;
     root.position.copy(c.pos); root.rotation.set(0, c.yaw, 0);
@@ -258,6 +279,23 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     return true;
   }
 
+  // 지금 모는 차나 기체의 연료통으로 바꾼다. 앞서 몰던 것의 남은 양은 적어 둔다
+  function fuelSlot(c) {
+    if (c._fid === currentId) return;
+    const keep = c._fid == null && Number.isFinite(c.fuel);
+    if (c._fid && Number.isFinite(c.fuel)) fuelSaveBy(c._fid, c.fuel);
+    c._fid = currentId; c.tank = tankOf(currentId); c.fuel = keep ? min(c.tank, c.fuel) : fuelLoadBy(currentId);
+  }
+  // 기체의 연료: 거리가 아니라 엔진을 돌린 시간만큼 준다
+  function burnAir(c, dt) {
+    const f0 = c.fuel, warn = c.tank * FUEL.warn, tr = m => globalThis.__i18n?.tr?.(m) ?? m;
+    c.fuel = max(0, f0 - airUse(currentId, dt, c.burn));
+    if (f0 > warn && c.fuel <= warn) onToast?.(tr(AIR_FUEL_MSG.low).replace('{m}', Math.round(c.fuel / airUse(currentId, 60))));
+    if (f0 > 0 && c.fuel <= 0) onToast?.(tr(currentId === FC[6] ? AIR_FUEL_MSG.heli : AIR_FUEL_MSG.empty));
+    if ((c._fs = (c._fs || 0) + dt) > 5 || f0 > 0 && !c.fuel) { c._fs = 0; fuelSaveBy(currentId, c.fuel); }
+    if ((c._fg = (c._fg || 0) + dt) > .5 || c._fgOn !== 3) { c._fg = 0; c._fgOn = 3; fuelGauge(true, c.fuel, c.tank); }
+  }
+
   function updateGroundVehicle(dt, keys, velVec) {
     const c = st.car, spec = FleetSpecs[currentId]; c.nitro ??= 1;
     if (c.wrecked || c.raceLock) c.kickX = c.kickZ = c.spin = 0;
@@ -271,7 +309,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     }
     const weak = (c.hp ?? 100) < 30 ? .62 : 1, ai = c.ai, gk = ai ? 1 : roadGrip();
     if (gk < .5 && c._gw !== gk && abs(c.speed) > 3) { c._gw = gk; onToast?.(GRIP_MSG[gk <= GRIP.ice ? 'ice' : 'snow']); }
-    c.vid = currentId; const fuelOn = !parked && !c.raceMode && !c.raceLock && !NO_FUEL.has(currentId); if (fuelOn && c._fid !== currentId) { const keep = c._fid == null && Number.isFinite(c.fuel); if (c._fid && Number.isFinite(c.fuel)) fuelSaveBy(c._fid, c.fuel); c._fid = currentId; c.tank = tankOf(currentId); c.fuel = keep ? min(c.tank, c.fuel) : fuelLoadBy(currentId); }
+    c.vid = currentId; const fuelOn = !parked && !c.raceMode && !c.raceLock && !NO_FUEL.has(currentId); if (fuelOn) fuelSlot(c);
     const evOn = c.ev = !c.raceMode && !c.raceLock && EV.has(currentId); if (evOn && c._bid !== currentId) { const keep = c._bid == null && Number.isFinite(c.batt); if (c._bid && Number.isFinite(c.batt)) battSaveBy(c._bid, c.batt); c._bid = currentId; c.cap = capOf(currentId); c.maxKW = BATT_BY[currentId]?.[2] ?? 0; c.batt = keep ? min(c.cap, c.batt) : battLoadBy(currentId); }
     // 자동 주행(traffic autopilot): 조향,가속,제동을 아날로그 값으로 넣는다. 방향키를 누르면 즉시 수동으로 돌아간다.
     if (ai) { if (acc || brk || side || hand) { c.ai = null; c.onTakeover?.(); } else { steerIn = ai.st / spec.steer; acc = ai.a; brk = ai.b; } }
@@ -364,6 +402,10 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     if (currentId === FC[8] && activeModel) thrust(activeModel, boost && spd > 8 ? min(1, spd / 45) : 0, boost && acc, dt, UI.fltN);
   }
 
+  function pose(c) {
+    root.position.copy(c.pos); root.rotation.set(0, 0, 0); root.rotateY(c.yaw); root.rotateX(c.pitch || 0);
+    root.rotateZ((isAir(currentId) ? -1 : 1) * (c.roll || 0));
+  }
   function clearView(){
     st.airView?.dispose();
     st.airView=null;
@@ -401,9 +443,30 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       return;
     }
     // 세워 둔 차가 멀리(1.2 km 밖) 있으면 그리지 않는다. 시청에서 9 km 밖 주차 차가 모바일 draw call 7개를 쓰고 있었다
-    if (st.mode !== 'drive') { st.car.kickX = st.car.kickZ = st.car.spin = 0; root.position.copy(st.car.pos); root.visible = (st.car.pos.x - st.pos.x) ** 2 + (st.car.pos.z - st.pos.z) ** 2 < 1.44e6; return; }
+    if (st.mode !== 'drive') {
+      const c = st.car;
+      if (c.vy > 0) loose = isAir(currentId); // 터지며 들썩인 기체도 다시 내려앉는다
+      if (loose) {
+        const imp = fall(c, dt, padAt, FleetSpecs[currentId].kind === 'plane', coll, currentId);
+        if (imp) { loose = false; if (imp > 6) damage.hit(imp * 1.5); }
+        clampWorld(c.pos); c.agl = c.pos.y - padAt(c.pos.x, c.pos.z);
+        pose(c);
+      } else c.kickX = c.kickZ = c.spin = 0;
+      root.position.copy(c.pos); root.visible = (st.car.pos.x - st.pos.x) ** 2 + (st.car.pos.z - st.pos.z) ** 2 < 1.44e6; return;
+    }
     root.visible = true;
-    if (isAir(currentId) && activeModel) updateAircraft(root, currentId, st.car, keys, dt, (x, z) => sAt(x, z, st.car.pos.y, 1.8), clampWorld, velVec, coll, FleetSpecs[currentId]);
+    if (isAir(currentId) && activeModel) {
+      const c = st.car;
+      if (c.wrecked) {
+        const fx = -sin(c.yaw), fz = -cos(c.yaw);
+        c.kickX = (c.kickX || 0) + fx * c.speed; c.kickZ = (c.kickZ || 0) + fz * c.speed; c.speed = 0;
+        fall(c, dt, padAt, FleetSpecs[currentId].kind === 'plane', coll, currentId); clampWorld(c.pos); velVec.set(c.kickX, c.vy, c.kickZ); pose(c);
+      } else {
+        c.vid = currentId; c.ev = false; fuelSlot(c);
+        updateAircraft(root, currentId, c, keys, dt, padAt, clampWorld, velVec, coll, FleetSpecs[currentId]);
+        burnAir(c, dt);
+      }
+    }
     else updateGroundVehicle(dt, keys, velVec);
     if(st.airPilot) {
       const c=st.car, h=c.pos.y-sAt(c.pos.x,c.pos.z,c.pos.y);
@@ -460,13 +523,17 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       clearView();
       st.airPilot=null;
       const {pos,yaw}=st.car;
-      const bail=isAir(currentId) && pos.y>sAt(pos.x,pos.z,pos.y)+6;
-      st.car.drift=st.car.speed=0;
+      const c=st.car, bail=isAir(currentId) && pos.y>padAt(pos.x,pos.z)+6;
+      if (isAir(currentId) && pos.y>padAt(pos.x,pos.z)+.5) {
+        loose=true;
+        c.kickX=(c.kickX||0)-sin(yaw)*c.speed; c.kickZ=(c.kickZ||0)-cos(yaw)*c.speed;
+      }
+      c.drift=c.speed=0;
       if (bail) {
         st.pos.set(pos.x-cos(yaw)*2.5,pos.y-1.5,pos.z+sin(yaw)*2.5);
         st.onGround=false;
         st.vy=-2;
-      } else stepOut(st,sAt,coll);
+      } else stepOut(st,sAt,coll,isAir(currentId) ? max(2.2, FleetSpecs[currentId].body*.5+.6) : 2.2);
       return bail;
     },
     prepareTaxi: () => FleetModels.hasFleetModel('sedan_mid') ? undefined : FleetModels.loadFleetFull(),

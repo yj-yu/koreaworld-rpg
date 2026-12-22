@@ -7,6 +7,7 @@ export function setFleetSpecs(rows) {
   for (const [id, name, length, width, height, seats, mass, kind = 'car', perf = {}] of rows) {
     FleetSpecs[id] = Object.freeze({
       id, name, length, width, height, seats, mass, kind,
+      body: perf.body ?? width, // 날개를 뺀 동체 폭
       maxSpeed: perf.maxSpeed ?? 36,
       boostSpeed: perf.boostSpeed ?? 48,
       accel: perf.accel ?? 10,

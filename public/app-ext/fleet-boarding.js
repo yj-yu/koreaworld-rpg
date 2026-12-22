@@ -14,9 +14,10 @@ export function placeVehicle(st, nearest, surfaceAt, coll, plane = false) {
   coll.push(car.pos, 1.6, car.pos.y + .6);
 }
 
-export function stepOut(st, surfaceAt, coll) {
+export function stepOut(st, surfaceAt, coll, side = 2.2) {
   const { car, pos } = st;
-  pos.set(car.pos.x - Math.cos(car.yaw) * 2.2, 0, car.pos.z + Math.sin(car.yaw) * 2.2);
-  pos.y = surfaceAt(pos.x, pos.z, car.pos.y);
+  pos.set(car.pos.x - Math.cos(car.yaw) * side, 0, car.pos.z + Math.sin(car.yaw) * side);
+  // A helicopter can be parked on a roof.
+  pos.y = Math.max(surfaceAt(pos.x, pos.z, car.pos.y), coll.roofAt?.(pos.x, pos.z, car.pos.y) ?? -Infinity);
   coll.push(pos, .4, pos.y + .5);
 }

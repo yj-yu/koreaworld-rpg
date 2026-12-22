@@ -4,7 +4,7 @@ const { abs, sin, cos, min, max } = Math;
 export function drivingBody(car, spec) {
   const yaw = car.yaw + Math.PI, heading = yaw - (car.drift || 0) * .58;
   return { x: car.pos.x, y: car.pos.y, z: car.pos.z, fx: sin(yaw), fz: cos(yaw),
-    hl: spec.length / 2, hw: spec.width / 2, mass: spec.mass,
+    hl: spec.length / 2, hw: (spec.body ?? spec.width) / 2, mass: spec.mass,
     vx: sin(heading) * car.speed + (car.kickX || 0),
     vz: cos(heading) * car.speed + (car.kickZ || 0) };
 }

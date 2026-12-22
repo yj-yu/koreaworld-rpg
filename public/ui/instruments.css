@@ -33,6 +33,10 @@ body.road-drive #speed > small:first-of-type {
 .meter > span { min-width: 36px; }
 .meter > i { flex: 1; height: 5px; border-radius: 4px; background: linear-gradient(90deg,currentColor var(--amount),#d5e5fb44 var(--amount)); }
 .meter > strong { min-width: 37px; text-align: right; font-size: 14px; }
+/* Aircraft: fuel and condition above the compact speed number, beside it on touch screens where that number sits at the top. */
+.air-drive #speed .instruments { display: block; position: absolute; right: 0; bottom: calc(100% + 4px); width: 176px; letter-spacing: normal; line-height: 1; }
+.air-drive #speed .instruments .steps, .air-drive #spd-fuel { display: none; }
+.mb-touch.air-drive #speed .instruments { right: auto; left: calc(100% + 8px); bottom: auto; top: -3px; width: 112px; }
 html body.explore.road-drive #speed-limit {
   top: auto !important; left: auto !important; right: calc(var(--dash-right) + var(--meter-width) + 6px) !important;
   bottom: calc(var(--dash-bottom) + 70px) !important;

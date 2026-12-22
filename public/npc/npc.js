@@ -1967,7 +1967,7 @@ export function createNpcManager(
   }
   function carFrame() {
     const c = st?.car, sp = st?.mode === 'drive' && c?.pos ? FleetSpecs[c.id] : null;
-    PC.on = !!sp && (sp.kind === 'car' || sp.kind === 'bus' || sp.kind === 'moto') && Math.hypot(c.speed,c.kickX||0,c.kickZ||0) > 1.2;
+    PC.on = !!sp && !(c.agl > 3) && /* 하늘 기체는 땅에 있을 때만 */ Math.hypot(c.speed,c.kickX||0,c.kickZ||0) > 1.2;
     if (!PC.on) return;
     Object.assign(PC, drivingBody(c,sp));
     PC.v = c.speed;

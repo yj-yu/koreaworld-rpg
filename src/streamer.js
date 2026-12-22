@@ -1264,7 +1264,8 @@ export class ChunkCollider {
     }
     return walk < road + .05;
   }
-  surfaceAt(x, z, refY = Infinity, step = 1.6) { return pickY(heightAt(x, z), this.roadAt(x, z, refY + step, refY), refY); }
+  // solids: boats and other moving things (public/traffic-ext/moving-solids.js), set once they are loaded
+  surfaceAt(x, z, refY = Infinity, step = 1.6) { return Mx(pickY(heightAt(x, z), this.roadAt(x, z, refY + step, refY), refY), this.solids?.top(x, z, refY + step) ?? -Infinity); }
   roadCeilAt(x, z, y0, y1) {
     let best = bridgeCeilAt(x, z, y0, y1, true), gh = NaN;
     this._sc(x, z, y => { const bot = y - 1.38; if (y0 < y - .35 && y1 > bot && bot < best) { if (gh !== gh) gh = heightAt(x, z); if (y > gh + 1.8) best = bot; } }); return best;
@@ -1320,7 +1321,7 @@ export class ChunkCollider {
     const p = this._mid ||= {};
     p.x = (a.x + b.x) * .5;
     p.z = (a.z + b.z) * .5;
-    if (nearDeckWalls(p.x, p.z, r)) return true;
+    if (nearDeckWalls(p.x, p.z, r) || this.solids?.near(p, r)) return true;
     const lists = this._buildingLists(tx, tz), props = this.propObstacles;
     for (let i = 0; i < lists.length + (props ? 2 : 1); i++) {
       for (const w of this._bc(this._contactList(i, props, lists), p, r, 8))
@@ -1394,6 +1395,7 @@ export class ChunkCollider {
       }
       if (!gOnly) {
         const bh = pushBridgeWalls(p, r, y, this._h); if (bh) { hit = bh; moved = true; }
+        if (this.solids?.push(p, r, y, fromY, this._h)) { hit = this._h; moved = true; }
         for (const cl of this._rc(p.x, p.z)) for (let wi = 0, W = cl.w; wi < W.length; wi += 8) {
           if (y < W[wi + 4] - .15 || y > W[wi + 5] + .25) continue;
           const [t, cx, cz, d2] = segProj(p.x, p.z, W[wi], W[wi + 1], W[wi + 2], W[wi + 3]), rx = p.x - cx, rz = p.z - cz, d = Msq(d2);

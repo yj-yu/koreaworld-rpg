@@ -15,6 +15,7 @@ import { logSpend } from '../lib/spend-log.js';
 import { LOTTO, lottoDrawOf, lottoNet, lottoOnSale, lottoPrize, lottoRank } from '../lib/lotto.js';
 import { restEv, restFront } from '../lib/ev-charge.js';
 import { selfStation } from '../lib/fuel-self.js';
+import { AIR_COST, services } from './air-service.js';
 export { restEv };
 export { lunarLate };
 const { busEtaMin, crowdDayMul, cultureDay, eventMul, dayType, hoursFor, inCore, roadKmh, isOpenAt, LUNCH, lunchOf, martOff, subKind, weeklyOff } = shopHours;
@@ -310,6 +311,22 @@ export async function createCityInteract(g) {
     const { kW, p } = b.bays >= 3 ? E.fast : E.std;
     out.push({ kind: 'ev', x: b.x, z: b.z, d: b.d, r: b.rest ? b.d + 1 : 12, icon: '🔌', name: T.evName, label: fmt(T.evAt, { kw: kW }), run: () => evCharge(kW, p) });
   };
+  // 비행기, 헬기: 공항에서 급유와 정비, 다른 곳에서는 급유차(./air-service.js)
+  const airNear = out => {
+    qRef ??= (g.quests().then(q => { qRef = q; }).catch(() => {}), 0);
+    const c = st.car, s = services(c, qRef?.addWon ? balance(qRef) : Infinity)[0]; if (!s) return;
+    const fuel = s.kind === 'fuel', n = Math.round(s.amount).toLocaleString();
+    const label = fmt(T[(fuel ? s.field ? 'airFuel' : 'airTruck' : 'airFix') + (s.won ? '' : 'Free')], { l: n, w: s.won.toLocaleString() });
+    out.push({ kind: 'air' + s.kind, x: c.pos.x, z: c.pos.z, d: 0, r: 9, icon: fuel ? '⛽' : '🔧', name: s.field?.name || T.airTruckName, label, run: () => pay(s.won).then(ok => {
+      if (!ok) return false;
+      if (fuel) {
+        c.fuel = Math.min(c.tank, c.fuel + s.amount);
+        try { const K = 'seoulworld-rpg.fuel-by.v1', o = JSON.parse(localStorage.getItem(K) || '{}') || {}; o[c.vid] = +c.fuel.toFixed(2); localStorage.setItem(K, JSON.stringify(o)); } catch {}
+        g.toast(fmt(T.airFuelDone, { l: n, p: Math.round(c.fuel / c.tank * 100) })); pop('⛽');
+      } else { c.hp = Math.min(100, (c.hp ?? 100) + s.amount); g.toast(fmt(T.airFixDone, { p: Math.round(c.hp) })); pop('🔧'); }
+      return true;
+    }) });
+  };
   const evCharge = (kW, p, fast = 0.8) => {
     const c = st.car, cap = c?.cap ?? 80, b = Number.isFinite(c?.batt) ? c.batt : cap * fast, need = cap * fast - b, B = Math.round(fast * 100);
     if (!c) return Promise.resolve(false);
@@ -376,7 +393,7 @@ export async function createCityInteract(g) {
         out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: 0, r: 1, icon: c.icon, label, paired });
       }
     }
-    else if (st.mode === 'drive' && !open && st.car) { shopNear(st.car.pos.x, st.car.pos.z, out, 1); evNear(st.car.pos.x, st.car.pos.z, out); }
+    else if (st.mode === 'drive' && !open && st.car) { if (globalThis.__game?.fleet?.isAircraft) airNear(out); else { shopNear(st.car.pos.x, st.car.pos.z, out, 1); evNear(st.car.pos.x, st.car.pos.z, out); } }
     if (!inside && !st.home?.active && st.mode === 'walk' && !g.traffic()?.riding && !open && !seatAt) {
       for (const pr of providers) try { pr.near(p.x, p.z, out); } catch {}
       // 아무것도 없을 때만 길가 택시. 가장 싼 요금도 못 내거나 역 안내가 떠 있으면(같은 E 키) 띄우지 않는다
@@ -1005,6 +1022,7 @@ export async function createCityInteract(g) {
         const fp = fuelOf(J.fuelPrice, st.car.vid, regionSido(st.pos) ?? '서울', c.name ?? '').p, l = st.car.tank - st.car.fuel, w = Math.round(l * fp);
         rows.unshift([fmt(T.fuelFill, { l: l.toFixed(0) }), w, () => pay(w, fmt(T.paid, { i: c.icon, name: fmt(T.fuelFill, { l: l.toFixed(0) }), n: w.toLocaleString() })).then(ok => { if (ok) setTimeout(() => effect('fuel', c.icon, w), 1500); return ok; })]);
       }
+      if (k === 'fuel' && AIR_COST[st.car?.vid]) rows.splice(0, rows.length, [T.airNoFuel, null, () => { g.toast(T.airNoFuel); return true; }]); // 세워 둔 기체: 항공유는 공항에서
       if (k === 'fuel' && st.mode === 'drive' && st.car?.ev) rows.splice(0, rows.length, [T.evNoFuel, null, () => { g.toast(T.evNoFuel); return true; }]); // 전기차: 기름, 엔진오일 없음
       if (k === 'car') rows.push([T.carAsk, null, () => { g.toast(T.carTip); return true; }]); // 자동차관리법 정기검사(비사업용 승용 4년 뒤 2년마다, 지연 과태료 4만 원부터)
       if (k === 'cycle') rows.push([T.cycleAsk, null, () => { g.toast(T.cycleTip); return true; }]); // 도로교통법: 자전거 안전모(2018, 벌칙 없음), 개인형 이동장치 면허와 안전모(2021-05)

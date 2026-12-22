@@ -10,7 +10,7 @@ function updateMeter(row, percent, low) {
   row.lastChild.textContent = percent + '%';
 }
 
-// Aircraft still use the original compact speed indicator.
+// Aircraft keep the original compact speed indicator and add the fuel and condition rows.
 export function instruments(game, ic) {
   const host = document.getElementById('speed');
   const unit = document.createElement('div');
@@ -24,7 +24,13 @@ export function instruments(game, ic) {
   gear.hidden = true;
   host.prepend(gear);
   host.append(unit);
-  let level, driving = false;
+  let level, driving = false, flying = false;
+  function status(car, racing) {
+    const fg = document.getElementById('spd-fuel');
+    const value = fg && fg.style.display !== 'none' ? parseInt(String(fg._p).replace(/\D/g, ''), 10) : null;
+    updateMeter(fuel, racing ? null : value, value <= 10);
+    updateMeter(hp, Math.round(car.hp ?? 100), car.hp < 35);
+  }
   return () => {
     const active = game.st.mode === 'drive' && !game.fleet?.isAircraft;
     if (active !== driving) {
@@ -35,8 +41,11 @@ export function instruments(game, ic) {
         gear.hidden = nitro.hidden = true;
       }
     }
-    if (!active) return;
+    const air = game.st.mode === 'drive' && !active;
+    if (air !== flying) document.body.classList.toggle('air-drive', flying = air);
+    if (!active && !air) return;
     const car = game.st.car;
+    if (air) return status(car, false);
     const range = 20 * Math.ceil((game.fleet?.currentSpec?.boostSpeed || 50) * 3.6 / 20);
     const v = Math.abs(Math.round(car.speed * 3.6));
     const racing = car.raceMode;
@@ -57,9 +66,6 @@ export function instruments(game, ic) {
       level = next;
       for (let i = 0; i < 28; i++) face.children[i].classList.toggle('hit', i < level);
     }
-    const fg = document.getElementById('spd-fuel');
-    const value = fg && fg.style.display !== 'none' ? fg._p : null;
-    updateMeter(fuel, racing ? null : value, value <= 10);
-    updateMeter(hp, Math.round(car.hp ?? 100), car.hp < 35);
+    status(car, racing);
   };
 }

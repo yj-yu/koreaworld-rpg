@@ -52902,6 +52902,7 @@
       1.1,
       "plane",
       {
+        "body": 1.3,
         "maxSpeed": 83.33,
         "boostSpeed": 83.33,
         "accel": 22,
@@ -52938,6 +52939,7 @@
       97,
       "plane",
       {
+        "body": 4,
         "maxSpeed": 231.4,
         "boostSpeed": 231.4,
         "accel": 8,

@@ -262,6 +262,8 @@
   "fuelLeft": "연료 {p} %",
   "fuelSpot": "주유소",
   "restFuelPh": "휴게소 주유소",
+  "fuelAir": "공항에 내려 멈추면 급유할 수 있어요",
+  "fuelAirport": "가장 가까운 공항",
   "fuelNone": "3 km 안에 보이는 주유소가 없어요. 큰길가 주유소 간판을 찾거나 지도에서 주유소를 검색해 보세요",
   "spendM": "{m}월에 쓴 돈",
   "spendPrev": "지난달({m}월) 합계",

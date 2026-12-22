@@ -200,8 +200,10 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
         strike(other, b, j / b.mass, hit.nx, hit.nz);
       });
     }
-    const spec = car && specs[car.id];
-    if (!spec || car.wrecked || spec.kind === 'plane' || spec.kind === 'heli') {
+    let spec = car && specs[car.id];
+    // wings and rotors pass over the cars: an aircraft strikes with its fuselage
+    if (spec?.body < spec?.width) spec = { ...spec, width: spec.body };
+    if (!spec || car.wrecked || car.agl > 3) { // an aircraft only meets traffic on or near the ground
       road?.update(null,null,dt,sliding.size);
       contacts.clear();
       return;
@@ -210,7 +212,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
     const a = body(car.pos.x, car.pos.z, car.pos.y, yaw, spec.length, spec.width, spec.mass,
       Math.sin(heading) * car.speed + (car.kickX || 0), Math.cos(heading) * car.speed + (car.kickZ || 0), car.spin || 0);
     touching.clear();
-    nearby(a.x, a.z, 20, o => {
+    nearby(a.x, a.z, Math.max(20, spec.length * .5 + 8), o => {
       const ag = o.ref;
       if (o.kind || !ag?.motion || ag.respawn === 3 || (!ag.parked && !ag.active)) return;
       const b = trafficBody(ag, specs);
