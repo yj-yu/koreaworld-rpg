@@ -1,97 +1,77 @@
 // 번들 밖 모듈(public/app-ext, src/lazy-entry.js 가 URL로 불러 make(의존성)을 부름; node 테스트,스크립트는 src 의 같은 이름 파일이 같은 make 를 불러 같은 이름으로 내보냄)
-// 경비행기(4인승 단발기), 헬리콥터(중형 기동헬기), 낙하산 3D 모델 및 공력 물리
+// 경비행기(4인승 단발기), 헬리콥터(중형 기동헬기), A321neo급 여객기, 낙하산: 3D 모델 붙이기와 공력 물리
+// 형상은 public/craft/*.bin (원본 scripts/lib/craft/aircraft-models.mjs, 굽기 scripts/bake-aircraft-models.mjs). 고른 기체의 파일만 받는다.
+import { loadCraft, byDistance } from './craft-pack.js';
+
+export const JET_ID = 'airliner';
+
 export default function make(__lib) {
-const { THREE, getFleetMeta, axes, makeGeo, getSh } = __lib;
+const { THREE, axes, makeGeo, getSh } = __lib;
 
-const { sin, cos, abs, min, max, pow } = Math, { clamp, lerp } = THREE.MathUtils;
-const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .22, roughness: .42, side: THREE.DoubleSide });
-const tc = new THREE.Color(), mk = () => ({ p: [], c: [] }), FACES = '457610232673401551370462';
-const tri = (s, h, a, b, c) => { tc.setHex(h); s.p.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) s.c.push(tc.r, tc.g, tc.b); };
-const quad = (s, h, a, b, c, d) => (tri(s, h, a, b, c), tri(s, h, a, c, d));
-const box = (s, h, x, y, z, w, ht, d) => {
-  const xs = [x - w * .5, x + w * .5], ys = [y - ht * .5, y + ht * .5], zs = [z - d * .5, z + d * .5];
-  const v = i => [xs[i & 1], ys[(i >> 1) & 1], zs[(i >> 2) & 1]];
-  for (let f = 0; f < 24; f += 4) quad(s, h, v(+FACES[f]), v(+FACES[f + 1]), v(+FACES[f + 2]), v(+FACES[f + 3]));
-};
-const boxes = (s, a) => a?.forEach(x => box(s, ...x));
-// 실제 제원에 맞춘 저폴리 기체 (2026-12-19): 8각 단면 로프트(유리창,띠 색 띠별), 기울어진 판(날개,꼬리,스트럿,스키드 다리), 다각기둥(바퀴,스피너,마스트)
-// 로프트 고리 [z, 반폭, 밑 y, 위 y, 지붕띠색, 옆창띠색, 줄무늬색] (색 0 은 바탕색, 이 고리에서 다음 고리까지의 띠)
-const ring = ([z, w, y0, y1]) => {
-  const h = y1 - y0, ya = y0 + h * .38, yb = y0 + h * .52;
-  return [[-w * .74, y0, z], [w * .74, y0, z], [w, ya, z], [w, yb, z], [w * .7, y1, z], [-w * .7, y1, z], [-w, yb, z], [-w, ya, z]];
-};
-const BAND = [7, 7, 6, 5, 4, 5, 6, 7];
-const loft = (s, base, rs) => {
-  const R = rs.map(ring);
-  for (let i = 1; i < R.length; i++) for (let k = 0; k < 8; k++) quad(s, rs[i - 1][BAND[k]] || base, R[i - 1][k], R[i][k], R[i][(k + 1) % 8], R[i - 1][(k + 1) % 8]);
-  const a = R[0], b = R[R.length - 1];
-  for (let k = 1; k < 7; k++) { tri(s, base, a[0], a[k + 1], a[k]); tri(s, base, b[0], b[k], b[k + 1]); }
-};
-// 판 [색, 축, a0, a1, o0, o1, 앞0, 뒤0, 앞1, 뒤1, 두께0, 두께1]: 축 x 는 x=a 단면이 y=o 에 놓이고 두께는 y, 축 y 는 y=a 단면이 x=o 에 놓이고 두께는 x. 대문자 축은 좌우 대칭 한 벌 더
-const hex = (s, h, v) => { for (let f = 0; f < 24; f += 4) quad(s, h, v[+FACES[f]], v[+FACES[f + 1]], v[+FACES[f + 2]], v[+FACES[f + 3]]); };
-const panel = (s, [h, ax, a0, a1, o0, o1, l0, t0, l1, t1, d0, d1], m = 1) => {
-  const y = ax.toLowerCase() === 'y', sec = (a, o, l, t, d) => [[l, -d], [t, -d], [l, d], [t, d]].map(([z, e]) => y ? [(o + e * .5) * m, a, z] : [a * m, o + e * .5, z]);
-  const A = sec(a0, o0, l0, t0, d0), B = sec(a1, o1, l1, t1, d1);
-  // FACES 는 i&1 이 x, i>>1&1 이 y, i>>2 가 z 인 상자 꼭짓점 순서: 단면(a 축) 0/1 을 i&1 자리, 두께를 i>>1, 앞뒤를 i>>2 자리에 둔다
-  const v = i => [A, B][i & 1][((i >> 2) & 1) | ((i >> 1) & 1) << 1];
-  hex(s, h, [0, 1, 2, 3, 4, 5, 6, 7].map(v));
-  if (m > 0 && ax !== ax.toLowerCase()) panel(s, [h, ax.toLowerCase(), a0, a1, o0, o1, l0, t0, l1, t1, d0, d1], -1);
-};
-// 다각기둥 [색, 축, x, y, z, 반지름0, 반지름1, 길이, 변 수]: 축 방향 가운데가 (x,y,z), 반지름0 이 축의 - 쪽 끝
-const cyl = (s, [h, ax, x, y, z, r0, r1, len, n = 8]) => {
-  const at = (t, r, a) => { const u = cos(a) * r, w = sin(a) * r, d = len * (t - .5); return ax === 'x' ? [x + d, y + u, z + w] : ax === 'y' ? [x + u, y + d, z + w] : [x + u, y + w, z + d]; };
-  for (let i = 0; i < n; i++) {
-    const a = i / n * 6.2832, b = (i + 1) / n * 6.2832;
-    quad(s, h, at(0, r0, a), at(1, r1, a), at(1, r1, b), at(0, r0, b));
-    if (i > 0 && i < n - 1) { tri(s, h, at(0, r0, 0), at(0, r0, b), at(0, r0, a)); if (r1 > .001) tri(s, h, at(1, r1, 0), at(1, r1, a), at(1, r1, b)); }
-  }
-};
-const build = (s, P) => { P.lofts?.forEach(([h, rs]) => loft(s, h, rs)); P.panels?.forEach(p => panel(s, p)); P.cyls?.forEach(c => cyl(s, c)); boxes(s, P.body); return s; };
-const toMesh = (s, name, cast = true) => {
-  const g = makeGeo({ pos: new Float32Array(s.p), col: new Float32Array(s.c) }); g.computeVertexNormals();
-  const m = Object.assign(new THREE.Mesh(g, mat), { name, castShadow: cast, receiveShadow: true }); m.userData.sharedGeo = true; return m;
-};
-const part = (P, name, pos) => { const m = toMesh(build(mk(), P), name, false); m.position.set(...pos); return m; };
-
-let cPlane, cHeli, cPara;
-
-// 4인승 고익 단발기 (실제 4인승 단발 연습기 급: 길이 8.28 m, 날개폭 11.0 m, 높이 2.72 m, 프로펠러 1.9 m)
-function createPlane() {
-  if (cPlane) return cPlane.clone(true);
-  const FC = getSh().ui.fltC, root = Object.assign(new THREE.Group(), { name: FC[5] }), C = getFleetMeta().plane_4s;
-  root.userData.fleetId = FC[5];
-  root.add(toMesh(build(mk(), C), 'body'), part(C.prop, FC[11], C.propAt));
-  return (cPlane = root).clone(true);
+const { sin, cos, abs, min, max, pow, tan } = Math, { clamp, lerp } = THREE.MathUtils;
+const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .18, roughness: .36, side: THREE.DoubleSide });
+const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: .82, side: THREE.DoubleSide });
+const glass = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .3, roughness: .08, transparent: true, opacity: .55, depthWrite: false, side: THREE.DoubleSide });
+const kindOf = id => { const FC = getSh().ui.fltC; return id === FC[5] ? 'plane' : id === FC[6] ? 'heli' : id === JET_ID ? JET_ID : null; };
+const PARTS = () => { const FC = getSh().ui.fltC; return { prop: FC[11], main: FC[12], tail: FC[13] }; };
+const toMesh = (d, name, m = mat, cast = true) => { const o = Object.assign(new THREE.Mesh(makeGeo(d), m), { name, castShadow: cast, receiveShadow: true }); o.userData.sharedGeo = true; return [o, d]; };
+function assemble(d) {
+  const N = PARTS(), out = [toMesh(d.body, 'body')];
+  for (const p of d.parts) { const m = toMesh(p.mesh, N[p.name] || p.name); m[0].position.set(...p.at); out.push(m); }
+  if (d.glass) out.push(toMesh(d.glass, 'glass', glass, false));
+  return out;
+}
+const built = new Map(), pending = new Map();
+/** 형상을 준비한다. 끝나면 풀리는 약속(이미 있으면 바로) */
+function loadAircraft(id, livery) {
+  const key = id + ':' + (livery || '');
+  if (built.has(key)) return Promise.resolve();
+  if (!pending.has(key)) pending.set(key, loadCraft(kindOf(id) + (livery ? '-' + livery : '')).then(d => { built.set(key, assemble(d)); }).finally(() => pending.delete(key)));
+  return pending.get(key);
+}
+/** 기체 묶음을 바로 돌려준다. 형상이 아직이면 준비되는 대로 그 안에 채운다 */
+function createAircraft(id, livery) {
+  if (!kindOf(id)) return null;
+  const root = Object.assign(new THREE.Group(), { name: id }), key = id + ':' + (livery || ''), fill = () => root.add(...built.get(key).map(([o, d]) => byDistance(o.clone(), d)));
+  root.userData.fleetId = id;
+  const ready = loadAircraft(id, livery);
+  if (built.has(key)) fill(); else ready.then(fill).catch(e => console.warn('aircraft', id, e));
+  return root;
 }
 
-// 8인승 쌍발 경량 다목적 헬기 (실제 같은 급: 회전 중 전장 13.54 m, 주 로터 10.8 m, 높이 3.45 m, 꼬리 로터 약 2 m)
-function createHeli() {
-  if (cHeli) return cHeli.clone(true);
-  const FC = getSh().ui.fltC, root = Object.assign(new THREE.Group(), { name: FC[6] }), H = getFleetMeta().heli;
-  root.userData.fleetId = FC[6];
-  root.add(toMesh(build(mk(), H), 'body'), part(H.main, FC[12], H.mainAt), part(H.tail, FC[13], H.tailAt));
-  return (cHeli = root).clone(true);
-}
-
+let cPara;
 function createParachute() {
-  const nm = getSh().ui.fltC[14];
-  if (!cPara) {
-    const s = mk(), cols = getFleetMeta().para;
-    for (let i = 0; i < 7; i++) {
-      const a0 = -1.05 + .3 * i, a1 = a0 + .3, x0 = sin(a0) * 2.15, y0 = 1.65 + cos(a0) * 1.45, x1 = sin(a1) * 2.15, y1 = 1.65 + cos(a1) * 1.45;
-      quad(s, cols[i % 5], [x0, y0, -.95], [x1, y1, -.95], [x1, y1, .95], [x0, y0, .95]);
-    }
-    for (const sx of [-1.75, 1.75]) for (const sz of [-.75, .75])
-      quad(s, 0xdbeafe, [sx * .14, 1.35, sz * .1], [sx * .14 + .03, 1.35, sz * .1], [sx, 2.38, sz], [sx - .03, 2.38, sz]);
-    cPara = toMesh(s, nm, false).geometry;
+  const nm = getSh().ui.fltC[14], m = Object.assign(new THREE.Mesh(cPara || new THREE.BufferGeometry(), cloth), { name: nm, visible: false, castShadow: true });
+  m.userData.sharedGeo = true;
+  if (!cPara) loadCraft('para').then(d => { m.geometry = cPara ||= makeGeo(d.body); }).catch(e => console.warn('parachute', e));
+  return m;
+}
+
+// 여객기 비행 (조종은 경비행기와 같은 키). 공개 자료의 같은 급: 이륙 속도 약 75 m/s(145 kt), 고도 3 km 아래 제한 속도 250 kt = 128 m/s.
+//   가속은 놀이로 실제(약 2 m/s2)보다 빠르게 두어 활주 거리가 약 350 m 다. 돌기는 기울기로 정해지는 실제 선회율 g tan(기울기) / 속도
+const JET = { fly: 62, full: 80, sink: 9, taxi: 9, turn: .22, roll: .5, pitch: .3, gearUp: 25 };
+function stepJet(c, ud, lr, acc, brk, boost, air, dt) {
+  const top = boost ? 180 : 128;
+  c.speed = acc ? (c.speed > top ? max(top, c.speed - 6 * dt) : min(top, c.speed + (boost ? 13 : 8) * dt)) : brk ? max(air ? 60 : -2, c.speed - (air ? 5 : 9) * dt) : c.speed * pow(air ? .985 : .95, dt);
+  const lift = clamp((c.speed - JET.fly) / (JET.full - JET.fly), 0, 1);
+  if (air) {
+    c.pitch = clamp((c.pitch || 0) + (ud * .22 - (c.pitch || 0) * .7) * dt, -.2, JET.pitch);
+    c.roll = clamp((c.roll || 0) + (-lr * .55 - (c.roll || 0) * 1.1) * dt, -JET.roll, JET.roll);
+    c.yaw -= 9.81 * tan(c.roll) / max(60, c.speed) * dt;
+  } else {
+    c.roll = (c.roll || 0) * pow(.05, dt);
+    // 앞바퀴는 이륙 속도에 가까워야 들린다. 꼬리가 닿지 않게 10도까지
+    c.pitch = clamp((c.pitch || 0) + (max(0, ud) * .2 * lift - (c.pitch || 0) * 1.2) * dt, 0, .17);
+    c.yaw += lr * min(abs(c.speed) / 18, JET.turn) * dt;
   }
-  const m = Object.assign(new THREE.Mesh(cPara, mat), { name: nm, visible: false }); m.userData.sharedGeo = true; return m;
+  c.vy = lerp(c.vy || 0, lerp(-JET.sink * 2, c.speed * sin(c.pitch) * 1.15, lift), min(1, dt * (air ? 1.2 : 2.5)));
 }
 
 function updateAircraft(mesh, id, c, keys, dt, heightAt, clampWorld, velVec, coll) {
   const FC = getSh().ui.fltC, [fb, side, boost, ud, acc, brk] = axes(keys), lr = -side;
-  const g = heightAt(c.pos.x, c.pos.z), isC = id === FC[5];
-  if (isC) {
+  const g = heightAt(c.pos.x, c.pos.z), isJ = id === JET_ID, isC = id === FC[5] || isJ;
+  if (isJ) stepJet(c, ud, lr, acc, brk, boost, c.pos.y > g + .35, dt);
+  else if (isC) {
     c.speed = acc ? min(boost ? 115 : 84, c.speed + (boost ? 36 : 25) * dt) : brk ? max(-4, c.speed - 24 * dt) : c.speed * pow(.94, dt);
     if (c.pos.y > g + .35) {
       c.pitch = clamp((c.pitch || 0) + (ud * .85 - (c.pitch || 0) * 1.3) * dt, -.55, .65);
@@ -112,18 +92,21 @@ function updateAircraft(mesh, id, c, keys, dt, heightAt, clampWorld, velVec, col
   }
   const fx = -sin(c.yaw), fz = -cos(c.yaw), py = c.pos.y;
   c.pos.x += fx * c.speed * dt; c.pos.z += fz * c.speed * dt; c.pos.y += c.vy * dt;
-  if (c.pos.y < 200) coll?.push?.(c.pos, 1.8, c.pos.y + .8);
+  if (c.pos.y < 200) coll?.push?.(c.pos, isJ ? 2.6 : 1.8, c.pos.y + .8);
   const g1 = heightAt(c.pos.x, c.pos.z);
   if (c.pos.y <= g1) { c.pos.y = g1; if (c.vy < 0) c.vy = 0; if (!isC) c.speed *= pow(.2, dt); }
-  const ceil = coll?.roadCeilAt ? coll.roadCeilAt(c.pos.x, c.pos.z, py, c.pos.y + 2.4) : Infinity;
-  if (c.pos.y + 2.4 > ceil) { c.pos.y = max(g1, ceil - 2.4); if (c.vy > 0) c.vy = 0; }
+  const tall = isJ ? 6 : 2.4, ceil = coll?.roadCeilAt ? coll.roadCeilAt(c.pos.x, c.pos.z, py, c.pos.y + tall) : Infinity;
+  if (c.pos.y + tall > ceil) { c.pos.y = max(g1, ceil - tall); if (c.vy > 0) c.vy = 0; }
   c.pos.y = min(c.pos.y, 2600); clampWorld(c.pos); velVec.set(fx * c.speed, c.vy, fz * c.speed);
   mesh.position.copy(c.pos); mesh.rotation.set(0, 0, 0); mesh.rotateY(c.yaw); mesh.rotateX(c.pitch || 0); mesh.rotateZ((isC ? -1 : 1) * (c.roll || 0));
-  if (isC) { const prop = mesh.getObjectByName(FC[11]); if (prop) prop.rotation.z += (6 + abs(c.speed) * .9) * dt; }
+  if (isJ) {
+    for (const n of ['fanL', 'fanR']) { const f = mesh.getObjectByName(n); if (f) f.rotation.z -= (5 + abs(c.speed) * .25) * dt; }
+    const gear = mesh.getObjectByName('gear'); if (gear) gear.visible = c.pos.y - g1 < JET.gearUp;
+  } else if (isC) { const prop = mesh.getObjectByName(FC[11]); if (prop) prop.rotation.z += (6 + abs(c.speed) * .9) * dt; }
   else {
     const air = c.pos.y > g + .3, mr = mesh.getObjectByName(FC[12]), tr = mesh.getObjectByName(FC[13]);
     if (mr) mr.rotation.y += (air ? 24 : 11) * dt; if (tr) tr.rotation.x += (air ? 32 : 16) * dt;
   }
 }
-return { createPlane, createHeli, createParachute, updateAircraft };
+return { createAircraft, loadAircraft, createParachute, updateAircraft };
 }

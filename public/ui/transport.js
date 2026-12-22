@@ -51,7 +51,7 @@ function garagePicker(panel,list,specs,apply,load,dispose) {
     confirm.textContent=i===2?'항공기 선택':'차량 선택';
     info.replaceChildren(el('small','tr-gold',id===current?'현재 차량':labels[i]),el('h2','',s.name),el('p','',s.desc),
       stats([['최고 속도',Math.round(s.maxSpeed*3.6)+' km/h'],['정원',s.seats+'인'],['전장',s.length+' m']]));
-    Promise.all([load(),import('./turntable.js')]).then(([,mod])=>{
+    Promise.all([load(id),import('./turntable.js')]).then(([,mod])=>{
       if (version===revision) clear=mod.turntable(canvas,id,dispose);
     }).catch(()=>{}); // Keep the still if the full vehicle pack is unavailable.
   }

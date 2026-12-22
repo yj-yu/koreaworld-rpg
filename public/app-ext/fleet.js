@@ -96,7 +96,7 @@ export const fuelLoadBy = id => { const v = +fuelMap()[id], t = tankOf(id); retu
 export const fuelSaveBy = (id, l) => { try { const o = fuelMap(); o[id] = +(+l).toFixed(2); globalThis.localStorage?.setItem(FUEL.keyBy, JSON.stringify(o)); } catch {} };
 export default function make(__lib) {
 const { THREE, FleetSpecs, FLEET_ORDER, setFleetSpecs, steerRoad, fleetBrake, fleetNight, FleetModels, disposeObject3D, getSh, axes, fmt } = __lib;
-const { createPlane, createHeli, createParachute, updateAircraft } = makeAircraft(__lib), { createCarDamage } = makeDamage(__lib);
+const { createAircraft, loadAircraft, createParachute, updateAircraft } = makeAircraft(__lib), { createCarDamage } = makeDamage(__lib);
 
 
 const { sin, cos, abs, min, max, atan2, pow, floor, PI } = Math, { clamp } = THREE.MathUtils, D = document;
@@ -200,7 +200,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     }
     currentId = id;
     if (activeModel) { root.remove(activeModel); disposeObject3D(activeModel); }
-    const model = id === FC[5] ? createPlane() : id === FC[6] ? createHeli() : FleetModels.create(id);
+    const model = createAircraft(id) || FleetModels.create(id);
     attach(model);
     // 아직 안 받은 차(저폴리 대신 모습)면 전체 팩을 받은 뒤 모델만 바꾼다(속도, 내구도, 자리는 그대로, 멈춤 없음)
     if (model.userData.ph) FleetModels.loadFleetFull().then(() => {
@@ -391,7 +391,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       selectVehicle(id);
       toggleGarage(false);
       if (st.mode !== 'drive') onModeChange?.('summon');
-    }, () => FleetModels.loadFleetFull(), disposeObject3D);
+    }, id => isAir(id) ? loadAircraft(id) : FleetModels.loadFleetFull(), disposeObject3D);
   }
   const fb = D.getElementById(FC[18]), cb = D.getElementById(FC[19]);
   if (fb) fb.onclick = () => { toggleGarage(); fb.blur(); };
@@ -404,7 +404,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     boardTaxi, returnTaxi, get phoneTaxi() { return !!parked; },
     get currentId() { return currentId; }, get currentSpec() { return FleetSpecs[currentId]; }, get isAircraft() { return isAir(currentId); },
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn; },
-    model: id => (FleetSpecs[id] ? id === FC[5] ? createPlane() : id === FC[6] ? createHeli() : FleetModels.create(id) : null),
+    model: (id, livery) => (FleetSpecs[id] ? createAircraft(id, livery) || FleetModels.create(id) : null),
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,
     dispose() { picker?.hide(); scene.remove(root); damage.dispose(); poolMat.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
   };

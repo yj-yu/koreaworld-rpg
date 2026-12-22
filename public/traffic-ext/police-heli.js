@@ -1,6 +1,6 @@
 // 경찰 헬기 추적 (수배 ★ traffic-meta wanted.heli 이상, src/traffic/index.js가 불러 매 프레임 update를 부른다).
-// 기체는 운전할 수 있는 헬기와 같은 저폴리 모형(public/app-ext/fleet-aircraft.js createHeli, 8인승 쌍발 경량 헬기 급)을 복제해 경찰 도색만 바꾼다.
-//   도색(흰 동체, 파란 지붕과 띠)은 경찰청 항공대 헬기를 본뜬 추정이다.
+// 기체는 운전할 수 있는 헬기와 같은 모형(scripts/lib/craft/aircraft-models.mjs helicopter, 8인승 쌍발 경량 헬기 급)의 경찰 도색이다.
+//   도색(흰 동체, 파란 지붕과 띠, 경찰 글자)은 경찰청 항공대 헬기를 본뜬 추정이다.
 // 플레이어가 보는 쪽(카메라 앞, 움직이면 가는 쪽) wanted.heliAhead m 앞, 땅이나 건물 지붕 위 wanted.heliAlt m에서 좌우로 wanted.heliOrbit m씩
 //   오가며 최고 wanted.heliSpeed m/s(약 220 km/h)로 따라온다. 실제 경찰 헬기는 보통 150 ~ 300 m 높이에서 추적하지만 추격 화면 안에 보이도록
 //   낮추고 앞에 두었다(게임 화면을 위한 단순화).
@@ -8,8 +8,6 @@
 //   멀리서도, 낮에도 어디 있는지 보인다.
 // 밤에는 탐조등 빛줄기와 땅 위 빛 원(가산 혼합 두 장, 조명 추가 없음)을 플레이어에게 비춘다.
 // 플레이어가 터널, 고가나 다리 아래에 있거나 수평으로 heliLose m 넘게 떨어지면 보지 못한다(시야 판정은 단순화: 건물에 가리는 것은 보지 않음).
-
-const LIVERY = [[0x1e3a5f, 0xf2f4f7], [0xf59e0b, 0x1d4fa8], [0xeef1f6, 0x1d4fa8]];
 
 export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {}, lowSpec = false }) {
   const ALT = spec.heliAlt ?? 45, ORB = spec.heliOrbit ?? 40, AHEAD = spec.heliAhead ?? 140, VMAX = spec.heliSpeed ?? 62, LOSE = spec.heliLose ?? 340;
@@ -20,29 +18,22 @@ export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {
   let model = null, rotorM = null, rotorT = null, beam = null, spot = null, asked = false, roofT = 0, roof = -Infinity, cfx = 0, cfz = 1, clk = 0;
   const navs = [];
   let on = false, x = 0, y = 0, z = 0, vx = 0, vz = 0, vy = 0, yaw = 0, pitch = 0, roll = 0, orb = random() * PI * 2, lpx = NaN, lpz = NaN, pvx = 0, pvz = 0;
-  const col = new THREE.Color();
 
-  // 운전용 헬기 모형을 받아 경찰 도색으로 바꾼다(정점 색만, 같은 재질)
+  // 경찰 도색 모형. 형상은 받는 대로 묶음 안에 채워진다
   function load() {
     asked = true;
     const g = globalThis.__game;
-    Promise.resolve(g?.ensureFleet?.()).then(f => f?.model?.('heli')).then(m => {
+    Promise.resolve(g?.ensureFleet?.()).then(f => f?.model?.('heli', 'police')).then(m => {
       if (!m || model) return;
-      m.traverse(o => {
-        if (!o.isMesh) return;
-        const geo = o.geometry.clone(), c = geo.attributes.color;
-        if (c) for (let i = 0; i < c.count; i++) {
-          col.setRGB(c.getX(i), c.getY(i), c.getZ(i));
-          for (const [a, b] of LIVERY) if (near(col, a)) { col.setHex(b); c.setXYZ(i, col.r, col.g, col.b); break; }
-        }
-        o.geometry = geo; own.push(geo); o.castShadow = !lowSpec;
-      });
-      rotorM = m.children[1] || null; rotorT = m.children[2] || null;
       model = m; root.add(m); navLights();
     }).catch(() => {});
   }
-  const _c = new THREE.Color();
-  const near = (c, hex) => { _c.setHex(hex); return abs(c.r - _c.r) + abs(c.g - _c.g) + abs(c.b - _c.b) < 0.03; };
+  // 채워지면 로터를 찾고 그림자를 정한다
+  function rig() {
+    if (rotorM || !model?.children.length) return;
+    rotorM = model.getObjectByName('mainRotor'); rotorT = model.getObjectByName('tailRotor');
+    if (lowSpec) model.traverse(o => { o.castShadow = false; });
+  }
 
   // 몸체 등: 빛점 텍스처 하나를 같이 쓴다. [색, 자리 x y z(모형 기준, 앞 +z, 왼쪽 +x), 깜박임 0 늘 1 비컨 2 섬광, 크기]
   function navLights() {
@@ -52,8 +43,8 @@ export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
     const tex = new THREE.CanvasTexture(c); own.push(tex);
-    for (const [hex, px, py, pz, k, sz] of [[0xff2a1a, 0, 2.05, -1.6, 1, 0.022], [0xff2a1a, 0, -0.05, 0.4, 1, 0.018], [0xffffff, 0, 1.4, -7.4, 2, 0.026],
-      [0xff3020, 1.25, 0.9, 0.6, 0, 0.012], [0x30ff60, -1.25, 0.9, 0.6, 0, 0.012]]) {
+    for (const [hex, px, py, pz, k, sz] of [[0xff2a1a, 0, 3.05, -7.5, 1, 0.022], [0xff2a1a, 0, 0.4, -0.4, 1, 0.018], [0xffffff, 0, 1.77, -7.4, 2, 0.026],
+      [0xff3020, 1.32, 1.76, -5.95, 0, 0.012], [0x30ff60, -1.32, 1.76, -5.95, 0, 0.012]]) {
       const mt = new THREE.SpriteMaterial({ map: tex, color: hex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: false, fog: false });
       const sp = new THREE.Sprite(mt);
       sp.raycast = () => {}; // The navigation lights are display only, including on camera-less ground queries.
@@ -132,6 +123,7 @@ export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {
     root.position.set(x, y, z);
     // 모형의 앞은 +z(fleet-aircraft 로프트 앞 z 2.62)
     root.rotation.set(0, 0, 0); root.rotateY(yaw); root.rotateX(pitch); root.rotateZ(roll);
+    rig();
     if (rotorM) rotorM.rotation.y += 26 * dt;
     if (rotorT) rotorT.rotation.x += 34 * dt;
     // 몸체 등: 밤에 밝고 낮에는 작고 옅게. 비컨은 1초에 한 번, 꼬리 섬광은 1.2초에 두 번

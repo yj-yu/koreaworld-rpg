@@ -485,11 +485,7 @@ assert.ok(rows(racingMeta.tods, text) && rows(racingMeta.podCols, Number.isFinit
 const fleetMeta = json('fleet-meta.json');
 assert.equal(fleetMeta.version, 1);
 assert.ok(object(fleetMeta.markings) && rows(fleetMeta.markings.shield, p => Array.isArray(p) && (p.length === 2 || p.length === 6) && p.every(Number.isFinite)) && rows(fleetMeta.markings.texts, t => Array.isArray(t) && t.length >= 5 && text(t[0]) && text(t[1]) && text(t[2])));
-// 항공기: 8각 로프트 고리 [z, 반폭, 밑, 위, (띠색 3개)], 판 12칸, 다각기둥 8~9칸, 상자 7칸, 회전부 위치
-const airPart = p => object(p) && (p.body === undefined || rows(p.body, b => Array.isArray(b) && b.length >= 7)) && (p.cyls === undefined || rows(p.cyls, c => Array.isArray(c) && c.length >= 8)) && (p.panels === undefined || rows(p.panels, q => Array.isArray(q) && q.length === 12)) && (p.lofts === undefined || rows(p.lofts, ([h, rs]) => Number.isFinite(h) && rows(rs, r => Array.isArray(r) && r.length >= 4 && r.every(Number.isFinite))));
-const at3 = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
-assert.ok(airPart(fleetMeta.cessna) && airPart(fleetMeta.plane_4s) && airPart(fleetMeta.plane_4s.prop) && at3(fleetMeta.plane_4s.propAt));
-assert.ok(airPart(fleetMeta.heli) && airPart(fleetMeta.heli.main) && airPart(fleetMeta.heli.tail) && at3(fleetMeta.heli.mainAt) && at3(fleetMeta.heli.tailAt));
+// 낙하산 칸 색. 기체 형상은 scripts/lib/craft/aircraft-models.mjs (tests/aircraft-models.mjs)
 assert.ok(rows(fleetMeta.para, Number.isFinite));
 
 const landmarksMeta = json('landmarks-meta.json');

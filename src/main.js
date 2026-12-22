@@ -464,7 +464,7 @@ function setMode(m, launching = false) {
   else if (st.mode === 'fly') { suitUp(false); flightFx.burst(P); }
   if (m === 'walk') { st.camDist = 7; if (st.onGround) st.vy = 0; if (bailed) fleet.deployParachute(person, true); else if (st.mode === 'fly') toast('🚶 변신 해제, 다시 걷기'); }
   if (m === 'drive') {
-    const sp = fleet.currentSpec; st.camDist = fleet.isAircraft ? 18 : sp.kind === 'bus' ? 16 : 11;
+    const sp = fleet.currentSpec; st.camDist = fleet.isAircraft ? Mx(18, sp.length * 1.3) : sp.kind === 'bus' ? 16 : 11;
     const k = sp.kind === 'plane' ? 5 : sp.kind === 'heli' ? 6 : 7;
     const hint = !tch() ? T[k] : k === 7 ? R.mobile?.elements.drive.wheelHint ?? UI.tc[0] : UI.tc[k - 3];
     toast(fmt(hint, { n: sp.name, i: sp.icon }));
