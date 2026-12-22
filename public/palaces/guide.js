@@ -1,5 +1,6 @@
 import {surveyYaw} from './stops.js';
 import {createFrontages} from './frontages.js';
+export {default as entrances} from './entrances.js';
 export function createPalaceGuide({THREE:T,scene,st,P,heightAt,surfaceAt,keys,blocked},routes,tours,RingGeometry,entries,mainTours,sideTours,loadFence){
   const updateFrontages=createFrontages(T,scene,heightAt,routes,entries,loadFence);
   const ids=Object.keys(tours), distance=([x,z])=>Math.hypot(x-P.x,z-P.z);

@@ -86,6 +86,18 @@ Run `node scripts/textures/build-surface-scans.mjs` to download and verify the t
 
 네 종류의 재질을 두 장에 묶어 사용합니다. 원본의 색상 편차와 미세한 음영, 표면 기울기와 거칠기를 함께 보존합니다. 낙엽 분포와 재질 배치는 추정한 모습입니다. 반사 프로브가 닿지 않는 곳에서는 종로 건물 자료로 만든 반사 이미지를 사용합니다.
 
+### Worn roads and pavements / 낡은 도로와 보도
+
+`road_age.webp` is one linear 1024 px map that ages asphalt, lane paint, kerbs and pavements near the viewer. Only the desktop High, Ultra and Cinematic lighting pass uses it (112 KB download). Add `?roadage=0` to the address to turn it off. All three photographs are [Poly Haven CC0](https://polyhaven.com/license). Run `node scripts/textures/build-road-age.mjs` to verify the source hashes and rebuild the map, and `node scripts/patches/road-age.mjs --write` to install the shader. Where repairs, cracks, stains and each kind of paving fall is an estimate, not a survey.
+
+| Source | Contributors | Channel |
+| --- | --- | --- |
+| [Aerial Asphalt 01](https://polyhaven.com/a/aerial_asphalt_01) | Rob Tuytel | Red, a road seen from above |
+| [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel | Green, open cracks |
+| [Road Damaged](https://polyhaven.com/a/road_damaged) | Dimitrios Savva | Blue, ravelled and filled spots |
+
+가까운 아스팔트, 차선, 경계석, 보도블록의 낡은 모습에 쓰는 선형 텍스처입니다. 데스크톱의 높음 이상 화질에서만 쓰며 크기는 112 KB입니다. 주소에 `?roadage=0`을 붙이면 꺼집니다. 보수 자국, 균열, 얼룩의 자리와 동네별 보도블록 종류는 실측이 아니라 추정입니다.
+
 ### Measured daylight and local glazing / 도시 환경광과 창문 반사
 
 Desktop High and Ultra load three additional [Poly Haven CC0](https://polyhaven.com/license) maps with the street lighting pass. Run `node scripts/textures/build-city-light.mjs` to verify the source hashes and rebuild them. No external requests are made by the game for these sources.

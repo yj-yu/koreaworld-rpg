@@ -761,12 +761,10 @@ export const loadPbr = (rel, srgb, ry) => new Promise(res => {
 export { tracePass };
 const street = {
   uTrace: tracePass, uFrontage: wetFrontage, uRain: { value: 0 },
-  tScanTint: { value: null }, tScanRelief: { value: null }, uScans: { value: 0 },
-  tTurf: { value: null }, uTurf: { value: 0 },
-  tStreetGrain: { value: null }, uStreetGrain: { value: 0 },
-  uExterior: { value: 0 },
-  tStreetWear: { value: null }, uStreetWear: { value: 0 }
+  uScans: { value: 0 }, uExterior: { value: 0 }
 };
+for (const key of ['ScanTint', 'ScanRelief']) street['t' + key] = { value: null };
+for (const key of ['Turf', 'StreetGrain', 'StreetWear', 'RoadAge']) { street['t' + key] = { value: null }; street['u' + key] = { value: 0 }; }
 // Only the wall switches to cladding. Ground and asphalt retain the original scans.
 export const cityLight = {
   uBlock: { value: null }, uBlockEye: { value: new THREE.Vector3() }, uBlockMix: { value: 0 },

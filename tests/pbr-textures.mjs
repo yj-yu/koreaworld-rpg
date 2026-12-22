@@ -7,7 +7,7 @@ import { installPbrTextures } from '../src/pbr-textures.js';
 const { ui } = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url)));
 const uniforms = ui.r01.map(names => Object.fromEntries(names.split(',').map(k => [k, { value: 0 }])));
 const street = { tScanTint: { value: null }, tScanRelief: { value: null }, uScans: { value: 0 } };
-for (const k of ['StreetGrain', 'StreetWear', 'Turf']) {
+for (const k of ['StreetGrain', 'StreetWear', 'Turf', 'RoadAge']) {
   street['u' + k] = { value: 0 };
   street['t' + k] = { value: null };
 }
@@ -72,6 +72,8 @@ assert.equal(street.tScanRelief.value.name, 'scan_relief');
 assert.equal(street.uExterior.value, 1);
 assert.equal(street.uTurf.value, 1);
 assert.equal(street.tTurf.value.name, 'turf');
+assert.equal(street.uRoadAge.value, 1);
+assert.equal(street.tRoadAge.value.name, 'road_age');
 assert.equal(w.tR01Data.value,data);
 assert.equal(w.tR01Colour.value,rgb);
 assert.equal(w.uR01Granite.value,1);
