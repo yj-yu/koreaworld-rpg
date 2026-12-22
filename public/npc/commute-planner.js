@@ -12,8 +12,9 @@ const label = name => /역$/.test(name) ? name : name + '역';
 
 // Seoul bus offsets use the fixed origin from scripts/build-seoul-transit-real.mjs.
 // Only geographic coordinates cross the worker boundary.
-const point = ({lat, lon, label, id}) => ({lat, lon, label, id, x: (lon - 126.978) * 88237.38064104556, z: (37.5665 - lat) * 110950});
-const busPoint = s => ({ x: s.x, z: s.z, lat: 37.5665 - s.z / 110950, lon: 126.978 + s.x / 88237.38064104556, label: s.name, stop: s.i });
+const kx = 88237.38064104556, kz = 110950;
+const point = ({lat, lon, label, id}) => ({lat, lon, label, id, x: (lon - 126.978) * kx, z: (37.5665 - lat) * kz});
+const busPoint = s => ({ x: s.x, z: s.z, lat: 37.5665 - s.z / kz, lon: 126.978 + s.x / kx, label: s.name, stop: s.i });
 const publicPoint = ({lat, lon, label, id, stop}) => ({lat, lon, label, id, stop});
 
 export function createCommutePlanner(rail, bus, timetable) {
@@ -22,7 +23,13 @@ export function createCommutePlanner(rail, bus, timetable) {
     const name = label(s.name);
     const center = point({ ...s, label: name });
     centers.set(id, center);
-    entry.set(id, s.exits?.length ? s.exits.map(([lat, lon]) => point({lat, lon, id, label: name})) : [center]);
+    // Match the station model's placement before choosing the closest exit.
+    // Leave survey coordinates intact for line assignment and signage.
+    entry.set(id, s.exits?.length ? s.exits.map(([lat, lon], i) => {
+      const pin = s.site?.pins?.[i];
+      if (pin) { lat -= pin[1] / kz; lon += pin[0] / kx; }
+      return point({lat, lon, id, label: name});
+    }) : [center]);
   }
   const nearest = (id, target) => entry.get(id).reduce((a, b) => dist(a, target) <= dist(b, target) ? a : b);
 

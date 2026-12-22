@@ -9,6 +9,7 @@ import { spotAt } from '../public/npc/life-spawn.js';
 import { readBus, readSubway } from '../public/journey/seoul-transit-core.js';
 import { createTransitRouter } from '../public/journey/transit-router.js';
 import { capitalPlan } from '../public/journey/capital-transit.js';
+import { SEOUL_ORIGIN } from '../src/districts.js';
 
 const data = name => JSON.parse(readFileSync(new URL('../public/data/' + name + '.json', import.meta.url), 'utf8'));
 const stations = data('subway-stations'), table = readSubway(data('seoul-subway-real'));
@@ -121,6 +122,24 @@ for (const [from, to, minute] of [[a,z,480], [z,a,1080]]) {
 }
 const after = trainOnly({from:stop(a),to:stop(z),minute:135,day:1});
 assert.deepEqual(after.legs.map(l => l.mode), ['walk'], 'no phantom ride after last train');
+
+// Starting on a relocated entrance must not send a commuter back to its
+// survey coordinates. Sosa uses a secondary exit, not the station's first pin.
+for (const [id, i] of [['changdong', 0], ['ov-028', 0], ['osm-355172827', 3]]) {
+  const station = rail.stations.get(id);
+  const [lat, lon] = station.exits[i], [dx, dz] = station.site.pins[i];
+  const entrance = { lat: lat - dz / SEOUL_ORIGIN.kz, lon: lon + dx / SEOUL_ORIGIN.kx };
+  for (const outbound of [true, false]) {
+    const [from, to] = outbound ? [entrance, stop(a)] : [stop(a), entrance];
+    const trip = trainOnly({ from, to, minute: 480, day: 1 });
+    const walk = outbound ? trip.legs[0] : trip.legs.at(-1);
+    const point = outbound ? walk.points.at(-1) : walk.points[0];
+    assert.equal(point.id, id);
+    assert.equal(walk.minutes, 0, station.name + ' entrance');
+    assert.equal(point.lat, entrance.lat);
+    assert.equal(point.lon, entrance.lon);
+  }
+}
 
 // These terminals only exist as distinct stops on the expanded network.
 // Two Yangpyeong stations share a name. The Gwangmyeong shuttle shares a
