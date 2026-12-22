@@ -16,7 +16,7 @@ const person = (look, uuid, age, arch, over = {}, colors = {}) => {
   delete p.trim;
   return Object.assign(p, over, { colors: { ...p.colors, ...colors } });
 };
-const cold = look => look.seasonOf(new Date().getMonth() + 1) !== 's';
+const cold = look => look.seasonOf(new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1) !== 's';
 const sexOf = (look, id) => look.hashOf(id) & 256 ? 'f' : 'm';
 const css = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
 export const WEAR = {
