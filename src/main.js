@@ -991,9 +991,9 @@ function drawWorld() {
   }
   drawScene();
 }
-// 고른 프레임 간격 (번들 밖 lib/frame-pacer.js). 시험 자동화에서는 ?pace=1일 때만 켠다.
+// 고른 프레임 간격 (번들 밖 lib/frame-pacer.js). 실기기에서 더 빠르고 고르다고 확인될 때까지 ?pace=1일 때만 켠다.
 let pacer = null;
-if ((!navigator.webdriver || qP.get('pace') === '1') && qP.get('pace') !== '0') import(/* @vite-ignore */ new URL('lib/frame-pacer.js', D.baseURI).href).then(m => { pacer = G.pacer = m.framePacer({ phone: isCL }); }, () => {});
+if (qP.get('pace') === '1') import(/* @vite-ignore */ new URL('lib/frame-pacer.js', D.baseURI).href).then(m => { pacer = G.pacer = m.framePacer({ phone: isCL }); }, () => {});
 function loop(now) {
   requestAnimationFrame(loop);
   if (D.hidden || contextLost || !warmFrames.ready()) return;

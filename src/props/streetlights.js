@@ -172,8 +172,10 @@ export function treeLampList(lamps, x, z, k, out, limit = 16, more) {
   return n;
 }
 
+// app-ext/street-glow.js replaces this so lamps come on with the real sunset.
+let lampNow = tod => TOD_GLOW[tod] || 0;
 export function stepTodGlow(uGlow, tod, dt) {
-  const t = TOD_GLOW[tod] || 0;
+  const t = lampNow(tod);
   uGlow.value += (t - uGlow.value) * (1 - Mexp(-1.5 * dt));
   if (Mabs(t - uGlow.value) < 1e-3) uGlow.value = t;
 }
@@ -223,9 +225,12 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   // 등마다 바닥 빛 세기를 달리한다(lamp.dim): 평평한 웅덩이라 쓰이지 않는 인스턴스 행렬의 y 축 길이에 세기를 싣는다. 기본 1.
   poolMat.vertexShader = (TM.lampVert || poolMat.vertexShader).replace('void main(){', 'varying float vK;void main(){vK=1.;').replace('p=instanceMatrix*p;', 'p=instanceMatrix*p;vK=length(instanceMatrix[1].xyz);');
   poolMat.uniforms.uTrace = tracePass;
-  poolMat.fragmentShader = poolMat.fragmentShader.replace('void main(){', 'uniform float uTrace;varying float vK;void main(){')
+  poolMat.uniforms.uPool = { value: 1 };
+  poolMat.fragmentShader = poolMat.fragmentShader.replace('void main(){', 'uniform float uTrace,uPool;varying float vK;void main(){')
     .replace('#include <tonemapping_fragment>', `
       gl_FragColor.rgb*=vK;
+      // The city light map (app-ext/street-glow.js) lights the ground itself.
+      if(vP.x<=2.)gl_FragColor.rgb*=uPool;
       if(uTrace>1.5 && vP.x<=2.){
         // This pool sits above the road and cannot read the opaque surface.
         // Limit the additive veil and filter its estimated aggregate by footprint.
@@ -245,7 +250,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   //   서울 이면도로는 전봇대에 보안등을 다는 경우가 많다(위치는 추정, 실측 아님). 전봇대 목록이 바뀔 때만 다시 쓴다.
   const AL_MAX = 900, { poolGeo: alGeo, pools: alPools } = makePoolMesh(AL_MAX, poolMat, 'alley-light-pools');
   alPools.frustumCulled = true; scene.add(alPools); warmHidden(pools); warmHidden(alPools);
-  let alItems = null;
+  let alItems = null, mapped = false;
   const near = [[], []];
   const alleyRebuild = items => {
     alItems = items; let n = 0;
@@ -329,7 +334,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
       lastCommit = commit; lastLit = zones?.litVersion; sinceRebuild = 0; radius = nextRadius; rebuild(p.x, p.z, typeof requestAnimationFrame === 'undefined' || bx === undefined);
     }
     stepTodGlow(uGlow, tod, dt);
-    { const g = uGlow.value * uGlow.value; if (tlV !== version || tlG !== g || tlX !== p.x || tlZ !== p.z) { tlV = version; tlG = g; tlX = p.x; tlZ = p.z; treeLampList(placedLamps, p.x, p.z, g * TREE_LAMP_K, treeLamps.value, isLowSpec() ? 8 : 16, near); } }
+    { const g = uGlow.value * uGlow.value; if (tlV !== version || tlG !== g || tlX !== p.x || tlZ !== p.z) { tlV = version; tlG = g; tlX = p.x; tlZ = p.z; treeLampList(placedLamps, p.x, p.z, mapped ? 0 : g * TREE_LAMP_K, treeLamps.value, isLowSpec() ? 8 : 16, near); } }
     poles.visible = poles.count > 0;
     pools.visible = pools.count > 0 && uGlow.value > 0.01;
     const it = getPoles?.();
@@ -341,6 +346,9 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     poles, pools, update,
     get glow() { return uGlow.value; },
     get lamps() { return placedLamps; },
+    // Alley lights and shelter canopies: [{ hx, hz, y, h, dim }].
+    get lowLamps() { return near; }, set level(f) { lampNow = f; },
+    set mapped(on) { if (on !== mapped) { mapped = on; poolMat.uniforms.uPool.value = +!on; tlV = NaN; } },
     get version() { return version; },
     // Not a placement change: the version stays, only the lamp list is built again.
     shelterLamps(list) { near[1] = list; tlV = NaN; },

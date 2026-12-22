@@ -76,6 +76,10 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof (await import('../public/app-ext/temporal-light.js')).createTemporal, 'function');
     assert.equal(typeof (await import('../public/app-ext/cinematic-glow.js')).createGlow, 'function');
     assert.equal(typeof (await import('../public/app-ext/skyline-light.js')).createCityLight, 'function');
+  } else if (f === 'public/app-ext/far-shadow.js') {
+    // City-wide shade and lamp light patch the same shader text.
+    assert.deepEqual(imps, ['./street-glow.js']);
+    assert.equal(typeof (await import('../public/app-ext/street-glow.js')).createStreetGlow, 'function');
   } else if (f === 'public/app-ext/fleet-aircraft.js') {
     // The baked aircraft shapes are read by a public sibling.
     assert.deepEqual(imps, ['./craft-pack.js']);

@@ -1,0 +1,54 @@
+// Lamp light as one map: shader patch, sources, falloff, when it is drawn again.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createStreetGlow, falloff, glowSources, lampLevel, openShare, patchGlow } from '../public/app-ext/street-glow.js';
+import { patchChunks } from '../public/app-ext/far-shadow.js';
+
+const squeeze = s => s.replace(/[ \t]+/g, ' ').replace(/ ?([=+*?:,;(){}<>&-]) ?/g, '$1');
+const { lights_fragment_begin, shadowmap_pars_fragment } = THREE.ShaderChunk;
+for (const pack of [s => s, squeeze]) {
+  const chunk = { lights_fragment_begin: pack(lights_fragment_begin), shadowmap_pars_fragment: pack(shadowmap_pars_fragment) };
+  assert.ok(patchGlow(chunk), 'the spot light loop was found');
+  const once = chunk.lights_fragment_begin;
+  assert.ok(patchGlow(chunk));
+  assert.equal(chunk.lights_fragment_begin, once, 'patching twice changes nothing');
+  assert.ok(patchChunks(chunk), 'the wide shadow still finds its place');
+}
+assert.equal(patchGlow({ lights_fragment_begin: 'void' }), false, 'unknown text is left alone');
+
+assert.equal(falloff(0, 10), 1);
+assert.ok(falloff(10, 10) > .5 && falloff(30, 10) < .15);
+assert.equal(openShare(20), 1); assert.equal(openShare(9), 1);
+assert.ok(openShare(24) < openShare(22.5) && openShare(4) === .2, 'shops close overnight');
+
+// Lamps come on around the real sunset, not when the sunset sky begins.
+assert.ok(lampLevel('sunset', 16.3, 17.3) < .3 && lampLevel('sunset', 17.6, 17.3) > .95);
+assert.equal(lampLevel('sunset', 12, 17.3), .6, 'a sunset chosen by hand');
+assert.deepEqual([lampLevel('night', 22, 17.3), lampLevel('noon', 12, 17.3)], [1, 0]);
+
+const lamp = { x: 0, z: 0, hx: 3, hz: 0, y: 5 };
+const list = glowSources([lamp, { ...lamp, tee: true }], [[{ hx: 9, hz: 9, y: 5, h: 5.2, dim: .3 }], []], [[1, 2, 8, '', 0, 0, 1, 1], [1, 2, 11, '', 0, 0, 1, 2]]);
+assert.deepEqual(list.map(s => [s.x, s.w]), [[3, 0], [0, 0], [9, 0], [1, 1]], 'only ground floor signs light the pavement');
+
+const scene = new THREE.Scene(), sun = new THREE.DirectionalLight();
+sun.castShadow = true;
+let drawn = 0;
+const renderer = { shadowMap: { enabled: true }, domElement: {}, getRenderTarget: () => null, setRenderTarget() {}, getClearAlpha: () => 1, getClearColor: c => c, setClearColor() {}, clear() {}, render() { drawn++; } };
+const glow = createStreetGlow({ THREE, scene, sun, renderer });
+assert.ok(!scene.children.some(o => o.isDirectionalLight), 'not mistaken for a sun');
+const lights = { glow: 0, version: 1, lamps: [lamp], lowLamps: [[], []] };
+const game = { streetlights: lights, clockH: () => 20 };
+let now = 1e5;
+const step = x => glow.update(x, 5, 0, now += 100, game);
+assert.equal(step(0), false); assert.equal(glow.light.intensity, 0, 'no light by day'); assert.equal(lights.mapped, true);
+lights.glow = 1;
+assert.equal(step(0), true); assert.ok(glow.light.intensity > 1);
+assert.equal(step(20), false, 'a short walk keeps the map'); assert.equal(step(60), true);
+lights.version++; assert.equal(step(60), true, 'lamps were placed again');
+assert.equal(drawn, 3);
+// The viewer stands in the middle of the map, north up.
+const at = new THREE.Vector4(60, 5, -44, 1).applyMatrix4(glow.light.shadow.matrix);
+assert.ok(Math.abs(at.x - .5) < 1e-6 && Math.abs(at.y - .55) < 1e-6);
+sun.castShadow = false;
+assert.equal(step(500), false); assert.equal(glow.light.visible, false); assert.equal(lights.mapped, false, 'phones keep the decals');
+console.log('street glow: ok');

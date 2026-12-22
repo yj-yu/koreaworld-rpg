@@ -1,46 +1,57 @@
-// Frame pacer: picks an even rhythm the frames keep, never stalls, phones stop at 60 fps.
+// Frame pacer: never slower than unpaced frames, more even where that costs
+// nothing, phones stop at 60 fps, battery cap holds.
 import assert from 'node:assert/strict';
 import { framePacer } from '../public/lib/frame-pacer.js';
 
-function run(hz, workMs, opts = {}, secs = 30, jitter = 0) {
-  const p = framePacer(opts), v = 1e3 / hz;
-  let t = 0, busy = 0, drawn = 0, lastDraw = -1, seed = 7;
+// work(i, beats) gives the main-thread ms of frame i; busy frames delay the next rAF.
+function run(hz, work, { paced = true, phone = false, secs = 40 } = {}) {
+  const p = framePacer({ phone }), v = 1e3 / hz;
+  let t = 0, busy = 0, last = -1, i = 0;
   const gaps = [];
-  const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
   while (t < secs * 1e3) {
     t += v;
-    if (t < busy) continue; // main thread still working: this vsync gets no rAF
-    if (!p.due(t)) continue;
-    const w = workMs * (1 + jitter * (rnd() - .5));
-    busy = t + w; drawn++;
-    if (lastDraw >= 0 && t > secs * 500) gaps.push(t - lastDraw);
-    lastDraw = t;
+    if (t < busy) continue;
+    if (paced) { if (!p.due(t)) continue; } else p.due(t);
+    const w = work(i++, paced ? p.beats : 1);
+    busy = t + w;
+    if (last >= 0 && t > 10e3) gaps.push(t - last);
+    last = t;
     p.judge(w);
   }
-  gaps.sort((a, b) => a - b);
-  const mid = gaps[gaps.length >> 1], even = gaps.filter(g => Math.abs(g - mid) < 1).length / gaps.length;
-  return { beats: p.beats, fps: p.fps, beat: p.beat, even: +even.toFixed(2), spread: gaps[gaps.length * .95 | 0] - gaps[gaps.length * .05 | 0] };
+  const s = gaps.slice().sort((a, b) => a - b), mean = s.reduce((a, b) => a + b, 0) / s.length;
+  const mid = s[s.length >> 1], even = s.filter(g => Math.abs(g - mid) < 1).length / s.length;
+  return { fps: +(1e3 / mean).toFixed(1), even: +even.toFixed(2), beats: p.beats, beat: +p.beat.toFixed(2) };
 }
+let seed = 7;
+const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+const jit = (m, j) => () => m * (1 + j * (rnd() - .5));
+// Heavy tail like the measured Mac (median 12.7, p95 22.5 ms), plus 20% slower
+// work while paced slowly (clock-down).
+const mac = (i, beats) => (rnd() < .1 ? 18 + rnd() * 8 : 10 + rnd() * 5) * (beats > 2 ? 1.2 : 1);
 
-let r = run(120, 4);
-assert.equal(r.beats, 1, '120 Hz desktop with light frames keeps every vsync ' + JSON.stringify(r));
-assert.ok(Math.abs(r.beat - 1e3 / 120) < .5, 'learns 120 Hz');
-r = run(120, 12, {}, 30, .3);
-assert.equal(r.fps, 60, '120 Hz desktop with 12 ms frames holds an even 60 fps ' + JSON.stringify(r));
-r = run(120, 21, {}, 30, .5);
+const cases = [
+  ['120 Hz light', 120, jit(4, 0)],
+  ['120 Hz 12 ms', 120, jit(12, .3)],
+  ['120 Hz 6 to 10 ms', 120, jit(8, .5)],
+  ['120 Hz 16 to 26 ms', 120, jit(21, .5)],
+  ['120 Hz Mac-like tail with clock-down', 120, mac],
+  ['60 Hz 24 ms', 60, jit(24, .3)],
+  ['60 Hz 10 ms', 60, jit(10, 0)],
+];
+for (const [name, hz, w] of cases) {
+  seed = 7; const a = run(hz, w, { paced: false });
+  seed = 7; const b = run(hz, w);
+  assert.ok(b.fps >= a.fps * .96, `${name}: paced ${b.fps} fps must not be slower than unpaced ${a.fps} ` + JSON.stringify(b));
+  assert.ok(b.even >= a.even - .02, `${name}: paced must be at least as even ` + JSON.stringify({ a, b }));
+}
+seed = 7; let r = run(120, jit(12, .3));
+assert.ok(r.fps > 59 && r.even > .95, '120 Hz with 12 ms frames: even 60 ' + JSON.stringify(r));
+seed = 7; r = run(120, jit(4, 0), { phone: true });
+assert.ok(r.fps < 61 && r.fps > 59, 'phones stop at 60 fps on 120 Hz screens ' + JSON.stringify(r));
+seed = 7; r = run(120, mac);
+assert.ok(r.fps >= 55, 'Mac-like frames never settle at 30 ' + JSON.stringify(r));
+seed = 7; r = run(120, jit(21, .5));
 assert.ok(Math.abs(r.beat - 1e3 / 120) < .5, 'learns 120 Hz from 16.7, 25 and 33 ms deltas ' + JSON.stringify(r));
-assert.ok(r.even >= .85 && r.fps >= 30 && r.fps <= 40, '120 Hz with 16 to 26 ms frames holds one rhythm ' + JSON.stringify(r));
-r = run(120, 8, {}, 30, .5);
-assert.equal(r.fps, 60, '120 Hz with 6 to 10 ms frames settles on an even 60 instead of jitter ' + JSON.stringify(r));
-assert.ok(r.spread < 1, 'even gaps ' + JSON.stringify(r));
-r = run(120, 4, { phone: true });
-assert.equal(r.fps, 60, 'phones stop at 60 fps on 120 Hz screens ' + JSON.stringify(r));
-r = run(60, 24, { phone: true }, 30, .3);
-assert.equal(r.fps, 30, '60 Hz phone with 24 ms frames holds 30 fps ' + JSON.stringify(r));
-r = run(60, 60);
-assert.equal(r.fps, 30, 'never slower than the 36 ms rhythm limit ' + JSON.stringify(r));
-r = run(60, 10);
-assert.equal(r.fps, 60, '60 Hz with light frames stays at 60 ' + JSON.stringify(r));
 // Load drops: rhythm comes back up.
 {
   const p = framePacer(), v = 1e3 / 60; let t = 0, busy = 0;
