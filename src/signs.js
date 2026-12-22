@@ -909,7 +909,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
   if (!ctx?.blds?.length || !ctx?.pip) return null;
   let items = null, gen = null, n = 0, B = null, cursor = 0, mesh = null, disposed = false;
   const atlas = getSignAtlas();
-  const signNames = [], signInfo = [], rects = [], spots = [];
+  const signNames = [], signInfo = [], rects = [], spots = [], blades = [];
   const bounds = new THREE.Box3(), sphere = new THREE.Sphere();
   let scanned = 0, radius2 = 0;
   return {
@@ -949,7 +949,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
           rects.push(x, z, yB, yT, hw, f[6], f[7]);
           if (floor < 5) signInfo.push([x, z, yB, name, cat, f[6], f[7], floor]);
           if (floor <= 2) spots.push(x, z, hw);
-        }
+        } else blades.push(f[0] + f[8]*t, f[1] + f[9]*t, yB, yT);
         cursor++; drawn++;
       }
       if (drawn) {
@@ -968,7 +968,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         atlas.flush();
         const mat = getSignMaterial(typeof getEm === 'function' ? getEm() : em);
         mesh = new THREE.Mesh(finishGeo(B, sphere), mat);
-        Object.assign(mesh.userData, { isSign: true, signCount: n, signNames, signInfo, rects, spots });
+        Object.assign(mesh.userData, { isSign: true, signCount: n, signNames, signInfo, rects, spots, blades });
         mesh.castShadow = mesh.receiveShadow = false;
         B = null;
         return mesh;

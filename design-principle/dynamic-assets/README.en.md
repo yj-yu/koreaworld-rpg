@@ -17,6 +17,17 @@ The budget depends on **how common** and **how large** the subject is.
 
 A subject is common if several often share one street view. It is small if it is no larger than a car. When in doubt, choose the class with the smaller budget.
 
+### Realistic people (targets)
+
+**Proposal** The new realistic people, who will replace citizens and the player avatar together, get their own targets below. **People in the game today keep to the table above.** The new people are not connected to the game yet, so these are targets set before measuring. Distances and counts will be corrected once measured in the game.
+
+| Class | Very close (within 3 m, only a few people) | Detailed | Standard | Far |
+| --- | ---: | ---: | ---: | ---: |
+| Realistic people | up to 120,000 | up to 25,000 | about 5,000 | up to 1,500 |
+
+- The two test people draw 114,000 and 118,000 triangles very close up. More than half is hair, which is drawn twice.
+- The limits for a whole view, in triangles and draw calls, stay as in [section 4 of the working rules](../../CLAUDE.md). When a view goes over, cut the number of people in the very close version first.
+
 **Every model has three versions: detailed, standard and far.** [Section 3](#3-the-three-versions-are-the-same-vehicle) says when each one shows, and [section 4](#4-build-within-the-budget) how to count.
 
 | Helicopter | Airliner | Sightseeing boat |
@@ -101,7 +112,7 @@ The [triangle reducer](../../scripts/lib/craft/mesh-reduce.mjs) takes its tolera
 
 - Never imitate the names, logos or distinctive liveries of real makers, airlines or operators. Create a generic scheme that still makes the vehicle type clear.
 - Vehicles that must announce a role, such as police and 119, use the color layout and lettering seen in Korea. Korean lettering on the body stays Korean in the English game.
-- Reserve glass, headlamp, tail lamp and tire colors for those parts. Street vehicles [identify parts by color](../../public/data/traffic-meta.json) to light lamps at night and find wheels.
+- Reserve glass, headlamp, tail lamp and tire colors for those parts. Street vehicles [identify parts by color](../../data/shaders/traffic-meta/veh.3.glsl) to light lamps at night and find wheels.
 - Check day and night. Windows and lamps should glow only where intended, and dark paint should keep a readable outline.
 - Subway trains carry the color of the line they serve on a body stripe, so players can recognize a train without reading its line name.
 - When a headlamp or wheel moves, move the anchor for its light or pivot too.

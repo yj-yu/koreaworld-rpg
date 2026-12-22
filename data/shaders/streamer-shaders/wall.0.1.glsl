@@ -1,0 +1,264 @@
+
+uniform float uTrace;
+#define S smoothstep
+/* relief cells */
+#ifndef FACADE_RELIEF
+uniform highp uvec4 uRelief[2];
+uniform highp vec2 uReliefAt;
+bool reliefCell(vec2 cell){
+vec2 d=(cell+.5)*32.-uReliefAt;
+if(dot(d,d)>28900.)return false;
+ivec2 c=ivec2(cell)&15;
+int i=c.y*16+c.x;
+return ((uRelief[i>>7][(i>>5)&3]>>uint(i&31))&1u)!=0u;
+}
+#endif
+/* /relief cells */
+varying vec3 vR01W,vR01N;\
+varying float vR01D;\
+vec3 r01Pv(vec3 tn,vec3 T,vec3 B,vec3 N,float s){\
+tn=tn*2.-1.;\
+tn.xy*=s;\
+return normalize((viewMatrix*vec4(normalize(T*tn.x+B*tn.y+N*tn.z),0.)).xyz);\
+}
+
+uniform vec4 uWindowRates;
+float t45Sample(int seed, int bay, int row) {
+  uint h = uint(seed + 1) * 73856093u ^ uint(bay) * 19349663u ^ uint(row) * 83492791u;
+  h = (h ^ (h >> 16u)) * 0x7feb352du;
+  return float((h ^ (h >> 15u)) & 65535u) / 65536.0;
+}
+ivec4 t45Cell(vec2 uv) {
+  ivec2 ij = ivec2(floor(uv)) + ivec2(0, int(floor(vT45 / 512. + .5)) * 512);
+  int block = ij.y >> 9;
+  int tag = max(0, block - 1);
+  return ivec4(tag >> 1, ij.x, block > 0 ? ij.y - block * 512 - 16 : ij.y, tag & 1);
+}
+float t45Lit(ivec4 cell, int kind) {
+  float rate = kind == 2 ? uWindowRates.w : kind == 1 ? uWindowRates.z
+    : uWindowRates.x + uWindowRates.y * t45Sample(cell.x, 0, -17);
+  return 1.0 - step(rate, t45Sample(cell.x, cell.y, cell.z));
+}
+uniform float uNight,uWet,uSnow;uniform vec3 uSkyTint;
+#define WSN (mix(vec3(.93),uSkyTint,.22)*mix(1.,.42,uNight))
+uniform float uFacadeFill,uR01Giwa,uR01Granite;\
+uniform highp sampler2DArray tR01Colour,tR01Data;\
+uniform float uWallRough;\
+uniform float uR01Fac;\
+uniform sampler2D tR01BrickA,tR01At;\
+varying vec3 vR01L;
+#ifndef R03U
+#define R03U
+uniform vec3 uR01O;
+#endif
+
+#ifndef R03F
+#define R03F
+vec2 r03(vec2 l,vec2 f,float P){\
+return l*f+mod(floor(uR01O.xz/8192.+.5)*mod(8192.*f,P),P);\
+}\
+vec2 r03(vec2 l,float f,float P){\
+return r03(l,vec2(f),P);\
+}
+#endif
+float r02At(vec2 u,vec2 o,vec2 dx,vec2 dy,float m){\
+float l=log2(max(max(length(dx),length(dy))*512.,1e-6)),e=(.5*exp2(clamp(l,0.,4.))+.5)/512.;\
+return mix(textureGrad(tR01At,o+clamp(fract(u),e,1.-e)*.5,dx*.5,dy*.5).b,m,S(3.,4.,l));\
+}\
+vec3 r12Rg(vec3 c,int sd,float by,out int a){\
+a=0;\
+vec2 p=floor(vR01W.xz/100.);\
+if(p.x>-194.&&p.x<188.&&p.y>-150.&&p.y<163.)return c;\
+float rb=(c.r-c.b)/max(c.r+c.g+c.b,1e-4),h=t45Sample(sd,-29,-31),g=t45Sample(sd,-37,-41);\
+int i=int(g*8.);\
+if(rb>=.125){\
+if(p.x>1633.&&p.x<2067.&&p.y>2403.&&p.y<2870.&&h<.7&&by>18.+t45Sample(sd,-43,-47)*20.){\
+a=1;\
+return i==0?vec3(.212,.451,.665):i==1?vec3(.275,.651,.468):i==2?vec3(.888,.637,.147):i==3?vec3(.888,.381,.451):i==4?vec3(.871,.366,.111):i==5?vec3(.485,.381,.693):i==6?vec3(.117,.533,.552):vec3(.879,.838,.686);\
+}\
+}\
+else if(rb<-.075&&h<.6){\
+a=4;\
+i=i&3;\
+return i==0?vec3(.4,.133,.076):i==1?vec3(.279,.071,.043):i==2?vec3(.349,.133,.087):vec3(.428,.218,.119);\
+}\
+return c;\
+}\
+float hdBrick(vec2 m,vec2 dx,vec2 dy);\
+vec3 r02Brk(vec3 c,vec2 m,vec2 dx,vec2 dy){\
+float hd=hdBrick(m,dx,dy);\
+if(hd>=0.)return c*hd;\
+vec3 a=textureGrad(tR01BrickA,m*1.0625,dx*1.0625,dy*1.0625).rgb;\
+float l=dot(a,vec3(.2126,.7152,.0722)),hi=max(a.r,max(a.g,a.b)),s=(hi-min(a.r,min(a.g,a.b)))/max(hi,1e-3);\
+return mix(c*(l/.112)*mix(vec3(1.),a/max(l,1e-3)*(.112/vec3(.1548,.1019,.0859)),.45),vec3(1.,.98,.95)*clamp(l*1.25,.12,.4),1.-S(.08,.16,s));\
+}\
+float r02Pl(vec2 m,vec2 dx,vec2 dy){\
+return .72+.56*r02At(m*.48828125,vec2(.5),dx*.48828125,dy*.48828125,.5);\
+}\
+vec3 r02Bp(vec2 u,vec2 o,vec2 dx,vec2 dy,float k,vec3 T,vec3 N){\
+float h=r02At(u,o,dx,dy,0.);\
+return normalize(N-k*((r02At(u+vec2(1./512.,0.),o,dx,dy,0.)-h)*T+(r02At(u+vec2(0.,1./512.),o,dx,dy,0.)-h)*cross(N,T)));\
+}\
+float pxH(vec2 p){\
+p=fract(p*vec2(123.34,456.21));\
+p+=dot(p,p+45.32);\
+return fract(p.x*p.y);\
+}\
+float trH(vec2 p){\
+p=fract(mod(p,1024.)*vec2(127.1,311.7));\
+p+=dot(p,p+34.23);\
+return fract(p.x*p.y);\
+}\
+float trN(vec2 p){\
+vec2 i=floor(p),f=fract(p);\
+f*=f*(3.-2.*f);\
+return mix(mix(trH(i),trH(i+vec2(1.,0.)),f.x),mix(trH(i+vec2(0.,1.)),trH(i+vec2(1.)),f.x),f.y);\
+}
+float r11Lit(int sd,int bay,int row,int kind){\
+if(uNight<.16)return 0.;\
+float dsk=S(.20,.92,uNight),d2=dsk*dsk,bH=t45Sample(sd,0,-17);\
+if(kind==2)return step(t45Sample(sd,bay,row),uWindowRates.w*mix(.26,1.,d2));\
+if(kind==1){\
+float base=uWindowRates.z*(.78+.44*bH)*mix(.22,1.,d2),fh=t45Sample(sd,-11,row),flM=fh<.26?.14:fh<.66?.91:1.78,p=clamp(base*flM,0.,.92),sh=t45Sample(sd,int(floor(float(bay)/3.)),row+73),wh=t45Sample(sd,bay,row);\
+return sh<p?step(wh,.86):step(wh,p*.22);\
+}\
+float base=(uWindowRates.x+uWindowRates.y*bH)*mix(.28,1.,d2),fh=t45Sample(sd,-7,row),p=clamp(base*(.70+.60*fh),0.,.88),uh=t45Sample(sd,bay>>1,row+41),wh=t45Sample(sd,bay,row);\
+return uh<p?step(wh,.82):step(wh,p*.20);\
+}\
+vec3 r11Col(int sd,int bay,int row,int kind){\
+float dw=S(.40,.88,uNight);\
+if(kind==1){\
+float ft=t45Sample(sd,-19,row),st=t45Sample(sd,int(floor(float(bay)/3.)),row+157),ct=st<.68?ft:fract(ft+st*.73);\
+vec3 c=ct<.52?vec3(.90,.95,1.):ct<.82?vec3(1.,.89,.70):vec3(1.,.74,.44);\
+return mix(vec3(1.,.86,.64),c,dw);\
+}\
+float th=t45Sample(sd,bay>>1,row+131),wt=t45Sample(sd,bay,row+211),ct=wt<.72?th:fract(th+wt);\
+vec3 c=ct<.34?vec3(.92,.95,1.):ct<.64?vec3(1.,.82,.56):ct<.93?vec3(1.,.64,.30):vec3(.68,.80,1.)*.62;\
+return mix(vec3(1.,.80,.52),c,dw);\
+}
+/* finishes */
+uniform sampler2D tScanTint,tScanRelief;
+uniform float uScans;
+vec3 surfaceRead(sampler2D source,vec2 uv,vec2 dx,vec2 dy){
+return textureGrad(source,uv,dx,dy).rgb;
+}
+struct SurfaceSample {vec3 tint;vec2 slope;float rough;};
+SurfaceSample readScan(vec2 tile,vec2 uv,vec2 dx,vec2 dy){
+vec2 p=tile*.5+.015625+fract(uv)*.46875;
+// At 32 texels per pixel the detail has already faded to its local mean.
+float lod=min(1.,.032/max(max(length(dx),length(dy)),.0001))*.46875;
+vec3 tint=surfaceRead(tScanTint,p,dx*lod,dy*lod);
+vec3 packedN=surfaceRead(tScanRelief,p,dx*lod,dy*lod)-.50196;
+return SurfaceSample(clamp(tint*1.99219,.16,2.),packedN.xy*1.38,packedN.z*.33333);
+}
+
+// Array layers have no gradient. Pass the original two-dimensional
+// derivatives so their mip and anisotropic filtering match the 2D maps.
+vec3 surfaceRead(highp sampler2DArray source,vec3 uv,vec2 dx,vec2 dy){
+return textureGrad(source,uv,dx,dy).rgb;
+}
+uniform float uExterior,uCladding;
+float hdBrick(vec2 m,vec2 dx,vec2 dy){
+if(uCladding<.5)return -1.;
+const float k=1.;
+vec3 albedo=readScan(vec2(0.,1.),m*k,dx*k,dy*k).tint;
+return dot(vec3(.30,.58,.12),albedo);
+}
+vec2 exteriorCell(float id,vec2 uv,vec2 dx,vec2 dy){
+vec2 cell=vec2(mod(id,4.),3.-floor(id*.25));
+vec2 coord=(cell*256.+4.+fract(uv)*248.)/1024.;
+return surfaceRead(tR01At,coord,dx*.2421875,dy*.2421875).rg;
+}
+/* /finishes */
+/* dayGlass */
+uniform vec3 uBlockEye;
+uniform float uBlockMix;
+vec3 streetReflection(sampler2D panorama,vec3 fallback,vec3 pos,vec3 normal,float pane){
+if(uBlockMix<.01 || pane<.01)return fallback;
+vec3 offset=pos-uBlockEye;
+float reach=dot(offset.xz,offset.xz);
+if(reach>22500.)return fallback;
+vec3 eye=normalize(cameraPosition-pos);
+vec3 ray=reflect(-eye,normal);
+float a=max(.0001,dot(ray.xz,ray.xz));
+float b=dot(offset.xz,ray.xz);
+float span=sqrt(reach);
+float away=smoothstep(0.,.35,b/max(.001,sqrt(a)*span));
+float weight=pane*mix(1.-smoothstep(16.,70.,span),1.-smoothstep(60.,150.,span),away);
+if(weight<.004)return fallback;
+float back=min(b,0.);
+float wall=max(1444.,(reach-back*back/a)*mix(1.1142,9.,away*smoothstep(36.,60.,span)));
+vec3 hit=offset+ray*((sqrt(b*b+a*(wall-reach))-b)/a);
+bool x=abs(hit.x)>abs(hit.z);
+float m=x?hit.x:hit.z;
+float id=(x?0.:2.)+step(m,0.);
+vec2 coord=vec2((x?hit.z:-hit.x)*sign(m),hit.y)/max(.001,abs(m));
+float steep=max(0.,abs(coord.y)-.5);
+coord.y=sign(coord.y)*(min(abs(coord.y),.5)+.5*steep/(.5+steep));
+vec2 uv=.5+.5*clamp(coord,vec2(-.995),vec2(.995));
+uv.x=(uv.x+id)*.25;
+vec3 rgb=textureLod(panorama,uv,0.).rgb;
+float fresnel=1.-clamp(dot(eye,normal),0.,1.);
+vec3 tint=mix(vec3(.69,.86,.96),vec3(1.),fresnel);
+vec3 local=tint*rgb*rgb*(.46+.62*fresnel);
+return mix(fallback,local,weight*.83);
+}
+float officeBox(vec2 p,vec2 halfSize,float aa){
+vec2 d=abs(p)-halfSize;
+return 1.-smoothstep(-aa,aa,max(d.x,d.y));
+}
+vec3 officeInterior(vec2 uv,vec2 slope,float seed,float aa){
+uv=clamp(uv,vec2(.001),vec2(.999));
+vec2 extent=(.5+sign(slope)*(uv-.5))/max(abs(slope),vec2(.001));
+float rear=.86+.45*seed;
+float depth=min(rear,min(extent.x,extent.y));
+vec2 hit=uv-slope*depth;
+float side=1.-smoothstep(.002,.018+aa,min(hit.x,1.-hit.x));
+float ceiling=smoothstep(.98-aa,1.,hit.y);
+float floorShade=smoothstep(0.,.08+aa,hit.y);
+float recess=smoothstep(0.,.29,depth);
+float edge=smoothstep(.0,.17,abs(depth-rear));
+vec3 wall=mix(vec3(.62,.78,.92),vec3(1.22,1.03,.77),seed);
+vec3 light=wall*(.32+.45*side+.72*ceiling)*(.42+.58*floorShade);
+light*=mix(.44,1.,recess)*(.8+.2*edge);
+// Recessed ceiling strips and a partition on the back wall.
+float strip=officeBox(vec2(hit.x-.5,fract(depth*2.7)-.5),vec2(.31,.078),aa*2.);
+light+=vec3(1.86,1.84,1.73)*strip*ceiling;
+float cabinet=officeBox(hit-vec2(.19+.62*seed,.34),vec2(.115,.34),aa);
+light*=1.-.56*cabinet;
+float joint=1.-smoothstep(.003,.009+aa,abs(fract(hit.x*4.)-.5));
+light*=1.-.21*joint*(1.-edge);
+// A separate plane for desks and monitors, occluded by the room sides.
+float plane=.24+.28*fract(seed*7.1);
+vec2 desk=uv-slope*plane;
+desk.x-=.29+.42*fract(seed*4.7);
+float table=officeBox(desk-vec2(0.,.239),vec2(.218,.013),aa);
+float legs=officeBox(vec2(abs(desk.x)-.18,desk.y-.12),vec2(.011,.12),aa);
+float panel=officeBox(desk-vec2(-.08,.15),vec2(.094,.082),aa);
+float displayX=desk.x+.16*(seed-.5);
+float screen=officeBox(vec2(displayX,desk.y-.339),vec2(.071,.058),aa);
+float stand=officeBox(vec2(displayX,desk.y-.27),vec2(.011,.031),aa);
+float visible=smoothstep(plane-aa,plane+aa,depth)*step(.36,seed);
+float furniture=max(max(table,legs),max(.74*panel,max(screen,stand)));
+return light*(1.-visible*.79*furniture);
+}
+
+vec3 skyGlass(vec3 eye,vec3 N,vec3 pos,vec3 tint,float fr,float aa,float level){
+float facing=clamp(dot(eye,N),.24,1.);
+vec2 tangent=vec2(N.z,-N.x);
+float u=dot(pos.xz-eye.xz*(23./facing),tangent)/21.;
+float h=level*3.35-eye.y*(23./facing);
+float seed=fract(floor(u)*.618+.23);
+float top=10.+seed*34.;
+float sky=S(top-.6,top+.6,h);
+float strip=fract(h/(3.1+.7*seed));
+float slab=1.-S(.24,.36,abs(strip-.55));
+float post=1.-S(.35,.49,abs(fract(u*12.)-.5));
+float detail=aa*S(.34,.72,facing);
+float panes=mix(.53,slab*post,detail);
+float tower=(.42-.26*panes)*(.71+.51*seed);
+float horizon=mix(.38,1.,S(0.,37.,h));
+float l=mix(horizon,mix(tower,horizon,sky),aa);
+return mix(uSkyTint,tint,.54)*(.158+fr*.23)*l*(1.-.98*uNight);
+}
+/* /dayGlass */

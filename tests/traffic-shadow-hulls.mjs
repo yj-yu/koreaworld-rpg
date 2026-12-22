@@ -18,10 +18,11 @@ near(fit[0], 0); near(fit[2], 0);
 near(fit[3], 1.8); near(fit[5], 4.6);
 near(fit[1] - fit[4] / 2, -.3);
 near(fit[1] + fit[4] / 2, belt);
-// Upper box: the cabin only, from the belt line to the roof.
+// Upper box: the cabin outline up to the roof. Its base sits on the sunk floor,
+// because a base at the belt line would shade the bonnet and doors below it.
 near(fit[6], 0); near(fit[8], -.3);
 near(fit[9], 1.5); near(fit[11], 2.2);
-near(fit[7] - fit[10] / 2, belt);
+near(fit[7] - fit[10] / 2, -.3);
 near(fit[7] + fit[10] / 2, 1.45);
 // A box van has no step. Its upper box keeps the whole outline.
 const van = hullFit(part(2, 2.4, 6, 0, 1.2, 0));

@@ -144,6 +144,10 @@ function detailPage(scene, mat, meshes, from, end, cap, name) {
   };
 }
 
+// The docked bike module sits next to this file's folder (public/traffic-ext). This body has no module URL of its own (Vite leaves public
+// files alone, tests/app-ext-diet2): the page resolves it from the document, node tests from the repository root.
+const dockedBikesUrl = () => globalThis.process?.versions?.node ? 'file://' + process.cwd().replace(/\\/g, '/') + '/public/traffic-ext/docked-bikes.js' : new URL('traffic-ext/docked-bikes.js', document.baseURI).href;
+
 function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSpec, renderer }) {
   let detail, streets;
   const { lat, lon, kx, kz } = manifest.origin;
@@ -158,10 +162,19 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
   mat.onBeforeCompile = sh => {
     sh.uniforms.uN = uN;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vLY;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLY=position.y;');
+      .replace('#include <common>', '#include <common>\nvarying float vLY;varying vec3 vLP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLY=position.y;vLP=position;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uN;varying float vLY;')
+      .replace('#include <common>', '#include <common>\nuniform float uN;varying float vLY;varying vec3 vLP;float hyH(vec3 p){return fract(sin(dot(floor(p),vec3(12.9898,78.233,37.719)))*43758.5453);}')
+      // Street wear on the hydrant enamel (seoul-hydrant: body red .42 and base red .19, below 0.9 m): uneven sun-faded paint,
+      // chipped spots down to dark iron and grime with rust at the foot. Same pattern in model space on every hydrant (estimate).
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{vec3 c0=vColor.rgb;float hy=step(c0.g,.02)*step(c0.b,.02)*(step(abs(c0.r-.42),.02)+step(abs(c0.r-.19),.02))*step(vLY,.9);
+if(hy>.5){float n=hyH(vLP*vec3(120.,90.,120.)),n2=hyH(vLP*vec3(9.,7.,9.));
+diffuseColor.rgb*=.84+.28*n2;
+diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.15,2.2,2.)+vec3(.02,0.,0.),.3*smoothstep(.25,.85,vLY));
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.07,.055,.05),step(.97,n)*step(.4,n2)*.8);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22,vLY))*(.55+.3*n2));}}`)
       .replace('#include <emissivemap_fragment>', meta.frag || '#include <emissivemap_fragment>');
   };
 
@@ -474,7 +487,7 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
         im.onAfterRender = restoreCount;
         scene.add(meshes[i] = im);
         // 대여소에 세워 둔 따릉이는 플레이어가 빌려 타는 자전거와 같은 모델로 바꾼다. 거치대만 남긴 형상으로 묶음 메시를 다시 만든다.
-        if (f === 'ddareungi-station') import(new URL('../traffic-ext/docked-bikes.js', import.meta.url).href).then(m => {
+        if (f === 'ddareungi-station') import(dockedBikesUrl()).then(m => {
           if (disposed) return;
           m.emptyRack(THREE, g);
           docks = m.dockBikes(THREE, scene, im, mat);
@@ -750,7 +763,7 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
           lastC = c; lastA = av; dtSum = 0; rebuild(p.x, p.z, lastX > 1e8 || !globalThis.requestAnimationFrame);
         } else if (gen) step(!globalThis.requestAnimationFrame);
       }
-      uN.value = tod == 'night' ? 1 : tod == 'sunset' ? .65 : 0;
+      uN.value = Math.max(tod == 'night' ? 1 : tod == 'sunset' ? .65 : 0, globalThis.__game?.env?.dark || 0);
       // 횡단보도 그늘막은 폭염 대책 기간(서울시 5월 중순~9월)에만 펴고 나머지 철엔 접어 둠: 접힌 모습 모델이 없어 접은 철엔 숨김(단순화, 기둥 충돌은 그대로). __game.month(1~12)로 고정 가능
       // 철 안이어도 센 바람(실황 풍속 SHADE_WIND m/s 이상, 또는 고른 폭풍)이면 접음 (스마트 그늘막은 바람 따라 저절로 접힘, 기준 풍속은 추정)
       const G = globalThis.__game, W = G?.weather, gm = G?.month ?? new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1, shI = meta.files.indexOf('seoul-crosswalk-shade');

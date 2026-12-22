@@ -66,7 +66,7 @@ export function disposeAll(scene, meshes, resources) {
 
 // TOD 전환 시정수 ~0.7s
 export function glowStep(u, tod, dt, table = TOD_GLOW) {
-  const target = table[tod] || 0;
+  const target = Math.max(table[tod] || 0, globalThis.__game?.env?.dark || 0);
   u.value += (target - u.value) * (1 - Math.exp(-1.5 * dt));
   if (Math.abs(target - u.value) < 1e-3) u.value = target;
   return u.value;

@@ -47,6 +47,7 @@ try {
       const mgr = av.createAvatarManager({ st: {}, skins: { casual: new T.Group() } });
       if (!await mgr.ensureReady()) throw Error('avatar load');
       const scene = new T.Scene(), renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      globalThis.__game = { renderer, env: { tod: 'noon' } }; // 게임처럼 얼굴을 텍스처로 찍어 입힌다
 
       const { collection } = await import('/avatar/collection.js');
       const hair = [...av.hairCuts, ...(await data('world-static')).avatarUi.hairStyles];
@@ -72,8 +73,9 @@ try {
             let face;
             d.obj.traverse(o => { if (o.userData.face) face = o; });
             if (face) {
-              const c = new T.Box3().setFromObject(face).getCenter(new T.Vector3());
-              camera.position.set(c.x, c.y + .016, c.z + 3);
+              const [l, r] = face.userData.blink.eyes.map(e => e.ctr.clone());
+              const c = face.localToWorld(l.lerp(r, .5));
+              camera.position.set(c.x, c.y + .003, c.z + 3);
             }
           }
           renderer.render(scene, camera);

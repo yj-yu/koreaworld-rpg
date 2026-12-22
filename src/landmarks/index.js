@@ -2,10 +2,10 @@ import { meshoptModule, modelTask } from '../model-module.js';
 import {addBridgePlatforms, schedulePalaceTextures} from './palace-grounds.js';
 // 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷, 테이퍼/돔/처마/트러스 복합 조형, 2-Tier LOD, Zero-GC, 무누수)
 import * as THREE from '../three-ns.js';
-import { prepareLandmarkMaterial, wetFrontage, streetIrradiance } from '../surface-highlights.js';
+import { prepareLandmarkMaterial, measurePanes, wetFrontage, streetIrradiance } from '../surface-highlights.js';
 import { warmObj } from '../zero-hitch.js';
 import { approachHeight, hasFixedGround } from './ground-reference.js';
-import { glowName, prepareGlow, glowAmount, skylineGain } from './glow.js';
+import { glowName, prepareGlow, skylineGain } from './glow.js';
 import { updateParkRide } from './park-motion.js';
 import { tex } from '../shell-pool.js'; // 멀티 드로우 텍스처 공유(부팅 streamer 청크)
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
@@ -1575,11 +1575,16 @@ export function createLandmarkManager({
   // (빌더 JS 모듈은 브라우저 모듈 캐시에 남으므로 재접근 시 네트워크 없이 즉시 재조립, 머티리얼은 공유라 해제하지 않음)
   // 해제 여유(e.ev, 기본 1500)
   let cutaway = false;
-  let lastTodId = 'noon';
+  let lastTodId = 'noon', dark = 0;
+  // Dusk and dawn run into the night: dark goes from 0 to 1 below the horizon.
+  const lit = (night, sunset, day = 0) => {
+    const v = lastTodId === 'night' ? night : lastTodId === 'sunset' ? sunset : day;
+    return v + (night - v) * dark;
+  };
 
   function syncGlb(e) {
     if (!e.glbMats) return;
-    const k = glowAmount(e, lastTodId);
+    const k = lit(1, .55, e.emissiveDay);
     const gain = skylineGain(e.id, LM.skyline, farMat.emissive.r);
     for (const m of e.glbMats) {
       if (m._em) m.emissiveIntensity = m._em * k * gain;
@@ -1651,8 +1656,10 @@ export function createLandmarkManager({
       const gen = e.nearGen;
       e.nearPromise = (e.glb
         ? getGltfLoader().then(l => l.loadAsync(e.glb)).then(async gltf => {
+          gltf.scene.updateMatrixWorld(true);
           gltf.scene.traverse(o => {
             if (!o.isMesh) return;
+            if (o.material.name === 'Sky glazing') measurePanes(o);
             for (const m of [].concat(o.material)) {
               if (m && m.onBeforeCompile === THREE.MeshStandardMaterial.prototype.onBeforeCompile) prepareLandmarkMaterial(m, undefined, screenTime,
                 m.name === 'Sky glazing' && (e.id.startsWith('gangnam-') || e.id === 'meritz-tower') ? gangnamFrontage() : null, e.id);
@@ -1771,17 +1778,12 @@ export function createLandmarkManager({
 
   function setTod(preset) {
     if (!preset) return;
-    lastTodId = preset.id || 'noon';
-    nightGlowTint.value = lastTodId === 'night' ? 1 : 0;
-    if (LM.skyline) farMat.emissive.setScalar(lastTodId === 'sunset' ? .35 : nightGlowTint.value);
+    lastTodId = preset.id || 'noon'; dark = preset.dark || 0;
+    nightGlowTint.value = lit(1, 0);
+    if (LM.skyline) farMat.emissive.setScalar(lit(1, .35));
     mats.glass.emissiveIntensity = (preset.glassGlow ?? 0.06) * 1.15;
-    mats.stone.emissiveIntensity = lastTodId === 'night' ? 0.14 : lastTodId === 'sunset' ? 0.04 : 0.0;
-    mats.metal.emissiveIntensity = lastTodId === 'night' ? 0.09 : lastTodId === 'sunset' ? 0.03 : 0.0;
-    mats.heritage.emissiveIntensity = lastTodId === 'night' ? 0.24 : lastTodId === 'sunset' ? 0.12 : 0.0;
-    assemblyWash.emissiveIntensity = lastTodId === 'night' ? .84 : lastTodId === 'sunset' ? .32 : 0;
-    bellPaint.emissiveIntensity = lastTodId === 'night' ? .66 : lastTodId === 'sunset' ? .38 : .18;
-    blueRoofMaterial.emissiveIntensity = lastTodId === 'night' ? 0.32 : lastTodId === 'sunset' ? 0.14 : 0;
-    mats.glow.emissiveIntensity = lastTodId === 'night' ? 1.85 : lastTodId === 'sunset' ? 1.15 : lastTodId === 'morning' ? 0.35 : 0.18;
+    for (const [m, ...k] of [[mats.stone, .14, .04], [mats.metal, .09, .03], [mats.heritage, .24, .12], [assemblyWash, .84, .32], [bellPaint, .66, .38, .18],
+      [blueRoofMaterial, .32, .14], [mats.glow, 1.85, 1.15, lastTodId === 'morning' ? .35 : .18]]) m.emissiveIntensity = lit(...k);
     for (const e of entries) syncGlb(e);
     showTrim();
   }

@@ -1,5 +1,18 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { inspect, checkout } from '../tools/review/check.mjs';
+import { decide } from '../tools/review/fresh.mjs';
+
+// Importing inspect() misses cycles that only occur in the executable entry point.
+// A valid invocation with no GitHub CLI must reach the API and hold the PR.
+const cli = fileURLToPath(new URL('../tools/review/check.mjs', import.meta.url));
+const offline = spawnSync(process.execPath, [cli, '1'], {
+  encoding: 'utf8', env: { PATH: cli }, timeout: 10000,
+});
+assert.ifError(offline.error);
+assert.equal(offline.status, 1, offline.stderr);
+assert.match(offline.stderr, /Could not read graphql with gh/);
 
 const main = 'a'.repeat(40), head = 'b'.repeat(40), merge = 'c'.repeat(40);
 const checkoutLog = oid => '2026-03-12T03:05:17.001Z [command]/usr/bin/git log -1 --format=%H\r\n' +
@@ -11,6 +24,7 @@ const run = { ...ok, event: 'pull_request', path: '.github/workflows/ci.yml', he
 const steps = ['Run actions/checkout@v7', 'Run ./.github/actions/verify'].map(name => ({ ...ok, name }));
 const job = (id, name) => ({ ...ok, id, name, steps });
 const build = job(11, 'build');
+const planJob = { ...ok, id: 17, name: 'plan', steps: [] };
 const verify = { ...job(12, 'verify'), steps: [job(13, 'Require every selected check')] };
 const skipped = { ...job(14, 'checks'), conclusion: 'skipped' };
 const ui = job(15, 'checks (ui)');
@@ -24,8 +38,8 @@ const pr = {
   reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [] }
 };
 
-function check({ change = {}, jobs = [build, verify, skipped], runs = [run], log, current = main,
-  second, again, count = jobs.length, gate = listed([]) } = {}) {
+function check({ change = {}, jobs = [planJob, build, verify, skipped], runs = [run], log, current = main,
+  second, again, count = jobs.length, gate = listed([]), parents = [main, head], fresh } = {}) {
   let reads = 0, calls = 0;
   return inspect(42, {
     pr: () => ({ ref: { target: { oid: current } },
@@ -34,30 +48,55 @@ function check({ change = {}, jobs = [build, verify, skipped], runs = [run], log
     jobs: () => ({ total_count: count, jobs }),
     log(id) {
       if (id === verify.id) return gate;
-      assert.ok([build.id, ui.id, flight.id].includes(id));
+      assert.ok([planJob.id, build.id, ui.id, flight.id].includes(id));
       return log ? log(id) : checkoutLog(merge);
-    }
+    },
+    parents: () => parents,
+    fresh: at => fresh ? fresh(at) : assert.fail('No freshness check expected')
   });
 }
 assert.equal(check().merge, merge);
-const pair = [ui, build, verify, flight], both = listed(['flight', 'ui']);
+const pair = [planJob, ui, build, verify, flight], both = listed(['flight', 'ui']);
 assert.equal(check({ jobs: pair, gate: both }).run, 77);
 for (const gate of ['', 'JOBS: null', 'JOBS: [', both + both, listed([]), listed(['ui']),
-  listed(['ui', 'ui']), listed(['ui', 'extra']), listed(['flight', 'ui', 'remaining'])])
+  listed(['ui', 'ui']), listed(['ui', 'extra']), listed(['flight', 'ui', 'tests-1']), listed(['flight', 'ui', 'tests-4'])])
   assert.throws(() => check({ jobs: pair, gate }));
 assert.throws(() => check({ gate: both }), /Selected jobs/);
-assert.throws(() => check({ jobs: [build, verify, ui], gate: both }), /Selected jobs/);
-assert.throws(() => check({ jobs: [...pair.slice(0, 3), { ...flight, id: ui.id }], gate: both }), /duplicate job ID/);
+assert.throws(() => check({ jobs: [planJob, build, verify, ui], gate: both }), /Selected jobs/);
+assert.throws(() => check({ jobs: [...pair.slice(0, 4), { ...flight, id: ui.id }], gate: both }), /duplicate job ID/);
 for (const bad of [[], [steps[0]], [...steps].reverse(), [steps[0], { ...steps[1], conclusion: 'skipped' }]])
-  assert.throws(() => check({ jobs: [{ ...build, steps: bad }, verify, skipped] }), /step/);
+  assert.throws(() => check({ jobs: [planJob, { ...build, steps: bad }, verify, skipped] }), /step/);
 assert.equal(checkout(checkoutLog(main) + checkoutLog(merge)), main);
 assert.equal(checkout('echo ' + merge), null);
 assert.throws(() => check({ current: head }), /out of date/);
-assert.throws(() => check({ log: () => checkoutLog(main) + merge }), /checkout/);
+// main moved after the run: the older merge counts only when the changes do not meet.
+const older = 'd'.repeat(40), oldMain = 'e'.repeat(40), moved = { log: () => checkoutLog(older), parents: [oldMain, head] };
+let asked;
+assert.equal(check({ ...moved, fresh: at => { asked = at; return { state: 'merge' }; } }).tested, older);
+assert.ok(asked.tested === oldMain && asked.base === main && asked.head === head);
+assert.throws(() => check({ ...moved, fresh: () => ({ state: 'rerun', why: 'same game files' }) }), /Update the branch: same/);
+assert.throws(() => check({ ...moved, fresh: () => ({ state: 'repeat', why: 'x' }) }), /Repeat/);
+assert.throws(() => check({ ...moved, parents: [oldMain, main] }), /another commit/);
+assert.throws(() => check({ ...moved, parents: [oldMain] }), /another commit/);
+const side = (files, checks) => ({ files, checks: { docsOnly: false, selected: new Map(), ...checks } });
+const picks = (...names) => ({ selected: new Map(names.map(n => [n + '.mjs', 1])) });
+const judge = (ours, theirs, age = 0) => decide({ tested: oldMain, base: main, age, ours, theirs });
+const phone = side(['public/phone/phone.js'], picks('phone'));
+assert.equal(decide({ tested: main, base: main }).state, 'merge');
+assert.equal(judge(phone, side(['public/north/a.bin'], picks('north-map'))).state, 'merge');
+assert.equal(judge(phone, side(['public/phone/phone.js'], picks('phone'))).state, 'rerun');
+assert.equal(judge(phone, side(['package-lock.json'])).state, 'rerun');
+assert.equal(judge(phone, side(['README.md'], { docsOnly: true })).state, 'merge');
+assert.equal(judge(phone, side(['public/x.js'], picks('x')), 25 * 3600e3).state, 'rerun');
+assert.deepEqual(judge(phone, side(['public/data/phone.json'], picks('phone', 'x'))).tests, ['phone.mjs']);
+assert.equal(judge(side(['src/a.js']), side(['src/b.js'])).build, true);
+assert.equal(judge(side(['src/a.js']), side(['src/b.js'])).state, 'repeat');
+for (const probe of ['render', 'flight']) assert.equal(judge(side(['src/a.js'], { [probe]: true }), side(['public/b.js'], { [probe]: true })).state, 'rerun');
+assert.throws(() => check({ log: () => 'echo ' + merge }), /checkout/);
 assert.throws(() => check({ jobs: pair, gate: both, log: i => checkoutLog(i === ui.id ? head : merge) }), /checkout/);
-for (const jobs of [[build], [verify, skipped], [build, verify], [ui, build, verify, skipped],
-  [build, verify, ui, ui], [build, { ...verify, steps: [] }, skipped]]) assert.throws(() => check({jobs}));
-assert.throws(() => check({ jobs: [build, verify, flight, { ...ui, conclusion: 'cancelled' }], gate: both }), /did not pass/);
+for (const jobs of [[build], [planJob, verify, skipped], [planJob, build, verify], [build, verify, skipped],
+  [planJob, ui, build, verify, skipped], [planJob, build, verify, ui, ui], [planJob, build, { ...verify, steps: [] }, skipped]]) assert.throws(() => check({jobs}));
+assert.throws(() => check({ jobs: [planJob, build, verify, flight, { ...ui, conclusion: 'cancelled' }], gate: both }), /did not pass/);
 assert.throws(() => check({ count: 101 }), /Missing/);
 for (const change of [{ state: 'CLOSED' }, { isDraft: true }, { baseRefName: 'dev' }, { mergeable: 'CONFLICTING' },
   { reviewDecision: 'REVIEW_REQUIRED' }, { mergeStateStatus: 'BLOCKED' },

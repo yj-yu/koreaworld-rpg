@@ -12,11 +12,14 @@
     "url": "https://github.com/yj-yu/koreaworld-rpg/issues"
   },
   "scripts": {
+    "postinstall": "node scripts/shaders.mjs",
+    "shaders": "node scripts/shaders.mjs",
     "dev": "vite",
     "build:webgpu": "vite build -c vite.webgpu.config.js",
     "preview:webgpu": "vite preview -c vite.webgpu.config.js",
     "test:webgpu": "node tests/webgpu-parity.mjs",
     "ci:plan": "node scripts/ci-tests.mjs plan",
+    "ci:fresh": "node tools/review/fresh.mjs",
     "ci:related": "node scripts/ci-tests.mjs related",
     "ci:nightly": "node scripts/ci-tests.mjs nightly",
     "ci:full": "node scripts/ci-tests.mjs full",

@@ -118,6 +118,9 @@ const plateInk = `
 if(vCoat<-.5){
   vec2 uv=vLamp;
   float series=floor((-vCoat-1.)*.5);
+  #ifndef FLEET_LED
+  series+=10.*floor(vP.w+.5); // traffic and parked vehicles: a number of its own per place in the batch
+  #endif
   vec2 q=(uv-.5)*vec2(8.85,1.52)+vec2(3.5,.5);
   float span=max(fwidth(q.x),fwidth(q.y));
   float aa=clamp(span*.48+.013,.016,.21);
@@ -134,7 +137,7 @@ if(vCoat<-.5){
     // The front mounting height identifies a series, stable through repaint
     // and on either end of the vehicle. No registration data is used.
     const int digits[10]=int[10](63,6,91,79,102,109,125,7,127,111);
-    int number=slot<2.?0:int(mod(series*(slot*2.-3.)+slot*slot+2.,10.));
+    int number=slot<2.?0:int(10.*fract(series*(.0973+.1371*slot)+.31*slot));
     int mask=digits[number];
     float bar=abs(y-.5);
     float horizontal=x-clamp(x,.28,.72);
@@ -157,7 +160,7 @@ if(vCoat<-.5){
 }else `;
 
 update('streamer-shaders',data=>{
-  data.plate=[plateVertex,plateInk];
+  data.plate.splice(0,2,plateVertex,plateInk); // the rest belongs to car-coat.mjs
   data.lettering=[grain,ink,surface];
 });
 

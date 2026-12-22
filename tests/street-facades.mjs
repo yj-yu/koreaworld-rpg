@@ -7,6 +7,7 @@ import { MeshStandardMaterial, ShaderChunk, ShaderLib, Texture } from 'three';
 import { prepareLandmarkMaterial, tracePass } from '../src/surface-highlights.js';
 import { applyShopRooms } from '../scripts/patches/shop-rooms.mjs';
 import { applyStreetFacades, localReflection } from '../scripts/patches/street-facades.mjs';
+import { applyFacadeOpenings } from '../scripts/patches/facade-openings.mjs';
 
 const read = path => readFileSync(new URL('../public/' + path, import.meta.url));
 const state = JSON.parse(read('data/streamer-shaders.json'));
@@ -218,5 +219,6 @@ applyStreetFacades(repeat,(pair,id,code)=>{
   assert.ok(a>=0 && b>a && pair[1].lastIndexOf('/* '+id+' */')===a);
   assert.equal(pair[1].slice(a+id.length+6,b).trim(),code.trim().replace(/^ +/gm,''));
 });
+applyFacadeOpenings(repeat.wall); // cuts its openings inside the section above
 assert.ok(JSON.stringify(repeat)===JSON.stringify(state), 'a second material bake is stable');
 console.log('[PASS] Stable tagged windows, 15 distinct rooms, 6px texture guards, '+atlas.length+' bytes');

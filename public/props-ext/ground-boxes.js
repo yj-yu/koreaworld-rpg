@@ -10,6 +10,7 @@
 //   the spacing (about 100 m per side at full share) and the cabinet sizes are estimates. No operator logo or asset number.
 //   Drawing: one instanced mesh (+1 draw call within 300 m). Each box is solid (a rotated collider box in the streamer extra list).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player by itself.
+import { drawCabinetAtlas, patchCabinet } from './cabinet-wear.js';
 const R = 300, MAX = 320, SLOT = 20, BASE = 100;
 const RATE = { 중구: .869, 강남구: .767, 종로구: .755, 송파구: .729, 서초구: .7, 금천구: .48, 은평구: .467, 서대문구: .423, 관악구: .389, 구로구: .372, 도봉구: .371, 중랑구: .347, 동대문구: .329, 강북구: .308 };
 const SEOUL = .582;
@@ -107,16 +108,13 @@ function cabinetGeometry(THREE) {
     // vent louvres on the ends
     for (let i = 0; i < 6; i++) B(.016, .03, d * .55, s * (l / 2 + .006), .5 + i * .07, 0, vent);
   }
-  // warning plate (plain yellow with a dark border, no text) and a white number plate (blank)
-  B(.26, .2, .006, -.45, .82, d / 2 + .006, [.16, .14, .1]);
-  B(.24, .18, .008, -.45, .83, d / 2 + .008, [1, .78, .08]);
-  B(.3, .07, .008, .45, 1.02, d / 2 + .008, [1, 1, 1]);
+  // the warning sticker, labels, flyers and dirt are painted by cabinet-wear.js on the door faces (no plate boxes)
   return merge(THREE, parts);
 }
 
 export function createGroundBoxes({ THREE }, scene) {
   const G = () => globalThis.__game, per = new Map(), o3 = new THREE.Object3D(), col = new THREE.Color();
-  let guAt = null, mesh = null, key = '', dead = 0, colls = [], more = 0;
+  let guAt = null, mesh = null, wear = null, key = '', dead = 0, colls = [], more = 0;
   fetch(new URL('data/seoul-district-boundaries.json', document.baseURI)).then(r => r.json()).then(j => { guAt = districtIndex(j); key = ''; }, () => {});
   const toLL = (x, z) => { const o = G()?.manifest?.origin; return o ? [o.lat - z / o.kz, o.lon + x / o.kx] : null; };
   // one chunk's box slots, computed once: per slot the fitting shifts [x, y, z, yaw, collider, tint], at least 30 m apart.
@@ -145,7 +143,7 @@ export function createGroundBoxes({ THREE }, scene) {
     per.set(k, out);
     return out;
   }
-  // find the kerb and the pavement width across from the road centre; place the box 0.45 m in from the kerb (clear of the kerb-side tactile strip), check its footprint
+  // find the kerb and the pavement width across from the road centre; place the box 0.45 m in from the kerb (kerb side of the tactile guide line), check its footprint
   function fit(coll, x, z, ux, uz, side, w) {
     const nx = -uz * side, nz = ux * side, at = d => [x + nx * d, z + nz * d];
     const pave = d => { const [px, pz] = at(d); return coll.kindAt?.(px, pz) === 2 && coll.sidewalkAt(px, pz) > -1e8 && !coll.push?.({ x: px, z: pz }, .05, -Infinity); };
@@ -201,7 +199,9 @@ export function createGroundBoxes({ THREE }, scene) {
       }
     }
     if (!mesh) {
-      mesh = new THREE.InstancedMesh(cabinetGeometry(THREE), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .15 }), MAX);
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .15 }), cv = document.createElement('canvas');
+      if (drawCabinetAtlas(cv)) { wear = new THREE.CanvasTexture(cv); wear.colorSpace = THREE.SRGBColorSpace; wear.anisotropy = 4; patchCabinet(mat, wear, BOX.l, BOX.d); }
+      mesh = new THREE.InstancedMesh(cabinetGeometry(THREE), mat, MAX);
       mesh.name = 'ground-boxes'; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
     }
     let n = 0;
@@ -210,7 +210,7 @@ export function createGroundBoxes({ THREE }, scene) {
       o3.position.set(x, y - .02, z); o3.rotation.set(0, yaw, 0); o3.updateMatrix();
       mesh.setMatrixAt(n, o3.matrix);
       // KEPCO grey-green (most), pale grey (newer slim cabinets), a darker green that many districts painted over (estimates)
-      mesh.setColorAt(n++, t < .62 ? col.setRGB(.6, .66, .6) : t < .87 ? col.setRGB(.64, .66, .65) : col.setRGB(.36, .46, .38));
+      mesh.setColorAt(n++, t < .62 ? col.setRGB(.5, .55, .5) : t < .87 ? col.setRGB(.55, .56, .55) : col.setRGB(.33, .42, .35));
       colls.push(c);
     }
     if (colls.length) ex.push(...colls);
@@ -235,7 +235,7 @@ export function createGroundBoxes({ THREE }, scene) {
       dead = 1; clearInterval(tick);
       const ex = G()?.streamer?.collider?.extra;
       if (ex) drop(ex, colls);
-      if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }
+      if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); } wear?.dispose();
     },
   };
 }

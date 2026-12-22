@@ -16,7 +16,8 @@ const docs = /^(?:docs\/|design-principle\/changes\/|\.github\/(?:ISSUE_TEMPLATE
 
 // Run each affected probe once on the shared build. The flight starts in
 // Seoul and cannot validate a regional bus stop or distant map data.
-const engine = /^(?:src\/(?:main|startup|seoul-boot|lazy-entry|world|three-ns)\.js|tests\/perf-budget\.mjs|package(?:-lock)?\.json|vite\.config\.[^/]+)$/;
+// A changed workflow runs every job once. ci-tests.mjs has its own test.
+const engine = /^(?:\.github\/(?:actions\/verify\/|workflows\/ci\.yml)|src\/(?:main|startup|seoul-boot|lazy-entry|world|three-ns)\.js|tests\/perf-budget\.mjs|package(?:-lock)?\.json|vite\.config\.[^/]+)$/;
 const rendering = /^src\/(?:render|camera|shad|environment|pbr-|sky-|night-window|surface-highlights|tree-wind|tree-distance|tree-species|tree-shadows|weather|arch-instancing|glb-|gltf-|fleet\/models)/;
 const streaming = /^(?:src\/(?:streamer|streaming|zero-hitch|gpu-upload|chunk-|worker-|korea-stream|tile-presentation|shell-pool|tree-species|tree-shadows|facade-grid|autofly|dem-patches)|public\/(?:chunks\/|data\/worker-tables|app-ext\/korea-stream\.js)|scripts\/(?:pack-chunks|build-chunks))/;
 
@@ -30,16 +31,99 @@ export function browserChecks(files) {
   return { render, flight };
 }
 
-// Keep small changes on one runner. Large combinations would otherwise
-// serialize two SwiftShader tours, UI and all Node tests on the same CPU.
+// Checks that read dist run next to the build, never on a runner without one.
+const needsBuild = new Set(['public-loading.mjs', 'public-module-minification.mjs']);
+
+// Median seconds on a hosted runner for tests of 8 s or more. Only the split
+// between runners uses them, so a stale number costs time, never coverage.
+const seconds = {
+  'north-map': 134, 'metro-stations': 80, 'autopilot-drive': 61, 'korea-evening-home': 51,
+  'regional-late-taxis': 42, 'traffic-drive': 41, 'heap-audit': 38, 'road-paint': 36, 'citizen-drawer': 35,
+  'regional-lamp-density': 33, 'north-tiers': 31, 'north-forecourt': 30, 'regional-hwaseong-walls': 27,
+  'korea-bus-shelters': 25, 'regional-bus-stop-fit': 24, 'korea-rush-hours': 23, 'regional-taehwa-garden': 23,
+  'traffic-long-jump': 22, 'korea-regional-ped-crossings': 22, 'regional-beach-walkers': 21, 'city-discovery': 21,
+  'lane-discipline': 21, 'regress-playgrounds': 20, 'regional-jeju': 19, 'regional-weekday-evening': 19,
+  'korea-bus-day': 19, 'traffic-smooth': 18, 'bus-stops': 18, 'regional-emergency-livery': 17,
+  'hd-zebra-clearance': 16, 'korea-rush-congestion': 16, 'traffic-natural': 16, 'korea-roadworks': 15,
+  'regional-expressway-ramps': 15, 'regional-daejeon-eunhaeng': 15, 'road-continuity': 14, 'traffic-snu': 13,
+  'seoul-school-runs': 13, 'regional-open-lamps': 13, 'wanted-pursuit': 13, 'korea-night-services': 12,
+  'korea-rush-queue-depth': 12, 'traffic-fork-clearance': 12, 'sidewalk-props': 12, 'regional-beach-nights': 12,
+  'fuel-stations': 11, 'korea-rush-queues': 11, 'webgpu-parity': 11, 'korea-crowd-time': 11, 'station-facades': 11,
+  'regional-gwangju-chungjang': 10, 'regional-props-rail': 9, 'seoul-bus-dwell': 9, 'metro-interchange': 9,
+  'korea-nightlife': 9, 'seoul-cyclists': 9, 'korea-arterial-rush': 8, 'night-flash': 8, 'regional-ped-streets': 8,
+};
+const cost = name => seconds[name.replace(/\.mjs$/, '')] ?? 1;
+
+// Share the selected tests between runners. Frame budgets need an idle CPU and
+// stay together on the first one. The two taxi checks share one process.
+const runnerSeconds = 150;
+const pairs = new Map([['regional-taxi-stands.mjs', 'regional-ktx-taxi-queue.mjs'],
+  ['regional-ktx-taxi-queue.mjs', 'regional-taxi-stands.mjs']]);
+export function shards(selected) {
+  const names = [...selected].filter(n => !needsBuild.has(n));
+  const isolated = names.filter(n => phaseFor(n) === 'isolated');
+  const rest = names.filter(n => phaseFor(n) !== 'isolated').sort((a, b) => cost(b) - cost(a) || a.localeCompare(b));
+  // Two workers halve the remaining tests. Isolated ones run alone.
+  const total = isolated.reduce((s, n) => s + cost(n) * 2, 0) + rest.reduce((s, n) => s + cost(n), 0);
+  const count = Math.min(3, Math.ceil(total / (runnerSeconds * 2)));
+  const groups = Array.from({ length: count }, () => ({ names: [], load: 0 }));
+  if (count) for (const n of isolated) { groups[0].names.push(n); groups[0].load += cost(n) * 2; }
+  for (const n of rest) {
+    const twin = pairs.get(n);
+    const g = groups.find(x => x.names.includes(twin)) || groups.reduce((a, b) => b.load < a.load ? b : a);
+    g.names.push(n);
+    g.load += cost(n);
+  }
+  return groups.map(g => g.names);
+}
+
+// Every job starts at once and makes its own build when it needs one. Waiting
+// for a shared build cost more than building again. A few quick tests are not
+// worth a runner of their own, so the build job takes them.
+const quickSeconds = 30;
 export function splitChecks({ render, flight, ui, selected }) {
   const jobs = [];
   if (render) jobs.push('render');
   if (flight) jobs.push('flight');
   if (ui) jobs.push('ui');
-  if (!jobs.length || (jobs.length === 1 && selected.size < 100)) return [];
-  if ([...selected.keys()].some(name => phaseFor(name) === 'remaining')) jobs.push('remaining');
+  const names = [...selected.keys()];
+  if (names.some(n => phaseFor(n) === 'isolated') || names.reduce((s, n) => s + cost(n), 0) > quickSeconds) {
+    shards(names).forEach((_, i) => jobs.push('tests-' + (i + 1)));
+  }
   return jobs;
+}
+
+// Which selected tests one job runs. Without test runners, build takes all.
+export function testsFor(job, checks) {
+  const names = [...checks.selected.keys()];
+  if (job === 'build') return splitChecks(checks).some(j => j.startsWith('tests-')) ? names.filter(n => needsBuild.has(n)) : names;
+  const group = shards(names)[Number(/^tests-([1-3])$/.exec(job)?.[1]) - 1];
+  if (!group) throw new Error('Unknown test job ' + job);
+  return group;
+}
+
+// Can a green result survive newer commits on main? Compare what the PR and
+// main changed since the tested merge. Shared game files and the graphics
+// budgets need a new run. The bundle size and the tests that read both sides
+// can be repeated alone on the combined tree (tools/review/fresh.mjs --run).
+const additive = new Set(['public/i18n/en.json']);
+const bundled = /^(?:src\/|index\.html$)/;
+const toolchain = /^(?:package-lock\.json|vite\.config\.[^/]+|\.node-version|scripts\/(?:vite-|pack-chunks|meshopt-lite|gzip-lite|asset-mark))/;
+export function overlap(ours, theirs) {
+  const rerun = [];
+  if (ours.checks.docsOnly || theirs.checks.docsOnly) return { rerun, tests: [], build: false };
+  const other = new Set(theirs.files);
+  const touches = pattern => [ours, theirs].map(x => x.files.some(f => pattern.test(f)));
+  const same = ours.files.filter(f => other.has(f) && /^(?:src|public|data\/shaders)\/|^index\.html$/.test(f) && !additive.has(f));
+  if (same.length) rerun.push('same game files: ' + same.slice(0, 5).join(', '));
+  if (touches(toolchain).some(Boolean)) rerun.push('build tools or dependencies');
+  if (ours.checks.render && theirs.checks.render) rerun.push('rendering budget');
+  if (ours.checks.flight && theirs.checks.flight) rerun.push('flight budget');
+  const tests = [...ours.checks.selected.keys()].filter(n => theirs.checks.selected.has(n)).sort();
+  // Too many to repeat by hand means the two changes share a system.
+  if (tests.reduce((s, n) => s + cost(n), 0) > runnerSeconds) rerun.push(tests.length + ' shared tests');
+  const strings = [ours, theirs].every(x => x.files.some(f => additive.has(f)));
+  return { rerun, tests, build: touches(bundled).every(Boolean) || strings || tests.some(n => needsBuild.has(n)) };
 }
 
 // Include lazy-loaded screens, HUD entry points and the checks themselves.
@@ -49,7 +133,7 @@ const uiPaths = [
   /^public\/app-ext\/search\.js$/,
   /^public\/(?:ui|mobile|phone|life|home|interact|racing|news|quests|god|npc|journey|social|i18n)\//,
   /^public\/data\/(?:phone|npc\/spawn-pool|ui|racing|quests)/,
-  /^(?:scripts\/(?:ui-|ci-tests\.mjs)|design-principle\/indoor-entry\.mjs|\.github\/(?:actions\/verify\/|workflows\/ci\.yml))/,
+  /^(?:scripts\/ui-|design-principle\/indoor-entry\.mjs|\.github\/(?:actions\/verify\/|workflows\/ci\.yml))/,
 ];
 
 // Shared HUD, locale and runner changes need the entire route. For a
@@ -159,6 +243,7 @@ const northPacks = new Map(Object.entries({
 // Runtime-loaded scripts, baked output and shared entry points have no
 // reliable import edge. List the feature's integration tests explicitly.
 const owners = [
+  [/^(?:scripts\/shaders\.mjs|public\/data\/(?:streamer-shaders|traffic-meta)\.json)$/, ['shader-sources']],
   [/^public\/airports\//, ['domestic-airports', 'aircraft-models', 'search']],
   [/^public\/props-ext\/station-halls\.(?:js|json)$/, ['station-hall-recovery', 'regional-station-halls-ground', 'regional-station-halls']],
   [/^public\/props\/(?:block-yards|hanok-lanes|ktx-forecourts|open-lamps|sea-walls|shop-fronts|station-plazas|station-skins|town-fronts)\.js$/, ['street-prop-stream']],
@@ -195,6 +280,7 @@ const owners = [
   [/^public\/app-ext\/fleet\.js$/, ['online-taxi-live']],
   [/^public\/dmz\/(?:heron|border)\.js$/, ['dmz-heron']],
   [/^(?:public\/avatar-assets\/|scripts\/bake-avatar-lite\.mjs)/, ['people-animal-tiers']],
+  [/^(?:public\/avatar\/face\.js|scripts\/render-wardrobe\.mjs)$/, ['avatar-face']],
   [/^(?:public\/(?:app-ext\/north-(?:tiers|skaters|masik-course)\.js|north\/people-far\.bin|lib\/tier-set\.js)|scripts\/north\/people-far\.mjs)/, ['north-tiers']],
   [/^public\/app-ext\/north-(?:guide|(?:[a-z]+-)?study)\.js$/, ['north-studies']],
   [/^public\/app-ext\/north-(?:world|trains)\.js$/, ['north-map']],
@@ -308,7 +394,9 @@ function helperTests(before, after, available) {
 }
 
 export function plan(files, tests = suite, read = name => readFileSync('tests/' + name, 'utf8'), manifests) {
-  const changes = new Set(files.filter(f => !docs.test(f) || twinTables.test(f)));
+  // A shader source stands for the JSON file built from it (scripts/shaders.mjs).
+  const changes = new Set(files.filter(f => !docs.test(f) || twinTables.test(f))
+    .map(f => f.replace(/^data\/shaders\/([\w-]+)\/.*/, 'public/data/$1.json')));
   const available = new Set(tests);
   const selected = new Map();
   const add = (name, reason) => {
@@ -376,9 +464,6 @@ export function phaseFor(name) {
   // Every test that asserts a citizen budget in ms a frame belongs here: beside a second worker the same code measured 1.2 to 2.2 ms.
   if (['regional-beach-nights.mjs', 'regional-daejeon-eunhaeng.mjs', 'regional-hwaseong-walls.mjs', 'korea-evening-home.mjs',
     'korea-crowd-time.mjs', 'regional-beach-walkers.mjs', 'regional-night-crowd.mjs', 'regional-weekday-evening.mjs'].includes(name)) return 'isolated';
-  // These read-only simulations can overlap the build once timing is over.
-  if (['autopilot-drive.mjs', 'sidewalk-props.mjs', 'regional-taxi-stands.mjs',
-    'regional-ktx-taxi-queue.mjs'].includes(name)) return 'world';
   return 'remaining';
 }
 
@@ -451,7 +536,7 @@ export function executionPlan(names, hosted = false) {
   }));
 }
 
-async function run(entries, { retry = false, workers = 1, strict = false } = {}) {
+export async function run(entries, { retry = false, workers = 1, strict = false } = {}) {
   let next = 0, passed = 0, retried = 0;
   const failures = [], skips = [];
   async function worker() {
@@ -503,6 +588,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const [mode, base = 'origin/main', phase] = process.argv.slice(2);
   // Child simulations inherit the scope. Direct file runs remain exhaustive.
   const nightly = mode === 'nightly' || (mode === 'terrain' && base === 'nightly');
+  // Tests read the built shader tables. The plan job checks out neither.
+  if (mode !== 'plan') (await import('./shaders.mjs')).sync({ log: console.log });
   process.env.KOOP_TEST_SCOPE = mode === 'related' ? 'pr' : nightly ? 'nightly' : 'full';
   if (mode === 'full' || mode === 'nightly') {
     const entries = executionPlan(suite, base === '--hosted');
@@ -528,18 +615,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         console.log('No matching feature tests. Review the mapping. The workflow still runs the common checks.');
       }
     }
+    const checks = { render, flight, ui, selected };
     if (mode === 'plan' && process.env.GITHUB_OUTPUT) {
-      const jobs = splitChecks({ render, flight, ui, selected });
-      const outputs = { docs: docsOnly, geometry, testsOnly, ui, areas, render, flight, jobs: JSON.stringify(jobs) };
+      const outputs = { docs: docsOnly, geometry, testsOnly, areas, jobs: JSON.stringify(splitChecks(checks)) };
       appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(outputs).map(([k, v]) => k + '=' + v + '\n').join(''));
     }
     if (mode === 'related') {
-      if (phase && !['isolated', 'world', 'remaining'].includes(phase)) throw new Error('Unknown phase ' + phase);
-      const names = [...selected.keys()];
-      if (!phase || phase === 'isolated') await run(executionPlan(names.filter(n => phaseFor(n) === 'isolated')), { retry: true });
-      if (!process.exitCode && phase !== 'isolated') {
-        await run(executionPlan(names.filter(n => phase ? phaseFor(n) === phase : phaseFor(n) !== 'isolated')), { workers: 2 });
-      }
+      const names = phase ? testsFor(phase, checks) : [...selected.keys()];
+      await run(executionPlan(names.filter(n => phaseFor(n) === 'isolated')), { retry: true });
+      if (!process.exitCode) await run(executionPlan(names.filter(n => phaseFor(n) !== 'isolated')), { workers: 2 });
     }
   } else throw new Error('Expected plan, related, nightly, full, terrain or blender');
 }

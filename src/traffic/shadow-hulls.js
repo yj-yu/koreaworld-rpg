@@ -8,6 +8,8 @@ const LAYER = 29, VIEW = 1, SUN = VIEW | 1 << LAYER;
 const BELT = .62, ROOF = .74, RIDER = 1.62;
 // The pass keeps the faces turned away from the sun, so a vehicle never
 // shades itself. The floor sinks below the road to close the gap under it.
+// The upper box runs down to that floor too: a base at the belt line would
+// face away from the sun and leave a dithered shadow over bonnet and doors.
 const SINK = .3;
 
 // Centre and size of the body box, then of the upper box, in model space.
@@ -31,7 +33,7 @@ export function hullFit(geometry, rider = false) {
     x0 = x - .25; x1 = x + .25; z0 = z - .3; z1 = z + .3; top = y0 + RIDER;
   }
   return [(w0 + w1) / 2, (y0 - SINK + belt) / 2, (l0 + l1) / 2, w1 - w0, belt - y0 + SINK, l1 - l0,
-    (x0 + x1) / 2, (belt + top) / 2, (z0 + z1) / 2, x1 - x0, top - belt, z1 - z0];
+    (x0 + x1) / 2, (y0 - SINK + top) / 2, (z0 + z1) / 2, x1 - x0, top - y0 + SINK, z1 - z0];
 }
 
 export function shadowHulls(vehicles) {

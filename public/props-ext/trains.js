@@ -403,7 +403,7 @@ export function createTrains({ THREE, scene }) {
       trains = trains.filter(t => { const h = at(t.r, t.dir > 0 ? t.u : t.r.L - t.u); return t.u - t.len < t.r.L && hypot(h[0] - px, h[2] - pz) < 3000; });
       if (trains.length < 3 && now >= nextT && runs.length) { const dn = dayNow(), R = runs.reduce((t, r) => t + (r.L >= 600 ? rateNow(r, dn) : 0), 0) || 1e-3; nextT = now + (spawn() !== false ? (0.5 + H(nSp, 3)) / R : 5); }
     }
-    uNight.value = { night: 1, sunset: .5 }[globalThis.__game?.env?.tod] || 0;
+    uNight.value = Math.max({ night: 1, sunset: .5 }[globalThis.__game?.env?.tod] || 0, globalThis.__game?.env?.dark || 0);
     let n = 0; const detail = fineGraphics() ? FINE_M ** 2 : 0, low = globalThis.__game?.mobile?.lowSpecActive, reach = (low ? NEAR_LOW_M : NEAR_M) ** 2, reach2 = (low ? LITE_LOW_M : LITE_M) ** 2;
     for (const m of near.values()) if (m) m.count = 0;
     for (const t of trains) {

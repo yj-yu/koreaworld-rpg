@@ -1879,9 +1879,31 @@ export function fuseSignals(parsed, { lights, edges, nodes, corridorOffset, SIGN
 // 기기 성능에 맞춘 교통량(단순화, 실제 교통량이 아님): 평균 프레임 시간이 길게 이어지면 도로의 일반 차를 10%씩 줄이고(최대 50%),
 //   여유가 오래 이어지면 10%씩 되돌린다. 끄는 차는 멀리 있을 때만 사라진다(traffic off 판정에 곱함). 버스, 경찰, 구급차는 그대로.
 //   저사양(휴대폰)은 30 fps, 나머지는 45 fps 아래를 느리다고 본다. 자동화 브라우저(시험)는 늘 100% (node 시험도 100%, globalThis.__koopDevTraffic = 1 이면 켬, 0과 1 사이 값이면 그 몫으로 고정)
+// Seoul extra car slots (src/traffic/index.js TR_X, ag.xtra): busy Seoul roads carry far more cars than the base fleet (Gangnam-daero
+//   about 160k vehicles a day, MOLIT/KOTI 2017 estimate; the base fleet showed about a tenth of that within 150 m). Their share in service
+//   follows the whole frame interval EMA (devTraffic above: main thread and GPU waits, hitches over 250 ms left out): up a tenth a
+//   second while it stays under 18 ms (60 Hz with room) and the device level devK is 1, down a fifth a second above 20 ms (then no growth for 15 s),
+//   held in between. Low spec, a device slow-down, automated browsers and node tests keep the base fleet; globalThis.__koopTrafficX (0 to 1)
+//   sets the share. Off agents leave only out of view (traffic off rule), so the change is never seen.
+export function extraShare() {
+  let k = 0, t = 0, hold = 0;
+  return (dt, emaF, devK, low) => {
+    const F = globalThis.__koopTrafficX;
+    if (F >= 0) return (k = Math.min(1, F));
+    if (low || devK < 1 || !globalThis.document || globalThis.navigator?.webdriver) return (k = 0);
+    if ((t += dt) < 1) return k;
+    t = 0;
+    const e = emaF ? emaF() : 0;
+    // after a step down it waits 15 s before growing again, so cars added near the limit do not swing the share up and down
+    if (e > 20) { hold = 15; return (k = Math.max(0, k - .2)); }
+    if (hold > 0) { hold--; return k; }
+    return (k = e > 0 && e < 18 ? Math.min(1, k + .1) : k);
+  };
+}
+
 export function devTraffic(toast) {
   let last = 0, ema = 0, k = 1, slow = 0, fast = 0, told = 1, tT = -1e9;
-  return (now, low) => {
+  const f = (now, low) => {
     const d = last ? now - last : 0; last = now;
     const F = globalThis.__koopDevTraffic;
     if (F > 0 && F < 1) return (k = F); // 시험용 고정 몫
@@ -1899,4 +1921,6 @@ export function devTraffic(toast) {
     }
     return k;
   };
+  f.ema = () => ema; // whole frame interval EMA in ms (0 before the first frames or in tests), read by extraShare
+  return f;
 }

@@ -660,7 +660,7 @@ let flightGlow, loadingGlow, cityBlocks, loadingBlocks;
 const upFog = h => {
   const near = st.hallEye ? .08 : streamer?.archNear(camera, CAMERA_NEAR) ?? CAMERA_NEAR;
   if (camera.near !== near) { camera.near = near; upCam(); }
-  const alt = Mx(0, h); scene.fog.near = (env?.fogNear ?? 260) + alt * 2.5; scene.fog.far = (env?.fogFar ?? 5800) + alt * 6;
+  const alt = Mx(0, h); scene.fog.near = (env?.fogNear ?? 260) + alt * 2.5; scene.fog.far = (env?.fogFar ?? 5800) + alt * 6; env?.setAltitude(alt);
   const light = nightUniform.value;
   if (alt > 75 && light > .44 && manifest?.mapRoads && !loadingGlow) {
     loadingGlow = modelModule('app-ext/flight-lights.js')().then(async ({ flightLights }) => {

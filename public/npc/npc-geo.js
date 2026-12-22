@@ -1,5 +1,5 @@
 // 시민 지오메트리 손질 (번들 밖, src/npc/index.js가 준비 때 한 번 불러옴. 실패하면 눈 없이 아키타입별 메시로 그린다)
-//   eyes(g): 머리 표면에 붙는 동그란 눈, 반짝임, 볼터치, merge(gs): 아키타입 지오메트리를 하나로 합치고 정점마다 아키타입 번호 aKd
+//   eyes(g): 머리 표면에 붙는 눈, 눈꺼풀 선, 눈썹, 입, merge(gs): 아키타입 지오메트리를 하나로 합치고 정점마다 아키타입 번호 aKd
 const { abs } = Math, AT = ['position', 'normal', 'color', 'uv'];
 export function create(THREE) {
   // 모든 시민 아키타입(머리 본 5) 얼굴에 눈을 붙인다 (추가 드로우 콜 0, GLB 해시 불변).
@@ -69,13 +69,24 @@ export function create(THREE) {
       for (let k = 0; k < n; k++) I.push(base, base + 1 + k, base + 1 + (k + 1) % n);
       return 1;
     };
-    const ink = [.02, .018, .03], shine = [.95, .95, .97], blush = c => c ? [c[0] * .7 + .29, c[1] * .7 + .1, c[2] * .7 + .11] : [.9, .55, .55];
+    // 가까운 사람의 얼굴 그림(avatar/face.js)과 같은 자리, 같은 인상: 아몬드 모양 흰자, 짙은 갈색 눈동자, 윗눈꺼풀 선, 머리색 눈썹.
+    // 재질이 어두운 색을 밝히므로 눈동자는 거의 검은 갈색으로 적는다
+    const ink = [.012, .0045, .002], lash = [.006, .003, .002], white = [.6, .54, .5];
+    // 표면을 따르는 띠: 점마다 [x, 아래 y, 위 y]
+    const band = (pts, rgb, lift, lid) => {
+      const S = pts.map(([x, a, b]) => [surf(x, a), surf(x, b)]); if (S.some(q => !q[0] || !q[1])) return 0;
+      const base = nv0 + P.length / 3;
+      pts.forEach(([x, a, b], i) => { for (const [y, sf] of [[a, S[i][0]], [b, S[i][1]]]) { P.push(x, y, sf[0] + lift); N.push(0, 0, 1); Cc.push(...rgb); U.push(5 * 256 + 5, lid ? 10 + eyeY : 1); K.push(kc); } });
+      for (let i = 1; i < pts.length; i++) { const q = base + i * 2; if (pts[1][0] > pts[0][0]) I.push(q - 2, q, q + 1, q - 2, q + 1, q - 1); else I.push(q - 2, q + 1, q, q - 2, q - 1, q + 1); }
+      return 1;
+    };
     let ok = 0;
     for (const e of [-1, 1]) {
-      const ex = cx + e * dx;
-      ok += disk(ex, eyeY, h * .046, h * .06, 10, ink, .0025, 1);
-      disk(ex + h * .016, eyeY + h * .022, h * .013, h * .013, 6, shine, .0045, 1);
-      kc = 6; disk(cx + e * (dx + h * .05), eyeY - h * .105, h * .05, h * .028, 8, blush, .0012); kc = 0;
+      const ex = cx + e * dx, w = h * .058, up = h * .031, lo = h * .021;
+      ok += band([[-1, 0, .1], [-.45, -.8, .85], [.35, -.95, 1], [1, .05, .2]].map(([k, a, b]) => [ex + e * k * w, eyeY + a * lo, eyeY + b * up]), white, .002, 1);
+      disk(ex, eyeY + h * .003, h * .031, h * .029, 8, ink, .003, 1);
+      band([[-1, 0, .16], [-.4, .72, 1.12], [.4, .8, 1.35], [1.12, .1, .6]].map(([k, a, b]) => [ex + e * k * w, eyeY + a * up, eyeY + b * up]), lash, .0042, 1);
+      kc = 2; band([[-.9, 2.35, 2.95], [.25, 2.75, 3.3], [1.1, 2.5, 2.65]].map(([k, a, b]) => [ex + e * k * w, eyeY + a * up, eyeY + b * up]), [.05, .035, .025], .003); kc = 0;
     }
     if (ok < 2) return g;
     // 안경테(분류 7): 눈마다 고리 하나 + 콧등 다리. 안경 쓴 사람만 보이고(셰이더가 aLk.z 부호로 고른다), 아니면 머리 속으로 넣는다
@@ -99,7 +110,7 @@ export function create(THREE) {
     }
     if (!gOk) { const keep = gl0 / 3; P.length = keep * 3; N.length = keep * 3; Cc.length = keep * 3; U.length = keep * 2; K.length = keep; while (I.length && I[I.length - 1] >= nv0 + keep) I.length -= 3; }
     // 입: 얼굴 표면을 따라가는 가로 띠(7칸 x 2줄). uv.y = 20 + 칸 번호(0~6)로 표시하고, 셰이더(blink)가 기분에 따라 입꼬리를 올리거나 내린다
-    const mY = y0 + h * .245, mW = h * .08, mT = h * .014, lip = [.24, .06, .07], mb = nv0 + P.length / 3, MC = 7;
+    const mY = y0 + h * .245, mW = h * .062, mT = h * .013, lip = [.3, .095, .075], mb = nv0 + P.length / 3, MC = 7;
     let mOk = 1;
     for (let r = 0; r < 2; r++) for (let k = 0; k < MC; k++) {
       const x = cx + (k / (MC - 1) * 2 - 1) * mW, y = mY + (r ? mT : -mT) * (1 - .4 * Math.abs(k / (MC - 1) * 2 - 1)), sf = surf(x, y);

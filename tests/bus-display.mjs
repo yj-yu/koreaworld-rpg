@@ -21,6 +21,8 @@ board.tex.dispose();
 const read = p => JSON.parse(fs.readFileSync('public/data/' + p + '.json'));
 const tm = read('traffic-meta'), ws = read('world-static');
 setTrafficMeta(tm);
+// Both sides of the bus carry a board, so the text runs from the front on the left side and from the back on the right.
+assert.ok(tm.veh[3].includes('side?vec2(-sign(p.x)*(p.z-2.675)/1.55'), 'the left board is not mirrored');
 const original = globalThis.fetch, requests = [];
 globalThis.fetch = async url => {
   const path = 'public/' + String(url).replace(/^\.\//,'');

@@ -171,8 +171,10 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   const canM = mkM(.45,.3,1), canI = mkI(canG,canM,1,NI);
   const aRoof=aIx(NI);
   for(const geo of [canG,glG]) geo.setAttribute('aRoof',aRoof);
-  const glM = wM(sm({ color:0x66888c,roughness:.16,metalness:.36,transparent:true,opacity:.46,depthWrite:false,side:THREE.DoubleSide }),
-    [...SH.glV,...roofVertex], SH.glF, SUB.k[1]+'roof'), glI = mkI(glG,glM,0,NI);
+  // Clear, slightly green float glass (was a flat teal tint) with hand smudges, a dust film low on the panes and on the roof, and the
+  // frosted dot band Korean glazing carries at eye height so people see the pane (SH.glF in subway-meta.json; band height estimated)
+  const glM = wM(sm({ color:0x7d8f8f,roughness:.12,metalness:.3,transparent:true,opacity:.3,depthWrite:false,side:THREE.DoubleSide }),
+    [...SH.glV,...roofVertex], SH.glF, SUB.k[1]+'roof2'), glI = mkI(glG,glM,0,NI);
   const totG = mBoxes(MG.totem, [
     ...[[.35, .11, K], [.37, .055, L]].map(([r, l, cl]) => colGeo(new THREE.CylinderGeometry(r, r, l, 20), cl).rotateX(PI * .5).translate(0, 3.66, 0)),
     ...bnPl(.8, .14, 3.12, 0, .055),
@@ -705,7 +707,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
       }
       hT = 0; refreshHeights(pos);
     }
-    if (todId) uN.value = SUB.tod[todId] || 0;
+    if (todId) uN.value = Math.max(SUB.tod[todId] || 0, globalThis.__game?.env?.dark || 0);
     if (pos) {
       nearSt = nearestSt(pos.x, pos.z, Infinity); nearD = nearSt ? nsD : Infinity;
       if (underground) {

@@ -27,9 +27,9 @@ export function make({ THREE, createStreetProps, pip, hash, run, ring, edge, mer
       if (Mabs(s) < 120 || Mabs(s) > 1200 || !hasTerrain(cx, cz)) continue;
       const gc = heightAt(cx, cz), hh = b.top - gc;
       if (!(hh >= 9 && hh < 20)) continue;
-      const facadeH = b.top - 0.9 - gc, rows = Mmax(1, Mround(facadeH / 3.1)), fh = facadeH / rows;
+      const facadeH = b.top - 0.9 - gc, rows = b.fl || Mmax(1, Mround(facadeH / 3.1)), fh = facadeH / rows;
       if (fh < 2.4 || rows < 3) continue;
-      const hr = (a, c) => rnd(Mround(cx * a), Mround(cz * c)), Q = 2.64 + 1.155 * hr(13, 13), st = hr(281, 283), col = RAIL_COL[Mround(hr(293, 307) * 3)];
+      const hr = (a, c) => rnd(Mround(cx * a), Mround(cz * c)), Q = 3.3 * (.8 + .35 * hr(13, 13)), st = hr(281, 283), col = RAIL_COL[Mround(hr(293, 307) * 3)];
       const style = st < 0.35 ? 1 : st < 0.55 ? 2 : st < 0.7 ? 3 : 0; // 1 난간, 2 방범창, 3 발코니 + 난간, 0 없음
       let li = 0, lL = 0;
       for (let i = 0; i < n; i++) { const L = edge(P, i, n)[4]; if (L > lL) { lL = L; li = i; } }
@@ -46,8 +46,8 @@ export function make({ THREE, createStreetProps, pip, hash, run, ring, edge, mer
         for (let f = 2; f < rows; f++) {
           const y = gc + f * fh;
           if ((facing || shop) && y < gc + 4.5 + fh * 1.5) continue; // 도로 쪽,상가 띠 면: 띠 위 두 층(projecting-signs 창 간판 시트 j = 0, 1) 피함
-          // wall-units 실외기 자리(그 격자 round(L/3.3), 같은 해시,확률, 뒤 생략 판정 전): 층 바닥 0.05~0.65m, 폭 ±0.45m → 방범창,화분대,발코니는 그 폭과 겹치면 생략
-          const bu = Mmax(1, Mround(L / 3.3)), ac = [...Array(bu)].map((_, j) => (j + 0.5) / bu * L).filter(u => hash((xi + ux * u) * 1.7 + f, (zi + uz * u) * 1.3 - f) < (facing ? 0.55 : 0.2));
+          // wall-units 실외기 자리(같은 창 격자, 같은 해시,확률, 뒤 생략 판정 전): 층 바닥 0.05~0.65m, 폭 ±0.45m → 방범창,화분대,발코니는 그 폭과 겹치면 생략
+          const bu = bays, ac = [...Array(bu)].map((_, j) => (j + 0.5) / bu * L).filter(u => hash((xi + ux * u) * 1.7 + f, (zi + uz * u) * 1.3 - f) < (facing ? 0.55 : 0.2));
           for (let k = 0; k < bays; k++) {
             const t = (k + 0.5) * bw;
             if (t < 1.2 || t > L - 1.2) continue;

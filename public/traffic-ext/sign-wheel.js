@@ -125,12 +125,15 @@ function wheelAxes(g) {
       let b = bb.get(r); if (!b) bb.set(r, b = [9, -9, 99, -99]);
       b[0] = Mmin(b[0], y); b[1] = Mmax(b[1], y); b[2] = Mmin(b[2], z); b[3] = Mmax(b[3], z);
       if (Mabs(x - xO) > .04) b[4] = 1;
+      const d = Msqrt(Mmin(...A.map(a => (z - a) * (z - a))) + (y - uB[0]) * (y - uB[0]));
+      b[5] = Mmin(b[5] ?? 9, d); b[6] = Mmax(b[6] ?? 0, d);
     }
     const ok = new Set();
     for (const [r, b] of bb) if (!no.has(r)) {
       const center = Mabs((b[0] + b[1]) / 2 - uB[0]) < Rr * .2;
       const face = !b[4] && Mmax(uB[0] - b[0], b[1] - uB[0]) < Rr * .72;
-      if (A.some(z => center && Mabs((b[2] + b[3]) / 2 - z) < Rr * .2 || face && Mmax(z - b[2], b[3] - z) < Rr * .72)) ok.add(r);
+      // 입체 살은 허브에서 림까지 뻗고 안쪽으로 깊다. 캘리퍼는 허브에 닿지 않아 빠진다.
+      if (b[5] < Rr * .3 && b[6] < Rr * .8 || A.some(z => center && Mabs((b[2] + b[3]) / 2 - z) < Rr * .2 || face && Mmax(z - b[2], b[3] - z) < Rr * .72)) ok.add(r);
     }
     for (let v = 0; v < N; v++) if (par[v] >= 0 && ok.has(f(v))) C.setZ(v, -C.getZ(v) - 0.001);
     C.needsUpdate = true;

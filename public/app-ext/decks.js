@@ -91,7 +91,7 @@ function createMountainDecks({ scene, manifest, heightAt, streamer, isLowSpec, l
         mesh.instanceMatrix.needsUpdate = true;
         if (n) mesh.computeBoundingSphere();
       }
-      uNight.value = tod === 'night' ? 1 : tod === 'sunset' ? 0.55 : 0;
+      uNight.value = Math.max(tod === 'night' ? 1 : tod === 'sunset' ? 0.55 : 0, globalThis.__game?.env?.dark || 0);
       mesh.visible = mesh.count > 0 || !mesh.frustumCulled;
     },
     dispose() {

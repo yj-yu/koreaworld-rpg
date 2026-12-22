@@ -15,7 +15,19 @@
 
 ### 실행 범위
 
-[PR의 verify](ci.yml)는 [공통 작업](../actions/verify/action.yml)에서 한 번 빌드합니다. 브라우저 검사 종류가 두 개 이상이거나 브라우저 검사와 관련 테스트 100개 이상이 함께 선택되면, 빌드 결과를 공유하고 렌더링, 비행, UI, 남은 테스트를 별도 러너에서 동시에 검사합니다. 작은 변경은 한 러너에서 순서대로 검사합니다. 선택한 검사가 모두 성공해야 verify가 통과합니다. 일반 PR은 5분, 엔진 PR은 5~10분, 야간은 15~20분이 목표입니다. 실제 소요 시간은 변경 범위와 러너에 따라 다릅니다.
+[PR 검사](ci.yml)는 먼저 `plan`이 바뀐 파일 목록만 읽어 필요한 검사를 고릅니다. 그다음 `build`(빌드, 용량, 기동, 에셋, 번역)와 고른 렌더링, 비행, UI, 기능 검사가 각자 러너에서 동시에 시작합니다. 화면 검사는 [공통 작업](../actions/verify/action.yml)으로 직접 빌드합니다. 다른 작업의 빌드를 기다리는 것보다 빠르기 때문입니다. 기능 검사가 짧으면 `build`가 함께 돌리고, 길면 소요 시간에 맞춰 `tests-1`~`tests-3`으로 나눕니다. 프레임 시간을 재는 검사는 `tests-1`에서 하나씩 먼저 돌립니다. 검사가 읽지 않는 검토 사진과 원자료 폴더는 내려받지 않습니다. 나머지 파일은 Pages가 하루 한 번 저장한 `main` 사본에서 시작해 새로 바뀐 것만 받습니다. 선택한 검사가 모두 성공해야 verify가 통과합니다. 일반 PR과 엔진 PR 모두 5분, 야간은 15~20분이 목표입니다. 실제 소요 시간은 변경 범위와 러너에 따라 다릅니다.
+
+### main이 움직였을 때
+
+통과한 뒤 `main`에 다른 PR이 들어가도 처음부터 다시 돌리지 않습니다. `npm run ci:fresh -- PR번호`가 검사한 병합 이후 `main`과 PR이 바꾼 것을 비교합니다.
+
+| 결과 | 조건 | 할 일 |
+|---|---|---|
+| 병합 가능 | `main`이 관련 없는 파일만 바꿈 | 바로 병합 |
+| 겹치는 검사 필요 | 같은 기능 검사를 고르거나 둘 다 `src`나 번역 사전을 바꿈 | `npm run ci:fresh -- PR번호 --run`이 합친 결과에서 겹치는 검사만 돌림. 통과하면 병합 |
+| 새 CI 필요 | 같은 게임 파일, 렌더링이나 비행 예산, 빌드 도구가 겹치거나 결과가 하루를 넘김 | `main`을 병합하고 CI를 다시 통과 |
+
+`--run`은 PR의 코드를 내 컴퓨터에서 실행하므로 내용을 읽은 PR에만 씁니다. 외부 PR은 CI를 다시 돌립니다. 배포 전에는 Pages가 실제 `main`에서 빌드, 용량, 기동, 번역을 한 번 더 검사하고 실패하면 배포하지 않습니다. 나머지 조합은 야간 검사가 확인합니다.
 
 GitHub Actions에서 게임 화면을 여는 검사는 최저화질과 그림자 끄기로 시작합니다. PC는 `touch=0&lowspec=1`, 터치는 `touch=1&lowspec=1`을 사용합니다. 화질 전환은 GPU가 없는 단위 검사에서 확인하며, 로컬 브라우저의 화질 전환 검사와 성능 비교는 그대로 유지합니다.
 
@@ -39,7 +51,7 @@ GitHub Actions에서 게임 화면을 여는 검사는 최저화질과 그림자
 
 [Full regression](full.yml)의 `scenes`는 장면,모바일,메모리만, `flight-stress`는 장거리 비행만 실행합니다. `diagnostic`은 전체 Node 검사와 장면 검사를 실행하고 장면 실패 시에도 짧은 비행을 시도합니다. 로컬 Node 검사는 `npm run ci:nightly`와 `npm run ci:full`로 비교합니다. 온라인 지형을 별도로 재현하려면 `node scripts/ci-tests.mjs terrain nightly` 또는 `node scripts/ci-tests.mjs terrain full`을 실행합니다.
 
-**작업이 끝난 일반 PR만 머지합니다.** Draft는 `verify`가 통과해도 머지하지 않습니다. 최신 `main`과 현재 PR 커밋을 합친 결과에서 Quality Gate CI의 `verify`가 통과한 뒤에만 머지합니다. 새 커밋을 올리면 그 결과를 다시 확인합니다. UI/UX 변경에는 [AGENTS.md 6.1절](../../AGENTS.md#61-uiux-변경-필수-지침)의 승인도 필요합니다.
+**작업이 끝난 일반 PR만 머지합니다.** Draft는 `verify`가 통과해도 머지하지 않습니다. 현재 PR 커밋에서 Quality Gate CI의 `verify`가 통과하고 `npm run ci:fresh`가 최신 `main`과도 유효하다고 한 뒤에만 머지합니다. 새 커밋을 올리면 그 결과를 다시 확인합니다. UI/UX 변경에는 [AGENTS.md 6.1절](../../AGENTS.md#61-uiux-변경-필수-지침)의 승인도 필요합니다.
 
 ## Minimum CI coverage
 
@@ -54,7 +66,19 @@ For example, the flight check advances only after at least ten map updates in th
 
 ### When checks run
 
-The [PR verify job](ci.yml) reuses the [shared build](../actions/verify/action.yml). When two or more browser suites are selected, or a browser suite runs alongside 100 or more related tests, separate runners reuse the build for rendering, flight, UI and remaining tests in parallel. Smaller changes run sequentially on one runner. The verify gate requires every selected check to pass. Targets are five minutes for ordinary PRs, five to ten for engine PRs and fifteen to twenty for nightly runs. Actual times depend on the runner and changes.
+In the [PR workflow](ci.yml), `plan` reads only the list of changed files and selects the checks. `build` (build, size, boot, assets, translations) and the selected rendering, flight, UI and feature checks then start together on their own runners. Browser jobs make their own build through the [shared action](../actions/verify/action.yml), which is faster than waiting for another job. Short feature tests join `build`. Longer sets are divided by run time into `tests-1` to `tests-3`. Tests with a frame budget run first and alone in `tests-1`. Folders of review pictures and source data that no check reads are not downloaded. The rest starts from a copy of `main` that Pages saves once a day, so Git fetches only newer files. The verify gate requires every selected check to pass. Targets are five minutes for ordinary and engine PRs and fifteen to twenty for nightly runs. Actual times depend on the runner and changes.
+
+### When main moves
+
+A green PR does not start over because another PR was merged. `npm run ci:fresh -- PR_NUMBER` compares what `main` and the PR changed since the tested merge.
+
+| Answer | Condition | Action |
+|---|---|---|
+| Merge | `main` only changed unrelated files | Merge now |
+| Repeat | Both select the same feature tests, or both change `src` or the English dictionary | `npm run ci:fresh -- PR_NUMBER --run` repeats only the shared checks on the combined tree. Merge if they pass |
+| Update the branch | Both touch the same game files, the rendering or flight budget or the build tools, or the result is over a day old | Merge `main` and pass CI again |
+
+`--run` executes the PR's code on your machine, so use it only on a PR you have read. Run CI again for outside PRs. Before every deployment Pages checks the build, size, boot and translations of the real `main` and stops on a failure. The nightly run covers the remaining combinations.
 
 Game sessions in GitHub Actions use Low with shadows disabled. Desktop uses `touch=0&lowspec=1` and touch uses `touch=1&lowspec=1`. A renderer stub checks preset transitions. Local browser tours still exercise quality changes and support high quality comparisons.
 
@@ -78,4 +102,4 @@ Nightly runs reuse both runners. `verify` runs the allowlisted parallel checks a
 
 [Full regression](full.yml) also offers `scenes` for scenes, mobile and memory, `flight-stress` for long flights alone and `diagnostic` for full Node coverage and a short flight even after scene failure. Compare the local Node suites with `npm run ci:nightly` and `npm run ci:full`. Run online terrain separately with `node scripts/ci-tests.mjs terrain nightly` or `node scripts/ci-tests.mjs terrain full`.
 
-**Never merge a draft**, even if `verify` passes. Once the author marks the PR ready for review, merge only after Quality Gate CI’s `verify` passes on the current PR head combined with the latest `main`. Check the new result after each push. UI/UX changes also require approval under [AGENTS.md §6.1](../../AGENTS.md#61-required-uiux-review).
+**Never merge a draft**, even if `verify` passes. Once the author marks the PR ready for review, merge only after Quality Gate CI’s `verify` passes on the current PR head and `npm run ci:fresh` confirms the result against the latest `main`. Check the new result after each push. UI/UX changes also require approval under [AGENTS.md §6.1](../../AGENTS.md#61-required-uiux-review).

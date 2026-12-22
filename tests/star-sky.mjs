@@ -44,7 +44,7 @@ const jra = (Math.atan2(ju.v[1], ju.v[0]) / R + 360) % 360 / 15, jde = Math.asin
 assert.ok(Math.abs(jra - 7.33) < .3 && Math.abs(jde - 22.2) < 1.5, '목성 자리 ' + jra + ' ' + jde);
 // 7. 밤 지평선 도시 빛 번짐(environment uCitySkyglow): cityGlow 로그 눈금(서울 1, 대전 .87 남짓, 영양 .2 아래)
 const env = readFileSync(new URL('../src/environment.js', import.meta.url), 'utf8');
-assert.match(env, /skyglow\.value = \+\(p\.nightFactor === 1\) && glowAt\(\)/); assert.match(env, /Math\.log10\(1 \+ starMod\.cityGlow\(sunAt\.lat, sunAt\.lon\)\) \/ 2/);
+assert.match(env, /skyglow\.value = eve && eve \* glowAt\(\)/); assert.match(env, /Math\.log10\(1 \+ starMod\.cityGlow\(sunAt\.lat, sunAt\.lon\)\) \/ 2/);
 const gk = (a, o) => Math.min(1, Math.log10(1 + cityGlow(a, o)) / 2);
 assert.equal(gk(37.5665, 126.978), 1); assert.ok(gk(36.3504, 127.3845) > .8 && gk(36.3504, 127.3845) < 1); assert.ok(gk(36.66, 129.15) < .2);
 // 8. 대기 소광: 천정 0, 고도 30도 1공기량 더(.25), 10도 약 1.2등급, 2도 아래 안 보임; 셰이더도 같은 식

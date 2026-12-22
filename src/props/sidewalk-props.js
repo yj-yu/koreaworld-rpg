@@ -15,7 +15,7 @@ export { placeSidewalkProps, makeParts };
 
 // 재귀반사 띠는 전조등,가로등 빛을 되돌려 보내므로 노을/야간에 은은하게 밝아진다(근사, prop-kit TOD_GLOW)
 // 부재 종류(aKind): 0 도장 금속/일반, 1 재귀반사 띠, 2 울타리 세로살 면(절개), 3 주철 보호판(방사 슬롯), 4 수관(잎)
-const K = { metal: 0, reflect: 1, bars: 2, grate: 3, leaf: 4 };
+const K = { metal: 0, reflect: 1, bars: 2, grate: 3, hyd: 10, leaf: 4 }; // 10 소화전 도장(바램,벗겨짐,녹; park-props 가 5~9 사용)
 const MAX = { bollards: 1600, fences: 900, fixtures: 1160 };
 const TREE_BASE_H = 8;
 
@@ -47,16 +47,16 @@ function buildFenceGeometry() {
 // part 0 = 지상식 소화전(토출구 −Z = 차도), part 1 = 가로수 보호판 + 은행나무(인스턴스 y 스케일 = 수고/8m)
 function buildFixtureGeometry() {
   const { add, merge } = makeParts();
-  const red = [0.62, 0.05, 0.04], cap = [0.55, 0.04, 0.03], brass = [0.55, 0.45, 0.2];
-  add(new THREE.CylinderGeometry(0.2, 0.22, 0.06, 12), 0, 0.03, 0, [0.3, 0.3, 0.3], K.metal, 0);  // 베이스 플랜지
-  add(new THREE.CylinderGeometry(0.13, 0.14, 0.95, 12), 0, (0.75 - 0.2) / 2, 0, red, K.metal, 0);  // 몸체(−0.2m 매립)
-  add(new THREE.SphereGeometry(0.135, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2), 0, 0.75, 0, cap, K.metal, 0);
+  const red = [0.62, 0.05, 0.04], cap = [0.55, 0.04, 0.03], brass = [0.4, 0.33, 0.17]; // 마개: 손때 묻은 어두운 황동
+  add(new THREE.CylinderGeometry(0.2, 0.22, 0.06, 12), 0, 0.03, 0, [0.3, 0.3, 0.3], K.hyd, 0);  // 베이스 플랜지
+  add(new THREE.CylinderGeometry(0.13, 0.14, 0.95, 12), 0, (0.75 - 0.2) / 2, 0, red, K.hyd, 0);  // 몸체(−0.2m 매립)
+  add(new THREE.SphereGeometry(0.135, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2), 0, 0.75, 0, cap, K.hyd, 0);
   add(new THREE.CylinderGeometry(0.03, 0.03, 0.08, 6), 0, 0.89, 0, brass, K.metal, 0);            // 개폐 나사
   for (const sx of [-1, 1]) {
-    add(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8).rotateZ(Math.PI / 2), sx * 0.17, 0.48, 0, red, K.metal, 0);
+    add(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8).rotateZ(Math.PI / 2), sx * 0.17, 0.48, 0, red, K.hyd, 0);
     add(new THREE.CylinderGeometry(0.058, 0.058, 0.03, 8).rotateZ(Math.PI / 2), sx * 0.235, 0.48, 0, brass, K.metal, 0);
   }
-  add(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 8).rotateX(Math.PI / 2), 0, 0.42, -0.17, red, K.metal, 0);
+  add(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 8).rotateX(Math.PI / 2), 0, 0.42, -0.17, red, K.hyd, 0);
   add(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 8).rotateX(Math.PI / 2), 0, 0.42, -0.24, brass, K.metal, 0);
   add(new THREE.CylinderGeometry(0.142, 0.142, 0.05, 12, 1, true), 0, 0.64, 0, [0.95, 0.95, 0.92], K.reflect, 0);
 
@@ -137,12 +137,21 @@ float slot=spokes*rings*step(r,.56);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.04,.03),slot);
 }
 if(isKind(4.)>.5)diffuseColor.rgb*=.82+.3*sin(vPropPos.x*5.1+vPropPos.y*3.7+vPropPos.z*4.3);
+if(isKind(10.)>.5){
+vec3 hp=vPropPos*vec3(23.,11.,23.);float hn=fract(sin(dot(floor(hp),vec3(12.9898,78.233,37.719)))*43758.5453);
+float hs=fract(sin(dot(floor(vPropPos*61.),vec3(12.9898,78.233,37.719)))*43758.5453);
+diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.25,2.4,2.2)+vec3(.04,0.,0.),.35*smoothstep(.2,.8,vPropPos.y)*(.6+.4*hn));
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.09,.07),step(.93,hs)*.85);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.12,.06),(1.-smoothstep(.0,.16,vPropPos.y))*(.5+.4*hn));
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3,.15,.07),step(.82,hn)*(1.-smoothstep(.2,.46,vPropPos.y))*.6);
+}
 ${ext.color || ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor=mix(roughnessFactor,.3,isKind(1.));
-roughnessFactor=mix(roughnessFactor,.85,isKind(3.)+isKind(4.));`)
+roughnessFactor=mix(roughnessFactor,.85,isKind(3.)+isKind(4.));
+roughnessFactor=mix(roughnessFactor,.68,isKind(10.));`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-metalnessFactor=mix(metalnessFactor,0.,isKind(4.)+isKind(1.));
+metalnessFactor=mix(metalnessFactor,0.,isKind(4.)+isKind(1.)+isKind(10.));
 ${ext.pbr || ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance+=vColor.rgb*(.9*uGlow)*isKind(1.);

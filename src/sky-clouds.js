@@ -24,7 +24,7 @@ const NOISE = /* glsl */ `
 
 // 한강 사진을 참고한 색과 거리감의 근사치. 반사와 화면에 같은 산란광을 쓴다.
 const CLOUDS = /* glsl */ `
-  float evolve = time * cloudSpeed * 300.;
+  float evolve = time * cloudSpeed * 300., cover = 0.;
   float h = max(0., direction.y), lit = step(0., vSunDirection.y);
   float forwardLobe = max(cosTheta, 0.);
   float sunward = forwardLobe * forwardLobe;
@@ -89,11 +89,12 @@ const CLOUDS = /* glsl */ `
       }
       // 역광에서도 두꺼운 구름은 남기고 얇은 가장자리로 빛이 스며들게 한다.
       opacity *= 1. - (1. - veil) * smoothstep(.974, 1., forwardLobe) * (.28 + .56 * rim);
+      cover = opacity;
       texColor = mix(texColor, ambient + tint * glow, opacity * (.96 - .24 * uOvc));
     } else {
-      float amount = smoothstep(-.13,.08, depth) * fade;
+      float amount = cover = smoothstep(-.13,.08, depth) * fade;
       texColor *= 1. - .82 * amount;
-      texColor += uCitySkyglow * amount * mix(vec3(.052,.069,.135),vec3(.119,.083,.068),uOvc);
+      texColor += uCitySkyglow * amount * mix(vec3(.060,.056,.058),vec3(.119,.083,.068),uOvc);
     }
   }`;
 

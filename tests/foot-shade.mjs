@@ -91,7 +91,7 @@ const cars = { parked:[car], agents:[] };
 const contacts = footShade(T,scene,true,true);
 const batch = scene.getObjectByName('pedestrian-contact');
 contacts.update([],player,false,false,0,{traffic:cars});
-assert.equal(batch.geometry.drawRange.count,6);
+assert.equal(batch.geometry.drawRange.count,12, 'a soft surround and a dark core between the tyres');
 const pos = batch.geometry.attributes.position;
 assert.ok(pos.getY(0) > pos.getY(2), 'shadow follows the vehicle pitch');
 car.skid = { height:.4 };

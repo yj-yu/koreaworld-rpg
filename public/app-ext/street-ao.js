@@ -158,7 +158,14 @@ void main(){
   vec3 eye=normalize(-p);
   vec3 n=dot(grad,grad)>1e-16 ? normalize(grad) : eye;
   if(dot(n,eye)<0.)n=-n;
+#ifdef TEMPORAL
   float noise=fract(samplePhase+52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+#else
+  // Nine phases, repeated every three pixels. The resolve averages exactly
+  // three by three pixels, so flat walls keep no trace of the pattern.
+  ivec2 tile=ivec2(gl_FragCoord.xy)%3;
+  float noise=(float((tile.x*4+tile.y*3)%9)+.5)/9.;
+#endif
   const float turn=3.14159265/float(slices);
   float angle=noise*turn;
   vec2 dir=vec2(cos(angle),sin(angle));
@@ -187,7 +194,7 @@ void main(){
       float jitter=.55*fract(noise*7.3+float(slice+side)*.31);
       for(int i=0;i<steps;i++){
         float phase=(float(i)+.32+jitter)/float(steps);
-        float radius=max(.018,2.55*phase*phase);
+        float radius=max(.018,2.95*phase*phase);
         vec2 at=uv+signX*stride*radius;
         if(any(greaterThan(abs(at-.5),vec2(.5))))break;
         at=(floor(at*size)+.5)/size;
@@ -206,8 +213,9 @@ void main(){
         // horizon is screened by the closer surface, even if on screen.
         float exposure=smoothstep(-.13,.045,elevation-horizon);
 #endif
-        if(r2<3.24){
-          float weight=1.-smoothstep(.09,3.24,r2);
+        // A wall or an awning still hides sky from two metres away.
+        if(r2<9.){
+          float weight=1.-smoothstep(1.5,9.,r2);
           horizon=max(horizon,mix(base,elevation,weight));
         }
 #ifdef COLOR_BOUNCE
@@ -296,14 +304,14 @@ vec3 aerialLight(float z,float openSky){
 #ifdef COLOR_BOUNCE
 uniform sampler2D reflections;
 uniform bool sparse;
-// Each bilinear lookup covers a 2x2 block. The four blocks overlap
-// at the centre and cover every tap of the bilateral filter. Both
-// diffuse radiance and obscurance are nonnegative, so cannot cancel.
-bool emptyLight(vec2 cell, vec2 size){
-  vec4 sum=textureLod(obscurance,cell/size,0.)
-          +textureLod(obscurance,(cell+vec2(1.,0.))/size,0.)
-          +textureLod(obscurance,(cell+vec2(0.,1.))/size,0.)
-          +textureLod(obscurance,(cell+1.)/size,0.);
+// Each bilinear lookup covers a 2x2 block. The four blocks
+// cover every tap of the bilateral filter. Both diffuse radiance
+// and obscurance are nonnegative, so cannot cancel.
+bool emptyLight(vec2 first, vec2 size){
+  vec4 sum=textureLod(obscurance,(first+1.)/size,0.)
+          +textureLod(obscurance,(first+vec2(3.,1.))/size,0.)
+          +textureLod(obscurance,(first+vec2(1.,3.))/size,0.)
+          +textureLod(obscurance,(first+3.)/size,0.);
   return all(equal(sum,vec4(0.)));
 }
 #endif
@@ -315,12 +323,14 @@ void main() {
   float z = linearDepth(rawDepth);
   vec2 size = vec2(textureSize(obscurance, 0));
   vec2 at = vUv * size;
+  // A box three cells wide around this pixel touches four cells per axis.
+  vec2 first = floor(at - 1.5), part = at - 1.5 - first;
   bool gather = z < rangeEnd;
 #ifdef COLOR_BOUNCE
   float mask=1.-color.a;
   // Skip the extra test on dense streets. In open areas a reflective
   // surface still needs the full kernel even without diffuse light.
-  if(sparse && gather && mask<=.035) gather=!emptyLight(floor(at),size);
+  if(sparse && gather && mask<=.035) gather=!emptyLight(first,size);
 #endif
   if (gather) {
     vec2 fullSize = vec2(textureSize(sceneDepth, 0));
@@ -332,8 +342,8 @@ void main() {
     float clarity=smoothstep(.07,.46,mask);
 #endif
     float weights = .001;
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      vec2 cell = floor(at) + vec2(x,y) + .5;
+    for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+      vec2 cell = first + vec2(x,y) + .5;
       vec4 tap = textureLod(obscurance, cell / size, 0.);
 #ifdef COLOR_BOUNCE
       // Match the full-resolution texel selected by the half pass, including
@@ -346,7 +356,9 @@ void main() {
 #endif
       float dz = (depthAtTap - z) / (.058 + .018 * z);
       vec2 delta = cell - at;
-      float weight = exp2(-.65 * dot(delta,delta) - dz * dz);
+      float near = exp2(-dz * dz);
+      vec2 cover = vec2(x==0 ? 1.-part.x : x==3 ? part.x : 1., y==0 ? 1.-part.y : y==3 ? part.y : 1.);
+      float weight = near * cover.x * cover.y;
       blocked += weight * tap.a;
       weights += weight;
 #ifdef COLOR_BOUNCE
@@ -354,22 +366,22 @@ void main() {
       if(mask>.035){
         // A clear puddle needs a smaller reconstruction footprint than
         // diffuse bounce. Reuse the bilateral kernel and its depth rejection.
-        float sharp=weight*weight;
-        float w=mix(weight,sharp*sharp,clarity);
+        float soft=near*exp2(-.65*dot(delta,delta)), sharp=soft*soft;
+        float w=mix(soft,sharp*sharp,clarity);
         ray+=w*textureLod(reflections,cell/size,0.);
         rayWeights+=w;
       }
 #endif
     }
     // A single sample on a narrow depth edge should not black out a kerb.
-    weights=max(weights,1.8);
+    weights=max(weights,3.);
     float occluded=blocked/weights;
 #ifdef SCENE_HDR
     // Keep contact shade in narrow joints. Only the blocked sky term
     // darkens here, reflected light is added separately below.
     float visibility=1.-.98*occluded/(1.+.33*occluded*occluded);
 #else
-    float visibility=1.-.83*occluded/(1.+.55*occluded*occluded);
+    float visibility=1.-1.25*occluded/(1.+.55*occluded*occluded);
 #endif
 #ifdef COLOR_BOUNCE
 

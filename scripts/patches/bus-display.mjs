@@ -13,7 +13,7 @@ if (!v[2].includes('uBusText')) {
 bool route=slot<uBusRows.y;
 if(route&&k==5.){
   bool side=abs(p.x)>1.2;
-  vec2 uv=.5+(side?vec2((p.z-2.675)/1.55,(p.y-2.615)/.17):vec2(sign(p.z)*p.x/1.72,(p.y-2.66)/.26));
+  vec2 uv=.5+(side?vec2(-sign(p.x)*(p.z-2.675)/1.55,(p.y-2.615)/.17):vec2(sign(p.z)*p.x/1.72,(p.y-2.66)/.26));
   if(all(lessThan(abs(uv-.5),vec2(.5)))){
     vec2 pixel=fract(uv*vec2(96.,14.))-.5;
     float dots=mix(1.,1.-smoothstep(.32,.49,length(pixel)),.48);

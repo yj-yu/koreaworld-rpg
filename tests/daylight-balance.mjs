@@ -53,6 +53,19 @@ try {
   near(noon[2] / noon[1], .28 * cp / (.64 * cf), 'environment to sky fill ratio');
   // Exposure is shared with the sky, shop interiors, the home and space.
   near(noon[3], .46 * 1.15, 'noon exposure');
+  // From above, sun and shade separate. The street gets its own light back, and
+  // no other hour or grey day is touched.
+  env.setAltitude(20); assert.deepEqual(light(), noon, 'street light up to the lower floors');
+  let was = light();
+  for (let h = 30; h <= 180; h += 5) {
+    env.setAltitude(h); const l = light();
+    assert.ok(l[0] >= was[0] && l[1] <= was[1] && l[2] <= was[2] && l[0] / was[0] < 1.03 && l[1] / was[1] > .9, 'gradual climb at ' + h);
+    was = l;
+  }
+  assert.ok(was[1] / was[0] < .45 * noon[1] / noon[0] && was[3] === noon[3], 'clear shade from above, same exposure');
+  env.setOvercast(1); const grey = light();
+  env.setAltitude(0); assert.deepEqual(light(), grey, 'a grey sky looks the same from above');
+  env.setOvercast(0); assert.deepEqual(light(), noon, 'back on the street');
   // The 0.5 degree disc is smaller than one texel of the 128 px cube. Baked
   // into the probe it made ground light jump with the sun position.
   assert.equal(bakes.at(-1), 0, 'noon reflection probe has no sun disc');
@@ -62,6 +75,7 @@ try {
   // visible sky only, even when weather or a preset switch rebuilds the cube.
   for (const id of ['sunset', 'night', 'morning']) {
     env.applyTod(at(id));
+    const low0 = light(); env.setAltitude(300); assert.deepEqual(light(), low0, id + ' does not change with height'); env.setAltitude(0);
     assert.equal(sun.shadow.intensity, 1, id + ' shadow reset');
     const first = light();
     const disc = +(id === 'night');

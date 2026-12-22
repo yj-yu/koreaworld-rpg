@@ -160,7 +160,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     fleetNight.value = fleetBrake.value = 0;
   }
   function updateLamps() {
-    fleetNight.value = st.mode === 'drive' && !isAir(currentId) && !st.car.wrecked ? LAMP_N[globalThis.__game?.env?.tod] ?? 0 : 0;
+    fleetNight.value = st.mode === 'drive' && !isAir(currentId) && !st.car.wrecked ? Math.max(LAMP_N[globalThis.__game?.env?.tod] ?? 0, globalThis.__game?.env?.dark || 0) : 0;
     pool.visible = fleetNight.value > .1;
   }
   const garageEl = D.getElementById(FC[15]);

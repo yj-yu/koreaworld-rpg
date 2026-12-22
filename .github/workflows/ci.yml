@@ -14,52 +14,94 @@ env:
   NODE_OPTIONS: --max-old-space-size=2048
 
 jobs:
-  build:
+  # Read the file list only. Every other job starts from this answer at once.
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     outputs:
-      jobs: ${{ steps.check.outputs.jobs }}
-      areas: ${{ steps.check.outputs.areas }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+      areas: ${{ steps.plan.outputs.areas }}
+      docs: ${{ steps.plan.outputs.docs }}
+      geometry: ${{ steps.plan.outputs.geometry }}
+      testsOnly: ${{ steps.plan.outputs.testsOnly }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 2
-      - id: check
-        uses: ./.github/actions/verify
+          filter: blob:none
+          sparse-checkout: |
+            scripts/ci-tests.mjs
+            tests/*.mjs
+            /package.json
+          sparse-checkout-cone-mode: false
+      - id: plan
+        run: node scripts/ci-tests.mjs plan HEAD^1
+
+  # The checks every PR needs: build, size, boot, assets and translations.
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Pages saves main's objects once a day. Git then downloads only what is
+      # newer, instead of more than a gigabyte in every job.
+      - &objects
+        uses: actions/cache/restore@v4
+        with:
+          path: .git
+          key: repo-v1-latest
+          restore-keys: repo-v1-
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          clean: false
+          # Review pictures and source data that no check reads (about 700 MB).
+          sparse-checkout: |
+            /*
+            !/design-principle/changes/
+            !/data/npc-4m/
+            !/audit/regional-landmarks/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/verify
         with:
           mode: pr
+          job: build
+          docs: ${{ needs.plan.outputs.docs }}
+          geometry: ${{ needs.plan.outputs.geometry }}
+          testsOnly: ${{ needs.plan.outputs.testsOnly }}
 
+  # Rendering, flight, UI and simulations, side by side with the build job.
   checks:
-    needs: build
-    if: needs.build.outputs.jobs != '[]'
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
     strategy:
       fail-fast: false
       matrix:
-        job: ${{ fromJSON(needs.build.outputs.jobs) }}
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 2
+      - *objects
+      - *checkout
       - uses: ./.github/actions/verify
         with:
           mode: pr
           job: ${{ matrix.job }}
-          areas: ${{ needs.build.outputs.areas }}
+          areas: ${{ needs.plan.outputs.areas }}
 
-  # Preserve the required status even when only the common job is needed.
+  # One required status, whatever the plan selected.
   verify:
     if: always()
-    needs: [build, checks]
+    needs: [plan, build, checks]
     runs-on: ubuntu-latest
     steps:
       - name: Require every selected check
         env:
           BUILD: ${{ needs.build.result }}
-          JOBS: ${{ needs.build.outputs.jobs }}
+          JOBS: ${{ needs.plan.outputs.jobs }}
           CHECKS: ${{ needs.checks.result }}
         run: |
           [[ "$BUILD" == success && -n "$JOBS" ]]
