@@ -87,7 +87,7 @@ const relief = (t, x, z, r) => { let lo = 1e9, hi = -1e9; for (let dz = -r; dz <
 }
 // 5. wiring: the DEM box is widened by BUMP_M, the cut is applied after the OSM land use and water passes, at most BUMP_MAX
 {
-  const src = rd('src/korea-stream.js');
+  const src = rd('public/app-ext/korea-stream.js');
   assert.ok(KS.BUMP_M >= (2 * KS.BUMP_R + KS.BUMP_S + KS.BUMP_H) * 20, 'margin covers the filter');
   assert.match(src, /tileLoop\(x0 - BUMP_M, z0 - BUMP_M, x1 \+ BUMP_M, z1 \+ BUMP_M, zm,/);
   const iCut = src.indexOf('heights[q] -= bumpD[q]'), iLand = src.indexOf('for (const m of mvts) for (const z of m.z) if (z.zk === 9)');

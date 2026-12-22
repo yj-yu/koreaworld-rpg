@@ -151,6 +151,6 @@ assert.ok(/if \(!cur\.fast \|\| lSpd > 28 \|\| \(!cur\.groundChanged && krMod\?\
   assert.equal(overviews, 2);
   console.log('[PASS] Yudalsan visible terrain and walking height', fallback, peak);
 }
-for (const s of [rd('src/korea-stream.js'), st, rd('tests/korea-dem-retry.mjs')]) assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
+for (const s of [rd('public/app-ext/korea-stream.js'), st, rd('tests/korea-dem-retry.mjs')]) assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
 console.log(`[PASS] korea DEM retry: a tile built while a terrarium request failed (Mokpo Yudalsan, shots-1214-y: overview 16 m on a 199 m hill) is recorded, waits ${DEM_RETRY_MS / 1000} s (doubling, up to ${DEM_RETRY_MAX / 1000} s) and builds the hill once the DEM loads; 404 and no-canvas are not misses; the streamer keeps such a tile fast, serves its cached build while waiting and upgrades it after`);
 process.exit(0);

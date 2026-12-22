@@ -32,7 +32,7 @@ assert.equal(points[5], 3);
 assert.deepEqual(decodeCrossingSlot(zlib.inflateRawSync(bytes), 1, 0), []);
 assert.throws(() => decodeCrossingSlot(Buffer.from('bad'), 0, 0), /Invalid XWRK/);
 const streamer = fs.readFileSync(new URL('../src/streamer.js', import.meta.url), 'utf8');
-const regional = fs.readFileSync(new URL('../src/korea-stream.js', import.meta.url), 'utf8');
+const regional = fs.readFileSync(new URL('../public/app-ext/korea-stream.js', import.meta.url), 'utf8');
 assert.match(streamer, /m\.kr && lod === 'near' && krMod\?\.crossings/);
 assert.match(regional, /xwTiles/);
 assert.match(regional, /crossings: getCrossings/);

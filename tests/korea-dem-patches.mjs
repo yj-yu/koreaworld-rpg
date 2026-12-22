@@ -119,6 +119,6 @@ console.log(`[PASS] 3. blocked network: first build overview, the rebuild stands
   AbortSignal.timeout = TO;
 }
 console.log('[PASS] 4. a hung terrarium request times out into a recorded miss; the caller abort still aborts');
-for (const s of [rd('src/dem-patches.js'), rd('src/korea-stream.js'), rd('scripts/bake-dem-patches.mjs'), rd('tests/korea-dem-patches.mjs')]) assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
+for (const s of [rd('src/dem-patches.js'), rd('public/app-ext/korea-stream.js'), rd('scripts/bake-dem-patches.mjs'), rd('tests/korea-dem-patches.mjs')]) assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
 console.log('=== KOREA DEM PATCHES TESTS PASSED ===');
 process.exit(0);

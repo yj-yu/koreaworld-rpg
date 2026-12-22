@@ -44,7 +44,7 @@ export function renderTerrain({ offline = false } = {}) {
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8'));
     const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() });
     await kr.readyP;
-    const codeKey = sha(fs.readFileSync(path.join(ROOT, 'src/korea-stream.js')) + fs.readFileSync(path.join(ROOT, 'src/chunk-decode.js')) + (offline ? 'off' : 'on'));
+    const codeKey = sha(fs.readFileSync(path.join(ROOT, 'public/app-ext/korea-stream.js')) + fs.readFileSync(path.join(ROOT, 'src/chunk-decode.js')) + (offline ? 'off' : 'on'));
     const fileKey = new Map(), fk = f => { if (!fileKey.has(f)) { const p = path.join(ROOT, 'public/korea', f); fileKey.set(f, fs.existsSync(p) ? sha(fs.readFileSync(p)) : '-'); } return fileKey.get(f); };
     const mem = new Map();
     const tileOf = async (tx, tz) => {
