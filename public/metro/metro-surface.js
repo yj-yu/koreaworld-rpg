@@ -106,6 +106,20 @@ export function fitSurface(points,grade,survey) {
     const p=points[i];
     p.y=min(p.y,reach(p.d,first.y),reach(last.d-p.d,last.y));
   }
+  // Keep headroom under buildings. Carry the low ceiling outwards at
+  // the same grade, bounded by the two fixed station approaches.
+  function limitCover(clearance) {
+    for (const dir of [1,-1]) {
+      let cap=Infinity;
+      for(let i=2;i<end;i++) {
+        const k=dir>0?i:end+1-i,p=points[k];
+        cap+=grade*abs(p.d-points[k-dir].d);
+        if(!p.kind) cap=min(cap,p.ground-clearance);
+        p.y=min(p.y,max(cap,-reach(p.d,-first.y),-reach(last.d-p.d,-last.y)));
+      }
+    }
+  }
+  if(survey.fit) limitCover(8);
   // Smooth vertical kinks without changing the level station approaches.
   for(let pass=0;pass<6;pass++) {
     let previous=first.y;
@@ -115,6 +129,8 @@ export function fitSurface(points,grade,survey) {
       previous=original;
     }
   }
+  // Smoothing across a steep valley can consume the roof margin.
+  if(survey.fit) limitCover(4.6);
   for (const p of points) {
     const clearance=p.y-p.ground;
     p.kind=!p.kind || clearance<.76?0:clearance>4.2?2:1;

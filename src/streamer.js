@@ -1860,6 +1860,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const trFetch = (u, cx, cz, ab = true) => withCtrl(cx, cz, ab, sig => fetch(u, sig ? { signal: sig } : undefined));
   const fetchBuf = (u, cx, cz, ab) => trFetch(assetUrl(u), cx, cz, ab).then(r => { if (!r.ok) throw Error(u); return r.arrayBuffer(); });
 
+  let rail;
   const tPools = new Map();
   const getTPool = (sl, m) => {
     let p = tPools.get(sl);
@@ -1934,6 +1935,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const applyBv = (list, px, pz) => {
     const R = 360, mouths=entrancesNear(px,pz,R);
     if(mouths) list=list.filter(t=>!blocksEntrance(t.x,t.z,mouths));
+    if (rail) list=list.filter(t=>!rail.tree(t.x,t.z,t.y,t.h));
     bvList = krMod?.north?.filterProps?.(list) || list;
     if (bvList.length || grates) (grates ||= boulevardGrates(root, collider, heightAt))(bvList, px, pz);
     const gArr = [], zArr = [], pArr = [];
@@ -2004,6 +2006,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
             if (sl === 'pineC') { sl = 'farC'; m = mats.far; }
             else { sl = tk === 'gink' ? 'farG' : 'farZ'; m = mats.farLeaf; }
           }
+          if (rail && arr) arr=rail.trim(arr);
           if (!arr?.length) continue;
           if (shell) {
             const p = getTPool(sl, m), h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9], on: false };
@@ -2704,6 +2707,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       return visible ? isTilePresented(tile) : !!tile;
     },
     signState: (tx, tz) => { const e = loaded.get(chunkKey(tx, tz)); return !e || e.lod !== 'near' ? 0 : e.signMesh || e.ps === null ? 2 : 1; }, // 간판: 0 없음(먼 청크), 1 만드는 중, 2 다 만듦 (일과 목표 가게, public/npc/life-goal.js)
+    get rail(){return rail;}, reserveRail(r){rail=r;r.refresh(tPools);bvCmt=-1;},
     prime: shell?.prime,
     advanceUploads: shell?.advance,
     get pendingUploads() { return shell?.pending || 0; },

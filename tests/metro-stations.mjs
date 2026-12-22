@@ -1,4 +1,5 @@
 import { entryLine, entrySlope } from '../public/metro/metro-concourse.js';
+import { openPlatforms } from '../public/metro/metro-surface-data.js';
 import { capitalNetwork } from '../public/metro/capital-network.js';
 import { platformFinishes } from '../public/metro/platform-finishes.js';
 import { architectureFor } from '../public/metro/metro-architecture.js';
@@ -428,7 +429,8 @@ try {
   Date.now=()=>now;
   const sample=['pr','nightly'].includes(process.env.KOOP_TEST_SCOPE);
   let tested=0,rides=0,secondary=0;
-  const gates=new Map();
+  const gates=new Map(), surfaceStations=new Set();
+  let surfaceExits=0;
   for (let i=0;i<exits.length;i++) {
     if (sample && i!==stations.length && i!==exits.length-1 &&
         !['종각','서울대입구','건대입구','당산','노원','대림','동작','신도림','강변','용산'].includes(owners[i].name) &&
@@ -488,6 +490,19 @@ try {
     }
     const slope=entrySlope(t.exit);
     assert.equal(t.room.up,slope>=0,t.station.name);
+    if(t.room.up) {
+      const shell=scene.getObjectByName('metro-exterior-'+t.station.id);
+      assert.ok(shell?.getObjectByName('metro-gallery-glass') && shell.getObjectByName('metro-station-fascia'),t.station.name+' exterior before entry');
+      const end=t.path.route.points.at(-1);
+      const entrance=t.path.mouth;
+      const floor=t.path.frame(t.path.hall);
+      const door=new THREE.Vector3(entrance.x,0,entrance.z-t.path.hall)
+        .applyAxisAngle(new THREE.Vector3(0,1,0),floor.yaw).add(floor);
+      assert.ok(door.distanceTo(end)<.001,t.station.name+' gallery reaches the hall');
+      assert.ok(shell.children.every(m=>!m.isMesh || Number.isFinite(m.geometry.boundingSphere.radius)));
+      surfaceStations.add(t.station.id);
+      surfaceExits++;
+    }
     if(slope) assert.ok((gate.y-t.path.mouth.lip.y)*slope>0,t.station.name+' signed approach');
     else assert.ok(!t.path.route.points.some(p=>p.step),t.station.name+' level threshold');
     if(t.station.id==='ov-028' && t.exit.number==='7') {
@@ -561,6 +576,8 @@ try {
   forward(Math.ceil(publicHall.path.route.length*4)+10);
   assert.ok(!st.metro && st.pos.distanceTo(target.lip)<1.3);
   assert.equal(entries,beforeFares);
+  if(!sample) assert.deepEqual(surfaceStations,new Set(Object.keys(openPlatforms).map(k=>k.split('/')[0])));
+  console.log('[PASS] surface exteriors',surfaceStations.size,'stations,',surfaceExits,'approaches');
   console.log('[PASS] two street stairs, one public concourse, no charge');
   assert.equal(entries,rides+secondary);
   assert.equal(settled.length,rides);
@@ -838,6 +855,8 @@ try {
     const t=konkukEntry('6');
     for(let i=0;i<1400 && t.z<t.path.hall;i++) t.step(1/60,[1,0,true]);
     assert.ok(t.z>=t.path.hall);
+    assert.ok(!t.hideSelf,'camera can trail the passenger into a side door');
+    assert.ok(walk.camera.getWorldDirection(new THREE.Vector3()).y>-.7,'look ahead into the concourse');
     st.camYaw=t.yaw+Math.PI;
     const x=t.x;
     for(let i=0;i<8;i++) t.step(1/60,[1,0,true]);

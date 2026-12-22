@@ -38,3 +38,13 @@ node tests/metro-stations.mjs
 ```
 
 This is a stopping-service simulation. Separate GTX-A segments, the Imjingang shuttle and the two stations named Yangpyeong are intentional. The game uses a common service clock and fare model. Depth, tunnel alignment, platform finishes, exit orientation, entrances marked exitEst and pedestrian paths are estimates. The surface bake crops the national terrain overview to the network bounds so that trains stay at the same height before and after regional streaming starts. It projects stops onto ordered OSM railway relations. It saves simplified bends as offsets from a station chord and tunnel, surface and viaduct boundaries by fractional distance. The rendering uses the same travel clock both on board and at street level. Portal positions, parallel platforms and bridge heights are fitted to the terrain. Timetables and express variants are simplified.
+
+### 거리에서 본 대합실 / Street-side concourses
+
+지상·고가 승강장이 있는 역은 [선로 분류](../../public/metro/metro-surface-data.js)와 출입구 좌표를 기준으로 그립니다. [외부 통로](../../public/metro/metro-exterior.js)는 [보행 경로](../../public/metro/metro-concourse.js)의 계단참과 대합실 문을 그대로 사용합니다. 노선색, 창호, 지붕, 기둥은 절차적으로 만든 추정 모델입니다. 모든 역의 입면과 층고를 실측한 것은 아닙니다.
+
+The street model follows the walking route from each surface entrance to the unpaid hall. The placement of glazing, frames, roofs and supports is estimated. The following entrance groups are gameplay estimates, subject to further survey.
+
+- 건대입구 6번은 기존 위치에서 2호선 대합실 쪽으로 계단을 돌렸습니다. 대방은 번호 없는 출구와 6번을 신림선 쪽으로, 1~5번을 1호선 쪽으로 배정했습니다.
+- [수원역 환승센터 안내도](https://www.suwonudc.co.kr/cmm/fms/pdfDown.do?atchFileId=FILE_000000000018556&fileSn=1#page=2)의 2층 대합실 연결과 지하 출구를 구분했습니다. 게임에서는 1~3번을 선상역사 쪽에, 나머지를 수인분당선 지하 쪽에 연결합니다.
+- [인천공항 교통센터](https://www.airport.kr/ap_ko/985/subview.do)에서 자기부상열차는 2층, 공항철도는 지하에 있습니다. 게임의 3개 출구 중 1번을 자기부상열차 쪽에 배정했습니다.

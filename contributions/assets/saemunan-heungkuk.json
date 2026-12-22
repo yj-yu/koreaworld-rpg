@@ -1,0 +1,19 @@
+{
+  "id": "saemunan-heungkuk",
+  "kind": "landmark",
+  "name": "Heungkuk Life Building (흥국생명빌딩)",
+  "files": [
+    "models/heroes/saemunan-heungkuk.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97206147376,
+    37.56961852186
+  ],
+  "notes": "Original procedural model for existing Saemunan-ro parcel -2_-1 #6, Jongno-gu, Seoul. Curved office wall on the bend and a western green roof deck. Kept the existing 122.5 m height. Compared 23 floors and alignment against https://www.openstreetmap.org/way/413310611 (OpenStreetMap contributors), Esri World Imagery Wayback, and the surrounding street in https://commons.wikimedia.org/wiki/File:Hungkuk_Building_Hammering_Man.png. Estimated window spacing, projections, floor intervals, signs, entrances, lights and roof details. The lift is for gameplay. Generated with scripts/gen-saemunan-offices.mjs. No third-party imagery, sculpture, geometry or logos embedded."
+}

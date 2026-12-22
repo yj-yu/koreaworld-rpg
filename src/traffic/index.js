@@ -1,5 +1,6 @@
 // 서울시 버스 노선,배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동
 import { Mmin, Mmax, Mabs, Mfloor, Mround, Mceil, Msin, Mcos, Matan2, Msqrt, PI } from './math.js';
+import { uploadPrefix } from '../instance-prefix.js';
 import { CELL_SIZE as OB, createObstacleGrid } from './obstacles.js';
 import { parkingPlane } from './parking-plane.js';
 import { busDisplay } from './bus-display.js';
@@ -591,15 +592,6 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     return simTime - viewTime < .5 && _fr.intersectsSphere(_sp.set(_pos.set(m[4], m[5] + 1, m[6]), a.len * .5 + 2));
   };
   const canRetire = (a, x, z) => unseen(a.motion[4], a.motion[6], x, z) && !inShot(a);
-  // These draw buffers are repacked from slot zero on every camera pass.
-  // The current prefix supersedes any pending write (also for shared buses).
-  // Leave the source/parking slots alone: those are updated sparsely.
-  function uploadPrefix(attr, count) {
-    if (!count) return;
-    attr.clearUpdateRanges();
-    if (count < attr.count) attr.addUpdateRange(0, count * attr.itemSize);
-    attr.needsUpdate = true;
-  }
   function publishCars(mesh, count) {
     mesh.count = count;
     beams?.paint?.(mesh, count, uploadPrefix);

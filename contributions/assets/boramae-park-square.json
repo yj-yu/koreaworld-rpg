@@ -1,0 +1,19 @@
+{
+  "id": "boramae-park-square",
+  "kind": "landmark",
+  "name": "Boramae Park Square (보라매 파크스퀘어)",
+  "files": [
+    "models/heroes/boramae-park-square.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.92352195492,
+    37.4920430374
+  ],
+  "notes": "Original procedural model on existing parcel -10_16 #62, Sindaebang-dong, Dongjak-gu, Seoul. The lighter centre frame and green fenestration follow the view from the lawn. Retained the existing 101 m height. Compared 25 floors, footprint alignment and roof arrangement against https://www.openstreetmap.org/way/166431168 (OpenStreetMap contributors), Esri World Imagery Wayback and the park view at https://commons.wikimedia.org/wiki/File:20250528_%EB%B3%B4%EB%9D%BC%EB%A7%A4%EA%B3%B5%EC%9B%90_%EC%9E%94%EB%94%94%EA%B4%91%EC%9E%A5_1.jpg. The setbacks, openings, plant, entry positions and lifts are approximations for gameplay. Generated with scripts/gen-boramae-park.mjs. No external imagery, logo art or geometry embedded."
+}

@@ -53,5 +53,8 @@ export function bufferedDecoder(load) {
   });
 }
 
+// The world, palace fences and local street props share the same module.
+export const landmarkModule = () => import('./landmarks/index.js');
+
 export const meshoptModule = modelModule('lib/meshopt_decoder.js');
 export const bufferedMeshopt = bufferedDecoder(meshoptModule);

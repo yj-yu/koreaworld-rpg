@@ -1,0 +1,19 @@
+{
+  "id": "jamsil-galleria-a",
+  "kind": "landmark",
+  "name": "Galleria Palace A (갤러리아팰리스 A동)",
+  "files": [
+    "models/heroes/jamsil-galleria-a.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.09349526885,
+    37.51143014872
+  ],
+  "notes": "Original procedural model for parcel 20_12 #28 by Olympic-ro, Songpa-gu, Seoul. The west building has two angled wings over the rounded retail frontage. The east wing carries the pad. 46 floors and 149.6 m from https://www.skyscrapercenter.com/building/galleria-palace-tower-a/4070. Compared https://www.openstreetmap.org/way/1417693977 (OpenStreetMap contributors), Esri World Imagery Wayback and https://commons.wikimedia.org/wiki/File:Westward_view_from_Lotte_World_Tower.jpg. Letter assignment, window spacing, mechanical equipment, office and roof levels, plantings, lights and entrance positions are approximations. The lift is a game mechanic. Generated with scripts/gen-jamsil-galleria.mjs. No third-party imagery, geometry or logos embedded."
+}

@@ -1,9 +1,10 @@
 import {RingGeometry} from 'three';
+import { landmarkModule } from './model-module.js';
 import {SEOUL_ORIGIN} from './districts.js';
 import entries from './palace-entrances.json';
 async function loadFence(){
   const [{getGltfLoader},{loadHeritage}]=await Promise.all([
-    import('./landmarks/index.js'),import('./landmarks/palace-detail.js')
+    landmarkModule(), import('./landmarks/palace-detail.js')
   ]);
   return loadHeritage(getGltfLoader,'fence');
 }

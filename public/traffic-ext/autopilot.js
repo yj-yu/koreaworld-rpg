@@ -1174,6 +1174,14 @@ export function createAutopilot(X) {
             along > hl + reach && o.ref.lane === nL - 2 && (o.ref.edge === exit ||
             o.ref.edge === e && o.ref.nx === exit && X.pickLane?.(o.ref, exit, 1) === nL - 2))
           stops.push([along - hl - reach, vl, S0, o, 1]);
+        // 옆길에서 머리를 내밀며 천천히 들어오는 차(교차로 옆길, 골목 입구: 다른 간선에서 내 경로를 가로지르는 방향)는 경로 띠에 닿기 전에 미리 본다.
+        // 띠에 닿을 때까지의 시간이 내가 그 자리에 닿는 시간과 비슷하면 예측 대상(3.5 m/s² 안에서 감속)으로 둔다.
+        // 전에는 띠에 들어온 뒤에야 7 m 앞에서 보고 10 m/s에서 급정거했다(신촌 골목 출발, 2 s).
+        if (car && !tau && ov > .3 && ov < 4 && along > hl * .3 && o.ref.edge !== e && abs(om[7] * rtx[bk] + om[8] * rtz[bk]) < .7) {
+          const side = ddz * rtx[bk] - ddx * rtz[bk], toward = -Math.sign(side) * (vz * rtx[bk] - vx * rtz[bk]), g0 = along - hl - reach;
+          const free = latN - halfWidth - radius - .25;
+          if (free > 0 && toward > .2 && g0 > 0 && g0 < 45 && free / toward < g0 / max(spd, 2.5) + 1.5) stops.push([g0, max(0, vl), S0, o, 1]);
+        }
         if (latN > halfWidth + radius + (car ? .25 : .6) || along < hl * .3) continue;
         // 예측: 그 시각에 내가 그 지점 근처(1초 안)에 있을 때만. 같은 방향으로 띠 안에 있는 차는 tau 0이 본다.
         if (tau && (abs(along / max(spd, 2.5) - tau) > 1.1 || vl > ov * 0.8)) continue;
@@ -1335,7 +1343,8 @@ export function createAutopilot(X) {
       AP.rv.t += dt;
       const bx = c.pos.x - fx * (hl + 2.5), bz = c.pos.z - fz * (hl + 2.5);
       let clr = true; X.obs(bx, bz, 30, o => { if (o.kind > 1) return; const m = o.kind === 0 && o.ref.motion, px = m ? o.x + m[7] * m[1] * 1.5 : o.x, pz = m ? o.z + m[8] * m[1] * 1.5 : o.z; if (hypot(o.x - bx, o.z - bz) < 3.5 || hypot(px - bx, pz - bz) < 4.5) clr = false; }); // 뒤쪽으로 1.5초 안에 들어올 차도 본다(교차로로 물러나다 달려오는 차에 받혔다)
-      if (hypot(c.pos.x - AP.rv.x, c.pos.z - AP.rv.z) > 4 || AP.rv.t > 6 || !clr || X.hit(bx, bz, cy, 1.2) || !X.road(c.pos.x - fx * (hl + 0.5), c.pos.z - fz * (hl + 0.5))) AP.rv = null; // 뒤 범퍼 가운데가 차도를 벗어나기 전에 멈춘다(모서리까지 보면 교차로 안에서 물러날 수 없어 서로 기다림이 안 풀렸다)
+      // 골목 간선(e.al)은 차도 판정(X.road)에 없다. 골목에서는 지나온 길이 남은 만큼 물러난다(골목 입구에서 나를 기다리는 차와 서로 기다리던 것).
+      if (hypot(c.pos.x - AP.rv.x, c.pos.z - AP.rv.z) > 4 || AP.rv.t > 6 || !clr || X.hit(bx, bz, cy, 1.2) || !(X.road(c.pos.x - fx * (hl + 0.5), c.pos.z - fz * (hl + 0.5)) || e.al && AP.s > hl + 1)) AP.rv = null; // 뒤 범퍼 가운데가 차도를 벗어나기 전에 멈춘다(모서리까지 보면 교차로 안에서 물러날 수 없어 서로 기다림이 안 풀렸다)
       else { signal(e, rem, spd, dt); c.ai.st = v < 0 ? steer : -steer; c.ai.a = v < -1.5 ? 0 : -0.2; c.ai.b = 0; return; }
     }
     // 몸으로 막힘: 가속을 내는데 2초 넘게 못 나가면(옆에 선 차 범퍼나 기둥 모서리에 걸림) 걸린 차 반대쪽으로 비켜 가고, 그래도 안 되면 조금 후진한다.

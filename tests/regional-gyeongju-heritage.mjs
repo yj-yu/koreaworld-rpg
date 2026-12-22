@@ -7,6 +7,7 @@
 //  4. 영일대: 히어로 배제를 켠 청크엔 워커 상자 없음(다른 건물 그대로), 누각 꼭대기 = 지반 + PLINTH + 11.35(± 0.5), 기둥이 바닥 사각 + 1 m 안, 다리가 물가에서 누각까지, 등 ≥ 20
 //  5. 런타임(o.hanokHeroes): 경주 구역 청크엔 히어로 모드만(일반 담 중복 없음: 같은 자리 담 상자 없음), 등롱 밤에만, 고분 메시 tumuli, 누각 sea-pavilions + 밤 등, dispose 뒤 장면 비움
 import assert from 'node:assert/strict';
+import { checkPackedLanes } from './helpers/packed-hanok.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
@@ -173,10 +174,12 @@ function* ways(x, z) { const c = byKey.get(`${Math.floor(x / CHUNK_SIZE)},${Math
 const streamerOf = () => ({ root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, roadWaysAround: ways, korea: { buildChunk: async () => ({ signs: [] }) } });
 const scene = new THREE.Scene(), srcMat = new THREE.ShaderMaterial({ uniforms: { uGlow: { value: 0 } } }), srcMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), srcMat);
 srcMesh.name = 'streetlight-pools'; scene.add(srcMesh);
-const layer = HL.create({ scene, streamer: streamerOf(), coll: cc, isLowSpec: () => false, heightAt: () => 0, manifest: { origin: O, chunks: {} }, hanokHeroes: hero });
+const layerOptions = () => ({ scene, streamer: streamerOf(), coll: cc, isLowSpec: () => false, heightAt: () => 0, manifest: { origin: O, chunks: {} } });
+const layer = HL.create({ ...layerOptions(), hanokHeroes: hero });
 const settle = async p => { for (let f = 0; f < 6000 && (f < 10 || layer.busy || layer.heritage.busy || (!layer.items.length && f < 600)); f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); } };
 const [hx, hz] = toXZ(35.8368, 129.2112);
 await settle({ x: hx, y: 0, z: hz });
+const expected = layer.items.slice();
 const lit = layer.items.filter(it => it.lh).length, wallKey = new Map();
 for (const it of layer.items) if (it.s[0] === 0.45) { const k = `${it.x.toFixed(2)},${it.z.toFixed(2)}`; wallKey.set(k, (wallKey.get(k) || 0) + 1); }
 assert.ok([...wallKey.values()].every(n => n === 1), 'no doubled wall pieces (plain quarter dropped)');
@@ -195,5 +198,7 @@ assert.ok(ph.visible && ph.count >= 20 && ph.material.emissiveIntensity > 1 && p
 Object.assign(rt, { pavilion: pm.count, pavilionLamps: ph.count });
 layer.dispose();
 assert.deepEqual(scene.children, [srcMesh], 'dispose');
+await checkPackedLanes(L, layerOptions(), { x: hx, y: 0, z: hz }, ws, LM, /^palace-kr-hanok-(?:gyochon|hwangnam)-/, expected);
+assert.deepEqual(scene.children, [srcMesh], 'packed layer dispose');
 console.log('[PASS] regional-gyeongju-heritage', JSON.stringify(res), '| runtime', JSON.stringify(rt));
 process.exit(0);

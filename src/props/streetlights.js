@@ -66,7 +66,7 @@ function buildPoleGeometry(tee) {
   return merged;
 }
 
-export function createPropBlocker({ manifest, streamer, coll }) {
+export function createPropBlocker({ manifest, streamer, coll, heightAt }) {
   const { lat, lon, kx, kz } = manifest.origin;
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
   const inLm = heroExclusionIndex(SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ)));
@@ -76,7 +76,7 @@ export function createPropBlocker({ manifest, streamer, coll }) {
   const probe = { x: 0, z: 0 };
   // lit: 캠퍼스 존이 내준 간선 차도의 가로등. 캠퍼스 경계 안이라는 이유로는 막지 않는다.
   return (x, z, c = 0.45, lit = false) => {
-    if (!streamer.hasTerrainAt(x, z) || inLm(x, z, c) || streamer.korea?.north?.blocked?.(x,z,c) ||
+    if (!streamer.hasTerrainAt(x, z) || streamer.rail?.blocked(x,z,heightAt(x,z),12,3) || inLm(x, z, c) || streamer.korea?.north?.blocked?.(x,z,c) ||
         (!lit && camps.some(([p, a, b, c, d]) => x >= a && x <= b && z >= c && z <= d && pointInPoly(x, z, p))) || gates.some(g => Mabs(x - g.x) < 14 && Mabs(z - g.z) < 6)) return true;
     probe.x = x; probe.z = z;
     return coll.hits ? coll.hits(probe, Mmax(0.45, c)) : !!coll.push(probe, Mmax(0.45, c));
@@ -266,7 +266,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   // 작업 공간 둘을 번갈아 쓴다: 계산이 여러 프레임에 걸치는 동안 지금 세운 등(placedLamps, 같은 등 객체)을 건드리지 않게
   const matrix = new THREE.Matrix4(), scratches = [createStreetlightPlacementScratch(), createStreetlightPlacementScratch()];
   let scrI = 0, job = null;
-  const isBlocked = createPropBlocker({ manifest, streamer, coll }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
+  const isBlocked = createPropBlocker({ manifest, streamer, coll, heightAt }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
   // [BLDG-B] pavement at a lamp foot (collider kind 2), for c3 roads with no sidewalk ribbon (streetlight-placement.js pavedAt)
   const pavedAt = coll?.kindAt ? (x, z) => coll.kindAt(x, z) === 2 : null;
   let bx, bz, lastCommit, lastLit, sinceRebuild = Infinity, disposed = false, radius = 0, placedLamps = [], version = 0, tlV, tlG, tlX, tlZ;
@@ -322,7 +322,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
 
   function update(dt, p, tod) {
     if (disposed || !p) return;
-    const nextRadius = isLowSpec() ? 280 : 420, commit = streamer.committedCount;
+    const nextRadius = isLowSpec() ? 280 : 420, commit = streamer.committedCount + (streamer.rail?.version || 0);
     sinceRebuild += dt;
     if (job) stepJob(3);
     else if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Mhypot(p.x - bx, p.z - bz) < 110) || (commit !== lastCommit && sinceRebuild >= 0.5) || zones?.litVersion !== lastLit)) {

@@ -40,3 +40,21 @@ All five doors on the east plaza of Seoul Station lead up to the same public hal
 - 무궁화호는 [경부선 1153 열차](https://k-raildex.com/trains/korail/1153/) 정차역 29개를 사용합니다. The reverse service mirrors the same stops. The [station records](https://k-raildex.com/stations/stn-gwangmyeong/?tt=hsr) informed the station pins.
 - 선로는 [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via Overture, ODbL. Run `python3 scripts/bake-intercity-tracks.py` from the repository root with Python 3.10+ and Node. Local rail samples from `public/rail` and `public/korea/rw_*.json` are linked by distance and a gap penalty. Track IDs are not available for the entire journey. The Gwangmyeong approach uses estimated control points. The Suseo to Dongtan to PyeongtaekJije link uses an estimated tunnel. Other large gaps use covered sections. The game smooths the joins into each platform.
 - `node tests/metro-walk.mjs` checks all directions. `node tests/metro-stations.mjs` walks the station fixtures, including the Seoul transfer. PR runs sample five intercity stations. `node tests/transit-transfer.mjs` checks the fare.
+
+## 선로와 주변 시설물 / Track clearance
+
+건물이나 노선 데이터를 바꾼 뒤 저장소 루트에서 아래 두 명령을 실행합니다.
+Run both commands from the repository root after updating building tiles or rail surveys.
+
+```sh
+node scripts/bake-rail-clearance.mjs
+node scripts/audit-rail-clearance.mjs
+```
+
+복선의 중심에서 양쪽 5.3m까지 건물 외곽선과 비교합니다. 선로를 옆으로 옮기기 어려운 곳에는 복개 구간을 둡니다. 승강장에 붙은 수평 구간과 최대 경사 8% 때문에 충분히 낮출 수 없는 구간은 검사 결과의 `shallow`에 별도로 표시합니다. 이 값은 양방향 운행별 선분 수입니다. 실제 터널 위치나 깊이를 측량한 자료는 아닙니다.
+
+The offline search moves both tracks together, then covers unresolved spans. The audit counts distinct building footprint candidates along exposed track within 5.3 m of the median, allowing for bridge height. It checks both directions, grade, bends and the elevation cells needed before regional tiles load. Grade-limited covered approaches appear separately as `shallow` spans, counted per service and direction. Cover and depth are game estimates.
+
+열차가 다니는 역 사이의 공간을 등록할 때 나무와 도로 시설물의 높이도 확인합니다. 지하 구간 위나 고가 아래에 여유가 있는 나무는 남깁니다. 상세 지형이 나중에 올라오면 차창 밖 풍경을 그릴 때만 시점 높이를 보정합니다.
+
+The ride indexes nearby segments as stations become active. Tree crowns, poles and other roadside fixtures use a height-aware test, preserving trees above tunnels or below high decks. Local terrain can raise the exterior camera independently of the shared train clock.

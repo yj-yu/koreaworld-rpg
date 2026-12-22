@@ -15,6 +15,18 @@ scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
 const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
 // Look towards the detailed facades of the original models.
 const views={
+ 'boramae-twin-wings':[0.48,0.45,1],
+ 'boramae-arch':[-0.41,0.46,1],
+ 'boramae-omni':[-0.69,0.51,1],
+ 'boramae-park-square':[0.56,0.39,1],
+ 'boramae-construction-hall':[0.58,0.44,1],
+ 'saemunan-heungkuk':[0.41,0.39,-1],
+ 'saemunan-concordian':[0.62,0.47,-1],
+ 'saemunan-s-tower':[0.61,0.46,-1],
+ 'saemunan-officia':[-0.72,0.56,-1],
+ 'jamsil-galleria-a':[0.42,0.45,1],
+ 'jamsil-galleria-b':[0.92,0.43,0.61],
+ 'jamsil-galleria-c':[0.63,0.48,1],
  'dogok-academy-suite':[0.82,0.39,1],
  'dogok-acrovill-a':[-0.6,0.37,1],
  'dogok-acrovill-b':[0.86,0.46,0.78],
@@ -104,6 +116,18 @@ const views={
 // These GLBs wrap shopping floors drawn by the street chunk. Translate their
 // outlines to the generator's local origin, which need not be the mall centre.
 const podiums={
+ 'boramae-twin-wings':{chunk:'-10_16',x:-4825,z:8336,parts:[[63,-4804.5,8362.4,6.5,5.838,-5.987]]},
+ 'boramae-arch':{chunk:'-10_16',x:-4841,z:8411,parts:[[64,-4819.5,8429.6,6.5,3.889,-6.492]]},
+ 'boramae-omni':{chunk:'-10_16',x:-4795,z:8202,parts:[[61,-4791.6,8224.8,6.5,6.574,-2.86]]},
+ 'boramae-park-square':{chunk:'-10_16',x:-4807,z:8261,parts:[[62,-4794.8,8277.8,6.5,6.505,-2.349]]},
+ 'boramae-construction-hall':{chunk:'-10_16',x:-4742,z:8256,parts:[[67,-4724.4,8291.5,6.5,6.229,-1.806]]},
+ 'saemunan-heungkuk':{chunk:'-2_-1',x:-524,z:-346,parts:[[6,-487.7,-345.7,6.5,5.957,-3.532]]},
+ 'saemunan-concordian':{chunk:'-1_-1',x:-430,z:-363,parts:[[63,-459.2,-348.2,6.5,6.534,-1.586]]},
+ 'saemunan-s-tower':{chunk:'-1_-1',x:-359,z:-367,parts:[[51,-335.4,-378.6,6.5,6.208,-2.034]]},
+ 'saemunan-officia':{chunk:'-1_-1',x:-271,z:-360,parts:[[59,-245.1,-363,6.5,7.044,-0.827]]},
+ 'jamsil-galleria-a':{chunk:'20_12',x:10191,z:6110,parts:[[28,10248.5,6102.8,6.5,6.5,-1.464]]},
+ 'jamsil-galleria-b':{chunk:'20_12',x:10272,z:6101,parts:[[29,10282.3,6121.1,6.5,5.004,-4.672]]},
+ 'jamsil-galleria-c':{chunk:'20_12',x:10253,z:6185,parts:[[26,10246.6,6197.7,6.5,6.496,-1.25]]},
  'dogok-academy-suite':{chunk:'13_17',x:6535,z:8616,parts:[[25,6558.3,8581.5,6.5,6.386,-2.15]]},
  'dogok-acrovill-a':{chunk:'12_17',x:6420,z:8689,parts:[[62,6436.5,8699.9,6.5,5.422,-3.296]]},
  'dogok-acrovill-b':{chunk:'12_17',x:6466,z:8698,parts:[[60,6474.2,8681.7,6.5,6.347,-1.646]]},

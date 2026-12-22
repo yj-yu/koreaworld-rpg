@@ -296,10 +296,11 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
     if (p && !dead) api.update(p.x, p.z);
   };
   const timer = setInterval(follow, 500);
+  let pending=1;
   fetch(new URL('data/railways.json', document.baseURI)).then(r => r.json()).then(j => {
     if (dead) return;
     D = j; key = ''; follow(); kick();
-  }, () => {});
+  }, () => {}).finally(()=>pending--);
   // 서울 밖 전국: public/korea/rw_{gx}_{gz}.json (16 km 타일, scripts/build-korea-railways.mjs), 목록은 D.k. 높이 없이 상태와 고가 여유 높이 c만 있다
   // 서울: public/rail/s_{gx}_{gz}.json (4 km 타일, 안은 1 km 칸 t,m,p), 목록은 D.s. 받은 칸은 SD에 모은다
   const KT = new Map(), ST = new Set(), SD = { t: {}, m: {}, p: {}, h: {} };
@@ -371,6 +372,9 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
     // 첫 조각을 만들기 전 도착한 타일은 아래 tracksOf에 이미 반영된다.
     dirty = 0;
     let northTracks;
+    // The ride renderer supplies its own contact wire. Keep separate
+    // trackside equipment on parallel lines and on other levels.
+    const reserve=window.__game?.streamer?.rail;
     const newProbes = [], newTrk = [], newPlat = [], newCross = [], newTrams = []; kG.clear();
     // Han bridges are drawn by the river renderer and clipped from
     // railway tiles. Index both sources without duplicating any decks.
@@ -564,7 +568,8 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
           }
         }
         // 전차선(땅,상판 위 5.45 m, 레일 윗면 위 약 5 m), 조가선(6.6 m). 전주 팔 높이와 같음, 처짐은 생략
-        if (!p.kpTram && !scene.userData?.conductorRail?.(a[0],a[1])) W.push(a[0], a[2] + 5.45, a[1], b[0], b[2] + 5.45, b[1], a[0], a[2] + 6.6, a[1], b[0], b[2] + 6.6, b[1]);
+        if (!p.kpTram && !scene.userData?.conductorRail?.(a[0],a[1]) &&
+            !reserve?.blocked((a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2+5.45,1.15,.1)) W.push(a[0], a[2] + 5.45, a[1], b[0], b[2] + 5.45, b[1], a[0], a[2] + 6.6, a[1], b[0], b[2] + 6.6, b[1]);
       }
       // [BLDG-A] V72 regional level crossing posts: where the track enters or leaves a road run (state 2), 2 m back along the track
       //   from the run end and 3.2 m to each side: a white post with black bands, a crossbuck, twin lamps, a raised red and white boom
@@ -741,7 +746,15 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
       masts = new THREE.InstancedMesh(mgeo, mmat, ms.length); masts.name = 'railway-masts'; masts.frustumCulled = false;
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
       // 전주 받침 높이: 지상은 땅, 고가 위는 저장된 상판 높이(땅보다 3 m 넘게 높으면)
-      ms.forEach((m, i) => { const g = gnd(m[0], m[1], m[2]), y = m.kr ? (m.br ? kNear(m[0], m[1], 5)?.[2] ?? g : g) : Math.max(m[2] - g > 3 ? m[2] : g, approachY(m[0],m[1])); masts.setMatrixAt(i, m4.compose(v.set(m[0], y, m[1]), q.setFromAxisAngle(up, m.kr ? m[2] : m[3]), one)); });
+      let count=0;
+      for(const m of ms) {
+        const g=gnd(m[0],m[1],m[2]);
+        const y=m.kr ? (m.br ? kNear(m[0],m[1],5)?.[2] ?? g : g) :
+          Math.max(m[2]-g>3 ? m[2] : g,approachY(m[0],m[1]));
+        if(reserve?.blocked(m[0],m[1],y,7,.35)) continue;
+        masts.setMatrixAt(count++, m4.compose(v.set(m[0], y, m[1]), q.setFromAxisAngle(up, m.kr ? m[2] : m[3]), one));
+      }
+      masts.count=count;
       scene.add(masts);
     }
     if (SL.length) {
@@ -754,6 +767,12 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
   }
   return api = {
     get trains() { return TR; },
+    get busy() { return !dead && !!(pending || gen || dirty); },
+    // A large jump can finish streaming the street before the scenery
+    // queue reaches the rail layer. Start its tile requests immediately.
+    prepare(x,z) {
+      if(!lp || Math.abs(x-lp[0])>100 || Math.abs(z-lp[1])>100) api.update(x,z);
+    },
     // [BLDG-A] 역 구간에 이은 추정 선로 조각 수와 점들([[x, z, c, 0], ...])
     get bridged() { return { n: nBridged, pieces: bridgedPts }; },
     // [BLDG-A] V72 the sleeper mesh (null when no regional track is near)
@@ -817,14 +836,14 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
         for (const t of KT.keys()) if (t.startsWith('kp:')) KT.delete(t);
         dirty = 1; gen = null; key = '';
       }
-      if (gen) { sliceT = performance.now(); if (gen.next().done) gen = null; }
       const kt = ktiles(px, pz);
       for (const t of kt) if (!KT.has(t)) {
         KT.set(t, null);
+        pending++;
         const source = t.startsWith('kp:') && activeRail;
         const data = source ? source.rail(t.slice(3))
           : fetch(new URL(`korea/rw_${t}.json`, document.baseURI)).then(r => r.ok ? r.json() : null);
-        data.then(j => { if (j && KT.has(t) && (!source || source === activeRail)) { KT.set(t, j); dirty = 1; kick(); } }, () => {});
+        data.then(j => { if (j && KT.has(t) && (!source || source === activeRail)) { KT.set(t, j); dirty = 1; kick(); } }, () => {}).finally(()=>pending--);
       }
       // 멀어진 전국 타일은 버린다(메모리)
       if (KT.size > kt.length + 2) for (const t of KT.keys()) if (!kt.includes(t)) KT.delete(t);
@@ -834,15 +853,17 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
       if (nearYongsan(px, pz)) for (const t of ['-1_0', '-1_1']) if (!tiles.includes(t)) tiles.push(t);
       for (const t of tiles) if (!ST.has(t)) {
         ST.add(t);
+        pending++;
         fetch(new URL(`rail/s_${t}.json`, document.baseURI)).then(r => r.ok ? r.json() : null).then(j => { if (j) {
           if (t === '1_0') wangsimni = wangsimniGaps(j);
           for (const f of ['t', 'm', 'p', 'h']) Object.assign(SD[f], j[f]);
           if (t === '-1_0' || t === '-1_1') yongsan = yongsanGaps(SD.t);
           dirty = 1; kick();
-        } }, () => ST.delete(t));
+        } }, () => ST.delete(t)).finally(()=>pending--);
       }
-      const k = Math.round(px / 250) + ',' + Math.round(pz / 250), now = performance.now();
+      const k = Math.round(px / 250) + ',' + Math.round(pz / 250) + ',' + (window.__game?.streamer?.rail?.version || 0), now = performance.now();
       if (k != key) { key = k; gen = buildGen(px, pz); lastProbe = now; kick(); return; }
+      if (gen) { sliceT = performance.now(); if (gen.next().done) gen = null; }
       // 타일이 도착하면 만들던 것을 끝낸 뒤 다시 만든다(도착할 때마다 처음부터 다시 하면 끝나지 않는다)
       if (!gen && dirty) { dirty = 0; gen = buildGen(px, pz); lastProbe = now; kick(); return; }
       if (!gen && now - lastProbe > 4000) {

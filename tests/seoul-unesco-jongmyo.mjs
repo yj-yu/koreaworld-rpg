@@ -309,7 +309,8 @@ assert.equal(wsJongmyo.exclusionRadius, 62);
 const lmRaw = fs.readFileSync('public/data/landmarks-meta.json', 'utf8');
 assert.equal(lmRaw.includes('\n'), false, 'public/data/landmarks-meta.json must remain strictly 1 line');
 const negZeroCount = (lmRaw.match(/(?<=[:,\[])-0(?=[,\]\}])/g) || []).length;
-assert.equal(negZeroCount, 7, `public/data/landmarks-meta.json expected 7 -0 tokens, got ${negZeroCount}`);
+// 8: the seven ring outlines plus the Gyeongbokgung palace slope (5149c99c0, slope [0.36,0,-243.9,-0,-15.5])
+assert.equal(negZeroCount, 8, `public/data/landmarks-meta.json expected 8 -0 tokens, got ${negZeroCount}`);
 
 const lm = JSON.parse(lmRaw);
 const jMeta = lm.meta.find(m => m.id === 'jongmyo');

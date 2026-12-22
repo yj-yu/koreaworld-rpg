@@ -1,0 +1,114 @@
+// Exercise the shared per-frame budget and actual Three.js upload ranges.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import * as street from '../src/street-props.js';
+import { make as forecourts } from '../public/props/ktx-forecourts.js';
+
+const scene = new THREE.Scene();
+const ways = [[{ c: 5, w: 4, pts: [[430, 240], [480, 240]] }], [{ c: 5, w: 4, pts: [[505, 240], [550, 240]] }]];
+const streamer = {
+  root: { children: [] }, committedCount: 1, hasTerrainAt: () => true,
+  roadsOfChunk: (x, z) => z ? [] : ways[x] || [],
+  roadWaysAround: (x, z) => streamer.roadsOfChunk(Math.floor(x / 500), Math.floor(z / 500)),
+};
+const coll = { byChunk: new Map(), quads: b => [b] };
+const options = { scene, streamer, coll, heightAt: () => 0, isLowSpec: () => false };
+const make = extra => street.createStreetProps({
+  ...options, geometry: new THREE.BoxGeometry(), maxCount: 8, col: true,
+  radius: [100, 75], move: 5, ...extra,
+});
+const batch = tx => [0, 1, 2, 3].map(i => ({ x: 450 + tx * 60 + i * 10, y: 2, z: 250, yaw: 0, col: [tx, i / 4, 1] }));
+const pos = { x: 495, z: 250 };
+async function frame(...layers) {
+  for (const a of layers) a.update(.016, pos);
+  await Promise.resolve(); // the frame deadline is shared until the next microtask
+}
+function check(mesh, count, full = count === 8) {
+  assert.equal(mesh.count, count);
+  for (const attr of [mesh.instanceMatrix, mesh.instanceColor]) {
+    assert.deepEqual(attr.updateRanges, full ? [] : [{ start: 0, count: count * attr.itemSize }]);
+  }
+}
+
+const original = Object.getOwnPropertyDescriptor(performance, 'now');
+let now = 0;
+Object.defineProperty(performance, 'now', { configurable: true, value: () => now += .005 });
+try {
+  let ready = false, waits = 0, starts = 0, writes = 0;
+  const a = make({
+    *compute({ tx }) {
+      if (!tx) {
+        starts++;
+        while (!ready) { waits++; yield 'wait'; }
+      }
+      yield; yield; // ordinary computation can continue in the same frame
+      return batch(tx);
+    },
+    onRebuild() { writes++; },
+  });
+  const b = make({ *compute({ tx }) { yield; return batch(tx); } });
+  await frame(a, b);
+  check(a.mesh, 4);
+  assert.deepEqual(a.items, batch(1), 'the next chunk finishes before the first file arrives');
+  for (let i = 0; i < 8; i++) await frame(a, b);
+  assert.equal(starts, 1);
+  assert.equal(waits, 9);
+  assert.equal(writes, 1, 'no new instances while waiting');
+  assert.ok(a.busy && !b.busy);
+  check(b.mesh, 8);
+  ready = true;
+  await frame(a, b);
+  assert.ok(!a.busy);
+  check(a.mesh, 8);
+  assert.deepEqual(a.items, [...batch(0), ...batch(1)]);
+  // Skip a draw, shrink the range twice, then grow it to capacity.
+  pos.x = 400; await frame(a); check(a.mesh, 4);
+  pos.x = 375; await frame(a); check(a.mesh, 3);
+  pos.x = 495; await frame(a); check(a.mesh, 8);
+  for (const [i, p] of a.items.entries()) {
+    assert.equal(a.mesh.instanceMatrix.array[16 * i + 12], p.x);
+    assert.deepEqual([...a.mesh.instanceColor.array.slice(3 * i, 3 * i + 3)], p.col);
+  }
+  const version = a.mesh.instanceMatrix.version;
+  pos.x = 250; await frame(a);
+  assert.equal(a.mesh.count, 0);
+  assert.equal(a.mesh.instanceMatrix.version, version);
+  a.dispose(); b.dispose();
+
+  // A shop can repartition a mesh on a clock change between two draws.
+  // Its own full upload must not inherit a smaller placement range.
+  const shops = make({
+    *compute({ tx }) { return tx ? [] : batch(0).slice(0, 1); },
+    write() {},
+    onRebuild() {
+      const mesh = shops.mesh;
+      mesh.count = 3;
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+    },
+  });
+  pos.x = 425;
+  for (let i = 0; i < 3; i++) await frame(shops);
+  assert.equal(shops.items.length, 1);
+  check(shops.mesh, 3, true);
+  shops.dispose();
+
+  // The dynamically loaded station layer must also give back the budget.
+  let release;
+  const ktxStations = new Promise(resolve => { release = resolve; });
+  coll.byChunk.set('0,0', [{ x0: 1, z0: 1, x1: 4, z1: 4, pts: [1,1,4,1,4,4,1,4] }]);
+  const station = forecourts({ ...street, THREE }).create({ ...options, ktxStations, manifest: { chunks: {} } });
+  pos.x = 250;
+  await frame(station);
+  const before = now;
+  await frame(station);
+  assert.ok(station.busy && now - before < .2, 'one pending station cannot use the whole 3 ms slice');
+  release([]); await Promise.resolve();
+  await frame(station);
+  assert.ok(!station.busy);
+  station.dispose();
+  assert.equal(scene.children.length, 0);
+} finally {
+  if (original) Object.defineProperty(performance, 'now', original);
+  else delete performance.now;
+}
+console.log('[PASS] Street prop scheduling, skipped draws, shop batches and pending KTX data');

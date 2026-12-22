@@ -72,7 +72,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
   scene.add(shelters, pools); warmHidden(pools);
 
   const matrix = new THREE.Matrix4();
-  const isBlocked = createPropBlocker({ manifest, streamer, coll }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
+  const isBlocked = createPropBlocker({ manifest, streamer, coll, heightAt }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
   let bx, bz, lastCommit, lastLampVersion, compactKey = '', placedKey = '', cityKey = '', placed = [], sinceRebuild = Infinity, disposed = false, radius = 0;
 
   // 다시 놓기는 정류장 닻 하나씩 여러 프레임(프레임당 3 ms)에 나눠 계산하고, 다 되면 한 프레임에 바꿔 단다.
@@ -134,7 +134,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     if (disposed || !p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
     dt = Number.isFinite(dt) && dt > 0 ? dt : 0;
     const lowSpec = isLowSpec(), nextRadius = lowSpec ? 280 : 420;
-    const commit = streamer.committedCount, lampVersion = streetlights?.version;
+    const commit = streamer.committedCount + (streamer.rail?.version || 0), lampVersion = streetlights?.version;
     sinceRebuild += dt;
     // 서울 밖 정류장 자리(public/props-ext/korea-stops.js가 scene.userData.xs, xsV로 넘김)
     const ud = scene.userData, xv = ud.xsV | 0;

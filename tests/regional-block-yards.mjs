@@ -105,9 +105,19 @@ for (const [id, x, z, TX, TZ] of SPOTS) {
   const streamer = { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() { yield* segs; }, addTrees: (k, m) => { assert.equal(k, 'zelk'); trees += m.length / 16; return () => { trees -= m.length / 16; }; } };
   const scene = new THREE.Scene(), pools = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: { uGlow: glow } }));
   pools.name = 'streetlight-pools'; scene.add(pools);
+  // No rail layer here. The fallback uses wall time, so a fast host
+  // must not spend all 6000 simulated frames before four seconds pass.
+  const waitUntil = performance.now() + 4000;
   const layer = BY.create({ scene, streamer, coll, isLowSpec: () => false, heightAt: () => 0, coverAt: cover, manifest: { origin: O, chunks: {} }, blockYardsEx: EX, blockYardsParks: PARKS });
   const p = { x, y: 0, z };
-  for (let f = 0; f < 6000 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
+  for (let f = 0; f < 6000 && (f < 10 || layer.busy); f++) {
+    layer.update(1 / 60, p);
+    if (performance.now() < waitUntil) {
+      assert.equal(scene.userData.aptStalls?.size || 0, 0, 'wait for rails before publishing stalls');
+      await new Promise(r => setTimeout(r, 1000 / 60));
+    } else await new Promise(r => setImmediate(r));
+  }
+  assert.equal(layer.busy, false, 'yard placement finished without rail data');
   const st = [...(scene.userData.aptStalls || new Map())].filter(([k]) => k.endsWith('#yards'));
   assert.ok(st.length >= 1 && st.reduce((a, [, v]) => a + v.length, 0) >= 200 && scene.userData.aptStallsV >= 1, 'stalls handed to traffic under #yards');
   assert.ok(layer.mesh.count > 500 && trees >= 50, `runtime draws yards (${layer.mesh.count} boxes, ${trees} trees)`);

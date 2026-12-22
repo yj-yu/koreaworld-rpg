@@ -48,29 +48,95 @@ export const UNIT = (() => {
   return L;
 })();
 
-export function createShopAc({ THREE }, scene) {
-  const G = () => globalThis.__game, shops = new Map(), per = new Map(), o3 = new THREE.Object3D(), lm = new THREE.Matrix4(), V = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3();
-  const BM = new Float32Array(MAX * UNIT.length * 16), BC = new Float32Array(MAX * UNIT.length * 3);
-  let mesh = null, key = '', dead = 0, colls = [], count = 0;
-  const chunkShops = (tx, tz) => {
-    const k = tx + ',' + tz;
-    if (!shops.has(k)) { shops.set(k, null); Promise.resolve(G()?.streamer?.shopsAt?.(tx, tz)).then(a => { shops.set(k, a || []); key = ''; }, () => shops.set(k, [])); }
-    return shops.get(k);
+// Air conditioners and outdoor tables both need a real shop and its
+// current near building. Keep each layer's placement and drawing separate.
+export function trackShopFurniture({ radius, max, place, draw, onTick, dispose }) {
+  const tiles = new Map();
+  let key = '', dead = false, owner = null, colls = [];
+  // A shop list belongs to this near building list. Never reattach a
+  // pending result after the chunk has been replaced or unloaded.
+  function request(st, k, tx, tz, own) {
+    const tile = { tx, tz, own };
+    tiles.set(k, tile);
+    const finish = rows => {
+      if (tiles.get(k) !== tile) return;
+      tile.rows = rows || [];
+      key = '';
+    };
+    Promise.resolve(st.shopsAt(tx, tz)).then(finish, () => finish(null));
+  }
+
+  function remove() {
+    if (colls.length) owner.removeExtra(colls);
+    colls = [];
+    owner = null;
+  }
+  const timer = setInterval(() => {
+    if (dead) return;
+    const g = globalThis.__game, P = g?.st?.pos, sr = g?.streamer;
+    if (!P || !sr?.shopsAt || !sr.collider?.kindAt) return;
+    onTick?.(g);
+    const x0 = Math.floor((P.x - radius) / 500), x1 = Math.floor((P.x + radius) / 500);
+    const z0 = Math.floor((P.z - radius) / 500), z1 = Math.floor((P.z + radius) / 500);
+    for (const [k, tile] of tiles) {
+      if (sr.collider.byChunk?.get(k) !== tile.own || !sr.isChunkLoaded?.(tile.tx, tile.tz)) {
+        tiles.delete(k);
+        if (tile.items?.length) key = '';
+      }
+    }
+    const nearby = [];
+    for (let tx = x0; tx <= x1; tx++) for (let tz = z0; tz <= z1; tz++) {
+      const k = tx + ',' + tz, own = sr.collider.byChunk?.get(k);
+      if (own && !tiles.has(k) && sr.isChunkLoaded?.(tx, tz)) request(sr, k, tx, tz, own);
+      const tile = tiles.get(k);
+      if (tile?.rows) nearby.push(tile);
+    }
+    const k = [Math.round(P.x / 50), Math.round(P.z / 50), x0, x1, z0, z1].join(',');
+    if (k === key) return;
+    key = k;
+    remove();
+    owner = sr.collider;
+    const visible = [], start = performance.now();
+    for (const tile of nearby) {
+      // Only uncached placement needs a time budget. A pending shop
+      // request wakes this layer when it completes.
+      if (!tile.items && performance.now() - start > 6) { key = ''; continue; }
+      tile.items ||= place(g, tile.own, tile.rows);
+      if (!tile.items) { key = ''; continue; }
+      for (const item of tile.items) {
+        if (visible.length >= max) break;
+        if ((item[0] - P.x) ** 2 + (item[2] - P.z) ** 2 > radius * radius) continue;
+        visible.push(item);
+        colls.push(item[item.length - 1]);
+      }
+    }
+    if (colls.length) owner.addExtra(colls);
+    draw(visible);
+  }, 1000);
+  return {
+    get count() { return colls.length; },
+    dispose() {
+      if (dead) return;
+      dead = true; clearInterval(timer);
+      tiles.clear();
+      remove();
+      dispose();
+    },
   };
-  // units of one chunk: [[x, y, z, yaw, coll]] or null (try later)
-  function chunkUnits(tx, tz) {
-    const k = tx + ',' + tz;
-    if (per.has(k)) return per.get(k);
-    const g = G(), st = g.streamer, coll = st.collider, S = chunkShops(tx, tz);
-    if (!S || !st.isChunkLoaded?.(tx, tz)) return null;
-    const own = coll.byChunk?.get(k);
-    if (!own) return null;
+}
+
+export function createShopAc({ THREE }, scene) {
+  const o3 = new THREE.Object3D(), lm = new THREE.Matrix4(), V = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3();
+  const BM = new Float32Array(MAX * UNIT.length * 16), BC = new Float32Array(MAX * UNIT.length * 3);
+  let mesh = null;
+  function place(g, own, rows) {
+    const coll = g.streamer.collider;
     const out = [], BG = new Map();
     for (const q of own) if (isBldg(q)) for (let a = Math.floor(q.x0 / 20); a <= Math.floor(q.x1 / 20); a++) for (let b = Math.floor(q.z0 / 20); b <= Math.floor(q.z1 / 20); b++) (BG.get(a * 4099 + b) || BG.set(a * 4099 + b, []).get(a * 4099 + b)).push(q);
     // wide pavements and forecourts are often plain paved ground (kind 0), not kerbed pavement strips (kind 2)
     const isPave = (x, z) => coll.kindAt(x, z) !== 1 && !coll.hits?.({ x, z }, .05) && g.coverAt?.(x, z) !== 3, isRoad = (x, z) => coll.kindAt(x, z) === 1;
     const yAt = (x, z) => { const y = coll.sidewalkAt(x, z); return y > -1e8 ? y : g.heightAt(x, z); };
-    for (const s of S) {
+    for (const s of rows) {
       const [x, z, , cat] = s, seed = Math.round(x * 10) * 7919 + Math.round(z * 10);
       if (hash(seed, 71) >= share(cat)) continue;
       if (coll.warmAt && coll.warmAt(x, z, .4) === false) { return null; }
@@ -96,47 +162,21 @@ export function createShopAc({ THREE }, scene) {
       for (let i = 0; i < 8; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); z0 = Math.min(z0, pts[i + 1]); z1 = Math.max(z1, pts[i + 1]); }
       out.push([cx, y, cz, yaw, { pts, x0, z0, x1, z1, top: y + .75, shopAc: 1 }]);
     }
-    per.set(k, out);
     return out;
   }
-  function rebuild(px, pz) {
-    const g = G(), ex = g.streamer.collider.extra;
-    for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
-    colls = [];
+  function draw(visible) {
     mesh ||= boxPool(THREE, scene);
-    let n = 0, nb = 0, cold = false, t0 = performance.now();
-    for (let tx = Math.floor((px - R) / 500); tx <= Math.floor((px + R) / 500); tx++) for (let tz = Math.floor((pz - R) / 500); tz <= Math.floor((pz + R) / 500); tz++) {
-      if (!per.has(tx + ',' + tz) && performance.now() - t0 > 6) { cold = true; continue; }
-      const U = chunkUnits(tx, tz);
-      if (!U) { cold = true; continue; }
-      for (const [x, y, z, yaw, c] of U) {
-        if ((x - px) ** 2 + (z - pz) ** 2 > R * R || n >= MAX) continue;
-        o3.position.set(x, y - .01, z); o3.rotation.set(0, yaw, 0); o3.updateMatrix();
-        for (const [w, h, d, bx, by, bz, rgb] of UNIT) { lm.compose(V.set(bx, by + h / 2, bz), Q.identity(), S.set(w, h, d)).premultiply(o3.matrix).toArray(BM, nb * 16); BC.set(rgb, nb * 3); nb++; }
-        n++; colls.push(c);
-      }
+    let nb = 0;
+    for (const [x, y, z, yaw] of visible) {
+      o3.position.set(x, y - .01, z); o3.rotation.set(0, yaw, 0); o3.updateMatrix();
+      for (const [w, h, d, bx, by, bz, rgb] of UNIT) { lm.compose(V.set(bx, by + h / 2, bz), Q.identity(), S.set(w, h, d)).premultiply(o3.matrix).toArray(BM, nb * 16); BC.set(rgb, nb * 3); nb++; }
     }
-    if (colls.length) ex.push(...colls);
-    mesh.set('shop-ac', BM, BC, nb); count = n;
-    return !cold;
+    mesh.set('shop-ac', BM, BC, nb);
   }
-  const tick = setInterval(() => {
-    if (dead) return;
-    const g = G(), P = g?.st?.pos, sr = g?.streamer;
-    if (!P || !sr?.shopsAt || !sr.collider?.kindAt) return;
-    for (const k of per.keys()) { const [a, b] = k.split(',').map(Number); if (!sr.isChunkLoaded?.(a, b)) per.delete(k); }
-    const k = Math.round(P.x / 50) + ',' + Math.round(P.z / 50) + ',' + (sr.committedCount >> 3);
-    if (k === key) return;
-    key = k;
-    if (!rebuild(P.x, P.z)) key = '';
-  }, 1000);
-  return {
-    get count() { return count; },
+  return trackShopFurniture({
+    radius: R, max: MAX, place, draw,
     dispose() {
-      dead = 1; clearInterval(tick);
-      const ex = G()?.streamer?.collider?.extra;
-      if (ex) for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
       if (mesh) { mesh.clear('shop-ac'); mesh.release(); }
     },
-  };
+  });
 }

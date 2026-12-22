@@ -91,7 +91,8 @@ const shared = new Map(Object.entries({
   'src/fleet/models.js': ['fleet-lamps', 'car-exterior', 'fleet-wheels', 'traffic-vehicle-lod'],
   'src/props/streetlights.js': ['traffic-signals', 'korea-c3-lamps'],
   'src/korea-stream.js': ['korea-stream', 'terrain-mesh-reuse', 'fast-terrain-sea', 'korea-crossings'],
-  'src/street-props.js': ['sidewalk-props'],
+  'src/street-props.js': ['sidewalk-props', 'street-prop-stream'],
+  'src/instance-prefix.js': ['street-prop-stream', 'traffic-signals', 'traffic-drive'],
   // The bundled wrapper imports the public placement engine by URL.
   'public/app-ext/rooftops.js': ['street-prop-recovery','street-furniture','regress-push-props','regress-bldg-paths','station-guide-sign'],
   'src/props/rooftop-props.js': ['street-prop-recovery','street-furniture','regress-push-props'],
@@ -156,6 +157,9 @@ const northPacks = new Map(Object.entries({
 // Runtime-loaded scripts, baked output and shared entry points have no
 // reliable import edge. List the feature's integration tests explicitly.
 const owners = [
+  [/^public\/props\/(?:block-yards|hanok-lanes|ktx-forecourts|open-lamps|sea-walls|shop-fronts|station-plazas|station-skins|town-fronts)\.js$/, ['street-prop-stream']],
+  [/^(?:public\/props\/hanok-lanes\.js|src\/(?:landmarks\/index|street-props-bundle)\.js|tests\/helpers\/packed-hanok\.mjs|scripts\/pack-chunks-v2\.mjs)$/, ['regional-hanok-lanes-jeonju', 'regional-gyeongju-heritage']],
+  [/^(?:(?:src\/props|public\/app-ext)\/guide-signs|public\/props-ext\/(?:station-halls|sign-extras))\.js$/, ['regional-station-halls-v77', 'props-ext-three-ns']],
   [/^(?:src\/(?:autofly|streamer|han-geo)\.js|public\/data\/han-river\.json)$/, ['flight-contacts']],
   [/^(?:src\/han-geo\.js|public\/data\/han-river\.json)$/, ['han-bridges','han-rail-continuity']],
   [/^(?:scripts\/build-bank-heights\.mjs|public\/structs\/(?:pavement|bank-heights)\.js)$/, ['road-banks']],
@@ -231,6 +235,12 @@ const owners = [
   [/^(?:src\/(?:chunk-worker|worker-tables)|public\/structs\/|scripts\/(?:build-deck|lib\/deck-))/, ['elevated-roads']],
   [/^(?:src\/(?:model-module|glb-lite|gltf-lazy|landmarks\/index|fleet\/models)|public\/lib\/(?:meshopt_decoder|gltf-loader|fmb2))\.js$/, ['model-module']],
   [/^src\/landmarks\//, ['landmark-anchors', 'landmark-merge']],
+  [/^(?:scripts\/(?:gen-boramae-park|lib\/(?:boramae-(?:park|north|south|hall|roofs|lobby)|saemunan-glass|dogok-tower|highrise-site|roof-terraces|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/boramae-(?:omni|twin-wings|construction-hall|arch|park-square)\.glb)$/, ['boramae-park']],
+  [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-10_16|height_-5_8)\.bin)$/, ['boramae-park']],
+  [/^(?:scripts\/(?:gen-saemunan-offices|lib\/(?:saemunan-(?:offices|glass|roofs|lobby|east|west)|dogok-tower|highrise-site|roof-terraces|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/saemunan-(?:heungkuk|concordian|s-tower|officia)\.glb)$/, ['saemunan-offices']],
+  [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-[12]_-1|height_-1_-1)\.bin)$/, ['saemunan-offices']],
+  [/^(?:scripts\/(?:gen-jamsil-galleria|lib\/(?:jamsil-galleria|galleria-(?:glass|plans|roofs)|dogok-tower|highrise-site|roof-terraces|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/jamsil-galleria-[abc]\.glb)$/, ['jamsil-galleria']],
+  [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_20_12|height_10_[56])\.bin)$/, ['jamsil-galleria']],
   [/^(?:scripts\/(?:gen-dogok-west|lib\/(?:dogok-(?:west(?:-glass)?|tower)|acrovill|academy-suite|roof-terraces|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/dogok-(?:academy-suite|acrovill-[ab]|acrotel)\.glb)$/, ['dogok-west']],
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_1[23]_17|height_6_8)\.bin)$/, ['dogok-west']],
   [/^(?:scripts\/(?:gen-euljiro-t-tower|lib\/(?:euljiro-t-tower|sk-t-(?:glass|lobby|wall)|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/euljiro-t-tower\.glb)$/, ['euljiro-t-tower']],
@@ -239,7 +249,7 @@ const owners = [
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-19_8|height_-10_4)\.bin)$/, ['mokdong-centres']],
   [/^(?:scripts\/(?:gen-mokdong-trapalace|lib\/(?:mokdong-trapalace|trapalace-(?:arcade|bridge|glass|roof)|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/mokdong-trapalace-[a-d]\.glb)$/, ['mokdong-trapalace']],
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-(?:19_[89]|20_9)|height_-10_4)\.bin)$/, ['mokdong-trapalace']],
-  [/^tests\/helpers\/fitted-towers\.mjs$/, ['dogok-towers', 'dogok-west', 'mokdong-trapalace', 'mokdong-centres', 'euljiro-t-tower']],
+  [/^tests\/helpers\/fitted-towers\.mjs$/, ['dogok-towers', 'dogok-west', 'mokdong-trapalace', 'mokdong-centres', 'euljiro-t-tower', 'jamsil-galleria', 'saemunan-offices', 'boramae-park']],
   [/^(?:scripts\/(?:gen-dcube-residences|lib\/(?:dcube-(?:residences|glass|skygym)|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/dcube-residences\.glb)$/, ['dcube-residences']],
   [/^(?:src\/(?:streamer|landmarks\/index)\.js|public\/interact\/city-interact\.js|public\/chunks\/(?:c_-16_12|height_-8_6)\.bin)$/, ['dcube-residences']],
   [/^(?:scripts\/(?:gen-caelitus|lib\/(?:caelitus-(?:tower|glass|bridge)|highrise-site|teheran-(?:office|glass)|yeouido-facades))\.mjs|public\/models\/heroes\/raemian-caelitus-10[123]\.glb)$/, ['caelitus']],

@@ -37,8 +37,9 @@ export function createKoreaTiles(ROOT) {
   // regional building footprints (public/korea/m_*.bin, read only; the src/korea-stream.js readSlot format): polygons in a 20 m grid
   const mSet = new Set(); for (let i = 0; i < atlas.mTiles.length; i += 2) mSet.add(atlas.mTiles[i] + '_' + atlas.mTiles[i + 1]);
   const mMac = new Map(), bGrid = new Map(), bDone = new Set();
-  const loadBlds = (tx, tz) => {
-    const sk = tx + '_' + tz; if (bDone.has(sk)) return; bDone.add(sk);
+  const loadBlds = (tx, tz, visit) => {
+    const sk = tx + '_' + tz;
+    if (!visit) { if (bDone.has(sk)) return; bDone.add(sk); }
     const mk = (tx >> 5) + '_' + (tz >> 5); if (!mSet.has(mk)) return;
     if (!mMac.has(mk)) { const f = path.join(ROOT, `public/korea/m_${mk}.bin`); mMac.set(mk, fs.existsSync(f) ? new Uint8Array(zlib.inflateRawSync(fs.readFileSync(f))) : null); }
     const u8 = mMac.get(mk); if (!u8) return;
@@ -47,13 +48,17 @@ export function createKoreaTiles(ROOT) {
     if (o1 <= o0 + 2) return;
     let o = o0; const cx0 = tx * 500, cz0 = tz * 500, dc = (q, b) => b - 250 + q / 64, nb = dv.getUint16(o, true); o += 2;
     for (let k = 0; k < nb; k++) {
-      const hd = dv.getUint16(o, true), ay = u8[o + 3], nv = hd & 15; o += 4;
+      const hd = dv.getUint16(o, true), height = u8[o+2], ay = u8[o + 3], nv = hd & 15; o += 4;
       let P;
       if (!nv) {
         const cx = dc(dv.getUint16(o, true), cx0), cz = dc(dv.getUint16(o + 2, true), cz0), hw = u8[o + 4] * .25, hd2 = u8[o + 5] * .25, a = ay * Math.PI / 256;
         const ux = Math.cos(a) * hw, uz = Math.sin(a) * hw, nx = -Math.sin(a) * hd2, nz = Math.cos(a) * hd2; o += 6;
         P = [cx - ux - nx, cz - uz - nz, cx + ux - nx, cz + uz - nz, cx + ux + nx, cz + uz + nz, cx - ux + nx, cz - uz + nz];
       } else { P = []; for (let i = 0; i < nv; i++, o += 4) P.push(dc(dv.getUint16(o, true), cx0), dc(dv.getUint16(o + 2, true), cz0)); }
+      if (visit) {
+        visit(P, height <= 180 ? Math.max(3.5, height * .5) : 90 + (height - 180) * 5);
+        continue;
+      }
       let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < P.length; i += 2) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 1]); z1 = Math.max(z1, P[i + 1]); }
       const b = { P, x0, z0, x1, z1 };
       for (let gx = Math.floor(x0 / G); gx <= Math.floor(x1 / G); gx++) for (let gz = Math.floor(z0 / G); gz <= Math.floor(z1 / G); gz++) { const kk = gx + ',' + gz; (bGrid.get(kk) || bGrid.set(kk, []).get(kk)).push(b); }
@@ -67,5 +72,5 @@ export function createKoreaTiles(ROOT) {
   const inRoad = (x, z) => { for (const e of rGrid.get(gk(x, z)) || []) if (segP(x, z, e[0], e[1], e[2], e[3])[0] < e[4] + .3) return true; return false; };
 
   const bldsNear = (x, z, r) => { const o = new Set(); for (let i = Math.floor((x - r) / G); i <= Math.floor((x + r) / G); i++) for (let j = Math.floor((z - r) / G); j <= Math.floor((z + r) / G); j++) for (const b of bGrid.get(i + ',' + j) || []) o.add(b); return [...o]; };
-  return { O, xz, segP, around, roadsAround, segsNear, inRoad, inBld, bldsNear, pip };
+  return { O, xz, segP, around, roadsAround, segsNear, inRoad, inBld, bldsNear, pip, loadBlds };
 }

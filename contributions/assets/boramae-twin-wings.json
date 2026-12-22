@@ -1,0 +1,19 @@
+{
+  "id": "boramae-twin-wings",
+  "kind": "landmark",
+  "name": "Boramae twin wings (보라매 쌍익형 주거동)",
+  "files": [
+    "models/heroes/boramae-twin-wings.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.92331795975,
+    37.49136705723
+  ],
+  "notes": "Original procedural model on existing parcel -10_16 #63, Sindaebang-dong, Dongjak-gu, Seoul. Two pointed blue-green glazed wings, a lower link and the landing to the south. Retained the existing 163 m height. Compared 49 floors, footprint alignment and roof arrangement against https://www.openstreetmap.org/way/166431167 (OpenStreetMap contributors), Esri World Imagery Wayback and the park view at https://commons.wikimedia.org/wiki/File:20240427_%EB%B3%B4%EB%9D%BC%EB%A7%A4%EA%B3%B5%EC%9B%90_%EC%97%B0%EB%AA%BB_2.jpg. The setbacks, openings, plant, entry positions and lifts are approximations for gameplay. Generated with scripts/gen-boramae-park.mjs. No external imagery, logo art or geometry embedded."
+}

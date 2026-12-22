@@ -166,17 +166,24 @@ const band = (r, pad = 0) => { const f = front(r), D = Math.min(30, Math.max(...
 }
 // 6) runtime: halls marked with a landmark the game has are left out; without landmark data all are drawn
 {
-  const WS = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8')), cnt = async (ws, name) => {
+  const WS = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8')), cnt = async (ws, name, supply = false) => {
     const ex = []; globalThis.window = globalThis; const r = row(name), pos = { x: r[1], z: r[2] };
     globalThis.__game = { st: { pos }, streamer: { collider: { extra: ex, addExtra(l) { ex.push(...l); } } } };
-    const f0 = globalThis.fetch; globalThis.fetch = async u => ({ ok: true, json: async () => String(u).includes('world-static') ? ws : J });
-    const sc = new THREE.Scene(), sh = SH.createStationHalls({ THREE }, sc, () => 40);
+    const f0 = globalThis.fetch;
+    let reads = 0;
+    globalThis.fetch = async u => {
+      const world = String(u).includes('world-static');
+      if (world) reads++;
+      return { ok: true, json: async () => world ? ws : J };
+    };
+    const sc = new THREE.Scene(), sh = SH.createStationHalls({ THREE, heroLandmarks: supply ? ws.heroLandmarks : undefined }, sc, () => 40);
     await new Promise(res => setImmediate(res));
     sh.update(pos.x, pos.z);
     const mesh = sc.getObjectByName('station-halls');
     const triangles = (mesh?.geometry.index.count || 0) / 3;
     const colliders = ex.length;
     sh.dispose(); globalThis.fetch = f0;
+    assert.equal(reads, supply ? 0 : 1, 'reuse the game landmark list when supplied');
     assert.equal(sc.getObjectByName('station-halls'),undefined);
     return {triangles,colliders};
   };
@@ -184,9 +191,11 @@ const band = (r, pad = 0) => { const f = front(r), D = Math.min(30, Math.max(...
     const live = await cnt(WS,name);
     assert.ok(live.triangles && live.colliders, name + ' retains the mapped hall under the compact model');
     assert.deepEqual(live,await cnt({},name));
+    assert.deepEqual(live,await cnt(WS, name, true));
   }
   for (const name of ['대전역', '울산', '광명']) {
     assert.deepEqual(await cnt(WS, name), {triangles:0,colliders:0}, name + ' left to its landmark');
+    assert.deepEqual(await cnt(WS, name, true), {triangles:0,colliders:0});
     assert.ok((await cnt({}, name)).triangles > 0, name + ' drawn without landmark data');
   }
   console.log('[PASS] 6. runtime leaves landmark stations to their landmarks');

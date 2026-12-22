@@ -207,7 +207,7 @@ export function make(L) {
     const wr = (it, i, m) => { m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw || 0), it.lh || it.tree || hid.has(it.g) ? Sv.set(1e-4, 1e-4, 1e-4) : Sv.set(...it.s))); m.setColorAt(i, C.setRGB(...(it.col || LAMPC))); };
     const api = createStreetProps({
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: 6000, radius: [600, 380], move: 60, target: 'coll', col: true,
-      compute: function* (ctx) { while (!halls) yield; if (!isKr(o, ctx.tx, ctx.tz)) return []; while (!railQ() && performance.now() - t0r < RAIL_WAIT) yield; return placeSteps({ ...ctx, cover: o.coverAt, st, halls, rails: railQ() }); },
+      compute: function* (ctx) { while (!halls) yield 'wait'; if (!isKr(o, ctx.tx, ctx.tz)) return []; while (!railQ() && performance.now() - t0r < RAIL_WAIT) yield 'wait'; return placeSteps({ ...ctx, cover: o.coverAt, st, halls, rails: railQ() }); },
       write: (it, i, m) => wr(it, i, m),
       onRebuild: () => { sig = ''; },
       onDispose: () => { for (const f of freeT) f(); freeT = []; scene.remove(heads); heads.dispose(); hg.dispose(); hm.dispose(); },

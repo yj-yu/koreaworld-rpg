@@ -57,6 +57,8 @@ export function createLazy(A) {
     let settled = 0, frame = -1;
     for (const t0 = performance.now(); settled < 2 && performance.now() - t0 < timeout;) {
       streamer.update(st.pos, null, true, camera); streamer.flushCommits(0);
+      const rails = scene.userData.railNear;
+      rails?.prepare?.(st.pos.x, st.pos.z);
       const sp = getStreetProps();
       for (let i = 30; i--; await 0) for (const p of sp) p.update(.05, st.pos);
       R.busStops?.update(.05, st.pos, env.tod);
@@ -68,10 +70,11 @@ export function createLazy(A) {
       if (pending && frame === renderer.info.render.frame && !streamer.advanceUploads(renderer, camera)) zeroHitch.renderFrame();
       frame = renderer.info.render.frame;
       const busy = pending || s.inFlight || s.queued || s.commitQueueLen || zs.signQueue || zs.pendingDisposals || zs.signFetching
-        || R.rooftops?.busy || R.busStops?.busy || sp.some(p => p.busy);
+        || rails?.busy || R.rooftops?.busy || R.busStops?.busy || sp.some(p => p.busy);
       settled = busy ? 0 : settled + 1;
       if (settled < 2) await new Promise(r => setTimeout(r, 50));
     }
+    R.subway?.refreshHeights(st.pos);
     // A host can become visible on the last upload with the clock stopped.
     landmarks.update(st.pos, camera, clock.elapsedTime);
     return settled;

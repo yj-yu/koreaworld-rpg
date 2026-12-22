@@ -4,6 +4,7 @@
 //     대문끼리 10 m 이상, 등롱은 구역 안, 같은 골목 줄 등롱 사이 ≥ LANT/2. hero 없는 호출은 전주에서 빈 결과(예전 그대로)
 //  2. 런타임(o.hanokHeroes 주입): 상자 수 = 배치 수, 등롱 머리 = 밤(uGlow > 0)에만 보이고 수 = 등롱 수, 빛 웅덩이(streetlight-pools 재질 그대로), 발광 = GLOW × uGlow, dispose
 import assert from 'node:assert/strict';
+import { checkPackedLanes } from './helpers/packed-hanok.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
@@ -92,9 +93,11 @@ function* ways(x, z) { const c = byKey.get(`${Math.floor(x / CHUNK_SIZE)},${Math
 const streamerOf = () => ({ root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, roadWaysAround: ways, korea: { buildChunk: async () => ({ signs: [] }) } });
 const scene = new THREE.Scene(), srcMat = new THREE.ShaderMaterial({ uniforms: { uGlow: { value: 0 } } }), srcMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), srcMat);
 srcMesh.name = 'streetlight-pools'; scene.add(srcMesh);
-const layer = HL.create({ scene, streamer: streamerOf(), coll: cc, isLowSpec: () => false, heightAt: () => 0, manifest: { origin: O, chunks: {} }, hanokHeroes: hero });
+const layerOptions = () => ({ scene, streamer: streamerOf(), coll: cc, isLowSpec: () => false, heightAt: () => 0, manifest: { origin: O, chunks: {} } });
+const layer = HL.create({ ...layerOptions(), hanokHeroes: hero });
 const p0 = { x: qx, y: 0, z: qz };
 for (let f = 0; f < 4000 && (f < 10 || layer.busy || (!layer.items.length && f < 600)); f++) { layer.update(1 / 60, p0); await new Promise(r => setImmediate(r)); }
+const expected = layer.items.slice();
 const lit = layer.items.filter(it => it.lh).length;
 assert.ok(layer.mesh.count === layer.items.length && layer.items.length > 500 && lit >= 40, `runtime boxes ${layer.mesh.count} items ${layer.items.length} lanterns ${lit}`);
 assert.ok(!layer.heads.visible, 'lanterns dark by day');
@@ -105,5 +108,7 @@ assert.ok(layer.heads.material instanceof THREE.MeshLambertMaterial && !layer.he
 const rt = { boxes: layer.mesh.count, lanterns: lit, pools: layer.pools.count };
 layer.dispose();
 assert.deepEqual(scene.children, [srcMesh], 'dispose');
+await checkPackedLanes(L, layerOptions(), p0, ws, LM, /^palace-kr-(?:hanok-jeonju-|gyeonggijeon$)/, expected);
+assert.deepEqual(scene.children, [srcMesh], 'packed layer dispose');
 console.log('[PASS] regional-hanok-lanes-jeonju', JSON.stringify(N), '| runtime', JSON.stringify(rt));
 process.exit(0);

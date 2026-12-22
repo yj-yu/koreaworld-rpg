@@ -101,6 +101,10 @@ for (const path of ['public/npc/npc.js','public/npc/npc-places.js','public/npc/i
 }
 assert.ok(names(['src/traffic/index.js']).includes('traffic-snu.mjs'));
 assert.ok(names(['src/traffic/index.js']).includes('traffic-fork-clearance.mjs'));
+for (const path of ['src/street-props.js', 'src/instance-prefix.js', 'public/props/ktx-forecourts.js', 'public/props/shop-fronts.js']) {
+  assert.ok(names([path]).includes('street-prop-stream.mjs'), path);
+}
+assert.ok(names(['src/instance-prefix.js']).includes('traffic-signals.mjs'));
 assert.ok(names(['public/data/parking/p_-1_-1.bin']).includes('parking-crossings.mjs'));
 const derived = ['han-reflections', 'project-atlas', 'promote-local-assets', 'regional-night-lights', 'regress-playgrounds', 'twin'];
 for (const [file, expected] of [
@@ -193,6 +197,13 @@ for (const path of ['src/han-geo.js', 'public/data/han-river.json']) {
   assert.ok(names([path]).includes('han-bridges.mjs'), path);
 }
 assert.ok(names(['src/streamer.js']).includes('seoul-stream-water.mjs'));
+for (const path of ['public/props/hanok-lanes.js', 'src/landmarks/index.js', 'src/street-props-bundle.js', 'tests/helpers/packed-hanok.mjs', 'scripts/pack-chunks-v2.mjs']) {
+  const selected = names([path]);
+  assert.ok(selected.includes('regional-hanok-lanes-jeonju.mjs') && selected.includes('regional-gyeongju-heritage.mjs'), path);
+}
+for (const path of ['src/props/guide-signs.js', 'public/app-ext/guide-signs.js', 'public/props-ext/station-halls.js', 'public/props-ext/sign-extras.js']) {
+  assert.ok(names([path]).includes('regional-station-halls-v77.mjs'), path);
+}
 for (const path of ['src/model-module.js','src/glb-lite.js','src/gltf-lazy.js','src/landmarks/index.js',
   'src/fleet/models.js','public/lib/meshopt_decoder.js','public/lib/gltf-loader.js','public/lib/fmb2.js','public/npc/npc.js']) {
   assert.ok(names([path]).includes('model-module.mjs'), path);

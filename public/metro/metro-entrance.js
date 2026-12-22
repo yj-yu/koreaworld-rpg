@@ -25,7 +25,10 @@ export function entranceShell(T,boxes,meta,banner,numbers) {
   const parts=[],panes=[],tags=[],glassTags=[];
   function add(tag,...specs) {for(const spec of specs){parts.push(spec);tags.push(tag);}}
   function pane(tag,...specs) {for(const spec of specs){panes.push(spec);glassTags.push(tag);}}
-  add(0,...meta.canopy.slice(0,17),
+  // The kerb, glazing and ribs across the rear belong only to a
+  // descending stairwell. Surface exits open into a walk-through gallery.
+  for(let i=0;i<17;i++) add([2,5,10,11].includes(i)?6:0,meta.canopy[i]);
+  add(0,
     [3.98,.58,.21,0,2.86,-2.88,dark],[4,.047,.241,0,3.16,-2.88,steel],
     [4,.043,.245,0,2.55,-2.88,0xff00ff],
     [3.3,.017,.36,0,.091,-2.79,0xe4b846]);
@@ -58,11 +61,11 @@ export function entranceShell(T,boxes,meta,banner,numbers) {
     pane(4,[.483,.043,5.72,x,2.84,-.055,0x739998]);
     for(const z of [-2.56,.03,2.64]) add(4,[.483,.102,.11,x,2.765,z,steel]);
   }
-  add(2,[.083,1.736,.105,0,1.823,2.62,steel],[3.48,.046,.08,0,1.48,2.63,steel]);
-  pane(2,[3.39,1.69,.035,0,1.834,2.61,0x69959e]);
+  add(8,[.083,1.736,.105,0,1.823,2.62,steel],[3.48,.046,.08,0,1.48,2.63,steel]);
+  pane(8,[3.39,1.69,.035,0,1.834,2.61,0x69959e]);
   add(3,[4.06,.76,1.85,0,3.426,1.93,0xac5c40],[4.1,.126,1.96,0,3.84,1.93,steel],
-    [3.53,1.78,.15,0,1.869,2.625,0x34434c]);
-  for(let i=-4;i<=4;i++) add(3,[.053,1.78,.06,i*.43,1.869,2.526,light]);
+    [3.53,.12,.15,0,2.70,2.625,0x34434c]);
+  for(let i=-4;i<=4;i++) add(9,[.053,1.78,.06,i*.43,1.869,2.526,light]);
   add(3,[4.07,.15,1.933,0,3.03,1.92,light],[3.57,.175,.28,0,2.79,2.59,steel],
     [3.54,.17,4.03,0,2.905,-.72,0x778181]);
   for(let j=0;j<5;j++) add(3,[4.07,.012,.018,0,3.18+j*.136,1.,0x874331]);
@@ -105,6 +108,8 @@ export const roofVertex=[
       if(!up) transformed=vec3(0.);
     }
     else if (aPart==6.) { if(aRoof>=16.) transformed=vec3(0.); }
+    else if (aPart==8.) { if(aRoof>=16. || roof<.5 || roof==5. || roof==8.) transformed=vec3(0.); }
+    else if (aPart==9.) { if(aRoof>=16. || roof!=8.) transformed=vec3(0.); }
     else if (aPart==7.) { if(aRoof<32.) transformed=vec3(0.); }
     else if ((roof<.5 && aPart>.5) || (aPart==3. && roof!=8.) ||
         (aPart==2. && (roof==5. || roof==8.))) transformed=vec3(0.);

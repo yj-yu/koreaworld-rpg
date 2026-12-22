@@ -20,6 +20,10 @@ const halls={
   gasan:['1','7',[1,10,11]],
   noryangjin:['1','9',[1,2]],
   'ov-033':['1','5',[1]],
+  // Estimated splits for shared street pins. Keep AREX below the terminal.
+  'ov-031':['1','신림',[1,2,3,4,5]],
+  'osm-4860959660':['1','수인분당',[1,2,3]],
+  'osm-5919544816':['자기부상','공항',[1]],
   'ov-243':['1','6',[1,6]],
   'osm-355172843':['1','인천2',[1,2,3,4]],
   'osm-355172827':['1','서해',[1,2,3,4]],
@@ -66,6 +70,7 @@ export function hallLine(station,line) {
 }
 export function entryLine(station,ref,pin) {
   const pair=halls[station.id];
+  if(station.id==='ov-031' && pin && !pin[3]) return '신림';
   // Cheongnyangni repeats numbers 1 to 3 at two different entrances.
   // The mainline set is east of the station pin. Compare raw longitude
   // so a local map shift or a sidewalk adjustment cannot swap halls.
@@ -162,14 +167,14 @@ export function entranceRoute(path,room,mouth) {
   function flight(j) {
     const steps=j?count:Math.ceil(abs(first)/.17);
     for(let i=0;i<steps;i++) {
-      const p=shift(points.at(-1),0,.30);
+      const p=shift(points.at(-1),0,.30*(j || !mouth.up ? 1 : mouth.exit.scale));
       p.y=lip.y+(j ? first+remaining*(j-1+(i+1)/count)/(flights-1) : first*(i+1)/steps);
       p.step=true;
       points.push(p);
     }
   }
   if(flights) flight(0);
-  else points.push(shift(lip,0,3));
+  else points.push(shift(lip,0,5.2*mouth.exit.scale));
   const b=shift(end,0,-vestibule);
   const run=(flights-1)*count*.30+Math.max(0,flights-2)*1.65;
   const radius=2.1;

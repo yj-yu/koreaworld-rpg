@@ -687,8 +687,8 @@ export function make(L) {
       // 칸 자리를 scene.userData.aptStalls(키 = 청크 + '#yards')에, 3 km 밖 '#yards' 기록은 지움
       compute: function* (ctx) {
         if (!isKr(o, ctx)) return [];
-        while (!ex || !parks) yield;
-        while (!railQ() && performance.now() - t0r < RAIL_WAIT) yield;
+        while (!ex || !parks) yield 'wait';
+        while (!railQ() && performance.now() - t0r < RAIL_WAIT) yield 'wait';
         // 숲 나무 줄기 자리: streamer 나무 풀 중 줄기 재질(mats.trunk) 인스턴스의 위치(청크 + 40 m)
         const trunks = [], tm = st?.mats?.trunk, X0 = ctx.tx * 500 - 40, Z0 = ctx.tz * 500 - 40;
         if (tm) for (const c of st.root?.children || []) {

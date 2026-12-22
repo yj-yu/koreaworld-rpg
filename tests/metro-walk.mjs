@@ -271,6 +271,28 @@ console.log('[PASS] shared time with skewed client clocks');
 // Check both orders of every mainline train at every stop. The train the
 // player sees on the platform must be the one that arrives after boarding.
 {
+  const {railReserve}=await import('../public/metro/rail-reserve.js');
+  const reserve=railReserve();
+  const span=(y,kind)=>({points:[-70,70].map(x=>({x,z:-2.2,farX:x,farZ:2.2,y,kind}))});
+  assert.ok(reserve.add(span(-8,0),'tunnel'));
+  assert.ok(!reserve.tree(0,0,0,12),'keep trees on top of tunnels');
+  assert.ok(reserve.add(span(16,2),'bridge'));
+  assert.ok(!reserve.tree(0,0,0,6),'keep low trees under viaducts');
+  assert.ok(reserve.tree(0,0,0,15),'tall crown touches bridge');
+  assert.ok(reserve.add(span(2,1),'ground'));
+  assert.ok(!reserve.add(span(2,1),'ground'),'index a return trip only once');
+  assert.ok(reserve.tree(-64,8,0,8) && !reserve.tree(-64,12,0,8),'include the crown across grid boundaries');
+  assert.ok(!reserve.blocked(0,0,25,2),'keep elevated objects');
+  const trees=new Float32Array(48);
+  for(const [i,z] of [15,2,-15].entries()) {
+    trees[i*16+5]=8;
+    trees[i*16+14]=z;
+  }
+  const h={a:trees,cells:[{}]},pool={hs:[h]};
+  reserve.refresh(new Map([['pineC',pool]]));
+  assert.ok(pool.d && !h.cells && h.a.length===32 && h.a[30]===-15);
+  assert.equal(trees[30],2,'trunk and leaf sources stay intact');
+  assert.equal(reserve.trim(h.a),h.a,'no copy when all trees are clear');
   const {railNetwork,railAlignment,railLines}=await import('../public/metro/intercity.js');
   const {corridors}=await import('../public/metro/intercity-tracks.js');
   const {origin,chunks}=json('chunks/manifest.json');

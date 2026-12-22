@@ -1,0 +1,19 @@
+{
+  "id": "boramae-arch",
+  "kind": "landmark",
+  "name": "Boramae arched tower (보라매 아치형 주거동)",
+  "files": [
+    "models/heroes/boramae-arch.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9231366307,
+    37.49069107706
+  ],
+  "notes": "Original procedural model on existing parcel -10_16 #64, Sindaebang-dong, Dongjak-gu, Seoul. The pale apartment block faces the park with an arched coping and a circular landing towards the north. Retained the existing 118.4 m height. Compared 32 floors, footprint alignment and roof arrangement against https://www.openstreetmap.org/way/166189197 (OpenStreetMap contributors), Esri World Imagery Wayback and the park view at https://commons.wikimedia.org/wiki/File:20240427_%EB%B3%B4%EB%9D%BC%EB%A7%A4%EA%B3%B5%EC%9B%90_%EC%97%B0%EB%AA%BB_2.jpg. The setbacks, openings, plant, entry positions and lifts are approximations for gameplay. Generated with scripts/gen-boramae-park.mjs. No external imagery, logo art or geometry embedded."
+}

@@ -14,7 +14,7 @@ export const QUARTERS = [['gyochon', 35.8296, 129.2153, 260], ['hwangnam', 35.83
 //   HERO_QUARTERS [id, 위도, 경도, 반경 m, 히어로 id 정규식]: 같은 골목,돌담,대문 규칙에 '건물' = 히어로 집 다각형(landmarks-meta coll, 세계 좌표) + 히어로 배제 외곽 밖 워커 건물
 //   (배제 외곽 안 워커 건물은 런타임에 지워짐), 대문은 히어로 집(면적 ≥ GATE_A m²)마다. 이 구역만 밤 등롱: 골목 LANT m마다 번갈아 담 줄에 나무 기둥 + 등롱,
 //   대문 기둥마다 등롱(머리 = block-yards 밤 층과 같은 Lambert 발광 + 길 가로등 streetlight-pools 재질 빛 웅덩이, uGlow)
-//   자료: create가 ../data/world-static.json, ../data/landmarks-meta.json을 받음(게임이 이미 받는 파일, 브라우저 캐시). 받기 전 히어로 구역 청크는 기다림, 실패면 히어로 없이
+//   게임의 랜드마크 목록과 충돌 외곽 요청을 공유한다. 히어로 구역 청크만 그 지역의 다각형을 기다린다.
 // [gpu-a shots-1214-e 경주 2, 3] 황리단길이 상가 거리로 안 보임(한옥 상가 앞면 없음), 20시 경주 한옥 캄캄: 경주 황남,교촌도 집이 히어로 GLB(palace-kr-hanok-hwangnam-*, -gyochon-*)
 //   → 같은 id,원(QUARTERS)으로 히어로 구역에 넣음. 런타임은 히어로 자료가 있으면 같은 id 일반 구역을 빼고 히어로 모드만(담,대문 중복 없음, 히어로 집을 지나는 담 없음)
 //   한옥 상가 앞면(히어로 모드 + shops 옵션, 런타임 = public/props/heritage-data.js SHOPS, OSM shop,cafe,restaurant 점): 점에서 SHOP_D m 안 집(히어로 집 + 배제 밖 워커 건물)
@@ -258,14 +258,48 @@ export function make(L) {
     for (const k of [1, 0.8, 0.6, 0.45]) if (RING.every(([u, v]) => { const lx = u * PX * k, lz = v * PZ * k; return Math.abs(H(it.x + lx * c + lz * s, it.z - lx * s + lz * c) - g) <= 0.35; })) return { x: it.x, y: g + LIFT, z: it.z, yaw: it.yaw, k };
     return null;
   };
+  // Standalone tools can read the same files without the game module.
+  const read = async file => {
+    const r = await fetch(new URL('../data/' + file + '.json', import.meta.url));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  };
+  const loadHeroes = async (O, area) => {
+    const lm = await L.landmarks?.();
+    const [world, entries] = lm ? [lm.SEOUL_TOP15_META, lm.SEOUL_TOP15_META]
+      : await Promise.all([read('world-static').then(w => w.heroLandmarks), read('landmarks-meta').then(l => l.meta)]);
+    const matches = row => area.quarters.some(q => q[4].test(row.id));
+    const load = lm?.readLandmarkColl || (id => read('lm-coll/' + id));
+    const rows = entries.filter(matches);
+    const missing = rows.filter(m => m.collF);
+    // Only retry missing files. Keep the other quarters usable during an outage.
+    const outlines = new Map();
+    for (let pass = 0; pass < 2 && outlines.size < missing.length; pass++) {
+      if (pass) await new Promise(done => setTimeout(done, 300));
+      await Promise.allSettled(missing.filter(m => !outlines.has(m.id)).map(async m => {
+        const coll = await load(m.id);
+        if (Array.isArray(coll)) outlines.set(m.id, coll);
+      }));
+    }
+    if (outlines.size < missing.length) area.retryAt = performance.now() + 10000;
+    const meta = rows.map(m => outlines.has(m.id) ? { ...m, coll: outlines.get(m.id) } : m);
+    return heroesOf(O, { heroLandmarks: world.filter(matches) }, { meta });
+  };
   const create = o => {
     const { scene } = o, O = o.manifest?.origin, Q = O ? quartersOf(O) : [], H = o.heightAt;
-    // 히어로 자료(히어로 구역 청크만 기다림; 받기 실패면 null = 히어로 구역 없음)
-    let hero, heroP = null;
-    const HQ = O ? HQS.map(([, la, lo, r]) => ({ x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz, r })) : [];
-    const touchesHero = (tx, tz) => HQ.some(q => q.x + q.r > tx * 500 && q.x - q.r < tx * 500 + 500 && q.z + q.r > tz * 500 && q.z - q.r < tz * 500 + 500);
-    const loadHero = () => (heroP ||= (o.hanokHeroes ? Promise.resolve(o.hanokHeroes) : Promise.all(['../data/world-static.json', '../data/landmarks-meta.json'].map(u => fetch(new URL(u, import.meta.url)).then(r => (r.ok ? r.json() : null)))).then(([ws, lm]) => (ws && lm ? heroesOf(O, ws, lm) : null)))
-      .then(h => { hero = h; }, () => { hero = null; }));
+    let lastHero;
+    // Gyochon and Hwangnam share boundary tiles. Jeonju is independent.
+    const areas = O ? [HERO_QUARTERS, GYEONGJU_HERO_QUARTERS].map(quarters => ({
+      quarters, retryAt: 0, circles: quarters.map(([, la, lo, r]) => ({ x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz, r })),
+    })) : [];
+    const touches = (q, tx, tz) => q.x + q.r > tx * 500 && q.x - q.r < tx * 500 + 500 && q.z + q.r > tz * 500 && q.z - q.r < tz * 500 + 500;
+    const loadHero = area => {
+      if (area.pending || performance.now() < area.retryAt) return;
+      area.retryAt = Infinity;
+      area.pending = (o.hanokHeroes ? Promise.resolve(o.hanokHeroes) : loadHeroes(O, area))
+        .then(h => { area.data = h; }, () => { area.data = null; area.retryAt = performance.now() + 10000; })
+        .finally(() => { area.pending = null; });
+    };
     const M4 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), CC = new THREE.Color();
     // 밤 층(block-yards 그대로: 등롱 머리 Lambert 발광 + streetlight-pools 재질 웅덩이)
     const hm = new THREE.MeshLambertMaterial({ color: new THREE.Color(...LANTC), emissive: new THREE.Color(...LED), emissiveIntensity: 0 });
@@ -301,9 +335,11 @@ export function make(L) {
       compute: function* (ctx) {
         if (!isKr(o, ctx.tx, ctx.tz)) return [];
         ctx = { ...ctx, cover: o.coverAt };
-        if (!touchesHero(ctx.tx, ctx.tz)) return yield* placeSteps({ ...ctx, Q });
-        loadHero();
-        while (hero === undefined) yield;
+        const area = areas.find(a => a.circles.some(q => touches(q, ctx.tx, ctx.tz)));
+        if (!area) return yield* placeSteps({ ...ctx, Q });
+        loadHero(area);
+        while (area.pending) yield 'wait';
+        const hero = lastHero = area.data;
         // 히어로 구역과 같은 id 일반 구역은 뺌(경주 황남,교촌)
         const Qp = hero ? Q.filter(q => !hero.Q.some(h => h.id === q.id)) : Q;
         const a = yield* placeSteps({ ...ctx, Q: Qp }), b = hero ? yield* placeSteps({ ...ctx, Q, hero, shops: SHOPS }) : [];
@@ -316,7 +352,7 @@ export function make(L) {
     // 메시 이름(gpu-a 촬영,__game 장면 검색용)
     inner.mesh.name = 'hanok-lanes';
     return {
-      get items() { return inner.items; }, get busy() { return inner.busy; }, mesh: inner.mesh, heads, get pools() { return pools; }, get hero() { return hero; }, heritage: her, oldTown: old, get jejuWalls() { return jw; },
+      get items() { return inner.items; }, get busy() { return inner.busy; }, mesh: inner.mesh, heads, get pools() { return pools; }, get hero() { return lastHero; }, heritage: her, oldTown: old, get jejuWalls() { return jw; },
       update(t, p) {
         inner.update(t, p); her.update(t, p); old.update(t, p); t0 = t; jeju(p);
         if (!src && lit.length) {

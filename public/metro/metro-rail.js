@@ -138,6 +138,7 @@ export function trackBetween(a,b,ground,survey) {
       px=x; pz=z;
     }
   }
+  survey?.fit?.(points);
   // Ease into level platforms over at most 15% of the horizontal run.
   // On short links between different decks, shorten that easing distance
   // so the middle of the grade stays within 8% in both directions.
@@ -270,10 +271,10 @@ export function createRailway(stations,services,ground,survey=alignment) {
     foundations.set(s,value);
     return value;
   }
-  function compile(order,line,id,shared) {
+  function compile(order,line,id,shared,only) {
     const loop=line==='2' && order[0]===order.at(-1);
     const local=line==='경의중앙' && order.some(s=>s.id==='sinchon-rail');
-    const platforms=order.map((s,i)=>{
+    function deckAt(s,i) {
       const prev=order[i-1] || (loop && order.at(-2)),next=order[i+1] || (loop && order[1]);
       let yaw=prev && next ? tangent(prev,s)+wrap(tangent(s,next)-tangent(prev,s))*.5
         : prev ? tangent(prev,s) : tangent(s,next);
@@ -323,7 +324,11 @@ export function createRailway(stations,services,ground,survey=alignment) {
       if(island) deck.yaw+=PI;
       return {...deck,axis,id:s.id,level,kind,openAir:!!kind,
         covered:s.id==='sinchon-rail' || s.id==='osm-5426080900',elevated:kind===2,island,name:s.name};
-    });
+    }
+    // The exterior needs just one platform. Do not compile a whole service
+    // (or evict an active train) when a station enters the street view.
+    if(only!=null) return deckAt(order[only],only);
+    const platforms=order.map(deckAt);
     const fork=line==='6' ? order.findIndex(s=>s.id==='ov-089') : -1;
     const join=fork<0?-1:order.lastIndexOf(order[fork]);
     const times=[0],tracks=[],metres=[0];
@@ -344,7 +349,7 @@ export function createRailway(stations,services,ground,survey=alignment) {
     const lapTrains=loop ? Math.round(lap/headway) : 0;
     return {order,id,local,platforms,tracks,metres,times,headway,lapTrains,lap};
   }
-  function plan(leg) {
+  function plan(leg,deckOnly=false) {
     const service=services?.findIndex(s=>s.stops===leg.service) ?? -1;
     const pattern=services?.[service];
     const stops=leg.stops || [leg.from,leg.to];
@@ -364,12 +369,13 @@ export function createRailway(stations,services,ground,survey=alignment) {
     const id=service<0 ? 'z'+leg.from._i.toString(36)+'x'+leg.to._i.toString(36) : (order[0].intercity ? "ic" : order[0].regional ? "k" : "")+(service*2+reverse).toString(36);
     let run=cache.get(id);
     if (!run || run.order[0].x!==run.originX || run.order[0].z!==run.originZ) {
+      if(deckOnly) return compile(order,leg.line,id,slots.get(leg.service),start);
       run=compile(order,leg.line,id,slots.get(leg.service));
       run.originX=order[0].x; run.originZ=order[0].z;
       if (cache.size>=12) cache.delete(cache.keys().next().value);
       cache.set(id,run);
     }
-    return {...run,start,end:start+stops.length-1};
+    return deckOnly ? run.platforms[start] : {...run,start,end:start+stops.length-1};
   }
   return {plan};
 }

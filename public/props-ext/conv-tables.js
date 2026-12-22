@@ -9,7 +9,7 @@
 //   Drawing: one instanced mesh (vertex colours; the instance colour tints only the canopy), +1 draw call within R.
 //   Tables are solid (collider extra). Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 import { hash, isBldg, pip } from './alley-life.js';
-import { frontFace } from './shop-ac.js';
+import { frontFace, trackShopFurniture } from './shop-ac.js';
 const R = 180, MAX = 240;
 export const isConv = name => /^(CU(?![A-Za-z])|GS25|GS 25|세븐일레븐|7-?ELEVEN|이마트24|emart24|미니스톱|씨스페이스|스토리웨이)|편의점/i.test(String(name || '').trim());
 const lin = c => c.map(v => v ** 2.2);
@@ -45,24 +45,15 @@ function furnitureGeometry(THREE) {
 }
 
 export function createConvTables({ THREE }, scene) {
-  const G = () => globalThis.__game, shops = new Map(), per = new Map(), o3 = new THREE.Object3D(), col = new THREE.Color();
-  let furn = null, key = '', dead = 0, colls = [];
+  const o3 = new THREE.Object3D(), col = new THREE.Color();
+  let furn = null;
   const uFold = { value: 0 };
-  const chunkShops = (tx, tz) => {
-    const k = tx + ',' + tz;
-    if (!shops.has(k)) { shops.set(k, null); Promise.resolve(G()?.streamer?.shopsAt?.(tx, tz)).then(a => { shops.set(k, a || []); key = ''; }, () => shops.set(k, [])); }
-    return shops.get(k);
-  };
-  // sets of one chunk: [[x, y, z, yaw, colour, coll]] or null
-  function chunkSets(tx, tz) {
-    const k = tx + ',' + tz;
-    if (per.has(k)) return per.get(k);
-    const g = G(), st = g.streamer, coll = st.collider, S = chunkShops(tx, tz), own = coll.byChunk?.get(k);
-    if (!S || !own || !st.isChunkLoaded?.(tx, tz)) return null;
+  function place(g, own, rows) {
+    const coll = g.streamer.collider;
     const out = [], why = scene.userData.convTables ||= { stores: 0, noFace: 0, noRoom: 0, sets: 0 };
     const free = (x, z) => coll.kindAt(x, z) !== 1 && !coll.hits?.({ x, z }, .05) && g.coverAt?.(x, z) !== 3, isRoad = (x, z) => coll.kindAt(x, z) === 1;
     const yAt = (x, z) => { const y = coll.sidewalkAt(x, z); return y > -1e8 ? y : g.heightAt(x, z); };
-    for (const s of S) {
+    for (const s of rows) {
       const [x, z, , , name] = s;
       if (!isConv(name)) continue;
       const seed = Math.round(x * 10) * 7919 + Math.round(z * 10);
@@ -94,13 +85,9 @@ export function createConvTables({ THREE }, scene) {
       }
       if (!n) why.noRoom++;
     }
-    per.set(k, out);
     return out;
   }
-  function rebuild(px, pz) {
-    const g = G(), ex = g.streamer.collider.extra;
-    for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
-    colls = [];
+  function draw(visible) {
     if (!furn) {
       const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
       mat.onBeforeCompile = sh => {
@@ -113,40 +100,29 @@ export function createConvTables({ THREE }, scene) {
       furn = new THREE.InstancedMesh(furnitureGeometry(THREE), mat, MAX); furn.name = 'conv-tables'; furn.frustumCulled = false; furn.castShadow = true;
       furn.setColorAt(0, col.set(1, 1, 1));
     }
-    // folded in rain or snow (__game.weather.mode)
-    uFold.value = /rain|snow|storm|shower/i.test(String(g.weather?.mode || '')) ? 1 : 0;
-    let n = 0, cold = false;
-    for (let tx = Math.floor((px - R) / 500); tx <= Math.floor((px + R) / 500); tx++) for (let tz = Math.floor((pz - R) / 500); tz <= Math.floor((pz + R) / 500); tz++) {
-      const U = chunkSets(tx, tz);
-      if (!U) { cold = true; continue; }
-      for (const [x, y, z, yaw, c, cl] of U) {
-        if ((x - px) ** 2 + (z - pz) ** 2 > R * R || n >= MAX) continue;
-        o3.position.set(x, y - .01, z); o3.rotation.set(0, yaw, 0); o3.scale.set(1, 1, 1); o3.updateMatrix();
-        furn.setMatrixAt(n, o3.matrix); furn.setColorAt(n++, col.setRGB(...CANOPY[c]));
-        colls.push(cl);
-      }
+    let n = 0;
+    for (const [x, y, z, yaw, c] of visible) {
+      o3.position.set(x, y - .01, z); o3.rotation.set(0, yaw, 0); o3.scale.set(1, 1, 1); o3.updateMatrix();
+      furn.setMatrixAt(n, o3.matrix); furn.setColorAt(n++, col.setRGB(...CANOPY[c]));
     }
-    if (colls.length) ex.push(...colls);
-    for (const m of [furn]) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (n && !m.parent) scene.add(m); else if (!n && m.parent) m.removeFromParent(); }
-    return !cold;
+    furn.count = n;
+    if (n) {
+      for (const a of [furn.instanceMatrix, furn.instanceColor]) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, n * a.itemSize);
+        a.needsUpdate = true;
+      }
+      if (!furn.parent) scene.add(furn);
+    } else furn.removeFromParent();
   }
-  const tick = setInterval(() => {
-    if (dead) return;
-    const g = G(), P = g?.st?.pos, sr = g?.streamer;
-    if (!P || !sr?.shopsAt || !sr.collider?.kindAt) return;
-    for (const k of per.keys()) { const [a, b] = k.split(',').map(Number); if (!sr.isChunkLoaded?.(a, b)) per.delete(k); }
-    const k = Math.round(P.x / 50) + ',' + Math.round(P.z / 50) + ',' + (sr.committedCount >> 3) + ',' + (g.weather?.mode || '');
-    if (k === key) return;
-    key = k;
-    if (!rebuild(P.x, P.z)) key = '';
-  }, 1000);
-  return {
-    get count() { return furn ? furn.count : 0; },
-    dispose() {
-      dead = 1; clearInterval(tick);
-      const ex = G()?.streamer?.collider?.extra;
-      if (ex) for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
-      for (const m of [furn]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.dispose?.(); }
+  return trackShopFurniture({
+    radius: R, max: MAX, place, draw,
+    onTick(g) {
+      uFold.value = /rain|snow|storm|shower/i.test(String(g.weather?.mode || '')) ? 1 : 0;
     },
-  };
+    dispose() {
+      if (!furn) return;
+      furn.removeFromParent(); furn.geometry.dispose(); furn.material.dispose(); furn.dispose?.();
+    },
+  });
 }

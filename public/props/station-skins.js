@@ -72,7 +72,7 @@ export function make(L) {
     loadRows().then(rows => { halls = hallsOf(rows); });
     const api = createStreetProps({
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX[0] + MAX[1], radius: [900, 600], move: 60, target: 'coll', col: true,
-      compute: function* (ctx) { while (!halls) yield; return isKr(o, ctx.tx, ctx.tz) ? placeSteps({ ...ctx, halls }) : []; }, write: () => {},
+      compute: function* (ctx) { while (!halls) yield 'wait'; return isKr(o, ctx.tx, ctx.tz) ? placeSteps({ ...ctx, halls }) : []; }, write: () => {},
       onRebuild: placed => {
         const n = [0, 0];
         for (const it of placed) {

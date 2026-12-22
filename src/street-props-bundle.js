@@ -12,9 +12,10 @@ import { CS, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, is
 import { facesFromShop } from './projecting-signs.js';
 import { placeBoardsSteps } from './sidewalk-boards.js';
 import { rnd, insideWithMargin, lin } from './rooftop-props.js';
+import { landmarkModule } from './model-module.js';
 // 번들 밖 소품 층(public/props/*.js, totalJS 밖): make(L).create(o). 처음 만들 때 URL로 한 번 받고, 받기 전,실패(노드 검사: document.baseURI 없음) 땐 빈 층.
 //   L = 공용부(노드 검사 묶음 src/roof-life.js와 같은 목록). busy는 받는 동안 참(촬영 대기)
-const L = { THREE: { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage, CanvasTexture, BufferAttribute }, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex, facesFromShop, placeBoardsSteps, rnd, insideWithMargin, lin };
+const L = { THREE: { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage, CanvasTexture, BufferAttribute }, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex, facesFromShop, placeBoardsSteps, rnd, insideWithMargin, lin, landmarks: landmarkModule };
 const ext = (o, f) => {
   const u = globalThis.document?.baseURI;
   let layer, dead = false, loading = false, pending = !!u;

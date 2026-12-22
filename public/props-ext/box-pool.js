@@ -10,18 +10,38 @@ export function boxPool(THREE, scene) {
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), MAX);
   mesh.name = 'street-boxes'; mesh.frustumCulled = false; mesh.castShadow = true; mesh.count = 0;
   mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+  // Writes can be coalesced before a draw. Keep the previous dirty span
+  // until Three has actually uploaded it, including the first allocation.
+  for (const a of [mesh.instanceMatrix, mesh.instanceColor]) a.onUpload(() => a.clearUpdateRanges());
   const parts = new Map();
   let raf = 0;
   const flush = () => {
     raf = 0;
     const A = mesh.instanceMatrix.array, C = mesh.instanceColor.array;
-    let n = 0;
+    let n = 0, first = MAX, last = 0;
     for (const p of parts.values()) {
       const k = Math.min(p.n, MAX - n);
-      if (k <= 0) continue;
-      A.set(p.m.subarray(0, k * 16), n * 16); C.set(p.c.subarray(0, k * 3), n * 3); n += k;
+      // set() replaces the record, even for a reused scratch array. A
+      // change of length can also move or uncover a later part.
+      if (k && (p.offset !== n || p.used !== k)) {
+        A.set(p.m.subarray(0, k * 16), n * 16);
+        C.set(p.c.subarray(0, k * 3), n * 3);
+        first = Math.min(first, n);
+        last = n + k;
+      }
+      p.offset = n;
+      p.used = k;
+      n += k;
     }
-    mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
+    mesh.count = n;
+    if (last > first) for (const a of [mesh.instanceMatrix, mesh.instanceColor]) {
+      const prev = a.updateRanges[0];
+      const start = Math.min(first * a.itemSize, prev?.start ?? Infinity);
+      const end = Math.max(last * a.itemSize, prev ? prev.start + prev.count : 0);
+      a.clearUpdateRanges();
+      a.addUpdateRange(start, end - start);
+      a.needsUpdate = true;
+    }
     if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
   };
   const later = () => { raf ||= requestAnimationFrame(flush); };

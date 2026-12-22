@@ -1,0 +1,19 @@
+{
+  "id": "saemunan-concordian",
+  "kind": "landmark",
+  "name": "Concordian (콘코디언)",
+  "files": [
+    "models/heroes/saemunan-concordian.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9731267819,
+    37.56977174403
+  ],
+  "notes": "Original procedural model for existing Saemunan-ro parcel -1_-1 #63, Jongno-gu, Seoul. Recessed curtain wall between stone ends and an eastern roof pad. Kept the existing 119 m height. Compared 29 floors and alignment against https://www.openstreetmap.org/way/223158443 (OpenStreetMap contributors), Esri World Imagery Wayback, and the surrounding street in https://commons.wikimedia.org/wiki/File:Saemunanno,_Seoul_(%EC%83%88%EB%AC%B8%EC%95%88%EB%A1%9C).JPG. Estimated window spacing, projections, floor intervals, signs, entrances, lights and roof details. The lift is for gameplay. Generated with scripts/gen-saemunan-offices.mjs. No third-party imagery, sculpture, geometry or logos embedded."
+}

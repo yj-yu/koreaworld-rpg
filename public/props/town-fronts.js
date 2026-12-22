@@ -328,7 +328,7 @@ export function make(L) {
       let left = 9;
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) Promise.resolve(kr.buildChunk(tx + dx, tz + dz)).then(r => { for (const s of r?.signs || []) P.push(s); left--; }, () => { left--; });
       const t0 = performance.now();
-      while (left > 0 && performance.now() - t0 < POI_WAIT) yield;
+      while (left > 0 && performance.now() - t0 < POI_WAIT) yield 'wait';
       return dropWords(a, P);
     };
     const DENSE_PICK = it => it.t === 0 && (it.st || Math.abs(it.s[1] - 2.5) < 1e-9);

@@ -345,12 +345,21 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
       }
     }
     for (const s of stations) { snapSt(s, 0); s.y = hAt(s.exitX, s.exitZ); s.totemY = hAt(s.totemX, s.totemZ, s.y); upInst(s); }
-    for (const x of XE) [x.x, x.z, x.yw] = exXZ(x.e); xN = []; canI.count = glI.count = XB; syncX();
+    for (const x of XE) {
+      [x.x, x.z, x.yw] = exXZ(x.e);
+      // Exit 6 on the southwest sidewalk points out of the station in
+      // the source. The rising flight must face the concourse instead.
+      if (x.s.id==='konkuk' && x.e[3]==='6') x.yw-=PI;
+    }
+    xN = []; canI.count = glI.count = XB; syncX();
     for (const m of insts) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 
   const sH = new Float64Array(4);
   function refreshHeights(pos) {
+    // Teleports and moving trains call this directly, before the next
+    // street-prop tick. The rail index coalesces nearby requests.
+    if(pos) scene.userData.railNear?.prepare?.(pos.x,pos.z);
     let ch = syncS(pos) | syncX(pos);
     for (const s of stations) {
       let rs = false;
@@ -360,7 +369,9 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
       if (rs || Ma(sH[0] - s.y) > .04 || Ma(sH[1] - s.totemY) > .04) { s.y = sH[0]; s.totemY = sH[1]; upInst(s); ch = true; }
     }
     for (const x of xN) { const y = hAt(x.x, x.z, x.y); if (Ma(y - x.y) > .04) { x.y = y; upX(x, x.k); ch = true; } }
-    if (ch) insts.forEach(m => { m.instanceMatrix.needsUpdate = true; }); return ch;
+    if (ch) insts.forEach(m => { m.instanceMatrix.needsUpdate = true; });
+    underground?.refreshExterior(pos,SL,xN);
+    return ch;
   }
   projectAll(O);
 
@@ -730,16 +741,23 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     return mOpen;
   };
   const underground=walk && createMetroWalk({ ...walk, T:THREE, boxes:mBoxes, scene, stations, origin:O, streamer,
-    otherExits:s=>XE.filter(a=>a.s===s && a.e[4]!==0).map(a=>({s,x:a.x,z:a.z,yaw:a.yw,scale:a.e[4]||1,number:a.e[3],pin:a.e,width:exitProfile(s,a.e).width})),
+    otherExits:s=>(s._xe||[]).filter(a=>a.e[4]!==0).map(a=>({s,x:a.x,z:a.z,yaw:a.yw,scale:a.e[4]||1,number:a.e[3],pin:a.e,width:exitProfile(s,a.e).width})),
     links:LINE_LINKS, services, lineInfo:id=>SEOUL_METRO_LINES[id] || REGIONAL_METRO_LINES[id],
     toast:onToast, onJourney, ground:streamer?.railGround || hAt, holes:streamer?.holes, pavement:streamer?.metroOpening, modal:()=>mOpen, showMap:toggleModal });
   if (underground) Object.assign(railLines, underground.rail.lines);
   let promptTouch, promptCompact, promptCut;
 
+  let heightX=Infinity, heightZ=Infinity;
   function update(dt, pos, todId) {
     dt = Mn(.1, Mx(0, Number(dt) || 0));
     if (pos) setFar(pos.y - hAt(pos.x, pos.z, pos.y) > 60, pos);
-    if ((hT += dt) >= .45 && !streamer?.isFastFlight?.()) { hT = 0; refreshHeights(pos); }
+    const moved = pos && (Ma(pos.x-heightX)>80 || Ma(pos.z-heightZ)>80);
+    if (((hT += dt) >= .45 || moved) && !streamer?.isFastFlight?.()) {
+      if (pos) {
+        heightX=pos.x; heightZ=pos.z;
+      }
+      hT = 0; refreshHeights(pos);
+    }
     if (todId) uN.value = SUB.tod[todId] || 0;
     if (pos) {
       nearSt = nearestSt(pos.x, pos.z, Infinity); nearD = nearSt ? nsD : Infinity;

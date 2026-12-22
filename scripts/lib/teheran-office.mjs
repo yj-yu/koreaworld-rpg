@@ -57,13 +57,13 @@ export function officeKit(site,facade) {
     const text=[...label],k=height/11, start=s-(text.length*11-1)*k/2;
     wall.extrusion(start-.45*k,s*2-start+.45*k,y-k,y+height+k,d-.08,d,0x233647,steel);
     wall.surface(s*2-start+.45*k,start-.45*k,y-k,y+height+k,d-.08,edge);
-    for(let i=0;i<text.length;i++)for(const path of outlines[text[i]].split('/')) {
+    for(let i=0;i<text.length;i++)for(const path of (site.letters?.[text[i]]??outlines[text[i]]).split('/')) {
       let last;
       for(const xy of path.split(' ')) {
         const a=start+(11*i+parseInt(xy[0],16))*k,b=y+height-parseInt(xy[1],16)*k;
         if(last){
           const [x,z]=last;
-          const h=k*.54/Math.hypot(a-x,b-z),u=(a-x)*h,v=(b-z)*h;
+          const h=k*(site.strokeRadius??.54)/Math.hypot(a-x,b-z),u=(a-x)*h,v=(b-z)*h;
           // Strips run clockwise on the plan, right to left when
           // looking at the entrance from the street.
           face([[x-u+v,z-v-u],[a+u+v,b+v-u],[a+u-v,b+v+u],[x-u-v,z-v+u]]

@@ -188,7 +188,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     };
     const api = createStreetProps({
       ...o, geometry: G[0], maxCount: 6000, radius: [180, 110], move: 40, target: 'shop', ground: true, col: true,
-      compute: function* (ctx) { while (pedF === undefined) yield; return yield* placeSteps({ ...ctx, kr: !!o.manifest?.chunks && !o.manifest.chunks[ctx.tx + ',' + ctx.tz], ped: pedF || undefined, pedSlots: pedS }); }, write: () => {}, onRebuild: draw,
+      compute: function* (ctx) { while (pedF === undefined) yield 'wait'; return yield* placeSteps({ ...ctx, kr: !!o.manifest?.chunks && !o.manifest.chunks[ctx.tx + ',' + ctx.tz], ped: pedF || undefined, pedSlots: pedS }); }, write: () => {}, onRebuild: draw,
       onDispose: () => extra.forEach(m => { o.scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.dispose(); }),
     });
     const up = api.update;

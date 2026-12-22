@@ -1,0 +1,19 @@
+{
+  "id": "boramae-omni",
+  "kind": "landmark",
+  "name": "Boramae Omni Tower (보라매 옴니타워)",
+  "files": [
+    "models/heroes/boramae-omni.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.92365795171,
+    37.49257480847
+  ],
+  "notes": "Original procedural model on existing parcel -10_16 #61, Sindaebang-dong, Dongjak-gu, Seoul. The terrace, high round deck and horizontal ribbons use the western view across the lawn. Retained the existing 116 m height. Compared 29 floors, footprint alignment and roof arrangement against https://www.openstreetmap.org/way/166189198 (OpenStreetMap contributors), Esri World Imagery Wayback and the park view at https://commons.wikimedia.org/wiki/File:20250528_%EB%B3%B4%EB%9D%BC%EB%A7%A4%EA%B3%B5%EC%9B%90_%EC%9E%94%EB%94%94%EA%B4%91%EC%9E%A5_1.jpg. The setbacks, openings, plant, entry positions and lifts are approximations for gameplay. Generated with scripts/gen-boramae-park.mjs. No external imagery, logo art or geometry embedded."
+}

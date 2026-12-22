@@ -1,0 +1,92 @@
+// Exercise the shared pool with delayed draws, part removal and a full mesh.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { boxPool } from '../public/props-ext/box-pool.js';
+
+const pending = new Map();
+let id = 0;
+const raf = globalThis.requestAnimationFrame, cancel = globalThis.cancelAnimationFrame;
+globalThis.requestAnimationFrame = fn => { pending.set(++id, fn); return id; };
+globalThis.cancelAnimationFrame = key => pending.delete(key);
+function frame() {
+  assert.equal(pending.size, 1, 'coalesced changes');
+  const [flush] = pending.values();
+  pending.clear();
+  flush();
+}
+
+const scene = new THREE.Scene();
+const pool = boxPool(THREE, scene), other = boxPool(THREE, scene);
+const { mesh, MAX } = pool;
+const attrs = [mesh.instanceMatrix, mesh.instanceColor];
+const gpu = attrs.map(a => new Float32Array(a.array.length));
+const inputs = new Map();
+function put(key, n, value) {
+  const m = new Float32Array(n * 16).fill(value), c = new Float32Array(n * 3).fill(-value);
+  inputs.set(key, { m, c, n });
+  pool.set(key, m, c, n);
+}
+function clear(key) {
+  inputs.delete(key);
+  pool.clear(key);
+}
+function draw(start, end) {
+  for (const [i, a] of attrs.entries()) {
+    const size = a.itemSize;
+    assert.deepEqual(a.updateRanges, [{ start: start * size, count: (end - start) * size }]);
+    gpu[i].set(a.array.subarray(start * size, end * size), start * size);
+    a.onUploadCallback();
+    assert.equal(a.updateRanges.length, 0);
+    // Compare the uploaded portion with a full repack in stable key order.
+    let offset = 0;
+    for (const part of inputs.values()) {
+      const count = Math.min(MAX - offset, part.n);
+      const expected = (i ? part.c : part.m).subarray(0, count * size);
+      assert.deepEqual(gpu[i].subarray(offset * size, (offset + count) * size), expected);
+      offset += count;
+    }
+    assert.equal(pool.count, offset);
+  }
+}
+
+try {
+  assert.equal(pool, other);
+  put('park', 3, 1); put('ac', 4, 2); put('gate', 5, 3);
+  frame(); draw(0, 12);
+  assert.deepEqual(scene.children, [mesh]);
+
+  // The shop reuses its arrays. Nobody else moved.
+  const ac = inputs.get('ac');
+  ac.m.fill(6); ac.c.fill(7);
+  other.set('ac', ac.m, ac.c, ac.n);
+  frame(); draw(3, 7);
+
+  // Two flushes without a render. Both writes must reach the GPU.
+  put('park', 3, 8); frame();
+  put('gate', 5, 9); frame(); draw(0, 12);
+  put('ac', 1, 10); frame(); draw(3, 9);
+  clear('ac'); frame(); draw(3, 8);
+
+  // Cover the last group, then expose it at exactly its old offset.
+  put('park', MAX - 2, 11); frame(); draw(0, MAX);
+  put('park', MAX, 12); frame(); draw(0, MAX);
+  put('park', MAX - 2, 13); frame(); draw(0, MAX);
+  clear('park'); frame(); draw(0, 5);
+  const version = mesh.instanceMatrix.version;
+  clear('gate'); frame();
+  assert.equal(pool.count, 0);
+  assert.equal(mesh.instanceMatrix.version, version);
+  assert.equal(scene.children.length, 0);
+  put('new', 2, 14); frame(); draw(0, 2);
+
+  pool.release();
+  assert.equal(scene.userData.boxPool, other);
+  clear('new'); other.release();
+  assert.equal(pending.size, 0);
+  assert.equal(scene.children.length, 0);
+  assert.equal(scene.userData.boxPool, undefined);
+} finally {
+  if (raf) globalThis.requestAnimationFrame = raf; else delete globalThis.requestAnimationFrame;
+  if (cancel) globalThis.cancelAnimationFrame = cancel; else delete globalThis.cancelAnimationFrame;
+}
+console.log('[PASS] Shared boxes, skipped draws, clipping and release');

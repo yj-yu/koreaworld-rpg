@@ -260,12 +260,13 @@ assert.equal(sites.taereung.features.find(f => f.t === 'mound')?.scale, 1.08, 'T
 assert.equal(sites.gangneung.features.find(f => f.t === 'mound')?.kind, 'twin', 'Gangneung must be twin');
 assert.equal(sites.jeongneung.features.find(f => f.t === 'mound')?.lantern, 'square', 'Jeongneung must have square lantern');
 
-// 3. Validate world-static.json and 1-line landmarks-meta.json with 7 -0 tokens
+// 3. Validate world-static.json and 1-line landmarks-meta.json with 8 -0 tokens
 const ws = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8'));
 const lmRaw = fs.readFileSync('public/data/landmarks-meta.json', 'utf8');
 assert.ok(!lmRaw.includes('\n'), 'landmarks-meta.json must remain strictly 1 line with no trailing newline');
 const negZeros = (lmRaw.match(/(?<=[:,\[])-0(?=[,\]\}])/g) || []).length;
-assert.equal(negZeros, 7, `landmarks-meta.json must preserve all 7 -0 tokens, got ${negZeros}`);
+// 8: the seven ring outlines plus the Gyeongbokgung palace slope (5149c99c0, slope [0.36,0,-243.9,-0,-15.5])
+assert.equal(negZeros, 8, `landmarks-meta.json must preserve all 8 -0 tokens, got ${negZeros}`);
 const lm = JSON.parse(lmRaw);
 for (const pid of TOMBS) {
   const hid = `palace-${pid}`;

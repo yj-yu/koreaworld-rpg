@@ -97,7 +97,7 @@ export function make(L) {
     const build = () => {
       inner = createStreetProps({
         ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [450, 280], move: 60, target: 'coll', col: true,
-        compute: function* (ctx) { if (!isKr(o, ctx) || !o.coverAt) return []; while (!Qs) yield; return yield* placeSteps({ ...ctx, cover: o.coverAt, avoid, quays: Qs }); },
+        compute: function* (ctx) { if (!isKr(o, ctx) || !o.coverAt) return []; while (!Qs) yield 'wait'; return yield* placeSteps({ ...ctx, cover: o.coverAt, avoid, quays: Qs }); },
         // 가로등 머리(lh)는 상자 메시에선 0 크기(밤 층이 그림)
         write: (it, i, m) => { m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), it.lh ? S.set(1e-4, 1e-4, 1e-4) : S.set(...it.s))); m.setColorAt(i, CC.setRGB(...it.col)); },
         onRebuild: placed => { lit = placed.filter(it => it.lh); dirty = true; },

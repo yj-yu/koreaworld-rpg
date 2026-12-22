@@ -44,7 +44,7 @@ const legendMesh = (atlas, P, U, I, name, col = [1, 1, 1], em = .7) => {
 let extP;
 const ext = (name, ...args) => {
   let o = null, dead = 0;
-  if (globalThis.document?.baseURI) (extP ||= import(/* @vite-ignore */ new URL('props-ext/sign-extras.js', document.baseURI).href)).then(m => { if (!dead) o = m[name]({ atlas: getSignAtlas(), line, legendMesh, THREE }, ...args); }, () => {});
+  if (globalThis.document?.baseURI) (extP ||= import(/* @vite-ignore */ new URL('props-ext/sign-extras.js', document.baseURI).href)).then(m => { if (!dead) o = m[name]({ atlas: getSignAtlas(), line, legendMesh, THREE, heroLandmarks: __lib.getHeroLandmarks?.() }, ...args); }, () => {});
   return { get busy() { return !!o?.busy; }, update: (...a) => o?.update(...a), dispose() { dead = 1; o?.dispose(); } };
 };
 const createRoofBillboards = host => ext('createRoofBillboards', host);

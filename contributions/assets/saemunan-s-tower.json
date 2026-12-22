@@ -1,0 +1,19 @@
+{
+  "id": "saemunan-s-tower",
+  "kind": "landmark",
+  "name": "S Tower (S타워)",
+  "files": [
+    "models/heroes/saemunan-s-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97393142954,
+    37.5698077963
+  ],
+  "notes": "Original procedural model for existing Saemunan-ro parcel -1_-1 #51, Jongno-gu, Seoul. Split glazed sides with stepped metal eaves and a south-east pad. Kept the existing 83.9 m height. Compared 20 floors and alignment against https://www.openstreetmap.org/way/223158441 (OpenStreetMap contributors), Esri World Imagery Wayback, and the surrounding street in https://commons.wikimedia.org/wiki/File:Saemunanno,_Seoul_(%EC%83%88%EB%AC%B8%EC%95%88%EB%A1%9C).JPG. Estimated window spacing, projections, floor intervals, signs, entrances, lights and roof details. The lift is for gameplay. Generated with scripts/gen-saemunan-offices.mjs. No third-party imagery, sculpture, geometry or logos embedded."
+}

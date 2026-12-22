@@ -22,6 +22,7 @@
 // 반환: { mesh, update(dt, pos), items, dispose(extra?) }, 디버그용 stats,cache 노출 제거(DECISIONS, −77B)
 // 보조: pip(x, z, pts), gridIndex(items, box), hash(x, z), key(i, j), CELL(20), CS(500)
 import * as THREE from './three-ns.js';
+import { uploadPrefix } from './instance-prefix.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hypot as Mhypot } from './hyp.js';
 export { Mhypot };
@@ -210,7 +211,11 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     // 진행 중 작업: 서명이 같으면 이어 가고, 바뀌었으면 새로 시작
     const job = hit?.job && same(hit.jobSig, sig) ? hit.job : chunkJob(tx, tz, shop, rm, sig);
     let r = {};
-    while (performance.now() < deadline && !(r = job.next()).done); // 공용 마감이 지났으면 이번 프레임엔 진행 안 함
+    // A promise or another layer cannot make progress within this tick.
+    // Let the next chunk use the remaining time until the next frame.
+    while (performance.now() < deadline && !(r = job.next()).done) {
+      if (r.value === 'wait') { budget++; break; }
+    }
     if (!r.done) { pending = true; cache.set(k, { sig: hit?.sig, items: hit?.items || null, job, jobSig: sig }); return hit?.items || null; }
     cache.set(k, { sig, items: r.value }); fresh = true;
     return r.value;
@@ -248,7 +253,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     }
     const t0 = Mfloor((x - radius) / CS), t1 = Mfloor((x + radius) / CS), u0 = Mfloor((z - radius) / CS), u1 = Mfloor((z + radius) / CS);
     for (let tz = u0; tz <= u1; tz++) for (let tx = t0; tx <= t1; tx++)
-      for (const it of chunkItems(tx, tz, shops, rms) || []) if (placed.length < maxCount && Mhypot(it.x - x, it.z - z) < (it.r || radius)) placed.push(it); // it.r: 항목별 반경(civic 담장)
+      for (const it of chunkItems(tx, tz, shops, rms) || []) if (placed.length < maxCount && Mhypot(it.x - x, it.z - z) < (it.r || radius) && !streamer.rail?.blocked(it.x,it.z,it.y)) placed.push(it); // it.r: 항목별 반경(civic 담장)
     // 반경에서 멀어진 청크 캐시는 버림
     for (const k of cache.keys()) { const [tx, tz] = k.split(','); /* [BLDG-A5ag] 문자열 대 수 비교는 수로 변환, map(Number) 생략 */ if (tx < t0 - 2 || tx > t1 + 2 || tz < u0 - 2 || tz > u1 + 2) cache.delete(k), NB.delete(k); } // 공용 입력도(다른 레이어가 아직 쓰면 다시 만듦, 결과 같음)
     if (!full && !fresh) { placed = prev; return; }
@@ -256,18 +261,26 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     held = false;
     placed.forEach((it, i) => write(it, i, mesh));
     mesh.count = placed.length;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     if (mesh.morphTexture) mesh.morphTexture.needsUpdate = true;
     mesh.computeBoundingSphere();
+    // Shops and other multi-mesh layers repartition the items themselves.
+    // A later change of opening hours can grow their batch before a draw.
+    const revision = mesh.instanceMatrix.version;
     onRebuild?.(placed, x, z, radius);
+    if (mesh.instanceMatrix.version === revision) {
+      uploadPrefix(mesh.instanceMatrix, mesh.count);
+      if (mesh.instanceColor) uploadPrefix(mesh.instanceColor, mesh.count);
+    } else {
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceColor?.clearUpdateRanges();
+    }
     bx = x; bz = z;
   }
 
   function update(dt, p) {
     if (disposed || !p || streamer.isFastFlight?.()) return;
     const nextRadius = isLowSpec() ? R_LO : R_HI;
-    const commit = streamer.committedCount;
+    const commit = streamer.committedCount + (streamer.rail?.version || 0);
     sinceRebuild += dt;
     if (nextRadius !== radius || !(Mhypot(p.x - bx, p.z - bz) < move) || (commit !== lastCommit && sinceRebuild >= 0.5)) { due = true; lastCommit = commit; sinceRebuild = 0; }
     const t = performance.now(); // 차례표: 주인은 갱신, 남은 오래된 차례표는 무효
@@ -284,7 +297,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   const api = {
     mesh, update,
     get items() { return placed; },
-    get busy() { return !disposed && (pending || due || streamer.committedCount !== lastCommit); }, // 촬영 대기(main shot)용: 배치 계산 중,재배치 예약,커밋 수 변화를 아직 못 따라잡음
+    get busy() { return !disposed && (pending || due || streamer.committedCount + (streamer.rail?.version || 0) !== lastCommit); }, // 촬영 대기(main shot)용: 배치 계산 중,재배치 예약,커밋 수 변화를 아직 못 따라잡음
     dispose() {
       if (disposed) return;
       disposed = true; if (F.tok === api) F.tok = 0; //

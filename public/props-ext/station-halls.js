@@ -155,7 +155,7 @@ export function groundMoved(probes, heightAt) {
   for (const [x, z, h] of probes || []) { const y = heightAt(x, z), g = Number.isFinite(y) ? y : 0; if (Math.abs(g - h) > PROBE_DY) return true; }
   return false;
 }
-export function createStationHalls({ THREE }, scene, heightAt) {
+export function createStationHalls({ THREE, heroLandmarks }, scene, heightAt) {
   let D = null, mesh = null, key = '', dead = 0, colls = [], retryAt = 0, probes = [], probeAt = 0;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, metalness: .05, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const coll = () => window.__game?.streamer?.collider;
@@ -187,12 +187,14 @@ export function createStationHalls({ THREE }, scene, heightAt) {
   };
   const timer = setInterval(() => { const p = window.__game?.st?.pos; if (p) api.update(p.x, p.z); }, 500);
   // [BLDG-A] V77 a hall whose row names a regional hero landmark (r[14]) is left out while the game has that landmark
-  //   (../data/world-static.json heroLandmarks, a file the game already loads); without landmark data every hall is drawn
+  //   (use the list already loaded by the game, or read it for standalone tools).
   // Shared station models only replace facade dressing. Where no chunk building
   // spans the tracks, keep the mapped hall and its walk-under collision shape.
   const keepHall = (r, ids) => !ids.has(r[14]) ||
     (r[8] < COV_MK && /^station-(ktx|city|branch)-/.test(r[14]));
-  const lmIds = fetch(new URL('../data/world-static.json', import.meta.url)).then(r => r.json()).then(j => new Set((j?.heroLandmarks || []).map(l => l.id)), () => new Set());
+  const ids = rows => new Set(rows.map(l => l.id));
+  const lmIds = heroLandmarks ? ids(heroLandmarks)
+    : fetch(new URL('../data/world-static.json', import.meta.url)).then(r => r.json()).then(j => ids(j?.heroLandmarks || []), () => new Set());
   Promise.all([fetch(new URL('station-halls.json', import.meta.url)).then(r => r.json()), lmIds]).then(([j, L]) => { if (!dead) { D = { ...j, s: j.s.filter(r => keepHall(r, L)) }; key = ''; } }, () => {});
   return api;
 }

@@ -37,7 +37,7 @@ export function createTimetable(stations,services,ground,survey) {
     return platforms(run.order[i],line).find(p=>p.trains.some(l=>l.to===run.order[i+1] &&
       (run.order[i].id!=='ov-090' || l.service.includes('sinchon-rail')===run.local)));
   }
-  return {lines,platforms,runs,locate,plan:railway.plan};
+  return {lines,platforms,runs,locate,plan:railway.plan,deck:p=>railway.plan(p.trains[0],true)};
 }
 
 export function trainAtPlatform(runs,now) {

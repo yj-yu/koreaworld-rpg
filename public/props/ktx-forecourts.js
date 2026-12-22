@@ -130,7 +130,7 @@ export function make(L) {
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [420, 260], move: 60, target: 'coll', col: true,
       compute: function* (ctx) {
         if (!isKr(o, ctx)) return [];
-        while (!ktx) yield;
+        while (!ktx) yield 'wait';
         return yield* placeSteps({ ...ctx, ktx });
       },
       write: (it, i, m) => {

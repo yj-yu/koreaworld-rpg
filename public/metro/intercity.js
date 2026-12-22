@@ -1,3 +1,5 @@
+import { clearances, routeGrid, routeHeights } from './rail-clearance-data.js';
+import { alignTracks } from './rail-clearance.js';
 import { hubPlan } from './rail-hubs.js';
 import { RAIL_DATA } from '../journey/rail-data.js';
 
@@ -95,12 +97,27 @@ export function railNetwork(origin) {
   return {stations,services,lines:railLines};
 }
 
+// Supply a stable terrain grid even if a passenger boards before
+// the national streamer starts. The city DEM still has precedence.
+let terrain;
+export function intercityGround(ground) {
+  return (x,z)=>{
+    if(!terrain) {
+      const heights=new Float32Array(routeGrid.nx*routeGrid.nz);
+      for(const row of routeHeights)
+        for(let i=1;i<row.length;i++) heights[row[0]+i-1]=row[i]/10;
+      terrain={...routeGrid,heights};
+    }
+    return ground(x,z,terrain);
+  };
+}
+
 // Sample the same centreline in either direction. Ease the last few
 // hundred metres into each station's straight, parallel platform tracks.
-export function railAlignment(a,b,line,corridors) {
+export function railAlignment(a,b,line,corridors,plans=clearances) {
   const u=a.id.slice(5),v=b.id.slice(5);
   const data=corridors[u+'-'+v], key=data?u+'-'+v:v+'-'+u;
-  const coords=corridors[key];
+  const coords=corridors[key],plan=plans[line+'/'+key];
   const nodes=[{...a,d:0}];
   let length=0;
   function append(x,z,kind) {
@@ -116,9 +133,10 @@ export function railAlignment(a,b,line,corridors) {
   // The platforms face distant Gwangmyeong. Join the surveyed tracks
   // before the first city blocks south of Seoul and Yongsan.
   const cityLead=key==='0-1' || key==='10-1';
-  const ramp=Math.min(1500,length*.4);
+  const ramp=Math.min(plan?.[0] || 1500,length*.4);
   let j=1;
   return {line,spacing:40,limit:railLines[line].maxKmh/3.6,
+    fit:plan && (points=>alignTracks(points,!data,plan)),
     sample(t) {
       const d=t*length;
       while(j<nodes.length-1 && nodes[j].d<d) j++;

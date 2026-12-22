@@ -1,0 +1,19 @@
+{
+  "id": "boramae-construction-hall",
+  "kind": "landmark",
+  "name": "Specialty Construction Hall (전문건설회관)",
+  "files": [
+    "models/heroes/boramae-construction-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.92425860417,
+    37.49208810275
+  ],
+  "notes": "Original procedural model on existing parcel -10_16 #67, Sindaebang-dong, Dongjak-gu, Seoul. The stepped upper corners, glazed centre and rooftop landing rise behind Park Square. Retained the existing 126 m height. Compared 30 floors, footprint alignment and roof arrangement against https://www.openstreetmap.org/way/166431187 (OpenStreetMap contributors), Esri World Imagery Wayback and the park view at https://commons.wikimedia.org/wiki/File:20250528_%EB%B3%B4%EB%9D%BC%EB%A7%A4%EA%B3%B5%EC%9B%90_%EC%9E%94%EB%94%94%EA%B4%91%EC%9E%A5_1.jpg. The setbacks, openings, plant, entry positions and lifts are approximations for gameplay. Generated with scripts/gen-boramae-park.mjs. No external imagery, logo art or geometry embedded."
+}
