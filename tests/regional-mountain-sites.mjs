@@ -154,7 +154,7 @@ const ctxOf = (TX, TZ) => {
   const used = [...new Set([...msrc.matchAll(/THREE\.(\w+)/g)].map(m => m[1]))];
   for (const u of used) assert.ok(members.has(u), `L.THREE.${u} is in the bundle subset`);
   assert.match(bsrc, /ext\(o, 'terminal-bays\.js'\)\), ext\(o, 'mountain-sites\.js'\)\)/);
-  assert.match(ks, /import \{ MOUNTAIN_DROP, MOUNTAIN_LOWER \} from '\.\.\/props\/mountain-sites-drop\.js';/);
+  assert.match(fs.readFileSync('src/korea-stream-deps.js', 'utf8'), /import \{ MOUNTAIN_DROP, MOUNTAIN_LOWER \} from '\.\.\/public\/props\/mountain-sites-drop\.js';/);
   console.log(`[PASS] 5. bundle: ${used.join(', ')} from L.THREE; chained; korea-stream hook`);
 }
 console.log('=== REGIONAL MOUNTAIN SITES TESTS PASSED ===');
