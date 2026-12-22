@@ -23,6 +23,7 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
   function fill(e, list) {
     const { t, use } = e, packed = use !== 'mask' && kind; if (e.size) t.dispose(); bytes -= e.size; e.size = list.reduce((a, l) => a + l.data.byteLength, 0); bytes += e.size;
     Object.assign(t, { mipmaps: list, image: { data: list[0].data, width: list[0].width, height: list[0].height }, isCompressedTexture: !!packed, isDataTexture: !packed, format: packed ? FORMAT[kind][use] : THREE.RGBAFormat });
+    t.source.dataReady = true;
     // the chip has its own copy now
     t.onUpdate = () => { for (const l of list) l.data = null; t.image.data = null; }; t.needsUpdate = true;
   }
@@ -44,7 +45,7 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
     const e = kept.get(name); if (!e || !e.users) return; e.users--; let idle = [...kept].filter(([, x]) => !x.users && x.use !== 'mask'); if (idle.length <= SPARE) return;
     idle.sort((a, b) => a[1].last - b[1].last).slice(0, idle.length - SPARE).forEach(([n, x]) => { x.gone = true; x.t.dispose(); bytes -= x.size; kept.delete(n); });
   }
-  // a lost graphics context comes back empty
-  renderer.domElement?.addEventListener?.('webglcontextrestored', () => { for (const [n, e] of kept) sized(n).then(l => { if (!e.gone) { e.size = 0; fill(e, l); } }, () => {}); });
-  return { kind, levels, open, get, drop, bytes: () => bytes, get waiting() { return asked.size; }, dispose() { helpers.forEach(w => w.terminate()); for (const { t } of kept.values()) t.dispose(); kept.clear(); } };
+  // a lost graphics context comes back empty. Until a picture is here again three makes room for it but has nothing to send.
+  const again = () => { for (const [n, e] of kept) { e.t.source.dataReady = false; sized(n).then(l => { if (!e.gone) fill(e, l); }, () => {}); } }; renderer.domElement?.addEventListener?.('webglcontextrestored', again);
+  return { kind, levels, open, get, drop, bytes: () => bytes, get waiting() { return asked.size; }, dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', again); helpers.forEach(w => w.terminate()); for (const { t } of kept.values()) t.dispose(); kept.clear(); } };
 }

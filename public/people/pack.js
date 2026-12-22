@@ -37,12 +37,14 @@ export function createShelf(base, fetcher = get) {
 }
 
 // Loads packs once, whoever asks, and forgets the ones unused for longest. room: bytes that may stay unpacked.
+// idle: ms after which a pack nobody asked for is forgotten, bodies too; the browser still has the file.
 // open: where unpacking happens, for example a worker. store(name) is the full pack, store.small(name) the light one where there is one.
-export function createStore(base, fetcher = get, { shelf = null, room = 64e6, open = openPack } = {}) {
-  const kept = new Map(), sizeOf = p => Object.values(p.a).reduce((s, x) => s + x.byteLength, 0); let held = 0;
+export function createStore(base, fetcher = get, { shelf = null, room = 64e6, idle = 0, open = openPack } = {}) {
+  const kept = new Map(), sizeOf = p => Object.values(p.a).reduce((s, x) => s + x.byteLength, 0); let held = 0, timer = 0;
+  const sweep = () => { timer = 0; const t = Date.now(); for (const [k, x] of kept) if (x.size && t - x.last >= idle) { held -= x.size; kept.delete(k); } if (kept.size) later(); }, later = () => { if (idle && !timer) timer = setTimeout(sweep, idle / 2); };
   const load = (name, small) => {
-    const key = (small ? 'small/' : '') + name; let e = kept.get(key); if (e) { kept.delete(key); kept.set(key, e); return e.pack; } // now the latest
-    e = { size: 0 }; kept.set(key, e); const mine = e;
+    const key = (small ? 'small/' : '') + name; let e = kept.get(key); if (e) { e.last = Date.now(); kept.delete(key); kept.set(key, e); return e.pack; } // now the latest
+    e = { size: 0, last: Date.now() }; kept.set(key, e); const mine = e; later();
     e.pack = (async () => {
       const list = await shelf?.ready, p = await open(await fetcher(base + (list?.path(name, 'kpl', small) ?? `${name}.kpl`))); if (p.with) p.a = { ...(await load(p.with)).a, ...p.a };
       if (kept.get(key) === mine) { held += mine.size = sizeOf(p); for (const [k, x] of kept) { if (held <= room) break; if (x === mine || !x.size || /^(body|faces|swap)/.test(k)) continue; held -= x.size; kept.delete(k); } } return p;

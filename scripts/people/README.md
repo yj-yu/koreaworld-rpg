@@ -50,8 +50,10 @@ Rules that keep the parts interchangeable:
 - A durumagi goes over baji or trousers with a plain top below it. Over a chima, or over a jeogori with its ribbon, the lower layer comes through.
 - `RECUT` in `cast.py` gives a known name the cut of a newer pattern (`sweater` is cut as `knit-easy`). Names, looks, colours and saved wardrobes stay. The patterns in `PATTERNS` are not published under their own names. To replace a garment, add a pattern there instead of a new name.
 - Shirts and blouses go inside every skirt named `skirt-*`: `overShirt()` in `shorts.js` puts the skirt over them and holds them to the body from just above the waistband down. A loose hem would come through the seated lap.
+- Under a knit, vest, cardigan, fleece or longer jacket a shirt or tee is left out from just above that hem down (`tuckedIn()` in `shorts.js`). Jackets that end at the belt are not in its list: there the tee shows, or bare skin would.
 - `lengthen()` in `drape.js` carries seated skirts and coats as far forward as the thighs of a tall person reach. Judge seated clothes only after `person.drape('sit')`, as the game does.
 - `knit-fit` is a short knit for women, made for bottoms with a high waist. Over a low waist it would leave a bare strip.
+- The hem of long trousers without a ribbed end is laid over heel and laces after the drape (`over_heels()`, `over_toes()` in `wear.py`). A leg that is too long gathers in dark round dents on the shin: take it off `lengthBonus` until one fold is left above the shoe.
 - `tuck` (0 to 1 per body point) says where a garment holds a loose top below it close to the body, so a tee goes in behind dungarees or a jacket hem instead of coming through.
 - Whoever wears a skirt, dress or tunic gets dark safety shorts under it (`public/people/shorts.js`): the upper part of the leggings, ending above the hem. Look from below, on stairs, seated and fallen, after every new skirt. Only legwear named `leggings` stands in for them.
 - A top worn over a skirt has no seated drape of its own: `tail()` in `people.js` gathers its front hem above the lap, or it hangs down between the knees.
@@ -134,6 +136,12 @@ PEOPLE_PACKS=<folder> node tests/people-loading.mjs                    # is the 
 - **Pictures** stay WebP for the download. `pictures-worker.js` packs them on the device with `squeeze.js` into what the graphics chip reads directly: BC7 and BC5 on PCs, ASTC and EAC on phones, one byte a pixel instead of four. Masks (`strand`, `eye`, `close`, `marks`, `hairline`, `weave-*`) stay plain because their channels are unrelated, and packing them shows.
 - **No long stops.** Packs are opened in the workers, and `people.make()` gives the frame back every few milliseconds. Keep new steps there short, or `await breathe()` between them.
 - **The stores of `levels.js`** must hold everybody `near` allows at once. A store that is short does not fail, people just stay coarse. `tests/people-levels.mjs` counts it with packs at hand.
+
+### Memory
+
+- The shared stores of `batch.js` live on the graphics chip only. `put()` writes into the buffer, script memory keeps no copy (79 MB on high). After a lost graphics context the stores are empty and `levels.js` has every shape built again, the closest people first.
+- The page lets go of an opened pack 15 s after somebody last asked for it (`idle` in `pack.js`). The worker keeps up to 40 MB, because it builds somebody every few seconds.
+- A function made inside `make()` in `people.js` keeps every pack of that person in memory for as long as the person lives. What stays with a person (`settle`, `dispose`) is therefore made outside of it.
 
 ### Hosting
 

@@ -99,7 +99,7 @@ def slacks(q, base, colour=(.60, .59, .57), pressed=True, pixels=2048):
             d = np.array([h.at(h.w * .5, 0), c]); S.line(n, d, .0014, -.8, soft=.0007); S.shade(n, d, .004, .86); p = c + DOWN * .019; S.fill(n, p + DOT * .0062, 1.1, np.array(colour) * .55); S.fill(n, p + DOT * .0042, -.4, np.array(colour) * .62)
         if pressed: crease(S, q, h, .10 if h.front else .22)
     waistband(S, q, None, True); w = np.ptp(q['panels']['band0'].p[:, 0]); S.line('band0', np.array([[-w / 2 + .024, 0], [-w / 2 + .024, .038]]), .0014, -1., soft=.0005); S.shade('band0', np.array([[-w / 2 + .024, 0], [-w / 2 + .024, .038]]), .004, .75, .001)
-    return finish(S, q, base, 24, .74, 1.15, weave='wool', amt=.32, fuzz=.22, rough=.88)
+    return finish(S, q, base, 11, .86, 1.08, weave='wool', amt=.32, fuzz=.22, rough=.88)
 
 
 def cotton(q, base, colour=(.62, .60, .55), pixels=2048, cargo=False, thread=(.44, .42, .38)):
@@ -122,7 +122,7 @@ def cotton(q, base, colour=(.62, .60, .55), pixels=2048, cargo=False, thread=(.4
             P = Path(box); raise_(q, n, lambda p: np.minimum(P.contains_points(p) * 1., np.clip(np.min([np.linalg.norm(p - (a + (b - a) * np.clip(((p - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)[:, None]), axis=1) for a, b in ((box[1], box[2]), (box[2], box[3]))], 0) / .012, 0, 1)), .006)
             if h.front: k = [h.along(.62, h.side), h.along(.55, h.inseam) * .0 + [h.inseam[:, 0].mean(), h.along(.62, h.side)[1]]]; k = np.array([[h.side[np.argmin(abs(h.side[:, 1] - k[0][1])), 0], k[0][1]], [h.inseam[np.argmin(abs(h.inseam[:, 1] - k[0][1])), 0], k[0][1]]]); S.line(n, k, .0014, -.7, soft=.0006); S.shade(n, k, .004, .82); S.stitches(n, k - [0, .003], thread)
     waistband(S, q, thread, True, np.array(colour) * .42)
-    return finish(S, q, base, 26, .74, 1.2, weave='twill', amt=.45, fuzz=.08, rough=.9)
+    return finish(S, q, base, 11, .86, 1.10, weave='twill', amt=.45, fuzz=.08, rough=.9)
 
 
 def track(q, base, colour=(.62, .61, .60), pixels=2048, side=None, cord=(.75, .74, .72)):

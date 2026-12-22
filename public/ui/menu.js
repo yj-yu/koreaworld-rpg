@@ -39,7 +39,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   // 한동안 여유가 있으면 거꾸로 되돌린다. 화질을 직접 고른 경우에는 반사 갱신만 늦춘다.
   let slowSaid = 0;
   const qDown = { ultra: 'high', high: 'med', med: 'low' }, aim = touch ? 28 : 33; // PC: a steady 37 to 45 fps keeps the chosen look; only clearly uneven play steps down
-  const guard = frameGuard({ aim, grace: 12, actions: {
+  const guard = frameGuard({ aim, grace: 20, actions: {
     dpr(f) {
       const r = G()?.renderer; if (s.q || !r) return null;
       const was = r.getPixelRatio(), now = Math.max(.75, was * f); if (now >= was - .01) return null;
@@ -52,7 +52,9 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       return () => { globalThis.__koopReflectSlow = 1; };
     },
     quality() {
-      const was = env.quality, to = qDown[was]; if (s.q || !to) return null;
+      // Desktop never steps the preset by itself: on the reference Mac it stalled 1.4 s (shader rebuilds), took away shop
+      // signs and shadows, and fps stayed the same because the CPU was the limit (graphics judge, 2026-12-22). Phones still may.
+      const was = env.quality, to = qDown[was]; if (s.q || !to || !touch) return null;
       // CPU bound: a lower preset still helps (shadows, detail ranges), its smaller resolution does not.
       const r = G()?.renderer, px = r?.getPixelRatio();
       env.setQuality(to, true); if (guard.cpuBound && px && r.getPixelRatio() < px) r.setPixelRatio(px);
@@ -60,10 +62,21 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       return () => { if (env.quality === to && !s.q) env.setQuality(was); }; // not automatic: its resolution comes back too
     },
   } });
+  // The guard judges the typical frame of each second (median gap and work), so a few loading or streaming
+  // hitches do not count as a slow device. Those have their own fixes (zero-hitch, sliced jobs).
+  const gaps = [], works = [], med = a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0;
+  let lastT = 0;
+  const watch = t => {
+    requestAnimationFrame(watch);
+    if (lastT && t > lastT && gaps.length < 600) { gaps.push(t - lastT); works.push(G()?.workLast || 0); }
+    lastT = t;
+  };
+  requestAnimationFrame(watch);
   setInterval(() => {
     const g = G(); if (g) g.frameGuard = guard;
+    const gap = med(gaps), work = med(works); gaps.length = works.length = 0;
     if (g?.renderer?.ownsPace) return; // the WebGPU renderer steps its own tiers (src/webgpu/light/tiers.js)
-    guard.sample(D.hidden ? 0 : window.__fps, g?.workMs || 0, st.fpsCap || 0);
+    guard.sample(D.hidden || !gap ? 0 : 1000 / gap, work, st.fpsCap || 0);
   }, 1e3);
   apply();
 

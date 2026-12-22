@@ -460,6 +460,14 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
     return rt;
   }
   let scene = worldTarget(0), hdrSamples, hdr = false;
+  // setSize() leaves the depth texture at its old size until the target is bound. The street capture below runs before that and reads the depth
+  // through the river mirror: storage of the old size was made then, could not grow or shrink any more, and the whole picture stayed black.
+  function fitDepth(width, height) {
+    const depth = scene.depthTexture, image = depth.image;
+    if (image.width === width && image.height === height) return;
+    image.width = width; image.height = height;
+    depth.needsUpdate = true;
+  }
   function supportedSamples() {
     if (!bounce) return 0;
     const gl = renderer.getContext();
@@ -601,6 +609,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
       const resized = scene.width !== width || scene.height !== height || cinematic !== !!glow;
       setCinematic(cinematic);
       scene.setSize(width, height);
+      fitDepth(width, height);
       sparse.value = !indoor && lighting?.update() === true;
       if (!indoor && cinematic && city?.coverAt && !meadow) meadow=createMeadow(T,camera,city);
       meadow?.update(!indoor && cinematic && !city.env.cutaway);
@@ -626,6 +635,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
           setCinematic(true);
           resetHistory(width,height);
           scene.setSize(width,height);
+          fitDepth(width,height);
           renderer.setRenderTarget(scene);
           if (!complete()) return false;
         }

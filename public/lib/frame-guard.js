@@ -17,19 +17,23 @@
 // grace: measured seconds ignored at the start (loading and first shader builds).
 export function frameGuard({ aim = 30, actions = {}, slowFor = 3, settle = 4, upAfter = 20, maxWait = 320, grace = 0 } = {}) {
   const stack = [];
-  let slow = 0, calm = 0, since = 1e9, wait = upAfter, lastUp = -1e9, t = 0, dprSteps = 0;
+  let slow = 0, calm = 0, since = 1e9, wait = upAfter, lastUp = -1e9, t = 0, dprSteps = 0, noQuality = -1, trial = null;
+  let lastFps = 0;
   const state = { cpuBound: false, steps: stack, get wait() { return wait; } };
 
   function down(cpu) {
     const tries = [];
     if (!cpu && dprSteps < 2 && actions.dpr) tries.push(['dpr', () => actions.dpr(.88)]);
     if (actions.reflect && !stack.some(s => s[0] === 'reflect')) tries.push(['reflect', actions.reflect]);
-    if (actions.quality) tries.push(['quality', actions.quality]);
+    // When the CPU is the limit a lower preset helps little and costs a lot of the picture:
+    // at most one preset step, kept only if it really raised the frame rate (see the trial below).
+    if (actions.quality && t >= noQuality && !(cpu && stack.some(s => s[0] === 'quality'))) tries.push(['quality', actions.quality]);
     for (const [name, act] of tries) {
       const undo = act();
       if (!undo) continue;
       if (name === 'dpr') dprSteps++;
       stack.push([name, undo, t]);
+      if (name === 'quality' && cpu) trial = { fps: lastFps, at: t };
       return name;
     }
     return null;
@@ -50,6 +54,14 @@ export function frameGuard({ aim = 30, actions = {}, slowFor = 3, settle = 4, up
     if (!(fps > 0)) { slow = calm = 0; return null; }
     if (grace > 0) { grace--; return null; }
     const goal = cap ? Math.min(aim, cap * .9) : aim, frame = 1000 / fps;
+    // A preset step taken while CPU bound must raise the frame rate by a tenth, or it is undone and
+    // not tried again for five minutes.
+    if (trial && t - trial.at >= settle + 2) {
+      const top = stack[stack.length - 1], ok = fps >= trial.fps * 1.1;
+      trial = null;
+      if (!ok && top?.[0] === 'quality') { up(); noQuality = t + 300; since = 0; slow = 0; lastFps = fps; return '+quality'; }
+    }
+    lastFps = fps;
     state.cpuBound = work > .7 * frame;
     // A display held at 30 Hz (Low Power Mode, battery saver) with little work per frame is not slow.
     const held = fps >= 28.5 && fps <= 31.5 && work < .5 * frame;

@@ -7,7 +7,8 @@ const c01 = x => Math.min(1, Math.max(0, x)), lerp = (a, b, k) => a + (b - a) * 
 const KINDS = ['blink', 'smile', 'open', 'round', 'brows', 'frown', 'sad'], POINTS = 4096;
 export const MOODS = ['smile', 'open', 'round', 'frown', 'sad', 'brows', 'blink', 'talk'];
 
-export function createMoves(THREE, faces, body) {
+// What the packs say about moving faces. On its own, so that nothing below keeps the packs in memory.
+function readMoves(THREE, faces, body) {
   const index = new Uint16Array(body.a.position.length / 3).fill(65535), was = body.a.position, tris = body.a['skin.t'].map(i => body.a['skin.from'][i]), flat = normals(was, tris), half = toHalf;
   const data = new Uint16Array(256 * (POINTS * KINDS.length * 2 / 256) * 4); let count = 0;
   for (const k of KINDS) for (const i of faces.a[`expression.${k}.i`]) if (index[i] === 65535) index[i] = count++;
@@ -18,6 +19,10 @@ export function createMoves(THREE, faces, body) {
   });
   const uMoves = { value: new THREE.DataTexture(data, 256, data.length / 1024, THREE.RGBAFormat, THREE.HalfFloatType) }; uMoves.value.needsUpdate = true;
   const own = was.slice(), form = `form.fair-${body.sex || 'f'}`; faces.a[`${form}.i`].forEach((b, j) => { for (let c = 0; c < 3; c++) own[b * 3 + c] += faces.a[form][j * 3 + c]; }); const gap = opening(body, own);          // the blink was measured on this face
+  return { index, uMoves, gap };
+}
+export function createMoves(THREE, faces, body) {
+  const { index, uMoves, gap } = readMoves(THREE, faces, body);
   return {
     // marks which points of a part of the body can move
     tag(geometry, from) { geometry.setAttribute('point', new THREE.BufferAttribute(from.map ? Uint16Array.from(from, i => index[i]) : from, 1)); return geometry; },

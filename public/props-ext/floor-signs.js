@@ -99,6 +99,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   let mesh = null, key = '', job = null, raf = 0, dead = false;
   const color = new THREE.Color(), rgb = (hex, k = 1) => { color.set(hex); return [color.r * k, color.g * k, color.b * k]; };
   const white = [0, 0], cell = [0, 0, 0, 0], ray = new THREE.Raycaster();
+  ray.layers.enable(27); // models drawn together by app-ext/block-draw.js
 
   // Flat rectangle facing (nx, nz), d in front of (x, z), from x0 to x1 to the right as the viewer sees it.
   function quad(B, x, z, nx, nz, d, x0, x1, y0, y1, uv, col, em) {

@@ -51,3 +51,23 @@ export function overShirt(skirt, body) {
   const hides = skirt.a.hides.map((h, b) => (under(b) > .012 ? (h | 4) & ~8 : h));             // 4: what is under it is not seen, 8: it is
   const p = { ...skirt, layer: 1.95, a: { ...skirt.a, tuck, hides } }; worn.set(skirt, p); return p;
 }
+
+// A shirt or tee under a knit or closed jacket is tucked into the trousers: from a little above the hem of what is worn over it down
+// it is left out, or it comes through that hem on a broad body. An open blazer or coat shows its shirt and a jacket that ends at the belt its tee, so those do not count.
+const CLOSED = /^(sweater|sweatshirt|hoodie$|knit-|vest-knit|vest$|cardigan|fleece|jacket-varsity|puffer-light|track-top)/, INNER = /^(shirt|blouse|police-shirt|tee|tank|polo)/, INSIDE = .06, BELT = .03; // metres above the hem, metres below the top of the trousers
+const ARM = /Arm|Hand|Wrist|Thumb|Index|Middle|Ring|Pinky|Finger/;
+const hems = new WeakMap(); // garment: its lowest point on each side of the trunk
+function hem(p, body) {
+  if (hems.has(p)) return hems.get(p); const at = p.a.position, arm = body.bones.map(n => ARM.test(n)), low = new Float32Array(SIDES).fill(9);
+  for (let i = 0; i < at.length; i += 3) if (!arm[p.a.joints[i / 3 * 4]]) { const k = sideOf(at[i], at[i + 2]); low[k] = Math.min(low[k], at[i + 1]); }
+  hems.set(p, low); return low;
+}
+const sideOf = (x, z) => Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) * SIDES) % SIDES;
+export function tuckedIn(t, p, pieces, body) {
+  if (!INNER.test(p.name)) return t; const over = pieces.filter(o => o.layer > p.layer && CLOSED.test(o.name)), legs = pieces.filter(o => o.layer <= 1 && !o.shorts && !/leggings/.test(o.name)); if (!over.length || !legs.length) return t;
+  const waist = new Float32Array(SIDES).fill(-9); for (const { a: { position: q } } of legs) for (let i = 0; i < q.length; i += 3) { const k = sideOf(q[i], q[i + 2]); waist[k] = Math.max(waist[k], q[i + 1]); }
+  const at = p.a.position, arm = body.bones.map(n => ARM.test(n)), rims = over.map(o => hem(o, body)), rim = Array.from(waist, (_, k) => Math.min(...rims.map(r => r[k]))), n = at.length / 3, gone = new Uint8Array(n);
+  if (rim.some((y, k) => y < 9 && waist[k] - y < BELT * 2)) return t;                     // a jacket that ends at the belt: the tee below it may show, bare skin may not
+  for (let i = 0; i < n; i++) if (!arm[p.a.joints[i * 4]]) { const k = sideOf(at[i * 3], at[i * 3 + 2]), y = rim[k]; gone[i] = y < 9 && at[i * 3 + 1] < Math.min(y + INSIDE, waist[k] - BELT); }
+  const keep = []; for (let i = 0; i < t.length; i += 3) if (!(gone[t[i]] || gone[t[i + 1]] || gone[t[i + 2]])) keep.push(t[i], t[i + 1], t[i + 2]); return keep;
+}

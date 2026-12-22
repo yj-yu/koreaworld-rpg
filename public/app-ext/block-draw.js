@@ -1,0 +1,397 @@
+// The modelled blocks around Gangnam station in four draws instead of four or five for each block.
+//
+// Every block has the same kinds of parts (stone, window frames and recessed lights, glass, screens) with the same shader. Only its
+// picture sheet, its place and a few numbers differ. Here the parts of one kind share one multi-draw. The sheets are the layers of one
+// array texture, and the numbers are read from a table by the part being drawn. The shader text is the one the part's own material
+// makes (src/surface-highlights.js, and snow on top of it), so a change there arrives here by itself.
+//
+// The models stay in the scene on layer HIDDEN: signs, snow, shadows and rays go on reading them. A model that has just arrived draws
+// itself until the next batch is ready, and one that turns transparent takes its parts back.
+// globalThis.__koopBlocks.enabled = false gives every part back, to compare pictures.
+export const HIDDEN = 27;
+const KIND = { 'Window frames': 'frames', 'Recessed lights': 'frames', Masonry: 'stone', 'Sky glazing': 'glass', 'Station screens': 'screens' };
+const NAME = /^lm-near-gangnam-(?!.*street$)/, WAIT = 1500, SLICE = 1.5, AT_LEAST = 3, REACH = 600;
+// Attributes only one kind has, with their size. Where a block lacks one it reads 0.
+const EXTRA = { glass: { aPane: 4 }, stone: { aSoil: 1 } };
+
+const HOOKS = { v: ['common', 'uv_vertex', 'beginnormal_vertex', 'begin_vertex', 'project_vertex', 'worldpos_vertex', 'fog_vertex'],
+  f: ['common', 'map_fragment', 'color_fragment', 'roughnessmap_fragment', 'metalnessmap_fragment', 'normal_fragment_begin', 'normal_fragment_maps', 'emissivemap_fragment',
+    'lights_physical_fragment', 'lights_fragment_begin', 'lights_fragment_maps', 'lights_fragment_end', 'aomap_fragment', 'opaque_fragment', 'tonemapping_fragment', 'colorspace_fragment', 'fog_fragment'] };
+const stub = list => list.map(k => `#include <${k}>`).join('\n');
+
+// What a material's shader change adds, and the values it brings.
+export function probe(m, renderer) {
+  const s = { uniforms: {}, vertexShader: stub(HOOKS.v), fragmentShader: stub(HOOKS.f), defines: {} };
+  m.onBeforeCompile(s, renderer);
+  return { text: s.vertexShader + '\n//\n' + s.fragmentShader, uniforms: s.uniforms };
+}
+const flat = v => typeof v === 'number' || typeof v === 'boolean' ? [+v] : ArrayBuffer.isView(v) || Array.isArray(v) ? [...v] : v?.isVector2 || v?.isVector3 || v?.isVector4 || v?.isColor ? v.toArray() : null;
+const same = (a, b) => a === b || a.value === b.value || (x => x && x.every((v, i) => v === flat(b.value)[i]))(flat(a.value));
+
+// The values that differ between the parts become tables read by part number. Returns null when one cannot (two textures, say).
+export function tables(probes) {
+  const out = {};
+  for (const k of Object.keys(probes[0].uniforms)) {
+    const all = probes.map(p => p.uniforms[k]);
+    if (all.some(u => !u)) return null;
+    if (all.every(u => same(all[0], u))) continue;
+    const rows = all.map(u => flat(u.value));
+    if (rows.some(r => !r || r.length !== rows[0].length)) return null;
+    out[k] = rows;
+  }
+  return out;
+}
+// uniform vec2 a,b[3]; -> a becomes a[N], b becomes b[3 * N], and every use picks the part's own.
+export function tabulate(code, names, n) {
+  for (const name of names) {
+    let per = 1, found = false;
+    code = code.replace(/uniform\s+(?:(highp|mediump|lowp)\s+)?(\w+)\s+([^;]+);/g, (all, p = '', type, list) => {
+      const items = list.split(','), at = items.findIndex(v => v.trim().replace(/\s*\[.*/, '') === name);
+      if (at < 0) return all;
+      found = true;
+      const [own] = items.splice(at, 1);
+      per = +(own.match(/\[\s*(\d+)\s*\]/)?.[1] || 1);
+      return (items.length ? `uniform ${p} ${type} ${items.join(',')};` : '') + `uniform ${p} ${type} @@${name}[${per * n}];`;
+    });
+    if (!found) continue;
+    const word = new RegExp(`(?<!@@)\\b${name}\\b(\\s*\\[)?`, 'g');
+    code = code.replace(word, (_, open) => open ? `@@${name}[blockId*${per}+` : `@@${name}[blockId]`).replaceAll('@@' + name, name);
+  }
+  return code;
+}
+
+const DECLARE = n => `
+uniform highp sampler2DArray blockSheets;
+uniform vec4 blockPart[${n}];
+uniform float blockSun[${n}];
+flat in int blockId;
+vec4 blockTexel(vec2 at){return texture(blockSheets,vec3(at,blockPart[blockId].x));}
+vec4 blockTexel(vec2 at,float lod){return textureLod(blockSheets,vec3(at,blockPart[blockId].x),lod);}
+`;
+// n: size of the tables. lit: the emissive picture has its own coordinates (uv1).
+export function blockShader(shader, C, names, n, lit) {
+  const id = '#ifdef USE_BATCHING\nblockId=int(getIndirectIndex(gl_DrawID));\n#else\nblockId=0;\n#endif\n';
+  shader.vertexShader = tabulate(shader.vertexShader, names, n)
+    .replace('#include <common>', `#include <common>\nflat out int blockId;\nuniform vec4 blockUv[${n}],blockUv1[${n}];\n`)
+    .replace('#include <uv_vertex>', id + `#ifdef USE_MAP
+vMapUv=uv*blockUv[blockId].xy+blockUv[blockId].zw;
+#endif
+#ifdef USE_EMISSIVEMAP
+vEmissiveMapUv=${lit ? 'uv1' : 'uv'}*blockUv1[blockId].xy+blockUv1[blockId].zw;
+#endif
+`);
+  let f = tabulate(shader.fragmentShader, names, n);
+  for (const k of ['map_fragment', 'emissivemap_fragment', 'roughnessmap_fragment', 'metalnessmap_fragment']) f = f.replace(`#include <${k}>`, () => C[k]);
+  shader.fragmentShader = f
+    .replace(/#include <(emissive)?map_pars_fragment>/g, '')
+    .replace(/texture(?:2D|Lod)\s*\(\s*(?:map|emissiveMap)\s*,/g, 'blockTexel(')
+    .replace(/textureSize\s*\(\s*(?:map|emissiveMap)\s*,\s*0\s*\)/g, 'textureSize(blockSheets,0).xy')
+    .replace(/uniform\s+vec3\s+emissive\s*;/, '')
+    .replace(/\bemissive\b/g, 'vec3(blockPart[blockId].y)')
+    .replace(/(float\s+roughnessFactor\s*=\s*)roughness\s*;/, '$1blockPart[blockId].z;')
+    .replace(/(float\s+metalnessFactor\s*=\s*)metalness\s*;/, '$1blockPart[blockId].w;')
+    // Lit glass and screens take no shadow, the frames around them do.
+    .replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n#define receiveShadow (blockSun[blockId]>.5)\n')
+    .replace('#include <common>', '#include <common>' + DECLARE(n));
+}
+
+const typed = a => (a.isInterleavedBufferAttribute ? a.data.array : a.array);
+const shape = a => a && a.itemSize + typed(a).constructor.name + a.normalized;
+// Copy one attribute into a page, `wide` numbers for each corner (four-byte steps suit the graphics chip).
+function* fill(dst, at, wide, a) {
+  const src = typed(a), step = a.isInterleavedBufferAttribute ? a.data.stride : a.itemSize, from = a.isInterleavedBufferAttribute ? a.offset : 0, n = a.itemSize;
+  for (let i = 0; i < a.count; i++) {
+    const s = from + i * step, d = (at + i) * wide;
+    for (let k = 0; k < n; k++) dst[d + k] = src[s + k];
+    if ((i & 4095) === 4095) yield;
+  }
+}
+
+export function createBlockDraw({ THREE, scene, renderer }) {
+  const props = renderer.properties;
+  // Only the WebGL renderer with real multi-draw gains from this. Everywhere else the models keep drawing themselves.
+  if (!props?.get || !renderer.copyTextureToTexture || !renderer.extensions?.has?.('WEBGL_multi_draw')) return null;
+  const C = THREE.ShaderChunk, probes = new WeakMap(), origin = new THREE.Vector3();
+  const m4 = new THREE.Matrix4(), back = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), eye = new THREE.Vector3();
+  let pages = [], sheets = null, job = null, seen = '', since = 0, dead = false, enabled = true;
+
+  const read = m => {
+    let p = probes.get(m);
+    if (p?.from !== m.onBeforeCompile) { p = probe(m, renderer); p.from = m.onBeforeCompile; probes.set(m, p); }
+    return p;
+  };
+  const straight = t => { if (t.matrixAutoUpdate) t.updateMatrix(); const e = t.matrix.elements; return Math.abs(e[1]) + Math.abs(e[3]) < 1e-9; };
+  const size = t => t && (t.source.card || t.image); // lib/picture-release.js: reading `image` would count as an upload
+  // Parts that still cast their own shadow wait for app-ext/lm-shadow.js to take that over.
+  function fits(o) {
+    const m = o.material, g = o.geometry, a = g?.attributes, t = m?.map, img = size(t);
+    if (!KIND[m?.name] || !o.isMesh || o.isInstancedMesh || o.castShadow && renderer.shadowMap?.enabled || !m.isMeshStandardMaterial || !g.index || m.vertexColors || m.transparent || m.flatShading) return false;
+    if (!img?.width || img.width !== img.height || t.isCompressedTexture || t.flipY || t.premultiplyAlpha || !straight(t) || t.channel) return false;
+    const e = m.emissiveMap;
+    if (e && (e.source !== t.source || !straight(e) || !a[e.channel ? 'uv' + e.channel : 'uv'] || e.channel > 1)) return false;
+    return m.emissive.r === m.emissive.g && m.emissive.g === m.emissive.b && m.color.getHex() === 0xffffff && m.side === THREE.FrontSide
+      && typed(a.position).length > 0 && g.index.array.length > 0 && a.normal && a.uv && g.drawRange.start === 0 && g.drawRange.count === Infinity;
+  }
+  // Models are fetched up to 270 m before they are due (landmarks-meta.json: near 586 to 688 m, less on slow machines). Until then
+  // they cost nothing here. One that has joined stays until its model leaves.
+  const met = new WeakSet();
+  function find() {
+    const out = [], me = globalThis.__game?.camera?.position;
+    if (enabled) for (const near of scene.getObjectByName('seoul-hero-landmarks')?.children || []) {
+      if (!NAME.test(near.name) || !near.visible && !met.has(near) && !(me && Math.hypot(near.position.x - me.x, near.position.z - me.z) < REACH * (globalThis.__game.env?.quality === 'low' ? .6 : 1))) continue;
+      met.add(near);
+      for (const o of near.children) if (fits(o)) out.push(o);
+    }
+    return out;
+  }
+
+  // An array texture made here, for three to bind and never to fill: it has no version of its own.
+  function adopt(tex, handle, like) {
+    const gl = renderer.getContext(), T = gl.TEXTURE_2D_ARRAY, p = props.get(tex), any = renderer.extensions.get?.('EXT_texture_filter_anisotropic');
+    p.__webglTexture = handle; p.__webglInit = true; p.__version = tex.version;
+    renderer.state.bindTexture(T, handle);
+    gl.texParameteri(T, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(T, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    if (any && like.anisotropy > 1) gl.texParameterf(T, any.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(like.anisotropy, renderer.capabilities.getMaxAnisotropy()));
+    renderer.state.unbindTexture();
+    tex.addEventListener('dispose', () => { gl.deleteTexture(handle); props.remove(tex); });
+  }
+  // Array texture with one layer for each sheet. Layers of blocks that left are given to new ones. Where lib/tex-pack.js packs the
+  // game's pictures (a quarter of the memory), the layers are packed as well, and a sheet that would lose too much stays out.
+  function* layers(list) {
+    const want = new Map(list.map(o => [o.material.map.source, o.material.map])), first = [...want.values()][0], wide = size(first).width;
+    let table = sheets;
+    if (!table || table.size !== wide || [...want.keys()].filter(s => !table.at.has(s) && !table.bad.has(s)).length > table.free().length) {
+      const depth = want.size, tex = new THREE.DataTexture(null, wide, wide);
+      Object.assign(tex, { isDataTexture: false, isDataArrayTexture: true, layerUpdates: new Set(), clearLayerUpdates() {}, wrapR: 1001, unpackAlignment: 4, flipY: false, generateMipmaps: true, mipmapsAutoUpdate: false });
+      for (const k of ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'colorSpace', 'format', 'type']) tex[k] = first[k];
+      tex.image = { data: null, width: wide, height: wide, depth }; tex.source.dataReady = false;
+      const pack = first.wrapS === 1000 && first.wrapT === 1000 && first.minFilter === 1008 && Number.isInteger(Math.log2(wide)) && renderer.texPack?.array?.(wide, depth, first.colorSpace === 'srgb');
+      if (pack) adopt(tex, pack.tex, first); else tex.needsUpdate = true;
+      table = { tex, pack, bad: new Set(), size: wide, at: new Map(), depth, used: new Set(), free: () => [...Array(depth).keys()].filter(i => !table.used.has(i)) };
+      yield;
+    }
+    let fresh = 0;
+    for (const [source, map] of want) {
+      if (table.at.has(source) || table.bad.has(source)) continue;
+      while (source.card && !source.card.load(true)) yield true;
+      const layer = table.free()[0];
+      table.used.add(layer); table.at.set(source, layer);
+      if (table.pack) {
+        const one = table.pack.put(map, layer);
+        do yield true; while (!one.done());
+        if (!one.finish()) { table.used.delete(layer); table.at.delete(source); table.bad.add(source); }
+        continue;
+      }
+      renderer.initTexture(map); // the copy is made on the card, from this very texture object: a sheet its sibling brought up is not enough
+      renderer.copyTextureToTexture(map, table.tex, null, new THREE.Vector3(0, 0, layer));
+      fresh++; yield;
+    }
+    if (fresh) {
+      const gl = renderer.getContext();
+      renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, props.get(table.tex).__webglTexture);
+      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+      renderer.state.unbindTexture();
+      yield;
+    }
+    return table;
+  }
+
+  const inView = e => e.mesh.parent?.visible;
+  // The page is painted after the parts on show. One that is out of view may lag behind (`ready` leaves it out) and joins later.
+  function paint(page) {
+    const { items } = page, text = read((items.find(inView) || items[0]).mesh.material).text, ready = items.filter(e => read(e.mesh.material).text === text);
+    if (items.some(e => inView(e) && !ready.includes(e))) return null;
+    const first = ready[0].mesh.material, differ = tables(ready.map(e => read(e.mesh.material))), lamp = items.find(e => e.mesh.material.emissiveMap)?.mesh.material;
+    if (!differ || items.some(e => e.mesh.material.emissiveMap && e.mesh.material.emissiveMap.channel !== lamp.emissiveMap.channel)) return null;
+    const n = Math.ceil(items.length / 16) * 16, names = Object.keys(differ);
+    const m = new THREE.MeshStandardMaterial({ roughness: first.roughness, metalness: first.metalness, envMapIntensity: first.envMapIntensity, side: first.side });
+    m.name = 'block ' + page.kind;
+    m.defines = { ...first.defines };
+    // Placeholders: they switch the picture code on and are never read.
+    m.map = page.blank; if (lamp) m.emissiveMap = lamp.emissiveMap.channel ? page.blank1 : page.blank;
+    const values = { blockSheets: { value: page.table.tex }, blockPart: { value: page.parts }, blockSun: { value: page.suns }, blockUv: { value: page.uvs }, blockUv1: { value: page.uvs1 } };
+    for (const k of names) { const w = differ[k][0].length, v = new Float32Array(w * n); differ[k].forEach((r, i) => v.set(r, ready[i].i * w)); values[k] = { value: v }; }
+    const change = first.onBeforeCompile;
+    m.onBeforeCompile = (shader, r) => { change.call(first, shader, r); Object.assign(shader.uniforms, values); blockShader(shader, C, names, n, !!lamp?.emissiveMap.channel); };
+    const key = page.kind + n + names + text;
+    m.customProgramCacheKey = () => key;
+    return { m, text, ready };
+  }
+  // Submit the shader and wait for the driver, so that no frame does.
+  function* ready(mesh) {
+    renderer.compile(mesh, globalThis.__game?.camera || new THREE.PerspectiveCamera(), scene);
+    const t0 = performance.now();
+    for (;;) { const p = props.get(mesh.material).currentProgram; if (!p?.isReady || p.isReady() || performance.now() - t0 > 6000) return; yield true; }
+  }
+
+  function* build(list) {
+    const table = yield* layers(list), made = [];
+    const home = new THREE.Vector3().setFromMatrixPosition(list[0].matrixWorld);
+    for (const kind of new Set(list.map(o => KIND[o.material.name]))) {
+      let own = list.filter(o => KIND[o.material.name] === kind);
+      const extra = EXTRA[kind] || {}, uv1 = own.some(o => o.material.emissiveMap?.channel === 1), names = ['position', 'normal', 'uv', ...(uv1 ? ['uv1'] : [])];
+      const like = names.map(k => shape(own[0].geometry.attributes[k])).join();
+      own = own.filter(o => table.at.has(o.material.map.source) && names.map(k => shape(o.geometry.attributes[k])).join() === like && size(o.material.map).width === table.size);
+      if (own.length < AT_LEAST) continue;
+      let nv = 0, ni = 0;
+      const items = own.map(mesh => { const g = mesh.geometry, e = { mesh, base: nv, first: ni, count: g.index.count, on: false, soil: -1 }; nv += g.attributes.position.count; ni += e.count; return e; });
+      const g = new THREE.BufferGeometry(), index = new (nv > 65535 ? Uint32Array : Uint16Array)(ni);
+      for (const k of names) {
+        const a = own[0].geometry.attributes[k], wide = a.itemSize === 3 && typed(a).BYTES_PER_ELEMENT < 4 ? 4 : a.itemSize, array = new (typed(a).constructor)(nv * wide);
+        for (const e of items) yield* fill(array, e.base, wide, e.mesh.geometry.attributes[k]);
+        g.setAttribute(k, new THREE.BufferAttribute(array, wide, a.normalized));
+      }
+      for (const [k, wide] of Object.entries(extra)) {
+        const array = new Float32Array(nv * wide);
+        for (const e of items) if (e.mesh.geometry.attributes[k]) yield* fill(array, e.base, wide, e.mesh.geometry.attributes[k]);
+        g.setAttribute(k, new THREE.BufferAttribute(array, wide));
+      }
+      for (const e of items) { const src = e.mesh.geometry.index.array; for (let i = 0; i < e.count; i++) { index[e.first + i] = src[i] + e.base; if ((i & 8191) === 8191) yield; } }
+      g.setIndex(new THREE.BufferAttribute(index, 1));
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3000); // each part is tested by itself
+      // Free the copies in main memory once they are on the graphics chip. aSoil stays: it is measured later, block by block.
+      for (const [k, a] of [...Object.entries(g.attributes), ['', g.index]]) if (k !== 'aSoil') a.onUpload(function () { this.array = new this.array.constructor(0); });
+      const n = Math.ceil(items.length / 16) * 16, blank = new THREE.DataTexture(new Uint8Array(4), 1, 1), blank1 = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+      blank1.channel = 1;
+      const page = { kind, items, table, blank, blank1, parts: new Float32Array(n * 4), suns: new Float32Array(n), uvs: new Float32Array(n * 4), uvs1: new Float32Array(n * 4),
+        places: new THREE.DataTexture(new Float32Array(4 * n * 4 * 4), 16, n, 1023, 1015), order: new THREE.DataTexture(new Uint32Array(n), n, 1, 1029, 1014), live: false, wide: index.BYTES_PER_ELEMENT };
+      // 16 texels wide: four parts in a row, more rows than needed
+      items.forEach((e, i) => {
+        const m = e.mesh.material, put = (dst, t) => { if (!t) return; const q = t.matrix.elements; dst.set([q[0], q[4], q[6], q[7]], i * 4); };
+        put(page.uvs, m.map); put(page.uvs1, m.emissiveMap); page.parts.set([table.at.get(m.map.source), 0, m.roughness, m.metalness], i * 4); page.suns[i] = +e.mesh.receiveShadow;
+        if (!e.mesh.geometry.boundingSphere) e.mesh.geometry.computeBoundingSphere();
+        e.ball = new THREE.Sphere(); e.d = 0; e.i = i; e.place = new Float64Array(16).fill(NaN);
+      });
+      const look = paint(page);
+      if (!look) { g.dispose(); continue; }
+      page.text = look.text; page.ready = look.ready; page.queue = [...items];
+      const mesh = page.mesh = Object.assign(new THREE.Mesh(g, look.m), {
+        name: 'gangnam-blocks-' + kind, isBatchedMesh: true, frustumCulled: false, receiveShadow: true, castShadow: false,
+        _matricesTexture: page.places, _indirectTexture: page.order, _colorsTexture: null,
+        _multiDrawStarts: new Int32Array(n), _multiDrawCounts: new Int32Array(n), _multiDrawCount: 0, raycast() {},
+        onBeforeRender: (r, s, camera) => draw(page, r, camera),
+      });
+      mesh.position.copy(home); mesh.updateMatrixWorld();
+      yield* ready(mesh);
+      scene.add(mesh); made.push(page); // still draws nothing, but its data goes up
+      yield true; yield true;
+    }
+    return { table, made };
+  }
+
+  function draw(page, r, camera) {
+    const { mesh, items, queue, parts } = page;
+    let n = 0;
+    if (page.live) {
+      frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      let moved = false;
+      for (const e of items) {
+        const o = e.mesh, m = o.material;
+        e.d = Infinity;
+        if (!e.on || !o.visible || !o.parent?.visible) continue;
+        const w = o.matrixWorld.elements;
+        if (w[13] !== e.place[13] || w[12] !== e.place[12] || w[14] !== e.place[14] || w[0] !== e.place[0]) {
+          e.place.set(w); e.ball.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+          back.copy(mesh.matrixWorld).invert(); m4.multiplyMatrices(back, o.matrixWorld).toArray(page.places.image.data, e.i * 16); moved = true;
+        }
+        if (!frustum.intersectsSphere(e.ball) || r.occluded?.(o, camera)) continue;
+        e.d = e.ball.center.distanceTo(eye) - e.ball.radius;
+        parts[e.i * 4 + 1] = m.emissiveMap ? m.emissive.r * m.emissiveIntensity : 0;
+      }
+      if (moved) page.places.needsUpdate = true;
+      queue.sort((a, b) => a.d - b.d); // near ones first: what they cover is not shaded again
+      const ids = page.order.image.data;
+      let changed = false;
+      for (const e of queue) {
+        if (e.d === Infinity) break;
+        if (ids[n] !== e.i) { ids[n] = e.i; changed = true; }
+        mesh._multiDrawStarts[n] = e.first * page.wide; mesh._multiDrawCounts[n++] = e.count;
+      }
+      if (changed) page.order.needsUpdate = true;
+    }
+    mesh._multiDrawCount = n;
+  }
+
+  const give = (e, on) => {
+    if (e.on === on) return;
+    e.on = on; e.mesh.layers.set(on ? HIDDEN : 0);
+    const card = e.mesh.material.map?.source.card;
+    if (card && !on) card.away = false; // it needs its own sheet again
+  };
+  function drop(page) {
+    for (const e of page.items) if (e.mesh.parent) give(e, false);
+    page.mesh?.removeFromParent(); page.mesh?.geometry.dispose(); page.mesh?.material.dispose(); page.places.dispose(); page.order.dispose(); page.blank.dispose(); page.blank1.dispose();
+  }
+  function finish({ table, made }) {
+    const old = pages;
+    if (sheets && sheets !== table) sheets.tex.dispose();
+    sheets = table; pages = made;
+    for (const p of old) drop(p);
+    for (const p of made) { p.live = true; for (const e of p.items) if (p.ready.includes(e) && fits(e.mesh)) give(e, true); }
+    // The models no longer need their own copies on the graphics chip. They come back by themselves when one is drawn again.
+    const kept = new Set(sheets.at.keys());
+    for (const s of kept) if (!made.some(p => p.items.some(e => e.mesh.material.map?.source === s))) { sheets.used.delete(sheets.at.get(s)); sheets.at.delete(s); }
+    const all = made.flatMap(p => p.items), single = new Set(all.filter(e => !e.on).map(e => e.mesh.material.map?.source));
+    for (const { on, mesh } of all) if (on) {
+      const m = mesh.material, card = m.map.source.card;
+      mesh.geometry.dispose();
+      if (single.has(m.map.source)) continue; // another part still draws with this sheet
+      m.map.dispose(); m.emissiveMap?.dispose();
+      if (card) card.away = true;
+    }
+  }
+
+  // Snow and rain change the parts' materials one after another. Once all those in view have changed, so does their page.
+  function* repaint(page) {
+    const look = paint(page);
+    if (!look) return;
+    const stand = Object.assign(new THREE.Mesh(page.mesh.geometry, look.m), { isBatchedMesh: true, receiveShadow: true, _matricesTexture: page.places, _indirectTexture: page.order, _colorsTexture: null });
+    yield* ready(stand);
+    if (!pages.includes(page)) return look.m.dispose();
+    const old = page.mesh.material; page.mesh.material = look.m; page.text = look.text; page.ready = look.ready; old.dispose();
+    for (const e of page.items) if (!page.ready.includes(e)) give(e, false);
+  }
+
+  function run(steps, done) {
+    let hold = false;
+    job = () => {
+      const t0 = performance.now();
+      try {
+        do { const r = steps.next(); if (r.done) { job = null; done?.(r.value); return; } hold = !!r.value; } while (!hold && performance.now() - t0 < SLICE);
+      } catch (e) { job = null; enabled = false; reset(); console.warn('Gangnam blocks', e); return; }
+      requestAnimationFrame(() => job?.());
+    };
+    requestAnimationFrame(() => job?.());
+  }
+  function reset() { job = null; for (const p of pages) drop(p); pages = []; sheets?.tex.dispose(); sheets = null; seen = ''; for (const o of [...scene.children]) if (/^gangnam-blocks-/.test(o.name)) o.removeFromParent(); }
+
+  function tick(now = performance.now()) {
+    if (dead) return;
+    const list = find(), key = list.map(o => o.uuid).join();
+    for (const p of pages) for (const e of p.items) if (e.mesh.parent) {
+      give(e, enabled && p.ready.includes(e) && fits(e.mesh));
+      const s = e.mesh.geometry.attributes.aSoil, to = p.mesh.geometry.attributes.aSoil; // measured one block a second (hero-signs.js)
+      if (s && to && e.soil !== s.version) { e.soil = s.version; to.array.set(s.array, e.base); to.addUpdateRange(e.base, s.count); to.needsUpdate = true; }
+    }
+    if (key !== seen) { seen = key; since = now; return; }
+    if (job || !enabled) return;
+    const has = new Set(pages.flatMap(p => p.items.map(e => e.mesh)));
+    if (list.length && now - since > WAIT && (pages.tried !== key) && list.some(o => !has.has(o))) { pages.tried = key; const tried = key; return run(build(list), r => { finish(r); pages.tried = tried; }); }
+    if (!list.length && pages.length) return reset();
+    const stale = pages.find(p => {
+      const text = e => read(e.mesh.material).text, shown = p.items.filter(inView);
+      return shown.length && text(shown[0]) !== p.text && shown.every(e => text(e) === text(shown[0])) || p.items.some(e => !p.ready.includes(e) && text(e) === p.text);
+    });
+    if (stale) run(repaint(stale));
+  }
+  const lost = () => reset();
+  renderer.domElement.addEventListener?.('webglcontextrestored', lost);
+  const timer = setInterval(tick, 500);
+  return globalThis.__koopBlocks = {
+    tick, get pages() { return pages; }, get busy() { return !!job; },
+    get enabled() { return enabled; }, set enabled(on) { enabled = !!on; if (!on) for (const p of pages) { p.live = false; for (const e of p.items) give(e, false); } else for (const p of pages) { p.live = true; for (const e of p.items) give(e, p.ready.includes(e) && fits(e.mesh)); } },
+    dispose() { dead = true; clearInterval(timer); renderer.domElement.removeEventListener?.('webglcontextrestored', lost); reset(); },
+  };
+}

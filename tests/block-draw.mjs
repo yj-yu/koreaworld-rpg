@@ -1,0 +1,114 @@
+// The modelled Gangnam blocks drawn together (public/app-ext/block-draw.js): shader text, tables of values, batching and handing back.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { prepareLandmarkMaterial } from '../src/surface-highlights.js';
+import { HIDDEN, probe, tables, tabulate, blockShader, createBlockDraw } from '../public/app-ext/block-draw.js';
+
+// Values that differ become tables, the rest of a declaration stays.
+{
+  const code = tabulate('uniform bool uA,uB;uniform vec2 uList[7];uniform highp float uSnFoot;float f(int i){return uB?uList[i+1].x*uSnFoot:uAll;}', ['uB', 'uList', 'uSnFoot'], 16);
+  assert.match(code, /uniform\s+bool uA;/);
+  assert.match(code, /uniform\s+bool uB\[16\];/);
+  assert.match(code, /uniform\s+vec2 uList\[112\];/);
+  assert.match(code, /uniform highp float uSnFoot\[16\];/);
+  assert.ok(code.includes('return uB[blockId]?uList[blockId*7+i+1].x*uSnFoot[blockId]:uAll;'), code);
+  const shared = { value: 1 };
+  assert.deepEqual(tables([{ uniforms: { a: shared, b: { value: false }, c: { value: [1, 2] } } }, { uniforms: { a: shared, b: { value: true }, c: { value: [1, 2] } } }]), { b: [[0], [1]] });
+  assert.equal(tables([{ uniforms: { t: { value: {} } } }, { uniforms: { t: { value: {} } } }]), null);
+}
+
+let up = null; // the picture last sent to the card
+const image = () => ({ width: 1024, height: 1024 });
+const frontage = new THREE.Texture();
+const block = (id, sheet = image()) => {
+  const group = new THREE.Group(); group.name = 'lm-near-' + id;
+  const map = new THREE.Texture(sheet); map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.repeat.set(3, 4); map.offset.set(.1, .2);
+  const lit = map.clone(); lit.channel = 1;
+  const add = (name, extra, glow) => {
+    const g = new THREE.BoxGeometry(10, 20, 10); g.setAttribute('uv1', g.attributes.uv.clone());
+    const m = new THREE.MeshStandardMaterial({ name, map, ...extra });
+    if (glow) { m.emissive.set(0xffffff); m.emissiveMap = glow; m.emissiveIntensity = .5; }
+    if (name === 'Sky glazing') g.setAttribute('aPane', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 4).fill(2), 4));
+    prepareLandmarkMaterial(m, undefined, { value: 0 }, name === 'Sky glazing' ? frontage : null, id);
+    const o = new THREE.Mesh(g, m); o.receiveShadow = !glow; group.add(o);
+    return o;
+  };
+  add('Window frames', { roughness: .34, metalness: .32 });
+  add('Recessed lights', { roughness: .37, metalness: .1 }, map.clone());
+  add('Masonry', { roughness: .66, metalness: .03 });
+  add('Sky glazing', { roughness: .24, metalness: .04 }, lit);
+  return group;
+};
+
+// The text of every kind keeps no trace of the single picture and its numbers.
+for (const o of block('gangnam-crossing').children) {
+  const m = o.material, s = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+  m.onBeforeCompile(s);
+  blockShader(s, THREE.ShaderChunk, m.name === 'Sky glazing' ? ['uCrossingAtlas'] : [], 16, m.name === 'Sky glazing');
+  const f = s.fragmentShader;
+  assert.ok(!/texture(2D|Lod|Size)?\s*\(\s*(map|emissiveMap)\s*,/.test(f), m.name + ': reads the array texture everywhere');
+  assert.ok(!/\bemissive\b/.test(f) && !/=\s*(roughness|metalness)\s*;/.test(f), m.name + ': numbers come from the table');
+  assert.ok(/blockTexel\(\s*vMapUv\s*\)/.test(f) && f.includes('#define receiveShadow') && s.vertexShader.includes('blockId=int(getIndirectIndex(gl_DrawID))'));
+  if (m.name === 'Sky glazing') assert.ok(f.includes('if (uCrossingAtlas[blockId])') && s.vertexShader.includes('uv1*blockUv1'));
+}
+assert.equal(probe(block('gangnam-city').children[3].material).text, probe(block('gangnam-crossing').children[3].material).text, 'blocks share one shader text');
+
+// A small world: three blocks, a stand-in renderer and frames by hand.
+const frames = []; globalThis.requestAnimationFrame = f => frames.push(f);
+const run = n => { while (n-- && frames.length) frames.shift()(); };
+const scene = new THREE.Scene(), root = new THREE.Group(); root.name = 'seoul-hero-landmarks'; scene.add(root);
+const blocks = ['gangnam-crossing', 'gangnam-city', 'gangnam-kb'].map(id => block(id));
+blocks.forEach((b, i) => { b.position.set(4000 + i * 40, 20, 7000); root.add(b); });
+const ahead = block('gangnam-avenue'); ahead.visible = false; root.add(ahead); // fetched ahead of time
+scene.updateMatrixWorld(true);
+const copied = [], state = new Map();
+const renderer = { properties: { get: k => state.get(k) || (state.set(k, {}), state.get(k)) }, extensions: { has: () => true }, domElement: new EventTarget(), state: { bindTexture() {}, unbindTexture() {} },
+  initTexture: t => { up = t; }, copyTextureToTexture: (a, b, r, at) => { assert.equal(up, a, "on the card before it is copied"); copied.push(at.z); }, compile() {}, getContext: () => ({ generateMipmap() {} }) };
+assert.equal(createBlockDraw({ THREE, scene, renderer: { ...renderer, extensions: { has: () => false } } }), null, 'without multi-draw nothing changes');
+const draw = createBlockDraw({ THREE, scene, renderer });
+let now = 0; const tick = () => draw.tick(now += 1000);
+tick(); tick(); assert.equal(frames.length, 0, 'waits for a moment without new models'); tick();
+run(2000); assert.ok(!draw.busy);
+assert.deepEqual(draw.pages.map(p => p.kind + p.items.length).sort(), ['frames6', 'glass3', 'stone3']);
+assert.deepEqual(copied, [0, 1, 2]);
+const parts = blocks.flatMap(b => b.children);
+assert.ok(parts.every(o => o.layers.mask === 1 << HIDDEN), 'the models stay in the scene, unseen');
+assert.ok(ahead.children.every(o => o.layers.mask === 1), 'a model still too far away costs nothing');
+
+const camera = new THREE.PerspectiveCamera(60, 1, .5, 5000); camera.position.set(4000, 30, 7060); camera.lookAt(4000, 30, 7000); camera.updateMatrixWorld();
+const show = (occluded, page = 'glass') => { const p = draw.pages.find(p => p.kind === page); p.mesh.onBeforeRender({ occluded }, scene, camera); return p; };
+let page = show();
+assert.equal(page.mesh._multiDrawCount, 2, 'the block outside the view is left out');
+assert.equal(page.order.image.data[0], 0, 'nearest first');
+assert.equal(show(o => o.parent === blocks[0]).mesh._multiDrawCount, 1, 'a block behind others is left out');
+const at = new THREE.Vector3(5, 10, 5).applyMatrix4(new THREE.Matrix4().fromArray(page.places.image.data, 16)).applyMatrix4(page.mesh.matrixWorld);
+assert.ok(at.distanceTo(new THREE.Vector3(4045, 30, 7005)) < .001, 'each part keeps its place');
+assert.equal(page.parts[1], .5, 'night light follows the model');
+blocks[0].children[3].material.emissiveIntensity = 1.2; show(); assert.ok(Math.abs(page.parts[1] - 1.2) < 1e-6);
+assert.deepEqual([...draw.pages.find(p => p.kind === 'frames').suns.subarray(0, 4)], [1, 0, 1, 0], 'lights take no shadow, frames do');
+blocks[0].visible = false; assert.equal(show().mesh._multiDrawCount, 1); blocks[0].visible = true;
+
+// Street dirt is measured later. A see-through part goes back to its own mesh.
+const stone = blocks[1].children[2], soil = new THREE.BufferAttribute(new Float32Array(stone.geometry.attributes.position.count).fill(99), 1); soil.needsUpdate = true;
+stone.geometry.setAttribute('aSoil', soil); stone.material.transparent = true; tick();
+const stones = draw.pages.find(p => p.kind === 'stone');
+assert.equal(stones.mesh.geometry.attributes.aSoil.array[stones.items[1].base], 99);
+assert.equal(stone.layers.mask, 1); assert.equal(show(null, 'stone').mesh._multiDrawCount, 1);
+stone.material.transparent = false; tick(); assert.equal(stone.layers.mask, 1 << HIDDEN);
+
+// Snow changes the materials one by one. The page follows once all of a kind have changed.
+const glass = parts.filter(o => o.material.name === 'Sky glazing'), before = draw.pages.find(p => p.kind === 'glass').mesh.material;
+const snow = (o, foot) => { const m = o.material, f = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { f(s, r); s.uniforms.uSnFoot = { value: foot }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnFoot;'); }; };
+snow(glass[0], 1); snow(glass[1], 2); tick(); run(50); assert.equal(draw.pages.find(p => p.kind === 'glass').mesh.material, before);
+blocks[2].visible = false; tick(); run(50);
+const white = draw.pages.find(p => p.kind === 'glass'), look = white.mesh.material; assert.notEqual(look, before);
+assert.equal(glass[2].layers.mask, 1, 'one out of view that has not changed yet waits on its own mesh');
+snow(glass[2], 3); blocks[2].visible = true; tick(); run(50); tick(); assert.notEqual(white.mesh.material, look); assert.equal(glass[2].layers.mask, 1 << HIDDEN);
+{ const s = { uniforms: {}, vertexShader: '', fragmentShader: '' }; white.mesh.material.onBeforeCompile(s); assert.deepEqual([...s.uniforms.uSnFoot.value.subarray(0, 3)], [1, 2, 3], 'each block keeps its own height for snow'); }
+
+// Models that left are skipped, and switching off gives everything back.
+blocks[2].removeFromParent(); for (const o of [...blocks[2].children]) o.removeFromParent(); show();
+draw.enabled = false; assert.ok(blocks.slice(0, 2).flatMap(b => b.children).every(o => o.layers.mask === 1)); assert.equal(show().mesh._multiDrawCount, 0);
+draw.dispose(); assert.ok(!scene.children.some(o => /^gangnam-blocks/.test(o.name)));
+console.log('[PASS] Gangnam blocks in one draw for each kind of part');
+process.exit(0);

@@ -33,26 +33,42 @@ export function instancedDraws(renderer) {
   return x.koopTimes = true;
 }
 
+// A buffer that lives on the graphics chip alone. three takes it as it is; pieces are written straight into it.
+// They go through COPY_WRITE_BUFFER, a binding that belongs to no vertex array. Only the first binding of an index buffer has to be
+// its own kind, or the browser refuses it as an index for ever; that one is made with no vertex array in the way.
+const TYPES = { Float32Array: 0x1406, Int8Array: 0x1400, Uint8Array: 0x1401, Int16Array: 0x1402, Uint16Array: 0x1403, Uint32Array: 0x1405 }, WRITE = 0x8F37, OFTEN = 0x88E8, INDEX = 0x8893, ARRAYS = 0x85B5;
+function chipBuffer(gl, T, count, itemSize, normalized, index = false) {
+  const a = { isGLBufferAttribute: true, name: '', buffer: null, type: TYPES[T.name], elementSize: T.BYTES_PER_ELEMENT, itemSize, count, normalized, version: 0, gpuType: FLOAT,
+    make() { a.buffer = gl.createBuffer(); if (index) { const was = gl.getParameter(ARRAYS); gl.bindVertexArray(null); gl.bindBuffer(INDEX, a.buffer); gl.bindBuffer(INDEX, null); gl.bindVertexArray(was); } gl.bindBuffer(WRITE, a.buffer); gl.bufferData(WRITE, count * itemSize * a.elementSize, OFTEN); gl.bindBuffer(WRITE, null); a.version++; },
+    write(from, at) { if (from.constructor !== T) from = new T(from); gl.bindBuffer(WRITE, a.buffer); gl.bufferSubData(WRITE, at * a.elementSize, from); gl.bindBuffer(WRITE, null); } };
+  a.make(); return a;
+}
+
 // One vertex and index store with a free list. It is a plain mesh that tells the renderer it is a batched one.
+// gl: the points are kept on the graphics chip only, which saves a second copy of the same size in script memory. After a lost
+// context such a store is empty (empty()), and whoever put something in has to bring it again. Without gl three keeps the copy.
 export class Store {
-  constructor(THREE, format, vertices, indices, draws, material, geometry) {
-    this.free = { v: [[0, vertices]], i: [[0, indices]] }; const g = this.geometry = geometry || new THREE.BufferGeometry();
-    if (!geometry) { for (const [k, [T, n, norm]] of Object.entries(format)) { const a = new THREE.BufferAttribute(new T(vertices * n), n, !!norm); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); } g.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1)); }
+  constructor(THREE, format, vertices, indices, draws, material, { geometry, gl } = {}) {
+    this.size = { v: vertices, i: indices }; this.free = { v: [[0, vertices]], i: [[0, indices]] }; const g = this.geometry = geometry || new THREE.BufferGeometry(); this.chip = gl && !geometry ? [] : null;
+    if (this.chip) { const own = (T, n, count, norm, index) => { const a = chipBuffer(gl, T, count, n, !!norm, index); this.chip.push(a); return a; }; for (const [k, [T, n, norm]] of Object.entries(format)) g.setAttribute(k, own(T, n, vertices, norm)); g.setIndex(own(Uint32Array, 1, indices, false, true)); g.boundingSphere = new THREE.Sphere(); this.gl = gl; }
+    else if (!geometry) { for (const [k, [T, n, norm]] of Object.entries(format)) { const a = new THREE.BufferAttribute(new T(vertices * n), n, !!norm); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); } g.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1)); }
     const m = this.mesh = new THREE.Mesh(g, material), side = Math.ceil(Math.sqrt(draws));
     Object.assign(m, { isBatchedMesh: true, frustumCulled: false, receiveShadow: true, raycast() {}, _multiDrawCounts: new Int32Array(draws), _multiDrawStarts: new Int32Array(draws), _multiDrawCount: 0, _colorsTexture: null,
       _matricesTexture: dataTexture(THREE, new Float32Array(16), 1, 1), _indirectTexture: dataTexture(THREE, new Uint32Array(side * side), side, side, { type: UINT, format: RED_INTEGER }) });
-    this.freed = 0; this.draws = draws; this.names = Object.keys(format); this.format = format;
+    this.freed = 0; this.draws = draws; this.fresh = !!gl; if (gl) m.onAfterRender = () => { this.fresh = false; m.onAfterRender = () => {}; }; this.names = Object.keys(format); this.format = format;
   }
   static grab(list, n) { for (let k = 0; k < list.length; k++) { const f = list[k]; if (f[1] < n) continue; const at = f[0]; f[0] += n; f[1] -= n; if (!f[1]) list.splice(k, 1); return at; } return -1; }
   static give(list, at, n) { let k = 0; while (k < list.length && list[k][0] < at) k++; list.splice(k, 0, [at, n]); if (list[k + 1] && at + n === list[k + 1][0]) { list[k][1] += list[k + 1][1]; list.splice(k + 1, 1); } if (k && list[k - 1][0] + list[k - 1][1] === at) { list[k - 1][1] += list[k][1]; list.splice(k, 1); } }
   // null when the store is full: that person then keeps the lighter shape
   put(a) {
     const nv = a.position.length / 3, ni = a.index.length, v = Store.grab(this.free.v, nv); if (v < 0) return null; const i = Store.grab(this.free.i, ni); if (i < 0) { Store.give(this.free.v, v, nv); return null; }
-    for (const k of this.names) { const t = this.geometry.attributes[k], from = a[RENAME[k] || k], w = t.itemSize; t.array.set(from, v * w); t.addUpdateRange(v * w, nv * w); t.needsUpdate = true; }
-    const x = this.geometry.index; for (let k = 0; k < ni; k++) x.array[i + k] = a.index[k] + v; x.addUpdateRange(i, ni); x.needsUpdate = true;
+    for (const k of this.names) { const t = this.geometry.attributes[k], from = a[RENAME[k] || k], w = t.itemSize; if (this.chip) { t.write(from, v * w); continue; } t.array.set(from, v * w); t.addUpdateRange(v * w, nv * w); t.needsUpdate = true; }
+    const x = this.geometry.index, to = this.chip ? new Uint32Array(ni) : x.array, o = this.chip ? 0 : i; for (let k = 0; k < ni; k++) to[o + k] = a.index[k] + v; if (this.chip) x.write(to, i); else { x.addUpdateRange(i, ni); x.needsUpdate = true; }
     return a.solid < ni ? { v, nv, i, ni, solid: a.solid, soft: { i: i + a.solid, ni: ni - a.solid } } : { v, nv, i, ni }; // hair up close: solid strips first, then what the blended pass draws
   }
   drop(r) { this.freed++; Store.give(this.free.v, r.v, r.nv); Store.give(this.free.i, r.i, r.ni); }
+  // new buffers after a lost context; every range handed out before is void
+  empty() { if (!this.chip) return false; this.chip.forEach(a => a.make()); this.free = { v: [[0, this.size.v]], i: [[0, this.size.i]] }; this.freed++; return true; }
   // list: [range, number, range, number, ...]; the number reaches the shader as `who`
   // many: [range, first number, how many, ...], people of one shape with numbers in a row
   show(list, n = list.length, many = null) {
@@ -60,11 +76,12 @@ export class Store {
     for (let k = 0; k < n && c < this.draws; k += 2, c++) put(list[k], list[k + 1]);
     const T = this.times; if (T) { T.on = !!many?.length; if (T.on) T.times.fill(1, 0, c); }
     if (many) for (let k = 0; k < many.length; k += 3) { if (T) { if (c >= this.draws) break; put(many[k], many[k + 1]); T.times[c++] = many[k + 2]; } else for (let i = 0; i < many[k + 2] && c < this.draws; i++, c++) put(many[k], many[k + 1] + i); }
+    if (!c && this.fresh) { m._multiDrawStarts[0] = m._multiDrawCounts[0] = 0; c = 1; } // one draw of nothing: shader and pictures are made ready while nobody is close, not when somebody comes
     m._multiDrawCount = c; if (moved) ids.needsUpdate = true;
   }
   // allows `many` to be drawn in one go
   repeat() { TIMES.set(this.mesh._multiDrawCounts, this.times = { on: false, times: new Int32Array(this.draws).fill(1) }); }
-  dispose() { this.geometry.dispose(); this.mesh._matricesTexture.dispose(); this.mesh._indirectTexture.dispose(); }
+  dispose() { this.geometry.dispose(); this.chip?.forEach(a => this.gl.deleteBuffer(a.buffer)); /* three only knows those it has drawn */ this.mesh._matricesTexture.dispose(); this.mesh._indirectTexture.dispose(); }
 }
 
 // ---- shaders
@@ -94,7 +111,8 @@ function lookup(code, own, face, row, slot) {
   return { code, load, layers };
 }
 
-export function createBatches({ THREE, renderer, live = 32, people = 256, sizes, art }) {
+export function createBatches({ THREE, renderer, live = 32, people = 256, sizes, art, lost = () => {} }) {
+  const gl = renderer.isWebGPURenderer ? null : renderer.getContext?.() || null;
   const times = instancedDraws(renderer), who = `int(getIndirectIndex(gl_DrawID))${times ? ' + gl_InstanceID' : ''}`; // the WebGPU renderer has no such number: there everybody is an entry of the list
   const joints = dataTexture(THREE, new Float32Array(LIVE_BONES * 3 * live * 4), LIVE_BONES * 3, live), settings = dataTexture(THREE, new Float32Array(SLOTS * 8 * live * 4), SLOTS * 8, live);
   const place = dataTexture(THREE, new Float32Array(4 * people * 4), 4, people), mats = createMaterials(THREE), clock = mats.clock, group = new THREE.Group(); group.name = 'people';
@@ -152,8 +170,8 @@ export function createBatches({ THREE, renderer, live = 32, people = 256, sizes,
     const m = propMaterial(THREE), build = m.onBeforeCompile; m.onBeforeCompile = sh => { build(sh); sh.vertexShader = swap(swap(sh.vertexShader, 'attribute float edge;', ''), 'vEdge = edge;', 'vEdge = color.a * 2. - 1.;'); }; M.prop = near('prop', m, {});
   }
   const near_ = k => ({ ...FORMAT.near, ...(k === 'skin' ? { lid: [Uint8Array, 4, 1] } : k === 'hair' ? { strand: [Int8Array, 4, 1] } : k === 'cloth' ? { pat: [Int16Array, 4, 1] } : k === 'prop' ? { uv: [Float32Array, 2], color: [Uint16Array, 4, 1], finish: [Float32Array, 4] } : {}) });
-  for (const k of ['skin', 'eyes', 'teeth', 'cloth', 'lash', 'hair', 'prop']) stores[k] = new Store(THREE, near_(k), sizes[k][0], sizes[k][1], live, M[k]);
-  stores.soft = new Store(THREE, near_('hair'), 0, 0, live, M.soft, stores.hair.geometry);
+  for (const k of ['skin', 'eyes', 'teeth', 'cloth', 'lash', 'hair', 'prop']) stores[k] = new Store(THREE, near_(k), sizes[k][0], sizes[k][1], live, M[k], { gl });
+  stores.soft = new Store(THREE, near_('hair'), 0, 0, live, M.soft, { geometry: stores.hair.geometry, gl });
 
   // ---- far shape: colours in the points, joints from a baked walk or, close up, from the live row (for its shadow)
   const bake = { value: null }, farUniforms = { uPlace: { value: place }, uJoints: { value: joints }, uBake: bake };
@@ -170,7 +188,7 @@ export function createBatches({ THREE, renderer, live = 32, people = 256, sizes,
     sh.fragmentShader = 'flat varying float vShow;\n' + sh.fragmentShader.replace('#include <color_fragment>', 'if (vShow < .999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > vShow) discard;\n#include <color_fragment>').replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb * vColor.rgb;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= vColor.a; reflectedLight.indirectSpecular *= vColor.a * vColor.a;'); lamps(sh);
   };
   const dark = new THREE.MeshBasicMaterial(); dark.name = 'far-shadow'; dark.customProgramCacheKey = () => 'people-batch-shadow'; dark.onBeforeCompile = sh => { Object.assign(sh.uniforms, farUniforms); sh.vertexShader = farVertex(sh.vertexShader.replace(/#if defined \( USE_ENVMAP \) \|\| defined \( USE_SKINNING \)[\s\S]*?#endif/, ''), false); };
-  stores.far = new Store(THREE, FORMAT.far, sizes.far[0], sizes.far[1], people, farMat); const far = stores.far.mesh; far.customDepthMaterial = dark; far.castShadow = true;
+  stores.far = new Store(THREE, FORMAT.far, sizes.far[0], sizes.far[1], people, farMat, { gl }); const far = stores.far.mesh; far.customDepthMaterial = dark; far.castShadow = true;
   // ---- what each person keeps off the ground under them (ground.js), from the same joints as the far shape
   const rest = { value: new Float32Array(BALLS.length * RIGS * 4) }, spots = BALLS.length, R = REACH.toFixed(2);
   const groundMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); groundMat.name = 'people-ground'; groundMat.customProgramCacheKey = () => 'people-batch-ground';
@@ -197,7 +215,9 @@ export function createBatches({ THREE, renderer, live = 32, people = 256, sizes,
   function set(row, slot, values, layout) {
     const d = settings.image.data, o = (row * SLOTS + slot) * 32; for (const k in layout) { const x = values[k], { at, size } = layout[k]; if (x === undefined) continue; if (size === 1) d[o + at] = x; else for (let i = 0; i < size; i++) d[o + at + i] = x[i]; } settings.needsUpdate = true;
   }
+  // a lost graphics context comes back with empty buffers: `lost` hears that every shape has to be brought again
+  const again = () => { for (const k in stores) stores[k].empty(); lost(); }; if (gl) renderer.domElement?.addEventListener?.('webglcontextrestored', again);
   const room = () => { let n = 0; for (const k in stores) n += stores[k].freed; return n; }; // changes when a shape has left: worth trying again for whoever found the stores full
   return { group, stores, room, square, setRigs, lists, joints, settings, place, look, bake, clock, layouts, set, materials: M,
-    dispose() { for (const k in stores) stores[k].dispose(); for (const m of [...Object.values(M), farMat, groundMat, dark, joints, settings, place, blank]) m.dispose(); group.removeFromParent(); } };
+    dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', again); for (const k in stores) stores[k].dispose(); for (const m of [...Object.values(M), farMat, groundMat, dark, joints, settings, place, blank]) m.dispose(); group.removeFromParent(); } };
 }

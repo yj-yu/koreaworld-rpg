@@ -1,0 +1,56 @@
+// Gangnam traffic cost gate: how many cars run at Gangnam Station with every Seoul extra slot in service, and what one traffic
+// update costs there. Browser checks run with the extra cars off (automated browsers keep the base fleet), so a change that adds
+// cars or per-car work could land unseen; PR 708 added about 70 cars there, which cost about 2 ms a frame on the reference Mac.
+// The update time is divided by a fixed reference loop timed in the same process, so a slow or busy runner moves both.
+// Raise a limit here only together with a Mac measurement in the PR (frame JS with the change on and off).
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { createTrafficManager } from '../src/traffic/index.js';
+import { setTrafficMeta } from '../src/props/streetlights.js';
+import { loadTrafficPack } from '../src/fleet/models.js';
+import '../scripts/lib/world-static.mjs';
+import '../scripts/lib/han-river.mjs';
+
+const LIMIT = { cars: 165, update: 1.1 }; // 2026-12-22 cloud: 157 cars, update 0.54 to 0.77 reference loops (base fleet only: 75 cars, 0.42)
+
+const rd = f => fs.readFileSync(f), js = f => JSON.parse(rd(f));
+const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+const meta = js('public/data/traffic-meta.json'), ws = js('public/data/world-static.json'), base = js('public/chunks/manifest.json');
+const extra = ['tunnel-roads', 'road-links', 'side-roads', 'turn-links'].map(n => js(`public/data/${n}.json`));
+const roads = [extra[0], ...extra.slice(1).map(x => x.roads)].flat(), ow = '0'.repeat(extra[0].length) + extra.slice(1).map(x => x.ow).join('');
+const manifest = { ...base, mapRoads: base.mapRoads.concat(roads), mapOW: base.mapOW + ow };
+const files = { 'traffic-pack.fmb': 'public/models/traffic-pack.fmb', 'seoul-signal.glb': 'public/models/seoul-signal.glb', 'seoul-signals.bin': 'public/data/seoul-signals.bin' };
+globalThis.fetch = async url => {
+  const s = String(url);
+  if (s.startsWith('file:') && s.includes('/data/hd/')) { const f = new URL(s.split('?')[0]); if (!fs.existsSync(f)) return { ok: false, status: 404 }; const b = rd(f); return { ok: true, json: async () => JSON.parse(b), arrayBuffer: async () => ab(b) }; }
+  for (const k in files) if (s.includes(k)) { const b = rd(files[k]); return { ok: true, arrayBuffer: async () => ab(b) }; }
+  if (s.includes('traffic-meta.json')) return { ok: true, json: async () => meta };
+  return { ok: false, status: 404 };
+};
+globalThis.postMessage = () => {};
+setTrafficMeta(meta);
+await loadTrafficPack('models/traffic-pack.fmb');
+globalThis.__game = { env: { tod: 'noon' } };
+globalThis.__koopTrafficX = 1; // every extra slot in service, as on a desktop with room
+
+const coll = { hasRoad: () => true, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
+const st = { pos: new THREE.Vector3(4377, 0, 7606), mode: 'walk', yaw: 0, vy: 0, onGround: true };
+const traffic = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, busLines: ws.busLines });
+await traffic.readySignals;
+const ref = () => { const t = performance.now(); let s = 0; for (let i = 0; i < 2e6; i++) s += Math.sqrt(i); globalThis.__s = s; return performance.now() - t; };
+for (let i = 0; i < 600; i++) traffic.update(1 / 30, st.pos, null, []); // 20 s to fill the ring
+let ms = 0, cars = 0, peak = 0; const refs = [];
+for (let r = 0; r < 6; r++) {
+  refs.push(ref());
+  for (let i = 0; i < 50; i++) {
+    const t = performance.now(); traffic.update(1 / 30, st.pos, null, []); ms += performance.now() - t;
+    const n = traffic.agents.reduce((k, a) => k + (a.active ? 1 : 0), 0); cars += n; peak = Math.max(peak, n);
+  }
+}
+refs.sort((a, b) => a - b);
+const per = ms / 300, avg = cars / 300, refMs = refs[3], upd = per / refMs;
+console.log(`[traffic-cost] Gangnam Station, all extra slots: ${avg.toFixed(1)} cars (peak ${peak}), update ${per.toFixed(2)} ms, reference ${refMs.toFixed(2)} ms, ${upd.toFixed(2)} reference loops (limits ${LIMIT.cars} cars, ${LIMIT.update})`);
+assert.ok(peak <= LIMIT.cars, `Gangnam runs ${peak} cars, limit ${LIMIT.cars}: measure frame JS on a real machine before raising it`);
+assert.ok(upd <= LIMIT.update, `one traffic update at Gangnam costs ${upd.toFixed(2)} reference loops, limit ${LIMIT.update}: measure frame JS on a real machine`);
+process.exit(0);

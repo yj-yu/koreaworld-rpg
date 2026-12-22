@@ -7,7 +7,7 @@ import { dressFor } from '../public/people/street.js';
 import { skirts } from '../public/people/people.js';
 import { pickClip } from '../public/people/actor.js';
 import { lift, resting } from '../public/people/drape.js';
-import { needsShorts, hemOf, shortsFrom, openBelow, covers, sunk } from '../public/people/shorts.js';
+import { needsShorts, hemOf, shortsFrom, openBelow, covers, sunk, tuckedIn } from '../public/people/shorts.js';
 import { NAMES } from '../public/people/props.js';
 import { keepDoing } from '../public/npc/citizen-double.js';
 import { createScooterPeople } from '../public/traffic-ext/scooter-people.js';
@@ -86,3 +86,12 @@ assert.equal(dressFor({ duty: true, avatar: { colors: { top: '#287582' } } }).dy
   assert.ok(tall < .13, `the skirt stands ${tall} m high`); assert.ok(knee > .07, `a leg comes through, ${knee}`);
 }
 console.log('people places ok: shop work, clothes, sofas, scooters, police, laps, skirts in a run and on the ground');
+
+// a shirt under a knit ends inside its hem, not under a jacket that stops at the belt, and its sleeves stay whole
+{
+  const ring = (y, r = .15) => Array.from({ length: 48 }, (_, i) => [r * Math.sin(i / 24 * Math.PI), y, r * Math.cos(i / 24 * Math.PI)]).flat(), tube = (name, layer, top, low) => { const n = 48, position = Float32Array.from([...ring(top), ...ring((top + low) / 2), ...ring(low)]), lod0 = []; for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const a = k * n + i, b = k * n + (i + 1) % n; lod0.push(a, b, a + n, b, b + n, a + n); } return { name, layer, a: { position, joints: new Uint8Array(n * 12), lod0 } }; };
+  const body = { bones: ['Hips', 'UpperArm.L'] }, legs = tube('slacks', 1, 1.05, .1), shirt = tube('shirt', 1.5, 1.4, .8), low = t => Math.min(...t.map(i => shirt.a.position[i * 3 + 1]));
+  assert.equal(low(shirt.a.lod0), Math.fround(.8)); assert.ok(low(tuckedIn(shirt.a.lod0, shirt, [legs, shirt, tube('sweater-v', 2, 1.4, .85)], body)) > .91, 'the shirt still reaches the hem of the knit');
+  for (const o of [[], [tube('blazer', 3, 1.4, .8)], [tube('sweater', 2, 1.4, 1.02)]]) assert.equal(tuckedIn(shirt.a.lod0, shirt, [legs, shirt, ...o], body).length, shirt.a.lod0.length);
+  shirt.a.joints.fill(1); assert.equal(tuckedIn(shirt.a.lod0, shirt, [legs, shirt, tube('sweater-v', 2, 1.4, .85)], body).length, shirt.a.lod0.length, 'a sleeve was cut');
+}

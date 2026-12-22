@@ -86,7 +86,15 @@ Object.assign(globalThis, {
   },
   addEventListener(type, fn, capture) { if (type === 'keydown' && capture === true) menuKey = fn; },
   setInterval(fn, ms) { if (ms === 1000) poll ??= fn; if (ms === 400) suggest ??= fn; },
+  requestAnimationFrame(fn) { raf = fn; },
 });
+let raf, clock = 0;
+// One second of frames at window.__fps, each with __game.workMs of main-thread work, then the guard's sample.
+const second = (hitches = 0) => {
+  const n = Math.max(1, Math.round(window.__fps));
+  for (let i = 0; i < n; i++) { clock += i < hitches ? 600 : 1000 / window.__fps; window.__game.workLast = i < hitches ? 590 : window.__game.workMs; raf?.(clock); }
+  poll();
+};
 const { createUi } = await import('../public/ui/menu.js');
 const gpu = rig(1.5), st = {}, presets = [];
 const env = {
@@ -99,29 +107,32 @@ const ui = createUi({ env, st, map: {}, toast() {} });
 let ratio = 1.5;
 const sizes = [];
 window.__game = { workMs: 6, renderer: { getPixelRatio: () => ratio, setPixelRatio(v) { sizes.push(ratio = v); } } };
-for (let n = 0; n < 12; n++) poll(); // loading grace
+for (let n = 0; n < 20; n++) second(); // loading grace
 assert.equal(globalThis.__koopReflectSlow, undefined);
 for (const [obj, key, value] of [[document, 'hidden', true], [ui.settings, 'q', 'high']]) {
-  poll(); obj[key] = value; for (let n = 0; n < 6; n++) poll(); obj[key] = 0;
+  second(); obj[key] = value; for (let n = 0; n < 6; n++) second(); obj[key] = 0;
 }
 assert.deepEqual(sizes, [], 'hidden tab and a chosen preset keep the resolution');
 assert.deepEqual(presets, [], 'and the preset');
 assert.equal(globalThis.__koopReflectSlow, 3, 'a chosen preset still lets window reflections update less often');
 assert.equal(window.__game.frameGuard.steps.length, 1);
-for (let n = 0; n < 40; n++) poll();
+for (let n = 0; n < 40; n++) second();
 assert.deepEqual(sizes.map(v => +v.toFixed(3)), [1.32, 1.162], 'GPU bound: resolution first, two small steps');
-assert.deepEqual(presets, ['med', 'low'], 'then the preset, one step at a time');
-assert.deepEqual(window.__game.frameGuard.steps.map(s => s[0]), ['reflect', 'dpr', 'dpr', 'quality', 'quality']);
+assert.deepEqual(presets, [], 'a desktop never steps its preset by itself (stalls, picture loss, no gain when CPU bound)');
+assert.deepEqual(window.__game.frameGuard.steps.map(s => s[0]), ['reflect', 'dpr', 'dpr']);
 // Clear headroom for a while undoes the steps in reverse order, calmly.
 window.__fps = 60; window.__game.workMs = 4;
-for (let n = 0; n < 19; n++) poll();
-assert.deepEqual(presets, ['med', 'low'], 'no step back up within the first 20 seconds');
-poll();
-assert.deepEqual(presets, ['med', 'low', 'med!']);
-for (let n = 0; n < 200; n++) poll();
-assert.deepEqual(presets, ['med', 'low', 'med!', 'high!']);
+for (let n = 0; n < 19; n++) second();
+assert.deepEqual(sizes.length, 2, 'no step back up within the first 20 seconds');
+second();
+assert.equal(sizes.length, 3);
+for (let n = 0; n < 200; n++) second();
+assert.deepEqual(presets, []);
 assert.equal(+ratio.toFixed(3), 1.5);
 assert.equal(globalThis.__koopReflectSlow, 1);
+assert.equal(window.__game.frameGuard.steps.length, 0);
+// A few long loading or streaming hitches in otherwise smooth seconds are not a slow device.
+for (let n = 0; n < 60; n++) second(n % 2 ? 4 : 0);
 assert.equal(window.__game.frameGuard.steps.length, 0);
 console.log('ok: frame guard steps down by bottleneck and back up calmly');
 

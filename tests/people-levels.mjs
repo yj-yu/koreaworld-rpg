@@ -38,6 +38,19 @@ import { castLooks } from '../public/people/walkers.js';
   assert.equal(s.put({ position: new Float32Array(3003), index: new Uint32Array(3) }), null, 'a full store answers null');
 }
 
+// The same store on the graphics chip alone: same points and indices as with a copy, nothing left in script memory, empty after a lost context
+{
+  const mem = new Map(); let bound = null, made = 0, array = 'theirs'; const gl = { createBuffer: () => ({ n: ++made }), getParameter: () => 'theirs', bindVertexArray: a => { array = a; }, bindBuffer: (t, b) => { if (b && !b.kind) b.kind = t; if (t === 0x8893) { assert.equal(array, null, 'the index of no other mesh is touched'); return; } assert.equal(t, 0x8F37, 'only the binding that disturbs nobody'); bound = b; }, bufferData: (t, bytes) => mem.set(bound, new Uint8Array(bytes)), bufferSubData: (t, at, a) => { const m = mem.get(bound); assert(at + a.byteLength <= m.length, 'written past the end'); m.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), at); }, deleteBuffer: b => mem.delete(b) };
+  const format = { position: [Float32Array, 3], normal: [Int8Array, 4, 1], uv: [Uint16Array, 2, 1], skinIndex: [Uint8Array, 4] }, make = o => new Store(THREE, format, 500, 1500, 8, new THREE.MeshBasicMaterial(), o), plain = make(), chip = make({ gl }), held = []; let seed = 11; const R = n => (seed = seed * 16807 % 2147483647) % n;
+  for (let k = 0; k < 600; k++) {
+    if (held.length && R(5) < 2) { const r = held.splice(R(held.length), 1)[0]; plain.drop(r); chip.drop(r); continue; }
+    const n = 3 + R(60), of = (T, w) => T.from({ length: n * w }, () => R(120)), a = { position: of(Float32Array, 3), normal: of(Int8Array, 4), uv: of(Uint16Array, 2), joints: of(k % 2 ? Uint8Array : Uint16Array, 4), index: Uint32Array.from({ length: 3 * (1 + R(50)) }, () => R(n)) }, r = plain.put(a); assert.deepEqual(chip.put(a), r); if (r) held.push(r); else held.splice(0).forEach(h => { plain.drop(h); chip.drop(h); });
+  }
+  const same = () => { for (const k of [...Object.keys(format), 'index']) { const p = k === 'index' ? plain.geometry.index : plain.geometry.attributes[k], c = k === 'index' ? chip.geometry.index : chip.geometry.attributes[k]; assert.equal(c.array, undefined, 'no copy'); assert.equal(c.count, p.count); assert.equal(c.itemSize, p.itemSize); assert.equal(!!c.normalized, !!p.normalized); assert.deepEqual(mem.get(c.buffer), new Uint8Array(p.array.buffer), k); } }; same(); assert.equal(array, 'theirs'); assert.equal(chip.geometry.index.buffer.kind, 0x8893, 'a browser takes an index buffer only if that was its first use');
+  chip.show([]); assert.deepEqual([chip.mesh._multiDrawCount, chip.mesh._multiDrawCounts[0]], [1, 0], 'one draw of nothing readies the shader'); chip.mesh.onAfterRender(); chip.show([]); assert.equal(chip.mesh._multiDrawCount, 0);
+  const v = chip.geometry.index.version; assert(chip.empty() && !plain.empty()); assert.deepEqual(chip.free, { v: [[0, 500]], i: [[0, 1500]] }); assert.equal(chip.geometry.index.version, v + 1); chip.dispose(); assert(!mem.has(chip.geometry.index.buffer));
+}
+
 // Shaders: every anchor in three's shaders and in materials.js is still there, and no per person uniform is left behind
 {
   const tex = () => ({ value: new THREE.Texture() }), pair = () => ({ c: { name: 'c' + pair.n, at: 'at_big', texture: tex() }, n: { name: 'n' + pair.n++, at: 'at_big', texture: tex() } }); pair.n = 0;

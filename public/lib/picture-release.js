@@ -10,7 +10,7 @@ export const card = { losses: 0 };
 let watched;
 const watch = canvas => { if (canvas && canvas !== watched) (watched = canvas).addEventListener('webglcontextlost', () => { card.losses++; }); };
 
-export function releaseAfterUpload(source, blob, { decode = b => createImageBitmap(b, OPTIONS), later = setTimeout } = {}) {
+export function releaseAfterUpload(source, blob, { decode = b => createImageBitmap(b, OPTIONS), later = setTimeout, textures = [] } = {}) {
   // Stands in for a picture that is on the card already: three looks at it, finds the upload and sends nothing.
   const onCard = { width: source.data.width, height: source.data.height };
   let picture = source.data, busy = false, timer = false, sent = '', wanted = -Infinity;
@@ -39,27 +39,34 @@ export function releaseAfterUpload(source, blob, { decode = b => createImageBitm
     if (picture) sent = now();
     return picture;
   } });
+  const load = force => source.card.away && !force || (wanted = performance.now(), held() || !!picture || (ask(), false));
+  // For code that is not three (app-ext/block-draw.js). Reading `data` counts as an upload, so it takes the size from here,
+  // calls load(true) until it is true before it has three upload the picture, and sets
+  // `away` while it draws the sheet from a copy of its own: the model then counts as ready without it.
+  source.card = { ...onCard, away: false, load, forget() { sent = ''; } };
+  for (const t of textures) t.addEventListener('dispose', source.card.forget); // its copy on the card goes with it
   drop(); // most buildings around the player are behind the camera and may never be drawn
-  return () => (wanted = performance.now(), held() || !!picture || (ask(), false));
+  return () => load();
 }
 
 // A GLTFLoader plugin step. Returns a check that is true once the model can be drawn with its pictures. Only pictures packed inside this one model: shared files are used again by later models.
 export async function releaseModelPictures(parser, scene) {
-  const { textures = [], images = [] } = parser.json, users = new Map(), ready = [];
+  const { textures = [], images = [] } = parser.json, users = new Map(), held = new Map(), ready = [];
   watch(globalThis.__game?.renderer?.domElement);
   const index = new Map();
   for (const [texture, at] of parser.associations) if (texture.isTexture && at?.textures !== undefined) index.set(texture.source, textures[at.textures].source);
   // Two samplers or colour spaces for one picture are two uploads at different times. Keep such a picture.
   scene.traverse(o => {
     for (const m of [].concat(o.material || [])) for (const t of Object.values(m)) if (t?.isTexture) {
-      if (!users.has(t.source)) users.set(t.source, new Set());
+      if (!users.has(t.source)) { users.set(t.source, new Set()); held.set(t.source, new Set()); }
+      held.get(t.source).add(t);
       users.get(t.source).add([t.wrapS, t.wrapT, t.magFilter, t.minFilter, t.anisotropy, t.colorSpace, t.flipY].join());
     }
   });
   for (const [source, kinds] of users) {
     const image = images[index.get(source)];
     if (kinds.size > 1 || image?.bufferView === undefined || typeof ImageBitmap === 'undefined' || !(source.data instanceof ImageBitmap)) continue;
-    ready.push(releaseAfterUpload(source, new Blob([await parser.getDependency('bufferView', image.bufferView)], { type: image.mimeType })));
+    ready.push(releaseAfterUpload(source, new Blob([await parser.getDependency('bufferView', image.bufferView)], { type: image.mimeType }), { textures: held.get(source) }));
   }
   return () => { let all = true; for (const r of ready) all = r() && all; return all; };
 }

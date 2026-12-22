@@ -97,7 +97,8 @@ class Sheet:
     def save(self, base):
         if self.q.get('fine'):
             import fine
-            r = fine.relief(self, self.q['fine']); self.h += r; self.c *= np.clip(1 + (r - uniform_filter(r, int(.024 * self.k))) * .16, .55, 1.25)[..., None]          # light does not reach into a crease
+            r = fine.relief(self, self.q['fine']); self.h += r; deep = .07 if 'FL' in self.q['panels'] else .16          # the long, open folds of a trouser leg keep more light
+            self.c *= np.clip(1 + (r - uniform_filter(r, int(.024 * self.k))) * deep, .55, 1.25)[..., None]          # light does not reach into a crease
         gx = np.gradient(self.h, axis=1) * self.k / 1000; gy = np.gradient(self.h, axis=0) * self.k / 1000; n = np.stack([-gx, -gy, np.ones_like(gx)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
         c = np.clip(self.c, 0, 1); c = np.where(c < .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
         for a, k in ((c, 'c'), (n * .5 + .5, 'n')): Image.fromarray((a * 255 + .5).clip(0, 255).astype('u1')).save(f'{base}-{k}.png', compress_level=1)
@@ -153,7 +154,7 @@ def jeans(q, base, wash=(.075, .118, .205), pale=(.27, .36, .49), thread=(.50, .
         S.line(n, np.array([[-w / 2, 0], [w / 2, 0]]), .0016, -.9, soft=.0006); S.shade(n, np.array([[-w / 2, 0], [w / 2, 0]]), .006, .75)
         for x in ((w / 2 - .075 if i in (1, 3) else -w / 2 + .075),): S.fill(n, np.array([[x - .005, 0], [x + .005, 0], [x + .005, h], [x - .005, h]]), 1.3); [S.stitches(n, np.array([[x + o, 0], [x + o, h]]), thread) for o in (-.003, .003)]
     r = np.linspace(0, 6.283, 24); w = np.ptp(q['panels']['band0'].p[:, 0]); b = np.array([-w / 2 + .012, .019]); S.fill('band0', b + .0085 * np.stack([np.cos(r), np.sin(r)], 1), 1.2, (.30, .22, .13)); S.fill('band0', b + .0055 * np.stack([np.cos(r), np.sin(r)], 1), -.5, (.40, .30, .18))
-    S.save(base); f = folds(q); q['c'] = np.clip(1 + f * 55, .55, 1.45)[:, None] * np.ones(3)
+    S.save(base); f = folds(q); q['c'] = np.clip(1 + f * 24, .78, 1.22)[:, None] * np.ones(3)
     return dict(weave='twill', amt=.55, fuzz=.05, rough=.88)
 
 

@@ -18,7 +18,16 @@ function rig(opts = {}) {
   const r = rig();
   r.run(60, 22, 40);
   assert.ok(r.g.cpuBound);
-  assert.deepEqual(r.log, ['-reflect', '-quality', '-quality'], 'CPU bound never lowers the resolution');
+  assert.deepEqual(r.log, ['-reflect', '-quality', '+quality'], 'CPU bound: no resolution step, and a preset step that did not help is undone');
+  r.run(200, 22, 40);
+  assert.deepEqual(r.log.length, 3, 'and not tried again for five minutes');
+}
+// CPU bound and the preset step helps: it stays, but only one.
+{
+  const r = rig();
+  let fps = 22;
+  for (let i = 0; i < 80; i++) { r.g.sample(fps, 40); if (r.on.quality) fps = 26; }
+  assert.deepEqual(r.log, ['-reflect', '-quality']);
 }
 // GPU bound (main thread idle half the frame): resolution first, at most two steps.
 {

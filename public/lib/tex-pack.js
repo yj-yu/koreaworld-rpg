@@ -248,7 +248,8 @@ export function createEncoder(gl) {
     };
   };
   // Encodes every level of a finished texture. Returns { done, finish }: call finish(limit) once done() is true.
-  function encode(tex, w, h, levels, srgb) {
+  // into: [array texture, layer] takes the blocks there and leaves the texture itself as it is.
+  function encode(tex, w, h, levels, srgb, into) {
     setup(); state();
     const dims = []; let bytes = 0;
     for (let l = 0; l < levels; l++) { const a = Math.max(1, w >> l), b = Math.max(1, h >> l), bw = a + 3 >> 2, bh = b + 3 >> 2; dims.push([a, b, bw, bh, bytes]); bytes += bw * bh * 16; }
@@ -278,6 +279,13 @@ export function createEncoder(gl) {
       for (let l = 0; l < levels; l++) { const [a, b, bw, bh, at] = dims[l]; gl.compressedTexImage2D(T2, l, srgb ? FMT_S : FMT, a, b, 0, bw * bh * 16, at); }
       gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
     };
+    const layer = () => {
+      const T = gl.TEXTURE_2D_ARRAY;
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T, into[0]); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      for (let l = 0; l < levels; l++) { const [a, b, bw, bh, at] = dims[l]; gl.compressedTexSubImage3D(T, l, 0, 0, into[1], a, b, 1, srgb ? FMT_S : FMT, bw * bh * 16, at); }
+      gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); gl.bindTexture(T, null);
+    };
     return {
       bytes, done: m.done,
       // true: the texture now holds blocks. false: it kept its picture.
@@ -293,7 +301,7 @@ export function createEncoder(gl) {
           trusted = e < limit * 8 + 1e-3; this.check = e;
           if (!trusted) { gl.deleteBuffer(buf); throw new Error('texture encoder: this card reads the blocks differently (' + e.toExponential(1) + ')'); }
         }
-        if (ok) put(tex);
+        if (ok) into ? layer() : put(tex);
         gl.deleteBuffer(buf); this.error = error;
         return ok;
       },
@@ -346,6 +354,17 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     stop();
     gl.canvas.addEventListener('webglcontextrestored', () => { renderer.texPack = start(renderer, globalThis.__koopTexUp = [], { limit: stats.limit, rest, now }); }, { once: true });
   }, { once: true });
+  // Sheets of equal size as the layers of one packed array texture (app-ext/block-draw.js).
+  stats.array = (size, depth, srgb) => {
+    if (gl.isContextLost() || !encoder.ready() || globalThis.__koopTexUp === undefined) return null;
+    const T = gl.TEXTURE_2D_ARRAY, levels = Math.log2(size) + 1, tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T, tex); gl.texStorage3D(T, levels, srgb ? FMT_S : FMT, size, size, depth); clean();
+    return {
+      tex,
+      // Starts one sheet. Ask finish() once done() is true: false when the sheet would lose too much.
+      put(t, layer) { renderer.initTexture(t); const e = encoder.encode(handle(t), size, size, levels, srgb, [tex, layer]); clean(); return { done: e.done, finish() { const ok = e.finish(stats.limit); clean(); return ok; } }; },
+    };
+  };
   timer = setInterval(step, 60);
   stats.step = step; stats.stop = stop; stats.waiting = () => uploads.length + wait.size + (job ? 1 : 0);
   return stats;

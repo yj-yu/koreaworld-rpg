@@ -100,6 +100,17 @@ def over_heels(v, shoes, feet, room=.010):
     return v
 
 
+def over_toes(v, shoes, feet, room=.010, most=.045):
+    """The front of a hem lies on the shoe: where laces or a tongue would come through, the cloth moves forwards over them, down to the height where it ends."""
+    v = v.copy(); p = np.vstack([p for p, _, _ in shoes]); turns, ys = np.linspace(-1.9, 1.9, 39), np.arange(.02, .19, .008)
+    for foot in feet:
+        side = np.sign(foot[0]); c = foot[[0, 2]]; polar = lambda q: (np.arctan2(q[:, 0] - c[0], q[:, 2] - c[1]), np.hypot(q[:, 0] - c[0], q[:, 2] - c[1]))          # angle 0 points forwards
+        a, r = polar(p); near = (p[:, 0] * side > 0) & (abs(a[:]) < 2.1); R = np.array([[r[near & (abs(a - t) < .10) & (p[:, 1] > y - .006)].max(initial=0) for t in turns] for y in ys])          # how far the shoe reaches at this height or above
+        a, r = polar(v); i = np.where((v[:, 0] * side > 0) & (abs(a) < 1.85) & (v[:, 1] < ys[-1]))[0]; u, w = np.clip((v[i, 1] - ys[0]) / .008, 0, len(ys) - 1.001), (a[i] - turns[0]) / (turns[1] - turns[0]); m, n = u.astype(int), w.astype(int); u, w = u - m, w - n
+        reach = (R[m, n] * (1 - w) + R[m, n + 1] * w) * (1 - u) + (R[m + 1, n] * (1 - w) + R[m + 1, n + 1] * w) * u; grow = np.clip(reach + room - r[i], 0, most) * np.clip((1.85 - abs(a[i])) / .5, 0, 1) * (reach > 0) / np.maximum(r[i], .01); v[i, 0] += (v[i, 0] - c[0]) * grow; v[i, 2] += (v[i, 2] - c[1]) * grow
+    return v
+
+
 def yoke(b, v, crotch, room=.001, low=.055, flare=.8):
     """The top of a skirt lies on the hips, so that a sweater hangs over it. It opens only from `low` above the crotch."""
     names = b['rig'].names; body = b['v'][b['W'][:, [names.index(k) for k in ('Hips', 'Body', 'Abdomen', 'Torso', 'Chest', 'UpperLeg.L', 'UpperLeg.R') if k in names]].sum(1) > .5]; v = v.copy()
@@ -147,7 +158,7 @@ def dress(b, home, wear, step=.011, shoes=(), store=None):
         k = np.ones(len(t), bool); k[:len(palm)] = ~palm if kind in ('trousers', 'skirt', 'chima') else True         # hands never catch in trousers, but they carry a cuff
         q = kept(store, lambda: sew.sew(ps, ss, sew.Field(v, t[k], n), hold=H), ps, ss, v, t[k], H); q['n'] = garment.normals(q['v'], q['t']); out[name] = q
         if lay is not None: q = kept(store, lambda: fine.crease(q, sew.Field(v, t[k], n), **lay), [], 'fine 4', open(creases.__file__).read(), q['v'], q['t'], v, t[k], lay, inspect.getsource(fine.settle), inspect.getsource(fine.crease)); out[name] = q
-        if kind == 'trousers' and worn: q['v'] = over_heels(q['v'], worn, [b['J'][f'Foot.{s}'] for s in 'LR']); q['n'] = garment.normals(q['v'], q['t'])
+        if kind == 'trousers' and worn: feet = [b['J'][f'Foot.{s}'] for s in 'LR']; q['v'] = over_heels(q['v'], worn, feet); q['v'] = q['v'] if options.get('rib') else over_toes(q['v'], worn, feet); q['n'] = garment.normals(q['v'], q['t'])
         if kind == 'skirt': q['v'] = yoke(b, q['v'], at['crotch'], room); q['n'] = garment.normals(q['v'], q['t'])
         if look in cut.COLLARS:
             both = lambda a, c: np.vstack([a, c]); q = cut.turned_collar(q, sew.Field(both(v, q['v']), both(t[k], q['t'] + len(v)), both(n, q['n'])), (0, at['zc'] - .02), **cut.COLLARS[look]); q['n'] = garment.normals(q['v'], q['t'])

@@ -1,0 +1,121 @@
+// Scene cost at Gangnam Station, phone and desktop settings: draw calls, triangles and GPU memory against ceilings.
+// A PR that adds to any of them past its ceiling fails here and does not board the merge train. When a change saves,
+// lower the ceiling in the same PR. Budgets are in CLAUDE.md section 4; the ceilings sit just above what main gives
+// (memory with 20 to 35 MB to spare: how many pictures are up by then differs from machine to machine).
+// GPU memory is counted at the WebGL calls (every live buffer and texture, all mip levels, bytes per texel by format):
+// renderer.info.memory counts objects, not bytes. iOS reloads the page when memory runs out.
+// Draw calls are counted but not rasterised: nothing here looks at the picture, and a software GPU would need minutes.
+// Needs a build: npm run build && node tests/scene-cost.mjs (DIST=folder to use another build)
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { launch } from './helpers/webgpu-browser.mjs';
+
+// [draws (largest of the four views), triangles in millions (largest), GPU MB (buffers + textures)]
+const CEIL = {
+  phone: { draws: 102, tris: 1.15, gpuMB: 480 },
+  desktop: { draws: 185, tris: 2.7, gpuMB: 930 },
+};
+const AT = [37.4985, 127.0274], HEADINGS = [0, 90, 180, 270];
+
+const GL_BYTES = `(() => {
+  const P = WebGL2RenderingContext.prototype, buf = new Map(), tex = new Map(), at = new Map();
+  const bpp = f => ({6407: 3, 6409: 1, 6410: 2, 6406: 1, 6403: 1, 33319: 2, 32849: 3, 34842: 8, 34836: 16, 33326: 4, 33328: 8, 33325: 2, 33327: 4,
+    33321: 1, 33323: 2, 33322: 2, 33330: 1, 33336: 2, 33339: 4, 33340: 8, 36756: 1, 36214: 4, 36208: 16, 33189: 2, 36194: 2, 37808: 1, 37840: 1}[f] || 4);
+  let unit = 33984;
+  const wrap = (k, f) => { const o = P[k]; P[k] = function (...a) { f.call(this, ...a); return o.apply(this, a); }; };
+  wrap('bindBuffer', (t, x) => at.set(t, x));
+  wrap('bufferData', (t, d) => { const x = at.get(t); if (x) buf.set(x, typeof d === 'number' ? d : d?.byteLength || 0); });
+  wrap('deleteBuffer', x => buf.delete(x));
+  wrap('activeTexture', u => { unit = u; });
+  wrap('bindTexture', (t, x) => at.set(unit + ':' + t, x));
+  const cur = t => at.get(unit + ':' + t), lv = (o, k, n) => { if (o) { const m = tex.get(o) || {}; m[k] = n; tex.set(o, m); } };
+  wrap('texImage2D', (...a) => { const s = a.length >= 8 ? [a[3], a[4]] : [a[5].width || a[5].videoWidth || 0, a[5].height || a[5].videoHeight || 0]; lv(cur(a[0]), a[0] + ':' + a[1], s[0] * s[1] * bpp(a[2])); });
+  wrap('texImage3D', (...a) => lv(cur(a[0]), 'l' + a[1], a[3] * a[4] * a[5] * bpp(a[2])));
+  wrap('compressedTexImage2D', (...a) => lv(cur(a[0]), a[0] + ':' + a[1], typeof a[6] === 'number' ? a[6] : a[6]?.byteLength || 0)); // a number: blocks from a pixel buffer (lib/tex-pack.js)
+  const storage = (t, n, f, w, h, d = 1) => { let s = 0; for (let i = 0; i < n; i++) { s += w * h * d * bpp(f); w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); } lv(cur(t), 's', s * (t === 34067 ? 6 : 1)); };
+  wrap('texStorage2D', storage); wrap('texStorage3D', storage);
+  wrap('deleteTexture', x => tex.delete(x));
+  window.__glBytes = () => { let b = 0, t = 0; for (const v of buf.values()) b += v; for (const m of tex.values()) for (const k in m) t += m[k]; return [b, t]; };
+  for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) P[k] = () => {};
+  const ext = P.getExtension;
+  P.getExtension = function (n) { const e = ext.call(this, n); if (n === 'WEBGL_multi_draw' && e) for (const k of ['multiDrawElementsWEBGL', 'multiDrawArraysWEBGL', 'multiDrawElementsInstancedWEBGL', 'multiDrawArraysInstancedWEBGL']) e[k] = () => {}; return e; };
+  Math.random = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(42);
+})()`;
+
+const root = path.resolve(process.env.DIST || 'dist');
+assert.ok(fs.existsSync(path.join(root, 'index.html')), `no build in ${root}: run npm run build first`);
+const types = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'application/json', '.css': 'text/css', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png' };
+const server = http.createServer((req, res) => {
+  let file = path.join(root, decodeURIComponent(req.url.split('?')[0]));
+  if (file.endsWith(path.sep)) file += 'index.html';
+  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return void res.writeHead(404).end();
+  res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}/`;
+
+async function measure(browser, name, view, query, quality) {
+  const page = await browser.newPage(view), t0 = Date.now();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e).slice(0, 200)));
+  await page.route(/cdn\.jsdelivr\.net/, r => r.fulfill({ status: 200, body: '', contentType: 'text/css' }));
+  await page.addInitScript(GL_BYTES);
+  if (quality) await page.addInitScript(q => { try { localStorage.setItem('seoulworld.ui.v1', JSON.stringify({ q })); } catch {} }, quality);
+  await page.goto(`${base}?server=off&lang=en&${query}&lat=${AT[0]}&lon=${AT[1]}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__game && getComputedStyle(document.getElementById('start')).display !== 'none', null, { timeout: 120e3 });
+  await page.click('#start');
+  const r = await page.evaluate(async ([lat, lon, headings]) => {
+    const g = window.__game, delay = ms => new Promise(r => setTimeout(r, ms));
+    for (let i = 0; i < 400 && !(g.worldFrames > 2); i++) await delay(100);
+    if (g.frameGuard) g.frameGuard.sample = () => null;
+    const idle = s => s && s.inFlight === 0 && s.queued === 0 && s.commitQueueLen === 0 && s.near >= 4;
+    let settled = 0;
+    for (let i = 0; i < 300 && settled < 3; i++) { await delay(200); settled = idle(g.streamer.stats()) ? settled + 1 : 0; }
+    // Parts that are joined a moment after they arrive: the modelled blocks and their shadows.
+    const joined = () => { const b = globalThis.__koopBlocks; return !b || b.pages.length > 2 && !b.busy; };
+    let calm = 0, last = '';
+    for (let i = 0; i < 100 && calm < 4; i++) {
+      await delay(500);
+      const now = [g.scene.children.length, g.renderer.info.memory.geometries, g.renderer.info.memory.textures].join();
+      calm = joined() && now === last ? calm + 1 : 0; last = now;
+    }
+    // Moving cars and people change what is in view: stop them before counting.
+    if (g.traffic) g.traffic.update = () => {};
+    if (g.npc) g.npc.update = () => {};
+    const views = [];
+    for (const h of headings) {
+      await g.shot(lat, lon, h, 1.7, 0, 60, 0);
+      g.renderer.render(g.scene, g.camera);
+      const info = g.renderer.info.render;
+      views.push([h, info.calls, +(info.triangles / 1e6).toFixed(2)]);
+      g.endShot();
+    }
+    const [b, t] = window.__glBytes();
+    return { views, settled, calm, gpuMB: [+(b / 1048576).toFixed(1), +(t / 1048576).toFixed(1)], dpr: g.renderer.getPixelRatio(), quality: g.env?.quality };
+  }, [AT[0], AT[1], HEADINGS]);
+  await page.close();
+  return { name, ...r, errors, seconds: (Date.now() - t0) / 1e3 };
+}
+
+const browser = await launch();
+let out;
+try {
+  out = await Promise.all([
+    measure(browser, 'phone', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'touch=1&lowspec=1'),
+    measure(browser, 'desktop', { viewport: { width: 960, height: 540 } }, 'touch=0', 'high'),
+  ]);
+} finally { await browser.close(); server.close(); }
+let fail = [];
+for (const r of out) {
+  const c = CEIL[r.name], draws = Math.max(...r.views.map(v => v[1])), tris = Math.max(...r.views.map(v => v[2])), gpu = r.gpuMB[0] + r.gpuMB[1];
+  console.log(`[scene-cost] ${r.name} (${r.quality}, dpr ${r.dpr}): draws ${r.views.map(v => v[1]).join('/')} (ceiling ${c.draws}), triangles ${r.views.map(v => v[2]).join('/')} M (ceiling ${c.tris}), GPU ${gpu.toFixed(1)} MB = buffers ${r.gpuMB[0]} + textures ${r.gpuMB[1]} (ceiling ${c.gpuMB})${r.settled < 3 ? ', streaming had not settled' : ''}, ${r.seconds.toFixed(0)} s`);
+  if (r.errors.length) fail.push(`${r.name} page errors: ${r.errors.join(' | ')}`);
+  if (draws > c.draws) fail.push(`${r.name} draws ${draws} > ${c.draws}`);
+  if (tris > c.tris) fail.push(`${r.name} triangles ${tris} M > ${c.tris} M`);
+  if (gpu > c.gpuMB) fail.push(`${r.name} GPU memory ${gpu.toFixed(1)} MB > ${c.gpuMB} MB`);
+}
+assert.deepEqual(fail, [], 'scene cost over its ceiling (CLAUDE.md 4): save as much as the change adds, or measure on a real device and raise the ceiling in the PR');
+process.exit(0);
