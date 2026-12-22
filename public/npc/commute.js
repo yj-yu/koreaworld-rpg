@@ -51,17 +51,27 @@ const createWorker = () => new Worker(new URL('./commute-worker.js', import.meta
 export function createCommutes(make = typeof Worker === 'undefined' ? null : createWorker) {
   const memo = new WeakMap(), queue = [];
   let worker, busy, timer, disabled = !make;
+  // A burst of departures shares one timetable index. Once it goes quiet,
+  // keep only the per-citizen trips. The next miss starts a fresh worker.
+  function release() {
+    clearTimeout(timer);
+    timer = null;
+    if (!worker) return;
+    worker.onmessage = worker.onerror = worker.onmessageerror = null;
+    worker.terminate();
+    worker = null;
+  }
   function dispose() {
     disabled = true;
-    clearTimeout(timer);
-    worker?.terminate();
+    release();
     busy?.resolve(null);
     for (const job of queue) job.resolve(null);
     queue.length = 0;
-    worker = busy = null;
+    busy = null;
   }
   function pump() {
     if (busy || disabled || !queue.length) return;
+    clearTimeout(timer);
     try {
       if (!worker) {
         worker = make();
@@ -69,7 +79,8 @@ export function createCommutes(make = typeof Worker === 'undefined' ? null : cre
           clearTimeout(timer);
           busy?.resolve(data);
           busy = null;
-          pump();
+          if (queue.length) pump();
+          else timer = setTimeout(release, 30000);
         };
         worker.onerror = worker.onmessageerror = dispose;
       }

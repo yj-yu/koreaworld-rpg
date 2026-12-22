@@ -239,6 +239,54 @@ assert.ok(modes.some(v => v.includes('rail')), 'bus to metro connection');
   routes.dispose();
 }
 
+// Retire an idle worker without losing a passenger's trip. A new departure
+// cancels retirement. Its deadline still cancels every request if it hangs.
+{
+  const workers = [], timers = new Map(), save = { setTimeout, clearTimeout };
+  const routes = createCommutes(() => {
+    const w = { postMessage() {}, terminate() { this.stopped = true; } };
+    workers.push(w);
+    return w;
+  });
+  globalThis.setTimeout = (fn, ms) => { const token = {}; timers.set(token, { fn, ms }); return token; };
+  globalThis.clearTimeout = token => timers.delete(token);
+  function expire() {
+    assert.equal(timers.size, 1);
+    const [{ fn, ms }] = timers.values();
+    timers.clear();
+    fn();
+    return ms;
+  }
+  try {
+    const cached = routes.slot(n, b, false);
+    workers[0].onmessage({ data: after });
+    assert.equal(await cached.promise, after);
+    const second = routes.slot(trips[2].n, trips[2].b, false);
+    assert.equal(workers.length, 1);
+    assert.equal(timers.size, 1, 'a new lookup replaces the idle timeout');
+    workers[0].onmessage({ data: after });
+    assert.equal(await second.promise, after);
+    assert.equal(expire(), 30000);
+    assert.ok(workers[0].stopped);
+    assert.equal(routes.slot(n, b, false), cached);
+    assert.equal(workers.length, 1, 'a cache hit does not rebuild the index');
+    const wet = routes.slot(n, b, true);
+    assert.equal(workers.length, 2);
+    workers[1].onmessage({ data: after });
+    assert.equal(await wet.promise, after);
+    const job = routes.slot(n, b, false), waiting = routes.slot(trips[4].n, trips[4].b, false);
+    assert.equal(expire(), 15000);
+    assert.ok(workers[1].stopped);
+    assert.equal(await job.promise, null);
+    assert.equal(await waiting.promise, null);
+    assert.equal(routes.slot(n, b, true), null);
+    assert.equal(timers.size, 0);
+  } finally {
+    routes.dispose();
+    Object.assign(globalThis, save);
+  }
+}
+
 // The worker is lazy. A selected citizen can jump the speculative queue.
 // A late reply or a new forecast does not mutate another cached slot.
 const messages = [], worker = { postMessage: m => messages.push(m), terminate() { this.done = true; } };
