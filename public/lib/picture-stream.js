@@ -3,6 +3,7 @@
 // So a picture stays a packed file in the page, and only the levels the screen can show from where the camera stands are on the card:
 // it is unpacked, sent, packed into blocks (lib/tex-pack.js, phones) and closed again, a few at a time. Walking closer brings the
 // finer levels, with a margin so that they are there before they can be seen. Nothing is stretched, so the view is the same.
+import { pack as packAside, packs } from './pack-aside.js';
 export const FIRST = 128;     // longest side of the first form, enough from 100 m
 const LEAD = 6;               // metres the camera is taken to be closer than it is: finer levels are up before they are needed
 const CELL = 3;               // parts of a wall within this many metres are judged together
@@ -164,7 +165,7 @@ const packer = () => { const s = game()?.renderer?.texPack; return s?.now ? s : 
 function lacking() {
   const g = game(), r = g?.renderer, camera = g?.camera;
   if (!r || !camera) return [];
-  const f = r.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360) / (camera.zoom || 1)), all = [], packed = !!packer();
+  const f = r.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360) / (camera.zoom || 1)), all = [], packed = !!packer() || packs(r);
   for (const m of models) {
     if (m.losses !== losses) { m.losses = losses; for (const p of m.pictures) { p.have = Infinity; p.bytes = 0; } }
     judge(m, camera, f, LEAD);
@@ -195,9 +196,17 @@ async function load(p) {
     const live = () => at === losses && [...models].some(m => m.pictures.includes(p));
     // With a packer the card makes the levels itself, the same ones it would use from the whole picture. Without, the browser scales it.
     const small = o => createImageBitmap(p.blob, o ? { ...OPTIONS, resizeWidth: w, resizeHeight: h, resizeQuality: 'high' } : OPTIONS);
-    p.bitmap = await small(!pack && skip);
+    const aside = !pack && packs(r);
+    p.bitmap = await small(!pack && !aside && skip);
     if (!live()) return;
-    let packed = !!pack, own = send(p, r);
+    let packed = !!pack;
+    if (aside) {
+      packed = await blocks(p, r, skip);
+      if (!live()) return;
+      if (!packed && skip) { p.bitmap.close(); p.bitmap = await small(true); if (!live()) return; }
+    }
+    let own = send(p, r);
+    if (aside && packed) for (const t of own) t.mipmaps = t.mipmaps.map(({ width, height }) => ({ width, height, data: null })); // the card has them
     if (pack) for (const t of own) { if (!await pack.now(t, skip)) packed = false; if (!live()) return; }
     if (pack && !packed && skip) { // kept whole: the picture would suffer from packing. Scale it instead.
       p.bitmap.close(); p.bitmap = await small(true);
@@ -207,6 +216,19 @@ async function load(p) {
     p.have = skip; p.bytes = bytesAt(p.w, p.h, skip, packed) * own.length; stats.sent++;
   } catch (e) { p.have = p.have === Infinity ? p.first : p.have; console.warn('Palace picture', e); }
   finally { p.bitmap?.close(); p.bitmap = null; p.busy = false; running--; wake?.(); }
+}
+// WebGPU: the blocks come from a context of their own (lib/pack-aside.js), before the upload. Every colour space needs its own, all or none.
+async function blocks(p, r, skip) {
+  const spaces = new Map([...p.textures].map(t => [t.colorSpace, null]));
+  for (const space of spaces.keys()) { const got = await packAside(r, p.bitmap, space === 'srgb', skip); if (!got) break; spaces.set(space, got); }
+  const all = [...spaces.values()].every(Boolean);
+  for (const t of p.textures) {
+    p.plain ??= [t.format, t.generateMipmaps]; const { format, levels } = spaces.get(t.colorSpace) || {};
+    t.isCompressedTexture = all; t.mipmaps = all ? levels : [];
+    [t.format, t.generateMipmaps] = all ? [format, false] : p.plain;
+  }
+  if (all) { p.bitmap.close(); p.bitmap = { width: p.w >> skip, height: p.h >> skip, close() {} }; } // only its size is asked for now
+  return all;
 }
 // Storage of a fixed size cannot shrink or grow, so the textures start afresh, between two frames. Two maps with the same
 // settings share one texture on the card. Returns one map for each texture there.
