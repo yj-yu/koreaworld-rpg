@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { lastGood } from '../scripts/live-check.mjs';
+import { judge, lastGood } from '../scripts/live-check.mjs';
 import { admit, assemble, blame, failedTests, left, missing, nextTrials, publishing, rank, repeatTests, split, tooCostly, withdrawn, within } from '../scripts/merge-train.mjs';
 import { narrow, plan, splitChecks } from '../scripts/ci-tests.mjs';
 
@@ -169,6 +169,14 @@ assert.equal(publishing([site(0, 'b', 'failure')], 'b', 20 * 60e3), 'now', 'a fa
 assert.equal(publishing([site(30, 'b', 'failure'), site(0, 'b', 'failure')], 'b', 90 * 60e3), 'done', 'a build that failed twice waits for a repair');
 assert.equal(lastGood([{ id: 9, conclusion: 'success' }, { id: 5, conclusion: 'success' }, { id: 6, conclusion: 'failure' }, { id: 3, conclusion: 'success' }], 7).id, 5);
 assert.equal(lastGood([{ id: 9, conclusion: 'success' }], 7), null);
+// A fault of the server is waited out and never puts an older build back. Two failures of the page itself do.
+const verdict = async (...runs) => { let i = 0; const waits = []; return [await judge(() => ({ ok: runs[i] === 'ok', output: runs[i++] ?? assert.fail('one start too many') }), async ms => { waits.push(ms / 1e3); }), waits.join()]; };
+const fault = 'console.error: Failed to load resource: the server responded with a status of 503 ()';
+assert.deepEqual(await verdict('ok'), ['starts', '']);
+assert.deepEqual(await verdict(fault, fault, 'ok'), ['starts', '60,60']);
+assert.deepEqual(await verdict('TypeError', fault, 'TypeError'), ['broken', '10,60']);
+assert.deepEqual(await verdict('status of 404 ()', 'status of 404 ()'), ['broken', '10']);
+assert.deepEqual(await verdict(fault, fault, fault, fault, fault), ['server', '60,60,60,60']);
 assert.deepEqual([{ labels: [{ name: 'urgent' }], body: '' }, { labels: [], body: 'x\n**Cost:** +1 draw, -170 MB' }, { labels: [], body: 'Cost: none' }, { labels: [], body: null }].map(rank), [0, 1, 2, 2]);
 assert.doesNotMatch(readFileSync('.github/workflows/pages.yml', 'utf8'), /^  push:/m, 'only the train publishes');
 // A change to what players run states its cost, and a large one waits.

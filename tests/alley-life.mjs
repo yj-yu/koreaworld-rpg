@@ -267,4 +267,16 @@ async function streamedAlleys() {
 }
 await streamedAlleys();
 
+// garden walls: a coping and a shadow box a piece, piers at both ends and no closer than 2.4 m between, other civic boxes left alone
+{
+  const { wallTrim } = await import('../public/props-ext/house-walls.js');
+  const piece = (x, y = 0, l = 2, yaw = 0) => ({ x, y, z: 0, yaw, s: [l, 2.1, .19], col: [.5, .25, .16] });
+  const run = [{ x: 0, y: 0, z: 0, yaw: 0, s: [5, .3, 3], col: [1, 1, 1] }, piece(0), piece(2, .2), piece(4, .3), piece(30)], out = wallTrim(run);
+  const piers = out.filter(b => b[4] === .31), caps = out.filter(b => b[6] === .27);
+  assert.equal(caps.length, 4);
+  assert.deepEqual(piers.map(p => p[0]), [-1, 3, 5, 29, 31]);
+  assert.ok(piers.every(p => p[1] + p[5] / 2 > 2.1 && p[1] - p[5] / 2 <= .3), 'piers from the ground to above the coping');
+  assert.deepEqual(wallTrim([run[0]]), []);
+}
+
 console.log('PASS alley-life', { risers: made, mirrors: ms, kits, pipes, acs, cctv: cs, binGroups: groups, bins: bs, keep: ks });

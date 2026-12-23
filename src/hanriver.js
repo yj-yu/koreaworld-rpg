@@ -1,6 +1,7 @@
 // 한강 본류 실시간 물결 셰이더 + 서울 한강 교량 27개 실형상 3D (주간 3, 노을/야간 5 Draw Calls)
 // 교량 야간 경관 라인 조명(1 call, 주간 숨김) + 수면 교량 조명 반사 띠,노을 윤슬 강화(셰이더, 0 call)
 // [SENTINEL-10] public/data/han-river.json 지형 접합 프로파일 스윕, [Push8] 27개 교량 고유 공학 구조(주탑,아치,트러스,복층,분수,차선)
+import { giveUp, spent } from './spent.js';
 import { FloatType, FramebufferTexture, OneMinusSrcAlphaFactor, SrcAlphaFactor, Vector4 } from 'three';
 import * as THREE from './three-ns.js';
 import { jamsilSide, jamsilEntryDrop, bridgeSurfaceAt, inTurnGap, turnGaps, offsetAt, HAN_BRIDGE_PROFILES, deckYAt, setHanBridgePacked, HAN_RIVER_URL } from './han-geo.js';
@@ -64,7 +65,7 @@ function mkBuf(hasUv, hasN, size = 8192) {
   // `size` is the expected vertex count. The arrays double when it is
   // exceeded and go to the GPU without another copy.
   let count = 0, p, n, c, u;
-  const grow = (old, k) => { const a = new Float32Array(size * k); if (old) a.set(old); return a; };
+  const grow = (old, k) => { const a = new Float32Array(size * k); if (old) { a.set(old); spent(old); } return a; };
   const room = () => { p = grow(p, 3); c = grow(c, 3); n = hasN && grow(n, 3); u = hasUv && grow(u, 2); };
   room();
   const q = (A, B, C, D, col, h, uv, soft) => {
@@ -129,7 +130,7 @@ function mkBuf(hasUv, hasN, size = 8192) {
     const geo = mkGeo(cut(p, 3), ix, cut(n, 3), cut(c, 3), cut(u, 2), hasN < 0);
     count = 0;
     p = n = c = u = null;
-    return geo;
+    return giveUp(geo);
   }];
 }
 

@@ -128,7 +128,7 @@ export function mk(I, b, h) {
     for (let i = 0; i < m; i++, o += 10) { P.push([dv.getInt32(o, true) / 10, dv.getInt32(o + 4, true) / 10]); Y.push(dv.getInt16(o + 8, true) / 10); }
     let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
     for (const [x,z] of P) { x0=min(x0,x); z0=min(z0,z); x1=max(x1,x); z1=max(z1,z); }
-    // The nested terrace outlines at the three throne halls are not
+    // The nested terrace outlines at the main halls are not
     // road retaining walls. The hall GLB owns the stone steps and base.
     // Match the surveyed ends too, so nearby garden walls are untouched.
     if (t===10 && w===2.5 && (
@@ -136,6 +136,11 @@ export function mk(I, b, h) {
       // matching dais footprint qualify, never the walls of the grounds.
       x0>=-119 && x1<=-62 && z0>=-1357 && z1<=-1298 ||
       x0>=-307 && x1<=-259 && z0>=62 && z1<=111 ||
+      // Yeongnyeongjeon. Four sections around the three stairways.
+      m===3 && near(P[0],1267.1,-1046.9) && near(P[2],1285.7,-1034.5) ||
+      m===4 && near(P[0],1287.7,-1033.4) && near(P[3],1290.3,-1031.9) ||
+      m===4 && near(P[0],1292.6,-1030.7) && near(P[3],1295.3,-1029.2) ||
+      m===3 && near(P[0],1297.2,-1028.1) && near(P[2],1319.4,-1017.8) ||
       m===6 && near(P[0],1123.4,-1420.8) && near(P[5],1189.2,-1426.3) ||
       m===4 && near(P[0],1140.8,-1421) && near(P[3],1171.7,-1424.5)
     )) continue;

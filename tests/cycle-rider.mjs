@@ -81,9 +81,15 @@ for (const [arch, ht] of [['kr-youth-m', 0], ['kr-office-m', 2], ['kr-office-f',
 // The station keeps its rack and kiosk, and its bikes are the full bicycle.
 {
   const g = (await new FileLoader().loadAsync('models/ddareungi-station.glb')).scene.getObjectByProperty('isMesh', true).geometry;
-  // Nothing stands where the bikes go: in front of the posts, to the right of the rental post.
-  const at = g.attributes.position;
-  for (let i = 0; i < at.count; i++) assert.ok(at.getX(i) < -1.9 || at.getZ(i) < -.36, 'the station model has no bikes of its own');
+  // Nothing but the low wheel cradles stands where the bikes go, to the right of the information board; behind the front axle line.
+  const at = g.attributes.position, tyre = [];
+  for (let i = 0; i < at.count; i++) assert.ok(at.getX(i) < -1.9 || at.getZ(i) < -.36 || at.getZ(i) < -.13 && at.getY(i) < .5, 'the station model has no bikes of its own');
+  // Each docked wheel (45 mm wide, turned by its bike's angle) stands in the slot of its cradle and touches no cheek.
+  for (const [x, yaw] of [[-1.35, .33], [-.45, .30], [1.35, .345]]) for (let i = 0; i < at.count; i++) {
+    const u = at.getX(i) - x, v = at.getZ(i) + .17, along = u * Math.sin(yaw) - v * Math.cos(yaw), side = u * Math.cos(yaw) + v * Math.sin(yaw);
+    if (Math.abs(u) < .4 && Math.hypot(along, at.getY(i) - .33) < .33 && at.getY(i) > .06) tyre.push(Math.abs(side));
+  }
+  assert.ok(tyre.length > 20 && Math.min(...tyre) > .0225, 'docked wheels fit the slots ' + Math.min(...tyre));
   const scene = new THREE.Scene(), mat = new THREE.MeshStandardMaterial(), im = new THREE.InstancedMesh(g, mat, 200), box = new THREE.Box3();
   im.count = 2;
   im.setMatrixAt(0, new THREE.Matrix4()); im.setMatrixAt(1, new THREE.Matrix4().makeTranslation(100, 0, 0));

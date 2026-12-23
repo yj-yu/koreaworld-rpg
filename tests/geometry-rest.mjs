@@ -12,7 +12,7 @@ const server = createServer((q, r) => {
   if (q.url === '/') return r.end('<!doctype html>');
   if (!q.url.endsWith('.js')) return r.writeHead(404).end();
   r.setHeader('content-type', 'text/javascript');
-  const id = q.url === '/geometry-rest.js' ? 'public/lib/geometry-rest.js' : 'node_modules/three' + q.url;
+  const id = q.url === '/geometry-rest.js' ? 'public/lib/geometry-rest.js' : q.url === '/spent.js' ? 'src/spent.js' : 'node_modules/three' + q.url;
   if (!existsSync(id)) return r.writeHead(404).end();
   const code = readFileSync(id, 'utf8');
   r.end(threeLeanPlugin().transform(code, id)?.code ?? code);
@@ -67,10 +67,23 @@ try {
     res.laid = check() && await until(() => full.every(x => x._a === null)) && !!k.boundingSphere;
     gc(); res.asked = !check() && await until(check) && full.every((x, i) => x.array.every((v, j) => v === were[i][j])) && stats.blind === blind;
     far.visible = true; res.seen = shot() !== want; far.visible = false;
+    // A shape its maker gave up: once it rests, the array itself is empty, and later readers still get every number.
+    const { giveUp } = await import('/spent.js'), given = () => giveUp(new T.TorusKnotGeometry(.4, .1, 70, 9)), u = given(), w = given();
+    const all = x => [...Object.values(x.attributes), x.index], raws = all(u).map(a => a._a), truth = raws.map(x => x.slice()), wraw = w.attributes.position._a;
+    const um = new T.Mesh(u, mat), wm = new T.Mesh(w, mat); um.position.set(.3, .5, 1); wm.position.set(-.3, -.5, 1); scene.add(um, wm);
+    const both = shot(), early = w.attributes.position.array; // read between the upload and the rest: from now on somebody holds it
+    const near = (x, a, i) => x.length === truth[i].length && x.constructor === truth[i].constructor && x.every((v, k) => Math.abs(v - truth[i][k]) <= (a === u.attributes.normal ? .001 : 0));
+    res.given = both !== want && await until(() => [...all(u), ...all(w)].every(a => a._r.asleep)) && raws.every(x => x.length === 0) && shot() === both && all(u).every((a, i) => near(a.array, a, i));
+    res.early = early === wraw && early.length === truth[0].length && early.every((v, i) => v === truth[0][i]);
+    await until(() => all(u).every(a => a._r.asleep)); gc(); loads = stats.loads;
+    ext.loseContext(); await new Promise(r => setTimeout(r, 200)); ext.restoreContext(); await until(() => !gl.isContextLost());
+    const hole = u.attributes.normal.array; res.unit = Math.abs(Math.hypot(hole[0], hole[1], hole[2]) - 1) < 1e-6; // never a zero direction while the disk is read
+    res.returned = await until(() => shot() === both) && stats.loads > loads && all(u).every((a, i) => near(a.array, a, i));
+    u.dispose(); w.dispose(); scene.remove(um, wm);
     res.box = (await caches.keys()).length;
     return res;
   });
   assert.deepEqual(errors, []);
-  assert.deepEqual(out, { rests: true, small: true, same: true, back: [true, true], read: true, held: true, undone: true, disposed: true, laid: true, asked: true, seen: true, box: 1 });
+  assert.deepEqual(out, { rests: true, small: true, same: true, back: [true, true], read: true, held: true, undone: true, disposed: true, laid: true, asked: true, seen: true, given: true, early: true, unit: true, returned: true, box: 1 });
   console.log('geometry rest ok');
 } finally { await browser.close(); server.close(); }

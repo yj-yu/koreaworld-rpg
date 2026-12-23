@@ -63,7 +63,7 @@ const KINDS = [
   ['const indexFormat = ( index.array instanceof Uint16Array )', 'const indexFormat = ( index.kind instanceof Uint16Array )', 1],
   ['const bytesPerElement = geometryAttribute.array.BYTES_PER_ELEMENT;', 'const bytesPerElement = geometryAttribute.kind.BYTES_PER_ELEMENT;', 1],
   ['const ArrayType = geometryAttribute.array.constructor;', 'const ArrayType = geometryAttribute.kind.constructor;', 1],
-  ['		if ( attribute.array ) {\n\n			return attribute.array.byteLength;', '		if ( attribute._r?.asleep ) return attribute._r.bytes;\n		if ( attribute.array ) {\n\n			return attribute.array.byteLength;', 1],
+  ['		if ( attribute.array ) {\n\n			return attribute.array.byteLength;', '		if ( attribute._r?.asleep || attribute._r?.mine ) return attribute._r.bytes || attribute._r.mine.byteLength;\n		if ( attribute.array ) {\n\n			return attribute.array.byteLength;', 1],
 ];
 export const askKinds = code => {
   for (const [from, to, n] of KINDS) {

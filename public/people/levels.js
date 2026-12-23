@@ -117,6 +117,8 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
     // shape: one of the cast. dye: { top, bottom, shoes: factors on the cloth's linear colour, packed: the same for the far shape }
     add(look, id = Symbol('person'), { shape, dye } = {}) { if (all.has(id)) return all.get(id); if (!seats.length) return null; const p = new Person(id, look, seats.pop(), shape, dye); all.set(id, p); return p; },
     remove(id) { const p = all.get(id); if (!p) return; p.gone(); all.delete(id); },
+    // k below 1: somebody seen from high above thins out. The closer shapes cannot do that, so it is always the far one.
+    fade(p, k) { place[p.seat * 16 + 15] = k; p.hold = k < 1 ? 3 : -1; },
     // builds the shape of somebody before they are seen
     prepare: p => (p.mesh || p.shape.asking >= 0 ? null : fetchShape(p.shape, 3)),
     get pending() { let n = busy + art.waiting; for (const p of all.values()) n += p.visible && p.seen && (!p.ready || p.level !== p.want || (p.want < 3 ? p.lacks(p.want) : p.unfolded)) ? 1 : 0; return n; },

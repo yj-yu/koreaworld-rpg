@@ -11,6 +11,11 @@ const GLYPH = {
   우: [['o', .5, .74, .2], [.06, .38, .88, .1], [.45, .04, .1, .34]],
   체: [[.1, .84, .3, .09], [.02, .66, .46, .09], ['/', .27, .68, .05, .36, .1], ['/', .24, .58, .47, .34, .1], [.5, .5, .14, .09], [.62, .06, .1, .88], [.82, .02, .1, .96]],
   통: [[.22, .88, .58, .08], [.22, .72, .56, .07], [.22, .56, .58, .08], [.22, .56, .09, .4], [.46, .44, .09, .12], [.04, .38, .92, .08], ['o', .5, .17, .15]],
+  지: [[.04, .78, .54, .1], ['/', .31, .78, .08, .22, .12], ['/', .33, .56, .54, .22, .11], [.76, .02, .1, .96]],
+  하: [[.2, .88, .2, .09], [.04, .72, .52, .09], ['o', .32, .42, .21], [.7, .02, .1, .96], [.8, .46, .17, .1]],
+  철: [[.2, .92, .2, .07], [.05, .8, .5, .08], ['/', .3, .8, .08, .48, .11], ['/', .32, .66, .52, .48, .1], [.58, .66, .2, .08], [.76, .44, .1, .54], [.2, .32, .66, .08], [.77, .2, .09, .13], [.2, .16, .66, .08], [.2, .07, .09, .1], [.2, 0, .68, .08]],
+  출: [[.4, .94, .2, .06], [.2, .82, .6, .07], ['/', .5, .82, .24, .62, .11], ['/', .52, .74, .76, .62, .1], [.04, .5, .92, .08], [.46, .4, .08, .1], [.16, .31, .68, .07], [.75, .22, .09, .1], [.16, .16, .68, .07], [.16, .07, .09, .1], [.16, 0, .7, .07]],
+  구: [[.16, .84, .66, .1], [.72, .5, .1, .36], [.04, .38, .92, .1], [.45, .02, .1, .36]],
 };
 function word(s, text, x, y, z, h, col, n) {
   const w = h * .96, x0 = x - text.length * w / 2;
@@ -107,7 +112,7 @@ function treeGrate(s, pick) {
   const ring = (a, b, y0, y1, col, n = 4) => { const p = (r, i, y) => { const t = (i + .5) / n * T, q = n === 4 ? r * Math.SQRT2 : r; return [Math.sin(t) * q, y, Math.cos(t) * q]; }; for (let i = 0; i < n; i++) { s.quad(p(a, i, y1), p(a, i + 1, y1), p(b, i + 1, y1), p(b, i, y1), col); if (y0 !== y1) { s.quad(p(a, i, y0), p(a, i + 1, y0), p(a, i + 1, y1), p(a, i, y1), col); } } };
   ring(o, k, -.22, .042, E); // granite kerb and its inner wall
   for (const [x, z, yaw] of [[0, -k, 0], [0, k, Math.PI], [-k, 0, Math.PI / 2], [k, 0, -Math.PI / 2]]) s.at(x, 0, z, yaw, () => s.plate(0, .025, 0, 2 * k, .034, E));
-  s.face([[-k, .008, k], [k, .008, k], [k, .008, -k], [-k, .008, -k]], SOIL);
+  s.face([[-k, .022, k], [k, .022, k], [k, .022, -k], [-k, .022, -k]], SOIL); // just under the iron, so that sloping paving does not show through
   // Cast iron: square frame, rings and spokes over the soil, open for the trunk.
   ring(k, k - .05, .008, .036, G);
   const n = pick(24, 16, 8), rings = pick([[.6, .565], [.52, .485], [.44, .405], [.36, .325], [.28, .235]], [[.6, .56], [.48, .44], [.36, .32], [.28, .235]], [[.56, .5], [.29, .235]]);
@@ -125,16 +130,17 @@ function treeGrate(s, pick) {
 function bikeRack(s, pick) {
   const G = '#8f9a9d', FOOT = '#4b5356', n = pick(10, 7, 4), b = pick(4, 3, 1), H = .83, R = .16, Z = .32;
   for (const x of [-.5, 0, .5]) {
-    const top = H - .023, path = [[x, .012, Z], ...arc(Z - R, top - R, R, 0, Math.PI / 2, b, (u, v) => [x, v, u]), ...arc(-Z + R, top - R, R, Math.PI / 2, Math.PI, b, (u, v) => [x, v, u]), [x, .012, -Z]];
+    const top = H - .023, path = [[x, 0, Z], ...arc(Z - R, top - R, R, 0, Math.PI / 2, b, (u, v) => [x, v, u]), ...arc(-Z + R, top - R, R, Math.PI / 2, Math.PI, b, (u, v) => [x, v, u]), [x, 0, -Z]];
     s.tube(path, .023, n, G, { caps: false });
     for (const z of [-Z, Z]) {
       s.tube([[x, .5, z], [x, .57, z]], .0262, n, AMBER, { caps: false });
       s.box(x, 0, z, .115, .012, .115, FOOT, { skip: 'b' });
+      s.box(x, -.4, z, .115, .4, .115, CONC, { skip: 'tb' }); // concrete footing: hidden on level ground, meets the pavement on a slope
       if (s.level < 2) for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) s.level ? s.box(x + u * .042, .012, z + v * .042, .014, .009, .014, ZINC, { skip: 'b' }) : bolt(s, x + u * .042, .012, z + v * .042, .0085, ZINC, .01);
     }
     if (s.level < 2) s.tube([[x, .36, Z], [x, .36, -Z]], .013, pick(8, 5), G, { caps: false }); // lock bar
   }
-  for (const z of [-Z, Z]) s.box(0, 0, z, 1.0, .006, .05, FOOT, { skip: 'blr' }); // ground rail that joins the three
+  for (const z of [-Z, Z]) s.box(0, -.03, z, 1.0, .036, .05, FOOT, { skip: 'blr' }); // ground rail that joins the three
 }
 
 function parcelLocker(s, pick) {
@@ -246,40 +252,43 @@ function signalBox(s, pick) {
   for (let i = 0; i < 4; i++) s.quad([-.27 + i * .14, .215, .2115], [-.2 + i * .14, .215, .2115], [-.17 + i * .14, .255, .2115], [-.24 + i * .14, .255, .2115], AMBER);
 }
 
+// Guide pillar on the pavement: white on dark grey, the scheme Seoul set for its entrance pillars (news.seoul.go.kr/traffic/archives/10258).
+// One model stands at every station, so it names none and carries no operator mark. Sizes estimated.
 function subwayTotem(s, pick) {
-  const S1 = '#b4babd', D = '#25292e', TEAL = [.01, .57, .57], WHITE = [.85, .91, .97], INK = '#2a3644', far = s.level === 2;
+  const S1 = '#b4babd', D = '#25292e', FACE = '#353a40', WHITE = [.85, .91, .97], INK = '#2a3644', PAPER = '#dfe2e2', far = s.level === 2;
   s.box(0, -.35, 0, .42, .36, .3, CONC, { skip: 'bt' });
   s.box(0, 0, 0, .48, .03, .33, IRON, { skip: 'b', bevel: 0 });
-  s.box(0, .03, 0, .34, .34, .2, D, { skip: 'b', bevel: far ? 0 : .012 });
   if (s.level < 2) for (const [x, z] of [[-.21, .135], [.21, .135], [.21, -.135], [-.21, -.135]]) s.level ? s.box(x, .03, z, .024, .016, .024, ZINC, { skip: 'b' }) : bolt(s, x, .03, z, .014, ZINC, .018);
-  // Twin posts with a recess between them.
-  for (const x of [-.095, .095]) s.box(x, .37, 0, .07, 3.19, .12, S1, { skip: 'bt', bevel: far ? 0 : .008 });
-  s.box(0, .37, 0, .12, 3.19, .06, D, { skip: 'btlr' });
-  // Lit head with the train mark in a ring.
-  s.box(0, 3.535, 0, .916, .9, .3, D, { bevel: far ? 0 : .03 });
+  // Slab pillar between two steel edges, set back above a plinth.
+  s.box(0, .03, 0, .4, .1, .18, D, { skip: 'b' });
+  s.box(0, .13, 0, .32, 3.405, .12, FACE, { skip: 'btlr' });
+  for (const x of [-.175, .175]) s.box(x, .13, 0, .03, 3.405, .15, S1, { skip: 'bt', bevel: far ? 0 : .006 });
+  // Lit head: train, 지하철, and a steel line under the panel.
+  s.box(0, 3.535, 0, .916, .9, .3, D, { bevel: far ? 0 : .02 });
   for (const yaw of [0, Math.PI]) s.at(0, 3.985, 0, yaw, () => {
-    const F = .1515, n = pick(36, 24, 12);
-    s.plate(0, 0, F, .83, .81, WHITE, far ? 0 : .02);
-    s.disc(0, .055, F + .003, .29, n, TEAL, .29, .225);
-    s.plate(0, -.335, F + .003, .7, .075, TEAL);
-    // Front of a train: cab, windscreen, lamps, track.
-    s.at(0, .06, F + .003, 0, () => {
-      s.plate(0, .01, 0, .22, .25, INK, far ? .02 : .04); s.plate(0, .055, .002, .165, .075, WHITE);
-      if (far) return;
-      for (const k of [-1, 1]) { s.disc(k * .068, -.055, .002, .018, pick(10, 6), WHITE); s.face([[k * .05 - .012, -.135, 0], [k * .05 + .012, -.135, 0], [k * .085 + .012, -.185, 0], [k * .085 - .012, -.185, 0]], INK); }
-      s.plate(0, -.158, 0, .13, .012, INK); s.plate(0, .114, .002, .09, .014, WHITE);
+    const F = .1515;
+    s.plate(0, 0, F, .85, .835, FACE, far ? 0 : .02);
+    s.at(0, .16, F + .003, 0, () => {
+      s.plate(0, .02, 0, .27, .31, WHITE, far ? .03 : .05); s.plate(0, .062, .002, .205, .1, FACE);
+      for (const k of [-1, 1]) {
+        s.disc(k * .078, -.075, .002, .022, pick(12, 8, 4), FACE);
+        s.face([[k * .125 - .015, -.225, 0], [k * .125 + .015, -.225, 0], [k * .05 + .015, -.155, 0], [k * .05 - .015, -.155, 0]], WHITE);
+      }
+      if (!far) { s.plate(0, .143, .002, .1, .018, FACE); s.plate(0, -.19, 0, .15, .014, WHITE); }
     });
-    // Name and exit board half way down.
+    if (far) s.plate(0, -.235, F + .003, .5, .11, '#a9b0b5'); else word(s, '지하철', 0, -.32, F + .003, .185, WHITE, pick(18, 12));
+    // Exit plate and the opening hours and exit list below it.
     s.at(0, -1.445, 0, 0, () => {
-      s.plate(0, .29, .0865, .3, .2, TEAL); s.plate(0, .29, .088, .19, .1, WHITE);
-      s.plate(0, -.105, .0865, .3, .5, WHITE);
-      if (far) { s.plate(0, .02, .088, .2, .06, INK); return; }
-      s.plate(0, .09, .088, .24, .04, INK); s.plate(0, .042, .088, .18, .018, '#77818c');
-      for (let k = 0; k < 4; k++) { const y = -.025 - k * .075; s.plate(-.105, y, .088, .05, .05, k % 2 ? TEAL : AMBER, .01); s.plate(.03, y + .01, .088, .17, .016, INK); if (!s.level) s.plate(.012, y - .014, .088, .134, .009, '#77818c'); }
+      const Z = .0865;
+      s.plate(0, .29, Z, .31, .2, AMBER, far ? 0 : .012);
+      s.plate(0, -.105, Z, .31, .51, PAPER);
+      if (far) { s.plate(0, .29, Z + .0015, .2, .09, INK); s.plate(0, .08, Z + .0015, .25, .06, INK); return; }
+      word(s, '출구', 0, .232, Z + .0015, .115, '#17191b', pick(12, 8));
+      s.plate(0, .1, Z + .0015, .27, .055, INK); s.plate(-.03, .1, Z + .003, .17, .016, PAPER);
+      for (let k = 0; k < 5; k++) { const y = .035 - k * .073; s.plate(-.11, y, Z + .0015, .046, .046, AMBER); s.plate(.03, y + .01, Z + .0015, .18, .015, INK); if (!s.level) s.plate(.008, y - .014, Z + .0015, .136, .008, '#77818c'); }
     });
   });
-  s.box(0, 2.13, 0, .36, .84, .17, D, { bevel: far ? 0 : .012 });
-  if (!far) for (const y of [.9, 1.5]) s.box(0, y, 0, .27, .03, .125, D, { skip: '' });
+  s.box(0, 2.13, 0, .37, .84, .17, D, { bevel: far ? 0 : .008 });
 }
 
 function shade(s, pick) {
@@ -316,40 +325,83 @@ function shade(s, pick) {
   }
 }
 
-function dockStation(s, pick) {
-  // Rack only: the bicycles come from traffic-ext/docked-bikes.js. Front wheels meet the posts at z = -.17.
-  const B = '#4a5358', P = '#c6cbca', G = [0, .39, .12], G2 = [.02, .51, .19], MINT = [.15, .91, .64], far = s.level === 2;
-  s.box(.02, -.3, -.53, 5.06, .3, .22, CONC, { skip: 'bt' });
-  s.box(.02, 0, -.53, 5.06, .12, .228, B, { skip: 'b', bevel: far ? 0 : .02 });
-  if (!far) s.box(.02, .045, -.53, 5.062, .03, .232, G2, { skip: 'bt' });
-  // A dock every 0.9 m.
-  for (const x of [-1.35, -.45, .45, 1.35, 2.25]) {
-    s.box(x, .12, -.53, .13, .015, .13, B, { skip: 'b' });
-    s.box(x, .12, -.53, .085, .52, .07, P, { skip: 'b', bevel: far ? 0 : .012 });
-    s.box(x, .56, -.505, .13, .14, .16, G, { bevel: far ? 0 : .02 });
-    s.plate(x, .64, -.4235, .06, .06, B);
-    if (!far) { s.plate(x, .665, -.422, .03, .012, MINT); s.box(x, .5, -.44, .05, .05, .06, B, { skip: 'k' }); s.plate(x, .36, -.4935, .05, .12, G); }
-    if (!s.level) { s.disc(x, .635, -.422, .016, 8, ZINC, .016, .009); for (const k of [-1, 1]) bolt(s, x + k * .05, .135, -.48, .007, ZINC, .01); }
-  }
-  s.bar([-1.95, .3, -.555], [2.5, .3, -.555], .028, .05, STEEL, { caps: !far });
-  // Rental post: solar cap, sloping screen, card reader and map.
-  const K = -2.27;
-  s.box(K, -.3, -.36, .44, .3, .34, CONC, { skip: 'bt' });
-  s.box(K, 0, -.36, .47, .03, .36, B, { skip: 'b' });
-  s.box(K, .03, -.36, .4, 1.68, .26, P, { skip: 'b', bevel: far ? 0 : .025 });
-  s.box(K, 1.66, -.36, .43, .2, .29, G, { bevel: far ? 0 : .025 });
-  s.beam([[-.51, 1.86], [-.21, 1.86], [-.21, 1.885], [-.51, 1.96]], K - .21, K + .21, B);
-  const F = -.2295;
-  s.plate(K, 1.76, -.2145, .2, .09, WHITEISH); s.plate(K, 1.3, F, .3, .42, B); s.plate(K, 1.34, F + .002, .255, .27, [.34, .89, .71]);
-  if (!far) {
-    s.disc(K - .055, 1.75, -.2125, .024, pick(10, 6), G, .024, .014); s.disc(K + .055, 1.75, -.2125, .024, pick(10, 6), G, .024, .014); s.plate(K, 1.768, -.2125, .1, .008, G);
-    s.plate(K, 1.42, F + .0035, .21, .05, G); for (let k = 0; k < 3; k++) s.plate(K, 1.355 - k * .04, F + .0035, .2, .022, '#e8efec');
-    s.box(K, 1.1, F + .012, .16, .07, .03, D2, { skip: 'k' }); s.plate(K, 1.135, F + .0275, .1, .03, MINT);
-    s.plate(K, .72, F, .28, .5, '#e3e8e4'); s.plate(K, .9, F + .0015, .24, .06, G2); s.plate(K, .69, F + .0015, .24, .28, '#b9d3c6'); s.plate(K + .03, .7, F + .003, .012, .27, '#f3f1e6'); s.plate(K, .66, F + .003, .23, .014, '#f3f1e6');
-    if (!s.level) { for (const [u, v] of [[-.07, .76], [.08, .74], [-.04, .6], [.07, .58]]) s.disc(K + u, v, F + .0045, .013, 6, G); s.box(K, 1.545, F + .006, .32, .02, .03, B, { skip: 'k' }); }
-  } else s.plate(K, .74, F, .28, .5, '#c2d6cb');
+// The same shade out of season: ribs folded down round the mast under a tied protective cover. Seocho-gu alone stores over 110 of them this
+// way each winter (mediahub.seoul.go.kr/archives/2003457). Drum and mast are those of the open one. Size, colour and folds of the cover are estimates.
+function shadeFolded(s, pick) {
+  const C = '#3c4a5c', C2 = '#334050', P = '#6f777c', far = s.level === 2, n = pick(16, 10, 6);
+  s.turn(0, 0, [[.4, -.35], [.4, 0]], 8, CONC, { capTop: false, phase: T / 16 });
+  s.turn(0, 0, far ? [[.44, 0, '#8b8a86', 1], [.42, .36, '#9a9994', 1]] : [[.44, 0, '#8b8a86', 1], [.44, .3, '#8b8a86', 1], [.4, .36, '#9a9994', 1]], pick(16, 12, 8), CONC, { phase: T / 16, sharp: false });
+  s.turn(0, 0, far ? [[.055, .36], [.05, 1.4]] : [[.12, .36, DARK, 1], [.12, .39, DARK, 1], [.056, .42, P, 1], [.056, 1.05, DARK, 1], [.068, 1.05, DARK, 1], [.068, 1.3, P, 1], [.05, 1.3, P, 1], [.05, 1.42]], pick(12, 8, 5), P, { capTop: false });
+  if (!far) s.tube([[.068, 1.18, 0], [.13, 1.18, 0], [.13, 1.1, 0]], .01, pick(6, 4), ZINC);
+  // Cover: soft pleats over the folded ribs, pinched by three straps, gathered at the foot. [radius, height, depth of the pleats]
+  const prof = pick([[.075, 1.36, .012], [.15, 1.42, .03], [.185, 1.58, .03], [.158, 1.68, .012], [.158, 1.72, .012], [.2, 1.86, .032], [.19, 2.12, .03], [.156, 2.22, .012], [.156, 2.26, .012], [.182, 2.4, .028], [.162, 2.64, .024], [.128, 2.74, .01], [.128, 2.78, .01], [.135, 2.88, .014], [.075, 3.0, .006], [.03, 3.05, 0]],
+    [[.075, 1.36, .012], [.165, 1.45, .03], [.158, 1.7, .012], [.2, 1.88, .032], [.156, 2.24, .012], [.18, 2.42, .028], [.128, 2.76, .01], [.135, 2.88, .014], [.03, 3.05, 0]], [[.1, 1.36, 0], [.18, 1.5, 0], [.17, 2.4, 0], [.13, 2.88, 0], [.03, 3.05, 0]]);
+  const m = far ? n : n * 2, at = ([r, y, d], i) => { const a = i / m * T, q = r + (far ? 0 : i % 2 ? -d : d * .3 * (1 + Math.sin(i * 2.4))); return [Math.sin(a) * q, y, Math.cos(a) * q]; };
+  for (let k = 1; k < prof.length; k++) for (let i = 0; i < m; i++) s.quad(at(prof[k - 1], i), at(prof[k - 1], i + 1), at(prof[k], i + 1), at(prof[k], i), i % 4 < 2 ? C : C2);
+  if (far) return;
+  for (const [y, r] of [[1.7, .164], [2.24, .162], [2.76, .133]]) { s.turn(0, 0, [[r, y - .018], [r, y + .018]], n, DARK, { capTop: false }); s.box(0, y - .025, r, .045, .05, .016, STEEL, { skip: 'k' }); }
+  s.plate(0, 2.05, .222, .12, .085, '#d9dcd8'); for (const [dy, w] of [[.022, .09], [0, .075], [-.02, .085]]) s.plate(0, 2.05 + dy, .2235, w, .009, '#5b6570');
 }
-const WHITEISH = [.87, .93, .91], D2 = '#1d2224';
+
+// 따릉이 대여소, QR 방식. Seoul put QR locks on the bikes themselves from 2020, so a new station has no lock posts, no power and no
+// rental terminal: a wheel is pushed into a leaning C, a circle of 450.5 mm cut open (mediahub.seoul.go.kr/archives/2001826, 1271901).
+// The section of the C, its lean, the colours and the information board are estimates. The board keeps the place and height of the old terminal.
+function dockStation(s, pick) {
+  // Rack only: the bicycles come from traffic-ext/docked-bikes.js, front axle at z = -.17, turned by about .325 so that the wheels
+  // (radius .33) stand in the slots. No green here is bright enough for the lit signs of the night shader: the board has no power.
+  const B = '#4a5358', P = '#c6cbca', G = [.012, .27, .085], far = s.level === 2, TURN = .325, R = .22525;
+  s.box(.02, -.3, -.53, 5.06, .3, .22, CONC, { skip: 'bt' });
+  s.box(.02, 0, -.53, 5.06, .045, .228, B, { skip: 'b', bevel: far ? 0 : .012 });
+  // A cradle every 0.9 m: two C cheeks with the wheel between them, joined at the back, on a foot plate.
+  const n = pick(18, 11, 6), a0 = .62, a1 = Math.PI * 2 - .3; // the mouth looks at the wheel and a little upwards
+  for (const x of [-1.35, -.45, .45, 1.35, 2.25]) s.at(x, 0, -.17, -TURN, () => s.at(0, .265, -.345, -Math.PI / 2, () => { // local +X towards the wheel
+    const at = (r, k) => { const t = a0 + (a1 - a0) * k / n; return [Math.cos(t) * r, Math.sin(t) * r]; }, q = .036, w = .022, rin = .15;
+    for (const z of far ? [0] : [-q - w, q]) {
+      const z0 = far ? -q - w : z, z1 = far ? q + w : z + w;
+      for (let k = 0; k < n; k++) {
+        const [A, C, D, E] = [at(R, k), at(R, k + 1), at(rin, k + 1), at(rin, k)], v = ([u, y], zz) => [u, y, zz];
+        s.quad(v(E, z1), v(A, z1), v(C, z1), v(D, z1), P); s.quad(v(D, z0), v(C, z0), v(A, z0), v(E, z0), P);
+        const nr = (i, d) => { const [u, y] = at(d, i); return [u, y, 0]; };
+        s.quad(v(A, z1), v(A, z0), v(C, z0), v(C, z1), G, [nr(k, 1), nr(k, 1), nr(k + 1, 1), nr(k + 1, 1)]);
+        if (!far) s.quad(v(E, z0), v(E, z1), v(D, z1), v(D, z0), P, [nr(k, -1), nr(k, -1), nr(k + 1, -1), nr(k + 1, -1)]);
+      }
+      for (const [k, e] of [[0, 1], [n, -1]]) { const [A, C] = [at(rin, k), at(R, k)], f = [[...A, z0], [...C, z0], [...C, z1], [...A, z1]]; s.face(e > 0 ? f : f.reverse(), P); }
+    }
+    if (!far) { // spacer that closes the slot behind the tyre
+      const m = pick(5, 3), c = (r, k) => { const t = 2.5 + 1.5 * k / m; return [Math.cos(t) * r, Math.sin(t) * r]; };
+      for (let k = 0; k < m; k++) { const A = c(R - .012, k), C = c(R - .012, k + 1), D = c(.185, k + 1), E = c(.185, k); s.quad([...A, q], [...A, -q], [...C, -q], [...C, q], B); s.quad([...E, -q], [...E, q], [...D, q], [...D, -q], RUBBER); }
+      s.box(-.03, -.262, 0, .24, .012, .17, B, { skip: 'b' }); s.box(-.03, -.25, 0, .2, .07, .06, B, { skip: 'b' }); // foot
+      if (!s.level) for (const u of [-.12, .06]) for (const z of [-.07, .07]) bolt(s, u, -.25, z, .009, ZINC, .01);
+    } else s.box(-.03, -.262, 0, .2, .05, .1, B, { skip: 'bt' });
+  }));
+  // Information board: name head, how to borrow, map.
+  const K = -2.27, Z = -.36, W = '#d3d8d4', INK = '#3d4a46';
+  s.box(K, -.3, Z, .44, .3, .34, CONC, { skip: 'bt' });
+  s.box(K, 0, Z, .47, .03, .36, B, { skip: 'b' });
+  s.box(K, .03, Z, .44, 1.52, .09, P, { skip: 'tb', bevel: far ? 0 : .02 });
+  s.box(K, 1.55, Z, .46, .41, .11, G, { skip: far ? 'b' : '', bevel: far ? 0 : .022 });
+  if (!far) for (const u of [-1, 1]) s.box(K + u * .19, .03, Z, .05, .05, .14, B, { skip: 'b' });
+  for (const yaw of [0, Math.PI]) s.at(K, 0, Z, yaw, () => {
+    const F = .0465, H = .0565;
+    // A plain bicycle for a sign: two wheels, frame, bar and saddle.
+    for (const u of [-.085, .085]) s.disc(u, 1.79, H, .056, pick(14, 9, 6), W, .056, .043);
+    if (far) s.plate(0, 1.835, H, .13, .014, W);
+    else for (const [a, b, c, d] of [[-.085, 1.79, -.015, 1.79], [-.015, 1.79, .055, 1.86], [-.085, 1.79, -.045, 1.86], [-.045, 1.86, .055, 1.86], [-.015, 1.79, -.052, 1.885], [.085, 1.79, .048, 1.895], [.048, 1.895, .02, 1.9], [-.078, 1.888, -.03, 1.888]]) {
+      const l = Math.hypot(c - a, d - b), i = (d - b) / l * .005, j = (c - a) / l * .005; s.face([[a + i, b - j, H], [c + i, d - j, H], [c - i, d + j, H], [a - i, b + j, H]], W);
+    }
+    s.plate(0, 1.655, H, .3, .045, W); s.plate(0, .86, F, .38, 1.24, W);
+    if (far) { s.plate(0, .62, F + .002, .32, .5, '#b9d3c6'); s.plate(0, 1.36, F + .002, .32, .1, G); return; }
+    s.plate(0, 1.42, F + .002, .32, .05, G);
+    for (let k = 0; k < 3; k++) { // three steps: scan, ride, lock
+      const y = 1.32 - k * .13; s.disc(-.135, y, F + .002, .028, pick(12, 8), G);
+      s.plate(.035, y + .016, F + .002, .23, .016, INK); s.plate(.0, y - .014, F + .002, .16, .011, '#8b9692');
+    }
+    // Map of the neighbourhood with the stations around.
+    s.plate(0, .62, F + .002, .32, .46, '#b9d3c6');
+    for (const [x, y, w, h] of [[.03, .62, .014, .46], [0, .7, .32, .016], [0, .5, .32, .01], [-.09, .56, .009, .27]]) s.plate(x, y, F + .0035, w, h, '#e6e4d8');
+    if (!s.level) { for (const [u, v] of [[-.12, .78], [.1, .76], [-.04, .6], [.1, .57], [-.1, .45], [.08, .43]]) s.disc(u, v, F + .005, .012, 6, G); s.disc(.03, .7, F + .006, .016, 8, '#c23b2a'); for (const [x, y] of [[0, .33], [0, .3], [-.05, .27]]) s.plate(x, y, F + .002, .3 + x * 2, .01, '#8b9692'); }
+  });
+}
 
 function chevron(s, pick) {
   const P = '#8c9296', B = [.07, .08, .1], Y = [.97, .96, .48], K = [.01, .01, .01], AM = [.87, .51, .01], far = s.level === 2;
@@ -445,7 +497,7 @@ function mirror(s, pick) {
 export const ROAD = {
   'highway-gantry': [gantry, 'large'], 'curve-chevron': [chevron, 'small'], 'road-delineator': [guardrail, 'medium'],
   'seoul-bollard-fence': [bollardFence, 'medium'], 'seoul-hydrant': [hydrant, 'medium'], 'seoul-tree-grate': [treeGrate, 'medium'],
-  'ddareungi-station': [dockStation, 'large'], 'seoul-subway-totem': [subwayTotem, 'medium'], 'seoul-crosswalk-shade': [shade, 'medium'],
+  'ddareungi-station': [dockStation, 'large'], 'seoul-subway-totem': [subwayTotem, 'medium'], 'seoul-crosswalk-shade': [shade, 'medium'], 'seoul-crosswalk-shade-folded': [shadeFolded, 'medium'],
   'bike-rack': [bikeRack, 'medium'], 'parcel-locker': [parcelLocker, 'medium'], 'sedge-planter': [planter, 'medium'],
   'seoul-vent-illustrative-side-louvers-drip-groove': [vent, 'medium'], 'seoul-signal-box': [signalBox, 'medium'],
   'seoul-postbox': [postbox, 'medium'], 'alley-convex-mirror': [mirror, 'small'],

@@ -45,4 +45,8 @@ for (const visible of [false, true]) {
   streetPropsNear([shade], () => ({ ...placement, visible }), 0, 0, out);
   assert.equal(out.length, Number(visible), 'only an open shade is usable');
 }
+// Out of season (or in strong wind) the covered, folded shade stands on the same drum; it never offers a rest in the shade.
+assert.match(src, /fold\?\.show\(!lite && !shOpen && !!meshes\[shI\]\?\.count\)/);
+for (const tag of ['', '-hi', '-far']) readFileSync(new URL(`../public/models/seoul-crosswalk-shade-folded${tag}.glb`, import.meta.url));
+assert.ok(!J.slots.some(s => s[0] === 'seoul-crosswalk-shade-folded'));
 console.log('shade-season ok');

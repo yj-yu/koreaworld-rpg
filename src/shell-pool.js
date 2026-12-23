@@ -6,6 +6,7 @@
 // 메모리: 페이지 CPU 배열을 두지 않는다, three가 작은 배열로 GL 버퍼를 만든 직후(onUploadCallback) 전체 용량으로 bufferData(크기)만 잡고,
 // 청크 데이터는 COPY_WRITE_BUFFER 바인딩으로 bufferSubData(VAO 상태 무관) → 벽,디테일,유리 CPU 사본이 사라져 힙이 오히려 준다.
 // [ARCH-3d JS 감량] tex*planes*inSphere*fr은 arch-instancing(지연 청크)과 공유.
+import { spent, whole, onCard } from './spent.js';
 import * as THREE from './three-ns.js';
 import { DataTexture } from 'three';
 import { regroup, split } from './clusters.js';
@@ -110,7 +111,7 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
   }
   const recycle = a => {
     const b = a.buffer;
-    if (b.byteLength > 1 << 20) return;
+    if (b.byteLength > 1 << 20) return void spent(a);
     while (indexBuffers.length >= 32 || retained + b.byteLength >= 2 << 20) {
       retained -= indexBuffers.shift().byteLength;
     }
@@ -177,11 +178,12 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
           break;
         }
         gl.bufferSubData(W, off, data); upB += data.byteLength;
-        if (rebased) recycle(data);
+        if (rebased) recycle(data); else if (job[4]) spent(data);
         q.shift();
       }
       if (!q.length) {
         pending.delete(r); r.q = null;
+        if (r.pack) { onCard(r.pack); r.pack = null; }
         const b = r.batch; r.batch = null;
         if (b) { if (!--b.left) { ready.push(b.ready); revealed++; } }
         else if (r.ok !== 0) r.ok = 1; // colour-only update can finish before a held batch
@@ -371,8 +373,10 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     r.firsts = cut; r.runs = new Float32Array(cut.buffer);
   }
 
+  // spare: names of the pack's arrays that nobody reads afterwards. They are emptied once the card has them (spent.js).
+  // shared: the facade parts read the pack too, and the last of the two empties it.
   // Reserve the page first, then rebase worker indices without exposing a partial range.
-  function* prepare(name, mat, recv, cast, pack, vis, sliced) {
+  function* prepare(name, mat, recv, cast, pack, vis, sliced, spare = null, shared = false) {
     const attrs = ATTRS.filter(a => pack[a[1]]), b = pack.bs;
     if (!b || attrs.some(a => !(pack[a[1]] instanceof Float32Array))) return null; // 예상 밖 형식 → 기존 개별 메시
     const key = name + recv + attrs.map(a => a[1]);
@@ -414,8 +418,13 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
         }
       }
       const norm = pack.norm && (yield* packNormals(pack.norm, sliced));
-      r.q = attrs.map(([an, f, sz]) => [G.attributes[an], vs * (WORDS[an] || sz) * 4, WORDS[an] ? norm : pack[f]]);
-      r.q.push([G.index, is * 4, indices, rebase]);
+      const mine = f => !!spare?.includes(f) && whole(pack[f]) && !(wait && f === 'pos');
+      r.q = attrs.map(([an, f, sz]) => [G.attributes[an], vs * (WORDS[an] || sz) * 4, WORDS[an] ? norm : pack[f], false, !!WORDS[an] || mine(f)]);
+      const ours = !wait && (src !== pack.idx || mine('idx')); // the indices, sorted anew or as they came
+      r.q.push([G.index, is * 4, indices, rebase, !rebase && ours]);
+      if (shared && !wait) r.pack = pack;
+      if (norm && mine('norm')) spent(pack.norm);
+      if (rebase && ours) spent(src);
       pending.add(r);
       done = true;
       return r;

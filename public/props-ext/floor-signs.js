@@ -3,6 +3,7 @@
 //   Which floor, colour and shape: estimates. The source lists no floor, so tenants fill the floors from the second one up.
 //   Where: the wall that already carries the building's street signs. A stack of boxes stands out from one end of the wall,
 //   wide names lie on the bands between floors. Same material and glyphs as the shop signs, one draw call for all of them.
+import { createRays } from './ray-cells.js';
 import { shopWords } from './shop-words.js';
 
 const RANGE = 300, FLOOR = 3.6, GROUND = 4.2, TOP = 8, GAP = .3;
@@ -101,7 +102,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   const stats = globalThis.__floorSigns = { signs: 0, buildings: 0, words: 0, budget: 2, longest: 0, total: 0, busy: false, rects: [], rev: 0 };
   let mesh = null, key = '', job = null, raf = 0, dead = false;
   const color = new THREE.Color(), rgb = (hex, k = 1) => { color.set(hex); return [color.r * k, color.g * k, color.b * k]; };
-  const white = [0, 0], cell = [0, 0, 0, 0], ray = new THREE.Raycaster();
+  const white = [0, 0], cell = [0, 0, 0, 0], ray = new THREE.Raycaster(), rays = createRays(THREE);
   ray.layers.enable(27); // models drawn together by app-ext/block-draw.js
 
   // Flat rectangle facing (nx, nz), d in front of (x, z), from x0 to x1 to the right as the viewer sees it.
@@ -175,7 +176,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   }
 
   // Modelled buildings stand a little in front of or behind the outline: metres from the outline to the drawn wall.
-  // One mesh per step, since a ray through a whole block takes several milliseconds.
+  // Meshes are taken one by one, with a pause after each.
   function* wallOffset(models, wall, t, y) {
     let far = 8;
     ray.ray.origin.set(wall.ax + wall.rx * t + wall.nx * 4, y, wall.az + wall.rz * t + wall.nz * 4);
@@ -183,7 +184,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (const o of models) {
       while (!(globalThis.__koopRest?.whole(o.geometry) ?? true)) yield; // the block's numbers may rest on disk (lib/geometry-rest.js)
       ray.far = far;
-      const hit = ray.intersectObject(o, false)[0];
+      const hit = yield* rays.first(ray, o);
       if (hit) far = hit.distance;
       yield;
     }
@@ -197,7 +198,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     ray.ray.direction.set(0, -1, 0);
     ray.far = y1 - y0 + 1.2;
     for (const o of frames) {
-      const hit = ray.intersectObject(o, false)[0];
+      while (!(globalThis.__koopRest?.whole(o.geometry) ?? true)) yield;
+      const hit = yield* rays.first(ray, o);
       if (hit) top = Math.max(top, hit.point.y);
       yield;
     }
@@ -340,7 +342,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
         };
         run();
       });
-    } finally { job = null; stats.busy = false; }
+    } finally { job = null; stats.busy = false; rays.forget(); }
   }
   const timer = setInterval(() => tick().catch(e => { clearInterval(timer); console.warn('floor signs', e); }), 1000);
   return { dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; } };

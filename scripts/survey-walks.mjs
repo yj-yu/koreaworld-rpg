@@ -1,5 +1,6 @@
 // Run against the local Vite server. Only the first position of each
 // itinerary uses teleport. All remaining motion goes through updateWalk.
+import {surveyYaw} from '../public/palaces/stops.js';
 import {chromium} from 'playwright';
 import {routes,gardens,tours,sideTours} from '../src/palace-sites.js';
 import {mkdirSync,writeFileSync} from 'node:fs';
@@ -55,7 +56,7 @@ try {
         if(phase===0){
           g.tick(10,.08);
           const mesh=g.scene.getObjectByName(id);let count=0,bad=0;
-          mesh.children[0].traverse(o=>{if(o.isMesh){count++;if(!o.material.map?.image?.width)bad++}});
+          mesh.children[0].traverse(o=>{if(o.isMesh){count++;const map=o.material.map;if(!(map?.source?.card||map?.image)?.width)bad++}});
           const site=ui.dataset.site,begin=Math.hypot(P.x-path[0][0],P.z-path[0][1]);
           if(!ui.hidden&&site===id){ui.querySelector('.invite').click();ui.querySelector('.auto').click();}
           let n=0;while(ui.dataset.walking==='true'&&n++<120)g.tick(1,.08);
@@ -63,7 +64,7 @@ try {
           const tour=ui.dataset.arrived==='true'&&ui.dataset.stop==='1'&&site===id&&d<.55;
           if(ui.hasAttribute('data-open'))ui.querySelector('.quit').click();
           const manual=d>.55?walk(path[1]):null;
-          st.camYaw=s.yaw;st.camPitch=-.05;
+          st.camYaw=s.viewYaw;st.camPitch=-.05;
           return {count,bad,site,tour,begin:+begin.toFixed(1),d:+d.toFixed(2),manual,mode:st.mode};
         }
         if(phase===1){
@@ -76,10 +77,11 @@ try {
           return {approach,before,enter,inside:view()};
         }
         const leave=walk(path[1]);return {leave,after:view()};
-      },[s,id,path,phase]);
+      },[{...s,viewYaw:surveyYaw[id]},id,path,phase]);
       const capture=async key=>{
         const f=await p.evaluate(()=>{__game.renderer.setPixelRatio(.88);return __game.worldFrames});
         await p.waitForFunction(f=>__game.worldFrames>=f+2,f);
+        await p.waitForTimeout(650);
         await p.screenshot({path:join(out,code+'-'+key+'.jpg'),quality:90,timeout:18000});
         await p.evaluate(()=>__game.renderer.setPixelRatio(.24));
       };

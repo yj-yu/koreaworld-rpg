@@ -2113,7 +2113,8 @@ export function createNpcManager(
   // Far street crowd (ambient-crowd.js): many walkers on the same pavement graph, density from the living population fit.
   // People per chunk = outdoor people x pavement share by zone; split over the chunk's chains by l x v x road class; all estimated.
   const AMB_KID = /child/, AMB_OLD = /senior/; let ambAd = [.45, .05];
-  function ambFrame(dt, px, pz, h, wKey, low) {
+  // show: how solid people are drawn. air: the player is up in the air, so there are no near citizens and nobody to step round.
+  function ambFrame(dt, px, pz, h, wKey, low, show = 1, air = false) {
     // phones: the small far crowd (ambient-crowd AMB.lowN) stays opt-in (globalThis.__koopAmbientLow) until the low spec scene has
     // draw calls to spare (City Hall about 132 of 120 without it, mostly landmark materials)
     if (!ambG || disposed || globalThis.__koopNoAmbient || low && !inNorth && !globalThis.__koopAmbientLow && !newPeople()) { amb?.hide(); ambGh.length = 0; return; } // 숨긴 먼 군중이 보이지 않는 장애물로 남지 않게
@@ -2283,19 +2284,22 @@ export function createNpcManager(
     ambE.hour = h; ambE.rain = wKey === NK[26];
     // other people the far walkers step around: the near citizens and the player
     let n = 0; const O = ambOth;
-    O[n++] = px; O[n++] = pz;
-    for (const a of active) if (!a.ab && n < O.length - 1) { O[n++] = a.x; O[n++] = a.z; }
-    for (const a of crowd) if (!a.ab && n < O.length - 1) { O[n++] = a.x; O[n++] = a.z; }
-    ambE.nOth = n >> 1;
-    const cj = globalThis.__game?.cj; ambE.avoid = cj?.avoid ? cj.avoid : null;
-    ambE.car = PC.on ? PC : null;
-    ambE.passing = driving(); // 차로 지나가는 동안에는 가까운 사람을 줄이지 않는다
+    if (!air) {
+      O[n++] = px; O[n++] = pz;
+      for (const a of active) if (!a.ab && n < O.length - 1) { O[n++] = a.x; O[n++] = a.z; }
+      for (const a of crowd) if (!a.ab && n < O.length - 1) { O[n++] = a.x; O[n++] = a.z; }
+    }
+    ambE.nOth = n >> 1; ambE.show = show; ambE.air = air;
+    const cj = globalThis.__game?.cj; ambE.avoid = !air && cj?.avoid ? cj.avoid : null;
+    ambE.car = PC.on && !air ? PC : null;
+    ambE.passing = !air && driving(); // 차로 지나가는 동안에는 가까운 사람을 줄이지 않는다
     ambE.pedestrianHit = pedestrianHit;
     ambE.low = low && !inNorth; // phones: a small far crowd in three body types (ambient-crowd AMB.lowN)
     amb.frame(dt, ambE, camera);
     ambE.netsChanged = false;
     // and the near citizens step around the far walkers (walking.js flow grid): proxies within 60 m, heading from yaw while walking
     const S = amb.sim, WK = S.STATES.WALK, CR = S.STATES.CROSS; ambGh.length = 0;
+    if (air) return;
     for (let i = 0; i < S.N && ambGh.length < 96; i++) {
       if (!S.ch[i] || S.fade[i] <= 0) continue;
       const gx = S.x[i], gz = S.z[i]; if (abs(gx - px) > 60 || abs(gz - pz) > 60) continue;
@@ -2370,7 +2374,7 @@ export function createNpcManager(
   const indoor = [];
   // 실내와 거리에서 근접 한도와 캐시를 공유한다. 외출하는 가족만 거리 시민과 함께 고른다.
   function drawNear(dt, all, pos, low, speaker, passengers) {
-    const visitors = passengers ?? (guestOnly || guests.length ? guests : coll.airport?.visitors ?? guests);
+    const visitors = passengers ?? (guestOnly || guests.length ? guests : coll.airport?.visitors ?? coll.outdoorVisitors ?? guests); // outdoorVisitors: people a street module keeps in place (market sellers)
     const list = guestOnly || visitors[0]?.guestScene ? indoor : all, n = list.length;
     for (const q of visitors) {
       const a = stepGuest(q, slots, dt);
@@ -2511,8 +2515,27 @@ export function createNpcManager(
     coldS = fc < -8 ? .22 : fc < 0 ? .13 : fc < 5 ? .05 : fc >= 5 ? 0 : mo === 12 || mo <= 2 ? .08 : 0;
   }
   const driving = () => st?.mode === 'drive' && abs(st.car?.speed || 0) > 5 || !!globalThis.__game?.traffic?.riding;
-  // 하늘 높이 떠 있을 때만 거리를 접는다. 땅에서는 아무리 빨리 달려도 옆의 시민이 그대로 보인다.
-  const aloft = p => (st?.mode === 'fly' || st?.mode === 'drive' && !!globalThis.__game?.fleet?.isAircraft) && (p.y || 0) - heightAt(p.x, p.z) > 40;
+  // Seen from the air. Up to `near` metres the whole street is there as on the ground; from `soft` on the near citizens thin out, and above
+  // it only the far crowd walks on, which costs less than the near one. People are about 10 pixels tall at `full` and gone at `top`
+  // (4 to 7 pixels). Faster than `fast` m/s a street is out of the picture before its crowd has come in, so nobody is drawn.
+  const AIR = { soft: 40, near: 55, full: 130, top: 170, fast: 70, lead: 90 };
+  let airK = 1, airX = 0, airZ = 0, wNow;
+  const craft = () => st?.mode === 'drive' && !!globalThis.__game?.fleet?.isAircraft;
+  const height = p => st?.mode === 'fly' || craft() ? (p.y || 0) - heightAt(p.x, p.z) : 0;
+  const aloft = p => height(p) > AIR.near;
+  function crowdBelow(dt, p, up, low) {
+    const v = craft() ? abs(st.car?.speed || 0) : hy(st.flyVel?.x || 0, st.flyVel?.z || 0);
+    airK = cl(airK + (up < AIR.top && v < AIR.fast * (airK > 0 ? 1.15 : 1) ? dt / .8 : -dt / .5), 0, 1);
+    const show = airK * cl((AIR.top - up) / (AIR.top - AIR.full), 0, 1);
+    if (!(show > .02)) { amb?.hide(); ambGh.length = 0; return; }
+    // The streets in view lie ahead of somebody looking down at a slant, not under them.
+    const e = camera?.matrixWorld?.elements, fx = e ? -e[8] : 0, fz = e ? -e[10] : 0, l = hy(fx, fz) || 1, lead = min(AIR.lead, max(0, up - AIR.near) * 1.5), k = min(1, dt * 1.5);
+    airX += (fx / l * lead - airX) * k; airZ += (fz / l * lead - airZ) * k;
+    const x = p.x + airX, z = p.z + airZ;
+    dressForWeather();
+    if (coll.sidewalkAt) sidewalks.tick(floor(x / CS), floor(z / CS), low);
+    ambFrame(dt, x, z, effH(), effW(wNow), low, show, true);
+  }
   function hideStreet(dt, playerPos, low) {
     for (const s of slots.values()) { s.n = s.c.k = 0; }
     if (audience.active) audience.reset();
@@ -2535,9 +2558,13 @@ export function createNpcManager(
       if (tp !== st.tpFrom || (boarded ? !roadDriver() : !canBoard(ag) || d2(x,z,playerPos.x,playerPos.z) <= 32)) setNav(0);
       else if (!boarded && roadDriver()) ride.boarded = ag.ab = true;
     }
+    const up = height(playerPos), high = aloft(playerPos); wNow = wMode;
+    if (!high) { airK = 1; airX = airZ = 0; }
+    if (nearAv) nearAv.soft = up > AIR.soft && !guestOnly ? max(0, (AIR.near - up) / (AIR.near - AIR.soft)) : 1;
     if (inNorth || guestOnly || (!ride || ride.m) && aloft(playerPos)) { // guestOnly: 가게 안처럼 바깥이 안 보일 때는 손님만
       hideStreet(dt, playerPos, low);
-      if (inNorth && !guestOnly && !aloft(playerPos)) {
+      if (high && !guestOnly) crowdBelow(dt, playerPos, up, low);
+      else if (inNorth && !guestOnly) {
         const { x, z } = playerPos;
         uN.value = tod === 'night' ? 1 : 0;
         uT.value = performance.now() / 1e3 % 1e4;

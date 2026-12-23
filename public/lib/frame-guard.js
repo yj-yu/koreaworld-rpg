@@ -15,15 +15,18 @@
 // actions: { dpr(scale) -> undo fn | null, reflect() -> undo fn | null,
 //            quality() -> undo fn | null } ; any may be missing.
 // grace: measured seconds ignored at the start (loading and first shader builds).
+// Far behind (under half the goal while the GPU is the limit, a weak integrated chip): larger and more
+// resolution steps, a shorter settle, and state.far tells the quality action that a preset step is allowed
+// even where it is otherwise not (desktops): at 5 fps a one-off shader rebuild costs less than staying.
 export function frameGuard({ aim = 30, actions = {}, slowFor = 3, settle = 4, upAfter = 20, maxWait = 320, grace = 0 } = {}) {
   const stack = [];
   let slow = 0, calm = 0, since = 1e9, wait = upAfter, lastUp = -1e9, t = 0, dprSteps = 0, noQuality = -1, trial = null;
   let lastFps = 0;
-  const state = { cpuBound: false, steps: stack, get wait() { return wait; } };
+  const state = { cpuBound: false, far: false, steps: stack, get wait() { return wait; } };
 
   function down(cpu) {
-    const tries = [];
-    if (!cpu && dprSteps < 2 && actions.dpr) tries.push(['dpr', () => actions.dpr(.88)]);
+    const tries = [], far = state.far;
+    if (!cpu && dprSteps < (far ? 6 : 2) && actions.dpr) tries.push(['dpr', () => actions.dpr(far ? .8 : .88)]);
     if (actions.reflect && !stack.some(s => s[0] === 'reflect')) tries.push(['reflect', actions.reflect]);
     // When the CPU is the limit a lower preset helps little and costs a lot of the picture:
     // at most one preset step, kept only if it really raised the frame rate (see the trial below).
@@ -63,11 +66,12 @@ export function frameGuard({ aim = 30, actions = {}, slowFor = 3, settle = 4, up
     }
     lastFps = fps;
     state.cpuBound = work > .7 * frame;
+    state.far = !state.cpuBound && fps < goal * .5;
     // A display held at 30 Hz (Low Power Mode, battery saver) with little work per frame is not slow.
     const held = fps >= 28.5 && fps <= 31.5 && work < .5 * frame;
     if (fps < goal && !held) {
       calm = 0;
-      if (++slow < slowFor || since < settle) return null;
+      if (++slow < slowFor || since < (state.far ? 2 : settle)) return null;
       // Needed again soon after an undo: wait longer before the next try.
       if (t - lastUp < 12) wait = Math.min(maxWait, wait * 2);
       const name = down(state.cpuBound);

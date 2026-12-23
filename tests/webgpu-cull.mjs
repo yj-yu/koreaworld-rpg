@@ -14,7 +14,7 @@ const html = `<!doctype html><meta charset=utf-8>
 // Runs in the page. A made-up district: streets of boxes with window grids, hills, roads, sun shadow.
 async function start() {
   const T = await import('three/webgpu'), { attribute, positionWorld, normalWorld, float, vec3, sin } = await import('three/tsl');
-  const { createClusterPool } = await import('/src/webgpu/cull/pool.js');
+  const { createClusterPool } = await import('/src/webgpu/cull/pool.js'), { TILE, wasRead } = await import('/src/spent.js');
   const W = 480, H = 270, errors = [], old = console.error;
   console.error = (...a) => { errors.push(a.join(' ').slice(0, 800)); old(...a); };
   const renderer = new T.WebGPURenderer({ canvas: new OffscreenCanvas(W, H), antialias: true });
@@ -43,7 +43,7 @@ async function start() {
     m.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
   const pack = m => ({ pos: new Float32Array(m.pos), norm: new Float32Array(m.norm), col: new Float32Array(m.col), uv: new Float32Array(m.uv), idx: new Uint32Array(m.idx) });
-  const SIZE = 250, tiles = new Map();
+  const SIZE = 250, tiles = new Map(), packs = [];
   function add(tx, tz) {
     const walls = mesh(), roads = mesh(), handles = [], x0 = tx * SIZE, z0 = tz * SIZE;
     for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
@@ -59,7 +59,8 @@ async function start() {
     for (let i = 0; i < 40; i++) for (const at of [46, 146]) {
       const x = x0 + i * 6.25, z = z0 + at, y = height(x, z) + .4; quad(roads, [x, y, z + 5], [6.25, 0, 0], [0, 0, -7], [0, 1, 0], [1, 1, 1]);
     }
-    const run = (...a) => { const it = pool.prepare(...a, new T.Object3D(), false); let s; do s = it.next(); while (!s.done); handles.push(s.value); };
+    // The store may empty all arrays once the card has them, and the pictures below are made after that.
+    const run = (...a) => { packs.push(a[4]); const it = pool.prepare(...a, new T.Object3D(), false, tz % 2 ? TILE : null, !(tz % 2)); let s; do s = it.next(); while (!s.done); handles.push(s.value); };
     run('wall', wall, true, true, pack(walls)); run('road', road, false, false, pack(roads));
     // Stored around the tile corner, with an attribute the store does not know.
     run('terrain', land, true, false, { pos: new Float32Array(pos), norm: new Float32Array(norm), idx: new Uint16Array(idx), offset: [x0, 0, z0], attributes: { tint: { array: new Float32Array(tint), itemSize: 1 } } });
@@ -78,6 +79,8 @@ async function start() {
   const whole = async () => { do await draw(); while (pool.pending || renderer.asyncPipelines.waiting); for (let i = 0; i < 5; i++) await draw(); };
   for (let x = -3; x < 3; x++) for (let z = -3; z < 3; z++) add(x, z);
   place([0, 0, 1.7, 0]); await whole();
+  const full = () => packs.filter(p => p.pos.length || p.idx.length).length, given = [packs.length, full()];
+  packs.forEach(wasRead); given.push(full());
 
   // The culled picture comes first and directly after the camera jump, so stale choices would show.
   async function compare(pose, samples = 1) {
@@ -93,7 +96,7 @@ async function start() {
     const sum = (s, k) => s.reduce((n, p) => n + p[k], 0);
     return { samples, far, differ, pixels: a.length / 4, tones: seen.size, clusters: sum(stats, 'clusters'), drawnClusters: sum(stats, 'drawnClusters'), triangles: sum(stats, 'triangles'), drawnTriangles: sum(stats, 'drawnTriangles'), shadowTriangles: sum(shadow, 'drawnTriangles') };
   }
-  return { compare, errors, pool, add, tiles, whole, pipelines: renderer.asyncPipelines,
+  return { compare, given, errors, pool, add, tiles, whole, pipelines: renderer.asyncPipelines,
     remove(tx, tz) { for (const h of tiles.get(tx + ',' + tz) || []) pool.free(h); tiles.delete(tx + ',' + tz); },
     toggle(tx, tz, on) { for (const h of tiles.get(tx + ',' + tz)) h.vis.visible = on; } };
 }
@@ -117,6 +120,7 @@ try {
   const skipped = await page.evaluate('city.skipped');
   if (skipped) console.log('[SKIP] ' + skipped);
   else {
+    assert.deepEqual(await page.evaluate('city.given'), [108, 54, 0], 'arrays are emptied after the upload, shared ones once they were read');
     const check = async (name, pose, samples) => {
       const r = await page.evaluate(([p, s]) => city.compare(p, s), [pose, samples]);
       assert.deepEqual(await page.evaluate('city.errors'), [], name);

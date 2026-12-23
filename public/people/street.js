@@ -53,7 +53,7 @@ export function createNearAvatars({ scene, THREE, slots, ground }) {
 
   // Somebody behind the player's back or beyond the edge of the picture, too far for their shadow's step to be watched: their
   // clip and habits are worked out on every fourth frame, for all the time in between. Where they stand is right on every frame.
-  const REST = 4, ASIDE = 25; let turn = 0;
+  const REST = 4, ASIDE = 25; let turn = 0, soft = 1;
   const aside = (e, a) => e.body.ready && !e.body.seen && e.body.row < 0 && e.body.distance > ASIDE && !e.deep && !a.deep && a.activity !== 'dog_walk' && (turn + e.turn) % REST !== 0;
 
   // One frame of the listed citizens. finish() has to follow before the scene is drawn.
@@ -67,7 +67,7 @@ export function createNearAvatars({ scene, THREE, slots, ground }) {
       if (e && (e.duty !== a.duty || e.inside !== (a.inside || false))) { leave(id, e); e = null; }          // changed clothes: work, indoors
       e ||= enter(id, a); if (!e) continue;
       if (e.a !== a) { if (e.a) e.a._av = e.a._held = 0; e.a = a; } e.listed = true; e.at = clock; e.dt = Math.min(.25, e.dt + dt);
-      const { body, driver } = e; body.visible = true;
+      const { body, driver } = e; body.visible = soft > .02; if (e.soft !== soft) { e.soft = soft; levels.fade(body, soft); }
       if (aside(e, a)) { e.owed += dt; body.position.set(a.x, a._gy, a.z); body.yaw = a.yaw; a._av = 1; a._size = e.size; shown++; if (a._idx >= 0) slots.get(a.arch).m.setMatrixAt(a._idx, hidden); continue; }
       const since = dt + e.owed; e.owed = 0; const line = a === speaker ? a._bt || '' : ''; driver.think(since, a.gaitSpeed || 0, undefined, a, line, body.leg * e.size); a._size = e.size; e.habits.step(a, since, driver.mind.clip, line);
       body.clip = driver.mind.clip.name; body.phase = driver.mind.phase; body.position.set(a.x, a._gy, a.z); body.yaw = a.yaw;
@@ -86,5 +86,5 @@ export function createNearAvatars({ scene, THREE, slots, ground }) {
   }
   function hideAll() { for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); stage?.room(scene); }
   function dispose() { off = true; riders?.dispose(); if (levels) for (const [id, e] of cast) leave(id, e); }
-  return { step, finish: () => { if (stage && !off) { riders?.step(); stage.finish(); } }, hideAll, dispose, ready, ownShade: true, get levels() { return levels; }, get busy() { return !levels || levels.pending > 0; }, get count() { return shown; }, get built() { return cast.size; } };
+  return { step, set soft(k) { soft = k; }, finish: () => { if (stage && !off) { riders?.step(); stage.finish(); } }, hideAll, dispose, ready, ownShade: true, get levels() { return levels; }, get busy() { return !levels || levels.pending > 0; }, get count() { return shown; }, get built() { return cast.size; } };
 }

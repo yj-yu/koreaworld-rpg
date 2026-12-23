@@ -101,8 +101,8 @@ export function stillLamps(grid, { lamps = [], low = [[], []], signs = [], poles
   // Light falling out of the shop window under the sign. Rows as in glowSources of street-glow.js
   for (const { info = [] } of signs) {
     for (const s of info) if (s[7] === 1 && near(s[0], s[1])) {
-      const k = 2.8 * (s[10] ? 1 : open) * (s[8] ?? 1);
-      faces.push([far(s[0], s[1]), s[0] + s[5] * .25, s[2] - 1.1, s[1] + s[6] * .25, 8 * (s[9] ?? 1), k * SHOP[0], k * SHOP[1], k * SHOP[2], s[5], 1, s[6], 0]);
+      const k = 2.8 * (s[10] ? 1 : open) * (s[8] ?? 1.2);
+      faces.push([far(s[0], s[1]), s[0] + s[5] * .25, s[2] - 1.1, s[1] + s[6] * .25, 8 * (s[9] ?? 1.3), k * SHOP[0], k * SHOP[1], k * SHOP[2], s[5], 1, s[6], 0]);
     }
   }
   const k = CANDELA * LUX * open;

@@ -15,7 +15,7 @@ export const TREE = { x: -102, z: -758, h: 12, r: 3.8, turns: 2.5, strands: 8, n
 const lin = c => c.map(v => v ** 2.2);
 const WOOD = [[0.4, 0.31, 0.23], [0.47, 0.37, 0.27], [0.35, 0.27, 0.2]].map(lin), ROOF = [[0.2, 0.21, 0.2], [0.16, 0.24, 0.2]].map(lin);
 const AWN = [[0.62, 0.1, 0.1], [0.12, 0.34, 0.2], [0.85, 0.83, 0.78]].map(lin), COUNTER = lin([0.6, 0.46, 0.3]);
-const BULB = lin([1, 0.72, 0.38]), STAR = lin([1, 0.9, 0.55]), TREEB = lin([0.95, 0.85, 0.6]);
+const POOL = lin([0.62, 0.4, 0.2]), BULB = lin([1, 0.72, 0.38]), STAR = lin([1, 0.9, 0.55]), TREEB = lin([0.95, 0.85, 0.6]);
 
 // booth kinds (what is sold) and the header board words; generic goods only, no stall names. Sign text stays Korean, as on the real square.
 export const KINDS = ['음료', '니트', '캔들', '군밤', '장식'];
@@ -40,6 +40,22 @@ const forced = () => { try { const v = new URLSearchParams(globalThis.location?.
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 // Layout only (no THREE): boxes [x, y0, z, yaw, sx, sy, sz, rgb, roll, aK], bulbs [x, y, z, s, rgb, sx, sy, sz] (box of 1.4 m x scale), colliders. ground(x, z) = walking surface.
+// sellers: one behind the counter of most booths while the market is open (share and hours are estimates; the city publishes neither).
+//   They are street guests of npc.js (collider.outdoorVisitors): the near people draw them, so they cost no draw call of their own.
+export const SELL = { share: 0.85, open: 12, close: 21.5 };
+export function sellersOf(huts, h) {
+  if (!(h >= SELL.open && h < SELL.close)) return [];
+  const out = [];
+  huts.forEach((t, i) => {
+    const r = hash(Math.round(t.z * 10) + 5, Math.round(t.x * 10));
+    if (r >= SELL.share) return;
+    const old = hash(i, 77) < 0.35;
+    out.push({ id: 'festa-seller-' + i, uid: 'festa-seller-' + i, age: old ? 58 + Math.floor(r * 70) % 15 : 24 + Math.floor(r * 300) % 30, sex: hash(i, 91) < 0.55 ? '여자' : '남자',
+      x: t.x - t.face * 0.3 + (r - 0.5) * 0.2, y: t.y0, z: t.z + (hash(i, 13) - 0.5) * 1.2, yaw: t.face > 0 ? Math.PI / 2 : -Math.PI / 2, mode: 'stand', task: t.kind === 0 || t.kind === 3 ? 'serve' : 'till', p: r });
+  });
+  return out;
+}
+
 export function layout(ground) {
   const boxes = [], bulbs = [], colls = [], huts = [];
   let prev = -1;
@@ -95,6 +111,8 @@ export function layout(ground) {
     }
     // the booth's own lamp under the ridge (its light on walls, counter and goods is drawn by the box shader, see LAMP_GLSL)
     bulbs.push([x, y0 + HUT.wall - 0.12, z, 0.09, BULB]);
+    // the light the open front throws on the paving: a flat pool in the bulb mesh (screen blend, round falloff in its shader)
+    bulbs.push([x + f * (HUT.d / 2 + 1.1), y0 + 0.04, z, 1, POOL, 2.6 / 1.4, 0.001, 3.0 / 1.4]);
     // a strand of warm bulbs under the front eave
     for (let i = 0; i < 7; i++) bulbs.push([x + row.face * (HUT.d / 2 + 0.12), y0 + HUT.wall - 0.05 - 0.12 * Math.sin(Math.PI * i / 6), z - HUT.w / 2 + 0.2 + i * (HUT.w - 0.4) / 6, 0.04, BULB]);
     colls.push(box(x, z, HUT.d / 2, HUT.w / 2, y0 + HUT.peak));
@@ -230,6 +248,7 @@ export function createWinterFesta({ THREE: T0 }, scene, heightAt) {
     if (!built) return;
     for (const m of built.meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
     const ex = coll()?.extra; if (ex) for (const c of built.colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
+    const cl = coll(); if (cl && cl.outdoorVisitors === built.sellers) delete cl.outdoorVisitors;
     built = null; lit = -1;
   }
   function build() {
@@ -252,14 +271,24 @@ export function createWinterFesta({ THREE: T0 }, scene, heightAt) {
     });
     // bulbs: unlit colour (MeshBasic, instanceColor x material colour), so they read as lamps at night; hidden by day (unlit bulbs
     //   of 7 cm are not visible from a few metres anyway)
-    const lm = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), new THREE.MeshBasicMaterial({ color: 0xffffff }), L.bulbs.length);
+    // screen blend (dst + src x (1 - dst), like the street lamp pools): bulbs read as lamps on the dark, flat pools add light to the paving
+    //   without blowing it out; a pool is an instance with a flat y scale, its light falls off from the centre
+    const lmat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: 203 }); // 203 = OneMinusSrcColorFactor (not in the game THREE namespace)
+    lmat.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPl; varying float vPf;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPl = position.xz / .7; vPf = step(length(instanceMatrix[1].xyz), .01);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPl; varying float vPf;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\nif (vPf > .5) { float r2 = dot(vPl, vPl); diffuseColor.rgb *= r2 >= 1. ? 0. : pow(1. - r2, 2.) * .55; }');
+    };
+    lmat.customProgramCacheKey = () => 'winter-festa-lights-v1';
+    const lm = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), lmat, L.bulbs.length);
     L.bulbs.forEach(([x, y, z, s, rgb, sx = s, sy = s, sz = s], i) => { lm.setMatrixAt(i, M4.compose(V.set(x, y, z), Q.identity(), S.set(sx, sy, sz))); lm.setColorAt(i, C.setRGB(...rgb)); });
     bm.name = 'winter-festa'; lm.name = 'winter-festa-lights';
     bm.castShadow = bm.receiveShadow = true; lm.visible = false;
     for (const m of [bm, lm]) { m.computeBoundingSphere(); scene.add(m); }
     if (L.colls.length) coll()?.addExtra(L.colls);
     const probes = [[ROWS[0].x, (Z0 + Z1) / 2], [ROWS[1].x, Z0 + 6], [TREE.x, TREE.z]].map(([x, z]) => [x, z, ground(x, z)]);
-    built = { meshes: [bm, lm], colls: L.colls, lm, huts: L.huts.length, probes };
+    built = { meshes: [bm, lm], colls: L.colls, lm, huts: L.huts.length, probes, hutList: L.huts, sellers: null, sellH: -1 };
   }
   const api = {
     get built() { return built; },
@@ -281,6 +310,11 @@ export function createWinterFesta({ THREE: T0 }, scene, heightAt) {
         if (l !== lit) { built.lm.visible = !!l; lit = l; }
         if (l) built.lm.material.color.setScalar(0.9 + n * 0.7);
         uFN.value = n;
+        // sellers: refresh when the hour crosses opening or closing; never take over a list another module set
+        const hs = Number.isFinite(h) ? h : 12, open = hs >= SELL.open && hs < SELL.close ? 1 : 0, cl = coll();
+        if (cl && open !== built.sellH && (!cl.outdoorVisitors || cl.outdoorVisitors === built.sellers)) {
+          built.sellH = open; built.sellers = sellersOf(built.hutList, hs); cl.outdoorVisitors = built.sellers;
+        }
       }
     },
     dispose() { dead = 1; clearInterval(timer); clear(); atlas?.dispose(); atlas = null; },

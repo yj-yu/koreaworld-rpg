@@ -48,9 +48,39 @@ bus+=rect(a-vec2(.137,-.246),vec2(.039,.028))-rect(a-vec2(.132,-.143),vec2(.031,
 diffuseColor.rgb=mix(c,vec3(.88,.94,1.),clamp(bus,0.,1.));\
 }\
 else if(isKind(7.)>.5){\
-diffuseColor.rgb*=.74+.26*smoothstep(.01,.17,min(u.y,1.-u.y));\
+float rim=min(u.y,1.-u.y),soft=.006+length(vViewPosition)*.005;\
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.35,.35),.006/soft*(1.-smoothstep(.005,.005+soft,abs(rim-.1))))*(.74+.26*smoothstep(.01,.08,rim));\
 }\
 else if(isKind(8.)>.5){\
 float trim=step(.72,u.y)+step(u.y,.034);\
 diffuseColor.rgb=mix(vec3(.014,.022,.032),vec3(.014,.103,.225),trim);\
+}\
+else if(isKind(9.)>.5){\
+vec2 q=u*vec2(1.5,.95);\
+float aa=max(.0008,length(vViewPosition)*.0009);\
+vec3 c=vec3(.74,.77,.76);\
+if(u.y>.868)c=vec3(.014,.103,.225);\
+else if(u.x<.375){\
+float river=abs(q.y-.24-.05*sin(q.x*8.));\
+c=mix(vec3(.66,.7,.64),vec3(.36,.6,.74),1.-smoothstep(.035,.035+aa,river));\
+float a=abs(q.y-.52-.1*sin(q.x*7.)),b=abs(q.x-.3-.09*sin(q.y*6.)),d=abs(q.y-.12-1.05*q.x)*.69;\
+c=mix(c,vec3(.045,.17,.55),1.-smoothstep(.006,.006+aa,a));\
+c=mix(c,vec3(.05,.36,.12),1.-smoothstep(.006,.006+aa,b));\
+c=mix(c,vec3(.62,.05,.035),1.-smoothstep(.005,.005+aa,d));\
+vec2 e=vec2(fract(q.x/.07)-.5,fract(q.y/.07)-.5)*.07;\
+float stop=min(length(vec2(e.x,a)),length(vec2(b,e.y)));\
+c=mix(c,vec3(.88),1.-smoothstep(.005,.005+aa,stop));\
+}\
+else{\
+float row=(.848-u.y)/.1,k=floor(row);\
+vec2 e=vec2((fract((q.x-.79)/.036)-.5)*.036,(fract(row)-.5)*.095);\
+if(q.x>.79&&q.x<1.474&&row<8.){\
+c=mix(c,vec3(.2,.23,.26),1.-smoothstep(.0035,.0035+aa,abs(e.y)));\
+float here=step(abs(floor((q.x-.79)/.036)-4.-mod(k*5.,11.)),.5);\
+c=mix(c,mix(vec3(.2,.23,.26),vec3(.72,.03,.02),here),1.-smoothstep(.0075+.003*here,.0075+.003*here+aa,length(e)));\
+c=mix(c,vec3(.88),(1.-here)*(1.-smoothstep(.0045,.0045+aa,length(e))));\
+}\
+c*=1.-.3*(1.-smoothstep(.001,.001+aa,abs(fract(row+.5)-.5)*.095))*step(row,8.);\
+}\
+diffuseColor.rgb=c;\
 }

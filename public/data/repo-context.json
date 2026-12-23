@@ -52,9 +52,9 @@
     "measured": {
       "buildings": 660582,
       "roads": 193162,
-      "heightSurveyedSharePct": 86.19,
-      "heightEstimatedCount": 91209,
-      "landmarksRegistered": 1713,
+      "heightSurveyedSharePct": 86.12,
+      "heightEstimatedCount": 91704,
+      "landmarksRegistered": 1719,
       "publicDataSourcesCount": 18,
       "validationGroups": [
         "생활인구: 시민 시뮬레이션 vs 서울 생활인구",

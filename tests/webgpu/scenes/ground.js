@@ -1,6 +1,7 @@
 // Roads, pavements, markings, terrain and the far ground sheet. The GLSL side runs the patches the way
 // src/streamer.js and src/korea-stream.js put them together. The node side gives the same material to the port.
 import { W, H, json } from '../kit.js';
+import { lineNormal } from '/public/traffic-ext/guide-curves.js';
 
 const include = (s, pairs) => { for (const [k, v] of pairs || []) s = s.replace(`#include <${k}>`, `#include <${k}>\n${v}`); return s; };
 // Repeatable value noise for stand-in textures.
@@ -60,12 +61,15 @@ const STRIPS = [
   [1, [.42, .41, .4], [0, 4, 0, 60]], [1, [.4, .3, .2], [-20, -16, 0, 60]], [-1, [.4, .4, .4], [0, 1, 0, 60]], [2, [7 / 30, 1, 1], [-7, 7, -.5, 12.5]],
   [3, [.7, .7, .6], [-.1, .1, 0, 60]], [4, [.7, .5, .1], [0, 2, 0, 60]], [5, [.7, .7, .6], [0, 1, 0, 60]], [0, [.3, .3, .3], [-1, 1, 0, 12]], [.16, [.3, .28, .25], [-.8, .8, 0, 12]],
   [8, [.1, 3, .1], [-3, 3, 0, 60]], [6, [.7, .7, .6], [0, .3, 0, 60]],
+  // A painted lane line: half its width last. The shader reads its place on the screen to widen it far away.
+  [3, [.7, .7, .6], [-.08, .08, 0, 60], .08], [4, [.7, .5, .1], [-.08, .08, 0, 60], .08],
 ];
 function roadGeometry(T) {
   const at = { position: [], normal: [], color: [], uv: [], surfaceDetail: [] }, index = [], wide = 4.2, x0 = -STRIPS.length * wide / 2;
-  STRIPS.forEach(([d, c, [u0, u1, v0, v1]], s) => {
+  STRIPS.forEach(([d, c, [u0, u1, v0, v1], line], s) => {
     for (let i = 0; i <= 12; i++) for (let j = 0; j < 2; j++) {
-      at.position.push(x0 + (s + j * .96) * wide, .02 * s, 10 - i * 5); at.normal.push(.02, 1, 0); at.color.push(...c); at.uv.push(j ? u1 : u0, v0 + (v1 - v0) * i / 12); at.surfaceDetail.push(d);
+      const side = j ? line : -line;
+      at.position.push(line ? x0 + (s + .5) * wide + side : x0 + (s + j * .96) * wide, .02 * s, 10 - i * 5); at.normal.push(...line ? lineNormal(1, 0, side) : [.02, 1, 0]); at.color.push(...c); at.uv.push(j ? u1 : u0, v0 + (v1 - v0) * i / 12); at.surfaceDetail.push(d);
       if (i && j) { const a = at.uv.length / 2 - 4; index.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
     }
   });

@@ -1,3 +1,4 @@
+import { spent } from '../spent.js';
 // The vehicle shapes come as small whole numbers (positions in half millimetres, normals in bytes, colours as one of 256 levels) and are
 // unfolded to 32 bit floats for the graphics card. Once a shape is finished its floats are only read again when the card first draws it,
 // after a lost graphics context, or when a car is taken apart, so memory keeps the whole numbers and unfolds them on demand. The unfolded
@@ -31,10 +32,19 @@ export function packShape(geometry, lut) {
     done.add(at);
     const unfold = fold(at.array, CODES[name], lut);
     if (!unfold) continue;
-    let ref = null;
+    spent(at.array); // the shape is finished and its floats belong to it alone
+    let ref = null, sent = false;
+    at.onUpload?.(() => { sent = true; });
     Object.defineProperty(at, 'array', {
       configurable: true, enumerable: true,
-      get() { let a = ref?.deref(); if (!a) ref = new WeakRef(a = unfold()); return a; },
+      get() {
+        let a = ref?.deref();
+        if (a) return a;
+        ref = new WeakRef(a = unfold()); sent = false;
+        // Unfolded for the graphics card alone: empty it when this frame's work is done
+        queueMicrotask(() => { const b = sent && ref?.deref(); if (b) { ref = null; spent(b); } });
+        return a;
+      },
       set(value) { Object.defineProperty(at, 'array', { configurable: true, enumerable: true, writable: true, value }); },
     });
     if (at._a) at._a = null; // the game's build of three keeps the numbers there (scripts/vite-three-lean.mjs)

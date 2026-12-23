@@ -247,7 +247,11 @@ assert.ok(stream.mats.far.map && stream.mats.far.alphaTest > 0);
   assert.equal(new Set([...crowns, ...far]).size, rows.length, 'no tree lost');
   assert.equal(crowns.length + far.length, rows.length, 'no tree drawn twice');
   assert.ok(crowns.length < forest / 4 && crowns.length > 200, `full trees ${crowns.length}`);
-  for (const [x, z] of rows.slice(forest)) assert.ok(crowns.includes(x + ',' + z), 'lone tree stays whole');
+  // Lone trees stay whole up to about 130 m, twice as far as forest trees, and are single thin crowns beyond.
+  for (const [x, z] of rows.slice(forest)) assert.ok(far.includes(x + ',' + z), 'lone tree 230 m away is a distant one');
+  at(262, 2, 110);
+  for (const [x, z] of rows.slice(forest)) assert.ok(Math.hypot(x - 262, z - 110) > 80 && keys(pools.pineC).includes(x + ',' + z), 'lone tree stays whole');
+  at(120, 2, 120);
   for (const [x, z] of rows) if (Math.hypot(x - 120, z - 120) < 45) assert.ok(crowns.includes(x + ',' + z));
   // Walk away and back: the same partition, never a stale copy.
   at(120, 2, 420);

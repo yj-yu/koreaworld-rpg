@@ -137,7 +137,8 @@ function shopSigns(game) {
   let count = 0;
   for (const tile of game?.streamer?.root?.children || []) for (const { userData: u } of tile.children) if (u.signInfo) { out.push({ info: u.signInfo, lit: u.signNames?.lamps }); count += u.signInfo.length; }
   // Lit fronts of modelled blocks and street modules, the list that the ground map reads.
-  for (const info of game?.streetlights?.areaFronts?.values() || []) { out.push({ info }); for (const s of info) count += s[8] ?? 1; }
+  const lights = game?.streetlights;
+  for (const info of [...lights?.areaFronts?.values() || [], lights?.paintedFronts || []]) { out.push({ info }); for (const s of info) count += s[8] ?? 1.2; }
   return [out, count];
 }
 // Most shops light their front until about ten, then close one by one, as in street-glow.js.

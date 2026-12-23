@@ -95,7 +95,7 @@ soilWalls(base, x => 20 + (x - 10) * .1, THREE);
   assert.equal(rows.length, 2, 'neighbouring panes share a row');
   const [x, z, y, , , nx, nz, floor, share, , own] = rows[0];
   near(x, 52.5); near(z, 0); near(y, 22.9); near(nz, 1); near(nx, 0);
-  assert.ok(floor === 1 && share === 1 && own === true);
+  assert.ok(floor === 1 && share === 1.2 && own === true);
 }
 
 const compiled = name => {

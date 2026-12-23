@@ -8,10 +8,11 @@
 // WebGPU can only read the card back later. There the copy on disk answers at once (now()), and memory.js calls up().
 // Pictures given as bytes (DataTexture) rest only when asked: restPixels(texture).
 const WAIT = 4000, LEAST = 4096, BATCH = 1 << 20, HOLD = 10000, STATIC = 35044, COPY = 36662;
-const queue = new Set(), sleepers = new Set(), pictures = new Set(), groups = new Map(), stats = { resting: 0, bytes: 0, stored: 0, wakes: 0, blind: 0, loads: 0, kept: 0 };
+const queue = new Set(), sleepers = new Set(), pictures = new Set(), groups = new Map(), stats = { resting: 0, bytes: 0, stored: 0, wakes: 0, blind: 0, loads: 0, kept: 0, emptied: 0 };
 let timer = 0, writing = 0, surface = null, life = 0, disk, seq = 0;
 
 const KINDS = new Map(); // one empty array of each type
+const empty = T => KINDS.get(T) || KINDS.set(T, new T(0)).get(T);
 const later = (f, ms) => { const t = setTimeout(f, ms); t.unref?.(); return t; };
 const wide = b => ArrayBuffer.isView(b) && b.byteLength;
 const main = () => globalThis.__game?.renderer;
@@ -79,7 +80,11 @@ function sum(a) {
 
 const plan = ms => { timer ||= later(tick, ms); };
 const onCard = r => r.buffer !== null && r.life === life;
-const record = (a, buffer, gl) => ({ buffer, gl, life, version: a.version, at: 0, wakes: 0, ups: 0, keep: false, asleep: false, laid: false, writing: false, loading: null, hole: null, read: null, sum: 0, weak: null, ref: null, form: null, Type: null, kind: null, length: 0, bytes: 0 });
+const record = (a, buffer, gl) => ({ buffer, gl, life, version: a.version, at: 0, wakes: 0, ups: 0, keep: false, asleep: false, laid: false, writing: false, loading: null, hole: null, read: null, sum: 0, mine: null, weak: null, ref: null, form: null, Type: null, kind: null, length: 0, bytes: 0 });
+// A new shape that its maker gave up (src/spent.js giveUp): its array is kept here, out of sight. If nobody asks for it until it is on
+// disk, it is emptied on the spot instead of waiting for the browser's clean up.
+const take = (a, r) => { if (a._own && a._own === a._a && a._a.buffer instanceof ArrayBuffer) { r.mine = a._a; r.kind = empty(a._a.constructor); a._a = null; } a._own = null; };
+const numbers = (a, r) => r.mine || a._a;
 const still = a => a.usage === STATIC && !a.isInstancedBufferAttribute && !Object.hasOwn(a, 'onUploadCallback');
 
 // three calls this right after a buffer went to the card. `form` reads it back when the card holds tighter numbers than the page
@@ -95,13 +100,15 @@ function up(a, buffer, gl, form = null) {
   }
   if (r.buffer !== buffer) r.wakes = 0; // read only to make the lost buffer again
   r.buffer = buffer; r.gl = gl; r.form = form; r.life = life; r.laid = false; r.at = performance.now();
+  if (a._own) take(a, r);
   if (!r.keep) { queue.add(a); plan(1000); }
 }
 const hold = r => { if (!r.keep) { r.keep = true; r.read = null; stats.kept++; } };
 
 function sleep(a) {
-  const r = a._r;
-  r.weak = new WeakRef(a._a); r.kind = KINDS.get(r.Type = a._a.constructor); if (!r.kind) KINDS.set(r.Type, r.kind = new r.Type(0)); r.length = a._a.length; r.bytes = a._a.byteLength;
+  const r = a._r, x = numbers(a, r);
+  r.kind = empty(r.Type = x.constructor); r.length = x.length; r.bytes = x.byteLength;
+  if (r.mine) { x.buffer.transfer?.(0); r.mine = null; stats.emptied += r.bytes; } else r.weak = new WeakRef(x);
   r.asleep = true; stats.resting++; stats.bytes += r.bytes; sleepers.add(r.ref ||= new WeakRef(a));
   a._a = null; queue.delete(a);
 }
@@ -114,13 +121,14 @@ async function tick() {
   let bytes = 0;
   if (gl && !gl.isContextLost()) for (const a of queue) {
     const r = a._r;
-    if (!r || r.keep || !a._a) { queue.delete(a); continue; }
+    const x = r && numbers(a, r);
+    if (!r || r.keep || !x) { queue.delete(a); continue; }
     if (now - r.at < WAIT || r.loading || r.writing) continue;
     // Another renderer (portraits) made this buffer, it is gone, or a newer version waits for its upload: up() puts it back in the queue.
     if (r.gl !== gl || !onCard(r) && !r.laid || r.version !== a.version) { queue.delete(a); continue; }
-    if (r.read) { if (sum(a._a) === r.sum) sleep(a); else { queue.delete(a); hold(r); } if ((bytes += a._a?.byteLength || r.bytes) > BATCH) break; continue; }
-    list.push([a, r, a._a, a.version]);
-    if ((bytes += a._a.byteLength) >= BATCH || list.length >= 256) break;
+    if (r.read) { if (sum(x) === r.sum) sleep(a); else { queue.delete(a); hold(r); } if ((bytes += r.bytes || x.byteLength) > BATCH) break; continue; }
+    list.push([a, r, x, a.version]);
+    if ((bytes += x.byteLength) >= BATCH || list.length >= 256) break;
   }
   if (list.length) {
     writing++;
@@ -129,7 +137,7 @@ async function tick() {
       for (const [, r, array] of list) { r.writing = true; r.sum = sum(array); }
       const { file, reads } = await store(list.map(e => e[2]));
       list.forEach(([a, r, array, version], i) => {
-        if (a._r !== r || a._a !== array || a.version !== version || r.version !== version || r.keep || !onCard(r) && !r.laid) return;
+        if (a._r !== r || numbers(a, r) !== array || a.version !== version || r.version !== version || r.keep || !onCard(r) && !r.laid) return;
         r.read = reads[i]; stats.stored += array.byteLength; file.users++; gone?.register(a, { r, file }); sleep(a);
       });
     } catch (e) { for (const [a, r] of list) { hold(r); queue.delete(a); } console.warn('Shapes stay in memory', e); }
@@ -142,8 +150,9 @@ async function tick() {
 // Someone reads `attribute.array` of a resting shape.
 function wake(a) {
   const r = a._r;
+  if (r?.mine) { a._a = r.mine; r.mine = null; return a._a; } // read before it rested: a normal array from now on
   if (!r?.asleep) return null;
-  let x = r.weak.deref();
+  let x = r.weak?.deref();
   awake(r); r.weak = null;
   if (!x) {
     try { x = r.read?.now?.(); } catch (e) { console.warn('Shape read later', e); }
@@ -153,7 +162,11 @@ function wake(a) {
       if (r.form) { r.form(gl, COPY, x); r.sum = sum(x); } else gl.getBufferSubData(COPY, 0, x);
       gl.bindBuffer(COPY, null);
       stats.wakes++;
-    } else { stats.blind++; r.hole = x; load(a); } // empty numbers go out first, the real ones follow in the same array
+    } else {
+      // Stand-in numbers go out first, the real ones follow in the same array. All points in one place draw nothing, and a direction
+      // must not be zero: its unit vector is no number, and the glow spreads one such pixel into a black picture.
+      stats.blind++; r.hole = x.fill(x instanceof Float32Array ? Math.sqrt(1 / 3) : 1); load(a);
+    }
     globalThis.__koopRestLog?.(a, r);
   }
   a._a = x; r.at = performance.now();
@@ -243,6 +256,7 @@ function layDown() {
         if (!a || !a._a || !still(a) || a._a.buffer.byteLength < LEAST || !a._a.byteLength) continue;
         const r = a._r ||= record(a, null, gl);
         if (r.keep || r.loading || r.hole || onCard(r) || now - r.at < HOLD) continue;
+        if (a._own) take(a, r);
         r.buffer = null; r.gl = gl; r.laid = true; r.at = 0; r.version = a.version;
         queue.add(a);
       }
@@ -253,7 +267,7 @@ function layDown() {
 }
 
 // The kind of numbers, without waking them.
-const type = a => (a._r?.asleep ? a._r.Type : a.array.constructor);
+const type = a => (a._r?.asleep ? a._r.Type : (a._r?.mine || a.array).constructor);
 
 globalThis.__koopRest = { up, wake, remove, whole, lay, type, stats, queue };
 

@@ -87,6 +87,13 @@ if(uNight>.5&&cLt>.01&&gLod<1.&&(!tgd||pRow!=0)){
     cl*=1.+(.99*tube-.91)*detail;
   }
   rc*=1.+(mix(wall*(.78+.44*h2),.39+.38*lu.y,ib)-1.)*detail;
+  #ifdef ROOM_LAYER
+  if(uTrace>1.5 && ib<.5){
+    vec4 furniture=furnishedRoom(vViewPosition);
+    rc=mix(rc,furniture.rgb*.8,furniture.a);
+    cl*=1.-furniture.a;
+  }
+  #endif
 }
 /* /eveningRoom */
 float il=cLt,rv=.56+.62*h1,om=1.-clamp(dot(N,-V),0.,1.),fr=om*om*om,pmd=pm*df;\

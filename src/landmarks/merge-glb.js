@@ -1,4 +1,5 @@
 import * as THREE from '../three-ns.js';
+import { giveUp } from '../spent.js';
 import { softenHighlights, facade } from '../surface-highlights.js';
 
 // One draw per shader for a landmark GLB on phones (draw-call budget). Parts must share
@@ -97,6 +98,7 @@ function build(parts) {
   g.setAttribute('lmI', new THREE.BufferAttribute(L, 1));
   g.setIndex(new THREE.BufferAttribute(I, 1));
   g.computeBoundingBox(); g.computeBoundingSphere();
+  giveUp(g);
   const mat = m0.clone();
   Object.assign(mat, { name: 'lm-merged', emissive: new THREE.Color(1, 1, 1), _em: m0._em, _oTr: m0._oTr, _oOp: m0._oOp });
   mat.onBeforeCompile = patch(U);

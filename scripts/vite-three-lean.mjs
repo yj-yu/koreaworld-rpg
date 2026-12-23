@@ -188,7 +188,7 @@ const ARRAY_GET = '\tget array() {\n\n\t\treturn this._a !== null ? this._a : gl
 const restingArray = (code, name) => once(once(code, ARRAY_AT, '\t\tthis._a = array;\n\t\tthis._r = null;\n', name), '\tset needsUpdate( value ) {', ARRAY_GET + '\tset needsUpdate( value ) {', name);
 // The WebGPU build takes three in one file and asks for the kind of numbers at every draw. `kind` answers without waking a shape: the
 // array, or an empty one of the same type.
-const KIND_GET = '\tget kind() {\n\n\t\treturn this._a || ( this._r !== null && this._r.asleep ? this._r.kind : this.array );\n\n\t}\n\n';
+const KIND_GET = '\tget kind() {\n\n\t\treturn this._a || ( this._r !== null && ( this._r.asleep || this._r.mine !== null ) ? this._r.kind : this.array );\n\n\t}\n\n';
 export const restingCore = code => {
   for (const name of ['BufferAttribute', 'InterleavedBuffer']) {
     const from = code.indexOf(`\nclass ${name} `), to = code.indexOf('\nclass ', from + 1), part = code.slice(from, to);
@@ -235,7 +235,7 @@ const TIGHT_FN = `
 			for ( let i = 0, j = 0; j < out.length; j ++ ) {
 
 				const v = array[ i ++ ];
-				if ( ! ( v >= 0 && v <= 1 ) ) return null;
+				if ( ! ( v >= 0 && v <= 1 ) ) { out.buffer.transfer?.( 0 ); return null; }
 				out[ j ] = v * 65535 + .5;
 				if ( ( j & 3 ) === 2 ) j ++;
 
@@ -249,7 +249,7 @@ const TIGHT_FN = `
 		for ( let i = 0, j = 0; j < n; j ++ ) {
 
 			const x = array[ i ++ ], y = array[ i ++ ], z = array[ i ++ ], l = x * x + y * y + z * z;
-			if ( ! ( l > .98 && l < 1.02 || l === 0 ) ) return null;
+			if ( ! ( l > .98 && l < 1.02 || l === 0 ) ) { out.buffer.transfer?.( 0 ); return null; }
 			if ( wide ) {
 
 				out[ j * 4 ] = Math.max( - 32767, Math.min( 32767, Math.round( x * 32767 ) ) );
@@ -301,6 +301,7 @@ const TIGHT_FN = `
 		const buffer = gl.createBuffer();
 		gl.bindBuffer( bufferType, buffer );
 		gl.bufferData( bufferType, data, gl.STATIC_DRAW );
+		data.buffer.transfer?.( 0 );
 		noteTight( attribute, buffer, name );
 		return { buffer, type: name === 'color' ? gl.UNSIGNED_SHORT : wide ? gl.SHORT : gl.INT_2_10_10_10_REV, bytesPerElement: name === 'color' || wide ? 2 : 1,
 			version: attribute.version, size: array.byteLength, tight: true, again: false };
@@ -318,6 +319,7 @@ const TIGHT_FN = `
 		if ( tight !== null ) {
 
 			gl.bufferSubData( bufferType, 0, tight );
+			tight.buffer.transfer?.( 0 );
 			attribute.clearUpdateRanges();
 			noteTight( attribute, data.buffer, name );
 			return;

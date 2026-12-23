@@ -11,7 +11,21 @@ import { patternPoints } from '../public/people/props.js';
 import { panelsOf } from '../public/people/shape.js';
 import { SLOTS } from '../public/people/parts-layout.js';
 import { createFlock } from '../public/people/flock.js';
-import { castLooks } from '../public/people/walkers.js';
+import { arrival, castLooks } from '../public/people/walkers.js';
+
+// A mesh becoming ready must not dither a nearby pedestrian or defer the
+// switch to a full body. The simulation still owns its separate opacity.
+{
+  const near = { born: -1, ready: 0 }, far = { ...near }, mid = { ...near };
+  assert.equal(arrival(near, 0, 8), 1);
+  assert.equal(arrival(near, .1, 40), 1);
+  assert.equal(arrival(far, 0, 40), 0);
+  assert.equal(arrival(far, .6, 40), .5);
+  assert.equal(arrival(far, 1.2, 40), 1);
+  assert.equal(arrival(mid, 0, 24), .5);
+  assert.equal(arrival(mid, .1, 35), .5);
+  assert.equal(arrival(mid, .2, 14), 1);
+}
 
 // The far crowd: walkers of one shape stand in one unbroken run of rows, and every list covers exactly those it is for
 {
@@ -66,6 +80,7 @@ import { castLooks } from '../public/people/walkers.js';
   for (const [kind, s] of Object.entries(B.stores)) {
     const m = s.mesh.material, lib = THREE.ShaderLib[m.isMeshBasicMaterial ? 'basic' : 'physical'], sh = { uniforms: THREE.UniformsUtils.clone(lib.uniforms), vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
     m.onBeforeCompile(sh, {}); assert.match(sh.vertexShader, /getIndirectIndex\(gl_DrawID\)/, kind); seen++;
+    if (kind === 'ground') assert.match(sh.fragmentShader, /sole\(vSpot, vBall\[0\], vBall\[1\]\).*sole\(vSpot, vBall\[4\], vBall\[5\]\)/);
     if (kind === 'far' || kind === 'ground') continue; for (const name of Object.keys(B.layouts[kind])) assert.doesNotMatch(sh.vertexShader + sh.fragmentShader, new RegExp(`uniform\\s+\\w+\\s+${name}\\s*;`), `${kind}: ${name} is still one value for everybody`);
   }
   assert.equal(seen, 10, 'ten draws hold everybody'); assert(SLOTS >= 8); assert.throws(() => layoutOf(Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['u' + i, { value: [0, 0, 0, 0] }]))));

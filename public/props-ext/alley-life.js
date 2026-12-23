@@ -275,6 +275,7 @@ function signTexture(THREE) {
   return t;
 }
 import { boxPool } from './box-pool.js';
+import { createHouseWalls } from './house-walls.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
 // parked car spots of one chunk (+5 m) from the 2 km parking tiles ('ALPK', u16 x, u16 z at .05 m, u8 yaw, u8 kind): [x, z, fx, fz]
 const pkTiles = new Map();
@@ -575,7 +576,8 @@ export function createAlleyLife({ THREE }, scene) {
     }
     if (added) draw(P.x, P.z);
   }
-  const tick = setInterval(wake, 1000);
+  const walls = createHouseWalls({ THREE }, scene); // brickwork, coping and piers of the walls round houses
+  const tick = setInterval(() => { walls.sync(); wake(); }, 1000);
   return {
     get count() { return dead ? [0, 0] : [pipes?.count || 0, mirrors?.count || 0]; }, // pipes: the shared box pool total
     dispose() {
@@ -583,6 +585,7 @@ export function createAlleyLife({ THREE }, scene) {
       dead = 1; clearInterval(tick); cancelAnimationFrame(raf);
       tiles.clear();
       clearPosts();
+      walls.dispose();
       if (pipes) { pipes.clear('alley-life'); pipes.release(); }
       levels?.dispose();
       if (mirrors) {

@@ -7,6 +7,9 @@
 //   - shared electric scooters (공유 킥보드) left near the kerb, a few of them knocked over.
 //   Which shop has what, the rates, the hours, the menus and prices are estimates (hash per shop), not survey data. All text is made up
 //   and generic: no brand, logo or phone number; scooters and crates carry no operator or maker mark.
+//   - rubbish bags: the white printed bag every district sells for general waste, a clear bag of recycling, a small yellow food waste bag
+//     (Gangdong-gu lists general bags white up to 75 L, food bags yellow, 10 L and less for homes:
+//     https://gangdong.go.kr/web/newportal/contents/gdp_005_004_010_002). Print layout and ink are estimates, no district name.
 //   Where: the pavement point nearest the shop (collider sidewalk, outside buildings) and, for boards and scooters, a step further toward
 //   the road. Not solid (people and cars pass through them): a simplification.
 //   Drawing: one multi-draw call (+1 within R m, R_LOW on phone low tier). Each thing draws only the triangles of its own shape, and
@@ -151,7 +154,9 @@ export function drawDish(g, k, x, y, w) {
 }
 
 // ---- X-banner row under the boards: BANNERS cells of 204 x 612 px, a 0.6 x 1.8 m poster each ----
-export const ATLAS_H = 1024 + 612;
+export const ATLAS_H = 1024 + 612 + 128;
+// ---- last row: the print of a rubbish bag, white and yellow, 256 x 128 px ----
+export const BAG_Y = 1636;
 function* bannerSteps(g) {
   const T = (s, px, wt, col, x, y, w = 190) => { g.fillStyle = col; g.font = `${wt} ${px}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y, w); };
   for (let k = 0; k < BANNERS; k++) {
@@ -189,10 +194,20 @@ function* bannerSteps(g) {
   }
 }
 
+export function drawBagPrint(g, food) {
+  const ink = food ? '#a8281c' : '#1a5a80', T = (t, px, y, w = 220) => { g.font = `900 ${px}px sans-serif`; g.fillText(t, 128, y, w); };
+  g.fillStyle = food ? '#e2c04a' : '#dcddd8'; g.fillRect(0, 0, 256, 128);
+  g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+  T(food ? '음식물 쓰레기' : '종량제봉투', 38, 30);
+  T(food ? '가정용' : '일반용', 24, 66, 90);
+  g.fillRect(24, 50, 208, 3); g.fillRect(34, 84, 188, 4); g.fillRect(34, 96, 188, 4); g.fillRect(34, 108, 130, 4);
+}
+
 // ---- board atlas: DESIGNS cells (4 x 2) of 256 x 512 px, a 0.6 x 1.0 m panel each ----
 function* boardSteps(cv) { // a cell at a time: the first Korean letters of a size cost several ms
   cv.width = 1024; cv.height = ATLAS_H; const g = cv.getContext('2d'); if (!g) return false;
   yield* bannerSteps(g);
+  for (const food of [0, 1]) { g.save(); g.translate(food * 256, BAG_Y); drawBagPrint(g, food); g.restore(); }
   const T = (s, px, wt, col, x, y, w = 220, al = 'center') => { g.fillStyle = col; g.font = `${wt} ${px}px sans-serif`; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(s, x, y, w); };
   for (let k = 0; k < DESIGNS; k++) {
     yield;
@@ -290,7 +305,13 @@ function clutterGeometry(THREE) {
   box(.03, .2, .02, -.12, .06, .09, 3, dark, 0, 0, .35);
   // 4 rubbish bags: a heap of tied bags (one on top) and a flattened carton bundle tied with string; bag colour per instance
   const sph = (r, sx, sy, sz, x, y, z, part, rgb) => add(new THREE.SphereGeometry(r, 14, 10), part, rgb, g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + .14 * Math.sin(p.getX(i) * 31 + p.getY(i) * 17) * Math.cos(p.getZ(i) * 23) + .07 * Math.sin(p.getZ(i) * 53 + p.getX(i) * 11), sag = p.getY(i) < 0 ? 1.12 : 1; p.setXYZ(i, p.getX(i) * sx * k * sag, p.getY(i) * sy * k * (p.getY(i) < 0 ? .7 : 1), p.getZ(i) * sz * k * sag); } g.translate(x, y, z); }, true);
-  for (const [r, x, y, z] of [[.22, 0, .19, 0], [.2, .38, .17, .08], [.17, .16, .15, -.3], [.21, .1, .5, -.06]]) { sph(r, 1, .85, .9, x, y, z, 4, MG); for (const s of [-1, 1]) cyl(.008, .03, .1, 5, x + s * .03, y + r * .8 + .03, z, 4, MG, 0, s * .5); }
+  // uv.x carries the number of the bag (0 printed, 1 clear, 2 small food bag, 3 printed on top); v = 0 keeps the print off the knots
+  [[.22, 0, .135, 0], [.2, .38, .12, .08], [.13, .2, .08, .33], [.21, .1, .445, -.06]].forEach(([r, x, y, z], id) => {
+    const from = U.length; sph(r, 1, .85, .9, x, y, z, 4, MG);
+    for (let i = from; i < U.length; i += 2) U[i] = id + .01 + U[i] * .98;
+    const tie = U.length; for (const s of [-1, 1]) cyl(.008, .03, .1, 5, x + s * .03, y + r * .8 + .03, z, 4, MG, 0, s * .5);
+    for (let i = tie; i < U.length; i += 2) { U[i] = id + .5; U[i + 1] = 0; }
+  });
   box(.52, .16, .4, -.58, .08, 0, 4, [.55, .41, .26]); box(.53, .008, .02, -.58, .161, .08, 4, [.8, .78, .7]); box(.53, .008, .02, -.58, .161, -.08, 4, [.8, .78, .7]);
   // 5 delivery motorbikes are a model of their own, see MOTO
   // 6 X-banner stand: 0.6 x 1.8 m poster (yellow sentinel, banner atlas row) on a crossed rod frame with a weighted foot
@@ -347,18 +368,33 @@ export function clutterMaterial(THREE, atlas) {
       .replace('#include <color_fragment>', `#include <color_fragment>
 {vec3 vc=vColor.rgb;float pt=floor(vScI.r*${PARTS}.+.5),scr=0.;
 if(vc.r<.02&&vc.g>.98&&vc.b>.98){float d=floor(vScI.b*${DESIGNS}.+.5);diffuseColor.rgb=texture2D(uScA,vec2((mod(d,4.)+vScU.x)/4.,1.-(floor(d/4.)+1.-vScU.y)*512./${ATLAS_H}.)).rgb;scr=1.;}
-else if(vc.r>.98&&vc.g>.98&&vc.b<.02){float d=floor(vScI.b*${DESIGNS}.+.5);diffuseColor.rgb=texture2D(uScA,vec2((d+vScU.x)*204./1024.,vScU.y*612./${ATLAS_H}.)).rgb;scr=1.;}
+else if(vc.r>.98&&vc.g>.98&&vc.b<.02){float d=floor(vScI.b*${DESIGNS}.+.5);diffuseColor.rgb=texture2D(uScA,vec2((d+vScU.x)*204./1024.,(128.+vScU.y*612.)/${ATLAS_H}.)).rgb;scr=1.;}
 else if(vc.r>.98&&vc.g<.02&&vc.b>.98){float k=floor(vScI.g*8.+.5);
- vec3 c=pt>3.5?(k<.5?vec3(.6,.6,.57):k<1.5?vec3(.55,.56,.4):k<2.5?vec3(.56,.58,.62):vec3(.4,.42,.45)):pt>2.5?(k<.5?vec3(.42,.72,.08):k<1.5?vec3(.18,.62,.52):k<2.5?vec3(.86,.4,.06):vec3(.86,.86,.84)):(k<.5?vec3(.08,.38,.16):k<1.5?vec3(.82,.64,.06):k<2.5?vec3(.64,.08,.06):vec3(.08,.24,.56));
+ vec3 c=pt>2.5?(k<.5?vec3(.42,.72,.08):k<1.5?vec3(.18,.62,.52):k<2.5?vec3(.86,.4,.06):vec3(.86,.86,.84)):(k<.5?vec3(.08,.38,.16):k<1.5?vec3(.82,.64,.06):k<2.5?vec3(.64,.08,.06):vec3(.08,.24,.56));
  diffuseColor.rgb=c;}
 if(pt>1.5&&pt<2.5&&vc.r>.98&&vc.b>.98){float sl=step(.55,fract(vScP.y*14.+.2))*step(abs(fract(vScP.x*7.)-.5),.38)*step(.04,mod(vScP.y,.3));diffuseColor.rgb*=1.-.75*sl;}
-if(pt>3.5&&pt<4.5&&vc.r>.98&&vc.b>.98){float bl=smoothstep(.55,.8,scH(vScP*9.+.3)*.6+scH(vScP*23.)*.4);diffuseColor.rgb*=1.-.45*bl;}
+if(pt>3.5&&pt<4.5&&vc.r>.98&&vc.b>.98){
+ // the instance tint turns the heap into another one: which of its bags are clear
+ float id=floor(vScU.x),k=floor(vScI.g*8.+.5),food=step(1.5,id)*step(id,2.5),clear=(1.-food)*step(.5,mod(id+k,2.));
+ vec2 q=vec2((fract(vScU.x)-.09)/.32,(vScU.y-.3)/.36);
+ vec3 c=mix(vec3(.72,.73,.69),vec3(.76,.53,.07),food);
+ vec2 e=step(abs(q-.5),vec2(.485));
+ // explicit gradients: fract() jumps between the bags
+ vec2 at=clamp(q,vec2(.02),vec2(.98)),s=vec2(256./1024.,128./${ATLAS_H}.),dx=dFdx(vScU)/vec2(.32,.36)*s,dy=dFdy(vScU)/vec2(.32,.36)*s;
+ vec3 pr=textureGrad(uScA,vec2(food*.25+at.x*.25,at.y*s.y),dx,dy).rgb;
+ c=mix(c,pr,e.x*e.y);
+ // clear film: bottles, cans and packs pressed against the inside, paler where the film stands off them
+ vec3 g=vScP*vec3(13.,9.,13.)+.35*sin(vScP.yzx*31.);float h=scH(g),v=scH(g+57.);
+ vec3 it=h<.3?vec3(.56,.64,.68):h<.45?vec3(.13,.29,.5):h<.58?vec3(.14,.34,.18):h<.76?vec3(.7,.7,.67):h<.86?vec3(.45,.14,.09):vec3(.36,.27,.16);
+ vec3 cell=abs(fract(g)-.5);float rim=smoothstep(.3,.5,max(cell.x,max(cell.y,cell.z)));
+ c=mix(c,mix(it*(.75+.4*v),vec3(.52,.57,.6),.38+.4*rim),clear);
+ diffuseColor.rgb=c;}
 if(pt>7.5&&scr>.5)totalEmissiveRadiance+=diffuseColor.rgb*uScN*1.6;
 diffuseColor.rgb*=.88+.14*scH(vScP*37.)*(1.-scr*.7);
 diffuseColor.rgb*=mix(.72,1.,smoothstep(0.,.12,vScP.y));}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor=vColor.r<.02&&vColor.g>.98?.35:vColor.r>.98&&vColor.g>.98&&vColor.b<.02?.5:abs(floor(vScI.r*${PARTS}.+.5)-4.)<.5&&vColor.r>.98?.3:roughnessFactor;`);
   };
-  m.customProgramCacheKey = () => 'street-clutter-v4';
+  m.customProgramCacheKey = () => 'street-clutter-v5';
   return m;
 }
 

@@ -263,6 +263,9 @@ vec3 rCol=rGlass?iTint.rgb:rK<1.5?iBody.rgb*mix(.74,.5,rIn):rK<2.5?iBody.rgb*mix
 const SHAPE = '\n#define position rPos\n#define normal rNor\n', LOOK = '#define uv rUv\n#define color rCol\n#define surfaceDetail rDet\n';
 const main = (src, code) => src.replace(/void main\(\)\s*\{/, m => HEAD + '\n' + m + code);
 
+// The parts are done with a tile's walls. The city empties them once the graphics card has them too (src/spent.js).
+const drain = (R, e) => { for (const pack of e.walls) R.wasRead?.(pack); e.walls = null; };
+
 export function createFacadeRelief({ THREE }, scene) {
   const Q = new URLSearchParams(globalThis.location?.search), G = () => globalThis.__game;
   if (Q.get('relief') === '0') return { dispose() {} };
@@ -383,7 +386,7 @@ export function createFacadeRelief({ THREE }, scene) {
       if (job?.c) job = null;
       for (const s of sets || []) { s.g.instanceCount = 0; s.m.visible = false; }
       // A device that never drew the parts has no use for the wall data. Others may get their quality back.
-      if (!sets) for (const e of R.tiles.values()) e.walls = null;
+      if (!sets) for (const e of R.tiles.values()) if (e.walls) drain(R, e);
       return;
     }
     if (!sets) build(R.wall);
@@ -434,7 +437,7 @@ export function createFacadeRelief({ THREE }, scene) {
       }
       const r = job.it.next();
       if (r.done) {
-        if (job.t) { const t = job.t; t.F = r.value; t.by = indexed(t.F); t.e.walls = null; stats.faces += t.F.length / FACE; touch(t); dirty = true; }
+        if (job.t) { const t = job.t; t.F = r.value; t.by = indexed(t.F); drain(R, t.e); stats.faces += t.F.length / FACE; touch(t); dirty = true; }
         job = null;
         if (cells.size === 0) break;
       }

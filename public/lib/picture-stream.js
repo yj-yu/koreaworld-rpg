@@ -9,7 +9,9 @@ const CELL = 3;               // parts of a wall within this many metres are jud
 const OPTIONS = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }; // the same as GLTFLoader
 const MAPS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'];
 const phone = globalThis.matchMedia?.('(pointer: coarse)').matches || globalThis.navigator?.deviceMemory <= 4;
-export const limits = { bytes: (phone ? 64 : 320) * 2 ** 20, jobs: 4 };
+// Even small images require a GPU upload and packing pass. Keep at most
+// two in flight on mobile so completions do not crowd out the next frame.
+export const limits = { bytes: (phone ? 64 : 320) * 2 ** 20, jobs: phone ? 2 : 4 };
 const game = () => globalThis.__game;
 
 export function webpSize(b) {
@@ -58,7 +60,7 @@ export function density(mesh, toRoot, most = 6000) {
 export const levelsToSkip = (w, h, dense, f) => Math.min(Math.max(0, Math.floor(Math.log2(Math.sqrt(w * h) * dense / f))), chain(w, h));
 
 const models = new Set(), streams = new WeakMap(); // not in userData, which three copies as JSON
-let running = 0, pixels = 0, timer = 0, plannedUntil = 0, queue = [], next = 0;
+let running = 0, timer = 0, plannedUntil = 0, queue = [], next = 0;
 function wake() {
   clearTimeout(timer);
   timer = setTimeout(step, 0);
@@ -196,7 +198,7 @@ function lacking() {
 let losses = 0, watched;
 async function load(p) {
   const r = game().renderer, skip = p.want, at = losses;
-  p.busy = true; running++; pixels += p.w * p.h;
+  p.busy = true; running++;
   try {
     const pack = packer(), w = Math.max(1, p.w >> skip), h = Math.max(1, p.h >> skip);
     const live = () => at === losses && p.owner.alive;
@@ -213,7 +215,7 @@ async function load(p) {
     }
     p.have = skip; p.bytes = bytesAt(p.w, p.h, skip, packed) * own.length; stats.sent++;
   } catch (e) { p.have = p.have === Infinity ? p.first : p.have; console.warn('Palace picture', e); }
-  finally { p.bitmap?.close(); p.bitmap = null; p.busy = false; running--; pixels -= p.w * p.h; wake(); }
+  finally { p.bitmap?.close(); p.bitmap = null; p.busy = false; running--; wake(); }
 }
 // Storage of a fixed size cannot shrink or grow, so the textures start afresh, between two frames. Two maps with the same
 // settings share one texture on the card. Returns one map for each texture there.
@@ -248,8 +250,6 @@ function step() {
     }
     while (next < queue.length && running < limits.jobs) {
       const p = queue[next];
-      // Overlap small decodes on phones, but never add a third large bitmap.
-      if (phone && running >= 2 && pixels + p.w * p.h > 4 * 1024 * 1024) break;
       next++;
       if (p.owner.alive && !p.busy) load(p);
     }

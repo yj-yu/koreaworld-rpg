@@ -24,6 +24,15 @@ assert.ok(worn.fragmentShader.indexOf('float seed = vWearP.w') < worn.fragmentSh
 // Without the map nothing changes on screen: the amount is zero until it has arrived.
 assert.equal(worn.uniforms.uWear.value, 0);
 assert.ok('tWear' in worn.uniforms);
+// After dark a prop takes the same street light as the road under it, and none where there is no road yet.
+assert.match(worn.fragmentShader, /totalEmissiveRadiance \+= uStreetFill/);
+assert.equal(worn.uniforms.uStreetFill.value.r, 0);
+{
+  const kept = globalThis.__game, emissive = new THREE.Color(0x203040);
+  globalThis.__game = { streamer: { mats: { road: { emissive } } } };
+  assert.equal(worn.uniforms.uStreetFill.value, emissive);
+  globalThis.__game = kept;
+}
 // Twice is once.
 wearProp(post);
 assert.equal(compile(post).fragmentShader.split('uniform sampler2D tWear').length, 2);

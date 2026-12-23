@@ -44,13 +44,13 @@ export function portStandard(node, shader, material) {
   const maps = MAPS.filter(([k]) => material[k]);
   // Read through the material, so that a map bound later is picked up.
   const mapNode = Object.fromEntries(maps.map(([k]) => [k, textureNode({ get value() { return material[k]; } })]));
-  const normal = property('vec3', 'patchedNormal'), rough = property('float', 'patchedRoughness'), glow = property('vec3', 'patchedEmissive'), clipShift = property('vec4', 'patchedClip');
+  const normal = property('vec3', 'patchedNormal'), rough = property('float', 'patchedRoughness'), glow = property('vec3', 'patchedEmissive'), clipPlace = property('vec4', 'patchedClip');
   const parsed = new Map();
 
   // One translation per build. The defines depend on the lights and maps of that build.
   const begin = builder => {
     const lights = builder.lightsNode?.getLights() || [], hemis = lights.filter(l => l.isHemisphereLight), suns = lights.filter(l => l.isDirectionalLight);
-    const defs = { STANDARD: 1, NUM_HEMI_LIGHTS: hemis.length, NUM_DIR_LIGHTS: suns.length, ...material.defines };
+    const defs = { STANDARD: 1, NUM_HEMI_LIGHTS: hemis.length, NUM_DIR_LIGHTS: suns.length, NUM_SPOT_LIGHTS: lights.filter(l => l.isSpotLight).length, ...material.defines };
     for (const [, d] of maps) defs['USE_' + d] = 1;
     if (material.normalMap) defs.USE_NORMALMAP_TANGENTSPACE = 1;
     if (material.vertexColors) defs.USE_COLOR = 1;
@@ -91,7 +91,7 @@ export function portStandard(node, shader, material) {
       return o;
     };
     const v = new Shader(p.v.globals, shader.uniforms, inputsFor(p.v, {
-      ...Object.fromEntries(varyings), transformed: val(TSL.positionLocal, 'vec3'), objectNormal: val(TSL.normalLocal, 'vec3'), modelMatrix: val(TSL.modelWorldMatrix, 'mat4'), gl_Position: val(clipShift, 'vec4'),
+      ...Object.fromEntries(varyings), transformed: val(TSL.positionLocal, 'vec3'), objectNormal: val(TSL.normalLocal, 'vec3'), modelMatrix: val(TSL.modelWorldMatrix, 'mat4'), gl_Position: val(clipPlace, 'vec4'),
       position: val(TSL.positionGeometry, 'vec3'), normal: val(TSL.normalGeometry, 'vec3'), uv: () => val(TSL.uv(), 'vec2'), color: () => val(attribute('color', 'vec3'), 'vec3'),
     }));
     const fogValue = (k, type) => () => val(remember(fog, k, () => uniform(fog[k], type).setGroup(TSL.renderGroup).onRenderUpdate(() => fog[k])), type === 'color' ? 'vec3' : type);
@@ -111,16 +111,18 @@ export function portStandard(node, shader, material) {
   node.setupPosition = function (builder) {
     const out = proto.setupPosition.call(this, builder), c = now = begin(builder), scope = c.v.scope();
     const text = shader.vertexShader;
-    if (/gl_Position\s*[-+]=/.test(text)) clipShift.assign(vec4(0));
+    let placed = !/gl_Position\s*[-+]=/.test(text);
     for (const n of VERTEX) {
       if (n === 'uv_vertex') for (const [k, , name] of maps) c.varyings.get(name).n.assign(materialReference(k + '.matrix', 'mat3', material).mul(vec3(TSL.uv(material[k].channel), 1)).xy);
       if (n === 'color_vertex' && material.vertexColors) c.varyings.get('vColor').n.assign(attribute('color', 'vec3'));
+      // Shaders read the place on the screen as well as move it, so it starts as what it is and not as zero.
+      if (!placed && vert.after[n]?.includes('gl_Position')) { placed = true; clipPlace.assign(TSL.cameraProjectionMatrix.mul(TSL.modelViewMatrix.mul(vec4(TSL.positionLocal, 1)))); }
       const b = c.p.v.body[n]; if (b) c.v.run(b, scope);
     }
     for (const { node: pack, parts, used } of c.packs) pack.assign(vec4(...parts.map(k => c.varyings.get(k.name).n), ...Array(4 - used).fill(float(0))));
     return out;
   };
-  if (/gl_Position\s*[-+]=/.test(shader.vertexShader)) node.setupModelViewProjection = function (builder) { return proto.setupModelViewProjection.call(this, builder).add(clipShift); };
+  if (/gl_Position\s*[-+]=/.test(shader.vertexShader)) node.setupModelViewProjection = () => clipPlace;
 
   node.setupDiffuseColor = function (builder) {
     const c = now, { diffuseColor } = TSL, sampled = {}, passed = {};

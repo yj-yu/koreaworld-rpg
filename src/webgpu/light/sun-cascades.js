@@ -77,17 +77,19 @@ export class SunCascades extends ShadowNode {
   // Three would draw shadows in the middle of the world pass, when the first lit object needs them.
   // The WebGL 2 backend then keeps the clip rectangle of a box for the rest of the world. Draw them before it.
   updateBefore() {}
+  makeMap(renderer) {
+    if (this.shadowMap) return;
+    const { x, y } = this.shadow.mapSize, depth = new DepthTexture(x, y);
+    depth.name = 'sun shadow depth';
+    depth.compareFunction = LessEqualCompare;
+    depth.minFilter = depth.magFilter = LinearFilter;
+    // Depth only. A colour picture of the same size took 16 to 64 MB and nothing ever read it.
+    this.shadowMap = new RenderTarget(x, y, { count: 0 });
+    this.shadowMap.depthTexture = depth;
+    this._currentShadowType = renderer.shadowMap.type; // or ShadowNode throws the map away when it starts
+  }
   draw(renderer, scene) {
-    if (!this.shadowMap) {
-      const { x, y } = this.shadow.mapSize, depth = new DepthTexture(x, y);
-      depth.name = 'sun shadow depth';
-      depth.compareFunction = LessEqualCompare;
-      depth.minFilter = depth.magFilter = LinearFilter;
-      // Depth only. A colour picture of the same size took 16 to 64 MB and nothing ever read it.
-      this.shadowMap = new RenderTarget(x, y, { count: 0 });
-      this.shadowMap.depthTexture = depth;
-      this._currentShadowType = renderer.shadowMap.type; // or ShadowNode throws the map away when it starts
-    }
+    this.makeMap(renderer);
     // Three keeps the renderer settings of a shadow in one place for all shadows. Another light that draws its own in
     // the middle of this one, a lamp at home, would leave the sun shadow set as the target of everything after it.
     this.kept = RendererUtils.saveRendererAndSceneState(renderer, scene, this.kept);
@@ -110,9 +112,9 @@ export class SunCascades extends ShadowNode {
     this.keptMap?.depthTexture.dispose(); this.keptMap?.dispose(); this.copy?.material.dispose();
     this.keptMap = this.copy = this.still = this.scene = null;
   }
-  // The map exists and is filled before the first material that reads it is built.
-  // A material built first would stay bound to an empty stand-in.
-  setupRenderTarget() { return { shadowMap: this.shadowMap, depthTexture: this.shadowMap.depthTexture }; }
+  // While the city loads, materials are built before the first picture. They get the map that is filled later: one built
+  // without it would have no sun shadow.
+  setupRenderTarget(shadow, builder) { this.makeMap(builder.renderer); return { shadowMap: this.shadowMap, depthTexture: this.shadowMap.depthTexture }; }
   // Where the middle of a box belongs, before it is moved to whole texels.
   middle(half) {
     const { light, view } = this, target = light.target.position;

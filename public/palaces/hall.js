@@ -41,10 +41,14 @@ function* doors(model,c){
     // Keep static indices in their native width even on multi-million triangle lattices.
     if(!idx)continue;
     let keep,used=0,first=0;
-    const vertex=(v,i)=>[...v.toArray(),...dir.fromBufferAttribute(n,i).applyNormalMatrix(normal).toArray(),t.getX(i),t.getY(i),shade?.getX(i)??1,shade?.getY(i)??1,shade?.getZ(i)??1];
+    const vertex=(v,i)=>{
+      dir.fromBufferAttribute(n,i).applyNormalMatrix(normal);
+      return [v.x,v.y,v.z,dir.x,dir.y,dir.z,t.getX(i),t.getY(i),shade?.getX(i)??1,shade?.getY(i)??1,shade?.getZ(i)??1];
+    };
+    const planes=[[2,z-slab,1],[2,z+slab,0],[0,-w,1],[0,w,0],[1,h,1],[1,high,0]];
     const a=new T.Vector3(),b=a.clone(),d=a.clone();
     for(let k=0;k<idx.count;k+=3){
-      if(k%24576===0)yield;
+      if(k%3072===0)yield;
       const A=idx.getX(k),B=idx.getX(k+1),C=idx.getX(k+2);
       a.fromBufferAttribute(p,A).applyMatrix4(mat);
       b.fromBufferAttribute(p,B).applyMatrix4(mat);
@@ -55,10 +59,20 @@ function* doors(model,c){
         continue;
       }
       keep??=new idx.array.constructor(idx.count);
-      keep.set(idx.array.subarray(first,k),used);
+      if(first<k)keep.set(idx.array.subarray(first,k),used);
       used+=k-first;first=k+3;
       let poly=[vertex(a,A),vertex(b,B),vertex(d,C)];
-      for(const [axis,value,side] of [[2,z-slab,1],[2,z+slab,0],[0,-w,1],[0,w,0],[1,h,1],[1,high,0]]){
+      // A triangle already inside one leaf needs no clipping. Match split's
+      // open lower and closed upper planes, including the centre seam.
+      const onLeft=a.x<=0;
+      if(onLeft===(b.x<=0)&&onLeft===(d.x<=0)&&
+         Math.min(a.x,b.x,d.x)>-w&&Math.max(a.x,b.x,d.x)<=w&&
+         Math.min(a.y,b.y,d.y)>h&&Math.max(a.y,b.y,d.y)<=high&&
+         Math.min(a.z,b.z,d.z)>z-slab&&Math.max(a.z,b.z,d.z)<=z+slab){
+        append(parts[onLeft?0:1],poly);
+        continue;
+      }
+      for(const [axis,value,side] of planes){
         const q=split(poly,axis,value);append(parts[2],q[1-side]);poly=q[side];
         if(!poly.length)break;
       }
@@ -158,7 +172,7 @@ export function installHall(id,model,s,signal){
 async function sliceHall(work,signal){
   while(!signal.aborted){
     const start=performance.now();
-    do{if(work.next().done)return}while(performance.now()-start<5);
+    do{if(work.next().done)return}while(performance.now()-start<2);
     if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
     else await new Promise(done=>setTimeout(done,0));
   }

@@ -70,6 +70,7 @@ async function landmarks(T) {
     ['Curtainwall glass', {}, ''], ['Masonry', {}, ''], ['Pearl glazing', maps, ''], ['Station screens', maps, ''], ['Station dial', maps, ''], ['Sky glazing', maps, 'x', front], ['JonggakStone', {}, ''],
     ['stone', {}, 'gyeongju-cheomseongdae'], ['Timber_Dancheong', {}, 'jongmyo'], ['hall', {}, 'gwangmyeong-ktx'], ['DaejeonKorailTowers_panel', {}, 'daejeon-korail-towers'], ['gochang_panel', {}, 'gochang-dolmen-park'], ['mandaeru_panel', {}, 'andong-byeongsanseowon-mandaeru'], ['roof', {}, 'changdeokgung-donhwamun'], ['x_panel', {}, 'buyeo-naseong-east-gate'],
   ];
+  if (T.MeshStandardNodeMaterial && (await import('/src/webgpu/ports/facade.js')).patched.some(([is]) => is({ fragmentShader: 'uniform float uFacadeFill;' }))) throw new Error('a landmark is taken for a wall of the city');
   list.forEach(([name, more, id, frontage], i) => {
     const m = new T.MeshStandardMaterial({ name, color: C, roughness: .4, metalness: .2, emissive: 0x443322, ...more }), g = new T.BoxGeometry(8, 14, 8);
     prepareLandmarkMaterial(m, undefined, time, frontage, id);

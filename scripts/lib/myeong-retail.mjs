@@ -151,7 +151,9 @@ export function retailMesh(id,x0,z0,windows={}){
     const texture=doc.createTexture(id+' interior').setMimeType('image/png').setImage(image);
     glass.mat.setBaseColorTexture(texture).setEmissiveTexture(texture).setEmissiveFactor([1,1,1]);
     glass.mat.getEmissiveTextureInfo().setTexCoord(1);
-    for(const b of panes?[stone,glass,panes]:[stone,glass]){
+    // One textured batch draws a whole building in a single call.
+    if(windows.single){assert.ok(!stone.idx.length && !stone.fine.length && !panes);stone.mat.dispose();}
+    for(const b of windows.single?[glass]:panes?[stone,glass,panes]:[stone,glass]){
       assert.ok(b.idx.length && b.pos.length,'empty material batch '+b.name);
       assert.ok(b.pos.every(n=>Number.isInteger(n) && Math.abs(n)<32768) && b.pos.length/3<65536);
       const accessor=(values,type='VEC3')=>doc.createAccessor().setBuffer(buffer).setType(type).setArray(values);

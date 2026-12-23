@@ -108,7 +108,7 @@ export function loadHeritage(loader,name,signal,owner){
 }
 export function heritageStream(T,loader,free,ground,source,surface,garden,root,renderer){
   let extra,closed=false,hosts;
-  const hostPattern=/^(palace-(gyeongbokgung|changdeokgung|changgyeonggung|deoksugung|jongmyo|sajikdan)|changdeokgung|changgyeonggung|jongmyo)$/;
+  const hostPattern=/^(palace-(gyeongbokgung|changdeokgung|changgyeonggung|deoksugung|jongmyo|munmyo|sajikdan)|changdeokgung|changgyeonggung|jongmyo)$/;
   import(/* @vite-ignore */ new URL('palaces/stream.js',document.baseURI).href).then(lib=>{
     if(!closed)extra=lib.surveyStream(T,root,loader,free,ground,()=>Promise.all([prepareHall(),prepareGrounds()]),installHall,releaseHall,renderer);
   }).catch(err=>console.warn('Survey stream',err));

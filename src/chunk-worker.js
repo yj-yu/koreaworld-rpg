@@ -281,7 +281,9 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
   const key=ch.tx + ',' + ch.tz, aligned = rows => rows?.length == buildings.length ? rows : [];
   let bIdx = -1;
   // 준공연도 연대,구조(public/data/bldg-era.bin을 메인이 푼 Map, 건물 순서대로 1바이트). 청크 건물 수가 다르면 쓰지 않음(src/building-era.js eraRows와 같은 규칙)
-  const ERA = aligned(I.bldgEra?.get(key)), hanok = aligned(TB[19]?.[key]), FS = TB[21]?.[key] || [];
+  const ERA = aligned(I.bldgEra?.get(key)), hanok = aligned(TB[19]?.[key]), FS = TB[21]?.[key] || [0];
+  // Running sum: count + index + 1 of each house or factory with a real shop (data/real-shops.json).
+  let rs = 0; const RS = FS[0] == buildings.length && FS.map(d => rs += d);
   const street = (x, z, p, skp = -1) => onRoad(x, z, p, 4, skp);
   const [bgAdd, bgAt] = grid25(), inB = (x, z, S, H) => bgAt(x, z).some(Q => Q !== S && !(Q.h < H) && inPoly(x, z, Q));
   const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S)));
@@ -344,6 +346,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     const floor = glass ? 3.8 : PROFILE[3][k], h9 = h >= 9 && h < 20;
     // 단층(3 m 이상, 30 m2 넘는) 길가 건물도 1층 가게 앞면: 위층 창 한 줄만 있으면 반쯤 묻힌 건물처럼 보였다 (왕십리동, 2026-12-12)
     const shopOK = !walls && !palaceGate && isNear && (h >= 6.5 || h >= 3 && abs(s) > 30 || k == 3 && abs(s) > 60) && (k & 3) > 1;
+    const open = shopOK && RS && RS.indexOf(bIdx + 1 + RS[0], 1) > 0;
     const detailFacade = isNear && !isFill && !roofIsGiwa && h >= 6 && top - base > 6, dfN = detailFacade && !glass;
     const facadeTop = detailFacade ? top - .9 : top, facadeH = facadeTop - gc;
     const rows = (dm >> 4 & 255) || max(1, round(facadeH / floor));
@@ -361,7 +364,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     if (k == 2 && h < 15 && !hipRise && !roofIsGiwa && (r * 9 % 1 < .28 || roofIdx < 3)) rc = lin(TB[3][roofIdx % 2 + 1]);
     const piloti = dfN && k == 2 && r2 < .5 && h9;
     if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
-      if (!ov && !glass && norm && !gw && !hipRise && !balc && !piloti) { coll.push(mkC(P, x0, z0, x1, z1, top, { k, gw })); aroof.push(bIdx, max(1, rc.reduce((a, v) => a * 64 + round(min(1, v) ** (1 / 2.2) * 63), 0))); continue; }
+      if (!ov && !glass && norm && !gw && !hipRise && !balc && !piloti && !open) { coll.push(mkC(P, x0, z0, x1, z1, top, { k, gw })); aroof.push(bIdx, max(1, rc.reduce((a, v) => a * 64 + round(min(1, v) ** (1 / 2.2) * 63), 0))); continue; }
       veto.push(bIdx);
     }
     const lr = !hipRise && (k == 2 || k == 1 && h < 15) && h < 20, para = dfN && !crown && !hipRise && h >= 9; // 옥상 난간: 평지붕 9 m 이상 상자 건물 모두 (사무실, 상가도, 2026-12-12)
@@ -390,8 +393,13 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       const pw = k == 2 && [2, 4].some(o => inB(...ep(.25, o)) && inB(...ep(.75, o)));
       if (shopOK && L >= 3 && !pw) {
         const mx = (xi + xj) * .5, mz = (zi + zj) * .5;
-        const fr = (d, c = k == 3 ? 6 : 4, p = 2) => onRoad(mx + nx * d, mz + nz * d, p, c);
-        if ((k != 2 || fr(4, 3) || fr(10, 3) || hr(11, 11) < .22) && (fr(4) || fr(10) || fr(16, 4, 1))) {
+        const fr = (d, c = open ? 7 : k == 3 ? 6 : 4, p = 2) => onRoad(mx + nx * d, mz + nz * d, p, c);
+        if ((k != 2 || fr(4, 3) || fr(10, 3) || (RS ? open : hr(11, 11) < .22)) && (fr(4) || fr(10) || fr(16, 4, 1) ||
+          // Behind a wide pavement, with nothing in between. Towers keep to the walls that really face the road.
+          // LG Seoul Station has eight registered shops on the downhill
+          // side of the plaza, with sign mounts on this facade.
+          (h < 20 && !fitted || atCh([-1, 2]) && bIdx == 128) && fr(22, 4) &&
+          ![4, 9, 14].some(d => inB(mx + nx * d, mz + nz * d)))) {
           // Anchor the door to the street-facing wall. A large building's
           // centre can sit a storey above or below its downhill shops.
           // Keep up to 2.6 m of clearance under low roofs. Compress the
@@ -399,8 +407,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
           // the bottom of the doorway. Roof and collision bounds stay put.
           const b0 = clamp(ht(mx, mz), base, max(gc, facadeTop - 2.6));
           const st = min(b0 + 4.2, top - .6, facadeTop), sb = max(1, round(L / 4.5));
-          // Old factories with real shops inside (data/factory-shops.json) open onto the street.
-          if (k == 6 && !(FS[0] == buildings.length && FS.indexOf(bIdx, 1) > 0)) {
+          // Old factories with real shops inside (data/real-shops.json) open onto the street.
+          if (k == 6 && !open) {
             eq(wallB, base, st - 1.1, PALETTE[7]); eq(wallB, st - 1.1, st, PALETTE[8]);
             for (let f = 1; f < sb; f++) edgeQuad(wallB, f / sb - .18 / L, f / sb + .18 / L, .03, base, st - 1.1, PALETTE[9]);
           } else {

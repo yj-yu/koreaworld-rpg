@@ -7,7 +7,7 @@ import path from 'node:path';
 import { launch } from './helpers/webgpu-browser.mjs';
 import { webgpuPlugin } from '../scripts/vite-webgpu.mjs';
 import { runInNewContext } from 'node:vm';
-import { follow, onePage } from '../scripts/webgpu-page.mjs';
+import { DEFAULT, SHARE, follow, onePage } from '../scripts/webgpu-page.mjs';
 import { FAILED, BACK, failedLately, keepsClosing, mayRetry, noteOpen, placeOf, remember, unfit } from '../src/webgpu/guard.js';
 import { comeBack, take } from '../public/lib/come-back.js';
 import { graphicsChoice, slower, WISH } from '../public/lib/graphics-choice.js';
@@ -90,6 +90,21 @@ assert.equal(take(store, 5000 + 11 * 60e3), null, 'too old');
   assert.equal(play(open(true), 40 + 300, 30), 1, 'slower: says so once');
   assert.equal(went.length, 0, 'and never reloads by itself'); assert.equal(failedLately(device), 'slow'); assert.equal(device.getItem(WISH), null); assert.equal(visit(''), '');
   assert.equal(open(true).change(), true); assert.equal(went.pop(), './?city=1#a'); assert.equal(visit(''), '');
+}
+
+{ // A share of the PCs, scripts/webgpu-page.mjs. Nobody at 0, never phones, never who chose or fell back.
+  assert.ok(!DEFAULT && SHARE === 0, 'the new renderer is still asked for');
+  const pc = (lot, more = {}) => { const d = box(); if (lot != null) d.setItem('seoulworld-rpg.graphics.lot.v1', lot); d.setItem('seoulworld-rpg.graphics.usual.v1', '[20,21,20]'); for (const [k, v] of Object.entries(more)) d.setItem(k, JSON.stringify(v)); return d; };
+  const visit = (share, device, { touch = false, search = '', tab = box(), gpu = {} } = {}) => { let to = ''; follow({ localStorage: device, sessionStorage: tab, navigator: { gpu }, matchMedia: () => ({ matches: touch }), addEventListener() {}, location: { search, hash: '', replace: t => { to = t; } } }, 'webgpu.html', share); return !!to; };
+  assert.equal(visit(0, pc(0)), false); assert.equal(visit(10, pc(9.9)), true); assert.equal(visit(10, pc(10)), false);
+  assert.equal(visit(100, pc(5), { touch: true }), false); assert.equal(visit(100, pc(5), { search: '?gl=1' }), false); assert.equal(visit(100, pc(5), { gpu: null }), false);
+  const back = box(); back.setItem('seoulworld-rpg.gl', 1); assert.equal(visit(100, pc(5), { tab: back }), false);
+  assert.equal(visit(100, pc(5, { [WISH]: 'old' })), false); assert.equal(visit(0, pc(99, { [WISH]: 'new' })), true, 'the setting works as before');
+  assert.equal(visit(100, pc(5, { 'seoulworld-rpg.graphics.usual.v1': [20, 21] })), false, 'its usual pace is not known yet');
+  const slow = pc(5); remember('slow', slow); assert.equal(visit(100, slow), false);
+  let went = 0; for (let i = 0; i < 2000; i++) { const d = pc(null), first = visit(10, d); went += first; assert.equal(visit(10, d), first, 'the same every time'); }
+  assert.ok(went > 120 && went < 290, `${went} of 2000`);
+  const none = pc(null); visit(0, none); assert.equal(none.getItem('seoulworld-rpg.graphics.lot.v1'), null, 'nothing is noted at 0');
 }
 
 { // One address for both builds, scripts/webgpu-page.mjs.

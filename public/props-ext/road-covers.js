@@ -4,7 +4,7 @@
 //   the kerb; manholes about every 45 m along each way at a random lane position, a square cover at one in four of those spots.
 //   Every spot must be drawn road on all corners (collider kindAt 1), off crossing and stop bar paint, and nearly level.
 //   Positions and spacing are estimates (the city's sewer and utility maps are not public in a usable form).
-//   Drawing: one instanced flat mesh (+1 draw call within 220 m, 140 m on the low tier); the pattern (bars, rings, studs, rust) is drawn
+//   Drawing: one instanced flat mesh (+1 draw call within 220 m, 140 m on the low tier); the pattern (bars, rings, studs, cast words, rust) is drawn
 //   in the shader from the cover kind in the instance y scale. Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 // Tactile paving (점자블록, 2026-12-19) rides in the same mesh: kind 3 = warning dots (점형블록) across each painted crossing's landing,
 //   0.3 m behind the kerb and 0.6 m deep, about as wide as the zebra; kind 4 = a 0.3 m guide strip (선형블록) leading from it into the
@@ -16,6 +16,7 @@ export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul
 // cover kinds: [length along the road, width across, name]
 export const KIND = [[.9, .9, 'manhole'], [.9, .42, 'grate'], [.75, .75, 'vault'], [.6, 1, 'warning'], [1, .3, 'guide']]; // kind 7: bollard (own mesh). Repairs and cracks belong to the road shader, which snow and rain cover
 import { paintedCrossings } from '../npc/crosswalk.js';
+import { restCanvas } from '../lib/canvas-rest.js';
 
 // tactile pads of one painted crossing end: [x, z, yaw, kind, along, across] or null
 //   paved(x, z) -> pavement height or null (pavement, not road or paint, no building, no solid furniture)
@@ -157,7 +158,9 @@ export function createRoadCovers({ THREE }, scene) {
           ys.push(y);
         }
         if (!ok || Math.max(...ys) - Math.min(...ys) > .08) continue;
-        out.push([x, ys[0] + .018, z, yaw, kind]);
+        // lie in the plane of the road: on a 5 % street a level cover sank into the asphalt at one end and hung over it at the other
+        const [, a, b2, c, d] = ys, wx = 2 * (l + 2 * pad), wz = 2 * (b + 2 * (kind === 1 ? .02 : pad));
+        out.push([x, ys[0] + .018, z, yaw, kind, l, b, (a + b2 - c - d) / wx, (a + c - b2 - d) / wz]);
       }
     }
     // tactile paving at both ends of every drawn zebra in this chunk
@@ -182,16 +185,16 @@ export function createRoadCovers({ THREE }, scene) {
   const uFill = { value: new THREE.Color(0) };
   // Snow lying on the covers, the same amount as on the road (falling or lying, whichever is more). It packs into the low parts of the iron,
   //   studs and frame stay dark, slots of a grate stay open. Where the ground has snow, the edge and the tactile tiles give way to it. By eye.
-  const uSnow = { value: 0 };
+  const uSnow = { value: 0 }, uWord = { value: null };
   function make() {
     // bollards: steel post with a domed cap and a yellow reflective band, kerb dirt at the foot (+1 draw call where there are any)
     {
       const P = [], N = [], C = [];
-      const part = (g, rgb, y) => { g.translate(0, y, 0); const q = g.toNonIndexed(); q.computeVertexNormals(); const pa = q.attributes.position.array, na = q.attributes.normal.array; for (let i = 0; i < pa.length; i++) { P.push(pa[i]); N.push(na[i]); } for (let i = 0; i < pa.length / 3; i++) C.push(...rgb); g.dispose(); q.dispose(); };
-      part(new THREE.CylinderGeometry(.068, .074, .8, 14), [.36, .37, .39], .4);
+      const part = (g, rgb, y) => { g.translate(0, y, 0); const q = g.toNonIndexed(); const pa = q.attributes.position.array, na = q.attributes.normal.array; for (let i = 0; i < pa.length; i++) { P.push(pa[i]); N.push(na[i]); } for (let i = 0; i < pa.length / 3; i++) C.push(...rgb); g.dispose(); q.dispose(); };
+      part(new THREE.CylinderGeometry(.068, .0755, 1, 14, 1, true), [.36, .37, .39], .3); // 0.2 m of it below ground, for sloping landings
       part(new THREE.SphereGeometry(.068, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2), [.36, .37, .39], .8);
       part(new THREE.CylinderGeometry(.071, .071, .07, 14), [.62, .5, .06], .68);
-      part(new THREE.CylinderGeometry(.09, .09, .02, 14), [.25, .25, .26], .01);
+      part(new THREE.CylinderGeometry(.09, .09, .12, 14), [.25, .25, .26], -.04);
       const bg = new THREE.BufferGeometry();
       bg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
       const bm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .35 });
@@ -202,68 +205,99 @@ export function createRoadCovers({ THREE }, scene) {
       bm.customProgramCacheKey = () => 'road-bollard-v1';
       bol = new THREE.InstancedMesh(bg, bm, BMAX); bol.name = 'crossing-bollards'; bol.count = 0; bol.frustumCulled = false; bol.castShadow = true; bol.receiveShadow = true;
     }
+    // words cast into the covers: sewage, storm water, telecom, power, water valve (generic lettering, 320 x 40 px)
+    {
+      const cv = document.createElement('canvas'); cv.width = 320; cv.height = 40;
+      const x = cv.getContext('2d');
+      x.fillStyle = '#000'; x.fillRect(0, 0, 320, 40); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'bold 30px "Noto Sans KR","Apple SD Gothic Neo",sans-serif';
+      ['오수', '우수', '통신', '전기', '제수변'].forEach((w, i) => x.fillText(w, i * 64 + 32, 21, 58));
+      uWord.value = restCanvas(new THREE.CanvasTexture(cv)); uWord.value.anisotropy = 4;
+    }
     const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
     mat.onBeforeCompile = s => {
-      s.uniforms.uFill = uFill; s.uniforms.uSnow = uSnow;
+      s.uniforms.uFill = uFill; s.uniforms.uSnow = uSnow; s.uniforms.uWord = uWord;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;\nvarying vec2 vI;')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvI = instanceMatrix[3].xz;\nvQ = uv;\nvK = floor(length(instanceMatrix[1].xyz) - .5);\nvS = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz));');
       // q: metres from the centre; iron base with a lighter worn top, darker gaps, a little rust toward the rim
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;\nvarying vec2 vI;\nuniform vec3 uFill;\nuniform float uSnow;\nfloat h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nfloat n2(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.), f.x), f.y); }')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;\nvarying vec2 vI;\nuniform vec3 uFill;\nuniform float uSnow;\nuniform sampler2D uWord;\nfloat h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nfloat n2(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.), f.x), f.y); }')
         .replace('#include <color_fragment>', `#include <color_fragment>
 vec2 q = (vQ - .5) * vS;
-float fine = 1. - smoothstep(.006, .03, length(fwidth(q))); // taken here: WebGPU wants derivatives outside branches
-vec3 iron = vec3(.17, .165, .16), top = vec3(.33, .31, .29), gap = vec3(.03, .03, .03), rust = vec3(.32, .19, .1);
+float px = length(fwidth(q)), fine = 1. - smoothstep(.006, .03, px); // taken here: WebGPU wants derivatives outside branches
+float t = h2(floor(vI * 3.1)), r = length(q), ang = atan(q.y, q.x);
+bool valve = vK > 1.5 && vK < 2.5 && t > .55; // two in five of the square spots hold a small water valve cover instead
+// cast word in the middle, 0 sewage, 1 storm water, 2 telecom, 3 power, 4 valve
+float wi = valve ? 4. : vK > 1.5 ? (t < .3 ? 2. : 3.) : t < .4 ? 0. : t < .7 ? 1. : t < .88 ? 2. : 3.;
+vec2 wh = valve ? vec2(.075, .047) : vec2(.088, .055), wq = q / wh;
+float plaque = step(max(abs(wq.x), abs(wq.y)), 1.);
+float word = plaque * texture2D(uWord, vec2((wi + clamp(wq.x * .5 + .5, .03, .97)) / 5., clamp(wq.y * .5 + .5, .03, .97))).r;
+vec3 iron = vec3(.085, .08, .075), top = vec3(.25, .24, .225), gap = vec3(.02, .02, .02), rust = vec3(.2, .11, .06);
 vec3 c = iron;
-float n = h2(floor(q * 40.));
+float n = .65 * n2(q * 34. + fract(vI) * 9.) + .35 * n2(q * 110.);
 float low = .5; // how deep this point lies: snow stays in the low parts
-if (vK < .5) {
-  // 0.6 m cover in a steel frame, set in a cast collar that has sunk and cracked against the asphalt around it
-  float r = length(q), ang = atan(q.y, q.x), t = h2(floor(vI * 3.1));
-  float edge = .41 + .035 * sin(ang * 5. + t * 20.) + .02 * sin(ang * 13. + t * 7.);
-  if (r > edge) discard;
-  if (r > .335) {
-    // collar: patched concrete or darker tar, cracks running out, dirt in the joint against the frame
-    vec3 col = t < .5 ? vec3(.2, .195, .185) : vec3(.075, .075, .08);
-    float crk = step(.985, h2(vec2(floor(ang * 9. + t * 31.), 1.))) * step(abs(fract(ang * 9. + t * 31.) - .5), .06);
-    c = col * (.85 + .3 * h2(floor(q * 60.)));
-    c = mix(c, vec3(.03), max(crk, 1. - smoothstep(.335, .35, r)) * .8);
+float sm = max(px * .7, .0012), rimD = min(vS.x * .5 - abs(q.x), vS.y * .5 - abs(q.y));
+if (vK < .5 || valve) {
+  // 0.6 m cover in a cast frame. The road round it was cut out and filled again when the cover was raised to the new surface:
+  //   a round core cut, a square cut, or nothing to see (shares are estimates)
+  float R0 = valve ? .115 : .295, R1 = R0 + (valve ? .022 : .038);
+  float way = valve ? 2. : floor(fract(t * 7.3) * 3.);
+  rimD = way < .5 ? .435 - r : way < 1.5 ? .43 - max(abs(q.x), abs(q.y)) : R1 + .012 - r;
+  if (rimD < .004 * n2(q * 60.)) discard;
+  if (r > R1) {
+    // fresh asphalt or grey mortar, tar along the saw cut, dirt in the joint against the frame
+    c = (fract(t * 3.7) < .35 ? vec3(.19, .185, .175) : vec3(.07, .07, .072)) * (.8 + .4 * n);
+    c = mix(c, vec3(.025), max(1. - smoothstep(.006, .014, rimD), 1. - smoothstep(.0, .012, r - R1)) * .8);
   } else {
-    float rim = smoothstep(.295, .3, r);
-    vec2 g = abs(fract(q * 16.) - .5);
-    // three cast patterns by utility (estimate of the mix): studded grid, concentric rings, diamond check
-    float pat = t < .45 ? step(max(g.x, g.y), .28) * step(.04, abs(r - .14))
-      : t < .75 ? step(.5, fract(r * 26.)) : step(.5, fract((q.x + q.y) * 11.)) * step(.5, fract((q.x - q.y) * 11.) + .25);
-    pat *= 1. - step(.24, r);
-    // tyres polish the raised pattern and the frame; dirt stays in the low parts and the gap
+    float rim = smoothstep(R0 + .004 - sm, R0 + .004 + sm, r);
+    // raised pattern by utility (typical shapes, no owner's emblem): blocks in rings, square studs, lozenges
+    float k = floor(r / .034), fr = fract(r / .034), na = max(6., floor(k * 6.5));
+    vec2 g = abs(fract(q * 21.) - .5), d = abs(fract(vec2(q.x + q.y, q.x - q.y) * 13.) - .5);
+    float e = sm * 21., pat = wi < .5 || valve ? smoothstep(.2 - e, .2 + e, fr) * smoothstep(.12, .12 + e * .5, .5 - abs(fract(ang / 6.28318 * na + k * .5) - .5))
+      : wi < 1.5 ? 1. - smoothstep(.3 - e, .3 + e, max(g.x, g.y)) : 1. - smoothstep(.33 - e, .33 + e, max(d.x, d.y));
+    pat = mix(.55, pat, 1. - smoothstep(.01, .03, px));
+    float brim = smoothstep(R0 - .028 - sm, R0 - .028 + sm, r); // plain ring round the pattern
+    pat = mix(max(pat, brim), word, plaque);
+    // two slots for the lifting hook
+    float hook = valve ? 0. : 1. - smoothstep(-sm, sm, max(abs(abs(q.x) - R0 + .045) - .017, abs(q.y) - .009));
     low = 1. - max(pat, rim);
-    c = mix(iron * .8, top * 1.15, pat * .85 + rim * .6);
-    c = mix(c, vec3(.03), (1. - smoothstep(.288, .295, r)) * smoothstep(.28, .288, r) * .9);
-    c = mix(c, rust, smoothstep(.2, .3, r) * .35 * n * (1. - rim));
+    // tyres polish the raised parts and the frame; dirt stays in the low parts
+    c = mix(iron, top * (.8 + .4 * n), max(pat * .9, rim * .75));
+    c = mix(c, rust, .4 * smoothstep(.45, .8, n) * (1. - .5 * pat));
+    c = mix(c, gap, max(hook, 1. - smoothstep(.003, .003 + sm, abs(r - R0 - .002))) * .95);
   }
 } else if (vK < 1.5) {
-  // grate: frame and bars across the gutter with dark slots between
-  vec2 a = abs(q) / (vS * .5);
-  float frame = step(.84, max(a.x, a.y));
-  float bar = step(.5, fract(q.x * 14.));
+  // gutter inlet: concrete body, steel angle, two leaves of flat bars across the gutter every 36 mm on two cross rods, water dark below
+  float frame = 1. - smoothstep(.045 - sm, .045 + sm, rimD), body = 1. - smoothstep(.024 - sm, .024 + sm, rimD);
+  float mid = 1. - smoothstep(.008 - sm, .008 + sm, abs(abs(q.x) - .012));
+  float bar = 1. - smoothstep(.17 - sm * 27., .17 + sm * 27., abs(fract(q.x * 27.) - .5));
+  float rod = 1. - smoothstep(.005 - sm, .005 + sm, abs(abs(q.y) - .06));
+  bar = mix(.36, bar, 1. - smoothstep(.008, .02, px));
+  float steel = max(max(bar, rod * .7), max(frame, mid));
   low = frame > .5 ? .6 : bar * .45;
-  c = frame > .5 ? mix(iron, top, .4) : mix(gap, top * .85, bar);
-  c = mix(c, rust, .25 * n * (1. - bar));
+  c = mix(gap, mix(top * 1.1, rust, .35 * smoothstep(.45, .8, n)), steel);
+  c = mix(c, vec3(.2, .195, .185) * (.75 + .5 * n), body);
 } else if (vK > 2.5) {
   // tactile blocks: yellow 0.3 m tiles with dark joints; warning = 6 x 6 domes per tile, guide = 4 raised bars along the walking line
   vec3 ylw = vec3(.8, .52, .03), hi = vec3(.95, .72, .12);
-  vec2 t = fract((q + vS * .5) / .3);
-  float joint = step(.96, max(t.x, t.y)) + step(max(t.x, t.y), .02);
-  float bump = vK < 3.5 ? 1. - smoothstep(.15, .3, length(fract(t * 6.) - .5)) : 1. - smoothstep(.12, .22, abs(fract(t.y * 4.) - .5));
+  vec2 p = fract((q + vS * .5) / .3);
+  float joint = step(.96, max(p.x, p.y)) + step(max(p.x, p.y), .02);
+  float bump = vK < 3.5 ? 1. - smoothstep(.15, .3, length(fract(p * 6.) - .5)) : 1. - smoothstep(.12, .22, abs(fract(p.y * 4.) - .5));
   c = mix(ylw * .82, hi, bump);
   c = mix(c, ylw * .35, min(joint, 1.) * .8);
   c *= .92 + .1 * n;
 } else {
-  vec2 a = abs(q) / (vS * .5);
-  float frame = step(.9, max(a.x, a.y));
-  vec2 g = abs(fract(q * 9.) - .5);
-  float chk = step(.5, fract(floor(q.x * 9.) * .5 + floor(q.y * 9.) * .5 + .25));
-  c = frame > .5 ? top * .9 : mix(iron, top, .3 + .35 * chk * step(max(g.x, g.y), .38));
+  // square utility chamber: steel frame, two chequer plate leaves with a joint between and lifting slots, the word on a plain field
+  float frame = 1. - smoothstep(.035 - sm, .035 + sm, rimD), seam = 1. - smoothstep(.003, .003 + sm, min(abs(rimD - .035), abs(q.y + .0) + plaque));
+  vec2 u = q * 24., cell = floor(u), w = fract(u) - .5; // short raised bars, turned a quarter from one cell to the next
+  if (mod(cell.x + cell.y, 2.) > .5) w = w.yx;
+  w = vec2(w.x + w.y, w.x - w.y) * .7071;
+  float e = sm * 24., chk = 1. - smoothstep(-e, e, max(abs(w.x) - .42, abs(w.y) - .11));
+  chk = mix(.3, chk, 1. - smoothstep(.01, .025, px)) * (1. - plaque);
+  float hook = 1. - smoothstep(-sm, sm, max(abs(abs(q.x) - .22) - .022, abs(abs(q.y) - .27) - .008));
+  low = 1. - max(max(chk, word), frame);
+  c = mix(iron * 1.5, top * (.8 + .4 * n), max(max(chk, word) * .9, frame * .8));
+  c = mix(c, rust, .4 * smoothstep(.45, .8, n));
+  c = mix(c, gap, max(seam, hook) * .9);
 }
 c *= .9 + .2 * n;
 if (uSnow > .01) {
@@ -274,8 +308,6 @@ if (uSnow > .01) {
     if (lie < .3 + .42 * uSnow) discard;
   } else {
     // the rim of the cover sinks into the snow around it
-    vec2 e = vS * .5 - abs(q);
-    float rimD = vK < .5 ? .41 - length(q) : min(e.x, e.y);
     if (rimD < (.02 + .1 * uSnow) * smoothstep(.3, .62, lie)) discard;
     c = mix(c, vec3(.8, .835, .89) * (.66 + .3 * lie), smoothstep(.62, .76, .8 * lie + .24 * uSnow * low + .08 * uSnow));
   }
@@ -283,7 +315,7 @@ if (uSnow > .01) {
 diffuseColor.rgb = c;
 totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
     };
-    mat.customProgramCacheKey = () => 'road-covers-v5';
+    mat.customProgramCacheKey = () => 'road-covers-v6';
     mesh = new THREE.InstancedMesh(geo, mat, MAX); mesh.name = 'road-covers'; mesh.frustumCulled = false; mesh.receiveShadow = true;
   }
   function rebuild(px, pz) {
@@ -294,10 +326,10 @@ totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
     for (let tx = Math.floor((px - RR) / 500); tx <= Math.floor((px + RR) / 500); tx++) for (let tz = Math.floor((pz - RR) / 500); tz <= Math.floor((pz + RR) / 500); tz++) {
       const U = chunkCovers(tx, tz);
       if (!U) { cold = true; continue; }
-      for (const [x, y, z, yaw, k, a, b] of U) {
+      for (const [x, y, z, yaw, k, a, b, sx = 0, sz = 0] of U) {
         if ((x - px) ** 2 + (z - pz) ** 2 > RR * RR || n >= MAX) continue;
         if (k === 7) { if (nb < BMAX) { o3.position.set(x, y, z); o3.rotation.set(0, yaw, 0); o3.scale.set(1, 1, 1); o3.updateMatrix(); bol.setMatrixAt(nb++, o3.matrix); } continue; }
-        o3.position.set(x, y, z); o3.rotation.set(0, yaw, 0); o3.scale.set(a ?? KIND[k][0], 1 + k, b ?? KIND[k][1]); o3.updateMatrix();
+        o3.position.set(x, y, z); o3.rotation.set(0, yaw, 0); o3.scale.set(a, 1 + k, b); o3.updateMatrix(); o3.matrix.elements[1] = sx * a; o3.matrix.elements[9] = sz * b;
         mesh.setMatrixAt(n++, o3.matrix);
       }
     }
@@ -322,6 +354,6 @@ totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
   }, 1000);
   return {
     get count() { return mesh ? mesh.count : 0; },
-    dispose() { dead = 1; clearInterval(tick); if (bol) { bol.removeFromParent(); bol.geometry.dispose(); bol.material.dispose(); } if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.(); } },
+    dispose() { dead = 1; clearInterval(tick); if (bol) { bol.removeFromParent(); bol.geometry.dispose(); bol.material.dispose(); } if (mesh) { mesh.removeFromParent(); uWord.value?.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.(); } },
   };
 }

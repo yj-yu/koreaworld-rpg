@@ -199,19 +199,26 @@ try {
         assert.equal(await page.evaluate(() => api.errors.length), 0, mode + ': errors while shaders waited');
       }
       // The shortcut of quick.js is in use, and the short list for shadows holds what the whole walk of Three finds.
-      const { drawn, written, lists } = await page.evaluate(async () => {
+      const { drawn, written, lists, casters } = await page.evaluate(async () => {
         const { projectCasters } = await import('/src/webgpu/cull/casters.js'), { quick } = api.picture, pipe = api.r.drawingPipeline, { scene, camera, T } = api;
         quick.drawn = quick.written = 0; api.draw(4);
-        const used = { drawn: quick.drawn, written: quick.written };
+        const used = { drawn: quick.drawn, written: quick.written }, { backend } = api.r, own = backend.draw, casters = [0, 0];
+        // Shadows as well: the quads that clear or copy a box must not send its casters the long way round.
+        let last = quick.drawn;
+        backend.draw = function (o, info) { if (o.material.isShadowPassMaterial) casters[quick.drawn === last ? 1 : 0]++; last = quick.drawn; return own.call(this, o, info); };
+        api.draw(8); backend.draw = own;
         const hidden = new T.Group(), order = new T.Group(), box = () => Object.assign(new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial()), { castShadow: true, frustumCulled: false });
         hidden.visible = false; hidden.add(box()); order.renderOrder = 3; order.add(box()); scene.add(hidden, order); scene.updateMatrixWorld();
         const walk = (project, off) => { const out = []; quick.off = off; pipe.begin(camera, {}); project.call(pipe, scene, camera, 0, { push: (o, g, m, group, z) => o.castShadow && out.push([o.id, group, z]), pushLight: l => out.push([l.id]) }, null); quick.off = false; return JSON.stringify(out); };
         const lists = [walk(projectCasters, false), walk(pipe.project, true), walk(pipe.project, false)];
         scene.remove(hidden, order);
-        return { ...used, lists };
+        return { ...used, lists, casters };
       });
       assert.ok(drawn > 20 && written < drawn, `${mode} ${tier}: ${drawn} objects took the shortcut, ${written} of them were written again`);
+      assert.ok(casters[0] > 8 * casters[1] && casters[0] > 20, `${mode} ${tier}: ${casters[0]} shadows took the shortcut, ${casters[1]} did not`);
       assert.ok(lists[0].length > 20 && lists[0] === lists[1] && lists[1] === lists[2], `${mode} ${tier}: shadow lists differ: ${lists.join(' | ')}`);
+      // While the city loads, materials are built before the first picture. They must find the shadow map then.
+      assert.ok(await page.evaluate(async () => { const { SunCascades } = await import('/src/webgpu/light/sun-cascades.js'), c = new SunCascades(new api.T.DirectionalLight()); return !!c.setupRenderTarget(c.shadow, { renderer: api.r }).depthTexture; }), `${mode} ${tier}: no shadow map for a material built early`);
       const own = await page.evaluate(() => api.lists());
       assert.ok(own.draws > 12 && own.changes > 2, `${mode} ${tier}: a list changed by its shadow was not tried: ${JSON.stringify(own)}`);
       assert.equal(own.early, 0, `${mode} ${tier}: ${own.early} of ${own.draws} draws used the list before it was sent`);

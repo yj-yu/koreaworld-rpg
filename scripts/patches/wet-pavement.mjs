@@ -101,13 +101,16 @@ assert.ok(color[1].includes('lanePaint=anyP;'));
 // and distances to the junction at the same world point. The near lamp
 // meshes already light this area. Use one continuous ambient term there,
 // blending to the station-based estimate beyond the detailed pools.
+// The light map of the street lamps (public/app-ext/street-glow.js) is the only spot
+// light. Where it is on, real lamps light the road out to 440 m and the estimate is
+// left for the roads beyond. Low quality has no map and keeps the estimate.
 const spillStart=color[1].indexOf('if(uNight>.3&&hw>3.)');
 const spillEnd=color[1].indexOf('float isCb=',spillStart);
 assert.ok(spillStart>=0 && spillEnd>spillStart);
 color[1]=color[1].slice(0,spillStart)+`
 if(uNight>.3&&hw>3.){
   float distanceToEye=length(vR01W-cameraPosition);
-  float stationMix=uTrace>1.5?S(38.,93.,distanceToEye):1.;
+  float stationMix=NUM_SPOT_LIGHTS>0?S(300.,430.,distanceToEye):uTrace>1.5?S(38.,93.,distanceToEye):1.;
   vec3 ambient=vec3(.051,.040,.031)*(.84+.32*mac);
   rdSpill=ambient;
   if(stationMix>.0){

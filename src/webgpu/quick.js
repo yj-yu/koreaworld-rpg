@@ -225,8 +225,12 @@ export function quicken(renderer, still, again) {
   function settingOf(o) {
     // Targets of one kind share a context in Three, so the target is what tells pictures apart.
     const { observer } = o.getNodeBuilderState(), target = observer.getOutputTarget(renderer), id = nodes.nodeFrame.renderId;
-    let c = settings.get(target);
-    if (!c) settings.set(target, c = { turn: -1, stamp: 0, was: [], thrown: 0 });
+    // A quad that clears a shadow box first is a scene of its own. Without its own place here, it would undo what is known
+    // of the casters in every picture.
+    let scenes = settings.get(target);
+    if (!scenes) settings.set(target, scenes = new WeakMap());
+    let c = scenes.get(o.scene);
+    if (!c) scenes.set(o.scene, c = { turn: -1, stamp: 0, was: [], thrown: 0 });
     if (c.turn === id) return c;
     c.turn = id; c.thrown = o._geometries.attributes.disposeVersion;
     const { environment: sky, environmentIntensity: bright, environmentRotation: turned } = o.scene;

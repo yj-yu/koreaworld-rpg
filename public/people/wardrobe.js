@@ -217,20 +217,24 @@ function streetWear({ sex, age, season, job, colours, trim, outer, temp, wet, ch
   return { wear, props, shoes: keepsColour(shoes) ? painted(shoes) : piece(shoes, colour) };
 }
 // Few heads in Seoul are pure black: most are black brown or dark brown, and younger people often wear it brown, ash or
-// reddish. The shares are an estimate from street and salon photographs. Grey hair and bright dyes stay as they are.
-const SHADES = [['#211713', 34, 46], ['#2c1c15', 26, 28], ['#3a2417', 18, 16], ['#4a2f20', 10, 6], ['#41342a', 6, 2], ['#4a261b', 6, 2]];
-export function streetShade(colour, age, r) {
+// reddish. The shares are an estimate from street and salon photographs, not a count. Grey hair and bright dyes stay as they are.
+// Each row: colour, share under 30, 30 to 44, from 45, how much more often women wear it.
+const SHADES = [
+  ['#17120f', 24, 20, 26, 1], ['#211713', 27, 30, 34, 1], ['#2c1c15', 16, 22, 24, 1], ['#3a2417', 11, 14, 12, 1.2],   // black, soft black, black brown, dark brown
+  ['#41342a', 5, 4, 1, 1], ['#3b3328', 4, 2, .5, 1], ['#4a2f20', 5, 5, 3, 1.4], ['#4a261b', 3, 3, 2, 1.8],             // ash, khaki, cocoa, reddish brown
+  ['#5a3a30', 2, 1, .4, 2.5], ['#614936', 3, 1.2, .3, 1.6], ['#6f5b49', 1.4, .3, 0, 1.4], ['#a08a6c', .5, .1, 0, .8]];  // rose, milk tea, beige brown, bleached
+export function streetShade(colour, age, r, sex = 'f') {
   const n = parseInt(String(colour).slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255], top = Math.max(...c);
-  return !(top < 110) || top - Math.min(...c) > 70 ? colour : pick(r, SHADES.map(([hex, young, older]) => [hex, age < 45 ? young : older]));
+  return !(top < 110) || top - Math.min(...c) > 70 ? colour : pick(r, SHADES.map(([hex, young, mid, older, f]) => [hex, age < 13 ? (young > 10 ? young : 0) : (age < 30 ? young : age < 45 ? mid : older) * (sex === 'f' ? f : 1)]));
 }
 const STREET_HAIR = {
   f: age => (age < 13 ? [['girl-bob', 4], ['pigtails', 2], ['pony', 2], ['pony-bangs', 2], ['bangs', 2], ['braids', 2], ['half-up', 1]]
-    : age < 30 ? [['long', 3], ['s-wave', 4], ['layered', 3], ['layered-bangs', 3], ['layered-bob', 2], ['pony-bangs', 2], ['wave', 3], ['bangs', 3], ['mid', 3], ['hush', 3], ['c-curl', 3], ['bob', 2], ['pony', 2], ['pony-low', 2], ['tied-soft', 2], ['sleek', 3], ['tied-loose', 2], ['half-up', 1], ['bun-top', 1], ['short', .5], ['braid', .3]]
-    : age < 55 ? [['mid', 3], ['s-wave', 3], ['layered', 2], ['layered-bob', 3], ['c-curl', 3], ['bob', 2], ['bob-open', 3], ['wave', 3], ['long', 2], ['pony-low', 3], ['tied-soft', 2], ['sleek', 2], ['tied-loose', 1], ['short', 2], ['bun', 1], ['perm', .7]]
+    : age < 30 ? [['long', 3], ['s-wave', 4], ['layered', 3], ['layered-bangs', 3], ['layered-bob', 2], ['pony-bangs', 2], ['wave', 3], ['bangs', 3], ['mid', 3], ['hush', 3], ['c-curl', 3], ['bob', 2], ['pony', 2], ['pony-low', 2], ['tied-soft', 2], ['sleek', 3], ['tied-loose', 2], ['tassel', 3], ['tassel-bangs', 2.5], ['wolf', 2], ['pigtails-low', age < 24 ? 1 : .3], ['half-up', 1], ['bun-top', 1], ['short', .5], ['braid', .3]]
+    : age < 55 ? [['mid', 3], ['s-wave', 3], ['layered', 2], ['layered-bob', 3], ['c-curl', 3], ['bob', 2], ['bob-open', 3], ['wave', 3], ['long', 2], ['pony-low', 3], ['tassel', age < 42 ? 2 : .7], ['tassel-bangs', age < 38 ? .7 : 0], ['wolf', age < 38 ? .5 : 0], ['tied-soft', 2], ['sleek', 2], ['tied-loose', 1], ['short', 2], ['bun', 1], ['perm', .7]]
     : age < 68 ? [['bob-open', 3], ['perm', 4], ['short', 4], ['silver', 2], ['bob', 2], ['pony-low', 1]] : [['perm', 6], ['silver', 4], ['short', 1], ['bob-open', 1], ['bun', 1]]),
   m: age => (age < 13 ? [['boy', 3], ['boy-short', 2]]
-    : age < 30 ? [['down', 5], ['comma', 4], ['dandy', 4], ['leaf', 2], ['curls', 2], ['part', 1], ['side-part', 1], ['up', 1], ['crop', 1], ['slick', 1], ['buzz', .5]]
-    : age < 55 ? [['dandy', 4], ['side-part', 4], ['part', 2], ['comma', 2], ['crop', 3], ['up', 2], ['down', 2], ['swept', 2], ['slick', 1], ['thin-top', age < 42 ? .2 : .8]]
+    : age < 30 ? [['down', 5], ['comma', 4], ['dandy', 4], ['part-perm', 3], ['shag', 1.5], ['ivy', 1.5], ['leaf', 2], ['curls', 2], ['part', 1], ['side-part', 1], ['up', 1], ['crop', 1], ['slick', 1], ['buzz', .5]]
+    : age < 55 ? [['dandy', 4], ['side-part', 4], ['part', 2], ['part-perm', age < 42 ? 1.5 : .3], ['ivy', 2], ['shag', age < 36 ? .3 : 0], ['comma', 2], ['crop', 3], ['up', 2], ['down', 2], ['swept', 2], ['slick', 1], ['thin-top', age < 42 ? .2 : .8]]
     : [['side-part', 4], ['part', 1], ['crop', 3], ['slick', 2], ['thin-top', age < 65 ? 2 : 4], ['thin', age < 65 ? 1 : 4]]),
 };
 
@@ -267,7 +271,7 @@ export function lookFrom(profile, { age, season, temp, wet, job, id, gear, dye }
   if (p.colors.skin) look.skin = skinOf(p.colors.skin);
 
   // hair and beard
-  const head = HEADS[p.head], style = p.hair ? CUTS[p.hair] || HEADS[p.hair][0] : head[0], natural = p.colors.hair || (p.hair && HEADS[p.hair] ? HEADS[p.hair][1] : head[1]), hairColour = street && years >= 15 ? streetShade(natural, years, random(hash('shade:' + id))) : natural;
+  const head = HEADS[p.head], style = p.hair ? CUTS[p.hair] || HEADS[p.hair][0] : head[0], natural = p.colors.hair || (p.hair && HEADS[p.hair] ? HEADS[p.hair][1] : head[1]), hairColour = street && years >= 15 ? streetShade(natural, years, random(hash('shade:' + id)), sex) : natural;
   look.hair = { style: street ? pick(random(hash('hair:' + id)), STREET_HAIR[sex](years)) : style, colour: number(hairColour) };
   const props = new Map(), beard = BEARD[p.bd] || (!street && !p.hair ? head[2]?.beard : null);
   if (beard === 'stubble') look.stubble = 1; else if (beard) { look.stubble = .45; props.set('beard', { name: 'beard-' + beard, colour: hairColour }); } else if (!street) look.stubble = 0;

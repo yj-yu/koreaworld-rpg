@@ -39,15 +39,13 @@ export function frontFace(P, x, z, isPave, isRoad) {
   return best;
 }
 // the unit as boxes in local space (x along the wall, +z out of it, origin 0.2 m off the wall on the ground):
-//   [w, h, d, x, y (bottom), z, linear rgb]; 0.86 x 0.62 x 0.3 on a 0.12 m stand, fan grille with bars, pipes into the wall
+//   [w, h, d, x, y (bottom), z, linear rgb]; 0.86 x 0.62 x 0.3 on a 0.12 m stand, round fan, pipes into the wall
 const lin = c => c.map(v => v ** 2.2);
 export const UNIT = (() => {
   const steel = lin([.25, .26, .27]), body = lin([.86, .86, .84]), dark = lin([.1, .11, .12]), L = [];
   for (const a of [-.36, .36]) L.push([.04, .12, .34, a, 0, .17, steel]);
   L.push([.86, .62, .3, 0, .12, .17, body]);
-  L.push([.46, .46, .01, .12, .2, .325, lin([.22, .23, .24])]);
-  for (let k = 0; k < 5; k++) L.push([.46, .012, .012, .12, .23 + k * .09, .332, lin([.55, .56, .56])]);
-  L.push([.08, .08, .02, .12, .39, .335, dark]);
+  L.push([.48, .48, .012, .12, .19, .325, dark]); // the round fan and its wire guard are drawn on it (box-surface.js)
   L.push([.14, .5, .01, -.3, .18, .325, lin([.7, .7, .68])]);
   L.push([.04, .04, .24, -.34, .58, -.08, lin([.8, .8, .78])]);
   return L;

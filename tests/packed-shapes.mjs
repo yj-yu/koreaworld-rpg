@@ -36,6 +36,17 @@ assert.ok(!lazy(odd.attributes.position));
 const g = parkedGeometry('sedan_c', undefined, true) || pack.getGeo(pack.models[keys[0]]), next = new Float32Array(g.attributes.position.array.length);
 packTraffic(g); g.attributes.position.array = next;
 assert.equal(g.attributes.position.array, next);
+// unfolded only for the graphics card: empty right after, and the next reader gets every number again. Read by the game alone: left as it is
+{
+  const f = pack.getGeo(pack.models[keys[1]]), at = f.attributes.position, want = at.array.slice();
+  packTraffic(f);
+  const card = at.array; at.onUploadCallback(); assert.deepEqual(card, want);
+  await null; await null;
+  assert.equal(card.length, 0); assert.deepEqual(at.array, want);
+  await null; await null;
+  const reader = at.array; await null; at.onUploadCallback(); await null; await null;
+  assert.deepEqual(reader, want);
+}
 // after trimming, the stand-in shape of a car that is still loading is there
 const stand = keys.find(k => k.startsWith('taxi:') || k.startsWith('sedan')), n = pack.getGeo(pack.models[stand]).attributes.position.count;
 trimTraffic();

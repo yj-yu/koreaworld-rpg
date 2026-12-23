@@ -68,6 +68,7 @@ function parsePack(raw, keep = true) {
       const [vc, ic, fl, off] = meta.geos[i];
       parts.set(i, raw.slice(body + off, body + off + vc * (9 + (fl & 2 ? 4 : 0) + (fl & 1 ? 3 : 0)) + ic * 2));
     }
+    raw.transfer?.(0); // no other reader: the traffic file is parsed once
     raw = null;
   };
   return { models: meta.models, getGeo, trim };

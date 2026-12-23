@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   update, render, check, score, parseLedger, appendLines, baselineEntry, entryFromCommit, readCommits, emailHash,
-  leaderboard, applyReadme,
+  leaderboard, applyReadme, creditees,
 } from '../scripts/credits.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,6 +32,21 @@ fs.mkdirSync(path.join(tmp, 'credits'));
 for (const f of ['rules.json', 'people.json']) fs.copyFileSync(path.join(REPO, 'credits', f), path.join(tmp, 'credits', f));
 const rules = JSON.parse(read('credits/rules.json'));
 const people = JSON.parse(read('credits/people.json'));
+
+// A shared agent address must not claim unrelated work or override a known identity.
+{
+  const sha = 'a'.repeat(40), hash = '1'.repeat(16);
+  const machine = { id: 'shared', kind: 'machine', owner: 'user', commitMatch: { hash, commits: [sha] } };
+  const ids = { people: [{ id: 'user', kind: 'human' }, machine] };
+  const who = (commit, h) => creditees({ sha: commit, au: [{ n: 'Agent', h }] }, ids);
+  assert.deepEqual(who(sha, hash), [{ id: 'user', assisted: true }]);
+  assert.equal(who('b'.repeat(40), hash)[0].id, 'name:Agent');
+  assert.equal(who(sha, '2'.repeat(16))[0].id, 'name:Agent');
+  ids.people.push({ id: 'known', kind: 'human', match: [hash] });
+  assert.equal(who(sha, hash)[0].id, 'known');
+  ids.people.push(machine);
+  assert.throws(() => who(sha, hash), /duplicate commitMatch/);
+}
 
 // founder baseline
 commit('Youngjae Yu', 'youngjae4yu@gmail.com', { 'src/core.js': lines(100, 'core') }, 'founding', '2026-12-19T10:00:00+09:00');

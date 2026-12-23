@@ -140,7 +140,10 @@ export class GameRenderer extends WebGPURenderer {
     return turn;
   }
   compileNext(object, camera, scene) {
-    const run = () => super.compileAsync(object, camera, scene);
+    const place = object.isScene ? object : scene?.isScene ? scene : null;
+    // Three tells the scene when it begins and not when it is done. Modules that shorten their lists for a picture, as the
+    // metro entrances do, never got them back and ran out of entrances.
+    const run = () => { try { return super.compileAsync(object, camera, scene); } finally { place?.onAfterRender(this, place, camera, null); } };
     const turn = (this.compiling || Promise.resolve()).then(() => ready).then(() => {
       this.outside = this.targetState; this.outsideContext = this.contextNode;
       keepEnvironment(scene || object);

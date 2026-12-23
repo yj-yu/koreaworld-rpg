@@ -7,6 +7,7 @@ export const glsl = [];
 const has = (...text) => s => text.some(t => s.fragmentShader.includes(t));
 export const patched = [
   // The whole city shares one material of each: wall with archetypes, glass, shop band, far boxes, sign letters.
-  // Everything else, landmarks above all, goes through the general port at the end of ports.js.
-  [has('uR01Giwa', 'uWindowRates', 'uFacadeFill', 'vSgEm'), portPatched],
+  // Everything else, landmarks above all, goes through the general port at the end of ports.js. A name that landmarks use
+  // as well, such as uFacadeFill, must not stand here: their windows would light up in another pattern.
+  [has('uR01Giwa', 'uWindowRates', 'vSgEm'), portPatched],
 ];

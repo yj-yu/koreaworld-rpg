@@ -8,6 +8,9 @@ import { writeBuildId } from './vite-public-modules.mjs';
 // The switch. true: every device with WebGPU gets the new renderer at the normal address, all others the current one.
 // false is the way back. For one tab, ?gl=1 opens the current renderer at any time.
 export const DEFAULT = false;
+// While the switch is off: how many PCs in a hundred start with the new renderer without having asked. 0 is nobody, and the way back.
+// Only a PC that has noted its usual pace a few times counts, so that public/lib/graphics-choice.js can tell when the new one is slower.
+export const SHARE = 0;
 
 const TAG = /^[ \t]*<(?:script type="module"|link rel="(?:modulepreload|preload)")[^\n]*$/gm;
 const ID = /data-build="([^"]+)"/;
@@ -24,11 +27,21 @@ export function choose(W = window) {
   } catch {}
   return named || !!W.navigator.gpu && !off;
 }
-// Runs first in the normal page while the switch is off: who chose the new renderer in the settings goes to its page.
-export function follow(W = window, page = 'webgpu.html') {
+// Runs first in the normal page while the switch is off: who chose the new renderer in the settings goes to its page, and a share of the PCs.
+export function follow(W = window, page = 'webgpu.html', share = 0) {
   try {
     const L = W.localStorage, q = new URLSearchParams(W.location.search);
-    if (!W.navigator.gpu || q.has('gl') || JSON.parse(L.getItem('seoulworld-rpg.graphics.v1')) !== 'new' || JSON.parse(L.getItem('seoulworld-rpg.renderer.v1'))?.until > Date.now()) return;
+    if (!W.navigator.gpu || q.has('gl') || JSON.parse(L.getItem('seoulworld-rpg.renderer.v1'))?.until > Date.now()) return;
+    const wish = JSON.parse(L.getItem('seoulworld-rpg.graphics.v1'));
+    if (wish !== 'new') {
+      // Not who chose the current one, nor phones and tablets. The device draws its number once and keeps it to itself.
+      if (wish || !(share > 0) || W.sessionStorage.getItem('seoulworld-rpg.gl') || q.get('touch') === '1' || W.matchMedia('(any-pointer: coarse)').matches) return;
+      if (!(JSON.parse(L.getItem('seoulworld-rpg.graphics.usual.v1'))?.length >= 3)) return;
+      const KEY = 'seoulworld-rpg.graphics.lot.v1';
+      let lot = JSON.parse(L.getItem(KEY));
+      if (typeof lot !== 'number') { lot = Math.random() * 100; L.setItem(KEY, lot); }
+      if (lot >= share || JSON.parse(L.getItem(KEY)) !== lot) return;
+    }
     // The rest of this page may still run. What it takes from the tab goes along.
     W.addEventListener('pagehide', () => { if (W.__koopResume) W.sessionStorage.setItem('koop.resume', JSON.stringify(W.__koopResume)); });
     W.location.replace(page + W.location.search + W.location.hash);
@@ -51,6 +64,8 @@ export function onePage(now, next) {
 
 function build() {
   const switched = process.env.WEBGPU_DEFAULT ? process.env.WEBGPU_DEFAULT === '1' : DEFAULT;
+  const share = process.env.WEBGPU_SHARE ? +process.env.WEBGPU_SHARE : SHARE;
+  if (!(share >= 0 && share <= 100)) throw Error('webgpu page: the share is 0 to 100');
   const [from = 'dist-webgpu', to = 'dist'] = process.argv.slice(2);
   const html = fs.readFileSync(path.join(from, 'index.html'), 'utf8');
   const robots = '<meta name="robots" content="noai, noimageai" />';
@@ -72,11 +87,12 @@ function build() {
   const page = path.join(to, 'index.html'), offer = `${robots}\n  <meta name="koop-next" content="${switched ? './' : 'webgpu.html'}">`;
   let normal = fs.readFileSync(page, 'utf8');
   if (switched) normal = onePage(normal, html);
-  fs.writeFileSync(page, normal.replace(robots, () => switched ? offer : `${offer}\n  <script>(${follow})()</script>`));
+  fs.writeFileSync(page, normal.replace(robots, () => switched ? offer : `${offer}\n  <script>(${follow})(window, 'webgpu.html', ${share})</script>`));
   if (switched) {
     writeBuildId(page);
     console.log('webgpu page: the normal address starts it where the device can');
   }
+  else if (share) console.log(`webgpu page: ${share} of 100 PCs start with it`);
   console.log('webgpu page: ' + path.join(to, 'webgpu.html'));
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) build();

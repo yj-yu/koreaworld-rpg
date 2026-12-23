@@ -5,7 +5,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(oL)*vec3(.97,1.,1.04),uOvc*.85);\
 float hg=exp(-4.8*max(direction.y,0.));\
 vec3 cityLight=uCitySkyglow*mix(mix(vec3(.026,.034,.062),vec3(.130,.125,.136),uOvc),vec3(.262,.196,.142),mix(hg*hg,hg,uOvc));\
 vec3 sc=gl_FragColor.rgb+cityLight;
-gl_FragColor.rgb=mix(sc,max(sc*.65,mix(vec3(.62,.77,.91),vec3(1.12,.479,.297),step(.15,uHa))),uHa*hg);
+gl_FragColor.rgb=mix(sc,max(sc*.65,mix(vec3(.62,.77,.91),mix(vec3(.60,.62,.74),vec3(1.12,.479,.297),max(cosTheta,0.)),step(.15,uHa))),uHa*hg);
 if(uHa>.15&&vSunDirection.y<.12&&uOvc<1.){
 float late=(1.-smoothstep(.035,.12,vSunDirection.y))*(1.-uOvc);
 float y=max(0.,direction.y),f=max(0.,cosTheta);

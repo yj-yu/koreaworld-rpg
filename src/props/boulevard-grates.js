@@ -2,9 +2,10 @@ import { BoxGeometry, InstancedMesh, Matrix4, MeshStandardMaterial } from '../th
 
 // Only the boulevard pool uses these plates. The forest and park pools
 // share its trunk models but need exposed soil. Dimensions are estimates.
-export function boulevardGrates(root, coll, heightAt) {
+export function boulevardGrates(root, coll, heightAt, night) {
   const plate = new BoxGeometry(1.28, .084, 1.28);
   const iron = new MeshStandardMaterial({ color: 0x575652, roughness: .72, metalness: .35 });
+  if (night) iron.emissive = night; // the road's own night fill, so the iron is not pitch black on lit paving
   iron.onBeforeCompile = s => {
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
@@ -20,7 +21,7 @@ export function boulevardGrates(root, coll, heightAt) {
       vec3 steel = diffuseColor.rgb * mix(.55,1.-.91*slots+.25*frame,detail);
       vec3 earth = vec3(.037,.021,.01)*smoothstep(.09,.31,r);
       diffuseColor.rgb = mix(earth,steel,smoothstep(.24,.249,r));
-      #endif`);
+      #endif`).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance*=min(diffuseColor.rgb/.17,1.);');
   };
   iron.defines.USE_UV = 1;
   const mesh = new InstancedMesh(plate, iron, 512);

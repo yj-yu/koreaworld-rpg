@@ -61,12 +61,17 @@ try {
   // use only available names, references and routes, and leave the cache together.
   const c = Math.cos(.71), s = Math.sin(.71);
   host.instanceMatrix.array.set([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 10, 13, 20, 1]);
-  const faces = [];
+  const faces = [], map = [];
   const near = createBusBoards({
     ...deps,
     line(atlas, uv, p, u, i, name, x, z, nx, nz, hw, y, h) {
       p.push(0, 0, 0);
       const lx = c * (x - 10) - s * (z - 20), lz = s * (x - 10) + c * (z - 20);
+      if (lz > .5) {
+        assert.ok(Math.abs(lx + 2.375) + hw < .75 && lz < .595 && lz > .585 && y > 14.025 && y + h < 14.975, 'route map text fits its board');
+        assert.ok(Math.abs(nx + s) + Math.abs(nz + c) < 1e-6, 'route map faces the people waiting');
+        map.push(name);
+      }
       if (lx < 4) return;
       assert.ok(Math.abs(lx - 4.65) + hw < .272 && lz < -.512 && lz > -.516, 'text fits in front of the panel');
       assert.ok(y - 13 > 1.458 && y + h - 13 < 2.522);
@@ -82,6 +87,7 @@ try {
   now += 800;
   near.update(10, 20);
   assert.deepEqual(faces, ['서울대입구역1번출구', '샤로수길', '21121', ...lines.split(';')]);
+  assert.deepEqual(map, ['서울대입구역1번출구.샤로수길', ...lines.split(';').slice(0, 8)], 'the route map lists the first eight real routes');
   assert.equal(meshes.size, 1, 'all labels share the existing legend mesh');
   const old = [...meshes][0];
   now += 800;

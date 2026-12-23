@@ -35,8 +35,27 @@ for(const s of survey){
     }
   }
 }
-assert.equal(ids.size,58);
-assert.equal(survey.length,56);
+assert.equal(ids.size,84);
+assert.equal(survey.length,82);
+const precincts=survey.filter(s=>s.precinct);
+assert.equal(precincts.filter(s=>s.precinct==='munmyo').length,6);
+assert.equal(precincts.filter(s=>s.precinct==='jongmyo').length,20);
+for(const s of precincts){
+  assert(s.estimated);
+  if(s.cut)assert(s.cut.length===2&&s.cut.every(n=>Number.isFinite(n)&&n>0));
+  const [a,b]=routes['survey-'+s.id];
+  assert(Math.hypot(b[0]-a[0],b[1]-a[1])>=4.99,s.id);
+  // Keep the whole approach outside adjacent surveyed building cores.
+  for(const other of survey){
+    if(other===s)continue;
+    const c=Math.cos(other.yaw),t=Math.sin(other.yaw);
+    for(let i=0;i<=32;i++){
+      const x=a[0]+(b[0]-a[0])*i/32-other.x,z=a[1]+(b[1]-a[1])*i/32-other.z;
+      assert(Math.abs(c*x-t*z)>other.size[0]*other.scale*.43||
+        Math.abs(t*x+c*z)>other.size[2]*other.scale*.4,s.id+' crosses '+other.id);
+    }
+  }
+}
 const gallery=survey.find(s=>s.id==='15114526');
 // A concave city footprint can cover the gallery even when its centre is outside.
 const tile=readFileSync(new URL('../public/chunks/c_3_-3.bin',import.meta.url));
