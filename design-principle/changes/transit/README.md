@@ -1,12 +1,12 @@
 # 대중교통 화면 비교 / Transit screen review
 
-Before `d326aafdf6ef4386f9e3e28477f0f3e82ce5f274` (main)
+Before `6daf4e421ae8fe25cbf48984766961ddd1bbfcfd` (main)
 
-After `b9b8e8defa41da3d686a469c9db7f71f4299e40e` (feature branch)
+After `d059960812a90c0a56c5f4533067c7e77c279c19` (feature branch)
 
 ## 한국어
 
-위 커밋의 배포용 빌드를 두 로컬 주소에서 열고 [화면 비교 절차](../../transit.mjs)를 실행했다. 한국어, 저사양, 서울 시간대, 배율 1, 외부 글꼴 없는 새 프로필을 썼다. PC는 키보드와 마우스, 휴대폰은 터치로 조작했다. 같은 배경에 놓은 화면에서 RGB 중 한 값이라도 차이가 12를 초과하면 주황색으로 표시했다.
+위 두 커밋의 배포 빌드를 서로 다른 로컬 주소에서 열고 [화면 비교 절차](../../transit.mjs)를 실행했다. Windows에서 `UI_BROWSER_CHANNEL=chrome`을 지정해 Chrome으로 촬영했다. 한국어, 저사양, 서울 시간대, 배율 1, 외부 글꼴 없는 새 프로필을 썼다. PC는 키보드와 마우스, 휴대폰은 터치로 조작했다. 같은 배경에 놓은 화면에서 RGB 중 한 값이라도 차이가 12를 초과하면 주황색으로 표시했다.
 
 - **길찾기**　2026년 11월 23일 월요일 08:00 서울역에서 강남까지 최소 환승은 사당에서 1회, 도착 예정은 08:34다. 기존 화면은 같은 출발지의 노선도다. 경로를 펼치고 스크롤해도 두 안내 버튼을 쓸 수 있다. PC와 세로 화면은 하단, 가로 화면은 제목 오른쪽에 둔다. 세로에서는 처음부터 사당과 설명이 보이고, 시각 입력란 너비는 116px 이상, 안내 버튼 글자는 14px 이상이다.
 - **역과 정류장**　같은 좌표와 시각에 주변 버스를 제외했다. 휴대폰과 서울역버스환승센터의 02006, 103번과 배차 안내를 대조하고 대기와 닫기 버튼의 위치와 닫기 동작을 확인했다. 서면의 도착 안내 명암비는 4.5 이상이다. 울산역의 휴대폰 상단에는 양쪽 모두 게임의 대표 지역인 ‘삼산, 남구, 울산’이 뜬다. 이 줄로 정류소 행정구역을 판별할 수 없다. 차량 주행과 실제 도착 시각은 촬영 범위 밖이다.
@@ -16,7 +16,7 @@ After `b9b8e8defa41da3d686a469c9db7f71f4299e40e` (feature branch)
 
 ## English
 
-Run [the comparison](../../transit.mjs) on local production builds of the two commits. Use fresh profiles, Korean, low graphics, Asia/Seoul, scale 1 and no external fonts. Use keyboard and mouse on desktop and touch on phones. The tool isolates the panels on a common background and marks pixels in orange if any RGB channel differs by more than 12.
+We captured both local production builds in Chrome on Windows. Set `UI_BROWSER_CHANNEL=chrome` to repeat [the comparison](../../transit.mjs) in that browser. Use fresh profiles, Korean, low graphics, Asia/Seoul, scale 1 and no external fonts. Use keyboard and mouse on desktop and touch on phones. The tool isolates the panels on a common background and marks pixels in orange if any RGB channel differs by more than 12.
 
 - **Directions**　From Seoul Station at 08:00 on Monday, 23 November 2026, the route to Gangnam with the fewest transfers changes once at Sadang and arrives at 08:34. Compare the old map at the same origin. Expand every leg and scroll. Both navigation buttons remain available at the bottom on desktop and portrait, and beside the title in landscape. In portrait, Sadang and the notes are visible on opening, the time field is at least 116px wide and the navigation text is at least 14px.
 - **Boards**　Hold the location and time fixed and exclude passing buses. Compare platform 02006, route 103 and the schedule notice on both boards. Check the wait and close actions fit and use Close. Check at least 4.5 to 1 contrast for arrivals at Seomyeon. Both versions show the game's regional label ‘삼산, 남구, 울산’ at Ulsan Station. The label cannot establish the administrative address. The stills cannot verify vehicle movement or real arrival times.
