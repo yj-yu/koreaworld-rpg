@@ -259,6 +259,10 @@ for (const path of ['public/props/hanok-lanes.js', 'src/landmarks/index.js', 'sr
   const selected = names([path]);
   assert.ok(selected.includes('regional-hanok-lanes-jeonju.mjs') && selected.includes('regional-gyeongju-heritage.mjs'), path);
 }
+for (const path of ['scripts/blender/station_severance.py', 'scripts/blender/station_square.py',
+                    'public/models/heroes/seoul-square.glb', 'public/models/heroes/yonsei-severance.glb'])
+  assert.ok(names([path]).includes('seoul-station-plaza.mjs'), path);
+assert.ok(names(['scripts/lib/sogong-windows.mjs']).includes('sogong-lotte.mjs'));
 for (const path of ['public/props-ext/station-halls.js', 'public/props-ext/station-halls.json'])
   assert.ok(names([path]).includes('station-hall-recovery.mjs'), path);
 for (const path of ['src/props/guide-signs.js', 'public/app-ext/guide-signs.js', 'public/props-ext/station-halls.js', 'public/props-ext/sign-extras.js']) {

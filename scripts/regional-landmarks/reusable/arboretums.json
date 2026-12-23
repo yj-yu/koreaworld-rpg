@@ -55,6 +55,9 @@
     "arboretum-daegu": "korean",
     "arboretum-gyeongnam": "korean"
   },
+  "standalone": {
+    "arboretum-halla": "forest"
+  },
   "landmarks": [
     {
       "category": "arboretum",
@@ -360,63 +363,6 @@
       "i18n": {
         "대전 한밭수목원 열대식물원": "Hanbat Arboretum Tropical Conservatory",
         "대전 서구": "Seo-gu, Daejeon"
-      }
-    },
-    {
-      "category": "arboretum",
-      "variant": "forest",
-      "hero": {
-        "id": "arboretum-halla",
-        "name": "제주 한라수목원",
-        "gu": "제주 제주시",
-        "lat": 33.4698,
-        "lon": 126.4932,
-        "h": 10.03,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 180.91,
-      "meta": {
-        "id": "arboretum-halla",
-        "r": 27,
-        "far": false,
-        "near": 1600,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-arboretum-forest.glb",
-        "ry": 2.08,
-        "scale": 1,
-        "coll": [
-          [
-            -15.4,
-            2.2,
-            -10.6,
-            0.4,
-            10.03
-          ],
-          [
-            -10.3,
-            -6.9,
-            9.5,
-            11.7,
-            2.2
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        33.4698,
-        126.4932,
-        26,
-        "수목원 제주 한라수목원"
-      ],
-      "i18n": {
-        "제주 한라수목원": "Halla Arboretum",
-        "제주 제주시": "Jeju City, Jeju"
       }
     },
     {

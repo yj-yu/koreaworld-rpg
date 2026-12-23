@@ -1,0 +1,19 @@
+{
+  "id": "civic-incheon-songdo-convensia",
+  "kind": "landmark",
+  "name": "Songdo Convensia (인천 송도컨벤시아)",
+  "files": [
+    "models/heroes/civic-incheon-songdo-convensia.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.646,
+    37.38865
+  ],
+  "notes": "Original Blender model. KPF describes curved roofs like a series of upturned boat hulls whose edges fold upward into gable-like openings, over a 144 m column-free span (https://www.kpf.com/project/convensia-convention-center). Arup describes the folded roof whose fold lines act as arches (https://www.arup.com/projects/songdo-convensia). The stainless steel skin and a roof that comes down to the ground are described at https://www.usmodernist.org/archart/convensia-icon-for-an-aerotropolis/index.html. Position, 45 m bay rhythm, west wing and the 20 m height from Overture Maps and OpenStreetMap (ODbL). The five folds, the leaf shaped shells between them (folded in the west half, smooth in the east half), the flat west hall, the bent lobby roof, the three meeting halls with sunken louvred roofs, the service building and roof colours follow a satellite picture (Esri World Imagery, viewed only). Heights along the folds, wall glazing, struts, doors, canopies and lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_civic_incheon_songdo_convensia.py, no copied imagery or logos."
+}

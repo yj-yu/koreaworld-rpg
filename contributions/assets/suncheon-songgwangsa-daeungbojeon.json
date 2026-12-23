@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    127.27564,
-    35.00143
+    127.2761446,
+    35.0021865
   ],
-  "notes": "Original procedural model of the main hall of Songgwangsa, by scripts/gen-suncheon-songgwangsa-daeungbojeon.mjs. From https://encykorea.aks.ac.kr/Article/E0030662 : rebuilt in 1988 on a notched-corner (亞) plan with a floor of 108 pyeong. From https://koreantempleguide.com/?p=1334 : latticework doors and outside murals. The 24 by 16 m plan with 3.4 by 2 m notches is chosen to give that area. Estimated: seven by five bays, all heights, the raised middle roof over lower wings, terrace, stairs, brackets and paint. Murals are plain colour fields and the name board is blank."
+  "notes": "Procedural model of Daeungbojeon, the main hall of Songgwangsa in Suncheon. The Academy of Korean Studies records a hall rebuilt in 1988 on a plan like the character for 'sub', a rectangle with four notched corners, with a floor of 108 pyeong (https://encykorea.aks.ac.kr/). Position, bearing (front to the west-south-west court), eave size and the cross-shaped double roof follow the mapped outline and were compared by eye with satellite imagery; no imagery is stored. Bay widths, heights, bracket sets, colours, murals and terrace steps are estimates. The real name board is in Chinese characters; the model carries the Korean reading."
 }

@@ -15,5 +15,5 @@
     126.9441462,
     36.2782513
   ],
-  "notes": "Central group at Buyeo Royal Tombs. Seven mapped mounds from OpenStreetMap contributors (ODbL), KR tiles -7,285 and -6,285. Original geometry from scripts/lib/neungsanri.mjs. Sources https://ko.wikipedia.org/wiki/부여_왕릉원 and Wikimedia Commons Tombs in Neungsan-ri, Buyeo, Korea.jpg. Mound sections, boundary planting, entrance details and low path lights are estimated. Exterior only."
+  "notes": "Central group at Buyeo Royal Tombs. Seven mapped mounds from OpenStreetMap contributors (ODbL), KR tiles -7,285 and -6,285. Original geometry from scripts/lib/neungsanri.mjs. Sources https://ko.wikipedia.org/wiki/부여_왕릉원 and Wikimedia Commons Tombs in Neungsan-ri, Buyeo, Korea.jpg. The northernmost mound and the forest edge were moved to match satellite imagery. Mound sections, single trees, entrance details and low path lights are estimated. Exterior only."
 }

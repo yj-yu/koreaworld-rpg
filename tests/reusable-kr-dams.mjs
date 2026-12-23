@@ -135,7 +135,7 @@ const catalog = readJsonClean('scripts/regional-landmarks/reusable/dams.json');
 assert.equal(catalog.catalog, 'reusable-kr-dams');
 assert.equal(catalog.testFile, 'tests/reusable-kr-dams.mjs');
 // Sites with their own model are checked by tests/leveled-landmarks.mjs.
-const own = Object.values(catalog.own || {});
+const own = Object.values({ ...catalog.own, ...catalog.standalone });
 assert.ok(Array.isArray(catalog.landmarks), 'dams.json: landmarks must be an array');
 assert.equal(catalog.landmarks.length + own.length, 17, `dams.json: expected 17 dams and lake parks, got ${catalog.landmarks.length}`);
 

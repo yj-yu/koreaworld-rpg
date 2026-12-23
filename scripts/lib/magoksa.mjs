@@ -52,7 +52,10 @@ export async function buildMagoksaDaegwangbojeon(addPine){
     const h=(y-.19-(rows===2&&y>5?5.42:0))/rows;
     for(let i=0;i<rows;i++){
       const n=Math.round(w/1.4)+i%2;
-      for(let j=0;j<n;j++)box(x+((j+.5)/n-.5)*w,y-.19-(i+1)*h,z+d/2-.04,w/n-.026,h-.02,.12,[stone,0xa3998b,0xbab09d][(i+j*5)%3]);
+      for(let j=0;j<n;j++){
+        const l=x+(j/n-.5)*w+.013,q=l+w/n-.026,u=y-.19-(i+1)*h,f=z+d/2+.02;
+        addQuad(b,[l,u,f],[q,u,f],[q,u+h-.02,f],[l,u+h-.02,f],[stone,0xa3998b,0xbab09d][(i+j*5)%3]);
+      }
     }
   }
   terrace(-1,0,22,13,1.02,2);
@@ -67,12 +70,31 @@ export async function buildMagoksaDaegwangbojeon(addPine){
     for(const side of [false,true])for(const sign of both){
       const U=side?Z:X,V=side?X:Z,n=side?3:bays,pitch=2*U/n;
       const p=(u,y,d)=>side?[sign*(V+d),y,cz-sign*u]:[sign*u,y,cz+sign*(V+d)];
+      // Bracket parts under the eaves: face, cheeks and underside, no hidden back or top.
+      const corbel=(u,y,d,w,h,t,col)=>{
+        const [l,q,e,f]=[u-w/2,u+w/2,d-t/2,d+t/2];
+        addQuad(b,p(l,y,f),p(q,y,f),p(q,y+h,f),p(l,y+h,f),col);
+        addQuad(b,p(l,y,e),p(l,y,f),p(l,y+h,f),p(l,y+h,e),col);
+        addQuad(b,p(q,y,f),p(q,y,e),p(q,y+h,e),p(q,y+h,f),col);
+        addQuad(b,p(l,y,e),p(q,y,e),p(q,y,f),p(l,y,f),col);
+      };
       const block=(u,y,d,w,h,t,col)=>box(...p(u,y,d),side?t:w,h,side?w:t,col);
       for(let i=0;i<n;i++){
         const u=(i+.5)*pitch-U;
         const window=side?i===(sign>0?0:n-1):sign>0;
         const open=main&&!side&&sign>0&&i===2;
-        if(!window||upper)block(u,F,0,pitch,H-F,.16,upper?0xc6b382:ivory);
+        if(upper){
+          // Low band of green lattice windows between painted boards.
+          block(u,F,0,pitch,H-F,.16,green);
+          block(u,F+.16,.09,pitch-.5,.1,.06,red);
+          const l=u-pitch/2+.36,q=u+pitch/2-.36,y=F+.34,t=H-.95;
+          for(let k=0;k<3;k++){
+            const a=l+(q-l)*k/3+.03,d=l+(q-l)*(k+1)/3-.03;
+            addQuad(b,p(a,y,.095),p(d,y,.095),p(d,t,.095),p(a,t,.095),0x7f9a80);
+            for(let i=1;i<4;i++)addQuad(b,...[[a+(d-a)*i/4-.022,y],[a+(d-a)*i/4+.022,y],[a+(d-a)*i/4+.022,t],[a+(d-a)*i/4-.022,t]].map(([m,v])=>p(m,v,.101)),0x2c5346);
+          }
+          block(u,t+.06,.09,pitch-.5,.12,.06,red);
+        }else if(!window)block(u,F,0,pitch,H-F,.16,ivory);
         else{
           const w=(pitch-.34)/4;
           for(let j=0;j<4;j++){
@@ -82,9 +104,25 @@ export async function buildMagoksaDaegwangbojeon(addPine){
             const bottom=F+.58,top=H-.24;
             const face=[p(a-w*.43,bottom,.073),p(a+w*.43,bottom,.073),p(a+w*.43,top,.073),p(a-w*.43,top,.073)];
             if(main)doors.push(face);
-            else addQuad(b,...face,ivory);
-            if(main)for(const y of [bottom,top-.14,(bottom+top)/2])block(a,y,.098,w,.069,.068,red);
-            if(main)block(a+w*.31,bottom+.38,.132,.063,.136,.047,shadow);
+            else{
+              // Pale green lattice doors with dark bars.
+              addQuad(b,...face,0x9db09a);
+              for(let k=1;k<4;k++){
+                const m=a-w*.43+w*.86*k/4;
+                addQuad(b,p(m-.02,bottom,.08),p(m+.02,bottom,.08),p(m+.02,top,.08),p(m-.02,top,.08),0x2f5849);
+              }
+              for(let k=1;k<4;k++){
+                const m=bottom+(top-bottom)*k/4;
+                addQuad(b,p(a-w*.43,m-.02,.082),p(a+w*.43,m-.02,.082),p(a+w*.43,m+.02,.082),p(a-w*.43,m+.02,.082),0x2f5849);
+              }
+            }
+            if(main){
+              // The rails run through the closed bays in one piece.
+              const run=open?1:4;
+              if(open||j===0)for(const y of [bottom,top-.14,(bottom+top)/2])block(a+(run-1)*w/2,y,.098,run*w,.069,.068,red);
+              const h=a+w*.31;
+              addQuad(b,p(h-.032,bottom+.38,.14),p(h+.032,bottom+.38,.14),p(h+.032,bottom+.516,.14),p(h-.032,bottom+.516,.14),shadow);
+            }
           }
         }
       }
@@ -94,31 +132,40 @@ export async function buildMagoksaDaegwangbojeon(addPine){
         if(side&&(i===0||i===n))continue;
         const [x,,z]=p(i*pitch-U,F,0);
         box(x,F,z,.65,.14,.65,stone);
-        addEntasisPillar(b,x,z,F+.14,H,.215,.25,.19,main?oak:red,main?10:7);
+        if(main&&sign>0&&!side)addEntasisPillar(b,x,z,F+.14,H,.215,.25,.19,oak,8);
+        else addPolyFrustum(b,{cx:x,cz:z,y0:F+.14,y1:H,r0:.24,r1:.19,sides:8,hex:main?oak:red,capTop:false});
       }
-      const count=n*(main?(sign>0?3:2):1);
+      const count=n*(main?(sign>0?3:1):upper?2:1);
       for(let j=0;j<=count;j++){
         const u=j*2*U/count-U;
         for(let i=0;i<(main?3:2);i++){
           const y=H-.17+i*.4,d=.23+i*.32;
-          block(u,y,d,.215,.19,.45+d*.56,i===1?red:green);
-          block(u,y+.136,d,.49+i*.21,.12,.24,i===1?green:oak);
-          if(main)block(u,y+.04,d*1.28+.225,.146,.11,.031,gold);
+          corbel(u,y,d,.215,.19,.45+d*.56,i===1?red:green);
+          corbel(u,y+.136,d,.49+i*.21,.12,.24,i===1?green:oak);
+          if(main){
+            const g=d*1.28+.242;
+            addQuad(b,p(u-.073,y+.04,g),p(u+.073,y+.04,g),p(u+.073,y+.15,g),p(u-.073,y+.15,g),gold);
+          }
         }
         bar(p(u,H+.35,.15),p(u,E-.12,1.12),.09,green);
       }
-      if(!side&&sign>0&&!upper){
+      if(!side&&sign>0&&(main||upper)){
         block(0,H-.55,.39,2.74,.85,.2,0x312119);
         addQuad(b,p(-1.31,H-.51,.51),p(1.31,H-.51,.51),p(1.31,H+.26,.51),p(-1.31,H+.26,.51),0xffffff,2);
         labels.push(main?'殿寶光大':'殿寶雄大');
       }
     }
     box(0,H,cz,2*X,.16,2*Z,0x71462f);
-    templeRoof({b,bar,tile,small:false,X,Z,H,E,green,oak,rafters:main?44:0},false,half,depth,peak,false,cz);
+    templeRoof({b,bar,tile,small:false,X,Z,H,E,green,oak,rafters:main?30:0},false,half,depth,peak,false,cz);
   }
   hall(0,8.25,4.7,1.02,5.24,6.71,11.46,7.83,10.42,5);
   hall(-27.5,6.54,4.55,6.27,9.75,11.13,9.25,7.37,13.65,5);
   hall(-27.5,4.86,3.15,11.38,14.4,15.83,7.78,6.18,19.04,3,true);
+  // Slender red posts carry the far corners of both eaves of Daeungbojeon.
+  for(const k of both)for(const m of both){
+    bar([k*8.7,6.27,-27.5+m*6.75],[k*8.7,11.2,-27.5+m*6.75],.11,red);
+    bar([k*7.1,11.4,-27.5+m*5.6],[k*7.1,16,-27.5+m*5.6],.09,red);
+  }
   // The Vairocana image sits at the west end facing east, across the hall.
   const at=([x,y,z])=>[-4.56+z*1.33,1.02+(y-1.02)*1.33,-x*1.33];
   seatedAltar({F:1.02,H:4.18,green,
@@ -146,7 +193,7 @@ export async function buildMagoksaDaegwangbojeon(addPine){
     box(-6.84,1.98,k*1.64,.158,.55,.158,ivory);
     addBlob(b,{x:-6.84,y:2.61,z:k*1.64,rx:.055,ry:.106,rz:.055,hex:0xffe4a3,jit:0,sub:1});
   }
-  for(let i=0;i<28;i++)box((i-13.5)*.58,1.02,0,.576,.065,9.26,i%2?0x886045:0x92684a);
+  for(let i=0;i<14;i++)box((i-6.5)*1.16,1.02,0,1.152,.065,9.26,i%2?0x886045:0x92684a);
   for(const face of doors){
     addQuad(b,...face,0xffffff,2);
     flowerUV.push(0,.996,.125,.996,.125,.504,0,.504);

@@ -6,7 +6,7 @@ import { hasAiPunct } from '../scripts/lib/ai-punct.mjs';
 
 const PRE_INTEGRATION = process.argv.includes('--pre-integration');
 const BATCH_PATH = 'scripts/regional-landmarks/batches/east-daegu-jeju-heritage-parks.json';
-const EXPECTED_IDS = ['daegu-dodongseowon', 'jeju-seongeup-folk-village'];
+const EXPECTED_IDS = ['daegu-dodongseowon'];
 
 const readJson = p => JSON.parse(readFileSync(p, 'utf8'));
 const batchRaw = readFileSync(BATCH_PATH, 'utf8');

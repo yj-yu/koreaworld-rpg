@@ -35,15 +35,15 @@ const length=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
 // so going via the apron centre would produce a hairpin in front of T1.
 function taxiway(t) {
   const r=t.runway, link=t.link, stand=point(t,t.door-10,-76);
-  const push=point(t,t.door-10,-128),ramp=point(t,0,-128);
+  const push=point(t,t.door-10,-128),ramp=point(t,0,-t.ramp);
   const attach=point(link,clamp(local(link,...ramp)[0]/link.length)*link.length);
   const pts=[push];
   const via=local(t,...attach)[0];
   // Skip the apron centre only if it lies behind the aircraft on the
   // same connector, or within a few metres of the pushback line.
-  const along=local(t,...attach)[1]+128;
+  const along=local(t,...attach)[1]+t.ramp;
   const hairpin=(t.door-10)*via>0 && Math.abs(via)>Math.abs(along);
-  if(!t.remote && Math.abs(t.door-10)>20 && !hairpin)pts.push(ramp);
+  if(!t.remote && (t.shell || Math.abs(t.door-10)>20 && !hairpin))pts.push(ramp);
   for(const p of [attach,point(link,0),point(r,90),point(r,155)])
     if(length(pts.at(-1),p)>1)pts.push(p);
 

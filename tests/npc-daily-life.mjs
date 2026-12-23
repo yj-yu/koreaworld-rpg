@@ -135,7 +135,7 @@ assert.ok(!lunch(12.8).do.shop, 'avoids a restaurant closing before the meal end
   console.log('street population age mix by decade (%):', pct.map(v => v.toFixed(1)).join(' '), '| sum of gaps', gap.toFixed(1));
 }
 
-// 여성 비율은 나이대별로 서울 주민등록을 따르고, 가사 역할은 대부분 여성이다(경제활동인구조사 가사, 육아 인구의 96%).
+// 여성 비율은 나이대별로 서울 주민등록을 따르고, 일하지 않고 집에 있는 역할은 여성이 7할쯤이다(경제활동인구조사 남녀 고용률에서 셈).
 {
   const n = new Array(9).fill(0), f = new Array(9).fill(0);
   let hn = 0, hf = 0;
@@ -146,9 +146,30 @@ assert.ok(!lunch(12.8).do.shop, 'avoids a restaurant closing before the meal end
   }
   for (let d = 0; d < 9; d++) assert.ok(Math.abs(f[d] / n[d] - FEMALE_AGE[d]) < .035, 'women among people aged ' + d * 10 + ': ' + (100 * f[d] / n[d]).toFixed(1) + '% against ' + FEMALE_AGE[d] * 100);
   assert.ok(f[8] / n[8] > f[3] / n[3] + .05, 'more women among the oldest');
-  assert.ok(Math.abs(hf / hn - HOME_FEMALE) < .03, 'homemakers ' + (100 * hf / hn).toFixed(1) + '% women');
+  assert.ok(hf / hn > .64 && hf / hn < .78, 'people at home ' + (100 * hf / hn).toFixed(1) + '% women');
+  assert.ok(HOME_FEMALE.every(v => v > .5 && v < .8));
   assert.ok(femaleShare(ROLE.WORKER, 45) < FEMALE_AGE[4] && femaleShare(ROLE.WORKER, 20) === FEMALE_AGE[2], 'other roles give way only at ages with homemakers');
   console.log('women by decade (%):', f.map((v, j) => (100 * v / n[j]).toFixed(1)).join(' '), '| homemakers', (100 * hf / hn).toFixed(1));
+}
+
+// 나이대별 일하는 비율은 경제활동인구조사(2025년 11월, 전국)를 따라간다. 대학생이 24세에서 끊기면 20대 후반이 모두 일하고,
+// 집에 있는 남성이 없으면 30 ~ 50대 남성이 99% 일한다. 162회차.
+{
+  const REAL = { m: { 2: 57.7, 3: 87.0, 4: 91.2, 5: 87.4 }, f: { 2: 61.4, 3: 74.0, 4: 69.8, 5: 68.6 } }, T = {}, W = {};
+  let lateN = 0, lateW = 0, y = 0, yw = 0;
+  for (let i = 0; i < P.N; i++) for (let k = 0; k < 8; k++) {
+    const p = S.person(i, k, 12, false, []).npc, ro = P.role[i], w = ro === ROLE.WORKER || ro === ROLE.SHOPKEEPER || ro === ROLE.NIGHT, key = (p.sex === '여자' ? 'f' : 'm') + (p.age / 10 | 0);
+    T[key] = (T[key] || 0) + 1; W[key] = (W[key] || 0) + w;
+    if (p.age >= 70 && p.age < 80) { lateN++; lateW += w; }
+    if (p.age >= 25 && p.age < 30) { y++; yw += w; }
+    if (ro === ROLE.HOMEMAKER) assert.equal(p.occupation, p.sex === '여자' ? '가사' : '무직');
+  }
+  let sum = 0, n = 0;
+  for (const s of ['m', 'f']) for (const d in REAL[s]) { sum += Math.abs(100 * W[s + d] / T[s + d] - REAL[s][d]); n++; }
+  assert.ok(sum / n < 6, 'employment by age and sex, mean gap ' + (sum / n).toFixed(1));
+  assert.ok(yw / y > .55 && yw / y < .85, 'working at 25 to 29: ' + (100 * yw / y).toFixed(1) + '%');
+  assert.ok(lateW / lateN > .2 && lateW / lateN < .5, 'working in their seventies: ' + (100 * lateW / lateN).toFixed(1) + '%');
+  console.log('employment by age and sex, mean gap (points):', (sum / n).toFixed(1));
 }
 
 // 가구 크기는 사람 기준이다: 2025 센서스 서울에서 혼자 사는 사람은 일반가구원의 19.3% (가구로는 40.5%).

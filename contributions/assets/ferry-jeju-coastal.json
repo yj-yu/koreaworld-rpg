@@ -1,0 +1,19 @@
+{
+  "id": "ferry-jeju-coastal",
+  "kind": "landmark",
+  "name": "Jeju Coastal Passenger Terminal (제주항 연안여객터미널)",
+  "files": [
+    "models/heroes/ferry-jeju-coastal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.535039,
+    33.519528
+  ],
+  "notes": "Jeju coastal passenger terminal in Jeju Port, 111 Imhang-ro, a dedicated model that replaces the shared generic terminal. The Korea Tourism Organization data (https://info.koreacharts.com/tour/en/4199659/contents.html) give the address of the port and name a coastal and an international terminal. The plan, bearing and height follow the 3,542 m2, 17.5 m building record beside Imhang-ro in public/korea (OpenStreetMap / Overture, ODbL); that this record is the terminal is inferred from address, size and position. Visitors describe a large, clean building with a transparent canopy at the front (https://4travel.jp/os_shisetsu/10528189). No photograph could be opened, so the sweeping metal roof, glazed entrance hall, name beam, basalt street level, pale upper panels, storeys, bays and colours are estimates."
+}

@@ -213,6 +213,8 @@ export function createStreetTraffic() {
   // 실제로 지나는 노선 중 차체 색이 맞는 것, 이름은 종류(간선, 지선 등), 배차 간격은 그 노선의 실제 배차(분). 없으면 아래 OSM route_ref 로
   const COLC = { blue: 0, red: 1, green: 2 };
   let RB = null, rbAsk = 0;
+  // 번호판을 읽을 수 있는 거리에서는 번호를 바꾸지 않는다. 방금 내린 470번이 눈앞에서 212번이 되었다
+  const inSight = (x, z, P) => (x - P.x) ** 2 + (z - P.z) ** 2 < 3600;
   const EST_BUS = '시내버스 (노선 추정)';
   function busRoutesReal(tr, P) {
     const g = G(), minute = floor((g.clockH?.() ?? g.hour ?? 12) * 60) % 1440;
@@ -223,8 +225,8 @@ export function createStreetTraffic() {
       if (d2 > 4e6) continue;
       // Recheck the operating window at each new minute or after moving 50 m.
       // Do not carry an old route number to a new district or recycled slot.
-      if (ag._rtN === ag.spawnN && ag._rtMin === minute &&
-          (x - ag._rtX) ** 2 + (z - ag._rtZ) ** 2 < 2500) continue;
+      if (ag._rtN === ag.spawnN && (inSight(x, z, P) ||
+          ag._rtMin === minute && (x - ag._rtX) ** 2 + (z - ag._rtZ) ** 2 < 2500)) continue;
       ag._rtX = x; ag._rtZ = z; ag._rtN = ag.spawnN; ag._rtMin = minute;
       const e = ag.edge, ahead = e?.pts && e.stopS > ag.motion[0] && e.stopS - ag.motion[0] <= 215;
       const [px, pz, tx, tz] = ahead ? pointAt(e, e.stopS) : [x, z, ag.motion[7], ag.motion[8]];
@@ -261,7 +263,7 @@ export function createStreetTraffic() {
     for (const ag of tr.agents) {
       if (!ag.isBus || !ag.active || ag.edge?.kr || catOf(ag) < 0 || tr.busTrip?.bus === ag) continue;
       const c = catOf(ag), x = ag.motion[4], z = ag.motion[6];
-      if (ag._rtS === ag.spawnN && (x - ag._rtX) ** 2 + (z - ag._rtZ) ** 2 < 2500) continue;
+      if (ag._rtS === ag.spawnN && ((x - ag._rtX) ** 2 + (z - ag._rtZ) ** 2 < 2500 || inSight(x, z, P))) continue;
       const got = new Set(), cx = floor(x / 1000), cz = floor(z / 1000);
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const st of RT[(cx + i) + ',' + (cz + j)] || []) {
         if (!st[4] || (st[0] - x) ** 2 + (st[1] - z) ** 2 > 62500) continue;

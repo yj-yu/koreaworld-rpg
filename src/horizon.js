@@ -118,14 +118,15 @@ export function createHorizon(lists, ground) {
     if (d < RINGS[0] + .3) return false;
     let k = K - 1; while (RINGS[k] > d - .3) k--;
     const up = F[o + 5] - E[1], slope = (up > 0 ? up : 0) / d + .001;
-    let mid = 0, lo = Infinity, hi = -Infinity;
-    for (let i = -1; i < 4; i++) { // the middle, then the corners, as turn() and near() count them
-      const x = i < 0 ? (a + b) / 2 : i & 1 ? b : a, z = i < 0 ? (c + e) / 2 : i & 2 ? e : c, q = x / (Math.abs(x) + Math.abs(z));
-      let t = (z >= 0 ? 1 - q : 3 + q) * (N / 4);
-      if (i < 0) { mid = t; continue; }
-      t -= mid; if (t > HALF) t -= N; else if (t < -HALF) t += N;
-      if (t < lo) lo = t; if (t > hi) hi = t;
-    }
+    // Only the two tangent corners bound the box. Above the X axis
+    // the angle decreases as x increases, below it the order reverses.
+    // Across that axis both tangents touch the nearer face (d > 0).
+    const front = a > 0 ? a : b;
+    const left = c >= 0 ? b : e <= 0 ? a : front;
+    const right = c >= 0 ? a : e <= 0 ? b : front;
+    const mid = turn((a + b) / 2, (c + e) / 2);
+    const lo = near(turn(left, left >= 0 ? c : e) - mid);
+    const hi = near(turn(right, right >= 0 ? e : c) - mid);
     for (let i = Math.floor(mid + lo), to = Math.floor(mid + hi), s = k * N; i <= to; i++) if (sky[s + (i & N - 1)] < slope) return false;
     return true;
   }

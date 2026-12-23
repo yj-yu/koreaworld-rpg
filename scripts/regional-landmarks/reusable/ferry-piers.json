@@ -57,6 +57,11 @@
     "ferry-geoje-jangseungpo": "excursion",
     "ferry-ulleung-jeodong": "island"
   },
+  "standalone": {
+    "ferry-jeju-coastal": "terminal",
+    "ferry-seongsanpo": "island",
+    "ferry-goheung-nokdong": "island"
+  },
   "landmarks": [
     {
       "category": "ferry-pier",
@@ -131,77 +136,6 @@
     },
     {
       "category": "ferry-pier",
-      "variant": "terminal",
-      "hero": {
-        "id": "ferry-jeju-coastal",
-        "name": "제주항 연안여객터미널",
-        "gu": "제주 제주시",
-        "lat": 33.5198,
-        "lon": 126.5355,
-        "h": 15.6,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 2.96,
-      "meta": {
-        "id": "ferry-jeju-coastal",
-        "r": 31,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-ferry-terminal.glb",
-        "ry": 0.1,
-        "scale": 1.04,
-        "coll": [
-          [
-            -17.26,
-            13.1,
-            -7.18,
-            5.93,
-            12.9
-          ],
-          [
-            -6.45,
-            -1.66,
-            -14.35,
-            -7.18,
-            8.79
-          ],
-          [
-            -5.82,
-            3.74,
-            5.93,
-            7.18,
-            4.73
-          ],
-          [
-            16.02,
-            20.38,
-            -4.16,
-            0.21,
-            15.6
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        33.5198,
-        126.5355,
-        26,
-        "연안여객 선착장 제주항 연안여객터미널"
-      ],
-      "i18n": {
-        "제주항 연안여객터미널": "Jeju Coastal Passenger Terminal",
-        "제주 제주시": "Jeju City, Jeju"
-      }
-    },
-    {
-      "category": "ferry-pier",
       "variant": "island",
       "hero": {
         "id": "ferry-baengnyeong-yonggipo",
@@ -262,134 +196,6 @@
       "i18n": {
         "백령도 용기포항 여객선선착장": "Baengnyeongdo Yonggipo Ferry Pier",
         "인천 옹진군": "Ongjin, Incheon"
-      }
-    },
-    {
-      "category": "ferry-pier",
-      "variant": "island",
-      "hero": {
-        "id": "ferry-seongsanpo",
-        "name": "서귀포 성산포항 종합여객터미널",
-        "gu": "제주 서귀포시",
-        "lat": 33.4712,
-        "lon": 126.9303,
-        "h": 10.92,
-        "exclusionRadius": 20,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 2.7,
-      "meta": {
-        "id": "ferry-seongsanpo",
-        "r": 25,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-ferry-island-pier.glb",
-        "ry": 1.35,
-        "scale": 1.04,
-        "coll": [
-          [
-            -14.14,
-            2.7,
-            1.77,
-            10.71,
-            8.79
-          ],
-          [
-            2.7,
-            8.74,
-            3.74,
-            9.98,
-            4.84
-          ],
-          [
-            12.06,
-            15.6,
-            1.66,
-            5.2,
-            10.92
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        33.4712,
-        126.9303,
-        22,
-        "연안여객 선착장 서귀포 성산포항 종합여객터미널"
-      ],
-      "i18n": {
-        "서귀포 성산포항 종합여객터미널": "Seogwipo Seongsanpo Port Ferry Pier",
-        "제주 서귀포시": "Seogwipo, Jeju"
-      }
-    },
-    {
-      "category": "ferry-pier",
-      "variant": "island",
-      "hero": {
-        "id": "ferry-goheung-nokdong",
-        "name": "고흥 녹동신항 여객선터미널",
-        "gu": "전남 고흥군",
-        "lat": 34.521,
-        "lon": 127.1415,
-        "h": 10.5,
-        "exclusionRadius": 20,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": -0.22,
-      "meta": {
-        "id": "ferry-goheung-nokdong",
-        "r": 24,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-ferry-island-pier.glb",
-        "ry": 0.7,
-        "scale": 1,
-        "coll": [
-          [
-            -13.6,
-            2.6,
-            1.7,
-            10.3,
-            8.45
-          ],
-          [
-            2.6,
-            8.4,
-            3.6,
-            9.6,
-            4.65
-          ],
-          [
-            11.6,
-            15,
-            1.6,
-            5,
-            10.5
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.521,
-        127.1415,
-        22,
-        "연안여객 선착장 고흥 녹동신항 여객선터미널"
-      ],
-      "i18n": {
-        "고흥 녹동신항 여객선터미널": "Goheung Nokdong Port Ferry Pier",
-        "전남 고흥군": "Goheung, Jeonnam"
       }
     },
     {

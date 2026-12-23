@@ -1,6 +1,5 @@
 // Procedural 3D heritage park generator for M6:
 //   1. daegu-dodongseowon         (대구 도동서원과 은행나무 정원, UNESCO Seowon, Treasure No. 350)
-//   2. jeju-seongeup-folk-village (제주 성읍민속마을 남문과 느티나무 광장, National Folklore Heritage No. 188)
 //   (gangneung-gyeongpodae is already provided upstream on main and preserved untouched.)
 //
 // Run:
@@ -404,7 +403,6 @@ function buildDodongSeowon(skirtDepth) {
 
 // ============================================================================
 // 2. Jeju Seongeup Folk Village South Gate & Zelkova Plaza
-//    (제주 성읍민속마을 남문과 느티나무 광장)
 // ============================================================================
 function addDolhareubang(b, x, z, y = 0.05, scale = 1.0, ry = 0) {
   const s = scale;
@@ -521,157 +519,6 @@ function addBasaltFortressWall(b, { x0, x1, z, y = 0.05, height = 2.85, thick = 
   }
 }
 
-function buildSeongeupFolkVillage(skirtDepth) {
-  const b = createHeritageBuilder({ seed: 661 });
-  const yGround = 0.05;
-
-  // Volcanic basalt terrain plinth skirt.
-  addTerrainPlinthSkirt(b, {
-    x0: -16.4, x1: 16.4, z0: -14.8, z1: 14.8,
-    topY: yGround, skirtDepth,
-    topHex: '#9d9685', sideHex: '#43464b', copingHex: '#595d62',
-    batter: 0.42, courses: 2, topSurface: true,
-  });
-
-  // Subtle green Jeju meadow strips behind cottages & outside fortress wall.
-  addBox(b, -16.0, 16.0, yGround, yGround + 0.04, -14.5, -10.5, '#728454', 0);
-  addBox(b, -16.0, -5.0, yGround, yGround + 0.04, 11.4, 14.5, '#778858', 0);
-  addBox(b, 5.0, 16.0, yGround, yGround + 0.04, 11.4, 14.5, '#778858', 0);
-
-  // Volcanic flagstone village plaza walkways from south approach through South Gate to zelkova square.
-  addFlagstoneWalkway(b, { x0: 0, z0: 14.4, x1: 0, z1: 2.2, width: 3.1, y: yGround + 0.02, border: true, seed: 662 });
-  addFlagstoneWalkway(b, { x0: -6.8, z0: 2.8, x1: 7.4, z1: 2.8, width: 2.2, y: yGround + 0.02, border: true, seed: 663 });
-  addFlagstoneWalkway(b, { x0: -4.2, z0: -2.8, x1: -6.8, z1: -5.4, width: 1.8, y: yGround + 0.02, border: false, seed: 664 });
-  addFlagstoneWalkway(b, { x0: 4.2, z0: -2.6, x1: 7.0, z1: -4.8, width: 1.8, y: yGround + 0.02, border: false, seed: 665 });
-
-  // Jeongeuihyeonseong South Gate (정의현성 남문) at (0, 9.2):
-  // Authentic dark volcanic-basalt arched bastion + upper 3-bay timber paljak gatehouse.
-  const gateCz = 9.2;
-  const gateHW = 5.1;
-  const gateHD = 2.2;
-  const archHW = 1.65;
-  const bastionH = 3.55;
-  const archH = 2.85;
-  const yBastTop = yGround + bastionH;
-
-  // Left & right volcanic basalt piers flanking the 3.3 m wide vaulted passage.
-  addTaperedBox(b, -gateHW - 0.25, -archHW, gateCz - gateHD - 0.20, gateCz + gateHD + 0.20, -gateHW, -archHW, gateCz - gateHD, gateCz + gateHD, yGround, yBastTop, '#3e4146', true, 0);
-  addTaperedBox(b, archHW, gateHW + 0.25, gateCz - gateHD - 0.20, gateCz + gateHD + 0.20, archHW, gateHW, gateCz - gateHD, gateCz + gateHD, yGround, yBastTop, '#3e4146', true, 0);
-  // Spandrel stone deck over arch crown.
-  addBox(b, -archHW - 0.05, archHW + 0.05, yGround + archH, yBastTop, gateCz - gateHD, gateCz + gateHD, '#4a4d52', 0);
-  // Vaulted basalt arch soffit ring.
-  const archSegs = 8;
-  for (let i = 0; i < archSegs; i++) {
-    const a0 = (i / archSegs) * Math.PI;
-    const a1 = ((i + 1) / archSegs) * Math.PI;
-    const ax0 = Math.cos(a0) * archHW;
-    const ax1 = Math.cos(a1) * archHW;
-    const ay0 = yGround + archH * 0.56 + Math.sin(a0) * (archH * 0.44);
-    const ay1 = yGround + archH * 0.56 + Math.sin(a1) * (archH * 0.44);
-    b.pushQuad(0, [ax1, ay1, gateCz - gateHD], [ax0, ay0, gateCz - gateHD], [ax0, ay0, gateCz + gateHD], [ax1, ay1, gateCz + gateHD], '#303338');
-  }
-  // Basalt stone coping & front battlements atop bastion.
-  addBox(b, -gateHW - 0.14, gateHW + 0.14, yBastTop - 0.18, yBastTop, gateCz - gateHD - 0.14, gateCz + gateHD + 0.14, '#5a5e64', 0);
-  for (const sx of [-1, 1]) {
-    const mx = sx * 3.45;
-    addBox(b, mx - 1.35, mx + 1.35, yBastTop, yBastTop + 0.62, gateCz + gateHD - 0.34, gateCz + gateHD + 0.06, '#484b50', 0);
-  }
-
-  // Upper 3-bay timber gatehouse pavilion (munru) atop basalt bastion.
-  const pavW = 4.25;
-  const pavD = 1.48;
-  const yPavTop = yBastTop + 2.48; // 6.08 m
-  for (const lx of [-pavW, -1.42, 1.42, pavW]) {
-    for (const lz of [-pavD, pavD]) {
-      addEntasisPillar(b, lx, gateCz + lz, yBastTop, yPavTop, 0.17, 0.18, 0.15, PALETTE.crimson, 8);
-    }
-  }
-  addBalustradeRun(b, -pavW, gateCz + pavD, pavW, gateCz + pavD, yBastTop + 0.04, 0.68, 6);
-  addBalustradeRun(b, -pavW, gateCz - pavD, pavW, gateCz - pavD, yBastTop + 0.04, 0.68, 6);
-  const yGateBandTop = addDancheongBand(b, {
-    cx: 0, cz: gateCz, halfX: pavW + 0.06, halfZ: pavD + 0.06,
-    y0: yPavTop - 0.16, height: 0.72, dapoCountX: 7, dapoCountZ: 3,
-    plaque: { side: 'S', width: 1.9, height: 0.72, y0: yPavTop - 0.28, lit: true },
-  });
-  addPaljakRoof(b, {
-    cx: 0, cz: gateCz,
-    eaveX: 5.85, eaveZ: 3.45, ridgeX: 3.35,
-    eaveH: yGateBandTop - 0.08, ridgeH: 8.95, topH: 9.55,
-    eaveLift: 0.54, ridgeLift: 0.24, xSegs: 5, zSegs: 2,
-    addGlow: true, glowHex: PALETTE.glowWarm,
-  });
-  // Warm lantern glow inside vaulted basalt gate arch & upper gatehouse.
-  addHangingLantern(b, 0, yGround + archH - 0.12, gateCz, 0.85);
-  addHangingLantern(b, -2.5, yPavTop - 0.20, gateCz, 0.82);
-  addHangingLantern(b, 2.5, yPavTop - 0.20, gateCz, 0.82);
-
-  // Crenellated black-basalt fortress walls extending east and west from South Gate.
-  addBasaltFortressWall(b, { x0: -15.6, x1: -gateHW + 0.1, z: gateCz, y: yGround, height: 2.95, thick: 1.38 });
-  addBasaltFortressWall(b, { x0: gateHW - 0.1, x1: 15.6, z: gateCz, y: yGround, height: 2.95, thick: 1.38 });
-  // Corner watch bastions at west and east wall ends.
-  addBox(b, -16.0, -14.6, yGround, yGround + 3.10, gateCz - 1.1, gateCz + 1.1, '#414449', 0);
-  addBox(b, 14.6, 16.0, yGround, yGround + 3.10, gateCz - 1.1, gateCz + 1.1, '#414449', 0);
-
-  // Pair of iconic carved volcanic-basalt Dolhareubang guardian statues flanking the South Gate entrance.
-  addDolhareubang(b, -3.25, 13.0, yGround, 1.08, 0.12);
-  addDolhareubang(b, 3.25, 13.0, yGround, 1.08, -0.12);
-
-  // Ancient Zelkova Tree (Natural Monument No. 161) shading the central village square.
-  const zelkX = 0;
-  const zelkZ = -0.5;
-  addPolyFrustum(b, {
-    cx: zelkX, cz: zelkZ, y0: yGround, y1: yGround + 0.56,
-    r0: 2.15, r1: 2.02, sides: 10, hex: '#4b4e54',
-  });
-  addPolyFrustum(b, {
-    cx: zelkX, cz: zelkZ, y0: yGround + 0.50, y1: yGround + 0.58,
-    r0: 1.78, r1: 1.78, sides: 10, hex: '#6f7f52',
-  });
-  addZelkovaTree(b, { x: zelkX, z: zelkZ, y: yGround + 0.54, scale: 1.12, seed: 666, detail: 'high' });
-
-  // 3 Authentic Jeju Reed-Thatched Cottages (Choga) with volcanic basalt olle walls & jeongnang posts.
-  // Cottage 1 (Northwest Main Anchae)
-  addJejuChoga(b, { cx: -9.5, cz: -8.2, y: yGround, width: 7.2, depth: 4.4, ry: 0.08 });
-  addStoneWall(b, { x0: -14.8, z0: -11.4, x1: -4.2, z1: -11.4, y: yGround, height: 1.35, thick: 0.52, style: 'basalt' });
-  addStoneWall(b, { x0: -14.8, z0: -11.4, x1: -14.8, z1: -4.6, y: yGround, height: 1.35, thick: 0.52, style: 'basalt' });
-  addStoneWall(b, { x0: -14.8, z0: -4.6, x1: -9.8, z1: -4.6, y: yGround, height: 1.25, thick: 0.50, style: 'basalt' });
-  addStoneWall(b, { x0: -7.4, z0: -4.6, x1: -4.2, z1: -4.6, y: yGround, height: 1.25, thick: 0.50, style: 'basalt' });
-  addJeongnangGate(b, -8.6, -4.6, yGround, 0, 2.0);
-
-  // Cottage 2 (Northeast Bakkeori)
-  addJejuChoga(b, { cx: 9.5, cz: -7.6, y: yGround, width: 6.8, depth: 4.2, ry: -0.10 });
-  addStoneWall(b, { x0: 4.4, z0: -11.0, x1: 14.8, z1: -11.0, y: yGround, height: 1.35, thick: 0.52, style: 'basalt' });
-  addStoneWall(b, { x0: 14.8, z0: -11.0, x1: 14.8, z1: -4.2, y: yGround, height: 1.35, thick: 0.52, style: 'basalt' });
-  addStoneWall(b, { x0: 4.4, z0: -4.2, x1: 7.2, z1: -4.2, y: yGround, height: 1.25, thick: 0.50, style: 'basalt' });
-  addStoneWall(b, { x0: 9.6, z0: -4.2, x1: 14.8, z1: -4.2, y: yGround, height: 1.25, thick: 0.50, style: 'basalt' });
-  addJeongnangGate(b, 8.4, -4.2, yGround, 0, 2.0);
-
-  // Cottage 3 (West Village Choga facing east toward central square)
-  addJejuChoga(b, { cx: -10.8, cz: 1.8, y: yGround, width: 5.6, depth: 3.8, ry: Math.PI * 0.5 });
-  addStoneWall(b, { x0: -14.8, z0: -2.2, x1: -14.8, z1: 5.6, y: yGround, height: 1.30, thick: 0.50, style: 'basalt' });
-  addStoneWall(b, { x0: -14.8, z0: 5.6, x1: -7.2, z1: 5.6, y: yGround, height: 1.25, thick: 0.50, style: 'basalt' });
-  addJeongnangGate(b, -7.2, 2.6, yGround, Math.PI * 0.5, 1.9);
-
-  // Village heritage stele, plaza benches, companion trees & warm evening lanterns.
-  addMemorialStele(b, { x: 8.6, z: 3.4, y: yGround, ry: -0.4, scale: 0.95, withPavilion: false, glow: true });
-  addParkBench(b, { x: -3.4, z: 1.8, y: yGround, ry: -0.45, length: 1.8, style: 'timber' });
-  addParkBench(b, { x: 3.6, z: 1.8, y: yGround, ry: 0.45, length: 1.8, style: 'timber' });
-  addParkBench(b, { x: 4.2, z: -2.2, y: yGround, ry: 2.6, length: 1.8, style: 'granite' });
-
-  addZelkovaTree(b, { x: 12.2, z: 2.2, y: yGround, scale: 0.88, seed: 667, detail: 'medium' });
-  addKoreanPine(b, { x: -1.8, z: -12.8, y: yGround, scale: 0.94, leanX: 0.4, leanZ: 0.3, seed: 668, detail: 'medium' });
-  addKoreanPine(b, { x: 3.2, z: -12.6, y: yGround, scale: 0.90, leanX: -0.4, leanZ: 0.3, seed: 669, detail: 'medium' });
-
-  addStoneLantern(b, { x: -2.2, z: 13.8, y: yGround, scale: 0.92, glow: true, style: 'seokdeung' });
-  addStoneLantern(b, { x: 2.2, z: 13.8, y: yGround, scale: 0.92, glow: true, style: 'seokdeung' });
-  addStoneLantern(b, { x: -3.2, z: 5.4, y: yGround, scale: 0.96, glow: true, style: 'seokdeung' });
-  addStoneLantern(b, { x: 3.2, z: 5.4, y: yGround, scale: 0.96, glow: true, style: 'seokdeung' });
-  addStoneLantern(b, { x: -3.8, z: -3.2, y: yGround, scale: 0.90, glow: true, style: 'park' });
-  addStoneLantern(b, { x: 4.0, z: -3.2, y: yGround, scale: 0.90, glow: true, style: 'park' });
-
-  return b;
-}
-
 // ============================================================================
 // Main Pipeline: DEM Sampling, GLB Export, CC-BY-SA-4.0 Manifests & Batch JSON
 // ============================================================================
@@ -700,31 +547,6 @@ const SITES = [
       [-7.4, -3.4, -15.0, -11.0, 9.8],
     ],
     notes: 'Original procedural GLB exterior of Daegu Dodongseowon Academy and Ginkgo Garden (UNESCO Seowon, Historic Site No. 488, Treasure No. 350) in Dalseong, Daegu, generated by scripts/gen-east-daegu-jeju-heritage-parks.mjs. Axial hillside composition featuring the 400-year golden autumn ginkgo tree plaza, memorial stele, two-story Suwollu gate pavilion with open central archway, signature striped tile-and-earth kkotdam perimeter walls, east and west scholar dormitory wings, stepped granite ascent stairs, elevated gable-roofed Jungjeongdang lecture hall with warm hanji lattice doors and paired tablets, red pine hillside backdrop, warm stone lanterns, and terrain retaining skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
-  },
-  {
-    id: 'jeju-seongeup-folk-village',
-    prefix: 'seongeup',
-    name: '제주 성읍민속마을 남문과 느티나무 광장',
-    enName: 'Jeju Seongeup Folk Village South Gate and Zelkova Plaza',
-    gu: '제주 서귀포시',
-    enGu: 'Seogwipo, Jeju',
-    lat: 33.38688,
-    lon: 126.80157,
-    sampleRx: 16.5,
-    sampleRz: 15,
-    minSkirt: 2.6,
-    yOff: -0.15,
-    exclusionRadius: 25,
-    build: buildSeongeupFolkVillage,
-    makeColl: h => [
-      [-15.8, -1.8, 7.0, 11.4, h],
-      [1.8, 15.8, 7.0, 11.4, h],
-      [-2.1, 2.1, -2.6, 1.6, 8.8],
-      [-13.4, -5.6, -10.8, -5.4, 4.6],
-      [5.8, 13.2, -10.2, -5.0, 4.5],
-      [-13.2, -8.2, -1.2, 4.8, 4.4],
-    ],
-    notes: 'Original procedural GLB exterior of Jeju Seongeup Folk Village South Gate and Zelkova Plaza (National Folklore Cultural Heritage No. 188) in Seogwipo, Jeju, generated by scripts/gen-east-daegu-jeju-heritage-parks.mjs. Dark volcanic black-basalt Jeongeuihyeonseong South Gate arched bastion with crenellated ramparts and upper paljak gatehouse pavilion, paired carved basalt Dolhareubang guardian statues, central flagstone village plaza shaded by the ancient zelkova tree, three Jeju reed-thatched choga cottages enclosed by volcanic basalt olle walls with jeongnang entrance posts, warm evening lanterns, and basalt terrain skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
   },
 ];
 

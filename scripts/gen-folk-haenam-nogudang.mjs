@@ -1,11 +1,12 @@
-// Nogudang, head house of the Haenam Yun family. Outlines and bearing follow
-// the OpenStreetMap footprint. A straight sarangchae carries a second, lower
-// roof on round posts along its front; behind it the U-shaped anchae closes a
-// small court, with a raised vent roof over the kitchen of its right wing. The
-// raised gate stands at the side of the front court, facing the old ginkgo.
-// Heights, joinery, colours, pond, walls and the shrine's place are estimated.
+// Nogudang, head house of the Haenam Yun family, after an aerial picture and the
+// published plan. A straight sarangchae carries a second, lower roof on round
+// posts along its front; behind it the U-shaped anchae closes an inner court,
+// with a raised vent roof over the kitchen of its right wing. A second house with
+// a rust-brown front slope stands at the left, a store range and a gate range
+// close the front court, and the raised gate looks out at the side, to the old
+// ginkgo. Heights, joinery, colours, walls, the pond's outline and the ranges'
+// inner use are estimated.
 import { BOTH, GLOW, HUE, addBox, addPolyFrustum, addQuad, addStrut, addTri, bar, finishModel, jitter, panel, shade, startModel, steps, stoneBase, wallFrame } from './lib/honam-kit.mjs';
-import { addBlob } from './lib/heritage-park-kit.mjs';
 
 const b = startModel(1668), id = 'folk-haenam-nogudang';
 const wood = 0x6a5443, dark = 0x41352c, board = 0x786049, plaster = 0xdad3c2, stone = 0x8b867c, clay = 0x9f9176;
@@ -50,7 +51,7 @@ function paper(f, u0, u1, y0, y1, leaves = 2, vert = 3, horiz = 5) {
 // Tiled roof on a budget: a two-sided roll for each tile row, hipped-gable or
 // plain gable. X, Z: half size at the eaves, gx: half length of the ridge.
 const mix = (a, c, t) => a + (c - a) * t;
-function roof({ cx = 0, cz = 0, turn = false, X, Z, eave, ridge, hip = true, gx = hip ? X - Z * .78 : X, zg = Z * .42, lift = .3, pitch = .72, seg = 2, inset = 1.2, r = .1, gable = 0x71583f, raf = 1.5, rh = .36, rafter = wood, tip = 0xa98d6c, soffit = 0x54402f }) {
+function roof({ cx = 0, cz = 0, turn = false, X, Z, eave, ridge, hip = true, gx = hip ? X - Z * .78 : X, zg = Z * .42, lift = .3, pitch = .72, seg = 2, inset = 1.2, r = .1, gable = 0x71583f, raf = 1.5, rh = .36, rafter = wood, tip = 0xa98d6c, soffit = 0x54402f, flat = false, frontTile = HUE.tile }) {
   const at = (x, y, z) => turn ? [cx + z, y, cz - x] : [cx + x, y, cz + z];
   const hipX = z => !hip || z <= zg ? gx : mix(gx, X, (z - zg) / (Z - zg)), hipZ = x => mix(zg, Z, (x - gx) / (X - gx));
   const high = (x, z) => {
@@ -59,14 +60,15 @@ function roof({ cx = 0, cz = 0, turn = false, X, Z, eave, ridge, hip = true, gx 
     return ridge - (ridge - eave) * (1.3 * t - .3 * t * t) + lift * s * s * Math.min(1, c) ** 3 + lift * (hip ? .35 * Math.min(1, ax / gx) ** 4 * (1 - t) : .5 * (ax / X) ** 3 * (1 - s));
   };
   const P = (x, z, up = 0) => at(x, high(x, z) + up, z), put = (s, hex, ...v) => addQuad(b, ...(s < 0 ? v.reverse() : v), hex), up = (p, d) => [p[0], p[1] + d, p[2]];
-  const slope = (len, top, point, sign) => {
+  const slope = (len, top, point, sign, base = HUE.tile) => {
     const n = Math.max(2, Math.round(2 * len / pitch)), w = 2 * len / n;
     for (let i = 0; i < n; i++) {
-      const u0 = -len + i * w, u1 = u0 + w, m = (u0 + u1) / 2, a0 = top(u0), a1 = top(u1), am = top(m), hex = jitter(b, HUE.roll, .12), row = (h, d, e) => up(point(m + d, am, h), e);
+      const u0 = -len + i * w, u1 = u0 + w, m = (u0 + u1) / 2, a0 = top(u0), a1 = top(u1), am = top(m), hex = jitter(b, base === HUE.tile ? HUE.roll : shade(base, 1.12), .12), row = (h, d, e) => up(point(m + d, am, h), e);
       for (let k = 0; k < seg; k++) {
         const f = k / seg, g = (k + 1) / seg;
-        put(sign, jitter(b, HUE.tile, .1), point(u0, a0, f), point(u0, a0, g), point(u1, a1, g), point(u1, a1, f));
+        put(sign, jitter(b, base, .1), point(u0, a0, f), point(u0, a0, g), point(u1, a1, g), point(u1, a1, f));
         if (am > .95) continue;
+        if (flat) { put(sign, hex, row(f, -r, .05), row(g, -r, .05), row(g, r, .05), row(f, r, .05)); continue; }
         put(sign, hex, row(f, -r, 0), row(g, -r, 0), row(g, 0, r * 1.25), row(f, 0, r * 1.25));
         put(sign, shade(hex, .84), row(f, 0, r * 1.25), row(g, 0, r * 1.25), row(g, r, 0), row(f, r, 0));
       }
@@ -96,13 +98,13 @@ function roof({ cx = 0, cz = 0, turn = false, X, Z, eave, ridge, hip = true, gx 
     const e = v.at(-1), z = v[0]; addQuad(b, c(e, 1, -.1), c(e, -1, -.1), c(e, -.6, h + end), c(e, .6, h + end), HUE.lime); addQuad(b, c(z, -1, -.1), c(z, 1, -.1), c(z, .6, h + end), c(z, -.6, h + end), HUE.lime);
   };
   const line = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
-  course(line(4, t => P(mix(-gx, gx, t), 0)), .3, rh, .12);
+  course(line(flat ? 2 : 4, t => P(mix(-gx, gx, t), 0)), .3, rh, .12);
   for (const s of BOTH) {
-    slope(X, u => !hip || Math.abs(u) <= gx ? 0 : hipZ(Math.abs(u)) / Z, (u, a, f) => P(u, s * Z * mix(a, 1, f)), s);
+    slope(X, u => !hip || Math.abs(u) <= gx ? 0 : hipZ(Math.abs(u)) / Z, (u, a, f) => P(u, s * Z * mix(a, 1, f)), s, s > 0 ? frontTile : HUE.tile);
     under(X, (u, d) => P(Math.sign(u) * Math.min(Math.abs(u), X - (hip ? d * .8 : 0)), s * (Z - d)));
     if (hip) { slope(Z, u => Math.max(0, (Math.abs(u) - zg) / (Z - zg)), (u, a, f) => P(s * mix(gx, X, mix(a, 1, f)), u), -s); under(Z, (u, d) => P(s * (X - d), Math.sign(u) * Math.min(Math.abs(u), Z - d * .8))); }
     for (const k of BOTH) {
-      if (!hip) { course(line(2, t => P(s * (X - .1), k * Z * mix(.03, .98, t))), .22, rh * .55); continue; }
+      if (!hip) { course(line(flat ? 1 : 2, t => P(s * (X - .1), k * Z * mix(.03, .98, t))), .22, rh * .55); continue; }
       course(line(1, t => P(s * (gx - .05), k * mix(.05, zg, t))), .24, rh * .7); course(line(2, t => P(s * mix(gx, X - .12, t), k * mix(zg, Z - .12, t))), .22, rh * .62, .05);
     }
     if (hip) for (let i = 0; i < 6; i++) { const z0 = mix(-zg, zg, i / 6), z1 = mix(-zg, zg, (i + 1) / 6), x = s * (gx - .3), y = high(gx, zg) - .05; put(s, jitter(b, gable, .12), at(x, y, z1), at(x, y, z0), at(x, high(gx - .3, z0), z0), at(x, high(gx - .3, z1), z1)); }
@@ -111,14 +113,14 @@ function roof({ cx = 0, cz = 0, turn = false, X, Z, eave, ridge, hip = true, gx 
 
 // One range under a tiled roof. X, Z: half size of the eaves (the footprint);
 // rot 1 turns it so that its front looks along +x. Wall specs give one letter
-// for every bay: w plaster, d paper doors, s small window, b board doors,
+// for every bay: w plaster, d paper doors, D four lattice leaves, h dark hall door between lattice leaves, s small window, b board doors,
 // g plank store, k kitchen door and vent, o open floor, - nothing.
-function range({ cx, cz, rot = 0, X, Z, F, P = 2.35, R = 2.2, front = '', back = '', left = '', right = '', hip = true, over = 1.05, end = hip ? over : .75, porch = 0, base = true, pitch = .9, seg = 1, round = false, gx, lift = .3, raise = .42, block = 2.1 }) {
+function range({ cx, cz, rot = 0, X, Z, F, P = 2.35, R = 2.2, front = '', back = '', left = '', right = '', hip = true, over = 1.05, end = hip ? over : .75, porch = 0, base = true, pitch = 1.12, seg = 1, round = false, gx, lift = .3, raise = .42, block = 3, flat = true, frontTile, dado = clay, raf = 0 }) {
   const U = X - end, W = Z - over, H = F + P, T = (x, y, z) => rot ? [cx + z, y, cz - x] : [cx + x, y, cz + z];
   const frame = (side, d) => { const f = wallFrame(side, d); return (u, y, e = 0) => T(...f(u, y, e)); };
   const box = (x0, x1, y0, y1, z0, z1, hex) => rot ? addBox(b, cx + z0, cx + z1, y0, y1, cz - x1, cz - x0, hex) : addBox(b, cx + x0, cx + x1, y0, y1, cz + z0, cz + z1, hex);
   const ex = rot ? Z : X, ez = rot ? X : Z;
-  if (base) { const p = rot ? W : U, q = rot ? U : W, m = .55; stoneBase(b, cx - p - m, cx + p + m, low(cx - ex, cx + ex, cz - ez, cz + ez), F, cz - q - m, cz + q + m, { course: .5, block, hex: stone, cap: .13, lip: .03 }); }
+  if (base) { const p = rot ? W : U, q = rot ? U : W, m = .55; stoneBase(b, cx - p - m, cx + p + m, low(cx - ex, cx + ex, cz - ez, cz + ez), F, cz - q - m, cz + q + m, { course: .62, block, hex: stone, cap: .13, lip: .03 }); }
   const line = F + raise;
   const wall = (side, dist, half, spec, set) => {
     if (!spec) return;
@@ -137,9 +139,11 @@ function range({ cx, cz, rot = 0, X, Z, F, P = 2.35, R = 2.2, front = '', back =
         continue;
       }
       panel(b, f, on(i), on(i + 1), F, H, 0, jitter(b, plaster, .03));
-      if (c === 'd') { paper(f, m - .62, m + .62, line + .12, H - .5, 2, 3, 4); panel(b, f, a, e, F, line - .04, .014, clay); }
-      if (c === 's') { paper(f, m - .32, m + .32, line + .45, H - .62, 1, 3, 4); panel(b, f, a, e, F, line - .04, .014, clay); rail(f, a, e, line + .18, line + .3, .05); }
-      if (c === 'w') { panel(b, f, a, e, F, line - .04, .014, clay); rail(f, a, e, F + P * .52, F + P * .52 + .12, .05); }
+      if (c === 'd') { paper(f, m - .62, m + .62, line + .12, H - .5, 2, 3, 4); panel(b, f, a, e, F, line - .04, .014, dado); }
+      if (c === 'D') { paper(f, a + .06, e - .06, line + .06, H - .42, 4, 3, 7); panel(b, f, a, e, F, line - .04, .014, dado); }
+      if (c === 'h') { panel(b, f, m - .62, m + .62, line, H - .42, .02, 0x2f2b28); for (const t of BOTH) { paper(f, ...(t < 0 ? [a + .06, m - .62] : [m + .62, e - .06]), line + .06, H - .42, 1, 3, 7); rail(f, m + t * .3 - .27, m + t * .3 + .27, line + .1, line + .75, .04, dark); panel(b, f, m + t * .3 - .2, m + t * .3 + .2, line + .85, H - .6, .035, 0x50605f); } panel(b, f, a, e, F, line - .04, .014, dado); }
+      if (c === 's') { paper(f, m - .32, m + .32, line + .45, H - .62, 1, 3, 4); panel(b, f, a, e, F, line - .04, .014, dado); rail(f, a, e, line + .18, line + .3, .05); }
+      if (c === 'w') { panel(b, f, a, e, F, line - .04, .014, dado); rail(f, a, e, F + P * .52, F + P * .52 + .12, .05); }
       if (c === 'b') { boards(f, m - .72, m + .72, F + .16, H - .45); rail(f, a, e, F, F + .16, .1); }
       if (c === 'g') { const y0 = F + .3; for (let k = 0; k < 4; k++) panel(b, f, a, e, y0 + k * .4, y0 + k * .4 + .37, .03, jitter(b, board, .12)); boards((u, y, d) => f(u, y, d + .03), m - .42, m + .42, y0 + .1, H - .55, 1, 2); }
       if (c === 'k') { boards(f, m - .62, m + .62, F + .1, F + 1.75); panel(b, f, a + .1, e - .1, F + 1.88, H - .36, .012, dark); for (let k = 0; k < 9; k++) { const u = a + .15 + k * (e - a - .3) / 8; panel(b, f, u - .03, u + .03, F + 1.88, H - .36, .03, wood); } }
@@ -154,7 +158,7 @@ function range({ cx, cz, rot = 0, X, Z, F, P = 2.35, R = 2.2, front = '', back =
   };
   wall('front', W, U, front, porch); wall('back', W, U, back, 0); wall('left', U, W, left, 0); wall('right', U, W, right, 0);
   const eave = H - .28, ridge = eave + R;
-  roof({ cx, cz, turn: !!rot, X, Z, eave, ridge, hip, gx, lift, pitch, seg, inset: over + .15 });
+  roof({ cx, cz, turn: !!rot, X, Z, eave, ridge, hip, gx, lift, pitch, seg, inset: over + .15, flat, frontTile, raf });
   if (!hip) for (const side of ['left', 'right']) {   // plastered gable over the end wall
     const f = frame(side, U), top = ridge - .22, at = u => top - (top - H - .1) * Math.min(1, Math.abs(u) / W);
     for (const s of BOTH) addQuad(b, ...(s > 0 ? [f(0, H, 0), f(W, H, 0), f(W, at(W), 0), f(0, top, 0)] : [f(-W, H, 0), f(0, H, 0), f(0, top, 0), f(-W, at(W), 0)]), plaster);
@@ -170,7 +174,7 @@ function wall(x0, z0, x1, z1, h = 1.7) {
     const t = (i + .5) / n, C = [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t], e = ax ? [L, 0] : [0, L], g = [ground(C[0] - e[0], C[1] - e[1]), ground(C[0] + e[0], C[1] + e[1])], top = Math.max(...g) + h, lo = Math.max(0, Math.min(...g) - 1.1);
     for (const s of ax ? ['front', 'back'] : ['left', 'right']) {
       const f = wallFrame(s, .22, ...C); panel(b, f, -L, L, lo, top, 0, clay);
-      for (let r = 0; r < 3; r++) { let u = -L + .05; for (let k = 0; k < 4 && u < L - .2; k++) { const m = k < 3 ? 2 * L * (.17 + b.rng() * .13) : L - .05 - u, y = top - h + .04 + r * .53, e = b.rng() * .07; panel(b, f, u, u + m, y + e, y + .47 - e * .6, .014, jitter(b, 0x8d8474, .15)); u += m + .07; } }
+      if (s === (ax ? 'front' : x0 > 0 ? 'right' : 'left')) for (let r = 0; r < 2; r++) { let u = -L + .05; for (let k = 0; k < 4 && u < L - .2; k++) { const m = k < 3 ? 2 * L * (.17 + b.rng() * .13) : L - .05 - u, y = top - h + .3 + r * .62, e = b.rng() * .07; panel(b, f, u, u + m, y + e, y + .47 - e * .6, .014, jitter(b, 0x8d8474, .15)); u += m + .07; } }
       addQuad(b, f(-L, top - .04, .22), f(L, top - .04, .22), f(L, top + .22, -.12), f(-L, top + .22, -.12), jitter(b, HUE.tile, .1));
       for (let k = 0; k < 3; k++) { const u = -L + (k + .5) * L / 1.5; addQuad(b, f(u - .09, top - .02, .225), f(u + .09, top - .02, .225), f(u + .09, top + .26, -.12), f(u - .09, top + .26, -.12), HUE.roll); }
     }
@@ -178,12 +182,13 @@ function wall(x0, z0, x1, z1, h = 1.7) {
     const a = ax ? [L, .11] : [.11, L]; addBox(b, C[0] - a[0], C[0] + a[0], top + .18, top + .34, C[1] - a[1], C[1] + a[1], HUE.ridge);
   }
 }
-// Sarangchae: bedroom, main room and hall in a row behind a veranda.
-const S = range({ cx: -2.6, cz: -2.7, X: 6.75, Z: 3.1, F: 5.75, P: 2.6, R: 2.35, front: 'dddoo', back: 'wsswb', left: 'ww', right: 'ww', porch: 1.05, round: true, seg: 2, over: 1.0, block: 1.5 });
+// Sarangchae: rooms and hall in a row behind a veranda, grey brick under the doors.
+const SX = -3.3, SZ = -8.6;
+const S = range({ cx: SX, cz: SZ, X: 6.6, Z: 3.1, F: 6.3, P: 2.6, R: 2.4, front: 'DDhDD', back: 'wsswb', left: 'ww', right: 'ww', porch: 1.05, round: true, seg: 2, over: 1.0, block: 1.5, flat: false, dado: 0x6f7c80, raf: 1.3 });
 {
-  // The canopy: rafters and tiles on their own row of round posts.
-  const u0 = -2.6 - S.U - .55, u1 = -2.6 + S.U + .55, z0 = -2.7 + S.W + .1, z1 = z0 + 2.75, y0 = S.H - .36, y1 = S.H - 1.02, n = 18, w = (u1 - u0) / n, y = z => y0 + (y1 - y0) * (z - z0) / (z1 - z0);
-  stoneBase(b, u0 + .1, u1 - .1, 3.4, S.F - .14, -2.7 + S.W + .4, z1 - .1, { course: .45, block: 1.5, hex: stone, cap: .13, lip: .03 });
+  // The canopy: rafters and tiles on their own row of round posts, with a gutter.
+  const u0 = SX - S.U - .55, u1 = SX + S.U + .55, z0 = SZ + S.W + .1, z1 = z0 + 2.9, y0 = S.H - .36, y1 = S.H - 1.0, n = 16, w = (u1 - u0) / n, y = z => y0 + (y1 - y0) * (z - z0) / (z1 - z0);
+  stoneBase(b, u0 + .1, u1 - .1, 4.3, S.F - .14, SZ + S.W + .4, z1 - .1, { course: .5, block: 1.3, hex: 0x978d7c, cap: .13, lip: .03 });
   for (let i = 0; i < n; i++) {
     const a = u0 + i * w, c = a + w, m = a + w / 2, hex = jitter(b, HUE.roll, .12), q = (x, z, e = 0) => [x, y(z) + e, z];
     addQuad(b, q(a, z1), q(c, z1), q(c, z0), q(a, z0), jitter(b, HUE.tile, .1));
@@ -192,62 +197,60 @@ const S = range({ cx: -2.6, cz: -2.7, X: 6.75, Z: 3.1, F: 5.75, P: 2.6, R: 2.35,
     if (i % 2 === 0) { const v = (z, k, e) => [m + k * .06, y(z) - e, z]; addQuad(b, v(z1 - .06, -1, .11), v(z0, -1, .11), v(z0, 0, .25), v(z1 - .06, 0, .25), wood); addQuad(b, v(z0, 1, .11), v(z1 - .06, 1, .11), v(z1 - .06, 0, .25), v(z0, 0, .25), wood); }
   }
   addQuad(b, [u0, y0 - .11, z0], [u1, y0 - .11, z0], [u1, y1 - .11, z1], [u0, y1 - .11, z1], 0x54402f);
-  const f = wallFrame('front', z1); panel(b, f, u0, u1, y1 - .13, y1 + .01, 0, dark);
-  for (const s of BOTH) { const x = s > 0 ? u1 : u0; for (const [e, g, hex] of [[-.16, .12, HUE.lime]]) addQuad(b, [x, y0 + e, z0], [x, y1 + e, z1], [x, y1 + g, z1], [x, y0 + g, z0], hex); addQuad(b, [x - s * .28, y0 + .15, z0], [x - s * .28, y1 + .15, z1], [x, y1 + .12, z1], [x, y0 + .12, z0], HUE.ridge); }
-  const pz = z1 - .62, xs = [0, 1, 2, 3, 4, 5].map(i => -2.6 - S.U + i * 2 * S.U / 5);
+  const f = wallFrame('front', z1); panel(b, f, u0, u1, y1 - .13, y1 + .01, 0, dark); bar(b, f, u0, u1, y1 - .2, y1 - .06, .02, .16, 0xb4b8b4);
+  for (const s of BOTH) { const x = s > 0 ? u1 : u0; addQuad(b, [x, y0 - .16, z0], [x, y1 - .16, z1], [x, y1 + .12, z1], [x, y0 + .12, z0], HUE.lime); addQuad(b, [x - s * .28, y0 + .15, z0], [x - s * .28, y1 + .15, z1], [x, y1 + .12, z1], [x, y0 + .12, z0], HUE.ridge); }
+  const pz = z1 - .7, xs = [0, 1, 2, 3, 4, 5].map(i => SX - S.U + i * 2 * S.U / 5);
   bar(b, wallFrame('front', pz), u0 + .35, u1 - .35, y(pz) - .44, y(pz) - .24, -.09, .09, wood);
-  for (const x of xs) { addPolyFrustum(b, { cx: x, cz: pz, y0: S.F - .15, y1: S.F + .14, r0: .24, r1: .18, sides: 7, hex: stone }); addPolyFrustum(b, { cx: x, cz: pz, y0: S.F + .1, y1: y(pz) - .24, r0: .125, r1: .11, sides: 8, hex: wood, capTop: false }); addStrut(b, [x, y(pz) - .34, pz], [x, S.H - .5, -2.7 + S.W], .07, wood); }
-  for (const u of [-5.8, 1.1]) steps(b, { u, w: 1.5, edge: z1 - .06, y0: ground(u, 2.8), y1: S.F - .14, n: u < 0 ? 3 : 4, base: ground(u, 3) - .5, tread: .32, hex: stone });
-  for (const u of [-6.9, -4.7, -2.5, -.3]) addBox(b, u - .5, u + .5, S.F, S.F + .2, -2.7 + S.W + .06, -2.7 + S.W + .42, stone);
-  const g = wallFrame('front', -2.7 + S.W); panel(b, g, -3.3, -1.9, S.H - .5, S.H - .04, .12, dark); panel(b, g, -3.22, -1.98, S.H - .44, S.H - .1, .13, 0x4b5a50);
+  for (const x of xs) { addPolyFrustum(b, { cx: x, cz: pz, y0: S.F - .15, y1: S.F + .1, r0: .26, r1: .2, sides: 6, hex: stone }); addPolyFrustum(b, { cx: x, cz: pz, y0: S.F + .08, y1: y(pz) - .24, r0: .14, r1: .12, sides: 8, hex: 0x7d6650, capTop: false }); addStrut(b, [x, y(pz) - .34, pz], [x, S.H - .5, SZ + S.W], .07, wood); }
+  for (const u of [-6, -.6]) steps(b, { u, w: 1.5, edge: z1 - .06, y0: ground(u, z1 + .8), y1: S.F - .14, n: 4, base: ground(u, z1 + 1) - .5, tread: .32, hex: stone });
+  const g = wallFrame('front', SZ + S.W - .98); panel(b, g, SX - .75, SX + .75, S.H - .4, S.H - .04, .06, dark); panel(b, g, SX - .68, SX + .68, S.H - .35, S.H - .09, .07, 0x4b5a50);
 }
 // Anchae: hall at the back, left wing with kitchen and main room, right wing
 // with rooms, stoke kitchen and store down to the middle gate.
-const yard = 6.12;
-range({ cx: 0, cz: -11.8, X: 9.3, Z: 3.2, F: 7.2, P: 2.5, R: 2.5, front: 'wdoodw', back: 'swwwws', porch: .95, seg: 2 });
-range({ cx: -6.5, cz: -8.4, rot: 1, X: 5.7, Z: 2.85, F: 6.86, P: 2.4, R: 2.1, front: 'dodk', back: 'kswsw', hip: false, end: .7 });
-const E = range({ cx: 6.5, cz: -6.7, rot: 1, X: 7.4, Z: 2.85, F: 6.15, P: 2.4, R: 2.1, front: 'bgwsw', back: 'dkdwb', left: 'ww', hip: false, end: .7 });
-addQuad(b, [-4.4, yard, -5.4], [4.4, yard, -5.4], [4.4, yard, -9.4], [-4.4, yard, -9.4], 0x9c917a);
-for (const [u, w] of [[-1.6, 1.1], [1.6, 1.1]]) steps(b, { u, w, edge: -9.05, y0: yard, y1: 7.2, n: 3, base: yard - .4, cheek: false, hex: stone });
+const B = range({ cx: 4.1, cz: -27.2, X: 8.9, Z: 3.1, F: 8.6, P: 2.5, R: 2.5, front: '-doo--', back: 'w-s-sw', porch: .95, seg: 2, raf: 1.5 });
+range({ cx: -3.7, cz: -21.6, rot: 1, X: 7.3, Z: 3.3, F: 7.95, P: 2.45, R: 2.3, front: 'dkd--', back: 'ws-kw', left: 'ww', hip: false, end: .7 });
+const E = range({ cx: 10.1, cz: -21.6, rot: 1, X: 7.3, Z: 2.85, F: 7.2, P: 2.4, R: 2.1, front: 'bgwsw', back: '--kdb', left: 'ww', hip: false, end: .7 });
+steps(b, { u: 3.2, w: 1.2, edge: B.frame('front', B.W + .55)(0, 0)[2], y0: ground(3.2, -23.3) + .1, y1: 8.6, n: 3, base: ground(3, -23) - .4, cheek: false, hex: stone });
 {   // Raised roof that lets the smoke of the stoke kitchen out.
-  const y = E.ridge - .75, cz = -6.9, f = wallFrame('right', .85, 6.5, cz), g = wallFrame('left', .85, 6.5, cz);
-  for (const q of [f, g]) { panel(b, q, -1.2, 1.2, y, y + 1.25, 0, dark); for (let i = 0; i < 9; i++) panel(b, q, -1.12 + i * .28 - .035, -1.12 + i * .28 + .035, y, y + 1.2, .03, wood); for (const e of [.62, 1.12]) rail(q, -1.25, 1.25, y + e, y + e + .1, .06); }
-  for (const s of ['front', 'back']) panel(b, wallFrame(s, 1.2, 6.5, cz), -.85, .85, y, y + 1.55, 0, plaster);
-  roof({ cx: 6.5, cz, turn: true, X: 1.75, Z: 1.5, hip: false, eave: y + 1.05, ridge: y + 2, pitch: .55, seg: 1, lift: .12, inset: .7, rh: .26, raf: .9 });
+  const y = E.ridge - .75, cx = 10.1, cz = -21, f = wallFrame('right', .85, cx, cz), g = wallFrame('left', .85, cx, cz);
+  for (const q of [f, g]) { panel(b, q, -1.2, 1.2, y, y + 1.25, 0, dark); for (let i = 0; i < 7; i++) panel(b, q, -1.12 + i * .373 - .035, -1.12 + i * .373 + .035, y, y + 1.2, .03, wood); for (const e of [.62, 1.12]) rail(q, -1.25, 1.25, y + e, y + e + .1, .06); }
+  for (const s of ['front', 'back']) panel(b, wallFrame(s, 1.2, cx, cz), -.85, .85, y, y + 1.55, 0, plaster);
+  roof({ cx, cz, turn: true, X: 1.75, Z: 1.5, hip: false, eave: y + 1.05, ridge: y + 2, pitch: .7, seg: 1, lift: .12, inset: .7, rh: .26, raf: 0, flat: true });
 }
-// The south bay of the right wing is the middle gate to the inner court.
-{ const g = ground(10.4, -1.9); steps(b, { u: -1.9, w: 1.9, edge: 8.88, dir: 'x+', y0: g, y1: 6.15, n: 7, base: g - .3, tread: .3, hex: stone }); }
+// Second house at the left: a wide front range whose front slope is rust brown, and a long range behind it.
+range({ cx: -15, cz: -13.4, X: 6.2, Z: 4, F: 7.35, P: 2.4, R: 2.3, front: 'gddkw', back: 'wsdww', left: 'ww', right: 'ww', hip: false, end: .7, frontTile: 0x5a4940 });
+range({ cx: -18.2, cz: -23.4, rot: 1, X: 6.6, Z: 2.6, F: 8.75, P: 2.3, R: 1.9, front: 'dsdg', back: 'wwww', right: 'ww', hip: false, end: .7 });
 
-// Side range of the front court with the raised gate, looking to the ginkgo.
-const hx = 14.2, GF = 2.75;
-range({ cx: hx, cz: 14.6, rot: 1, X: 3.7, Z: 2.5, F: GF - .35, P: 2.1, R: 1.5, hip: false, front: 'sw', back: 'dg', left: 'w', over: .95, end: .65 });
-range({ cx: hx, cz: 5, rot: 1, X: 3.7, Z: 2.5, F: GF + .86, P: 2.1, R: 1.5, hip: false, front: 'ws', back: 'gd', right: 'w', over: .95, end: .65 });
+// Front court: gate range at the front, raised gate at the right side towards the ginkgo, store range at the left.
+const hx = 9.8, gz = 5.3, GF = 3.55;
+range({ cx: 1, cz: 10.2, X: 7.9, Z: 2.6, F: 3.65, P: 2.25, R: 1.75, hip: false, front: 'wswgsw', back: 'dgbdgb', left: 'ww', right: 'ww', over: .95, end: .65 });
+range({ cx: hx, cz: .6, rot: 1, X: 3.2, Z: 2.4, F: 4.35, P: 2.15, R: 1.55, hip: false, front: 'ws', back: 'gd', right: 'ww', over: .95, end: .65 });
 {
-  const G = range({ cx: hx, cz: 9.8, rot: 1, X: 2.2, Z: 2.75, F: GF, P: 3.45, R: 1.6, hip: false, over: 1.1, end: .92 });
+  const G = range({ cx: hx, cz: gz, rot: 1, X: 2.25, Z: 2.65, F: GF, P: 3.5, R: 1.7, hip: false, over: 1.1, end: .92 });
   for (const side of ['front', 'back']) {
     const f = G.frame(side, G.W); for (const s of BOTH) bar(b, f, s * G.U - .15, s * G.U + .15, GF, G.H, -.2, .1, wood);
     rail(f, -G.U, G.U, G.H - .3, G.H, .1); bar(b, f, -G.U, G.U, GF + 2.45, GF + 2.7, -.15, .08, wood); panel(b, f, -G.U, G.U, GF + 2.7, G.H - .3, -.05, plaster); rail(f, -.08, .08, GF + 2.7, G.H - .3, .05);
   }
-  for (const s of ['left', 'right']) { const f = G.frame(s, G.U), q = G.frame(s, G.U - .14); panel(b, f, -G.W, G.W, GF + 1.6, G.H, .02, plaster); boards((u, y, d) => q(u, y, -d), s === 'left' ? .1 : -G.W + .1, s === 'left' ? G.W - .1 : -.1, GF + .12, GF + 2.35, 1, 4); panel(b, q, -G.W, G.W, GF, G.H - .3, .02, plaster); }
+  for (const s of ['left', 'right']) { const f = G.frame(s, G.U), q = G.frame(s, G.U - .14); panel(b, f, -G.W, G.W, GF - .4, G.H, .02, plaster); boards((u, y, d) => q(u, y, -d), s === 'left' ? .1 : -G.W + .1, s === 'left' ? G.W - .1 : -.1, GF + .12, GF + 2.35, 1, 4); panel(b, q, -G.W, G.W, GF, G.H - .3, .02, plaster); }
   G.box(-G.U, G.U, GF, GF + .16, -.08, .08, wood); G.box(-G.U, G.U, G.H - .34, G.H - .3, -G.W, G.W, dark);
-  const e = hx + G.W + .58, g = ground(e + .4, 9.8); steps(b, { u: 9.8, w: 2.6, edge: e, dir: 'x+', y0: g, y1: GF, n: 2, base: g - .3, cheek: false, hex: stone });
+  const e = hx + G.W + .58, g = ground(e + .4, gz); steps(b, { u: gz, w: 2.6, edge: e, dir: 'x+', y0: g, y1: GF, n: 2, base: g - .3, cheek: false, hex: stone });
 }
-// Left outbuilding.
-range({ cx: -12.85, cz: 7.2, rot: 1, X: 5.75, Z: 2.8, F: 4.75, P: 2.15, R: 1.6, front: 'gbgd', back: 'wwww', left: 'ww', right: 'ww', hip: false, end: .7, block: 2.4 });
+range({ cx: -9.8, cz: 4.1, rot: 1, X: 5.7, Z: 3.2, F: 4.85, P: 2.2, R: 1.8, front: 'gbgd', back: 'wwww', left: 'ww', right: 'ww', hip: false, end: .7, block: 2.4 });
 
-wall(-15.8, 13, -15.8, 18.2); wall(-15.8, 18.2, 11.8, 18.2); wall(-15.8, 1.4, -15.8, -23); wall(-15.8, -23, 16.4, -23); wall(16.4, 1.2, 16.4, -23);
-// Small pond in the corner of the front court.
+wall(-5.9, 9.2, -7.4, 9.2); wall(-20.6, -30.6, 19.2, -30.6); wall(19.2, -30.6, 19.2, -20.6); wall(19.2, -20.6, 13, -20.6); wall(15.4, -14.4, 15.4, -2.4); wall(15.4, -2.4, 12, -2.4);
+// Small pond with a stone edge in the corner of the front court.
 {
-  const x0 = 4.6, x1 = 10.2, z0 = 13.2, z1 = 17, y = ground(6, 13) + .1, t = .4;
-  for (const [a, c, d, e] of [[x0, x1, z0, z0 + t], [x0, x1, z1 - t, z1], [x0, x0 + t, z0 + t, z1 - t], [x1 - t, x1, z0 + t, z1 - t]]) stoneBase(b, a, c, low(x0, x1, z0, z1), y, d, e, { course: .4, block: 1.2, hex: stone, cap: .12, lip: .02 });
+  const x0 = 1.2, x1 = 5.8, z0 = 3, z1 = 6.2, y = ground(3, 3) + .1, t = .4;
+  for (const [a, c, d, e] of [[x0, x1, z0, z0 + t], [x0, x1, z1 - t, z1], [x0, x0 + t, z0 + t, z1 - t], [x1 - t, x1, z0 + t, z1 - t]]) stoneBase(b, a, c, low(x0, x1, z0, z1), y, d, e, { course: .5, block: 1.4, hex: stone, cap: .12, lip: .02 });
   addQuad(b, [x0 + t, y - .2, z1 - t], [x1 - t, y - .2, z1 - t], [x1 - t, y - .2, z0 + t], [x0 + t, y - .2, z0 + t], 0x46594f);
-  for (let i = 0; i < 5; i++) addPolyFrustum(b, { cx: 5.6 + b.rng() * 3.6, cz: 14.1 + b.rng() * 2, y0: y - .2, y1: y - .17, r0: .3, r1: .28, sides: 6, hex: jitter(b, 0x5d7348, .1) });
+  for (let i = 0; i < 2; i++) addPolyFrustum(b, { cx: 2.2 + b.rng() * 2.6, cz: 3.9 + b.rng() * 1.5, y0: y - .2, y1: y - .17, r0: .3, r1: .28, sides: 6, hex: jitter(b, 0x6b6a4a, .1) });
 }
-// Shrine behind the anchae, and chimneys.
-range({ cx: 10.8, cz: -18.8, X: 2.8, Z: 2.3, F: 6.95, P: 2.2, R: 1.5, hip: false, front: 'bbb', back: 'www', left: 'w', right: 'w', porch: .5, over: .8, end: .6, raise: .25 });
-for (const [x, z, h] of [[-10.6, -9, 2.2], [-3.2, -15, 2.3], [10.4, -9.5, 2.1]]) { const g = ground(x, z); addBox(b, x - .32, x + .32, g - .3, g + h, z - .32, z + .32, clay); for (const k of [.6, 1.2]) addBox(b, x - .34, x + .34, g + k, g + k + .1, z - .34, z + .34, HUE.tile); addBox(b, x - .42, x + .42, g + h, g + h + .12, z - .42, z + .42, HUE.ridge); }
-
-{ const g = ground(-12.4, -14); addBox(b, -14.2, -10.8, g - .5, g + .4, -15.3, -13, stone); for (let i = 0; i < 6; i++) { const x = -13.6 + (i % 3) * 1.1 + (i > 2 ? .4 : 0), z = -14.8 + (i > 2 ? .95 : 0), r = .3 + b.rng() * .1; addPolyFrustum(b, { cx: x, cz: z, y0: g + .38, y1: g + .8, r0: r * .7, r1: r, sides: 7, hex: 0x4f3d33, capTop: false }); addPolyFrustum(b, { cx: x, cz: z, y0: g + .8, y1: g + 1.1, r0: r, r1: r * .7, sides: 7, hex: 0x574338 }); } }
+// Shrine in its own wall behind the anchae, and chimneys.
+range({ cx: 16, cz: -26.4, X: 2.6, Z: 2.3, F: 7.35, P: 2.2, R: 1.5, hip: false, front: 'bbb', back: 'www', left: 'w', right: 'w', porch: .5, over: .8, end: .6, raise: .25 });
+for (const [x, z, h] of [[-8, -20.5, 2.2], [1.5, -29.9, 2.3], [13.6, -19.4, 2.1]]) { const g = ground(x, z); addBox(b, x - .32, x + .32, g - .3, g + h, z - .32, z + .32, clay); for (const k of [.6, 1.2]) addBox(b, x - .34, x + .34, g + k, g + k + .1, z - .34, z + .34, HUE.tile); addBox(b, x - .42, x + .42, g + h, g + h + .12, z - .42, z + .42, HUE.ridge); }
+// Jar terrace by the left house's court.
+{ const g = ground(-12, -24); addBox(b, -13.8, -10.4, g - .8, g + .4, -25.4, -23, stone); for (let i = 0; i < 6; i++) { const x = -13.2 + (i % 3) * 1.1 + (i > 2 ? .4 : 0), z = -24.8 + (i > 2 ? .95 : 0), r = .3 + b.rng() * .1; addPolyFrustum(b, { cx: x, cz: z, y0: g + .38, y1: g + .8, r0: r * .7, r1: r, sides: 6, hex: 0x4f3d33, capTop: false }); addPolyFrustum(b, { cx: x, cz: z, y0: g + .8, y1: g + 1.1, r0: r, r1: r * .7, sides: 6, hex: 0x574338 }); } }
+addBox(b, 5.8, 6.2, 0, .4, 9, 9.4, stone); // buried, marks y = 0
 
 // The old ginkgo at (23, 13) is one of the game's own trees (meta treePts), so it turns yellow and drops its leaves with the season.
 await finishModel(b, id, { quantum: .002 });

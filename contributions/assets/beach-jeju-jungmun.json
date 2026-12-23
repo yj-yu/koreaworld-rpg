@@ -1,0 +1,19 @@
+{
+  "id": "beach-jeju-jungmun",
+  "kind": "landmark",
+  "name": "Seogwipo Jungmun Saekdal Surf Beach Plaza (서귀포 중문 색달 해수욕장 서핑광장)",
+  "files": [
+    "models/heroes/beach-jeju-jungmun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.413761,
+    33.244482
+  ],
+  "notes": "Jungmun Saekdal beach, Seogwipo: the way down the bank to the sand, with a long stair, a service house on a mapped 19 by 6 m outline, a terrace and a last flight of steps. A tourism listing gives a crescent of sand about 560 m long, mixed black, grey, red and white grains, toilets, parking, and surfing with a yearly competition (https://www.ktriptips.com/kor/tourspot/126449). That the mapped building is the beach service house is inferred from its place between the parking road and the sand. Its design, rooms, roof terrace, the stair line, the columnar basalt outcrop and all sizes are estimates. Shown as in December, with the shower room shut. Building outline: OpenStreetMap contributors (ODbL); ground from public elevation tiles."
+}

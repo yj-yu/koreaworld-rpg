@@ -1,0 +1,19 @@
+{
+  "id": "terminal-suncheon",
+  "kind": "landmark",
+  "name": "Suncheon Bus Terminal (순천 종합버스터미널)",
+  "files": [
+    "models/heroes/terminal-suncheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.491374,
+    34.947591
+  ],
+  "notes": "Suncheon Bus Terminal, Jangcheon 3-gil 13, which has served express and intercity buses together since 2008 (https://ko.wikipedia.org/wiki/%EC%88%9C%EC%B2%9C%EC%A2%85%ED%95%A9%EB%B2%84%EC%8A%A4%ED%84%B0%EB%AF%B8%EB%84%90). The building follows the mapped slab of 80 m by about 17 to 19 m and 12.5 m height. An aerial picture (Esri World Imagery), looked at for comparison only, gave the two parts with green waterproof roofs, the deeper head at the street end with white parapets and a blue metal roof, the narrow yard canopy and the slanted bays on a tan apron. No source names the slab itself; it was picked because the terminal bus stops stand 90 to 100 m away and it is the only large building in an open yard there. No front photograph could be opened, so three storeys, the tiled facade, windows, shop order, entrance side, signs, gate boards and the two unbranded coaches are estimated. Shop signs carry plain trade words."
+}

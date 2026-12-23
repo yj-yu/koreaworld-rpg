@@ -1,0 +1,19 @@
+{
+  "id": "rest-seomjingang",
+  "kind": "landmark",
+  "name": "Seomjingang Service Area (섬진강휴게소)",
+  "files": [
+    "models/heroes/rest-seomjingang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.770494,
+    34.984595
+  ],
+  "notes": "Seomjingang service area, Busan bound side of the Namhae Expressway, on the mapped building of 80.5 by 18.5 m at 34.98460 N, 127.77049 E. An aerial picture (Esri World Imagery), looked at for comparison only, gave the row of stepped blocks under green waterproof roofs, the recessed middle with a white stair tower, the white rimmed low wing at one end, the brown decked low wing at the other and the blue lean-to. Aju Business Daily (https://www.ajunews.com/view/20190902110926426) reports for this side a rooftop lookout to the Seomjin River with small tables, a restaurant on the second floor and an outside lift with its machinery in view, running up from the first floor. No front photograph could be opened, so storey heights, facades, window rhythm, the exact place of the lift, the deck and sunshade, shop order and signs are estimated."
+}

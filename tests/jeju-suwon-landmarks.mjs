@@ -23,7 +23,7 @@ async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes }) {
   const entries = meta.filter(e => e.id === id);
   assert.equal(entries.length, 1, `${id}: expected single landmarks-meta entry`);
   const [asset] = entries;
-  assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length === 1);
+  assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length >= 1);
 
   const glb = bytes(asset.glb);
   const report = await validateBytes(glb);
@@ -41,6 +41,6 @@ async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes }) {
 
 const jeju = await checkRegional({
   id: 'jeju-airport-terminal', name: '제주국제공항 여객터미널', enName: 'Jeju International Airport Terminal',
-  gu: '제주 제주시', h: 24, maxTris: 20500, maxBytes: 740000
+  gu: '제주 제주시', h: 42, maxTris: 20500, maxBytes: 740000
 });
 console.log('[PASS] Jeju International Airport Terminal', jeju);

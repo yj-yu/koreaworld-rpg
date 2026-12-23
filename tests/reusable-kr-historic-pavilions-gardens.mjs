@@ -165,7 +165,7 @@ assert.equal(catalog.batch, 'reusable-kr-historic-pavilions-gardens');
 assert.equal(catalog.testFile, 'tests/reusable-kr-historic-pavilions-gardens.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'historic-pavilions-gardens.json: landmarks must be an array');
 // Sites with their own model are checked by tests/leveled-landmarks.mjs.
-const own = Object.values(catalog.own || {});
+const own = Object.values({ ...catalog.own, ...catalog.standalone });
 assert.equal(catalog.landmarks.length + own.length, 15, `historic-pavilions-gardens.json: expected 15 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));

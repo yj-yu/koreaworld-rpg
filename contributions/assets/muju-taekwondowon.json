@@ -1,0 +1,19 @@
+{
+  "id": "muju-taekwondowon",
+  "kind": "landmark",
+  "name": "T1 Arena, Taekwondowon, Muju (무주 태권도원 T1경기장)",
+  "files": [
+    "models/heroes/muju-taekwondowon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.776515,
+    36.00962
+  ],
+  "notes": "T1 Arena of Taekwondowon in Muju, 4,571 seats (https://en.wikipedia.org/wiki/Taekwondowon), 18,107 square metres of floor (https://www.hankookilbo.com/news/article/201705180983265313), with the planted parking terrace and the white service block south of it. Plan, the three-lobed pinwheel roof, its solar panels, the deck planting, the paved crossing and the roof colours were compared by eye with a satellite view. The arena is about 100 m across. Its height of about 27 m above the plaza is estimated from its shadow and from the 29.5 m recorded on the map. No photograph of the front could be opened, so the glass drum, white fins, canopy, entrance position, terrace steps, name sign and the openings of the parking front are estimated, as is the use of the white block. Which floor lies at which level follows our terrain."
+}

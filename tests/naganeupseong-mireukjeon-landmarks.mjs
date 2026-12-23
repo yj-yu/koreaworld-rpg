@@ -24,7 +24,7 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes }) {
   assert.equal(entries.length, 1, `${id}: expected single landmarks-meta entry`);
   const [asset] = entries;
   assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length >= 1);
-  assert.equal(asset.yOff, -1.5, `${id}: expected yOff=-1.5`);
+  assert.ok(asset.yOff <= -1 && asset.yOff >= -6, `${id}: the plinth must be buried`);
 
   const manifest = JSON.parse(readFileSync(`contributions/assets/${id}.json`, 'utf8'));
   assert.equal(manifest.id, id);

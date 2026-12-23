@@ -18,6 +18,7 @@
 //   Who: buildings with a registered shop (streamer.shopsAt), low and mid rise. DUCT of those with an eating place, STACK of all.
 //   Where: only walls that are not a shop front and do not look out on a main street (signs hang there), seen from a road, on the first .75 m of a wall without windows (sideKit in
 //   alley-life.js keeps its windows further in) or on the pier between two window bays (bays read from facade-relief.js).
+//   One that would cross a shop board or a projecting sign is left out (wall-signs.js).
 //   Shares, sizes, colours and which wall are estimates (추정): no public data lists them. No gas cylinders: whether a street has a gas main is not known.
 //   Drawing: the shared street box pool, +0 draw calls, at most BACKS boxes (12 triangles each), nearest first. Nothing here is solid.
 import { hash, isBldg, pip, riser, segGrid, wallKit } from './alley-life.js';
@@ -25,6 +26,7 @@ import { boxPool } from './box-pool.js';
 import { FRAME, wallClass } from './facade-relief.js';
 import { wallReader } from './house-gates.js';
 import { shopFronts } from './shop-frames.js';
+import { signsRev, wallSigns } from './wall-signs.js';
 const R = 200, MAX = 700;
 // Convenience stores by name.
 export const isConv = name => /^(CU(?![A-Za-z])|GS25|GS 25|세븐일레븐|7-?ELEVEN|이마트24|emart24|미니스톱|씨스페이스|스토리웨이)|편의점/i.test(String(name || '').trim());
@@ -360,7 +362,8 @@ export function createShopBacks({ THREE }, scene, relief) {
         if (!q) return;
         const [x, z, nx, nz, w, , seen] = q, y = H(x + nx * .3, z + nz * .3), h = b.top - y;
         if (!(h > 4.6 && h < 26)) return;
-        used.push(q); out.push({ x, y, z, nx, nz, h, seen, duct: make === ductBoxes, B: make(w, h, seed) });
+        const B = make(w, h, seed);
+        used.push(q); out.push({ x, y, z, nx, nz, w, h, seen, duct: make === ductBoxes, B, tall: Math.max(...B.map(b => b[1] + b[4] / 2)) });
       };
       if (duct) hang(ductBoxes, .42);
       if (stack) hang(stackBoxes, .7);
@@ -368,8 +371,11 @@ export function createShopBacks({ THREE }, scene, relief) {
     return out;
   }
   function draw(px, pz) {
-    const near = [], all = [];
-    for (const t of tiles.values()) for (const q of t.list || []) { all.push(q); const d = Math.hypot(q.x - px, q.z - pz); if (d < BACK_R) near.push([d, q]); }
+    const near = [], all = [], signs = wallSigns(G().streamer);
+    for (const t of tiles.values()) for (const q of t.list || []) {
+      if (signs.hit(q.x, q.z, q.nx, q.nz, q.y + (q.duct ? 2.2 : 2.6), q.y + q.tall, q.w / 2 + .1)) continue; // behind a shop sign or in front of it
+      all.push(q); const d = Math.hypot(q.x - px, q.z - pz); if (d < BACK_R) near.push([d, q]);
+    }
     near.sort((a, b) => a[0] - b[0]);
     let n = 0;
     for (const [d, q] of near) {
@@ -403,7 +409,7 @@ export function createShopBacks({ THREE }, scene, relief) {
       if (r.done) { t.job = null; t.list = r.value; changed = true; }
       if (performance.now() - t0 > 2) { if (t.job) raf = requestAnimationFrame(pump); break work; }
     }
-    const next = Math.round(P.x / 8) + ',' + Math.round(P.z / 8);
+    const next = Math.round(P.x / 8) + ',' + Math.round(P.z / 8) + ',' + signsRev(st);
     if (changed || next !== key) { key = next; draw(P.x, P.z); }
     stats.ms = Math.max(stats.ms, performance.now() - t0);
   }

@@ -164,8 +164,9 @@ export function createCarjack(g) {
   }
   function solid(person) {
     roofCar = null; rollReck();
+    const stepping = tr()?.boarding?.stepping; // 문으로 오르내리는 버스는 밀어내지 않는다
     for (const ag of agents()) {
-      if (!ag.active || !ag.edge) continue;
+      if (!ag.active || !ag.edge || ag === stepping) continue;
       const m = ag.motion;
       if (abs(P.x - m[4]) > 20 || abs(P.z - m[6]) > 20) continue; // 먼 차는 크기 배열을 만들기 전에 거른다(solidBox도 hl + hw + 1 밖은 무시)
       const [hl, hw, h] = agDims(ag);

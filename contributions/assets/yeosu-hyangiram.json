@@ -1,0 +1,19 @@
+{
+  "id": "yeosu-hyangiram",
+  "kind": "landmark",
+  "name": "Hyangiram Hermitage, Yeosu (여수 향일암)",
+  "files": [
+    "models/heroes/yeosu-hyangiram.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.8038088,
+    34.5915965
+  ],
+  "notes": "Hyangiram hermitage on the cliff side of Geumosan. Wontongbojeon, the main hall, burnt in December 2009 and was dedicated again in May 2012 (https://encykorea.aks.ac.kr/Article/E0062977). The group follows the row of roofs seen from above (pictures looked at for shape only, nothing copied): main hall with its long side to the sea, a second tiled hall to the north, a narrow paved court on the sea side, a small tiled pavilion at its south end and a low hut with an orange roof behind. The mapped outline gives the size of the main hall. Bay counts, brackets, heights, the use of the pavilion as a bell pavilion, the use of the other buildings, the wall height and the boulders are estimates."
+}

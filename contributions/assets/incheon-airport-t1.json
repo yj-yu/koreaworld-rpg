@@ -2,18 +2,13 @@
   "id": "incheon-airport-t1",
   "kind": "landmark",
   "name": "Incheon International Airport Terminal 1 (인천국제공항 제1여객터미널)",
-  "files": [
-    "models/heroes/incheon-airport-t1.glb"
-  ],
+  "files": ["models/heroes/incheon-airport-t1.glb"],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [
-    126.4514,
-    37.4493
-  ],
-  "notes": "Procedural exterior shell for Incheon International Airport Terminal 1 (272 Gonghang-ro, Jung-gu, Incheon). Public height approximately 32 m (opened 2001, sweeping curved steel-and-glass wing roof with arched central departure hall, forecourt canopy, and illuminated terminal concourse). Plan dimensions, window divisions, cladding tones, and night lighting are estimated (approxFacade, approxDims, est: 1). Generated via scripts/gen-incheon-sejong-landmarks.mjs in meters, +Y up, base at Y=0, 2 draw calls, zero embedded textures."
+  "origin": [126.4503914, 37.4498274],
+  "notes": "Whole terminal 1 as one model: the crescent of two concentric arcs, 926 m across, and two radial piers. The plan follows the named building outline of Overture Maps (OpenStreetMap contributors, ODbL). Satellite pictures give the parts of the roof: the blue grey metal hall with raised joints and narrow skylights, the pale green concourse with a glazed strip and white portal frames in every bay, the sea green piers with a long centre skylight, and the open canopies over the forecourt roads. Heights, strut spacing, glazing, the open skylights over the public hall, the hall inside, boarding bridges and night lights are estimates. The footbridges to the transport centre are not modelled. The hall lines up with the walkable gate hall of public/airports. No names, logos or signs in the model."
 }

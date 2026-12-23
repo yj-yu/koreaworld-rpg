@@ -1,0 +1,19 @@
+{
+  "id": "ancient-yeongam-sijong-tumuli",
+  "kind": "landmark",
+  "name": "Yeongam Sijong Ancient Tombs (영암 시종 고분군)",
+  "files": [
+    "models/heroes/ancient-yeongam-sijong-tumuli.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.606252,
+    34.869964
+  ],
+  "notes": "Twin tombs of Naedong-ri, Sijong-myeon, Yeongam, Mahan mounds of the 5th to 6th century. Published size of tomb 1: about 53 m long, 33.6 m across and 4 to 7 m high, with tomb 2 square or round and tomb 3 smaller, to the east (https://www.segye.com/newsView/20190702511909, https://www.segye.com/newsView/20250707503841, https://encykorea.aks.ac.kr/Article/E0037508); address and coordinate from https://www.ktriptips.com/kor/tourspot/319575. The aerial picture (Esri World Imagery), looked at for comparison only, shows one grassy hill between the road and the parking place, about 52 m north of our old pivot, so the model moves there; tomb 1 follows the worn oval rise seen in it. The ground follows public elevation tiles. Estimated: the exact places of tombs 2 and 3, the ditches, the mound profiles, the path, rope fence, name stone, boards, lamps and benches. A summer photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=cdbaa9c2-49d4-4254-8901-bb3a0c803731, looked at for comparison only, shows broad grassy mounds with rounded tops, but not for certain which of the Sijong tombs, so it was not used."
+}

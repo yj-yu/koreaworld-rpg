@@ -1,0 +1,19 @@
+{
+  "id": "haenam-ttangkkeut-observatory",
+  "kind": "landmark",
+  "name": "Land's End Observatory, Haenam (해남 땅끝전망대)",
+  "files": [
+    "models/heroes/haenam-ttangkkeut-observatory.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.525085,
+    34.2948806
+  ],
+  "notes": "Ttangkkeut (Land's End) Observatory on Sajabong. One basement and nine storeys in the shape of a torch, in memory of the beacon fires (https://encykorea.aks.ac.kr/Article/E0017185). Rebuilt from aerial pictures (looked at for shape only, nothing copied): ship shaped deck with the bow to the north-west and a round stern to the south, broad stair between two planted pits, round shaft at the north end, wide white collar with a green roof under a glass dome, crescent wing with a green roof on the east. The height of 39.5 m and the 115 wish panels come from the earlier version. Deck height, storey bands, which side of the shaft is glass, the dome profile, the planting and the entrance are estimates. The estimated beacon mound of the earlier version is gone because the picture shows none on the deck."
+}

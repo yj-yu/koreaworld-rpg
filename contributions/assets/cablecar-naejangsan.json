@@ -1,0 +1,19 @@
+{
+  "id": "cablecar-naejangsan",
+  "kind": "landmark",
+  "name": "Jeongeup Naejangsan Cablecar (정읍 내장산 케이블카)",
+  "files": [
+    "models/heroes/cablecar-naejangsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.908552,
+    35.486742
+  ],
+  "notes": "The lower station of the Naejangsan cable car. An aerial view used for looking only gives the plan and the roofs: a square boarding hall under one blue metal roof with a pale verge, a lower east wing with a green painted flat roof, and a brown terrace with a grey and teal canopy behind it. The address and position come from tourism listings (https://www.ktriptips.com/kor/tourspot/650363, https://info.koreacharts.com/tour/650363/contents.html). The ropes leave south towards the ridge of Yeonjabong. Storeys, all heights, walls, ticket windows, the boarding bay, rope spacing and the cabin with its colour are estimated."
+}

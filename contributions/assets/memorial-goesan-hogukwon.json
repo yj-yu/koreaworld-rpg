@@ -1,0 +1,19 @@
+{
+  "id": "memorial-goesan-hogukwon",
+  "kind": "landmark",
+  "name": "Goesan National Cemetery (국립괴산호국원)",
+  "files": [
+    "models/heroes/memorial-goesan-hogukwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.77342,
+    36.777174
+  ],
+  "notes": "The cemetery at 159 Hoguk-ro, Mungwang-myeon, and its memorial hall Hyeonchunggwan with the civil affairs office, waiting room, ceremony hall and ritual rooms are documented, https://www.mpva.go.kr/gsnc/contents.do?key=1467 . The earlier pin stood 1.2 km away on a hillside. Position, heading and outline of the fan shaped hall, its two wings and the curved annex, the pale roof decks, the grey roof frame and the arched edge were compared with satellite imagery taken while the site was being finished, and with the mapped outline. Estimated: heights (about 13 m for the hall and 8 m for the others, read from shadows), storeys, all fronts, windows, wall stone, entrance, lettering, flagpoles and roof equipment, because no public photograph that may be used shows the building. The columbarium walls on the slopes to the south are not modelled."
+}

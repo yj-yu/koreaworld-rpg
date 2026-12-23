@@ -21,7 +21,7 @@ import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ROOF_PALETTE } from '../src/chunk-format.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { CIVIC_SQUARES } from '../public/props/civic-squares-data.js';
-import { mid, frontOf, RIM_H } from '../public/props/civic-squares.js';
+import { mid, frontOf, RIM_H, HALL_OWN } from '../public/props/civic-squares.js';
 
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')), O = manifest.origin;
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -83,7 +83,9 @@ const ctxOf = c => {
   return { tx: c.tx, tz: c.tz, bAt, rd, H };
 };
 const c = byKey.get(siteKeys[0]); assert.ok(c, 'regional chunk');
-const ctx = ctxOf(c), out = CM.civic(ctx), st = CM.civicSteps.last;
+// The old provincial office has its own model, so by default only the fountain is drawn; `hallOwn` empty checks the generic hall front.
+{ const o = CM.civic(ctxOf(c)), s = CM.civicSteps.last; assert.ok(HALL_OWN.has('gwangju-518') && !o.round.length && !s.columns && !s.steps && s.jets === 13 && s.rim === F.length / 2, 'fountain only beside the modelled hall'); }
+const ctx = { ...ctxOf(c), own: [], hallOwn: new Set() }, out = CM.civic(ctx), st = CM.civicSteps.last;
 assert.deepEqual(CM.civic(ctx), out, 'deterministic');
 for (const it of [...out.boxes, ...out.round]) assert.ok([it.x, it.y, it.z, it.yaw, ...it.s, ...it.col].every(Number.isFinite) && it.s.every(v => v > 0), 'finite');
 console.log(`[info] civic items ${JSON.stringify(st)}`);

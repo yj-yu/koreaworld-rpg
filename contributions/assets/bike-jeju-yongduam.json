@@ -1,0 +1,19 @@
+{
+  "id": "bike-jeju-yongduam",
+  "kind": "landmark",
+  "name": "Jeju Yongduam Bike Certification Center (제주 용두암 자전거길 인증센터)",
+  "files": [
+    "models/heroes/bike-jeju-yongduam.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.51208,
+    33.51581
+  ],
+  "notes": "Stamp centre of the Jeju Fantasy Bicycle Route at the Yongduam rest stop, Jeju City, start and finish of the 234 km ring with ten stamp points. The red stamp booth, the Jeju map board with a bicycle rack and the route sign follow a rider's page (https://koreabybike.com/, Yongduam highlight). The place and plan were read by eye from satellite imagery, used for comparison only: a worn concrete lookout on a spur over the rocks, a slab, a slatted pergola turned about 10 degrees, and red paving at the kerb of the coast road. No drawing or coordinate of the booth was found, so its place on the red paving is an estimate, as are the rack, sign, stone figure, benches, rails, walls and all heights. The information office of the older model was removed because nothing like it is visible there. The map board shows a simplified island outline."
+}

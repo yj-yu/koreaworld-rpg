@@ -19,4 +19,19 @@ float damp=stMix*(1.-.55*wSp);
 normal=normalize(normal-grade*(damp*inversesqrt(1.+6.*dot(grade,grade))));
 }
 /* /finishNormals */
+/* bay light */
+// Parking bay: turn the normal to the surface seen inside. Where the storey above keeps the sun off it, the normal is
+// laid square to the sun, so only the light of the sky and the street is left.
+if(dot(wBn,wBn)>.1){
+vec3 n=normalize(wT*wBn.x+vec3(0.,wBn.y,0.)-rN*wBn.z);
+#if NUM_DIR_LIGHTS>0
+vec3 toSun=directionalLights[0].direction;
+toSun=vec3(dot(viewMatrix[0].xyz,toSun),dot(viewMatrix[1].xyz,toSun),dot(viewMatrix[2].xyz,toSun));
+float street=dot(toSun,rN),lit=step(.03,street)*(1.-S(2.25,2.45,wBh.y+toSun.y*(wBh.z+.8)/max(street,.03)));
+vec3 off=n-toSun*max(dot(n,toSun),0.);
+n=normalize(mix(off+wT*.02,n,lit));
+#endif
+normal=normalize(mat3(viewMatrix)*n);
+}
+/* /bay light */
 if(abs(slatN)>.001)normal=normalize(normal+slatN*viewMatrix[1].xyz);

@@ -1,0 +1,19 @@
+{
+  "id": "ancient-jeju-gosanri-neolithic",
+  "kind": "landmark",
+  "name": "Jeju Gosanri Neolithic Site (제주 고산리 신석기 유적)",
+  "files": [
+    "models/heroes/ancient-jeju-gosanri-neolithic.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.166212,
+    33.304119
+  ],
+  "notes": "Gosan-ri Neolithic site, Hangyeong-myeon, Jeju: the information centre built in 2016 beside the coast road, at the published address and coordinates (https://www.ktriptips.com/kor/culture/2986689). The plan and roof colours follow an aerial picture (Esri World Imagery) looked at for comparison only: two taller blocks and two low roofs painted green, a pale concrete roof terrace, a flight to the road and a plain hall to the south. One photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c89e4e44-35c8-4a4e-b37e-1fa0c06a2bdc was looked at for comparison only; it confirms the two-storey face of basalt in wire baskets, the cream name letters with the blue strip, the three film-covered windows in black frames, the dark blue seamed metal block with two upper windows, the thin concrete canopies and the stone pier with driftwood. The window films are only hinted at with our own simple shapes. Estimated: all heights, the road side and back, the rooms under the terrace, the flight and the plain hall. No building is mapped there."
+}

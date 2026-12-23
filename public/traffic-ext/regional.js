@@ -2,6 +2,7 @@ import { createNightlife, NIGHT_TAXI, NIGHT_RANK, weekday } from './nightlife.js
 import { lunarPhase, suneungNow, summerPeak, holidayOf } from '../lib/kr-holidays.js';
 import { createTaxiDemand } from './taxi-demand.js';
 import { connectRamps, trafficDeck } from './ramp-traffic.js';
+import { gateZ } from './bus-doors.js';
 export { loadTransitPoints, TRANSIT_KIND } from './transit-points.js';
 // Regional (non-Seoul) street graph helpers for src/traffic/index.js, outside the main bundle (totalJS budget): the traffic manager loads this
 // module next to seoul-signals.bin (readySignals waits for both) and regional graphs wait for it. Self-contained (no imports from src).
@@ -652,7 +653,7 @@ export function busDoors(T, scene, agents, now = Infinity, inside = null) { // i
   let n = 0;
   for (const a of agents) {
     const m = a.motion;
-    if (!(a.isBus || a.hw) || a === inside || !a.active || !(m[2] > 0) || !a._dw || n + 2 > 64) continue;
+    if (!(a.isBus || a.hw) || a === inside || !a.active || !(m[2] > 0) || !a._dw || a._leaf || n + 2 > 64) continue; // _leaf: 가까운 버스는 bus-doors.js가 문짝을 접는다
     // A passenger can flag a bus as the doors are closing. The driver
     // keeps them open without restarting the scheduled boarding clock.
     const left = a.waitUntil > now ? Mmax(m[2], a.waitUntil - now) : m[2];
@@ -661,7 +662,7 @@ export function busDoors(T, scene, agents, now = Infinity, inside = null) { // i
     // forward (m[7], m[8]) = (sin yaw, cos yaw), right of travel (-cos, sin); box: x across the bus, y up, z along it
     const fx = m[7], fz = m[8], rx = -fz, rz = fx, hw = (a.hw ? FLANK_COACH : FLANK_BUS) + 0.008, w = DOOR_W * f;
     // a coach has one door, ahead of the front axle
-    for (const o of a.hw ? [a.len * 0.4] : [a.len * 0.36, -a.len * 0.04]) {
+    for (const o of a.hw ? [a.len * 0.4] : [gateZ(a, 0), gateZ(a, 1)]) {
       A.splice(0, 16, fz * DOOR_T, 0, -fx * DOOR_T, 0, 0, DOOR_H, 0, 0, fx * w, 0, fz * w, 0, m[4] + fx * o + rx * hw, m[5] + DOOR_Y + DOOR_H / 2, m[6] + fz * o + rz * hw, 1);
       doorIM.setMatrixAt(n++, M.fromArray(A));
     }

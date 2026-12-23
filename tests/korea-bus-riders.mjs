@@ -31,7 +31,7 @@ const step = (crowd, dt) => { for (const a of crowd) { if (a.ab) continue; if (a
   assert.equal(hidden.length, nb, 'every boarder is hidden, nobody else');
   assert.ok(!far.ab && !far._rd, 'a citizen 30 m away does not board');
   assert.ok(queue.filter(a => a.ab).length >= Math.min(nb, 3), 'the queue boards first');
-  for (const a of hidden) assert.ok(Math.hypot(a.x - -1.95, a.z - 11 * .36) < .3, 'boarded at the front door (kerb side, 0.7 m out)');
+  for (const a of hidden) assert.ok(Math.hypot(a.x - -.7, a.z - 4.2805) < .3, 'hidden only after stepping in through the front door');
   // given back once out of view and 30 s later, at their own place with their own wait
   seen.v = false;
   for (let k = 0; k < 40; k++) R.frame(1, t + k, [], crowd, ctx);
@@ -47,7 +47,7 @@ const step = (crowd, dt) => { for (const a of crowd) { if (a.ab) continue; if (a
   let calls = 0, out = 0, t = 0;
   for (let k = 0; k < 8; k++) {
     const b = bus(); b.slot = k; calls++;
-    for (let s = 0; s < 9; s += .1, t += .1) { b.motion[2] = 9 - s; R.frame(.1, t, [b], crowd, ctx); for (const a of crowd) if (a._rd === 2 && !a.ab && Math.hypot(a.x - -1.55, a.z - -.44) < .3) out++; step(crowd, .1); }
+    for (let s = 0; s < 9; s += .1, t += .1) { b.motion[2] = 9 - s; R.frame(.1, t, [b], crowd, ctx); for (const a of crowd) if (a._rd === 2 && !a.ab && Math.hypot(a.x - -.75, a.z - -.1515) < .3) out++; step(crowd, .1); }
     b.motion[2] = 0; R.frame(.1, t, [b], crowd, ctx);
   }
   const per = R.stats.perCall.map(c => c[1]);

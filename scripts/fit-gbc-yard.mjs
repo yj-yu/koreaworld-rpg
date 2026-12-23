@@ -25,6 +25,8 @@ export const local = (x,z) => [c*(x-X)-s*(z-Z),s*(x-X)+c*(z-Z)];
 // Each changed sample stays over 14 m behind the fence. A 10 m grid cell
 // projects to 10*(cos(.408)+sin(.408)) = 13.15 m along either local axis.
 // Both copies of a sample at the 1 km seam use the same row.
+// paint-yards-seoul.mjs lays bare soil (12) in the excavation, but not at these three points beside small structures.
+const SOIL = 12, unpainted = new Set(['7550,5910','7480,5930','7440,5990']);
 export function yardTile(input) {
   const t = decodeTerrainTile(input), {tx,tz,n,cell,x0,z0} = t;
   assert.ok(tx===7 && (tz===5 || tz===6) && n===105 && cell===10);
@@ -41,7 +43,7 @@ export function yardTile(input) {
       before.heights[i] = height/10;
       before.cover[i] = grass.has([a,z].toString()) ? 2 : 0;
       after.heights[i] = floorY;
-      after.cover[i] = 0;
+      after.cover[i] = unpainted.has([a,z].toString()) ? 0 : SOIL;
     });
   }
   const out = [before,after].map(row=>Buffer.from(encodeTerrainTile(row)));

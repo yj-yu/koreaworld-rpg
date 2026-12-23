@@ -93,9 +93,10 @@ try {
     assert.ok(glass.material.emissiveIntensity>day);
     lm.setTod({id:'noon'});
     close(glass.material.emissiveIntensity,day);
-    const ray = (p,dir) => {
-      const [hit]=new Raycaster(p,dir).intersectObjects(meshes);
+    const ray = (p,dir,gap=0) => {
+      const [hit,next]=new Raycaster(p,dir).intersectObjects(meshes);
       assert.ok(hit,'open face at '+p.toArray());
+      if(gap && next)assert.ok(next.distance-hit.distance>gap,'overlapping panels at '+p.toArray());
       return hit.point;
     };
     // The worker still owns the addresses and collision polygon. At eye
@@ -150,7 +151,91 @@ try {
       assert.ok(coll.push(actor,.35,actor.y));
       close(actor.distanceTo(pane),.36,.004);
       roof(23.61,z,4.36);
+      // The sill follows a crossfall. Sample both outer leaves just
+      // above the pavement and approach each reveal from the side.
+      for(const side of [-1,1]){
+        const low=point(21.5,z+side*2.65);
+        low.y=heightAt(low.x,low.z)+.015;
+        close(ray(low.clone().addScaledVector(dir,-.5),dir).distanceTo(low),0,.012);
+        const edge=point(21.42,z+side*2.83,1.55);
+        const along=new Vector3(s*side,0,c*side);
+        close(ray(edge.clone().addScaledVector(along,.15),along.negate()).distanceTo(edge),0,.012);
+      }
+      // Looking out from beneath the canopy, the sign has a back
+      // and a folded lower edge, including at the centre of each bay.
+      const back=ray(point(22,z,3.78),dir.clone().negate());
+      close(back.distanceTo(point(23.98,z,3.78)),0,.012);
+      close(ray(point(24.05,z,2.6),new Vector3(0,1,0)).y,e.y+3.56,.012);
     }
+    const sill=ray(point(21.65,1.12,.53),new Vector3(0,-1,0));
+    assert.ok(sill.y>heightAt(sill.x,sill.z)&&sill.y<e.y,'central sill misses the dip');
+    // The glass corner flares continuously above the street frontage.
+    const reach=h=>{
+      const p=point(-32,34.61,h);
+      return ray(p,new Vector3(c,0,-s)).distanceTo(p);
+    };
+    const a=reach(5.05),b=reach(13),d=reach(20.4);
+    assert.ok(a-b>.29&&b-d>.28,'flat or missing Neungdong-ro corner');
+    const up=new Vector3(0,1,0),down=new Vector3(0,-1,0);
+    // The soffit follows the slight angle of A's south edge. From just
+    // above the entrance canopy there must be no strip of sky.
+    for(const x of [22.5,23.5,24.5]){
+      close(ray(point(x,-4.49,6),up).y,e.y+21.42,.01);
+    }
+    // The corner of each landing support crosses the notched facade.
+    // A ray from below must meet the foot, not the slab 4.9 m above it.
+    for(const [u,v,h] of [[12.5,-31.4,175.8],[13.54,-29.4,175.8],
+      [-5.65,38.97,142.9],[-5.37,39.11,142.9]]){
+      close(ray(point(u,v,h-1),up).y,e.y+h,.01);
+    }
+    // From above, probe the two folded gables and the west lantern.
+    close(ray(point(11.89,-38.68,183),down).y,e.y+179.09,.05);
+    close(ray(point(-17.86,27.77,150),down).y,e.y+146.17,.05);
+    const head=u=>ray(point(u,34.61,25),down).y-e.y;
+    close(head(-29.84),22.32,.04);
+    assert.ok(head(-29.84)-head(-29.56)>.4,'flat lantern coping');
+    // Follow the outer glass down through each five-floor belt.
+    // On the short tower there are only 35 rows above the podium.
+    const courses=[[-3.4,-38.95,9,169.3],[9,46.15,7,136.4]];
+    for(const [x,z,n,top] of courses){
+      let above=190;
+      for(let k=n;k>0;k--){
+        const h=21.42+(top-21.42)*k/n;
+        close(ray(point(x,z,above),down).y,e.y+h,.012);
+        above=h-1;
+      }
+      close(ray(point(x,z,above),down).y,e.y+21.45,.012);
+    }
+    // Each safety shelf folds back under the lip of the landing pad.
+    for(const [,x,z,,h] of stops){
+      close(ray(point(x+11.3,z,h+2),down).y,e.y+h-.56,.012);
+      close(ray(point(x+11.3,z,h-2),up).y,e.y+h-.75,.012);
+    }
+    // Approach both returns of a north sill from the side.
+    for(const [x,dx] of [[-27.425,1],[-24.875,-1]]){
+      const along=new Vector3(c*dx,0,-s*dx);
+      const hit=ray(point(x-.2*dx,-41.77,5.97),along);
+      close(hit.distanceTo(point(x,-41.77,5.97)),0,.012);
+    }
+    // The corresponding sills and floor bands stop at the lobby.
+    // Check both the glass depth and the gap to the next face.
+    for(const z of [-6.83,6.83])for(const y of [5.03,5.99,8.98]){
+      const hit=ray(point(22,z,y),new Vector3(-c,0,s),.1);
+      close(hit.distanceTo(point(21.34,z,y)),0,.012);
+    }
+    // The folded glazing stays intact when the fine centre mullion
+    // drops out. Return to the close view before checking the pool.
+    const rib=()=>{
+      const p=point(-32,34.83,9.22);
+      return ray(p,new Vector3(c,0,-s)).distanceTo(p);
+    };
+    const near=rib();
+    lm.update(point(425,0));
+    for(const [x,z] of courses)close(ray(point(x,z,190),down).y,e.y+21.45,.012);
+    const pane=rib();
+    assert.ok(pane-near>.07 && pane-near<.12,'lantern mullion depth');
+    lm.update(e);
+    close(rib(),near);
     // The former 181 m roof must not span the space between the towers.
     for(const x of [-16,-7,0,10,18])roof(x,3,21.45);
     // A single exposed panel covers the length of the 25 m pool.

@@ -8,6 +8,9 @@ import { validateBytes } from 'gltf-validator';
 
 const bytes = path => readFileSync('public/' + path);
 const meta = JSON.parse(bytes('data/landmarks-meta.json')).meta;
+// Daejeon is built by scripts/regional-landmarks/chungcheong/big-buildings.mjs. tests/bespoke-landmarks.mjs checks its
+// registration, this file checks that trains, the road and passengers still get through the model as it was built.
+const daejeon = JSON.parse(readFileSync('scripts/regional-landmarks/bespoke/daejeon-station-ktx.json'));
 const worldStatic = JSON.parse(bytes('data/world-static.json'));
 const en = JSON.parse(bytes('i18n/en.json'));
 
@@ -47,21 +50,17 @@ const busan = await checkRegional({
   id: 'busan-station-ktx', name: '부산역 KTX 역사', enName: 'Busan Station KTX',
   gu: '부산 동구', h: 28, parts: 10, maxTris: 2500, maxBytes: 35000
 });
-const hall = await checkRegional({
-  id: 'daejeon-station-ktx', name: '대전역 KTX 역사', enName: 'Daejeon KTX Station',
-  gu: '대전 동구', h: 15.16, maxTris: 15000, maxBytes: 550000, parts: 50, calls: 3
-});
-const rail = meta.find(e=>e.id===hall.id);
+const rail = daejeon.meta;
 const registry = JSON.parse(readFileSync('data/asset-watermark-registry.json'));
-for (const {id} of [hall,busan]) {
+for (const {id} of [busan]) {
   const {glb} = meta.find(e=>e.id===id);
   const record = registry.assets.find(a=>a.path===glb);
   assert.ok(record?.mode === 'layer1+layer2' && record.matchedBits, id + ' geometry credit');
   assert.equal(createHash('sha256').update(bytes(glb)).digest('hex'), record.sha256);
 }
 const row = JSON.parse(bytes('props-ext/station-halls.json')).s.find(r=>r[12]===254986473);
-assert.equal(row[14],hall.id);
-assert.equal(rail.ry,Math.PI/8);
+assert.equal(row[14],rail.id);
+assert.ok(Math.abs(rail.ry-Math.PI/8)<1e-4,'station follows the tracks');
 const {lat,lon,kx,kz} = JSON.parse(bytes('chunks/manifest.json')).origin;
 // Project the actual decimetre rail tile into the rotated station frame.
 const cs = Math.cos(rail.ry), sn = Math.sin(rail.ry);
@@ -166,13 +165,13 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 // the old solid walls in the train path. Only support feet reach the ground
 // inside this span, and every foot must match a tested collision rectangle.
 const stationDoc = await io.read('public/' + rail.glb);
-const frame = stationDoc.getRoot().listNodes().find(n=>n.getName()===hall.id+'_panel');
+const frame = stationDoc.getRoot().listNodes().find(n=>n.getName()===rail.id+'_panel');
 const vertex = frame.getMesh().listPrimitives()[0].getAttribute('POSITION');
 const pillars = rail.coll.filter(([l,r])=>l>-48 && r<78);
 const feet = new Set();
-assert.ok(frame.getScale().every(v=>Math.abs(v-.004)<1e-8));
+const [unit] = frame.getScale();
 for(let i=0;i<vertex.getCount();i++){
-  const [x,y,z]=vertex.getElement(i,[]).map(v=>v*.004);
+  const [x,y,z]=vertex.getElement(i,[]).map(v=>v*unit);
   if(y>0 || x<=-47.96 || x>=77.96) continue;
   const k=pillars.findIndex(([l,r,a,b])=>x>=l-.04 && x<=r+.04 && z>=a-.04 && z<=b+.04);
   assert.ok(k>=0,'station mesh intrudes on the track bed');
@@ -190,4 +189,4 @@ for (const sign of [-1,1]) {
   assert.ok(blocked(sign*45,0) && blocked(0,sign*151), 'columns and hall');
   for(let z=-150; z<=150; z++) assert.ok(!blocked(sign*43,z), 'clear covered walkway');
 }
-console.log('[PASS] Regional KTX station landmarks', busan, hall, gwangmyeong);
+console.log('[PASS] Regional KTX station landmarks', busan, gwangmyeong);

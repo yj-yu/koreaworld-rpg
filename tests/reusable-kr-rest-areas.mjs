@@ -91,7 +91,7 @@ assert.equal(catalog.batch, 'reusable-kr-rest-areas');
 assert.equal(catalog.reusable, true);
 assert.equal(catalog.testFile, 'tests/reusable-kr-rest-areas.mjs');
 // Sites with their own model are checked by tests/leveled-landmarks.mjs.
-const own = Object.values(catalog.own || {});
+const own = Object.values({ ...catalog.own, ...catalog.standalone });
 assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length + own.length === 24, `Expected 24 rest area sites, got ${catalog.landmarks?.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));

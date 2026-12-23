@@ -1,10 +1,10 @@
 // Iksan Station, seen from the east plaza. The outline is the building record
 // in public/korea near 35.9403 N, 126.9462 E: 115 m along the tracks, a deeper
 // middle block and a shallow bow on the plaza side. Korean Wikipedia dates the
-// present station to 2013 to 2015. Facade materials, storey heights, roof
-// shape and bay widths are estimated. The hall front stands on ground that
+// present station to 2013 to 2015. The roof plan follows an
+// aerial view. Facade materials, storey heights and bay widths are estimated. The hall front stands on ground that
 // falls towards both ends, so the plinth is deep: G is the plaza level.
-import { BOTH, GLOW, HUE, addBox, addPolyFrustum, addQuad, addStrut, bar, curtainWall, finishModel, handrail, jitter, panel, paving, shade, startModel, wallFrame } from './lib/honam-kit.mjs';
+import { BOTH, GLOW, HUE, addBox, addPolyFrustum, addQuad, addStrut, addTri, bar, curtainWall, finishModel, handrail, jitter, panel, paving, shade, startModel, wallFrame } from './lib/honam-kit.mjs';
 import { signText } from './lib/hangul-mesh.mjs';
 import { addBlob } from './lib/heritage-park-kit.mjs';
 
@@ -82,26 +82,40 @@ for (let i = 0; i < 9; i++) { const u = -20 + i * 5, [x, , z] = bow(u, 0, CD - 1
   addPolyFrustum(b, { cx: x, cz: z, y0: G, y1: cy + .15, r0: .15, r1: .13, sides: 10, hex: white, capTop: false }); addPolyFrustum(b, { cx: x, cz: z, y0: G, y1: G + .4, r0: .22, r1: .2, sides: 10, hex: stone });
   for (const s of BOTH) addStrut(b, [x, G + 3.1, z], bow(u + s * 1.1, cy + .12, CD - 1), .05, metal); }
 
-// Roof over the hall: one thin shell, arched along the front, deep eaves.
-const RX = 43, RZ0 = -21, NX = 26, front = x => (Math.abs(x) < W + 1 ? bow(Math.asin(Math.max(-1, Math.min(1, x / (R + 2)))) * R, 0, 2.8)[2] : ZM + 2.4 + .4);
-const crown = x => G + 14.5 - 2.6 * (x / RX) ** 2, high = (x, t) => crown(x) - .9 * (1 - t) ** 2;
-const at = (x, t, dy = 0) => [x, high(x, t) + dy, RZ0 + (front(x) - RZ0) * t];
-const T = .6;
-for (let i = 0; i < NX; i++) { const x0 = -RX + i * 2 * RX / NX, x1 = x0 + 2 * RX / NX;
-  for (let k = 0; k < 4; k++) { const t = k / 4, v = (k + 1) / 4; addQuad(b, at(x0, v), at(x1, v), at(x1, t), at(x0, t), jitter(b, 0x8c9496, .03)); if (k === 3 || !k) addQuad(b, at(x0, t, -T), at(x1, t, -T), at(x1, v, -T), at(x0, v, -T), 0xb9bbb6); }
-  addQuad(b, at(x0, 1, -T), at(x1, 1, -T), at(x1, 1), at(x0, 1), white); addQuad(b, at(x1, 0, -T), at(x0, 0, -T), at(x0, 0), at(x1, 0), white);
-  for (let k = 0; k < 4; k++) addStrut(b, at(x0, k / 4, .03), at(x0, (k + 1) / 4, .03), .045, 0x747c7f);
-  // Clerestory between the wall head and the shell, front and back.
-  const f = line(0), z = x => (Math.abs(x) < W ? bow(Math.asin(x / R) * R)[2] : ZM);
-  const zs = [z(x0), z(x1)], P = (x, y, z) => [x, y, z], lit = i % 5 === 2, y0 = high(x0, .85) - T, y1 = high(x1, .85) - T;
-  addQuad(b, P(x0, TM, zs[0] - .3), P(x1, TM, zs[1] - .3), P(x1, y1 + .1, zs[1] - .3), P(x0, y0 + .1, zs[0] - .3), lit ? shade(HUE.glassPale, 1) : jitter(b, glass, .15), lit ? GLOW : 0);
-  addBox(b, x0 - .05, x0 + .05, TM, y0 + .1, zs[0] - .32, zs[0] - .16, dark);
-  addQuad(b, P(x1, TM, BACK), P(x0, TM, BACK), P(x0, high(x0, .05) - T + .1, BACK), P(x1, high(x1, .05) - T + .1, BACK), jitter(b, white, .04));
-  if (Math.abs(x0) < M) { const [p, q] = [at(x0, 1, -T), at(x0, .8, -T)]; addStrut(b, [p[0], p[1] - .1, p[2] - .3], [q[0], q[1] - .45, zs[0]], .07, metal); }
+// Roofs as the aerial view shows them: a white hall block with a square light
+// well between two lower white bays, beige flat roofs beyond, dark pitched strips
+// along the tracks. x runs north.
+const PALE = 0xb4bbbd, BEIGE = 0x9c917c, SLATE = 0x47454a, RB = BACK - .5;
+const flat = (x0, x1, z0, z1, y0, y1, hex, skin = white, w = 3) => {
+  for (const [n, half, off, a, c] of [['front', z1, 0, x0, x1], ['back', -z0, 0, -x1, -x0], ['right', x1, 0, -z1, -z0], ['left', -x0, 0, z0, z1]]) cassettes(wallFrame(n, half), a, c, y0, y1, { w, h: 1.6, hex: skin });
+  addBox(b, x0, x1, y1 - .5, y1 - .3, z0, z1, hex);
+  for (const [a, c, e, g] of [[x0 - .1, x1 + .1, z0 - .1, z0 + .3], [x0 - .1, x1 + .1, z1 - .3, z1 + .1], [x0 - .1, x0 + .3, z0, z1], [x1 - .3, x1 + .1, z0, z1]]) addBox(b, a, c, y1 - .35, y1 + .05, e, g, shade(skin, 1.05), 0, { bottom: true });
+};
+// Deck over the middle block and the bow behind a white fascia.
+addBox(b, -M, M, TM - .1, TM + .1, BACK, ZM, BEIGE);
+for (let i = 0; i < 14; i++) { const a = -HALF + i * HALF / 7, c = a + HALF / 7, p = bow(a, TM + .1), q = bow(c, TM + .1); addQuad(b, p, q, [q[0], TM + .1, ZM - .1], [p[0], TM + .1, ZM - .1], BEIGE); bar(b, bow, a, c, TM - .15, TM + .65, -.2, .75, white); }
+for (const s of BOTH) { bar(b, line(ZM), s < 0 ? -M : W - .2, s < 0 ? -W + .2 : M, TM - .1, TM + .65, -.3, .3, white); addBox(b, s * M - .2, s * M + .2, TM - .1, TM + .65, -8.4, ZM, white); }
+// Hall block and the two lower bays.
+const HX0 = -18.8, HX1 = 8.1, HT = G + 14.5;
+flat(HX0, HX1, RB, 5.6, TM + .1, HT, PALE);
+{ const f = wallFrame('front', 5.66), w = (HX1 - HX0 - 2) / 6; for (let i = 0; i < 6; i++) curtainWall(b, f, HX0 + 1 + i * w + .1, HX0 + 1 + (i + 1) * w - .1, TM + .9, HT - .9, { cols: 2, rows: 1, glass, frame: dark, lit: .3, d: .02, bar: .06, depth: .06 }); }
+for (const [x0, x1, y] of [[HX1, 18.9, G + 12.7], [-29.2, HX0, G + 12.7]]) flat(x0, x1, RB + 1, 3.6, TM + .1, y, PALE);
+// Light well, with its raised kerb and glazed bottom.
+{ const x = -5.4, z = -7.2, h = 2.9; addBox(b, x - h, x + h, HT - .3, HT - .22, z - h, z + h, 0x2f3b3d); for (const s of BOTH) { addBox(b, x + s * h - .2, x + s * h + .2, HT - .3, HT + .1, z - h, z + h, white); addBox(b, x - h, x + h, HT - .3, HT + .1, z + s * h - .2, z + s * h + .2, white); }
+  for (const k of [-1, 0, 1]) { addBox(b, x + k * 1.45 - .05, x + k * 1.45 + .05, HT - .22, HT - .12, z - h, z + h, metal); addBox(b, x - h, x + h, HT - .22, HT - .13, z + k * 1.45 - .05, z + k * 1.45 + .05, metal); } }
+// Dark ribbed roofs along the tracks, over the ends and the wings.
+for (const [x0, x1] of [[18.9, U], [-U, -29.2]]) {
+  const y0 = TM + .1, z0 = RB, z1 = -8.4, zr = (z0 + z1) / 2, y1 = y0 + 1.5;
+  for (const [n, half, a, c] of [['front', z1, Math.max(x0, x0 < 0 ? -U : x0), x1], ['back', -z0, -x1, -x0]]) cassettes(wallFrame(n, half - .3), a, c, TW, y0, { w: 3.6, h: 1.4, hex: metal });
+  const e = x0 > 0 ? x1 : x0, g = wallFrame(x0 > 0 ? 'right' : 'left', Math.abs(e) - .3); cassettes(g, x0 > 0 ? -z1 + .3 : z0 + .3, x0 > 0 ? -z0 - .3 : z1 - .3, TW, y0, { w: 3, h: 1.4, hex: metal });
+  for (let i = 0, n = Math.round((x1 - x0) / 2.6), w = (x1 - x0) / n; i < n; i++) { const a = x0 + i * w, c = a + w;
+    addQuad(b, [a, y0, z1], [c, y0, z1], [c, y1, zr], [a, y1, zr], jitter(b, SLATE, .07)); addQuad(b, [c, y0, z0], [a, y0, z0], [a, y1, zr], [c, y1, zr], jitter(b, SLATE, .07));
+    for (const z of [z0, z1]) addStrut(b, [a, y0 + .03, z], [a, y1 + .03, zr], .04, shade(SLATE, 1.25)); }
+  addBox(b, x0, x1, y1 - .05, y1 + .12, zr - .15, zr + .15, shade(SLATE, 1.2)); for (const z of [z0, z1]) addBox(b, x0, x1, y0 - .25, y0 + .12, z - .12, z + .12, white, 0, { bottom: true });
+  for (const x of [x0, x1]) { const t = [[x, y0, z1], [x, y0, z0], [x, y1, zr]]; addTri(b, ...(x === x1 ? t : t.reverse()), white); }
 }
-for (const s of BOTH) { const x = s * RX; for (let k = 0; k < 4; k++) { const q = [at(x, k / 4, -T), at(x, (k + 1) / 4, -T), at(x, (k + 1) / 4), at(x, k / 4)]; addQuad(b, ...(s < 0 ? q : q.reverse()), white); }
-  const m = s * M, q = [[m, TM, ZM - .3], [m, TM, BACK], [m, high(m, .05) - .5, BACK], [m, high(m, .9) - .5, ZM - .3]]; addQuad(b, ...(s > 0 ? q : q.reverse()), white); }
-bar(b, line(ZM), -M, -W, TM - .1, TM + .12, -.4, .3, white); bar(b, line(ZM), W, M, TM - .1, TM + .12, -.4, .3, white);
+// Plant on the beige roofs.
+for (const [x, z, w] of [[24, -4.5, 1.6], [31, -2, 2.2], [36, -5, 1.1], [-33, -4, 1.8], [-38, -1.5, 1.2]]) { addBox(b, x - w, x + w, TM + .1, TM + 1.5, z - 1.2, z + 1.2, 0x949b9b); for (let k = 0; k < 3; k++) addBox(b, x - w - .03, x + w + .03, TM + .4 + k * .33, TM + .52 + k * .33, z - 1.23, z + 1.23, 0x7d8485); }
 
 // Track side: plain panels, strip windows, service doors, a stair tower.
 { const f = wallFrame('back', -BACK);
@@ -109,9 +123,6 @@ bar(b, line(ZM), -M, -W, TM - .1, TM + .12, -.4, .3, white); bar(b, line(ZM), W,
   for (const s of BOTH) { const p = s < 0 ? -U : M, q = s < 0 ? -M : U; cassettes(f, p, q, G, TW, { w: 5.4, h: 1.8, hex: metal }); ribbon(f, p + 1.4, q - 1.4, G + 1.1, G + 2.7, 5); ribbon(f, p + 1.4, q - 1.4, G + 5, G + 6.8, 5); }
   for (let i = 0; i < 6; i++) { const u = -M + 6.75 + i * 13.5; ribbon(f, u - 5.6, u + 5.6, G + 6.4, G + 9.2, 6, .35); if (i % 2) ribbon(f, u - 5.6, u + 5.6, G + 1.2, G + 3, 6);
     else { bar(b, f, u - 2.6, u + 2.6, G + .1, G + 3.1, 0, .16, dark); for (let k = 0; k < 6; k++) panel(b, f, u - 2.4, u + 2.4, G + .2 + k * .47, G + .62 + k * .47, .17, 0x858c8d); bar(b, f, u - 3, u + 3, G + 3.3, G + 3.45, 0, 1.3, metal); } } }
-// Plant on the wing roofs.
-for (const s of BOTH) for (const [x, w] of [[45, 1.4], [50, 2]]) { addBox(b, s * x - w, s * x + w, TW + .5, TW + 1.9, -15.5, -12.5, 0x949b9b); for (let k = 0; k < 4; k++) addBox(b, s * x - w - .03, s * x + w + .03, TW + .75 + k * .27, TW + .86 + k * .27, -15.53, -12.47, 0x7d8485); }
-
 // Forecourt: slabs on a granite edge, steps at both ends, planters and lamps.
 const FZ = 21.5, FX = 25;
 addBox(b, -FX, FX, 0, G + .02, ZM, FZ, shade(stone, .9)); paving(b, -FX + .1, FX - .1, ZM + .1, FZ - .1, G + .045, { size: 2, hex: 0x9b978d, bed: false });

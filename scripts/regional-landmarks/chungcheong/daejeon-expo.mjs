@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHeritageBuilder, addBox } from '../../lib/heritage-park-kit.mjs';
-import { WALL, GLASS, LIT, rect, ellipse, outward, inset, flat, prism, parapet, windows, windowsAll, wallFrame, pane, rib, lathe, dome, tube, sheet, letters, stairs, flagpole, toWorld, finishSite } from '../../lib/modern-kit.mjs';
+import { WALL, GLASS, LIT, rect, ellipse, outward, inset, flat, prism, parapet, windows, windowsAll, wallFrame, pane, rib, lathe, dome, tube, sheet, letters, stairs, flagpole, toWorld, farBox, finishSite } from '../../lib/modern-kit.mjs';
+import { farFrom } from './far-from.mjs';
 
 const only = process.argv.slice(2), sites = {}, gu = '대전 유성구', enGu = 'Yuseong-gu, Daejeon';
 const { PI, cos, sin, min, max, abs, round, hypot } = Math;
@@ -27,23 +28,23 @@ sites['daejeon-hanbit-tower'] = async () => {
   const b = createHeritageBuilder({ seed: 93, emissive: [.9, .5, .52], waterOpts: { rough: .16, metal: .4 } });
   const stone = ['#c6bca3', '#bfb59c', '#cbc2ab', '#c2b89f', '#b9af97'], silver = '#c9cbc8', pale = '#dcdcd6', red = ['#74262f', '#822f38', '#692029'], F = PI / 2;
   // round plaza laid out as a sundial for the shadow of the tower: a dark ring, hour marks, light paving inside
-  lathe(b, 0, 0, [[23.4, -5], [23.4, .1], [22.8, .1], [18.2, .1], [0, .1]], ['#a19c92', '#a8a298', '#5f6062', '#b9ac9b'], { sides: 64, smooth: false });
+  lathe(b, 0, 0, [[23.4, -5], [23.4, .1], [22.8, .1], [18.2, .1], [0, .1]], ['#a19c92', '#a8a298', '#5f6062', '#b9ac9b'], { sides: 48, smooth: false });
   for (let i = 0; i < 12; i++) { const a = (i + .5) / 12 * 2 * PI, u = [cos(a), sin(a)], P = (r, w) => [r * u[0] - w * u[1], .13, r * u[1] + w * u[0]]; b.pushQuad(WALL, P(14.6, -.9), P(14.6, .9), P(16.4, .9), P(16.4, -.9), '#7f766b', [0, 1, 0]); }
   // shaft: tiers of stone courses with a small ledge between them, open in front where the recess widens step by step to the top
-  const Y = 44, tiers = [[0, 10.6, 10.4, 9.55, 1.75], [10.6, 20.8, 9.2, 8.4, 2.2], [20.8, 29.4, 8.1, 7.45, 2.65], [29.4, 38.4, 7.2, 6.75, 3.3]], N = 36;
+  const Y = 44, tiers = [[0, 10.6, 10.4, 9.55, 1.75], [10.6, 20.8, 9.2, 8.4, 2.2], [20.8, 29.4, 8.1, 7.45, 2.65], [29.4, 38.4, 7.2, 6.75, 3.3]], N = 26;
   const core = y => mix(9.35, 6, min(1, y / 38.4)), gapAt = (r, w) => Math.asin(w / r);
   let k = 0;
   for (const [y0, y1, r0, r1, w] of tiers) {
     const n = round((y1 - y0) / 1.45), h = (y1 - y0) / n, r = y => mix(r0, r1, (y - y0) / (y1 - y0));
     for (let c = 0; c < n; c++, k++) {
       const a = y0 + c * h, d = gapAt(r(a), w), tone = Array.from({ length: N }, () => stone[b.rng() * stone.length | 0]), o = { sides: N, a0: F + d, a1: F + 2 * PI - d };
-      lathe(b, 0, 0, [[r(a), a], [r(a + h - .11), a + h - .11], [r(a + h) - .03, a + h]], (j, i) => (j ? '#8f866f' : tone[(i + k % 2) >> 1]), { ...o, smooth: false });
+      lathe(b, 0, 0, [[r(a), a], [r(a + h - .11), a + h - .11], [r(a + h) - .03, a + h]], (j, i) => (j ? '#8f866f' : tone[i]), { ...o, smooth: false });
     }
     // cheeks of the recess and the ledge on top of the tier
     for (const s of [-1, 1]) { const P = (y, R, ww) => [s * ww, y, Math.sqrt(R * R - ww * ww)], q = [P(y0, r0, w), P(y0, core(y0), w), P(y1, core(y1), w), P(y1, r1, w)]; b.pushQuad(WALL, ...(s > 0 ? q.reverse() : q), '#b3a98f'); }
     const d = gapAt(r1, w); lathe(b, 0, 0, [[r1, y1], [5.6, y1]], '#aaa089', { sides: N, a0: F + d, a1: F + 2 * PI - d, smooth: false });
   }
-  lathe(b, 0, 0, [[10.6, -5], [10.6, .1]], '#a19c92', { sides: 40 });
+  lathe(b, 0, 0, [[10.6, 0], [10.6, .1]], '#a19c92', { sides: 26 });
   lathe(b, 0, 0, [[core(0), 0], [core(38.4), 38.4]], '#d2cab4', { sides: 8, a0: F - .42, a1: F + .42 });
   // red glass strip with a white grid: a narrow foot, then two panes wide up to the ring
   const strip = (y0, y1, w, fr, step, col = 2) => { const n = round((y1 - y0) / step), h = (y1 - y0) / n;
@@ -55,11 +56,11 @@ sites['daejeon-hanbit-tower'] = async () => {
   prism(b, rect(-2.1, 2.1, 8.4, 10.1), -1, 4.3, '#3b444a', { top: false }); for (const x of [-1.5, -.5, .5, 1.5]) b.pushQuad(LIT, [x - .44, .15, 10.14], [x + .44, .15, 10.14], [x + .44, 2.7, 10.14], [x - .44, 2.7, 10.14], '#6b7f88');
   letters(b, '한빛탑', { y: 3.15, z: 10.1, h: .72, hex: '#dcdcd6', depth: .1 });
   // neck of pale metal behind the ring
-  lathe(b, 0, 0, [[5.7, 38.4], [5.7, Y + 3]], '#b8b2a2', { sides: 32 });
+  lathe(b, 0, 0, [[5.7, 38.4], [5.7, Y + 3]], '#b8b2a2', { sides: 20 });
   // ring 32 m across: dark windows between white ribs round the outside, rose tinted metal below, silver on top
-  const R = 13.6, q = 2.55, T = 14, S = 60, face = (i, m) => { const d = abs(((i + .5) / S * 2 * PI - F)); return d < m; };
-  lathe(b, 0, 0, Array.from({ length: T + 1 }, (_, i) => { const a = -PI / 2 + i / T * 2 * PI; return [R + q * cos(a), Y + q * sin(a)]; }),
-    (t, i) => (t >= 2 && t <= 5 ? (i % 3 === 0 || face(i, .32) ? '#cfd0cb' : '#50605f') : t < 2 || t > 11 ? (i % 6 ? '#b7a192' : '#a18c7e') : i % 6 ? '#aeb4b4' : '#969d9e'), { sides: S, bucket: (t, i) => (t >= 2 && t <= 5 && i % 3 && !face(i, .32) ? (i % 9 === 4 ? LIT : GLASS) : WALL) });
+  const R = 13.6, q = 2.55, turn = [0, 1, 2, 3, 4, 5, 6, 7, 8.6, 10.3, 12, 14], T = turn.length - 1, S = 60, face = (i, m) => { const d = abs(((i + .5) / S * 2 * PI - F)); return d < m; };
+  lathe(b, 0, 0, turn.map(i => { const a = -PI / 2 + i / 14 * 2 * PI; return [R + q * cos(a), Y + q * sin(a)]; }),
+    (t, i) => (t >= 2 && t <= 5 ? (i % 3 === 0 || face(i, .32) ? '#cfd0cb' : '#50605f') : t < 2 || t > 9 ? (i % 6 ? '#b7a192' : '#a18c7e') : i % 6 ? '#aeb4b4' : '#969d9e'), { sides: S, bucket: (t, i) => (t >= 2 && t <= 5 && i % 3 && !face(i, .32) ? (i % 9 === 4 ? LIT : GLASS) : WALL) });
   for (const y of [Y - 1.3, Y + 1.85]) tube(b, Array.from({ length: 41 }, (_, i) => ring(R + Math.sqrt(q * q - (y - Y) ** 2) + .02, i / 20 * PI, y)), .11, silver, { sides: 3 });
   // two portholes and a white panel in the middle of its south side, two hanging fins below
   for (const s of [-1, 1]) { const z = Math.sqrt((R + 2.5) ** 2 - 2.6 ** 2) + .12, P = Array.from({ length: 14 }, (_, i) => [s * 2.6 + .95 * cos(i / 7 * PI), Y + .5 + .95 * sin(i / 7 * PI), z]); for (let i = 0; i < 14; i++) b.pushTri(GLASS, [s * 2.6, Y + .5, z], P[i], P[(i + 1) % 14], '#4a5d63');
@@ -71,7 +72,7 @@ sites['daejeon-hanbit-tower'] = async () => {
   // spire: four tiers and a needle, each set back a little, with their own strip of red glass on the south side
   const sp = [[Y + .6, 58.6, 4.35, 3.95], [58.6, 68.4, 3.6, 2.95], [68.4, 77.4, 2.65, 1.95], [77.4, 86.2, 1.65, .92], [86.2, 93, .62, 0]], metal = ['#c0b7a4', '#c9c0ae', '#b8af9c'];
   for (const [y0, y1, r0, r1] of sp) {
-    const n = max(1, round((y1 - y0) / 1.7)), P = Array.from({ length: n + 1 }, (_, i) => [mix(r0, r1, i / n), mix(y0, y1, i / n)]); const m = r0 > 1 ? 20 : 10;
+    const n = max(1, round((y1 - y0) / 1.7)), P = Array.from({ length: n + 1 }, (_, i) => [mix(r0, r1, i / n), mix(y0, y1, i / n)]); const m = r0 > 1 ? 16 : 8;
     lathe(b, 0, 0, P, (t, i) => metal[(t * 2 + (i >> 1)) % 3], { sides: m, smooth: false }); if (r1) lathe(b, 0, 0, [[r1, y1], [0, y1]], '#a79e8c', { sides: m, smooth: false });
   }
   const on = t => y => { const [y0, y1, r0, r1] = sp[t]; return mix(r0, r1, (y - y0) / (y1 - y0)) - .06; };
@@ -79,8 +80,10 @@ sites['daejeon-hanbit-tower'] = async () => {
   // a row of windows under the first setback
   for (let i = 0; i < 20; i++) { const a = (i + .5) / 20 * 2 * PI, d = .115; if (abs(a - F) < .3) continue; const P = (e, y) => ring(on(0)(y) + .12, a + e, y); b.pushQuad(i % 3 ? GLASS : LIT, P(d, 56.4), P(-d, 56.4), P(-d, 57.9), P(d, 57.9), '#475a5c'); }
   await finishSite(b, { id: 'daejeon-hanbit-tower', name: '대전 한빛탑', en: 'Daejeon Hanbit Tower', gu, enGu, lat: 36.376623, lon: 127.388066, ry: 0, night: 1.1,
+    farShapes: [farBox(0, 0, 13, 13, -2, 44, '#c3b49c'), farBox(0, 0, 25, 25, 41, 6, '#aab0b2'), farBox(0, 0, 7, 7, 47, 24, '#c9c4b8'), farBox(0, 0, 3, 3, 71, 21, '#d3d2cc')],
     footprint: ellipse(0, 0, 23.6, 23.6, 16), coll: [{ pts: ellipse(0, 0, 9.9, 9.9, 12).flat(), h: 38 }],
     notes: 'Documented: 93 m high, shaped after a Silla stone observatory, base of 1,993 granite blocks, middle observation platform reached by lift (https://aroundus.com/p/8338306-hanbit-tower, https://coord.info/WM531N, https://en.wikipedia.org/wiki/Expo_%2793). Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c1e3c24f-69c8-4d46-9b86-20b2bb8fd58e), which confirm the broad tapering stone shaft, the stepped recess with a strip of red glass, the ring with windows between white ribs and two portholes, and an upright spire in setback tiers. Position compared with satellite imagery: tip, ring and plaza centre lie on one line there, so the lean seen from above is only the slant of the view and the foot stands in the middle of the plaza, as mapped. Ring 32 m across. Estimated: level of the ring (44 m), radii and tier heights, block count shown, back of the shaft, doors, colours and night lighting. No imagery or logos.' });
+  farFrom('daejeon-hanbit-tower', 230);
   walkable('daejeon-hanbit-tower', 0, [{ pts: ellipse(0, 0, 23.4, 23.4, 20), h: .1 }]);
 };
 
@@ -90,7 +93,7 @@ sites['daejeon-expo-bridge'] = async () => {
   const E = 165, S = 50, conc = '#d6d6d0', dark = '#8b8983', steel = '#c9cdd0', red = '#c24a30', blue = '#3f87b8';
   const deck = x => mix(3.6, 5, (x + E) / (2 * E)) + 3 * (1 - (x / E) ** 2), n = 44, X = i => -E + 2 * E * i / n;
   const strip = (z0, y0, z1, y1, hex) => { // long face from (z0, y0) to (z1, y1), heights over the deck line, seen from the left of z0 to z1
-    for (let i = 0; i < n; i++) { const a = X(i), c = X(i + 1); b.pushQuad(WALL, [a, deck(a) + y0, z0], [c, deck(c) + y0, z0], [c, deck(c) + y1, z1], [a, deck(a) + y1, z1], hex); }
+    for (let i = 0; i < n; i += 2) { const a = X(i), c = X(i + 2); b.pushQuad(WALL, [a, deck(a) + y0, z0], [c, deck(c) + y0, z0], [c, deck(c) + y1, z1], [a, deck(a) + y1, z1], hex); }
   };
   // cross section: paved carriageway between two walks, edge beams and a steel box below
   strip(9, .18, 5.3, .18, '#8b7168'); strip(-5.3, .18, -9, .18, '#8b7168');
@@ -104,16 +107,16 @@ sites['daejeon-expo-bridge'] = async () => {
   for (const z of [-4.7, 4.7]) for (const c of [-92, -66, 66, 92]) for (let i = 0; i < 4; i++) { const x = c + (i - 1.5) * 2.6, y = deck(x); lathe(b, x, z, [[.3, y + .3], [.3, y + 4.6], [0, y + 4.75]], '#e4e4dd', { sides: 6 }); }
   // railings and lamps
   for (const z of [-8.85, 8.85]) {
-    for (const h of [.75, 1.3]) tube(b, Array.from({ length: n + 1 }, (_, i) => [X(i), deck(X(i)) + h, z]), h > 1 ? .06 : .035, steel, { sides: 3 });
-    for (let i = 0; i <= 100; i++) { const x = -E + 3.3 * i, y = deck(x); addBox(b, x - .05, x + .05, y + .18, y + 1.3, z - .05, z + .05, '#9aa0a5', 0, { top: false }); }
-    for (let i = 0; i <= 10; i++) { const x = -E + 6 + 31.8 * i, y = deck(x), s = -Math.sign(z); tube(b, [[x, y, z], [x, y + 4.6, z], [x, y + 5, z + s * .9]], .07, '#7d8489', { sides: 5 }); addBox(b, x - .16, x + .16, y + 4.9, y + 5.05, z + (s > 0 ? .7 : -1.6), z + (s > 0 ? 1.6 : -.7), '#efe9d8', LIT, { bottom: true }); }
+    for (const h of [.75, 1.3]) tube(b, Array.from({ length: n / 2 + 1 }, (_, i) => [X(i * 2), deck(X(i * 2)) + h, z]), h > 1 ? .06 : .035, steel, { sides: 3 });
+    for (let i = 0; i <= 100; i++) { const x = -E + 3.3 * i, y = deck(x); for (const [u, w] of [[.05, 0], [0, .05]]) b.pushQuad(WALL, [x - u, y + .18, z + w], [x + u, y + .18, z - w], [x + u, y + 1.3, z - w], [x - u, y + 1.3, z + w], '#9aa0a5'); } // two crossed blades
+    for (let i = 0; i <= 10; i++) { const x = -E + 6 + 31.8 * i, y = deck(x), s = -Math.sign(z); tube(b, [[x, y, z], [x, y + 4.6, z], [x, y + 5, z + s * .9]], .07, '#7d8489', { sides: 4 }); addBox(b, x - .16, x + .16, y + 4.9, y + 5.05, z + (s > 0 ? .7 : -1.6), z + (s > 0 ? 1.6 : -.7), '#efe9d8', LIT, { bottom: true }); }
   }
   // Two arches on slanting lines. Each springs from a pad in the river outside the deck, crosses over it and lands on the other
   // side: red over the north half, blue over the south half, both leaning on pads that stand close together in the west.
   const H = 36.8, y0 = 2.5, arches = [{ p: [-49.8, -17.3], q: [17.3, 17.1], hex: red, shade: '#96302a' }, { p: [56.5, -17], q: [-9, 16.5], hex: blue, shade: '#35478f' }];
   const at = ({ p, q }, t) => [mix(p[0], q[0], t), y0 + 4 * H * t * (1 - t), mix(p[1], q[1], t)];
   arches.forEach((a, k) => {
-    tube(b, Array.from({ length: 33 }, (_, i) => at(a, i / 32)), .95, a.hex, { sides: 8 });
+    tube(b, Array.from({ length: 29 }, (_, i) => at(a, i / 28)), .95, a.hex, { sides: 8 });
     const dir = Math.atan2(a.q[1] - a.p[1], a.q[0] - a.p[0]);
     for (const [e, s] of [[a.p, -1], [a.q, 1]]) { // rounded pad, longer away from the arch, with a steel shoe
       const c = [e[0] + s * .6 * cos(dir), e[1] + s * .6 * sin(dir)], O = [...ellipse(2.4, 0, 2.7, 2.7, 7, -PI / 2, PI / 2), ...ellipse(-2.4, 0, 2.7, 2.7, 7, PI / 2, PI * 1.5)].map(([u, v]) => [c[0] + u * cos(dir) - v * sin(dir), c[1] + u * sin(dir) + v * cos(dir)]);
@@ -134,7 +137,7 @@ sites['daejeon-expo-bridge'] = async () => {
     for (const z of [-9.2, 9.2]) addBox(b, s * E - .9, s * E + .9, -5, y + 2.6, z - .7, z + .7, '#b4afa5');
   }
   const pier = x => [x - 2.2, x + 2.2, -9.2, 9.2, 2.7], cols = [-127, -88, 88, 127].flatMap(x => [-3.6, 3.6].map(z => [x - .9, x + .9, z - .9, z + .9, 5]));
-  await finishSite(b, { id: 'daejeon-expo-bridge', lines: true, name: '대전 엑스포다리', en: 'Daejeon Expo Bridge', gu, enGu, lat: 36.37261, lon: 127.388033, ry: -PI / 2, night: 1.1, near: 2200,
+  await finishSite(b, { id: 'daejeon-expo-bridge', name: '대전 엑스포다리', en: 'Daejeon Expo Bridge', gu, enGu, lat: 36.37261, lon: 127.388033, ry: -PI / 2, night: 1.1, near: 2200,
     footprint: rect(-172, 172, -10, 10), coll: [pier(-50), pier(50), ...cols, ...[[-51, -17.9], [18.6, 17.8], [57.8, -17.7], [-10.4, 17.2]].map(([x, z]) => [x - 3.4, x + 3.4, z - 3.4, z + 3.4, 3.2])],
     notes: 'Documented: total length about 330 m, twin steel arches with a 100 m main span and 32 m rise, deck 18 m wide with 4.5 m walks, 100 suspender ropes (https://structurae.net/en/literature/journal-article/design-of-the-expo-bridge-daejon-korea), one red and one blue arch, footbridge (https://www.reportera.co.kr/travel/daejeon-expo-bridge-night-view-2/), position (https://aroundus.com/p/177487013-expo-bridge). Position, heading, the two arches on slanting lines with red in the north and blue in the south, their four pads, the painted deck and the row of anchors were compared with satellite imagery. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8c72ba7d-f361-4464-b720-b7140f94ca8f), which confirm the orange red and light blue arches, the net of white ropes, brick paving, white kerbs and groups of white posts on the kerbs. Estimated: number and place of the posts, height above water (the 32 m rise is taken from the deck), arch section, hanger layout, pier positions, deck level over the river plain, railings and lamps. The deck is walkable.' });
   walkable('daejeon-expo-bridge', -PI / 2, [{ pts: rect(-172, -E, -9, 9), h: r2(deck(-E)) }, { pts: rect(E, 172, -9, 9), h: r2(deck(E)) },

@@ -1,0 +1,19 @@
+{
+  "id": "marina-yeosu-ungcheon",
+  "kind": "landmark",
+  "name": "Yeosu Ungcheon Yi Sun-sin Marina (여수 웅천 이순신마리나)",
+  "files": [
+    "models/heroes/marina-yeosu-ungcheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.67314,
+    34.745462
+  ],
+  "notes": "Yi Sun-sin Marina, Ungcheon, Yeosu: the three storey clubhouse on its mapped outline of 456 square metres, a slim S-curve, with the dry boat park in front. Aerial views, used for comparison only, give the green flat roof, the white pergola frame over the front balconies, the green-roofed stair core and the boats laid up in rows parallel to the building. Wikipedia gives 102 berths ashore, a crane and a three storey building, in use since March 2016 (https://mdwiki.org/wiki/Yi_Sun-sin_Marina). A building register copy gives floor areas of 254.94, 366.86 and 370.9 square metres (https://safehomes.kr/risk-map/전라남도/여수시/웅천동/기타/building/이순신마리나/12041100243635), so the ground floor is shown partly open; that the west half is the open part is an estimate. Storey heights, cladding, windows, entrance, signs, the boat hoist and the single boats (12 of about 100) are estimates. Building outline: OpenStreetMap contributors (ODbL)."
+}

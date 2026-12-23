@@ -1,0 +1,19 @@
+{
+  "id": "hyanggyo-gwangju",
+  "kind": "landmark",
+  "name": "Gwangju Hyanggyo Confucian School (광주향교)",
+  "files": [
+    "models/heroes/hyanggyo-gwangju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.909102,
+    35.145958
+  ],
+  "notes": "Gwangju Hyanggyo in Gu-dong, founded in 1392, moved to its present site in 1488 after a flood, burnt in 1597 and rebuilt in 1600. Daeseongjeon on the hillside and the long Myeongnyundang below it follow the OpenStreetMap outlines and bearing, and the ground follows public elevation tiles. The list of buildings (two side shrines, two dormitories, inner gate, outer gate to the right of the lecture hall, a pavilion with nine steles beside the gate) comes from https://dh.aks.ac.kr/~heritage/wiki/index.php/광주향교 and https://www.ktriptips.com/kor/tourspot/127077. No source read gave bay counts, roof types or sizes: these, the places of the smaller buildings (dormitories behind the lecture hall), all heights, joinery, colours, walls, steps, name stone and trees are estimates. The name boards are written in Hangul here; the real boards are probably in Chinese characters."
+}

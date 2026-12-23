@@ -49,6 +49,13 @@
       ]
     }
   ],
+  "standalone": {
+    "ranch-gochang-farm": "highland-ranch",
+    "tea-jeju-seogwang": "tea-terrace",
+    "rural-suncheon-garden-east": "rural-eco-park",
+    "rural-hampyeong-eco-park": "rural-eco-park",
+    "ranch-jeju-songdang": "highland-ranch"
+  },
   "landmarks": [
     {
       "category": "rural-ranch-tea-garden",
@@ -223,120 +230,6 @@
     },
     {
       "category": "rural-ranch-tea-garden",
-      "variant": "highland-ranch",
-      "hero": {
-        "id": "ranch-gochang-farm",
-        "name": "고창 농촌테마목장",
-        "gu": "전북 고창군",
-        "lat": 35.4472,
-        "lon": 126.4535,
-        "h": 15.5,
-        "exclusionRadius": 22,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 10.48,
-      "meta": {
-        "id": "ranch-gochang-farm",
-        "r": 25,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.18,
-        "glb": "models/heroes/shared-kr-highland-ranch.glb",
-        "ry": -0.3,
-        "scale": 1,
-        "coll": [
-          [
-            -15,
-            -4,
-            -8.5,
-            2.5,
-            11
-          ],
-          [
-            7.5,
-            14.5,
-            -8.5,
-            -1.5,
-            15.5
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.4472,
-        126.4535,
-        26,
-        "고원목장 고창 농촌테마목장"
-      ],
-      "i18n": {
-        "고창 농촌테마목장": "Gochang Rural Theme Ranch",
-        "전북 고창군": "Gochang, Jeonbuk"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
-      "variant": "tea-terrace",
-      "hero": {
-        "id": "tea-jeju-seogwang",
-        "name": "제주 서광 녹차밭 다원",
-        "gu": "제주 서귀포시",
-        "lat": 33.3058,
-        "lon": 126.2895,
-        "h": 11.44,
-        "exclusionRadius": 22,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 146.24,
-      "meta": {
-        "id": "tea-jeju-seogwang",
-        "r": 25,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.18,
-        "glb": "models/heroes/shared-kr-tea-terrace-pavilion.glb",
-        "ry": 0.35,
-        "scale": 1.04,
-        "coll": [
-          [
-            -15.08,
-            -4.68,
-            -8.84,
-            1.56,
-            8.84
-          ],
-          [
-            6.76,
-            14.56,
-            -7.8,
-            0.52,
-            11.44
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        33.3058,
-        126.2895,
-        25,
-        "녹차다원 제주 서광 녹차밭 다원"
-      ],
-      "i18n": {
-        "제주 서광 녹차밭 다원": "Jeju Seogwang Green Tea Field Garden",
-        "제주 서귀포시": "Seogwipo, Jeju"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
       "variant": "rural-eco-park",
       "hero": {
         "id": "rural-yeongdong-wine",
@@ -451,120 +344,6 @@
     },
     {
       "category": "rural-ranch-tea-garden",
-      "variant": "rural-eco-park",
-      "hero": {
-        "id": "rural-suncheon-garden-east",
-        "name": "순천만 국가정원 동문광장",
-        "gu": "전남 순천시",
-        "lat": 34.92662,
-        "lon": 127.51012,
-        "h": 14.31,
-        "exclusionRadius": 23,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 6.19,
-      "meta": {
-        "id": "rural-suncheon-garden-east",
-        "r": 27,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-rural-eco-park.glb",
-        "ry": -0.15,
-        "scale": 1.06,
-        "coll": [
-          [
-            -17.49,
-            5.83,
-            -10.07,
-            2.65,
-            14.31
-          ],
-          [
-            9.01,
-            17.49,
-            -9.01,
-            3.18,
-            9.54
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.92662,
-        127.51012,
-        26,
-        "농촌공원 순천만 국가정원 동문광장"
-      ],
-      "i18n": {
-        "순천만 국가정원 동문광장": "Suncheonman National Garden East Gate Plaza",
-        "전남 순천시": "Suncheon, Jeonnam"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
-      "variant": "rural-eco-park",
-      "hero": {
-        "id": "rural-hampyeong-eco-park",
-        "name": "함평 자연생태공원",
-        "gu": "전남 함평군",
-        "lat": 35.137,
-        "lon": 126.5326,
-        "h": 13.77,
-        "exclusionRadius": 23,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 44.01,
-      "meta": {
-        "id": "rural-hampyeong-eco-park",
-        "r": 26,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-rural-eco-park.glb",
-        "ry": -0.45,
-        "scale": 1.02,
-        "coll": [
-          [
-            -16.83,
-            5.61,
-            -9.69,
-            2.55,
-            13.77
-          ],
-          [
-            8.67,
-            16.83,
-            -8.67,
-            3.06,
-            9.18
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.137,
-        126.5326,
-        26,
-        "농촌공원 함평 자연생태공원"
-      ],
-      "i18n": {
-        "함평 자연생태공원": "Hampyeong Natural Ecology Park",
-        "전남 함평군": "Hampyeong, Jeonnam"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
       "variant": "tea-terrace",
       "hero": {
         "id": "rural-taean-herb",
@@ -618,63 +397,6 @@
       "i18n": {
         "태안 허브농원": "Taean Herb Garden",
         "충남 태안군": "Taean, Chungnam"
-      }
-    },
-    {
-      "category": "rural-ranch-tea-garden",
-      "variant": "highland-ranch",
-      "hero": {
-        "id": "ranch-jeju-songdang",
-        "name": "제주 송당 목장 전망대",
-        "gu": "제주 제주시",
-        "lat": 33.46628,
-        "lon": 126.77517,
-        "h": 15.5,
-        "exclusionRadius": 22,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 223.31,
-      "meta": {
-        "id": "ranch-jeju-songdang",
-        "r": 25,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.18,
-        "glb": "models/heroes/shared-kr-highland-ranch.glb",
-        "ry": -0.2,
-        "scale": 1,
-        "coll": [
-          [
-            -15,
-            -4,
-            -8.5,
-            2.5,
-            11
-          ],
-          [
-            7.5,
-            14.5,
-            -8.5,
-            -1.5,
-            15.5
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        33.46628,
-        126.77517,
-        26,
-        "고원목장 제주 송당 목장 전망대"
-      ],
-      "i18n": {
-        "제주 송당 목장 전망대": "Jeju Songdang Ranch Observatory",
-        "제주 제주시": "Jeju City, Jeju"
       }
     }
   ],

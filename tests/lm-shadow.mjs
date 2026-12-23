@@ -87,6 +87,23 @@ assert.equal(n, wall.geometry.attributes.position.count + fins.geometry.attribut
   assert.equal(lms.parts, before + 1); assert.equal(size() - was, 36, 'fine parts must not cast');
   near.remove(fine); for (let i = 0; i < 400; i++) lms.update();
 }
+// A wide part goes in as cells: the sun draws those near its box only, and every triangle once.
+{
+  const wide = part(new THREE.PlaneGeometry(900, 900, 90, 90).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ side: THREE.BackSide })), all = wide.geometry.index.count;
+  scene.updateMatrixWorld(true); for (let i = 0; i < 400; i++) lms.update();
+  const b = root.children.find(o => o.name === 'lm-shadow-batch' && o.material.side === THREE.BackSide), light = new THREE.OrthographicCamera(-70, 70, 70, -70, 1, 400);
+  assert.equal(b.geometry.index.count, all);
+  const tri = a => { const s = new Set(); for (let i = 0; i < a.length; i += 3) s.add([a[i], a[i + 1], a[i + 2]].join()); return s; };
+  assert.deepEqual(tri(b.geometry.index.array), tri(wide.geometry.index.array), 'cells must keep every triangle');
+  const p = sun.target.position; light.position.set(p.x, 200, p.z); light.lookAt(p.x, 0, p.z); light.updateMatrixWorld(true); b.onBeforeShadow(renderer, b, null, light);
+  assert.ok(b.geometry.drawRange.count > 0 && b.geometry.drawRange.count < all / 3, `the sun draws ${b.geometry.drawRange.count} of ${all}`);
+  // Far from where the cells were sorted the order is made again.
+  sun.target.position.set(p.x + 300, 0, p.z); sun.target.updateMatrixWorld(true); for (let i = 0; i < 2000; i++) lms.update();
+  const c = root.children.find(o => o.name === 'lm-shadow-batch' && o.material.side === THREE.BackSide); assert.notEqual(c, b);
+  light.position.x += 300; light.updateMatrixWorld(true); c.onBeforeShadow(renderer, c, null, light);
+  assert.ok(c.geometry.drawRange.count > 0 && c.geometry.drawRange.count < all / 3);
+  sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld(true); near.remove(wide); for (let i = 0; i < 400; i++) lms.update();
+}
 // A part that moves twice goes back to casting by itself.
 wall.position.x += 1; scene.updateMatrixWorld(true);
 for (let i = 0; i < 400; i++) lms.update();

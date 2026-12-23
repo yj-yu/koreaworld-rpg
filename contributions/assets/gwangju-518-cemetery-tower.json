@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-518-cemetery-tower",
+  "kind": "landmark",
+  "name": "May 18th National Cemetery, Gwangju (국립5.18민주묘지)",
+  "files": [
+    "models/heroes/gwangju-518-cemetery-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.939316,
+    35.235704
+  ],
+  "notes": "May 18th National Cemetery, Gwangju: architecture only, from the entrance gate to the memorial tower. Published facts: the tower is 40 m high, two symmetrical square pillars in the form of old flagpole supports, holding an oval that stands for rebirth (https://dh.aks.ac.kr/~gwangju/wiki/index.php/%EA%B5%AD%EB%A6%BD5.18%EB%AF%BC%EC%A3%BC%EB%AC%98%EC%A7%80_%EC%B6%94%EB%AA%A8%ED%83%91, https://www.ktriptips.com/kor/tourspot/126425). An aerial photograph at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=452972f9-1bf8-4a7f-aba6-65580b11c182 was looked at for comparison only. It confirmed: two slender pale shafts that taper upwards, an angular elbow round a dark oval lying on its side at about seven tenths of the height, slanting tips, rough blocks at the foot, long low relief walls with green bronze panels and a dark tablet at each end, the black altar table with curved kerbs, and a paved square instead of a long stair. The entrance gate stands on its mapped outline of 33.7 by 11 m. Estimated: the depth of the shafts, all sizes read off the photograph, both gates with their roofs, bays and heights, the edges of the terrace. The reliefs and the two bronze figure groups are works of art and are left out; plain panels stand in their place. The graves and the halls are not part of the model."
+}

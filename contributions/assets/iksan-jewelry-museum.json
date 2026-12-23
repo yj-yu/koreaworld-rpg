@@ -1,0 +1,19 @@
+{
+  "id": "iksan-jewelry-museum",
+  "kind": "landmark",
+  "name": "Iksan Jewelry Museum (익산 보석박물관)",
+  "files": [
+    "models/heroes/iksan-jewelry-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.102594,
+    35.990698
+  ],
+  "notes": "Iksan Jewelry Museum in Wanggung, opened in 2002, with one basement and two storeys and 6,215 square metres (https://iksan.grandculture.net/iksan/toc/GC07501092). The museum describes its entrance building as a large pyramid and a second-floor passage to the hall of jewellery shops (https://www.jewelmuseum.go.kr/index.iksan?menuCd=DOM_000000101002000000). Plan, turning, roof forms and roof colours were compared by eye with a satellite view: a dark pyramid set at 45 degrees through a lower block with sloping glass corners, a green barrel roof, a rounded sea-green roof along the plaza, two cooling towers, a white bridge and a round hall with a pale flat roof. Heights are estimated from shadow lengths. That the round hall is the jewellery shop hall is concluded from the bridge. Walls, windows, doors, canopy, steps and the glass crystal are estimated. The hall sign is a plain trade name."
+}

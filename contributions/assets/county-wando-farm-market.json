@@ -1,0 +1,19 @@
+{
+  "id": "county-wando-farm-market",
+  "kind": "landmark",
+  "name": "Wando Traditional Market (완도전통시장)",
+  "files": [
+    "models/heroes/county-wando-farm-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.748241,
+    34.316117
+  ],
+  "notes": "Wando Traditional Market, Wando-eup, fair on days 5 and 10: 17 shops and 33 pitches, recently modernised (https://www.wando.go.kr/tour/sub.cs?m=263, https://www.ktriptips.com/kor/shopping/132081). The plan joins the mapped 42 by 16.5 m block (OpenStreetMap / Overture) with public satellite imagery, looked at for comparison only: white membrane vaults on three sides of a brown flat roof, a 26 m wide one along the south-west lane that turns the south corner in an arc, and a narrow one at the north-west end. The photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=9bc14b11-0aa2-41ca-9ba9-69203dc13f87 was looked at for comparison only: it shows the fair pitches with wooden folding tables, blue and white tent tops, yellow lines on asphalt, and blue letters on a white board at the market car park, not the vaults. Heights, columns, shop fronts, awnings, the places of the boards and the pitch count under the roof are estimates. The words on the shops are trade words, not real shop names."
+}

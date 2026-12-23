@@ -1,7 +1,9 @@
 // BEXCO first exhibition centre: three column-free halls under white arched roofs, a long curved glass gallery with
 // a glazed ridge roof on the square side, louvre trellis and a loading dock on the east side.
-// Plan read by eye from an aerial view, front from the photo at english.visitkorea.or.kr vcontsId=89982 (reference only).
-// Estimated: heights, bay widths, the sides not seen in the photo. x east, z south.
+// Plan read by eye from an aerial view. Front from the photos at english.visitkorea.or.kr vcontsId=89982 and
+// korean.visitkorea.or.kr cotid=c58c1fa3-7014-40cc-b1b0-fe85356e07c9 (looked at only): flat pale lattice screen above a pale
+// band, dark teal wall with blade lines and banners, square piers with one louvred canopy a bay.
+// Estimated: heights (scaled from the photo), bay widths, the sides not seen in the photos. x east, z south.
 import { createLeveled, surface, ribbon, tube, walls, GLASS, GLOW } from '../leveled-kit.mjs';
 import { prism } from './frame.mjs';
 
@@ -32,13 +34,13 @@ export function bexco() {
       const a = k / 14, c = (k + 1) / 14, w = .06 / 14 * 2; b.pushQuad(0, g(a, -3), g(c, -3), g(c, roofY(c) - 1.6), g(a, roofY(a) - 1.6), k % 2 ? PANEL : 0xb8bbba);
       b.pushQuad(GLASS, g(a + w, 13.5, .1), g(c - w, 13.5, .1), g(c - w, 18.5, .1), g(a + w, 18.5, .1), 0x4d6a78);
       for (const y of [15.1, 16.8]) b.pushQuad(0, g(a + w, y, .16), g(c - w, y, .16), g(c - w, y + .15, .16), g(a + w, y + .15, .16), WHITE);
-      tube(b, [g(a, -1, .25), g(a, roofY(a) - 1.8, .25)], .32, TRIM, { sides: 4 });
+      ribbon(b, [g(a, -1, .25), g(a, roofY(a) - 1.8, .25)], .5, TRIM, { across: [n[1], 0, -n[0]] });
       if (k % 3 === 1) { b.pushQuad(0, g(a + .012, 0, .12), g(c - .012, 0, .12), g(c - .012, 6.2, .12), g(a + .012, 6.2, .12), 0x6d7a84); for (let y = .8; y < 6; y += 1) d.pushQuad(0, g(a + .012, y, .15), g(c - .012, y, .15), g(c - .012, y + .07, .15), g(a + .012, y + .07, .15), 0x5a666e); }
       for (let y = 7.5; y < 13; y += 1.8) d.pushQuad(0, g(a, y, .03), g(c, y, .03), g(c, y + .06, .03), g(a, y + .06, .03), 0xa0a4a4);
     }
   }
   // East wall: panels, high windows, truck doors, and a trellis of white louvre tubes over it.
-  const NE = 30;
+  const NE = 24;
   surface(b, (s, t) => { const p = E(s); return [p[0], -3 + 25 * t, p[1]]; }, NE, 1, PANEL);
   for (let i = 0; i < NE; i++) {
     const a = (i + .1) / NE, c = (i + .9) / NE, q = (y0, y1, hex, k, o, to = b) => { const p = out(E, a, -o), r = out(E, c, -o); to.pushQuad(k, [p[0], y0, p[1]], [r[0], y0, r[1]], [r[0], y1, r[1]], [p[0], y1, p[1]], hex); };
@@ -55,39 +57,56 @@ export function bexco() {
     const s = [D0(0), D1(0)], t = [D0(1), D1(1)]; for (const [p, q] of [s, t]) b.pushQuad(0, [p[0], -2, p[1]], [q[0], -2, q[1]], [q[0], 7, q[1]], [p[0], 7, p[1]], 0xb3b0a7); }
 
   // Glass gallery. Section from the square: wall, white band, upper glass leaning in to a ridge, darker slope behind.
-  const N = 44, top = s => 25.5 + 7.5 * sin(PI * min(1, .08 + s * .62)), rid = s => { const p = FRONT(s), q = out(W, s, 6.5); return [lerp(p[0], q[0], .47), lerp(p[1], q[1], .47)]; };
+  const N = 48, top = s => 26 + 11 * sin(PI / 2 * min(1, s / .75)) ** 1.5 - 3 * (max(0, s - .75) / .25) ** 2, rid = s => { const p = FRONT(s), q = out(W, s, 6.5); return [lerp(p[0], q[0], .47), lerp(p[1], q[1], .47)]; };
   const at = (s, y, o = 0) => { const p = out(FRONT, s, o); return [p[0], y, p[1]]; };
   const S1 = .985;
-  surface(b, (s, t) => at(s * S1, 7 + 13 * t, .8 * t), N, 1, (u, v) => (Math.round(u * N) % 9 < 1 ? 0x3f5f66 : DEEP), GLASS);
-  surface(b, (s, t) => at(s * S1, 20 + 2 * t, 1.5), N, 1, WHITE); surface(b, (s, t) => at(s * S1, 20, 1.5 * t), N, 1, 0xa9aeae); surface(b, (s, t) => at(s * S1, 22, 1.5 - 2.4 * t), N, 1, 0xbfc1be);
-  const up = (s, t) => { const p = out(FRONT, s * S1, -.9), q = rid(s * S1), y1 = top(s); return [lerp(p[0], q[0], t), 22 + (y1 - 22) * sin(t * PI / 2) ** .85, lerp(p[1], q[1], t)]; };
-  surface(b, up, N, 5, (u, v) => v < .3 ? 0x93aca9 : 0x6f979b, GLASS);
+  const Y0 = 8.2, Y1 = 20, Y2 = 22.2, strip = (k, y0, y1, o, hex, n = 24, m = 0) => surface(k, (s, t) => at(s * S1, y0 + (y1 - y0) * t, typeof o === 'number' ? o : o(t)), n, 1, hex, m);
+  // Lower wall: dark teal panes, a little different one from the next, darker towards the foot.
+  const low = [[0x1f434b, 0x25505a, 0x1c3d45], [0x2b5a64, 0x336873, 0x28545e], [0x3a727c, 0x32666f, 0x427c84]];
+  for (let r = 0; r < 3; r++) { const y0 = lerp(Y0, Y1, r / 3), y1 = lerp(Y0, Y1, (r + 1) / 3); for (let i = 0; i < N; i++) b.pushQuad(GLASS, at(i / N * S1, y0, 0), at((i + 1) / N * S1, y0, 0), at((i + 1) / N * S1, y1, 0), at(i / N * S1, y1, 0), low[r][(i * 7 + r * 5 + (i >> 2)) % 3]); }
+  // Pale panel band between the two glass walls.
+  strip(b, Y1, Y2, 1.5, 0xccc8c2); strip(b, Y1, Y1, t => 1.5 * t, 0x8f9696); strip(b, Y2, Y2, t => 1.5 - 2.4 * t, 0xbfc1be);
+  strip(d, Y1 + 1.08, Y1 + 1.13, 1.53, 0xa39f99); for (let i = 1; i < N * 2; i++) { const s = i / N / 2 * S1, k = .02 / 238; d.pushQuad(0, at(s - k, Y1, 1.53), at(s + k, Y1, 1.53), at(s + k, Y2, 1.53), at(s - k, Y2, 1.53), 0xa39f99); }
+  // Upper screen: one flat slope of clear glass to the ridge, daylight seen through it.
+  const up = (s, t) => { const p = out(FRONT, s * S1, -.9), q = rid(s * S1); return [lerp(p[0], q[0], t), lerp(Y2, top(s), t), lerp(p[1], q[1], t)]; };
+  const sky = [0x93aca6, 0x9cb2a8, 0x8ba5a1, 0xa7b7a6, 0x97afa6];
+  for (let j = 0; j < 3; j++) for (let i = 0; i < N; i++) b.pushQuad(GLASS, up(i / N, j / 3), up((i + 1) / N, j / 3), up((i + 1) / N, (j + 1) / 3), up(i / N, (j + 1) / 3), sky[(i * 3 + j * 4 + (i * j >> 2)) % 5]);
   const back = (s, t) => { const p = rid(s * S1), q = out(W, s * S1, 6.5); return [lerp(p[0], q[0], t), lerp(top(s), 22.6, t), lerp(p[1], q[1], t)]; };
   surface(b, back, N, 2, 0x2c4d54, GLASS);
   // White fascia strip between the gallery and the halls, then a stone terrace at the south hall.
   surface(b, (s, t) => { const u = s * .66, p = out(W, u, 7 - 7 * t); return [p[0], 23.6, p[1]]; }, 24, 1, 0xdcdad4); surface(b, (s, t) => { const u = s * .66, p = out(W, u, 7); return [p[0], 21.6 + 2 * t, p[1]]; }, 24, 1, WHITE);
   surface(b, (s, t) => { const u = .66 + s * .34, p = out(W, u, 6.6 - 6.6 * t); return [p[0], 21.4, p[1]]; }, 12, 1, 0xa3917c);
   surface(b, (s, t) => { const p = W(s); return [p[0], 20 + 2.6 * t, p[1]]; }, 24, 1, WHITE);
-  // Ridge rail, ribs, transoms.
-  tube(b, Array.from({ length: N + 1 }, (_, i) => up(i / N, 1)).map(p => [p[0], p[1] + .15, p[2]]), .3, WHITE, { sides: 4 });
-  for (let i = 0; i <= N; i++) { const s = i / N; ribbon(i % 2 ? d : b, [0, .25, .5, .75, 1].map(t => { const p = up(s, t); return [p[0], p[1] + .12, p[2]]; }), .16, 0xb7c6c6, { across: [.5, 0, .85] }); ribbon(i % 2 ? d : b, [0, .5, 1].map(t => { const p = back(s, t); return [p[0], p[1] + .1, p[2]]; }), .14, 0x5f7d82, { across: [.5, 0, .85] }); }
-  for (let k = 1; k < 9; k++) ribbon(k % 2 ? d : b, Array.from({ length: 23 }, (_, i) => { const p = up(i / 22, k / 9); return [p[0], p[1] + .1, p[2]]; }), .12, 0xb7c6c6);
-  for (let y = 8.4; y < 20; y += 1.45) ribbon(d, Array.from({ length: 23 }, (_, i) => at(i / 22 * S1, y, .8 * (y - 7) / 13 + .12)), .12, 0x7f9499);
-  for (const y of [9.8, 14.2, 18.4]) ribbon(b, Array.from({ length: 23 }, (_, i) => at(i / 22 * S1, y, .8 * (y - 7) / 13 + .2)), .3, 0x91a5a8);
-  for (let i = 0; i <= N; i++) { const s = i / N * S1; tube(i % 2 ? d : b, [at(s, 6.6, .3), at(s, 20, 1.1)], .13, 0xa9b6b8, { sides: 3 }); }
-  // Ground floor behind a colonnade with glazed canopies.
-  const C0 = .06, C1 = .94, M = 30, c = (i, o, y) => at(lerp(C0, C1, i / M), y, o);
-  surface(b, (s, t) => at(s * S1, -3 + 9.9 * t, -1.6), 30, 1, 0x8b9193);
-  surface(b, (s, t) => at(s * S1, 6.6 + .8 * t, .9), 30, 1, WHITE); surface(b, (s, t) => at(s * S1, 6.6, -1.6 + 2.5 * t), 30, 1, 0x9da2a5);
+  // White edge along the top of the screen, its lattice, ribs of the slope behind.
+  { const e = (s, h, g) => { const p = up(s, 1), q = up(s, 0), l = hypot(p[0] - q[0], p[2] - q[2]) || 1; return [p[0] + (q[0] - p[0]) / l * g, p[1] + h, p[2] + (q[2] - p[2]) / l * g]; };
+    surface(b, (s, t) => e(s, -.55 + 1.5 * t, .7), N, 1, 0xd8d5d0); surface(b, (s, t) => e(s, .95, .7 - 1.5 * t), N, 1, 0xd8d5d0); surface(b, (s, t) => e(s, .95 - 1.5 * t, -.8), N / 2, 1, 0xb9b8b3); }
+  const lift = (p, y = .14) => [p[0], p[1] + y, p[2]], LAT = 0xc6cdc4, rib = { across: [.5, 0, .85] };
+  for (let i = 0; i <= N; i++) { const s = i / N; ribbon(b, [lift(up(s, 0)), lift(up(s, 1))], i % 2 ? .16 : .34, i % 2 ? LAT : 0x7f8f8c, rib); if (i < N) for (const f of [.33, .67]) ribbon(d, [lift(up(s + f / N, 0)), lift(up(s + f / N, 1))], .08, LAT, rib); if (i % 2 === 0) ribbon(b, [0, 1].map(t => lift(back(s, t), .1)), .16, 0x5f7d82, rib); }
+  for (let k = 1; k < 10; k++) ribbon(k % 3 ? d : b, Array.from({ length: 25 }, (_, i) => lift(up(i / 24, k / 10), .18)), k % 3 ? .12 : .22, k % 3 ? LAT : 0x93a29b);
+  // Blade lines across the lower wall, posts, and the plain event banners hung before it.
+  for (let k = 1; k < 12; k++) { const y = lerp(Y0, Y1, k / 12), main = k % 2 === 0; ribbon(main ? b : d, Array.from({ length: 25 }, (_, i) => at(i / 24 * S1, y, .5)), main ? .2 : .12, main ? 0x8b9791 : 0x6d7f7b); if (main) ribbon(d, Array.from({ length: 25 }, (_, i) => at(i / 24 * S1, y + .1, .3)), .4, 0x98a39c, { across: [.83, 0, -.55] }); }
+  for (let i = 0; i <= N; i++) ribbon(b, [at(i / N * S1, Y0, .12), at(i / N * S1, Y1, .12)], .2, 0x57757a, { across: [.5, 0, .85] });
+  // Ground floor: pale lintel, square piers, recessed doors, stone panels and dark glass by turns.
+  const C0 = .05, C1 = .95, M = 24, c = (i, o, y) => at(lerp(C0, C1, i / M), y, o), slot = (i, a, z, y0, y1, o, hex, m = 0, k = b) => k.pushQuad(m, c(i + a, o, y0), c(i + z, o, y0), c(i + z, o, y1), c(i + a, o, y1), hex);
+  strip(b, -3, 6.9, -1.6, 0x77787a, 30); strip(b, 6.7, Y0, .9, 0xc4c0ba); strip(b, 6.7, 6.7, t => -1.6 + 2.5 * t, 0x8b8f91); strip(b, Y0, Y0, t => .9 - .9 * t, 0xb9b8b3); strip(d, 7.42, 7.47, .93, 0x9c9893);
+  const beam = (i, j, o0, o1, y0, y1, h, hex, k = b) => { k.pushQuad(0, c(i, o0, y0), c(j, o1, y1), c(j, o1, y1 + h), c(i, o0, y0 + h), hex); };
   for (let i = 0; i < M; i++) {
-    b.pushQuad(i % 3 === 1 ? GLOW : GLASS, c(i + .1, -1.5, .15), c(i + .9, -1.5, .15), c(i + .9, -1.5, 4.6), c(i + .1, -1.5, 4.6), i % 3 === 1 ? 0x9c8f78 : 0x3d555c);
-    b.pushQuad(GLASS, c(i, .9, 6.5), c(i + 1, .9, 6.5), c(i + 1, 8.6, 5.7), c(i, 8.6, 5.7), 0x8fa9ae, [0, 1, 0]);
-    b.pushQuad(0, c(i, 8.6, 5.35), c(i + 1, 8.6, 5.35), c(i + 1, 8.6, 5.85), c(i, 8.6, 5.85), WHITE);
-    for (const o of [3.4, 6]) ribbon(b, [c(i, o, 6.35 - (o - .9) * .1), c(i + 1, o, 6.35 - (o - .9) * .1)], .22, 0xb4babb);
+    const kind = [1, 0, 2, 1, 0, 1, 2, 0][i % 8];
+    if (kind === 2) { slot(i, .07, .93, 0, 5.6, -1.5, 0xaa9d8c); for (const y of [1.4, 2.8, 4.2]) slot(i, .07, .93, y, y + .05, -1.46, 0x8d8172, 0, d); for (const a of [.35, .64]) slot(i, a, a + .006, 0, 5.6, -1.46, 0x8d8172, 0, d); }
+    else { slot(i, .07, .93, .1, 5.6, -1.5, 0x2b444a, GLASS); for (const y of [2.5, 4]) slot(i, .07, .93, y, y + .14, -1.42, 0x8a8f8e); for (const a of [.07, .28, .5, .72, .92]) slot(i, a, a + .014, .1, 5.6, -1.4, 0x8a8f8e);
+      if (kind === 1) { slot(i, .29, .71, .1, 2.5, -1.45, 0xb29a72, GLOW); for (const a of [.39, .6]) slot(i, a, a + .012, .1, 2.5, -1.38, 0x4f5450); } }
+    // Canopy: thin deck tipped up to the square, edge beams, slats and tie posts on top.
+    b.pushQuad(0, c(i + .05, .9, 6.1), c(i + .95, .9, 6.1), c(i + .95, 7.4, 6.95), c(i + .05, 7.4, 6.95), 0x9aa3a8, [0, 1, 0]);
+    beam(i + .03, i + .97, 7.4, 7.4, 6.8, 6.8, .42, 0xb4babc); for (const a of [.05, .95]) beam(i + a, i + a, .9, 7.4, 5.9, 6.7, .45, 0x8f989c);
+    for (const o of [2.2, 3.5, 4.8, 6.1]) beam(i + .05, i + .95, o, o, 6.32 + (o - .9) * .131, 6.32 + (o - .9) * .131, .3, o > 4 ? 0x7f8a90 : 0x8b969b);
+    for (const a of [.3, .7]) { beam(i + a, i + a, .9, 6.6, 7.9, 7.25, .1, 0xc3c7c8); beam(i + a - .006, i + a + .006, 6.6, 6.6, 6.9, 6.9, .8, 0xc3c7c8); }
+    for (const a of [.2, .35, .5, .65, .8]) beam(i + a, i + a, .9, 7.3, 5.95, 6.75, .16, 0xaab1b4, d);
   }
-  for (let i = 0; i <= M; i++) { tube(b, [c(i, 1.2, -1), c(i, 1.2, 5.6)], .42, 0x8d9192, { sides: 6 }); tube(b, [c(i, 1.2, 5.4), c(i, 8.6, 5.55)], .15, 0xb4babb, { sides: 3 }); for (const t of [.35, .7]) ribbon(d, [c(min(M, i + t), .9, 6.52), c(min(M, i + t), 8.5, 5.74)], .09, 0xc3c8c8, { across: [.5, 0, .85] }); tube(d, [c(i, 1.2, 3.6), c(i, 6, 5.6)], .09, 0xb4babb, { sides: 3 }); }
+  for (let i = 0; i <= M; i++) { const w = .55 / 9, q = [[-w, 1], [w, 1], [w, 2.2], [-w, 2.2]].map(([a, o]) => { const p = c(i + a, o, 0); return [p[0], p[2]]; }); prism(b, q, -3, 6.7, 0x98928b, { top: false }); }
+  // Banners: plain cloth in the colours of the photo, without lettering.
+  for (const [i, hex, foot] of [[3, 0x2f5f94, 0x86a6bd], [5, 0x283f70, 0x54658c], [8, 0xcfc9a6, 0x4f8fa6], [10, 0xa9bccb, 0xb7a07c], [12, 0x3f8da6, 0xb9a583], [14, 0x2f76a6, 0xd3c9a0], [17, 0x2f5f94, 0x8fb0c4], [19, 0x8d3f49, 0xc9b79a]]) { slot(i, .16, .84, 11.6, 17.4, .85, hex); slot(i, .16, .84, 9.3, 11.6, .85, foot); slot(i, .14, .86, 17.4, 17.55, .86, 0xb9bfc0); slot(i, .14, .86, 9.15, 9.3, .86, 0xb9bfc0); for (const a of [.16, .84]) ribbon(d, [c(i + a, .85, 17.5), c(i + (a < .5 ? a - .15 : a + .15), .9, 20)], .04, 0xc3c8c8); }
   // Ends of the gallery.
-  for (const [s, k] of [[0, 0], [1, 1]]) { const u = s * S1, f = [at(u, -2, -1.6), at(u, 20, .8), at(u, 22, -.9), ...[.35, .7, 1].map(t => up(s, t)), back(s, .5), back(s, 1), (p => [p[0], -2, p[1]])(out(W, u, 6.5))]; for (let i = 1; i + 1 < f.length; i++) b.pushTri(GLASS, f[0], f[i], f[i + 1], k ? 0x4f7a82 : 0x42656d);
+  for (const [s, k] of [[0, 0], [1, 1]]) { const u = s * S1, f = [at(u, -2, -1.6), at(u, 20, 0), at(u, Y2, -.9), ...[.35, .7, 1].map(t => up(s, t)), back(s, .5), back(s, 1), (p => [p[0], -2, p[1]])(out(W, u, 6.5))]; for (let i = 1; i + 1 < f.length; i++) b.pushTri(GLASS, f[0], f[i], f[i + 1], k ? 0x4f7a82 : 0x42656d);
     for (const y of [4, 8, 12, 16, 20]) { const p = at(u, y, .5), q = out(W, u, 6.5); ribbon(b, [p, [q[0], y, q[1]]], .25, WHITE); } }
   { const p = out(W, S1, 6.5), q = W(1), r = [[p[0], p[1]], [p[0] + 3, p[1] + 1], q]; prism(b, r, -2, 21, PANEL); }
 

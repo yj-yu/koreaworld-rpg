@@ -1,0 +1,19 @@
+{
+  "id": "npark-naejangsan-naejangsa",
+  "kind": "landmark",
+  "name": "Naejangsan National Park Naejangsa Entrance (내장산 국립공원 내장사 탐방안내소)",
+  "files": [
+    "models/heroes/npark-naejangsan-naejangsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.907462,
+    35.487932
+  ],
+  "notes": "Naejangsan visitor center, opened July 1998, 751.06 m2 on one floor over a basement (figures from https://www.ktriptips.com/kor/culture/130234 and the tourism register). The roof was read by eye from an aerial view on the mapped position: one leaf shaped dark roof with a broad pale rim, a point uphill, a bowed side towards the park road, a notch and a round lobe, and a long field of solar panels on the rear half. No photograph of the front was available. Roof fold and heights, stone base, glazing, timber posts, the porch and its place on the bowed side, the name stone and the map board are estimated."
+}

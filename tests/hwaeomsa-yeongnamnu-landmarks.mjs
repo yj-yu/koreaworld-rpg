@@ -60,7 +60,7 @@ const hwaeomsa = await checkHeritage({
   name: '구례 화엄사 각황전',
   enName: 'Gurye Hwaeomsa Gakhwangjeon Hall',
   gu: '전남 구례군',
-  h: 20.7,
+  h: 22.5,
   maxTris: 20990,
   maxBytes: 850000
 });

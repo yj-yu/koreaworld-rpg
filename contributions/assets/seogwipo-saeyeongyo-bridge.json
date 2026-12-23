@@ -1,0 +1,19 @@
+{
+  "id": "seogwipo-saeyeongyo-bridge",
+  "kind": "landmark",
+  "name": "Saeyeongyo Bridge, Seogwipo (서귀포 새연교)",
+  "files": [
+    "models/heroes/seogwipo-saeyeongyo-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.559499,
+    33.237842
+  ],
+  "notes": "Saeyeongyo, the footbridge from Seogwipo harbour to the island of Saeseom: 169 m long, 4 to 7 m wide, a cable-stayed bridge in a semi-fan with one steel pylon and one pier. Source: https://structurae.net/en/structures/saeyeon-bridge . The bearing, the red deck, the round plaza, the breakwater beside the bridge, the six-sided platform and the place of the pylon were modelled by eye against an aerial view; no picture is copied. That view shows two ribs with rungs between them standing across the walk and cable anchors on the western edge; the outline of the sail between them and its height of 45 m above the deck are estimates. Deck height, stay positions on the mast, railings, landing and the name stone are estimated."
+}

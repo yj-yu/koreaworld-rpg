@@ -44,7 +44,7 @@ export function outsidePavement(r,pts) {
     const p=pts[i-1],q=pts[i],dx=q[0]-p[0],dz=q[1]-p[1];
     const at=t=>[p[0]+dx*t,p[1]+dz*t],hits=[];
     for(const s of a.area) {
-      const apron=a.aprons.includes(s);
+      const apron=a.aprons.includes(s) || a.floors.includes(s);
       const clearance=apron?0:r.w/2+6;
       const x=p[0]-s.x,z=p[1]-s.z;
       const d=x*s.u+z*s.v,k=z*s.u-x*s.v;

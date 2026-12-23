@@ -1,5 +1,5 @@
 // Run from the repository root with Blender 4.3 on PATH.
-// node scripts/regional-landmarks/build-modern.mjs [jeju-dream-tower ...]
+// node scripts/regional-landmarks/build-modern.mjs [daejeon-expo-tower ...]
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { markHeritageGlb } from '../lib/heritage-watermark.mjs';
@@ -9,8 +9,8 @@ import { quantize, weld } from '@gltf-transform/functions';
 import { checkGlbStats, inspectGlb } from '../../public/contribute/asset-checks.mjs';
 
 const sites = [
-  'jeju-dream-tower', 'daejeon-expo-tower', 'daegu-the-arc', 'yeosu-sky-tower',
-  'busan-maritime-museum', 'cheongju-culture-factory',
+  'daegu-the-arc', 'yeosu-sky-tower',
+  'busan-maritime-museum',
   'gangneung-skybay', 'busan-nurimaru', 'gyeongju-jungdo-tower',
   'incheon-g-tower', 'sokcho-expo-tower', 'yeosu-sonocalm',
 ];

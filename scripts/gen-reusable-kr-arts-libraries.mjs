@@ -1174,18 +1174,6 @@ const ARTS_LIBRARY_SITES = [
     scale: 1.02,
   },
   {
-    id: 'culture-yeosu-jinnam',
-    variant: 'culture-hall',
-    name: '여수 진남문예회관',
-    enName: 'Yeosu Jinnam Culture and Arts Hall',
-    gu: '전남 여수시',
-    enGu: 'Yeosu, Jeonnam',
-    lat: 34.7495,
-    lon: 127.7212,
-    ry: -0.30,
-    scale: 0.98,
-  },
-  {
     id: 'culture-changwon-seongsan',
     variant: 'culture-hall',
     name: '창원 성산아트홀',

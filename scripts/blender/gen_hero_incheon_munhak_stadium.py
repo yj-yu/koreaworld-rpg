@@ -1,10 +1,10 @@
 """Incheon Munhak main stadium. Metres, X east, Blender Y north, field at 0.
 
-A round bowl with a tall west stand, a lower east stand and shallow ends.
-24 masts stand on the rim. Cables from their heads carry the high point of
-one membrane field each and the inner tension ring.
-The count of high points and the cable principle are published. Heights,
-tiers, column spacing and colours are estimates.
+A round bowl with tall east and west stands and low ends. A ring of 24 white
+tents covers the stands. Each tent hangs from a slim column near the rim,
+rises to a point with a spike, and is cut back in a curve between columns.
+Roof plan and tents follow satellite pictures, the north side follows a
+public photo. Heights, tiers, seat colours and the south side are estimates.
 """
 from math import atan2, cos, hypot, pi, sin
 from pathlib import Path
@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_gangneung_skybay import Bay, Finish, rect
 
 GLB = Path(__file__).resolve().parents[2] / 'public/models/heroes/incheon-munhak-stadium.glb'
-N, M, BASE, DECK = 24, 96, -9, 6
+N, M, BASE, DECK = 24, 72, -9, 6
 CONCRETE, PALE, DARK, STEEL = 'b3afa5', 'c9c6bc', '3c4347', 'dfe2e2'
 rng = Random(2002)
 
@@ -39,7 +39,7 @@ def rim(t):
 
 
 def ring_height(t):
-    return 25+(6.5-3.2*cos(t))*(1-ends(t))
+    return 26+(5-1.5*cos(t))*(1-ends(t))
 
 
 def at(t, u, z):
@@ -77,7 +77,9 @@ def bowl():
     ring = lambda u, f: [at(t, u, f(t)) for t in ang]
     # Outside wall below the concourse deck, then a deep open gallery.
     out = lambda r, z: [(r*cos(t), r*sin(t), z(t) if callable(z) else z) for t in ang]
-    loft(shell, out(116, BASE), out(116, DECK), '8e8b84', CONCRETE)
+    loft(shell, out(111, BASE), out(111, DECK-3), '3d4448', '565d5f')
+    loft(shell, out(111, DECK-3), out(116, DECK-3), '6b6862')
+    loft(shell, out(116, DECK-3), out(116, DECK), '9a978f', CONCRETE)
     loft(shell, out(116, DECK), out(106, DECK), '9d9990')
     loft(shell, out(106, DECK), out(106, lambda t: rim(t)-1.6), '4a5356', '6a7071')
     loft(shell, out(106, lambda t: rim(t)-1.6), out(113, lambda t: rim(t)-1), '77756f')
@@ -89,12 +91,12 @@ def bowl():
     pick = [rng.choice(seats[:4]) for _ in range(M//2)]
     def tint(row):
         def f(i):
-            if i % 4 == 0:
+            if i % 3 == 0:
                 return aisle
             wave = 5*sin(i*2*pi/M*6)
-            return seats[4] if abs(row-4-wave*.5) < .8 else pick[i//2]
+            return seats[4] if abs(row-4-wave*.5) < .8 else pick[i//2 % len(pick)]
         return f
-    steps = 10
+    steps = 9
     height = lambda u: lambda t: 1.6+(rim(t)-1.6)*(.3*u+.7*u*u)
     prev = ring(.99, lambda t: rim(t)+1.1)
     for k in range(steps, 0, -1):
@@ -113,12 +115,14 @@ def field():
     ang = [2*pi*i/M for i in range(M)]
     track = [(*oval(46, 87.5, t, 2.7), .18) for t in ang]
     infield = [(*oval(36.5, 78.5, t, 2.7), .18) for t in ang]
-    loft(shell, track, infield, '9c5a4a')
+    loft(shell, track, infield, '4f7fae')
     for r in (.25, .5, .75):
         a = [tuple(p[k]+(q[k]-p[k])*r for k in (0, 1))+(.2,) for p, q in zip(track, infield)]
         b = [tuple(v*.9975 for v in p[:2])+(.2,) for p in a]
-        loft(shell, a, b, 'd9cfc6')
-    shell.face('5a7a45', infield)
+        loft(shell, a, b, 'c9d9e4')
+    loft(shell, infield, [(max(-36, min(36, x)), max(-55.5, min(55.5, y)), .18) for x, y, _ in infield], '5b86b0')
+    for x, y, w, d in ((0, 54.3, 73, 3.6), (0, -54.3, 73, 3.6), (35.2, 0, 2.6, 105), (-35.2, 0, 2.6, 105)):
+        shell.face('55783f', [(*q, .21) for q in rect(x, y, w, d)])
     for k in range(12):
         shell.face('5f8748' if k % 2 else '6c9551',
                    [(*p, .22) for p in rect(0, -52.5+8.75*(k+.5), 68, 8.75)])
@@ -143,8 +147,8 @@ def field():
 
 def frames():
     """Raker columns, gallery floors, glazing and gates along the outside."""
-    for i in range(72):
-        t = 2*pi*(i+.5)/72
+    for i in range(60):
+        t = 2*pi*(i+.5)/60
         top = rim(t)-1.2
         d = Vector((cos(t), sin(t)))
         s = Vector((-d.y, d.x))*.45
@@ -158,36 +162,38 @@ def frames():
                    [p(r0, -1, DECK), p(r0, 1, DECK), p(r1, 1, top), p(r1, -1, top)])
         shell.face('86837b', [p(r0-1, 1, DECK), p(r0-1, -1, DECK), p(r1-2.6, -1, top), p(r1-2.6, 1, top)])
         # Bays between the columns.
-        a, b = 2*pi*i/72, 2*pi*(i+1)/72
+        a, b = 2*pi*i/60, 2*pi*(i+1)/60
         bay = Bay((106.05*cos(a), 106.05*sin(a)), (106.05*cos(b), 106.05*sin(b)))
         w = bay.width
         if i % 2:
             bay.panel(glow, 'c8b894', 1, w-2, DECK+2.95, DECK+3.7, .1)
         bay.panel(shell, '5d7782' if i % 3 else '47616d', .8, w-1.6, DECK+.1, DECK+2.9, .06)
         for h in (DECK+4.4, DECK+9, DECK+13.6):
-            if h < top-1.5:
+            if h < top-1.5 and (h > DECK+5 or i % 2):
                 bay.ledge(shell, PALE, 0, w, h, h+1.1, 2.1)
         # Pilasters on the lower wall, rail on the deck.
         low = Bay((116*cos(a), 116*sin(a)), (116*cos(b), 116*sin(b)))
-        low.panel(shell, '79766f', 0, .7, BASE, DECK-.8, .12)
+        shell.box('a39f96', 114.6*cos(a), 114.6*sin(a), 1.3, 1.3, BASE, DECK-2.9)
+        wall = Bay((111*cos(a), 111*sin(a)), (111*cos(b), 111*sin(b)))
+        wall.panel(glow if i % 5 == 0 else shell, '9f957a' if i % 5 == 0 else ('8f8c84' if i % 3 else '5b7076'), 1.2, wall.width-1.8, BASE+3.4, DECK-4.4, .08)
         low.panel(shell, PALE, 0, low.width, DECK-.8, DECK+1.1, .14)
         shell.face(CONCRETE, [low.at(x, h) for x, h in [(low.width, DECK), (0, DECK), (0, DECK+1.1), (low.width, DECK+1.1)]])
 
 
 def approaches():
-    # Broad stairs rise from the lower ground at both ends and the southeast.
+    # Broad stairs rise from the lower ground on the north side.
     # Glazed main entrance under a canopy on the west side.
-    for t, w, run in [(-pi/2, 34, 20), (pi/2, 26, 17), (-pi/4, 22, 14), (pi/4, 22, 14)]:
+    for t, w, run in [(pi*.52, 28, 17), (pi*.28, 20, 22), (pi*.68, 18, 16), (pi*.77, 18, 22)]:
         d, s = Vector((cos(t), sin(t))), Vector((-sin(t), cos(t)))
         n = 18
-        fall = run*.55
+        fall = 11
         for k in range(n):
             r = 115.4+run*k/n
             z = DECK-fall*k/n
             q = [tuple(d*a+s*b) for a, b in [(r, -w/2), (r+run/n, -w/2), (r+run/n, w/2), (r, w/2)]]
             shell.face('b5b1a7', [(*v, z) for v in q])
             z2 = z-fall/n
-            shell.face('8c8981', [(*q[1], z2), (*q[2], z2), (*q[2], z), (*q[1], z)])
+            shell.face('98948a' if k % 2 else '7d7a72', [(*q[1], z2), (*q[2], z2), (*q[2], z), (*q[1], z)])
             for a, b in ((q[0], q[1]), (q[2], q[3])):
                 shell.face('9b978d', [(*a, BASE), (*b, BASE), (*b, z), (*a, z)])
         e = [tuple(d*(115.4+run)+s*b) for b in (-w/2, w/2)]
@@ -201,80 +207,82 @@ def approaches():
         shell.box('c9ced0', -114.55, y, .15, .2, DECK, DECK+5.2)
 
 
-def surface(t, u, k):
-    """Membrane height. u runs from the compression ring to the inner ring."""
-    outer = ring_height(t)
-    inner = outer+1.5
-    s = (t*N/(2*pi)-k)*2                       # -1 to 1 across one field
-    d = min(1, hypot(s*.92, (u-.42)/.52))
-    peak = 7.6*(1-d)**1.75
-    ridge = 1.9*(1-s*s)*(1-abs(2*u-1)**3)      # arch supports inside the field
-    sag = -1.5*sin(pi*u)*s*s
-    return outer+(inner-outer)*u+peak+ridge+sag
+PEAK = 11.5                      # metres from the ring in to the tent point
 
 
-def plan(t, u):
-    (a, b), (c, d) = oval(118.5, 118.5, t), oval(57, 81, t, 2.3)
+def edge(s):
+    """Cut of the membrane edge. s runs -1 to 1 between two mid points."""
+    return 126-8.5*(1-(1-abs(s))**2)
+
+
+def plan(t, u, s=0):
+    r, (c, d) = edge(s), oval(72.5, 88, t, 2.1)
+    a, b = r*cos(t), r*sin(t)
     return a+(c-a)*u, b+(d-b)*u
 
 
+def surface(t, u, k):
+    """Membrane height. u runs from the outer edge to the inner ring."""
+    s = (t*N/(2*pi)-k)*2
+    x, y = plan(t, u, s)
+    c = 2*pi*k/N
+    d = min(1, hypot(x-(126-PEAK)*cos(c), y-(126-PEAK)*sin(c))/19)
+    z = ring_height(t)
+    valley = -2.6*s*s*sin(pi*min(1, u*1.15))
+    arch = 1.5*(1-s*s)*sin(pi*u)*(u > .3)
+    return z+1.2*u+10.5*(1-d)**2.1+1.2*(1-d)+valley+arch
+
+
 def roof():
-    us = [0, .14, .27, .36, .42, .48, .58, .73, .88, 1]
-    ss = [-.5, -.34, -.18, -.06, .06, .18, .34, .5]
+    ss = [-.5, -.34, -.18, -.055, .055, .18, .34, .5]
     for k in range(N):
-        grid = [[(*plan(t, u), surface(t, u, k)) for t in [(k+s)*2*pi/N for s in ss]] for u in us]
+        c = 2*pi*k/N
+        inner = hypot(*plan(c, 1))
+        u0 = PEAK/(126-inner)
+        us = [0, u0*.5, u0*.88, u0*1.12, u0*1.5, u0*2.1, .7, 1]
+        grid = [[(*plan(c+q*2*pi/N, u, q*2), surface(c+q*2*pi/N, u, k)) for q in ss] for u in us]
+        shade = lambda q: 'f6f4ee' if q in (3, 4) else 'dcddd9' if q in (0, 7) else 'ecebe6'
         for i in range(len(us)-1):
             for j in range(len(ss)-1):
-                a, b, c, d = grid[i][j], grid[i][j+1], grid[i+1][j+1], grid[i+1][j]
-                shade = lambda q: 'f3f1ea' if q in (3, 4) else 'e2e2dc' if abs(q-3.5) > 3 else 'ebeae4'
-                sail.face([shade(j), shade(j+1), shade(j+1), shade(j)], [a, b, c, d])
-        # The underside uses every other station.
-        under = [[(*p[:2], p[2]-.3) for p in [row[j] for j in (0, 2, 5, 7)]] for row in
-                 (grid[i] for i in (0, 2, 4, 6, 9))]
+                sail.face([shade(j), shade(j+1), shade(j+1), shade(j)],
+                          [grid[i][j], grid[i][j+1], grid[i+1][j+1], grid[i+1][j]])
+        under = [[(*q[:2], q[2]-.3-1.1*(i not in (0, 7))) for q in [row[j] for j in (0, 2, 5, 7)]] for i, row in
+                 ((i, grid[i]) for i in (0, 2, 4, 6, 7))]
         for a, b in zip(under, under[1:]):
             for j in range(3):
-                sail.face('d3d2ca', [b[j], b[j+1], a[j+1], a[j]])
-        t = 2*pi*k/N
-        x, y = plan(t, .42)
-        top = surface(t, .42, k)
-        # Reinforced high point.
-        for r0, z0, r1, z1 in [(2, -.75, 1.1, -.1), (1.1, -.1, 1.1, .45)]:
+                sail.face('d9d3c2', [b[j], b[j+1], a[j+1], a[j]])
+        # Slim column, metal cap over the tent point and a spike.
+        x, y = (126-PEAK)*cos(c), (126-PEAK)*sin(c)
+        top = surface(c, u0, k)
+        tube(shell, 'eceeec', (x, y, DECK), (x, y, top-1), .62, 8)
+        for r0, z0, r1, z1 in [(2.3, -1.3, 1.2, .1), (1.2, .1, .75, .5)]:
             a = [(x+r0*cos(i*pi/4), y+r0*sin(i*pi/4), top+z0) for i in range(8)]
             b = [(x+r1*cos(i*pi/4), y+r1*sin(i*pi/4), top+z1) for i in range(8)]
-            loft(shell, a, b, 'c5cacb')
-        shell.face('b2b8ba', b)
-        # Mast on the rim, with upper, lower and tie-down cables.
-        ox, oy = plan(t, .035)
-        z = ring_height(t)
-        head = z+18.5+3*(1-ends(t))*(-cos(t) if cos(t) < 0 else .2)
-        foot = (ox, oy, DECK)
-        tube(shell, STEEL, foot, (ox, oy, z), .62, 6)
-        tube(shell, 'eef0ef', (ox, oy, z), (ox, oy, head), .62, 8, .3)
-        ix, iy = plan(t, 1)
-        iz = surface(t, 1, k)
-        cable = 'cdd2d4'
-        tube(shell, cable, (ox, oy, head-.6), (x, y, top+.6), .13, 3)
-        tube(shell, cable, (ox, oy, head-1.6), (ix, iy, iz+.4), .13, 3)
-        tube(shell, cable, (ox, oy, z-3), (ix, iy, iz-2.4), .13, 3)
-        for s in (-.5, .5):
-            tx, ty = plan(t+s*2*pi/N, 0)
-            tube(shell, cable, (ox, oy, head-1), (tx, ty, ring_height(t+s*2*pi/N)), .11, 3)
-        px, py = (v*126.5/118.5 for v in plan(t, 0))
-        tube(shell, cable, (ox, oy, head-.6), (px, py, z+.5), .12, 3)
-        tube(shell, STEEL, plan(t, 0)+(z-.2,), (px, py, z+.5), .3, 4)
-        tube(shell, cable, (px, py, z+.5), (px*.955, py*.955, DECK+.2), .12, 3)
-        # Floodlights on the catwalk at the inner edge.
-        if k % 2 == 0:
-            f = atan2(iy, ix)
-            for m in (-1.6, 0, 1.6):
-                cx, cy = ix*1.02-sin(f)*m, iy*1.02+cos(f)*m
-                glow.box('f1efe2', cx, cy, 1.1, 1.1, iz-1.7, iz-.7)
-    # Compression ring outside and the twin tension cables inside.
-    ang = [2*pi*i/72 for i in range(72)]
-    for i in range(72):
-        a, b = ang[i], ang[(i+1) % 72]
-        tube(shell, STEEL, plan(a, 0)+(ring_height(a)-.35,), plan(b, 0)+(ring_height(b)-.35,), .62, 5)
-        tube(shell, 'c3c9cb', plan(a, 1)+(ring_height(a)+1.4,), plan(b, 1)+(ring_height(b)+1.4,), .22, 3)
+            loft(shell, a, b, 'b9bfc0')
+        shell.face('8f9799', b)
+        tube(shell, '8c9496', (x, y, top+.4), (x, y, top+1.6), .55, 6, .5)
+        tube(shell, 'a9b1b3', (x, y, top+1.6), (x, y, top+5.4), .42, 6, .08)
+        # Stays from the spike to the ring, with a strut under the tip.
+        tip = (126*cos(c), 126*sin(c), ring_height(c))
+        head = (x, y, top+3.6)
+        tube(shell, 'cdd2d4', head, tip, .1, 3)
+        for q in (-.5, .5):
+            t = c+q*2*pi/N
+            tube(shell, 'cdd2d4', head, (126*cos(t), 126*sin(t), ring_height(t)), .1, 3)
+        tube(shell, STEEL, tip, (x, y, ring_height(c)-2.6), .3, 4)
+    # Steel ring outside the tents, dark lattice ring with lamps inside.
+    n = 48
+    ang = [2*pi*i/n for i in range(n)]
+    for i in range(n):
+        a, b = ang[i], ang[(i+1) % n]
+        tube(shell, STEEL, (126*cos(a), 126*sin(a), ring_height(a)), (126*cos(b), 126*sin(b), ring_height(b)), .5, 5)
+        lo, hi = (lambda t: plan(t, 1.01)+(ring_height(t)-1.6,)), (lambda t: plan(t, 1)+(ring_height(t)+.9,))
+        tube(shell, '5d6568', hi(a), hi(b), .24, 3)
+        tube(shell, '5d6568', lo(a), lo(b), .2, 3)
+        tube(shell, '5d6568', lo(a) if i % 2 else hi(a), hi(b) if i % 2 else lo(b), .13, 3)
+        if i % 2 == 0:
+            x, y, z = lo(a)
+            glow.box('f1efe2', x, y, 1.0, 1.0, z-1.1, z-.2)
 
 
 def boards():

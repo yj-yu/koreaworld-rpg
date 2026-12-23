@@ -82,7 +82,7 @@ export function soffit(kit,plan,y,tint) {
     kit.face(triangle.map(i=>[path[i].x,y,path[i].y]),tint);
 }
 
-export function shopfront(kit,site,top) {
+export function shopfront(kit,site,top,{flushCap=false}={}) {
   const {face,strip,uv}=kit;
   const c=Math.cos(site.ry),s=Math.sin(site.ry);
   const {pts}=decodeChunk(readFileSync('public/chunks/c_'+site.tile+'.bin')).buildings[site.index];
@@ -118,7 +118,9 @@ export function shopfront(kit,site,top) {
       face([low(a),w.p(a,top),w.p(b,top),low(b)],uv('lobby',l,l+min(1,(b-a)/3.2)/6));
       if(len>2)w.surface(a+.012,a+.076,height(w.p(a,0))-.25,top,.018,0x657582);
     }
-    w.extrusion(0,len,top-.31,top,-.06,.054,0x323c44,0x959da3);
+    // On a terrace with a visible lid, meet the glass line exactly.
+    // Recessed returns on the original fronts retain their 6 cm lap.
+    w.extrusion(0,len,top-.31,top,flushCap?0:-.06,.054,0x323c44,0x959da3);
   }
   kit.roof(rim,top,0x54606a);
   return {pts:ring.map(p=>p.map(v=>+v.toFixed(3))),low:4,h:top};

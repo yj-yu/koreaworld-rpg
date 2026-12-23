@@ -80,7 +80,11 @@ vec2 exteriorCell(float id,vec2 uv,vec2 dx,vec2 dy){
 // Material choice is constant per facade. Ground height comes from surfaceDetail,
 // except for special tags which carry no reliable height above the building base.
 section(wall[1], 'masonry', `
-float stBase=max(0.,vR01D);
+float stBase=max(0.,vR01D),footBase=stBase;
+#ifdef USE_MAP
+// Columns of an open ground floor carry a fixed tag here and the height of the ground in uv.x.
+if(wfw.y<1e-4&&abs(vR01D-2.)<.01&&abs(vMapUv.x-.06)>1e-4&&abs(vR01W.y-vMapUv.x-3.)<4.)footBase=max(0.,vR01W.y-vMapUv.x);
+#endif
 vec2 stAxis=abs(rN.x)>abs(rN.z)?vec2(0.,1.):vec2(1.,0.);
 vec2 stFacade=vec2(dot(vR01L.xz,stAxis),vR01L.y);
 vec2 stFX=dFdx(stFacade),stFY=dFdy(stFacade);
@@ -222,6 +226,37 @@ if(wD>.5&&wWm<.99&&uExterior>.5&&stFoot<.065){
     vec3 aged=mark==11.?mix(diffuseColor.rgb,vec3(.55,.53,.48),stain*.19):
       diffuseColor.rgb*(1.-stain*(mark==14.?vec3(.87):vec3(.49,.42,.53)));
     diffuseColor.rgb=mix(diffuseColor.rgb,aged*(1.-contact),stMix);
+  }
+  // Foot of the wall. footBase follows the ground along the wall, so nothing here climbs on a slope: all of it stays
+  // below 0.65 m, and window glass and trims are left out. Heights, shares and colours are estimated.
+  // Lanes are drawn 9 to 12 cm above the bare ground, so y counts from the lane surface.
+  float footMix=(1.-S(.03,.065,stFoot))*(1.-wWm)*(1.-wTrim);
+  if(footBase<.65&&footMix>.001){
+    float x=stFacade.x,y=footBase-.10,fine=trN(vec2(x*7.,seed*9.+3.)),damp=trN(vec2(x*.25,seed*5.+11.));
+    float grit=trN(vec2(x*31.,y*24.)),near=1.-S(.006,.02,stFoot),kind=footBase==stBase?trH(vec2(float(wCl.x)*1.7,9.)):0.;
+    vec3 c=diffuseColor.rgb;
+    // Two houses in three have a cement band trowelled over the joint, 5 to 20 cm high, its top edge by hand.
+    float lip=kind<.34?-1.:.05+.20*(kind-.34)+.022*(trN(vec2(x*1.5,seed*3.))-.5)+.012*(fine-.5);
+    float edge=.003+stFoot*.6,band=1.-S(lip-edge,lip+edge,y);
+    c*=1.-.40*step(0.,lip)*(1.-S(lip,lip+.018+stFoot,y))*(1.-band);
+    c=mix(c,vec3(.235,.228,.212)*(.78+.22*damp+.4*(grit-.5)*near),band*.92);
+    wallSlope.y+=.7*band*S(lip-.03-edge,lip,y);
+    // Street dirt thrown up by the rain: a ragged edge 15 to 50 cm high. It dulls dark stone and darkens light render.
+    float top=.13+.26*trN(vec2(x*1.125,seed*7.))+.12*fine;
+    float soil=S(0.,1.,1.-y/top)*(.86+.5*(grit-.5)*near);
+    c=mix(c,mix(c,vec3(.085,.077,.064),.5)*.72,clamp(soil,0.,.9));
+    float moss=S(.60,.78,damp)*(1.-S(.03,.14+.26*fine,y))*S(.25,.6,grit*.55+fine*.45);
+    c=mix(c,vec3(.074,.080,.043)*(.6+.8*grit),moss*.55);
+    // Where wall and ground meet little sky light arrives.
+    c*=1.-.5*(1.-S(0.,.17+stFoot,footBase));
+    // Dry weeds rooted in the joint, in short runs.
+    float tuft=S(.62,.78,trN(vec2(x*.875+3.,seed*13.)))*near;
+    if(tuft>.01&&footBase<.3)for(int k=0;k<2;k++){
+      float h=footBase,s=(x+h*h*(k==0?1.6:-2.1))*(k==0?34.:23.),n=mod(floor(s),1024.),g=trH(vec2(n,float(k)+7.));
+      float tall=tuft*(.06+.24*g*g),blade=1.-S(.55,1.,abs(fract(s)-.5)*2.+h/tall);
+      c=mix(c,mix(vec3(.10,.125,.045),vec3(.27,.225,.115),trH(vec2(n,float(k)+19.)))*(.35+2.5*h),blade);
+    }
+    diffuseColor.rgb=mix(diffuseColor.rgb,c,footMix);
   }
 }
 wQb*=1.-stMix;

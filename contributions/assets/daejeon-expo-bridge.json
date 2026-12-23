@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-expo-bridge",
+  "kind": "landmark",
+  "name": "Daejeon Expo Bridge (대전 엑스포다리)",
+  "files": [
+    "models/heroes/daejeon-expo-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.388033,
+    36.37261
+  ],
+  "notes": "Documented: total length about 330 m, twin steel arches with a 100 m main span and 32 m rise, deck 18 m wide with 4.5 m walks, 100 suspender ropes (https://structurae.net/en/literature/journal-article/design-of-the-expo-bridge-daejon-korea), one red and one blue arch, footbridge (https://www.reportera.co.kr/travel/daejeon-expo-bridge-night-view-2/), position (https://aroundus.com/p/177487013-expo-bridge). Position, heading, the two arches on slanting lines with red in the north and blue in the south, their four pads, the painted deck and the row of anchors were compared with satellite imagery. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8c72ba7d-f361-4464-b720-b7140f94ca8f), which confirm the orange red and light blue arches, the net of white ropes, brick paving, white kerbs and groups of white posts on the kerbs. Estimated: number and place of the posts, height above water (the 32 m rise is taken from the deck), arch section, hanger layout, pier positions, deck level over the river plain, railings and lamps. The deck is walkable."
+}

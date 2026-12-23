@@ -10,12 +10,13 @@ const meta=JSON.parse(readFileSync('public/data/landmarks-meta.json')).meta;
 const io=new NodeIO().registerExtensions([KHRMeshQuantization]);
 for (const [id,x,z,level,tiles,boards] of [
   ['daegu-dodongseowon',122990,206990,33.97,4,[[5.41,-7.39],[5.66,6.11],[4.83,6.11]]],
-  ['nonsan-donamseowon',17870,150600,38.54,1,[[5.18,9.59],[4.57,-4.86]]],
+  ['nonsan-donamseowon',17870,150600,38.54,1,[[4.57,-4.86]]],
 ]) {
   const config=meta.find(m=>m.id===id);
   assert.equal(config.yOff,.025);
   assert.equal(world.landmarkDemY[id],level);
-  const bounds=tiles===4 ? [-2,3,-3,2] : [-3,3,-3,3];
+  // The level yard at Donam reaches the mapped lecture hall in the south-east.
+  const bounds=tiles===4 ? [-2,3,-3,2] : [-3,5,-3,3];
   const chunks=new Map();
   for(let j=bounds[2];j<=bounds[3];j++)for(let i=bounds[0];i<=bounds[1];i++){
     const X=x+10*i,Z=z+10*j,tx=Math.floor(X/1000),tz=Math.floor(Z/1000);
@@ -56,8 +57,8 @@ for (const [id,x,z,level,tiles,boards] of [
     for(const sign of [-1,1])assert.ok(points.some(([x,y,z])=>Math.abs(x-9.65*sign)<.01 &&
       Math.abs(z-10.4)<.01 && y>11),id+' full-width gable');
   } else {
-    for(const sign of [-1,1])assert.ok(points.some(([x,y])=>Math.abs(x-9.79*sign)<.01 &&
-      Math.abs(y-4.49)<.01),id+' gable shelter');
+    for(const sign of [-1,1])assert.ok(points.some(([x,y])=>Math.abs(x-8.75*sign)<.01 &&
+      Math.abs(y-3.78)<.01),id+' gable shelter');
   }
 }
 console.log('[PASS] Dodong and Donam roofs, tablets, dark eaves and cross-tile terrace levels');

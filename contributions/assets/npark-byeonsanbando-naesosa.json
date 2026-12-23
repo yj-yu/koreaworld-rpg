@@ -1,0 +1,19 @@
+{
+  "id": "npark-byeonsanbando-naesosa",
+  "kind": "landmark",
+  "name": "Byeonsanbando National Park Naesosa Entrance (변산반도 국립공원 내소사 탐방입구)",
+  "files": [
+    "models/heroes/npark-byeonsanbando-naesosa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.589465,
+    35.612263
+  ],
+  "notes": "Iljumun of Naesosa (능가산 내소사), the gate where the walk into Byeonsanbando National Park starts. The Encyclopedia of Korean Culture dates the gate to 1983 (https://encykorea.aks.ac.kr/Article/E0012487); a newspaper feature describes the old village zelkova before the gate and the 600 m fir walk behind it (https://www.seoul.co.kr/news/2007/08/08/20070808023003, also https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0002864703). Position, bearing and eaves size follow a 7.4 x 5.5 m outline in the building tile; that this outline is the gate is inferred from its size, height and the road bending round it. The one-bay gabled form, column height, bracket sets, colours and roof are estimated from the usual Korean gate type; no measured drawing was found. The name board is written in Hangul in the game, without a source for the wording of the real board. The information booth, name stone, park board, offering slab, straw rope and lamps are estimated."
+}

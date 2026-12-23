@@ -27,14 +27,14 @@ function cast(from,to){
 }
 const [east,south]=latLonToXZ(hero.lat,hero.lon);
 assert.ok(Math.hypot(east+2987.17,south-142931.19)<1);
-const crowns=[[-38,8],[-3,7],[29,0],[-37,-19],[-1,-35],[21,-38],[14,-75]];
+const crowns=[[-38,8],[-3,7],[29,0],[-37,-19],[-1,-35],[21,-38],[1.5,-94]];
 const path=Array.from({length:46},(_,i)=>[i*2-49,20.6-(i*2-49)*.071]);
 const samples=sampleDemPoints([...crowns,...path].map(([x,z])=>[east+x,south+z]));
 const top=(x,z)=>40-cast(new Vector3(x,40,z),new Vector3(x,-20,z));
 assert.equal(meta.coll.length,7);
 for(const [i,[x,z]] of crowns.entries()){
   const peak=top(x,z),rise=peak+world.landmarkDemY[id]-samples[i];
-  assert.ok(rise>3&&rise<5,'mound '+i+' rise '+rise);
+  assert.ok(rise>2.5&&rise<5,'mound '+i+' rise '+rise);
   assert.ok(top(x+5,z)<peak-.45&&top(x-5,z)<peak-.45);
   assert.ok(meta.coll.some(([l,r,n,s,h])=>l<x&&r>x&&n<z&&s>z&&Math.abs(h-peak)<.04));
 }

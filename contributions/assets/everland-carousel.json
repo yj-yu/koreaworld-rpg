@@ -1,0 +1,19 @@
+{
+  "id": "everland-carousel",
+  "kind": "landmark",
+  "name": "Everland Carousel (에버랜드 회전목마)",
+  "files": [
+    "models/heroes/everland-carousel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.199605,
+    37.291729
+  ],
+  "notes": "Original Blender model with a separate turning floor named Ride. Position and width follow the open map outline (OpenStreetMap contributors, ODbL). The twelve sided shallow pale metal roof, the curved crest board on every side, the corner posts, the small roof vent, the orange queue awning and the cream booth follow a satellite picture (Esri World Imagery, viewed only). Namuwiki gives the opening in 1988, 90 places, and a floor in two parts divided by a yellow line, galloping horses on the upper part and carriages and other horses on the lower (https://namu.wiki/w/%EB%A1%9C%EC%96%84%20%EC%A5%AC%EB%B9%8C%EB%A6%AC%20%EC%BA%90%EB%A1%9C%EC%85%80). No photo of the front was available: heights, columns, horse and carriage counts, ovals, ceiling, mirrors, side colours and lights are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_everland_carousel.py, no copied imagery or logos."
+}

@@ -19,6 +19,7 @@
 import { toGeometry } from './shop-alley-kit.js';
 import { levels } from './prop-dress.js';
 import { shape } from './shop-alley-shapes.js';
+import { wallSigns } from '../props-ext/wall-signs.js';
 export const RUN = 1.5; // 그린 가로 길이. 인스턴스 x 크기로 실제 기둥까지 늘인다
 const TAPE = [.62, .605, .55], HOSE = [.36, .365, .36], dim = (c, f) => c.map(v => v * f);
 // 로컬 원점과 축은 실외기와 같다. 배관은 실외기 모델의 벽 구멍 자리(.045, -.245), 호스는 모델 호스 끝(-.128, -.385)에서 이어진다
@@ -69,7 +70,8 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
       // 워커 창 격자(PROFILE[3], [12]): 아파트 2.9 x 3, 학교 등 k 4 3.6 x 3.3, 공장 k 6 폭 1.6(12 m 이상), 나머지 폭은 건물마다 다름
       W = b.k === 1 ? 3 : b.k === 4 ? 3.3 : b.k === 6 && hh >= 12 ? 1.6 : (b.k === 3 ? 3.6 : 3.3) * j, FL = b.k === 1 ? 2.9 : b.k === 4 || b.k === 7 ? 3.6 : 3.1;
     if (!(hh >= 9 && hh < 20) || b.fl === false) continue; // fl = 워커가 정한 층 수, 유리 커튼월은 false (벽걸이 실외기 없음)
-    const facadeH = b.top - 0.9 - gc, rows = b.fl || Mmax(1, Mround(facadeH / FL)), fh = facadeH / rows;
+    // 모임지붕, 박공지붕은 top이 용마루라 처마까지만 층으로 나눈다 (전에는 실외기와 창살이 층마다 위로 밀려 창유리 앞에 걸렸다)
+    const facadeH = b.top - (b.ridge ? b.ridge[4] : 0) - 0.9 - gc, rows = b.fl || Mmax(1, Mround(facadeH / FL)), fh = facadeH / rows;
     if (fh < 2.4) continue;
     // 창 칸 폭을 실측 값이나 유리 면 규칙으로 바꾼 건물은 여기 격자와 창이 어긋난다: 워커가 센 창 수(b.win)와 같을 때만 창 사이로 긴 배관을 올린다
     let grid;
@@ -128,15 +130,11 @@ const placeUnits = opts => run(placeUnitsSteps(opts));
 
 // 로컬: 벽면 z=0, +Z 바깥, y=0 = 본체 바닥. 모양은 public/models/wall-ac-unit.glb 세 버전 + 벽 뒤로 접은 방범창 살(public/props/shop-alley-dress.js units), 한 메시라 DC 1
 const createWallUnits = o => {
-  // [SIGN-AC] 실제 상호 간판(1~3층 띠, 꼭대기) 판 위에 걸린 실외기는 숨김(크기 0). 간판 메시 userData.rects = [x, z, yB, yT, 반폭, nx, nz] 묶음. 위층 간판과 업종 글씨(floor-signs.js)도 같은 묶음을 __floorSigns로 알려 줌
+  // [SIGN-AC] 실제 상호 간판(1~3층 띠, 꼭대기)과 위층 간판, 업종 글씨, 돌출 간판에 걸리는 실외기는 숨김(크기 0). 자리는 props-ext/wall-signs.js가 간판 메시에서 읽음
   const wr = (it, i, m) => {
-    if (!i) { G.clear(); for (const g of [...o.streamer.root?.children || [], { children: [{ userData: globalThis.__floorSigns || {} }] }]) for (const c of g.children) { const r = c.userData.rects; if (r) for (let k = 0; k < r.length; k += 7) { const key = (r[k] >> 3) * 65536 + (r[k + 1] >> 3); (G.get(key) || G.set(key, []).get(key)).push(r.slice(k, k + 7)); } } }
+    if (!i) signs = wallSigns(o.streamer);
     if (!i) runs.forEach(m => { m.count = 0; });
-    let hide = 0;
-    for (let dx = -1; dx <= 1 && !hide; dx++) for (let dz = -1; dz <= 1 && !hide; dz++) for (const [x, z, yB, yT, hw, nx, nz] of G.get(((it.x >> 3) + dx) * 65536 + (it.z >> 3) + dz) || []) {
-      const ex = it.x - x, ez = it.z - z;
-      if (Mabs(ex * nx + ez * nz) < 1.2 && Mabs(ex * nz - ez * nx) < hw + .5 && it.y < yT + .5 && it.y + .65 > yB - .15) { hide = 1; break; }
-    }
+    const hide = signs.hit(it.x, it.z, Math.sin(it.yaw), Math.cos(it.yaw), it.y - .5, it.y + .8, .5);
     const s = it.s, h = hash(it.x * 3.1 + it.y, it.z * 2.7), q = h * 7 % 1;
     // [AC-AGE] 창턱(층고의 0.16부터)을 덜 가리게 0.1m 낮춘다. 크기(소형~중형)와 색(새것, 누렇게 바랜 것, 때 탄 것)은 해시 추정
     M4.makeRotationY(it.yaw).setPosition(it.x, s ? it.y : it.y - .1, it.z);
@@ -188,6 +186,7 @@ if (position.z * determinant(mat3(instanceMatrix)) < 0.) transformed = vec3(0.);
 };
 // body tints (linear, times the model's warm white): new, usual, usual, yellowed, yellowed, grey, grimy, old and dark
 const AGE = [[1.2, 1.22, 1.26], [1, 1, 1], [.95, .95, .93], [1.1, .98, .74], [.95, .83, .6], [.72, .74, .74], [.6, .56, .48], [.42, .4, .36]], C0 = new THREE.Color();
-const G = new Map(), M4 = new THREE.Matrix4(), V3 = new THREE.Vector3();
+let signs;
+const M4 = new THREE.Matrix4(), V3 = new THREE.Vector3();
 return { placeSteps: placeUnitsSteps, place: placeUnits, create: createWallUnits };
 }

@@ -1,164 +1,178 @@
-// Gwangju Songjeong station (KTX and SRT). The glazed concourse hall faces the
-// square under a long curved metal roof that sails out over the entrances; the
-// tracks run behind it. Site and direction follow the mapped outline; the
-// facade, bays, roof curve, doors and all dimensions are estimated.
-import { BOTH, GLOW, addBox, addQuad, addStrut, addPolyFrustum, bar, curtainWall, finishModel, jitter, panel, paving, shade, startModel, steps, wallFrame } from './lib/honam-kit.mjs';
+// Gwangju Songjeong station (KTX and SRT) on its real plan: a white roof with a
+// double-curved edge swells towards the square, two closed footbridges cross the
+// tracks to long blue platform roofs. x runs along the tracks (north-east), +z
+// faces the square. Heights, facade bays and interior are estimated.
+import { BOTH, GLOW, addBox, addPolyFrustum, addQuad, addStrut, addTri, finishModel, jitter, mulberry32, shade, startModel } from './lib/honam-kit.mjs';
+import { signText } from './lib/hangul-mesh.mjs';
 
-const b = startModel(2015, [.66, .6, .46]), id = 'gwangju-songjeong-station-ktx';
-const G = .8, F = 1.1, X = 39, ZB = -12.6, ZF = 12;       // ground, hall floor, half length, back and front glass
-const metal = 0xb9bfc2, steel = 0x858d91, stone = 0x9c978d, dark = 0x4a5054, pale = 0xc7c8c3;
-const front = (u, y, d = 0) => [u, y, ZF + d], back = (u, y, d = 0) => [-u, y, ZB - d];
-const right = (u, y, d = 0) => [X + d, y, (ZF + ZB) / 2 - u], left = (u, y, d = 0) => [-X - d, y, (ZF + ZB) / 2 + u];
-const HZ = (ZF - ZB) / 2, mix = (a, c, t) => a + (c - a) * t;
-
-// Roof skin: high over the square, lower to the tracks, bowed along its length.
-const RX = 43, R0 = -14.4, R1 = 23;
-const roofY = (x, z) => {
-  const c = Math.cos(x / RX * Math.PI / 2), t = (z - R0) / (R1 - R0);
-  return 15.6 + 1.4 * c + (3.4 + 1.6 * c) * t ** 1.25;
+const b = startModel(2015, [.66, .6, .46]), id = 'gwangju-songjeong-station-ktx', rng = mulberry32(9);
+const G = 3.4, T = G + 14.2;                 // ground at the pivot, roof edge
+const white = 0xc4c9ca, roofHex = 0xb4babb, steel = 0x858d91, stone = 0x8f8b82, dark = 0x474d51, glass = 0x4d646e, blue = 0x5f86b4, peri = 0x8d9ac0, tan = 0xa39684;
+const DEM = { x0: -195, z0: -110, s: 15, rows: [[-3.52,-4,-3.27,-2.37,-2.19,-2.75,-2.78,-1.96,-2.01,-1.25,-0.93,-1.03,-1.02,-1.03,-1.08,-0.88,-0.32,-0.35,-0.17,-0.06,-0.5,-0.88,-1.09,-1.81,-1.43,-1.24,-1.19,-1.28,-0.96], [-2.97,-2.72,-1.74,-1.12,-1.05,-1.23,-1.88,-2.03,-2.12,-1.73,-0.93,-1.01,-1.03,-1.17,-1.73,-1.42,-1.62,-1.72,-0.9,-0.88,-1.02,-1.03,-1.11,-1.86,-2.13,-1.97,-2,-2.14,-1.22], [-3.03,-2.34,-2.01,-1.2,-1.07,-1.43,-1.94,-2.03,-2.03,-2.04,-1.26,-0.93,-0.86,-1.56,-2.23,-2.03,-2.18,-2.09,-1.16,-1.03,-1.2,-1.68,-2.18,-2.58,-2.09,-2.02,-2.03,-1.73,-1.44], [-2.94,-2.12,-2.11,-1.88,-1.88,-2.09,-2.07,-2.03,-2.03,-2.09,-1.75,-0.93,-1.04,-1.93,-1.61,-1.84,-1.85,-1.27,-1.05,-1.16,-1.99,-2.1,-2.76,-3.27,-2.52,-1.91,-1.17,-0.95,-1], [-2.02,-1.96,-2.01,-1.97,-1.95,-2.28,-2.34,-2.03,-1.87,-2.1,-2.08,-1.27,-0.86,-1.21,-0.86,-1.14,-0.87,-0.4,-0.82,-0.84,-1.72,-1.78,-2.41,-2.83,-2.34,-1.82,-1.05,-1,-1.07], [-2.02,-2.12,-1.95,-2.28,-2.7,-3.04,-3.07,-3.02,-2.66,-2.94,-2.75,-1.73,-1.03,-1.12,-0.91,-0.5,0.07,0.27,-0.1,-0.49,-1.02,-1.02,-1.23,-1.64,-1.35,-1.03,-0.99,-1.03,-1.03], [-2.13,-1.89,-2.16,-3,-3.14,-3.03,-2.93,-3.07,-3.03,-3.12,-2.75,-1.41,-0.84,-0.45,-0.01,0.49,0.93,0.54,-0.06,-1.06,-1.05,-1.08,-0.98,-1.03,-0.98,-1.03,-1.03,-1.03,-1.03], [-1.37,-1.06,-1.68,-2.64,-2.89,-3.07,-3.12,-3.06,-3.03,-3.02,-2.49,-1.48,-0.71,0.15,0.85,1.13,1.1,0.14,-0.47,-1.15,-1,-1.03,-1.03,-1.03,-1.03,-1.03,-1.03,-1.03,-1.03], [-0.97,-0.95,-0.94,-1.37,-1.7,-2.05,-2.6,-2.78,-3.03,-3.21,-2.86,-2.1,-1.2,-0.4,0.71,0.68,0.28,-0.19,-0.69,-1.05,-1.03,-1.03,-1.03,-1.03,-1.03,-1.03,-1.03,-1.03,-1.06], [-0.71,-0.19,0.43,0.21,-0.47,-1.4,-2.02,-2.03,-2.12,-2.5,-2.16,-1.87,-1.12,-0.67,0,-0.05,-0.05,-0.9,-1.14,-1.03,-1.03,-1.03,-1.03,-1.03,-1.04,-1.13,-1.02,-1.07,-1.01], [0.08,0.83,0.97,0.3,-0.19,-1.53,-2.03,-2.03,-1.97,-1.98,-2.03,-1.94,-1.04,-0.13,0.06,-0.03,0.03,-1.02,-0.96,-1.03,-1.03,-1.03,-1.03,-1.13,-0.96,-0.55,-0.25,-0.71,-0.34], [0.31,1.18,0.87,0.05,-0.62,-1.97,-2.03,-2.03,-2.03,-2.03,-2.04,-2.12,-1.52,-0.64,-0.32,0.06,-0.39,-1.06,-1.03,-1.03,-1.03,-1.03,-1.03,-0.52,-0.08,0.4,0.84,0.91,1.5]] };
+const ground = (x, z) => {
+  const R = DEM.rows, u = Math.min(R[0].length - 1.001, Math.max(0, (x - DEM.x0) / DEM.s)), v = Math.min(R.length - 1.001, Math.max(0, (z - DEM.z0) / DEM.s)), i = Math.floor(u), j = Math.floor(v), a = u - i, c = v - j;
+  return G + (R[j][i] * (1 - a) + R[j][i + 1] * a) * (1 - c) + (R[j + 1][i] * (1 - a) + R[j + 1][i + 1] * a) * c;
 };
-const under = (x, z) => roofY(x, z) - mix(1.15, .5, Math.max(0, (z - ZF) / (R1 - ZF)));
+const along = (p, q) => {
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]), dx = (q[0] - p[0]) / l, dz = (q[1] - p[1]) / l;
+  return { l, f: (u, y, d = 0) => [p[0] + dx * u - dz * d, y, p[1] + dz * u + dx * d] };
+};
+const face = (f, u0, u1, y0, y1, d, hex, k = 0) => addQuad(b, f(u0, y0, d), f(u1, y0, d), f(u1, y1, d), f(u0, y1, d), hex, k);
+const quad = (p, y, hex, k = 0) => addQuad(b, ...p.map(([x, z]) => [x, typeof y === 'function' ? y(x, z) : y, z]), hex, k);
 
-// Plinth, floor and steps.
-addBox(b, -X - .6, X + .6, 0, F - .12, ZB - .4, ZF + .5, shade(stone, .8));
-addBox(b, -X - .7, X + .7, F - .12, F, ZB - .5, ZF + .6, stone);
-paving(b, -36, 36, ZF + .6, 22.6, G + .03, { size: 1.5, hex: 0x98948b });
-for (let i = 0; i < 48; i++) addQuad(b, [-36 + i * 1.5, G + .04, 20.6], [-34.55 + i * 1.5, G + .04, 20.6], [-34.55 + i * 1.5, G + .04, 20.3], [-36 + i * 1.5, G + .04, 20.3], 0xb0943f);
-steps(b, { u: 0, w: 72, edge: ZF + .6, y0: G, y1: F, n: 1, base: 0, cheek: false, hex: stone });
+// Roof edge, west to east, smoothed through points read off the plan.
+const key = [[-60, -20.6], [-60, -9], [-57.4, 1], [-52.4, 11.6], [-44.6, 18.4], [-36, 22.6], [-25.3, 24.4], [-15, 23.4], [-6, 23], [1, 24], [9, 26.6], [19.4, 30], [28, 30.8], [33.4, 29.2], [37.6, 26], [41.3, 20.4], [43.6, 11.6], [44.3, 0], [44.3, -20.6]];
+const edge = [];
+for (let i = 1; i < key.length - 2; i++) for (let k = 0; k < 3; k++) {
+  const [a, c, d, e] = [key[i - 1], key[i], key[i + 1], key[i + 2]], t = k / 3;
+  edge.push([0, 1].map(j => .5 * (2 * c[j] + (d[j] - a[j]) * t + (2 * a[j] - 5 * c[j] + 4 * d[j] - e[j]) * t * t + (3 * c[j] - a[j] - 3 * d[j] + e[j]) * t ** 3)));
+}
+edge.push(key.at(-2));
+const N = edge.length, inset = d => edge.map((v, i) => {
+  const p = edge[Math.max(0, i - 1)], q = edge[Math.min(N - 1, i + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  return [v[0] + (q[1] - p[1]) / l * d, v[1] - (q[0] - p[0]) / l * d];
+});
+const BACK = -20.6, crown = e => T + 1.35 * Math.min(1, Math.max(0, e) / 9) ** .55;
 
-// Front glass: ground floor, concourse storey and the tall glazed band above.
-const BAYS = 13, bw = 2 * X / BAYS, xs = Array.from({ length: BAYS + 1 }, (_, i) => -X + i * bw);
-for (let i = 0; i < BAYS; i++) {
-  const u0 = xs[i] + .2, u1 = xs[i + 1] - .2, end = i === 0 || i === BAYS - 1;
-  if (end) {
-    panel(b, front, u0, u1, F, 13, -.1, shade(pale, .6));
-    for (let j = 0; j < 10; j++) for (let k = 0; k < 3; k++) panel(b, front, u0 + k * (u1 - u0) / 3 + .02, u0 + (k + 1) * (u1 - u0) / 3 - .02, F + j * 1.19 + .02, F + (j + 1) * 1.19 - .02, -.06, jitter(b, pale, .06));
-    for (let j = 0; j < 3; j++) panel(b, front, u0 + 1.9, u1 - 1.9, F + 3.4 + j * 2.4, F + 5 + j * 2.4, -.04, j === 1 ? 0x8a9da3 : 0x43545c, j === 1 ? GLOW : 0);
-    curtainWall(b, front, u0, u1, 13, 14.9, { cols: 4, rows: 1, glass: 0x5b747f, frame: steel, lit: .3, d: -.1 });
-    continue;
-  }
-  curtainWall(b, front, u0, u1, F + 4.9, 14.9, { cols: 4, rows: 5, glass: 0x5b747f, frame: steel, lit: .34, d: -.1, bar: .055, depth: .11 });
-  if (i % 3 !== 1) curtainWall(b, front, u0, u1, F, F + 4.1, { cols: 4, rows: 2, glass: 0x566d77, frame: steel, lit: .4, d: -.1, bar: .055, depth: .11 });
+// Roof skin in strips across the building, with the sunken plant court left open.
+const hole = (u0, u1) => u0 > -12.5 && u1 < 18.6;
+for (let i = 0; i < N - 1; i++) {
+  const [p, q] = [edge[i], edge[i + 1]], open = hole(p[0], q[0]), c = Math.min(p[1], q[1]);
+  const lev = v => [0, 1.2, 4, 9].map(e => Math.max(BACK, v - e)), P = lev(p[1]), Q = lev(q[1]);
+  const put = (a0, a1, c0, c1, hex) => { if (a0 - a1 > .02 || c0 - c1 > .02) addQuad(b, [p[0], crown(p[1] - a0), a0], [q[0], crown(q[1] - c0), c0], [q[0], crown(q[1] - c1), c1], [p[0], crown(p[1] - a1), a1], jitter(b, hex, .025)); };
+  for (let k = 0; k < 3; k++) put(P[k], P[k + 1], Q[k], Q[k + 1], k ? roofHex : white);
+  if (open) { put(P[3], 1.4, Q[3], 1.4, roofHex); put(-16.2, BACK, -16.2, BACK, roofHex); }
+  else { put(P[3], (P[3] + BACK) / 2, Q[3], (Q[3] + BACK) / 2, roofHex); put((P[3] + BACK) / 2, BACK, (Q[3] + BACK) / 2, BACK, roofHex); }
 }
-// Upper glass up to the roof, one facet per bay.
-for (const [f, sx, z] of [[front, 1, ZF - .1], [back, -1, ZB + .1]]) for (let i = 0; i < BAYS; i++) for (let k = 0; k < 4; k++) {
-  const a = xs[i] + k * bw / 4, c = a + bw / 4, y = f === front ? 14.9 : 13.4;
-  const q = [[a, y, z], [c, y, z], [c, under(c, z), z], [a, under(a, z), z]];
-  addQuad(b, ...(sx > 0 ? q : q.reverse()), jitter(b, 0x4d646e, .1));
-  addStrut(b, [a, y, z + sx * .06], [a, under(a, z), z + sx * .06], .035, steel);
+// Rounded white rim, soffit and lamps in it.
+const lip = inset(-.55), lipIn = inset(3.6);
+for (let i = 0; i < N - 1; i++) {
+  const s = (A, B, y0, y1, hex) => addQuad(b, [A[i][0], y0, A[i][1]], [A[i + 1][0], y0, A[i + 1][1]], [B[i + 1][0], y1, B[i + 1][1]], [B[i][0], y1, B[i][1]], hex);
+  s(lip, edge, T - .75, T, white); s(edge, lip, T - 1.5, T - .75, shade(white, .92));
+  addQuad(b, [lipIn[i][0], T - 1.5, lipIn[i][1]], [lipIn[i + 1][0], T - 1.5, lipIn[i + 1][1]], [edge[i + 1][0], T - 1.5, edge[i + 1][1]], [edge[i][0], T - 1.5, edge[i][1]], shade(white, .8));
+  if (i % 3 === 1) { const m = inset(1.8)[i]; quad([[m[0] - .3, m[1] - .3], [m[0] + .3, m[1] - .3], [m[0] + .3, m[1] + .3], [m[0] - .3, m[1] + .3]], T - 1.52, 0xf0e6cc, GLOW); }
 }
-bar(b, front, -X, X, 14.8, 15.05, -.1, .35, metal);
-// Floor edge with a lit ribbon and the slab line of the concourse.
-bar(b, front, -X, X, F + 4.1, F + 4.9, -.1, .3, pale);
-panel(b, front, -X + bw, X - bw, F + 4.62, F + 4.7, .31, 0xf2e2bd, GLOW);
-bar(b, front, -X + bw, X - bw, 10, 10.35, -.1, .16, pale);
-
-// Slender steel columns stand forward of the glass and fork to carry the roof.
-for (let i = 1; i < BAYS; i++) {
-  const x = xs[i], z = ZF + 1.6;
-  addPolyFrustum(b, { cx: x, cz: z, y0: G, y1: G + .5, r0: .5, r1: .5, sides: 10, hex: stone });
-  addPolyFrustum(b, { cx: x, cz: z, y0: G + .5, y1: 12.6, r0: .3, r1: .24, sides: 10, hex: metal, capTop: false });
-  for (const s of BOTH) {
-    addStrut(b, [x, 12.5, z], [x + s * 1.9, under(x + s * 1.9, z + 6), z + 6], .13, metal);
-    addStrut(b, [x, 12.5, z], [x + s * 1.3, under(x + s * 1.3, z - 1.4), z - 1.4], .11, metal);
-  }
-  bar(b, front, x - .1, x + .1, F, 14.9, -.1, .22, metal);
-}
-for (const s of BOTH) bar(b, front, s * X - .3, s * X + .3, F, 15, -.3, .3, pale);
-
-// Entrances: sliding doors, a slim canopy and lit soffit.
-for (const i of [1, 4, 7, 10]) {
-  const c = (xs[i] + xs[i + 1]) / 2, w = bw / 2 - .2;
-  addBox(b, c - w + .25, c + w - .25, F + 3.5, F + 3.78, ZF, ZF + 3.6, metal, 0, { bottom: true });
-  addQuad(b, [c - w + .5, F + 3.49, ZF + .3], [c + w - .5, F + 3.49, ZF + .3], [c + w - .5, F + 3.49, ZF + 3.3], [c - w + .5, F + 3.49, ZF + 3.3], 0xefe3c6, GLOW);
-  for (const s of BOTH) addStrut(b, [c + s * (w - .5), F + 3.7, ZF + 3.4], [c + s * (w - .5), F + 7.4, ZF + .1], .03, steel);
-  panel(b, front, c - w, c + w, F + 2.6, F + 4.1, -.08, 0x9fb0b2);
-  for (let k = 0; k < 4; k++) {
-    const u0 = c - w + k * w / 2, u1 = u0 + w / 2;
-    panel(b, front, u0 + .05, u1 - .05, F + .05, F + 2.55, -.08, k === 1 || k === 2 ? 0xb8b195 : 0x586d74, k === 1 || k === 2 ? GLOW : 0);
-    bar(b, front, u0 - .04, u0 + .04, F, F + 2.6, -.1, .02, dark);
-    panel(b, front, u0 + .3, u1 - .3, F + 1.2, F + 1.27, -.07, pale);
-  }
-  bar(b, front, c - w, c + w, F + 2.55, F + 2.75, -.1, .14, dark);
-}
-
-// Side walls: metal cladding in long courses, a glazed corner next to the square.
-for (const [f, s] of [[right, 1], [left, -1]]) {
-  const x = s * X;
-  for (let j = 0; j < 12; j++) for (let k = 0; k < 7; k++) {
-    const u0 = -HZ + k * 2 * HZ / 7 + .015, u1 = u0 + 2 * HZ / 7 - .03, corner = s > 0 ? k < 2 : k > 4;
-    if (corner) continue;
-    panel(b, f, u0, u1, F + j * 1.15 + .015, F + (j + 1) * 1.15 - .015, .02, jitter(b, j < 3 ? stone : metal, .06));
-    if ((j === 5 || j === 8) && k % 2 === 0) panel(b, f, u0 + .5, u1 - .5, F + j * 1.15 + .1, F + (j + 1) * 1.15 - .1, .04, 0x40515a);
-  }
-  panel(b, f, -HZ, HZ, F, F + 13.8, 0, shade(metal, .5));
-  const u0 = s > 0 ? -HZ : HZ * 3 / 7, u1 = s > 0 ? -HZ * 3 / 7 : HZ;
-  curtainWall(b, f, u0, u1, F, F + 13.8, { cols: 5, rows: 8, glass: 0x5b747f, frame: steel, lit: .3, d: .03 });
-  for (let k = 0; k < 6; k++) {
-    const z0 = mix(ZB, ZF, k / 6), z1 = mix(ZB, ZF, (k + 1) / 6), q = [[x, F + 13.8, z1], [x, F + 13.8, z0], [x, under(x, z0), z0], [x, under(x, z1), z1]];
-    addQuad(b, ...(s > 0 ? q : q.reverse()), jitter(b, metal, .05));
-  }
-}
-
-// Track side: ribbon windows over service doors, and the stub of the concourse
-// that leads over the platforms.
-panel(b, back, -X, X, F, 13.4, 0, shade(metal, .5));
-for (let i = 0; i < 26; i++) for (let j = 0; j < 7; j++) {
-  const u = -X + i * 3, glass = j === 2 || j === 5, y = F + j * 1.757;
-  panel(b, back, u + .02, u + 2.98, y + .02, y + 1.737, .02, glass ? jitter(b, 0x455a64, .2) : jitter(b, j ? metal : stone, .05), glass && b.rng() < .3 ? GLOW : 0);
-  if (glass) bar(b, back, u - .04, u + .04, y, y + 1.757, .02, .09, steel);
-}
-for (const u of [-30, -15, 6, 27]) { bar(b, back, u - 1.3, u + 1.3, F, F + 2.7, .02, .1, dark); panel(b, back, u - 1.15, u + 1.15, F + .05, F + 2.55, .11, 0x6f787b); }
-
-// Roof: standing seams above, ribs and lit coffers below the sailing edge.
-const NX = 32, NZ = 9;
-const px = i => -RX + 2 * RX * i / NX, pz = j => mix(R0, R1, j / NZ);
-for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
-  const [x0, x1, z0, z1] = [px(i), px(i + 1), pz(j), pz(j + 1)];
-  addQuad(b, [x0, roofY(x0, z1), z1], [x1, roofY(x1, z1), z1], [x1, roofY(x1, z0), z0], [x0, roofY(x0, z0), z0], jitter(b, metal, .035));
-  addQuad(b, [x0, under(x0, z0), z0], [x1, under(x1, z0), z0], [x1, under(x1, z1), z1], [x0, under(x0, z1), z1], shade(pale, z1 > ZF ? .92 : .6));
-}
-for (let i = 0; i <= NX; i++) for (let j = 0; j < 3; j++) {
-  const z0 = mix(R0, R1, j / 3), z1 = mix(R0, R1, (j + 1) / 3), x = px(i) * .998;
-  addStrut(b, [x, roofY(x, z0) - .02, z0], [x, roofY(x, z1) - .02, z1], .06, shade(metal, .85));
-}
-for (let i = 0; i < NX; i++) {
-  const x0 = px(i), x1 = px(i + 1);
-  addQuad(b, [x0, under(x0, R1), R1], [x1, under(x1, R1), R1], [x1, roofY(x1, R1), R1], [x0, roofY(x0, R1), R1], pale);
-  addQuad(b, [x1, under(x1, R0), R0], [x0, under(x0, R0), R0], [x0, roofY(x0, R0), R0], [x1, roofY(x1, R0), R0], pale);
-  if (i > 1 && i < NX - 2) {
-    addStrut(b, [x0, under(x0, ZF + .2) - .08, ZF + .2], [x0, under(x0, R1 - .3) - .08, R1 - .3], .09, metal);
-    if (i % 2) for (const [z, l] of [[ZF + 4, 1.4], [ZF + 7.6, 1.4]]) {
-      const c = (x0 + x1) / 2, y = z => under(c, z) - .02;
-      addQuad(b, [c - .16, y(z), z], [c + .16, y(z), z], [c + .16, y(z + l), z + l], [c - .16, y(z + l), z + l], 0xf4ead0, GLOW);
-    }
-  }
-}
-for (const s of BOTH) for (let j = 0; j < NZ; j++) {
-  const x = s * RX, z0 = pz(j), z1 = pz(j + 1), q = [[x, under(x, z1), z1], [x, under(x, z0), z0], [x, roofY(x, z0), z0], [x, roofY(x, z1), z1]];
-  addQuad(b, ...(s > 0 ? q : q.reverse()), pale);
-}
-
-// Rooflights in two rows and small plant boxes towards the tracks.
-for (let i = 2; i < NX - 2; i += 2) for (const z of [-6, 3]) {
-  const x = px(i) + .55, y = z => roofY(x + .8, z) + .12, q = [[x, y(z + 3), z + 3], [x + 1.6, y(z + 3), z + 3], [x + 1.6, y(z), z], [x, y(z), z]];
-  addBox(b, x - .1, x + 1.7, roofY(RX, z) - .4, y(z) - .02, z - .1, z + 3.1, steel, 0, { top: false });
-  addQuad(b, ...q, 0x63797f, i % 4 ? 0 : GLOW);
-}
-
-// Blank name band and the station clock.
-bar(b, front, -11, 11, 11.1, 12.9, .1, .3, dark);
-panel(b, front, -10.7, 10.7, 11.3, 12.7, .31, 0x8fa0a4, GLOW);
-for (let k = -4; k <= 4; k++) panel(b, front, k * 2.4 - .02, k * 2.4 + .02, 11.3, 12.7, .32, steel);
+// Plant court: tan deck, cross beams and the grey cooling block.
 {
-  const ring = (r, d, hex, bucket) => { for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, c = (i + 1) / 20 * Math.PI * 2; addQuad(b, front(14, 12, d), front(14 + r * Math.cos(a), 12 + r * Math.sin(a), d), front(14 + r * Math.cos(c), 12 + r * Math.sin(c), d), front(14, 12, d), hex, bucket); } };
-  ring(1.15, .3, dark, 0); ring(1, .32, 0xe4e0d2, GLOW);
-  addStrut(b, front(14, 12, .34), front(14.35, 12.5, .34), .035, dark); addStrut(b, front(14, 12, .34), front(13.7, 12.75, .34), .025, dark);
+  const us = edge.map(v => v[0]).filter((u, i) => i < N - 1 && hole(u, edge[i + 1][0]) || i && hole(edge[i - 1][0], u)), u0 = Math.min(...us), u1 = Math.max(...us), y = T - 1.4, top = crown(9);
+  quad([[u0, 1.4], [u1, 1.4], [u1, -16.2], [u0, -16.2]], y, tan);
+  for (const [p, q] of [[[u0, 1.4], [u0, -16.2]], [[u0, -16.2], [u1, -16.2]], [[u1, -16.2], [u1, 1.4]], [[u1, 1.4], [u0, 1.4]]]) { const a = along(p, q); face(a.f, 0, a.l, y, top, 0, shade(white, .8)); }
+  for (let i = 1; i < 5; i++) { const u = u0 + (u1 - u0) * i / 5; addBox(b, u - .25, u + .25, y, top + .1, -16.2, 1.4, 0xbfb8a8); }
+  for (let i = 0; i < 4; i++) addBox(b, u0 + 2 + i * 6.6, u0 + 5.4 + i * 6.6, y, y + 1.7, -13 + i % 2 * 4, -8.6 + i % 2 * 4, 0x9ba1a2);
+  addBox(b, -23, -10.6, crown(9) - .1, crown(9) + 1.5, -8, 1.6, 0x7d8588);
+  for (let i = 0; i < 6; i++) addBox(b, -22.4 + i * 2, -21 + i * 2, crown(9) + 1.5, crown(9) + 1.7, -7.4, 1, 0x666e72);
+}
+// Dark glass dome and the long roof slot.
+for (const [y0, y1, r0, r1] of [[0, .5, 5.2, 5.2], [.5, 1.7, 4.8, 3.9], [1.7, 2.6, 3.9, 2.1], [2.6, 3, 2.1, .1]])
+  addPolyFrustum(b, { cx: 27.2, cz: 15, y0: crown(9) + y0 - .05, y1: crown(9) + y1, r0, r1, sides: 14, hex: y0 ? 0x2f4048 : white, altHex: y0 ? 0x3d525b : white, capTop: !y0 });
+addBox(b, 1, 17, crown(8), crown(9) + .55, 14.4, 16, 0x5f7077); 
+for (let i = 0; i < 8; i++) addBox(b, 1.2 + i * 2, 1.35 + i * 2, crown(9) + .5, crown(9) + .65, 14.3, 16.1, white);
+
+// Curved glass front: stone foot, glazed ground floor, white floor band, tall concourse glass.
+const wall = inset(4);
+const wing = [[-56, -19.6], ...wall, [40.3, -19.6]];
+for (let i = 0; i < wing.length - 1; i++) {
+  const { l, f } = along(wing[i], wing[i + 1]), n = Math.max(1, Math.round(l / 3.6)), [mx, , mz] = f(l / 2, 0, 1);
+  const foot = ground(mx, mz) + .25, F1 = G + 4.4, F2 = G + 5.4, Y = T - 1.4;
+  face(f, 0, l, 0, foot, .12, stone);
+  face(f, 0, l, F1, F2, .14, white); addQuad(b, f(0, F2, .14), f(l, F2, .14), f(l, F2, 0), f(0, F2, 0), white); addQuad(b, f(0, F1, 0), f(l, F1, 0), f(l, F1, .14), f(0, F1, .14), shade(white, .6));
+  for (let k = 0; k < n; k++) {
+    const u0 = k * l / n, u1 = (k + 1) * l / n, m = (F2 + Y) / 2, lit = rng() < .55;
+    face(f, u0, u1, foot, F1, 0, lit ? shade(0x7d95a0, .9) : jitter(b, shade(glass, .8), .15), lit ? GLOW : 0);
+    for (const [a, c] of [[F2, m], [m, Y]]) { const on = rng() < .3; face(f, u0, u1, a, c, 0, on ? shade(0x7d95a0, .8 + rng() * .3) : jitter(b, glass, .14), on ? GLOW : 0); }
+    for (const [u, t, h] of [[u0, .1, 1], [(u0 + u1) / 2, .04, 0]]) { face(f, u - t, u + t, foot, Y, .16, h ? white : steel); for (const s of BOTH) addQuad(b, ...(s > 0 ? [f(u + t, foot, .16), f(u + t, foot, 0), f(u + t, Y, 0), f(u + t, Y, .16)] : [f(u - t, foot, 0), f(u - t, foot, .16), f(u - t, Y, .16), f(u - t, Y, 0)]), steel); }
+    face(f, u0, u1, m - .06, m + .06, .1, steel); face(f, u0, u1, foot + 2.7, foot + 2.82, .1, steel);
+  }
+}
+// Track side: metal panels with a glass strip.
+{
+  const { l, f } = along([44, BACK + .6], [-59.6, BACK + .6]), n = 28;
+  for (let i = 0; i < n; i++) for (const [y0, y1, h] of [[0, G + 5, stone], [G + 5, G + 8, white], [G + 8, G + 11, 0], [G + 11, T + 1.35, white]])
+    face(f, i * l / n + .02, (i + 1) * l / n - .02, y0, y1, 0, h ? jitter(b, h, .04) : jitter(b, shade(glass, .9), .15), !h && rng() < .3 ? GLOW : 0);
+  face(f, 0, l, G + 4.9, G + 5.2, .12, steel); face(f, 0, l, G + 8.05, G + 8.2, .1, steel);
+}
+for (const [p, q] of [[[-59.6, BACK + .6], [-56, -19.6]], [[40.3, -19.6], [44, BACK + .6]]]) { const a = along(p, q); face(a.f, 0, a.l, 0, T - 1.4, 0, white); }
+for (const [p, q] of [[[-60, BACK], [-60, -9]], [[44.3, 0], [44.3, BACK]]]) { const a = along(p, q); face(a.f, 0, a.l, T - 1.5, T + 1.35, 0, white); }
+// End soffits close the roof beyond the glass.
+quad([[-60, BACK], [-55.8, BACK], [-55.8, -8], [-60, -8]], T - 1.5, shade(white, .8)); quad([[40.2, BACK], [44.3, BACK], [44.3, 0], [40.2, 0]], T - 1.5, shade(white, .8));
+
+// Columns under the overhang and paving that follows the curve over the ground.
+const post = inset(1.1), far = inset(-9);
+for (let i = 7; i < N - 5; i += 3) { const [x, z] = post[i]; addPolyFrustum(b, { cx: x, cz: z, y0: ground(x, z) - .5, y1: T - 1.5, r0: .34, r1: .34, sides: 10, hex: white, capTop: false }); }
+for (let i = 3; i < N - 3; i++) {
+  const A = lipIn, m = inset(-3);
+  for (const [a, c] of [[A, m], [m, far]]) quad([a[i], c[i], c[i + 1], a[i + 1]], (x, z) => ground(x, z) + .1, jitter(b, 0x99958c, .07));
+}
+// Entrance: a pointed glass canopy that runs out to the square, and door blocks.
+{
+  const y = G + 5.1, p = [[8.4, 27], [20.4, 28.6], [18.4, 41.6], [15.8, 43]];
+  quad([p[0], p[3], p[2], p[1]], y + .3, shade(glass, 1.25)); quad([p[0], p[1], p[2], p[3]], y, 0xdad8cc, GLOW);
+  for (let i = 0; i < 4; i++) { const a = along(p[(i + 1) % 4], p[i]); if (i) face(a.f, 0, a.l, y - .1, y + .5, .05, white); addBox(b, p[i][0] - .14, p[i][0] + .14, 0, y, p[i][1] - .14, p[i][1] + .14, white); }
+  for (let i = 1; i < 5; i++) addStrut(b, [8.4 + i * 1.5, y + .36, 27 + i * 3.2], [20.2 - i * .3, y + .36, 28.6 + i * 2.6], .06, white);
+  for (const u of [-28, -8, 14, 27]) {
+    let i = wall.findIndex(v => v[0] > u); const { l, f } = along(wall[i - 1], wall[i]), g = ground(u, wall[i][1] + 2) + .1;
+    face(f, .3, l - .3, g, g + 2.6, .2, 0x7a8f97); for (let k = 0; k <= 4; k++) face(f, .3 + k * (l - .6) / 4 - .04, .3 + k * (l - .6) / 4 + .04, g, g + 2.6, .22, white);
+    face(f, .1, l - .1, g + 2.6, g + 3.1, .9, white); addQuad(b, f(.1, g + 3.1, .9), f(l - .1, g + 3.1, .9), f(l - .1, g + 3.1, 0), f(.1, g + 3.1, 0), white); face(f, .3, l - .3, g + 2.7, g + 3, .91, 0xe8e2cc, GLOW);
+  }
+}
+signText(b, along([-26, 25.2], [2, 25.2]).f, '광주송정역', 14, T + .1, 2.6, { d: 0, hex: 0x2b4a78, gap: .4 });
+for (const x of [-20.6, -15, -9, -3.6]) addStrut(b, [x, T - .7, 24], [x, T + .7, 25.15], .06, steel);
+
+// Closed footbridge: floor beam, window band and a pale ribbed roof on portal legs.
+function bridge(p, q, w, y0, y1, h, { legs = 0, from = 0 } = {}) {
+  const { l, f } = along(p, q), at = t => y0 + (y1 - y0) * t, n = Math.max(2, Math.round(l / 5)), g = along(q, p).f;
+  for (let i = 0; i < n; i++) {
+    const t0 = i / n, t1 = (i + 1) / n, a = t0 * l, c = t1 * l, A = at(t0), C = at(t1);
+    const side = (fn, r, d, lo, hi, hex, k) => { const [x, y, s, e] = r ? [l - c, l - a, C, A] : [a, c, A, C]; addQuad(b, fn(x, s + lo, d), fn(y, e + lo, d), fn(y, e + hi, d), fn(x, s + hi, d), hex, k); };
+    for (const r of [0, 1]) { const fn = r ? g : f, d = r ? 0 : w; side(fn, r, d, 0, 1.2, white, 0); side(fn, r, d - .06, 1.2, h - .7, jitter(b, glass, .12), rng() < .3 ? GLOW : 0); side(fn, r, d + .05, h - .7, h, white, 0); }
+    addQuad(b, f(a, A + h, w), f(c, C + h, w), f(c, C + h + .35, w / 2), f(a, A + h + .35, w / 2), jitter(b, 0xc2bfb6, .05));
+    addQuad(b, f(a, A + h + .35, w / 2), f(c, C + h + .35, w / 2), f(c, C + h, 0), f(a, A + h, 0), jitter(b, 0xb9b6ad, .05));
+    addQuad(b, f(a, A, 0), f(c, C, 0), f(c, C, w), f(a, A, w), shade(steel, .7));
+  }
+  for (const [fn, y] of [[along([f(0, 0, 0)[0], f(0, 0, 0)[2]], [f(0, 0, w)[0], f(0, 0, w)[2]]).f, y0], [along([f(l, 0, w)[0], f(l, 0, w)[2]], [f(l, 0, 0)[0], f(l, 0, 0)[2]]).f, y1]]) face(fn, 0, w, y, y + h, 0, white);
+  for (let i = 0; i < legs; i++) for (const d of [.7, w - .7]) { const v = f(l * (i + .5) / legs, 0, d); addBox(b, v[0] - .4, v[0] + .4, 0, at((i + .5) / legs) + .1, v[2] - .4, v[2] + .4, 0x9d9b95); }
+}
+bridge([26.6, -20.2], [26.6, -96], 9.4, G + 6.8, G + 6.8, 4.2, { legs: 5 });
+bridge([-96.3, 6], [-96.3, -112], 5.8, G + 7, G + 7, 3.8, { legs: 7 });
+bridge([-90.5, -20.6], [-59, -20.6], 9.4, G + 7, G + 7, 4, { legs: 3 });
+bridge([-90.5, -1], [-73.5, 20], 8, G + 7, G + 4.4, 3.8, { legs: 2 });
+bridge([-70.5, 36.6], [-44.6, 19.4], 7.4, G - 1.6, G + 6.2, 3.8, { legs: 2 });
+
+// Low service wing south of the hall: tan roof, plant and a strip of windows.
+{
+  const Y = G + 6.4, box = [[-136.4, 21.6], [-86, 21.6], [-86, 7.4], [-136.4, 7.4]];
+  box.forEach((p, i) => {
+    const { l, f } = along(p, box[(i + 1) % 4]), n = Math.round(l / 4.2);
+    face(f, 0, l, 0, Y, 0, 0xa7a59d);
+    for (let k = 0; k < n; k++) for (const y of [G - .4, G + 3]) face(f, (k + .16) * l / n, (k + .84) * l / n, y, y + 1.8, .04, jitter(b, glass, .15), rng() < .25 ? GLOW : 0);
+    face(f, -.1, l + .1, Y - .1, Y + .6, .12, white);
+  });
+  quad(box, Y, tan);
+  for (const [x, w, d, h, c] of [[-94, 7, 5, 2.2, 0x9ba1a2], [-104, 5, 4, 1.3, 0x4c5356], [-122, 9, 6, 2.6, white]]) addBox(b, x - w / 2, x + w / 2, Y, Y + h, 14 - d / 2, 14 + d / 2, c);
 }
 
-// Square: bollards, benches under the roof edge, planters and bicycle rails.
-for (let i = 0; i < 25; i++) if (i % 6 !== 3) { const x = -36 + i * 3; addPolyFrustum(b, { cx: x, cz: 22.1, y0: G, y1: G + .85, r0: .11, r1: .1, sides: 8, hex: steel }); }
-for (const x of [-30, -18.2, 0, 18.2, 30]) {
-  addBox(b, x - 2.2, x + 2.2, G, G + .42, 18, 18.7, stone); addBox(b, x - 2.1, x + 2.1, G + .42, G + .5, 18.05, 18.65, 0x86684a);
+// Platforms with long ribbed roofs; bare ends show the red paving.
+function platform(u0, u1, v, w, hex, { roof = true, cells = false } = {}) {
+  const n = Math.max(1, Math.round((u1 - u0) / 26)), d = (u1 - u0) / n, h = G + 4.6;
+  for (let i = 0; i < n; i++) {
+    const a = u0 + i * d, c = a + d, y = ground(a + d / 2, v) + 1;
+    addBox(b, a, c, Math.max(0, y - 2.6), y, v - w * .42, v + w * .42, roof ? 0x8b8983 : jitter(b, 0x74463d, .06));
+    for (const s of BOTH) quad(s > 0 ? [[a, v + w * .37], [c, v + w * .37], [c, v + w * .34], [a, v + w * .34]] : [[a, v - w * .34], [c, v - w * .34], [c, v - w * .37], [a, v - w * .37]], y + .02, 0xb39a48);
+    if (!roof) continue;
+    for (const x of [a + d * .25, a + d * .75]) { addBox(b, x - .2, x + .2, y, h, v - .2, v + .2, white); addStrut(b, [x, h - .9, v], [x, h + .3, v - w * .42], .1, white); addStrut(b, [x, h - .9, v], [x, h + .3, v + w * .42], .1, white); }
+    for (let k = 0; k < 2; k++) for (const s of BOTH) {
+      const p = a + k * d / 2, q = p + d / 2, e = v + s * w / 2, pts = [[p, h + .4, e], [q, h + .4, e], [q, h + 1.1, v], [p, h + 1.1, v]];
+      addQuad(b, ...(s > 0 ? pts : pts.reverse()), jitter(b, hex, .06));
+      if (cells && s > 0 && p > -70 && q < 0) addQuad(b, [p + 2, h + .55, v + w * .42], [q - 2, h + .55, v + w * .42], [q - 2, h + 1.08, v + .7], [p + 2, h + 1.08, v + .7], 0x2c3a4d);
+    }
+    quad([[a, v - w / 2], [c, v - w / 2], [c, v + w / 2], [a, v + w / 2]], h + .1, 0x9aa0a3);
+    for (const s of BOTH) { const f = s > 0 ? (u, y, o = 0) => [u, y, v + w / 2 + o] : (u, y, o = 0) => [-u, y, v - w / 2 - o]; face(f, s > 0 ? a : -c, s > 0 ? c : -a, h + .1, h + .45, 0, shade(hex, .8)); }
+  }
+  if (roof) for (const [x, s] of [[u0, -1], [u1, 1]]) { const q = [[x, h + .1, v - w / 2], [x, h + .1, v + w / 2], [x, h + .4, v + w / 2], [x, h + 1.1, v], [x, h + .4, v - w / 2]]; for (let k = 1; k < 4; k++) addTri(b, ...(s < 0 ? [q[0], q[k], q[k + 1]] : [q[0], q[k + 1], q[k]]), shade(hex, .8)); }
 }
-await finishModel(b, id, { quantum: .002 });
+platform(-176, 208, -90.8, 9.6, blue, { cells: true });
+platform(-182, 211, -64.6, 9.6, peri);
+platform(-72, 112, -48, 8, blue); platform(112, 216, -49, 7, 0, { roof: false }); platform(-150, -72, -46, 7, 0, { roof: false });
+platform(-73, 113, -31.6, 7.6, blue); platform(-140, -73, -29, 6.6, 0, { roof: false });
+platform(46, 78, -15, 6.4, peri); platform(80, 166, -14.8, 6.4, 0, { roof: false });
+await finishModel(b, id, { quantum: .0075, fine: 1 });

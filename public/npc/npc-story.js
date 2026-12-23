@@ -13,7 +13,7 @@ const R = Math.PI / 180;
 // 23차 비평: 27세 무직이 '은퇴하고 나니', 구직 중인 사람이 '일이 잘 풀려서'. 55세 아래 일이 없는 사람은 구직(j)
 export function storyRole(n) {
   const oc = String(n.occupation || ''), a = +n.age || 35;
-  if (n.sim && n.sim.role != null) { const r = RL[n.sim.role] || 'w'; return r === 'r' && a < 55 ? 'j' : r; }
+  if (n.sim && n.sim.role != null) { const r = RL[n.sim.role] || 'w'; return r === 'r' && a < 55 ? 'j' : r === 'h' && UNEMPLOYED.test(oc) ? (a < 55 ? 'j' : 'u') : r; }
   if (a < 13) return 'c';
   if (a < 20 || STUDENT.test(oc)) return 't';
   if (RETIRED.test(oc)) return 'r';

@@ -26,8 +26,8 @@ export function make(L) {
   // 자리마다 닻 청크 = 주차장 가운데(n = 반폭 + 40) 청크
   const byChunk = sites => { const m = new Map(); for (const s of sites) { const [x, z] = xzOf(s, 0, s.hw + 40), k = Mfloor(x / C0) + ',' + Mfloor(z / C0); if (!m.has(k)) m.set(k, []); m.get(k).push(s); } return m; };
   const area = P => { let a = 0; for (let i = 0; i < P.length; i += 2) { const j = (i + 2) % P.length; a += P[i] * P[j + 1] - P[j] * P[i + 1]; } return Mabs(a / 2); };
-  // 자기 3D 모델이 선 휴게소(기흥, 안성): 자리 id -> 모델 건물의 [u0, u1, 앞면 n]. 주차장은 그대로 두고 건물과 차양만 그리지 않는다
-  const OWN = { 29: [65.6, 192.1, 131.8], 33: [-75.5, 72.1, 168.6] };
+  // 자기 3D 모델이 선 휴게소(군산, 정읍녹두장군, 섬진강, 기흥, 안성): 자리 id -> 모델 건물의 [u0, u1, 앞면 n]. 주차장은 그대로 두고 건물과 차양만 그리지 않는다
+  const OWN = { 9: [31.6, 110.7, 115.5], 17: [-82.5, 24.1, 89.1], 63: [41.4, 125.2, 49], 29: [65.6, 192.1, 131.8], 33: [-75.5, 72.1, 168.6] };
   // 반환 [{ x, y(가운데), z, yaw, s, col }], 기록 placeSteps.last = { sites, built, canopies, tiles, cars, buses }
   function* placeSteps({ tx, tz, bAt, rd, H, ter, cover, chunks, lots }) {
     const out = [], S = chunks.get(tx + ',' + tz) || [], stat = { sites: 0, built: 0, canopies: 0, tiles: 0, cars: 0, buses: 0 };

@@ -1,4 +1,5 @@
 // Check the reusable meshes, the actual game registry and streamed surroundings.
+import { sharedOnly } from '../scripts/lib/bespoke-sites.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { NodeIO, getBounds } from '@gltf-transform/core';
@@ -60,7 +61,7 @@ function distance(x,z,ax,az,bx,bz) {
   const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));
   return Math.hypot(x-ax-t*dx,z-az-t*dz);
 }
-for (const e of catalog.landmarks) {
+for (const e of sharedOnly(catalog.landmarks)) {
   const {hero:h,variant} = e, model = models.get(variant);
   assert.deepEqual(world.heroLandmarks.filter(m=>m.id===h.id),[h]);
   assert.deepEqual(meta.filter(m=>m.id===h.id),[e.meta]);

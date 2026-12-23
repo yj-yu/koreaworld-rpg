@@ -1,0 +1,19 @@
+{
+  "id": "cablecar-daedunsan",
+  "kind": "landmark",
+  "name": "Wanju Daedunsan Cablecar (완주 대둔산 케이블카)",
+  "files": [
+    "models/heroes/cablecar-daedunsan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.329776,
+    36.116641
+  ],
+  "notes": "Lower station of the Daedunsan cable car, Wanju: published line of 927 m, five to six minutes. The plan was read by eye from an aerial view on the mapped building: a ten sided house with a low grey brown roof and white railings round the edge, a green roofed hall on the rope side that steps down on to it, a pale roof house on the green and a small pale forecourt to the south-east. The ropes leave square to the mapped upper station. No photograph of the front could be used. Storeys, heights, wall colours, window bands, canopy, signs, berths, cabins and forecourt furniture are estimated."
+}

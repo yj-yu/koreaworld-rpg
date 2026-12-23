@@ -1,57 +1,15 @@
+// Hanbit Tower: an upright stone shaft with one ring and a pale spire. File, licence and budget are checked by tests/bespoke-landmarks.mjs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { inspectGlb } from '../public/contribute/asset-checks.mjs';
 
-const bytes = path => readFileSync('public/' + path);
-const meta = JSON.parse(bytes('data/landmarks-meta.json')).meta;
-const worldStatic = JSON.parse(bytes('data/world-static.json'));
-const en = JSON.parse(bytes('i18n/en.json'));
-
-function checkTower({ id, name, enName, gu, h, maxTris, maxBytes }) {
-  const heroes = worldStatic.heroLandmarks.filter(e => e.id === id);
-  assert.equal(heroes.length, 1, `${id}: expected single heroLandmarks entry`);
-  const [hero] = heroes;
-  assert.equal(hero.name, name);
-  assert.equal(hero.gu, gu);
-  assert.equal(hero.kr, 1);
-  assert.equal(hero.est, 1);
-  assert.ok(Math.abs(hero.h - h) < 0.5);
-  assert.equal(en[name], enName);
-  assert.ok(en[gu], `${id}: missing gu translation for ${gu}`);
-  assert.ok(typeof worldStatic.landmarkDemY[id] === 'number', `${id}: missing landmarkDemY`);
-
-  const entries = meta.filter(e => e.id === id);
-  assert.equal(entries.length, 1, `${id}: expected single landmarks-meta entry`);
-  const [asset] = entries;
-  assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.near >= 1600);
-  assert.ok(Array.isArray(asset.coll) && asset.coll.length === 1);
-
-  const manifest = JSON.parse(readFileSync(`contributions/assets/${id}.json`, 'utf8'));
-  assert.equal(manifest.id, id);
-  assert.equal(manifest.license, 'CC-BY-SA-4.0');
-  assert.deepEqual(manifest.files, [asset.glb]);
-
-  const glb = bytes(asset.glb);
-  const model = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
-  const draws = model.meshes.flatMap(m => m.primitives);
-  const triangles = draws.reduce((sum, p) => sum + model.accessors[p.indices].count / 3, 0);
-  assert.equal(draws.length, 2, `${id}: expected 2 draw calls (panel + glow)`);
-  assert.ok(triangles <= maxTris && glb.length <= maxBytes, `${id}: budget exceeded (${triangles} tris, ${glb.length} bytes)`);
-  assert.equal(model.materials.filter(m => m.emissiveFactor?.some(v => v > 0)).length, 1, `${id}: expected 1 emissive material`);
-
-  let minY = Infinity, maxY = -Infinity;
-  for (const node of model.nodes) {
-    const a = model.accessors[model.meshes[node.mesh].primitives[0].attributes.POSITION];
-    const yAt = y => (node.translation?.[1] || 0) + (node.scale?.[1] || 1) * y / (a.normalized ? 32767 : 1);
-    minY = Math.min(minY, yAt(a.min[1]));
-    maxY = Math.max(maxY, yAt(a.max[1]));
-  }
-  assert.ok(minY >= -0.05 && minY <= 0.1, `${id}: base should sit at Y=0 (got ${minY})`);
-  assert.ok(Math.abs(maxY - h) < 1.5, `${id}: height mismatch (${maxY} vs ${h})`);
-  return { id, triangles, bytes: glb.length, height: +maxY.toFixed(1) };
-}
-
-const hanbit = checkTower({
-  id: 'daejeon-hanbit-tower', name: '대전 한빛탑', enName: 'Daejeon Hanbit Tower',
-  gu: '대전 유성구', h: 93, maxTris: 2000, maxBytes: 80000
-});
-console.log('[PASS] Daejeon regional tower (Hanbit Tower)', hanbit);
+const read = f => JSON.parse(readFileSync('public/data/' + f, 'utf8')), id = 'daejeon-hanbit-tower';
+const [hero] = read('world-static.json').heroLandmarks.filter(h => h.id === id), [meta] = read('landmarks-meta.json').meta.filter(m => m.id === id);
+assert.equal(hero.name, '대전 한빛탑');
+assert.equal(hero.gu, '대전 유성구');
+assert.ok(Math.abs(hero.h - 93) < 1, 'published height of 93 m');
+assert.ok(meta.near >= 1600 && meta.approxFacade && meta.approxDims);
+const stats = inspectGlb(readFileSync('public/' + meta.glb));
+assert.ok(stats.drawCalls === 1 && stats.tris < 10000, `${stats.drawCalls} draws, ${stats.tris} triangles`);
+assert.ok(meta.emissiveNight > 0, 'night lights');
+console.log('[PASS] Hanbit Tower', stats.tris);

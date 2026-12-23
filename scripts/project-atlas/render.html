@@ -15,6 +15,8 @@ scene.add(new T.HemisphereLight(0xf5faff,0xffe3ce,2),sun)
 const ordered=meta.slice().sort((a,b)=>b.lat-a.lat||a.lon-b.lon)
 // Look towards the detailed facades of the original models.
 const views={
+ 'posco-tower-yeoksam':[-0.82,0.51,-1.03],
+ 'arc-place':[0.69,0.59,-1.27],
  'mokdong-hyperion-ii-west':[1.55,0.81,0.55],
  'mokdong-hyperion-ii-east':[-1.52,0.89,0.62],
  'yeouido-richensia':[-0.39,0.51,1.04],
@@ -177,6 +179,8 @@ const views={
 // These GLBs wrap shopping floors drawn by the street chunk. Translate their
 // outlines to the generator's local origin, which need not be the mall centre.
 const podiums={
+ 'posco-tower-yeoksam':{chunk:'9_14',x:4925,z:7443,parts:[[335,4938,7449.5,6.5,6.478,-2.052]]},
+ 'arc-place':{chunk:'10_14',x:5025,z:7406,parts:[[231,5053.7,7383.7,6.5,5.833,-3.781]]},
  'mokdong-hyperion-ii-west':{chunk:'-20_9',x:-9535,z:4676,parts:[[128,-9546.6,4739.1,6.5,5.935,-2.553],[107,-9528,4658.5,6.5,5.494,-3.798],[106,-9513.8,4634.9,6.5,4.753,-4.104]]},
  'mokdong-hyperion-ii-east':{chunk:'-19_9',x:-9458,z:4691,parts:[[345,-9462.9,4737.7,6.5,6.44,-1.432],[343,-9450.8,4670.1,6.5,6.491,-1.749],[342,-9447,4613.9,6.5,7.978,-1.169]]},
  'yeouido-richensia':{chunk:'-7_10',x:-3415,z:5339,parts:[[13,-3339.5,5284.8,6.5,6.957,-2.171]]},

@@ -1,0 +1,19 @@
+{
+  "id": "rural-hampyeong-eco-park",
+  "kind": "landmark",
+  "name": "Hampyeong Natural Ecology Park (함평 자연생태공원)",
+  "files": [
+    "models/heroes/rural-hampyeong-eco-park.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.5048,
+    35.1353
+  ],
+  "notes": "Exhibition houses of Hampyeong Natural Ecology Park, Hakdong-ro 1398-77, Daedong-myeon. The tourism listing gives the coordinate and names the butterfly and insect specimen hall, the subtropical plant house, the orchid houses and a junk-art sculpture garden (https://www.ktriptips.com/kor/tourspot/129235). All nine plans, among them a regular hexagon 31 m across and five parallel houses 33 m deep, follow the building tile and are square to one axis within 2 degrees. Which name belongs to which outline is an estimate, except that the names are real. Heights, frames, glazing, shade cloth, hall facades, the butterfly relief, the beetle sculpture (an original design, not a copy of a work in the park) and the name stone are estimated."
+}

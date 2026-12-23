@@ -161,7 +161,7 @@ for (const spec of EXPECTED_ARCHETYPES) {
 // 2) Verify declarative placement catalog across 18 regional memorial and peace sites.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/memorials-peace.json');
 // Sites with their own model are checked by tests/leveled-landmarks.mjs.
-const own = Object.values(catalog.own || {});
+const own = Object.values({ ...catalog.own, ...catalog.standalone });
 assert.equal(catalog.catalog, 'reusable-kr-memorials-peace');
 assert.equal(catalog.batch, 'reusable-kr-memorials-peace');
 assert.equal(catalog.testFile, 'tests/reusable-kr-memorials-peace.mjs');

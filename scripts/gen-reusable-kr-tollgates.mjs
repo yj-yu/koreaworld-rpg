@@ -849,10 +849,8 @@ const TOLLGATE_SITES = [
 
   // 5 Traditional Giwa-Roof Regional Heritage Tollgates
   { id: 'toll-gyeongju-ic', name: '경주영업소', enName: 'Gyeongju Tollgate', gu: '경북 경주시', enGu: 'Gyeongju, Gyeongbuk', variant: 'hanok', lat: 35.8147, lon: 129.1886, ry: -0.45, scale: 1.04 },
-  { id: 'toll-jeonju-ic', name: '전주영업소', enName: 'Jeonju Tollgate', gu: '전북 전주시', enGu: 'Jeonju, Jeonbuk', variant: 'hanok', lat: 35.8732, lon: 127.0816, ry: -0.18, scale: 1.04 },
   { id: 'toll-andong-ic', name: '서안동영업소', enName: 'Seoandong Tollgate', gu: '경북 안동시', enGu: 'Andong, Gyeongbuk', variant: 'hanok', lat: 36.5829, lon: 128.6134, ry: 0.52, scale: 1.00 },
   { id: 'toll-gongju-ic', name: '공주영업소', enName: 'Gongju Tollgate', gu: '충남 공주시', enGu: 'Gongju, Chungnam', variant: 'hanok', lat: 36.4730, lon: 127.1520, ry: -1.18, scale: 1.00 },
-  { id: 'toll-suncheon-ic', name: '순천영업소', enName: 'Suncheon Tollgate', gu: '전남 순천시', enGu: 'Suncheon, Jeonnam', variant: 'hanok', lat: 34.9746, lon: 127.5112, ry: -1.25, scale: 1.00 },
 
   // 4 Regional Interchange (IC) Tollgates
   { id: 'toll-gangneung-ic', name: '강릉영업소', enName: 'Gangneung Tollgate', gu: '강원 강릉시', enGu: 'Gangneung, Gangwon', variant: 'ic', lat: 37.7523, lon: 128.8548, ry: 1.45, scale: 1.02 },

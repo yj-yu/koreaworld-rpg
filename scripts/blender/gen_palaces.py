@@ -4737,7 +4737,7 @@ RICH_ROOF = {('munmyo', '동무'): 'matbae', ('munmyo', '서무'): 'matbae', ('m
 RICH_BOARD = {'대성전': '大成殿', '명륜당': '明倫堂', '대웅전': '大雄殿', '극락전': '極樂殿', '명부전': '冥府殿', '칠성각': '七星閣', '미륵전': '彌勒殿',
               '봉은사 판전': '板殿', '봉은사 미륵전': '彌勒殿', '봉은사 지장전': '地藏殿', '봉은사 북극보전': '北極寶殿', '봉은사 영각': '影閣'}
 RICH_PAL = {
-    'temple': dict(col=0x7f3427, frame=0x6f2f24, bar=0x4d7a64, panel=0x7f3b2c, paper=0xe9e1cc, wall=0xf2ead9, rail=0x6c2c22, beam='band', beamc=0xffffff,
+    'temple': dict(col=0x7f3427, frame=0x6f2f24, bar=0x4d7a64, panel=0x7f3b2c, paper=0xe9e1cc, wall=0xd2a455, rail=0x6c2c22, beam='band', beamc=0xffffff,
                    arm=(0x4b8069, 0x3d5f8c, 0x5c9077), tip=0xb9533a, back=0x41695a, rafter=0x477a63, raftend=0xd9cda6, board=0x9d4a36, gable=0xb0503a, barge=0x6a2c22, brick=False),
     'shrine': dict(col=0x7c2f24, frame=0x6d2c22, bar=0x6d2c22, panel=0x79352a, paper=0xe6dcc4, wall=0xe2d8c0, rail=0x6c2c22, beam='white', beamc=0x4c7762,
                    arm=(0x4c7762, 0x4c7762, 0x567f6b), tip=0x8c4030, back=0xd8ceb4, rafter=0x4c7762, raftend=0x86a08a, board=0xcabfa2, gable=0xa04a38, barge=0x6a2c22, brick=True),

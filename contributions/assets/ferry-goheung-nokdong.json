@@ -1,0 +1,19 @@
+{
+  "id": "ferry-goheung-nokdong",
+  "kind": "landmark",
+  "name": "Goheung Nokdong Port Ferry Pier (고흥 녹동신항 여객선터미널)",
+  "files": [
+    "models/heroes/ferry-goheung-nokdong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.144406,
+    34.522893
+  ],
+  "notes": "Nokdong New Port ferry terminal, Goheung. The long hall keeps the mapped 88 by 23 m outline. All other forms were read from a satellite picture (Esri World Imagery), looked at for comparison only: the white roof round a grey deck, the tall white hollow crest with a pointed end and its long shadow, the dark light well at the east end, the second curved white building with a roof hatch, the link with a stair, the round garden terrace and the covered walk on the quay. No photograph of the front was found. Estimated: storeys, all heights, the slope of the roof strips (from shadows), facades, windows, doors, the use of the second building and all signs."
+}

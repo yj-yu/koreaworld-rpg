@@ -1,0 +1,19 @@
+{
+  "id": "sejong-ieung-bridge",
+  "kind": "landmark",
+  "name": "Geumgang Pedestrian Bridge (Ieung Bridge) (금강보행교 (이응다리))",
+  "files": [
+    "models/heroes/sejong-ieung-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.28575,
+    36.483588
+  ],
+  "notes": "Radius from the documented length (1,446 m on the centre line, 230 m), centre, the two approaches with their paired ramps and the round observation tower between the north-western ones compared with satellite imagery. Documented: a ring bridge of 1,446 m over the Geum river, about 460 m across, walking on the upper deck and bicycles below, on a steel tube truss (https://www.asiae.co.kr/en/article/2021011210291282585, https://www.news-wa.com/article/travel/tour-korea/2026/11/28/20261128500011). The view from the tower was compared with a public photograph, which confirms single concrete columns with widened heads, planting beds along the inner side of the deck and white ramp girders with dark handrails. Deck heights and widths, truss panels, pier count and sizes, the slopes, form and height of the observation tower, the pattern of the paving and colours are estimates. No imagery or logos."
+}

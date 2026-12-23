@@ -1,0 +1,19 @@
+{
+  "id": "goheung-naro-space-center",
+  "kind": "landmark",
+  "name": "Naro Space Center Space Science Museum (고흥 나로우주센터 우주과학관)",
+  "files": [
+    "models/heroes/goheung-naro-space-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.5182712,
+    34.4537353
+  ],
+  "notes": "Space science museum of the Naro Space Center. The plan (two curved wings and a straight hall round a round plaza, a dome joined by a tube, a long curved white hall and a solar roofed annex) follows aerial pictures. The front was compared by eye with the visitor photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8c5eaf5f-2f1a-4502-abed-dbbaeba32474 (looked at for comparison only, nothing copied or traced). The photograph confirmed the tall dark glass slab in a white frame at the end of the straight hall, the name in two lines over a white canopy, the glass doors, the ramp and steps side by side with steel rails, the pale teal glass wings of equal height on both sides and the lower blue glass wing with horizontal blades to the north. The printed picture on the slab is replaced by a plain dark gradient. Heights are scaled by eye from that photograph. The back, the side entrance, the dome base, the rocket stands and which rocket stands on the small pad are estimates. Facts on the museum: https://encykorea.aks.ac.kr/Article/E0074085."
+}

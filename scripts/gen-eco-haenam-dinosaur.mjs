@@ -2,8 +2,9 @@
 // is the mapped eye-shaped outline, 49 by 28 m, set against a slope. Published
 // facts used: eight exhibition halls on the first and second floors, life-size
 // dinosaurs on the grounds, and one that comes out through the building wall.
-// The roof, the layered stone wall, the entrance side, the species and their
-// places are estimated; the animals are generic shapes, not copies of statues.
+// The roof follows an aerial picture: two half lenses, blue grey and pale, that
+// meet in one straight step from tip to tip. The layered stone wall, the species
+// and their places are estimated; the animals are generic shapes, not copies of statues.
 import { signText } from './lib/hangul-mesh.mjs';
 import { BOTH, GLOW, HUE, addBox, addPolyFrustum, addQuad, addStrut, addTri, bar, finishModel, handrail, jitter, panel, paving, shade, startModel, steps, wallFrame } from './lib/honam-kit.mjs';
 
@@ -17,19 +18,26 @@ const O = [[-26.6, -4], [-23.4, .2], [-21.3, 4.8], [-14.3, 10.3], [-6.3, 13.6], 
 const ring = []; O.forEach((_, i) => { const at = k => O[(k + O.length) % O.length], l = Math.hypot(at(i + 1)[0] - at(i)[0], at(i + 1)[1] - at(i)[1]), n = Math.max(1, Math.round(l / 2.3)); for (let k = 0; k < n; k++) ring.push(cat(at(i - 1), at(i), at(i + 1), at(i + 2), k / n)); });
 const N = ring.length, dir = ring.map((p, i) => { const q = ring[(i + 1) % N], o = ring[(i + N - 1) % N], l = Math.hypot(q[0] - o[0], q[1] - o[1]); return [-(q[1] - o[1]) / l, (q[0] - o[0]) / l]; });
 const out = (i, d) => { const k = (i + N) % N; return [ring[k][0] + dir[k][0] * d, ring[k][1] + dir[k][1] * d]; };
-const crown = x => Math.cos(clamp((x + 2) / 27, -1, 1) * Math.PI / 2), eave = x => G + 6.4 + 1.5 * crown(x), top = x => G + 7.3 + 5.4 * crown(x) ** .8;
-const spine = x => [clamp(x * .9 - .2, -23.6, 19.6), -.2 - .012 * (x + 2) ** 2 * .3];
+const crown = x => Math.cos(clamp((x + 2) / 27, -1, 1) * Math.PI / 2), eave = x => G + 6.4 + 1.5 * crown(x), top = x => G + 7.1 + 3.7 * crown(x) ** .8, lift = x => 1.5 * crown(x) ** .7;
+// The roof is half of a lens on either side of one straight line from tip to tip.
+const TA = [-27.4, -3.9], TB = [23.1, -2.5], ridge = x => { const c = clamp(x, TA[0], TB[0]); return [c, mix(TA[1], TB[1], (c - TA[0]) / (TB[0] - TA[0]))]; };
 
-// Shell roof: raised seams, a soft arch, and a glazed ridge.
-const K = 5, sk = (i, t, up = 0) => { const p = out(i, 1.15), x = ring[(i + N) % N][0], s = spine(x), e = eave(x), h = top(x); return [mix(p[0], s[0], t), e + (h - e) * Math.sin(t * Math.PI / 2) ** .92 + up, mix(p[1], s[1], t)]; };
+// Dark blue-grey leaf over the entrance side, a pale one behind that stands a
+// step higher: narrow clerestory, standing seams square to the straight edge.
+const sk = (i, t, up = 0) => { const p = out(i, 1.05), s = ridge(p[0]), rear = p[1] < s[1], e = eave(ring[(i + N) % N][0]), h = top(p[0]) + (rear ? lift(p[0]) : 0); return [mix(p[0], s[0], t), e + (h - e) * (rear ? Math.sin(t * Math.PI / 2) ** .95 : t ** 1.12) + up, mix(p[1], s[1], t)]; };
 for (let i = 0; i < N; i++) {
-  for (let k = 0; k < K; k++) { const t = k / K * .93, v = (k + 1) / K * .93; addQuad(b, sk(i, t), sk(i + 1, t), sk(i + 1, v), sk(i, v), jitter(b, k === K - 1 ? 0x8d9896 : metal, .06)); }
-  for (let k = 0; k < K; k++) { const t = k / K * .93, v = (k + 1) / K * .93, a = sk(i, t), c = sk(i, v), d = dir[i], g = p => [p[0] - d[1] * .09, p[1], p[2] + d[0] * .09], h = p => [p[0] + d[1] * .09, p[1], p[2] - d[0] * .09], u = p => [p[0], p[1] + .17, p[2]]; addQuad(b, h(a), u(a), u(c), h(c), 0x596463); addQuad(b, u(a), g(a), g(c), u(c), 0x657170); }
-  addQuad(b, sk(i, .93, -.02), sk(i + 1, .93, -.02), sk(i + 1, 1, .32), sk(i, 1, .32), 0x7d9299, GLOW);
-  const p = out(i, 1.15), q = out(i + 1, 1.15), r = out(i + 1, -.1), s = out(i, -.1), y = eave(ring[i][0]), z = eave(ring[(i + 1) % N][0]);
-  addQuad(b, [p[0], y - .55, p[1]], [q[0], z - .55, q[1]], [q[0], z + .02, q[1]], [p[0], y + .02, p[1]], pale);
-  addQuad(b, [s[0], y - .5, s[1]], [r[0], z - .5, r[1]], [q[0], z - .55, q[1]], [p[0], y - .55, p[1]], 0x86745a);
+  const a0 = out(i, 1.05), a1 = out(i + 1, 1.05), rear = (a0[1] + a1[1]) / 2 < ridge((a0[0] + a1[0]) / 2)[1], hue = rear ? 0xa3a39c : 0x5f6b76, cells = Math.max(1, Math.round(Math.abs(a1[0] - a0[0]) / 1.27));
+  if (Math.abs(ridge(a0[0])[0] - ridge(a1[0])[0]) > .05) for (let c = 0; c < cells; c++) { const q = (t, g) => { const p = sk(i, t), r = sk(i + 1, t); return p.map((v, m) => mix(v, r[m], g)); }, g0 = c / cells, g1 = (c + 1) / cells, tone = jitter(b, hue, .035); const K = rear ? 3 : 2; for (let k = 0; k < K; k++) addQuad(b, q(k / K, g0), q(k / K, g1), q((k + 1) / K, g1), q((k + 1) / K, g0), tone);
+    if (!rear) { const lo = q(0, g0), hi = q(1, g0), md = q(.5, g0), w = .07, n = (p, d, y) => [p[0] + d, p[1] + y, p[2]]; for (const [m, o] of [[lo, md], [md, hi]]) { const v = [n(m, -w, .03), n(m, w, .03), n(o, w, .03), n(o, -w, .03)].map(p => [p[0], p[1] + .07, p[2]]); addQuad(b, ...(rear ? v.reverse() : v), shade(hue, rear ? .84 : 1.2)); } } }
+  const p = out(i, 1.05), q = out(i + 1, 1.05), r = out(i + 1, -.1), s = out(i, -.1), y = eave(ring[i][0]), z = eave(ring[(i + 1) % N][0]);
+  addQuad(b, [p[0], y - .6, p[1]], [q[0], z - .6, q[1]], [q[0], z + .04, q[1]], [p[0], y + .04, p[1]], rear ? 0x8f8f89 : 0x4a535a);
+  addQuad(b, [s[0], y - .55, s[1]], [r[0], z - .55, r[1]], [q[0], z - .6, q[1]], [p[0], y - .6, p[1]], 0x6f675a);
 }
+{ const n = 18, at = (k, y, d = 0) => { const x = mix(TA[0], TB[0], k / n), s = ridge(x); return [x, top(x) + y * lift(x), s[1] + d]; };
+  for (let k = 0; k < n; k++) { addQuad(b, at(k, -.1), at(k + 1, -.1), at(k + 1, 1), at(k, 1), 0x3c454b); if (k > 2 && k < n - 3) addQuad(b, at(k + .08, .25, .03), at(k + .92, .25, .03), at(k + .92, .78, .03), at(k + .08, .78, .03), k % 3 ? 0x6b7f88 : 0x8a9ea4, k % 3 ? 0 : GLOW); addQuad(b, at(k, .86, .12), at(k + 1, .86, .12), at(k + 1, 1.04, .12), at(k, 1.04, .12), 0xb1b1aa); addQuad(b, at(k, 1.04, .12), at(k + 1, 1.04, .12), at(k + 1, 1.04, -.5), at(k, 1.04, -.5), 0xb1b1aa); }
+  for (const k of [5, 7, 12, 14]) { const p = at(k, 0, .55); addBox(b, p[0] - .5, p[0] + .5, p[1] - .4, p[1] + .45, p[2] - .35, p[2] + .35, 0x8b9292); }
+  // Concrete cheeks at the two sharp ends.
+  for (const [x, s] of [[TA[0], -1], [TB[0], 1]]) { const z = ridge(x)[1]; addBox(b, Math.min(x - s * 1.2, x + s * .25), Math.max(x - s * 1.2, x + s * .25), 0, top(x) - .3, z - .5, z + .5, 0xaaa69b); } }
 
 // Walls: thin beds of stone, like the shale of the shore, and a tall glass hall.
 const HOLE = 10.2; let u0 = 0;
@@ -115,4 +123,4 @@ addBox(b, -12.5, 6.5, 0, G - .02, 11, 21.4, 0x6f6957); for (const [f, L] of [[wa
 steps(b, { u: -4.6, w: 9, edge: 21.4, y0: 1.75, y1: G, n: 6, tread: .34, base: 0, hex: 0x958d7c });
 for (const x of [-12.4, 6.4]) handrail(b, [[x, G, 14.6], [x, G, 21.3], [x < 0 ? -9.4 : .2, G, 21.3]], { step: 1.7, rails: 3 });
 for (const x of [-11.8, 5.8]) { addStrut(b, [x, G, 20.6], [x, G + 3.6, 20.6], .06, frame); addPolyFrustum(b, { cx: x, cz: 20.6, y0: G + 3.6, y1: G + 3.95, r0: .16, r1: .2, sides: 6, hex: 0xe9dcb6, bucket: GLOW }); addPolyFrustum(b, { cx: x, cz: 20.6, y0: G + 3.95, y1: G + 4.05, r0: .28, r1: .1, sides: 6, hex: frame }); }
-await finishModel(b, id, { quantum: .001, fine: 1 });
+await finishModel(b, id, { quantum: .001, fine: 1.3 });

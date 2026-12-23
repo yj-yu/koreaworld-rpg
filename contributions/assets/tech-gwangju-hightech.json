@@ -1,0 +1,19 @@
+{
+  "id": "tech-gwangju-hightech",
+  "kind": "landmark",
+  "name": "Gwangju Technopark (광주테크노파크)",
+  "files": [
+    "models/heroes/tech-gwangju-hightech.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.861372,
+    35.229057
+  ],
+  "notes": "Head office of the Gwangju Technopark in the Gwangju high-tech industrial complex. The official building list gives the address 333 Cheomdan Gwagi-ro, a 99,173.80 sq m site and a head office of 4 floors over 1 basement with 6,910.65 sq m (https://www.gjtp.or.kr/home/sub.cs?m=291; https://ko.wikipedia.org/wiki/광주테크노파크). The site is identified on the map by matching its area and four published building areas with mapped outlines. That the modelled 68 m slab with the rounded east end is the head office is an inference; the outline is mapped (Overture/OSM, ODbL). Facade, colours, storey heights, porch, roof plant, name stone and flag poles are estimates; no photograph could be checked."
+}

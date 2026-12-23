@@ -124,3 +124,22 @@ console.log(`horizon: ${hidden} of ${asked} boxes hidden, none of them in sight`
   assert.ok(horizon.walls <= 160 && horizon.walls > 20, `${horizon.walls} walls kept`);
   console.log(`horizon: ${times[200].toFixed(3)} ms per frame, at most ${times[399].toFixed(1)} ms (${horizon.walls} of 2000 kept)`);
 }
+
+// The silhouette can span an axis (including the seam at +X), or
+// touch one with a single corner. Its nearer edge can stick out even
+// when both far corners are hidden. Check both sides in every direction.
+for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+  lists = [[block(30 * x, 30 * z, x ? 5 : 12, z ? 5 : 12, 0, 20)]];
+  look(0, 2, 0); settle();
+  function behind(lo, hi) {
+    const u = 60 * x + lo * z, v = 160 * x + hi * z;
+    const a = 60 * z + lo * x, b = 160 * z + hi * x;
+    return horizon.box(Math.min(u, v), 0, Math.min(a, b), Math.max(u, v), 5, Math.max(a, b));
+  }
+  for (const sign of [-1, 1]) {
+    assert.ok(behind(-2 * sign, 3 * sign));
+    assert.ok(behind(0, 3 * sign));
+    assert.ok(!behind(-2 * sign, 45 * sign));
+    assert.ok(!behind(4 * sign, 45 * sign));
+  }
+}

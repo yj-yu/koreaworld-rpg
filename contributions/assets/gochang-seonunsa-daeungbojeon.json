@@ -1,0 +1,19 @@
+{
+  "id": "gochang-seonunsa-daeungbojeon",
+  "kind": "landmark",
+  "name": "Daeungbojeon Hall of Seonunsa Temple, Gochang (고창 선운사 대웅보전)",
+  "files": [
+    "models/heroes/gochang-seonunsa-daeungbojeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.578222,
+    35.497237
+  ],
+  "notes": "Daeungbojeon of Seonunsa, Asan-myeon, Gochang. Bays, gabled roof, brackets, eaves and doors follow the Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr). The roof, columns and terraces were enlarged so that the eaves cover about 26.6 x 15 m, the size seen by eye in an aerial picture; the mapped outline is 24 x 14 m. Position and bearing stay on the mapped outline, because the neighbouring halls show the same shift of about 6 m between map and picture. Bay widths, heights, terraces, steps and colours are estimated. No picture was traced or copied."
+}

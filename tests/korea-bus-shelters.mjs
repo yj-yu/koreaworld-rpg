@@ -175,7 +175,7 @@ for (let k = 0; k < 30 * 360; k++) {
     }
     held.set(a, { spawn: a.spawnN, door: a.doorAt, start: tSim, index: over.length });
     over.push(0);
-    const dx = m[4] + m[7] * a.len * 0.36 - m[8] * 1.95, dz = m[6] + m[8] * a.len * 0.36 + m[7] * 1.95;
+    const dx = m[4] + m[7] * 4.2805 - m[8] * 1.95, dz = m[6] + m[8] * 4.2805 + m[7] * 1.95;
     let bd = 1e9;
     for (const s of sh) bd = Math.min(bd, Math.hypot(s.x - dx, s.z - dz));
     if (Math.hypot(m[4] - sv.x, m[6] - sv.z) < 140) {

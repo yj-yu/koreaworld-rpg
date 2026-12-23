@@ -49,6 +49,11 @@
       ]
     }
   ],
+  "standalone": {
+    "county-boseong-5day-market": "market5",
+    "county-damyang-5day-market": "market5",
+    "county-wando-farm-market": "farm"
+  },
   "landmarks": [
     {
       "category": "county-hall-5day-market",
@@ -445,148 +450,6 @@
       "category": "county-hall-5day-market",
       "variant": "market5",
       "hero": {
-        "id": "county-boseong-5day-market",
-        "name": "보성 5일장",
-        "gu": "전남 보성군",
-        "lat": 34.7697,
-        "lon": 127.0817,
-        "h": 9.59,
-        "exclusionRadius": 22,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 149.56,
-      "meta": {
-        "id": "county-boseong-5day-market",
-        "r": 26,
-        "far": false,
-        "near": 1450,
-        "pre": 290,
-        "ev": 580,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.3,
-        "glb": "models/heroes/shared-kr-5day-market.glb",
-        "ry": 0.3,
-        "scale": 1.02,
-        "coll": [
-          [
-            -17.34,
-            -3.57,
-            -10.71,
-            -1.53,
-            9.59
-          ],
-          [
-            3.57,
-            17.34,
-            -10.71,
-            -1.53,
-            9.59
-          ],
-          [
-            -16.83,
-            -7.65,
-            4.59,
-            10.71,
-            5.3
-          ],
-          [
-            7.65,
-            16.83,
-            4.59,
-            10.71,
-            5.3
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.7697,
-        127.0817,
-        24,
-        "전통5일장 보성 5일장"
-      ],
-      "i18n": {
-        "보성 5일장": "Boseong 5-Day Traditional Market",
-        "전남 보성군": "Boseong, Jeonnam"
-      }
-    },
-    {
-      "category": "county-hall-5day-market",
-      "variant": "market5",
-      "hero": {
-        "id": "county-damyang-5day-market",
-        "name": "담양 5일장",
-        "gu": "전남 담양군",
-        "lat": 35.3168,
-        "lon": 126.9855,
-        "h": 9.59,
-        "exclusionRadius": 22,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 49.46,
-      "meta": {
-        "id": "county-damyang-5day-market",
-        "r": 26,
-        "far": false,
-        "near": 1450,
-        "pre": 290,
-        "ev": 580,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.3,
-        "glb": "models/heroes/shared-kr-5day-market.glb",
-        "ry": 0.15,
-        "scale": 1.02,
-        "coll": [
-          [
-            -17.34,
-            -3.57,
-            -10.71,
-            -1.53,
-            9.59
-          ],
-          [
-            3.57,
-            17.34,
-            -10.71,
-            -1.53,
-            9.59
-          ],
-          [
-            -16.83,
-            -7.65,
-            4.59,
-            10.71,
-            5.3
-          ],
-          [
-            7.65,
-            16.83,
-            4.59,
-            10.71,
-            5.3
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.3168,
-        126.9855,
-        24,
-        "전통5일장 담양 5일장"
-      ],
-      "i18n": {
-        "담양 5일장": "Damyang 5-Day Traditional Market",
-        "전남 담양군": "Damyang, Jeonnam"
-      }
-    },
-    {
-      "category": "county-hall-5day-market",
-      "variant": "market5",
-      "hero": {
         "id": "county-yangpyeong-5day-market",
         "name": "양평 물맑은 5일장",
         "gu": "경기 양평군",
@@ -844,70 +707,6 @@
       "i18n": {
         "단양 구경 농산물 직거래장터": "Danyang Gugyeong Farm Direct Market",
         "충북 단양군": "Danyang, Chungbuk"
-      }
-    },
-    {
-      "category": "county-hall-5day-market",
-      "variant": "farm",
-      "hero": {
-        "id": "county-wando-farm-market",
-        "name": "완도 농수산물 직거래장터",
-        "gu": "전남 완도군",
-        "lat": 34.31136,
-        "lon": 126.755,
-        "h": 10.4,
-        "exclusionRadius": 21,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 11.01,
-      "meta": {
-        "id": "county-wando-farm-market",
-        "r": 25,
-        "far": false,
-        "near": 1450,
-        "pre": 290,
-        "ev": 580,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.28,
-        "glb": "models/heroes/shared-kr-farm-direct-market.glb",
-        "ry": 0.48,
-        "scale": 1.02,
-        "coll": [
-          [
-            -15.81,
-            15.81,
-            -10.2,
-            -1.02,
-            10.4
-          ],
-          [
-            -16.32,
-            -9.69,
-            3.57,
-            9.69,
-            5.1
-          ],
-          [
-            9.69,
-            16.32,
-            3.57,
-            9.69,
-            5.1
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.31136,
-        126.755,
-        23,
-        "농산물직거래장터 완도 농수산물 직거래장터"
-      ],
-      "i18n": {
-        "완도 농수산물 직거래장터": "Wando Coastal Produce Direct Market",
-        "전남 완도군": "Wando, Jeonnam"
       }
     }
   ],

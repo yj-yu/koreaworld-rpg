@@ -28,7 +28,6 @@ for (const [id, name, varying = 'vParkNormal'] of [
      id==='changdeokgung'?'Bronze_Gold':'Bronze_Hardware'].map(name=>[id,name,'vRoyal'])),
   ['busan-station-ktx', 'BusanStationKtx_panel', 'vBusan'],
   ['daejeon-korail-towers', 'DaejeonKorailTowers_panel', 'vOffice'],
-  ['daejeon-station-ktx', 'daejeon-station-ktx_panel', 'vConcourse'],
   ['goryeong-jisan-tumuli', 'jisan_panel', 'vRidge'],
   ['haman-marisan-tumuli', 'marisan_panel', 'vRidge'],
   ['gimhae-daeseongdong-tumuli', 'gimhae_daeseongdong_panel', 'vRidge'],

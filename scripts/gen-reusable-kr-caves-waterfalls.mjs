@@ -1115,19 +1115,6 @@ const CAVES_WATERFALLS_SITES = [
   // cave-jeju-manjanggul has its own model: scripts/gen-cave-jeju-manjanggul.mjs
   // waterfall-seogwipo-cheonjiyeon has its own model: scripts/gen-waterfall-seogwipo-cheonjiyeon.mjs
   {
-    id: 'waterfall-seogwipo-jeongbang',
-    variant: 'columnar-cliff-deck',
-    name: '서귀포 정방폭포 전망대',
-    enName: 'Seogwipo Jeongbang Waterfall Observatory',
-    gu: '제주 서귀포시',
-    enGu: 'Seogwipo, Jeju',
-    lat: 33.24562,
-    lon: 126.57135,
-    scale: 1.02,
-    ry: 0.15,
-    tcLabel: '동굴 폭포 서귀포 정방폭포 전망대',
-  },
-  {
     id: 'waterfall-seogwipo-cheonjeyeon',
     variant: 'waterfall-deck',
     name: '서귀포 천제연폭포 선임교 광장',
@@ -1139,19 +1126,6 @@ const CAVES_WATERFALLS_SITES = [
     scale: 1.0,
     ry: -0.35,
     tcLabel: '동굴 폭포 서귀포 천제연폭포 선임교 광장',
-  },
-  {
-    id: 'cliff-seogwipo-daepo-jusangjeolli',
-    variant: 'columnar-cliff-deck',
-    name: '서귀포 대포 주상절리대 전망대',
-    enName: 'Seogwipo Daepo Jusangjeolli Cliff Observatory',
-    gu: '제주 서귀포시',
-    enGu: 'Seogwipo, Jeju',
-    lat: 33.23842,
-    lon: 126.42565,
-    scale: 1.05,
-    ry: 0.4,
-    tcLabel: '동굴 폭포 서귀포 대포 주상절리대 전망대',
   },
   {
     id: 'waterfall-pocheon-bidulginang',

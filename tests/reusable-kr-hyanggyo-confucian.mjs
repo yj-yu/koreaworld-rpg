@@ -164,7 +164,7 @@ assert.equal(catalog.catalog, 'reusable-kr-hyanggyo-confucian');
 assert.equal(catalog.batch, 'reusable-kr-hyanggyo-confucian');
 assert.equal(catalog.testFile, 'tests/reusable-kr-hyanggyo-confucian.mjs');
 // Sites with their own model are checked by tests/leveled-landmarks.mjs.
-const own = Object.values(catalog.own || {});
+const own = Object.values({ ...catalog.own, ...catalog.standalone });
 assert.ok(Array.isArray(catalog.landmarks), 'hyanggyo-confucian.json: landmarks must be an array');
 assert.equal(catalog.landmarks.length + own.length, 14, `hyanggyo-confucian.json: expected 14 sites, got ${catalog.landmarks.length}`);
 

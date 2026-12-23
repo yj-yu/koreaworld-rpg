@@ -11,7 +11,7 @@ from PIL import Image
 W, H = 1024, 512
 ROWS = {'street': (0, 112), 'sago': (112, 176), 'brick': (176, 232), 'doors': (232, 336), 'shop': (336, 408),
         'raft': (408, 436), 'tile': (436, 456), 'gate': (456, 512)}
-SWATCHES = [0x7a5b40, 0x553d2a, 0x484c51, 0x3d4146, 0xa39d92, 0xd9d3c6, 0xddd5c4, 0xe4ddcd, 0x8f897e, 0xffffff, 0xb3aea3]
+SWATCHES = [0x7a5b40, 0x553d2a, 0x484c51, 0x3d4146, 0xa39d92, 0xd9d3c6, 0xddd5c4, 0xe4ddcd, 0x8f897e, 0xffffff, 0xb3aea3, 0x6e3c2f]
 rng = np.random.default_rng(31)
 img = np.zeros((H, W, 3), np.float32)
 WOOD, DARK, LIGHT = (112, 78, 50), (74, 51, 34), (146, 106, 70)

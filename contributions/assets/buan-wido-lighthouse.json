@@ -1,0 +1,19 @@
+{
+  "id": "buan-wido-lighthouse",
+  "kind": "landmark",
+  "name": "Wido South Point Lighthouse, Buan (부안 위도 남단등대)",
+  "files": [
+    "models/heroes/buan-wido-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.26666,
+    35.567588
+  ],
+  "notes": "The Wido south point light in Buan: a yellow round glass-fibre tower 6 m high, white flash every 4 s, light 22 m above the sea, listed at N 35 34 01.21, E 126 16 00.32. Source: https://gunsan.mof.go.kr/ko/page.do?menuIdx=1070 . https://ibiblio.org/lighthouse/kor5a.htm describes a round tower on a square base at the south-west tip, reached by a short hike; it gives white concrete and 10 m, so the maritime office list was followed. Panel joints, gallery, ladder, base details, solar panels, rocks and the rope-fenced path are estimates."
+}

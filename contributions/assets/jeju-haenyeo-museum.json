@@ -1,0 +1,19 @@
+{
+  "id": "jeju-haenyeo-museum",
+  "kind": "landmark",
+  "name": "Jeju Haenyeo Museum (제주 해녀박물관)",
+  "files": [
+    "models/heroes/jeju-haenyeo-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.86342,
+    33.523632
+  ],
+  "notes": "The Jeju Haenyeo Museum in Hado-ri, about the women divers of Jeju, at 26 Haenyeobangmulgwan-gil, Gujwa-eup (address: https://brunch.co.kr/@rdinha11/58 ). Position and bearing follow the mapped building. The plan and the roof forms (a tall drum with a green roof towards the sea, a second drum under a glass pyramid, a roof terrace with pergolas, a square green-roofed wing to the west) and their colours were modelled by eye against an aerial view; no picture is copied. Heights are estimates from shadow lengths in that view. Facades, windows, the entrance and wall materials are estimated, because no photograph of the walls could be opened. The divers' stone shelter in the forecourt is a plain display of our own."
+}

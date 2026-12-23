@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { liteGeometryPaths } from '../scripts/lib/lite-geometry-paths.mjs';
 import { parseGlbGeometries, loadGlbGeometries } from '../src/glb-lite.js';
-import { createWallUnits } from '../src/wall-units.js';
+import { createWallUnits, placeUnits } from '../src/wall-units.js';
 import { checkManifest } from '../scripts/validate-assets.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -70,6 +70,15 @@ ok('createWallUnits keeps one page (draw calls flat) and disposes cleanly', () =
   assert.equal(meshes[0].instanceMatrix.count, 4800, 'capacity unchanged');
   api.dispose();
   assert.equal(scene.children.length, 0);
+});
+
+ok('under a hipped roof the storeys end at the eaves, not at the ridge, so no unit climbs in front of the glass', () => {
+  const pts = [0, 0, 20, 0, 20, 12, 0, 12], base = { pts, x0: 0, z0: 0, x1: 20, z1: 12, k: 2, fl: 4 };
+  const at = b => placeUnits({ coll: [b], rd: () => false, bAt: () => [b], H: () => 0, ter: () => true }).map(({ x, y, z, s }) => [x, y, z, !!s]);
+  const flat = at({ ...base, top: 13.3 }), hip = at({ ...base, top: 15.7, ridge: [0, 0, 0, 0, 2.4, 3, 0] });
+  assert.ok(flat.some(q => !q[3]) && flat.some(q => q[3]));
+  assert.equal(hip.length, flat.length);
+  hip.forEach((q, i) => q.forEach((v, k) => assert.ok(Math.abs(v - flat[i][k]) < 1e-9)));
 });
 
 ok('licence record complete (manifest, ASSETS.md, LICENSE file, validator)', () => {

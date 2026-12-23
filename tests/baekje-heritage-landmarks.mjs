@@ -28,13 +28,13 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes }) {
   assert.equal(asset.yOff, 0);
   const blocked=(x,z)=>asset.coll.some(([l,r,a,b])=>l<=x && r>=x && a<=z && b>=z);
   if(gate){
-    // The local z axis follows the two road segments west of the fortress.
-    for(const [dx,dz] of [[-3.88,-1.25],[0,0],[3.1,.8]]){
+    // The mapped path crosses the wall through the opening 8 m north of the pavilion.
+    for(const [dx,dz] of [[-2,-9.5],[3.6,-7.05],[6.9,-5.6]]){
       const u=dx*Math.cos(asset.ry)-dz*Math.sin(asset.ry);
       const v=dx*Math.sin(asset.ry)+dz*Math.cos(asset.ry);
       assert.ok(!blocked(u,v) && !blocked(u+.85,v) && !blocked(u-.85,v));
     }
-    for(const x of [-16,-3,3,16])assert.ok(blocked(x,0));
+    for(const x of [-16,-5,0,5,16])assert.ok(blocked(x,0));
   }else{
     assert.ok(blocked(0,0));
     for(const k of [-1,1]){
@@ -92,6 +92,6 @@ const east=await checkHeritage({
 });
 const geumseoru = await checkHeritage({
   id: 'gongju-gongsanseong-geumseoru', name: '공주 공산성 금서루', enName: 'Gongju Gongsanseong Fortress Geumseoru Gate',
-  gu: '충남 공주시', h: 12.92, maxTris: 27000, maxBytes: 1536*1024
+  gu: '충남 공주시', h: 12.05, maxTris: 18000, maxBytes: 1536*1024
 });
 console.log('[PASS] Baekje UNESCO heritage landmarks (Iksan Mireuksa Pagodas, Gongju Gongsanseong Geumseoru)', mireuksa, east, geumseoru);

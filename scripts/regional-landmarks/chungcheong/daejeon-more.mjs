@@ -1,7 +1,7 @@
 // The gates of KAIST and Chungnam National University, the tropical glasshouse, the dam and three toll gates in and around Daejeon.
 // Positions, headings and outlines were compared with satellite imagery, see the note of each place.
 // Run: node scripts/regional-landmarks/chungcheong/daejeon-more.mjs [id ...]
-import { createHeritageBuilder, latLonToXZ, addGinkgoTree, addZelkovaTree } from '../../lib/heritage-park-kit.mjs';
+import { createHeritageBuilder, latLonToXZ, addZelkovaTree } from '../../lib/heritage-park-kit.mjs';
 import { WALL, GLASS, LIT, rect, outward, inset, dome, flat, prism, parapet, wallFrame, pane, rib, windows, tube, sheet, lathe, letters, ellipse, toWorld, groundAt, finishSite } from '../../lib/modern-kit.mjs';
 
 const only = process.argv.slice(2), sites = {};
@@ -323,7 +323,7 @@ sites['daejeon-kaist-main-gate'] = async () => {
     for (const s of [0, 1]) { box(b, x0 - 1.1, x0 - .8, -2, y + 1.05, z1 - 2 - s * 4, z1 - 1.6 - s * 4, '#d8622f'); tube(b, [[x0 - .95, y + .95, z1 - 1.8 - s * 4], [x0 - .95, y + 4.2, z1 - 1.8 - s * 4]], .045, '#eceae4', { sides: 4 }); } }
   // Lamp posts with a long arm, trees behind the pylons.
   const L = [[-9.2, -9, 1], [9.2, -9, -1], [-9.2, -24, 1]], LY = at(L); L.forEach(([x, z, s], i) => { tube(b, [[x, LY[i] - 1, z], [x, LY[i] + 7.6, z], [x + s * .4, LY[i] + 8, z], [x + s * 3, LY[i] + 8.35, z]], .075, '#4a4e50', { sides: 5 }); box(b, x + s * 2.6 - .35, x + s * 2.6 + .35, LY[i] + 8.24, LY[i] + 8.36, z - .12, z + .12, '#efe6c8', { bucket: LIT, bottom: true }); });
-  const T = [[-14.5, -8], [-14, -15], [15.5, -8.5], [22.5, -6]], TY = at(T); T.forEach(([x, z], k) => { if (k < 2) addGinkgoTree(b, { x, z, y: TY[k] - .1, scale: 1, seed: k + 4, detail: 'low' }); else addZelkovaTree(b, { x, z, y: TY[k] - .1, scale: 1.05, seed: k + 4, detail: 'low' }); });
+  const T = [[15.5, -8.5], [22.5, -6]], TY = at(T); T.forEach(([x, z], k) => { addZelkovaTree(b, { x, z, y: TY[k] - .1, scale: 1.05, seed: k + 4, detail: 'low' }); });
   await finishSite(b, { id: 'daejeon-kaist-main-gate', name: '대전 카이스트 정문 광장', en: 'KAIST Main Gate', gu: '대전 유성구', enGu: 'Yuseong-gu, Daejeon', lat, lon, ry, maxTris: 4000,
     footprint: [[-17, -18], [-10, -27], [10, -27], [24, -27], [25, 6], [-14, 4]], coll: [[-X - 1.6, -X + 1.15, -2.3, 2, H], [X - 1.15, X + 1.6, -2.3, 2, H], [wx - 3.1, wx + 3.1, wz - .35, wz + .35, y0 + 1.95], [12.7, 20, -25.3, -18.8, 3.4]],
     notes: 'Main gate of the Korea Advanced Institute of Science and Technology. Moved about 500 m south from the middle of the campus to the gate. Position, heading, the 21.6 m between the two pylons and the gatehouse roof compared with satellite imagery; the gatehouse stands on its mapped outline of 81 m2. Front compared with a public photograph (https://commons.wikimedia.org/wiki/File:KAIST_entrance_October,_2019_01.jpg): two tall granite pylons, each of a front and a rear pier with a notch near the top, a dark coping and a rough base, a low reddish granite name wall with a clipped hedge, a flat roofed gatehouse behind on the right. In reality the name wall and hedge stand on the island between the two lanes; the game draws one undivided road there, so they stand beside the right pylon, where the real gate has another low wall. The pylon height of about 11 m is estimated from the photograph by the distance between the pylons; pier sizes, joints, gatehouse walls, lamps and trees are estimates. Plain lettering, no emblem.' });

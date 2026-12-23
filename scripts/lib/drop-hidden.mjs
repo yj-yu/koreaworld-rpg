@@ -85,7 +85,8 @@ export async function simplifyGlb(file, error) {
   return after;
 }
 
-export async function dropHidden(file, { width = .6, indoors = Infinity, turn = false } = {}) {
+// `keep`: leave faces that no ray from outside reached, for buildings with an open hall.
+export async function dropHidden(file, { width = .6, indoors = Infinity, turn = false, keep: all = false } = {}) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), doc = await io.read(file), list = [], T = [], thin = new Set();
   for (const node of doc.getRoot().listNodes()) for (const prim of node.getMesh()?.listPrimitives() ?? []) {
     const m = node.getWorldMatrix(), pos = prim.getAttribute('POSITION'), index = prim.getIndices().getArray(), v = [];
@@ -123,6 +124,7 @@ export async function dropHidden(file, { width = .6, indoors = Infinity, turn = 
     for (let t = 0, i = from; t < index.length; t += 3, i++) {
       if (open(i, both ? [1, -1] : [1])) keep.push(index[t], index[t + 1], index[t + 2]);
       else if (turn && !both && open(i, [-1])) back.push(index[t], index[t + 1], index[t + 2]);
+      else if (all) keep.push(index[t], index[t + 1], index[t + 2]);
     }
     before += index.length / 3;
     after += (keep.length + back.length) / 3;

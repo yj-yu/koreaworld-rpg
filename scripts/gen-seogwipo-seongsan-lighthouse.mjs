@@ -1,32 +1,41 @@
 // The detached main breakwater of Seongsanpo harbour, Jeju, with a light on each
-// head. The two heads lie at 33.476995 N 126.933793 E (red tower, two red
-// flashes every 6 s) and 33.477019 N 126.927535 E (yellow tower), about 582 m
-// apart, and the list of lights gives each a 15 m round concrete tower. The
-// pivot is the middle of the breakwater, x runs west to east, -z is the open
-// sea. Caisson width, parapet, armour units and lantern details are estimated.
+// head: a red tower (two red flashes every 6 s) in the east and a yellow one in
+// the west, 585 m apart; the list of lights gives each a 15 m round concrete
+// tower. Seen from above the breakwater is one long heap of concrete armour
+// units, about 20 m wide, laid in rows, with no open deck, and it widens to 24 m
+// at both heads. x runs west to east, -z is the open sea. Heights above the sea,
+// the shape of the units, the painted bases and lantern details are estimated.
 import { GLOW, addBox, addPolyFrustum, addQuad, addStrut, addTri, finishModel, handrail, jitter, shade, startModel } from './lib/honam-kit.mjs';
 
 const b = startModel(3347, [.7, .5, .3]), id = 'seogwipo-seongsan-lighthouse';
-const S = 3, D = S + 3.8, L = 291, W = 5.5;   // sea level, deck, half length, half width
-const conc = 0x8f8d86, wet = 0x4a4d49, steel = 0x9aa0a1, dark = 0x3a3f42;
+const S = 3, D = S + 3.8, C = 1.5;   // sea level, foot of the towers, centre line of the heap
+const conc = 0x9a9587, wet = 0x4a4b43, steel = 0x9aa0a1, dark = 0x3a3f42, XE = 297.7, XW = -297.7, TE = 290.5, TW = -288.6;
 const quad = (p, q, r, s, hex, k = 0) => addQuad(b, p, q, r, s, hex, k);
+const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+const half = x => 9.6 + 2.4 * smooth((Math.abs(x) - 272) / 8);
+// Height of the bed at x and at w across the heap.
+const bed = (x, w) => { const H = half(x), k = Math.max(0, Math.min(1, Math.min((H - Math.abs(w)) / 4.6, (299 - Math.abs(x)) / 4))); return S - .5 + 3.1 * k; };
 
-// Caissons, one every 16.5 m, each with its own tone, joint and tide mark.
-const n = 36, w = 2 * (L + 4) / n;
-for (let i = 0; i < n; i++) {
-  const x0 = -L - 4 + i * w, x1 = x0 + w - .06, c = jitter(b, conc, .09), t = jitter(b, wet, .12);
-  for (const z of [W, -W]) {
-    const a = z > 0 ? [x0, x1] : [x1, x0];
-    quad([a[0], 0, z], [a[1], 0, z], [a[1], S + 1.1, z], [a[0], S + 1.1, z], t);
-    quad([a[0], S + 1.1, z], [a[1], S + 1.1, z], [a[1], D, z], [a[0], D, z], c);
-  }
-  quad([x0, D, W], [x1, D, W], [x1, D, -W], [x0, D, -W], jitter(b, 0x9a9890, .08));
-  quad([x1, D - .02, W], [x1 + .06, D - .02, W], [x1 + .06, D - .02, -W], [x1, D - .02, -W], dark);
-  // Wave wall on the sea side, left open round the towers.
-  if (i > 0 && i < n - 1) addBox(b, x0, x1, D, D + 2.1, -W, -W + 1.1, jitter(b, conc, .08), 0);
-  if (i % 2) for (const u of [.3, .7]) { const x = x0 + w * u; addBox(b, x - .22, x + .22, D, D + .42, W - .75, W - .3, dark, 0); }
+// Dark bed under the units.
+const W = [-1, -.52, 0, .52, 1], xs = [XW - 1.4, -294, -280, -272]; for (let x = -238; x < 270; x += 34) xs.push(x); xs.push(272, 280, 294, XE + 1.4);
+for (let i = 1; i < xs.length; i++) {
+  const [x0, x1] = [xs[i - 1], xs[i]], p = (x, k) => { const w = W[k] * half(x); return [x, bed(x, w), C + w]; };
+  for (let k = 1; k < 5; k++) quad(p(x0, k), p(x1, k), p(x1, k - 1), p(x0, k - 1), jitter(b, 0x615e54, .06));
+  for (const k of [0, 4]) { const u = p(x0, k), v = p(x1, k), q = [[u[0], 0, u[2]], [v[0], 0, v[2]], v, u]; quad(...(k ? q : [q[1], q[0], q[3], q[2]]), wet); }
 }
-for (const s of [-1, 1]) { const x = s * (L + 4), a = s > 0 ? [W, -W] : [-W, W]; quad([x, 0, a[0]], [x, 0, a[1]], [x, S + 1.1, a[1]], [x, S + 1.1, a[0]], wet); quad([x, S + 1.1, a[0]], [x, S + 1.1, a[1]], [x, D, a[1]], [x, D, a[0]], conc); }
+for (const s of [-1, 1]) { const x = s * 299.4, H = half(x) + C, G = C - half(x), q = [[x, 0, H], [x, 0, G], [x, S - .5, G], [x, S - .5, H]]; quad(...(s > 0 ? q : [q[1], q[0], q[3], q[2]]), wet); }
+
+// Armour units in rows: only the leg that stands up from each is drawn, tidy in
+// the eastern two thirds and tumbled in the west.
+const R = 7, near = (x, w) => Math.min(Math.hypot(x - TE, w - .8), Math.hypot(x - TW, w + .6)) < 4.9;
+for (let j = 0; j < R; j++) for (let x = XW + (j % 2) * 1.6, i = 0; x < XE; x += 3.4, i++) {
+  const old = x < -110 ? 1 : .22, H = half(x), px = x + (b.rng() - .5) * 1.1 * old, w = ((j + .5) / R * 2 - 1) * (H - .3) + (b.rng() - .5) * old;
+  if (near(px, w)) continue;
+  const y = bed(px, w), out = Math.max(0, Math.abs(w) - H + 4.6) / 4.6 * Math.sign(w), a = (i + j) % 2 * Math.PI + (b.rng() - .5) * 2.2 * old, r = 1.72 + b.rng() * .2, h = 1.35 + b.rng() * .35 * (1 + old) - Math.abs(out) * .3, lx = (b.rng() - .5) * 1.3 * old, lw = out * .9 + (b.rng() - .5) * .8 * old;
+  const q = (k, f, t) => [px + lx * t + Math.cos(a + k * 2.0944) * r * f, y - .12 + h * t + Math.cos(a + k * 2.0944) * lx * t * -.25, C + w + lw * t + Math.sin(a + k * 2.0944) * r * f * .95], c = jitter(b, y + h < S + 1.7 ? 0x7b776b : conc, .13);
+  for (let k = 0; k < 3; k++) quad(q(k + 1, 1, 0), q(k, 1, 0), q(k, .4, 1), q(k + 1, .4, 1), shade(c, .9 + k * .05));
+  addTri(b, q(2, .4, 1), q(1, .4, 1), q(0, .4, 1), shade(c, 1.14));
+}
 
 // Four-legged armour units heaped against the sea side and round the heads.
 const leg = (p, d, r, c) => {   // three-sided, tapering to a blunt tip
@@ -42,29 +51,29 @@ const unit = (x, y, z, r) => {
     leg([x, y, z], d, r, c);
   }
 };
-for (let x = -L - 3; x < L + 2; x += 4.3) for (const [z, y] of [[-W - 2, 1.3], [-W - 5.4, -.35]]) unit(x + b.rng(), S + y + b.rng() * .5, z - b.rng() * .8, 2.5);
-for (const s of [-1, 1]) for (let z = -W; z <= W; z += 3.4) unit(s * (L + 5.6 + b.rng()), S + .5 + b.rng() * .6, z, 2.3);
+for (const [x0, s] of [[XW, -1], [XE, 1]]) for (let i = 0; i < 7; i++) unit(x0 + s * .1 - s * (i % 2) * .5, S + .9 + b.rng() * .5, C - 10.8 + i * 3.6, 1.3 + b.rng() * .15);
+for (const x0 of [TW, TE]) for (let i = 0; i < 9; i++) { const g = i * .7; unit(x0 + Math.cos(g) * 5, D - .5 + b.rng() * .3, C - .1 + Math.sin(g) * 4.8, 1.45); }
 
-// Round concrete towers: stepped plinth, tapered shaft, gallery, lantern.
-const tower = (x, hex) => {
-  const c = shade(hex, 1), P = (y0, y1, r0, r1, hex, bucket = 0, sides = 20) => addPolyFrustum(b, { cx: x, y0, y1, r0, r1, sides, hex, bucket });
-  P(D, D + .5, 3.6, 3.6, conc); P(D + .5, D + 1, 3, 3, jitter(b, conc, .05));
-  P(D + 1, D + 6, 1.62, 1.45, c); P(D + 6, D + 11, 1.45, 1.28, shade(hex, 1.04));
+// Round concrete towers: block foundation, broad painted base, tapered shaft,
+// gallery, lantern. The door and ladder face the harbour.
+const tower = (x, z, hex) => {
+  const c = shade(hex, 1), P = (y0, y1, r0, r1, hex, bucket = 0, sides = 20) => addPolyFrustum(b, { cx: x, cz: z, y0, y1, r0, r1, sides, hex, bucket }), B = (x0, x1, y0, y1, z0, z1, hex) => addBox(b, x + x0, x + x1, y0, y1, z + z0, z + z1, hex, 0);
+  B(-3.9, 3.9, S - .4, D, -3.9, 3.9, jitter(b, conc, .05)); B(-3.4, 3.4, D, D + .35, -3.4, 3.4, shade(conc, 1.1));
+  P(D + .35, D + 2.3, 2.9, 2.75, c); P(D + 2.3, D + 2.42, 2.9, 2.9, shade(hex, .85));
+  P(D + 2.42, D + 6.5, 1.6, 1.45, c); P(D + 6.5, D + 11, 1.45, 1.28, shade(hex, 1.04));
   P(D + 11, D + 11.5, 1.3, 2.1, shade(hex, .9)); P(D + 11.5, D + 11.75, 2.15, 2.15, c);
   P(D + 11.75, D + 12.4, .95, .95, c, 0, 12); P(D + 12.4, D + 13.6, .8, .8, 0xb9a878, GLOW, 12);
   P(D + 13.6, D + 13.75, 1.08, 1.08, c, 0, 12); P(D + 13.75, D + 14.4, 1.02, .2, c, 0, 12); P(D + 14.4, D + 15, .05, .04, steel, 0, 6);
-  for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; addStrut(b, [x + Math.cos(a) * .84, D + 12.4, Math.sin(a) * .84], [x + Math.cos(a) * .84, D + 13.6, Math.sin(a) * .84], .04, dark, 0); }
-  handrail(b, Array.from({ length: 13 }, (_, k) => [x + Math.cos(k * Math.PI / 6) * 2.02, D + 11.75, Math.sin(k * Math.PI / 6) * 2.02]), { h: 1, step: 2, hex: steel, r: .025, rails: 3 });
-  // Door and ladder on the sheltered side, small windows above it.
-  addBox(b, x - .5, x + .5, D + 1, D + 3.1, 1.4, 1.72, dark, 0); addBox(b, x - .42, x + .42, D + 1.05, D + 3.02, 1.6, 1.75, steel, 0);
-  for (const y of [5, 8.2]) { addBox(b, x - .24, x + .24, D + y, D + y + .7, 1.2, 1.56, dark, 0); }
-  for (let k = 0; k < 3; k++) addBox(b, x - .9, x + .9, D, D + 1 - k * .33, 2.9 + k * .32, 3.22 + k * .32, conc, 0);
-  // Solar panels and battery box beside the tower.
-  const px = x + (x > 0 ? -5 : 5); addBox(b, px - .5, px + .5, D, D + 1.1, -1, -.3, steel, 0);
-  quad([px - 1.1, D + 1.2, .9], [px + 1.1, D + 1.2, .9], [px + 1.1, D + 2.3, -.3], [px - 1.1, D + 2.3, -.3], 0x2a3a52); quad([px + 1.1, D + 1.18, .9], [px - 1.1, D + 1.18, .9], [px - 1.1, D + 2.28, -.3], [px + 1.1, D + 2.28, -.3], steel);
-  for (const u of [-1, 1]) { addStrut(b, [px + u, D, .8], [px + u, D + 1.25, .8], .04, steel, 0); addStrut(b, [px + u, D, -.25], [px + u, D + 2.25, -.25], .04, steel, 0); }
+  for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, X = x + Math.cos(a) * .84, Z = z + Math.sin(a) * .84; addStrut(b, [X, D + 12.4, Z], [X, D + 13.6, Z], .04, dark, 0); }
+  const ring = (r, y, n) => handrail(b, Array.from({ length: n + 1 }, (_, k) => [x + Math.cos(k * 2 * Math.PI / n) * r, y, z + Math.sin(k * 2 * Math.PI / n) * r]), { h: 1, step: 2, hex: steel, r: .025, rails: 2 });
+  ring(2.02, D + 11.75, 10); ring(2.72, D + 2.42, 10);
+  B(-.5, .5, D + .35, D + 2.2, 2.6, 2.95, dark); B(-.42, .42, D + .4, D + 2.12, 2.8, 2.98, steel); B(-.45, .45, D + 2.42, D + 4.4, 1.3, 1.62, dark);
+  for (const y of [5.9, 8.6]) B(-.24, .24, D + y, D + y + .7, 1.2, 1.55, dark);
+  for (let k = 0; k < 3; k++) B(-.9, .9, D - .5, D + .35 - k * .28, 3.4 + k * .32, 3.72 + k * .32, conc);
+  for (const s of [-1, 1]) addStrut(b, [x + 1.2 + s * .22, D + .35, z + 2.78], [x + 1.2 + s * .22, D + 3.4, z + 2.62], .03, steel, 0);
+  for (let k = 0; k < 6; k++) addStrut(b, [x + .98, D + .7 + k * .36, z + 2.74], [x + 1.42, D + .7 + k * .36, z + 2.74], .02, steel, 0);
+  // Solar panel on the base.
+  const q = [[x - 2.3, D + 2.9, z + 1.5], [x - 1.2, D + 2.9, z + 2.2], [x - 1.5, D + 3.7, z + 1.5], [x - 2.5, D + 3.7, z + .8]]; quad(...q, 0x2a3a52); quad(q[1], q[0], q[3], q[2], steel); addStrut(b, [x - 1.9, D + 2.4, z + 1.45], [x - 1.9, D + 3.3, z + 1.45], .04, steel, 0);
 };
-tower(L, 0xa8332a); tower(-L, 0xc79a26);
-// Landing steps and mooring fenders on the harbour side.
-for (const x of [-L + 24, L - 24]) for (let k = 0; k < 10; k++) addBox(b, x + k * .42, x + (k + 1) * .42, S - .9, D - k * .42, W, W + 1.4, jitter(b, conc, .06), 0);
-await finishModel(b, id, { quantum: .01 });
+tower(TE, 2.3, 0xb53a2c); tower(TW, .9, 0xc99a22);
+await finishModel(b, id, { quantum: .01, fine: 1 });

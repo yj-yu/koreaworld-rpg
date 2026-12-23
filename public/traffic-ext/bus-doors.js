@@ -1,0 +1,113 @@
+// 시내버스 문: 자리, 열린 정도, 접히는 문짝, 문 안으로 보이는 실내 (번들 밖 모듈).
+// 좌표는 차체 기준: 앞 z+, 연석 쪽 옆면까지 FLANK. 문 범위는 scripts/lib/fleet-bake/models.js FleetShuttle.gates와 같다(tests/bus-boarding.mjs가 대조).
+// Doors of a city bus: where they are, how far open, and what shows behind them. Shared by riders, player and drawing.
+const { min, max, hypot } = Math;
+export const GATES = [[3.894, 4.667], [-.685, .382]], LEN = 11, FLANK = 1.245, FLOOR = .46;
+const MOVE = .7; // 여닫는 시간(초, 추정)
+export const gateZ = (ag, gate) => (GATES[gate][0] + GATES[gate][1]) / 2 * ag.len / LEN;
+
+// 문에서 연석 쪽으로 out m 떨어진 자리 [x, z] (out < FLANK 이면 차 안)
+export function doorPoint(ag, gate, out) {
+  const m = ag.motion, z = gateZ(ag, gate);
+  return [m[4] + m[7] * z - m[8] * out, m[6] + m[8] * z + m[7] * out];
+}
+// 차체 기준 자리 [연석 쪽, 앞쪽]
+export function onBus(ag, x, z) {
+  const m = ag.motion, dx = x - m[4], dz = z - m[6];
+  return [dz * m[7] - dx * m[8], dx * m[7] + dz * m[8]];
+}
+/** 0 닫힘 .. 1 다 열림. now: 교통 시계(손을 든 승객을 기다리는 동안 열어 둔다) */
+export function doorOpen(ag, now = Infinity) {
+  const m = ag?.motion;
+  if (!ag?.active || !(ag.isBus || ag.hw) || !(m[2] > 0) || !ag._dw) return 0;
+  const left = ag.waitUntil > now ? max(m[2], ag.waitUntil - now) : m[2];
+  return max(0, min(1, (ag._dw - m[2]) / MOVE, left / MOVE));
+}
+
+// 문 높이까지 오르내리는 만큼(m). 차체 옆면 앞뒤 0.35 m에서 발판을 딛는다
+export const stepUp = out => FLOOR * max(0, min(1, (FLANK + .35 - out) / .55));
+
+/** 타는 시민: 문 앞에 닿으면 안으로 한 걸음 더 들어가고, 발판만큼 올라선다. 다 들어가면 npc.js가 a.ab = 1로 감춘다 */
+export function climbIn(a, ag) {
+  if (!a.st?.h || a.ab) { a.buskLift = 0; return; }
+  if (!a.st.in && hypot(a.x - a.st.x, a.z - a.st.z) < .45) {
+    const [x, z] = doorPoint(ag, 0, .7);
+    a.st = { ...a.st, x, z, in: 1 };
+  }
+  a.buskLift = a.st.in ? stepUp(onBus(ag, a.x, a.z)[0]) : 0;
+}
+
+// ---- 그리기 ----
+// 가까운 버스는 차체 셰이더(data/shaders/traffic-meta/veh.4.glsl)가 문짝 네 장을 경첩에서 안쪽으로 접는다. U.value = [x, z, 열린 정도] x SLOTS.
+// 문 안쪽은 바닥, 기둥, 좌석만 있는 간단한 실내를 인스턴스 한 메시로 그린다(추정 배치). 더 먼 버스는 regional.js busDoors의 어두운 판을 쓴다.
+export const SLOTS = 4, SEE = 55;
+
+function inside(T) {
+  const pos = [], col = [], c = new T.Color();
+  const box = (hex, x, y, z, w, h, d) => {
+    const g = new T.BoxGeometry(w, h, d).toNonIndexed(), P = g.attributes.position;
+    c.setHex(hex);
+    for (let i = 0; i < P.count; i++) { pos.push(P.getX(i) + x, P.getY(i) + y, P.getZ(i) + z); col.push(c.r, c.g, c.b); }
+    g.dispose();
+  };
+  box(0x50565c, 0, FLOOR - .03, 0, 2.4, .06, 10.6);                 // 바닥
+  box(0xd9dcda, 0, 2.74, 0, 2.3, .03, 10.4);                        // 천장
+  for (const z of [-3.6, -1.2, 1.2, 3.4]) box(0xffffff, .55, 2.71, z, .16, .03, 1.5); // 등
+  box(0xb9bfc0, 1.19, .92, 0, .03, .92, 10.4);                      // 운전석 쪽 벽
+  box(0x33434d, 1.19, 1.95, 0, .02, 1.05, 10.2);                    // 그 위 창
+  box(0xb9bfc0, 0, 1.6, -5.25, 2.3, 2.3, .03);
+  box(0x24292e, 0, .98, 5.1, 2.34, 1.1, .05); box(0x33434d, 0, 2.02, 5.16, 2.34, .98, .02); box(0x24292e, 0, 2.62, 5.1, 2.34, .24, .05); // 계기판, 앞유리, 행선지판 뒷면
+  for (const z of [-3.9, -3.1, -2.3, -1.5, -.4, .5, 1.4, 2.3]) {    // 좌석
+    box(0x3c6a94, .87, .92, z, .46, .09, .42); box(0x3c6a94, .87, 1.27, z - .21, .46, .66, .07); box(0x70777c, .87, .68, z, .08, .44, .08);
+  }
+  for (const [z, w] of GATES.map(([a, b]) => [(a + b) / 2, b - a])) {
+    box(0xe0b63a, -1.13, FLOOR + .012, z, .08, .02, w - .04);       // 발판 끝
+    for (const s of [-1, 1]) box(0xe0b63a, -.95, 1.55, z + s * (w / 2 + .03), .032, 2.2, .032); // 봉
+  }
+  box(0xe0b63a, .42, 2.32, -.6, .028, .028, 8.2);
+  box(0x59636b, .1, 1.12, 3.72, 1.7, 1.3, .04);                     // 운전석 칸막이(문 뒤쪽)
+  box(0x2b3036, -.22, 1.02, 4.72, .2, 1.1, .2);                     // 요금함
+  box(0x35c08a, -.33, 1.42, 4.72, .02, .16, .12);                   // 카드 단말기
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// 문짝이 있는 모델(seoul-bus, seoul-bus-fine)로 그려지고 있나 (src/traffic/index.js syncHi가 고른다)
+function drawn(im, m) {
+  if (!im?.visible) return false;
+  const A = im.instanceMatrix.array;
+  for (let i = 0; i < im.count; i++) if (hypot(A[i * 16 + 12] - m[4], A[i * 16 + 14] - m[6]) < 3) return true;
+  return false;
+}
+
+let rooms = null;
+/** 문을 연 가까운 버스에 문짝 자리와 실내를 놓는다. hide(ag): 실내 모듈이 직접 그리는 버스 */
+export function drawDoors(T, scene, agents, now, eye, uniform, night = 0, hide) {
+  const U = uniform.value;
+  let n = 0;
+  if (agents && eye) for (const a of agents) {
+    a._leaf = false;
+    if (n >= SLOTS || a.hw || !a.im?.hiIM) continue;
+    const f = doorOpen(a, now), m = a.motion;
+    if (f <= .01 || hypot(m[4] - eye.x, m[5] - eye.y, m[6] - eye.z) > SEE || !drawn(a.im.hiIM, m) && !drawn(a.im.fi?.hiIM, m)) continue;
+    a._leaf = true;
+    U[n * 3] = m[4]; U[n * 3 + 1] = m[6]; U[n * 3 + 2] = f * f * (3 - 2 * f);
+    if (!rooms) {
+      rooms = new T.InstancedMesh(inside(T), new T.MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0 }), SLOTS);
+      rooms.name = 'bus-inside'; rooms.frustumCulled = false; scene.add(rooms);
+    }
+    const M = rooms._m ||= new T.Matrix4();
+    a.im.getMatrixAt(a.slot, M);
+    if (hide?.(a)) M.makeScale(0, 0, 0);
+    rooms.setMatrixAt(n++, M);
+  }
+  for (let i = n; i < SLOTS; i++) U[i * 3 + 2] = 0;
+  if (!rooms) return;
+  if (n || rooms.count) rooms.instanceMatrix.needsUpdate = true;
+  rooms.count = n; rooms.visible = n > 0;
+  // 문이 열린 안쪽은 지붕 그늘이라 낮에도 조금, 밤에는 실내등만큼 스스로 밝다
+  rooms.material.emissive.setScalar(1); rooms.material.emissiveIntensity = .04 + .16 * night;
+}

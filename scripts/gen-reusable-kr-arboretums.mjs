@@ -1347,18 +1347,6 @@ const ARBORETUM_SITES = [
     scale: 1.02,
   },
   {
-    id: 'arboretum-halla',
-    variant: 'forest',
-    name: '제주 한라수목원',
-    enName: 'Halla Arboretum',
-    gu: '제주 제주시',
-    enGu: 'Jeju City, Jeju',
-    lat: 33.4698,
-    lon: 126.4932,
-    ry: 2.08,
-    scale: 1.00,
-  },
-  {
     id: 'arboretum-jade-garden',
     variant: 'korean',
     name: '춘천 제이드가든 수목원',

@@ -1,8 +1,9 @@
+// Run with --write-coll to install the raised retail roof surfaces.
 // Euljiro 1-ga. Work in chunk coordinates until export, with zero yaw.
 // The original two outlines still drive doors, shop fronts and ground collision.
 // Photo and map references, inferred heights: contributions/assets/sogong-lotte.json.
-import { readFileSync } from 'node:fs';
-import { Document, NodeIO } from '@gltf-transform/core';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { Document, NodeIO, VertexLayout } from '@gltf-transform/core';
 import { KHRMeshQuantization } from '@gltf-transform/extensions';
 import { Color, Vector3, ShapeUtils, Vector2 } from 'three';
 import { decodeChunk } from '../src/chunk-decode.js';
@@ -17,6 +18,12 @@ const outline=(n,x)=>{
   return Array.from({length:n},(_,i)=>[b.pts[i*2],b.pts[i*2+1]].map(v=>Math.round(v*10)/10));
 };
 const north=outline(67,364.8), south=outline(6,357.1);
+const datum=JSON.parse(readFileSync('public/data/world-static.json')).landmarkDemY[id];
+// The southern store uses its own streamed roof and the lower of the
+// centre and perimeter mean terrain heights.
+const mean=a=>a.reduce((u,v)=>u+v,0)/a.length;
+const centre=south[0].map((_,j)=>mean(south.map(p=>p[j])));
+const storeTop=56.5+Math.min(heightAt(...centre),mean(south.map(p=>heightAt(...p))))-datum;
 const {png,panel: tile} = await makeWindows();
 const stone='#c3b7a9', sandstone='#d8c9b8', fin='#c3cbce', silver='#adb6bc', bronze='#87674b';
 const dark='#22313f', ink='#1e272f', glass=1;
@@ -65,25 +72,102 @@ function frame([x,z], [u,v]) {
   return {w,pt,panel,box,rib,nx:tz,nz:-tx};
 }
 
-function roof(ring,h,tint) {
-  const pt=i=>[ring[i][0],h,ring[i][1]];
-  for(const [a,b,c] of ShapeUtils.triangulateShape(ring.map(p=>new Vector2(...p)),[]))
-    quad(pt(a),pt(c),pt(b),null,tint);
+function roof(ring,h,tint,holes=[],batch=0) {
+  const shape=loop=>loop.map(p=>new Vector2(...p));
+  const points=[...ring,...holes.flat()];
+  const {pos,normal,color,indices}=batches[batch], first=pos.length/3;
+  const rgb=new Color(tint).toArray();
+  for (const [x,z] of points){
+    pos.push(x-origin[0],h,z-origin[1]);
+    normal.push(0,1,0);
+    color.push(...rgb);
+  }
+  for(const [a,b,c] of ShapeUtils.triangulateShape(shape(ring),holes.map(shape)))
+    indices.push(first+a,first+c,first+b);
 }
 
 // The street elevations are registered to the original two slabs. The
 // galleries above the rooms step back under a continuous overhanging crown.
 const world=frame([0,0],[1,0]);
+// Esri Wayback 13851 and 51127, north hotel roofs. The two pad marks
+// are inset in the walkable caps, with no decal or extra landing height.
+// Sizes, fan rings and the east plant layout are visual approximations.
+const rectangle=(l,r,a,b)=>[[l,a],[r,a],[r,b],[l,b]];
+const disk=(x,z,r,n=24)=>Array.from({length:n},(_,i)=>{
+  const angle=2*Math.PI*i/n;
+  return [x+r*Math.cos(angle),z+r*Math.sin(angle)];
+});
+function servicePad(l,r,z,h,main){
+  const x=(l+r)*.5, a=main?3.27:3.76;
+  const out=disk(x,z,a), inside=disk(x,z,a-.29);
+  const white='#e6e5d7', green=main?'#416b5a':'#72957a';
+  const H=[[-.97,-1.52],[-.49,-1.52],[-.49,-.22],[.49,-.22],[.49,-1.52],[.97,-1.52],
+    [.97,1.52],[.49,1.52],[.49,.22],[-.49,.22],[-.49,1.52],[-.97,1.52]]
+    .map(([u,v])=>[x+u*a/2.55,z+v*a/2.55]);
+  const curb=rectangle(l+.45,r-.45,z-6.55,z+6.55);
+  roof(rectangle(l,r,z-7,z+7),h,fin,[curb]);
+  roof(curb,h,green,[out]);
+  roof(out,h,white,[inside]);
+  roof(inside,h,green,[H]);
+  roof(H,h,white);
+}
+function plant(l,z,n,[dx,dz]=[1,0],width=4.55,pitch=4.42){
+  const radius=width/4.55;
+  const place=([x,y])=>[l+dx*x-dz*y,z+dz*x+dx*y];
+  // The low grille covers are off the landing and access strips.
+  return {
+    edge:rectangle(0,n*pitch,0,width).map(place),
+    draw(h,lip=.14){
+      const centres=Array.from({length:n},(_,i)=>place([(i+.5)*pitch,width*.5]));
+      const openings=centres.map(([x,y])=>disk(x,y,1.74*radius,16));
+      roof(this.edge,h,'#bec2bc',openings);
+      for(const [i,outer] of openings.entries()){
+        const [x,y]=centres[i];
+        const slot=disk(x,y,1.47*radius,16), hub=disk(x,y,.33*radius,8);
+        const at=([u,v],rise)=>[u,h+rise,v];
+        for(let j=0;j<16;j++){
+          const k=(j+1)%16;
+          quad(at(outer[j],0),at(slot[j],lip),at(slot[k],lip),at(outer[k],0),'#929c99');
+        }
+        // The two oblique views show the outlets. The radial grille
+        // pattern and the height of its rim are approximations.
+        for(let j=0;j<8;j++){
+          const a=at(slot[j*2],lip),b=at(slot[j*2+1],lip),c=at(slot[(j*2+2)%16],lip);
+          const left=at(hub[(j+1)%8],lip),right=at(hub[(j+2)%8],lip);
+          quad(a,left,right,b,'#455356');
+          quad(b,right,c,null,'#293839');
+        }
+        roof(hub,h+lip,'#899593');
+      }
+    }
+  };
+}
 function hotel(lo,hi,z,Z,top,lift,liftRight,highest,main){
   const upper=top-18, stories=main?27:26, bays=main?19:14;
   const pitch=(upper-20)/stories;
   world.box(lo,hi,17,upper,-Z,-z,dark);
   world.box(lo+.88,hi-.88,upper,top-3.6,-Z+.94,-z-.94,ink);
-  world.box(lo,hi,top-3.6,top,-Z,-z,fin);
+  // Each slab return meets the roof along a single edge.
+  for (const f of [frame([lo,z],[hi,z]),frame([hi,z],[hi,Z]),
+    frame([hi,Z],[lo,Z]),frame([lo,Z],[lo,z])]) f.panel(0,f.w,top-3.6,top,0,fin);
+  // East-side generic lift approaches land on the north strip. Keep
+  // equipment behind the arrival line including the first walking step.
+  const bank=z+(main?1.35:5.6);
+  const fans=plant(liftRight+2.7,bank,main?4:2);
+  const vents=rectangle(lo+3.4,lift-3,bank,bank+4.90);
+  roof(rectangle(lo,hi,z,Z),top,'#61766f',[fans.edge,vents]);
+  fans.draw(top);
+  roof(vents,top,'#344444');
+  for(let i=0;i<9;i++){
+    const a=bank+i*.55;
+    world.box(lo+3.4,lift-3,top,top+.135,-a-.16,-a,'#94a29f');
+  }
+  // A continuous collar keeps the four corners clear of overlaps.
+  for(const y of [upper,top-4]) world.box(lo-.66,hi+.66,y-.33,y+.27,-Z-.66,-z+.66,silver);
   for(const [side,f] of [frame([lo,z],[hi,z]),frame([hi,Z],[lo,Z])].entries()){
-    const {w,panel,box,rib}=f, span=(w-5)/bays;
+    const {w,panel,pt,rib}=f, span=(w-5)/bays;
     for(const u of [0,w-2.5]){
-      rib(u,u+2.5,18,upper,-.45,.44,silver);
+      rib(u,u+2.5,18,upper,0,.44,silver);
       panel(u+.25,u+2.25,20,upper-.37,.45,tile('endcap'));
     }
     for(let j=0;j<bays;j++){
@@ -109,34 +193,48 @@ function hotel(lo,hi,z,Z,top,lift,liftRight,highest,main){
       panel(x,x+unit,upper,top-3.72,-.77,tile('lounge'+((j+side)%3)));
       panel(x+unit/2-.06,x+unit/2+.06,upper,top-3.72,-.72,ink);
     }
-    for(let j=0;j<=count;j++){
+    for(let j=1;j<count;j++){
       const x=2.5+j*unit;
-      rib(x-.42,x+.42,upper,top-3.4,-.92,.49,main?silver:fin);
+      rib(x-.42,x+.42,upper,top-3.8,-.96,.49,main?silver:fin);
     }
-    for(const x of [0,w-2.5]) rib(x,x+2.5,upper,top-3.4,-.96,.49,silver);
-    for(const y of [upper,top-4]) box(0,w,y-.33,y+.27,-.95,.66,silver);
+    // Each outer mullion and its return share a single silver face.
+    for(const x of [0,w-2.92]) rib(x,x+2.92,upper,top-3.8,-.96,.49,silver);
+    // Close the steel flashing where the front projects beyond the slab.
+    quad(pt(0,top,0),pt(w,top,0),pt(w,top,.48),pt(0,top,.48),fin);
+    for(const x of [0,w]){
+      const a=x===0?0:.48, b=.48-a;
+      quad(pt(x,top-3.78,a),pt(x,top,a),pt(x,top,b),pt(x,top-3.78,b),silver);
+    }
     panel(0,w,top-3.78,top,.48,'#677889');
     for(let j=1;j<20;j++) panel(w*j/20-.04,w*j/20+.04,top-3.78,top,.51,'#445569');
     panel(0,w,top-.38,top-.18,.57,tile('silver'));
     for(const x of [1,w-1]) panel(x-.14,x+.14,top-.64,top-.31,.71,tile('beacon'));
   }
-  for(const {panel,w,rib,box} of [frame([hi,z],[hi,Z]),frame([lo,Z],[lo,z])]){
-    rib(0,w,18,upper,-.15,.30,silver);
+  for(const {panel,w,rib,pt} of [frame([hi,z],[hi,Z]),frame([lo,Z],[lo,z])]){
+    panel(0,w,18,upper,.30,silver);
+    // Clip both outside corners between the end wall and the street ribs.
+    for (const x of [0,w]) {
+      const a=x===0?-.44:w, b=x===0?0:w+.44;
+      const da=x===0?0:.30, db=.30-da;
+      quad(pt(a,18,da),pt(a,upper,da),pt(b,upper,db),pt(b,18,db),silver);
+    }
     // Long metal returns and a deep dark cap visible along Eulji-ro.
     for(let i=0;i<3;i++) panel(w*i/3,w*(i+1)/3,20,upper,.34,tile('endcap'));
     for(let i=1;i<6;i++) panel(w*i/6-.065,w*i/6+.065,19,upper,.38,'#798893');
     for(let i=0;i<stories;i++) panel(0,w,20+i*pitch,20.08+i*pitch,.37,'#8c969d');
     panel(.9,w-.9,upper,top-4,-.75,dark,glass);
     for(let i=0;i<4;i++)panel(.9,w-.9,upper+i*3.5,upper+i*3.5+.18,-.72,'#48505c');
-    for(const x of [0,w-.9]) rib(x,x+.9,upper,top-3.4,-.94,.51,fin);
-    for(const y of [upper,top-4]) box(0,w,y-.33,y+.27,-.95,.66,silver);
+    for(const x of [0,w-.9]) rib(x,x+.9,upper,top-3.8,-.94,.51,fin);
     panel(0,w,top-.38,top-.18,.54,tile('silver'));
   }
-  world.box(lift,liftRight,top,highest,-(z+18),-(z+4),silver);
+  for(const f of [frame([lift,z+4],[liftRight,z+4]),frame([liftRight,z+4],[liftRight,z+18]),
+    frame([liftRight,z+18],[lift,z+18]),frame([lift,z+18],[lift,z+4])])
+    f.panel(0,f.w,top,highest,0,silver);
+  servicePad(lift,liftRight,z+11,highest,main);
   for(const f of [frame([lift,z+4],[liftRight,z+4]),frame([liftRight,z+18],[lift,z+18])]){
-    f.panel(1.3,f.w-1.3,top+.7,highest-.7,.05,ink);
-    for(let i=1;i<=7;i++) f.panel(1.3,f.w-1.3,top+.55+i*.5,top+.7+i*.5,.13,silver);
-    f.box(0,f.w,highest-.31,highest,-.2,.25,fin);
+    f.rib(1.3,f.w-1.3,top+.7,highest-.7,0,.05,ink);
+    for(let i=1;i<=7;i++) f.panel(1.3,f.w-1.3,top+.55+i*.5,top+.7+i*.5,.13,silver,0,.05);
+    f.box(0,f.w,highest-.31,highest,0,.25,fin);
   }
 }
 hotel(190,261,125,146,132.3,208,232,138,true);
@@ -155,27 +253,151 @@ function cladding(path,open,draw){
   }
   frames.forEach((f,i)=>{
     const band=(b,t,d,tint,batch)=>quad(point(i,b,d),point(i,t,d),point(i+1,t,d),point(i+1,b,d),tint,batch);
-    draw({...f,band},i);
+    // Close the mitre without inserting a second walkable roof.
+    const coping=(top,d,depth=0)=>
+      quad(point(i,top,depth),point(i+1,top,depth),point(i+1,top,d),point(i,top,d),stone);
+    draw({...f,band,coping},i);
   });
 }
 
 // The separate southern retail wing retains its chunk roof. Close the top
 // of the northern retail wing over the lower hotel podium only.
 const retail=[[305.7,115.5],...north.slice(35),...north.slice(0,4)];
-roof(retail,56.5,'#858483');
-function retailFront({w,panel,rib,box,band},i,southWing=false) {
+const serviceHulls=[];
+// Each fold is a complete, mitred ring. The four corners are shared
+// across adjoining faces even after quantisation and watermarking.
+function cabinet(edge,low,height) {
+  const top=low+height;
+  const pts=edge.map(p=>p.map((v,i)=>Math.round((v-origin[i])*160)/160));
+  serviceHulls.push({pts,h:top,low});
+  const inward=edge.map(([x,z],i)=>{
+    const offsets=[1,3].map(k=>{
+      const [u,v]=edge[(i+k)%4], len=Math.hypot(u-x,v-z);
+      return [(u-x)/len,(v-z)/len];
+    });
+    return offsets[0].map((v,j)=>v+offsets[1][j]);
+  });
+  const ring=(y,inset)=>edge.map(([x,z],i)=>[
+    x+inward[i][0]*inset,y,z+inward[i][1]*inset
+  ]);
+  let previous=ring(low,0);
+  function band(y,inset,colour){
+    const next=ring(y,inset);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      quad(previous[i],next[i],next[j],previous[j],colour);
+    }
+    previous=next;
+  }
+  const sill=low+.1125,step=(top-.1-sill)/3;
+  band(sill,0,'#475659');
+  band(sill+.01875,.06875,'#788887');
+  for(let i=0;i<3;i++){
+    const y=sill+step*i;
+    band(y+step*.50,.06875,'#303f43');
+    band(y+step*.55,.0125,'#38494d');
+    band(y+step*.88,.05,'#758485');
+    band(y+step,.06875,'#879796');
+  }
+  band(top-.0875,0,'#4d6060');
+  band(top,0,'#adb5b3');
+  return top;
+}
+// The glazed roof between the two retail wings follows the southern
+// edge in both aerial views. Keep the glass at the existing 56.5 m datum.
+// The ribs are only 37.5 mm high, below the lift's 50 mm foot offset.
+// Approximate the vault with tonal strips and flush structural glazing bars.
+function arcadeRoof(){
+  // Use an integer lattice in 1/160 m export units so the long glass
+  // edge and each short transom stay coincident after quantisation.
+  const xy=(u,v)=>[312.65+(18*u+86*v)/160,163.25+(5*u-308*v)/160];
+  const strip=(a,b,c,d)=>[xy(a,c),xy(b,c),xy(b,d),xy(a,d)];
+  const count=15, w=count*30;
+
+  // On the west end a short line of outlets follows the skew of the glass.
+  // The second group is set back along the straighter east parapet.
+  // Both groups are visible in Wayback 13851 and 51127. Individual vents,
+  // the access walk, heights and louver geometry are estimated. Model each
+  // bank as a landing, with its rim inside the 5 cm foot clearance.
+  // Leave a clear path to the western landing points on the old roof.
+  const west=plant(315.4375,146.7375,3,[-.26764,.96352],3.4);
+  // Keep both northern ends behind the lift arrival strip.
+  const east=plant(360.525,121.2,6,[0,1],4.55,4.2125);
+  const side=plant(366.4,137.7,2,[0,1]);
+  const h=56.5;
+  const deck=rectangle(350.25,369.5,118,148.375);
+  const drain=rectangle(350.5,369.25,118.25,148.125);
+  const field=rectangle(350.875,368.875,118.625,147.75);
+  const curb=rectangle(351.625,354.625,119.375,147);
+  const bay=rectangle(361.85,366.4,121.2,136.375);
+  roof(retail,h,'#898b84',[strip(0,w,0,10),west.edge,deck]);
+  roof(deck,h,'#bac3bd',[drain]);
+  roof(drain,h,'#455757',[field]);
+  roof(field,h,'#577970',[east.edge,side.edge,curb,bay]);
+  // A pale service run alongside the vent covers and narrow slats on
+  // the intake bank. Cut the openings into the roof to avoid decals.
+  const steps=Array.from({length:11},(_,i)=>rectangle(351.75,354.5,119.5+i*2.5,121.875+i*2.5));
+  roof(curb,h,'#475955',steps);
+  steps.forEach((s,i)=>roof(s,h,i%3?'#a0a69f':'#a9aea4'));
+  const intakeTop=cabinet(bay,h,.675);
+  const intakes=Array.from({length:4},(_,i)=>rectangle(362,366.25,121.35+i*3.75,124.975+i*3.75));
+  roof(bay,intakeTop,silver,intakes);
+  for(const [i,r] of intakes.entries()){
+    const a=r[0][1];
+    const slots=Array.from({length:8},(_,j)=>rectangle(362.2,366.05,a+.2+j*.41875,a+.4875+j*.41875));
+    roof(r,intakeTop,i%2?'#939e9a':'#879993',slots);
+    for(const cell of slots)roof(cell,intakeTop,'#314145');
+  }
+  for(const [bank,rise] of [[west,.825],[east,1.05],[side,1.05]]){
+    bank.draw(cabinet(bank.edge,h,rise),.03125);
+  }
+  const panes=['#435e62','#39575d','#45636b','#537681','#6a8a90',
+    '#74969a','#7c9d9f','#729899','#547b7e','#3e5c63'];
+  for (let i=0;i<panes.length;i++) roof(strip(0,w,i,i+1),56.5,panes[i],[],glass);
+  for(let i=0;i<=count;i++){
+    const u=i*30;
+    const [a,b,c,d]=strip(u-1,u+1,0,10);
+    const h=([x,z],rise=0)=>[x,56.5+rise,z];
+    const L=h(xy(u,0),.0375), R=h(xy(u,10),.0375);
+    quad(h(a),L,R,h(d),'#829396');
+    quad(L,h(b),h(c),R,i%5?'#9dadaf':fin);
+  }
+}
+arcadeRoof();
+// The contact polygons use exactly the same grid as the signed mesh.
+// Only replace the four service banks when regenerating the retail deck.
+const metaPath='public/data/landmarks-meta.json';
+const source=readFileSync(metaPath,'utf8');
+const sites=JSON.parse(source).meta.filter(m=>m.id===id);
+if(sites.length!==1) throw Error('Expected a single Sogong site');
+const [meta]=sites;
+const hulls=meta.coll.filter(c=>c.low===56.5);
+if(JSON.stringify(hulls)!==JSON.stringify(serviceHulls)){
+  if(!process.argv.includes('--write-coll')) throw Error('Update the retail roof with --write-coll');
+  if(!meta.walkableRoof || meta.coll[0].h!==56.5 || meta.coll.length-hulls.length!==5 ||
+    (hulls.length && (hulls.length!==4 || hulls.some(b=>b.pts?.length!==4 || b.h<57 || b.h>58))))
+    throw Error('Check the existing retail collision surfaces');
+  const before=JSON.stringify(meta);
+  meta.coll=meta.coll.filter(c=>!hulls.includes(c)).concat(serviceHulls);
+  if(source.split(before).length!==2) throw Error('Check the metadata format');
+  writeFileSync(metaPath,source.replace(before,JSON.stringify(meta)));
+}
+function retailFront({w,panel,rib,box,band,coping},i,southWing=false) {
+  const top=southWing?storeTop:56.5;
   const curve=!southWing && i>=2 && i<=32;
   // The common service passage is just 1.37 m wide. Raised pilasters
   // on both sides used to intersect above it. Leave a continuous slim
   // lining behind the secondary signs that project 12 cm from the wall.
   if (southWing ? i>=2&&i<=4 : i>=33&&i<=35) {
-    band(4.8,56.5,.055,'#8d8982');
+    coping(top,.055);
+    band(4.8,top,.055,'#8d8982');
     for(const y of [9.16,17.6,26,34.4,42.8,51.2]){
       band(y,y+.26,.082,sandstone);
       if(w>7) for(let u=1;u<w-2;u+=7) panel(u,u+1.7,y+.72,y+2.97,.083,dark,glass);
     }
     return;
   }
+  coping(top,.4);
   const rear=southWing && i===1;
   // The 4.8 m skirt stays above the door and sign anchors of the original
   // shops. Upper washes, joints and reveals share each mitre on the curve.
@@ -183,7 +405,7 @@ function retailFront({w,panel,rib,box,band},i,southWing=false) {
   // lettering. Its two adjoining edges still meet the original skirt.
   const base=southWing&&i===0?5.10:4.80, reveal=rear?8.8:6;
   if(rear) band(4.8,8.44,.055,stone);
-  band(rear?8.44:base,56.5,.24,stone);
+  band(rear?8.44:base,top,.24,stone);
   band(rear?8.46:base+.03,reveal-.31,.36,bronze);
   band(reveal-.31,reveal-.16,.38,tile('cove'));
   band(reveal,12.5,.32,'#47505a',glass);
@@ -191,7 +413,7 @@ function retailFront({w,panel,rib,box,band},i,southWing=false) {
   band(48.3,52.1,.43,'#536068',glass);
   band(52.1,54.9,.38,sandstone);
   band(54.9,55.2,.47,tile('cove'));
-  band(55.2,56.5,.40,bronze);
+  band(55.2,top,.40,bronze);
   if(curve) {
     const slot=(i-2)%5;
     if (slot===4){
@@ -258,7 +480,16 @@ function marquee(pt,l,r){
   };
   for(let i=1;i<points.length;i++){
     const x=points[i-1],y=points[i];
-    const sheet=(a,b,c,d,paint)=>quad(edge(x,a,b),edge(x,c,d),edge(y,c,d),edge(y,a,b),paint);
+    const sheet=(a,b,c,d,paint)=>{
+      const A=edge(x,a,b), B=edge(x,c,d), C=edge(y,c,d), D=edge(y,a,b);
+      if ((i<=2 || i>=points.length-2) && a!==c && b!==d) {
+        // The folded ends twist between the fascia and the curved soffit.
+        // Split the crease and preserve each corner's two atlas coordinates.
+        const uv=(...k)=>Array.isArray(paint)?k.map(j=>paint[j]):paint;
+        quad(A,B,C,null,uv(0,1,2));
+        quad(A,C,D,null,uv(0,2,3));
+      } else quad(A,B,C,D,paint);
+    };
     sheet(.19,5.21,1.25,5.21,'#3f3530');
     sheet(1.25,5.21,1.37,5.24,tile('warm'));
     sheet(1.37,5.24,1.46,5.29,bronze);
@@ -271,7 +502,15 @@ function marquee(pt,l,r){
     quad(edge(x,a,5.21),edge(x,a,5.58),edge(x,b,5.58),edge(x,b,5.21),bronze);
   for(let x=l+2.5;x<r-2.51;x+=2.15) {
     const under=(l,r,d1,d2,y,paint)=>quad(pt(l,y,d2),pt(r,y,d2),pt(r,y,d1),pt(l,y,d1),paint);
-    under(x-.18,x+.18,.79,1.14,5.184,'#281b14');
+    // Bevel each recessed lamp straight back to the canopy. The old
+    // two plates hung 26 and 55 mm below it without a connection.
+    const trim=[[x-.18,.79],[x-.18,1.14],[x+.18,1.14],[x+.18,.79]];
+    const face=[[x-.09,.86],[x-.09,1.06],[x+.09,1.06],[x+.09,.86]];
+    const at=([u,d],y)=>pt(u,y,d);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      quad(at(trim[i],5.21),at(trim[j],5.21),at(face[j],5.155),at(face[i],5.155),'#47362a');
+    }
     under(x-.09,x+.09,.86,1.06,5.155,tile('lamp'));
   }
 }
@@ -279,8 +518,9 @@ function marquee(pt,l,r){
 
 // West wing and lower hotel galleries. Beneath the bright upper strip the
 // deep bronze soffit and mullions shade the arcade facing Eulji-ro.
-cladding(north,false,({band,panel,w,rib,box,pt},i)=>{
+cladding(north,false,({band,panel,w,rib,box,pt,coping},i)=>{
   if(i<3||i>34)return;
+  coping(19,.28,-.025);
   const back=i>=3&&i<=5;
   if(back) band(4.8,7.12,.055,bronze);
   band(back?7.12:4.8,19,.18,'#866a58');
@@ -319,9 +559,8 @@ cladding(north,false,({band,panel,w,rib,box,pt},i)=>{
 // faces. Only the window dressing is raised off the wall (at most 9 cm).
 // Positions are edge numbers in the original chunk outline. Keep the
 // tenant sign near x=337, the return by the corner, and shop 49 open.
-const datum=JSON.parse(readFileSync('public/data/world-static.json')).landmarkDemY[id];
 function arcade(i,start,end,entrance=false){
-  const {w,panel,pt}=frame(north[i],north[i+1]);
+  const {w,panel,pt,rib}=frame(north[i],north[i+1]);
   const l=start+.05,r=(end??w)-.05;
   if (!(r>l && r<w)) throw Error('check the hotel frontage '+i);
   const n=Math.max(1,Math.round((r-l)/3.45)), dx=(r-l)/n;
@@ -340,17 +579,33 @@ function arcade(i,start,end,entrance=false){
     shelf(0,.105,.071,bronze);
     quad(pt(left,low+.1,.041),pt(left,4.47,.041),pt(right,4.47,.041),
       pt(right,high+.1,.041),tile('foyer'+variant));
-    panel(left,left+.112,low+.04,4.66,.082,door?silver:ink);
+    panel(left,left+.112,low+.04,4.44,.082,door?silver:ink);
     if(door){
-      const centre=(left+right)*.5;
-      for(const x of [centre-.63,centre,centre+.63])
-        panel(x-.038,x+.038,Math.max(low,high)+.09,4.46,.078,silver);
-      panel(left+.11,right,4.24,4.35,.075,tile('lamp'));
+      // Return the raised display stiles into the glass and align
+      // the transom with the sloping sill. Keep shop openings clear.
+      const centre=(left+right)*.5, bottom=Math.max(low,high)+.10;
+      const head=bottom+1.29, trim=i===20?'#81929b':'#947961';
+      const a=centre-.88, b=centre+.88;
+      for (const x of [a,centre,b]){
+        const r=x===centre?.032:.057;
+        rib(x-r,x+r,bottom,x===centre?head:4.44,.041,.077,trim,ink);
+        panel(x-r,x-r+.021,bottom,x===centre?head:4.44,.089,fin);
+      }
+      // Split transom, slim glazing stops and the lower safety stripe.
+      panel(left+.112,right,head,head+.131,.058,ink);
+      panel(a,b,head+.028,head+.088,.07,trim);
+      for (const [u,v] of [[a+.057,centre-.032],[centre+.032,b-.057]]){
+        panel(u,v,bottom+.205,bottom+.252,.064,tile('silver'));
+        panel(u,v,bottom+.274,bottom+.294,.064,trim);
+      }
+      panel(left+.112,right,4.19,4.41,.057,ink);
+      panel(a+.057,b-.057,4.24,4.35,.074,tile('lamp'));
     }
   }
-  panel(r-.095,r,sill(r)+.04,4.66,.081,ink);
+  panel(r-.095,r,sill(r)+.04,4.44,.081,ink);
   panel(l,r,4.45,4.81,.068,bronze);
-  panel(l,r,4.5,4.59,.083,tile('cove'));
+  // The light strip sits proud of the bronze lintel.
+  panel(l,r,4.5,4.59,.089,tile('cove'));
 }
 for(const i of [20,22,24,33]) arcade(i,0,null,i===20);
 arcade(35,0,5.9);
@@ -382,5 +637,6 @@ for (const [i,{name,pos,normal,color,indices}] of batches.entries()) {
   scene.addChild(doc.createNode(id+'-'+name).setScale([1/scale,1/scale,1/scale])
     .setMesh(doc.createMesh().addPrimitive(primitive)));
 }
-await new NodeIO().registerExtensions([KHRMeshQuantization]).write('public/models/heroes/'+id+'.glb',doc);
+// Consecutive normals, colours and UVs compress well on the repeated bays.
+await new NodeIO().setVertexLayout(VertexLayout.SEPARATE).registerExtensions([KHRMeshQuantization]).write('public/models/heroes/'+id+'.glb',doc);
 console.log(id,batches.map(b=>b.indices.length/3).join(' + '),'triangles, one dual UV atlas',png.length,'bytes');

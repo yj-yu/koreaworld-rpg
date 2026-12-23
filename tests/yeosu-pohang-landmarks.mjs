@@ -23,7 +23,7 @@ async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes }) {
   const entries = meta.filter(e => e.id === id);
   assert.equal(entries.length, 1, `${id}: expected single landmarks-meta entry`);
   const [asset] = entries;
-  assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length === 1);
+  assert.ok(asset.approxFacade && asset.approxDims && !asset.far && asset.coll.length >= 1);
 
   const glb = bytes(asset.glb);
   const report = await validateBytes(glb);

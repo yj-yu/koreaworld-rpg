@@ -33,11 +33,13 @@ function near(pts,x,z,r,closed=false) {
 const props=propTerrainVertices(fileURLToPath(new URL('..',import.meta.url))), keep=new Set();
 for(let i=0;i<props.length;i+=2)keep.add(props[i]+','+props[i+1]);
 const digest=b=>createHash('sha256').update(b).digest('hex');
+// The finished grade is a matter of heights: other steps may paint the cover bytes behind them (paint-yards-seoul.mjs).
+const grade=b=>digest(b.subarray(0,16+2*b.readUInt16LE(12)**2));
 const file=name=>new URL('../public/chunks/'+name+'.bin',import.meta.url);
 const pending=[];
 for(const site of sites) {
   const url=file('height_'+site.tile), data=readFileSync(url), hash=digest(data);
-  if(hash===site.after)continue;
+  if(grade(data)===site.after)continue;
   assert.equal(hash,site.before,'Review new terrain at '+site.tile);
   const tile=decodeTerrainTile(data), {x0,z0,cell,n,halo,heights,cover}=tile;
   const {roads,buildings}=decodeChunk(readFileSync(file('c_'+site.chunk)));
@@ -64,7 +66,7 @@ for(const site of sites) {
         smooth((177-s)/9)*smooth((21-Math.abs(u+3))/9);
   }
   const out=Buffer.from(encodeTerrainTile(tile));
-  assert.equal(digest(out),site.after,'Review changed road or prop mask at '+site.tile);
+  assert.equal(grade(out),site.after,'Review changed road or prop mask at '+site.tile);
   pending.push([url,out]);
 }
 if (!write)assert.equal(pending.length,0,'Reapply river grades');

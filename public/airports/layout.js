@@ -8,6 +8,14 @@ function segment([x,z], [ex,ez], width) {
   const length = Math.hypot(ex-x,ez-z);
   return {x,z,u:(ex-x)/length,v:(ez-z)/length,length,width};
 }
+// These landmark models are the whole building, so render.js adds no outside.
+// The gate hall stands at the middle of the airside wall. Aircraft leave
+// between the piers and turn at `ramp`. Floor strips are [x,z,x,z,width] in
+// the terminal frame and keep the ground level under the model.
+const shells = {
+  T1: { ramp:350, apron:330, floor:[[-449,265,-363,153,54],[-337,198,-224,112,156],[-242,122,-111,67,156],
+    [-131,73,10,54,156],[-10,54,131,73,156],[111,67,242,122,156],[224,112,337,198,156],[363,153,449,265,54]] },
+};
 const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
 function gap(s,x,z) {
   const a = (x-s.x)*s.u + (z-s.z)*s.v;
@@ -22,7 +30,7 @@ export function distance(area,x,z) {
 function layout([code,name,en,y,lat,lon,span,hero,rows]) {
   const strips = rows.map(([low,high,width,a,b,c,d]) =>
     ({...segment(xz(a,b),xz(c,d),width),low,high}));
-  const taxis = [], terminals = [], aprons = [];
+  const taxis = [], terminals = [], aprons = [], floors = [];
   const taxi = (a,b) => { if (Math.hypot(b[0]-a[0],b[1]-a[1])>1) taxis.push(segment(a,b,24)); };
   const center = xz(lat,lon);
   const closest = p => strips.reduce((a,b) => gap(a,...p)<gap(b,...p) ? a : b);
@@ -54,15 +62,24 @@ function layout([code,name,en,y,lat,lon,span,hero,rows]) {
     const [x,z] = pos, sign = Math.sign(local(r,x,z)[1]);
     const u = turn ? turn*r.v : sign*r.u, v = turn ? -turn*r.u : sign*r.v;
     // +across faces the public forecourt. The other side opens onto the apron.
-    const core=id ? ({ICN:70,GMP:100,CJU:76,CJJ:64,USN:40,PUS:84,TAE:44,KPO:69,HIN:36}[code]||26) : 0;
+    const shell=code==='ICN' && shells[label];
+    const core=shell ? w/2 : id ? ({ICN:70,GMP:100,CJU:78,CJJ:64,USN:40,PUS:84,TAE:44,KPO:69,HIN:36}[code]||26) : 0;
     const t = {x,z,u,v,w,id,label,core,ry:Math.atan2(-v,u)};
     // The elevated approach runs over one entrance at Jeju
     // and the outer curb at Incheon T2. Use the ground-level walkways.
-    t.door=id?(code==='CJU'?-1:1)*(w/2+core)/2:0;
+    t.shell=shell;
+    t.ramp=shell?.ramp||128;
+    t.door=shell?0:id?(code==='CJU'?-1:1)*(w/2+core)/2:0;
     t.entry=point(t,t.door,label==='T2'?28:41);
     terminals.push(t);
-    const ramp = point(t,0,-128);
-    aprons.push(segment(point(t,-w*.55,-68),point(t,w*.55,-68),222));
+    const ramp = point(t,0,-t.ramp);
+    // The bent landmark at Jeju covers everything east of the west concourse.
+    t.bent=code==='CJU';
+    if(shell) {
+      const mid=-(shell.ramp+59)/2;
+      aprons.push(segment(point(t,-shell.apron,mid),point(t,shell.apron,mid),shell.ramp+22));
+      for(const [a,b,c,d,width] of shell.floor)floors.push(segment(point(t,a,b),point(t,c,d),width));
+    } else aprons.push(segment(point(t,-w*.55,-68),point(t,t.bent?245:w*.55,-68),222));
     const link = links.get(r);
     t.link=link; t.runway=r; t.remote=code==="WJU"||code==="KUV";
     const attach = p => point(link,clamp(local(link,...p)[0],0,link.length));
@@ -83,13 +100,18 @@ function layout([code,name,en,y,lat,lon,span,hero,rows]) {
   if(code==='ICN') terminal(xz(37.46805,126.43423),520,null,'T2',-1);
   if(code==='GMP') terminal(xz(37.56606,126.8007),235,null,'INTL');
   if(code==='PUS') terminal(xz(35.17028,128.94873),166,null,'DOM');
-  const area = [...strips,...taxis,...aprons];
+  const area = [...strips,...taxis,...aprons,...floors];
+  // Level ground, without paving, for the kerbs in front of the bent terminal.
+  if(code==='CJU') {
+    const [x,z]=center, k=[[-45,140],[25,22],[250,22]].map(p=>[x+p[0],z+p[1]]);
+    area.push(segment(k[0],k[1],44),segment(k[1],k[2],52));
+  }
   const xs = [], zs = [];
   for (const s of area) for(const a of [0,s.length]) {
     const [x,z]=point(s,a);
     xs.push(x-s.width/2,x+s.width/2); zs.push(z-s.width/2,z+s.width/2);
   }
-  return {code,name,en,y,strips,terminals,taxis,aprons,area,estimated:true,
+  return {code,name,en,y,strips,terminals,taxis,aprons,floors,area,estimated:true,
     x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs)};
 }
 export const airports = sites.map(layout);

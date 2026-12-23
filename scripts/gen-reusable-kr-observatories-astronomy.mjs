@@ -1240,18 +1240,6 @@ const ASTRO_SITES = [
     scale: 1.02,
   },
   {
-    id: 'astro-muju-bandibyeol',
-    variant: 'planetarium',
-    name: '무주 반디별천문과학관',
-    enName: 'Muju Bandibyeol Observatory',
-    gu: '전북 무주군',
-    enGu: 'Muju, Jeonbuk',
-    lat: 36.0005,
-    lon: 127.781,
-    ry: 0.65,
-    scale: 1.02,
-  },
-  {
     id: 'astro-jeungpyeong-jwagusan',
     variant: 'starlight',
     name: '증평 좌구산천문대',

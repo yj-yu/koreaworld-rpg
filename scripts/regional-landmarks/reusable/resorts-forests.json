@@ -55,6 +55,11 @@
     "forest-namhae-pyeonbaek": "forest",
     "resort-ski-edenvalley": "ski"
   },
+  "standalone": {
+    "resort-ski-muju": "ski",
+    "forest-jangseong-chukryeong": "forest",
+    "forest-jeju-jeolmul": "forest"
+  },
   "landmarks": [
     {
       "category": "resort-forest",
@@ -380,70 +385,6 @@
       "category": "resort-forest",
       "variant": "ski",
       "hero": {
-        "id": "resort-ski-muju",
-        "name": "무주 덕유산리조트 만선베이스",
-        "gu": "전북 무주군",
-        "lat": 35.8908,
-        "lon": 127.7369,
-        "h": 16.64,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 750.98,
-      "meta": {
-        "id": "resort-ski-muju",
-        "r": 30,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-resort-ski-lodge.glb",
-        "ry": 0.45,
-        "scale": 1.04,
-        "coll": [
-          [
-            -18.1,
-            7.7,
-            -2.18,
-            9.78,
-            13.1
-          ],
-          [
-            1.56,
-            7.8,
-            9.78,
-            11.86,
-            5.93
-          ],
-          [
-            11.86,
-            18.93,
-            -12.48,
-            3.33,
-            16.64
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.8908,
-        127.7369,
-        26,
-        "리조트 무주 덕유산리조트 만선베이스"
-      ],
-      "i18n": {
-        "무주 덕유산리조트 만선베이스": "Muju Deogyusan Resort Manseon Base",
-        "전북 무주군": "Muju, Jeonbuk"
-      }
-    },
-    {
-      "category": "resort-forest",
-      "variant": "ski",
-      "hero": {
         "id": "resort-ski-wellihilli",
         "name": "횡성 웰리힐리파크 스키베이스",
         "gu": "강원 횡성군",
@@ -502,134 +443,6 @@
       "i18n": {
         "횡성 웰리힐리파크 스키베이스": "Hoengseong Welli Hilli Park Ski Base",
         "강원 횡성군": "Hoengseong, Gangwon"
-      }
-    },
-    {
-      "category": "resort-forest",
-      "variant": "forest",
-      "hero": {
-        "id": "forest-jangseong-chukryeong",
-        "name": "장성 축령산 편백자연휴양림",
-        "gu": "전남 장성군",
-        "lat": 35.3735,
-        "lon": 126.7389,
-        "h": 10.9,
-        "exclusionRadius": 20,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 400.74,
-      "meta": {
-        "id": "forest-jangseong-chukryeong",
-        "r": 23,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-forest-recreation.glb",
-        "ry": 0.2,
-        "scale": 1.04,
-        "coll": [
-          [
-            -14.77,
-            -4.99,
-            -7.8,
-            1.87,
-            7.38
-          ],
-          [
-            4.99,
-            14.56,
-            -8.32,
-            0.83,
-            7.12
-          ],
-          [
-            -3.02,
-            3.02,
-            -1.98,
-            4.06,
-            7.23
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.3735,
-        126.7389,
-        22,
-        "자연휴양림 장성 축령산 편백자연휴양림"
-      ],
-      "i18n": {
-        "장성 축령산 편백자연휴양림": "Jangseong Chukryeongsan Cypress Recreation Forest",
-        "전남 장성군": "Jangseong, Jeonnam"
-      }
-    },
-    {
-      "category": "resort-forest",
-      "variant": "forest",
-      "hero": {
-        "id": "forest-jeju-jeolmul",
-        "name": "제주 절물자연휴양림",
-        "gu": "제주 제주시",
-        "lat": 33.4393,
-        "lon": 126.6295,
-        "h": 10.69,
-        "exclusionRadius": 20,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 533.78,
-      "meta": {
-        "id": "forest-jeju-jeolmul",
-        "r": 23,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-forest-recreation.glb",
-        "ry": -0.35,
-        "scale": 1.02,
-        "coll": [
-          [
-            -14.48,
-            -4.9,
-            -7.65,
-            1.84,
-            7.24
-          ],
-          [
-            4.9,
-            14.28,
-            -8.16,
-            0.82,
-            6.99
-          ],
-          [
-            -2.96,
-            2.96,
-            -1.94,
-            3.98,
-            7.09
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        33.4393,
-        126.6295,
-        22,
-        "자연휴양림 제주 절물자연휴양림"
-      ],
-      "i18n": {
-        "제주 절물자연휴양림": "Jeju Jeolmul Natural Recreation Forest",
-        "제주 제주시": "Jeju City, Jeju"
       }
     },
     {

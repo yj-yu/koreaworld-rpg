@@ -1,0 +1,19 @@
+{
+  "id": "incheon-wolmi-observatory",
+  "kind": "landmark",
+  "name": "Wolmi Observatory (월미전망대)",
+  "files": [
+    "models/heroes/incheon-wolmi-observatory.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6053179,
+    37.4696027
+  ],
+  "notes": "Original Blender model, shape checked against public photos (Korea Tourism Organization, https://tong.visitkorea.or.kr/cms/resource/41/3390141_image2_1.JPG and 3390142, viewed only) and Esri World Imagery (viewed only). From the pictures: a pale green glass drum that widens upward, its clear and frosted bands, the slim lift core with dark panels and stone piers, the winding outside stair, the timber and green deck, the round roof and the white hoop that climbs round it with its gap to the north-west. Height 23.75 m, three floors above ground, completed in 2005 (https://www.incheon.go.kr/park/park030503/2008273 , https://www.incheon.go.kr/park/park010703); taken as the top of the hoop. Cafe on floor 2 (https://www.incheontoday.com/news/articleView.html?idxno=227440). Centre and the 13 m circle from the Overture building of that name. Floor levels are scaled from the photos; pane count, stair turns, terrace, rear details and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_incheon_wolmi_observatory.py. No logos or signs."
+}

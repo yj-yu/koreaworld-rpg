@@ -130,7 +130,7 @@ for (const spec of EXPECTED_ARCHETYPES) {
 // 2) Verify declarative placement catalog across 16 famous Korean arboretums and botanical gardens.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/arboretums.json');
 // Sites with their own model are checked by tests/leveled-landmarks.mjs.
-const own = Object.values(catalog.own || {});
+const own = Object.values({ ...catalog.own, ...catalog.standalone });
 assert.equal(catalog.catalog, 'reusable-kr-arboretums');
 assert.equal(catalog.testFile, 'tests/reusable-kr-arboretums.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'arboretums.json: landmarks must be an array');

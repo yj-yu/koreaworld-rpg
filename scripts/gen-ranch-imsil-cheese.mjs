@@ -1,18 +1,17 @@
-// Cheese Castle (Chijeu Kaeseul) of Imsil Cheese Theme Park, Seongsu-myeon, Imsil. The park's listed point
-// falls on the west end of a mapped building of 58.5 by 19 m on a knoll, with a
-// 7.5 by 4 m block standing on its roof; the model takes both as the castle and
-// its tower. Sources say only: a castle in a European style, with a cheese
-// restaurant and a museum of Imsil cheese, among buildings that recall
-// Appenzell in Switzerland. Storeys, heights, roofs, round towers, windows and colours are estimated.
-import { BOTH, GLOW, addBox, addPolyFrustum, addQuad, addStrut, addTri, bar, finishModel, handrail, jitter, panel, paving, shade, startModel, wallFrame } from './lib/honam-kit.mjs';
+// Cheese Castle (Chijeu Kaeseul) of Imsil Cheese Theme Park, Seongsu-myeon, Imsil,
+// on its mapped outline of 58.5 by 19 m. An aerial view gives the form: a long pale
+// building with flat roofs, two square front towers with blue-grey domes, a glazed
+// roof over the entrance hall between them, a deeper block with white roof sheets
+// at the east end, a lower wing with a dark roof at the west end, two small red
+// roofed annexes behind, and a paved terrace with a half-round stair in front.
+// Sources say: a castle in a European style with a cheese restaurant and a museum
+// of Imsil cheese. Storeys, heights, stone, windows and wall colours are estimated.
+import { BOTH, GLOW, addBox, addPolyFrustum, addQuad, addStrut, addTri, bar, finishModel, jitter, panel, paving, shade, startModel, wallFrame } from './lib/honam-kit.mjs';
 import { signText } from './lib/hangul-mesh.mjs';
-import { addBlob } from './lib/heritage-park-kit.mjs';
 
 const b = startModel(1967, [.62, .5, .3]), id = 'ranch-imsil-cheese';
-const F = 7.3;               // ground floor; the pivot ground is y = 7
-const cream = 0xcdbf9f, pale = 0xd6cfbd, stone = 0x9b9080, stoneD = 0x82786b, roof = 0x7c4736, ridge = 0x5c342a, timber = 0x5a3d2b, frame = 0xcfc9ba, glass = 0x415766, shutter = 0x4c5f4a;
-const Z = 7.6, XA = -28, XE = 25.8, EV = F + 7.1, RG = F + 12.2;   // wall line, ends, eaves, ridge
-const fF = wallFrame('front', Z), fB = wallFrame('back', Z), fL = wallFrame('left', -XA), fR = wallFrame('right', XE);
+const F = 7.4;               // ground floor; the pivot ground is y = 7
+const cream = 0xcdbf9f, pale = 0xd6cfbd, stone = 0x9b9080, stoneD = 0x82786b, roof = 0x7c4736, timber = 0x5a3d2b, frame = 0xcfc9ba, glass = 0x415766, shutter = 0x4c5f4a, slate = 0x5f7883, deck = 0xb8ab93, sheet = 0xc9c8c2;
 
 // Rough stone courses on a wall.
 function ashlar(f, u0, u1, y0, y1, d = 0, w = 1.2, h = .56, hex = stone) {
@@ -32,48 +31,38 @@ function win(f, u, y, w, h, { arch = true, lit = b.rng() < .42, shut = false, su
   for (const t of [.42, .8]) panel(b, f, u - r, u + r, y + (top - y) * t - .025, y + (top - y) * t + .025, d + .052, frame);
   if (shut) for (const s of BOTH) { const c = u + s * (r + .13 + w * .24); panel(b, f, c - w * .22, c + w * .22, y, top, d + .05, jitter(b, shutter, .06)); for (const t of [.12, .5, .88]) panel(b, f, c - w * .17, c + w * .17, y + (top - y) * t - .03, y + (top - y) * t + .03, d + .062, shade(shutter, .65)); }
 }
-// Slope of flat tiles, laid in courses that overhang one another.
-function tiles(p0, p1, q1, q0, rows, cols) { // eave left, eave right, top right, top left
-  const at = (u, v) => [0, 1, 2].map(j => (p0[j] + (p1[j] - p0[j]) * u) * (1 - v) + (q0[j] + (q1[j] - q0[j]) * u) * v), nrm = (() => { const a = p1.map((v, j) => v - p0[j]), c = q0.map((v, j) => v - p0[j]), n = [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]], l = Math.hypot(...n); return n.map(v => v / l); })();
-  const lift = (p, e) => p.map((v, j) => v + nrm[j] * e);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const u0 = i / cols, u1 = (i + 1) / cols, v0 = j / rows, v1 = (j + 1) / rows, hex = jitter(b, roof, .13); addQuad(b, lift(at(u0, v0), .09), lift(at(u1, v0), .09), lift(at(u1, v1), .01), lift(at(u0, v1), .01), hex); addQuad(b, at(u0, v0), at(u1, v0), lift(at(u1, v0), .09), lift(at(u0, v0), .09), shade(roof, .45)); }
-}
-// Gabled block across the front: walls are drawn apart. dir +1 faces the front, -1 the back.
-function crossGable(x, w, z0, z1, eave, top, dir) {
-  const o = .45, a = x - w - o, c = x + w + o, e = eave - o * (top - eave) / w, zo = z1 + dir * .5, L = [[a, e, zo], [a, e, z0], [x, top, z0], [x, top, zo]], R = [[c, e, z0], [c, e, zo], [x, top, zo], [x, top, z0]];
-  const n = Math.max(3, Math.round(Math.abs(zo - z0) / 1.5)); if (dir > 0) { tiles(L[1], L[0], L[3], L[2], 5, n); tiles(R[1], R[0], R[3], R[2], 5, n); } else { tiles(L[0], L[1], L[2], L[3], 5, n); tiles(R[0], R[1], R[2], R[3], 5, n); }
-  for (const s of BOTH) { const q = x + s * (w + o), v = [[q, e - .28, zo], [x, top - .3, zo], [x, top + .1, zo], [q, e + .1, zo]]; addQuad(b, ...(s * dir < 0 ? v : v.reverse()), timber); addQuad(b, ...(s * dir > 0 ? [[q, e - .02, zo], [q, e - .02, z0], [x, top - .06, z0], [x, top - .06, zo]] : [[x, top - .06, zo], [x, top - .06, z0], [q, e - .02, z0], [q, e - .02, zo]]), shade(timber, .8)); }
-  addBox(b, x - .12, x + .12, top - .05, top + .2, Math.min(z0, zo), Math.max(z0, zo), ridge);
-}
-// Timber framing on a gable triangle over a wall of half width w.
-function framed(f, x, w, y0, top, d = 0) {
-  addTri(b, f(x - w, y0, d), f(x + w, y0, d), f(x, top, d), cream); const at = u => y0 + (top - y0) * (1 - Math.abs(u) / w), t = .09;
-  bar(b, f, x - w, x + w, y0 - .12, y0 + .14, d, d + .1, timber); bar(b, f, x - t, x + t, y0, top - .15, d, d + .08, timber); const h = y0 + (top - y0) * .5, e = w * .5; bar(b, f, x - e, x + e, h - t, h + t, d, d + .085, timber);
-  for (const s of BOTH) { bar(b, f, x + s * e - t, x + s * e + t, y0, at(e), d, d + .08, timber); addStrut(b, f(x + s * w * .94, y0 + .1, d + .03), f(x + s * e, h, d + .03), .07, timber); addStrut(b, f(x + s * .1, y0 + .1, d + .03), f(x + s * e, h, d + .03), .07, timber); }
-}
 
-// Body and walls. The stone base shows where the ground falls to the east.
-addBox(b, XA + .05, XE - .05, 0, EV, -Z + .05, Z - .05, shade(cream, .6));
-for (const [f, a, c, front] of [[fF, XA, XE, 1], [fB, -XE, -XA, 0], [fL, -Z, Z, 0], [fR, -Z, Z, 0]]) {
-  ashlar(f, a, c, front ? 2.4 : 1.2, F + .7, .06, front ? 1.45 : 1.9, front ? .62 : .78); panel(b, f, a, c, 0, front ? 2.4 : 1.2, .05, stoneD);
-  bar(b, f, a, c, F + .7, F + .86, 0, .16, pale); panel(b, f, a, c, F + .86, EV, 0, cream); bar(b, f, a, c, F + 3.62, F + 3.8, 0, .12, pale); bar(b, f, a, c, EV - .3, EV, 0, .3, pale);
+// A block with a stone foot, floor bands, a corbelled parapet and a flat roof. sides: which walls show, [u0, u1] cuts.
+function block(x0, x1, z0, z1, top, { roofHex = deck, front = [[x0, x1]], back = [[-x1, -x0]], left = [[z0, z1]], right = [[-z1, -z0]], foot = 1.2, tall = true } = {}) {
+  addBox(b, x0 + .05, x1 - .05, 0, top - .6, z0 + .05, z1 - .05, shade(cream, .6)); addQuad(b, [x0, top - .55, z1], [x1, top - .55, z1], [x1, top - .55, z0], [x0, top - .55, z0], roofHex);
+  for (const [f, cuts, fr] of [[wallFrame('front', z1), front, 1], [wallFrame('back', -z0), back, 0], [wallFrame('left', -x0), left, 0], [wallFrame('right', x1), right, 0]]) for (const [a, c] of cuts) {
+    panel(b, f, a, c, 0, foot, .05, stoneD); ashlar(f, a, c, foot, F + .7, .06, fr ? 1.6 : 2.4, fr ? .7 : 1); bar(b, f, a, c, F + .7, F + .86, 0, .16, pale); panel(b, f, a, c, F + .86, top - .6, 0, cream); if (tall) bar(b, f, a, c, F + 3.72, F + 3.9, 0, .12, pale);
+    bar(b, f, a - .12, c + .12, top - .62, top, -.3, .26, pale); for (let u = a + .3; u < c - .2; u += 1.2) bar(b, f, u, u + .4, top - .95, top - .62, 0, .2, stone); addQuad(b, f(c, top - .55, -.3), f(a, top - .55, -.3), f(a, top, -.3), f(c, top, -.3), shade(pale, .8));
+  }
 }
-const bays = [-25.4, -22.4, -19.4, -6.2, -3, 0, 3, 6, 9, 12, 15, 18, 21], P = 12.3;  // tower axis at x = -P
-for (const x of bays) { win(fF, x, F + 1.1, 1.3, 2.2); win(fF, x, F + 4.15, 1.2, 1.9, { arch: false, shut: true }); }
-for (const x of [-4.6, -1.5, 1.5, 4.5, 7.5, 10.5, 13.5, 16.5, 19.5, -20.9, -23.9]) { bar(b, fF, x - .28, x + .28, F + .86, EV - .3, 0, .18, shade(pale, .97)); }
-for (let i = 0; i < 12; i++) { const u = -23.4 + i * 4.3; win(fB, u, F + 1.2, 1.2, 2, { arch: false }); win(fB, u, F + 4.2, 1.2, 1.8, { arch: false, shut: false }); }
-for (const f of [fL, fR]) { for (const u of [-3.4, 0, 3.4]) { win(f, u, F + 1.1, 1.3, 2.2); win(f, u, F + 4.15, 1.2, 1.9, { arch: false, shut: true }); } framed(f, 0, Z, EV, RG - .15); win(f, -1.05, EV + 1.2, .95, 1.5, { arch: false, sur: false, d: .02 }); win(f, 1.05, EV + 1.2, .95, 1.5, { arch: false, sur: false, d: .02 }); }
-// Main roof with verge boards, chimneys and dormers.
-{ const o = .7, zo = Z + o, e = EV - o * (RG - EV) / Z, a = XA - .6, c = XE + .6; tiles([a, e, zo], [c, e, zo], [c, RG, 0], [a, RG, 0], 10, 21); tiles([c, e, -zo], [a, e, -zo], [a, RG, 0], [c, RG, 0], 8, 14);
-  addBox(b, a, c, RG - .05, RG + .22, -.17, .17, ridge); for (const s of BOTH) { addQuad(b, ...(v => s > 0 ? v : v.reverse())([[a, e - .05, s * Z], [c, e - .05, s * Z], [c, e - .05, s * zo], [a, e - .05, s * zo]].reverse()), shade(timber, .8)); const f = wallFrame(s > 0 ? 'front' : 'back', zo); bar(b, f, s > 0 ? a : -c, s > 0 ? c : -a, e - .2, e + .06, -.06, .1, timber); }
-  for (const [x, s] of [[a, -1], [c, 1]]) for (const k of BOTH) { const v = [[x, e - .25, k * zo], [x, RG - .3, 0], [x, RG + .1, 0], [x, e + .1, k * zo]]; addQuad(b, ...(s * k > 0 ? v : v.reverse()), timber); }
-  for (const x of [4.5, 10.5, 16.5, 22]) { const zf = 6.5, y0 = EV + .7, t = EV + 3.2, f = wallFrame('front', zf); crossGable(x, .95, 2.4, zf, y0 + 1.55, t, 1); panel(b, f, x - .95, x + .95, y0 - .3, y0 + 1.6, 0, cream); addTri(b, f(x - .95, y0 + 1.55, 0), f(x + .95, y0 + 1.55, 0), f(x, t - .1, 0), cream); win(f, x, y0 + .15, .95, 1.35, { arch: false, d: 0 }); for (const s of BOTH) addQuad(b, ...(v => s > 0 ? v : v.reverse())([[x + s * .95, y0 - .3, zf], [x + s * .95, y0 - .3, 3], [x + s * .95, y0 + 1.6, 3], [x + s * .95, y0 + 1.6, zf]]), shade(cream, .9)); }
-  for (const x of [-22, 7.5, 19.5]) { addBox(b, x - .55, x + .55, RG - 3.5, RG + 1.2, -2.6, -1.7, 0x8a5a48); addBox(b, x - .68, x + .68, RG + 1.2, RG + 1.4, -2.75, -1.55, stone); for (const s of BOTH) addPolyFrustum(b, { cx: x + s * .27, cz: -2.15, y0: RG + 1.4, y1: RG + 1.85, r0: .17, r1: .14, sides: 8, hex: roof }); } }
+const quoin = (f, u, s, y0, y1) => { for (let i = 0; y0 + i * .7 < y1 - .3; i++) { const w = i % 2 ? .45 : .7; panel(b, f, s > 0 ? u : u - w, s > 0 ? u + w : u, y0 + i * .7 + .01, Math.min(y1, y0 + (i + 1) * .7) - .01, .03, jitter(b, stone, .12)); } };
 
-// Entrance house below the tower, stepping forward under a framed gable.
-{ const x = -P, w = 4.3, zf = 9.6, f = wallFrame('front', zf), y1 = EV + .4, t = F + 11.2; addBox(b, x - w + .05, x + w - .05, 0, y1, Z - 1, zf - .05, shade(cream, .6));
-  ashlar(f, x - w, x + w, 2.4, F + 3.9, .03, 1.1, .54); panel(b, f, x - w, x + w, 0, 2.4, .05, stoneD); panel(b, f, x - w, x + w, F + 3.9, y1, 0, cream); bar(b, f, x - w - .1, x + w + .1, F + 3.85, F + 4.05, 0, .2, pale);
-  for (const s of BOTH) { const g = wallFrame(s > 0 ? 'right' : 'left', w, x, 8.6); ashlar(g, -1, 1, 2.4, F + 3.9, .03, 1, .54); panel(b, g, -1, 1, F + 3.9, y1, 0, cream); }
+const TB = F + 8.7, TT = F + 11, TE = F + 9.4, TW = F + 5.9;     // tops of the body, front towers, east block, west wing
+// Body, behind the towers and the entrance hall.
+block(-21.5, 12, -9, 8.7, TB, { front: [[-13.6, -9.4], [-1, 3]], back: [[-12, 21.5]], left: [[-9, 8.7]], right: [] });
+{ const f = wallFrame('front', 8.7), k = wallFrame('back', 9); for (const x of [-11.5, 1]) { win(f, x, F + 1.1, 1.5, 2.3); win(f, x, F + 4.3, 1.4, 2.1, { arch: false, shut: true }); }
+  for (const u of [-10.4, 1.2, 9, 12.4, 15.8, 19.2]) win(k, u, F + 1.2, 1.3, 2, { arch: false }); for (let i = 0; i < 9; i++) win(k, -9.6 + i * 3.6, F + 4.3, 1.3, 2, { arch: false }); for (const u of [-6.2, -2.6]) win(wallFrame('left', 21.5), u, F + 6.2 - (u > -3 ? 0 : 1.9), 1.2, 1.6, { arch: false });
+  // Roof plant and walkways seen from the air.
+  for (const [x, z, w, d, h] of [[-13.4, -5.6, 3.2, 1.3, 1], [-9.6, -5.6, 2.4, 1.3, 1.1], [4.6, -.6, 6.2, .5, .7], [9.6, -5, 1.6, 2.2, 1.7]]) addBox(b, x - w / 2, x + w / 2, TB - .55, TB - .55 + h, z - d / 2, z + d / 2, 0x9c9a92); for (const x of [-15, -.4]) addBox(b, x - .35, x + .35, TB - .55, TB - .4, -8.6, 8.4, pale); }
+
+// Front towers with blue-grey domes over a square top.
+for (const [x, hw, z0, z1, cz] of [[-17.5, 3.9, .8, 9.8, 4.9], [7.5, 4.5, .4, 10.6, 5.2]]) { const f = wallFrame('front', z1);
+  block(x - hw, x + hw, z0, z1, TT, { left: x < 0 ? [[z0, z1]] : [[8.7, z1]], right: x < 0 ? [[-z1, -8.7]] : [], back: [] }); for (const s of BOTH) { quoin(f, x + s * hw, -s, F + .9, TT - 1); const g = wallFrame(s > 0 ? 'right' : 'left', hw, x, 0); if (!(x < 0 && s < 0)) panel(b, g, s > 0 ? -z1 : z0, s > 0 ? -z0 : z1, TB - .6, TT - .6, 0, cream); } panel(b, wallFrame('back', -z0), -x - hw, -x + hw, TB - .6, TT - .6, 0, cream);
+  { const g = wallFrame('back', -z0); bar(b, g, -x - hw, -x + hw, TT - .62, TT, -.3, .2, pale); for (const s of BOTH) bar(b, wallFrame(s > 0 ? 'right' : 'left', hw, x, 0), s > 0 ? -z1 : z0, s > 0 ? -z0 : z1, TT - .62, TT, -.3, .24, pale); }
+  for (const u of [-1.7, 1.7]) { win(f, x + u, F + 1.1, 1.3, 2.3); win(f, x + u, F + 4.3, 1.2, 2, { arch: false, shut: false }); } win(f, x, F + 7.4, 1.5, 2.3, { bars: 2, lit: true }); if (x < 0) for (const u of [2.6, 6]) win(wallFrame('left', hw - x), u, F + 7.3, 1.1, 2);
+  const r = 3, n = 20, y = TT - .5; addPolyFrustum(b, { cx: x, cz, y0: y, y1: y + .75, r0: r + .22, r1: r + .22, sides: n, hex: pale });
+  const P = (i, j, e = 0) => { const a = i / n * 2 * Math.PI, t = j / 6 * Math.PI / 2; return [x + Math.sin(a) * Math.cos(t) * (r + e), y + .75 + Math.sin(t) * (r * .8 + e), cz + Math.cos(a) * Math.cos(t) * (r + e)]; };
+  for (let i = 0; i < n; i++) for (let j = 0; j < 6; j++) addQuad(b, P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), jitter(b, slate, .06)); for (let i = 0; i < n; i += 4) for (let j = 0; j < 5; j++) addQuad(b, P(i - .12, j, .05), P(i + .12, j, .05), P(i + .12, j + 1, .05), P(i - .12, j + 1, .05), shade(slate, 1.35));
+  const t = y + .75 + r * .8; addPolyFrustum(b, { cx: x, cz, y0: t - .1, y1: t + .4, r0: .4, r1: .3, sides: 10, hex: pale }); addPolyFrustum(b, { cx: x, cz, y0: t + .4, y1: t + 1.5, r0: .07, r1: .02, sides: 6, hex: 0xb79a5a }); }
+
+// Entrance hall: arched door in stone, a tall window, and the glazed roof behind the gable.
+{ const x = -5.2, w = 4.2, zf = 10.9, z0 = 0, y1 = F + 8.1, top = y1 + 2.7, f = wallFrame('front', zf); addBox(b, x - w + .05, x + w - .05, 0, y1, 6, zf - .05, shade(cream, .6));
+  ashlar(f, x - w, x + w, 2, F + 4.05, .03, 1.2, .58); panel(b, f, x - w, x + w, 0, 2, .05, stoneD); panel(b, f, x - w, x + w, F + 4.05, y1, 0, cream); bar(b, f, x - w - .1, x + w + .1, F + 4, F + 4.2, 0, .2, pale); for (const s of BOTH) { const g = wallFrame(s > 0 ? 'right' : 'left', w, x, 0), [a, c] = s > 0 ? [-zf, -8.7] : [8.7, zf]; ashlar(g, a, c, 2, F + 4.05, .03, 1.1, .58); panel(b, g, a, c, F + 4.05, y1, 0, cream); quoin(f, x + s * w, -s, F + 4.3, y1); }
   // Arched doorway, recessed, with timber leaves.
   const r = 1.5, hy = F + 2.15, n = 12, p = (q, i, e) => { const a = i / n * Math.PI; return f(x + Math.cos(a) * q, hy + Math.sin(a) * q, e); };
   panel(b, f, x - r, x + r, F, hy, .06, 0x5f4632); for (let i = 0; i < n; i += 2) addQuad(b, f(x, hy, .06), p(r, i, .06), p(r, i + 1, .06), p(r, i + 2, .06), 0xb79e6e, GLOW);
@@ -81,47 +70,39 @@ for (const f of [fL, fR]) { for (const u of [-3.4, 0, 3.4]) { win(f, u, F + 1.1,
   for (const s of BOTH) for (let k = 0; k < 4; k++) bar(b, f, x + s * (r + .225) - .225, x + s * (r + .225) + .225, F + k * .54 + .01, F + (k + 1) * .54 - .01, .06, .3, jitter(b, 0xb3a68f, .1));
   for (let k = 0; k < 6; k++) panel(b, f, x - r + k * .5 + .02, x - r + (k + 1) * .5 - .02, F + .06, hy - .06, .08, jitter(b, 0x6f4c33, .12)); for (const s of BOTH) { panel(b, f, x + s * .72 - .36, x + s * .72 + .36, F + 1.05, F + 1.85, .1, 0xa9b0a4, GLOW); bar(b, f, x + s * .16 - .03, x + s * .16 + .03, F + .85, F + 1.35, .1, .18, 0xb79a5a); } bar(b, f, x - r, x + r, hy - .07, hy + .07, .06, .16, timber);
   for (let i = 1; i < 6; i++) { const a = p(.3, i * 2, .09), c = p(r, i * 2, .09); addStrut(b, a, c, .035, timber); }
-  for (const s of BOTH) { win(f, x + s * 3.1, F + 1.1, .85, 2, { d: .03 }); const u = x + s * 2.35; bar(b, f, u - .1, u + .1, F + 2.6, F + 2.72, .03, .4, timber); addBox(b, u - .13, u + .13, F + 2.2, F + 2.6, zf + .24, zf + .5, 0xffdfa8, GLOW); }
-  bar(b, f, x - 2.9, x + 2.9, F + 4.2, F + 5.3, .02, .16, 0x4a3324); bar(b, f, x - 3, x + 3, F + 5.28, F + 5.4, .02, .24, timber); signText(b, f, '치즈캐슬', x, F + 4.38, .74, { d: .175, bucket: GLOW, gap: .5, hex: 0xf0dfa9 });
-  for (const s of [-1.6, 0, 1.6]) win(f, x + s, F + 5.75, .95, 1.35, { arch: false });
-  framed(f, x, w, y1, t - .1); win(f, x - .75, y1 + .45, .75, 1.2, { arch: false, sur: false, d: .02 }); win(f, x + .75, y1 + .45, .75, 1.2, { arch: false, sur: false, d: .02 }); crossGable(x, w, 0, zf, y1, t, 1); }
+  for (const s of BOTH) win(f, x + s * 3.05, F + 1.1, .85, 2, { d: .03 }); bar(b, f, x - 3, x + 3, F + 4.42, F + 5.62, .02, .16, 0x4a3324); bar(b, f, x - 3.1, x + 3.1, F + 5.6, F + 5.74, .02, .24, timber); signText(b, f, '치즈캐슬', x, F + 4.62, .8, { d: .175, bucket: GLOW, gap: .5, hex: 0xf0dfa9 });
+  for (const s of [-2.4, 0, 2.4]) win(f, x + s, F + 6.05, 1.1, 1.75, { arch: false, lit: s === 0 });
+  addTri(b, f(x - w, y1), f(x + w, y1), f(x, top), cream); const gb = wallFrame('back', -z0); addTri(b, gb(-x - w, y1), gb(-x + w, y1), gb(-x, top), 0x6f8790); panel(b, gb, -x - w, -x + w, TB - .6, y1, 0, cream); bar(b, f, x - w - .2, x + w + .2, y1 - .1, y1 + .14, 0, .25, pale); addPolyFrustum(b, { cx: x, cz: zf - .2, y0: top - .1, y1: top + .9, r0: .3, r1: .08, sides: 8, hex: pale });
+  { const q = (r, i, e) => { const a = i / 20 * 2 * Math.PI; return f(x + Math.cos(a) * r, y1 + 1.1 + Math.sin(a) * r, e); }; for (let i = 0; i < 20; i++) { addQuad(b, q(.62, i, .12), q(.78, i, .12), q(.78, i + 1, .12), q(.62, i + 1, .12), timber); if (i % 2 === 0) addQuad(b, f(x, y1 + 1.1, .08), q(.62, i, .08), q(.62, i + 1, .08), q(.62, i + 2, .08), 0xe9dfc4, GLOW); } addStrut(b, f(x, y1 + 1.1, .11), f(x - .28, y1 + 1.36, .11), .03, 0x2e2621); addStrut(b, f(x, y1 + 1.1, .11), f(x + .2, y1 + 1.55, .11), .024, 0x2e2621); }
+  for (const s of BOTH) { const n = 9, P = (t, z, e = 0) => [x + s * (w + .1) * (1 - t), y1 + (top - y1) * t + e, z], z = i => zf - .5 + (z0 - .1 - zf + .5) * i / n, q = (...v) => s > 0 ? v : v.reverse();
+    for (let i = 0; i < n; i++) { const lit = b.rng() < .2; addQuad(b, ...q(P(0, z(i)), P(0, z(i + 1)), P(1, z(i + 1)), P(1, z(i))), lit ? 0x8fa3a4 : jitter(b, 0x55707a, .1), lit ? GLOW : 0); } for (let i = 0; i <= n; i++) addStrut(b, P(0, z(i), .03), P(1, z(i), .03), .06, 0xb9bdb8); for (const t of [0, .5]) addStrut(b, P(t, z(0), .04), P(t, z(n), .04), .05, 0xb9bdb8);
+    const v = [P(0, zf + .15), P(1, zf + .15), P(1, zf - .5), P(0, zf - .5)].map(a => [a[0], a[1] + .12, a[2]]); addQuad(b, ...(s > 0 ? [v[0], v[3], v[2], v[1]] : v), pale); const k = [P(0, zf + .15, -.2), P(0, zf + .15, .12), P(1, zf + .15, .12), P(1, zf + .15, -.2)]; addQuad(b, ...(s > 0 ? k : k.reverse()), pale); } addBox(b, x - .12, x + .12, top - .02, top + .14, z0 - .1, zf, 0xb9bdb8); }
 
-// Square clock tower on the mapped roof block, with battlements and a tiled spire.
-{ const x = -P, z = -2.4, hx = 3.75, hz = 2.6, y0 = RG - 3.6, T = F + 16.2; addBox(b, x - hx, x + hx, y0, T, z - hz, z + hz, cream);
-  for (const [s, d, h] of [['front', hz, hx], ['back', hz, hx], ['left', hx, hz], ['right', hx, hz]]) { const f = wallFrame(s, d, x, z); for (const k of BOTH) for (let i = 0; i < 11; i++) { const w = i % 2 ? .42 : .62; panel(b, f, k > 0 ? h - w : -h, k > 0 ? h : -h + w, y0 + i * .63 + .01, y0 + (i + 1) * .63 - .01, .03, jitter(b, stone, .12)); }
-    for (const u of h > 3 ? [-1.8, 0, 1.8] : [-.9, .9]) win(f, u, T - 2.25, .9, 1.7, { lit: true });
-    bar(b, f, -h - .25, h + .25, T, T + .3, -.2, .3, pale); for (let u = -h; u < h; u += .5) bar(b, f, u + .1, u + .36, T - .28, T, 0, .24, stone); const n = Math.round(h * 2 / 1.5), a = 2 * (h + .28) / (2 * n - 1); for (let i = 0; i < n; i++) { const u = -h - .28 + i * 2 * a; bar(b, f, u, u + a, T + .3, T + 1.05, -.05, .3, pale); panel(b, wallFrame(s, d - .05, x, z), u, u + a, T + .3, T + 1.05, 0, pale); } }
-  addBox(b, x - hx, x + hx, T, T + .28, z - hz, z + hz, 0x7d776c);
-  const c = wallFrame('front', hz, x, z), q = (r, i, e) => { const a = i / 24 * 2 * Math.PI; return c(Math.cos(a) * r, T - 3.35 + Math.sin(a) * r, e); }; for (let i = 0; i < 24; i++) { addQuad(b, q(.88, i, .16), q(1.06, i, .16), q(1.06, i + 1, .16), q(.88, i + 1, .16), timber); addQuad(b, q(1.06, i, 0), q(1.06, i + 1, 0), q(1.06, i + 1, .16), q(1.06, i, .16), timber); if (i % 2 === 0) addQuad(b, c(0, T - 3.35, .1), q(.88, i, .1), q(.88, i + 1, .1), q(.88, i + 2, .1), 0xe9dfc4, GLOW); if (i % 2 === 0) addQuad(b, q(.68, i - .15, .115), q(.82, i - .15, .115), q(.82, i + .15, .115), q(.68, i + .15, .115), timber); }
-  addStrut(b, c(0, T - 3.35, .14), c(-.36, T - 3, .14), .035, 0x2e2621); addStrut(b, c(0, T - 3.35, .14), c(.25, T - 2.72, .14), .028, 0x2e2621);
-  const s = 2.05, A = [x, T + 5.3, z], B = [[x - s, T + 1.1, z + s], [x + s, T + 1.1, z + s], [x + s, T + 1.1, z - s], [x - s, T + 1.1, z - s]]; addBox(b, x - s + .25, x + s - .25, T + .28, T + 1.15, z - s + .25, z + s - .25, cream); for (let i = 0; i < 4; i++) { const p = B[i], r = B[(i + 1) % 4]; for (let j = 0; j < 6; j++) { const m = (v, t, e) => v.map((k, n) => k + (A[n] - k) * t + (n === 1 ? e : 0)), t0 = j / 6, t1 = (j + 1) / 6; addQuad(b, m(p, t0, .06), m(r, t0, .06), m(r, t1, 0), m(p, t1, 0), jitter(b, roof, .13)); addQuad(b, m(p, t0, -.02), m(r, t0, -.02), m(r, t0, .06), m(p, t0, .06), shade(roof, .45)); } }
-  addPolyFrustum(b, { cx: x, cz: z, y0: T + 5.1, y1: T + 6.3, r0: .06, r1: .03, sides: 6, hex: 0xb79a5a }); addPolyFrustum(b, { cx: x, cz: z, y0: T + 5.35, y1: T + 5.6, r0: .16, r1: .1, sides: 8, hex: 0xb79a5a }); }
+// East block: deeper than the rest, with the restaurant windows and white roof sheets.
+block(12, 26.8, -9.8, 11.3, TE, { left: [[10.6, 11.3]] }); panel(b, wallFrame('left', -12), -9.8, 10.6, TB - .6, TE - .6, 0, cream); bar(b, wallFrame('left', -12), -9.8, 11.3, TE - .62, TE, -.3, .2, pale);
+{ const f = wallFrame('front', 11.3), k = wallFrame('back', 9.8), r = wallFrame('right', 26.8), y = TE - .53; for (const x of [14.2, 17.7, 21.1, 24.6]) { win(f, x, F + 1, 2, 2.5, { bars: 3, lit: x < 20 }); win(f, x, F + 4.4, 1.4, 2.2, { arch: false, shut: true }); } for (const x of [15.9, 19.4, 22.9]) bar(b, f, x - .3, x + .3, F + .86, TE - .95, 0, .18, shade(pale, .97)); for (const s of BOTH) quoin(f, s > 0 ? 26.8 : 12, -s, F + .9, TE - 1);
+  for (const u of [-8.4, -4.2, 0, 4.2, 8]) { win(r, u, F + 1.1, 1.4, 2.2); win(r, u, F + 4.4, 1.3, 2.1, { arch: false }); win(r, u, F - 3.4, 1.4, 1.9, { arch: false, sur: true, d: .08 }); } for (const u of [-25, -21.5, -18]) win(k, u, F + 4.4, 1.3, 2, { arch: false });
+  for (const [x0, x1, z0, z1, h, c] of [[13.4, 25.4, -8.9, -4.2, .25, 0x9fb9ba], [13.4, 18.2, -4, 3.2, .9, sheet], [20.2, 25.6, -4, 7.4, 1.2, sheet], [13, 18.6, 4.2, 9.9, .15, 0xa06a4c], [18.8, 25.2, 7.8, 10.6, .2, 0x6d7a80]]) { addBox(b, x0, x1, y, y + h, z0, z1, c); for (let x = x0 + 1.2; x < x1 - .4; x += 1.2) if (h > .5) addBox(b, x - .03, x + .03, y + h, y + h + .06, z0, z1, shade(c, .85)); } addBox(b, 18.3, 20.1, y, y + .1, -4, 7.4, 0x8a9296); }
 
-// Round corner towers with conical roofs.
-function turret(x, z, r, y1, tip, faces) {
-  const n = 16, a = r * Math.cos(Math.PI / n); for (let j = 0; j < 7; j++) addPolyFrustum(b, { cx: x, cz: z, y0: j * (F + .7) / 7 + (j ? .03 : 0), y1: (j + 1) * (F + .7) / 7, r0: r + .24 - j * .025, r1: r + .22 - j * .025, sides: n, hex: j % 2 ? stoneD : 0x938979, altHex: j % 2 ? 0x958b7b : 0x7f7569, capTop: false }); addPolyFrustum(b, { cx: x, cz: z, y0: F + .7, y1, r0: r, r1: r, sides: n, hex: cream, capTop: false });
-  for (const [y, h, e] of [[F + .7, .16, .16], [F + 3.62, .18, .12], [F + 7, .2, .14], [y1 - .3, .3, .24]]) { addPolyFrustum(b, { cx: x, cz: z, y0: y, y1: y + h, r0: r + e, r1: r + e, sides: n, hex: pale }); }
-  for (const k of faces) { const t = k / n * 2 * Math.PI, s = Math.sin(t), c = Math.cos(t), f = (u, y, d = 0) => [x + s * (a + d) + c * u, y, z + c * (a + d) - s * u]; win(f, 0, F + 1.1, .72, 2.1); win(f, 0, F + 4.15, .72, 1.9); win(f, 0, F + 7.7, .72, 1.5, { lit: k % 2 === 0 }); if (x > 0) win(f, 0, F - 2.7, .7, 1.7, { sur: false }); }
-  const R = r + .55, m = 8; for (let j = 0; j < m; j++) { const at = (i, t, e) => { const q = i / n * 2 * Math.PI + Math.PI / n, w = R * (1 - t) ** 1.08 + e; return [x + Math.sin(q) * w, y1 + (tip - y1) * t, z + Math.cos(q) * w]; }; for (let i = 0; i < n; i++) { const t0 = j / m, t1 = (j + 1) / m, h = jitter(b, roof, .13); addQuad(b, at(i, t0, .05), at(i + 1, t0, .05), at(i + 1, t1, 0), at(i, t1, 0), h); if (j) addQuad(b, at(i, t0, 0), at(i + 1, t0, 0), at(i + 1, t0, .05), at(i, t0, .05), shade(roof, .45)); } }
-  addPolyFrustum(b, { cx: x, cz: z, y0: y1 - .12, y1: y1 + .02, r0: R + .02, r1: R + .05, sides: n, hex: timber, capBot: true }); addPolyFrustum(b, { cx: x, cz: z, y0: tip - .15, y1: tip + .9, r0: .05, r1: .025, sides: 6, hex: 0xb79a5a }); addPolyFrustum(b, { cx: x, cz: z, y0: tip - .05, y1: tip + .18, r0: .15, r1: .08, sides: 8, hex: 0xb79a5a });
-}
-turret(XA + .35, 6.9, 2.7, F + 9.6, F + 15.2, [-4, -2, 0, 2]); turret(XE - .35, 6.9, 2.7, F + 9.6, F + 15.2, [-2, 0, 2, 4]); turret(XE - .35, -6.9, 2.3, F + 9, F + 13.8, [4, 6, 8]);
+// West wing: a dark sheet roof behind a pale terrace roof.
+block(-33, -21.5, -3, 8, TW, { roofHex: pale, right: [], tall: true }); { const y = TW - .5, f = wallFrame('front', 8); addQuad(b, [-32.4, y + .15, 3.3], [-21.8, y + .15, 3.3], [-21.8, y + 1.2, -2.4], [-32.4, y + 1.2, -2.4], 0x3f444a); for (let i = 1; i < 10; i++) addStrut(b, [-32.4 + i * 1.06, y + .17, 3.3], [-32.4 + i * 1.06, y + 1.22, -2.4], .04, 0x5a6067); addQuad(b, [-21.8, y, -2.4], [-32.4, y, -2.4], [-32.4, y + 1.2, -2.4], [-21.8, y + 1.2, -2.4], 0x3f444a); for (const [x, s] of [[-32.4, -1], [-21.8, 1]]) { const v = [[x, y, 3.3], [x, y, -2.4], [x, y + 1.2, -2.4]]; addTri(b, ...(s > 0 ? v : v.reverse()), 0x50565c); }
+  for (const x of [-30.6, -27.3, -24]) { win(f, x, F + 1.1, 1.4, 2.2); win(f, x, F - 3, 1.3, 1.7, { arch: false, d: .08 }); } const l = wallFrame('left', 33); for (const u of [-.4, 2.8, 6]) { win(l, u, F + 1.1, 1.3, 2.2); win(l, u, F - 3, 1.3, 1.7, { arch: false, d: .08 }); } for (const u of [24, 28, 31]) win(wallFrame('back', 3), u, F + 1.1, 1.3, 2, { arch: false }); }
 
-// Restaurant terrace: stone wall, balustrade, parasols, steps and the park's name.
-const TA = -22, TE = 21, TZ = 15.6; addBox(b, TA, TE, 0, F - .03, 7, TZ, shade(stone, .55)); paving(b, TA + .05, TE - .05, 9.7, TZ - .4, F, { size: 1.75, hex: 0xa3937a, bed: false }); addQuad(b, [TA, F - .006, 9.72], [TE, F - .006, 9.72], [TE, F - .006, Z], [TA, F - .006, Z], 0x978872);
-{ const f = wallFrame('front', TZ), S0 = -P - 3.6, S1 = -P + 3.6; ashlar(f, TA, S0, 2, F - .2, .02, 1.4, .6); ashlar(f, S1, TE, 1, F - .2, .02, 1.4, .6); for (const s of BOTH) { const g = wallFrame(s > 0 ? 'right' : 'left', s > 0 ? TE : -TA); ashlar(g, s > 0 ? -TZ : 7, s > 0 ? -7 : TZ, 1, F - .2, .02, 1.5, .7); }
-  addBox(b, TA - .05, TE + .05, F - .2, F + .012, TZ - .4, TZ + .08, pale);
-  // Balusters between piers.
+// Two annexes behind, with low red-brown roofs.
+for (const [x0, x1, c] of [[-1.2, 5.8, 0x57443f], [8.6, 17, 0x8a4c3d]]) { const z0 = -14.4, y = F + 3.1; addBox(b, x0, x1, 0, y, z0, -9, shade(cream, .92)); addQuad(b, [x0 - .3, y + .95, -8.9], [x1 + .3, y + .95, -8.9], [x1 + .3, y + .1, z0 - .5], [x0 - .3, y + .1, z0 - .5], c); const n = 7; for (let i = 0; i <= n; i++) { const x = x0 - .28 + (x1 - x0 + .56) * i / n; addStrut(b, [x, y + .97, -8.9], [x, y + .12, z0 - .5], .045, shade(c, .7)); } const f = wallFrame('back', .5 - z0); panel(b, f, -x1 - .3, -x0 + .3, y - .1, y + .1, 0, shade(c, .7)); for (const [x, s] of [[x0 - .3, -1], [x1 + .3, 1]]) { const v = [[x, y - .1, -8.9], [x, y - .1, z0 - .5], [x, y + .1, z0 - .5], [x, y + .95, -8.9]]; addQuad(b, ...(s > 0 ? v : v.reverse()), shade(cream, .85)); } const g = wallFrame('back', -z0); bar(b, g, -(x0 + x1) / 2 - .9, -(x0 + x1) / 2 + .9, F, F + 2.2, .02, .08, timber); }
+
+// Paved terrace with a balustrade and a half-round stair on the axis of the door.
+const TA = -20.5, TZE = 23.5, TZ = 17, SX = -5.2, SR = 6.6; addBox(b, TA, TZE, 0, F - .03, 8, TZ, shade(stone, .55)); paving(b, TA + .05, TZE - .05, 11.4, TZ - .4, F, { size: 2, hex: 0x9a9084, bed: false }); addQuad(b, [TA, F - .006, 11.42], [TZE, F - .006, 11.42], [TZE, F - .006, 8.6], [TA, F - .006, 8.6], 0x918879);
+{ const f = wallFrame('front', TZ); ashlar(f, TA, SX - SR, 2, F - .2, .02, 1.7, .8); panel(b, f, SX - SR, SX + SR, 0, F - .2, 0, stone); ashlar(f, SX + SR, TZE, 0, F - .2, .02, 1.7, .8); for (const s of BOTH) { const g = wallFrame(s > 0 ? 'right' : 'left', s > 0 ? TZE : -TA); ashlar(g, s > 0 ? -TZ : 8.6, s > 0 ? -8.6 : TZ, 0, F - .2, .02, 1.9, .9); } addBox(b, TA - .05, TZE + .05, F - .2, F + .012, TZ - .4, TZ + .08, pale);
   const run = (g, u0, u1) => { const n = Math.max(1, Math.round((u1 - u0) / 3.4)), a = (u1 - u0) / n; for (let i = 0; i < n; i++) { const p = u0 + i * a; bar(b, g, p + .2, p + a - .2, F + .86, F + 1, -.34, -.08, pale); bar(b, g, p + .2, p + a - .2, F + .02, F + .14, -.34, -.08, pale); const m = 6; for (let k = 0; k < m; k++) { const u = p + .42 + k * (a - .84) / (m - 1), q = g(u, F, -.21); addPolyFrustum(b, { cx: q[0], cz: q[2], y0: F + .13, y1: F + .87, r0: .09, r1: .06, sides: 4, hex: 0xc6bfae, capTop: false }); } } for (let i = 0; i <= n; i++) { const q = g(u0 + i * a, F, -.21); addBox(b, q[0] - .22, q[0] + .22, F, F + 1.12, q[2] - .22, q[2] + .22, stone); addBox(b, q[0] - .28, q[0] + .28, F + 1.12, F + 1.22, q[2] - .28, q[2] + .28, pale); } };
-  run(f, TA + .2, S0); run(f, S1, TE - .2); run(wallFrame('right', TE), -TZ + .2, -10.2); run(wallFrame('left', -TA), 10.2, TZ - .2);
-  for (let k = 0; k < 11; k++) addBox(b, S0 + .1, S1 - .1, 1.5, F - (k + 1) * .17, TZ + k * .34, TZ + (k + 1) * .34, shade(0xa3988a, k % 2 ? 1.05 : .94));
-  for (const s of [S0, S1]) { addBox(b, s - .25, s + .25, 1.5, F - .9, TZ, TZ + 3.9, stone); addBox(b, s - .3, s + .3, F - .9, F - .8, TZ, TZ + 3.95, pale); for (const z of [TZ + 3.65]) addPolyFrustum(b, { cx: s, cz: z, y0: F - .8, y1: F - .1, r0: .22, r1: .4, sides: 10, hex: pale }); addBlob(b, { x: s, y: F + .12, z: TZ + 3.65, rx: .42, ry: .36, rz: .42, midHex: 0x46523a, jit: .25, seed: 4 }); }
-  signText(b, f, '임실치즈테마파크', 5.5, F - 1.9, 1.05, { d: .1, hex: 0xe9dcb4, gap: .3 }); }
-for (const [x, c] of [[2, 0x9c4636], [7.4, 0xc2a35a], [13.6, 0x9c4636], [-20, 0xc2a35a]]) { const z = 12.7; addPolyFrustum(b, { cx: x, cz: z, y0: F, y1: F + 2.75, r0: .045, r1: .035, sides: 6, hex: timber }); for (let i = 0; i < 8; i++) { const a = i / 8 * 2 * Math.PI, e = (i + 1) / 8 * 2 * Math.PI, p = t => [x + Math.sin(t) * 1.45, F + 2.2, z + Math.cos(t) * 1.45], h = i % 2 ? c : 0xd3c8ad; addTri(b, p(a), p(e), [x, F + 2.8, z], h); addTri(b, p(e), p(a), [x, F + 2.72, z], shade(h, .6)); const lo = v => [v[0], v[1] - .2, v[2]]; addQuad(b, lo(p(a)), lo(p(e)), p(e), p(a), h); }
+  run(f, TA + .2, SX - SR); run(f, SX + SR, TZE - .2); run(wallFrame('right', TZE), -TZ + .2, -11.6); run(wallFrame('left', -TA), 10.2, TZ - .2);
+  // Steps in half rings, each .17 lower and .5 wider in radius.
+  const n = 14, S = 16; for (let k = 0; k < S; k++) { if (k > n) break; const R1 = 1.8 + k * .34, y = F - (k + 1) * .17, r0 = k ? 1.8 + (k - 1) * .34 : 0; const P = (r, i) => [SX + Math.cos(i / S * Math.PI) * (r + 1.0), TZ + Math.sin(i / S * Math.PI) * (r + 1.0) * .95]; for (let i = 0; i < S; i++) { const [a, c, d, e] = [P(k ? r0 : -1, i), P(k ? r0 : -1, i + 1), P(R1, i + 1), P(R1, i)], h = shade(0xa3988a, k % 2 ? 1.05 : .94); addQuad(b, [e[0], y, e[1]], [a[0], y, a[1]], [c[0], y, c[1]], [d[0], y, d[1]], h); addQuad(b, [d[0], y - (k === n ? 2.5 : .18), d[1]], [e[0], y - (k === n ? 2.5 : .18), e[1]], [e[0], y, e[1]], [d[0], y, d[1]], shade(h, .85)); } }
+  signText(b, f, '임실치즈테마파크', 11.5, F - 1.7, 1.05, { d: .1, hex: 0xe9dcb4, gap: .3 }); }
+for (const [x, c] of [[14, 0x9c4636], [20.5, 0xc2a35a], [-16.4, 0x9c4636]]) { const z = 14; addPolyFrustum(b, { cx: x, cz: z, y0: F, y1: F + 2.75, r0: .045, r1: .035, sides: 6, hex: timber }); for (let i = 0; i < 8; i++) { const a = i / 8 * 2 * Math.PI, e = (i + 1) / 8 * 2 * Math.PI, p = t => [x + Math.sin(t) * 1.45, F + 2.2, z + Math.cos(t) * 1.45], h = i % 2 ? c : 0xd3c8ad; addTri(b, p(a), p(e), [x, F + 2.8, z], h); addTri(b, p(e), p(a), [x, F + 2.72, z], shade(h, .6)); const lo = v => [v[0], v[1] - .2, v[2]]; addQuad(b, lo(p(a)), lo(p(e)), p(e), p(a), h); }
   addPolyFrustum(b, { cx: x, cz: z, y0: F + .7, y1: F + .76, r0: .55, r1: .55, sides: 12, hex: 0x8a6a4c }); for (const s of BOTH) { addBox(b, x + s * .95 - .2, x + s * .95 + .2, F + .42, F + .47, z - .2, z + .2, 0x7a5a40); addBox(b, x + s * 1.15 - .025, x + s * 1.15 + .025, F, F + .85, z - .2, z + .2, 0x7a5a40); addBox(b, x + s * .77 - .02, x + s * .77 + .02, F, F + .42, z - .18, z + .18, 0x7a5a40); } }
 // A wedge of holed cheese as an ornament beside the steps.
-{ const x = -6.7, z = 12.6, y = F + .35, h = 1.35, A = [x - 1.35, z + .1], B = [x + 1.15, z + .95], C = [x + 1.15, z - .85], yel = 0xc99f3f; addPolyFrustum(b, { cx: x, cz: z, y0: F, y1: y, r0: 1.75, r1: 1.65, sides: 14, hex: stone }); const v = (p, e) => [p[0], y + e, p[1]];
+{ const x = 3.4, z = 14.4, y = F + .35, h = 1.35, A = [x - 1.35, z + .1], B = [x + 1.15, z + .95], C = [x + 1.15, z - .85], yel = 0xc99f3f; addPolyFrustum(b, { cx: x, cz: z, y0: F, y1: y, r0: 1.75, r1: 1.65, sides: 14, hex: stone }); const v = (p, e) => [p[0], y + e, p[1]];
   addQuad(b, v(A, 0), v(B, 0), v(B, h), v(A, h), yel); addQuad(b, v(B, 0), v(C, 0), v(C, h), v(B, h), 0xb4672f); addQuad(b, v(C, 0), v(A, 0), v(A, h), v(C, h), yel); addTri(b, v(A, h), v(B, h), v(C, h), 0xd6b257);
   const l = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / l, uz = (B[1] - A[1]) / l; for (const [u, t, r] of [[1, .55, .16], [1.55, .95, .2], [1.75, .4, .13], [2.2, .72, .19], [2.4, .25, .1]]) for (let i = 0; i < 10; i += 2) { const q = k => { const a = k / 10 * 2 * Math.PI; return [A[0] + ux * (u + Math.cos(a) * r) - uz * .012, y + t + Math.sin(a) * r, A[1] + uz * (u + Math.cos(a) * r) + ux * .012]; }, o = [A[0] + ux * u - uz * .012, y + t, A[1] + uz * u + ux * .012]; addQuad(b, o, q(i), q(i + 1), q(i + 2), 0x7d5c1f); } }
-let seed = 21; for (const x of [4.6, 10.2, 15.4]) { addBox(b, x - 1.3, x + 1.3, F, F + .4, 8.1, 8.9, 0x7a5a40); for (let k = 0; k < 3; k++) addBlob(b, { x: x - .8 + k * .8, y: F + .58, z: 8.5, rx: .5, ry: .32, rz: .36, midHex: k % 2 ? 0x46523a : 0x5a573b, jit: .3, seed: seed += 7 }); }
-await finishModel(b, id, { fine: 1, quantum: .001 });
+await finishModel(b, id, { fine: 1, quantum: .002 });

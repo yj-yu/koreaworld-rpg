@@ -1,5 +1,7 @@
 // Central group at Buyeo. Mound centres follow OSM outlines in KR
-// tiles -7,285 and -6,285. Widths and rises are exterior estimates.
+// tiles -7,285 and -6,285, except the last one: satellite imagery shows it
+// about 23 m north-west of its mapped outline, at the tip of the clearing.
+// Widths and rises are exterior estimates.
 import {createHeritageBuilder,exportHeritageGlb,addBox,addQuad,addStrut,
   latLonToXZ,sampleDemPoints} from './heritage-park-kit.mjs';
 import {markHeritageGlb} from './heritage-watermark.mjs';
@@ -7,26 +9,29 @@ import {markHeritageGlb} from './heritage-watermark.mjs';
 const mounds=[
   [-38,16,10.6,10.1,4.6],[-3,15,9.65,9.5,4.4],[29,8,9.9,9.6,4.1],
   [-37,-11,9.35,9.1,3.7],[-1,-27,10.2,10.4,4.5],[21,-30,9.9,10.2,4.3],
-  [14,-67,8.6,8.45,3.3]
+  [1.5,-86,7.6,7.4,2.7]
 ];
+// Edge of the clearing, compared with satellite imagery. Pines stand outside.
+const glade=[[-70,40],[-70,-26],[-55,-28.5],[-45,-39.5],[-29,-57.5],[-11,-73.5],[-7,-89.5],
+  [2,-97],[10,-95],[14,-83.5],[28,-62.5],[35,-25.5],[46,4],[60,30],[60,40]];
 // Place the anchor 8 m down the slope, below all seven crowns.
 const offset=8;
 const id='buyeo-neungsanri-tombs';
 export const neungsanri={
   id,name:'부여 왕릉원 (능산리 고분군)',enName:'Buyeo Royal Tombs (Neungsan-ri)',
-  lat:36.2782513,lon:126.9441462,hx:52,hz:88,exR:80,metaR:91,tcR:81,yOff:0,maxSkirtY:-6.2,
+  lat:36.2782513,lon:126.9441462,hx:52,hz:88,exR:80,metaR:94,tcR:87,yOff:0,maxSkirtY:-6.2,
   coll:[],
-  notes:'Central group at Buyeo Royal Tombs. Seven mapped mounds from OpenStreetMap contributors (ODbL), KR tiles -7,285 and -6,285. Original geometry from scripts/lib/neungsanri.mjs. Sources https://ko.wikipedia.org/wiki/부여_왕릉원 and Wikimedia Commons Tombs in Neungsan-ri, Buyeo, Korea.jpg. Mound sections, boundary planting, entrance details and low path lights are estimated. Exterior only.'
+  notes:'Central group at Buyeo Royal Tombs. Seven mapped mounds from OpenStreetMap contributors (ODbL), KR tiles -7,285 and -6,285. Original geometry from scripts/lib/neungsanri.mjs. Sources https://ko.wikipedia.org/wiki/부여_왕릉원 and Wikimedia Commons Tombs in Neungsan-ri, Buyeo, Korea.jpg. The northernmost mound and the forest edge were moved to match satellite imagery. Mound sections, single trees, entrance details and low path lights are estimated. Exterior only.'
 };
 
 export async function buildNeungsanriTombs(){
   const [east,south]=latLonToXZ(neungsanri.lat,neungsanri.lon);
   const samples=[];
-  for(let z=-85;z<=45;z+=5)for(let x=-60;x<=55;x+=5)samples.push([east+x,south+z-offset]);
+  for(let z=-110;z<=45;z+=5)for(let x=-60;x<=55;x+=5)samples.push([east+x,south+z-offset]);
   const grid=sampleDemPoints(samples);
   const datum=sampleDemPoints([[east,south]])[0];
   const terrain=(x,z)=>{
-    const u=(x+60)/5,v=(z+85)/5,i=Math.floor(u),j=Math.floor(v);
+    const u=(x+60)/5,v=(z+110)/5,i=Math.floor(u),j=Math.floor(v);
     const row=k=>grid[24*k+i]*(1-u+i)+grid[24*k+i+1]*(u-i);
     return row(j)*(1-v+j)+row(j+1)*(v-j)-datum;
   };
@@ -43,16 +48,25 @@ export async function buildNeungsanriTombs(){
   const tri=(...v)=>bucket.idx.push(...v);
   const surface=(x,z)=>terrain(x,z)+.19;
   const turf=(x,z)=>.96+.055*sin(.46*x+.31*z)+.035*cos(.25*z-.34*x);
+  const open=(x,z)=>{
+    let inside=false;
+    for(let i=0,j=glade.length-1;i<glade.length;j=i++){
+      const [ax,az]=glade[i],[bx,bz]=glade[j];
+      if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)inside=!inside;
+    }
+    return inside;
+  };
   // Gentle falloff into the live DEM at the edge of the clearing.
   const lawn=[];
-  for(let j=0;j<=16;j++){
+  for(let j=0;j<=19;j++){
     const row=[];
     for(let i=0;i<=14;i++){
-      const z=-80+j*7.25,x=-53+i*7;
-      const y=surface(x,z)-(j>=14?.09:0)-(j===0||j===16||i===0||i===14?.49:0);
-      const c=turf(x,z);
-      row.push(vertex(x,y,z,[.165*c,.263*c,.051*c],terrain(x-1,z)-terrain(x+1,z),2,terrain(x,z-1)-terrain(x,z+1)));
-      if(i&&j){
+      const z=-101.75+j*7.25,x=-53+i*7;
+      const y=surface(x,z)-(j>=17?.09:0)-(j===0||j===19||i===0||i===14?.49:0)-(open(x,z)?0:.3);
+      const c=turf(x,z),floor=open(x,z)?[.232,.237,.075]:[.075,.105,.036];
+      row.push(vertex(x,y,z,floor.map(v=>v*c),terrain(x-1,z)-terrain(x+1,z),2,terrain(x,z-1)-terrain(x,z+1)));
+      // Leave the forest floor beyond the first row of trees to the live terrain.
+      if(i&&j&&[-1,0,1,2].some(p=>[-1,0,1,2].some(q=>open(x-p*7,z-q*7.25)))){
         const a=lawn[j-1];
         tri(a[i-1],row[i-1],row[i],a[i-1],row[i],a[i]);
       }
@@ -62,7 +76,7 @@ export async function buildNeungsanriTombs(){
   neungsanri.coll.length=0;
   for(const [cx,cz,rx,rz,rise] of mounds){
     const y0=surface(cx,cz),n=24;
-    const peak=vertex(cx,y0+rise,cz,[.265,.39,.09],0,1,0);
+    const peak=vertex(cx,y0+rise,cz,[.356,.355,.118],0,1,0);
     let prev;
     for(const r of [.21,.4,.57,.73,.87,.97,1.055]){
       const ring=[];
@@ -73,7 +87,7 @@ export async function buildNeungsanriTombs(){
         const c=turf(x,z)*(1-.39*r*r);
         const dx=2*r*u*(rise-slope)/rx+.5*r*r*(terrain(x-1,z)-terrain(x+1,z));
         const dz=2*r*v*(rise-slope)/rz+.5*r*r*(terrain(x,z-1)-terrain(x,z+1));
-        ring.push(vertex(x,y,z,[.25*c,.38*c,.072*c],dx,1,dz));
+        ring.push(vertex(x,y,z,[.341*c,.344*c,.111*c],dx,1,dz));
       }
       for(let i=0;i<n;i++){
         const j=(i+1)%n;
@@ -133,14 +147,17 @@ export async function buildNeungsanriTombs(){
       tri(base[k],stem[k],base[j],base[j],stem[k],stem[j]);
     }
   }
-  for(let i=0;i<14;i++){
-    pine(-49+3*sin(i*4),14-i*6.8+4*cos(i*1.8),i);
-    pine(40+4*cos(i*5),14-i*6.8+4*sin(i*1.6),i+14);
+  // Forest closes in from both sides towards the northern mound.
+  let trees=0;
+  for(let j=0;j<18;j++)for(let i=0;i<15;i++){
+    const x=-50+i*6.7+2.4*sin(i*5+j*3),z=-97+j*6.6+2.2*cos(i*3+j*7);
+    if(open(x,z)||x>42)continue;
+    const rim=[[9,0],[-9,0],[0,9],[7,7],[-7,7]].some(([u,v])=>open(x+u,z+v));
+    if(rim)pine(x,z,trees++);
   }
-  for(let i=0;i<12;i++)pine(-44+7*i+3*sin(i*2),-75+3*cos(i),28+i);
   for(const bk of b.buckets)for(let i=2;i<bk.pos.length;i+=3)bk.pos[i]-=offset;
   const outPath='public/models/heroes/'+id+'.glb';
-  const stats=await exportHeritageGlb(b,{prefix:'buyeo_neungsanri_tombs',outPath,quantum:.003});
+  const stats=await exportHeritageGlb(b,{prefix:'buyeo_neungsanri_tombs',outPath,quantum:.0035});
   stats.bytes=markHeritageGlb(id,outPath);
   return stats;
 }

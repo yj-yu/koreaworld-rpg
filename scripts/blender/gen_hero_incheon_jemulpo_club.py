@@ -1,210 +1,145 @@
 """Jemulpo Club, Incheon, built in 1901 on the slope below Jayu Park.
 
 Run node scripts/regional-landmarks/build-bespoke.mjs incheon-jemulpo-club.
-Metres. Blender -Y faces the lower street to the south-southwest. The hill
-rises along +X, so the lower storey is open to the front and the club floor
-is entered through the low wing at the high east end. Storey heights, windows, porch, roof form
-and finishes are estimates.
+Metres. Blender -Y faces the street to the south-southwest and +X points up
+the street. A white rendered club floor stands on a plinth that shows most at
+the west corner, where the small gabled porch is. Porch, doors, tall brown
+windows, hoods and eaves follow a public photo, the green metal roof with its
+front and rear gable follows satellite pictures. The other sides, storey
+heights and the ground under the floor are estimates.
 """
+from math import cos, pi, sin
 from pathlib import Path
 from random import Random
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_hero_incheon_dapdong_cathedral import (Bay, Finish, export, outline, pane, pierced, rect,
-                                                shade, slab, solid, start, surround)
+from gen_hero_incheon_dapdong_cathedral import (Bay, Finish, export, pierced, rect, shade, slab, solid, start)
 
-W, D = 20.2, 13.9
-RENDER, TRIM, RUBBLE = 'd8ceb6', 'ece7d9', '8f887c'
-TIN, TIMBER, DARK = '75504a', '5c4334', '262b2e'
-FOOT, LOWER, CLUB, EAVE, RIDGE = -5.5, -2.4, 1.6, 6.1, 9.6
-
-
-def sash(bay, xc, w, sill, spring, rise, lit, bars=4):
-    """White lattice window set well back in the wall."""
-    path = outline(xc, w, sill, spring, rise, 6)
-    warm = rng.choice(['9c8159', 'a78b62', '8c6f54'])
-    c = warm if lit else rng.choice(['52676d', '485b63', '5d7074'])
-    pane(lamps if lit else trim, [shade(c, 1.05)]*2+[shade(c, .7)]*(len(path)-2), bay, path, -.24)
-    for u in (xc-w/2, xc-.04, xc+w/2-.08):
-        bay.panel(trim, TRIM, u, .08, sill, spring, -.18)
-    for k in (-1, 1):
-        bay.panel(trim, TRIM, xc+k*w/4-.015, .03, sill, spring, -.2)
-    for k in range(bars+1):
-        z = sill+(spring-sill-.06)*k/bars
-        bay.panel(trim, TRIM, xc-w/2, w, z, z+(.07 if k in (0, bars, bars-1) else .03), -.19)
-    if rise:
-        bay.panel(trim, TRIM, xc-.025, .05, spring, spring+w/2*rise, -.19)
+W, D = 19.4, 13.6
+RENDER, PLINTH, SILL = 'efece5', 'dbd6c4', 'aeaba3'
+TIMBER, SASH, TIN = '4b2f2c', '6a432c', '8fb5a6'
+FOOT, FLOOR, EAVE, RIDGE = -5.5, -.6, 3.75, 7.15
+PORCH = -6.9                     # centre of the porch along the front
 
 
-def rubble(bay, lo, hi, gaps):
-    """Large faced stones in slightly different tones."""
-    z, k = lo, 0
-    while z < hi-.1:
-        h, u = min(.42, hi-z), -.3*(k % 2)
-        while u < bay.width-.1:
-            w = .75+.5*rng.random()
-            a, b = max(u, 0)+.02, min(u+w, bay.width)-.02
-            if b-a > .1 and not any(a < q[1] and b > q[0] and z+h > q[2] and z < q[3] for q in gaps):
-                bay.panel(wall, shade(RUBBLE, .88+.24*rng.random()), a, b-a, z+.02, z+h-.02, .025)
-            u += w
-        z, k = z+h, k+1
+def window(bay, xc, w=1.12, sill=.42, head=2.72, lit=False):
+    """Tall sash with small panes, set back, with a flat white gable hood."""
+    lo, hi = FLOOR+sill, FLOOR+head
+    c = '9c8159' if lit else rng.choice(['5c6b6c', '52625f', '66756f'])
+    bay.panel(lamps if lit else trim, [shade(c, .8)]*2+[shade(c, 1.15)]*2, xc-w/2, w, lo, hi, -.16)
+    for u in (xc-w/2, xc+w/2-.1):
+        bay.ledge(trim, SASH, u, .1, lo, hi, -.02)
+    rail = lo+(hi-lo)*.76
+    for z, t in ((lo, .1), (hi-.1, .1), (rail, .1), (lo+(rail-lo)*.5, .07)):
+        bay.panel(trim, SASH, xc-w/2, w, z, z+t, -.08)
+    bay.panel(trim, SASH, xc-.025, .05, lo, hi, -.1)
+    for z in (lo+(rail-lo)*.25, lo+(rail-lo)*.75):
+        bay.panel(trim, SASH, xc-w/2, w, z, z+.035, -.11)
+    # Raised hood: two sloping bars on small brackets.
+    a, z = w/2+.24, hi+.08
+    for s in (-1, 1):
+        q = [(xc+s*a, z), (xc, z+.42), (xc, z+.56), (xc+s*(a+.06), z+.13)]
+        q = q if s < 0 else q[::-1]
+        wall.face('f8f6f0', [bay.at(u, v, .07) for u, v in q])
+        lower = (q[0], q[1]) if s < 0 else (q[2], q[3])
+        wall.face(shade(RENDER, .7), [bay.at(*lower[0], 0), bay.at(*lower[1], 0), bay.at(*lower[1], .07), bay.at(*lower[0], .07)])
+        bay.ledge(wall, 'f8f6f0', xc+s*a-.09, .18, z-.2, z+.02, .1)
 
 
 def body():
     plan = rect(0, 0, W, D)
     faces = [Bay(plan[i], plan[(i+1) % 4]) for i in range(4)]
     m = W/2
-    step = 2.55
-    up = [(m+(k-3)*step, 1.15, CLUB+.75, CLUB+2.9, .5) for k in range(7)]
-    side = [(D/2+u, 1.15, CLUB+.75, CLUB+2.9, .5) for u in (-4.4, -1.5, 1.5, 4.4)]
-    low = [(m+(k-3)*step, 1.15, LOWER+1.0, LOWER+2.75, .35) for k in range(7) if k != 1]
+    rows = [[m-9+k*2.55+.75 for k in range(7) if abs(-9+k*2.55+.75-PORCH) > 1.9], [D/2+u for u in (-4.6, -1.6, 1.6, 4.6)],
+            [m+(k-3)*2.55 for k in range(7)], [D/2+u for u in (-4.6, -1.6, 1.6, 4.6)]]
     for i, bay in enumerate(faces):
-        lower = low if i == 0 else [(D/2+u, 1.1, LOWER+1.0, LOWER+2.75, .35) for u in (-3.6, 0, 3.6)] if i == 3 else []
-        door = [(m-2*step, 1.5, LOWER, LOWER+2.45, .35)] if i == 0 else []
-        bay.panel(wall, shade(RUBBLE, .7), 0, bay.width, FOOT, LOWER, 0)
-        pierced(wall, shade(RUBBLE, .78), bay, LOWER, CLUB-.25, lower+door, depth=.3, n=6, inner=RENDER)
-        rubble(bay, FOOT+2.2, CLUB-.25, [(h[0]-h[1]/2-.2, h[0]+h[1]/2+.2, h[2]-.2, h[3]+.45) for h in lower+door])
-        for h in lower:
-            sash(bay, *h, rng.random() < .35, 3)
-            surround(wall, TRIM, bay, *h, .17, .06, 6)
-        for h in door:
-            entry(bay, h, -.24)
-            surround(wall, TRIM, bay, *h, .22, .08, 6, False)
-        holes = [h for h in (up if i in (0, 2) else side)]
-        if i == 1:
-            holes = [(1.35, 1.0, CLUB+.75, CLUB+2.9, .5)]
-        pierced(wall, RENDER, bay, CLUB-.25, EAVE, holes, depth=.3, n=6)
-        for h in holes:
-            sash(bay, *h, rng.random() < .5)
-            surround(wall, TRIM, bay, *h, .18, .07, 6)
-            bay.ledge(wall, TRIM, h[0]-.12, .24, h[3]+h[1]*.25+.02, h[3]+h[1]*.25+.34, .13)
-        for u in range(1, 24):
-            x = bay.width*u/24
-            bay.ledge(trim, TRIM, x-.09, .18, EAVE-.28, EAVE-.02, .38)
-    solid(wall, TRIM, rect(0, 0, W+.24, D+.24), CLUB-.25, CLUB+.02, True)
-    solid(wall, TRIM, rect(0, 0, W+.16, D+.16), EAVE-.5, EAVE-.3, True)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            for k in range(9):
-                q = .74 if k % 2 else .56
-                wall.box(TRIM, sx*(W/2+.07-q/2), sy*(D/2+.07-q/2), q, q, CLUB+.05+.44*k, CLUB+.43+.44*k)
-    # Broad terrace band on the street front of the club floor.
+        bay.panel(wall, [shade(PLINTH, .82)]*2+[PLINTH]*2, 0, bay.width, FOOT, FLOOR-.1, .06)
+        holes = [(x, 1.12, FLOOR+.42, FLOOR+2.72, 0) for x in rows[i]]
+        pierced(wall, RENDER, bay, FLOOR-.1, EAVE, holes, depth=.18, n=2)
+        for x in rows[i]:
+            window(bay, x, lit=rng.random() < .4)
+        if i == 0:                   # wall beside and above the porch, kept as its own pieces
+            for u, w, z0 in ((0, m+PORCH-1.6, FLOOR-.1), (m+PORCH-1.6, 3.2, FLOOR+2.4)):
+                bay.panel(wall, RENDER, u, w, z0, EAVE, .012)
+        # Stone sill course runs round the house and ends at the porch.
+        runs = [(0, bay.width)] if i else [(0, m+PORCH-1.75), (m+PORCH+1.75, bay.width)]
+        for a, b in runs:
+            bay.ledge(wall, SILL, a, b-a, FLOOR+.26, FLOOR+.42, .09)
+        bay.ledge(wall, shade(PLINTH, 1.06), 0, bay.width, FLOOR-.18, FLOOR-.06, .1)
+        # Corner strips and one strip between every second window.
+        strips = [0, bay.width-.45]+[(p+q)/2-.2 for p, q in zip(rows[i][1::2], rows[i][2::2])]
+        for u in strips:
+            bay.ledge(wall, shade(RENDER, 1.02), u, .45 if u in (0, bay.width-.45) else .4, FLOOR-.06, EAVE-.42, .07)
+        # Eaves: white teeth, dark frieze, stepped timber blocks.
+        bay.ledge(wall, RENDER, 0, bay.width, EAVE-.42, EAVE-.3, .1)
+        n = round(bay.width/.36)
+        for k in range(n):
+            x = bay.width*(k+.25)/n
+            bay.panel(wall, 'f8f6f0', x, .17, EAVE-.56, EAVE-.42, .09)
+        bay.ledge(trim, shade(TIMBER, .8), 0, bay.width, EAVE-.3, EAVE-.12, .16)
+        n = round(bay.width/.52)
+        for k in range(n+1):
+            bay.ledge(trim, shade(TIMBER, 1.25), (bay.width-.16)*k/n, .16, EAVE-.26, EAVE-.06, .4)
+    # Basement door and small openings on the street side, toward the east.
     front = faces[0]
-    x0, w = m-step*1.5, step*3
-    front.ledge(wall, TRIM, x0, w, CLUB-.18, CLUB, 1.25)
-    for k in range(4):
-        front.ledge(wall, TRIM, x0+.1+k*(w-.4)/3, .2, CLUB-.75, CLUB-.18, .85)
-    rail(front, x0, w, CLUB, 1.2)
+    for x in (m-1.4, m+1.6, m+4.6, m+7.4):
+        front.panel(trim, '434a49', x-.42, .84, FLOOR-.95, FLOOR-.45, .075)
+        for k in range(4):
+            front.panel(trim, SASH, x-.42+.84*k/3-.02, .04, FLOOR-.95, FLOOR-.45, .09)
 
 
-def rail(bay, x0, w, z, d):
-    """Iron balcony railing on three sides."""
-    def post(u, e):
-        x, y, _ = bay.at(u, z, e)
-        return x, y
-    a, b, c, e = post(x0, 0), post(x0, d), post(x0+w, d), post(x0+w, 0)
-    for p, q in ((a, b), (b, c), (c, e)):
-        for face in (Bay(p, q), Bay(q, p)):
-            for h in (.1, .55, .95):
-                face.panel(trim, DARK, 0, face.width, z+h, z+h+.05, .015)
-            n = max(2, round(face.width/.16))
-            for k in range(n+1):
-                face.panel(trim, DARK, face.width*k/n-.012, .024, z, z+.95, .012)
-
-
-def entry(bay, h, depth):
-    xc, w, lo, spring, rise = h
-    path = outline(xc, w, lo, spring, rise, 6)
-    pane(wall, shade(TIMBER, .7), bay, path, depth)
-    for s in (0, 1):
-        u = xc-w/2+.06+s*w/2
-        bay.panel(wall, TIMBER, u, w/2-.1, lo+.05, spring-.45, depth+.03)
-        bay.panel(lamps, 'a98d62', u+.13, w/2-.36, lo+1.05, spring-.6, depth+.05)
-        bay.panel(wall, shade(TIMBER, .8), u+.13, w/2-.36, lo+.2, lo+.85, depth+.05)
-    bay.panel(lamps, 'c3a370', xc-w/2+.08, w-.16, spring-.36, spring-.04, depth+.04)
-    for k in range(1, 4):
-        bay.panel(trim, TRIM, xc-w/2+w*k/4-.02, .04, spring-.38, spring, depth+.05)
-
-
-def annex():
-    """Low entrance wing on the uphill end, on its own mapped outline."""
-    x0, x1, y0, y1, top = W/2-.05, 16.9, -4.1, 5.4, CLUB+3.3
-    plan = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-    for i in range(3):
-        bay = Bay(plan[i], plan[i+1])
-        m = bay.width/2
-        door = [(m, 1.7, CLUB, CLUB+2.35, .4)] if i == 0 else []
-        holes = [] if i == 0 else [(m+u, 1.05, CLUB+.8, CLUB+2.5, .4) for u in ((-3, 0, 3) if i == 1 else (-1.6, 1.6))]
-        bay.panel(wall, shade(RUBBLE, .78), 0, bay.width, FOOT, CLUB-.25)
-        rubble(bay, LOWER, CLUB-.25, [])
-        pierced(wall, RENDER, bay, CLUB-.25, top, holes+door, depth=.28, n=6)
-        bay.ledge(wall, TRIM, 0, bay.width, CLUB-.25, CLUB, .1)
-        bay.ledge(wall, TRIM, 0, bay.width, top-.32, top-.12, .1)
-        for h in holes:
-            sash(bay, *h, rng.random() < .5)
-        for h in door:
-            entry(bay, h, -.22)
-        for h in holes+door:
-            surround(wall, TRIM, bay, *h, .16, .07, 6, h in holes)
-    for y, flip in ((y0, False), (y1, True)):
-        q = [(x0, y, top), (x1, y, top), (x0, y, top+.8)]
-        wall.face(RENDER, q[::-1] if flip else q)
-    q = [(x0, y0-.4, top+.85), (x1+.45, y0-.4, top-.02), (x1+.45, y1+.4, top-.02), (x0, y1+.4, top+.85)]
-    slab(trim, TIN, q, .12)
-    for k in range(1, 16):
-        y = y0-.4+(y1-y0+.8)*k/16
-        trim.face(shade(TIN, 1.22), [(x0, y-.025, top+.9), (x1+.45, y-.025, top+.03), (x1+.45, y+.025, top+.03), (x0, y+.025, top+.9)])
-
-
-def porch():
-    """Gabled timber porch, built along +X and then turned to the street."""
-    marks = [len(m.vertices) for m in (wall, trim, lamps)]
-    x0, x1, h = W/2, W/2+2.5, CLUB+3.05
-    solid(wall, shade(RUBBLE, 1.05), [(x0, -2), (x1+.3, -2), (x1+.3, 2), (x0, 2)], FOOT, CLUB-.02)
-    for k in range(3):
-        wall.box(shade(RUBBLE, 1.12-.05*k), x1+.4+.3*k, 0, .7, 3.4+.12*k, FOOT+2, CLUB-.18-.16*k)
-    for y in (-1.6, 1.6):
-        for x in (x0+.15, x1):
-            wall.box(TRIM, x, y, .2, .2, CLUB, h)
-            wall.box(TRIM, x, y, .32, .32, CLUB, CLUB+.22)
-            wall.box(TRIM, x, y, .32, .32, h-.16, h)
-    for y in (-1.6, 1.6):
-        wall.box(TRIM, (x0+x1)/2, y, x1-x0+.2, .18, h, h+.24)
-        for k in range(8):
-            wall.box(TRIM, x0+.35+k*.28, y, .05, .05, CLUB+.1, CLUB+.85)
-        wall.box(TRIM, (x0+x1)/2, y, x1-x0, .1, CLUB+.85, CLUB+.93)
-    wall.box(TRIM, x1, 0, .18, 3.4, h, h+.24)
-    end = Bay((x1+.05, -1.75), (x1+.05, 1.75))
-    wall.face(RENDER, [end.at(0, h+.24), end.at(3.5, h+.24), end.at(1.75, h+1.3)])
-    top = h+1.36
-    slab(trim, TIN, [(x0, -2.1, h+.12), (x1+.4, -2.1, h+.12), (x1+.4, 0, top), (x0, 0, top)], .1)
-    slab(trim, TIN, [(x1+.4, 2.1, h+.12), (x0, 2.1, h+.12), (x0, 0, top), (x1+.4, 0, top)], .1)
-    lamps.box('e2c790', x0+1.2, 0, .3, .3, h-.3, h+.02)
-    for mat, first in zip((wall, trim, lamps), marks):
-        mat.vertices[first:] = [(13.4+y, -4.1-(x-W/2), z) for x, y, z in mat.vertices[first:]]
+def gable(xc, half, y0, y1, top, back):
+    """Cross gable from the eave plane y0 out to y1, seen from its open end."""
+    s = -1 if y1 < 0 else 1
+    e = EAVE+.1
+    out = y1+s*.45
+    for k in (-1, 1):
+        q = [(xc+k*(half+.3), out, e-.1), (xc, out, top), (xc, back, top), (xc+k*(half+.3), y0, e-.05)]
+        flip = (k*s > 0)
+        slab(trim, TIN, q if flip else q[::-1], .12)
+        for j in range(1, 7):                    # seams down each slope
+            t = j/7
+            p0 = (xc+k*(half+.3)*0, out+(back-out)*t, top+.03)
+            r = max(0, (abs(p0[1])-abs(back))/(abs(y0)-abs(back))) if abs(p0[1]) < abs(y0) else 1
+            p1 = (xc+k*(half+.3)*r, p0[1], top+.03+(e-.1-top)*r)
+            face = [(p0[0], p0[1]-.025, p0[2]), (p1[0], p1[1]-.025, p1[2]), (p1[0], p1[1]+.025, p1[2]), (p0[0], p0[1]+.025, p0[2])]
+            trim.face(shade(TIN, 1.18), face if k < 0 else face[::-1])
+    bay = Bay((xc-half, y1), (xc+half, y1)) if s < 0 else Bay((xc+half, y1), (xc-half, y1))
+    w = 2*half
+    trim.face([shade(TIMBER, 1.3)]*2+[TIMBER], [bay.at(0, e-.1), bay.at(w, e-.1), bay.at(half, top-.16)])
+    for k in range(1, 12):                       # boarded gable front
+        u = w*k/12
+        h = e-.1+(top-.16-e+.1)*(1-abs(u-half)/half)
+        bay.panel(trim, shade(TIMBER, .7), u-.015, .03, e-.1, h, .01)
+    for k in (-1, 1):                            # barge boards
+        a, b = (half+k*(half+.3), e-.2), (half, top-.06)
+        q = [(a[0], a[1]-.22), (b[0], b[1]-.22), b, a]
+        trim.face(shade(TIMBER, 1.15), [bay.at(u, z, .47) for u, z in (q if k < 0 else q[::-1])])
+    bay.panel(lamps, '8f7650', half-.42, .84, e+.35, e+1.1, .03)
+    for u in (half-.46, half-.03, half+.4):
+        bay.panel(trim, RENDER, u, .06, e+.3, e+1.15, .05)
 
 
 def roof():
-    """Painted tin hipped roof with standing seams, front gable and stacks."""
-    a, b, r = W/2+.55, D/2+.55, W/2-6.2
+    a, b, r = W/2+.6, D/2+.6, W/2-2.3
     P = [(-a, -b, EAVE), (a, -b, EAVE), (a, b, EAVE), (-a, b, EAVE)]
     L, R = (-r, 0, RIDGE), (r, 0, RIDGE)
     for q in ([P[0], P[1], R, L], [P[1], P[2], R], [P[2], P[3], L, R], [P[3], P[0], L]):
-        trim.face([shade(TIN, .9)]*2+[shade(TIN, 1.05)]*(len(q)-2), q)
-    trim.face(shade(TRIM, .6), P[::-1])
-    edge = [Bay(P[i][:2], P[(i+1) % 4][:2]) for i in range(4)]
-    for bay in edge:
-        bay.panel(trim, TRIM, 0, bay.width, EAVE-.22, EAVE+.02, .01)
-        bay.panel(trim, TRIM, 0, bay.width, EAVE-.22, EAVE+.02, .01)
-    # Raised seams follow each slope up to the hip or the ridge.
+        trim.face([shade(TIN, .93)]*2+[shade(TIN, 1.05)]*(len(q)-2), q)
+    trim.face(shade(TIMBER, 1.1), P[::-1])
+    for i in range(4):
+        bay = Bay(P[i][:2], P[(i+1) % 4][:2])
+        bay.panel(trim, TIMBER, 0, bay.width, EAVE-.2, EAVE+.02, .01)
+        bay.panel(trim, shade(TIN, .8), 0, bay.width, EAVE-.02, EAVE+.08, .05)
+
     def seam(p, q, wide):
         n = [(-wide[0], -wide[1]), (wide[0], wide[1])]
         lo = [(p[0]+u, p[1]+v, p[2]+.05) for u, v in n]
         hi = [(q[0]+u, q[1]+v, q[2]+.05) for u, v in reversed(n)]
-        trim.face(shade(TIN, 1.22), lo+hi)
-    for k in range(1, 38):
-        x = -a+2*a*k/38
+        trim.face(shade(TIN, 1.18), lo+hi)
+    for k in range(1, 36):
+        x = -a+2*a*k/36
         t = min(1, (a-abs(x))/(a-r))
         for s in (-1, 1):
             seam((x, s*b, EAVE), (x, s*b*(1-t), EAVE+(RIDGE-EAVE)*t), (-.025*s, 0))
@@ -213,40 +148,98 @@ def roof():
         t = 1-abs(y)/b
         for s in (-1, 1):
             seam((s*a, y, EAVE), (s*(a-(a-r)*t), y, EAVE+(RIDGE-EAVE)*t), (0, .025*s))
-    trim.box(shade(TIN, 1.2), 0, 0, 2*r+.2, .26, RIDGE-.04, RIDGE+.1)
-    # Central gable over the balcony.
-    y, h = -D/2-.02, RIDGE-.65
-    front = Bay((-2.6, y), (2.6, y))
-    wall.face(RENDER, [front.at(0, EAVE-.05), front.at(5.2, EAVE-.05), front.at(2.6, h-.12)])
-    back = b*(1-(h-EAVE)/(RIDGE-EAVE))
-    slab(trim, TIN, [(-3.05, y-.5, EAVE-.05), (0, y-.5, h), (0, -back, h), (-3.05, -b+.1, EAVE)], .1)
-    slab(trim, TIN, [(0, y-.5, h), (3.05, y-.5, EAVE-.05), (3.05, -b+.1, EAVE), (0, -back, h)], .1)
-    hole = (2.6, .9, EAVE+.55, EAVE+1.35, 1)
-    pane(lamps, 'a08259', front, outline(*hole, 8), .02)
-    surround(wall, TRIM, front, *hole, .14, .08)
-    front.panel(trim, TRIM, 2.575, .05, EAVE+.55, EAVE+1.8, .04)
-    front.panel(trim, TRIM, 2.15, .9, EAVE+1.3, EAVE+1.35, .04)
-    for x, y in ((-5.2, 2.6), (5.2, 2.6)):
-        wall.box('8c5445', x, y, .95, .7, EAVE+1, RIDGE+.6)
-        wall.box(TRIM, x, y, 1.12, .86, RIDGE+.6, RIDGE+.75)
-        for u in (-.22, .22):
-            wall.box('6f4438', x+u, y, .24, .24, RIDGE+.75, RIDGE+1.1)
+    trim.box(shade(TIN, 1.12), 0, 0, 2*r+.2, .3, RIDGE-.04, RIDGE+.1)
+    for x, s in ((-r, -1), (r, 1)):              # hip caps
+        for y in (-b, b):
+            seam((s*a, y, EAVE+.03), (x, 0, RIDGE+.03), (0, .09*s*(1 if y > 0 else -1)*(1 if s*y > 0 else -1)))
+    pitch = (RIDGE-EAVE)/b
+    for xc, half, s, top in ((-2.7, 2.9, -1, RIDGE-.75), (.9, 2.1, 1, RIDGE-1.3)):
+        gable(xc, half, s*(b-.05), s*(D/2+.05), top, s*(b-(top-EAVE)/pitch))
+
+
+def porch():
+    """White walled porch with a low timber gable, double door and steps."""
+    y0, y1 = -D/2, -D/2-1.6
+    half, eave, top = 1.62, FLOOR+2.5, FLOOR+3.55
+    solid(wall, PLINTH, [(PORCH-half, y1), (PORCH+half, y1), (PORCH+half, y0), (PORCH-half, y0)], FOOT, FLOOR)
     for s in (-1, 1):
-        for y in (-D/2-.1, D/2+.1):
-            trim.box(shade(TRIM, .85), s*(W/2-.4), y, .11, .11, FOOT+2.5, EAVE-.1)
+        x = PORCH+s*half
+        side = Bay((x, y1), (x, y0)) if s > 0 else Bay((x, y0), (x, y1))
+        side.panel(wall, RENDER, 0, side.width, FLOOR, eave+.1)
+        # Front piers beside the recessed door wall.
+        solid(wall, 'f4f2ec', rect(PORCH+s*(half-.2), y1-.22, .42, .5), FOOT, eave+.05)
+    front = Bay((PORCH-half+.4, y1+.05), (PORCH+half-.4, y1+.05))
+    w = front.width
+    door, h = 1.86, 2.18
+    a = (w-door)/2
+    front.panel(wall, RENDER, 0, a, FLOOR, eave)
+    front.panel(wall, RENDER, w-a, a, FLOOR, eave)
+    front.panel(wall, RENDER, a, door, FLOOR+h, eave)
+    for s in (0, 1):
+        u, v = a+door/2*s, door/2
+        front.panel(wall, '5a2c20', u, v, FLOOR, FLOOR+h, -.02)
+        front.panel(trim, '7a4030', u+.04, .1, FLOOR+.04, FLOOR+h-.05, .01)
+        front.panel(trim, '7a4030', u+v-.14, .1, FLOOR+.04, FLOOR+h-.05, .01)
+        front.panel(trim if s else lamps, '7e918f' if s else 'b8a67e', u+.16, v-.32, FLOOR+1.0, FLOOR+h-.18, .005)
+        front.panel(trim, '7a4030', u+v/2-.025, .05, FLOOR+1.0, FLOOR+h-.15, .015)
+        for k in range(5):
+            front.panel(trim, '7a4030', u+.14, v-.28, FLOOR+.98+k*.25, FLOOR+1.03+k*.25, .015)
+        for q in (u+.18, u+v/2+.03):
+            front.panel(wall, '6d3628', q, v/2-.22, FLOOR+.2, FLOOR+.86, .012)
+    front.ledge(trim, '7a4030', a-.07, door+.14, FLOOR+h, FLOOR+h+.09, .05)
+    front.panel(trim, 'b9b5a4', a+door/2+.05, .04, FLOOR+1.0, FLOOR+1.1, .06)
+    # Boards of the gable and the carved oval above the door. No lettering.
+    y = y1-.15
+    face = Bay((PORCH-half, y), (PORCH+half, y))
+    trim.face('5b3a2c', [face.at(0, eave), face.at(2*half, eave), face.at(half, top-.1)])
+    oval = [face.at(half+.38*cos(2*pi*k/12), eave+.02+.2*sin(2*pi*k/12), .06) for k in range(12)]
+    trim.face('3b3533', oval)
+    out = y1-.8
+    for s in (-1, 1):
+        q = [(PORCH+s*(half+.55), out, eave-.24), (PORCH, out, top), (PORCH, y0, top), (PORCH+s*(half+.55), y0, eave-.24)]
+        slab(trim, '5a4038', q if s < 0 else q[::-1], .1)
+        # Broad barge board and purlin ends.
+        end = Bay((PORCH-half-.55, out), (PORCH+half+.55, out))
+        m = half+.55
+        lo, hi = (m+s*m, eave-.24), (m, top)
+        p = [(lo[0], lo[1]-.3), (hi[0], hi[1]-.34), (hi[0], hi[1]+.02), (lo[0], lo[1]+.02)]
+        trim.face('54342f', [end.at(u, z, .05) for u, z in (p if s < 0 else p[::-1])])
+        trim.face('3a2523', [end.at(u, z, -.03) for u, z in (p[::-1] if s < 0 else p)])
+        for j in range(1, 6):
+            yy = out+(y0-out)*j/6
+            c = [(PORCH+s*(half+.55), yy-.03, eave-.2), (PORCH, yy-.03, top+.04), (PORCH, yy+.03, top+.04), (PORCH+s*(half+.55), yy+.03, eave-.2)]
+            trim.face('6d5048', c if s < 0 else c[::-1])
+    lamps.box('e2a34e', PORCH+1.12, y1-.0, .1, .1, FLOOR+2.1, FLOOR+2.26)
+    # Upright timber name board on the right pier, left blank.
+    trim.box('4a3d33', PORCH+half-.2, y1-.5, .3, .06, FLOOR+.55, FLOOR+2.1)
+    # Paved landing along the street with granite steps down to the west.
+    x0, x1, y2 = PORCH-2.5, PORCH+1.9, y1-1.3
+    solid(wall, 'b3afa6', [(x0, y2), (x1, y2), (x1, y1+.1), (x0, y1+.1)], FOOT, FLOOR-.02)
+    solid(wall, 'b3afa6', [(x0, y1), (PORCH-1.6, y1), (PORCH-1.6, y0), (x0, y0)], FOOT, FLOOR-.02)
+    for k in range(10):
+        solid(wall, 'a5a29a' if k % 2 else 'bcb9b1', [(x0-.31*(k+1), y2), (x0-.31*k, y2), (x0-.31*k, y0+1), (x0-.31*(k+1), y0+1)], FOOT, FLOOR-.02-.165*(k+1))
+    solid(wall, 'c5c2ba', [(x0, y2-.02), (x1, y2-.02), (x1, y2+.2), (x0, y2+.2)], FLOOR-.3, FLOOR+.1)
+    ends = [(x1-.1, y2+.1, FLOOR), ((x0+x1)/2, y2+.1, FLOOR), (x0+.1, y2+.1, FLOOR), (x0-2.9, y2+.1, FLOOR-1.6)]
+    for q in ends:
+        trim.box('b9bdbd', q[0], q[1], .06, .06, q[2]-.2, q[2]+.92)
+    for a, b in zip(ends, ends[1:]):
+        for z, c, t in ((.92, '6b4335', .07), (.5, 'b9bdbd', .04)):
+            for sy in (-1, 1):
+                v = [(a[0], a[1]+sy*.03, a[2]+z-t/2), (b[0], b[1]+sy*.03, b[2]+z-t/2), (b[0], b[1]+sy*.03, b[2]+z+t/2), (a[0], a[1]+sy*.03, a[2]+z+t/2)]
+                trim.face(c, v if sy > 0 else v[::-1])
+            trim.face(shade(c, 1.2), [(b[0], b[1]-.03, b[2]+z+t/2), (a[0], a[1]-.03, a[2]+z+t/2), (a[0], a[1]+.03, a[2]+z+t/2), (b[0], b[1]+.03, b[2]+z+t/2)])
 
 
 def build():
     global wall, trim, lamps, rng
     start()
-    wall = Finish('Render, stone and timber', .85, 0)
-    trim = Finish('Painted tin, sash and iron', .52, .12)
+    wall = Finish('White render and stone', .85, 0)
+    trim = Finish('Painted metal roof and timber', .55, .1)
     lamps = Finish('Club room glow', .45, .02, (.6, .4, .2))
     rng = Random(1901)
     body()
-    annex()
-    porch()
     roof()
+    porch()
     for finish in (wall, trim, lamps):
         finish.build()
 

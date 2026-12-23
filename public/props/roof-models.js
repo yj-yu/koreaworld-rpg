@@ -414,6 +414,14 @@ export function coping(L) {
     // 밑면은 벽 밖으로 나온 데만. 그늘 색
     K.poly([[-.5, 0, .06], [.5, 0, .06], [.5, 0, Z], [-.5, 0, Z]], w(.26));
     K.wall('r', .5).quad(-Z, 0, Z, H, fade(w(.66), w(.92))); K.wall('l', .5).quad(-Z, 0, Z, H, fade(w(.66), w(.92)));
+    // 파라펫 안쪽 밑동: 방수가 타고 올라간 띠(높이 약 0.2 m)와 바닥으로 번진 흙때, 벗겨진 자리. 옥상 바닥은 이 원점에서 0.9 m 아래다. 폭과 색은 추정
+    const I = .085, y0 = -.9, hem = L > 1 ? [-.5, -.33, -.12, .05, .3, .5] : [-.5, .5];
+    const up = i => .17 + .09 * noise(i, 21), out = i => I + (L > 1 ? .1 + .42 * noise(i, 33) ** 2 : .2), soil = i => .42 + .34 * noise(i, 5);
+    for (let i = 1; i < hem.length; i++) {
+      const a = hem[i - 1], b = hem[i], p = i - 1, lo = [.42, .41, .37], hi = [.86, .88, .82], fl = k => mul([1, .99, .93], soil(k));
+      K.poly([[b, y0, -I], [a, y0, -I], [a, y0 + up(p), -I], [b, y0 + up(i), -I]], each(k => k % 4 < 2 ? lo : hi));
+      K.poly([[a, y0 + .02, -I], [b, y0 + .02, -I], [b, y0 + .02, -out(i)], [a, y0 + .02, -out(p)]], each(k => [lo, lo, fl(i), fl(p)][k % 4]));
+    }
   }
   return K.done();
 }

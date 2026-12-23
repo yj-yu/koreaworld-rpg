@@ -1,0 +1,19 @@
+{
+  "id": "county-damyang-5day-market",
+  "kind": "landmark",
+  "name": "Damyang 5-Day Traditional Market (담양 5일장)",
+  "files": [
+    "models/heroes/county-damyang-5day-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.980575,
+    35.32285
+  ],
+  "notes": "Damyang Market, Damyang-eup, rebuilt from 2021 as a rooftop garden market; fair on days 2 and 7. Published facts: 6,213 sq m on three floors, 50 shops on the ground floor, food court on the second floor, garden and rest space on the third (https://view.asiae.co.kr/en/article/2022101210555322982, https://view.asiae.co.kr/en/article/2021021612102130972). The curved plan, the white eave with oblong openings on the yard side, the two ring gardens with round roof lights, the timber decks, lawns and the planted stair at the south tip follow public satellite imagery and the mapped outline (OpenStreetMap / Overture); the imagery was looked at for comparison only. The photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=92fa0e14-2e49-4b1d-acb7-6a42403197a8 was looked at for comparison only: it shows the shop floor with round white columns on pale discs, white ceilings, dark window frames, teal shop plates and fruit crates. No outside view was found, so storey heights, the upper windows, the height of the rings, the stair profile and the signs are estimates. The words on the shops are trade words, not real shop names."
+}

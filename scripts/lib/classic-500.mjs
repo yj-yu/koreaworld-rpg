@@ -24,7 +24,7 @@ const towers=[{
   plan:[[-4.5,-38.8],[12,-38.8],[12,-30],[21.85,-22.25],[28,-22.25],[28,-4.5],
     [18.3,-4.45],[16,1],[10.3,1.2],[10,-4.85],[1.3,-4.55],[1.6,.7],
     [-5.1,1],[-8.1,-3],[-19.8,-2],[-21.5,-20],[-11.9,-20.9]],
-  core:[7,8,10,11,12],slot:[1,3,6,9,15],
+  terraceSide:13,core:[7,8,10,11,12],slot:[1,3,6,9,15],
   fins:[0,2,4,13,14,16],tips:[1,4,15],
   far:[[-4.5,12,-38.8,-2],[-20.5,28,-22,-4]],
   plant:[-17,-8.5,-18,-7],
@@ -34,7 +34,7 @@ const towers=[{
   plan:[[10.1,46],[-4.9,46],[-5,39],[-14.9,27.8],[-18,27.9],[-18,14.8],
     [-6.1,14.5],[-6.2,8.2],[-1.8,8.1],[-1.7,13.9],[9.2,13.7],[9,6.6],
     [15.4,6.5],[15.6,13.9],[28.7,13.7],[28,28.8],[21,28.9]],
-  core:[6,7,8,10,11,12],slot:[1,3,9,15],
+  terraceSide:5,core:[6,7,8,10,11,12],slot:[1,3,9,15],
   fins:[0,2,4,5,14,16],tips:[1,4,14],
   far:[[-5,12,14,46],[-18,28,14,28]],
   plant:[16.5,25,16.1,25.5],
@@ -50,28 +50,65 @@ export async function classic500() {
   function solid(pts,low,h,lift){
     coll.push({pts,low,h,lift});
   }
-  function helipad(x,z,y,h,lift){
+  function helipad(x,z,y,h,lift,plan){
     const l=x-10.56,r=x+10.56,n=z-10.56,s=z+10.56;
     // Both decks share a continuous edge. The paint is flush with the slab.
+    // Shade the support beneath the existing one-metre overhang.
+    const shade=(_,v,z,normal)=>({normal,color:v>y?0x344454:0x879699});
     for(const edge of sides(box(l+1,r-1,n+1,s-1)))
-      edge.surface(0,edge.length,y,h-.5,0,steel);
+      edge.surface(0,edge.length,y,h-.5,0,shade);
+    // One corner of each plinth projects past the kink of the glass
+    // wing. Close just that underside, without covering the existing roof.
+    const [[a,b],[u,v],[c,d]]=plan.slice(1,4);
+    const X=lift?l+1:r-1,Z=lift?s-1:n+1;
+    const foot=u+(Z-v)*(a-u)/(b-v),side=v+(X-u)*(d-v)/(c-u);
+    face([[foot,y,Z],[X,y,Z],[X,y,side],[u,y,v]],steel);
     face([[l,h-.5,n],[r,h-.5,n],[r,h-.5,s],[l,h-.5,s]],steel);
     face([[l,h,n],[l,h,s],[r,h,s],[r,h,n]],uv('pad'+lift));
     solid(box(l,r,n,s),y,h,lift);
     for(const wall of sides(box(l,r,n,s)))wall.surface(0,wall.length,h-.5,h,0,uv('edge'));
   }
 
-  function tower({plan,h,core,slot,fins,tips,far:boxes,plant},lift){
+  function tower({plan,h,terraceSide,core,slot,fins,tips,far:boxes,plant},lift){
     const [x,z,floors]=classicSite.landings[lift];
     const y=h-5.4,top=y-6.5;
     const tip=i=>tips.includes(i%plan.length)?y+3.35:y;
-    for(const [i,wall] of sides(plan).entries()){
+    // Fold the two sides of each gable into one joint. Taper the cap
+    // to the deck at its ends so it never crosses the walking surface.
+    const edges=sides(plan);
+    function peak(i){
+      const n=plan.length,[x,z]=plan[i%n];
+      const a=edges[(i+n-1)%n],b=edges[i%n];
+      const d=.26/(1+a.dx*b.dx+a.dz*b.dz);
+      return [x-(a.dz+b.dz)*d,tip(i)-.14,z+(a.dx+b.dx)*d];
+    }
+    for(const [i,wall] of edges.entries()){
       const {length:w,surface,p,cap,end}=wall;
       const material=core.includes(i)?'core':slot.includes(i)?'slot':'suite';
       const columns=Math.max(1,Math.round(w/1.44));
       const width=material==='suite'?columns/24:material==='core'?.75:1;
       const a=material==='suite'?((lift*3+i*5)%(25-columns))/24:0;
-      surface(0,w,deck-.03,top,0,uv(material,a,a+width,1,1-(floors-5)/45));
+      // The pale return beside the pool has a ribbon of short windows.
+      // Mirror this strip so both towers turn their dark edge to the west.
+      const skin=i===terraceSide?
+        ['core',lift?56/72:1,lift?1:56/72]:[material,a,a+width];
+      // Each diagonal glass wing meets its dark service slot with a
+      // tapered head. A and B have the slot at opposite ends.
+      const left=top-(i===2&&!lift?5.2:0),right=top-(i===2&&lift?5.2:0);
+      const suite=uv(...skin,1,1-(floors-5)/45);
+      const dy=(suite[0][1]-suite[1][1])/(top-deck+.03);
+      suite[1][1]+=(top-left)*dy;
+      suite[2][1]+=(top-right)*dy;
+      face([p(0,deck-.03),p(0,left),p(w,right),p(w,deck-.03)],suite);
+      if(lift&&i===terraceSide){
+        // Keep the narrow planted ledge behind the white recliners,
+        // inside the existing player's stand-off from this wall.
+        const [u,v,r,t]=uv('hedge'),head=deck+.89;
+        surface(.48,w-.28,deck,head,.24,[v,r,t,u]);
+        cap(.48,w-.28,head,0,.24,0x567043);
+        end(.48,deck,head,0,.24,0x3e512e);
+        end(w-.28,deck,head,.24,0,0x3e512e);
+      }
       // The dark edge is a real projecting return. Keep the window
       // lines horizontal even where a light blade rises to the corner.
       if(fins.includes(i)){
@@ -82,15 +119,31 @@ export async function classic500() {
         end(-.05,deck,endY,-.05,.31,ink);
         end(.32,deck,endY,.31,-.05,ink);
       }
-      const aY=tip(i),bY=tip(i+1);
-      face([p(0,top),p(0,aY),p(w,bY),p(w,top)],uv('crown'));
-      if(aY>y || bY>y) {
-        face([p(w,y-.16),p(w,bY),p(0,aY),p(0,y-.16)],steel);
-        face([p(0,aY-.23,.04),p(0,aY,.04),p(w,bY,.04),p(w,bY-.23,.04)],uv('tip'));
+      const aY=tip(i),bY=tip(i+1),lip=(aY>y||bY>y)?.54:0;
+      // Clip horizontal louvres to the angular parapet instead of
+      // stretching each course to the tip of the sloping wing.
+      // Retain the illuminated outline at distance. Crop out the flat
+      // light where a separate angled strip meets this face.
+      const pale=i===terraceSide;
+      const screen=uv('crown',pale?.91:0,pale?1:.8,1,lip?.1:i===2?.038:0);
+      const low=Math.min(left,right),high=Math.max(aY,bY)-lip;
+      const bottom=screen[0][1],scale=(bottom-screen[1][1])/(high-low);
+      for(const [j,h] of [left,aY-lip,bY-lip,right].entries())
+        screen[j][1]=bottom-(h-low)*scale;
+      face([p(0,left),p(0,aY-lip),p(w,bY-lip),p(w,right)],screen);
+      if(lip) {
+        const ridge=peak(aY>y?i:i+1);
+        face([p(w,y),ridge,p(0,y)],steel);
+        face([p(0,aY),ridge,p(w,bY)],bright);
+        face([p(0,aY-lip),p(0,aY),p(w,bY),p(w,bY-lip)],uv('tip'));
       }
     }
-    // The north wing overhangs the recessed arrival court.
-    if(!lift)face([[21,deck-.03,-13],[28,deck-.03,-13],[28,deck-.03,-4.5],[21,deck-.03,-4.5]],steel);
+    // The arrival court soffit meets the slightly oblique edge of A.
+    // Use the actual wall endpoints to keep the underside closed.
+    if(!lift){
+      const [[a,b],[u,v]]=plan.slice(5,7),low=deck-.03;
+      face([[u,low,-13],[a,low,-13],[a,low,b],[u,low,v]],steel);
+    }
     roof(plan,y,0x808686);
     solid(plan,deck-.03,y,lift);
     const [l,r,n,s]=plant;
@@ -100,36 +153,96 @@ export async function classic500() {
     solid(room,y,y+2.78,lift);
     for(const q of sides(room))q.surface(0,q.length,y,y+2.78,0,uv('vent'));
     face([0,3,2,1].map(i=>[room[i][0],y+2.78,room[i][1]]),uv('plant'));
-    helipad(x,z,y,h,lift);
+    helipad(x,z,y,h,lift,plan);
     for(const b of boxes){
       far.push([...b,deck-.03,y,0x4c657c]); walls.push(-14);
     }
     far.push([x-10.56,x+10.56,z-10.56,z+10.56,y,h,bright]);walls.push(0);
   }
 
-  // The arcade opens to the motor court between the two east wings.
-  // Give each half its own glass, canopy and roof destination.
-  function entrance(lift){
-    const z=lift?4.45:-4.45,w=8.9,x=21.34,glass=.16;
-    const wall=strip([x,z-w/2],[x,z+w/2]);
-    const {surface,extrusion:rib,cap}=wall;
-    surface(0,w,0,12.4,0,uv('lobby'));
-    for(const a of [1.62,4.45]){
-      surface(a+.05,a+2.78,.1,3.35,glass,uv('door'));
-      surface(a+1.38,a+1.46,.1,3.35,.18,steel);
-      for(const b of [1.21,1.62])rib(a+b-.027,a+b+.027,1.03,1.81,glass,.269,ivory);
+  // A and B meet at the centreline. Use one head and soffit to avoid
+  // two coincident end caps. The fascia turns under and behind the sign.
+  function entrances(){
+    const x=21.34,w=8.9,W=2*w,glass=.16,sill=-8/180;
+    const {surface,cap,end,p,extrusion:rib}=strip([x,-w],[x,w]);
+    for(const lift of [0,1]){
+      const start=lift*w,z=start-w/2;
+      surface(start,start+w,sill,12.4,0,uv('lobby'));
+      // The outer leaves cross a dip in the forecourt. Seat their sill
+      // eight mesh units below the datum, within the 5 cm street limit.
+      for(const a of [start+1.62,start+4.45]){
+        surface(a,a+2.83,sill,3.35,glass,uv('door'));
+        for(const b of [1.21,1.62])rib(a+b-.027,a+b+.027,1.03,1.81,glass,.269,ivory);
+      }
+      end(start+1.62,sill,3.35,0,glass,steel);
+      end(start+7.28,sill,3.35,glass,0,steel);
+      surface(start,start+.95,3.56,4.36,2.8,ink);
+      surface(start+.95,start+w-1.14,3.56,4.36,2.8,uv('letters',1,0));
+      surface(start+w-1.14,start+w,3.56,4.36,2.8,uv(lift?'B':'A',1,0));
+      solid(box(x-.62,x+glass,z-w/2,z+w/2),0,12.4,lift);
+      solid(box(x,x+2.8,z-w/2,z+w/2),4.04,4.36,lift);
     }
-    rib(0,w,3.35,3.535,.03,.24,bright);
-    rib(0,w,4.05,4.36,-.07,2.8,steel,bright,ink);
-    cap(.21,w-.21,4.045,2.57,2.42,uv('tip'));
-    surface(.79,w-1.79,3.7,4.29,2.83,uv('letters',1,0));
-    surface(w-1.45,w-.89,3.65,4.355,2.83,uv(lift?'B':'A',1,0));
-    surface(.43,w-.45,3.56,4.36,2.806,ink);
-    surface(w-1.64,w-1.6,3.65,4.32,2.835,ivory);
-    solid(box(x-.62,x+glass,z-w/2,z+w/2),0,12.4,lift);
-    solid(box(x,x+2.8,z-w/2,z+w/2),4.04,4.36,lift);
+    // A shallow metal sill covers the dip next to the central mullion.
+    // Its outer edge is below grade throughout the walking lane.
+    cap(w-1.62,w+4.45,-7/180,-.02,.82,steel);
+    // Splay the two edges back to the narrower street glazing.
+    const jamb=(s,t)=>[p(s,sill,-.42),p(s,12.4,-.42),p(t,12.4),p(t,sill)];
+    const north=jamb(-.48,0),south=jamb(W+.38,W);
+    face(north,steel);
+    face([north[1],south[1],south[2],north[2]],steel);
+    face(south.reverse(),steel);
+    rib(0,W,3.35,3.535,0,.24,bright);
+    cap(0,W,4.36,0,2.8,bright);
+    cap(0,W,3.56,2.8,2.64,steel);
+    surface(W,0,3.56,4.05,2.64,steel);
+    const [a,b,c,d]=uv('soffit');
+    cap(0,W,4.05,2.64,0,[b,c,d,a]);
+    end(0,4.05,4.36,0,2.8,steel);
+    end(W,4.05,4.36,2.8,0,steel);
+    end(0,3.56,4.05,2.64,2.8,ink);
+    end(W,3.56,4.05,2.8,2.64,ink);
   }
 
+  // The south-west lantern flares towards the roof. The glass, mullions
+  // and shadows share the folded skin. No bars floating in front of it.
+  function lantern({p,length:w}){
+    // The visible head rises towards the centre fold in the architect's
+    // south-west view. Keep the crest outside the playable deck.
+    const line=(drop,out)=>[p(0,deck-drop,out),p(w*.47,deck+1.18-drop,.72+out),p(w,deck-drop,out)];
+    const low=line(.15,0),rim=line(.05,.05),high=line(0,0);
+    const [b,c,d]=low,a=p(1.02,4.8),e=p(w-2.62,4.8),f=p(w*.45,4.8);
+    const [A,B,C,D]=uv('glass',0,.5),[,G,H,E]=uv('glass',.5,1);
+    face([a,b,c],[A,B,C]);
+    face([a,c,f],[A,C,D]);
+    face([f,c,e],[D,G,E]);
+    face([c,d,e],[G,H,E]);
+    for(const i of [0,1]){
+      face([low[i],rim[i],rim[i+1],low[i+1]],bright);
+      face([rim[i],high[i],high[i+1],rim[i+1]],white);
+    }
+    face([low[0],high[0],rim[0]],steel);
+    face([low[2],rim[2],high[2]],steel);
+    face([high[0],high[2],high[1]],steel);
+    // At close range the centre mullion stands proud of both panes.
+    // Taper its two returns to the common point under the coping.
+    detail(()=>{
+      const x=w*.45;
+      // Slope the foot up from the soffit to keep the two surfaces
+      // separate after the vertices are rounded to mesh units.
+      const l=p(x-.09,4.8),r=p(x+.09,4.8),nose=p(x,4.83,.13);
+      face([l,c,nose],bright);
+      face([nose,c,r],steel);
+      face([l,nose,r],ink);
+    });
+    face([p(0,4.8),b,a],ivory);
+    face([e,d,p(w,4.8)],ivory);
+  }
+
+  const podiumPlan=[[-28.7,-41.67],[-3.2,-41.67],[-3.2,-46.24],[29.99,-46.71],
+    [29.86,-12.73],[23.09,-12.73],[23.09,-9.12],[21.14,-9.12],[21.14,9.11],
+    [22.8,9.11],[22.8,12.81],[29.52,12.81],[29.31,46.42],[-12.66,46.72],
+    [-12.66,44.15],[-19.88,44.15],[-29.49,41.8],[-29.1,26.5],[-29.01,6.5],
+    [-28.98,-9.25],[-28.9,-22.7]];
   function podium(){
     const plan=podiumPlan;
     streetGlazing(classicSite,plan,{strip,face,uv});
@@ -147,149 +260,180 @@ export async function classic500() {
       const p=(u,v,h)=>[x+u*side,deck+h,z+v*side];
       const slat=(a,b,c,d,tint)=>face([p(0,a,b),p(0,c,d),p(.74,c,d),p(.74,a,b)],tint);
       slat(.23,.008,0,.8,steel);
-      slat(0,.8,.67,.29,ivory);
-      slat(.67,.29,1.89,.35,white);
+      slat(0,.8,.67,.29,z<0?steel:ivory);
+      slat(.67,.29,1.89,.35,z<0?0x65594f:white);
       slat(1.89,.35,1.86,.009,bright);
     }
     const west=[-29,0],east=[21.14,0];
     solid([...plan.slice(0,8),east,west,...plan.slice(19)],4.8,deck,0);
     solid([east,...plan.slice(8,19),west],4.8,deck,1);
     for(const [i,wall] of sides(plan).entries()){
-      const {surface,p,length:w,extrusion:rib}=wall;
-      const panes=i===16||i===4||i===10;
-      const mat=panes?'glass':i===17||i===18||i===19?'front':'stone';
-      const n=mat==='front'?6:Math.max(1,Math.round(w/5.2));
+      const {surface,p,length:w}=wall;
+      if(i===16){
+        lantern(wall);
+        continue;
+      }
+      const panes=i===4||i===10;
+      const mat=panes?'glass':i===18?'front':i===17||i===19?'flank':'stone';
+      const n=mat==='stone'?Math.max(1,Math.round(w/5.2)):6;
       const spans=Math.ceil(n/6);
       for(let j=0;j<spans;j++){
-        surface(j*w/spans,(j+1)*w/spans,4.8,deck,0,uv(mat,0,panes?1:Math.ceil(n/spans)/6));
+        surface(j*w/spans,(j+1)*w/spans,4.8,deck,0,uv(mat,0,panes?.5:Math.ceil(n/spans)/6));
       }
-      if(w<2.6)continue;
-      surface(0,w,deck-.52,deck,.024,dark);
-      if(i<13||i>16)surface(0,w,4.8,5.12,.024,cladding);
-      if(i===16||i===18||i===19){
-        // Alternating slanted stone blades and a recessed glass bay on
-        // Neungdong-ro, independent of the doors in the ground mesh.
-        const k=i===19?-1:1;
-        face([p(.08,4.8,.25),p(.08+3.05*k,deck,.25),
-          p(1.42+3.05*k,deck,.25),p(1.42,4.8,.25)],i===19?0xe6c45e:cladding);
-        face([p(1.42,4.8,.25),p(1.42+3.05*k,deck,.25),
-          p(1.78+3.05*k,deck,.01),p(1.78,4.8,.01)],dark);
-      }
-      if(i===18)surface(4.15,w-3.48,18.67,20.16,.31,uv('letters',1,0));
-      if(i===16){
-        // Faceted corner of the street atrium, with the wider top light.
-        const rib=(a,b,y,Y)=>face([p(a,y,.12),p(b,Y,.12),
-          p(b+.14,Y,.12),p(a+.14,y,.12)],bright);
-        for(const a of [3.4,6.3,9.2,12.1])rib(a,a-2.45,4.8,deck);
-        for(let j=1;j<=3;j++)surface(0,w,4.8+4*j,4.92+4*j,.14,bright);
+      // The upper and lower trims are part of the stone and glass
+      // artwork, leaving the lobby and its transoms unobstructed.
+      if(i===18){
+        // The two slanted reveals at Neungdong-ro are different widths.
+        // Close their side returns and horizontal edges against the stone.
+        function blade(l,r,L,R,tint){
+          const foot=4.825,head=deck-.025;
+          const a=p(l,foot,.25),b=p(L,head,.25),c=p(R,head,.25),d=p(r,foot,.25);
+          const A=p(l,foot,-.02),B=p(L,head,-.02),C=p(R,head,-.02),D=p(r,foot,-.02);
+          face([a,b,c,d],tint);
+          face([A,B,b,a],dark);
+          face([d,c,C,D],dark);
+          face([B,C,c,b],tint);
+          face([D,A,a,d],dark);
+        }
+        blade(.02,1.24,1.73,2.56,0x99866f);
+        blade(w-.91,w-.02,w-2.64,w-.02,0xf0ce63);
       }
     }
-    entrance(0);
-    entrance(1);
+    entrances();
   }
-  // Real depth in front of the painted elevations. Low quality stops drawing
-  // before these indices, so the flat model below stays complete on its own.
-  // Belt levels, mullion spacing, plant and planting are estimates.
-  function towerRelief({plan,h,core,slot,fins,tips,plant},lift){
-    const y=h-5.4,top=y-6.5;
-    for(const [i,wall] of sides(plan).entries()){
-      const {length:w,surface,cap,end,p}=wall;
-      const mullion=(a,b,low,high,d,c)=>{
-        surface(a,b,low,high,d,c);
-        end(a,low,high,0,d,ink);
-        end(b,low,high,d,0,ink);
-      };
-      if(slot.includes(i)||w<4){
-        // Dark recessed spines keep only a pair of slim guide rails.
-        if(w>4)for(const t of [.33,.67])mullion(w*t-.06,w*t+.06,deck,y-.2,.14,steel);
+
+  // Fold the trim back to the wall. Adjacent lengths meet at the
+  // intersection of their offset lines. Bevel the free ends slightly
+  // so the return stays clear of the neighbouring pane after rounding.
+  function trim(edges,i,profile,colours,join){
+    const {length:w,p,dx,dz}=edges[i],n=edges.length;
+    function section(s,j){
+      const {dx:u,dz:v}=edges[j];
+      const offset=join(j)?(dx*v-dz*u)/(1+dx*u+dz*v):s?-.12:.12;
+      return profile.map(([d,l,r=l])=>p(s+d*offset,s?r:l,d));
+    }
+    const a=(i+n-1)%n,b=(i+1)%n;
+    const left=section(0,a),right=section(w,b);
+    for(const [k,tint] of colours.entries()){
+      const A=left[k],B=left[k+1],C=right[k+1],D=right[k];
+      // A sloping belt turns into a horizontal one at the mitre.
+      // Give the two triangles of that fold their own normals.
+      if(A[1]===D[1]&&B[1]===C[1])face([A,B,C,D],tint);
+      else{
+        face([A,B,C],tint);
+        face([A,C,D],tint);
+      }
+    }
+    if(!join(a))face(left.reverse(),steel);
+    if(!join(b))face(right,steel);
+  }
+
+  function towerRelief({plan,h,terraceSide,core,slot,tips,plant},lift){
+    const edges=sides(plan),y=h-5.4,top=y-6.5,base=deck-.03;
+    const [x,z,floors]=classicSite.landings[lift],groups=(floors-5)/5;
+    const flat=j=>!tips.includes(j)&&!tips.includes((j+1)%plan.length);
+    const belts=(i,last)=>!(i===5&&!lift)&&(last||!slot.includes(i));
+    for(const [i,wall] of edges.entries()){
+      const {length:w,p}=wall;
+      // Fold the vertical rails over the joints in the day/night atlas.
+      // Leave the narrow terrace ribbon and its hedge unobstructed.
+      function rail(x,r,d,head,c){
+        const a=p(x-r,deck),b=p(x,deck,d),f=p(x+r,deck);
+        const A=p(x-r,head),B=p(x,head,d),F=p(x+r,head);
+        face([a,A,B,b],c);
+        face([b,B,F,f],ink);
+        // The core rails end inside the last belt. Only the rails
+        // over the recessed entrance have an exposed foot.
+        if(!core.includes(i))face([A,F,B],bright);
+        if(!lift&&(i===4&&b[2]>-12.73||i===5&&b[0]>21.14))face([a,b,f],ink);
+      }
+      if(slot.includes(i)){
+        if(w>4)for(const k of [16,32])rail(w*(k+.5)/44,.07,.14,y-.8,steel);
       }else if(core.includes(i)){
-        const n=Math.max(1,Math.round(w/3.4));
-        for(let k=1;k<n;k++)mullion(w*k/n-.17,w*k/n+.17,deck,top,.16,ivory);
-      }else{
-        // The suite glass is painted on a 1.44 m module. Every second joint
-        // is a projecting mullion that runs on into the tall roof screen.
-        const n=Math.max(1,Math.round(w/1.44));
-        for(let k=2;k<n;k+=2)mullion(w*k/n-.05,w*k/n+.05,deck,y-.3,.2,steel);
+        for(const k of [1,2])rail(w*k/3,.13,.16,top-.12,ivory);
+      }else if(i!==terraceSide){
+        const n=Math.round(w/1.44),start=(lift*3+i*5)%(25-n);
+        for(let k=2-start%2;k<n;k+=2)rail(w*(k+1/16)/n,.075,.2,y-.8,steel);
       }
-      if(w<2.6)continue;
-      // Projecting belts every five floors and a deeper one below the crown.
-      const a=fins.includes(i)?.33:0;
-      const step=(top-deck)/9;
-      // The wing above the arrival canopy stays flush: its edge is the plumb
-      // line of the lift stop tested in konkuk-complex.
-      const flush=!lift&&i===5;
-      for(let k=slot.includes(i)?9:1;k<=9&&!flush;k++){
-        const last=k===9,b=deck+k*step,t=last?.62:.34,d=last?.42:.27;
-        surface(a,w,b-t,b,d,last?bright:0x8e9ca6);
-        cap(a,w,b,0,d,bright);
-        cap(a,w,b-t,d,0,ink);
+      // Five floors per belt on both towers. Match the clipped window
+      // heads on the diagonal wing. Keep A's lift approach flush.
+      for(let k=1;k<=groups;k++){
+        const last=k===groups;
+        if(!belts(i,last))continue;
+        const t=last?.62:.34,d=last?.42:.27,b=base+(top-base)*k/groups;
+        const clip=last&&i===2;
+        const l=clip&&!lift?b-5.2:b,r=clip&&lift?b-5.2:b;
+        const join=j=>belts(j,last)&&!(last&&Math.max(i,j)===(lift?3:2));
+        trim(edges,i,[[0,l-t,r-t],[d,l,r],[0,l,r]],[last?bright:0x8e9ca6,bright],join);
       }
-      // Give the roof screen its missing thickness and an inner face.
-      const aY=(tips.includes(i)?3.35:0)+y,bY=(tips.includes((i+1)%plan.length)?3.35:0)+y;
-      if(aY===y&&bY===y){
-        const d=flush?.01:.12;
-        surface(a,w,y-.3,y+.55,d,bright);
-        cap(a,w,y+.55,-.18,d,ivory);
-        face([p(w,y,-.18),p(w,y+.55,-.18),p(0,y+.55,-.18),p(0,y,-.18)],steel);
-      }
+      if(flat(i))trim(edges,i,[[0,y],[0,y+.24],[-.18,y+.24],[-.18,y]],
+        [bright,ivory,steel],flat);
     }
-    // Fan cowls on the plant room, louvred boxes, pipes and planting beds
-    // stay clear of the landing deck and its approach.
+    // Align the six fan cowls with the painted plant-room vents.
     const [l,r,n,s]=plant,lid=y+2.78;
-    for(let k=0;k<3;k++){
-      const x=l+(r-l)*(k+.5)/3;
-      for(const z of [n+(s-n)*.3,n+(s-n)*.7])block(x-1.05,x+1.05,z-1.05,z+1.05,lid,lid+.5,steel,0x3a444b);
+    for(let k=0;k<3;k++)for(const t of [.25,.75]){
+      const u=l+(r-l)*(k+.5)/3,v=n+(s-n)*t;
+      block(u-1.05,u+1.05,v-1.05,v+1.05,lid,lid+.5,steel,0x3a444b);
     }
-    const pad=classicSite.landings[lift];
-    for(const sx of [-1,1])for(const sz of [-1,1])
-      block(pad[0]+sx*10-.18,pad[0]+sx*10+.18,pad[1]+sz*10-.18,pad[1]+sz*10+.18,y,h-.5,bright);
-    // Safety shelf around the landing deck, just below its painted edge.
-    for(const e of sides(box(pad[0]-10.56,pad[0]+10.56,pad[1]-10.56,pad[1]+10.56))){
-      e.cap(-1.2,e.length+1.2,h-.62,0,1.2,0x9aa3a6);
-      e.cap(-1.2,e.length+1.2,h-.64,1.2,0,ink);
-      e.surface(-1.2,e.length+1.2,h-.72,h-.56,1.2,bright);
+    for(const dx of [-1,1])for(const dz of [-1,1]){
+      const u=x+9.56*dx,v=z+9.56*dz,t=h-.75;
+      const a=[u-.24*dx,t,v],b=[u+.59*dx,t,v+.59*dz],c=[u,t,v-.24*dz];
+      const foot=[u,y+.28,v];
+      // Each bracket springs from the plinth, even at the overhang.
+      face([dx===dz?a:c,foot,b],steel);
+      face([b,foot,dx===dz?c:a],bright);
+    }
+    // Mitre the safety shelves and return the underside to the plinth.
+    const pad=sides(box(x-10.56,x+10.56,z-10.56,z+10.56));
+    for(let i=0;i<4;i++){
+      trim(pad,i,[[-1,h-.75],[1.2,h-.75],[1.2,h-.6],[0,h-.5]],
+        [ink,bright,0x9aa3a6],()=>true);
     }
   }
 
   function podiumRelief(){
     const green=0x55693f,hedge=0x6d8250,joint=0xa99a7d;
-    for(const [i,wall] of sides(podiumPlan).entries()){
-      const {surface,cap,end,p,length:w}=wall;
-      const stone=!(i===16||i===4||i===10||i===17||i===18||i===19);
-      // A real parapet round the walkable terrace, with a stone coping.
-      const inner=(y,Y,d,c)=>face([p(w,y,d),p(w,Y,d),p(0,Y,d),p(0,y,d)],c);
-      surface(0,w,deck-.52,deck+.95,.2,cladding);
-      cap(0,w,deck-.52,.2,0,dark);
-      cap(-.2,w+.2,deck+.95,-.3,.2,ivory);
-      inner(deck,deck+.95,-.3,joint);
-      if(!stone||w<2.6)continue;
-      // The painted openings are 5.2 m apart and four storeys high. Place
-      // sills below them so the wall has some thickness.
+    const edges=sides(podiumPlan);
+    // Let the folded lantern and the overhanging tower form their
+    // own edge at the street corner and recessed arrival court.
+    const parapet=i=>i!==16&&i!==5&&i!==6;
+    const stone=i=>![4,10,16,17,18,19].includes(i)&&edges[i].length>=2.6;
+    const firstStorey=i=>i===7?2:0;
+    for(const [i,wall] of edges.entries()){
+      const {cap,p,length:w}=wall;
+      if(parapet(i))trim(edges,i,[[0,deck-.52],[.2,deck+.95],[-.3,deck+.95],[-.3,deck]],
+        [cladding,ivory,joint],parapet);
+      if(!stone(i))continue;
       const m=Math.max(1,Math.round(w/5.2)),spans=Math.ceil(m/6);
       const n=spans*Math.ceil(m/spans),bay=w/n,storey=(deck-4.8)/4;
-      for(let k=0;k<=4;k++){
-        if(k===4||i===8&&k<2)continue;
-        const y=4.8+k*storey;
-        surface(0,w,y-(k?.16:.02),y+(k?.16:.42),.2,k?ivory:cladding);
-        cap(0,w,y+(k?.16:.42),0,.2,ivory);
-        if(k)cap(0,w,y-.16,.2,0,dark);
+      // Edge 7 runs behind both lobbies. Start at the first complete
+      // stone course above the transoms, including the vertical piers.
+      for(let j=firstStorey(i);j<4;j++){
+        const b=4.8+j*storey,t=b+(j?.16:.42);
+        trim(edges,i,[[0,b-(j?.16:0)],[.2,t],[0,t]],[j?ivory:cladding,ivory],
+          k=>stone(k)&&j>=firstStorey(k));
+        // Stone openings span texels 7..16. Wedge-shaped sills close
+        // against the wall along their underside and at both ends.
+        for(let k=0;k<n;k++){
+          const l=(k+.25)*bay,r=(k+.75)*bay,y=b+storey*7/24;
+          const a=p(l,y-.17),A=p(l,y,.3),B=p(r,y,.3),v=p(r,y-.17);
+          face([a,A,B,v],ivory);
+          cap(l,r,y,0,.3,white);
+          face([a,p(l,y),A],joint);
+          face([v,B,p(r,y)],joint);
+        }
       }
       for(let k=1;k<n;k++){
-        const low=i===8?12.4:4.8;
-        surface(k*bay-.24,k*bay+.24,low,deck-.52,.15,cladding);
-        end(k*bay-.24,low,deck-.52,0,.15,joint);
-        end(k*bay+.24,low,deck-.52,.15,0,joint);
-      }
-      for(let k=0;k<n;k++)for(let j=0;j<4;j++){
-        if(i===8&&j<2)continue; // the arrival hall is glass up to 12.4 m
-        // Cell of 24 x 24 texels: opening from 6 to 18 across, 6 to 17 down.
-        const l=(k+.24)*bay,r=(k+.75)*bay,b=4.8+(j+.29)*storey;
-        surface(l-.12,r+.12,b-.17,b,.3,ivory);
-        cap(l-.12,r+.12,b,0,.3,white);
+        const x=k*bay,y=i===7?12.45:5.14,h=deck-.52;
+        const a=p(x-.24,y),b=p(x,y,.15),c=p(x+.24,y);
+        const A=p(x-.24,h),B=p(x,h,.15),C=p(x+.24,h);
+        face([a,A,B,b],cladding);
+        face([b,B,C,c],joint);
+        face([A,C,B],ivory);
+        face([a,b,c],dark);
       }
     }
-    // Clipped hedges in stone planters by the towers and along the south
-    // terrace. They hold back from the pool, loungers and lift landings.
+    // Keep the planters clear of the pool, loungers and landings.
     for(const [l,r,n,s] of [[-26.5,-24.6,14.5,24.5],[-26.5,-23.4,28.5,39],[-10,-6.5,41,43.8],
       [-26.8,-23.6,-39.5,-24],[-20,-7,-40,-37.6],[14.5,27.5,-44.6,-41.4],[24.5,27.2,31,43.5]]){
       block(l,r,n,s,deck,deck+.42,0xb3a78f,green);
@@ -297,11 +441,6 @@ export async function classic500() {
     }
   }
 
-  const podiumPlan=[[-28.7,-41.67],[-3.2,-41.67],[-3.2,-46.24],[29.99,-46.71],
-    [29.86,-12.73],[23.09,-12.73],[23.09,-9.12],[21.14,-9.12],[21.14,9.11],
-    [22.8,9.11],[22.8,12.81],[29.52,12.81],[29.31,46.42],[-12.66,46.72],
-    [-12.66,44.15],[-19.88,44.15],[-29.49,41.8],[-29.1,26.5],[-29.01,6.5],
-    [-28.98,-9.25],[-28.9,-22.7]];
   podium();
   towers.forEach(tower);
   detail(()=>{podiumRelief();towers.forEach(towerRelief);});

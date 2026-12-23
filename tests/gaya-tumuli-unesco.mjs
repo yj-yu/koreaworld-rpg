@@ -22,7 +22,6 @@ const EXPECTED_SPECS = [
   { id: 'gimhae-daeseongdong-tumuli', gu: '경남 김해시', enGu: 'Gimhae, Gyeongnam', maxSkirtY: -6.0, yOff: 0.025 },
   { id: 'hapcheon-okjeon-tumuli', gu: '경남 합천군', enGu: 'Hapcheon, Gyeongnam', maxSkirtY: -6.0, yOff: 0.025 },
   { id: 'goseong-songhakdong-tumuli', gu: '경남 고성군', enGu: 'Goseong, Gyeongnam', maxSkirtY: -6.0, yOff: 0.025 },
-  { id: 'namwon-yugok-durak-tumuli', gu: '전북 남원시', enGu: 'Namwon, Jeonbuk', maxSkirtY: -6.2, yOff: 0.025 },
   { id: 'changnyeong-gyodong-tumuli', gu: '경남 창녕군', enGu: 'Changnyeong, Gyeongnam', maxSkirtY: -6.0, yOff: 0.025 },
 ];
 const SPEC_BY_ID = new Map(EXPECTED_SPECS.map(s => [s.id, s]));
@@ -235,7 +234,7 @@ if (!preIntegration) {
   const sites = [...batch.landmarks, ...JSON.parse(readFileSync(
     'scripts/regional-landmarks/batches/yeongnam-heritage-parks.json'
   )).landmarks.filter(e => e.hero.id.endsWith('-tumuli'))];
-  assert.equal(sites.length, 7);
+  assert.equal(sites.length, 6);
   for (const { hero, meta } of sites) {
     const id = hero.id;
     const live = landmarksMeta.find(t => t.id === id);
@@ -271,7 +270,6 @@ if (!preIntegration) {
       'gimhae-daeseongdong-tumuli': [-1,-6],
       'hapcheon-okjeon-tumuli': [-4.8,-7.4],
       'goseong-songhakdong-tumuli': [-4,-6.2],
-      'namwon-yugok-durak-tumuli': [-5.4,-5.8],
       'changnyeong-gyodong-tumuli': [-6.8,-5.2],
       'goryeong-jisan-tumuli': [-2.2,-4.2],
       'haman-marisan-tumuli': [-10.6,-3.6],

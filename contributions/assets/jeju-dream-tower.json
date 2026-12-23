@@ -2,13 +2,18 @@
   "id": "jeju-dream-tower",
   "kind": "landmark",
   "name": "Jeju Dream Tower (제주 드림타워)",
-  "files": ["models/heroes/jeju-dream-tower.glb"],
+  "files": [
+    "models/heroes/jeju-dream-tower.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [126.4814595, 33.4852623],
-  "notes": "Original Blender exterior at 12 Noyeon-ro, Jeju. The public filing reports 38 floors and 169 m (https://kind.krx.co.kr/external/2021/08/13/001673/20210813004687/11012.htm). The resort describes a 62 m outdoor pool deck (https://www.jejudreamtower.com/kor/stay/Facilities.jdt). The hexagonal podium and gold pool coping follow the design description at https://www.headlinejeju.co.kr/news/articleView.html?idxno=303099. The estimated plot, tower positions, entrances, window rhythm, night pattern, colours and roof plant simplify the exterior (est 1, approxDims, approxFacade). The Y-up model uses a 3.3 m skirt below local ground to meet the slope. Local +X is east, -Z north. Generated with scripts/blender/gen_hero_jeju_dream_tower.py, four materials and no textures."
+  "origin": [
+    126.4814595,
+    33.4852623
+  ],
+  "notes": "Jeju Dream Tower. Looked at for comparison only: a night photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=221fc087-b803-4bec-9202-83cc7805e054 and the architect's drawing from the north west on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=961efcf4-6f20-42c1-b2f6-24686aeb6534. They show two curved slabs of blue glass with a saw edged slanting crown and a dark slot at the ends, the east tower with glass down to the street, and small lit cells around the rounded podium only. The height of 169 m and the general layout come from the earlier sources (Korean Wikipedia and an article in bdcmagazine). The real cells are more numerous than the modelled ones, the violet night light is shown as a warm glow, and hotel and company signs are left out. The satellite picture is from the time of construction, so the exact curve and depth of the towers, and their rear sides, are estimates."
 }

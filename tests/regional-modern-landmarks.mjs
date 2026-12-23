@@ -12,9 +12,9 @@ import { inspectGlb } from '../public/contribute/asset-checks.mjs';
 import { localLandmarkFiles } from './helpers/landmark-meshes.mjs';
 
 const heights = new Map([
-  ['jeju-dream-tower', 169], ['daejeon-expo-tower', 193],
+  ['jeju-dream-tower', 169],
   ['daegu-the-arc', 19.8], ['yeosu-sky-tower', 67],
-  ['busan-maritime-museum', 34.9], ['cheongju-culture-factory', 33],
+  ['busan-maritime-museum', 34.9],
   ['gangneung-skybay', 91.64], ['busan-nurimaru', 24.6], ['gyeongju-jungdo-tower', 68],
   ['incheon-g-tower', 145.8], ['sokcho-expo-tower', 73.4], ['yeosu-sonocalm', 100.2],
 ]);
@@ -36,6 +36,7 @@ function checkSite(e) {
   const glb = inspectGlb(readFileSync('public/' + e.glb));
   const museum = id === 'busan-maritime-museum';
   const [triangles, kib] = {
+    'jeju-dream-tower': [12000, 450],
     'busan-maritime-museum': [14000, 500],
     'gangneung-skybay': [14000, 490],
     'busan-nurimaru': [15000, 510],
@@ -50,7 +51,6 @@ function checkSite(e) {
     lon => (lon - origin.lon) * origin.kx, lat => (origin.lat - lat) * origin.kz);
   const entrance = {
     'busan-maritime-museum': [11.5, 75],
-    'cheongju-culture-factory': [-7, 16],
     'gangneung-skybay': [19, 18],
     'busan-nurimaru': [0, -35],
     'gyeongju-jungdo-tower': [0, 17],
@@ -64,8 +64,7 @@ function checkSite(e) {
     const c = Math.cos(e.ry), s = Math.sin(e.ry);
     assert.ok(pointInPoly(x + u*c + v*s, z - u*s + v*c, exclusion.poly), id + ' entrance within yard mask');
   }
-  // Include the mall west of the Daejeon tower and neighbours across the
-  // junction in Jeju. Expanding the mask into either would erase real blocks.
+  // Include the neighbours across the junction in Jeju. Expanding the mask into either would erase real blocks.
   const bounds = [x - 180, z - 180, x + 180, z + 180].map(String);
   const buildings = JSON.parse(execFileSync(process.execPath,
     ['scripts/palaces/dump-korea-buildings.mjs', ...bounds]));
@@ -77,10 +76,6 @@ function checkSite(e) {
   assert.equal(hits.length, museum ? 2 : 1, id + ' changed neighbours');
   assert.equal(hits.filter(b => pointInPoly(x, z, b.pts)).length, 1, id + ' anchor outside source building');
   if (museum) assert.deepEqual(hits.map(b => b.h).sort(), [33, 35], 'exhibition hall and linked wing');
-  if (id === 'cheongju-culture-factory') {
-    assert.equal(hits[0].h, 36, 'replace only the stepped hall');
-    assert.ok(buildings.some(b => b.h === 41.5 && !hits.includes(b)), 'preserve the adjacent art museum');
-  }
 }
 
 // Start facing inward from a local approach and use the real walking capsule.
@@ -126,6 +121,35 @@ function walkFlight(e, coll, side, lateral, from, base, target, top, doorway = f
   assert.ok(depth() >= from && Math.abs(pos.y - e.y - base) < .01, label + ' descent');
 }
 
+// The Daejeon tower and the Cheongju hall are built by scripts/regional-landmarks/chungcheong/big-buildings.mjs. Their files are
+// checked by tests/bespoke-landmarks.mjs, here they must replace one building each and keep the neighbours and the plaza.
+for (const [id, check] of [
+  ['daejeon-expo-tower', ({ solid, h }) => {
+    assert.equal(h, 193);
+    assert.ok(solid(0, 0, 1.6) && solid(20, 0, 180) && !solid(-20, 0, 180) && !solid(5, 23, 1.6), 'tapering tower, open doors');
+  }],
+  ['cheongju-culture-factory', ({ solid, hits, buildings }) => {
+    assert.equal(hits[0].h, 36, 'replace only the stepped hall');
+    assert.ok(buildings.some(b => b.h === 41.5 && !hits.includes(b)), 'preserve the adjacent art museum');
+    assert.ok(solid(-30, 38, 1.6) && !solid(10, 38, 1.6), 'open west lawn');
+    assert.ok(!solid(-7, 19, 1.6) && solid(-7, 16, 1.6), 'atrium doors');
+  }],
+]) {
+  const { hero, meta: m } = json('scripts/regional-landmarks/bespoke/' + id + '.json');
+  const x = (hero.lon - origin.lon) * origin.kx, z = (origin.lat - hero.lat) * origin.kz;
+  const area = heroLandmarkExclusion(hero, lon => (lon - origin.lon) * origin.kx, lat => (origin.lat - lat) * origin.kz);
+  const buildings = JSON.parse(execFileSync(process.execPath, ['scripts/palaces/dump-korea-buildings.mjs', ...[x - 180, z - 180, x + 180, z + 180].map(String)]));
+  const hits = buildings.filter(({ pts }) => {
+    let cx = 0, cz = 0;
+    for (let i = 0; i < pts.length; i += 2) { cx += pts[i]; cz += pts[i + 1]; }
+    return heroLandmarkHitsBuilding(area, pts, cx * 2 / pts.length, cz * 2 / pts.length);
+  });
+  assert.equal(hits.length, 1, id + ' changed neighbours');
+  assert.ok(pointInPoly(x, z, hits[0].pts), id + ' anchor outside source building');
+  const solid = (u, v, y) => m.coll.some(c => u >= c[0] && u <= c[1] && v >= c[2] && v <= c[3] && y <= c[4]);
+  check({ solid, hits, buildings, h: hero.h });
+}
+
 const restore = localLandmarkFiles();
 const local = globalThis.fetch;
 globalThis.fetch = async url => url === 'data/landmarks-meta.json' ? Response.json(catalog) : local(url);
@@ -161,10 +185,6 @@ try {
       assert.ok(!solid(-85, -22, 1.6) && solid(-85, -22, 9), 'under the glazed bridge');
       walkToMuseum(e, coll);
       at(4000);
-    }
-    if (e.id === 'cheongju-culture-factory') {
-      assert.ok(solid(-30, 38, 1.6) && !solid(10, 38, 1.6), 'open west lawn');
-      assert.ok(!solid(-7, 19, 1.6) && solid(-7, 19, 4.5) && solid(-7, 16, 1.6), 'atrium canopy');
     }
     if (e.id === 'gangneung-skybay') {
       assert.ok(solid(29, 0, 40) && solid(-29, 0, 40) && !solid(0, 0, 40) && solid(0, 0, 75), 'sky bridge');

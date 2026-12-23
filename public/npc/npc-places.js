@@ -632,7 +632,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
       if (h >= 5.5) inst('bus-stops', px, pz, K.stopR, (e, o, i) => {
         const id = 'bq:' + i, q = hs(id), n = rush(h, we) ? 3 + q % 4 : h < 21 ? 1 + q % 2 : q % 2, yaw = atan2(e[o + 8], e[o + 10]) + PI;
         for (let k = 0; k < n; k++) {
-          const lx = (k - (n - 1) / 2) * .85 + ((q >>> k) % 3 - 1) * .12, lz = -.65 - ((q >>> (k + 3)) & 1) * .45;
+          const lx = (k - (n - 1) / 2) * .85 + ((q >>> k) % 3 - 1) * .12, lz = -.2 - ((q >>> (k + 3)) & 1) * .4; // 지붕 아래. 더 나가면 좁은 보도에서 연석을 넘어 버스가 못 들어온다
           out.push({ i: id + ':' + k, a: ar[[0, 1, 2, 3, 0, 1, 7, 8, 5][(q >>> (k * 2)) % 9]], x: e[o + 12] + e[o] * lx + e[o + 8] * lz, z: e[o + 14] + e[o + 2] * lx + e[o + 10] * lz, y: yaw + ((q >>> k) % 5 - 2) * .25, ac: 'commute_transit', ph: (q >>> k) % 3 === 0 });
         }
       });

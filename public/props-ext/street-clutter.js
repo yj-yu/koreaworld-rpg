@@ -398,7 +398,33 @@ diffuseColor.rgb*=mix(.72,1.,smoothstep(0.,.12,vScP.y));}`)
   return m;
 }
 
+// Ground radius at any yaw, in PART order. A fallen scooter also needs room for its stem.
+const radius = [.41, .75, .71, .63, .87, 1.05, .32, .31, .36], fallen = 1.3;
+
+// The same entrance circles as the shop windows. Index the actual door, which can be
+// across a tile seam from both its building and the tree that suggested a placement.
+export function porchTest(roofParts) {
+  const cells = new Map(), cell = n => Math.floor(n / 32);
+  for (const tile of Object.values(roofParts || {})) for (const { porch } of Object.values(tile)) {
+    if (!porch) continue;
+    const [x, z, r] = porch, d = r + fallen;
+    for (let i = cell(x - d); i <= cell(x + d); i++) for (let j = cell(z - d); j <= cell(z + d); j++) {
+      const key = i * 65536 + j;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(porch);
+    }
+  }
+  return (x, z, part, tipped) => {
+    const near = cells.get(cell(x) * 65536 + cell(z));
+    if (!near) return false;
+    const reach = tipped ? fallen : radius[part];
+    for (const [a, b, r] of near) if ((x - a) ** 2 + (z - b) ** 2 < (r + reach) ** 2) return true;
+    return false;
+  };
+}
+
 export function createStreetClutter({ THREE }, scene) {
+  let atDoor;
   const G = () => globalThis.__game, shops = new Map(), sets = new Map(), spots = new Map(), o3 = new THREE.Object3D(), col = new THREE.Color();
   let key = '', dead = 0, page = null, kinds = null, material = null, atlas = null, shown = 0, moto = null, dress = null, bikes = 0;
   const rows = Array.from({ length: PARTS + 1 }, () => ({ at: [], color: [] }));
@@ -493,6 +519,7 @@ export function createStreetClutter({ THREE }, scene) {
   function rebuild(px, pz, h) {
     const g = G(), coll = g?.streamer?.collider;
     if (!coll?.sidewalkAt) return false;
+    atDoor ||= porchTest(g.manifest?.roofParts);
     const RR = forceLow || g.mobile?.lowSpecActive ? R_LOW : R, t0 = performance.now(), used = [];
     for (const r of rows) r.at.length = r.color.length = 0;
     let n = 0, cold = false; bikes = 0;
@@ -516,7 +543,9 @@ export function createStreetClutter({ THREE }, scene) {
           // kerb items: dz back from the kerb, but never nearer the shop than the spot; wall items: on the wall face
           const dz = from === 1 ? Math.max(0, kerb - dz0) : dz0;
           const wx = (from === 2 ? wall[0] : ax) + vx * dx + ux * dz, wz = (from === 2 ? wall[1] : az) + vz * dx + uz * dz;
-          const y = from === 2 ? (coll.sidewalkAt(wx, wz) > -1e8 ? ay : null) : isPave(coll, wx, wz);
+          if (atDoor(wx, wz, part, tipped)) continue;
+          const y = from === 2 ? coll.sidewalkAt(wx, wz) : isPave(coll, wx, wz);
+          if (from === 2 && (y <= -1e8 || Math.abs(ay - y) > .4)) continue;
           // boards keep 1 m of pavement toward the road (they stand by the door, not on the kerb)
           if (part === PART.board && isPave(coll, wx + ux, wz + uz) == null) continue;
           if (y == null || (from !== 2 && used.some(q => (q[0] - wx) ** 2 + (q[1] - wz) ** 2 < (part !== PART.moto ? .8 : q[2] === part ? MOTO.beside ** 2 : 1.4)))) continue;
@@ -573,12 +602,14 @@ export function createStreetClutter({ THREE }, scene) {
         //   4: frontage slot al (3 m steps), o out from that slot's wall (0 = on it)
         const back = from === 1 ? -(at.kerb + o) : from === 2 ? at.wall : from === 3 ? at.wall - .5 : sw4 - o;
         const wx = t.x - ux * back + vx * (from === 4 ? al * 3 : al), wz = t.z - uz * back + vz * (from === 4 ? al * 3 : al);
+        if (atDoor(wx, wz, part, tipped)) continue;
         const onWall = from === 2 || (from === 4 && part === PART.standpipe);
         // the tree strip and the paving by the wall are often not 'pavement' kind in the collider: accept any non-road, building-free
         //   ground near the tree's height
         const sw = coll.sidewalkAt(wx, wz), road = coll.kindAt(wx, wz) === 1 && coll.sidewalkAt(wx, wz, 2) <= -1e8;
-        const y = onWall ? t.y : !road && !blocked(coll, wx, wz, .35, t.y) ? (sw > -1e8 ? sw : t.y) : null;
-        if (y == null || Math.abs(y - t.y) > .4) continue;
+        // The anchor can be sixteen metres uphill from the sign.
+        const y = sw > -1e8 ? sw : g.heightAt(wx, wz);
+        if (Math.abs(y - t.y) > .4 || road || (!onWall && blocked(coll, wx, wz, .35, y))) continue;
         if (!onWall && used.some(q => (q[0] - wx) ** 2 + (q[1] - wz) ** 2 < (part !== PART.moto ? .8 : q[2] === part ? MOTO.beside ** 2 : 1.4))) continue;
         if (part === PART.moto && !fits(coll, wx, wz, y, ux, uz)) continue;
         if (!onWall) used.push([wx, wz, part]);

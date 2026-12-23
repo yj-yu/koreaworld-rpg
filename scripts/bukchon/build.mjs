@@ -15,7 +15,9 @@ import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/exte
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 import { ROOT, around, building, chunk, heightAt, inPoly, toLL, toXZ } from './site.mjs';
 import { plan, lowest } from './plan.mjs';
+import { hall } from './shapes-west.mjs';
 import { Mesh, Frame, COL, HW, lin, box, doorway, gateHouse, roof, side, steps, stone, tiledWall, wall } from './kit.mjs';
+import { flyingEaves, terrace } from './shapes-south.mjs';
 
 export const AREAS = { gahoe: 1, gyedong: 2, samcheong: 3, jaedong: 4 };
 const DATA = path.join(ROOT, 'data/palaces/bukchon'), r2 = v => Math.round(v * 100) / 100;
@@ -29,7 +31,17 @@ const along = (F, w) => w.axis === 'u' ? { f: F, U0: w.u0, U1: w.u1, V0: w.v0, V
 export function buildArea(name) {
   const A = load(name), [ox, oz] = toXZ(A.center), oy = r2(heightAt(ox, oz)), M = new Mesh(), coll = [], far = [], report = { houses: 0, wings: 0, walls: 0, gates: 0, lane: [], gone: [] };
   const all = Object.keys(AREAS).filter(a => fs.existsSync(path.join(DATA, a + '.json'))).flatMap(a => Object.keys(load(a).houses));
-  const hidden = others(all), H0 = Object.entries(A.houses);
+  const hidden = others(all), H0 = Object.entries(A.houses).flatMap(([k, v]) => v.parts ? v.parts.map(q => [k, q]) : [[k, v]]);
+  // Fine parts deep inside a block: nobody in a lane looks up at the eaves there
+  let open = false; // a house with `parts` has a yard to walk in
+  if (A.unseen) {
+    const { under, fine } = A.unseen, near = new Map();
+    M.unseen = ([x, , z], below) => {
+      if (open) return false;
+      const k = `${Math.floor(x / 50)},${Math.floor(z / 50)}`, max = below ? under : fine; if (!near.has(k)) near.set(k, around(x - 80, z - 80, x + 80, z + 80).lanes);
+      return !near.get(k).some(({ a, b, w }) => { const ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(a[0] + ex * t - x, a[1] + ez * t - z) < max + w / 2; });
+    };
+  }
   // Collision outline; its lowest ground is where the game will stand the piece (landmark-ground.js)
   const solid = (f, u0, u1, v0, v1, top) => {
     const P = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => { const p = f.p(u, 0, v); return [r2(p[0] - ox), r2(p[2] - oz)]; }), low = lowest(P.map(([x, z]) => [x + ox, z + oz]));
@@ -53,9 +65,15 @@ export function buildArea(name) {
 
   for (const [key, set] of H0) {
     if (set.hide) continue;
+    M.bare = !!set.bare; open = !!A.houses[key].parts;
     const b = { ...building(key) }; if (set.outline) b.pts = set.outline.map(toXZ);
+    if (set.kind === 'hall') {
+      for (const q of hall(M, b.pts, set)) { const { low, c } = solid(q.f, q.u0, q.u1, q.v0, q.v1, q.top); if (!q.body) { anchor(q.f, 0, 0, low); continue; }
+        far.push([999, ['b', r2(q.f.x - ox), r2(low - oy), r2(q.f.z - oz), r2(q.u1 - q.u0), r2(q.top - 1.5 - low), r2(q.v1 - q.v0), +(-q.f.a).toFixed(4), 0x50565c]]); }
+      report.houses++; continue;
+    }
     const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]), R = around(Math.min(...xs) - 30, Math.min(...zs) - 30, Math.max(...xs) + 30, Math.max(...zs) + 30), mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2;
-    const close = R.buildings.filter(q => q.key !== key && q.pts.some(([x, z]) => Math.hypot(x - mx, z - mz) < 40)).map(q => q.pts);
+    const close = R.buildings.filter(q => q.key !== key && q.pts.some(([x, z]) => Math.hypot(x - mx, z - mz) < 40)).flatMap(q => { const h = A.houses[q.key] ?? {}; return h.hide ? [] : (h.parts ?? [h]).map(v => v.outline?.map(toXZ) ?? q.pts); });
     const p = plan(b, set, { others: close, lanes: R.lanes.filter(l => Math.hypot((l.a[0] + l.b[0]) / 2 - mx, (l.a[1] + l.b[1]) / 2 - mz) < 45 + Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]) / 2) });
     if (p.notes.length) report[p.notes[0]].push(key);
     if (!p.wings.length) continue;
@@ -68,6 +86,10 @@ export function buildArea(name) {
       const top = roof(M, J.f, { U0, U1, V0: J.V0 - eave, V1: J.V1 + eave, y: y1 + .2 - i * .02, rise: w.rise, ends, cut, wallIn, lift: D < 3 ? .14 : .26, foot: .22 - i * .02 });
       void inV;
       const { low, c } = solid(F, w.w.u0 - .06, w.w.u1 + .06, w.w.v0 - .06, w.w.v1 + .06); c.set(top); anchor(F, (w.w.u0 + w.w.u1) / 2, (w.w.v0 + w.w.v1) / 2, low);
+      if (set.terrace) {
+        const door = w.sides.filter(s => s.style === 'court').sort((a, b) => b.len - a.len)[0], m = door && F.p((door.a[0] + door.b[0]) / 2 + door.d[0] * 1.8, 0, (door.a[1] + door.b[1]) / 2 + door.d[1] * 1.8);
+        terrace(M, F, w.w, floor - i * .01, low, { front: door?.k, ground: m ? heightAt(m[0], m[2]) : low }); flyingEaves(M, F, w, eave, y1 + .2);
+      }
       for (const s of w.sides) {
         const L = s.len, P = k => [s.a[0] + (s.b[0] - s.a[0]) * k / L, s.a[1] + (s.b[1] - s.a[1]) * k / L], seed = p.H + i;
         const part = (s0, s1) => { if (s1 - s0 < .1) return; stone(M, F, P(s0), P(s1), low - .4, floor, s.d); side(M, F, P(s0), P(s1), s.d, floor, { style: s.style, base: p.base, seed, hw }); };
@@ -75,8 +97,9 @@ export function buildArea(name) {
         const at = Math.min(L - 1, Math.max(1, L * (p.H % 2 ? .3 : .7))), a = P(at - .85), e = P(at + .85), m = F.p((a[0] + e[0]) / 2 + s.d[0] * .6, 0, (a[1] + e[1]) / 2 + s.d[1] * .6), y = Math.min(floor, Math.max(low - .1, heightAt(m[0], m[2]) + .12));
         part(0, at - .85); part(at + .85, L); stone(M, F, a, e, low - .4, y, s.d); doorway(M, F, a, e, s.d, y, y1); report.gates++;
       }
-      // Under the wall plate: a timber beam closes the gap up to the rafters
-      M.fine = true; for (const s of w.sides) wall(M, F, s.a, s.b, y1, y1 + .3, s.d, 'plank', { m0: 2 }); M.fine = false;
+      // Under the wall plate: a timber beam closes the gap up to the rafters. It starts a little behind and below the wall top:
+      // the game stands each piece on the ground by itself, up to 3 cm apart, and light would show between them
+      M.fine = true; for (const s of w.sides) { const q = p => [p[0] - s.d[0] * .04, p[1] - s.d[1] * .04]; wall(M, F, q(s.a), q(s.b), y1 - .1, y1 + .36, s.d, 'plank', { m0: 2 }); } M.fine = false;
       if (area(w) > 42) far.push([area(w), ['b', r2((w.u0 + w.u1) / 2 * F.c - (w.v0 + w.v1) / 2 * F.s + F.x - ox), r2(low - oy), r2((w.u0 + w.u1) / 2 * F.s + (w.v0 + w.v1) / 2 * F.c + F.z - oz), r2(w.u1 - w.u0 - .6), r2(y1 + .6 - low), r2(w.v1 - w.v0 - .6), +(-F.a).toFixed(4), 0x50565c]]);
     });
     for (const q of p.runs) {
@@ -87,6 +110,7 @@ export function buildArea(name) {
       const g = P(mid), out = Math.atan2(-q.d[0], q.d[1]), G = new Frame(F.p(g[0], 0, g[1])[0], F.p(g[0], 0, g[1])[2], F.a + out); gateAt(G, 0, 0, { kind: q.gate, w: Math.min(1.8, ln - .5) });
     }
   }
+  M.bare = false;
   // Walls and gates that the area file draws by hand
   for (const q of A.walls ?? []) {
     const pts = q.line.map(toXZ), W = new Frame(0, 0, 0);

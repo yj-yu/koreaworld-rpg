@@ -165,7 +165,7 @@ assert.equal(catalog.batch, 'reusable-kr-caves-waterfalls');
 assert.equal(catalog.testFile, 'tests/reusable-kr-caves-waterfalls.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'caves-waterfalls.json: landmarks must be an array');
 // Sites with their own model are checked by tests/leveled-landmarks.mjs.
-const own = Object.values(catalog.own || {});
+const own = Object.values({ ...catalog.own, ...catalog.standalone });
 assert.equal(catalog.landmarks.length + own.length, 15, `caves-waterfalls.json: expected 15 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));

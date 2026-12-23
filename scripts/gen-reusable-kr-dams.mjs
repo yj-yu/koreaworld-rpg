@@ -1054,18 +1054,6 @@ const DAM_SITES = [
     scale: 1.00,
   },
   {
-    id: 'dam-yongdam',
-    variant: 'observatory',
-    name: '용담댐 물문화관',
-    enName: 'Yongdam Dam Water Culture Hall',
-    gu: '전북 진안군',
-    enGu: 'Jinan, Jeonbuk',
-    lat: 35.9445,
-    lon: 127.5262,
-    ry: -0.52,
-    scale: 1.00,
-  },
-  {
     id: 'dam-paldang',
     variant: 'eco',
     name: '팔당댐 전망대',

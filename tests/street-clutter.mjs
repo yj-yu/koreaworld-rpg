@@ -90,3 +90,27 @@ console.log('PASS street-clutter', { food: food.map(v => +v.toFixed(2)), shop: s
   for (const g of parts) assert.deepEqual(Object.keys(g.attributes), ['position', 'normal', 'uv', 'color']);
   console.log('PASS clutter parts', tris.join());
 }
+
+{
+  // One entrance is in the next tile. A tree, streetlight or shop there can
+  // propose the same spot as one beside the door itself.
+  const { porchTest } = await import('../public/props-ext/street-clutter.js');
+  const blocked = porchTest({ '0,0': { 81: { porch: [501, -.25, 6.5] }, 82: { height: 64 } },
+    '-1,0': { 0: { porch: [-31, 1, 2.55] } } });
+  assert.ok(blocked(499, 0, PART.xbanner));
+  assert.ok(blocked(-34, 1, PART.moto));
+  assert.ok(!blocked(-36, 1, PART.moto));
+  assert.ok(!blocked(508.4, -.25, PART.board));
+  assert.ok(blocked(508.4, -.25, PART.scooter, true));
+  assert.ok(!porchTest()(0, 0, PART.board));
+  // The centre alone would leave a wheel, a corner or a carton over the threshold.
+  for (const [part, mesh] of clutterParts(THREE).entries()) {
+    const p = mesh.attributes.position;
+    let span = 0;
+    for (let i = 0; i < p.count; i++) span = Math.max(span, Math.hypot(p.getX(i), p.getZ(i)));
+    if (part === PART.moto) span = 1;
+    assert.ok(blocked(507.5 + span - .001, -.25, part), 'part crosses entrance ' + part);
+    assert.ok(!blocked(507.5 + span + .1, -.25, part), 'outside entrance ' + part);
+    mesh.dispose();
+  }
+}

@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import * as THREE from 'three';
 import { ChunkCollider } from '../src/streamer.js';
-import { createAlleyLife, parkedIn, riser, wallKit, sideKit, mirrorSpot, cctvSpot, binSpots, keepSpots, segGrid, pip } from '../public/props-ext/alley-life.js';
+import { AC_BOXES, placeUnits, createAlleyLife, parkedIn, riser, wallKit, sideKit, mirrorSpot, cctvSpot, binSpots, keepSpots, segGrid, pip } from '../public/props-ext/alley-life.js';
+import { wallSigns } from '../public/props-ext/wall-signs.js';
 
 // Keep the coarse rejection in pkTile in sync with the actual alley
 // catalogue. An empty tile consists of just the eight byte header.
@@ -93,6 +94,40 @@ for (let seed = 0; seed < 400; seed++) {
 }
 assert.ok(pipes > 280 && pipes < 400, 'downpipes on most such houses ' + pipes);
 assert.ok(acs > 300 && acs < 700, 'about 0.4 units per upper floor ' + acs);
+// outdoor units and shop signs on the same wall (z = 12, facing +z): a unit under a name board or a projecting sign goes to the nearest free place, with
+// its brackets and pipes, or is left out; the others stay where they were
+{
+  let rev = 0, moved = 0, dropped = 0, stayed = 0;
+  const street = (rects, blades = []) => ({ signRev: ++rev, committedCount: 0, root: { children: [{ children: [{ userData: { rects, blades } }, { userData: {} }] }] } });
+  const board = [3, 12.1, 2.9, 3.9, 2.2, 0, 1], blade = [7, 12, 5.8, 7.2], signs = wallSigns(street(board, blade));
+  assert.ok(signs.hit(4.9, 12, 0, 1, 3.3, 4, .5) && !signs.hit(6, 12, 0, 1, 3.3, 4, .5) && !signs.hit(3, 12, 0, 1, 4, 5, .5) && !signs.hit(3, 14, 0, 1, 3.3, 4, .5), 'board');
+  assert.ok(signs.hit(7.5, 12, 0, 1, 6, 6.5, .5) && !signs.hit(7.8, 12, 0, 1, 6, 6.5, .5), 'projecting sign');
+  const far = wallSigns(street([21, 12, 3, 4, 20, 0, 1]));
+  assert.ok(far.hit(2, 12, 0, 1, 3, 4, .5) && !far.hit(.4, 12, 0, 1, 3, 4, .5), 'the end of a very long board');
+  for (let seed = 0; seed < 400; seed++) {
+    const K = wallKit(P, 13.3, 0, cls, () => false, seed, [], true), plain = wallKit(P, 13.3, 0, cls, () => false, seed, [], false);
+    if (!K?.units.length || K.units[0].nz < .9) continue;
+    assert.equal(K.filter(b => b[6] === 5).length, K.units.length);
+    assert.equal(K[K.length - K.units.length * AC_BOXES][6], 5, 'units come last');
+    assert.ok(plain.units.every((u, i) => u.moves.length === 0 && u.x === K.units[i].x && u.y === K.units[i].y), 'same places with and without a shop');
+    const hung = placeUnits(K.units, signs);
+    assert.deepEqual(placeUnits(K.units, signs), hung, 'same answer twice');
+    dropped += K.units.length - hung.length;
+    for (const [u, a, h] of hung) {
+      const x = u.x + a * u.ux, y = u.y + h;
+      assert.ok(x > .69 && x < 9.31 && y > 3 && y < 11 && Math.abs(a) + Math.abs(h) <= 7, 'still on the wall at an upper floor');
+      assert.ok(x + .4 < .8 || x - .4 > 5.2 || y - .1 > 3.9 || y + .6 < 2.9, 'clear of the board');
+      assert.ok(Math.abs(x - 7) > .5 || y - .1 > 7.2 || y + .6 < 5.8, 'clear of the projecting sign');
+      assert.ok(hung.every(([v, b, k]) => v === u || Math.abs(v.y + k - y) > .8 || Math.abs(v.x + b * v.ux - x) > .9), 'not on another unit');
+      if (a || h) moved++; else stayed++;
+    }
+    assert.equal(placeUnits(K.units, wallSigns(street([3, 12.1, 0, 14, 9, 0, 1]))).length, 0, 'a wall full of boards carries none');
+    assert.deepEqual(placeUnits(K.units, wallSigns(street([]))).map(q => [q[1], q[2]]), K.units.map(() => [0, 0]), 'no signs, nothing moves');
+    const [u] = K.units, [[, a, h]] = placeUnits([u], wallSigns(street([])), [[u.x + .3, u.y, u.z]]);
+    assert.ok(a || h, 'aside of a unit of another layer');
+  }
+  assert.ok(moved > 60 && stayed > moved && dropped < moved / 4, JSON.stringify({ moved, dropped, stayed }));
+}
 // a one storey house on the same alley: pipes, meter, flue and vent stay between the ground and the roof edge, hug the wall and keep off the window
 {
   const Q = [0, 6, 5, 6, 5, 12, 0, 12], seen = { riser: 0, flue: 0, vent: 0 };

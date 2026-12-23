@@ -1,0 +1,19 @@
+{
+  "id": "fport-yeosu-gukdong",
+  "kind": "landmark",
+  "name": "Yeosu Gukdong Port (여수 국동항)",
+  "files": [
+    "models/heroes/fport-yeosu-gukdong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.726228,
+    34.730299
+  ],
+  "notes": "Gukdong Port fishery building, Yeosu. Pages looked at for comparison only: https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=d3e94302-8730-40b6-873a-311748b6e81d (a distant harbour view), https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=ea3b652c-d25a-4a4b-bab3-4ab748683104 (the waterside park) and the listing https://www.ktriptips.com/kor/tourspot/2783148. None shows this building close up. The aerial picture confirms the mapped plan with its rounded west end, the tall block with a grey cap, a green and brown roof garden and a curved east end, the lower hall in front, the planted terrace, the sunk court with a curved white wall, and the long blue and white canopy over the quay; it shows no row of gables. The long shadow on the road shows that the west block is tall, but its four storeys and 18 m are estimated. Facade grid, doors, sign wording and the use as a fish landing hall are also estimated."
+}

@@ -57,6 +57,9 @@
     "memorial-tongyeong-hansan": "history-memorial-hall",
     "memorial-sancheong-hogukwon": "national-cemetery-gate"
   },
+  "standalone": {
+    "memorial-imsil-hogukwon": "national-cemetery-gate"
+  },
   "landmarks": [
     {
       "category": "memorials-peace",
@@ -120,70 +123,6 @@
       "i18n": {
         "국립대전현충원": "Daejeon National Cemetery",
         "대전 유성구": "Yuseong-gu, Daejeon"
-      }
-    },
-    {
-      "category": "memorials-peace",
-      "variant": "national-cemetery-gate",
-      "hero": {
-        "id": "memorial-imsil-hogukwon",
-        "name": "국립임실호국원",
-        "gu": "전북 임실군",
-        "lat": 35.53384,
-        "lon": 127.14451,
-        "h": 16,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 260.08,
-      "meta": {
-        "id": "memorial-imsil-hogukwon",
-        "r": 29,
-        "far": false,
-        "near": 1600,
-        "pre": 320,
-        "ev": 620,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.2,
-        "glb": "models/heroes/shared-kr-national-cemetery-gate.glb",
-        "ry": -0.25,
-        "scale": 1,
-        "coll": [
-          [
-            -19,
-            -4.5,
-            -7.5,
-            2.5,
-            16
-          ],
-          [
-            4.5,
-            19,
-            -7.5,
-            2.5,
-            16
-          ],
-          [
-            -2.2,
-            2.2,
-            6.5,
-            9.5,
-            2.4
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.53384,
-        127.14451,
-        28,
-        "기념공원 평화전망대 국립임실호국원"
-      ],
-      "i18n": {
-        "국립임실호국원": "Imsil National Cemetery",
-        "전북 임실군": "Imsil, Jeonbuk"
       }
     },
     {

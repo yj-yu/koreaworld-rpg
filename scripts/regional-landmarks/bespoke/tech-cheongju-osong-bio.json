@@ -1,0 +1,94 @@
+{
+ "hero": {
+  "id": "tech-cheongju-osong-bio",
+  "name": "청주 오송첨단의료복합단지",
+  "gu": "충북 청주시",
+  "lat": 36.633997,
+  "lon": 127.324856,
+  "h": 32.8,
+  "exclusionRadius": 58,
+  "exclusionOutline": [
+   [
+    -35.89,
+    -35.8
+   ],
+   [
+    57.14,
+    3.53
+   ],
+   [
+    42.57,
+    37.98
+   ],
+   [
+    -5.95,
+    19.2
+   ],
+   [
+    -24.37,
+    11.41
+   ],
+   [
+    -48.74,
+    -5.41
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 42.5,
+ "meta": {
+  "id": "tech-cheongju-osong-bio",
+  "r": 58,
+  "far": false,
+  "near": 1800,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/tech-cheongju-osong-bio.glb",
+  "ry": -0.4,
+  "coll": [
+   [
+    -45.9,
+    18.6,
+    -17.2,
+    12.6,
+    29.4
+   ],
+   [
+    -30,
+    18.6,
+    12.4,
+    15,
+    9
+   ],
+   [
+    18.6,
+    27.6,
+    -15,
+    12.6,
+    12.6
+   ],
+   [
+    27.6,
+    52.8,
+    -14.4,
+    7,
+    10.4
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.633997,
+  127.324856,
+  61,
+  "실제 건물 청주 오송첨단의료복합단지"
+ ],
+ "i18n": {
+  "청주 오송첨단의료복합단지": "Osong Advanced Medical Complex, Cheongju",
+  "충북 청주시": "Cheongju, Chungbuk"
+ }
+}

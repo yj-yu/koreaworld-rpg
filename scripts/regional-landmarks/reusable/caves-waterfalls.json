@@ -53,6 +53,10 @@
     "cave-uljin-seongnyugul": "natural-cave-entry",
     "waterfall-cheongsong-yongchu": "waterfall-deck"
   },
+  "standalone": {
+    "waterfall-seogwipo-jeongbang": "columnar-cliff-deck",
+    "cliff-seogwipo-daepo-jusangjeolli": "columnar-cliff-deck"
+  },
   "landmarks": [
     {
       "category": "caves-waterfalls",
@@ -482,63 +486,6 @@
     },
     {
       "category": "caves-waterfalls",
-      "variant": "columnar-cliff-deck",
-      "hero": {
-        "id": "waterfall-seogwipo-jeongbang",
-        "name": "서귀포 정방폭포 전망대",
-        "gu": "제주 서귀포시",
-        "lat": 33.24562,
-        "lon": 126.57135,
-        "h": 11.22,
-        "exclusionRadius": 20,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 29.36,
-      "meta": {
-        "id": "waterfall-seogwipo-jeongbang",
-        "r": 23,
-        "far": false,
-        "near": 1300,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.2,
-        "glb": "models/heroes/shared-kr-columnar-cliff-deck.glb",
-        "ry": 0.15,
-        "scale": 1.02,
-        "coll": [
-          [
-            -14.28,
-            -5.61,
-            2.04,
-            8.67,
-            6.32
-          ],
-          [
-            8.67,
-            15.3,
-            -8.67,
-            -2.55,
-            11.22
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        33.24562,
-        126.57135,
-        23,
-        "동굴 폭포 서귀포 정방폭포 전망대"
-      ],
-      "i18n": {
-        "서귀포 정방폭포 전망대": "Seogwipo Jeongbang Waterfall Observatory",
-        "제주 서귀포시": "Seogwipo, Jeju"
-      }
-    },
-    {
-      "category": "caves-waterfalls",
       "variant": "waterfall-deck",
       "hero": {
         "id": "waterfall-seogwipo-cheonjeyeon",
@@ -591,63 +538,6 @@
       ],
       "i18n": {
         "서귀포 천제연폭포 선임교 광장": "Seogwipo Cheonjeyeon Waterfall Seonimgyo Plaza",
-        "제주 서귀포시": "Seogwipo, Jeju"
-      }
-    },
-    {
-      "category": "caves-waterfalls",
-      "variant": "columnar-cliff-deck",
-      "hero": {
-        "id": "cliff-seogwipo-daepo-jusangjeolli",
-        "name": "서귀포 대포 주상절리대 전망대",
-        "gu": "제주 서귀포시",
-        "lat": 33.23842,
-        "lon": 126.42565,
-        "h": 11.55,
-        "exclusionRadius": 20,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 26.24,
-      "meta": {
-        "id": "cliff-seogwipo-daepo-jusangjeolli",
-        "r": 23,
-        "far": false,
-        "near": 1300,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.2,
-        "glb": "models/heroes/shared-kr-columnar-cliff-deck.glb",
-        "ry": 0.4,
-        "scale": 1.05,
-        "coll": [
-          [
-            -14.7,
-            -5.78,
-            2.1,
-            8.93,
-            6.51
-          ],
-          [
-            8.93,
-            15.75,
-            -8.93,
-            -2.63,
-            11.55
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        33.23842,
-        126.42565,
-        23,
-        "동굴 폭포 서귀포 대포 주상절리대 전망대"
-      ],
-      "i18n": {
-        "서귀포 대포 주상절리대 전망대": "Seogwipo Daepo Jusangjeolli Cliff Observatory",
         "제주 서귀포시": "Seogwipo, Jeju"
       }
     },

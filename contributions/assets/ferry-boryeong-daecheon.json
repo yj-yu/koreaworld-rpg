@@ -1,0 +1,19 @@
+{
+  "id": "ferry-boryeong-daecheon",
+  "kind": "landmark",
+  "name": "Daecheon Port Coastal Ferry Terminal (보령 대천항 연안여객선터미널)",
+  "files": [
+    "models/heroes/ferry-boryeong-daecheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.511658,
+    36.32722
+  ],
+  "notes": "Position, heading, outline, roof parts and roof colours compared with satellite imagery. On the mapped outline of 1,870 m2. Two sand coloured roofs either side of a glazed gap, the curved dark glass wall behind a green clerestory, the round glass wing with curved walls, the turned stair tower, the pale tail to the street, the porch place on a brick forecourt with two rings, and the half round steel corridors that lead over the quay follow the imagery. All heights (up to about 17 m), facades, windows, posts and the lettering are estimates. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=0ee80fb2-fb95-49e3-8fea-357a7b06fe5a): pale square stone panels with green glass, the canopy with a round belly and the name on it, the corner drum with two bands of windows under a roof sign and a glass lantern, and the quarter round glass field of the wing beside it are confirmed; their sizes and the exact place of the drum are estimates. The end of the pier corridor beyond the quay edge is left out. No logos."
+}

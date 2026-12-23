@@ -78,7 +78,7 @@ export const sites = [
   { tile:'-4_3', chunk:'-7_6', x:-3138.1, z:3304.95, dx:-17.2, dz:-31.1,
     before:'175763620325df46360ecb08fd637f97b1c979b0c7ac4174b63adbd509f335c7',
     // settle-lots (8d8e0a3dd) lowered 38 yard vertices elsewhere in this tile; none under this grade.
-    after:'e247bd86c463b82f9561888256dd416ab321c6f26c5ab345cc3cb815ec41ac44',
+    after:'bd5fa96930faf20761ebd11dde1a5514b5c4c8ca63f45d247e7488ed4a6976c7',
     profile:[
       [-143,12.35,-.035945],[-117,11.58,-.021724],[-92,11.15,0],[-69,11.45,.021141],
       [-45,12.82,.054810],[-32,13.51,.001620],[-20,13.52,0],[0,13.04,-.003692],
@@ -92,7 +92,7 @@ export const sites = [
     before:'a90f066bda1c90c615fd6f03cb1bfb1fd2414e7e70cd3e6f28c1620238a723b7',
     // settle-lots (8d8e0a3dd) lowered 375 yard vertices and estate lawn (f12693089) recovered 11 cells elsewhere in this tile;
     //   none under this grade.
-    after:'474a2e9d77122b74f76978a21ae5fbf641ac0aad9b01a373b2079a9679779d5e',
+    after:'f427ca08571afcf21bc434224fcaf2f7baa9c327c35a58a4f7fafc71accb17d7',
     profile:[
       [-190,22.8,0],[-150,22.6,-.009475],[-117,20.65,-.065273],[-85,18.32,-.07241],
       [-50,15.8,-.04223],[-32,15.23,0],[-20,15.28,.006587],[0,15.7,.02218],

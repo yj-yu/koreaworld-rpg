@@ -49,6 +49,9 @@
       ]
     }
   ],
+  "standalone": {
+    "garden-gwangju-hwanbyeokdang": "byeolseo-garden"
+  },
   "landmarks": [
     {
       "category": "historic-pavilions-gardens",
@@ -276,70 +279,6 @@
       "i18n": {
         "강릉 해운정": "Gangneung Haeunjeong Pavilion",
         "강원 강릉시": "Gangneung, Gangwon"
-      }
-    },
-    {
-      "category": "historic-pavilions-gardens",
-      "variant": "byeolseo-garden",
-      "hero": {
-        "id": "garden-gwangju-hwanbyeokdang",
-        "name": "광주 환벽당 원림",
-        "gu": "광주 북구",
-        "lat": 35.185949,
-        "lon": 127.003112,
-        "h": 9.2,
-        "exclusionRadius": 25,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 96.89,
-      "meta": {
-        "id": "garden-gwangju-hwanbyeokdang",
-        "r": 26,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.22,
-        "glb": "models/heroes/shared-kr-byeolseo-garden.glb",
-        "ry": 0.4,
-        "scale": 1,
-        "coll": [
-          [
-            -12.5,
-            -2.5,
-            -10.5,
-            -2.5,
-            9.2
-          ],
-          [
-            -16.5,
-            16.5,
-            -14,
-            -12.5,
-            2.8
-          ],
-          [
-            1,
-            12.6,
-            -6.6,
-            6.6,
-            1.1
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.185949,
-        127.003112,
-        27,
-        "별서원림 광주 환벽당 원림"
-      ],
-      "i18n": {
-        "광주 환벽당 원림": "Gwangju Hwanbyeokdang Garden Pavilion",
-        "광주 북구": "Buk-gu, Gwangju"
       }
     }
   ],

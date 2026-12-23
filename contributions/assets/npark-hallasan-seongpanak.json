@@ -1,0 +1,19 @@
+{
+  "id": "npark-hallasan-seongpanak",
+  "kind": "landmark",
+  "name": "Hallasan National Park Seongpanak Visitor Center (한라산 국립공원 성판악 탐방안내소)",
+  "files": [
+    "models/heroes/npark-hallasan-seongpanak.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.619281,
+    33.385074
+  ],
+  "notes": "Seongpanak visitor center, Hallasan National Park. Plan, triangular court, brown planted roof, lawn half, court stair, plant bay and the pitched north hall were read by eye from an aerial view, on the mapped position. A published photograph of the trailhead (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=fa7fa8d5-79b7-4586-ab77-3c0e73be91f7, looked at for comparison only) shows the rough basalt name stone and the row of four stone pillars with round plates; it does not show the building. https://www.ijejutoday.com/news/articleView.html?idxno=77290 reports the 2009 design competition and a plan for solar panels. No photograph of the walls was found: basalt facing, windows, fins, porch, panel layout, floor levels, heights, the lettering of the stone and the exact place of stone, pillars and gate are estimated."
+}

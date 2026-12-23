@@ -3,11 +3,20 @@
 // Run: node scripts/regional-landmarks/chungcheong/gongju-buyeo.mjs [id ...]
 import { createHeritageBuilder, addBox, addStonePodium, addZelkovaTree, addHongsalmun } from '../../lib/heritage-park-kit.mjs';
 import { WALL, GLASS, LIT, rect, ellipse, outward, inset, flat, prism, parapet, wallFrame, pane, rib, windows, windowsAll, lathe, tube, letters, stairs, flagpole, finishSite } from '../../lib/modern-kit.mjs';
+import { farFrom } from './far-from.mjs';
 
 const only = process.argv.slice(2), sites = {};
 const floor5 = b => Math.floor(b.rng() * 5);
 const { cos, sin, hypot, PI, max, min, round, abs } = Math;
 
+// Light version of the timber parts for the two large courts: what lies under an eave or against a wall gets no hidden faces.
+let light = false;
+const eaves = (b, f, u0, u1, y0, y1, d0, d1, hex, { ends = true, under = true } = {}) => { // rib() whose top is under a roof
+  if (!light) return rib(b, f, u0, u1, y0, y1, d0, d1, hex, { ends, under });
+  pane(b, f, u0, u1, y0, y1, d1, hex);
+  if (under) b.pushQuad(WALL, f.at(u0, y0, d1), f.at(u1, y0, d1), f.at(u1, y0, max(-.08, d0)), f.at(u0, y0, max(-.08, d0)), hex);
+  if (ends) for (const [u, s] of [[u0, 1], [u1, -1]]) { const c = [f.at(u, y0, d1), f.at(u, y0, max(-.08, d0)), f.at(u, y1, max(-.08, d0)), f.at(u, y1, d1)]; b.pushQuad(WALL, ...(s > 0 ? c : c.reverse()), hex); }
+};
 // ---- helpers --------------------------------------------------------------------------------------------------------
 // The same builder with everything pushed through it turned by a, scaled by k and moved to x, y, z.
 function at(b, x, z, a = 0, y = 0, k = 1) {
@@ -43,7 +52,7 @@ function skirt(b, { ex, ez, tx, tz, y0, y1, lift = .5, bow = .35, pitch = .62, s
       b.pushQuad(WALL, q(a), q(c), dn(C, t), dn(A, t), under[up]);
     }
   });
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) tube(b, [0, .3, .65, 1].map(v => [sx * (ex - (ex - tx) * v), Y(ex - (ex - tx) * v, v, ex, tx) + .1 + (v ? 0 : .1), sz * (ez - (ez - tz) * v)]), hipR, tile.ridge, { sides: 5 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) tube(b, [0, .3, .65, 1].map(v => [sx * (ex - (ex - tx) * v), Y(ex - (ex - tx) * v, v, ex, tx) + .1 + (v ? 0 : .1), sz * (ez - (ez - tz) * v)]), light ? hipR * 1.15 : hipR, tile.ridge, { sides: light ? 3 : 5 });
 }
 // Bird tail ridge end, facing +x or -x.
 function chimi(b, x, y, h, s, hex = '#40464a') {
@@ -66,9 +75,9 @@ function gabled(b, { gx, gz, y1, yR, pitch = .62, segs = 2, over = .5, gable = '
     const x = s * gx, G = [[x, y(gx, 0) - .15, gz], [x, y(gx, .5) - .1, gz / 2], [x, yR - .05, 0], [x, y(gx, .5) - .1, -gz / 2], [x, y(gx, 0) - .15, -gz]], m = [x, y1, 0];
     for (let i = 0; i < 4; i++) b.pushTri(WALL, m, ...(s > 0 ? [G[i], G[i + 1]] : [G[i + 1], G[i]]), gable);
     for (const q of [1, -1]) { // barge board under the tile edge, both faces
-      const E = [0, .5, 1].map(v => [s * X, y(X, v), q * gz * (1 - v)]);
-      for (let i = 0; i < 2; i++) { const [a, c] = [E[i], E[i + 1]], lo = p => [p[0], p[1] - .42, p[2]]; b.pushQuad(WALL, lo(a), lo(c), c, a, barge); b.pushQuad(WALL, lo(c), lo(a), a, c, barge); }
-      tube(b, E.map(p => [p[0] - s * .25, p[1] + .1, p[2]]), .15, tile.ridge, { sides: 5 });
+      const E = (light && segs === 1 ? [0, 1] : [0, .5, 1]).map(v => [s * X, y(X, v), q * gz * (1 - v)]); // straight tiles, straight board
+      for (let i = 0; i + 1 < E.length; i++) { const [a, c] = [E[i], E[i + 1]], lo = p => [p[0], p[1] - .42, p[2]]; b.pushQuad(WALL, lo(a), lo(c), c, a, barge); if (!light) b.pushQuad(WALL, lo(c), lo(a), a, c, barge); }
+      tube(b, E.map(p => [p[0] - s * .25, p[1] + .1, p[2]]), light ? .18 : .15, tile.ridge, { sides: light ? 3 : 5 });
     }
   }
   const h = .2 + .22 * end;
@@ -88,12 +97,13 @@ const RED = '#8d3a2b', GREEN = '#3c6b5a', LIME = '#ded6c4', PINK = '#d9b5a3', GA
 function bays(b, p, q, kinds, y0, y1, { r = .2, red = RED, wide = 1, cols = true, lit = .4, brackets = 0, bars = 7, fine = 3, sides = 6, lite = false, slim = false, first = true, plaster = LIME, sill = .36 } = {}) {
   const f = wallFrame(p, q), n = kinds.length, mid = (n - 1) / 2, W = [...kinds].map((_, i) => (i === mid ? wide : 1)), sum = W.reduce((a, c) => a + c, 0), U = [0];
   W.forEach(w => U.push(U.at(-1) + w / sum * f.L));
-  if (cols) U.forEach((u, i) => { if (i < n && (i || first)) { const c = f.at(u, 0, 0); lathe(b, c[0], c[2], [[r * 1.08, y0], [r * .9, y1]], red, { sides }); } });
-  rib(b, f, 0, f.L, y1 - .38, y1, -.12, .12, red, { ends: false }); rib(b, f, -.2, f.L + .2, y1 - .08, y1 + .1, -.2, .2, GREEN);
+  if (cols) U.forEach((u, i) => { if (i < n && (i || first)) { const c = f.at(u, 0, 0), o = f.at(u, 0, 1), a = Math.atan2(o[2] - c[2], o[0] - c[0]), back = light && i && kinds[i - 1] !== 'o' && kinds[i] !== 'o'; // half a column where walls join it
+    lathe(b, c[0], c[2], [[r * 1.08, y0], [r * .9, y1]], red, back ? { sides: 3, a0: a - PI / 2 - .42, a1: a + PI / 2 + .42 } : { sides }); } });
+  eaves(b, f, 0, f.L, y1 - .38, y1, -.12, .12, red, { ends: false }); eaves(b, f, -.2, f.L + .2, y1 - .08, y1 + .1, -.2, .2, GREEN);
   [...kinds].forEach((k, i) => {
     const a = U[i] + r * .7, c = U[i + 1] - r * .7, w = c - a, top = y1 - .38;
     if (k === 'o') return;
-    rib(b, f, a, c, y0, y0 + .22, -.1, .1, red, { ends: false, under: false });
+    if (light) pane(b, f, a, c, y0, y0 + .22, -.06, red); else rib(b, f, a, c, y0, y0 + .22, -.1, .1, red, { ends: false, under: false });
     if (k === 'd') {
       const m = max(2, round(w / (lite ? 1.5 : 1))), t = top - (top - y0 > 4 ? 1.1 : .5); // leaves under a lattice transom
       pane(b, f, a, c, y0 + .22, top, -.06, red);
@@ -111,9 +121,9 @@ function bays(b, p, q, kinds, y0, y1, { r = .2, red = RED, wide = 1, cols = true
     }
   });
   if (brackets) { // plaster band with the Baekje inverted V struts, block brackets over the columns
-    const h = brackets; pane(b, f, 0, f.L, y1 + .1, y1 + h + .25, -.05, plaster); rib(b, f, 0, f.L, y1 + h - .12, y1 + h + .12, -.05, .16, red, { ends: false });
+    const h = brackets; pane(b, f, 0, f.L, y1 + .1, y1 + h + .25, -.05, plaster); eaves(b, f, 0, f.L, y1 + h - .12, y1 + h + .12, -.05, .16, red, { ends: false });
     U.forEach((u, i) => {
-      if (i || first) { rib(b, f, u - .16, u + .16, y1 + .1, y1 + h * .55, -.05, .45, GREEN, { under: !lite }); if (lite || slim) { if (slim) rib(b, f, u - .14, u + .14, y1 + h * .55, y1 + h, -.05, .95, red); return; } rib(b, f, u - .55, u + .55, y1 + h * .32, y1 + h * .6, -.05, .3, red); rib(b, f, u - .14, u + .14, y1 + h * .55, y1 + h, -.05, .95, red); }
+      if (i || first) { eaves(b, f, u - .16, u + .16, y1 + .1, y1 + h * .55, -.05, .45, GREEN, { under: !lite }); if (lite || slim) { if (slim) eaves(b, f, u - .14, u + .14, y1 + h * .55, y1 + h, -.05, .95, red); return; } eaves(b, f, u - .55, u + .55, y1 + h * .32, y1 + h * .6, -.05, .3, red); eaves(b, f, u - .14, u + .14, y1 + h * .55, y1 + h, -.05, .95, red); }
       if (i < n) { const m = (u + U[i + 1]) / 2, w = min(.8, (U[i + 1] - u) * .28), t = y1 + h - .12, o = .02;
         for (const s of [-1, 1]) { const A = [f.at(m + s * w, y1 + .1, o), f.at(m + s * (w - .24), y1 + .1, o), f.at(m - s * .02, t, o), f.at(m + s * .2, t, o)]; b.pushQuad(WALL, ...(s > 0 ? [A[0], A[1], A[2], A[3]] : [A[1], A[0], A[3], A[2]]), red); }
       }
@@ -145,44 +155,54 @@ function gallery(b, L, D, { y0 = .4, y1 = 3.2, yR = 5.6, back = true, pitch = 3,
   if (!open) wall([-hx, hz - .3], [hx, hz - .3]);
   gabled(b, { gx: hx - .3, gz: hz + over, y1: y1 + .05, yR, pitch, segs: 1, over: .3, end, soffit: over, gable: GABLE, tile: CALM });
 }
+// addStonePodium with steps drawn as treads and risers between the cheeks, without the faces inside the stone.
+function podium(b, { stairs: S, ...o }) {
+  addStonePodium(b, { ...o, stairs: [] });
+  for (const { side, offset, width, steps, run } of S) {
+    const turn = 'SENW'.indexOf(side) * PI / 2, w = width / 2, h = o.height, g = at(b, 0, 0, turn), d = side === 'S' || side === 'N' ? o.halfZ : o.halfX, x = side === 'N' || side === 'E' ? -offset : offset, q = (...p) => g.pushQuad(WALL, ...p);
+    for (let i = 0; i < steps; i++) { const y = h * (1 - i / steps), Y = h * (1 - (i + 1) / steps), z = d + run * i / steps, Z = d + run * (i + 1) / steps, hex = i % 2 ? '#b2aca0' : '#c8c2b6'; q([x - w, y, Z], [x + w, y, Z], [x + w, y, z], [x - w, y, z], hex); q([x - w, Y, Z], [x + w, Y, Z], [x + w, y, Z], [x - w, y, Z], hex); }
+    for (const s of [-1, 1]) { const c = x + s * (w + .11); addBox(g, c - .11, c + .11, 0, h + .18, d, d + run / 2, '#c8c2b6'); addBox(g, c - .11, c + .11, 0, h * .58, d + run / 2, d + run, '#c8c2b6'); }
+  }
+}
 const stonePath = (b, x0, x1, z0, z1, y = .06) => { addBox(b, x0, x1, -3, y, z0, z1, '#b3aa99'); };
 
 // ---- Baekje Cultural Land -------------------------------------------------------------------------------------------
 const SRC_BJ = 'Sources: https://www.wikitree.co.kr/articles/1126487 (five storeys, 38 m, first rebuilt Baekje wooden pagoda, painted timber and tiled roofs) and https://www.chungnam.go.kr/cnportal/main/contents.do?menuNo=500248 (parts of the complex).';
 
 sites['buyeo-baekje-neungsa'] = async () => {
+  light = true;
   const raw = createHeritageBuilder({ seed: 38, emissive: [.8, .55, .25] }), b = at(raw, 2.6, 4.4), c0 = raw;
   // Pagoda: square, three bays a side, five diminishing tiers and a tall bronze finial.
-  addStonePodium(b, { halfX: 6.2, halfZ: 6.2, height: 1.3, skirtDepth: 5, stairs: ['S', 'N', 'E', 'W'].map(side => ({ side, offset: 0, width: 2.6, steps: 6, run: 1.8 })) });
+  podium(b, { halfX: 6.2, halfZ: 6.2, height: 1.3, skirtDepth: 5, stairs: ['S', 'N', 'E', 'W'].map(side => ({ side, offset: 0, width: 2.6, steps: 6, run: 1.8 })) });
   let y = 1.3; const T = [[3.65, 7.4, 3.3], [3.35, 6.6, 2.35], [2.95, 6.05, 2.2], [2.6, 5.4, 2.05], [2.25, 4.95, 1.9]];
   T.forEach(([h, e, H], i) => {
-    if (i) { for (const [p, q] of [[[-h - .75, h + .75], [h + .75, h + .75]], [[h + .75, h + .75], [h + .75, -h - .75]], [[h + .75, -h - .75], [-h - .75, -h - .75]], [[-h - .75, -h - .75], [-h - .75, h + .75]]]) { const f = wallFrame(q, p); rib(b, f, 0, f.L, y + .0, y + .14, -.7, 0, RED); for (const k of [.45, .8]) rib(b, f, 0, f.L, y + k, y + k + .09, -.05, .05, RED); for (let j = 0; j <= 6; j++) pane(b, f, f.L * j / 6 - .06, f.L * j / 6 + .06, y, y + .95, .06, GREEN); } }
+    if (i) { for (const [p, q] of [[[-h - .75, h + .75], [h + .75, h + .75]], [[h + .75, h + .75], [h + .75, -h - .75]], [[h + .75, -h - .75], [-h - .75, -h - .75]], [[-h - .75, -h - .75], [-h - .75, h + .75]]]) { const f = wallFrame(q, p); rib(b, f, 0, f.L, y + .0, y + .14, -.7, 0, RED, { ends: false }); for (const k of [.45, .8]) rib(b, f, 0, f.L, y + k, y + k + .09, -.05, .05, RED, { ends: false, under: false }); for (let j = 0; j <= 6; j++) pane(b, f, f.L * j / 6 - .06, f.L * j / 6 + .06, y, y + .95, .06, GREEN); } }
     walls(b, h, h, y, y + H, ['wdw', 'wdw', 'wdw', 'wdw'], { r: .2, brackets: 1.15, wide: 1.25, lit: .3, plaster: '#5f4335', slim: i > 0, bars: i ? 3 : 6, fine: i ? 1 : 3, sides: i ? 5 : 6 });
     const ye = y + H + 1.0, nx = T[i + 1], top = i < 4 ? nx[0] + .75 : .55, rise = i < 4 ? 1.75 : 3.1;
-    skirt(b, { ex: e, ez: e, tx: top, tz: top, y0: ye, y1: ye + rise, lift: .42, hx: h, hz: h, pitch: 1.1, segs: 2, bow: .3, tile: CALM });
+    skirt(b, { ex: e, ez: e, tx: top, tz: top, y0: ye, y1: ye + rise, lift: .42, hx: h, hz: h, pitch: 1.3, segs: 2, bow: .3, tile: CALM });
     y = ye + rise - (i < 4 ? .1 : 0);
   });
   const br = '#bd9740', fin = 38 - y;
   addBox(b, -.62, .62, y - .1, y + .55, -.62, .62, br);
   lathe(b, 0, 0, [[.62, y + .55], [.55, y + .95], [.2, y + 1.2]], br, { sides: 12 });
   tube(b, [[0, y + 1, 0], [0, 38, 0]], .1, br, { sides: 6 });
-  for (let i = 0; i < 9; i++) { const Y = y + 1.55 + i * (fin - 4.6) / 9, r = .72 - i * .045; lathe(b, 0, 0, [[r - .16, Y], [r, Y], [r, Y + .16], [r - .16, Y + .16]], br, { sides: 8 }); for (const a of [0, PI / 2]) b.pushQuad(WALL, [-r * cos(a), Y + .1, -r * sin(a)], [r * cos(a), Y + .1, r * sin(a)], [r * cos(a), Y + .02, r * sin(a)], [-r * cos(a), Y + .02, -r * sin(a)], br); }
+  for (let i = 0; i < 9; i++) { const Y = y + 1.55 + i * (fin - 4.6) / 9, r = .72 - i * .045; lathe(b, 0, 0, [[r - .16, Y], [r, Y], [r, Y + .16]], br, { sides: 8 }); for (const a of [0, PI / 2]) b.pushQuad(WALL, [-r * cos(a), Y + .1, -r * sin(a)], [r * cos(a), Y + .1, r * sin(a)], [r * cos(a), Y + .02, r * sin(a)], [-r * cos(a), Y + .02, -r * sin(a)], br); }
   for (const a of [0, PI / 2]) for (const s of [0, PI]) { const c = cos(a + s), d = sin(a + s), Y = 38 - 2.9; for (const w of [1, -1]) b.pushQuad(WALL, ...(w > 0 ? [[.05 * c, Y, .05 * d], [.62 * c, Y + .5, .62 * d], [.4 * c, Y + 1.5, .4 * d], [.05 * c, Y + 1.2, .05 * d]] : [[.05 * c, Y + 1.2, .05 * d], [.4 * c, Y + 1.5, .4 * d], [.62 * c, Y + .5, .62 * d], [.05 * c, Y, .05 * d]]), br); }
   lathe(b, 0, 0, [[.05, 38 - 1], [.26, 38 - .75], [.05, 38 - .4]], '#d0aa50', { sides: 8 });
   // Main hall behind, two tiered roof look kept to one roof on the mapped 22 x 18 m outline.
   { const h = at(c0, 2.4, -19.8, 0, 1.3);
-    addStonePodium(h, { halfX: 11, halfZ: 8.4, height: 1.4, skirtDepth: 5, stairs: [{ side: 'S', offset: 0, width: 3.4, steps: 6, run: 1.8 }] });
+    podium(h, { halfX: 11, halfZ: 8.4, height: 1.4, skirtDepth: 5, stairs: [{ side: 'S', offset: 0, width: 3.4, steps: 6, run: 1.8 }] });
     walls(h, 8.6, 6, 1.4, 5.4, ['wdddw', 'pwp', 'ppdpp', 'pwp'], { r: .26, brackets: 1.3, wide: 1.15, fine: 2, bars: 5, sides: 5 });
     paljak(h, { ex: 11.2, ez: 8.7, gx: 7.2, y0: 6.5, yR: 12.6, lift: .6, hx: 8.6, hz: 6, pitch: 1.6, segs: 2, end: 1.5, tile: CALM }); }
   { const g = at(c0, 2, 19.6); // middle gate, open passage
-    addStonePodium(g, { halfX: 6, halfZ: 3.7, height: .7, skirtDepth: 5, stairs: [{ side: 'S', offset: 0, width: 3.6, steps: 3, run: .9 }, { side: 'N', offset: 0, width: 3.6, steps: 3, run: .9 }] });
+    podium(g, { halfX: 6, halfZ: 3.7, height: .7, skirtDepth: 5, stairs: [{ side: 'S', offset: 0, width: 3.6, steps: 3, run: .9 }, { side: 'N', offset: 0, width: 3.6, steps: 3, run: .9 }] });
     walls(g, 4.7, 2.5, .7, 4.1, ['ooo', 'pp', 'ooo', 'pp'], { r: .22, brackets: .8, wide: 1.2, sides: 5 });
     for (const s of [-1, 1]) { addBox(g, s * 1.75 - .1, s * 1.75 + .1, .7, 3.8, -.15, .15, RED); addBox(g, s * 1.75, s * 4.6, .7, 3.8, -.08, .08, RED); addBox(g, s * 1.62 - .06, s * 1.62 + .06, .9, 3.5, -.2, -1.7, '#8d3a2b'); }
     addBox(g, -4.7, 4.7, 3.7, 4.4, -.1, .1, LIME, 0, { bottom: true });
     gabled(g, { gx: 5.2, gz: 4.1, y1: 4.75, yR: 7.9, over: .8, end: 1, segs: 1, soffit: 1.5, gable: GABLE, tile: CALM }); }
   // Lecture hall and the two side halls at the back, galleries round the court.
   { const h = at(c0, .8, -52.3, 0, 3.1); // mapped 39 x 16.5 m
-    addStonePodium(h, { halfX: 19, halfZ: 7.9, height: 1.2, skirtDepth: 6, stairs: [-8, 8].map(offset => ({ side: 'S', offset, width: 3, steps: 5, run: 1.6 })) });
+    podium(h, { halfX: 19, halfZ: 7.9, height: 1.2, skirtDepth: 6, stairs: [-8, 8].map(offset => ({ side: 'S', offset, width: 3, steps: 5, run: 1.6 })) });
     walls(h, 16.6, 5.4, 1.2, 4.8, ['pdpdpdp', 'pp', 'pppp', 'pp'], { r: .22, brackets: 1, fine: 1, sides: 4, lite: true });
     paljak(h, { ex: 19.2, ez: 8.1, gx: 15, y0: 5.6, yR: 11.2, lift: .5, hx: 16.6, hz: 5.4, pitch: 2.4, segs: 2, end: 1.3, tile: CALM }); }
   // Long halls on both sides at the back and the two halls that flank the lecture hall (w, d wall half sizes, ridge along the long side).
@@ -193,10 +213,12 @@ sites['buyeo-baekje-neungsa'] = async () => {
   for (const [x, z, L, a, y] of [[-22, 19, 34.6, PI, 1.2], [24.4, 19, 32.2, PI, .9], [-25.6, -4.4, 39, PI / 2, 1.8], [26.2, -4.4, 39, -PI / 2, 1.2]]) gallery(at(c0, x, z, a, y), L, 5.4, { over: 1.2 });
   gallery(at(c0, -34.4, -14.8, 0, 2.8), 10, 4.2, { over: 1, open: false });
   stonePath(b, -1.8, 1.8, 8.2, 11.4); 
+  light = false;
   await finishSite(raw, { id: 'buyeo-baekje-neungsa', name: '백제문화단지 능사 오층목탑', en: 'Baekje Cultural Land, Neungsa Five-Storey Wooden Pagoda', gu: '충남 부여군', enGu: 'Buyeo, Chungnam',
     lat: 36.307531, lon: 126.908194, ry: 0, maxTris: 18000, footprint: [[-40, 24], [-40, 14.5], [-30.5, 14.5], [-30.5, -11], [-40.5, -11], [-40.5, -47], [-37, -47], [-37, -62.5], [33.5, -62.5], [33.5, -47], [38, -47], [38, -23], [31, -23], [31, 14.5], [41.5, 14.5], [41.5, 24]],
     coll: [[-3.6, 8.8, -1.8, 10.6, 8], [-8.6, 13.4, -28.2, -11.4, 9], [-18.2, 19.8, -60.2, -44.4, 8], [-4, .2, 17.1, 22.1, 5], [3.8, 8, 17.1, 22.1, 5], [-39.3, -4, 16.4, 21.8, 4], [8, 40.5, 16.4, 21.8, 4], [-28.3, -23, -24, 15, 4], [23.6, 28.9, -24, 15, 4], [-34.2, -23.4, -44.2, -25.4, 6], [23.6, 34.4, -44, -25.2, 6], [-34.6, -19.8, -59.5, -49.7, 7], [21.4, 31.4, -58.6, -49.4, 7]],
     notes: `Rebuilt royal temple of Baekje. Documented: five storeys, three by three bays, 38 m to the top of the finial (37.5 m and a 16 pyeong ground floor in https://koreascience.kr/article/CFKO201230533391414.pdf), projecting lever brackets. Plan sizes and places of the pagoda, main hall, middle gate, lecture hall, side halls and galleries follow the mapped outlines, position and roof plan compared with satellite imagery, the front with its pink panels, wide barred windows and dark pagoda with photographs on Wikimedia Commons. Fronts compared with public photographs of the palace beside it (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=d99b97eb-60e3-4341-9160-3d50a868a2f9), whose corridors have the same dark tiles, pink panels and pale barred windows. Tier heights, bay counts, brackets, finial parts and the heights of the other halls are estimates. ${SRC_BJ}` });
+  farFrom('buyeo-baekje-neungsa', 330);
 };
 
 sites['buyeo-baekje-jeongyangmun'] = async () => {
@@ -225,6 +247,7 @@ sites['buyeo-baekje-jeongyangmun'] = async () => {
 
 // Throne hall court: hall on two terraces, inner gate, galleries stepping down the slope.
 sites['buyeo-baekje-cheonjeongjeon'] = async () => {
+  light = true;
   const b = createHeritageBuilder({ seed: 9, emissive: [.8, .55, .25] });
   // Closed corridor along x, wall and barred windows on the -z side, posts on the +z side. o: also the +z side is walled.
   const corridor = (g, L, D = 9, o = false) => {
@@ -239,7 +262,7 @@ sites['buyeo-baekje-cheonjeongjeon'] = async () => {
   };
   // Hall on a stone base: hx, hz wall half sizes, ex, ez eave half sizes.
   const hall = (x, z, y, hx, hz, ex, ez, front, side, yR) => { const h = at(b, x, z, 0, y);
-    addStonePodium(h, { halfX: hx + 1.8, halfZ: hz + 1.8, height: 1.2, skirtDepth: 5, stairs: [{ side: 'S', offset: 0, width: 4.6, steps: 4, run: 1.6 }] });
+    podium(h, { halfX: hx + 1.8, halfZ: hz + 1.8, height: 1.2, skirtDepth: 5, stairs: [{ side: 'S', offset: 0, width: 4.6, steps: 4, run: 1.6 }] });
     const o = { r: .24, fine: 1, bars: 3, sides: 4, lite: true, wide: 1.15 }; bays(h, [hx, hz], [-hx, hz], front, 1.2, 5, { ...o, brackets: 1 });
     for (const [p, q, k] of [[[hx, -hz], [hx, hz], side], [[-hx, -hz], [hx, -hz], 'pppp'], [[-hx, hz], [-hx, -hz], side]]) { bays(h, p, q, k, 1.2, 5, o); pane(h, wallFrame(p, q), 0, hypot(q[0] - p[0], q[1] - p[1]), 5, 6.4, -.05, LIME); } paljak(h, { ex, ez, gx: ex - 4.2, y0: 6, yR, lift: .55, hx, hz, pitch: 3.6, segs: 2, end: 1.3, tile: CALM }); };
   // Gate: open middle bays, pink plastered end bays. The big one (five bays) stands on a high pale base with three flights of steps.
@@ -254,7 +277,7 @@ sites['buyeo-baekje-cheonjeongjeon'] = async () => {
   // Throne hall in two tiers on stone terraces.
   addBox(b, -17.5, 17.5, -7, .3, -11.5, 12.7, '#a9a294'); addBox(b, -17.8, 17.8, .05, .32, -11.8, 13, '#c0b9ab');
   stairs(b, -5.4, 5.4, 13, -2.2, .32, '#c4beb2');
-  { const h = at(b, 0, 0, 0, .3); addStonePodium(h, { halfX: 14.6, halfZ: 9.6, height: 1.6, skirtDepth: .2, stairs: [{ side: 'S', offset: 0, width: 10.4, steps: 8, run: 2.2 }] });
+  { const h = at(b, 0, 0, 0, .3); podium(h, { halfX: 14.6, halfZ: 9.6, height: 1.6, skirtDepth: .2, stairs: [{ side: 'S', offset: 0, width: 10.4, steps: 8, run: 2.2 }] });
     for (const s of [-1, 1]) { const f = wallFrame(...(s > 0 ? [[14.4, 9.4], [5.4, 9.4]] : [[-5.4, 9.4], [-14.4, 9.4]])); for (const y of [2, 2.42]) rib(h, f, 0, f.L, y, y + .1, -.05, .05, RED); for (let i = 0; i <= 5; i++) { const u = max(.07, min(f.L - .07, f.L * i / 5)); rib(h, f, u - .07, u + .07, 1.6, 2.65, -.07, .07, RED, { under: false }); } }
     walls(h, 12.4, 6.9, 1.6, 6.3, ['wwdddww', 'pwp', 'ppdddpp', 'pwp'], { plaster: PINK, sill: .56, r: .32, brackets: 1.35, wide: 1.2, fine: 2, bars: 4, sides: 5, lite: true });
     skirt(h, { ex: 15.6, ez: 10.1, tx: 11.2, tz: 5.8, y0: 7.4, y1: 9.5, lift: .7, hx: 12.4, hz: 6.9, pitch: 1.8, segs: 2, tile: CALM });
@@ -272,10 +295,12 @@ sites['buyeo-baekje-cheonjeongjeon'] = async () => {
   }
   const C = []; for (const s of [-1, 1]) { const m = (x0, x1, z0, z1, h) => C.push([min(s * x0, s * x1), max(s * x0, s * x1), z0, z1, h]);
     m(84, 84.8, -20, 64, 5); m(26.6, 36, -20, 54, 5); m(36, 49, -20, -10, 6); m(60.6, 84, -20, -10, 6); m(36, 49, 54.6, 64.2, 1); m(60.6, 84, 54.6, 64.2, 1); m(9.2, 36, 54.6, 64.2, 1); m(15, 27, -5.5, 2.5, 5); m(41.3, 67.7, 1.5, 15.1, 10); m(s < 0 ? 47 : 45.2, s < 0 ? 65 : 63.2, 30.2, 43.6, 6); }
+  light = false;
   await finishSite(b, { id: 'buyeo-baekje-cheonjeongjeon', name: '백제문화단지 천정전', en: 'Baekje Cultural Land, Cheonjeongjeon Throne Hall', gu: '충남 부여군', enGu: 'Buyeo, Chungnam',
     lat: 36.307406, lon: 126.906608, ry: 0, near: 2200, footprint: rect(-87.5, 87.5, -23, 67.5),
     coll: [[-17.8, 17.8, -11.8, 13, .35], [-14.6, 14.6, -9.6, 9.6, 1.95], [-12.6, 12.6, -7.1, 7.1, 14], ...C],
     notes: `Main hall of the rebuilt Sabi palace with its inner gate, closed corridors and the east and west side courts with two halls each. Places and plan sizes follow the mapped outlines (main hall roof 31 x 20 m), position and roof plan compared with satellite imagery. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=d99b97eb-60e3-4341-9160-3d50a868a2f9): the inner gate with its two dark tiled tiers, low upper storey behind a red rail with pale lattice, five bays with pink plastered ends, high pale base with a wide flight of steps, and the corridors with pink panels under pale barred windows. The main hall (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=3b180fba-8a23-455c-8a0b-647cedddb328): two tiers with a red rail between them, seven bays, three door bays in the middle, pink ends with high green barred windows, one wide flight of steps and a red rail on the pale base. Bay counts of the side halls, heights, terraces and brackets are estimates, the real board is lettered in Chinese characters. The corridors step down with the slope of the elevation data. ${SRC_BJ}` });
+  farFrom('buyeo-baekje-cheonjeongjeon', 310);
 };
 
 // ---- Gongju Jungdong cathedral --------------------------------------------------------------------------------------

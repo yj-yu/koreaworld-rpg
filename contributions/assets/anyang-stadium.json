@@ -1,0 +1,19 @@
+{
+  "id": "anyang-stadium",
+  "kind": "landmark",
+  "name": "Anyang Sports Complex (안양종합운동장)",
+  "files": [
+    "models/heroes/anyang-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.947122,
+    37.405228
+  ],
+  "notes": "Original Blender model of the main stadium, the gymnasium and the ice rink. Outlines, pitch and turn from OpenStreetMap contributors via Overture Maps (ODbL). From Esri World Imagery (viewed only, corrected for its lean): the single cream roof over the east stand, the narrow bowl with seat colours by block, stair mouths, the field set north of the middle, dark temporary stands on three sides, the ridged silver oval roof of the gymnasium with its white pipe ring, the sand field above the ice rink and the leaf shaped entrance house. Opening in 1986, gymnasium of 2000 and seat numbers from https://en.wikipedia.org/wiki/Anyang_Sports_Complex. Pitch of 105 by 75 m, eight lane track, 3,905 temporary and 15,234 fixed seats from the operator (https://www.auc.or.kr/aysc/contents/view?contentsNo=174&menuLevel=2&menuNo=80). Oval gymnasium in glass with exposed pipe trusses from its architect (https://www.archilovers.com/projects/264332/anyang-gymnasium-ice-rink.html). Not compared with ground photographs. Reading the sand field as the roof of the rink, all heights, trusses, facades, score board, entrances and the raised field level are estimates (est 1, approxDims, approxFacade). Track and pitch are drawn by the generator of the Goyang Stadium model. Generated via scripts/blender/gen_hero_anyang_stadium.py with vertex-coloured finishes, no copied imagery or logos."
+}

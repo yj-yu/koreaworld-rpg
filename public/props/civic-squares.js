@@ -12,6 +12,8 @@
 // the chunk of the square's middle. No collider, no light. Left out: a water tile in a chunk building; a column or step on a road
 export const RIM_W = 0.6, RIM_H = 0.55, WATER = 2, JET_H = 3.2, JETS = 12, SMALL_H = 1.4, JET_R = 0.55, PORTICO = 0.6, COL_STEP = 3.2, COL_OUT = 2.4, COL_H = 7.2, SINK = 0.3;
 import { CIVIC_SQUARES } from './civic-squares-data.js';
+// Squares whose hall is a landmark with its own model (gwangju-old-provincial-office): only the fountain is drawn here.
+export const HALL_OWN = new Set(['gwangju-518']);
 
 export const mid = P => { let x = 0, z = 0; for (let i = 0; i < P.length; i += 2) { x += P[i]; z += P[i + 1]; } return [x / (P.length / 2), z / (P.length / 2)]; };
 const pipR = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) c = !c; return c; };
@@ -32,7 +34,7 @@ export function make(L) {
   const isKr = (o, tx, tz) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   const inC = (x, z, tx, tz) => Mfloor(x / 500) === tx && Mfloor(z / 500) === tz;
   // one chunk -> { boxes: [{ x, y, z, yaw, s, col }], round: [...], pool of the fountain }, record civicSteps.last
-  function* civicSteps({ tx, tz, bAt, rd, H, X = CIVIC_SQUARES }) {
+  function* civicSteps({ tx, tz, bAt, rd, H, X = CIVIC_SQUARES, hallOwn = HALL_OWN }) {
     const boxes = [], round = [], st = { rim: 0, water: 0, jets: 0, columns: 0, steps: 0, skipped: 0 };
     let pool = null; // [x, water level, z, mean radius]
     const inB = (x, z) => bAt(x, z).some(o => isBldg(o) && o.pts && pip(x, z, o.pts));
@@ -57,6 +59,7 @@ export function make(L) {
       }
       pool = [fx, top - 0.15, fz, fr]; st.jets += 1 + JETS;
       // hall front
+      if (hallOwn.has(row[0])) continue;
       const [ax, az, , , FL, ux, uz, nx, nz] = frontOf(row), yaw = Matan2(ux, uz), g = H(ax + ux * FL / 2 + nx, az + uz * FL / 2 + nz);
       boxes.push({ x: ax + ux * FL / 2 + nx * 0.2, y: g + 0.3 - SINK / 2, z: az + uz * FL / 2 + nz * 0.2, yaw, s: [0.4, 0.6 + SINK, FL], col: STONE });
       const t0 = FL * (1 - PORTICO) / 2, t1 = FL - t0, span = t1 - t0, tm = (t0 + t1) / 2;

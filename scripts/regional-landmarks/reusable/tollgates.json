@@ -56,6 +56,10 @@
     "toll-daegu-buk": "mainline",
     "toll-busan-nopo": "mainline"
   },
+  "standalone": {
+    "toll-jeonju-ic": "hanok",
+    "toll-suncheon-ic": "hanok"
+  },
   "landmarks": [
     {
       "category": "tollgate",
@@ -403,63 +407,6 @@
       "category": "tollgate",
       "variant": "hanok",
       "hero": {
-        "id": "toll-jeonju-ic",
-        "name": "전주영업소",
-        "gu": "전북 전주시",
-        "lat": 35.8732,
-        "lon": 127.0816,
-        "h": 14.04,
-        "exclusionRadius": 12,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 18.88,
-      "meta": {
-        "id": "toll-jeonju-ic",
-        "r": 26,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.45,
-        "glb": "models/heroes/shared-kr-tollgate-hanok.glb",
-        "ry": -0.18,
-        "scale": 1.04,
-        "coll": [
-          [
-            -22.26,
-            -15.08,
-            -7.9,
-            7.9,
-            7.49
-          ],
-          [
-            15.08,
-            22.88,
-            -7.9,
-            7.9,
-            7.49
-          ]
-        ],
-        "yOff": 0
-      },
-      "treeClear": [
-        35.8732,
-        127.0816,
-        20,
-        "톨게이트 전주영업소"
-      ],
-      "i18n": {
-        "전주영업소": "Jeonju Tollgate",
-        "전북 전주시": "Jeonju, Jeonbuk"
-      }
-    },
-    {
-      "category": "tollgate",
-      "variant": "hanok",
-      "hero": {
         "id": "toll-gongju-ic",
         "name": "공주영업소",
         "gu": "충남 공주시",
@@ -511,63 +458,6 @@
       "i18n": {
         "공주영업소": "Gongju Tollgate",
         "충남 공주시": "Gongju, Chungnam"
-      }
-    },
-    {
-      "category": "tollgate",
-      "variant": "hanok",
-      "hero": {
-        "id": "toll-suncheon-ic",
-        "name": "순천영업소",
-        "gu": "전남 순천시",
-        "lat": 34.9746,
-        "lon": 127.5112,
-        "h": 13.5,
-        "exclusionRadius": 12,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 123.68,
-      "meta": {
-        "id": "toll-suncheon-ic",
-        "r": 25,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.45,
-        "glb": "models/heroes/shared-kr-tollgate-hanok.glb",
-        "ry": -1.25,
-        "scale": 1,
-        "coll": [
-          [
-            -21.4,
-            -14.5,
-            -7.6,
-            7.6,
-            7.2
-          ],
-          [
-            14.5,
-            22,
-            -7.6,
-            7.6,
-            7.2
-          ]
-        ],
-        "yOff": 0
-      },
-      "treeClear": [
-        34.9746,
-        127.5112,
-        20,
-        "톨게이트 순천영업소"
-      ],
-      "i18n": {
-        "순천영업소": "Suncheon Tollgate",
-        "전남 순천시": "Suncheon, Jeonnam"
       }
     },
     {

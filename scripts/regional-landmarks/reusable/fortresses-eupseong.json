@@ -58,6 +58,9 @@
     "fort-pohang-janggi-eupseong": "eupseong-gate",
     "fort-sacheon-seonjinri": "coastal-dondae"
   },
+  "standalone": {
+    "fort-wanju-wibong": "mountain-fortress-gate"
+  },
   "landmarks": [
     {
       "category": "fortresses-eupseong",
@@ -171,63 +174,6 @@
       "i18n": {
         "단양 온달산성": "Danyang Ondalsanseong Mountain Fortress",
         "충북 단양군": "Danyang, Chungbuk"
-      }
-    },
-    {
-      "category": "fortresses-eupseong",
-      "variant": "mountain-fortress-gate",
-      "hero": {
-        "id": "fort-wanju-wibong",
-        "name": "완주 위봉산성",
-        "gu": "전북 완주군",
-        "lat": 35.905879,
-        "lon": 127.258421,
-        "h": 12.48,
-        "exclusionRadius": 25,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 314.51,
-      "meta": {
-        "id": "fort-wanju-wibong",
-        "r": 25,
-        "far": false,
-        "near": 1700,
-        "pre": 340,
-        "ev": 680,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-mountain-fortress-gate.glb",
-        "ry": -0.32,
-        "scale": 0.96,
-        "coll": [
-          [
-            -18.05,
-            -3.07,
-            -4.8,
-            4.8,
-            6.72
-          ],
-          [
-            3.07,
-            18.05,
-            -5.38,
-            5.18,
-            11.33
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.905879,
-        127.258421,
-        28,
-        "산성 완주 위봉산성"
-      ],
-      "i18n": {
-        "완주 위봉산성": "Wanju Wibongsanseong Mountain Fortress",
-        "전북 완주군": "Wanju, Jeonbuk"
       }
     },
     {

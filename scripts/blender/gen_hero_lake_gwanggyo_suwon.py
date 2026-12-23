@@ -1,8 +1,10 @@
-"""Freiburg observatory in Gwanggyo Lake Park. Metres, ry 0, entrance south.
+"""Freiburg observatory in Gwanggyo Lake Park. Metres, ry 0, +Y north.
 
-A timber tower 33 m high after the lake park tower of the partner city. Two
-glazed floors carry a terrace, a waisted lattice of straight timbers and the
-covered lookout. Diameters, member sizes, stairs and lights are estimates.
+A timber clad tower 33 m high: a round lookout under a wide metal roof on
+eight square columns, a boarded stair that winds round the lift core, and a
+faceted two storey base with a boarded ramp round it. Outline, levels and
+finishes are scaled from a public photo taken from the north-west and from
+satellite pictures. The far side, the ramp's end and lights are estimates.
 """
 from math import cos, pi, sin
 from pathlib import Path
@@ -16,163 +18,218 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_hero_gangneung_skybay import Bay, Finish, solid
 
 GLB = Path(__file__).resolve().parents[2] / 'public/models/heroes/lake-gwanggyo-suwon.glb'
-BASE, TERRACE, DECK, EAVE, TOP = -3.5, 7.6, 27.2, 30.6, 33.0
-WOOD = ['9f8160', '917355', 'ab8d6a', '86694d', 'a48562']
-SIDES = 32
+BASE, FLOOR2, ROOF2, DECK, EAVE, TOP = -4.5, 5.6, 12.4, 25.7, 30.0, 33.0
+WOOD = ['a06a49', '955f40', 'a87352', '8d5a3d', '9b6647']
+DARK, METAL = '4d3628', '5f676b'
+SIDES = 12                       # the base and the lookout are twelve sided
 
 
-def ring(r, n=SIDES, turn=0):
-    return [(r*cos(2*pi*(k+turn)/n-pi/2), r*sin(2*pi*(k+turn)/n-pi/2)) for k in range(n)]
+def shade(c, k):
+    return ''.join(f'{min(255, round(int(c[i:i+2], 16)*k)):02x}' for i in (0, 2, 4))
+
+
+def ring(r, n=SIDES, turn=.5):
+    return [(r*cos(2*pi*(k+turn)/n), r*sin(2*pi*(k+turn)/n)) for k in range(n)]
 
 
 def beam(mat, color, a, b, w, d=None):
+    """Square timber between two points."""
     a, b, d = Vector(a), Vector(b), d or w
     t = (b-a).normalized()
-    mid = (a+b)/2
-    o = Vector((mid.x, mid.y, 0))
-    o = (o-t*o.dot(t)).normalized() if o.length > .1 else Vector((1, 0, 0))
-    s = t.cross(o)
+    s = t.cross(Vector((0, 0, 1)))
+    s = s.normalized() if s.length > .01 else Vector((1, 0, 0))
+    o = s.cross(t)
     c = [s*(w/2)*i+o*(d/2)*j for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    # Winding follows s, o, t as a right handed set after the swap below.
-    c = c[::-1] if s.cross(o).dot(t) < 0 else c
     for k in range(4):
-        mat.face(color, [a+c[k-1], a+c[k], b+c[k], b+c[k-1]])
-    mat.face(color, [b+p for p in c])
-    mat.face(color, [a+p for p in reversed(c)])
+        mat.face(color, [a+c[k-1], a+c[k], b+c[k], b+c[k-1]][::-1])
 
 
-def disc(mat, color, under, r0, r1, lo, hi, n=SIDES, start=0, stop=None):
-    """Ring shaped slab with an outer edge, a top and a soffit."""
-    a, b = ring(r0, n), ring(r1, n)
-    for k in range(start, stop or n):
+def band(mat, color, lo, hi, z0, z1, flip=False, tone=.92):
+    """Join two rings of equal count. Points of lo and hi run counterclockwise."""
+    n = len(lo)
+    for k in range(n):
         j = (k+1) % n
-        mat.face(color, [(*b[k], hi), (*b[j], hi), (*a[j], hi), (*a[k], hi)] if r0 else [(*b[k], hi), (*b[j], hi), (0, 0, hi)])
-        mat.face(under, [(*b[j], lo), (*b[k], lo), (*a[k], lo), (*a[j], lo)] if r0 else [(*b[j], lo), (*b[k], lo), (0, 0, lo)])
-        mat.face(under, [(*b[k], lo), (*b[j], lo), (*b[j], hi), (*b[k], hi)])
+        q = [(*lo[k], z0), (*lo[j], z0), (*hi[j], z1), (*hi[k], z1)]
+        mat.face(shade(color, 1 if k % 2 else tone), q[::-1] if flip else q)
 
 
-def rail(r, z, n=48):
-    a = ring(r, n)
-    for k in range(n):
-        p, q = a[k], a[(k+1) % n]
-        beam(steel, '4b5052', (*p, z), (*p, z+1.2), .05)
-        beam(wood, 'b98e62', (*p, z+1.2), (*q, z+1.2), .09, .12)
-        for h in (.3, .6, .9):
-            steel.face('6c7274', [(*p, z+h), (*q, z+h), (*q, z+h+.03), (*p, z+h+.03)])
-            steel.face('6c7274', [(*q, z+h), (*p, z+h), (*p, z+h+.03), (*q, z+h+.03)])
+def slats(bay, z0, z1, gap=.27, depth=.09, u0=0, u1=None):
+    """Upright larch boards with dark gaps. z0 and z1 may differ along the bay."""
+    u1 = u1 or bay.width
+    n = max(1, round((u1-u0)/gap))
+    for i in range(n):
+        u = u0+(u1-u0)*i/n
+        bay.ledge(wood, rng.choice(WOOD), u+.02, (u1-u0)/n*.62, z0, z1, depth)
 
 
-def station():
-    """Cafe and exhibition floors wrapped in upright larch slats."""
-    rng = Random(3)
-    plan = ring(6.4)
-    solid(steel, '8b8c88', ring(7.6), BASE, .06)
+def base():
+    core, plan = ring(5.9), ring(7.35)
+    solid(stone, '9b9a94', ring(9.5, 24), BASE, .04)
+    # Recessed ground floor of glass and render, open below the boarded ramp.
     for k in range(SIDES):
-        wall = Bay(plan[k], plan[(k+1) % SIDES])
-        door = k in (SIDES-1, 0)
-        for lo, hi in ((.06, 3.3), (4, 7)):
-            if door and lo < 1 or rng.random() < .45:
-                wall.panel(glow, 'b3a486', 0, wall.width, lo, hi)
-            else:
-                wall.panel(steel, rng.choice(['5b7680', '6a868e', '4f6972']), 0, wall.width, lo, hi)
-        wall.panel(wood, '8d6742', 0, wall.width, 3.3, 4)
-        wall.ledge(steel, '3e4446', -.03, .06, .06, 7, .06)
-        if door:
-            wall.ledge(steel, 'c9ccca', wall.width*.8 if k else wall.width*.1, .05, .9, 1.8, .1)
-            continue
-        for q in range(3):
-            x = (q+.5)*wall.width/3
-            solid(wood, rng.choice(WOOD), [wall.at(u, 0, v)[:2] for u, v in
-                  ((x-.045, .3), (x-.045, .62), (x+.045, .62), (x+.045, .3))][::-1], .35 if k % 8 else 3.3, 7.2)
-    for z in (3.45, 6.75):
-        disc(wood, 'a57b50', '7f5c3a', 6.4, 6.95, z, z+.18)
-    disc(wood, 'b39269', '876443', 0, 7.6, 7.2, TERRACE)
-    disc(glow, 'ecd9ae', 'ecd9ae', 6.98, 7.2, 7.14, 7.18)
-    rail(7.4, TERRACE)
-    # Porch at the south door.
-    solid(wood, '9a7048', [(-2.2, -9.4), (2.2, -9.4), (2.2, -6.3), (-2.2, -6.3)], 2.95, 3.2, bottom=True)
-    glow.face('f0deb4', [(-1.6, -8, 2.93), (-1.6, -7.8, 2.93), (1.6, -7.8, 2.93), (1.6, -8, 2.93)])
-    for x in (-2, 2):
-        wood.box('8d6742', x, -9.2, .18, .18, BASE, 2.95)
+        wall = Bay(core[k], core[(k+1) % SIDES])
+        c = rng.choice(['3d4a4c', '46555a', '39464a'])
+        if k in (4, 5, 1):
+            wall.panel(glow if k == 4 else stone, '6e6a55' if k == 4 else c, .1, wall.width-.2, .1, 2.7)
+            for u in (.1, wall.width/2, wall.width-.15):
+                wall.ledge(stone, '2e3335', u-.03, .06, .1, 2.7, .06)
+        else:
+            wall.panel(stone, 'a59d90', 0, wall.width, .04, 2.9)
+        wall.panel(stone, '837b6f', 0, wall.width, 2.7, FLOOR2)
+        wood.box(DARK, *[v*1.2 for v in core[k]], .3, .3, 0, FLOOR2-.3)
+    wood.face('5b4232', [(*p, FLOOR2-.35) for p in reversed(plan)])
+    # Closed upper storey: smooth boards at the foot, slats, then a smooth crown.
+    drop = lambda p: ROOF2-1.5*max(0, -p[0]*.55-p[1]*.4)/7      # crown falls to the south-west
+    for k in range(SIDES):
+        a, b = plan[k], plan[(k+1) % SIDES]
+        wall = Bay(a, b)
+        ta, tb = drop(a), drop(b)
+        crown = min(ta, tb)-1.5
+        wall.panel(wood, DARK, 0, wall.width, FLOOR2-.35, crown)
+        slats(wall, FLOOR2, crown)
+        q = [wall.at(0, crown, .1), wall.at(wall.width, crown, .1), wall.at(wall.width, tb, .1), wall.at(0, ta, .1)]
+        wood.face([shade(WOOD[k % 5], .9)]*2+[WOOD[k % 5]]*2, q)
+        for v in (.33, .66):
+            p = [wall.at(0, crown+(ta-crown)*v, .115), wall.at(wall.width, crown+(tb-crown)*v, .115)]
+            wood.face(DARK, [p[0], p[1], (*p[1][:2], p[1][2]+.03), (*p[0][:2], p[0][2]+.03)])
+        # Timber coping and the inside of the parapet.
+        i0, i1 = wall.at(0, ta, -.2), wall.at(wall.width, tb, -.2)
+        wood.face('a8795a', [q[3], q[2], i1, i0])
+        wood.face('7a5038', [i0, i1, (*i1[:2], ROOF2-1.9), (*i0[:2], ROOF2-1.9)][::-1])
+        # One small window with a pale frame on most sides.
+        if k % 4 != 2:
+            u = wall.width*(.5 if k % 2 else .38)
+            z = 8.1
+            wall.ledge(stone, 'c9ccc8', u-.36, .72, z-.06, z+1.5, .15)
+            wall.panel(glow if k % 3 == 0 else stone, '75868c', u-.28, .56, z+.02, z+1.42, .16)
+    wood.face('7d5a44', [(*p, ROOF2-1.9) for p in plan])
+    # Boards across the terrace.
+    for k in range(-6, 7):
+        half = (6.9**2-k**2)**.5
+        wood.face('634535', [(-half, k-.02, ROOF2-1.885), (half, k-.02, ROOF2-1.885), (half, k+.02, ROOF2-1.885), (-half, k+.02, ROOF2-1.885)])
 
 
-def lattice():
-    """Two crossing families of straight timbers make the waist."""
-    rng, n = Random(6), 16
-    low, high = ring(6.6, n), ring(6.5, n)
+def ramp():
+    """Boarded way round the base. High on the north side, down past west and south to the east."""
+    n = 28
+    start, sweep = pi*.36, pi*1.6
+    z = lambda k: 4.3 if k <= 4 else 4.3-3.2*(k-4)/(n-4)
+    r0, r1 = 7.35, 9.2
     for k in range(n):
-        for turn, inset in ((5, 0), (-5, .24)):
-            p, q = low[k], high[(k+turn) % n]
-            f = 1-inset/6.5
-            beam(wood, rng.choice(WOOD), (p[0]*f, p[1]*f, TERRACE), (q[0]*f, q[1]*f, DECK-.1), .24, .3)
-        beam(steel, '50575a', (*low[k], TERRACE), (low[k][0], low[k][1], TERRACE+.35), .4)
-    for t in (.17, .34, .5, .66, .83):
-        # Radius of a chord family turned by 5 of 16 parts at height share t.
-        a = 2*pi*5/16
-        r = 6.55*((1-t)**2+t*t+2*t*(1-t)*cos(a))**.5
-        z = TERRACE+t*(DECK-TERRACE)
-        hoop = ring(r-.12, 32)
-        for k in range(32):
-            beam(steel, '5a6062', (*hoop[k-1], z), (*hoop[k], z), .1, .14)
+        a, b = start+sweep*k/n, start+sweep*(k+1)/n
+        za, zb = z(k), z(k+1)
+        P = lambda r, t, h: (r*cos(t), r*sin(t), h)
+        c = WOOD[k % 5]
+        lo_a, lo_b = max(-1, za-1.75), max(-1, zb-1.75)
+        hi_a, hi_b = za+1.35, zb+1.35
+        wood.face([shade(c, .85)]*2+[c]*2, [P(r1, a, lo_a), P(r1, b, lo_b), P(r1, b, hi_b), P(r1, a, hi_a)])
+        for v in (.25, .5, .75):         # board joints
+            m0, m1 = lo_a+(hi_a-lo_a)*v, lo_b+(hi_b-lo_b)*v
+            wood.face(DARK, [P(r1+.012, a, m0), P(r1+.012, b, m1), P(r1+.012, b, m1+.03), P(r1+.012, a, m0+.03)])
+        wood.face('a8795a', [P(r1, a, hi_a), P(r1, b, hi_b), P(r1-.18, b, hi_b), P(r1-.18, a, hi_a)])
+        wood.face('7a5038', [P(r1-.18, b, zb), P(r1-.18, a, za), P(r1-.18, a, hi_a), P(r1-.18, b, hi_b)])
+        wood.face('84604a' if k % 2 else '7b5843', [P(r0-.3, a, za), P(r1-.1, a, za), P(r1-.1, b, zb), P(r0-.3, b, zb)])
+        wood.face('5b4232', [P(r0-.5, b, lo_b), P(r1, b, lo_b), P(r1, a, lo_a), P(r0-.5, a, lo_a)])
+        # Pale handrail inside the parapet.
+        beam(wood, 'c08a4e', P(r1-.3, a, za+.95), P(r1-.3, b, zb+.95), .07)
+        if k % 3 == 0 and lo_a > .5:
+            solid(wood, DARK, [(x+8.7*cos(a), y+8.7*sin(a)) for x, y in ((-.15, -.15), (.15, -.15), (.15, .15), (-.15, .15))], BASE, lo_a+.05)
+    for t, h, turn in ((start, z(0), 1), (start+sweep, z(n), 0)):
+        q = [(r0*cos(t), r0*sin(t), max(-1, h-1.75)), (r1*cos(t), r1*sin(t), max(-1, h-1.75)), (r1*cos(t), r1*sin(t), h+(1.35 if turn else 0)), (r0*cos(t), r0*sin(t), h+(1.35 if turn else 0))]
+        wood.face(WOOD[1], q if turn else q[::-1])
 
 
-def core():
-    """Glazed lift shaft with the stair winding round it inside the lattice."""
-    plan = ring(1.35, 8, .5)
-    for k in range(8):
-        wall = Bay(plan[k], plan[(k+1) % 8])
-        for j in range(8):
-            z = TERRACE+j*(DECK-TERRACE)/8
-            hot = k % 4 == 1
-            wall.panel(glow if hot else steel, 'a9a48f' if hot else '8fa3a8', 0, wall.width, z, z+2.3)
-            wall.panel(steel, '5b6366', 0, wall.width, z+2.3, z+(DECK-TERRACE)/8)
-        wall.ledge(steel, 'c4c9c8', -.04, .08, TERRACE, DECK, .05)
-    steps = 112
-    for k in range(steps):
-        a, b = [2*pi*3.5*q/steps-pi/2 for q in (k, k+1.06)]
-        z = TERRACE+(DECK-TERRACE)*(k+1)/steps
-        r0, r1 = 1.42, 2.6
-        pts = [(r*cos(t), r*sin(t)) for r, t in ((r0, a), (r1, a), (r1, b), (r0, b))]
-        wood.face(WOOD[k % 5], [(*p, z) for p in pts])
-        wood.face('7a5938', [(*p, z-.12) for p in reversed(pts)])
-        steel.face('474d50', [(*pts[1], z-.3), (*pts[2], z-.3), (*pts[2], z), (*pts[1], z)])
-        if k % 2 == 0:
-            beam(steel, '565d60', (*pts[1], z), (*pts[1], z+1.05), .04)
-        steel.face('7d8587', [(*pts[1], z+1), (*pts[2], z+1.15), (*pts[2], z+1.23), (*pts[1], z+1.08)])
-        steel.face('7d8587', [(*pts[2], z+1.15), (*pts[1], z+1), (*pts[1], z+1.08), (*pts[2], z+1.23)])
+def shaft():
+    """Lift core behind slats, eight columns and the boarded winding stair."""
+    lo, hi = ROOF2-1.9, DECK-3.2
+    core = ring(1.95, 16)
+    for k in range(16):
+        wall = Bay(core[k], core[(k+1) % 16])
+        lift = k in (5, 6)
+        wall.panel(stone, 'a39a8c', 0, wall.width, lo, DECK)
+        if not lift:
+            wall.ledge(wood, WOOD[k % 5], .08, .2, lo+.2, DECK, .12)
+            wall.ledge(wood, WOOD[(k+2) % 5], .46, .2, lo+.2, DECK, .12)
+        for z in (lo, lo+5.2, lo+10.4):
+            if lift:
+                wall.panel(stone, 'bfc6c7', .04, wall.width-.08, z+.05, z+2.3, .03)
+                wall.panel(glow, 'e8d3a4', .04, wall.width-.08, z+2.4, z+2.55, .05)
+    for k, p in enumerate(ring(3.45, 8)):
+        a = 2*pi*(k+.5)/8
+        c, s = cos(a), sin(a)
+        solid(wood, WOOD[k % 5], [(p[0]+x*c-y*s, p[1]+x*s+y*c) for x, y in ((-.27, -.27), (.27, -.27), (.27, .27), (-.27, .27))], lo, DECK-1.2)
+    n, turns = 60, 2.45
+    r0, r1 = 1.95, 3.12
+    start = pi*.75
+    for k in range(n):
+        a, b = (start+2*pi*turns*q/n for q in (k, k+1))
+        za, zb = (lo+(DECK+.2-lo)*q/n for q in (k, k+1))
+        P = lambda r, t, h: (r*cos(t), r*sin(t), h)
+        wood.face(shade('9a6e52', .92+.08*(k % 2)), [P(r0, a, zb), P(r1, a, zb), P(r1, b, zb), P(r0, b, zb)])
+        wood.face('6b4a38', [P(r0, b, zb), P(r1, b, zb), P(r1, b, zb+.2), P(r0, b, zb+.2)])
+        wood.face('6e4b37', [P(r1, a, za-.3), P(r0, a, za-.3), P(r0, b, zb-.3), P(r1, b, zb-.3)])
+        c = WOOD[k % 5]
+        wood.face([shade(c, .88)]*2+[c]*2, [P(r1, a, za-.35), P(r1, b, zb-.35), P(r1, b, zb+1.2), P(r1, a, za+1.2)])
+        wood.face('7a5038', [P(r1-.08, b, zb), P(r1-.08, a, za), P(r1-.08, a, za+1.2), P(r1-.08, b, zb+1.2)])
+        wood.face('a8795a', [P(r1, a, za+1.2), P(r1, b, zb+1.2), P(r1-.08, b, zb+1.2), P(r1-.08, a, za+1.2)])
+        wood.face('c08a4e', [P(r1-.14, b, zb+.9), P(r1-.14, a, za+.9), P(r1-.14, a, za+1), P(r1-.14, b, zb+1)])
 
 
 def lookout():
-    disc(wood, 'b39269', '916c47', 0, 7.2, DECK-.1, DECK+.3)
-    for k, p in enumerate(ring(1, 16)):
-        beam(wood, '7f5c3a', (p[0]*1.5, p[1]*1.5, DECK-.3), (p[0]*7, p[1]*7, DECK-.22), .18, .3)
-        beam(wood, WOOD[k % 5], (p[0]*6.5, p[1]*6.5, DECK+.3), (p[0]*6.1, p[1]*6.1, EAVE), .2, .24)
-        beam(wood, '8d6742', (p[0]*1.2, p[1]*1.2, TOP-.75), (p[0]*7.4, p[1]*7.4, EAVE+.02), .14, .26)
-        if k % 2:
-            glow.box('f0deb4', p[0]*4.2, p[1]*4.2, .3, .3, EAVE+.6, EAVE+.72)
-    disc(glow, 'ecd9ae', 'ecd9ae', 6.85, 7.05, DECK-.16, DECK-.12)
-    rail(7, DECK+.3)
-    solid(steel, '8fa3a8', ring(1.35, 8, .5), DECK+.3, EAVE+.9)
-    # Shallow cone with standing seams, and its timber underside.
-    e = ring(7.7)
+    # Raking soffit from the columns out to the faceted boarded skirt.
+    inner, foot, rim = ring(3.3), ring(5.75), ring(6.1)
+    band(wood, '7b4f39', inner, foot, DECK-2.6, DECK-1.15, tone=.9)
+    band(wood, '8e5d41', foot, rim, DECK-1.15, DECK+1.25)
     for k in range(SIDES):
-        p, q = e[k], e[(k+1) % SIDES]
-        steel.face('8a8d88' if k % 2 else '9b9e98', [(*p, EAVE+.2), (*q, EAVE+.2), (q[0]*.12, q[1]*.12, TOP-.35), (p[0]*.12, p[1]*.12, TOP-.35)])
-        wood.face('a98158' if k % 2 else '9d764e', [(*q, EAVE), (*p, EAVE), (0, 0, TOP-.6)])
-        wood.face('8d6742', [(*p, EAVE), (*q, EAVE), (*q, EAVE+.2), (*p, EAVE+.2)])
-    solid(steel, '6d7374', ring(1, 12), TOP-.6, TOP)
+        a, b = foot[k], rim[k]
+        beam(wood, '633f2d', (*inner[k], DECK-2.75), (*a, DECK-1.3), .16, .26)
+        beam(wood, '6f4934', (*a, DECK-1.15), (*b, DECK+1.25), .1)
+        wall = Bay(rim[k], rim[(k+1) % SIDES])
+        low = Bay(foot[k], foot[(k+1) % SIDES])
+        for v in (.25, .5, .75):         # board joints on the skirt
+            z = DECK-1.15+2.4*v
+            wood.face(DARK, [(*(Vector(low.at(u*low.width, 0)[:2]).lerp(Vector(wall.at(u*wall.width, 0)[:2]), v)*1.004), z+h) for u, h in ((0, 0), (1, 0), (1, .035), (0, .035))])
+        # Glass band above the boarded parapet, seen from both sides.
+        wall.panel(stone, ['a8bcc4']*2+['c6d5da']*2, .04, wall.width-.08, DECK+1.25, DECK+2.35, -.05)
+        Bay(rim[(k+1) % SIDES], rim[k]).panel(stone, 'bccdd2', .04, wall.width-.08, DECK+1.25, DECK+2.35, .06)
+        for u in (0, wall.width/2):
+            wall.ledge(stone, '3c4448', u-.03, .06, DECK+1.25, DECK+2.4, .03)
+        wall.ledge(stone, '3c4448', 0, wall.width, DECK+2.35, DECK+2.42, .05)
+        wall.ledge(wood, 'a8795a', 0, wall.width, DECK+1.17, DECK+1.27, .06)
+    band(wood, '7a5038', ring(5.95), ring(5.95), DECK+.1, DECK+1.2, True)
+    wood.face('9a6e52', [(*p, DECK+.1) for p in ring(6.0)])
+    # Posts and lift head carry the roof. Its underside rises out to the rim.
+    for k, p in enumerate(ring(4.9, 8)):
+        wood.box(WOOD[k % 5], *p, .22, .22, DECK+.1, EAVE)
+    solid(stone, 'a39a8c', ring(1.95, 16), DECK, EAVE-.4)
+    n = 24
+    band(wood, '9a6748', ring(3.2, n), ring(6.35, n), EAVE-.95, EAVE-.1, tone=.93)
+    band(wood, '8a5a40', ring(1.9, n), ring(3.2, n), EAVE-.95, EAVE-.95, tone=.95)
+    for k, p in enumerate(ring(1, 8)):
+        glow.box('f0deb4', p[0]*3.9, p[1]*3.9, .3, .3, EAVE-.86, EAVE-.78)
+    # Thick round metal edge and the pale seamed cone.
+    n = 36
+    band(stone, '4f575b', ring(6.35, n), ring(6.8, n), EAVE-.1, EAVE+.1, tone=.95)
+    band(stone, METAL, ring(6.8, n), ring(6.75, n), EAVE+.1, EAVE+1.15, tone=.95)
+    band(stone, '8f979b', ring(6.75, n), ring(6.35, n), EAVE+1.15, EAVE+1.3, tone=.96)
+    band(stone, 'b4babd', ring(6.35, n), ring(.4, n), EAVE+1.3, TOP-.2, tone=.95)
+    for k in range(n):
+        a, b = ring(6.35, n)[k], ring(.4, n)[k]
+        stone.face('d0d4d5', [(a[0]*1.0-a[1]*.005, a[1]+a[0]*.005, EAVE+1.32), (*b, TOP-.18), (a[0]+a[1]*.005, a[1]-a[0]*.005, EAVE+1.32)][::-1])
+    solid(stone, '7b8387', ring(.42, 12), TOP-.4, TOP)
 
 
 if __name__ == '__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    wood = Finish('Larch and glulam', .78, .0)
-    steel = Finish('Steel, zinc and glass', .4, .3)
+    rng = Random(33)
+    wood = Finish('Stained larch boards', .78, .0)
+    stone = Finish('Metal, glass and render', .45, .2)
     glow = Finish('Lamp and room glow', .35, .1, (.6, .46, .28))
-    station()
-    lattice()
-    core()
+    base()
+    ramp()
+    shaft()
     lookout()
-    for finish in (wood, steel, glow):
+    for finish in (wood, stone, glow):
         finish.build()
     bpy.ops.export_scene.gltf(filepath=str(GLB), export_format='GLB', export_yup=True,
                               export_vertex_color='ACTIVE', export_texcoords=False,

@@ -1,0 +1,19 @@
+{
+  "id": "bundang-green-factory",
+  "kind": "landmark",
+  "name": "Green Factory office tower, Bundang (분당 그린팩토리)",
+  "files": [
+    "models/heroes/bundang-green-factory.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.10502,
+    37.359445
+  ],
+  "notes": "Original Blender model of the tower and its low east wing. Designboom describes the system of green vertical louvres that changes the face of the building, the cafe on the top floor and a roof patio (https://www.designboom.com/?p=10632). ArchDaily lists glass and concrete as materials (https://www.archdaily.com/150483/next-human-network-green-factory-nbbj-in-collaboration-with-samoo-architects-engineers). Monthly Design confirms the curtain wall shaded by louvres (https://design.co.kr/article/161508/). Outline, 134 m and 28 storeys from Overture Maps (OpenStreetMap contributors, ODbL). The colonnade, lobby, entrance side, storey datums, bay widths, louvre angles, roof screen and night lights are estimates (est 1, approxDims, approxFacade). The roof was laid out from Esri World Imagery, viewed only: white frame, green helicopter deck, solar tables, open plant rows, planted strip, and the turf roof wing with a raised garden to the east. The 8 m height of that wing and all roof equipment heights are estimates. Generated via scripts/blender/gen_hero_bundang_green_factory.py, no copied imagery or logos."
+}

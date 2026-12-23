@@ -135,11 +135,12 @@
   ["crane","truck_1t","crane",0,0,null,null,5],
   ["post","scooter_125","dlv",4,0,null,[13970206,13116956,14102567,13576736],11]
  ],
+ "busLeaf": [{"glsl":"busLeaf.0.glsl"},{"glsl":"busLeaf.1.glsl"},{"glsl":"busLeaf.2.glsl"}],
  "lensVert": [{"glsl":"lensVert.0.glsl"},{"glsl":"lensVert.1.glsl"}],
  "lensFrag": [{"glsl":"lensFrag.0.glsl"},{"glsl":"lensFrag.1.glsl"}],
  "toast": {
   "alight": "🚶 {no}번 버스에서 하차했어요",
-  "near": "🚌 {no}번({name}) {dist}m 접근 중, 배차 {hw}분 (가까이서 B 탑승)",
+  "near": "🚌 {no}번({name}) {dist}m 접근 중, 배차 {hw}분 (정류장에서 타세요)",
   "none": "🚌 주변에 운행 중인 시내버스가 없어요",
   "board": "🚌 {no}번 ({name}) 시내버스 탑승! (B 하차)",
   "stop": "🚏 {stop} 정차 ({no}번)",
@@ -172,7 +173,7 @@
   "boardE": "🚌 시내버스 (노선 추정) 탑승! (B 하차)",
   "alightE": "🚶 시내버스에서 하차했어요",
   "stopE": "🚏 {stop} 정차",
-  "nearE": "🚌 시내버스 (노선 추정) {dist}m 접근 중 (가까이서 B 탑승)"
+  "nearE": "🚌 시내버스 (노선 추정) {dist}m 접근 중 (정류장에서 타세요)"
  },
  "bulbs": [1975340,16726832,16758531,2278750],
  "roadY": [0.115,0.11,0.105,0.1,0.095,0.09],

@@ -4,6 +4,7 @@
 import { ShapeUtils, Vector2 } from 'three';
 import { createHeritageBuilder } from '../../lib/heritage-park-kit.mjs';
 import { WALL, GLASS, LIT, rect, ellipse, inset, flat, prism, parapet, lathe, outward, wallFrame, pane, rib, windows, windowsAll, tube, sheet, letters, stairs, flagpole, toLocal, finishSite } from '../../lib/modern-kit.mjs';
+import { farFrom } from './far-from.mjs';
 
 const only = process.argv.slice(2), sites = {}, { sin, cos, PI, hypot, min, max, abs, round, sqrt } = Math;
 const gu = '세종특별자치시', enGu = 'Sejong Special Self-Governing City';
@@ -310,11 +311,12 @@ sites['sejong-ieung-bridge'] = async () => {
   for (let i = 0; i < N; i++) for (const [r0, r1, h] of [[R - 3.6 + 1.7 * sin(i * .8), R - .6 + 2.6 * sin(i * .55 + 1), i % 4 ? '#d9cbb0' : '#cfc0a4'], [R + 3.4, R + 5.4, '#77736d']]) b.pushQuad(WALL, at(i, r0, up + .02), at(i + 1, r0, up + .02), at(i + 1, r1, up + .02), at(i, r1, up + .02), h);
   // truss: bottom chords, one zigzag each side, cross beams
   for (const s of [-1, 1]) {
-    tube(b, Array.from({ length: N + 1 }, (_, i) => at(i, R + s * 3.9, low - .5)), .42, white, { sides: 4 }); tube(b, Array.from({ length: N + 1 }, (_, i) => at(i, R + s * 5.2, up - .9)), .34, white, { sides: 4 });
+    tube(b, Array.from({ length: N + 1 }, (_, i) => at(i, R + s * 3.9, low - .5)), .46, white, { sides: 3 }); // the upper chord touches the deck: two sides and the underside
+    for (let i = 0; i < N; i++) { const c = [[4.86, up - .7], [4.86, up - 1.2], [5.54, up - 1.2], [5.54, up - .7]].map(([r, y]) => k => at(k, R + s * r, y)); for (let k = 0; k < 3; k++) b.pushQuad(WALL, c[k](i), c[k + 1](i), c[k + 1](i + 1), c[k](i + 1), white); }
     for (let i = 0; i < N; i++) { tube(b, [at(i, R + s * 3.9, low - .5), at(i + .5, R + s * 5.2, up - .9)], .2, white, { sides: 3 }); tube(b, [at(i + .5, R + s * 5.2, up - .9), at(i + 1, R + s * 3.9, low - .5)], .2, white, { sides: 3 }); }
-    for (const [r, y, st] of [[R + s * 5.8, up, 1]]) { for (const h of [1.25]) tube(b, Array.from({ length: N + 1 }, (_, i) => at(i, r, y + h)), .05, '#8a9092', { sides: 3 });
+    for (const [r, y, st] of [[R + s * 5.8, up, 1]]) { for (const h of [1.25]) for (let i = 0; i < N; i++) for (const [e, g] of [[0, .05], [.05, 0]]) b.pushQuad(WALL, at(i, r - e, y + h - g), at(i + 1, r - e, y + h - g), at(i + 1, r + e, y + h + g), at(i, r + e, y + h + g), '#8a9092');
       for (let i = 0; i < N; i += st) { const [x, , z] = at(i, r, 0); b.pushQuad(WALL, [x - .06, y, z], [x + .06, y, z], [x + .06, y + 1.25, z], [x - .06, y + 1.25, z], '#8a9092'); } }
-    tube(b, Array.from({ length: N + 1 }, (_, i) => at(i, R + s * 6.05, up - .3)), .26, '#f3ead2', { sides: 3, bucket: LIT });
+    for (let i = 0; i < N; i++) for (const [e, g] of [[-.1, .12], [-.5, -.12]].map(([y, d]) => [y, d])) { const T = k => at(k, R + s * (g > 0 ? 6 : 6.3), up + (g > 0 ? 0 : -.3)), B = k => at(k, R + s * (g > 0 ? 6.3 : 6), up + (g > 0 ? -.3 : -.6)); b.pushQuad(LIT, ...(s > 0 ? [B(i + 1), B(i), T(i), T(i + 1)] : [B(i), B(i + 1), T(i + 1), T(i)]), '#f3ead2'); }
   }
   // piers every 15 degrees: one concrete column with a head that widens to carry both edges of the truss
   for (let i = 0; i < 24; i++) { const a = i / 24 * 2 * PI, C = [R * cos(a), R * sin(a)], P = (r, t) => [C[0] + r * cos(a) - t * sin(a), C[1] + r * sin(a) + t * cos(a)], hex = '#c6c4bc';
@@ -326,29 +328,30 @@ sites['sejong-ieung-bridge'] = async () => {
   for (let i = 0; i < N; i++) { if (i % 12 > 7) continue; const w = k => R - 5.3 + .9 + .7 * sin(k * .8), y = up + .75; b.pushQuad(WALL, at(i, R - 5.4, y), at(i + 1, R - 5.4, y), at(i + 1, w(i + 1), y), at(i, w(i), y), ['#5d7541', '#6b8048', '#8f5a4a', '#58703e'][i % 4]); b.pushQuad(WALL, at(i, w(i), up), at(i, w(i), y), at(i + 1, w(i + 1), y), at(i + 1, w(i + 1), up), '#6f6a55'); }
   // approaches in the north-west and the south-east: two wide ramps with a terrace between them, all falling from the upper deck to the bank
   const N1 = [-.503, -.864], S1 = [.537, .843], way = (d, r, t) => [d[0] * r - d[1] * t, d[1] * r + d[0] * t];
-  const ramp = (d, r0, r1, t0, t1, w0, w1, y0, y1, hex, n = 8) => { for (let i = 0; i < n; i++) {
+  const ramp = (d, r0, r1, t0, t1, w0, w1, y0, y1, hex, n = 2) => { for (let i = 0; i < n; i++) {
     const c = k => { const e = k / n, r = lerp(r0, r1, e), t = lerp(t0, t1, e), w = lerp(w0, w1, e) / 2, y = lerp(y0, y1, e); return [t - w, t + w].map(q => { const [x, z] = way(d, r, q); return [x, y, z]; }); }, [A, B] = c(i), [D, C] = c(i + 1), u = v => [v[0], v[1] - 1.5, v[2]];
     b.pushQuad(WALL, A, B, C, D, hex); b.pushQuad(WALL, u(D), u(C), u(B), u(A), edge); b.pushQuad(WALL, u(B), u(C), C, B, edge); b.pushQuad(WALL, u(D), u(A), A, D, edge); }
     for (const s of [-1, 1]) { const P = k => { const [x, z] = way(d, lerp(r0, r1, k), lerp(t0, t1, k) + s * (lerp(w0, w1, k) / 2 - .15)); return [x, lerp(y0, y1, k) + 1.2, z]; }; tube(b, [P(0), P(1)], .06, '#4f4a44', { sides: 3 }); for (let i = 0; i <= 14; i++) { const [x, y, z] = P(i / 14); b.pushQuad(WALL, [x - .06, y - 1.2, z], [x + .06, y - 1.2, z], [x + .06, y, z], [x - .06, y, z], '#4f4a44'); } }
     for (const k of [.12, .36, .6]) { const [x, z] = way(d, lerp(r0, r1, k), lerp(t0, t1, k)); prism(b, ellipse(x, z, .9, .9, 8), -9, lerp(y0, y1, k) - 1.5, '#c0c0ba', { top: false }); } };
   const yN = 14.4, yS = 7.7, tarmac = '#6f6e6b', plank = '#d9cbb0';
   for (const s of [-1, 1]) { ramp(N1, R + 5.4, 341, s * 14, s * 11.6, 9.4, 7.4, up, yN, tarmac); ramp(S1, R + 5.4, 334, s * 14, s * 11.8, 9.4, 7.2, up, yS, tarmac); }
-  ramp(S1, R + 5.4, 334, 0, 0, 18.4, 15.6, up, yS, plank); ramp(N1, R + 5.4, 276, 0, 0, 17, 5, up, lerp(up, yN, .38), plank, 4); ramp(N1, 296, 341, 0, 0, 5, 7, lerp(up, yN, .57), yN, plank, 4);
+  ramp(S1, R + 5.4, 334, 0, 0, 18.4, 15.6, up, yS, plank); ramp(N1, R + 5.4, 276, 0, 0, 17, 5, up, lerp(up, yN, .38), plank); ramp(N1, 296, 341, 0, 0, 5, 7, lerp(up, yN, .57), yN, plank);
   for (const [r, t, w, l] of [[246, -5, 1.4, 5], [262, 5, 1.4, 7], [284, -5, 1.4, 6], [306, 0, 4.6, 8]]) { const h = lerp(up, yS, (r - R - 5.4) / (334 - R - 5.4)); prism(b, [[r - l, t - w], [r + l, t - w], [r + l, t + w], [r - l, t + w]].map(([q, e]) => way(S1, q, e)), h - 1.5, h + .75, '#8c8b85', { roofHex: '#6f8060' }); }
   // observation tower between the north-western ramps: ring shaped platforms around an open core
   const [tx, tz] = way(N1, 286, 0), Y = 44, ringDeck = (r0, r1, y0, y1, top) => { const n = 28, o = ellipse(tx, tz, r1, r1, n), i = ellipse(tx, tz, r0, r0, n); prism(b, o, y0, y1, white, { top: false }); flat(b, o, y1, top, { holes: [i] }); flat(b, o, y0, edge, { holes: [i], up: false }); i.forEach((p, k) => { const q = i[(k + 1) % n]; b.pushQuad(WALL, [p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], white); }); };
   ringDeck(4.4, 9.7, Y - 6.5, Y - 5.7, '#a87f64'); ringDeck(5.4, 8.4, up + 3.2, up + 3.8, '#a87f64');
   for (let i = 0; i < 8; i++) { const a = i / 8 * 2 * PI, c = (i + 2) / 8 * 2 * PI; tube(b, [[tx + 5 * cos(a), -9, tz + 5 * sin(a)], [tx + 8.6 * cos(c), Y - 6.4, tz + 8.6 * sin(c)]], .3, white, { sides: 5 }); }
-  tube(b, Array.from({ length: 61 }, (_, i) => { const a = i / 60 * 5 * PI, h = i / 60; return [tx + 3.6 * cos(a), lerp(yN + 2, Y - 6.2, h), tz + 3.6 * sin(a)]; }), .5, white, { sides: 4 }); prism(b, ellipse(tx, tz, 1.3, 1.3, 12), -9, Y - 3, '#cfd3d3');
-  for (const r of [9.5, 4.5]) { tube(b, Array.from({ length: 29 }, (_, i) => { const a = i / 28 * 2 * PI; return [tx + r * cos(a), Y - 4.5, tz + r * sin(a)]; }), .07, '#8a9092', { sides: 3 }); for (let i = 0; i < 28; i++) { const a = i / 28 * 2 * PI; tube(b, [[tx + r * cos(a), Y - 5.7, tz + r * sin(a)], [tx + r * cos(a), Y - 4.5, tz + r * sin(a)]], .04, '#8a9092', { sides: 3 }); } }
+  tube(b, Array.from({ length: 46 }, (_, i) => { const a = i / 45 * 5 * PI, h = i / 45; return [tx + 3.6 * cos(a), lerp(yN + 2, Y - 6.2, h), tz + 3.6 * sin(a)]; }), .5, white, { sides: 4 }); prism(b, ellipse(tx, tz, 1.3, 1.3, 12), -9, Y - 3, '#cfd3d3');
+  for (const r of [9.5, 4.5]) { tube(b, Array.from({ length: 29 }, (_, i) => { const a = i / 28 * 2 * PI; return [tx + r * cos(a), Y - 4.5, tz + r * sin(a)]; }), .07, '#8a9092', { sides: 3 }); for (let i = 0; i < 28; i++) { const a = i / 28 * 2 * PI; for (const [u, w] of [[.04, 0], [0, .04]]) b.pushQuad(WALL, [tx + r * cos(a) - u, Y - 5.7, tz + r * sin(a) - w], [tx + r * cos(a) + u, Y - 5.7, tz + r * sin(a) + w], [tx + r * cos(a) + u, Y - 4.5, tz + r * sin(a) + w], [tx + r * cos(a) - u, Y - 4.5, tz + r * sin(a) - w], '#8a9092'); } }
   tube(b, [[tx, Y - 3, tz], [tx, Y, tz]], .12, white, { sides: 6 });
   // the piers stand on the mapped path along the ring, so they do not stop a walker
   const M = 24, r1 = v => v.map(q => +q.toFixed(1)), aN = Math.atan2(...[...N1].reverse()) + 2 * PI, aS = Math.atan2(...[...S1].reverse()); // outline of the ring with its two approaches
   const outer = []; for (let i = 0; i <= M * 2; i++) { const a = i / M / 2 * 2 * PI * .998; for (const [A, d, e] of [[aS, S1, 336], [aN, N1, 343]]) if (a > A && a - 2 * PI / M / 2 <= A) outer.push(...[[R + 6, -20], [e, -17], [e, 17], [R + 6, 20]].map(([r, t]) => way(d, r, t))); if (abs(a - aS) > .1 && abs(a - aN) > .1) outer.push([(R + 8) * cos(a), (R + 8) * sin(a)]); }
   const inner = Array.from({ length: M + 1 }, (_, i) => { const a = i / M * 2 * PI * .998; return [(R - 8) * cos(a), (R - 8) * sin(a)]; });
-  await finishSite(b, { id: 'sejong-ieung-bridge', lines: true, name: '금강보행교 (이응다리)', en: 'Geumgang Pedestrian Bridge (Ieung Bridge)', gu, enGu, lat: 36.483588, lon: 127.28575, ry: 0, town: false, near: 2600, h: 44, clear: 0,
+  await finishSite(b, { id: 'sejong-ieung-bridge', name: '금강보행교 (이응다리)', en: 'Geumgang Pedestrian Bridge (Ieung Bridge)', gu, enGu, lat: 36.483588, lon: 127.28575, ry: 0, town: false, near: 2600, h: 44, clear: 0,
     footprint: [...outer, ...inner.reverse()].map(r1), coll: [{ pts: ellipse(tx, tz, 1.4, 1.4, 8).flat().map(v => +v.toFixed(1)), h: 28 }],
     notes: 'Radius from the documented length (1,446 m on the centre line, 230 m), centre, the two approaches with their paired ramps and the round observation tower between the north-western ones compared with satellite imagery. Documented: a ring bridge of 1,446 m over the Geum river, about 460 m across, walking on the upper deck and bicycles below, on a steel tube truss (https://www.asiae.co.kr/en/article/2021011210291282585, https://www.news-wa.com/article/travel/tour-korea/2026/11/28/20261128500011). The view from the tower was compared with a public photograph, which confirms single concrete columns with widened heads, planting beds along the inner side of the deck and white ramp girders with dark handrails. Deck heights and widths, truss panels, pier count and sizes, the slopes, form and height of the observation tower, the pattern of the paving and colours are estimates. No imagery or logos.' });
+  farFrom('sejong-ieung-bridge', 560);
 };
 
 for (const [id, f] of Object.entries(sites)) if (!only.length || only.includes(id)) await f();

@@ -981,18 +981,6 @@ const MEMORIAL_PEACE_SITES = [
     ry: 0.2,
   },
   {
-    id: 'memorial-imsil-hogukwon',
-    variant: 'national-cemetery-gate',
-    name: '국립임실호국원',
-    enName: 'Imsil National Cemetery',
-    gu: '전북 임실군',
-    enGu: 'Imsil, Jeonbuk',
-    lat: 35.53384,
-    lon: 127.14451,
-    scale: 1.0,
-    ry: -0.25,
-  },
-  {
     id: 'memorial-icheon-hogukwon',
     variant: 'national-cemetery-gate',
     name: '국립이천호국원',

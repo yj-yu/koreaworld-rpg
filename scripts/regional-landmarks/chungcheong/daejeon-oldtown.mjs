@@ -3,7 +3,7 @@
 // and roads. What is documented and what is estimated is written in the notes of each place.
 // Run: node scripts/regional-landmarks/chungcheong/daejeon-oldtown.mjs [id ...]
 import { createHeritageBuilder, addPaljakRoof, addDancheongBand, addKoreanPine } from '../../lib/heritage-park-kit.mjs';
-import { WALL, GLASS, LIT, rect, ellipse, inset, outward, prism, flat, parapet, pane, rib, wallFrame, windows, windowsAll, lathe, tube, sheet, stairs, flagpole, letters, finishSite } from '../../lib/modern-kit.mjs';
+import { WALL, GLASS, LIT, rect, ellipse, inset, outward, prism, flat, parapet, pane, rib, wallFrame, windows, windowsAll, lathe, tube, sheet, stairs, flagpole, letters, farBox, finishSite } from '../../lib/modern-kit.mjs';
 
 const only = process.argv.slice(2), sites = {};
 const { sin, cos, PI, abs, min, max } = Math;
@@ -67,6 +67,7 @@ sites['daejeon-korail-towers'] = async () => {
   for (let i = 0; i < 3; i++) flagpole(b, -20 + i * 2.6, 103, 11, ['#f4f4f2', '#dfe8f4', '#e6efe4'][i]);
   await finishSite(b, { id: 'daejeon-korail-towers', name: '대전역 철도기관사옥', en: 'Daejeon Station Twin Towers (Korail HQ)', gu: '대전 동구', enGu: 'Dong-gu, Daejeon',
     lat: 36.331469, lon: 127.4363089, ry: PI / 8, h: 150, near: 2200, night: 1, clear: -40,
+    farShapes: [farBox(-7, 60, 32, 32, -2, 146, '#7d929c', PI / 8), farBox(-23, -61.5, 32, 32, -2, 146, '#7d929c', PI / 8)],
     footprint: [[-42.6, -80], [-26, -80.5], [-11.4, -102], [-2, -105.4], [10, -57.4], [14.6, -12], [14.8, 46], [11, 60], [12.6, 86], [10, 90], [-19.8, 98.6], [-24, 95], [-31.6, 77], [-31.6, 45], [-44.8, 12.5], [-42.6, -46]],
     coll: [...shift.map(([x, z]) => ({ pts: plan.map(p => [p[0] + x, p[1] + z]), h: H })), ...[[S, 16], [N, 16], [W, 11], [M, 11], [T, 14]].map(([pts, h]) => ({ pts, h }))],
     notes: 'Railway institutions building, two towers of 28 storeys, 150 m high (https://wiki.onul.works/w/철도기관_공동사옥, whose page also gives other floor counts; 28 storeys above ground also in https://www.asiatoday.co.kr/kn/view.php?key=43599). Position and outline compared with satellite imagery: plan and place of both towers, the bowed south faces with a pale band on every floor, the pale east sides, the round helipads, the white roof frames, the roof garden, the halls at the feet and the folded canopy. The mapped outline of the north tower lies about 8 m further east than the picture shows. The faces to the tracks and to the north, storey heights, the roof at 138 m, window widths, the podium fronts, colours and night lighting are estimates. No logo. Outlines from OpenStreetMap contributors (ODbL).' });

@@ -304,7 +304,7 @@ export function groundAt(pts, town = true) {
  *   lines = false (true when cables, spokes or a lattice make the look: such a model keeps every part from afar) }
  */
 export async function finishSite(b, site) {
-  const { id, name, en, gu, enGu, lat, lon, ry = 0, footprint, coll: walls, yOff = 0, notes, near = 1800, night = 1.2, treePts, maxTris = 18000, clear = 3, town = true, lines = false } = site;
+  const { id, name, en, gu, enGu, lat, lon, ry = 0, footprint, coll: walls, yOff = 0, notes, near = 1800, night = 1.2, treePts, maxTris = 18000, clear = 3, town = true, lines = false, farShapes } = site;
   // The runtime reads corner pairs. A flat list of numbers is accepted here for convenience. Steps below the origin need no wall.
   const cm = v => (v == null ? v : round(v * 100) / 100);
   const coll = walls?.map(c => (Array.isArray(c) ? c.map(cm) : { ...c, h: cm(c.h), pts: (Array.isArray(c.pts[0]) ? c.pts : Array.from({ length: c.pts.length / 2 }, (_, i) => c.pts.slice(i * 2, i * 2 + 2))).map(p => p.map(cm)) }))
@@ -342,7 +342,8 @@ export async function finishSite(b, site) {
   const entry = {
     hero: { id, name, gu, lat: r2(lat), lon: r2(lon), h, exclusionRadius: Math.ceil(rMax), exclusionOutline: pts.slice(1).map(([x, z]) => [r2(x - X, 2), r2(z - Z, 2)]), kr: 1, est: 1 },
     demY: r2(dem[0], 2),
-    meta: { id, r: Math.ceil(max(rMax, hypot(s.spanX, s.spanZ) / 2)), far: false, near: reach, pre: 300, ev: 600, approxFacade: true, approxDims: true, ...(lamps && { emissiveNight: night }), glb, ry: r2(ry, 4), coll, yOff, ...(treePts && { treePts }) },
+    meta: { id, r: Math.ceil(max(rMax, hypot(s.spanX, s.spanZ) / 2)), far: !!farShapes, near: reach, pre: 300, ev: 600, approxFacade: true, approxDims: true, ...(lamps && { emissiveNight: night }), glb, ry: r2(ry, 4), coll, yOff, ...(treePts && { treePts }) },
+    ...(farShapes && { farShapes }),
     treeClear: [r2(lat), r2(lon), Math.ceil(rMax + clear), `실제 건물 ${name}`],
     i18n: { [name]: en, [gu]: enGu },
   };
@@ -353,5 +354,7 @@ export async function finishSite(b, site) {
   for (const w of warn) console.warn('  WARN ' + w);
   return entry;
 }
+// One box of the plain shape that stands for a tall building beyond `near`: centre and size in model metres, turned with the model.
+export const farBox = (x, z, sx, sz, y0, h, hex, ry = 0, turn = 0) => ['b', +(x * Math.cos(ry) + z * Math.sin(ry)).toFixed(3), y0, +(z * Math.cos(ry) - x * Math.sin(ry)).toFixed(3), sx, h, sz, +(ry + turn).toFixed(4), parseInt(hex.slice(1), 16)];
 // 16 bit positions: millimetres up to 32 m, then coarser steps that still fit.
 const s0 = b => { let m = 0; for (const k of b.buckets) for (const v of k.pos) if (abs(v) > m) m = abs(v); return [.001, .002, .005, .01, .02].find(q => m / q < 32700); };

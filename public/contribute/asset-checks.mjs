@@ -9,6 +9,8 @@ export const KINDS = {
   zone:     { dir: 'zones',         maxBytes: 1536 * 1024, maxTris: 120000, maxMeshes: 24, maxTex: 6, maxTexPx: 1024, maxExtent: 2500, skirt: 0,  centered: false },
   texture:  { dir: 'textures',      maxBytes: 256 * 1024,  maxTexPx: 1024 },
 };
+// Airport terminals are single buildings longer than a landmark may otherwise be.
+const LONG_LANDMARK = /(?:^|\/)incheon-airport-t1(?:\.glb)?$/, LONG_EXTENT = 1200;
 export const LICENSES = ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'MIT'];
 // The game's GLTFLoader is trimmed (scripts/vite-gltf-lean.mjs): no Draco, Meshopt or KTX2 decoder, and most material
 // extensions are stripped. These four are kept. Others still load, but their effect is dropped (warning); decoders are errors.
@@ -178,7 +180,8 @@ export function checkGlbStats(st, kind, file) {
   if (st.cameras || st.lights) warnings.push(`${file}: cameras/lights in the file are ignored; remove them to save bytes`);
   if (Number.isFinite(st.min[0])) {
     const ext = [0, 1, 2].map(k => st.max[k] - st.min[k]), big = Math.max(...ext);
-    if (big > K.maxExtent) errors.push(`${file}: ${r1(big)} m across, more than ${K.maxExtent} m for ${kind}; is the unit meters?`);
+    const most = LONG_LANDMARK.test(file) ? LONG_EXTENT : K.maxExtent;
+    if (big > most) errors.push(`${file}: ${r1(big)} m across, more than ${most} m for ${kind}; is the unit meters?`);
     if (big < 0.02) errors.push(`${file}: only ${r1(big)} m across; export in meters (1 unit = 1 m)`);
     if (K.skirt) {
       if (st.min[1] < -K.skirt) errors.push(`${file}: lowest point is y=${r1(st.min[1])} m; put the base on y=0 (a skirt down to -${K.skirt} m for slopes is fine)`);

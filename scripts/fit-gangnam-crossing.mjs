@@ -536,13 +536,19 @@ const blades = {
 };
 manifest.signMountCm ??= {};
 for (const [key, indices, alias] of sections) {
+  // Both the station and the office towers use 9,14. Refresh the mounts
+  // owned by station walls, leaving the other buildings in the tile alone.
+  const previous = manifest.signMountCm[key] ?? {};
   const rows = manifest.signMountCm[key] = {};
+  const owned = new Set();
   for (const i of indices.keys()) {
     const p = hosts[alias(i)].pts;
+    const wall = edge => Math.round(p[2*edge]*10) + ',' + Math.round(p[2*edge+1]*10);
+    for (let j = 0; j < p.length / 2; j++) owned.add(wall(j));
     const upper = mounts[alias(i)] || {}, shops = ground[alias(i)] || {};
     const projecting = blades[alias(i)] || {};
     for (const edge of Object.keys({...upper,...shops,...projecting})) {
-      const id = Math.round(p[2*edge]*10) + ',' + Math.round(p[2*edge+1]*10);
+      const id = wall(edge);
       assert.ok(!(id in rows) && !id.includes('NaN'));
       if (projecting[edge]) {
         const [front = 0, drop = 0] = shops[edge] || [];
@@ -550,6 +556,7 @@ for (const [key, indices, alias] of sections) {
       } else rows[id] = shops[edge] ? [upper[edge] || 0,...shops[edge]] : upper[edge];
     }
   }
+  for (const [id, cm] of Object.entries(previous)) if (!owned.has(id)) rows[id] = cm;
 }
 
 const skyline = read('chunks/hlod.bin');

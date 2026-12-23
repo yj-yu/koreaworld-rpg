@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    127.125725667,
-    36.462830816
+    127.124168,
+    36.46446
   ],
-  "notes": "Original procedural geometry in scripts/gen-baekje-heritage-landmarks.mjs. A straight stone lintel spans the road between retaining walls below the open three-bay gate pavilion. Commons reference: Geumseoru_Gate_Pavilion_of_Gongsanseong_Fortress_(2).jpg. Aligned to the game road. Dimensions, masonry, terrain, passage widths and illumination estimated. No photo pixels used."
+  "notes": "Original procedural geometry in scripts/gen-baekje-heritage-landmarks.mjs. Placed on the mapped outline of the gate pavilion and the mapped path (OpenStreetMap contributors), about 230 m north-west of the first pin; position, heading and roof size compared with satellite imagery. The front was compared with a public photograph on korean.visitkorea.or.kr, which confirms the warm rubble wall climbing to the right, the small timber door under the three-bay pavilion, the path opening with a long pale lintel to its left, the grass bank and the row of upright banners. Heights, stone sizes, wall thickness, the length shown (44 m of the wall), slope and lighting are estimated. No photo pixels used."
 }

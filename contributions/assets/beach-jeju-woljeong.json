@@ -1,0 +1,19 @@
+{
+  "id": "beach-jeju-woljeong",
+  "kind": "landmark",
+  "name": "Jeju Woljeongni Surf Beach (제주 월정리 서핑 해변)",
+  "files": [
+    "models/heroes/beach-jeju-woljeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.795872,
+    33.555941
+  ],
+  "notes": "Woljeongri beach, Gujwa, Jeju, as a stretch of sea wall beside the coast road, opposite the mapped cafe row. A tourism listing gives the address Haemaji Coastal Road 485, surfing, kayaking, a toilet, and Olle course 20 passing by (https://www.ktriptips.com/kor/tourspot/1918639). The painted chairs facing the sea are a well known habit of this beach, modelled from general knowledge; no page confirming them could be opened. The wall, name stone, picture frame, surf lesson hut, board rack, toilet house, lamps and rocks are estimates in position, number, size and look. Shown as in December, without parasols or lifeguard seats. Road and building outlines: OpenStreetMap contributors (ODbL)."
+}

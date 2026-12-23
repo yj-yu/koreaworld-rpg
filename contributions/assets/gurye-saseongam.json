@@ -1,0 +1,19 @@
+{
+  "id": "gurye-saseongam",
+  "kind": "landmark",
+  "name": "Saseongam Hermitage, Gurye (구례 사성암)",
+  "files": [
+    "models/heroes/gurye-saseongam.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4804928,
+    35.1801684
+  ],
+  "notes": "Saseongam hermitage on Osan, Gurye: Yurigwangjeon (Yaksajeon), the hall on three tall pillars against the crags. The hall keeps the mapped roof outline of 13.5 by 7 m and its bearing. The surroundings were rearranged after aerial pictures (looked at for shape only, nothing copied): bare rock on the west and north side, a paved terrace at the east door and a stone stair that goes down from it along the slope to the south-east. The three pillars, the rock cleft and the stone stairs come from published guides used for the earlier version. Bays, heights, brackets, the length of the stair and the shape of every rock are estimates, and the crag is reduced to blocks bedded in the slope because the game terrain has no cliff."
+}

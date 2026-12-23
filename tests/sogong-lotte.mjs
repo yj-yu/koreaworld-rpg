@@ -78,6 +78,8 @@ for(const node of root.listNodes()) for(const primitive of node.getMesh().listPr
   const g=new BufferGeometry();
   g.setAttribute('position',new Float32BufferAttribute(primitive.getAttribute('POSITION').getArray(),3));
   g.setIndex(new BufferAttribute(primitive.getIndices().getArray(),1));
+  const tint=primitive.getAttribute('COLOR_0');
+  if(tint) g.setAttribute('color',new BufferAttribute(tint.getArray(),3,tint.getNormalized()));
   if(primitive.getMaterial()===panes){
     for(const i of [0,1]){
       const src=primitive.getAttribute('TEXCOORD_'+i);
@@ -133,6 +135,29 @@ for(const [u,v,h] of [[196,137,132.3],[217,134,138],[309,120,130],[287,119,135],
 for(const [u,v] of [[183,99],[248,117],[332,190],[376,130]]){
   assert.equal(heightAt(u,v),-Infinity,'no overhead collider at '+[u,v]);
   assert.equal(down(u,v),undefined,'keep low wing, southern chunk roof and street open');
+}
+// On the shorter retail roof, the tops of the four housings are also
+// walkable. A grille can rise above the contact plane by less than the
+// lift's 5 cm arrival clearance. Keep both exits and the path between
+// the east housings on the original slab.
+const service=m.coll.filter(b=>b.low===56.5);
+assert.equal(service.length,4);
+for(const [u,v,h,count,pitch] of [
+  [313.21,148.41,57.325,1,0],[312.03,152.67,57.325,1,0],[310.84,156.93,57.325,1,0],
+  [358.25,123.31,57.55,6,4.2125],[364.125,139.91,57.55,2,4.42],
+  [364.125,122.75,57.175,4,3.75]
+]){
+  for(let i=0;i<count;i++){
+    const z=v+i*pitch, y=down(u,z);
+    assert.equal(service.filter(b=>contains(b,u,z)).length,1);
+    assert.equal(heightAt(u,z),h,'equipment landing at '+[u,z]);
+    assert.ok(y>=h-.01 && y<h+.05,'equipment surface at '+[u,z]);
+    if(h!==57.175) assert.ok(y>h+.02,'missing fan at '+[u,z]);
+  }
+}
+for(const [u,v] of [[313,144.5],[364,120],[363,137],[352.75,138],[361.2,145]]){
+  assert.equal(heightAt(u,v),56.5,'blocked service walk at '+[u,v]);
+  assert.ok(Math.abs(down(u,v)-56.5)<.01);
 }
 // Cast from the street side through the ribs. Read the image through the
 // actual interpolated UVs, so a backwards face or solid foreground panel
@@ -192,6 +217,61 @@ for(const [x,z,nx,nz,lo,hi,offset] of [
     const p=new Vector3(x,y,z).addScaledVector(dir,1);
     assert.equal(new Raycaster(p,dir.clone().negate(),0,1-offset).intersectObjects(objects).length,0,'blocked shop at '+[x,y,z]);
   }
+}
+
+// Trace the upper returns on both slabs. A second silver face in the
+// same plane can flicker even when both faces are opaque.
+const trace=(p,n,d=8)=>new Raycaster(p,n,0,d).intersectObjects(objects);
+for(const [left,right,front,back,top] of [[190,261,125,146,132.3],[261,328,109,131,130]]){
+  for(const u of [left+2.28,right-2.28]) for(const [v,s] of [[front,1],[back,-1]]){
+    const hits=trace(new Vector3(u,top-9.86,v-3*s),new Vector3(0,0,s));
+    assert.ok(hits[0] && hits[0].distance<2.55,'missing upper end post');
+    assert.equal(hits.filter(p=>p.distance-hits[0].distance<.005).length,1,'duplicate lounge corner');
+  }
+}
+const roofTint=(u,v)=>{
+  const hit=trace(new Vector3(u,142,v),new Vector3(0,-1,0),15)[0];
+  const attr=hit.object.geometry.attributes.color;
+  return new Vector3().fromBufferAttribute(attr,hit.face.a);
+};
+for(const [u,v,h] of [[220,136,138],[290,120,135]]){
+  const cross=roofTint(u,v),field=roofTint(u+2.22,v);
+  assert.ok(cross.x>.64 && field.y>field.x && field.x<.25,'missing inset pad markings');
+  for(const offset of [0,2.22]) assert.ok(Math.abs(down(u+offset,v)-h)<.01);
+}
+// Check each grille and the clear arrival strip to its north.
+for(const [u,v,h,n] of [[236.91,128.625,132.3,4],[303.91,116.875,130,2]]){
+  for(let j=0;j<n;j++) assert.ok(Math.abs(down(u+j*4.42,v)-h-.14)<.012,'missing plant grille');
+}
+for(let u=262;u<327;u+=.75) assert.ok(Math.abs(down(u,111.75)-130)<.01,'blocked approach at '+u);
+const sky=trace(new Vector3(334,60,159),new Vector3(0,-1,0))[0];
+assert.ok(sky?.object===objects[1] && Math.abs(sky.point.y-56.5)<.01,'flush skylight');
+const facade=(b,i,d,u,y)=>{
+  const [x,z]=b.pts.slice(2*i,2*i+2),k=(2*i+2)%b.pts.length;
+  const dx=b.pts[k]-x,dz=b.pts[k+1]-z,w=Math.hypot(dx,dz);
+  const n=new Vector3(dz/w,0,-dx/w);
+  return {p:new Vector3(x+dx*u/w,y,z+dz*u/w).addScaledVector(n,d),n};
+};
+for(const [b,i,d,u,h] of [[hotel,18,.20,6.5,19],[store,0,.29,10.4,56.09]]){
+  const {p}=facade(b,i,d,u,h+1);
+  const cap=trace(p,new Vector3(0,-1,0),1.1)[0];
+  assert.ok(cap && Math.abs(cap.point.y-h)<.01,'open cladding rim');
+}
+const lampTrim=offset=>{
+  const {p}=facade(hotel,18,.96,3.7+offset,4.93);
+  return trace(p,new Vector3(0,1,0),.35)[0].point.y;
+};
+assert.ok(lampTrim(.166)-lampTrim(.109)>.018,'lamp trim does not return to the soffit');
+for(const [i,start] of [[20,0],[35,11.4]]){
+  const {w}=fronts.find(f=>f.i===i);
+  const centre=(start+w)*.5;
+  const at=(t,y)=>{
+    const {p,n}=facade(hotel,i,1,t,y);
+    return trace(p,n.negate(),.985)[0];
+  };
+  // Open glazing above the central stile, solid returns at either side.
+  assert.ok(at(centre,4)?.uv1 && at(centre,2.37)?.distance<.94,'display head');
+  for(const u of [-.88,.88]) assert.ok(at(centre+u,3.95)?.distance<.94,'missing display jamb');
 }
 
 // Probe from the street at pedestrian eye height. Sign and shop spans

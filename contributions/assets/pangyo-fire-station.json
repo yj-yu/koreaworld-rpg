@@ -1,0 +1,19 @@
+{
+  "id": "pangyo-fire-station",
+  "kind": "landmark",
+  "name": "Pangyo 119 Safety Center (판교119안전센터)",
+  "files": [
+    "models/heroes/pangyo-fire-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1137169,
+    37.399578
+  ],
+  "notes": "Original Blender model of the neighbourhood fire station. Outline of 38.5 by 18.5 m and position from OpenStreetMap way 1548117305 (OpenStreetMap contributors, ODbL) and the game map. The satellite picture (Esri World Imagery, viewed only) gives the white roof with a thick panelled parapet that steps back at the east end, the stair house, the tank room, the louvred shed on the west side and the marked engine exit in front of the western half. No photo of the walls was found, so three floors, five engine bays, brick and pale panels and lighting are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_pangyo_fire_station.py with vertex colours only, no copied imagery or logos."
+}

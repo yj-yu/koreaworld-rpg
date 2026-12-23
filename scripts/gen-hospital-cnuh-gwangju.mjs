@@ -1,17 +1,19 @@
-// Chonnam National University Hospital, Building 1, Hak-dong, Gwangju: the 1979
-// ward tower on a wide clinic podium beside Jebong-ro. The outline, bearing and
-// 49 m height are the building record in public/korea at 35.1419 N, 126.9216 E.
-// The Encyclopedia of Korean Culture gives eleven storeys; a hospital
-// architecture survey calls it a tower on a podium with double-corridor wards.
-// Cladding, window rhythm, entrance and roof plant are estimated.
-import { BOTH, GLOW, HUE, addBox, addPolyFrustum, addQuad, addStrut, bar, curtainWall, finishModel, handrail, jitter, panel, paving, shade, startModel, wallFrame } from './lib/honam-kit.mjs';
+// Chonnam National University Hospital, Building 1, Hak-dong, Gwangju: a long
+// ward slab along the forecourt, a lower and deeper clinic block parallel to it
+// and a low court between them, with a long drop-off canopy in front. Plan,
+// bearing, roof levels, roof garden and canopy follow the mapped outline
+// (public/korea at 35.1419 N, 126.9216 E, 49 m high) and aerial views.
+// The Encyclopedia of Korean Culture gives eleven storeys. Lower heights,
+// cladding, window rhythm, entrance and signs are estimated.
+import { BOTH, GLOW, HUE, addBox, addPolyFrustum, addQuad, addStrut, bar, curtainWall, finishModel, jitter, panel, paving, shade, startModel, wallFrame } from './lib/honam-kit.mjs';
 import { signText } from './lib/hangul-mesh.mjs';
 import { addBlob } from './lib/heritage-park-kit.mjs';
 
-const b = startModel(1979, [.6, .52, .36]), id = 'hospital-cnuh-gwangju', G = 4.1;   // pavement by the entrance
-const ivory = 0xb2ada0, ivoryD = 0x969085, brown = 0x74604f, white = 0xc6c6bf, base = 0x77726a, glass = 0x465c67, frame = 0x5b646a, sash = 0x525f66, roof = 0x7b7b75, blind = 0xb3ad9c, blue = 0x2f5470;
-const X0 = -26.4, X1 = 25.6, Z0 = -27.8, Z1 = 29.3, ZL = 32.1, XL = -3.8, FP = 4.4, FT = 3.6;
-const P = G + 3 * FP, T = P + 8 * FT, TZ0 = -13.2, TZ1 = 6.6;                       // podium roof, tower roof, tower depth
+const b = startModel(1979, [.6, .52, .36]), id = 'hospital-cnuh-gwangju', E = 5, G = 5.6;   // pivot ground, hall floor
+const ivory = 0xb2ada0, ivoryD = 0x969085, brown = 0x74604f, white = 0xc6c6bf, base = 0x77726a, glass = 0x465c67, frame = 0x5b646a, sash = 0x525f66, roof = 0x8f9593, blind = 0xb3ad9c, blue = 0x2f5470, soil = 0x75614c;
+// Ground above the pivot, along the forecourt side (east to west).
+const GX = [[-40, 3.1], [-32, 3.6], [-24, 3.7], [-16, 3.2], [-8, 2.1], [0, .6], [8, -.6], [16, -1.6], [24, -2.5], [32, -3], [40, -3]];
+const ground = x => { for (let i = 1; i < GX.length; i++) if (x <= GX[i][0]) { const [a, p] = GX[i - 1], [c, q] = GX[i]; return E + p + (q - p) * (x - a) / (c - a); } return E - 3; };
 
 // Ribbon windows set back behind spandrels and piers, panes with mixed blinds.
 function ribbon(f, u0, u1, y0, n, fh, bays, { rec = .32, sill = .95, head = 2.75, group = 3, hex = ivory, lit = .2, pier = .55, end = 1.1, courses = 2 } = {}) {
@@ -45,79 +47,82 @@ function parapet(x0, x1, z0, z1, y, h, hex = ivory) {
   for (const [a, c, d, e] of [[x0, x1, z1 - .3, z1 + .06], [x0, x1, z0 - .06, z0 + .3], [x0 - .06, x0 + .3, z0, z1], [x1 - .3, x1 + .06, z0, z1]]) { addBox(b, a, c, y - .02, y + h, d, e, hex); addBox(b, a - .06, c + .06, y + h, y + h + .12, d - .06, e + .06, white); }
 }
 
-// Podium: three clinic storeys over the whole outline, buried where the ground rises behind.
-const CX = (X0 + X1) / 2, CZ = (Z0 + Z1) / 2, PU = (X1 - X0) / 2, PV = (Z1 - Z0) / 2;
-addBox(b, X0 + .04, X1 - .04, 0, G + .35, Z0 + .04, Z1 - .04, base);
-addBox(b, X0 + .04, XL - .04, 0, G + .35, Z1 - .1, ZL - .04, base);
-ribbon(wallFrame('left', -X0, 0, CZ), -PV, PV, G, 3, FP, 24, { head: 3, lit: .2 });
-ribbon(wallFrame('right', X1, 0, CZ), -PV, PV, G, 3, FP, 24, { head: 3, lit: .2 });
-ribbon(wallFrame('back', -Z0, CX), -PU, PU, G, 3, FP, 21, { head: 3, lit: .2 });
-const LW = (XL - X0) / 2, LX = (XL + X0) / 2, lf = wallFrame('front', ZL, LX);       // west block stands 2.8 m forward
-ribbon(lf, -LW, LW, G, 3, FP, 12, { head: 3.1, lit: .32, group: 4, hex: ivory });
-for (const [side, x] of [['left', -X0], ['right', XL]]) { const f = wallFrame(side, x, 0, (Z1 + ZL) / 2), v = (ZL - Z1) / 2; panel(b, f, -v, v, G, P, .03, ivory); for (let y = G + FP; y < P - .1; y += FP) panel(b, f, -v, v, y - .03, y + .03, .045, ivoryD); }
-// Entrance side: glazed hall below, two office floors above.
-const EW = (X1 - XL) / 2, EX = (X1 + XL) / 2, ef = wallFrame('front', Z1, EX);
-ribbon(ef, -EW, EW, G + FP, 2, FP, 18, { head: 3.1, lit: .32, group: 6 });
-for (const s of BOTH) bar(b, ef, s * EW - (s > 0 ? .9 : 0), s * EW + (s < 0 ? .9 : 0), G, G + FP, -.6, .05, ivory);
-curtainWall(b, ef, -EW + .9, EW - .9, G + .1, G + FP - .7, { cols: 16, rows: 2, glass, frame, lit: .6, d: -.5, bar: .07, depth: .12 });
-bar(b, ef, -EW, EW, G + FP - .7, G + FP, -.6, .06, white);
-for (let i = 1; i < 6; i++) { const u = -EW + i * 2 * EW / 6; bar(b, ef, u - .35, u + .35, G, G + FP - .7, -.5, .1, brown); }
-for (const c of [-2.5, 2.5]) { // sliding doors
-  bar(b, ef, c - 1.9, c + 1.9, G + .05, G + 3, -.42, -.12, frame);
-  for (const s of BOTH) { panel(b, ef, c + (s < 0 ? -1.75 : .05), c + (s < 0 ? -.05 : 1.75), G + .1, G + 2.65, -.1, 0x8d9ea2, GLOW); bar(b, ef, c + s * .16 - .03, c + s * .16 + .03, G + .8, G + 1.7, -.1, -.03, HUE.steel); }
-  panel(b, ef, c - 1.7, c + 1.7, G + 1.35, G + 1.42, -.085, 0xb9bdb8);
-}
-// Entrance canopy on four columns with the hospital name.
-{ const f = wallFrame('front', Z1, EX), W = 9, D = 3.4, y = G + 3.55;
-  addBox(b, EX - W, EX + W, y, y + .95, Z1 + .06, Z1 + D, white, 0, { bottom: true });
-  addBox(b, EX - W - .12, EX + W + .12, y + .95, y + 1.08, Z1, Z1 + D + .12, HUE.steel, 0, { bottom: true });
-  panel(b, f, -W, W, y + .06, y + .16, D + .012, blue);
-  signText(b, f, '전남대학교병원', 0, y + .24, .62, { d: D + .03, hex: blue, gap: .22 });
-  for (const u of [-7.4, -2.6, 2.6, 7.4]) { addPolyFrustum(b, { cx: EX + u, cz: Z1 + D - .55, y0: G - .4, y1: y, r0: .26, r1: .26, sides: 12, hex: 0x9a9a95 }); addPolyFrustum(b, { cx: EX + u, cz: Z1 + D - .55, y0: G - .4, y1: G + .5, r0: .36, r1: .34, sides: 12, hex: base }); }
-  for (const u of [-6, -2, 2, 6]) addBox(b, EX + u - .9, EX + u + .9, y - .04, y + .01, Z1 + 1.3, Z1 + 1.6, 0xeadfc4, GLOW, { bottom: true, top: false }); }
-// Forecourt slab level with the hall, stepping down with the street to the west.
-paving(b, XL, X1 + .3, Z1, Z1 + 3.3, G + .02, { size: 1.1, hex: 0x8f8b83 });
-addBox(b, XL, X1 + .3, 0, G - .01, Z1, Z1 + 3.3, base);
-for (let i = 0; i < 9; i++) addBox(b, XL - (i + 1) * .34, XL - i * .34, 0, G - (i + 1) * .16, ZL, Z1 + 3.32 + .9, shade(HUE.granite, i % 2 ? 1.04 : .95));
-handrail(b, [[XL - 3, G - 1.3, ZL + 1.02], [XL, G + .04, ZL + 1.02]], { step: 1.1, r: .022 });
-for (let i = 0; i < 9; i++) { const x = XL + 1.2 + i * 3.4; addPolyFrustum(b, { cx: x, cz: Z1 + 3.05, y0: G, y1: G + .85, r0: .08, r1: .08, sides: 8, hex: 0x55595a }); addPolyFrustum(b, { cx: x, cz: Z1 + 3.05, y0: G + .66, y1: G + .74, r0: .085, r1: .085, sides: 8, hex: 0xb5a04a }); }
-for (const x of [XL + 2, X1 - 3.2]) { addBox(b, x - 1, x + 1, G + .38, G + .46, Z1 + .7, Z1 + 1.15, HUE.woodPale, 0, { bottom: true }); for (const s of BOTH) addBox(b, x + s * .8 - .04, x + s * .8 + .04, G, G + .38, Z1 + .72, Z1 + 1.13, frame); }
-// Planter with clipped shrubs under the west block.
-addBox(b, X0 + .5, XL - 4.2, 0, G - 1.45, ZL, ZL + 1.2, 0x8a857b); flat(X0 + .65, XL - 4.35, ZL, ZL + 1.05, G - 1.43, 0x5d4d3c);
-for (let i = 0; i < 10; i++) { const u = -LW + 1.9 + i * 1.8; bar(b, lf, u - .6, u + .6, G - .72, G - .1, -.02, .06, frame); panel(b, lf, u - .52, u + .52, G - .66, G - .16, .07, i % 4 ? glass : 0xb9a67c, i % 4 ? 0 : GLOW); }
-for (let i = 0; i < 11; i++) addBlob(b, { x: X0 + 1.5 + i * 1.55, y: G - 1.2, z: ZL + .55, rx: .85, ry: .5, rz: .5, midHex: i % 3 ? 0x4c5a3c : 0x5e5a3e, jit: .3, seed: 5 + i * 7 });
-
-// Podium roof, seen from the tower: parapets, vents, skylights, walkway.
-flat(X0, X1, Z0, Z1, P, roof); flat(X0, XL, Z1, ZL, P, roof);
-for (const [a, c, d, e] of [[X0, X1, Z0 - .06, Z0 + .3], [X0 - .06, X0 + .3, Z0, ZL], [X1 - .3, X1 + .06, Z0, Z1], [XL, X1, Z1 - .3, Z1 + .06], [X0, XL, ZL - .3, ZL + .06], [XL - .3, XL + .06, Z1, ZL]]) { addBox(b, a, c, P - .02, P + 1.05, d, e, ivory); addBox(b, a - .05, c + .05, P + 1.05, P + 1.17, d - .05, e + .05, white); }
-for (const [x, z] of [[-16, 20], [-6, 20], [8, 19], [17, 19]]) { addBox(b, x - 2.2, x + 2.2, P, P + .5, z - 1.4, z + 1.4, white); addQuad(b, [x - 2, P + .52, z + 1.3], [x + 2, P + .52, z + 1.3], [x + 2, P + .95, z], [x - 2, P + .95, z], 0x66808a, GLOW); addQuad(b, [x + 2, P + .52, z - 1.3], [x - 2, P + .52, z - 1.3], [x - 2, P + .95, z], [x + 2, P + .95, z], 0x7b939b); }
 function plant(x, z, y, w = 2.6, d = 2, h = 1.9) { addBox(b, x - w / 2, x + w / 2, y + .2, y + h, z - d / 2, z + d / 2, 0x9ba09f); for (let k = 0; k < 4; k++) for (const [f, l] of [[wallFrame('front', d / 2, x, z), w], [wallFrame('left', w / 2, x, z), d]]) panel(b, f, -l * .42, l * .42, y + .45 + k * .3, y + .57 + k * .3, .015, 0x5c6365); addPolyFrustum(b, { cx: x, cz: z, y0: y + h, y1: y + h + .3, r0: d * .36, r1: d * .36, sides: 12, hex: 0x656c6e }); }
-for (const x of [-20, -16, -12, 8, 12, 16]) plant(x, -21, P);
-addBox(b, -8, 4, P + .7, P + 1.4, -21.6, -20.6, 0xa5a8a5, 0, { bottom: true }); addBox(b, -2.6, -1.6, P + .7, P + 1.4, -20.6, TZ0, 0xa5a8a5, 0, { bottom: true });
-
-// Ward tower: eight floors of ribbon windows between solid ends.
-const TX0 = X0 + .5, TX1 = X1 - .5, TU = (TX1 - TX0) / 2, TX = (TX0 + TX1) / 2, TC = (TZ0 + TZ1) / 2, TV = (TZ1 - TZ0) / 2, tf = wallFrame('front', TZ1, TX), tb = wallFrame('back', -TZ0, TX);
-ribbon(tf, -TU, -4.2, P, 8, FT, 18, { sill: .9, head: 2.6, lit: .3 });
-ribbon(tf, 4.2, TU, P, 8, FT, 18, { sill: .9, head: 2.6, lit: .3 });
-ribbon(tb, -TU, TU, P, 8, FT, 39, { sill: .9, head: 2.6, lit: .25 });
-endWall(wallFrame('right', TX1, 0, TC), TV, P, T, FT); endWall(wallFrame('left', -TX0, 0, TC), TV, P, T, FT);
-// Lift shaft: a brown tiled spine rising above the roof line.
-bar(b, tf, -4.2, 4.2, P, T + 5.4, -.35, 1.5, brown);
-for (let y = P + 1.2; y < T + 5; y += 1.2) panel(b, tf, -4.2, 4.2, y, y + .03, 1.512, 0x67503f);
-for (const u of [-2.1, 0, 2.1]) { bar(b, tf, u - .42, u + .42, P + 1.1, T - .3, 1.5, 1.62, 0x5a4638); for (let j = 0; j < 8; j++) panel(b, tf, u - .3, u + .3, P + j * FT + 1.2, P + j * FT + 2.7, 1.64, j % 3 === 1 ? 0xc0ad82 : glass, j % 3 === 1 ? GLOW : 0); }
-flat(TX0, TX1, TZ0, TZ1, T, roof); parapet(TX0, TX1, TZ0, TZ1, T, 1.15);
-bar(b, tf, -TU, TU, T - .12, T + .3, 0, .22, white); bar(b, tb, -TU, TU, T - .12, T + .3, 0, .22, white);
-// Machine room, water tanks and the roof name sign facing the street.
-{ const y1 = T + 5.4, z0 = -8.6, z1 = TZ1 - .35;
-  addBox(b, TX - 4.2, TX + 4.2, T, y1, z0, z1, ivory); addBox(b, TX - 4.5, TX + 4.5, y1, y1 + .25, z0 - .3, TZ1 + 1.75, white, 0, { bottom: true });
-  addBox(b, TX - 11, TX - 4.2, T, T + 3.3, z0 + 1, 2, ivoryD); addBox(b, TX - 11.2, TX - 4.2, T + 3.3, T + 3.5, z0 + .8, 2.2, white);
-  const wl = wallFrame('front', 2, TX - 7.6); for (const u of [-1.7, 0, 1.7]) panel(b, wl, u - .55, u + .55, T + 1.2, T + 2.4, .02, glass);
-  for (const x of [8, 12.4]) { addPolyFrustum(b, { cx: TX + x, cz: -4, y0: T + .5, y1: T + 3.1, r0: 1.7, r1: 1.7, sides: 16, hex: 0x7c94a0 }); addPolyFrustum(b, { cx: TX + x, cz: -4, y0: T + 3.1, y1: T + 3.55, r0: 1.7, r1: .4, sides: 16, hex: 0x8aa0aa }); addBox(b, TX + x - 1.6, TX + x + 1.6, T, T + .5, -5.6, -2.4, 0x85837d); }
-  for (const x of [-22, -18.5, 18]) plant(TX + x, -5, T, 2.8, 2.2, 2.1);
-  addStrut(b, [TX, y1, -4], [TX, y1 + 3.3, -4], .06, HUE.steel);
-  const F = wallFrame('front', TZ1 - .4, TX), u0 = -23.4, u1 = -5.4;
-  for (let i = 0; i <= 7; i++) { const u = u0 + .3 + i * (u1 - u0 - .6) / 7; addStrut(b, F(u, T + 1, -.12), F(u, T + 3.9, -.12), .06, frame); addStrut(b, F(u, T + .1, -1.7), F(u, T + 3.4, -.12), .05, frame); }
+// Ward slab: eleven storeys, 60 m long, its long side to the forecourt.
+const FT = 3.75, NF = 11, T = G + NF * FT, X0 = -28.6, X1 = 31, Z0 = 12.6, Z1 = 25.8, U = (X1 - X0) / 2, CX = (X0 + X1) / 2, CZ = (Z0 + Z1) / 2, V = (Z1 - Z0) / 2;
+const nf = wallFrame('front', Z1, CX), nb = wallFrame('back', -Z0, CX), nw = wallFrame('right', X1, 0, CZ), ne = wallFrame('left', -X0, 0, CZ);
+addBox(b, X0 + .04, X1 - .04, 0, G + .1, Z0 + .04, Z1 - .04, base);
+for (let i = 0; i < 9; i++) { const u = 5.5 + i * 2.6 , y = G - 1.25; if (y > ground(CX + u) + .3) { bar(b, nf, u - .9, u + .9, y - .55, y + .7, -.02, .06, frame); panel(b, nf, u - .8, u + .8, y - .45, y + .6, .07, i % 3 ? glass : 0xb9a67c, i % 3 ? 0 : GLOW); } }
+ribbon(nf, -U, -8 - CX, G, 1, FT, 7, { head: 2.8, lit: .4, group: 7 }); ribbon(nf, 10 - CX, U, G, 1, FT, 7, { head: 2.8, lit: .4, group: 7 });
+ribbon(nf, -U, U, G + FT, NF - 1, FT, 24, { sill: .95, head: 2.65, lit: .28, group: 4, courses: 1 });
+ribbon(nb, -U, U, G + 2 * FT, NF - 2, FT, 20, { sill: .95, head: 2.65, lit: .28, group: 4, courses: 0 });
+panel(b, nb, -U, U, G, G + 2 * FT, 0, ivory);
+endWall(nw, V, G, T, FT); endWall(ne, V, G, T, FT);
+// Glazed entrance hall in the middle of the front.
+{ const f = wallFrame('front', Z1, 1);
+  curtainWall(b, f, -9, 9, G + .1, G + FT - .5, { cols: 12, rows: 2, glass, frame, lit: .6, d: -.4, bar: .07, depth: .12 });
+  bar(b, f, -9, 9, G + FT - .5, G + FT, -.5, .06, white); bar(b, f, -9, 9, G, G + .1, -.5, .02, base);
+  for (const c of [-2.6, 2.6]) { bar(b, f, c - 1.9, c + 1.9, G + .05, G + 2.9, -.35, -.05, frame); for (const s of BOTH) panel(b, f, c + (s < 0 ? -1.75 : .05), c + (s < 0 ? -.05 : 1.75), G + .1, G + 2.6, -.03, 0x8d9ea2, GLOW); } }
+// Lift shafts and service towers on the court side.
+for (const [x0, x1, z, h] of [[-20, -12, 9.8, T + 3], [2.5, 9, 10.2, T - 1]]) { addBox(b, x0, x1, G, h, z, Z0 + .3, ivoryD); const f = wallFrame('back', -z, (x0 + x1) / 2), w = (x1 - x0) / 2; for (let y = G + FT * 2; y < h - 1; y += FT) panel(b, f, -w * .6, w * .6, y + 1, y + 2.2, .02, glass); addBox(b, x0 - .1, x1 + .1, h, h + .2, z - .1, Z0 + .3, white); }
+// Roof garden with round beds on the western two thirds, plant and a machine room to the east.
+flat(X0, X1, Z0, Z1, T, roof); parapet(X0, X1, Z0, Z1, T, 1.15, white);
+addBox(b, X0, X1, T - .5, T + .1, Z1 - .02, Z1 + .16, white);
+flat(-9.5, X1 - .4, Z0 + .4, Z1 - 1.4, T + .05, soil); flat(-9.5, X1 - .4, Z1 - 1.4, Z1 - .4, T + .06, 0xb9b8b0);
+for (const [x, z, r, c] of [[10, 20.6, 3.4, 0x5b6340], [-2, 18.6, 3, 0x59603f], [23.5, 16.6, 1.7, 0x7d5d42]]) {
+  addPolyFrustum(b, { cx: x, cz: z, y0: T, y1: T + .22, r0: r + .3, r1: r + .3, sides: 18, hex: 0x93826a }); addPolyFrustum(b, { cx: x, cz: z, y0: T + .2, y1: T + .34, r0: r, r1: r * .96, sides: 18, hex: c });
+  for (let i = 0; i < 6; i++) { const a = i * 2.4, q = r * .25 * Math.sqrt(i) + .3; addBlob(b, { x: x + Math.cos(a) * q, y: T + .5, z: z + Math.sin(a) * q, rx: .7, ry: .45, rz: .7, midHex: i % 3 ? 0x55603d : 0x6b5c3e, jit: .3, seed: 5 + i * 7 }); } }
+for (const x of [-11.2, -13.8, -16.4]) for (const z of [16.2, 19.2]) plant(x, z, T, 2.2, 2.4, 2);
+addBox(b, X0 + .4, -19, T, T + 4.3, Z0 + .5, Z1 - 3.4, ivory); addBox(b, X0 + .2, -18.8, T + 4.3, T + 4.55, Z0 + .3, Z1 - 3.2, white); addBox(b, -19, -17.6, T, T + 2.6, Z0 + 2, Z1 - 1, 0x9a6a5a);
+panel(b, wallFrame('front', Z1 - 3.4, -23.6), -3, 3, T + 1.4, T + 2.6, .02, glass);
+addStrut(b, [-24, T + 4.5, 17], [-24, 54.8, 17], .06, HUE.steel);
+{ const F = wallFrame('front', Z1 - .3, 0), u0 = 2, u1 = 22; // name on the roof edge towards the forecourt
+  for (let i = 0; i <= 6; i++) { const u = u0 + .3 + i * (u1 - u0 - .6) / 6; addStrut(b, F(u, T + 1, -.12), F(u, T + 3.9, -.12), .06, frame); addStrut(b, F(u, T + .1, -1.7), F(u, T + 3.4, -.12), .05, frame); }
   for (const y of [T + 1.55, T + 3.7]) addStrut(b, F(u0, y, -.12), F(u1, y, -.12), .05, frame);
-  signText(b, F, '전남대학교병원', (u0 + u1) / 2, T + 1.65, 1.95, { d: .06, hex: 0x3f7ba3, bucket: GLOW, w: .15, gap: .32 });
-}
+  signText(b, F, '전남대학교병원', (u0 + u1) / 2, T + 1.65, 2.05, { d: .06, hex: 0x3f7ba3, bucket: GLOW, w: .15, gap: .36 }); }
+
+// Low link over the court, and the annex under the slab's western end.
+const P = G + 2 * 4.2, ZS = -6.6, SX = -26.6;
+addBox(b, SX, 23.6, 0, P, ZS - .2, Z0 + .2, ivory); flat(SX, 24, ZS, Z0, P + .02, 0x6d706c);
+ribbon(wallFrame('right', 24, 0, 2.5), -9, 5, G, 2, 4.2, 5, { head: 3, lit: .3, courses: 1 });
+for (const x of [-20, -12, -4, 4]) { addBox(b, x - 2.4, x + 2.4, P, P + .5, .6, 4.4, white); addQuad(b, [x - 2.2, P + .52, 4.2], [x + 2.2, P + .52, 4.2], [x + 2.2, P + 1.1, 2.5], [x - 2.2, P + 1.1, 2.5], 0x66808a, GLOW); addQuad(b, [x + 2.2, P + .52, .8], [x - 2.2, P + .52, .8], [x - 2.2, P + 1.1, 2.5], [x + 2.2, P + 1.1, 2.5], 0x7b939b); }
+addBox(b, 11, 27.6, 0, P + 4, 6.6, Z0 + .2, ivoryD); addQuad(b, [10.8, P + 4.05, 9.6], [27.8, P + 4.05, 9.6], [27.8, P + 4.9, Z0], [10.8, P + 4.9, Z0], 0x7f8587); addQuad(b, [10.8, P + 3.2, 6.4], [27.8, P + 3.2, 6.4], [27.8, P + 4.05, 9.6], [10.8, P + 4.05, 9.6], 0xa29a90);
+{ const f = wallFrame('right', 27.6, 0, 9.6); for (let j = 0; j < 3; j++) { panel(b, f, -2.3, 2.3, G + j * 4 + 1, G + j * 4 + 2.7, .03, glass); panel(b, f, -.05, .05, G + j * 4 + 1, G + j * 4 + 2.7, .05, frame); } }
+
+// Clinic block: parallel to the slab, three roof levels, and a head block to the street.
+const F2 = 4, H1 = G + 5 * F2, H2 = G + 7 * F2, HW = G + 5 * F2 + 1.2, SZ = -34.6, SX1 = 9.8, HX = 25.2;
+addBox(b, SX + .04, HX - .04, 0, G + .1, SZ + .04, ZS - .04, base);
+{ const c = (SX + SX1) / 2, w = (SX1 - SX) / 2, s = wallFrame('back', -SZ, c), n = wallFrame('front', ZS, c);
+  ribbon(s, -w, w, G, 5, F2, 14, { head: 2.9, lit: .25, group: 2, courses: 1 }); ribbon(n, -w, w, P, 3, (H1 - P) / 3, 14, { head: 2.8, lit: .3, group: 2, courses: 0 });
+  panel(b, wallFrame('left', -SX, 0, (SZ + ZS) / 2), -14, 14, G, H1, 0, ivory);
+  addBox(b, SX, SX1, H1 - .3, H1, SZ, ZS, 0xa4abaa);
+  for (const [a, d, z0, z1] of [[SX, SX1, SZ, SZ + .3], [SX, SX1, ZS - .3, ZS], [SX, SX + .3, SZ, ZS]]) addBox(b, a, d, H1 - .05, H1 + .8, z0, z1, white);
+  for (let i = 1; i < 6; i++) { const x = SX + i * (SX1 - SX) / 6; addBox(b, x - .04, x + .04, H1, H1 + .06, SZ + .3, ZS - .3, 0x8c9392); }
+  // Raised middle strip.
+  const z0 = -26.4, z1 = -16.4, x1 = 7.8, cc = (SX + x1) / 2, ww = (x1 - SX) / 2;
+  addBox(b, SX, x1, H1, H2, z0, z1, ivoryD);
+  for (const f of [wallFrame('front', z1, cc), wallFrame('back', -z0, cc)]) for (let j = 0; j < 2; j++) for (let i = 0; i < 11; i++) { const u = -ww + 1.2 + i * (2 * ww - 2.4) / 11, on = b.rng() < .3; panel(b, f, u + .15, u + (2 * ww - 2.4) / 11 - .15, H1 + j * F2 + 1, H1 + j * F2 + 2.8, .03, on ? 0xc0ad82 : jitter(b, glass, .2), on ? GLOW : 0); }
+  panel(b, wallFrame('right', x1, 0, -21.4), -1, 1, H1 + 1, H2 - 1, .03, glass);
+  flat(SX, x1, z0, z1, H2 + .02, 0xa9afad); for (const [a, d, p, q] of [[SX, x1, z0, z0 + .3], [SX, x1, z1 - .3, z1], [SX, SX + .3, z0, z1], [x1 - .3, x1, z0, z1]]) addBox(b, a, d, H2 - .02, H2 + .7, p, q, white);
+  for (const x of [-1.5, -3.5]) addPolyFrustum(b, { cx: x, cz: -21, y0: H2, y1: H2 + .7, r0: .35, r1: .35, sides: 8, hex: 0x6e7678 }); }
+{ const c = (SX1 + HX) / 2, w = (HX - SX1) / 2, f = wallFrame('right', HX, 0, (SZ + ZS + 2) / 2), v = (ZS + 2 - SZ) / 2, z1 = ZS + 2;
+  addBox(b, SX1, HX - .4, G, HW, SZ + .4, z1 - .4, ivory);
+  ribbon(f, -v, v, G, 5, F2, 11, { head: 2.9, lit: .3, group: 11, courses: 1 }); ribbon(wallFrame('back', -SZ, c), -w, w, G, 5, F2, 5, { head: 2.9, lit: .3, group: 5, courses: 1 }); ribbon(wallFrame('front', z1, c), -w, w, P, 3, (H1 - P) / 3, 5, { head: 2.8, lit: .3, group: 5, courses: 0 });
+  panel(b, wallFrame('left', -SX1, 0, z1 - 1), -1, 1, P, HW, 0, ivory);
+  addBox(b, SX1, HX, H1, HW, SZ, z1, white); flat(SX1 + .3, HX - .3, SZ + .3, z1 - .3, HW + .02, 0x9ca4a5);
+  for (const [a, d, p, q] of [[SX1, HX, SZ, SZ + .3], [SX1, HX, z1 - .3, z1], [HX - .3, HX, SZ, z1], [SX1, SX1 + .3, SZ, -16]]) addBox(b, a, d, HW - .02, HW + .8, p, q, white);
+  addBox(b, SX1, 16.4, HW, HW + 4.2, -16, -6.8, ivoryD); addBox(b, SX1 - .15, 16.6, HW + 4.2, HW + 4.45, -16.2, -6.6, 0xc4c3b8);
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) plant(12.2 + i * 2.1, -30.6 + k * 3.4, HW, 1.6, 2.4, 1.5); plant(19.5, -21, HW, 3, 2.4, 2.2);
+  signText(b, wallFrame('right', HX, 0, (SZ + z1) / 2), '전남대학교병원', 0, H1 - .9, 1.5, { d: .1, hex: blue, gap: .3 }); }
+
+// Drop-off canopy: a long flat roof that steps down with the street, linked to the hall.
+{ const run = [[-16, -4], [-4, 8], [8, 19], [19, 30]], z0 = 36.6, z1 = 41;
+  run.forEach(([a, c], i) => { const g = Math.max(ground(a), ground(c)), y = g + 3.1;
+    addBox(b, a, c, y, y + .45, z0, z1, 0xb4b9ba, 0, { bottom: true }); flat(a + .3, c - .3, z0 + .3, z1 - .3, y + .47, 0x7e8a90);
+    for (const x of [a + 1.2, c - 1.2]) for (const z of [z0 + .7, z1 - .7]) addPolyFrustum(b, { cx: x, cz: z, y0: Math.max(0, ground(x) - 1), y1: y, r0: .14, r1: .14, sides: 8, hex: 0x9a9d9d });
+    for (const x of [a + 3.5, c - 3.5]) addBox(b, x - .7, x + .7, y - .03, y + .01, 38.6, 38.9, 0xeadfc4, GLOW, { bottom: true, top: false });
+    if (i === 1) { addBox(b, -2.6, 4.6, y + .5, y + .95, Z1, z0 + .6, 0xb4b9ba, 0, { bottom: true }); for (const x of [-2, 4]) addPolyFrustum(b, { cx: x, cz: 31, y0: 0, y1: y + .5, r0: .16, r1: .16, sides: 8, hex: 0x9a9d9d }); signText(b, wallFrame('front', z1, 2), '전남대학교병원', 0, y + .52, .95, { d: .02, hex: blue, gap: .22 }); } });
+  // Level paved landing at the doors, with a ramped pavement each side.
+  paving(b, -4, 7, Z1, 31.6, G + .02, { size: 1.6, hex: 0x8f8b83 }); addBox(b, -4, 7, 0, G - .01, Z1, 31.6, base);
+  for (let i = 0; i < 6; i++) addBox(b, 7 + i * .34, 7 + (i + 1) * .34, 0, G - (i + 1) * .16, Z1, 31.6, shade(HUE.granite, i % 2 ? 1.04 : .95)); }
 await finishModel(b, id, { quantum: .002, fine: 1 });

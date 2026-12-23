@@ -1,7 +1,7 @@
 // The boxes of public/props-ext/shop-frames.js must cover the bars that the shop shader paints.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOARD, bayBars, boardDepth, boardParts, isLobby, shopFronts, shuttered, shutShare, folds, stairOf, stairParts, taken, windowParts } from '../public/props-ext/shop-frames.js';
+import { BOARD, bayBars, boardCode, boardDepth, boardFace, boardParts, isLobby, shopFronts, shuttered, shutShare, folds, stairOf, stairParts, taken, windowParts } from '../public/props-ext/shop-frames.js';
 import { shutShare as spillShare } from '../src/shop-spill.js';
 
 // The painted layout. When it changes here, change bayBars with it.
@@ -71,6 +71,15 @@ for (let bay = 0; bay < 400; bay++) for (const width of [2.6, 4.5]) {
   if (board) { empty++; assert.ok(board[5] >= .1 && board[5] <= .18 && board[5] === boardDepth(9, bay)); if (free.some(p => p[4] > .3)) lamps++; }
 }
 assert.ok(lamps / empty > .2 && lamps / empty < .55, 'lamps over some boards: ' + lamps / empty);
+// The hidden board code comes back whole, the paint stays, and every part finds its place in the material.
+for (let bay = 0; bay < 400; bay++) for (const state of [0, 1, 2]) for (const lit of [false, true]) {
+  const [r, g, b] = new Float32Array(boardCode(9, bay, [.125, .39, .06], state, lit)), code = Math.floor(r / 2) - 1, rest = code % 36;
+  assert.ok(code >= 0 && (code >= 36) === lit && Math.floor(rest / 12) === state && Math.floor(rest % 12 / 4) < 3 && g < 502, 'board code');
+  assert.ok(Math.abs(r % 2 - .125) < 1e-3 && Math.abs(g % 2 - .39) < 1e-3 && Math.abs(b - .06) < 1e-3, 'board paint');
+}
+const box = { uniforms: {}, vertexShader: '#include <color_vertex>', fragmentShader: '#include <color_fragment>\n#include <emissivemap_fragment>' };
+boardFace(box, { value: 0 });
+assert.ok(box.vertexShader.includes('vBdCode=') && box.fragmentShader.includes('totalEmissiveRadiance+=bdGlow') && box.uniforms.uBdNight);
 // Stair bays: the boxes stay on the solid wall around the painted doorway and never in it.
 for (const t of ['hR>=.80&&tall>4.1', 'step(t45Sample(shCl.x,shCl.y,97),.45)', 'wellW=mix(1.3,.95,leaf),wellH=mix(2.42,2.12,leaf),wallTo=bayW<3.8?bayW+1.:2.4', 'gd-.325-wellW-.41,by=y-1.67']) assert.ok(glsl.includes(t), 'shop shader changed: ' + t);
 assert.ok(readFileSync(new URL('../src/signs.js', import.meta.url), 'utf8').includes('roomKind(cat, name) || 15'), 'a real shop of unknown trade must reach the shader');

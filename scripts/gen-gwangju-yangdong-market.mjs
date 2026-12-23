@@ -1,19 +1,33 @@
-// Yangdong Market, Gwangju: one covered alley at the street end, with the trades
-// the market is known for: skate, dried croaker, fried chicken and produce.
-// Published: the largest traditional market of the region, with most of the skate
-// traded in Korea and a street of chicken shops, begun as a fair
-// by the stream. The gate, roof, bays, storeys and stall layout are a generic
-// estimated composition with plain trade names on the shop signs. Real ground is y = 1, the aisle is open.
-import { BOTH, GLOW, addBox, addPolyFrustum, addQuad, addStrut, bar, finishModel, jitter, panel, paving, shade, startModel, wallFrame } from './lib/honam-kit.mjs';
+// Yangdong Market, Gwangju, on its real plan: the large market hall with a green
+// waterproofed roof garden deck, three halls with blue metal roofs and white roof
+// lights, white arcades over the lanes between them and the pink canopy along the
+// neighbouring block. World axes, x east, z south. Published: the largest
+// traditional market of the region, most of the skate traded in Korea, a street of
+// chicken shops. Heights, facades and stall layout are estimated and the signs
+// carry plain trade words.
+import { BOTH, GLOW, addBox, addPolyFrustum, addQuad, addStrut, addTri, bar, finishModel, jitter, panel, shade, startModel } from './lib/honam-kit.mjs';
 import { signText } from './lib/hangul-mesh.mjs';
-import { addBlob } from './lib/heritage-park-kit.mjs';
 
-const b = startModel(1910, [.74, .6, .4]), id = 'gwangju-yangdong-market', G = 1;
-const A = 3.5, O = 9.05, Z0 = -8.4, Z1 = 5.6, bays = 4, d = (Z1 - Z0) / bays, F2 = 4.3, TOP = 7.35;
-const steel = 0x9aa1a2, dark = 0x454a4d, mix = (p, q, t) => p + (q - p) * t;
-addBox(b, -O, O, 0, G - .02, Z0, Z1 + 2, 0x6a6864);
-paving(b, -A, A, Z0, Z1 + 2, G + .03, { size: 1.2, hex: 0x85807a });
-for (const s of BOTH) { addBox(b, s * 2.55 - .06, s * 2.55 + .06, G, G + .045, Z0, Z1 + 1.9, 0xa88a3c); addBox(b, s * 2.95 - .14, s * 2.95 + .14, G, G + .04, Z0, Z1 + 1.9, 0x54575a); }
+const b = startModel(1910, [.74, .6, .4]), id = 'gwangju-yangdong-market', G = 4.5;
+const steel = 0x9aa1a2, dark = 0x454a4d, white = 0xc4c7c4, green = 0x4b7c62, greenLo = 0x568a6c, blue = 0x4b6d92, wallA = 0xa89c8c, wallB = 0x9b9c96, glass = 0x465c65;
+const DEM = { x0: -100, z0: -85, s: 10, rows: [[-3.24,-3.33,-3.21,-3.34,-4.1,-4.58,-4.28,-3.58,-3.24,-3.02,-2.45,-1.69,-1.03,-0.38,0.36,0.71,0.38,-0.37,-1.09], [-3.3,-3.38,-3.27,-3.38,-4.07,-4.47,-4.25,-3.62,-2.97,-2.37,-1.71,-1.06,-0.43,0.33,0.7,0.75,0.7,0.35,-0.44], [-3.86,-3.86,-3.9,-3.88,-3.8,-3.85,-3.78,-3.11,-2.35,-1.75,-1.11,-0.4,0.25,0.67,0.72,0.67,0.71,0.64,0.29], [-4.38,-4.35,-4.4,-4.23,-3.58,-3.13,-3.02,-2.62,-1.84,-1.06,-0.38,0.23,0.67,0.7,0.67,0.67,0.67,0.67,0.71], [-4.42,-4.33,-4.43,-4.3,-3.66,-2.82,-2.47,-2.51,-1.77,-0.43,0.41,0.67,0.67,0.67,0.67,0.67,0.67,0.67,0.71], [-3.89,-4.3,-4.45,-4.24,-3.65,-2.87,-2.31,-2.09,-1.4,-0.33,0.48,0.75,0.62,0.65,0.67,0.67,0.67,0.67,0.67], [-3.43,-3.99,-4.38,-4.28,-3.66,-2.89,-2.29,-1.66,-0.91,-0.11,0.48,0.76,0.71,0.72,0.73,0.73,0.73,0.67,0.67], [-3.33,-3.48,-3.96,-4.33,-3.75,-2.89,-2.29,-1.66,-0.6,0.48,0.74,0.77,0.77,0.77,0.77,0.77,0.77,0.67,0.67], [-2.96,-3.23,-3.62,-3.9,-3.61,-2.91,-2.29,-1.75,-0.64,0.3,0.39,0.21,0.27,0.27,0.27,0.27,0.27,0.44,0.7], [-2.48,-3.09,-3.34,-3.37,-3.43,-3.03,-2.27,-1.62,-0.89,-0.28,-0.21,-0.31,-0.27,-0.31,-0.27,-0.32,-0.43,-0.13,0.54], [-2.33,-2.49,-2.96,-3.36,-3.5,-3.01,-2.27,-1.57,-0.9,-0.35,-0.26,-0.35,-0.33,-0.35,-0.25,-0.35,-0.92,-0.88,-0.02], [-2.3,-2.13,-2.58,-3.11,-3.22,-2.84,-2.33,-1.58,-0.96,-0.63,-0.54,-0.64,-0.64,-0.64,-0.54,-0.68,-1.15,-1.38,-0.77], [-2.33,-2.29,-2.36,-2.37,-2.35,-2.39,-2.21,-1.58,-1.2,-1.22,-1.22,-1.22,-1.22,-1.22,-1.22,-1.25,-1.32,-1.4,-1.25], [-2.37,-2.43,-2.16,-1.73,-1.64,-1.77,-1.76,-1.49,-1.38,-1.4,-1.38,-1.37,-1.37,-1.42,-1.42,-1.37,-1.34,-1.34,-1.39], [-2.34,-2.26,-1.7,-1.11,-1.08,-1.08,-1.02,-1.08,-1.19,-1.3,-1.33,-1.33,-1.33,-1.27,-1.27,-1.33,-1.4,-1.32,-1.1], [-2.26,-1.76,-0.98,-0.45,-0.44,-0.46,-0.36,-0.38,-0.72,-1.26,-1.35,-1.33,-1.34,-1.36,-1.34,-1.34,-1.4,-1.13,-0.48], [-1.86,-1.12,-0.29,0.28,0.33,-0.05,-0.3,-0.19,-0.63,-1.35,-1.44,-1.33,-1.38,-1.51,-1.28,-0.92,-0.95,-0.59,0.19], [-0.88,-0.33,0.27,0.73,0.81,0.35,-0.13,-0.23,-0.64,-1.13,-1.22,-1.19,-1.2,-1.18,-0.65,-0.17,-0.12,0.08,0.63], [0.44,0.57,0.6,0.73,0.67,0.64,0.39,-0.1,-0.43,-0.43,-0.52,-0.65,-0.57,-0.01,0.49,0.57,0.57,0.57,0.7]] };
+const ground = (x, z) => {
+  const R = DEM.rows, u = Math.min(R[0].length - 1.001, Math.max(0, (x - DEM.x0) / DEM.s)), v = Math.min(R.length - 1.001, Math.max(0, (z - DEM.z0) / DEM.s)), i = Math.floor(u), j = Math.floor(v), a = u - i, c = v - j;
+  return G + (R[j][i] * (1 - a) + R[j][i + 1] * a) * (1 - c) + (R[j + 1][i] * (1 - a) + R[j + 1][i + 1] * a) * c;
+};
+const area = p => p.reduce((a, v, i) => { const w = p[(i + 1) % p.length]; return a + v[0] * w[1] - w[0] * v[1]; }, 0);
+function flat(p, y, hex, k = 0) {
+  const q = area(p) < 0 ? p : [...p].reverse(), at = v => [v[0], typeof y === 'function' ? y(...v) : y, v[1]];
+  if (q.length === 4) return addQuad(b, ...q.map(at), hex, k);
+  for (let i = 1; i < q.length - 1; i++) addTri(b, at(q[0]), at(q[i]), at(q[i + 1]), hex, k);
+}
+const along = (p, q) => {
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]), dx = (q[0] - p[0]) / l, dz = (q[1] - p[1]) / l;
+  return { l, f: (u, y, d = 0) => [p[0] + dx * u - dz * d, y, p[1] + dz * u + dx * d] };
+};
+// Closed walls round a plan; the callback gets each side seen from outside.
+const sides = (p, fn) => { const q = area(p) < 0 ? p : [...p].reverse(); q.forEach((v, i) => { const e = along(v, q[(i + 1) % q.length]); fn(e.f, e.l, i); }); };
+const block = (p, y0, y1, hex, top) => { sides(p, (f, l) => panel(b, f, 0, l, y0, y1, 0, hex)); flat(p, y1, top); };
 
 // Goods, w wide and dep deep, on a counter at height y. f runs along the row.
 const P = (f, u, y, q) => f(u, y, q);
@@ -41,94 +55,110 @@ const goods = {
     for (let i = 0; i < 2; i++) { const p = P(f, u + (i - .5) * w * .5, 0, -dep * .5); addPolyFrustum(b, { cx: p[0], cz: p[2], y0: y, y1: y + .3, r0: w * .19, r1: w * .23, sides: 8, hex: jitter(b, 0xb5a98b, .08) }); addPolyFrustum(b, { cx: p[0], cz: p[2], y0: y + .3, y1: y + .39, r0: w * .19, r1: .03, sides: 8, hex: jitter(b, [0x8b3a28, 0xc2b27e, 0x6d5136, 0x9b8f58][Math.floor(b.rng() * 4)], .1) }); }
   },
 };
-const plan = [['skate', 'green', 'fish', 'sacks'], ['chicken', 'fish', 'sacks', 'green']];
-const trades = ['과일', '반찬', '정육', '생선', '채소', '참기름', '한복', '이불'];   // kinds of shop, not real shop names
-const signs = [0x587a86, 0xa9743f, 0x5f7d58, 0x9a5241, 0xb09a5c, 0x4f6a86, 0x8b6c86, 0x5d8078], awn = [0x46685c, 0x98503c, 0x4c6684, 0xa07a3c];
-for (const s of BOTH) {
-  addBox(b, s > 0 ? A + 1.7 : -O, s > 0 ? O : -A - 1.7, G, F2, Z0, Z1, 0x3b3a37);
-  addBox(b, s > 0 ? A : -O, s > 0 ? O : -A, F2, TOP, Z0, Z1, s > 0 ? 0xa89c8c : 0x9b9c96, 0, { bottom: true });
-  addBox(b, s > 0 ? A : -O - .06, s > 0 ? O + .06 : -A, TOP, TOP + .45, Z0 - .05, Z1, 0x8d8a83);
-  const f = wallFrame(s > 0 ? 'left' : 'right', -A), o = wallFrame(s > 0 ? 'right' : 'left', O), U = z => s > 0 ? z : -z;
-  for (let i = 0; i <= bays; i++) { const u = U(Z0 + i * d + (i === 0 ? .15 : i === bays ? -.15 : 0)); bar(b, f, u - .15, u + .15, G, TOP, -.05, .1, 0x8f8a80); bar(b, o, -u - .16, -u + .16, G, TOP, 0, .12, 0x918c82); }
-  for (let i = 0; i < bays; i++) {
-    const m = U(Z0 + (i + .5) * d), w = d - .34, kind = plan[s > 0 ? 1 : 0][3 - i], sign = signs[(i * 2 + (s > 0 ? 1 : 0)) % 8];
-    // Lit back wall, stocked shelves and the counter in two steps.
-    panel(b, f, m - d / 2, m + d / 2, G, F2 - .02, -1.68, 0xa89e88);
-    for (const y of [1.55, 2.1, 2.65]) { bar(b, f, m - w / 2, m + w / 2, G + y - .5, G + y - .46, -1.66, -1.36, 0x776753); for (let k = 0; k < 8; k++) { const x = m - w / 2 + .08 + k * (w - .1) / 8; panel(b, f, x, x + .3, G + y - .46, G + y - .28 + b.rng() * .16, -1.42, jitter(b, [0x9a5240, 0xb7a981, 0x5e7a58, 0xb08440, 0x5f7383][(k * 3 + i) % 5], .15)); } }
-    for (const k of BOTH) bar(b, f, m + k * .85 - .5, m + k * .85 + .5, F2 - .3, F2 - .2, -.95, -.8, 0xffefcf, GLOW);
-    const back = (u, y, q) => f(u, y, q - .66), N = 3;
-    for (let k = 0; k < N; k++) { const x = m - w / 2 + (k + .5) * w / N; goods[kind](f, x, G + .6, w / N - .06, .62); goods[kind === 'chicken' ? 'sacks' : kind](back, x, G + .86, w / N - .06, .52); }
-    for (const [y, q] of [[.6, 0], [.86, -.66]]) bar(b, f, m - w / 2, m + w / 2, G, G + y, q - .62, q, [0x79858a, 0x6d6256][i % 2]);
-    bar(b, f, m - w / 2, m + w / 2, G + .5, G + .6, -.02, .03, sign);
-    if (kind === 'skate' || kind === 'fish') { // strings of dried croaker on a rail
-      const q = .28, y = G + 2.72; const p0 = f(m - w / 2 + .1, y, q), p1 = f(m + w / 2 - .1, y, q); addStrut(b, p0, p1, .022, steel);
-      for (let k = 0; k < 7; k++) { const x = m - w / 2 + .35 + k * (w - .7) / 6; panel(b, f, x - .012, x + .012, y - .95, y, q, 0x8a7a52); for (let j = 0; j < 5; j++) { const h = y - .12 - j * .18, c = jitter(b, kind === 'skate' ? 0x9c8a62 : 0xb59a58, .14); addQuad(b, f(x - .15, h - .02, q + .02), f(x + .13, h - .045, q + .02), f(x + .15, h + .035, q + .02), f(x - .15, h + .035, q + .02), c); } }
-    }
-    if (kind === 'chicken') for (const k of BOTH) { // steaming iron cauldrons at the front
-      const p = f(m + k * 1.0, 0, .34); addPolyFrustum(b, { cx: p[0], cz: p[2], y0: G + .03, y1: G + .62, r0: .3, r1: .33, sides: 12, hex: 0x7f8587 }); addPolyFrustum(b, { cx: p[0], cz: p[2], y0: G + .62, y1: G + .84, r0: .28, r1: .46, sides: 14, hex: 0x35373a }); addPolyFrustum(b, { cx: p[0], cz: p[2], y0: G + .8, y1: G + .845, r0: .42, r1: .42, sides: 14, hex: 0x99682c });
-      for (let j = 0; j < 6; j++) { const a = j * 1.05 + k; addPolyFrustum(b, { cx: p[0] + Math.cos(a) * .24, cz: p[2] + Math.sin(a) * .24, y0: G + .84, y1: G + .93, r0: .1, r1: .05, sides: 5, hex: jitter(b, 0xa8662c, .15) }); }
-    }
-    // Sign box, plain awning with a scalloped edge, upper windows.
-    bar(b, f, m - w / 2, m + w / 2, F2 - .06, F2 + .66, 0, .2, 0x565b5d); panel(b, f, m - w / 2 + .07, m + w / 2 - .07, F2 + .01, F2 + .59, .21, sign, GLOW);
-    signText(b, f, trades[(i * 2 + (s > 0 ? 1 : 0)) % 8], m, F2 + .13, .36, { d: .225, bucket: GLOW, gap: .3 });
-    const a = awn[(i + (s > 0 ? 0 : 2)) % 4]; addQuad(b, f(m - w / 2, F2 - .5, .85), f(m + w / 2, F2 - .5, .85), f(m + w / 2, F2 - .08, .05), f(m - w / 2, F2 - .08, .05), a); addQuad(b, f(m - w / 2, F2 - .09, .05), f(m + w / 2, F2 - .09, .05), f(m + w / 2, F2 - .51, .85), f(m - w / 2, F2 - .51, .85), shade(a, .7));
-    for (let k = 0; k < 9; k++) { const x = m - w / 2 + k * w / 9; addQuad(b, f(x + .03, F2 - .74, .85), f(x + w / 9 - .03, F2 - .74, .85), f(x + w / 9, F2 - .5, .85), f(x, F2 - .5, .85), k % 2 ? 0xc6bfae : a); }
-    for (const [g, x] of [[f, m], [o, -m]]) {
-      bar(b, g, x - 1.35, x + 1.35, F2 + 1.05, F2 + 2.35, 0, .07, 0xb9b8b0); for (let k = 0; k < 4; k++) { const on = (i + k + (g === f ? 1 : 0)) % 5 === 0; panel(b, g, x - 1.28 + k * .64, x - .7 + k * .64, F2 + 1.12, F2 + 2.28, .08, on ? 0x9d8d6a : jitter(b, 0x3c525b, .15), on ? GLOW : 0); }
-      bar(b, g, x - 1.42, x + 1.42, F2 + .93, F2 + 1.05, 0, .16, 0xa7a298);
-    }
-    // Outer side: shutters, a cooler and mosaic tile bands.
-    bar(b, o, -m - w / 2 + .1, -m + w / 2 - .1, G, G + 2.7, 0, .05, [0x748088, 0x8a8478][i % 2]); for (let y = .3; y < 2.7; y += .3) panel(b, o, -m - w / 2 + .1, -m + w / 2 - .1, G + y, G + y + .05, .06, 0x5c656a);
-    bar(b, o, -m - w / 2 + .1, -m + w / 2 - .1, G + 2.8, G + 3.15, 0, .3, awn[(i + 1) % 4]);
-    bar(b, o, -m + (i % 2 ? .3 : -1.1), -m + (i % 2 ? 1.1 : -.3), F2 - .02, F2 + .6, 0, .36, 0xb4b5af); panel(b, o, -m + (i % 2 ? .4 : -1), -m + (i % 2 ? .9 : -.5), F2 + .05, F2 + .53, .37, 0x50565a);
+const kinds = ['skate', 'fish', 'chicken', 'green', 'sacks'], word = { skate: '홍어', fish: '건어물', chicken: '닭집', green: '채소', sacks: '곡물' };
+const signs = [0x587a86, 0xa9743f, 0x5f7d58, 0x9a5241, 0xb09a5c, 0x4f6a86, 0x8b6c86, 0x5d8078], awn = [0x5a7268, 0x8d5c4c, 0x5c6e82, 0x94805a];
+let no = 0;
+// A run of shops: lit openings, sign boxes, awnings; every rich-th bay has goods out and lettering.
+function shops(f, u0, u1, { rich = 4, first = 0 } = {}) {
+  const n = Math.max(1, Math.round((u1 - u0) / 6.4)), w = (u1 - u0) / n;
+  for (let i = 0; i < n; i++) {
+    const a = u0 + i * w + .2, c = a + w - .4, m = (a + c) / 2, v = f(m, 0, 1), g = ground(v[0], v[2]) + .1, k = no++, full = rich && i % rich === first, sign = signs[(k * 3) % 8];
+    if (g > G + 8) continue;
+    const open = full || k % 3 !== 1;
+    panel(b, f, a, c, g, g + 2.75, .03, open ? shade(0x9d8c6c, .7 + b.rng() * .35) : 0x79828a, open ? GLOW : 0);
+    if (!open) for (const y of [.9, 1.8]) panel(b, f, a, c, g + y, g + y + .07, .045, 0x5c656a);
+    else if (!full) { panel(b, f, a, c, g, g + .8, .05, 0x6d6256); panel(b, f, m - .06, m + .06, g, g + 2.75, .06, dark); }
+    full ? bar(b, f, a, c, g + 2.95, g + 3.75, 0, .22, sign, GLOW) : panel(b, f, a, c, g + 2.95, g + 3.75, .12, sign);
+    const A = awn[k % 4]; addQuad(b, f(a, g + 2.4, 1.5), f(c, g + 2.4, 1.5), f(c, g + 2.95, .05), f(a, g + 2.95, .05), A); if (full) addQuad(b, f(a, g + 2.94, .05), f(c, g + 2.94, .05), f(c, g + 2.39, 1.5), f(a, g + 2.39, 1.5), shade(A, .7)); panel(b, f, a, c, g + 2.15, g + 2.4, 1.5, k % 2 ? 0xc6bfae : shade(A, 1.15));
+    if (!full) continue;
+    const kind = kinds[Math.floor(k / 2) % 5]; signText(b, f, word[kind], m, g + 3.1, .48, { d: .235, bucket: GLOW, gap: .3 });
+    for (let q = 0; q < 2; q++) goods[kind]((u, y, d) => f(u, y, d + 1.25), a + (q + .5) * w * .92 / 2, g + .6, w * .3, .62);
+    bar(b, f, a + .05, c - .05, g, g + .6, .5, 1.22, [0x79858a, 0x6d6256][k % 2]);
   }
-  // Row ends towards the street and the inner alley.
-  for (const side of ['front', 'back']) { const e = wallFrame(side, side === 'front' ? Z1 : -Z0), c = (side === 'front' ? s : -s) * (A + O) / 2, w = O - A;
-    panel(b, e, c - w / 2, c + w / 2, G, F2, .01, 0x958f84); for (let j = 0; j < 3; j++) for (let k = 0; k < 7; k++) panel(b, e, c - w / 2 + k * w / 7 + .02, c - w / 2 + (k + 1) * w / 7 - .02, G + j * 1.1 + .02, G + (j + 1) * 1.1 - .02, .03, jitter(b, 0x8f8478, .1));
-    bar(b, e, c - 1.75, c + 1.75, F2 + 1.05, F2 + 2.35, 0, .07, 0xb9b8b0); for (let k = 0; k < 4; k++) panel(b, e, c - 1.67 + k * .84, c - .9 + k * .84, F2 + 1.13, F2 + 2.27, .08, k === (s > 0 ? 1 : 3) ? 0x9d8d6a : jitter(b, 0x3c525b, .15), k === (s > 0 ? 1 : 3) ? GLOW : 0);
-    if (side === 'front') { // corner shop window facing the street
-      bar(b, e, c - 1.9, c + 1.9, G + .5, G + 2.75, .03, .12, dark); for (let k = 0; k < 3; k++) panel(b, e, c - 1.8 + k * 1.22, c - .66 + k * 1.22, G + .62, G + 2.64, .13, [0x9f9170, 0x6f8b8c, 0xa78560][k], GLOW);
-      bar(b, e, c - 2.2, c + 2.2, F2 - .3, F2 + .55, 0, .2, 0x565b5d); panel(b, e, c - 2.1, c + 2.1, F2 - .22, F2 + .47, .21, s > 0 ? 0x9a5241 : 0x4f6a86, GLOW); signText(b, e, s > 0 ? '건어물' : '떡방앗간', c + s * .45, F2 - .1, .46, { d: .225, bucket: GLOW, gap: .3 });
-      addQuad(b, e(c - 2.2, F2 - .75, .8), e(c + 2.2, F2 - .75, .8), e(c + 2.2, F2 - .32, .05), e(c - 2.2, F2 - .32, .05), awn[s > 0 ? 3 : 0]); addQuad(b, e(c - 2.2, F2 - .33, .05), e(c + 2.2, F2 - .33, .05), e(c + 2.2, F2 - .76, .8), e(c - 2.2, F2 - .76, .8), shade(awn[s > 0 ? 3 : 0], .7)); addQuad(b, e(c - 2.2, F2 - .93, .8), e(c + 2.2, F2 - .93, .8), e(c + 2.2, F2 - .75, .8), e(c - 2.2, F2 - .75, .8), 0xc6bfae);
-    } }
-  addStrut(b, [s * (O + .08), G, Z0 + .5], [s * (O + .08), TOP, Z0 + .5], .06, 0x7f8486);
-  addPolyFrustum(b, { cx: s * 7.2, cz: -4.4, y0: TOP + .4, y1: TOP + 1.5, r0: .62, r1: .6, sides: 12, hex: s > 0 ? 0x5c7c8c : 0xa08a52 });
+}
+// Upper storeys: window bands with sills.
+function upper(f, l, y0, y1, floors, lit = .16) {
+  const n = Math.max(1, Math.round(l / 6.4)), h = (y1 - y0) / floors;
+  for (let j = 0; j < floors; j++) panel(b, f, .3, l - .3, y0 + j * h + .7, y0 + j * h + .9, .08, 0xb0afa7);
+  for (let j = 0; j < floors; j++) for (let i = 0; i < n; i++) {
+    const a = (i + .1) * l / n, c = (i + .9) * l / n, on = b.rng() < lit; panel(b, f, a, c, y0 + j * h + .9, y0 + j * h + h - .5, .03, on ? 0x9d8d6a : jitter(b, glass, .15), on ? GLOW : 0);
+    panel(b, f, (a + c) / 2 - .05, (a + c) / 2 + .05, y0 + j * h + .9, y0 + j * h + h - .5, .05, 0xb9b8b0);
+  }
 }
 
-// Pitched arcade roof with a raised, ventilated ridge.
-const R = A + .4, E = TOP + .1, K = 1.25, M = 9.15, Zf = Z1 + .8, cells = 10, cz = j => mix(Z0, Zf, j / cells);
-for (let j = 0; j < cells; j++) for (const s of BOTH) {
-  const z0 = cz(j), z1 = cz(j + 1), q = (x0, y0, x1, y1, hex, k = 0) => { const p = [[s * x0, y0, z1], [s * x1, y1, z1], [s * x1, y1, z0], [s * x0, y0, z0]]; addQuad(b, ...(s > 0 ? p : p.slice().reverse()), hex, k); addQuad(b, ...(s > 0 ? p.slice().reverse() : p).map(v => [v[0], v[1] - .03, v[2]]), shade(hex, .9), k); };
-  const lit = j % 3 === 1;
-  q(R, E, mix(R, K, .5), mix(E, M, .5), jitter(b, 0xaab5b4, .05)); q(mix(R, K, .5), mix(E, M, .5), K, M, lit ? 0xcfcfc2 : jitter(b, 0xb4bebc, .05), lit ? GLOW : 0);
-  q(K + .3, M + .5, 0, M + .95, jitter(b, 0x7f8f90, .06));
+// 1. Main hall with the green roof.
+const H = [[-54.8, -36], [-31.6, -73], [3.4, -47.6], [62.4, 8.6], [36, 39.4]], RT = G + 12.4;
+sides(H, (f, l, i) => {
+  panel(b, f, 0, l, 0, RT, 0, i % 2 ? wallA : wallB); bar(b, f, 0, l, RT - .5, RT + 1.1, -.35, .12, white);
+  shops(f, .4, l - .2, { rich: i === 0 ? 5 : l > 75 ? 6 : 0, first: 1 }); upper(f, l, G + 4.6, RT - .5, 2);
+  const g = along([f(l, 0, -.35)[0], f(l, 0, -.35)[2]], [f(0, 0, -.35)[0], f(0, 0, -.35)[2]]); panel(b, g.f, 0, l, RT, RT + 1.1, 0, 0xaeb3ae);
+});
+flat(H, RT, green);
+{
+  const q = (p, y = .05, hex = greenLo) => flat(p, RT + y, hex);
+  q([[-26, -58], [-12, -49], [-9, -41], [-22, -43]]); q([[0, -44], [12, -36], [8, -26], [-8, -22]]); q([[14, 2], [28, -14], [52, 8], [36, 28]]); q([[-10, -5], [8, -20], [16, -8], [2, 8]]);
+  // Brown roof walks.
+  for (const [p, e] of [[[-24, -44], [-9, -39]], [[-9, -39], [9, -24]], [[-9, -20], [9, -24]], [[9, -24], [24, -12]], [[-9, -20], [-5, -6]], [[-5, -6], [32, 32]], [[24, -12], [50, 15]], [[24, -12], [13, 9]]]) { const { l, f } = along(p, e); const v = (u, d) => { const c = f(u, 0, d); return [c[0], c[2]]; }; q([v(0, .6), v(l, .6), v(l, -.6), v(0, -.6)], .1, 0x8a6f58); }
+  // Roof houses, light courts (dark glass) and the long blue annex.
+  const house = (p, h, wall, top) => { block(p, RT, RT + h, wall, top); sides(p, (f, l) => { for (let k = 0; k < Math.round(l / 6); k++) panel(b, f, k * 6 + .9, Math.min(l - .4, k * 6 + 5), RT + .9, RT + 2.1, .04, jitter(b, glass, .1)); panel(b, f, 0, l, RT + h - .3, RT + h, .04, white); }); };
+  house([[-45.5, -42.2], [-26.5, -67], [-21.6, -56], [-36, -36]], 3.6, wallB, 0x70777a); house([[-32.7, -33.5], [-27, -39.2], [-20.5, -31], [-26.2, -25.9]], 3, wallB, 0x5a5f61);
+  house([[-38.4, -23.7], [-30.3, -30.3], [-22, -19.6], [-29.5, -12.3]], 3, wallA, green); house([[15.5, 13], [23, 3.3], [30.3, 9.8], [23, 20.4]], 3.2, wallB, green);
+  house([[33.6, 37.6], [54, 9.8], [59.7, 14.7], [38.5, 37.6]].map(([x, z]) => [x - 1.2, z - 1.6]), 3.2, 0x8f9aa3, blue);
+  house([[-24.6, -8.2], [-21, -15.4], [-11.8, -6.4], [-15.8, -2]], 2.8, white, 0x9a9f9e); house([[25.4, -4.9], [29.5, -8.2], [33.5, -4.1], [28.6, -.8]], 2.6, white, 0xc9cbc8);
+  for (const p of [[[-5.7, -13], [6.5, -22], [13, -18], [.8, -2.5]], [[9.8, -33.5], [18, -36], [27, -26], [18, -21]]]) { sides(p, (f, l) => panel(b, f, 0, l, RT, RT + .5, 0, white)); flat(p, RT + .5, 0x2d383c); }
+  flat([[-4, 6.5], [0, 1.6], [13.9, 12.3], [9.8, 17.2]], RT + 2.6, 0xa7acab); sides([[-4, 6.5], [0, 1.6], [13.9, 12.3], [9.8, 17.2]], (f, l) => { panel(b, f, 0, l, RT + 2.3, RT + 2.6, 0, white); addBox(b, f(0, 0)[0] - .1, f(0, 0)[0] + .1, RT, RT + 2.4, f(0, 0)[2] - .1, f(0, 0)[2] + .1, steel); });
+  for (const [x, z, c] of [[-2, -28, 0xa0764a], [44, 6, 0x5c7c8c], [30, 22, 0xa08a52], [-14, -36, 0x5c7c8c]]) addPolyFrustum(b, { cx: x, cz: z, y0: RT, y1: RT + 2, r0: 1, r1: 1, sides: 7, hex: c });
 }
-for (let j = 0; j <= cells; j++) { const z = cz(j), main = j % 2 === 0, r = main ? .07 : .04, c = 0xc0c5c3;
-  for (const s of BOTH) { addStrut(b, [s * R, E - .06, z], [s * K, M - .06, z], r, c); addStrut(b, [s * K, M - .06, z], [s * K, M + .52, z], .04, c); addStrut(b, [s * (K + .3), M + .46, z], [0, M + .9, z], .035, c); }
-  if (main) { addStrut(b, [-R, E, z], [R, E, z], .055, c); addStrut(b, [-K, M - .06, z], [K, M - .06, z], .04, c); for (const x of [-1.9, 0, 1.9]) addStrut(b, [x, E, z], [x * .66, x ? 8.75 : M - .06, z], .03, c); } }
-for (const s of BOTH) for (const [x, y] of [[R, E], [mix(R, K, .5), mix(E, M, .5) + .03], [K, M]]) addStrut(b, [s * x, y, Z0], [s * x, y, Zf], .04, steel);
-for (let i = 0; i < 5; i++) { const z = Z0 + 1.6 + i * 2.75; addStrut(b, [0, E, z], [0, E - .7, z], .015, dark); addPolyFrustum(b, { cx: 0, cz: z, y0: E - 1, y1: E - .7, r0: .32, r1: .1, sides: 8, hex: 0x50676a }); addPolyFrustum(b, { cx: 0, cz: z, y0: E - 1.03, y1: E - 1, r0: .25, r1: .25, sides: 8, hex: 0xffe7b4, bucket: GLOW, capBot: true }); }
-// Hanging banners across the aisle, plain cloth.
-for (const [z, c] of [[-5.6, 0x8a5145], [-1.6, 0x4f6f78], [2.4, 0xa58446]]) for (const s of BOTH) { const x = s * 1.7; for (const q of BOTH) { const p = [[x - .55, 5.6, z], [x + .55, 5.6, z], [x + .55, 6.9, z], [x - .55, 6.9, z]]; addQuad(b, ...(q > 0 ? p : p.reverse()), c); } addStrut(b, [x, 6.9, z], [x, E, z], .015, dark); addStrut(b, [x - .6, 6.9, z], [x + .6, 6.9, z], .02, steel); }
 
-// Street gate: tiled piers, a trussed portal and a lit name sign under a pitched cap.
-const gz = Z1 + 1.35, front = wallFrame('front', gz + .5), rear = wallFrame('back', -(gz - .5));
-for (const s of BOTH) { const c = s * 4.3, w = .62;
-  addBox(b, c - w, c + w, G - .5, 8.1, gz - .5, gz + .5, 0x6e6a63);
-  for (const [side, u, dist, x] of [['front', w, .5, c], ['back', w, .5, c], ['left', .5, w, c], ['right', .5, w, c]]) { const g = wallFrame(side, dist, x, gz); for (let j = 0; j < 9; j++) for (let k = 0; k < 2; k++) panel(b, g, -u + k * u + .015, -u + (k + 1) * u - .015, G + .7 + j * .7 + .015, G + 1.4 + j * .7 - .015, .02, jitter(b, j === 8 ? 0x5a7074 : 0x857a6e, .1)); bar(b, g, -u - .05, u + .05, G, G + .7, 0, .08, 0x86817a); }
-  addBox(b, c - w - .1, c + w + .1, 8.1, 8.3, gz - .62, gz + .62, 0x9c988f);
-  bar(b, wallFrame('front', gz + .5, c), -.12, .12, 3.6, 4.3, .02, .22, 0xe6cf9c, GLOW); }
-const H0 = 6.35, H1 = 8.1, S = 3.68;
-addBox(b, -S, S, H0, H1, gz - .3, gz + .3, 0x33505a, 0, { bottom: true });
-for (const [g, k] of [[front, 0], [rear, 1]]) { panel(b, g, -S + .1, S - .1, H0 + .12, H1 - .12, -.18, k ? 0x4a6870 : 0x3c6470, k ? 0 : GLOW); for (const y of [H0, H1 - .12]) bar(b, g, -S, S, y, y + .12, -.2, -.08, 0xb9bdb8); signText(b, g, '양동전통시장', 0, H0 + .38, .96, { d: -.14, bucket: k ? 0 : GLOW }); }
-// Pitched cap with an open truss, like the roof behind it.
-for (const z of [gz - .45, gz + .45]) { for (const s of BOTH) { addStrut(b, [s * 4.95, 8.35, z], [0, 10.45, z], .1, 0x74868a); addStrut(b, [s * 2.45, 8.35, z], [s * 2.45, 9.4, z], .05, steel); addStrut(b, [s * 2.45, 9.4, z], [0, 8.35, z], .05, steel); addStrut(b, [s * 3.7, 8.35, z], [s * 2.45, 9.4, z], .04, steel); } addStrut(b, [-4.95, 8.35, z], [4.95, 8.35, z], .08, 0x74868a); addStrut(b, [0, 8.35, z], [0, 10.4, z], .05, steel); }
-for (const s of BOTH) { const p = [[s * 5.2, 8.36, gz + .62], [0, 10.6, gz + .62], [0, 10.6, gz - .62], [s * 5.2, 8.36, gz - .62]]; addQuad(b, ...(s > 0 ? p : p.slice().reverse()), 0x6f8385); addQuad(b, ...(s > 0 ? p.slice().reverse() : p).map(v => [v[0], v[1] - .05, v[2]]), 0x55676a); }
-addPolyFrustum(b, { cx: 0, cz: gz + .5, y0: 8.75, y1: 9.55, r0: .02, r1: .02, sides: 4, hex: steel });
-{ const g = front, n = 12, r = .5, y = 9.15; for (let i = 0; i < n; i += 2) { const q = j => g(Math.cos(j / n * 6.2832) * r, y + Math.sin(j / n * 6.2832) * r, .08); addQuad(b, g(0, y, .08), q(i), q(i + 1), q(i + 2), 0xc9b274, GLOW); } } // plain round lamp
+// 2. Three halls under blue metal roofs, each with a low ridge and rows of white roof lights.
+const halls = [[[-52.7, -18], [-18.8, 10.2], [-48.3, 44.5], [-72.5, 24.5]], [[-13.9, 11.4], [1.6, 25.4], [-27.3, 60.9], [-42.8, 48.3]], [[9, 33.5], [29, 51.5], [-4, 88], [-22, 73]]];
+halls.forEach((p, h) => {
+  const E = G + 7, C = G + 9.4, P = (u, v) => [0, 1].map(k => (p[0][k] * (1 - u) + p[1][k] * u) * (1 - v) + (p[3][k] * (1 - u) + p[2][k] * u) * v), Y = u => E + (C - E) * (1 - Math.abs(2 * u - 1)), n = 5;
+  sides(p, (f, l, i) => { panel(b, f, 0, l, 0, E, 0, [wallB, wallA][(i + h) % 2]); shops(f, .3, l - .1, { rich: h === 0 && i === 3 || h === 2 && i === 1 ? 3 : 0, first: 1 }); upper(f, l, G + 3.9, E + .1, 1); bar(b, f, -.3, l + .3, E - .25, E + .1, 0, .5, 0x71879a); });
+  for (const [v, s] of [[0, 1], [1, -1]]) { const a = P(0, v), c = P(1, v), m = P(.5, v), t = [[a[0], E, a[1]], [c[0], E, c[1]], [m[0], C, m[1]]]; addTri(b, ...(s > 0 ? [t[1], t[0], t[2]] : t), 0x8e999d); }
+  for (const [u0, u1] of [[0, .5], [.5, 1]]) for (let j = 0; j < n; j++) { const v0 = j / n, v1 = (j + 1) / n, q = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]].map(([u, v]) => { const c = P(u, v); return [c[0], Y(u), c[1]]; }); addQuad(b, ...q, jitter(b, blue, .07)); }
+  for (const u of [.24, .5, .76]) for (let j = 0; j < 4; j++) {
+    const v = (j + .3 + (u === .5 ? .35 : 0)) / 4.2, big = u === .5 ? 1.7 : 1.2, y = Y(u), q = [[u - .06, v + .045 * big], [u + .06, v + .045 * big], [u + .06, v - .03 * big], [u - .06, v - .03 * big]].map(c => P(...c));
+    sides(q, (f, l) => panel(b, f, 0, l, y - .5, y + .9, 0, 0xb5babb)); flat(q, y + .9, u === .5 ? 0x628099 : 0xd0d3d0);
+  }
+  const { l, f } = along(P(.5, 0), P(.5, 1)); bar(b, f, 0, l, C - .05, C + .15, -.2, .2, 0x3f5b7a);
+});
 
-// Street clutter: stacked crates, a handcart, stools and potted greens.
-for (const [x, z, n, c] of [[-2.9, 6.1, 3, 0x4f7061], [2.95, 6.0, 2, 0xa07a3c], [-6.3, 6.35, 3, 0x9a5241], [-5.5, 6.4, 2, 0x5b7f93], [7.9, 6.35, 2, 0x4f7061]]) for (let k = 0; k < n; k++) { const f = wallFrame('front', z, x); bar(b, f, -.32, .32, G + .04 + k * .3, G + .3 + k * .3, -.44, 0, jitter(b, c, .08)); bar(b, f, -.26, .26, G + .15 + k * .3, G + .2 + k * .3, 0, .015, shade(c, .6)); if (k === n - 1) for (let i = 0; i < 4; i++) addPolyFrustum(b, { cx: x - .2 + (i % 2) * .4, cz: z - .32 + (i > 1 ? .2 : 0), y0: G + .3 + k * .3, y1: G + .46 + k * .3, r0: .12, r1: .05, sides: 6, hex: jitter(b, c === 0x4f7061 ? 0x7f9455 : 0xb7742f, .1) }); }
-{ const x = 6.2, z = 6.75, y = G + .55; addBox(b, x - .75, x + .75, y, y + .08, z - .42, z + .42, 0x5a6d78, 0, { bottom: true }); for (const s of BOTH) { addStrut(b, [x + .7, y, z + s * .36], [x + 1.15, y + .5, z + s * .36], .025, steel); const p = wallFrame('front', z + s * .4, x - .3); addPolyFrustum(b, { cx: x + .5, cz: z + s * .36, y0: G + .03, y1: y, r0: .03, r1: .03, sides: 5, hex: steel }); for (let i = 0; i < 10; i++) { const a = i * .6283, c = a + .6283, q = (v, r) => [x - .3 + Math.cos(v) * r, G + .3 + Math.sin(v) * r, z + s * .47]; addStrut(b, q(a, .25), q(c, .25), .035, dark); } } addStrut(b, [x + 1.15, y + .5, z - .36], [x + 1.15, y + .5, z + .36], .025, steel); for (let i = 0; i < 3; i++) addBox(b, x - .66 + i * .45, x - .26 + i * .45, y + .08, y + .4 + (i % 2) * .12, z - .32, z + .3, [0xb09a6c, 0xa5875b, 0xb7ac90][i]); }
-for (const x of [-8.3, -7.5]) { addPolyFrustum(b, { cx: x, cz: 6.3, y0: G, y1: G + .45, r0: .2, r1: .28, sides: 9, hex: 0x7c5140 }); addBlob(b, { x, y: G + .72, z: 6.3, rx: .36, ry: .36, rz: .34, hex: 0x4f6a3b, sub: 1, jit: .12, seed: 4 }); }
-await finishModel(b, id, { indoors: 9 });
+// 3. White arcades over the lanes: arched ribs on slim posts, pale sheets, lamps and cloth banners.
+function arcade(p, q, w, { rise = 2, hex = 0xc9ccc8, posts = true, lift = 7.4, lamps = true } = {}) {
+  const { l, f } = along(p, q), n = Math.round(l / 6), y = u => { const v = f(u, 0, 0); return ground(v[0], v[2]) + lift; }, S = [[-1, 0], [-.55, .72], [0, 1], [.55, .72], [1, 0]], ribs = lamps;
+  for (let i = 0; i <= n; i++) {
+    const u = i * l / n, Y = y(u), at = ([a, h]) => f(u, Y + h * rise, a * w / 2);
+    if (ribs && i % 2 === 0) for (let k = 0; k < 4; k++) addStrut(b, at([S[k][0], S[k][1] - .05]), at([S[k + 1][0], S[k + 1][1] - .05]), .07, steel);
+    if (ribs && i % 2 === 0) addStrut(b, at(S[0]), at(S[4]), .06, steel);
+    if (posts && i % (lamps ? 2 : 3) === 0) for (const s of BOTH) { const v = f(u, 0, s * w / 2), g = ground(v[0], v[2]); addBox(b, v[0] - .13, v[0] + .13, Math.max(0, g - .4), Y, v[2] - .13, v[2] + .13, 0x8c9496); }
+    if (i === n) break;
+    const e = (i + 1) * l / n, Z = y(e);
+    for (let k = 0; k < 4; k++) {
+      const [a, c] = [S[k], S[k + 1]], t = [f(u, Y + c[1] * rise, c[0] * w / 2), f(e, Z + c[1] * rise, c[0] * w / 2), f(e, Z + a[1] * rise, a[0] * w / 2), f(u, Y + a[1] * rise, a[0] * w / 2)].reverse(), lit = k % 3 && i % 3 === 1;
+      addQuad(b, ...t, jitter(b, hex, .025)); addQuad(b, ...t.map(v => [v[0], v[1] - .04, v[2]]).reverse(), lit ? 0xb7b8ac : shade(hex, .85), lit ? GLOW : 0);
+    }
+    if (lamps && i % 3 === 0) { const v = f((u + e) / 2, 0, 0), T = (Y + Z) / 2; addPolyFrustum(b, { cx: v[0], cz: v[2], y0: T - .7, y1: T - .35, r0: .4, r1: .12, sides: 4, hex: 0xffe7b4, bucket: GLOW, capBot: true }); }
+    if (lamps && i % 3 === 1) for (const s of BOTH) { const T = Y - 1.3, a = f(u + 2, 0, s * w * .24), c = [[a[0] - .55, a[2]], [a[0] + .55, a[2]]], g = along(...c).f, h = [0x8a5145, 0x4f6f78, 0xa58446][i % 3 + (s > 0 ? 0 : 1)]; panel(b, g, 0, 1.1, T, T + 1.3, 0, h); panel(b, along(c[1], c[0]).f, 0, 1.1, T, T + 1.3, 0, h);  }
+  }
+}
+// Paved lane, laid over the ground under each arcade.
+function lane(p, q, w) { const { l, f } = along(p, q), n = Math.round(l / 6); for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) flat([[i, k], [i + 1, k], [i + 1, k + 1], [i, k + 1]].map(([a, c]) => { const v = f(a * l / n, 0, (c - 1) * w / 2); return [v[0], v[2]]; }), (x, z) => ground(x, z) + .1, jitter(b, 0x85807a, .07)); }
+const L1 = [[-54.3, -26.5], [-91, 47]], L2 = [[-75.5, 32.5], [-4, 93]], L3 = [[1.5, 92.6], [42.6, 46.6]];
+for (const [[p, q], w] of [[L1, 7.4], [L2, 9], [L3, 9.4]]) { arcade(p, q, w); lane(p, q, w - .4); }
+arcade([-91, -19.6], [-60.4, -43.6], 5.4, { rise: 1, lift: 5.4, lamps: false }); arcade([-58.6, -45.6], [-34.6, -73.6], 4.6, { rise: 1, lift: 5.2, lamps: false, hex: 0xaeb2ae });
+arcade([-13, -74.4], [74.4, -.6], 4, { rise: .9, lift: 4.6, lamps: false, hex: 0xb98aa4 });
+
+// 4. Gates at the mouths of the two main arcades: tiled piers and a lit name board on both faces.
+function gate(at, dir, w) {
+  const d = Math.hypot(...dir), nx = dir[0] / d, nz = dir[1] / d, g = ground(...at), f = (u, y, o = 0) => [at[0] + nz * u + nx * o, y, at[1] - nx * u + nz * o], r = (u, y, o = 0) => f(-u, y, -o);
+  for (const s of BOTH) for (const [t, k] of [[f, s], [r, -s]]) { bar(b, t, k * w / 2 - .6, k * w / 2 + .6, 0, g + 8, 0, .55, 0x857a6e); for (let j = 0; j < 7; j++) panel(b, t, k * w / 2 - .57, k * w / 2 + .57, g + .8 + j, g + 1.77 + j, .57, jitter(b, j === 6 ? 0x5a7074 : 0x8a7f72, .08)); bar(b, t, k * w / 2 - .68, k * w / 2 + .68, 0, g + .75, 0, .66, 0x86817a); bar(b, t, k * w / 2 - .14, k * w / 2 + .14, g + 3, g + 3.8, .55, .75, 0xe6cf9c, GLOW); }
+  for (const t of [f, r]) {
+    bar(b, t, -w / 2 + .6, w / 2 - .6, g + 5.6, g + 7.6, 0, .35, 0x3c6470, GLOW); for (const y of [5.5, 7.55]) bar(b, t, -w / 2 + .6, w / 2 - .6, g + y, g + y + .14, 0, .45, 0xb9bdb8);
+    signText(b, t, '양동전통시장', 0, g + 6.05, 1.02, { d: .37, bucket: GLOW });
+    addTri(b, t(-w / 2 - .8, g + 8, .5), t(w / 2 + .8, g + 8, .5), t(0, g + 10.1, .5), 0xa9b1b0); for (const s of BOTH) addStrut(b, t(s * (w / 2 + .9), g + 8, .6), t(0, g + 10.2, .6), .11, 0x74868a); addStrut(b, t(-w / 2 - .9, g + 8, .6), t(w / 2 + .9, g + 8, .6), .1, 0x74868a);
+  }
+  for (const [t, s] of [[f, 1], [f, -1]]) { const q = [t(s * (w / 2 + 1), g + 8, .75), t(0, g + 10.35, .75), t(0, g + 10.35, -.75), t(s * (w / 2 + 1), g + 8, -.75)]; addQuad(b, ...(s > 0 ? q : q.reverse()), 0x6f8385); }
+}
+gate([-53.6, -28], [.45, -.89], 8.4); gate([43.4, 45.7], [.67, -.75], 10.4);
+await finishModel(b, id, { quantum: .004, fine: 1 });

@@ -996,18 +996,6 @@ const MBA_SITES = [
     scale: 1.00,
   },
   {
-    id: 'marina-yeosu-ungcheon',
-    variant: 'marina',
-    name: '여수 웅천 이순신마리나',
-    enName: 'Yeosu Ungcheon Yi Sun-sin Marina',
-    gu: '전남 여수시',
-    enGu: 'Yeosu, Jeonnam',
-    lat: 34.7484,
-    lon: 127.6693,
-    ry: 0.25,
-    scale: 1.02,
-  },
-  {
     id: 'marina-hwaseong-jeongok',
     variant: 'marina',
     name: '화성 전곡항 요트마리나',
@@ -1104,18 +1092,6 @@ const MBA_SITES = [
     lon: 128.9481,
     ry: 0.05,
     scale: 1.04,
-  },
-  {
-    id: 'bike-jeju-yongduam',
-    variant: 'bike',
-    name: '제주 용두암 자전거길 인증센터',
-    enName: 'Jeju Yongduam Bike Certification Center',
-    gu: '제주 제주시',
-    enGu: 'Jeju City, Jeju',
-    lat: 33.5162,
-    lon: 126.5120,
-    ry: -0.25,
-    scale: 1.00,
   },
 
   // --- 8 Regional Airport Terminals ---

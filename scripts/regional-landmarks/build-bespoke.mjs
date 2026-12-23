@@ -12,6 +12,7 @@ import { dropHidden, simplifyGlb } from '../lib/drop-hidden.mjs';
 import { detailLast, oneDraw } from '../lib/one-draw.mjs';
 import { watermarkFile } from '../watermark-assets.mjs';
 
+const HALLS = ['incheon-airport-t1'];
 process.chdir(path.resolve(import.meta.dirname, '../..'));
 const args = process.argv.slice(2), packOnly = args.includes('--pack-only');
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
@@ -24,13 +25,15 @@ for (const id of args.filter(a => !a.startsWith('--'))) {
     else execFileSync('blender', ['-b', '--factory-startup', '-t', '2', '--python-exit-code', '1', '-P', script], { stdio: 'inherit' });
   }
   const model = await io.read(file);
-  if (oneDraw(model)) await io.write(file, model);
+  // The moving part of a ride stays its own mesh. src/landmarks/park-motion.js turns it.
+  const ride = model.getRoot().listNodes().some(n => n.getName() === 'Ride');
+  if (!ride && oneDraw(model)) await io.write(file, model);
   // Nothing outside can see these, and flat neighbours of one colour need no seam.
-  const { turned } = await dropHidden(file, { turn: true });
+  const { turned } = await dropHidden(file, { turn: !HALLS.includes(id), keep: HALLS.includes(id) });
   if (turned) console.log(id, turned, 'faces turned outward');
   await simplifyGlb(file, .004);
   const doc = await io.read(file);
-  detailLast(doc);
+  if (!ride) detailLast(doc);
   await doc.transform(prune({ keepAttributes: true, keepExtras: true }), weld(), quantize({ quantizePosition: 16, quantizeNormal: 8, quantizeColor: 8, quantizeTexcoord: 8 }));
   const packed = await io.writeBinary(doc), stats = inspectGlb(packed);
   const { errors } = checkGlbStats(stats, 'landmark', file);

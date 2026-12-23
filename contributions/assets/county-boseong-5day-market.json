@@ -1,0 +1,19 @@
+{
+  "id": "county-boseong-5day-market",
+  "kind": "landmark",
+  "name": "Boseong 5-Day Traditional Market (보성 5일장)",
+  "files": [
+    "models/heroes/county-boseong-5day-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0774616,
+    34.764849
+  ],
+  "notes": "Boseong Hyangto Market (Nokchagol market), Boseong-eup, fair on days 2 and 7: 123 shops, 70 pitches, renewed in 2011 with an arcade (https://www.ktriptips.com/kor/shopping/132067, https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=856eb86b-0cae-47ad-91f2-0c7cd0a71da8). The plan follows the mapped shop blocks (OpenStreetMap / Overture) and public satellite imagery, looked at for comparison only: three white vaults of 68, 113 and 113 m over the lanes between four low rows. The photograph on the Korea Tourism Organization page was looked at for comparison only; it confirms the white membrane on round steel arches, the lattice truss and louvred curb, round columns, tan brick under teal window frames, the asphalt lane with pitches in the middle and the long name board with its half-round crest. Heights, the ends where the boards hang, the bay count, shop order and trade signs are estimates. The words on the shops are trade words, not real shop names."
+}

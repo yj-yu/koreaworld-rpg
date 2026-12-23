@@ -166,7 +166,7 @@ assert.equal(catalog.catalog, 'reusable-kr-technoparks-rd');
 assert.equal(catalog.batch, 'reusable-kr-technoparks-rd');
 assert.equal(catalog.testFile, 'tests/reusable-kr-technoparks-rd.mjs');
 // Sites with their own model are checked by tests/leveled-landmarks.mjs.
-const own = Object.values(catalog.own || {});
+const own = Object.values({ ...catalog.own, ...catalog.standalone });
 assert.ok(Array.isArray(catalog.landmarks), 'technoparks-rd.json: landmarks must be an array');
 assert.equal(catalog.landmarks.length + own.length, 18, `technoparks-rd.json: expected 18 sites, got ${catalog.landmarks.length}`);
 

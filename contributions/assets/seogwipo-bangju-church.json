@@ -1,0 +1,19 @@
+{
+  "id": "seogwipo-bangju-church",
+  "kind": "landmark",
+  "name": "Bangju Church, Seogwipo (서귀포 방주교회)",
+  "files": [
+    "models/heroes/seogwipo-bangju-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.387446,
+    33.30505
+  ],
+  "notes": "Bangju Church, a church in the form of an ark by the architect Itami Jun. From published descriptions used by the first version: triangular zinc panels in three tones, timber posts every 750 mm, water all round. The plan was corrected by eye from an aerial picture (no image copied): straight-sided nave of about 52 x 9.5 m, long pool on all sides in steps, low wing crossing the pool on the west, pale walk with two footbridges and a glass-roofed light court on the east. The heights, the rise of the ridge to both ends, the water levels, which had to follow our sloping terrain, the grass banks, the fronts and the doors are estimates."
+}

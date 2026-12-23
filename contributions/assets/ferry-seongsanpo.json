@@ -1,0 +1,19 @@
+{
+  "id": "ferry-seongsanpo",
+  "kind": "landmark",
+  "name": "Seogwipo Seongsanpo Port Ferry Pier (서귀포 성산포항 종합여객터미널)",
+  "files": [
+    "models/heroes/ferry-seongsanpo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.934504,
+    33.472926
+  ],
+  "notes": "Seongsanpo Port general passenger terminal, Seongsan, Seogwipo, for the boats to Udo. The street side was modelled after one photo on the Korea Tourism Organization page https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=3afa503e-3e28-4807-b208-74bd692b3dbb and the plan and roofs after a satellite picture (Esri World Imagery); both were looked at for comparison only. The photo confirmed the white plastered blocks with rounded edges, the half-round entrance arch above wide steps, the blue name letters, the narrow windows with brick panels, the outside stair, the brown pipes and the curved steel roof on the left block. The satellite picture confirmed the white dome with arched openings, the green roofs with a ball court, the light deck of the rear hall, the tent walk and the purple roof on the harbour side. The opening report gives two floors (http://www.jejunews.com/news/articleView.html?idxno=11814). Estimated: heights, which block of the photo belongs to which roof (matched by shape), the inside and doors of the dome, the harbour side and the small signs; shop names are replaced by plain trade words."
+}

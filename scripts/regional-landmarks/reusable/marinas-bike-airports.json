@@ -62,71 +62,11 @@
     "bike-changnyeong-hamanbo": "bike",
     "bike-sangju-sangpunggyo": "bike"
   },
+  "standalone": {
+    "marina-yeosu-ungcheon": "marina",
+    "bike-jeju-yongduam": "bike"
+  },
   "landmarks": [
-    {
-      "category": "marina-bike-airport",
-      "variant": "marina",
-      "hero": {
-        "id": "marina-yeosu-ungcheon",
-        "name": "여수 웅천 이순신마리나",
-        "gu": "전남 여수시",
-        "lat": 34.7484,
-        "lon": 127.6693,
-        "h": 14.79,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 5.49,
-      "meta": {
-        "id": "marina-yeosu-ungcheon",
-        "r": 30,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-marina-yacht.glb",
-        "ry": 0.25,
-        "scale": 1.02,
-        "coll": [
-          [
-            -17.75,
-            4.49,
-            1.84,
-            13.26,
-            14.79
-          ],
-          [
-            7.55,
-            16.12,
-            3.88,
-            11.63,
-            5.61
-          ],
-          [
-            16.52,
-            20.81,
-            1.43,
-            7.75,
-            3.37
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.7484,
-        127.6693,
-        26,
-        "마리나 여수 웅천 이순신마리나"
-      ],
-      "i18n": {
-        "여수 웅천 이순신마리나": "Yeosu Ungcheon Yi Sun-sin Marina",
-        "전남 여수시": "Yeosu, Jeonnam"
-      }
-    },
     {
       "category": "marina-bike-airport",
       "variant": "marina",
@@ -381,70 +321,6 @@
       "i18n": {
         "충주 탄금대 자전거길 인증센터": "Chungju Tangeumdae Bike Certification Center",
         "충북 충주시": "Chungju, Chungbuk"
-      }
-    },
-    {
-      "category": "marina-bike-airport",
-      "variant": "bike",
-      "hero": {
-        "id": "bike-jeju-yongduam",
-        "name": "제주 용두암 자전거길 인증센터",
-        "gu": "제주 제주시",
-        "lat": 33.5162,
-        "lon": 126.512,
-        "h": 7.5,
-        "exclusionRadius": 16,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 4.84,
-      "meta": {
-        "id": "bike-jeju-yongduam",
-        "r": 16,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-bike-cert-center.glb",
-        "ry": -0.25,
-        "scale": 1,
-        "coll": [
-          [
-            -7.6,
-            -4.8,
-            -3.6,
-            -0.8,
-            4.15
-          ],
-          [
-            0.4,
-            9.6,
-            -6.6,
-            -2.4,
-            4.7
-          ],
-          [
-            -10.2,
-            -1.2,
-            -7.4,
-            -4.4,
-            7.5
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        33.5162,
-        126.512,
-        18,
-        "자전거길 인증센터 제주 용두암 자전거길 인증센터"
-      ],
-      "i18n": {
-        "제주 용두암 자전거길 인증센터": "Jeju Yongduam Bike Certification Center",
-        "제주 제주시": "Jeju City, Jeju"
       }
     },
     {

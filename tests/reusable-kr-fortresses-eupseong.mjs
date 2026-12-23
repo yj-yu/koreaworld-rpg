@@ -175,7 +175,7 @@ for (const spec of EXPECTED_ARCHETYPES) {
 // 2) Verify declarative placement catalog across 17 regional Korean fortress/eupseong/dondae sites.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/fortresses-eupseong.json');
 // Sites with their own model are checked by tests/leveled-landmarks.mjs.
-const own = Object.values(catalog.own || {});
+const own = Object.values({ ...catalog.own, ...catalog.standalone });
 assert.equal(catalog.catalog, 'reusable-kr-fortresses-eupseong');
 assert.equal(catalog.batch, 'reusable-kr-fortresses-eupseong');
 assert.equal(catalog.testFile, 'tests/reusable-kr-fortresses-eupseong.mjs');

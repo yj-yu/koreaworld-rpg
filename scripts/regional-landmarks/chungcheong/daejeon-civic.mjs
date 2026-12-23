@@ -2,7 +2,7 @@
 // buildings, floors from public records. What the records leave open (facade rhythm, roof plant, colours) is estimated and noted.
 // Run: node scripts/regional-landmarks/chungcheong/daejeon-civic.mjs [id ...]
 import { createHeritageBuilder } from '../../lib/heritage-park-kit.mjs';
-import { WALL, GLASS, LIT, rect, outward, inset, flat, prism, parapet, wallFrame, pane, rib, windows, windowsAll, tube, sheet, letters, stairs, flagpole, finishSite } from '../../lib/modern-kit.mjs';
+import { WALL, GLASS, LIT, rect, outward, inset, flat, prism, parapet, wallFrame, pane, rib, windows, windowsAll, tube, sheet, letters, stairs, flagpole, farBox, finishSite } from '../../lib/modern-kit.mjs';
 
 const only = process.argv.slice(2), sites = {};
 const pts = P => P.flat().map(v => +v.toFixed(2));
@@ -35,6 +35,20 @@ function gridFace(b, f, { u0 = 0, u1 = f.L, y0, floors, fh, bay = 3.6, band = 1.
   for (let k = 0; k < floors; k++) for (let i = 0; i < n; i++) if (b.rng() < lit) pane(b, f, u0 + i * s, u0 + (i + 1) * s, y0 + k * fh + band, y0 + (k + 1) * fh, .08, glass, LIT);
   for (let k = 0; k < floors; k++) rib(b, f, u0, u1, y0 + k * fh, y0 + k * fh + band, 0, d, wall, { ends: false, under: k === 0 });
   for (let i = 0; i <= n; i++) { const c = Math.min(u1 - w / 2, Math.max(u0 + w / 2, u0 + i * s)); rib(b, f, c - w / 2, c + w / 2, y0, top, 0, pd, pier, { under: false }); }
+}
+// Post without its top, and one shelf over the heads of a whole row of posts.
+function open3(b, f, u0, u1, y0, y1, d0, d1, hex) {
+  pane(b, f, u0, u1, y0, y1, d1, hex);
+  b.pushQuad(WALL, f.at(u0, y0, d1), f.at(u0, y0, d0), f.at(u0, y1, d0), f.at(u0, y1, d1), hex); b.pushQuad(WALL, f.at(u1, y1, d1), f.at(u1, y1, d0), f.at(u1, y0, d0), f.at(u1, y0, d1), hex);
+}
+const lid = (b, f, y, d, hex) => b.pushQuad(WALL, f.at(f.L, y, d), f.at(0, y, d), f.at(0, y, 0), f.at(f.L, y, 0), hex);
+// gridFace() for tall towers: the same grid with lit rooms two windows wide, half as many of them, and posts without tops (put a lid on).
+function slimGrid(b, f, { y0, floors, fh, bay, band, w, d, pd, glass, wall, pier, lit }) {
+  const n = Math.round(f.L / bay), s = f.L / n, top = y0 + floors * fh;
+  pane(b, f, 0, f.L, y0, top, .04, glass, GLASS);
+  for (let k = 0; k < floors; k++) for (let i = k % 2; i + 1 < n; i += 2) if (b.rng() < lit) pane(b, f, i * s, (i + 2) * s, y0 + k * fh + band, y0 + (k + 1) * fh, .08, glass, LIT);
+  for (let k = 0; k < floors; k++) k ? pane(b, f, 0, f.L, y0 + k * fh, y0 + k * fh + band, d, wall) : rib(b, f, 0, f.L, y0, y0 + band, 0, d, wall, { ends: false });
+  for (let i = 0; i <= n; i++) { const c = Math.min(f.L - w / 2, Math.max(w / 2, i * s)); open3(b, f, c - w / 2, c + w / 2, y0, top, 0, pd, pier); }
 }
 const gridAll = (b, P, o) => { for (const f of edges(P)) if (f.L > (o.minEdge ?? 5)) gridFace(b, f, o); };
 // Dark ribbed roof panels with pale joints, lying on a roof.
@@ -127,16 +141,18 @@ sites['daejeon-government-complex'] = async () => {
   T.forEach((P, k) => {
     prism(b, P, -12, 88, wall, { roofHex: roof });
     for (const f of edges(P)) {
-      gridFace(b, f, { y0: 4, floors: 20, fh: 4.2, bay: 3.05, band: 1.3, w: .6, d: .4, pd: .8, glass, wall, pier, lit: .16 });
+      slimGrid(b, f, { y0: 4, floors: 20, fh: 4.2, bay: 3.05, band: 1.3, w: .6, d: .4, pd: .8, glass, wall, pier, lit: .16 });
       pane(b, f, .8, f.L - .8, .1, 4, .05, '#33424b', GLASS); pane(b, f, f.L / 2 - 3, f.L / 2 + 3, .2, 3.2, .12, '#d9c99c', LIT);
-      for (let i = 0; i <= 7; i++) { const u = .8 + (f.L - 1.6) * i / 7; rib(b, f, u - .7, u + .7, -3, 4, 0, .9, pier, { under: false }); }
+      for (let i = 0; i <= 7; i++) { const u = .8 + (f.L - 1.6) * i / 7; open3(b, f, u - .7, u + .7, -3, 4, 0, .9, pier); }
+      lid(b, f, 4, .9, pier); lid(b, f, 88, .8, pier);
       rib(b, f, 0, f.L, 83.8, 84.7, 0, 1.5, pier); // sun shade under the top floor
     }
     // crown: a wide stone rim, a ring of open cells and the plant square in the middle
     parapet(b, P, 88, 4, pier, { t: 2.4 }); const A = outward(inset(P, -8.4)), B = outward(inset(P, -2.4)), W = outward(inset(P, -13));
     parapet(b, A, 88, 4, pier, { t: 1 });
     A.forEach((p, i) => { const q = A[(i + 1) % 4], L = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], o = [u[1], -u[0]];
-      for (let j = 0; j <= 4; j++) { const s = L * j / 4, c = [p[0] + u[0] * s, p[1] + u[1] * s], R = (a, e) => [c[0] + u[0] * a + o[0] * e, c[1] + u[1] * a + o[1] * e]; prism(b, [R(-.35, 0), R(.35, 0), R(.35, 6.1), R(-.35, 6.1)], 90.6, 91.9, pier, { bottom: true }); } });
+      for (let j = 0; j <= 4; j++) { const s = L * j / 4, c = [p[0] + u[0] * s, p[1] + u[1] * s], R = (a, e) => [c[0] + u[0] * a + o[0] * e, c[1] + u[1] * a + o[1] * e]; const v = (p, y) => [p[0], y, p[1]], [k, l, m, n] = [R(-.35, 0), R(.35, 0), R(.35, 6.1), R(-.35, 6.1)]; // no ends: they stand between the two rims
+        b.pushQuad(WALL, v(l, 91.9), v(m, 91.9), v(n, 91.9), v(k, 91.9), pier); b.pushQuad(WALL, v(m, 90.6), v(l, 90.6), v(l, 91.9), v(m, 91.9), pier); b.pushQuad(WALL, v(k, 90.6), v(n, 90.6), v(n, 91.9), v(k, 91.9), pier); } });
     prism(b, W, 88, 92.8, k === 1 ? '#dcdcd8' : '#8d908f', { roofHex: k === 1 ? '#e9e9e5' : '#969998' }); parapet(b, W, 92.8, .7, '#a9a49b', { t: .6 });
     const cx = (P[0][0] + P[2][0]) / 2, cz = (P[0][1] + P[2][1]) / 2;
     for (const [dx, dz, s] of [[-2, -7, 1.6], [6, 1, 1.3], [-1, 6.5, 1.5]]) box(b, cx + dx - s, cx + dx + s, cz + dz - s, cz + dz + s, 92.8, 94.6, '#e3e4e1');
@@ -153,9 +169,9 @@ sites['daejeon-government-complex'] = async () => {
   flat(b, S, 25.2, '#17323c', { bucket: GLASS });
   // open concrete frames that step down through the gaps between the towers
   const lattice = (x0, x1, z0, z1, y, nx, nz) => {
-    for (let i = 0; i <= nx; i++) { const x = x0 + (x1 - x0 - .6) * i / nx; box(b, x, x + .6, z0, z1, y - .9, y, frame, { bottom: true }); }
+    for (let i = 0; i <= nx; i++) { const x = x0 + (x1 - x0 - .6) * i / nx; const e = [[x, y - .9], [x + .6, y - .9], [x + .6, y], [x, y]]; e.forEach((p, k) => { const q = e[(k + 1) % 4]; b.pushQuad(WALL, [p[0], p[1], z1], [p[0], p[1], z0], [q[0], q[1], z0], [q[0], q[1], z1], frame); }); }
     for (let i = 0; i <= nz; i++) { const z = z0 + (z1 - z0 - .6) * i / nz; box(b, x0, x1, z, z + .6, y - .85, y + .05, frame, { bottom: true }); }
-    const X = x1 - x0 > z1 - z0, n = 3; for (let i = 0; i <= n; i++) for (const e of [0, 1]) { const x = X ? x0 + (x1 - x0 - .7) * i / n : e ? x1 - .7 : x0, z = X ? (e ? z1 - .7 : z0) : z0 + (z1 - z0 - .7) * i / n; box(b, x, x + .7, z, z + .7, -12, y - .8, frame, { roofHex: frame }); }
+    const X = x1 - x0 > z1 - z0, n = 3; for (let i = 0; i <= n; i++) for (const e of [0, 1]) { const x = X ? x0 + (x1 - x0 - .7) * i / n : e ? x1 - .7 : x0, z = X ? (e ? z1 - .7 : z0) : z0 + (z1 - z0 - .7) * i / n; box(b, x, x + .7, z, z + .7, -12, y - .8, frame, { top: false }); }
   };
   lattice(-9.8, 9.8, 42.4, 50.6, 19, 6, 1); lattice(-18, 18, 51, 60, 14.5, 9, 1); lattice(-26.5, 26.5, 60.4, 65, 10, 12, 1);
   lattice(-9.6, 9.6, -50, -42.4, 19, 6, 1); lattice(-17.5, 17.5, -58, -50.4, 13, 8, 1);
@@ -164,7 +180,8 @@ sites['daejeon-government-complex'] = async () => {
   lattice(-8.9, -4.2, 65, 84.5, 9.8, 1, 8); lattice(4.2, 8.9, 65, 84.5, 9.8, 1, 8);
   box(b, -4.2, 4.2, 61, 84.5, 9.3, 9.75, '#3a4248', { bucket: GLASS, bottom: true }); for (let i = 0; i <= 6; i++) box(b, -4.2, 4.2, 61 + i * 3.85, 61.3 + i * 3.85, 9.6, 9.95, frame);
   doors(b, -6, 6, 42.5, 3);
-  await finishSite(b, { id: 'daejeon-government-complex', name: '정부대전청사', en: 'Government Complex Daejeon', gu: '대전 서구', enGu: 'Seo-gu, Daejeon',
+  await finishSite(b, { id: 'daejeon-government-complex',
+    farShapes: [[-40.5, -43], [39.6, -42], [-40, 41.7], [40.7, 42.4]].map(([x, z]) => farBox(x, z, 43, 41, -2, 92, '#a9a69c', 0, Math.PI / 4)), name: '정부대전청사', en: 'Government Complex Daejeon', gu: '대전 서구', enGu: 'Seo-gu, Daejeon',
     lat: 36.361268, lon: 127.384903, ry: 0, footprint: [[-41, -75], [-24, -59.5], [23, -59.5], [41, -75], [73, -42], [59.5, -27], [59.5, 27], [73, 43], [41, 75], [28, 66.5], [10, 66.5], [10, 86], [-10, 86], [-10, 66.5], [-28, 66.5], [-41, 75], [-73, 41], [-59.5, 27], [-59.5, -27], [-73, -43]],
     coll: [...T.map(P => ({ pts: pts(P), h: 90 })), { pts: pts(hall), h: 21 }], notes: 'The four towers stand on their mapped outlines, turned 45 degrees to the streets. The eight-sided hall, its dark glass roof, the open frames in the gaps, the south canopy and the crowns of the towers follow a comparison of position and outline with satellite imagery. Four main buildings of 20 floors, completed in December 1997: https://en.wikipedia.org/wiki/Government_Complex,_Daejeon. About 90 m is the height of the map data. Height of the hall and frames, size of the window grid, wall colour and entrances are estimates. No emblems.' });
 };

@@ -26,27 +26,30 @@ const SUR = [['김', 21.5], ['이', 14.7], ['박', 8.4], ['최', 4.7], ['정', 4
 const G1 = { m: '민서지현도준영성동재우승태진상정건시예하주', f: '지서민수은하유예채소다혜나윤가현미영아수' };
 const G2 = { m: '준호민우현진훈석수빈혁성원재완규영환기철', f: '연윤아은진희영서빈린원경정숙미지현주나수' };
 const JOB = ['회사원', '학생', '어린이', '은퇴', '가사', '자영업', '야간 근무'];
+// 집에 있는 남성은 '가사'가 아니라 '무직': 가사, 육아 비경제활동인구의 96%가 여성이다 (경제활동인구조사 2026년 1분기)
+const jobOf = (ro, sx) => ro === ROLE.HOMEMAKER && !sx ? '무직' : JOB[ro];
 // 역할별 나이 범위와 5세 단위 가중치(마지막은 80세 이상). 전체 나이 구성이 서울 주민등록(행정안전부, 2026년 11월)과 같도록
-// research/seoulsim/fit-ages.mjs 가 맞춘 추정. 일하는 역할은 69 ~ 74세까지 이어진다 (2026년 5월 고령층 조사: 65 ~ 79세 고용률 47.8%). 148회차.
-export const AGE = [[20, 69], [13, 24], [5, 12], [62, 87], [30, 79], [30, 74], [25, 64]];
-const AGE_W = [.00584, .00584, .00632, .0731, .0925, 1.3, 1.06, 1.17, 1, 1.04, 1.13, 1.07, .806, .528, .803, .737, .631];
+// research/seoulsim/fit-ages.mjs 가 맞춘 추정. 일하는 역할은 74 ~ 79세까지 이어진다 (2026년 5월 고령층 조사: 65 ~ 79세 고용률 47.8%). 148회차.
+// 범위는 나이대별 고용률(경제활동인구조사 2025년 11월, 전국)과 차이가 작은 쪽으로 골랐다: 대학생은 26세까지, 집에 있는 사람은 30 ~ 62세(그 뒤는 은퇴). 162회차.
+export const AGE = [[20, 74], [13, 26], [5, 12], [62, 87], [30, 62], [30, 79], [25, 64]];
+const AGE_W = [.0589, .0589, .0637, .737, .557, .938, 1.06, 1.17, 1, 1.04, 1.13, 1.07, .792, .533, .452, .625, .516];
 const ageW = a => AGE_W[Math.min(16, a / 5 | 0)];
 // 나이 표: 뽑은 수를 AGE_N 으로 나눈 나머지의 자리에 있는 나이
 const AGE_N = 1009, AGE_T = AGE.map(([a0, a1]) => {
   let sum = 0, c = 0, a = a0; for (let x = a0; x <= a1; x++) sum += ageW(x);
   return Uint8Array.from({ length: AGE_N }, (_, i) => { while (a < a1 && c + ageW(a) / sum <= (i + .5) / AGE_N) c += ageW(a++) / sum; return a; });
 });
-// 나이대별 여성 비율: 서울 주민등록(행정안전부, 2026년 11월, 10세 단위, 마지막은 80세 이상). 가사 역할의 여성 비율은
-// 경제활동인구조사 2026년 1분기 가사, 육아 비경제활동인구(남 27.4만, 여 653.6만)에서 얻은 .96. 136회차.
-export const FEMALE_AGE = [.487, .49, .535, .501, .506, .509, .524, .551, .607], HOME_FEMALE = .96;
+// 나이대별 여성 비율: 서울 주민등록(행정안전부, 2026년 11월, 10세 단위, 마지막은 80세 이상). 집에 있는 역할(가사)의 여성 비율은
+// 같은 조사의 남녀 고용률(30대 87.0, 74.0, 40대 91.2, 69.8, 50대 87.4, 68.6%)에서 일하지 않는 사람 중 여성의 몫을 셈한 것(60대는 추정). 162회차.
+export const FEMALE_AGE = [.487, .49, .535, .501, .506, .509, .524, .551, .607], HOME_FEMALE = [.72, .72, .72, .667, .778, .721, .72, .72, .72];
 // 가사 역할이 여성 쪽으로 쏠린 만큼 같은 나이의 다른 역할에서 덜어, 나이대 전체 비율이 통계를 따르게 한다 (추정)
 const HOME_SHARE = Array.from({ length: 100 }, (_, a) => {
   const d = AGE_T.map((t, ro) => ROLE_MIX[ro] * t.reduce((n, x) => n + (x === a), 0) / AGE_N), all = d.reduce((x, y) => x + y, 0);
   return all ? d[ROLE.HOMEMAKER] / all : 0;
 });
 export const femaleShare = (ro, age) => {
-  const f = FEMALE_AGE[Math.min(8, Math.max(0, age / 10 | 0))], h = HOME_SHARE[Math.min(99, Math.max(0, age | 0))];
-  return ro === ROLE.HOMEMAKER ? HOME_FEMALE : Math.min(1, Math.max(0, (f - h * HOME_FEMALE) / (1 - h)));
+  const d = Math.min(8, Math.max(0, age / 10 | 0)), f = FEMALE_AGE[d], hf = HOME_FEMALE[d], h = HOME_SHARE[Math.min(99, Math.max(0, age | 0))];
+  return ro === ROLE.HOMEMAKER ? hf : Math.min(1, Math.max(0, (f - h * hf) / (1 - h)));
 };
 // 가구원수별로 '사는 사람'의 비율(%). 2025 센서스 서울 가구원수별 가구 수(KOSIS DT_1JC1502)에 가구원수를 곱해 사람 기준으로 바꾸고
 // (1인 19.3, 2인 25.2, 3인 26.3, 4인 22.4, 5인 이상 6.8), 3, 4인 가구에 반씩 넣는 20세 미만(13.8%)을 뺀 성인 몫. 137회차.
@@ -306,7 +309,7 @@ export function create(capBuf, o = {}) {
     if (ans) { hd = nsReg(ans.region, hd); if (known) wd = nsReg(ans.work_region, wd); }
     const kp = srvKp || koOf(hd?.sido || '서울', sx, age, r, ro);
     const hl = pl(hd), wl = pl(wd), away = wd && wl !== hl, h0 = Math.floor(hour), kid = ro === ROLE.CHILD || ro === ROLE.STUDENT;
-    const job = srvKp?.ksic16 ? `${srvKp.ksic16} ${srvKp.ksco7}` : (!kid && kp?.employed ? kp.occupation : JOB[ro]);
+    const job = srvKp?.ksic16 ? `${srvKp.ksic16} ${srvKp.ksco7}` : (!kid && kp?.employed ? kp.occupation : jobOf(ro, sx));
     const row = (t0, t1, x) => [t0, t1, ACTK[x], x === ACT.HOME ? 'home' : x === ACT.OUT ? 'leisure' : x === ACT.TRANSIT ? 'shelter' : 'work', x === ACT.TRANSIT ? 1.3 : 1, x === ACT.HOME || x === ACT.WORK || x === ACT.SCHOOL ? 1 : 0, ACTK[x]];
     let plan = [row(h0, h0 + 1, a)], talk = '';
     plan[0][5] = 0;
@@ -418,7 +421,7 @@ export function create(capBuf, o = {}) {
     const id = i * 64 + k, ro = P.role[i], I0 = ident(id, ro, pool), { age, sx, sex, hsz } = I0, home = P.home[i], work = P.work[i];
     const hd = dongOf(home), pk = age >= 19 && hd && personaFor(P.region ? `${hd.gu}-${hd.name}` : `서울-${hd.gu}`, sx, age, I0.r), name = pk ? pk.name : I0.name, v = pk ? { ...I0.v, ...pk.v } : I0.v, wd = work !== NO_CHUNK && dongOf(work), [hla, hlo] = chunkLL(home), [wla, wlo] = work !== NO_CHUNK ? chunkLL(work) : [hla, hlo];
     const kp = !pk ? koOf(P.region ? (hd?.prov || hd?.gu) : '서울', sx, age, I0.r, ro) : null;
-    const ind = industry(ro, wd, mix(id, 2026), age, sx === 1), job = ind ? ind.job : (kp?.employed ? kp.occupation : JOB[ro]), hl = `${hd?.gu || ''} ${hd?.name || ''}`.trim();
+    const ind = industry(ro, wd, mix(id, 2026), age, sx === 1), job = ind ? ind.job : (kp?.employed ? kp.occupation : jobOf(ro, sx)), hl = `${hd?.gu || ''} ${hd?.name || ''}`.trim();
     const anchors = { ...(v.anchors || {}), home: { lat: hla, lon: hlo, label: `${hl} 집` }, work: { lat: wla, lon: wlo, label: wd ? `${wd.name} ${ro === ROLE.STUDENT || ro === ROLE.CHILD ? '학교' : '일터'}` : `${hl} 동네` } };
     const plan = planOf(i, weekend, I0.r, age, anchors);
     const kid = ro === ROLE.CHILD || ro === ROLE.STUDENT, wks = plan.filter(p => p[2] === 'work_focus' && p[0] < (kid ? 17 : 20)), w0 = wks[0]?.[0], w1 = wks[wks.length - 1]?.[1], out = plan.find(p => p[0] > 4 && p[2] === 'commute_transit' && p[1] <= (w0 ?? 24));

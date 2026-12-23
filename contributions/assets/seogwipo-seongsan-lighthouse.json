@@ -1,7 +1,7 @@
 {
   "id": "seogwipo-seongsan-lighthouse",
   "kind": "landmark",
-  "name": "Seongsanpo Breakwater Lights (성산포항 방파제등대)",
+  "name": "Seogwipo Seongsanpo Breakwater Lighthouse (서귀포 성산포항 방파제등대)",
   "files": [
     "models/heroes/seogwipo-seongsan-lighthouse.glb"
   ],
@@ -15,5 +15,5 @@
     126.930664,
     33.477007
   ],
-  "notes": "The detached main breakwater of Seongsanpo harbour with the lights on its two heads: a red tower at the east head and a yellow one at the west head, about 582 m apart. Positions, tower height (15 m), round concrete form and colours follow the list of lights of Korea (https://ibiblio.org/lighthouse/krseog.htm). Breakwater width, height above the sea, wave wall, armour units, landing steps, gallery and lantern details are estimated."
+  "notes": "The detached main breakwater of Seongsanpo harbour, Seogwipo, Jeju, with a red light on its east head and a yellow one on its west head. The list of lights at https://ibiblio.org/lighthouse/krseog.htm gives each as a 15 m round concrete tower with gallery (KR-2623, KR-2624), reached only by boat. The plan was read by eye from satellite imagery, used for comparison only: a heap of concrete armour units about 20 m wide and some 610 m long, laid in regular rows in the eastern part, wider at the heads, each tower on a broad base painted in its own colour. The model is cut to 600 m. Only the upper leg of each armour unit is drawn. Heights above the sea, the units' shape and size, doors, ladders, railings, lantern and solar panels are estimated."
 }

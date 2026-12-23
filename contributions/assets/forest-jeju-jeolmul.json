@@ -1,0 +1,19 @@
+{
+  "id": "forest-jeju-jeolmul",
+  "kind": "landmark",
+  "name": "Jeju Jeolmul Natural Recreation Forest (제주 절물자연휴양림)",
+  "files": [
+    "models/heroes/forest-jeju-jeolmul.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.629957,
+    33.439347
+  ],
+  "notes": "Entrance houses of Jeolmul Natural Recreation Forest, Myeongnim-ro 584, Jeju. Three mapped outlines (216, 124 and 200 m2) and an aerial view, looked at by eye, give the plan: three staggered dark pitched roofs on one bearing, a pale path on the uphill side curling into a small bright yard, a pale canopy at the end by the road junction, a pale deck and a white roofed shed at the east end. The path side is taken as the front, so the model now faces south-west. The tourism service lists a woodcraft hall and lodgings; which house is which is assumed. No photograph of these houses was found. Ridge direction, storeys, heights, basalt and cedar walls, windows, porches, signs and the carved posts are estimated. A photograph at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=5333fd84-a0d5-4f45-bd00-29fda16f576e (looked at for comparison only) shows the gate lane with a pale green booth, not the building."
+}

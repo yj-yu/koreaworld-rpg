@@ -337,8 +337,26 @@ for (const [key,heights,owners] of [
     gardenCuts();
   }
   const fitted = built.coll.filter(b=>b.fittedRoof);
-  assert.equal(fitted.length,models.size);
-  clearDoors(key,built,fitted,pins);
+  // POSCO Tower shares the tile but its street door is outside the
+  // station search radius. Verify that one extra lobby independently.
+  const offices = [];
+  if (key === '9,14' && meta.some(s=>s.id==='posco-tower-yeoksam')) {
+    const lot = data.buildings[335], p = lot.pts;
+    assert.equal(lot.h,6.5);
+    const pin = manifest.namedBuildings.filter(r=>r[3]==='포스코타워 역삼');
+    assert.equal(pin.length,1);
+    const lobby = fitted.filter(b=>b.pts.length===p.length && b.pts.every((v,i)=>v===p[i]));
+    assert.equal(lobby.length,1);
+    assert.ok(lobby[0].glassLobby);
+    assert.deepEqual(lobby[0].porch.slice(0,2),pin[0].slice(4));
+    for (const corner of [0,2]) {
+      const id = Math.round(p[2*corner]*10) + ',' + Math.round(p[2*corner+1]*10);
+      assert.equal(manifest.signMountCm[key][id]?.[1],13,'POSCO Tower shop mount '+id);
+    }
+    offices.push(pin[0]);
+  }
+  assert.equal(fitted.length,models.size+offices.length);
+  clearDoors(key,built,fitted,[...pins,...offices]);
   for (const [id,model] of models) {
     const { pts:p } = data.buildings[id];
     const host = fitted.find(b=>b.pts[0]===p[0] && b.pts[1]===p[1]);

@@ -1,0 +1,19 @@
+{
+  "id": "jinan-maisan-tapsa",
+  "kind": "landmark",
+  "name": "Tapsa Temple of Stone Towers, Maisan, Jinan (진안 마이산 탑사)",
+  "files": [
+    "models/heroes/jinan-maisan-tapsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.411592,
+    35.758324
+  ],
+  "notes": "Tapsa under the south face of Ammaisan, dry-stone towers raised by the hermit Yi Gap-yong from 1885. Wikipedia (https://en.wikipedia.org/wiki/Tapsa) gives the position, up to 120 conical towers of which at least 80 remain, the main hall, the mountain spirit shrine and a dwelling, and says that large towers reach about 9 m. The order of the buildings along the valley, their roof sizes and directions were compared by eye with a satellite view: long house at the entrance, narrow shelter and small hall by the rock, court, main hall across the valley and the great pair at the top end. Our smoothed terrain has the valley floor about 28 m south-east of the real one, so the group is moved by that much and drawn about 30 m closer together. The pair called Cheonjitap is about 13.5 m high, a commonly quoted figure not checked in a source. About 45 towers and stone columns are modelled; their single places, the terraces, stairs, colours, the lanterns and which hall bears which name plate, apart from the main hall, are estimated. The rock face and statues are not modelled."
+}

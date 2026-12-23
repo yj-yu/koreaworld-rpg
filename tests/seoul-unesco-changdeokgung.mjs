@@ -361,8 +361,8 @@ for (const spec of SPECS) {
 const lmRaw = fs.readFileSync('public/data/landmarks-meta.json', 'utf8');
 assert.equal(lmRaw.includes('\n'), false, 'public/data/landmarks-meta.json must be strictly 1 line with no trailing newline');
 const negZeroCount = (lmRaw.match(/(?<=[:,\[])-0(?=[,\]\}])/g) || []).length;
-// 8: the seven ring outlines plus the Gyeongbokgung palace slope (5149c99c0, slope [0.36,0,-243.9,-0,-15.5])
-assert.equal(negZeroCount, 6, `public/data/landmarks-meta.json expected 6 -0 tokens, got ${negZeroCount}`);
+// 4: the three ring outlines plus the Gyeongbokgung palace slope (5149c99c0, slope [0.36,0,-243.9,-0,-15.5])
+assert.equal(negZeroCount, 4, `public/data/landmarks-meta.json expected 4 -0 tokens, got ${negZeroCount}`);
 
 const lm = JSON.parse(lmRaw);
 const donMeta = lm.meta.find(m => m.id === 'changdeokgung-donhwamun');

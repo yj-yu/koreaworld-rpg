@@ -886,18 +886,6 @@ const HYANGGYO_SITES = [
     scale: 1.02,
   },
   {
-    id: 'hyanggyo-gwangju',
-    variant: 'lecture',
-    name: '광주향교',
-    enName: 'Gwangju Hyanggyo Confucian School',
-    gu: '광주 남구',
-    enGu: 'Nam-gu, Gwangju',
-    lat: 35.14647,
-    lon: 126.90413,
-    ry: 0.12,
-    scale: 1.02,
-  },
-  {
     id: 'hyanggyo-andong',
     variant: 'sanctuary',
     name: '안동향교',

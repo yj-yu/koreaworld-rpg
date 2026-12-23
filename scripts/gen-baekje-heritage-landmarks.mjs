@@ -170,68 +170,108 @@ async function pagoda(east){
   console.log(id,stats.triangles,stats.maxY);
 }
 
-await pagoda(false);
-await pagoda(true);
+// An id as the only argument rebuilds that one landmark.
+const only=process.argv[2];
+if(!only||only==='iksan-mireuksa-pagoda')await pagoda(false);
+if(!only||only==='iksan-mireuksa-east-pagoda')await pagoda(true);
 
 async function gate(){
   const id='gongju-gongsanseong-geumseoru';
   const {b,rand,pick,box,bar}=stonework(1993);
   const green=0x326255,oak=0x8b3c27,blue=0x426575,gold=0xd49948;
-  const masonry=()=>pick([0x777572,0x908f86,0x827d74,0x988a76,0x676664,0xa8a697,0x7f776b]);
+  const masonry=()=>pick([0x8c7a5c,0x9b8a69,0x7c6c53,0xa8936c,0x6f6554,0xb0a17e,0x857a68,0x94805c]);
   const uv=[];
   const tile=(a,d,e,f,side)=>{
     addQuad(b,a,d,e,f,0xffffff,1);
     for(const [x,,z] of [a,d,e,f])uv.push(...(side?[z/2,x/2]:[x/2,z/2]));
   };
-  // The road through the rectangular door runs west to east. The hill
-  // rises towards the southern wall, to the viewer's right from outside.
-  function wall(left,right,top,bottom){
-    const rows=Math.ceil((top-bottom)/.394),h=(top-bottom)/rows;
-    box((left+right)/2,bottom,0,right-left,top-bottom,6.44,0x54504c);
-    for(const s of both)for(let i=0;i<rows;i++){
-      const y=bottom+i*h;
+  // Heading, plan and the second opening follow the satellite view: the path
+  // passes the wall 8 m north of the pavilion (to its left from outside), and
+  // a smaller timber door stands above the bank below the pavilion itself.
+  // The wall climbs with the hill to the south, to the viewer's right.
+  const line=pts=>x=>{
+    let i=1;
+    while(i<pts.length-1&&x>pts[i][0])i++;
+    const [a,p]=pts[i-1],[d,q]=pts[i];
+    return p+(q-p)*(x-a)/(d-a);
+  };
+  const crest=line([[-22,3.3],[-10.4,4.05],[-5.4,5.4],[5.4,5.4],[22,8.7]]);
+  const foot=line([[-22,-1.9],[0,-2.2],[10,-1.2],[22,1.2]]);
+  const FRONT=2.7;
+  // Courses of rough local stone, cut along the sloping top of the wall.
+  function wall(left,right,back,bottom,top){
+    const low=bottom??Math.min(foot(left),foot(right)),high=x=>top??crest(x);
+    const n=Math.ceil((Math.max(high(left),high(right))-low)/.37);
+    for(const s of both)for(let i=0;i<n;i++){
+      const y=low+i*.37;
       let x=left;
       while(x<right-.01){
-        const w=right-x<1.42?right-x:.55+rand()*.51;
-        const d=3.27+.072*(top-y)+rand()*.069;
-        if(s>0)box(x+w/2,y,(3.11+d)/2,w-.018,h-.017,d-3.11,masonry());
-        else addQuad(b,[x,y,-3.23],[x,y+h-.017,-3.23],[x+w-.018,y+h-.017,-3.23],[x+w-.018,y,-3.23],masonry());
+        const step=(s>0?1:1.7)*(.52+rand()*.62),w=right-x<step+.6?right-x:step,l=x+.012,r=x+w-.012;
         x+=w;
+        const yl=Math.min(y+.355,high(l)),yr=Math.min(y+.355,high(r));
+        if(yl<y+.03||yr<y+.03)continue;
+        const col=masonry(),f=s>0?FRONT:back;
+        if(s<0){addQuad(b,[l,y,f],[l,yl,f],[r,yr,f],[r,y,f],col);continue;}
+        const o=f+.03+rand()*.075+.022*Math.max(0,5-y);
+        addQuad(b,[l,y,o],[r,y,o],[r,yr,o],[l,yl,o],col);
+        addQuad(b,[l,yl,o],[r,yr,o],[r,yr,f],[l,yl,f],col);
+        addQuad(b,[l,y,f],[l,y,o],[l,yl,o],[l,yl,f],col);
+        addQuad(b,[r,y,o],[r,y,f],[r,yr,f],[r,yr,o],col);
       }
     }
-    box((left+right)/2,top,0,right-left,.16,6.94,grey);
-    const n=Math.round((right-left)/1.43),pitch=(right-left)/n;
-    for(const s of both)for(let i=0;i<n;i++){
-      const x=left+(i+.5)*pitch,z=s*3.08;
-      box(x,top+.16,z,pitch,.48,.68,masonry());
-      for(const k of both)box(x+k*pitch*.26,top+.64,z,pitch*.38,.37,.65,masonry());
-      box(x,top+1.01,z,pitch-.063,.115,.76,pale);
+    // Mortar core behind the stones and the trodden earth on the wall walk.
+    const joint=0x6d614c,k=.012,hl=high(left)-.02,hr=high(right)-.02;
+    addQuad(b,[left,low,FRONT-k],[right,low,FRONT-k],[right,hr,FRONT-k],[left,hl,FRONT-k],joint);
+    addQuad(b,[right,low,back+k],[left,low,back+k],[left,hl,back+k],[right,hr,back+k],joint);
+    addQuad(b,[left,low,back],[left,low,FRONT],[left,hl,FRONT],[left,hl,back],joint);
+    addQuad(b,[right,low,FRONT],[right,low,back],[right,hr,back],[right,hr,FRONT],joint);
+    addQuad(b,[left,hl+.02,FRONT+.05],[right,hr+.02,FRONT+.05],[right,hr+.02,back],[left,hl+.02,back],0xb59d78);
+    const m=Math.max(1,Math.round((right-left)/1.35));
+    for(let i=0;i<m;i++){
+      const x=left+(i+.5)*(right-left)/m;
+      box(x,high(x)-.08,FRONT-.2,(right-left)/m-.03,.3+rand()*.08,.5,masonry());
     }
   }
+  const PASS=-8.1,W=1.75,IN=-1.6;
+  for(const [l,r] of [[-22,-18],[-18,-14],[-14,PASS-W],[PASS+W,-5.4],[5.4,9.5],[9.5,13.6],[13.6,17.8],[17.8,22]])wall(l,r,IN);
+  wall(-5.4,-1.1,-2.7,-2.2);
+  wall(1.1,5.4,-2.7,-2.2);
+  wall(-1.1,1.1,-2.7,4.3);
+  wall(-1.1,1.1,-2.7,-2.2,1.55);
+  box(0,1.55,-2.2,2.2,2.75,.9,0x8c7a5c);
+  wall(PASS-W,PASS+W,IN,3.25);
+  // Long granite lintel and jambs of the path opening.
+  box(PASS,2.75,(FRONT+IN)/2,5.1,.5,FRONT-IN+.5,pale);
+  for(const s of both)for(let i=0;i<8;i++)
+    box(PASS+s*(W+.16),-1.25+i*.5,(FRONT+IN)/2,.62,.49,FRONT-IN+.3-.05*(i%2),i%2?pale:0xbab5ab);
+  // Timber door under the pavilion, lintel, jambs and sill.
+  box(0,3.88,2.5,3.7,.44,.72,pale);
   for(const s of both){
-    wall(s<0?-7:1.75,s<0?-1.75:7,5.4,-2.2);
-    for(let j=0;j<4;j++){
-      const x=s*(8.5+3*j);
-      wall(x-1.5,x+1.5,5.4+s*(j+1)*1.04,s<0?-3-j*1.95:-1.4+j*.89);
-      if(j%2===0){
-        const y=6.4+s*(j+1)*1.04;
-        bar([x,y,3.04],[x,y+3.34,3.04],.043,0x4d382a);
-        const edge=(i,t)=>[x+i*.36,y+3.18-.073*i+t*(1.25-.115*i),3.04+.13*Math.sin(i*1.94)];
-        for(let i=0;i<4;i++)addQuad(b,edge(i,0),edge(i+1,0),edge(i+1,-1),edge(i,-1),i===0?oak:gold);
-      }
-    }
-    for(let i=0;i<8;i++){
-      box(s*2.04,i*.47,0,.62,.46,7.42-.055*i,i%2?pale:0xbab5ab);
-    }
-    // Recessed leaves folded against the sides of the passage.
-    box(s*1.69,0,-.98,.15,3.67,2.02,0x60402b);
-    for(let j=0;j<3;j++)box(s*1.592,.57+1.26*j,-.98,.067,.13,2.04,0x3f3530);
-    for(let j=0;j<9;j++)box(s*1.603,.06,-1.9+j*.23,.033,3.58,.027,0x38221c);
+    box(s*1.22,1.55,2.45,.36,2.33,.74,0xbab5ab);
+    box(s*.5,1.6,1.7,.97,2.28,.1,0x7a3324);
+    for(let j=0;j<3;j++)box(s*.5,1.8+j*.8,1.77,.95,.1,.05,0x3f3530);
   }
-  wall(-1.75,1.75,5.4,4.25);
-  box(0,3.76,0,4.94,.49,7.33,pale);
-  box(0,5.53,0,10.48,.21,5.74,0x715035);
-  const X=4.47,Z=2.29,H=8.62,E=9.96;
+  box(0,1.4,2.55,2.9,.18,.8,pale);
+  // Grass bank from the foot of the door down to the slope.
+  const bank=[[-5.6,.2,.4],[-3,1.1,2.6],[0,1.45,3.6],[4,1.6,3.6],[9,2.1,3.4],[15,3.2,3],[22,4.6,2]];
+  for(let i=1;i<bank.length;i++){
+    const [x0,y0,d0]=bank[i-1],[x1,y1,d1]=bank[i];
+    const a=[x0,foot(x0)-.4,FRONT+d0+1.2],d=[x1,foot(x1)-.4,FRONT+d1+1.2];
+    const e=[x1,y1-.65,FRONT+d1*.55],f=[x0,y0-.65,FRONT+d0*.55];
+    addQuad(b,a,d,e,f,0x74704a);
+    addQuad(b,f,e,[x1,y1,FRONT],[x0,y0,FRONT],0x827d53);
+  }
+  // Upright banners along the inner edge of the walk.
+  for(const x of [-20,-16,-12.2,9,13.4,17.6]){
+    const y=crest(x);
+    bar([x,y,-1],[x,y+3,-1],.035,0x4d382a);
+    for(const [t,h,col] of [[.95,.3,oak],[1.25,1.3,0xc98a4b],[2.55,.3,oak]]){
+      addQuad(b,[x+.04,y+t,-1],[x+.8,y+t,-.9],[x+.8,y+t+h,-.9],[x+.04,y+t+h,-1],col);
+      addQuad(b,[x+.8,y+t,-.9],[x+.04,y+t,-1],[x+.04,y+t+h,-1],[x+.8,y+t+h,-.9],col);
+    }
+  }
+  box(0,5.4,0,10.3,.18,5,0x715035);
+  const X=4.4,Z=2.02,H=8.3,E=9.5;
   for(const side of [false,true])for(const s of both){
     const U=side?Z:X,V=side?X:Z,count=side?2:3;
     const p=(u,y,d)=>side?[s*(V+d),y,-s*u]:[s*u,y,s*(V+d)];
@@ -240,7 +280,7 @@ async function gate(){
       if(side&&(i===0||i===count))continue;
       const [x,,z]=p(U*(2*i/count-1),0,0);
       box(x,5.74,z,.68,.19,.68,pale);
-      addEntasisPillar(b,x,z,5.93,H,.213,.231,.18,oak,12);
+      addEntasisPillar(b,x,z,5.93,H,.213,.231,.18,oak,8);
     }
     for(const y of [5.88,6.42])block(0,y,.17,2*U+.36,.13,.12,green);
     for(let i=0;i<=count*8;i++)block(U*(i/(count*4)-1),5.94,.17,.074,.51,.07,oak);
@@ -257,12 +297,12 @@ async function gate(){
       bar(p(u,H+.25,.4),p(u,E-.1,1.38),.09,green);
     }
   }
-  box(0,E-.21,0,9.1,.2,4.73,0x62523b);
-  for(let i=-4;i<=4;i++)box(i,E-.36,0,.16,.15,4.7,green);
-  box(0,7.59,2.85,2.48,.84,.23,0x32231b);
-  addQuad(b,[-1.18,7.64,2.977],[1.18,7.64,2.977],[1.18,8.38,2.977],[-1.18,8.38,2.977],0xffffff,2);
-  templeRoof({b,bar,tile,small:false,X,Z,H,E,green,oak,rafters:32},false,6.85,4.92,12.63);
-  const stats=await writeTemple({b,id,uv,labels:['樓西錦'],F:5.56,baseLight:(x,y,z)=>Math.abs(x)<2.5&&Math.abs(z)<3.8 ? .98 : .48});
+  box(0,E-.21,0,9,.2,4.2,0x62523b);
+  for(let i=-4;i<=4;i++)box(i,E-.36,0,.16,.15,4.15,green);
+  box(0,7.25,2.58,2.48,.84,.23,0x32231b);
+  addQuad(b,[-1.18,7.3,2.707],[1.18,7.3,2.707],[1.18,8.04,2.707],[-1.18,8.04,2.707],0xffffff,2);
+  templeRoof({b,bar,tile,small:false,X,Z,H,E,green,oak,rafters:20,hipWidth:2.2},false,6.2,3.72,11.75);
+  const stats=await writeTemple({b,id,uv,labels:['樓西錦'],F:5.56,baseLight:(x,y,z)=>Math.abs(x+8.1)<2.6||Math.abs(x)<2.2&&z<3.6 ? .98 : .48});
   console.log(id,stats.triangles,stats.maxY,stats.bytes);
 }
-await gate();
+if(!only||only==='gongju-gongsanseong-geumseoru')await gate();

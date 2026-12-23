@@ -1,0 +1,19 @@
+{
+  "id": "gwangyang-jeonnam-art-museum",
+  "kind": "landmark",
+  "name": "Jeonnam Museum of Art (전남도립미술관)",
+  "files": [
+    "models/heroes/gwangyang-jeonnam-art-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.5889349,
+    34.9677288
+  ],
+  "notes": "Original procedural model of the Jeonnam Museum of Art in Gwangyang (2021, on the old railway station site). The photograph on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=523e4ac3-cb69-4f2d-baad-d221b7ac2d02 was looked at for comparison only. It confirms the blue-grey glass front that leans back, its regular grid of panes with dark joints, the small white boxes in diagonal rows, the recess between the straight and the slanted edge, the pale entrance canopy with the museum name, the lawn, the white name wall, the slim conical trees and the white chairs. An article (https://www.kyeongin.com/article/1758575) describes one long building divided by a gap. An aerial picture, looked at for comparison only, was taken during construction; it confirms the plan, the leaning front on the north west side and the gap. It also shows a second small notch in the front edge further south west, which no photograph confirms, so it is not modelled. Place and plan follow the outline in the game's building tiles. Heights, the number of panes, both ends, the back, the roof, the size of the plaza and the lawns are estimates. The striped sculpture on the plaza and the museum's symbol are left out on purpose."
+}

@@ -52,7 +52,8 @@ for (let c = 14; c < 32; c++) if (c !== 15) {
   const [r, g, b] = COVER_COL[c].map(v => v * 1.08);
   assert.ok(b - Math.max(r, g) < 0.004, `cover ${c} not water`); assert.ok(b >= r && Math.max(r, g, b) < 0.152 * 1.08 + 0.01, `cover ${c} asphalt marker`);
 }
-const sh = fs.readFileSync('public/data/streamer-shaders.json', 'utf8');
+// The source, not the built pack: public/data/streamer-shaders.json may be left over from another commit.
+const sh = fs.readFileSync('data/shaders/streamer-shaders/terrain.1.glsl', 'utf8');
 assert.ok(sh.includes('pT=clamp(floor((pR-1.001)*750.+.5)/16.,0.,1.)') && sh.includes('step(1.0005,pR)'), 'stall direction decode matches COVER_COL and the 16 steps of a quarter turn in the data');
 
 // Railway ballast (cover 33) is told apart by r / b in terrain.1.glsl, apart from asphalt (b >= r) and from tidal flats (r / b above 1.36).

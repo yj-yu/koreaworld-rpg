@@ -3,6 +3,7 @@
 // Run: node scripts/regional-landmarks/chungcheong/chungnam-coast.mjs [id ...]
 import { createHeritageBuilder, addKoreanPine, addBlob } from '../../lib/heritage-park-kit.mjs';
 import { WALL, GLASS, LIT, rect, ellipse, outward, inset, flat, prism, parapet, wallFrame, pane, rib, windows, lathe, tube, sheet, stairs, letters, finishSite } from '../../lib/modern-kit.mjs';
+import { farFrom } from './far-from.mjs';
 
 const only = process.argv.slice(2), sites = {};
 const { sin, cos, PI, max, min, abs, hypot, round } = Math;
@@ -10,13 +11,15 @@ const lerp = (a, c, t) => a + (c - a) * t;
 const box = (b, x0, x1, z0, z1, y0, y1, hex, o) => prism(b, rect(x0, x1, z0, z1), y0, y1, hex, o);
 const pick = (b, C) => C[Math.floor(b.rng() * C.length) % C.length];
 
-// Wave breaker block of four tapered legs, tumbled at random.
-function tetrapod(b, x, y, z, s, hex) {
+// Wave breaker block of four tapered legs, tumbled at random. N sides a leg. bury leaves out the leg that sticks into the mound.
+function tetrapod(b, x, y, z, s, hex, N = 5, bury = false) {
   const a = b.rng() * 6.3, c = b.rng() * 6.3, d = b.rng() * 6.3;
   const turn = ([p, q, r]) => { [p, q] = [p * cos(a) - q * sin(a), p * sin(a) + q * cos(a)]; [q, r] = [q * cos(c) - r * sin(c), q * sin(c) + r * cos(c)]; return [p * cos(d) - q * sin(d), p * sin(d) + q * cos(d), r]; };
   const X = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  for (const leg of [[0, 1, 0], [.943, -.333, 0], [-.471, -.333, .816], [-.471, -.333, -.816]]) {
-    const n = turn(leg), t = abs(n[1]) > .8 ? [1, 0, 0] : [0, 1, 0]; let u = X(n, t); const l = hypot(...u); u = u.map(v => v / l); const w = X(n, u), N = 5;
+  const legs = [[0, 1, 0], [.943, -.333, 0], [-.471, -.333, .816], [-.471, -.333, -.816]].map(turn), deepest = min(...legs.map(n => n[1]));
+  for (const n of legs) {
+    if (bury && n[1] === deepest) continue;
+    const t = abs(n[1]) > .8 ? [1, 0, 0] : [0, 1, 0]; let u = X(n, t); const l = hypot(...u); u = u.map(v => v / l); const w = X(n, u);
     const at = (k, r, h) => { const g = k / N * 2 * PI; return [x, y, z].map((o, j) => o + s * (n[j] * h + (u[j] * cos(g) + w[j] * sin(g)) * r)); };
     for (let k = 0; k < N; k++) { b.pushQuad(WALL, at(k, .4, 0), at(k + 1, .4, 0), at(k + 1, .23, 1), at(k, .23, 1), hex); if (k > 1) b.pushTri(WALL, at(0, .23, 1), at(k - 1, .23, 1), at(k, .23, 1), hex); }
   }
@@ -33,22 +36,23 @@ const spun = (b, a) => { const c = cos(a), s = sin(a), T = ([x, y, z]) => [x * c
   return { ...b, rng: b.rng, buckets: b.buckets, pushTri: (m, p, q, r, h, n) => b.pushTri(m, T(p), T(q), T(r), h, n && T(n)), pushQuad: (m, p, q, r, t, h, n) => b.pushQuad(m, T(p), T(q), T(r), T(t), h, n && T(n)), pushIndexedMesh: (m, P, N, C, I) => b.pushIndexedMesh(m, P.map(T), N.map(T), C, I) }; };
 
 // Red light tower on two round steps, door towards +z. H height above base, deck level of the walkway round it.
-function lightTower(b, { H, deck, base, red }) {
+function lightTower(b, { H, deck, base, red, slim }) {
+  const n = slim ? 20 : 28, k0 = slim ? 9 : 12, q = slim ? 3 : 4; // sides of the shaft, steps of half a gallery rail, sides of thin bars
   const con = '#b3afa5', deep = '#c4c0b6';
   // foot of the tower: two round steps
-  lathe(b, 0, 0, [[4.2, deck - .1], [4.2, lerp(deck, base, .5)], [3.3, lerp(deck, base, .5)], [3.3, base], [0, base]], [deep, con, deep, con], { sides: 28, smooth: false });
+  lathe(b, 0, 0, [[4.2, deck - .1], [4.2, lerp(deck, base, .5)], [3.3, lerp(deck, base, .5)], [3.3, base], [0, base]], [deep, con, deep, con], { sides: slim ? 24 : 28, smooth: false });
   // tower: flared foot, tapered shaft, ring under the gallery
   const g = base + H * .73, rT = 1.28, rB = 1.75, sh = '#a5241b';
-  lathe(b, 0, 0, [[2.35, base], [2.3, base + .35], [1.95, base + .8], [rB, base + 1.35]], red, { sides: 28 });
-  lathe(b, 0, 0, [[rB, base + 1.35], [lerp(rB, rT, .5), base + H * .4], [rT, g - .7]], red, { sides: 28 });
-  lathe(b, 0, 0, [[rT, g - .7], [1.5, g - .5], [2.2, g - .08]], sh, { sides: 28 }); lathe(b, 0, 0, [[2.2, g - .08], [2.3, g - .08], [2.3, g + .14], [0, g + .14]], red, { sides: 28, smooth: false });
+  lathe(b, 0, 0, [[2.35, base], [2.3, base + .35], [1.95, base + .8], [rB, base + 1.35]], red, { sides: n });
+  lathe(b, 0, 0, [[rB, base + 1.35], [lerp(rB, rT, .5), base + H * .4], [rT, g - .7]], red, { sides: n });
+  lathe(b, 0, 0, [[rT, g - .7], [1.5, g - .5], [2.2, g - .08]], sh, { sides: n }); lathe(b, 0, 0, [[2.2, g - .08], [2.3, g - .08], [2.3, g + .14], [0, g + .14]], red, { sides: n, smooth: false });
   // gallery rail
-  for (const y of [.55, 1.05]) tube(b, Array.from({ length: 25 }, (_, i) => [2.16 * cos(i / 12 * PI), g + .14 + y, 2.16 * sin(i / 12 * PI)]), .035, red, { sides: 4 });
-  for (let i = 0; i < 12; i++) { const a = i / 6 * PI; tube(b, [[2.16 * cos(a), g + .1, 2.16 * sin(a)], [2.16 * cos(a), g + 1.2, 2.16 * sin(a)]], .035, red, { sides: 4 }); }
+  for (const y of [.55, 1.05]) tube(b, Array.from({ length: k0 * 2 + 1 }, (_, i) => [2.16 * cos(i / k0 * PI), g + .14 + y, 2.16 * sin(i / k0 * PI)]), .035, red, { sides: q });
+  for (let i = 0; i < 12; i++) { const a = i / 6 * PI; tube(b, [[2.16 * cos(a), g + .1, 2.16 * sin(a)], [2.16 * cos(a), g + 1.2, 2.16 * sin(a)]], .035, red, { sides: q }); }
   // lantern: low drum, glass with bars, dome, vent and rod
   const L = H * .27 - .14, y = g + .14;
   lathe(b, 0, 0, [[1.02, y], [1.02, y + L * .3]], red, { sides: 16 }); lathe(b, 0, 0, [[.9, y + L * .3], [.9, y + L * .64]], '#cfe0dc', { sides: 16, bucket: LIT });
-  for (let i = 0; i < 8; i++) { const a = i / 4 * PI; tube(b, [[.95 * cos(a), y + L * .3, .95 * sin(a)], [.95 * cos(a), y + L * .64, .95 * sin(a)]], .045, red, { sides: 4 }); }
+  for (let i = 0; i < 8; i++) { const a = i / 4 * PI; tube(b, [[.95 * cos(a), y + L * .3, .95 * sin(a)], [.95 * cos(a), y + L * .64, .95 * sin(a)]], .045, red, { sides: q }); }
   lathe(b, 0, 0, [[1.18, y + L * .62], [1.18, y + L * .68], [1.0, y + L * .76], [.6, y + L * .87], [.18, y + L * .92], [.18, y + L * .97], [0, y + L]], red, { sides: 16 });
   tube(b, [[.75, y + L * .3, .75], [.75, y + L * 1.12, .75]], .03, '#d8d8d4', { sides: 4 });
   // door to the shore, small windows above it, ladder to the gallery on the harbour side
@@ -63,7 +67,7 @@ function lightTower(b, { H, deck, base, red }) {
 // Breakwater with its light. y 0 is the sea, the tower stands at the origin, arm is the middle of the walkway from there to the shore
 // [[x, z], ...] with the open sea on its right hand side seen from the tower. sea, head: width of the mound of wave breaker blocks along the
 // arm and round the light. ramp: metres at the shore end over which the walkway comes down to end.
-function breakwater(b, { H, deck, base, arm, red, halfW, sea, head, ramp, end, blocks = 150 }) {
+function breakwater(b, { H, deck, base, arm, red, halfW, sea, head, ramp, end, blocks = 150, slim = false }) {
   const con = '#b3afa5', con2 = '#9d998f', deep = '#c4c0b6', P = smooth(arm, 5), D = along(P), S = [0]; P.forEach((p, i) => { if (i) S.push(S[i - 1] + hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1])); });
   const L = S[S.length - 1], Y = P.map((_, i) => (S[i] > L - ramp ? lerp(deck, end, (S[i] - L + ramp) / ramp) : deck)), N = D.map(([x, z]) => [-z, x]); // N to the sea
   const at = (i, d, y) => [P[i][0] + N[i][0] * d, y, P[i][1] + N[i][1] * d], coll = [];
@@ -80,7 +84,7 @@ function breakwater(b, { H, deck, base, arm, red, halfW, sea, head, ramp, end, b
     coll.push({ pts: [[i, -w], [j, -w], [j, w], [i, w]].map(([k, d]) => { const v = at(k, d, 0); return [v[0], v[2]]; }), h: deck });
   }
   // round end that carries the tower
-  const E = ellipse(0, 0, halfW + .3, halfW + .3, 24); prism(b, E, -7, deck + .02, con2, { roofHex: con }); lightTower(spun(b, Math.atan2(D[1][0], D[1][1])), { H, deck: deck + .02, base, red });
+  const E = ellipse(0, 0, halfW + .3, halfW + .3, 24); prism(b, E, -7, deck + .02, con2, { roofHex: con }); lightTower(spun(b, Math.atan2(D[1][0], D[1][1])), { H, deck: deck + .02, base, red, slim });
   coll.push({ pts: ellipse(0, 0, halfW + .3, halfW + .3, 12), h: deck }, { pts: ellipse(0, 0, 2.2, 2.2, 8), h: base + 9 });
   // mound: stations from the shore along the sea side, round the light, and a short way back on the harbour side
   const M = [], F = D[0].map(v => -v); // forward, away from the shore
@@ -91,7 +95,7 @@ function breakwater(b, { H, deck, base, arm, red, halfW, sea, head, ramp, end, b
   const G = M.map(([p, q]) => Array.from({ length: K + 1 }, (_, k) => { const v = k / K; return [lerp(p[0], q[0], v) + (k && k < K ? (b.rng() - .5) * 1.3 : 0), hy(v) + (k ? (b.rng() - .5) * 1.1 : 0), lerp(p[1], q[1], v) + (k && k < K ? (b.rng() - .5) * 1.3 : 0)]; }));
   for (let i = 0; i + 1 < G.length; i++) for (let k = 0; k < K; k++) upQuad(b, G[i][k], G[i + 1][k], G[i + 1][k + 1], G[i][k + 1], pick(b, hy(k / K) < 1.2 ? W : C));
   // loose blocks on the mound, close together round the light
-  let done = 0; const near = M.map(([p]) => hypot(...p)); for (let g = 0; done < blocks && g < 9000; g++) { const i = Math.floor(b.rng() * (M.length - 1)); if (b.rng() > (near[i] < 40 ? 1 : .28)) continue; const v = .06 + .72 * b.rng() ** .9, t = b.rng(), y = hy(v); const [p, q] = [M[i], M[i + 1]], X = j => lerp(lerp(p[0][j], q[0][j], t), lerp(p[1][j], q[1][j], t), v); tetrapod(b, X(0), y + .35, X(1), 1.75, pick(b, y < .6 ? ['#6c6d63', '#5f6158'] : ['#b3ad9d', '#a39d8e', '#928d80', '#bcb6a6'])); done++; }
+  let done = 0; const near = M.map(([p]) => hypot(...p)); for (let g = 0; done < blocks && g < 9000; g++) { const i = Math.floor(b.rng() * (M.length - 1)); if (b.rng() > (near[i] < 40 ? 1 : .28)) continue; const v = .06 + .72 * b.rng() ** .9, t = b.rng(), y = hy(v); const [p, q] = [M[i], M[i + 1]], X = j => lerp(lerp(p[0][j], q[0][j], t), lerp(p[1][j], q[1][j], t), v); tetrapod(b, X(0), y + .35, X(1), 1.75, pick(b, y < .6 ? ['#6c6d63', '#5f6158'] : ['#b3ad9d', '#a39d8e', '#928d80', '#bcb6a6']), slim ? (near[i] < 32 ? 4 : 3) : 5, slim); done++; }
   // bollards and lamps on the harbour side
   for (let i = 3, z = 0; i < P.length - 1; i++) { if (S[i] < z || S[i] > L - ramp) continue; z = S[i] + 14; const [x, , c] = at(i, -halfW + .5, 0); lathe(b, x, c, [[.26, deck], [.2, deck + .3], [.34, deck + .42], [.3, deck + .55], [0, deck + .58]], '#3c4144', { sides: 8 });
     if (i % 2) { const [u, , v] = at(i, halfW - 1, 0), [m, , n] = at(i, halfW - 2.6, 0); tube(b, [[u, deck, v], [u, deck + 5.2, v], [m, deck + 5.7, n]], .07, '#c9cccc', { sides: 5 }); box(b, m - .3, m + .3, n - .14, n + .14, deck + 5.58, deck + 5.68, '#e9dfbd', { bottom: true }); } }
@@ -102,13 +106,14 @@ function breakwater(b, { H, deck, base, arm, red, halfW, sea, head, ramp, end, b
 
 sites['boryeong-daecheon-lighthouse'] = async () => {
   const b = createHeritageBuilder({ seed: 5, emissive: [1, .25, .16], waterOpts: { rough: .15, metal: .2 } }), con = '#a9a59a';
-  const { coll, outline } = breakwater(b, { H: 10, deck: 5.6, base: 7, halfW: 4, sea: 22, head: 26, ramp: 34, end: 1.4, blocks: 185, red: '#b92a20',
+  const { coll, outline } = breakwater(b, { H: 10, deck: 5.6, base: 7, halfW: 4, sea: 22, head: 26, ramp: 34, end: 1.4, blocks: 185, slim: true, red: '#b92a20',
     arm: [[0, 0], [-7, 5.2], [-22.5, 15.6], [-42.5, 33.8], [-60.7, 53.8], [-75.3, 77.5], [-85, 103], [-91, 130], [-95, 158], [-96, 190], [-96, 222]] });
   // the wider quay inside the bend, with the floating pontoon bridges' abutments and a yellow kerb
   const Q = [[-83, 112], [-70.5, 130], [-70.5, 222], [-92.5, 222], [-92.5, 160], [-89, 135]]; prism(b, Q, -7, 3, '#9a968b', { roofHex: con }); coll.push({ pts: Q, h: 3 });
   for (let z = 131; z < 221; z += 3) box(b, -70.75, -70.45, z, z + 1.7, 3, 3.28, (z / 3 | 0) % 2 ? '#d9b23a' : '#3d3d3b'); for (let z = 136; z < 220; z += 12) lathe(b, -71.6, z, [[.26, 3], [.2, 3.3], [.34, 3.42], [0, 3.58]], '#3c4144', { sides: 8 });
   await finishSite(b, { id: 'boryeong-daecheon-lighthouse', name: '보령 대천항 방파제등대', en: 'Daecheon Port Breakwater Lighthouse', gu: '충남 보령시', enGu: 'Boryeong, Chungnam', lat: 36.330927, lon: 126.505632, ry: 0, town: false, near: 2600, night: 2, coll, footprint: outline,
     notes: 'Documented: West Breakwater Light of Daecheon port, a round concrete tower 10 m high painted red at the end of the west breakwater, focal plane 17 m, red flash every 6 s, https://ibiblio.org/lighthouse/krbory.htm . Position of the light, course of the curved breakwater, width of the block mound and the quay inside the bend compared with satellite imagery; the earlier model stood about 100 m south among the boats. Tower profile, gallery, lantern, door, heights of walkway and quay above the sea (chosen so that the light comes to 17 m), wave wall, shape and number of blocks and fittings are estimates. The pontoons and boats are not modelled.' });
+  farFrom('boryeong-daecheon-lighthouse', 450);
 };
 sites['fport-seocheon-hongwon'] = async () => {
   const b = createHeritageBuilder({ seed: 9, emissive: [1, .25, .16], waterOpts: { rough: .15, metal: .2 } });

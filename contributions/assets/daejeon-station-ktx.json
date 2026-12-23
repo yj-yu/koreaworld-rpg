@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    127.4345185,
-    36.3322422
+    127.434518,
+    36.332242
   ],
-  "notes": "Original procedural railway station by scripts/gen-daejeon-ktx.mjs. Station outline from OpenStreetMap contributors (ODbL), way 254986473. Commons reference photos listed in generator, no image pixels used. Exterior heights, openings, supports, lighting and canopy estimated."
+  "notes": "Original model by scripts/regional-landmarks/chungcheong/big-buildings.mjs. Station outline from OpenStreetMap contributors (ODbL), way 254986473. Position, roof parts, car deck and the long white wing compared with satellite imagery. West front (blue glass over a white band, red beam with one leg, white wing roof, sign place, green shelter) compared with a public photograph at korean.visitkorea.or.kr (subway trip article on Daejeon). All heights, the supports between the tracks, the east front, inner sides, cars, solar roofs and night lighting are estimates. The curved car ramp and the flower clock are left out. Rails and platforms are drawn by the game."
 }

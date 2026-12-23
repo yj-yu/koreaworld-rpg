@@ -1,0 +1,19 @@
+{
+  "id": "wando-tower",
+  "kind": "landmark",
+  "name": "Wando Tower (완도타워)",
+  "files": [
+    "models/heroes/wando-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7665623,
+    34.3107766
+  ],
+  "notes": "Wando Tower on Dongmangsan, opened in 2008, 76 m high with a viewing floor at 51.4 m (https://en.wikipedia.org/wiki/Wando_Tower, https://www.telltrip.com/domestic-travel/wando-tower-ocean-views-zipline/). The plan follows an aerial picture (viewed only): a round hall about 39 m wide with a pale green roof, a round terrace that widens to the north-west, a curved stair on the north-east side, a white shaft with side columns, and a white head about 24.6 m wide with an open top, three spokes, a green floor and a thin mast. Hall storeys, glazing, columns, soffit of the head, railings, solar canopy details and the side on which the doors stand are estimated."
+}

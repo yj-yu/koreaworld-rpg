@@ -871,9 +871,9 @@ with sync_playwright() as p:
         let busBoarded = false, busAlighted = false;
         if (busSample) {
           g.st.pos.set(busSample.x + 2, busSample.y, busSample.z + 2);
-          busBoarded = g.traffic.toggleBusRide();
+          busBoarded = g.traffic.boarding.seat(busSample); // 문으로 걸어 타기는 tests/bus-boarding.mjs
           g.tick(20, 1/60);
-          busAlighted = !g.traffic.toggleBusRide();
+          busAlighted = !g.traffic.toggleBusRide(true);
         }
 
         // [SENTINEL-03] HLOD 활성 Near/Mid 청크 마스킹 검증 헬퍼

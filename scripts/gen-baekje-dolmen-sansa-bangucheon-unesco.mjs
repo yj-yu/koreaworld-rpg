@@ -3,7 +3,6 @@
 // 1. buyeo-busosanseong-nakhwaam  (Buyeo Busosanseong Baekhwajeong & Nakhwaam Cliff Park)
 // 2. buyeo-neungsanri-tombs       (Buyeo Royal Tombs in Neungsan-ri Park)
 // 3. buyeo-naseong-east-gate      (Buyeo Naseong Eastern Wall at Neungsan-ri)
-// 4. hwasun-dolmen-park           (Hwasun Dolmen Site Park)
 // 5. ulsan-bangudae-petroglyphs   (Ulsan Bangucheon Bangudae Petroglyphs Observatory Park)
 // 6. gongju-magoksa-daegwangbojeon (Gongju Magoksa Daegwangbojeon & Taehwasan Temple Forest)
 //
@@ -851,153 +850,6 @@ function addBronzeAgeHut(b, { cx = 0, cz = 0, y = 0, r = 2.45, h = 3.95, entryDi
 const buildBusosanseongNakhwaam=()=>buildBaekhwajeong(addCleanPine);
 
 /**
- * 4) hwasun-dolmen-park:
- *    Hwasun Dolmen Site Park
- *    Giant Pingmaebawi megalith capstone dolmen, 5 varied table & capstone dolmens,
- *    wedge-cut quarry rock outcrop, 2 conical Bronze Age thatched pit-dwellings with warm hearth glow,
- *    interpretive gravel trails, timber viewing rails, lanterns, and valley pines.
- */
-async function buildHwasunDolmenPark() {
-  const b = createHeritageBuilder({
-    matteOpts: { rough: 0.76, metal: 0.04 },
-    emissive: [0.95, 0.78, 0.44],
-    seed: 7304,
-  });
-
-  addTerrainPlinthSkirt(b, {
-    x0: -20.5, x1: 20.5, z0: -18.0, z1: 18.0,
-    topY: 0.0, skirtDepth: 6.40,
-    topHex: PAL.turfMid, sideHex: '#797268', copingHex: PAL.graniteMid,
-    batter: 0.60, courses: 3, topSurface: true,
-  });
-
-  // Disjoint solid 3D gravel interpretive paths (flush at y = 0.0)
-  addBox(b, -2.6, 2.6, 0.0, 0.04, 4.22, 17.2, PAL.gravelLight, BUCKET.MATTE);
-  addBox(b, -14.8, 14.8, 0.0, 0.04, 1.4, 4.2, PAL.gravelLight, BUCKET.MATTE);
-  addBox(b, -7.8, 5.4, 0.0, 0.04, -8.8, 1.38, PAL.gravelMid, BUCKET.MATTE);
-
-  // Exhibit within the existing park, not a surveyed map placement. Keep the
-  // hero's metre scale, five supports and inscription facing the visitor path.
-  const source = await new NodeIO().read(path.join(REPO_ROOT, 'public/models/heroes/hwasun-pingmaebawi-dolmen.glb'));
-  const [stone] = source.getRoot().listMeshes()[0].listPrimitives();
-  const surface = b.buckets[BUCKET.MATTE];
-  const first = surface.pos.length / 3;
-  const points = stone.getAttribute('POSITION');
-  const normals = stone.getAttribute('NORMAL');
-  const colors = stone.getAttribute('COLOR_0');
-  // Estimated pale flecks and runoff, following the two dated approaches
-  // in the source audit. Bake them before simplifying so a few small patches
-  // survive on the crest, beside the carved field and along the lower seam.
-  const flecks = [
-    // centre in local metres, horizontal and vertical radii, brightness
-    [-2.28, 1.62, 2.21, .12, .33, .49], [-2.25, 2.2, 2.23, .09, .16, .12],
-    [-2.91, .90, 1.76, .16, .19, .24], [-2.99, .65, 1.56, .20, .20, .36],
-    [-1.70, 3.69, 1.95, .15, .16, .50], [-.50, 3.06, 2.45, .17, .20, .31],
-    [-.10, 3.52, 1.51, .15, .13, .45], [1.21, 2.26, 2.34, .14, .26, .46],
-    [2.89, 2.31, 1.48, .13, .21, .21], [2.73, .88, 1.96, .13, .24, .34],
-    [2.61, 1.50, 2.03, .11, .18, .33], [3.46, 1.06, .70, .18, .28, .25],
-  ];
-  function weather(i, x, y, z, [r, g, b]) {
-    if (y < .36 || (x > .05 && x < 1.06 && y > 1.34 && y < 3.02 && z > 2)) return [r, g, b];
-    let lichen = 0;
-    for (const [cx, cy, cz, w, h, gain] of flecks) {
-      const d = ((x - cx) ** 2 + (z - cz) ** 2) / (w * w) + ((y - cy) / h) ** 2;
-      if (d < 1.95 && gain > .31) locked[i] = 1;
-      lichen = Math.max(lichen, gain * Math.exp(-1.33 * d));
-    }
-    const u = x + .12 * z + .045 * Math.sin(4 * y + 3 * x) + .018 * Math.sin(14 * y);
-    const flow = Math.sin(15 * u - 2 * Math.cos(2 * u)) * .5 + .5;
-    const base = Math.max(0, 1.35 - y);
-    const seam = z > 1.8
-      ? Math.max(0, 1 - Math.abs(u + 2.03) * 5) * Math.max(0, Math.min(1, 3.2 - y))
-      : 0;
-    if (seam > .59 && y > .58) locked[i] = 1;
-    const shade = Math.max(.24, .87 + .57 * (g - .1) - .49 * seam - .33 * base + .44 * (flow - .5));
-    const pale = .53 * lichen + .125 * base * flow ** 4;
-    return [(.64 * r + .36 * g) * shade + pale, g * shade + 1.02 * pale, (.62 * b + .38 * g) * shade + .93 * pale];
-  }
-
-  // Simplify the exhibit only. Hold the panel, the contacts, the dimensional
-  // extremes and the brightest mineral spots. Retain the source normals.
-  const locked = new Uint8Array(points.getCount());
-  const attributes = new Float32Array(points.getCount() * 6);
-  for (let i = 0; i < points.getCount(); i++) {
-    const [x, y, z] = points.getElement(i, []);
-    const panel = x > 0 && x < 1.08 && y > 1.20 && y < 2.9 && z > 2;
-    locked[i] = panel || y < .01 || y > 4.299 || Math.abs(x) > 3.649 || Math.abs(z) > 2.499;
-    attributes.set(normals.getElement(i, []), 6 * i);
-    const rgb = weather(i, x, y, z, colors.getElement(i, []));
-    if (Math.abs(z) < .2 && y > 2.5 && Math.abs(x) > 2.5) locked[i] = 1;
-    attributes.set(rgb, 6 * i + 3);
-  }
-  await MeshoptSimplifier.ready;
-  const [indices] = MeshoptSimplifier.simplifyWithAttributes(
-    Uint32Array.from(stone.getIndices().getArray()), points.getArray(), 3,
-    attributes, 6, [.045, .045, .045, .27, .27, .27], locked, 2200 * 3, .05, ['RegularizeLight']
-  );
-  const remap = new Map();
-  for (const i of new Set(indices)) {
-    remap.set(i, first + remap.size);
-    const [x, y, z] = points.getElement(i, []);
-    const tint = attributes.subarray(6 * i + 3, 6 * i + 6);
-    surface.pos.push(x - 1.2, y + .04, z - 3.8);
-    surface.norm.push(...normals.getElement(i, []));
-    surface.color.push(...tint);
-  }
-  for (const i of indices) surface.idx.push(remap.get(i));
-
-  addTimberRailing(b, { x0: -6.8, z0: 0.8, x1: 4.4, z1: 0.8, y: 0.0, height: 0.88, postStep: 2.8 });
-  addTimberRailing(b, { x0: -6.8, z0: -8.2, x1: 4.4, z1: -8.2, y: 0.0, height: 0.88, postStep: 2.8 });
-  addTimberRailing(b, { x0: -6.8, z0: -8.2, x1: -6.8, z1: 0.8, y: 0.0, height: 0.88, postStep: 3.0, skipFirstPost: true, skipLastPost: true });
-  addTimberRailing(b, { x0: 4.4, z0: -8.2, x1: 4.4, z1: 0.8, y: 0.0, height: 0.88, postStep: 3.0, skipFirstPost: true, skipLastPost: true });
-
-  const dolmens = [
-    { cx: -12.4, cz: -8.6, rx: 2.25, rz: 1.65, thick: 0.95, supH: 1.45, ry: 0.35, table: true },
-    { cx: 11.2, cz: -9.8, rx: 2.60, rz: 2.05, thick: 1.28, supH: 0.85, ry: -0.28, table: false },
-    { cx: 5.6, cz: -12.4, rx: 2.05, rz: 1.60, thick: 1.05, supH: 0.92, ry: 0.52, table: false },
-    { cx: -12.8, cz: 7.4, rx: 2.40, rz: 1.85, thick: 1.12, supH: 1.15, ry: -0.40, table: true },
-    { cx: 12.6, cz: -1.8, rx: 2.30, rz: 1.75, thick: 1.18, supH: 0.82, ry: 0.22, table: false },
-  ];
-  for (const d of dolmens) {
-    if (d.table) {
-      addDolmenSupport(b, { cx: d.cx, cz: d.cz - 0.72, y0: -0.08, y1: d.supH + 0.14, halfX: d.rx * 0.65, halfZ: 0.24, ry: d.ry });
-      addDolmenSupport(b, { cx: d.cx, cz: d.cz + 0.72, y0: -0.08, y1: d.supH + 0.14, halfX: d.rx * 0.65, halfZ: 0.24, ry: d.ry });
-    } else {
-      addDolmenSupport(b, { cx: d.cx - 0.72, cz: d.cz - 0.42, y0: -0.08, y1: d.supH + 0.14, halfX: 0.55, halfZ: 0.42, ry: d.ry });
-      addDolmenSupport(b, { cx: d.cx + 0.72, cz: d.cz + 0.38, y0: -0.08, y1: d.supH + 0.14, halfX: 0.55, halfZ: 0.42, ry: d.ry });
-    }
-    addDolmenCapstone(b, {
-      cx: d.cx, cz: d.cz, baseY: d.supH, rx: d.rx, rz: d.rz, thick: d.thick, ry: d.ry,
-      tiltX: 0.04, tiltZ: -0.03,
-    });
-  }
-
-  addTaperedBox(b, -18.2, -10.8, -16.6, -12.4, -17.4, -11.4, -16.0, -13.0, 0.0, 2.20, PAL.graniteDark, true, BUCKET.MATTE);
-  addTaperedBox(b, -16.8, -12.0, -16.2, -13.2, -16.0, -12.6, -15.6, -13.6, 2.20, 3.65, PAL.graniteMid, true, BUCKET.MATTE);
-  addBox(b, -14.8, -11.8, 0.0, 1.38, -12.6, -11.2, PAL.graniteLight, BUCKET.MATTE);
-  addBox(b, -14.5, -12.1, 1.34, 1.62, -12.1, -11.8, PAL.shaleDark, BUCKET.MATTE);
-
-  addBronzeAgeHut(b, { cx: 13.8, cz: 10.6, y: 0.0, r: 2.55, h: 4.10, entryDir: '-x' });
-  addBronzeAgeHut(b, { cx: 7.4, cz: 12.8, y: 0.0, r: 2.15, h: 3.55, entryDir: '-x' });
-
-  addCleanStele(b, { x: -6.2, z: 12.8, y: 0.0, scale: 1.0, facing: '+z' });
-  addCleanStoneLantern(b, { x: -3.8, z: 10.2, y: 0.0, scale: 0.88 });
-  addCleanStoneLantern(b, { x: 3.8, z: 10.2, y: 0.0, scale: 0.88 });
-  addCleanBench(b, { x: -9.8, z: 12.4, y: 0.0, axis: 'x', style: 'timber' });
-  addCleanBench(b, { x: 1.0, z: 6.2, y: 0.0, axis: 'x', style: 'granite' });
-
-  addCleanPine(b, { x: -17.2, z: -4.2, y: 0.0, scale: 1.38, leanX: 0.35, leanZ: 0.25, seed: 401 });
-  addCleanPine(b, { x: 17.0, z: -13.8, y: 0.0, scale: 1.36, leanX: -0.38, leanZ: 0.22, seed: 402 });
-  addCleanPine(b, { x: -16.8, z: 13.6, y: 0.0, scale: 1.26, leanX: 0.32, leanZ: -0.22, seed: 403 });
-  addCleanBroadleafTree(b, { x: 17.4, z: 2.8, y: 0.0, scale: 1.04, seed: 404, tint: 'zelkova' });
-
-  const outPath = path.join(REPO_ROOT, 'public/models/heroes/hwasun-dolmen-park.glb');
-  const stat = await exportHeritageGlb(b, { prefix: 'hwasun_dolmen_park', outPath, millimetres: true });
-  stat.bytes = markHeritageGlb('hwasun-dolmen-park', outPath);
-  return stat;
-}
-
-/**
  * 5) ulsan-bangudae-petroglyphs:
  *    Ulsan Bangucheon Bangudae Petroglyphs Observatory Park (2025 UNESCO)
  *    Stratified Bangudae cliff with a textured 10 x 4 m face, stream channel,
@@ -1132,32 +984,6 @@ async function main() {
       build: buildNaseongEastGate,
     },
     {
-      id: 'hwasun-dolmen-park',
-      name: '화순 고인돌 유적 공원',
-      enName: 'Hwasun Dolmen Site Park',
-      gu: '전남 화순군',
-      enGu: 'Hwasun, Jeonnam',
-      lat: 34.98639,
-      lon: 126.91944,
-      hx: 20.5,
-      hz: 18.0,
-      exR: 30,
-      metaR: 29,
-      tcR: 31,
-      yOff: -0.25,
-      maxSkirtY: -6.2,
-      coll: [
-        [-6.2, 3.8, -7.8, 0.4, 4.9],
-        [-17.8, -9.2, -16.2, -7.2, 4.0],
-        [3.2, 14.2, -14.4, -7.6, 3.2],
-        [-15.4, -10.2, 5.4, 9.4, 2.6],
-        [10.0, 15.2, -3.8, 0.2, 2.5],
-        [4.6, 16.8, 7.6, 15.6, 4.2],
-      ],
-      notes: 'Original procedural GLB exterior of Hwasun Dolmen Site Park (UNESCO World Heritage Gochang, Hwasun and Ganghwa Dolmen Sites, Historic Site No. 410) in Hwasun, Jeonnam, generated by scripts/gen-baekje-dolmen-sansa-bangucheon-unesco.mjs. Simplified park exhibit derived from the original hwasun-pingmaebawi-dolmen model (7.30 x 5.00 x 4.00 m capstone, five supports, recessed inscription frame and estimated mineral stains and lichen, see audit/regional-landmarks/hwasun-pingmaebawi-dolmen.md). The exhibit position, orientation and path lighting are estimated. Surroundings including timber viewing rail, five satellite table-style and capstone-style Bronze Age dolmens, wedge-cut quarry rock-face demonstration outcrop, two conical Bronze Age thatched pit-dwellings with warm hearth doorway glow, gravel interpretive trails, heritage stele, stone lanterns, benches, valley Korean red pines, and terrain plinth skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
-      build: buildHwasunDolmenPark,
-    },
-    {
       id: 'ulsan-bangudae-petroglyphs',
       name: '울산 반구천 반구대 암각화 전망공원',
       enName: 'Ulsan Bangucheon Bangudae Petroglyphs Observatory Park',
@@ -1213,7 +1039,7 @@ async function main() {
       tcR: 28,
       yOff: 0,
       maxSkirtY: -6.2,
-      notes: 'Original procedural model of Gongju Magoksa created with scripts/lib/magoksa.mjs. Two halls aligned to building outlines from OpenStreetMap contributors, with a west altar facing east, patterned flower lattice, hipped roofs, stone retaining wall and stairs. Visual references on Wikimedia Commons: Magoksa_Deagwangbojeon.JPG, Magoksa_Daewoongjeon.JPG and 20140809_마곡사_대광보전.jpg. Dimensions, orientation, terrain, decoration and lighting estimated. No photo pixels used.',
+      notes: 'Original procedural model of Gongju Magoksa created with scripts/lib/magoksa.mjs. Two halls aligned to building outlines from OpenStreetMap contributors, with a west altar facing east, patterned flower lattice, hipped roofs, stone retaining wall and stairs. Visual references on Wikimedia Commons: Magoksa_Deagwangbojeon.JPG, Magoksa_Daewoongjeon.JPG and 20140809_마곡사_대광보전.jpg. Upper storey of Daeungbojeon (green lattice windows, name board above, dense green brackets, red corner posts) compared with a public photograph on korean.visitkorea.or.kr; roofs compared with satellite imagery. Dimensions, orientation, terrain, decoration and lighting estimated. No photo pixels used.',
       build: buildMagoksaDaegwangbojeon,
     },
   ];

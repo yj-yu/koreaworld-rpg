@@ -58,6 +58,9 @@
     "sky-uljin-deunggisan": "coastal",
     "sky-yeongdeok-samsa-walk": "coastal"
   },
+  "standalone": {
+    "sky-sunchang-chaegyesan-bridge": "mountain"
+  },
   "landmarks": [
     {
       "category": "skywalk-bridge",
@@ -540,70 +543,6 @@
       "i18n": {
         "파주 감악산 출렁다리": "Paju Gamaksan Suspension Bridge",
         "경기 파주시": "Paju, Gyeonggi"
-      }
-    },
-    {
-      "category": "skywalk-bridge",
-      "variant": "mountain",
-      "hero": {
-        "id": "sky-sunchang-chaegyesan-bridge",
-        "name": "순창 채계산 출렁다리",
-        "gu": "전북 순창군",
-        "lat": 35.3886,
-        "lon": 127.2096,
-        "h": 14.35,
-        "exclusionRadius": 22,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 84.92,
-      "meta": {
-        "id": "sky-sunchang-chaegyesan-bridge",
-        "r": 27,
-        "far": false,
-        "near": 1700,
-        "pre": 340,
-        "ev": 680,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-mountain-cloudbridge.glb",
-        "ry": 0.35,
-        "scale": 1.04,
-        "coll": [
-          [
-            -18.2,
-            -9.88,
-            -7.8,
-            4.68,
-            14.35
-          ],
-          [
-            9.88,
-            18.2,
-            -7.8,
-            4.68,
-            11.86
-          ],
-          [
-            -9.88,
-            9.88,
-            -9.88,
-            -6.76,
-            4.58
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.3886,
-        127.2096,
-        24,
-        "산악구름다리 순창 채계산 출렁다리"
-      ],
-      "i18n": {
-        "순창 채계산 출렁다리": "Sunchang Chaegyesan Suspension Bridge",
-        "전북 순창군": "Sunchang, Jeonbuk"
       }
     },
     {

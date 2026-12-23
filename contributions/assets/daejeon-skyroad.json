@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-skyroad",
+  "kind": "landmark",
+  "name": "Daejeon Skyroad (Eunhaeng-dong LED Arcade) (대전 으능정이 스카이로드)",
+  "files": [
+    "models/heroes/daejeon-skyroad.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.428216,
+    36.328407
+  ],
+  "notes": "LED screen 214 m long and 13.3 m wide over the Eunhaeng-dong shopping street, built May 2012 to August 2013 (https://www.daejeon.go.kr/drh/DrhContentsHtmlView.do?menuSeq=5825). The street line and the free width between the mapped shops come from the map. Position and outline compared with satellite imagery: both ends, the slight bend, the raised middle of the metal roof and the open truss part of about 29 m over the crossing. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c07d3d7d-dbf4-4b7a-986e-e21c081af06a): they confirm the bowed drum with its own screen over the end, the cloud shaped name plate, the lower slanting sides, the arched ceiling, screens hung across it and thick round columns raking along the street. In the photographs the columns stand further into the street; they are kept at its edge here so that the game road stays free. Which end carries the name plate was read from the round paving in front of it. The drum at the south end, heights read from the known width, the number and places of the columns and cross screens, the letter forms and the colours on the screens are estimates. The street below stays open, only the columns collide. Streets and outlines from OpenStreetMap contributors (ODbL)."
+}

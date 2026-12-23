@@ -1,5 +1,6 @@
 import { busInService } from './bus-seat.js';
 import { loadedBusReal } from '../journey/seoul-transit-core.js';
+import { climbIn, doorPoint, onBus, stepUp } from '../traffic-ext/bus-doors.js';
 export { createBusSeats } from './bus-seat.js';
 import { treePeak } from '../lib/tree-season.js';
 import { lunarPhase, isBuddhaDay, holyDay } from '../lib/kr-holidays.js';
@@ -404,7 +405,7 @@ export function createRegionalCap(fetchBuf, onCells) {
 // a borrowed citizen keeps its own state in a._rb (bus riders and metro flow); restoreRb puts it back exactly
 // (its walk chain too: a homeward walker, below, walks a way of its own)
 const saveRb = a => { a._rb ||= { x: a.x, z: a.z, y: a.y, pts: a.pts, vi: a.vi, d: a.d, wt: a.wt, yaw: a.yaw, ab: a.ab | 0, ch: a.ch, pCh: a.pCh, zone: a.zone, g: a._g }; };
-const restoreRb = a => { const r = a._rb; if (!r) return; Object.assign(a, { x: r.x, z: r.z, y: r.y, pts: r.pts, vi: r.vi, d: r.d, wt: r.wt, yaw: r.yaw, ab: r.ab, st: 0, _tv: -1, ch: r.ch, pCh: r.pCh, zone: r.zone, _g: r.g }); a._rb = null; a._rd = 0; };
+const restoreRb = a => { const r = a._rb; if (a.buskLift) a.buskLift = 0; if (!r) return; Object.assign(a, { x: r.x, z: r.z, y: r.y, pts: r.pts, vi: r.vi, d: r.d, wt: r.wt, yaw: r.yaw, ab: r.ab, st: 0, _tv: -1, ch: r.ch, pCh: r.pCh, zone: r.zone, _g: r.g }); a._rb = null; a._rd = 0; };
 
 // [BLDG-B] The walk home in the evening (estimated: no regional trip data). People who come up from a metro exit or step off a regional
 // bus (createMetroFlow, createBusRiders below) walk 12 to 25 m and are hidden at the end. Now a share of them by hour, HOME_SHARE
@@ -887,6 +888,8 @@ export function createBusRiders(opt = {}) {
     return riders;
   }
   function close(ag, c, now, live) {
+    // 문이 닫힐 때 이미 발판에 오른 사람은 탄 것이다. 차 안에 남겨 두면 버스가 영영 출발하지 못한다
+    for (const a of c.board) if (a._rd === 1 && !a.ab && a.st?.in && live.has(a)) { a.buskLift = 0; board(ag, a, now); c.nb++; stats.board++; api.onBoard?.(ag, a.npc); }
     for (const a of c.board) if (a._rd === 1) {
       if (!live.has(a) || a.ab) restore(a);
       else { a.st = 0; a.wt = a._rb ? a._rb.wt : 0; a._rb = null; a._rd = 0; }
@@ -899,10 +902,23 @@ export function createBusRiders(opt = {}) {
     if (stats.perCall.length > 200) stats.perCall.shift();
     calls.delete(ag);
   }
+  // 버스가 들어오거나 떠날 때 연석 끝에 선 사람은 한 걸음 물러선다. 서로 밀려 차체 자리까지 나온 사람 때문에 버스가 서 버렸다
+  function stepBack(dt, agents, crowd, ctx) {
+    for (const ag of agents) {
+      const m = ag.motion, e = ag.edge;
+      if (!ag.isBus || !ag.active || !e || !e.kr !== !!opt.seoul || !(e.stopS > 0) || Math.abs(e.stopS - m[0]) > 14 || Math.hypot(m[4] - ctx.px, m[6] - ctx.pz) > RIDE_NEAR) continue;
+      for (const a of crowd || []) {
+        if (a.ab || a._rd === 1 || a._rd === 2 || a._rd === 11 || !(a.wt > 0) || Math.abs(a.x - m[4]) > 20 || Math.abs(a.z - m[6]) > 20) continue;
+        const [lat, along] = onBus(ag, a.x, a.z), k = Math.min(1.99 - lat, .9 * dt);
+        if (lat > -.4 && k > 0 && along > -7 && along < 18) { a.x -= m[8] * k; a.z += m[7] * k; }
+      }
+    }
+  }
   function frame(dt, now, agents, crowd, ctx0) {
     if (agents.length === 0 && !calls.size && !pool.length && !walkers.length && !hw.L.length && !hw.Q.length) return;
     const ctx = withEnv(ctx0, api.env);
     const live = roster(crowd, api.env);
+    stepBack(dt, agents, crowd, ctx);
     hw.cap = Math.max(2, Math.round((crowd?.length || 0) * HOME_CAP));
     // a borrowed citizen the npc manager dropped gets its own state back now (it is not drawn; if it comes back it is as it was)
     for (const L of [pool, walkers, hw.L]) for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i].a)) { restore(L[i].a); L.splice(i, 1); }
@@ -924,8 +940,8 @@ export function createBusRiders(opt = {}) {
       const m = ag.motion, dw = ag.isBus && busInService(ag, ag.spawnN) && ag.edge && !ag.edge.kr === !!opt.seoul && m[2] > 0 && ag._dw > 0 && (calls.has(ag) || Math.hypot(m[4] - ctx.px, m[6] - ctx.pz) < RIDE_NEAR);
       let c = calls.get(ag);
       if (dw && !c) {
-        const fx = m[7], fz = m[8], rx = -fz, rz = fx, fo = ag.len * 0.36, ro = -ag.len * 0.04, out = 1.25 + RIDE_OUT, h = (Math.imul((ag.slot | 0) + 1, 0x9e3779b1) ^ Math.imul((ag.edge.id | 0) + stats.calls * 131 + 7, 0x85ebca6b)) >>> 0;
-        const door = [m[4] + fx * fo + rx * out, m[6] + fz * fo + rz * out], rear = [m[4] + fx * ro + rx * (1.25 + 0.3), m[6] + fz * ro + rz * (1.25 + 0.3)];
+        const fx = m[7], fz = m[8], rx = -fz, rz = fx, h = (Math.imul((ag.slot | 0) + 1, 0x9e3779b1) ^ Math.imul((ag.edge.id | 0) + stats.calls * 131 + 7, 0x85ebca6b)) >>> 0;
+        const door = doorPoint(ag, 0, 1.25 + RIDE_OUT), rear = doorPoint(ag, 1, 1.25 + .3), aisle = doorPoint(ag, 1, .75);
         c = { t0: now, spawn: ag.spawnN, door: ag.doorAt, board: [], alight: [], nb: 0, na: 0, near: 0, q: 0, qd: -1 };
         // Match the kerb only at a door event. Card counts are stop-wide
         // daily averages, so per-bus exchanges remain capped estimates.
@@ -949,7 +965,7 @@ export function createBusRiders(opt = {}) {
         //   (성명언 외 2014, 대한교통학회지 32(2): 9.75 s for 3.78 boarders a group); at most RIDE_HOLD s at a stop. The door clock (_dw) moves with it
         if (c.board.length) {
           const far = Math.max(...c.board.map(a => Math.hypot(a.x - door[0], a.z - door[1])));
-          holdBus(ag, Math.min(RIDE_HOLD, far / RIDE_WALK + BOARD_S * c.board.length + 1));
+          holdBus(ag, Math.min(RIDE_HOLD, far / RIDE_WALK + BOARD_S * c.board.length + 1.8));
         }
         // Background demand is 0 to 3, on top of which a group can all reach their stop.
         // in the evening (homeShare) 1 to 3 riders step off, else 0 to 3
@@ -967,7 +983,7 @@ export function createBusRiders(opt = {}) {
           const along = g ? (g.x - p1[0]) * fx + (g.z - p1[1]) * fz : (h >>> 19) & 1 ? 25 : -25;
           const step = (along < 0 ? -1 : 1) * Math.min(25, Math.max(3, Math.abs(along)));
           const p2 = busWalk(ctx, p1[0], p1[1], fx * step, fz * step);
-          c.alight.push({ a, passenger, at: now + 1 + 1.4 * k, pts: [rear[0], rear[1], p1[0], p1[1], p2[0], p2[1]] });
+          c.alight.push({ a, passenger, at: now + 1 + 1.4 * k, pts: [...aisle, p1[0], p1[1], p2[0], p2[1]] });
         }
         // Front and rear doors operate in parallel. Give the last due
         // passenger time to step down even when nobody boards.
@@ -980,12 +996,13 @@ export function createBusRiders(opt = {}) {
       for (const r of c.alight) if (dw && !r.on && now >= r.at) {
         const a = r.a; r.on = true; c.na++; stats.alight++;
         api.onAlight?.(ag, a.npc);
-        Object.assign(a, { x: r.pts[0], z: r.pts[1], y: null, pts: r.pts, vi: 1, d: 1, _tv: -1, ab: 0, st: 0, wt: 0, yaw: Math.atan2(r.pts[2] - r.pts[0], r.pts[3] - r.pts[1]) });
+        Object.assign(a, { x: r.pts[0], z: r.pts[1], y: null, pts: r.pts, vi: 1, d: 1, _tv: -1, ab: 0, st: 0, wt: 0, buskLift: stepUp(.75), yaw: Math.atan2(r.pts[2] - r.pts[0], r.pts[3] - r.pts[1]) });
         // Up to 25 m along the pavement; some walk home instead (homeward above: the way from the pavement point 2.2 m out of the door)
         const goal = r.passenger?.goal;
-        walkers.push({ a, t:now, end:[r.pts[4], r.pts[5]], goal });
+        walkers.push({ a, t:now, end:[r.pts[4], r.pts[5]], goal, bus:ag });
         if (!goal || goal.home) hw.want(a, ctx, (Math.imul(stats.alight, 2654435761) ^ Math.imul(Math.round(r.pts[2] * 4), 0x85ebca6b)) >>> 0, r.pts[2], r.pts[3], goal);
       }
+      for (const a of c.board) if (a._rd === 1) climbIn(a, ag);
       for (const a of c.board) if (a._rd === 1 && a.ab) {
         board(ag,a,now); c.nb++; stats.board++;
         api.onBoard?.(ag, a.npc);
@@ -995,6 +1012,7 @@ export function createBusRiders(opt = {}) {
     hw.frame(now, ctx, pool, walkers);
     for (let i = walkers.length - 1; i >= 0; i--) {
       const w = walkers[i], a = w.a;
+      if (w.bus) { a.buskLift = stepUp(onBus(w.bus, a.x, a.z)[0]); if (!a.buskLift) w.bus = null; } // 뒷문 발판을 내려선다
       if (now - w.t <= 40) {
         if (w.linked) continue;
         if (Math.hypot(a.x - w.end[0], a.z - w.end[1]) >= .8) {
@@ -1379,7 +1397,7 @@ export function createShelterWait(riders, opt = {}) {
   function close(ag, c) {
     if (c.q) {
       for (const a of c.q.line) if (a._rd === 11 && a._bus === ag) {
-        a._rd = 10; a._bus = null; a.ab = 0;
+        a._rd = 10; a._bus = null; a.ab = a.buskLift = 0;
       }
       stats.perCall.push([c.n, c.w, c.d, c.s, c.dw]);
       if (stats.perCall.length > 200) stats.perCall.shift();
@@ -1451,7 +1469,7 @@ export function createShelterWait(riders, opt = {}) {
       let c = calls.get(ag);
       if (!dw) { if (c) close(ag,c); continue; }
       if (!c) {
-        const fx = m[7], fz = m[8], rx = -fz, rz = fx, door = [m[4] + fx * ag.len * 0.36 + rx * 1.95, m[6] + fz * ag.len * 0.36 + rz * 1.95];
+        const fx = m[7], fz = m[8], rx = -fz, rz = fx, door = doorPoint(ag, 0, 1.95);
         let q = null, qd = WAIT_DOOR;
         for (const s of S.values()) {
           if (s.ux * fx + s.uz * fz < 0) continue; // a queue never crosses the road to board
@@ -1479,6 +1497,7 @@ export function createShelterWait(riders, opt = {}) {
         for (let i = q.line.length - 1; i >= 0; i--) {
           const a = q.line[i];
           if (a._rd !== 11 || a._bus !== ag) continue;
+          climbIn(a, ag);
           if (!a.ab) { walking++; continue; }
           q.line.splice(i, 1); a._bus = a._waitNo = null; c.n++; stats.boarded++;
           if (riders) riders.board(ag,a,now);

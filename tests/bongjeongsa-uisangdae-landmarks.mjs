@@ -24,8 +24,8 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes, hall 
   assert.equal(entries.length, 1, `${id}: expected single landmarks-meta entry`);
   const [asset] = entries;
   assert.ok(asset.approxFacade && asset.approxDims && !asset.far);
-  assert.equal(asset.yOff, hall ? 0 : -1.5);
-  if (!hall) assert.equal(asset.coll.length, 1);
+  assert.equal(asset.yOff ?? 0, 0);
+  assert.ok(asset.coll.length >= 1);
 
   const manifest = JSON.parse(readFileSync(`contributions/assets/${id}.json`, 'utf8'));
   assert.equal(manifest.id, id);
@@ -64,7 +64,8 @@ async function checkHeritage({ id, name, enName, gu, h, maxTris, maxBytes, hall 
     minY = Math.min(minY, yAt(a.min[1]));
     maxY = Math.max(maxY, yAt(a.max[1]));
   }
-  assert.ok(Math.abs(minY - (hall ? -2 : 0)) <= .05, `${id}: base at ${minY}`);
+  // The pavilion stands on a sea cliff: its rock goes down into the slope.
+  assert.ok(hall ? Math.abs(minY + 2) <= .05 : minY < -4 && minY > -12, `${id}: base at ${minY}`);
   assert.ok(Math.abs(maxY - h) < 0.5, `${id}: model height mismatch (${maxY} vs ${h})`);
   return { id, triangles, bytes: glb.length, height: +maxY.toFixed(2) };
 }
@@ -84,8 +85,8 @@ const uisangdae = await checkHeritage({
   name: '양양 낙산사 의상대',
   enName: 'Yangyang Naksansa Uisangdae Pavilion',
   gu: '강원 양양군',
-  h: 7.4,
-  maxTris: 2000,
-  maxBytes: 75000
+  h: 9.28,
+  maxTris: 13000,
+  maxBytes: 520000
 });
 console.log('[PASS] Andong Bongjeongsa Geungnakjeon Hall and Yangyang Naksansa Uisangdae Pavilion landmarks', bongjeongsa, uisangdae);

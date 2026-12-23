@@ -16,6 +16,7 @@ vec3 wBk=vColor.rgb;\
 vec2 wFu=vec2(.06,.5);\
 vec3 wEye=vec3(0.),wSpill=vec3(0.);\
 vec4 wCov=vec4(1.,1.,1.,0.);\
+vec3 wBn=vec3(0.),wBh=vec3(0.);
 float wNr=0.,wAa=0.,wRim=0.,slatN=0.,poured=0.,wKind=-1.;
 #ifdef USE_MAP
 vec2 wfw=fwidth(vMapUv);\
@@ -268,6 +269,86 @@ vec3 roomTone=mix(vec3(.087,.105,.126),vec3(.22,.19,.15),w1);
 view=mix(view,light*roomTone,openRoom*.64);
 view*=1.-openRoom*.39*S(.74,.95,y);
 }
+// Shops and small offices by day: every floor is one tenant, so its blinds share one cloth. What stands behind clear
+// glass differs along the floor: mostly nothing, else chair backs, a monitor, a plant or a blind let down over one sash.
+// Blinds hang exactly where the night picture has them. After dark this fades out. Shares and colours are estimated.
+float sun=clear*(1.-uNight);
+if(sun>.01&&(wA==0||wA==2||wA==5||wA==6)){
+float tenant=t45Sample(wCl.x,-71,wCl.z),item=t45Sample(wCl.x,wCl.y,wCl.z+601),free=(1.-shut)*sun;
+vec2 mb=(abs(wqX)+abs(wqY))/max(wfw,vec2(1e-6)),pa=max(abs(wqX)+abs(wqY),vec2(.002));
+bool small=(wA==2||wA==6)&&wCl.z<8;
+float see=1.-.6*wFr;
+// True angle in metres: the capped slope of the reveals would bend straight rows of lamps.
+vec2 way=vec2(dot(wEye,wT),wEye.y)/max(.06,dot(wEye,rN));
+// Two or three blinds side by side, with a slit between them.
+float slit=abs(fract(wFu.x*4.)-.5)*mb.x*.25,cut=(1.-S(.006,.010+pa.x,slit))*min(1.,.02/pa.x)*step(.4,fract(tenant*5.7));
+// roller blinds are plain cloth, the others keep their slats
+float dye=fract(tenant*7.31),roll=step(.45,fract(tenant*13.7));
+vec3 own=dye<.36?vec3(.62,.62,.59):dye<.62?vec3(.56,.50,.40):dye<.84?vec3(.36,.38,.39):vec3(.13,.18,.23);
+view=mix(view,own*(1.-.26*slats*(1.-roll)-.45*pull)*(.80+.24*y)*(1.-.5*cut),shut*sun*.88*see);
+if(tenant<.40){
+// Lamps on the ceiling, seen from the street through clear glass: tubes, or small square panels on some floors.
+float rise=max(-way.y,.02),d=(.95-wFu.y)*3.35/rise;
+vec2 at=vec2((wU-way.x*d)*.55,d*.52+tenant*9.);
+vec2 soft=vec2(pa.x+pa.y*abs(way.x)/rise,pa.y/rise)*vec2(.55,.52)+.012;
+vec2 lamp=tenant<.14?vec2(.10,.09):vec2(.34,.06),box=clamp((lamp-abs(fract(at)-.5))/soft+.5,0.,1.)*min(vec2(1.),2.*lamp/soft);
+float roof=(1.-S(5.,7.,d))*step(.02,-way.y)*free;
+view=mix(view,vec3(.21,.215,.21)*(1.-.07*d),roof*.8*see);
+wLight*=1.-.35*free;
+wLight+=vec3(.30,.315,.32)*box.x*box.y*roof*see;
+}
+// Things stand along the wall in steps of 2.4 m, seen through whichever pane is in front: the position in metres is
+// steady close up, a bay width taken from derivatives is not. It moves with the eye by the distance from the pane.
+if(wCl.w==1&&free>.01){
+vec2 at=vec2(wU,yd*3.35)-slope*.34;
+float place=floor(at.x/2.4),what=t45Sample(wCl.x,int(place),wCl.z+777),vary=fract(what*977.3),fine=max(pa.x,pa.y),solid=0.;
+vec2 q=vec2(at.x-(place+.5)*2.4-(vary-.5)*1.3,at.y);
+vec3 thing=vec3(0.);
+if(what<.20){
+// The back of an office chair.
+solid=clamp(.5-(length(max(abs(q)-vec2(.13,.18+.10*vary),0.))-.09)/fine,0.,1.);
+thing=(what<.12?vec3(.075,.08,.088):vec3(.15,.165,.19))*(.8+.35*S(.0,.35,q.y));
+}else if(what<.34){
+// A monitor on a desk at the window.
+float d=max(abs(q.x)-.27,abs(q.y-.29)-.165),leg=max(abs(q.x)-.035,q.y-.2);
+solid=clamp(.5-min(d,leg)/fine,0.,1.);
+thing=what<.28?vec3(.055,.058,.063):vec3(.28,.29,.295);
+}else if(what<.42){
+// A pot plant.
+q.y=(q.y-.16-.16*vary)*.8;
+float leaf=abs(sin(atan(q.y,q.x)*3.5+vary*9.)),len=length(q);
+solid=clamp(.5-(len-(.20+.16*vary)*(.45+.55*sqrt(leaf)))/fine,0.,1.);
+thing=mix(vec3(.045,.075,.035),vec3(.13,.19,.075),leaf*S(.02,.3,len))*(.8+.5*S(-.2,.3,q.y));
+}else if(small&&wCl.z<6&&what>.94&&t45Sample(wCl.x,-71,-9)<.3){
+// Now and then an older small building has a few cartons left at the window.
+float x=q.x/.45+.5*step(.5,vary),col=floor(x),n=fract(vary*37.7+col*.383),lay=.26+.09*fract(n*5.);
+float level=floor(at.y/lay),h=fract(n*17.3+level*.37),gap=(.40+.10*h-abs(x-col-.5))*.45,rung=fract(at.y/lay)*lay;
+solid=clamp((lay*floor(1.+n*2.4)-at.y)/fine+.5,0.,1.)*clamp(gap/fine+.5,0.,1.)*step(-1.5,col)*step(col,.5);
+thing=(h<.75?vec3(.33,.245,.16)*(.8+.4*h):vec3(.42,.42,.40))*(1.-.45*(1.-S(.004,.012+fine,min(rung,lay-rung))));
+}
+if(item>.42&&item<.55){
+// One roller blind let down in front of one sash only.
+float drop=(yd-span*mix(.15,.75,fract(item*61.7)))*3.35,lean=step(.485,item)*2.-1.;
+float cloth=clamp(drop/fine+.5,0.,1.)*clamp(((wFu.x-.5)*lean*mb.x-.02)/fine+.5,0.,1.);
+thing=mix(thing,own*(.72+.2*y)*(1.-.4*(1.-S(.012,.02+fine,drop))),cloth);
+solid=max(solid,cloth);
+}
+solid*=free;
+view=mix(view,thing,solid*.92*see);
+wLight*=1.-.5*solid;
+}
+if(small&&item>.90){
+// One sash pushed aside: no pane there, so no reflection either.
+float gapW=.12+2.*(item-.90),gone=clamp((gapW-(wFu.x-frame))*mb.x/pa.x+.5,0.,1.)*S(-.01,.01,line)*sun;
+view*=1.-.45*gone*(1.-shut);
+wLight*=1.-.93*gone;
+}else if(item>.78&&item<.86){
+// a pane replaced later, with glass from another batch
+vec3 batch=item<.82?vec3(1.06,.98,.88):vec3(.80,.97,.95);
+view*=mix(vec3(1.),batch,free);
+wLight*=mix(vec3(1.),batch,free);
+}
+}
 // Glass sits behind the projecting head. Occlusion falls off into
 // the reveal and is independent of the street reflection.
 float hood=(1.-S(.008,.095+aw,lintel-wFu.y))*resolved;
@@ -456,80 +537,219 @@ if(blank)diffuseColor.rgb*=1.-vec3(.24,.26,.30)*(1.-S(.05,.25+.7*trN(vec2(at.x*2
 }
 /* /workshop front */
 /* parking bay */
-// The open ground floor of a villa: the worker draws one dark sheet and gives the height of the ground along it in uv.x.
+// The open ground floor of a villa: the worker draws one sheet and gives the height of the ground along it in uv.x.
 // Look through the sheet into a bay 4.6 m deep: concrete floor with stall lines and wheel stops, a rendered back wall
-// with a drain pipe, columns with yellow and black corner guards, a slatted ceiling with lamps, a car in about two
-// stalls of five. Layout, cars and colours are estimated; nothing here is measured.
+// with the lit entrance door, letter boxes and meters, columns with yellow and black corner guards, a slatted ceiling
+// with a pipe and slim LED tubes, a car in about every other stall. Daylight comes in from the street side only:
+// wBn and wBh hand the surface found here to the normal stage, which keeps the sun off whatever the storey above shades.
+// Layout, cars and colours are estimated (추정); nothing here is measured.
 if(wfw.y<1e-4&&abs(vR01D-2.)<.01&&abs(vMapUv.y-.06)<1e-3&&abs(vMapUv.x-.06)>1e-4&&abs(vColor.r-vColor.g)<.003&&abs(vColor.b/max(vColor.r,1e-3)-1.053)<.02){
 // The window branch above did not run for this sheet, so the view ray is made here.
 wEye=normalize(cameraPosition-vR01W);
-vec3 dr=vec3(-dot(wEye,wT),-wEye.y,max(dot(wEye,rN),.02)),po=vec3(wU,clamp(vR01W.y-vMapUv.x-.16,.0,2.7),0.);
-float far=4.6/dr.z,fl=dr.y>0.?(2.72-po.y)/dr.y:-po.y/min(dr.y,-1e-4),th=min(far,fl);
-vec3 hp=po+dr*th;
-float px=max(length(vec2(wqX.x,wqY.x)),1e-4)*(1.+hp.z*.12),pl=dot(vR01L.xz,rN.xz),em=0.;
-float gr=trN(hp.xz*.9+pl),st=abs(fract(hp.x/2.5)-.5)*2.5,li=1.-S(.05,.05+px*1.5,1.25-st);
-vec3 c;
+vec3 dr=vec3(-dot(wEye,wT),-wEye.y,max(dot(wEye,rN),.02)),po=vec3(wU,clamp(vR01W.y-vMapUv.x-.16,.0,2.55),0.);
+// The floor follows the street: lean the whole bay with it, so lines, stops and cars stand on the slope.
+float du=abs(wqX.x)>abs(wqY.x)?wqX.x:wqY.x,rise=abs(wqX.x)>abs(wqY.x)?dFdx(vMapUv.x):dFdy(vMapUv.x);
+if(abs(du)>1e-6)dr.y-=clamp(rise/du,-.35,.35)*dr.x;
+float far=4.6/dr.z,fl=dr.y>0.?(2.56-po.y)/dr.y:-po.y/min(dr.y,-1e-4),th=min(far,fl);
+vec3 hp=po+dr*th,nn=vec3(0.,0.,-1.),c;
+float px=max(length(vec2(wqX.x,wqY.x)),1e-4)*(1.+hp.z*.12),pl=dot(vR01L.xz,rN.xz),em=0.,glow=0.;
+float kin=fract(sin(floor(pl*.7)*7.1)*913.7),way=floor(kin*4.),wall=fract(kin*37.);
+float cell=floor(hp.x/2.5),lx=hp.x-(cell+.5)*2.5,turn=mod(cell-way,4.);
 if(far<fl){
-c=vec3(.40,.39,.36)*(.78+.3*trN(hp.xy*vec2(1.3,.8)+pl))*(.62+.38*S(.0,.6,hp.y));
-c=mix(c,vec3(.50,.50,.48)*(1.-.5*S(.02,.055,abs(fract(hp.x/5.)*5.-1.6))),1.-S(.05,.055+px,abs(fract(hp.x/5.)*5.-1.6)));
-}else if(dr.y>0.){
-c=vec3(.42,.42,.40)*(1.-.4*(1.-S(.012,.012+px*1.5,abs(fract(hp.z/.3)-.5)*.3))*min(1.,.03/px));
-em=1.-S(.16,.17+px,length(hp.xz-vec2(floor(hp.x/7.5)*7.5+3.75,2.3)));
-c=mix(c,vec3(.78,.78,.74),em);
-}else{
-c=mix(vec3(.23,.228,.22)*(.75+.5*gr),vec3(.55,.55,.52),li*.7*min(1.,.05/px));
-c*=1.-.45*S(.55,.8,trN(hp.xz*vec2(1.7,1.3)+9.));
-vec2 ws=vec2(abs(abs(fract(hp.x/2.5)-.5)*2.5-.55),abs(hp.z-3.95));
-c=mix(c,mix(vec3(.03),vec3(.62,.42,.03),step(.5,fract(hp.x*5.))),(1.-S(.26,.27+px,ws.x))*(1.-S(.08,.09+px,ws.y)));
+float n=trN(hp.xy*vec2(1.3,.8)+pl);
+c=(wall<.45?vec3(.52,.51,.48):wall<.8?vec3(.40,.385,.35):vec3(.30,.31,.32))*(.80+.28*n);
+c*=1.-.30*(1.-S(1.02-px,1.02+px,hp.y));
+c*=.55+.45*S(.0,.35,hp.y+.12*n);
+// Conduit under the ceiling and a drain pipe.
+c*=1.-.45*(1.-S(.03,.03+px,abs(hp.y-2.28)));
+c=mix(c,vec3(.46,.46,.44)*(1.-.5*S(.02,.055,abs(lx+1.02))),(1.-S(.055,.055+px,abs(lx+1.02)))*step(.5,turn));
+if(turn<.5){
+// The way in: stone surround, aluminium door with a pane, letter boxes beside it.
+float ax=abs(lx+.25);
+c=mix(c,vec3(.20,.195,.185)*(.9+.2*n),(1.-S(.80-px,.80+px,ax))*(1.-S(2.38-px,2.38+px,hp.y)));
+if(ax<.52&&hp.y<2.1){
+float rim=min(min(.52-ax,2.1-hp.y),min(ax+.03,hp.y));
+float pane=S(.05-px,.05+px,rim);
+c=mix(vec3(.34,.35,.36),vec3(.10,.095,.08)*(.7+.5*S(.3,1.9,hp.y)),pane);
+c=mix(c,vec3(.55),(1.-S(.02,.02+px,abs(ax-.12)))*(1.-S(.45-px,.45+px,abs(hp.y-1.1))));
+glow=pane*(.35+.65*S(.1,1.9,hp.y));
 }
-// Column on every second stall line, near the back, with foam guards on its corners.
-vec3 cl=po-vec3(floor((po.x+dr.x/dr.z*3.4)/5.+.5)*5.,0.,3.6),ci=1./(abs(dr)+1e-4)*sign(dr+1e-6);
+vec2 lb=vec2(lx-.86,hp.y-1.35),lg=abs(fract(lb/vec2(.24,.15))-.5)*vec2(.24,.15);
+if(abs(lb.x)<.24&&abs(lb.y)<.30)c=mix(vec3(.10),vec3(.50,.51,.52),S(-px,px+.004,min(.112-lg.x,.066-lg.y))*(1.-.6*step(lg.y,.012)*step(lg.x,.07)));
+em=(1.-S(.17,.17+px,length(vec2(lx+.25,(hp.y-2.27)*2.))))*.8;
+c=mix(c,vec3(.75,.74,.70),em);
+}else if(turn<1.5){
+// Row of meters in grey cases.
+vec2 mb=vec2(lx+.1,hp.y-1.55),mg=vec2(abs(fract(mb.x/.36)-.5)*.36,abs(mb.y));
+if(abs(mb.x)<.72)c=mix(c,mix(vec3(.44,.45,.44),vec3(.06,.07,.07),(1.-S(.075-px,.075+px,length(vec2(mg.x,mb.y-.05))))),S(-px,px,min(.135-mg.x,.20-mg.y)));
+}
+}else if(dr.y>0.){
+nn=vec3(0.,-1.,0.);
+c=vec3(.50,.50,.47)*(1.-.45*(1.-S(.012,.012+px*1.5,abs(fract(hp.z/.3)-.5)*.3))*min(1.,.03/px));
+c=mix(c,vec3(.36,.36,.35)*(1.15-6.*abs(hp.z-3.1)),(1.-S(.06,.06+px,abs(hp.z-3.1))));
+em=(1.-S(.62-px,.62+px,abs(hp.x-(floor(hp.x/5.)+.5)*5.)))*(1.-S(.045,.045+px,abs(hp.z-1.9)));
+c=mix(c,vec3(.80),em);
+}else{
+nn=vec3(0.,1.,0.);
+float gr=trN(hp.xz*.9+pl);
+// Where the pavement lies lower, the edge of the slab shows.
+bool lip=vR01W.y-vMapUv.x<.155;
+c=vec3(.27,.265,.25)*(.72+.5*gr);
+c=mix(c,vec3(.58,.58,.55)*(.75+.3*gr),(1.-S(.055,.055+px*1.5,1.25-abs(lx)))*(lip?0.:.85)*min(1.,.05/px));
+if(lip)nn=vec3(0.,0.,-1.);
+c*=1.-.45*S(.55,.8,trN(hp.xz*vec2(1.7,1.3)+9.));
+c*=.6+.4*(1.-S(4.0,4.6,hp.z));
+}
+// Wheel stops: two rubber blocks a stall, 11 cm high.
+vec3 qp=po+dr*(3.86/dr.z);
+float qc=floor(qp.x/2.5);
+bool stop=qp.y>0.&&qp.y<.11;
+if(!stop&&nn.y>.5&&hp.z>3.86&&hp.z<4.02){stop=true;qp=hp;}
+if(stop&&mod(qc-way,4.)>.5&&abs(abs(qp.x-(qc+.5)*2.5)-.55)<.27&&3.86/dr.z<th+.3){
+th=qp.z/dr.z;hp=qp;em=glow=0.;
+c=mix(vec3(.03),vec3(.60,.42,.04),step(.5,fract(qp.x*5.)));
+}
+// Column on every second stall line, near the back, with foam guards that wrap its corners down to the floor.
+vec3 ci=1./(abs(dr)+1e-4)*sign(dr+1e-6),cl=po-vec3(floor((po.x+dr.x/dr.z*3.4)/5.+.5)*5.,0.,3.6);
+if(nn.y>.5&&hp.z>3.)c*=.55+.45*S(.2,.55,max(abs(hp.x-floor(hp.x/5.+.5)*5.),abs(hp.z-3.6)));
 vec2 ca=(vec2(-.22)-cl.xz)*ci.xz,cb=(vec2(.22)-cl.xz)*ci.xz,cn=min(ca,cb),cx=max(ca,cb);
 float ct=max(cn.x,cn.y);
 if(ct>0.&&ct<min(cx.x,cx.y)&&ct<th){
-th=ct;hp=po+dr*ct;em=0.;
+th=ct;hp=po+dr*ct;em=glow=0.;
 vec3 g=cl+dr*ct;
 bool face=cn.y>cn.x;
-c=vec3(.44,.435,.41)*(face?1.:.72)*(.85+.2*trN(hp.xy*vec2(3.,1.1)));
+nn=face?vec3(0.,0.,-1.):vec3(-sign(dr.x),0.,0.);
+c=vec3(.50,.49,.46)*(.85+.2*trN(hp.xy*vec2(3.,1.1)));
 float side=.22-abs(face?g.x:g.z);
-c=mix(c,mix(vec3(.025),vec3(.66,.45,.03),S(.5-px*3.,.5+px*3.,abs(fract((hp.y+side)*2.6)-.5)*2.)),(1.-S(.09,.095+px,side))*(1.-S(1.18,1.185+px,hp.y))*S(.10,.105+px,hp.y));
+c=mix(c,mix(vec3(.02),vec3(.72,.47,.02),S(.5-px*3.,.5+px*3.,abs(fract((hp.y+side)*2.6)-.5)*2.)),(1.-S(.095,.095+px,side))*(1.-S(1.2,1.2+px,hp.y)));
 }
-// Car: a body and a cabin, both boxes, seen from behind. The nearer hit wins. The floor follows the street, so where
-// that climbs more than 9 cm a metre along the wall no car stands.
-float steep=wfw.x/max(abs(wqX.x)+abs(wqY.x),1e-6);
-float id=floor(po.x/2.5+dr.x/dr.z*.55/2.5);
+// Cars: sedan, tall SUV, light hatchback or small van, each a body and a cabin cut from planes in the frame of the car
+// (z runs from its front bumper to the back). The nearest hit is kept and painted once. Proportions are estimates (추정).
+float id=floor(po.x/2.5+dr.x/dr.z*.55/2.5),part=-1.,ce=1.,cq=0.;
+vec4 A=vec4(0.),B=A,cA=A,cB=A;
+vec3 cg=vec3(0.),cr=cg,cm=cg;
 for(int q=0;q<2;q++){
-float cell=id+(q==0?0.:sign(dr.x+1e-5)),h=fract(sin(cell*41.3+floor(pl*.7)*17.7)*4375.85);
-if(h>.42||steep>.09)continue;
-vec3 o=po-vec3((cell+.5)*2.5+(h-.2)*.5,0.,.55),fg=o+dr*th;
-c*=hp.y<.02?1.-.8*(1.-S(.72,1.05,abs(fg.x)))*(1.-S(1.7,2.15,abs(fg.z-1.95))):1.;
-vec3 iv=ci;
-for(int k=0;k<2;k++){
-vec3 lo=k==0?vec3(-.88,0.,0.):vec3(-.76,.86,.35),hi=k==0?vec3(.88,.90,3.9):vec3(.76,1.42,2.7);
-vec3 a=(lo-o)*iv,b=(hi-o)*iv,n=min(a,b),x=max(a,b);
-float t0=max(max(n.x,n.y),n.z),t1=min(min(x.x,x.y),x.z);
-if(t0<0.||t0>t1||t0>th)continue;
-vec3 g=o+dr*t0;
-bool back=n.z>=max(n.x,n.y),top=n.y>max(n.x,n.z);
-// Under the sill only the tyres are solid.
-if(k==0&&g.y<.24&&(back?abs(g.x)<.62:min(length(g.yz-vec2(.32,.75)),length(g.yz-vec2(.32,3.2)))>.32))continue;
-if(k==1&&abs(g.x)>.80-.24*S(.86,1.42,g.y)-.1*S(1.34,1.42,g.y))continue;
-th=t0;hp=po+dr*t0;em=0.;
-vec3 body=h<.13?vec3(.62,.62,.60):h<.21?vec3(.30,.31,.33):h<.32?vec3(.045,.047,.052):vec3(.16,.17,.19);
-c=body*(top?1.1:back?.9:.62);
-if(k==1&&!top)c=mix(vec3(.035,.042,.05),body*.8,max(S(.50,.53,g.y-.86),back?S(.58,.62,abs(g.x)):0.));
-if(k==0&&back){
-c=mix(c,vec3(.26,.022,.018),(1.-S(.10,.11+px,abs(g.y-.70)))*S(.55,.56+px,abs(g.x)));
-c=mix(c,vec3(.55),(1.-S(.055,.06+px,abs(g.y-.52)))*(1.-S(.26,.27+px,abs(g.x))));
-c=mix(c,vec3(.03),1.-S(.36,.38+px,g.y));
+float stall=id+(q==0?0.:sign(dr.x+1e-5)),h=fract(sin(stall*41.3+floor(pl*.7)*17.7)*4375.85);
+if(h>.55||mod(stall-way,4.)<.5)continue;
+float kind=fract(h*83.7);
+// Half width, height, length, nose height; cowl height, cowl depth, roof from, roof to.
+if(kind<.36){A=vec4(.90,1.46,4.15,.76);B=vec4(.95,1.10,1.95,2.95);}
+else if(kind<.68){A=vec4(.92,1.67,4.10,.94);B=vec4(1.08,1.02,1.72,3.62);}
+else if(kind<.88){A=vec4(.80,1.52,3.60,.82);B=vec4(.98,.72,1.42,3.12);}
+else{A=vec4(.90,1.90,4.10,.98);B=vec4(1.12,.55,1.20,3.80);}
+float e=fract(h*131.)<.66?1.:-1.,off=.30+.25*fract(h*19.);
+vec3 co=vec3(po.x-(stall+.5)*2.5-(h-.27)*.4,po.y,e>0.?-off:A.z+off),cd=vec3(dr.xy,dr.z*e),fg=co+cd*th;
+if(hp.y<.02)c*=1.-.93*(1.-S(A.x-.22,A.x+.20,abs(fg.x)))*(1.-S(A.z*.5-.25,A.z*.5+.22,abs(fg.z-A.z*.5)));
+vec3 iv=1./(cd+vec3(1e-5)),a=(vec3(-A.x-.2,0.,0.)-co)*iv,b=(vec3(A.x+.2,A.y,A.z)-co)*iv,n=min(a,b),x=max(a,b);
+if(max(max(n.x,n.y),n.z)>min(min(x.x,x.y),min(x.z,th)))continue;
+float t0=0.,t1=99.,hit=-1.,rear=kind<.36?3.62:A.z-.06;
+vec3 m;
+for(int u=0;u<2;u++){
+t0=0.;t1=99.;
+for(int j=0;j<3-u;j++){
+int k=u*3+j;
+vec4 X=vec4(0.),Y=X,Z=X,D=X;
+if(k==0){Y=vec4(0.,B.y-.1,1.,0.);Z=vec4(-1.,A.w-B.x,0.,1.);D=vec4(0.,Y.y*A.w+Z.y*.1,B.x+.02,A.z);}
+else if(k==1){X=vec4(0.,0.,1.,-1.);Y=vec4(.62,-1.,.10,.10);Z=vec4(-.78*e,0.,0.,0.);D=vec4(.62*(e>0.?A.w-.03:B.x)-.78*(e>0.?.05:.05-A.z),-.15,A.x+.06,A.x+.06);}
+else if(k==2){X=vec4(.42,-.42,0.,0.);Y=vec4(0.,0.,-.5,1.);Z=vec4(-.9*e,-.9*e,-.86*e,0.);D=vec4(.42*A.x-.9*(e>0.?.13:.13-A.z),0.,-.12-.86*(e>0.?.02:.02-A.z),9.);D.y=D.x;}
+else if(k==3){Y=vec4(B.z-B.y,1.,rear-B.w,B.z-B.y+.55);Z=vec4(B.x-A.y,0.,A.y-B.x,B.x-A.y);D=vec4(Y.x*B.x+Z.x*B.y,A.y,Y.z*B.x+Z.z*rear,Y.w*(A.y-.015)+Z.w*B.z);}
+else{X=vec4(1.,-1.,0.,0.);Y=vec4(.36,.36,-1.,1.);D=vec4(A.x-.04+.36*B.x,0.,-B.x,9.);D.y=D.x;}
+vec4 dn=X*cd.x+Y*cd.y+Z*cd.z+vec4(1e-6),tt=(D-X*co.x-Y*co.y-Z*co.z)/dn,go=step(vec4(0.),dn),en=mix(tt,vec4(-9.),go),ex=mix(vec4(99.),tt,go);
+float t=max(max(en.x,en.y),max(en.z,en.w));
+if(t>t0){t0=t;vec4 w=step(vec4(t),en);m=vec3(dot(X,w),dot(Y,w),dot(Z,w));}
+t1=min(min(t1,th),min(min(ex.x,ex.y),min(ex.z,ex.w)));
+if(t0>=t1)break;
 }
-if(k==0&&!back&&!top)c=mix(c,vec3(.02),1.-S(.31,.33+px,min(length(g.yz-vec2(.32,.75)),length(g.yz-vec2(.32,3.2)))));
+if(t0>0.&&t0<t1){th=t0;hit=float(u);cm=normalize(m);}
+}
+// Door mirrors, then the tyres below the sill: treads seen from the end, side walls from beside.
+float s=-sign(cd.x),tm=(B.y+.34-co.z)*iv.z;
+vec3 g=co+cd*tm;
+if(tm>0.&&tm<th&&abs(abs(g.x)-A.x-.02)<.10&&abs(g.y-B.x-.08)<.06){th=tm;hit=2.;cm=vec3(0.,0.,-e);}
+tm=((e>0.?.46:A.z-.40)-co.z)*iv.z;
+g=co+cd*tm;
+if(tm>0.&&tm<th&&abs(abs(g.x)-A.x+.14)<.10&&g.y<.26&&g.y>0.){th=tm;hit=3.;cm=vec3(0.,0.,-e);}
+tm=(s*(A.x-.03)-co.x)*iv.x;
+g=co+cd*tm;
+if(tm>0.&&tm<th&&length(vec2(abs(g.z-A.z*.5)-A.z*.5+.76,g.y-.32))<.32){th=tm;hit=3.;cm=vec3(s,0.,0.);}
+if(hit<0.)continue;
+part=hit;cA=A;cB=B;ce=e;cq=h;cg=co+cd*th;cr=cd;
+}
+if(part>-.5){
+A=cA;B=cB;hp=po+dr*th;em=glow=0.;
+float tone=fract(cq*57.3),ax=abs(cg.x),sx=sign(cg.x),y=cg.y,ends=max(cm.z*-ce,0.),beside=S(.6,.8,abs(cm.x));
+bool nose=ce>0.;
+vec3 body=tone<.36?vec3(.70,.70,.68):tone<.60?vec3(.020,.021,.024):tone<.76?vec3(.13,.135,.14):tone<.90?vec3(.37,.38,.39):tone<.94?vec3(.03,.05,.11):tone<.97?vec3(.17,.028,.025):vec3(.27,.25,.21);
+vec2 wh=vec2(abs(cg.z-A.z*.5)-A.z*.5+.76,y-.32);
+float wheel=length(wh),wide=part>.5&&part<1.5?A.x-.04-.36*(y-B.x):A.x;
+// Bend the normal toward the neighbouring face, so that edges read as pressed sheet and not as cut blocks.
+vec3 bn=cm;
+if(part<1.5){
+bn.x+=sx*(1.-beside)*.85*(1.-S(.0,.34,wide-ax));
+bn.y+=part<.5?beside*mix(-.30,.55,S(.30,B.x,y)-.35*(1.-S(.0,.02,abs(y-B.x+.26))))+ends*(.45*(1.-S(.0,.22,A.w-y))-.25*(1.-S(.2,.45,y))):.5*(1.-S(.0,.16,A.y-y))*(1.-step(.95,cm.y));
+bn=normalize(bn);
+}
+c=body;
+float glass=0.;
+if(part>2.5){
+c=mix(vec3(.016),vec3(.33,.34,.35)*(.45+.55*S(-.2,.5,cos(atan(wh.y,wh.x)*5.))),beside*(1.-S(.21-px,.21+px,wheel)));
+}else if(part>.5){
+if(part>1.5)c=mix(vec3(.02),body*.7,S(.045-px,.045+px,y-B.x));
+else if(cm.y<.93){
+// Glass between the pillars, with a black frit edge below; a middle pillar and a frame along the doors.
+float edge=min(wide-ax-.055,min(A.y-.075-y,y-B.x-.045));
+if(beside>.5){float post=abs(cg.z-(B.z+B.w)*.5+.05);edge=min(min(A.y-.10-y,y-B.x-.045),min(post-.04,min(cg.z-B.y-(y-B.x)*(B.z-B.y)/(A.y-B.x)-.10,(A.z-.35-cg.z)-(y-B.x)*.8)));}
+glass=S(-px,px,edge);
+c=mix(c,vec3(.012,.014,.016),glass);
+}
+}else{
+// Black sill and bumper foot.
+float foot=1.-S(.27-px,.27+px,y);
+if(beside>.5){
+float seam=min(abs(cg.z-B.y-.28),min(abs(cg.z-(B.z+B.w)*.5+.05),abs(cg.z-A.z+.98)));
+c*=1.-.75*(1.-S(.008,.008+px,seam))*min(1.,.012/px)*step(.33,y)*step(.40,wheel);
+// Arch, tyre and rim.
+c=mix(mix(c,vec3(.02),foot),vec3(.010),1.-S(.375-px,.375+px,wheel));
+c=mix(c,vec3(.035),1.-S(.32-px,.32+px,wheel));
+c=mix(c,vec3(.36,.37,.38)*(.35+.65*S(-.2,.5,cos(atan(wh.y,wh.x)*5.))),1.-S(.215-px,.215+px,wheel));
+}else if(cm.y<.93){
+float ly=nose?A.w-.17:B.x-.22,lens=min(min(ax-A.x+(nose?.36:.34),A.x-.03-ax),(nose?.055:.075)-abs(y-ly-(nose?.10*(ax-A.x+.2):0.)));
+c=mix(c,vec3(.02),foot);
+if(nose){
+// Bonnet gap, grille with slats, lower intake.
+c*=1.-.6*(1.-S(.007,.007+px,abs(y-A.w+.05)))*min(1.,.012/px);
+float gy=fract(cq*29.)<.4?ly-.045:mix(.47,.40,step(.9,A.w)),grille=min(.40-.25*abs(y-ly)-ax,min(ly+.05-y,y-gy));
+c=mix(c,vec3(.018)+vec3(.05)*(1.-S(.1,.3,abs(fract(y*18.)-.5)))*min(1.,.02/px),S(-px,px,grille));
+c=mix(c,vec3(.015),S(-px,px,min(A.x-.24-ax,.035-abs(y-.335))));
+c=mix(c,mix(vec3(.05,.055,.06),vec3(.80,.83,.86),S(.010,.026+px,lens)*(.22+.78*(1.-S(.03,.05+px,abs(abs(ax-A.x+.19)-.07))))),S(-px,px,lens));
+}else{
+c*=1.-.6*(1.-S(.007,.007+px,abs(y-.58)))*min(1.,.012/px);
+c=mix(c,mix(vec3(.30,.012,.010),vec3(.42,.30,.26),1.-S(.0,.012,abs(y-ly+.02))),S(-px,px,lens));
+}
+// White plate in a dark frame, blue strip left out: 52 by 11 cm.
+float plate=min(.26-ax,.055-abs(y-(nose?.44:.50)));
+c=mix(c,mix(vec3(.03),vec3(.74,.75,.74)*(1.-.75*step(abs(y-(nose?.44:.50)),.028)*step(ax,.21)*step(.45,fract(cg.x*11.))*min(1.,.02/px)),S(.0,.006+px,plate)),S(-.012-px,-.012+px,plate));
 }
 }
-// Daylight fades inwards and under the ceiling. After dark one lamp in the ceiling is on in about half of the bays.
-float deep=exp(-hp.z*.5),lamp=step(.5,fract(sin(floor(pl*.7)*7.1)*913.7)),rl=length(hp-vec3(floor(hp.x/7.5)*7.5+3.75,2.6,2.3));
-diffuseColor.rgb=c*(.12+.88*deep)*(.66+.34*S(2.72,1.4,hp.y));
-wLight=uNight*lamp*vec3(1.,.90,.74)*(c*1.1/(1.+rl*rl*.45)+em*.9);
+// Lacquer and glass mirror what lies that way: the bright street, or the dark ceiling and the wall behind.
+vec3 vd=normalize(cr),rr=reflect(vd,bn);
+float outward=S(-.05,.25,-rr.z*ce),high=hp.y+rr.y*(hp.z+.8)/max(-rr.z*ce,.05),fres=1.-min(1.,abs(dot(vd,bn)));
+vec3 env=mix(vec3(.05),mix(mix(vec3(.30,.29,.27),vec3(.62,.72,.84),S(.2,2.3,high)),vec3(.07),S(2.4,3.0,high)),outward);
+c+=env*(part>2.5?0.:mix(.05,.10,glass)+.55*fres*fres*fres*fres);
+c+=glass*vec3(.035,.046,.058)*(1.-S(B.x,A.y,y));
+nn=normalize(vec3(bn.xy,bn.z*ce));
+}
+// Daylight is what each surface sees of the opening: walls that face the street get most, floor and ceiling fade fast.
+float zz=hp.z+.8,open=1.25/sqrt(zz*zz+1.6);
+float sky=.30+.70*min(1.,max(-nn.z,0.)*open+abs(nn.x)*.55*open+abs(nn.y)*(nn.y>0.?1.:.62)*(1.-zz/sqrt(zz*zz+6.)));
+// After dark the ceiling tubes burn in about half of the bays, the lamp over the door in all.
+vec3 tube=hp-vec3((floor(hp.x/5.)+.5)*5.,2.5,1.9),door=vec3(mod(hp.x-(way+.4)*2.5+5.,10.)-5.,hp.yz-vec2(2.1,4.2));
+tube.x=max(abs(tube.x)-.6,0.);
+float on=step(.5,fract(kin*11.));
+// The bright street throws light back in: strongest on the first two metres of floor and on what faces out.
+diffuseColor.rgb=min(c*sky*(1.+(part>-.5?.7:.45)*exp(-max(hp.z-.3,0.)*.6)),vec3(.86));
+wLight=uNight*(on*vec3(.88,.96,1.)*c*1.2/(.7+dot(tube,tube)*.8)+vec3(1.,.80,.52)*(c*.55/(.5+dot(door,door)*1.3)+glow*.40)+em*(dr.y>0.&&nn.y<-.5?on*vec3(1.,1.05,1.1):vec3(1.,.84,.60))*1.1);
+wBn=nn;wBh=hp;
 wRg=.9;wTrim=1.;
 }
 /* /parking bay */
@@ -555,19 +775,29 @@ float rB=trN(rl*.17+7.7),rC=trN(rl*.29),rQ=trN(rl*.07+vec2(3.1,9.4))*.65+rC*.35,
 float rM=trN(rl*.045+1.3)*.6+rB*.4,rS=S(.5,.8,rQ),rP=rG*.5+trN(rl*2.1)*.5;
 /* flat roof wear */
 // Painted hip roofs (rH) fade the same way, without the standing water.
-// Urethane membrane (green or oxide red): it chalks and fades in the sun, is rolled again in patches, and
-// keeps a tide line of dust where rain stood. How far gone each roof is follows its own colour (estimated).
+// Urethane membrane (green or oxide red): it chalks and fades in the sun, is rolled again in patches, and wears
+// through to grey cement where water stands. Bare and white roofs carry
+// black algae instead. How far gone each roof is follows its own colour. All of it is estimated from aerial photographs.
 vec3 rc=vColor.rgb,c=diffuseColor.rgb*(.86+.28*rM)*(.93+.14*rP);
 float px=2.56*max(length(rqX),length(rqY)),near=1.-S(.12,.6,px);
-float coat=max(S(.012,.035,rc.g-max(rc.r,rc.b)),S(1.6,2.2,rc.r/max(rc.g,.01)));
-float age=.5+.5*sin(rc.g*150.),L=dot(c,vec3(.2126,.7152,.0722));
-c=mix(c,vec3(L)*vec3(1.16,1.15,1.08),coat*(.24+.20*age+.30*rS));
-float aa=.012+px*.3,patch_=rB*.8+rG*.2;
+float green=S(.012,.035,rc.g-max(rc.r,rc.b)),red=S(1.6,2.2,rc.r/max(rc.g,.01)),coat=max(green,red);
+float age=.5+.5*sin(rc.g*150.),hue=.5+.5*sin(rc.g*233.+1.),L=dot(c,vec3(.2126,.7152,.0722));
+c*=mix(vec3(1.),mix(vec3(.80,1.03,1.05),vec3(1.12,1.06,.78),hue),green*.8*rT);
+c=mix(c,vec3(L)*vec3(1.16,1.15,1.08),coat*(.12+.24*age+.24*rS));
+c=mix(c,vec3(L)*vec3(1.22,1.03,.90),red*rT*.5);
+float aa=.012+px*.3,rn=mix(.5,trN(rl*1.7+4.),near),grit=mix(.5,trN(rl*6.1+rn*2.),1.-S(.035,.15,px)),patch_=rB*.8+rG*.2+(grit-.5)*.05;
 float fresh=S(.60-aa,.60+aa,patch_)*(1.-.6*age);
-c*=1.-coat*fresh*vec3(.26,.19,.21);
+c*=1.-coat*fresh*vec3(.32,.20,.25);
 float tide=1.-S(.012,.03+aa,abs(rQ-.60)),pool=S(.59,.66,rQ);
 c*=1.-vec3(.17,.19,.23)*pool*rT;
 c+=(vec3(.055,.052,.044)+.10*L)*tide*(.35+.65*rP)*near*rT;
+// Bare cement where the coat is gone, with a lifted dark rim
+float e=rQ*.60+rC*.08+rG*.14+rn*.18+(grit-.5)*.13,lim=mix(.66,.555,age),worn=S(lim-aa,lim+aa,e);
+c*=1.-.26*coat*rT*near*(1.-S(.0,.022+aa,abs(e-lim)));
+c=mix(c,vec3(.27,.262,.24)*(.66+.40*rn+.28*grit),coat*worn*rT*.72);
+// Algae and soot
+float moss=S(.46,.68,rB*.36+rG*.22+rn*.42+(grit-.5)*.30);
+c*=1.-vec3(.40,.39,.43)*moss*rT*(1.-.55*coat)*(.45+.55*hue);
 diffuseColor.rgb=mix(diffuseColor.rgb,c,rH);
 /* /flat roof wear */
 rRg=mix(rRg,.95,rS*rT);\
@@ -586,7 +816,11 @@ diffuseColor.rgb*=1.-vec3(.23,.24,.26)*mix(.25,S(.32,.75,run*.6+sk*.4),fine);
 diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,mix(mix(.68,.9,uNight),1.,S(0.,1.35,max(vR01D,0.))),wD)*mix(1.,.78-.07*trN(r03(vR01L.xz,3.,1024.)+vR01W.y*.3),wSp*(1.-.35*uNight)),WSN*(.94+.12*wSn),wS);\
 if(tG>.5)discard;
 /* masonry */
-float stBase=max(0.,vR01D);
+float stBase=max(0.,vR01D),footBase=stBase;
+#ifdef USE_MAP
+// Columns of an open ground floor carry a fixed tag here and the height of the ground in uv.x.
+if(wfw.y<1e-4&&abs(vR01D-2.)<.01&&abs(vMapUv.x-.06)>1e-4&&abs(vR01W.y-vMapUv.x-3.)<4.)footBase=max(0.,vR01W.y-vMapUv.x);
+#endif
 vec2 stAxis=abs(rN.x)>abs(rN.z)?vec2(0.,1.):vec2(1.,0.);
 vec2 stFacade=vec2(dot(vR01L.xz,stAxis),vR01L.y);
 vec2 stFX=dFdx(stFacade),stFY=dFdy(stFacade);
@@ -728,6 +962,37 @@ float stain=exteriorCell(mark,uv,stFX*scale,stFY*scale).r*fade;
 vec3 aged=mark==11.?mix(diffuseColor.rgb,vec3(.55,.53,.48),stain*.19):
 diffuseColor.rgb*(1.-stain*(mark==14.?vec3(.87):vec3(.49,.42,.53)));
 diffuseColor.rgb=mix(diffuseColor.rgb,aged*(1.-contact),stMix);
+}
+// Foot of the wall. footBase follows the ground along the wall, so nothing here climbs on a slope: all of it stays
+// below 0.65 m, and window glass and trims are left out. Heights, shares and colours are estimated.
+// Lanes are drawn 9 to 12 cm above the bare ground, so y counts from the lane surface.
+float footMix=(1.-S(.03,.065,stFoot))*(1.-wWm)*(1.-wTrim);
+if(footBase<.65&&footMix>.001){
+float x=stFacade.x,y=footBase-.10,fine=trN(vec2(x*7.,seed*9.+3.)),damp=trN(vec2(x*.25,seed*5.+11.));
+float grit=trN(vec2(x*31.,y*24.)),near=1.-S(.006,.02,stFoot),kind=footBase==stBase?trH(vec2(float(wCl.x)*1.7,9.)):0.;
+vec3 c=diffuseColor.rgb;
+// Two houses in three have a cement band trowelled over the joint, 5 to 20 cm high, its top edge by hand.
+float lip=kind<.34?-1.:.05+.20*(kind-.34)+.022*(trN(vec2(x*1.5,seed*3.))-.5)+.012*(fine-.5);
+float edge=.003+stFoot*.6,band=1.-S(lip-edge,lip+edge,y);
+c*=1.-.40*step(0.,lip)*(1.-S(lip,lip+.018+stFoot,y))*(1.-band);
+c=mix(c,vec3(.235,.228,.212)*(.78+.22*damp+.4*(grit-.5)*near),band*.92);
+wallSlope.y+=.7*band*S(lip-.03-edge,lip,y);
+// Street dirt thrown up by the rain: a ragged edge 15 to 50 cm high. It dulls dark stone and darkens light render.
+float top=.13+.26*trN(vec2(x*1.125,seed*7.))+.12*fine;
+float soil=S(0.,1.,1.-y/top)*(.86+.5*(grit-.5)*near);
+c=mix(c,mix(c,vec3(.085,.077,.064),.5)*.72,clamp(soil,0.,.9));
+float moss=S(.60,.78,damp)*(1.-S(.03,.14+.26*fine,y))*S(.25,.6,grit*.55+fine*.45);
+c=mix(c,vec3(.074,.080,.043)*(.6+.8*grit),moss*.55);
+// Where wall and ground meet little sky light arrives.
+c*=1.-.5*(1.-S(0.,.17+stFoot,footBase));
+// Dry weeds rooted in the joint, in short runs.
+float tuft=S(.62,.78,trN(vec2(x*.875+3.,seed*13.)))*near;
+if(tuft>.01&&footBase<.3)for(int k=0;k<2;k++){
+float h=footBase,s=(x+h*h*(k==0?1.6:-2.1))*(k==0?34.:23.),n=mod(floor(s),1024.),g=trH(vec2(n,float(k)+7.));
+float tall=tuft*(.06+.24*g*g),blade=1.-S(.55,1.,abs(fract(s)-.5)*2.+h/tall);
+c=mix(c,mix(vec3(.10,.125,.045),vec3(.27,.225,.115),trH(vec2(n,float(k)+19.)))*(.35+2.5*h),blade);
+}
+diffuseColor.rgb=mix(diffuseColor.rgb,c,footMix);
 }
 }
 wQb*=1.-stMix;

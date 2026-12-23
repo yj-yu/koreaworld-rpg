@@ -1,162 +1,93 @@
-// Tea slope and viewing deck of the Boseong green tea garden. Published
-// descriptions give stepped tea rows on a hillside, a central stair up to a
-// viewing deck and tall cedars planted as a windbreak. Row count, deck size,
-// stair, tree positions and heights are estimated. The rows follow the measured
-// slope of the site, so the model sits on the live terrain.
-import { BOTH, GLOW, addBox, addPolyFrustum, addQuad, addStrut, finishModel, jitter, shade, startModel, hexToLinear } from './lib/honam-kit.mjs';
+// Central viewing ground of the Boseong tea garden: a bare clearing on the
+// hillside where three paths meet, among clipped rows of tea that follow the
+// slope. The lines of the rows, the outline of the clearing and the paths were
+// laid out by comparing with the satellite view; hedge size, benches, ropes,
+// shrubs and the sign are estimated. Heights follow the terrain at the pivot.
+import { BOTH, GLOW, addBox, addPolyFrustum, addQuad, addStrut, finishModel, hexToLinear, jitter, startModel, wallFrame } from './lib/honam-kit.mjs';
+import { signText } from './lib/hangul-mesh.mjs';
+import { addBlob } from './lib/heritage-park-kit.mjs';
 
-const b = startModel(1939, [.6, .46, .26]), id = 'tea-boseong-green-tea', G = 1.5;
+const b = startModel(1939, [.6, .46, .26]), id = 'tea-boseong-green-tea', G = 11.25, RAD = 37;   // G: ground at the pivot
 const mix = (a, c, t) => a + (c - a) * t;
-// Terrain height around the pivot, sampled every 12 m in model axes (x, z from -24 to 24).
-const DEM = [[6.6, 5.6, 4.9, 4.6, 4.1], [4.1, 3, 2.1, 1.7, 1.5], [2.5, .9, 0, -.3, -.3], [1.6, 0, -.6, -.8, -.8], [.7, -.5, -.8, -.8, -1]];
+// Terrain around the pivot every 8 m, x and z from -40 to 40.
+const DEM = [[24.6,23,21.1,18.8,16.3,14.2,12.5,10.9,9.2,7.3,5.2],[20.8,19.2,17.5,15.4,13.2,11.4,9.9,8.3,6.7,5.1,3.4],[16.4,14.7,13.2,11.5,9.9,8.6,7.3,5.8,4.2,2.6,1.1],[12.2,10.4,9,7.8,6.8,5.8,4.7,3.2,1.7,0.2,-1.1],[8.2,6.4,5.3,4.4,3.7,3,2.1,0.7,-0.8,-2.1,-3.2],[4.5,2.9,1.9,1.1,0.6,0,-0.7,-1.9,-3.2,-4.3,-5.2],[1.3,-0.2,-1.3,-2,-2.5,-3.1,-3.6,-4.4,-5.3,-6.4,-7.1],[-1.5,-2.8,-3.7,-4.4,-5.1,-5.6,-6.2,-6.7,-7.4,-8.3,-9],[-4,-4.8,-5.5,-6.3,-7.1,-7.7,-8.3,-8.8,-9.4,-10.1,-10.6],[-6.2,-6.6,-7.1,-7.9,-8.9,-9.6,-10.1,-10.7,-11.2,-11.8,-12.4],[-8.3,-8.5,-8.7,-9.5,-10.4,-11.2,-11.7,-12.2,-12.8,-13.6,-14.3]];
 const ground = (x, z) => {
-  const u = Math.min(3.999, Math.max(0, x / 12 + 2)), v = Math.min(3.999, Math.max(0, z / 12 + 2)), i = u | 0, j = v | 0;
+  const u = Math.min(9.999, Math.max(0, x / 8 + 5)), v = Math.min(9.999, Math.max(0, z / 8 + 5)), i = u | 0, j = v | 0;
   return G + mix(mix(DEM[j][i], DEM[j][i + 1], u - i), mix(DEM[j + 1][i], DEM[j + 1][i + 1], u - i), v - j);
 };
-const low = y => Math.max(0, y);
-const mesh = (pos, col, idx) => {   // smooth shaded patch
-  const n = pos.map(() => [0, 0, 0]);
-  for (let t = 0; t < idx.length; t += 3) {
-    const [p, q, r] = [0, 1, 2].map(k => pos[idx[t + k]]), u = q.map((v, k) => v - p[k]), w = r.map((v, k) => v - p[k]);
-    const c = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-    for (let k = 0; k < 3; k++) for (let e = 0; e < 3; e++) n[idx[t + k]][e] += c[e];
-  }
-  b.pushIndexedMesh(0, pos, n, col.map(hexToLinear), idx);
-};
+const inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > z !== P[j][1] > z && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+const away = (L, x, z) => Math.min(...L.slice(1).map(([bx, bz], i) => { const [ax, az] = L[i], dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - dx * t, z - az - dz * t); }));
 
-// Rows: each one is a clipped hedge on its own narrow terrace.
-const PITCH = 1.82, ROWS = 15, FRONT = 13.6, STAIR = 1.55;
-const line = (k, x) => FRONT - k * PITCH - .1 * x - x * x / 62 + .45 * Math.sin(x * .21 + k * .12);
-const level = (k, x) => ground(x, line(k, x)) + .24;
-const deck = { x0: -5.2, x1: 5.2, z0: -18.2, z1: -10.6, y: 5.5 };
-const blocked = (k, x) => { const z = line(k, x); return Math.abs(x) < deck.x1 + .5 && z < deck.z1 + 1.1; };
-const soil = 0x75614a, grass = 0x5d6a3c, leafLow = 0x2c4424, leafMid = 0x47672f, leafTop = 0x7a9444;
-const prof = [[.56, 0, leafLow], [.62, .42, leafMid], [.32, .78, leafTop], [-.32, .8, leafTop], [-.62, .42, leafMid], [-.56, 0, leafLow]];
-for (let k = 0; k < ROWS; k++) for (const s of BOTH) {
-  let end = 20.6 - .9 * Math.abs(Math.sin(k * 1.7 + s));
-  while (Math.hypot(end, line(k, s * end)) > 23.2) end -= .3;
-  let start = STAIR;
-  while (blocked(k, s * start) && start < end) start += .2;
-  if (end - start < 3) continue;
-  const n = Math.max(3, Math.round((end - start) / 1.9)), at = i => s * mix(start, end, i / n);
-  // Terrace surface and the bank down to the row in front.
-  for (let i = 0; i < n; i++) {
-    const [p, q] = s > 0 ? [at(i), at(i + 1)] : [at(i + 1), at(i)], tone = jitter(b, soil, .1);
-    const P = (x, d, y) => [x, y ?? level(k, x), line(k, x) + d], w = PITCH / 2;
-    addQuad(b, P(p, w), P(q, w), P(q, -w), P(p, -w), tone);
-    const foot = x => k ? level(k - 1, x) - .05 : low(level(0, x) - 1);
-    addQuad(b, P(p, w + .06, Math.min(foot(p), level(k, p) - .02)), P(q, w + .06, Math.min(foot(q), level(k, q) - .02)), P(q, w), P(p, w), jitter(b, grass, .14));
+const court = [[-9.6, -9.3], [-.6, -13.6], [5, -7], [10.5, 0], [14.7, 5.8], [12.6, 10.4], [8.7, 14.2], [2, 16.8], [-4, 18.4], [-5.4, 9.8], [-7.6, .5]];
+const paths = [   // centre line and half width
+  [[[-32, 24.6], [-24, 22.4], [-12, 19], [-4, 17]], 1.5], [[[-5.5, 18], [-9, 25.6], [-12.6, 33], [-13.4, 35.4]], 1.35], [[[12.8, 7], [19, 2.6], [26, .6], [36, 2.4]], 1.5]];
+const bare = (x, z, m = 0) => inside(court, x, z) || paths.some(([L, w]) => away(L, x, z) < w + m);
+
+// Four rows read from above; the rows between them are spaced evenly.
+const curve = P => x => { let i = 0; while (i < P.length - 2 && x > P[i + 1][0]) i++; const [[a, p], [c, q]] = [P[i], P[i + 1]], t = (x - a) / (c - a); return mix(p, q, t < 0 || t > 1 ? t : t * .55 + t * t * (3 - 2 * t) * .45); };
+const key = [curve([[-50, -29.5], [-8, -52], [22, -66], [45, -78]]), curve([[-50, 6.5], [-8, -9], [1, -12.4], [12, -18], [22, -23], [33, -25], [45, -22]]),
+  curve([[-50, 25], [-11, 18.5], [2, 17.4], [11, 14.6], [18, 7], [26, 3.8], [33, 3.4], [45, 6]]), curve([[-50, 52], [-24, 49.5], [5, 45], [16, 40], [27, 31.5], [33, 31], [45, 39]])];
+const rows = []; [20, 12, 15].forEach((n, k) => { for (let i = 0; i < n; i++) rows.push(x => mix(key[k](x), key[k + 1](x), i / n)); });
+
+const leaf = [0x26391f, 0x3f5829, 0x627a3a], lin = leaf.map(hexToLinear);
+rows.forEach((line, k) => {
+  // Points along the row, broken where the ground is bare.
+  const runs = []; let run = null;
+  for (let x = -RAD; x <= RAD; x += .35) {
+    const z = line(x), ok = Math.hypot(x, z) < RAD - .8 * Math.abs(Math.sin(k * 2.3)) && !bare(x, z, .75);
+    if (ok) { if (!run) runs.push(run = []); run.push([x, z]); } else run = null;
   }
-  for (const e of [start, end]) {   // side of the terrace, buried
-    const x = s * e, y = level(k, x), z = line(k, x), w = PITCH / 2;
-    addQuad(b, [x, low(y - 1.1), z + w], [x, low(y - 1.1), z - w], [x, y, z - w], [x, y, z + w], grass);
-  }
-  const pos = [], col = [], idx = [], m = prof.length;
-  for (let i = 0; i <= n; i++) {
-    const tip = i === 0 || i === n, x = at(i) + (i ? -s * (i === n ? .1 : 0) : s * .12);
-    prof.forEach(([d, h, c], j) => {
-      const r = 1 + (b.rng() - .5) * .17, z = line(k, x) + d * r * (tip ? .82 : 1);
-      pos.push([x, level(k, x) + h * (tip ? .8 : r), z]); col.push(jitter(b, c, .24));
+  for (const r of runs) {
+    if (r.length < 5) continue;
+    let d = 0; const pts = [r[0]];
+    for (let i = 1; i < r.length; i++) { d += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]); if (d > 4 && r.length - i > 6) { pts.push(r[i]); d = 0; } }
+    pts.push(r.at(-1));
+    const pos = [], col = [], nor = [], idx = [];
+    pts.forEach(([x, z], i) => {
+      const [p, q] = [pts[Math.max(0, i - 1)], pts[Math.min(pts.length - 1, i + 1)]], l = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = -(q[1] - p[1]) / l, nz = (q[0] - p[0]) / l, tip = i === 0 || i === pts.length - 1 ? .8 : 1, g = ground(x, z), e = .82 + b.rng() * .36;
+      [[.66, -.45, 0, .1], [.6, .4, 1, .3], [.36, .76, 2, .9], [-.36, .8, 2, .9], [-.66, -.3, 1, .1]].forEach(([o, h, c, up]) => {
+        const w = o * tip * (.94 + b.rng() * .12); pos.push([x + nx * w, Math.max(0, mix(g, ground(x + nx * w, z + nz * w), .5) + h * tip), z + nz * w]);
+        col.push(lin[c].map(v => v * e)); const s = Math.sign(o) * (1 - up * .75); nor.push([nx * s, up + .25, nz * s]); });
+      if (i) for (let j = 0; j < 4; j++) { const a = (i - 1) * 5 + j, c = i * 5 + j; idx.push(a, c, c + 1, a, c + 1, a + 1); }
     });
-    if (i) for (let j = 0; j + 1 < m; j++) {
-      const a = (i - 1) * m + j, c = i * m + j;
-      idx.push(...(s > 0 ? [a, c, c + 1, a, c + 1, a + 1] : [a, c + 1, c, a, a + 1, c + 1]));
-    }
+    b.pushIndexedMesh(0, pos, nor, col, idx);
+    const n = pos.length - 5; addQuad(b, pos[0], pos[1], pos[2], pos[4], leaf[0]); addQuad(b, pos[n + 4], pos[n + 2], pos[n + 1], pos[n], leaf[0]);
   }
-  mesh(pos, col, idx);
-  for (const [o, f] of [[0, -s], [n * m, s]]) for (let j = 1; j + 1 < m; j++) {
-    const q = [pos[o], pos[o + j], pos[o + j + 1]]; b.pushTri(0, ...(f > 0 ? q : q.reverse()), jitter(b, leafMid, .1), [f, .3, 0]);
-  }
-}
-// Leaf sprays over the clipped rows, denser beside the stair, so they read as bushes.
-for (let i = 0; i < 1900; i++) {
-  const k = Math.floor(b.rng() * ROWS), s = b.rng() < .5 ? -1 : 1, x = s * (STAIR + .25 + b.rng() ** 1.35 * 18.6), z0 = line(k, x);
-  if (blocked(k, x - s * .9) || Math.hypot(x, z0) > 22.4) continue;
-  const v = b.rng() * 2 - .75, t = Math.min(1, Math.abs(v)), d = v < 0 ? v * .5 : v * .62, y = level(k, x) + mix(.8, .28, Math.max(0, t - .4) / .6), z = z0 + d;
-  const r = .15 + b.rng() * .15, a = b.rng() * 3.14, c = jitter(b, t > .75 ? 0x4d7030 : b.rng() < .35 ? 0x9bb05c : 0x7f9a48, .2), dx = Math.cos(a) * r, dz = Math.sin(a) * r;
-  const lean = t > .5 ? Math.sign(v) * .1 : 0;
-  b.pushQuad(0, [x - dz * .55, y + .07, z + dx * .55 + lean], [x + dx, y + .02, z + dz + lean], [x + dz * .55, y + .05, z - dx * .55 + lean], [x - dx, y, z - dz + lean], c, [(b.rng() - .5) * .7, 1, lean * 6 + (b.rng() - .5) * .7]);
+});
+// Loose sprays on the rows beside the bare ground, where people stand close.
+for (let i = 0, made = 0; i < 9000 && made < 640; i++) {
+  const x = -20 + b.rng() * 46, line = rows[b.rng() * rows.length | 0], z = line(x), o = (b.rng() - .5) * .9;
+  if (Math.hypot(x, z) > RAD - 2 || bare(x, z, .9) || !bare(x, z, 3.2) && !inside(court, x * .82, z * .82)) continue;
+  made++; const y = ground(x, z + o) + .72, r = .16 + b.rng() * .15, a = b.rng() * 6.3, c = Math.cos(a) * r, s = Math.sin(a) * r;
+  b.pushQuad(0, [x - s * .6, y + .06, z + o + c * .6], [x + c, y - .02, z + o + s], [x + s * .6, y + .05, z + o - c * .6], [x - c, y - .03, z + o - s], jitter(b, b.rng() < .4 ? 0x7d9450 : 0x557234, .2), [.1, 1, .1]);
 }
 
-// Central stair: sleeper steps in the slope, then a timber flight to the deck.
-const wood = 0x8a6a4a, dark = 0x5c4632, sz0 = 15.2, sz1 = deck.z1, N = 58;
-const climb = z => { const t = Math.min(1, Math.max(0, (0 - z) / -sz1)); return Math.max(ground(0, z) + .36, mix(ground(0, 0) + .36, deck.y, t)); };
-for (let i = 0; i < N; i++) {
-  const z = mix(sz0, sz1, i / N), e = mix(sz0, sz1, (i + 1) / N), y = climb((z + e) / 2);
-  addBox(b, -1.3, 1.3, low(y - 1.3), y, e - .02, z, jitter(b, wood, .1));
-  addQuad(b, [-1.3, y + .006, z], [1.3, y + .006, z], [1.3, y + .006, z - .07], [-1.3, y + .006, z - .07], dark);
+// Bare earth, laid just above the terrain.
+const sand = 0xa58d68, lift = .13;
+for (let z = -14; z < 19; z += 1.65) for (let u = 0; u < 7; u++) {
+  const span = q => { const X = court.map((p, i) => { const n = court[(i + 1) % court.length]; return p[1] > q !== n[1] > q ? p[0] + (n[0] - p[0]) * (q - p[1]) / (n[1] - p[1]) : null; }).filter(v => v !== null); return X.length ? [Math.min(...X), Math.max(...X)] : null; };
+  const z0 = Math.max(z, -13.5), z1 = Math.min(z + 1.65, 18.3), A = span(z0), B = span(z1); if (!A || !B) continue;
+  const P = (S, q, t) => { const x = mix(S[0], S[1], t); return [x, ground(x, q) + lift, q]; };
+  addQuad(b, P(B, z1, u / 7), P(B, z1, (u + 1) / 7), P(A, z0, (u + 1) / 7), P(A, z0, u / 7), jitter(b, sand, .025));
 }
-for (const s of BOTH) {
-  const pts = [];
-  for (let i = 0; i <= 13; i++) { const z = mix(sz0 - .2, sz1 + .2, i / 13); pts.push([s * 1.32, climb(z), z]); }
-  pts.forEach(([x, y, z], i) => {
-    addStrut(b, [x, low(y - .7), z], [x, y + 1.02, z], .075, wood);
-    addPolyFrustum(b, { cx: x, cz: z, y0: y + 1.02, y1: y + 1.09, r0: .1, r1: .06, sides: 6, hex: dark });
-    if (i % 3 === 1) addBox(b, x - .09, x + .09, y + .72, y + .88, z - .09, z + .09, 0xe6cf9a, GLOW);
-    if (i) for (const h of [.5, .92]) {   // sagging rope
-      const [, y0, z0] = pts[i - 1], M = [x, (y + y0) / 2 + h - .09, (z + z0) / 2];
-      addStrut(b, [x, y0 + h, z0], M, .024, 0xb09a72); addStrut(b, M, [x, y + h, z], .024, 0xb09a72);
-    }
-  });
+for (const [[...L], w] of paths) for (let i = 1; i < L.length; i++) {
+  const [p, q] = [L[i - 1], L[i]], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.round(l / 2.2), nx = -(q[1] - p[1]) / l * w, nz = (q[0] - p[0]) / l * w;
+  for (let k = 0; k < n; k++) { const at = (t, s) => { const x = mix(p[0], q[0], t) + s * nx, z = mix(p[1], q[1], t) + s * nz; return [x, ground(x, z) + lift - .02, z]; }, e = k / n, g = (k + 1) / n;
+    for (const [s, t] of [[-1, 0], [0, 1]]) addQuad(b, at(e, t), at(g, t), at(g, s), at(e, s), jitter(b, 0x9c8663, .03)); }
 }
-
-// Viewing deck on braced timber posts, open towards the valley.
-const { x0, x1, z0, z1, y: D } = deck;
-for (let i = 0; i < 30; i++) { const x = mix(x0, x1, i / 30); addBox(b, x + .012, x + (x1 - x0) / 30 - .012, D - .07, D, z0, z1, jitter(b, 0x937252, .13), 0, { bottom: true }); }
-for (const z of [z0 + .12, (z0 + z1) / 2, z1 - .12]) addBox(b, x0, x1, D - .42, D - .07, z - .1, z + .1, dark, 0, { bottom: true });
-for (let i = 0; i < 5; i++) {
-  const x = mix(x0 + .2, x1 - .2, i / 4);
-  addBox(b, x - .08, x + .08, D - .3, D - .07, z0, z1, wood, 0, { bottom: true });
-  for (const z of [z0 + .3, (z0 + z1) / 2, z1 - .2]) {
-    const g = ground(x, z);
-    addBox(b, x - .13, x + .13, low(g - .8), D - .42, z - .13, z + .13, dark);
-    if (D - .7 > g + .2) addBox(b, x - .24, x + .24, low(g - .6), g + .16, z - .24, z + .24, 0x9b958a);
-  }
-  if (i) { const a = mix(x0 + .2, x1 - .2, (i - 1) / 4), g = ground(a, z1); addStrut(b, [a, g + .3, z1 - .2], [x, D - .45, z1 - .2], .05, wood); }
-}
-addBox(b, x0 - .04, x1 + .04, D - .34, D + .03, z1, z1 + .06, wood); addBox(b, x0 - .06, x0, D - .34, D + .03, z0, z1, wood); addBox(b, x1, x1 + .06, D - .34, D + .03, z0, z1, wood);
-const rail = (p, q) => {
-  const l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.round(l / 1.45), at = t => [mix(p[0], q[0], t), mix(p[1], q[1], t)];
-  const alongX = Math.abs(q[0] - p[0]) > .1, S = (t0, t1, a, c, w, hex) => {
-    const [ax, az] = at(t0), [cx, cz] = at(t1), X = [Math.min(ax, cx), Math.max(ax, cx)], Z = [Math.min(az, cz), Math.max(az, cz)];
-    addBox(b, X[0] - (alongX ? 0 : w), X[1] + (alongX ? 0 : w), a, c, Z[0] - (alongX ? w : 0), Z[1] + (alongX ? w : 0), hex, 0, { bottom: true });
-  };
-  S(0, 1, D + 1.1, D + 1.17, .09, 0x9b7a58); S(0, 1, D + .14, D + .21, .035, wood);
-  for (let i = 0; i <= n; i++) { const [x, z] = at(i / n); addBox(b, x - .06, x + .06, D, D + 1.1, z - .06, z + .06, wood); }
-  const v = Math.round(l / .19);
-  for (let i = 1; i < v; i++) { const [x, z] = at(i / v), w = .018; addQuad(b, ...(alongX ? [[x - w, D + .2, z], [x + w, D + .2, z], [x + w, D + 1.1, z], [x - w, D + 1.1, z]] : [[x, D + .2, z - w], [x, D + .2, z + w], [x, D + 1.1, z + w], [x, D + 1.1, z - w]]), 0x7b5e42); }
-};
-rail([x0 + .08, z1 - .08], [-1.4, z1 - .08]); rail([1.4, z1 - .08], [x1 - .08, z1 - .08]);
-rail([x0 + .08, z0 + .08], [x0 + .08, z1 - .08]); rail([x1 - .08, z0 + .08], [x1 - .08, z1 - .08]);
-rail([x0 + .08, z0 + .08], [-1.6, z0 + .08]); rail([1.6, z0 + .08], [x1 - .08, z0 + .08]);
-for (const s of BOTH) {   // benches, and a tilted view panel with no lettering
-  const x = s * 3.2;
-  for (let i = 0; i < 4; i++) addBox(b, x - 1.1, x + 1.1, D + .42, D + .47, -15.5 + i * .13, -15.4 + i * .13, jitter(b, 0xa07e5a, .1), 0, { bottom: true });
-  for (const k of BOTH) addBox(b, x + k * .85 - .05, x + k * .85 + .05, D, D + .42, -15.48, -15.02, 0x4b4d4c);
-  addQuad(b, [x - .7, D + 1.02, z1 - .75], [x + .7, D + 1.02, z1 - .75], [x + .7, D + 1.3, z1 - .28], [x - .7, D + 1.3, z1 - .28], 0x6f8272);
-  for (const k of BOTH) addStrut(b, [x + k * .5, D, z1 - .5], [x + k * .5, D + 1.14, z1 - .5], .035, 0x4b4d4c);
-}
-for (const x of [x0 + .5, x1 - .5]) for (const z of [z0 + .5, z1 - .5]) addPolyFrustum(b, { cx: x, cz: z, y0: D, y1: D + .34, r0: .07, r1: .07, sides: 6, hex: 0xe6cf9a, bucket: GLOW });
-
-// Cedar windbreak: straight trunks, dense narrow crowns of drooping sprays.
-function cedar(x, z, h, R) {
-  const g = ground(x, z), base = g + h * .17, bark = 0x6b4a37, H = g + h;
-  addPolyFrustum(b, { cx: x, cz: z, y0: low(g - .8), y1: g + .7, r0: .46, r1: .3, sides: 7, hex: shade(bark, .8), capTop: false });
-  addPolyFrustum(b, { cx: x, cz: z, y0: g + .7, y1: H - h * .3, r0: .3, r1: .16, sides: 7, hex: bark, altHex: shade(bark, .82), capTop: false });
-  const rad = t => R * Math.min(1, .62 + t * 2.4) * (1 - t) ** .72;
-  for (let i = 0; i < 4; i++) { const t = i / 4, u = (i + 1) / 4; addPolyFrustum(b, { cx: x, cz: z, y0: mix(base, H, t) + .3, y1: mix(base, H, u), r0: rad(t) * .7, r1: Math.max(.03, rad(u) * .62), sides: 7, hex: 0x2a4329, altHex: 0x34502f, capTop: false, capBot: i === 0 }); }
-  const L = 15; let a = b.rng() * 6;
-  for (let j = 0; j < L; j++) {
-    const t = j / L, y = mix(base, H - .5, t), n = Math.max(4, Math.round(8 * (1 - t * .55)));
-    for (let i = 0; i < n; i++) {
-      a += 2.399; const r = rad(t) * (.78 + b.rng() * .42), w = (.42 + r * .24) * (.7 + b.rng() * .5), c = Math.cos(a), s = Math.sin(a), g0 = .62 + b.rng() * .5, jy = (b.rng() - .5) * .5;
-      const P = (d, e, up) => [x + c * d - s * e, y + up + jy, z + s * d + c * e];
-      const v = [P(r * .3, 0, .55), P(r * .72, w, -.12), P(r * .78, 0, .3), P(r * .72, -w, -.12), P(r * 1.04, 0, -.5 - r * .12)];
-      const N = [c * .55, .75, s * .55];
-      b.pushIndexedMesh(0, v, v.map((_, k) => k === 1 ? [N[0] - s * .4, .6, N[2] + c * .4] : k === 3 ? [N[0] + s * .4, .6, N[2] - c * .4] : N),
-        [0x2f4a29, 0x4c6b38, 0x587740, 0x4c6b38, 0x74904f].map(q => shade(q, g0)), [0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 3]);
-    }
-  }
-}
-for (const [x, z, h, R] of [[-18.3, -13.4, 15.6, 2.1], [-14.2, -17.2, 17.2, 2.2], [-20.9, -8.6, 14.2, 2], [-9.4, -20.4, 16.2, 2.1], [9.2, -20.2, 16.8, 2.1], [13.8, -17.6, 15.4, 2.1], [17.9, -13.6, 14.6, 2], [20.8, -8.8, 13.4, 1.9]]) cedar(x, z, h, R);
-await finishModel(b, id, { fine: 1 });
+// Sleeper steps and rope posts on the path that climbs from the valley.
+const wood = 0x7c5f43, dark = 0x54402f, up = paths[1][0];
+{ const walk = []; for (let i = 1; i < up.length; i++) for (let k = 0; k < 12; k++) walk.push([mix(up[i - 1][0], up[i][0], k / 12), mix(up[i - 1][1], up[i][1], k / 12)]);
+  for (const [x, z] of walk) { if (Math.hypot(x, z) > RAD) continue; const y = ground(x, z); addBox(b, x - 1.2, x + 1.2, y - .15, y + .24, z - .12, z + .12, jitter(b, wood, .12)); }
+  for (const s of BOTH) walk.filter((_, i) => i % 5 === 0).reduce((last, [x, z]) => { if (Math.hypot(x, z) > RAD) return last; const p = [x + s * 1.35, ground(x + s * 1.35, z), z]; addStrut(b, [p[0], p[1] - .3, z], [p[0], p[1] + 1, z], .06, dark); if (last) addStrut(b, [last[0], last[1] + .86, last[2]], [p[0], p[1] + .86, z], .025, 0xb09a72); return p; }, null); }
+// Low rail on the valley edge of the clearing.
+{ const E = [[-3.2, 17.9], [2, 16.4], [8.5, 13.8], [12.2, 10.2]].map(([x, z]) => [x, ground(x, z), z]);
+  for (let i = 1; i < E.length; i++) { const p = E[i - 1], q = E[i], n = 3; for (const h of [.55, 1]) addStrut(b, [p[0], p[1] + h, p[2]], [q[0], q[1] + h, q[2]], .05, wood); for (let k = i > 1 ? 1 : 0; k <= n; k++) { const x = mix(p[0], q[0], k / n), z = mix(p[2], q[2], k / n), y = mix(p[1], q[1], k / n); addBox(b, x - .07, x + .07, Math.min(y, ground(x, z)) - .3, y + 1.12, z - .07, z + .07, dark); } } }
+// Round planted rings, benches on levelled footings and the sign.
+for (const [x, z, r] of [[-2.2, -5.8, 1.2], [2.8, -.4, 1.4], [-1.4, 2.2, 1.1]]) { const y = ground(x, z); addPolyFrustum(b, { cx: x, cz: z, y0: y - .6, y1: y + .32, r0: r, r1: r * .96, sides: 10, hex: 0x8d8371 }); for (let k = 0; k < 3; k++) addBlob(b, { x: x + Math.cos(k * 2.1) * r * .4, y: y + .75, z: z + Math.sin(k * 2.1) * r * .4, rx: r * .55, ry: .55, rz: r * .5, midHex: 0x40592f, jit: .25, seed: k + 3 * r, sub: 0 }); }
+for (const [x, z] of [[4.2, 12.6], [-.6, 14.4], [8.6, 9.4]]) { const y = ground(x, z) + .1; for (let i = 0; i < 4; i++) addBox(b, x - 1.1, x + 1.1, y + .44, y + .5, z - .27 + i * .14, z - .16 + i * .14, jitter(b, 0x9a7a57, .1), 0, { bottom: true }); for (const k of BOTH) addBox(b, x + k * .8 - .07, x + k * .8 + .07, y - .8, y + .44, z - .24, z + .24, dark); }
+{ const x = -4.4, z = 12.6, y = ground(x, z), f = wallFrame('front', .09, x, z);
+  for (const k of BOTH) addStrut(b, [x + k * 1.55, y - .5, z], [x + k * 1.55, y + 2.5, z], .1, dark);
+  addBox(b, x - 1.8, x + 1.8, y + 1.45, y + 2.3, z - .08, z + .08, 0x6b4f37, 0, { bottom: true }); signText(b, f, '보성 녹차밭', 0, y + 1.66, .44, { d: .02, hex: 0xe8dcbd, gap: .14 }); addBox(b, x - 1.95, x + 1.95, y + 2.42, y + 2.5, z - .35, z + .35, dark, 0, { bottom: true }); }
+for (const [x, z] of [[-5.2, 16.6], [11.4, 6.4], [-8.2, -7.6]]) { const y = ground(x, z); addPolyFrustum(b, { cx: x, cz: z, y0: y - .3, y1: y + .7, r0: .09, r1: .09, sides: 6, hex: dark }); addPolyFrustum(b, { cx: x, cz: z, y0: y + .7, y1: y + .92, r0: .1, r1: .1, sides: 6, hex: 0xe6cf9a, bucket: GLOW }); }
+await finishModel(b, id, { fine: 1, quantum: .002 });

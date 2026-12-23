@@ -165,7 +165,7 @@ assert.equal(catalog.batch, 'reusable-kr-county-halls-5day-markets');
 assert.equal(catalog.testFile, 'tests/reusable-kr-county-halls-5day-markets.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'county-halls-5day-markets.json: landmarks must be an array');
 // Sites with their own model are checked by tests/leveled-landmarks.mjs.
-const own = Object.values(catalog.own || {});
+const own = Object.values({ ...catalog.own, ...catalog.standalone });
 assert.equal(catalog.landmarks.length + own.length, 17, `county-halls-5day-markets.json: expected 17 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));

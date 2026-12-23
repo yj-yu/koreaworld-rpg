@@ -1270,24 +1270,6 @@ export function prepareLandmarkMaterial(m, glass = /glass|glazing|curtainwall/i.
     };
     return;
   }
-  if (id === 'daejeon-station-ktx' && !m.name.endsWith('_glow')) {
-    m.userData.receiveShadow = true;
-    m.emissive.setRGB(.54,.5,.41);
-    m.onBeforeCompile = shader => {
-      const point = 'varying vec3 vConcourse;\n';
-      const hook = '#include <emissivemap_fragment>';
-      shader.vertexShader = point + shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nvConcourse = position * .004;');
-      shader.fragmentShader = point + shader.fragmentShader.replace(hook, hook + /* glsl */ `
-        float end = smoothstep(37.,50.,abs(vConcourse.x));
-        float window = .5 + .5 * cos(vConcourse.z*.637);
-        float apron = 1. - smoothstep(2.,10.,abs(vConcourse.y-5.));
-        float portico = 1. - smoothstep(4.,18.,length(vConcourse.xz-vec2(-87.,-11.)));
-        totalEmissiveRadiance *= diffuseColor.rgb * end * (.075+.48*apron*(.55+window)+.46*portico);
-      `);
-    };
-    return;
-  }
   if (id === 'gwangmyeong-ktx' && !m.name.endsWith('_glow')) {
     // Reflected concourse light on the steel and indirect pools between lamps.
     m.userData.receiveShadow = true;
