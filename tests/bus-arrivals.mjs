@@ -194,6 +194,25 @@ assert.ok(regionalQueue('전남') < average && average < regionalQueue('부산')
     assert.equal(waiting(service('101', 360, 1080), 18.5), 0);
     assert.equal(waiting(unknown, 18.5), 0);
     assert.equal(regionalQueue(null), average);
+
+    // At this quieter platform the event doubles two people to four,
+    // below the cap. It must not create demand on a closed service.
+    const quiet = readBus({
+      routes: [['101', 3, 10, 360, 1200, 'A', 'B', '0,1', 6]],
+      stops: [[-2, 4, 'A', '00001', '0', 24, 0, profile, profile], [-2, 304, 'B', '00002', '0']]
+    });
+    assert.equal(waiting(quiet, 8.5), 2);
+    const previous = globalThis.__game;
+    try {
+      globalThis.__game = { news: { crowd: () => 2 } };
+      assert.equal(waiting(quiet, 8.5), 4);
+      assert.equal(waiting(quiet, 18.5), 0);
+      assert.equal(waiting(quiet, 21), 0);
+      assert.ok(regionalQueue(null) > average);
+    } finally {
+      if (previous === undefined) delete globalThis.__game;
+      else globalThis.__game = previous;
+    }
   } finally { setBusStopHours(null); }
 }
 

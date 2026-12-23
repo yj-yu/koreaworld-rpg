@@ -1358,7 +1358,8 @@ export function busStopF(i, h) {
 }
 // Platform estimates and the stop profile both use OA-12913. Use one source
 // per queue. A measured zero or a closed service must stay at zero.
-function seoulWaitTarget(q, h, we, ev) {
+function seoulWaitTarget(q, h, we) {
+  const ev = evCrowd(q.x, q.z);
   const count = q.service?.queue;
   if (count != null) return Math.min(WAIT_SEOUL[1], Math.floor(count * ev + (q.hk % 100) / 100));
   const i = BS ? (q.bs ??= busStopAt(q.x, q.z)) : -1;
@@ -1417,9 +1418,8 @@ export function createShelterWait(riders, opt = {}) {
         q.service = data.platform(q.x, q.z, q.ux, q.uz, minute);
         for (const a of q.line) if (a._rd === 10 && !q.service?.active.some(r => r.route.no === a._waitNo)) chooseLine(q, a);
       }
-      const ev = evCrowd(q.x, q.z);
-      const want = opt.seoul ? seoulWaitTarget(q, h, !!ctx.we, ev)
-        : waitTarget(h, q.hk, !!ctx.we, ev, WAIT_PEAK * (q.bk ?? 1));
+      const want = opt.seoul ? seoulWaitTarget(q, h, !!ctx.we)
+        : waitTarget(h, q.hk, !!ctx.we, evCrowd(q.x, q.z), WAIT_PEAK * (q.bk ?? 1));
       if ((q.t -= dt) <= 0 && q.line.length < want) {
         q.t = 5 + (q.hk + stats.joined) % 5;
         // nobody is called over from the pavement to a median stop: they would walk through the traffic
