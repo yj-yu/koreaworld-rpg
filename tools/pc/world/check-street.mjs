@@ -25,13 +25,15 @@ import { encodeFrame } from './protocol.mjs';
 export async function checkFixtures() {
   const meta=JSON.parse(readFileSync(new URL('../../../public/data/traffic-meta.json',import.meta.url)));
   const g=buildShelterGeometry(meta);
-  const original=Array.from({length:9},()=>[]);
+  // Group the web vertices by their authored material, including the route map.
+  const original=[],routeMap=9;
   const {aKind,position,normal}=g.attributes;
   for(let i=0;i<position.count;i++) {
     const kind=aKind.getX(i);
     const rim=kind===6 && Math.abs(normal.getZ(i))<.1;
-    original[rim?0:kind].push(position.getX(i),position.getY(i),position.getZ(i));
+    (original[rim?0:kind]??=[]).push(position.getX(i),position.getY(i),position.getZ(i));
   }
+  assert.ok(original[routeMap]?.length,'Missing route map on the source shelter');
   const lenses=lampParts(meta,true).filter(p=>p[8]===2);
   assert.equal(lenses.length,2);
   assert.equal(lenses[0][5],-lenses[1][5]);
@@ -64,6 +66,12 @@ export async function checkFixtures() {
       for(const [i,node] of nodes.entries()){
         const prim=node.getMesh().listPrimitives()[0];
         const mat=prim.getMaterial(),coords=surfaceCoordinates(prim);
+        assert.ok(original[i]?.length,'Missing source vertices for '+node.getName());
+        if (i===routeMap) {
+          assert.equal(node.getName(),'canopy-routemap');
+          assert.equal(mat.getBaseColorTexture()?.getName(),'canopy-routemap');
+          assert.ok(mat.getEmissiveTexture()===mat.getBaseColorTexture(),'Missing illuminated route map');
+        }
         const blob=encodeMesh(node,prim,Boolean(mat.getBaseColorTexture()),coords,i===1);
         assert.equal(mat.getAlphaMode()==='BLEND',i===1);
         const emitted=prim.getAttribute('POSITION').getArray();
