@@ -2,13 +2,18 @@
   "id": "tongyeong-somaemuldo-lighthouse",
   "kind": "landmark",
   "name": "Somaemuldo Lighthouse, Tongyeong (통영 소매물도등대)",
-  "files": ["models/heroes/tongyeong-somaemuldo-lighthouse.glb"],
+  "files": [
+    "models/heroes/tongyeong-somaemuldo-lighthouse.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [128.547972, 34.619639],
-  "notes": "Original unplaced Blender exterior in meters, Y up, base centered at zero, round windows toward local +Z. Provisional WGS84 [128.547972, 34.619639] from https://typhoon-air.tistory.com/1124. Confirm base center, grade, window bearing and access before replacing the shared runtime proxy. Masan maritime office https://masan.mof.go.kr/ko/page.do?menuIdx=2400 and the site sign photographed 8 May 2021 at https://www.100mountain.co.kr/2026/02/tongyeong-somaemuldo.html give 13 m. The Academy lists 16 m (https://encykorea.aks.ac.kr/Article/E0069815). Applying 13 m to the finial is provisional. Estimated gallery diameters 4.96 and 3.96 m, window diameter 0.416 m and glazing setback 0.139 m. Compared the stepped collars and three recessed windows with the trail photo and the two galleries and red cap with https://masan.mof.go.kr/ko/board.do?bbsIdx=101866&menuIdx=2311. Blender reimport verified eight radial sections and twelve window edge pairs. Hidden base, rear, rails and lantern fittings are approximate. No site structures or active beacon. See audit/regional-landmarks/tongyeong-somaemuldo-lighthouse.md."
+  "origin": [
+    128.54809,
+    34.61977
+  ],
+  "notes": "Somaemuldo lighthouse on Deungdaeseom: white round concrete tower, 16 m (1917), two galleries, lantern now red: https://encykorea.aks.ac.kr/Article/E0069815 and https://ibiblio.org/lighthouse/krhans.htm (which gives 13 m). Machine house, yard wall, windows, solar panels and stairs are estimated."
 }

@@ -26,15 +26,15 @@ const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h 
 // - 코너 (ox..ox+3, oy..oy+3) 메타 픽셀: a<0.25 = 'bar'(프레임리스 찬넬 바), 0.25<=a<=0.72 = 'panel', a>0.72 = 'halo'
 // - 정면 아크릴(A>=thr) + 16-step Steep-Parallax + 2-step 이진 정밀 보정(계단 현상 0) + 낮 투영 그림자 + 밤 면발광/후광 LED
 const SG_VERT_PARS = `varying vec3 vSgW,vSgN;`;
-const SG_VERT_MAIN = `
+const SG_VERT_MAIN = /* glsl */ `
 vSgW=(modelMatrix*vec4(transformed,1.)).xyz;
 vSgN=normalize(mat3(modelMatrix)*objectNormal);`;
 
-const SG_FRAG_PARS = `
+const SG_FRAG_PARS = /* glsl */ `
 uniform vec2 uSgGrid,uSgDepth;
 varying vec3 vSgW,vSgN;`;
 
-const SG_FRAG_MAP = `
+const SG_FRAG_MAP = /* glsl */ `
 float sgRough=.46,sgMetal=.18;
 vec3 sgEm=vec3(0.),sgNrmW=vec3(0.);
 {
@@ -493,11 +493,30 @@ export function* planSignsGen(shops, ctx) {
   }
   if (!hasFaces) return [];
 
+  // Upper boards belong on the solid band around a floor line, not across the windows. Same rows and ground as the
+  // worker's facade (own.fl). Curtain walls and authored fronts keep the fixed heights.
+  const ground = new Map();
+  const bandTop = (f, h, fl) => {
+    const b = f[11], rows = b.fl, p = b.pts;
+    if (!H || !rows || b.glassLobby || f[19] !== undefined) return 0;
+    // Myeongdong 8-gil: its modelled shop fronts were fitted around the fixed heights.
+    if (b.x1 > 560 && b.x0 < 630 && b.z1 > 325 && b.z0 < 595) return 0;
+    let g = ground.get(b);
+    if (g === undefined) {
+      let cx = 0, cz = 0;
+      for (let i = 0; i < p.length; i += 2) { cx += p[i] * 2 / p.length; cz += p[i + 1] * 2 / p.length; }
+      ground.set(b, g = H(cx, cz));
+    }
+    const step = (f[5] - .9 - g) / rows;
+    if (!(step > 2.4 && step < 5)) return 0;
+    const k = Mmax(Math.ceil((f[3] + h * .5 + .05 - g) / step), Mrd((f[3] + 2.35 + h * .5 - g) / step)) + fl - 2;
+    return k < rows ? g + k * step + h * .5 : 0;
+  };
   const tryPlace = (f, tP, hwR, h, fl, pad, storeys, compact) => {
     const L = f[10], hw = Mmin(hwR, L * .42, L * .5 - pad);
     // Photographed upper signs straddle a floor line below the 90 cm coping.
     // A compact tenant panel stays on the shop fascia above the first row.
-    const yT = fl < 2 ? f[4] : compact ? f[4] + (fl - 1) * .8 : storeys ? f[2] + (f[5] - .9 - f[2]) * fl / storeys + h * .5 : f[3] + (fl === 2 ? 2.35 : 5.15) + h;
+    const yT = fl < 2 ? f[4] : compact ? f[4] + (fl - 1) * .8 : storeys ? f[2] + (f[5] - .9 - f[2]) * fl / storeys + h * .5 : bandTop(f, h, fl) || f[3] + (fl === 2 ? 2.35 : 5.15) + h;
     const yB = yT - h, occ = f[fl + 12] || (f[fl + 12] = []), lo = pad + hw, hi = L - lo;
     if ((compact && yB < f[2] + 2.6) || hw < .95 || lo > hi + 1e-4 || (fl < 2 ? yB < f[2] + 1.8 : f[5] < yT + .65)) return 0;
     // 후보: 원하는 자리 t0와 기존 간판 양옆. t0에 가까운 순으로 보되 정렬,배열 할당 없이 (프레임마다 GC 줄임)
@@ -735,11 +754,20 @@ export const setSignBrands = o => {
 const WIN_C = ['#fbf8f2', '#ffd43b', '#ff6b6b', '#fbf8f2', '#74c0fc', '#fbf8f2'];
 const NEON = /(노래|코인|PC|피씨|호프|포차|주점|모텔|클럽|펍|게임|당구|비어|맥주|BAR|Bar)/;
 const V_BG = ['#c92a2a', '#1c5fb8', '#f2efe6', '#e8590c', '#2b8a3e', '#5f3dc4', '#c2255c', '#f2efe6'];
+// 위층 판과 글자 색(추정). 흰 바탕이 가장 흔하고 약간 바랜 색.
+const FLEX = [['#e9e6dc', '#1b4685'], ['#e9e6dc', '#a32a2a'], ['#1f4f91', '#f4f1e8'], ['#e4e1d6', '#1d5c40'], ['#24603f', '#f4f1e8'], ['#e9e6dc', '#2a2c30'], ['#8f2a27', '#f4f1e8'], ['#d9b23c', '#2a2320'], ['#26303d', '#efe3c0']];
+// 채널 글자를 받치는 갈바 판과 글자 색(추정)
+const TRAY = [['#293643', '#f8f6f0'], ['#33291f', '#f6ecd6'], ['#d5d3cb', '#23303f'], ['#22392f', '#f8f6f0'], ['#3a3b3d', '#f8f6f0'], ['#d9d2c2', '#5a2320']];
 const TOP_RE = /(병원|호텔|웨딩홀|백화점|증권|컨벤션)$|^.{2,4}은행$/;
 
 function signStyle(it) {
   const [f, , hw, , yB, yT, fl, cat, name] = it;
   const br = it[10] || BRAND_STYLE[name];
+  // 추정: 외벽 띠에 붙는 위층 간판은 플렉스 판(알루미늄 테두리, 인쇄 글자). 유리 글자는 커튼월에만 둔다.
+  if (onBand(it) && cat !== 1 && cat !== 5 && !br && (hashStr(name) % 5) < 3) {
+    const [bg, face] = FLEX[(hashStr(name) >>> 5) % FLEX.length];
+    return { style: 'panel', flat: 1, bg, face, lt: false, accent: face, aspect: 1 };
+  }
   // 2,3층 유리창 글자(시트지 커팅 글씨): 학원,병원,카페,미용실 등 위층 가게 상당수가 판 없이 창에 글자만 붙임
   if ((fl === 2 || fl === 3) && cat !== 1 && cat !== 5 && !br) {
     const h = hashStr(name);
@@ -758,6 +786,7 @@ function signStyle(it) {
   const tone = cat === 2 ? h >>> 8 : h;
   const bg = style === 'halo' ? HALO_BG[tone % HALO_BG.length] : BG[+cg[tone % cg.length]];
   const lt = style === 'panel' && bg === '#ece6da';
+  if (style === 'bar' && !backedLetters(it)) { const [tray, ink] = TRAY[(h >>> 9) % TRAY.length]; return { style, bg: '#202630', tray, face: ink, lt: false, accent: ink, aspect: 1 }; }
   const face = style === 'halo' ? '#f4e8ce' : lt ? '#16523a' : style === 'bar' ? (cat === 2 ? '#eefaf4' : (h & 8) ? '#faf3e2' : '#f8f6f0') : '#f8f6f0';
   return { style, bg, face, lt, accent: rx ? '#12b886' : cat ? '#7aa2c8' : '#d4a359', aspect: (hw * 2) / Mmax(.3, yT - yB) };
 }
@@ -772,9 +801,16 @@ function backedLetters(it) {
   return it[0][11]?.glassLobby && signMount(it) > 0;
 }
 
+// Upper boards of an ordinary windowed wall (the worker gives such walls a row count).
+function onBand(it) {
+  const f = it[0];
+  return (it[6] === 2 || it[6] === 3) && f[11]?.fl > 0 && !f[11].glassLobby && f[19] === undefined;
+}
+
 export function countSignVerts(items) {
   let v = 0, i = 0;
   for (const it of items) {
+    if (it[6] === 5) { v += ARMS * 4; i += ARMS * 6; }
     let n = 0;
     for (const ch of it[8]) if (ch !== ' ') n++;
     if (it[6] === 5) { v += 24 + n * 8; i += 36 + n * 12; continue; }
@@ -785,8 +821,9 @@ export function countSignVerts(items) {
       continue;
     }
     if (sp?.ch) { n = 0; for (const ch of sp.ch) if (ch !== ' ') n++; }
-    const support = style === 'bar' && (backedLetters(it) ? 5 : 2);
-    const quads = (support || (sp ? 5 + (sp.s?.length || 0) + (sp.g?.length || 0) : 6)) + n * 3 + (pharmacy(it[7], it[8]) ? 2 : 0);
+    const { flat, tray } = signStyle(it);
+    const support = flat || style === 'bar' && (tray || backedLetters(it)) ? 5 : style === 'bar' && 2;
+    const quads = (support || (sp ? 5 + (sp.s?.length || 0) + (sp.g?.length || 0) : 6)) + n * (flat ? 1 : style === 'bar' && !tray ? 3 : 2) + (pharmacy(it[7], it[8]) ? 2 : 0);
     v += quads * 4; i += quads * 6;
   }
   return [v, i];
@@ -797,6 +834,13 @@ function finishQuad(B) {
   const I = B.idx, o = B.i;
   I[o] = v; I[o + 1] = v + 1; I[o + 2] = v + 2; I[o + 3] = v; I[o + 4] = v + 2; I[o + 5] = v + 3;
   B.v += 4; B.i += 6;
+}
+
+// The white patch of the atlas is 32 px wide. Boards that show their edge use the inner 30.
+const _fr = [0, 0, 0, 0], ALU = '#8b9094', ARMS = 6;
+function frameUv(atlas) {
+  atlas.solidUv(_su);
+  _fr[0] = _su[0] * 17 / 32; _fr[1] = _su[1] * 17 / 32; _fr[2] = _su[0] * 47 / 32; _fr[3] = _su[1] * 47 / 32;
 }
 
 // 사각형 1장(벽 법선 방향 평면): 중심(cx,cz), 오른쪽 r, 수평 오프셋 x0..x1, 높이 y0..y1, 깊이 d
@@ -815,7 +859,8 @@ function quad(B, cx, cz, nx, nz, d, x0, x1, y0, y1, u, col, em) {
 }
 
 // 판넬 상자 5면(앞,위,아래,좌,우). 뒷면은 외벽에 0.02m 묻힘
-function box(B, cx, cz, nx, nz, hw, yB, yT, frontD, col, side, em) {
+// framed: spreads the white cell over the front, from which the shader draws an aluminium edge (lettering.1.glsl)
+function box(B, cx, cz, nx, nz, hw, yB, yT, frontD, col, side, em, framed) {
   const rx = nz, rz = -nx, V = [frontD, -.02].flatMap(d => {
     const a = cx + nx * d, b = cz + nz * d;
     return [a - rx * hw, yB, b - rz * hw, a + rx * hw, yB, b + rz * hw, a + rx * hw, yT, b + rz * hw, a - rx * hw, yT, b - rz * hw];
@@ -828,28 +873,36 @@ function box(B, cx, cz, nx, nz, hw, yB, yT, frontD, col, side, em) {
       B.pos[pk] = V[vi]; B.pos[pk + 1] = V[vi + 1]; B.pos[pk + 2] = V[vi + 2];
       B.norm[pk] = q[4]; B.norm[pk + 1] = q[5]; B.norm[pk + 2] = q[6];
       B.col[pk] = c[0]; B.col[pk + 1] = c[1]; B.col[pk + 2] = c[2];
-      B.uv[v * 2 + k * 2] = _su[0]; B.uv[v * 2 + k * 2 + 1] = _su[1];
+      B.uv[v * 2 + k * 2] = framed && !fi ? _fr[k === 1 || k === 2 ? 2 : 0] : _su[0];
+      B.uv[v * 2 + k * 2 + 1] = framed && !fi ? _fr[k < 2 ? 3 : 1] : _su[1];
       B.em[v + k] = fi ? 0 : em;
     }
     finishQuad(B);
   }
 }
 
-// 돌출 세로 간판: 외벽에서 0.12m 띄워 직각으로 0.62m 내민 판, 글자는 위에서 아래로 양면
+// 돌출 세로 간판: 외벽에서 0.12m 띄워 직각으로 0.62m 내민 두께 17cm 등상자(치수 추정), 위아래 철물 두 개, 글자는 위에서 아래로 양면
 function bakeVertical(B, it, atlas) {
   const [f, t, , vh, yB, yT, , , name] = it, nx = f[6], nz = f[7], tx = f[8], tz = f[9];
   // Extend the back of a projecting panel to its support. Do not
   // change its lettering or the original shop position used for lookup.
   const mount = f[19] || 0;
-  const out = .12 + .31 + mount, cx = f[0] + tx * t + nx * out, cz = f[1] + tz * t + nz * out, th = .07;
-  atlas.solidUv(_su);
+  const out = .12 + .31 + mount, cx = f[0] + tx * t + nx * out, cz = f[1] + tz * t + nz * out, th = .17;
+  frameUv(atlas);
   // 세로 간판은 원색 판에 흰 글자(흰 판이면 빨간 글자)가 대부분이라 어두운 판 대신 원색표에서 고릅니다
   const br = BRAND_STYLE[name], h = hashStr(name), bg = br ? br[0] : V_BG[h % V_BG.length], wht = !br && bg === '#f2efe6';
   const bgC = lin(bg), faceC = lin(br ? br[1] : wht ? '#c92a2a' : '#fbf8f2');
   // box는 (법선 n', 반폭 축 r'=(n'z,-n'x))로 그리므로 n'=외벽 접선, r'=±외벽 법선이 됩니다
   box(B, cx - tx * (th * .5 - .02) - nx * mount / 2, cz - tz * (th * .5 - .02) - nz * mount / 2,
-    tx, tz, .31 + mount / 2, yB, yT, th - .02, bgC, lin(bg, .45), .5);
-  quad(B, cx, cz, -tx, -tz, th * .5, -.31, .31, yB, yT, _su, bgC, .5); // 뒷면(box는 5면만 그림)
+    tx, tz, .31 + mount / 2, yB, yT, th - .02, bgC, lin(ALU), .5, true);
+  // Two steel arms from the wall into the box, seen from both sides and from above.
+  const steel = lin('#4c5054'), ax = f[0] + tx * t + nx * .06, az = f[1] + tz * t + nz * .06;
+  for (const y of [yB + .16, yT - .22]) {
+    for (const s of [1, -1]) quad(B, ax, az, tx * s, tz * s, .03, -.07, .07, y, y + .06, _su, steel, 0);
+    // One plate across the wall carries each arm.
+    quad(B, ax - nx * .06, az - nz * .06, nx, nz, .012, -.1, .1, y - .06, y + .12, _su, steel, 0);
+  }
+  quad(B, cx, cz, -tx, -tz, th * .5, -.31, .31, yB, yT, _fr, bgC, .5); // 뒷면(box는 5면만 그림)
   const chars = [...name];
   if (!chars.length) return;
   const g = Mmin(.4, (vh - .3) / chars.length), q = g / .78;
@@ -894,7 +947,7 @@ export function bakeGlyphSign(B, it, atlas) {
   const mount = signMount(it);
   if (S.style === 'win') return bakeWindow(B, it, atlas, S, mount);
   const cx = f[0] + f[8] * t, cz = f[1] + f[9] * t, h = yT - yB, ym = (yB + yT) * .5;
-  atlas.solidUv(_su);
+  frameUv(atlas);
   const bar = S.style === 'bar', halo = S.style === 'halo';
   const frontD = mount + (halo ? .10 : .16);
   const bgC = lin(S.bg), faceC = lin(S.face), sideC = lin(S.face, .28);
@@ -905,15 +958,17 @@ export function bakeGlyphSign(B, it, atlas) {
       // Keep a continuous dark background between the window frames
       // and the rear letter layer, one centimetre ahead of this tray.
       box(B, cx, cz, nx, nz, hw, yB, yT, mount + .06, lin('#293643'), rail, 0);
+    } else if (S.tray) {
+      box(B, cx, cz, nx, nz, hw, yB, yT, mount + .075, lin(S.tray), lin(S.tray, .5), .12, true);
     } else {
       for (const y of [ym - h * .3, ym + h * .3])
         quad(B, cx, cz, nx, nz, mount + .03, -hw * .92, hw * .92, y - .025, y + .025, _su, rail, 0);
     }
   } else {
-    box(B, cx, cz, nx, nz, hw, yB, yT, frontD, bgC, lin(S.bg, .45), halo ? .12 : .45); // 밤엔 아크릴 판 전체가 뒤에서 켜진 듯(halo는 글자 뒤 후광만)
+    box(B, cx, cz, nx, nz, hw, yB, yT, frontD, bgC, sp || halo ? lin(S.bg, .45) : lin(ALU, .8), halo ? .12 : .45, !sp && !halo); // 밤엔 아크릴 판 전체가 뒤에서 켜진 듯(halo는 글자 뒤 후광만)
     // 브랜드 간판은 실제 간판의 가로 색 띠, 그 밖에는 하단 포인트 띠
     if (sp) for (const [a, b, c] of sp.s || []) quad(B, cx, cz, nx, nz, frontD + .004, -hw, hw, yB + h * a, yB + h * b, _su, lin(c), .45);
-    else quad(B, cx, cz, nx, nz, frontD + .004, -hw * .86, hw * .86, yB + h * .1, yB + h * .14, _su, lin(S.accent), .3);
+    else if (!S.flat) quad(B, cx, cz, nx, nz, frontD + .004, -hw * .86, hw * .86, yB + h * .1, yB + h * .14, _su, lin(S.accent), .3);
   }
   // 2) 약국 십자
   let x0 = -hw * .88, x1 = hw * .88;
@@ -933,14 +988,14 @@ export function bakeGlyphSign(B, it, atlas) {
   if (adv * lh > avail) { sx = Mmax(.62, avail / (adv * lh)); if (adv * lh * sx > avail) lh = avail / (adv * sx); }
   const q = lh / .78, lw = lh * sx;
   let pen = (x0 + x1) * .5 - adv * lw * .5 + gw * .5;
-  const yo = bar ? 0 : h * (sp?.y ?? .04);
+  const yo = bar || S.flat ? 0 : h * (sp?.y ?? .04);
   for (let i = 0; gs && i < sp.g.length; i++) {
     const s = atlas.glyph(sp.g[i][0]), gx = pen - gw;
     if (!s) continue;
     atlas.uv(s, _uv);
     quad(B, cx, cz, nx, nz, frontD + .02 + i * .003, gx, gx + gs, ym + yo - gs * .5, ym + yo + gs * .5, _uv, lin(sp.g[i][1]), .8);
   }
-  const fD = bar ? frontD : frontD + .045, layers = bar ? [fD, fD - .04, fD - .09] : [fD, fD - .016, fD - .032];
+  const fD = bar ? frontD : S.flat ? frontD + .006 : frontD + .045, layers = S.flat ? [fD] : S.tray ? [fD - .015, fD - .05] : bar ? [fD, fD - .04, fD - .09] : [fD, fD - .022]; // on a board the board hides the third layer
   const em = halo ? .3 : NEON.test(name) ? 2 : 1;
   for (let k = 0; k < chars.length; k++) {
     const s = slots[k], a = atlas.adv(s), cxk = pen + a * lw * .5;
@@ -950,8 +1005,9 @@ export function bakeGlyphSign(B, it, atlas) {
     const qx0 = cxk - q * sx * .5, qx1 = cxk + q * sx * .5, qy0 = ym - q * .5 + yo, qy1 = qy0 + q;
     const fc = sp?.co ? lin(sp.co[k]) : faceC, sc = sp?.co ? lin(sp.co[k], .28) : sideC;
     quad(B, cx, cz, nx, nz, layers[0], qx0, qx1, qy0, qy1, _uv, fc, em);
+    if (layers.length < 2) continue;
     quad(B, cx, cz, nx, nz, layers[1], qx0, qx1, qy0, qy1, _uv, sc, 0);
-    quad(B, cx, cz, nx, nz, layers[2], qx0, qx1, qy0 - .009, qy1 - .009, _uv, sc, 0);
+    if (layers.length > 2) quad(B, cx, cz, nx, nz, layers[2], qx0, qx1, qy0 - .009, qy1 - .009, _uv, sc, 0);
   }
 }
 

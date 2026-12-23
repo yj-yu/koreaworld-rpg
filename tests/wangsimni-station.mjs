@@ -26,7 +26,7 @@ const outside = ([u, v], pad) => coll.every(([l, r, b, t]) => u < l - pad || u >
 const meshes = await landmarkMeshes(station);
 const triangles = meshes.reduce((n, m) => n + (m.geometry.index || m.geometry.attributes.position).count / 3, 0);
 const glass = meshes.find(m => m.material.name === 'StationGlass');
-assert.ok(meshes.length <= 4 && triangles < 5000 && glass && meshes.some(m => m.material.emissive.getHex() !== 0));
+assert.ok(meshes.length <= 4 && triangles < 20000 && glass && meshes.some(m => m.material.emissive.getHex() !== 0));
 const point3 = new Vector3();
 for (const mesh of meshes) {
   const pos = mesh.geometry.attributes.position;

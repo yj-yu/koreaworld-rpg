@@ -1,0 +1,19 @@
+{
+  "id": "ruin-gyeongju-gameunsaji",
+  "kind": "landmark",
+  "name": "Gyeongju Gameunsa Site Twin Three-Story Pagodas (경주 감은사지 동서 삼층석탑)",
+  "files": [
+    "models/heroes/ruin-gyeongju-gameunsaji.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.477007,
+    35.74814
+  ],
+  "notes": "Pagoda height 13.4 m, 3.5 m iron rod, base struts 3 and 2, five eave corbels: https://encykorea.aks.ac.kr/Article/E0000807; twin pagoda plan and hall site: https://encykorea.aks.ac.kr/Article/E0000802. Pagoda spacing 38 m, stone widths, hall size, gate and corridor footings are estimated."
+}

@@ -10,7 +10,7 @@ import { buildTrain } from './metro-train.js';
 import { profiles } from './metro-profiles.js';
 import { createCrowd, footShadows } from './metro-passengers.js';
 import { entranceRoute, vestibule } from './metro-concourse.js';
-import { PLATFORM_SPAN } from './metro-path.js';
+import { BOX, PLATFORM_SPAN } from './metro-path.js';
 import { createTunnels, doorReach, doorway, removeTransfer, transferMesh, wayfinding } from './metro-tunnel.js';
 import { approachSteps, WALL } from './metro-transfer.js';
 import { tagFinish } from './metro-finish.js';
@@ -390,12 +390,12 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   // Stop the directional ribs at the warning surface, clear of the sill.
   const warning=edge-.914;
   tactile(0,y,(platform+warning-.18)/2,warning-.18-platform,true);
-  for(let i=-2;i<=2;i++) {
+  for(let i=-3;i<=3;i++) {
     const x=i*4.8;
     // A coach has doors every 9.6 m. Keep the warning strip continuous
     // between them without painting a boarding arrow under a window.
-    if(line.brand && Math.abs(i)===1) {
-      tactile(x+2.4,y,warning,2.7,false);
+    if(line.brand && i%2) {
+      if(i<3) tactile(x+2.4,y,warning,2.7,false);
       tactile(x,y,warning,2.1,false);
       continue;
     }
@@ -403,8 +403,8 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       [2.115,.016,.374,x,y+.01,edge-.513,0xb6b3a9]);
     const spot=face(building,'boarding',1.99,.283,x,y+.022,edge-.513);
     spot.panel.rotation.set(-Math.PI/2,Math.PI,0,'YXZ');
-    spot.paint(line.brand?String(2-i/2):['1-2','2-1','2-2','2-3','3-1'][i+2]);
-    if(i<2) tactile(x+2.4,y,warning,2.7,false);
+    spot.paint(line.brand?String(2-i/2):['1-1','1-2','2-1','2-2','2-3','3-1','3-2'][i+3]);
+    if(i<3) tactile(x+2.4,y,warning,2.7,false);
     for(const s of [-1,1]) {
       const u=x+s*1.264;
       shell.push([.277,.019,.287,u,y+.011,edge-1.289,steel],
@@ -413,7 +413,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
         [.047,.026,.016,u,y+.014,edge-1.21,ink]);
     }
   }
-  for(const side of [-1,1]) tactile(side*11.95,y,warning,2.6,false);
+  for(const side of [-1,1]) tactile(side*(WALL+15.45)/2,y,warning,WALL-15.45,false);
   const platformSign=line.brand && suspended(building,'platform',3.33,.57,0,y+2.78,platform+1.86,y+3.6,false);
   if(line.brand) {
     for(let i=-3;i<=3;i++) {
@@ -421,23 +421,23 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       shell.push([.17,.22,edge-platform,x,y+3.46,(edge+platform)/2,steel],
         [.084,.13,2.3,x,y+3.06,edge-1.1,steel,-.29]);
     }
-    shell.push([29.5,.16,.26,0,y+3.27,edge-.33,stripe]);
+    shell.push([2*WALL+2.3,.16,.26,0,y+3.27,edge-.33,stripe]);
   }
-  const bed=1.7+HALF_TRACKS;
-  shell.push([27,.05,.19,0,y,edge-.13,0xf7df84],[30.81,.17,bed,0,y-1.335,edge+bed/2,ink],
-    [30.81,.23,bed,0,y+3.87,edge+bed/2,ink]);
+  const bed=1.7+HALF_TRACKS, box=2*BOX+.01;
+  shell.push([2*WALL-.2,.05,.19,0,y,edge-.13,0xf7df84],[box,.17,bed,0,y-1.335,edge+bed/2,ink],
+    [box,.23,bed,0,y+3.87,edge+bed/2,ink]);
   // Continue the pair of railheads and sleepers through the station.
   const iron=[];
   for(const s of [-1,1]) {
     const z=edge+1.7+s*.72;
-    iron.push([30.81,.16,.064,0,y-1.07,z,0x565f66],[30.81,.045,.11,0,y-.986,z,0xc8cfd5]);
+    iron.push([box,.16,.064,0,y-1.07,z,0x565f66],[box,.045,.11,0,y-.986,z,0xc8cfd5]);
   }
-  for(let i=-11;i<=11;i++) iron.push([.23,.17,2.44,1.35*i,y-1.174,edge+1.7,0x615a54]);
+  for(let i=-13;i<=13;i++) iron.push([.23,.17,2.44,1.35*i,y-1.174,edge+1.7,0x615a54]);
   const rails=mesh(building,iron);
   rails.name='metro-station-rails';
-  const wall=mesh(building,[[31,5,.18,0,y+1.3,edge+4.23,0x303b45]]);
-  const daylight=mesh(building,[[31,1,.15,0,y-.12,edge+4.23,tile],
-    ...Array.from({length:9},(_,i)=>[.16,4.2,.19,(i-4)*3.8,y+1.75,edge+4.23,steel])]);
+  const wall=mesh(building,[[box+.19,5,.18,0,y+1.3,edge+4.23,0x303b45]]);
+  const daylight=mesh(building,[[box+.19,1,.15,0,y-.12,edge+4.23,tile],
+    ...Array.from({length:11},(_,i)=>[.16,4.2,.19,(i-5)*3.6,y+1.75,edge+4.23,steel])]);
   // A single nameplate above the bench. On an island both centre bays
   // are walk-throughs, so the furnishings move out by one column span.
   const furniture=new T.Group(), hydrant=new T.Group();
@@ -462,7 +462,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
 
   for (const s of [-1,1]) {
     const x=s>0 ? 4.8 : -9.6;
-    shell.push([31,.15,.09,0,y-1,edge+1.69+s*.72,steel]);
+    shell.push([box+.19,.15,.09,0,y-1,edge+1.69+s*.72,steel]);
     const parts=s>0 ? seats : shell;
     parts.push(
       [3.18,.094,.25,x,y+.31,platform+.46,0x3b4343],

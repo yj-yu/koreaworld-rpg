@@ -1,0 +1,19 @@
+{
+  "id": "station-city-andong",
+  "kind": "landmark",
+  "name": "Andong Train Station (안동역 역사)",
+  "files": [
+    "models/heroes/station-city-andong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6748745,
+    36.5745836
+  ],
+  "notes": "Glazed station hall with a broad curved roof in the hanok manner and two lower wings on the OpenStreetMap footprint beside the bus terminal (ODbL, 76.5 by 41 m). Opening in December 2020 after https://www.asiae.co.kr/en/article/2020121509484563460. Heights, roof shape, facade grid and the split into hall, wings and concourse are estimated."
+}

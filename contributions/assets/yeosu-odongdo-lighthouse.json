@@ -2,13 +2,18 @@
   "id": "yeosu-odongdo-lighthouse",
   "kind": "landmark",
   "name": "Odongdo Lighthouse, Yeosu (여수 오동도등대)",
-  "files": ["models/heroes/yeosu-odongdo-lighthouse.glb"],
+  "files": [
+    "models/heroes/yeosu-odongdo-lighthouse.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [127.767605, 34.744559],
-  "notes": "Unplaced original Blender exterior. Yeosu City's Odongdo Lighthouse pin [127.767605, 34.744559] and island view https://www.yeosu.go.kr/tour/travel/info_each_area?idx=625&mode=view are provisional for placement. The Yeosu maritime office https://yeosu.mof.go.kr/ko/page.do?menuIdx=3956 reports a 27 m white octagonal concrete tower rebuilt in 2002 with an external elevator. Its coarse position differs from the city pin. Confirm base center, grade and bearing before placement. The 27 m endpoint at the finial is assumed. Estimated 13.59 m by 9.55 m footprint envelope including lift, 17.70 m gallery soffit and 7.25 m lift offset. The office photo published 2026-02-19 https://www.newsis.com/view/NISX20260219_0003518620 shows the flared foot, four hooded windows and open support frame. Post-repair glazing, lift doors, rear openings and colors remain uncertain. Y-up meters, origin at tower foot, lift on local -X. Two renders and Blender rays on GLB reimport checked the octagon, gallery, lantern profile, hoods, frame gaps and upper link. See audit/regional-landmarks/yeosu-odongdo-lighthouse.md."
+  "origin": [
+    127.7676447,
+    34.7442796
+  ],
+  "notes": "Site: Centre of the round 8.2 m footprint mapped at 27 m high, the published tower height, 31 m from the city pin. Replaces a shared model 146 m away. The lift lobby facing the exhibition building (342 degrees) is estimated. Estimated, not surveyed. Original Blender exterior. Yeosu City's Odongdo Lighthouse pin [127.767605, 34.744559] and island view https://www.yeosu.go.kr/tour/travel/info_each_area?idx=625&mode=view are provisional for placement. The Yeosu maritime office https://yeosu.mof.go.kr/ko/page.do?menuIdx=3956 reports a 27 m white octagonal concrete tower rebuilt in 2002 with an external elevator. Its coarse position differs from the city pin. The 27 m endpoint at the finial is assumed. Estimated 13.59 m by 9.55 m footprint envelope including lift, 17.70 m gallery soffit and 7.25 m lift offset. The office photo published 2026-02-19 https://www.newsis.com/view/NISX20260219_0003518620 shows the flared foot, four hooded windows and open support frame. Post-repair glazing, lift doors, rear openings and colors remain uncertain. Y-up meters, origin at tower foot, lift on local -X. Two renders and Blender rays on GLB reimport checked the octagon, gallery, lantern profile, hoods, frame gaps and upper link. See audit/regional-landmarks/yeosu-odongdo-lighthouse.md."
 }

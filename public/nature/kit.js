@@ -1,0 +1,109 @@
+// Low triangle modelling kit and one shared mesh for the river, stream, park and hill details of Seoul (public/nature/*.js).
+//   sculpt() collects triangles with a colour each. The pool (naturePool) copies the finished sites near the player into ONE mesh, so all the
+//   modules together cost one draw call and one shadow draw. Shapes and sizes are estimates unless a module names a source.
+//   Colours are given as sRGB 0..1 triples and stored linear. Out of the main bundle.
+const { hypot, sin, cos, PI, max, min, floor } = Math;
+export const hash = (a, b, c = 0) => { let h = Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663) ^ Math.imul(c | 0, 83492791); h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = Math.imul(h ^ h >>> 12, 0x297a2d39); return ((h ^ h >>> 15) >>> 0) / 4294967296; };
+export const tint = (c, k) => c.map(v => max(0, min(1, v * k)));
+export const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = v => { const l = hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+
+// Every shape is placed through the current frame: at(x, y, z, yaw) moves the origin, +z is the way a piece faces, y up, metres.
+export function sculpt() {
+  let P = [], N = [], C = [], K = [], ox = 0, oy = 0, oz = 0, s = 0, c = 1, ground = 0, glow = 0;
+  const w = p => [ox + c * p[0] + s * p[2], oy + p[1], oz - s * p[0] + c * p[2]], wn = n => [c * n[0] + s * n[2], n[1], -s * n[0] + c * n[2]];
+  const S = {
+    get tris() { return P.length / 9; },
+    at(x, y, z, yaw = 0) { ox = x; oy = y; oz = z; s = sin(yaw); c = cos(yaw); return S; },
+    // flat things lying on the ground get the street light fill of the ground at night (ground 1); lamps and lit panels glow at night (glow 0..1)
+    mark(g = 0, l = 0) { ground = g; glow = l; return S; },
+    // counter clockwise seen from outside; n: normals per corner for smooth shading
+    tri(a, b, d, col, n = null) {
+      const f = n || (q => [q, q, q])(norm(cross(sub(b, a), sub(d, a))));
+      [a, b, d].forEach((p, i) => { P.push(...w(p)); N.push(...wn(f[i])); for (const v of col) C.push(v ** 2.2); K.push(ground, glow); });
+      return S;
+    },
+    quad(a, b, d, e, col, n = null) { S.tri(a, b, d, col, n && [n[0], n[1], n[2]]); return S.tri(a, d, e, col, n && [n[0], n[2], n[3]]); },
+    // box centred at x, z with its foot at y (12 triangles; bottom left out: 10). taper: top size as a share of the foot
+    box(x, y, z, sx, sy, sz, col, { taper = 1, bottom = false, yaw = 0, top = col } = {}) {
+      const a = sx / 2, b = sz / 2, cy = cos(yaw), si = sin(yaw), q = (u, h, v) => [x + cy * u + si * v, h, z - si * u + cy * v];
+      const f = [[-a, -b], [a, -b], [a, b], [-a, b]], lo = f.map(([u, v]) => q(u, y, v)), hi = f.map(([u, v]) => q(u * taper, y + sy, v * taper));
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; S.quad(lo[j], lo[i], hi[i], hi[j], col); }
+      S.quad(hi[3], hi[2], hi[1], hi[0], top); if (bottom) S.quad(lo[0], lo[1], lo[2], lo[3], col);
+      return S;
+    },
+    // round bar from a to b, smooth sides; caps: 1 closes the end at b, 2 both
+    bar(a, b, r0, r1, sides, col, caps = 0) {
+      const d = norm(sub(b, a)), u = norm(cross(d, Math.abs(d[1]) > .9 ? [1, 0, 0] : [0, 1, 0])), v = cross(d, u), ring = (p, r) => Array.from({ length: sides }, (_, i) => { const t = i / sides * 2 * PI, k = [0, 1, 2].map(j => u[j] * cos(t) + v[j] * sin(t)); return [[0, 1, 2].map(j => p[j] + k[j] * r), k]; });
+      const A = ring(a, r0), B = ring(b, r1);
+      for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; S.quad(A[i][0], A[j][0], B[j][0], B[i][0], col, [A[i][1], A[j][1], B[j][1], B[i][1]]); }
+      if (caps) for (let i = 1; i < sides - 1; i++) S.tri(B[0][0], B[i][0], B[i + 1][0], col);
+      if (caps > 1) for (let i = 1; i < sides - 1; i++) S.tri(A[0][0], A[i + 1][0], A[i][0], col);
+      return S;
+    },
+    // flat topped slab from an outline [[x, z], ...] (either direction), foot y0, top y1
+    slab(L, y0, y1, col, { top = col } = {}) {
+      let a = 0; for (let i = 0, n = L.length, j = n - 1; i < n; j = i++) a += L[j][0] * L[i][1] - L[i][0] * L[j][1];
+      const Q = a > 0 ? [...L].reverse() : L, n = Q.length; // counter clockwise seen from above
+      for (let i = 0; i < n; i++) { const p = Q[i], q = Q[(i + 1) % n]; S.quad([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], col); }
+      for (let i = 1; i < n - 1; i++) S.tri([Q[0][0], y1, Q[0][1]], [Q[i][0], y1, Q[i][1]], [Q[i + 1][0], y1, Q[i + 1][1]], top);
+      return S;
+    },
+    // boulder or shrub: rough ball (rows x sides), half sizes rx, ry, rz, rough 0..1, sunk: share of the height below y. smooth: round shading
+    rock(x, y, z, rx, ry, rz, col, { seed = 1, rough = .25, sunk = .3, sides = 7, rows = 3, smooth = false, top = col } = {}) {
+      const at = (i, j) => { const pole = i === 0 || i === rows + 1, t = i / (rows + 1) * PI, f = (j % sides) / sides * 2 * PI + (i & 1) * PI / sides, k = 1 - rough * hash(seed * 97 + i, pole ? 0 : j % sides, 5), n = [sin(t) * cos(f), cos(t), sin(t) * sin(f)]; return [[x + n[0] * rx * k, y + ry * (1 - 2 * sunk) + n[1] * ry * k, z + n[2] * rz * k], n]; };
+      for (let i = 0; i <= rows; i++) for (let j = 0; j < sides; j++) {
+        const o = (i & 1), a = at(i, j), b = at(i, j + 1), d = at(i + 1, j + (o ? 0 : 0)), e = at(i + 1, j + 1), cc = i < 1 ? top : col, T = (p, q, r) => S.tri(p[0], q[0], r[0], cc, smooth ? [p[1], q[1], r[1]] : null);
+        if (i < rows) o ? (T(a, b, e), i && T(a, e, d)) : (T(a, e, d), i && T(a, b, e)); else T(a, b, d);
+      }
+      return S;
+    },
+    // grass blade or leaf: one triangle, drawn from both sides by turning it twice (2 triangles)
+    blade(x, y, z, h, wd, yaw, lean, col) { const u = [cos(yaw) * wd / 2, -sin(yaw) * wd / 2], t = [x + sin(yaw) * lean, y + h, z + cos(yaw) * lean], a = [x - u[0], y, z - u[1]], b = [x + u[0], y, z + u[1]], n = [0, 1, 0]; S.tri(a, b, t, col, [n, n, n]); return S.tri(b, a, t, col, [n, n, n]); },
+    done() { const n = P.length / 3, o = { n, p: new Float32Array(P), v: new Int8Array(n * 4), c: new Uint8Array(n * 4), k: new Uint8Array(n * 4) }; for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { o.v[i * 4 + j] = Math.round(N[i * 3 + j] * 127); o.c[i * 4 + j] = Math.round(max(0, min(1, C[i * 3 + j])) * 255); } o.k[i * 4] = K[i * 2] * 255; o.k[i * 4 + 1] = K[i * 2 + 1] * 255; o.c[i * 4 + 3] = 255; } P = N = C = K = null; return o; },
+  };
+  return S;
+}
+
+const INK = `float ink = vInk.z > .5 ? texture2D(uNatInk, vInk.xy).r : 1.;
+#ifdef ALPHA_TO_COVERAGE
+if (vInk.z > .5) { diffuseColor.a = smoothstep(.085, .865, ink); if (diffuseColor.a == 0.) discard; }
+#else
+if (ink < .42) discard;
+#endif`;
+export const CAP = 30000, LOW = 15000; // corners: 10,000 triangles at most (20,000 with their shadow), 5,000 on low settings, nearest sites first
+export function naturePool(THREE, scene, wear = m => m, atlas = null) {
+  const BA = THREE.BufferAttribute, geo = new THREE.BufferGeometry(), U = { uNatFill: { value: new THREE.Color(0) }, uNatGlow: { value: 0 }, uNatInk: { value: atlas?.texture || null }, uNatV: { value: 1 } };
+  if (atlas) U.uNatV.value = atlas.vScale;
+  const at = { position: new BA(new Float32Array(CAP * 3), 3), normal: new BA(new Int8Array(CAP * 4), 4, true), color: new BA(new Uint8Array(CAP * 4), 4, true), aNat: new BA(new Uint8Array(CAP * 4), 4, true), aNatUv: new BA(new Uint16Array(CAP * 2), 2, true) };
+  for (const k in at) { at[k].usage = THREE.DynamicDrawUsage; geo.setAttribute(k, at[k]); }
+  geo.setDrawRange(0, 0); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+  const mat = wear(new THREE.MeshLambertMaterial({ vertexColors: true })), prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (s, r) => {
+    prev?.call(mat, s, r); Object.assign(s.uniforms, U);
+    s.vertexShader = 'attribute vec4 aNat;\nattribute vec2 aNatUv;\nuniform float uNatV;\nvarying vec2 vNat;\nvarying vec3 vInk;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNat = aNat.xy;\nvInk = vec3(aNatUv.x, aNatUv.y * uNatV, aNat.z);');
+    s.fragmentShader = 'varying vec2 vNat;\nvarying vec3 vInk;\nuniform sampler2D uNatInk;\nuniform vec3 uNatFill;\nuniform float uNatGlow;\n' + s.fragmentShader
+      .replace('#include <alphatest_fragment>', INK).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vNat.x * min(uNatFill / .17, vec3(1.)) + vNat.y * uNatGlow * 2.2);');
+  };
+  const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|nature-2';
+  const mesh = new THREE.Mesh(geo, mat); mesh.name = 'nature-details'; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false;
+  // letters are quads of the same mesh with the glyph sheet of the signs; their edges are smoothed by the multisampled screen where there is one
+  let first = true; mesh.onBeforeRender = r => { if (first) { first = false; if (atlas && r.getContextAttributes?.()?.antialias) { mat.alphaToCoverage = true; mat.needsUpdate = true; } } if (atlas) { atlas.upload?.(r); U.uNatV.value = atlas.vScale; U.uNatInk.value = atlas.texture; } };
+  let sig = '';
+  return {
+    mesh, U, get count() { return geo.drawRange.count; },
+    // parts: [{ id, g: done() result }], nearest first
+    show(parts, cap = CAP) {
+      const use = []; let n = 0; for (const p of parts) if (p.g.n && n + p.g.n <= cap) { use.push(p); n += p.g.n; }
+      const s = use.map(p => p.id).sort().join(); if (s === sig) return n; sig = s;
+      let o = 0, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (const { g } of use) { at.position.array.set(g.p, o * 3); at.normal.array.set(g.v, o * 4); at.color.array.set(g.c, o * 4); at.aNat.array.set(g.k, o * 4); if (g.u) at.aNatUv.array.set(g.u, o * 2); o += g.n; for (let i = 0; i < g.p.length; i++) { const v = g.p[i], j = i % 3; if (v < lo[j]) lo[j] = v; if (v > hi[j]) hi[j] = v; } }
+      for (const k in at) { at[k].clearUpdateRanges(); at[k].addUpdateRange(0, o * at[k].itemSize); at[k].needsUpdate = true; }
+      geo.setDrawRange(0, o); mesh.visible = o > 0;
+      if (o) { geo.boundingSphere.center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2); geo.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2; if (!mesh.parent) scene.add(mesh); }
+      return o;
+    },
+    dispose() { mesh.removeFromParent(); geo.dispose(); mat.dispose(); },
+  };
+}

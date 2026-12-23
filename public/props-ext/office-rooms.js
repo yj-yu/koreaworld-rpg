@@ -156,7 +156,10 @@ export function createOfficeRooms(T,scene,towers) {
           if(!result.done){pending=true; return;}
           entry.rooms=result.value; entry.it=null;
         }
-        for(const q of entry.rooms) submit(...q);
+        for(let i=0;i<entry.rooms.length;i++){
+          const q=entry.rooms[i];
+          submit(q[0],q[1],q[2],q[3],q[4],q[5],q[6]);
+        }
       });
     }
     const landmarks=nearby.slice();

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Verifies the 3 reusable Korean traditional market archetype GLBs, their CC-BY-SA-4.0 manifests,
-// the 24-site declarative placement catalog, and (once integrated) registration in world-static and landmarks-meta.
+// the 23-site declarative placement catalog, and (once integrated) registration in world-static and landmarks-meta.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { validateBytes } from 'gltf-validator';
@@ -110,9 +110,11 @@ for (const [id, spec] of Object.entries(SHARED_SPECS)) {
 
 // 2) Verify declarative placement catalog scripts/regional-landmarks/reusable/markets.json.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/markets.json');
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
 assert.equal(catalog.catalog, 'reusable-kr-markets');
 assert.equal(catalog.testFile, 'tests/reusable-kr-markets.mjs');
-assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length >= 24, `expected >= 24 sites, got ${catalog.landmarks?.length}`);
+assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length + own.length >= 22, `expected >= 22 sites, got ${catalog.landmarks?.length}`);
 
 const manifestOrigin = JSON.parse(readFileSync('public/chunks/manifest.json', 'utf8')).origin;
 const distM = (la1, lo1, la2, lo2) => Math.hypot((lo1 - lo2) * manifestOrigin.kx, (la2 - la1) * manifestOrigin.kz);

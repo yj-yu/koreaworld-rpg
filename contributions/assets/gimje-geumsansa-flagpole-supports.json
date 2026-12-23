@@ -2,13 +2,18 @@
   "id": "gimje-geumsansa-flagpole-supports",
   "kind": "landmark",
   "name": "Flagpole supports at Geumsansa Temple, Gimje (김제 금산사 당간지주)",
-  "files": ["models/heroes/gimje-geumsansa-flagpole-supports.glb"],
+  "files": [
+    "models/heroes/gimje-geumsansa-flagpole-supports.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [127.053057, 35.722115],
-  "notes": "Original Blender geometry, metres, +Y up, ground centre, broad approach +Z. Unplaced. Provisional KHS pin [127.053057, 35.722115] from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123500280000 needs site, grade and bearing validation. Gimje https://www.gimje.go.kr/town/index.gimje?menuCd=DOM_000002214003001008 reports 3.55 m posts, lower and middle footprints 3.90 x 3.10 and 2.50 x 1.90 m, upper slab 2.08 x 1.35 m in the summary, 2.10 x 1.40 x 0.39 m in prose. Used summary spans. Estimated lower rises 0.19 and 0.20 m, overall height 4.33 m, gap 0.56 m. Compared 2015 KHS views 1 to 3 and pin detail https://www.heritage.go.kr/unisearch/images/treasure/2021051108595300.jpg with https://encykorea.aks.ac.kr/Article/E0007800. Blender reimport rays verified paired descending crowns, open top slots, square middle and round lower recesses and eight panel depths. Socket dimensions, taper, relief, weathering and individual paving joints are estimates. See audit/regional-landmarks/gimje-geumsansa-flagpole-supports.md."
+  "origin": [
+    127.053057,
+    35.722115
+  ],
+  "notes": "Site: KHS locator, 23 m clear of the nearest mapped hall. The posts face each other north and south (AKS E0007800), set on the 22 degree grid of the mapped halls. Estimated, not surveyed. Original Blender geometry, metres, +Y up, ground centre, broad approach +Z. Provisional KHS pin [127.053057, 35.722115] from https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123500280000 needs site, grade and bearing validation. Gimje https://www.gimje.go.kr/town/index.gimje?menuCd=DOM_000002214003001008 reports 3.55 m posts, lower and middle footprints 3.90 x 3.10 and 2.50 x 1.90 m, upper slab 2.08 x 1.35 m in the summary, 2.10 x 1.40 x 0.39 m in prose. Used summary spans. Estimated lower rises 0.19 and 0.20 m, overall height 4.33 m, gap 0.56 m. Compared 2015 KHS views 1 to 3 and pin detail https://www.heritage.go.kr/unisearch/images/treasure/2021051108595300.jpg with https://encykorea.aks.ac.kr/Article/E0007800. Blender reimport rays verified paired descending crowns, open top slots, square middle and round lower recesses and eight panel depths. Socket dimensions, taper, relief, weathering and individual paving joints are estimates. See audit/regional-landmarks/gimje-geumsansa-flagpole-supports.md."
 }

@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { Scene, Ray, Vector3 } from 'three';
-import { buildHanRiverSystem, setHanRiverData } from '../src/hanriver.js';
+import { setHanRiverData } from '../src/hanriver.js';
+import { buildHanRiverSystem } from '../src/han-river-build.js';
 import { SEOUL_ORIGIN } from '../src/districts.js';
 import { crossings, tileApproach, approachPier } from '../public/props-ext/han-tracks.js';
 import { decodeTerrainTile, decodeChunk } from '../src/chunk-format.js';

@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-ganjeolgot-lighthouse",
+  "kind": "landmark",
+  "name": "Ulsan Ganjeolgot Lighthouse (울산 간절곶 등대)",
+  "files": [
+    "models/heroes/ulsan-ganjeolgot-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.360391,
+    35.359037
+  ],
+  "notes": "Footprint: OpenStreetMap contributors (ODbL). 17 m octagonal tower of 2001 with a grey roof and the 5 m old lantern on an octagonal base: https://ibiblio.org/lighthouse/krulsa.htm . Hall heights, the tower place on the hall, and the place, size and colours of the wish postbox (about 5 m high) are estimated."
+}

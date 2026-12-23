@@ -1,0 +1,19 @@
+{
+  "id": "obs-namhae-seolli-skywalk",
+  "kind": "landmark",
+  "name": "Namhae Seolli Skywalk Observatory (남해 설리 스카이워크 전망대)",
+  "files": [
+    "models/heroes/obs-namhae-seolli-skywalk.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.022782,
+    34.708329
+  ],
+  "notes": "Seolli Skywalk: 79 m long, 4.5 m wide, 43 m asymmetric cantilever about 36 m above the ground, triple laminated glass floor and a swing: https://www.telltrip.com/domestic-travel/sulli-skywalk-namhae-cantilever-sea-view/ and https://xn--ok0b236bp0a.com/place/22266 . Girder shape, round pier and platform, entrance house and the south-west bearing are estimated from the terrain. Moved 1.1 km from the open sea to the published address on the ridge."
+}

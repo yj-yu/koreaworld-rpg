@@ -15,6 +15,8 @@ Two staggered rows of circular spots, rolled lining and raised steel trim.
 The canopy and claret transom are an interpretation across the two dates.
 https://commons.wikimedia.org/wiki/File:Ydpsta04.jpg (paired strip lights and
 ribbed lining only, their location and dimensions here are estimates)
+The track elevation, both ends, stair bays, louvres, roof plant, entrances,
+hanging signs and east canopy are estimates in a common local idiom, not a survey.
 Blue station lettering is set in plain type. Upper heights, returns, east
 wing, supports and light positions are estimates. The light panel is original static artwork.
 """
@@ -69,14 +71,9 @@ def walls(outline):
 
 
 def building(outline, bottom, top, color):
-    # Boundary ordered clockwise in the u,v floor plan. Fan triangulation is
-    # not valid on the stepped railway footprint, use Blender's tessellator.
-    from mathutils import Vector, geometry
+    # Tops and bottoms meet the railway deck or the ground and are never seen.
     for p,w in walls(outline):
         p.panel(stone, 0,w,bottom,top,0,color)
-    for tri in geometry.tessellate_polygon([[Vector((x,z)) for x,z in outline]]):
-        for y,order,gain in ((top,tri[::-1],.87), (bottom,tri,.57)):
-            stone.add([world(outline[i][0],y,outline[i][1]) for i in order], color,gain)
 
 
 def fin(p, x, y, d, w, h, color):
@@ -87,6 +84,18 @@ def fin(p, x, y, d, w, h, color):
         metal.add([p(u,y,c),p(u,y,e),p(u,y+h,e),p(u,y+h,c)],color,.67)
 
 
+def mount(p, surface, x, y, z, w, h, d, color, *, post=False):
+    """Fixing against a wall: the hidden back and the two end faces are left out."""
+    a,b,e,c = x-w/2,x+w/2,z+d/2,z-d/2
+    p.panel(surface,a,b,y,y+h,e,color)
+    if post:
+        for u,near,far in ((a,c,e),(b,e,c)):
+            surface.add([p(u,y,near),p(u,y,far),p(u,y+h,far),p(u,y+h,near)],color,.83)
+        return
+    for v,near,far,gain in ((y,c,e,.64),(y+h,e,c,1.04)):
+        surface.add([p(a,v,near),p(b,v,near),p(b,v,far),p(a,v,far)],color,gain)
+
+
 def reflected(p, a, b, y, top, d, low, high):
     p.panel(glass,a,b,y,top,d,low)
     glass.colors[-4:] = [linear(c,k) for c,k in ((low,.71),(low,1),(high,1),(high,.92))]
@@ -95,7 +104,7 @@ def reflected(p, a, b, y, top, d, low, high):
 def curtain(p, x, y, w, h, d, nx, ny, *, lit=False, west=False):
     """Set glass back from the outer frame and split the coloured transoms."""
     pitch, rise = w/nx,h/ny
-    p.box(metal,x,y,d-.075,w+.12,h,.12,INK)
+    mount(p,metal,x,y,d-.075,w+.12,h,.12,INK)
     for i in range(nx):
         u = x-w*.5+i*pitch
         for j in range(ny):
@@ -138,9 +147,9 @@ def curtain(p, x, y, w, h, d, nx, ny, *, lit=False, west=False):
     fin(p,x+w/2,y,d,.093,h,RAIL)
     for j in range(ny):
         b = y+j*rise
-        p.box(metal,x,b,d+.057,w,.094,.17,RAIL)
-        p.box(metal,x,b+.72*rise,d+.055,w,.047,.092,INK)
-    p.box(metal,x,y+h-.12,d+.062,w,.14,.19,RAIL)
+        mount(p,metal,x,b,d+.057,w,.094,.17,RAIL)
+        mount(p,metal,x,b+.72*rise,d+.055,w,.047,.092,INK)
+    mount(p,metal,x,y+h-.12,d+.062,w,.14,.19,RAIL)
 
 
 def tile(p, w, base, top):
@@ -291,7 +300,7 @@ def concourse(u, v, w, text, columns):
     p = front(u,v)
     piers = [(u-x,v-z) for x,z in columns if abs(x-u) < w/2+1 and v-1 < z < 41]
     p.box(stone,0,5.0,-.8,w,4.29,2.04,STONE)
-    p.box(metal,0,5.0,-8,w,.19,14.7,0x626766)
+    p.box(stone,0,5.0,-8,w,.19,14.7,0xf0ece2)
     p.box(metal,0,4.87,-.32,w,.13,1.2,BRASS)
     p.box(warm,0,4.86,.28,w-.3,.076,.062,GLOW)
     # Cream tile lintel, with deep cut lines behind the original blue name.
@@ -307,13 +316,125 @@ def concourse(u, v, w, text, columns):
     # Long lines of downlights and exposed rafters above the open walk.
     for t in range(7):
         z = -.9-t*2.28
-        p.box(metal,0,4.81,z,w,.19,.18,0x4a5358)
+        mount(p,stone,0,4.81,z,w,.19,.18,0xa9afad)
+        p.panel(stone,w/2,-w/2,4.81,5.0,z-.09,0xa9afad,.9)
         for j in range(4):
             x = w*(j-1.5)/4
             if any(abs(x-px)<1.65 and abs(z-pz)<.82 for px,pz in piers):
                 continue
             p.box(warm,x,4.77,z,1.87,.07,.23,GLOW)
     undercroft(p,w,v,piers)
+    capitals(columns,u,v,w)
+
+
+def capitals(columns, u, v, w):
+    # The railway layer draws 90 cm square piers on the map axes. These drop
+    # panels stay in the 40 cm ceiling zone and hang from the lining, so they
+    # never float if a pier gives way to a road.
+    east = Plane(lambda x,y,z: (x,y,z))
+    for a,b in columns:
+        if abs(a-u) > w/2-1 or not v+16.4 < b < 39:
+            continue
+        x,_,z = world(a,0,b)
+        for y,h,size,color in ((8.99,.19,1.42,0x8f979a),(8.9,.09,1.22,RAIL)):
+            east.box(metal,x,y,z,size,h,size,color)
+        for sx,sz in ((1,0),(-1,0),(0,1),(0,-1)):
+            q = Plane(lambda x,y,z: (x,y,z),x+sx*.71,z+sz*.71,sz,-sx)
+            q.panel(warm,-.55,.55,9.03,9.08,.02,GLOW)
+
+
+def doorway(p, x, w, *, steps=False, label=None):
+    """Automatic glazed pair with side lights in a projecting steel portal."""
+    r = min(w*.40,1.72)
+    p.panel(glass,x-r,x+r,.45,2.94,.292,0x1d2c35)
+    for sign in (-1,1):
+        # Two sliding leaves, fixed side lights, rails and pull bars.
+        a,b = sorted((x+sign*.035,x+sign*r*.56))
+        reflected(p,a+.05,b-.05,.62,2.6,.33,0x49636d,0x8fa6ae)
+        p.panel(cool,a+.05,b-.05,2.61,2.67,.335,0xa9babd)
+        for u in (a+.025,b-.025):
+            fin(p,u,.47,.28,.05,2.17,RAIL)
+        p.box(metal,(a+b)/2,.47,.33,b-a,.14,.06,RAIL)
+        p.box(metal,x+sign*.13,1.02,.40,.035,.92,.05,CAP)
+        p.panel(metal,a+.05,b-.05,1.50,1.56,.338,CAP)
+        c,d = sorted((x+sign*r*.60,x+sign*r))
+        reflected(p,c+.03,d-.03,.55,2.72,.31,0x3c545f,0x7f969f)
+        p.box(metal,x+sign*(r+.09),-.9,.31,.18,4.22,.52,0xb9c1c3)
+    p.box(metal,x,2.70,.36,2*r,.17,.17,0x59656b)
+    p.box(stone,x,2.94,.52,2*r+.4,.38,.98,0x8d989c)
+    p.box(metal,x,3.32,.52,2*r+.52,.06,1.08,RAIL)
+    for i in (-1,1):
+        u = x+i*r*.5
+        cool.add([p(u-.32,2.935,.62),p(u+.32,2.935,.62),
+                  p(u+.32,2.935,.82),p(u-.32,2.935,.82)],CAP)
+    p.box(metal,x,.40,.36,2*r+.3,.07,.40,0xb3b0a8)
+    # The ground floor sits about 45 cm above the paving outside.
+    if steps:
+        p.box(stone,x,-1.1,.55,2*r+1.1,1.33,1.0,0xa9a59c)
+    p.box(stone,x,-1.1,.38,2*r+.8,1.51,.66,0xbcb7ad)
+    for y,d in ((.19,1.052),(.37,.712)):
+        if steps or d < 1:
+            p.panel(metal,x-r-.35,x+r+.35,y,y+.035,d,0xcab56a)
+    if label:
+        Plane(p,x).letters(cool,label,1.5,3.13,1.02,CAP)
+
+
+def corner(p, w):
+    """Stone quoins on the short, unglazed facets of the three plinths."""
+    y = .45
+    while y < 9.2:
+        p.panel(stone,0,w,y-.012,y+.012,.02,JOINT)
+        y += .84
+    for i in range(1,max(2,round(w/1.2))):
+        u = i*w/max(2,round(w/1.2))
+        p.panel(stone,u-.012,u+.012,.45,9.2,.024,JOINT)
+    p.box(stone,w/2,4.42,.095,w,.32,.39,CAP)
+    p.box(stone,w/2,.39,.06,w,.13,.24,BRASS)
+    if w > 1.8:
+        # A slim up and down wall lamp marks each corner.
+        p.box(metal,w/2,2.35,.12,.17,.62,.20,INK)
+        p.box(warm,w/2,2.29,.12,.12,.05,.14,GLOW)
+        p.box(warm,w/2,2.98,.12,.12,.05,.14,GLOW)
+
+
+def canopy(p, w):
+    """Shallow steel and glass canopy over the east passage, an estimate."""
+    n = 12
+    for i in range(n+1):
+        x = (i/n-.5)*w
+        # Tapered outriggers, both sides and the lower flange.
+        for u,flip in ((x-.05,1),(x+.05,-1)):
+            metal.add([p(u,7.42,.28),p(u,7.78,2.95),p(u,7.90,2.95),p(u,7.90,.28)][::flip],0x808b90)
+        metal.add([p(x-.05,7.42,.28),p(x+.05,7.42,.28),p(x+.05,7.78,2.95),p(x-.05,7.78,2.95)],0x707a7f)
+        if i == n:
+            continue
+        a,b = x+.06,x+w/n-.06
+        glass.add([p(a,7.915,.28),p(a,7.915,2.95),p(b,7.915,2.95),p(b,7.915,.28)][::-1],0x7f98a0)
+        glass.add([p(a,7.90,.28),p(a,7.90,2.95),p(b,7.90,2.95),p(b,7.90,.28)],0x93a9ae)
+        p.panel(stone,x-.013,x+.013,8.0,9.1,.25,JOINT)
+        if i%2:
+            c = (a+b)/2
+            p.box(metal,c,7.70,1.65,.5,.15,.5,INK)
+            cool.add([p(c-.19,7.69,1.46),p(c+.19,7.69,1.46),p(c+.19,7.69,1.84),p(c-.19,7.69,1.84)],CAP)
+    p.box(metal,0,7.74,3.0,w+.16,.24,.12,RAIL)
+    p.box(cool,0,7.70,2.98,w,.035,.06,0xd6ecee)
+    p.box(metal,0,7.86,.33,w+.16,.12,.14,RAIL)
+
+
+def wayfinding(p):
+    """Suspended direction boards. The lowest edge clears 3.8 m."""
+    for d,rows in ((-3.6,(("타는 곳 Tracks",-1),("맞이방",1))),(-12.6,(("타는 곳",-1),("나가는 곳",1)))):
+        for text,side in rows:
+            x = side*3.9
+            p.box(metal,x,3.86,d,6.1,.72,.2,0x20303c)
+            for u in (x-2.3,x+2.3):
+                p.box(metal,u,4.58,d,.06,.24,.06,RAIL)
+            # Yellow arrow field, white lettering. Same board on the far side.
+            for q in (Plane(p,x,d),Plane(p,x,d,-1))[:2 if d < -9 else 1]:
+                q.panel(stone,-2.97,-2.37,3.94,4.5,.106,0xf2b81e)
+                q.panel(metal,-2.70,-2.64,4.02,4.3,.112,INK)
+                metal.add([q(-2.85,4.24,.112),q(-2.49,4.24,.112),q(-2.67,4.44,.112)],INK)
+                Plane(q,.35).letters(cool,text,.43*len(text),4.22,.108,CAP)
 
 
 def vestibule(p, x, w, active):
@@ -343,6 +464,7 @@ def arcade():
         for p,w in walls(outline):
             p.box(stone,w/2,-2.39,.04,w,2.81,.12,0x70685e)
             if w<5:
+                corner(p,w)
                 continue
             # Set metal ribs between the window reveals. No invented shops.
             n = math.ceil(w/4.7)
@@ -350,12 +472,17 @@ def arcade():
             for i in range(n):
                 x = bay*(i+.5)
                 curtain(p,x,.45,bay-.38,3.76,.14,3,1,lit=True)
-                p.box(metal,x,.39,.19,bay-.26,.13,.38,BRASS)
-                p.box(warm,x,4.3,.22,bay-.33,.082,.1,GLOW)
-                p.box(stone,x-bay/2,-2.36,.095,.32,11.65,.26,STONE)
+                mount(p,metal,x,.39,.19,bay-.26,.13,.38,BRASS)
+                mount(p,warm,x,4.3,.22,bay-.33,.082,.1,GLOW)
+                mount(p,stone,x-bay/2,-2.36,.095,.32,11.65,.26,STONE,post=True)
                 reflected(p,x-bay*.42,x+bay*.42,5,8.74,.09,0x344856,0x617488)
                 if p.tx < -.68 or abs(p.tz) > .95:
                     vestibule(p,x,bay,(i+round(p.x))%3 != 0)
+                if n > 1 and i == n//2 and p.tx < -.68:
+                    doorway(p,x,bay,steps=True)
+                elif abs(p.tz) > .95 and p.x in (-59,-34,-11,10) and 7 < p.z+x*p.tz < 10.6:
+                    # The paving drops towards the tracks, so enter near the street.
+                    doorway(p,x,bay,label="맞이방")
             p.box(stone,w*.5,4.42,.095,w,.32,.39,CAP)
     tile = json.loads((ROOT / "public/rail/s_-2_1.json").read_text())
     deck = next(row for row in tile["h"]["-7,5"] if row[0][:2] == [-61841,57097])
@@ -368,6 +495,9 @@ def arcade():
     concourse(-46.5,6.68,25.02,"영등포역",columns)
     marquee(front(-46.5,6.68))
     concourse(-.5,.35,21.02,"영등포역",columns)
+    canopy(front(-.5,.35),20.4)
+    wayfinding(front(-46.5,6.68))
+    wayfinding(front(-.5,.35))
 
 
 def poster(p):
@@ -439,6 +569,238 @@ def poster(p):
     p.letters(cool,"SEOUL",1.6,23.98,2.33,CAP)
 
 
+ROOF = 37.16
+
+
+def inset(pts, d):
+    from shapely.geometry import Polygon
+    ring = list(Polygon(pts).buffer(-d,join_style=2).exterior.coords)[:-1]
+    # Keep the clockwise order that walls() expects.
+    area = sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(ring,ring[1:]+ring[:1]))
+    base = sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(pts,pts[1:]+pts[:1]))
+    return ring if area*base > 0 else ring[::-1]
+
+
+def cap(outline, y, surface, color, gain=1, holes=()):
+    """Upward facing slab. The tessellator does not keep one winding."""
+    from mathutils import Vector, geometry
+    loops = [outline,*holes]
+    flat = [q for loop in loops for q in loop]
+    for tri in geometry.tessellate_polygon([[Vector((x,z,0)) for x,z in loop] for loop in loops]):
+        a,b,c = (flat[i] for i in tri)
+        if (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]) > 0:
+            b,c = c,b
+        surface.add([world(q[0],y,q[1]) for q in (a,b,c)],color,gain)
+
+
+def parapet(pts):
+    inner = inset(pts,.38)
+    cap(pts,38.0,stone,CAP,.96,[inner])
+    cap(inner,ROOF,stone,0x7d8f80)
+    for p,w in walls(inner[::-1]):
+        p.panel(stone,0,w,ROOF,38,0,0xb4aa9c)
+        # Turned-up waterproofing at the foot of the wall.
+        p.panel(stone,0,w,ROOF,ROOF+.27,.02,0x6b7d70)
+
+
+def skin(p, a, b, y0, y1, tone=STONE, d=0):
+    """Ceramic cladding between openings, with thin set-out joints."""
+    if b-a < .02 or y1-y0 < .02:
+        return
+    p.panel(stone,a,b,y0,y1,d,tone)
+    n = max(1,round((b-a)/1.36))
+    for i in range(1,n):
+        u = a+(b-a)*i/n
+        p.panel(stone,u-.014,u+.014,y0,y1,d+.012,JOINT)
+    for j in range(math.ceil(y0/1.05),math.ceil(y1/1.05)):
+        if j*1.05-y0 > .15 and y1-j*1.05 > .15:
+            p.panel(stone,a,b,j*1.05-.012,j*1.05+.012,d+.014,JOINT)
+
+
+def recess(p, a, b, y0, y1, depth):
+    """Jambs, soffit and sill of an opening cut into the cladding."""
+    for pts,gain in (([(a,y0,0),(a,y0,-depth),(a,y1,-depth),(a,y1,0)],.66),
+                     ([(b,y0,-depth),(b,y0,0),(b,y1,0),(b,y1,-depth)],.72),
+                     ([(a,y1,-depth),(b,y1,-depth),(b,y1,0),(a,y1,0)],.48),
+                     ([(a,y0,0),(b,y0,0),(b,y0,-depth),(a,y0,-depth)],.95)):
+        stone.add([p(*q) for q in pts],STONE,gain)
+
+
+def ribbon(p, a, b, y, h, seed):
+    """Deep-set strip window: panes, blinds, mullions, transom and a sill."""
+    recess(p,a,b,y,y+h,.42)
+    n = max(2,round((b-a)/1.3))
+    step = (b-a)/n
+    lit = seed%5 == 1
+    for i in range(n):
+        u,k = a+i*step,(seed*7+i*5)%11
+        base = (0x4a636d,0x55707a,0x415a65)[k%3]
+        reflected(p,u,u+step,y,y+h*.70,-.40,base,0x8ea5b0)
+        reflected(p,u,u+step,y+h*.70,y+h,-.40,0x384f5b,0x748b97)
+        if lit:
+            p.panel(warm if k%3 else bounce,u+.05,u+step-.05,y+h*.34,y+h*.67,-.385,0x9a917c)
+        if k%4 < 2:
+            # Roller blinds stop at different heights.
+            p.panel(stone,u+.04,u+step-.04,y+h*(.38+.05*k),y+h*.97,-.375,0xcfc9bb,.8)
+        fin(p,u if i else u+.05,y,-.40,.07,h,RAIL)
+    fin(p,b-.05,y,-.40,.07,h,RAIL)
+    for v,t in ((y,.09),(y+h*.70,.06),(y+h-.09,.09)):
+        p.panel(metal,a,b,v,v+t,-.27,RAIL)
+    mount(p,metal,(a+b)/2,y-.09,.06,b-a+.24,.09,.26,0xa7adad)
+    p.panel(metal,a-.1,b+.1,y+h,y+h+.10,.03,0x8b9293)
+    # Rain streaks under the two ends of the sill.
+    for u in (a+.05,b-.35):
+        p.panel(stone,u,u+.30,y-.95,y-.09,.022,0xcfc1b1)
+        stone.colors[-4:] = [linear(STONE,1)]*2+[linear(STONE,.70)]*2
+
+
+def louvre(p, a, b, y, h, slats, depth=.30):
+    """Air intake with sloping blades over a dark plenum."""
+    recess(p,a,b,y,y+h,depth)
+    p.panel(metal,a,b,y,y+h,-depth,0x161b1e)
+    r = h/slats
+    for j in range(slats):
+        v = y+j*r
+        metal.add([p(a,v+.02,-.03),p(b,v+.02,-.03),p(b,v+r*.86,-depth+.03),p(a,v+r*.86,-depth+.03)],0x9aa1a1,.95)
+        p.panel(metal,a,b,v-.01,v+.035,-.028,0xb8bdbb)
+    for u in (a+.06,(a+b)/2,b-.06):
+        p.panel(metal,u-.05,u+.05,y,y+h,-.018,0x858d8e)
+
+
+def stairs(p, x, base, top):
+    """Projecting escape stair with the flights visible through its glazing."""
+    d,w = .95,4.5
+    for u0,u1,c0,c1 in ((x-w/2,x-w/2,0,d),(x+w/2,x+w/2,d,0)):
+        stone.add([p(u0,base,c0),p(u1,base,c1),p(u1,top,c1),p(u0,top,c0)],STONE,.84)
+    q = Plane(p,x,d)
+    g = 1.42
+    skin(q,-w/2,-g,base,top)
+    skin(q,g,w/2,base,top)
+    skin(q,-g,g,base,base+1.0)
+    skin(q,-g,g,top-1.1,top)
+    p.box(metal,x,top,d/2,w+.2,.16,d+.2,CAP)
+    lo,hi = base+1.0,top-1.1
+    n = round((hi-lo)/2.62)
+    r = (hi-lo)/n
+    recess(q,-g,g,lo,hi,.34)
+    q.panel(glass,-g,g,lo,hi,-.33,0x2b3f4a)
+    for j in range(n):
+        v = lo+j*r
+        reflected(q,-g,g,v+.24,v+r,-.32,0x42606b,0x86a0ab)
+        e = 1 if j%2 else -1
+        # Stringer and soffit of one flight, with a landing at the floor line.
+        poly = [q(-e*g,v+.12,-.30),q(e*g,v+r-.16,-.30),q(e*g,v+r+.05,-.30),q(-e*g,v+.36,-.30)]
+        metal.add(poly[::e],0xb9b7ad)
+        poly = [q(-e*g,v+1.1,-.29),q(e*g,v+r+.80,-.29),q(e*g,v+r+.85,-.29),q(-e*g,v+1.16,-.29)]
+        metal.add(poly[::e],0x7b8587)
+        if j%3 != 1:
+            q.panel(cool,-.55,.55,v+r-.20,v+r-.13,-.285,CAP)
+        q.panel(metal,-g,g,v-.05,v+.05,-.20,RAIL)
+    for u in (-g+.05,-g/3,g/3,g-.05):
+        fin(q,u,lo,-.32,.07,hi-lo,RAIL)
+
+
+def downpipe(p, x, y0, y1, d):
+    mount(p,metal,x,y0,d+.10,.17,y1-y0,.17,0x8a8f8c,post=True)
+    p.box(metal,x,y1,d+.12,.42,.34,.28,0x7d8380)
+    for k in range(1,5):
+        p.box(metal,x,y0+(y1-y0)*k/5,d+.07,.29,.06,.22,0x6a706e)
+
+
+def rear(p, w, edge):
+    """Track side and both ends, one structural bay at a time."""
+    # The railway deck runs on behind edges 18 and 19 up to 13.28 m.
+    end = edge == 17
+    layout = {17:"WWLW", 18:"WWLWWSWWWLWWSWW", 19:"WLW"}[edge]
+    pitch = w/len(layout)
+    base,low,attic = 13.33,16.55,34.15
+    rows = (17.05,22.55,28.05)
+    if end:
+        p.box(stone,w*.5,9.14,.028,w,4.36,.25,STONE)
+        tile(Plane(p,0,.125),w,9.21,13.4)
+    for i,kind in enumerate(layout):
+        a,b = i*pitch,(i+1)*pitch
+        x,l,r = (a+b)/2,a+.82,b-.82
+        seed = i*13+edge
+        if kind == "S":
+            skin(p,a,b,base,37.8)
+            stairs(p,x,base+.02,36.4)
+        else:
+            # Service level over the deck: doors, intakes and wall lamps.
+            skin(p,a,l,base,low); skin(p,r,b,base,low)
+            skin(p,l,r,low-.55,low)
+            if (i+edge)%3 == 0:
+                m = x+.9
+                louvre(p,l,m-.5,base+.75,low-.55-base-.75,7)
+                skin(p,l,m-.5,base,base+.75)
+                skin(p,m-.5,r,base,low-.55)
+                q = Plane(p,m+.75,.02)
+                q.panel(metal,-.85,.85,base+.02,base+2.32,.03,0x6f7b7f)
+                for u in (-.40,.40):
+                    q.panel(metal,u-.37,u+.37,base+.06,base+2.22,.05,0x93a0a2)
+                    q.panel(metal,u-.20,u+.20,base+.25,base+.75,.06,0x5d686c)
+                    q.box(metal,u*.22,base+1.02,.09,.04,.24,.07,INK)
+                q.box(metal,0,base+2.42,.38,2.0,.07,.78,0x737d80)
+                q.box(warm,0,base+2.62,.08,.42,.14,.14,GLOW)
+            else:
+                louvre(p,l,r,base+.75,low-.55-base-.75,7)
+                skin(p,l,r,base,base+.75)
+            openings = [(v,2.75) for v in rows]
+            y = low
+            for j,(v,h) in enumerate(openings):
+                skin(p,a,b,y,v)
+                skin(p,a,l,v,v+h); skin(p,r,b,v,v+h)
+                if kind == "L":
+                    louvre(p,l,r,v,h,8)
+                else:
+                    ribbon(p,l,r,v,h,seed+j*3)
+                y = v+h
+            skin(p,a,b,y,attic)
+            skin(p,a,l,attic,35.75); skin(p,r,b,attic,35.75)
+            louvre(p,l,r,attic,1.6,5)
+            skin(p,a,b,35.75,37.8)
+        if end:
+            # Same strip window at the deck fascia, on its outer face.
+            q = Plane(p,x,.16)
+            n = 5
+            step = (r-l)/n
+            for k in range(n):
+                u = l-x+k*step
+                reflected(q,u,u+step,10.77,12.9,.012,0x4a636d,0x8ea5b0)
+                fin(q,u,10.77,0,.07,2.13,RAIL)
+            fin(q,r-x,10.77,0,.07,2.13,RAIL)
+            for y in (10.70,12.87):
+                q.box(metal,0,y,.08,r-l+.2,.1,.2,RAIL)
+    # Pilasters tie the bays together. Downpipes run beside every third one.
+    for i in range(len(layout)+1):
+        x = min(max(i*pitch,.36),w-.36)
+        top = 36.55
+        p.panel(stone,x-.36,x+.36,base,top,.26,0xd9ccbc)
+        for u,c,e in ((x-.36,0,.26),(x+.36,.26,0)):
+            stone.add([p(u,base,c),p(u,base,e),p(u,top,e),p(u,top,c)],0xd9ccbc,.76)
+        for j in range(1,12):
+            p.panel(stone,x-.36,x+.36,base+2.1*j-.014,base+2.1*j+.014,.27,JOINT)
+        if i%3 == 1:
+            downpipe(p,x+.62,base,33.9,.0)
+    # Floor bands, cornice and coping run across the pilasters.
+    for y,h,d in ((low-.12,.24,.36),(33.55,.2,.34)):
+        p.box(stone,w/2,y,d/2,w,h,d,CAP)
+    p.box(stone,w/2,36.55,.24,w,.42,.52,CAP)
+    p.panel(stone,0,w,36.40,36.55,.27,JOINT)
+    p.box(stone,w*.5,37.81,.04,w,.19,.38,CAP)
+    if edge != 17:
+        # Foot of the wall where rain splashes back off the deck.
+        p.panel(stone,0,w,base,base+.42,.03,0x8d857b)
+    # Maintenance guard rail inside the coping.
+    n = round(w/2.4)
+    for i in range(n+1):
+        u = .4+(w-.8)*i/n
+        fin(p,u,38,-.24,.06,1.02,RAIL)
+        p.panel(metal,u+.03,u-.03,38,39.02,-.262,RAIL,.8)
+    for y in (38.5,39.0):
+        p.box(metal,w/2,y,-.19,w-.8,.05,.05,RAIL)
+
+
 def envelope():
     houses = json.loads((ROOT / "data/transit/rail-station-houses.json").read_text())["houses"]
     poly = next(b["P"] for b in houses if b["ck"] == "-13,11" and b["bi"] == 287)
@@ -451,27 +813,17 @@ def envelope():
     pts.append((-75.38,46.53))
     # The rail geometry is in a different streaming group. The new outer
     # fascia extends below and beyond its edges, not through the track space.
-    building(pts,13.33,38,STONE)
+    parapet(pts)
     for i,(p,w) in enumerate(walls(pts)):
+        if i in (17,18,19):
+            rear(p,w,i)
+            continue
+        p.panel(stone,0,w,13.33,38,0,STONE)
         p.box(stone,w*.5,9.14,.028,w,4.36,.25,STONE)
         p.box(stone,w*.5,37.81,.04,w,.19,.38,CAP)
         p.panel(stone,0,w,36.94,37.05,.053,JOINT)
         tile(p,w,9.21,37.78)
-        if i in (17,18,19):
-            # The side returns and platform-facing elevations have fewer bays.
-            count = max(1,round(w/8.4))
-            pitch = w/count
-            for j in range(count):
-                x = pitch*(j+.5)
-                for k in range(4):
-                    b = 11.3+k*6.35
-                    width = pitch*.62
-                    p.panel(glass,x-width*.5,x+width*.5,b,b+1.76,.22,0x4d6874)
-                    p.box(metal,x,b-.07,.21,width+.19,.13,.33,RAIL)
-                    p.panel(warm if (j*7+k)%5==0 else glass,x-width*.5,x-.08,b,b+1.39,.25,0x709097)
-                    p.box(metal,x,b,.25,.12,1.79,.14,INK)
-                p.panel(stone,x-.1,x+.1,34.35,37,.16,JOINT)
-        elif i in (0,1,2,3,4,6,7,8,9,11,12,13,15,16):
+        if i in (0,1,2,3,4,6,7,8,9,11,12,13,15,16):
             for j in range(5):
                 y = 10.3+j*5.34
                 p.panel(stone,0,w,y,y+.088,.17,JOINT)
@@ -541,21 +893,120 @@ def east_wing(pts):
         wing.box(warm,9.5,b-.13,.86,16.85,.077,.063,GLOW)
 
 
+def fan(p, x, y, z, r):
+    """Cowled axial fan: rim, dark throat, blades and guard bars."""
+    ring = [(math.cos(k*math.pi/5),math.sin(k*math.pi/5)) for k in range(10)]
+    for (a,b),(c,d) in zip(ring,ring[1:]+ring[:1]):
+        metal.add([p(x+r*c,y,z+r*d),p(x+r*a,y,z+r*b),p(x+r*a,y+.3,z+r*b),p(x+r*c,y+.3,z+r*d)],0xb4babb,.9)
+        metal.add([p(x+r*c,y+.3,z+r*d),p(x+r*a,y+.3,z+r*b),
+                   p(x+.86*r*a,y+.3,z+.86*r*b),p(x+.86*r*c,y+.3,z+.86*r*d)],0xcfd4d4)
+    metal.add([p(x+.86*r*a,y+.24,z+.86*r*b) for a,b in ring[::-1]],0x15191b)
+    for k in range(5):
+        t = k*math.pi*.4
+        metal.add([p(x,y+.26,z)]+[p(x+.8*r*math.cos(t+e),y+.26,z+.8*r*math.sin(t+e)) for e in (.5,0)],0x59636a)
+
+
+def chiller(p, x, z, w, d, h):
+    y = ROOF+.38
+    for u in (-w*.36,w*.36):
+        p.box(metal,x+u,ROOF,z,.2,.38,d*.92,0x5a6163)
+    p.box(metal,x,y,z,w,h,d,0xbdc3c2)
+    for side in (1,-1):
+        q = Plane(p,x,z,side)
+        for u in (-w*.25,w*.25):
+            q.panel(metal,u-w*.21,u+w*.21,y+.35,y+h-.2,d/2+.01,0x3b4447)
+            for j in range(4):
+                v = y+.42+j*(h-.62)/4
+                q.panel(metal,u-w*.21,u+w*.21,v,v+.09,d/2+.03,0x99a2a2)
+    for v in (-d*.24,d*.24):
+        fan(p,x,y+h,z+v,min(w*.42,d*.22))
+
+
+def pipes(p, a, b, z, y):
+    """Parallel insulated lines on low sleepers."""
+    for k,color in enumerate((0xc9cdca,0x8fa6b0,0xc7b08a)):
+        p.box(metal,(a+b)/2,y,z+k*.34,abs(b-a),.2,.2,color)
+    n = max(2,round(abs(b-a)/3.2))
+    for i in range(n+1):
+        p.box(metal,a+(b-a)*i/n,ROOF,z+.34,.12,y-ROOF,1.05,0x5a6163)
+
+
+def tank(p, x, z, w, d, h):
+    """Sectional panel water tank on a concrete pad."""
+    p.box(stone,x,ROOF,z,w+.5,.3,d+.5,0x9b978e)
+    p.box(metal,x,ROOF+.3,z,w,h,d,0xd9d6c4)
+    for tx,tz,ex,ez,width in ((1,0,0,d/2,w),(-1,0,0,-d/2,w),(0,1,-w/2,0,d),(0,-1,w/2,0,d)):
+        q = Plane(p,x+ex,z+ez,tx,tz)
+        for i in range(1,round(width)):
+            u = i*width/round(width)-width/2
+            q.panel(metal,u-.03,u+.03,ROOF+.3,ROOF+.3+h,.03,0xb4b09e)
+        for j in range(1,round(h)):
+            q.panel(metal,-width/2,width/2,ROOF+.27+j,ROOF+.33+j,.035,0xb4b09e)
+    p.box(metal,x+w/2-.6,ROOF+.3,z+d/2+.16,.42,h+.9,.05,0x858d8e)
+
+
 def roof():
+    deck = front(0,0)
+    # Membrane bays, paler service paths and drains.
+    for i in range(14):
+        u = 66-i*8.13
+        deck.box(stone,u,ROOF,-26.5,.10,.03,34,0x66786b)
+        if i < 13:
+            # Later repairs and foot traffic leave each membrane bay a little apart.
+            tone = (0x84938a,0x77897b,0x8b9a8d,0x7a8a80,0x82958a)[i*3%5]
+            for k in range(3):
+                a,b = -9.6-k*11.3,-20.7-k*11.3
+                stone.add([deck(u-7.98,ROOF+.012,a),deck(u-.15,ROOF+.012,a),
+                           deck(u-.15,ROOF+.012,b),deck(u-7.98,ROOF+.012,b)],tone,.94+.05*((i+k)%3))
+    for v in (17.2,24.2,40.6):
+        path = Plane(world,0,v)
+        stone.add([path(-68,ROOF+.03,-.55),path(-68,ROOF+.03,.55),path(40,ROOF+.03,.55),path(40,ROOF+.03,-.55)],0xa9aba2)
     for i,x in enumerate((-46,-7,26)):
         p = front(x,32)
         h = (4.0,4.81,3.84)[i]
-        p.box(stone,0,37.89,0,22,h,13,0xbaafa1)
-        p.box(metal,0,37.89+h,0,22.45,.2,13.35,RAIL)
+        top = 37.89+h
+        p.box(stone,0,ROOF,0,22,top-ROOF,13,0xc3b8a9)
+        p.box(metal,0,top,0,22.45,.2,13.35,RAIL)
+        stone.add([p(-10.9,top+.215,6.4),p(10.9,top+.215,6.4),p(10.9,top+.215,-6.4),p(-10.9,top+.215,-6.4)],0x7d8f80)
         for side in (1,-1):
-            p.box(metal,0,38.29,6.5*side,19,2.45,.14,INK)
-            for j in range(10):
-                p.box(metal,0,38.41+j*.23,6.6*side,19,.103,.16,RAIL)
-        for j in range(-3,4):
-            p.box(stone,j*3.2,37.95,11.8,2.78,1.74,3.41,0xa7adb1)
-            p.box(metal,j*3.2,39.68,11.8,2.54,.08,3.11,INK)
-            for k in range(4):
-                p.box(metal,j*3.2,39.7,10.6+.75*k,2.4,.11,.11,RAIL)
+            q = Plane(p,0,0,side)
+            q.panel(stone,-11,11,ROOF,ROOF+.3,6.52,0x6b7d70)
+            for u in range(-5,6):
+                q.panel(stone,u*2.05-.014,u*2.05+.014,ROOF+.3,top,6.515,JOINT)
+            # Louvre banks to one side, a steel door and lamp to the other.
+            for u in (-6.9,-1.6):
+                q.panel(metal,u-2.4,u+2.4,38.35,40.75,6.53,0x171c1f)
+                for j in range(8):
+                    v = 38.38+j*.3
+                    metal.add([q(u-2.4,v,6.68),q(u+2.4,v,6.68),q(u+2.4,v+.25,6.55),q(u-2.4,v+.25,6.55)],0x8d9698)
+                for k in (-2.4,0,2.4):
+                    q.box(metal,u+k,38.3,6.64,.10,2.5,.18,RAIL)
+            q.panel(metal,6.0,7.5,ROOF+.12,ROOF+2.35,6.53,0x5f6d72)
+            q.panel(metal,6.12,7.38,ROOF+.2,ROOF+2.25,6.55,0x8c9a9d)
+            q.box(metal,6.75,ROOF+2.5,6.85,2.0,.08,.75,0x737d80)
+            q.box(warm,6.75,ROOF+2.75,6.6,.4,.14,.14,GLOW)
+        for sign in (-1,1):
+            q = Plane(p,sign*11,0,0,-sign)
+            q.panel(stone,-6.5,6.5,ROOF,ROOF+.3,.02,0x6b7d70)
+            q.panel(metal,-2.6,2.6,38.5,40.4,.02,0x171c1f)
+            for j in range(6):
+                q.panel(metal,-2.6,2.6,38.52+j*.32,38.70+j*.32,.05,0x8d9698)
+        # Exhaust heads and a slender air terminal on each penthouse.
+        for u in (-7,-2.4,2.2):
+            p.box(metal,u,top+.2,1.5,.9,.55,.9,0xaab1b1)
+            p.box(metal,u,top+.75,1.5,1.25,.12,1.25,0xc4c9c8)
+        if i != 1:
+            p.box(metal,9.6,top+.2,-4.8,.07,43.5-top-.2,.07,0x9aa3a4)
+        for j in range(-2,3):
+            chiller(p,j*4.15,11.6,3.2,3.7,1.75)
+        pipes(p,-10.2,10.2,8.6,ROOF+.42)
+        # Lagged duct out of the penthouse, over the path to the plant row.
+        p.box(metal,9.75,ROOF+.75,8.7,1.15,1.0,4.4,0xc2c7c5)
+        for v in (7.3,8.5,9.7,10.8):
+            p.box(metal,9.75,ROOF+.70,v,1.29,1.1,.08,0x969e9d)
+    q = front(-26.2,33)
+    tank(q,2.1,0,5,4,2.8)
+    tank(front(9.6,34),0,0,4,4,2.8)
 
 
 def build(output):

@@ -1,0 +1,19 @@
+{
+  "id": "yeongdeok-changpomal-lighthouse",
+  "kind": "landmark",
+  "name": "Yeongdeok Changpomal Lighthouse (영덕 창포말등대)",
+  "files": [
+    "models/heroes/yeongdeok-changpomal-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.435051,
+    36.4274
+  ],
+  "notes": "Published: white round concrete tower, 12 m to the gallery, red round lantern, bronze snow crab claw that looks bluish by day, on the coast road at Sunrise Park (https://ibiblio.org/lighthouse/krulji.htm, https://www.kbmaeil.com/article/202402130384552, https://www.ktriptips.com/kor/tourspot/127710). Claw path and size, terrace, door and windows are estimated."
+}

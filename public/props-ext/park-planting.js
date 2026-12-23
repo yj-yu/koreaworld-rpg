@@ -415,7 +415,7 @@ export function createParkPlanting({ THREE }, scene) {
       if (wayD(x, z) < r + .12 || !inside(x, z)) return false;
       if (COVER) { if (!COVER[g.coverAt(x, z)]) return false; for (let k = 0; k < 4; k++) if (g.coverAt(x + (k === 0 ? 5 : k === 1 ? -5 : 0), z + (k === 2 ? 5 : k === 3 ? -5 : 0)) === 3) return false; } else if (g.coverAt(x, z) === 3) return false;
       if (river && !riverside(x, z, r)) return false;
-      if (coll.kindAt(x, z)) return false;
+      if (coll.kindAt(x, z) || (g.wadeAt?.(x, z, true) ?? null) !== null) return false; // the Cheonggyecheon plants its own banks
       at.x = x; at.z = z; return !coll.hits(at, r + .1);
     };
     const pl = planter({ free, H: (x, z) => g.heightAt(x, z), river, trees: river ? stand?.get(job.k) || [] : null });

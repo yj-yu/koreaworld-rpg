@@ -49,6 +49,10 @@
       ]
     }
   ],
+  "own": {
+    "ancient-andong-seokbinggo": "stone-icehouse-monument",
+    "ancient-gyeongju-seokbinggo": "stone-icehouse-monument"
+  },
   "landmarks": [
     {
       "category": "prehistoric-ancient-heritage",
@@ -750,134 +754,6 @@
       "i18n": {
         "광주 신창동 저습지 유적": "Gwangju Sinchangdong Wetland Archaeological Site",
         "광주 광산구": "Gwangsan-gu, Gwangju"
-      }
-    },
-    {
-      "category": "prehistoric-ancient-heritage",
-      "variant": "stone-icehouse-monument",
-      "hero": {
-        "id": "ancient-gyeongju-seokbinggo",
-        "name": "경주 월성 석빙고",
-        "gu": "경북 경주시",
-        "lat": 35.833143,
-        "lon": 129.223945,
-        "h": 9.79,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 59.35,
-      "meta": {
-        "id": "ancient-gyeongju-seokbinggo",
-        "r": 27,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-stone-icehouse-monument.glb",
-        "ry": -0.15,
-        "scale": 1.02,
-        "coll": [
-          [
-            -14.79,
-            1.53,
-            -11.73,
-            2.55,
-            6.53
-          ],
-          [
-            5.61,
-            14.79,
-            -9.69,
-            -0.51,
-            9.79
-          ],
-          [
-            -17.14,
-            17.14,
-            -14.38,
-            -13.26,
-            1.53
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.833143,
-        129.223945,
-        26,
-        "석빙고유적 경주 월성 석빙고"
-      ],
-      "i18n": {
-        "경주 월성 석빙고": "Gyeongju Wolseong Stone Icehouse",
-        "경북 경주시": "Gyeongju, Gyeongbuk"
-      }
-    },
-    {
-      "category": "prehistoric-ancient-heritage",
-      "variant": "stone-icehouse-monument",
-      "hero": {
-        "id": "ancient-andong-seokbinggo",
-        "name": "안동 석빙고",
-        "gu": "경북 안동시",
-        "lat": 36.575077,
-        "lon": 128.762686,
-        "h": 9.6,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 121.48,
-      "meta": {
-        "id": "ancient-andong-seokbinggo",
-        "r": 26,
-        "far": false,
-        "near": 1500,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-stone-icehouse-monument.glb",
-        "ry": -1.2,
-        "scale": 1,
-        "coll": [
-          [
-            -14.5,
-            1.5,
-            -11.5,
-            2.5,
-            6.4
-          ],
-          [
-            5.5,
-            14.5,
-            -9.5,
-            -0.5,
-            9.6
-          ],
-          [
-            -16.8,
-            16.8,
-            -14.1,
-            -13,
-            1.5
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.575077,
-        128.762686,
-        26,
-        "석빙고유적 안동 석빙고"
-      ],
-      "i18n": {
-        "안동 석빙고": "Andong Stone Icehouse",
-        "경북 안동시": "Andong, Gyeongbuk"
       }
     },
     {

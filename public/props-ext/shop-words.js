@@ -3,9 +3,10 @@
 //   Real shops come first: a bay already covered by a real sign gets nothing. Lobbies have no board (see the shop shader).
 //   The letters join the floor signs mesh, so they cost no draw call.
 import { sample } from './facade-relief.js';
-import { shopFronts, HEIGHT } from './shop-frames.js';
+import { shopFronts, HEIGHT, boardDepth } from './shop-frames.js';
 
 export const REACH = 150;
+export const STORE = [2.73, 3.43]; // half width and height of seoul-convenience-front.glb in metres
 const MIDDLE = 3.64, LETTER = .5; // metres above the foot of the shop front
 // Room picture -> words. The same order of shares as "Tenant unknown" in data/shaders/streamer-shaders/shop.1.1.glsl.
 export const ROOMS = [[.17, 8], [.29, 0], [.39, 9], [.45, 2], [.51, 6], [.55, 4], [.60, 7], [.65, 10], [.69, 11], [.72, 5]];
@@ -41,6 +42,16 @@ export function gap(a, b, taken) {
   return best;
 }
 
+// Convenience store fronts stand over the shop's own board. Their boards in the layout of the street signs' rects.
+export function storeFronts(mesh, px, pz) {
+  const out = [], M = mesh?.instanceMatrix?.array;
+  for (let i = 0; i < (M && mesh.count); i++) {
+    const at = i * 16, x = M[at + 12], y = M[at + 13], z = M[at + 14], sx = Math.hypot(M[at], M[at + 2]), sz = Math.hypot(M[at + 8], M[at + 10]);
+    if (Math.hypot(x - px, z - pz) < REACH + 12) out.push(x, z, y, y + STORE[1], STORE[0] * sx, M[at + 8] / sz, M[at + 10] / sz);
+  }
+  return out;
+}
+
 // write(x, z, nx, nz, distance, word, width, y, letter height, dark board)
 // porches: [x, z, radius] of main entrances. The bays there are the building's own doors, not shops.
 export function* shopWords(geometry, rects, px, pz, write, porches = []) {
@@ -64,17 +75,17 @@ export function* shopWords(geometry, rects, px, pz, write, porches = []) {
       const [t, free] = gap(i * width + .35, (i + 1) * width - .35, taken);
       if (free < 1.5 || free < (width - .7) * .8) continue; // a real sign already names this shop
       const near = Math.min(...porches.map(([a, b, r]) => Math.hypot(x + rx * t - a, z + rz * t - b) - r));
-      if (near < .5) { if (!door || near < door[0]) door = [near, t, free]; continue; }
+      if (near < .5) { if (!door || near < door[0]) door = [near, t, free, bay]; continue; }
       const pick = Math.floor(sample(seed, bay, 43) * words.length);
       const word = words.map((_, j) => words[(pick + j) % words.length]).find(w => !last.includes(w));
       if (!word) continue;
       last.push(word); if (last.length > 5) last.shift();
-      write(x + rx * t, z + rz * t, nx, nz, .05, word, Math.min(free, [...word].length * .62), y + MIDDLE * k, LETTER * k, sample(seed, bay, 19) < .88);
+      write(x + rx * t, z + rz * t, nx, nz, boardDepth(seed, bay) + .02, word, Math.min(free, [...word].length * .62), y + MIDDLE * k, LETTER * k, sample(seed, bay, 19) < .88);
       count++;
     }
     if (door) {
-      const [, t, free] = door;
-      write(x + rx * t, z + rz * t, nx, nz, .05, ENTRANCE, Math.min(free, 1.24), y + MIDDLE * k, LETTER * k, true);
+      const [, t, free, bay] = door;
+      write(x + rx * t, z + rz * t, nx, nz, boardDepth(seed, bay) + .02, ENTRANCE, Math.min(free, 1.24), y + MIDDLE * k, LETTER * k, true);
       count++;
     }
     yield;

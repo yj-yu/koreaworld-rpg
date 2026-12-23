@@ -2,13 +2,18 @@
   "id": "yeosu-baekyado-lighthouse",
   "kind": "landmark",
   "name": "Baekyado Lighthouse, Yeosu (여수 백야도등대)",
-  "files": ["models/heroes/yeosu-baekyado-lighthouse.glb"],
+  "files": [
+    "models/heroes/yeosu-baekyado-lighthouse.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [127.654306, 34.609083],
-  "notes": "Unplaced original Blender tower exterior. Provisional WGS84 [127.654306, 34.609083] and rectangular openings from the Yeosu maritime office (https://yeosu.mof.go.kr/ko/page.do?menuIdx=3963). Meters, Y up, base center at Y=0 and round windows facing local +Z. The 2006 round tower is reported as 24 m (https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0001675940). Applying that height to the high rim is an estimate. Estimated bounds 6.98 x 24.72 x 6.98 m including the rod, shaft diameter 4.16 m. The February 2021 post (https://leezzang.tistory.com/51) shows the inclined crown and glazed lantern. The 13 March 2026 path view (https://bkm2400.tistory.com/3469) shows five recessed round windows and stepped gallery support. Three Blender renders and 37 reimport rays check the profile and openings. Window spacing, 90 degree separation of rows, hidden elevations, equipment and finishes remain approximate. Verify center, grade and bearing before placement. See audit/regional-landmarks/yeosu-baekyado-lighthouse.md."
+  "origin": [
+    127.654306,
+    34.609083
+  ],
+  "notes": "Site: Yeosu maritime office position to a tenth of a second, about 3 m (127 39 15.5 E, 34 36 32.7 N). Round tower, window side estimated. Estimated, not surveyed. Original Blender tower exterior. Provisional WGS84 [127.654306, 34.609083] and rectangular openings from the Yeosu maritime office (https://yeosu.mof.go.kr/ko/page.do?menuIdx=3963). Meters, Y up, base center at Y=0 and round windows facing local +Z. The 2006 round tower is reported as 24 m (https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0001675940). Applying that height to the high rim is an estimate. Estimated bounds 6.98 x 24.72 x 6.98 m including the rod, shaft diameter 4.16 m. The February 2021 post (https://leezzang.tistory.com/51) shows the inclined crown and glazed lantern. The 13 March 2026 path view (https://bkm2400.tistory.com/3469) shows five recessed round windows and stepped gallery support. Three Blender renders and 37 reimport rays check the profile and openings. Window spacing, 90 degree separation of rows, hidden elevations, equipment and finishes remain approximate. See audit/regional-landmarks/yeosu-baekyado-lighthouse.md."
 }

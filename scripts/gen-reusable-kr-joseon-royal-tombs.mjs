@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { KHRMeshQuantization } from '@gltf-transform/extensions';
 import { templeName } from '../public/journey/bell-core.js';
+import { withoutOwn } from './lib/own-models.mjs';
 import {
   BUCKET,
   PALETTE,
@@ -1887,7 +1888,7 @@ async function main() {
     landmarks,
   };
   fs.mkdirSync(path.dirname(catalogPath), { recursive: true });
-  fs.writeFileSync(catalogPath, JSON.stringify(catalogDoc, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(catalogPath, JSON.stringify(withoutOwn(catalogDoc, catalogPath), null, 2) + '\n', 'utf8');
 
   console.log('[gen-reusable-kr-joseon-royal-tombs] Generated 3 reusable archetype GLBs:');
   console.table(archetypeCatalog.map(a => ({

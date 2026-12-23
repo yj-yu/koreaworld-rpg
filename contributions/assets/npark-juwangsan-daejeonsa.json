@@ -1,0 +1,19 @@
+{
+  "id": "npark-juwangsan-daejeonsa",
+  "kind": "landmark",
+  "name": "Juwangsan National Park Daejeonsa Entrance (주왕산 국립공원 대전사 탐방안내소)",
+  "files": [
+    "models/heroes/npark-juwangsan-daejeonsa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1460547,
+    36.3967785
+  ],
+  "notes": "Bogwangjeon hall of Daejeonsa on its OpenStreetMap footprint (ODbL): three by three bays, gabled roof, two bracket sets between columns and granite podium after https://encykorea.aks.ac.kr/Article/E0014719. Column spacing, heights, paint colours and podium height are estimated."
+}

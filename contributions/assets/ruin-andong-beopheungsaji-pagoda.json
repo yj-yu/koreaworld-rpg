@@ -1,0 +1,19 @@
+{
+  "id": "ruin-andong-beopheungsaji-pagoda",
+  "kind": "landmark",
+  "name": "Andong Beopheungsa Site Seven-Story Brick Pagoda (안동 법흥사지 칠층전탑)",
+  "files": [
+    "models/heroes/ruin-andong-beopheungsaji-pagoda.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.746392,
+    36.565975
+  ],
+  "notes": "Seven-storey grey brick pagoda, 17 m high with a granite relief base, south niche and corbel counts per storey after https://encykorea.aks.ac.kr/Article/E0034644. Storey widths, body heights, tile remnants, guard rail and sign are estimated."
+}

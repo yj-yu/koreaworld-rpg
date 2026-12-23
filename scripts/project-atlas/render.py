@@ -1,4 +1,5 @@
 """Run with python3 scripts/project-atlas/render.py after npm ci and Playwright Chromium setup.
+CHROMIUM_PATH chooses another browser.
 
 Render all placed landmark models north to south. The two WebPs, labels and
 publication counts are regenerated together. No game server is needed.
@@ -7,6 +8,7 @@ import base64
 from collections import Counter
 from hashlib import sha256
 import json
+import os
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -40,7 +42,7 @@ def local_file(route):
 
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(args=['--enable-unsafe-swiftshader', '--use-angle=swiftshader'])
+    browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None, args=['--enable-unsafe-swiftshader', '--use-angle=swiftshader'])
     page = browser.new_page()
     page.route('**/*', local_file)
     page.on('pageerror', lambda error: print(error, flush=True))

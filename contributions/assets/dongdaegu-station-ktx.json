@@ -1,0 +1,19 @@
+{
+  "id": "dongdaegu-station-ktx",
+  "kind": "landmark",
+  "name": "Dongdaegu Station KTX (동대구역 KTX 역사)",
+  "files": [
+    "models/heroes/dongdaegu-station-ktx.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.628897,
+    35.879474
+  ],
+  "notes": "Outline, curved plaza front and bearing from OpenStreetMap (ODbL). Hall height, roof curve, fork columns, glazing, the raised deck over the tracks (7.6 m) and rooflights are estimated. The place name is our own stroke drawing; no operator marks."
+}

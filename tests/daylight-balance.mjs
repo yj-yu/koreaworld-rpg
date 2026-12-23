@@ -27,7 +27,14 @@ assert.ok('showSunDisc' in sky.material.uniforms, 'Three Sky still has the sun d
 const doc = globalThis.document;
 globalThis.document = { getElementById: () => null };
 SkyProbe.prototype.fromScene = function (envScene) {
-  bakes.push(envScene.children.find(o => o.isSky).material.uniforms.showSunDisc.value);
+  const reflected = envScene.children.find(o => o.isSky).material.uniforms;
+  for (const name of ['sunPosition', 'time', 'cloudDensity', 'cloudCoverage', 'turbidity', 'rayleigh']) {
+    assert.ok(reflected[name]);
+    assert.equal(reflected[name], sky.material.uniforms[name], name + ' follows the visible sky between bakes');
+  }
+  assert.notEqual(reflected.showSunDisc, sky.material.uniforms.showSunDisc);
+  assert.notEqual(reflected.uCitySkyglow, sky.material.uniforms.uCitySkyglow);
+  bakes.push(reflected.showSunDisc.value);
   return { texture: {}, dispose() {} };
 };
 try {
@@ -67,6 +74,27 @@ try {
   env.setOvercast(1); const grey = light();
   env.setAltitude(0); assert.deepEqual(light(), grey, 'a grey sky looks the same from above');
   env.setOvercast(0); assert.deepEqual(light(), noon, 'back on the street');
+  // A quality switch at a fixed camera must not wait for a weather change.
+  const browser = globalThis.window;
+  globalThis.window = { devicePixelRatio: 1 };
+  renderer.shadowMap = { enabled: true };
+  renderer.setPixelRatio = () => {};
+  try {
+    env.setQuality('cinematic');
+    const film = light();
+    assert.ok(film[1] < noon[1] && film[1] > noon[1] * .75);
+    assert.ok(hemi.color.b > hemi.color.r, 'cool sky reaches the shaded street');
+    assert.deepEqual([film[0],film[2],film[3]], [noon[0],noon[2],noon[3]]);
+    env.setAltitude(180); assert.deepEqual(light(), was);
+    env.setAltitude(0); assert.deepEqual(light(), film);
+    env.setOvercast(1); assert.deepEqual(light(), grey);
+    env.setOvercast(0); assert.deepEqual(light(), film);
+    env.setQuality('high');
+    assert.deepEqual(light(), noon);
+    assert.deepEqual(fill(), clear, 'leaving cinematic restores the sky and ground tints');
+  } finally {
+    if (browser === undefined) delete globalThis.window; else globalThis.window = browser;
+  }
   // The 0.5 degree disc is smaller than one texel of the 128 px cube. Baked
   // into the probe it made ground light jump with the sun position.
   assert.equal(bakes.at(-1), 0, 'noon reflection probe has no sun disc');

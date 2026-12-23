@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-munsu-stadium",
+  "kind": "landmark",
+  "name": "Ulsan Munsu Football Stadium (울산 문수축구경기장)",
+  "files": [
+    "models/heroes/ulsan-munsu-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.2595,
+    35.5352
+  ],
+  "notes": "Footprint: OpenStreetMap contributors (ODbL). Name, seat count and opening year: https://en.wikipedia.org/wiki/Ulsan_Munsu_Football_Stadium . Roof and mast heights, the number of bays, tier steps, facade and seat colours are estimated."
+}

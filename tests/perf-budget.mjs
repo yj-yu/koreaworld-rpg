@@ -602,6 +602,8 @@ def measure_mobile(browser):
     try:
         load_game(page, touch=1, lowspec=1)
         page.wait_for_function("() => __game.mobile.enabled && __game.mobile.lowSpecActive")
+        # A slow runner makes the frame guard lower the resolution before the reading. This checks the low preset itself; tests/auto-resolution.mjs covers the guard.
+        page.evaluate("() => { if (__game.frameGuard) __game.frameGuard.sample = () => null; }")
         return page.evaluate("""async () => {
             const g = window.__game;
 """ + polling + """

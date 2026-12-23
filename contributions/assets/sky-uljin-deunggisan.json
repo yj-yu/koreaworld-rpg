@@ -1,0 +1,19 @@
+{
+  "id": "sky-uljin-deunggisan",
+  "kind": "landmark",
+  "name": "Uljin Deunggisan Skywalk (울진 등기산스카이워크)",
+  "files": [
+    "models/heroes/sky-uljin-deunggisan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.4652,
+    36.6805
+  ],
+  "notes": "Published figures (135 m long, 20 m high, 57 m of glass floor, https://www.ktriptips.com/kor/tourspot/2661441). Direction, piers, girder, stair tower and the Seonmyo and dragon figure are estimated; the link bridge to the park is not modelled."
+}

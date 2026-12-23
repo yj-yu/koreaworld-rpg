@@ -370,7 +370,7 @@ try {
     traffic.setSimTime(t);
     ims['traffic-light-lamps'].getColorAt(0, col);
     seenVeh.add(Math.round(col.r * 4) / 4);
-    seenPed.add(Math.round(col.g * 2) / 2);
+    seenPed.add(Math.round(col.g % 2 * 2) / 2); // above that, 2 x seconds left to cross
   }
   assert.ok(seenVeh.has(0) && seenVeh.has(0.25) && seenVeh.has(0.5) && seenVeh.has(0.75) && seenVeh.has(1), `Expected all 5 vehicle aspects, saw ${[...seenVeh]}`);
   assert.ok(seenPed.has(0) && seenPed.has(0.5) && seenPed.has(1), `Expected all 3 ped states (red/blinkOff/green), saw ${[...seenPed]}`);

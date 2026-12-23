@@ -1,0 +1,19 @@
+{
+  "id": "aqua-busan-haeundae",
+  "kind": "landmark",
+  "name": "Busan Haeundae Marine Aquarium Plaza (부산 해운대 해양아쿠아리움 광장)",
+  "files": [
+    "models/heroes/aqua-busan-haeundae.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.16098,
+    35.15938
+  ],
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Moved about 340 m west onto the round building and crescent wing mapped in OpenStreetMap (ODbL), taken to be the entrance of the underground aquarium. Outline and heights from the map. Estimated: glass drum, wave roof, portholes, doors, canopy and lighting."
+}

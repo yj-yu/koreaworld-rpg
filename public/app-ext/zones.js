@@ -455,7 +455,7 @@ function buildProceduralCampus(doc, O, fineTrees, loadModel) {
     inst.instanceMatrix.needsUpdate = inst.receiveShadow = true; group.add(inst); disp.push(inst);
   }
   if (plateSpec) { const p = makeGatePlateMesh(plateSpec, doc.colors?.main || '#14386b'); plateParent.add(p.mesh); disp.push(p.geo, p.mat, p.tex); }
-  return { node: group, footprints, updateDetail, dispose: () => { dead = true; disp.forEach(d => d.dispose()); } };
+  return { node: group, footprints, updateDetail, groundAt: sampleY, dispose: () => { dead = true; disp.forEach(d => d.dispose()); } };
 }
 
 const sampleHmGrid = (hm, lx, lz) => {
@@ -522,6 +522,15 @@ function createZoneManager(scene, zones, onStatus, opts = {}) {
     syncTx(e);
     const built = buildProceduralCampus(e.docCache, worldOrigin, !!opts.addTrees, f => getGltf().then(L => L.loadAsync(assetUrl(f))));
     e.procBuilt = built; procRoot.add(built.node);
+    const wet = (e.docCache.areas || []).filter(a => a.t === 'fountain');
+    if (wet.length) import(new URL('./fountains.js', import.meta.url).href).then(F => {
+      if (e.procBuilt !== built) return;
+      built.jets = wet.map(({ p }) => {
+        const ring = p.map((v, i) => i % 2 ? e.tx.oz + v * e.tx.sz : e.tx.ox + v * e.tx.sx);
+        let y = 0; for (let i = 0; i < ring.length; i += 2) y += built.groundAt(ring[i], ring[i + 1], p[i], p[i + 1]) * 2 / ring.length;
+        return F.jetField(THREE, procRoot, F.areaJets(ring, y + AREA_PAL.fountain[3]), 130);
+      });
+    }).catch(() => {});
     if (opts.addTrees) {
       const by = {};
       for (const [lx, lz, h, kind] of e.docCache.trees || []) if (kind) { const x = e.tx.ox + lx * e.tx.sx, z = e.tx.oz + lz * e.tx.sz; (by[kind] ||= []).push([x, heightAt(x, z), z, h]); }
@@ -602,7 +611,7 @@ function createZoneManager(scene, zones, onStatus, opts = {}) {
   }
 
   const unloadZone = e => {
-    if (e.procBuilt) { procRoot.remove(e.procBuilt.node); e.procBuilt.dispose(); e.procBuilt = null; e.lit = null; litVersion++; e.treeFree?.forEach(f => f()); e.treeFree = null; }
+    if (e.procBuilt) { e.procBuilt.jets?.forEach(f => f.dispose()); procRoot.remove(e.procBuilt.node); e.procBuilt.dispose(); e.procBuilt = null; e.lit = null; litVersion++; e.treeFree?.forEach(f => f()); e.treeFree = null; }
     if (e.root.children.length) { disposeObject3D(e.root); e.root.clear(); }
     if (!e.cfg.b?.length) rmFp(e.cfg.id);
     rmFp(e.cfg.id + '#m');
@@ -669,6 +678,7 @@ function createZoneManager(scene, zones, onStatus, opts = {}) {
         if (!e.started && d2 < e.radius * e.radius) loadZone(e);
         else if ((e.active || e.started) && d2 > e.unloadRadius * e.unloadRadius) unloadZone(e);
         e.procBuilt?.updateDetail?.(pos, lastCut);
+        e.procBuilt?.jets?.forEach(f => f.show(pos));
       }
     },
     setTod: p => { if (sharedAssets && p) sharedAssets.bldgMat.emissiveIntensity = p.wallGlow ?? 0; },

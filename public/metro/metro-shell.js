@@ -1,4 +1,5 @@
-import { railKit, toGeometry, curve } from '../props-ext/rail-kit.js';
+import { railKit, toGeometry, curve, label } from '../props-ext/rail-kit.js';
+import { pantograph } from '../props-ext/train-models.js';
 
 // Outside of the coach: domed roof, roof units, underframe, bogies and the
 // two cab ends. Kit space runs +z along the train and x across it. It is
@@ -8,10 +9,10 @@ const { sin, cos, min, max, abs, PI } = Math;
 const HW=1.51, EAVE=2.42, TOP=2.84, AXLE=-.6;
 
 // level: 'fine' beside the train, 'lite' far down the track, else normal.
-export function exterior(T,parent,{express,band,keyline},{metal,glass,lamps},level) {
+export function exterior(T,parent,{express,band,keyline,wire=true,number='20124'},{metal,glass,lamps},level) {
   const paint=hex=>{const c=new T.Color(hex);return [c.r,c.g,c.b,.5,0,0];};
   const ivory=paint(0xe4eaec), roof=paint(0xa9b4ba), steel=paint(0x8394a0), dark=paint(0x2b3338),
-    black=paint(0x14191e), iron=paint(0x4a555b), bright=paint(0xb9c3c8), livery=paint(band), key=paint(keyline), white=[1,1,1,.1,0,0];
+    black=paint(0x14191e), rubber=paint(0x33383c), iron=paint(0x3f474c), lid=paint(0x59646b), tyre=paint(0x5a524c), fold=paint(0x24282c), mark=paint(0x2a3238), bright=paint(0xb9c3c8), livery=paint(band), key=paint(keyline), white=[1,1,1,.1,0,0];
   // City lines carry their colour along the eaves as well as the belt.
   const eave=express?ivory:livery;
   const k=railKit({fine:level==='fine',lite:level==='lite'}), panes=railKit(), beams=railKit();
@@ -28,8 +29,8 @@ export function exterior(T,parent,{express,band,keyline},{metal,glass,lamps},lev
   function car(a,b,capA=true,capB=true) {
     const mid=(a+b)/2, len=b-a, ring=arch();
     k.grid([place(ring,b),place(ring,a)],(i,j)=>j<4||j>17?eave:roof);
-    if(capB) k.fan([...place(ring,b),[-HW+.02,EAVE-.1,b],[HW-.02,EAVE-.1,b]],ivory);
-    if(capA) k.fan([...place(ring,a),[-HW+.02,EAVE-.1,a],[HW-.02,EAVE-.1,a]].reverse(),ivory);
+    if(capB) k.fan([...place(ring,b),[-HW+.02,EAVE-.1,b],[HW-.02,EAVE-.1,b]],capB==='fold'?dark:ivory);
+    if(capA) k.fan([...place(ring,a),[-HW+.02,EAVE-.1,a],[HW-.02,EAVE-.1,a]].reverse(),capA==='fold'?dark:ivory);
     k.sides(()=>{
       k.tube([[HW+.005,EAVE-.005,a+.02],[HW+.005,EAVE-.005,b-.02]],.022,steel,8);
       if(!express) k.box(HW+.01,2.33,mid,.03,.12,len-.04,livery,.004);
@@ -62,10 +63,10 @@ export function exterior(T,parent,{express,band,keyline},{metal,glass,lamps},lev
         k.rod([1.13,-.73,-.5],[1.13,-.55,-.59],.05,dark,10);
         for(const e of [-1,1]) {
           k.box(1.03,AXLE,e,.2,.26,.3,dark,.05);
-          k.lathe([1.12,AXLE,e],[1,0,0],[[0,.125],[.035,.12],[.05,.07],[.05,0]],bright,18);
+          k.lathe([1.12,AXLE,e],[1,0,0],[[0,.125],[.035,.12],[.05,.07],[.05,0]],lid,18);
           for(const d of [-.24,.24]) k.lathe([1.02,-.66,e+d],[0,1,0],[[0,.045],[.02,.065],[.16,.065],[.18,.045]],iron,8);
           // Tyre, flange towards the track centre, web and hub.
-          k.lathe([.64,AXLE,e],[1,0,0],[[0,.4],[.06,.372],[.18,.366],[.13,.3],[.11,.16],[.18,0]],i=>i<2?bright:i===2?steel:dark,16,28);
+          k.lathe([.64,AXLE,e],[1,0,0],[[0,.4],[.06,.372],[.18,.366],[.13,.3],[.11,.16],[.18,0]],i=>i<2?bright:i===2?tyre:dark,16,28);
         }
       });
       for(const e of [-1,1]) {
@@ -82,7 +83,7 @@ export function exterior(T,parent,{express,band,keyline},{metal,glass,lamps},lev
       const n=max(2,Math.round(l/.62)), w=l/n;
       for(let i=0;i<n;i++) {
         const c=z-l/2+(i+.5)*w;
-        k.box(1.215,-.45,c,.03,.4,w-.07,steel,.012);
+        k.box(1.215,-.45,c,.03,.4,w-.07,lid,.012);
         if((i+kind)%2) louvres(1.232,-.45,c,w-.17,.3,6);
         else for(const y of [-.33,-.57]) k.box(1.24,y,c+w*.3,.03,.05,.07,bright,.01);
       }
@@ -103,15 +104,32 @@ export function exterior(T,parent,{express,band,keyline},{metal,glass,lamps},lev
       k.tube([[16.78,y0+.02],[17.45,y0+.02],[17.45,2.03],[16.78,2.03],[16.78,y0+.02]].map(([z,y])=>[HW+.002,y,z]),.024,black,8);
     });
   }
-  car(-6.92,6.92);
+  // Folded gangway between two cars: a rubber hoop that covers the end frames
+  // from the sill over the roof line, set in from the body sides.
+  function bellows(a,b) {
+    const n=level==='lite'?1:5, hoop=d=>[[1.5-d,-.12],[1.5-d,2.3],[1.42-d,2.55],[1.12-d,2.69-d],[-1.12+d,2.69-d],[-1.42+d,2.55],[-1.5+d,2.3],[-1.5+d,-.12]];
+    const rows=[];
+    for(let i=n;i>=0;i--) {
+      rows.push(place(hoop(0),a+(b-a)*i/n));
+      if(i && n>1) rows.push(place(hoop(.055),a+(b-a)*(i-.5)/n));
+    }
+    k.grid(rows,(i,j)=>j===3?rubber:fold,{crease:20});
+  }
+  car(-6.92,6.92,'fold','fold');
+  k.ends(()=>bellows(6.93,7.46));
+  // Single-arm pantograph on the middle car, up to the wire of metro-tunnel
+  // (3.57 m over the floor). Lines with a conductor rail have none.
+  if(wire) k.at({y:-.97},()=>pantograph(k,0,3.8,1,true,4.53));
   chest(0,2.6,0);
   k.ends(sz=>{
     // The first axle pair of each outer coach is shared by both ends.
-    car(7.47,express?17.5:17.12,true,false);
+    car(7.47,express?17.5:17.12,'fold',false);
     bogie(3); bogie(12);
     chest(8.74,2.4,sz>0?1:0); chest(14.75,2.3,0);
     k.sides(()=>k.lathe([.74,-.48,5.15],[0,0,1],[[0,0],[.02,.1],[.07,.16],[1.25,.16],[1.3,.1],[1.32,0]],steel,18));
     cabSide();
+    // Set number low on each side of the end cars (made up, no operator type).
+    k.sides(sx=>label(k,number,(u,v)=>[HW+.012,.29+v,16-sx*sz*u],.13,mark,{flip:sx*sz<0}));
     if(express) nose(sz); else cab();
     if(!express) coupler(17.75);
   });

@@ -169,6 +169,28 @@ assert.ok(nightC[1] > 0 && nightC[2] > 0 && dayC[2] === 0, `night shutters and t
 assert.equal(dayC[0], nightC[0], 'housing and doors unchanged by day');
 assert.equal(dayC[3], nightC[3], 'bikes unchanged by day');
 assert.ok(dayC[1] <= ph[2] && nightC[1] + nightC[2] <= ph[1], 'phase items only in their phase');
+
+// A bay whose shutter is down in the shop shader has no glass door, goods or tables in front of it, by day and by night.
+{
+  const { shuttered, shopFronts } = await import('../public/props-ext/shop-frames.js');
+  const { position, normal, uv } = ctxs[0].ctx.shop.attributes, bays = new Map();
+  for (const f of shopFronts(position.array, normal.array, uv.array, p.x, p.z, 400)) for (let i = 0; i < f[11]; i++) bays.set(`${Math.round((f[0] + f[2] * (i + .5) * f[8]) * 2)},${Math.round((f[1] + f[3] * (i + .5) * f[8]) * 2)}`, [f[12], f[9] + i * f[10]]);
+  const doors = layer.items.filter(it => kindOf(it) === 'door');
+  assert.ok(doors.length > 20 && doors.every(it => it.bay));
+  const known = new Set([...bays.values()].map(String));
+  assert.ok(doors.every(it => known.has(String(it.bay))), 'doors use the bay numbers of the shader');
+  const shown = () => { const m = new THREE.Matrix4(); let n = 0; for (let i = 0; i < layer.meshes[0].count; i++) { layer.meshes[0].getMatrixAt(i, m); n += m.determinant() < 0; } return n; };
+  const count = (night, rate) => doors.filter(it => !shuttered(...it.bay, 0, night, rate)).length;
+  streamer.relief = { night: { value: 0 } }; streamer.windowRates = [0, 0, 0, .93];
+  const seen = [];
+  for (const [night, rate] of [[0, .93], [1, .93], [1, .78]]) {
+    shopMat.emissiveIntensity = night ? 1.15 : .04; streamer.relief.night.value = night; streamer.windowRates[3] = rate;
+    layer.update(1 / 60, p);
+    seen.push(shown());
+    assert.equal(seen.at(-1), count(night, rate), `doors at night ${night}, rate ${rate}`);
+  }
+  assert.ok(seen[0] > seen[1] && seen[1] > seen[2], `later, more doors behind shutters: ${seen}`);
+}
 layer.dispose();
 assert.equal(scene.children.length, 0, 'dispose');
 

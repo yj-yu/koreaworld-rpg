@@ -1,0 +1,19 @@
+{
+  "id": "fort-mungyeong-juheulgwan",
+  "kind": "landmark",
+  "name": "Mungyeong Saejae Juheulgwan First Gate (문경새재 주흘관)",
+  "files": [
+    "models/heroes/fort-mungyeong-juheulgwan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.0752785,
+    36.7683786
+  ],
+  "notes": "First gate of Mungyeong Saejae on its OpenStreetMap footprint (ODbL). Arch 3.4 m wide, 3.6 m high and 5.4 m long, three by two bay pavilion, two side doors and a water gate after https://encykorea.aks.ac.kr/Article/E0019388. Only about 90 m of the wall is built; its steps follow the terrain data, and wall and pavilion heights and colours are estimated."
+}

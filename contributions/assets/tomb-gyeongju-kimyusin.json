@@ -1,0 +1,19 @@
+{
+  "id": "tomb-gyeongju-kimyusin",
+  "kind": "landmark",
+  "name": "Gyeongju Tomb of General Kim Yu-sin (경주 김유신묘)",
+  "files": [
+    "models/heroes/tomb-gyeongju-kimyusin.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.191472,
+    35.845141
+  ],
+  "notes": "Mound 30 m across, 95 cm guard stones alternating plain and zodiac slabs, paved ring, stone railing, 1710 stele: https://encykorea.aks.ac.kr/Article/E0010087. Mound height 7.5 m, railing, steles and facing are estimated."
+}

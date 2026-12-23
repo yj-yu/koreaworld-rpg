@@ -1,7 +1,7 @@
 // The boxes of public/props-ext/shop-frames.js must cover the bars that the shop shader paints.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bayBars, shopFronts, shuttered, shutShare } from '../public/props-ext/shop-frames.js';
+import { BOARD, bayBars, boardDepth, boardParts, isLobby, shopFronts, shuttered, shutShare } from '../public/props-ext/shop-frames.js';
 import { shutShare as spillShare } from '../src/shop-spill.js';
 
 // The painted layout. When it changes here, change bayBars with it.
@@ -41,4 +41,21 @@ let day = 0, night = 0;
 for (let bay = 0; bay < 4000; bay++) { day += shuttered(11, bay, 0, 0, .2); night += shuttered(11, bay, 0, 1, .86); if (shuttered(11, bay, 0, 0, .2)) assert.ok(shuttered(11, bay, 0, 1, .86)); }
 assert.ok(Math.abs(day / 4000 - .05) < .015, 'shuttered by day: ' + day);
 assert.ok(Math.abs(night / 4000 - (1 - (1 - shutShare(.86)) * .86)) < .04, 'shuttered at night: ' + night);
+// Boards: the painted layout again, then the boxes on it.
+const glsl = readFileSync(new URL('../data/shaders/streamer-shaders/shop.1.1.glsl', import.meta.url), 'utf8');
+for (const s of ['py=y-3.066,py0=.155,py1=.995', 'padX=max(.12,bayW*.026)', 'hR>=.72', 'h5<.18?vec3(.042,.048,.058)']) assert.ok(glsl.includes(s), 'shop shader changed: ' + s);
+let lamps = 0, empty = 0;
+for (let bay = 0; bay < 400; bay++) for (const width of [2.6, 4.5]) {
+  const free = boardParts(width, 9, bay), far = boardParts(width, 9, bay, [], false), signed = boardParts(width, 9, bay, [[.4, 2, 3.3, 4]]);
+  for (const [a, b, c, d, gap, depth, rgb] of [...free, ...signed]) assert.ok(a >= 0 && b <= width && c < d && d <= 4.2 && gap >= 0 && depth > 0 && gap + depth <= .81 && rgb.every(v => v > 0 && v < .5), 'part inside its bay');
+  assert.ok(far.length <= free.length && far.length <= 3);
+  // Real letters stand 5 cm or more off the wall between 3.3 and 4 m: nothing may be there.
+  assert.ok(!signed.some(p => p[2] < 4 && p[3] > 3.3), 'nothing over a real sign');
+  // Nothing hangs in the doorway or over the window.
+  assert.ok(!free.some(p => p[3] > .04 && p[2] < 2.98), 'window and door stay clear');
+  const board = free.find(p => p[2] === BOARD[0] && p[3] === BOARD[1]);
+  assert.equal(!board, isLobby(9, bay));
+  if (board) { empty++; assert.ok(board[5] >= .1 && board[5] <= .18 && board[5] === boardDepth(9, bay)); if (free.some(p => p[4] > .3)) lamps++; }
+}
+assert.ok(lamps / empty > .2 && lamps / empty < .55, 'lamps over some boards: ' + lamps / empty);
 console.log('shop frames: bars match the painted front, closed shops ' + (day / 40).toFixed(1) + '% by day, ' + (night / 40).toFixed(1) + '% at night');

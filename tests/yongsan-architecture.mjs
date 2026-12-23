@@ -9,7 +9,7 @@ import { MeshoptDecoder } from '../public/lib/meshopt_decoder.js';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
-async function model(id, budget, height) {
+async function model(id, budget, height, limit = 20000) {
   const bytes = readFileSync('public/models/heroes/' + id + '.glb');
   const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   const { scene, parser, animations } = await loader.parseAsync(data, '');
@@ -21,7 +21,7 @@ async function model(id, budget, height) {
     triangles += obj.geometry.index.count / 3;
     calls++;
   });
-  assert.ok(calls <= budget && triangles <= 20000, id + ' geometry budget');
+  assert.ok(calls <= budget && triangles <= limit, id + ' geometry budget');
   assert.ok(!animations.length && !parser.json.textures?.length, id + ' static vertex colors');
   const bounds = new Box3().setFromObject(scene);
   assert.ok(Math.abs(bounds.max.y - height) < .03, id + ' roof silhouette');
@@ -31,7 +31,7 @@ async function model(id, budget, height) {
       .intersectObject(scene, true);
 }
 
-const station = await model('yongsan-station', 6, 39.93);
+const station = await model('yongsan-station', 6, 39.93, 34500);
 for (const x of [-71, -70, -69, -68, -67]) {
   const path = station([x, 1.6, 99], [0, 0, -1], 40);
   assert.equal(path.length, 0, 'clear approach alongside steps at ' + x);

@@ -403,7 +403,17 @@ void main() {
     // Approximate diffuse reflectance from display RGB, allowing for the
     // missing unlit albedo on the shadowed side of the receiver.
     float floorLight=.012+.065*smoothstep(.003,.064,max(max(radiance.r,radiance.g),radiance.b));
+#ifdef SCENE_HDR
+    // The occluded part of the sky is replaced by light from neighbours.
+    // Preserve the colour of that light on dark receivers. Pale shop fronts
+    // must not add a second full diffuse response on already bright surfaces.
+    vec3 incoming=indirect/weights;
+    vec3 response=radiance/(1.+radiance*.74);
+    vec3 returned=incoming*(floorLight*(1.+.85*occluded)+1.08*response);
+    radiance=radiance*visibility+returned;
+#else
     radiance=radiance*visibility+(indirect/weights)*(floorLight+.86*radiance);
+#endif
     if(mask>.035 && ray.a>.001){
       float confidence=clamp(ray.a/max(rayWeights,mix(1.8,.64,clarity)),0.,1.);
       radiance=mix(radiance,ray.rgb/ray.a,.89*mask*confidence);

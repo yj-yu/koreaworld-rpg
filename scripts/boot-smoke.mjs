@@ -40,6 +40,21 @@ if os.path.exists("/usr/bin/google-chrome"):
 probe = """() => { const g = window.__game, p = g?.st?.pos, c = g?.camera?.position;
   const v = [p?.x, p?.y, p?.z, c?.x, c?.y, c?.z]; return { ok: v.every(Number.isFinite), v: v.map(n => Number.isFinite(n) ? Math.round(n * 10) / 10 : String(n)), mode: g?.st?.mode }; }"""
 out = {"errors": errors, "samples": []}
+# A 5xx answer that the game asked for again and got is no fault of the page. What it never got stays an error, with its address.
+missing = {}
+def listen(page, name):
+    path = lambda u: u.split("?")[0]
+    def said(m):
+        if m.type != "error": return
+        address = (m.location or {}).get("url", "")
+        if "status of 5" in m.text and address: missing[path(address)] = name + ": " + m.text + " " + address
+        else: errors.append(name + ": " + m.text)
+    page.on("console", said)
+    page.on("response", lambda a: missing.pop(path(a.url), None) if a.status < 400 else None)
+def settle(page):
+    end = time.time() + 5
+    while missing and time.time() < end: page.wait_for_timeout(250)
+    errors.extend(missing.values()); missing.clear()
 with sync_playwright() as p:
     b = p.chromium.launch(**kw)
     pg = b.new_page(viewport={"width": 960, "height": 540}, reduced_motion="reduce")
@@ -50,7 +65,7 @@ with sync_playwright() as p:
     # Pages reuses an address for ten minutes, so a module without its content key can be older than the game.
     pg.on("request", lambda req: errors.append("Module without a content key: " + req.url)
           if req.url.startswith(base) and req.url.endswith(".js") and "/assets/" not in req.url else None)
-    pg.on("console", lambda m: errors.append("console.error: " + m.text) if m.type == "error" else None)
+    listen(pg, "console.error")
     t0 = time.time()
     if os.environ.get("BOOT_TRACE"):
         pg.on("console", lambda m: print(round(time.time() - t0, 2), m.text, file=sys.stderr, flush=True) if m.text.startswith("[boot]") else None)
@@ -106,6 +121,7 @@ with sync_playwright() as p:
     out["frames"] = pg.evaluate("window.__game.worldFrames")
     assert pg.evaluate("window.__game.renderer.info.render.frame") > before, "3D world failed to start"
     assert pg.evaluate("window.__game.worldFrames > 0"), "no City frame rendered"
+    settle(pg)
     pg.close() # a second city on the same two cores would starve the phone
     # A phone starts the same build in Pyongyang, coming back by itself to the place
     # where the browser closed the last page.
@@ -115,7 +131,7 @@ with sync_playwright() as p:
     m = phone.new_page()
     m.route("https://cdn.jsdelivr.net/**", lambda r: r.fulfill(status=200, body="", content_type="text/css"))
     m.on("pageerror", lambda e: errors.append("Pyongyang on a phone: " + str(e)))
-    m.on("console", lambda c: errors.append("Pyongyang on a phone: " + c.text) if c.type == "error" else None)
+    listen(m, "Pyongyang on a phone")
     # What a page leaves behind when the browser closes it without a word.
     m.add_init_script("""if (!sessionStorage.getItem('koop.run')) { const t = Date.now() - 5000;
       sessionStorage.setItem('koop.run', JSON.stringify({ t0: t - 60000, t, play: true, lat: %s, lon: %s })); }""" % (lat, lon))
@@ -130,6 +146,7 @@ with sync_playwright() as p:
     assert got["ends"] == ["closed-by-browser"], str(got)
     assert got["lean"] == 1, "the city is not held in a smaller circle after the browser closed the page: " + str(got)
     out["phone"] = round(time.time() - t1, 1)
+    settle(m)
     b.close()
 print(json.dumps(out))
 `;

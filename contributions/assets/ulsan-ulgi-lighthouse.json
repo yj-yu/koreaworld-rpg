@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-ulgi-lighthouse",
+  "kind": "landmark",
+  "name": "Ulsan Ulgi Lighthouse (울산 울기등대)",
+  "files": [
+    "models/heroes/ulsan-ulgi-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.442955,
+    35.492782
+  ],
+  "notes": "Footprint: OpenStreetMap contributors (ODbL). Old white octagon tower of 1906 (6 m, two stages, double gallery) and the 24 m octagonal tower beside it: https://en.wikipedia.org/wiki/Ulgi_Lighthouse , https://ibiblio.org/lighthouse/krulsa.htm . Profiles, windows, porch and yard wall are estimated."
+}

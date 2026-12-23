@@ -77,10 +77,10 @@ export const TEMPLES = [
   ["suncheon-seonamsa-seungseongyo","선암사",34.99187,127.34510],["haenam-daeheungsa-daeungbojeon","대흥사",34.47636,126.61595],
   ["npark-odaesan-woljeongsa","월정사",37.72396,128.59871],["npark-songnisan-beopjusa","법주사",36.53308,127.82229],
   ["npark-gyeryongsan-donghaksa","동학사",36.35858,127.23892],["npark-naejangsan-naejangsa","내장사",35.48936,126.90264],
-  ["npark-juwangsan-daejeonsa","대전사",36.39150,129.14189],["npark-mudeungsan-jeungsimsa","증심사",35.13410,126.95620],
-  ["npark-palgongsan-donghwasa","동화사",35.98468,128.69909],["npark-byeonsanbando-naesosa","내소사",35.61012,126.59001],
-  ["namwon-baekjangam-pagoda","실상사",35.44294,127.62005],["jeongseon-sumanotap","정암사",37.15722,128.90228],
-  ["gangjin-muwisa-geungnakbojeon","무위사",34.73881,126.68674],
+  ["npark-mudeungsan-jeungsimsa","증심사",35.13410,126.95620],["npark-palgongsan-donghwasa","동화사",35.98468,128.69909],
+  ["npark-byeonsanbando-naesosa","내소사",35.61012,126.59001],["namwon-baekjangam-pagoda","실상사",35.44294,127.62005],
+  ["jeongseon-sumanotap","정암사",37.15722,128.90228],["gangjin-muwisa-geungnakbojeon","무위사",34.73881,126.68674],
+  ["gokseong-taeansa-gwangja-stupa","태안사",35.13116,127.38694],["hwasun-ssangbongsa-cheolgam-stupa","쌍봉사",34.88829,127.05922],
 ];
 export const templeTable = toXZ => TEMPLES.map(([id, name, la, lo]) => { const [x, z] = toXZ(la, lo); return { id, name, x, z }; });
 export function templeAt(sites, x, z) {

@@ -1,0 +1,19 @@
+{
+  "id": "sky-busan-oryukdo",
+  "kind": "landmark",
+  "name": "Busan Oryukdo Skywalk (부산 오륙도 스카이워크)",
+  "files": [
+    "models/heroes/sky-busan-oryukdo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.123932,
+    35.1007639
+  ],
+  "notes": "U shaped glass deck reaching out from a cliff of about 30 m, opened in 2013 ( https://www.busan.go.kr/eng/bsnews01/798767 ). No map footprint exists: the spot on the headland, 24 panels, length, widths, beams, rails, rock and entrance are estimated, and the game terrain is about 24 m here instead of the published 30 m."
+}

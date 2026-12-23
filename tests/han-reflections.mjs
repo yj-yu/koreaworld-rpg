@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Scene, Vector3, AdditiveBlending, Raycaster, PerspectiveCamera } from 'three';
-import { tSeoulNight, buildHanRiverSystem, fountainOn, setHanRiverData, setHanWaterShader } from '../src/hanriver.js';
+import { tSeoulNight, fountainOn, setHanRiverData, setHanWaterShader } from '../src/hanriver.js';
+import { buildHanRiverSystem } from '../src/han-river-build.js';
 import { decodeTerrainTile } from '../src/chunk-format.js';
 import { sampleTri } from '../src/streamer.js';
 import { HAN_BRIDGE_PROFILES, deckYAt } from '../src/han-geo.js';

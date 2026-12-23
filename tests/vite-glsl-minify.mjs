@@ -17,8 +17,6 @@ for (const [id, name, varying = 'vParkNormal'] of [
   ['nonsan-donamseowon', 'donam_glow', 'vAcademy'],
   ['hamyang-namgyeseowon', 'namgye_panel', 'vAcademy'],
   ['hamyang-namgyeseowon', 'namgye_glow', 'vAcademy'],
-  ['gyeongju-oksanseowon', 'oksan_panel', 'vAcademy'],
-  ['gyeongju-oksanseowon', 'oksan_glow', 'vAcademy'],
   ['jangseong-piramseowon', 'piram_panel', 'vAcademy'],
   ['jangseong-piramseowon', 'piram_glow', 'vAcademy'],
   ['jeongeup-museongseowon', 'museong_panel', 'vAcademy'],

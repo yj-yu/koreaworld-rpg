@@ -78,7 +78,6 @@
     "강원 속초시": "Sokcho, Gangwon",
     "청주 육거리종합시장": "Cheongju Yukgeori Traditional Market",
     "충북 청주시": "Cheongju, Chungbuk",
-    "전주 남부시장": "Jeonju Nambu Market",
     "전북 전주시": "Jeonju, Jeonbuk",
     "순천 웃장 전통시장": "Suncheon Utjang Traditional Market",
     "전남 순천시": "Suncheon, Jeonnam",
@@ -90,124 +89,10 @@
     "경북 포항시": "Pohang, Gyeongbuk",
     "통영 중앙전통시장": "Tongyeong Jungang Market",
     "경남 통영시": "Tongyeong, Gyeongnam",
-    "제주 동문재래시장": "Jeju Dongmun Traditional Market",
-    "제주 제주시": "Jeju City, Jeju",
     "서귀포 매일올레시장": "Seogwipo Maeil Olle Market",
     "제주 서귀포시": "Seogwipo, Jeju"
   },
   "landmarks": [
-    {
-      "variant": "seafood",
-      "hero": {
-        "id": "busan-jagalchi-market",
-        "name": "부산 자갈치시장",
-        "gu": "부산 중구",
-        "lat": 35.09675,
-        "lon": 129.03055,
-        "h": 9.9,
-        "exclusionRadius": 13,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 6.55,
-      "meta": {
-        "id": "busan-jagalchi-market",
-        "r": 14,
-        "far": false,
-        "near": 1100,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.4,
-        "glb": "models/heroes/shared-kr-market-seafood.glb",
-        "ry": 0.14,
-        "scale": 1.1,
-        "coll": [
-          [
-            -9.57,
-            -4.02,
-            -7.37,
-            4.95,
-            9.02
-          ],
-          [
-            4.02,
-            9.57,
-            -7.37,
-            4.95,
-            9.02
-          ]
-        ],
-        "yOff": -1
-      },
-      "treeClear": [
-        35.09675,
-        129.03055,
-        14,
-        "전통시장 부산 자갈치시장"
-      ],
-      "i18n": {
-        "부산 자갈치시장": "Busan Jagalchi Seafood Market",
-        "부산 중구": "Jung-gu, Busan"
-      }
-    },
-    {
-      "variant": "arcade",
-      "hero": {
-        "id": "busan-gukje-market",
-        "name": "부산 국제시장",
-        "gu": "부산 중구",
-        "lat": 35.10115,
-        "lon": 129.02785,
-        "h": 10.81,
-        "exclusionRadius": 13,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 9.25,
-      "meta": {
-        "id": "busan-gukje-market",
-        "r": 14,
-        "far": false,
-        "near": 1100,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.35,
-        "glb": "models/heroes/shared-kr-market-arcade.glb",
-        "ry": -0.08,
-        "scale": 1.06,
-        "coll": [
-          [
-            -9.22,
-            -3.98,
-            -7.74,
-            5.41,
-            9.75
-          ],
-          [
-            3.98,
-            9.22,
-            -7.74,
-            5.41,
-            9.75
-          ]
-        ],
-        "yOff": -1
-      },
-      "treeClear": [
-        35.10115,
-        129.02785,
-        14,
-        "전통시장 부산 국제시장"
-      ],
-      "i18n": {
-        "부산 국제시장": "Busan Gukje Market",
-        "부산 중구": "Jung-gu, Busan"
-      }
-    },
     {
       "variant": "arcade",
       "hero": {
@@ -262,62 +147,6 @@
       "i18n": {
         "부산 부전마켓타운": "Busan Bujeon Market",
         "부산 부산진구": "Busanjin-gu, Busan"
-      }
-    },
-    {
-      "variant": "arcade",
-      "hero": {
-        "id": "daegu-seomun-market",
-        "name": "대구 서문시장",
-        "gu": "대구 중구",
-        "lat": 35.86905,
-        "lon": 128.58065,
-        "h": 11.42,
-        "exclusionRadius": 13,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 48.97,
-      "meta": {
-        "id": "daegu-seomun-market",
-        "r": 15,
-        "far": false,
-        "near": 1100,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.35,
-        "glb": "models/heroes/shared-kr-market-arcade.glb",
-        "ry": 0.05,
-        "scale": 1.12,
-        "coll": [
-          [
-            -9.74,
-            -4.2,
-            -8.18,
-            5.71,
-            10.3
-          ],
-          [
-            4.2,
-            9.74,
-            -8.18,
-            5.71,
-            10.3
-          ]
-        ],
-        "yOff": -1
-      },
-      "treeClear": [
-        35.86905,
-        128.58065,
-        15,
-        "전통시장 대구 서문시장"
-      ],
-      "i18n": {
-        "대구 서문시장": "Daegu Seomun Market",
-        "대구 중구": "Jung-gu, Daegu"
       }
     },
     {
@@ -995,62 +824,6 @@
     {
       "variant": "hanok-gate",
       "hero": {
-        "id": "jeonju-nambu-market",
-        "name": "전주 남부시장",
-        "gu": "전북 전주시",
-        "lat": 35.8106,
-        "lon": 127.1476,
-        "h": 10.07,
-        "exclusionRadius": 13,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 47,
-      "meta": {
-        "id": "jeonju-nambu-market",
-        "r": 14,
-        "far": false,
-        "near": 1100,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.35,
-        "glb": "models/heroes/shared-kr-market-hanok-gate.glb",
-        "ry": 0.08,
-        "scale": 1.06,
-        "coll": [
-          [
-            -9.12,
-            -3.76,
-            -6.57,
-            4.35,
-            9.01
-          ],
-          [
-            3.76,
-            9.12,
-            -6.57,
-            4.35,
-            9.01
-          ]
-        ],
-        "yOff": -1
-      },
-      "treeClear": [
-        35.8106,
-        127.1476,
-        14,
-        "전통시장 전주 남부시장"
-      ],
-      "i18n": {
-        "전주 남부시장": "Jeonju Nambu Market",
-        "전북 전주시": "Jeonju, Jeonbuk"
-      }
-    },
-    {
-      "variant": "hanok-gate",
-      "hero": {
         "id": "suncheon-utjang-market",
         "name": "순천 웃장 전통시장",
         "gu": "전남 순천시",
@@ -1217,174 +990,6 @@
       }
     },
     {
-      "variant": "seafood",
-      "hero": {
-        "id": "pohang-jukdo-market",
-        "name": "포항 죽도시장",
-        "gu": "경북 포항시",
-        "lat": 36.03615,
-        "lon": 129.36945,
-        "h": 9.81,
-        "exclusionRadius": 13,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 2.92,
-      "meta": {
-        "id": "pohang-jukdo-market",
-        "r": 14,
-        "far": false,
-        "near": 1100,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.4,
-        "glb": "models/heroes/shared-kr-market-seafood.glb",
-        "ry": 1.05,
-        "scale": 1.09,
-        "coll": [
-          [
-            -9.48,
-            -3.98,
-            -7.3,
-            4.91,
-            8.94
-          ],
-          [
-            3.98,
-            9.48,
-            -7.3,
-            4.91,
-            8.94
-          ]
-        ],
-        "yOff": -1
-      },
-      "treeClear": [
-        36.03615,
-        129.36945,
-        14,
-        "전통시장 포항 죽도시장"
-      ],
-      "i18n": {
-        "포항 죽도시장": "Pohang Jukdo Market",
-        "경북 포항시": "Pohang, Gyeongbuk"
-      }
-    },
-    {
-      "variant": "seafood",
-      "hero": {
-        "id": "tongyeong-jungang-market",
-        "name": "통영 중앙전통시장",
-        "gu": "경남 통영시",
-        "lat": 34.8453,
-        "lon": 128.42525,
-        "h": 8.82,
-        "exclusionRadius": 13,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 5.98,
-      "meta": {
-        "id": "tongyeong-jungang-market",
-        "r": 13,
-        "far": false,
-        "near": 1100,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.4,
-        "glb": "models/heroes/shared-kr-market-seafood.glb",
-        "ry": -1.72,
-        "scale": 0.98,
-        "coll": [
-          [
-            -8.53,
-            -3.58,
-            -6.57,
-            4.41,
-            8.04
-          ],
-          [
-            3.58,
-            8.53,
-            -6.57,
-            4.41,
-            8.04
-          ]
-        ],
-        "yOff": -1
-      },
-      "treeClear": [
-        34.8453,
-        128.42525,
-        13,
-        "전통시장 통영 중앙전통시장"
-      ],
-      "i18n": {
-        "통영 중앙전통시장": "Tongyeong Jungang Market",
-        "경남 통영시": "Tongyeong, Gyeongnam"
-      }
-    },
-    {
-      "variant": "seafood",
-      "hero": {
-        "id": "jeju-dongmun-market",
-        "name": "제주 동문재래시장",
-        "gu": "제주 제주시",
-        "lat": 33.51225,
-        "lon": 126.52825,
-        "h": 9.45,
-        "exclusionRadius": 13,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 11.12,
-      "meta": {
-        "id": "jeju-dongmun-market",
-        "r": 14,
-        "far": false,
-        "near": 1100,
-        "pre": 260,
-        "ev": 520,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.4,
-        "glb": "models/heroes/shared-kr-market-seafood.glb",
-        "ry": 0.56,
-        "scale": 1.05,
-        "coll": [
-          [
-            -9.13,
-            -3.83,
-            -7.04,
-            4.73,
-            8.61
-          ],
-          [
-            3.83,
-            9.13,
-            -7.04,
-            4.73,
-            8.61
-          ]
-        ],
-        "yOff": -1
-      },
-      "treeClear": [
-        33.51225,
-        126.52825,
-        14,
-        "전통시장 제주 동문재래시장"
-      ],
-      "i18n": {
-        "제주 동문재래시장": "Jeju Dongmun Traditional Market",
-        "제주 제주시": "Jeju City, Jeju"
-      }
-    },
-    {
       "variant": "arcade",
       "hero": {
         "id": "seogwipo-olle-market",
@@ -1440,5 +1045,12 @@
         "제주 서귀포시": "Seogwipo, Jeju"
       }
     }
-  ]
+  ],
+  "own": {
+    "busan-gukje-market": "arcade",
+    "busan-jagalchi-market": "seafood",
+    "daegu-seomun-market": "arcade",
+    "pohang-jukdo-market": "seafood",
+    "tongyeong-jungang-market": "seafood"
+  }
 }

@@ -2,7 +2,7 @@ import { makePlate } from './metro-signs.js';
 import { WALL } from './metro-transfer.js';
 
 const steel=0x8394a0, enamel=0xe4eaec, frame=0x40474d, seal=0x22272b;
-const tips=[-1,1], centres=[-9.6,-4.8,0,4.8,9.6];
+const tips=[-1,1], centres=[-14.4,-9.6,-4.8,0,4.8,9.6,14.4];
 
 // One canvas and one draw for a row of matching door decals. Leaf decals
 // live beneath the moving group and slide behind the upright jambs.
@@ -20,8 +20,8 @@ function row(T,parent,kind,w,h,x,y,z) {
   return paint;
 }
 
-// The five accessible doorways use the same pitch and centre as platformStep.
-// The outer car doors beyond the end walls have no platform-side opening.
+// The seven doorways use the same pitch and centre as platformStep, one for
+// every door of the train.
 export function buildScreen(T,parent,mesh,glass,line,y,edge,low) {
   const root=new T.Group(), fixed=[], panes=[], bulbs=[], leaves=[];
   root.name=low?'metro-half-height':'metro-full-height';

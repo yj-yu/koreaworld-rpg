@@ -1,0 +1,19 @@
+{
+  "id": "daegu-gyesan-cathedral",
+  "kind": "landmark",
+  "name": "Daegu Gyesan Cathedral (대구 계산성당)",
+  "files": [
+    "models/heroes/daegu-gyesan-cathedral.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.587465,
+    35.868852
+  ],
+  "notes": "Position, bearing and size follow the OpenStreetMap outline (ODbL). Latin cross plan with nave and two aisles, granite footing, red and black brick, transept arms and twin octagonal spires from https://encykorea.aks.ac.kr/Article/E0014060. Heights, bay count, window patterns, colours and apse form are estimated."
+}

@@ -72,70 +72,11 @@
     "부산 사하구": "Saha-gu, Busan",
     "대구미술관": "Daegu Art Museum"
   },
+  "own": {
+    "gimhae-national-museum": "national",
+    "gyeongju-national-museum": "national"
+  },
   "landmarks": [
-    {
-      "variant": "national",
-      "hero": {
-        "id": "gyeongju-national-museum",
-        "name": "국립경주박물관",
-        "gu": "경북 경주시",
-        "lat": 35.8294,
-        "lon": 129.2279,
-        "h": 15.66,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 60.29,
-      "meta": {
-        "id": "gyeongju-national-museum",
-        "r": 33,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 700,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.4,
-        "glb": "models/heroes/shared-kr-museum-national.glb",
-        "ry": 0.12,
-        "scale": 1.08,
-        "coll": [
-          [
-            -20.74,
-            20.74,
-            -13.82,
-            2.16,
-            15.66
-          ],
-          [
-            -16.2,
-            -11.88,
-            11.34,
-            15.66,
-            6.7
-          ],
-          [
-            11.88,
-            16.2,
-            11.34,
-            15.66,
-            6.91
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.8294,
-        129.2279,
-        34,
-        "지방 랜드마크 국립경주박물관"
-      ],
-      "i18n": {
-        "국립경주박물관": "Gyeongju National Museum",
-        "경북 경주시": "Gyeongju, Gyeongbuk"
-      }
-    },
     {
       "variant": "national",
       "hero": {
@@ -638,69 +579,6 @@
       "i18n": {
         "국립춘천박물관": "Chuncheon National Museum",
         "강원 춘천시": "Chuncheon, Gangwon"
-      }
-    },
-    {
-      "variant": "national",
-      "hero": {
-        "id": "gimhae-national-museum",
-        "name": "국립김해박물관",
-        "gu": "경남 김해시",
-        "lat": 35.243,
-        "lon": 128.8737,
-        "h": 13.92,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 20.8,
-      "meta": {
-        "id": "gimhae-national-museum",
-        "r": 29,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 700,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.4,
-        "glb": "models/heroes/shared-kr-museum-national.glb",
-        "ry": 0.92,
-        "scale": 0.96,
-        "coll": [
-          [
-            -18.43,
-            18.43,
-            -12.29,
-            1.92,
-            13.92
-          ],
-          [
-            -14.4,
-            -10.56,
-            10.08,
-            13.92,
-            5.95
-          ],
-          [
-            10.56,
-            14.4,
-            10.08,
-            13.92,
-            6.14
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.243,
-        128.8737,
-        30,
-        "지방 랜드마크 국립김해박물관"
-      ],
-      "i18n": {
-        "국립김해박물관": "Gimhae National Museum",
-        "경남 김해시": "Gimhae, Gyeongnam"
       }
     },
     {

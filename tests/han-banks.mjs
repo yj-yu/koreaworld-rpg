@@ -8,6 +8,7 @@ import { build, encode, obstacles } from '../scripts/build-han-bank.mjs';
 import { decodeBanks, createHanBanks, plantsAt, reedClump, willow, WATER, R } from '../public/hanriver/banks.js';
 import { decodeTerrainTile } from '../src/chunk-format.js';
 import { dryHanBank } from '../src/streamer.js';
+import { HAN_RIVER_SPINE, shoreReach } from '../src/hanriver.js';
 
 const file = fs.readFileSync(new URL('../public/data/han-bank.bin', import.meta.url)), ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 assert.ok(encode(build()).equals(file), 'han-bank.bin is stale: node scripts/build-han-bank.mjs');
@@ -39,6 +40,27 @@ runs.forEach((r, ri) => { for (let i = 0; i + 1 < r.n; i++) {
 assert.ok(worst > .1, 'strip on a road, path or building: clearance ' + worst);
 assert.ok(up / n > .97, 'land must be on the left: ' + up / n);
 assert.ok(kinds.every(k => k > 300) && plants > 5000, 'kinds ' + kinds + ', plants ' + plants);
+
+// The river mesh runs on under the land (shoreReach). It has to meet the drawn banks without flooding low dry ground behind them.
+{
+  const O = JSON.parse(fs.readFileSync(new URL('../public/chunks/manifest.json', import.meta.url))).origin, S = HAN_RIVER_SPINE.map(([la, lo, w]) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz, w]);
+  const rows = S.map(([x, z, w], i) => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
+    return [0, 1].flatMap(s => [0, 1].map(k => { const d = (w / 2 + k * shoreReach(i, s)) * (s ? 1 : -1); return [x + dz * d, z - dx * d]; })); }); // left edge, left end, right edge, right end
+  const inside = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
+  const flood = new Map(); let shore = 0, met = 0;
+  for (let i = 1; i < S.length; i++) for (const s of [0, 2]) {
+    const q = [rows[i - 1][s], rows[i - 1][s + 1], rows[i][s + 1], rows[i][s]], xs = q.map(a => a[0]), zs = q.map(a => a[1]); let dry = 0;
+    for (let x = Math.ceil(Math.min(...xs) / 10) * 10; x <= Math.max(...xs); x += 10) for (let z = Math.ceil(Math.min(...zs) / 10) * 10; z <= Math.max(...zs); z += 10) {
+      if (!inside(q, x, z)) continue; const t = tile(x, z); if (!t) continue; const k = Math.round((z - t.z0) / 10) * t.n + Math.round((x - t.x0) / 10); dry += t.cover[k] !== 3 && t.heights[k] < WATER;
+    }
+    if (dry) flood.set(i - 1 + (s ? 'R' : 'L'), dry);
+  }
+  const water = [...rows.map(r => r[1]), ...rows.map(r => r[3]).reverse()];
+  for (const r of runs) for (let i = 0; i < r.n; i++) if (r.w[i]) { shore++; met += inside(water, r.x[i], r.z[i]); }
+  console.log('river mesh meets', (met / shore * 100).toFixed(1) + '% of the drawn bank, low dry cells', JSON.stringify([...flood]));
+  assert.ok(met / shore > .9, 'the river mesh ends short of the banks: ' + met / shore);
+  for (const [k, v] of flood) assert.ok(v < 60, `low dry ground flooded at stretch ${k}: ${v} cells, lower shoreReach there`);
+}
 
 // Run the module itself on the decoded terrain at Yeouido (steps), Ichon (natural) and Seobinggo (blocks).
 globalThis.fetch = async () => new Response(file);

@@ -1613,7 +1613,7 @@ export function* landmarkSteps({
             }
           });
           if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun|gwanghwamun)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene)).catch(console.warn);
-          if (/^(gwanghwamun-(square|statues)|cheonggye-plaza)$/.test(e.id)) await fountains().then(M => M.prepareFountains(THREE, e, gltf.scene, screenTime)).catch(console.warn);
+          if (/^(gwanghwamun-(square|statues)|cheonggye-plaza|seoul-(plaza|arts-center)|civic-.+-office)$/.test(e.id)) await fountains().then(M => M.prepareFountains(THREE, e, gltf.scene, screenTime, heightAt)).catch(console.warn);
           // 거리 모델(*-street)은 부품 재질 이름을 다른 모듈이 찾으므로(media-poles 화면, street-clear) 그대로 둔다
           // 같은 셰이더,같은 텍스처를 쓰는 부품을 한 번에 그린다(부품별 거칠기,금속성,발광색,UV 변환은 셰이더 배열, 화면 같음)
           const mg = (globalThis.__koopLmMerge ?? (mergeParts?.() ? 1 : 0)) && !e.ride && !/street$/.test(e.id) && !gltf.animations.length && !(FIT_ID.test(e.id) || e.id.startsWith('palace-hanok-bukchon-') || FIT_TILT.has(e.id) || e.fitProps);
@@ -1704,6 +1704,7 @@ export function* landmarkSteps({
           if (e.id === 'botanic-greenhouse' || e.id === 'dream-forest-tower') {
             for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.accent;
           }
+          if (e.id === 'seokjojeon') fountains().then(M => gen === e.nearGen && M.prepareFountains(THREE, e, e.nearGroup, screenTime)).catch(console.warn);
           return attachNear(e);
           });
         })
@@ -1821,8 +1822,8 @@ export function* landmarkSteps({
       if (e.fit && heightAt && isNear && (fitTick + i) % 30 === 0 && e.fit.conform(e, heightAt, e.nearGroup.position.y, e.footprints, e.y)) e.fitRuns++;
       else if (e.fitMs && !e.fit && isNear && e.nearLoaded && (fitTick + i) % 120 === 0) tryFit(e, e.nearGen);
       if (e.detailParts && isNear) {
-        const full = k >= 1 && distanceSquared < 420 ** 2;
-        for (const o of e.detailParts) o.geometry.setDrawRange(0, full ? Infinity : o.userData.standardCount);
+        for (const { geometry, userData: u } of e.detailParts)
+          geometry.setDrawRange(0, k >= 1 && distanceSquared < (u.detailWithin || 420) ** 2 ? Infinity : u.standardCount);
       }
       if (e.water && isNear) {
         e.nearGroup.position.y = e.demY + Math.sin(elapsed * 1.3) * 0.06;
@@ -1872,7 +1873,7 @@ export function* landmarkSteps({
         free.group.visible = e.groves.length === 1 ? showNear
           : (px-bs[0])**2+(pz-bs[2])**2 < (nr+bs[3])**2;
       if (shown && e.carriage) parkRide?.(e.carriage, e.ride, elapsed);
-      if (shown && e.jets) e.jets.mesh.visible = Math.hypot(pos.x - e.x - e.jets.x, pos.z - e.z - e.jets.z) < e.jets.reach;
+      if (shown && e.jets) e.jets.mesh.visible = Math.hypot(pos.x - e.x - e.jets.x, pos.z - e.z - e.jets.z) < e.jets.reach && (e.jets.open?.() ?? true);
       if (e.farMesh) {
         e.farMesh.visible = (isFar || wait) && inView;
       }
@@ -1926,8 +1927,8 @@ export function* landmarkSteps({
   const platE = entries.filter(e => e.plat);
   function platformAt(x, z, curY = Infinity, step = 2.8, groundOnly = false) {
     let best = khs?.platformAt(x,z,curY+step) ?? -Infinity;
-    for (const e of platE) {
-      const lx = x - e.x, lz = z - e.z;
+    for (let index = 0; index < platE.length; index++) {
+      const e = platE[index], lx = x - e.x, lz = z - e.z;
       if (lx * lx + lz * lz > e.r * e.r) continue;
       // The streamed Seokjojeon stair starts closer to the facade than the
       // fallback model. Blend its bottom landing into the garden path.

@@ -103,8 +103,10 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     const pk = fit.placed.map(p => `${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(';');
     if (pk !== placedKey) { placedKey = pk; scene.userData.xsP = fit.placed.map(p => ({ x: p.x, z: p.z, tx: p.f.tx, tz: p.f.tz })); scene.userData.xsPV = (scene.userData.xsPV | 0) + 1; }
     // Seoul shelters (placed by the worker) for the people waiting there too, same shape (road direction from the shelter yaw)
-    const sk = placed.slice(0, nCity).map(p => `${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(';');
-    if (sk !== cityKey) { cityKey = sk; scene.userData.xsS = placed.slice(0, nCity).map(p => ({ x: p.x, z: p.z, tx: Math.cos(p.yaw), tz: -Math.sin(p.yaw) })); scene.userData.xsSV = (scene.userData.xsSV | 0) + 1; }
+    const md0 = (scene.userData.md || []).filter(m => Math.hypot(m.x - x, m.z - z) < Math.min(radius, 300)), sk = placed.slice(0, nCity).concat(md0).map(p => `${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(';');
+    if (sk !== cityKey) { cityKey = sk; scene.userData.xsS = placed.slice(0, nCity).map(p => ({ x: p.x, z: p.z, tx: Math.cos(p.yaw), tz: -Math.sin(p.yaw) })).concat(md0); scene.userData.xsSV = (scene.userData.xsSV | 0) + 1; }
+    // 중앙버스전용차로 정류소(public/props-ext/median-stops.js가 scene.userData.md로 넘김): 실측 승강장 위라 자리를 다시 맞추지 않는다
+    for (const m of md0) if (streamer.hasTerrainAt(m.x, m.z)) placed.push({ name: '', c: 1, x: m.x, z: m.z, sx: m.x + m.tx * SIGN_DX, sz: m.z + m.tz * SIGN_DX, y: coll.surfaceAt(m.x, m.z, heightAt(m.x, m.z) + .5), yaw: Math.atan2(-m.tz, m.tx), flipped: false });
     if (placed.length > maxCount) placed.length = maxCount;
     let poolCount = 0;
     placed.forEach((p, i) => {
@@ -133,7 +135,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     const commit = streamer.committedCount + (streamer.rail?.version || 0), lampVersion = streetlights?.version;
     sinceRebuild += dt;
     // 서울 밖 정류장 자리(public/props-ext/korea-stops.js가 scene.userData.xs, xsV로 넘김)
-    const ud = scene.userData, xv = ud.xsV | 0;
+    const ud = scene.userData, xv = (ud.xsV | 0) + (ud.mdV | 0);
     if ((graph?.busStopsVersion || 0) !== anchorVersion || xv !== xsV) { anchorVersion = graph?.busStopsVersion || 0; xsV = xv; anchors = stopAnchors(graph); fixed = ud.xs || []; bx = Infinity; job = null; }
     if (job) stepJob(3);
     else if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 110) || lampVersion !== lastLampVersion || (commit !== lastCommit && sinceRebuild >= 0.5))) {

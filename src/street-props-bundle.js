@@ -5,18 +5,17 @@
 import { runAll } from './frame-work.js';
 import { createStreetPoles } from './street-poles.js'; //
 import { createProjectingSigns } from './projecting-signs.js'; //
-import { createWallUnits } from './wall-units.js'; //
 import { createRooftopProps } from './rooftop-props.js'; // 옥상 화분,대야,평상
 import { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage, CanvasTexture, BufferAttribute, BufferGeometry } from './three-ns.js';
 import { regionalPreload, regionalLayers } from './regional-props.js';
-import { CS, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex } from './street-props.js';
+import { CS, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex, dress, stub } from './street-props.js';
 import { facesFromShop } from './projecting-signs.js';
 import { placeBoardsSteps } from './sidewalk-boards.js';
 import { rnd, insideWithMargin, lin } from './rooftop-props.js';
 import { landmarkModule } from './model-module.js';
 // 번들 밖 소품 층(public/props/*.js, totalJS 밖): make(L).create(o). 처음 만들 때 URL로 한 번 받고, 받기 전,실패(노드 검사: document.baseURI 없음) 땐 빈 층.
 //   L = 공용부(노드 검사 묶음 src/roof-life.js와 같은 목록). busy는 받는 동안 참(촬영 대기)
-const L = { THREE: { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage, CanvasTexture, BufferAttribute, BufferGeometry }, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex, facesFromShop, placeBoardsSteps, rnd, insideWithMargin, lin, landmarks: landmarkModule };
+const L = { THREE: { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage, CanvasTexture, BufferAttribute, BufferGeometry }, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex, dress, stub, facesFromShop, placeBoardsSteps, rnd, insideWithMargin, lin, landmarks: landmarkModule };
 const ext = (o, f) => {
   const u = globalThis.document?.baseURI;
   let layer, dead = false, loading = false, pending = !!u;
@@ -47,7 +46,7 @@ const both = (a, b) => ({ mesh: a.mesh, life: b, get items() { return a.items; }
 const roofs = o => both(createRooftopProps(o), both(ext(o, 'roof-life.js'), both(ext(o, 'metal-roofs.js'), both(ext(o, 'hanok-roofs.js'), both(ext(o, 'giwa-ridges.js'), ext(o, 'rooftop-signs.js'))))));
 // 실외기 층 = 실외기,2층 방범창 + 다세대 위층 창 살림(public/props/villa-windows.js: 창호 난간,방범창,화분대,얕은 발코니)
 // 실외기 층 .life.life = 지방 도심 3 ~ 5층 상가 옥상 빨랫줄,창고,사각 물탱크,위성 안테나 묶음(public/props/roof-clutter.js, roof-life 결과를 피함; 다세대 창 살림은 그대로 .life 항목)
-const walls = o => both(createWallUnits(o), both(ext(o, 'villa-windows.js'), ext(o, 'roof-clutter.js')));
+const walls = o => both(ext(o, 'wall-units.js'), both(ext(o, 'villa-windows.js'), ext(o, 'roof-clutter.js')));
 // 입간판 층 = 입간판 + 상가 1층 앞(public/props/shop-fronts.js: 셔터,유리문,진열대,탁자,배달 오토바이)
 // 입간판 층 = sidewalk-boards + (상가 1층 앞 public/props/shop-fronts.js + 지방 읍내 저층 가게 앞 public/props/town-fronts.js): .life = 상가 1층 앞, .life.life = 읍내 가게
 //   .life.life.life = 지방 주택가 골목 편의점,24시간 가게 앞(public/props/corner-stores.js: 유리 전면, 간판 함, 밤에도 켜진 실내 빛,간판 면; 읍내 가게는 그대로 .life.life 항목)

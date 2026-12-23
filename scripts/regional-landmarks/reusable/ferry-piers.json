@@ -49,6 +49,10 @@
       ]
     }
   ],
+  "own": {
+    "ferry-busan-intl": "terminal",
+    "ferry-tongyeong-coastal": "excursion"
+  },
   "landmarks": [
     {
       "category": "ferry-pier",
@@ -119,77 +123,6 @@
       "i18n": {
         "인천항 연안여객터미널": "Incheon Coastal Passenger Terminal",
         "인천 중구": "Jung-gu, Incheon"
-      }
-    },
-    {
-      "category": "ferry-pier",
-      "variant": "terminal",
-      "hero": {
-        "id": "ferry-busan-intl",
-        "name": "부산항 국제여객터미널",
-        "gu": "부산 동구",
-        "lat": 35.1157,
-        "lon": 129.0488,
-        "h": 16.2,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 5.1,
-      "meta": {
-        "id": "ferry-busan-intl",
-        "r": 32,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-ferry-terminal.glb",
-        "ry": 2.65,
-        "scale": 1.08,
-        "coll": [
-          [
-            -17.93,
-            13.61,
-            -7.45,
-            6.16,
-            13.39
-          ],
-          [
-            -6.7,
-            -1.73,
-            -14.9,
-            -7.45,
-            9.13
-          ],
-          [
-            -6.05,
-            3.89,
-            6.16,
-            7.45,
-            4.91
-          ],
-          [
-            16.63,
-            21.17,
-            -4.32,
-            0.22,
-            16.2
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.1157,
-        129.0488,
-        26,
-        "연안여객 선착장 부산항 국제여객터미널"
-      ],
-      "i18n": {
-        "부산항 국제여객터미널": "Busan Port International Passenger Terminal",
-        "부산 동구": "Dong-gu, Busan"
       }
     },
     {
@@ -929,77 +862,6 @@
       "i18n": {
         "보령 대천항 연안여객선터미널": "Boryeong Daecheon Port Ferry Pier",
         "충남 보령시": "Boryeong, Chungnam"
-      }
-    },
-    {
-      "category": "ferry-pier",
-      "variant": "excursion",
-      "hero": {
-        "id": "ferry-tongyeong-coastal",
-        "name": "통영항 여객유람선터미널",
-        "gu": "경남 통영시",
-        "lat": 34.8396,
-        "lon": 128.4201,
-        "h": 9.88,
-        "exclusionRadius": 20,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 1.88,
-      "meta": {
-        "id": "ferry-tongyeong-coastal",
-        "r": 23,
-        "far": false,
-        "near": 1400,
-        "pre": 280,
-        "ev": 560,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-ferry-excursion.glb",
-        "ry": 0.25,
-        "scale": 1.04,
-        "coll": [
-          [
-            -13.31,
-            2.08,
-            1.56,
-            9.15,
-            7.9
-          ],
-          [
-            -5.82,
-            -3.74,
-            -4.68,
-            -2.6,
-            9.88
-          ],
-          [
-            3.74,
-            5.82,
-            -4.68,
-            -2.6,
-            9.88
-          ],
-          [
-            7.49,
-            14.56,
-            2.08,
-            8.11,
-            4.37
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.8396,
-        128.4201,
-        22,
-        "연안여객 선착장 통영항 여객유람선터미널"
-      ],
-      "i18n": {
-        "통영항 여객유람선터미널": "Tongyeong Ferry and Excursion Pier",
-        "경남 통영시": "Tongyeong, Gyeongnam"
       }
     },
     {

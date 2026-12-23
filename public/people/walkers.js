@@ -110,7 +110,9 @@ export async function createWalkers({ archs, look: colours, dress }) {
     // One walker of this frame. Returns where the handle of the umbrella is, when `held` and close enough to matter.
     add(w, x, y, z, yaw, p, gait, style, show, { waiting = false, held = false, tipsy = false, turn = 0, seen = true, fall = 0, plain = false } = {}) {
       if (!w?.m.shape.mesh) return null; const own = held && w.body && w.palm(), ox = w.x, oy = w.y, oz = w.z; w.x = x; w.y = y; w.z = z; w.yaw = yaw; w.lean = turn; w.phase = p; w.fall = fall; w.seenAt = clock; list[used++] = w; above = plain;
-      choose(w, gait, style, waiting, held, tipsy); const d = Math.max(1, Math.hypot(x - eye.x, y + 1.2 - eye.y, z - eye.z)), sharp = focal / d;
+      choose(w, gait, style, waiting, held, tipsy);
+      const dx = x - eye.x, dy = y + 1.2 - eye.y, dz = z - eye.z;
+      const d = Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz)), sharp = focal / d;
       w.show = show * arrival(w, clock, d);
       if (w.show >= .99 && !plain && (w.body ? sharp > levels.sharp * KEEP * fit : seen && sharp > levels.sharp * .93 * fit)) { wantClose++; if (!w.body) engage(w); } else if (w.body && (plain || w.show < .9 || sharp < levels.sharp * KEEP * fit)) release(w);
       if (w.body) { const b = w.body; b.position.set(x, y, z); b.yaw = yaw; b.clip = w.e.clip.name; b.phase = rowsOf(w, rows); }
@@ -127,7 +129,7 @@ export async function createWalkers({ archs, look: colours, dress }) {
       drawn.seen = 0; if (hidden || levels.group.parent !== globalThis.__game?.scene) return; flock.begin(above ? { ...c, tiny: c.tiny * 4 } : c); // from the air everybody is in the plainest shape
       const ball = drawn.ball ||= new stage.THREE.Sphere(new stage.THREE.Vector3(), 1.25);
       for (let i = 0; i < used; i++) {
-        const w = list[i]; if (w.body) { drawn.seen++; continue; } ball.center.set(w.x, w.y + .9, w.z); const seen = c.frustum.intersectsSphere(ball); if (!seen && Math.hypot(w.x - c.eye.x, w.z - c.eye.z) > c.shadowRange) continue;
+        const w = list[i]; if (w.body) { drawn.seen++; continue; } ball.center.set(w.x, w.y + .9, w.z); const seen = c.frustum.intersectsSphere(ball); if (!seen && (w.x - c.eye.x) ** 2 + (w.z - c.eye.z) ** 2 > c.shadowRange ** 2) continue;
         rowsOf(w, rows); if (flock.put(w.m.at, w.x, w.y, w.z, Math.cos(w.yaw), Math.sin(w.yaw), rows[0], rows[1], w.show, w.dye.packed, seen) && seen) drawn.seen++;
       }
       flock.end(shapes);

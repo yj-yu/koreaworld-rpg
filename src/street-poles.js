@@ -16,6 +16,7 @@ import * as THREE from './three-ns.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, heroExclusionIndex, TIME_MACHINE_RECONSTRUCTIONS } from './districts.js';
 import { HAN_RIVER_SPINE } from './hanriver.js';
 import { dressRoad } from './props/streetlights.js';
+import { modelModule } from './model-module.js';
 import { createStreetProps, pip, hash, CELL, segD, run, mergeParts, gridSteps, warm, Mmax, Mmin, Mabs, Mhypot, Matan2, Mfloor } from './street-props.js';
 import { thinLine } from '../public/lib/thin-line.js';
 
@@ -116,6 +117,7 @@ function* addWires(poles, bAt) {
   let k = 0;
   for (const p of poles) {
     if (++k % 16 === 0) yield;
+    p.at = bAt; drop?.(p); // 인입선(public/app-ext/service-drops.js)
     const q = p.prev;
     if (!q) continue;
     if (inColl((p.x + q.x) / 2, (p.z + q.z) / 2, -Infinity)) continue;
@@ -132,11 +134,15 @@ function* addWires(poles, bAt) {
   return poles;
 }
 
+let drop; // 모듈이 오기 전에 놓인 기둥은 다음 재배치 때 인입선을 받는다
+globalThis.document?.baseURI && modelModule('app-ext/service-drops.js')().then(m => { drop = m.serviceDrop; }, () => {});
+
 export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새로 넘어가는 키는 heightAt뿐이고 이 compute는 ctx H를 안 씀
   const { scene, manifest, heightAt, coverAt } = o;
+  // 물 위(하천 옆길)에도 세우지 않는다
   // 공원,잔디,모래밭 한가운데 길(한강공원 산책로 등)엔 전봇대가 없다: 사방 10,20m 8곳 중 6곳 이상이 숲(1),잔디(2),모래(8),갯벌(9),습지(10)이고 잔디가 한 곳이라도 있으면 생략(숲만인 산동네 골목은 그대로)
   //   땅 색은 길 폭 + 6m 안을 도시(0)로 칠해 두어 공원 길 바로 옆은 잔디로 안 잡힌다: 잔디 3곳 이상이거나, 잔디가 있고 60,120m 안에 물(3)이 있으면(강,하천 둔치 공원) 생략
-  const park = (x, z) => { if (!coverAt) return false; let n = 0, g = 0, w = 0; for (const [a, b] of [[10, 0], [-10, 0], [0, 10], [0, -10], [20, 0], [-20, 0], [0, 20], [0, -20]]) { const c = coverAt(x + a, z + b); if (c === 2) g++; if (c === 1 || c === 2 || c > 7 && c < 11) n++; if (coverAt(x + a * 6, z + b * 6) === 3) w++; } return g > 2 || g > 0 && (n > 5 || w > 0); };
+  const park = (x, z) => { if (!coverAt) return false; if (coverAt(x, z) === 3) return true; let n = 0, g = 0, w = 0; for (const [a, b] of [[10, 0], [-10, 0], [0, 10], [0, -10], [20, 0], [-20, 0], [0, 20], [0, -20]]) { const c = coverAt(x + a, z + b); if (c === 2) g++; if (c === 1 || c === 2 || c > 7 && c < 11) n++; if (coverAt(x + a * 6, z + b * 6) === 3) w++; } return g > 2 || g > 0 && (n > 5 || w > 0); };
   const maxCount = 1500;
   const { lat, lon, kx, kz } = manifest.origin;
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
@@ -153,7 +159,7 @@ export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새
   const campuses = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
   const gates = TIME_MACHINE_RECONSTRUCTIONS.map(g => ({ x: toX(g.lon), z: toZ(g.lat) }));
   // 전선: LineSegments 1개(기본 LineBasicMaterial, DC +1), 정점 버퍼는 최대치로 한 번 할당 후 drawRange로 개수 조절
-  const wirePos = new Float32Array(600 * 360); // 반경 320 m 안 경간 600개까지
+  const wirePos = new Float32Array(600 * 432); // 반경 320 m 안 경간 600개까지, 그 뒤에 기둥마다 인입선 3가닥
   const wireGeo = new THREE.BufferGeometry();
   wireGeo.setAttribute('position', new THREE.BufferAttribute(wirePos, 3).setUsage(THREE.DynamicDrawUsage));
   wireGeo.setDrawRange(0, 0);
@@ -180,13 +186,15 @@ export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새
       const on = new Set(placed);
       wireN = 0;
       for (const p of placed) if (p.wire && on.has(p.prev) && wireN < 600) wirePos.set(p.wire, wireN++ * 360);
-      wireGeo.setDrawRange(0, wireN * 120);
-      if (wireN) { // 0개면 갱신 범위를 쌓지 않음(리뷰 nit 1: 숨긴 객체라 렌더러가 범위를 비우지 않음)
-        wireGeo.attributes.position.addUpdateRange?.(0, wireN * 360);
+      let end = wireN * 360;
+      if (drop) for (const p of placed) if (end < 600 * 432 - 72) { wirePos.set(p.drop || drop(p), end); end += 72; }
+      wireGeo.setDrawRange(0, end / 3);
+      if (end) { // 0개면 갱신 범위를 쌓지 않음(리뷰 nit 1: 숨긴 객체라 렌더러가 범위를 비우지 않음)
+        wireGeo.attributes.position.addUpdateRange?.(0, end);
         wireGeo.attributes.position.needsUpdate = true;
       }
       wireGeo.boundingSphere.center.set(x, heightAt(x, z), z); wireGeo.boundingSphere.radius = radius + 60;
-      wires.visible = wireN > 0 || !wires.frustumCulled;
+      wires.visible = end > 0 || !wires.frustumCulled;
     },
     onDispose() { scene.remove(wires); wireGeo.dispose(); wireMat.dispose(); wireN = 0; },
   });

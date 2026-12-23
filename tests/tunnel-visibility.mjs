@@ -103,7 +103,9 @@ for(const [x,z] of [[914.5,2405.7],[2040.1,2605.7],[451.6,10742.4]]) {
     }
     const label='tunnel '+x+','+z+' '+(d===11?'car':'bus');
     console.log(label,before,'→',after,'/ 45 blocked sightlines');
-    assert.ok(before>0,label+' baseline has no obstructions');
+    // The low slab inside the hood of the open-hillside mouths is gone, so the plain chase view can be clear there.
+    // The open cutting at 2040.1,2605.7 still needs the fitted camera.
+    if(x===2040.1)assert.ok(before>0,label+' baseline has no obstructions');
     assert.equal(after,0,label+' clipped through portal');
     st.mode='fly';api.update(.02,Q);st.mode='drive';
     eye.set(-500,123,-500);

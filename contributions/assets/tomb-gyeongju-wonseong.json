@@ -1,0 +1,19 @@
+{
+  "id": "tomb-gyeongju-wonseong",
+  "kind": "landmark",
+  "name": "Gyeongju Tomb of King Wonseong (Gwaereung) (경주 원성왕릉 괘릉)",
+  "files": [
+    "models/heroes/tomb-gyeongju-wonseong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.320295,
+    35.75879
+  ],
+  "notes": "Mound 23 m across and 6 m high, 95 cm guard slabs with zodiac figures every second bay, 25 railing posts of 1.7 m, figures from about 80 m south and 25 m apart: https://encykorea.aks.ac.kr/Article/E0002826; order of the figures: https://encykorea.aks.ac.kr/Article/E0069158. Figure sizes and spacing along the row are estimated."
+}

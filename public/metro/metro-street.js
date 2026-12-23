@@ -1,8 +1,49 @@
 import { conductorRail } from './metro-surface.js';
 import { openTracks } from './metro-surface-data.js';
 import { DWELL } from './metro-rail.js';
+import { carData, carMaterial } from '../props-ext/train-models.js';
+import { toGeometry } from '../props-ext/rail-kit.js';
 
 const {hypot,floor}=Math;
+
+// Trains seen from the street use the city car of train-models.js: the two
+// cars nearest to the player within NEAR in full, the others to FAR in its
+// light version. Beyond that, and until a shape has been built, the plain
+// shell below stands in. Each car is one draw at every distance.
+const NEAR=120, NEAR_LOW=60, FAR=280;
+
+// Model space runs +z ahead from the rail head. A street car runs along x
+// with its origin at the floor, 0.97 m over the rails.
+function carShapes(T) {
+  const shapes=new Map();
+  let maker;
+  const place=data=>toGeometry(T,data).rotateY(Math.PI/2).translate(0,-.97,0);
+  function start() {
+    try {
+      maker=new Worker(new URL('../props-ext/train-worker.js',import.meta.url),{type:'module'});
+      maker.onmessage=e=>{if(maker) shapes.set(e.data.name,place(e.data.d));};
+      maker.onerror=()=>{maker?.terminate(); maker={postMessage(){},terminate(){}};};
+    } catch { maker={postMessage(){},terminate(){}}; }
+  }
+  return {
+    get(name) {
+      if(shapes.has(name)) return shapes.get(name);
+      shapes.set(name,null);
+      if(typeof Worker!=='function') {
+        shapes.set(name,place(carData(...name.split(':'))));
+        return shapes.get(name);
+      }
+      if(!maker) start();
+      maker.postMessage(name);
+      return null;
+    },
+    dispose() {
+      maker?.terminate(); maker=null;
+      for(const shape of shapes.values()) shape?.dispose();
+      shapes.clear();
+    }
+  };
+}
 
 function shell(boxes,line) {
   const color=parseInt(line.color.slice(1),16);
@@ -63,6 +104,29 @@ export function streetTraffic(T,scene,boxes,stations,table,lineInfo,clock,closed
   scene.userData.conductorRail=(x,z)=>unwired.has(bin(x,z));
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.23});
   const shapes=new Map(),pool=[],active=new Map();
+  const night={value:0,gain:1.8}, paint=carMaterial(T,night), models=carShapes(T), tags=new Map(), shown=[];
+  const tagOf=line=>{
+    if(!tags.has(line)) {
+      const {id=line,color}=lineInfo(line);
+      tags.set(line,'@'+[/^[1-9]$/.test(id)?id:'',color.slice(1),conductorRail(line)?0:1]);
+    }
+    return tags.get(line);
+  };
+  function dress() {
+    const g=globalThis.__game;
+    night.value=Math.max({night:1,sunset:.5}[g?.env?.tod] || 0,g?.env?.dark || 0);
+    const near=g?.mobile?.lowSpecActive?NEAR_LOW:NEAR;
+    shown.sort((a,b)=>a.away-b.away);
+    shown.forEach(({car,name,away},i)=>{
+      const lite=away<FAR && models.get(name+':lite');
+      const shape=(i<2 && away<near && models.get(name)) || lite;
+      if(!shape) return;
+      car.geometry=shape;
+      car.material=paint;
+      // The rear car faces backwards, so its cab closes the train.
+      if(name.startsWith('cityTail')) car.rotateY(Math.PI);
+    });
+  }
   let planning=null,cell,queue=[],checked=-Infinity,off=false;
   function update(pos) {
     const near=scene.userData.railNear;
@@ -97,6 +161,7 @@ export function streetTraffic(T,scene,boxes,stations,table,lineInfo,clock,closed
       }
     }
     let used=0;
+    shown.length=0;
     const now=clock.now()/1000;
     if(active.size && Math.abs(now-checked)>.5) {
       off=closed(active.keys().next().value.from);
@@ -124,21 +189,27 @@ export function streetTraffic(T,scene,boxes,stations,table,lineInfo,clock,closed
           }
           const car=pool[used++];
           car.geometry=geometry;
+          car.material=material;
           car.visible=true;
           const target=track.at(d+dir*8);
           const yaw=at.yaw+Math.sin(target.yaw-p.yaw);
           car.position.set(at.x,at.y,at.z);
           car.rotation.set(0,yaw,at.pitch,'YXZ');
           car.translateX(dir*8.14);
+          shown.push({car,away:hypot(car.position.x-pos.x,car.position.z-pos.z),
+            name:(single?'cityBoth':dir>0?'cityHead':'cityTail')+tagOf(leg.line)});
         }
       }
     }
     for(let i=used;i<pool.length;i++) pool[i].visible=false;
+    if(used) dress();
   }
   return {update,hide(){for(const car of pool) car.visible=false;},dispose(){
     for(const car of pool) car.removeFromParent();
     for(const shape of shapes.values()) shape.dispose();
     delete scene.userData.conductorRail;
+    models.dispose();
+    paint.dispose();
     material.dispose();
   }};
 }

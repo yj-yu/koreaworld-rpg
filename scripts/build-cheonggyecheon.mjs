@@ -9,19 +9,23 @@
  *   toward 중랑천. Widths here are approximations (flag: estimated), narrowed so the walls never cut the roads beside the stream.
  * Output public/data/cheonggyecheon.json:
  *   s: samples every STEP m along the smoothed centerline [x, z, hwL, hwR, yTop, hOutL, hOutR] (m, 0.1 m),
- *      hw = wall offset left/right of the direction of travel, yTop = street level at the walls, hOut = ground 15 m outside the wall,
+ *      hw = wall offset left/right of the direction of travel, yTop = level the channel is measured from (falls all the way), hOut = ground 15 m outside the wall,
  *   cross: [s0, s1] intervals where a road or footbridge crosses (runtime keeps street height there),
+ *   edge: ground beside the walls [left at 0.6, 4, 9, 15 m, right the same], cm above yTop,
+ *   rows, stairs: stepping stones and stairs (lib/cheonggye-places.mjs),
  *   depth, walk: channel depth below yTop and walkway width.
  * Usage: node scripts/build-cheonggyecheon.mjs [--check]
  */
 import fs from 'node:fs';
 import { underMojeon } from './lib/mojeongyo.mjs';
+import { places } from './lib/cheonggye-places.mjs';
 import path from 'node:path';
 import { decodeChunk, decodeTerrainTile, RFLAG_BRIDGE } from '../src/chunk-format.js';
+import { sampleTri } from '../src/streamer.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks'), OUT = path.join(ROOT, 'public/data/cheonggyecheon.json');
 const CHECK = process.argv.includes('--check');
-const STEP = 5, DEPTH = 5, WALK = 3.5, MIN_HW = 6;
+const STEP = 5, DEPTH = 5, WALK = 3.5, MIN_HW = 6, PINNED = 33;
 const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8')), O = man.origin;
 const src = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/cheonggyecheon-line.json'), 'utf8'));
 let P = src.line.map(([lo, la]) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz]);
@@ -47,12 +51,6 @@ const tileOf = (x, z) => {
   const tx = Math.floor(x / 1000), tz = Math.floor(z / 1000), k = tx + ',' + tz;
   if (!tiles.has(k)) { const f = path.join(DIR, `height_${tx}_${tz}.bin`); const b = fs.existsSync(f) ? fs.readFileSync(f) : null; tiles.set(k, b && decodeTerrainTile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), 1)); }
   return tiles.get(k);
-};
-const hAt = (x, z) => {
-  const t = tileOf(x, z); if (!t) return NaN;
-  const fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, H = t.heights, n = t.n, o = j * n + i;
-  const ha = H[o], hb = H[o + 1], hc = H[o + n], hd = H[o + n + 1];
-  return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
 };
 
 // roads near the channel
@@ -87,10 +85,21 @@ for (const r of roads) {
 const smoothMin = a => { const m = a.map((_, i) => Math.min(...a.slice(Math.max(0, i - 3), i + 4))); return m.map((_, i) => { const w = m.slice(Math.max(0, i - 4), i + 5); return w.reduce((s, v) => s + v, 0) / w.length; }); };
 const L2 = smoothMin([...hwL]), R2 = smoothMin([...hwR]);
 
-// street level at the walls and ground outside
+// Ground beside each wall, on the diagonals the game draws: at the wall, then EDGE metres further out. The pavement strip and the
+// top of the wall follow it, so the channel can neither stand above the street nor bury the road beside it.
 const nrm = i => { const [tx, tz] = tan(i); return [-tz, tx]; };
-const yRaw = S.map(([x, z], i) => { const [nx, nz] = nrm(i), a = hAt(x + nx * (L2[i] + 8), z + nz * (L2[i] + 8)), b = hAt(x - nx * (R2[i] + 8), z - nz * (R2[i] + 8)); return (a + b) / 2; });
-const yTop = yRaw.map((_, i) => { const w = yRaw.slice(Math.max(0, i - 6), i + 7); return w.reduce((s, v) => s + v, 0) / w.length; });
+const EDGE = [.6, 4, 9, 15];
+const gAt = (x, z) => { const t = tileOf(x, z); return t ? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover) : NaN; };
+const mean = (a, r) => a.map((_, i) => { const w = a.slice(Math.max(0, i - r), i + r + 1); return w.reduce((s, v) => s + v, 0) / w.length; });
+const side = sg => EDGE.map((d, k) => { const a = S.map(([x, z], i) => { const [nx, nz] = nrm(i), o = sg * ((sg > 0 ? L2 : R2)[i] + d); return gAt(x + nx * o, z + nz * o); }); return k ? a : mean(a, 2); });
+const GL = side(1), GR = side(-1);
+// The stream only ever runs downhill: a falling level fitted to the lower street (pool adjacent violators), eased so no step shows.
+const low = mean(S.map((_, i) => Math.min(GL[0][i], GR[0][i])), 6), pool = [];
+for (const v of low) { pool.push([v, 1]); while (pool.length > 1 && pool.at(-1)[0] > pool.at(-2)[0]) { const [b, n] = pool.pop(), [a, m] = pool.pop(); pool.push([(a * m + b * n) / (m + n), m + n]); } }
+const fit = mean(mean(pool.flatMap(([v, n]) => Array(n).fill(v)), 20), 20);
+// The plaza falls and Mojeongyo were modelled on the section as it stands: keep its level, then ease into the fitted one.
+const kept = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')).s.slice(0, PINNED) : [];
+const yTop = fit.map((v, i) => i < kept.length ? kept[i][4] : kept.length && i < PINNED + 40 ? kept.at(-1)[4] + (v - kept.at(-1)[4]) * (i - PINNED + 1) / 41 : v);
 
 // crossings: any road segment that crosses the centerline
 const cross = [];
@@ -117,10 +126,12 @@ for (const c of cross) { const m = merged[merged.length - 1]; if (m && c[0] <= m
 const r1 = v => Math.round(v * 10) / 10;
 const out = {
   v: 1, source: src.source, flags: 'estimated width and depth', step: STEP, depth: DEPTH, walk: WALK,
-  s: S.map(([x, z], i) => { const [nx, nz] = nrm(i); return [r1(x), r1(z), r1(L2[i]), r1(R2[i]), r1(yTop[i]), r1(hAt(x + nx * (L2[i] + 15), z + nz * (L2[i] + 15))), r1(hAt(x - nx * (R2[i] + 15), z - nz * (R2[i] + 15)))]; }),
+  s: S.map(([x, z], i) => i < kept.length ? kept[i] : [r1(x), r1(z), r1(L2[i]), r1(R2[i]), r1(yTop[i]), r1(GL[3][i]), r1(GR[3][i])]),
+  edge: S.map(([,], i) => [...GL, ...GR].map(a => Math.round((a[i] - r1(yTop[i])) * 100))),
   cross: merged.map(([a, b]) => [r1(a), r1(b)]),
 };
-const level = underMojeon(out), txt = JSON.stringify(level);
+const level = underMojeon(out); Object.assign(level, places(level));
+const txt = JSON.stringify(level);
 const lenKm = (N - 1) * STEP / 1000, narrowed = out.s.filter(r => r[2] + r[3] < targetW(r[0]) - 1).length;
 console.log(`[cheonggyecheon] ${N} samples (${lenKm.toFixed(2)} km), ${level.cross.length} street masks, ${narrowed} samples narrowed by roads, ${txt.length} B`);
 if (CHECK) {

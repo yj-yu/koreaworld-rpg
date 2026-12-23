@@ -1,0 +1,19 @@
+{
+  "id": "airport-ulsan-terminal",
+  "kind": "landmark",
+  "name": "Ulsan Airport Terminal (울산공항 여객터미널)",
+  "files": [
+    "models/heroes/airport-ulsan-terminal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.35578,
+    35.59288
+  ],
+  "notes": "Footprint: OpenStreetMap contributors (ODbL). Terminal of 8,886 m2, moved and enlarged in December 1997: https://encykorea.aks.ac.kr/Article/E0068324 . Heights, the curved roof, facade and kerb columns are estimated. The control tower is not modelled."
+}

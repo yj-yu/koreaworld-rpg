@@ -81,7 +81,8 @@ export function buildSeokjojeon(A) {
   poolRim(A, pool, SK, top, 0.5, 0x8d877c, 0xd4cec2, 0xbab4a8);
   flatPoly(A, 'glass', pool, o.poolTri, top - 0.16, 0x4f6f78, WATER_UV);
   const [fx, , fz] = V(pcx, 0, pcz), b = top - 0.3;
-  for (const [bk, dy, r0, r1, h, seg, col] of o.fnt) A.frustum(bk, fx, b + dy, fz, r0, r0, r1, r1, h, seg, 0, col);
+  for (const [bk, dy, r0, r1, h, seg, col] of o.fnt) if (bk !== 'glow') A.frustum(bk, fx, b + dy, fz, r0, r0, r1, r1, h, seg, 0, col);
+  // app-ext/fountains.js adds the water of the bowl.
   for (const dz of [-6.6, 6.6]) for (const dx of [-5.6, 5.6]) box('glow', pcx + dx * 0.95, top - 0.12, pcz + dz * 0.95, 0.3, 0.1, 0.3, 0xcfe8ff);
   const mus = R(o.mus), M = LandmarkAssembler.orientPoly(mus);
   A.polyPrism('stone', M, SK, 1.2 - SK, 0xc2bbad, false);

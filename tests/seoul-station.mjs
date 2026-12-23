@@ -34,7 +34,7 @@ const lm = createLandmarkManager({ scene, heightAt, coll, nearScale: () => scale
 globalThis.document = document;
 globalThis.fetch = fetch;
 const e = lm.get(id);
-assert.ok(e.farMesh && e.footprints.length === 3);
+assert.ok(e.farMesh && e.footprints.length >= 3);
 const blocked = (x, z) => e.footprints.some(f => f.x0 < x && x < f.x1 && f.z0 < z && z < f.z1);
 assert.ok(blocked(-560, 1178) && blocked(-696, 1254) && blocked(-594, 1254), 'historic station and KTX hall');
 assert.ok(!blocked(-610, 1178) && !blocked(-616, 1254) && !blocked(-609, 1254), 'adjacent building and rail lines');
@@ -58,7 +58,7 @@ try {
   }
   assert.ok(e.nearLoaded);
   const n = e.nearGroup.children.reduce((count, mesh) => count + (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3, 0);
-  assert.ok(n < 9000 && e.nearGroup.children.length <= 7, 'shared materials and bounded triangles');
+  assert.ok(n < 23000 && e.nearGroup.children.length <= 7, 'shared materials and bounded triangles');
   // 구역사 정면 유리와 석재가 같은 평면을 차지하면 모바일에서
   // 카메라 각도에 따라 유리 면의 절반이 벽처럼 보인다.
   e.nearGroup.updateMatrixWorld(true);

@@ -21,7 +21,9 @@
  *   가게 점(public/chunks/s_*.json)이 12 m 안에 청크 건물이 하나도 없는 자리(scripts/audit-shops-without-buildings.mjs) 30 m 안의
  *   건물만, 넓이 SHOP_MIN_A m² 이상(동네 상가 건물은 작다). 역사(train_station), 주차장, 지붕만 있는 구조물은 뺀다(역 안 가게,지하상가는
  *   건물이 없는 게 맞다). 용도,높이는 patch-korea-buildings-overture.mjs 규칙(층수,높이 없으면 추정, hEst).
- * 사용: node scripts/add-seoul-gap-buildings.mjs [--check] [--shops=<json>]   (멱등: 이미 넣은 건물은 겹침 규칙으로 다시 안 들어감)
+ * 새 단지(2026-12-23): --towers=scripts/lib/seoul-new-estates.json이면 전국 데이터 대신 그 파일의 고층만 같은 규칙으로 넣는다.
+ *   먼저 scripts/clear-old-estates.mjs로 헐린 옛 집을 치운다.
+ * 사용: node scripts/add-seoul-gap-buildings.mjs [--check] [--shops=<json>] [--towers=<json>]   (멱등: 이미 넣은 건물은 겹침 규칙으로 다시 안 들어감)
  *   이어서 node scripts/hlod-add-tall.mjs && node scripts/recolor-hlod.mjs && node scripts/audit-conflicts.mjs
  */
 import fs from 'node:fs';
@@ -42,6 +44,7 @@ const INST = path.join(ROOT, 'public/data/arch-inst'), ARCH = path.join(ROOT, 'p
 const CHECK = process.argv.includes('--check');
 const MIN_A = 300, MAX_COVER = 0.05, MAX_CW = 0.05, SHOP_MIN_A = 30;
 const SHOPS = process.argv.find(a => a.startsWith('--shops='))?.slice(8);
+const TOWERS = process.argv.find(a => a.startsWith('--towers='))?.slice(9);
 const manTxt = fs.readFileSync(MAN, 'utf8'), manifest = JSON.parse(manTxt), O = manifest.origin;
 const toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
 
@@ -227,7 +230,7 @@ function accept(b) {
 
 // 북촌 한옥 청크(worker-tables 19번 표, 건물 순번 마스크)는 건드리지 않는다
 const HANOK_MASK = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/worker-tables.json'), 'utf8'))[19] || {};
-for (const m of Object.values(manifest.chunks)) {
+if (!TOWERS) for (const m of Object.values(manifest.chunks)) {
   if (m.kr || HANOK_MASK[`${m.tx},${m.tz}`]) continue;
   for (const b of nationalSlot(m.tx, m.tz)) accept(b);
 }
@@ -251,6 +254,11 @@ if (SHOPS) {
     if (accept({ h, k, flags: (glass ? 2 : 0) | (roofIdx << 2), P, shop: 1 })) nOv++;
   }
   console.log(`[gap-buildings] shop gaps: ${nOv} Overture buildings picked from ${SHOPS}`);
+}
+// Towers of estates built after the survey (scripts/clear-old-estates.mjs clears their ground first)
+if (TOWERS) for (const list of Object.values(JSON.parse(fs.readFileSync(TOWERS, 'utf8')).add)) for (const [h, k, , P] of list) {
+  const bb = bbox(P), { roofIdx, glass } = pickRoofAndGlass(k, h, bb.cx, bb.cz);
+  accept({ h, k, flags: (glass ? 2 : 0) | (roofIdx << 2), P });
 }
 picked.sort((a, b) => b.A - a.A);
 console.log(`[gap-buildings] picked ${picked.length} (>= ${MIN_A} m2), total ${Math.round(picked.reduce((a, b) => a + b.A, 0))} m2; rejected`, why);

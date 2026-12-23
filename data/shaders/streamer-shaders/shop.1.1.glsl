@@ -47,7 +47,21 @@ float vSeam=1.-.15*(1.-S(0.,.012+fwX,abs(fract(px/1.5)-.5)*1.5))*lvAa;
 float inShd=(1.-.28*S(.90,py1,py))*(.86+.14*S(0.,.05,min(dEx,dEy)))*(.90+.14*shSv);
 vec3 frmC=vec3(.028,.032,.038)*(.86+.26*S(py0-.045,py1+.045,py));
 vec3 surC=mix(vec3(.052,.056,.062),bc*.55,.25)*(1.-.55*step(edge,.024));
-surC=mix(surC,mix(vec3(.19,.185,.172),vec3(.35,.33,.293),h1)*(1.-.45*step(edge,.024)),lobby);
+if(lobby>.5){
+// Clad band over a lobby: stone or metal panels about 1.3 m wide with open joints, a drip edge
+// and rain streaks from the top. One finish per building (estimate).
+float hB=t45Sample(shCl.x,-29,41),cols=max(1.,floor(bayW/1.35+.5)),pw=bayW/cols;
+vec2 pc=vec2(px/pw,(y-3.)/.6);
+vec2 pj=(.5-abs(fract(pc)-.5))*vec2(pw,.6);
+if(hB>.6)pj.y=.3;
+float jt=max(shStrip(pj.x,.007,fwX),shStrip(pj.y,.007,fwY));
+float lit=max(shStrip(pj.x-.016,.005,fwX),shStrip(pj.y-.016,.005,fwY));
+vec3 clad=hB<.34?vec3(.33,.31,.275):hB<.6?vec3(.155,.15,.146):hB<.82?vec3(.27,.28,.285):vec3(.115,.122,.13);
+clad*=.93+.14*t45Sample(shCl.x,shCl.y*8+int(pc.x),hB>.6?53:53+int(floor(pc.y)));
+float run=mix(.45,trH(vec2(floor(px*11.),h1)),1.-S(.02,.07,fwX))*S(3.25,4.15,y);
+clad*=1.-.15*run-.08*(1.-S(3.,3.12,y));
+surC=clad*(1.-.62*jt+.16*lit)*(1.+.22*shStrip(y-3.03,.016,fwY));
+}
 shFc=mix(mix(surC,frmC,shFrm),bc*louver*vSeam*inShd,shPan);
 shAcc=step(.36,h8)*shPan*S(-fwX,fwX,dEx-.20)*shStrip(py-.238,.013,fwY);
 shFc=mix(shFc,shAccC*(.78+.22*shSv),shAcc*.85);
@@ -82,8 +96,26 @@ vec3 gc=metal*(.71+.37*S(.13,2.9,y));
 gc+=vec3(.31,.326,.34)*(handle*1.46+.37*(transom+baseRail)+.22*post);
 vec3 ledge=mix(vec3(.24,.234,.217),vec3(.44,.416,.368),h1);
 if(closed>.5&&su.y<.71){
-float sl=mix(step(.18,fract(su.y*52.)),.82,S(.25,.7,fw.y*52.));
-gc=vec3(.36,.37,.38)*(.92+.16*fract(h7*23.))*(.72+.28*sl)*(1.-.25*step(.63,su.y))*(1.-.5*step(abs(su.y-.04),.008)*step(abs(su.x-.5),.08));
+// Roller shutter: curved slats 8 cm high, side rails, bottom bar with a lock, the housing above,
+// splashed dirt near the ground and now and then taped notices (estimate).
+float q=fract(y*12.5),wave=1.-S(.3,.9,fwY*12.5);
+float slat=.80+wave*(.17*sin(q*3.1416)-.08)-.42*shStrip((.5-abs(q-.5))*.08,.005,fwY);
+vec3 coatC=h1<.46?vec3(.33,.34,.35):h1<.74?vec3(.39,.365,.31):h1<.9?vec3(.17,.20,.215):vec3(.13,.19,.17);
+coatC*=.92+.16*fract(h7*23.);
+gc=coatC*slat*(1.-.30*(1.-S(.05,.75,y+.25*trH(vec2(floor(px*9.),h7)))));
+float barB=1.-S(-fwY,fwY,y-.13);
+gc=mix(gc,coatC*.62,barB);
+gc=mix(gc,vec3(.035),S(-fwX,fwX,.075-abs(px-bayW*.5))*S(-fwY,fwY,.022-abs(y-.085)));
+float cw=.34,cx=(px-bayW*.5)/cw,cy=floor(cx),hn=t45Sample(shCl.x,shCl.y,61+int(cy));
+vec2 nq=vec2((fract(cx)-.5)*cw,y-1.42-.3*(hn-.5));
+float note=step(abs(cy+.5),2.)*step(hn,.42)*S(-fwX,fwX,.105-abs(nq.x))*S(-fwY,fwY,.148-abs(nq.y));
+vec3 noteC=hn<.12?vec3(.62,.50,.14):hn<.2?vec3(.55,.17,.13):vec3(.58,.57,.53);
+gc=mix(gc,noteC*(1.-.55*shStrip(fract(nq.y*24.)/24.-.02,.008,fwY)*step(abs(nq.x),.08)),note);
+float rail=S(-fwX,fwX,.335-edge),box=S(-fwY,fwY,y-2.62);
+gc*=1.-.45*(1.-rail)*shStrip(edge-.345,.012,fwX);
+gc=mix(gc,coatC*.74*(1.-.4*shStrip(edge-.275,.012,fwX)),rail);
+gc*=1.-.5*(1.-box)*S(2.36,2.62,y);
+gc=mix(gc,coatC*(.86+.2*S(2.62,2.95,y))*(1.-.5*shStrip(y-2.95,.012,fwY)),box);
 shG=0.;shK=1.;
 }else if(shG>.001){
 vec2 slope=vec2(eyeX,eye.y)/max(.54,nz);
@@ -150,8 +182,47 @@ room=mix(room,sampleCol,fade);
 float recess=px-slope.x*.17;
 float jamb=S(.19,.52,min(recess,bayW-recess));
 float rim=S(.2,.55,edge)*S(.22,.57,y)*(1.-.48*S(2.09,3.09,y));
-float coat=1.-S(.012,.071,abs(y-1.101));
-float frost=id>12.5?step(.52,h1)*(1.-S(.91,1.66,y))*.48:0.;
+float coat=shStrip(y-1.101,.045,fwY);
+float frost=id>12.5?step(.52,h1)*S(-fwY,fwY,1.56-y)*(1.-shStrip(y-1.47,.012,fwY))*(1.-shStrip(y-1.41,.006,fwY))*.62:0.;
+// Stuck to the inside of the big pane, clear of door and post: a coloured vinyl band along the bottom
+// and a row of A2 sheets, each a head line, a picture and small print too fine to read (estimate).
+float hV=t45Sample(shCl.x,shCl.y,43),near=1.-S(.05,.11,fwM);
+float gx=mix(px,bayW-px,left),pv=0.;
+vec3 pvC=vec3(0.);
+if(id<12.5&&near>.001){
+float big=S(-fwX,fwX,bayW-1.33-gx);
+vec3 ink=h8<.3?vec3(.25,.065,.05):h8<.56?vec3(.05,.10,.19):h8<.78?vec3(.055,.14,.095):vec3(.33,.215,.07);
+float hW=fract(hV*7.13);
+if(hW<.36){
+// two in three are frosted film, the rest a plain colour
+float ice=step(.12,hW);
+pv=big*S(-fwY,fwY,.62+.35*ice*step(.24,hW)-y)*mix(1.,.72,ice);
+pvC=mix(ink,vec3(.33,.35,.355),ice);
+}
+float stop=bayW<3.65?bayW-1.4:(bayW-1.05)*.5-.06;
+float cells=min(floor(1.+hV*7.),floor((stop-.29)/.47)),c=floor((gx-.29)/.47);
+if(hV<.38&&c>=0.&&c<cells){
+float hs=t45Sample(shCl.x,shCl.y*4+int(c),47);
+vec2 q=vec2(gx-.29-(c+.5)*.47,y-1.34-.03*(hs-.5));
+float sheet=S(-fwX,fwX,.205-abs(q.x))*S(-fwY,fwY,.292-abs(q.y));
+vec3 head=hs<.35?ink:hs<.6?vec3(.50,.36,.06):hs<.8?vec3(.30,.08,.06):vec3(.07,.08,.09);
+vec3 paper=mix(vec3(.60,.585,.54),head,S(-fwY,fwY,q.y-.18));
+// Places with food show dishes, one large or a small grid. Others show one plain picture in two tones.
+float eats=id<2.5||abs(id-8.)<.5||abs(id-11.)<.5?1.:0.;
+vec2 im=vec2(q.x/.35+.5,(q.y+.08)/.23),gn=hs<.3||eats<.5?vec2(1.):hs<.65?vec2(2.):vec2(3.,2.);
+vec2 gi=clamp(floor(im*gn),vec2(0.),gn-1.),gp=(im*gn-gi-.5)*vec2(.35,.23)/gn;
+float hp=t45Sample(shCl.x+int(c),shCl.y*7+int(gi.x),71+int(gi.y));
+vec2 hf=vec2(.165,.105)/gn-abs(gp);
+float img=S(-fwM,fwM,min(hf.x,hf.y)),rad=.082/max(gn.x,gn.y);
+float dish=eats*(1.-S(rad-.012-fwM,rad+.012+fwM,length((gp-vec2(.02,.012)*(hp-.5))*vec2(.8,1.15))));
+vec3 food=mix(vec3(.40,.24,.11),mix(vec3(.17,.20,.07),vec3(.45,.40,.31),hp),fract(hp*5.7));
+paper=mix(paper,mix(mix(mix(head*.7,vec3(.36,.37,.35),S(-.11,.10,gp.y+gp.x*(hp-.5))),vec3(.13,.105,.085)*(.6+hp),eats),food*(.8+.5*S(-rad,rad,gp.y)),dish),img);
+paper=mix(paper,vec3(.62,.60,.55),.8*shStrip(q.y-.236,.02,fwY)*S(-fwX,fwX,.05+.1*hs-abs(q.x)));
+paper*=1.-.5*shStrip((fract((q.y+.27)*22.)-.5)/22.,.007,fwY)*step(q.y,-.11)*S(-fwX,fwX,.16-abs(q.x));
+pvC=mix(pvC,paper,sheet);pv=max(pv,sheet);
+}
+pv*=near;
+}
 float stripe=max(step(.66,h3)*coat*.46,door*shStrip(y-1.125,.019,fwY)*.5);
 // Paint and lamps differ from shop to shop, also between two of the same trade.
 vec3 tint=mix(vec3(1.06,.97,.86),vec3(.86,.96,1.04),h5)*(.84+.3*h3);
@@ -173,14 +244,18 @@ float sediment=1.-S(.018,.19,y-skirt);
 float streak=trH(vec2(floor(px*14.),h8))*(1.-S(.015,.057,fwX));
 shFilm=clamp(.51*sediment+(.2+.46*uWet)*streak*S(1.2,3.,y),0.,1.)*fadeGlass;
 float grazing=S(.09,.85,face);
-float outside=(.27+.61*grazing)*(1.-.54*frost-.39*shFilm);
+// Daylight outside is far stronger than the lamps inside: the street shows more in the glass by day.
+float outside=(.27+.61*grazing+.17*(1.-uNight))*(1.-.54*frost-.39*shFilm);
 vec3 n=normalize(sN0+sR0*((x-.5)*.014));
 shStreet=streetReflection(uBlock,vec3(0.),vShW,n,fadeGlass)*outside;
-shRoom*=1.-.48*grazing*fadeGlass;
+shRoom*=(1.-.48*grazing*fadeGlass)*(1.-.2*(1.-uNight)*fadeGlass);
 pane*=1.-.32*grazing*fadeGlass;
 pane+=vec3(.043,.037,.031)*shFilm;
 }
 pane=mix(pane,vec3(.285,.315,.326),stripe+frost*.58);
+// Paper hides the room and keeps the reflection of the glass in front of it. At night it glows a little.
+pane=mix(pane,pvC*(.82-.3*uNight),pv);
+shRoom=mix(shRoom,pvC*.2,pv);
 gc=mix(gc,pane,shG);
 }
 if(inside<1.&&su.y<.725){

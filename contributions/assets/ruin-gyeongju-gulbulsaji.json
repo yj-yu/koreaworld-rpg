@@ -1,0 +1,19 @@
+{
+  "id": "ruin-gyeongju-gulbulsaji",
+  "kind": "landmark",
+  "name": "Gyeongju Gulbulsa Site Four-Sided Stone Buddha (경주 굴불사지 석조사면불상)",
+  "files": [
+    "models/heroes/ruin-gyeongju-gulbulsaji.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.230076,
+    35.857778
+  ],
+  "notes": "Rock about 3.5 m high, figures on four sides, east 2.06 m, south 1.45 m, north 1.61 m, west head carved separately: https://encykorea.aks.ac.kr/Article/E0006748. Rock width, paving, altar and carving details are estimated."
+}

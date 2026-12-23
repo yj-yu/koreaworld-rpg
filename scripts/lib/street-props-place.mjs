@@ -4,6 +4,7 @@
 //   런타임과 다른 점(옵션): bk0(미리 넣는 bake 행), coverAt(런타임은 streamer 안 타일 캐시, 빌드는 타일 → 개요 같은 식을 넘김), cap(슬롯 상한, 기본 200, 빌드는 칸 안 전부). 하천/시장/생활 소품(38~)은 런타임에 남아 여기선 읽지 않음
 // Push 7..12: 서울 옥상,입면,도로,보도,따릉이,공원,문주,빌라현관 통합 인스턴서
 import * as THREE from '../../src/three-ns.js';
+import { stairEntryFits } from './entry-fit.mjs';
 import { assetUrl, pointInPoly, coverAt as streamerCoverAt } from '../../src/streamer.js';
 import { loadGlbGeometries } from '../../src/glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../../src/districts.js';
@@ -262,7 +263,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
     }
 
-    const placeFacade = (P, n, cx, cz, [slot, minE, dep, hw, maxR], q, w) => {
+    const placeFacade = (P, n, cx, cz, [slot, minE, dep, hw, maxR], kind, w, q = kind == 2) => {
       if (!meshes[slot] || meshes[slot].count >= meshes[slot].instanceMatrix.count) return;
       // cs: 다세대(q)의 편의점 정면(18),상업 차양(5), slot % 13 == 5인 슬롯은 FAC 중 이 둘뿐(4*6,17은 아님). 상가 띠 없는 면은 점수 +99(상가 띠 면이 있으면 그리로 옮김, C83 A), 끝내 상가 띠 면이 아니면 같은 자리에 빌라 현관(C82*C83 B)
       const cs = q && slot % 13 == 5, shK = (x, z) => sh.has(Mround(x * 5) * 1e6 + Mround(z * 5));
@@ -306,7 +307,11 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
       // (다세대 편의점 정면 후보도 위 깊이 탐침, 현관으로 바뀌면 같은 축소, 상가 띠 면에 남는 편의점(깊이 1.21m ≤ 1.29)도 통로 0.9m 보장) 다세대(q) 편의점 정면(slot 18)을 고른 면에 워커 상가 띠가 없으면(주거 벽) 같은 자리에 빌라 현관(17)으로, 현관은 폭 1.85 < 2.75,깊이 1.29 ≤ 앞 검사 1.3m라 같은 가림,도로 검사 안. 깊이 축소는 slot 17로 고른 경우만
       // 절차적 추정: 골목 맞은편 두 건물 입면 소품(현관 등)이 서로 파고들던 것(전 청크 6,266쌍, 거의 전부 마주 보는 쌍, 중심 거리 1.6~3.3m), 놓인 소품 변 중점(fp)에서 3.4m 안 변은 후보 제외(같은 벽 줄 이웃은 변 최소 5.5m라 영향 적음)
-      best && put(cs && !shK(best[0], best[2]) ? 17 : slot, ...best, 1, 1, sz) & fp.push([best[0], best[2]]);
+      // 계단실 현관(17)은 큰길 상가와 학교, 업무 건물 정면에는 두지 않음 (entry-fit.mjs). 자리는 fp에 남겨 이웃 배치는 그대로
+      if (!best) return;
+      const at = cs && !shK(best[0], best[2]) ? 17 : slot;
+      if (at !== 17 || stairEntryFits(kind, best[0], best[2], Msin(best[3]), Mcos(best[3]), segs)) put(at, ...best, 1, 1, sz);
+      fp.push([best[0], best[2]]);
     };
 
     // 병합: 통합본 충돌체 목록엔 파라펫 띠(in),옥상 부속(옥탑방,물탱크 등, 둘 다 소속 건물 표식 bx 보유, streamer _gNum과 같은 기준)이 건물과 따로 들어 있음 → 동 루프에서 빼야 입면 소품(villa-stair-entry 등)이 띠마다 중복,200개 상한 선점하지 않음
@@ -334,7 +339,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
 
       // K: 아파트(k 1),학교(4),업무(7) 동은 편의점 정면(18) 대신 유리 캐노피(4), 이 동들 길 쪽 변엔 civic 담(1.5m),업무 캐노피(5×3m)가 서서 편의점 앞을 막던 것(1/4 표본 509/8,803, 98%가 이 셋)
       const K = b.k % 3 != 1, fa = d < 260 && FAC[h >= 28 && !b.pil ? hv < .28 && K ? 4 : 0 : h >= 8 && h < 28 && !b.pil && hv < .72 ? hv < .36 ? K ? 4 : 0 : 1 : h >= 6.5 && h <= 17 && !b.pil && !b.ridge && b.x1 - b.x0 <= 28 && b.z1 - b.z0 <= 28 && !(h < 8 && inBuk) ? 3 : h < 8 && hv < .62 && inBuk ? 2 : 5]; // 출력 동일 축약: else-if 네 호출 → 색인 하나(FAC[5] = undefined → 호출 없음)
-      fa && placeFacade(P, n, cx, cz, fa, b.k == 2, K ? fa == FAC[2] && 8 : 12);
+      fa && placeFacade(P, n, cx, cz, fa, b.k, K ? fa == FAC[2] && 8 : 12);
 
       if (b.ridge || h < 22) continue;
       let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;

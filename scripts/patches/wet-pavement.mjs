@@ -178,6 +178,12 @@ float poreMix=uScans*stPaved*(1.-rdSn)*(1.-.8*walkSeal)*(1.-S(.017,.085,rdFw));
 if(poreMix>.001){
   SurfaceSample pores=groundScan(vec2(1.,0.),stPos,stDx,stDy,sight,.92);
   walkSlope=pores.slope*poreMix;
+  if(uTrace>1.5){
+    // Recessed joints retain dirt after the paving faces have worn clean.
+    float joint=1.-S(-.33,-.035,walkHeight);
+    vec3 paving=mix(vec3(.91,.935,.96),vec3(.56,.53,.49),joint);
+    diffuseColor.rgb*=mix(vec3(1.),paving,poreMix);
+  }
   diffuseColor.rgb*=mix(vec3(1.),clamp(pores.tint,.56,1.4),.86*poreMix);
 }
 // Pigment wears off the peaks of the aggregate. Lock pits and scuffs to
@@ -211,6 +217,20 @@ if(uTrace>1.5 && rdFw<.14 && vR01N.y>.85){
     rdPud=clamp(rdPud+uWet*stNear*(.37*(splotch-.5)+.25*scar),0.,1.);
     rdRough-=.13*scar;
   }
+}
+// Bitumen between the aggregate stays dark. Abrasion exposes mineral
+// faces on the wheel paths. The same filtered grain drives colour and relief.
+if(uTrace>1.5 && stRoad>.001 && rdAsp>.1){
+  float asphalt=clamp(stRoad*(1.-coat)*(1.-rdSn),0.,1.);
+  float exposed=S(-.11,.16,stGrain+.31*roadScan.z);
+  float binder=(1.-exposed)*stNear*(1.-.36*rdWt);
+  float scrub=rdWt*(.05+.12*exposed)*stNear;
+  vec3 stone=vec3(.64,.704,.795)*(.93+.14*mac+scrub-.24*binder);
+  // Night pools and wet patches already absorb some of the skylight.
+  float dry=1.-max(.58*rdWet,.55*uNight);
+  diffuseColor.rgb*=mix(vec3(1.),stone,asphalt*dry);
+  // Water collects between the stones before it covers the high points.
+  rdPud=clamp(rdPud+uWet*asphalt*(.22*binder+.14*rdWt),0.,1.);
 }
 float rdWater=0.;
 vec2 rdRing=vec2(0.);
@@ -306,6 +326,12 @@ if(rdWater>.001){
   }
   // Local grain remains visible in the reflection as the view turns.
   float reflectance=uTrace>1.5?mix(filmGrain,1.,rdGloss*.64):1.;
+  // Shallow wet tracks return a continuous strip of sky at grazing angles.
+  // Keep the screen reflection and the fallback probe on the same mask.
+  if(uTrace>1.5){
+    float film=stRoad*(1.-coat)*S(.045,.48,rdFresnel);
+    rdWater=mix(rdWater,max(rdWater,uWet*(.52+.36*rdPud)*(1.-rdSn)),film*(1.-S(.08,.38,rdFw)));
+  }
   float reflected=min(1.,rdWater*rdFresnel*reflectance);
   reflectedLight.directDiffuse*=1.-reflected;
   reflectedLight.indirectDiffuse*=1.-reflected;

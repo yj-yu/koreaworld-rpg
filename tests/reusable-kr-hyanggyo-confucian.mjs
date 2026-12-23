@@ -157,13 +157,13 @@ for (const spec of EXPECTED_ARCHETYPES) {
   });
 }
 
-// 2) Verify declarative placement catalog across 18 regional hyanggyo sites.
+// 2) Verify declarative placement catalog across 17 regional hyanggyo sites.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/hyanggyo-confucian.json');
 assert.equal(catalog.catalog, 'reusable-kr-hyanggyo-confucian');
 assert.equal(catalog.batch, 'reusable-kr-hyanggyo-confucian');
 assert.equal(catalog.testFile, 'tests/reusable-kr-hyanggyo-confucian.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'hyanggyo-confucian.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 18, `hyanggyo-confucian.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length, 17, `hyanggyo-confucian.json: expected 17 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -280,7 +280,7 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
-assert.equal(variantCounts.grand, 6, `expected 6 grand hyanggyo compounds, got ${variantCounts.grand}`);
+assert.equal(variantCounts.grand, 5, `expected 5 grand hyanggyo compounds, got ${variantCounts.grand}`);
 assert.equal(variantCounts.lecture, 6, `expected 6 lecture hyanggyo compounds, got ${variantCounts.lecture}`);
 assert.equal(variantCounts.sanctuary, 6, `expected 6 sanctuary hyanggyo compounds, got ${variantCounts.sanctuary}`);
 

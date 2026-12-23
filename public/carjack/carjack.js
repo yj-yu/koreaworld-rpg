@@ -1643,7 +1643,7 @@ export function createCarjack(g) {
   // ---- 키 ----
   addEventListener('keydown', e => {
     if (e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '')) return;
-    if (e.code === 'KeyC' && !st.airView && st.mode !== 'fly') setFp(!fp);
+    if (e.code === 'KeyC' && !st.airView && !st.metro && st.mode !== 'fly') setFp(!fp);
     else if (e.code === 'KeyR' && st.mode === 'drive' && !C.raceMode) radioOn(station + 1);
     else if (e.code === 'KeyP' && st.mode === 'drive') { if (e.shiftKey) cycleNeon(); else repaint(); }
   });

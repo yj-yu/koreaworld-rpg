@@ -1,4 +1,5 @@
-// Moving water for the central plazas, loaded with their GLBs by src/landmarks/index.js. The models hold frozen
+// Moving water for fountains. src/landmarks/index.js loads it with the GLBs of plazas that have one, and rooftops.js,
+// zones.js, civic-squares.js and palaces/grounds.js for the park, campus, Gwangju and Deoksugung fountains. The models hold frozen
 // jets. Their places and heights are read from the shape, then every jet becomes one flat strip
 // that faces the viewer, and the shader works out where the water that left the nozzle a moment
 // ago is now. Timing of the shows, lamp colours and drop sizes are estimates.
@@ -109,11 +110,11 @@ export function jetGeometry(jets) {
     const o = pos.length / 3, to = kind === ARC ? j.to : [still, 0];
     for (const [a, b] of rows) {
       pos.push(...base); at.push(a, b);
-      jet.push(h, j.phase % 1000, to[0], to[1]); glow.push(...j.glow, kind);
+      jet.push(h, j.phase % 1000, to[0], to[1]); glow.push(...j.glow, kind + (kind === ARC ? (j.drop || 0) / 10 : 0));
     }
     for (let k = 0; k < rows.length - 2; k += 2) idx.push(o + k, o + k + 1, o + k + 3, o + k, o + k + 3, o + k + 2);
     const [x, y, z] = base, r = kind === ARC || !kind ? .5 : h;
-    box.expandByPoint(new THREE.Vector3(x - r, y - (kind === MIST ? r : 0), z - r)).expandByPoint(new THREE.Vector3(x + r, y + (kind === SPLASH ? .1 : h * 1.1), z + r));
+    box.expandByPoint(new THREE.Vector3(x - r, y - (kind === MIST ? r : kind === ARC ? j.drop || 0 : 0), z - r)).expandByPoint(new THREE.Vector3(x + r, y + (kind === SPLASH ? .1 : h * 1.1), z + r));
   };
   const strip = n => Array.from({ length: n * 2 + 2 }, (_, i) => [i % 2 ? 1 : -1, (i >> 1) / n]), quad = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
   const flat = quad.map(([a, b]) => [a, -b]);
@@ -121,7 +122,7 @@ export function jetGeometry(jets) {
     const kind = j.kind || 0, [x, y, z] = j.at;
     if (kind === MIST) { add(j, MIST, quad, j.at, j.h); continue; }
     add(j, kind, strip(kind === ARC ? 12 : 1), j.at, j.h, j.still);
-    add(j, SPLASH, flat, kind === ARC ? [x + j.to[0], y + .03, z + j.to[1]] : [x, y + .03, z], j.splash);
+    if (j.splash) add(j, SPLASH, flat, kind === ARC ? [x + j.to[0], y - (j.drop || 0) + .03, z + j.to[1]] : [x, y + .03, z], j.splash);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -168,8 +169,9 @@ export function jetMaterial(time, reach) {
     transformed.xz += vec2(away.y, -away.x) * aAt.x * (.07 + .09 * jetH);
   } else if (aGlow.w < 1.5) {
     float s = aAt.y;
-    transformed += vec3(aJet.z * s, jetH * 4. * s * (1. - s), aJet.w * s);
-    vec3 along = vec3(aJet.z, jetH * (4. - 8. * s), aJet.w);
+    float drop = (aGlow.w - 1.) * 10.; // metres from the nozzle down to where it lands
+    transformed += vec3(aJet.z * s, jetH * 4. * s * (1. - s) - drop * s * s, aJet.w * s);
+    vec3 along = vec3(aJet.z, jetH * (4. - 8. * s) - 2. * drop * s, aJet.w);
     transformed += normalize(cross(along, jetEye - transformed)) * aAt.x * (.04 + .08 * s);
   } else if (aGlow.w < 2.5) {
     transformed += vec3(aAt.x, 0., aAt.y) * jetH;
@@ -297,25 +299,192 @@ export function flowChannel(m, time) {
   };
 }
 
+// Fountains of other models. at: jets in the model's own frame. dry: is this corner part of a frozen jet?
+const ring = (n, f) => Array.from({ length: n }, (_, i) => f(i * Math.PI * 2 / n, i));
+const PLACES = {
+  // World music fountain in three stepped basins: the rings and arcs of scripts/blender/gen_a69_seoul_arts_center.py.
+  'seoul-arts-center': {
+    reach: 300,
+    basins: [[81.585, .38, 1], [96, 1.12, 1.45], [108.525, 1.99, 1]],
+    dry(x, y, z) { return this.basins.some(([cx, level]) => y > level + .04 && Math.hypot(x - cx, z - 34.1) < 4.8); },
+    at() {
+      return this.basins.flatMap(([x, y, k], j) => [[14, .5, 4.3 * k, 0], [10, 1, 3.4 * k, .9], [16, 1.9, 2.4, 1.8], [18, 2.9, 1.8, 2.7]].flatMap(([n, r, h, late]) =>
+        ring(n, (a, i) => ({ at: [x + r * Math.cos(a), y, 34.1 + r * Math.sin(a)], h: h * (1 + .06 * Math.cos(i * 1.4)), phase: j * 1.3 + late + (late > 1 ? 0 : a), glow: SHOW, splash: r > 1.5 ? .34 : 0 })))
+        .concat(ring(8, (a, i) => ({ kind: ARC, at: [x + .5 * Math.cos(a), y, 34.1 + .5 * Math.sin(a)], h: 3.28, to: [4.15 * Math.cos(a), 4.15 * Math.sin(a)], phase: i * .9 + j, glow: SHOW, splash: .4 }))));
+    },
+  },
+  // Dancing floor fountain of 9.5 x 9.5 m: 121 nozzles, 0.7 to 2.5 m (plaza.seoul.go.kr). Only its place, on the south side, is an estimate.
+  'seoul-plaza': {
+    reach: 200, open: seoulPlazaOpen,
+    at: ground => Array.from({ length: 121 }, (_, i) => {
+      const u = i % 11 - 5, v = Math.floor(i / 11) - 5, x = u * .92, z = 56 + v * .92;
+      return { at: [x, ground(x, z) + .07, z], h: 2.5 - .18 * Math.max(Math.abs(u), Math.abs(v)), phase: Math.hypot(u, v) * .75, glow: SHOW, splash: .32 };
+    }),
+  },
+  // Spray on the upper bowl of the garden basin (SEOKJOJEON_SPEC poolC, poolTop and fnt, turned by .017).
+  seokjojeon: {
+    reach: 160,
+    at: () => [{ at: [-1.45, 2.15, 55.63], h: 1.45, phase: 0, still: .7, glow: POOL, splash: .24 },
+      ...ring(6, (a, i) => ({ at: [-1.45 + .13 * Math.cos(a), 2.15, 55.63 + .13 * Math.sin(a)], h: .95, phase: i * .4, still: .5, glow: POOL })),
+...[[10, .93, 2.13, 1.4, .5], [16, 2.08, .68, .93, .35]].flatMap(([n, r, y, drop, out]) => ring(n, (a, i) => (
+        { kind: ARC, at: [-1.45 + r * Math.cos(a), y, 55.63 + r * Math.sin(a)], to: [out * Math.cos(a), out * Math.sin(a)], h: .04, drop, phase: i * 1.3, glow: POOL, splash: .22 })))],
+  },
+};
+// Provincial offices share one model with three plumes.
+const OFFICE = {
+  reach: 130,
+  dry: (x, y, z) => y > 1.09 && y < 3.5 && Math.abs(z - 12.6) < .3 && [-3.2, 0, 3.2].some(c => Math.abs(x - c) < .3),
+  at: () => [-3.2, 0, 3.2].flatMap((x, i) => [{ at: [x, 1.12, 12.6], h: i === 1 ? 2.5 : 1.75, phase: i * .8, still: .6, glow: POOL, splash: .36 },
+    ...ring(4, a => ({ kind: ARC, at: [x + .1 * Math.cos(a + .8), 1.12, 12.6 + .1 * Math.sin(a + .8)], h: .8, drop: .33, to: [.95 * Math.cos(a + .8), .95 * Math.sin(a + .8)], phase: a + i, glow: POOL, splash: .25 }))]),
+};
+
+// Notice for 2026: 28 April to 30 September, 40 minutes from every full hour, 10:00 to 17:40. A skating rink stands there in winter.
+export function seoulPlazaOpen(now = Date.now(), hour = globalThis.__game?.hour ?? globalThis.__game?.clockH?.()) {
+  const d = new Date(now + 9 * 36e5), day = (globalThis.__game?.month ?? d.getUTCMonth() + 1) * 100 + d.getUTCDate(), h = hour ?? d.getUTCHours() + d.getUTCMinutes() / 60;
+  return day >= 428 && day <= 930 && h >= 10 && h < 18 && h % 1 < 2 / 3;
+}
+
+// Takes the triangles away for which gone(first corner of the triangle) is true.
+function cut(g, gone) {
+  const keep = [];
+  for (let i = 0; i < g.index.count; i += 3) if (!gone(i)) keep.push(g.index.getX(i), g.index.getX(i + 1), g.index.getX(i + 2));
+  const less = keep.length < g.index.count;
+  if (less) g.setIndex(keep);
+  return less;
+}
+
+const night = () => Math.min(1, globalThis.__game?.env?.dark || 0);
+
+function settle(e, scene, jets, time, reach, open) {
+  const mesh = new THREE.Mesh(jetGeometry(jets), jetMaterial(time, reach));
+  mesh.name = 'fountain-jets';
+  mesh.renderOrder = 2;
+  const { center, radius } = mesh.geometry.boundingSphere, k = e.scale || 1, c = Math.cos(e.ry || 0) * k, s = Math.sin(e.ry || 0) * k;
+  e.jets = { mesh, x: center.x * c + center.z * s, z: center.z * c - center.x * s, reach: reach + radius, open };
+  scene.add(mesh);
+  mesh.updateWorldMatrix(true, false);
+  mesh.geometry.addEventListener('dispose', () => mesh.material.dispose());
+  if (!e.glb) mesh.onBeforeRender = () => { mesh.material.emissiveIntensity = night(); };
+  return mesh;
+}
+
 // scene: the loaded GLB before its parts are placed. Returns the mesh of jets.
-export function prepareFountains(T, e, scene, time) {
+export function prepareFountains(T, e, scene, time, heightAt) {
   useThree(T);
+  const place = PLACES[e.id] || (/cityhall-province/.test(e.glb) ? OFFICE : null);
+  if (place) {
+    const v = new THREE.Vector3();
+    if (place.dry) scene.traverse(o => {
+      if (!o.isMesh || !o.geometry.index) return;
+      const p = o.geometry.attributes.position, ix = o.geometry.index, wet = new Uint8Array(p.count);
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); wet[i] = place.dry(v.x, v.y, v.z); }
+      cut(o.geometry, i => wet[ix.getX(i)] || wet[ix.getX(i + 1)] || wet[ix.getX(i + 2)]);
+    });
+    return settle(e, scene, place.at((x, z) => (heightAt ? heightAt(e.x + x, e.z + z) - e.y : 0)), time, place.reach, place.open);
+  }
   let water = null;
   scene.traverse(o => { if (o.isMesh && WATER.test(o.material.name)) water = o; });
   if (!water) return null;
   const { jets, gone } = readJets(e.id, water);
   if (!jets.length) return null;
-  const g = water.geometry, drop = new Set(gone.flatMap(c => c.tris)), keep = [];
-  for (let i = 0; i < g.index.count; i += 3) if (!drop.has(i)) keep.push(g.index.getX(i), g.index.getX(i + 1), g.index.getX(i + 2));
-  g.setIndex(keep);
+  const drop = new Set(gone.flatMap(c => c.tris));
+  cut(water.geometry, i => drop.has(i));
   if (e.id === 'cheonggye-plaza') flowSheet(water.material, time);
   if (e.id === 'gwanghwamun-square') flowChannel(water.material, time);
-  const reach = e.id === 'gwanghwamun-square' ? 260 : 130, mesh = new THREE.Mesh(jetGeometry(jets), jetMaterial(time, reach));
+  return settle(e, scene, jets, time, e.id === 'gwanghwamun-square' ? 260 : 130);
+}
+
+// Fountains outside the landmark models: one mesh in world metres around its own middle. It takes the time and the
+// darkness from the game when it is drawn. show(p) hides it out of reach.
+export function jetField(T, parent, jets, reach = 160) {
+  useThree(T);
+  const [x, y, z] = jets[0].at, time = { value: 0 };
+  const mesh = new THREE.Mesh(jetGeometry(jets.map(j => ({ ...j, at: [j.at[0] - x, j.at[1] - y, j.at[2] - z] }))), jetMaterial(time, reach));
   mesh.name = 'fountain-jets';
   mesh.renderOrder = 2;
+  mesh.position.set(x, y, z);
+  mesh.material.emissiveIntensity = 0;
+  mesh.onBeforeRender = () => {
+    time.value = performance.now() / 1000;
+    mesh.material.emissiveIntensity = night();
+  };
+  parent.add(mesh);
+  mesh.updateWorldMatrix(true, false);
   const { center, radius } = mesh.geometry.boundingSphere;
-  e.jets = { mesh, x: center.x, z: center.z, reach: reach + radius };
-  scene.add(mesh);
-  mesh.updateMatrixWorld(true);
-  return mesh;
+  return {
+    mesh,
+    show(p, on = true) { mesh.visible = on && Math.hypot(p.x - x - center.x, p.z - z - center.z) < reach + radius; },
+    dispose() { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); },
+  };
+}
+
+// The park fountains (scripts/lib/facility-props/water.mjs). rooftops.js leaves the frozen water out of their models.
+// e: elements of the instance matrix. Large basins get more and higher jets (estimate).
+export function propJets(e, rect) {
+  const jets = [], sx = Math.hypot(e[0], e[2]), sz = Math.hypot(e[8], e[10]), seed = Math.abs(e[12] * 1.7 + e[14]) % 40, tall = Math.min(2.4, Math.max(.85, Math.sqrt(Math.min(sx, sz))));
+  const at = (x, y, z) => [e[12] + e[0] * x + e[8] * z, e[13] + y, e[14] + e[2] * x + e[10] * z], dir = (x, z) => [e[0] * x + e[8] * z, e[2] * x + e[10] * z];
+  const up = (x, y, z, h, phase, splash = 0) => jets.push({ at: at(x, y, z), h, phase: seed + phase, still: .55, glow: POOL, splash });
+  const arc = (x, y, z, dx, dz, h, drop, phase) => jets.push({ kind: ARC, at: at(x, y, z), to: dir(dx, dz), h, drop, phase: seed + phase, glow: POOL, splash: .22 });
+  if (rect) {
+    for (const [x, h] of [[-1.6, 1.5], [0, 2.1], [1.6, 1.5]]) up(x, .42, 0, h * tall, Math.abs(x), .45);
+    const n = Math.min(17, Math.round(4 + 5 * sx));
+    for (let i = 0; i < n; i++) for (const s of [-1, 1]) arc(-2.35 + 4.7 * i / (n - 1), .33, s * 1.5, 0, -s * .78, .5 * tall, .03, i * .5);
+  } else {
+    // The bowl on top stays small on a wide basin, so its spray is placed in metres.
+    up(0, 1.6, 0, 1.15 * tall, 0, .32);
+    ring(8, (a, i) => jets.push({ kind: ARC, at: at(0, 1.6, 0), to: [.34 * Math.cos(a) * Math.max(1, sx), .34 * Math.sin(a) * Math.max(1, sx)], h: .8 * tall, drop: .02, phase: seed + i * .7, glow: POOL }));
+    ring(8, (a, i) => arc(.97 * Math.cos(a), 1.09, .97 * Math.sin(a), .4 * Math.cos(a), .4 * Math.sin(a), .03, .78, i));
+    const n = Math.min(24, Math.round(6 + 4 * sx));
+    ring(n, (a, i) => arc(2.3 * Math.cos(a), .34, 2.3 * Math.sin(a), -.75 * Math.cos(a), -.75 * Math.sin(a), .62 * tall, .03, i * .6));
+  }
+  return jets;
+}
+
+// One mesh for the park fountains near the viewer. slots: [instanced mesh, is it the long basin?].
+export function propFountains(T, scene, slots) {
+  let field = null, was = 0;
+  const each = (p, f) => {
+    for (const [m, rect] of slots) for (let k = 0, a = m.instanceMatrix.array, end = m.count * 16; k < end; k += 16)
+      if (Math.hypot(a[k + 12] - p.x, a[k + 14] - p.z) < 200) f(a, k, rect);
+  };
+  return {
+    update(p, on) {
+      // Runs every frame: only a number tells whether other fountains are near now.
+      let now = 0;
+      each(p, (a, k) => { now = (now * 31 + a[k + 12] * 7 + a[k + 13] + a[k + 14] * 13 + 1) % 1e9; });
+      if (now !== was) {
+        const jets = [];
+        was = now;
+        each(p, (a, k, rect) => jets.push(...propJets(a.slice(k, k + 16), rect)));
+        field?.dispose();
+        field = jets.length ? jetField(T, scene, jets) : null;
+      }
+      field?.show(p, on);
+    },
+    dispose() { field?.dispose(); field = null; was = 0; },
+  };
+}
+
+// OSM fountain areas without a model of their own (campus zones): rows of jets inside the outline [x, z, ...]. Nozzles are estimates.
+export function areaJets(ring, y) {
+  const jets = [], xs = ring.filter((_, i) => !(i % 2)), zs = ring.filter((_, i) => i % 2), n = xs.length;
+  const inside = (x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) if ((zs[i] > z) !== (zs[j] > z) && x < (xs[j] - xs[i]) * (z - zs[i]) / (zs[j] - zs[i]) + xs[i]) c = !c; return c; };
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), step = Math.max(1.6, Math.sqrt((x1 - x0) * (z1 - z0) / 40)), m = .6;
+  for (let x = x0 + step / 2; x < x1; x += step) for (let z = z0 + step / 2; z < z1; z += step)
+    if ([[-m, 0], [m, 0], [0, -m], [0, m]].every(([a, b]) => inside(x + a, z + b))) jets.push({ at: [x, y, z], h: 1.6, phase: (x + z) * .35, glow: POOL, splash: .34 });
+  return jets;
+}
+// The round basin of the 5.18 square: r = its mean radius.
+export function basinJets(x, y, z, r, main, n, small, share) {
+  return [{ at: [x, y, z], h: main, phase: 0, still: .6, glow: POOL, splash: .6 },
+    ...ring(6, (a, i) => ({ at: [x + .3 * Math.cos(a), y, z + .3 * Math.sin(a)], h: main * .7, phase: i * .5, still: .4, glow: POOL })),
+    ...ring(n, (a, i) => ({ at: [x + Math.sin(a) * r * share, y, z + Math.cos(a) * r * share], h: small, phase: i * .52, glow: POOL, splash: .36 }))];
+}
+// Seokjojeon garden: four bronze figures spout into the bowl (they come with the surveyed building).
+// The spray in the middle is PLACES.seokjojeon.
+export function gardenJets(cx, y, cz) {
+  return ring(4, (_, j) => j * Math.PI / 2 + .7854).flatMap((a, i) => [-.06, .06].map(o => {
+    const dx = Math.sin(a + o), dz = Math.cos(a + o);
+    return { kind: ARC, at: [cx + 2.94 * dx, y + 1.29, cz + 2.94 * dz], to: [-2.03 * dx, -2.03 * dz], h: .905, drop: 1.04, phase: i * 2.1 + o, glow: POOL, splash: .3 };
+  }));
 }

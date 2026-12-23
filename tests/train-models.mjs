@@ -17,6 +17,12 @@ function sound(name, d) {
   for (let i = 0; i < n; i++) { const l = Math.hypot(d.normal[i * 3], d.normal[i * 3 + 1], d.normal[i * 3 + 2]); assert.ok(Math.abs(l - 1) < .01, `${name} normal ${i} = ${l}`); }
   assert.ok(d.index.every(i => i < n), name + ' index');
 }
+// 서울 거리에서 보는 도시철도 차: 노선 번호와 색을 이름으로 받고, 제3궤조 노선은 집전장치가 없다. 습판은 전차선(레일 위 4.98 m)에 닿는다
+{
+  const top = d => d.position.reduce((m, v, i) => i % 3 === 1 ? Math.max(m, v) : m, 0);
+  for (const tag of ['cityHead@2,00a84d,1', 'cityTail@,77c4a3,1']) { const d = carData(tag); sound(tag, d); assert.ok(Math.abs(top(d) - 4.98) < .02, `${tag} ${top(d)}`); assert.ok(d.index.length / 3 < 8200, tag + ' street budget'); }
+  assert.ok(top(carData('cityBoth@,509f22,0')) < 4.1); assert.notDeepEqual(carData('cityHead@2,00a84d,1').color, carData('cityHead@2,0052a4,1').color);
+}
 let tris = 0;
 for (const name of Object.keys(MODELS)) {
   const d = carData(name); sound(name, d); tris += d.index.length / 3;
@@ -46,7 +52,8 @@ for (const express of [false, true]) { const count = {}; for (const level of ['f
   assert.equal(g.children[0].userData.bonnet > 0, express);
   if (express) { const s = g.children[0], a = s.geometry.attributes.position.array, i = s.geometry.index.array; let ahead = -9; for (let j = 0; j < s.userData.bonnet; j++) ahead = Math.max(ahead, a[i[j] * 3]); assert.ok(ahead < 19.1, `nose left in the driver's view to ${ahead}`); }
   const b = new THREE.Box3(); for (const m of g.children) b.union(m.geometry.boundingBox);
-  assert.ok(b.min.y > -1.02 && b.max.y < 3.05, `express ${express} y ${b.min.y.toFixed(2)}~${b.max.y.toFixed(2)}`);
+  // 집전장치 윗면은 metro-tunnel.js의 전차선 3.57 m(바닥 기준) 바로 아래, 터널 천장 3.8 m보다 낮다
+  assert.ok(b.min.y > -1.02 && b.max.y > 3.5 && b.max.y < 3.58, `express ${express} y ${b.min.y.toFixed(2)}~${b.max.y.toFixed(2)}`);
   assert.ok(Math.max(b.max.z - 1.7, 1.7 - b.min.z) < 1.75, 'clear of the platform');
   assert.ok(Math.max(b.max.x, -b.min.x) < 20.5, 'length');
   count[level] = g.children[0].geometry.index.count / 3;

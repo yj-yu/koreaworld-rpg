@@ -1,7 +1,8 @@
 // Cross-check the baked beams against the live Seoul and regional rail tiles.
 import assert from 'node:assert/strict';
 import { Scene, Raycaster, Vector3 } from 'three';
-import { buildHanRiverSystem, setHanRiverData } from '../src/hanriver.js';
+import { setHanRiverData } from '../src/hanriver.js';
+import { buildHanRiverSystem } from '../src/han-river-build.js';
 import { SEOUL_ORIGIN } from '../src/districts.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { airportRun, tileApproach, spans } from '../public/props-ext/han-tracks.js';

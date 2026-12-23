@@ -2,6 +2,7 @@ import { decodeRoadStructures } from '../lib/road-structures.js';
 import { insidePoint, portalRamp } from './tunnel-ends.js';
 import { mangwon, mangwonPath } from './mangwon.js';
 import { hypot } from '../lib/hyp.js';
+import { createTunnelDetail, tunnelName } from './tunnel-detail.js';
 // 터널,지하차도 (Vite 번들 밖 모듈, src/lazy-entry.js가 URL로 부른다)
 // 데이터: public/data/road-structures.bin (scripts/build-road-structures.mjs)
 //   type 2 산악 터널, type 4 지하차도 덮인 구간 (전체 경로, y = 노면), type 3 지하차도 진입로(판 노면 높이), type 5 지형 구멍 자리
@@ -68,7 +69,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       }
     }
     for (let k = 0; k < items.length; k++) {
-      const { t, w, P, Y, nm } = items[k];
+      const { t, w, P, Y } = items[k], nm = items[k].nm || (t == 2 ? tunnelName(P) : undefined);
       // 보행 지하보도: type 8 경로 + 바로 뒤 type 9 (덮인 구간 양 끝). 덮인 구간은 터널처럼 입구로 들어가고, 바깥 계단,경사로는 땅 높이 고리
       if (t == 8) {
         const c = items[k + 1]?.t == 9 ? items[k + 1] : null, d = [0];
@@ -88,10 +89,10 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       }
       if (t == 2 || t == 4) {
         // 평지 입구의 산악 터널: 열린 진입로(type 3, 땅쪽 끝 = 터널 끝점)가 붙으면 입구는 진입로 안쪽 끝 (scripts/fix-tunnel-cover.mjs)
-        const end = (p, q, y) => { const r = t == 2 && portalRamp(items, p, q); return r ? mkP(r.P[0], [2 * r.P[0][0] - r.P[1][0], 2 * r.P[0][1] - r.P[1][1]], w, r.Y[0], t) : mkP(p, q, w, y, t); };
+        const end = (p, q, y) => { const r = t == 2 && portalRamp(items, p, q); return r ? Object.assign(mkP(r.P[0], [2 * r.P[0][0] - r.P[1][0], 2 * r.P[0][1] - r.P[1][1]], w, r.Y[0], t), { op: true }) : mkP(p, q, w, y, t); };
         const A = end(P[0], insidePoint(P, false), Y[0]), B = end(P.at(-1), insidePoint(P, true), Y.at(-1));
         A.o = B; B.o = A; A.nm = B.nm = nm; L.push(A, B);
-        tunnels.push(A.tu = B.tu = { P, Y, w: t == 2 ? w + 1.2 : w + .5, nm, t });
+        tunnels.push(A.tu = B.tu = { P, Y, w: t == 2 ? w + 1.2 : w + .5, w0: w, nm, t });
       } else if (t == 3) { ramps.push({ P, Y, w }); addRamp(P, Y, w); }
       else if (t == 5) addRamp(P, null, w - .6, 1);
       else if (t == 7 && nm) tolls.push({ x: (P[0][0] + P[1][0]) / 2, z: (P[0][1] + P[1][1]) / 2, y: min(Y[0], Y[1]), P, d: w, nm, toll: 1 });
@@ -192,11 +193,14 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       g.fillText('3.0m',807,79,82);
     }
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const h = mw ? .58 : a.t == 2 ? 1.8 : 1.4, wd = h * c.width / c.height;
+    const h = mw ? .58 : a.t == 2 && !a.op ? 1.8 : 1.3, wd = h * c.width / c.height;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(wd, h), new THREE.MeshStandardMaterial({ map: tex, roughness: .55, metalness: .1, alphaTest:mw ? .4 : 0 }));
     // 입구 앞면 (산악 터널: 상부 면벽, 지하차도: 덮개 앞면) 중앙, 바깥을 본다
-    const tun = a.t == 2, off = tun ? 1.06 : .82, y = a.y + (mw ? 4.15 : tun ? 8.2 : 5.9);
-    m.position.set(a.x - a.ux * off, y, a.z - a.uz * off);
+    const tun = a.t == 2, off = mw ? .82 : tun ? 1.36 : .9;
+    // over the arch, clear of its keystone; an open cutting has less face above the opening
+    const gy = streamer.terrainHeightAt?.(a.x, a.z) ?? a.y + 6, y = a.y + (mw ? 4.15 : tun && !a.op ? 8.6 : max(tun ? 3 : 5.9, min(tun ? 6.1 : 4.9, gy - a.y - .7) + (tun ? 1.8 : 1.2)));
+    const c2 = (a.wide || 0) / 2; // a face shared by two close bores
+    m.position.set(a.x - a.ux * off - a.uz * c2, y, a.z - a.uz * off + a.ux * c2);
     if (mw) {
       const p=a.tu.P[a.x===a.tu.P[0][0] ? 1 : 2];
       m.position.set(p[0]-.63*a.ux,y,p[1]-.63*a.uz);
@@ -320,6 +324,10 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       if (!scan(o, 0, ver)) return;
     }
   }
+  // Hand-fitted mouths in road-structs.js keep their own walls: Mangwon, Jamsu, the paired Umyeon north ends
+  const at = (p, x, z) => abs(p[0] - x) < .3 && abs(p[1] - z) < .3;
+  const special = a => mangwon(a.tu.P[0]) || at(a.tu.P[0], 1864.8, 6372.3) ? Infinity : a.tu.P.some(p => at(p, 3019.2, 9305.9) || at(p, 3011.2, 9308.9)) && a.z < 9600 ? 130 : 0;
+  const detail = THREE && scene ? createTunnelDetail({ THREE, scene, streamer }) : null;
   let cd = 0, tHole = 0, trip, firstMask = true, pend = [];
   const holes = streamer.holes, near = [];
   // 추적 카메라가 낮은 갱문을 관통하지 않도록 타깃부터 눈까지 검사한다.
@@ -366,7 +374,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   }
   const api = {
     fitCamera,
-    portals: L, ramps, tunnels, tolls, gantries: gants, get junctions() { return GJ; }, rampY, hook, hideProps, get inside() { return inT; },
+    portals: L, ramps, tunnels, tolls, gantries: gants, get junctions() { return GJ; }, rampY, hook, hideProps, get inside() { return inT; }, detail,
     update(dt, P) {
       // 지형은 자료 도착과 순간이동 직후에도 갱신한다. 소품과 표지판은 기존 주기 유지.
       const full = (tHole -= dt) <= 0;
@@ -388,7 +396,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       if (full) {
         tHole = .4;
         if (THREE && scene) {
-          const want = [...L, ...tolls].filter(a => a.nm && a.t != 8 && hypot(a.x - P.x, a.z - P.z) < 450).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z)).slice(0, 6);
+          const want = [...L, ...tolls].filter(a => a.nm && a.t != 8 && (!detail || detail.ready) && (a.face !== false || !a.mate) && hypot(a.x - P.x, a.z - P.z) < 450).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z)).slice(0, 6);
           for (let i = plates.length; i--;) if (!want.includes(plates[i].a)) {
             const m = plates[i].m; scene.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); plates.splice(i, 1);
           }
@@ -406,6 +414,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       // 한 프레임에 한 번만(0.4 초마다는 목록을 새로 모으는 full), 4 ms 예산을 두 번 쓰지 않게
       hideProps(full);
       approaching = null;
+      if (L.length) detail?.update(dt, st.mode === 'drive' ? st.car.pos : P, inT, L, tunnels, special);
       if (st.mode === 'fly' || traffic?.riding) return void (inT = null);
       const Q = st.mode === 'drive' ? st.car.pos : P;
       if (inT) {

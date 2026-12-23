@@ -143,7 +143,8 @@ export function createLmShadow({ THREE, scene, renderer }) {
         if (Math.abs(a[12] - b[12]) + Math.abs(a[13] - b[13]) + Math.abs(a[14] - b[14]) + Math.abs(a[0] - b[0]) + Math.abs(a[2] - b[2]) > 1e-4) { o.userData.lmMove = (o.userData.lmMove || 0) + 1; moved = true; }
       }
       const list = candidates();
-      const s = list.length + ':' + list.reduce((h, o) => (h * 31 + o.id) % 2147483647, 7);
+      // Landmark props are set down on the ground after they load, which rewrites their points in place.
+      const s = list.length + ':' + list.reduce((h, o) => (h * 31 + o.id + 1009 * (o.geometry.attributes.position.version || 0)) % 2147483647, 7);
       if (s !== sig || moved) { sig = s; job = build(list); }
     },
     dispose() { job = null; if (root) swap([]); },

@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { KHRMeshQuantization } from '@gltf-transform/extensions';
+import { withoutOwn } from './lib/own-models.mjs';
 import {
   BUCKET,
   PALETTE,
@@ -906,7 +907,7 @@ const ARCHETYPES = {
 };
 
 // ============================================================================
-// 20 Major Regional Provincial Offices & City Halls (Outside Seoul 25-gu)
+// 19 Major Regional Provincial Offices & City Halls (Outside Seoul 25-gu)
 // ============================================================================
 
 const CITYHALL_SITES = [
@@ -946,18 +947,7 @@ const CITYHALL_SITES = [
     ry: 0.04,
     scale: 1.04,
   },
-  {
-    id: 'civic-gwangju-city-hall',
-    variant: 'metro',
-    name: '광주광역시청',
-    enName: 'Gwangju Metropolitan City Hall',
-    gu: '광주 서구',
-    enGu: 'Seo-gu, Gwangju',
-    lat: 35.1601,
-    lon: 126.8515,
-    ry: -0.52,
-    scale: 1.02,
-  },
+  // Gwangju City Hall has its own model: scripts/gen-civic-gwangju-city-hall.mjs
   {
     id: 'civic-daejeon-city-hall',
     variant: 'metro',
@@ -1437,7 +1427,7 @@ async function main() {
     landmarks,
   };
   fs.mkdirSync(path.dirname(catalogPath), { recursive: true });
-  fs.writeFileSync(catalogPath, JSON.stringify(catalogDoc, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(catalogPath, JSON.stringify(withoutOwn(catalogDoc, catalogPath), null, 2) + '\n', 'utf8');
 
   console.log('[gen-reusable-kr-cityhalls] Generated 3 reusable Korean city hall archetype GLBs:');
   console.table(archetypeCatalog.map(a => ({

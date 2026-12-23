@@ -1,0 +1,19 @@
+{
+  "id": "daegu-stadium",
+  "kind": "landmark",
+  "name": "Daegu Stadium (대구 스타디움)",
+  "files": [
+    "models/heroes/daegu-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.690121,
+    35.829779
+  ],
+  "notes": "Roof outlines and bearing from OpenStreetMap (ODbL). Front arches of 273 m span and 28.3 m rise leaning about 30 degrees, rear arches on raking columns and 24 membrane panels per roof from https://www.newsteelconstruction.com/wp/taegu-stadium-south-korea/. Bowl section, levels, seat and track colours, scoreboards and footing depth are estimated."
+}

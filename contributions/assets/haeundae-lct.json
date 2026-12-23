@@ -15,5 +15,5 @@
     129.1697015,
     35.1599114
   ],
-  "notes": "Original geometry by scripts/gen-busan-landmarks.mjs. Placement by scripts/gen-lct.mjs using OpenStreetMap contributors (ODbL). Heights and floors from https://ko.wikipedia.org/wiki/해운대_엘시티_더샵. Estimated facade, lighting and ornament."
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Tower outline from OpenStreetMap contributors (ODbL). Height 411.6 m and 101 floors from https://ko.wikipedia.org/wiki/해운대_엘시티_더샵. Estimated: curtain wall modules, belt floors, crown slope, entrances and lit windows."
 }

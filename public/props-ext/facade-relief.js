@@ -2,6 +2,9 @@
 //   The wall shader paints windows on flat quads. Within reach() this module reads the same window grid from the wall mesh, sets the
 //   bit of each finished 32 m cell so that the shader cuts the openings out (scripts/patches/facade-openings.mjs), and draws the
 //   parts in the holes. The glass keeps the wall's material, colour and uv, so reflections, blinds and night lights stay the same.
+//   The pane's own shader draws the joinery in metres: an outer frame, sashes on two tracks that overlap in the middle, an insect
+//   screen over one half, and a fixed light behind the transom. It costs no triangles. Which building has white PVC, silver or
+//   bronze aluminium frames is an estimate from its seed.
 //   Beyond it the painted windows remain, so far streets cost nothing extra.
 //   Estimates: recess, sill and frame sizes come from the wall class, not from a survey of each building.
 //   Drawing: one instance per window, two instanced meshes (full parts close by, fewer parts further away).
@@ -21,6 +24,13 @@ const PART = [
   [.12, 0, .5, -1, .245, .05], [.18, .07, .5, -1, .64, .30], [.16, .05, .5, -1, .245, .09], [.17, .06, .37, .63, -1, .34],
   [.20, .08, .5, -1, -1, .30], [.15, .05, .3333, .6667, .245, .07], [.14, .04, .5, -1, .245, .10]];
 
+// Frame finish of a building: 1 white PVC, 2 silver aluminium, 3 bronze aluminium, 4 charcoal. Offices (+8) have fixed panes, not sashes.
+export function frameFinish(c, seed) {
+  const q = sample(seed, -53, -59);
+  if (c === 0 || c === 5) return q < .3 ? 10 : 12;
+  if (c === 2 || c === 6) return q < .25 ? 1 : q < .6 ? 2 : 4;
+  return q < .5 ? 1 : q < .68 ? 2 : q < .9 ? 3 : 4;
+}
 const STONE = [.46, .45, .43], METAL = [.2, .21, .225], HEADSTONE = [.27, .245, .215];
 
 // the same unsigned hash as t45Sample in the shader
@@ -160,7 +170,7 @@ export function faceWindows(F, o, cx, cz, emit) {
   };
   const D0 = F[o + 10], D1 = F[o + 11], over = D0 >= 5000, seed = F[o + 20];
   const base = y0 - D0, [c, r, g, b] = wallClass(F[o + 17], F[o + 18], F[o + 19], over ? D0 : 0, seed, x0, z0, base);
-  const P = PART[c], fr = FRAME[c], sill = SILL[c], lin = LINTEL[c], R = body(c, r, g, b), H = (y1 - y0) / (v1 - v0);
+  const finish = frameFinish(c, seed), P = PART[c], fr = FRAME[c], sill = SILL[c], lin = LINTEL[c], R = body(c, r, g, b), H = (y1 - y0) / (v1 - v0);
   const block = Math.floor(v1 / 512), vb = block > 0 ? block * 512 + 16 : 0, ua = Math.min(u0 + du * s0, u0 + du * s1), ub = Math.max(u0 + du * s0, u0 + du * s1);
   // straight pieces: a ledge from s = a to b with its top at y, and an upright pipe
   const ledge = (a, b, y, out, thick, q) => emit(x0 + dx * a, z0 + dz * a, dx * (b - a), dz * (b - a), y, y, 0, 1e4, .06, .5, .06, .5, 0, 0, 0, out, q[0], q[1], q[2], 0, -1, -1, -1, thick);
@@ -202,7 +212,7 @@ export function faceWindows(F, o, cx, cz, emit) {
       const m = q => F[o + 14 + q] + (F[o + 17 + q] - F[o + 14 + q]) * k;
       emit(x0 + dx * pa, z0 + dz * pa, dx * (pb - pa), dz * (pb - pa), ya, yb, small ? .03 : P[0], over ? D0 : ya - y0 + D0 + (D1 - D0) * (pa + pb) / 2,
         uA, v0 + (ya - y0) / H, uB, v0 + (yb - y0) / H, m(0), m(1), m(2), open && !small ? P[1] : 0,
-        R[0], R[1], R[2], P[5], bar(P[2]), bar(P[3]), rail, 1);
+        R[0], R[1], R[2], finish, bar(P[2]), bar(P[3]), rail, 1);
       // stone head over a brick window
       const top = at(.87), mid = (pa + pb) / 2;
       if (c === 4 && !small && top < y1 && mid >= t0 && mid < t1) { const q = .3 / Math.abs(du); ledge(Math.max(0, mid - q), Math.min(1, mid + q), top, .03, .08 * H / .055, HEADSTONE); }
@@ -228,11 +238,11 @@ function template() {
   const simple = I.length;
   quad([-1, 0, 0], [0, 0, 7, -e, h, 0], [0, 0, 7, -e, h, 1], [0, 0, 7, -e, -.008, 1], [0, 0, 7, -e, .012, 0]);
   quad([1, 0, 0], [1, 0, 7, e, h, 1], [1, 0, 7, e, h, 0], [1, 0, 7, e, .012, 0], [1, 0, 7, e, -.008, 1]);
-  const a = .024, d = .045;
+  const a = .024, d = .028, f = .04; // the upright bars stop at the outer frame
   for (const k of [4, 5]) {
-    quad([0, 0, 1], [0, 0, k, -a, 0, d], [0, 0, k, a, 0, d], [0, 1, k, a, 0, d], [0, 1, k, -a, 0, d]);
-    quad([-1, 0, 0], [0, 0, k, -a, 0, 0], [0, 0, k, -a, 0, d], [0, 1, k, -a, 0, d], [0, 1, k, -a, 0, 0]);
-    quad([1, 0, 0], [0, 0, k, a, 0, d], [0, 0, k, a, 0, 0], [0, 1, k, a, 0, 0], [0, 1, k, a, 0, d]);
+    quad([0, 0, 1], [0, 0, k, -a, f, d], [0, 0, k, a, f, d], [0, 1, k, a, -f, d], [0, 1, k, -a, -f, d]);
+    quad([-1, 0, 0], [0, 0, k, -a, f, 0], [0, 0, k, -a, f, d], [0, 1, k, -a, -f, d], [0, 1, k, -a, -f, 0]);
+    quad([1, 0, 0], [0, 0, k, a, f, d], [0, 0, k, a, f, 0], [0, 1, k, a, -f, 0], [0, 1, k, a, -f, d]);
   }
   quad([0, 0, 1], [0, 0, 6, 0, -a, .036], [1, 0, 6, 0, -a, .036], [1, 0, 6, 0, a, .036], [0, 0, 6, 0, a, .036]);
   quad([0, 1, 0], [0, 0, 6, 0, a, .036], [1, 0, 6, 0, a, .036], [1, 0, 6, 0, a, 0], [0, 0, 6, 0, a, 0]);
@@ -259,7 +269,75 @@ vec2 rUv=rGlass?mix(iUv.xy,iUv.zw,vec2(rS,rT)):vec2(.06,.5);
 float rDet=!rGlass?1e4:iRise.w>=5000.?iRise.w:iRise.w+rT*(iRise.y-iRise.x);
 float rIn=place.z<0.?1.:0.;
 vec3 rCol=rGlass?iTint.rgb:rK<1.5?iBody.rgb*mix(.74,.5,rIn):rK<2.5?iBody.rgb*mix(.98,.76,rIn):rK<3.5?iBody.rgb*mix(.94,.66,rIn)
-:rK<6.5?vec3(.96,.99,1.02)*iBody.w:iRise.y>iRise.x?iBody.rgb*.72+.1:iBody.rgb;`;
+:rK<6.5?vec3(.96,.99,1.02)*min(iBody.w,.5):iRise.y>iRise.x?iBody.rgb*.72+.1:iBody.rgb;
+vPane=vec4(rS*length(iAt.zw),rT*(iRise.y-iRise.x),length(iAt.zw),iRise.y-iRise.x);
+vJoin=vec4(iBars.xyz,iBody.w<1.||rK>.5&&rK<3.5||rK>6.5?0.:rGlass?iBody.w:-iBody.w);`;
+// The joinery, back to front. p and the profiles are in metres. Layers further back shift with the view.
+const JOINERY = `
+varying vec4 vPane,vJoin;
+float jIn(float d,float a){return clamp(d/a+.5,0.,1.);}
+// x = inside the sash, y = its glass
+vec2 jSash(vec2 p,vec4 r,vec2 b,vec2 a){
+vec2 d=min(p-r.xy,r.zw-p);
+return vec2(jIn(d.x,a.x)*jIn(d.y,a.y),jIn(d.x-b.x,a.x)*jIn(d.y-b.y,a.y));
+}
+void jLay(inout vec4 c,vec2 s,vec3 tone){c=mix(c,vec4(tone,1.),s.x-s.y);}`;
+const FRAMES = `
+if(abs(vJoin.w)>.5){
+float jT=mod(abs(vJoin.w),8.);
+vec3 tone=jT<1.5?vec3(.7,.69,.66):jT<2.5?vec3(.36,.37,.38):jT<3.5?vec3(.105,.068,.045):vec3(.05,.053,.058);
+vec4 c=vec4(tone,1.);
+float net=0.,dim=1.;
+if(vJoin.w>.5){
+vec2 p=vPane.xy,q=vPane.zw,a=max(fwidth(p),vec2(.0008));
+float F=min(.04,.1*min(q.x,q.y)),h=.026;
+vec3 e=normalize(cameraPosition-vR01W);
+vec2 sl=clamp(vec2(dot(e,wT),e.y)/max(.2,dot(e,rN)),-2.5,2.5);
+bool slide=vJoin.w<8.&&vJoin.x>=0.,tr=vJoin.z>=0.;
+float yT=vJoin.z*q.y;
+vec4 z=vec4(F,F,q-F);
+// the fixed light is the smaller part beside the transom
+if(tr){if(vJoin.z>.5)z.w=yT-h;else z.y=yT+h;}
+c.a=0.;
+if(slide){
+vec2 b=vec2(.052,.06),p1=p-sl*.055,p2=p-sl*.02;
+float m1=vJoin.x*q.x,m2=vJoin.y*q.x;
+vec4 back=vec4(z.x,z.y,m1+h,z.w),front=vec4(m1-h,z.y,vJoin.y>=0.?m2+h:z.z,z.w);
+vec2 s=jSash(p1,back,b,a);
+jLay(c,s,tone*.62);
+if(vJoin.y>=0.)jLay(c,jSash(p1,vec4(m2-h,z.yzw),b,a),tone*.62);
+// shadow of the front sash on the pane behind it
+dim*=1.-.5*jIn(m1-h-p.x,a.x)*(1.-smoothstep(0.,.09,m1-h-p.x));
+if(vJoin.y>=0.)dim*=1.-.5*jIn(p.x-m2-h,a.x)*(1.-smoothstep(0.,.09,p.x-m2-h));
+s=jSash(p2,front,b,a);
+c.a*=1.-s.y;
+jLay(c,s,tone*.86);
+// insect screen on the outer track, over the sash behind (most homes)
+if(w2<.78){
+s=jSash(p,vec4(z.x,z.y,m1-h+.012,z.w),vec2(.02),a);
+net=s.y*(1.-c.a);
+c.rgb=mix(c.rgb,vec3(.09,.095,.1),s.y*.35);
+jLay(c,s,tone*.95);
+}
+}
+// outer frame, transom and fixed mullions. The groove beside them is dark.
+vec2 o=min(p,q-p);
+float gap=min(o.x,o.y)-F;
+if(tr)gap=min(gap,abs(p.y-yT)-h);
+if(!slide){if(vJoin.x>=0.)gap=min(gap,abs(p.x-vJoin.x*q.x)-h);if(vJoin.y>=0.)gap=min(gap,abs(p.x-vJoin.y*q.x)-h);}
+float w=max(a.x,a.y),solid=1.-jIn(gap,w),groove=(1.-solid)*(1.-jIn(gap-.007,w));
+c.rgb=mix(c.rgb,tone*.22,groove);c.a=max(c.a,groove*.9);
+c=mix(c,vec4(tone*mix(1.,.6,smoothstep(q.y-.12,q.y,p.y)),1.),solid);
+dim*=1.-.45*smoothstep(q.y-.22,q.y-F,p.y);
+}
+diffuseColor.rgb=mix(diffuseColor.rgb*dim,vec3(.075,.08,.085),net*.5);
+diffuseColor.rgb=mix(diffuseColor.rgb,c.rgb,c.a);
+wLight*=(1.-c.a)*dim*(1.-.62*net);
+wWm*=1.-c.a;
+wRg=.5;wMt=jT<1.5?0.:.18;
+wQb=wQt=stMix=0.;stRough=.5;wallSlope=vec2(0.);sillProfile=vec3(0.);
+}
+`;
 const SHAPE = '\n#define position rPos\n#define normal rNor\n', LOOK = '#define uv rUv\n#define color rCol\n#define surfaceDetail rDet\n';
 const main = (src, code) => src.replace(/void main\(\)\s*\{/, m => HEAD + '\n' + m + code);
 
@@ -294,9 +372,13 @@ export function createFacadeRelief({ THREE }, scene) {
   function build(wall) {
     mat = wall.clone();
     mat.defines = { ...mat.defines, FACADE_RELIEF: 1 };
-    mat.onBeforeCompile = (s, r) => { wall.onBeforeCompile(s, r); s.vertexShader = main(s.vertexShader, PLACE + SURFACE + SHAPE + LOOK); };
+    mat.onBeforeCompile = (s, r) => { wall.onBeforeCompile(s, r); s.vertexShader = main('varying vec4 vPane,vJoin;\n' + s.vertexShader, PLACE + SURFACE + SHAPE + LOOK);
+      // The wall paints its middle bar 14 cm wide. Here the pane is glass throughout and the joinery is laid over it.
+      const at = '#include <roughnessmap_fragment>', i = s.fragmentShader.indexOf(at);
+      if (i > 0) s.fragmentShader = JOINERY + '\n' + s.fragmentShader.slice(0, i).replace('wWm=gMk*wFc;', 'gMk=1.;wWm=wFc;') + FRAMES + s.fragmentShader.slice(i);
+    };
     const key = wall.customProgramCacheKey();
-    mat.customProgramCacheKey = () => key + '-relief1';
+    mat.customProgramCacheKey = () => key + '-relief2';
     let depth = null;
     if (T3?.MeshDepthMaterial) {
       depth = new T3.MeshDepthMaterial({ depthPacking: 3201 });

@@ -124,6 +124,9 @@ assert.deepEqual(errors, [], 'placement functions');
 
 // ── ② 런타임 생성 층: 가짜 scene,streamer(root,mats,roadWaysAround,hasTerrainAt),collider로 8개 레이어를 update ──
 const { createAllStreetProps } = await import('../src/street-props-bundle.js');
+// 실외기 층은 번들 밖(public/props/wall-units.js)이라 document.baseURI = public/ 로 URL 적재까지 함께 봄
+const oldDocument = globalThis.document, ctx2d = new Proxy({}, { get: (t, k) => k in t ? t[k] : () => ({ width: 1, data: new Uint8ClampedArray(4), addColorStop() {} }) });
+globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => ctx2d }) };
 const mats = { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() };
 const group = new THREE.Group();
 group.add(new THREE.Mesh(shopGeo, mats.shop));
@@ -150,6 +153,7 @@ const emptyLayers = Object.entries(live).filter(([, n]) => !n).map(([k]) => k);
 assert.deepEqual(emptyLayers, [], 'every runtime layer places items');
 for (const l of layers) l.dispose();
 assert.equal(scene.children.length, 0, 'dispose removes every mesh');
+if (oldDocument) globalThis.document = oldDocument; else delete globalThis.document;
 
 // ── ③ src/props/rooftop-props.js 입면 소품: 가짜 collider(두 청크) + streamer 두 가지(root 없음 / 있음) ──
 // 입면 소품 판정은 빌드 단계(scripts/bake-street-props.mjs)로, 판정 코드는 scripts/lib/street-props-place.mjs(옛 런타임 rebuild 그대로)에서 시험, ④ bake put은 런타임에서

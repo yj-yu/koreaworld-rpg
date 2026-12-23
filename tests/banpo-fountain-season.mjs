@@ -18,5 +18,5 @@ let minutes = 0; for (let m = 0; m < 1440; m++) minutes += fountainOn(at(5, 20),
 assert.equal(fountainOn(at(7, 20), 12.1, false), 1); assert.equal(fountainOn(at(7, 20), 12.4, false), 0); assert.equal(fountainOn(at(7, 20), 15, false), 0);
 assert.equal(fountainOn(at(7, 20), 20.1, true), 0, 'rests in rain or snow');
 assert.equal(fountainOn(at(7, 20), undefined, false), -1, 'in season with no clock: fall back to dusk and night');
-assert.match(src, /fountainMesh\.visible = !lowSpec && \(on < 0 \? lv > 0 : on > 0\)/);
+assert.match(readFileSync(new URL('../public/app-ext/han-river.js', import.meta.url), 'utf8'), /fountainMesh\.visible = !lowSpec && \(on < 0 \? lv > 0 : on > 0\)/);
 console.log('PASS banpo-fountain-season');

@@ -2,7 +2,7 @@
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o), 노드 검사는 src/villa-windows.js가 같은 L로 묶음
 // 대상: 워커 절차 입면 다세대(충돌체 k=2, 평지붕, 옥상 − 중심 지반 9~20m, 풋프린트 60~600㎡, src/wall-units.js 실외기와 같은 대상)
 // 창 격자 = 워커와 같은 식(wall-units와 같음): 층 높이 fh = (옥상 − 0.9 − 중심 지반) / round(그 값 / 3.1), 창 칸 = 변 길이 / round(L / Q),
-//   Q = 워커 다세대 창 칸 목표 폭 3.3 × (0.8 + 0.35 × hr(13, 13)), 창 폭 = 칸 × 0.656, 유리 v ≈ 0.28~0.77(층 바닥 기준 층고 비율)
+//   Q = 워커 다세대 창 칸 목표 폭 3.3 × (0.8 + 0.35 × hr(13, 13)), 창 폭 = 칸 × 0.57(벽 셰이더 창 구멍 0.52~0.58, 난간과 창살이 창보다 조금만 넓게), 유리 v ≈ 0.28~0.77(층 바닥 기준 층고 비율)
 // 3층(f = 2)부터 지붕 아래 층까지만(2층 방범창은 wall-units), 무창 측벽(맞벽, wall-units pw와 같은 판정) 생략, 도로 쪽 면은 상가 띠 + 1.5층 위(창 간판 시트 자리), 변 끝 1.2m 안 창 생략(돌출 간판 자리)
 // 건물 양식(해시): 35% 창호 난간 / 20% 방범창(아래층일수록 많이) / 15% 주 입면 한두 줄 얕은 발코니 + 나머지 창호 난간 / 30% 없음, 난간,없음 건물의 창 12%엔 화분대
 // 생략: 창 앞 돌출선(난간 0.1, 화분대 0.35, 발코니 0.55m)의 양끝,가운데가 차도,골목(c ≤ 5, 교량 제외) 위이거나 다른 건물(그 높이까지) 안
@@ -43,7 +43,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, ring, edge, mer
         if ([2, 4].some(o => [0.25, 0.75].every(t => inAny(xi + dx * t + nx * o, zi + dz * t + nz * o)))) continue; // 무창 측벽
         const fr = (e, p, c) => roadAt(mx + nx * e, mz + nz * e, p, c), facing = fr(4, 0, 6) || fr(8, 0, 6);
         // 워커 다세대 상가 띠 면(k=2: 앞 4,10m c≤3 길 또는 hr(11,11) < 0.22, 그리고 앞 4,10,16m c≤4 길): 그 위 두 층은 projecting-signs 창 간판 자리
-        const shop = L >= 3 && (fr(4, 2, 3) || fr(10, 2, 3) || hr(11, 11) < 0.22) && (fr(4, 2, 4) || fr(10, 2, 4) || fr(16, 1, 4)), bays = Mmax(1, Mround(L / Q)), bw = L / bays, ww = bw * 0.656, yaw = Matan2(nx, nz);
+        const shop = L >= 3 && (fr(4, 2, 3) || fr(10, 2, 3) || hr(11, 11) < 0.22) && (fr(4, 2, 4) || fr(10, 2, 4) || fr(16, 1, 4)), bays = Mmax(1, Mround(L / Q)), bw = L / bays, ww = bw * 0.57, yaw = Matan2(nx, nz);
         // 발코니 줄: 주 입면(도로 쪽 또는 가장 긴 변)의 칸 1~2개(해시), 모든 층 같은 칸
         const balc = style === 3 && (facing || i === li) && bays >= 2 ? [Mround(hr(311, 313) * (bays - 1)), bays > 3 && hr(317, 331) < 0.5 ? bays - 1 - Mround(hr(311, 313) * (bays - 1)) : -1] : [];
         for (let f = 2; f < rows; f++) {

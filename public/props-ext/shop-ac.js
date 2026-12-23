@@ -6,7 +6,7 @@
 //   Where: on the wall of the building that holds the shop point, on the face nearest to it that opens on a pavement, 1.6 to 2.4 m to
 //   one side of the point (the door side is unknown), 0.22 m off the wall, only on a face with a road within 10 m and 1.8 m of free
 //   ground in front; never on a road, in a building or in baked solid furniture, and at least 2.5 m from another unit.
-//   Drawing: 12 boxes per unit in the shared street box pool (box-pool.js, no draw call of its own); units are solid (collider extra).
+//   Drawing: 29 boxes per near unit (5 past about 90 m) in the shared street box pool (box-pool.js, no draw call of its own); units are solid (collider extra).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 import { hash, isBldg, pip } from './alley-life.js';
 import { boxPool } from './box-pool.js';
@@ -39,17 +39,26 @@ export function frontFace(P, x, z, isPave, isRoad) {
   return best;
 }
 // the unit as boxes in local space (x along the wall, +z out of it, origin 0.2 m off the wall on the ground):
-//   [w, h, d, x, y (bottom), z, linear rgb]; 0.86 x 0.62 x 0.3 on a 0.12 m stand, round fan, pipes into the wall
+//   [w, h, d, x, y (bottom), z, linear rgb, tinted]; 0.86 x 0.62 x 0.3 on two steel feet, a round fan,
+//   a taped pipe pair from the valve cover into the foot of the wall, a drain hose to
+//   the pavement. The first FAR boxes alone stand for the unit past about 90 m (redrawn every 50 m walked, so never up close).
+//   tinted: takes the body colour of the unit.
 const lin = c => c.map(v => v ** 2.2);
+export const FAR = 2;
 export const UNIT = (() => {
-  const steel = lin([.25, .26, .27]), body = lin([.86, .86, .84]), dark = lin([.1, .11, .12]), L = [];
-  for (const a of [-.36, .36]) L.push([.04, .12, .34, a, 0, .17, steel]);
-  L.push([.86, .62, .3, 0, .12, .17, body]);
-  L.push([.48, .48, .012, .12, .19, .325, dark]); // the round fan and its wire guard are drawn on it (box-surface.js)
-  L.push([.14, .5, .01, -.3, .18, .325, lin([.7, .7, .68])]);
-  L.push([.04, .04, .24, -.34, .58, -.08, lin([.8, .8, .78])]);
+  const steel = lin([.36, .35, .34]), body = lin([.86, .86, .84]), dark = lin([.13, .14, .15]), tape = lin([.8, .79, .75]), hose = lin([.55, .56, .55]), L = [];
+  L.push([.86, .62, .3, 0, .12, .17, body, 1]);
+  L.push([.5, .5, .012, .14, .18, .325, dark]); // the round fan and its wire guard are drawn on it (box-surface.js)
+  for (const a of [-.3, .3]) L.push([.05, .12, .36, a, 0, .17, steel]);
+  L.push([.006, .58, .004, -.2, .14, .3205, dark], [.14, .07, .004, -.32, .58, .3205, lin([.6, .62, .64])]);
+  L.push([.87, .02, .31, 0, .735, .17, lin([.78, .77, .73]), 1]);
+  L.push([.05, .24, .14, -.45, .2, .1, lin([.76, .76, .73]), 1]);
+  L.push([.055, .16, .055, -.45, .14, .1, tape], [.055, .055, .3, -.45, .13, -.05, tape], [.13, .13, .012, -.45, .095, -.194, lin([.7, .68, .64])]);
+  L.push([.024, .2, .024, -.47, .02, .06, hose], [.024, .024, .3, -.47, .004, .2, hose]);
   return L;
 })();
+// body colours in linear light, times the box colour: new, usual, usual, yellowed, yellowed, dusty grey, grimy (estimates)
+const AGE = [[1.14, 1.15, 1.18], [1, 1, 1], [.93, .93, .91], [1.02, .93, .73], [.9, .8, .6], [.68, .69, .69], [.58, .54, .47]];
 
 // Air conditioners and outdoor tables both need a real shop and its
 // current near building. Keep each layer's placement and drawing separate.
@@ -171,10 +180,17 @@ export function createShopAc({ THREE }, scene) {
   }
   function draw(visible) {
     mesh ||= boxPool(THREE, scene);
+    const p = globalThis.__game?.st?.pos;
     let nb = 0;
     for (const [x, y, z, yaw] of visible) {
       o3.position.set(x, y - .01, z); o3.rotation.set(0, yaw, 0); o3.updateMatrix();
-      for (const [w, h, d, bx, by, bz, rgb] of UNIT) { lm.compose(V.set(bx, by + h / 2, bz), Q.identity(), S.set(w, h, d)).premultiply(o3.matrix).toArray(BM, nb * 16); BC.set(rgb, nb * 3); nb++; }
+      const n = p && Math.hypot(x - p.x, z - p.z) > 90 ? FAR : UNIT.length, c = AGE[Math.floor(hash(Math.round(x * 10) * 7919 + Math.round(z * 10), 74) * AGE.length)];
+      for (let i = 0; i < n; i++) {
+        const [w, h, d, bx, by, bz, rgb, tinted] = UNIT[i];
+        lm.compose(V.set(bx, by + h / 2, bz), Q, S.set(w, h, d)).premultiply(o3.matrix).toArray(BM, nb * 16);
+        for (let k = 0; k < 3; k++) BC[nb * 3 + k] = tinted ? rgb[k] * c[k] : rgb[k];
+        nb++;
+      }
     }
     mesh.set('shop-ac', BM, BC, nb);
   }

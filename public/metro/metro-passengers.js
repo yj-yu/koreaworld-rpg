@@ -1,20 +1,49 @@
 // A passenger is a guest of the citizen renderer. Keep the same guest
 // across the door threshold, with a pose in the current car or platform
 // frame. Only their steps relative to that frame are walking motion.
-// Leave the centre of each far-side bench free for the player.
+// Every other seat is free for the player.
+import { rows, seatAcross } from './metro-coach.js';
 export const benches=[-12,-2.4,2.4,12];
 const seats=[[2.92,1],[-2.4,-1],[-1.88,1],[12.52,1],[-11.48,-1],[1.88,-1],
   [1.36,1],[-2.92,-1],[-12.52,1],[11.48,-1]];
-// Express seats: the row, and the seat centre across the coach. The seat the
-// player takes (window side at the middle of a bay, far side) stays free.
+// Express seats: the row, and the seat centre across the coach.
 const coachSeats=[[3.32,1.135],[-2.4,-.675],[-1.48,.675],[12,-1.135],[-11.08,1.135],[1.48,-1.135],
   [1.48,.675],[-3.32,-1.135],[-12.92,1.135],[11.08,-.675]];
+// Every seat of a coach: x along the train, z across from the centreline.
+const metroPlaces=benches.flatMap(b=>[-2,-1,0,1,2].flatMap(i=>[-1,1].map(s=>({x:b+i*.52,z:s*1.063}))));
+const coachPlaces=benches.flatMap(b=>rows.flatMap(dx=>[-1,1].flatMap(s=>seatAcross.map(z=>({x:b+dx,z:s*z})))));
+export const places=intercity=>intercity?coachPlaces:metroPlaces;
+const same=(a,x,z)=>Math.abs(a.x-x)<.1 && Math.abs(a.z-z)<.1;
+
+// The free seat the player means. Standing at x, z and looking along dx, dz,
+// a level look reaches the window seat and a look down the seat beside the
+// aisle. Close by, a seat behind the back is taken when nothing is ahead.
+export function aimSeat(intercity,x,z,dx,dz,pitch,busy) {
+  const reach=1.135-.46*Math.max(0,Math.min(1,(pitch-.16)/.14));
+  const u=x+dx*reach, v=z+dz*reach;
+  let best=null, least=Infinity;
+  for(const q of places(intercity)) {
+    if(Math.hypot(q.x-x,q.z-z)>2.5) continue;
+    const d=Math.hypot(q.x-u,q.z-v);
+    if(d<least && !busy(q)) { least=d; best=q; }
+  }
+  return best;
+}
 const doors=[4.8,-4.8,9.6,-9.6,0], coachDoors=[9.6,-9.6,0];
 const progress=t=>Math.max(0,Math.min(1,t));
 
 export function createCrowd(train,platform,edge,y) {
   const guests=new Map();
-  let intercity,hour,age,closed,route,stop,previous;
+  let intercity,hour,age,closed,route,stop,previous,mine;
+  const riders=()=>hour>=7 && hour<10 || hour>=17 && hour<20 ? 5 : hour>=22 || hour<6 ? 1 : 3;
+  const seatOf=i=>{const [x,s]=(intercity?coachSeats:seats)[i];return [x,intercity?s:s*1.063];};
+  // Citizens in their seats now. The player's own seat stays theirs, also
+  // when a busier hour begins during the ride.
+  function taken(q) {
+    if(!route || closed) return false;
+    for(let i=0;i<riders()*2;i++) if(same(q,...seatOf(i))) return true;
+    return false;
+  }
   function update(h,t,off,run,index) {
     intercity=run.order[index].intercity;
     hour=h; age=t; closed=off;
@@ -32,7 +61,7 @@ export function createCrowd(train,platform,edge,y) {
   }
   function collect(out,eye) {
     if(!route || closed || !platform.visible) return;
-    const count=hour>=7 && hour<10 || hour>=17 && hour<20 ? 5 : hour>=22 || hour<6 ? 1 : 3;
+    const count=riders();
     function add(id,frame,x,z,turn,mode) {
       if(!frame.visible) return;
       let q=guests.get(id);
@@ -54,8 +83,9 @@ export function createCrowd(train,platform,edge,y) {
       out.push(q);
     }
     for(let i=0;i<count*2;i++) {
-      const [x,s]=(intercity?coachSeats:seats)[i];
-      add(route+'/seat/'+i,train,x,intercity?s:s*1.063,intercity?Math.PI/2:s===1?Math.PI:0,'sit');
+      const [x,z]=seatOf(i);
+      if(mine && same(mine,x,z)) continue;
+      add(route+'/seat/'+i,train,x,z,intercity?Math.PI/2:z>0?Math.PI:0,'sit');
     }
     const boarding=intercity?coachDoors:doors;
     for(let i=0;i<Math.min(count,boarding.length);i++) {
@@ -73,7 +103,7 @@ export function createCrowd(train,platform,edge,y) {
       add(stop+'/wait/'+i,platform,x+1.58,edge-2.44,0,'stand');
     }
   }
-  return {update,collect};
+  return {update,collect,taken,sit(q) { mine=q; }};
 }
 
 // Reuse the city people and their poses at the ticket machines and

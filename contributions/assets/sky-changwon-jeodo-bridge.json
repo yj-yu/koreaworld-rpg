@@ -1,0 +1,19 @@
+{
+  "id": "sky-changwon-jeodo-bridge",
+  "kind": "landmark",
+  "name": "Changwon Jeodo Yeonnyukgyo Skywalk (창원 저도 연륙교 전망대)",
+  "files": [
+    "models/heroes/sky-changwon-jeodo-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.562464,
+    35.066893
+  ],
+  "notes": "170 m long, 3 m wide steel footbridge (https://sports.khan.co.kr/article/200610252200183) with an 80 m glass floor and no steel overhead in the middle (https://knnews.co.kr/news/articleView.php?idxno=1210062). Line taken from the old road ends beside the newer bridge in the public road data. Truss panels, piers, stair, colours and lights are estimated, and the deck climbs 3 percent to meet the game terrain."
+}

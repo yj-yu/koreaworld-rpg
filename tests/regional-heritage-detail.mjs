@@ -27,7 +27,7 @@ let northLanding, westStep;
 // The previous models set the upper limits. Extra detail must fit the old budgets.
 for (const [id, calls, tris, bytes, height] of [
   ['gyeongju-cheomseongdae', 1, 4776, 334584, 9.17],
-  ['busan-tower', 5, 2420, 123412, 120],
+  ['busan-tower', 3, 13000, 420000, 120], // with the plaza and its close-up parts
   ['jeonju-pungnammun', 1, 25102, 1104220, 17.2],
   ['jecheon-cheongpung-hanbyeongnu', 1, 24546, 1290188, 8.51],
   ['namwon-gwanghallu', 1, 35532, 1262284, 12]

@@ -33,7 +33,7 @@ import {
   ringSpeed, sampleEdgeAt, turnOf, viaductEdges,
 } from './road-graph.js';
 import {
-  CYCLE_STD, CYCLE_DIAG, SIGNAL_FLAG, SIGNAL_VEH, nightFlash, phaseFlash, placeIntersectionHeads,
+  CYCLE_STD, CYCLE_DIAG, SIGNAL_FLAG, SIGNAL_VEH, nightFlash, phaseFlash, phaseLeft, placeIntersectionHeads,
   setNightFlash, signalFooting, signalPhaseState,
 } from './signals.js';
 import { buildRoadSignAtlas } from './road-signs.js';
@@ -589,7 +589,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     poleMesh.geometry.dispose(); lampMesh.geometry.dispose();
     stripSignBlade(glb.Structure);
     poleR.geometry = poleMesh.geometry = glb.Structure; lampMesh.geometry = glb.Lenses;
-    dressRoad(scene, poleR, 'signal');
+    dressRoad(scene, poleR, 'signal'); dressRoad(scene, lampMesh, 'count');
     lampMesh.material = glbLensMat; glbSignalReady = true;
     if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
     return true;
@@ -1859,7 +1859,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     lastLightNight = nt;
     for (let i = 0; i < activeHeadCount; i++) {
       const ph = signalPhaseState(headL[i], simTime, headA[i], _sigOut), r = nightFlash && headL[i].fl ? simTime % 1 < 0.5 ? ph.veh ? 1 : 0.5 : 2 : ph.veh; // 점멸: 0.5초 켜짐(황 또는 적), 0.5초 꺼짐(2)
-      if (glbSignalReady) lampMesh.setColorAt(i, _sigCol.setRGB(r, ph.ped, nt));
+      if (glbSignalReady) lampMesh.setColorAt(i, _sigCol.setRGB(r, ph.ped + 2 * Math.ceil(phaseLeft), nt));
       else {
         const c = r > 1.5 ? -1 : r < 0.45 ? 0 : r < 0.65 ? 1 : 2;
         for (let b = 0; b < 3; b++) lampMesh.setColorAt(i * 3 + b, _bulbs[c === 2 - b ? b + 1 : 0]);

@@ -1,6 +1,7 @@
 """Cheongnyangni Station, north-west plaza frontage in game metres.
 
 blender -b -t 1 --python-exit-code 1 -P scripts/blender/station_cheongnyangni.py
+(or run the file with the bpy 5.3 module)
 node scripts/compress-heroes.mjs public/models/heroes/cheongnyangni-station.glb
 
 Blender 4.3, fonts-noto-cjk. Pass -- output.glb to stage the file elsewhere.
@@ -27,7 +28,47 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sky_hyperion import Plane, Surface
+from sky_hyperion import Plane as FacePlane, Surface
+
+
+class Plane(FacePlane):
+    """Façade frame with open-backed members and a font that ships with bpy."""
+    def fin(self, surface, x, y, w, h, near, far, color):
+        # Vertical rib. Its ends die into sills, so only three faces show.
+        a, b = x-w/2, x+w/2
+        self.panel(surface, a, b, y, y+h, far, color)
+        surface.add([self(a,y,near), self(a,y,far), self(a,y+h,far), self(a,y+h,near)], color, .84)
+        surface.add([self(b,y,far), self(b,y,near), self(b,y+h,near), self(b,y+h,far)], color, .8)
+
+    def rail(self, surface, a, b, y, h, near, far, color):
+        # Horizontal band with the top and underside that the street sees.
+        self.panel(surface, a, b, y, y+h, far, color)
+        surface.add([self(a,y+h,far), self(b,y+h,far), self(b,y+h,near), self(a,y+h,near)], color, 1.05)
+        surface.add([self(a,y,near), self(b,y,near), self(b,y,far), self(a,y,far)], color, .6)
+
+    def letters(self, surface, text, width, y, d, color=0xf2eee4):
+        curve = bpy.data.curves.new("Name", "FONT")
+        font = Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc")
+        if not font.exists():
+            font = Path(bpy.utils.system_resource("DATAFILES"))/"fonts/Noto Sans CJK Regular.woff2"
+            curve.offset = .009
+        curve.font = bpy.data.fonts.load(str(font), check_existing=True)
+        curve.body, curve.fill_mode, curve.resolution_u = text, "FRONT", 2
+        curve.space_character = 1.21
+        obj = bpy.data.objects.new(curve.name, curve)
+        bpy.context.collection.objects.link(obj)
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        mesh = evaluated.to_mesh()
+        mesh.calc_loop_triangles()
+        xs, ys = zip(*[(v.co.x, v.co.y) for v in mesh.vertices])
+        cx, cy = (max(xs)+min(xs))/2, (max(ys)+min(ys))/2
+        scale = width/(max(xs)-min(xs))
+        points = [self((u-cx)*scale, y+(v-cy)*scale, d) for u, v in zip(xs, ys)]
+        for tri in mesh.loop_triangles:
+            surface.add([points[i] for i in tri.vertices], color)
+        evaluated.to_mesh_clear()
+        bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.curves.remove(curve)
 
 OUTPUT = Path(__file__).resolve().parents[2] / 'public/models/heroes/cheongnyangni-station.glb'
 
@@ -46,8 +87,11 @@ EDGE = (
 )
 # The chunk roof is 71.844 m, the DEM at Q20417 is 21.470 m.
 TOP = 50.374
-ZINC, IVORY, BASE, SEAM = 0xbcc4c7, 0xebe8df, 0x86898c, 0x636e71
-TUBE, ALLOY, DARK, SHADE = 0xbbcdd1, 0x789096, 0x203640, 0x102531
+ZINC, IVORY, BASE, SEAM = 0xdcdfdc, 0xebe8df, 0x86898c, 0x636e71
+TUBE, ALLOY, DARK, SHADE = 0xbbcdd1, 0x8fa3a7, 0x3a4c54, 0x1c333d
+FRAME, PANE = 0x566c73, 0x8fbcbd
+# Lit rooms look like drawn blinds by day. The warm finish glows at night.
+BLIND = 0xa3b0aa
 BLUE, CYAN, WHITE, LAMP = 0x104b91, 0x73c1cd, 0xf8faf1, 0xffe4af
 
 
@@ -122,7 +166,7 @@ def skin():
             p.panel(metal,0,w,8.44,10.75,.053,DARK)
             p.panel(warm,0,w,8.51,8.605,.079,WHITE)
             for y in (15.35,20.36,25.37,30.38):
-                p.panel(glass,0,w,y,y+1.61,.097,0x336579)
+                p.panel(glass,0,w,y,y+1.61,.097,0x55808b)
                 for j in range(round(w/1.22)):
                     u=w*j/round(w/1.22)
                     p.panel(metal,u,u+.073,y,y+1.61,.141,ALLOY)
@@ -132,8 +176,8 @@ def skin():
 def curtain(p,x0,x1,y0,y1,d,cols,rows,entry=False):
     """Grid of dark spandrels, reflected sky panels and lit concourse bays."""
     dx,dy = (x1-x0)/cols,(y1-y0)/rows
-    colors = (0x27616b,0x327682,0x367880,0x3e7d83,0x427a7c)
-    p.panel(metal,x0,x1,y0,y1,d-.03,DARK)
+    colors = (0x5b8f97,0x689da3,0x6fa3a6,0x78a8a9,0x739f9f)
+    p.panel(metal,x0,x1,y0,y1,d-.03,FRAME)
     for i in range(cols):
         x=x0+dx*i
         for j in range(rows):
@@ -142,30 +186,33 @@ def curtain(p,x0,x1,y0,y1,d,cols,rows,entry=False):
             color=colors[(i//4+j//3+k//6)%len(colors)]
             finish=glass
             if j%4==0:
-                color=0x254958
+                color=0x4b727b
             elif (i+j//4)%7==1 and j%4==2:
                 finish=warm
             elif (entry and j==1) or (k in (2,5,8,14) and j%4):
-                finish=aqua
+                finish,color=aqua,PANE
             gain=.74+.26*(j+1)/rows+.06*(i%4)
             p.panel(finish,x+.035,x+dx-.035,y+.035,y+dy-.035,d,color,gain)
             if finish is warm or finish is aqua:
                 # Interior blinds and shaded spandrels interrupt the bright
                 # panels. Do not imply that any particular room is occupied.
                 p.panel(glass,x+.04,x+dx-.04,y+.03,y+dy*(.28 if i%3 else .41),
-                        d+.018,0x264753)
+                        d+.018,0x456f79)
                 p.panel(glass,x+.04,x+dx-.04,y+dy*(.86 if k%3 else .73),
-                        y+dy-.03,d+.018,0x488284)
+                        y+dy-.03,d+.018,0x6d9fa1)
                 if k%2:
-                    p.panel(metal,x+dx*.54,x+dx*.54+.045,y+.04,y+dy-.04,d+.028,DARK)
+                    p.panel(metal,x+dx*.54,x+dx*.54+.045,y+.04,y+dy-.04,d+.028,FRAME)
             if j%4==2:
                 p.panel(metal,x+.04,x+dx-.04,y+dy*.82,y+dy*.82+.045,d+.025,ALLOY)
             if k in (0,4,7):
-                p.panel(glass,x+.04,x+dx-.04,y+dy*.55,y+dy-.04,d+.023,0x6da1a0,.76)
+                p.panel(glass,x+.04,x+dx-.04,y+dy*.55,y+dy-.04,d+.023,0x93b8b6,.9)
     for i in range(cols+1):
-        p.box(metal,x0+dx*i,y0,d+.04,.085,y1-y0,.115,DARK)
+        # Every fourth mullion is a deep cap that shades the glazing.
+        big = i%4==0
+        p.fin(metal,x0+dx*i,y0,.15 if big else .075,y1-y0,d-.03,d+(.3 if big and d>.161 else .1),
+              ALLOY if big else FRAME)
     for i in range(rows+1):
-        p.box(metal,(x0+x1)/2,y0+i*dy-.04,d+.064,x1-x0,.08,.104,ALLOY if i%4==0 else DARK)
+        p.rail(metal,x0,x1,y0+i*dy-.04,.08,d-.03,d+(.15 if i%4==0 else .085),ALLOY if i%4==0 else FRAME)
 
 
 def caption(p,x,y,z,ko,en,color,glow):
@@ -181,7 +228,7 @@ def entry(p,x,w,base,d):
     p.panel(glass,x-w/2,x+w/2,.1,base+3.25,d-.045,SHADE)
     for i in range(4):
         u = x+(i-2)*w/4
-        p.panel(glass,u+.04,u+w/4-.04,.12,base+2.71,d,0x225366 if i in (1,2) else 0x31697a)
+        p.panel(glass,u+.04,u+w/4-.04,.12,base+2.71,d,0x6b98a3 if i in (1,2) else 0x7aa5ab)
         for y in (base+.81,base+.99):
             p.panel(metal,u+.04,u+w/4-.04,y,y+.04,d+.026,IVORY)
         if i in (1,2):
@@ -276,6 +323,12 @@ def cladding(p,w,y):
             high=y+(TOP-y)*(j+1)/rows
             p.panel(stone,left+.019,right-.019,low+.027,high-.027,.034,ZINC,
                     .91+.03*((j*17+i*43)%5))
+    # Raised cover strips at the panel joints and a drip course per storey.
+    if w>1.2:
+        for i in range(cols+1):
+            p.fin(stone,w*i/cols,y,.1 if i%4 else .22,TOP-2.2-y,.03,.15 if i%4 else .27,IVORY)
+        for j in range(1,rows):
+            p.rail(stone,0,w,y+(TOP-y)*j/rows-.08,.16,.03,.2,IVORY)
     p.box(metal,w/2,TOP-.26,.048,w,.42,.14,ALLOY)
     if w>2:
         for i in range(6):
@@ -284,7 +337,7 @@ def cladding(p,w,y):
 
 def headhouse(p,w):
     cladding(p,w,35.14)
-    p.panel(glass,0,w,.12,10.88,.05,DARK)
+    p.panel(glass,0,w,.12,10.88,.05,FRAME)
     for j in range(6):
         entry(p,2.6+j*5.2,4.85,1.53,.132)
     curtain(p,.09,w-.09,5.1,9.86,.19,20,3,True)
@@ -295,7 +348,7 @@ def headhouse(p,w):
         p.box(metal,x,10.43,.45,.24,19.01,.93,ALLOY)
     p.box(metal,w/2,29.3,.35,w,.25,.88,TUBE)
     # Backing board same finish as the glazed spandrels.
-    p.panel(glass,7.09,w-7.09,23.49,28.27,.35,0x67989d)
+    p.box(stone,w/2,23.49,.2,w-14.18,4.78,.34,IVORY)
     caption(p,w/2,26.74,.61,10.29,15.12,BLUE,navy)
     screen(p,w-7.91,15.01)
     # Ribbed soffit over the public frontage.
@@ -309,6 +362,13 @@ def headhouse(p,w):
     for i in range(3):
         x=13.42+6.71*i
         beam(p,(x,12.21,.12),(x,10.96,2.62),.087)
+    # Stone clad columns between the six door sets, under a transom beam.
+    for j in range(7):
+        x=min(max(5.2*j,.4),w-.4)
+        p.fin(stone,x,.05,.56,4.95,.05,.29,IVORY)
+        p.fin(stone,x,.05,.62,.5,.05,.318,BASE)
+        p.panel(stone,x-.28,x+.28,2.6,2.645,.302,BASE)
+    p.rail(stone,0,w,4.86,.34,.05,.5,IVORY)
     canopy(p)
     truss(p,w)
 
@@ -317,7 +377,7 @@ def lantern(p,w):
     cladding(p,w,34.62)
     # The right lantern sits proud of the green headhouse curtain wall.
     p.panel(stone,0,w,.05,11.96,.09,IVORY)
-    p.panel(glass,2.18,w-2.04,.1,8.32,.115,0x24535c)
+    p.panel(glass,2.18,w-2.04,.1,8.32,.115,0x587f86)
     entry(p,w/2,6.1,.92,.16)
     curtain(p,2.31,w-2.31,4.29,8.29,.16,5,2,True)
     for x in (1.12,w-1.12):
@@ -334,7 +394,7 @@ def lantern(p,w):
         p.box(metal,x,11.99,.43,.31,22.64,.91,DARK)
     for i in (0,3,6,9):
         p.box(metal,w/2,12+i*2.49,.53,w,.21,.28,ALLOY)
-    p.panel(glass,.4,w-.4,26.24,29.93,.705,0x326775)
+    p.box(stone,w/2,26.24,.53,w-.8,3.69,.36,BLUE)
     caption(p,w/2,28.42,.83,9.29,12.81,WHITE,warm)
     p.box(metal,w/2,34.51,.73,w,.24,1.66,DARK)
     p.box(aqua,w/2,34.53,1.57,w,.12,.04,CYAN)
@@ -344,30 +404,78 @@ def lantern(p,w):
         beam(p,(x,34.48,.64),(x+w/10,32.31,.64),.094)
 
 
+def shopfront(p,w,i):
+    """Street storey of the commercial wing. Below 4.8 m it stays within 0.5 m."""
+    p.panel(stone,0,w,.05,10.76,.055,BASE)
+    if w<2.4:
+        p.panel(stone,0,w,.6,9.96,.1,IVORY)
+        p.rail(metal,0,w,9.96,.71,.05,.3,DARK)
+        return
+    p.panel(glass,0,w,.16,9.96,.1,0x4e7580)
+    parts=max(1,round(w/6.2))
+    for k in range(parts):
+        a,b=w*k/parts,w*(k+1)/parts
+        lo,hi=a+.42,b-.42
+        n=max(2,round((hi-lo)/1.45))
+        step=(hi-lo)/n
+        for u,v in ((a,lo),(hi,b)):
+            p.fin(stone,(u+v)/2,.05,v-u,9.91,.05,.29,IVORY)
+            p.fin(stone,(u+v)/2,.05,v-u+.06,.82,.05,.318,BASE)
+            for y in (2.4,4.75,7.1):
+                p.panel(stone,u,v,y,y+.045,.302,BASE)
+        doors=(i+k)%2==0
+        mid=n//2
+        for j in range(n):
+            x=lo+step*j
+            glazed=doors and j in (mid-1,mid)
+            if not glazed:
+                p.rail(stone,x,x+step,.1,.56,.1,.25,BASE)
+            else:
+                # Leaf rails, pull bar and closer head, clear of the pavement.
+                for y,h in ((.12,.24),(2.52,.12)):
+                    p.rail(metal,x,x+step,y,h,.1,.24,TUBE)
+                u=lo+step*mid+(.16 if j==mid else -.16)
+                p.fin(metal,u,.85,.05,1.15,.1,.3,TUBE)
+                p.panel(warm,x+.05,x+step-.05,2.72,3.05,.16,LAMP)
+            lit=(i*3+k*5+j)%4
+            p.panel(warm if lit==1 else aqua,x+.06,x+step-.06,3.62,4.18,.13,
+                    BLIND if lit==1 else PANE)
+            p.panel(glass,x+.06,x+step-.06,5.95,9.8,.125,(0x6f9fa6,0x7fabae,0x638f98)[(i+j)%3])
+            if (i+j+k)%3==0:
+                p.panel(aqua,x+.1,x+step-.1,6.1,7.7,.14,PANE)
+        for j in range(n+1):
+            p.fin(metal,lo+step*j,.12,.08,9.84,.1,.2,FRAME)
+        for y in (3.15,7.85):
+            p.rail(metal,lo,hi,y,.1,.1,.22,ALLOY)
+        # Blank tenant fascia under a shallow cantilevered glass awning.
+        p.rail(stone,lo,hi,4.4,.98,.1,.27,IVORY)
+        p.rail(warm,lo+.1,hi-.1,4.32,.06,.1,.285,WHITE)
+        p.box(glass,(lo+hi)/2,5.48,.92,hi-lo,.07,1.5,0x8bb5ba)
+        p.box(metal,(lo+hi)/2,5.42,1.66,hi-lo+.1,.17,.07,TUBE)
+        for j in range(0,n+1,2):
+            p.box(metal,lo+step*j,5.36,.9,.07,.12,1.5,ALLOY)
+    p.rail(metal,0,w,9.96,.71,.05,.42,DARK)
+    p.panel(warm,0,w,10.49,10.57,.45,IVORY)
+
+
 def wing(p,w,i):
     # Retain the map's curved commercial mass. Horizontal lines continue
     # across the changing number and widths of bays on every facet.
     cladding(p,w,10.76)
-    p.panel(stone,0,w,.05,10.76,.055,BASE)
+    shopfront(p,w,i)
     n=max(1,round(w/1.64))
-    for k in range(n):
-        x=w*k/n
-        p.panel(glass,x+.047,x+w/n-.047,.16,9.96,.102,0x34505b)
-        p.panel(aqua if (i+k)%5 else warm,x+.049,x+w/n-.049,7.82,8.61,.137,CYAN)
-        p.panel(metal,x+.048,x+w/n-.048,7.39,7.53,.159,ALLOY)
-    p.panel(metal,0,w,9.96,10.67,.132,DARK)
-    p.panel(warm,0,w,10.49,10.57,.17,IVORY)
     for y in (19.83,33.12,45.37):
-        p.panel(glass,0,w,y,y+1.83,.093,0x315363)
-        p.panel(metal,0,w,y+1.83,y+1.99,.124,TUBE)
+        p.panel(glass,0,w,y,y+1.83,.29,0x55808b)
+        for low,far in ((y-.16,.52),(y+1.83,.44)):
+            p.rail(metal,0,w,low,.16,.03,far,TUBE)
         for k in range(n):
             x=w*k/n
             if (k*3+i*5+round(y))%8==2:
-                p.panel(warm,x+.09,x+w/n-.09,y+.1,y+1.67,.13,LAMP)
-            p.panel(metal,x,x+.072,y,y+1.86,.163,ALLOY)
+                p.panel(warm,x+.09,x+w/n-.09,y+.1,y+1.67,.31,BLIND)
+            p.fin(metal,x+.04,y,.075,1.83,.29,.41,ALLOY)
     if w>1:
-        p.box(metal,.137,10.67,.16,.19,37.12,.29,ALLOY)
-        p.panel(aqua,.13,.19,10.79,47.62,.33,CYAN)
+        p.box(metal,.137,10.67,.24,.19,37.12,.32,ALLOY)
+        p.panel(aqua,.13,.19,10.79,47.62,.42,CYAN)
 
 
 def build(output):

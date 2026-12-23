@@ -1,7 +1,7 @@
 // Trade words on shop boards without a tenant: they match the room behind the glass, keep clear of real signs and do not repeat next door.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ROOMS, WORDS, roomOf, gap, shopWords, REACH } from '../public/props-ext/shop-words.js';
+import { ROOMS, WORDS, roomOf, gap, shopWords, storeFronts, STORE, REACH } from '../public/props-ext/shop-words.js';
 
 // The same shares as the shop shader, and the same limit for lobbies.
 const glsl = fs.readFileSync('data/shaders/streamer-shaders/shop.1.1.glsl', 'utf8');
@@ -29,6 +29,14 @@ for (const [x, z, nx, nz, d, word, width, y, h] of free) {
 for (let i = 1; i < free.length; i++) assert.notEqual(free[i][5], free[i - 1][5]);
 assert.ok(!signed.some(w => bayOf(w) === 2), 'a bay with a real sign gets no second name');
 assert.equal(signed.length, free.filter(w => bayOf(w) !== 2).length);
+// A convenience store front over the third bay hides its board: no word there either.
+{
+  const mesh = { count: 1, instanceMatrix: { array: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 11.25, 10, .1, 1] } }, rects = storeFronts(mesh, 22, 10);
+  assert.deepEqual(rects, [11.25, .1, 10, 10 + STORE[1], STORE[0], 0, 1]);
+  assert.ok(free.some(w => bayOf(w) === 2) && !run(rects).some(w => bayOf(w) === 2));
+  assert.deepEqual(storeFronts(undefined, 0, 0), []);
+  assert.deepEqual(storeFronts(mesh, 900, 0), []);
+}
 // The main entrance of a tower is not a shop: its board says so, and all others keep their word.
 const door = []; for (const _ of shopWords(wall, [], 22, 10, (...a) => door.push(a), [[free[1][0], 1, 2]]));
 assert.equal(door.length, free.length);

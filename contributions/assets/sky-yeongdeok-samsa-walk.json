@@ -1,0 +1,19 @@
+{
+  "id": "sky-yeongdeok-samsa-walk",
+  "kind": "landmark",
+  "name": "Yeongdeok Samsa Marine Walk (영덕 삼사해상산책로)",
+  "files": [
+    "models/heroes/sky-yeongdeok-samsa-walk.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3835,
+    36.3422
+  ],
+  "notes": "The 233 m length and boomerang plan are the commonly given figures, not confirmed at a primary source. The position, exact curve, deck height, piles, railings, lookouts and the point where it meets the shore are estimated."
+}

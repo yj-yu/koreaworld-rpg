@@ -1,0 +1,19 @@
+{
+  "id": "station-ktx-pohang",
+  "kind": "landmark",
+  "name": "Pohang KTX Station (포항역 KTX 역사)",
+  "files": [
+    "models/heroes/station-ktx-pohang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.342151,
+    36.071697
+  ],
+  "notes": "Ground level station opened in April 2015 (https://en.wikipedia.org/wiki/Pohang_Station); height and the simplified outline from OpenStreetMap. The 110 m by 27 m plan is set beside the mapped tracks; wave roof, glazing, canopy, doors and lettering are estimated."
+}

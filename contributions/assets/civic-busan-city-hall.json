@@ -1,0 +1,19 @@
+{
+  "id": "civic-busan-city-hall",
+  "kind": "landmark",
+  "name": "Busan Metropolitan City Hall (부산광역시청)",
+  "files": [
+    "models/heroes/civic-busan-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0752051,
+    35.1799424
+  ],
+  "notes": "Building outlines, axis and the 95 m and 47.5 m roof heights from the OpenStreetMap based game map (ODbL). The 26 floors and which outline is the council or police block are from general knowledge without a checked source; facade layout, council drum, podium, crown and colours are estimated."
+}

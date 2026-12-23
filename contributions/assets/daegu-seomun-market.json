@@ -1,0 +1,19 @@
+{
+  "id": "daegu-seomun-market",
+  "kind": "landmark",
+  "name": "Daegu Seomun Market (대구 서문시장)",
+  "files": [
+    "models/heroes/daegu-seomun-market.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.580741,
+    35.869131
+  ],
+  "notes": "Street line, width and bearing from OpenStreetMap (ODbL); movable night stalls on the main market street from https://www.imaeil.com/page/view/2016061220152284536. Arcade section, gates, stall design and cloth tables are estimated. The market name is our own stroke drawing."
+}

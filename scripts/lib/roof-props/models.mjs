@@ -64,8 +64,8 @@ export function helipad(L) {
 
 /** 옥상 냉각탑: 기계실과 둥근 FRP 냉각탑 둘, 냉각수 배관, 공조기 */
 export function cooling(L) {
-  const K = kit(), body = hex('#b9beba'), rib = hex('#979d9b'), pipe = hex('#7f9aa3'), roofY = 3.55;
-  K.box(-4.6, -.35, -4.3, 4.6, .25, 4.3, CONC2, 'bt'); K.top(.25).quad(-4.6, -4.3, 4.6, 4.3, hex('#6c7f73'));
+  const K = kit(), body = hex('#b9beba'), rib = hex('#979d9b'), pipe = hex('#a3aaae'), roofY = 3.55; // body: 셰이더 FRP가 냉각탑마다 색과 물때를 입힌다
+  K.box(-4.6, -.35, -4.3, 4.6, .25, 4.3, CONC2, 'bt'); K.top(.25).quad(-4.6, -4.3, 4.6, 4.3, hex('#8a877e'));
   // 기계실
   const x0 = -3.0, x1 = 1.35, Z = 2.62, cx = (x0 + x1) / 2, hw = (x1 - x0) / 2;
   K.box(x0, .25, -Z, x1, roofY, Z, PANEL, 'bt'); K.box(x0 - .06, .25, -Z - .06, x1 + .06, .5, Z + .06, PANEL2, L ? 'b' : 'bt');
@@ -229,43 +229,71 @@ export function gable(L) {
   return K.done();
 }
 
-/** 옥상 광고판: 판 9.5 × 4.1 m, 뒤 트러스, 점검 발판, 조명. 가운데 색면에 게임이 근처 상호를 얹는다 */
+/**
+ * 옥상 광고판: 판 9.5 × 4.1 m, 뒤 도금 철골(기둥과 기운 뒷다리를 살로 엮은 틀 넷, 가로보, X 가새), 골진 도금 강판 뒷면, 격자 발판, 조명 팔.
+ * 화면은 한 장(SHEET 색)이다. 인쇄 그림, 이음, 때, 밤 조명은 public/app-ext/rooftops.js BOARD 셰이더가 광고판마다 다르게 그리고
+ * 글자는 public/props-ext/sign-extras.js가 얹는다. 도안과 치수는 일반형 추정이다.
+ */
+export const SHEET = [.012, .06, .13];
 export function billboard(L) {
-  const K = kit(), truss = hex('#858c91'), dark = hex('#33383d'), rim = hex('#c3c8cb');
-  // 이름이 놓이는 바탕(field)은 밤에 빛나지 않는 색이어야 흰 글자가 읽힌다. 청록과 주황은 meta.frag가 밤에 켠다
-  const teal = [.012, .49, .6], field = [.012, .06, .13], navy = [.007, .0137, .0331], amber = [.956, .5395, .162], white = [.8469, .8, .75];
-  const xs = [-3.95, -1.35, 1.35, 3.95];
+  const K = kit(), truss = hex('#8d959a'), dark = hex('#3a4045'), rim = hex('#b9bfc2'), zinc = [hex('#9aa1a5'), hex('#8f969a'), hex('#a1a8ab')], plate = hex('#6d6a63');
+  const xs = [-3.95, -1.35, 1.35, 3.95], back = y => -1.5 + (y - .1) * .3; // 기운 뒷다리의 z
   for (const x of xs) {
     for (const [z, y] of [[.02, .16], [-1.52, .13]]) K.box(x - .23, -.35, z - .22, x + .23, y, z + .22, CONC2, 'b');
-    K.box(x - .09, .1, -.09, x + .09, 5.45, .11, truss, L ? 'b' : 'bt'); K.bar([x, .1, -1.5], [x, 4.9, -.06], .13, truss);
-    K.bar([x, 1.27, -1.1], [x, 1.27, -.04], .09, dark); K.bar([x, 3.1, -.56], [x, 3.1, -.04], .09, dark);
-    if (L) { K.bar([x, 1.3, -1.12], [x, 3.08, -.1], .06, truss); K.bar([x, 3.12, -.55], [x, 4.75, -.08], .06, truss); K.box(x - .17, .16, -.16, x + .17, .2, .18, truss); K.box(x - .15, .13, -1.65, x + .15, .17, -1.36, truss); }
-    if (L > 1) for (const [z, y] of [[.02, .2], [-1.52, .17]]) for (const a of [-1, 1]) for (const b of [-1, 1]) K.box(x + a * .13 - .02, y, z + b * .11 - .02, x + a * .13 + .02, y + .05, z + b * .11 + .02, dark);
+    // H형강 기둥: 플랜지 둘과 웨브
+    if (L > 1) { K.box(x - .09, .1, .08, x + .09, 5.45, .11, truss, 'b'); K.box(x - .09, .1, -.09, x + .09, 5.45, -.06, truss, 'b'); K.box(x - .015, .1, -.06, x + .015, 5.45, .08, truss, 'bfk'); }
+    else K.box(x - .09, .1, -.09, x + .09, 5.45, .11, truss, L ? 'b' : 'bt');
+    K.bar([x, .1, -1.5], [x, 4.95, back(4.95)], .12, truss);
+    // 옆면 살: 수평재와 갈지자 사재
+    const ys = [.2, 1.27, 2.2, 3.1, 4.0, 4.75], w = L > 1 ? .06 : .07;
+    if (L) for (let i = 1; i < 5; i++) K.bar([x, ys[i], back(ys[i])], [x, ys[i], -.08], w, truss);
+    else { K.bar([x, 1.27, -1.1], [x, 1.27, -.04], .09, truss); K.bar([x, 3.1, -.56], [x, 3.1, -.04], .09, truss); }
+    if (L) for (let i = 0; i < (L > 1 ? 5 : 4); i++) { const [a, b] = i % 2 ? [ys[i + 1], ys[i]] : [ys[i], ys[i + 1]]; K.bar([x, a, back(a)], [x, b, -.09], w * .85, truss); }
+    if (L) { K.box(x - .17, .16, -.16, x + .17, .2, .18, plate); K.box(x - .15, .13, -1.65, x + .15, .17, -1.36, plate); }
+    if (L > 1) {
+      for (const [z, y] of [[.02, .2], [-1.52, .17]]) for (const a of [-1, 1]) for (const b of [-1, 1]) K.box(x + a * .13 - .02, y, z + b * .11 - .02, x + a * .13 + .02, y + .05, z + b * .11 + .02, dark);
+      for (const y of [1.27, 3.1]) K.box(x + .055, y - .16, back(y) - .05, x + .07, y + .16, back(y) + .2, truss, '-'); // 거싯판
+    }
   }
+  // 가로보(ㄷ형강)와 뒷다리를 잇는 띠장, X 가새
   for (const y of [1.28, 3.1, 4.88]) K.box(-4.05, y - .08, -.2, 4.05, y + .08, -.09, dark, L ? 'b' : 'bflr');
+  if (L) for (const y of [1.27, 3.1]) K.bar([-3.95, y, back(y) - .05], [3.95, y, back(y) - .05], .08, truss);
   for (let i = 0; i < 3; i++) for (const [a, b] of [[1.32, 3.06], [3.14, 4.84]]) { K.bar([xs[i], a, -.14], [xs[i + 1], b, -.14], .08, truss); if (L) K.bar([xs[i + 1], a, -.14], [xs[i], b, -.14], .08, truss); }
-  // 점검 발판과 난간
-  K.box(-4.4, 1.36, -.95, 4.4, 1.41, -.25, dark, '-');
-  const top = 2.35; K.bar([-4.4, top, -.93], [4.4, top, -.93], .055, truss); if (L) K.bar([-4.4, 1.88, -.93], [4.4, 1.88, -.93], .04, truss);
-  for (let i = 0; i <= 5; i++) K.bar([-4.38 + 8.76 * i / 5, 1.41, -.93], [-4.38 + 8.76 * i / 5, top, -.93], .05, truss);
+  if (L > 1) for (const i of [0, 2]) { K.bar([xs[i], .2, back(.2)], [xs[i + 1], 1.25, back(1.25)], .055, truss); K.bar([xs[i + 1], .2, back(.2)], [xs[i], 1.25, back(1.25)], .055, truss); }
+  // 점검 발판: 틀, 격자 바닥(디테일은 살 사이가 비어 보인다), 발끝막이, 난간
+  const top = 2.35;
+  if (L > 1) {
+    for (const z of [-.95, -.25]) K.box(-4.4, 1.34, z - .02, 4.4, 1.42, z + .02, truss, '-');
+    for (let i = 0; i < 44; i++) { const x = -4.38 + i * .2; K.box(x, 1.375, -.93, x + .1, 1.4, -.27, zinc[1], 'fkblr'); K.poly([[x, 1.375, -.27], [x, 1.375, -.93], [x + .1, 1.375, -.93], [x + .1, 1.375, -.27]].reverse(), dark); }
+    K.box(-4.4, 1.42, -.965, 4.4, 1.53, -.95, truss, 'b');
+  } else K.box(-4.4, 1.36, -.95, 4.4, 1.41, -.25, truss, '-');
+  K.bar([-4.4, top, -.93], [4.4, top, -.93], .055, truss); if (L) K.bar([-4.4, 1.92, -.93], [4.4, 1.92, -.93], .04, truss);
+  const posts = L > 1 ? 7 : 5; for (let i = 0; i <= posts; i++) K.bar([-4.38 + 8.76 * i / posts, 1.41, -.93], [-4.38 + 8.76 * i / posts, top, -.93], .05, truss);
   if (L) K.ladder(K.frame([3.4, 0, -.8], [-1, 0, 0], [0, 1, 0]), 0, .05, 2.3, truss, L, .1);
-  // 판: 옆과 뒤, 알루미늄 테두리
-  K.box(-4.75, 1.63, .04, 4.75, 5.69, .46, dark, 'f'); if (L) for (let i = 1; i < 6; i++) K.wall('k', -.04).box(-4.75 + 9.5 * i / 6 - .04, 1.66, 0, -4.75 + 9.5 * i / 6 + .04, 5.66, .05, truss);
+  if (L > 1) K.ladder(K.frame([-2.6, 0, -.22], [-1, 0, 0], [0, 1, 0]), 0, 1.42, 5.6, truss, 1, .08, .4);
+  // 판 뒷면: 골진 도금 강판 여섯 장. 옆면은 어둡게
+  K.box(-4.75, 1.63, .04, 4.75, 5.69, .46, dark, 'fk');
+  const B = K.wall('k', -.04), n = 6, step = 9.5 / n;
+  for (let i = 0; i < n; i++) {
+    const x0 = -4.75 + step * i, x1 = x0 + step, c = zinc[i * 2 % 3], g = [0, 2, 4][L];
+    B.quad(x0, 1.63, x1, 5.69, c, 0);
+    for (let k = 0; k < g; k++) { const x = x0 + step * (k + .5) / g; L > 1 ? B.box(x - .05, 1.63, 0, x + .05, 5.69, .035, c, 'kbt') : B.quad(x - .06, 1.63, x + .06, 5.69, c.map(v => v * .8), .01); }
+    if (L && i) B.box(x0 - .012, 1.63, 0, x0 + .012, 5.69, .012, dark, 'kbtlr');
+  }
   const F = K.wall('f', .46);
   F.box(-4.78, 5.55, 0, 4.78, 5.75, .14, rim); F.box(-4.78, 1.59, 0, 4.78, 1.79, .14, rim, L ? 'k' : 'kb'); for (const s of [-1, 1]) F.box(s > 0 ? 4.58 : -4.78, 1.79, 0, s > 0 ? 4.78 : -4.58, 5.55, .14, rim, 'ktb');
-  // 화면: 겹치지 않게 나눈 색면. 글자 자리(y 2.75~4.45)는 한 색으로 비운다
-  const a = -4.58, b = 4.58, d = .03;
-  F.quad(a, 1.79, b, 2.12, amber, d); F.quad(a, 2.62, b, 4.7, field, d);
-  // 글자 아래 도시 윤곽: 칸마다 높이가 다른 청록 건물
-  const sky = [.2, .34, .12, .42, .26, .5, .3, .16, .38, .5, .22, .44, .32, .14, .4, .26, .48, .18]; sky.forEach((h, i) => { const x0 = a + (b - a) * i / sky.length, x1 = a + (b - a) * (i + 1) / sky.length; F.quad(x0, 2.12, x1, 2.12 + h, teal, d); if (h < .5) F.quad(x0, 2.12 + h, x1, 2.62, field, d); });
-  F.shape([[a, 4.7], [1.7, 4.7], [2.3, 5.55], [a, 5.55]], field, d); F.shape([[1.7, 4.7], [2.5, 4.7], [3.1, 5.55], [2.3, 5.55]], white, d); F.shape([[2.5, 4.7], [3.3, 4.7], [3.9, 5.55], [3.1, 5.55]], amber, d); F.shape([[3.3, 4.7], [b, 4.7], [b, 5.55], [3.9, 5.55]], navy, d);
-  if (L) for (let i = 1; i < 4; i++) F.quad(a + (b - a) * i / 4 - .008, 1.79, a + (b - a) * i / 4 + .008, 2.12, hex('#59656b'), d + .003);
-  // 아래에서 비추는 조명 다섯
+  F.quad(-4.58, 1.79, 4.58, 5.55, SHEET, .03);
+  // 아래에서 비추는 조명 다섯: 팔은 아래 보에서 나와 사재로 받친다
   for (const x of [-3.8, -1.9, 0, 1.9, 3.8]) {
-    K.bar([x, 1.62, .4], [x, 1.32, 1.0], .045, dark); const H = K.frame([x, 1.34, 1.02], [-1, 0, 0], [0, .53, .848]); // n = 위 뒤쪽(판 쪽)
+    K.bar([x, 1.62, .4], [x, 1.32, 1.0], .045, dark); if (L > 1) K.bar([x, 1.36, .06], [x, 1.33, .98], .035, dark);
+    const H = K.frame([x, 1.34, 1.02], [-1, 0, 0], [0, .53, .848]); // n = 위 뒤쪽(판 쪽)
     H.box(-.2, -.09, -.1, .2, .09, 0, dark, L ? 'f' : 'fk'); H.quad(-.18, -.07, .18, .07, WARM, .001); if (L) H.rim(-.2, -.09, .2, .09, .02, 0, .02, dark);
   }
-  if (L > 1) { K.path([[-4.3, .2, -.2], [-4.3, 1.7, -.2], [-4.3, 1.7, .04]], .05, dark, { n: 6 }); K.box(-3.75, .5, -.35, -3.3, 1.15, -.12, rim, '-'); K.wall('k', .35).louver(3.35, .6, 3.7, .8, 4, truss, dark, 1); for (const s of [-1, 1]) for (const y of [1.69, 5.65]) for (let i = 0; i < 5; i++) F.box(s * (.9 + i * .85) - .02, y - .02, .14, s * (.9 + i * .85) + .02, y + .02, .15, dark); }
+  if (L > 1) {
+    K.bar([-4.3, 1.3, .98], [4.3, 1.3, .98], .035, dark); // 조명 전선관
+    K.path([[-4.3, .2, -.2], [-4.3, 1.7, -.2], [-4.3, 1.7, .04]], .05, dark, { n: 6 }); K.box(-3.75, .5, -.35, -3.3, 1.15, -.12, rim, '-'); K.wall('k', .35).louver(3.35, .6, 3.7, .8, 4, truss, dark, 1);
+    for (const s of [-1, 1]) for (const y of [1.69, 5.65]) for (let i = 0; i < 5; i++) F.box(s * (.9 + i * .85) - .02, y - .02, .14, s * (.9 + i * .85) + .02, y + .02, .15, dark);
+  }
   return K.done();
 }
 

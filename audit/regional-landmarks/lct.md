@@ -25,4 +25,4 @@
 
 The former landmark position missed the tall beachfront footprint by about 155 m. Four map outlines now replace the corresponding generic blocks. The upper row shows the first residential models beside the old landmark shell at the corrected position. The lower row includes the shared mall, roof equipment, separate crown colours and vertical stair lights. Lighting and terrace details are estimates.
 
-Run `node scripts/gen-busan-landmarks.mjs` for the 101-storey tower and `node scripts/gen-lct.mjs` for the other three buildings and placement. Run `node tests/busan-landmarks.mjs` and `node tests/landmark-skyline.mjs` to check the old and new sites, nearby buildings, model budgets, night colours and distant rendering.
+Run `node scripts/gen-haeundae-details.mjs haeundae-lct` for the 101-storey tower and `node scripts/gen-lct.mjs` for the other three buildings and placement. Run `node tests/busan-landmarks.mjs`, `node tests/leveled-landmarks.mjs` and `node tests/landmark-skyline.mjs` to check the old and new sites, nearby buildings, model budgets, night colours and distant rendering.

@@ -45,6 +45,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   let asyncOk = !!(props && renderer.compile && (renderer.extensions?.has?.('KHR_parallel_shader_compile') || (typeof location !== 'undefined' && /[?&]hz=1/.test(location.search))));
   const inScene = o => { for (let i = 0; o && i < 64; o = o.parent, i++) if (o === scene) return true; return false; };
   const fresh = o => { let n = 0; o.traverse(c => { if (n || !(c.isMesh || c.isPoints || c.isLine || c.isSprite)) return; for (const m of [].concat(c.material)) if (m && !done.has(m)) { if (props.get(m).currentProgram) done.add(m); else n = 1; } }); return n; };
+  const pending = new Set();
   const gate = o => {
     if (gated.has(o)) return; // 가려진 물체를 뗐다 다시 붙이면(프로필 사진) 가림 값 false를 원래 값으로 기억해 영영 안 보였다
     // compileAsync는 경량 three 빌드에서 빠져 있어 compile(제출만, 비차단) 뒤 프로그램 isReady를 직접 확인한다
@@ -53,7 +54,19 @@ export function createZeroHitch({ renderer, scene, camera }) {
     Object.defineProperty(o, 'visible', { configurable: true, get: () => false, set: v => { want = v; } });
     const open = () => { if (!live) return; live = 0; clearTimeout(tid); gates.delete(open); gated.delete(o); delete o.visible; o.visible = want; };
     gates.add(open); gated.add(o);
-    const poll = () => { if (!live) return; if (performance.now() - t0 > 4000 || ms.every(m => { const p = props.get(m).currentProgram; return !p || p.isReady(); })) open(); else tid = setTimeout(poll, 10); };
+    const poll = () => {
+      if (!live) return;
+      if (performance.now() - t0 > 4000) return open();
+      for (const m of ms) {
+        const p = props.get(m).currentProgram;
+        if (p && !p.isReady()) { tid = setTimeout(poll, 10); return; }
+      }
+      if (skipOk) for (const m of ms) {
+        const p = props.get(m).currentProgram;
+        if (p?.program) pending.add(p);
+      }
+      open();
+    };
     poll();
   };
   let patchedAdd = null;
@@ -93,8 +106,12 @@ export function createZeroHitch({ renderer, scene, camera }) {
       if (skipOk && catching) { // 바로 아래 rbd가 받을 때만 던진다
         const t = performance.now(), ok = !wait || p.isReady();
         if (ok) readyAt = t;
-        if (!ok && (patient || t - Math.max(t0, readyAt) < 4000 && t - t0 < 30000) || ok && !covered && (firstMs >= FIRST || firstN >= FEW || behind)) throw SKIP;
+        if (!ok && (patient || t - Math.max(t0, readyAt) < 4000 && t - t0 < 30000) || ok && !covered && (firstMs >= FIRST || firstN >= FEW || behind)) {
+          if (p.program) pending.add(p);
+          throw SKIP;
+        }
       }
+      pending.delete(p);
       p.getUniforms = gu;
       const t = performance.now();
       try { return gu.call(p); } // Three.js stores first-use diagnostics on the program.
@@ -104,6 +121,8 @@ export function createZeroHitch({ renderer, scene, camera }) {
   // three는 새 프로그램을 info.programs에 push한다. 컨텍스트가 복구되면 배열이 새로 생기므로 프레임마다 같은 배열인지 본다.
   const hookPrograms = () => {
     const a = renderer?.info?.programs; if (!a || a === hooked) return;
+    pending.clear();
+    if (hooked) { fence = null; behind = false; }
     hooked = a;
     a.push = (...ps) => { const n = Array.prototype.push.apply(a, ps); ps.forEach(hold); return n; };
   };
@@ -152,11 +171,27 @@ export function createZeroHitch({ renderer, scene, camera }) {
     return whole;
   };
   const unhook = () => { if (renderer?.renderBufferDirect === rbd) renderer.renderBufferDirect = rbd0; };
-  const skipOff = () => { if (!skipOk) return; skipOk = false; if (!gl) unhook(); if (hooked) delete hooked.push; };
+  const skipOff = () => { pending.clear(); if (!skipOk) return; skipOk = false; if (!gl) unhook(); if (hooked) delete hooked.push; };
   if (skipOk || rbd0 && gl) renderer.renderBufferDirect = rbd;
   hookPrograms();
-  function renderFrame() {
+  // Do one pending read before this frame submits shadows, reflections and the street.
+  // The draw path still handles programs used immediately and enforces the original first-use budget.
+  let prepared = false;
+  function beginFrame() {
     hookPrograms(); firstMs = firstN = 0; ask();
+    prepared = true;
+    if (!skipOk || !pending.size || behind || gl?.isContextLost?.()) return;
+    for (const p of pending) {
+      pending.delete(p);
+      if (!p.program) continue;
+      try { if (p.isReady()) p.getUniforms(); }
+      catch (e) { console.warn('Shader warmup failed', e); }
+      break;
+    }
+  }
+  function renderFrame() {
+    if (!prepared) beginFrame();
+    prepared = false;
     if (!skipOk) { lastSkips = 0; frameN++; return renderer.render(scene, camera); }
     skips = 0; frameOn = true;
     try { renderer.render(scene, camera); }
@@ -327,6 +362,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
 
   function dispose() {
     asyncOk = false; skipOff(); unhook();
+    if (fence) { gl.deleteSync(fence); fence = null; }
     if (patchedAdd && Ob.add === patchedAdd) Ob.add = add0;
     for (const fn of [...gates]) fn();
     gates.clear();
@@ -334,5 +370,5 @@ export function createZeroHitch({ renderer, scene, camera }) {
     warmObj = () => Promise.resolve();
   }
 
-  return { renderFrame, partial, whenWhole, drawnOnce, warmHidden, updateFrustum, prewarmShaders, prewarmSteps, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, dispose, get info() { return { prewarmed, prewarmMs, skipping: skipOk, skips: lastSkips }; } };
+  return { beginFrame, renderFrame, partial, whenWhole, drawnOnce, warmHidden, updateFrustum, prewarmShaders, prewarmSteps, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, dispose, get info() { return { prewarmed, prewarmMs, skipping: skipOk, skips: lastSkips }; } };
 }

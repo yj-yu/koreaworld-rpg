@@ -53,6 +53,7 @@ function fountain(p, x, z, B, R) {
   // 로컬 X = (cos yaw, -sin yaw), 로컬 Z = (sin yaw, cos yaw)
   const c = Math.cos(yaw), s = Math.sin(yaw), at = (u, v) => [x + c * u + s * v, z - s * u + c * v];
   const pts = [[0, 0], [hx, 0], [-hx, 0], [0, hz], [0, -hz], [hx * .7, hz * .7], [-hx * .7, hz * .7], [hx * .7, -hz * .7], [-hx * .7, -hz * .7]].map(([u, v]) => at(u, v));
+  if (Math.hypot(x + 333, z - 67) < 12) return inc('fountain:landmark'); // the Seokjojeon model has this fountain
   if (B.some(q => pts.some(([px, pz]) => pipF(px, pz, q)))) return inc('fountain:building');
   for (const r of R) { if (r.c > 5) continue; for (let i = 2; i < r.pts.length; i += 2) for (const [px, pz] of pts) if (segN(px, pz, r.pts[i - 2], r.pts[i - 1], r.pts[i], r.pts[i + 1])[0] < r.w / 2 + .3) return inc('fountain:road'); }
   const hs = pts.map(([px, pz]) => heightAt(px, pz)), y0 = Math.min(...hs), y1 = Math.max(...hs);

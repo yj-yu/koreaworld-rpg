@@ -259,7 +259,7 @@ out vec4 miss;
 void main() { ivec2 at = ivec2(gl_FragCoord.xy) * size / 64; vec4 d = texelFetch(src, at, level) - texelFetch(dec, at, 0); miss = vec4(dot(d, d) / 4. * 256.); }`;
 
 // bc7: prefer BC7 where the card has both. clean: called after work between two calls has changed the graphics state.
-export function createEncoder(gl, { bc7 = false, clean = () => {} } = {}) {
+export function createEncoder(gl, { bc7 = false, clean = () => {}, scores } = {}) {
   const astc = gl.getExtension('WEBGL_compressed_texture_astc'), bptc = (bc7 || !astc) && gl.getExtension('EXT_texture_compression_bptc');
   if (!astc && !bptc || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return null;
   const FORM = bptc ? BC7 : FMT, FORM_S = bptc ? BC7_S : FMT_S;
@@ -271,12 +271,29 @@ export function createEncoder(gl, { bc7 = false, clean = () => {} } = {}) {
   const uni = (p, n) => gl.getUniformLocation(p, n);
   const T2 = gl.TEXTURE_2D, near = () => { gl.texParameteri(T2, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(T2, gl.TEXTURE_MAG_FILTER, gl.NEAREST); };
   const main = program(FS(!!bptc)), parallel = gl.getExtension('KHR_parallel_shader_compile');
-  let U, lut, vao, check, trusted = false;
-  const ready = () => !parallel || gl.getProgramParameter(main, parallel.COMPLETION_STATUS_KHR);
+  // Test the very same 1x1 R16F mip as mean(). A discarded fragment cannot pass the query.
+  const judge = scores && gl.createQuery && program(`#version 300 es
+precision highp float;
+uniform highp sampler2D src;
+uniform int level;
+uniform float threshold;
+out vec4 result;
+void main() {
+  if (!(texelFetch(src, ivec2(0), level).r <= threshold)) discard;
+  result = vec4(1.);
+}`);
+  let U, lut, vao, check, test, verified = false, trusted = false;
+  // This program is never relinked. Even asking about an already finished compile can drain the GPU queue.
+  let compiled = !parallel;
+  const ready = () => compiled ||= gl.getProgramParameter(main, parallel.COMPLETION_STATUS_KHR) && (!judge || gl.getProgramParameter(judge, parallel.COMPLETION_STATUS_KHR));
   const setup = () => {
     if (U) return;
     if (!gl.getProgramParameter(main, gl.LINK_STATUS)) throw new Error('texture encoder: ' + gl.getAttachedShaders(main).map(s => gl.getShaderInfoLog(s)).join(' '));
     U = Object.fromEntries(['src', 'lut', 'size', 'level', 'srgb', 'run'].map(n => [n, uni(main, n)]));
+    if (judge && gl.getProgramParameter(judge, gl.LINK_STATUS)) {
+      gl.activeTexture(gl.TEXTURE0);
+      test = { level: uni(judge, 'level'), threshold: uni(judge, 'threshold'), out: target(gl.RGBA8, 1, 1) };
+    }
     vao = gl.createVertexArray();
     lut = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(T2, lut);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
@@ -289,7 +306,7 @@ export function createEncoder(gl, { bc7 = false, clean = () => {} } = {}) {
     gl.pixelStorei(gl.PACK_ALIGNMENT, 4); gl.pixelStorei(gl.PACK_ROW_LENGTH, 0);
   };
   // Mean of a 256 times scaled error picture, read back through a buffer so the frame does not wait.
-  const mean = (tex, w, h) => {
+  const mean = (tex, w, h, threshold) => {
     const top = Math.floor(Math.log2(Math.max(w, h)));
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, tex);
     if (top) { gl.texParameteri(T2, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST); gl.generateMipmap(T2); }
@@ -298,12 +315,44 @@ export function createEncoder(gl, { bc7 = false, clean = () => {} } = {}) {
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pb); gl.bufferData(gl.PIXEL_PACK_BUFFER, 16, gl.STREAM_READ);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, 0);
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteFramebuffer(fb);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    // Only background textures with a known threshold take this path. Keep the full read for
+    // the first decode check, explicit byte requests and devices without a working query shader.
+    const value = () => {
+      const f = new Float32Array(4);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pb); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, f);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(pb);
+      return f[0] / 256;
+    };
+    const q = test && threshold != null && gl.createQuery();
+    if (q) {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, test.out, 0);
+      gl.useProgram(judge); gl.uniform1i(test.level, top); gl.uniform1f(test.threshold, threshold * 256);
+      gl.viewport(0, 0, 1, 1);
+      gl.beginQuery(gl.ANY_SAMPLES_PASSED, q); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.endQuery(gl.ANY_SAMPLES_PASSED);
+      gl.deleteFramebuffer(fb); gl.flush();
+      return {
+        done: () => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE),
+        drop() { gl.deleteBuffer(pb); gl.deleteQuery(q); },
+        accepted: () => gl.getQueryParameter(q, gl.QUERY_RESULT),
+        value() {
+          // Some contexts draw no samples. Check an accepted texture against its actual score
+          // before relying on occlusion results. A disagreement keeps the original numeric test.
+          const accepted = !!this.accepted(), error = value();
+          gl.deleteQuery(q);
+          if (accepted !== (error <= threshold)) { gl.deleteTexture(test.out); test = null; }
+          else if (accepted) verified = true;
+          return error;
+        },
+        log: entry => scores(pb, entry),
+      };
+    }
+    gl.deleteFramebuffer(fb);
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
     return {
       done: () => gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED,
       drop() { gl.deleteBuffer(pb); gl.deleteSync(sync); },
-      value() { const f = new Float32Array(4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pb); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, f); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(pb); gl.deleteSync(sync); return f[0] / 256; },
+      value() { gl.deleteSync(sync); return value(); },
     };
   };
   // Encodes every level of a finished texture. Returns { done, finish }: call finish(limit) once done() is true.
@@ -313,7 +362,7 @@ export function createEncoder(gl, { bc7 = false, clean = () => {} } = {}) {
   // or 'new': puts them into a texture of their own, for a texture whose storage cannot change.
   // or 'bytes': leaves them in .levels as [{ width, height, data }], for a renderer with a card context of its own (WebGPU).
   // skip: so many of the finest levels are left out, and the texture gets the size of the next one.
-  function encode(tex, w, h, levels, srgb, into, skip = 0) {
+  function encode(tex, w, h, levels, srgb, into, skip = 0, threshold) {
     setup(); state();
     const dims = [], whole = levels; w = Math.max(1, w >> skip); h = Math.max(1, h >> skip); levels -= skip;
     const W = w + 3 >> 2, H = h + 3 >> 2; let rest = 0; // blocks: level 0 as a picture of its own, all smaller levels in one row after another
@@ -351,7 +400,7 @@ export function createEncoder(gl, { bc7 = false, clean = () => {} } = {}) {
           gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, W * rows * 16, gl.STATIC_COPY); gl.readPixels(0, 0, W, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
         }
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-        m = mean(parts[0].miss, W, H); drop();
+        m = mean(parts[0].miss, W, H, threshold); drop();
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     };
@@ -390,8 +439,16 @@ export function createEncoder(gl, { bc7 = false, clean = () => {} } = {}) {
       finish(limit = LIMIT) {
         while (!m && limit === Infinity) { state(); turn(); }
         if (!m) { drop(); free(); this.error = 1; return false; } // given up half way: the picture has changed
-        const blind = limit === Infinity && trusted, error = blind ? 0 : m.value(); let ok = error <= limit; // blind: this frame does not wait for the card
-        if (blind) m.drop();
+        if (limit < 0) { m.drop(); free(); this.error = 1; return false; } // stale upload, no readback
+        const blind = limit === Infinity && trusted;
+        let error, ok;
+        if (m.accepted && verified && trusted) {
+          ok = !!m.accepted();
+          this.log = entry => { m.log(entry); m.drop(); };
+        } else {
+          error = blind ? 0 : m.value(); ok = error <= limit;
+          if (blind) m.drop();
+        }
         if (ok && !trusted) {
           const t = gl.createTexture(); put(t); near(); gl.texParameteri(T2, gl.TEXTURE_MAX_LEVEL, levels - 1);
           state(); check ||= program(CHECK); gl.useProgram(check); gl.uniform1i(uni(check, 'src'), 0); gl.uniform1i(uni(check, 'dec'), 1); gl.uniform2i(uni(check, 'size'), w, h); gl.uniform1i(uni(check, 'level'), skip);
@@ -414,9 +471,52 @@ export function createEncoder(gl, { bc7 = false, clean = () => {} } = {}) {
 // Follows three's uploads (globalThis.__koopTexUp, filled by the build patch) and packs each texture once it has been left
 // alone for a while. A canvas that is drawn again goes back to its full form by itself, and is packed again after a longer rest.
 export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () => performance.now(), bc7 = false } = {}) {
-  const gl = renderer.getContext(), T2 = gl.TEXTURE_2D, clean = () => { renderer.resetState(); renderer.setRenderTarget(renderer.getRenderTarget()); }, stats = { packed: 0, kept: 0, saved: 0, list: [], limit, rest, paused: false };
-  const encoder = createEncoder(gl, { bc7, clean }), wait = new Map(), seen = new WeakMap(), held = new WeakMap(), asked = []; let job = null, timer = 0, quick = 0;
-  const stop = () => { clearInterval(timer); globalThis.__koopTexUp = undefined; wait.clear(); job = null; stats.now = null; for (const a of asked.splice(0)) a.done(false); };
+  const gl = renderer.getContext(), T2 = gl.TEXTURE_2D, clean = () => {
+    renderer.resetState();
+    // resetState writes zeros to GL but empties three's cache. Restore the same unpack defaults as at boot
+    // so the next partial upload does not need five synchronous getParameter calls.
+    const state = renderer.state;
+    if (state?.pixelStorei) {
+      state.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+      state.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+      state.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+      state.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, 0);
+      state.pixelStorei(gl.UNPACK_SKIP_IMAGES, 0);
+    }
+    renderer.setRenderTarget(renderer.getRenderTarget());
+  };
+  // Keep the exact PSNR history for inspection. Only reading stats.list brings it to the CPU,
+  // in pages of 256 floats instead of a GPU round trip for every texture while driving.
+  const list = [], pages = [], write = gl.COPY_WRITE_BUFFER;
+  function scores(pb, entry) {
+    let page = pages.at(-1);
+    if (!page || page.rows.length === 256) {
+      pages.push(page = { buf: gl.createBuffer(), rows: [] });
+      gl.bindBuffer(write, page.buf); gl.bufferData(write, 1024, gl.STREAM_COPY);
+    } else gl.bindBuffer(write, page.buf);
+    gl.bindBuffer(gl.COPY_READ_BUFFER, pb);
+    gl.copyBufferSubData(gl.COPY_READ_BUFFER, write, 0, page.rows.length * 4, 4);
+    gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(write, null);
+    page.rows.push(entry);
+  }
+  const db = error => +(-10 * Math.log10(error + 1e-9)).toFixed(1);
+  const stats = { packed: 0, kept: 0, saved: 0, limit, rest, paused: false, get list() {
+    for (const { buf, rows } of pages) {
+      const values = new Float32Array(rows.length);
+      gl.bindBuffer(write, buf); gl.getBufferSubData(write, 0, values); gl.bindBuffer(write, null); gl.deleteBuffer(buf);
+      rows.forEach((entry, i) => { entry[3] = db(values[i] / 256); });
+    }
+    pages.length = 0;
+    return list;
+  } };
+  const encoder = createEncoder(gl, { bc7, clean, scores }), wait = new Map(), seen = new WeakMap(), held = new WeakMap(), asked = []; let job = null, timer = 0, quick = 0;
+  const stop = () => {
+    clearInterval(timer);
+    for (const page of pages) gl.deleteBuffer(page.buf);
+    pages.length = 0;
+    globalThis.__koopTexUp = undefined; wait.clear(); job = null; stats.now = null;
+    for (const a of asked.splice(0)) a.done(false);
+  };
   if (!encoder) { stop(); return stats; }
   const handle = t => renderer.properties.has(t) && renderer.properties.get(t).__webglTexture;
   // For pictures that are sent once and never drawn again (lib/picture-stream.js): packed at once, without the first levels.
@@ -442,31 +542,34 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     asked.push({ t, w, h, levels, skip: Math.min(skip, levels - 1), done }); first();
   });
   function step() {
-    for (const [t, w, h, levels] of uploads.splice(0)) {
+    if (!uploads.length && !job && !wait.size) return;
+    if (uploads.length) for (const [t, w, h, levels] of uploads.splice(0)) {
       const n = (seen.get(t) || 0) + 1; seen.set(t, n);
       if (job?.t === t) job.stale = true;
       if (n < 6) wait.set(t, { t, w, h, levels, n, from: now() }); else wait.delete(t);
     }
-    if (stats.paused || gl.isContextLost() || !encoder.ready()) return;
+    if (stats.paused || gl.isContextLost()) return;
     try {
       if (job) {
         if (handle(job.t) !== job.tex) job.stale = true;
         if (!job.stale && !job.e.done()) return;
-        const { t, tex, w, h, levels, e } = job, ok = e.finish(job.stale || handle(t) !== tex ? -1 : stats.limit);
+        const { t, tex, w, h, levels, e } = job, ok = e.finish(job.stale || handle(t) !== tex ? -1 : job.limit);
         clean();
         if (!job.stale) {
           if (ok) { held.set(tex, t.source?.version); stats.packed++; stats.saved += w * h * 4 * (levels > 1 ? 4 / 3 : 1) - e.bytes; } else stats.kept++;
-          stats.list.push([t.name || '', w, h, +(-10 * Math.log10(e.error + 1e-9)).toFixed(1), ok]);
+          const row = [t.name || '', w, h, e.log ? null : db(e.error), ok];
+          e.log?.(row); list.push(row);
         }
         job = null;
         return;
       }
       for (const [t, o] of wait) {
         if (o.from + stats.rest * 2 ** (o.n - 1) > now()) continue;
+        if (!encoder.ready()) return;
         wait.delete(t);
         const tex = handle(t);
         if (!tex || held.has(tex) && held.get(tex) === t.source?.version) continue; // a second renderer uploaded its own copy
-        job = { ...o, tex, e: encoder.encode(tex, o.w, o.h, o.levels, t.colorSpace === 'srgb') };
+        job = { ...o, tex, limit: stats.limit, e: encoder.encode(tex, o.w, o.h, o.levels, t.colorSpace === 'srgb', undefined, 0, stats.limit) };
         clean();
         break;
       }
@@ -503,7 +606,7 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     const { width: w, height: h } = t.image, e = encoder.encode(old, w, h, Math.floor(Math.log2(Math.max(w, h))) + 1, t.colorSpace === 'srgb', 'new'); clean();
     await settled(e);
     if (gl.isContextLost() || handle(t) !== old) return false;
-    const ok = e.finish(stats.limit); stats.list.push([t.name || '', w, h, +(-10 * Math.log10(e.error + 1e-9)).toFixed(1), ok]);
+    const ok = e.finish(stats.limit); list.push([t.name || '', w, h, db(e.error), ok]);
     if (ok) { before?.(old); adopt(t, T2, e.tex); stats.packed++; stats.saved += w * h * 4 * 4 / 3 - e.bytes; } else { stats.kept++; clean(); }
     return ok;
   };
@@ -524,7 +627,7 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
       ok = e.finish(stats.limit); clean(); all.push(-10 * Math.log10(e.error + 1e-9) | 0);
     }
     gl.deleteTexture(one); gl.deleteFramebuffer(f);
-    stats.list.push(['stack ' + all, size, size, Math.min(...all), ok]);
+    list.push(['stack ' + all, size, size, Math.min(...all), ok]);
     if (ok) { adopt(t, T, room.tex); stats.packed++; stats.saved += size * size * 4 * depth; } else { gl.deleteTexture(room.tex); stats.kept++; clean(); }
     return ok;
   };

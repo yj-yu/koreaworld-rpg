@@ -5,7 +5,7 @@
 // terrain's (cover 6); this module adds:
 //   fountain (the OSM fountain ring): a granite rim RIM_W wide and RIM_H high along every ring edge (level = the highest ground on the
 //     ring, down to the lowest - SINK), water tiles WATER m inside it, a central jet JET_H m high and JETS small jets of SMALL_H m on a
-//     circle at JET_R of the mean radius around the middle
+//     circle at JET_R of the mean radius around the middle (app-ext/fountains.js moves the water: one more draw near the square)
 //   hall front (the hall ring's front edge, facing the square): a pale stone base band along all of it; over its middle PORTICO share
 //     a portico: columns every COL_STEP m, COL_OUT m out from the wall, COL_H m high, a canopy over them, and three steps in front
 // Two instanced layers (draw calls +2): civic-boxes (unit box), civic-round (unit tapered cylinder), regional chunks only, the items in
@@ -28,12 +28,13 @@ export function make(L) {
   const { THREE, createStreetProps, mergeParts, isBldg, pip } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, floor: Mfloor, atan2: Matan2, sin: Msin, cos: Mcos, PI } = Math;
   const lin = c => c.map(v => v ** 2.2);
-  const GRANITE = lin([0.62, 0.6, 0.56]), WATER_C = lin([0.2, 0.36, 0.42]), JET_C = lin([0.9, 0.93, 0.95]), STONE = lin([0.8, 0.78, 0.72]), COLUMN = lin([0.86, 0.85, 0.8]), STEP_C = lin([0.56, 0.55, 0.52]);
+  const GRANITE = lin([0.62, 0.6, 0.56]), WATER_C = lin([0.2, 0.36, 0.42]), STONE = lin([0.8, 0.78, 0.72]), COLUMN = lin([0.86, 0.85, 0.8]), STEP_C = lin([0.56, 0.55, 0.52]);
   const isKr = (o, tx, tz) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   const inC = (x, z, tx, tz) => Mfloor(x / 500) === tx && Mfloor(z / 500) === tz;
-  // one chunk -> { boxes: [{ x, y, z, yaw, s, col }], round: [...] }, record civicSteps.last
+  // one chunk -> { boxes: [{ x, y, z, yaw, s, col }], round: [...], pool of the fountain }, record civicSteps.last
   function* civicSteps({ tx, tz, bAt, rd, H, X = CIVIC_SQUARES }) {
     const boxes = [], round = [], st = { rim: 0, water: 0, jets: 0, columns: 0, steps: 0, skipped: 0 };
+    let pool = null; // [x, water level, z, mean radius]
     const inB = (x, z) => bAt(x, z).some(o => isBldg(o) && o.pts && pip(x, z, o.pts));
     for (const row of X) {
       yield;
@@ -54,8 +55,7 @@ export function make(L) {
         if (inB(x, z)) { st.skipped++; continue; }
         boxes.push({ x, y: top - 0.2, z, yaw: 0, s: [WATER + 0.02, 0.1, WATER + 0.02], col: WATER_C }); st.water++;
       }
-      round.push({ x: fx, y: top - 0.15 + JET_H / 2, z: fz, yaw: 0, s: [0.35, JET_H, 0.35], col: JET_C }); st.jets++;
-      for (let k = 0; k < JETS; k++) { const a = k / JETS * 2 * PI; round.push({ x: fx + Msin(a) * fr * JET_R, y: top - 0.15 + SMALL_H / 2, z: fz + Mcos(a) * fr * JET_R, yaw: 0, s: [0.12, SMALL_H, 0.12], col: JET_C }); st.jets++; }
+      pool = [fx, top - 0.15, fz, fr]; st.jets += 1 + JETS;
       // hall front
       const [ax, az, , , FL, ux, uz, nx, nz] = frontOf(row), yaw = Matan2(ux, uz), g = H(ax + ux * FL / 2 + nx, az + uz * FL / 2 + nz);
       boxes.push({ x: ax + ux * FL / 2 + nx * 0.2, y: g + 0.3 - SINK / 2, z: az + uz * FL / 2 + nz * 0.2, yaw, s: [0.4, 0.6 + SINK, FL], col: STONE });
@@ -76,7 +76,7 @@ export function make(L) {
       }
     }
     civicSteps.last = st;
-    return { boxes, round };
+    return { boxes, round, pool };
   }
   const run = g => { let r; for (;;) { r = g.next(); if (r.done) return r.value; } };
   const create = o => {
@@ -95,11 +95,23 @@ export function make(L) {
       compute: function* (ctx) { return near(ctx) ? (yield* steps(ctx)).round : []; }, write,
     });
     round.mesh.name = 'civic-round';
+    // Moving jets, once the square around the player has been worked out.
+    let jets = null, gone = false;
+    const spray = p => {
+      if (jets) return jets.show?.(p);
+      const pool = [...cache.values()].find(c => c.pool)?.pool;
+      if (!pool) return;
+      jets = {};
+      import(new URL('../app-ext/fountains.js', import.meta.url).href).then(F => {
+        // The layer's own THREE holds only the few classes boxes need.
+        if (!gone) jets = F.jetField(globalThis.__game?.THREE || THREE, o.scene, F.basinJets(...pool, JET_H, JETS, SMALL_H, JET_R));
+      }).catch(e => console.warn('[civic squares] fountain', e.message));
+    };
     return {
       mesh: boxes.mesh, get items() { return boxes.items; }, get boxes() { return boxes; }, get round() { return round; },
       get busy() { return boxes.busy || round.busy; },
-      update(t, p) { boxes.update(t, p); round.update(t, p); },
-      dispose() { boxes.dispose(); round.dispose(); cache.clear(); },
+      update(t, p) { boxes.update(t, p); round.update(t, p); if (p) spray(p); },
+      dispose() { boxes.dispose(); round.dispose(); gone = true; jets?.dispose?.(); cache.clear(); },
     };
   };
   return { civicSteps, civic: o => run(civicSteps(o)), create };

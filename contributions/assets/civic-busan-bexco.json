@@ -1,0 +1,19 @@
+{
+  "id": "civic-busan-bexco",
+  "kind": "landmark",
+  "name": "Busan BEXCO Convention Center (부산 벡스코 컨벤션센터)",
+  "files": [
+    "models/heroes/civic-busan-bexco.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1361,
+    35.1691
+  ],
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Hall size 243 x 108 m from https://m.etnews.com/200109110157, 27 inclined bowstring trusses, clerestories and the 27-frame curved glass gallery from https://www.aisc.org/globalassets/modern-steel/archives/2002/07/2002v07_pusan.pdf, orientation from OpenStreetMap contributors (ODbL). Estimated: north part of the plan (the map outline is simplified), eave heights, entrances, convention block facade and night lighting."
+}

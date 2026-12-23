@@ -12,7 +12,23 @@ const geo = (T, fn, lv, o, x) => toGeometry(T, S.shape(fn, lv, o), x);
 /** 골목 화분 무리(src/alley-pots.js): 인스턴스 색 b < .5면 대야를 접는다 */
 export function pots(T, { mesh }, { scene }) {
   const o = { dry: bareAt() }, g = lv => geo(T, S.pots, lv, o, { extra: 'part' }), std = g(1);
-  patch(mesh.material, 'alley-pots', 'attribute float part;', [['color_vertex', tint('0.')], ['begin_vertex', '#include <begin_vertex>\nif (part > .5 && iCol.b < .5) transformed = vec3(.4, .1, 0.);']]);
+  // 자리마다 다르게(추정): 화분 셋(part 2, 3, 4)의 순서, 앞뒤 위치, 키를 자리 해시로 바꾸고 넷에 하나는 화분 하나를 뺀다
+  patch(mesh.material, 'alley-pots', 'attribute float part;', [['color_vertex', tint('0.')], ['begin_vertex', `#include <begin_vertex>
+if (part > .5 && part < 1.5) { if (iCol.b < .5) transformed = vec3(.4, .1, 0.); }
+else if (part > 1.5) {
+#if defined(USE_BATCHING)
+vec2 at = batchingMatrix[3].xz;
+#elif defined(USE_INSTANCING)
+vec2 at = instanceMatrix[3].xz;
+#else
+vec2 at = vec2(0.);
+#endif
+float h = fract(dot(floor(at * 4.), vec2(.4219, .7109))), slot = part - 2., to = mod(slot + floor(h * 3.), 3.);
+vec3 X = vec3(-.9, -.5, -.15);
+float from = slot < .5 ? X.x : slot < 1.5 ? X.y : X.z, dest = to < .5 ? X.x : to < 1.5 ? X.y : X.z, big = .86 + .3 * fract(h * 7. + slot * .37);
+transformed.x = dest + (transformed.x - from) * min(big, 1.08); transformed.y *= big; transformed.z = transformed.z * min(big, 1.08) + .07 * (fract(h * 13. + slot * .61) - .3);
+if (h > .75 && abs(to - 1.) > .5 && fract(h * 29.) > slot * .5 - .01) transformed = vec3(.4, .1, 0.);
+}`]]);
   mesh.name = 'alley-pots'; swap(mesh, std);
   const L = levels(scene, mesh, () => g(2), g(0));
   return { dispose() { L.dispose(); std.dispose(); } };

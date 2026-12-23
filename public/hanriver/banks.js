@@ -73,6 +73,7 @@ float bkJ(float d,float w,float f){return clamp((.5*w+.5*f-d)/f,0.,1.)*min(1.,w/
 float bkSoak=0.,bkRough=.9;vec3 bkTilt=vec3(0.);
 `;
 // vRun: metres along the bank and up the section. vBank: kind, side (1 riser), shade, width left to the lawn.
+// Steps (kind 1) also carry how far a point lies behind the waterline, 1/40 per metre around 1.
 const COLOR = `
 {
   vec2 p=vRun,f=max(1.35*fwidth(vRun),vec2(.0004));
@@ -122,7 +123,10 @@ c=mix(c,vec3(.185,.18,.165)*(.72+.5*sid)*(1.08-.35*near),st*.9);
     c=mix(c,vec3(.27,.267,.255)*(.86+.2*fine)*(1.-.5*bkJ(.5-abs(fract(p.x)-.5),.012,f.x)),cap);
   }
   // Water stain: soaked at the line, algae above it, a pale silt mark at the usual high level.
-  float tide=h+.16*(bkN(p*vec2(.45,.3)+80.)-.5)+.07*(fine-.5);
+  float wetAt=h;
+  // Where steps rise only a hand's breadth each, height alone would leave every row green. Judge them by the row as well.
+  if(kind>.5&&kind<1.5)wetAt=max(h,(kind-1.)*40.*.42);
+  float tide=wetAt+.16*(bkN(p*vec2(.45,.3)+80.)-.5)+.07*(fine-.5);
   float soaked=1.-smoothstep(.17,.34,tide),algae=(1.-smoothstep(.34,.66,tide))*(kind>1.5?.35:1.);
   c=mix(c,c*vec3(.42,.47,.33)+vec3(.002,.006,.001),algae*.9);
   c*=1.-.5*soaked;bkSoak=soaked;
@@ -149,7 +153,7 @@ export function bankMaterial(THREE) {
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular*=1.-.92*bkSoak;reflectedLight.indirectSpecular*=1.-.7*bkSoak;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(normal+(viewMatrix*vec4(bkTilt,0.)).xyz);');
   };
-  m.customProgramCacheKey = () => 'han-bank-2';
+  m.customProgramCacheKey = () => 'han-bank-3';
   return m;
 }
 
@@ -272,14 +276,14 @@ export function createHanBanks({ THREE, scene, assetUrl }) {
       for (const [q, { s, i, x, z, nx, nz, W, room, ground }] of st.entries()) {
         const u = s * STEP / 2, S = section(kind, W, ground, grade[q], top[q]), end = S.at(-1); S.push([W, end[1] - .35]); // skirt at the lawn
         // Two vertices per face keep the arrises sharp on steps; a slope shares its normals through the small face angles.
-        const base = pos.length / 3; let run = 0;
+        const base = pos.length / 3, shore = S.find(v => v[1] > WATER)?.[0] ?? 0; let run = 0;
         for (let k = 1; k < S.length; k++) {
           const [d0, y0] = S[k - 1], [d1, y1] = S[k], len = hypot(d1 - d0, y1 - y0) || 1e-3, riser = kind === 1 && k % 2 === 0 || k === S.length - 1 ? 1 : 0;
           const up = riser ? 0 : (d1 - d0) / len, back = riser ? -1 : -(y1 - y0) / len, skirt = k === S.length - 1;
           for (const e of [0, 1]) {
             const d = e ? d1 : d0, y = e ? y1 : y0;
             pos.push(x + nx * d, y, z + nz * d); nor.push(skirt ? nx : nx * back, skirt ? 0 : max(up, riser ? 0 : .1), skirt ? nz : nz * back);
-            uv.push(u, run + (e ? len : 0)); bank.push(kind, riser && !skirt ? 1 : 0, kind === 1 ? (riser ? (e ? .95 : .62) : (e ? .72 : 1.06)) : 1, W - d);
+            uv.push(u, run + (e ? len : 0)); bank.push(kind === 1 ? 1 + max(-.4, min(.4, (d - shore) / 40)) : kind, riser && !skirt ? 1 : 0, kind === 1 ? (riser ? (e ? .95 : .62) : (e ? .72 : 1.06)) : 1, W - d);
           }
           run += len;
         }

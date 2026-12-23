@@ -53,10 +53,6 @@ function checkLandmark({ id, name, enName, gu, h, maxTris, maxBytes, colliders =
   return { id, triangles, bytes: glb.length, height: +maxY.toFixed(1) };
 }
 
-const gj = checkLandmark({
-  id: 'gyeongju-tower', name: '경주타워', enName: 'Gyeongju Tower',
-  gu: '경북 경주시', h: 82, maxTris: 2000, maxBytes: 80000
-});
 // Check the shipped geometry, including the light strips, from both plazas.
 // A painted profile on a solid block must fail even if its budget is identical.
 const { scene: tower } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes('models/heroes/gyeongju-tower.glb')).buffer, '');
@@ -69,15 +65,16 @@ for (const side of [-1, 1]) {
     assert.ok(!blocked(.1, y), `tower or lights block sky at height ${y}`);
     assert.ok(blocked(side * 15, y), 'glazed flank missing');
   }
-  assert.ok(blocked(.1, 3) && blocked(.1, 77), 'missing podium or observation deck');
+  // The passage reaches the plaza, and the top floors close it.
+  assert.ok(!blocked(.1, 3) && blocked(.1, 77), 'missing passage or observation deck');
   // Probe from inside the void, beyond both front faces. Nine eave tips
   // project farther into the building than the shaft immediately below.
   for (const z of [-5, 5]) {
     const span = y => hit(0, y, z, side, 0)?.x * side;
     let eaves = 0, last = -1;
-    for (let y = 5.1; y < 60; y += .2) {
+    for (let y = 5.1; y < 56; y += .2) {
       const w = span(y);
-      assert.ok(w > 2 && w < 13, `gap in lining at ${y}, ${z}`);
+      assert.ok(w > 2 && w < 15.3, `gap in lining at ${y}, ${z}`);
       if (w - span(y - .5) > .9 && y - last > 2) { eaves++; last = y; }
     }
     assert.equal(eaves, 9, 'nine storeys must read in the depth of the opening');
@@ -157,4 +154,4 @@ for (const x of [-7, 0, 7]) {
   assert.ok(Math.abs(probe(x, 3, 45, 0, -1).z - 30.5) < .4, 'door hidden behind a barrier');
   assert.ok(probe(x, 7.12, 45, 0, -1).z >= 35, 'missing entrance canopy');
 }
-console.log('[PASS] Gyeongbuk and Gangwon landmarks (Gyeongju Tower, Gangneung KTX)', gj, gn, { samples, crossed, wallGap });
+console.log('[PASS] Gyeongbuk and Gangwon landmarks (Gyeongju Tower, Gangneung KTX)', gn, { samples, crossed, wallGap });

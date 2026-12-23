@@ -3,6 +3,7 @@ import { landingFinish } from './metro-architecture.js';
 import { makePlate } from './metro-signs.js';
 import { lineBore } from './metro-finish.js';
 import { shift } from './metro-rail.js';
+import { BOX } from './metro-path.js';
 
 // See docs/metro-platforms/transfers.tsv. The palette describes the
 // photographed passage or landing, not every wall in the station.
@@ -248,7 +249,7 @@ function sweep(T,curve,walk,stripe,style,range) {
     quad(...hi,0xc6c7bf);
     quad(...lo,0x6d6f6a);
   }
-  const origin=walk?0:15.4, limit=curve.length-origin;
+  const origin=walk?0:BOX, limit=curve.length-origin;
   const {start=origin,end=limit,first=1}=range || {};
   const sample=d=>({...curve.at(d),d});
   function tube(a,b) {
@@ -367,8 +368,8 @@ function sweep(T,curve,walk,stripe,style,range) {
 const cuts=new WeakMap();
 function sections(curve) {
   if(cuts.has(curve)) return cuts.get(curve);
-  const ranges=[],limit=curve.length-15.4;
-  let start=15.4,first=1;
+  const ranges=[],limit=curve.length-BOX;
+  let start=BOX,first=1;
   for(let j=1;j<curve.points.length-1;j++) {
     const end=curve.points[j].d;
     if(end-start<432 || limit-end<108) continue;

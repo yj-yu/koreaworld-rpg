@@ -1,8 +1,9 @@
 import { otherFace } from './metro-service.js';
+import { WALL } from './metro-path.js';
 import { bends, DECK, measure, passage, shift } from './metro-rail.js';
 
+export { WALL };
 const {PI,abs,ceil,hypot}=Math;
-export const WALL=13.6;
 export const HALF=1.15;
 // Widen into the gallery only once both adjacent rail envelopes are clear.
 function galleryWidth(p,decks) {
@@ -123,7 +124,7 @@ function wells(deck,y,rise) {
     choices.push(outward,reverse(stairs({...lip,y:y+rise},-rise)));
     const offset=side*(deck.island?18:14);
     for(const sign of [-1,1]) {
-      const start=shift(deck.axis,-sign*13.6,offset);
+      const start=shift(deck.axis,-sign*WALL,offset);
       start.yaw+=sign*PI/2;
       choices.push(stairs({...start,y},rise),stairs({...start,y},rise,-side*sign*PI));
     }

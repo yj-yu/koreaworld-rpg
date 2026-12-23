@@ -12,7 +12,9 @@ export function createFlock({ place, first, room, members }) {
     begin(frame) { c = frame; n = 0; size.fill(0); },
     // rowA + mix and rowB: the pose, see crowd.js. seen: inside the picture. Returns false when nothing of this person shows.
     put(member, x, y, z, cos, sin, rowA, rowB, visible, dye, seen) {
-      if (n >= room) return false; const e = c.eye, d = Math.hypot(x - e.x, y + 1.2 - e.y, z - e.z), dark = d < c.shadowRange && visible > .5; if (!seen && !dark) return false;
+      if (n >= room) return false;
+      const e = c.eye, dx = x - e.x, dy = y + 1.2 - e.y, dz = z - e.z;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz), dark = d < c.shadowRange && visible > .5; if (!seen && !dark) return false;
       X[n] = x; Y[n] = y; Z[n] = z; C[n] = cos; S[n] = sin; A[n] = rowA; B[n] = rowB; show[n] = visible; top[n] = dye[0]; low[n] = dye[1]; shoes[n] = dye[2];
       const small = !seen || c.focal / d < c.tiny ? 1 : 0, zone = !seen ? HIDDEN : dark ? (d < c.ground ? CLOSE : NEAR) : FAR; size[who[n] = (member * 2 + small) * ZONES + zone]++; n++; return true;
     },

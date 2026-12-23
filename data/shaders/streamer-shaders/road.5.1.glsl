@@ -30,6 +30,12 @@ if(rdWater>.001){
   }
   // Local grain remains visible in the reflection as the view turns.
   float reflectance=uTrace>1.5?mix(filmGrain,1.,rdGloss*.64):1.;
+  // Shallow wet tracks return a continuous strip of sky at grazing angles.
+  // Keep the screen reflection and the fallback probe on the same mask.
+  if(uTrace>1.5){
+    float film=stRoad*(1.-coat)*S(.045,.48,rdFresnel);
+    rdWater=mix(rdWater,max(rdWater,uWet*(.52+.36*rdPud)*(1.-rdSn)),film*(1.-S(.08,.38,rdFw)));
+  }
   float reflected=min(1.,rdWater*rdFresnel*reflectance);
   reflectedLight.directDiffuse*=1.-reflected;
   reflectedLight.indirectDiffuse*=1.-reflected;

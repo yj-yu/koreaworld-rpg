@@ -25,3 +25,16 @@ for (const s of S) {
 assert.ok(n > S.length * .22 && n < S.length * .38, 'about 30 % of stations ' + n + ' of ' + S.length);
 for (const [lines] of KINDS) for (const t of lines) assert.ok(!/[\u2014\u2013\u00b7]/.test(t));
 console.log('winter-stalls: PASS', { stations: n, of: S.length });
+// pojangmacha: evening hours, known pocha streets, the tent shares the stall geometry (aFlag bit 32 marks its vertices)
+{
+  const W = await import('../public/props-ext/winter-stalls.js');
+  assert.ok(W.pochaOpen(20) && W.pochaOpen(1) && !W.pochaOpen(14) && !W.pochaOpen(3), 'pocha hours 18:00 to 02:00');
+  assert.ok(W.POCHA_AT.jongno3 >= 3, 'Jongno 3-ga has pocha tents');
+  assert.equal(W.KINDS.length, 5);
+  const THREE = await import('three');
+  const { roadModel } = await import('../public/app-ext/road-models.js');
+  const geo = roadModel(THREE, 'stallPocha'), F = geo.attributes.aFlag;
+  let tent = 0, cart = 0; for (let i = 0; i < F.count; i++) F.getX(i) >= 32 ? tent++ : cart++;
+  assert.ok(tent > 100 && cart > 100, `stall ${cart} and tent ${tent} vertices in one geometry`);
+  console.log('pocha ok', { tent, cart });
+}

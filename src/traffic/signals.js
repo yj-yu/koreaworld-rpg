@@ -43,12 +43,14 @@ const _phaseScratch = { veh: 1, ped: 0 };
 // last 2.5 s or more. Kept out of `out`, whose { veh, ped } shape the signal tests compare whole.
 export let phaseFlash = 0;
 export const signalFlash = () => phaseFlash;
+// Seconds of walk light left (steady and flashing) after each signalPhaseState call, 0 on red: the countdown beside the green lamp.
+export let phaseLeft = 0;
 // 야간 점멸(traffic-ext/regional.js flashOn, flashLights): 켜진 동안 L.fl 교차로는 주도로 축 진행(황색 점멸), 부도로 축 정지(적색 점멸), 보행등 꺼짐
 export let nightFlash = 0;
 export function setNightFlash(active) { nightFlash = active ? 1 : 0; }
 
 export function signalPhaseState(L, t, ax, out = _phaseScratch) {
-  phaseFlash = 0;
+  phaseFlash = phaseLeft = 0;
   if (nightFlash && L.fl) { out.veh = L.fl - 1 === ax ? SIGNAL_VEH.GREEN : SIGNAL_VEH.RED; out.ped = SIGNAL_PED.BLINK_OFF; return out; }
   const flags = L[6] ?? (SIGNAL_FLAG.LEFT_ARROW | SIGNAL_FLAG.MAJOR_4WAY | SIGNAL_FLAG.PED_LIGHT);
   const hasArrow = (flags & SIGNAL_FLAG.LEFT_ARROW) !== 0;
@@ -62,6 +64,7 @@ export function signalPhaseState(L, t, ax, out = _phaseScratch) {
     out.veh = SIGNAL_VEH.RED;
     out.ped = w < 7.5 ? SIGNAL_PED.GREEN : w < 11.5 ? (blinkOn ? SIGNAL_PED.GREEN : SIGNAL_PED.BLINK_OFF) : SIGNAL_PED.RED;
     phaseFlash = w >= 7.5 && w < 11.5 ? 1 : 0;
+    phaseLeft = Mmax(0, 11.5 - w);
     return out;
   }
 
@@ -73,6 +76,7 @@ export function signalPhaseState(L, t, ax, out = _phaseScratch) {
   }
 
   const v = activeAx === 0 ? u : u - 21;
+  phaseLeft = Mmax(0, (hasArrow ? 10.5 : 17) - v);
   if (v < 10.5) {
     out.veh = SIGNAL_VEH.GREEN;
     out.ped = v < 7.0 ? SIGNAL_PED.GREEN : (blinkOn ? SIGNAL_PED.GREEN : SIGNAL_PED.BLINK_OFF);

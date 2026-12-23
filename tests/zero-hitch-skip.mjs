@@ -34,6 +34,24 @@ function rig({ ext = true, gl = null } = {}) {
 let n = 0;
 const test = async (name, fn) => { skew = 0; await fn(); n++; console.log('[PASS]', name); };
 
+await test('a clear frame fence admits one pending read before the next draw', () => {
+  let busy = true, uniforms = 0;
+  const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => Number(busy), deleteSync() {} };
+  const { renderer, zh } = rig({ gl });
+  const p = { program: {}, isReady: () => true, getUniforms() { uniforms++; } };
+  zh.renderFrame();
+  renderer.info.programs.push(p);
+  renderer.list = [['scene', { name: 'new', p }]];
+  zh.renderFrame();
+  assert.equal(uniforms, 0);
+  busy = false;
+  renderer.list = [];
+  zh.beginFrame();
+  assert.equal(uniforms, 1);
+  zh.renderFrame(); zh.renderFrame();
+  assert.equal(uniforms, 1);
+  zh.dispose();
+});
 await test('준비된 물체는 그리고 덜 된 물체만 건너뛴 뒤, 끝나면 그린다', () => {
   const { renderer, log, zh } = rig(), a = { name: 'a', ready: 1 }, b = { name: 'b' };
   renderer.list = [['scene', a], ['scene', b], [null, b]]; // null: 그림자

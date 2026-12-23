@@ -5,10 +5,11 @@
 // any size. It returns false outdoors and on a moving train, where the
 // street map should be drawn instead.
 import { shift } from '../metro/metro-rail.js';
+import { WALL } from '../metro/metro-path.js';
 import { pitch } from '../metro/metro-readers.js';
 
 const { sin, cos, abs, hypot, min, max, PI } = Math;
-const ROUTE = 1.32, WALL = 13.6;
+const ROUTE = 1.32;
 const colors = { back:'#1b2734', floor:'#edf1f4', far:'#a9b6c0', wall:'#4a5b69', block:'#bcc8d1',
   step:'#8fa0ad', track:'#77848f', exit:'#ffd33d', lift:'#2f7de1', me:'#2f7de1' };
 const tr = s => globalThis.__i18n?.tr?.(s) ?? s;
@@ -105,7 +106,7 @@ export function platformPlan(t) {
   // Mirror about the middle of an island, or about the centre of the two tracks.
   const middle=deck.island?platform:edge+3.9;
   const faces=other?[z=>z,z=>2*middle-z]:[z=>z];
-  const centres=t.line.brand?[-9.6,0,9.6]:[-9.6,-4.8,0,4.8,9.6];
+  const centres=t.line.brand?[-9.6,0,9.6]:[-14.4,-9.6,-4.8,0,4.8,9.6,14.4];
   for(const face of faces) {
     poly(plan.floors,rect(-WALL,face(platform),WALL,face(edge)));
     for(const [a,b] of wallParts(-WALL,WALL,centres.map(x=>[x,.68]))) poly(plan.walls,[[a,face(edge)],[b,face(edge)]]);

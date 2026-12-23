@@ -15,6 +15,24 @@ bool letter=span>.001;
 bool guide=abs(vSgEm-.7)<.001;
 float coating=1., coverage=1., rimLight=0.;
 vec2 bevel=vec2(0.);
+// Boards that spread the white cell of the atlas: an aluminium extrusion runs round the
+// face. The view position gives metres here, since world coordinates are too coarse.
+float rim=0., grime=0.;
+vec2 cellAt=vMapUv*texels;
+if(letter && max(cellAt.x,cellAt.y)<64.){
+  letter=false;
+  vec3 px=dFdx(vViewPosition), py=dFdy(vViewPosition);
+  vec2 tx=sx*texels, ty=sy*texels;
+  float det=max(abs(tx.x*ty.y-tx.y*ty.x),1e-9);
+  vec2 board=vec2(length(px*ty.y-py*tx.y),length(py*tx.x-px*ty.x))/det*30.;
+  vec2 p=clamp((cellAt-17.)/30.,0.,1.)*board, e=min(p,board-p);
+  float edge=min(e.x,e.y), soft=max(max(length(px),length(py))*.7,.002);
+  float seen=min(1.,.045/soft);
+  rim=(1.-smoothstep(.028-soft,.028+soft,edge))*seen;
+  // A dark gap under the extrusion, then dust that rain has drawn down from it.
+  grime=.5*(1.-smoothstep(.03,.05+soft,edge))*seen;
+  grime+=.30*exp(-p.y*3.2)*smoothstep(.3,.75,streak)+.22*exp(-(board.y-p.y)*9.);
+}
 if(letter){
   // Preserve narrow Hangul counters. The blur width is capped in glyph
   // texels so a tilted legend never picks up its neighbour's strokes.
@@ -46,5 +64,7 @@ float chalk=mix(.022,.095,aged);
 vec3 paint=mix(vColor.rgb,vec3(.32,.30,.263),chalk);
 paint*=vec3(1.,.986,.95)*(.965-.14*aged+.088*grain+.087*dust);
 paint*=mix(1.,coating*(guide?1.:.88),inkFace);
+paint*=1.-min(grime,.6);
+paint=mix(paint,vec3(.40,.415,.43)*(.86+.2*patina),rim);
 diffuseColor.rgb=paint;
 

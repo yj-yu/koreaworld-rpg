@@ -1,5 +1,5 @@
 // Generator for 3 reusable Korean Regional Hyanggyo Confucian School GLB
-// archetypes plus a declarative 18-site nationwide placement catalog
+// archetypes plus a declarative 17-site nationwide placement catalog
 // (outside Seoul 25-gu).
 // Produces:
 //   - public/models/heroes/shared-kr-hyanggyo-grand.glb
@@ -817,25 +817,14 @@ const ARCHETYPES = {
 };
 
 // ============================================================================
-// 18 Verified Korean Regional Hyanggyo Confucian Schools
-// (6 grand, 6 lecture, 6 sanctuary; outside Seoul 25-gu; >= 250 m clearance;
+// 17 Verified Korean Regional Hyanggyo Confucian Schools
+// (5 grand, 6 lecture, 6 sanctuary; outside Seoul 25-gu; >= 250 m clearance;
 // avoids existing incheon-bupyeonghyanggyo-daeseongjeon and
 // seogwipo-daejeonghyanggyo-daeseongjeon)
 // ============================================================================
 
 const HYANGGYO_SITES = [
-  {
-    id: 'hyanggyo-jeonju',
-    variant: 'grand',
-    name: '전주향교',
-    enName: 'Jeonju Hyanggyo Confucian School',
-    gu: '전북 전주시',
-    enGu: 'Jeonju, Jeonbuk',
-    lat: 35.8108,
-    lon: 127.1607,
-    ry: 0.15,
-    scale: 1.04,
-  },
+  // Jeonju Hyanggyo has its own model: scripts/gen-hyanggyo-jeonju.mjs
   {
     id: 'hyanggyo-gyeongju',
     variant: 'grand',
@@ -1233,7 +1222,7 @@ async function main() {
     resolvedSites.push({ ...s, lat: res.lat, lon: res.lon, nearestDist: res.nearestDist, nearestId: res.nearestId, nudgedM: res.nudgedM });
   }
 
-  // 3) Sample real Terrarium DEM elevations for all 18 resolved sites in batches of 6.
+  // 3) Sample real Terrarium DEM elevations for all 17 resolved sites in batches of 6.
   fs.mkdirSync(DEM_CACHE, { recursive: true });
   const ptsXZ = resolvedSites.map(s => latLonToXZ(s.lat, s.lon, REPO_ROOT));
   const demYs = sampleDemBatched(ptsXZ, DEM_CACHE);

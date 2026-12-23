@@ -1,0 +1,19 @@
+{
+  "id": "station-ktx-changwon-jungang",
+  "kind": "landmark",
+  "name": "Changwon Jungang KTX Station (창원중앙역 KTX 역사)",
+  "files": [
+    "models/heroes/station-ktx-changwon-jungang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7013,
+    35.2422
+  ],
+  "notes": "Two storey station hall (planned size reported at https://itwiki.kr/w/%EC%B0%BD%EC%9B%90%EC%A4%91%EC%95%99%EC%97%AD), with plan, turn along the tracks and position from the map footprint (ODbL). Roof wave, glass front, porch, heights, colours and lights are estimated."
+}

@@ -15,5 +15,5 @@
     129.1271,
     35.1712
   ],
-  "notes": "Procedural exterior shell for Busan Cinema Center (120 Suyeonggangbyeon-daero, Haeundae-gu, Busan). Public height approximately 35 m (completed 2011, cantilevered Big Roof supported by the Double Cone sculptural column with illuminated LED underside ceiling). Plan dimensions, window divisions, cladding tones, and night lighting are estimated (approxFacade, approxDims, est: 1). Generated via scripts/gen-gwangju-centum-landmarks.mjs in meters, +Y up, base at Y=0, 2 draw calls, zero embedded textures."
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Plan from OpenStreetMap contributors (ODbL); roof sizes from https://en.wikipedia.org/wiki/Busan_Cinema_Center and layout from https://www.world-architects.com/en/projects/view/busan-cinema-center and https://www.dezeen.com/2012/09/18/busan-cinema-centre-by-coop-himmelblau/. Estimated: roof waves and clear height, Double Cone size and position, walls and windows under the roofs, LED pattern."
 }

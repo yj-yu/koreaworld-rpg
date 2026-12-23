@@ -175,11 +175,13 @@ for (const spec of EXPECTED_ARCHETYPES) {
 
 // 2) Verify declarative placement catalog across 18 regional Korean temple-ruin/pagoda sites.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/temple-ruins-stone-pagodas.json');
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
 assert.equal(catalog.catalog, 'reusable-kr-temple-ruins-stone-pagodas');
 assert.equal(catalog.batch, 'reusable-kr-temple-ruins-stone-pagodas');
 assert.equal(catalog.testFile, 'tests/reusable-kr-temple-ruins-stone-pagodas.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'temple-ruins-stone-pagodas.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 18, `temple-ruins-stone-pagodas.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 18, `temple-ruins-stone-pagodas.json: expected 18 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -195,6 +197,7 @@ const catalogIdSet = new Set(catalog.landmarks.map(e => e.hero.id));
 assert.equal(catalogIdSet.size, catalog.landmarks.length, 'temple-ruins-stone-pagodas.json: duplicate landmark IDs detected');
 
 const variantCounts = { 'ruin-twin-pagoda': 0, 'cliff-buddha-shrine': 0, 'stupa-stele-pavilion': 0 };
+for (const variant of own) variantCounts[variant]++;
 const seenNames = new Set();
 const seenEnNames = new Set();
 const seenI18n = new Map();

@@ -159,11 +159,13 @@ for (const spec of EXPECTED_ARCHETYPES) {
 
 // 2) Verify declarative placement catalog across 17 regional prehistoric & ancient heritage sites.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/prehistoric-ancient-heritage.json');
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
 assert.equal(catalog.catalog, 'reusable-kr-prehistoric-ancient-heritage');
 assert.equal(catalog.batch, 'reusable-kr-prehistoric-ancient-heritage');
 assert.equal(catalog.testFile, 'tests/reusable-kr-prehistoric-ancient-heritage.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'prehistoric-ancient-heritage.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 17, `prehistoric-ancient-heritage.json: expected 17 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 17, `prehistoric-ancient-heritage.json: expected 17 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -183,6 +185,7 @@ const variantCounts = {
   'prehistoric-hut-site': 0,
   'stone-icehouse-monument': 0,
 };
+for (const variant of own) variantCounts[variant]++;
 const seenNames = new Set();
 const seenEnNames = new Set();
 const seenI18n = new Map();

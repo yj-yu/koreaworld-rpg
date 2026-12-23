@@ -2,9 +2,12 @@
 // terrain tile selection as the street renderer. The grader supplies its
 // current in-memory heights on each pass, before any files are written.
 import { existsSync, readFileSync } from 'node:fs';
-import { chunkTerrainOffsets } from '../../src/streamer.js';
+import { chunkTerrainOffsets, lowTiles } from '../../src/streamer.js';
+import { setHanRiverData } from '../../src/hanriver.js';
+import { HAN_RIVER } from './han-river.mjs';
 import { nearBuilder } from './near-builder.mjs';
 
+setHanRiverData(HAN_RIVER);
 const base = new URL('../../public/', import.meta.url);
 function read(name) {
   const path = new URL(name, base);
@@ -36,7 +39,8 @@ export async function roadTiles(manifest, overview, hanBridges, {
     if (!bytes && tiles.has(key)) throw Error('Missing terrain tile ' + key);
     return bytes;
   };
-  return (tx, tz) => {
+  // lowered: lay the riverside paths on the bank as drawn, as the game does.
+  return (tx, tz, lowered = true) => {
     const key = tx + ',' + tz, buffer = readChunk(tx, tz);
     if (!buffer) return null;
     const nbBufs = [];
@@ -47,6 +51,7 @@ export async function roadTiles(manifest, overview, hanBridges, {
     }
     const [dem, ...extra] = chunkTerrainOffsets(tx, tz, manifest.chunks[key]?.reach)
       .map(([a, b]) => readTerrain((tx >> 1) + a, (tz >> 1) + b));
-    return build(key, buffer, dem, { lod, extraDemBufs: extra.filter(Boolean), nbBufs });
+    return build(key, buffer, dem, { lod, extraDemBufs: extra.filter(Boolean), nbBufs,
+      low: lowered ? lowTiles([dem, ...extra]) : null });
   };
 }

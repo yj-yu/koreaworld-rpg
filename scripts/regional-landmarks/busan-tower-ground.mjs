@@ -5,30 +5,32 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
+import { KHRMeshQuantization } from '@gltf-transform/extensions';
+import { Matrix4, Vector3 } from 'three';
 import { inspectGlb } from '../validate-assets.mjs';
 import { CHUNK_SIZE, TERRAIN_TILE_SIZE } from '../../src/chunk-decode.js';
 
 const id = 'busan-tower';
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
 
-// The collision square extends beyond the corners of the actual polygon.
-// Read the bottom vertices of the rigid shell, including any future re-export.
+// The first collision box is the shaft. Read the lowest vertices of the model,
+// which are the buried foot of the plaza wall.
 export async function towerPlan(root) {
   const world = json(join(root, 'data/world-static.json'));
   const hero = world.heroLandmarks.find(h => h.id === id);
   const meta = json(join(root, 'data/landmarks-meta.json')).meta.find(m => m.id === id);
   const path = join(root, meta.glb);
   const { min, max, tris, bytes, drawCalls } = inspectGlb(readFileSync(path));
-  const doc = await new NodeIO().read(path);
-  const nodes = doc.getRoot().listNodes().filter(n => n.getMesh());
-  assert.equal(nodes.length, 1, 'Expected a single rigid tower mesh');
-  assert.deepEqual(nodes[0].getWorldMatrix(), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  const doc = await new NodeIO().registerExtensions([KHRMeshQuantization]).read(path);
   const rim = new Map();
-  for (const prim of nodes[0].getMesh().listPrimitives()) {
-    const pos = prim.getAttribute('POSITION');
-    for (let i = 0; i < pos.getCount(); i++) {
-      const [x, y, z] = pos.getElement(i, []);
-      if (Math.abs(y - min[1]) < .001) rim.set([x, z].toString(), [x, z]);
+  for (const node of doc.getRoot().listNodes().filter(n => n.getMesh())) {
+    const world = new Matrix4().fromArray(node.getWorldMatrix());
+    for (const prim of node.getMesh().listPrimitives()) {
+      const pos = prim.getAttribute('POSITION');
+      for (let i = 0; i < pos.getCount(); i++) {
+        const { x, y, z } = new Vector3(...pos.getElement(i, [])).applyMatrix4(world);
+        if (Math.abs(y - min[1]) < .001) rim.set([x, z].toString(), [x, z]);
+      }
     }
   }
   assert.ok(rim.size >= 3);

@@ -141,6 +141,17 @@ function pole(s, pick) {
   });
 }
 
+// Seven bars of a digit: [x, y, width, height]. Top, middle, bottom, upper left, upper right, lower left, lower right.
+const SEGMENTS = [[0, .075, .05, .013], [0, 0, .05, .013], [0, -.075, .05, .013], [-.032, .038, .013, .058], [.032, .038, .013, .058], [-.032, -.038, .013, .058], [.032, -.038, .013, .058]];
+// Figures of the pedestrian lamps: [height of the lamp, lens slot, green, head, limbs [from, to, width]]. Proportions by eye (estimate).
+const FIGURES = [
+  [3.21, 4, 0, [0, .082], [[0, .052, 0, -.02, .05], [-.034, .05, -.036, -.022, .014], [.034, .05, .036, -.022, .014], [-.0135, -.02, -.0135, -.104, .021], [.0135, -.02, .0135, -.104, .021]]],
+  [2.89, 5, 1, [-.012, .082], [[-.004, .054, .004, -.018, .042], [-.01, .046, -.046, .012, .015], [-.046, .014, -.062, -.004, .013], [.008, .046, .038, .01, .015], [.038, .012, .034, -.012, .013],
+    [-.004, -.012, -.03, -.058, .021], [-.03, -.054, -.052, -.102, .018], [.008, -.012, .024, -.058, .021], [.024, -.054, .054, -.098, .018]]],
+];
+// Which bars each digit lights, bit 0 = top.
+export const DIGITS = [125, 80, 55, 87, 90, 79, 111, 81, 127, 95];
+
 // Traffic light: tapered pole, mast arm to 5.2 m, one four-lamp head facing -Z and the pedestrian head. The lamps are a mesh of
 // their own (seoul-signal.glb, Lenses): hoods and housings are built around those.
 function signal(s, pick) {
@@ -183,7 +194,7 @@ function signal(s, pick) {
     }
   }
   // Pedestrian head on the pole, and beside its green lamp the box that counts down the seconds left to cross (size estimated).
-  // The digits rest dark: nothing here knows the phase, and a lit number would be a wrong one.
+  // The digits are dark here; the lit ones and the figures belong to the lens mesh (countdown below), which knows the phase.
   s.at(0, 3.05, 0, Math.PI, () => {
     s.box(0, -.37, .27, .38, .74, .018, B);
     if (s.level < 2) { s.box(0, -.02, .06, .08, .1, .22, D); s.box(0, .2, .06, .08, .05, .22, D); s.at(0, 0, .2805, 0, () => { for (const [x, y, w, h] of [[0, .359, .38, .02], [0, -.359, .38, .02], [.18, 0, .02, .7], [-.18, 0, .02, .7]]) s.plate(x, y, 0, w, h, EDGE); }); }
@@ -193,7 +204,7 @@ function signal(s, pick) {
       s.box(.205, -.2, .285, .06, .05, .04, D); s.box(.175, -.29, .24, .3, .035, .03, D);
       s.plate(.35, -.18, .3815, .22, .21, [.018, .02, .022]);
       s.box(.35, -.045, .38, .25, .01, .11, VISOR, { skip: 'k' }); for (const x of [.23, .47]) s.box(x, -.16, .38, .01, .12, .07, VISOR, { skip: 'k' });
-      for (const x of [.3, .4]) for (const [a, b, w, h] of pick([[0, .075, .05, .013], [0, 0, .05, .013], [0, -.075, .05, .013], [-.032, .038, .013, .058], [.032, .038, .013, .058], [-.032, -.038, .013, .058], [.032, -.038, .013, .058]], [])) s.plate(x + a, -.18 + b, .383, w, h, [.055, .06, .06]);
+      for (const x of [.3, .4]) for (const [a, b, w, h] of pick(SEGMENTS, [])) s.plate(x + a, -.18 + b, .383, w, h, [.055, .06, .06]);
     }
     for (const y of [.16, -.16]) {
       if (s.level === 2) { s.box(0, y + .085, .38, .25, .012, .15, VISOR, { skip: 'k' }); continue; }
@@ -593,6 +604,35 @@ function stall(s, pick) {
   });
 }
 
+// Pojangmacha (포장마차), 4.0 x 2.6 x 2.4 m, opening towards -Z like the stall. Every vertex carries aFlag bit 32 so one mesh can hold
+//   the stall and this tent (props-ext/winter-stalls.js hides the shape an instance is not); the low bits mean what they mean for the
+//   stall: 1 tarp colour, 2 menu board, 4 bulb, 8 lit from inside. Sizes are typical of Seoul tents (estimates).
+function pocha(s, pick) {
+  const l = 4.0, d = 2.6, far = s.level === 2, TUBE = [.55, .55, .55], V = WHITE, CLEAR = [.4, .43, .41], F = (n, fn) => s.tag({ aFlag: 32 + n }, fn);
+  F(0, () => s.at(0, 0, 0, Math.PI, () => { // front (the pavement) is +Z from here
+    // tube frame: corner and middle posts, two eave bars
+    for (const x of [-1, 0, 1]) for (const z of [-1, 1]) s.tube([[x * (l / 2 - .05), 0, z * (d / 2 - .05)], [x * (l / 2 - .05), 2.05, z * (d / 2 - .05)]], .025, pick(8, 6, 4), TUBE, { caps: false });
+    // tarp: gabled roof along the length with a short overhang, back and side walls, the lower skirt of the front
+    F(9, () => {
+      const X = l / 2 + .08, zb = -d / 2 - .1, zf = d / 2 + .15, top = [[zb, 2.02], [0, 2.42], [zf, 2.04]];
+      for (let i = 0; i < 2; i++) { const [a, ya] = top[i], [b, yb] = top[i + 1]; s.quad([-X, ya, a], [-X, yb, b], [X, yb, b], [X, ya, a], V); s.quad([X, ya - .02, a], [X, yb - .02, b], [-X, yb - .02, b], [-X, ya - .02, a], V); }
+      for (const x of [-1, 1]) { const g = [[x * l / 2, 2.03, -d / 2], [x * l / 2, 2.05, d / 2], [x * l / 2, 2.4, 0]]; s.tri(...g, V); s.tri(...g.slice().reverse(), V); }
+      const wall = (x0, z0, x1, z1, y0, y1) => { s.quad([x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0], V); s.quad([x1, y0, z1], [x0, y0, z0], [x0, y1, z0], [x1, y1, z1], V); };
+      wall(-l / 2, -d / 2, l / 2, -d / 2, 0, 2.03); wall(-l / 2, -d / 2, -l / 2, d / 2, 0, 2.05); wall(l / 2, -d / 2, l / 2, d / 2, 0, 2.05);
+      // front: a tarp skirt to 0.8 m and a band over the windows, leaving the door gap at one end
+      wall(-l / 2, d / 2, l / 2 - .95, d / 2, 0, .8); wall(-l / 2, d / 2, l / 2, d / 2, 1.85, 2.05);
+    });
+    // clear vinyl windows over the skirt (the dim inside shows through by day), lit from inside at night, with the welted seams of the panels
+    F(8, () => { const y0 = .8, y1 = 1.85, x0 = -l / 2, x1 = l / 2 - .95; s.quad([x0, y0, d / 2 + .005], [x1, y0, d / 2 + .005], [x1, y1, d / 2 + .005], [x0, y1, d / 2 + .005], CLEAR); s.quad([x1, y0, d / 2 - .005], [x0, y0, d / 2 - .005], [x0, y1, d / 2 - .005], [x1, y1, d / 2 - .005], CLEAR); });
+    if (!far) for (const x of [-1.1, 0]) s.box(x, 1.33, d / 2 + .01, .02, 1.05, .01, [.3, .3, .3]);
+    // the door flap rolled up at the gap
+    if (!far) s.tube([[l / 2 - .95, 1.88, d / 2 + .06], [l / 2 - .05, 1.88, d / 2 + .06]], .07, pick(10, 6), [.84, .87, .86]);
+    // menu board on the skirt (cell of the instance kind) and the bulb under the ridge
+    F(2, () => decal(s, -.6, .42, d / 2 + .012, 1.5, .55, WHITE));
+    F(4, () => s.turn(0, 0, far ? [[.03, 2.0], [.09, 2.08], [.03, 2.16]] : [[.02, 1.99], [.075, 2.03], [.09, 2.08], [.07, 2.13], [.03, 2.17]], pick(12, 8, 4), [1, .85, .55], { capBottom: true }));
+  }));
+}
+
 // Double-circuit lattice tower, 50 m. Wires hang 3 m below the arm tips (33, 39 and 45 m) and from the two peaks; the line runs along Z.
 export const TOWER = { H: 50, ARMS: [[.66, 7.5], [.78, 9], [.9, 7.5]], INS: 3, half: y => 4.2 + (1.1 - 4.2) * Math.min(1, y / 45) };
 function tower(s, pick) {
@@ -650,6 +690,8 @@ export const MODELS = {
   alley: [alley, { uv: [.17, .03], aPart: 0, aGlow: 0 }],
   cabinet: [cabinet], kiosks: [kiosks, { uv: NO_UV, aPart: 0 }], speed: [speed, { uv: NO_UV }],
   fence: [fence], school: [school, { uv: NO_UV }], stall: [stall, { uv: NO_UV, aFlag: 0 }], tower: [tower],
+  // the stall and the pojangmacha in one geometry (aFlag bit 32 marks the tent): one mesh and one draw for both
+  stallPocha: [(s, p) => { stall(s, p); pocha(s, p); }, { uv: NO_UV, aFlag: 0 }],
 };
 
 // level 0 detailed, 1 standard, 2 far
@@ -675,7 +717,7 @@ const shared = (THREE, name, level) => made.get(name + level) || made.set(name +
 // Versions for an instanced mesh whose geometry is roadModel(THREE, name). split: its shader reads the instance attributes.
 // Use and weather (prop-wear.js). The cabinet has its own (props-ext/cabinet-wear.js). Glass and screens of the shelter stay clean.
 const WEAR = { lamp: {}, lampTee: {}, pole: { amount: 1.1 }, signal: {}, shelter: { where: 'step(vKind, .5) + step(6.5, vKind) * step(vKind, 7.5)', amount: .8 },
-  alley: {}, kiosks: { amount: .7, rust: false }, speed: { amount: .6 }, fence: {}, school: { amount: .6 }, stall: { amount: .6 }, tower: {} };
+  alley: {}, kiosks: { amount: .7, rust: false }, speed: { amount: .6 }, fence: {}, school: { amount: .6 }, stall: { amount: .6 }, stallPocha: { amount: .6 }, tower: {} };
 // The lens of the alley light shines while the street lights do. Its place in the model tells it apart: far out, facing down.
 function lightLens(m) {
   const glow = { value: 0 }, first = m.onBeforeCompile;
@@ -692,8 +734,49 @@ export const roadLevels = (THREE, scene, mesh, name, split) => {
   if (WEAR[name]) wearProp(mesh.material, WEAR[name]);
   return attachLevels({ scene, mesh, split, hi: () => shared(THREE, name, 0), far: () => shared(THREE, name, 2) });
 };
+// Seconds left to cross. Seoul's signals show them for the whole walk light (mediahub.seoul.go.kr/archives/2013423). The lit bars join
+// the lens mesh (no draw call of their own); src/traffic/index.js adds 2 x seconds to the pedestrian value in instanceColor.g.
+// The round pedestrian lenses of the file become the figures of the real lamps: a standing person in red, a walking one in green.
+// The figure flashes at the end, the number stays on. Colour as the green figure (estimate). The red countdown of some crossings is left out.
+function countdown(THREE, mesh) {
+  const old = mesh.geometry, A = ['position', 'normal', 'color', 'uv'], V = Object.fromEntries(A.map(n => [n, []])), I = [], U = old.attributes.uv, lamp = i => Math.floor(U.getX(i) * 6);
+  for (let i = 0; i < old.index.count; i += 3) if (lamp(old.index.getX(i)) < 4) for (let k = 0; k < 3; k++) I.push(old.index.getX(i + k));
+  let red = [1, .05, .02], green = [0, 1, .5];
+  for (let i = 0; i < old.attributes.position.count; i++) for (const n of A) { const a = old.attributes[n]; for (let k = 0; k < (n === 'uv' ? 2 : 3); k++) V[n].push(a.getComponent(i, k)); if (n === 'uv' && lamp(i) === 4) red = V.color.slice(-3); if (n === 'uv' && lamp(i) === 5) green = V.color.slice(-3); }
+  // a convex shape facing the walker: x to their right, y up from the ground
+  const shape = (pts, slot, c) => {
+    const n = V.position.length / 3;
+    for (const [x, y] of pts) { V.position.push(-x, y, -.3855); V.normal.push(0, 0, -1); V.color.push(...c); V.uv.push((slot + .5) / 6, .7); }
+    for (let i = 2; i < pts.length; i++) I.push(n, n + i - 1, n + i);
+  };
+  for (let k = 0; k < 14; k++) {
+    const [a, b, w, h] = SEGMENTS[k % 7], x = (k < 7 ? .3 : .4) + a, y = 2.87 + b;
+    shape([[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2]], k + 6, green);
+  }
+  for (const [y, slot, c, head, limbs] of FIGURES) {
+    shape(Array.from({ length: 10 }, (_, i) => [head[0] + Math.cos(i * Math.PI / 5) * .021, y + head[1] + Math.sin(i * Math.PI / 5) * .021]), slot, c ? green : red);
+    for (const [ax, ay, bx, by, w] of limbs) { const l = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / l * w / 2, ny = (bx - ax) / l * w / 2; shape([[ax - nx, y + ay - ny], [bx - nx, y + by - ny], [bx + nx, y + by + ny], [ax + nx, y + ay + ny]], slot, c ? green : red); }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const n of A) g.setAttribute(n, new THREE.Float32BufferAttribute(V[n], n === 'uv' ? 2 : 3));
+  g.setIndex(I); mesh.geometry = g; old.dispose();
+  const m = mesh.material, first = m.onBeforeCompile;
+  m.onBeforeCompile = function (s, r) {
+    first.call(this, s, r);
+    s.vertexShader = s.vertexShader.replace('vSC=instanceColor;', `vSC=instanceColor;
+float left = floor(vSC.g * .5 + .01); vSC.g -= left * 2.;
+int bar = int(floor(uv.x * 6.)) - 6;
+if (bar >= 0) {
+  int n = int(left), d = bar < 7 ? n / 10 : n % 10, lit[10] = int[10](${DIGITS});
+  if (n == 0 || bar < 7 && d == 0 || (lit[d] >> (bar % 7) & 1) == 0) transformed = vec3(0., 3., 0.);
+  vSC.rg = vec2(0., 1.);
+}`);
+  };
+  m.customProgramCacheKey = () => 'signal-lens-count'; m.needsUpdate = true;
+}
 // The same for a mesh of the bundle that was built with a stand-in shape (src/props/streetlights.js dressRoad).
 export function dress(THREE, scene, mesh, name, split) {
+  if (name === 'count') return countdown(THREE, mesh);
   mesh.geometry = roadModel(THREE, name);
   if (mesh.count) mesh.computeBoundingSphere();
   const levels = roadLevels(THREE, scene, mesh, name, split);

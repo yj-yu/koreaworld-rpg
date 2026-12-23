@@ -1,0 +1,220 @@
+// Fittings of the eleven Hangang river parks in Seoul (Gangseo to Gwangnaru): lifebuoy stands and rescue boxes at the top of the bank, deep water
+//   warnings, cycle path signs (cyclists and walkers apart, 안전속도 20), direction posts to the next parks, park pillars, timber loungers, swings
+//   and low decks that look at the river, delivery zone boards (배달존, Yeouido, Banpo and Ttukseom only) and cycle racks.
+// Spots: public/data/nature/han-park.json (scripts/nature/han-park.mjs), worked out from the waterline, paths, roads and buildings of the game
+//   (OpenStreetMap, ODbL). They are estimates, not a survey. So are all sizes, colours and the kilometres on the direction posts
+//   (straight line to the middle of the next park, times 1.1, to half a kilometre).
+// Facts: the city asks cyclists in the Hangang parks to keep to 20 km/h (서울시, 2021-11-22, mediahub.seoul.go.kr/archives/2003277).
+// Not drawn here: benches, pergolas, ramen kiosks, lamps and bins (drawn by the game), any brand or phone number except 119.
+import { hash, tint, mix } from './kit.js';
+export const id = 'han-park', R = 170, FINE = 50;
+const { sin, cos, PI, max, min, floor, round, hypot, abs } = Math;
+const ORANGE = [.83, .31, .12], WHITE = [.84, .84, .81], RED = [.68, .15, .13], YELLOW = [.86, .69, .16], BLUE = [.13, .29, .55], NAVY = [.13, .19, .29], INK = [.1, .1, .11];
+const STEEL = [.55, .57, .57], ZINC = [.63, .65, .65], IRON = [.23, .24, .25], CONC = [.58, .57, .54], WOOD = [.52, .39, .27], DIRT = [.42, .36, .27], GREEN = [.16, .33, .27];
+const KEYS = ['buoy', 'deep', 'cycle', 'post', 'pillar', 'lounger', 'swing', 'deck', 'delivery', 'rack'], RAD = [.5, .4, .4, .5, .6, 1.5, 1.5, 2, 1.6, 1.7], CELL = 250;
+const TW = [1, 0, 0, 0, 0, 1, 1, 1, 0, 1]; // seats and rescue gear may move a little further to find room
+
+export async function load(env) {
+  const D = await env.json('nature/han-park.json'), grid = new Map(), parks = D.parks;
+  D.spots.forEach(([kind, p, x, z, yaw, seed, a, b], i) => {
+    x /= 10; z /= 10; const k = floor(x / CELL) + ',' + floor(z / CELL);
+    (grid.get(k) || grid.set(k, []).get(k)).push({ k: KEYS[kind] + i, x, z, r: 2, kind, p, yaw: yaw / 100, seed, a, b, parks });
+  });
+  return grid;
+}
+export function sites(grid, x, z, r) {
+  const out = []; for (let i = floor((x - r) / CELL); i <= floor((x + r) / CELL); i++) for (let j = floor((z - r) / CELL); j <= floor((z + r) / CELL); j++) for (const s of grid.get(i + ',' + j) || []) if (hypot(s.x - x, s.z - z) < r) out.push(s);
+  return out;
+}
+
+// flat plate from an outline [[x, y], ...] counter clockwise seen from +z, front at z, t thick
+const plate = (S, L, z, t, col, back = tint(ZINC, .8)) => { const n = L.length; for (let i = 0; i < n; i++) { const p = L[i], q = L[(i + 1) % n]; if (i && i < n - 1) { S.tri([...L[0], z], [...p, z], [...q, z], col); if (t) S.tri([...L[0], z - t], [...q, z - t], [...p, z - t], back); } if (t) S.quad([...p, z - t], [...q, z - t], [...q, z], [...p, z], back); } };
+const rect = (x, y, w, h) => [[x - w / 2, y], [x + w / 2, y], [x + w / 2, y + h], [x - w / 2, y + h]];
+const disc = (x, y, r, n = 14) => Array.from({ length: n }, (_, i) => [x + r * cos(i / n * 2 * PI), y + r * sin(i / n * 2 * PI)]);
+const stroke = (S, x0, y0, x1, y1, w, z, col) => { const l = hypot(x1 - x0, y1 - y0) || 1, u = -(y1 - y0) / l * w / 2, v = (x1 - x0) / l * w / 2; S.quad([x0 - u, y0 - v, z], [x1 - u, y1 - v, z], [x1 + u, y1 + v, z], [x0 + u, y0 + v, z], col); };
+const hoop = (S, x, y, r, w, z, col, n = 12) => { const a = disc(x, y, r, n), b = disc(x, y, r - w, n); for (let i = 0; i < n; i++) { const j = (i + 1) % n; S.quad([...a[i], z], [...a[j], z], [...b[j], z], [...b[i], z], col); } };
+// ring lying in the xy plane; col(i) colours its segments
+const ring = (S, x, y, z, R0, r, n, m, col) => {
+  const at = (i, j) => { const a = i / n * 2 * PI, b = j / m * 2 * PI, q = R0 + r * cos(b); return [[x + q * cos(a), y + q * sin(a), z + r * sin(b)], [cos(b) * cos(a), cos(b) * sin(a), sin(b)]]; };
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; S.quad(...q.map(v => v[0]), col(i), q.map(v => v[1])); }
+};
+const cyclePic = (S, x, y, k, z, c) => { // side view of a bicycle, 1.7 k wide
+  const L = (a, b, d, e, w = .09) => stroke(S, x + a * k, y + b * k, x + d * k, y + e * k, w * k, z, c);
+  hoop(S, x - .5 * k, y + .34 * k, .34 * k, .08 * k, z, c, 10); hoop(S, x + .5 * k, y + .34 * k, .34 * k, .08 * k, z, c, 10);
+  L(-.5, .34, -.2, .84); L(-.2, .84, .32, .84); L(.32, .84, -.02, .34); L(-.02, .34, -.24, .92); L(-.5, .34, 0, .34); L(.5, .34, .28, 1.02); L(.28, 1.02, .46, 1.02); L(-.4, .94, -.1, .94, .1);
+};
+const walkPic = (S, x, y, k, z, c) => { const L = (a, b, d, e, w) => stroke(S, x + a * k, y + b * k, x + d * k, y + e * k, w * k, z, c); plate(S, disc(x + .03 * k, y + 1.16 * k, .12 * k, 7), z, 0, c); L(0, .46, .02, 1, .24); L(0, .5, .22, 0, .11); L(-.02, .5, -.24, 0, .11); L(.04, .94, .27, .6, .08); L(0, .94, -.24, .62, .08); };
+
+export function* build(s, env, out) {
+  const F = out.far, N = out.near, { kind, seed } = s, h = i => hash(seed, i, s.p), rad = RAD[kind], c = cos(s.yaw), q = sin(s.yaw);
+  // the spot, or the nearest place along the bank or path with room on fairly level ground
+  let X = 0, Z = 0, ok = false; const lim = kind === 7 ? .24 : kind > 4 ? .42 : .5;
+  for (const [u, v] of [[0, 0], [2.5, 0], [-2.5, 0], [0, -1.5], [5, 0], [-5, 0], [7.5, -1], [-7.5, -1]].slice(0, TW[kind] ? 8 : 4)) {
+    const along = kind > 1 && kind < 5 ? [v, u] : [u, v]; X = s.x + c * along[0] + q * along[1]; Z = s.z - q * along[0] + c * along[1];
+    let lo = 1e9, hi = -1e9; for (let i = 0; i < 5; i++) { const y = env.H(X + (i % 4 ? 0 : i ? -rad : rad), Z + (i === 1 ? rad : i === 3 ? -rad : 0)); lo = min(lo, y); hi = max(hi, y); }
+    if (hi - lo < lim * max(1, rad) && env.free(X, Z, kind > 4 ? rad : .35)) { ok = true; break; } yield;
+  }
+  if (!ok) return;
+  yield;
+  const Y = env.H(X, Z), W = (px, pz) => [X + c * px + q * pz, Z - q * px + c * pz], g = (px, pz) => env.H(...W(px, pz)) - Y;
+  let turn = 0; const face = a => { turn = a; F.at(X, Y, Z, s.yaw + a); N.at(X, Y, Z, s.yaw + a); }; face(0);
+  // letters on a face: px, pz in the frame of the piece, dir 1 looks along +z, -1 along -z, 2 along +x, -2 along -x
+  const text = (t, px, pz, hw, y, ht, col = INK, dir = 1) => { const [x, z] = W(px, pz), a = abs(dir) > 1, k = dir > 0 ? 1 : -1; out.text(t, x, z, (a ? c : q) * k, (a ? -q : c) * k, hw, Y + y, ht, col); face(turn); };
+  const leg = (S, x, z, x1, y1, z1, r, col, n = 6) => S.bar([x, g(x, z) - .06, z], [x1, y1, z1], r, r, n, col);
+  const solid = (px, pz, r, top) => out.solid(...W(px, pz), r, Y + top);
+  const fade = .86 + .2 * h(1);
+
+  if (kind === 0) {
+    const O = mix(tint(ORANGE, fade), WHITE, .08 * h(2)), buoy = (S, y, z, tilt) => ring(S, 0, y, z, .285, .062, 16, 5, i => ((i + tilt) % 4 ? O : tint(WHITE, .96)));
+    if (seed % 5 < 3) { // open stand: two posts, a sheet, the ring on a hook, a rope coil
+      const P = tint(ZINC, .9), y0 = .74;
+      for (const k of [-1, 1]) F.box(k * .37, g(k * .37, 0) - .06, 0, .055, 2.1 - g(k * .37, 0) + .06, .055, P);
+      F.box(0, y0, .04, .8, 1.02, .022, tint(NAVY, 1.25), { bottom: true }); F.box(0, 1.78, .035, .86, .2, .03, O, { bottom: true });
+      F.quad([-.47, 2.07, .22], [.47, 2.07, .22], [.47, 2.15, -.1], [-.47, 2.15, -.1], tint(ZINC, .95)); F.quad([-.47, 2.14, -.1], [.47, 2.14, -.1], [.47, 2.06, .22], [-.47, 2.06, .22], tint(ZINC, .55));
+      F.box(0, 2.04, .21, .94, .035, .02, tint(ZINC, .8), { bottom: true });
+      buoy(F, 1.36, .125, seed % 4);
+      N.bar([0, 1.66, .04], [0, 1.67, .19], .012, .012, 5, IRON, 1).bar([0, 1.67, .19], [0, 1.71, .19], .012, .012, 5, IRON, 1);
+      // grab line round the ring, held at the white bands
+      for (let i = 0; i < 16; i++) { const f = j => { const a = (j - seed % 4 + .5) / 16 * 2 * PI, r = .352 + .035 * sin((j % 4) / 4 * PI); return [r * cos(a), 1.36 + r * sin(a), .14 - .01 * (j % 4 ? 1 : 0)]; }; N.bar(f(i), f(i + 1), .007, .007, 4, YELLOW); }
+      for (let i = 0; i < 3; i++) ring(N, .2 + .012 * (h(i + 5) - .5), .84 + .015 * i, .075 + .02 * i, .1 + .008 * h(i + 9), .012, 10, 4, () => tint(YELLOW, .8 + .12 * h(i + 12)));
+      N.bar([.2, .95, .1], [.24, 1.09, .16], .009, .009, 4, tint(YELLOW, .85));
+      plate(N, rect(-.2, .78, .32, .19), .058, 0, WHITE); text('구명환', 0, .057, .34, 1.81, .12, WHITE); text('위급할 때 사용', -.2, .066, .145, .89, .05); text('신고 119', -.2, .066, .14, .8, .07, RED);
+      N.quad([-.36, .76, .056], [-.1, .75, .056], [-.16, .757, .056], [-.36, .84, .056], tint(DIRT, .8)); // splashed dirt
+    } else { // rescue box on two legs with a window
+      const y0 = .62, L = tint(O, .8);
+      for (const k of [-1, 1]) { F.box(k * .3, g(k * .3, 0) - .06, -.02, .06, y0 + .08 - g(k * .3, 0), .06, tint(ZINC, .85)); N.box(k * .3, g(k * .3, 0), -.02, .16, .03, .16, tint(ZINC, .7)); }
+      F.box(0, y0, 0, .86, 1.16, .3, O, { bottom: true }); F.slab([[-.47, -.2], [.47, -.2], [.47, .23], [-.47, .23]], y0 + 1.16, y0 + 1.2, L);
+      plate(F, rect(0, y0 + .2, .7, .7), .153, 0, [.17, .2, .21]); // window, the ring behind it
+      ring(F, 0, y0 + .55, .15, .23, .05, 14, 4, i => (i % 4 ? tint(O, .8) : tint(WHITE, .82)));
+      for (const [x, w, y, t] of [[0, .76, .17, .035], [0, .76, .885, .035]]) N.box(x, y0 + y, .16, w, t, .025, ZINC, { bottom: true });
+      for (const k of [-1, 1]) N.box(k * .365, y0 + .17, .16, .03, .75, .025, ZINC);
+      N.box(.31, y0 + .5, .185, .03, .13, .03, IRON, { bottom: true }); for (const y of [.25, .75]) N.box(-.415, y0 + y, .16, .03, .09, .035, tint(ZINC, .7), { bottom: true });
+      for (let i = 0; i < 3; i++) N.quad([-.33 + .2 * i, y0 + .22, .154], [-.27 + .2 * i, y0 + .22, .154], [-.1 + .2 * i, y0 + .88, .154], [-.16 + .2 * i, y0 + .88, .154], [.25, .29, .3]); // sky in the pane
+      text('인명구조함', 0, .162, .36, y0 + .985, .13, WHITE); text('신고 119', 0, .162, .3, y0 + .05, .09, WHITE); text('인명구조함', 0, -.162, .36, y0 + .8, .13, WHITE, -1);
+    }
+    solid(0, 0, .3, 1.9);
+  } else if (kind === 1) { // deep water: a post the wind and the ice have pushed over a little
+    const lean = (h(1) - .5) * .16, bx = y => lean * (y / 2) ** 1.6, PH = 1.98, cx = bx(1.5);
+    let p = [0, g(0, 0) - .08, 0]; for (let i = 1; i < 6; i++) { const y = PH * i / 5, v = [bx(y), y, 0]; F.bar(p, v, .03, .03, 7, tint(ZINC, .92), i === 5 ? 1 : 0); p = v; }
+    const y0 = 1.12, w = .62, t = .8, b = .1 + .12 * h(2), kc = h(3) < .5 ? -1 : 1, front = tint(WHITE, .95);
+    // panel with one lower corner bent back
+    const C = kc < 0 ? [[cx - w / 2 + .17, y0], [cx + w / 2, y0], [cx + w / 2, y0 + t], [cx - w / 2, y0 + t], [cx - w / 2, y0 + .15]] : [[cx - w / 2, y0], [cx + w / 2 - .17, y0], [cx + w / 2, y0 + .15], [cx + w / 2, y0 + t], [cx - w / 2, y0 + t]];
+    plate(F, C, .05, .012, front); const e0 = [cx + kc * w / 2, y0 + .15, .05], e1 = [cx + kc * (w / 2 - .17), y0, .05], e2 = [cx + kc * (w / 2 - .02), y0 + .02, .05 - b]; if (kc > 0) F.tri(e1, e2, e0, front).tri(e1, e0, e2, ZINC); else F.tri(e0, e2, e1, front).tri(e0, e1, e2, ZINC);
+    plate(F, rect(cx, y0 + t - .2, w - .03, .185), .053, 0, tint(RED, fade));
+    const T = [[cx - .17, y0 + .27], [cx + .17, y0 + .27], [cx, y0 + .57]]; plate(F, T, .053, 0, INK); plate(F, [[cx - .135, y0 + .29], [cx + .135, y0 + .29], [cx, y0 + .53]], .056, 0, tint(YELLOW, fade));
+    // a person in the water up to the chest
+    plate(N, disc(cx + .005, y0 + .425, .025, 7), .059, 0, INK); stroke(N, cx, y0 + .33, cx + .002, y0 + .395, .05, .059, INK); stroke(N, cx - .01, y0 + .375, cx - .055, y0 + .41, .018, .059, INK); stroke(N, cx + .01, y0 + .375, cx + .05, y0 + .415, .018, .059, INK);
+    for (let i = 0; i < 6; i++) stroke(N, cx - .11 + .036 * i, y0 + .32 + (i & 1) * .015, cx - .074 + .036 * i, y0 + .335 - (i & 1) * .015, .015, .062, INK);
+    for (const y of [y0 + .1, y0 + .68]) N.box(bx(y), y, .005, .09, .035, .085, tint(ZINC, .75), { bottom: true });
+    text('위 험', cx, .062, .26, y0 + t - .185, .145, WHITE); text('수심이 깊습니다', cx, .062, .25, y0 + .175, .075); text('들어가지 마세요', cx, .062, .2, y0 + .06, .068, RED);
+    for (let i = 0; i < 2; i++) stroke(N, cx - .2 + .33 * i + .05 * h(i), y0 + .62, cx - .2 + .33 * i + .05 * h(i), y0 + .45 - .1 * h(i + 7), .012, .0545, [.6, .45, .33]); // rust runs
+    solid(0, 0, .12, 1.9);
+  } else if (kind === 2) { // cycle path sign, looks along the path
+    const P = tint(ZINC, .88), top = 2.62, B = mix(tint(BLUE, fade), WHITE, .06);
+    F.bar([0, g(0, 0) - .06, 0], [0, top, 0], .038, .038, 8, P, 1); N.bar([0, g(0, 0) - .03, 0], [0, .05, 0], .12, .1, 9, CONC, 1);
+    if (seed % 2) { // the lanes apart: cycles left, walkers right
+      plate(F, rect(0, 1.86, .98, .62), .062, .02, WHITE); plate(F, rect(-.236, 1.89, .45, .56), .065, 0, B); plate(F, rect(.236, 1.89, .45, .56), .065, 0, mix(tint(GREEN, 1.25), WHITE, .05));
+      cyclePic(N, -.236, 2.13, .22, .069, WHITE); walkPic(N, .236, 2.1, .23, .069, WHITE); text('자전거', -.236, .072, .19, 1.94, .11, WHITE); text('보행자', .236, .072, .19, 1.94, .11, WHITE);
+      for (const y of [1.95, 2.35]) N.box(0, y, .01, .11, .04, .09, tint(ZINC, .7), { bottom: true });
+    } else {
+      plate(F, disc(0, 2.28, .31, 18), .062, .015, WHITE); plate(F, disc(0, 2.28, .29, 18), .065, 0, B); cyclePic(N, 0, 2.13, .25, .069, WHITE);
+      plate(F, rect(0, 1.5, .52, .4), .062, .015, WHITE); hoop(N, 0, 2.28, .31, .02, .07, tint(WHITE, .9), 18); plate(N, rect(0, 1.74, .48, .14), .065, 0, tint(GREEN, 1.15));
+      text('안전속도', 0, .072, .2, 1.76, .1, WHITE); text('20 km/h', 0, .072, .22, 1.54, .15);
+      for (const y of [1.6, 2.2]) N.box(0, y, .01, .11, .04, .09, tint(ZINC, .7), { bottom: true });
+    }
+    if (h(5) < .5) N.box(0, .95 + .3 * h(6), .036, .06, .08, .006, tint(WHITE, .8)); // remains of a sticker
+    solid(0, 0, .1, 2.6);
+  } else if (kind === 3) { // direction post: +z runs along the path to the park down the river
+    const D = tint(IRON, 1.15), km = i => { const p = s.parks[i]; return max(.5, round(hypot(p[1] - s.x, p[2] - s.z) * 1.1 / 500) / 2); }, col = mix(tint(GREEN, fade), WHITE, .04);
+    F.bar([0, g(0, 0) - .06, 0], [0, 2.74, 0], .045, .045, 9, D, 1); N.bar([0, 2.74, 0], [0, 2.79, 0], .055, .02, 9, D, 1).bar([0, g(0, 0) - .04, 0], [0, .06, 0], .13, .11, 9, CONC, 1);
+    let y = 2.38; const L = 1.08;
+    for (const [i, k] of [[s.a, 1], [s.b, -1]]) {
+      if (i < 0) continue; const cz = k * (.06 + L / 2), H0 = .24, sk = 0;
+      face(PI / 2); // local x is now minus the way down the river, plate looks along +x of the piece
+      const e = -k, o = [[e * .07, y], [e * (.07 + L), y], [e * (.07 + L + .15), y + H0 / 2], [e * (.07 + L), y + H0], [e * .07, y + H0]]; if (e < 0) o.reverse();
+      plate(F, o, .015, .03, col, col); const v = [[e * .1, y + .02], [e * (.07 + L), y + .02], [e * (.07 + L), y + .032], [e * .1, y + .032]]; if (e < 0) v.reverse(); plate(N, v, .018, 0, WHITE);
+      for (const z of [-1, 1]) N.box(e * .03, y + .06, z * .02, .1, .12, .05, tint(D, .9), { bottom: true });
+      face(0);
+      const n = s.parks[i][0] + '한강공원', dk = km(i) + ' km';
+      for (const d of [2, -2]) { const f = d > 0 ? .024 : -.024; text(n, f, k * (.07 + L * .37), L * .33, y + .06, .13, WHITE, d); text(dk, f, k * (.07 + L * .85), L * .13, y + .065, .1, WHITE, d); }
+      y -= .31;
+    }
+    face(PI / 2); // cycle route plate below, both ways
+    plate(F, rect(0, 1.42, .3, .3), .06, .015, BLUE); plate(N, rect(0, 1.44, .27, .26), .063, 0, tint(BLUE, 1.08)); cyclePic(N, 0, 1.51, .14, .066, WHITE);
+    face(0);
+    solid(0, 0, .12, 2.7);
+  } else if (kind === 4) { // park pillar at an entrance, both faces alike
+    const D = [.27, .28, .28], w = .78, H0 = 2.75, lo = min(g(-.4, 0), g(.4, 0)), name = s.parks[s.p][0];
+    F.box(0, lo - .1, 0, 1.02, .22 - lo, .52, tint(CONC, .95)).box(0, .12, 0, w, H0 - .12, .2, D); F.box(-w / 2 - .045, .12, 0, .085, H0 - .12, .23, tint(WOOD, fade)); F.box(.02, H0, 0, w + .12, .03, .26, tint(D, .75), { bottom: true });
+    for (const k of [1, -1]) {
+      face(k < 0 ? PI : 0); const z = .103;
+      plate(F, rect(0, 1.93, w - .06, .68), z, 0, mix(tint(BLUE, .85), GREEN, .25)); plate(F, rect(0, 1.02, w - .1, .8), z, 0, tint(WHITE, .93));
+      // the map: river, park, paths, "here"
+      const a = -.31, b = .31, zz = z + .003, m = s.parks[s.p][3];
+      plate(N, rect(0, 1.18, .62, .6), zz, 0, [.8, .8, .74]); N.quad([a, 1.5, zz + .002], [b, 1.42, zz + .002], [b, 1.66, zz + .002], [a, 1.74, zz + .002], [.47, .62, .72]); N.quad([a, 1.36, zz + .002], [b, 1.29, zz + .002], [b, 1.42, zz + .002], [a, 1.5, zz + .002], [.56, .67, .43]);
+      stroke(N, a, 1.43, b, 1.35, .014, zz + .004, [.62, .3, .24]); stroke(N, a, 1.33, b, 1.26, .022, zz + .004, WHITE); for (const x of [-.18, .06, .24]) stroke(N, x, 1.19, x + .02, 1.39, .012, zz + .004, WHITE);
+      plate(N, disc(-.02 + .2 * (h(4) - .5), 1.37, .018, 8), zz + .006, 0, RED);
+      for (let i = 0; i < 4; i++) { N.quad([-.3, 1.055 + i * .027, zz], [-.27, 1.055 + i * .027, zz], [-.27, 1.073 + i * .027, zz], [-.3, 1.073 + i * .027, zz], [[.47, .62, .72], [.56, .67, .43], RED, [.62, .3, .24]][i]); stroke(N, -.25, 1.064 + i * .027, -.08 - .06 * h(i), 1.064 + i * .027, .008, zz, [.45, .45, .44]); }
+      cyclePic(N, -.2, .62, .13, z + .002, WHITE); walkPic(N, .06, .6, .14, z + .002, WHITE); stroke(N, .2, .69, .33, .69, .02, z + .002, WHITE); stroke(N, .33, .69, .28, .74, .02, z + .002, WHITE); stroke(N, .28, .64, .33, .69, .02, z + .002, WHITE);
+      const f = k * (z + .008); text(name, 0, f, .33, 2.26, .22, WHITE, k); text('한강공원', 0, f, .32, 2.02, .16, WHITE, k); text('안내도', 0, f, .2, 1.725, .06, INK, k); text(name + '한강공원', 0, f, .3, .42, .07, WHITE, k);
+    }
+    face(0); for (const x of [-.3, 0, .3]) solid(x, 0, .22, 2.7); 
+  } else if (kind === 5) { // two timber loungers looking at the water
+    const wood = tint(mix(WOOD, [.5, .48, .44], .35 + .4 * h(1)), fade), K = [[-.92, .86], [-.7, .68], [-.42, .44], [-.12, .345], [.14, .37], [.4, .49], [.62, .44], [1, .28]], cum = [0]; for (let i = 1; i < K.length; i++) cum.push(cum[i - 1] + hypot(K[i][0] - K[i - 1][0], K[i][1] - K[i - 1][1]));
+    const at = t => { const f = t * cum[K.length - 1]; let i = 0; while (i < K.length - 2 && cum[i + 1] < f) i++; const u = (f - cum[i]) / (cum[i + 1] - cum[i]); return [K[i][0] + (K[i + 1][0] - K[i][0]) * u, K[i][1] + (K[i + 1][1] - K[i][1]) * u]; };
+    for (const k of [-1, 1]) {
+      const x = k * .56, dz = .12 * (h(k + 5) - .5), y0 = max(g(x, -.5), g(x, .7), 0), n = 15, th = .026;
+      for (let i = 0; i < n; i++) {
+        const a = at((i + .08) / n), b = at((i + .84) / n), l = hypot(b[0] - a[0], b[1] - a[1]), ny = (b[0] - a[0]) / l * th, nz = -(b[1] - a[1]) / l * th, w0 = .34 + .004 * h(i + 20), col = tint(wood, .9 + .18 * h(i * 2 + 30 + k));
+        const p = [[-w0, a], [w0, a], [w0, b], [-w0, b]].map(([u, v]) => [x + u, y0 + v[1], dz + v[0]]), t = p.map(v => [v[0], v[1] + ny, v[2] + nz]);
+        F.quad(t[3], t[2], t[1], t[0], col).quad(p[0], p[1], p[2], p[3], tint(col, .6)); N.quad(p[3], p[2], t[2], t[3], tint(col, .85)).quad(p[1], p[0], t[0], t[1], tint(col, .85)).quad(p[2], p[1], t[1], t[2], tint(col, 1.1)).quad(p[0], p[3], t[3], t[0], tint(col, 1.1));
+      }
+      yield;
+      for (const u of [-.27, .27]) { for (let i = 0; i + 1 < K.length; i++) N.bar([x + u, y0 + K[i][1] - .025, dz + K[i][0]], [x + u, y0 + K[i + 1][1] - .025, dz + K[i + 1][0]], .02, .02, 4, IRON); for (const [z, y] of [[-.55, .53], [.42, .46]]) leg(F, x + u, dz + z, x + u, y0 + y, dz + z, .02, IRON, 5); N.bar([x + u, y0 + .05, dz - .55], [x + u, y0 + .05, dz + .42], .015, .015, 4, IRON); }
+      N.box(x, y0 + .74, dz - .77, .42, .09, .05, tint([.3, .33, .36], .9), { bottom: true }); // head rest
+      solid(x, -.4, .34, y0 + .6); solid(x, .35, .34, y0 + .48);
+    }
+
+  } else if (kind === 6) { // swing seat in a steel frame
+    const P = [[.27, .22, .18], [.2, .25, .23], [.3, .31, .31]][seed % 3], roof = seed % 7 < 4, hy = 2.16, wood = tint(WOOD, fade), sw = (h(2) - .5) * .16, zs = y => sw * (hy - y) / 1.7;
+    for (const k of [-1, 1]) { const x = k * 1.12; leg(F, x, .72, x, hy, .05, .034, P, 7); leg(F, x, -.72, x, hy, -.05, .034, P, 7); F.bar([x, .62, -.5], [x, .62, .5], .024, .024, 6, P); for (const z of [-.72, .72]) N.box(x, g(x, z) - .05, z, .2, .08, .2, CONC); solid(x, .45, .16, 2); solid(x, -.45, .16, 2); }
+    F.bar([-1.2, hy, 0], [1.2, hy, 0], .042, .042, 8, P, 2);
+    if (roof) { for (const k of [-1, 1]) { const e = k * .78, y1 = hy + .06, a = [-1.36, y1 + .24, 0], b = [1.36, y1 + .24, 0], d = [1.36, y1, e], f = [-1.36, y1, e], col = tint(wood, k > 0 ? .8 : .72); if (k > 0) F.quad(a, f, d, b, col).quad(a, b, d, f, tint(col, .55)); else F.quad(a, b, d, f, col).quad(a, f, d, b, tint(col, .55)); for (let i = 1; i < 6; i++) { const u = i / 6, q0 = y1 + .24 - .24 * u + .008, zz = e * u; N.box(0, q0 - .01, zz, 2.72, .014, .02, tint(col, .62)); } F.box(0, y1 - .05, e, 2.74, .07, .03, tint(wood, .65), { bottom: true }); for (const x of [-1.12, 1.12]) N.bar([x, hy, 0], [x, y1, e], .02, .02, 5, P); } }
+    const sy = .47, sz = zs(sy);
+    for (let i = 0; i < 5; i++) F.box(0, sy + (i === 4 ? .012 : 0), sz - .2 + i * .105, 1.5, .028, .09, tint(wood, .85 + .25 * h(i + 10)), { bottom: true });
+    for (let i = 0; i < 4; i++) { const y = sy + .14 + i * .115, z = sz - .27 - i * .035; F.box(0, y, z, 1.5, .09, .026, tint(wood, .85 + .25 * h(i + 20)), { bottom: true }); }
+    for (const x of [-.66, 0, .66]) { N.bar([x, sy - .02, sz + .24], [x, sy - .02, sz - .26], .017, .017, 5, P).bar([x, sy - .02, sz - .26], [x, sy + .58, sz - .41], .017, .017, 5, P, 1); }
+    for (const k of [-1, 1]) { const x = k * .74, z0 = sz - .2; N.box(x, sy + .24, sz - .06, .05, .03, .42, tint(wood, .9), { bottom: true }).bar([x, sy, sz + .12], [x, sy + .24, sz + .12], .013, .013, 5, P); F.bar([x, sy + .02, sz + .2], [k * .8, hy, .02], .009, .009, 4, tint(ZINC, .75)); F.bar([x, sy + .52, sz - .36], [k * .8, hy, -.02], .009, .009, 4, tint(ZINC, .75)); N.bar([k * .8, hy - .06, 0], [k * .8, hy + .02, 0], .05, .05, 6, IRON); }
+    solid(0, sz - .1, .4, .55); 
+  } else if (kind === 7) { // low timber deck
+    const wood = tint(mix(WOOD, [.49, .47, .43], .3 + .4 * h(1)), fade), w = 3.4, d = 2.2, hi = max(0, g(-w / 2, -d / 2), g(w / 2, -d / 2), g(w / 2, d / 2), g(-w / 2, d / 2)), y = hi + .4, n = 15, b = d / n;
+    for (let i = 0; i < n; i++) { const split = (h(i + 70) - .5) * 1.6, z = -d / 2 + b * (i + .5); for (const [x0, x1, j] of [[-w / 2, split - .003, 0], [split + .003, w / 2, 1]]) N.box((x0 + x1) / 2, y - .03, z, x1 - x0 + (h(i) - .5) * .008, .03, b - .012, tint(wood, .84 + .3 * h(i * 2 + j + 80))); }
+    yield;
+    for (const k of [-1, 1]) { F.box(0, y - .2, k * (d / 2 - .03), w - .05, .165, .04, tint(wood, .7), { bottom: true }).box(k * (w / 2 - .03), y - .2, 0, .04, .165, d - .1, tint(wood, .66), { bottom: true }); for (const x of [-1.45, 0, 1.45]) { const z = k * .92, f = g(x, z); F.box(x, f - .06, z, .09, y - .19 - f + .06, .09, tint(IRON, 1.1)); N.box(x, f - .04, z, .24, .07, .24, CONC); } }
+    F.box(0, y - .035, 0, w - .02, .022, d - .02, tint(wood, .75)); // seen between the boards, and alone from afar
+    F.quad([-w / 2, y - .19, -d / 2], [w / 2, y - .19, -d / 2], [w / 2, y - .19, d / 2], [-w / 2, y - .19, d / 2], tint(wood, .25)); // dark underside
+    const sz = d / 2 + .2, sf = g(.7, sz); F.box(.7, sf + .13, sz, 1.1, .04, .3, tint(wood, .95), { bottom: true }); for (const x of [.25, 1.15]) N.box(x, sf - .04, sz, .06, .17, .24, IRON); // step
+    for (let i = 0; i < n; i++) for (const x of [-1.45, 1.45]) { const z = -d / 2 + b * (i + .5); N.quad([x - .012, y + .002, z + .01], [x + .012, y + .002, z + .01], [x + .012, y + .002, z - .012], [x - .012, y + .002, z - .012], tint(IRON, .9)); } // screws
+    if (env.bare || env.winter) for (let i = 0; i < 16; i++) { const e = i % 3 === 0, x = (h(i + 100) - .5) * w * .94, z = e ? -d / 2 - .1 - .3 * h(i + 120) : (h(i + 120) - .5) * d * .94, yy = (e ? g(x, z) : y) + .008, a = h(i + 140) * 6.3, l = .04 + .035 * h(i + 160), u = [cos(a) * l, -sin(a) * l], v = [sin(a) * l * .55, cos(a) * l * .55]; N.quad([x - u[0], yy, z - u[1]], [x + v[0], yy + .012, z + v[1]], [x + u[0], yy + .004, z + u[1]], [x - v[0], yy + .015, z - v[1]], tint([.36, .27, .17], .75 + .45 * h(i + 180))); }
+    for (const x of [-1.1, 0, 1.1]) for (const z of [-.55, .55]) solid(x, z, .55, y);
+  } else if (kind === 8) { // where food deliveries are handed over
+    const B = tint([.12, .33, .5], fade), y0 = .55, H0 = 1.75, no = String(s.a || 1);
+    for (const k of [-1, 1]) { F.box(k * .52, g(k * .52, 0) - .06, 0, .07, y0 + H0 + .08 - g(k * .52, 0), .07, tint(IRON, 1.2)); N.box(k * .52, g(k * .52, 0) - .02, 0, .2, .04, .2, CONC); }
+    F.box(0, y0, 0, .98, H0, .06, B, { bottom: true });
+    for (const k of [1, -1]) {
+      face(k < 0 ? PI : 0); plate(F, rect(0, y0 + .06, .88, .42), .033, 0, WHITE); plate(F, disc(0, y0 + .84, .27, 18), .033, 0, YELLOW);
+      // a scooter with a box
+      const L = (a, b, d, e, w) => stroke(N, -.25 + a, y0 + .33 + b, -.25 + d, y0 + .33 + e, w, .037, INK); hoop(N, -.35, y0 + .345, .045, .018, .037, INK, 10); hoop(N, -.13, y0 + .345, .045, .018, .037, INK, 10); L(-.12, .05, .04, .03, .035); L(.03, .03, .08, .13, .02); L(.08, .13, .12, .02, .018); L(.05, .135, .11, .135, .014); plate(N, rect(-.355, y0 + .4, .11, .09), .037, 0, RED);
+      const f = k * .045; text('배달존', 0, f, .42, y0 + 1.33, .28, WHITE, k); text(no, 0, f, .2, y0 + .66, .36, INK, k); text('받는 곳', k * .16, f, .22, y0 + .33, .1, INK, k); text('음식은 여기서 받아 주세요', 0, f, .41, y0 + .2, .06, INK, k); text('쓰레기는 되가져가기', 0, f, .38, y0 + .1, .05, [.3, .3, .3], k);
+    }
+    face(0); solid(-.35, 0, .2, 2.2); solid(.35, 0, .2, 2.2); 
+  } else { // cycle rack: steel hoops in a concrete strip
+    const lo = min(g(-1.6, 0), g(1.6, 0), g(0, -.45), g(0, .45)), hi = max(0, g(-1.7, -.4), g(1.7, -.4), g(1.7, .4), g(-1.7, .4)), y = hi + .035, n = 5;
+    F.box(0, lo - .1, 0, 3.5, y - lo + .1, .85, tint(CONC, .92), { top: CONC });
+    for (let i = 0; i < n; i++) { // hoops across the strip, one bumped out of line
+      const x = -1.36 + i * .68, l = i === seed % 7 ? .07 : (h(i + 3) - .5) * .015, a = .26, t = .78, k = tint(ZINC, .92 + .14 * h(i)), p = [[-a, 0], [-a, t - .12], [-a + .035, t - .035], [-a + .12, t], [a - .12, t], [a - .035, t - .035], [a, t - .12], [a, 0]].map(([z, v]) => [x + l * v, y + v, z]);
+      for (let j = 0; j + 1 < p.length; j++) N.bar(p[j], p[j + 1], .024, .024, 6, k); F.bar(p[0], [x + l * (t - .05), y + t - .05, -a], .017, .017, 4, k).bar([x + l * t, y + t, -a + .05], [x + l * t, y + t, a - .05], .017, .017, 4, k).bar([x + l * (t - .05), y + t - .05, a], p[7], .017, .017, 4, k); for (const z of [-a, a]) N.bar([x, y, z], [x, y + .012, z], .06, .06, 8, tint(ZINC, .75), 1); solid(x, 0, .12, y + .75);
+    }
+    F.box(1.66, y, -.3, .05, 1.5, .05, tint(ZINC, .8)); plate(F, rect(1.66, y + 1.12, .4, .4), -.27, .012, tint(BLUE, fade)); cyclePic(N, 1.66, y + 1.27, .19, -.266, WHITE); text('자전거 보관대', 1.66, -.262, .18, y + 1.16, .065, WHITE);
+  }
+}

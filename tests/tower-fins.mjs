@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FACE, wallFaces } from '../public/props-ext/facade-relief.js';
-import { STYLES, faceFins, towerStyle } from '../public/props-ext/tower-fins.js';
+import { STYLES, between, faceFins, towerStyle } from '../public/props-ext/tower-fins.js';
 
 const shader = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url))).px[1][1];
 for (const s of ['ch.g>.35?1:ch.b>.49?4:ch.r>=.285?3:ch.r>=.25?2:0', 'fract(vMapUv.x*.5)-.5', 'abs(pu.y-.27)', '.055,.195', 'mod(fl,3.)'])
@@ -37,4 +37,15 @@ assert.equal(fins(wall(TINT[0]), 8, -30).length, 0, 'nothing on a wall seen from
 assert.equal(fins(wall(TINT[0]), 8, 120).length, 0, 'nothing out of range');
 const some = fins(wall(TINT[0]), -80, 9, 84).filter(b => b[8] > 10);
 assert.ok(some.length > 0 && some.every(b => b[0] < 5), 'only the near end of a long wall');
+// A board 4 m wide on the bronze tower: the piers behind it stop below and above, the others run through.
+{
+  const at = signs => { const out = []; faceFins(wall(TINT[2]), 0, 8, 20, 84, (...b) => out.push(b), signs); return out.filter(b => b[8] > 1 && b[7] < 1); };
+  const plain = at([]), cut = at([[6.4, 7.2, 60, 61, 2, 0, 1]]), other = at([[6.4, 7.2, 60, 61, 2, 0, -1]]);
+  const crosses = b => b[1] - b[8] / 2 < 61 && b[1] + b[8] / 2 > 60;
+  assert.ok(plain.filter(crosses).some(b => Math.abs(b[0] - 6.4) < 2));
+  assert.ok(!cut.filter(crosses).some(b => Math.abs(b[0] - 6.4) < 2), 'no pier through the name');
+  assert.ok(cut.length > plain.length && cut.filter(crosses).length > 0);
+  assert.deepEqual(other, plain, 'a board on another wall changes nothing');
+  assert.deepEqual(between(0, 10, [[4, 5], [.2, 1]]), [[1, 4], [5, 10]]);
+}
 console.log('tower fins: five styles follow the painted grid');

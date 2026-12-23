@@ -99,7 +99,8 @@ export function skyLock(presets, current, apply, offline) {
 export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast, here = null }) {
   let qTok = 0, todIndex = 0, cutaway = false, quality = 'high', envRT = null, disposed = false;
   const skyglow = { value: 0 }, hAmt = { value: .08 }, ovc = { value: 0 }, airK = { value: 0 }, airC = { value: scene.fog?.color }; // colour of rain, snow or fog air, and the layer height over its length
-  Object.assign(sky.material.uniforms, { uCitySkyglow: skyglow, uHa: hAmt, uOvc: ovc, uAir: airC, uAirK: airK });
+  const su = sky.material.uniforms;
+  Object.assign(su, { uCitySkyglow: skyglow, uHa: hAmt, uOvc: ovc, uAir: airC, uAirK: airK });
   // Vite already folded the four cloud layers into the shared sky source.
   if (SKY_FRAG) {
     const src = sky.material.fragmentShader;
@@ -110,13 +111,16 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
       .replace('#include <colorspace_fragment>', m => m + '\nif(uAirK>0.)gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(uAir,1.)).rgb,1.-exp(-uAirK/max(direction.y,.02)));');
   }
   sky.material.needsUpdate = true;
-  const defMieG = sky.material.uniforms.mieDirectionalG.value;
-  const clearDensity = sky.material.uniforms.cloudDensity?.value ?? 0;
+  const defMieG = su.mieDirectionalG.value;
+  const clearDensity = su.cloudDensity?.value ?? 0;
 
   const pmrem = new SkyProbe(renderer), envScene = new THREE.Scene(), envSky = new Sky();
   envSky.scale.setScalar(10);
-  envSky.material.uniforms.time = sky.material.uniforms.time;
-  if (SKY_FRAG) { Object.assign(envSky.material.uniforms, { uCitySkyglow: { value: 0 }, uHa: hAmt, uOvc: ovc, uAir: airC, uAirK: airK }); envSky.material.fragmentShader = sky.material.fragmentShader; }
+  // The reflection and visible sky sample the same moving sun and clouds.
+  // Only the solar disc and the glow on the horizon differ in the probe.
+  const esu = envSky.material.uniforms;
+  Object.assign(esu, su, { showSunDisc: esu.showSunDisc, uCitySkyglow: { value: 0 } });
+  if (SKY_FRAG) envSky.material.fragmentShader = sky.material.fragmentShader;
   const envGroundMat = new THREE.MeshBasicMaterial({ color: 0x4e4c48, side: THREE.DoubleSide });
   const envGround = new THREE.Mesh(new THREE.PlaneGeometry(18, 18).rotateX(-Math.PI / 2), envGroundMat);
   envGround.position.y = -2;
@@ -163,7 +167,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   function applyTod(idx) {
     if (disposed) return TOD_PRESETS[todIndex];
     todIndex = ((idx % TOD_PRESETS.length) + TOD_PRESETS.length) % TOD_PRESETS.length;
-    const p0 = TOD_PRESETS[todIndex], g = G[p0.id] || [], su = sky.material.uniforms, esu = envSky.material.uniforms;
+    const p0 = TOD_PRESETS[todIndex], g = G[p0.id] || [];
     // 오늘 날짜와 플레이어 위치의 실제 해 방향 (src/sun-pos.js). 위치를 모르면 프리셋 값
     let ll = null; try { ll = here?.(); } catch { /* 아직 위치 없음 */ }
     // 밤에는 오늘 20:12의 달(src/sun-pos.js nightMoon): 떠 있으면 달빛이 그 방향에서, 밝기는 달의 밝은 비율 따라(그믐 0.4, 보름 1)
@@ -179,13 +183,12 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     su.sunPosition.value.copy(sunDir);
     if (lowSun(p)) sunDir.setFromSphericalCoords(1, d2r(Math.min(88, p.phi)), d2r(p.theta));
     if (p.lightPhi !== undefined) sunDir.setFromSphericalCoords(1, d2r(p.lightPhi), d2r(p.lightTheta ?? p.theta));
-    esu.sunPosition.value.copy(su.sunPosition.value);
     // The 0.5 degree solar disc jumps between texels in the 128 px probe.
     // Keep it on screen and let the directional light supply its reflection.
     // Preserve the night dome and the development panel's original noon view.
     if (esu.showSunDisc) esu.showSunDisc.value = +(p.id === 'night' || (p.id === 'noon' && !balanced(p0)));
-    if (su.cloudCoverage) esu.cloudCoverage.value = su.cloudCoverage.value = ({ noon: .32, sunset: .42, night: .25, morning: .3 })[p.id] ?? .4;
-    for (const [k, v] of [['turbidity', p.turbidity], ['rayleigh', p.rayleigh], ['mieCoefficient', g[8] || p.mie], ['mieDirectionalG', p.mieG ?? defMieG]]) esu[k].value = su[k].value = v;
+    if (su.cloudCoverage) su.cloudCoverage.value = ({ noon: .32, sunset: .42, night: .25, morning: .3 })[p.id] ?? .4;
+    for (const [k, v] of [['turbidity', p.turbidity], ['rayleigh', p.rayleigh], ['mieCoefficient', g[8] || p.mie], ['mieDirectionalG', p.mieG ?? defMieG]]) su[k].value = v;
     skyglow.value = eve && eve * glowAt();
     // Sunrise shares the warm horizon and blue vault of the evening.
     hAmt.value = g[9] || (p.id === 'morning' ? G.sunset[9] : 0);
@@ -278,7 +281,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   }
   // The sky keeps the real sun below the horizon, so dusk fades and dawn grows.
   const skySun = m => ({ phi: 90 - Math.min(-4, Math.max(-18, m.sunAlt)), theta: 180 - m.sunAz });
-  const skyAt = q => { sky.material.uniforms.sunPosition.value.setFromSphericalCoords(1, d2r(q.phi), d2r(q.theta)); envSky.material.uniforms.sunPosition.value.copy(sky.material.uniforms.sunPosition.value); };
+  const skyAt = q => { su.sunPosition.value.setFromSphericalCoords(1, d2r(q.phi), d2r(q.theta)); };
   // 그림자 대비(해 고도 15~40도에서 0~1, 밤 0)
   const dkOf = p => (1 - (p.nightFactor || 0)) * Math.min(1, Math.max(0, (90 - (p.lightPhi ?? p.phi) - 15) / 25));
   function sunDrift(dt) {
@@ -311,11 +314,15 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     const noon = balanced(curP);
     const gain = noon ? DAY_GAIN + (CLOUD_GAIN - DAY_GAIN) * o : 1 + ((LOW_GAIN[curP.id] || 1) - 1) * (1 - late);
     const clear = noon ? 1 - o : 0, above = high * clear;
+    // The HDR street pass returns light from nearby walls. Leave room for
+    // that local bounce in the sky fill. It fades with cloud and altitude.
+    const local = quality === 'cinematic' ? clear * (1 - high) : 0;
     sun.intensity = B.sun * (1 - .8 * o) * (1 - .35 * d) * gain * (1 + (CLEAR_SUN - 1) * clear) * (curP.id === 'sunset' ? EVENING_SUN : 1);
-    hemi.intensity = B.hemi * (1 + (noon ? GREY_FILL : .5) * o) * gain * (1 + (CLEAR_FILL - 1) * clear) * (1 + (HIGH_FILL - 1) * above);
+    hemi.intensity = B.hemi * (1 + (noon ? GREY_FILL : .5) * o) * gain * (1 + (CLEAR_FILL - 1) * (clear - local)) * (1 + (HIGH_FILL - 1) * above);
     scene.environmentIntensity = B.env * (1 + (noon ? GREY_PROBE : .6) * o) * gain * (1 + (CLEAR_PROBE - 1) * clear) * (1 + (HIGH_PROBE - 1) * above); renderer.toneMappingExposure = B.exp * (1 + (noon ? GREY_EXPOSURE : -.12) * o);
     if (noon) {
       hemi.color.setHex(0xfff1df).lerp(_fg.setHex(0xf4f5f6), o);
+      if (local) hemi.color.lerp(_fg.setHex(0xc7deff), local * .68);
       hemi.groundColor.setHex(0xad9e8d);
       sun.color.copy(B.sunCol).lerp(_fg.setHex(0xf2f5fa), .85 * o); // cloud light has no warm sun in it
     }
@@ -352,12 +359,10 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     const same = (a, b) => Math.abs(a - b) < 2e-3 && (a !== 0 || b === 0);
     if (!B || disposed || (!force && same(o, ocv) && same(d, dsv) && y === dsy)) return;
     ocv = o; ovc.value = o; dsv = d; dsy = y; if (moon.on) moon.set(sunAt?.moon, 1 - o); stars?.setK(starK()); /* 구름이 덮으면 달도 흐려짐 */
-    const su = sky.material.uniforms, esu = envSky.material.uniforms, mx = (a, b) => a + (b - a) * o;
-    for (const u of [su, esu]) {
-      if (u.cloudCoverage) u.cloudCoverage.value = mx(B.cc, .93);
-      if (u.cloudDensity) u.cloudDensity.value = mx(clearDensity, .9);
-      u.turbidity.value = Math.min(20, mx(B.tb, 12) + 8 * d); u.rayleigh.value = mx(B.rl, .6) * (1 - .5 * d);
-    }
+    const mx = (a, b) => a + (b - a) * o;
+    if (su.cloudCoverage) su.cloudCoverage.value = mx(B.cc, .93);
+    if (su.cloudDensity) su.cloudDensity.value = mx(clearDensity, .9);
+    su.turbidity.value = Math.min(20, mx(B.tb, 12) + 8 * d); su.rayleigh.value = mx(B.rl, .6) * (1 - .5 * d);
     applyLighting(o, d);
     streamer?.setSkyCover?.(o); // 유리와 물이 비추는 하늘색도 흐린 하늘을 따라가게
     const l = B.fog.r * .3 + B.fog.g * .59 + B.fog.b * .11;
@@ -385,7 +390,9 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
 
   const dpr = adaptiveDpr(renderer);
   function setQuality(level, automatic = false) {
+    const previous = quality;
     const q = quality = QO.includes(level) ? level : 'high';
+    if (B && !disposed && (previous === 'cinematic') !== (q === 'cinematic') && balanced(curP)) applyLighting(ocv, dsv);
     const [, cap, sm] = QUALITY[q];
     dpr.set(Math.min(window.devicePixelRatio || 1, cap), automatic);
     // 그림자를 켜고 끄면 모든 재질의 셰이더가 바뀐다. 바뀐 셰이더를 먼저 비동기로 컴파일한 뒤 적용해 한 프레임에 수십 개를 컴파일하는 멈춤을 막는다.
@@ -427,9 +434,9 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
 
   function recordFrame(dt) {
     // 구름은 천천히 흘려 보내고 반사맵은 다음 날씨 변화 때만 같은 시각으로 굽는다.
-    sky.material.uniforms.time.value += .15 * Math.min(dt, .16);
+    su.time.value += .15 * Math.min(dt, .16);
     if (curP && balanced(curP)) {
-      const cover = sunCloud(sky.material.uniforms) * (1 - ocv);
+      const cover = sunCloud(su) * (1 - ocv);
       shade += (cover - shade) * Math.min(.16, dt * 1.6); // after a stall it carries on, it does not jump
       cloudShade();
     }

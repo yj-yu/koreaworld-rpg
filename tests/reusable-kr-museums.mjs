@@ -81,10 +81,12 @@ for (const arch of ARCHETYPES) {
 const catalogPath = 'scripts/regional-landmarks/reusable/museums.json';
 assert.equal(existsSync(catalogPath), true, `Missing placement catalog: ${catalogPath}`);
 const catalog = readJsonChecked(catalogPath);
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
 assert.equal(catalog.batch, 'reusable-kr-museums');
 assert.equal(catalog.reusable, true);
 assert.equal(catalog.testFile, 'tests/reusable-kr-museums.mjs');
-assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length >= 14, `Expected >= 14 sites, got ${catalog.landmarks?.length}`);
+assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length + own.length >= 14, `Expected >= 14 sites, got ${catalog.landmarks?.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));

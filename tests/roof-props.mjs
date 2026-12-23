@@ -1,7 +1,7 @@
 // 옥상 소품 열두 가지의 세 버전: 삼각형 예산, 같은 크기, 바깥을 보는 면, 밤에 켜지는 색, 구운 파일이 원본과 같은지 검사
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { MODELS } from '../scripts/lib/roof-props/models.mjs';
+import { MODELS, SHEET } from '../scripts/lib/roof-props/models.mjs';
 import * as LOW from '../public/props/roof-models.js';
 
 const KIND = { small: [150, 500, 1000], ordinary: [300, 1000, 2000], big: [900, 3000, 6000] };
@@ -28,7 +28,7 @@ function glow([r, g, b], y) {
   t('i', y >= .45, y <= 2.55, r >= .86, g >= .74, g <= .86, b >= .52, b <= .68); t('p', y >= 1.98, y <= 2.18, r >= .5, r <= .56, g >= .6, g <= .66, b >= .58, b <= .64);
   return hit;
 }
-const ALLOW = { 'seoul-rooftop-sign': ['warm', 'u', 'h'], default: ['red', 'green'] };
+const ALLOW = { 'seoul-rooftop-sign': ['warm'], default: ['red', 'green'] };
 
 function shape(name, g, tag, both = false) {
   const { position: P, normal: N, color: C, index: I } = g, at = (A, i) => [A[i * 3], A[i * 3 + 1], A[i * 3 + 2]];
@@ -45,6 +45,16 @@ function shape(name, g, tag, both = false) {
   return { tris: I.length / 3, box };
 }
 
+const src = fs.readFileSync(new URL('../public/app-ext/rooftops.js', import.meta.url), 'utf8');
+assert.ok(src.includes(`vec3(${SHEET.map(v => String(v).replace(/^0/, ''))})`), 'the board shader looks for the sheet colour');
+{ // shader and lettering agree on the layout of a board, west and north of the origin too
+  const { boardLayout, BOARD_TEXT } = await import('../public/props-ext/sign-extras.js');
+  assert.ok(src.includes('mod(floor(instanceMatrix[3].x)+3.*floor(instanceMatrix[3].z),24.)'));
+  const seen = new Set(), mod = (a, b) => a - b * Math.floor(a / b);
+  for (let i = 0; i < 200; i++) { const x = i * 97.3 - 9000, z = 7000 - i * 61.7, l = boardLayout(x, z); assert.equal(l, mod(mod(Math.floor(Math.fround(x)) + 3 * Math.floor(Math.fround(z)), 24), 4)); seen.add(l); }
+  assert.equal(seen.size, 4);
+  for (const [x, hw, y, h] of BOARD_TEXT) assert.ok(Math.abs(x) + hw < 4.5 && y > 1.9 && y + h < 5.5, 'lettering stays on the sheet');
+}
 const rows = [];
 assert.deepEqual(Object.keys(MODELS).sort(), Object.keys(PROPS).sort());
 for (const [name, make] of Object.entries(MODELS)) {
@@ -59,7 +69,11 @@ for (const [name, make] of Object.entries(MODELS)) {
     const ok = ALLOW[name] || ALLOW.default;
     assert.ok([...lit].every(h => ok.includes(h)), `${tag}: unexpected night glow ${[...lit]}`);
     if (name !== 'seoul-rooftop-sign') assert.ok(lit.has('red'), `${tag}: red lamps stay lit`);
-    else assert.ok(lit.has('u') && lit.has('warm'), `${tag}: sign face and lamps stay lit`);
+    else {
+      assert.ok(lit.has('warm'), `${tag}: lamps stay lit`);
+      let sheet = 0; for (let i = 0; i < g.color.length; i += 3) sheet += SHEET.every((v, k) => g.color[i + k] === v);
+      assert.equal(sheet, 4, `${tag}: one sheet in the colour the board shader looks for`);
+    }
     // 구운 파일: 삼각형 수와 정점 자리(워터마크가 흔드는 1 mm 안)가 원본과 같다
     const b = fs.readFileSync(new URL(`../public/models/${name}${['-far', '', '-hi'][L]}.glb`, import.meta.url)), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))), base = 28 + b.readUInt32LE(12), p = j.meshes[0].primitives[0], acc = i => { const a = j.accessors[i]; return [a, base + (j.bufferViews[a.bufferView].byteOffset || 0) + (a.byteOffset || 0)]; };
     const [ia, io] = acc(p.indices), [pa, po] = acc(p.attributes.POSITION);

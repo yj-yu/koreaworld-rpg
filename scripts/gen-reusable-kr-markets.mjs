@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Generates 3 reusable Korean traditional market entrance and arcade plaza archetype GLBs,
-// their CC-BY-SA-4.0 contribution manifests, and the declarative placement catalog for 24 regional markets.
+// their CC-BY-SA-4.0 contribution manifests, and the declarative placement catalog for 23 regional markets.
 // Zero runtime JS overhead: build-time script reusing heritage-park-kit.mjs primitives.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withoutOwn } from './lib/own-models.mjs';
 import {
   BUCKET,
   PALETTE,
@@ -698,7 +699,7 @@ const ARCHETYPES = [
 ];
 
 // ============================================================================
-// 24 Iconic Regional Korean Traditional Market Placements
+// 23 Iconic Regional Korean Traditional Market Placements
 // ============================================================================
 
 const MARKET_PLACEMENTS = [
@@ -718,13 +719,13 @@ const MARKET_PLACEMENTS = [
   { id: 'gangneung-jungang-market', variant: 'arcade', name: '강릉 중앙시장', enName: 'Gangneung Jungang Market', gu: '강원 강릉시', enGu: 'Gangneung, Gangwon', lat: 37.75405, lon: 128.89895, ry: -0.45, scale: 1.00 },
   { id: 'sokcho-jungang-market', variant: 'seafood', name: '속초 관광수산시장', enName: 'Sokcho Tourist & Fishery Market', gu: '강원 속초시', enGu: 'Sokcho, Gangwon', lat: 38.20445, lon: 128.59020, ry: 1.68, scale: 1.03 },
   { id: 'cheongju-yukgeori-market', variant: 'hanok-gate', name: '청주 육거리종합시장', enName: 'Cheongju Yukgeori Traditional Market', gu: '충북 청주시', enGu: 'Cheongju, Chungbuk', lat: 36.63075, lon: 127.48835, ry: -2.10, scale: 1.04 },
-  { id: 'jeonju-nambu-market', variant: 'hanok-gate', name: '전주 남부시장', enName: 'Jeonju Nambu Market', gu: '전북 전주시', enGu: 'Jeonju, Jeonbuk', lat: 35.81060, lon: 127.14760, ry: 0.08, scale: 1.06 },
+  // Jeonju Nambu Market has its own model: scripts/gen-jeonju-nambu-market.mjs
   { id: 'suncheon-utjang-market', variant: 'hanok-gate', name: '순천 웃장 전통시장', enName: 'Suncheon Utjang Traditional Market', gu: '전남 순천시', enGu: 'Suncheon, Jeonnam', lat: 34.96065, lon: 127.48395, ry: 1.38, scale: 0.90 },
   { id: 'yeosu-gyodong-market', variant: 'seafood', name: '여수 교동시장', enName: 'Yeosu Gyodong Seafood Market', gu: '전남 여수시', enGu: 'Yeosu, Jeonnam', lat: 34.73930, lon: 127.73470, ry: -0.88, scale: 0.94 },
   { id: 'andong-gu-market', variant: 'hanok-gate', name: '안동 구시장', enName: 'Andong Gu Traditional Market', gu: '경북 안동시', enGu: 'Andong, Gyeongbuk', lat: 36.56465, lon: 128.72705, ry: 2.84, scale: 0.96 },
   { id: 'pohang-jukdo-market', variant: 'seafood', name: '포항 죽도시장', enName: 'Pohang Jukdo Market', gu: '경북 포항시', enGu: 'Pohang, Gyeongbuk', lat: 36.03615, lon: 129.36945, ry: 1.05, scale: 1.09 },
   { id: 'tongyeong-jungang-market', variant: 'seafood', name: '통영 중앙전통시장', enName: 'Tongyeong Jungang Market', gu: '경남 통영시', enGu: 'Tongyeong, Gyeongnam', lat: 34.84530, lon: 128.42525, ry: -1.72, scale: 0.98 },
-  { id: 'jeju-dongmun-market', variant: 'seafood', name: '제주 동문재래시장', enName: 'Jeju Dongmun Traditional Market', gu: '제주 제주시', enGu: 'Jeju City, Jeju', lat: 33.51225, lon: 126.52825, ry: 0.56, scale: 1.05 },
+  // Jeju Dongmun Market has its own model: scripts/gen-jeju-dongmun-market.mjs
   { id: 'seogwipo-olle-market', variant: 'arcade', name: '서귀포 매일올레시장', enName: 'Seogwipo Maeil Olle Market', gu: '제주 서귀포시', enGu: 'Seogwipo, Jeju', lat: 33.24895, lon: 126.56425, ry: -2.42, scale: 0.92 },
 ];
 
@@ -827,7 +828,7 @@ async function main() {
     seenEnNames.add(p.enName);
   }
 
-  // 3) Sample real Terrarium DEM elevation for all 24 placements in one batch.
+  // 3) Sample real Terrarium DEM elevation for all placements in one batch.
   const xzPts = MARKET_PLACEMENTS.map(p => latLonToXZ(p.lat, p.lon, REPO_ROOT));
   const demValues = sampleDemPoints(xzPts, CACHE_DIR);
 
@@ -906,7 +907,7 @@ async function main() {
 
   const catalogPath = path.join(REPO_ROOT, 'scripts/regional-landmarks/reusable/markets.json');
   fs.mkdirSync(path.dirname(catalogPath), { recursive: true });
-  fs.writeFileSync(catalogPath, JSON.stringify(catalogDoc, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(catalogPath, JSON.stringify(withoutOwn(catalogDoc, catalogPath), null, 2) + '\n', 'utf8');
   console.log(`[gen-kr-markets] Wrote ${landmarks.length} market placements to ${path.relative(REPO_ROOT, catalogPath)}`);
 }
 

@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { KHRMeshQuantization } from '@gltf-transform/extensions';
+import { withoutOwn } from './lib/own-models.mjs';
 import {
   BUCKET,
   PALETTE,
@@ -767,7 +768,7 @@ function addFortressGatehouse(b, {
 }
 
 // ============================================================================
-// Archetype 1: shared-kr-eupseong-gate.glb (5 sites)
+// Archetype 1: shared-kr-eupseong-gate.glb (4 sites)
 // Joseon Walled-Town Fortress Main Gate (Hongyemun), Munnu Pavilion & Crescent Ongseong
 // Footprint: 42.0 x 32.0 m | Peak: 12.40 m | Skirt: minY = -7.20 m
 // ============================================================================
@@ -1343,24 +1344,12 @@ const ARCHETYPES = {
 };
 
 // ============================================================================
-// 18 Verified Regional Korean Fortress / Eupseong / Dondae Sites
+// 17 Verified Regional Korean Fortress / Eupseong / Dondae Sites
 // Exact IDs, Korean/English names, gu keys, and KHS/OSM coordinates from Survey 3
 // ============================================================================
 
 const FORTRESS_SITES = [
-  {
-    id: 'fort-gochang-eupseong',
-    variant: 'eupseong-gate',
-    name: '고창읍성 모양성',
-    enName: 'Gochang Eupseong Fortress (Moyangseong)',
-    gu: '전북 고창군',
-    enGu: 'Gochang, Jeonbuk',
-    lat: 35.430776,
-    lon: 126.704622,
-    ry: 0.0,
-    scale: 1.04,
-    yOff: -1.5,
-  },
+  // fort-gochang-eupseong: dedicated model, scripts/gen-fort-gochang-eupseong.mjs.
   {
     id: 'fort-mungyeong-juheulgwan',
     variant: 'mountain-fortress-gate',
@@ -1778,7 +1767,7 @@ async function main() {
     });
   }
 
-  // 2) Verify clearance >= 250 m and Seoul/bakedChunk exclusion on all 18 sites.
+  // 2) Verify clearance >= 250 m and Seoul/bakedChunk exclusion on all sites.
   const resolvedSites = [];
   for (const s of FORTRESS_SITES) {
     if (s.gu.startsWith('서울')) {
@@ -1791,7 +1780,7 @@ async function main() {
     resolvedSites.push({ ...s, lat: res.lat, lon: res.lon, nearestDist: res.nearestDist, nearestId: res.nearestId, nudgedM: res.nudgedM });
   }
 
-  // 3) Sample live Terrarium DEM at center + 4 rotated footprint corners for ALL 18 sites.
+  // 3) Sample live Terrarium DEM at center + 4 rotated footprint corners for ALL sites.
   fs.mkdirSync(DEM_CACHE, { recursive: true });
   const centerPtsXZ = resolvedSites.map(s => latLonToXZ(s.lat, s.lon, REPO_ROOT));
   const allSamplePts = [];
@@ -1931,7 +1920,7 @@ async function main() {
     landmarks,
   };
   fs.mkdirSync(path.dirname(catalogPath), { recursive: true });
-  fs.writeFileSync(catalogPath, JSON.stringify(catalogDoc, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(catalogPath, JSON.stringify(withoutOwn(catalogDoc, catalogPath), null, 2) + '\n', 'utf8');
 
   console.log('[gen-reusable-kr-fortresses-eupseong] Generated 3 reusable archetype GLBs:');
   console.table(archetypeCatalog.map(a => ({

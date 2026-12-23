@@ -89,15 +89,16 @@ export function createSwim({ G, toast, THREE }) {
     meshes = out; person = pl;
   }
   // 한강 본류: 리본 메시는 업로드 뒤 CPU 사본을 버리므로 광선 대신 스파인(중심선, 폭)으로 잰다. 돌려주는 값 [거리/반폭, 하류 방향 x, z]
+  const SHORE = 80; // 강물 면은 물가에서 이만큼 더 이어진다 (src/hanriver.js shoreReach)
   const segs = () => G.hanRiver?.spine || [];
   function hanAt(x, z) {
     const S = segs(); let best = null;
     for (let i = 0; i + 1 < S.length; i++) {
       const [ax, az, aw] = S[i], [bx, bz, bw] = S[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
-      const reach = Mx(aw, bw) * .5;
+      const reach = Mx(aw, bw) * .5 + SHORE;
       if (Mx(ax, bx) + reach < x || Mn(ax, bx) - reach > x || Mx(az, bz) + reach < z || Mn(az, bz) - reach > z) continue;
-      const t = Mn(1, Mx(0, ((x - ax) * dx + (z - az) * dz) / L2)), d = Mh(x - ax - dx * t, z - az - dz * t), r = d / ((aw + (bw - aw) * t) * .5);
-      if (!best || r < best[0]) { const L = Math.sqrt(L2), s = dx > 0 ? -1 : 1; best = [r, s * dx / L, s * dz / L]; }
+      const t = Mn(1, Mx(0, ((x - ax) * dx + (z - az) * dz) / L2)), d = Mh(x - ax - dx * t, z - az - dz * t), half = (aw + (bw - aw) * t) * .5, r = d / half;
+      if (!best || r < best[0]) { const L = Math.sqrt(L2), s = dx > 0 ? -1 : 1; best = [r, s * dx / L, s * dz / L, d - half]; }
     }
     return best;
   }
@@ -105,7 +106,7 @@ export function createSwim({ G, toast, THREE }) {
   function waterAt(x, z) {
     const g = hAt(x, z), h = hanAt(x, z);
     // 한강: 강둑(지형이 수면 위로 올라온 곳)만 빼고 깊은 물
-    if (h && h[0] < 1) { const S = G.hanRiver.waterY ?? 3.55; return { S, deep: g < S - .1, f: [h[1] * HAN_FLOW, h[2] * HAN_FLOW], han: true }; }
+    if (h && (h[0] < 1 || h[3] < SHORE && coverAt(x, z) === 3)) { const S = G.hanRiver.waterY ?? 3.55; return { S, deep: g < S - .1, f: [h[1] * HAN_FLOW, h[2] * HAN_FLOW], han: true }; }
     let S = -Infinity, hit = null;
     if (meshes.length) {
       // 물 메시는 한쪽 면만 있어 감김 방향에 따라 위에서 쏜 광선이 뒷면이면 안 맞는다: 아래에서도 쏜다
@@ -117,7 +118,8 @@ export function createSwim({ G, toast, THREE }) {
     }
     // 호수,소하천 수면: 실제 깊이로 가른다
     if (hit) return { S, deep: S - g >= .6, f: null, han: false };
-    if (coverAt(x, z) === 3) return { S: g, deep: true, f: null, han: false };
+    // the Cheonggyecheon is 40 cm deep at most: people wade there
+    if (coverAt(x, z) === 3 && (G.wadeAt?.(x, z, true) ?? null) === null) return { S: g, deep: true, f: null, han: false };
     return null;
   }
   const isW = (x, z) => { const w = waterAt(x, z); return !!(w && w.deep); };

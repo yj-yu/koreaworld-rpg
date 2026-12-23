@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { decodeChunk, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords, RFLAG_BRIDGE } from '../src/chunk-format.js';
 import { SEOUL_ORIGIN } from '../src/districts.js';
 import { stationUnderpassItems } from './lib/station-underpasses.mjs';
+import { setCheonggyeData, inCgcBand } from '../src/cheonggyecheon.js';
 import { nodeulFootbridge } from './nodeul-footbridge.mjs';
 import { seoulloSpan, mojeonSpan } from './fit-seoullo-structures.mjs';
 
@@ -58,6 +59,7 @@ const mkGrid = () => {
     at: (x, z) => m.get(gk(Math.floor(x / G), Math.floor(z / G))) || [],
   };
 };
+setCheonggyeData(JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/cheonggyecheon.json')))); // the channel builds its own walls
 const roadG = mkGrid(), brG = mkGrid(), bldG = mkGrid(), hwG = mkGrid(); // hwG: 고속도로,도시고속도로 차도(c 0, 교량 포함)
 for (const f of fs.readdirSync(CH)) {
   if (!/^c_-?\d+_-?\d+\.bin$/.test(f)) continue;
@@ -472,7 +474,7 @@ for (const b of raw.rw || []) {
     }
     run = [];
   };
-  for (const p of P) { if (onCarriage(p[0], p[1], .2) || inBldg(...p)) flush(); else run.push(p); }
+  for (const p of P) { if (onCarriage(p[0], p[1], .2) || inBldg(...p) || inCgcBand(...p, 6)) flush(); else run.push(p); }
   flush();
 }
 // 9) 가드레일,콘크리트 방호벽 (OSM barrier=guard_rail/jersey_barrier, type 11): 폭 칸 = 종류 (1.2 가드레일, 2 방호벽), 차도 한가운데(반폭 - 1 m 안)나 건물 안은 끊는다

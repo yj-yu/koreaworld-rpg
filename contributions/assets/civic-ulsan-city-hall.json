@@ -1,0 +1,19 @@
+{
+  "id": "civic-ulsan-city-hall",
+  "kind": "landmark",
+  "name": "Ulsan Metropolitan City Hall (울산광역시청)",
+  "files": [
+    "models/heroes/civic-ulsan-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3115,
+    35.5396
+  ],
+  "notes": "Footprint: OpenStreetMap contributors (ODbL). Height 47.5 m from the same map data. Massing above the outline, facade grid, entrance hall and roof are estimated."
+}

@@ -157,13 +157,13 @@ for (const spec of EXPECTED_ARCHETYPES) {
   });
 }
 
-// 2) Verify declarative placement catalog across 18 regional cave, waterfall, and cliff sites.
+// 2) Verify declarative placement catalog across 16 regional cave, waterfall, and cliff sites.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/caves-waterfalls.json');
 assert.equal(catalog.catalog, 'reusable-kr-caves-waterfalls');
 assert.equal(catalog.batch, 'reusable-kr-caves-waterfalls');
 assert.equal(catalog.testFile, 'tests/reusable-kr-caves-waterfalls.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'caves-waterfalls.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 18, `caves-waterfalls.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length, 16, `caves-waterfalls.json: expected 16 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -278,8 +278,8 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 }
 
-assert.equal(variantCounts['natural-cave-entry'], 9, `expected 9 natural cave entries, got ${variantCounts['natural-cave-entry']}`);
-assert.equal(variantCounts['waterfall-deck'], 6, `expected 6 waterfall viewing decks, got ${variantCounts['waterfall-deck']}`);
+assert.equal(variantCounts['natural-cave-entry'], 8, `expected 8 natural cave entries, got ${variantCounts['natural-cave-entry']}`);
+assert.equal(variantCounts['waterfall-deck'], 5, `expected 5 waterfall viewing decks, got ${variantCounts['waterfall-deck']}`);
 assert.equal(variantCounts['columnar-cliff-deck'], 3, `expected 3 columnar cliff observatories, got ${variantCounts['columnar-cliff-deck']}`);
 
 // 3) Conditional post-integration verification when merged into public/data/*.json and public/i18n/en.json.

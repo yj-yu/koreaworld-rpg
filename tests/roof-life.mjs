@@ -44,7 +44,7 @@ const distPoly = (x, z, P) => {
   for (let i = 0, n = P.length >> 1; i < n; i++) { const j = (i + 1) % n; d = Math.min(d, sp.segD(x, z, P[i * 2], P[i * 2 + 1], P[j * 2], P[j * 2 + 1])); }
   return d;
 };
-const total = [0, 0, 0, 0, 0, 0], stats = {};
+const total = [0, 0, 0, 0, 0, 0, 0, 0], stats = {};
 let bad = 0, outside = 0, wrongY = 0, ovParts = 0, ovSelf = 0, ovPots = 0, ms = 0;
 for (const c of built) {
   const coll = new ChunkCollider();
@@ -55,7 +55,7 @@ for (const c of built) {
   const out = rl.placeRoofLife(ctx);
   ms += performance.now() - t0;
   assert.deepEqual(rl.placeRoofLife(ctx), out, `${c.tx},${c.tz}: deterministic`);
-  const n = [0, 0, 0, 0, 0, 0];
+  const n = [0, 0, 0, 0, 0, 0, 0, 0];
   const owners = c.coll.filter(b => b.pts?.length >= 6 && !b.tank && !b.ledge && !b.in);
   const parts = c.coll.filter(b => b.bx !== undefined && !b.in && b.pts?.length >= 6);
   for (const it of out) {
@@ -86,7 +86,7 @@ assert.equal(ovPots, 0, 'no overlap with rooftop-props pots, tubs, benches');
 
 // 지오메트리
 const G = rl.buildRoofGeometries();
-assert.equal(G.length, 6);
+assert.equal(G.length, 8);
 const tris = G.map(g => (g.index ? g.index.count : g.attributes.position.count) / 3);
 assert.ok(tris.every(t => t > 0 && t <= 1000), `triangles per item ${tris.join('/')}`);
 assert.ok(G.every(g => [...g.attributes.position.array].every(Number.isFinite) && g.attributes.color), 'finite positions with vertex colours');
@@ -101,7 +101,7 @@ const layer = rl.createRoofLife({ scene, streamer, coll, isLowSpec: () => false,
 const p = { x: 250, y: 0, z: 250 };
 for (let f = 0; f < 3000 && !layer.items.length; f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
 const meshes = layer.meshes;
-assert.equal(scene.children.filter(m => m.isInstancedMesh).length, 6, 'one InstancedMesh per item type');
+assert.equal(scene.children.filter(m => m.isInstancedMesh).length, 8, 'one InstancedMesh per item type');
 assert.ok(meshes.every(m => scene.children.includes(m)), 'type-ordered meshes are in the scene');
 const counts = meshes.map(m => m.count);
 assert.ok(layer.items.length > 0, 'runtime layer places items');

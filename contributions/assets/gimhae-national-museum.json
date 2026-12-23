@@ -1,0 +1,19 @@
+{
+  "id": "gimhae-national-museum",
+  "kind": "landmark",
+  "name": "Gimhae National Museum (국립김해박물관)",
+  "files": [
+    "models/heroes/gimhae-national-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.873473,
+    35.242874
+  ],
+  "notes": "Black brick museum with one storey below and three above ground (https://m.go.seoul.co.kr/news/2017/01/24/20170124017008). Square outline, turn and position from the map footprint (ODbL). Drum size, steel ring, entrance side, heights, colours and lights are estimated."
+}

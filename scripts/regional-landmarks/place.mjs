@@ -17,6 +17,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { getBounds } from '@gltf-transform/functions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { romanizeKo } from '../../src/road-name-roman.js';
+import { HONAM_PLACEMENTS } from '../patches/place-honam-landmarks.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const O = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).origin;
@@ -25,7 +26,8 @@ const toLon = x => O.lon + x / O.kx, toLat = z => O.lat - z / O.kz;
 const ws = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8'));
 // 이 스크립트가 넣은 것(kr 1, est 1, 명세 있음)은 다시 계산하므로 '이미 있음'에서 뺀다 (다시 돌려도 같은 결과)
 // Preserve the hand-fitted plinths. These pavilion fronts face the pond or courtyard, not the nearest road.
-const mine = id => !['jeju-gwandeokjeong', 'namwon-gwanghallu', 'jecheon-cheongpung-hanbyeongnu'].includes(id) && fs.existsSync(path.join(ROOT, 'contributions/assets', id + '.json'));
+const fittedHonam = new Set(HONAM_PLACEMENTS.map(p => p.id)); // placed by hand from footprints and rails
+const mine = id => !fittedHonam.has(id) && !['jeju-gwandeokjeong', 'namwon-gwanghallu', 'jecheon-cheongpung-hanbyeongnu'].includes(id) && fs.existsSync(path.join(ROOT, 'contributions/assets', id + '.json'));
 // 지역 명세 중 현장에 맞춰 외곽을 넣은 모델과 서울 건물에 붙인 외장은 재배치하지 않는다.
 const own = ws.heroLandmarks.filter(h => h.exclusionOutline || h.exclusionPoly || !(h.kr && h.est && mine(h.id)));
 const have = new Set(own.map(h => h.id));

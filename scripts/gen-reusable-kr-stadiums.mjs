@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Generates 3 reusable Korean regional stadium and sports park archetype GLBs,
-// their CC-BY-SA-4.0 contribution manifests, and the declarative placement catalog for 14 regional stadiums.
+// their CC-BY-SA-4.0 contribution manifests, and the declarative placement catalog for 13 regional stadiums.
 // Zero runtime JS overhead: build-time script reusing heritage-park-kit.mjs primitives.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withoutOwn } from './lib/own-models.mjs';
 import {
   BUCKET,
   PALETTE,
@@ -960,7 +961,7 @@ function buildAthleticStadium() {
 }
 
 // ============================================================================
-// Archetype Definitions & 14 Regional Korean Stadium Placements
+// Archetype Definitions & 13 Regional Korean Stadium Placements
 // ============================================================================
 
 const ARCHETYPES = [
@@ -996,7 +997,7 @@ const ARCHETYPES = [
   },
 ];
 
-// 14 iconic regional Korean baseball, World Cup, and municipal athletic stadiums nationwide
+// 13 iconic regional Korean baseball, World Cup, and municipal athletic stadiums nationwide
 // using clean public/municipal Korean names (no corporate sponsor brand names).
 const STADIUM_PLACEMENTS = [
   { id: 'busan-sajik-baseball', variant: 'baseball', name: '부산 사직야구장', enName: 'Busan Sajik Baseball Stadium', gu: '부산 동래구', enGu: 'Dongnae-gu, Busan', lat: 35.1940, lon: 129.0615, ry: -0.42, scale: 1.04 },
@@ -1010,7 +1011,7 @@ const STADIUM_PLACEMENTS = [
   { id: 'changwon-masan-baseball', variant: 'baseball', name: '창원 마산야구장', enName: 'Changwon Masan Baseball Stadium', gu: '경남 창원시', enGu: 'Changwon, Gyeongnam', lat: 35.2226, lon: 128.5823, ry: 0.52, scale: 0.94 },
   { id: 'ulsan-munsu-stadium', variant: 'worldcup', name: '울산 문수축구경기장', enName: 'Ulsan Munsu Football Stadium', gu: '울산 남구', enGu: 'Nam-gu, Ulsan', lat: 35.5352, lon: 129.2595, ry: -0.64, scale: 1.00 },
   { id: 'jeonju-worldcup-stadium', variant: 'worldcup', name: '전주 월드컵경기장', enName: 'Jeonju World Cup Stadium', gu: '전북 전주시', enGu: 'Jeonju, Jeonbuk', lat: 35.8681, lon: 127.0644, ry: 1.36, scale: 0.98 },
-  { id: 'jeju-worldcup-stadium', variant: 'worldcup', name: '제주 월드컵경기장', enName: 'Jeju World Cup Stadium', gu: '제주 서귀포시', enGu: 'Seogwipo, Jeju', lat: 33.2462, lon: 126.5094, ry: 0.92, scale: 0.92 },
+  // jeju-worldcup-stadium has its own model: scripts/gen-jeju-worldcup-stadium.mjs
   { id: 'cheongju-athletic-stadium', variant: 'athletic', name: '청주 종합운동장', enName: 'Cheongju Sports Complex Stadium', gu: '충북 청주시', enGu: 'Cheongju, Chungbuk', lat: 36.6395, lon: 127.4727, ry: -0.35, scale: 0.96 },
   { id: 'gangneung-athletic-stadium', variant: 'athletic', name: '강릉 종합운동장', enName: 'Gangneung Sports Complex Stadium', gu: '강원 강릉시', enGu: 'Gangneung, Gangwon', lat: 37.7736, lon: 128.8975, ry: 1.12, scale: 0.90 },
 ];
@@ -1114,7 +1115,7 @@ async function main() {
     seenEnNames.add(p.enName);
   }
 
-  // 3) Sample real Terrarium DEM elevation for all 14 placements in one batch.
+  // 3) Sample real Terrarium DEM elevation for all 13 placements in one batch.
   const xzPts = STADIUM_PLACEMENTS.map(p => latLonToXZ(p.lat, p.lon, REPO_ROOT));
   const demValues = sampleDemPoints(xzPts, CACHE_DIR);
 
@@ -1193,7 +1194,7 @@ async function main() {
 
   const catalogPath = path.join(REPO_ROOT, 'scripts/regional-landmarks/reusable/stadiums.json');
   fs.mkdirSync(path.dirname(catalogPath), { recursive: true });
-  fs.writeFileSync(catalogPath, JSON.stringify(catalogDoc, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(catalogPath, JSON.stringify(withoutOwn(catalogDoc, catalogPath), null, 2) + '\n', 'utf8');
   console.log(`[gen-kr-stadiums] Wrote ${landmarks.length} stadium placements to ${path.relative(REPO_ROOT, catalogPath)}`);
 }
 

@@ -1,0 +1,19 @@
+{
+  "id": "busan-cheongsapo-lighthouse",
+  "kind": "landmark",
+  "name": "Busan Cheongsapo Breakwater Lighthouse (부산 청사포 방파제등대)",
+  "files": [
+    "models/heroes/busan-cheongsapo-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.192014,
+    35.1587118
+  ],
+  "notes": "Original geometry by scripts/gen-haeundae-details.mjs. Position is the outer of the two round light bases in OpenStreetMap (ODbL), taken to be the red east breakwater light. Round red concrete tower, 17 m, focal plane 19 m from https://ibiblio.org/lighthouse/krbusn.htm. Estimated: tower profile, breakwater head shape and direction, tetrapods."
+}

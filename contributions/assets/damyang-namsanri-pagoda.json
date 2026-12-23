@@ -2,13 +2,18 @@
   "id": "damyang-namsanri-pagoda",
   "kind": "landmark",
   "name": "Five-story Stone Pagoda in Namsan-ri, Damyang (담양 남산리 오층석탑)",
-  "files": ["models/heroes/damyang-namsanri-pagoda.glb"],
+  "files": [
+    "models/heroes/damyang-namsanri-pagoda.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [126.991802, 35.319924],
-  "notes": "Unplaced original Blender geometry and procedural granite. The KHS locator [126.991802, 35.319924] is provisional WGS84 longitude and latitude for Namsan-ri 342 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123605060000&pageNo=1_1_1_1). Base center at Y=0, +Y up, local +Z review face. Verify the foundation center, grade and bearing before placement. AKS reports 7.00 m height and square, rounded, square supports under all five roofs (https://encykorea.aks.ac.kr/Article/E0013816). KHS views 1 to 5 show the low pedestal, tall first shaft and bare fifth roof (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123605060000&ctptUid=13898859670366200389). Detail photographs of the base, first roof, fifth roof and bell holes are in https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502685050519915&ctptNo=1123605060000&ctptUid=13898859670366200389 . Estimated square footprint 3.82 m, pedestal cap 2.19 m, roof spans 2.38, 2.07, 1.802, 1.51 and 1.202 m. Course heights, relief, 24 mm diagonal passages, top socket and weathering are estimates. Individual hole survival and internal paths are unknown. Blender reimport renders and ray checks verified the silhouette, rounded middle supports, pillar relief and 20 open corner passages. See audit/regional-landmarks/damyang-namsanri-pagoda.md."
+  "origin": [
+    126.991802,
+    35.319924
+  ],
+  "notes": "Site: KHS locator of the pagoda. Open field with no mapped building or road within 27 m. Square plan, bearing not needed. Estimated, not surveyed. Original Blender geometry and procedural granite. The KHS locator [126.991802, 35.319924] is provisional WGS84 longitude and latitude for Namsan-ri 342 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123605060000&pageNo=1_1_1_1). Base center at Y=0, +Y up, local +Z review face. AKS reports 7.00 m height and square, rounded, square supports under all five roofs (https://encykorea.aks.ac.kr/Article/E0013816). KHS views 1 to 5 show the low pedestal, tall first shaft and bare fifth roof (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123605060000&ctptUid=13898859670366200389). Detail photographs of the base, first roof, fifth roof and bell holes are in https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502685050519915&ctptNo=1123605060000&ctptUid=13898859670366200389 . Estimated square footprint 3.82 m, pedestal cap 2.19 m, roof spans 2.38, 2.07, 1.802, 1.51 and 1.202 m. Course heights, relief, 24 mm diagonal passages, top socket and weathering are estimates. Individual hole survival and internal paths are unknown. Blender reimport renders and ray checks verified the silhouette, rounded middle supports, pillar relief and 20 open corner passages. See audit/regional-landmarks/damyang-namsanri-pagoda.md."
 }

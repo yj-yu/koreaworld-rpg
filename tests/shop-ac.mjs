@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { ChunkCollider } from '../src/streamer.js';
 import { createConvTables } from '../public/props-ext/conv-tables.js';
-import { createShopAc, frontFace, share, UNIT } from '../public/props-ext/shop-ac.js';
+import { createShopAc, FAR, frontFace, share, UNIT } from '../public/props-ext/shop-ac.js';
 
 // a 12 x 10 m shop building; street (road) along its south side at z = 14 to 20 with a 4 m pavement, a 1 m gap to a neighbour on the east
 const P = [0, 0, 12, 0, 12, 10, 0, 10];
@@ -61,7 +61,10 @@ try {
     async function check(n) {
       await step(); await step();
       assert.equal(layer.count, n);
-      if (label === 'shopAc') assert.equal(scene.userData.boxPool.count, n * UNIT.length);
+      if (label === 'shopAc') { // all of the unit near the player, its outline past 90 m
+        const near = collider.extra.filter(c => c.shopAc && Math.hypot((c.x0 + c.x1) / 2 - 250, (c.z0 + c.z1) / 2 - 250) < 90).length;
+        assert.equal(scene.userData.boxPool.count, near * UNIT.length + (n - near) * FAR);
+      }
       else assert.equal(scene.getObjectByName('conv-tables')?.count || 0, n);
       assert.equal(collider.extra.filter(c => c[label]).length, n);
       assert.ok(collider.extra.includes(other));

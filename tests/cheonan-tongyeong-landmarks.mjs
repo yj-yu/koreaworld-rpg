@@ -44,8 +44,4 @@ const cheonan = await checkRegional({
   id: 'cheonan-independence-hall', name: '천안 독립기념관 겨레의 집', enName: 'Independence Hall of Korea (Gyeoreui Jip)',
   gu: '충남 천안시', h: 45, maxTris: 2500, maxBytes: 100000
 });
-const tongyeong = await checkRegional({
-  id: 'tongyeong-cablecar-station', name: '통영 케이블카 하부역사', enName: 'Tongyeong Cable Car Lower Station',
-  gu: '경남 통영시', h: 22, maxTris: 2500, maxBytes: 100000
-});
-console.log('[PASS] Nationwide regional landmarks (Cheonan Independence Hall, Tongyeong Cable Car Lower Station)', cheonan, tongyeong);
+console.log('[PASS] Nationwide regional landmarks (Cheonan Independence Hall)', cheonan);

@@ -1,0 +1,19 @@
+{
+  "id": "civic-busan-district-court",
+  "kind": "landmark",
+  "name": "Busan District Court (부산지방법원)",
+  "files": [
+    "models/heroes/civic-busan-district-court.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0719817,
+    35.1914034
+  ],
+  "notes": "Building outline (U plan of about 112 x 58 m) and 44 m roof height from the OpenStreetMap based game map (ODbL). Floor count, lower wings, portico, courtyard hall, colours and lit rooms are estimated."
+}

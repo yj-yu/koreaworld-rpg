@@ -49,71 +49,14 @@
       ]
     }
   ],
+  "own": {
+    "civic-busan-city-hall": "metro",
+    "civic-changwon-city-hall": "municipal",
+    "civic-gyeongbuk-office": "province",
+    "civic-gyeongnam-office": "province",
+    "civic-ulsan-city-hall": "metro"
+  },
   "landmarks": [
-    {
-      "category": "cityhall",
-      "variant": "metro",
-      "hero": {
-        "id": "civic-busan-city-hall",
-        "name": "부산광역시청",
-        "gu": "부산 연제구",
-        "lat": 35.1798,
-        "lon": 129.075,
-        "h": 39.9,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 26.39,
-      "meta": {
-        "id": "civic-busan-city-hall",
-        "r": 36,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-cityhall-metro.glb",
-        "ry": 0.12,
-        "scale": 1.05,
-        "coll": [
-          [
-            -18.01,
-            18.01,
-            -15.75,
-            -0.79,
-            39.9
-          ],
-          [
-            17.85,
-            26.25,
-            -13.44,
-            2.94,
-            13.76
-          ],
-          [
-            -26.25,
-            -17.85,
-            -13.86,
-            -1.47,
-            10.71
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.1798,
-        129.075,
-        28,
-        "청사 부산광역시청"
-      ],
-      "i18n": {
-        "부산광역시청": "Busan Metropolitan City Hall",
-        "부산 연제구": "Yeonje-gu, Busan"
-      }
-    },
     {
       "category": "cityhall",
       "variant": "metro",
@@ -246,70 +189,6 @@
       "category": "cityhall",
       "variant": "metro",
       "hero": {
-        "id": "civic-gwangju-city-hall",
-        "name": "광주광역시청",
-        "gu": "광주 서구",
-        "lat": 35.1601,
-        "lon": 126.8515,
-        "h": 38.76,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 18.21,
-      "meta": {
-        "id": "civic-gwangju-city-hall",
-        "r": 35,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-cityhall-metro.glb",
-        "ry": -0.52,
-        "scale": 1.02,
-        "coll": [
-          [
-            -17.49,
-            17.49,
-            -15.3,
-            -0.77,
-            38.76
-          ],
-          [
-            17.34,
-            25.5,
-            -13.06,
-            2.86,
-            13.36
-          ],
-          [
-            -25.5,
-            -17.34,
-            -13.46,
-            -1.43,
-            10.4
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.1601,
-        126.8515,
-        28,
-        "청사 광주광역시청"
-      ],
-      "i18n": {
-        "광주광역시청": "Gwangju Metropolitan City Hall",
-        "광주 서구": "Seo-gu, Gwangju"
-      }
-    },
-    {
-      "category": "cityhall",
-      "variant": "metro",
-      "hero": {
         "id": "civic-daejeon-city-hall",
         "name": "대전광역시청",
         "gu": "대전 서구",
@@ -368,70 +247,6 @@
       "i18n": {
         "대전광역시청": "Daejeon Metropolitan City Hall",
         "대전 서구": "Seo-gu, Daejeon"
-      }
-    },
-    {
-      "category": "cityhall",
-      "variant": "metro",
-      "hero": {
-        "id": "civic-ulsan-city-hall",
-        "name": "울산광역시청",
-        "gu": "울산 남구",
-        "lat": 35.5396,
-        "lon": 129.3115,
-        "h": 38,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 13.6,
-      "meta": {
-        "id": "civic-ulsan-city-hall",
-        "r": 34,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-cityhall-metro.glb",
-        "ry": 0.36,
-        "scale": 1,
-        "coll": [
-          [
-            -17.15,
-            17.15,
-            -15,
-            -0.75,
-            38
-          ],
-          [
-            17,
-            25,
-            -12.8,
-            2.8,
-            13.1
-          ],
-          [
-            -25,
-            -17,
-            -13.2,
-            -1.4,
-            10.2
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.5396,
-        129.3115,
-        28,
-        "청사 울산광역시청"
-      ],
-      "i18n": {
-        "울산광역시청": "Ulsan Metropolitan City Hall",
-        "울산 남구": "Nam-gu, Ulsan"
       }
     },
     {
@@ -886,134 +701,6 @@
       "category": "cityhall",
       "variant": "province",
       "hero": {
-        "id": "civic-gyeongbuk-office",
-        "name": "경상북도청 안동청사",
-        "gu": "경북 안동시",
-        "lat": 36.576,
-        "lon": 128.5056,
-        "h": 23.32,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 106.9,
-      "meta": {
-        "id": "civic-gyeongbuk-office",
-        "r": 37,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-cityhall-province.glb",
-        "ry": 0.08,
-        "scale": 1.06,
-        "coll": [
-          [
-            -26.08,
-            26.08,
-            -15.69,
-            -3.39,
-            23.32
-          ],
-          [
-            -26.08,
-            -15.26,
-            -3.39,
-            3.82,
-            16.96
-          ],
-          [
-            15.26,
-            26.08,
-            -3.39,
-            3.82,
-            16.96
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        36.576,
-        128.5056,
-        28,
-        "청사 경상북도청 안동청사"
-      ],
-      "i18n": {
-        "경상북도청 안동청사": "Gyeongbuk Provincial Government Andong",
-        "경북 안동시": "Andong, Gyeongbuk"
-      }
-    },
-    {
-      "category": "cityhall",
-      "variant": "province",
-      "hero": {
-        "id": "civic-gyeongnam-office",
-        "name": "경상남도청",
-        "gu": "경남 창원시",
-        "lat": 35.2383,
-        "lon": 128.6924,
-        "h": 22.44,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 61.97,
-      "meta": {
-        "id": "civic-gyeongnam-office",
-        "r": 36,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-cityhall-province.glb",
-        "ry": -0.42,
-        "scale": 1.02,
-        "coll": [
-          [
-            -25.09,
-            25.09,
-            -15.1,
-            -3.26,
-            22.44
-          ],
-          [
-            -25.09,
-            -14.69,
-            -3.26,
-            3.67,
-            16.32
-          ],
-          [
-            14.69,
-            25.09,
-            -3.26,
-            3.67,
-            16.32
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.2383,
-        128.6924,
-        28,
-        "청사 경상남도청"
-      ],
-      "i18n": {
-        "경상남도청": "Gyeongnam Provincial Government",
-        "경남 창원시": "Changwon, Gyeongnam"
-      }
-    },
-    {
-      "category": "cityhall",
-      "variant": "province",
-      "hero": {
         "id": "civic-jeju-office",
         "name": "제주특별자치도청",
         "gu": "제주 제주시",
@@ -1129,63 +816,6 @@
       "i18n": {
         "수원특례시청": "Suwon Special City Hall",
         "경기 수원시": "Suwon, Gyeonggi"
-      }
-    },
-    {
-      "category": "cityhall",
-      "variant": "municipal",
-      "hero": {
-        "id": "civic-changwon-city-hall",
-        "name": "창원특례시청",
-        "gu": "경남 창원시",
-        "lat": 35.228,
-        "lon": 128.6811,
-        "h": 20.8,
-        "exclusionRadius": 26,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 28.25,
-      "meta": {
-        "id": "civic-changwon-city-hall",
-        "r": 29,
-        "far": false,
-        "near": 1800,
-        "pre": 350,
-        "ev": 650,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-cityhall-municipal.glb",
-        "ry": 0.24,
-        "scale": 1.04,
-        "coll": [
-          [
-            -18.56,
-            18.56,
-            -13.31,
-            -1.66,
-            20.8
-          ],
-          [
-            -9.15,
-            9.15,
-            -1.66,
-            2.39,
-            6.03
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.228,
-        128.6811,
-        28,
-        "청사 창원특례시청"
-      ],
-      "i18n": {
-        "창원특례시청": "Changwon Special City Hall",
-        "경남 창원시": "Changwon, Gyeongnam"
       }
     },
     {

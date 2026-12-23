@@ -1,0 +1,19 @@
+{
+  "id": "eco-goseong-dinosaur",
+  "kind": "landmark",
+  "name": "Goseong Dinosaur Museum (고성 공룡박물관)",
+  "files": [
+    "models/heroes/eco-goseong-dinosaur.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.148681,
+    34.90813
+  ],
+  "notes": "Goseong Dinosaur Museum on its OpenStreetMap outline (ODbL): three storeys above ground, planned like an Iguanodon, with a 24 m Brachiosaurus tower of steel truss and mosaic tile: https://encykorea.aks.ac.kr/Article/E0069246 and https://en.wikipedia.org/wiki/Goseong_Dinosaur_Museum . Roof shape, facade, tile colours and the exact place of the tower are estimated. Moved 0.5 km to the real hilltop."
+}

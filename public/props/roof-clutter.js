@@ -33,8 +33,8 @@ export function make(L) {
     }
     return true;
   };
-  // roof-life 항목 바닥 반폭,반깊이: 0 탱크,1 계단실 = 크기 s, 2 실외기 = 0.55(roof-life 점유 원), 3 안테나 = 0.4, 4 난간 = 길이 s0 × 0.1, 5 텃밭 = 길이 s0 × 폭 1.0
-  const lifeHalf = it => it.t === 2 ? [0.55, 0.55] : it.t === 3 ? [0.4, 0.4] : it.t === 4 ? [it.s[0] / 2, 0.1] : it.t === 5 ? [it.s[0] / 2, 0.5] : [it.s[0] / 2, it.s[2] / 2];
+  // roof-life 항목 바닥 반폭,반깊이: 0 탱크,1 계단실 = 크기 s, 2 실외기 = 0.55(roof-life 점유 원), 3 안테나 = 0.4, 4 난간 = 길이 s0 × 0.1, 5 텃밭 = 길이 s0 × 폭 1.0, 6 네모 물탱크 = 크기 s, 7 작은 실외기
+  const lifeHalf = it => it.t === 7 ? [0.5, 0.3] : it.t === 2 ? [0.55, 0.55] : it.t === 3 ? [0.4, 0.4] : it.t === 4 ? [it.s[0] / 2, 0.1] : it.t === 5 ? [it.s[0] / 2, 0.5] : [it.s[0] / 2, it.s[2] / 2];
   // 반환 [{ t: 0 상자 / 1 안테나, x, y(t 0 가운데 / t 1 밑), z, yaw, s, col, bi }], 기록 placeSteps.last = { downtown, faces, cand, lines, sheds, tanks, dishes }
   function* placeSteps({ tx, tz, coll: list, shop, H, bAt, hk = [] }) {
     const out = [], faces = shop ? facesFromShop(shop) : [], stat = { downtown: 0, faces: faces.length, cand: 0, lines: 0, sheds: 0, tanks: 0, dishes: 0 };

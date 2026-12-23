@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Verifies the 3 reusable Korean regional stadium archetype GLBs, their CC-BY-SA-4.0 manifests,
-// the 14-site declarative placement catalog, and (once integrated) registration in world-static and landmarks-meta.
+// the 13-site declarative placement catalog, and (once integrated) registration in world-static and landmarks-meta.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { validateBytes } from 'gltf-validator';
@@ -111,9 +111,11 @@ for (const [id, spec] of Object.entries(SHARED_SPECS)) {
 
 // 2) Verify declarative placement catalog scripts/regional-landmarks/reusable/stadiums.json.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/stadiums.json');
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
 assert.equal(catalog.catalog, 'reusable-kr-stadiums');
 assert.equal(catalog.testFile, 'tests/reusable-kr-stadiums.mjs');
-assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length >= 14, `expected >= 14 sites, got ${catalog.landmarks?.length}`);
+assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length + own.length >= 13, `expected >= 13 sites, got ${catalog.landmarks?.length}`);
 
 const manifestOrigin = JSON.parse(readFileSync('public/chunks/manifest.json', 'utf8')).origin;
 const distM = (la1, lo1, la2, lo2) => Math.hypot((lo1 - lo2) * manifestOrigin.kx, (la2 - la1) * manifestOrigin.kz);
@@ -131,6 +133,7 @@ const seenKoNames = new Set();
 const seenEnNames = new Set();
 const usedGlbs = new Set();
 const variantCounts = { baseball: 0, worldcup: 0, athletic: 0 };
+for (const variant of own) variantCounts[variant]++;
 
 for (let i = 0; i < catalog.landmarks.length; i++) {
   const entry = catalog.landmarks[i];

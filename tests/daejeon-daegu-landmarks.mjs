@@ -54,8 +54,4 @@ const hanbit = checkTower({
   id: 'daejeon-hanbit-tower', name: '대전 한빛탑', enName: 'Daejeon Hanbit Tower',
   gu: '대전 유성구', h: 93, maxTris: 2000, maxBytes: 80000
 });
-const tower83 = checkTower({
-  id: 'daegu-83-tower', name: '대구 83타워', enName: 'Daegu 83 Tower',
-  gu: '대구 달서구', h: 202, maxTris: 2000, maxBytes: 80000
-});
-console.log('[PASS] Daejeon and Daegu regional towers (Hanbit Tower, 83 Tower)', hanbit, tower83);
+console.log('[PASS] Daejeon regional tower (Hanbit Tower)', hanbit);

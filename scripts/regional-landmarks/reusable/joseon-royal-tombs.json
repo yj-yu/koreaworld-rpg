@@ -49,6 +49,10 @@
       ]
     }
   ],
+  "own": {
+    "tomb-gyeongju-kimyusin": "ancient-royal-tomb",
+    "tomb-gyeongju-wonseong": "royal-tomb-emperor"
+  },
   "landmarks": [
     {
       "category": "joseon-royal-tombs",
@@ -715,63 +719,6 @@
       "category": "joseon-royal-tombs",
       "variant": "ancient-royal-tomb",
       "hero": {
-        "id": "tomb-gyeongju-kimyusin",
-        "name": "경주 김유신묘",
-        "gu": "경북 경주시",
-        "lat": 35.845141,
-        "lon": 129.191472,
-        "h": 10.42,
-        "exclusionRadius": 25,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 66.95,
-      "meta": {
-        "id": "tomb-gyeongju-kimyusin",
-        "r": 29,
-        "far": false,
-        "near": 1600,
-        "pre": 320,
-        "ev": 640,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.22,
-        "glb": "models/heroes/shared-kr-ancient-royal-tomb.glb",
-        "ry": 0.34,
-        "scale": 1.02,
-        "coll": [
-          [
-            -10.4,
-            10.4,
-            -11.73,
-            7.65,
-            8.57
-          ],
-          [
-            -3.47,
-            3.47,
-            10.71,
-            14.79,
-            4.28
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.845141,
-        129.191472,
-        27,
-        "왕릉 경주 김유신묘"
-      ],
-      "i18n": {
-        "경주 김유신묘": "Gyeongju Tomb of General Kim Yu-sin",
-        "경북 경주시": "Gyeongju, Gyeongbuk"
-      }
-    },
-    {
-      "category": "joseon-royal-tombs",
-      "variant": "ancient-royal-tomb",
-      "hero": {
         "id": "tomb-gyeongju-munmu-igyeondae",
         "name": "경주 문무대왕릉 이견대 전망공원",
         "gu": "경북 경주시",
@@ -893,77 +840,6 @@
       ],
       "i18n": {
         "경주 흥덕왕릉": "Gyeongju Tomb of King Heungdeok",
-        "경북 경주시": "Gyeongju, Gyeongbuk"
-      }
-    },
-    {
-      "category": "joseon-royal-tombs",
-      "variant": "royal-tomb-emperor",
-      "hero": {
-        "id": "tomb-gyeongju-wonseong",
-        "name": "경주 원성왕릉 괘릉",
-        "gu": "경북 경주시",
-        "lat": 35.75879,
-        "lon": 129.320295,
-        "h": 11.68,
-        "exclusionRadius": 27,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 108.97,
-      "meta": {
-        "id": "tomb-gyeongju-wonseong",
-        "r": 34,
-        "far": false,
-        "near": 1700,
-        "pre": 340,
-        "ev": 680,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.28,
-        "glb": "models/heroes/shared-kr-royal-tomb-emperor.glb",
-        "ry": -0.14,
-        "scale": 1.04,
-        "coll": [
-          [
-            -9.57,
-            9.57,
-            -20.28,
-            -4.99,
-            9.15
-          ],
-          [
-            -8.94,
-            8.94,
-            1.04,
-            8.94,
-            9.78
-          ],
-          [
-            -12.9,
-            -8.74,
-            10.19,
-            18.51,
-            3.33
-          ],
-          [
-            8.74,
-            12.9,
-            10.19,
-            18.51,
-            3.33
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.75879,
-        129.320295,
-        29,
-        "왕릉 경주 원성왕릉 괘릉"
-      ],
-      "i18n": {
-        "경주 원성왕릉 괘릉": "Gyeongju Tomb of King Wonseong (Gwaereung)",
         "경북 경주시": "Gyeongju, Gyeongbuk"
       }
     },

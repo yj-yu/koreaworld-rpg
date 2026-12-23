@@ -1,18 +1,19 @@
 // Procedural generator for 3 reusable Korean coastal lighthouse archetype GLBs
-// and a declarative placement catalog across 24 real Korean coastal lighthouses.
+// and a declarative placement catalog across 23 real Korean coastal lighthouses.
 //
 // Builds:
 //   1. public/models/heroes/shared-kr-lighthouse-white.glb      (height ~18.5 m, ~45-75 KB, 2 draw calls)
 //   2. public/models/heroes/shared-kr-lighthouse-red.glb        (height ~13.5 m, ~35-65 KB, 2 draw calls)
 //   3. public/models/heroes/shared-kr-lighthouse-octagonal.glb  (height ~16.5 m, ~45-75 KB, 2 draw calls)
 //   4. contributions/assets/shared-kr-lighthouse-{white,red,octagonal}.json (CC-BY-SA-4.0)
-//   5. scripts/regional-landmarks/reusable/lighthouses.json     (24 real coastal sites)
+//   5. scripts/regional-landmarks/reusable/lighthouses.json     (23 real coastal sites)
 //
 // Run: TERRARIUM_CACHE=/tmp/terrarium_lighthouses node scripts/gen-reusable-kr-lighthouses.mjs
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withoutOwn } from './lib/own-models.mjs';
 import {
   BUCKET,
   PALETTE,
@@ -848,7 +849,7 @@ async function buildOctagonalLighthouse() {
 }
 
 // ============================================================================
-// 24 Real Korean Coastal Lighthouse Sites (East, South, West, Jeju, Ulleung, Dokdo)
+// 23 Real Korean Coastal Lighthouse Sites (East, South, West, Jeju, Ulleung, Dokdo)
 // ============================================================================
 const LIGHTHOUSE_SITES = [
   {
@@ -980,19 +981,6 @@ const LIGHTHOUSE_SITES = [
     ry: 0.15,
     scale: 0.96,
     exclusionRadius: 16,
-  },
-  {
-    id: 'yeosu-odongdo-lighthouse',
-    name: '여수 오동도 등대',
-    enName: 'Yeosu Odongdo Lighthouse',
-    gu: '전남 여수시',
-    enGu: 'Yeosu, Jeonnam',
-    lat: 34.74553,
-    lon: 127.76811,
-    variant: 'octagonal',
-    ry: 0.70,
-    scale: 1.10,
-    exclusionRadius: 17,
   },
   {
     id: 'mokpo-mokpogu-lighthouse',
@@ -1251,7 +1239,7 @@ async function main() {
     }
   }
 
-  // Step 4: Sample real Terrarium DEM elevation for all 24 coastal lighthouse sites.
+  // Step 4: Sample real Terrarium DEM elevation for all coastal lighthouse sites.
   const demVals = sampleDemPoints(siteXZ, DEM_CACHE_DIR);
   const combinedI18n = {};
   const landmarks = [];
@@ -1333,7 +1321,7 @@ async function main() {
     landmarks,
   };
   fs.mkdirSync(path.dirname(catalogPath), { recursive: true });
-  fs.writeFileSync(catalogPath, JSON.stringify(catalogDoc, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(catalogPath, JSON.stringify(withoutOwn(catalogDoc, catalogPath), null, 2) + '\n', 'utf8');
   console.log(`[LH-CAT] Wrote ${landmarks.length} lighthouse placements -> ${path.relative(REPO_ROOT, catalogPath)}`);
 }
 

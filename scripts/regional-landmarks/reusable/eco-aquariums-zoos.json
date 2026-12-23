@@ -49,6 +49,10 @@
       ]
     }
   ],
+  "own": {
+    "aqua-busan-haeundae": "marine-aquarium",
+    "eco-goseong-dinosaur": "eco-dome"
+  },
   "landmarks": [
     {
       "category": "eco-aquarium-zoo",
@@ -468,63 +472,6 @@
       "i18n": {
         "제주 성산 해양아쿠아리움": "Jeju Seongsan Marine Aquarium",
         "제주 서귀포시": "Seogwipo, Jeju"
-      }
-    },
-    {
-      "category": "eco-aquarium-zoo",
-      "variant": "marine-aquarium",
-      "hero": {
-        "id": "aqua-busan-haeundae",
-        "name": "부산 해운대 해양아쿠아리움 광장",
-        "gu": "부산 해운대구",
-        "lat": 35.15914,
-        "lon": 129.1647,
-        "h": 15.3,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 9,
-      "meta": {
-        "id": "aqua-busan-haeundae",
-        "r": 27,
-        "far": false,
-        "near": 1600,
-        "pre": 320,
-        "ev": 620,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.3,
-        "glb": "models/heroes/shared-kr-marine-aquarium.glb",
-        "ry": 0.35,
-        "scale": 1.02,
-        "coll": [
-          [
-            -16.83,
-            14.79,
-            -9.69,
-            5.61,
-            15.3
-          ],
-          [
-            11.22,
-            19.38,
-            -7.14,
-            3.06,
-            12.75
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.15914,
-        129.1647,
-        26,
-        "생태관 동물원 부산 해운대 해양아쿠아리움 광장"
-      ],
-      "i18n": {
-        "부산 해운대 해양아쿠아리움 광장": "Busan Haeundae Marine Aquarium Plaza",
-        "부산 해운대구": "Haeundae-gu, Busan"
       }
     },
     {
@@ -1079,70 +1026,6 @@
       "i18n": {
         "태백 고생대자연사박물관": "Taebaek Paleozoic Natural History Museum",
         "강원 태백시": "Taebaek, Gangwon"
-      }
-    },
-    {
-      "category": "eco-aquarium-zoo",
-      "variant": "eco-dome",
-      "hero": {
-        "id": "eco-goseong-dinosaur",
-        "name": "고성 공룡박물관",
-        "gu": "경남 고성군",
-        "lat": 34.90984,
-        "lon": 128.15396,
-        "h": 16.83,
-        "exclusionRadius": 24,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 14,
-      "meta": {
-        "id": "eco-goseong-dinosaur",
-        "r": 29,
-        "far": false,
-        "near": 1600,
-        "pre": 320,
-        "ev": 620,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.25,
-        "glb": "models/heroes/shared-kr-eco-dome.glb",
-        "ry": 0.5,
-        "scale": 1.02,
-        "coll": [
-          [
-            -16.32,
-            16.32,
-            -9.69,
-            6.63,
-            16.83
-          ],
-          [
-            -20.91,
-            -15.81,
-            -6.63,
-            4.59,
-            10.71
-          ],
-          [
-            15.81,
-            20.91,
-            -6.63,
-            4.59,
-            10.71
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        34.90984,
-        128.15396,
-        28,
-        "생태관 동물원 고성 공룡박물관"
-      ],
-      "i18n": {
-        "고성 공룡박물관": "Goseong Dinosaur Museum",
-        "경남 고성군": "Goseong, Gyeongnam"
       }
     },
     {

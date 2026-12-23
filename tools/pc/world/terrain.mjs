@@ -13,7 +13,7 @@ import { boundary } from '../../../public/app-ext/crossing.js';
 import { possible } from '../../../src/region-travel.js';
 import { createKoreaStreamer } from '../../../src/korea-stream.js';
 import { setHanRiverData } from '../../../src/hanriver.js';
-import { buildTerrainTileMesh, chunkTerrainOffsets, chunkTask, decodeSurfaceTile, sampleTri, settleBankTrees } from '../../../src/streamer.js';
+import { buildTerrainTileMesh, chunkTerrainOffsets, chunkTask, decodeSurfaceTile, lowTiles, sampleTri, settleBankTrees } from '../../../src/streamer.js';
 import { WORLD_STATIC } from '../../../scripts/lib/world-static.mjs';
 import '../../../scripts/lib/han-river.mjs';
 
@@ -157,7 +157,8 @@ export async function openMap() {
       const stripes=!entry && lod==='near' ? await kr.crossings(x,z) : null;
       const {nbBufs,hd}=await roadInputs(x,z,lod,!entry,neighbour);
       return chunkTask(manifest,kr,x,z,{key,lod,buffer:raw,demBuf,extraDemBufs,arch:undefined,
-        nbBufs,xw:lod==='near' ? crossingMarks(x,z,stripes) : undefined,hd});
+        nbBufs,xw:lod==='near' ? crossingMarks(x,z,stripes) : undefined,hd,
+        low:entry ? lowTiles([demBuf,...extraDemBufs],new Set(manifest.terrain.tiles)) : null});
     }
     let districts;
     async function buildings(tx,tz,close) {

@@ -1,0 +1,888 @@
+{
+ "cablecar-yeosu-marine": {
+  "why": "Dedicated GLB at real scale instead of the shared one. Boxes match the block, hall, mast and the low part of the outside stair. h stays 21.84. Existing ry -0.35 sends the ropes north-north-east towards Jasan Park, so it is kept.",
+  "meta": {
+   "glb": "models/heroes/cablecar-yeosu-marine.glb",
+   "scale": null,
+   "r": 26,
+   "coll": [
+    [-12.35, 12.35, -9.85, 11.35, 7.7],
+    [-8.4, 8.4, -11.4, 7.2, 15.6],
+    [-2.6, 2.6, -23, -17.8, 21.84],
+    [12.35, 14.4, -5.8, 2, 4]
+   ]
+  },
+  "hero": {}
+ },
+ "cave-jeju-manjanggul": {
+  "why": "Dedicated model at real scale, same pivot and bearing; ry -0.15 is kept (entrance 2 is described as facing south). The front court, pit and tube mouth stay walkable. The pivot lies on a mapped 18 x 57 m building, probably the visitor hall, which this hero replaces. English Wikipedia puts the cave at 33.5282, 126.7701, about 118 m west on ground with no mapped building. Moving there would bring the hall back, but the coordinate is rounded to a second and not confirmed as entrance 2, so no move is proposed.",
+  "meta": {
+   "glb": "models/heroes/cave-jeju-manjanggul.glb",
+   "scale": null,
+   "r": 25,
+   "yOff": -1.5,
+   "coll": [
+    [-13.5, -6.7, -11, 0.5, 4.4],
+    [8.7, 15.6, -11, -3.6, 4.4],
+    [8.7, 10.95, -3.6, 4, 4.7],
+    [-11.5, -3.9, -19, -11, 5.4],
+    [5.9, 13.5, -19, -11, 5.4],
+    [-3.9, 5.9, -20.5, -17.4, 4],
+    [-3.9, 5.9, -17.4, -11.4, 6, null, 4],
+    [-18.1, -8.7, 8.4, 14, 3.7],
+    [4.4, 7.4, 13.1, 13.5, 2.4],
+    [-7.5, -6.9, 6.4, 9, 1.1]
+   ]
+  },
+  "hero": {
+   "h": 12.5
+  }
+ },
+ "civic-gwangju-city-hall": {
+  "why": "h: 18 storeys are published, 38.76 m would be 2.1 m each; 76 m above ground is estimated from 5.5, 4.25 and 3.95 m storeys plus the crown. ry: the mapped outline (224 x 70 m) lies east-west, the model follows it vertex by vertex. That whole outline is already dropped by the 26 m centre circle, so the full-size model fills the gap; keep exclusionRadius 26. r covers the 224 m plan. The tree-clear circle of 28 m is too small for this plan.",
+  "meta": {
+   "glb": "models/heroes/civic-gwangju-city-hall.glb",
+   "scale": null,
+   "ry": 0,
+   "r": 125,
+   "near": 1800,
+   "coll": [
+    [-3.95, 101.55, -19.62, -2.92, 77.5, 0.1523],
+    [-61.95, -3.95, -19.62, -2.92, 25.1, 0.1523],
+    [-37.6, 91.6, 8.4, 28.2, 25.2],
+    [-37.6, 5, 2, 8.4, 21],
+    [5, 65.5, -6, 8.4, 21],
+    [65.5, 109.4, -9.5, 8.2, 11],
+    [-115.4, -64.2, -15.3, 35.4, 25.4]
+   ]
+  },
+  "hero": {
+   "h": 77.5
+  }
+ },
+ "fort-gochang-eupseong": {
+  "why": "Dedicated model at real scale, 12.89 m against h 12.9. The Encyclopedia of Korean Culture says the north gate faces the town, so the front (+Z) must face north: ry pi. ry 0 faced it south. The gate passage and the court inside the outer wall stay walkable through the gap on the model +X side; the curved wall uses the {pts, h} form that buildLandmarkFootprints already supports. The pivot appears to lie inside the fortress, south of where the north gate should be. No sourced gate coordinate was found, so no move is proposed.",
+  "meta": {
+   "glb": "models/heroes/fort-gochang-eupseong.glb",
+   "scale": null,
+   "ry": 3.1416,
+   "coll": [
+    [-21.6, -5.3, -2.2, 2.2, 6],
+    [5.3, 21.6, -2.2, 2.2, 6],
+    [-21.6, -5.3, -3.6, -2.2, 4.2],
+    [5.3, 21.6, -3.6, -2.2, 4.2],
+    [-4.6, -4.4, -2.7, 2.7, 5.3],
+    [4.4, 4.6, -2.7, 2.7, 5.3],
+    [-4.3, -1.8, -0.15, 0.15, 5.3],
+    [1.8, 4.3, -0.15, 0.15, 5.3],
+    {
+     "pts": [
+      [-13.45, 2.1],
+      [-12.97, 5.65],
+      [-10.27, 4.91],
+      [-10.65, 2.1]
+     ],
+     "h": 5.4
+    },
+    {
+     "pts": [
+      [-12.97, 5.65],
+      [-11.58, 8.95],
+      [-9.17, 7.52],
+      [-10.27, 4.91]
+     ],
+     "h": 5.4
+    },
+    {
+     "pts": [
+      [-11.58, 8.95],
+      [-9.36, 11.76],
+      [-7.41, 9.75],
+      [-9.17, 7.52]
+     ],
+     "h": 5.4
+    },
+    {
+     "pts": [
+      [-9.36, 11.76],
+      [-6.48, 13.89],
+      [-5.13, 11.43],
+      [-7.41, 9.75]
+     ],
+     "h": 5.4
+    },
+    {
+     "pts": [
+      [-6.48, 13.89],
+      [-3.14, 15.18],
+      [-2.49, 12.46],
+      [-5.13, 11.43]
+     ],
+     "h": 5.4
+    },
+    {
+     "pts": [
+      [-3.14, 15.18],
+      [0.42, 15.54],
+      [0.33, 12.74],
+      [-2.49, 12.46]
+     ],
+     "h": 5.4
+    },
+    {
+     "pts": [
+      [0.42, 15.54],
+      [3.95, 14.96],
+      [3.13, 12.28],
+      [0.33, 12.74]
+     ],
+     "h": 5.4
+    },
+    {
+     "pts": [
+      [3.95, 14.96],
+      [7.21, 13.46],
+      [5.71, 11.09],
+      [3.13, 12.28]
+     ],
+     "h": 5.4
+    },
+    {
+     "pts": [
+      [7.21, 13.46],
+      [9.95, 11.15],
+      [7.88, 9.27],
+      [5.71, 11.09]
+     ],
+     "h": 5.4
+    }
+   ]
+  },
+  "hero": {}
+ },
+ "gangjin-dasanchodang": {
+  "why": "The new house body is 10.5 x 4.7 m. The old box closed the yard and terrace edge. ry 0 is right: the encyclopedia says the house faces south.",
+  "meta": {
+   "coll": [
+    [-5.7, 5.7, -2.9, 2.7, 6.8]
+   ]
+  },
+  "hero": {}
+ },
+ "gimje-geumsansa-mireukjeon": {
+  "why": "h includes the 1.5 m buried by yOff. Position: the AKS heritage wiki map link gives 35.723163, 127.05389459, just south of the registered five-storey pagoda (35.723437, 127.053868) on the ordination platform. The present point is about 100 m south-west. Encyclopedia of Korean Culture puts the platform to the right of Mireukjeon; the platform is north, so the hall's own right is north if it faces west (inferred). If the position is applied, resample landmarkDemY (136.21 now) and run the conflict audit.",
+  "meta": {
+   "ry": -1.5708,
+   "coll": [
+    [-9.4, 9.4, -8.05, 8.05, 20.6]
+   ]
+  },
+  "hero": {
+   "h": 20.6,
+   "lat": 35.723163,
+   "lon": 127.053895
+  },
+  "demY": 146.8
+ },
+ "gunsan-old-customs-house": {
+  "why": "Dedicated model at real scale, 14.1 m to the turret finials. The mapped street blocks around the site run 33 degrees off east (an adjacent building edge runs from 18.3, 78.7 to 44.7, 95.9 m from the pivot), so ry -0.578 squares the house to the grid, front to the road on the south-southwest. The grid is measured; which of its four sides is the front is an estimate. A mapped 9 to 10 m building ring overlaps the pivot, so the coordinate itself may be tens of metres off. Not changed for lack of a source.",
+  "meta": {
+   "glb": "models/heroes/gunsan-old-customs-house.glb",
+   "scale": null,
+   "ry": -0.578,
+   "coll": [
+    [-11.12, 11.12, -5.3, 5.3, 8.3],
+    [-3.5, 3.5, 5.3, 6, 9.2],
+    [-2.4, -1.7, 6, 8.05, 5.7],
+    [1.7, 2.4, 6, 8.05, 5.7],
+    [-1.75, -1.45, -7.1, -6.8, 5],
+    [1.45, 1.75, -7.1, -6.8, 5]
+   ]
+  },
+  "hero": {}
+ },
+ "gurye-hwaeomsa-gakhwangjeon": {
+  "why": "Published plan: base 30.9 x 22.5 m, upper column heads 10.4 m above a 1 m base, so the old 22 x 15 m, 15.4 m box was too small. h includes the 1.5 m buried by yOff. Eave corners reach 20.1 m. Bearing (estimate, front to about 110 deg): Encyclopedia of Korean Culture places the hall west of Daeungjeon and at right angles to it, with the lantern and twin-pagoda court in front; the registered east pagoda lies 54 m east and 19 m south of the hall. That article also calls the hall west-facing, which would turn its back on the court. One collision box covers the base because the test requires a single box. Final bearing and centre follow the mapped hall outline (front 115 degrees) in the building tiles.",
+  "meta": {
+   "r": 20.5,
+   "ry": 1.134,
+   "coll": [
+    [-15.4, 15.4, -11.2, 11.2, 20.7]
+   ]
+  },
+  "hero": {
+   "h": 20.7,
+   "exclusionRadius": 20,
+   "lat": 35.25724,
+   "lon": 127.49722
+  },
+  "demY": 266.7
+ },
+ "gwangju-acc": {
+  "why": "ry: the mapped outlines of the centre's long halls run 30 degrees off east-west (vertices 32.4 m by 18.9 m), so 0.53 rad. coll: the plaza (x -24..8.5, z -8..11) and its street opening (x -8.7..8.7) are walkable now, one box closed them.",
+  "meta": {
+   "ry": 0.53,
+   "coll": [
+    [-38, 38, -26, -8, 9.6],
+    [-38, -24, -8, 13, 9.6],
+    [24, 38, -8, 13, 9.6],
+    [8.5, 24, -8, 13, 5.5],
+    [-38, -8.7, 13, 26, 6],
+    [8.7, 38, 13, 26, 6],
+    [-24, -9, 11, 13, 9.6],
+    [11, 20.6, -20.2, -12.6, 18]
+   ]
+  },
+  "hero": {},
+  "demY": 53.5
+ },
+ "gwangju-songjeong-station-ktx": {
+  "why": "The mapped tracks and platforms run 27 degrees east of north and the square lies east-south-east of them. With ry 0 the hall stood across the tracks and cut 40 m into the mapped platform outline; 1.1 rad faces the square and leaves the outline almost clear. One box, as tests/daegu-gwangju-ktx.mjs asserts.",
+  "meta": {
+   "ry": 1.1,
+   "coll": [
+    [-39.7, 39.7, -13, 12.6, 22]
+   ]
+  },
+  "hero": {},
+  "demY": 19.9
+ },
+ "hyanggyo-jeonju": {
+  "why": "The present point is on the river road east of the site, about 380 m from the school. The repo's OSM footprints show the whole school plan at 35.8127, 127.1571: a 12.5 x 9.4 m gate pavilion, 7 x 4.5 m inner gate, two side halls about 29 m long, a 14 x 11.5 m shrine, two 15.5 m dormitories and a 15.5 x 11.5 m lecture hall on one axis, which matches the shrine-in-front plan published by the Academy of Korean Studies. The Hanbyeongnu bus stops in public/korea lie just north of it on the main road. The GLB is built on that plan and on that ground, so it needs these coordinates: at the old point it would cross the road. Side walls step with the elevation tile. Coll tops are heights above landmarkDemY (model y minus 1.5); one box (upper floor of the gate pavilion) has a lower edge so people can walk under it; its null angle means the landmark bearing. If landmark-tree-clear.json has a circle for the old point, move it as well.",
+  "meta": {
+   "glb": "models/heroes/hyanggyo-jeonju.glb",
+   "scale": null,
+   "r": 68,
+   "ry": 0.062,
+   "yOff": -1.5,
+   "coll": [
+    [-28, -20.8, -0.5, 28.5, 3.9],
+    [20.8, 28, -0.5, 28.5, 4.1],
+    [-26, -19.2, -43.75, -28.25, 8.3],
+    [21.9, 28.5, -40.75, -25.25, 5.4],
+    [-9.4, 9.4, -17.1, 0.8, 2.98],
+    [-6.45, 6.45, -16.3, -5.5, 3.73],
+    [-5.35, 5.35, -15.2, -9.3, 9.23],
+    [-5.55, -4.85, -7.15, -6.45, 7.23],
+    [-2.2, -1.5, -7.15, -6.45, 7.23],
+    [1.5, 2.2, -7.15, -6.45, 7.23],
+    [4.85, 5.55, -7.15, -6.45, 7.23],
+    [-6.95, -5.05, 0.8, 1.3, 2.64],
+    [-6.95, -5.05, 1.3, 1.8, 2.3],
+    [-6.95, -5.05, 1.8, 2.3, 1.96],
+    [5.05, 6.95, 0.8, 1.3, 2.64],
+    [5.05, 6.95, 1.3, 1.8, 2.3],
+    [5.05, 6.95, 1.8, 2.3, 1.96],
+    [-7.25, 7.25, -56.2, -45.6, 5.45],
+    [-6.45, 6.45, -55.4, -46.6, 10.85],
+    [-3.45, -1.75, -45.6, -45.1, 5.13],
+    [-3.45, -1.75, -45.1, -44.6, 4.81],
+    [-3.45, -1.75, -44.6, -44.1, 4.49],
+    [1.75, 3.45, -45.6, -45.1, 5.13],
+    [1.75, 3.45, -45.1, -44.6, 4.81],
+    [1.75, 3.45, -44.6, -44.1, 4.49],
+    [-3.7, 3.7, 39.3, 42.7, 0.43],
+    [-3.2, -1.1, 40.8, 41.2, 3.9],
+    [1.1, 3.2, 40.8, 41.2, 3.9],
+    [-5.3, -4.6, 50.25, 50.95, 3.1],
+    [-5.3, -4.6, 53.65, 54.35, 3.1],
+    [-5.3, -4.6, 57.05, 57.75, 3.1],
+    [-2.15, -1.45, 50.25, 50.95, 3.1],
+    [-2.15, -1.45, 53.65, 54.35, 3.1],
+    [-2.15, -1.45, 57.05, 57.75, 3.1],
+    [1.45, 2.15, 50.25, 50.95, 3.1],
+    [1.45, 2.15, 53.65, 54.35, 3.1],
+    [1.45, 2.15, 57.05, 57.75, 3.1],
+    [4.6, 5.3, 50.25, 50.95, 3.1],
+    [4.6, 5.3, 53.65, 54.35, 3.1],
+    [4.6, 5.3, 57.05, 57.75, 3.1],
+    [-5.5, 5.5, 50.1, 57.9, 7.6, null, 2.8],
+    [-29.9, -29.3, 40, 54, 2.1],
+    [-29.9, -29.3, 20, 40, 1.91],
+    [-29.9, -29.3, 0, 20, 2.68],
+    [-29.9, -29.3, -20, 0, 5.14],
+    [-29.9, -29.3, -40, -20, 7.76],
+    [-29.9, -29.3, -59, -40, 9.63],
+    [29.3, 29.9, 40, 54, 2.14],
+    [29.3, 29.9, 20, 40, 2.26],
+    [29.3, 29.9, 0, 20, 2.98],
+    [29.3, 29.9, -20, 0, 3.31],
+    [29.3, 29.9, -40, -20, 4.67],
+    [29.3, 29.9, -59, -40, 6.63],
+    [-29.6, -5.9, 53.7, 54.3, 2.1],
+    [5.9, 29.6, 53.7, 54.3, 2.1],
+    [-29.2, -3.9, 40.7, 41.3, 2.3],
+    [3.9, 29.2, 40.7, 41.3, 2.3],
+    [-29.2, -14.6, -22.3, -21.7, 5.3],
+    [-11.6, 0, -22.3, -21.7, 5],
+    [0, 11.6, -22.3, -21.7, 4.5],
+    [14.6, 29.2, -22.3, -21.7, 3.7],
+    [-29.6, -10, -59.3, -58.7, 9.5],
+    [-10, 10, -59.3, -58.7, 7.2],
+    [10, 29.6, -59.3, -58.7, 6.6]
+   ]
+  },
+  "hero": {
+   "lat": 35.812692,
+   "lon": 127.157142,
+   "h": 15.02,
+   "exclusionRadius": 68,
+   "exclusionPoly": [
+    [35.812135, 127.156839],
+    [35.812169, 127.157529],
+    [35.813249, 127.157445],
+    [35.813215, 127.156755]
+   ]
+  },
+  "demY": 49.7
+ },
+ "iksan-nabawi-cathedral": {
+  "why": "Dedicated model at real scale. The old 26.79 m came from scaling a shared cathedral, not from this church. 20.05 m to the cross is an estimate from tower proportions. Side galleries stay walkable. No building is mapped near the pivot, so bearing and coordinate are unchanged and unconfirmed.",
+  "meta": {
+   "glb": "models/heroes/iksan-nabawi-cathedral.glb",
+   "scale": null,
+   "coll": [
+    [-4.85, 4.85, -17.7, 11.7, 9.6],
+    [-6.36, -4.85, 11.3, 11.75, 5],
+    [4.85, 6.36, 11.3, 11.75, 5],
+    [-6.36, -4.85, -17.8, -17.4, 5],
+    [4.85, 6.36, -17.8, -17.4, 5],
+    [-2.7, 2.7, 11.7, 16.1, 14.1]
+   ]
+  },
+  "hero": {
+   "h": 20.05
+  }
+ },
+ "jeju-airport-terminal": {
+  "why": "The old box also closed the covered kerb (z 20.4 to 30) and the apron eave. The facade now stands at z = 20.4 (recessed arrivals glass at 19), so the box ends there and people can walk the kerb. The deck columns at z = 26.3 (r .42, every 18 m) carry no box. Bearing and height unchanged.",
+  "meta": {
+   "coll": [
+    [-76, 76, -21, 20.4, 24]
+   ]
+  },
+  "hero": {}
+ },
+ "jeju-dongmun-market": {
+  "why": "Dedicated GLB at real scale. The 7.4 m aisle stays open. Bearing: the long edges of the two OSM Dongmun market blocks either side of the pivot (relation 20998698, data/osm-jeju-dongmun-chilseong.json) run 10 to 13 degrees off the old yaw .56, so the aisle turns to .354 to lie parallel. Which end faces out is not confirmed and stays as before.",
+  "meta": {
+   "glb": "models/heroes/jeju-dongmun-market.glb",
+   "scale": null,
+   "ry": 0.354,
+   "r": 14,
+   "coll": [
+    [-9, -3.7, -9.85, 5.35, 7.8],
+    [3.7, 9, -9.85, 5.35, 7.8],
+    [-5.2, -3.7, 5.4, 6.8, 8],
+    [3.7, 5.2, 5.4, 6.8, 8],
+    [-6.85, -5.85, 6.05, 7.05, 3.3],
+    [5.85, 6.85, 6.05, 7.05, 3.3]
+   ]
+  },
+  "hero": {
+   "h": 9.45
+  }
+ },
+ "jeju-samseonghyeol": {
+  "why": "The model now holds the shrine behind the walled hollow with the three holes, not one 15 x 11 m block. Boxes follow the shrine podium, the round inner wall (12 chords), the rear outer wall (10 chords), the closed front rail and six trunks, so the grounds between them can be walked. The angle is the box's own yaw about the pivot. ry stays 0 and h stays 9.2.",
+  "meta": {
+   "coll": [
+    [-4.95, 4.95, -9.55, -3.35, 9.2],
+    [0.68, 3.49, 9.65, 10.15, 2.5, -0.454],
+    [2.44, 5.25, 8.17, 8.67, 2.5, -0.942],
+    [3.3, 6.11, 6.04, 6.54, 2.5, -1.431],
+    [3.06, 5.87, 3.75, 4.25, 2.5, -1.92],
+    [1.78, 4.58, 1.85, 2.35, 2.5, -2.409],
+    [-0.25, 2.55, 0.77, 1.27, 2.5, -2.897],
+    [-2.55, 0.25, 0.77, 1.27, 2.5, 2.897],
+    [-4.58, -1.78, 1.85, 2.35, 2.5, 2.409],
+    [-5.87, -3.06, 3.75, 4.25, 2.5, 1.92],
+    [-6.11, -3.3, 6.04, 6.54, 2.5, 1.431],
+    [-5.25, -2.44, 8.17, 8.67, 2.5, 0.942],
+    [-3.49, -0.68, 9.65, 10.15, 2.5, 0.454],
+    [-2.19, 2.19, 11.85, 12.45, 2.8, -1.539],
+    [-2.19, 2.19, 11.85, 12.45, 2.8, -1.895],
+    [-2.19, 2.19, 11.85, 12.45, 2.8, -2.251],
+    [-2.19, 2.19, 11.85, 12.45, 2.8, -2.608],
+    [-2.19, 2.19, 11.85, 12.45, 2.8, -2.964],
+    [-2.19, 2.19, 11.85, 12.45, 2.8, 2.964],
+    [-2.19, 2.19, 11.85, 12.45, 2.8, 2.608],
+    [-2.19, 2.19, 11.85, 12.45, 2.8, 2.251],
+    [-2.19, 2.19, 11.85, 12.45, 2.8, 1.895],
+    [-2.19, 2.19, 11.85, 12.45, 2.8, 1.539],
+    [-1.6, 1.6, 10.3, 10.75, 2.6],
+    [-9.65, -8.55, -0.35, 0.75, 6],
+    [-9.35, -8.45, 5.45, 6.35, 6],
+    [-9.15, -8.25, -6.05, -5.15, 6],
+    [8.55, 9.65, -0.35, 0.75, 6],
+    [8.45, 9.35, 5.45, 6.35, 6],
+    [8.25, 9.15, -6.05, -5.15, 6]
+   ]
+  },
+  "hero": {}
+ },
+ "jeju-worldcup-stadium": {
+  "why": "Dedicated model at real plan size. The mapped stadium (a covered crescent 110 m west of the pivot and a straight stand 90 m to the east, north-south pitch) is in the regional building tiles around 33.2462, 126.5094. With the shared 94 m bowl it stays standing around the hero, so the exclusion must follow the full outline, and the tree-clear circle must grow from 78 to 125 m. ry -1.5708 turns model +Z to the west, where the mapped crescent stands. h: published height 48.5 m above the ground at y = 7, plus the buried base (tips drawn at 55.1). yOff -7 buries a skirt because the overview terrain falls about 12 m from north to south across the site; the pitch lies 4.6 m above pivot ground so the uphill grass does not cover it. If the live zoom 14 terrain is flatter, or contains the real 14 m pit, check once in the game. coll closes the stand and pitch as solid terraces.",
+  "meta": {
+   "glb": "models/heroes/jeju-worldcup-stadium.glb",
+   "scale": null,
+   "ry": -1.5708,
+   "r": 122,
+   "near": 2200,
+   "yOff": -7,
+   "coll": [
+    [-100, -80, 15, 40.9, 21.3],
+    [-80, -55, 15, 85.9, 22.8],
+    [-55, -28, 67.7, 101.7, 22.8],
+    [-28, 0, 71.5, 108.1, 22.8],
+    [0, 28, 71.5, 108.1, 22.8],
+    [28, 55, 67.7, 101.7, 22.8],
+    [55, 80, 15, 85.9, 22.8],
+    [80, 100, 15, 40.9, 21.3],
+    [-60.5, 60.5, -56, 26, 4.6],
+    [-60.5, 60.5, 26, 55, 10.5],
+    [-60.5, 60.5, -90, -56, 11.5],
+    [-88, -60.5, -74, 20, 9.5],
+    [60.5, 88, -74, 20, 9.5],
+    [-103.5, -99.7, 44, 47.8, 42.6],
+    [-72.5, -68.7, 84.8, 88.6, 45.6],
+    [-27.2, -23.4, 107.5, 111.3, 47.6],
+    [23.4, 27.2, 107.5, 111.3, 47.6],
+    [68.7, 72.5, 84.8, 88.6, 45.6],
+    [99.7, 103.5, 44, 47.8, 42.6]
+   ]
+  },
+  "hero": {
+   "h": 55.1,
+   "exclusionRadius": 125,
+   "exclusionOutline": [
+    [105, 0],
+    [101.4, 45.7],
+    [94.6, 67.9],
+    [84.5, 83.6],
+    [70.8, 94.5],
+    [52, 101.3],
+    [15, 107.6],
+    [-18.6, 107.2],
+    [-54.1, 97.5],
+    [-79, 81.4],
+    [-97.6, 59.8],
+    [-109.1, 33.3],
+    [-113, 0],
+    [-109.1, -33.3],
+    [-97.6, -59.8],
+    [-79, -81.4],
+    [-54.1, -97.5],
+    [-18.6, -107.2],
+    [15, -107.6],
+    [52, -101.3],
+    [70.8, -94.5],
+    [84.5, -83.6],
+    [94.6, -67.9],
+    [101.4, -45.7]
+   ]
+  }
+ },
+ "jeonju-nambu-market": {
+  "why": "The present point lies south of the Jeonju stream, on the wrong bank. The repo's OSM footprints show the market as six large blocks with two crossing lanes between the stream and Pungnammun; public/props/market-arcades.js and public/journey/night-market.js already use 35.8124, 127.1468 for the same market. The proposed point is the north mouth of the main lane (about 8.5 to 10 m wide between blocks), facing the street towards Pungnammun; -2.935 rad is the lane direction. Coll leaves the lane open either side of the carts. Coll tops are heights above landmarkDemY (model y minus 1). A tree-clear circle for the old point should move too.",
+  "meta": {
+   "glb": "models/heroes/jeonju-nambu-market.glb",
+   "scale": null,
+   "r": 15,
+   "ry": -2.935,
+   "yOff": -1,
+   "coll": [
+    [-8.8, -3, -10.2, 10, 7.2],
+    [-3, -2.38, -10.2, 9.9, 0.8],
+    [2.38, 3, -10.2, 2, 0.8],
+    [3, 8.8, -10.2, 6.25, 3.55],
+    [4.7, 8.8, -10.2, 6.25, 7.2],
+    [8.5, 8.8, 6.25, 10, 6.7],
+    [3.05, 3.4, 9.68, 10, 6.4],
+    [3.4, 8.5, 9.8, 10, 1],
+    [2.85, 3.73, 6.25, 9.65, 0.58],
+    [3.73, 4.62, 6.25, 9.65, 1.17],
+    [4.62, 5.5, 6.25, 9.65, 1.75],
+    [5.5, 6.38, 6.25, 9.65, 2.33],
+    [6.38, 7.27, 6.25, 9.65, 2.92],
+    [7.27, 8.5, 6.25, 9.65, 3.5],
+    [-3.55, -2.95, 10.25, 10.85, 6],
+    [2.95, 3.55, 10.25, 10.85, 6],
+    [-0.7, 0.7, 5.02, 7.18, 1.3],
+    [-0.7, 0.7, 0.82, 2.98, 1.3],
+    [-0.7, 0.7, -3.38, -1.22, 1.3],
+    [-0.7, 0.7, -7.58, -5.42, 1.3]
+   ]
+  },
+  "hero": {
+   "lat": 35.813053,
+   "lon": 127.146681,
+   "h": 10,
+   "exclusionRadius": 13
+  },
+  "demY": 47.95
+ },
+ "jeonju-station-hanok": {
+  "why": "Bearing: the repo's own OSM building outline at this point (public/korea packs, scripts/palaces/dump-korea-buildings.mjs) is an 81 m building with a stepped front facing west-south-west, towards the forecourt; rotating it by -1.054 rad lines it up with the model (hall, two wings, porch) within 0.5 m, tracks lie behind. Present ry 0 leaves it 60 degrees off. Coordinates stay. landmarkDemY: the table has 36 but the elevation tile gives 52.0 to 54.0 m over the footprint (tools: scripts/palaces/sample-dem.mjs), so the station would sit about 17 m underground: propose 53.2. Coll tops are heights above landmarkDemY (model y minus 1.5).",
+  "meta": {
+   "r": 55,
+   "ry": -1.054,
+   "coll": [
+    [-44.45, 38.45, -13.3, 4.05, 0.45],
+    [-24.4, 18.4, 4, 9.8, 0.45],
+    [-13.2, 7.2, 9.8, 16.8, 0.45],
+    [-23.4, 17.4, -12.7, 8.6, 17.3],
+    [-43.45, -23.4, -12.7, 2.55, 7.5],
+    [17.4, 37.45, -12.7, 2.55, 7.5],
+    [-11.98, -10.98, 13.65, 14.65, 4.1],
+    [-7.74, -6.74, 13.65, 14.65, 4.1],
+    [-3.5, -2.5, 13.65, 14.65, 4.1],
+    [0.74, 1.74, 13.65, 14.65, 4.1],
+    [4.98, 5.98, 13.65, 14.65, 4.1],
+    [-22.8, -15.6, 11.2, 13.8, 0.5],
+    [9.6, 16.8, 11.2, 13.8, 0.5],
+    [-3, 37.1, -26.4, -15.2, 13.5],
+    [2, 9, -15.2, -12.7, 4],
+    [-42.8, -2.6, -27.65, -13.55, 3]
+   ]
+  },
+  "hero": {},
+  "demY": 54
+ },
+ "mokpo-cablecar-north": {
+  "why": "The present point is about 500 m off, on a slope at 66.31 m (sampleDemPoints), while landmarkDemY says 5, so the station is buried. The building tile m_-4_19.bin has a 55 x 48 m building at the proposed point with two shop records named for the Bukhang branch, and ktriptips.com centres its map there. ry follows the long front edge of that outline (faces south-south-east, towards the Yudal station). h 22.4 is the top of the estimated first tower; the hall itself is about 15.5 m above ground against 14.5 m recorded. tests/mokpo-andong-landmarks.mjs pins h 28 and one collision box, so both must change with this.",
+  "meta": {
+   "r": 36,
+   "ry": 0.416,
+   "coll": [
+    [-28.9, -16.2, -11.6, 13.9, 10.5],
+    [-16.2, 16.7, -18, 17.6, 16.5],
+    [-0.2, 16.2, 17.6, 22.3, 10.5],
+    [-8.3, 16.7, -21.5, -18, 10.5],
+    [7.1, 8.9, 28.4, 30.2, 22]
+   ]
+  },
+  "hero": {
+   "lat": 34.799416,
+   "lon": 126.370053,
+   "h": 22.4
+  },
+  "demY": 29.19
+ },
+ "station-city-mokpo": {
+  "why": "The building tile m_-4_19.bin holds the real outline at this pivot: a 45 m front facing the plaza and Yeongsan-ro to the west, with the tracks to the east. The present ry 0.3 turns the front to the south. The outline is longer than the old shared model, so r grows to 68. exclusionRadius can stay 24: the replaced footprint contains the pivot. That tile records 18.5 m for the height; the two-storey source does not support it, so about 13.7 m is kept as an estimate.",
+  "meta": {
+   "glb": "models/heroes/station-city-mokpo.glb",
+   "scale": null,
+   "r": 68,
+   "ry": -1.8266,
+   "coll": [
+    [-15.1, 29.8, 7.3, 31.5, 13.7],
+    [-15.1, 3.1, 1.6, 7.3, 12.1],
+    [-36.6, 3.1, -12.3, 1.6, 8],
+    [29.8, 54.3, 7.2, 19.1, 7.8],
+    [-0.2, 14.9, 31.5, 33.4, 13.7],
+    [-36.4, -35.9, -59.9, -12.3, 5.2],
+    [-29.5, -29, -59.9, -12.3, 5.2]
+   ]
+  },
+  "hero": {
+   "h": 13.73
+  }
+ },
+ "station-ktx-yeosu-expo": {
+  "why": "Dedicated GLB at real scale. public/korea/rw_4_19.json: every track ends about 40 m north of the pivot and runs at 0.2 rad to north, and the mapped footprint in public/korea/m_4_19.bin has its long south edge at 0.19 rad, so the front faces south at ry -0.2 (was 0.55). r 41 keeps the 50 m gap to yeosu-sky-tower (116 m - 25 - 41).",
+  "meta": {
+   "glb": "models/heroes/station-ktx-yeosu-expo.glb",
+   "scale": null,
+   "r": 41,
+   "ry": -0.2,
+   "coll": [
+    [-33.1, 28, -15.1, -0.8, 15],
+    [28, 31.1, -15.1, -3, 13.5],
+    [-33.1, -30, -0.8, 2.6, 14],
+    [-30, -11, -0.8, 6.7, 17],
+    [-28.6, -26.4, 9, 10.2, 14],
+    [-20.6, -18.4, 14, 15.2, 14],
+    [-13.9, -11.7, 8.8, 10, 14]
+   ]
+  },
+  "hero": {}
+ },
+ "suncheon-dream-bridge": {
+  "why": "The present point is about 230 m west of the river. The repo land cover (public/korea/lc) has Dongcheon water, 130 m wide, on the straight 306 m, 5.2 m wide garden path in the road pack (from 223,132 to 509,23 m east/south of the old pivot), which is the only path over the river here. The model is centred on that path with its bearing. landmarkDemY must be sampled again at the new point. h falls from 14 to 8.2 because the invented raised hall over the middle is gone; tests/suncheon-wonju-landmarks.mjs expects 8.2, so apply both together. exclusionRadius stays 62.",
+  "meta": {
+   "r": 108,
+   "ry": 0.364,
+   "coll": [
+    [-87.5, 87.5, -3.75, -3.55, 6.65, null, 3.2],
+    [-87.5, 87.5, 3.55, 3.75, 6.65, null, 3.2],
+    [-74.3, -71.7, -3.1, 3.1, 2.5],
+    [-45.1, -42.5, -3.1, 3.1, 2.5],
+    [-15.9, -13.3, -3.1, 3.1, 2.5],
+    [13.3, 15.9, -3.1, 3.1, 2.5],
+    [42.5, 45.1, -3.1, 3.1, 2.5],
+    [71.7, 74.3, -3.1, 3.1, 2.5]
+   ],
+   "plat": [
+    {
+     "pts": [
+      [-83.027, 27.844],
+      [80.499, -34.479],
+      [83.027, -27.844],
+      [-80.499, 34.479]
+     ],
+     "h": 3.4
+    },
+    {
+     "pts": [
+      [80.517, -34.432],
+      [99.205, -41.555],
+      [101.698, -35.014],
+      [83.01, -27.891]
+     ],
+     "slope": [18.144, 0.060008, 0, -0.157452, 0]
+    },
+    {
+     "pts": [
+      [-101.698, 35.014],
+      [-83.01, 27.891],
+      [-80.517, 34.432],
+      [-99.205, 41.555]
+     ],
+     "slope": [18.144, -0.060008, 0, 0.157452, 0]
+    }
+   ]
+  },
+  "hero": {
+   "lat": 34.927683,
+   "lon": 127.503227,
+   "h": 8.2
+  },
+  "demY": 7.6
+ },
+ "suncheon-naganeupseong-gate": {
+  "why": "The model now has the wall, the square barbican and an open passage 3 m wide, so the single 17 x 10.5 m block would close the gate. Radius grows to the wall ends (15.7 m). coll.length is no longer 1; the test accepts that.",
+  "meta": {
+   "r": 16,
+   "coll": [
+    [-13.4, -4.45, -8, -3.4, 3.9],
+    [4.45, 13.4, -8, -3.4, 3.9],
+    [-10.4, -7.2, -3.4, 10.4, 3.9],
+    [-7.2, 6.2, 7.3, 10.4, 3.9],
+    [7.2, 10.4, -3.4, 3.1, 3.9],
+    [-10.5, 6.2, 9.7, 10.5, 5.05],
+    [-10.5, -9.7, -3.4, 9.7, 5.05],
+    [9.7, 10.5, -3.4, 3.1, 5.05],
+    [-13.4, -10.4, -4.05, -3.3, 5.05],
+    [10.4, 13.4, -4.05, -3.3, 5.05],
+    [-4.45, -1.5, -8.3, -3.1, 3.9],
+    [1.5, 4.45, -8.3, -3.1, 3.9]
+   ],
+   "plat": [
+    {
+     "pts": [
+      [-4.6, -8.65],
+      [4.6, -8.65],
+      [4.6, -2.75],
+      [-4.6, -2.75]
+     ],
+     "h": 3.95
+    },
+    {
+     "pts": [
+      [-13.4, -8],
+      [-4.45, -8],
+      [-4.45, -3.4],
+      [-13.4, -3.4]
+     ],
+     "h": 3.9
+    },
+    {
+     "pts": [
+      [4.45, -8],
+      [13.4, -8],
+      [13.4, -3.4],
+      [4.45, -3.4]
+     ],
+     "h": 3.9
+    },
+    {
+     "pts": [
+      [-10.4, -3.4],
+      [-7.2, -3.4],
+      [-7.2, 10.4],
+      [-10.4, 10.4]
+     ],
+     "h": 3.9
+    },
+    {
+     "pts": [
+      [-7.2, 7.3],
+      [6.2, 7.3],
+      [6.2, 10.4],
+      [-7.2, 10.4]
+     ],
+     "h": 3.9
+    },
+    {
+     "pts": [
+      [7.2, -3.4],
+      [10.4, -3.4],
+      [10.4, 3.1],
+      [7.2, 3.1]
+     ],
+     "h": 3.9
+    },
+    {
+     "pts": [
+      [-10.6, -9.7],
+      [-5.92, -9.7],
+      [-5.92, -8],
+      [-10.6, -8]
+     ],
+     "slope": [0.15, 0, 0, -0.8333, 5.92]
+    },
+    {
+     "pts": [
+      [5.92, -9.7],
+      [10.6, -9.7],
+      [10.6, -8],
+      [5.92, -8]
+     ],
+     "slope": [0.15, 0, 0, 0.8333, -5.92]
+    },
+    {
+     "pts": [
+      [-12.4, -9.7],
+      [-10.6, -9.7],
+      [-10.6, -8],
+      [-12.4, -8]
+     ],
+     "h": 3.9
+    },
+    {
+     "pts": [
+      [10.6, -9.7],
+      [12.4, -9.7],
+      [12.4, -8],
+      [10.6, -8]
+     ],
+     "h": 3.9
+    }
+   ]
+  },
+  "hero": {
+   "exclusionRadius": 16
+  }
+ },
+ "suncheon-songgwangsa-daeungbojeon": {
+  "why": "Notched-corner plan as two crossing blocks, with a walkable terrace and stairs. The old 24 x 16 m block filled the notches.",
+  "meta": {
+   "coll": [
+    [-12, 12, -6, 6, 11.7],
+    [-8.6, 8.6, -8, 8, 11.7]
+   ],
+   "plat": [
+    {
+     "pts": [
+      [-13.9, -7.8],
+      [13.9, -7.8],
+      [13.9, 7.8],
+      [-13.9, 7.8]
+     ],
+     "h": 1.2
+    },
+    {
+     "pts": [
+      [-10.4, -9.8],
+      [10.4, -9.8],
+      [10.4, 9.8],
+      [-10.4, 9.8]
+     ],
+     "h": 1.2
+    },
+    {
+     "pts": [
+      [-3.2, 9.8],
+      [3.2, 9.8],
+      [3.2, 11.9],
+      [-3.2, 11.9]
+     ],
+     "slope": [1.2, -0.571, -9.8]
+    },
+    {
+     "pts": [
+      [-8.8, 9.8],
+      [-6.6, 9.8],
+      [-6.6, 11.9],
+      [-8.8, 11.9]
+     ],
+     "slope": [1.2, -0.571, -9.8]
+    },
+    {
+     "pts": [
+      [6.6, 9.8],
+      [8.8, 9.8],
+      [8.8, 11.9],
+      [6.6, 11.9]
+     ],
+     "slope": [1.2, -0.571, -9.8]
+    },
+    {
+     "pts": [
+      [-16, -1.2],
+      [-13.9, -1.2],
+      [-13.9, 1.2],
+      [-16, 1.2]
+     ],
+     "slope": [1.2, 0, 0, 0.571, 13.9]
+    },
+    {
+     "pts": [
+      [13.9, -1.2],
+      [16, -1.2],
+      [16, 1.2],
+      [13.9, 1.2]
+     ],
+     "slope": [1.2, 0, 0, -0.571, -13.9]
+    }
+   ]
+  },
+  "hero": {}
+ },
+ "waterfall-seogwipo-cheonjiyeon": {
+  "why": "Dedicated model with the 22 x 12 m fall itself instead of a generic pavilion deck. Same pivot and bearing. No mapped building stands within 90 m. h grows from 10.7 to 30.2 (cliff 22 m, trees and buried base). yOff -1.1 instead of -1.5 keeps the pool and stream just above uneven ground. The present name says entrance; it could drop that word now that the fall is shown.",
+  "meta": {
+   "glb": "models/heroes/waterfall-seogwipo-cheonjiyeon.glb",
+   "scale": null,
+   "r": 28,
+   "near": 1500,
+   "yOff": -1.1,
+   "coll": [
+    [-6.4, 6.4, -23, -12.2, 21.8],
+    [-15, -6.4, -20, -9.5, 21],
+    [6.4, 15, -20, -9.5, 21],
+    [-19.5, -11.6, -9.5, -2.5, 12.5],
+    [11.6, 19.5, -9.5, -2.5, 12.5],
+    [-19, -13, -2.5, 3.5, 5],
+    [13, 19, -2.5, 3.5, 5],
+    [-12.3, -9.7, 15.1, 15.5, 2.4],
+    [-15.8, -15.2, 6.8, 13.4, 1.1]
+   ]
+  },
+  "hero": {
+   "h": 30.2,
+   "exclusionRadius": 24
+  }
+ },
+ "yeosu-expo-big-o": {
+  "why": "The old box was a solid 44 x 14 x 47 m block through the open ring. Only the pile deck is solid at walking height.",
+  "meta": {
+   "coll": [
+    [-15.7, 15.7, -6.3, 6.3, 5.4]
+   ]
+  },
+  "hero": {}
+ }
+}

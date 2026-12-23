@@ -42,8 +42,8 @@ const lk = waveLake(SH.lake[1]), hn = waveHan(SH.hanWater.f);
 assert.match(lk, /uniform float uWave,uIce;/); assert.match(lk, /g\.x\*\.44\*uWave/);
 assert.match(hn, /^uniform float uWave;/); assert.match(hn, /g\.x\*\.16\*uWave/);
 assert.match(src, /uWave: SWAY_U\.uWave/); assert.match(src, /waveLake\(SH\.lake\[1\]\)/);
-const hr = fs.readFileSync(new URL('../src/hanriver.js', import.meta.url), 'utf8');
-assert.match(hr, /uWave: SWAY_U\.uWave/); assert.match(hr, /waveHan\(_hanWater\.f\)/);
+const hr = fs.readFileSync(new URL('../public/app-ext/han-river.js', import.meta.url), 'utf8');
+assert.match(hr, /uWave: SWAY_U\.uWave/); assert.match(hr, /waveHan\(H\._hanWater\.f\)/);
 // 8. 나무 위 눈: 바닥과 같은 uSnow. 눈이 없으면 셰이더가 통째로 건너뛰고(마른 날 그림 표본도 안 읽음), 가지 바로 위 화소에만 흰 줄, 잎은 윗면에 덩어리
 assert.match(src, /uSnow: _px\.uSnow/); assert.match(src, /\['color_fragment', SNOW_F \+ \(bl \? BLOOM_F : ''\)\]/); assert.match(src, /SWAY_GLSL \+ '\\n' \+ SNOW_V/);
 assert.match(SNOW_V, /instanceMatrix\)\*objectNormal/);

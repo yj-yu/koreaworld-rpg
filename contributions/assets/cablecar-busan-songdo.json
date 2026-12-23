@@ -1,0 +1,19 @@
+{
+  "id": "cablecar-busan-songdo",
+  "kind": "landmark",
+  "name": "Busan Songdo Marine Cablecar (부산 송도 해상케이블카)",
+  "files": [
+    "models/heroes/cablecar-busan-songdo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.023659,
+    35.076634
+  ],
+  "notes": "Bent bar plan and 22 m height from the OpenStreetMap footprint (ODbL) at the bay end of the line; the south end opens to the ropeway. Line opened in 2017 with 39 cabins per https://www.segye.com/newsView/20170705002888. Floor split, windows, roof curve, first support, cabins and colours are estimated."
+}

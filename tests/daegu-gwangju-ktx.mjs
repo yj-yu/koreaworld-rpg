@@ -39,12 +39,8 @@ async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes }) {
   return { id, triangles, bytes: glb.length };
 }
 
-const dongdaegu = await checkRegional({
-  id: 'dongdaegu-station-ktx', name: '동대구역 KTX 역사', enName: 'Dongdaegu Station KTX',
-  gu: '대구 동구', h: 26, maxTris: 2500, maxBytes: 35000
-});
 const gwangju = await checkRegional({
   id: 'gwangju-songjeong-station-ktx', name: '광주송정역 KTX 역사', enName: 'Gwangju Songjeong Station KTX',
-  gu: '광주 광산구', h: 22, maxTris: 2500, maxBytes: 35000
+  gu: '광주 광산구', h: 22, maxTris: 11500, maxBytes: 430000
 });
-console.log('[PASS] Regional KTX station landmarks (Dongdaegu Station KTX, Gwangju Songjeong Station KTX)', dongdaegu, gwangju);
+console.log('[PASS] Regional KTX station landmarks (Gwangju Songjeong Station KTX)', gwangju);

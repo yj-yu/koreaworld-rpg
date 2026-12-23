@@ -7,6 +7,8 @@ const REAR = -.66, FRONT = .655;                                        // 앞�
 export const scooterStub = T => new T.BoxGeometry(.001, .001, .001);
 /** 도색 면(정점색 1)만 인스턴스 색으로 칠한다. 셰이더를 처음 짜기 전에 부른다 */
 export const scooterPaint = mat => patch(mat, 'parked-scooter', '', [['color_vertex', tint('step(.985, min(color.r, min(color.g, color.b)))')]]);
+/** 길가 소품이 함께 쓰는 도색 재질 하나(장면마다). 재질이 같은 소품은 prop-levels.js가 한 번에 그린다: 세워 둔 오토바이(street-clutter.js), 카페 바깥 자리(cafe-terraces.js) */
+export const sharedPaint = (T, scene, wear) => scene.userData.streetPaint ||= (() => { const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .1 }); scooterPaint(m); return wear(m, { amount: .6, rust: false }); })();
 /** 메시에 모델을 입힌다. 반환 { dispose } */
 export function dressScooter(T, scene, mesh) {
   let L, dead = false, std;

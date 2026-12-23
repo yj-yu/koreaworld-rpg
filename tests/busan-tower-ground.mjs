@@ -11,12 +11,14 @@ const plan = await towerPlan(fileURLToPath(new URL('../public/', import.meta.url
 const asset = JSON.parse(readFileSync(new URL('../contributions/assets/busan-tower.json', import.meta.url)));
 assert.equal(plan.id, asset.id);
 assert.deepEqual([plan.lon, plan.lat], asset.origin);
-assert.equal(plan.max[1] - plan.min[1], plan.height);
+assert.equal(plan.max[1], plan.height);
 assert.ok(Number.isFinite(plan.baked));
 const rim = plan.points.filter(([name]) => name.startsWith('base-'));
-assert.equal(rim.length, 16);
-assert.equal(new Set(rim.map(([, x, z]) => [x, z].join(','))).size, rim.length);
-assert.ok(rim.every(([, x, z]) => Math.abs(Math.hypot(x, z) - 11) < .01));
+// The buried foot follows the plaza wall that also stops the player.
+const [, plaza] = JSON.parse(readFileSync(new URL('../public/data/landmarks-meta.json', import.meta.url)))
+  .meta.find(m => m.id === plan.id).coll;
+assert.equal(rim.length, plaza.pts.length);
+assert.ok(rim.every(([, x, z]) => plaza.pts.some(([u, v]) => Math.hypot(x - u, z - v) < .01)));
 
 const base = new Group();
 base.position.set(999, 40, 998);
@@ -49,10 +51,10 @@ assert.equal(approaches.find(p => p.bearing === 'E').blocked[0], 32);
 for (const [name, x, z] of rim) {
   const p = points.find(row => row.label === name);
   assert.ok(Math.abs(p.x - 999 - z) < 1e-6 && Math.abs(p.z - 998 + x) < 1e-6);
-  assert.ok(Math.abs(p.gap + z / 4) < 1e-6);
+  assert.ok(Math.abs(p.gap - plan.min[1] + z / 4) < 1e-6);
 }
 const range = contactRange(points);
-assert.ok(range.min < -2 && range.max > 2);
+assert.ok(range.min < range.max && range.max < 0, 'the wall foot must stay below the slope');
 assert.deepEqual(contactRange([...points, { label: 'NW', gap: 90 }]), range);
 assert.throws(() => contactRange(points.slice(0, 5)), /Incomplete/);
 streamer.hasTerrainAt = x => x < 1000;

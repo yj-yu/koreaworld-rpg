@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { KHRMeshQuantization } from '@gltf-transform/extensions';
+import { withoutOwn } from './lib/own-models.mjs';
 import {
   BUCKET,
   PALETTE,
@@ -1161,19 +1162,7 @@ const REGIONAL_STATION_SITES = [
     ry: -0.25,
     scale: 1.02,
   },
-  {
-    id: 'station-ktx-yeosu-expo',
-    neighbour: { id: 'yeosu-sky-tower', gap: 50 },
-    variant: 'ktx',
-    name: '여수엑스포역 KTX 역사',
-    enName: 'Yeosu Expo KTX Station',
-    gu: '전남 여수시',
-    enGu: 'Yeosu, Jeonnam',
-    lat: 34.7530,
-    lon: 127.7488,
-    ry: 0.55,
-    scale: 0.98,
-  },
+  // station-ktx-yeosu-expo has its own model: scripts/gen-station-ktx-yeosu-expo.mjs
 
   // 8 Mid-Size Regional City Train Stations (city)
   {
@@ -1212,18 +1201,7 @@ const REGIONAL_STATION_SITES = [
     ry: 0.00,
     scale: 1.06,
   },
-  {
-    id: 'station-city-mokpo',
-    variant: 'city',
-    name: '목포역 역사',
-    enName: 'Mokpo Train Station',
-    gu: '전남 목포시',
-    enGu: 'Mokpo, Jeonnam',
-    lat: 34.7911,
-    lon: 126.3868,
-    ry: 0.30,
-    scale: 1.02,
-  },
+  // station-city-mokpo has its own model: scripts/gen-station-city-mokpo.mjs
   {
     id: 'station-city-suncheon',
     variant: 'city',
@@ -1636,7 +1614,7 @@ async function main() {
     landmarks,
   };
   fs.mkdirSync(path.dirname(catalogPath), { recursive: true });
-  fs.writeFileSync(catalogPath, JSON.stringify(catalogDoc, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(catalogPath, JSON.stringify(withoutOwn(catalogDoc, catalogPath), null, 2) + '\n', 'utf8');
 
   console.log('[gen-reusable-kr-regional-stations] Generated 3 reusable Korean regional station archetype GLBs:');
   console.table(archetypeCatalog.map(a => ({

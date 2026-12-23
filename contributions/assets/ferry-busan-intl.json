@@ -1,0 +1,19 @@
+{
+  "id": "ferry-busan-intl",
+  "kind": "landmark",
+  "name": "Busan Port International Passenger Terminal (부산항 국제여객터미널)",
+  "files": [
+    "models/heroes/ferry-busan-intl.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.049025,
+    35.117506
+  ],
+  "notes": "Plan 280 by 70 m and 26 m height from the OpenStreetMap footprint (ODbL), position moved onto it. Five floors above ground, 93,932 square metres, whale and wave theme per https://m.go.seoul.co.kr/news/2015/08/27/20150827014028. The roof wave, facade bays, canopy, walkway, boarding bridges and colours are estimated."
+}

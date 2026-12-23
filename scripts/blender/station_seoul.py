@@ -5,6 +5,7 @@ Run Blender from the repository root. The output is a single static near asset.
 from math import cos, sin, pi, sqrt
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import json
 import sys
 import subprocess
 import bpy
@@ -14,6 +15,7 @@ from mathutils import Vector
 ROOT = Path.cwd()
 sys.path.insert(0, str(ROOT / 'scripts/blender'))
 from gen_seoul_city_hall import Batch, TILES, UP, EAST, FRONT, UV
+import station_seoul_relief as relief
 
 shell = Batch('Backing', .76, .06, False)
 steel = Batch('Trusses', .39, .54, False)
@@ -333,22 +335,16 @@ def bar(batch, a, b, width, tile, facing=EAST):
     batch.face([a-d,b-d,b+d,a+d], tile, facing)
 
 
-def letters(label, x, y, z, w, h):
-    font = bpy.data.curves.new('Letters', 'FONT')
-    font.font = bpy.data.fonts.load('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc')
-    font.body, font.space_character, font.resolution_u = label, 1.08, 2
-    obj = bpy.data.objects.new('letters', font)
-    bpy.context.collection.objects.link(obj)
-    temp = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    mesh = temp.to_mesh()
-    xs,ys = zip(*[(v.co.x,v.co.y) for v in mesh.vertices])
-    x0,y0,dx,dy = min(xs),min(ys),max(xs)-min(xs),max(ys)-min(ys)
-    for f in mesh.polygons:
-        lights.face([(x,y+((ys[i]-y0)/dy-.5)*h,z-((xs[i]-x0)/dx-.5)*w)
-                     for i in f.vertices], 'white', EAST)
-    temp.to_mesh_clear()
-    bpy.data.objects.remove(obj, do_unlink=True)
-    bpy.data.curves.remove(font)
+LETTERS = json.loads((ROOT/'scripts/blender/station_seoul_letters.json').read_text())
+
+
+def letters(label, x, y, z, out=(1, 0), scale=1):
+    """Lettering kept as outlines (Noto Sans CJK Bold, OFL 1.1), as [y, z] metres
+    around the middle of the sign, so a rebuild needs no system font."""
+    points, faces = LETTERS[label]['points'], LETTERS[label]['faces']
+    for i in range(0, len(faces), 3):
+        lights.face([(x, y+scale*points[k][0], z+out[0]*scale*points[k][1]) for k in faces[i:i+3]],
+                    'white', (out[0], 0, 0))
 
 
 def turn(x, z, profile, count=16):
@@ -489,7 +485,7 @@ def entry():
     for y in [6.66,7.38]:
         panel(steel,41.95,y,0,6.38,.12,'dark')
     tab(lights,41.93,6.72,0,5.72,.64,.12,'reveals')
-    letters('문화역서울284',41.99,7.02,0,5.32,.64)
+    letters('문화역서울284',41.99,7.02,0)
 
 
 def drum():
@@ -540,7 +536,7 @@ def historic():
                 wall.face([(x+(u-.5)*4.4,y+5.02*v,side*28) for u,v in UV],
                           'flank' if y>8 else 'arc',(0,0,side))
         for x in [13.2,34.8]:
-            wall.block(x,3.38,side*27.61,1.4,10.22,1.6,'quoin')
+            wall.block(x,3.38,side*27.61,1.4,10.22,1.6,'brick')
         center = side*22.7
         tab(wall,36.425,6.43,center,9.12,7.54,1.64,'brick')
         wall.block(35.62,1.3,center,1.6,5.13,9.52,'ashlar')
@@ -597,14 +593,15 @@ def historic():
                 wall.block(x,14.82,edge,.56,2.3,.6,'stone')
         for flank in [-1,1]:
             edge = center+4.48*flank
-            steel.face([(12.84,16.8,edge),(36.67,16.8,edge),
-                        (36.67,19.82,center),(12.84,19.82,center)],'slate',UP)
+            for j in range(8):
+                l,r = 12.84+j*23.83/8, 12.84+(j+1)*23.83/8
+                steel.face([(l,16.8,edge),(r,16.8,edge),(r,19.82,center),(l,19.82,center)],'slate',UP)
             # Close both eaves down to the flat deck. The curved return only
             # reaches the middle of the inner side and leaves its corners exposed.
             for j in range(6):
                 wall.face([(12.84+(j+u)*23.83/6,14.79+v*2.01,edge) for u,v in UV],
                           'ashlar',(0,0,flank))
-            panel(wall,36.63,3.43,edge,1.17,10.15,'quoin')
+            panel(wall,36.63,3.43,edge,1.17,10.15,'brick')
             wall.block(36.29,1.23,edge,.86,5.34,1.24,'ashlar')
         # Vaulted dark returns meet the entrance turrets and the gables.
         for i in range(6):
@@ -848,8 +845,8 @@ def modern():
             bar(steel,(-7.18,29.43,edge),(6.51,32.9,edge),.25,'alloy',(0,0,side))
         bar(steel,(-7.14,32.89,z),(6.51,32.89,z),.27,'dark',DOWN)
     # Free-standing lettering in front of the continuous glazing.
-    letters('서울역',-3.49,25.56,120,15.84,5.14)
-    letters('Seoul Station',-3.49,20.98,120,15.43,2.04)
+    letters('서울역',-3.49,25.56,120)
+    letters('Seoul Station',-3.49,20.98,120)
     station_link()
 
 
@@ -863,6 +860,8 @@ def export():
         images = textures(path)
         historic()
         modern()
+        relief.old(shell, steel, wall, glass, lights)
+        relief.ktx(shell, steel, wall, glass, lights, letters)
         for group in (shell,steel,wall,glass,lights):
             print(group.label,sum(len(poly)-2 for poly in group.polygons))
             group.finish(images)

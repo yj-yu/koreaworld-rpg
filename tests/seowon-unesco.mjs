@@ -14,7 +14,6 @@ const PRIVATE_PATH_RE = new RegExp(['', 'home', ''].join('/') + '|' + ['', 'User
 
 const EXPECTED_SITES = [
   { id: 'hamyang-namgyeseowon', gu: '경남 함양군', enGu: 'Hamyang, Gyeongnam', maxSkirtY: -6.2, yOff: 0.025, ry: 0 },
-  { id: 'gyeongju-oksanseowon', gu: '경북 경주시', enGu: 'Gyeongju, Gyeongbuk', maxSkirtY: -6.0, yOff: 0.025, ry: -1.345 },
   { id: 'jangseong-piramseowon', gu: '전남 장성군', enGu: 'Jangseong, Jeonnam', maxSkirtY: -6.0, yOff: 0.025, ry: 0 },
   { id: 'jeongeup-museongseowon', gu: '전북 정읍시', enGu: 'Jeongeup, Jeonbuk', maxSkirtY: -6.0, yOff: 0.025, ry: 0.644 },
 ];

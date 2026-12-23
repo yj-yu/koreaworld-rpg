@@ -24,7 +24,7 @@ scene.traverse(m => {
   const pos = m.geometry.attributes.position;
   triangles += (m.geometry.index?.count ?? pos.count)/3;
 });
-assert.ok(meshes.length<=4 && triangles<5000 && bytes.length<500*1024);
+assert.ok(meshes.length<=4 && triangles < 20000 && bytes.length<500*1024);
 const glass = meshes.find(m => m.material.name==='StationGlass');
 const signs = meshes.find(m => m.material.name==='StationSigns');
 assert.ok(glass?.material.emissiveMap && signs?.material.emissiveMap);

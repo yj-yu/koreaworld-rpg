@@ -1,0 +1,19 @@
+{
+  "id": "civic-daegu-exco",
+  "kind": "landmark",
+  "name": "Daegu EXCO Convention Center (대구 엑스코 컨벤션센터)",
+  "files": [
+    "models/heroes/civic-daegu-exco.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.613039,
+    35.907469
+  ],
+  "notes": "Outlines and bearing of the main halls and the east hall from OpenStreetMap (ODbL). Five floors above ground in the main building and the long eave of the 2021 east hall from https://namu.moe/w/EXCO. Heights, front side, atrium, roof curves, panels and doors are estimated. No logos."
+}

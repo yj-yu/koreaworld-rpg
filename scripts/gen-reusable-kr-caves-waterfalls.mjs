@@ -1,5 +1,5 @@
 // Generator for 3 reusable Korean Natural Caves, Waterfalls, and Columnar Cliff
-// Observatory GLB archetypes plus a declarative 18-site nationwide placement
+// Observatory GLB archetypes plus a declarative 16-site nationwide placement
 // catalog (outside Seoul 25-gu).
 // Produces:
 //   - public/models/heroes/shared-kr-natural-cave-entry.glb
@@ -1015,7 +1015,7 @@ const ARCHETYPES = {
 };
 
 // ============================================================================
-// 18 Pre-Verified Korean Natural Caves, Waterfalls, and Columnar Cliff Sites
+// 16 Pre-Verified Korean Natural Caves, Waterfalls, and Columnar Cliff Sites
 // (9 natural-cave-entry, 6 waterfall-deck, 3 columnar-cliff-deck)
 // Outside Seoul 25-gu & baked chunks; >= 250 m clearance; DEM-slope verified
 // ============================================================================
@@ -1112,19 +1112,7 @@ const CAVES_WATERFALLS_SITES = [
     ry: 0.5,
     tcLabel: '동굴 폭포 평창 백룡동굴',
   },
-  {
-    id: 'cave-jeju-manjanggul',
-    variant: 'natural-cave-entry',
-    name: '제주 만장굴 입구',
-    enName: 'Jeju Manjanggul Lava Tube Entrance',
-    gu: '제주 제주시',
-    enGu: 'Jeju City, Jeju',
-    lat: 33.5284,
-    lon: 126.7715,
-    scale: 1.05,
-    ry: -0.15,
-    tcLabel: '동굴 폭포 제주 만장굴 입구',
-  },
+  // cave-jeju-manjanggul has its own model: scripts/gen-cave-jeju-manjanggul.mjs
   {
     id: 'cave-jeju-hyeopjae-ssangyong',
     variant: 'natural-cave-entry',
@@ -1138,19 +1126,7 @@ const CAVES_WATERFALLS_SITES = [
     ry: 0.35,
     tcLabel: '동굴 폭포 제주 협재쌍용굴',
   },
-  {
-    id: 'waterfall-seogwipo-cheonjiyeon',
-    variant: 'waterfall-deck',
-    name: '서귀포 천지연폭포 입구',
-    enName: 'Seogwipo Cheonjiyeon Waterfall Entrance',
-    gu: '제주 서귀포시',
-    enGu: 'Seogwipo, Jeju',
-    lat: 33.2469,
-    lon: 126.5544,
-    scale: 1.02,
-    ry: -0.2,
-    tcLabel: '동굴 폭포 서귀포 천지연폭포 입구',
-  },
+  // waterfall-seogwipo-cheonjiyeon has its own model: scripts/gen-waterfall-seogwipo-cheonjiyeon.mjs
   {
     id: 'waterfall-seogwipo-jeongbang',
     variant: 'columnar-cliff-deck',
@@ -1448,7 +1424,7 @@ async function main() {
     resolvedSites.push({ ...s, lat: res.lat, lon: res.lon, nearestDist: res.nearestDist, nearestId: res.nearestId, nudgedM: res.nudgedM });
   }
 
-  // 3) Sample real Terrarium DEM elevations for all 18 resolved sites in batches of 6.
+  // 3) Sample real Terrarium DEM elevations for all 16 resolved sites in batches of 6.
   fs.mkdirSync(DEM_CACHE, { recursive: true });
   const ptsXZ = resolvedSites.map(s => latLonToXZ(s.lat, s.lon, REPO_ROOT));
   const demYs = sampleDemBatched(ptsXZ, DEM_CACHE);

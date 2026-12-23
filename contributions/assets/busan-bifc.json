@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    129.0653,
-    35.1476
+    129.0656083,
+    35.1471899
   ],
-  "notes": "Procedural exterior shell for Busan International Finance Center (BIFC, 40 Munhyeongeumyung-ro, Nam-gu, Busan). Public height 289 m and 63 floors (completed 2014, sailboat-inspired tapered glass prism). Plan dimensions, window divisions, cladding tones, and night lighting are estimated (approxFacade, approxDims, est: 1). Generated via scripts/gen-busan-landmarks.mjs in meters, +Y up, base at Y=0, 2 draw calls, zero embedded textures."
+  "notes": "Height 289 m, 63 floors and architect HAUD from https://en.wikipedia.org/wiki/Busan_International_Finance_Center ; tower and podium outline from OpenStreetMap (ODbL). Taper, sloped glass crown, fins, belt floors, podium heights and lit windows are estimated."
 }

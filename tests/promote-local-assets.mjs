@@ -286,34 +286,35 @@ const batch11Total = BATCH11.reduce((a, p) => a + (counts[p.key] || 0), 0);
 const batch12Total = BATCH12.reduce((a, p) => a + (counts[p.key] || 0), 0);
 const batch13Total = BATCH13.reduce((a, p) => a + (counts[p.key] || 0), 0);
 const batch14Total = BATCH14.reduce((a, p) => a + (counts[p.key] || 0), 0);
+// 41 places under Euljiro towers built since are gone (scripts/clear-old-estates.mjs, tests/new-estates.mjs)
 const totalAll = wave16Total + batch2Total + batch3Total + batch4Total + batch5Total + batch6Total + batch7Total + batch8Total + batch9Total + batch10Total + batch11Total + batch12Total + batch13Total + batch14Total;
 assert.equal(wave16Total, 71, `Wave 16 instances=${wave16Total} must remain intact at 71`);
-assert.equal(batch2Total, 151, `Batch 2 instances=${batch2Total} must remain intact at 151`);
-assert.equal(batch3Total, 173, `Batch 3 instances=${batch3Total} must remain intact at 173`);
-assert.equal(batch4Total, 90, `Batch 4 instances=${batch4Total} must remain intact at 90`);
+assert.equal(batch2Total, 145, `Batch 2 instances=${batch2Total} must remain intact at 145`);
+assert.equal(batch3Total, 164, `Batch 3 instances=${batch3Total} must remain intact at 164`);
+assert.equal(batch4Total, 83, `Batch 4 instances=${batch4Total} must remain intact at 83`);
 assert.equal(batch5Total, 30, `Batch 5 instances=${batch5Total} must remain intact at 30`);
-assert.equal(batch6Total, 90, `Batch 6 instances=${batch6Total} must remain intact at 90`);
-assert.equal(batch7Total, 90, `Batch 7 instances=${batch7Total} must remain intact at 90`);
+assert.equal(batch6Total, 86, `Batch 6 instances=${batch6Total} must remain intact at 86`);
+assert.equal(batch7Total, 89, `Batch 7 instances=${batch7Total} must remain intact at 89`);
 assert.equal(batch8Total, 15, `Batch 8 instances=${batch8Total} must remain intact at 15`);
 assert.equal(batch9Total, 15, `Batch 9 instances=${batch9Total} must remain intact at 15`);
-assert.equal(batch10Total, 90, `Batch 10 instances=${batch10Total} must remain intact at 90`);
-assert.equal(batch11Total, 15, `Batch 11 instances=${batch11Total} must remain intact at 15`);
+assert.equal(batch10Total, 88, `Batch 10 instances=${batch10Total} must remain intact at 88`);
+assert.equal(batch11Total, 14, `Batch 11 instances=${batch11Total} must remain intact at 14`);
 assert.equal(batch12Total, 30, `Batch 12 instances=${batch12Total} must remain intact at 30`);
-assert.equal(batch13Total, 75, `Batch 13 instances=${batch13Total} must remain intact at 75`);
-assert.ok(batch14Total >= 85 && batch14Total <= 96, `Batch 14 instances=${batch14Total} must be within 85..96`);
-assert.equal(totalAll, 1025, `Total promoted street instances=${totalAll} must remain 1025`);
+assert.equal(batch13Total, 70, `Batch 13 instances=${batch13Total} must remain intact at 70`);
+assert.ok(batch14Total >= 84 && batch14Total <= 96, `Batch 14 instances=${batch14Total} must be within 84..96`);
+assert.equal(totalAll, 984, `Total promoted street instances=${totalAll} must remain 984`);
 for (const p of STREET) assert.ok(counts[p.key] >= 10, `prop ${p.key} (${p.file}) count=${counts[p.key]} must be >= 10`);
-for (const p of STREET.filter(p => BATCH4.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 4 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH4.includes(p))) assert.ok(counts[p.key] >= 12 && counts[p.key] <= 16, `Batch 4 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 12..16`);
 for (const p of STREET.filter(p => BATCH5.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 5 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of STREET.filter(p => BATCH6.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 6 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH6.includes(p))) assert.ok(counts[p.key] >= 12 && counts[p.key] <= 16, `Batch 6 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 12..16`);
 for (const p of STREET.filter(p => BATCH7.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 7 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
 for (const p of STREET.filter(p => BATCH8.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 8 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
 for (const p of STREET.filter(p => BATCH9.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 9 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of STREET.filter(p => BATCH10.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 10 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH10.includes(p))) assert.ok(counts[p.key] >= 13 && counts[p.key] <= 16, `Batch 10 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 13..16`);
 for (const p of STREET.filter(p => BATCH11.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 11 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
 for (const p of STREET.filter(p => BATCH12.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 12 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of STREET.filter(p => BATCH13.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 13 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
-for (const p of STREET.filter(p => BATCH14.includes(p))) assert.ok(counts[p.key] >= 14 && counts[p.key] <= 16, `Batch 14 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 14..16`);
+for (const p of STREET.filter(p => BATCH13.includes(p))) assert.ok(counts[p.key] >= 13 && counts[p.key] <= 16, `Batch 13 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 13..16`);
+for (const p of STREET.filter(p => BATCH14.includes(p))) assert.ok(counts[p.key] >= 13 && counts[p.key] <= 16, `Batch 14 prop ${p.key} (${p.file}) count=${counts[p.key]} must be within 13..16`);
 
 const man = readJson('public/chunks/manifest.json');
 const { lat: LAT, lon: LON, kx, kz } = man.origin;
@@ -712,9 +713,11 @@ try {
 
   // Check + Batch 2..13 sites live
   const checkSite = (id, all, frames = 60) => {
-    const keys = all.filter(k => !FITTING.has(k));
     const site = community.find(s => s.id === id);
     assert.ok(site, `site ${id} missing`);
+    // These kinds stood at the Euljiro alley where Pine Avenue and other towers now stand
+    const cleared = id === 'euljiro-alley' ? ['a', 'x', 'i', 'm', 'S', 'K', 'E6', 'G8', 'C0', 'W3', 'S3', 'C4', 'B4'] : [];
+    const keys = all.filter(k => !FITTING.has(k) && !cleared.includes(k));
     // Use real frame intervals. Also exercise the first frame after a teleport.
     const pos = { x: toX(site.c[1]), z: toZ(site.c[0]) };
     for (let frame = 0; frame < frames; frame++) props.update(1 / 60, pos, 'night');

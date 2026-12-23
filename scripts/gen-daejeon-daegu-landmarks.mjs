@@ -1,6 +1,5 @@
-// 대전과 대구 대표 전망 타워 외장 (대전 한빛탑, 대구 83타워).
+// 대전 한빛탑 외장.
 // 대전 한빛탑: 대전 유성구 대덕대로 480 (36.3766, 127.3881), 높이 93m (1993년 대전엑스포 상징탑, 원뿔형 석재 몸체와 원형 고리 전망대).
-// 대구 83타워: 대구 달서구 두류공원로 200 (35.8533, 128.5666), 높이 202m (두류산 팔각 테이퍼 전망 타워, 2단 전망대 포드와 첨탑).
 // 높이는 공개 기록 기준이며, 평면 치수, 창 분할, 패널 색, 야간 조명은 추정(approxFacade, approxDims, est: 1).
 import { Document, NodeIO } from '@gltf-transform/core';
 import { Color } from 'three';
@@ -145,54 +144,4 @@ async function buildHanbitTower() {
   console.log('Generated public/models/heroes/daejeon-hanbit-tower.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
 }
 
-// 2. 대구 83타워 (202.0m, 두류산 팔각 테이퍼 전망 타워 + 2단 전망대 포드 + 방송 첨탑)
-async function buildDaegu83Tower() {
-  const buckets = [[], []];
-  const S = 8;
-  const rot = Math.PI / 8;
-  const concreteA = '#cfc8be', concreteB = '#c0b9af';
-  const silver = '#d6dde4', darkGlass = '#24495e', crownWhite = '#e4e8ec';
-
-  // 1) 하부 팔각 파빌리온 기단 (0 ~ 18m)
-  addFrustum(buckets, 0, S, 16.5, 15.2, 0, 18.0, [concreteA, concreteB], rot);
-  addFrustum(buckets, 0, S, 15.8, 15.8, 4.5, 12.5, darkGlass, rot);
-  addFrustum(buckets, 1, S, 15.9, 15.9, 5.2, 11.4, '#f0dcb6', rot);
-  addFrustum(buckets, 0, S, 16.2, 16.2, 17.0, 18.4, crownWhite, rot);
-  addAnnulus(buckets, S, 8.2, 16.2, 18.4, '#9a958d', true, rot);
-
-  // 2) 팔각 테이퍼 콘크리트 타워 몸체 (18 ~ 138m)
-  addFrustum(buckets, 0, S, 8.2, 5.4, 18.0, 138.0, [concreteA, concreteB], rot);
-  for (let y = 32; y <= 126; y += 16) {
-    const r = 8.2 + (5.4 - 8.2) * ((y - 18) / 120);
-    addFrustum(buckets, 0, S, r + 0.25, r + 0.22, y, y + 1.1, silver, rot);
-  }
-
-  // 3) 2단 팔각 전망대 포드 (138 ~ 164m)
-  addFrustum(buckets, 0, S, 5.4, 12.2, 138.0, 144.0, [concreteB, concreteA], rot);
-  // 하단 전망층 (144 ~ 153.5m)
-  addFrustum(buckets, 0, S, 12.2, 12.6, 144.0, 145.6, crownWhite, rot);
-  addFrustum(buckets, 0, S, 12.6, 12.6, 145.6, 152.2, darkGlass, rot);
-  addFrustum(buckets, 1, S, 12.68, 12.68, 146.4, 151.4, '#f2e0ba', rot);
-  addFrustum(buckets, 0, S, 12.6, 13.4, 152.2, 154.0, crownWhite, rot);
-  // 상단 스카이 라운지층 (154 ~ 164m)
-  addFrustum(buckets, 0, S, 13.4, 13.4, 154.0, 161.2, darkGlass, rot);
-  addFrustum(buckets, 1, S, 13.48, 13.48, 154.8, 160.4, '#dceeff', rot);
-  addFrustum(buckets, 0, S, 13.4, 10.8, 161.2, 164.0, crownWhite, rot);
-  addAnnulus(buckets, S, 5.0, 10.8, 164.0, '#8d97a1', true, rot);
-  // 전망대 야간 테두리 조명 띠
-  addFrustum(buckets, 1, S, 12.75, 12.75, 144.5, 145.2, '#8ed4ff', rot);
-  addFrustum(buckets, 1, S, 13.55, 13.55, 161.6, 162.4, '#ffdfa8', rot);
-
-  // 4) 상부 방송 장비 드럼과 첨탑 (164 ~ 202.0m)
-  addFrustum(buckets, 0, S, 5.0, 3.8, 164.0, 174.0, [silver, '#8d99a6'], rot);
-  addAnnulus(buckets, S, 1.8, 3.8, 174.0, '#788490', true, rot);
-  addFrustum(buckets, 0, S, 1.8, 0.45, 174.0, 202.0, ['#d94a42', '#e8edf2'], rot);
-  addFrustum(buckets, 1, S, 1.2, 0.52, 186.0, 201.6, '#ffd2c2', rot);
-  addCap(buckets, S, 0.45, 202.0, '#f0f4f8', true, rot);
-
-  await exportBuckets(buckets, ['Daegu83Tower_panel', 'Daegu83Tower_glow'], [0.72, 0.72, 0.76], 'public/models/heroes/daegu-83-tower.glb');
-  console.log('Generated public/models/heroes/daegu-83-tower.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
-}
-
 await buildHanbitTower();
-await buildDaegu83Tower();

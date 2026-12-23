@@ -2,13 +2,18 @@
   "id": "busan-yeongdo-lighthouse",
   "kind": "landmark",
   "name": "Yeongdo Lighthouse, Busan (부산 영도등대)",
-  "files": ["models/heroes/busan-yeongdo-lighthouse.glb"],
+  "files": [
+    "models/heroes/busan-yeongdo-lighthouse.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [129.09207, 35.05237],
-  "notes": "Unplaced original Blender tower, meters, +Y up, base center at Y=0, window row toward +Z. Provisional WGS84 [129.09207, 35.05237] from GeoNames 1918057 via https://mapcarta.com/16181792. Confirm center, grade, access bridge and bearing before placement. The regional office coordinates and existing shared placeholder disagree with this locator. The ministry reports a 35 m white cylindrical reinforced concrete tower rebuilt in 2004 (https://www.mof.go.kr/doc/ko/selectDoc.do?bbsSeq=10&docSeq=26659&menuSeq=971). Applying that height to the rod tip is an assumption. Estimated shaft diameter 5 m, roof diameter 10.74 m, four 0.69 m round windows at 3.8 m intervals. The flared lookout, glazing and dome follow https://heritage.iala.int/lighthouses/yeongdo-lighthouse/ and https://busan.mof.go.kr/ko/page.do?menuIdx=4551. Framing, glass color and recess depth are estimates. Rear openings and adjoining buildings are omitted. Two Blender views, 52 profile rays and four window checks verified the reimported GLB. Focused check passed at 735912 bytes, 10600 triangles, two draw calls and no images. See audit/regional-landmarks/busan-yeongdo-lighthouse.md."
+  "origin": [
+    129.08958,
+    35.05089
+  ],
+  "notes": "White round reinforced concrete tower 35 m tall, rebuilt in 2004 with three hall buildings and an outdoor stage, per https://m.go.seoul.co.kr/news/2014/12/22/20141222029005. No footprint is mapped there, so the position is kept from before and the hall plans, terraces, bearing on the slope, sculptures, windows and colours are estimated."
 }

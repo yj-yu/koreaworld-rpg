@@ -1,5 +1,4 @@
-// 경북 경주타워와 강원 강릉역 KTX 역사 지역 랜드마크 외장.
-// 경주타워: 경북 경주시 경감로 614 (게임 내 추정 위치 35.8299, 129.2869), 높이 82.0m (황룡사 9층 목탑 음각 실루엣과 야간 금빛 조명).
+// 강원 강릉역 KTX 역사 외장.
 // 강릉역 KTX 역사: 강원 강릉시 용지로 176 (37.76441, 128.899536), 높이 약 22m (원통형 외피와 유리 대합실).
 // 평면 치수, 창 분할, 패널 색, 야간 조명은 추정(approxFacade, approxDims, est: 1).
 import { Document, NodeIO } from '@gltf-transform/core';
@@ -63,116 +62,6 @@ async function exportBuckets(buckets, names, emissive, outPath, scale = 0) {
     scene.addChild(node.setMesh(doc.createMesh().addPrimitive(prim)));
   }
   await new NodeIO().registerExtensions([KHRMeshQuantization]).write(outPath, doc);
-}
-
-// 1. 경주타워. The opening runs all the way through both screens. Reference views:
-// https://en.wikipedia.org/wiki/File:Gyeongju_Tower,_Gyeongju_Expo_Park.jpg (front, 2008-11-18)
-// https://commons.wikimedia.org/wiki/File:Korea-Gyeongju-Expo_Park_and_Tower-01.jpg (oblique, 2007-08-31)
-// Height 82 m (Wikidata Q5624070). Bay pitch, cut profile, depth, materials and night lights estimated.
-async function buildGyeongjuTower() {
-  const buckets = [[], []], W = 18.5, D = 9, sill = 4.4, tip = 71;
-  // Bake the sky and ground tint into the panes with no reflection texture.
-  const low = new Color('#315068'), high = new Color('#658998');
-  const glass = ([, y]) => low.clone().lerp(high, y / 82).toArray();
-  const frame = '#8ca2a8', silver = '#c1cdcd';
-  const box = (...args) => addBox(buckets, 0, ...args);
-  box(-21, 21, 0, 2.1, -11, 11, '#848582', '#b1b0a6');
-  box(-W, W, 2.1, sill, -D, D, '#253945');
-  box(-W, W, tip, 82, -D, D, glass, silver);
-
-  // [height, half-width] of the gap. Each eave flares out and turns
-  // back into a narrower storey. Both facades and the inner lining use
-  // the very same section, so oblique views see the underside of each roof.
-  const cut = [[sill, 8.9]];
-  const roofs = [9.4, 18, 25.6, 32.4, 38.4, 43.9, 49, 53.7, 58];
-  for (const [i, h] of roofs.entries()) {
-    const body = 8.9 - i * .47, edge = body + 3.3 - i * .11;
-    cut.push([h - 1.6, body], [h - .68, body + .9], [h - .21, edge], [h, edge],
-      [h + .65, body - .15], [h + 1.28, body - .47]);
-  }
-  cut.push([60.9, 1.05], [62, .87], [69.9, .87], [tip, .18]);
-  for (const side of [-1, 1]) {
-    const x = W * side;
-    // Reflect each half and maintain outward normals on the reverse face.
-    const quad = (lit, dir, pts, color) => addQuad(buckets, lit, ...(dir < 0 ? pts.reverse() : pts), color);
-    for (let i = 1; i < cut.length; i++) {
-      const [lo, a] = cut[i - 1], [hi, b] = cut[i], p = side * a, q = side * b;
-      quad(0, side, [[p, lo, -D], [p, lo, D], [q, hi, D], [q, hi, -D]],
-        a === b ? silver : a > b ? '#8d9491' : '#bba991');
-      for (const face of [-1, 1]) {
-        const z = face * D, lip = face * (D + .11);
-        quad(0, side * face, [[p, lo, z], [x, lo, z], [x, hi, z], [q, hi, z]], glass);
-        quad(1, side * face, [[p, lo, lip], [p + side * .19, lo, lip],
-          [q + side * .19, hi, lip], [q, hi, lip]], silver);
-      }
-    }
-    // Return walls framed in four bays and recessed behind the front corners.
-    quad(0, side, [[x, sill, D], [x, sill, -D], [x, tip, -D], [x, tip, D]], '#365369');
-    for (let k = -2; k <= 2; k++) {
-      const z = k * 4.35;
-      const p = x + .24 * side;
-      quad(0, side, [[p, 2.1, z + .15], [p, 2.1, z - .15], [p, 82, z - .15], [p, 82, z + .15]], silver);
-      for (const edge of [-1, 1]) {
-        const t = z + .15 * edge;
-        quad(0, edge * side, [[x, 2.1, t], [p, 2.1, t], [p, 82, t], [x, 82, t]], frame);
-      }
-    }
-    for (const y of [20, 40, 60, 72, 80]) {
-      quad(0, side, [[x + side * .07, y, D], [x + side * .07, y, -D],
-        [x + side * .07, y + .44, -D], [x + side * .07, y + .44, D]], frame);
-    }
-  }
-
-  // Glazing stops at the pagoda boundary, including where the eaves turn up.
-  function width(y) {
-    if (y >= tip) return 0;
-    const i = cut.findIndex(([h]) => h > y);
-    const [lo, a] = cut[i - 1], [hi, b] = cut[i];
-    return a + (b - a) * (y - lo) / (hi - lo);
-  }
-  for (const face of [-1, 1]) {
-    const stripe = (x0, x1, y0, y1, color, offset, lit = 0) => {
-      const z = (D + offset) * face;
-      const a = x0 * face, b = x1 * face;
-      addQuad(buckets, lit, [a, y0, z], [b, y0, z], [b, y1, z], [a, y1, z], color);
-    };
-    for (let j = 0; j < 38; j++) {
-      const y = 5 + 2.04 * j, h = j % 6 ? .066 : .17;
-      if (y > tip) {
-        stripe(-W, W, y, y + h, frame, .06);
-        continue;
-      }
-      const gap = Math.max(width(y), width(y + h)) + .22;
-      stripe(-W, -gap, y, y + h, frame, .06);
-      stripe(gap, W, y, y + h, frame, .06);
-    }
-    for (let j = -12; j <= 12; j++) {
-      const x = j * 1.5;
-      // Interpolate each mullion start against the sloping eave.
-      const limit = Math.abs(x) - .26;
-      const k = cut.findLastIndex(([, w]) => w > limit);
-      let start = k < 0 ? sill : tip;
-      if (k >= 0 && k + 1 < cut.length) {
-        const [lo, a] = cut[k], [hi, b] = cut[k + 1];
-        start = lo + (hi - lo) * (a - limit) / (a - b);
-      }
-      stripe(x - .04, x + .04, start, 82, frame, .085);
-      if (Math.abs(x) > 5) stripe(x - .06, x + .06, 2.1, sill, frame, .085);
-    }
-    for (const side of [-1, 1]) {
-      const x = side * 9.5;
-      stripe(x - 3.7, x + 3.7, 2.36, 4, '#638899', .04);
-      stripe(x - 3.7, x + 3.7, 4.03, 4.17, '#e1d3bd', .11, 1);
-    }
-    stripe(-13.5, 13.5, 74.1, 78.2, '#213d50', .035);
-    for (let j = -9; j < 9; j++) {
-      const x = (j + .5) * 1.5;
-      stripe(x - .66, x + .66, 74.65, 76.05, '#9fb6b9', .11, 1);
-    }
-    stripe(-W, W, 81.6, 82, silver, .12);
-  }
-  await exportBuckets(buckets, ['GyeongjuTower_panel', 'GyeongjuTower_glow'], [.68, .4, .16], 'public/models/heroes/gyeongju-tower.glb', 320);
-  console.log('Generated public/models/heroes/gyeongju-tower.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
 }
 
 // 2. 강릉역, plaza elevation. Visual references only, no photos or logos embedded.
@@ -303,5 +192,4 @@ async function buildGangneungKtxStation() {
   console.log('Generated public/models/heroes/gangneung-ktx-station.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
 }
 
-await buildGyeongjuTower();
 await buildGangneungKtxStation();

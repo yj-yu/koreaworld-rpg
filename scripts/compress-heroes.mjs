@@ -31,6 +31,9 @@ let before = 0, after = 0, done = 0;
 for (const f of files) {
   const src = fs.readFileSync(f), j0 = readJson(src);
   if ((j0.extensionsUsed || []).includes('EXT_meshopt_compression')) continue;
+  // Dual-range heroes draw the first standardCount indices on low settings.
+  // Reordering or requantizing them also invalidates the source watermark.
+  if (j0.nodes?.some(n => Number.isInteger(n.extras?.standardCount))) continue;
   const uris = new Set((j0.images || []).map(i => i.uri).filter(Boolean));
   const doc = await io.read(f);
   // 원본이 이미 KHR_mesh_quantization이면 먼저 풀어야 한다(안 풀면 노드 변환이 겹쳐 형상이 수천 배 커진다)

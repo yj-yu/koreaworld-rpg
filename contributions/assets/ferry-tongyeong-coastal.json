@@ -1,0 +1,19 @@
+{
+  "id": "ferry-tongyeong-coastal",
+  "kind": "landmark",
+  "name": "Tongyeong Ferry and Excursion Pier (통영항 여객유람선터미널)",
+  "files": [
+    "models/heroes/ferry-tongyeong-coastal.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.421065,
+    34.840113
+  ],
+  "notes": "Tongyeong Port passenger terminal, three storeys of 2,768, 1,724 and 196 m2 (1990, remodelled 2022): https://encykorea.aks.ac.kr/Article/E0081068 ; position from https://info.koreacharts.com/tour/en/4222932/contents.html . The full outline is not in OpenStreetMap, so plan proportions, facade, wave roof, fins, round top room and quay canopy are estimated."
+}

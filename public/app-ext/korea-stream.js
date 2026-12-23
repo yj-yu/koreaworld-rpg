@@ -4,9 +4,10 @@
 // Dist is the districts module namespace: SEOUL_HERO_LANDMARKS is a live binding filled after load, so it is read through it.
 // [BLDG-A] V90 mountain sites (public/props/mountain-sites-drop.js, scripts/bake-mountain-sites.mjs: OSM points, 0.6 KB): pavilion boxes left out
 //   (public/props/mountain-sites.js draws the pavilions), tall boxes by summit transmitter masts made low equipment houses
-//   (MOUNTAIN_DROP, MOUNTAIN_LOWER come in the deps: app-ext modules import nothing themselves)
+//   (MOUNTAIN_DROP, MOUNTAIN_LOWER come in the deps: app-ext modules import nothing from the bundle)
+import earcut from './earcut.js';
 export default function make(__lib) {
-const { MOUNTAIN_DROP, MOUNTAIN_LOWER, Earcut, DataTexture, CHUNK_SIZE, TERRAIN_TILE_SIZE, chunkOrigin, chunkCoord, rnd, encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, RFLAG_ONEWAY, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex, regionPack, crossedRoof, tileFiles, waitForMap, crossingIndex, crossingSlot, nearDMZ, pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS, Dist, decodeDemPatches, patchHeight } = __lib;
+const { MOUNTAIN_DROP, MOUNTAIN_LOWER, DataTexture, CHUNK_SIZE, TERRAIN_TILE_SIZE, chunkOrigin, chunkCoord, rnd, encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, RFLAG_ONEWAY, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex, regionPack, crossedRoof, tileFiles, waitForMap, crossingIndex, crossingSlot, nearDMZ, pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS, Dist, decodeDemPatches, patchHeight } = __lib;
 const { detectSeoulDistrictStrict, heroLandmarkExclusion, overlapsHeroLandmark } = Dist;
 const KOREA_ATLAS_URL = 'data/korea-atlas.json';
 const KOREA_OVERVIEW_URL = 'data/korea-overview.bin';
@@ -217,7 +218,7 @@ function triangulateLakePoly(outers, holes, lakeY, clipRect, outPos = [], outIdx
       const first = xz.length / 2;
       if (ok && appendLakeRing(xz, hr.pts)) hList.push(first);
     }
-    const faces = Earcut.triangulate(xz, hList);
+    const faces = earcut(xz, hList);
     for (let f = 0; f < faces.length; f += 3) {
       const a = 2*faces[f], b = 2*faces[f+1], c = 2*faces[f+2];
       const ax = xz[a], az = xz[a+1];

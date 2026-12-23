@@ -898,7 +898,6 @@ const seowonPorches = {
   'daegu-dodongseowon': [-7.58,2.25,6.72,0],
   'nonsan-donamseowon': [9.4,2.35,-5.35,0],
   'hamyang-namgyeseowon': [13.55,3.38,3,0],
-  'gyeongju-oksanseowon': [7.65,1.86,-.5,0],
   'jangseong-piramseowon': [14.45,3.9,3.1,1],
   'jeongeup-museongseowon': [12.85,3.77,4.05,0],
 };
@@ -909,7 +908,6 @@ const seowonTablets = {
   'dodongseowon_panel': [5.41,'樓月水',[5.66,6.11,-1],'院書東道','堂正中'],
   'donam_panel': [5.18,'樓仰山',[4.57,-4.86,1],'堂道凝'],
   'namgye_panel': [4.29,'樓詠風'],
-  'oksan_panel': [4.07,'樓邊無'],
   'piram_panel': [4.39,'樓然廓'],
   'museong_panel': [4.27,'樓歌絃'],
 };

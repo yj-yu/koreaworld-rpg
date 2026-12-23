@@ -38,6 +38,9 @@ function checkRail(old, current, rail) {
 // The 5.86 m pavement under the balcony in (-2,2) has three cross
 // sections of six vertices each, including the kerb and its markings.
 const balconyPavement = 3 * 6;
+// Cleared houses in Manri-dong (x -999 to -926, z 1094 to 1246) no longer cut
+// into the pavement, so it runs on past them. The carriageways are the same.
+const clearedPavement = 186;
 
 // One corner of a 2.6 m pedestrian path in chunk (-2,2) touches the
 // affected triangles. The carriageways and their index buffers must match.
@@ -49,7 +52,7 @@ function compareRoads(old, now, tx) {
   // Count the drivable surface separately from the estimated crossing
   // panels. Two bends and a split-level arm used to get a panel each.
   const panels=b.detail.reduce((n,d)=>n+(d===2),0);
-  assert.equal(b.pos.length/3-panels,tx===-2 ? 16082 + balconyPavement : 25843);
+  assert.equal(b.pos.length/3-panels,tx===-2 ? 16082 + balconyPavement + clearedPavement : 25843);
   assert.equal(panels,tx===-2 ? 420 : 648);
   if (tx === -2) {
     // Check the outer edge at both ends and in the middle. Extra geometry
@@ -154,7 +157,7 @@ export async function checkApproaches(station, lm, coll, rail) {
   } finally { globalThis.self = saved; }
   // The eleven flat Seoullo paths accounted for 364 vertices. The worker
   // count before and after their removal is verified by seoullo-walks.mjs.
-  assert.equal(vertices, 43393 - 364 - 3*12 + balconyPavement, 'review road mesh changes at Seoul Station');
+  assert.equal(vertices, 43393 - 364 - 3*12 + balconyPavement + clearedPavement, 'review road mesh changes at Seoul Station');
   const deck = createDeckSampler(loaded, () => loaded.size);
   const surface = (x,z,y,step = 1.2) => {
     const g = heightAt(x,z), r = coll.roadAt(x,z,y+step,y);

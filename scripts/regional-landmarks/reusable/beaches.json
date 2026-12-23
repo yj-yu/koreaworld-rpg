@@ -88,70 +88,10 @@
     "부안 변산 해수욕장 데크": "Buan Byeonsan Beach Boardwalk",
     "전북 부안군": "Buan, Jeonbuk"
   },
+  "own": {
+    "beach-busan-haeundae": "pavilion"
+  },
   "landmarks": [
-    {
-      "variant": "pavilion",
-      "hero": {
-        "id": "beach-busan-haeundae",
-        "name": "부산 해운대 해수욕장 광장",
-        "gu": "부산 해운대구",
-        "lat": 35.1587,
-        "lon": 129.1604,
-        "h": 11.03,
-        "exclusionRadius": 18,
-        "kr": 1,
-        "est": 1
-      },
-      "demY": 6.61,
-      "meta": {
-        "id": "beach-busan-haeundae",
-        "r": 24,
-        "far": false,
-        "near": 1600,
-        "pre": 300,
-        "ev": 600,
-        "approxFacade": true,
-        "approxDims": true,
-        "emissiveNight": 1.5,
-        "glb": "models/heroes/shared-kr-beach-pavilion.glb",
-        "ry": 0.25,
-        "scale": 1.05,
-        "coll": [
-          [
-            -9.66,
-            -3.78,
-            -5.67,
-            -0.42,
-            11.03
-          ],
-          [
-            -0.42,
-            12.6,
-            -6.82,
-            -0.42,
-            6.72
-          ],
-          [
-            -15.85,
-            15.86,
-            -9.35,
-            2.31,
-            2.21
-          ]
-        ],
-        "yOff": -1.5
-      },
-      "treeClear": [
-        35.1587,
-        129.1604,
-        20,
-        "해수욕장 부산 해운대 해수욕장 광장"
-      ],
-      "i18n": {
-        "부산 해운대 해수욕장 광장": "Busan Haeundae Beach Plaza",
-        "부산 해운대구": "Haeundae-gu, Busan"
-      }
-    },
     {
       "variant": "boardwalk",
       "hero": {

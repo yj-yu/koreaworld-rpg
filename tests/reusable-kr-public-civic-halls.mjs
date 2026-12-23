@@ -159,11 +159,13 @@ for (const spec of EXPECTED_ARCHETYPES) {
 
 // 2) Verify declarative placement catalog across 18 regional public civic hall sites.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/public-civic-halls.json');
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
 assert.equal(catalog.catalog, 'reusable-kr-public-civic-halls');
 assert.equal(catalog.batch, 'reusable-kr-public-civic-halls');
 assert.equal(catalog.testFile, 'tests/reusable-kr-public-civic-halls.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'public-civic-halls.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 18, `public-civic-halls.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 18, `public-civic-halls.json: expected 18 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -179,6 +181,7 @@ const catalogIdSet = new Set(catalog.landmarks.map(e => e.hero.id));
 assert.equal(catalogIdSet.size, catalog.landmarks.length, 'public-civic-halls.json: duplicate landmark IDs detected');
 
 const variantCounts = { convention: 0, court: 0, post: 0 };
+for (const variant of own) variantCounts[variant]++;
 const seenNames = new Set();
 const seenEnNames = new Set();
 const seenI18n = new Map();

@@ -1,6 +1,6 @@
 // 강릉 오죽헌과 여수 진남관 지역 문화유산 랜드마크 2종 생성기.
 // 강릉 오죽헌: 강원 강릉시, 보물 제165호, 폭 약 14m x 깊이 10m, 높이 약 7.8m (정면 3칸 측면 2칸 주심포 팔작지붕, 화강암 기단과 디딤돌, 자연 목재 기둥과 우측 대청마루, 좌측 몽룡실 회벽과 한지 창호, 곡선 기와 팔작지붕, 후면 모서리 오죽 군락, 야간 조명).
-// 여수 진남관: 전남 여수시, 국보 제304호, 폭 약 54m x 깊이 14m, 높이 약 14m (정면 15칸 측면 5칸 단층 팔작지붕, 전라좌수영 객사, 넓은 화강암 기단과 중앙, 좌우 돌계단, 15칸 주칠 목조 기둥 열주와 화강암 주춧돌, 다포 단청 공포대, 진남관 현판, 웅장한 곡선 팔작 기와지붕, 야간 황금빛 조명).
+// 여수 진남관은 scripts/gen-yeosu-jinnamgwan.mjs가 만든다.
 // 치수, 외벽 비례, 단청과 야간 조명은 공개 문화재 자료에 맞춘 추정(est, approxFacade, approxDims).
 import { Document, NodeIO } from '@gltf-transform/core';
 import { Color, Vector3 } from 'three';
@@ -266,109 +266,4 @@ async function buildGangneungOjukheon() {
 }
 
 // 2. 여수 진남관 (54m x 14m x 14m, 국보 제304호, 정면 15칸 측면 5칸 단층 팔작지붕)
-async function buildYeosuJinnamgwan() {
-  const buckets = [[], []];
-  const pushQuad = (a, b, c, d, hex, lit = 0) => {
-    buckets[lit].push([[a, b, c, d], null, new Color(hex).toArray()]);
-  };
-
-  // 1) 넓은 화강암 2단 기단 (y: 0 ~ 2.10m, 53m x 13.4m)
-  addBox(buckets, -26.5, 26.5, 0.0, 1.05, -6.70, 6.70, '#a8a398', 0);
-  addBox(buckets, -25.8, 25.8, 1.05, 1.88, -6.15, 6.15, '#b8b3a8', 0);
-  addBox(buckets, -26.05, 26.05, 1.88, 2.10, -6.38, 6.38, '#c9c4b9', 0);
-
-  // 전면(+Z) 중앙 및 좌우 화강암 돌계단 3개소 + 소맷돌 난간석
-  for (const sx of [-16.5, 0.0, 16.5]) {
-    const hw = sx === 0 ? 2.45 : 1.75;
-    for (let s = 0; s < 3; s++) {
-      const y0 = s * 0.68;
-      const y1 = Math.min(2.06, (s + 1) * 0.68);
-      const z0 = 6.38 + (2 - s) * 0.44;
-      const z1 = 6.38 + (3 - s) * 0.44;
-      addBox(buckets, sx - hw, sx + hw, y0, y1, z0, z1, s % 2 === 0 ? '#c4bfb4' : '#b7b2a7', 0);
-    }
-    for (const side of [-1, 1]) {
-      const x0 = sx + side * hw;
-      const x1 = sx + side * (hw + 0.36);
-      addBox(buckets, Math.min(x0, x1), Math.max(x0, x1), 0.0, 1.65, 6.38, 7.75, '#b2ada2', 0);
-    }
-  }
-
-  // 기단 전면/후면 은은한 야간 상향 조명 띠
-  pushQuad([-24.6, 1.64, 6.20], [-24.6, 1.84, 6.20], [-19.2, 1.84, 6.20], [-19.2, 1.64, 6.20], '#f6d68f', 1);
-  pushQuad([-13.8, 1.64, 6.20], [-13.8, 1.84, 6.20], [-3.2, 1.84, 6.20], [-3.2, 1.64, 6.20], '#f6d68f', 1);
-  pushQuad([3.2, 1.64, 6.20], [3.2, 1.84, 6.20], [13.8, 1.84, 6.20], [13.8, 1.64, 6.20], '#f6d68f', 1);
-  pushQuad([19.2, 1.64, 6.20], [19.2, 1.84, 6.20], [24.6, 1.84, 6.20], [24.6, 1.64, 6.20], '#f6d68f', 1);
-  pushQuad([24.2, 1.64, -6.20], [24.2, 1.84, -6.20], [-24.2, 1.84, -6.20], [-24.2, 1.64, -6.20], '#f3d086', 1);
-
-  // 2) 정면 15칸 x 측면 5칸 웅장한 개방형 주칠 목조 열주 (y: 2.10 ~ 7.75m)
-  // 16개 기둥 X좌표 (-23.25 ~ +23.25, 칸 너비 3.10m)
-  const colXs = [];
-  for (let i = 0; i <= 15; i++) colXs.push(-23.25 + i * 3.10);
-  const sideZs = [-2.50, 0.0, 2.50];
-
-  // 전면 16개 주칠 기둥과 개별 화강암 주춧돌, 후면 16개 기둥과 연속 화강암 주춧돌 띠
-  addBox(buckets, -23.65, 23.65, 2.10, 2.40, -5.36, -4.64, '#cbc6bc', 0);
-  addBox(buckets, -23.65, -22.85, 2.10, 2.40, -5.0, 5.0, '#cbc6bc', 0);
-  addBox(buckets, 22.85, 23.65, 2.10, 2.40, -5.0, 5.0, '#cbc6bc', 0);
-  for (const cx of colXs) {
-    addSideBox(buckets, cx - 0.34, cx + 0.34, 2.10, 2.40, 5.0 - 0.34, 5.0 + 0.34, '#cbc6bc', 0);
-    for (const cz of [-5.0, 5.0]) {
-      addSideBox(buckets, cx - 0.23, cx + 0.23, 2.40, 7.62, cz - 0.23, cz + 0.23, '#8d2c22', 0);
-    }
-  }
-  // 좌우 측면 내부 기둥 (측면 5칸 완성)
-  for (const cx of [-23.25, 23.25]) {
-    for (const cz of sideZs) {
-      addSideBox(buckets, cx - 0.23, cx + 0.23, 2.40, 7.62, cz - 0.23, cz + 0.23, '#8d2c22', 0);
-    }
-  }
-
-  // 내부 목조 마루바닥과 개방형 열주 안쪽 목조 대들보, 벽체 코어 (야간 황금빛 내부 조명)
-  addBox(buckets, -23.4, 23.4, 2.10, 2.34, -5.1, 5.1, '#755338', 0);
-  addSideBox(buckets, -21.2, 21.2, 2.34, 7.35, -2.6, 2.6, '#5c3c28', 0);
-  // 개방형 열주 안쪽 따뜻한 야간 조명 패널 (전면/후면/측면)
-  for (let i = 0; i < 5; i++) {
-    const x0 = -20.5 + i * 8.2;
-    const x1 = x0 + 7.4;
-    pushQuad([x0, 3.10, 2.65], [x0, 6.65, 2.65], [x1, 6.65, 2.65], [x1, 3.10, 2.65], '#f8db96', 1);
-    pushQuad([x1, 3.10, -2.65], [x1, 6.65, -2.65], [x0, 6.65, -2.65], [x0, 3.10, -2.65], '#f5d58c', 1);
-  }
-  pushQuad([21.25, 3.10, 2.1], [21.25, 6.65, 2.1], [21.25, 6.65, -2.1], [21.25, 3.10, -2.1], '#f5d58c', 1);
-  pushQuad([-21.25, 3.10, -2.1], [-21.25, 6.65, -2.1], [-21.25, 6.65, 2.1], [-21.25, 3.10, 2.1], '#f5d58c', 1);
-
-  // 3) 다포 단청 공포대 (주홍, 청록, 황금 띠, y: 7.35 ~ 8.38m)
-  addSideBox(buckets, -23.75, 23.75, 7.35, 7.72, -5.35, 5.35, '#922f24', 0);
-  addSideBox(buckets, -24.15, 24.15, 7.72, 8.08, -5.65, 5.65, '#266f5e', 0);
-  addBox(buckets, -24.45, 24.45, 8.08, 8.38, -5.90, 5.90, '#c89a48', 0);
-
-  // 진남관 현판 (전면 중앙 상부)
-  addBox(buckets, -1.90, 1.90, 6.42, 7.62, 5.20, 5.45, '#231914', 0);
-  pushQuad([-1.72, 6.56, 5.48], [-1.72, 7.48, 5.48], [1.72, 7.48, 5.48], [1.72, 6.56, 5.48], '#fae5aa', 1);
-
-  // 4) 웅장한 곡선 팔작 기와지붕 (54m x 14m, y: 8.26 ~ 14.00m)
-  addPaljakRoof(buckets, {
-    halfX: 27.0,
-    halfZ: 7.0,
-    gableX: 19.5,
-    eaveY: 8.26,
-    ridgeY: 13.56,
-    peakY: 14.00,
-    nx: 6,
-    nz: 2,
-    cornerLiftScale: 0.65,
-    eaveGlow: true
-  });
-
-  await exportBuckets(
-    buckets,
-    ['YeosuJinnamgwan_panel', 'YeosuJinnamgwan_glow'],
-    [0.74, 0.58, 0.30],
-    'public/models/heroes/yeosu-jinnamgwan.glb',
-    { rough: 0.58, metal: 0.08 }
-  );
-  console.log('Generated public/models/heroes/yeosu-jinnamgwan.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
-}
-
 await buildGangneungOjukheon();
-await buildYeosuJinnamgwan();

@@ -15,13 +15,13 @@ Geometry and textures were authored locally using the photographs as visual refe
 
 ## 추정 범위 / Estimates
 
-사진은 광장 한쪽을 보여 준다. 기존 원거리 형상과 맞추기 위해 중앙 홀의 둥근 지붕과 약 36m 높이, 남북 양쪽의 채광창과 승강장 지붕을 유지했다. 실제 입면 비례와 차이가 있다. 동쪽 출입구와 창의 수, 옥상 설비, 치수와 야간 점등은 추정이다. 외부 계단과 회랑은 외관 표현용이다. 내부 승강장과 상점은 재현하지 않았다.
+사진은 광장 한쪽을 보여 준다. 기존 원거리 형상과 맞추기 위해 중앙 홀의 둥근 지붕과 약 36m 높이, 남북 양쪽의 채광창과 승강장 지붕을 유지했다. 실제 입면 비례와 차이가 있다. 동쪽 출입구와 창의 수, 옥상 설비, 치수와 야간 점등은 추정이다. 외부 계단과 회랑은 외관 표현용이다. 내부 승강장과 상점은 재현하지 않았다. 유리 앞 문선과 멀리언, 석재 기둥과 굽도리, 빈 상가 간판띠, 루버, 옥상 냉각기와 난간은 치수 자료가 없는 추정이다.
 
-The plaza photograph establishes one side. The rounded central roof, approximate 36 m height, skylights and platform extensions follow the existing distant silhouette. Their proportions differ from those in the photograph. The opposite entrance, window counts, rooftop equipment, measurements and evening lights are estimates. The facade stairs and balconies are visual details. The model omits the platform interior and shop interiors.
+The plaza photograph establishes one side. The rounded central roof, approximate 36 m height, skylights and platform extensions follow the existing distant silhouette. Their proportions differ from those in the photograph. The opposite entrance, window counts, rooftop equipment, measurements and evening lights are estimates. The facade stairs and balconies are visual details. The model omits the platform interior and shop interiors. Raised mullions and door hardware, stone piers and plinths, blank tenant fascias, louvres, rooftop chillers and guard rails are estimates without a measured source.
 
 ## 재생성 / Rebuild
 
-Blender 4.3, [Noto Sans CJK Bold](https://github.com/notofonts/noto-cjk) (SIL Open Font License 1.1), npm `gltfpack`.
+Blender 4.3 or the bpy 5.3 module, [Noto Sans CJK Bold](https://github.com/notofonts/noto-cjk) (SIL Open Font License 1.1), npm `gltfpack`.
 
 ```sh
 blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/blender/sky_wangsimni.py

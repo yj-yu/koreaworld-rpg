@@ -65,6 +65,17 @@ assert.equal(n, wall.geometry.attributes.position.count + fins.geometry.attribut
   at(105, 47); assert.deepEqual(seen(), all, 'a part in the box was left out');
 }
 
+// A model whose points are rewritten after loading (props set down on the ground) casts from where they are now.
+{
+  const p = wall.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - 3);
+  p.needsUpdate = true;
+  const low = () => { let y = Infinity; scene.traverse(o => { if (o.name === 'lm-shadow-batch') for (let i = 0, q = o.geometry.attributes.position, v = new THREE.Vector3(); i < q.count; i++) y = Math.min(y, v.fromBufferAttribute(q, i).applyMatrix4(o.matrixWorld).y); }); return y; };
+  const was = low();
+  for (let i = 0; i < 400; i++) lms.update();
+  assert.ok(low() < was - 2, 'the shadow stayed where the points had been');
+}
+
 // A part that moves twice goes back to casting by itself.
 wall.position.x += 1; scene.updateMatrixWorld(true);
 for (let i = 0; i < 400; i++) lms.update();

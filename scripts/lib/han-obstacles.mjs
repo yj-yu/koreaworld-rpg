@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Scene } from 'three';
 import '../bake-props.mjs';
-import { buildHanRiverSystem, setHanRiverData } from '../../src/hanriver.js';
+import { setHanRiverData } from '../../src/hanriver.js';
+import { buildHanRiverSystem } from '../../src/han-river-build.js';
 import { HAN_RIVER } from './han-river.mjs';
 import { SEOUL_ORIGIN } from '../../src/districts.js';
 

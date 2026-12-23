@@ -1,0 +1,19 @@
+{
+  "id": "station-ktx-gyeongju",
+  "kind": "landmark",
+  "name": "Gyeongju KTX Station (경주역 KTX 역사)",
+  "files": [
+    "models/heroes/station-ktx-gyeongju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1390091,
+    35.7982585
+  ],
+  "notes": "Plan 341 x 81 m, angle and place from OpenStreetMap (ODbL); curved roof after traditional tiled roofs: https://encykorea.aks.ac.kr/Article/E0081098. Heights, bays, porches, entrance side and platform levels are estimated; platforms follow the game's track heights."
+}

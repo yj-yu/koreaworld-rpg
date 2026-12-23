@@ -77,10 +77,12 @@ for (const arch of ARCHETYPES) {
 const catalogPath = 'scripts/regional-landmarks/reusable/beaches.json';
 assert.equal(existsSync(catalogPath), true, `Missing placement catalog: ${catalogPath}`);
 const catalog = readJsonChecked(catalogPath);
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
 assert.equal(catalog.batch, 'reusable-kr-beaches');
 assert.equal(catalog.reusable, true);
 assert.equal(catalog.testFile, 'tests/reusable-kr-beaches.mjs');
-assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length >= 24, `Expected >= 24 beach sites, got ${catalog.landmarks?.length}`);
+assert.ok(Array.isArray(catalog.landmarks) && catalog.landmarks.length + own.length >= 24, `Expected >= 24 beach sites, got ${catalog.landmarks?.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));

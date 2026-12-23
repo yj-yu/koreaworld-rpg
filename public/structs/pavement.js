@@ -1,4 +1,5 @@
 import patches from './bank-heights.js';
+import {lowerPaths} from './bank-paths.js';
 
 // Store the signed difference between the rendered and collision
 // surfaces. Interpolate before taking the higher of the two. A lift on
@@ -79,11 +80,13 @@ function bankSurface(road,ranges,tiles,base,flip,kerbBands) {
 const {min,max,abs,floor,fround}=Math;
 const axes=[[1,0],[0,1],[1,1],[1,-1]];
 
-export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0) {
+export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0,pathY) {
   if (!cell || !ranges.length) return;
   const {pos,idx,detail,col,uv,bs}=road, base=detail.length;
-  const bank=bankSurface(road,ranges,tiles,ht,flip,kerbBands);
+  let bank=bankSurface(road,ranges,tiles,ht,flip,kerbBands);
   if(bank)ht=bank.sample;
+  // Paths on the lowered river bank are fitted to the drawn ground.
+  const paths=lowerPaths(road,ranges,pathY,tiles.low,flip,ht,bank?.gap),stored={ht,tiles,bank};
   const shore=!!bank || tiles.some(t=>t.cover.includes(3)),planes=shore ? 4 : 3;
   const tail=[],newIdx=[],shared=new Map(),slices=[];
   // A strip row contains at most five vertices. One bit per forward
@@ -259,6 +262,11 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0) {
     let j=idx[m+1],k=idx[m+2];
     // At national grid coordinates Float32 rounding can reverse a very
     // short sliver even when its double precision source faces up.
+    if(paths) {
+      if(paths.held[i]|paths.held[j]|paths.held[k])continue;
+      const low=paths.starts.has(ranges[first]);
+      ht=low?paths.sample:stored.ht;tiles=low?paths.tiles:stored.tiles;bank=low?undefined:stored.bank;
+    }
     const a=3*i,b=3*j,c=3*k;
     if ((pos[b+2]-pos[a+2])*(pos[c]-pos[a])<(pos[b]-pos[a])*(pos[c+2]-pos[a+2])) {
       idx[m+1]=k;idx[m+2]=j;

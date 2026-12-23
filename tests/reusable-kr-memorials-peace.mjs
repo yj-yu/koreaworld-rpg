@@ -159,11 +159,13 @@ for (const spec of EXPECTED_ARCHETYPES) {
 
 // 2) Verify declarative placement catalog across 18 regional memorial and peace sites.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/memorials-peace.json');
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
 assert.equal(catalog.catalog, 'reusable-kr-memorials-peace');
 assert.equal(catalog.batch, 'reusable-kr-memorials-peace');
 assert.equal(catalog.testFile, 'tests/reusable-kr-memorials-peace.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'memorials-peace.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 18, `memorials-peace.json: expected 18 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 18, `memorials-peace.json: expected 18 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -183,6 +185,7 @@ const variantCounts = {
   'peace-observatory': 0,
   'history-memorial-hall': 0,
 };
+for (const variant of own) variantCounts[variant]++;
 const seenNames = new Set();
 const seenEnNames = new Set();
 const seenI18n = new Map();

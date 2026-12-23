@@ -1,0 +1,19 @@
+{
+  "id": "civic-changwon-city-hall",
+  "kind": "landmark",
+  "name": "Changwon Special City Hall (창원특례시청)",
+  "files": [
+    "models/heroes/civic-changwon-city-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.681837,
+    35.22791
+  ],
+  "notes": "Bent plan with two forward swept wings, turn and position from the map footprint (ODbL). Storeys, heights, front, lobby, porch, colours and lights are estimated."
+}

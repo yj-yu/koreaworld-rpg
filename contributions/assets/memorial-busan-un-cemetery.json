@@ -1,0 +1,19 @@
+{
+  "id": "memorial-busan-un-cemetery",
+  "kind": "landmark",
+  "name": "UN Memorial Cemetery in Korea, Busan (부산 유엔기념공원)",
+  "files": [
+    "models/heroes/memorial-busan-un-cemetery.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0953193,
+    35.1276514
+  ],
+  "notes": "Main gate by Kim Chung-up (1966) with its roof on eight pillars with bowl shaped heads, chapel of 1964 and display hall of 1968 from https://en.wikipedia.org/wiki/United_Nations_Memorial_Cemetery ; positions and outlines from OpenStreetMap (ODbL). Heights, roof curve, chapel roof and coloured glass, building uses and fences are estimated."
+}

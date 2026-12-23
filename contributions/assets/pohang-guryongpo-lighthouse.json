@@ -1,0 +1,19 @@
+{
+  "id": "pohang-guryongpo-lighthouse",
+  "kind": "landmark",
+  "name": "Pohang Guryongpo Harbor Breakwater Lighthouse (포항 구룡포항 방파제등대)",
+  "files": [
+    "models/heroes/pohang-guryongpo-lighthouse.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.55789,
+    35.98682
+  ],
+  "notes": "Published figures (round red concrete tower, 10 m, light 14 m above the sea, end of the north breakwater, https://ibiblio.org/lighthouse/krhomi.htm). Door, windows, gallery, ladder and base are estimated from the common Korean harbour light; the position is read from the land cover outline of the breakwater."
+}

@@ -6,6 +6,7 @@ export function boxList() {
     // Middle of the box's back face (x, y, z), wall direction r, outward normal n, size along the wall, up and out.
     add(x, y, z, rx, rz, nx, nz, w, h, d, r, g, b) {
       const o = d / 2 + .004;
+      if (rx * nz < rz * nx) { rx = -rx; rz = -rz; } // keep the box right-handed, so that its open side is the wall side
       M.push(rx * w, 0, rz * w, 0, 0, h, 0, 0, nx * d, 0, nz * d, 0, x + nx * o, y, z + nz * o, 1);
       C.push(r, g, b);
     },
@@ -17,7 +18,10 @@ export function createBoxSet(THREE, scene, name, max, surface) {
     show({ M, C, count }) {
       const n = Math.min(count, max);
       if (!mesh && n) {
-        mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial(surface), max);
+        // The last side of the box lies against the wall and is never seen: 10 triangles a box, not 12.
+        const box = new THREE.BoxGeometry(1, 1, 1);
+        box.clearGroups(); box.setIndex([...box.index.array].slice(0, 30));
+        mesh = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial(surface), max);
         mesh.name = name; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.raycast = () => {};
         mesh.setColorAt(0, new THREE.Color(1, 1, 1));
         scene.add(mesh);

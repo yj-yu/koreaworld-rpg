@@ -19,3 +19,4 @@ float damp=stMix*(1.-.55*wSp);
 normal=normalize(normal-grade*(damp*inversesqrt(1.+6.*dot(grade,grade))));
 }
 /* /finishNormals */
+if(abs(slatN)>.001)normal=normalize(normal+slatN*viewMatrix[1].xyz);

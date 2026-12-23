@@ -12,8 +12,8 @@
   "noBrands": true,
   "aiAssisted": true,
   "origin": [
-    129.2869,
-    35.8299
+    129.2892937,
+    35.8314193
   ],
-  "notes": "Procedural exterior shell for Gyeongju Tower (614 Gyeonggam-ro, Gyeongju, Gyeongbuk). Public height 82 m (completed 2007, glass-and-steel rectangular monolith featuring the recessed negative-space silhouette of the 9-story wooden pagoda of Hwangnyongsa glowing golden-amber at night). Plan dimensions, window divisions, cladding tones, and night lighting are estimated (approxFacade, approxDims, est: 1). Generated via scripts/gen-gyeongju-gangneung-landmarks.mjs in meters, +Y up, base at Y=0, 2 draw calls, zero embedded textures."
+  "notes": "Position and 47 m square base from OpenStreetMap way 566064609 (ODbL); height 82 m and the Hwangnyongsa pagoda cut-out from https://www.gqkorea.co.kr/?p=91209 and https://mapcarta.com/W566064609. Slab width, depth, facing, steps of the cut and window grid are estimated."
 }

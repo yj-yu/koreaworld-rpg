@@ -1,5 +1,6 @@
 import { deckFloors } from './metro-grades.js';
 import { alignment, conductorRail, fitSurface, structure } from './metro-surface.js';
+import { WALK } from './metro-path.js';
 import { platformFinishes } from './platform-finishes.js';
 
 // World-space railway. Y is the carriage floor, yaw rotates local +X
@@ -508,5 +509,5 @@ export function connectStairs(path,base,yaw,dock) {
   }
   return {...path,link,stairEnd,platform,edge,frame,
     floor:z=>z>stairEnd ? frame(z).y-base.y : path.floor(z),
-    width:z=>z>stairEnd ? (z<platform+.32?1.32:13.2) : path.width(z)};
+    width:z=>z>stairEnd ? (z<platform+.32?1.32:WALK) : path.width(z)};
 }

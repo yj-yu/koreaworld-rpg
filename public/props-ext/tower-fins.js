@@ -23,8 +23,20 @@ export function towerStyle(r, g, b) {
   return g / s > .35 ? 1 : b / s > .49 ? 4 : r / s >= .285 ? 3 : r / s >= .25 ? 2 : 0;
 }
 
+// Parts of [y0, y1] left free by the sign boards [y0, y1], from the bottom up. Scraps under half a metre are dropped.
+export function between(y0, y1, boards) {
+  const out = [];
+  for (const [a, b] of [...boards].sort((p, q) => p[0] - q[0])) {
+    if (a - y0 > .5) out.push([y0, a]);
+    y0 = Math.max(y0, b);
+  }
+  if (y1 - y0 > .5) out.push([y0, y1]);
+  return out;
+}
+
 // Boxes of one wall within range of the camera. o = offset of the face in F (see wallFaces).
-export function faceFins(F, o, px, pz, range, add) {
+// signs: boards near the camera as [x, z, y0, y1, half width, nx, nz]. An upright stops at a board instead of cutting through its name.
+export function faceFins(F, o, px, pz, range, add, signs = []) {
   const x0 = F[o], z0 = F[o + 1], dx = F[o + 2] - x0, dz = F[o + 3] - z0, L = Math.hypot(dx, dz), rx = dx / L, rz = dz / L;
   const nx = F[o + 12], nz = F[o + 13], y0 = F[o + 4], y1 = F[o + 5], u0 = F[o + 6], du = F[o + 7] - u0, v0 = F[o + 8], v1 = F[o + 9];
   const block = Math.floor(v1 / 512), out = (px - x0) * nx + (pz - z0) * nz;
@@ -35,12 +47,17 @@ export function faceFins(F, o, px, pz, range, add) {
   if (b - a < .3) return;
   const { up, across, tint: [r, g, c] } = STYLES[towerStyle(F[o + 17], F[o + 18], F[o + 19])];
   if (up) {
+    const boards = [];
+    for (const [x, z, low, high, hw, sx, sz] of signs)
+      if (hw > .3 && sx * nx + sz * nz > .9 && Math.abs((x - x0) * nx + (z - z0) * nz) < 1 && low < y1 && high > y0) boards.push([(x - x0) * rx + (z - z0) * rz, hw, low - .03, high + .03]);
     const [every, w, d] = up, ua = u0 + du * a / L, ub = u0 + du * b / L;
     for (let u = Math.ceil(Math.min(ua, ub) / every) * every; u <= Math.max(ua, ub); u += every) {
       const s = (u - u0) / du * L;
       // the corner itself gets a bar no wider than the wall
       if (s < w / 2 - .001 || s > L - w / 2 + .001) continue;
-      add(x0 + rx * s, (y0 + y1) / 2, z0 + rz * s, rx, rz, nx, nz, w, y1 - y0, d, r, g, c);
+      const cut = boards.filter(([t, hw]) => Math.abs(t - s) < hw + w / 2);
+      for (const [p, q] of cut.length ? between(y0, y1, cut.map(b => b.slice(2))) : [[y0, y1]])
+        add(x0 + rx * s, (p + q) / 2, z0 + rz * s, rx, rz, nx, nz, w, q - p, d, r, g, c);
     }
   }
   const [every, place, h, d] = across, H = (y1 - y0) / (v1 - v0), vb = block * 512 + 16;
@@ -69,7 +86,10 @@ export function createTowerFins({ THREE }, scene) {
     read.set(e, F);
   }
   function* build(px, pz, range, live) {
-    const near = [];
+    const near = [], signs = [];
+    for (const r of [...live.map(e => e.signMesh?.userData.rects), globalThis.__floorSigns?.rects])
+      for (let i = 0; i < (r?.length || 0); i += 7) if (Math.hypot(r[i] - px, r[i + 1] - pz) < range + 12) signs.push(r.slice(i, i + 7));
+    yield;
     for (const e of live) {
       const F = read.get(e);
       if (!F) continue;
@@ -84,7 +104,7 @@ export function createTowerFins({ THREE }, scene) {
     const list = boxList();
     let n = 0;
     for (const [, F, o] of near) {
-      faceFins(F, o, px, pz, range, list.add);
+      faceFins(F, o, px, pz, range, list.add, signs);
       if (list.count >= MAX) break;
       if (!(++n & 7)) yield;
     }
@@ -114,7 +134,7 @@ export function createTowerFins({ THREE }, scene) {
       for (const e of read.keys()) if (!all.has(e)) read.delete(e);
       if (todo) job = { it: faces(todo) };
       else {
-        const k = [Math.round(x / STEP), Math.round(z / STEP), range, ...live.map(e => e.key + (read.get(e)?.length || 0))].join();
+        const k = [Math.round(x / STEP), Math.round(z / STEP), range, globalThis.__floorSigns?.rev, ...live.map(e => e.key + (read.get(e)?.length || 0) + ':' + (e.signMesh?.id || 0))].join();
         if (k !== key) { key = k; stats.longest = 0; job = { it: build(x, z, range, live), draw: true }; }
       }
     }

@@ -1,0 +1,19 @@
+{
+  "id": "sky-busan-songdo-yonggung",
+  "kind": "landmark",
+  "name": "Busan Songdo Yonggung Cloud Bridge (부산 송도 용궁구름다리)",
+  "files": [
+    "models/heroes/sky-busan-songdo-yonggung.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.022241,
+    35.061998
+  ],
+  "notes": "Length 127.1 m, width 2 m, two level key shaped plan and gold night lighting from https://mobile.newsis.com/view/NISX20200531_0001042640; position from https://m.bridgemeister.com/bridge.php?bid=5706. The 72 m span and 55 m ring split, bearing, towers, deck height, cable shape and the islet rock are estimated."
+}

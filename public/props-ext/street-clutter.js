@@ -18,7 +18,7 @@
 //   Delivery motorbikes are the parked scooter model the shop fronts and riders use, in one more mesh with its three levels of detail.
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player and the game clock by itself.
 import { restCanvas } from '../lib/canvas-rest.js';
-import { dressScooter, scooterPaint, scooterStub } from '../props/parked-scooter.js';
+import { dressScooter, scooterStub, sharedPaint } from '../props/parked-scooter.js';
 import { wearProp } from '../app-ext/prop-wear.js';
 import { createLevelPage } from '../app-ext/prop-levels.js';
 const R = 170, R_LOW = 90, MAX = 1400, PARTS = 8;
@@ -421,8 +421,7 @@ export function createStreetClutter({ THREE }, scene) {
     page = createLevelPage({ THREE, scene, material, name: 'street-clutter', cap: MAX, own: true, sources: kinds.map(mesh => ({ mesh })) });
     page.mesh.castShadow = page.mesh.receiveShadow = true;
     page.show(false);
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .1 });
-    scooterPaint(m); wearProp(m, { amount: .6, rust: false });
+    const m = sharedPaint(THREE, scene, wearProp); // the cafe tables on the pavement (cafe-terraces.js) share it, and with it the draw call
     moto = new THREE.InstancedMesh(scooterStub(THREE), m, MOTO.max);
     moto.name = 'street-clutter-motorbikes'; moto.count = 0; moto.frustumCulled = false; moto.castShadow = true; moto.receiveShadow = true;
     moto.setColorAt(0, col.setRGB(1, 1, 1)); scene.add(moto);

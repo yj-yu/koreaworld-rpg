@@ -1,0 +1,19 @@
+{
+  "id": "busan-asiad-stadium",
+  "kind": "landmark",
+  "name": "Busan Asiad Main Stadium (부산 아시아드주경기장)",
+  "files": [
+    "models/heroes/busan-asiad-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0583408,
+    35.1901018
+  ],
+  "notes": "53,000 seats, 48 pillars, 72 gateways and the open ring deck from https://busan.go.kr/stadium_eng/sports0102 ; membrane roof from https://architen.com/projects/pusan-stadium-south-korea ; plan and field axis from OpenStreetMap (ODbL). Roof and opening size (228 m, 180 x 152 m), all heights, seat colours and stairs are estimated."
+}

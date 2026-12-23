@@ -1,0 +1,19 @@
+{
+  "id": "busan-sajik-baseball",
+  "kind": "landmark",
+  "name": "Busan Sajik Baseball Stadium (부산 사직야구장)",
+  "files": [
+    "models/heroes/busan-sajik-baseball.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0614819,
+    35.1941821
+  ],
+  "notes": "Outline and axis of the round bowl from OpenStreetMap (ODbL). The field size (95.8 m to the poles, 121 m to centre) is from general knowledge without a checked source; home plate side, all heights, six light towers, roof, facade and seat colours are estimated."
+}

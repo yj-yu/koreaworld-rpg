@@ -115,7 +115,7 @@
 "seoul-roof-gooseneck-illustrative-retained-screen": {"std":488,"hi":932,"room":[972,2796],"far":127},
 "seoul-roof-scupper-illustrative-rounded-flange": {"std":160,"hi":332,"room":[646,996],"far":72},
 "seoul-rooftop-clothesline-illustrative-sagged": {"std":510,"hi":1236,"room":[1607,3708],"far":96},
-"seoul-rooftop-sign": {"std":1048,"hi":1692,"room":[3215,5076],"far":546},
+"seoul-rooftop-sign": {"std":1102,"hi":2440,"room":[4744,7320],"far":478},
 "seoul-rooftop-turbine-illustrative-turned-crown": {"std":470,"hi":958,"room":[1364,2874],"far":91},
 "seoul-round-downspout-shoe-illustrative-rolled-rim": {"std":310,"hi":724,"room":[621,2172],"far":82},
 "seoul-service-dustpan-illustrative-hanging-eye": {"std":146,"hi":362,"room":[377,1086],"far":70},
@@ -144,6 +144,6 @@
 "stream-promenade-lamp": {"std":608,"hi":1168,"room":[1768,3504],"far":232},
 "stream-stepping-stones": {"std":576,"hi":1664,"room":[1266,4992],"far":224},
 "trail-boot-scraper-illustrative-chamfered-cheeks-vc": {"std":468,"hi":720,"room":[1360,2160],"far":114},
-"villa-stair-entry": {"std":380,"hi":830,"room":[1570,2490],"far":114},
+"villa-stair-entry": {"std":408,"hi":1160,"room":[2166,3480],"far":115},
 "yeouido-phone-booth": {"std":414,"hi":748,"room":[1379,2244],"far":98}
 }

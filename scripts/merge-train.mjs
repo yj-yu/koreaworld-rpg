@@ -13,6 +13,8 @@ import { pathToFileURL } from 'node:url';
 import { overlap, plan, readsBuild } from './ci-tests.mjs';
 
 export const label = 'ready to merge';
+// Works on branches that are older than the script too.
+const MERGE_MAIN = '```\ngit fetch origin main && mkdir -p /tmp/koop && git archive origin/main scripts/merge-main.mjs scripts/lib/json-merge.mjs | tar -x -C /tmp/koop && node /tmp/koop/scripts/merge-main.mjs\n```';
 const urgent = 'urgent'; // Published as soon as it lands.
 const repo = 'repos/yj-yu/koreaworld-rpg/';
 const lanes = 2; // Combined results checked side by side. Each one takes up to eight of about twenty runners.
@@ -41,7 +43,7 @@ export function admit(pr, runs, labelled) {
   // A push and a label in the same second start two runs, and one cancels the other. The one that goes on decides.
   const run = full.find(r => r.conclusion === 'success') || full.find(r => r.status !== 'completed') || full.find(r => r.conclusion !== 'cancelled') || full[0];
   // GitHub starts no checks for a PR that conflicts with main, so waiting for them would never end.
-  if (!run && pr.mergeable === false) return { out: 'It conflicts with `main`, so its checks cannot start. Merge `main` into the branch.' };
+  if (!run && pr.mergeable === false) return { out: 'It conflicts with `main`, so its checks cannot start. Run `node scripts/merge-main.mjs` on the branch and push.' };
   if (!run || run.status !== 'completed') return { wait: 'its own full check is not finished' };
   if (run.conclusion !== 'success') return { out: (run.conclusion === 'cancelled' ? 'Its own check was cancelled or ran out of time: ' : 'Its own checks failed: ') + run.html_url };
   // Someone outside could push after a maintainer has read and labelled the PR. The label starts a run too, so the first one counts.
@@ -438,7 +440,7 @@ async function run() {
     trials.push(...next.trials.map(group => assemble(base, group.map(n => ready.get(n)))));
     for (const t of trials) for (const pr of t.alone) {
       ready.delete(pr.number);
-      sendBack(pr, 'It conflicts with `main`. Merge `main` into the branch.', '`main`과 충돌합니다. 브랜치에 `main`을 병합합니다.');
+      sendBack(pr, 'It conflicts with `main`. This merges `main` into the branch and settles the shared lists:\n' + MERGE_MAIN, '`main`과 충돌합니다. 브랜치에서 위 명령을 실행하면 `main`을 병합하고 함께 쓰는 목록을 정리합니다.');
     }
     const riding = trials.filter(t => t.aboard.length);
     if (!riding.length) continue;

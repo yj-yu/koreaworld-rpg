@@ -97,8 +97,11 @@ export function createHanWater({ THREE, scene, assetUrl }) {
     for (let k = 0; k < 4; k++) { const [s0, t0] = c[k], [s1, t1] = c[(k + 1) % 4]; quad(G, P(s0, t0, y0), P(s1, t1, y0), P(s1, t1, y1), P(s0, t0, y1), side); }
   };
   // 두 점 사이 막대 (상자 단면 w x h)
+  let axis = [1, 0]; // 곧게 선 막대의 단면 방향 (선착장 축)
   const bar = (G, A, B, w, h, col) => {
-    const dx = B[0] - A[0], dz = B[2] - A[2], L = hypot(dx, dz) || 1e-3, ux = dx / L, uz = dz / L;
+    const dx = B[0] - A[0], dz = B[2] - A[2], L = hypot(dx, dz);
+    if (L < 1e-6) { obox(G, A[0], A[2], axis[0], axis[1], w / 2, h / 2, A[1], B[1], col); return; }
+    const ux = dx / L, uz = dz / L;
     const nx = -uz * w / 2, nz = ux * w / 2, hh = h / 2;
     const v = (P, s, t) => [P[0] + nx * s, P[1] + hh * t, P[2] + nz * s];
     quad(G, v(A, -1, 1), v(A, 1, 1), v(B, 1, 1), v(B, -1, 1), col);
@@ -121,6 +124,7 @@ export function createHanWater({ THREE, scene, assetUrl }) {
     const G = mk(), R = routes(d, nav), moor = R.cruise && boatAt(R.cruise, 0, {}), door = SHAPES.riverCruiser.doors[0]; // 유람선은 늘 같은 자리, 같은 방향으로 댄다
     for (const [no, p] of d.piers.entries()) {
       const [cx, cz] = p.c, [ux, uz] = p.u, a = p.hl + 2.5, b = p.hw + 2.5;
+      axis = p.u;
       obox(G, cx, cz, ux, uz, a, b, WY - 0.6, top, DECK, SIDE);              // 부잔교
       obox(G, cx, cz, ux, uz, a + 0.25, b + 0.25, top - 0.55, top - 0.25, RUB); // 방현재(고무 띠)
       const P = (s, t, y) => [cx + ux * s - uz * t, y, cz + uz * s + ux * t];

@@ -13,7 +13,7 @@ const meta = JSON.parse(bytes('data/landmarks-meta.json')).meta;
 const worldStatic = JSON.parse(bytes('data/world-static.json'));
 const en = JSON.parse(bytes('i18n/en.json'));
 
-function checkBusanLandmark({ id, name, enName, gu, h, maxTris, maxBytes }) {
+function checkBusanLandmark({ id, name, enName, gu, h, draws: calls, colliders, base, maxTris, maxBytes }) {
   const heroes = worldStatic.heroLandmarks.filter(e => e.id === id);
   assert.equal(heroes.length, 1, `${id}: expected single heroLandmarks entry`);
   const [hero] = heroes;
@@ -31,7 +31,7 @@ function checkBusanLandmark({ id, name, enName, gu, h, maxTris, maxBytes }) {
   assert.equal(entries.length, 1, `${id}: expected single landmarks-meta entry`);
   const [asset] = entries;
   assert.ok(asset.approxFacade && asset.approxDims && asset.far && asset.near >= 1800);
-  assert.ok(Array.isArray(asset.coll) && asset.coll.length === 1);
+  assert.ok(Array.isArray(asset.coll) && asset.coll.length === colliders);
 
   const manifest = JSON.parse(readFileSync(`contributions/assets/${id}.json`, 'utf8'));
   assert.equal(manifest.id, id);
@@ -42,7 +42,7 @@ function checkBusanLandmark({ id, name, enName, gu, h, maxTris, maxBytes }) {
   const model = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
   const draws = model.meshes.flatMap(m => m.primitives);
   const triangles = draws.reduce((sum, p) => sum + model.accessors[p.indices].count / 3, 0);
-  assert.equal(draws.length, 2, `${id}: expected 2 draw calls (panel + glow)`);
+  assert.equal(draws.length, calls, `${id}: draw calls`);
   assert.ok(triangles <= maxTris && glb.length <= maxBytes, `${id}: budget exceeded (${triangles} tris, ${glb.length} bytes)`);
   assert.equal(model.materials.filter(m => m.emissiveFactor?.some(v => v > 0)).length, 1, `${id}: expected 1 emissive material`);
 
@@ -57,18 +57,18 @@ function checkBusanLandmark({ id, name, enName, gu, h, maxTris, maxBytes }) {
     minY = Math.min(minY, yAt(a.min[1]));
     maxY = Math.max(maxY, yAt(a.max[1]));
   }
-  assert.ok(minY >= -0.05 && minY <= 0.1, `${id}: base should sit at Y=0 (got ${minY})`);
+  assert.ok(Math.abs(minY - base) < .05, `${id}: foot at ${minY}, expected ${base}`);
   assert.ok(Math.abs(maxY - h) < 1.5, `${id}: height mismatch (${maxY} vs ${h})`);
   return { id, triangles, bytes: glb.length, height: +maxY.toFixed(1) };
 }
 
 const bifc = checkBusanLandmark({
   id: 'busan-bifc', name: '부산국제금융센터', enName: 'Busan International Finance Center (BIFC)',
-  gu: '부산 남구', h: 289, maxTris: 2000, maxBytes: 80000
+  gu: '부산 남구', h: 289, draws: 2, colliders: 3, base: 0, maxTris: 11000, maxBytes: 420000
 });
 const lct = checkBusanLandmark({
   id: 'haeundae-lct', name: '해운대 엘시티 랜드마크타워', enName: 'Haeundae LCT Landmark Tower',
-  gu: '부산 해운대구', h: 411.6, maxTris: 2000, maxBytes: 100000
+  gu: '부산 해운대구', h: 411.6, draws: 3, colliders: 1, base: -6, maxTris: 13000, maxBytes: 480000
 });
 console.log('[PASS] Busan skyline landmarks (BIFC, Haeundae LCT)', bifc, lct);
 
@@ -142,7 +142,7 @@ try {
       assert.ok(at(3500) && !e.nearPromise && !e.nearGroup.visible, e.id + ' distant skyline');
       assert.ok(at(boundary - 1) && !e.nearGroup.visible, e.id + ' placeholder while loading');
       await e.nearPromise;
-      assert.ok(!at(boundary - 1) && e.nearGroup.visible && e.nearGroup.children.length === 2);
+      assert.ok(!at(boundary - 1) && e.nearGroup.visible && e.nearGroup.children.length === (e.id === lct.id ? 3 : 2));
       assert.ok(at(boundary + 1) && !e.nearGroup.visible, e.id + ' fallback at departure');
       assert.ok(at(3500) && !e.nearLoaded);
       assert.ok(!at(25000), 'outside far radius');

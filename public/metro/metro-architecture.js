@@ -202,7 +202,7 @@ function cladding(parts,from,to,y,z,profile,band) {
   // Directional inlays on the tiled sections of the older lines.
   if((profile.key.endsWith('/5') || profile.key.endsWith('/6') || profile.key.endsWith('/7'))
       && 'ABGHM'.includes(kind) && w>5) {
-    const centre=x+Math.sign(x)*.87;
+    const centre=Math.sign(x)*10.72;
     for(const sign of [-1,1]) for(let j=0;j<8;j++) {
       const size=1.16-j*.14;
       parts.push([size,.093,.021,centre,y+1.76+sign*(.143+j*.097),z+.105,band]);
@@ -249,7 +249,7 @@ function roofStructure(parts,lamps,profile,y,z,band) {
     const v=mid+(a+b)/2;
     if(roof!=='6') parts.push([length,.124,run+.014,0,y+(h+k)/2,v,skin,angle,0,0,curved||pitched?19:18]);
     if(pitched || curved || open) for(let j=-3;j<=3;j++)
-      parts.push([.095,.167,run+.01,j*4.14,y+(h+k)/2-.115,v,rib,angle]);
+      parts.push([.095,.167,run+.01,j*5.3,y+(h+k)/2-.115,v,rib,angle]);
   }
   if(profile.key==='yeouido/5') {
     // Red ribs curve into the ceiling on the wall side only.
@@ -289,7 +289,7 @@ function roofStructure(parts,lamps,profile,y,z,band) {
         parts.push([length,.068,.074,0,y+3.714,mid+s*d,roof==='3'&&d===.38?(profile.key==='jongno3/1'?0x963942:band):steel]);
       parts.push([length,.219,.52,0,y+3.802,mid+s*1.143,0x4b5054]);
     }
-    for(let x=-12;x<=12;x+=roof==='2'?1.2:3) {
+    for(let x=-15;x<=15;x+=roof==='2'?1.2:3) {
       parts.push([.115,.194,span,x,y+3.493,mid,iron],[.21,.027,span,x,y+3.391,mid,rib]);
     }
   } else if(roof==='7') {
@@ -300,7 +300,7 @@ function roofStructure(parts,lamps,profile,y,z,band) {
   }
   for(const s of [-1,1]) {
     const d=s*profile.lampOffset,b=mid+d,top=height(d);
-    for(let i=-5;i<=5;i++) {
+    for(let i=-6;i<=6;i++) {
       const x=i*2.4,panel=light==='p',spot=light==='d'||profile.key==='ddp/5';
       const len=spot?.388:panel?1.42:2.376, w=spot?.36:panel?.412:.258;
       const h=open||pitched||curved?3.215:3.346;

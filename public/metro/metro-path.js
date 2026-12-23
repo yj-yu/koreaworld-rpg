@@ -2,6 +2,13 @@
 // drive the tread mesh, walking height, camera and fare boundary.
 // Three full-width lanes fit behind the clear zone of the train bore.
 export const PLATFORM_SPAN=9.4;
+// Half the platform length. The end doors of the train, centred at 14.4 m,
+// open onto it with room for the sliding screen beside them.
+export const WALL=16.6;
+// How far a person can walk from the centre of the platform and of the train.
+export const WALK=WALL-.4, AISLE=15.85;
+// The station box runs on past the end walls to where the bored tunnel starts.
+export const BOX=18.4;
 export function stationPath(depth,extra=0,plan) {
   const bottom = plan?.bottom ?? Math.max(12, Math.min(30, Number(depth) || 15))+extra;
   const flights = [];
@@ -30,7 +37,7 @@ export function stationPath(depth,extra=0,plan) {
     }
     return -bottom;
   }
-  const width = at => at >= platform + .32 ? 13.2 : at >= hall + .32 && at <= landing - .32 ? 4.15 : 1.32;
+  const width = at => at >= platform + .32 ? WALK : at >= hall + .32 && at <= landing - .32 ? 4.15 : 1.32;
   return {datum:plan?.datum,approach:plan?.approach,levelGate:plan?.levelGate,bottom, flights, hall, gate, landing, platform, edge, floor, width};
 }
 

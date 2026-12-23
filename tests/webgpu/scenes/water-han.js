@@ -1,11 +1,11 @@
-// The Han river, its lamps and the Banpo fountain, built by src/hanriver.js itself.
+// The Han river, its lamps and the Banpo fountain, built by public/app-ext/han-river.js (through src/han-river-build.js).
 import { W, H, json } from '../kit.js';
 
 const ORIGIN = { lat: 37.5665, lon: 126.978, kx: 88210, kz: 110990 };
 async function system() {
   const river = await import('/src/hanriver.js'), GL = await import('three'), SH = await json('/public/data/streamer-shaders.json');
   river.setHanWaterShader(SH.hanWater); river.setHanRiverData(await json('/public/data/han-river.json'));
-  const scene = new GL.Scene(), made = river.buildHanRiverSystem(scene, ORIGIN);
+  const scene = new GL.Scene(), made = (await import('/src/han-river-build.js')).buildHanRiverSystem(scene, ORIGIN);
   // A stand-in for the baked map of lit streets.
   const n = 256, night = new Uint8Array(n * n * 4).map((_, i) => i % 4 === 3 ? 255 : (i >> 2) % 7 * 30 + (i >> 10) % 5 * 9);
   return { river, made, scene, night, n };

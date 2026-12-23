@@ -4,6 +4,7 @@ import { makePlate } from './metro-signs.js';
 import { cabEye, drivingCab, expressSeat, saloon } from './metro-coach.js';
 import { exterior } from './metro-shell.js';
 import { fineGraphics } from '../props-ext/rail-kit.js';
+import { conductorRail } from './metro-surface.js';
 
 const steel=0x8394a0, ivory=0xe4eaec, rubber=0x202730, frost=0xcad5db, white=0xf8fbff;
 const sides=[-1,1];
@@ -196,20 +197,22 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     body.push([2.51,.451,2.21,x,-.395,1.7,0x3c484f]);
   // Flat front of the metro and the conventional train. The high-speed nose
   // brings its own windscreen, so nothing may stand across the cab there.
+  // The glass sits in one dark mask, as on the newer sets of most lines.
+  const mask=0x1b2126;
   function front(s,at) {
     body.push([.12,.937,2.87,at(17.643),.358,1.7,0xa7b4bc],
-      [.108,.356,2.737,at(17.61),2.214,1.7,band],[.113,1.379,.092,at(17.62),1.453,.966,steel],
+      [.108,.356,2.737,at(17.61),2.214,1.7,mask],[.113,1.379,.092,at(17.62),1.453,.966,mask],
       [.086,.152,2.851,at(17.72),.46,1.7,band],[.094,.044,2.853,at(17.722),.599,1.7,keyline],
       [.12,.31,2.673,at(17.637),.237,1.7,steel],[.114,.096,1.07,at(17.755),-.249,1.7,rubber],
       [.56,.155,.241,at(17.825),-.243,1.7,0x32363a],
-      [.084,.262,.61,at(17.669),2.227,.643,band],
+      [.084,.262,.61,at(17.669),2.227,.643,mask],
       [.074,.198,2.736,at(17.713),.689,1.7,steel],
       [.049,.142,1.342,at(17.737),.348,1.7,band]);
     for(const d of [.29,.71,1.24,2.15,2.68,3.11])
       body.push([.032,.048,.042,at(17.764),.665,d,0x44515c]);
-    trim(at(17.62),1.159,1.7,2.989,2.626,.288,.184,.124,steel,true,3);
+    trim(at(17.62),1.159,1.7,2.989,2.626,.288,.184,.124,mask,true,3);
     trim(at(17.657),1.445,2.04,2.128,1.31,.102,.104,.069,rubber,true);
-    trim(at(17.647),1.445,.638,.57,1.32,.074,.108,.075,ivory,true);
+    trim(at(17.647),1.445,.638,.57,1.32,.074,.108,.075,rubber,true);
     windows.push([.036,1.228,2.02,at(17.62),1.445,2.04,white],
       [.036,1.202,.449,at(17.62),1.445,.638,white]);
     tube([[at(17.729),.758,1.506],[at(17.731),.983,2.247]],.018,rubber,0,0);
@@ -282,7 +285,8 @@ export function buildTrain(T,train,line,mesh,finishes,glass,lamps) {
     const level=away>160?'lite':away<45 && fineGraphics()?'fine':'normal';
     if(!shells[level]) {
       cabin.add(shells[level]=new T.Group());
-      exterior(T,shells[level],{express,band,keyline},{metal,glass,lamps},level);
+      exterior(T,shells[level],{express,band,keyline,wire:!conductorRail(line.id),
+        number:line.brand?'10243':(/^[1-9]$/.test(line.id)?line.id:'3')+'0124'},{metal,glass,lamps},level);
     }
     for(const name in shells) shells[name].visible=name===level;
     // From the driver's seat the nose falls away below the glass. Leave its

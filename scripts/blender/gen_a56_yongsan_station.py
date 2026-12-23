@@ -23,6 +23,7 @@ spans the rail corridor so exit 2 and the tracks stay clear at ground level.
 Usage:
   /usr/bin/blender --background --python-exit-code 1 --python scripts/blender/gen_a56_yongsan_station.py
 """
+import json
 import math
 import os
 import bpy
@@ -31,6 +32,7 @@ import bmesh
 OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "public", "models", "heroes"))
 os.makedirs(OUT_DIR, exist_ok=True)
 OUT_GLB = os.path.join(OUT_DIR, "yongsan-station.glb")
+FONT = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
 
 
 def srgb_to_linear(c):
@@ -61,9 +63,9 @@ STEEL_SILVER    = 0xc4ccd6
 STEEL_BRIGHT    = 0xdbe2eb
 STEEL_DARK      = 0x3b444f
 
-GLASS_CYAN      = 0x2f6a86
-GLASS_DEEP      = 0x1d4056
-GLASS_BAL       = 0x4b87a3
+GLASS_CYAN      = 0x38606f
+GLASS_DEEP      = 0x213b4a
+GLASS_BAL       = 0x587f91
 
 CLAD_LIGHT      = 0xd8d5ce
 CLAD_LOUVER     = 0x9aa3ae
@@ -72,6 +74,7 @@ DECK_WOOD       = 0x8e6b4a
 
 DAY_WARM_GLOW   = 0x354b5c
 DAY_CYAN_LED    = 0x7cb6cc
+CONCRETE        = 0x9c9a94
 
 SKIRT_Y = -4.00
 
@@ -209,17 +212,245 @@ class BucketBuilder:
         return obj
 
 
+class Face:
+    """A vertical wall seen from outside. a runs to the viewer's right, d is
+    the distance in front of the wall, y is up. side is +x, -x, +z or -z."""
+    def __init__(self, side, plane, start, end):
+        self.side, self.plane, self.length = side, plane, end-start
+        # Start at the viewer's left on every side.
+        self.origin = start if side in ("+z", "-x") else end
+
+    def at(self, a, y, d):
+        n = self.plane + (d if self.side[0] == "+" else -d)
+        t = self.origin + (a if self.side in ("+z", "-x") else -a)
+        return (n, y, t) if self.side[1] == "x" else (t, y, n)
+
+    def front(self, mat, a, b, y, top, d, lo, hi=None):
+        p = self.at
+        fade(mat, p(a,y,d), p(b,y,d), p(b,top,d), p(a,top,d), lo, hi or lo)
+
+    def solid(self, mat, a, b, y, top, back, d, color, faces="flr"):
+        """Only the faces that can be seen: front, left, right, top, bottom."""
+        p = self.at
+        if "f" in faces:
+            quad(mat, p(a,y,d), p(b,y,d), p(b,top,d), p(a,top,d), color)
+        if "l" in faces:
+            quad(mat, p(a,y,back), p(a,y,d), p(a,top,d), p(a,top,back), color, .84)
+        if "r" in faces:
+            quad(mat, p(b,y,d), p(b,y,back), p(b,top,back), p(b,top,d), color, .84)
+        if "t" in faces:
+            quad(mat, p(a,top,d), p(b,top,d), p(b,top,back), p(a,top,back), color, 1.08)
+        if "b" in faces:
+            quad(mat, p(a,y,back), p(b,y,back), p(b,y,d), p(a,y,d), color, .6)
+
+
+def sides(x, z, w, d):
+    return {"+z": Face("+z", z+d/2, x-w/2, x+w/2), "-z": Face("-z", z-d/2, x-w/2, x+w/2),
+            "+x": Face("+x", x+w/2, z-d/2, z+d/2), "-x": Face("-x", x-w/2, z-d/2, z+d/2)}
+
+
+def street_wall(face, ground, top, pattern, steel, glass, clad, warm, amber, bay=6.1):
+    """Ground floor of a mall block: piers, a stone plinth and set back bays.
+
+    ground is the terrain at the two ends (viewer's left, right). Bay use, sizes
+    and finishes are estimates. S shop window, D doors, L louvres, G shutter.
+    """
+    n = max(1, round(face.length/bay))
+    step = face.length/n
+    g = lambda a: ground[0] + (ground[1]-ground[0])*a/face.length
+    head = top-2.75
+    # Panelled frieze over the bays with a drip moulding and shadow joints.
+    face.solid(clad, -.34, face.length+.34, head, top-.34, 0, .34, CLAD_LIGHT, "fb")
+    face.solid(steel, -.52, face.length+.52, top-.34, top-.12, 0, .52, STEEL_SILVER, "ftb")
+    face.front(clad, 0, face.length, head+1.18, head+1.24, .37, 0x6c6c6a)
+    face.solid(steel, 0, face.length, head-.16, head, .1, .42, STEEL_DARK, "fb")
+    for i in range(n+1):
+        a = i*step
+        low = g(a)
+        # Wrap the corner piers so two walls meet without an open notch.
+        l = -.34 if i == 0 else a-.45
+        r = face.length+.34 if i == n else a+.45
+        seen = "f" + ("l" if i else "") + ("r" if i < n else "")
+        face.solid(clad, l, r, low+.75, head, 0, .34, CLAD_LIGHT, seen)
+        face.solid(clad, l-.08 if i == 0 else l-.05, r+.08 if i == n else r+.05,
+                   -2.6, low+.75, 0, .42, SKIRT_GRANITE, seen+"t")
+        for y in (low+2.35, low+3.95):
+            if y < head-.3:
+                face.front(clad, l, r, y, y+.05, .37, 0x74736f)
+        if i < n:
+            face.front(clad, i*step+.02, i*step+.07, head, top-.34, .37, 0x74736f)
+            face.front(clad, i*step+step/2, i*step+step/2+.05, head, top-.34, .37, 0x74736f)
+    for i in range(n):
+        a, b = i*step+.45, (i+1)*step-.45
+        kind = pattern[i % len(pattern)]
+        mid = (a+b)/2
+        low = max(g(a), g(b))
+        sill = low + (.55 if kind == "S" else .06)
+        if kind in "SL":
+            face.solid(clad, a, b, -2.6, sill, 0, .26, SKIRT_GRANITE, "ft")
+        else:
+            face.solid(clad, a, b, -2.6, sill, 0, .5, GRANITE_PLAZA, "ft")
+        if kind in "SD":
+            split = sill + (2.55 if kind == "D" else 2.35)
+            face.front(glass, a, b, sill, head-.16, .03, 0x15252e, 0x5d7d8a)
+            face.front(amber, a+.08, b-.08, split+.12, split+.95, .05, 0x33444c, 0x6b7f85)
+            face.front(warm, a+.3, b-.3, split+.62, split+.72, .07, 0x7d929e)
+            face.solid(steel, a, b, split, split+.12, .03, .16, STEEL_SILVER, "fb")
+            count = 4 if kind == "D" else 3
+            for j in range(1, count):
+                u = a+(b-a)*j/count
+                face.solid(steel, u-.045, u+.045, sill, head-.16, .03, .15, STEEL_DARK)
+            if kind == "D":
+                for u in (mid-.13, mid+.08):
+                    face.front(steel, u, u+.05, sill+.8, sill+1.6, .2, STEEL_BRIGHT)
+                face.front(amber, a+.1, b-.1, sill, split, .05, 0x26343a, 0x6f7b78)
+                face.front(steel, a, b, sill, sill+.2, .1, 0x7a8288)
+                # A glazed canopy on two steel arms over the doors.
+                face.solid(steel, a-.35, b+.35, split+.3, split+.5, .34, 1.9, STEEL_SILVER, "flrtb")
+                face.front(warm, a-.2, b+.2, split+.34, split+.42, 1.93, STEEL_BRIGHT)
+            else:
+                # Goods and counters behind the glass, never a shop name.
+                for j in range(3):
+                    u = a+.25+(b-a)*j/3
+                    high = sill+.75+(i*3+j*2) % 5*.2
+                    face.front(glass, u, u+.95, sill+.04, high, .05, 0x1c2b34, 0x46616d)
+                    face.front(amber, u, u+.95, high, high+.16, .06, 0x8d7a5c)
+        else:
+            roller = kind == "G"
+            face.front(steel if roller else clad, a, b, sill, head-.16, .03,
+                       0x59606a if roller else 0x2b3136, 0x8a929b if roller else 0x3b4247)
+            rows = 7
+            for j in range(rows):
+                y = sill+.2+(head-.5-sill)*j/rows
+                if roller:
+                    face.front(steel, a+.12, b-.12, y, y+.07, .06, 0x3f474f)
+                else:
+                    face.solid(clad, a+.1, b-.1, y, y+.26, .03, .19, CLAD_LOUVER, "ft")
+            for u in (a, b-.12):
+                face.solid(steel, u, u+.12, sill, head-.16, .03, .2, STEEL_DARK)
+
+
+def curtain(face, y, top, mat, step=2.05, d=.30, width=.1, color=STEEL_DARK, rows=()):
+    """Slim vertical members across a banded wall, plus optional rails."""
+    n = max(1, round(face.length/step))
+    for i in range(1, n):
+        a = face.length*i/n
+        face.front(mat, a-width/2, a+width/2, y, top, d, color)
+    for v in rows:
+        face.front(mat, 0, face.length, v, v+.1, d+.02, color)
+
+
+def louvre_box(clad, x, y, z, w, h, d, rows=6):
+    """Roof plant behind a slatted aluminium screen."""
+    clad.box(x, y, z, w, h, d, 0x4b5157)
+    for f in sides(x, z, w, d).values():
+        for j in range(rows):
+            v = y+.12+(h-.2)*j/rows
+            f.solid(clad, -.12, f.length+.12, v, v+(h-.2)/rows*.62, .0, .13, CLAD_LOUVER, "ft")
+
+
+def drum(mat, x, y, z, r, h, color, n=12, lid=0x24292d, inner=None):
+    ring = lambda q, v, c: [mat._v((x+q*math.cos(i*math.tau/n), v, z+q*math.sin(i*math.tau/n)),
+                                  (*hex_rgb(c), 1.)) for i in range(n)]
+    lo, hi = ring(r, y, color), ring(r, y+h, color)
+    for i in range(n):
+        mat.bm.faces.new((lo[i-1], hi[i-1], hi[i], lo[i])).smooth = True
+    rim, well = ring(r, y+h, color), ring(r*.84, y+h, color)
+    fan = ring(r*.84, y+h-.12, lid)
+    for i in range(n):
+        mat.bm.faces.new((rim[i-1], well[i-1], well[i], rim[i]))
+    mat.bm.faces.new(tuple(reversed(fan)))
+    quad(mat, (x-r*.8,y+h-.06,z+.09), (x+r*.8,y+h-.06,z+.09),
+         (x+r*.8,y+h-.06,z-.09), (x-r*.8,y+h-.06,z-.09), CLAD_LOUVER)
+
+
+def roof_plant(clad, steel, x, z, w, top, seed=0):
+    """One row of plant along x: air handlers, ducts, fans, a stair head."""
+    n = max(3, int(w/7))
+    for i in range(n):
+        u = x-w/2+(i+.5)*w/n
+        kind = (i+seed) % 4
+        if top > 36:
+            # Nothing on the highest block may rise above the vaulted hall.
+            kind = 1 if kind % 2 else 3
+        if kind == 0:
+            for du in (-1.3, 1.3):
+                clad.box(u+du, top, z, .3, .45, 2.4, STEEL_DARK)
+                drum(clad, u+du, top+.4, z, 1.15, 1.9, 0xb7bcbe)
+        elif kind == 1:
+            louvre_box(clad, u, top+.25, z, 4.2, 1.55 if top > 36 else 2.1, 2.5, 4)
+        elif kind == 2:
+            clad.box(u, top, z, 3.2, 2.9, 3.4, CLAD_LIGHT)
+            f = Face("+z", z+1.7, u-1.6, u+1.6)
+            f.front(steel, .9, 1.95, top+.1, top+2.15, .03, 0x59626a)
+            f.solid(clad, -.15, 3.35, top+2.9, top+3.05, -3.5, .15, CLAD_LOUVER, "flrtb")
+        else:
+            clad.box(u, top+.3, z, 4.6, 1.25, 1.7, 0xa9aeb0)
+            for du in (-1.5, 0, 1.5):
+                clad.box(u+du, top+.25, z, .14, 1.36, 1.8, 0x70777c)
+    # Supply duct that ties the row together, on low feet.
+    clad.box(x, top+.35, z-2.3, w*.92, .75, .8, 0xb4b8b9, cap_bot=True)
+
+
+def deck_details(steel, clad, warm):
+    """Rail side of the deck: fascia, edge beam, cross girders, guard rail."""
+    decks = [(-174, -2, 68, 99, "+z-z-x"), (-105, -2, 70, 117, "-z"),
+             (0, -1, 140, 115, "-z+x"), (103, -4, 44, 111, "-z+z+x")]
+    for x, z, w, d, open_sides in decks:
+        for name, f in sides(x, z, w, d).items():
+            if name not in open_sides:
+                continue
+            f.solid(clad, 0, f.length, 8.2, 8.42, 0, .16, CONCRETE, "ftb")
+            f.solid(steel, 0, f.length, 8.98, 9.25, 0, .22, STEEL_SILVER, "ftb")
+            n = round(f.length/4.3)
+            for i in range(1, n):
+                a = f.length*i/n
+                f.front(clad, a-.03, a+.03, 8.42, 8.98, .03, 0x24282c)
+            # Edge beam set back under the slab, with its bottom flange.
+            f.solid(steel, 0, f.length, 7.55, 8.2, -1.6, -1.4, 0x626b74, "f")
+            f.solid(steel, 0, f.length, 7.43, 7.55, -1.6, -1.2, 0x7a848e, "ftb")
+        for i in range(int(w/16)):
+            u = x-w/2+8+i*16
+            if u > 72:
+                continue
+            for s in (-1, 1):
+                f = Face("+x" if s > 0 else "-x", u, z-d/2+1.6, z+d/2-1.6)
+                f.front(clad, 0, f.length, 7.45, 8.2, .24, 0x72736f, 0x55565a)
+            quad(clad, (u-.24,7.45,z-d/2+1.6), (u+.24,7.45,z-d/2+1.6),
+                 (u+.24,7.45,z+d/2-1.6), (u-.24,7.45,z+d/2-1.6), 0x60615f)
+    # Screened guard rail around the open apron over the tracks.
+    for f in (Face("-z", -58.2, -69.5, 69.5), Face("+x", 69.6, -58.2, 9.5)):
+        n = round(f.length/3)
+        for i in range(n+1):
+            a = f.length*i/n
+            f.solid(steel, a-.05, a+.05, 9.25, 11.35, -.05, .05, STEEL_SILVER, "flr")
+        for y, h in ((9.4, .1), (10.35, .08), (11.3, .08)):
+            f.solid(steel, 0, f.length, y, y+h, -.04, .07, STEEL_SILVER, "ft")
+            f.front(steel, 0, f.length, y, y+h, .08, STEEL_SILVER)
+        g = Face("+z", -58.2, -69.5, 69.5) if f.side == "-z" else Face("-x", 69.6, -58.2, 9.5)
+        for side in (f, g):
+            side.front(clad, 0, side.length, 9.5, 10.35, .02, 0x7e868b)
+
+
 def build_yongsan_station(steel, glass, clad, glow_warm, glow_cyan, amber):
     granite = clad
     build_complex(granite, steel, glass, clad, glow_warm, amber)
-    plaza_entrance(granite, steel, glass, clad, glow_warm, amber)
+    plaza_entrance(granite, steel, glass, clad, glow_warm, amber, glow_cyan)
     forecourt(granite, steel)
     airship(steel, glass, clad, glow_warm, glow_cyan, amber)
 
     # 2. Sweeping Vaulted Silver-Steel & Cyan-Glass Barrel-Arch Grand Concourse Roof
     glass.box(0.0, 9.00, -2.0, 47.4, 12.40, 86.0, GLASS_CYAN, 1.04, cap_top=False)
-    glow_warm.box(0.0, 9.60, 41.15, 43.2, 11.2, 0.35, DAY_WARM_GLOW, 1.08, cap_top=False)
-    glow_warm.box(0.0, 9.60, -45.15, 43.2, 11.2, 0.35, DAY_WARM_GLOW, 1.00, cap_top=False)
+
+    # Tall hall windows in both gables: dark glass, a lit upper lobby band and
+    # the floor beams behind it, instead of one glowing sheet.
+    for f in (Face("+z", 41.05, -21.6, 21.6), Face("-z", -45.05, -21.6, 21.6)):
+        f.front(glass, 0, f.length, 9.6, 20.8, .1, 0x1b2c36, 0x5f8391)
+        f.front(amber, 0, f.length, 9.6, 12.7, .13, 0x4c4a42, 0x8b8069)
+        f.front(glow_warm, 0, f.length, 12.35, 12.55, .15, DAY_WARM_GLOW)
+        f.front(amber, 0, f.length, 15.3, 16.7, .13, 0x4d5554, 0x87806c)
+        f.front(glow_warm, 0, f.length, 16.45, 16.62, .15, DAY_WARM_GLOW)
+        curtain(f, 9.2, 20.8, steel, 2.7, .22, .12, STEEL_SILVER, (11.1, 12.8, 17.0, 18.9))
 
     z_back, z_front = -46.5, 43.5
     n_bays = 8
@@ -262,7 +493,11 @@ def build_yongsan_station(steel, glass, clad, glow_warm, glow_cyan, amber):
         for my in (15.0, 21.0, 27.6, 33.0):
             mw = math.sqrt(max(0.0, 1.0 - max(0.0, (my - 21.0) / 16.1) ** 2)) * 48.2
             steel.box(0.0, my, gz + gsign * 0.16, mw, 0.44, 0.44, STEEL_DARK, 1.02, cap_top=False)
-        glow_warm.box(0.0, 22.0, gz + gsign * 0.25, 42.0, 4.2, 0.22, DAY_WARM_GLOW, 1.02, cap_top=False)
+        f = Face("+z", gz, -20.4, 20.4) if gsign > 0 else Face("-z", gz, -20.4, 20.4)
+        f.front(amber, 0, f.length, 22, 26.2, .06, 0x4a5352, 0x86816f)
+        for y in (22.9, 25.5):
+            f.front(glow_warm, .3, f.length-.3, y, y+.17, .09, DAY_WARM_GLOW)
+        curtain(f, 21.6, 27.4, steel, 2.7, .13, .1, STEEL_SILVER)
         glow_cyan.box(0.0, 20.6, gz + gsign * 0.36, 46.8, 0.72, 0.26, DAY_CYAN_LED, 1.10, cap_top=False)
 
     # Cantilevered Silver-Steel Front Entrance Visor Canopy projecting SE over the stairs
@@ -297,7 +532,20 @@ def build_yongsan_station(steel, glass, clad, glow_warm, glow_cyan, amber):
         glow_warm.box(wx, 25.60, 21.32, 34.0, 3.40, 0.22, DAY_WARM_GLOW, 1.02, cap_top=False)
         clad.box(wx, 30.20, -11.5, 39.8, 1.65, 66.2, CLAD_LOUVER, 1.06)
         glow_cyan.box(wx, 31.35, 21.75, 38.2, 0.48, 0.24, DAY_CYAN_LED, 1.06, cap_top=False)
-        steel.box(wx, 31.80, -18.0, 24.0, 3.00, 34.0, STEEL_DARK, 1.00)
+        louvre_box(clad, wx, 31.80, -18.0, 24.0, 3.00, 34.0, 5)
+        for dz in (-10.5, 0, 10.5):
+            for dx in (-5.4, 5.4):
+                drum(clad, wx+dx, 34.8, -18+dz, 2.6, .55, 0x9aa1a5, 12)
+        roof_plant(clad, steel, wx, 9.5, 34, 31.85, 1 if sx > 0 else 3)
+        # Posts, columns and a handrail around the three lower floors.
+        low, high = sides(wx, -2.5, 41, 85), sides(wx, -11.5, 38.6, 65)
+        for name in ("+z", "-z", "+x" if sx > 0 else "-x"):
+            curtain(low[name], 10.2, 23.3, steel, 2.2, .5, .09)
+            curtain(high[name], 25, 30.2, steel, 2.4, .36, .1, STEEL_SILVER)
+            for a in range(1, int(low[name].length/8)):
+                low[name].solid(clad, a*8.2-.4, a*8.2+.4, 9.25, 24.1, 0, .85, CLAD_LIGHT, "flr")
+            for y in (13.3, 17.9, 22.5):
+                low[name].solid(clad, 0, low[name].length, y-.25, y+.05, .2, .7, 0x3a4148, "fb")
 
 
 def build_complex(granite, steel, glass, clad, warm, amber):
@@ -305,7 +553,15 @@ def build_complex(granite, steel, glass, clad, warm, amber):
     # 126.9605,37.5268,126.969,37.5334. Heights, facade bays and finishes estimated.
     # Station 210309806. Span the tracks, leave the existing road loop open below.
     for x, z, w, d in [(-174, -2, 68, 99), (-105, -2, 70, 117), (0, -1, 140, 115), (103, -4, 44, 111)]:
-        granite.box(x, 8.2, z, w, 1.05, d, GRANITE_DARK, cap_bot=True)
+        granite.box(x, 8.2, z, w, 1.05, d, 0x84837d, cap_bot=True)
+    def pier_row(x, v):
+        """Seat a pier under its slab. None where the deck does not reach."""
+        for cx, cz, w, d in [(-174, -2, 68, 99), (-105, -2, 70, 117), (0, -1, 140, 115), (103, -4, 44, 111)]:
+            if abs(x-cx) <= w/2:
+                seat = min(max(v, cz-d/2+1.2), cz+d/2-1.2)
+                return seat if abs(seat-v) < 2.7 else None
+        return None
+
     # Seven island platforms, approximated along the long axes of OSM ways
     # 428895606, 458500958, 458500959, 458500957, 624089663, 624089662, 624089661.
     # Use the DEM grade at each end. Narrow the edges for clearance of existing rails.
@@ -318,7 +574,13 @@ def build_complex(granite, steel, glass, clad, warm, amber):
             # Keep the northeast service ramp clear at road and deck height.
             if x >= 81 and z in (-59.2, -1):
                 continue
-            steel.box(x, -6, z + slope*x, 1.15, 14.25, .92, STEEL_DARK, cap_top=False)
+            v = pier_row(x, z + slope*x)
+            if v is None:
+                continue
+            clad.box(x, -6, v, 1.15, 14.25, .92, CONCRETE, cap_top=False)
+            if x < 72:
+                clad.box(x, 7.05, v, 2.6, .5, 1.25, 0xaaa8a2, cap_bot=True)
+                clad.box(x, 7.55, v, 1.9, .68, 1.1, 0x8d8b86, cap_top=False)
         for a, b, y in [(lo, -208, 2.2), (136, hi, -1.65)]:
             if b-a < 8:
                 continue
@@ -330,14 +592,38 @@ def build_complex(granite, steel, glass, clad, warm, amber):
             for u in range(a+5, b, 12):
                 steel.box(u, y, v, .36, 4, .36, STEEL_DARK)
             steel.box(x, y+4, v, b-a, .42, width+.3, STEEL_SILVER, cap_bot=True)
+            for f in (Face("+z", v+width/2, a, b), Face("-z", v-width/2, a, b)):
+                # Coping over a recessed platform face, and the canopy gutter.
+                f.solid(clad, 0, f.length, y-.24, y, 0, .16, CONCRETE, "ftb")
+                f.front(clad, 0, f.length, y-1.4, y-.24, .02, 0x55544f, 0x7d7b74)
+                f.solid(steel, 0, f.length, y+3.84, y+4.5, .15, .32, 0x8b959f, "ftb")
+                for u in range(5, int(b-a), 12):
+                    for e, h in ((u-.13, y), ):
+                        p = f.at
+                        quad(steel, p(e,y+3.1,-width/2+.18), p(e+.26,y+3.1,-width/2+.18),
+                             p(e+.26,y+3.9,-.2), p(e,y+3.9,-.2), 0x7a848e)
             warm.box(x, y+3.83, v, b-a, .17, .28, DAY_WARM_GLOW, cap_bot=True)
 
     def wing(x, z, w, d, bottom, top, color):
         # Recessed glazing, staggered night windows, projecting parapets.
         clad.box(x, bottom, z, w, top-bottom, d, color, cap_bot=True)
+        faces = sides(x, z, w, d)
+        for f in faces.values():
+            # One post every two metres reads as a mullion on the glass and as
+            # a panel joint on the spandrel. Solid piers close the corners.
+            curtain(f, bottom, top, steel, 2.25, .31, .09, 0x4a535c)
+            for a, b in ((-.86, .5), (f.length-.5, f.length+.86)):
+                f.solid(clad, a, b, bottom, top+.2, 0, .86, CLAD_LOUVER, "flrtb")
+            f.solid(steel, -.9, f.length+.9, top+.2, top+.42, -.6, .95, STEEL_BRIGHT, "ftb")
+            f.solid(steel, 0, f.length, bottom, bottom+.3, 0, .5, STEEL_SILVER, "ftb")
         for i, y in enumerate(range(11, top-2, 5)):
             glass.box(x, y, z, w+.36, 2.65, d+.36, GLASS_DEEP, cap_top=False)
-            steel.box(x, y+2.7, z, w+.89, .46, d+.89, STEEL_SILVER)
+            steel.box(x, y+2.7, z, w+.89, .46, d+.89, STEEL_SILVER, cap_bot=True)
+            for f in faces.values():
+                # Projecting sill, then the open joint halfway down the panel.
+                f.solid(steel, 0, f.length, y-.16, y, 0, .33, 0x8d969f, "ft" if y < 20 else "f")
+                if y+4.2 < top-.4:
+                    f.front(clad, 0, f.length, y+3.98, y+4.04, .05, 0x5b5f63)
             for side in (-1, 1):
                 # A thin outer plane suffices over the solid glass box.
                 # Split the old full-height light bars into groups of bays.
@@ -362,6 +648,9 @@ def build_complex(granite, steel, glass, clad, warm, amber):
                 clad.box(x-w/2+j*6, bottom, z+side*(d/2+.4), .65, top-bottom, .92, CLAD_LOUVER)
             for j in range(1, int(d/8)+1):
                 clad.box(x+side*(w/2+.4), bottom, z-d/2+j*8, .92, top-bottom, .85, CLAD_LOUVER)
+            if d > 30:
+                roof_plant(clad, steel, x, z+side*d*.35, w*.66, top,
+                           (3 if side > 0 else 1)+int(w)%3)
             steel.box(x, top, z+side*(d/2-.3), w, 1.1, .6, STEEL_BRIGHT)
             steel.box(x+side*(w/2-.3), top, z, .6, 1.1, d, STEEL_BRIGHT)
         steel.box(x, top, z, w*.54, 1.55, d*.43, CLAD_LOUVER)
@@ -373,7 +662,13 @@ def build_complex(granite, steel, glass, clad, warm, amber):
     wing(-105, 18, 68, 79, 9, 38, CLAD_LIGHT)
     wing(-105, -41, 68, 39, 9, 33, 0xa6afb9)
     wing(-105, 72, 54, 29, 9, 34, 0xd3c6b2)
-    glass.box(-105, -4, 78, 54, 13, 16, GLASS_CYAN)
+    clad.box(-105, -4, 78, 54, 13, 16, 0x3a3f43, cap_top=False)
+    base = sides(-105, 78, 54, 16)
+    finish = (steel, glass, clad, warm, amber)
+    street_wall(base["+z"], (1.8, .8), 9, "SDSSLSDSS", *finish)
+    street_wall(base["+x"], (.8, .2), 9, "SDS", *finish)
+    street_wall(base["-z"], (.2, 1.7), 9, "GLSGLDLSG", *finish)
+    street_wall(base["-x"], (1.7, 1.8), 9, "LDL", *finish)
     # Low station decks on the two ends. Shallow screened edges and skylights.
     for x, z, w, d in [(-174, -2, 68, 99), (103, -4, 44, 111)]:
         wing(x, z, w, d, 9, 16, CLAD_LOUVER)
@@ -383,37 +678,45 @@ def build_complex(granite, steel, glass, clad, warm, amber):
     # Short high-level gallery over the north access road.
     glass.box(73, 15, 20, 18, 6.8, 18, GLASS_CYAN, cap_bot=True)
     steel.box(73, 21.8, 20, 18, .48, 19, STEEL_BRIGHT)
+    for name in ("+z", "-z"):
+        f = sides(73, 20, 18, 18)[name]
+        curtain(f, 15, 21.8, steel, 1.8, .12, .11, STEEL_SILVER, (15.5, 17.6, 20.2))
+        for a in (2.4, 8.7, 15):
+            f.solid(steel, a, a+.6, 15, 21.8, 0, .5, STEEL_SILVER, "flr")
+    deck_details(steel, clad, warm)
     for z in (11, 29):
         warm.box(73, 15, z, 18, .28, .3, DAY_WARM_GLOW)
     # Fashion Park 492722395 and rounded Airship 492705276.
     wing(36.5, 82.5, 73, 37, 8, 30, CLAD_LIGHT)
-    glass.box(36.5, -4, 82.5, 73, 12, 37, GLASS_DEEP)
-    glass.box(34, 10, 52, 48, 8, 25, GLASS_BAL, cap_bot=True)
+    clad.box(36.5, -4, 82.5, 73, 12, 37, 0x3a3f43, cap_top=False)
+    base = sides(36.5, 82.5, 73, 37)
+    street_wall(base["+x"], (-.1, -.1), 8, "SSDSLG", *finish)
+    street_wall(base["-z"], (-.1, .9), 8, "GLSSDLGSLSDL", *finish)
+    glass.box(34, 10, 52, 48, 8, 25, GLASS_CYAN, cap_bot=True)
+    curtain(Face("+x", 58, 39.5, 64.5), 10, 18, steel, 1.8, .12, .11, STEEL_SILVER, (10.1, 12.9, 15.4, 17.7))
+    curtain(Face("+x", 58, 39.5, 64.5), 10, 18, clad, 7.2, .4, .5, CLAD_LIGHT)
     steel.box(34, 18, 52, 49, .7, 25, STEEL_SILVER)
-    # Continue the curtain wall past the shops without posts projecting
-    # into the walkable plaza outside the station footprint (z = 101).
-    for a, b, bays in ((0, 3.5, 2), (50.5, 73, 11)):
-        for j in range(bays):
-            x = a+(b-a)*j/bays
-            u = x+(b-a)/bays
-            pane(glass, x, u, -.5, 7.94, 101.019, 0x172d39, 0x65828c if j < 5 else 0x435e6c)
-            if j%5 in (1,2,3):
-                pane(amber, x+.13, u-.1, 3.56, 5.3, 101.045, 0x253445, 0x576b71)
-                pane(warm, x+.2, u-.2, 4.88, 5, 101.077, 0x627988)
-        for i in range(1, bays):
-            x = a + (b-a)*i/bays
-            quad(steel, (x,-1,101.04), (x+.09,-1,101.04), (x+.09,8,101.04),
-                 (x,8,101.04), STEEL_DARK)
-        for y in (1.1, 3.4, 5.6, 7.6):
-            quad(steel, (a,y,101.07), (b,y,101.07), (b,y+.11,101.07),
-                 (a,y+.11,101.07), CLAD_LOUVER)
+    # Continue the ground floor past the shops, inside the 101 m footprint
+    # line that the walkable plaza follows.
+    pane(glass, 0, 3.5, -.5, 7.94, 101.019, 0x172d39, 0x65828c)
+    for u in (.4, 1.6, 2.8):
+        quad(steel, (u,-1,101.04), (u+.09,-1,101.04), (u+.09,8,101.04), (u,8,101.04), STEEL_DARK)
+    street_wall(Face("+z", 101, 50.5, 73), (-.1, -.1), 8, "SDSS", *finish, bay=5.6)
 
 
 def lettering(bucket, text, width, project, spacing=1.0, color=STEEL_BRIGHT):
     """Bake Noto Sans CJK Bold outlines into the LED mesh. No canvas at runtime."""
+    if not os.path.exists(FONT):
+        # Same outlines, already flattened, for machines without the font.
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "yongsan_station_glyphs.json"), encoding="utf-8") as f:
+            glyph = json.load(f)["glyphs"][text]
+        points = [project(u*width, v*width) for u, v in glyph["pts"]]
+        for i in range(0, len(glyph["tri"]), 3):
+            bucket.tri(*(points[j] for j in glyph["tri"][i:i+3]), color)
+        return
     curve = bpy.data.curves.new("Station name", "FONT")
-    curve.font = bpy.data.fonts.load("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
-                                     check_existing=True)
+    curve.font = bpy.data.fonts.load(FONT, check_existing=True)
     curve.body = text
     curve.space_character = spacing
     curve.resolution_u = 2
@@ -438,7 +741,7 @@ def quad(bucket, a, b, c, d, color, shade=1):
     bucket.tri(c, d, a, color, shade)
 
 
-def plaza_entrance(granite, steel, glass, clad, warm, amber):
+def plaza_entrance(granite, steel, glass, clad, warm, amber, led):
     # OSM way 406447428 begins at the west edge of this approach. Leave
     # the existing ground passage x=-70 and the subway exit x=-67 clear.
     # The shipped DEM is 16 m along the bottom tread, .792 above the
@@ -457,11 +760,22 @@ def plaza_entrance(granite, steel, glass, clad, warm, amber):
             back = z-step-(1.5 if j == 17 and flight < 2 else 0)
             bottom = h if j+flight else -2
             # Dark riser joints and the recessed edge under each nosing.
-            fade(granite, (left,bottom,z), (right,bottom,z), (right,h+rise,z), (left,h+rise,z),
+            # The two lanes right of x=-49.4 are escalators: ribbed dark metal
+            # steps between yellow edges, and bright comb plates at each end.
+            fade(granite, (left,bottom,z), (-49.4,bottom,z), (-49.4,h+rise,z), (left,h+rise,z),
                  0x8d8d89, 0x515350)
+            fade(steel, (-49.4,bottom,z), (right,bottom,z), (right,h+rise,z), (-49.4,h+rise,z),
+                 0x2c3135, 0x6d757c)
             h += rise
-            fade(granite, (left,h,z), (right,h,z), (right,h,back), (left,h,back),
+            fade(granite, (left,h,z), (-49.4,h,z), (-49.4,h,back), (left,h,back),
                  0xd0cec6, 0xa09f9c if j != 17 else 0xbcbab3)
+            fade(steel, (-49.4,h,z), (right,h,z), (right,h,back), (-49.4,h,back),
+                 0x59616a if j != 17 else 0xaeb6bd, 0x454d55 if j != 17 else 0x9aa2aa)
+            if j != 17:
+                for a, b in ((-49.29, -47.41), (-47.19, right-.14)):
+                    for u in (a, b-.07):
+                        quad(clad, (u,h+.008,z-.06), (u+.07,h+.008,z-.06), (u+.07,h+.008,back),
+                             (u,h+.008,back), 0xd9ab3c)
             # Approximate the night contrast of the six yellow edge
             # strips with the existing low-intensity amber material.
             tip = j in (0, 17)
@@ -510,6 +824,20 @@ def plaza_entrance(granite, steel, glass, clad, warm, amber):
     for z in (62.25, 68, 73.6):
         clad.box(-56, 20.55, z, 30, .48, .44, CLAD_LOUVER, cap_bot=True)
         warm.box(-56, 20.50, z, 29, .05, .12, STEEL_BRIGHT, cap_bot=True)
+    # Name on the canopy edge facing the plaza, joints and recessed downlights.
+    f = Face("+z", 74, -71.5, -40.5)
+    f.front(steel, 0, 31, 21.02, 21.12, .04, STEEL_DARK)
+    f.front(steel, 0, 31, 21.86, 21.96, .04, STEEL_DARK)
+    lettering(led, "용산역", 3.1, lambda u,v: (-55.2+u, 21.5+v, 74.07), 1.32, 0x223443)
+    for i in range(1, 10):
+        u = -71.5+3.1*i
+        quad(steel, (u-.04,20.98,62.4), (u+.04,20.98,62.4), (u+.04,20.98,73.9), (u-.04,20.98,73.9), STEEL_DARK)
+        for z in (65.1, 70.8):
+            quad(warm, (u+1.4,20.97,z), (u+1.75,20.97,z), (u+1.75,20.97,z+.35), (u+1.4,20.97,z+.35), STEEL_BRIGHT)
+    for side in ("-x", "+x"):
+        f = Face(side, -71.5 if side == "-x" else -40.5, 40, 74)
+        for i in range(1, 11):
+            f.front(steel, i*3.1-.04, i*3.1+.04, 21, 22, .03, 0x5b656e)
     # The three entrances follow the existing light bars. Glazing, seams
     # and the aluminium door rails are estimates. The physical backing ends
     # at z=61.949. The lower frames must stay within the z=62.12 view wall.

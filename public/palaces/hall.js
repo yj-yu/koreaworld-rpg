@@ -30,6 +30,8 @@ function* doors(model,c){
   model.traverse(o=>{if(o.isMesh&&(c.survey||partsToMove.test(o.material.name)))meshes.push(o)});
   for(const o of meshes){
     const mat=inv.clone().multiply(o.matrixWorld),g=o.geometry,idx=g.index;
+    // Some scans rely on flat shading. Door slices need vertex normals.
+    if(!g.attributes.normal)g.computeVertexNormals();
     const {position:p,normal:n,uv:t,color:shade}=g.attributes;
     // GLTFLoader already has the source bounds. Reject whole parts before
     // transforming millions of vertices. Leave the original index untouched.
@@ -178,8 +180,8 @@ async function sliceHall(work,signal){
   }
 }
 function* buildHall(id,model,s){
-  const c=s?{survey:s,title:s.title,story:s.story,h:s.h,z:s.door,w:.86/s.scale,
-    high:s.h+2.22/s.scale,slab:.57/s.scale}:halls[id];if(!c)return;
+  const c=s?{survey:s,title:s.title,story:s.story,h:s.portal?s.base:s.h,z:s.portal||s.door,w:.86/s.scale,
+    high:s.portal?s.base+2.65/s.scale:s.h+2.22/s.scale,slab:.57/s.scale}:halls[id];if(!c)return;
   model.traverse(o=>{
     if(!o.isMesh)return;
     const m=o.material;
@@ -316,7 +318,7 @@ function surveyFloor(r,x,z){
     if(s.id==='15115300'&&Math.min(X,Z)>2.5)return null;
     if(Math.max(X,Z)<13)return null;
   }
-  const passage=s.h&&lane&&(abs(z-s.door)<c.slab+.21||s.outer&&abs(z-s.outer)<c.slab+.21);
+  const passage=s.portal?X<c.w-.24&&abs(z-c.z)<c.slab+.18:s.h&&lane&&(abs(z-s.door)<c.slab+.21||s.outer&&abs(z-s.outer)<c.slab+.21);
   if(passage&&!s.open&&open<.86)return false;
   if(!passage&&edge<=0){
     const col=Math.floor((x+w)*6),row=Math.floor((z+d)*6);
@@ -332,7 +334,7 @@ function surveyFloor(r,x,z){
     y+=(s.h-s.base)*t;
   }
   if(s.id==='15115303'&&abs(X-6)<5&&Z<5)y+=.98;
-  return {inside,near,eye:inside||near||!!s.gate,y,blend:clamp(edge*s.scale/4.9)};
+  return {inside,near,eye:inside||near||!!s.gate,y,blend:s.precinct?clamp(1+edge*s.scale/3):clamp(edge*s.scale/4.9)};
 }
 function reset(){
   if(active){
@@ -360,7 +362,7 @@ export function hallStep(P,oldX,oldZ,dt,st,heightAt){
     if(c.z&&!c.survey?.open){
       if(a.z<c.z+1.48&&a.z>c.z-.6&&abs(a.x)<c.w+.4&&r.open>.85)r.target=true;
       if(a.z>c.z+5.5)r.target=false;
-      if(c.gate)r.target=abs(a.z-c.z)<7&&abs(a.x)<4.2;
+      if(c.gate||c.survey?.portal)r.target=abs(a.z-c.z)<7&&abs(a.x)<4.2;
       r.open=clamp(r.open+(r.target?1:-1)*dt*1.6);
       const angle=r.open*r.open*(3-2*r.open)*Math.PI/2;
       for(let i=0;i<r.leaves.length;i++)r.leaves[i].rotation.y=i%2?angle:-angle;

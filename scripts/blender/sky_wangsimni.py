@@ -126,9 +126,18 @@ def truss(a,b,w,key='aluminium'):
         beam.face([a+l,a+r,b+r,b+l],key,p)
 
 
+def korean_font(curve):
+    """System Noto Sans CJK Bold, or the copy shipped with Blender, thickened."""
+    path = Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc')
+    if not path.exists():
+        path = Path(bpy.utils.system_resource('DATAFILES'))/'fonts/Noto Sans CJK Regular.woff2'
+        curve.offset = .008
+    curve.font = bpy.data.fonts.load(str(path),check_existing=True)
+
+
 def letters(text,side,x,y,z,w,h):
     font = bpy.data.curves.new('Letters','FONT')
-    font.font = bpy.data.fonts.load('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc')
+    korean_font(font)
     font.body,font.space_character,font.resolution_u = text,1.17,2
     obj = bpy.data.objects.new('letters',font)
     bpy.context.collection.objects.link(obj)
@@ -139,6 +148,19 @@ def letters(text,side,x,y,z,w,h):
     for f in mesh.polygons:
         light.face([(x,y+((ys[i]-bottom)/dy-.5)*h,z-side*((xs[i]-left)/dx-.5)*w)
                     for i in f.vertices],'name',(side,0,0))
+    # Built-up letters: outline edges return to the stone board behind.
+    used = {}
+    for f in mesh.polygons:
+        for a,b in f.edge_keys:
+            used[a,b] = used.get((a,b),0)+1
+    def at(i,out):
+        return (x-side*out,y+((ys[i]-bottom)/dy-.5)*h,z-side*((xs[i]-left)/dx-.5)*w)
+    for f in mesh.polygons:
+        mid = Vector([sum(at(i,0)[k] for i in f.vertices)/len(f.vertices) for k in range(3)])
+        for a,b in f.edge_keys:
+            if h>1 and used[a,b]==1:
+                pts = [at(a,0),at(b,0),at(b,.09),at(a,.09)]
+                light.face(pts,'outline',(Vector(pts[0])+Vector(pts[1]))/2-mid)
     temp.to_mesh_clear()
     bpy.data.objects.remove(obj,do_unlink=True)
     bpy.data.curves.remove(font)
@@ -366,6 +388,268 @@ def plaza():
         wall.block(-38.52,y-.23,a,1.35,.45,3.42,'cream')
 
 
+def bar(batch,side,x,d,y,h,z,w,key,caps=False,cap=None):
+    """Raised member on an east or west face. The buried back is never built."""
+    a,b = z-w/2,z+w/2
+    f = x+side*d
+    batch.face([(f,y,a),(f,y,b),(f,y+h,b),(f,y+h,a)],key,(side,0,0))
+    for q,n in [(a,-1),(b,1)]:
+        batch.face([(x,y,q),(f,y,q),(f,y+h,q),(x,y+h,q)],key,(0,0,n))
+    if caps:
+        for q,n in [(y+h,UP),(y,DOWN)]:
+            batch.face([(x,q,a),(f,q,a),(f,q,b),(x,q,b)],cap or key,n)
+
+
+def rail_line(batch,side,x,d,y,h,z,w,key):
+    """Long horizontal member. Front, top and underside read from the street."""
+    a,b = z-w/2,z+w/2
+    f = x+side*d
+    batch.face([(f,y,a),(f,y,b),(f,y+h,b),(f,y+h,a)],key,(side,0,0))
+    for q,n in [(y+h,UP),(y,DOWN)]:
+        batch.face([(x,q,a),(f,q,a),(f,q,b),(x,q,b)],key,n)
+
+
+def louver(side,x,y,h,z,w,step=.42):
+    """Framed intake with sloping blades standing clear of a dark backing."""
+    for q in (z-w/2,z+w/2):
+        bar(beam,side,x,.22,y,h,q,.12,'rail')
+    for q in (y-.06,y+h-.06):
+        rail_line(beam,side,x,.24,q,.12,z,w+.12,'rail')
+    for k in range(1,int(h/step)):
+        q = y+k*step
+        beam.face([(x+side*.18,q-.09,z-w/2),(x+side*.18,q-.09,z+w/2),
+                   (x+side*.03,q+.12,z+w/2),(x+side*.03,q+.12,z-w/2)],'aluminium',(side,.6,0))
+
+
+def shopfronts():
+    """Street wings. Ground levels follow the terrain within about 0.4 m of y=0."""
+    for left,right in [(-37,-27),(20,27)]:
+        side = 1 if left>0 else -1
+        x = right if side>0 else left
+        for lo,hi in [(-124,-27),(1,96)]:
+            d = (hi-lo)/16
+            for i in range(16):
+                z = lo+(i+.5)*d
+                if -36<z<11 or (side<0 and -87<z<-35):
+                    continue
+                door = i%4==1
+                # Stone pier with a base course and capital, half a metre proud at most.
+                q = z-d*.453
+                bar(wall,side,x,.40,-4,12.6,q,.72,'pier')
+                bar(wall,side,x,.47,-4,4.75,q,.84,'plinth',True)
+                bar(wall,side,x,.47,8.05,.5,q,.86,'cream',True)
+                left_z,wide = q+.36,d-.72
+                mid = left_z+wide/2
+                if door:
+                    for k in range(5):
+                        bar(beam,side,x+side*.04,.16,-3.6,6.3,left_z+wide*k/4,.09,'aluminium')
+                    for k in (1,3):
+                        for off in (-.16,.16):
+                            bar(beam,side,x+side*.04,.24,.85,1.15,left_z+wide*k/4+off,.05,'white')
+                    rail_line(beam,side,x+side*.04,.2,2.62,.16,mid,wide,'aluminium')
+                else:
+                    rail_line(wall,side,x,.3,.12,.62,mid,wide,'plinth')
+                    for k in range(1,4):
+                        bar(beam,side,x+side*.04,.14,.74,3.1,left_z+wide*k/4,.07,'iron')
+                    rail_line(beam,side,x+side*.04,.16,2.9,.09,mid,wide,'iron')
+                # Blank tenant fascia, awning blade and upper transoms.
+                rail_line(wall,side,x+side*.04,.3,3.72,.84,mid,wide,'cream' if i%3 else 'sand')
+                rail_line(light,side,x+side*.04,.33,3.64,.07,mid,wide-.2,'gold')
+                shade = x+side*(1.45 if door else 1.05)
+                for y,n in [(5.18,UP),(5.1,DOWN)]:
+                    beam.face([(x,y,mid-wide/2),(shade,y,mid-wide/2),
+                               (shade,y,mid+wide/2),(x,y,mid+wide/2)],'zinc' if n==UP else 'soffit',n)
+                panel(beam,shade,5.02,mid,wide,.24,'rail',side)
+                for k in (1,2):
+                    bar(beam,side,x+side*.04,.14,5.2,3.5,left_z+wide*k/3,.08,'iron')
+                rail_line(beam,side,x+side*.04,.16,6.9,.1,mid,wide,'iron')
+            rail_line(wall,side,x,.45,8.55,.42,(lo+hi)/2,hi-lo,'cream')
+
+
+def curtain_relief():
+    """Fins, sills and coping that give the upper storeys a readable depth."""
+    for center,d,h in [(-78,92,31),(52,88,29)]:
+        start = center-d/2
+        for side in [-1,1]:
+            x = -5+side*32
+            for j in range(15):
+                z = start+(j+.5)*d/15
+                if side<0 and -104<z<65:
+                    continue
+                bar(beam,side,x+side*.06,.76,10.2,16.65,z-d/31,.16,'aluminium')
+                for k in (1,2):
+                    bar(beam,side,x+side*.06,.17,10.2,15.7,z-d/31+d/45*k,.07,'rail')
+            if side<0:
+                continue
+            for y in [12.1,16.2,20.2,24.2]:
+                rail_line(beam,side,x+side*.06,.12,y,.08,center,d,'rail')
+        for side in [-1,1]:
+            x = -5+side*29.5
+            for z in [center-21,center,center+21]:
+                louver(side,x+side*.14,27.12,h-27.4,z,11)
+        for nz in [-1,1]:
+            z = center+nz*(d/2+.065)
+            for i in range(17):
+                x = -37+i*4
+                w = .2 if i%2==0 else .09
+                q = z+nz*(.5 if i%2==0 else .16)
+                beam.face([(x-w/2,10.2,q),(x+w/2,10.2,q),(x+w/2,25.9,q),(x-w/2,25.9,q)],'aluminium',(0,0,nz))
+                for u,n in [(x-w/2,-1),(x+w/2,1)]:
+                    beam.face([(u,10.2,z),(u,10.2,q),(u,25.9,q),(u,25.9,z)],'aluminium',(n,0,0))
+    # Glazed arches, both fronts. Verticals stop against the barrel roof.
+    for side in [-1,1]:
+        x = -5+33*side
+        for i in range(40):
+            z = -31.5+i
+            top = 35.4-.0225*(z+12)**2
+            if i%2:
+                bar(beam,side,x,.3,10.2,top-10.2,z-.5,.13,'aluminium')
+            else:
+                bar(beam,side,x,.12,10.2,top-10.2,z-.5,.05,'rail')
+        for k in range(1,14):
+            y = 10.2+k*1.66
+            half = min(20,((35.3-y)/.0225)**.5)
+            rail_line(beam,side,x,.34 if k%2==0 else .11,y,.15 if k%2==0 else .06,
+                      -12,2*half,'aluminium' if k%2==0 else 'rail')
+        for i in range(20):
+            z = -32+2*i
+            a,b = [35.54-.0225*(q+12)**2 for q in (z,z+2)]
+            f = x+side*.62
+            beam.face([(f,a-.42,z),(f,b-.42,z+2),(f,b+.1,z+2),(f,a+.1,z)],'aluminium',(side,0,0))
+            for lift,n in [(.1,UP),(-.42,DOWN)]:
+                beam.face([(x-side*.2,a+lift,z),(f,a+lift,z),(f,b+lift,z+2),(x-side*.2,b+lift,z+2)],'zinc',n)
+
+
+def plaza_relief():
+    x = -37.96
+    for j in range(9):
+        z = -118.2+j*8.66
+        # Recessed shadow joints between the stone fields.
+        bar(wall,-1,x,.16,10.22,16.59,z-4.33,.34,'cream')
+        for y in (14.2,18.3,22.4):
+            rail_line(wall,-1,x,.07,y,.09,z,8.3,'pier')
+        if j<7:
+            louver(-1,-38.13,15.3,10.84,z,1.69,.36)
+            for k in range(5):
+                bar(beam,-1,-38.07,.17,10.52,3.09,z-3.54+k*1.77,.08,'aluminium')
+            rail_line(wall,-1,-38.05,.34,10.28,.24,z,7.5,'cream')
+            rail_line(wall,-1,-38.05,.24,13.61,.2,z,7.5,'cream')
+    # Green glass spine, cassette joints follow its two inclined planes.
+    for (y,u),(h,v) in zip([(10.18,-38.51),(20.62,-39.34)],[(20.62,-39.34),(34.9,-38.64)]):
+        for k in range(1,6):
+            t = k/6
+            rail_line(beam,-1,u+(v-u)*t,.09,y+(h-y)*t,.07,-37.8,15.6,'rail')
+        for j in range(13):
+            z = -45.6+j*1.3
+            w = .05 if j%4 else .16
+            f = .09 if j%4 else .24
+            beam.face([(u-f,y,z-w/2),(u-f,y,z+w/2),(v-f,h,z+w/2),(v-f,h,z-w/2)],'aluminium',(-1,0,0))
+            for q,n in [(z-w/2,-1),(z+w/2,1)]:
+                beam.face([(u,y,q),(u-f,y,q),(v-f,h,q),(v,h,q)],'rail',(0,0,n))
+    # Arcade: moulded piers, deep arch reveals, door stiles and balusters.
+    for i in range(9):
+        z = -38.96-i*5.64
+        for q in [z+2.82]+([z-2.82] if i==8 else []):
+            bar(wall,-1,-37.2,.27,-2.47,7.17,q,.5,'cream')
+            bar(wall,-1,-37.2,.28,-2.4,3.1,q,.66,'plinth',True)
+            bar(wall,-1,-37.2,.28,2.35,.22,q,.72,'cream',True)
+        for j in range(12):
+            a,b = [(2.51+1.89*sin(t*pi/12),z+2.55*cos(t*pi/12)) for t in (j,j+1)]
+            wall.face([(-37.21,a[0],a[1]),(-37.42,a[0],a[1]),(-37.42,b[0],b[1]),(-37.21,b[0],b[1])],
+                      'soffit',(0,-sin((j+.5)*pi/12),-cos((j+.5)*pi/12)))
+            wall.face([(-37.42,a[0],a[1]),(-37.42,b[0],b[1]),
+                       (-37.42,2.51+1.18*(b[0]-2.51),z+1.09*(b[1]-z)),
+                       (-37.42,2.51+1.18*(a[0]-2.51),z+1.09*(a[1]-z))],'cream',(-1,0,0))
+        for u in (-1.7,-.85,0,.85,1.7):
+            bar(beam,-1,-37.21,.1,-1.4,3.9+(1.7*(1-(u/2.55)**2)**.5),z+u,.07,'iron')
+        rail_line(beam,-1,-37.21,.12,2.42,.12,z,5.1,'iron')
+        if i%3==0:
+            for u in (-.12,.12):
+                bar(beam,-1,-37.21,.2,.8,1.1,z+u,.045,'aluminium')
+        for u in (-1.88,-.94,.94,1.88):
+            bar(beam,-1,-37.21,.12,5.19,3.42,z+u,.07,'aluminium')
+        rail_line(beam,-1,-37.21,.13,7.7,.08,z,5.47,'aluminium')
+    for depth,y in [(.42,5.15),(1.78,9.34)]:
+        for i in range(102):
+            z = -86.8+i*.5
+            panel(beam,-37-depth-.05,y,z,.035,.95,'iron',-1)
+    # South windows sit in returned stone surrounds.
+    for i in range(5):
+        z = 13+i*8.93
+        for j in range(2):
+            y = 11.02+j*6.35
+            for k in range(5):
+                bar(beam,-1,-38.14,.2 if k in (0,4) else .12,y,5.71,z-3.73+k*1.865,.1,'aluminium')
+            for h in (0,1.9,5.61):
+                rail_line(beam,-1,-38.14,.18,y+h,.1,z,7.46,'aluminium')
+            rail_line(wall,-1,-38.08,.4,y-.26,.26,z,7.9,'cream')
+
+
+def doors():
+    """Station entrances under both name boards."""
+    for side in [-1,1]:
+        front = -5+33*side
+        x = front-side*.72
+        for z in (-32,6):
+            for k in range(5):
+                bar(beam,side,x,.18,-2.8,6.2,z-2.65+k*1.325,.09,'aluminium')
+            for k in (1,3):
+                for off in (-.13,.13):
+                    bar(beam,side,x,.21,.85,1.2,z-2.65+k*1.325+off,.05,'white')
+            rail_line(beam,side,x,.2,2.5,.18,z,5.3,'aluminium')
+            rail_line(beam,side,x,.17,4.5,.08,z,5.3,'aluminium')
+        # Drip edge, panel joints and downstand below the stone name board.
+        f = front+side*6.12
+        for j in range(1,6):
+            bar(beam,side,f,.05,9.09,3.14,-12+(j-3)*6.7,.05,'rail')
+        rail_line(beam,side,f,.14,8.96,.16,-12,40.2,'brass')
+        for k in range(1,14):
+            q = front+side*(k*.42)
+            shell.face([(q-.03,8.9,-31.9),(q+.03,8.9,-31.9),(q+.03,8.9,7.9),(q-.03,8.9,7.9)],'rail',DOWN)
+
+
+def rooftop():
+    def fan(x,y,z,r):
+        ring = [(x+r*cos(k*pi/4),z+r*sin(k*pi/4)) for k in range(8)]
+        for (a,b),(c,d) in zip(ring,ring[1:]+ring[:1]):
+            beam.face([(a,y,b),(c,y,d),(c,y+.42,d),(a,y+.42,b)],'aluminium',(a+c-2*x,0,b+d-2*z))
+            beam.face([(x,y+.3,z),(a,y+.3,b),(c,y+.3,d)],'louvers',UP)
+    for center,d,h in [(-78,92,31),(52,88,29)]:
+        y = h+.35
+        # Standing seams and a maintenance rail set behind the parapet.
+        for i in range(15):
+            z = center-d/2+4+i*(d-8)/14
+            beam.face([(-34,y+.1,z-.05),(24,y+.1,z-.05),(24,y+.1,z+.05),(-34,y+.1,z+.05)],'rail',UP)
+            for n in (-1,1):
+                beam.face([(-34,y,z+n*.05),(24,y,z+n*.05),(24,y+.1,z+n*.05),(-34,y+.1,z+n*.05)],'rail',(0,0,n))
+        for side in (-1,1):
+            x = -5+side*28.7
+            for q in (y+.62,y+1.12):
+                for n in (-1,1):
+                    panel(beam,x+n*.03,q,center,d-6,.06,'aluminium',n)
+            for i in range(11):
+                z = center-(d-6)/2+i*(d-6)/10
+                bar(beam,side,x-side*.03,.06,y,1.18,z,.06,'aluminium')
+        # Lift overrun, louvred air handlers and coolers between the skylights.
+        beam.block(-5,y,center-d*.36,9.5,3.35,7,'louvers')
+        beam.block(-5,y+3.35,center-d*.36,10,.22,7.5,'zinc')
+        beam.block(-5,y,center+d*.33,7,2.6,5.5,'zinc')
+        for i in range(6):
+            z = center-15+i*7
+            for x in (-7.2,-2.8):
+                beam.block(x,y+.25,z,3.1,1.75,4.6,'louvers')
+                beam.block(x,y+2,z,3.3,.12,4.8,'aluminium')
+                for q in (-1.15,1.15):
+                    fan(x,y+2.12,z+q,.92)
+        for x in (-5.35,-4.65):
+            beam.block(x,y+.35,center+2,.42,.42,d*.5,'aluminium')
+        for x in (-26,16):
+            for i in range(4):
+                z = center-d*.33+i*d*.22
+                beam.block(x,y,z,1.5,1.05,1.5,'aluminium')
+                fan(x,y+1.05,z,.62)
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     out = ROOT/'public/models/heroes/wangsimni-station.glb'
@@ -374,7 +658,7 @@ def main():
     with TemporaryDirectory() as d:
         folder = Path(d)
         textures = maps(folder)
-        for build in [undercroft,wings,entries,plaza]:
+        for build in [undercroft,wings,entries,plaza,shopfronts,curtain_relief,plaza_relief,doors,rooftop]:
             build()
             print(build.__name__,[(b.label,sum(len(p)-2 for p in b.polygons)) for b in [shell,wall,glass,light]])
         for batch in [shell,wall,glass,light]:
@@ -383,7 +667,7 @@ def main():
         bpy.ops.export_scene.gltf(filepath=str(raw),export_format='GLB',export_yup=True,
                                   export_animations=False,export_cameras=False,export_lights=False)
         subprocess.run([ROOT/'node_modules/.bin/gltfpack','-i',raw,'-o',out,
-                        '-km','-vpf','-vt','14','-vn','8'],check=True)
+                        '-km','-vp','16','-vt','14','-vn','8','-cc'],check=True)
 
 
 if __name__=='__main__':

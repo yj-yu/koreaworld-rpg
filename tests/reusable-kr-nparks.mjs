@@ -154,12 +154,15 @@ for (const spec of EXPECTED_ARCHETYPES) {
 
 // 2) Verify declarative placement catalog across all 23 official South Korean National Parks.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/nparks.json');
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
 assert.equal(catalog.catalog, 'reusable-kr-nparks');
 assert.equal(catalog.testFile, 'tests/reusable-kr-nparks.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'nparks.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 23, `nparks.json: expected 23 official national parks, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 23, `nparks.json: expected 23 official national parks, got ${catalog.landmarks.length}`);
 
-const foundParks = catalog.landmarks.map(e => e.park);
+// Juwangsan has its own model, so its id stands for the park.
+const foundParks = [...catalog.landmarks.map(e => e.park), ...('npark-juwangsan-daejeonsa' in (catalog.own || {}) ? ['juwangsan'] : [])];
 assert.deepEqual([...foundParks].sort(), [...EXPECTED_23_PARKS].sort(), 'nparks.json: park set does not match all 23 official South Korean National Parks');
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
@@ -171,9 +174,10 @@ const distM = (lat1, lon1, lat2, lon2) => Math.hypot((lon1 - lon2) * O.kx, (lat2
 
 const existingHeroes = Array.isArray(worldStatic.heroLandmarks) ? worldStatic.heroLandmarks : [];
 const catalogIdSet = new Set(catalog.landmarks.map(e => e.hero.id));
-assert.equal(catalogIdSet.size, 23, 'nparks.json: duplicate landmark IDs detected');
+assert.equal(catalogIdSet.size + own.length, 23, 'nparks.json: duplicate landmark IDs detected');
 
 const variantCounts = { iljumun: 0, visitor: 0, trailhead: 0 };
+for (const variant of own) variantCounts[variant]++;
 const seenNames = new Set();
 const seenI18n = new Map();
 let minHeroClearance = Infinity;

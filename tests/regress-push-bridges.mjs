@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../src/three-ns.js';
-import { buildHanRiverSystem, fountainOn, HAN_RIVER_URL, setHanRiverData } from '../src/hanriver.js';
+import { fountainOn, HAN_RIVER_URL, setHanRiverData } from '../src/hanriver.js';
+import { buildHanRiverSystem } from '../src/han-river-build.js';
 import { offsetAt, deckYAt, bridgeSurfaceAt, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 import { SEOUL_ORIGIN } from '../src/districts.js';
 

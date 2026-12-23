@@ -5,8 +5,10 @@
 //   - its footprint centre lies on a carriageway (road class 0 to 4, inside the kerb by 0.2 m) and it starts lower than 4.5 m
 //     above the ground (posts, stalls, low canopies; signs and arches high over the road stay): the piece is folded away
 //   - a post that stays (taller than 2 m, under 0.7 m wide, standing on the ground) gets a small solid collider
+//   The simple cafe tables among the pieces are replaced by proper ones, whole sets at a time (cafe-terraces.js).
 //   Pieces larger than 20 m across are left alone (a whole welded canopy is not cut in half).
 // Out of the main bundle (public/props-ext, loaded by sign-extras.js); it polls the hero landmark group every 2 s.
+import { drawSets, findSets, settle } from './cafe-terraces.js';
 const NAME = /^lm-near-.*-street$/, MAXW = 20, LOW = 4.5;
 
 export function createStreetClear({ THREE }, scene) {
@@ -102,7 +104,7 @@ export function createStreetClear({ THREE }, scene) {
     if (!under()) return false;
     let cut = 0, kept = 0;
     const boxes = [], seen = new Set(), roads = new Map();
-    const parts = [], lamps = lampParts();
+    const parts = [], terraces = [], lamps = lampParts();
     for (const m of meshes) {
       const P = m.geometry.attributes.position, I = m.geometry.index, n = P.count, par = new Int32Array(n);
       // Large GLBs can have a single mesh spanning an entire market.
@@ -144,12 +146,18 @@ export function createStreetClear({ THREE }, scene) {
           boxes.push({ pts: new Float32Array([x - hx, z - hz, x + hx, z - hz, x + hx, z + hz, x - hx, z + hz]), x0: x - hx, z0: z - hz, x1: x + hx, z1: z + hz, top: b[4], sclear: 1 });
         }
       }
-      parts.push({ P, n, f, bb, drop });
+      const paint = m.geometry.attributes.color, sets = paint ? yield* findSets(bb, i => [paint.getX(i), paint.getY(i), paint.getZ(i)]) : [];
+      for (const s of sets) {
+        const at = drop.has(s.post) ? null : settle(s, st.collider, g.heightAt);
+        if (at) terraces.push(at);
+        for (const r of s.roots) drop.add(r);
+      }
+      parts.push({ P, n, f, bb, drop, sets, g3: m.geometry });
     }
     // Emissive faces can precede the shaft in a different mesh.
     yield* lamps.match();
     const edits = [];
-    for (const { P, n, f, bb, drop } of parts) {
+    for (const { P, n, f, bb, drop, sets, g3 } of parts) {
       if (!drop.size) continue;
       const moves = [];
       for (let i = 0; i < n; i++) {
@@ -158,13 +166,24 @@ export function createStreetClear({ THREE }, scene) {
         if (drop.has(r)) moves.push(i, bb.get(r)[6]);
       }
       cut += drop.size;
-      edits.push({ P, moves });
+      // Folded pieces still cost their triangles. With whole table sets gone it pays to list only what is left.
+      let index = null, left = 0;
+      if (sets.length && g3.drawRange.start === 0 && g3.drawRange.count === Infinity && !g3.groups.length) {
+        const I = g3.index; index = new I.array.constructor(I.count);
+        for (let t = 0; t < I.count; t += 3) {
+          if (t && t % (3 * 2048) === 0) yield;
+          const a = I.getX(t); if (drop.has(f(a))) continue;
+          index[left++] = a; index[left++] = I.getX(t + 1); index[left++] = I.getX(t + 2);
+        }
+      }
+      edits.push({ P, moves, g3, index, left });
     }
     // Commit together. If road detail was evicted between slices, a
     // retry still sees the original model. Moving to an existing vertex
     // keeps the original bounding sphere valid.
     if (!under()) return false;
-    for (const { P, moves } of edits) {
+    for (const { P, moves, g3, index, left } of edits) {
+      if (index) { g3.index.array.set(index); g3.index.needsUpdate = true; g3.setDrawRange(0, left); }
       for (let i = 0; i < moves.length; i += 2) {
         const k = moves[i + 1];
         P.setXYZ(moves[i], P.getX(k), P.getY(k), P.getZ(k));
@@ -176,7 +195,9 @@ export function createStreetClear({ THREE }, scene) {
       entry.collider.addExtra(boxes);
       entry.boxes = boxes;
     }
+    if (terraces.length) entry.terraces = drawSets(THREE, scene, terraces);
     stats[o.name] = { cut, posts: kept };
+    if (terraces.length) stats[o.name].terraces = terraces.length;
     return true;
   }
   // clearNear empties a persistent group. A quick trip away and back can
@@ -187,6 +208,7 @@ export function createStreetClear({ THREE }, scene) {
   }
   function release(o, entry) {
     if (entry.boxes) entry.collider.removeExtra(entry.boxes);
+    entry.terraces?.dispose();
     active.delete(o);
     delete stats[o.name];
   }

@@ -54,7 +54,6 @@
   "f": {"glsl":"hanWater.f.glsl"},
   "ff": {"glsl":"hanWater.ff.glsl"},
   "beam": [{"glsl":"hanWater.beam.0.glsl"},{"glsl":"hanWater.beam.1.glsl"}],
-  "bank": [58,1526.51,6215.68],
   "shore": [
    [[-10209,19,-1074],[-10070,18,-929]],
    [[-9795,23,-794],[-9430,27,-565]],

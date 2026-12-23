@@ -147,11 +147,13 @@ for (const spec of EXPECTED_ARCHETYPES) {
 
 // 2) Verify declarative placement catalog across 20 regional sites.
 const catalog = readJsonClean('scripts/regional-landmarks/reusable/marinas-bike-airports.json');
+// Sites with their own model are checked by tests/leveled-landmarks.mjs.
+const own = Object.values(catalog.own || {});
 assert.equal(catalog.catalog, 'reusable-kr-marinas-bike-airports');
 assert.equal(catalog.batch, 'reusable-kr-marinas-bike-airports');
 assert.equal(catalog.testFile, 'tests/reusable-kr-marinas-bike-airports.mjs');
 assert.ok(Array.isArray(catalog.landmarks), 'marinas-bike-airports.json: landmarks must be an array');
-assert.equal(catalog.landmarks.length, 20, `marinas-bike-airports.json: expected 20 sites, got ${catalog.landmarks.length}`);
+assert.equal(catalog.landmarks.length + own.length, 20, `marinas-bike-airports.json: expected 20 sites, got ${catalog.landmarks.length}`);
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const metaDoc = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8'));
@@ -167,6 +169,7 @@ const catalogIdSet = new Set(catalog.landmarks.map(e => e.hero.id));
 assert.equal(catalogIdSet.size, catalog.landmarks.length, 'marinas-bike-airports.json: duplicate landmark IDs detected');
 
 const variantCounts = { marina: 0, bike: 0, airport: 0 };
+for (const variant of own) variantCounts[variant]++;
 const seenNames = new Set();
 const seenEnNames = new Set();
 const seenI18n = new Map();

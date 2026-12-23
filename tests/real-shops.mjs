@@ -8,14 +8,15 @@ const read = f => JSON.parse(readFileSync(new URL('../' + f, import.meta.url), '
 console.log(execFileSync(process.execPath, ['scripts/bake-real-shops.mjs', '--check'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).trim());
 assert.deepEqual(read('public/data/worker-tables.json')[21], table);
 const { chunks } = read('public/chunks/manifest.json');
-for (const [key, [count, ...rows]] of Object.entries(table)) {
-  assert.equal(count, chunks[key].b, key);
-  assert.ok(rows.every(v => v > 0) && rows.reduce((a, v) => a + v, 0) <= count, key);
+for (const [key, rows] of Object.entries(table)) {
+  assert.ok(rows.every(v => v > 0) && rows.reduce((a, v) => a + v, 0) <= chunks[key].b, key);
 }
 // Building index of each entry: the running sum of the steps, less one.
-const holds = (key, index) => { let i = -1; return table[key].slice(1).some(v => (i += v) === index); };
+const holds = (key, index) => { let i = -1; return table[key].some(v => (i += v) === index); };
 // The old factory in Seongsu whose shops stand on the street face, half a metre outside the outline.
 assert.ok(holds('13,5', 251));
+// An academy near Gangnam station (registered as a school) and a mixed tower with ten shops.
+assert.ok(holds('9,15', 126) && holds('9,15', 202));
 
 // The worker itself: listed houses in the Mangwon alleys open. Without the list the same tile falls back to the guess, which misses most of them.
 const { nearBuilder } = await import('../scripts/lib/near-builder.mjs'), { WORKER_TABLES } = await import('../src/worker-tables.js'), { decodeChunk } = await import('../src/chunk-decode.js');
@@ -41,4 +42,17 @@ const share = async list => {
 const known = await share(table), guessed = await share({});
 console.log(`houses with a real shop that open, ${KEY}: ${(known * 100).toFixed(0)}% with the list, ${(guessed * 100).toFixed(0)}% guessed`);
 assert.ok(listed.length > 40 && known > .7 && guessed < .5);
+// Fences, school gates and flat porches stay away from opened shops: the worker marks the building, src/civic-props.js skips it.
+tables[21] = table;
+{
+  const key = '9,15', raw = readFileSync(new URL('../public/chunks/' + chunks[key].file, import.meta.url)), ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+  const list = decodeChunk(ab.slice(0)).buildings, { coll } = await build(key, ab), { placeCivic } = await import('../src/civic-props.js');
+  for (const i of [126, 202]) {
+    const b = coll.find(c => c.k === list[i].k && c.pts?.[0] === list[i].pts[0] && c.pts[1] === list[i].pts[1]);
+    assert.ok(b?.open, `${key}#${i} is marked open`);
+    const H = () => 0;
+    const placed = placeCivic({ coll: [b], H });
+    assert.equal(placed.length, 0);
+  }
+}
 console.log('[PASS] real shops');

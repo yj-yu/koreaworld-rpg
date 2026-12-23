@@ -1,0 +1,19 @@
+{
+  "id": "changwon-masan-baseball",
+  "kind": "landmark",
+  "name": "Changwon Masan Baseball Stadium (창원 마산야구장)",
+  "files": [
+    "models/heroes/changwon-masan-baseball.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.582073,
+    35.222681
+  ],
+  "notes": "Field size 101, 123 and 122 m, 3.3 m fence and 22,112 seats from https://en.wikipedia.org/wiki/Changwon_NC_Park. The axis (home west, centre field east) is inferred from the neighbouring map footprints (ODbL). Deck layout, heights, screen, roof, colours and lights are estimated."
+}

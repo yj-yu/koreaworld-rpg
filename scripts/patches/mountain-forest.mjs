@@ -62,6 +62,23 @@ float canopyK=0.;
 vec3 crownN=vec3(0.);
 {
   float away=length(cameraPosition-vTrW);
+  if(uTrace>1.5){
+    // North-facing folds retain moisture. Thin soils expose warmer dry
+    // grass on ridges, while sheltered hollows collect darker green turf.
+    float shelter=S(.24,.8,.48*tMc+.32*tMs+.2*tCn-.32*tN.z);
+    float clearGround=(1.-trSn)*(1.-w0)*(1.-woodBare);
+    float grass=tG*(1.-tFm)*(1.-max(gM,tRk))*clearGround;
+    tL*=mix(vec3(1.),mix(vec3(.91,.84,.72),vec3(.47,.77,.68),shelter),grass*(1.-woodFall));
+    // Reduce direct light through forest gaps before distant crowns take
+    // over. Keep bare rock visible on steep, exposed faces.
+    float rock=max(gM,tRk);
+    float under=tFm*(1.-rock)*(1.-S(300.,690.,away));
+    float cover=S(.15,.82,.42*tMc+.34*tCn+.24*tMs);
+    tL*=mix(vec3(1.),vec3(.57,.69,.60)*(1.-.46*cover),under*clearGround);
+    float granite=rock*(1.-w0)*(1.-trSn);
+    vec3 coolStone=mix(vec3(.81,.83,.85),vec3(.43,.52,.49),shelter);
+    tL*=mix(vec3(1.),coolStone*(.84+.24*gEx),granite);
+  }
   canopyK=tFm*S(400.,760.,away)*(1.-.9*max(tRk,gM));
   if(canopyK>.002){
     float px=length(fwidth(vTrL.xz))/7.5,fine=1.-S(.2,.75,px);
@@ -80,6 +97,11 @@ vec3 crownN=vec3(0.);
     tree*=mix(.86,mix(gap,1.16,S(0.,.85,dome.z)),fine)*(.86+.28*tMc);
     float white=trSn*mix(.5,.42,pine)*mix(.8,S(.35,.95,dome.z),fine);
     tree=mix(tree,WSN*.9,white);
+    if(uTrace>1.5){
+      // Shade the overlap between neighbouring crowns, not the tips.
+      float gapShade=(1.-S(.03,.78,dome.z))*fine;
+      tree*=mix(vec3(1.),vec3(.69,.76,.82),gapShade*(1.-white));
+    }
     tL=mix(tL,tree*mix(1.,.72,uWet),canopyK);
     crownN=vec3(dome.x,0.,dome.y)*fine*mix(.95,.6,woodBare)*canopyK;
   }
@@ -104,6 +126,14 @@ T[6] = block(`
   float matte=max(canopyK,.85*tG)*(1.-wM)*(1.-.7*uWet)*(1.-max(tRk,gM));
   reflectedLight.directSpecular*=1.-matte;
   reflectedLight.indirectSpecular*=1.-matte;
+  if(uTrace>1.5){
+    // Less open sky at the foot of a stand or in a rock joint.
+    float cracks=max(gM*gFr,tRk*(1.-tCk));
+    float shaded=max(tFm*(1.-canopyK)*(.6+.4*tCn),cracks);
+    float blocked=shaded*(1.-trSn)*(1.-wM);
+    reflectedLight.indirectDiffuse*=1.-.38*blocked;
+    reflectedLight.indirectSpecular*=1.-.52*blocked;
+  }
 }
 `);
 

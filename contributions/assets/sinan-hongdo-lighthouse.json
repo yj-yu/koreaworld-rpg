@@ -2,13 +2,18 @@
   "id": "sinan-hongdo-lighthouse",
   "kind": "landmark",
   "name": "Hongdo Lighthouse, Sinan (신안 홍도등대)",
-  "files": ["models/heroes/sinan-hongdo-lighthouse.glb"],
+  "files": [
+    "models/heroes/sinan-hongdo-lighthouse.glb"
+  ],
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [125.20379, 34.71144],
-  "notes": "Unplaced original Blender exterior, meters, +Y up, Y=0 at shaft base center, +Z toward the courtyard. Provisional WGS84 [125.20379, 34.71144] from OpenStreetMap contributors, node 10279523701 via https://mapcarta.com/N10279523701. Verify center, bearing and grade before placement. Mokpo regional maritime office reports a 10 m square white concrete tower with an external lantern ladder (https://mokpo.mof.go.kr/ko/page.do?menuIdx=1253). Height datum is uncertain. Modeled vent top 9.86 m, vane tip 10.52 m, gallery width 4.50 m and shaft base width 3.78 m are estimates. Overall X/Y/Z 4.50 x 10.52 x 5.52 m. Views published in 2016 (https://kosmos88.tistory.com/368) and 2018 (https://bch1222.tistory.com/85?category=1114341) support the clipped gallery, cross-divided upper window, lantern and hooked ladder. Pane divisions, paint, taper, rung count and hidden faces are approximate. Blender reimport verified 12 profile samples, window recess and nine separated rungs, with courtyard and gallery renders. Focused check passed at 385928 bytes, 4988 triangles, two draw calls and zero images. See audit/regional-landmarks/sinan-hongdo-lighthouse.md."
+  "origin": [
+    125.20379,
+    34.71144
+  ],
+  "notes": "Site: OSM lighthouse node 10279523701, rounded to about 1 m. The ground agrees with the published 89 m light. Square tower, entrance side estimated. Estimated, not surveyed. Original Blender exterior, meters, +Y up, Y=0 at shaft base center, +Z toward the courtyard. Provisional WGS84 [125.20379, 34.71144] from OpenStreetMap contributors, node 10279523701 via https://mapcarta.com/N10279523701. Mokpo regional maritime office reports a 10 m square white concrete tower with an external lantern ladder (https://mokpo.mof.go.kr/ko/page.do?menuIdx=1253). Height datum is uncertain. Modeled vent top 9.86 m, vane tip 10.52 m, gallery width 4.50 m and shaft base width 3.78 m are estimates. Overall X/Y/Z 4.50 x 10.52 x 5.52 m. Views published in 2016 (https://kosmos88.tistory.com/368) and 2018 (https://bch1222.tistory.com/85?category=1114341) support the clipped gallery, cross-divided upper window, lantern and hooked ladder. Pane divisions, paint, taper, rung count and hidden faces are approximate. Blender reimport verified 12 profile samples, window recess and nine separated rungs, with courtyard and gallery renders. Focused check passed at 385928 bytes, 4988 triangles, two draw calls and zero images. See audit/regional-landmarks/sinan-hongdo-lighthouse.md."
 }

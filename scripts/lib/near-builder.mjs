@@ -18,9 +18,9 @@ export async function nearBuilder(grid, overview, options = {}) {
   await import(url.href);
   await worker.onmessage({ data: { type: 'init', grid, overview, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, ...options } });
   if (!ready) throw Error('Near worker did not initialise');
-  return async (key, buffer, demBuf, { lod = 'near', extraDemBufs, nbBufs } = {}) => {
+  return async (key, buffer, demBuf, { lod = 'near', extraDemBufs, nbBufs, low } = {}) => {
     const id = ++next;
-    await worker.onmessage({ data: { type: 'build', id, key, lod, buffer, demBuf, extraDemBufs, nbBufs } });
+    await worker.onmessage({ data: { type: 'build', id, key, lod, buffer, demBuf, extraDemBufs, nbBufs, low } });
     const result = replies.get(id);
     replies.delete(id);
     if (result?.type !== 'built' || result.key !== key)

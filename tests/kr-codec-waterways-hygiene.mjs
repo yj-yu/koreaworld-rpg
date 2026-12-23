@@ -8,7 +8,8 @@ import { encodeChunk } from '../src/chunk-format.js';
 import { eraOfYear, packEra, encodeEraTable, decodeEraTable } from '../src/building-era.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { setCheonggyeData, inCgcBand, cgcFloorAt, buildCgcMeshes } from '../src/cheonggyecheon.js';
-import { setHanRiverData, buildHanRiverSystem } from '../src/hanriver.js';
+import { setHanRiverData } from '../src/hanriver.js';
+import { buildHanRiverSystem } from '../src/han-river-build.js';
 import { offsetAt, bridgeSurfaceAt, splitPolylineOutsideHanWater } from '../src/han-geo.js';
 
 // 1. src/chunk-decode.js: 절단,손상 버퍼 및 varint 오버플로우 방어
@@ -89,7 +90,7 @@ import { offsetAt, bridgeSurfaceAt, splitPolylineOutsideHanWater } from '../src/
   const parent = new THREE.Group(), waterMat = new THREE.MeshBasicMaterial();
   let waterDisposed = 0;
   waterMat.addEventListener('dispose', () => waterDisposed++);
-  const cgc = buildCgcMeshes(parent, waterMat);
+  const cgc = await buildCgcMeshes(parent, waterMat);
   let geosDisposed = 0;
   cgc.group.traverse(o => o.geometry?.addEventListener('dispose', () => geosDisposed++));
   cgc.dispose();
@@ -98,14 +99,16 @@ import { offsetAt, bridgeSurfaceAt, splitPolylineOutsideHanWater } from '../src/
   assert.ok(geosDisposed >= 2, `disposed ${geosDisposed} geometries once`);
   assert.equal(waterDisposed, 0, 'caller waterMat not disposed');
   // Shared stone and water are both visible looking east from Independence Gate.
-  // Retain all 13 masonry ribbons, the water strip and their common end rows.
+  // Retain every masonry ribbon, the water and their common end rows. Straight reaches skip samples.
   const full = JSON.parse(fs.readFileSync('public/data/cheonggyecheon.json', 'utf8'));
   setCheonggyeData(full);
-  const built = buildCgcMeshes(parent, waterMat);
-  for (const [name, strips] of [['cgc-stone', 13], ['cgc-water', 1]]) {
+  const built = await buildCgcMeshes(parent, waterMat);
+  for (const [name, strips, most] of [['cgc-stone', 15, 3], ['cgc-water', 3, 1], ['cgc-flow-water', 3, 3]]) {
     const parts = built.group.children.filter(o => o.name === name).map(o => o.geometry);
-    assert.ok(parts.length <= 3, name + ' batches ' + parts.length);
-    assert.equal(parts.reduce((n, g) => n + g.index.count, 0), (full.s.length - 1) * strips * 6);
+    assert.ok(parts.length && parts.length <= most, name + ' batches ' + parts.length);
+    const segments = parts.reduce((n, g) => n + g.index.count, 0) / strips / 6;
+    assert.ok(Number.isInteger(segments) && segments < full.s.length - 1, name + ' segments ' + segments);
+    assert.ok(parts.every(g => g.attributes.position.array.every(Number.isFinite)));
     for (let i = 1; i < parts.length; i++) {
       const prev = parts[i - 1].attributes.position.array, next = parts[i].attributes.position.array;
       for (let j = 0; j < strips; j++) {

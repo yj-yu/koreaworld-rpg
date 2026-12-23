@@ -381,7 +381,7 @@ for(const [s,l] of [[14,25],[14,-25],[2,-40]]) {
 // and dots of sky along the tile joins. Probe the rendered strip and DEM,
 // including the north channel, the lagoon and the island between them.
 {
-  const { setHanRiverData, buildHanRiverSystem } = await import('../src/hanriver.js');
+  const { setHanRiverData } = await import('../src/hanriver.js'), { buildHanRiverSystem } = await import('../src/han-river-build.js');
   const { dryHanBank } = await import('../src/streamer.js');
   const { decodeTerrainTile } = await import('../src/chunk-format.js');
   const { Scene, Raycaster, Vector3 } = await import('three');

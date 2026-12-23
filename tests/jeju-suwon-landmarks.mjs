@@ -41,7 +41,7 @@ async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes }) {
 
 const jeju = await checkRegional({
   id: 'jeju-airport-terminal', name: '제주국제공항 여객터미널', enName: 'Jeju International Airport Terminal',
-  gu: '제주 제주시', h: 24, maxTris: 2500, maxBytes: 35000
+  gu: '제주 제주시', h: 24, maxTris: 20500, maxBytes: 740000
 });
 const suwon = await checkRegional({
   id: 'suwon-station', name: '수원역 역사', enName: 'Suwon Station',

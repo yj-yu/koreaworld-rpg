@@ -17,7 +17,8 @@ const R = 180, MAX = 240;
 export const isConv = name => /^(CU(?![A-Za-z])|GS25|GS 25|세븐일레븐|7-?ELEVEN|이마트24|emart24|미니스톱|씨스페이스|스토리웨이)|편의점/i.test(String(name || '').trim());
 const lin = c => c.map(v => v ** 2.2);
 export const CANOPY = [lin([.16, .45, .3]), lin([.16, .32, .62]), lin([.72, .16, .14]), lin([.9, .9, .88])];
-// Table, four chairs and parasol (shop-alley-shapes.js); aTint 1 marks the canopy, the only part the instance colour tints and uFold folds
+// Table, four chairs and parasol (shop-alley-shapes.js); aTint 1 and 2 mark the canopy, the only part the instance colour
+//   tints and uFold folds. 2 = every other panel: white cloth on the red and blue parasols, like the common two-colour ones (estimate)
 const furnitureGeometry = (THREE, lv) => toGeometry(THREE, shape(parasolSet, lv), { extra: 'aTint' });
 
 export function createConvTables({ THREE }, scene) {
@@ -68,8 +69,8 @@ export function createConvTables({ THREE }, scene) {
   function draw(visible) {
     if (!furn) {
       const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-      patch(mat, 'conv-tables-tint', 'attribute float aTint;\nuniform float uFold;', [['color_vertex', tint('aTint')],
-        ['begin_vertex', '#include <begin_vertex>\nfloat fk = uFold * aTint;\ntransformed.xz *= mix(1., .1, fk);\ntransformed.y = mix(transformed.y, 2.43 - (2.43 - transformed.y) * 2.6, fk);']], sh => { sh.uniforms.uFold = uFold; });
+      patch(mat, 'conv-tables-tint', 'attribute float aTint;\nuniform float uFold;', [['color_vertex', tint('(aTint > 1.5 && max(iCol.r, iCol.b) > 2.5 * iCol.g ? 0. : min(aTint, 1.))')],
+        ['begin_vertex', '#include <begin_vertex>\nfloat fk = uFold * min(aTint, 1.);\ntransformed.xz *= mix(1., .1, fk);\ntransformed.y = mix(transformed.y, 2.43 - (2.43 - transformed.y) * 2.6, fk);']], sh => { sh.uniforms.uFold = uFold; });
       furn = new THREE.InstancedMesh(furnitureGeometry(THREE, 1), mat, MAX); furn.name = 'conv-tables'; furn.frustumCulled = false; furn.castShadow = true;
       furn.setColorAt(0, col.set(1, 1, 1));
       scene.add(furn); lods = levels(scene, furn, () => furnitureGeometry(THREE, 2), furnitureGeometry(THREE, 0));

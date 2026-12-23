@@ -42,7 +42,7 @@ export function* placeCivicSteps({ coll: list, own, H: heightAt, rd, bAt, pg = [
   let nb = 0;
   for (const b of list) { // k 없는 항목(부속,물탱크,탑 충돌체)은 아래 178 >> undefined & 1 = 0으로 빠짐 → 전 B 필터와 같음(nb는 그 뒤에서 셈)
     const k = b?.k;
-    if (!(182 >> k & 1) || b?.porch) continue; // k = 1(아파트, [B23]),2([BLDG-A26] 단독주택 담만),4,5,7
+    if (!(182 >> k & 1) || b.porch || b.open) continue; /* open: real shops at street level (data/real-shops.json) need no fence, school gate or flat porch */ // k = 1(아파트, [B23]),2([BLDG-A26] 단독주택 담만),4,5,7
     if (++nb % 4 === 0) yield;
     const P = b.pts;
     if (!P || P.length < 6 || !Number.isFinite(b.top)) continue;

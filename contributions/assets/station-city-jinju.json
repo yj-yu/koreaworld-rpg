@@ -1,0 +1,19 @@
+{
+  "id": "station-city-jinju",
+  "kind": "landmark",
+  "name": "Jinju Train Station (진주역 역사)",
+  "files": [
+    "models/heroes/station-city-jinju.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.1181,
+    35.1507
+  ],
+  "notes": "Three halls in a row modelled on the Jinju guest house, with a taller middle hall (https://m.go.seoul.co.kr/news/2011/03/29/20110329014009). Plan and position from the map footprint (ODbL). Heights, bays, porch, colours and lights are estimated."
+}

@@ -46,11 +46,11 @@ for (let seed = 0; seed < 400; seed++) {
   const B = riser(P, 0, 13.3, cls, () => false, seed);
   if (!B) continue;
   made++;
-  const ys = B.filter(b => b[6] === 1).map(b => b[1]);
+  const ys = B.filter(b => b[6] === 8).map(b => b[1]);
   assert.ok(ys.length >= 1 && ys.length <= 4, 'meter count');
   for (const y of ys) assert.ok(y >= 1.6 && y <= 2, 'meter centre height ' + y);
   // meters stay inside the 0.85 m between the wall end and the first window
-  for (const b of B.filter(b => b[6] === 1)) { const e = Math.min(Math.hypot(b[0], b[2] - 12), Math.hypot(b[0] - 10, b[2] - 12), Math.hypot(b[0], b[2]), Math.hypot(b[0] - 10, b[2]), Math.hypot(b[0] - 10, b[2] - 12)); assert.ok(e < .9, 'meter by the wall end ' + e.toFixed(2)); }
+  for (const b of B.filter(b => b[6] === 8)) { const e = Math.min(Math.hypot(b[0], b[2] - 12), Math.hypot(b[0] - 10, b[2] - 12), Math.hypot(b[0], b[2]), Math.hypot(b[0] - 10, b[2]), Math.hypot(b[0] - 10, b[2] - 12)); assert.ok(e < .9, 'meter by the wall end ' + e.toFixed(2)); }
   assert.equal(B.filter(b => b[6] === 0 && b[4] > 5).length, 1, 'one tall riser');
   assert.equal(B.filter(b => b[6] === 0 && b[3] > .5 && b[1] > 4).length, 3, 'a branch at each of the 3 upper floors');
   for (const [x, , z] of B) {

@@ -1,0 +1,82 @@
+// Cheonggyecheon dressing: what stands in and beside the stream, and where a foot may stand (청계천 디테일).
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { setCheonggyeData, buildCgcMeshes, cgcFloorAt, cgcUnder, dryTrees } from '../src/cheonggyecheon.js';
+import { TILED } from '../scripts/lib/cheonggye-places.mjs';
+import { solids, plants, piers, barriers, ART, REACH, PIERS, at, PIECE, CAP, RANGE, NEAR, riffleAt } from '../public/props-ext/cheonggye-stream.js';
+
+const D = JSON.parse(fs.readFileSync(new URL('../public/data/cheonggyecheon.json', import.meta.url)));
+setCheonggyeData(D);
+const root = new THREE.Group(); await buildCgcMeshes(root, new THREE.MeshBasicMaterial());
+const C = root.children[0].userData.cgc, end = (D.s.length - 2) * D.step, last = Math.floor(end / PIECE);
+
+// triangles face the way their normals say, and nothing is NaN
+let flipped = 0, all = 0; const tri = [], leaf = [];
+for (let k = 0; k <= last; k++) {
+  const o = solids(C, k); tri.push(o.idx.length / 3); if (!k) { const p = piers(C); for (const i of p.idx) o.idx.push(i + o.n); for (const f of ['pos', 'nor', 'uv', 'col']) o[f].push(...p[f]); }
+  assert.ok(o.pos.every(Number.isFinite) && o.uv.every(Number.isFinite), `piece ${k} has broken numbers`);
+  assert.ok(o.col.every(v => v >= 0 && v <= 255), `piece ${k}: a colour runs over a byte`);
+  for (let i = 0; i < o.idx.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map(j => o.idx[i + j] * 3), v = q => [0, 1, 2].map(j => o.pos[q + j] - o.pos[a + j]), u = v(b), w = v(c);
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; all++; if (n[0] * o.nor[a] + n[1] * o.nor[a + 1] + n[2] * o.nor[a + 2] < 0) flipped++;
+  }
+  const p = plants(C, k); leaf.push(p.length);
+  for (const [x, y, z, , , h, card] of p) {
+    assert.ok(card >= 0 && card < 4 && h > .2 && h < 2.6, 'plant size');
+    // rooted on the bank: off the walkway, not in the middle of the water
+    const s = k * PIECE; let best = 1e9, side = 0, P0; for (let e = 0; e <= PIECE; e += .5) { const P = at(C, s + e), d = Math.hypot(P.x - x, P.z - z), o = (x - P.x) * P.nx + (z - P.z) * P.nz, along = Math.abs((x - P.x) * P.nz - (z - P.z) * P.nx); if (along < best) { best = along; side = o; P0 = P; } }
+    const q = side > 0 ? 0 : 1, off = P0.hw[q] - Math.abs(side);
+    assert.ok(off > D.walk - .3 && off < D.walk + P0.bank[q] + .6, `a plant stands ${off.toFixed(2)} m from the wall at s ${s}`);
+  }
+}
+assert.ok(flipped / all < .001, `${flipped} of ${all} triangles are inside out`);
+
+// cost near one viewer stays inside what was measured for the pull request
+let most = 0, green = 0;
+for (let s = RANGE; s < end - RANGE; s += PIECE / 2) { let t = 0, g = 0; for (let j = Math.floor((s - RANGE) / PIECE); j <= Math.floor((s + RANGE) / PIECE); j++) { t += Math.abs((j + .5) * PIECE - s) <= NEAR ? tri[j] : solidsFar(j); g += leaf[j] ?? 0; } most = Math.max(most, t); green = Math.max(green, g); }
+function solidsFar(k) { return (solidsFar.c ||= new Map()).get(k) ?? (solidsFar.c.set(k, solids(C, k, true).idx.length / 3), solidsFar.c.get(k)); }
+assert.ok(most < 12800, `${most} triangles of stone near one viewer`);
+assert.ok(CAP * 12 + most < 19000, 'stone and plants together');
+
+// stairs join the street to the walkway: every step at most 20 cm, on the way down as the player walks it
+assert.ok(C.stairs.length >= 30, `${C.stairs.length} stairs`);
+for (const t of C.stairs) {
+  const q = t.sg > 0 ? 0 : 1, y = s => { const P = at(C, s), o = t.sg * (P.hw[q] - C.STW / 2); return cgcFloorAt(P.x + P.nx * o, P.z + P.nz * o); };
+  let prev = y(t.s + .7), drop = 0; assert.ok(Math.abs(prev - t.top) < .06, `landing of the stair at ${t.s.toFixed(0)}`);
+  for (let s = t.s + .8; s < t.e + 1; s += .1) { const v = y(s); drop = Math.max(drop, Math.abs(prev - v)); prev = v; }
+  assert.ok(drop < .4, `a ${drop.toFixed(2)} m step on the stair at ${t.s.toFixed(0)}`);
+  const P = at(C, t.e + 1); assert.ok(Math.abs(prev - P.y - C.KERB) < .25, `the stair at ${t.s.toFixed(0)} ends ${(prev - P.y).toFixed(2)} m over the bed`);
+}
+// stepping stones carry a foot from bank to bank, above the water
+for (const s of C.rows) { const P = at(C, s); for (const o of [-2, -1, 0, 1, 2]) assert.ok(cgcFloorAt(P.x + P.nx * o, P.z + P.nz * o) > P.y + .2, `stepping stones at ${s.toFixed(0)}`); }
+// what stops a body: { low, top } as the streamer's collider reads them, with the test point half a metre over the feet
+const fence = []; for (let k = 0; k <= last; k++) fence.push(...barriers(C, k));
+assert.ok(fence.every(b => b.pts.every(Number.isFinite) && b.top > b.low && b.x1 > b.x0 && b.z1 > b.z0), 'broken barrier');
+const hits = (s, o, foot) => { const P = at(C, s), x = P.x + P.nx * o, z = P.z + P.nz * o, y = foot + .5; return fence.some(b => { if (y > b.top || y < b.low || x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) return false; let c = false; for (let i = 0, j = 3; i < 4; j = i++) { const [a, d, e, f] = [b.pts[i * 2], b.pts[i * 2 + 1], b.pts[j * 2], b.pts[j * 2 + 1]]; if (d > z !== f > z && x < (e - a) * (z - d) / (f - d) + a) c = !c; } return c; }); };
+let rail = 0, wall = 0, n = 0;
+for (let s = C.SILL + 12; s < end - 12; s += 3.7) for (const [q, sg] of [[0, 1], [1, -1]]) {
+  const P = at(C, s), stair = C.stairs.some(t => t.sg === sg && s > t.s - 1 && s < t.e + 1); if (stair) continue;
+  n++; if (hits(s, sg * (P.hw[q] + .2), P.y + .4)) wall++; // from the walkway, under the bridges too
+  assert.ok(!hits(s, sg * (P.hw[q] - 1.2), P.y + .4), `the walkway is blocked at ${s.toFixed(0)}`);
+  if (C.clear(s, 5.5)) { if (hits(s, sg * (P.hw[q] + .2), P.top[q] + .08)) rail++; else assert.fail(`no railing at ${s.toFixed(0)}`); }
+  else if (!C.clear(s, -.5)) assert.ok(!hits(s, sg * (P.hw[q] + .2), P.top[q] + .08), `the railing crosses the bridge at ${s.toFixed(0)}`);
+}
+assert.equal(wall, n, 'the wall lets a body through');
+for (const t of C.stairs) for (let s = t.s + .3; s < t.e; s += .2) { const q = t.sg > 0 ? 0 : 1, P = at(C, s), o = t.sg * (P.hw[q] - C.STW / 2), y = cgcFloorAt(P.x + P.nx * o, P.z + P.nz * o); assert.ok(!hits(s, o, y), `the stair at ${t.s.toFixed(0)} is blocked`); if (s > t.s + .3 && s < t.s + 1.1) assert.ok(!hits(s, t.sg * (P.hw[q] + .2), t.top + .08), `no way in at the head of the stair at ${t.s.toFixed(0)}`); }
+
+// tile walls: no stair in front of them, no bridge over them, inside the wall; the shader and the channel agree on where they are
+for (const [i, a] of ART.entries()) {
+  assert.ok(a.a - 1 >= TILED[i][0] && a.b + 1 <= TILED[i][1] && (TILED[i][2] === -1) === a.north, `${a.id}: TILED in scripts/lib/cheonggye-places.mjs`);
+  assert.ok(!C.stairs.some(t => t.e > a.a && t.s < a.b && (!a.north || t.sg === -1)), `a stair hides ${a.id}`);
+  for (let s = a.a; s <= a.b; s += 2) { assert.ok(C.clear(s, .5), `${a.id} lies under a bridge`); const P = at(C, s); for (const q of a.north ? [1] : [0, 1]) assert.ok(P.top[q] - P.y - .4 > a.y1 + .15, `${a.id} sticks out over the wall at ${s}`); }
+}
+assert.equal(Math.round((ART[0].b - ART[0].a) * (ART[0].y1 - ART[0].y0) / .09), 5120, 'the procession has 5,120 tiles of 30 cm');
+assert.ok(at(C, 500).nz > 0, 'the left bank (north) is the negative side');
+assert.ok(PIERS.every(s => C.clear(s, 6)) && piers(C).pos.every(Number.isFinite) && REACH[0] < REACH[1]);
+// under a bridge a body stands on the walkway, on the bridge it does not; trees sown into the channel are dropped
+{ const [a, b] = D.cross[5], P = at(C, (a + b) / 2), x = P.x - P.nx * 9, z = P.z - P.nz * 9; assert.ok(Math.abs(cgcUnder(x, z, P.y + .4) - P.y - .4) < .01); assert.equal(cgcUnder(x, z, P.top[1]), null); assert.equal(cgcUnder(x, z, Infinity), null); }
+{ const P = at(C, 3000), Q = at(C, 3000), tree = o => { const m = new Float32Array(16); m[12] = P.x + P.nx * o; m[13] = P.y; m[14] = P.z + P.nz * o; return [...m]; }, b = { trees0Mats: new Float32Array([...tree(-30), ...tree(2), ...tree(30)]), trees1Mats: new Float32Array(tree(-9)), treeBs: [Q.x, Q.y, Q.z, 60] }; dryTrees(b); assert.equal(b.trees0Mats.length, 32); assert.ok(b.trees0Mats[30] === Math.fround(P.z + P.nz * 30)); assert.equal(b.trees1Mats, null); }
+// riffles come one by one downstream
+for (let k = 3; k < 110; k++) assert.ok(riffleAt(k + 1) - riffleAt(k) > 20);
+console.log(`cheonggye-stream: PASS (${C.stairs.length} stairs, ${C.rows.length} rows of stepping stones, at most ${Math.round(most)} triangles and ${green} plants near one viewer)`);
