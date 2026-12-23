@@ -13,28 +13,34 @@ const bolt = (s, x, y, z, r = .012, h = .016, col = ZINC) => s.turn(x, z, [[r, y
 const decal = (s, x, y, z, w, h, col, [u0, v0, u1, v1] = [0, 0, 1, 1], yaw = 0, more) =>
   s.at(x, y, z, yaw, () => s.tag({ uv: p => [u0 + (p[0] / w + .5) * (u1 - u0), v0 + (p[1] / h + .5) * (v1 - v0)], ...more }, () => s.plate(0, 0, 0, w, h, col)));
 
-// Street light: tapered octagonal steel pole, a swept arm and a flat LED head. The lens stays at 9.915 m, 2.2 m out.
+// Street light: tapered steel pole, a swept arm and a flat LED head. The lens stays at 9.915 m, 2.2 m out.
+// The shaft tapers from 19 cm to 8 cm: catalogue 10 m poles are 175 to 189 mm at the foot and 75 mm at the top
+// (www2.panasonic.biz taperd-pole/lineup, Japanese standard poles, taken as an estimate for Seoul). Foot cover and number plate are estimates.
 function lamp(s, pick, tee) {
   const POLE = [.33, .35, .37], CAST = [.18, .19, .2], SEAM = [.095, .106, .115], LED = [.84, .9, .97], n = pick(12, 8, 5);
+  const R = y => .095 - (y - .66) * .0061; // radius of the shaft at height y
   s.turn(0, 0, pick(
-    [[.24, -.3, CAST, 1], [.24, .02, CAST, 1], [.225, .05, CAST, 1], [.2, .07, CAST], [.182, .5, CAST], [.176, .585, SEAM, 1], [.186, .59, SEAM, 1], [.186, .655, SEAM, 1], [.165, .66, POLE, 1], [.074, 9.62, SEAM, 1], [.092, 9.625, SEAM, 1], [.092, 9.86, SEAM, 1], [.07, 9.9, SEAM], [.03, 9.95]],
-    [[.24, -.3, CAST, 1], [.24, .03, CAST, 1], [.2, .07, CAST], [.176, .585, SEAM, 1], [.186, .655, SEAM, 1], [.165, .66, POLE, 1], [.074, 9.62, SEAM, 1], [.09, 9.63, SEAM, 1], [.09, 9.86, SEAM, 1], [.03, 9.95]],
-    [[.22, -.1, CAST, 1], [.18, .655, POLE, 1], [.07, 9.9]]), n, POLE, { capTop: s.level < 2 });
+    [[.24, -.3, CAST, 1], [.24, .02, CAST, 1], [.225, .05, CAST, 1], [.17, .07, CAST], [.145, .16, CAST], [.122, .5, CAST], [.114, .585, SEAM, 1], [.118, .59, SEAM, 1], [.118, .655, SEAM, 1], [R(.66), .66, POLE, 1], [R(9.62), 9.62, SEAM, 1], [.06, 9.625, SEAM, 1], [.06, 9.86, SEAM, 1], [.048, 9.9, SEAM], [.02, 9.95]],
+    [[.24, -.3, CAST, 1], [.24, .03, CAST, 1], [.17, .07, CAST], [.114, .585, SEAM, 1], [.118, .655, SEAM, 1], [R(.66), .66, POLE, 1], [R(9.62), 9.62, SEAM, 1], [.06, 9.63, SEAM, 1], [.06, 9.86, SEAM, 1], [.02, 9.95]],
+    [[.2, -.1, CAST, 1], [.118, .655, POLE, 1], [.045, 9.9]]), n, POLE, { capTop: s.level < 2 });
   if (s.level < 2) {
-    ring(pick(8, 4), a => bolt(s, Math.sin(a) * .212, .04, Math.cos(a) * .212, .017, .035, POLE), .5);
+    ring(pick(8, 4), a => bolt(s, Math.sin(a) * .205, .04, Math.cos(a) * .212, .017, .035, POLE), .5);
     // Service hatch towards the pavement, with its frame and lock.
-    s.at(-.163, 0, 0, -Math.PI / 2, () => {
-      s.box(0, .92, -.02, .13, .44, .032, SEAM, { skip: 'k', bevel: pick(.01, 0) });
-      s.box(0, .94, .012, .1, .4, .008, CAST, { skip: 'k' });
-      if (!s.level) { s.turn(0, .02, [[.012, 1.3], [.012, 1.32]], 6, POLE); for (const y of [.97, 1.24]) s.box(.054, y, .012, .012, .05, .014, POLE, { skip: 'k' }); }
+    s.at(-.088, 0, 0, -Math.PI / 2, () => {
+      s.box(0, .92, -.03, .1, .44, .036, SEAM, { skip: 'k', bevel: pick(.01, 0) });
+      s.box(0, .94, .006, .078, .4, .008, CAST, { skip: 'k' });
+      if (!s.level) { for (const y of [.97, 1.24]) s.box(.042, y, .006, .01, .05, .014, POLE, { skip: 'k' }); s.disc(0, 1.3, .0145, .009, 6, POLE); }
+      // Management number plate (every Seoul lamp has a number to quote when it fails), strapped by the two bands. Not legible.
+      s.box(0, 1.755, .003, .09, .145, .006, [.72, .74, .72], { skip: 'k' });
+      if (!s.level) for (const [y, w] of [[1.86, .06], [1.828, .066], [1.796, .042]]) s.plate(0, y, .0095, w, .014, SEAM);
     });
-    for (const y of pick([1.73, 1.89, 4.2], [1.73, 1.89])) { const r = .165 - (y - .66) * .0102; s.turn(0, 0, [[r + .004, y], [r + .004, y + .036]], n, SEAM, { sharp: true, capTop: false }); }
+    for (const y of pick([1.73, 1.89, 4.2], [1.73, 1.89])) s.turn(0, 0, [[R(y) + .004, y], [R(y) + .004, y + .03]], n, SEAM, { sharp: true, capTop: false });
   }
   for (const k of tee ? [1, -1] : [1]) s.at(0, 0, 0, k < 0 ? Math.PI : 0, () => {
     const X = tee ? 1.1 : 2.2, a = X - .33;
     s.tube(pick([[.05, 9.7, 0], [X * .16, 9.83, 0], [X * .36, 9.93, 0], [X * .58, 9.985, 0], [a + .05, 10, 0]], [[.05, 9.7, 0], [X * .22, 9.87, 0], [X * .52, 9.975, 0], [a + .05, 10, 0]], [[.02, 9.72, 0], [X * .35, 9.93, 0], [a, 10, 0]]),
-      pick([.058, .054, .049, .044, .038], [.058, .052, .045, .038], [.055, .047, .04]), pick(8, 6, 4), POLE, { caps: false });
-    if (s.level < 2) s.box(.1, 9.62, 0, .1, .14, .12, SEAM, { skip: s.level ? 'b' : '' });
+      pick([.042, .04, .037, .034, .031], [.042, .038, .034, .031], [.042, .037, .033]), pick(8, 6, 4), POLE, { caps: false });
+    if (s.level < 2) s.box(.065, 9.64, 0, .08, .13, .1, SEAM, { skip: s.level ? 'b' : '' });
     // Head: a wedge seen from the side, thicker at the neck.
     s.prism([[a - .04, 9.955], [a + .6, 9.93], [a + .66, 9.942], [a + .66, 9.962], [a + .52, 9.985], [a + .3, 10.05], [a + .02, 10.055], [a - .04, 10.035]].filter((_, i) => s.level < 2 || i !== 2 && i !== 5), pick(-.15, -.15, -.15), .15, CAST);
     if (s.level < 2) {
@@ -46,51 +52,99 @@ function lamp(s, pick, tee) {
   });
 }
 
-// Concrete utility pole. The two crossarms carry the wires at 9.3 m, 0.8 m out; the transformer (fold) shows on a quarter of them.
+// Concrete utility pole of a Seoul alley. Top to bottom as distribution poles are dressed here: earth wire on the top iron, three
+// 22.9 kV line posts on the crossarm (9.3 m), low voltage rack, transformers, telephone and cable bundles with closures and coiled
+// slack, the alley light, and at hand height a studded sheet that keeps bills off above the striped guard. Wires (src/street-poles.js
+// STRANDS) pass the same points. +X points away from the road, -X over it. The transformer bank with its cut-outs (fold) shows on a
+// quarter of the poles. Climbing steps start above 1.8 m. Sizes and heights are estimates; the plate carries lines, not a real number.
+export const POLE_LAMP = [-1.6, 5.2]; // over the light pool of streetlights.js (ALLEY_LAMP)
 function pole(s, pick) {
-  const C = [.6, .6, .57], STEEL = [.3, .31, .32], CAN = [.42, .47, .45], POR = [.42, .4, .36], n = pick(12, 8, 5), r = y => .19 - (y + .5) / 10.5 * .06;
-  s.turn(0, 0, s.level < 2 ? [[r(-.5), -.5], [r(9.94), 9.94, C], [r(10) - .03, 10]] : [[r(-.2), -.2], [r(10), 10]], n, C);
-  // Striped guard sleeve.
-  const Y = [.85, .51, .04], K = [.046, .052, .06];
-  s.turn(0, 0, [[r(.4) + .006, .4, K, 1], [r(.53) + .008, .53, Y, 1], [r(.66) + .008, .66, K, 1], [r(.79) + .008, .79, Y, 1], [r(.92) + .008, .92, K, 1], [r(1.05) + .008, 1.05, K, 1]], n, K, { capTop: false });
-  if (s.level < 2) {
-    // Meter box with its conduit, the blank number plate and steel bands.
+  const C = [.6, .6, .57], STEEL = [.3, .31, .32], CAN = [.42, .47, .45], POR = [.42, .4, .36], RUB = [.028, .03, .033], n = pick(12, 8, 5), r = y => .19 - (y + .5) / 10.5 * .06, far = s.level === 2, up = { caps: false, up: [0, 0, 1] };
+  const wire = (path, q = .011) => s.tube(path, q, pick(4, 3), RUB, { caps: false });
+  s.turn(0, 0, !far ? [[r(-.5), -.5], [r(9.94), 9.94, C], [r(10) - .03, 10]] : [[r(-.2), -.2], [r(10), 10]], n, C);
+  // Striped guard sleeve, and above it the studded sheet against bills.
+  const Y = [.85, .51, .04], K = [.046, .052, .06], STUD = [.3, .33, .32];
+  s.turn(0, 0, [[r(.4) + .006, .4, K, 1], [r(.53) + .008, .53, Y, 1], [r(.66) + .008, .66, K, 1], [r(.79) + .008, .79, Y, 1], [r(.92) + .008, .92, K, 1], [r(1.05) + .008, 1.05, STUD, 1], [r(1.95) + .007, 1.95, STUD, 1]], n, K, { capTop: false });
+  if (!s.level) for (let j = 0; j < 8; j++) ring(10, a => { // studs, in offset rows
+    const y = 1.11 + j * .11, q = r(y) * .966 + .006, c = [Math.sin(a) * (q + .014), y, Math.cos(a) * (q + .014)], e = (da, dy) => [Math.sin(a + da) * q, y + dy, Math.cos(a + da) * q], k = [e(-.11, -.014), e(.11, -.014), e(0, .024)];
+    k.forEach((p, i) => s.tri(p, k[(i + 1) % 3], c, STUD));
+  }, j % 2 ? 0 : .5);
+  if (!far) {
+    // Switch box of the light with its conduit, number plate towards the road, steel bands.
     s.box(0, 2.28, .19, .19, .34, .1, [.25, .27, .26], { skip: 'k', bevel: pick(.012, 0) });
     s.plate(0, 2.5, .2415, .13, .05, [.06, .065, .06]);
-    s.tube([[.05, 0, .195], [.05, 2.28, .19]], .017, pick(6, 4), STEEL, { caps: false });
-    s.tube([[-.04, 2.62, .185], [-.04, pick(6.4, 6.4), .158]], .014, pick(6, 4), STEEL, { caps: false });
-    s.box(0, 1.55, .186, .15, .24, .012, [.78, .79, .76], { skip: 'k' });
-    for (const y of pick([1.35, 2.2, 2.7, 5.35, 5.75, 8.3], [2.2, 5.35, 5.75])) s.turn(0, 0, [[r(y) + .007, y], [r(y) + .007, y + .035]], n, STEEL, { sharp: true, capTop: false });
-    // Climbing steps, a pair every 0.9 m above reach.
-    for (let i = 0; i < pick(12, 6); i++) { const y = 3.1 + i * pick(.45, .9), k = i & 1 ? 1 : -1; s.bar([k * r(y) * .9, y, 0], [k * (r(y) + .13), y, 0], .02, .02, STEEL, { caps: !s.level }); }
-    // Telecom closure and its hanger.
-    s.at(.2, 5.5, .02, 0, () => { s.box(0, 0, 0, .16, .34, .2, IRON, { bevel: pick(.02, 0) }); s.box(-.1, .1, 0, .08, .05, .1, STEEL); });
-  }
-  const arm = (y, half, pins) => {
-    s.box(0, y - .045, .14, half * 2, .09, .07, STEEL, { skip: s.level === 2 ? 'lr' : '' });
-    if (s.level < 2) {
-      for (const k of [-1, 1]) s.bar([k * half * .62, y - .03, .13], [k * .1, y - .5, .12], .035, .012, STEEL, { caps: false, up: [0, 0, 1] });
-      s.box(0, y - .06, .06, .2, .12, .13, STEEL);
-      for (const x of pins) s.turn(x, .14, pick([[.014, y + .045, STEEL, 1], [.014, y + .062, POR, 1], [.046, y + .066, POR, 1], [.05, y + .084, POR, 1], [.03, y + .09, POR, 1], [.038, y + .112, POR, 1], [.02, y + .128]], [[.045, y + .045, POR, 1], [.05, y + .08, POR, 1], [.026, y + .125]]), pick(8, 6), POR);
-    }
+    s.tube([[.05, 0, .205], [.05, 2.28, .2]], .017, pick(6, 3), STEEL, { caps: false });
+    s.tube([[-.04, 2.62, .185], [-.04, 5.1, .168]], .014, pick(6, 3), STEEL, { caps: false });
+    s.at(-r(2.27) - .004, 2.27, 0, -Math.PI / 2, () => {
+      s.box(0, -.16, 0, .15, .32, .012, [.78, .79, .76], { skip: 'k' });
+      for (const [y, w, h] of pick([[.11, .11, .03], [.055, .09, .024], [-.01, .11, .04], [-.07, .11, .022], [-.115, .08, .022]], [[.09, .1, .05], [-.03, .1, .06]])) s.plate(0, y, .0135, w, h, [.03, .035, .04]);
+    });
+    for (const y of pick([2.13, 2.38, 5.35, 5.95, 7.7, 8.3], [5.95, 8.3])) s.turn(0, 0, [[r(y) + .007, y], [r(y) + .007, y + .035]], n, STEEL, { sharp: true, capTop: false });
+    // Climbing steps on alternate sides.
+    for (let i = 0; i < pick(14, 7); i++) { const y = 2.1 + (s.level ? i * .9 : i * .45), k = (s.level ? i >> 1 : i) & 1 ? -1 : 1; s.bar([k * r(y) * .9, y, 0], [k * (r(y) + .13), y, 0], .02, .02, STEEL, { caps: !s.level }); }
+    // Earth wire iron on the top, low voltage rack with three spools towards the houses.
+    s.bar([0, 9.55, r(9.6) + .012], [0, 10.17, r(9.6) + .012], .045, .02, STEEL, { up: [0, 0, 1] }); s.box(0, 10.165, .07, .05, .06, .2, STEEL);
+    s.box(r(8) + .012, 7.62, 0, .03, .74, .05, STEEL, { skip: 'l' });
+    for (const y of [7.74, 7.98, 8.22]) { if (!s.level) s.box(.2, y - .05, 0, .11, .012, .04, STEEL, { skip: 'l' }); s.turn(.24, 0, pick([[.026, y - .036, POR, 1], [.042, y - .03, POR, 1], [.03, y, POR, 1], [.042, y + .03, POR, 1], [.026, y + .036]], [[.042, y - .036, POR, 1], [.036, y + .036]]), pick(8, 4), POR); }
+    // Communication lines: hooks, two closures along the strand, coils of slack, loose tails down to them.
+    s.box(.17, 5.9, 0, .2, .03, .05, STEEL, { skip: 'l' }); s.box(-.18, 5.86, 0, .16, .03, .05, STEEL, { skip: 'r' });
+    s.tube([[.3, 5.48, -.34], [.3, 5.48, .2]], .07, pick(10, 5), IRON); s.tube([[-.27, 5.62, -.05], [-.27, 5.62, .32]], .05, pick(8, 5), IRON);
+    if (!s.level) for (const z of [-.28, .14]) s.tube([[.3, 5.48, z - .016], [.3, 5.48, z + .016]], .079, 8, IRON);
+    if (!s.level) for (const z of [-.24, .1]) s.bar([.3, 5.54, z], [.24, 5.92, z], .014, .006, STEEL, up);
+    if (!s.level) s.bar([-.27, 5.66, .14], [-.24, 5.9, .14], .014, .006, STEEL, up);
+    for (const [x, y, z, R, yaw] of [[.05, 5.62, .215, .2, .12], [-.07, 5.56, -.225, .23, -.2]]) s.at(x, y, z, yaw, () => {
+      const m = pick(12, 7);
+      for (let q = 0; q < pick(2, 1); q++) s.tube(Array.from({ length: m }, (_, k) => { const a = k / m * T; return [Math.cos(a) * R * (.8 + q * .06), Math.sin(a) * R * (1.12 - q * .05) - q * .015, (q - .5) * .024]; }), pick(.014, .024), pick(4, 3), RUB, { caps: false, closed: true });
+    });
+    wire([[.24, 5.92, -.02], [.34, 5.74, -.36], [.3, 5.48, -.34]], pick(.014, .016)); if (!s.level) wire([[.3, 5.48, .2], [.3, 5.4, .36], [.12, 5.5, .27], [.05, 5.82, .2]], .014);
+    if (!s.level) { wire([[-.22, 5.95, -.2], [-.26, 5.7, -.3], [-.12, 5.42, -.24]]); wire([[-.27, 5.62, .32], [-.2, 5.44, .38], [0, 5.42, .23]]); wire([[.2, 7.74, .05], [.19, 7.2, .1], [.13, 6.5, .12], [.16, 5.95, .1]]); wire([[-.04, 5.1, .168], [-.1, 5.4, .16], [-.12, 6.8, .1], [.06, 7.6, .15], [.2, 7.98, .06]], .009); }
+  } else s.box(.28, 5.4, -.07, .14, .16, .54, IRON, { skip: 'b' });
+  // Crossarm. Line posts hold the wires at 9.3 m.
+  const arm = (y, half, z) => {
+    s.box(0, y - .045, z, half * 2, .09, .07, STEEL, { skip: far ? 'lr' : '' });
+    if (far) return;
+    for (const k of [-1, 1]) s.bar([k * half * .62, y - .03, z * .93], [k * .1, y - .5, z * .86], .035, .012, STEEL, up);
+    s.box(0, y - .06, z * .43, .2, .12, .13, STEEL);
   };
-  arm(9.19, .9, [-.8, -.35, .35, .8]); arm(8.5, .6, [-.5, .5]);
-  // Transformer can: lid, cooling fins, bushings and the bracket.
+  const post = (x, y, z, h, w = .05) => { // a porcelain post with sheds
+    const m = far ? 0 : pick(3, 2), P = [[w * .7, y, POR, 1]];
+    for (let i = 0; i < m; i++) { const b = y + h * i / m, d = h / m; P.push([w * 1.3, b + d * .22, POR, 1], [w * .72, b + d * .8, POR, 1]); }
+    P.push([w * .5, y + h]); s.turn(x, z, P, pick(8, 5, 3), POR, { capTop: !far });
+  };
+  arm(9, .9, .14); for (const x of [-.8, .4, .8]) post(x, 9.045, .14, .26);
+  // Alley light over the road: bent arm, flat head, lens facing down.
+  const [LX, LY] = POLE_LAMP, G = [.33, .35, .37], hood = [.18, .19, .2];
+  s.tube(pick([[-.1, 4.72, 0], [-.45, 5, 0], [-.9, 5.17, 0], [LX + .24, 5.23, 0]], [[-.1, 4.72, 0], [-.6, 5.09, 0], [LX + .24, 5.23, 0]], [[-.1, 4.74, 0], [LX + .24, 5.23, 0]]), .024, pick(8, 5, 3), G, { caps: false });
+  if (!far) { s.box(-.17, 4.6, 0, .05, .26, .1, G, { skip: 'r' }); s.prism([[LX - .29, LY], [LX + .27, LY], [LX + .27, LY + .075], [LX + .1, LY + .1], [LX - .29, LY + .04]], -.11, .11, hood, { edges: i => i }); }
+  else s.box(LX, LY, 0, .56, .07, .22, hood, { skip: 'bk' });
+  if (!s.level) { s.turn(LX + .16, 0, [[.026, 5.29], [.026, 5.33], [.018, 5.345]], 8, RUB); for (let i = 0; i < 4; i++) s.box(LX - .16 + i * .06, LY + .06, 0, .01, .035, .17, G, { skip: 'b' }); }
+  s.at(LX, LY - .001, 0, 0, () => s.quad([-.27, 0, -.1], [.25, 0, -.1], [.25, 0, .1], [-.27, 0, .1], [.62, .64, .62]));
+  // Transformer bank: two cans on a pair of channels, cut-out switches and arresters on their own arm, leads from the line to the rack.
   s.tag({ aFold: 1 }, () => {
-    const z = -.48, m = pick(14, 10, 6);
-    s.turn(0, z, s.level < 2 ? [[.25, 6.5, CAN, 1], [.265, 6.52, CAN, 1], [.265, 7.38, CAN, 1], [.285, 7.385, CAN, 1], [.285, 7.42, CAN, 1], [.24, 7.47, CAN, 1], [.05, 7.5]] : [[.27, 6.5, CAN, 1], [.27, 7.42, CAN, 1], [.2, 7.48]], m, CAN, { capBottom: true });
-    if (s.level < 2) {
-      ring(pick(10, 5), a => { const b = a / T * Math.PI * 1.25 + Math.PI * .375; s.at(0, 0, z, b, () => s.box(0, 6.62, .285, .014, .62, .05, CAN, { skip: 'k' })); });
-      for (const k of [-1, 1]) s.turn(k * .11, z, pick([[.026, 7.47, POR, 1], [.05, 7.5, POR, 1], [.03, 7.53, POR, 1], [.045, 7.56, POR, 1], [.025, 7.59, POR, 1], [.036, 7.62, POR, 1], [.012, 7.66, STEEL, 1], [.012, 7.71]], [[.045, 7.46, POR, 1], [.035, 7.64, STEEL, 1], [.012, 7.7]]), pick(8, 5), POR);
-      for (const y of [6.72, 7.2]) { s.box(0, y, -.22, .1, .07, .26, STEEL, { skip: 'fk' }); if (!s.level) s.box(0, y - .03, -.17, .34, .1, .03, STEEL); }
+    const z = -.5, m = pick(14, 8, 4);
+    for (const k of [-1, 1]) {
+      const X = k * .34;
+      s.turn(X, z, !far ? [[.25, 6.5, CAN, 1], [.265, 6.52, CAN, 1], [.265, 7.38, CAN, 1], [.285, 7.385, CAN, 1], [.285, 7.42, CAN, 1], [.24, 7.47, CAN, 1], [.05, 7.5]].filter((_, i) => !s.level || i !== 1 && i !== 3 && i !== 5) : [[.27, 6.5, CAN, 1], [.27, 7.42, CAN, 1], [.2, 7.48]], m, CAN, { capBottom: true });
+      if (far) continue;
+      for (let i = 0; i < pick(5, 2); i++) s.at(X, 0, z, Math.PI + k * (-.45 - i * pick(.3, .9)), () => s.box(0, 6.62, .285, .014, .62, .05, CAN, { skip: 'k' })); // cooling fins
+      post(X + k * .08, 7.46, z, .3, .036); if (!s.level) s.turn(X + k * .08, z, [[.014, 7.76], [.01, 7.8]], 6, STEEL);
+      s.at(X, 7.24, z, Math.PI, () => { s.plate(0, -.32, .2665, .12, .09, [.72, .73, .7]); for (const x of pick([-.1, 0, .1], [])) s.at(x, 0, .26, 0, () => s.turn(0, 0, [[.028, 0, RUB, 1], [.024, .07]], pick(6, 4), RUB), Math.PI / 2); });
+      // Cut-out: porcelain body leaning out from the arm, fuse tube in front; arrester beside it.
+      const cx = k * .42; s.at(cx, 8.24, -.24, 0, () => { post(0, 0, 0, .34, .04); s.bar([0, .02, -.1], [0, .34, -.08], .022, .022, [.35, .1, .05]); if (!s.level) for (const y of [.01, .32]) s.box(0, y, -.045, .04, .025, .13, STEEL); }, -.28);
+      s.box(cx, 8.36, -.19, .04, .05, .12, STEEL); post(k * .66, 8.545, -.14, .2, .034);
+      wire([[k * .8, 9.3, .1], [k * .74, 9, -.12], ...pick([[k * .6, 8.86, -.28]], []), [cx, 8.6, -.34]], .008); if (!s.level) wire([[k * .66, 8.75, -.14], [cx, 8.62, -.33]], .008);
+      wire([[cx, 8.24, -.24], [cx + k * .06, 8.02, -.42], [X + k * .08, 7.8, z]], .008);
+      wire([[X, 7.24, z - .32], ...pick([[X * 1.1, 7.05, z - .42]], []), [k * .02, 6.95, z - .3], [.05, 7.1, -.22], [.24, 7.98 + k * .24, 0]], .014);
     }
+    arm(8.5, .75, -.14);
+    for (const y of [6.72, 7.2]) s.box(0, y, -.2, far ? .9 : 1.05, .09, .06, STEEL, { skip: far ? 'lrk' : '' });
   });
 }
 
 // Traffic light: tapered pole, mast arm to 5.2 m, one four-lamp head facing -Z and the pedestrian head. The lamps are a mesh of
 // their own (seoul-signal.glb, Lenses): hoods and housings are built around those.
 function signal(s, pick) {
-  const P = [.319, .342, .366], D = [.133, .147, .171], B = [.01, .012, .014], VISOR = [.005, .006, .007], EDGE = [.871, .888, .913], Y = [.708, .418, .018], n = pick(12, 8, 5);
+  const P = [.319, .342, .366], D = [.133, .147, .171], B = [.01, .012, .014], VISOR = [.005, .006, .007], BACK = [.03, .033, .036], EDGE = [.871, .888, .913], Y = [.708, .418, .018], n = pick(12, 8, 5);
   s.turn(0, 0, pick([[.303, -.5, undefined, 1], [.303, .04, undefined, 1], [.285, .06]], [[.303, -.5, undefined, 1], [.303, .06]]), 8, [.195, .195, .178], { phase: T / 16, sharp: true });
   if (s.level < 2) { s.box(0, .06, 0, .46, .035, .46, D, { skip: 'b', bevel: pick(.012, 0) }); for (const x of [-1, 1]) for (const z of [-1, 1]) bolt(s, x * .185, .09, z * .185, .02, .05, P); }
   s.turn(0, 0, pick(
@@ -114,6 +168,11 @@ function signal(s, pick) {
     s.at(0, 0, .1465, 0, () => { for (const [x, y, w, h] of [[0, .27, 1.84, .036], [0, -.27, 1.84, .036], [.902, 0, .036, .504], [-.902, 0, .036, .504]]) if (s.level < 2) s.plate(x, y, 0, w, h, EDGE); });
     s.box(0, -.21, .17, 1.7, .42, pick(.24, .24, .24), B, { bevel: pick(.035, .03, 0), skip: 'k' });
     for (let i = 0; i < 4; i++) hood(-(3.33 + i * .393 - 3.92), 0, .286, .145, .26);
+    // Seen from behind: the backs of the four lamp units stand out of the board, on the two rails that hold them (estimate).
+    if (s.level < 2) s.at(0, 0, .116, Math.PI, () => {
+      for (let i = 0; i < 4; i++) s.box(3.33 + i * .393 - 3.92, -.185, .016, .37, .37, .034, BACK, { skip: 'k', bevel: pick(.02, 0) });
+      for (const y of [-.24, .215]) s.box(0, y, .012, 1.78, .025, .024, D, { skip: 'k' });
+    });
   });
   function hood(x, y, z, r, len) { // open below, longer above
     const m = pick(10, 6, 3), e = (k, q, zz) => { const a = -.35 + k / m * (Math.PI + .7); return [x + Math.cos(a) * r * q, y + Math.sin(a) * r * q, zz]; }, reach = k => z + len * (.42 + .58 * Math.sin(Math.max(0, Math.min(Math.PI, -.35 + k / m * (Math.PI + .7)))));
@@ -123,11 +182,19 @@ function signal(s, pick) {
       if (!s.level) s.quad(e(k, 1, reach(k)), e(k, .96, reach(k)), e(k + 1, .96, reach(k + 1)), e(k + 1, 1, reach(k + 1)), VISOR);
     }
   }
-  // Pedestrian head on the pole.
+  // Pedestrian head on the pole, and beside its green lamp the box that counts down the seconds left to cross (size estimated).
+  // The digits rest dark: nothing here knows the phase, and a lit number would be a wrong one.
   s.at(0, 3.05, 0, Math.PI, () => {
     s.box(0, -.37, .27, .38, .74, .018, B);
     if (s.level < 2) { s.box(0, -.02, .06, .08, .1, .22, D); s.box(0, .2, .06, .08, .05, .22, D); s.at(0, 0, .2805, 0, () => { for (const [x, y, w, h] of [[0, .359, .38, .02], [0, -.359, .38, .02], [.18, 0, .02, .7], [-.18, 0, .02, .7]]) s.plate(x, y, 0, w, h, EDGE); }); }
     s.box(0, -.33, .28, .32, .66, .1, B, { bevel: pick(.025, .02, 0), skip: 'k' });
+    s.box(.35, -.33, .27, .27, .3, .11, B, { bevel: pick(.02, 0, 0) });
+    if (s.level < 2) {
+      s.box(.205, -.2, .285, .06, .05, .04, D); s.box(.175, -.29, .24, .3, .035, .03, D);
+      s.plate(.35, -.18, .3815, .22, .21, [.018, .02, .022]);
+      s.box(.35, -.045, .38, .25, .01, .11, VISOR, { skip: 'k' }); for (const x of [.23, .47]) s.box(x, -.16, .38, .01, .12, .07, VISOR, { skip: 'k' });
+      for (const x of [.3, .4]) for (const [a, b, w, h] of pick([[0, .075, .05, .013], [0, 0, .05, .013], [0, -.075, .05, .013], [-.032, .038, .013, .058], [.032, .038, .013, .058], [-.032, -.038, .013, .058], [.032, -.038, .013, .058]], [])) s.plate(x + a, -.18 + b, .383, w, h, [.055, .06, .06]);
+    }
     for (const y of [.16, -.16]) {
       if (s.level === 2) { s.box(0, y + .085, .38, .25, .012, .15, VISOR, { skip: 'k' }); continue; }
       const f = pick(.17, .17), a = .125, b = .1; // square hood, cut back towards the bottom
@@ -138,9 +205,11 @@ function signal(s, pick) {
 }
 
 // Bus stop shelter, 7.9 m: steel frame, glass back and side, bench, arrival display, light box, name fascia and the stop sign post.
-// aKind picks the surface in the shelter shader (0 metal, 1 glass, 2 light strip, 3 display, 4 name, 5 picture, 6 roundel, 7 wood, 8 route panel).
+// aKind picks the surface in the shelter shader (0 metal, 1 glass, 2 light strip, 3 display, 4 name, 5 picture, 6 roundel, 7 heated seat, 8 stop sign panel, 9 route map).
+// Nearly every Seoul stop has a heated bench (98%, mediahub.seoul.go.kr/archives/2020181) and a route map that is lit at night
+// (mediahub.seoul.go.kr/archives/172454). Their size, place and colour here are estimates (추정).
 function shelter(s, pick) {
-  const G = [.032, .041, .052], M = [.52, .56, .59], GLASS = [.16, .27, .3], IR = [.08, .094, .11], NAVY = [.016, .047, .103], WARM = [1, .87, .7], SCREEN = [.008, .012, .018], WOOD = [.59, .61, .58], BLUE = [.025, .24, .49];
+  const G = [.032, .041, .052], M = [.52, .56, .59], GLASS = [.16, .27, .3], IR = [.08, .094, .11], NAVY = [.016, .047, .103], WARM = [1, .87, .7], SCREEN = [.008, .012, .018], SEAT = [.036, .039, .043], PAPER = [.9, .91, .9], BLUE = [.025, .24, .49];
   const far = s.level === 2, kind = (k, fn) => s.tag({ aKind: k }, fn), face = (k, x, y, z, w, h, c, yaw = 0) => decal(s, x, y, z, w, h, c, undefined, yaw, { aKind: k });
   const posts = [-3.55, -1.2, 1.2, 3.55];
   // Roof: a thin blade falling to the front, seams on top, one rafter per post tapering towards the kerb.
@@ -173,14 +242,18 @@ function shelter(s, pick) {
   s.box(-3.68, .16, .06, .2, 2.08, 1.32, G, { bevel: pick(.025, 0, 0) });
   if (!far) for (const z of [-.59, .71]) s.box(-3.68, .18, z, .21, 2.04, .03, M);
   for (const k of [-1, 1]) { if (!far) s.box(-3.68 + k * .1, .307, .06, .0132, 1.827, 1.147, IR); face(5, -3.68 + k * .1121, 1.22, .06, 1.1, 1.78, [.9, .91, .9], k * Math.PI / 2); }
-  // Bench: cast legs, timber slats, end arms and a middle rest.
+  // Heated bench: cast legs, one tempered glass seat in a steel tray, end arms and a middle rest, controller below.
   for (const x of [-1.17, 1.77]) {
     if (far) s.box(x, 0, .37, .16, .44, .22, G, { skip: 'tb' });
     else { s.at(x, 0, .37, 0, () => s.beam([[-.17, 0], [.17, 0], [.13, .06], [.07, .1], [.1, .4], [-.12, .4], [-.06, .1], [-.13, .06]], -.05, .05, G)); if (!s.level) for (const k of [-1, 1]) bolt(s, x + k * .07, 0, .37, .014, .018, M); }
   }
   s.box(.3, .4, .37, 3.4, .045, .33, G, { skip: far ? 'b' : '' });
-  if (far) kind(7, () => s.box(.3, .445, .37, 3.2, .047, .385, WOOD, { skip: 'b' }));
-  else for (let i = 0; i < pick(4, 3); i++) { const k = pick(4, 3), d = .385 / k; kind(7, () => s.box(.3, .447, .37 - .1925 + d * (i + .5), 3.2, .045, d - .014, WOOD, { skip: 'b', bevel: pick(.006, 0) })); }
+  s.box(.3, .445, .37, 3.26, .034, .4, M, { skip: far ? 'b' : '', bevel: pick(.012, 0, 0) });
+  s.tag({ aKind: 7, uv: p => [(p[0] + 1.3) / 3.2, (.5625 - p[2]) / .385] }, () => s.box(.3, .479, .37, 3.2, .014, .385, SEAT, { skip: 'b' }));
+  if (!far) {
+    s.box(1.2, .27, .4, .26, .13, .14, G, { skip: 't', bevel: pick(.012, 0) });
+    if (!s.level) s.tube([[1.2, .32, .46], [1.2, .32, .64]], .012, 6, IR, { caps: false });
+  }
   if (!far) for (const x of [-1.33, .3, 1.93]) { s.bar([x, .47, .2], [x, .66, .2], .035, .035, IR); s.bar([x, .47, .52], [x, .66, .52], .035, .035, IR); s.box(x, .645, .36, .05, .028, .4, IR, { bevel: pick(.008, 0) }); }
   // Arrival display hung from the roof, a screen on each side.
   s.box(.6, 1.9, -.42, 1.84, .52, .14, G, { bevel: pick(.02, 0, 0), skip: 'b' });
@@ -194,6 +267,10 @@ function shelter(s, pick) {
   s.box(4.65, 1.4, -.45, .604, 1.18, .116, G, { bevel: pick(.02, 0, 0) });
   if (!far) for (const y of [1.35, 2.6]) s.box(4.65, y, -.45, .14, .05, .1, M);
   for (const k of [1, -1]) face(8, 4.65, 1.99, -.45 + k * .062, .543, 1.064, NAVY, k > 0 ? 0 : Math.PI);
+  // Route map in the bay without a bench, lit from its frame. bus-boards.js adds the stop name and the real route numbers.
+  s.box(-2.375, .995, .625, 1.56, 1.01, .03, G, { bevel: pick(.01, 0, 0) });
+  if (!far) for (const x of [-3.09, -1.66]) for (const y of [1.12, 1.84]) s.box(x, y, .652, .05, .05, .024, M, { skip: 'fk' });
+  face(9, -2.375, 1.5, .595, 1.5, .95, PAPER, Math.PI);
   // Glass last: these faces cast no shadow.
   s.solid();
   const pane = (x, z, w, yaw) => kind(1, () => s.at(x, 1.28, z, yaw, () => { for (const k of [0, 1]) s.at(0, 0, 0, k * Math.PI, () => s.tag({ uv: [.2, .5] }, () => s.plate(0, 0, .012, w, 2.1, GLASS))); }));
@@ -313,72 +390,128 @@ function cabinet(s, pick) {
 }
 
 // Pavement booths: 0 news and snack stand (2.6 x 1.5 x 2.5 m), 1 shoe repair booth (1.9 x 1.4 x 2.4 m). They serve towards -Z.
+// Stainless steel painted dark tile grey (기와진회색, the city's 2009 standard booth), closed with a roller shutter; the fan, the meter
+// and the service door are at the back. Known from press reports: material, colour, low ceiling, exposed fan. The rest is estimated.
+// Faces with uv [-1, -2] are the painted body: street-kiosks.js lightens them for the 2025 booths.
+export const KIOSK_UV = 11; // width to height of one lettered cell of the band texture
 function kiosks(s, pick) {
-  const far = s.level === 2, TRIM = [.86, .86, .84], K = [.05, .055, .06], ST = [.6, .61, .62];
-  const shell = (l, d, h, body, part) => {
-    s.box(0, 0, 0, l, .12, d, [.5, .5, .48], { skip: 'b', bevel: pick(.015, 0, 0) });
-    s.box(0, .12, 0, l - .04, h - .8, d - .04, body, { skip: 'tb' });
-    for (const x of [-1, 1]) for (const z of [-1, 1]) if (!far) s.box(x * (l / 2 - .04), .12, z * (d / 2 - .04), .08, h - .5, .08, body.map(v => v * .6), { skip: 'tb' });
-    // Lettered band on four sides, then the roof slab with a drip edge.
-    for (const [yaw, w, z] of [[0, l + .04, d / 2 + .02], [Math.PI, l + .04, d / 2 + .02], [Math.PI / 2, d + .04, l / 2 + .02], [-Math.PI / 2, d + .04, l / 2 + .02]])
-      s.at(0, h - .53, 0, yaw, () => decal(s, 0, 0, z, w, .3, WHITE, [part / 2, 0, (part + 1) / 2, 1]));
-    if (!far) s.box(0, h - .7, 0, l + .05, .022, d + .05, ST, { skip: 't' });
-    s.beam([[-d / 2 - .125 + .05, h - .38], [d / 2 + .075, h - .38], [d / 2 + .075, h - .33], [-.05, h - pick(.27, .27, .28)], [-d / 2 - .175, h - .33], [-d / 2 - .175, h - .36]], -l / 2 - .1, l / 2 + .1, TRIM);
+  const far = s.level === 2, near = !s.level, ST = [.5, .53, .56], AL = [.62, .64, .66], K = [.03, .033, .036], IN = [.34, .33, .3], GL = [.07, .09, .1], B = [.1, .108, .118], SEAM = [.05, .054, .06];
+  const paint = fn => s.tag({ uv: [-1, -2] }, fn);
+  // Cell of the texture: row 1 is the band, row 0 holds two small signs a booth.
+  const band = (part, w, z) => { const f = w / .24 / KIOSK_UV / 4, c = (part + .5) / 2; decal(s, 0, 0, z, w, .24, WHITE, [c - f, .5, c + f, 1]); };
+  const small = (part, i, x, y, z, w) => decal(s, x, y, z, w, w / KIOSK_UV * 2, WHITE, [(part * 2 + i) / 4, 0, (part * 2 + i + 1) / 4, .5]);
+  // Everything but the front: plinth, three walls, corner posts, lettered band, flat roof. Seen from the serving side (+Z).
+  const shell = (l, d, h, part) => {
+    const a = l / 2, b = d / 2, top = h - .44;
+    s.box(0, 0, 0, l, .1, d, [.2, .2, .2], { skip: 'b' });
+    paint(() => {
+      for (const [yaw, w, z] of [[Math.PI, l, b], [Math.PI / 2, d, a], [-Math.PI / 2, d, a]]) s.at(0, 0, 0, yaw, () => {
+        s.plate(0, .1 + top / 2 - .05, z - .02, w - .04, top - .1, B);
+        if (!far) for (let i = 1; i < 3; i++) s.plate((i / 3 - .5) * w, .1 + top / 2 - .05, z - .018, .012, top - .1, SEAM); // sheet joints
+      });
+      for (const x of [-1, 1]) for (const z of [-1, 1]) s.box(x * (a - .04), .1, z * (b - .04), .08, top - .1, .08, B, { skip: 'tb', bevel: pick(.02, 0, 0) });
+      s.box(0, top, 0, l, .26, d, B, { skip: 't' });
+      s.box(0, h - .18, 0, l + .16, .05, d + .16, B, { skip: 't' }); // drip edge, then the roof falling to the back
+      s.box(0, h - .13, 0, l + .16, .11, d + .16, B, { skip: 'b', taper: .1 });
+    });
+    for (const [yaw, w, z] of [[0, l - .02, b], [Math.PI, l - .02, b], [Math.PI / 2, d - .02, a], [-Math.PI / 2, d - .02, a]]) s.at(0, h - .31, 0, yaw, () => band(part, w, z + .004));
+    if (far) { s.box(0, top - .13, b + .015, l - .1, .13, .07, ST, { skip: 'kblr' }); return; }
+    s.at(0, 0, 0, Math.PI, () => { // back, towards the road
+      const z = b - .016, x = a - .45;
+      s.at(-x, 1.5, z, 0, () => { // fan behind its guard, with a cowl
+        s.box(0, -.18, .02, .36, .36, .05, ST, { skip: 'k', bevel: pick(.01, 0) }); s.disc(0, 0, .047, .145, pick(16, 10), K);
+        for (let i = 0; i < pick(5, 3); i++) { const t = i / pick(5, 3) * T; s.face([[0, 0], [Math.cos(t) * .13, Math.sin(t) * .13], [Math.cos(t + .75) * .13, Math.sin(t + .75) * .13]].map(([u, v]) => [u, v, .049]), AL); }
+        for (const r of pick([.05, .1, .145], [.145])) s.disc(0, 0, .062, r, pick(16, 10), ST, r, r - .008);
+        if (near) for (let i = 0; i < 4; i++) s.at(0, 0, 0, 0, () => s.plate(0, 0, .061, .29, .006, ST), 0, i * Math.PI / 4);
+        s.quad([-.2, .2, .01], [-.2, .15, .16], [.2, .15, .16], [.2, .2, .01], ST); s.quad([.2, .2, .012], [.2, .15, .162], [-.2, .15, .162], [-.2, .2, .012], ST);
+      });
+      // Electricity meter in its box, the conduit down to the pavement.
+      s.box(x + .1, 1.3, z + .055, .2, .3, .11, [.55, .56, .54], { skip: 'k', bevel: pick(.012, 0) }); s.disc(x + .1, 1.5, z + .112, .06, pick(12, 8), GL); if (near) s.plate(x + .1, 1.37, z + .112, .12, .04, K);
+      s.tube([[x + .1, 1.3, z + .04], [x + .1, 0, z + .04]], .016, pick(6, 4), ST, { caps: false }); if (near) for (const y of [.4, .95]) s.box(x + .1, y, z + .03, .06, .02, .05, ST, { skip: 'k' });
+      // Service hatch with its hinges, handle and louvres, the permit plate.
+      paint(() => s.box(0, .16, z + .004, l * .34, 1.62, .018, B, { skip: 'k' })); s.box(l * .17 - .07, .95, z + .025, .025, .14, .035, ST, { skip: 'k' });
+      for (let i = 0; i < pick(7, 4); i++) s.plate(-.02, .34 + i * pick(.035, .06), z + .0145, l * .2, .014, K);
+      if (near) for (const y of [.35, 1.55]) s.box(-l * .17, y, z + .014, .03, .09, .02, ST, { skip: 'k' });
+      s.plate(0, 1.62, z + .0148, .2, .1, [.75, .76, .74]); if (near) for (const y of [1.645, 1.6]) s.plate(0, y, z + .016, .15, .014, K);
+    });
+    // Shutter box over the opening, its guide rails.
+    s.box(0, top - .13, b + .015, l - .1, .13, .07, ST, { skip: 'k', bevel: pick(.012, 0) });
+    for (const x of [-1, 1]) s.box(x * (a - .095), .1, b - .005, .035, top - .22, .045, ST, { skip: 'kb' });
   };
-  s.tag({ aPart: 0 }, () => {
-    const [l, d, h] = [2.6, 1.5, 2.5], body = [.32, .4, .38];
-    shell(l, d, h, body, 0);
-    s.at(0, 0, 0, Math.PI, () => {
-      const z = d / 2;
-      if (far) { s.plate(0, 1.4, z + .003, l - .3, .85, K); for (let i = 0; i < 3; i++) s.plate(0, 1.13 + i * .27, z + .006, l - .5, .13, [[.6, .3, .2], [.55, .5, .3], [.35, .45, .5]][i]); s.box(0, .9, z, l - .3, .05, .34, TRIM, { skip: 'k' }); }
-      else {
-        // Hatch with a reveal, three shelves of goods, the folded shutter above and drink boxes below.
-        s.plate(0, 1.4, z - .012, l - .34, .9, K);
-        s.box(-(l / 2 - .15), .95, z, .05, .9, .05, ST, { skip: 'k' }); s.box(l / 2 - .15, .95, z, .05, .9, .05, ST, { skip: 'k' });
-        for (let r = 0; r < 3; r++) {
-          s.box(0, 1.0 + r * .28, z, l - .4, .015, .09, ST, { skip: 'k' });
-          const m = pick(11, 7);
-          for (let i = 0; i < m; i++) { const t = (i * 37 + r * 11) % 5, c = [[.72, .16, .12], [.8, .6, .1], [.16, .34, .66], [.85, .85, .8], [.2, .5, .24]][t], w = 2.05 / m, hh = .13 + ((i * 7 + r * 3) % 4) * .022; s.box(-1.025 + w * (i + .5), 1.015 + r * .28, z - .005, w * .84, hh, .07, c, { skip: 'kb' }); if (!s.level) s.plate(-1.025 + w * (i + .5), 1.015 + r * .28 + hh * .55, z + .0315, w * .55, hh * .3, [.9, .9, .86]); }
-        }
-        s.box(0, .9, z + .16, l - .3, .04, .36, TRIM, { bevel: pick(.012, 0) });
-        for (const x of [-.95, .95]) s.bar([x, .62, z], [x, .9, z + .26], .03, .03, ST, { caps: false });
-        for (let i = 0; i < pick(6, 3); i++) s.plate(0, .24 + i * pick(.1, .2), z - .018, l - .34, .012, body.map(v => v * .55));
-        // News rack leaning beside the hatch.
-        s.at(-.7, .2, z + .02, 0, () => { s.box(0, 0, 0, .8, .56, .05, ST, { skip: 'k' }); for (let i = 0; i < pick(4, 2); i++) s.plate(-.4 + .8 / pick(4, 2) * (i + .5), .3, .027, .8 / pick(4, 2) - .03, .46, [.8, .8, .76]); });
-      }
-      // Raised flap on two struts.
-      s.prism([[z - .02, h - .7], [z + .68, h - .6], [z + .68, h - .57], [z - .02, h - .66]].map(([x, y]) => [x, y]), 0, 0, body, { front: false, back: false, edges: () => false });
-      const q = [[-1.2, h - .67, z], [1.2, h - .67, z], [1.2, h - .6, z + .68], [-1.2, h - .6, z + .68]];
-      s.quad(q[0], q[1], q[2], q[3], body); s.quad(...[q[3], q[2], q[1], q[0]].map(([x, y, w]) => [x, y + .03, w]), body); s.quad(q[3], q[2], [1.2, h - .57, z + .68], [-1.2, h - .57, z + .68], TRIM);
-      if (!far) for (const x of [-1.1, 1.1]) s.bar([x, 1.45, z], [x, h - .61, z + .55], .018, .018, ST, { caps: false });
-    });
-    if (!far) s.at(0, 0, d / 2 - .02, 0, () => { s.plate(-.75, 1.0, .004, .74, 1.7, body.map(v => v * .8)); s.box(-.46, 1, 0, .03, .14, .035, ST, { skip: 'k' }); for (let i = 0; i < pick(5, 3); i++) s.plate(.55, 1.45 + i * .05, .004, .5, .02, K); });
-  });
-  s.tag({ aPart: 1 }, () => {
-    const [l, d, h] = [1.9, 1.4, 2.4], body = [.42, .3, .22], GL = [.1, .13, .15];
-    shell(l, d, h, body, 1);
-    s.at(0, 0, 0, Math.PI, () => {
-      const z = d / 2 - .02;
-      // Sliding door, half glass, and the counter window with its ledge.
-      s.box(.4, .13, z, .72, 1.68, .035, [.6, .62, .64], { skip: 'kb', bevel: pick(.01, 0, 0) }); s.plate(.4, 1.3, z + .037, .54, .82, GL); if (!far) { s.plate(.4, .5, z + .037, .56, .52, [.5, .52, .54]); s.box(.12, .95, z + .035, .025, .2, .03, K, { skip: 'k' }); s.box(0, 1.82, z, 1.7, .04, .06, ST, { skip: 'k' }); }
-      s.box(-.42, 1.0, z, .8, .74, .04, [.6, .62, .64], { skip: 'k' }); s.plate(-.42, 1.37, z + .042, .7, .62, GL);
-      if (!far) {
-        s.box(-.42, 1.06, z + .04, .02, .62, .012, ST, { skip: 'k' }); s.box(-.42, .95, z + .1, .86, .035, .24, TRIM);
-        // Shoes waiting on the ledge, heel to the glass.
-        for (const [x, c] of pick([[-.68, K], [-.56, K], [-.32, [.3, .13, .07]], [-.2, [.3, .13, .07]]], [[-.62, K], [-.26, [.3, .13, .07]]])) { s.box(x, .985, z + .1, pick(.075, .15), .035, .22, c, { skip: 'b' }); s.box(x, 1.02, z + .05, pick(.07, .14), .045, .1, c, { skip: 'b' }); }
-        for (let i = 0; i < pick(3, 2); i++) s.plate(-.42, .3 + i * pick(.2, .3), z + .003, .84, .012, body.map(v => v * .55));
-        s.box(-.75, .12, z + .16, .28, .3, .26, [.16, .1, .07], { skip: 'b' }); // customer's stool
-      }
-    });
-    if (!far) for (let i = 0; i < pick(5, 3); i++) s.plate(.3, 1.4 + i * .05, d / 2 - .016, .5, .02, K);
-  });
+  // Inside faces of the room behind the opening: side, side, back, floor.
+  const room = (x0, x1, y0, y1, z0, z1, col, floor = col) => {
+    s.quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], col); s.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], floor); s.quad([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], AL);
+    s.quad([x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], col); s.quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], col);
+  };
+  // Aluminium sash with glass, held by its lower left corner.
+  const sash = (x, y, w, hh, z, t = .035) => { s.plate(x + w / 2, y + hh / 2, z, w - t, hh - t, GL); for (const q of [x + t / 2, x + w - t / 2]) s.box(q, y, z, t, hh, .03, AL, { skip: 'kb' }); for (const q of [y, y + hh - t]) s.box(x + w / 2, q, z, w - t * 2, t, .028, AL, { skip: 'k' }); };
+  s.tag({ aPart: 0 }, () => s.at(0, 0, 0, Math.PI, () => {
+    const [l, d, h] = [2.6, 1.5, 2.5], z = d / 2, a = l / 2 - .08, top = h - .57, C = .84;
+    shell(l, d, h, 0);
+    // Tones of packaging, a little dull: it hangs there for weeks.
+    const PACK = [[.42, .07, .05], [.55, .33, .06], [.09, .19, .36], [.6, .58, .52], [.1, .26, .13], [.32, .16, .07], [.5, .2, .22]];
+    paint(() => { s.box(0, .1, z - .03, a * 2, C - .1, .04, B, { skip: 'kb' }); if (!far) for (const x of [-.65, 0, .65]) s.plate(x, .47, z - .0085, .012, .72, SEAM); });
+    room(-a, a, C, top, z - .42, z, IN);
+    // Drinks refrigerator behind glass on the left, the shelves of snacks, the seller's window on the right.
+    s.box(-.86, C, z - .22, .66, top - C, .3, [.55, .56, .56], { skip: 'tb' }); s.plate(-.86, C + (top - C) / 2, z - .068, .58, top - C - .1, [.16, .2, .22]);
+    for (let r = 0; r < 4; r++) { const y = C + .1 + r * .235, m = pick(8, 5, 1);
+      s.plate(-.86, y - .012, z - .064, .56, .014, AL);
+      for (let i = 0; i < m; i++) { const w = .54 / m, c = PACK[(i * 3 + r * 2) % 7]; s.plate(-1.13 + w * (i + .5), y + .08, z - .064, w * .72, .15, far ? PACK[r] : c); if (near) { s.plate(-1.13 + w * (i + .5), y + .085, z - .062, w * .72, .05, [.62, .62, .58]); s.plate(-1.13 + w * (i + .5), y + .165, z - .064, w * .32, .025, c); } } }
+    if (!far) s.box(-.555, 1.2, z - .05, .02, .4, .03, ST, { skip: 'k' });
+    for (let r = 0; r < 3; r++) { const y = 1.12 + r * .27, m = pick(9, 6, 1);
+      if (!far) s.box(-.02, y - .015, z - .3, .96, .015, .24, AL, { skip: 'k' });
+      for (let i = 0; i < m; i++) { const w = .94 / m, hh = far ? .16 : .13 + ((i * 7 + r * 3) % 4) * .022, c = PACK[(i * 5 + r * 3) % 7]; s.box(-.49 + w * (i + .5), y, z - .28, w * .86, hh, .12, far ? PACK[r] : c, { skip: far ? 'tbklr' : 'kb' }); if (near) s.plate(-.49 + w * (i + .5), y + hh * .56, z - .2185, w * .6, hh * .32, PACK[(i + r * 2 + 3) % 7].map(v => v * .5 + .3)); } }
+    if (!far) { sash(.5, C + .04, .7, top - C - .06, z - .1); s.plate(.85, 1.02, z - .097, .34, .13, [.02, .024, .026]); // pay hole
+      small(0, 0, .85, 1.62, z - .094, .52); small(0, 1, .85, 1.5, z - .094, .52); } else { s.plate(.85, C + (top - C) / 2, z - .1, .7, top - C - .06, GL); s.plate(.85, 1.56, z - .094, .52, .2, [.35, .33, .14]); }
+    // Counter with folded newspapers and boxes of gum, the magazine rack below it.
+    s.box(0, C - .04, z + .13, a * 2, .035, .34, ST, { skip: far ? 'k' : '', bevel: pick(.01, 0, 0) });
+    if (!far) {
+      for (const x of [-1.05, 0, 1.05]) s.bar([x, .58, z], [x, C - .04, z + .24], .025, .025, ST, { caps: false });
+      for (let i = 0; i < 4; i++) { s.box(-.36 + i * .235, C - .005, z + .16, .21, .03 + (i * 5 % 3) * .014, .17, [.6, .59, .55], { skip: 'b' }); if (near) { const y = C + .026 + (i * 5 % 3) * .014; s.at(-.36 + i * .235, y, z + .16, 0, () => { s.plate(0, .05, 0, .17, .02, [.08, .08, .09]); s.plate(-.045, .005, 0, .07, .05, [.25, .24, .22]); s.plate(.045, .005, 0, .07, .05, [.4, .39, .36]); }, -Math.PI / 2); } }
+      for (let i = 0; i < pick(4, 2); i++) s.box(.62 + i * pick(.13, .26), C - .005, z + .12, pick(.11, .22), .07, .15, PACK[(i * 2 + 1) % 7], { skip: 'b' });
+      s.at(-.62, .14, z + .02, 0, () => { s.box(0, 0, 0, .98, .03, .1, ST); for (const y of [.2, .42]) s.box(0, y, .045, .98, .012, .012, ST); for (const x of [-.49, .49]) s.box(x, 0, .02, .015, .5, .08, ST);
+        for (let i = 0; i < pick(5, 3); i++) { const w = .94 / pick(5, 3), c = PACK[(i * 4 + 1) % 7]; s.plate(-.47 + w * (i + .5), .26, .025, w * .9, .42, c.map(v => v * .7 + .18)); if (near) { s.plate(-.47 + w * (i + .5), .42, .027, w * .8, .05, c); s.plate(-.47 + w * (i + .5), .25, .027, w * .55, .2, PACK[(i * 3 + 5) % 7].map(v => v * .6 + .1)); } } });
+    }
+    // Front flap, raised on two gas struts for the day.
+    const q = [[-a, top + .02, z + .05], [a, top + .02, z + .05], [a, top + .01, z + .66], [-a, top + .01, z + .66]];
+    paint(() => { s.quad(...q, B); s.quad(...[q[3], q[2], q[1], q[0]].map(([x, y, w]) => [x, y + .03, w]), B); s.quad(q[3], q[2], [a, top + .04, z + .66], [-a, top + .04, z + .66], B); for (const x of [-a, a]) { const e = [[x, top + .02, z + .05], [x, top + .01, z + .66], [x, top + .04, z + .66], [x, top + .05, z + .05]]; s.face(x < 0 ? e : e.reverse(), B); } });
+    if (!far) for (const x of [-a + .03, a - .03]) s.bar([x, 1.5, z + .01], [x, top + .01, z + .5], .016, .016, AL, { caps: false });
+  }));
+  s.tag({ aPart: 1 }, () => s.at(0, 0, 0, Math.PI, () => {
+    const [l, d, h] = [1.9, 1.4, 2.4], z = d / 2, a = l / 2 - .08, top = h - .57, C = .8, BR = [.12, .05, .025], SHOE = [K, BR, [.2, .1, .05], [.045, .02, .018], K, [.3, .26, .2]];
+    shell(l, d, h, 1);
+    // Workroom: tiled in shoes, the bench with the last and the grinder.
+    room(-a, a, .12, top, z - .62, z, [.3, .28, .24], [.12, .1, .085]);
+    const shoe = (x, y, zz, c) => { s.box(x, y, zz + .02, .075, .035, .2, c, { skip: 'b' }); s.box(x, y + .035, zz - .035, .07, near ? .04 : .05, .09, c, { skip: 'b' }); };
+    for (let r = 0; r < 3; r++) { const y = 1.13 + r * .23; if (far) s.plate(-.42, y + .04, z - .5, .74, .06, r & 1 ? BR : K); else s.box(-.42, y - .015, z - .5, .8, .015, .24, [.36, .26, .16], { skip: 'k' }); for (let i = 0; i < pick(6, 4, 0); i++) shoe(-.74 + i * pick(.125, .2), y, z - .5, SHOE[(i / 2 + r * 2 | 0) % 6]); }
+    paint(() => { s.box(-.42, .12, z - .03, .82, C - .12, .04, B, { skip: 'kb' }); if (!far) s.plate(-.42, .46, z - .0085, .012, .66, SEAM); });
+    s.box(-.42, C - .035, z - .02, .86, .035, .32, ST, { skip: far ? 'k' : '', bevel: pick(.01, 0, 0) });
+    s.box(0, .12, z - .02, .05, top - .12, .06, AL, { skip: 'tb' });
+    // One sash of the window pushed aside, the sliding door half open over the customer's bench.
+    sash(-.85, C + .02, .42, top - C - .04, z - .03);
+    s.plate(.23, .16 + (top - .16) / 2, z - .035, .36, top - .2, GL); for (const x of [.045, .415]) s.box(x, .12, z - .03, .045, top - .12, .035, AL, { skip: 'tb' }); for (const [y, t] of [[.12, .22], [.98, .04], [top - .06, .06]]) s.box(.23, y, z - .031, .34, t, .03, AL, { skip: 'kb' });
+    s.box(.63, .12, z - .42, .38, .34, .34, [.1, .07, .05], { skip: 'bk' }); s.box(.63, .46, z - .42, .39, .05, .35, [.22, .05, .035], { skip: 'k', bevel: pick(.015, 0, 0) }); // customer's seat
+    if (far) return;
+    s.box(.385, .95, z - .008, .02, .22, .03, K, { skip: 'k' });
+    small(1, 0, .23, 1.62, z - .033, .32); small(1, 1, .23, 1.53, z - .033, .32);
+    // Shoes waiting on the ledge, the iron last, polish tins and a brush, the grinder's wheel.
+    for (const [x, c] of [[-.19, BR], [-.1, BR], [-.37, K], [-.46, K]]) shoe(x, C, z - .04, c);
+    s.turn(-.7, z - .04, [[.045, C], [.04, C + .02], [.014, C + .035], [.014, C + .16]], pick(8, 5), K); s.box(-.7, C + .16, z - .02, .05, .02, .15, K);
+    for (let i = 0; i < pick(3, 2); i++) s.turn(-.6 + (i & 1) * .045, z + .06 + (i >> 1) * .06, [[.022, C], [.022, C + .025]], pick(8, 5), [K, [.3, .05, .03], ST][i], { sharp: true });
+    if (near) { s.at(-.25, 1.02, z - .3, Math.PI / 2, () => { s.box(0, -.22, 0, .16, .2, .2, [.12, .2, .16]); s.disc(0, 0, .03, .08, 12, [.35, .3, .25]); s.disc(0, 0, -.09, .08, 12, [.35, .3, .25]); s.box(0, -.03, -.03, .06, .06, .18, ST); }); }
+    // Stool and slippers for the next customer.
+    s.turn(-.72, z + .32, [[.12, .36, [.05, .12, .26], 1], [.13, .375, [.05, .12, .26]], [.13, .4, [.05, .12, .26]], [.11, .415, [.05, .12, .26]]], pick(14, 8), [.05, .12, .26], { capBottom: true });
+    for (let k = 0; k < 4; k++) { const t = (k + .5) / 4 * T, u = Math.sin(t), v = Math.cos(t); s.bar([-.72 + u * .09, .37, z + .32 + v * .09], [-.72 + u * .14, 0, z + .32 + v * .14], .02, .02, ST, { caps: false }); }
+    for (const x of [.56, .68]) { s.box(x, 0, z + .13, .085, .02, .24, [.08, .1, .16], { skip: 'b' }); s.box(x, .02, z + .07, .09, .035, .09, [.12, .15, .24], { skip: 'b' }); }
+  }));
 }
 
 // Speed limit sign: post, dished disc on two channels with clamps. The face takes its number from the texture.
 function speed(s, pick) {
-  const P = [.68, .7, .72], B = [.5, .5, .52], far = s.level === 2, n = pick(32, 22, 12), y = 2.6;
-  s.turn(0, 0, far ? [[.045, 0], [.04, 2.95]] : [[.085, 0, B, 1], [.085, .014, B, 1], [.05, .02, B, 1], [.046, .1, P, 1], [.04, 2.93, B, 1], [.044, 2.93, B, 1], [.03, 2.955]], pick(10, 8, 4), P, { capTop: !far });
-  s.at(0, y, .045, 0, () => s.at(0, 0, 0, 0, () => s.turn(0, 0, far ? [[.3, .015]] .concat([[.3, .017]]) : [[.292, 0, [.62, .64, .66], 1], [.303, .003, [.62, .64, .66], 1], [.303, .02, [.62, .64, .66], 1], [.298, .02]], n, [.62, .64, .66], { capBottom: true, capTop: false }), Math.PI / 2));
+  const P = [.36, .37, .385], B = [.27, .28, .29], BACK = [.44, .45, .46], far = s.level === 2, n = pick(32, 22, 12), y = 2.6;
+  // Galvanised steel tube (76 mm, estimate), 0.3 m of it in the ground so that nothing hangs over a sloping kerb.
+  s.turn(0, 0, far ? [[.04, -.3], [.038, 2.86]] : [[.085, -.3, B, 1], [.085, .034, B, 1], [.05, .04, B, 1], [.042, .1, P, 1], [.038, 2.84, B, 1], [.042, 2.84, B, 1], [.03, 2.865]], pick(10, 8, 4), P, { capTop: !far });
+  s.at(0, y, .045, 0, () => s.at(0, 0, 0, 0, () => s.turn(0, 0, far ? [[.3, .015]] .concat([[.3, .017]]) : [[.292, 0, BACK, 1], [.303, .003, BACK, 1], [.303, .02, BACK, 1], [.298, .02]], n, BACK, { capBottom: true, capTop: false }), Math.PI / 2));
   s.at(0, y, .062, 0, () => s.tag({ uv: p => [.5 + p[0] / .6, .5 + p[1] / .6] }, () => s.disc(0, 0, 0, .3, n, WHITE)));
   if (!far) for (const q of [-.17, .17]) { s.box(0, y + q - .02, .032, .4, .04, .026, B, { skip: 'f' }); s.box(0, y + q - .025, -.004, .105, .05, .1, B, { skip: 'f' }); if (!s.level) for (const x of [-.042, .042]) s.at(x, y + q, -.055, Math.PI, () => s.disc(0, 0, 0, .009, 6, P)); }
 }
@@ -542,8 +675,20 @@ const shared = (THREE, name, level) => made.get(name + level) || made.set(name +
 // Versions for an instanced mesh whose geometry is roadModel(THREE, name). split: its shader reads the instance attributes.
 // Use and weather (prop-wear.js). The cabinet has its own (props-ext/cabinet-wear.js). Glass and screens of the shelter stay clean.
 const WEAR = { lamp: {}, lampTee: {}, pole: { amount: 1.1 }, signal: {}, shelter: { where: 'step(vKind, .5) + step(6.5, vKind) * step(vKind, 7.5)', amount: .8 },
-  alley: {}, kiosks: { amount: .7 }, speed: { amount: .6 }, fence: {}, school: { amount: .6 }, stall: { amount: .6 }, tower: {} };
+  alley: {}, kiosks: { amount: .7, rust: false }, speed: { amount: .6 }, fence: {}, school: { amount: .6 }, stall: { amount: .6 }, tower: {} };
+// The lens of the alley light shines while the street lights do. Its place in the model tells it apart: far out, facing down.
+function lightLens(m) {
+  const glow = { value: 0 }, first = m.onBeforeCompile;
+  m.onBeforeCompile = function (s, r) {
+    first.call(this, s, r);
+    s.uniforms.uLens = glow;
+    s.vertexShader = 'varying float vLens;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLens = step(position.x, -1.3) * step(normal.y, -.9) * step(position.y, 5.2);');
+    s.fragmentShader = 'uniform float uLens;\nvarying float vLens;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1., .94, .82) * step(.5, vLens) * uLens * 2.;');
+  };
+  m.onBeforeRender = () => { glow.value = globalThis.__game?.streetlights?.glow || 0; };
+}
 export const roadLevels = (THREE, scene, mesh, name, split) => {
+  if (name === 'pole') lightLens(mesh.material);
   if (WEAR[name]) wearProp(mesh.material, WEAR[name]);
   return attachLevels({ scene, mesh, split, hi: () => shared(THREE, name, 0), far: () => shared(THREE, name, 2) });
 };

@@ -96,15 +96,23 @@ float h=cabH(v),g=cabH(v+3.7);
 return h<.5?mix(vec3(.03,.032,.036),vec3(.07,.09,.15),g):h<.8?mix(vec3(.34,.27,.19),vec3(.62,.61,.58),g):.06+.36*pow(.5+.5*cos(6.283*(g+vec3(0.,.33,.67))),vec3(2.));
 }
 float cabBar(vec2 q,vec2 a,vec2 b,float r){vec2 d=b-a;return length(q-a-d*clamp(dot(q-a,d)/dot(d,d),0.,1.))-r;}
-float cabSide(vec2 q,float occ){
+float cabSide(vec2 q,float occ,float drive){
 float r=0.;
 if(min(cabBar(q,vec2(-.02,-.1),vec2(-.12,.17),.06),cabBar(q,vec2(-.155,.27),vec2(-.175,.34),.042))<0.)r=1.;
 if(occ>.5){
-float c=cabBar(q,vec2(.08,-.1),vec2(-.01,.12),.115);
-if(c<0.)r=2.-.3*smoothstep(-.09,0.,c);
+vec2 el=drive>.5?vec2(.17,-.11):vec2(.09,-.15),hand=drive>.5?vec2(.385,.045):vec2(.29,-.2);
+float c=cabBar(q,vec2(.08,-.3),vec2(-.01,.12),.115),arm=min(cabBar(q,vec2(-.005,.1),el,.058),cabBar(q,el,hand,.036)),lap=cabBar(q,vec2(.1,-.3),vec2(.5,-.27),.085);
+if(length(q-hand-vec2(.025,.01))<.036)r=2.8;
+else if(arm<0.)r=2.04-.26*smoothstep(-.03,0.,arm);
+else if(drive>.5&&cabBar(q,vec2(.375,.12),vec2(.475,-.1),.013)<0.)r=1.;
+else if(c<0.)r=1.96-.3*smoothstep(-.09,0.,c);
+else if(lap<0.)r=1.72-.2*smoothstep(-.06,0.,lap);
 else if(cabBar(q,vec2(.02,.13),vec2(.02,.24),.05)<0.)r=2.75;
 vec2 h=(q-vec2(.035,.335))/vec2(.095,.118);float g=dot(h,h);
-if(g<1.)r=(h.x>.05&&h.y<.35?3.:4.)+.25*h.y-.25*g;
+if(g<1.){
+r=(h.x>.9*h.y-.1&&h.y<.6?3.:4.)+.25*h.y-.25*g;
+if(length((h-vec2(.68,.06))/vec2(.13,.05))<1.)r=2.74;
+}else if(length(q-vec2(.122,.32))<.016)r=2.93;
 }
 return r;
 }

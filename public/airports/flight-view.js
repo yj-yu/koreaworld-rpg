@@ -1,3 +1,4 @@
+import {cabinPrompt,targetSeat} from './seats.js';
 import {cabinShape,cabinMesh,flightDeckLeaf,flightDeckDoor,aisle,seats,seatNear} from './cabin.js';
 import {cabinScreens,cell} from './cabin-screens.js';
 import {flightDeck,PILOT_EYE} from './flight-deck.js';
@@ -60,26 +61,10 @@ export function flightView(T,st,model,pilot,toast){
   let mode=0,at=pilot?'deck':'seat',seat=null,started=false;
   let body,glass,wings,screens,display,deck,leaf;
   let yaw=0,pitch=0,lastYaw=st.camYaw,lastPitch=st.camPitch,lastLook=st.lastMouse;
-  let phase=0,sway=0,note='',told=0;
-  const me={x:0,z:0}, prompt=button();
-  function button() {
-    if(typeof document==='undefined'||!document.body?.append)return;
-    const b=document.createElement('button');
-    b.type='button';b.id='air-prompt';b.className='glass';b.hidden=true;
-    b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:30;min-height:44px;padding:8px 16px;border-radius:22px;color:#fff;font:600 14px system-ui,sans-serif;white-space:nowrap;cursor:pointer';
-    b.onclick=e=>{e.stopPropagation();b.blur();view.act();};
-    document.body.append(b);
-    return b;
-  }
-  function offer(text) {
-    if(!prompt)return;
-    // Below the instruments and the seat screen, higher when the aisle is ahead.
-    prompt.style.bottom=`calc(${at==='up'?160:84}px + env(safe-area-inset-bottom,0px))`;
-    const touch=document.body.classList.contains('mb-touch');
-    const s=!text?'':touch?tr(text):'E  '+tr(text);
-    if(s===note)return;
-    note=s;prompt.textContent=s;prompt.hidden=!s;
-  }
+  let phase=0,sway=0,told=0;
+  const plan=(pilot?st.airPilot:st.airRide)?.seats;
+  const me={x:0,z:0}, prompt=cabinPrompt(choice=>view.act(choice),plan);
+  const nearby=()=>targetSeat(me.x,me.z,yaw,plan);
   function straighten(heading=0){
     yaw=heading;pitch=0;
     lastYaw=st.camYaw;lastPitch=st.camPitch;
@@ -89,7 +74,7 @@ export function flightView(T,st,model,pilot,toast){
     if(!pilot) {
       // Keep the place where the passenger stood when the doors closed.
       const {x=.4,z=17}=st.airRide?.spot||{};
-      seat=seatNear(x,z,60)||seats[0];
+      seat=plan?.mine||seatNear(x,z,60)||seats[0];
       me.x=0;me.z=seat.z;
     }
     if(pilot) {
@@ -142,7 +127,7 @@ export function flightView(T,st,model,pilot,toast){
   }
   const say=s=>toast?.(tr(s));
   function rise() {
-    if(pilot) {
+    if(at==='deck') {
       const c=st.car, high=(c.agl??0)>150;
       if(c.wrecked)return;
       if(c.fuel<=0)return say('연료가 없어 자리를 비울 수 없습니다.');
@@ -153,10 +138,11 @@ export function flightView(T,st,model,pilot,toast){
       me.x=0;me.z=flightDeckDoor-.35;
       at='up';straighten(Math.PI);
     } else {
-      if(strapped.includes(st.airRide?.stage)) {
+      if(!pilot&&strapped.includes(st.airRide?.stage)) {
         if(performance.now()-told>4000){told=performance.now();say('좌석벨트 표시등이 켜져 있습니다. 잠시 뒤에 일어나세요.');}
         return;
       }
+      plan?.release();
       me.x=Math.sign(seat.x)*.12;me.z=seat.z-.2;
       at='up';straighten(yaw);
     }
@@ -164,7 +150,11 @@ export function flightView(T,st,model,pilot,toast){
   }
   function sit(where) {
     if(where==='deck'){at='deck';st.car.auto=null;say('조종석에 앉았습니다. 직접 조종합니다.');}
-    else {at='seat';seat=where;toast?.(where.label+' '+tr(where.cls.name));}
+    else {
+      if(plan&&!plan.choose(where))return;
+      at='seat';seat=where;
+      toast?.(where.label+' '+tr(where.cls.name));
+    }
     mode=0;straighten();show();
   }
   const atDeck=()=>pilot&&me.z<flightDeckDoor+.25;
@@ -190,6 +180,7 @@ export function flightView(T,st,model,pilot,toast){
   const view={
     model,pilot,
     get inside(){return mode<modes.length-1;},
+    get cabin(){return mode===0&&at!=='deck';},
     get name(){return modes[mode];},
     get at(){return at;}, get seat(){return seat;}, get place(){return me;},
     /** True while the controls move the person instead of the aircraft. */
@@ -205,26 +196,28 @@ export function flightView(T,st,model,pilot,toast){
       say(at==='up'&&this.inside?'기내':this.name);
     },
     /** E: get up, sit down here, or go back to the controls. */
-    act(){
+    act(choice){
       if(!started||!this.inside)return false;
       if(at!=='up')rise();
       else if(atDeck())sit('deck');
       else {
-        const s=seatNear(me.x,me.z,.95);
-        if(s)sit(s);
+        const s=nearby();
+        if(s&&(!choice||s.row===choice.row&&s.side===choice.side))sit(choice||s);
       }
       return true;
     },
     /** Once a frame before the aircraft moves. */
     step(dt,keys){
       if(!started)return;
+      if(at==='seat'&&plan?.mine)seat=plan.mine;
       if(pilot&&at!=='deck'&&(st.car.fuel<=0||st.car.wrecked)) {
+        plan?.release();
         say('경보가 울려 조종석으로 돌아왔습니다.');
         at='deck';st.car.auto=null;mode=0;straighten();show();
       }
       // Before the take-off run and the approach everybody is belted in again.
       if(!pilot&&at==='up'&&strapped.includes(st.airRide?.stage)) {
-        seat=seatNear(me.x,me.z,60)||seat;
+        seat=plan?.nearest(me.x,me.z)||seatNear(me.x,me.z,60)||seat;
         at='seat';if(mode===1)mode=0;straighten();show();
         say('좌석벨트 표시등이 켜져 가까운 좌석에 앉았습니다.');
       }
@@ -235,9 +228,9 @@ export function flightView(T,st,model,pilot,toast){
     apply(camera,target,dt){
       if(!started){build();show();}
       if(!body)show();
-      const near=at==='up'&&this.inside&&(atDeck()?'조종석에 앉기':seatNear(me.x,me.z,.95)?.cls.sit);
-      offer(!this.inside?'':at==='deck'?(st.car.agl>150||st.car.agl<.3&&Math.abs(st.car.speed)<.6?'일어나기':''):at==='seat'?'일어나기':
-        near||'');
+      const near=at==='up'&&this.inside&&!atDeck()?nearby():null;
+      prompt?.offer(!this.inside?'':at==='deck'?(st.car.agl>150||st.car.agl<.3&&Math.abs(st.car.speed)<.6?'일어나기':''):at==='seat'?'일어나기':
+        atDeck()?'조종석에 앉기':near?.cls.sit,at==='up',near);
       if(!this.inside)return;
       const night=globalThis.__game?.env?.tod==='night';
       for(const o of cabin.children)if(o.material.vertexColors)o.material.color.setScalar(night ? .55:1.45);
@@ -285,7 +278,7 @@ export function flightView(T,st,model,pilot,toast){
       camera.up.set(0,1,0).transformDirection(model.matrixWorld);
     },
     dispose(){
-      prompt?.remove();
+      prompt?.dispose();
       if(st.car)st.car.auto=null;
       if(body){mode=modes.length-1;show();}
       if(wings){wings.removeFromParent();wings.geometry.dispose();wings.material.dispose();}

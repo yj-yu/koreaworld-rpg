@@ -5,7 +5,7 @@ import { Mesh } from 'three/webgpu';
 Mesh.prototype._updateDrawParameters = function (camera, geometry, material, format) {
   // Some keep a second list for their shadow. WebGLRenderer asks for it, the node renderer does not. Distances count from the viewer.
   if (material.isShadowPassMaterial) this.onBeforeShadow(globalThis.__koopRenderer, this, camera.viewer || camera, camera, geometry, material);
-  this._multiDrawBytesPerElement = geometry.index ? geometry.index.array.BYTES_PER_ELEMENT : 1;
+  this._multiDrawBytesPerElement = geometry.index ? (geometry.index.kind || geometry.index.array).BYTES_PER_ELEMENT : 1;
   if (format !== 'merged') return;
   const S = this._multiDrawStarts, C = this._multiDrawCounts;
   const s = this._mergedDrawStarts ||= [], c = this._mergedDrawCounts ||= [], n = this._mergedDrawInstanceCounts ||= [];

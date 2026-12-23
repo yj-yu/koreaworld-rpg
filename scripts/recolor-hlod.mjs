@@ -26,6 +26,7 @@
  *       node scripts/recolor-hlod.mjs --check    → 쓰지 않고 통계와 크기만 출력
  *       node scripts/recolor-hlod.mjs --out <경로>
  *       node scripts/recolor-hlod.mjs --dir <청크 폴더>   → 그 폴더의 c_*.bin*hlod.bin(build-seoul-25gu.mjs가 SEOUL_CHUNKS_OUT으로 부를 때)
+ *       node scripts/recolor-hlod.mjs --new      → hlod-add-tall이 회색(128)으로 넣은 새 블록만 칠함. 사진을 보고 고른 색을 지킬 때
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -94,7 +95,9 @@ function centers(tx, tz) {
 }
 
 let matched = 0, unmatched = 0, changed = 0, ovCount = 0;
+const NEW = args.includes('--new');
 const out = blocks.map(b => {
+  if (NEW && (b.r !== 128 || b.g !== 128 || b.b !== 128)) return b;
   let best = null, bd = MATCH_R;
   for (const c of centers(Math.floor(b.cx / CHUNK_SIZE), Math.floor(b.cz / CHUNK_SIZE))) {
     if (Math.abs(c.o.h - b.h) > MATCH_DH || c.o.pts.length < 6) continue;

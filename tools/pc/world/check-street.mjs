@@ -54,7 +54,7 @@ export async function checkFixtures() {
     }
     if (id===shelterId) {
       assert.equal(nodes.length,original.length);
-      assert.equal(root.listTextures().length,5,'Install Chromium to audit shelter paint');
+      assert.equal(root.listTextures().length,6,'Install Chromium to audit shelter paint');
       for (const map of root.listTextures()){
         const shade=await sharp(map.getImage()).stats();
         assert.ok(shade.channels.some(c=>c.max-c.min>15),'Flat panel '+map.getName());
@@ -176,7 +176,7 @@ function onBoard(shape,offset,labels,at,rows,panels) {
 }
 function checkBoards(folder,labels,reference,rows) {
   const meta=JSON.parse(readFileSync(new URL('../../../public/data/traffic-meta.json',import.meta.url)));
-  const panels=meta.shelterSpecs.filter(q=>[3,4,8].includes(q[7]));
+  const panels=meta.shelterSpecs.filter(q=>[3,4,8,9].includes(q[7]));
   const asset=id=>readFileSync(join(folder,'Scene_'+id+'.ksb'));
   let glyph=0,inked=0,worst=0;
   for(let i=0;i<labels.readUInt32LE(4);i++) {

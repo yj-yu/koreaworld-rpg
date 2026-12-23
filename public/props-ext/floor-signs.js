@@ -3,6 +3,7 @@
 //   Which floor, colour and shape: estimates. The source lists no floor, so tenants fill the floors from the second one up.
 //   Where: the wall that already carries the building's street signs. A stack of boxes stands out from one end of the wall,
 //   wide names lie on the bands between floors. Same material and glyphs as the shop signs, one draw call for all of them.
+import { createRays } from './ray-cells.js';
 import { shopWords } from './shop-words.js';
 
 const RANGE = 300, FLOOR = 3.6, GROUND = 4.2, TOP = 8, GAP = .3;
@@ -26,6 +27,9 @@ export function inside(x, z, p) {
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) hit = !hit;
   return hit;
 }
+
+// Metres to lift a board from y0 to y1 so that a ledge with its top at this height does not hide it. A coping at the roof is no reason to lift.
+export const clearOf = (top, y0, y1, roof) => { const lift = Math.max(0, top + .35 - y0); return y1 + lift <= roof - .8 ? lift : 0; };
 
 // The wall with the most street signs: start, direction along it (left to right seen from the street), outward, length.
 export function streetWall(b, signs) {
@@ -98,7 +102,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   const stats = globalThis.__floorSigns = { signs: 0, buildings: 0, words: 0, budget: 2, longest: 0, total: 0, busy: false, rects: [], rev: 0 };
   let mesh = null, key = '', job = null, raf = 0, dead = false;
   const color = new THREE.Color(), rgb = (hex, k = 1) => { color.set(hex); return [color.r * k, color.g * k, color.b * k]; };
-  const white = [0, 0], cell = [0, 0, 0, 0], ray = new THREE.Raycaster();
+  const white = [0, 0], cell = [0, 0, 0, 0], ray = new THREE.Raycaster(), rays = createRays(THREE);
   ray.layers.enable(27); // models drawn together by app-ext/block-draw.js
 
   // Flat rectangle facing (nx, nz), d in front of (x, z), from x0 to x1 to the right as the viewer sees it.
@@ -172,18 +176,34 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   }
 
   // Modelled buildings stand a little in front of or behind the outline: metres from the outline to the drawn wall.
-  // One mesh per step, since a ray through a whole block takes several milliseconds.
+  // Meshes are taken one by one, with a pause after each.
   function* wallOffset(models, wall, t, y) {
     let far = 8;
     ray.ray.origin.set(wall.ax + wall.rx * t + wall.nx * 4, y, wall.az + wall.rz * t + wall.nz * 4);
     ray.ray.direction.set(-wall.nx, 0, -wall.nz);
     for (const o of models) {
+      while (!(globalThis.__koopRest?.whole(o.geometry) ?? true)) yield; // the block's numbers may rest on disk (lib/geometry-rest.js)
       ray.far = far;
-      const hit = ray.intersectObject(o, false)[0];
+      const hit = yield* rays.first(ray, o);
       if (hit) far = hit.distance;
       yield;
     }
     return models.length && far < 8 ? 4 - far : 0;
+  }
+
+  // A ledge between two floors can stand half a metre out and hide a flat board from the pavement: metres to lift the board clear of it.
+  function* overLedge(frames, wall, t, off, y0, y1, roof) {
+    let top = -Infinity;
+    ray.ray.origin.set(wall.ax + wall.rx * t + wall.nx * (off + .35), y1 + .4, wall.az + wall.rz * t + wall.nz * (off + .35));
+    ray.ray.direction.set(0, -1, 0);
+    ray.far = y1 - y0 + 1.2;
+    for (const o of frames) {
+      while (!(globalThis.__koopRest?.whole(o.geometry) ?? true)) yield;
+      const hit = yield* rays.first(ray, o);
+      if (hit) top = Math.max(top, hit.point.y);
+      yield;
+    }
+    return clearOf(top, y0, y1, roof);
   }
 
   // Finished signs of a building stay as they are until its street signs or the modelled blocks change.
@@ -207,7 +227,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       const x = wall.ax + wall.rx * (t + side) + wall.nx * depth, z = wall.az + wall.rz * (t + side) + wall.nz * depth;
       return others.some(o => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && inside(x, z, o.pts));
     });
-    const near = models.filter(m => Math.hypot(m.x - wall.ax, m.z - wall.az) < m.r).flatMap(m => m.walls), probed = new Map();
+    const close = models.filter(m => Math.hypot(m.x - wall.ax, m.z - wall.az) < m.r), near = close.flatMap(m => m.walls), frames = close.flatMap(m => m.frames), probed = new Map();
     for (const s of layout(wall, height, [...names].sort((a, b) => hash(a) - hash(b)), taken, open)) {
       // A stack shares one probe per three floors. Wide names are probed one by one.
       const at = s.side ? s.t.toFixed(1) + '|' + Math.floor(s.y / 10.8) : s;
@@ -215,7 +235,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       const off = probed.get(at);
       // No wall within reach here: a step back, a recess or open air.
       if (Math.abs(off) > 1.6) continue;
-      sign(B, wall, base, off, s); count++;
+      const lift = s.side ? 0 : yield* overLedge(frames, wall, s.t, off, base + s.y, base + s.y + s.h, base + height);
+      sign(B, wall, base, off, lift ? { ...s, y: s.y + lift } : s); count++;
       yield;
     }
     return [B, count];
@@ -301,9 +322,9 @@ export function createFloorSigns({ atlas, THREE }, scene) {
         box.setFromObject(o);
         const x = (box.min.x + box.max.x) / 2, z = (box.min.z + box.max.z) / 2, r = Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
         if (Math.hypot(x - px, z - pz) < RANGE + r) {
-          const walls = [];
-          o.traverse(m => { if (m.isMesh && /^(Masonry|Sky glazing)$/.test(m.material?.name)) walls.push(m); });
-          models.push({ walls, x, z, r });
+          const walls = [], frames = [];
+          o.traverse(m => { if (m.isMesh && /^(Masonry|Sky glazing)$/.test(m.material?.name)) walls.push(m); else if (m.isMesh && m.material?.name === 'Window frames') frames.push(m); });
+          models.push({ walls, frames, x, z, r });
         }
       }
       const g = build(px, pz, tiles, models, heroes.map(o => o.id).join()), material = near[0]?.[2].signMesh?.material;
@@ -321,7 +342,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
         };
         run();
       });
-    } finally { job = null; stats.busy = false; }
+    } finally { job = null; stats.busy = false; rays.forget(); }
   }
   const timer = setInterval(() => tick().catch(e => { clearInterval(timer); console.warn('floor signs', e); }), 1000);
   return { dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; } };

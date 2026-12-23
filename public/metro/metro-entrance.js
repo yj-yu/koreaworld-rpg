@@ -39,7 +39,10 @@ export function entranceShell(T,boxes,meta,banner,numbers) {
       [.236,.32,.287,x,.16,-2.799,dark],[.118,2.13,.022,x,1.443,-2.94,light],
       [.162,.28,.035,x,1.34,-2.963,dark],[.105,.085,.04,x,1.39,-2.968,0xfac632],
       // Continue the underground handrail up to the tactile strip.
-      [.072,.072,.32,s*1.47,.88,-2.76,steel]);
+      [.072,.072,.32,s*1.47,.88,-2.76,steel],
+      // Stainless channel for the flood boards: 60 cm of boards as at the
+      // low-lying Seoul stations, above a sill (section estimated).
+      [.045,.78,.14,s*1.644,.54,-2.8,0xc3cacd],[.01,.77,.052,s*1.619,.545,-2.8,dark]);
     add(6,
       [.072,.072,Math.hypot(1.5,.85),s*1.47,.455,-1.85,steel,Math.atan2(.17,.30)]);
     for(const u of [.12,.94]) add(6,[.19,.05,.05,s*1.54,.86-u*.17/.30,-2.6+u,dark]);

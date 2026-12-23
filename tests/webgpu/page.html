@@ -3,7 +3,7 @@
 <script type=module>
 import '/src/webgpu/draw-lists.js';
 import { installVaryings } from '/src/webgpu/varyings.js';
-  import { forgetBuilders } from '/src/webgpu/memory.js';
+  import { snugInstances, forgetBuilders } from '/src/webgpu/memory.js';
   import { SCENES, W, H } from './scenes.js';
 // ?mode=glsl | webgpu | webgl2 (Three's fallback backend). Draws into a target and returns its pixels.
 window.draw = async (mode, name) => {
@@ -13,7 +13,7 @@ window.draw = async (mode, name) => {
   if (gl) r = new T.WebGLRenderer({ canvas });
   else {
     r = new T.WebGPURenderer({ canvas, forceWebGL: mode === 'webgl2' });
-    await r.init(); installVaryings(r.backend); forgetBuilders(r._nodes);
+    await r.init(); installVaryings(r.backend); forgetBuilders(r._nodes); if (r.backend.isWebGPUBackend) snugInstances(r);
     if (mode === 'webgpu' && !r.backend.isWebGPUBackend) return { skipped: 'no WebGPU adapter' };
   }
   const old = console.error; console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };

@@ -143,7 +143,7 @@ export function createNpcManager(
 
   let ambG = null, ambArs = null, amb = null, ambP = null, ambKey = '', ambPkM = 0, ambLen = new Map(), ambRho = new Map(), ambNets = null;
   // travellers walking to and from transit (subway exits, rail terminals) as point sources spread over the chains near them
-  let ambMx = null, ambHubMx = false; const ambHub = new Map();
+  let ambRefresh = 0, ambMx = null, ambHubMx = false; const ambHub = new Map();
   let cMat, boneTex = null, styleTex = null, kindDraw = null, ambKinds = null, citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
   let rosterHour = -1;
   let lastBody, lastPX = 1e9, lastPZ = 1e9, lastKey = '', warmed = false, simT = 0, unread = 0, ride = null, trk = null, trkT = 0, hmT = 0;
@@ -356,12 +356,23 @@ export function createNpcManager(
     return ride;
   };
 
-  const swFor = (n, h, w, z = 0, g = 0) => {
-    const base = computeSpawnWeight(n, mkO(27, [h, w, z, g, social.activeTopic]));
+  const swAsk = (h, w, z = 0, g = 0) => mkO(27, [h, w, z, g, social.activeTopic]);
+  const spawnFor = (n, h, w, ask) => {
+    const base = computeSpawnWeight(n, ask);
     const trip = commuteNow(n, planAt(n, h), h, w === NK[26]);
     // A cached spawn weight can be shared by multiple districts. Do not
     // mutate its target as the traveller moves to another stop.
     return trip ? { ...base, activity: 'commute_transit', target: trip.at, commute: trip.phase } : base;
+  };
+  const swFor = (n, h, w, z = 0, g = 0) => spawnFor(n, h, w, swAsk(h, w, z, g));
+  // The order of the citizens within a net never changes, so its hash is kept with the net.
+  const netOrder = new WeakMap();
+  const orderIn = (net, n) => {
+    let m = netOrder.get(net);
+    if (!m) netOrder.set(net, m = new Map());
+    let v = m.get(n.uuid);
+    if (v === undefined) m.set(n.uuid, v = (hashString(`cn:${net.tx},${net.tz}:${n.uuid}`) % 1e3) * .0016);
+    return v;
   };
   function stepSocialNow(maxDistM = 4.6, cooldownSec = 26) {
     if (!ready) return [];
@@ -450,7 +461,11 @@ export function createNpcManager(
     if (regCur) return [regCur.gu, regCur.pool];
     if (!guC.length) return [gu || NID[11], citizens];
     const near = guC.map(g => [g[0], d2(g[1], g[2], wx, wz)]).sort((a, b) => a[1] - b[1]);
-    const g0 = gu || near[0][0], pool = [...new Set([g0, ...near.slice(0, n).map(x => x[0])].flatMap(g => guMap.get(g) || []))];
+    const g0 = gu || near[0][0], names = new Set([g0]);
+    for (let i = 0; i < n && i < near.length; i++) names.add(near[i][0]);
+    // Each citizen is in one district list, so districts without repeats give people without repeats.
+    const pool = [];
+    for (const g of names) for (const c of guMap.get(g) || []) pool.push(c);
     return [g0, pool.length >= 8 ? pool : citizens];
   }
 
@@ -472,8 +487,11 @@ export function createNpcManager(
     // Route the existing street demand through nearby squares as well.
     // A second way across a tile does not increase its population.
     let total = 0, demand = 0;
+    const zones = new Map(); // a few zone kinds for hundreds of pavement pieces
     const ws = chs.map(c => {
-      const w = c.v * sidewalkFlowMultiplier(c.zn, h, wKey) * min(2.4, c.l / 40) * (c.c <= 2 && /sub|com/.test(c.zn) ? 1.7 : c.c >= 4 && c.zn === NT[4] ? .45 : 1);
+      let zf = zones.get(c.zn);
+      if (!zf) zones.set(c.zn, zf = [sidewalkFlowMultiplier(c.zn, h, wKey), /sub|com/.test(c.zn) ? 1.7 : 1, c.zn === NT[4] ? .45 : 1]);
+      const w = c.v * zf[0] * min(2.4, c.l / 40) * (c.c <= 2 && zf[1] > 1 ? zf[1] : c.c >= 4 ? zf[2] : 1);
       if (!c.trail?.plaza) demand += w;
       total += w;
       return w;
@@ -689,7 +707,13 @@ export function createNpcManager(
   // (Seomyeon 35.1581,129.0593: 15.42 and 16.93 m), so the browser linked far fewer chains than the tests (heightAt 0 there). Outside
   // the Seoul manifest (reg) the ends compare their height above their own terrain instead
   const lvlOk = (ax, az, ay, bx, bz, by, reg) => abs(reg ? ay - heightAt(ax, az) - by + heightAt(bx, bz) : ay - by) <= .75;
-  const regCh = c => !manifest.chunks?.[`${c.tx},${c.tz}`];
+  // Asked for every chain of nine tiles in a row, so the last tile's answer is kept instead of building its name thousands of times.
+  let regX, regZ, regM, regV = false;
+  const regCh = c => {
+    const M = manifest.chunks;
+    if (c.tx !== regX || c.tz !== regZ || M !== regM) { regX = c.tx; regZ = c.tz; regM = M; regV = !M?.[`${c.tx},${c.tz}`]; }
+    return regV;
+  };
   // 도로 등급, 충분한 보행 폭, 주변 상업 건물 규모와 연결로를 함께 본다.
   const commercialSide = c => c && c.c <= 2 && c.w >= .3 && c.zn === 'commercial' && c.v >= .75 &&
     c.l >= 36 && (c.n0?.length || c.n1?.length) && !regCh(c);
@@ -1280,7 +1304,10 @@ export function createNpcManager(
     modeLbl = T.sp.mk[wKey === 'rain' ? 'rain' : T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2]] || T.sp.mk.default;
     const nets = sidewalks.active(tx0, tz0), allChains = nets.flatMap(n => n.chs), cold = !warmed, minD = cold ? 7 : 38;
     // 청크 야외 추정 인원(건물 수용력 × 시간대 곡선) → 군중 배율. 데이터 없으면 1(기존과 동일)
-    const tF = outF(h, !!krR), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, rc ? fh : h, wkEnd)) : 1) * (pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? rc.f : 1) * tF;
+    const tF = outF(h, !!krR), mixOf = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, rc ? fh : h, wkEnd)) : 1) * (pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? rc.f : 1) * tF;
+    // The named citizens and the walking crowd ask the same of each net, and every new walker asks the flow of its net. Work these out once per refresh.
+    const once = f => { const m = new Map(); return net => { let v = m.get(net); if (v === undefined) m.set(net, v = f(net)); return v; }; };
+    const mixAt = once(mixOf), flowNet = once(net => netFlow(net.chs, fh, wKey)), wayOf = once(net => dens ? dens.flowAt(net.tx, net.tz, h, wkEnd) : dens);
     // 군중 아키타입: 기존 구,시각,구역 가중치 × (0.5 + 2.5 × 생활 모형 묶음 비율). 기존 가중 0(예: 밤 아동)은 그대로 0
     const crowdArch = (it, zone) => {
       const m = dens && it.n && ageMix(dens.groupMixAt(it.n.tx, it.n.tz, h, wkEnd), curSido);
@@ -1353,9 +1380,9 @@ export function createNpcManager(
     const weights = new Map();
     function weightAt(n, district) {
       let pool = weights.get(district);
-      if (!pool) weights.set(district, pool = new Map());
-      let sw = pool.get(n);
-      if (!sw) pool.set(n, sw = swFor(n, h, wKey, NK[27], district));
+      if (!pool) weights.set(district, pool = { ask: swAsk(h, wKey, NK[27], district), got: new Map() });
+      let sw = pool.got.get(n);
+      if (!sw) pool.got.set(n, sw = spawnFor(n, h, wKey, pool.ask));
       return sw;
     }
 
@@ -1389,14 +1416,14 @@ export function createNpcManager(
     }
     for (const net of [...nets].sort((a, b) => d2(mid(a.tx), mid(a.tz), px, pz) - d2(mid(b.tx), mid(b.tz), px, pz))) {
       if (!net.chs.length) continue;
-      const [ws, uFlow] = netFlow(net.chs, fh, wKey), nLoc = min(14, floor(uFlow * .55 * mixAt(net)));
+      const [ws, uFlow] = flowNet(net), nLoc = min(14, floor(uFlow * .55 * mixAt(net)));
       if (nLoc <= 0) continue;
       // [BLDG-B] in the regional cities a chain with no link and no hop at either end (a pavement piece cut off on all sides) gets a tenth of
       // its weight in the spawn pick, so the citizens start on the connected pavement and reach the junctions (gpu-a 1213-o: at Seomyeon
       // 19 of 24 started on such pieces and paced them). The crowd size (uFlow) is unchanged
       const [wsP, uP] = regCh(net) ? isoW(net.chs, ws) : [ws, uFlow];
       const cx = mid(net.tx), cz = mid(net.tz), [cGu, gPool] = poolFor(cx, cz, detectDistrict?.(...toLL(cx, cz, 4))?.name, 9);
-      const ranked = gPool.map(n => { const sw = weightAt(n, cGu); return [n, sw, sw.weight + (hashString(`cn:${net.tx},${net.tz}:${n.uuid}`) % 1e3) * .0016]; }).sort((a, b) => b[2] - a[2]);
+      const ranked = gPool.map(n => { const sw = weightAt(n, cGu); return [n, sw, sw.weight + orderIn(net, n)]; }).sort((a, b) => b[2] - a[2]);
       for (let i = 0; i < ranked.length && i < nLoc; i++) {
         const [npc, sw] = ranked[i]; if (sw.commute || candMap.has(npc.uuid) || (trk?.in && trk.n === npc) || atHome(npc, h)) continue;
         const hs = hashString(`cs:${net.tx},${net.tz}:${npc.uuid}`), pick = pickW(net.chs, wsP, ((hs % 1e3) / 1e3) * uP);
@@ -1488,7 +1515,7 @@ export function createNpcManager(
       // (gpu-a shots-1214-c: 0 to 3 citizens within 80 m at 21:00); with more candidates the nearest-first fill below (still bounded by
       // the people-in-view cap rc.cap) takes them closer in
       // [BLDG-B] let: nCr is raised to the visit site floor below
-      let [ws, tot] = promW(net, ...netFlow(net.chs, fh, wKey)), nCr = min((rc ? 64 : 32) * min(2, pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? min(2, max(1, rc.f)) * (1 + (rc.nightW || 0)) : 1), floor(tot * .72 * mixAt(net)));
+      let [ws, tot] = promW(net, ...flowNet(net)), nCr = min((rc ? 64 : 32) * min(2, pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? min(2, max(1, rc.f)) * (1 + (rc.nightW || 0)) : 1), floor(tot * .72 * mixAt(net)));
       // [BLDG-B] the least walkers a net inside a visitor site gets (regional-crowd.js VISIT_SITES dayN, nightN; floorAt at each
       // chain's middle): the largest floor x the share of the net's chains inside a site
       let vf = 0;
@@ -1531,7 +1558,7 @@ export function createNpcManager(
       for (const it of cands) {
         if (it.l) taken.push([it.l.x,it.l.z]);
         else if (it.d < 155) {
-          const p = sampleChain(it.c,it.f,it.h,[],0,dens?.flowAt(it.n.tx,it.n.tz,h,wkEnd));
+          const p = sampleChain(it.c,it.f,it.h,[],0,wayOf(it.n));
           if (!p) continue;
           const d = dpOf(p);
           if (d < 80) taken.push([p.x,p.z]);
@@ -1619,8 +1646,8 @@ export function createNpcManager(
         if (keepWalk && !a.npc.npc_id) a.activity = streetActivity(a,a.ch,a.hs0,a.npc);
         placed.push([a.x, a.z]); cr.push(a); keptCr.add(a._cid); continue;
       }
-      let sp = it.shop || sampleChain(it.c, it.f, it.h, placed, 2.2, dens && it.n && dens.flowAt(it.n.tx, it.n.tz, h, wkEnd)), dp = sp && dpOf(sp);
-      if (it.c0 && (!sp || dp < minD || dp > 185)) { it.c = it.c0; sp = sampleChain(it.c, it.f, it.h, placed, 2.2, dens && it.n && dens.flowAt(it.n.tx, it.n.tz, h, wkEnd)); dp = sp && dpOf(sp); }
+      let sp = it.shop || sampleChain(it.c, it.f, it.h, placed, 2.2, it.n && wayOf(it.n)), dp = sp && dpOf(sp);
+      if (it.c0 && (!sp || dp < minD || dp > 185)) { it.c = it.c0; sp = sampleChain(it.c, it.f, it.h, placed, 2.2, it.n && wayOf(it.n)); dp = sp && dpOf(sp); }
       if (!sp || !it.shop && dp < minD || dp > 185 || (it.o && isoCh(it.c))) { if (it.o) { placed.push([it.o.x, it.o.z]); cr.push(it.o); keptCr.add(it.i); } else lastRej[!sp ? 0 : dp < minD ? 1 : 2]++; continue; }
       const Q = sim?.who(it.n.tx, it.n.tz, it.s, h, wkEnd, it.p, reserved);
       // 외형과 프로필을 맞춘다: 장소 규칙(학교 앞 아이, 공원 어르신)이 외형을 정하면 그에 맞는 시민을, 아니면 시민 프로필대로 외형을
@@ -2085,7 +2112,8 @@ export function createNpcManager(
   // Far street crowd (ambient-crowd.js): many walkers on the same pavement graph, density from the living population fit.
   // People per chunk = outdoor people x pavement share by zone; split over the chunk's chains by l x v x road class; all estimated.
   const AMB_KID = /child/, AMB_OLD = /senior/; let ambAd = [.45, .05];
-  function ambFrame(dt, px, pz, h, wKey, low) {
+  // show: how solid people are drawn. air: the player is up in the air, so there are no near citizens and nobody to step round.
+  function ambFrame(dt, px, pz, h, wKey, low, show = 1, air = false) {
     // phones: the small far crowd (ambient-crowd AMB.lowN) stays opt-in (globalThis.__koopAmbientLow) until the low spec scene has
     // draw calls to spare (City Hall about 132 of 120 without it, mostly landmark materials)
     if (!ambG || disposed || globalThis.__koopNoAmbient || low && !inNorth && !globalThis.__koopAmbientLow && !newPeople()) { amb?.hide(); ambGh.length = 0; return; } // 숨긴 먼 군중이 보이지 않는 장애물로 남지 않게
@@ -2137,7 +2165,12 @@ export function createNpcManager(
       });
       return;
     }
-    const nets = sidewalks.active(floor(px / CS), floor(pz / CS));
+    let nets = sidewalks.active(floor(px / CS), floor(pz / CS));
+    // A new tile makes the near citizens choose again in this same step. The far crowd keeps the old graph for one more step, so the
+    // two do not add up to one long frame.
+    const wait = refreshN !== ambRefresh && ambNets?.length > 0 && !inNorth && d2(px, pz, ambE.px, ambE.pz) < 60; // not after a jump
+    ambRefresh = refreshN;
+    if (wait) nets = ambNets;
     const north = inNorth ? streamer.korea?.north : null;
     if (!amb.prepareNets(nets, north, px, pz)) { ambGh.length = 0; ambKey = ''; return; }
     if (inNorth) {
@@ -2161,7 +2194,7 @@ export function createNpcManager(
         ambKids = 0;
         Object.assign(ambE, { oldShare: .14, pairs: .12, hurry: 1, stopMul: 1, hail: 0, tipsy: 0, umb: wKey === NK[26] ? .65 : 0 });
       }
-    } else if (key !== ambKey || netsChanged || !!ambMx !== ambHubMx) {
+    } else if (!wait && (key !== ambKey || netsChanged || !!ambMx !== ambHubMx)) {
       ambHubMx = !!ambMx;
       // people per chunk and the chain weight sum per chunk, once per quarter hour or net change
       ambKey = key; ambLen.clear(); ambRho.clear(); ambFlow.clear(); ambCapF.clear(); ambE.netsChanged = true; const isRainW = wKey === NK[26];
@@ -2181,9 +2214,11 @@ export function createNpcManager(
         if (mxR > 0) for (const m of scene.userData.mxSeoul?.() || []) if (abs(m.mx - px) < 500 && abs(m.mz - pz) < 500) src.push([m.mx, m.mz, 150, mxR, 0]);
         for (const [la, lo, n, sh] of ambM.RAIL_HUBS || []) { const x = toX(lo), z = toZ(la); if (abs(x - px) < 600 && abs(z - pz) < 600) src.push([x, z, 220, ambM.railHubPeople(n, sh, h, wkEnd) * (isRainW ? .97 : 1), 0]); }
         if (src.length) {
-          const near = c => src.filter(q => (c.x - q[0]) ** 2 + (c.z - q[1]) ** 2 < q[2] * q[2]);
-          for (const n of nets) for (const c of n.chs) for (const q of near(c)) q[4] += c.l * (c.v || .5) * cw(c.c);
-          for (const n of nets) for (const c of n.chs) { let r = 0; for (const q of near(c)) if (q[4] > 0) r += q[3] / max(q[4], 60); if (r > 0) ambHub.set(c, r); }
+          for (const q of src) {
+            const by = [];
+            for (const n of nets) for (const c of n.chs) if ((c.x - q[0]) ** 2 + (c.z - q[1]) ** 2 < q[2] * q[2]) { by.push(c); q[4] += c.l * (c.v || .5) * cw(c.c); }
+            if (q[4] > 0) for (const c of by) ambHub.set(c, (ambHub.get(c) || 0) + q[3] / max(q[4], 60));
+          }
         }
       }
       ambPkM = ambM.parkPerM ? ambM.parkPerM(h, wkEnd, new Date(Date.now() + 9 * 36e5).getUTCMonth(), wKey === NK[26]) : 0; // park path visitors (estimated)
@@ -2246,19 +2281,22 @@ export function createNpcManager(
     ambE.hour = h; ambE.rain = wKey === NK[26];
     // other people the far walkers step around: the near citizens and the player
     let n = 0; const O = ambOth;
-    O[n++] = px; O[n++] = pz;
-    for (const a of active) if (!a.ab && n < O.length - 1) { O[n++] = a.x; O[n++] = a.z; }
-    for (const a of crowd) if (!a.ab && n < O.length - 1) { O[n++] = a.x; O[n++] = a.z; }
-    ambE.nOth = n >> 1;
-    const cj = globalThis.__game?.cj; ambE.avoid = cj?.avoid ? cj.avoid : null;
-    ambE.car = PC.on ? PC : null;
-    ambE.passing = driving(); // 차로 지나가는 동안에는 가까운 사람을 줄이지 않는다
+    if (!air) {
+      O[n++] = px; O[n++] = pz;
+      for (const a of active) if (!a.ab && n < O.length - 1) { O[n++] = a.x; O[n++] = a.z; }
+      for (const a of crowd) if (!a.ab && n < O.length - 1) { O[n++] = a.x; O[n++] = a.z; }
+    }
+    ambE.nOth = n >> 1; ambE.show = show; ambE.air = air;
+    const cj = globalThis.__game?.cj; ambE.avoid = !air && cj?.avoid ? cj.avoid : null;
+    ambE.car = PC.on && !air ? PC : null;
+    ambE.passing = !air && driving(); // 차로 지나가는 동안에는 가까운 사람을 줄이지 않는다
     ambE.pedestrianHit = pedestrianHit;
     ambE.low = low && !inNorth; // phones: a small far crowd in three body types (ambient-crowd AMB.lowN)
     amb.frame(dt, ambE, camera);
     ambE.netsChanged = false;
     // and the near citizens step around the far walkers (walking.js flow grid): proxies within 60 m, heading from yaw while walking
     const S = amb.sim, WK = S.STATES.WALK, CR = S.STATES.CROSS; ambGh.length = 0;
+    if (air) return;
     for (let i = 0; i < S.N && ambGh.length < 96; i++) {
       if (!S.ch[i] || S.fade[i] <= 0) continue;
       const gx = S.x[i], gz = S.z[i]; if (abs(gx - px) > 60 || abs(gz - pz) > 60) continue;
@@ -2333,7 +2371,7 @@ export function createNpcManager(
   const indoor = [];
   // 실내와 거리에서 근접 한도와 캐시를 공유한다. 외출하는 가족만 거리 시민과 함께 고른다.
   function drawNear(dt, all, pos, low, speaker, passengers) {
-    const visitors = passengers ?? (guestOnly || guests.length ? guests : coll.airport?.visitors ?? guests);
+    const visitors = passengers ?? (guestOnly || guests.length ? guests : coll.airport?.visitors ?? coll.outdoorVisitors ?? guests); // outdoorVisitors: people a street module keeps in place (market sellers)
     const list = guestOnly || visitors[0]?.guestScene ? indoor : all, n = list.length;
     for (const q of visitors) {
       const a = stepGuest(q, slots, dt);
@@ -2474,8 +2512,27 @@ export function createNpcManager(
     coldS = fc < -8 ? .22 : fc < 0 ? .13 : fc < 5 ? .05 : fc >= 5 ? 0 : mo === 12 || mo <= 2 ? .08 : 0;
   }
   const driving = () => st?.mode === 'drive' && abs(st.car?.speed || 0) > 5 || !!globalThis.__game?.traffic?.riding;
-  // 하늘 높이 떠 있을 때만 거리를 접는다. 땅에서는 아무리 빨리 달려도 옆의 시민이 그대로 보인다.
-  const aloft = p => (st?.mode === 'fly' || st?.mode === 'drive' && !!globalThis.__game?.fleet?.isAircraft) && (p.y || 0) - heightAt(p.x, p.z) > 40;
+  // Seen from the air. Up to `near` metres the whole street is there as on the ground; from `soft` on the near citizens thin out, and above
+  // it only the far crowd walks on, which costs less than the near one. People are about 10 pixels tall at `full` and gone at `top`
+  // (4 to 7 pixels). Faster than `fast` m/s a street is out of the picture before its crowd has come in, so nobody is drawn.
+  const AIR = { soft: 40, near: 55, full: 130, top: 170, fast: 70, lead: 90 };
+  let airK = 1, airX = 0, airZ = 0, wNow;
+  const craft = () => st?.mode === 'drive' && !!globalThis.__game?.fleet?.isAircraft;
+  const height = p => st?.mode === 'fly' || craft() ? (p.y || 0) - heightAt(p.x, p.z) : 0;
+  const aloft = p => height(p) > AIR.near;
+  function crowdBelow(dt, p, up, low) {
+    const v = craft() ? abs(st.car?.speed || 0) : hy(st.flyVel?.x || 0, st.flyVel?.z || 0);
+    airK = cl(airK + (up < AIR.top && v < AIR.fast * (airK > 0 ? 1.15 : 1) ? dt / .8 : -dt / .5), 0, 1);
+    const show = airK * cl((AIR.top - up) / (AIR.top - AIR.full), 0, 1);
+    if (!(show > .02)) { amb?.hide(); ambGh.length = 0; return; }
+    // The streets in view lie ahead of somebody looking down at a slant, not under them.
+    const e = camera?.matrixWorld?.elements, fx = e ? -e[8] : 0, fz = e ? -e[10] : 0, l = hy(fx, fz) || 1, lead = min(AIR.lead, max(0, up - AIR.near) * 1.5), k = min(1, dt * 1.5);
+    airX += (fx / l * lead - airX) * k; airZ += (fz / l * lead - airZ) * k;
+    const x = p.x + airX, z = p.z + airZ;
+    dressForWeather();
+    if (coll.sidewalkAt) sidewalks.tick(floor(x / CS), floor(z / CS), low);
+    ambFrame(dt, x, z, effH(), effW(wNow), low, show, true);
+  }
   function hideStreet(dt, playerPos, low) {
     for (const s of slots.values()) { s.n = s.c.k = 0; }
     if (audience.active) audience.reset();
@@ -2498,9 +2555,13 @@ export function createNpcManager(
       if (tp !== st.tpFrom || (boarded ? !roadDriver() : !canBoard(ag) || d2(x,z,playerPos.x,playerPos.z) <= 32)) setNav(0);
       else if (!boarded && roadDriver()) ride.boarded = ag.ab = true;
     }
+    const up = height(playerPos), high = aloft(playerPos); wNow = wMode;
+    if (!high) { airK = 1; airX = airZ = 0; }
+    if (nearAv) nearAv.soft = up > AIR.soft && !guestOnly ? max(0, (AIR.near - up) / (AIR.near - AIR.soft)) : 1;
     if (inNorth || guestOnly || (!ride || ride.m) && aloft(playerPos)) { // guestOnly: 가게 안처럼 바깥이 안 보일 때는 손님만
       hideStreet(dt, playerPos, low);
-      if (inNorth && !guestOnly && !aloft(playerPos)) {
+      if (high && !guestOnly) crowdBelow(dt, playerPos, up, low);
+      else if (inNorth && !guestOnly) {
         const { x, z } = playerPos;
         uN.value = tod === 'night' ? 1 : 0;
         uT.value = performance.now() / 1e3 % 1e4;
@@ -3420,10 +3481,11 @@ export function createNpcManager(
     drawNear(dt, all, playerPos, low, bubA);
     finishDraw(low);
     ambFrame(dt, px, pz, h, wKey, low);
-    if (!flyH && !nearAv?.ownShade) {
-      const feetDown = walking && st?.onGround && !st.bike && !st.inCar && !st.seat && !globalThis.__game?.traffic?.riding;
-      (shade ||= footShade(THREE,scene,fittedWalk,true)).update(all,playerPos,feetDown,tod === 'night',
-        isR || wxm === 'snow' ? 1 : weather?.cloudO || 0,globalThis.__game,ambGh);
+    if (!flyH) {
+      // The realistic people bring their own ground shade. Vehicles still need this one.
+      const own = nearAv?.ownShade, feetDown = !own && walking && st?.onGround && !st.bike && !st.inCar && !st.seat && !globalThis.__game?.traffic?.riding;
+      (shade ||= footShade(THREE,scene,fittedWalk,true)).update(own ? [] : all,playerPos,feetDown,tod === 'night',
+        isR || wxm === 'snow' ? 1 : weather?.cloudO || 0,globalThis.__game,own ? null : ambGh);
     } else shade?.hide();
 
     if (song) {

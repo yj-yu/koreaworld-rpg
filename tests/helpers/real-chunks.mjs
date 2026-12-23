@@ -31,6 +31,7 @@ export function chunkSourceKey(read = url => readFileSync(url, 'utf8')) {
     }
     if (/\b(?:import|fetch)\s*\(/.test(checked)) throw new Error(`Untracked dynamic dependency: ${url.pathname}`);
     hash.update(url.href).update('\0').update(source).update('\0');
+    if (url.pathname.endsWith('.json')) return;
     for (const { source: dep } of parseAst(source).body) {
       if (!dep) continue;
       if (!dep.value.startsWith('.')) throw new Error(`Untracked worker dependency: ${dep.value}`);

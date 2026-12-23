@@ -10,6 +10,7 @@
 //   Drawing: one static merged mesh with vertex colours (+1 draw call, only within NEAR m and inside the view) and one unlit copy of
 //   the paper parts shown while lit (+1, shaded a little by the surface direction so a lantern keeps its form), plus, off the phone
 //   low tier, soft additive light pools on the water and the walkway under the lit lanterns (+1). No colliders: everything stands in the water or on the kerb line at the water's edge.
+//   Memory: normals and colours in 16 bits, and the unlit copy is made when the lanterns light up, not by day.
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player by itself.
 import { kstMD, inWindow } from './winter-festa.js';
 
@@ -103,30 +104,35 @@ export function createCheonggyeLanterns({ THREE: T0 }, scene) {
     for (const m of built.meshes) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
     built = null; lit = -1; if (scene.userData) delete scene.userData.cheonggyeLanterns;
   }
-  function build() {
+  function build(paper = false) {
     const THREE = G()?.THREE || T0; // the full namespace (the bundle passes a trimmed one)
     const L = layout(D), prim = [new THREE.BoxGeometry(1, 1, 1), new THREE.SphereGeometry(.5, 8, 6), new THREE.CylinderGeometry(.5, .5, 1, 8), new THREE.CylinderGeometry(0, .5, 1, 8), new THREE.SphereGeometry(.5, 16, 10)].map(g => g.toNonIndexed());
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), V = new THREE.Vector3(), Sc = new THREE.Vector3(), N3 = new THREE.Matrix3();
     const mk = (list, grow, mat, shade = 0) => {
-      const tot = list.reduce((n, s) => n + prim[s[0]].attributes.position.count, 0), P = new Float32Array(tot * 3), Nn = new Float32Array(tot * 3), C = new Float32Array(tot * 3);
-      let o = 0;
+      const tot = list.reduce((n, s) => n + prim[s[0]].attributes.position.count, 0), P = new Float32Array(tot * 3), Nn = shade ? null : new Int16Array(tot * 4), C = new Uint16Array(tot * 4);
+      let o = 0, q = 0;
       for (const [kd, x, y, z, yaw, tilt, sx, sy, sz, rgb] of list) {
         const g = prim[kd], p = g.attributes.position, nr = g.attributes.normal;
         M4.compose(V.set(x, y, z), Q.setFromEuler(E.set(tilt, yaw, 0)), Sc.set(sx * grow, sy * grow, sz * grow)); N3.getNormalMatrix(M4);
-        for (let i = 0; i < p.count; i++, o += 3) {
+        for (let i = 0; i < p.count; i++, o += 3, q += 4) {
           V.fromBufferAttribute(p, i).applyMatrix4(M4); P[o] = V.x; P[o + 1] = V.y; P[o + 2] = V.z;
-          V.fromBufferAttribute(nr, i).applyMatrix3(N3).normalize(); Nn[o] = V.x; Nn[o + 1] = V.y; Nn[o + 2] = V.z;
-          const k = 1 - shade * (.5 - .5 * V.y); C[o] = rgb[0] * k; C[o + 1] = rgb[1] * k; C[o + 2] = rgb[2] * k;
+          V.fromBufferAttribute(nr, i).applyMatrix3(N3).normalize(); if (Nn) { Nn[q] = Math.round(V.x * 32767); Nn[q + 1] = Math.round(V.y * 32767); Nn[q + 2] = Math.round(V.z * 32767); }
+          const k = 65535 * (1 - shade * (.5 - .5 * V.y)); C[q] = Math.round(rgb[0] * k); C[q + 1] = Math.round(rgb[1] * k); C[q + 2] = Math.round(rgb[2] * k); C[q + 3] = 65535;
         }
       }
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); if (Nn) g.setAttribute('normal', new THREE.BufferAttribute(Nn, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(C, 4, true));
       g.computeBoundingSphere();
       return new THREE.Mesh(g, mat);
     };
+    if (paper) { // the unlit copy, first needed when the lanterns light up
+      const glow = mk(L.shapes.filter(s => s[10]), 1.03, new THREE.MeshBasicMaterial({ vertexColors: true }), .3);
+      glow.material.color.setScalar(1.7); // lit paper is brighter than its daylight colour
+      glow.name = 'cheonggye-lanterns-lit'; prim.forEach(g => g.dispose());
+      scene.add(glow); built.meshes.push(glow);
+      return glow;
+    }
     const body = mk(L.shapes, 1, new THREE.MeshLambertMaterial({ vertexColors: true }));
-    const glow = mk(L.shapes.filter(s => s[10]), 1.03, new THREE.MeshBasicMaterial({ vertexColors: true }), .3);
-    glow.material.color.setScalar(1.7); // lit paper is brighter than its daylight colour
     // light pools: flat fans, bright in the middle and black at the rim, added to what is under them
     let pool = null;
     if (!G()?.mobile?.lowSpecActive) {
@@ -141,9 +147,9 @@ export function createCheonggyeLanterns({ THREE: T0 }, scene) {
       pool.name = 'cheonggye-lanterns-pool'; pool.renderOrder = 2; pool.visible = false; scene.add(pool);
     }
     prim.forEach(g => g.dispose());
-    body.name = 'cheonggye-lanterns'; glow.name = 'cheonggye-lanterns-lit'; body.castShadow = body.receiveShadow = true; glow.visible = false;
-    scene.add(body, glow);
-    built = { meshes: pool ? [body, glow, pool] : [body, glow], glow, pool, pieces: L.pieces.length, rows: L.rows.length };
+    body.name = 'cheonggye-lanterns'; body.castShadow = body.receiveShadow = true;
+    scene.add(body);
+    built = { meshes: pool ? [body, pool] : [body], glow: null, pool, pieces: L.pieces.length, rows: L.rows.length };
   }
   const api = {
     get built() { return built; },
@@ -157,7 +163,7 @@ export function createCheonggyeLanterns({ THREE: T0 }, scene) {
       }
       if (built) {
         const l = litAt(hour()) ? 1 : 0;
-        if (l !== lit) { built.glow.visible = !!l; if (built.pool) built.pool.visible = !!l; lit = l; }
+        if (l !== lit) { if (l) built.glow ??= build(true); if (built.glow) built.glow.visible = !!l; if (built.pool) built.pool.visible = !!l; lit = l; }
         scene.userData.cheonggyeLanterns = { lit: !!l, pieces: built.pieces, rows: built.rows };
       }
     },

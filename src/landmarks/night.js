@@ -9,18 +9,18 @@ const HOOK = '#include <emissivemap_fragment>', BEGIN = '#include <begin_vertex>
 // Lamps stand at the foot of the wall and point up. k: strength, h: height in metres where
 // the light has dropped to about a third, s: lamp spacing, c: linear lamp colour, y: ground.
 const FLOOD = {
-  'myeongdong-cathedral': { name: /^Brickwork$/, k: 2.1, h: 10, s: 4.2, y: 0, c: [1, .82, .58] },
+  'myeongdong-cathedral': { name: /^(Brickwork|Night_Glow_Brick_Wash)$/, k: 2.1, h: 10, s: 4.2, y: 0, c: [1, .82, .58] },
 };
 // These already carry painted lamp pools, but the masonry under the light was left out,
-// so the blocks looked like plaster and the buttresses like bronze. The value is about 1 / the mean albedo.
+// so the blocks looked like plaster. The value is about 1 / the mean albedo.
 const STONE = {
   sungnyemun: ['Granite facade', 2.3], heunginjimun: ['Granite facade', 2.3], gwanghwamun: ['Granite facade', 2.3],
-  'myeongdong-cathedral': ['Night_Glow_Brick_Wash', 6.5],
 };
 
 function flood(m, o, f) {
   m.emissive.setRGB(...f.c);
   m.emissiveIntensity = 1;
+  m.emissiveMap = null; // painted lamp pools are too narrow for stone: buttresses shone like bronze
   m.userData.receiveShadow = true;
   const at = { value: o.matrixWorld.clone() }, lamps = { value: [f.k, f.h, f.s, f.y] };
   m.customProgramCacheKey = () => 'lm-flood';

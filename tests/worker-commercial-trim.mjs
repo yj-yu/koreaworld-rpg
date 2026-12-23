@@ -60,4 +60,34 @@ for (let i = 0; i < far.det.pos.length; i += 3) {
   if (z > 340051 && y < 15.5) projected.add(Math.round(y / 3.1));
 }
 assert.deepEqual([...projected].sort(), [2, 4], 'far sills project but leave the third floor window lettering clear');
+// A registered office or apartment can have a separate landmark above
+// its 6.5 m street frontage. Count and cap the whole tower only once.
+async function registered(lod, height, detail, glassLobby = true) {
+  const row = [20, 45, 4, .63, .55, .42, .45, .43, .42, .23, .22, .21, 2, detail];
+  const pts = [12, 39, 28, 39, 28, 51, 12, 51];
+  const buffer = encodeChunk(0, 0, [{ k: 3, h: height, pts }], [{ c: 4, w: 6, pts: [2, 55, 38, 55] }]);
+  const roofParts = { 0: { fitted: true, glassLobby, height, porch: [20, 53, 4] } };
+  await self.onmessage({ data: { type: 'init', bldgColors: [row], tables: WORKER_TABLES, roofPalette: ROOF_PALETTE } });
+  await self.onmessage({ data: { type: 'build', lod, buffer, roofParts } });
+  assert.equal(msg.type, 'built', msg.message);
+  assert.equal(row[13], detail, 'keep the shared colour register intact');
+  return msg;
+}
+
+const bays = 16 << 12, highRise = bays | (37 << 4) | 1;
+for (const lod of ['near', 'mid']) {
+  const expected = await registered(lod, 6.5, bays);
+  const actual = await registered(lod, 6.5, highRise);
+  if (lod === 'near') {
+    const host = actual.coll.find(b => b.glassLobby);
+    assert.equal(host.fl, 2, 'no 37-storey window grid squeezed onto a shopfront');
+    assert.equal(host.win, expected.coll.find(b => b.glassLobby).win);
+    assert.deepEqual(actual.shop, expected.shop);
+  }
+  assert.deepEqual(actual.wall, expected.wall, 'preserve bay spacing, colour and trim without the extra crown');
+}
+const office = await registered('near', 57.6, bays | (15 << 4) | 1);
+assert.equal(office.coll.find(b => b.glassLobby).fl, 15, 'full-height glass entrances keep their registered floors');
+const shop = await registered('near', 6.5, bays | (3 << 4), false);
+assert.equal(shop.coll.find(b => b.fittedRoof).fl, 3, 'unrelated fitted shops keep their registered floors');
 console.log('worker-commercial-trim OK');

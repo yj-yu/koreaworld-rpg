@@ -49,3 +49,18 @@ assert.ok(L.boxes.length < 1600 && L.bulbs.length < 1400, `instances ${L.boxes.l
 // out of the main bundle, loaded by sign-extras.js
 assert.match(fs.readFileSync(new URL('../public/props-ext/sign-extras.js', import.meta.url), 'utf8'), /import\('\.\/winter-festa\.js'\)/);
 console.log(`winter-festa ok: ${L.huts.length} booths, ${L.boxes.length} boxes, ${L.bulbs.length} bulbs`);
+// neighbouring booths in a row never sell the same thing
+{
+  const H = layout(() => 38).huts;
+  for (let i = 1; i < H.length; i++) if (H[i].x === H[i - 1].x && Math.abs(H[i].z - H[i - 1].z) < 3.5) assert.notEqual(H[i].kind, H[i - 1].kind, 'same goods next door at z ' + H[i].z);
+  console.log('winter-festa neighbours ok');
+}
+// sellers stand behind most counters while open, none at night after closing
+{
+  const { sellersOf } = await import('../public/props-ext/winter-festa.js');
+  const H = layout(() => 38).huts, day = sellersOf(H, 15), late = sellersOf(H, 23);
+  assert.ok(day.length > H.length * 0.7 && day.length <= H.length, 'sellers ' + day.length);
+  assert.equal(late.length, 0);
+  for (const s of day) { const t = H.find(h => Math.abs(h.z - s.z) < 0.7 && h.x === Math.round((s.x + h.face * 0.3) * 1) / 1 || Math.abs(h.x - s.x) < 0.5 && Math.abs(h.z - s.z) < 0.7); assert.ok(t, 'seller inside a booth'); }
+  console.log('winter-festa sellers ok', day.length);
+}

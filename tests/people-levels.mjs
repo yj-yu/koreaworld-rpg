@@ -11,7 +11,21 @@ import { patternPoints } from '../public/people/props.js';
 import { panelsOf } from '../public/people/shape.js';
 import { SLOTS } from '../public/people/parts-layout.js';
 import { createFlock } from '../public/people/flock.js';
-import { castLooks } from '../public/people/walkers.js';
+import { arrival, castLooks } from '../public/people/walkers.js';
+
+// A mesh becoming ready must not dither a nearby pedestrian or defer the
+// switch to a full body. The simulation still owns its separate opacity.
+{
+  const near = { born: -1, ready: 0 }, far = { ...near }, mid = { ...near };
+  assert.equal(arrival(near, 0, 8), 1);
+  assert.equal(arrival(near, .1, 40), 1);
+  assert.equal(arrival(far, 0, 40), 0);
+  assert.equal(arrival(far, .6, 40), .5);
+  assert.equal(arrival(far, 1.2, 40), 1);
+  assert.equal(arrival(mid, 0, 24), .5);
+  assert.equal(arrival(mid, .1, 35), .5);
+  assert.equal(arrival(mid, .2, 14), 1);
+}
 
 // The far crowd: walkers of one shape stand in one unbroken run of rows, and every list covers exactly those it is for
 {
@@ -66,6 +80,7 @@ import { castLooks } from '../public/people/walkers.js';
   for (const [kind, s] of Object.entries(B.stores)) {
     const m = s.mesh.material, lib = THREE.ShaderLib[m.isMeshBasicMaterial ? 'basic' : 'physical'], sh = { uniforms: THREE.UniformsUtils.clone(lib.uniforms), vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
     m.onBeforeCompile(sh, {}); assert.match(sh.vertexShader, /getIndirectIndex\(gl_DrawID\)/, kind); seen++;
+    if (kind === 'ground') assert.match(sh.fragmentShader, /sole\(vSpot, vBall\[0\], vBall\[1\]\).*sole\(vSpot, vBall\[4\], vBall\[5\]\)/);
     if (kind === 'far' || kind === 'ground') continue; for (const name of Object.keys(B.layouts[kind])) assert.doesNotMatch(sh.vertexShader + sh.fragmentShader, new RegExp(`uniform\\s+\\w+\\s+${name}\\s*;`), `${kind}: ${name} is still one value for everybody`);
   }
   assert.equal(seen, 10, 'ten draws hold everybody'); assert(SLOTS >= 8); assert.throws(() => layoutOf(Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['u' + i, { value: [0, 0, 0, 0] }]))));
@@ -122,6 +137,14 @@ if (packs) {
   if (Object.keys(info2.seats || {}).length) {
     const walks = createWalks({ THREE, bank, rigs }); assert.equal(walks.fold(info2, 'sit'), 'sit'); assert.equal(walks.fold(info2, 'stand'), ''); assert.equal(walks.fold(info2, 'plain'), ''); assert.equal(walks.fold({ ...info2, seats: {} }, 'sit'), '');
     assert.notEqual(walks.bake(0, 'sit', .1), walks.bake(0, 'sit'), 'a skirt keeps the knees together'); assert.equal(walks.bake(0, 'stand', .1), walks.bake(0, 'stand'));
+    // A new walk is baked a few rows a frame, with others in between, and comes out the same as one baked in one go. Until then
+    // people move plainly. The graphics card gets the new rows alone, or everything when it has no table of this size yet.
+    const once = createWalks({ THREE, bank, rigs }), slowly = createWalks({ THREE, bank, rigs }), rowsOf = (w, e) => w.texture.image.data.slice(e.row * 27 * 12, (e.row + e.n + 1) * 27 * 12), sentAll = () => { slowly.texture.onUpdate(); slowly.texture.clearUpdateRanges(); };
+    const plain = slowly.bake(0, 'plain'); slowly.bake(0, 'stand'); assert.equal(slowly.texture.updateRanges.length, 0, 'a table the card has not seen goes there whole'); sentAll();
+    assert.equal(slowly.soon(0, 'brisk'), plain); assert.equal(slowly.soon(0, 'proud', null, false), null); assert.equal(slowly.waiting, 2); slowly.work(8); assert.equal(slowly.texture.updateRanges.length, 8); assert.ok(!slowly.has(0, 'brisk')); slowly.bake(0, 'tired');
+    let frames = 1; while (slowly.waiting && frames < 40) { slowly.work(8); frames++; } assert.ok(frames >= 6 && frames < 10, `${frames} frames for two walks`);
+    for (const n of ['brisk', 'proud', 'tired']) assert.deepEqual(rowsOf(slowly, slowly.soon(0, n)), rowsOf(once, once.bake(0, n)), n);
+    const tall = slowly.texture.image.height; sentAll(); for (const c of bank.clips.keys()) { slowly.bake(0, c); if (slowly.texture.image.height > tall) break; } assert.ok(slowly.texture.image.height > tall); assert.equal(slowly.texture.updateRanges.length, 0, 'nor does one that has just grown');
     const lap = (await P.build(seated, 3, 'sit')).mesh; assert(lap.solid / 3 <= 1900); const box = m => { let lo = 9, hi = -9; for (let i = 2; i < m.position.length; i += 3) { lo = Math.min(lo, m.position[i]); hi = Math.max(hi, m.position[i]); } return hi - lo; }; assert.notEqual(box(lap), box(info2.mesh));
   }
 }

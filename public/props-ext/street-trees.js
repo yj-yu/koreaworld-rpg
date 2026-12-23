@@ -10,7 +10,7 @@ import { treeWork } from './street-tree-work.js';
 
 // species that share a crown material in the streamer
 const CROWNS = [['gink', 'zelk', 'plan', 'chry'], ['pine']], SPECIES = CROWNS.flat();
-const BARK = { gink: 'gink', zelk: 'zelk', plan: 'plan', chry: 'zelk', pine: 'pine' }, CLOSE = 24, FAR = 60, FAR_LOW = 36, CAP = [32, 128], CAP_LOW = 40;
+const BARK = { gink: 'gink', zelk: 'zelk', plan: 'plan', chry: 'zelk', pine: 'pine' }, CLOSE = 24, FAR = 60, FAR_LOW = 36, CAP = [32, 128], CAP_LOW = 40, RIVER = 22;
 const RED_BARK = [1.5, .95, .7], NEEDLES = [.95, .95, .95]; // by eye
 const THICKER = .022; // metres added to the radius of the wood in the shadow map
 const STEP = 3; // metres the viewer moves before the trees are sorted again
@@ -91,6 +91,7 @@ export function createStreetTrees({ THREE }, scene) {
   // needles: thin needles melt into blobs in the smaller mips, so read a sharper one and keep only what is well covered
   function bark(crown, map, normals, needles) {
     const m = crown.clone(), before = crown.onBeforeCompile, key = crown.customProgramCacheKey();
+    m.emissive = crown.emissive; // the night fill (environment.js) is set on the crown for each time of day; a copy would keep the hour it was made
     m.onBeforeCompile = (s, renderer) => {
       before.call(m, s, renderer);
       s.uniforms.tBark = { value: map }; s.uniforms.tBarkN = { value: normals };
@@ -100,7 +101,7 @@ export function createStreetTrees({ THREE }, scene) {
       if (needles) s.fragmentShader = s.fragmentShader.replace('float thin=', 'float thin=.2*').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nif(vBark<.5)reflectedLight.directSpecular*=.12;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vBark;uniform sampler2D tBark,tBarkN;')
-        .replace('#include <map_fragment>', `vec4 sampledDiffuseColor=${needles ? 'texture2D(map,vMapUv,-1.);sampledDiffuseColor.a=clamp((sampledDiffuseColor.a-.32)*1.3,0.,1.)' : 'texture2D(map,vMapUv)'};vec4 barkColor=texture2D(tBark,vMapUv);
+        .replace('#include <map_fragment>', `vec4 sampledDiffuseColor=${needles ? 'texture2D(map,vMapUv,-1.);sampledDiffuseColor.a=clamp((sampledDiffuseColor.a-.42)*1.5,0.,1.)' : 'texture2D(map,vMapUv)'};vec4 barkColor=texture2D(tBark,vMapUv);
 bool wood=vBark>.5;if(wood)sampledDiffuseColor=vec4(barkColor.rgb,1.);
 diffuseColor*=sampledDiffuseColor;vec3 photo=diffuseColor.rgb*vColor.rgb;`)
         // Bark relief without tangents, from the screen derivatives of the position and the uv.
@@ -116,7 +117,8 @@ vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);vec2 tx=dFdx(vMapUv),ty=dFd
 vec3 bn=normalize(vNormal),cx=cross(py,bn),cy=cross(bn,px),tu=cx*tx.x+cy*ty.x,tv=cx*tx.y+cy*ty.y;
 float ts=max(dot(tu,tu),dot(tv,tv));
 normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):bn;}
-#include <emissivemap_fragment>`);
+#include <emissivemap_fragment>
+if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
     };
     m.customProgramCacheKey = () => key + '-street-tree' + (needles ? '-needles' : '');
     return m;
@@ -257,7 +259,8 @@ normal=ts>0.?normalize((tu*barkN.x+tv*barkN.y)*inversesqrt(ts)*1.25+bn*barkN.z):
 
   function sort(camera) {
     const { x, z } = camera.position, rows = [], reach = lowSpec() ? FAR_LOW : FAR;
-    let radius = reach;
+    // Riverside parks: branches in full only within RIVER metres. The radius shrinks step by step on the way there.
+    let radius = Math.min(reach, Math.max(RIVER, scene.userData.riverTree?.(x, z) ?? Infinity));
     for (const species of SPECIES) {
       if (!kit[species]?.meshes) continue;
       const im = pools[species + 'C'], a = im?.instanceMatrix.array, list = [];

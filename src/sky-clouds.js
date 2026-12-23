@@ -28,7 +28,9 @@ const CLOUDS = /* glsl */ `
   float h = max(0., direction.y), lit = step(0., vSunDirection.y);
   float forwardLobe = max(cosTheta, 0.);
   float sunward = forwardLobe * forwardLobe;
-  float day = smoothstep(.12, .39, vSunDirection.y);
+  // The sky stays blue until the sun is nearly down. The last light (blue-hour.mjs) takes over
+  // below 7 degrees, so a palette that is grey by then left a dull hour before every sunset.
+  float day = smoothstep(.02, .14, vSunDirection.y);
   if (lit > 0.) {
     vec3 scatter = texColor - sundiscColor;
     float low = 1. / (1. + 5.5 * h);
@@ -77,7 +79,8 @@ const CLOUDS = /* glsl */ `
       float rim = 1. - smoothstep(-.04, .16, depth);
       float side = dot(slope, direction.xz * (.62 + .6 * vSunDirection.y) - .68 * vSunDirection.xz);
       float light = smoothstep(-.67, .77, .59 * side + .104 - .97 * depth - .22 * base);
-      vec3 tint = mix(vec3(1.83,.97,.49), vec3(1.,1.,1.04), day) * (.72 + .28 * Fex);
+      // Clouds: white at 15 degrees, cream at 7, full colour from 2.
+      vec3 tint = mix(vec3(1.83,.97,.49), vec3(1.,1.,1.04), smoothstep(.04, .24, vSunDirection.y)) * (.72 + .28 * Fex);
       vec3 ambient = mix(vec3(.095,.108,.145), vec3(.20,.31,.53), day) * (1.1 - .46 * base);
       float veil = max(0., 2. * uOvc - 1.);
       float glow = (.038 + .0045 * vSunE) * (.475 + .152 * day + forwardLobe * .54)

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { part, piece, faults, throwFaults, steadyBody } from '../src/steady.js';
-import { steadyBuffer } from '../src/steady-fetch.js';
+import { startJson, steadyBuffer } from '../src/steady-fetch.js';
 
 const said = [], real = console.error; console.error = (...a) => said.push(a[0]);
 {
@@ -39,6 +39,7 @@ const server = http.createServer((q, r) => {
   hits++;
   if (q.url === '/silent') return;                                   // never answers
   if (q.url === '/once') { if (hits > 1) r.end('fresh'); return; }   // the first request is lost, the second one arrives
+  if (q.url === '/json') { if (hits > 2) r.end('{"a":"가"}'); return; }
   if (q.url === '/half') { r.write('ab'); if (hits > 1) r.end('cd'); return; }
   if (q.url === '/slow') { let i = 0; const t = setInterval(() => { r.write('x'); if (++i === 8) { clearInterval(t); r.end(); } }, 60); return; }
   r.writeHead(404); r.end();
@@ -52,5 +53,6 @@ assert.equal(text(await go('/slow')), 'xxxxxxxx', 'a slow line that keeps sendin
 await assert.rejects(go('/silent'), e => e.name !== 'AbortError' && /no answer/.test(e.message)); assert.equal(hits, 2);
 await assert.rejects(go('/none'), e => e.status === 404); assert.equal(hits, 1, 'a clear no is not asked twice');
 { const c = new AbortController(), p = go('/silent', c.signal); setTimeout(() => c.abort(), 30); await assert.rejects(p, e => e.name === 'AbortError'); assert.equal(hits, 1); }
+hits = 0; assert.deepEqual(await startJson(at + '/json', { quiet: 200, rest: 20, tries: 3 }), { a: '가' }); assert.equal(hits, 3, 'a start file is asked a third time');
 server.closeAllConnections(); server.close();
 console.log('steady OK');

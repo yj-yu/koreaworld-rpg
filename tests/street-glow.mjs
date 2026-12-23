@@ -1,7 +1,7 @@
 // Lamp light as one map: shader patch, sources, falloff, when it is drawn again.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createStreetGlow, falloff, glowSources, lampLevel, openShare, patchGlow } from '../public/app-ext/street-glow.js';
+import { createStreetGlow, falloff, frontLight, unsigned, glowSources, lampLevel, openShare, patchGlow } from '../public/app-ext/street-glow.js';
 import { patchChunks } from '../public/app-ext/far-shadow.js';
 
 const squeeze = s => s.replace(/[ \t]+/g, ' ').replace(/ ?([=+*?:,;(){}<>&-]) ?/g, '$1');
@@ -32,7 +32,15 @@ const lamp = { x: 0, z: 0, hx: 3, hz: 0, y: 5 };
 const list = glowSources([lamp, { ...lamp, tee: true }], [[{ hx: 9, hz: 9, y: 5, h: 5.2, dim: .3 }], []], [[1, 2, 8, '', 0, 0, 1, 1], [1, 2, 11, '', 0, 0, 1, 2]]);
 assert.deepEqual(list.map(s => [s.x, s.w]), [[3, 0], [0, 0], [9, 0], [1, 1]], 'only ground floor signs light the pavement');
 
-assert.deepEqual(glowSources([], [], [[0, 0, 3, '', 0, 0, 1, 1], [0, 0, 3, '', 0, 0, 1, 1, .5]]).map(s => +s.k.toFixed(2)), [.42, .21], 'a row can scale its light');
+assert.deepEqual(glowSources([], [], [[0, 0, 3, '', 0, 0, 1, 1], [0, 0, 3, '', 0, 0, 1, 1, .5]]).map(s => +s.k.toFixed(2)), [.5, .21], 'a row can scale its light');
+assert.equal(glowSources([], [], [[0, 0, 3, '', 0, 0, 1, 1, 1, 1, true]], .2)[0].k, .42, 'a list with its own hours is not dimmed again');
+assert.notEqual(frontLight([[0, 0, 3, '', 0, 0, 1, 1, .5]]), frontLight([[0, 0, 3, '', 0, 0, 1, 1]]), 'other shops lit, other sum');
+{ // Painted shops count where no sign on the same wall stands for them. A front still lights the kerb 4.5 m away.
+  const sign = [0, 0, 3, '', 0, 0, 1, 1], at = (x, z, nz = 1) => [x, z, 3, '', 0, 0, nz, 1];
+  assert.deepEqual(unsigned([sign], [at(2, 0), at(2, 0, -1), at(9, 0)]).map(p => [p[0], p[6]]), [[2, -1], [9, 1]]);
+  const [f] = glowSources([], [], [sign]), light = z => f.k * falloff(z - f.z, f.h) * Math.max(0, 1 - ((z - f.z) / f.r) ** 2) ** 2;
+  assert.ok(light(4.5) > .4 * light(1.4) && light(9) < .15 * light(1.4), 'reaches the kerb and ends on the road');
+}
 
 const scene = new THREE.Scene(), sun = new THREE.DirectionalLight();
 sun.castShadow = true;

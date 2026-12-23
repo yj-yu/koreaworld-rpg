@@ -22,7 +22,14 @@ if(uNight>.5&&il>.01){
     float shadow=max(.52*side,.45*desk+.53*screen);
     gain*=1.+(lamp*width*(.37+.67*office)-shadow)*(1.-wLod);
   }
-  wLt*=mix(vec3(1.),(.36+.64*wLt)*tint*gain,S(.5,.95,uNight));
+  vec3 roomGain=vec3(gain);
+  #ifdef ROOM_LAYER
+  if(uTrace>1.5){
+    vec4 furniture=furnishedRoom(vViewPosition);
+    roomGain=mix(roomGain,(.56+.72*level)*furniture.rgb*1.53,furniture.a);
+  }
+  #endif
+  wLt*=mix(vec3(1.),(.36+.64*wLt)*tint*roomGain,S(.5,.95,uNight));
 }
 /* /eveningRoom */
 totalEmissiveRadiance=emissive.r*nSc*wLt*il*(.44+.64*fract(w1*5.3))*(.72+.5*wFu.y)*mix(.72,1.,S(.18,.32,wFu.y))*mix(1.,.4+.2*w1,step(1.-.55*fract(w2*7.1),wFu.y)*step(.5,fract(w1*3.1)));\

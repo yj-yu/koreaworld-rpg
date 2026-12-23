@@ -32,7 +32,7 @@ async function loadBoot(failBoundaries = false) {
     requested.push(path);
     await blocked;
     if (failBoundaries && path === SEOUL_DISTRICT_BOUNDARIES_URL) return { ok: false, status: 404 };
-    return { ok: true, json: async () => JSON.parse(await readFile(new URL('../public/' + path, import.meta.url), 'utf8')) };
+    return new Response(await readFile(new URL('../public/' + path, import.meta.url)));
   };
   try {
     const promise = loadSeoulBootData(boot);

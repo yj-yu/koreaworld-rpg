@@ -54,7 +54,7 @@ for (const [n, [src, pub]] of Object.entries(MODS)) {
   const t = rd(pub), s = rd(src);
   assert.ok(!/\bfetch\s*\(\s*(?:assetUrl\(\s*)?['"`]data\/[^'"`]+\.json/.test(t), pub + ' fetches no data json itself');
   for (const [, u] of t.matchAll(/J\['(data\/[^']+\.json)'\]/g)) {
-    assert.ok(s.includes(`'${u}': `) && (s.includes(`fetch('${u}')`) || s.includes(`fetch(assetUrl('${u}'))`)), `${src} J serves ${u}`);
+    assert.ok(s.includes(`'${u}': `) && (s.includes(`fetch('${u}')`) || s.includes(`fetch(assetUrl('${u}'))`) || s.includes(`ask(assetUrl('${u}'))`)), `${src} J serves ${u}`);
   }
 }
 // 옥상 본체의 getJ 는 J 를 먼저 씀(그 밖 chunks/bake-tiles.json 만 fetch)

@@ -1,3 +1,4 @@
+import {seatPlan} from './seats.js';
 import {serviceClock} from '../metro/metro-clock.js';
 import {airports,point,local} from './layout.js';
 
@@ -158,23 +159,25 @@ export const flightRoom=(field,t,run)=>'jet'+field.code.toLowerCase()+field.term
 
 // A passenger borrows only an aircraft mesh, never the player's saved vehicle.
 // This object outlives the origin's streamed geometry.
-export function passengerTrip(st,field,t,run,toast,time=clock,spot) {
+export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking) {
   // Flight numbers repeat. Only this terminal and departure slot share a
   // cabin. Publish a stationary local pose like the train, never a walking
   // avatar crossing hundreds of network cells at cruising speed.
   const room=flightRoom(field,t,run);
-  const net={room,x:0,y:0,z:0,yaw:0};
+  const seats=booking??seatPlan(st,room,run,time,toast), net=seats.net;
+  seats.depart(spot||{x:.4,z:17});
   const route=itinerary(field,t,run.dest),ticket=st.tpFrom;
   let elapsed=0, aircraft,pose=route.pose(0),stage,angle=pose.yaw+.87;
   let captain, lost=0, exit=false;
   const end=()=>{
+    seats.close();
     aircraft?.removeFromParent();
     st.airRide=null;
     st.hallEye=false;
     st.vy=0;
   };
   return {
-    run,route,net,field,spot,get manual(){return !!captain;},get model(){return aircraft;},get stage(){return stage;},get elapsed(){return elapsed;},
+    run,route,net,seats,field,spot,get manual(){return !!captain;},get model(){return aircraft;},get stage(){return stage;},get elapsed(){return elapsed;},
     get canExit(){return pose.stopped && !lost;},
     leave(){if(this.canExit)exit=true;},
     step(dt,scene,createAircraft,coll,velocity,surfaceAt) {

@@ -1,6 +1,7 @@
 import { loadCraft } from '../app-ext/craft-pack.js';
 import { elbow,jetZ } from './boarding.js';
 import { point } from './layout.js';
+import { wear } from '../traffic-ext/vehicle-wear.js';
 
 // Stationary aircraft share one draw and the existing low-detail flight
 // model. Keep the wheels extended, including when seen from the tower.
@@ -59,18 +60,35 @@ export function parkedJets(T,craft,root,stands) {
   const jets=new T.InstancedMesh(g,new T.MeshStandardMaterial({vertexColors:true,metalness:.18,roughness:.4,side:T.DoubleSide}),stands.length);
   jets.name='parked-airliners';
   const boxes=[];
+  const clean=new T.Color(0xffffff),burnt=new T.Color(.05,.045,.04);
   stands.forEach(({t,d},i)=>{
+    jets.setColorAt(i,clean);
     const [x,z]=point(t,d,jetZ),matrix=new T.Matrix4();
     matrix.makeRotationY(t.ry).setPosition(x-root.position.x,.06-g.boundingBox.min.y,z-root.position.z);
     const hidden=new T.Matrix4().makeScale(0,0,0),moving=matrix.clone();
     let last;
+    // The burnt jet stays at the gate until its departure time. The next one is new.
+    const id=`jet-${Math.round(x)},${Math.round(z)}`;
+    let charred=false;
+    function char(on) {
+      if(charred===on)return;
+      charred=on;
+      jets.setColorAt(i,on?burnt:clean);
+      jets.instanceColor.needsUpdate=true;
+    }
+    Object.defineProperty(stands[i],'wrecked',{configurable:true,get:()=>{
+      const gone=!wear().pace(id);
+      if(gone)char(true);
+      return gone;
+    }});
     stands[i].show=visible=>{
       last=null;
+      if(visible && charred){wear().drop(id);char(false);}
       jets.setMatrixAt(i,visible?matrix:hidden);
       jets.instanceMatrix.needsUpdate=true;
     };
     stands[i].idle=elapsed=>{
-      const f=Math.min(1,Math.max(0,(elapsed-1.6)/6));
+      const f=charred?1:Math.min(1,Math.max(0,(elapsed-1.6)/6));
       if(last===f)return;
       last=f;
       const [x,z]=point(t,d,jetZ-52*f*f*(3-2*f));
@@ -80,7 +98,8 @@ export function parkedJets(T,craft,root,stands) {
     };
     stands[i].show(true);
     const pts=[point(t,d-2,-95),point(t,d-2,-56),point(t,d+2,-56),point(t,d+2,-95)];
-    boxes.push(stands[i].hull={pts:new Float32Array(pts.flat()),x0:x-21,x1:x+21,z0:z-21,z1:z+21,top:root.position.y+6});
+    boxes.push(stands[i].hull={pts:new Float32Array(pts.flat()),x0:x-21,x1:x+21,z0:z-21,z1:z+21,top:root.position.y+6,
+      craft:'airliner',id,x,y:root.position.y,z,fx:Math.sin(t.ry),fz:Math.cos(t.ry)});
   });
   jets.castShadow=true;
   root.add(jets);

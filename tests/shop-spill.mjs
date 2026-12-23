@@ -28,7 +28,7 @@ m[13] = 7.6;
 m[10] = 1;
 const cam = {matrixWorld:{elements:m}};
 const loaded = new Map();
-const {update, value} = createShopSpill(loaded);
+const {update, value, fronts} = createShopSpill(loaded);
 const read = (night = 1, retail = .84, limit = SHOP_EDGES) => {
   update(cam, night, retail, limit);
   const out = [];
@@ -45,6 +45,17 @@ const read = (night = 1, retail = .84, limit = SHOP_EDGES) => {
   }
   return out;
 };
+// The light map gets the same shops: every lit bay is within one row, on the side the shop faces.
+for (const nz of [-1,1]) {
+  loaded.set('0,0', block({z:-6*nz,nz,bays:12}));
+  const lit = read(1,.5).flatMap(({x,w,bits}) => Array.from({length:bits&15},(_,j)=>bits>>(4+2*j)&3 ? x - nz*(4*j+2-w) : NaN)).filter(Number.isFinite);
+  const rows = fronts(0,0);
+  assert.ok(lit.length > 1 && rows.length === lit.length && fronts(0,0) === rows, 'one row for a 4 m bay, made once');
+  for (const x of lit) assert.ok(rows.some(r => Math.abs(r[0]-x) < .01 && r[6] === nz && r[2] === 8.9 && r[10]));
+  read(0,.5);
+  assert.equal(fronts(0,0).length, 0, 'none by day');
+}
+loaded.clear();
 for (const nz of [-1,1]) {
   loaded.set('0,0', block({z:-6*nz,nz,bays:12}));
   // Overlapping copies in adjacent tiles must not create a second pool of light.

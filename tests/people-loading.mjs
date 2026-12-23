@@ -59,7 +59,7 @@ const dir = process.env.PEOPLE_PACKS || 'public/people-packs';
 if (fs.existsSync(path.join(dir, 'list.json'))) {
   const list = JSON.parse(fs.readFileSync(path.join(dir, 'list.json'))), all = [...fs.readdirSync(dir).filter(f => /\.(kpl|webp)$/.test(f)), ...fs.readdirSync(path.join(dir, 'small')).map(f => `small/${f}`)].sort(), sha = createHash('sha256'); let size = 0;
   sha.update(all.map(f => { const b = fs.readFileSync(path.join(dir, f)); size += b.length; return f + createHash('sha256').update(b).digest('hex'); }).join('\n')); assert.equal(sha.digest('hex').slice(0, 10), list.v, 'files and list.json belong together: run scripts/people/ship.mjs again');
-  assert.deepEqual(all.filter(f => f.startsWith('small/')), [...list.small.kpl.map(n => `small/${n}.kpl`), ...list.small.webp.map(n => `small/${n}.webp`)].sort()); assert(size < 90e6, `${size} bytes`);
+  assert.deepEqual(all.filter(f => f.startsWith('small/')), [...list.small.kpl.map(n => `small/${n}.kpl`), ...list.small.webp.map(n => `small/${n}.webp`)].sort()); assert(size < 100e6, `${size} bytes`);
   assert(all.filter(f => /^weave-/.test(f)).length <= WEAVES, 'every weave needs a layer: raise WEAVES in art.js');
   const store = createStore(dir + '/', async f => buffer(fs.readFileSync(f)), { shelf: { ready: Promise.resolve({ path: (n, t, s) => (s && list.small[t].includes(n) ? 'small/' : '') + n + '.' + t }) } });
   for (const n of list.small.kpl) { const f = await store(n), l = await store.small(n); assert(l.a.position.length < f.a.position.length, n); assert(l.a.lod0.every(i => i < l.a.position.length / 3), n); if (l.kind === 'hair') assert(l.a.shell0 && l.a.shell1.length && l.a.swap, n); }

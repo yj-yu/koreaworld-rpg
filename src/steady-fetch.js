@@ -34,12 +34,16 @@ async function read(url, signal, quiet) {
   } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
 }
 
-export async function steadyBuffer(url, signal, { quiet = 10000, rest = 1200 } = {}) {
-  try { return await read(url, signal, quiet); }
-  catch (e) {
-    // Not wanted any more, or the server has answered: a second request would say the same.
-    if (signal?.aborted || (e.status && e.status < 500)) throw e;
+export async function steadyBuffer(url, signal, { quiet = 10000, rest = 1200, tries = 2 } = {}) {
+  for (let i = 1; ; i++) {
+    try { return await read(url, signal, quiet); }
+    // Not wanted any more, or the server has answered: another request would say the same.
+    catch (e) { if (i >= tries || signal?.aborted || (e.status && e.status < 500)) throw e; }
+    await pause(rest * i, signal);
   }
-  await pause(rest, signal);
-  return read(url, signal, quiet);
 }
+
+// Files the start waits for. Many of them share a slow line, so each may stay silent longer and gets one more try.
+const START = { quiet: 12000, tries: 3 };
+export const startBuffer = (url, opt = START) => steadyBuffer(url, undefined, opt);
+export const startJson = async (url, opt) => JSON.parse(new TextDecoder().decode(await startBuffer(url, opt)));

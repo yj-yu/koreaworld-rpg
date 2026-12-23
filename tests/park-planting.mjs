@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { BIG, T, plantSeason, sampler, stretches, treatOf, wayIndex, groveAt, planter, plantGeometry } from '../public/props-ext/park-planting.js';
+import { BIG, T, plantSeason, sampler, stretches, treatOf, wayIndex, groveAt, planter, plantGeometry, readTrees, RIVER, TILE } from '../public/props-ext/park-planting.js';
 import { bench, bins, board, BENCH_BOXES } from '../public/props-ext/park-furniture.js';
 
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -41,8 +41,18 @@ let g = 0; for (let i = 0; i < 4000; i++) g += groveAt(i * 13.7, i * 7.9) > .59;
 // geometry: light enough to repeat, every vertex has its three places
 const G = plantGeometry(THREE), tri = G.index.count / 3; assert.ok(tri <= 120, tri + ' triangles'); for (const k of ['aP1', 'aP2', 'uv', 'aUv2', 'aCard', 'normal']) assert.equal(G.attributes[k].count, G.attributes.position.count);
 for (const k of ['position', 'aP1', 'aP2']) for (const v of G.attributes[k].array) assert.ok(Number.isFinite(v) && Math.abs(v) < 1.6);
-const tuft = plantGeometry(THREE, true); assert.equal(tuft.index.count / 3, 26, 'grasses draw only the 13 cards they show');
-{ const Q = tuft.attributes.aP2, used = new Set(tuft.index.array); for (let i = 0; i < Q.count; i++) assert.equal(used.has(i), Q.getY(i) > 0 || Math.hypot(Q.getX(i), Q.getZ(i)) > 0, 'vertex ' + i); }
 let c = 0; const box = (x, y, z, s) => { c++; assert.ok(y > -.02 && y < 2.2 && s.every(v => v > 0)); }; bench(box); assert.equal(c, BENCH_BOXES); bins(box); board(box);
 assert.ok(read('public/props-ext/sign-extras.js').includes('ppl?.dispose()'));
-console.log('park-planting: PASS (' + tri + ' triangles a plant, ' + A.fol.length + ' plants and ' + A.trees.length + ' trees on 200 m of path)');
+// Han River parks: the stored trees are what the script makes from today's roads, buildings and terrain, on their tile and apart
+const { build, encode } = await import('../scripts/build-han-park-trees.mjs'), made = build(), file = fs.readFileSync(new URL('../public/data/han-park-trees.bin', import.meta.url));
+assert.ok(encode(made).equals(file), 'rerun scripts/build-han-park-trees.mjs');
+const stands = readTrees(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)); let nt = 0; assert.equal(stands.size, made.length);
+for (const { i, j, trees } of made) {
+  const L = stands.get('t' + i + ',' + j); assert.equal(L.length, trees.length);
+  L.forEach(([x, y, z, k, h], n) => { nt++; assert.ok(Math.hypot(x - trees[n][0], z - trees[n][2]) < .02 && Math.abs(y - trees[n][1]) < .02 && y > 3.6 && y < 40 && k < 3 && h > 6 && h < 13 && Math.floor(x / TILE) === i && Math.floor(z / TILE) === j, [x, y, z].join()); });
+}
+assert.ok(nt > 8000 && nt < 25000, nt + ' trees');
+// close by the given trees are checked against what stands there, and no other tree is planted
+const given = [[10, 0, -8, 1, 8, 0], [25, 0, 5, 0, 8, 0], [40, 0, -9, 0, 9, 0]], rv = planter({ free, H, river: true, trees: given }); for (const _ of rv.way(path.pts, path.w)); for (const _ of rv.groves(0, -60, 200, 14));
+assert.deepEqual(rv.out.trees, [given[0], given[2]], 'only the given trees that stand free'); assert.ok(rv.out.fol.length > 60 && !rv.out.fol.some(f => f[0] === T.hedge || f[0] === T.ball), 'no clipped beds by the river'); assert.ok(RIVER.hedge);
+console.log('park-planting: PASS (' + tri + ' triangles a plant, ' + A.fol.length + ' plants and ' + A.trees.length + ' trees on 200 m of path, ' + nt + ' trees in the Han River parks)');

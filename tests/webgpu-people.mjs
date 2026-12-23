@@ -27,6 +27,8 @@ try {
     await page.waitForFunction('window.ready', null, { timeout: 60000 });
     if (mode === 'webgpu' && !await page.evaluate(() => api.webgpu)) return console.log('[SKIP] webgpu: no adapter');
     assert.equal(await page.evaluate(() => api.lacking()), '', mode);
+    // A module may shorten its lists for a picture, as the metro entrances do. They must be whole again when shaders were made ahead, too.
+    assert.equal(await page.evaluate(() => api.ahead()), 'begin,end', mode);
     const layers = await page.evaluate(() => api.layers());
     for (const [kind, got] of Object.entries(layers)) [[220, 40, 90], [20, 60, 200], [20, 60, 200]].forEach((want, i) => assert.ok(want.every((v, c) => Math.abs(v - got[i][c]) < 4), `${mode} ${kind} layer ${i}: ${got[i]}`));
     const shot = async name => { const a = Buffer.from(await page.evaluate(() => api.shot()), 'base64'); assert.equal(a.length, W * H * 4, mode + ' ' + name); if (save) { const ppm = Buffer.alloc(W * H * 3); for (let i = 0; i < W * H; i++) a.copy(ppm, i * 3, i * 4, i * 4 + 3); fs.writeFileSync(path.join(save, `people-${mode}-${name}.ppm`), Buffer.concat([Buffer.from(`P6 ${W} ${H} 255\n`), ppm])); } return a; };

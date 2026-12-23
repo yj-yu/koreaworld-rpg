@@ -163,7 +163,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
     let far = 7;
     ray.ray.origin.set(wall.ax + wall.rx * t + wall.nx * 3.5, y, wall.az + wall.rz * t + wall.nz * 3.5);
     ray.ray.direction.set(-wall.nx, 0, -wall.nz);
-    for (const o of models) { ray.far = far; const hit = ray.intersectObject(o, false)[0]; if (hit) far = hit.distance; yield; }
+    for (const o of models) { while (!(globalThis.__koopRest?.whole(o.geometry) ?? true)) yield; ray.far = far; const hit = ray.intersectObject(o, false)[0]; if (hit) far = hit.distance; yield; }
     return models.length && far < 7 ? 3.5 - far : 0;
   }
   // Panels of the floor signs already drawn on a wall. Their module has no list, so the larger quads of its mesh are read.

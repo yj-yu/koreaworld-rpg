@@ -1,8 +1,8 @@
 // Mirror images of the picture on wet roads and glass, cheap enough for every tier:
 //   mask     each surface writes how much of a mirror it is, with its normal and roughness, in four bytes
-//   trace    one ray per pixel of a smaller picture, only where the mask asks for it. A rough film scatters its rays,
-//            which draws lamps out into the long streaks of a wet street
-//   gather   the rays of the last frames together, moved along with the mirror image instead of the surface
+//   trace    one ray for every second pixel of a smaller picture, the other half in the next frame, only where the mask
+//            asks for it. A rough film scatters its rays, which draws lamps out into the long streaks of a wet street
+//   gather   the rays around a pixel and of the last frames together, moved along with the mirror image instead of the surface
 //   mix      back to full resolution, held apart by depth. The mask itself is never blurred
 // Rays that leave the picture or end behind something keep the sky and street that the material already shows.
 import { HalfFloatType, LinearFilter, Matrix4, RenderTarget, Vector2 } from 'three/webgpu';
@@ -42,18 +42,31 @@ export const surfaceOutput = Fn((_, builder) => {
 
 const FAR = 125; // metres a ray may travel. Beyond, it takes what the picture shows in its direction: sky and far city
 const TAME = .1; // how much a bright ray gives way to its dark neighbours. More is calmer, and dims lamps
-const LEAST = .02; // a weaker mirror is not worth a ray
+// A weaker mirror is not worth a ray, and images fade in above it. At Gangnam this spares three of five rays on a dry
+// day and one of five in rain, against a limit of .02.
+const LEAST = .055;
+
+// The trace writes half of the columns: in each row the even or the odd pixels, packed side by side.
+class Trace extends QuadPass {
+  constructor(name, scenePass, fragment, scale, wanted) { super(name, scenePass, fragment, scale); this.wanted = wanted; }
+  updateBefore(frame) { if (this.wanted()) super.updateBefore(frame); }
+  sizeOf(from) { return [Math.ceil(smaller(from.width, this.scale) / 2), smaller(from.height, this.scale)]; }
+}
+const smaller = (n, scale) => Math.max(1, Math.round(n * scale));
 
 class Gather extends QuadPass {
-  constructor(name, scenePass, make, scale) {
+  constructor(name, scenePass, make, scale, wanted) {
     super(name, scenePass, null, scale);
+    this.wanted = wanted;
     this.history = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
     this.history.texture.name = name + '.before';
     this.fresh = uniform(1);
     this.fragment = make(texture(this.history.texture), this.fresh);
   }
   updateBefore(frame) {
-    const { width, height } = this.scenePass.renderTarget, w = Math.max(1, Math.round(width * this.scale)), h = Math.max(1, Math.round(height * this.scale));
+    // What it remembers from before a break is out of date.
+    if (!this.wanted()) { this.fresh.value = 1; return; }
+    const [w, h] = this.sizeOf(this.scenePass.renderTarget);
     if (this.history.width !== w || this.history.height !== h) { this.history.setSize(w, h); this.fresh.value = 1; }
     super.updateBefore(frame);
     frame.renderer.copyTextureToTexture(this.renderTarget.texture, this.history.texture);
@@ -64,7 +77,8 @@ class Gather extends QuadPass {
 
 export function createReflections(scenePass, camera, { steps, scale }) {
   const depth = scenePass.getTextureNode('depth'), surface = scenePass.getTextureNode('surface'), image = scenePass.getTextureNode();
-  const projection = uniform(camera.projectionMatrix), phase = uniform(new Vector2()), toLast = uniform(new Matrix4()), strength = uniform(1);
+  const projection = uniform(camera.projectionMatrix), phase = uniform(new Vector2()), toLast = uniform(new Matrix4()), strength = uniform(1), room = uniform(1), odd = uniform(0);
+  const power = strength.mul(room), wanted = () => strength.value * room.value > LEAST;
   const now = new Matrix4(), last = new Matrix4();
   let known = false;
   const grow = ((FAR + .31) / .49) ** (1 / steps); // the last step ends there
@@ -78,11 +92,12 @@ export function createReflections(scenePass, camera, { steps, scale }) {
   const full = vec2(depth.size()), spotOf = (cell, small) => floor(cell.add(.5).div(small).mul(full)).clamp(vec2(0), full.sub(1));
 
   const trace = Fn(() => {
-    const small = floor(full.mul(scale).add(.5)).max(1).toVar(), cell = floor(uv().mul(small)).toVar(), spot = spotOf(cell, small).toVar();
+    const small = floor(full.mul(scale).add(.5)).max(1).toVar(), half = floor(uv().mul(vec2(small.x.div(2).ceil(), small.y))).toVar();
+    const cell = vec2(half.x.mul(2).add(half.y.add(odd).mod(2)).min(small.x.sub(1)), half.y).toVar(), spot = spotOf(cell, small).toVar();
     const s = surface.load(ivec2(spot)).toVar(), z = metres(depth.load(ivec2(spot)).r).toVar();
     // Alpha below zero: no mirror here. Zero: a mirror that saw nothing in the picture.
     const out = vec4(0, 0, 0, -1).toVar();
-    If(s.w.mul(strength).greaterThan(LEAST).and(z.lessThan(160)), () => {
+    If(s.w.mul(power).greaterThan(LEAST).and(z.lessThan(160)), () => {
       out.a.assign(0);
       const p = viewRay(spot.add(.5).div(full)).mul(z).toVar(), n = normalOf(s).toVar(), eye = normalize(p).negate().toVar();
       const noise = fract(phase.x.add(fract(cell.dot(vec2(.06711056, .00583715))).mul(52.982919))).toVar();
@@ -143,22 +158,26 @@ export function createReflections(scenePass, camera, { steps, scale }) {
     });
     return out;
   })();
-  const traced = new QuadPass('light.reflections', scenePass, trace, scale);
+  const traced = new Trace('light.reflections', scenePass, trace, scale, wanted);
 
   const gathered = new Gather('light.reflections.kept', scenePass, (history, fresh) => Fn(() => {
-    const rays = traced.getTextureNode(), small = vec2(rays.size()).toVar(), cell = floor(uv().mul(small)).toVar();
-    const own = rays.load(ivec2(cell)).toVar(), out = vec4(0, 0, 0, -1).toVar();
-    If(own.a.greaterThan(-.5), () => {
-      const spot = spotOf(cell, small).toVar(), rough = roughOf(surface.load(ivec2(spot))).toVar();
+    const rays = traced.getTextureNode(), small = floor(full.mul(scale).add(.5)).max(1).toVar(), cell = floor(uv().mul(small)).toVar();
+    const spot = spotOf(cell, small).toVar(), s = surface.load(ivec2(spot)).toVar(), z = metres(depth.load(ivec2(spot)).r).toVar(), out = vec4(0, 0, 0, -1).toVar();
+    If(s.w.mul(power).greaterThan(LEAST).and(z.lessThan(160)), () => {
+      const rough = roughOf(s).toVar();
+      // 1 where this frame sent a ray from this very pixel. Then its rays lie on the diagonals, otherwise beside it.
+      const own = cell.x.add(cell.y).add(odd).mod(2).oneMinus().toVar();
       // A clear puddle keeps its own ray, a rough film shares with its neighbours.
       const sharp = mix(float(2.2), .22, rough.smoothstep(.1, .5)).toVar();
       const sum = vec4(0).toVar(), weight = float(0).toVar(), m1 = vec4(0).toVar(), m2 = vec4(0).toVar(), count = float(0).toVar(), travel = float(0).toVar(), sure = float(0).toVar();
-      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
-        const t = (x || y ? rays.load(ivec2(cell.add(vec2(x, y)).clamp(vec2(0), small.sub(1)))) : own).toVar();
-        const there = t.a.greaterThan(-.5).select(float(1), float(0)).toVar(), code = t.a.max(0).toVar();
+      for (const [x, y, beside] of [[0, 0, null], [-1, -1, [-1, 0]], [1, -1, [0, -1]], [-1, 1, [0, 1]], [1, 1, [1, 0]]]) {
+        const tap = (beside ? cell.add(mix(vec2(...beside), vec2(x, y), own)) : cell).toVar();
+        const t = rays.load(ivec2(floor(tap.x.div(2)), tap.y)).toVar();
+        const inside = tap.greaterThanEqual(0).all().and(tap.lessThan(small).all());
+        const there = t.a.greaterThan(-.5).and(inside).select(beside ? float(1) : own, float(0)).toVar(), code = t.a.max(0).toVar();
         const c = floor(code.div(64)).div(15).toVar(), v = vec4(t.rgb.mul(c), c).toVar();
         // Lamps are thousands of times brighter than the road. One ray that found one must not light a whole patch.
-        const w = exp(sharp.mul(-(x * x + y * y))).mul(there).div(luminance(t.rgb).mul(TAME).add(1)).toVar();
+        const w = exp(sharp.mul(beside ? own.add(1).negate() : 0)).mul(there).div(luminance(t.rgb).mul(TAME).add(1)).toVar();
         sum.addAssign(v.mul(w)); weight.addAssign(w);
         const tame = v.div(luminance(v.rgb).mul(TAME).add(1)).toVar();
         m1.addAssign(tame.mul(there)); m2.addAssign(tame.mul(tame).mul(there)); count.addAssign(there);
@@ -166,24 +185,26 @@ export function createReflections(scenePass, camera, { steps, scale }) {
       }
       const fresco = sum.div(weight.max(1e-5)).toVar();
       // The image in a mirror lies behind it, as far as the ray went. That point tells where it was a frame ago.
-      const eye = viewRay(spot.add(.5).div(full)).toVar(), z = metres(depth.load(ivec2(spot)).r);
+      const eye = viewRay(spot.add(.5).div(full)).toVar();
       const behind = eye.mul(z).add(normalize(eye).mul(travel.div(sure.max(.001)).mul(rough.smoothstep(.2, .6).oneMinus())));
       const clip = toLast.mul(vec4(behind, 1)).toVar(), was = clip.xy.div(clip.w).mul(vec2(.5, -.5)).add(.5).toVar();
       const inside = was.greaterThan(0).all().and(was.lessThan(1).all()).and(clip.w.greaterThan(0)).and(fresh.lessThan(.5));
       const past = history.sample(was).toVar();
       const mean = m1.div(count.max(1)).toVar(), spread = m2.div(count.max(1)).sub(mean.mul(mean)).max(0).sqrt().mul(1.4).add(.004);
       const tame = v => v.div(luminance(v.rgb).mul(TAME).add(1)), wild = v => v.div(luminance(v.rgb).mul(TAME).oneMinus().max(.02));
-      const kept = clampBetween(tame(past).toVar(), mean.sub(spread), mean.add(spread));
+      // No ray near it this time, at the rim of a mirror: what it knew stays.
+      const none = count.lessThan(.5), kept = none.select(tame(past), clampBetween(tame(past).toVar(), mean.sub(spread), mean.add(spread)));
       // A clear mirror has little noise to average, so what moves in it may be replaced quickly.
-      const share = inside.and(past.a.greaterThanEqual(0)).select(mix(float(.3), .09, rough.smoothstep(.05, .25)), float(1));
+      // Neighbours alone say less than a ray of its own.
+      const share = inside.and(past.a.greaterThanEqual(0)).select(mix(float(.3), .09, rough.smoothstep(.05, .25)).mul(mix(.5, 1, own)).mul(count.min(1)), float(1)).toVar();
       out.assign(wild(mix(kept, tame(fresco), share)).max(0));
     });
     return out;
-  })(), scale);
+  })(), scale, wanted);
 
   const mixed = Fn(() => {
     const at = uv().toVar(), c = image.sample(at).toVar(), mask = surface.sample(at).w.toVar();
-    If(mask.mul(strength).greaterThan(LEAST), () => {
+    If(mask.mul(power).greaterThan(LEAST), () => {
       const kept = gathered.getTextureNode(), small = vec2(kept.size()).toVar(), z = distanceAt(at).toVar();
       const p = at.mul(small).sub(.5).toVar(), cell = floor(p).toVar(), f = fract(p).toVar();
       const sum = vec4(0).toVar(), weight = float(0).toVar();
@@ -196,7 +217,7 @@ export function createReflections(scenePass, camera, { steps, scale }) {
       }
       sum.divAssign(weight.max(1e-4));
       const sure = sum.a.clamp(0, 1).mul(weight.mul(20).min(1)).toVar();
-      c.rgb.assign(mix(c.rgb, sum.rgb.div(sum.a.max(.001)), sure.mul(mask).mul(.92)));
+      c.rgb.assign(mix(c.rgb, sum.rgb.div(sum.a.max(.001)), sure.mul(mask).mul(mask.smoothstep(LEAST, LEAST * 1.6)).mul(room).mul(.92)));
     });
     return c;
   })();
@@ -204,10 +225,13 @@ export function createReflections(scenePass, camera, { steps, scale }) {
   return {
     texture: pass.getTextureNode(), traced, gathered,
     strength, // 0 skips the work, to compare pictures and speed
+    room, // the same for a device that cannot hold its rhythm, faded by the pipeline
     // Before each picture, while the camera stands without its jitter.
     next() {
       // Two numbers that fill a square evenly, frame after frame.
-      phase.value.set((phase.value.x + .754877666) % 1, (phase.value.y + .569840291) % 1);
+      // A pixel has its turn every second frame, so a pair of frames shares them.
+      odd.value = 1 - odd.value;
+      if (odd.value) phase.value.set((phase.value.x + .754877666) % 1, (phase.value.y + .569840291) % 1);
       now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       toLast.value.copy(known ? last : now).multiply(camera.matrixWorld);
       last.copy(now); known = true;

@@ -85,16 +85,27 @@ if (typeof WorkerGlobalScope === 'function' && globalThis instanceof WorkerGloba
 
 // { run(job, ...args), close() }
 export function treeWork() {
-  let worker = null, next = 0;
+  let worker = null, next = 0, nap = 0, book = null, can = typeof Worker === 'function' && typeof OffscreenCanvas === 'function';
   const open = new Map();
-  if (typeof Worker === 'function' && typeof OffscreenCanvas === 'function') try {
-    worker = new Worker(new URL('./street-tree-work.js', import.meta.url), { type: 'module' });
-    worker.onmessage = ({ data: [id, v, error] }) => { const [ok, fail] = open.get(id); open.delete(id); error ? fail(Error(error)) : ok(v); };
+  const send = (job, ...args) => new Promise((ok, fail) => { open.set(++next, [ok, fail]); worker.postMessage([next, job, ...args]); });
+  // The trees grow in the first minute and again only when the season turns, so the worker leaves after 10 s without a job.
+  const rest = () => { if (!open.size) { worker?.terminate(); worker = null; } };
+  const start = () => {
+    try { worker = new Worker(new URL('./street-tree-work.js', import.meta.url), { type: 'module' }); } catch { can = false; return; }
+    worker.onmessage = ({ data: [id, v, error] }) => {
+      const [ok, fail] = open.get(id); open.delete(id); error ? fail(Error(error)) : ok(v);
+      if (!open.size) { clearTimeout(nap); nap = setTimeout(rest, 1e4); nap.unref?.(); }
+    };
     worker.onerror = () => { for (const [, fail] of open.values()) fail(Error('street tree worker')); open.clear(); };
-  } catch { worker = null; }
+  };
+  if (can) start();
   return {
-    run: (job, ...args) => worker ? new Promise((ok, fail) => { open.set(++next, [ok, fail]); worker.postMessage([next, job, ...args]); })
-      : Promise.resolve().then(() => JOBS[job](...args)),
-    close() { worker?.terminate(); worker = null; open.clear(); },
+    run(job, ...args) {
+      const here = () => can ? send(job, ...args) : JOBS[job](...args);
+      if (can && !worker) { start(); book &&= [can ? send('open', ...book[1]) : JOBS.open(...book[1]), book[1]]; } // a new worker reads the trees again
+      if (job === 'open') { const heads = Promise.resolve().then(here); book = [heads, args]; return heads; }
+      return (job === 'grow' && book ? book[0] : Promise.resolve()).then(here);
+    },
+    close() { can = false; clearTimeout(nap); worker?.terminate(); worker = null; open.clear(); },
   };
 }

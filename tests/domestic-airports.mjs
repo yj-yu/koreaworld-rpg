@@ -4,6 +4,7 @@ import * as T from '../src/three-ns.js';
 import { gunzipSync } from 'node:zlib';
 import { decode } from '../public/app-ext/craft-pack.js';
 import { cabinLength, rows, rowAt, seats, aisle, cabinInterior } from '../public/airports/cabin.js';
+import { seatPlan, targetSeat } from '../public/airports/seats.js';
 import { parkedJets } from '../public/airports/stands.js';
 import { airports, local, distance, grade, lineup, pavementLevel, point } from '../public/airports/layout.js';
 import { airTree, clearBuildings, outsidePavement } from '../public/airports/clearance.js';
@@ -14,6 +15,42 @@ import { terminalSlot, schedule,departure,opens,closes,period,itinerary } from '
 import { buildAirport } from '../public/airports/render.js';
 import { placeVehicle } from '../src/fleet/boarding.js';
 import { encodeTerrainTile, decodeTerrainTile } from '../src/chunk-format.js';
+
+// Cabin coordinates and seats are shared by the boarding and flight views.
+{
+  const peers=new Map(), room='jet1';
+  const crew=aircrew(()=>{},peers,'b');
+  const plan=seatPlan({airCrew:crew},room,{at:100},{now:()=>96000});
+  const byLabel=label=>seats.find(s=>s.label===label);
+  const left=byLabel('16C'),right=byLabel('16D');
+  assert.equal(targetSeat(0,left.z,.9,plan),left);
+  assert.equal(targetSeat(0,left.z,-.9,plan),right);
+  assert.equal(targetSeat(0,0,0,plan),undefined);
+  assert.equal(new Set(seats.map(s=>s.label)).size,130);
+  const first={id:'a',has:true,room,tx:seats.indexOf(left)+1,tz:-4};
+  plan.dock({place(){},dispose(){}});
+  assert.ok(plan.choose(left));
+  peers.set('a',first);
+  plan.refresh();
+  assert.equal(plan.mine,null,'simultaneous selection has a stable winner');
+  assert.ok(plan.busy(left)&&!plan.choose(left));
+  assert.equal(targetSeat(.15,left.z,0,plan).label,'16B');
+  plan.depart(left);
+  assert.notEqual(plan.mine,left);
+  assert.equal(plan.peer(first),left);
+  first.room='jet2';
+  plan.refresh();
+  assert.ok(!plan.busy(left)&&!plan.peer(first));
+  assert.ok(plan.choose(left));
+  peers.set('c',{id:'c',has:true,flight:room,attitude:{seat:first.tx}});
+  plan.refresh();
+  assert.ok(plan.mine&&plan.mine!==left,'resolve an airborne conflict without unseating a belted passenger');
+  peers.clear();
+  plan.refresh();
+  assert.ok(plan.choose(left),'disconnected peers release their seat');
+  plan.release();
+  assert.equal(plan.net.x,0);
+}
 
 const { heroLandmarks } = JSON.parse(readFileSync('public/data/world-static.json'));
 const searchRows = airportRows();
@@ -205,12 +242,23 @@ function checkGate(a,model,s) {
   assert.ok(s.cabin.visible && coll.extra.includes(s.hull));
   st.mode='walk';
   enter();
+  st.camYaw=t.ry+Math.PI+.8;
   move(0,-rowAt(rows-1));
+  const ground=st.airCabin;
+  assert.ok(ground.act());
+  assert.equal(ground.mine.label,'24C');
+  assert.ok(ground.act()&&!ground.mine);
+  move(0,0);
+  assert.ok(!ground.act(seats[0]),'cannot choose a distant row');
+  assert.ok(ground.act(seats.find(s=>s.label==='24A')));
+  assert.ok(gate.cabin(st)&&ground.mine.label==='24A');
   atTime(period+departure-1);move(0,0);
   assert.ok(!st.airRide);
   atTime(period+departure);move(0,0);
   assert.ok(st.airRide,'departure without pressing F');
   const trip=st.airRide;
+  assert.equal(trip.seats.mine.label,'24A','departure keeps the exact window seat');
+  assert.equal(st.airCabin,null);
   assert.notEqual(trip.run.dest,a);
   const dest=trip.run.dest, v=new T.Vector3();
   const target=buildAirport(T,scene,coll,dest,{now:()=>ms});

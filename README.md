@@ -59,13 +59,12 @@ Open source leaderboard, 2026-12-23. Points come only from merged work; see [how
 
 | # | Who | Share | Points | This week | Recognition |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 74.3% | 3022.8 | 1215.6 | Pillar |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 12.3% | 502.0 | 450.6 | Pillar |
-| 3 | [eetaekim](https://github.com/eetaekim) | 10.0% | 407.7 | 242.3 | Core contributor |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 74.5% | 3022.8 | 1215.6 | Pillar |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 12.4% | 502.0 | 450.6 | Pillar |
+| 3 | [eetaekim](https://github.com/eetaekim) | 10.1% | 407.9 | 242.5 | Core contributor |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.2% | 90.9 | 58.4 | Thanks list |
 | 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.6% | 24.2 | 24.2 | Thanks list |
-| 6 | Codex | 0.3% | 10.2 | 10.2 | Thanks list |
-| 7 | yj-yu | 0.2% | 8.3 | 8.3 |  |
+| 6 | yj-yu | 0.2% | 8.3 | 8.3 |  |
 <!-- credits:top:end -->
 
 | Way | Good for | What you do |
@@ -186,13 +185,12 @@ npm run dev            # http://localhost:5199
 
 | # | 누구 | 비율 | 점수 | 이번 주 | 인정 |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 74.3% | 3022.8 | 1215.6 | 기둥 |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 12.3% | 502.0 | 450.6 | 기둥 |
-| 3 | [eetaekim](https://github.com/eetaekim) | 10.0% | 407.7 | 242.3 | 핵심 기여자 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 74.5% | 3022.8 | 1215.6 | 기둥 |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 12.4% | 502.0 | 450.6 | 기둥 |
+| 3 | [eetaekim](https://github.com/eetaekim) | 10.1% | 407.9 | 242.5 | 핵심 기여자 |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.2% | 90.9 | 58.4 | 감사 명단 |
 | 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.6% | 24.2 | 24.2 | 감사 명단 |
-| 6 | Codex | 0.3% | 10.2 | 10.2 | 감사 명단 |
-| 7 | yj-yu | 0.2% | 8.3 | 8.3 |  |
+| 6 | yj-yu | 0.2% | 8.3 | 8.3 |  |
 <!-- credits:top:end -->
 
 | 방법 | 이런 분께 | 하는 일 |

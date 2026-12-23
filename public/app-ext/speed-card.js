@@ -68,15 +68,22 @@ export function speedCard(W = window) {
 #speed-card button:active{background:rgba(51,65,85,.95)}
 #speed-card .box[hidden]{display:none}#speed-card .box{margin-bottom:4px;padding:10px;border-radius:12px;background:rgba(15,23,42,.92);width:min(320px,88vw);box-sizing:border-box;text-align:left;font-weight:500}
 #speed-card table{width:100%;border-collapse:collapse;margin:6px 0;font-variant-numeric:tabular-nums}#speed-card td{padding:2px 0}#speed-card td+td{text-align:right}
-#speed-card .go,#speed-card .send{width:100%;min-height:40px;background:#2563eb;margin-top:6px}#speed-card .send{background:#15803d}#speed-card pre{margin:6px 0 0;max-height:30vh;overflow:auto;white-space:pre-wrap;user-select:text;-webkit-user-select:text;font:11px/1.4 ui-monospace,monospace}</style><button type="button" class="chip" aria-expanded="false"></button><div class="box" hidden></div>`;
+#speed-card .go,#speed-card .send,#speed-card .mirror{width:100%;min-height:40px;background:#2563eb;margin-top:6px}#speed-card .send{background:#15803d}#speed-card .mirror{background:#334155}#speed-card pre{margin:6px 0 0;max-height:30vh;overflow:auto;white-space:pre-wrap;user-select:text;-webkit-user-select:text;font:11px/1.4 ui-monospace,monospace}</style><button type="button" class="chip" aria-expanded="false"></button><div class="box" hidden></div>`;
   const chip = root.querySelector('.chip'), box = root.querySelector('.box');
   const n = v => v == null || !Number.isFinite(v) ? '-' : v < 10 ? v.toFixed(1) : String(Math.round(v));
   const row = (label, ...cells) => `<tr><td>${label}</td>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+  // 비침은 셰이더부터 달라서 페이지를 다시 열어야 바뀐다. 자리는 저장 기록이 지킨다.
+  const mirrored = () => new URLSearchParams(W.location.search).get('mirror') === '1';
+  function mirror() {
+    const q = new URLSearchParams(W.location.search);
+    if (mirrored()) q.delete('mirror'); else q.set('mirror', '1');
+    W.location.search = q;
+  }
   const both = f => [f(results.now), f(results.new)].map(v => n(v) + ' ms');
   // 화면 조건: 같은 숫자라도 더 작은 화면으로 잰 것이면 뜻이 다르다
   const about = () => {
     const canvas = D.getElementById('c'), picture = R()?.picture, info = R()?.backend?.device?.adapterInfo;
-    return [canvas && `${canvas.width} x ${canvas.height}`, picture?.scale && `${Math.round(picture.scale * 100)}%`, picture?.tier || G()?.env?.quality, info && [info.vendor, info.architecture].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    return [canvas && `${canvas.width} x ${canvas.height}`, picture?.scale && `${Math.round(picture.scale * 100)}%`, picture?.tier || G()?.env?.quality, picture && mirrored() && 'mirror=1', info && [info.vendor, info.architecture].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   };
   const pixels = () => { const canvas = D.getElementById('c'); return canvas ? canvas.width * canvas.height * (R()?.picture?.scale || 1) ** 2 : 0; };
   const text = () => report(results, { note, reason, device: `${W.navigator.userAgent}, ${W.screen?.width} x ${W.screen?.height} @${W.devicePixelRatio}` }, tr);
@@ -97,12 +104,12 @@ export function speedCard(W = window) {
     const scale = R()?.picture?.scale, table = results?.now?.drive && results?.new?.drive
       ? row('', '지금 게임', '새 그래픽') + row('서 있을 때 평균', ...both(r => r.still.ms)) + row('이동할 때 평균', ...both(r => r.drive.ms)) + row('이동할 때 느린 1%', ...both(r => r.drive.slow)) + row('가장 길게 멈춤', ...both(r => Math.max(r.still.longest, r.drive.longest))) + row('프로세서가 쓴 시간', ...both(r => r.drive.work))
       : row('그래픽', R() ? '새 그래픽 (WebGPU)' : '지금 게임 (WebGL)') + (s ? row('한 장면 평균', n(s.ms) + ' ms') + row('느린 1%', n(s.slow) + ' ms') + row('가장 길게 멈춤', n(s.longest) + ' ms') + row('프로세서가 쓴 시간', n(s.work) + ' ms') : '') + row('화면 크기', size + (scale ? ` (${Math.round(scale * 100)}%)` : ''));
-    box.innerHTML = `${line ? `<b>${tr(line.replace('{0}', number))}</b>` : ''}${more ? `<div>${tr(more[0].replace('{0}', more[1]))}</div>` : ''}${note ? `<div>${note}</div>` : ''}<table>${table}</table>${results ? `<button type="button" class="send">결과 보내기</button>${sent ? `<div>${sent}</div>` : ''}${byHand ? '<pre translate="no"></pre>' : ''}` : ''}${busy ? '' : '<button type="button" class="go">지금 게임과 비교하기 (약 1분)</button><div style="opacity:.75;margin-top:6px">강남대로로 옮겨 재고, 끝나면 있던 자리로 돌아옵니다. 숫자가 작을수록 부드럽습니다.</div>'}`;
+    box.innerHTML = `${line ? `<b>${tr(line.replace('{0}', number))}</b>` : ''}${more ? `<div>${tr(more[0].replace('{0}', more[1]))}</div>` : ''}${note ? `<div>${note}</div>` : ''}<table>${table}</table>${results ? `<button type="button" class="send">결과 보내기</button>${sent ? `<div>${sent}</div>` : ''}${byHand ? '<pre translate="no"></pre>' : ''}` : ''}${busy || !R() ? '' : `<button type="button" class="mirror" aria-pressed="${mirrored()}">${mirrored() ? '젖은 길과 유리의 비침 끄기' : '젖은 길과 유리의 비침 켜기'}</button><div style="opacity:.75;margin-top:2px">페이지를 다시 엽니다. 켜면 조금 느려질 수 있습니다.</div>`}${busy ? '' : '<button type="button" class="go">지금 게임과 비교하기 (약 1분)</button><div style="opacity:.75;margin-top:6px">강남대로로 옮겨 재고, 끝나면 있던 자리로 돌아옵니다. 숫자가 작을수록 부드럽습니다.</div>'}`;
     const pre = box.querySelector('pre');
     if (pre) pre.textContent = text();
   }
   chip.onclick = () => { open = !open; box.hidden = !open; chip.setAttribute('aria-expanded', open); paint(); };
-  box.onclick = e => { if (e.target.closest('.go')) start(); else if (e.target.closest('.send')) send(); };
+  box.onclick = e => { if (e.target.closest('.go')) start(); else if (e.target.closest('.send')) send(); else if (e.target.closest('.mirror')) mirror(); };
   const frame = now => {
     // 다른 탭에 가려졌던 동안은 세지 않는다
     if (last && now - last < 5000 && !D.hidden) { gaps.push(now - last); work.push(G()?.workMs || 0); if (!sampling && gaps.length > 240) { gaps.shift(); work.shift(); } }

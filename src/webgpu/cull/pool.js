@@ -1,7 +1,8 @@
 // Cluster store: the static ground and buildings, culled and drawn by the GPU.
 //
 // It answers the same calls as src/shell-pool.js, so the streamer does not know which one it has:
-//   prepare(name, material, receiveShadow, castShadow, pack, proxy, sliced)  generator, returns a handle or null
+//   prepare(name, material, receiveShadow, castShadow, pack, proxy, sliced, spare, shared)  generator, returns a handle or null
+//     spare: the pack's arrays to empty after the upload. shared: the facade parts read the pack too (src/spent.js)
 //   stage(handles, tx, tz, tileSize, ready)   hold handles back until all of them are uploaded
 //   recolor(handle, colors), free(handle), prime(renderer, camera), advance(renderer, camera), pending
 // createClusterPool returns null on the WebGL 2 backend. The streamer then draws one mesh per
@@ -21,6 +22,7 @@
 // this frame's camera, the texture is folded into a farthest-depth pyramid, then all clusters are tested
 // against it. Because the depth belongs to the same camera pose as the picture, a quick turn or a step
 // around a corner cannot make anything pop. Shadow cameras use the same path without the depth test.
+import { spent, whole, onCard } from '../../spent.js';
 import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, Mesh, Sphere, Vector3 } from 'three/webgpu';
 import { CullGPU } from './gpu.js';
 import { regroup, split } from '../../clusters.js';
@@ -160,26 +162,26 @@ export function createClusterPool(root, scene, present, fast, horizon, renderer 
   }
   const none = { index: new BufferAttribute(new Uint32Array(3), 1), args: new IndirectStorageBufferAttribute(new Uint32Array(5), 5) };
 
-  function* prepare(name, material, _, cast, pack, proxy, sliced) {
+  function* prepare(name, material, _, cast, pack, proxy, sliced, spare = null, shared = false) {
     // The game keeps far tiles out of the sun shadow. Here the shadow ends by itself at its widest box, and one kind of
     // tile means one shader and one draw instead of two. The shaders of roads and walls are the largest of all.
     const receive = true;
     const { pos, idx, offset, margin = 0 } = pack;
     if (!pos?.length || !idx?.length) return null;
-    const streams = ATTRIBUTES.filter(a => pack[a[1]]).map(([name, key, itemSize]) => ({ name, itemSize, array: pack[key], normalized: false }));
+    const streams = ATTRIBUTES.filter(a => pack[a[1]]).map(([name, key, itemSize]) => ({ name, itemSize, array: pack[key], normalized: false, mine: !!spare?.includes(key) && whole(pack[key]) }));
     for (const [name, a] of Object.entries(pack.attributes || {})) streams.push({ name, itemSize: a.itemSize, array: a.array, normalized: !!a.normalized });
     // WebGPU copies whole 4 byte words. Leave odd layouts to an ordinary mesh.
     if (streams.some(s => s.array.BYTES_PER_ELEMENT * s.itemSize % 4)) return null;
     for (const s of streams) s.type = s.array.constructor;
-    if (offset) { const moved = streams[0].array = new Float32Array(pos); for (let i = 0; i < moved.length; i++) moved[i] += offset[i % 3]; }
-    const vertices = pos.length / 3, indices = idx.length, world = streams[0].array;
+    if (offset) { const moved = streams[0].array = new Float32Array(pos); streams[0].mine = true; for (let i = 0; i < moved.length; i++) moved[i] += offset[i % 3]; if (spare?.includes('pos') && whole(pos)) spent(pos); }
+    const world = streams[0].array, vertices = world.length / 3, indices = idx.length;
     let order = idx instanceof Uint32Array ? idx : new Uint32Array(idx);
     if (name === 'terrain' || name === 'plaza') order = yield* regroup(world, order, sliced);
     const { n, data } = yield* split(world, order, OCCLUDES[name]?.(pack), sliced);
 
     const key = name + material.uuid + streams.map(s => s.name + s.type.name + s.itemSize);
     let pool = pools.get(key), page, vs, is, cs;
-    if (!pool) pools.set(key, pool = { name, material, receive, streams: streams.map(({ array, ...s }) => s), pages: [] });
+    if (!pool) pools.set(key, pool = { name, material, receive, streams: streams.map(({ array, mine, ...s }) => s), pages: [] });
     for (const p of pool.pages) {
       if (!p.rangeFree.length || (vs = take(p.vertexFree, vertices)) < 0) continue;
       if ((is = take(p.indexFree, indices)) >= 0) {
@@ -202,8 +204,11 @@ export function createClusterPool(root, scene, present, fast, horizon, renderer 
     }
     page.clusterTop = Math.max(page.clusterTop, cs + n);
     const handle = { page, id, vs, nv: vertices, is, ni: indices, cs, nc: n, cast: !!cast, vis: proxy, state: 0, ok: undefined };
-    handle.q = streams.map(s => [s.name, vs * s.itemSize * s.array.BYTES_PER_ELEMENT, s.array]);
-    handle.q.push(['index', is * 4, order], ['clusters', cs * 32, data]);
+    handle.q = streams.map(s => [s.name, vs * s.itemSize * s.array.BYTES_PER_ELEMENT, s.array, s.mine]);
+    const ours = !!spare?.includes('idx') && whole(idx);
+    handle.q.push(['index', is * 4, order, order !== idx || ours], ['clusters', cs * 32, data, true]);
+    if (order !== idx && ours) spent(idx);
+    if (shared) handle.pack = pack;
     page.ranges.add(handle); pending.add(handle);
     return handle;
   }
@@ -264,10 +269,12 @@ export function createClusterPool(root, scene, present, fast, horizon, renderer 
           break;
         }
         device.queue.writeBuffer(buffer, at, data); sent += data.byteLength;
+        if (job[3]) spent(data);
         q.shift();
       }
       if (!q.length) {
         pending.delete(r); r.q = null;
+        if (r.pack) { onCard(r.pack); r.pack = null; }
         const b = r.batch; r.batch = null;
         if (b) { if (!--b.left) { ready.push(b.ready); revealed++; } }
         else if (r.ok !== 0) r.ok = 1;
@@ -296,6 +303,7 @@ export function createClusterPool(root, scene, present, fast, horizon, renderer 
 
   // Sun shadow passes call only this, see light/sun-cascades.js.
   scene.onShadowView = (r, s, camera, target) => { if (pages.length) gpu.cull(camera, pages, { shadow: true, revision, target, options }); };
+  scene.onShadowView.revision = () => revision;
   const before = scene.onBeforeRender;
   scene.onBeforeRender = function (r, s, camera, target, ...rest) {
     const shadow = !!s.overrideMaterial?.isShadowPassMaterial;

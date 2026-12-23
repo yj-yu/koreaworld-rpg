@@ -151,7 +151,7 @@ function updateAircraft(mesh, id, c, keys, dt, heightAt, clampWorld, velVec, col
   const py = c.pos.y, air = py > g + .35, tilt = -(c.roll || 0);
   settle(c, dt, air);
   const hit = contacts.move(c, id, dt, tilt, g);
-  if (hit) c.onHit?.(hit.closing, -hit.nx, -hit.nz);
+  if (hit) { c.struck = hit.b; c.onHit?.(hit.closing, -hit.nx, -hit.nz); }
   // 지붕과 갑판을 뚫고 지나가지 않도록 내려가기 전 높이에서 바닥을 찾는다
   const g1 = heightAt(c.pos.x, c.pos.z);
   c.pos.y += c.vy * dt;

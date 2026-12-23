@@ -180,6 +180,16 @@ Approach a pale stone bench by a path outside the station to sit. Move to stand 
 
 Two green taxis and a white checker cab flank the station entrance. The detailed station file includes all three cars. They are parked scenery with no hail or ride service. The path to the central steps stays open.
 
+### 침촌리 철길건널목 / Chimchon-ri Railway Crossing
+
+**침촌리 철길건널목**을 검색하면 황주군 침촌청년역에서 남서쪽으로 약 400 m 떨어진 건널목 앞 보도에 도착합니다. 길 건너 흰 건널목 초소 옆에서 붉은 경보등이 켜지고 줄무늬 차단봉이 내려오면 보도에서 기다리세요. 열차가 어느 쪽에서 오든 마지막 객차가 건널목을 지나면 차단봉이 올라갑니다. 초소 옆 계단 네 단을 올라 문 앞까지 가 볼 수 있습니다. 밤에는 창 안으로 전등이 보입니다. 실제 운행 시각과는 관계가 없습니다. [위치와 복원 근거](NORTH_PHOTOS.md#chimchon-crossing)
+
+Search for **Chimchon-ri Railway Crossing** to reach the pavement about 400 m southwest of Chimchon Chongnyon station in Hwangju County. Look across the road for the white gatehouse. Wait on the pavement while the red lamps flash and the striped arms lower. Trains can approach from either direction. The arms rise once the last carriage has cleared the crossing. Climb the four steps to the gatehouse door. After dark, look for the light in the windows. Trains follow game time. [Location and reconstruction notes](NORTH_PHOTOS.md#chimchon-crossing)
+
+철길 양쪽으로 논두렁 사이에 좁은 농수로가 이어집니다. 초소 맞은편에서 길을 따라 북서쪽으로 걸어가면 수로를 가로지르는 작은 널다리가 보입니다. 여름에는 푸른 잎이, 가을에는 누런 이삭이 돋보입니다. 농수로 위치는 공개 지도를 따랐고 논의 경계와 작물, 널다리는 추정했습니다.
+
+Look for the narrow canals between the fields on either side of the railway. Follow the road northwest from the pavement opposite the gatehouse to find a small plank crossing. Green leaves in summer give way to golden heads in autumn. Canal paths follow the map. The plot boundaries, crops and planks are estimates.
+
 ### 평양역 승강장과 전기기관차 / Platforms and electric trains
 
 **평양역**을 검색해 시계탑 건물을 옆으로 돌아가면 철골 지붕이 보인다. 마당에서 넓은 다섯 계단을 오르면 [평의선 옆 승강장](NORTH_PHOTOS.md#rail-fleet)에 닿는다. 가까운 정차 지점에서 시작하면 하늘색과 짙은 녹색의 전기기관차 뒤에 객차 네 량이 서 있다. 32초 뒤 출발하고 빈 화차와 짐을 실은 화차 여섯 량을 단 열차가 반대편에서 온다. 이 열차는 거리 풍경용이다. 승차 기능은 없다. 객차 수와 순서, 정차 시간, 운행 방향은 연출이다.
@@ -598,7 +608,7 @@ python scripts/north/verify-gallery.py http://127.0.0.1:4173/
 | [Copernicus DEM GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) | 지표면 높이의 재투영, 평활화 / reprojected and filtered surface elevations | Copernicus DEM licence, see below |
 | [ESA WorldCover 2021 v200](https://doi.org/10.5281/zenodo.7254221) | 토지 피복 재분류 / reclassified land cover | © ESA WorldCover project 2021, CC BY 4.0. Contains modified Copernicus Sentinel data (2021) |
 | [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) | 평양 51SYD, 수목과 지붕 색 및 그림자 추정 / vegetation, roof colour and shadow evidence in Pyongyang | Contains modified Copernicus Sentinel data (2025, 2026). 2025-09-21 S2C and 2026-05-14 S2B |
-| [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) | 지붕색과 원산만 수면 확인 / Regional roof samples and Wonsan Bay water check | Contains modified Copernicus Sentinel data (2025, 2026). 23 scenes at 51SXC, 51SXD, 51SYB, 51SYC, 51SYD, 51TXE, 51TYE, 52SBH, 52SBJ, 52SCH, 52SCJ, 52TBL, 52TCK, 52TCL, 52TDK, 52TDL, 52TDM, 52TEL, 52TEM, 52TEN, 52TFM. [촬영일과 원본 / Dates and sources](../scripts/north/sources.json) |
+| [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) | 지붕색, 원산만 수면과 침촌리 농경지 확인 / Regional roof colours, Wonsan Bay water and Chimchon fields | Contains modified Copernicus Sentinel data (2025, 2026). 23 scenes at 51SXC, 51SXD, 51SYB, 51SYC, 51SYD, 51TXE, 51TYE, 52SBH, 52SBJ, 52SCH, 52SCJ, 52TBL, 52TCK, 52TCL, 52TDK, 52TDL, 52TDM, 52TEL, 52TEM, 52TEN, 52TFM. [촬영일과 원본 / Dates and sources](../scripts/north/sources.json) |
 | [Building height of Asia in 3D-GloBFP](https://doi.org/10.5281/zenodo.12674244) | 건물 높이 추정치 / building height estimates | Yangzi Che et al. (2024), CC BY 4.0 |
 
 > produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA&#59; all rights reserved.

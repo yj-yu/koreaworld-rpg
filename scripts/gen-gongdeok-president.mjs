@@ -24,6 +24,7 @@ const pair=[
     key:'673f216417b35ad33a9dc63fd24e6efccb94834089189074f7cba3182559aa13'},
   {unit:102,x:-2394,z:2375,addPin:true,
     flags:4,index:214,kind:3,previous:114.80000000000001,axis:[28.45,-11.22],
+    signMountCm:{15:[6,0]},
     door:8,key:'bd20cc536c8943fd9e44f140f876c1c9157e1298f3e23b0d0a2b2ea227cb6ac9'},
 ];
 const ry=14.4*Math.PI/180,c=Math.cos(ry),s=Math.sin(ry);

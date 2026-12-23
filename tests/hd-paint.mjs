@@ -379,6 +379,18 @@ await self.onmessage({ data:{ ...world, sm:new URL('../public/structs/road-struc
 }
 const express=build(0,{lanes:[[103,110,103,130,503,212]],bumps:[[100,105,0,1,5,1.5]]},0);
 assert.ok(express.detail.includes(4) && !express.detail.includes(5),'surface expressway lane, no hump');
+// Every thin line says how far its edge lies off the middle, or the shader could not keep it from twinkling in flight.
+{
+  let thin=0;
+  for(let i=0;i<express.detail.length;i++)if(express.detail[i]===4 && express.norm[3*i+1]<.995) {
+    const n=[...express.norm.subarray(3*i,3*i+3)].map(v=>Math.trunc(v*32767)/32767); // as the card keeps it (src/shell-pool.js)
+    const off=(n[1]-.98)*10,x=n[0]*250,z=n[2]*250;
+    assert.ok(Math.abs(Math.hypot(x,z)-1)<.03 && Math.abs(Math.abs(off)-.08)<.006,'Line edge '+off);
+    assert.ok(Math.abs(express.pos[3*i]-off*x-103)<.02,'Line middle '+express.pos[3*i]);
+    thin++;
+  }
+  assert.ok(thin>3,'Thin lines carry their side');
+}
 const deckZone=build();
 const blocked=applyHdPaint(deckZone,{lanes:[[103,110,103,130,503,212]]},deckZone.detail.length,
   [{x0:70,x1b:140,z0:70,z1b:160,x1:75,z1:120,ux:1,uz:0,w:20,sA:0,sB:55}]);

@@ -2,21 +2,20 @@
 // geometry as the browser. Use the authored material ID on each triangle.
 // Added hardware is illustrative. It has no collider, stop ID or capacity.
 import { Document,NodeIO } from '@gltf-transform/core';
-import { BoxGeometry,CylinderGeometry } from 'three';
+import { BoxGeometry } from 'three';
 import { buildShelterGeometry } from '../../../src/props/bus-stops.js';
 import { colorPart } from '../../../src/props/streetlights.js';
 import { shelterPaint } from './shelter-paint.mjs';
 
 export const shelterId='fixtures/bus-canopy';
-const labels=['structure','glazing','strip','display','header','poster','roundel','bench','pole'];
-const glow=[0,0,1,.38,.45,.74,.42,0,.33];
+const labels=['structure','glazing','strip','display','header','poster','roundel','bench','pole','routemap'];
+const glow=[0,0,1,.38,.45,.74,.42,0,.33,.42];
 
 // Two frit bands sit on each face of the glass. Match the pattern in the
 // source shader, including the short side pane. Clamp details to the frame.
 function fittings(meta,add) {
-  const chrome=meta.shelterPal[1],graphite=meta.shelterPal[0];
+  const chrome=meta.shelterPal[1];
   const box=(w,h,d,x,y,z,c)=>add(colorPart(new BoxGeometry(w,h,d),x,y,z,c,0));
-  const pin=(r,h,x,y,z,c)=>add(colorPart(new CylinderGeometry(r,r,h,8),x,y,z,c,0));
   for(const [w,h,d,x,y,z,,kind] of meta.shelterSpecs) {
     if (kind===1) {
       const back=w>d;
@@ -28,11 +27,6 @@ function fittings(meta,add) {
         box(back?.064:w+.018,.046,back?d+.018:.064,
           x+(back?side*(w/2-.086):0),y+sign*(h/2-.042),z+(back?0:side*(d/2-.086)),chrome);
       }
-    } else if (kind===7) {
-      // Recessed joints and fasteners along the seat trim.
-      for(let i=1;i<5;i++) box(.004,.001,d-.006,x+w*(i/5-.5),y+h/2+.0006,z,graphite);
-      for(let i=0;i<5;i++) for(const sign of [-1,1])
-        pin(.005,.002,x+w*((i+.5)/5-.5),y+h/2+.0004,z+sign*(d/2-.041),chrome);
     } else if (kind===2) {
       for (let i=-4;i<=4;i++) box(.008,h+.006,d+.002,x+i*w/9,y,z,chrome);
     } else if (kind===3) {
@@ -76,7 +70,7 @@ export async function shelterModel(detail,data,art) {
   for(const [kind,{pos,n,col,uv,ix}] of bins.entries()) {
     if (!ix.length) throw Error('Missing shelter part '+kind);
     const name='canopy-'+labels[kind],mat=doc.createMaterial(name)
-      .setRoughnessFactor([1,3,5].includes(kind)?.13:kind===7?.56:.42)
+      .setRoughnessFactor([1,3,5,7,9].includes(kind)?.13:.42)
       .setMetallicFactor(kind===0?.45:.04);
     if (kind===1) mat.setAlphaMode('BLEND').setBaseColorFactor([1,1,1,.19]);
     if (glow[kind]) mat.setEmissiveFactor(kind===2?data.canopyLed:[1,1,1].map(()=>glow[kind]));

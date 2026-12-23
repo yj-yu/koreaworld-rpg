@@ -18,6 +18,7 @@ const profiles=[
     h:117,tip:145,floors:22,r:93,ry:-.177,door:6,landing:[-8.78,.38]},
   {id:'mokdong-41-tower',name:'현대41타워',english:'Hyundai 41 Tower',sign:'41타워',
     index:14,x:-9026,z:4244,flags:16,kind:3,previous:168,
+    signMountCm:{0:[0,16],1:[0,20],4:[0,19]},
     key:'d9f6a8f11f55e618335f926b15b296a4f8692c2d10080128ff6f8e0b545fc3b6',
     h:167.95,floors:41,r:57,ry:-.178,door:0,landing:[7.25,3.4],
     oldLabel:'현대 41타워',labelOrigin:[-9020.4,4249.5]},

@@ -67,4 +67,24 @@ for (const away of [false, true]) {
   assert.ok(per(hops) < 60 && per(turns) < 40 && per(spins) < 4 && per(back) < 40, line);
   assert.ok(speed / n > 3 && speed / n < 8, line);
 }
+
+// Flying past must not stop the city: above 28 m/s (100 km/h) every car in the street used to stand still until the player slowed down.
+st.mode = 'fly'; st.flyVel = new THREE.Vector3();
+for (const v of [40, 280]) {
+  const last = new Map(); let moving = 0, frozen = 0, near = 0;
+  st.pos.set(x, 90, z); st.flyVel.set(v, 0, 0);
+  for (let i = 0; i < 8 * HZ; i++) {
+    st.pos.x += (i < 4 * HZ ? v : -v) * dt; // out and back over the same streets
+    traffic.update(dt, st.pos, null, []);
+    for (const a of traffic.agents) {
+      const m = a.motion, l = last.get(a);
+      if (a.active && Math.hypot(m[4] - st.pos.x, m[6] - st.pos.z) < 400) near++;
+      if (l && l.n === a.spawnN && a.active && m[1] > 3) { moving++; frozen += Math.hypot(m[4] - l.x, m[6] - l.z) < 1e-4; }
+      last.set(a, { x: m[4], z: m[6], n: a.spawnN });
+    }
+  }
+  const line = `flying at ${v} m/s: ${(frozen / moving * 100).toFixed(1)}% of ${moving} frames of driving cars without movement, ${(near / 8 / HZ).toFixed(0)} cars within 400 m`;
+  console.log('[traffic-glide]', line);
+  assert.ok(moving > 5000 && frozen / moving < .02 && near / 8 / HZ > 5, line);
+}
 process.exit(0);

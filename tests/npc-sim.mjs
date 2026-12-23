@@ -469,6 +469,12 @@ await test('7b. Spawn weights & roster shift by TOD (rush/lunch/afternoon/evenin
   assert.ok(rushStu.weight >= 2.1);
   assert.equal(rushOff.spawnTag, '출근 러시, 지하철권');
 
+  // One refresh asks for the same person from several districts in turn. The kept answers must equal a first answer for a new person.
+  for (const todHour of [8.5, 12.4, 15, 21]) for (let turn = 0; turn < 2; turn++) for (const district of ['강남구', '관악구', '', '중구', '강남구']) {
+    const ask = { todHour, weather: 'clear', zoneType: 'auto', district };
+    assert.deepEqual(computeSpawnWeight(office, ask), computeSpawnWeight({ ...office }, ask), `${todHour} h, ${district || 'no district'}`);
+  }
+
   const aftSen = computeSpawnWeight(senior, { todHour: 15.0, weather: 'clear', zoneType: 'park' });
   const aftOff = computeSpawnWeight(office, { todHour: 15.0, weather: 'clear', zoneType: 'park' });
   assert.ok(aftSen.weight >= 1.9 && aftSen.weight > aftOff.weight * 2);

@@ -52,9 +52,14 @@ boxes.visible = false; assert.deepEqual(frame(200), [['kept', ['tower']], ['sun'
 boxes.visible = true; frame(200);
 const extra = mesh('crossing-bollards'); f = frame(); assert.ok(f.at(-1)[1].includes(extra.name), 'a new caster draws itself at once');
 tiles++; frame(200); f = frame(); assert.ok(!f.at(-1)[1].includes(extra.name), 'and is kept once it was found');
+// Turning or growing in place counts too.
+tower.rotation.y = 1; tower.updateMatrixWorld(); assert.deepEqual(frame(200)[0], ['kept', [...standing, extra.name]], 'a thing that turned where it stands is drawn again');
+tower.scale.y = 2; tower.updateMatrixWorld(); assert.equal(frame(200).length, 2); assert.equal(frame(200).length, 1, 'once');
 // What keeps changing goes back to being drawn live.
 for (let i = 0; i < 12; i++) { boxes.position.x++; boxes.updateMatrixWorld(); frame(600); }
 f = frame(); assert.ok(f.at(-1)[1].includes(boxes.name)); assert.ok(!f.at(-1)[1].includes(tower.name));
+for (let i = 0; i < 12; i++) { tower.rotation.y += .02; tower.updateMatrixWorld(); frame(600); }
+assert.ok(frame().at(-1)[1].includes(tower.name), 'a carousel is drawn live');
 still.enabled = false; f = frame(); assert.equal(f.length, 1); assert.equal(f[0][1].length, all + 1);
 still.enabled = true; sun.castShadow = false; frame(); assert.equal(still.rest, 0);
 assert.equal(createStillShadow({ THREE, scene, sun, renderer: { domElement: {} } }), null, 'other renderers keep their own way');

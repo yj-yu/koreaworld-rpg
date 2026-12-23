@@ -5,7 +5,7 @@ import { BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute } from '
 const LIMIT = 8, VERTEX = 1, INDEX = 2; // the last two are AttributeType of Three
 const packs = new WeakMap(), turned = new WeakMap(), done = new WeakSet(), flatMaterials = new WeakSet();
 
-const shareable = a => a.isBufferAttribute && !a.isInstancedBufferAttribute && !a.isStorageBufferAttribute && a.array instanceof Float32Array;
+const shareable = a => a.isBufferAttribute && !a.isInstancedBufferAttribute && !a.isStorageBufferAttribute && (a.kind || a.array) instanceof Float32Array;
 function fill(pack) {
   let at = 0;
   const { buffer, sources } = pack, { array, stride, count } = buffer;

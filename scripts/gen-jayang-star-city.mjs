@@ -12,6 +12,7 @@ const towers=[
     key:'6c57d8b5590bb75f3f30579bfed53b24c40678d65aff541776817a860073b64a',
     previous:192.4,h:192.4,floors:58,north:-17.99,landing:[0,1.5]},
   {wing:'B',index:55,x:8422.28,z:3191.1,ry:.00026,kind:3,flags:16,
+    signMountCm:{18:[0,14]},
     key:'02ffef0ddd94c3663814baf25ea784d96ecc2fdf170562617928e5749047c27e',
     previous:1292*.1,h:129.2,floors:35,north:-17.99,landing:[0,1.5]},
   {wing:'C',index:154,x:8379.4,z:3271,ry:.014,kind:1,flags:24,

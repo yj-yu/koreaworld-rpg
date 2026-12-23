@@ -44,6 +44,12 @@ await checkFittedTowers(sites,'-1_1',({site,roof})=>{
     roof(-24,3,73.41);
     roof(10.63,4.82,87.92);
   }
-  if(site.index===128)roof(27,7,16.49);
+  if(site.index===128){
+    roof(27,7,16.49);
+    // The first corner is uphill. Dropping the shop walls across the
+    // wide pavement can hide every sign and make the mesh check vacuous.
+    const shops=site.signs.filter(s=>s[6]<5);
+    assert.ok(new Set(shops.map(s=>s[8])).size>=8,'keep the downhill shops at LG Seoul Station');
+  }
 });
 console.log('[PASS] Sowol-ro: five doors, five roofs, the office setbacks and the east corner');

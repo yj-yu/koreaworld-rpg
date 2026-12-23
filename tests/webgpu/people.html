@@ -47,6 +47,13 @@ async function people(n) {
   return { pending: L.pending, copies, stores: Object.values(L.batches.stores).filter(s => s.chip).length, ...L.stats() };
 }
 camera.position.set(0, 2.4, 1.5); camera.lookAt(0, .7, -4.5);
-window.api = { shot, layers, people, errors, webgpu: R.backend.isWebGPUBackend === true, hide: on => { L.group.visible = !on; }, lacking: () => R.lacking() };
+// What a scene hears while its shaders are made ahead.
+async function ahead() {
+  const heard = [], { onBeforeRender: begin, onAfterRender: end } = scene;
+  scene.onBeforeRender = function (...a) { heard.push('begin'); return begin.apply(this, a); }; scene.onAfterRender = function (...a) { heard.push('end'); return end.apply(this, a); };
+  await R.compileAsync(scene, camera); scene.onBeforeRender = begin; scene.onAfterRender = end;
+  return heard.join();
+}
+window.api = { ahead, shot, layers, people, errors, webgpu: R.backend.isWebGPUBackend === true, hide: on => { L.group.visible = !on; }, lacking: () => R.lacking() };
 window.ready = true;
 </script>

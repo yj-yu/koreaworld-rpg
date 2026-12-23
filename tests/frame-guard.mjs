@@ -36,6 +36,18 @@ function rig(opts = {}) {
   assert.equal(r.g.cpuBound, false);
   assert.deepEqual(r.log, ['-dpr', '-dpr', '-reflect', '-quality', '-quality']);
 }
+// Far behind with the GPU as the limit (an integrated chip at 6 fps): six larger resolution steps, two seconds apart,
+// then reflections and the preset; state.far lets a desktop's quality action step too.
+{
+  const sizes = [];
+  const g = frameGuard({ actions: { dpr: f => { sizes.push(f); return () => {}; }, reflect: () => () => {}, quality: () => () => {} } });
+  const names = [];
+  for (let i = 0; i < 40; i++) { const n = g.sample(6, 10); if (n) names.push(n); }
+  assert.equal(g.far, true);
+  assert.deepEqual(names.slice(0, 8), ['-dpr', '-dpr', '-dpr', '-dpr', '-dpr', '-dpr', '-reflect', '-quality']);
+  assert.ok(sizes.every(f => f === .8), 'larger steps when far behind');
+  const fast = frameGuard({ actions: {} }); fast.sample(6, 150); assert.equal(fast.far, false, 'CPU bound is never far: fewer pixels would not help');
+}
 // Short dips do nothing; a change gets a few seconds to settle before the next one.
 {
   const r = rig();

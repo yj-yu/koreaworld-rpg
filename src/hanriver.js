@@ -1,9 +1,9 @@
 // 한강 본류 실시간 물결 셰이더 + 서울 한강 교량 27개 실형상 3D (주간 3, 노을/야간 5 Draw Calls)
 // 교량 야간 경관 라인 조명(1 call, 주간 숨김) + 수면 교량 조명 반사 띠,노을 윤슬 강화(셰이더, 0 call)
 // [SENTINEL-10] public/data/han-river.json 지형 접합 프로파일 스윕, [Push8] 27개 교량 고유 공학 구조(주탑,아치,트러스,복층,분수,차선)
+import { giveUp, spent } from './spent.js';
 import { FloatType, FramebufferTexture, OneMinusSrcAlphaFactor, SrcAlphaFactor, Vector4 } from 'three';
 import * as THREE from './three-ns.js';
-import { restGeometry } from '../public/lib/geometry-rest.js';
 import { jamsilSide, jamsilEntryDrop, bridgeSurfaceAt, inTurnGap, turnGaps, offsetAt, HAN_BRIDGE_PROFILES, deckYAt, setHanBridgePacked, HAN_RIVER_URL } from './han-geo.js';
 import { warmHidden } from './zero-hitch.js';
 import { SWAY_U, waveHan } from './tree-wind.js';
@@ -56,7 +56,7 @@ const mkGeo = (p, ix, n, c, u, tangent = false) => {
   let far = 0;
   for (let i = 0; i < p.length; i += 3) { const x = p[i] - cx, y = p[i + 1] - cy, z = p[i + 2] - cz, d = x * x + y * y + z * z; if (d > far) far = d; }
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(far));
-  return restGeometry(g, false); // 정적 한강 메시, 업로드 뒤 CPU 사본은 페이지 밖에 둔다
+  return g;
 };
 
 // 경량 직접 버퍼 빌더, [quad, prism(균일/테이퍼 공용), toGeo]
@@ -65,7 +65,7 @@ function mkBuf(hasUv, hasN, size = 8192) {
   // `size` is the expected vertex count. The arrays double when it is
   // exceeded and go to the GPU without another copy.
   let count = 0, p, n, c, u;
-  const grow = (old, k) => { const a = new Float32Array(size * k); if (old) a.set(old); return a; };
+  const grow = (old, k) => { const a = new Float32Array(size * k); if (old) { a.set(old); spent(old); } return a; };
   const room = () => { p = grow(p, 3); c = grow(c, 3); n = hasN && grow(n, 3); u = hasUv && grow(u, 2); };
   room();
   const q = (A, B, C, D, col, h, uv, soft) => {
@@ -130,7 +130,7 @@ function mkBuf(hasUv, hasN, size = 8192) {
     const geo = mkGeo(cut(p, 3), ix, cut(n, 3), cut(c, 3), cut(u, 2), hasN < 0);
     count = 0;
     p = n = c = u = null;
-    return geo;
+    return giveUp(geo);
   }];
 }
 
@@ -204,6 +204,7 @@ function riverMirror(scene, renderer, water, level) {
     if (M) {
       if (!M.ready || M.camera !== camera || r.getRenderTarget() !== M.target) return;
       u.uMirror.value = M.texture; u.uMirrorDepth.value = M.depth; u.uMirrorVP.value.copy(M.vp);
+      if (M.near) u.uMirrorClip.value.x = M.near; // that picture may have had another near plane
       info.set(1, 1, M.linear ? 1 : 0, level);
       return;
     }

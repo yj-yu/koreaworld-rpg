@@ -19,7 +19,7 @@ const PARKED = 24, TAU = 2 * Math.PI, LEVELS = ['', '-std', '-far'];
 
 export function createFerryCars({ THREE, scene }) {
   let root = null, sets = null, n = 0;
-  const list = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
+  const list = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Q2 = new THREE.Quaternion();
   const paint = hexes => hexes.map(h => new THREE.Color().setHex(h)), P = paint(PAINT), PT = paint(TRUCK);
   const meshes = [];
   const dyn = (a, size) => { const b = iba(THREE, a, size); b.setUsage?.(THREE.DynamicDrawUsage); return b; };
@@ -54,7 +54,8 @@ export function createFerryCars({ THREE, scene }) {
     meshes,
     begin() { list.length = 0; },
     // roll: metres driven, which turns the wheels; null = standing with the engine off (lamps dark)
-    put(x, y, z, yaw, seed, roll = null) { if (list.length < CAP && y != null) list.push([x, y, z, yaw, seed, roll]); },
+    // pitch: radians, + = nose up
+    put(x, y, z, yaw, seed, roll = null, pitch = 0) { if (list.length < CAP && y != null) list.push([x, y, z, yaw, seed, roll, pitch]); },
     get count() { return list.length; },
     get drawn() { return n; },
     get placed() { return list; },
@@ -65,12 +66,12 @@ export function createFerryCars({ THREE, scene }) {
       for (const m of meshes) m.count = 0;
       const cam = globalThis.__game?.camera, e = cam?.matrixWorld?.elements, ex = e ? e[12] : eye.x, ez = e ? e[14] : eye.z;
       const far = (cam ? cam.projectionMatrix.elements[5] * 34.6 : 60) ** 2, mid = fineOn(scene) ? far / 5.76 : 0;
-      for (const [x, y, z, yaw, seed, roll] of list) {
+      for (const [x, y, z, yaw, seed, roll, pitch] of list) {
         const k = sets[kindOf(seed)] ? kindOf(seed) : 'sedan', s = sets[k], d = (x - ex) ** 2 + (z - ez) ** 2;
         let l = d > far ? 2 : d >= mid ? 1 : 0;
         while (l && !s.src[l]) l--;
         const m = s.own[l] ||= batch(s.src[l], `regional-ferry-${k}${LEVELS[l]}`), i = m.count++;
-        m.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromAxisAngle(Y, yaw), S));
+        m.setMatrixAt(i, M.compose(V.set(x, y, z), pitch ? Q.setFromAxisAngle(Y, yaw).multiply(Q2.setFromAxisAngle(X, -pitch)) : Q.setFromAxisAngle(Y, yaw), S));
         const c = k === 'truck' ? PT[(seed >> 1) % PT.length] : P[(seed * 5 + (seed >> 3)) % P.length];
         m.instanceColor.setXYZ(i, c.r, c.g, c.b);
         // whole part: slot x 32 + signal bits; fraction: wheel turn in 64ths, half a step on = wheels straight (traffic-meta.json veh)

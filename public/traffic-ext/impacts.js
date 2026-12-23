@@ -1,5 +1,6 @@
 export { createBreakables } from './breakables.js';
 import { createRoadImpacts } from './road-impacts.js';
+import { wear } from './vehicle-wear.js';
 
 // Planar rigid bodies, metres, seconds and tonnes. Restitution and damage curve
 // follow the gameplay estimates in yj-yu/kaist-rpg vehicles.js @ 21031d1.
@@ -90,6 +91,16 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
     if (ag.unseated) { ag.im.unseated.delete(ag.slot); ag.unseated = false; }
     ag.skid = null;
     ag.condition = 100;
+    wear().drop(ag);
+  }
+  // Smoke, fire, the explosion and the label of a damaged vehicle (vehicle-wear.js).
+  function worn(ag, mine) {
+    if (ag.condition < 100) wear().traffic(ag, specs[ag.im?.vehicleModel ?? ag.model], mine, burst);
+  }
+  // The blast jolts the body while it slides on, like the player's own car.
+  function burst(ag) {
+    strike(ag, trafficBody(ag, specs), 0, 0, 1);
+    ag.skid.vy = Math.max(ag.skid.vy, 2);
   }
 
   function strike(ag, b, dv, nx, nz) {
@@ -126,7 +137,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
         p.tip = 0;
       }
       if (ag.parked || !ag.condition) {
-        if (!ag.condition && !ag.parked) ag.respawn = 1;
+        if (!ag.condition && !ag.parked && !wear().holds(ag)) ag.respawn = 1;
         sliding.delete(ag); ag.skid = null;
         return;
       }
@@ -153,6 +164,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
         const x = m[4] + p.vx * dt / steps, z = m[6] + p.vz * dt / steps;
         if (blocked(x, z, m[5], ag.wid)) {
           ag.condition = Math.max(0, ag.condition - damage(speed));
+          worn(ag);
           p.vx = p.vz = p.spin = 0;
           break;
         }
@@ -186,6 +198,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
       if (road && Math.hypot(a.vx,a.vz) > .1) {
         const x = a.x, z = a.z;
         road.skid(ag,a,dt);
+        worn(ag);
         if (x !== a.x || z !== a.z) place(ag,0,ag.skid.tip ? ag.skid.roll*ag.skid.tip : 0);
       }
       nearby(a.x, a.z, 20, o => {
@@ -198,6 +211,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
         const j = resolve(a, b, hit);
         strike(ag, a, j / a.mass, -hit.nx, -hit.nz);
         strike(other, b, j / b.mass, hit.nx, hit.nz);
+        worn(ag); worn(other);
       });
     }
     let spec = car && specs[car.id];
@@ -235,6 +249,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
       }
       const fresh = !contacts.has(ag);
       strike(ag, b, fresh ? j / b.mass : 0, hit.nx, hit.nz);
+      worn(ag, fresh);
       car.speed = clamp(a.vx * a.fx + a.vz * a.fz, -12, spec.boostSpeed * 1.08);
       car.drift = 0;
       car.kickX = a.vx - a.fx * car.speed; car.kickZ = a.vz - a.fz * car.speed;

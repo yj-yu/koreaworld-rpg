@@ -55,6 +55,43 @@ export const postBoxes=[
   {x:-109325.923,z:-162508.29,y:8.5,angle:226.7358},
   {x:-109513.78,z:-159882.536,y:11.928,angle:-83.4,museum:true},
 ];
+// OSM n3766185774, at w269143540 and w210350333. The rail page
+// rounds the intersection to decimetres. All heights are estimated
+// from the two kerbs and both approaches in the game, in metres.
+export const chimchon={x:-110689.2,z:-115550.4,y:7.21,angle:14};
+export function fitChimchon(samples,crossings,px,pz){
+  const {x,z,y,angle}=chimchon;
+  const reach=(px-x)**2+(pz-z)**2;
+  if(reach>1200**2)return;
+  // Only the surveyed intersection. Ignore a reordered or rebuilt
+  // page which no longer contains this sample.
+  const anchor=samples.findIndex(p=>Math.abs(p[0]-x)<.08&&Math.abs(p[1]-z)<.08&&p[3]===0);
+  if(anchor<0)return;
+  for(const q of samples){
+    const dx=q[0]-x,dz=q[1]-z,r2=dx*dx+dz*dz;
+    if(r2>95**2||q[3]!==0)continue;
+    // The track in this tile starts about 1.12 km away. Use the local
+    // approach for rail heads and sleepers, even on a long section.
+    if(reach<340**2)q[8]=r2<10.6**2?2:1;
+    if(r2>=46**2)continue;
+    // Match wheel height (+.47) to the rail on the crossing panels.
+    // Ease back into the ballast beyond the two footways.
+    const t=Math.min(1,(46-Math.sqrt(r2))/34);
+    const along=-.654*dx+.7565*dz;
+    q[2]+=(y-.0067*along-.47-q[2])*t*t*(3-2*t);
+  }
+  const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a),p=[];
+  // Mark the two incoming lanes separately so a driver already over
+  // the tracks can leave even when the alert starts mid-crossing.
+  for(const side of [-1,1])for(const offset of [1.4,3.9]){
+    const u=-side*11.1,v=side*offset;
+    p.push([x+u*c-v*s,y,z+u*s+v*c]);
+  }
+  // The train controller handles the warning, both traffic queues and
+  // the six second movement. The local display owns the two arms.
+  crossings.push({x,z,p,posts:[],chimchon:true,resumeApproach:true});
+}
+
 // The entrance map faces the path to the first gate at the Koryo Museum.
 export const museumPlan=[
   {x:-35886.584,z:-47055.482,y:52.336,angle:108.9784},
@@ -875,6 +912,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     yanggakdo: [38.99716148,125.75111878,13.726,-0.311], theatre: [39.00974116,125.75042362,187.203,-0.127],
     tv: [39.04802,125.757786,20.9,-.34],
     science: [38.98868918, 125.71424885, 267.103, -0.246], atom: [38.988822, 125.71101623, 5.272, -0.284],
+    chimchon: [38.608068713,125.723330355,134.22,-0.062],
     unha: [38.991605757,125.726913222,46.5,-0.334], island:[38.99195279,125.74522766,257.682,-0.137],
     ryomyong: [39.05913456,125.76137367,311.766,-0.3284], park: [39.04405713,125.75575394,92.467,-0.189],
     river: [39.01903403,125.7561247,103.162,-0.102],
@@ -902,7 +940,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     const k = name==='백두산' ? 'janggunPeak' : city ? city
       : name === '대동강' || p?.key === 'ship' ? 'river'
       : name === '려명거리' || p?.key.startsWith('ryomyong') ? 'ryomyong'
-      : name === '미래과학자거리' ? 'unha' : p?.key;
+      : name === '미래과학자거리' ? 'unha'
+      : name === '침촌리 철길건널목' ? 'chimchon' : p?.key;
     const entry = p?.view || approaches[k] || sites.find(s=>s.key===k)?.view;
     if (!entry) return;
     const [lat,lon,heading,pitch] = entry;
@@ -1069,11 +1108,13 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     return job.task;
   }
 
-  // No work in the frame loop. Reuse the normal 90 m scenery refresh,
+  const terrain=terrainReader(terrainField,bank,grade);
+  // Reuse the normal 90 m scenery refresh,
   // including after a teleport that overtakes the first module request.
   function streetDisplays(points,name,range=270) {
     let view,job,art,displayed=[];
     function release(){
+      if(view?.surface)releaseTreads(view);
       view?.dispose();
       view=null;
       displayed=[];
@@ -1092,15 +1133,18 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
           if(!signal.aborted)console.warn(name,error);
         }).finally(()=>{job=null;});
       }
-      view=art.createScenery({T:globalThis.__game.THREE,scene,collider,sites:next});
+      view=art.createScenery({T:globalThis.__game.THREE,scene,collider,sites:next,terrain});
       displayed=next;
+      if(view.surface)indexTread(view.surface,{owner:view,floor:view.surface.floor});
       if(view.ready)return view.ready.catch(error=>{
         if(displayed===next)release();
         if(!signal.aborted)console.warn(name,error);
       });
     }
-    return {refresh,release};
+    return {refresh,release,get current(){return view;}};
   }
+  const fields=streetDisplays([chimchon],'north-furrows.js',306);
+  const gates=streetDisplays([chimchon],'north-chimchon.js',355);
   const guide=streetDisplays(museumPlan,'north-koryo-map.js',194);
   const mail=streetDisplays(postBoxes,'north-postboxes.js',172);
   const stalls=streetDisplays(kiosks,'north-kiosks.js');
@@ -1324,6 +1368,10 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     const work=[],details=landing?[]:null;
     const gardens=stationGardens(x,z,collider);
     if(gardens)work.push(gardens);
+    const plots=fields.refresh(x,z,collider);
+    if(plots)work.push(plots);
+    const level=gates.refresh(x,z,collider);
+    if(level)work.push(level);
     const plan=guide.refresh(x,z,collider);
     if(plan)work.push(plan);
     const letters=mail.refresh(x,z,collider);
@@ -1456,6 +1504,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       stopJob?.controller.abort();
       releaseSquare();
       shelters?.dispose();
+      fields.release();
+      gates.release();
       guide.release();
       mail.release();
       stalls.release();posters.release();parking.release();
@@ -1509,14 +1559,18 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       const pick = await vectors(kind+'_'+keyOf(tx >> 5, tz >> 5));
       return pick ? pick((tz & 31)*32+(tx & 31)) : null;
     },
-    terrain: terrainReader(terrainField, bank, grade),
+    terrain,
     blocked,clearTrees,filterProps,
     deck(x,z) { return bank.deck(x,z) ?? pier(x,z) ?? footing(x,z); },
     railTiles: meta.tiles.rw,
     railTraffic, railPlatform:footing,
     async rail(key) {
       const tile=JSON.parse(td.decode(await fetchTile('rw',key)));
-      tile.t.forEach(([cls,path],slot)=>{if(cls===0){path.tile=key;path.slot=slot;}});
+      tile.t.forEach(([cls,path],slot)=>{
+        if(cls!==0)return;
+        path.tile=key;path.slot=slot;
+        if(key==='-7_-8'&&slot===9)path.crossing=fitChimchon;
+      });
       return tile;
     },
     update(pos, loaded, collider, treeSeason, seasonTint) {
@@ -1524,6 +1578,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       if((pos.x-lastX)**2+(pos.z-lastZ)**2>90**2)primeCity(pos.x,pos.z,collider);
       else shelters?.rebuild(pos.x,pos.z);
       const light=lightHour();
+      gates.current?.watch(light);
+      fields.current?.watch(treeSeason);
       shelters?.watch(pos,light);
       if(seating && !seating.bound)seating.bind(globalThis.__game?.interact);
       plaza?.watch(pos,light,collider);

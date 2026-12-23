@@ -2,7 +2,7 @@
 // Far street crowd (public/npc/ambient-crowd.js): density target, keep right, walk light, spacing, cost. Synthetic pavement grid.
 // node tests/ambient-crowd.mjs
 import assert from 'node:assert/strict';
-import { createAmbientCrowd, createAmbientSim, weidmann, AMB, nightKeep, plazaChains, yardChains, parkPerM, RAIL_HUBS, railHubPeople } from '../public/npc/ambient-crowd.js';
+import { createAmbientCrowd, createAmbientSim, weidmann, AMB, nightKeep, plazaChains, yardChains, parkPerM, RAIL_HUBS, railHubPeople, ambRand } from '../public/npc/ambient-crowd.js';
 
 let sd = 12345; const rand = () => ((sd = (sd * 1103515245 + 12345) >>> 0) / 4294967296);
 // A 4 x 4 block grid (120 m blocks), pavement both sides of every street, crossings at every corner.
@@ -346,6 +346,39 @@ console.log('[ambient] ok');
   assert.ok(S7.tailStops > 20, 'tail walkers stop now and then');
   assert.equal(inside, 0, 'no settled tail walker inside the hand-over distance');
   assert.ok(off <= samples * .01, 'tail walkers stay on the pavement lines');
+}
+
+// Seen from the air (E.air): the same street, but everybody glides like the outer ring, except the few who cross at a zebra. Nobody
+// jumps when the player takes off, flies on and lands, nobody new appears in the open close by, and crossings still wait for the light.
+{
+  const m = createAmbientSim(300, ambRand(77), 600), T8 = m.tail;
+  const E8 = { ...E, px: -40, pz: 10, density: () => .3, tcap: 300, capN: 300, seen: (x, z) => Math.hypot(x - E8.px, z - E8.pz) < AMB.seen };
+  const run = (sec, vx, each) => { for (let f = 0; f < 30 * sec; f++) { T += dt; E8.px += vx * dt; m.frame(dt, E8); each?.(f); } };
+  run(40, 0); const before = m.live + T8.live, red0 = m.stats.redStarts;
+  const at = new Map(); let jumps = 0, popped = 0, most = 0;
+  const look = () => { // a full walker lining up at the kerb slides up to a metre in one step, on the ground too
+    const now = new Map();
+    for (let i = 0; i < m.N; i++) if (m.ch[i]) now.set(m.seed[i], [m.x[i], m.z[i], m.fade[i]]);
+    for (let b = 0; b < T8.TN; b++) if (T8.tc[b]) { T8.pos(b); now.set(T8.tseed[b], [T8.tx[b], T8.tz[b], T8.tfade[b]]); }
+    if (at.size) for (const [k, [x, z, f]] of now) {
+      const o = at.get(k), near = Math.hypot(x - E8.px, z - E8.pz) < AMB.seen - 5;
+      if (o) { if (Math.hypot(x - o[0], z - o[1]) > 2.6 * dt + 1) jumps++; } else if (near) popped++;
+    }
+    for (const [k, [x, z, f]] of at) if (f > .5 && !now.has(k) && Math.hypot(x - E8.px, z - E8.pz) < AMB.seen - 5) popped++;
+    at.clear(); for (const e of now) at.set(...e);
+  };
+  look(); E8.air = true; run(30, 0, look); const up = m.live + T8.live, full = m.live, cross0 = m.stats.crossings;
+  run(60, 0, () => { look(); most = Math.max(most, m.live); }); const crossed = m.stats.crossings - cross0;
+  run(6, 20, look); // on over the city
+  E8.air = false; run(20, 0, look); const down = m.live;
+  console.log(`[ambient] air: ${before} people before, ${up} in the air (${full} full, most ${most}), ${crossed} crossings, ${down} full after landing, jumps ${jumps}, popped ${popped}`);
+  assert.ok(up > before * .8 && up < before * 1.35, 'about as many people as from the ground');
+  assert.ok(most <= AMB.airFull + 2, 'only the few at the crossings take the full step');
+  assert.ok(crossed > 10, 'people still cross the street');
+  assert.equal(m.stats.redStarts, red0, 'and never start on red');
+  assert.equal(jumps, 0, 'nobody jumps at take-off, in flight or at landing');
+  assert.ok(popped <= 3, 'nobody appears or vanishes close by');
+  assert.ok(down > 100, 'the street is full again after landing');
 }
 
 // Traffic estimates velocity from the previous position on each obstacle.

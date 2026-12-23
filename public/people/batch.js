@@ -1,7 +1,7 @@
 // Draws any number of people with a handful of draw calls: one shared vertex store per material, one texture with everybody's
 // joints and one with everybody's settings. The shaders are the ones of materials.js: per person uniforms are turned into
 // lookups when the program is built, so a change of the look there reaches every level here.
-import { BALLS, REACH, SHADE } from './ground.js';
+import { BALLS, REACH, SHADE, groundAlpha } from './ground.js';
 import { createMaterials, lamps } from './materials.js';
 import { BRIGHT, SLOTS } from './parts-layout.js';
 import { PATTERN_ANY, propMaterial } from './props.js';
@@ -227,7 +227,7 @@ export function createBatches({ THREE, renderer, live = 32, people = 256, sizes,
   const dark = new THREE.MeshBasicMaterial(); dark.name = 'far-shadow'; dark.customProgramCacheKey = () => 'people-batch-shadow'; dark.onBeforeCompile = sh => { Object.assign(sh.uniforms, farUniforms); sh.vertexShader = farVertex(sh.vertexShader.replace(/#if defined \( USE_ENVMAP \) \|\| defined \( USE_SKINNING \)[\s\S]*?#endif/, ''), false); };
   stores.far = new Store(THREE, FORMAT.far, sizes.far[0], sizes.far[1], people, farMat, kept); const far = stores.far.mesh; far.customDepthMaterial = dark; far.castShadow = true;
   // ---- what each person keeps off the ground under them (ground.js), from the same joints as the far shape
-  const rest = { value: new Float32Array(BALLS.length * RIGS * 4) }, spots = BALLS.length, R = REACH.toFixed(2);
+  const rest = { value: new Float32Array(BALLS.length * RIGS * 4) }, spots = BALLS.length;
   const groundMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); groundMat.name = 'people-ground'; groundMat.customProgramCacheKey = () => 'people-batch-ground';
   groundMat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, farUniforms, { uRest: rest });
@@ -237,7 +237,7 @@ export function createBatches({ THREE, renderer, live = 32, people = 256, sizes,
       vSpot = position.xz; vec3 transformed = put.xyz + position;
       for (int i = 0; i < ${spots}; i++) { vec4 b = uRest[int(way.w) * ${spots} + i]; vec2 id = vec2(floor(b.w), fract(b.w) * 2.); vec3 p = (farJoint(id.x, at) * vec4(b.xyz, 1.)).xyz; if (at.w > .5) p -= put.xyz; else p = vec3(way.x * p.x + way.y * p.z, p.y, way.x * p.z - way.y * p.x) * way.z; vBall[i] = vec4(p.x, p.z, max(min(id.y, .05), p.y), id.y); }`);
     sh.vertexShader = vs;
-    sh.fragmentShader = `varying vec2 vSpot; flat varying vec4 vBall[${spots}];${SHADE}\n` + swap(sh.fragmentShader, '#include <color_fragment>', `float open = 1.; for (int i = 0; i < ${spots}; i++) open *= 1. - min(.95, skyLost(vSpot, vBall[i])); vec2 rim = smoothstep(vec2(${R}), vec2(${(REACH * .6).toFixed(2)}), abs(vSpot)); diffuseColor.a = (1. - open) * .9 * rim.x * rim.y;`);
+    sh.fragmentShader = `varying vec2 vSpot; flat varying vec4 vBall[${spots}];${SHADE}\n` + swap(sh.fragmentShader, '#include <color_fragment>', groundAlpha('vBall'));
   };
   stores.ground = new Store(THREE, { position: [Float32Array, 3] }, 4, 6, people, groundMat); const square = stores.ground.put({ position: new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1].map((v, i) => (i % 3 === 1 ? .006 : v * REACH))), index: new Uint32Array([0, 1, 2, 0, 2, 3]) });
   if (times) { stores.far.repeat(); stores.ground.repeat(); }

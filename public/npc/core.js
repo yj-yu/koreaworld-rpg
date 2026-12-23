@@ -293,16 +293,20 @@ export function stepTrack(t, h, w, lat, lon) {
 // The street roster asks this for thousands of citizens each time the player walks or drives 55 m, and the answer only changes when
 // one of its inputs does. Keep the last answer per citizen with those inputs (hour window and plan row, weather, zone, district,
 // event, the anchors it can point at, profile fields) and return it while they all match. Same object fields as computing anew.
+// The district only decides whether the citizen counts as local, so both answers are kept: a citizen near a border is asked for
+// two or more districts in one refresh, and one answer per citizen was thrown away each time.
 const samePf = (a, n) => { if (!a) return !T.pf; for (let i = 0; i < a.length; i++) if (a[i] !== n[T.pf[i]]) return false; return true; };
+const isLocal = (g, d, lb) => !!g && (d === g || lb.includes(g));
+let swLabel = ''; // the place label the last spawnWeight0 compared with the district
 export function computeSpawnWeight(n, c = {}) {
   if (!n || typeof n !== 'object') return spawnWeight0(n, c);
   const h = normH(c.todHour), br = todReg(h), pb = !isRainW(c.weather) && planAt(n, h), an = n.anchors, ak = T.sp.ak, M = swMemo.get(n);
-  if (M && M.T === T && M.br === br && M.pb === pb && M.w === c.weather && M.z === c.zoneType && M.g === c.district && M.e === c.activeEvent &&
+  if (M && M.T === T && M.br === br && M.pb === pb && M.w === c.weather && M.z === c.zoneType && M.e === c.activeEvent &&
       M.an === an && (!an || M.a0 === an[ak[0]] && M.a1 === an[ak[1]] && M.a2 === an[ak[2]] && M.a3 === an[ak[3]] && M.a4 === (pb ? an[pb[3]] : undefined) && M.hm === an.home && M.wk === an.work) &&
-      M.age === n.age && M.oc === n.occupation && M.ht === n.housing_type && M.ds === n.districtShort && M.di === n.district && samePf(M.pf, n)) return M.r;
-  const r = spawnWeight0(n, c);
-  swMemo.set(n, { T, br, pb, w: c.weather, z: c.zoneType, g: c.district, e: c.activeEvent, an, a0: an?.[ak[0]], a1: an?.[ak[1]], a2: an?.[ak[2]], a3: an?.[ak[3]],
-    a4: pb && an ? an[pb[3]] : undefined, hm: an?.home, wk: an?.work, age: n.age, oc: n.occupation, ht: n.housing_type, ds: n.districtShort, di: n.district, pf: T.pf ? T.pf.map(k => n[k]) : null, r });
+      M.age === n.age && M.oc === n.occupation && M.ht === n.housing_type && M.ds === n.districtShort && M.di === n.district && samePf(M.pf, n)) return isLocal(c.district, M.d, M.lb) ? M.r1 ||= spawnWeight0(n, c) : M.r0 ||= spawnWeight0(n, c);
+  const r = spawnWeight0(n, c), d = distOf(n), lb = swLabel, near = isLocal(c.district, d, lb);
+  swMemo.set(n, { T, br, pb, w: c.weather, z: c.zoneType, d, lb, e: c.activeEvent, an, a0: an?.[ak[0]], a1: an?.[ak[1]], a2: an?.[ak[2]], a3: an?.[ak[3]],
+    a4: pb && an ? an[pb[3]] : undefined, hm: an?.home, wk: an?.work, age: n.age, oc: n.occupation, ht: n.housing_type, ds: n.districtShort, di: n.district, pf: T.pf ? T.pf.map(k => n[k]) : null, r0: near ? null : r, r1: near ? r : null });
   return r;
 }
 function spawnWeight0(n, c = {}) {
@@ -315,7 +319,7 @@ function spawnWeight0(n, c = {}) {
   else if (br[0] === 'e') { [w, ak, ti] = npcRe('lp', pText(n)) || npcRe('ts', d) ? [W[7], LE, 5] : [1, SH, 0]; if (ez && !/res|cam/.test(ez)) w *= W[8]; }
   if (c.activeEvent) { w *= String((!import.meta.env?.PROD && (c.activeEvent.name || c.activeEvent.topic)) || c.activeEvent).includes(d) ? W[11] : W[12]; ti ||= 7; }
   const pb = !isR && planAt(n, h); if (pb) { ak = pb[3]; w *= pb[5] ? .5 : 1.3; }
-  const lb = an[ak]?.label || ''; if (c.district && (d === c.district || lb.includes(c.district))) w *= W[13];
+  const lb = swLabel = an[ak]?.label || ''; if (isLocal(c.district, d, lb)) w *= W[13];
   let zone = ez || Z.slice(0, 4).find((_, i) => npcRe('z' + i, lb)) || Z[4];
   if (isR) ez && /park|res/.test(ez) ? (w *= W[9]) : (w *= W[10], ak = SH, zone = Z[0], ti = 6);
   return mkO(4, [rd(w), isR ? 'rain' : br, br, ak, zone, /sub|com/.test(zone), S.tg[ti], isR ? null : cg, an[ak] || an.home || { ...SEOUL_ORIGIN, label: d }, pb ? pb[2] : null]);

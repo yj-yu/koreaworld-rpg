@@ -3,7 +3,7 @@
 <script type=module>
 import * as T from 'three/webgpu';
 import { installVaryings } from '/src/webgpu/varyings.js';
-import { forgetBuilders, releaseUploads } from '/src/webgpu/memory.js';
+import { snugInstances, forgetBuilders, releaseUploads } from '/src/webgpu/memory.js';
 import { createPicture } from '/src/webgpu/pipeline.js';
 import { cityLamps, useCityLights } from '/src/webgpu/light/city-lights.js';
 import { createStreetGlow } from '/public/app-ext/street-glow.js';
@@ -15,7 +15,7 @@ window.start = async mode => {
   console.error = (...a) => { errors.push(a.join(' ').slice(0, 1500)); old(...a); };
   const r = new T.WebGPURenderer({ canvas: Object.assign(document.createElement('canvas'), { width: W, height: H }), forceWebGL: mode === 'webgl2' });
   r.setSize(W, H, false); useCityLights();
-  await r.init(); installVaryings(r.backend); forgetBuilders(r._nodes); releaseUploads(r._attributes);
+  await r.init(); installVaryings(r.backend); forgetBuilders(r._nodes); if (r.backend.isWebGPUBackend) snugInstances(r); releaseUploads(r._attributes);
   if (mode === 'webgpu' && !r.backend.isWebGPUBackend) return { skipped: 'no WebGPU adapter' };
   r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = .56; r.shadowMap.enabled = true;
   r.applyPixelRatio = v => r.setPixelRatio(Math.min(1, v));

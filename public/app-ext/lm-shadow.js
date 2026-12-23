@@ -18,7 +18,6 @@
 // pass, reflection capture or picking draws it. It is built in 3 ms slices,
 // swapped in one frame, and its CPU copy is freed after upload.
 // globalThis.__koopLmShadow = 0 turns it off for an A/B.
-import { restGeometry } from '../lib/geometry-rest.js';
 const SUN = 29, FAR = 28, SLICE_MS = 3, MIN_VERTS = 256, CHECK = 30;
 
 function usable(o) {
@@ -100,7 +99,6 @@ export function createLmShadow({ THREE, scene, renderer }) {
       for (const { ball: b } of spans) { box.expandByPoint(v.copy(b.center).addScalar(b.radius)); box.expandByPoint(v.copy(b.center).addScalar(-b.radius)); }
       box.getCenter(all.center);
       for (const { ball: b } of spans) all.radius = Math.max(all.radius, all.center.distanceTo(b.center) + b.radius);
-      restGeometry(geo);
       const mat = new THREE.MeshBasicMaterial({ side, colorWrite: false, depthWrite: false });
       mat.shadowSide = side;
       const mesh = new THREE.Mesh(geo, mat);

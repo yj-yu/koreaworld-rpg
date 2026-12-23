@@ -57,9 +57,14 @@ function overOpening(x,z,pad) {
 }
 // 교각 거부 목록(scripts/build-pier-veto.mjs): 기둥 자리가 이웃 청크에만 있는 지상 차도 위인 상판 꼭짓점. 워커는 자기 청크 도로만 알아서 따로 굽는다
 // 램프 끝 높이 상한(scripts/build-deck-ends.mjs): 워커 sk 키(4 m 칸) -> 높이. 땅 끝에서 다리 줄기를 따라 잰 거리 x 기울기라 램프가 한 조각 안에서 급히 솟지 않는다
-const DECK = await fetch(new URL('../data/deck-ends.json', import.meta.url)).then(r => r.ok ? r.json() : {})
+// The city waits for these two tables. A request without an answer must not hold it for good: 12 s, then one fresh try.
+const ask = async url => {
+  const get = () => fetch(url, { signal: AbortSignal.timeout(12000) }).then(async r => r.ok ? r.json() : {});
+  try { return await get(); } catch (e) { if (url.protocol === 'file:') throw e; return get(); }
+};
+const DECK = await ask(new URL('../data/deck-ends.json', import.meta.url))
   .catch(() => import('node:fs').then(fs => JSON.parse(fs.readFileSync(new URL('../data/deck-ends.json', import.meta.url), 'utf8')))).catch(() => ({}));
-const VETO = await fetch(new URL('../data/pier-veto.json', import.meta.url)).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+const VETO = await ask(new URL('../data/pier-veto.json', import.meta.url)).catch(() => ({}));
 // I: 워커 init 자료(structs, tables), box, ht: 워커 전역 함수(지연 모듈이라 순환 import 대신 init 때 받는다)
 // An urban footway (OSM footway or path, class 7) running beside a street within its pavement or forecourt is
 // block paving in Seoul, not asphalt: the worker drew it as a dark alley-asphalt strip down the middle of wide
@@ -123,7 +128,7 @@ export function mk(I, b, h) {
     for (let i = 0; i < m; i++, o += 10) { P.push([dv.getInt32(o, true) / 10, dv.getInt32(o + 4, true) / 10]); Y.push(dv.getInt16(o + 8, true) / 10); }
     let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
     for (const [x,z] of P) { x0=min(x0,x); z0=min(z0,z); x1=max(x1,x); z1=max(z1,z); }
-    // The nested terrace outlines at the three throne halls are not
+    // The nested terrace outlines at the main halls are not
     // road retaining walls. The hall GLB owns the stone steps and base.
     // Match the surveyed ends too, so nearby garden walls are untouched.
     if (t===10 && w===2.5 && (
@@ -131,6 +136,11 @@ export function mk(I, b, h) {
       // matching dais footprint qualify, never the walls of the grounds.
       x0>=-119 && x1<=-62 && z0>=-1357 && z1<=-1298 ||
       x0>=-307 && x1<=-259 && z0>=62 && z1<=111 ||
+      // Yeongnyeongjeon. Four sections around the three stairways.
+      m===3 && near(P[0],1267.1,-1046.9) && near(P[2],1285.7,-1034.5) ||
+      m===4 && near(P[0],1287.7,-1033.4) && near(P[3],1290.3,-1031.9) ||
+      m===4 && near(P[0],1292.6,-1030.7) && near(P[3],1295.3,-1029.2) ||
+      m===3 && near(P[0],1297.2,-1028.1) && near(P[2],1319.4,-1017.8) ||
       m===6 && near(P[0],1123.4,-1420.8) && near(P[5],1189.2,-1426.3) ||
       m===4 && near(P[0],1140.8,-1421) && near(P[3],1171.7,-1424.5)
     )) continue;

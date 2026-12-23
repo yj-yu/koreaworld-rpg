@@ -12,12 +12,13 @@ import http from 'node:http';
 import path from 'node:path';
 import { launch } from './helpers/webgpu-browser.mjs';
 
-// [draws (largest of the four views), triangles in millions (largest), GPU MB (buffers + textures)]
+// [draws (largest of the four views), triangles in millions (largest), the same in the rare frame that draws every
+// shadow anew, GPU MB (buffers + textures)]
 // The desktop memory with the realistic people is about 885 MB (782 without them, budget 1500), on phones 340 (304 without them, budget 400). On an M5 Pro Mac the
 // graphics time of the whole page was the same with both kinds of people (about 19 to 23 ms at 1620x1362).
 const CEIL = {
-  phone: { draws: 102, tris: 1.15, gpuMB: 385 },
-  desktop: { draws: 185, tris: 2.7, gpuMB: 930 },
+  phone: { draws: 100, tris: 1.15, anew: 1.15, gpuMB: 385 },
+  desktop: { draws: 150, tris: 1.75, anew: 3.1, gpuMB: 930 },
 };
 const AT = [37.4985, 127.0274], HEADINGS = [0, 90, 180, 270];
 
@@ -88,16 +89,23 @@ async function measure(browser, name, view, query, quality) {
     // Moving cars and people change what is in view: stop them before counting.
     if (g.traffic) g.traffic.update = () => {};
     if (g.npc) g.npc.update = () => {};
-    const views = [];
+    // Shadows of what stands still are kept from frame to frame and drawn anew only now and then (still-shadow.js,
+    // far-shadow.js). Whether such a frame was the one counted used to be chance, so both kinds are counted by themselves.
+    const views = [], anew = [], still = globalThis.__koopStill, far = g.scene.getObjectByName('far-shadow')?.shadow;
+    const count = () => { g.renderer.render(g.scene, g.camera); const { calls, triangles } = g.renderer.info.render; return [calls, triangles / 1e6]; };
     for (const h of headings) {
       await g.shot(lat, lon, h, 1.7, 0, 60, 0);
-      g.renderer.render(g.scene, g.camera);
-      const info = g.renderer.info.render;
-      views.push([h, info.calls, +(info.triangles / 1e6).toFixed(2)]);
+      let least = count();
+      for (let i = 0; i < 10; i++) { await delay(200); const c = count(); if (c[1] < least[1]) least = c; }
+      views.push([h, least[0], +least[1].toFixed(2)]);
+      if (far) far.needsUpdate = true;
+      if (still) still.enabled = false;
+      anew.push(+count()[1].toFixed(2));
+      if (still) still.enabled = true;
       g.endShot();
     }
     const [b, t] = window.__glBytes();
-    return { views, settled, calm, gpuMB: [+(b / 1048576).toFixed(1), +(t / 1048576).toFixed(1)], dpr: g.renderer.getPixelRatio(), quality: g.env?.quality };
+    return { views, anew, settled, calm, gpuMB: [+(b / 1048576).toFixed(1), +(t / 1048576).toFixed(1)], dpr: g.renderer.getPixelRatio(), quality: g.env?.quality };
   }, [AT[0], AT[1], HEADINGS]);
   await page.close();
   return { name, ...r, errors, seconds: (Date.now() - t0) / 1e3 };
@@ -114,10 +122,11 @@ try {
 let fail = [];
 for (const r of out) {
   const c = CEIL[r.name], draws = Math.max(...r.views.map(v => v[1])), tris = Math.max(...r.views.map(v => v[2])), gpu = r.gpuMB[0] + r.gpuMB[1];
-  console.log(`[scene-cost] ${r.name} (${r.quality}, dpr ${r.dpr}): draws ${r.views.map(v => v[1]).join('/')} (ceiling ${c.draws}), triangles ${r.views.map(v => v[2]).join('/')} M (ceiling ${c.tris}), GPU ${gpu.toFixed(1)} MB = buffers ${r.gpuMB[0]} + textures ${r.gpuMB[1]} (ceiling ${c.gpuMB})${r.settled < 3 ? ', streaming had not settled' : ''}, ${r.seconds.toFixed(0)} s`);
+  console.log(`[scene-cost] ${r.name} (${r.quality}, dpr ${r.dpr}): draws ${r.views.map(v => v[1]).join('/')} (ceiling ${c.draws}), triangles ${r.views.map(v => v[2]).join('/')} M (ceiling ${c.tris}), with all shadows drawn anew ${r.anew.join('/')} M (ceiling ${c.anew}), GPU ${gpu.toFixed(1)} MB = buffers ${r.gpuMB[0]} + textures ${r.gpuMB[1]} (ceiling ${c.gpuMB})${r.settled < 3 ? ', streaming had not settled' : ''}, ${r.seconds.toFixed(0)} s`);
   if (r.errors.length) fail.push(`${r.name} page errors: ${r.errors.join(' | ')}`);
   if (draws > c.draws) fail.push(`${r.name} draws ${draws} > ${c.draws}`);
   if (tris > c.tris) fail.push(`${r.name} triangles ${tris} M > ${c.tris} M`);
+  if (Math.max(...r.anew) > c.anew) fail.push(`${r.name} triangles with all shadows drawn anew ${Math.max(...r.anew)} M > ${c.anew} M`);
   if (gpu > c.gpuMB) fail.push(`${r.name} GPU memory ${gpu.toFixed(1)} MB > ${c.gpuMB} MB`);
 }
 assert.deepEqual(fail, [], 'scene cost over its ceiling (CLAUDE.md 4): save as much as the change adds, or measure on a real device and raise the ceiling in the PR');

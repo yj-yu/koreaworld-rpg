@@ -1,4 +1,5 @@
 import { setPlateFinish } from './fleet/exterior.js';
+import { startBuffer, startJson } from './steady-fetch.js';
 import { assetUrl, setStreamerShaders } from './streamer.js';
 import { decodeMapRoads, unpackChunkIndex } from './chunk-format.js';
 import {
@@ -9,7 +10,7 @@ import { setTodPresets, setSkyFrag } from './environment.js';
 import { setHanBridgeNames, setHanWaterShader, HAN_RIVER_URL, setHanRiverData } from './hanriver.js';
 import { CHEONGGYE_URL, setCheonggyeData } from './cheonggyecheon.js';
 
-export const getJ = (u, m = 'json') => fetch(u).then(r => { if (!r.ok) throw Error(u + ' ' + r.status); return r[m](); });
+export const getJ = (u, m = 'json') => (m === 'json' ? startJson : startBuffer)(u);
 
 export function loadSeoulBootData(boot) {
   return Promise.all([

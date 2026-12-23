@@ -450,7 +450,7 @@ assert.ok(frag.includes('dashF*=laneKeep') && frag.includes('blueLine*=laneKeep'
 // of pitches in the available span, biasing ties by 5 mm per side so
 // centimetre-quantised widths stay on the same parity in Float32.
 assert.ok(frag.includes('abs(ac)<hw-.52){float stripe=ac+(vColor.g<-.5?vColor.g+4.:0.),zf=abs(fract(abs(stripe)/.96+.5*floor((hw-.275)/.48))-.5);'));
-assert.ok(frag.includes('1.-S(.24-aa,.24+aa,zf)') && frag.includes('if(pnt<.48)discard;'));
+assert.ok(frag.includes('1.-S(.24-aa,.24+aa,zf)') && frag.includes('if(pnt<mix(.48,.03,zFar))discard;'));
 assert.ok(frag.includes('if(vColor.g<-.5&&abs(vColor.b-4.)>1.)discard;'));
 assert.ok(frag.includes('rdDet>1.5&&rdDet<3.5&&vColor.b<-.39'));
 // One decimetre cell at Banghak contains both pedestrian axes. Keep the

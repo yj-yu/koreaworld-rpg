@@ -1,9 +1,9 @@
 // 서울광장, 청계광장 히어로 모델의 화분과 화단을 철에 맞춘다: 잎 없는 철(lib/tree-season.js bareAt, 서울 12/1 ~ 4/4)에는
-// 꽃 송이와 화분 나무(산단풍, 마가목)의 잎 덩어리를 감춘다. 둥근 관목(회양목류로 봄, 추정)은 늘푸른나무라 그대로 둔다.
+// 꽃 송이를 감추고 화분 나무를 원뿔 상록수로 바꾼다. 둥근 관목(회양목류로 봄, 추정)은 늘푸른나무라 겨울 색으로만 바꾼다.
 // 모델은 Blender로 내보낸 것(scripts/gwanghwamun/gen_city_plazas.py)이라 파일은 그대로 두고, 처음 볼 때 정점색 재질의
 // 이어진 조각(잎 덩어리 하나 = 정이십면체 12 또는 42 정점)을 나눠 한 번만 가려 둔다. 감출 조각은 정점을 한 점으로 모아 넓이를 0으로 만든다
 // (그림자, 그리기 호출, 재질 모두 그대로). 꽃이 지는 때를 나무 잎 지는 날짜와 같게 본 것은 추정이다.
-import { bareAt } from '../lib/tree-season.js';
+import { bareAt, foliageAt } from '../lib/tree-season.js';
 
 const NAMES = ['lm-near-seoul-plaza', 'lm-near-cheonggye-plaza'];
 
@@ -34,7 +34,7 @@ const FIELDS = {
 export const hueOf = (r, g, b) => r > 184 && g > 184 ? 'f' : b > r && r > g * 1.6 && b > 64 ? 'f' : r > 144 && b < 48 && g > r * .4 ? 'f'
   : r > 56 && g < r * .32 ? (b > g ? 'f' : 'r') : g >= 44 && g > r * 1.5 && g > b * 2 ? 'g' : '';
 
-/** 정점색 메쉬에서 겨울에 감출 정점을 고른다. pos, col은 정점 배열(col은 0~255), idx는 삼각형 색인, sc는 모델 단위 → m 배율. 돌려주는 값: 조각별 정점 목록 */
+/** 정점색 메쉬에서 철 따라 바뀌는 조각을 고른다: flower(겨울에 감춤), leaf(화분 나무 잎 덩어리), dome(둥근 관목). pos, col은 정점 배열(col은 0~255), idx는 삼각형 색인, sc는 모델 단위 → m 배율. 돌려주는 값: 조각별 정점 목록 */
 export function winterParts(pos, col, idx, sc = 1, cs = 3) {
   const n = pos.length / 3, par = new Int32Array(n).map((_, i) => i);
   const find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
@@ -46,16 +46,75 @@ export function winterParts(pos, col, idx, sc = 1, cs = 3) {
   for (let i = 0; i < n; i++) { const r = find(i); let c = C.get(r); if (!c) C.set(r, c = { v: [], lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], h: {}, p: new Set() }); c.v.push(i); c.p.add(pos[i * 3] + ',' + pos[i * 3 + 1] + ',' + pos[i * 3 + 2]); for (let k = 0; k < 3; k++) { const q = pos[i * 3 + k] * sc; if (q < c.lo[k]) c.lo[k] = q; if (q > c.hi[k]) c.hi[k] = q; } const u = hueOf(col[i * cs], col[i * cs + 1], col[i * cs + 2]); c.h[u] = (c.h[u] || 0) + 1; }
   const all = [...C.values()];
   for (const c of all) { c.w = Math.max(c.hi[0] - c.lo[0], c.hi[2] - c.lo[2]); c.t = c.hi[1] - c.lo[1]; c.x = (c.lo[0] + c.hi[0]) / 2; c.z = (c.lo[2] + c.hi[2]) / 2; c.hue = Object.entries(c.h).sort((a, b) => b[1] - a[1])[0][0]; c.np = c.p.size; }
-  // 화분 나무 줄기: 가늘고(폭 15 cm 아래) 1 ~ 2 m 높이의 조각
-  const stems = all.filter(c => c.w < .15 && c.t > 1 && c.t < 2.2);
+  // 화분 나무 줄기: 가늘고(폭 15 cm 아래) 0.8 ~ 2.2 m 높이의 조각. 잎 덩어리는 줄기 둘레에 셋씩 모여 있다
+  const stems = all.filter(c => c.w < .15 && c.t > .8 && c.t < 2.2);
   const out = [];
   for (const c of all) {
     if (c.np !== 12 && c.np !== 42) continue;
-    const flower = c.hue === 'f' && c.np === 12, small = c.np === 12 && c.w < .32;
-    const leaf = c.np === 42 && (c.hue === 'r' || c.hue === 'g' && stems.some(s => Math.hypot(s.x - c.x, s.z - c.z) < .7 && c.lo[1] > s.lo[1] + .9));
-    if (flower || small || leaf) out.push({ v: c.v, kind: leaf ? 'leaf' : 'flower' });
+    const s = c.np === 42 && stems.find(s => Math.hypot(s.x - c.x, s.z - c.z) < .7 && c.lo[1] > s.lo[1] + .6);
+    if (s) (s.crown ||= []).push(c);
+    else if (c.hue === 'f' && c.np === 12 || c.np === 12 && c.w < .32) out.push({ v: c.v, kind: 'flower' });
+    else if (c.hue === 'g' || c.np === 42) out.push({ v: c.v, kind: 'dome' });
   }
+  // 큰 덩어리부터 아래에 놓아 겨울 원뿔을 만든다
+  for (const s of stems) (s.crown || []).sort((a, b) => b.w - a.w).forEach((c, tier) => out.push({ v: c.v, kind: 'leaf', tier, foot: [s.x, s.lo[1], s.z], box: [c.lo, c.hi] }));
   return out;
+}
+
+// 겨울 화분: 잎 지는 나무 대신 원뿔로 다듬은 늘푸른나무(측백류)를 심은 것으로 본다. 서울 거리 화분에 흔한 모습이고 자리마다의 수종은 추정이다.
+// 잎 덩어리 셋을 줄기에 층층이 쌓는다: [흙에서 가운데까지 높이, 반지름, 반높이] (m)
+const CONE = [[.4, .37, .46], [.83, .27, .42], [1.2, .155, .42]];
+/** 원뿔로 옮긴 정점 자리 (m). p는 원래 자리, q는 winterParts의 leaf 조각 */
+export function conePoint(q, p) {
+  const [cy, r, h] = CONE[Math.min(q.tier, 2)], [lo, hi] = q.box, k = .86 + .2 * Math.abs(Math.sin(q.foot[0] * 12.9 + q.foot[2] * 78.2));
+  const u = [0, 1, 2].map(i => (p[i] - (lo[i] + hi[i]) / 2) / ((hi[i] - lo[i]) / 2 || 1));
+  return [q.foot[0] + u[0] * r * k, q.foot[1] + (cy + u[1] * h) * k, q.foot[2] + u[2] * r * k];
+}
+// 겨울 잎 색 (선형): 측백은 짙은 초록, 회양목은 추위에 갈색이 돈다
+// 잎이 있는 철에는 모델의 밝은 연두를 실제 잎 밝기로 낮추고, 붉은 잎은 단풍 때만 붉다
+const SUMMER = [.062, .135, .032], AUTUMN = .72;
+const WINTER = { leaf: [.058, .09, .032], dome: [.078, .098, .032] };
+
+// 매끈한 덩어리에 잎을 입힌다: 잎 뭉치와 틈의 밝기, 기울어진 법선, 들쭉날쭉한 가장자리. 텍스처와 그리기 호출은 늘지 않는다
+const LEAF_V = '#include <common>\nattribute float aLeaf;\nvarying vec4 vLeaf;';
+const LEAF_F = `#include <common>
+varying vec4 vLeaf;
+float lfTone = 0.;
+const float lfBump = .05;
+float lfHash( vec3 p ) { p = fract( p * vec3( .1031, .1030, .0973 ) ); p += dot( p, p.yzx + 33.33 ); return fract( ( p.x + p.y ) * p.z ); }
+float lfNoise( vec3 p ) {
+  vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f );
+  float a = mix( mix( lfHash( i ), lfHash( i + vec3( 1., 0., 0. ) ), f.x ), mix( lfHash( i + vec3( 0., 1., 0. ) ), lfHash( i + vec3( 1., 1., 0. ) ), f.x ), f.y );
+  float b = mix( mix( lfHash( i + vec3( 0., 0., 1. ) ), lfHash( i + vec3( 1., 0., 1. ) ), f.x ), mix( lfHash( i + vec3( 0., 1., 1. ) ), lfHash( i + vec3( 1., 1., 1. ) ), f.x ), f.y );
+  return mix( a, b, f.z );
+}`;
+const LEAF_C = `#include <color_fragment>
+if ( vLeaf.w > .5 ) {
+  vec3 lp = vLeaf.xyz + 200.;
+  float near = 1. - smoothstep( .012, .05, length( fwidth( vLeaf.xyz ) ) );
+  float tuft = lfNoise( lp * 11. ), leaf = mix( .5, lfNoise( lp * vec3( 42., 34., 42. ) ) * .6 + lfNoise( lp * 85. ) * .4, near );
+  lfTone = tuft * .45 + leaf * .55;
+  float rim = dot( normalize( vNormal ), normalize( vViewPosition ) );
+  if ( rim < .46 * smoothstep( .35, .75, 1. - lfTone ) ) discard;
+  diffuseColor.rgb *= mix( .3, 1.75, smoothstep( .25, .75, lfTone ) );
+  diffuseColor.rg *= 1. + vec2( .22, .06 ) * ( leaf - .5 );
+}`;
+const LEAF_N = `#include <normal_fragment_maps>
+if ( vLeaf.w > .5 ) {
+  vec3 lfX = dFdx( - vViewPosition ), lfY = dFdy( - vViewPosition ), lfA = cross( lfY, normal ), lfB = cross( normal, lfX );
+  float lfD = dot( lfX, lfA );
+  if ( abs( lfD ) > 1e-12 ) normal = normalize( normal - lfBump * ( dFdx( lfTone ) * lfA + dFdy( lfTone ) * lfB ) / lfD );
+}`;
+function leafy(THREE, m, parts) {
+  const a = new Float32Array(m.geometry.attributes.position.count);
+  for (const p of parts) if (p.kind !== 'flower') for (const i of p.v) a[i] = 1;
+  m.geometry.setAttribute('aLeaf', new THREE.BufferAttribute(a, 1));
+  m.material.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', LEAF_V).replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf = vec4( position * length( modelMatrix[0].xyz ), aLeaf );');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', LEAF_F).replace('#include <color_fragment>', LEAF_C).replace('#include <normal_fragment_maps>', LEAF_N);
+  };
+  m.material.customProgramCacheKey = () => 'plaza-leaf-1';
+  m.material.needsUpdate = true;
 }
 
 export function createPlazaSeason({ THREE }, scene) {
@@ -80,7 +139,7 @@ export function createPlazaSeason({ THREE }, scene) {
     if (dead) return;
     root = root?.parent ? root : scene.getObjectByName('seoul-hero-landmarks');
     if (!root) return;
-    const bare = bareAt(), dry = Math.round(lawnDry() * 20) / 20;
+    const bare = bareAt(), season = bare ? 'bare' : (typeof location < 'u' ? new URLSearchParams(location.search).get('season') : null) === 'autumn' || foliageAt(Date.now()) > .3 ? 'autumn' : 'summer', dry = Math.round(lawnDry() * 20) / 20;
     for (const g of root.children) {
       if (FIELDS[g.name]) for (const m of g.children) dryField(m, FIELDS[g.name], dry);
       if (!NAMES.includes(g.name)) continue;
@@ -94,11 +153,22 @@ export function createPlazaSeason({ THREE }, scene) {
           const n = P.count, pos = new Float32Array(n * 3), col = new Uint8Array(n * 3);
           for (let i = 0; i < n; i++) { pos[i * 3] = P.getX(i); pos[i * 3 + 1] = P.getY(i); pos[i * 3 + 2] = P.getZ(i); col[i * 3] = K.getX(i) * 255; col[i * 3 + 1] = K.getY(i) * 255; col[i * 3 + 2] = K.getZ(i) * 255; }
           m.updateMatrixWorld(true); const sc = new THREE.Vector3().setFromMatrixScale(m.matrixWorld).y;
-          done.set(G, s = { parts: winterParts(pos, col, G.index.array, sc), pos, on: false });
+          done.set(G, s = { parts: winterParts(pos, col, G.index.array, sc), pos, col, sc, on: '' });
+          if (s.parts.some(p => p.kind !== 'flower')) leafy(THREE, m, s.parts);
         }
-        if (s.on === bare) continue;
-        s.on = bare;
-        for (const p of s.parts) { const o = p.v[0] * 3; for (const i of p.v) { const q = bare ? o : i * 3; P.setXYZ(i, s.pos[q], s.pos[q + 1], s.pos[q + 2]); } }
+        if (s.on === season) continue;
+        s.on = season;
+        for (const p of s.parts) {
+          const o = p.v[0] * 3, red = s.col[o] > s.col[o + 1], tone = p.kind === 'flower' ? null : bare ? WINTER[p.kind] : red && season === 'autumn' ? [0, 1, 2].map(k => s.col[o + k] / 255 * AUTUMN) : SUMMER, lead = red ? 0 : 1, top = tone && Math.max(...p.v.map(i => s.col[i * 3 + lead]));
+          for (const i of p.v) {
+            let q = [0, 1, 2].map(k => s.pos[i * 3 + k]);
+            if (bare && p.kind === 'flower') q = [0, 1, 2].map(k => s.pos[o + k]);
+            else if (bare && p.kind === 'leaf') q = conePoint(p, q.map(x => x * s.sc)).map(x => x / s.sc);
+            P.setXYZ(i, ...q);
+            if (tone) K.setXYZ(i, ...tone.map(x => x * s.col[i * 3 + lead] / top));
+          }
+        }
+        if (K.data) K.data.needsUpdate = true; else K.needsUpdate = true;
         if (P.data) P.data.needsUpdate = true; else P.needsUpdate = true;
       }
     }

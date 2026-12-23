@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { planChunkSigns, buildSignChunkMesh, createSignChunkTask, countSignVerts  } from '../src/signs.js';
+import { planChunkSigns, buildSignChunkMesh, createSignChunkTask, countSignVerts, bakeGlyphSign } from '../src/signs.js';
 import { cleanSignName } from '../scripts/lib/sign-names.mjs';
 
 function pip(x, z, P) {
@@ -315,6 +315,81 @@ for (const c of builtChunks) {
   const stacked = planChunkSigns(twoShops, { shop: narrowShop, blds: [narrowBld], heightAt: () => 0, pip });
   assert.equal(stacked.length, 2, 'two shops on narrow tall facade should stack cleanly onto 1F + 2F');
   assert.deepEqual(stacked.map(s => s[6]).sort(), [1, 2]);
+}
+
+// A mounted sign bridges the light mullions with a closed dark tray.
+// Its rear letter layer must stay clear of the front of the tray.
+{
+  const f = [0, 0, 0, 4, 4, 6.5, 0, 1, 1, 0, 12, { glassLobby: true }];
+  f[19] = .27;
+  const slot = [f, 6, 1.75, .7, 4.2, 4.9, 6, 0, '한글'];
+  function bake(colors = false) {
+    const b = { v: 0, i: 0, pos: [], norm: [], uv: [], em: [], col: [], idx: [] };
+    bakeGlyphSign(b, slot, { solidUv() {}, glyph() { return {}; }, uv() {}, adv() { return 1; } });
+    assert.deepEqual(countSignVerts([slot]), [b.v, b.i]);
+    return colors ? b.col : b.pos.filter((_, i) => i % 3 === 2);
+  }
+  const z = bake(), plate = z.slice(0, 20);
+  assert.ok(Math.abs(Math.min(...plate) + .02) < 1e-6 && Math.abs(Math.max(...plate) - .33) < 1e-6);
+  assert.ok(Math.min(...z.slice(20)) > Math.max(...plate) + .009);
+  f[11].glassLobby = false;
+  const ordinary = bake();
+  assert.equal(ordinary.length, z.length - 12, 'ordinary walls retain their two flat rails');
+  assert.ok(ordinary.slice(0, 8).every(t => Math.abs(t - .30) < 1e-6));
+
+  // At Gateway Tower the window text cleared the mullion but the
+  // white-on-white middle character still disappeared at street level.
+  slot.splice(6, 3, 2, 4, '동양사진실');
+  const plain = bake(), colors = bake(true);
+  assert.deepEqual(colors, bake(true), 'the stripe colour must not depend on the last glyph');
+  assert.ok(colors[0] > .99 && colors[1] > .6 && colors[2] < .05, 'yellow stripe, linear RGB');
+  assert.equal(plain.length, 24, 'a flush window only needs the stripe and five letters');
+  f[11].glassLobby = true;
+  const decal = bake();
+  assert.deepEqual(bake(true).slice(12), colors, 'the dark film cannot tint the lettering or the stripe');
+  assert.equal(decal.length, plain.length + 4);
+  assert.ok(decal.slice(0, 4).every(t => Math.abs(t - .29) < 1e-6));
+  assert.ok(decal.slice(4).every(t => t > .298));
+  f[19] = 0;
+  assert.deepEqual(bake().map(v => Math.round(v * 1000)), plain.map(v => Math.round(v * 1000) - 270));
+}
+
+// An uphill wall can lose its sign band when a streamable high-rise
+// replaces the upper storeys. Its downhill wall still has two safe rows.
+{
+  const host = {
+    x0: 0, x1: 38, z0: 0, z1: 60, pts: [0, 0, 38, 0, 38, 60, 0, 60], top: 6.5, k: 3,
+    glassLobby: true, porch: [38, 30, 6.5],
+  };
+  const layout = (blds, x, maxSigns = 400, hill = () => 3) => {
+    const shops = Array.from({ length: 18 }, (_, i) => [x, 30, 0, 0, '상업시설상호' + i]);
+    return planChunkSigns(shops, { blds, heightAt: (u, z) => u < 5 ? hill(z) : 0, pip, maxSigns }).filter(s => s[6] < 5);
+  };
+  const panels = layout([host], 15);
+  assert.equal(new Set(panels.map(s => s[8])).size, 18);
+  assert.ok(panels.some(s => s[6] === 2));
+  for (const [f, t, hw, , bot, top] of panels) {
+    assert.equal(f[11], host);
+    assert.equal(f[0] + f[8] * t, 38);
+    assert.ok(Math.abs(f[1] + f[9] * t - 30) - hw >= 6.5, 'keep the lobby free');
+    assert.ok(bot >= 2.6 && top <= 6.5 - .65);
+  }
+  assert.equal(layout([host], 15, 3).length, 3, 'respect the low-spec cap');
+  assert.deepEqual(layout([host], 18), [], 'no wall within 16 m of the source point');
+  assert.deepEqual(layout([host], 13), [], 'do not extend beyond 24 m on the same building');
+  assert.deepEqual(layout([{ ...host, glassLobby: false }], 15), [], 'leave ordinary lots alone');
+  assert.deepEqual(layout([host, { ...host }], 15), [], 'two possible addresses');
+  // A 3.85 m reveal still takes a first row, even though the ordinary
+  // shop planner requires 4.2 m before it considers a candidate wall.
+  const short = layout([host], 3, 400, () => 2.65);
+  assert.ok(short.length);
+  for (const [f, , , , bottom, top, row] of short) {
+    assert.equal(f[0], 0);
+    assert.equal(row, 1);
+    assert.ok(bottom >= 2.65 + 1.8 && top < 6.5);
+  }
+  assert.deepEqual(layout([host], 3, 400, z => z === 60 ? 3.2 : 2.65), [], 'no room at the uphill end');
+  assert.deepEqual(layout([{ ...host, glassLobby: false }], 3, 400, () => 2.65), [], 'no short row on a plain lot');
 }
 
 // 9) 3D 입체 채널 간판(bar/panel/halo) 알파 마스크 무결성 + createChannelSign() 공용 API 검증

@@ -26,16 +26,19 @@ const GREY_FILL = 1.2, GREY_PROBE = .9, GREY_EXPOSURE = .22;
 // Clear noon only: sunlight, sky fill and probe. The probe alone made every
 // shaded wall blue. Light bounced between buildings is closer to neutral, so
 // part of the fill moves to the hemisphere light. Matched by eye, not measured.
-const CLEAR_SUN = 1.8, CLEAR_FILL = 1.77, CLEAR_PROBE = .75;
+const CLEAR_SUN = 2.2, CLEAR_FILL = 1.06, CLEAR_PROBE = .56;
 // That bounced light belongs between the buildings. Seen from above, roofs and
 // open blocks only have the sky, so sun and shade separate. Matched by eye.
-const HIGH_SUN = 1.2, HIGH_FILL = .52, HIGH_PROBE = .7;
+const HIGH_FILL = .87, HIGH_PROBE = .94;
 // A low sun leaves whole streets in shade. The eye opens up for them, so their
 // light is raised against the sky. Estimates, like the noon values above.
 const LOW_GAIN = { morning: 2.8, sunset: 1.8 };
+// The street is in shade by then, and what the evening sun still reaches (upper
+// floors, gaps between blocks) stands out by several times. Estimate.
+const EVENING_SUN = 2;
 const G = {
   noon: [0, 2.46, 0xb8d9ff, 0, .64, .28, 0xa9bfd6, 0, 0, .08],
-  sunset: [0xffb476, 2.65, 0xd6cdd0, 0x8f7862, .9, .44, 0xb88989, .56, .004, .26],
+  sunset: [0xffb476, 2.65, 0xc3cce0, 0x8f7862, .9, .44, 0xb88989, .56, .004, .26],
   night: [0, .4, 0, 0, .62, .48],
 };
 
@@ -44,7 +47,7 @@ export function adaptiveDpr(renderer) {
   let slow = 0, fast = 0, base = 0;
   return {
     set(ratio, automatic) {
-      slow = fast = 0;
+      slow = fast = 0; renderer.viewScale = 1;
       // An automatic downgrade can follow a separate device cap. Never
       // enlarge it or restore more than our own earlier reduction.
       const cap = automatic ? renderer.getPixelRatio() : Infinity;
@@ -213,8 +216,15 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     if (p.id === 'morning') {
       hemi.color.setHex(0xf3f5ff);
       hemi.intensity *= 1 + .85 * (1 - dk);
-    } else if (p.id === 'sunset') hemi.intensity *= 1.38;
+    } else if (p.id === 'sunset') {
+      hemi.intensity *= 1.38;
+      // Sky light falls about tenfold over the last hour of sun. The eye follows most of it.
+      const low = rs ? .6 + .4 * THREE.MathUtils.smoothstep(rs.alt, -1, 7) : 1;
+      hemi.intensity *= low; scene.environmentIntensity *= low;
+    }
     sun.intensity *= 1 + .1 * dk; renderer.toneMappingExposure *= 1 + .15 * dk;
+    // Evening sun: cream at 9 degrees, orange at 1.
+    if (p.id === 'sunset' && rs) sun.color.setHex(0xff8a48).lerp(_fg.setHex(0xffcf9c), THREE.MathUtils.smoothstep(rs.alt, 1, 9));
     // The sun itself is gone at the horizon, what follows is sky light.
     if (p.id === 'morning' && rs) sun.color.lerp(_fg.setHex(G.sunset[0]), 1 - THREE.MathUtils.smoothstep(rs.alt, 1, 8));
     if (lowSun(p) && rs) sun.intensity *= THREE.MathUtils.smoothstep(rs.alt, -.8, 2);
@@ -301,7 +311,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     const noon = balanced(curP);
     const gain = noon ? DAY_GAIN + (CLOUD_GAIN - DAY_GAIN) * o : 1 + ((LOW_GAIN[curP.id] || 1) - 1) * (1 - late);
     const clear = noon ? 1 - o : 0, above = high * clear;
-    sun.intensity = B.sun * (1 - .8 * o) * (1 - .35 * d) * gain * (1 + (CLEAR_SUN - 1) * clear) * (1 + (HIGH_SUN - 1) * above);
+    sun.intensity = B.sun * (1 - .8 * o) * (1 - .35 * d) * gain * (1 + (CLEAR_SUN - 1) * clear) * (curP.id === 'sunset' ? EVENING_SUN : 1);
     hemi.intensity = B.hemi * (1 + (noon ? GREY_FILL : .5) * o) * gain * (1 + (CLEAR_FILL - 1) * clear) * (1 + (HIGH_FILL - 1) * above);
     scene.environmentIntensity = B.env * (1 + (noon ? GREY_PROBE : .6) * o) * gain * (1 + (CLEAR_PROBE - 1) * clear) * (1 + (HIGH_PROBE - 1) * above); renderer.toneMappingExposure = B.exp * (1 + (noon ? GREY_EXPOSURE : -.12) * o);
     if (noon) {
@@ -313,6 +323,16 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     if (import.meta.env?.DEV) lab?.apply(sun, hemi, scene, renderer, G[curP.id]?.[0] || curP.sunColor);
     direct = sun.intensity; contrast = sun.shadow.intensity;
     if (!noon) shade = 0;
+    cloudShade();
+  }
+  // A moving cloud dims direct light and softens the remaining shadow. Uniform overcast already
+  // accounts for this in applyLighting. Everything that sets the light anew ends here: a climb through
+  // 30 to 180 m does so many times a second, and each of those frames flashed in full sun.
+  // Cut by half, the shadow of a walker or a car fell below what the eye
+  // picks out on paving while the ground still read as sunlit. Estimate.
+  function cloudShade() {
+    sun.intensity = direct * (1 - .43 * shade);
+    sun.shadow.intensity = contrast * (1 - .25 * shade);
   }
 
   // Height of the camera above the ground, every frame.
@@ -408,18 +428,13 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   function recordFrame(dt) {
     // 구름은 천천히 흘려 보내고 반사맵은 다음 날씨 변화 때만 같은 시각으로 굽는다.
     sky.material.uniforms.time.value += .15 * Math.min(dt, .16);
-    // A moving cloud dims direct light and softens the remaining shadow.
-    // Uniform overcast already accounts for this in applyLighting.
     if (curP && balanced(curP)) {
       const cover = sunCloud(sky.material.uniforms) * (1 - ocv);
-      shade += (cover - shade) * Math.min(1, dt * 1.6);
-      sun.intensity = direct * (1 - .43 * shade);
-      // Cut by half, the shadow of a walker or a car fell below what the eye
-      // picks out on paving while the ground still read as sunlit. Estimate.
-      sun.shadow.intensity = contrast * (1 - .25 * shade);
+      shade += (cover - shade) * Math.min(.16, dt * 1.6); // after a stall it carries on, it does not jump
+      cloudShade();
     }
     fts[ftIdx] = dt * 1e3; ftIdx = (ftIdx + 1) % BUF; if (ftCount < BUF) ftCount++;
-    if ((sunT += dt) > (sunAt && sunAt.lat == null ? 2 : 30)) { sunT = 0; sunCheck(); } sunDrift(dt); moon.frame(camera); stars?.frame(camera, renderer.getPixelRatio?.() || 1); // 시작 때 위치가 아직 없으면 2초마다
+    if ((sunT += dt) > (sunAt && sunAt.lat == null ? 2 : 30)) { sunT = 0; sunCheck(); } sunDrift(dt); moon.frame(camera); stars?.frame(camera, (renderer.getPixelRatio?.() || 1) * (renderer.viewScale || 1)); // 시작 때 위치가 아직 없으면 2초마다
     const now = performance.now(); if (now - lastHud < 350) return;
     lastHud = now;
     if (perfVis && hudEl) {

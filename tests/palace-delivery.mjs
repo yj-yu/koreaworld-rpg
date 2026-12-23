@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
-import {modelBytes,fetchModel,warm,offload,modelQueue} from '../public/palaces/delivery.js';
+import {modelBytes,fetchModel,warm,offload,modelQueue,enqueue} from '../public/palaces/delivery.js';
 
 const raw=new TextEncoder().encode('glTF'+('a'.repeat(10000)));
 for(const block of [raw,gzipSync(raw)]){
@@ -14,6 +14,36 @@ await assert.rejects(modelBytes(new Response(gzipSync(raw).subarray(0,20))));
 const abort=new AbortController();
 abort.abort();
 await assert.rejects(fetchModel(async()=>{},'data:application/octet-stream,glTF',abort.signal),{name:'AbortError'});
+
+// Even behind two occupied slots the hall downloads once. Parsing still
+// waits for dispatch, and leaving the area cancels the speculative request.
+const originalFetch=globalThis.fetch;
+try{
+  const url='models/khs/geunjeongjeon.glb', requests=[];
+  globalThis.fetch=async(path,{signal})=>{
+    assert.equal(path,url);
+    requests.push(signal);
+    return new Response(gzipSync(raw));
+  };
+  let release;
+  const gate=new Promise(resolve=>{release=resolve});
+  const gates=[1,2].map(distance=>enqueue({distance},new AbortController().signal,()=>gate));
+  await Promise.resolve();
+  const enter=new AbortController(),leave=new AbortController();
+  const slot={distance:3,spec:['geunjeongjeon']};
+  let parsed=false;
+  const visit=enqueue(slot,enter.signal,()=>fetchModel(async()=>({
+    parseAsync(bytes){assert.deepEqual(new Uint8Array(bytes),raw);parsed=true;return {}}
+  }),url,enter.signal));
+  const canceled=enqueue(slot,leave.signal,()=>assert.fail('parsed after leaving'));
+  leave.abort();
+  assert.deepEqual(requests,[enter.signal,leave.signal]);
+  assert.equal(parsed,false);
+  release();
+  await Promise.all([...gates,visit,assert.rejects(canceled,{name:'AbortError'})]);
+  assert.ok(parsed);
+  assert.equal(requests.length,2);
+}finally{globalThis.fetch=originalFetch}
 
 const old=globalThis.requestAnimationFrame,frames=[],uploads=[];
 try{

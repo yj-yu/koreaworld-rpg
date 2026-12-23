@@ -42,7 +42,16 @@ globalThis.fetch = async url => {
 // 캔버스 흉내: createImageBitmap(blob) -> RGBA, drawImage 가 그대로 담고 getImageData 가 돌려줌
 const canvasOn = () => {
   globalThis.createImageBitmap = async blob => { const p = PNG.sync.read(Buffer.from(await blob.arrayBuffer())); return { data: p.data, close() {} }; };
-  globalThis.OffscreenCanvas = class { getContext() { let d = new Uint8ClampedArray(256 * 256 * 4); return { clearRect() { d.fill(0); }, drawImage(b) { d = new Uint8ClampedArray(b.data); }, getImageData() { return { data: d }; } }; } };
+  globalThis.OffscreenCanvas = class {
+    constructor(width, height) { this.width = width; this.height = height; }
+    getContext(...args) {
+      // The same streamer also paints a sign atlas. Only the 256 px
+      // Terrarium tiles use this image decoder.
+      if (this.width !== 256 || this.height !== 256) return document.createElement('canvas').getContext(...args);
+      let d = new Uint8ClampedArray(256 * 256 * 4);
+      return { clearRect() { d.fill(0); }, drawImage(b) { d = new Uint8ClampedArray(b.data); }, getImageData() { return { data: d }; } };
+    }
+  };
 };
 let T = 1e12; Date.now = () => T;
 const mk = async () => { const kr = createKoreaStreamer({ scene: null, manifest: man, assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() }); await kr.readyP; return kr; };

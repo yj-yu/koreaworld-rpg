@@ -8,25 +8,23 @@ Who built KO-OP and how much, as of 2026-12-23. Thank you all. Points come only 
 
 | # | Who | Points | Share | With AI | Commits | Recognition |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 3022.8 | 74.3% | 18.5% | 4170 | Pillar |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 502.0 | 12.3% | 0.0% | 418 | Pillar |
-| 3 | [eetaekim](https://github.com/eetaekim) | 407.7 | 10.0% | 6.9% | 965 | Core contributor |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 3022.8 | 74.5% | 18.5% | 4170 | Pillar |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 502.0 | 12.4% | 0.0% | 418 | Pillar |
+| 3 | [eetaekim](https://github.com/eetaekim) | 407.9 | 10.1% | 7.0% | 967 | Core contributor |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 90.9 | 2.2% | 0.0% | 16 | Thanks list |
 | 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.6% | 0.0% | 6 | Thanks list |
-| 6 | Codex | 10.2 | 0.3% | 0.0% | 2 | Thanks list |
-| 7 | yj-yu | 8.3 | 0.2% | 0.0% | 1 |  |
+| 6 | yj-yu | 8.3 | 0.2% | 0.0% | 1 |  |
 
 ### This week (2026-12-17 to 2026-12-23)
 
 | # | Who | Points | Share of the week |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1215.6 | 60.5% |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 450.6 | 22.4% |
-| 3 | [eetaekim](https://github.com/eetaekim) | 242.3 | 12.1% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1215.6 | 60.8% |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 450.6 | 22.5% |
+| 3 | [eetaekim](https://github.com/eetaekim) | 242.5 | 12.1% |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 58.4 | 2.9% |
 | 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 1.2% |
-| 6 | Codex | 10.2 | 0.5% |
-| 7 | yj-yu | 8.3 | 0.4% |
+| 6 | yj-yu | 8.3 | 0.4% |
 
 Share is each person's points over all people's points. "With AI" is the part done through AI agents or machines working for that person. Recognition: Pillar 500+, Core contributor 100+, Thanks list 10+ points.
 
@@ -173,13 +171,6 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
   - 2026-12-19 [e005eed](https://github.com/yj-yu/koreaworld-rpg/commit/e005eed4c785f7d897353b3532bc45736c3871cf) Open 13 regional beach walks and shopping streets from place search
   - 2026-12-18 [b36f08a](https://github.com/yj-yu/koreaworld-rpg/commit/b36f08aa2bc39e173a45abc5857a457b127d34d0) Connect the east walk at Gwanghwamun Square to the existing sidewalk
 
-### Codex
-
-- Main areas: `tests`, `scripts`, `public/data`, `public/i18n`
-- Biggest pieces of work:
-  - 2026-12-22 [8c21e04](https://github.com/yj-yu/koreaworld-rpg/commit/8c21e04f4322632a9ffa614ba2ab635f24e0bbcf) Restore the measured Changgyeonggung south gallery and verify its courtyard walk
-  - 2026-12-22 [a1b227f](https://github.com/yj-yu/koreaworld-rpg/commit/a1b227f301aa3e92bf90f8cd522031701690f724) Register the south gallery guide text in the shared English dictionary
-
 ### yj-yu
 
 - Main areas: `public/app-ext`, `tests`, `public/carjack`
@@ -203,25 +194,23 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 비율 | AI와 함께 | 커밋 | 인정 |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 3022.8 | 74.3% | 18.5% | 4170 | 기둥 |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 502.0 | 12.3% | 0.0% | 418 | 기둥 |
-| 3 | [eetaekim](https://github.com/eetaekim) | 407.7 | 10.0% | 6.9% | 965 | 핵심 기여자 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 3022.8 | 74.5% | 18.5% | 4170 | 기둥 |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 502.0 | 12.4% | 0.0% | 418 | 기둥 |
+| 3 | [eetaekim](https://github.com/eetaekim) | 407.9 | 10.1% | 7.0% | 967 | 핵심 기여자 |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 90.9 | 2.2% | 0.0% | 16 | 감사 명단 |
 | 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.6% | 0.0% | 6 | 감사 명단 |
-| 6 | Codex | 10.2 | 0.3% | 0.0% | 2 | 감사 명단 |
-| 7 | yj-yu | 8.3 | 0.2% | 0.0% | 1 |  |
+| 6 | yj-yu | 8.3 | 0.2% | 0.0% | 1 |  |
 
 ### 이번 주 (2026-12-17 ~ 2026-12-23)
 
 | # | 누구 | 점수 | 이번 주 비율 |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1215.6 | 60.5% |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 450.6 | 22.4% |
-| 3 | [eetaekim](https://github.com/eetaekim) | 242.3 | 12.1% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1215.6 | 60.8% |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 450.6 | 22.5% |
+| 3 | [eetaekim](https://github.com/eetaekim) | 242.5 | 12.1% |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 58.4 | 2.9% |
 | 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 1.2% |
-| 6 | Codex | 10.2 | 0.5% |
-| 7 | yj-yu | 8.3 | 0.4% |
+| 6 | yj-yu | 8.3 | 0.4% |
 
 비율은 전체 점수 가운데 그 사람의 점수입니다. "AI와 함께"는 그 사람을 위해 AI 에이전트나 기기가 한 부분입니다. 인정 단계: 기둥 500+, 핵심 기여자 100+, 감사 명단 10+점.
 
@@ -367,13 +356,6 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
   - 2026-12-18 [87aa5ea](https://github.com/yj-yu/koreaworld-rpg/commit/87aa5ea8b98439b83d720dfd420ccfc15179d836) Reuse sidewalk triangle runs across pedestrian queries
   - 2026-12-19 [e005eed](https://github.com/yj-yu/koreaworld-rpg/commit/e005eed4c785f7d897353b3532bc45736c3871cf) Open 13 regional beach walks and shopping streets from place search
   - 2026-12-18 [b36f08a](https://github.com/yj-yu/koreaworld-rpg/commit/b36f08aa2bc39e173a45abc5857a457b127d34d0) Connect the east walk at Gwanghwamun Square to the existing sidewalk
-
-### Codex
-
-- 주로 한 곳: `tests`, `scripts`, `public/data`, `public/i18n`
-- 가장 큰 작업:
-  - 2026-12-22 [8c21e04](https://github.com/yj-yu/koreaworld-rpg/commit/8c21e04f4322632a9ffa614ba2ab635f24e0bbcf) Restore the measured Changgyeonggung south gallery and verify its courtyard walk
-  - 2026-12-22 [a1b227f](https://github.com/yj-yu/koreaworld-rpg/commit/a1b227f301aa3e92bf90f8cd522031701690f724) Register the south gallery guide text in the shared English dictionary
 
 ### yj-yu
 

@@ -148,8 +148,9 @@ try {
       const i = files.indexOf(url.split('/').at(-1).slice(0, -4));
       const n = mark('model' + i);
       if (!slots.includes(i)) return new Response(null, { status: 404 });
-      if (i === 15 && n === 1) return new Response(null, { status: 503 });
-      if (i === 15 && n === 2) throw new TypeError('offline');
+      // A load asks once more by itself after a short rest (src/steady-fetch.js), so two failed loads are four requests.
+      if (i === 15 && n <= 2) return new Response(null, { status: 503 });
+      if (i === 15 && n <= 4) throw new TypeError('offline');
       return new Response(load('models/' + files[i] + '.glb'));
     }
     if (url.endsWith('bake-tiles.json')) return Response.json(['0_0']);
@@ -171,16 +172,17 @@ try {
   assert.ok(!coll.hits({x:10,z:10}, .29));
   const page = scene.getObjectByName('seoul-street-furniture');
   await frame(2999);
-  assert.equal(count('model15'), 1);
-  await frame(3000);
-  await frame(3001);
   assert.equal(count('model15'), 2);
+  await frame(3000);
+  await new Promise(done => setTimeout(done, 1300));
+  await frame(3001);
+  assert.equal(count('model15'), 4);
   assert.equal(mesh(48).count, 1);
   assert.equal(mesh(69).count, 1);
   low = true;
   await frame(8999);
   assert.equal(mesh(69).count, 1);
-  assert.equal(count('model15'), 2);
+  assert.equal(count('model15'), 4);
   await frame(9000);
   await frame(9001);
   assert.equal(mesh(15).count, 1, 'stationary low-spec bench recovered');
@@ -189,7 +191,7 @@ try {
   await frame(9002);
   await frame(69002);
   assert.deepEqual(slots.map(i => mesh(i).count), [1,1,1,1,1]);
-  assert.equal(count('model15'), 3);
+  assert.equal(count('model15'), 5);
   assert.equal(count('model27'), 1);
   assert.equal(count('model0'), 1, 'permanent 404 is not retried');
   assert.equal(count(community), 2);
@@ -200,13 +202,14 @@ try {
 
   // A group of missing models retries in small batches. Even a response
   // that ignores cancellation cannot attach to a disposed scene.
-  const fetchModel = globalThis.fetch, started = new Set(), pendingModels = [];
+  const fetchModel = globalThis.fetch, started = new Map(), pendingModels = [];
   now = 0;
   globalThis.fetch = (url, init) => {
     const slot = slots.find(i => url.endsWith(files[i] + '.glb'));
     if (slot == null) return fetchModel(url, init);
-    if (!started.has(slot)) {
-      started.add(slot);
+    const asked = (started.get(slot) || 0) + 1;
+    started.set(slot, asked);
+    if (asked <= 2) { // the first load and its own second try
       return new Response(null, { status: 503 });
     }
     return new Promise(resolve => pendingModels.push({

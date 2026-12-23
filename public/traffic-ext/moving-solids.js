@@ -10,6 +10,7 @@
 //   room: true            ceiling of a room: the camera of whoever is under it stays in, also at an open door
 //   rise: [z0, y0, z1, y1] sloping top for ramps and stairs, y0 at z0 to y1 at z1; top is the higher of the two
 // b.spots = [{ at: [side, up, ahead], r, icon, name, label, run }] offers an E key action at that place (public/interact/city-interact.js).
+import { CLOSED } from './cruise-plan.js';
 const { abs, hypot, atan2, min, max } = Math;
 const SLIM = 0.22; // half the width of a person between walls, m (estimate)
 
@@ -26,6 +27,31 @@ const fence = (pts, th, low, top, more) => pts.slice(1).map((b, i) => {
 });
 const from = (x0, x1, z0, z1, low, top, more) => ({ low, top, pts: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], ...more });
 const WALL = { in: true }, THING = { in: true, see: true, guard: 0.55 }, STEP = { in: true, see: true };
+const slab = (x0, x1, z0, z1, low, top, o) => ({ ...box((x1 - x0) / 2, z0, z1, top, low, (x0 + x1) / 2), ...o });
+// Car ferry: car deck between bulwarks, a ramp at each end (parts 0 and 1, moved by ferries.js within the outline given here, which `near` is measured from), engine casing, passenger deck with the
+// saloon, sun deck round the wheelhouse, and the stairs between them
+function carFerry() {
+  const see = { see: true, guard: 0.55 }, wall = WALL, seat = THING, P = [], both = f => { f(1); f(-1); };
+  both(k => P.push({ ...box(3, min(k * 18.5, k * 23.4), max(k * 18.5, k * 23.4), 1.445, -9, -1.85), rise: [18.5 * k, 1.445, 23.4 * k, 1.445] }));
+  P.push({ low: -9, top: 1.45, pts: [[-4.8, -19.6], [4.8, -19.6], [5.5, -13.5], [5.5, 13.5], [4.8, 19.6], [-4.8, 19.6], [-5.5, 13.5], [-5.5, -13.5]] });
+  both(s => { // bulwarks, tapering at the ends. Outlines run the same way round as box
+    P.push(slab(min(s * 5.5, s * 5.3), max(s * 5.5, s * 5.3), -13.5, 13.5, 1.44, 2.46, see));
+    both(k => { const q = [[s * 5.3, k * 13.5], [s * 5.5, k * 13.5], [s * 5.12, k * 18.2], [s * 4.92, k * 18.2]]; P.push({ low: 1.44, top: 2.46, pts: s * k > 0 ? q : q.reverse(), ...see }); });
+  });
+  both(k => { for (const x of [-5.22, 1.55]) P.push(box(0.16, k * 17.9 - 0.21, k * 17.9 + 0.21, 4.74, 1.44, x)); P.push(slab(1.75, 4.7, k * 19.35 - 0.04, k * 19.35 + 0.04, 1.44, 2.46, see)); });
+  P.push(slab(4.35, 4.85, 11.75, 13.25, 1.44, 2.05, see), slab(4.35, 4.85, -15.75, -14.25, 1.44, 2.05, see)); // deck lockers
+  P.push(slab(2.45, 5.35, -5, 5, 1.44, 3.75), slab(2.15, 5.65, -9.4, 6.6, 3.75, 3.89)); // casing, passenger deck
+  P.push(slab(4.25, 5.2, 6.6, 10, 1.44, 3.89, { rise: [6.6, 3.89, 10, 1.45] }), slab(4.25, 5.2, -12.8, -9.4, 1.44, 3.89, { rise: [-12.8, 1.45, -9.4, 3.89] }), slab(2.35, 3.15, -8.9, -6, 3.89, 6.2, { rise: [-8.9, 3.89, -6, 6.2], in: true }));
+  both(k => { const z = k > 0 ? 6.48 : -9.28, r = (x0, x1, z0, z1) => P.push(slab(x0, x1, min(z0, z1), max(z0, z1), 3.89, 4.94, seat)); r(2.24, 2.3, k * 5, z); r(5.5, 5.56, k * 5, z); r(2.24, 4.2, z - 0.03, z + 0.03); r(5.25, 5.56, z - 0.03, z + 0.03); });
+  both(s => { const x = 3.9 + s * 1.41; P.push(slab(x - 0.04, x + 0.04, -5, 5, 3.89, 6.06, wall)); const b = 3.9 + s * 1.13; P.push(slab(b - 0.25, b + 0.25, -4.35, 4.35, 3.89, 4.33, seat)); });
+  both(k => { const z = k * 4.96; P.push(slab(2.45, 3.45, z - 0.04, z + 0.04, 3.89, 6.06, wall), slab(4.35, 5.35, z - 0.04, z + 0.04, 3.89, 6.06, wall), slab(4.62, 5.26, k * 4.62 - 0.29, k * 4.62 + 0.29, 3.89, 4.89, seat)); });
+  both(k => P.push(slab(3.45, 4.35, k * 4.96 - 0.04, k * 4.96 + 0.04, 5.84, 6.06, wall))); // over the doorways
+  P.push(slab(2.16, 2.24, -9.3, -5, 1.44, 2.46, see), slab(2.2, 4.25, -9.34, -9.26, 1.44, 2.46, see)); // fence: no vehicle under the low passenger deck aft
+  P.push(slab(2.45, 5.35, -5, 5, 6.06, 6.08, { room: true }), slab(2.05, 5.75, -6, 6, 6.06, 6.2)); // ceiling and roof of the saloon, sun deck
+  both(k => { const r = (x0, x1, z0, z1) => P.push(slab(x0, x1, min(z0, z1), max(z0, z1), 6.2, 7.21, seat)); r(2.14, 2.2, k * 2.35, k * 5.91); r(5.6, 5.66, k * 2.35, k * 5.91); if (k > 0) r(2.14, 5.66, 5.85, 5.91); else r(3.2, 5.66, -5.91, -5.85); P.push(slab(2.86, 3.34, k * 3.6 - 0.24, k * 3.6 + 0.24, 6.2, 7.7, see), slab(4.45, 5.15, k * 4.6 - 0.75, k * 4.6 + 0.75, 6.2, 6.9, see)); });
+  P.push(slab(2.3, 5.5, -2.35, 2.35, 6.2, 7.97)); // wheelhouse
+  return P;
+}
 export const SHAPES = {
   // hull and deck, foredeck, bulwarks and bow rail; wheelhouse with its door at the back (boat-models.js CABIN_DOOR), fittings (boat-cabins.js); deck gear
   fishingBoat: [
@@ -39,9 +65,10 @@ export const SHAPES = {
     ...fence([[-1.78, 1.3], [-1.78, -5.7], [1.78, -5.7], [1.78, 1.3]], 0.1, 0.7, 1.36, THING), ...fence([[1.78, 1.3], [1.16, 3.84], [0.25, 5.5], [-0.25, 5.5], [-1.16, 3.84], [-1.78, 1.3]], 0.1, 0.7, 2.05, THING),
   ],
   coastalFerry: [hull(5.42, -22.7, 9.5, 22.6, 3.0), box(5.3, -20.4, 13.2, 5.83), box(4.4, -13.4, 11.1, 8.33), box(3.9, 5.6, 11, 10.51), box(1.15, -9.4, -5.3, 11.96)],
-  carFerry: [box(5.5, -19.6, 19.6, 1.45), box(3, -23.4, 23.4, 1.44, -9, -1.85), box(1.75, -6.6, 6.6, 6.2, -9, 3.9), box(1.85, -2.9, 2.9, 7.97, -9, 3.9)],
+  carFerry: carFerry(),
   riverBus: [hull(4.86, -16, 13, 17.4, 1.59, 0.7), hull(4.6, -13.4, 6.5, 11.2, 4.44, 0.5), box(2.6, 1.3, 7.4, 6.13)],
-  riverCruiser: [hull(6.8, -23.8, 10.5, 23.8, 1.75), hull(6.5, -21.6, 9.5, 15.5, 4.8, 0.4), hull(5.6, -16.6, 6, 11.3, 7.43, 0.4), box(2.75, 3.2, 8.9, 9.48)],
+  riverCruiser: Object.assign([hull(6.9, -33, 16, 33, 1.75), hull(6.6, -27, 12, 22.2, 5, 0.4), hull(5.7, -21.6, 8, 17.6, 8, 0.4), box(2.85, 6.4, 12.6, 10.1)], { doors: [1, -1].map(s => ({ x: s * 6.75, z: -21.5, y: 1.75, w: 1.8 })) }), // rooms: river-cruiser-cabin.js
+  cruiseShip: CLOSED, // open rooms and decks near the player: cruise-rooms.js
   helicopter: [{ ...box(1.2, -7.6, 2.7, 3.3, 0), air: true }],
 };
 // where people come aboard, both sides alike: side, ahead, top of the coaming above the water, width (m). The deck inside is at 3.0 m
@@ -75,11 +102,12 @@ export function createSolids() {
   }
   const api = {
     list,
-    add(parts) {
+    /** craft, id: 내구도(vehicle-wear.js)가 있는 탈것의 종류와 이름표 */
+    add(parts, craft, id) {
       let reach = 0; for (const p of parts) for (const q of p.pts) reach = Math.max(reach, hypot(...q));
       // rooms have hundreds of parts: a box round each one, [side, side, ahead, ahead], settles most questions
       const near = new Float32Array(parts.length * 4); parts.forEach((p, i) => { const X = p.pts.map(q => q[0]), Z = p.pts.map(q => q[1]); near.set([min(...X) - .01, max(...X) + .01, min(...Z) - .01, max(...Z) + .01], i * 4); });
-      const b = { parts, near, reach, on: false, x: 0, y: 0, z: 0, fx: 0, fz: 1, ahead: 0, side: 0, spots: null };
+      const b = { parts, craft, id, near, reach, on: false, x: 0, y: 0, z: 0, fx: 0, fz: 1, ahead: 0, side: 0, spots: null };
       list.push(b); return b;
     },
     remove(b) { const i = list.indexOf(b); if (i >= 0) list.splice(i, 1); },

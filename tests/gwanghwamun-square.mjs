@@ -40,7 +40,7 @@ const h = lm.get(id);
 await lm.ensureNear(h);
 const group = h.nearGroup;
 group.updateMatrixWorld(true);
-assert.equal(group.children.length,4);
+assert.equal(group.children.length,5); // four parts and the moving jets
 const find = name=>group.children.find(o=>o.material.name==='Square_'+name);
 const pave = find('Pave'), water = find('Water'), glow = find('Glow_Emissive'), stone = find('Stone');
 assert.ok(pave.receiveShadow && pave.castShadow && !glow.receiveShadow && !glow.castShadow);

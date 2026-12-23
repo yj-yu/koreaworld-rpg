@@ -1,3 +1,4 @@
+import {seatPeer,standPeer} from './seated.js';
 import {aircrew,flightPose,attitude} from './aircrew.js';
 // 함께하기(멀티플레이) 본체. Vite 번들 밖 모듈이라 온라인 버튼을 처음 누를 때 한 번 받습니다(400KB JS 가드에 안 셈).
 // 움직임은 gwanak-rpg net.js(MIT, 같은 저자) 방식을 옮겼습니다: 받은 자리 사이 속도를 추정해 다음 소식까지 앞을 내다보고(데드 레코닝, 최대 0.22초),
@@ -5,6 +6,7 @@ import {aircrew,flightPose,attitude} from './aircrew.js';
 // 서버는 univ-rpg-template server/room.js(univ-world, 방 접두사 seoulworld-rpg-)를 그대로 씁니다. 그 서버는 x,z를 ±6000m, y를 -200~1000m로
 // 자르기 때문에, 서울/전국 좌표는 10km 칸 번호와 800m 높이 칸을 꾸미기 토큰(look: c{cx+100}x{cz+100}y{yb})으로 함께 보내고 받는 쪽이 다시 더합니다.
 // 걷기, 운전(차종), 비행 수트 상태도 look 토큰(m{w|d|a|f}{차종})으로 나눕니다. 채팅은 같은 서버의 전체 채팅(?chat=1)을 학교 id와 방으로 걸러 씁니다.
+import { createCrew } from './crew.js';
 import { EXTRA, turnOf, withExtra, packExtra } from './look-extra.js';
 
 // What the realistic people do for each of the eight emotes (public/people/gestures.js), in the order of EMOTES
@@ -171,6 +173,12 @@ export function createOnline(g) {
     dropSprite(e.bub); e.bub = sprite(text.length > 26 ? text.slice(0, 25) + '…' : text, 'rgba(37,99,235,.92)', .001); e.root.add(e.bub); e.bubT = 6;
     e.line = text; e.lineT = Math.min(5, .8 + text.length * .13);          // the realistic people move their mouths about as long as saying it takes
   }
+  // 보낼 때 밑줄을 뺀 차종(suvmid)을 차고의 이름(suv_mid)으로 되돌린다
+  const plainId = id => String(id || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14);
+  async function carModel(id) {
+    const specs = (globalThis.__game?.fleet || await globalThis.__game?.ensureFleet?.())?.specs || {};
+    return vehicleModel?.(Object.keys(specs).find(k => plainId(k) === id) || id);
+  }
   function setMode(e, mode, carId) {
     e.mode = mode;
     const inCar = mode === 'd' || mode === 'a';
@@ -178,7 +186,7 @@ export function createOnline(g) {
     if (mode === 'f') { if (!e.suit) { e.suit = makeSuit(); e.suit.traverse(m => { if (m.isMesh) m.castShadow = false; }); e.root.add(e.suit); } e.suit.visible = true; } else if (e.suit) e.suit.visible = false;
     if (inCar && carId && carId !== e.carId && carId !== e.carLoading) {
       e.carLoading = carId;
-      Promise.resolve(vehicleModel?.(carId)).then(m => {
+      carModel(carId).then(m => {
         if (!m || e.carLoading !== carId || !peers.has(e.id)) return;
         if (e.car) e.root.remove(e.car);
         const w = new THREE.Group(); m.rotation.y = PI; w.add(m); m.traverse(o => { if (o.isMesh) o.castShadow = false; });
@@ -270,13 +278,15 @@ export function createOnline(g) {
       e.tx = x; e.ty = y; e.tz = z; e.pAt = now;
     }
     for (const e of [...peers.values()]) if (!alive.has(e.id)) { if (state === 'online' && e.name) logLine('', `👋 ${e.name}님이 나갔어요`, '', true); dropPeer(e); }
+    cabin()?.refresh();
     for (const e of peers.values()) if (!e.greeted) { e.greeted = true; if (e.name && !e.quiet) logLine('', `🙌 ${e.name}님이 함께하고 있어요`, '', true); }
     updateBtn();
   }
 
   // ───────── 보내기: 10Hz, 바뀔 때만. 큰 좌표는 칸 번호(look) + 칸 안 좌표(pose) ─────────
   let cx = 0, cz = 0, yb = 0, lookSent = '', lookAt = -1e9, poseT = 0, lastPose = '', prevX = NaN, prevZ = NaN, mySpeed = 0;
-  const netPose = () => st.airRide?.net || st.metro?.net || st.pos;
+  const cabin = () => st.airRide?.seats || st.airCabin || st.airPilot?.seats;
+  const netPose = () => st.airRide?.net || (st.airCabin?.mine && st.airCabin.net) || st.metro?.net || st.pos;
   const flight = () => st.airRide || st.airPilot;
   const inFlight = e => e.flight || e.room?.startsWith('jet');
   let extraOf = '', extraIs = '', extraT = 0;
@@ -288,7 +298,7 @@ export function createOnline(g) {
     const ry = p.y - yb * YB; if (ry > 950 || ry < -150) yb = clamp(Math.floor((p.y + 100) / YB), 0, 40);
     const m = ride ? 'p' : st.mode === 'drive' ? (isAircraft?.() ? 'a' : 'd') : st.mode === 'fly' ? 'f' : 'w';
     const av = globalThis.__game?.avatar, vt = av?.status === 'ready' && (av.onlineToken?.() || av.tok?.()) || '', more = av?.realistic && vt[0] === 'v' && turnOf(performance.now()) ? myExtra(av) : '';   // 세 번째 토큰: 내 꾸민 외형
-    return ['c' + (cx + 100) + 'x' + (cz + 100) + 'y' + yb, 'm' + m + (m === 'd' || m === 'a' ? (st.airPilot?.net.room || String(st.car?.id || '')).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) : p.room || ''), ...(more ? [more] : vt ? [vt] : [])];
+    return ['c' + (cx + 100) + 'x' + (cz + 100) + 'y' + yb, 'm' + m + (m === 'd' || m === 'a' ? plainId(st.airPilot?.net.room || st.car?.id) : p.room || ''), ...(more ? [more] : vt ? [vt] : [])];
   }
   function publish(dt, force) {
     if (state !== 'online') return;
@@ -302,7 +312,7 @@ export function createOnline(g) {
     prevX = p.x; prevZ = p.z;
     const msg = { t: 'pose', x: r2(p.x - cx * CELL), y: r2(clamp(p.y - yb * YB, -199, 999)), z: r2(p.z - cz * CELL), yaw: r2(Math.atan2(Math.sin(p.yaw ?? st.yaw), Math.cos(p.yaw ?? st.yaw))), speed: Math.round(clamp(mySpeed, 0, 99) * 10) / 10 };
     if (st.airPilot) {
-      msg.speed = flightPose(st.car, st.airPilot.gear);
+      msg.speed = flightPose(st.car, st.airPilot.gear, st.airPilot.seats?.net.x);
       msg.yaw = Math.atan2(Math.sin(st.yaw), Math.cos(st.yaw));
     }
     const s = JSON.stringify(msg);
@@ -341,6 +351,7 @@ export function createOnline(g) {
   function closeDeck() {
     st.airCrew?.close();
     st.airCrew = null;
+    cabin()?.refresh();
     st.airPilot = null;
   }
   function leave(keepPeers) {
@@ -369,7 +380,7 @@ export function createOnline(g) {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
       if (m.t === 'welcome') {
         const first = retry === 0;
-        st.airCrew = aircrew(send, peers);
+        st.airCrew = aircrew(send, peers, m.id);
         st.airCrew.update(m.claims);
         myId = m.id; token = m.token; retry = 0; state = 'online';
         for (const o of m.players || []) { const e = peers.get(o.id); if (!e && o.id !== myId) (makePeer(o)).quiet = !first; }
@@ -458,7 +469,7 @@ export function createOnline(g) {
     }
     if (manifest) manifest.position.set(st.pos.x,st.pos.y+14,st.pos.z);
   }
-  const camP = new THREE.Vector3();
+  const camP = new THREE.Vector3(), crew = createCrew({ THREE, st, peers, getPerson, myId: () => myId, riding: () => ride?.id });
   function update(dt) {
     if (st.airPilot && (st.mode !== 'drive' || st.airPilot.ticket !== st.tpFrom || st.car.id !== 'airliner')) st.airPilot = null;
     if (state === 'online' && (poseT += dt) >= .1) { publish(poseT); poseT = 0; }
@@ -466,11 +477,19 @@ export function createOnline(g) {
     if (myBub) { myBub.position.set(here.x, here.y + (st.mode === 'drive' ? 2.9 : 2.5), here.z); if ((myBubT -= dt) <= 0) { dropSprite(myBub); myBub = null; } }
     if (race) raceTick();
     if ((flight() && peers.size) || manifest) showPassengers(flight());
-    if (!peers.size) return;
+    if (!peers.size) { crew.step(dt); return; }
     const now = performance.now(), k = 1 - Math.exp(-dt * 12), ky = 1 - Math.exp(-dt * 8), kr = 1 - Math.exp(-dt * 10);
     camera?.getWorldPosition?.(camP);
+    const seats=cabin();
     let passengers=0;
     for (const e of peers.values()) {
+      const place=seats?.peer(e);
+      if(place && (st.airCabin || st.airView?.cabin)){
+        seatPeer(e,place,st.airView,dt);
+        requestAv(e,now);
+        continue;
+      }
+      if(e.seated)standPeer(e);
       const adjacent=st.metro?.adjacent;
       const across=adjacent && e.room===adjacent.room;
       if (st.airRide || !e.has || (!across && (e.room || '') !== (st.metro?.net.room || ''))) { e.root.visible = false; continue; }
@@ -539,6 +558,7 @@ export function createOnline(g) {
       if (e.label) e.label.position.y = top;
       if (e.bub) { e.bub.position.y = top + .42; if ((e.bubT -= dt) <= 0) { dropSprite(e.bub); e.bub = null; } }
     }
+    crew.step(dt, camP);
     if (!panel.hidden && (panelT += dt) > 1) { panelT = 0; renderPanel(); }
   }
 
@@ -650,7 +670,7 @@ export function createOnline(g) {
   return {
     join, leave, button, inviteUrl, say, openChat, emote, rideWith: id => rideWith(peers.get(id)), stopRide, startRace,
     update,
-    peers: () => [...peers.values()].map(e => ({ id: e.id, name: e.name, mode: e.mode, aboard: !!flight() && (e.flight || e.room) === flight().net.room, car: !!e.car, carId: e.carId, shown: e.root.visible, x: e.x, y: e.y, z: e.z, tx: e.tx, tz: e.tz, vx: e.vx, vz: e.vz, av: !!e.av, avTok: e.avTok })),
+    peers: () => [...peers.values()].map(e => ({ id: e.id, name: e.name, mode: e.mode, aboard: !!flight() && (e.flight || e.room) === flight().net.room, car: !!e.car, carId: e.carId, shown: e.root.visible, seat:e.seated, x: e.x, y: e.y, z: e.z, tx: e.tx, tz: e.tz, vx: e.vx, vz: e.vz, av: !!e.av, avTok: e.avTok })),
     get inSession() { return state !== 'offline'; },
     status: () => ({ state, room: roomKey, count: state === 'online' ? peers.size + 1 : 0, endpoint: SERVER, id: myId, name: myName }),
     _onState: onState, _encode: () => ({ look: myLook(), cx, cz, yb }),

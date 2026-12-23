@@ -1,9 +1,9 @@
-// The five surfaces below use authored UV artwork. Run the original
+// The six surfaces below use authored UV artwork. Run the original
 // colour fragment offline, without lighting, so mobile has nothing new to
 // compile and changing the bus icon or the poster updates both clients.
 import { paintDocument } from './transport-paint.mjs';
 
-const sheets=[[3,1024,256],[4,2048,128],[5,512,1024],[6,512,512],[8,512,1024]];
+const sheets=[[3,1024,256],[4,2048,128],[5,512,1024],[6,512,512],[8,512,1024],[9,1536,1024]];
 export async function shelterPaint(meta) {
   const [a,,,,b]=meta.shelterFrag;
   if (!a.includes('#include <common>') || !b.includes('#include <color_fragment>'))

@@ -31,11 +31,11 @@ export function aisle(z,front=-.5) {
   if(exits.some(e=>Math.abs(z-e)<.22))return 1.25;
   return z<9.7?.4:.34;
 }
-export const seatNear=(x,z,reach=1.5)=>{
+export const seatNear=(x,z,reach=1.5,available)=>{
   let best,d=reach*reach;
   for(const s of seats) {
     const q=((s.x-x)*.55)**2+(s.z-z)**2;
-    if(q<d && (s.x>0===x>0 || Math.abs(x)<.6)){best=s;d=q;}
+    if(q<d && (available ? available(s) : s.x>0===x>0 || Math.abs(x)<.6)){best=s;d=q;}
   }
   return best;
 };

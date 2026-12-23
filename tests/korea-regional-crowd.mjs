@@ -62,7 +62,9 @@ console.log('[PASS] 1. regional crowds follow the hour at Seomyeon and Dongseong
   assert.match(src, /const rc = krR \? regCrowd\(\)\?\.at\(/);
   assert.match(src, /\* \(rc \? rc\.f : 1\)/);
   assert.match(src, /crMax = rc \? rc\.cap\(crMax0\) : crMax0/);
-  assert.equal((src.match(/netFlow\(net\.chs, fh, wKey\)/g) || []).length, 2);
+  // the named citizens and the walking crowd share one answer per net, read at the peak hour (fh)
+  assert.equal((src.match(/netFlow\(net\.chs, fh, wKey\)/g) || []).length, 1);
+  assert.equal((src.match(/flowNet\(net\)/g) || []).length, 2);
   console.log('[PASS] 3. npc.js applies it when korea.detectRegion hits (Seoul unchanged)');
 }
 console.log('=== KOREA REGIONAL CROWD TESTS PASSED ===');

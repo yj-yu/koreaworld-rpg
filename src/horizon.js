@@ -5,7 +5,7 @@
 import { Vector3 } from 'three';
 
 const N = 1024, HALF = N / 2, RINGS = [10, 18, 30, 48, 75, 115, 175, 270, 420], K = RINGS.length;
-const REACH = 420, MOVE = 12, KEEP = 160;
+const REACH = 420, MOVE = 12, RISE = 4, KEEP = 160;
 // Directions as a number from 0 to N around the square |x| + |z| = 1. Same order as the true angle, without trigonometry.
 const turn = (x, z) => { const q = x / (Math.abs(x) + Math.abs(z)); return (z >= 0 ? 1 - q : 3 + q) * (N / 4); };
 const len = (x, z) => Math.sqrt(x * x + z * z); // Math.hypot is many times slower
@@ -15,7 +15,7 @@ const near = d => d > HALF ? d - N : d < -HALF ? d + N : d;
 // ground(x, z): terrain height. A camera below it (metro, underpass, stream bed) sees the undersides of things, so nothing is hidden.
 export function createHorizon(lists, ground) {
   const sky = new Float32Array(N * K), far = new Float32Array(N), best = new Float32Array(N);
-  let ex = 0, ey = 0, ez = 0, on = false, walls = [], job = null, wx = NaN, wz = NaN, shown = [];
+  let ex = 0, ey = 0, ez = 0, on = false, walls = [], job = null, wx = NaN, wy = 0, wz = NaN, shown = [];
 
   // Upright, closed, solid outlines only: no stilts, no pitched roofs (their stated height is the ridge), no ledges.
   // A modelled landmark says so itself (solid).
@@ -30,21 +30,24 @@ export function createHorizon(lists, ground) {
     for (let i = 0; i <= n; i++) { const j = (area > 0 ? i : n - i) % n; p[i * 2] = q[j * 2]; p[i * 2 + 1] = q[j * 2 + 1]; }
     return { p, d, list, won: 0, top: b.top, x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 };
   }
-  // Of a thousand houses within reach only the first rows shape the skyline. Every MOVE metres they are picked anew, nearest
-  // first, a little per frame. Any choice is safe: a wall left out only means that something more is drawn.
+  // Of a thousand houses within reach only the first rows shape the skyline. They are picked anew every MOVE metres, or RISE
+  // metres up or down, nearest first, a little per frame. Any choice is safe: a wall left out only means that something more is
+  // drawn. So a round that has begun is finished even if the eye moves on or a tile arrives, and the next one follows. Started
+  // over each time, it would never end while driving.
   function* pick() {
     const all = [];
     let n = 0;
     for (const list of shown) for (const b of list) {
-      const w = outline(b, list);
-      if (w) all.push(w);
-      if (!(++n & 255)) yield;
+      // Most houses of the tiles are out of reach, which takes a look at four numbers.
+      if (b.x0 - ex > REACH || ex - b.x1 > REACH || b.z0 - ez > REACH || ez - b.z1 > REACH) n++;
+      else { const w = outline(b, list); if (w) all.push(w); n += 16; }
+      if (n > 4095) { n = 0; yield; }
     }
-    yield;
+    yield; n = 0;
     all.sort((a, b) => a.d - b.d);
     best.fill(0);
     for (const w of all) { w.won = add(w, true); if (!(++n & 31)) yield; }
-    walls = all.filter(w => w.won > 1).sort((a, b) => b.won - a.won).slice(0, KEEP);
+    walls = all.filter(w => w.won > 1 && shown.includes(w.list)).sort((a, b) => b.won - a.won).slice(0, KEEP);
   }
 
   function add(w, trial) {
@@ -95,7 +98,8 @@ export function createHorizon(lists, ground) {
       walls = walls.filter(w => now.includes(w.list));
       shown = now; wx = NaN;
     }
-    if (!(Math.abs(ex - wx) < MOVE && Math.abs(ez - wz) < MOVE)) { wx = ex; wz = ez; job = pick(); }
+    // Also by height: a start or a landing brings the eye straight down, and from high up no house reaches above it.
+    if (!job && !(Math.abs(ex - wx) < MOVE && Math.abs(ez - wz) < MOVE && Math.abs(ey - wy) < RISE)) { wx = ex; wy = ey; wz = ez; job = pick(); }
     if (job?.next().done) job = null;
     on = now.length > 0 && walls.length > 0;
     if (!on || still && was === walls) return;

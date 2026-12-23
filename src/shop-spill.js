@@ -35,13 +35,12 @@ function bounds(p) {
   }
   return { l, h, b, t };
 }
-function gather(geo, x, z, out, seen, cache) {
+function gather(geo, x, z, out, seen, cache, r = RADIUS + 12) {
   const { position, normal, uv } = geo.attributes;
   if (!uv || !normal) return;
   const p = position.array, n = normal.array, t = uv.array;
-  // The broad phase is refreshed after 10 m. Its margin exceeds the
+  // The broad phase is refreshed after 10 m. Its margin of 12 m exceeds the
   // maximum drift of the cached centre in either axis.
-  const r = RADIUS + 12;
   let box = cache.get(geo);
   if (!box) cache.set(geo, box = bounds(p));
   if (box.l > x+r || box.h < x-r || box.b > z+r || box.t < z-r) return;
@@ -70,6 +69,22 @@ function gather(geo, x, z, out, seen, cache) {
       f.seed = (block-1)>>1; f.dir = dir; f.bay = round(t[j]) + k + (dir < 0 ? bays - 1 : 0);
     }
   }
+}
+
+// Lit fronts as rows for the ground light map (glowSources in public/app-ext/street-glow.js): one for
+// about 5 m of front, as strong as the share of it that is lit. They already follow the hour.
+export function litFronts(faces, n, rate, shutter) {
+  const rows = [];
+  for (let k = 0; k < n; k++) {
+    const f = faces[k], bits = lighting(f, rate, shutter), bay = f.h * 2 / f.n, step = max(1, round(5 / bay));
+    for (let i = 0; i < f.n; i += step) {
+      const end = min(f.n, i + step);
+      let lit = 0, at = 0;
+      for (let j = i; j < end; j++) if (bits >> (4 + 2 * j) & 3) { lit++; at += (j + .5) * bay - f.h; }
+      if (lit) rows.push([f.x - f.nz * at / lit, f.z + f.nx * at / lit, f.y + 2.9, '', 0, f.nx, f.nz, 1, 1.2 * min(1, lit * bay / 4.5), 1.3, true]);
+    }
+  }
+  return rows;
 }
 
 export function createShopSpill(loaded) {
@@ -135,5 +150,22 @@ export function createShopSpill(loaded) {
     }
     value.fill(0, offset);
   }
-  return { value, update };
+  // Painted shops within 170 m, for the light map.
+  let rows = [], was = '', old = [];
+  function fronts(cx, cz) {
+    if (!(lr > 0)) { was = ''; return rows = []; }
+    const tiles = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const e = loaded.get((floor(cx/TILE)+i)+','+(floor(cz/TILE)+j)), g = (e?.waiting ? e.back : e)?.group?.userData.shopGeo;
+      if (g) tiles.push(g);
+    }
+    const key = [cx, cz, lr.toFixed(2), ls.toFixed(2)].join();
+    if (key === was && tiles.length === old.length && tiles.every((g, i) => g === old[i])) return rows;
+    was = key; old = tiles;
+    const all = [], met = new Map();
+    all.n = 0;
+    for (const g of tiles) gather(g, cx, cz, all, met, cache, 170);
+    return rows = litFronts(all, all.n, lr, ls);
+  }
+  return { value, update, fronts };
 }

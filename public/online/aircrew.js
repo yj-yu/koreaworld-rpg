@@ -1,7 +1,7 @@
 // KoreaWorld does not use the room's vehicle claims for street traffic.
 // Reserve one server slot per terminal until departure. The room arbitrates
 // simultaneous requests and releases a disconnected client's claim.
-export function aircrew(send, peers) {
+export function aircrew(send, peers, id) {
   let request, claims={};
   const owner = id => claims[id];
   function update(next) { if (next) claims=next; }
@@ -44,22 +44,32 @@ export function aircrew(send, peers) {
       if (e.flight === room && e.has && e.attitude && performance.now()-e.received<3500) return e;
     }
   }
-  return {reserve,cancel,reply,close,captain,depart,owner,update};
+  function passengers(room,visit) {
+    for(const e of peers.values()){
+      if(!e.has)continue;
+      if(e.room===room)visit(e,e.tx,e.tz);
+      else if(e.flight===room && e.attitude?.seat)visit(e,e.attitude.seat,-121);
+    }
+  }
+  return {id,passengers,reserve,cancel,reply,close,captain,depart,owner,update};
 }
 
 // The room relays x/y/z/yaw plus one finite scalar in [-100,100]. Normal
 // speed is inferred from position deltas. Only majet poses use the scalar
 // for attitude and gear. The pilot keeps the third look slot for the avatar.
 // Gear codes are 0 retracted, 1 extended in flight, 2 taxiing, 3 stopped.
-export function flightPose(car, gear) {
+// A pilot can also sit in the cabin on autopilot. The optional seat uses
+// less than half a quantization step, preserving the rounded attitude.
+export function flightPose(car, gear, seat=0) {
   const quantize = x => Math.max(0,Math.min(1000,Math.round((x||0)*1000)+500));
-  return -(1+(gear*1001+quantize(car.pitch))*1001+quantize(car.roll))/100000;
+  return -(1+(gear*1001+quantize(car.pitch))*1001+quantize(car.roll)-seat/1000)/100000;
 }
 export function attitude(n) {
   if (!(n<0 && n>=-40.08004)) return;
   const bits=Math.round(-n*100000)-1;
   if(bits<0)return;
   const pitch=Math.floor(bits/1001);
+  const seat=Math.round((bits+1+n*100000)*1000);
   return {pitch:(pitch%1001-500)/1000, roll:(bits%1001-500)/1000,
-    gear:Math.floor(pitch/1001)};
+    gear:Math.floor(pitch/1001),...(seat>0&&seat<500?{seat}:{})};
 }

@@ -33,9 +33,17 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   const levels = ['high', 'med', 'low'];
   if (desktop) levels.push('ultra');
   if (!touch) levels.push('cinematic');
-  const defaultQuality = touch ? 'low' : desktop ? 'ultra' : 'high';
+  // A weak integrated chip (Intel HD or UHD, not Iris or Arc) opens on Low: on one (UHD 770, 1886 x 1020) High ran at
+  // 5 to 8 fps and Low at 11 (graphics judge, 2026-12-23). The guard then lowers resolution further if needed;
+  // the menu still offers every preset, and a chosen one is kept.
+  const weakGpu = !touch && (() => { try {
+    const gl = window.__game?.renderer?.getContext?.(), e = gl?.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl ? gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : '');
+    return /intel/i.test(name) && /\bU?HD Graphics/i.test(name) && !/iris|arc/i.test(name);
+  } catch { return false; } })();
+  const defaultQuality = touch || weakGpu ? 'low' : desktop ? 'ultra' : 'high';
   if (!levels.includes(s.q)) s.q = '';
-  if (s.q || desktop) env.setQuality(s.q || defaultQuality);
+  if (s.q || desktop || weakGpu) env.setQuality(s.q || defaultQuality);
   // 끊김 보호 (lib/frame-guard.js): 몇 초 동안 느리면 CPU와 GPU 중 어느 쪽이 막혔는지 보고 한 단계씩 낮추고,
   // 한동안 여유가 있으면 거꾸로 되돌린다. 화질을 직접 고른 경우에는 반사 갱신만 늦춘다.
   let slowSaid = 0;
@@ -43,7 +51,14 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   const guard = frameGuard({ aim, grace: 20, actions: {
     dpr(f) {
       const r = G()?.renderer; if (s.q || !r) return null;
-      const was = r.getPixelRatio(), now = Math.max(.75, was * f); if (now >= was - .01) return null;
+      // With the world drawn into its own targets only those shrink (app-ext/street-ao.js). Changing the canvas itself stops the Mac for 300 ms.
+      if (r.worldPass) {
+        const floor = guard.far ? .6 : .75; // far behind (a weak integrated chip): a softer picture beats 5 fps
+        const full = r.getPixelRatio(), was = r.viewScale || 1, now = Math.max(floor / full, was * f); if (now >= was - .01) return null;
+        r.viewScale = now;
+        return () => { if (Math.abs(r.viewScale - now) < .001) r.viewScale = was; };
+      }
+      const was = r.getPixelRatio(), now = Math.max(guard.far ? .6 : .75, was * f); if (now >= was - .01) return null;
       r.setPixelRatio(now);
       return () => { if (Math.abs(r.getPixelRatio() - now) < .01) r.setPixelRatio(was); };
     },
@@ -55,7 +70,8 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     quality() {
       // Desktop never steps the preset by itself: on the reference Mac it stalled 1.4 s (shader rebuilds), took away shop
       // signs and shadows, and fps stayed the same because the CPU was the limit (graphics judge, 2026-12-22). Phones still may.
-      const was = env.quality, to = qDown[was]; if (s.q || !to || !touch) return null;
+      // Exception: far behind with the GPU as the limit (an integrated chip at 5 fps on High): then the preset steps too.
+      const was = env.quality, to = qDown[was]; if (s.q || !to || !touch && !guard.far) return null;
       // CPU bound: a lower preset still helps (shadows, detail ranges), its smaller resolution does not.
       const r = G()?.renderer, px = r?.getPixelRatio();
       env.setQuality(to, true); if (guard.cpuBound && px && r.getPixelRatio() < px) r.setPixelRatio(px);

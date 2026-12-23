@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Group, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
 import { treeInstances, treePacker } from '../src/tree-shadows.js';
 import { createShellPool } from '../src/shell-pool.js';
+import { wasRead } from '../src/spent.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { threeLeanPlugin } from '../scripts/vite-three-lean.mjs';
@@ -674,3 +675,36 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   assert.ok(grown > small, 'the page grew'); assert.equal(live.size, seen.size, 'spare buffers are deleted');
   console.log('[PASS] Shell pages grow in place,', small, 'to', grown, 'vertices');
 }
+
+// Arrays that the caller gives up are empty once the card has them. The others stay whole, and so does everything before the upload.
+{
+  const scene = new Scene(), root = new Group(), pool = createShellPool(root, scene), sent = [], seen = new Set();
+  const gl2 = { ...gl, canvas: new EventTarget(), bindBuffer() {}, bufferSubData(_, offset, array) { sent.push([...array]); } };
+  const draw = () => {
+    scene.onBeforeRender({ getContext: () => gl2 }, scene, camera);
+    for (const { geometry: g } of root.children) for (const a of [...Object.values(g.attributes), g.index]) if (!seen.has(a)) { seen.add(a); a.onUploadCallback(); }
+  };
+  const tile = () => ({ pos: Float32Array.of(1, 2, 3, 4, 5, 6, 7, 8, 9), norm: Float32Array.of(0, 1, 0, 0, 1, 0, 0, 1, 0), idx: Uint32Array.of(0, 1, 2), bs: [0, 0, 0, 2] });
+  const given = tile(), kept = tile(), shared = tile();
+  shared.pos = new Float32Array(new ArrayBuffer(72), 0, 9); // the other half belongs to somebody else
+  pool.prepare('wall', material, true, true, given, new Object3D(), false, ['pos', 'norm', 'idx']).next();
+  pool.prepare('wall', material, true, true, kept, new Object3D(), false).next();
+  pool.prepare('wall', material, true, true, shared, new Object3D(), false, ['pos']).next();
+  assert.equal(given.pos.length, 9, 'not emptied before the upload');
+  draw(); draw();
+  assert.ok(sent.some(a => a.join() === '1,2,3,4,5,6,7,8,9'));
+  assert.deepEqual([given.pos, given.norm, given.idx].map(a => a.length), [0, 0, 0]);
+  assert.deepEqual([kept.pos, kept.norm, kept.idx].map(a => a.length), [9, 9, 3]);
+  assert.equal(shared.pos.length, 9);
+
+  // Read by the facade parts as well: the last of the two empties the pack, whoever that is.
+  const early = tile(), late = tile(), unread = tile(), full = p => p.pos.length + p.norm.length + p.idx.length;
+  for (const p of [early, late, unread]) pool.prepare('wall', material, true, true, p, new Object3D(), false, null, true).next();
+  wasRead(early); assert.equal(full(early), 21, 'the card still needs it');
+  draw(); draw();
+  assert.equal(full(early), 0); assert.equal(full(late), 21, 'the parts still need it');
+  wasRead(late); assert.equal(full(late), 0);
+  assert.equal(full(unread), 21);
+  wasRead(null);
+}
+console.log('stream shell prepare: given up arrays ok');

@@ -1983,10 +1983,11 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   // The same photo of the realistic body. It waits for the clothes, since some callers ask only once.
   let photoP = null;
   async function realPhoto(canvas, renderer) {
-    const { photograph } = await import('../ui/people-photo.js'); let p;
+    const { photograph, warm } = await import('../ui/people-photo.js'); let p;
     do { p = prof; await wornP; await (fitP ||= fitting()); } while (p !== prof);
     if (!player?.body || !fit || !canvas.width || !renderer?.getContext) return;
     if (portraitProfile !== p || portrait?.width !== canvas.width || portrait?.height !== canvas.height) {
+      await warm(THREE, renderer, player.body); if (p !== prof) return realPhoto(canvas, renderer);
       portrait = await fit.still(player.body, () => photograph(THREE, renderer, player.body, canvas, { view: 'id', background: 0xbad0df })); portraitProfile = p;
     } else canvas.getContext('2d')?.putImageData(portrait, 0, 0);
     if (portrait) canvas.hidden = false;

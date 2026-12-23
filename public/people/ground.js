@@ -14,7 +14,25 @@ export function balls(bones, inverse, v, out) {
 }
 
 export const SHADE = `
-float skyLost(vec2 p, vec4 b) { vec2 e = p - b.xy; float d2 = dot(e, e) + b.z * b.z; return b.w * b.w * b.z / (d2 * sqrt(d2)); }`;
+float skyLost(vec2 p, vec4 b) { vec2 e = p - b.xy; float d2 = dot(e, e) + b.z * b.z; return b.w * b.w * b.z / (d2 * sqrt(d2)); }
+// The shoe spans the ankle and toe. At toe-off only the end still touching
+// the pavement should leave a tight shadow. The leg keeps its broad penumbra.
+float sole(vec2 p, vec4 heel, vec4 toe) {
+  vec2 axis = toe.xy - heel.xy;
+  float t = clamp(dot(p - heel.xy, axis) / max(dot(axis, axis), .0001), -.22, 1.18);
+  vec2 offset = p - heel.xy - t * axis;
+  float u = clamp(t, 0., 1.);
+  float lift = mix(heel.z - .09, toe.z - .05, u);
+  float width = mix(.066, .079, u);
+  return (1. - smoothstep(.008, .095, lift)) * (1. - smoothstep(.0004, width * width, dot(offset, offset)));
+}`;
+
+export const groundAlpha = b => `
+  float open = 1.;
+  for (int i = 0; i < ${BALLS.length}; i++) open *= 1. - min(.95, skyLost(vSpot, ${b}[i]));
+  float contact = max(sole(vSpot, ${b}[0], ${b}[1]), sole(vSpot, ${b}[4], ${b}[5]));
+  vec2 rim = 1. - smoothstep(vec2(${(REACH * .6).toFixed(2)}), vec2(${REACH.toFixed(2)}), abs(vSpot));
+  diffuseColor.a = (1. - open * (1. - .76 * contact)) * .9 * rim.x * rim.y;`;
 
 export function createGround(THREE) {
   const plane = new THREE.BufferGeometry(), R = REACH;
@@ -26,9 +44,7 @@ export function createGround(THREE) {
       m.name = 'people-ground'; m.customProgramCacheKey = () => 'people-ground';
       m.onBeforeCompile = sh => {
         sh.uniforms.uBalls = { value: list }; sh.vertexShader = 'varying vec2 vSpot;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position.xz;');
-        sh.fragmentShader = `uniform vec4 uBalls[${BALLS.length}]; varying vec2 vSpot;${SHADE}\n` + sh.fragmentShader.replace('#include <color_fragment>', `
-          float open = 1.; for (int i = 0; i < ${BALLS.length}; i++) open *= 1. - min(.95, skyLost(vSpot, uBalls[i]));
-          vec2 rim = smoothstep(vec2(${R.toFixed(2)}), vec2(${(R * .6).toFixed(2)}), abs(vSpot)); diffuseColor.a = (1. - open) * .9 * rim.x * rim.y;`);
+        sh.fragmentShader = `uniform vec4 uBalls[${BALLS.length}]; varying vec2 vSpot;${SHADE}\n` + sh.fragmentShader.replace('#include <color_fragment>', groundAlpha('uBalls'));
       };
       const mesh = new THREE.Mesh(plane, m); mesh.name = 'ground'; mesh.position.y = .006; mesh.renderOrder = 2; person.group.add(mesh);
       return { mesh, settle() { person.group.updateMatrixWorld(true); inverse.copy(person.group.matrixWorld).invert(); balls(person.bones, inverse, v, list); const lift = .006 - mesh.position.y; if (lift) for (let i = 2; i < list.length; i += 4) list[i] += lift; }, dispose() { m.dispose(); mesh.removeFromParent(); } };

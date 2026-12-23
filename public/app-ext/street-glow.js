@@ -50,8 +50,10 @@ if (spotLight.decay < 0.) {
   // Between two masts more light falls on a face than on the pavement. The rest
   // comes back from the ground, shop windows and signs all around (estimate).
   if (inSpotLightMap) {
-    directLight.direction = normalize(spotLight.direction * .7 + mat3(viewMatrix) * vec3(glowSide.x, 0., glowSide.y) * (.9 / max(1., length(glowSide))) + geometryNormal * .8);
-    directLight.color = spotLight.color * spotColor.rgb * (1.3 * lit / (1. + .3 * glowSum));
+    // Keep the key light aimed from the lamp. A large normal bias lights
+    // both cheeks equally. Roll off overlapping pools before skin clips.
+    directLight.direction = normalize(spotLight.direction * .78 + mat3(viewMatrix) * vec3(glowSide.x, 0., glowSide.y) * (.9 / max(1., length(glowSide))) + geometryNormal * .39);
+    directLight.color = spotLight.color * spotColor.rgb * (1.1 * lit / (1. + .57 * glowSum));
   }
 #endif
   directLight.visible = true;
@@ -93,12 +95,27 @@ const levelNow = tod => {
 // Height of the light, reach in metres, strength, white (0 lamp, 1 shop).
 // Strengths are relative to a street lamp and estimated, as are the lamp
 // positions themselves. Shop fronts come from the ground floor signs. A ninth
-// entry in a row scales its light, a tenth its reach (floodlit landmark walls).
+// entry in a row scales its light, a tenth its reach (floodlit landmark walls). An eleventh
+// says that the list already follows the hour, shop by shop. A front is a large pane, so its light
+// falls off slowly: at 4.5 m still about half of what it gives close to the glass.
+// Painted shops of ordinary buildings, where no sign on the same wall stands for them already.
+export function unsigned(rows, painted = []) {
+  const cells = new Map(), key = (x, z) => Math.floor(x / 5) + ',' + Math.floor(z / 5);
+  for (const s of rows) if (s[7] === 1) { const k = key(s[0], s[1]); cells.has(k) ? cells.get(k).push(s) : cells.set(k, [s]); }
+  const signed = p => {
+    for (const i of [-5, 0, 5]) for (const j of [-5, 0, 5]) for (const s of cells.get(key(p[0] + i, p[1] + j)) || [])
+      if (Math.hypot(s[0] - p[0], s[1] - p[1]) < 4 && s[5] * p[5] + s[6] * p[6] > .7) return true;
+  };
+  return painted.filter(p => !signed(p));
+}
+
+// What a list of fronts gives off together. A change calls for a new map.
+export const frontLight = fronts => fronts.reduce((sum, s) => sum + (s[7] === 1 ? s[8] ?? 1.2 : 0), fronts.length * 1e3);
 export function glowSources(lamps, low, fronts = [], open = 1, out = []) {
   out.length = 0;
   for (const p of lamps) out.push({ x: p.tee ? p.x : p.hx, z: p.tee ? p.z : p.hz, y: p.y, h: 9.9, r: 50, k: p.tee ? 1.25 : 1, w: 0 });
   for (const list of low) for (const p of list) out.push({ x: p.hx, z: p.hz, y: p.y, h: p.h, r: p.h * 3.2, k: p.dim * 1.3, w: 0 });
-  for (const [x, z, y, , , nx, nz, floor, share = 1, reach = 1] of fronts) if (floor === 1) out.push({ x: x + nx * 1.4 * reach, z: z + nz * 1.4 * reach, y: y - 2.9, h: 2.4 * reach, r: 8 * reach, k: .42 * open * share, w: 1 });
+  for (const [x, z, y, , , nx, nz, floor, share = 1.2, reach = 1.3, own] of fronts) if (floor === 1) out.push({ x: x + nx * 1.4 * reach, z: z + nz * 1.4 * reach, y: y - 2.9, h: 2.4 * reach, r: 8 * reach, k: .42 * (own ? 1 : open) * share, w: 1 });
   return out;
 }
 
@@ -150,7 +167,7 @@ void main() {
     },
     show(glow) {
       points.visible = glow > .01;
-      material.uniforms.uGlow.value = glow * glow; material.uniforms.uPx.value = renderer.domElement.height * .5;
+      material.uniforms.uGlow.value = glow * glow; material.uniforms.uPx.value = renderer.domElement.height * .5 * (renderer.viewScale || 1);
     },
   };
 }
@@ -191,7 +208,7 @@ void main() {
   });
   const mesh = new THREE.Mesh(geometry, material), stage = new THREE.Scene(), camera = new THREE.OrthographicCamera(), sources = [], black = new THREE.Color(0), clear = new THREE.Color();
   mesh.frustumCulled = false; stage.add(mesh);
-  let cx = 1e9, cz = 1e9, cy = 0, version, low = [], fronts = [], open = 1, looked = -1e9;
+  let cx = 1e9, cz = 1e9, cy = 0, version, low = [], fronts = [], shine = 0, open = 1, looked = -1e9;
   renderer.domElement.addEventListener?.('webglcontextrestored', () => { cx = 1e9; });
 
   function shopFronts(x, z) {
@@ -200,7 +217,10 @@ void main() {
     for (const tile of game?.streamer?.root?.children || []) for (const o of tile.children) add(o.userData.signInfo);
     // Lit signs and screens of street modules, in the same row form (Map of lists).
     for (const rows of game?.streetlights?.areaFronts?.values() || []) add(rows);
-    return near;
+    // The single lamps of the WebGPU renderer read the same list.
+    const painted = unsigned(near, game?.streamer?.litShops?.(x, z));
+    if (game?.streetlights) game.streetlights.paintedFronts = painted;
+    return near.concat(painted);
   }
 
   function draw(lamps, lowLamps, fronts, open, x, y, z) {
@@ -233,9 +253,9 @@ void main() {
       const next = lights.lowLamps;
       let shops = false;
       if (now - looked > 3000) {
-        const found = shopFronts(cx, cz), share = openShare(game.clockH?.());
-        shops = found.length !== fronts.length || Math.abs(share - open) > .05;
-        looked = now; open = share;
+        const found = shopFronts(cx, cz), share = openShare(game.clockH?.()), sum = frontLight(found);
+        shops = Math.abs(sum - shine) > .01 || Math.abs(share - open) > .05;
+        looked = now; open = share; shine = sum;
       }
       if (!shops && Math.hypot(x - cx, z - cz) < 40 && version === lights.version && next[0] === low[0] && next[1] === low[1]) return false;
       cx = Math.round(x); cz = Math.round(z); cy = Math.round(y); version = lights.version; low = [...next];
@@ -243,7 +263,8 @@ void main() {
       const k = .5 / HALF;
       light.shadow.matrix.set(k, 0, 0, .5 - cx * k, 0, 0, -k, .5 + cz * k, 0, 0, 0, .5, 0, 0, 0, 1);
       heads.set(lampHeads(lights.lamps, low));
-      draw(lights.lamps, low, fronts = shopFronts(cx, cz), open, cx, cy, cz);
+      fronts = shopFronts(cx, cz); shine = frontLight(fronts);
+      draw(lights.lamps, low, fronts, open, cx, cy, cz);
       return true;
     },
   };

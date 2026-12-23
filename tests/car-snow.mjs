@@ -17,7 +17,7 @@ assert.match(V[2], /uniform float uWet,uVSnow;/); assert.match(V[0], /#ifdef CAR
 assert.equal(V[0].split('uVSnow').length, 2);
 assert.match(src, /replace\('void main', '#ifndef CAR_CABIN\\nuniform float uVSnow;\\n#endif\\nvoid main'\)/); assert.match(src, /VSNOW_F = '#ifndef CAR_CABIN\\n/);
 // 4. 눈 식은 uVSnow > 0일 때만 돌고, 세워 둔 차(aSig 24)와 달리는 차를 나눈다. 플레이어 차는 달리는 차
-for (const s of [coatTraffic[1], coatPlayer[1]]) { assert.match(s, /if\(uVSnow>0\.\)\{/); assert.match(s, /ctSn=0\.;/); assert.match(s, /\*\(1\.-ctSn\);/); assert.ok(!s.includes('CT_SNOW')); }
+for (const s of [coatTraffic[1], coatPlayer[1]]) { assert.match(s, /if\(uVSnow\*ctWhole>0\.\)\{/); assert.match(s, /ctSn=0\.;/); assert.match(s, /\*\(1\.-ctSn\);/); assert.ok(!s.includes('CT_SNOW')); }
 assert.match(coatTraffic[1], /ctPark=1\.-pkd/); assert.match(coatPlayer[1], /ctPark=0\./);
 // 5. 세워 둔 차의 눈 두께: 자리만의 함수라 맞닿은 판이 벌어지지 않는다
 assert.match(V[4], /if\(uVSnow>0\.&&uCab\[3\]==1\.&&mod\(vS,32\.\)>23\.5\)transformed\.y\+=/);

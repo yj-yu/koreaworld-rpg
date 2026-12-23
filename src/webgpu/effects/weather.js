@@ -38,6 +38,7 @@ const both = (value, type) => {
 const flip = new Matrix4().set(-1, 0, 0, .5, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
 class FromAbove extends SunCascades {
   static get type() { return 'FromAbove'; }
+  constructor(light) { super(light); this.keeps = false; }
   aim(box, half) {
     super.aim(box, half);
     const cam = box.camera;

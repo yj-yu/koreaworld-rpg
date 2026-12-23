@@ -74,9 +74,9 @@ for (let t = 0; t < Pc; t += 3) {
 assert.ok(hiddenChecks > 100 && shownAboard >= 5, `hidden steps ${hiddenChecks}, aboard when shown ${shownAboard}`);
 // slipways: the two Mokpo ends are laid (the player is near Mokpo only), flat on the ground, from the quay towards the queue head
 assert.ok(SM.visible && SM.name === 'regional-ferry-slipways');
-const sp = SM.geometry.attributes.position.array, per = F.SLIP_SEG * 18;
+const sp = SM.geometry.attributes.position.array, per = F.SLIP_SEG * 54;
 for (const [j, e] of [[0, 'a'], [1, 'b']]) {
-  const E = R0[e], seg = sp.slice(j * per, (j + 1) * per);
+  const E = R0[e], seg = sp.slice(j * per, (j + 1) * per).filter((_, i) => i % 54 < 18); // the tops; two sides follow each
   let near = false;
   for (let k = 0; k < seg.length; k += 3) { assert.ok(Math.abs(seg[k + 1] - (GY + 0.05)) < 1e-4, 'slipway on the ground'); if (Math.hypot(seg[k] - E.q[0][0], seg[k + 2] - E.q[0][1]) < F.SLIP_W) near = true; }
   assert.ok(near, `slipway ${e} reaches the queue head`);

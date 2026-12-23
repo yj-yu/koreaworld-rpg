@@ -9,7 +9,7 @@ import * as M from '../public/traffic-ext/boat-models.js';
 import * as F from '../public/traffic-ext/boat-details.js';
 import { DECK_Y, deckSlot, DECK } from '../public/traffic-ext/ferries.js';
 
-const LIMIT = { fishingBoat: [2.0, 6.0], coastalFerry: [5.7, 23.3], carFerry: [5.9, 23.45], riverBus: [5.2, 17.6], riverCruiser: [7.0, 24.3] }; // half width, half length
+const LIMIT = { fishingBoat: [2.0, 6.0], coastalFerry: [5.7, 23.3], carFerry: [5.9, 23.45], riverBus: [5.2, 17.6], riverCruiser: [7.3, 33.4] }; // half width, half length
 const box = G => { const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (let i = 0; i < G.p.length; i++) { a[i % 3] = Math.min(a[i % 3], G.p[i]); b[i % 3] = Math.max(b[i % 3], G.p[i]); } return [a, b]; };
 const out = [];
 for (const [name, [hw, hl]] of Object.entries(LIMIT)) {

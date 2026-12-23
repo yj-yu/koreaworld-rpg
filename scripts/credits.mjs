@@ -133,11 +133,26 @@ export function entryFromCommit(c, rules) {
 export function resolver(people) {
   const byHash = new Map(), byId = new Map();
   for (const p of people.people) { byId.set(p.id, p); for (const h of p.match || []) byHash.set(h, p); }
+  const scoped = new Map();
+  for (const p of people.people) {
+    if (!p.commitMatch) continue;
+    const { hash, commits } = p.commitMatch;
+    if (p.kind !== 'machine' || byId.get(p.owner)?.kind !== 'human' ||
+        !/^[0-9a-f]{16}$/.test(hash) || !Array.isArray(commits) || !commits.length)
+      throw new Error('Invalid commitMatch for ' + p.id);
+    for (const sha of commits) {
+      if (!/^[0-9a-f]{40}$/.test(sha) || scoped.has(sha)) throw new Error('Invalid or duplicate commitMatch: ' + sha);
+      scoped.set(sha, p);
+    }
+  }
   return {
     byId,
-    person(a) {
+    person(a, sha) {
       const p = byHash.get(a.h);
       if (p) return p;
+      // Shared agent addresses identify a requester only on reviewed commits.
+      const machine = scoped.get(sha);
+      if (machine && machine.commitMatch.hash === a.h) return machine;
       const id = 'name:' + String(a.n || 'unknown').trim();
       return byId.get(id) || { id, name: a.n || 'unknown', kind: 'human' };
     },
@@ -148,7 +163,7 @@ export function resolver(people) {
 export function creditees(e, people, R = resolver(people)) {
   const out = new Map();
   for (const a of e.au) {
-    const p = R.person(a);
+    const p = R.person(a, e.sha);
     if (p.kind === 'bot') continue;
     if (p.kind === 'ai' || p.kind === 'machine') {
       const forId = (p.kind === 'machine' && p.owner) || (e.req && (people.people.find(x => x.github && x.github.toLowerCase() === e.req.toLowerCase())?.id || 'gh:' + e.req)) || people.maintainer;

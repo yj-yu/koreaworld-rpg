@@ -54,6 +54,20 @@ const draw = page => { page.onBeforeRender(null, scene, camera); return [...page
   levels.dispose(); assert.ok(!page.parent && mesh.layers.test(camera.layers));
   scene.remove(mesh);
 }
+// A pair of props in one geometry: a mirrored instance draws the folded half, the others the front one.
+{
+  const mesh = make(), pair = (n, front) => Object.assign(box(n), { userData: { pair: front * 36 } });
+  mesh.geometry = pair(5, 2);
+  mesh.setMatrixAt(1, new THREE.Matrix4().makeScale(1, 1, -1).setPosition(0, 0, -at[1])); mesh.setMatrixAt(3, new THREE.Matrix4().makeScale(1, 1, -1).setPosition(0, 0, -at[2]));
+  sun.castShadow = false;
+  const levels = attachLevels({ THREE, scene, mesh, far: pair(4, 3) });
+  await wait();
+  const page = levels.page.mesh;
+  assert.deepEqual(draw(page), [2, 3, 3, 1]);
+  const starts = [...page._multiDrawStarts.slice(0, 4)].map(b => b / page.geometry.index.array.BYTES_PER_ELEMENT / 36);
+  assert.deepEqual(starts, [0, 2, 5, 8]);
+  levels.dispose(); scene.remove(mesh); sun.castShadow = true;
+}
 // Props with one material in common share a page, so they are one draw. Each keeps its own versions, count and visibility.
 {
   const A = make(), B = make(), C = make(); let asked = 0;

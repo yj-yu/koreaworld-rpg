@@ -9,7 +9,9 @@ import { paintCells } from './cells.js';
 import { paceBuilds } from './build-pace.js';
 import { keepEnvironment } from './environment.js';
 import { sharePictures } from './pictures.js';
-import { forgetBuilders, releaseUploads } from './memory.js';
+import { packPictures } from './pack.js';
+import { isHandheld } from './light/tiers.js';
+import { forgetBuilders, releaseUploads, snugInstances } from './memory.js';
 import { portPatch } from './ports.js';
 import { displayColour } from './light/display.js';
 import { createPicture } from './pipeline.js';
@@ -65,13 +67,15 @@ export class GameRenderer extends WebGPURenderer {
     ready = mayStart().then(() => this.init()).then(() => {
       watch(this);
       this.builds = paceBuilds(this);
+      // Phones only, as in the normal game. ?texpack=0 keeps the pictures whole.
+      if (isHandheld() && this.shares && new URLSearchParams(location.search).get('texpack') !== '0') this.texPack = packPictures(this, this.shares);
       this.picture = createPicture(this);
       if (timed) installMeasure(this);
       if (this.sun) this.picture.setSun(this.sun);
     });
   }
   empty = new WeakSet();
-  async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes); if (this.backend.isWebGPUBackend) this.shares = sharePictures(this.backend); } return this; }
+  async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes, this.backend.isWebGPUBackend ? this : null); if (this.backend.isWebGPUBackend) { this.shares = sharePictures(this.backend); this.snug = snugInstances(this); } } return this; }
   setSun(light) { this.sun = light; this.picture?.setSun(light); }
   // The tier owns the resolution. Requests from the game are answered with the current value.
   setPixelRatio(ratio) { super.setPixelRatio(this.main ? this.picture?.pixelRatio ?? ratio : ratio); }
@@ -136,7 +140,10 @@ export class GameRenderer extends WebGPURenderer {
     return turn;
   }
   compileNext(object, camera, scene) {
-    const run = () => super.compileAsync(object, camera, scene);
+    const place = object.isScene ? object : scene?.isScene ? scene : null;
+    // Three tells the scene when it begins and not when it is done. Modules that shorten their lists for a picture, as the
+    // metro entrances do, never got them back and ran out of entrances.
+    const run = () => { try { return super.compileAsync(object, camera, scene); } finally { place?.onAfterRender(this, place, camera, null); } };
     const turn = (this.compiling || Promise.resolve()).then(() => ready).then(() => {
       this.outside = this.targetState; this.outsideContext = this.contextNode;
       keepEnvironment(scene || object);

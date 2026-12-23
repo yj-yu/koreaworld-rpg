@@ -5,6 +5,7 @@ import { key as cellKey } from '../props/streetlight-placement.js';
 import { getTrafficMeta } from '../props/streetlights.js';
 import { pointInPoly, segProj } from '../streamer.js';
 import { runAll } from '../frame-work.js';
+import { Edge } from './edge.js';
 import { CYCLE_STD, CYCLE_DIAG, SIGNAL_FLAG, placeIntersectionHeads } from './signals.js';
 
 // The browser gets the full set of arcs in the existing traffic request.
@@ -122,15 +123,11 @@ export function mkEdge(id, u, v, c, w, pts, ys, ring = 0) {
   if (n > 2) for (let i = 1; i < n; i++) cumLen[i] = (L += Mhypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]));
   if (L < (ring ? 1 : ys ? 12 : 6)) return null;
   const k = n * 2, l0 = cumLen[1] || 1, l1 = L - cumLen[n - 2] || 1;
-  return {
-    id, u, v, c, w, pts, ys, ring, cumLen, L, mx: (pts[0] + pts[k - 2]) * 0.5, mz: (pts[1] + pts[k - 1]) * 0.5,
-    dx0: (pts[2] - pts[0]) / l0, dz0: (pts[3] - pts[1]) / l0, dx1: (pts[k - 2] - pts[k - 4]) / l1, dz1: (pts[k - 1] - pts[k - 3]) / l1,
-    b: c <= 2 && (!ys || w >= 6.5), bridge: false, el: -1, ea: 0, stopS: -1, sn: '',
-    ri: -1, sep: 0, ow: 0, crA: null, crRaw: null, clA: null, cr: 0, cl: 0, ib: false, ibL: null, ibR: 0, icr: null,
-    j0: undefined, j1: undefined, vl: undefined, vo: undefined, nl: undefined, vc: undefined, ms: undefined, sr: undefined, cvc: undefined, hd: undefined, hdDivider: undefined, szV: undefined, sz: undefined, szR: undefined,
-    sh: undefined, cf: undefined, fitted: undefined, fitLanes: undefined, laneRoutes: undefined, deckLanes: undefined, forkStart: undefined, forkEnd: undefined, forkFrom: undefined,
-    forkExit: undefined, forkOuter: undefined, taperEnd: undefined, slipRight: undefined, slipLimit: undefined, krSeed: undefined, // 나중에 붙는 필드를 미리 두어 모든 간선이 한 모양(객체 안 슬롯)을 쓴다
-  };
+  const e = new Edge(id, u, v, c, w, pts, cumLen, L, (pts[0] + pts[k - 2]) * 0.5, (pts[1] + pts[k - 1]) * 0.5,
+    (pts[2] - pts[0]) / l0, (pts[3] - pts[1]) / l0, (pts[k - 2] - pts[k - 4]) / l1, (pts[k - 1] - pts[k - 3]) / l1, c <= 2 && (!ys || w >= 6.5));
+  if (ys) e.ys = ys;
+  if (ring) e.ring = ring;
+  return e;
 }
 
 export const buildRoadGraph = (...a) => runAll(roadGraphSteps(...a));
@@ -156,7 +153,9 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
     if (!(r[0] <= 4 && r.length >= 6)) continue;
     if (arcs.has(i)) { roads.push(arcs.get(i)); rOW.push('1'); rI.push(i); continue; }
     // 일방 선의 지도 폭이 등급 기본값(18,22m)이라 실제 청크 차도보다 넓은 곳은 청크 폭(manifest.mapW)을 쓴다(고가 램프 등).
-    roads.push(mapW?.[i] ? [r[0], mapW[i], ...r.slice(2)] : r); rOW.push(mapOW?.[i]); rI.push(i);
+    let row = r;
+    if (mapW?.[i]) { row = r.slice(); row[1] = mapW[i]; }
+    roads.push(row); rOW.push(mapOW?.[i]); rI.push(i);
     const seen = new Set();
     for (let i = 2; i + 1 < r.length; i += 2) {
       if(r.level && i>2 && i+2<r.length)continue;
@@ -423,7 +422,7 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
     for (let i = 1; i < n[3].length; i++) md = Mmin(md, Mabs(e0.dx0 * edges[n[3][i]].dx0 + e0.dz0 * edges[n[3][i]].dz0));
     if (md < 0.72) { candNodes.push(n); pushMap(candGrid, kF(n[0], n[1], 40), n); }
   }
-  const lights = [], used = new Uint8Array(nodes.length), poleB = new Map();
+  const lights = [], used = new Uint8Array(nodes.length); let poleB = new Map();
   for (let ri = 0; ri < roads.length; ri++) {
     if (!(ri & 1023)) yield;
     for (let P = roads[ri], i = 2; i + 3 < P.length; i += 2) {
@@ -432,10 +431,18 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
         pushMap(poleB, cellKey(gx, gz), ri, i);
     }
   }
+  // The road pieces of every 100 m cell in one list: a cell knows where its own start, and there the count comes first.
+  // About 29,000 small arrays took 4 MB for as long as the page lives, this takes 1.
+  let packN = 0;
+  for (const a of poleB.values()) packN += 1 + a.length;
+  const pack = new (roads.length > 65535 ? Uint32Array : Uint16Array)(packN), cellAt = new Map();
+  packN = 0;
+  for (const [k, a] of poleB) { cellAt.set(k, packN); pack[packN++] = a.length; for (const v of a) pack[packN++] = v; }
+  poleB = null;
   const clearRoad = (px, pz) => {
-    const a = poleB.get(kF(px, pz, 100));
-    if (!a) return true;
-    for (let q = 0; q < a.length; q += 2) { const P = roads[a[q]], i = a[q + 1]; if (segProj(px, pz, P[i], P[i + 1], P[i + 2], P[i + 3])[3] < (P[1] * 0.5 + 1.25) ** 2) return false; }
+    const at = cellAt.get(kF(px, pz, 100));
+    if (at === undefined) return true;
+    for (let q = at + 1, end = q + pack[at]; q < end; q += 2) { const P = roads[pack[q]], i = pack[q + 1]; if (segProj(px, pz, P[i], P[i + 1], P[i + 2], P[i + 3])[3] < (P[1] * 0.5 + 1.25) ** 2) return false; }
     return true;
   };
   let nLook = 0;
@@ -500,6 +507,9 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
     for (const i of inE.get(o.u) || []) { const d = i.dx1 * o.dx0 + i.dz1 * o.dz0; if (d > bd && i.u !== o.v) { bd = d; b = i; } }
     if (b && !b.j1) { const x = b.dx1 + o.dx0, z = b.dz1 + o.dz0, l = Mhypot(x, z); o.j0 = b.j1 = [x / l, z / l]; }
   }
+  // A list that grew by push keeps room for up to 17 entries it never gets: the finished ones are copied at their real length.
+  for (const n of nodes) n[3] = n[3].slice();
+  for (const [k, a] of edgeBuckets) edgeBuckets.set(k, a.slice());
   return { nodes, edges, lights, busStops, edgeBuckets, maskedHanEdges, clearRoad, restored };
 }
 

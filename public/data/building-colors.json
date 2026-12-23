@@ -347,6 +347,42 @@
       "detail": ["crown"],
       "floors": 37,
       "estimated": ["wall", "roof", "accent", "style"]
+    },
+    {
+      "n": "서울신라호텔 저층부",
+      "lat": 37.5556420,
+      "lon": 127.0051673,
+      "r": 12,
+      "wall": "#9c6a4c",
+      "roof": "#8d8a82",
+      "accent": "#3f3a37",
+      "style": "brick",
+      "detail": [],
+      "estimated": ["wall", "roof", "accent", "style"]
+    },
+    {
+      "n": "그랜드 하얏트 서울 저층부",
+      "lat": 37.5393452,
+      "lon": 126.9972125,
+      "r": 12,
+      "wall": "#a59a8d",
+      "roof": "#94928b",
+      "accent": "#4a4541",
+      "style": "stone",
+      "detail": [],
+      "estimated": ["wall", "roof", "accent", "style"]
+    },
+    {
+      "n": "세브란스병원 본관 저층부",
+      "lat": 37.5623398,
+      "lon": 126.9408976,
+      "r": 12,
+      "wall": "#d3d1ca",
+      "roof": "#9a9a94",
+      "accent": "#4b5560",
+      "style": "panel",
+      "detail": [],
+      "estimated": ["wall", "roof", "accent", "style"]
     }
   ]
 }

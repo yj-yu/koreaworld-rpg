@@ -224,6 +224,7 @@ totalEmissiveRadiance+=vec3(.1)*n;
 }
 }
 #endif
+if(vC.r<0.){float bs=.5+.25*sin(vP.x*3.1+vP.z*1.7)+.25*sin(vP.z*4.3-vP.y*5.2+1.3);diffuseColor.rgb=vec3(.024+.03*bs)*vec3(1.2-.2*bs,1.,.9);totalEmissiveRadiance=vec3(0.);}
 /* cabin and street */
 #ifdef CAR_CABIN
 {
@@ -323,9 +324,9 @@ for(int i=0;i<2;i++){
 float t=abs(d.x)>abs(d.z)?((i==0?xs:-xs)-o.x)/d.x:-1.;
 if(t>0.&&t<tb){
 vec3 h=o+t*d;float y=h.y-yb;
-if(y>-.06&&h.y<yr&&h.z>zr&&h.z<zf){
-float a=cabSide(vec2(h.z-zs,y),i==0?oL:oR);
-if(a<.5&&rear>.5)a=cabSide(vec2(h.z-zb,y+.04),i==0?bL:bR);
+if(y>-.36&&h.y<yr&&h.z>zr&&h.z<zf){
+float a=cabSide(vec2(h.z-zs,y),i==0?oL:oR,i==0?1.:0.);
+if(a<.5&&rear>.5)a=cabSide(vec2(h.z-zb,y+.04),i==0?bL:bR,0.);
 if(a>.5){tb=t;kind=a;who=float(i)+(h.z<zs-.3?2.:0.);}
 }
 }
@@ -334,14 +335,14 @@ for(int i=0;i<2;i++){
 float t=abs(d.z)>=abs(d.x)&&(i==0||rear>.5)?((i==0?zs:zb)-o.z)/d.z:-1.;
 if(t>0.&&t<tb){
 vec3 h=o+t*d;float y=h.y-yb+(i==0?0.:.04);
-if(y>-.06&&h.y<yr&&abs(h.x)<hw){
+if(y>-.3&&h.y<yr&&abs(h.x)<hw){
 float a=cabFront(vec2(abs(h.x)-xs,y),h.x>0.?(i==0?oL:bL):(i==0?oR:bR));
 if(i==1&&a<.5&&y<.14)a=1.;
 if(a>.5){tb=t;kind=a>2.5&&a<3.5&&d.z>0.?4.:a;who=(h.x>0.?0.:1.)+2.*float(i);}
 }
 }
 }
-if(pkd>.5&&abs(d.z)>1e-4){
+if(pkd>.5&&abs(d.z)>=abs(d.x)){
 float t=(zs+.43-o.z)/d.z;
 if(t>0.&&t<tb){
 vec3 h=o+t*d;vec2 q=vec2(abs(h.x-xs),h.y-yb+.06);
@@ -361,7 +362,7 @@ vec3 h=o+t*d;float a=0.;
 if(h.y>yb&&h.y<yr&&abs(h.z)<4.9){
 vec2 s=vec2((fract(h.z/.86)-.25)*.86,h.y-yb-.28);
 if(i<2&&uCab[3]>2.5&&min(cabBar(s,vec2(-.06,-.1),vec2(-.17,.22),.095),cabBar(s,vec2(-.18,.28),vec2(-.20,.36),.07))<0.)a=1.;
-if(i<2&&a<.5)a=cabSide(s,pkd*step(cabH(vec2(floor(h.z/.86),float(i)+slot)),.42));
+if(i<2&&a<.5)a=cabSide(s,pkd*step(cabH(vec2(floor(h.z/.86),float(i)+slot)),.42),0.);
 else if(pane>1.5&&pkd*cabH(vec2(floor(h.z/1.27),slot+5.))>.8){
 vec2 q=vec2((fract(h.z/1.27)-.5)*1.27,h.y-2.36);
 a=dot(q,q)<.011?4.:abs(q.x)<.16&&q.y<-.08?2.:0.;
@@ -410,6 +411,7 @@ float y=o.y+tb*d.y;
 if(kind<1.5)a=mix(seed<.5?vec3(.16,.19,.32):vec3(.34,.13,.12),vec3(.4,.39,.36),smoothstep(2.02,2.06,y));
 lit=(lit*1.7+pkd*n*vec3(.13,.1,.06))*far;
 }
+if(pane<1.5&&!coach)lit*=mix(.12,1.,smoothstep(-.3,.1,o.y+tb*d.y-yb));
 inside=a*(lit*(.5+.7*clamp((o.y+tb*d.y-yb)/(yr-yb),0.,1.))*(kind>1.5?1.9:1.)+(kind>1.5?.4:.12)*sunC*clamp(sunO.y,0.,1.))*shape;\
 glow=.3;
 }else{

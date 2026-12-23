@@ -50,7 +50,7 @@ export function skylineView(scene, blocks, night) {
   const draw = new THREE.InstancedMesh(blocks.geometry, blocks.material, 0);
   const mat = draw.instanceMatrix = blocks.instanceMatrix.clone().setUsage(THREE.DynamicDrawUsage);
   const rgb = draw.instanceColor = blocks.instanceColor.clone().setUsage(THREE.DynamicDrawUsage);
-  for (const attr of [mat, rgb]) attr.onUpload(() => attr.clearUpdateRanges());
+  for (const attr of [mat, rgb]) { attr.onUpload(() => attr.clearUpdateRanges()); attr.keepsArray = true; }
   draw.name = 'seoul-skyline';
   draw.frustumCulled = false;
   // Index layout of skylineBox: plain sides, roof, ringed sides.

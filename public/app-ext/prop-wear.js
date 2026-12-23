@@ -13,11 +13,14 @@
 // anything gets wet. Paint and metal get a film and drops, concrete, timber and rust soak it up and go dark, water stands on ledges.
 // Open metal dries first; concrete, ledges and the foot last. The rates are by eye (estimated).
 //   foot: false for parts that hang on a wall; plain: true for a material coloured per instance and not per vertex
+// After dark every prop also takes the street light that the road and pavement materials take (streamer.setGroundFill, environment.js).
+// Without it a bench or a planter stood pitch black on a pavement that was lit.
 import { three } from './prop-levels.js';
 
 const RANGE = [30, 64]; // metres: past the second one only the dirt round the foot is left
 
-const map = { value: null }, on = { value: 0 };
+const map = { value: null }, on = { value: 0 }, none = { isColor: true, r: 0, g: 0, b: 0 };
+const fill = { get value() { return globalThis.__game?.streamer?.mats?.road?.emissive ?? none; } };
 let asked = false;
 function load() {
   if (asked || !globalThis.Image || !globalThis.document?.baseURI) return;
@@ -47,7 +50,7 @@ vWearN = normal;
   vWearP.w = fract(sin(dot(floor(wearAt.xz * 4.), vec2(12.9898, 78.233))) * 43758.5453);
 }`;
 
-const FRAGMENT_HEAD = 'uniform sampler2D tWear;\nuniform float uWear;\nvarying vec4 vWearP;\nvarying vec3 vWearN;\n';
+const FRAGMENT_HEAD = 'uniform sampler2D tWear;\nuniform float uWear;\nuniform vec3 uStreetFill;\nvarying vec4 vWearP;\nvarying vec3 vWearN;\n';
 const body = (where, amount, foot, lit, rust) => `{
   float wearFar = length(vViewPosition);
   float wear = uWear * ${amount.toFixed(2)} * (${where});
@@ -113,6 +116,8 @@ const body = (where, amount, foot, lit, rust) => `{
   drop *= soak * (1. - pore) * (1. - pool);
 #endif
   diffuseColor.rgb = max(c, vec3(0.));
+  // the same share per colour as a cover in the road (road-covers.js); less on the sides, least from below
+  totalEmissiveRadiance += uStreetFill * min(diffuseColor.rgb / .17, vec3(1.)) * (up.y > 0. ? .6 + .4 * up.y : .6 + .35 * up.y);
 ${lit ? `  roughnessFactor = clamp(mix(roughnessFactor, .48 + .1 * seed, zinc * wear * .6) + mottle * .42 + (.32 * ledge + .2 * run * near) * wear, .08, 1.);
   roughnessFactor = mix(roughnessFactor, .93, max(bare, low * .8));
   metalnessFactor *= 1. - max(max(bare, low * .85), max(ledge * .5, stone) * wear);
@@ -158,6 +163,7 @@ export function wearProp(material, { where = '1.', amount = 1, foot = true, plai
     if (!shader.fragmentShader.includes(hook)) return;
     shader.uniforms.tWear = map;
     shader.uniforms.uWear = on;
+    shader.uniforms.uStreetFill = fill;
     shader.vertexShader = VERTEX_HEAD + shader.vertexShader.replace('#include <begin_vertex>', VERTEX);
     shader.fragmentShader = FRAGMENT_HEAD + shader.fragmentShader.replace(hook, body(where, amount, foot, lit, rust) + hook);
   };

@@ -96,21 +96,40 @@ const TRAITS = [          // what one full step (digit 0 or 8) does. All of it i
   ['mouthWidth', { mouthWidth: .50, mouthTilt: .15 }], ['lips', { lipUpper: .48, lipLower: .48 }],
   ['jaw', { jawWidth: .55, jawDrop: .20 }], ['chin', { chinHeight: .50, headLength: .20 }], ['cheeks', { cheekFull: .45, cheekBone: -.35 }], ['width', { headWidth: .30, faceFull: .20 }],
   ['skin', {}], ['makeup', {}]];
-const GROUPS = [4, 2, 2, 4, 2], CODE = /^1([fm])([a-z])([a-z])([0-4])-?([0-8]{4})-?([0-8]{2})-?([0-8]{2})-?([0-8]{4})-?([0-8]{2})$/;
+const GROUPS = [4, 2, 2, 4, 2], CODE = /^([12])([fm])([a-z])([a-z])([0-4])-?([0-8]{4})-?([0-8]{2})-?([0-8]{2})-?([0-8]{4})-?([0-8]{2})(?:-?([0-8]{8})-?([a-z])([0-8])([0-9]))?$/;
+// Version 2 is version 1 with more behind it: 2fac2-4354-46-53-4435-52-44353446-d40
+//   eight more traits, the way of making up (letter), the undertone of the skin (0 rosy, 4 as it was, 8 golden) and coloured lenses (0: none).
+// The first part means the same in both, so somebody keeps their face when the rest is added. The rules above hold here too.
+const MORE = [          // small bones and folds that people are told apart by
+  ['brows', { browHeight: .42, browTilt: .30 }], ['noseLine', { noseCurve: .50, noseTip: .22 }], ['cupid', { cupid: .50, philtrum: -.30 }], ['cheekBones', { cheekBone: .50, temple: -.15 }],
+  ['chinOut', { chinForward: .40, chinCleft: .12 }], ['eyeRoll', { eyeBag: .40 }], ['ears', { earSize: .35, earOut: .40 }], ['faceLong', { headLength: .30, forehead: .25, philtrum: .20 }]];
+// Ways of making up, as they are seen on Korean streets. lips: what the colour does to bare lips (red, green, blue). share: how often, up to 35 and after (estimates).
+const STYLES = [
+  { share: [24, 30] },          // the mild coral or rose of version 1
+  { share: [14, 24], made: .15, blush: .2, lips: [1, .95, .95], lashes: .85 },          // next to none
+  { share: [12, 8], lips: [1.06, .72, .60], blush: 1.2 },          // coral
+  { share: [13, 9], lips: [1.03, .60, .75], blush: 1.3 },          // rose
+  { share: [12, 12], lips: [.90, .62, .62], blush: .8 },          // brown rose
+  { share: [6, 8], lips: [.98, .42, .44], blush: .6, lashes: 1.1 },          // red
+  { share: [4, 3], lips: [.80, .42, .50], blush: .6, made: 1.1, lashes: 1.15 },          // berry
+  { share: [8, 3], lips: [1.05, .82, .72], blush: 2, lashes: 1.05 },          // peach, cheeks first
+  { share: [7, 3], lips: [1.03, .86, .80], blush: .7, made: 1.12, lashes: 1.2 }];          // pale lips, clear eyes
+const LENSES = [null, [.150, .088, .045], [.105, .092, .082], [.062, .030, .017]];          // hazel, grey brown, dark chocolate
 
 export function readFaceCode(code) {
   const m = CODE.exec(String(code ?? '')); if (!m) return null;
-  const at = c => LETTERS.indexOf(c), one = at(m[2]), two = at(m[3]), n = HEADS[m[1]].length; if (one >= n || two >= n) return null;
-  return { sex: m[1], one, two, share: +m[4], traits: [...m.slice(5).join('')].map(Number) };
+  const at = c => LETTERS.indexOf(c), one = at(m[3]), two = at(m[4]), n = HEADS[m[2]].length; if (one >= n || two >= n || (m[1] === '2') !== !!m[11]) return null;
+  return { sex: m[2], one, two, share: +m[5], traits: [...m.slice(6, 11).join('')].map(Number), ...(m[11] && { more: [...m[11]].map(Number), style: Math.min(at(m[12]), STYLES.length - 1), under: +m[13], lens: Math.min(+m[14], LENSES.length - 1) }) };
 }
-export function writeFaceCode({ sex = 'f', one = 0, two = one, share = 0, traits = [] }) {
-  const d = TRAITS.map((_, i) => Math.max(0, Math.min(8, Math.round(traits[i] ?? 4)))).join(''); let i = 0;
-  return [`1${sex}${LETTERS[one]}${LETTERS[two]}${Math.max(0, Math.min(4, Math.round(share)))}`, ...GROUPS.map(n => d.slice(i, i += n))].join('-');
+export function writeFaceCode({ sex = 'f', one = 0, two = one, share = 0, traits = [], more, style = 0, under = 4, lens = 0 }) {
+  const digits = (of, x) => of.map((_, i) => Math.max(0, Math.min(8, Math.round(x[i] ?? 4)))).join(''), d = digits(TRAITS, traits); let i = 0;
+  return [`${more ? 2 : 1}${sex}${LETTERS[one]}${LETTERS[two]}${Math.max(0, Math.min(4, Math.round(share)))}`, ...GROUPS.map(n => d.slice(i, i += n)), ...(more ? [digits(MORE, more), LETTERS[style] + under + lens] : [])].join('-');
 }
 // The code of somebody who has none saved yet. Same name and sex, same code.
 export function faceCode(seed, sex = 'f') {
   const r = random(hash(seed)), s = sex === 'm' ? 'm' : 'f', n = POOL[s], one = Math.floor(r() * n), two = (one + 1 + Math.floor(r() * (n - 1))) % n, share = Math.floor(r() * 5);
-  return writeFaceCode({ sex: s, one, two, share, traits: TRAITS.map(() => Math.round((r() + r() + r()) / 3 * 10 - 1)) });          // most traits stay near the middle
+  const middle = q => Math.round((q() + q() + q()) / 3 * 10 - 1), traits = TRAITS.map(() => middle(r)), q = random(hash('more:' + s + seed));          // most traits stay near the middle
+  return writeFaceCode({ sex: s, one, two, share, traits, more: MORE.map(() => middle(q)), under: Math.max(0, Math.min(8, middle(q))), ...(s === 'f' && { style: STYLES.indexOf(pick(q, STYLES.map(x => [x, x.share[0]]))), lens: q() < .09 ? 1 + Math.floor(q() * 3) : 0 }) });
 }
 
 // Where a mole may sit, in the skin texture (2048 a side): under an eye, beside the nose, on a cheek, near the lips, on the chin.
@@ -122,9 +141,10 @@ export const molesOf = ({ moles = [], cheek = {} }) => cheek.mole === undefined 
 // seed: a face code, or anything that names the person. Returns the face part of a look, to be merged with hair, clothes and shoes.
 export function faceFor(seed, { sex, age = 30, weight = 0 } = {}) {
   let code = readFaceCode(seed), name = String(seed); if (!code || (sex && code.sex !== sex)) { name = faceCode(seed, sex); code = readFaceCode(name); } else name = writeFaceCode(code);
-  const m = code.sex === 'm', r = random(hash('face:' + name)), kid = curve(age, [[10, 1], [19, 0]]), old = curve(age, [[38, 0], [85, 1]]), t = Object.fromEntries(TRAITS.map(([k], i) => [k, (code.traits[i] - 4) / 4]));
+  const m = code.sex === 'm', r = random(hash('face:' + writeFaceCode({ ...code, more: undefined }))), kid = curve(age, [[10, 1], [19, 0]]), old = curve(age, [[38, 0], [85, 1]]), t = Object.fromEntries(TRAITS.map(([k], i) => [k, (code.traits[i] - 4) / 4]));
   const face = {}, form = { [`fair-${code.sex}`]: 1 }, share = code.share * .12, list = HEADS[code.sex];
   TRAITS.forEach(([k, d]) => { for (const f in d) face[f] = (face[f] || 0) + d[f] * t[k]; });
+  if (code.more) MORE.forEach(([, d], i) => { const k = (code.more[i] - 4) / 4 * (1 - kid * .5); if (k) for (const f in d) face[f] = (face[f] || 0) + d[f] * k; });
   for (const [i, w] of [[code.one, 1 - share], [code.two, share]]) if (list[i] && w > 0) form[list[i]] = (form[list[i]] || 0) + w * (1 - kid * .5);
   if (kid && m) { form['fair-m'] = 1 - kid * .85; form['fair-f'] = kid * .85; }          // boys have the soft features of children, not a small man's
   const aged = { eyeSize: -.12, eyeOpen: -.10, eyeTilt: -.14, eyeFold: -.12, eyeBag: .45, noseWidth: .10, noseLength: .24, noseTip: -.24, lipUpper: -.42, lipLower: -.34, mouthTilt: -.24, cupid: -.2, cheekFull: -.36, jawDrop: .12, laughLines: .32, temple: -.2, earSize: .4, underChin: .15 };
@@ -134,15 +154,17 @@ export function faceFor(seed, { sex, age = 30, weight = 0 } = {}) {
   for (const o of [face, form]) for (const k in o) o[k] = Math.round(Math.max(-.95, Math.min(1, o[k])) * 100) / 100;
   const shape = {}, grown = curve(age, [[28, 0], [40, .12], [50, .30], [60, .52], [70, .74], [80, .92], [86, 1.02]]), young = curve(age, [[5, 1.22], [9, 1.06], [12, .80], [15, .42], [18, .12], [21, 0]]); if (grown > .01) shape.old = grown; if (young > .01) shape.child = young; if (age < 9) shape.short = (9 - age) * .22;
   if (weight) shape[weight > 0 ? 'heavy' : 'light'] = Math.min(1, Math.abs(weight));
-  const made = !m && age > 18 ? (.65 + .33 * t.makeup) * (age > 65 ? .5 : 1) : 0, pale = old * .5, warm = r();          // make-up on many women: an even, slightly lighter skin and some lip colour (estimate)
-  const tan = Math.max(0, (age - 40) / 40), light = t.skin, L = 63.2 - (m ? 2.2 : 0) + light * (m ? 5.5 : 4.5) - tan * 2 + (m ? 3.4 : .8) * old + kid * 1.2 + made * .8, skin = skinTone(L, 13 - light * 1.6 - old * (m ? 4 : 2.6) + (m ? .8 : 0) + (r() - .5) * 1.6, 17.6 - light * 1.8 + (m ? 1 : 0) - tan * .6 - old * (m ? 2.4 : 1) - made * .6 + (r() - .5) * 1.6);
+  const way = !m && age > 18 && code.style ? STYLES[code.style] : {}, under = ((code.under ?? 4) - 4) / 4;
+  const made = !m && age > 18 ? Math.min(1, (.65 + .33 * t.makeup) * (age > 65 ? .5 : 1) * (way.made || 1)) : 0, pale = old * .5, warm = r();          // make-up on many women: an even, slightly lighter skin and some lip colour (estimate)
+  const tan = Math.max(0, (age - 40) / 40), light = t.skin, L = 63.2 - (m ? 2.2 : 0) + light * (m ? 5.5 : 4.5) - tan * 2 + (m ? 3.4 : .8) * old + kid * 1.2 + made * .8, skin = skinTone(L, 13 - light * 1.6 - old * (m ? 4 : 2.6) + (m ? .8 : 0) - under * 1.7 + (r() - .5) * 1.6, 17.6 - light * 1.8 + (m ? 1 : 0) - tan * .6 - old * (m ? 2.4 : 1) - made * .6 + under * 1.9 + (r() - .5) * 1.6);
   const crease = [.45, .30, .55, .36, .10, .30, .06, .42], creaseM = [.22, .28, .10, .24, .20, .30, .26], lid = lerp((m ? creaseM : crease)[code.one], (m ? creaseM : crease)[code.two], share);          // the fold above the lashes, as in the picture of each head
   const style = pick(r, age > 62 ? [['sparse', m ? 25 : 45], ['natural', 30], ['bushy', m ? 35 : 0], ['thin', m ? 0 : 25]] : age < 13 ? [['sparse', 40], ['natural', 35], ['soft', 25]] : m ? [['full', 40], ['bold', 22], ['natural', 18], ['straight', 20]] : [['straight', 50], ['soft', 24], ['natural', 20], ['low', 6]]);
   const moles = [], spot = () => { const [x, y] = MOLES[Math.floor(r() * MOLES.length)]; return [(x + r() * 10 - 5) / 2048, (y + r() * 10 - 5) / 2048, (1.5 + r() * 1.6) / 2048, .5 + r() * .4]; }; if (age > 9) { if (r() < .42) moles.push(spot()); if (r() < .16) moles.push(spot()); }
-  const cheek = { blush: Math.round((made * (.15 + r() * .35) + kid * .25) * 100) / 100, freckles: r() < .12 ? Math.round((.25 + r() * .4) * 100) / 100 : 0 }, beard = m ? curve(age, [[16, 0], [19, .25], [25, .5], [70, .55]]) * r() ** 1.3 : 0;          // most men here shave and show little of it (estimate)
-  return { code: name, shape, face, form, skin, skinSmooth: age < 15, skinAge: curve(age, [[32, 0], [40, .16], [50, .42], [60, .70], [70, .90], [80, 1]]), crease: Math.round((old > .3 ? lid * .7 : lid) * 100) / 100, iris: irisOf(r() ** 2 * .7), irisSize: Math.round((kid * .5 + (m ? .2 : .3 + made * r() * .3)) * 100) / 100, seed: r(), mood: { smile: Math.round((.06 + r() * (m ? .10 : .16)) * 100) / 100 },
-    lips: [1 + pale * .12, lerp(.96, lerp(.66, .84, warm), made) * (1 + pale * .35), lerp(1, lerp(.70, .74, warm), made) * (1 + pale * .35)].map(x => Math.round(x * 1000) / 1000), cheek, moles, makeup: Math.round((m ? (age > 18 && age < 45 ? .25 : 0) : made) * 100) / 100, stubble: Math.round(beard * 100) / 100,
-    brows: { style, density: Math.round((age < 13 ? .55 : lerp(.80, 1, r())) * 100) / 100, powder: Math.round((m ? .50 : .45 + .35 * made) * 100) / 100, up: Math.round((r() - .5) * 50) / 100 }, lashes: Math.round((m || age < 13 ? .75 : lerp(.85, 1.15, made)) * (1 - .55 * old) * 100) / 100 };
+  const cheek = { blush: Math.round(Math.min(1, made * (.15 + r() * .35) * (way.blush ?? 1) + kid * .25) * 100) / 100, freckles: r() < .12 ? Math.round((.25 + r() * .4) * 100) / 100 : 0 }, beard = m ? curve(age, [[16, 0], [19, .25], [25, .5], [70, .55]]) * r() ** 1.3 : 0;          // most men here shave and show little of it (estimate)
+  const bare = [1 + pale * .12, lerp(.96, lerp(.66, .84, warm), made) * (1 + pale * .35), lerp(1, lerp(.70, .74, warm), made) * (1 + pale * .35)], lips = way.lips ? bare.map((x, i) => lerp([1, .96, 1][i], way.lips[i], Math.min(1, .35 + made * .7)) * (i ? 1 + pale * .15 : 1)) : bare, lens = age > 16 && age < 45 && LENSES[code.lens];
+  return { code: name, shape, face, form, skin, skinSmooth: age < 15, skinAge: curve(age, [[32, 0], [40, .16], [50, .42], [60, .70], [70, .90], [80, 1]]), crease: Math.round((old > .3 ? lid * .7 : lid) * 100) / 100, iris: (c => lens || c)(irisOf(r() ** 2 * .7)), irisSize: Math.round((kid * .5 + (m ? .2 : .3 + made * r() * .3)) * 100) / 100, seed: r(), mood: { smile: Math.round((.06 + r() * (m ? .10 : .16)) * 100) / 100 },
+    lips: lips.map(x => Math.round(x * 1000) / 1000), cheek, moles, makeup: Math.round((m ? (age > 18 && age < 45 ? .25 : 0) : made) * 100) / 100, stubble: Math.round(beard * 100) / 100,
+    brows: { style, density: Math.round((age < 13 ? .55 : lerp(.80, 1, r())) * 100) / 100, powder: Math.round((m ? .50 : .45 + .35 * made) * 100) / 100, up: Math.round((r() - .5) * 50) / 100 }, lashes: Math.round((m || age < 13 ? .75 : lerp(.85, 1.15, made) * (way.lashes || 1)) * (1 - .55 * old) * 100) / 100 };
 }
 
 // Ready faces for the avatar maker: every base face as it is, then mixes with a character of their own.

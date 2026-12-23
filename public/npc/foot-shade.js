@@ -6,7 +6,7 @@ const LIMIT = 24, RANGE = 18, FADE = 13;
 // use the same phase. The opposite shoe trails by half a cycle.
 const STEP = [26,28,19,9,-3,-14,-26,-31,-39,-47,-44,-31,-14,4,14,24];
 // Sprite cells, half a texel inside so that neighbours never bleed.
-const cell = (a,b) => [a,0,b,0,b,1,a,1], OVAL = cell(1/128,63/128), PLATE = cell(65/128,127/128);
+const cell = (a,b) => [a,0,b,0,b,1,a,1], OVAL = cell(1/128,63/128), CAR = cell(1.1/128,63/128), PLATE = cell(65/128,127/128);
 export function footShade(T, scene, fitted, street = false) {
   const sun = scene.children.find(o => o.isDirectionalLight);
   // Left half: the soft ellipse. Right half: an even plate with a soft rim,
@@ -15,7 +15,9 @@ export function footShade(T, scene, fitted, street = false) {
   for (let i = 0; i < size * size * 2; i++) {
     const c = i % (size*2), x = ((c % size) + .5) / size * 2 - 1, z = (Math.floor(i / size / 2) + .5) / size * 2 - 1;
     const e = Math.max(0,Math.min(1,(1 - Math.hypot(Math.max(0,Math.abs(x)-.45),Math.max(0,Math.abs(z)-.7)*1.8)/.55)));
-    rgba[i*4 + 3] = Math.round(255 * (c < size ? Math.max(0,1 - x*x - z*z) ** 2 : e*e*(3-2*e)));
+    // Darkest where the four tyres touch the ground, by eye.
+    const tyre = Math.max(0,1 - ((Math.abs(x)-.71)/.3)**2 - ((Math.abs(z)-.52)/.17)**2);
+    rgba[i*4 + 3] = Math.round(255 * (c < size ? Math.max(0,1 - x*x - z*z) ** 2 : Math.max(.78*e*e*(3-2*e),Math.sqrt(tyre))));
   }
   const map = new T.DataTexture(rgba,size*2,size);
   map.magFilter = map.minFilter = T.LinearFilter;
@@ -42,10 +44,11 @@ export function footShade(T, scene, fitted, street = false) {
   let count, ux, uz, reach, strength;
   // A quad changes its picture and tint only when it changes its job.
   function dress(i,cell) {
-    if (uv[i*8] === cell[0]) return;
+    if (uv[i*8] === Math.fround(cell[0])) return;
     uv.set(cell,i*8);
-    const plate = cell === PLATE;
-    for (let k = i*16; k < i*16+16; k += 4) { tint.array[k+1] = plate ? 185 : 255; tint.array[k+2] = plate ? 97 : 255; }
+    // Vehicles leave a neutral shade, people keep the cooler one.
+    const person = cell === OVAL;
+    for (let k = i*16; k < i*16+16; k += 4) { tint.array[k+1] = person ? 255 : 185; tint.array[k+2] = person ? 255 : 97; }
     geo.attributes.uv.needsUpdate = true;
   }
   function ellipse(x,y,z,w,l,alpha,s = ux,c = uz) {
@@ -124,7 +127,7 @@ export function footShade(T, scene, fitted, street = false) {
   function chassis(m,k,wid,len,player) {
     const d = (m[k+12]-player.x)**2 + (m[k+14]-player.z)**2;
     if (!(d < 36*36 && Math.abs(m[k+13]-player.y)<9) || m[k+5] < .85) return;
-    patch(m,k,wid*.78,len*.75,174*Math.min(1,(1296-d)/620),OVAL);
+    patch(m,k,wid*.76,len*.7,215*Math.min(1,(1296-d)/620),CAR);
     if (d < 24*24 && count < quads) patch(m,k,wid*.62,len*.56,240*Math.min(1,(576-d)/300),PLATE);
   }
   function patch(m,k,w,l,alpha,cell) {

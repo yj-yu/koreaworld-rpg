@@ -8,7 +8,7 @@ assert.equal(F.gale({ liveOn: true, liveData: { windSpeedMs: 12.5 }, mode: 'wind
 assert.equal(F.gale({ liveOn: true, liveData: { windSpeedMs: 9 }, mode: 'wind' }), false, '실황 강풍 모드(8.5 m/s~)라도 11 m/s 아래는 운항');
 assert.equal(F.gale({ liveOn: false, liveData: { windSpeedMs: 2 }, mode: 'wind' }), true, '고른 강풍');
 assert.equal(F.gale({ liveOn: false, liveData: { windSpeedMs: 20 }, mode: 'rain' }), false, '고른 날씨가 바람이 아니면 실황 바람은 안 봄');
-assert.match(readFileSync(new URL('../public/traffic-ext/ferries.js', import.meta.url), 'utf8'), /on = inService\(h\) && !gale\(\) && !fogHold\(\)/);
+assert.match(readFileSync(new URL('../public/traffic-ext/ferries.js', import.meta.url), 'utf8'), /ok = inService\(h\) && !gale\(\) && !fogHold\(\)/);
 // 안개: 시정 1 km 미만 운항 통제(VTS)
 assert.equal(F.fogHold(null), false);
 assert.equal(F.fogHold({ liveOn: true, liveData: { visM: 800 } }), true);

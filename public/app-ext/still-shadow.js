@@ -10,16 +10,22 @@
 // The colour side of the shadow maps, which nobody reads, is one byte a texel instead of four. That pays for the third map.
 // A/B: __koopStill.enabled = false.
 const KEPT = 26, WAIT = 150, LOOK = 500, RESTLESS = 6;
-// Props in the street, by the names their makers give them. City tiles and landmarks carry userData.farShadow.
-const PROPS = /^(?!.*(-tree|cyclist|npc|crowd|hull|rider))(.+-levels|street-(boxes|clutter)|crossing-bollards|(bus-stops|speed-signs|conv-tables|ground-boxes)-(std|far|hi)|lm-shadow-batch)$/;
+// Props in the street, by the names their makers give them. Both renderers go by this list. City tiles and landmarks carry userData.farShadow.
+export const PROPS = /^(?!.*(-tree|cyclist|npc|crowd|hull|rider))(.+-levels|street-(boxes|clutter)|crossing-bollards|(bus-stops|speed-signs|conv-tables|ground-boxes)-(std|far|hi)|lm-shadow-batch)$/;
 
 export const holds = (want, held, half) => Math.hypot(want.x - held.x, want.y - held.y, want.z - held.z) < half / 12;
 
-// What would show in the map. A change means the kept map is out of date.
-export function mark(o) {
+// What would show in the map, as numbers: `was` itself while nothing changed, 0 while hidden. A change means the kept map is out of date.
+const seen = new Float64Array(20);
+export function mark(o, was) {
   let shown = o.parent ? 1 : 0;
   for (let p = o; p && shown; p = p.parent) if (!p.visible) shown = 0;
-  return shown && `${o.count ?? 1},${o.instanceMatrix?.version ?? 0},${o.geometry.id},${o.geometry.index?.version ?? 0},${o.matrixWorld.elements[12]},${o.matrixWorld.elements[13]},${o.matrixWorld.elements[14]}`;
+  if (!shown) return 0;
+  // The whole matrix: a thing may also turn or grow where it stands.
+  seen.set(o.matrixWorld.elements);
+  seen[16] = o.count ?? 1; seen[17] = o.instanceMatrix?.version ?? 0; seen[18] = o.geometry.id; seen[19] = o.geometry.index?.version ?? 0;
+  if (was) { let i = 0; while (i < 20 && was[i] === seen[i]) i++; if (i === 20) return was; }
+  return seen.slice();
 }
 
 export function createStillShadow({ THREE, scene, sun, far, renderer }) {
@@ -62,7 +68,7 @@ export function createStillShadow({ THREE, scene, sun, far, renderer }) {
   }
   function look(now) {
     for (const o of list) {
-      const m = mark(o), was = marks.get(o);
+      const was = marks.get(o), m = mark(o, was);
       if (m === was) continue;
       marks.set(o, m); stale = true;
       if (was && m) { restless.set(o, now - (changed.get(o) ?? -1e9) < 1000 ? (restless.get(o) || 0) + 1 : 1); changed.set(o, now); }

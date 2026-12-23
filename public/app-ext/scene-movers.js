@@ -5,7 +5,7 @@ const { hypot, sin, cos, min, max } = Math, clamp = (v, a = 0, b = 1) => (v < a 
 
 // 배: 묶음 이름, 길이와 폭(m), 뱃머리 축(0 이면 로컬 +x, 1 이면 +z), 앞뒤가 같은 배. 치수는 traffic-ext/boat-models.js
 export const BOATS = {
-  'hangang-boats': { kind: 'riverBus', len: 33.6, wid: 9.8 }, 'hangang-cruiser': { kind: 'cruiser', len: 48, wid: 13.6 },
+  'hangang-boats': { kind: 'riverBus', len: 33.6, wid: 9.8 }, 'hangang-cruiser': { kind: 'cruiser', len: 66, wid: 13.8 }, 'hangang-cruiser-aboard': { kind: 'cruiser', len: 66, wid: 13.8 },
   'regional-car-ferries': { kind: 'ferry', len: 40, wid: 11 },
 };
 const WORK = { 'farm-vehicles': 'tractor', 'harbour-yard-vehicles': 'yard' };

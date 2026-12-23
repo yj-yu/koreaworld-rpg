@@ -19,13 +19,14 @@ Names are `faces`, `shared`, `skins` and `marks` (parts of `shared` that build i
 | `fabric.py`, `weave.py` | cloth, seams, stitches and buttons painted on the flat pattern |
 | `tops.py`, `tops_paint.py` | shirts, knits, vest, blazer, fleece and long coats |
 | `tops_more.py`, `more_paint.py` | short sleeves, tank top, scrubs, work and leather jackets, safety vest, dungaree bib and straps, apron |
+| `now_paint.py` | what teens and people in their twenties wear now (winter 2026): field jacket, shearling, short fur jacket, suede blouson, sweatshirt with a number. Their colours and shares on the street are `SOLD` and `streetWear()` in `public/people/wardrobe.js`, both estimates |
 | `hanbok.py`, `hanbok_paint.py` | jeogori, chima, baji and durumagi with their ribbons, own cuts |
 | `block.py`, `creases.py`, `fine.py` | tops and coats drafted from measurements of the body itself, the folds drawn on their flat panels, and the last fine settling of the cloth |
 | `sit.py`, `poses.mjs` | the same clothes draped once more on seated people |
 | `bottoms.py`, `bottoms_paint.py` | trousers, shorts, leggings, skirts, dresses, tunic and dungarees |
 | `ready.py` | garments other people made for MakeHuman under CC0 or CC BY, refitted: a garment on a MakeHuman mesh follows our bodies. Downloads what it needs into `--ready <folder>`. Credits in docs/ASSETS.md |
 | `shoes.py`, `shoes_paint.py`, `shoe.py` | thirteen kinds of shoes on one last |
-| `hair.py` | 44 hairstyles as narrow strips. `lod0` is the solid hair and its front part is the lighter version; `soft` lists only the ends and single hairs that are blended on top; `swap` moves a style to the other body; `sway` says how far each point can swing (public/people/swing.js) |
+| `hair.py` | 51 hairstyles as narrow strips. `lod0` is the solid hair and its front part is the lighter version; `soft` lists only the ends and single hairs that are blended on top; `swap` moves a style to the other body; `sway` says how far each point can swing (public/people/swing.js) |
 | `thin.py` | last step of every hairstyle: looks at it from 56 directions, leaves out strands that lie under others, and keeps fewer points on straight stretches. Strands that swing are kept whole. Strands stay whole runs, because the lighter levels pick from them |
 | `borrow.py`, `HAIR-CREDITS.md` | reads hair modelled by others as paths for our strips; sources, authors and licences. Needs `--hair <folder>` |
 | `face.py` | brows, lashes, lips, eye and age marks, and the shading of faces |

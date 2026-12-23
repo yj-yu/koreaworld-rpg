@@ -2,10 +2,11 @@
 // Keep the worker's road material and collision mesh. No elevation guesses at stacked roads.
 import {junctionPaint} from './junction-paint.js';
 import * as stripes from './street-lines.js';
+import {lineNormal} from './guide-curves.js';
 import {arrowParts} from './lane-arrows.js';
 import {crossingKey,cycleStrips,diagonalPads,diagonalPerimeter,diagonalStrips,outerPair,outlineBox,platformPads,raisedPads,raisedStrips,streetPads} from './crossing-paint.js';
 const { abs, floor, min, max, hypot } = Math;
-const WHITE = [.67, .66, .62], YELLOW = [.70, .44, .03];
+const FLAT = [0,1,0], WHITE = [.67, .66, .62], YELLOW = [.70, .44, .03];
 const TYPES = new Set([111,112,121,122,123,124,211,212,221,222,223,224]);
 export const TRIPLE_STOP_STEP=.012;
 export const TURN_BAY_FIT=!!stripes.compactPaintEdges;
@@ -541,6 +542,7 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
       out.pos[3*j+1]=corners[k];
       out.pos[3*j+2]=z-ux*u+uz*v;
       out.uv[2*j]=u; out.uv[2*j+1]=from+(k&2?2*half:0);
+      if(hw<=.1)out.norm.splice(3*j,3,...lineNormal(uz,-ux,u));
     }
     const a=d.length+start;
     out.idx.length=startI;
@@ -716,7 +718,7 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
               vertex=d.length+out.detail.length;
               vertices.set(key,vertex);
               out.pos.push(x+uz*u+ux*v,h+.022,z-ux*u+uz*v);
-              out.norm.push(0,1,0);
+              out.norm.push(...hw<=.1 ? lineNormal(uz,-ux,u) : FLAT);
               out.col.push(color[0],color[1],color[2]);
               out.detail.push(detail);
               out.uv.push(u,detail===2 ? (v/hdp+1)*1.8 : phase+v+hdp);

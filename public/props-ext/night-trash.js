@@ -5,10 +5,12 @@
 //   often a food waste bin, shops (1) bags and cardboard, other trades sometimes one bag. Which shop puts rubbish out on a given night,
 //   the pile and its times are estimates (hash per shop and day): out between 20:00 and 23:30 (food places later, after closing),
 //   collected between 00:30 and 05:30. Most districts ask for rubbish out after sunset and collect overnight; the exact hours vary by
-//   district and are not modelled. Bag colours are plain (no district print or logo).
+//   district and are not modelled. General waste goes in the white printed bag (no district name or logo), recycling in a clear one.
 //   Where: the pavement point nearest the shop (collider sidewalk, outside buildings), piles at least 1.6 m apart.
 //   Drawing: 3 instanced meshes (bags, cardboard, food bins), only within 230 m and only while some pile is out (+0 draw calls by day).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player and the game clock by itself.
+import { drawBagPrint } from './street-clutter.js';
+import { restCanvas } from '../lib/canvas-rest.js';
 const R = 230, MAX = { bag: 900, box: 260, bin: 260 };
 
 // deterministic 0..1
@@ -33,8 +35,9 @@ export function pileOf(cat, seed) {
 }
 
 function merge(THREE, parts) {
-  const P = [], I = [];
+  const P = [], I = [], U = [];
   for (const g of parts) {
+    U.push(...g.attributes.uv.array);
     const p = g.attributes.position.array, o = P.length / 3;
     for (let i = 0; i < p.length; i++) P.push(p[i]);
     const idx = g.index ? g.index.array : [...Array(p.length / 3).keys()];
@@ -43,12 +46,13 @@ function merge(THREE, parts) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
   g.setIndex(I);
   g.computeVertexNormals();
   return g;
 }
 // a full bag: a soft lump, flat where it sits, gathered into a tied neck. Local y = 0 on the ground, about 0.45 m wide.
-function bagGeometry(THREE) {
+export function bagGeometry(THREE) {
   const body = new THREE.SphereGeometry(.24, 14, 10), p = body.attributes.position;
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -62,7 +66,37 @@ function bagGeometry(THREE) {
   knot.translate(0, .41, 0);
   const ear = new THREE.SphereGeometry(.035, 6, 4);
   ear.scale(1.6, .7, .8); ear.translate(.05, .44, 0);
-  return merge(THREE, [body, knot, ear]);
+  for (const g of [knot, ear]) g.attributes.uv.array.fill(0); // the print is on the body only
+  return merge(THREE, [body, knot, ear]).translate(0, -.035, 0); // the lowest lump touches the ground
+}
+// the bag material: a print on one side of the white bags, the contents showing through the clear ones (their colour is bluish)
+export function bagMaterial(THREE, print) {
+  const m = new THREE.MeshStandardMaterial({ roughness: .42, metalness: 0 });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.tPrint = { value: print };
+    sh.vertexShader = 'varying vec3 vBagP;\nvarying vec2 vBagU;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBagP = position; vBagU = uv;');
+    sh.fragmentShader = `uniform sampler2D tPrint;
+varying vec3 vBagP;
+varying vec2 vBagU;
+float bagH(vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+{ vec2 q = vec2((vBagU.x - .09) / .32, (vBagU.y - .3) / .36), e = step(abs(q - .5), vec2(.485));
+  vec3 pr = texture2D(tPrint, clamp(q, vec2(.01), vec2(.99))).rgb;
+  float clear = step(diffuseColor.r + .02, diffuseColor.b);
+  // bottles, cans and packs behind clear film
+  vec3 g = vBagP * vec3(13., 9., 13.) + .35 * sin(vBagP.yzx * 31.); float h = bagH(g), v = bagH(g + 57.);
+  vec3 it = h < .3 ? vec3(.56, .64, .68) : h < .45 ? vec3(.13, .29, .5) : h < .58 ? vec3(.14, .34, .18) : h < .76 ? vec3(.7, .7, .67) : h < .86 ? vec3(.45, .14, .09) : vec3(.36, .27, .16);
+  vec3 c = abs(fract(g) - .5);
+  diffuseColor.rgb = clear > .5 ? mix(it * (.75 + .4 * v), diffuseColor.rgb, .38 + .4 * smoothstep(.3, .5, max(c.x, max(c.y, c.z)))) : diffuseColor.rgb * mix(vec3(1.), pr / vec3(.716, .723, .686), e.x * e.y); }`);
+  };
+  m.customProgramCacheKey = () => 'night-bag-1';
+  return m;
+}
+function printTexture(THREE) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const g = cv.getContext('2d'); if (g) drawBagPrint(g, 0);
+  const t = restCanvas(new THREE.CanvasTexture(cv)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
 }
 // flattened boxes tied in a stack
 function boxGeometry(THREE) {
@@ -82,16 +116,16 @@ function binGeometry(THREE) {
 
 export function createNightTrash({ THREE }, scene) {
   const G = () => globalThis.__game, shops = new Map(), meshes = {}, o3 = new THREE.Object3D(), col = new THREE.Color();
-  let key = '', dead = 0, built = false;
-  const mk = (name, geo, rough) => {
-    const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: rough, metalness: 0 }), MAX[name]);
+  let key = '', dead = 0, built = false, print = null;
+  const mk = (name, geo, rough, mat = new THREE.MeshStandardMaterial({ roughness: rough, metalness: 0 })) => {
+    const m = new THREE.InstancedMesh(geo, mat, MAX[name]);
     m.name = 'night-trash-' + name; m.count = 0; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true;
     return m;
   };
   const ensure = () => {
     if (built) return;
     built = true;
-    meshes.bag = mk('bag', bagGeometry(THREE), .42);
+    meshes.bag = mk('bag', bagGeometry(THREE), .42, bagMaterial(THREE, print = printTexture(THREE)));
     meshes.box = mk('box', boxGeometry(THREE), .9);
     meshes.bin = mk('bin', binGeometry(THREE), .55);
   };
@@ -173,6 +207,7 @@ export function createNightTrash({ THREE }, scene) {
     dispose() {
       dead = 1; clearInterval(tick);
       for (const m of Object.values(meshes)) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
+      print?.dispose();
     },
   };
 }

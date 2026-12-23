@@ -58,12 +58,14 @@ export function createTowerFins({ THREE }, scene) {
   const set = createBoxSet(THREE, scene, 'tower-fins', MAX, { roughness: .4, metalness: .45 });
   const read = new Map(); // tile entry -> faces of its glass walls
   let job = null, key = '', raf = 0, dead = false, wait = 0;
+  // Finished with a tile's glass: the city empties it once the graphics card has it too (src/spent.js).
+  const drain = e => { game()?.streamer?.relief?.wasRead?.(e.towers); e.towers = null; };
 
   function* faces(e) {
     const pack = e.towers;
     // Glass walls have no detail channel. wallFaces skips walls without one, so give it zeros.
     const F = yield* wallFaces({ ...pack, detail: new Float32Array(pack.pos.length / 3) }, null);
-    e.towers = null;
+    drain(e);
     read.set(e, F);
   }
   function* build(px, pz, range, live) {
@@ -94,7 +96,7 @@ export function createTowerFins({ THREE }, scene) {
     const tiles = st.relief.tiles;
     if (partsOff(g, asked)) {
       set.hide(); key = ''; job = null;
-      if (g.mobile?.lowSpecActive) for (const e of tiles.values()) e.towers = null;
+      if (g.mobile?.lowSpecActive) for (const e of tiles.values()) if (e.towers) drain(e);
       return;
     }
     const { x, z } = g.camera.position, range = reach(g.env?.quality, asked);
@@ -131,5 +133,5 @@ export function createTowerFins({ THREE }, scene) {
   stats.tick = tick;
   const loop = () => { if (dead) return; raf = requestAnimationFrame(loop); tick(); };
   if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(loop);
-  return { tick, dispose() { dead = true; cancelAnimationFrame?.(raf); set.dispose(); } };
+  return { tick, faces: read, dispose() { dead = true; cancelAnimationFrame?.(raf); set.dispose(); } };
 }

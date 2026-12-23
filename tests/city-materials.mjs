@@ -59,12 +59,14 @@ const variance = values => { const m = mean(values); return mean(values.map(x =>
   // Co-located road ends can carry unrelated station coordinates.
   // Near lights must agree there, and a drain must end inside the ribbon.
   const roadField = name => walk.match(new RegExp('float '+name+'=([^;]+);'))[1];
-  const blend = new Function('S','uTrace','distanceToEye','return '+roadField('stationMix'));
+  const blend = new Function('S','uTrace','distanceToEye','NUM_SPOT_LIGHTS','return '+roadField('stationMix'));
   const drain = new Function('S','inset','return '+roadField('trough'));
   assert.ok(walk.includes('rdSpill=mix(ambient,estimate,stationMix);'));
-  assert.equal(blend(smooth,2,10),0);
-  assert.equal(blend(smooth,2,100),1);
-  assert.equal(blend(smooth,1,10),1);
+  assert.equal(blend(smooth,2,10,0),0);
+  assert.equal(blend(smooth,2,100,0),1);
+  assert.equal(blend(smooth,1,10,0),1);
+  // With the lamp map on, no road piece paints lamp pools of its own within the reach of the map.
+  for (const quality of [0,1,2]) assert.deepEqual([10,100,290,440].map(d=>blend(smooth,quality,d,1)),[0,0,0,1]);
   assert.equal(drain(smooth,0),0);
   assert.equal(drain(smooth,.17),1);
   assert.equal(drain(smooth,.5),0);

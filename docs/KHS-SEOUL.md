@@ -1,14 +1,22 @@
 # 서울 국가유산 실측 자료 / Seoul heritage surveys
 
-국가유산청 실측모델링 58건을 56개 지점에 사용합니다. 석류문과 희극문의 두 형식은 각각 한 장소를 나타내며 OBJ 변환본을 우선하고 불러오기에 실패하면 FBX 변환본을 사용합니다.
+국가유산청 실측모델링 84건을 82개 지점에 사용합니다. 석류문과 희극문의 두 형식은 각각 한 장소를 나타내며 OBJ 변환본을 우선하고 불러오기에 실패하면 FBX 변환본을 사용합니다.
 
-Korea Heritage Service, Republic of Korea. 58 measured models for 56 sites. The two duplicate gates use the OBJ conversion first and the FBX conversion as a fallback. Original terms and links are listed below.
+Korea Heritage Service, Republic of Korea. 84 measured models for 82 sites. The two duplicate gates use the OBJ conversion first and the FBX conversion as a fallback. Original terms and links are listed below.
 
-명정전 남행각은 OBJ에서 직접 변환하고 주변 지면을 일부 잘라냈습니다. 나머지 원본을 Blender에서 가져와 단위를 맞추고 gltfpack으로 단순화했습니다. 텍스처는 WebP로 변환했습니다. 출입문, 계단 보행 높이, 관람 동선과 배치는 게임용 추정치입니다. 화면에 보이는 모든 공간이 실제 관람 가능 구역이라는 뜻은 아닙니다.
+명정전 남행각과 이번에 추가한 종묘 20건, 성균관 6건은 OBJ에서 직접 변환했습니다. 명정전 남행각만 주변 지면을 일부 잘라냈습니다. 나머지 원본을 Blender에서 가져와 단위를 맞추고 gltfpack으로 단순화했습니다. 텍스처는 WebP로 변환했습니다. 출입문, 계단 보행 높이, 관람 동선과 배치는 게임용 추정치입니다. 화면에 보이는 모든 공간이 실제 관람 가능 구역이라는 뜻은 아닙니다.
 
-The south gallery was converted directly from OBJ with surrounding ground trimmed. Other surveys were imported in Blender, scaled, simplified with gltfpack and textured with WebP. Door openings, walk heights, tours and map placement are approximations for the game. They do not indicate real public access.
+The south gallery, 20 Jongmyo and six Sungkyunkwan models were converted directly from OBJ. The south gallery has its surrounding ground trimmed. Other surveys were imported in Blender, scaled, simplified with gltfpack and textured with WebP. Door openings, walk heights, tours and map placement are approximations for the game. They do not indicate real public access.
 
 Map anchors adapted from © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under ODbL. Coordinates use the Seoul game origin.
+
+종묘와 서울 문묘 및 성균관의 실측 모형은 기존 4건을 포함해 30건입니다. 로컬 서버에서 각 관람 지점의 출발 위치로 이동한 뒤 안내 보행을 검사합니다. 세자재실과 칠사당은 출입도 검사합니다.
+
+To check the 30 approaches, start Vite and run the command below with its URL. Each walk starts separately. The Crown Prince Chamber and Chilsadang also have entry and exit checks.
+
+```sh
+node scripts/survey-walks.mjs http://localhost:5173/ build/precincts 4562 4563 4564 4565 4566 4567 4568 4569 4570 4571 4572 4573 4574 4575 4576 4577 4578 4579 4580 4581 4583 4584 4585 4587 4588 4589 4590 4591 4592 4593
+```
 
 |자료 / Source|형식 / Type|이용 범위 / Terms|SHA-256 (ZIP)|
 |---|---|---|---|
@@ -43,6 +51,32 @@ Map anchors adapted from © [OpenStreetMap contributors](https://www.openstreetm
 |[사직단 내유문](https://www.data.go.kr/data/15115300/fileData.do)|OBJ|공공누리 제1유형|fa46f9b696c7b986eb1d0ea93e4667922a8620b0acd3a7a49e7bb71b96272e5f|
 |[사직단 사단과직단](https://www.data.go.kr/data/15115303/fileData.do)|OBJ|공공누리 제1유형|e94cd64298b9707c9c631a729508ed5b68f0262b0dba2999ebe2821a530014b8|
 |[사직단 서신문 및 좌우담장](https://www.data.go.kr/data/15115304/fileData.do)|OBJ|공공누리 제1유형|094f7ef031b0e4b001dd387d79c5b2228e0adf726a3cbe2b67a00ab19e1a250d|
+|[서울문묘 및 성균관 대성전](https://www.data.go.kr/data/15114562/fileData.do)|OBJ|공공누리 제1유형|969de84a6151804e467c11b82cc2258db49b29ad6ae65c3a195b2c9988eba93a|
+|[서울문묘 및 성균관 동무](https://www.data.go.kr/data/15114563/fileData.do)|OBJ|공공누리 제1유형|33cbe7dd60c1dca30977d08d948378a519cdfaffe51eeb5b1a9f6dde0e748823|
+|[서울문묘 및 성균관 동재](https://www.data.go.kr/data/15114564/fileData.do)|OBJ|공공누리 제1유형|185b1aa7748b68614eb0f97d1a52699420291429f8461fbfff089de9800c6c72|
+|[서울문묘 및 성균관 명륜당](https://www.data.go.kr/data/15114565/fileData.do)|OBJ|공공누리 제1유형|e4c28b6f4486ae09ad4a0c68f72a91c0b34b5f75a970f001c1ec7f05fc867b3c|
+|[서울문묘 및 성균관 서재](https://www.data.go.kr/data/15114567/fileData.do)|OBJ|공공누리 제1유형|3f533b16bd6473f6287fff42943225c11600dfd3ddbbfcc9bf4586e2152a6e38|
+|[서울문묘 및 성균관 신삼문](https://www.data.go.kr/data/15114568/fileData.do)|OBJ|공공누리 제1유형|a3653efbacb68e232fba69f889942c341a58bc2f0a9b7567c48ed23687cacb9f|
+|[종묘 공민왕신당](https://www.data.go.kr/data/15114569/fileData.do)|OBJ|공공누리 제1유형|9d1787c21e4d03214d2d56ec5d88273586df475cbaf8018cde13a24ea241227f|
+|[종묘 공신당](https://www.data.go.kr/data/15114570/fileData.do)|OBJ|공공누리 제1유형|798d9bf548f2203994192e9d3c781fc354f3f632abc9f0da6a4d0d703408a343|
+|[종묘 남신문](https://www.data.go.kr/data/15114571/fileData.do)|OBJ|공공누리 제1유형|46d8930e12b992ce1aef84019568a0da2269ff1e94528e9231620aa5549b2a57|
+|[종묘 동문](https://www.data.go.kr/data/15114573/fileData.do)|OBJ|공공누리 제1유형|56fc9fcec82a791853149c1eec9c37dcd2f4cc21d8e03d98dc7024899a1b5faa|
+|[종묘 망묘루](https://www.data.go.kr/data/15114574/fileData.do)|OBJ|공공누리 제1유형|683a65e3787b38d055804e21afce569635a37eb7dc7e24cfe649b3fd99ea6620|
+|[종묘 서문](https://www.data.go.kr/data/15114575/fileData.do)|OBJ|공공누리 제1유형|7c7dce86f5dedab6aa7d140bd1ac1aac8bd2f3d5d8874e72ed4683f8a73d5d6e|
+|[종묘 수복방](https://www.data.go.kr/data/15114577/fileData.do)|OBJ|공공누리 제1유형|9d8a89a21c09a06b09730f2031c3bd13a73852eb1d782ed017067c7e0303c58a|
+|[종묘 어목욕청 및 정문](https://www.data.go.kr/data/15114578/fileData.do)|OBJ|공공누리 제1유형|cba98ffa49453e8feab8c22c7d48aafa28c2aaed71edfc5630e6a1567a27ed04|
+|[종묘 어재실](https://www.data.go.kr/data/15114579/fileData.do)|OBJ|공공누리 제1유형|0bfdd9ddb7c0c860d1806eb32f15dc30968567336033f2d3492fd2a04c923e77|
+|[종묘 영녕전 남신문](https://www.data.go.kr/data/15114580/fileData.do)|OBJ|공공누리 제1유형|d69dc5c15845a61add2923d74e312c6230f0362b7b12d6b46fe1602e0a61fb7a|
+|[종묘 영녕전 동문](https://www.data.go.kr/data/15114581/fileData.do)|OBJ|공공누리 제1유형|4bd0456da131559e134031f990c1543b46c8bb19ae2ab4d23e2d06d92c100af0|
+|[종묘 영녕전 서문](https://www.data.go.kr/data/15114583/fileData.do)|OBJ|공공누리 제1유형|9eea1badf74c41a4a99d39f856903bfa12b767a256fc434383605f701b3d5b19|
+|[종묘 영녕전](https://www.data.go.kr/data/15114584/fileData.do)|OBJ|공공누리 제1유형|875952814cc084af7f4e4bc26a2c0237a63911ecc736554a22bb22d4af16e921|
+|[종묘 영녕전 제기고](https://www.data.go.kr/data/15114585/fileData.do)|OBJ|공공누리 제1유형|57bd54d89551641cf1ef29bad04c8444562753fdc7c538912c95641e99a52d46|
+|[종묘 외대문](https://www.data.go.kr/data/15114587/fileData.do)|OBJ|공공누리 제1유형|7c4677f35abd148d46ad900fb8ca0093d580447f93a745688844f6ca39be06a3|
+|[종묘 전사청 남행각](https://www.data.go.kr/data/15114588/fileData.do)|OBJ|공공누리 제1유형|52e04e9d59e056498fd1a33c1b3dc95a3d430c07fb2424bfd3b6726a6bc4ac28|
+|[종묘 전사청 동행각](https://www.data.go.kr/data/15114589/fileData.do)|OBJ|공공누리 제1유형|f5003861a3a9aeec8803d1b72f4d15043c98d89707a48050cfafe10daf4ae13a|
+|[종묘 전사청 서행각](https://www.data.go.kr/data/15114590/fileData.do)|OBJ|공공누리 제1유형|773dcc7b0bcba22e1ab6652c1a525154e8e4afbc6b72b363478dafd089a76540|
+|[종묘 전사청](https://www.data.go.kr/data/15114591/fileData.do)|OBJ|공공누리 제1유형|b10da9c0e619cc2ae678c7edff3251cac363cf208a08fb66c58976980d5293b9|
+|[종묘 향대청](https://www.data.go.kr/data/15114593/fileData.do)|OBJ|공공누리 제1유형|6a980fe1d55e44083ff88e2c6d74172443092616a6e7567046f619fff311f783|
 |[서울문묘 및 성균관 서무](https://www.data.go.kr/data/15114566/fileData.do)|OBJ|공공누리 제1유형|ab60a64fe0b5996b102dd4dd91587af9b322205a1acd4feca4555f5476b172a8|
 |[종묘 대문간채](https://www.data.go.kr/data/15114572/fileData.do)|OBJ|공공누리 제1유형|4f1890d4f05e6b92088eef2c196a04738c9083559d8975275d03967a20dd0539|
 |[종묘 세자재실](https://www.data.go.kr/data/15114576/fileData.do)|OBJ|공공누리 제1유형|b1bc03b2dc055229bfd2c933f0e62455873a937ffbd0810b3de3d0cd7be731bf|
@@ -77,4 +111,4 @@ Map anchors adapted from © [OpenStreetMap contributors](https://www.openstreetm
 
 Korea Heritage Service, Digital Heritage Service. Adaptations of Geunjeongmun, Geunjeongjeon and Injeongjeon include materials, shading, animated entrances and estimated walk surfaces. Only the central passage is accessible at Geunjeongmun.
 
-Run scripts/survey-walks.mjs, scripts/royal-walk.mjs, scripts/hall-walk.mjs and scripts/heritage-walk.mjs with Node, a running game URL and a separate output directory for each. The survey test starts at each of the 56 approaches. The royal test starts at the two palace entrances.
+Run scripts/survey-walks.mjs, scripts/royal-walk.mjs, scripts/hall-walk.mjs and scripts/heritage-walk.mjs with Node, a running game URL and a separate output directory for each. The survey test starts at each of the 82 approaches. The royal test starts at the two palace entrances.

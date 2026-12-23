@@ -8,6 +8,7 @@ import { galleriaPalace } from './lib/jamsil-galleria.mjs';
 
 const sites=[
   {wing:'A',x:10191,z:6110,index:28,previous:1319*.1,flags:4,kind:3,
+    signMountCm:{2:[0,16],6:[0,21],7:[0,20],23:[0,21],25:[0,21]},
     ry:8*Math.PI/180,entrance:[22,10.32],landing:[37.1,2.85],
     addPin:true,arc:[12,17],r:62,
     key:'cd16a593368c7784a6e84547cd0162baf9d11bc28fabb8b9850e3b3287f3e64b'},
@@ -16,6 +17,7 @@ const sites=[
     previousName:'갤러리아팰리스',r:37,
     key:'a1129776f3c08e1a025a8da0200781e218c2f6c7b4b069072d9b4ff3fc67666b'},
   {wing:'C',x:10253,z:6185,index:26,previous:1319*.1,flags:52,kind:3,
+    signMountCm:{12:[0,21],16:[0,26],21:[0,26],22:[0,20],26:[0,20],27:[0,20],34:[20,11],36:[0,16],39:[0,10]},
     ry:0,entrance:[43,9.85],landing:[-23.58,3.88],
     addPin:true,r:55,
     key:'8f0f1f20fb9b1fc054e8299d0b6861fb737996a20ab5abd5df73e72b573e78b2'},

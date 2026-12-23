@@ -14,7 +14,7 @@ const [gain, cloudy] = /const DAY_GAIN = ([\d.]+), CLOUD_GAIN = ([\d.]+);/.exec(
 assert.ok(gain >= 2 && gain <= 4, 'daylight gain ' + gain);
 
 const [cs, cf, cp] = /CLEAR_SUN = ([\d.]+), CLEAR_FILL = ([\d.]+), CLEAR_PROBE = ([\d.]+);/.exec(source).slice(1).map(Number);
-assert.ok(cs > 1 && cs < 2 && cf / cs > .8 && cf / cs < 1.8, 'shade is lifted, but stays well below sunlight');
+assert.ok(cs > 1 && cs < 2.5 && cf / cs > .4 && cf / cs < .8, 'both sides of a street differ, shade stays readable');
 const [gf, gp, ge] = /GREY_FILL = ([\d.]+), GREY_PROBE = ([\d.]+), GREY_EXPOSURE = ([\d.]+);/.exec(source).slice(1).map(Number);
 const presets = JSON.parse(readFileSync('public/data/world-static.json')).todPresets;
 const at = id => presets.findIndex(p => p.id === id);
@@ -63,7 +63,7 @@ try {
     assert.ok(l[0] >= was[0] && l[1] <= was[1] && l[2] <= was[2] && l[0] / was[0] < 1.03 && l[1] / was[1] > .9, 'gradual climb at ' + h);
     was = l;
   }
-  assert.ok(was[1] / was[0] < .45 * noon[1] / noon[0] && was[3] === noon[3], 'clear shade from above, same exposure');
+  assert.ok(was[1] / was[0] < .9 * noon[1] / noon[0] && was[1] / was[0] < .06 && was[3] === noon[3], 'clear shade from above, same exposure');
   env.setOvercast(1); const grey = light();
   env.setAltitude(0); assert.deepEqual(light(), grey, 'a grey sky looks the same from above');
   env.setOvercast(0); assert.deepEqual(light(), noon, 'back on the street');
@@ -135,6 +135,12 @@ try {
   // The cloud takes its share from the direct light. People and cars keep a readable shadow.
   assert.ok(sun.shadow.intensity > .7 * clear[2] && sun.intensity < .65 * noon[0]);
   assert.deepEqual(light().slice(1), noon.slice(1));
+  // Climbing sets the light anew. The cloud stays in front of the sun: no frame of full sun in between.
+  for (let h = 35, last = sun.intensity; h < 200; h += 5) {
+    env.setAltitude(h); const now = sun.intensity;
+    assert.ok(Math.abs(now / last - 1) < .06, `no flash under a cloud at ${h} m`); last = now;
+  }
+  env.setAltitude(0);
   u.cloudCoverage.value = 0;
   for (let i = 0; i < 120; i++) env.recordFrame(1 / 30);
   assert.ok(env.sunShade < .01 && sun.intensity > noon[0] * .99);

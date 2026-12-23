@@ -228,8 +228,9 @@ try {
   console.warn = warn;
   assert.deepEqual(f, a, 'A50,A51: bake tile fetch failure is ignored (same as empty, existing placements and obstacles unchanged)');
   const want = r => Array.from(m4.makeRotationY(r[4]).scale(new THREE.Vector3(r[5] ?? 1, r[6] ?? 1, r[7] ?? 1)).setPosition(r[1], r[2], r[3]).elements, v => Math.fround(v));
+  // The hydrant stands on the pavement of this scene (y 0), not at its baked height.
   for (const [name, arr] of Object.entries(a.mats)) {
-    const extra = { 'park-pavilion': [bakeRows[0]], 'seoul-hydrant': [bakeRows[1]] }[name] || [];
+    const extra = { 'park-pavilion': [bakeRows[0]], 'seoul-hydrant': [bakeRows[1].with(2, 0)] }[name] || [];
     assert.deepEqual(b.mats[name].slice(0, arr.length), arr, `A48: bake keeps existing ${name} matrices`);
     assert.equal(b.mats[name].length, arr.length + extra.length * 16, `A48: ${name} gets exactly the in-radius bake rows (400m 밖 행 제외)`);
     extra.forEach((r, i) => assert.deepEqual(b.mats[name].slice(arr.length + i * 16, arr.length + i * 16 + 16), want(r), `A48: ${name} bake matrix = row`));

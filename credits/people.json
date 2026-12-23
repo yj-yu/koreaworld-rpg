@@ -468,6 +468,22 @@
       ]
     },
     {
+      "id": "eetaekim-heritage-codex",
+      "name": "Codex (heritage surveys, PRs #593 and #972)",
+      "kind": "machine",
+      "owner": "eetaekim",
+      "match": [],
+      "commitMatch": {
+        "hash": "63dc9f4a8bd6ff91",
+        "commits": [
+          "8c21e04f4322632a9ffa614ba2ab635f24e0bbcf",
+          "a1b227f301aa3e92bf90f8cd522031701690f724",
+          "fa3a74fe3f5ddb3af4df6ff4fd1e7bb5e8ffdc88",
+          "7bc81247cb0e9f95adadcb718696d85a90a167f8"
+        ]
+      }
+    },
+    {
       "id": "pilab-mac",
       "name": "PILab asset machine",
       "kind": "machine",

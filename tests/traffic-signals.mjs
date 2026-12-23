@@ -283,7 +283,12 @@ try {
   const sb = signGeo.boundingBox;
   assert.ok(sb.min.x > 0.61 && sb.max.x < 2.95, `Road sign X [${sb.min.x.toFixed(3)}, ${sb.max.x.toFixed(3)}] must clear pole/gusset (<=0.605) & signal head (>=2.97)`);
   assert.ok(sb.min.y > 4.90 && sb.max.y < 5.59, `Road sign Y [${sb.min.y.toFixed(3)}, ${sb.max.y.toFixed(3)}] must hang cleanly below mast arm (>=5.598)`);
-  assert.ok(sb.min.x < 0.655 && sb.max.x > 2.585 && sb.min.z < -0.042 && sb.max.z > 0.042, 'Road sign cabinet must cleanly sleeve baked generic GLB sign blade without z-fighting');
+  // The plate is 4 cm thick (double-faced, estimate), so the generic blade baked into the GLB must be gone from the pole, not sleeved
+  assert.ok(sb.min.x < 0.655 && sb.max.x > 2.585 && Math.abs(sb.max.z - 0.02) < 1e-6 && Math.abs(sb.min.z + 0.02) < 1e-6, 'Road sign plate spans the blade and is 4 cm thick');
+  const pg = ims['traffic-light-poles-lo'].geometry, pp = pg.attributes.position, pi = pg.index;
+  const inPlate = i => Math.abs(pp.getX(i) - 1.62) <= 0.98 && Math.abs(pp.getY(i) - 5.26) <= 0.285 && Math.abs(pp.getZ(i)) <= 0.048;
+  assert.ok(pi.count > 0);
+  for (let t = 0; t < pi.count; t += 3) assert.ok(!(inPlate(pi.getX(t)) && inPlate(pi.getX(t + 1)) && inPlate(pi.getX(t + 2))), 'no baked blade triangle is left inside the road sign plate');
   const sp = signGeo.attributes.position, sn = signGeo.attributes.normal, su = signGeo.attributes.uv;
   let checkedFront = false, checkedBack = false;
   for (let f = 0; f < sp.count; f += 4) {
