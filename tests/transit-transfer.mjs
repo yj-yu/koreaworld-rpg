@@ -135,6 +135,38 @@ for (const minute of [480, 817]) {
   }
   ci.close();
 }
+// A stop can be in reach of the opposite platform and a storefront at once.
+// Walking to either one must change the prompt. Small steps at the midpoint must not.
+{
+  const previous = st.pos.clone();
+  const stop = { x: hub.x, z: hub.z, name: hub.name };
+  const other = { ...stop, z: hub.z + 7, name: '건너편' };
+  const same = { ...stop, z: hub.z - 7 };
+  tr.graph = { busStops: [stop, other, same] };
+  const walk = (z, x = 0) => {
+    st.pos.set(hub.x + x, 0, hub.z + z);
+    tick(1);
+    return ci.current;
+  };
+  assert.equal(walk(7).s, other);
+  assert.equal(walk(3.4).s, other);
+  assert.equal(walk(0).s, stop);
+  assert.equal(walk(-3.6).s, stop);
+  assert.equal(walk(-7).s, same);
+  assert.equal(walk(-3.4).s, same);
+  assert.equal(walk(0).s, stop);
+  const signInfo = [[hub.x + 4, hub.z, 3, '상점', 0, -1, 0, 1]];
+  streamer.root = { children: [{ children: [{ userData: { signInfo } }] }] };
+  assert.equal(walk(0, 3.5).kind, 'shop');
+  assert.equal(walk(0, 1.9).kind, 'shop');
+  assert.equal(walk(0).s, stop);
+  assert.ok(ci.use());
+  assert.ok(text().includes(hub.ars));
+  ci.close();
+  delete tr.graph;
+  delete streamer.root;
+  st.pos.copy(previous);
+}
 now+=120*6e4;
 globalThis.__game = { weekday: 3, hour: 12 };
 const tripTicket=await ci.metroEnter(station,()=>true);

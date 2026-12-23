@@ -110,10 +110,13 @@ try {
   };
   // rIM은 디테일, 일반, 멀리 세 배치로 나뉜다. 셋을 합쳐 본다
   const rows = mesh => [mesh, mesh.std, mesh.far].filter(Boolean).flatMap(m => [...m.sigA.slice(0, m.count)]).map(s => (s - 4.25) / 32).sort((a, b) => a - b);
-  for (const a of low.agents) if (a.isBus) a.active = true;
-  for (const im of [blue, green]) im.instanceMatrix.array.fill(0);
-  place(blue, 0, -38); place(blue, 1, 18); place(blue, 4, -30);
-  place(green, 2, -19); place(green, 5, -60);
+  const stageBuses = (blue0, blue4, green2) => {
+    for (const a of low.agents) if (a.isBus) a.active = true;
+    for (const im of [blue, green]) im.instanceMatrix.array.fill(0);
+    place(blue, 0, blue0); place(blue, 1, 18); place(blue, 4, blue4);
+    place(green, 2, green2); place(green, 5, -60);
+  };
+  stageBuses(-38, -30, -19);
   render();
   assert.deepEqual(rows(high), [4, 8]);
   assert.deepEqual(rows(blue.rIM), [0]);
@@ -125,12 +128,21 @@ try {
   place(blue, 4, -55);
   render();
   assert.deepEqual(rows(high), [0]);
-  st.mode = 'fly'; st.pos.y = 61; st.flyVel = new THREE.Vector3(0, 0, 50);
-  low.update(.016, st.pos, null); render();
+  st.mode = 'fly'; st.flyVel = new THREE.Vector3(0, 0, 50);
+  const flyAt = y => {
+    st.pos.y = y;
+    low.update(.016, st.pos, null);
+    // Traffic keeps moving in flight. Restore the same scene relative to
+    // the detached camera so only the altitude can change the bus detail.
+    stageBuses(-12, -55, -56);
+    render();
+  };
+  flyAt(61);
   assert.equal(high.count, 0);
   assert.deepEqual(rows(blue.rIM), [0, 4]);
-  st.pos.y = 0; low.update(.016, st.pos, null); render();
+  flyAt(0);
   assert.deepEqual(rows(high), [0]);
+  assert.deepEqual(rows(blue.rIM), [4]);
   let freed = 0;
   high.geometry.addEventListener('dispose', () => freed++);
   low.dispose();

@@ -390,6 +390,7 @@ export async function createCityInteract(g) {
   };
 
   let lastPh = null, qRef = null;
+  const streetTarget = c => c.kind === 'shop' || c.kind === 'street' || c.kind === 'bus';
   function scan() {
     if (entering) return;
     const p = st.pos, out = [];
@@ -437,12 +438,15 @@ export async function createCityInteract(g) {
     cur = gs || out.find(c => c.d <= c.r) || null;
     // 붙는 안내: 보던 대상(같은 종류, 같은 문구)이 아직 닿는 거리면 더 가까운 같은 급 대상이 잠깐 끼어도 바꾸지 않는다.
     //   가게 표지 목록이 한 번 비어 택시 안내로 바뀌던 깜빡임도, 1.5m 안에 서 있으면 1.5초 동안은 보던 가게를 지킨다.
-    const now = performance.now(), keep = held && out.find(c => c.kind === held.c.kind && c.label === held.c.label && c.d <= c.r * 1.25);
+    // Opposite platforms can have the same name. Track the stop itself so
+    // a small step near the midpoint will not switch the boarding direction.
+    const now = performance.now(), keep = held && out.find(c => c.kind === held.c.kind &&
+      (c.kind === 'bus' ? c.s === held.c.s : c.label === held.c.label) && c.d <= c.r * 1.25);
     // A fixed 55 cm dead band can make another floor permanently
     // unreachable when the two signs project less than 55 cm apart.
     const nearer = keep && cur && (inside
       ? keep.kind === 'seat' && cur.kind === 'seat' || keep.kind === 'exit' && cur.kind !== 'exit'
-      : (keep.kind === 'shop' || keep.kind === 'street') && (cur.kind === 'shop' || cur.kind === 'street') &&
+      : streetTarget(keep) && streetTarget(cur) &&
         cur.d + Math.min(.55, .2*hypot(cur.x-keep.x,cur.z-keep.z)) < keep.d);
     if (gs) {} else if (keep && !nearer && (keep.low || 0) <= (cur?.low || 0)) cur = keep;
     else if (held && !keep && !inside && (cur?.low || !cur) && held.c.kind === 'shop' && now - held.t < 1500 && hypot(p.x - held.x, p.y - held.y, p.z - held.z) < 1.5) cur = held.c;
