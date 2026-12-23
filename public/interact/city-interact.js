@@ -178,6 +178,40 @@ export async function createCityInteract(g) {
     const r = kpassRefund(done, kpassCat(+g.npc?.()?.life?.n?.age, done)), q = await g.quests();
     if (r.won > 0 && q.addWon) { q.addWon(r.won); g.toast(fmt(globalThis.__i18n?.tr?.(T.kpass) ?? T.kpass, { k: r.n, n: r.won.toLocaleString() })); }
   };
+  const atBusStop = tr => !tr?.riding && !st.metro && st.mode === 'walk' &&
+    waitBus.owner === g.npc?.()?.life?.n?.uuid && hypot(st.pos.x - waitBus.x, st.pos.z - waitBus.z) <= 3;
+
+  // The wallet may load after the player has boarded manually, left the
+  // stop, or asked to wait again. Only the current request can buy a ride.
+  async function boardWaitingBus(tr, request) {
+    request.pending = true;
+    let q;
+    try { q = await g.quests(); } catch {}
+    if (request !== waitBus) return;
+    if (tr !== g.traffic() || !atBusStop(tr)) { waitBus = null; return; }
+    // Use the same lookup as toggleBusRide. A bus held for a wave can
+    // have priority over one that is closer but still be out of reach.
+    const nb = tr.nearestBus(st.pos, 600);
+    if (!nb || nb.dist >= 16) { request.pending = false; return; }
+    const kf = waitBus.std ? seoulBusFare(nb.showNo ?? nb.lineNo) : null;
+    const x2 = kf && kf !== J.fare.bus ? xferOf(kf) : null;
+    const f = x2 ? x2.n : waitBus.f ?? J.fare.bus, xs = x2 || waitBus.xs;
+    waitBus = null;
+    if (!q) { g.toast(globalThis.__i18n?.tr?.(T.payUnavailable) ?? T.payUnavailable); return; }
+    const poor = () => g.toast(fmt(T.poor, { n: f.toLocaleString() }));
+    if (q.addWon && balance(q) < f) return poor();
+    // No await between the balance check, boarding and the debit. A
+    // rejected boarding must not touch the wallet or transfer history.
+    if (!tr.toggleBusRide()) return;
+    if (q.addWon && q.addWon(-f) === false) { tr.toggleBusRide(true); return poor(); }
+    if (q.addWon) logSpend('🚌', request.name || T.spendTransit, f);
+    sfx('tap');
+    kpRide(f);
+    rideOn = true; // A quick exit can precede the next proximity scan.
+    busLeg = xs ? { paid: xs.base, k: xs.k } : null;
+    g.toast(fmt(T.busBoard, { n: f.toLocaleString() }));
+  }
+
   function metroQuote(station) {
     // One game fare covers the whole paid rail area. No K-Pass credit
     // or urban transfer discount on an intercity ticket.
@@ -1209,7 +1243,7 @@ export async function createCityInteract(g) {
         else sub.push(T.busNone);
       }
       const title = platform?.stop.ars ? label(c.s.name) : fmt(T.busStop, { s: c.s.name });
-      return show('🚏 ' + title, sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z, f: fare, xs, std: rf == null && !nt && !af && !ez && fw == null }; g.toast(T.busWaiting); }]], null, 'ci-arrivals');
+      return show('🚏 ' + title, sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z, owner: g.npc?.()?.life?.n?.uuid, name: c.label || title, f: fare, xs, std: rf == null && !nt && !af && !ez && fw == null }; g.toast(T.busWaiting); }]], null, 'ci-arrivals');
     },
     taxi() {
       // 서울 중형택시 심야 할증(2022-12 시행): 22~23시, 02~04시 20 %, 23~02시 40 %. 100원 단위
@@ -1542,8 +1576,8 @@ export async function createCityInteract(g) {
       if (boostT > 0 && (boostT -= dt) <= 0) st.walkMul = 1;
       if (waitBus) {
         const tr = g.traffic();
-        if (hypot(st.pos.x - waitBus.x, st.pos.z - waitBus.z) > 3 || st.mode !== 'walk') waitBus = null;
-        else if (tr?.nearestBus?.(st.pos, 16)) { const nb = tr.nearestBus(st.pos, 16), kf = waitBus.std ? seoulBusFare(nb?.showNo ?? nb?.lineNo) : null, x2 = kf && kf !== J.fare.bus ? xferOf(kf) : null; const f = x2 ? x2.n : waitBus.f ?? J.fare.bus, xs = x2 || waitBus.xs; waitBus = null; pay(f).then(ok => { if (ok && tr.toggleBusRide()) { kpRide(f); busLeg = xs ? { paid: xs.base, k: xs.k } : null; g.toast(fmt(T.busBoard, { n: f.toLocaleString() })); } }); }
+        if (!atBusStop(tr)) waitBus = null;
+        else if (!waitBus.pending && tr?.nearestBus?.(st.pos, 16)) boardWaitingBus(tr, waitBus);
       }
       if (crossL) {
         const p = st.pos, L = crossL;

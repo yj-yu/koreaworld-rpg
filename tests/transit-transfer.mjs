@@ -221,5 +221,92 @@ const atBusan = won;
 assert.ok(await ci.metroEnter(busan, () => true));
 assert.equal(atBusan - won, cityFare);
 assert.notEqual(saved.get(passKey), busPass);
+
+// The stop can still be waiting when a shortcut boards the bus. A late
+// wallet response must not call the same toggle again and eject the rider.
+{
+  const board = tr.toggleBusRide, nearest = tr.nearestBus;
+  const settle = () => new Promise(r => setTimeout(r, 0));
+  const wait = async () => {
+    await ci.run({ kind: 'bus', s: { name: '시청앞' }, x: 0, z: 0 });
+    all('ci-row')[0].onclick();
+  };
+  now += 180 * 6e4;
+  tr.regional = false;
+  delete streamer.korea;
+  const start = won, ledger = new Map(saved);
+  let attempts = 0;
+  tr.toggleBusRide = () => { attempts++; riding = null; return false; };
+  for (const pending of [false, true]) {
+    await wait();
+    if (pending) tick(1);
+    riding = { lineNo: 172 };
+    tick(1);
+    await settle();
+    assert.equal(riding?.lineNo, 172, 'keep a manual boarding');
+    assert.equal(attempts, 0);
+    riding = null;
+    tick(2);
+  }
+  await wait();
+  tick(1);
+  st.pos.x += 5;
+  await settle();
+  st.pos.x -= 5;
+  assert.equal(attempts, 0, 'walked away while loading the wallet');
+  await wait();
+  tick(3);
+  await settle();
+  assert.equal(attempts, 1, 'only one pending boarding');
+  assert.equal(won, start, 'no fare when the bus refused boarding');
+  assert.deepEqual(saved, ledger, 'no spending log or K-Pass credit');
+  won = J.fare.bus - 1;
+  await wait();
+  tick(1);
+  await settle();
+  assert.equal(attempts, 1, 'check funds before boarding');
+  assert.equal(won, J.fare.bus - 1);
+  won = start;
+  const debit = wallet.addWon;
+  wallet.addWon = () => false;
+  tr.toggleBusRide = forceOff => {
+    if (!forceOff) return board();
+    riding = null;
+    return false;
+  };
+  await wait();
+  tick(1);
+  await settle();
+  assert.equal(riding, null, 'a rejected debit releases the seat');
+  assert.deepEqual(saved, ledger);
+  wallet.addWon = debit;
+  tr.toggleBusRide = board;
+
+  // A bus that just left cannot take a ticket. Recheck the vehicle that
+  // actually stops next and charge its fare only once.
+  await wait();
+  tick(1);
+  tr.nearestBus = () => null;
+  await settle();
+  assert.equal(riding, null);
+  assert.equal(won, start);
+  tr.nearestBus = (_, radius) => ({ agent: {}, showNo: '9401', dist: radius > 16 ? 21 : 9 });
+  tick(1);
+  await settle();
+  assert.equal(riding, null, 'the bus holding for a wave is still out of reach');
+  assert.equal(won, start);
+  tr.nearestBus = () => ({ agent: {}, showNo: '9401', dist: 9 });
+  tick(3);
+  await settle();
+  assert.ok(riding);
+  assert.equal(start - won, J.fare.busKind.metro);
+  const beforePass = JSON.parse(ledger.get(passKey)), afterPass = JSON.parse(saved.get(passKey));
+  assert.equal(afterPass.trips.length, beforePass.trips.length + 1);
+  assert.equal(afterPass.won - beforePass.won, J.fare.busKind.metro);
+  riding = null;
+  tr.nearestBus = nearest;
+  tick(2);
+  assert.equal(ci.metroQuote(station).sf, 0, 'keep the transfer even when alighting before the next scan');
+}
 Date.now = realNow;
 console.log('transit-transfer OK');
